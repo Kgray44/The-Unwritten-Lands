@@ -1,0 +1,41 @@
+#include "../../Source/UnwrittenLands/Artisan/IndividualRecipe.h"
+#include <cstdio>
+#include <cstdlib>
+using namespace Artisan;using namespace Quartermaster;
+static void Check(bool b,const char* why){if(!b){std::fprintf(stderr,"%s\n",why);std::exit(1);}}
+int main(){
+    MemberStack twigs{1,20,1,70,100},fiber{1,21,1,71,10};
+    std::array<ItemHistory,112> archive{};
+    for(std::size_t i=0;i<100;++i){twigs.Members[i]={{100+i,1000+i}};archive[i]={1,1000+i,100+i,70,1+i,3000+i,4000+i,9,HistoryKind::Gathered};}
+    for(std::size_t i=0;i<10;++i){fiber.Members[i]={{200+i,2000+i}};archive[100+i]={1,2000+i,200+i,71,101+i,5000+i,6000+i,9,HistoryKind::Gathered};}
+    const std::array<std::uint64_t,1> chosen{{142}};
+    RecipeSpec basket{1,50,80,2,{{{70,1},{71,2}}}};
+    std::array<CraftStackInput,2> inputs{{{&twigs,PickMembers(twigs,chosen,true),true},{&fiber,RandomMembers(fiber,2,123,true),true}}};
+    CraftIdentity id{1,900,800,111,999,9};
+    CraftStackAccess access{true,true,true,true,true};
+    auto result=PlanIndividualRecipe(basket,id,inputs,{archive.data(),110},access);
+    Check(result.Status==PackResult::Ready&&result.Remaining[0].Count==99&&result.Remaining[1].Count==8,"recipe consumes one handpicked twig and two random fibers");
+    Check(result.History.Count==3&&result.History.Parents[0]==ItemRef{142,1042},"artifact links exact members");
+    auto origin=TraceOrigins(result.History,{archive.data(),110},true);
+    Check(origin.Status==HistoryStatus::Complete&&origin.Count==3&&origin.Origins[0].NaturalSource==4042,"crafted basket remembers the original physical twig");
+    ItemHistory saved;
+    Check(DecodeItemHistory(EncodeItemHistory(result.History),1,saved)&&saved==result.History,"craft history persistence");
+    auto stale=inputs;stale[0].Stack=&result.Remaining[0];
+    Check(PlanIndividualRecipe(basket,id,stale,{archive.data(),110},access).Status==PackResult::Stale,"cannot silently pick another twig on retry");
+    auto denied=access;denied.OutputFresh=false;
+    Check(PlanIndividualRecipe(basket,id,inputs,{archive.data(),110},denied).Status==PackResult::Denied,"no arbitrary output identity");
+    auto wrong=basket;wrong.Inputs[1].Count=3;
+    Check(PlanIndividualRecipe(wrong,id,inputs,{archive.data(),110},access).Status==PackResult::Invalid,"actual recipe requirements enforced");
+    Check(PlanIndividualRecipe(basket,id,inputs,{archive.data(),1},access).Status==PackResult::Invalid,"unverifiable source not certified");
+    archive[110]=result.History;
+    // A subsequently crafted object inherits the full chain through the basket.
+    MemberStack packed{1,22,1,80,1};packed.Members[0]={{800,900}};
+    const std::array<std::uint64_t,1> basketId{{800}};
+    const std::array<CraftStackInput,1> secondInput{{{&packed,PickMembers(packed,basketId,true),true}}};
+    RecipeSpec finished{1,51,81,1,{{{80,1}}}};
+    auto second=PlanIndividualRecipe(finished,{1,901,801,112,1000,9},secondInput,{archive.data(),111},access);
+    Check(second.Status==PackResult::Ready&&second.Remaining[0].Count==0,"second recipe uses actual basket");
+    auto deep=TraceOrigins(second.History,{archive.data(),111},true);
+    Check(deep.Status==HistoryStatus::Complete&&deep.Count==3&&deep.Origins[0].NaturalSource==4042,"finished object retains multi-generation origin");
+    std::puts("PASS Artisan exact-item recipe: mixed manual/random inputs, two generations, durable history and stale recovery");
+}
