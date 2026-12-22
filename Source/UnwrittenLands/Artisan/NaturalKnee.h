@@ -27,8 +27,8 @@ inline KneeFit FitKnee(std::span<const Quartermaster::PatternSection> Pattern,
 {
     using namespace Quartermaster;
     if(!LocalAllowed)return {PatternFit::Denied};
-    if(Pattern.size()!=Wood.size()||Pattern.size()<3||Pattern.size()>128||Q.Elbow==0||Q.Elbow+1>=Pattern.size()||
-        Q.ScalePermille<500||Q.ScalePermille>2000)return {};
+    if(Pattern.size()!=Wood.size()||Pattern.size()<3||Pattern.size()>128||Q.Elbow==0||Q.Elbow>=Pattern.size()-1||
+        Q.ScalePermille<500||Q.ScalePermille>2000||Q.AllowanceMm<0||Q.AllowanceMm>1000||Q.MaxSpacingMm<=0||Q.MaxSpacingMm>10000||!std::isfinite(Q.GrainDeviationDegrees)||Q.GrainDeviationDegrees<0||Q.GrainDeviationDegrees>90)return {};
     for(std::size_t I=0;I<Pattern.size();++I){
         for(auto V:Pattern[I].CenterMm)if(std::abs(double(V))>500000)return {};
         for(auto V:Wood[I].CenterMm)if(std::abs(double(V))>500000)return {};

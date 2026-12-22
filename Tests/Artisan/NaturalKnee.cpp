@@ -18,5 +18,7 @@ int main(){
     auto narrow=wood;narrow[1].SoundRadiusMm=20;
     Check(FitKnee(pattern,narrow,r,true).Status!=PatternFit::FitsSampled,"thin elbow rejects");
     Check(FitKnee(pattern,wood,r,false).Status==PatternFit::Denied,"only permitted local survey");
+    auto invalid=r;invalid.Elbow=~std::size_t(0);
+    Check(FitKnee(pattern,wood,invalid,true).Status==PatternFit::Invalid,"oversized elbow rejected before indexing");
     std::puts("PASS Artisan natural knee: actual sampled profile, rotation, mirror and uncertainty");
 }
