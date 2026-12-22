@@ -1,4 +1,5 @@
 #include "../../Source/UnwrittenLands/Artisan/IndividualRecipe.h"
+#include "../../Source/UnwrittenLands/Quartermaster/InstalledMembers.h"
 #include <charconv>
 #include <iostream>
 #include <string_view>
@@ -11,14 +12,16 @@ static bool Number(std::string_view Text,std::uint64_t& Out){
 static void Show(const ItemHistory& H){
     std::cout<<"{\"id\":"<<H.Item<<",\"history\":"<<H.History<<",\"material\":"<<H.Material
         <<",\"sequence\":"<<H.Sequence<<",\"place\":"<<H.Place<<",\"source\":"<<H.NaturalSource
-        <<",\"actor\":"<<H.Actor<<",\"kind\":"<<static_cast<unsigned>(H.Kind)<<",\"known\":"<<H.Facts.Known
+        <<",\"context\":"<<H.Context<<",\"actor\":"<<H.Actor<<",\"kind\":"<<static_cast<unsigned>(H.Kind)<<",\"known\":"<<H.Facts.Known
         <<",\"mass\":"<<H.Facts.MassGrams<<",\"length\":"<<H.Facts.LengthMm<<",\"moisture\":"<<H.Facts.MoisturePpm
         <<",\"condition\":"<<H.Facts.ConditionPpm<<",\"parents\":[";
     for(std::size_t I=0;I<H.Count;++I){if(I)std::cout<<',';std::cout<<H.Parents[I].Item;}
     std::cout<<"]}";
 }
 int main(int Argc,char** Argv){
-    if(Argc!=4)return 2;
+    if(Argc!=4&&Argc!=5)return 2;
+    const std::string_view Operation=Argc==5?Argv[4]:"consume";
+    if(Operation!="consume"&&Operation!="recover")return 2;
     const std::string_view Mode=Argv[1];std::uint64_t Twig=0,Seed=0;
     if((Mode!="manual"&&Mode!="random")||!Number(Argv[2],Twig)||!Number(Argv[3],Seed)||
        Twig<100||Twig>199||!Seed||Seed>1000000000)return 2;
@@ -46,14 +49,27 @@ int main(int Argc,char** Argv){
     const std::array<CraftStackInput,1> Next{{{&BasketStack,PickMembers(BasketStack,{&BasketId,1},true),true}}};
     // Second-generation use of the actual basket in a larger storage assembly.
     RecipeSpec Shelf{1,51,81,1,{{{80,1}}}};
-    const auto Finished=PlanIndividualRecipe(Shelf,{1,901,801,112,1000,9},Next,{Archive.data(),111},Access);
-    if(Finished.Status!=PackResult::Ready)return 3;
-    const auto Timeline=TraceHistory(Finished.History,{Archive.data(),111},true);
+    ItemHistory Final;std::size_t ArchiveCount=111;
+    if(Operation=="consume"){
+        const auto Finished=PlanIndividualRecipe(Shelf,{1,901,801,112,1000,9},Next,{Archive.data(),111},Access);
+        if(Finished.Status!=PackResult::Ready)return 3;
+        Final=Finished.History;
+    }else{
+        InstalledSet Furniture{1,801,1};
+        const auto Installed=InstallMember(BasketStack,Furniture,Next[0].Selection,Made.History,
+            {1,801,1,1,1,901,112,1000,9},{true,true,true,true});
+        if(Installed.Status!=PackResult::Ready)return 3;
+        const auto Removed=RemoveMember(Installed.Stack,Installed.Assembly,Installed.Event,
+            {1,801,2,2,1,902,113,1000,9},{true,true,true,true});
+        if(Removed.Status!=PackResult::Ready||Removed.Stack.Members[0].Ref.Item!=800)return 3;
+        Archive[111]=Installed.Event;ArchiveCount=112;Final=Removed.Event;
+    }
+    const auto Timeline=TraceHistory(Final,{Archive.data(),ArchiveCount},true);
     if(Timeline.Status!=HistoryStatus::Complete)return 3;
     std::cout<<"{\"twigCount\":"<<Made.Remaining[0].Count<<",\"fiberCount\":"<<Made.Remaining[1].Count
-        <<",\"seed\":"<<Seed<<",\"selected\":"<<Selected.Items[0].Item<<",\"catalog\":[";
+        <<",\"operation\":\""<<Operation<<"\""<<",\"seed\":"<<Seed<<",\"selected\":"<<Selected.Items[0].Item<<",\"catalog\":[";
     for(std::size_t I=0;I<110;++I){if(I)std::cout<<',';Show(Archive[I]);}
-    std::cout<<"],\"basket\":";Show(Made.History);std::cout<<",\"assembly\":";Show(Finished.History);
+    std::cout<<"],\"basket\":";Show(Made.History);std::cout<<",\"assembly\":";Show(Final);
     std::cout<<",\"timeline\":[";
     for(std::size_t I=0;I<Timeline.Events.size();++I){if(I)std::cout<<',';Show(Timeline.Events[I]);}
     std::cout<<"]}\n";

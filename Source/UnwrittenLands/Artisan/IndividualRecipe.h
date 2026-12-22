@@ -44,6 +44,7 @@ inline IndividualRecipePlan PlanIndividualRecipe(const RecipeSpec& R,CraftIdenti
     std::array<std::size_t,MaxRecipeStacks> Counts{};
     IndividualRecipePlan P;P.Count=Inputs.size();
     ItemHistory H{I.World,I.History,I.Item,R.OutputMaterial,I.Sequence,I.Place,0,I.Actor,HistoryKind::Crafted};
+    H.Context=R.Recipe;
     for(std::size_t J=0;J<Inputs.size();++J){
         const auto& Input=Inputs[J];if(!Input.Stack||!Input.LocalAllowed)return Refuse(PackResult::Denied);
         if(Input.Stack->World!=I.World||!ValidMemberStack(*Input.Stack))return Refuse(PackResult::Invalid);

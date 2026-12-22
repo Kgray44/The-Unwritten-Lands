@@ -10,16 +10,18 @@ from urllib.parse import urlparse, parse_qs
 HTML=pathlib.Path(__file__).with_name("workshop.html")
 
 def simulate(exe, params, revision):
-    if set(params)-{"mode","twig","seed"} or any(len(v)!=1 for v in params.values()):
+    if set(params)-{"mode","twig","seed","operation"} or any(len(v)!=1 for v in params.values()):
         raise ValueError("Unknown or duplicate control")
     mode=params.get("mode",["manual"])[0]
     twig=params.get("twig",["142"])[0]
     seed=params.get("seed",["123"])[0]
+    operation=params.get("operation",["consume"])[0]
+    if operation not in ("consume","recover"):raise ValueError("Invalid operation")
     if mode not in ("manual","random") or not re.fullmatch(r"[0-9]{3}",twig) or not 100<=int(twig)<=199 or not re.fullmatch(r"[0-9]{1,10}",seed) or not 1<=int(seed)<=1000000000:
         raise ValueError("Invalid selection")
-    result=subprocess.run([str(exe),mode,twig,seed],capture_output=True,text=True,timeout=8,check=True)
+    result=subprocess.run([str(exe),mode,twig,seed,operation],capture_output=True,text=True,timeout=8,check=True)
     payload=json.loads(result.stdout)
-    if len(payload["catalog"])!=110 or len(payload["timeline"])!=5:
+    if len(payload["catalog"])!=110 or len(payload["timeline"])!=(6 if operation=="recover" else 5):
         raise ValueError("Unexpected solver result")
     payload["revision"]=revision
     return payload

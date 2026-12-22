@@ -1,4 +1,5 @@
 #include "../../Source/UnwrittenLands/Artisan/IndividualRecipe.h"
+#include "../../Source/UnwrittenLands/Quartermaster/InstalledMembers.h"
 #include <cstdio>
 #include <cstdlib>
 using namespace Artisan;using namespace Quartermaster;
@@ -15,7 +16,7 @@ int main(){
     CraftStackAccess access{true,true,true,true,true};
     auto result=PlanIndividualRecipe(basket,id,inputs,{archive.data(),110},access);
     Check(result.Status==PackResult::Ready&&result.Remaining[0].Count==99&&result.Remaining[1].Count==8,"recipe consumes one handpicked twig and two random fibers");
-    Check(result.History.Count==3&&result.History.Parents[0]==ItemRef{142,1042},"artifact links exact members");
+    Check(result.History.Context==basket.Recipe&&result.History.Count==3&&result.History.Parents[0]==ItemRef{142,1042},"artifact links exact members");
     auto origin=TraceOrigins(result.History,{archive.data(),110},true);
     Check(origin.Status==HistoryStatus::Complete&&origin.Count==3&&origin.Origins[0].NaturalSource==4042,"crafted basket remembers the original physical twig");
     ItemHistory saved;
@@ -37,5 +38,16 @@ int main(){
     Check(second.Status==PackResult::Ready&&second.Remaining[0].Count==0,"second recipe uses actual basket");
     auto deep=TraceOrigins(second.History,{archive.data(),111},true);
     Check(deep.Status==HistoryStatus::Complete&&deep.Count==3&&deep.Origins[0].NaturalSource==4042,"finished object retains multi-generation origin");
+    // Recoverable installations use the same original basket identity rather
+    // than treating every assembly as destructive crafting.
+    InstalledSet furniture{1,990,1};
+    auto mount=InstallMember(packed,furniture,secondInput[0].Selection,result.History,
+        {1,990,1,1,1,902,112,1000,9},{true,true,true,true});
+    Check(mount.Status==PackResult::Ready&&mount.Assembly.Members[0].Ref.Item==800,"basket installed in furniture retains object identity");
+    auto demount=RemoveMember(mount.Stack,mount.Assembly,mount.Event,{1,990,2,2,1,903,113,1000,9},{true,true,true,true});
+    Check(demount.Status==PackResult::Ready&&demount.Stack.Members[0].Ref.Item==800,"recover same basket instead of reminting");
+    archive[111]=mount.Event;
+    auto recovered=TraceOrigins(demount.Event,archive,true);
+    Check(recovered.Status==HistoryStatus::Complete&&recovered.Count==3&&recovered.Origins[0].NaturalSource==4042,"removed basket still knows original twig");
     std::puts("PASS Artisan exact-item recipe: mixed manual/random inputs, two generations, durable history and stale recovery");
 }

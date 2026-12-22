@@ -11,6 +11,10 @@ assert manual["timeline"][0]["source"]==4042 and manual["timeline"][0]["mass"]==
 random=server.simulate(exe,{"mode":["random"],"seed":["453"]},"abcdef1")
 assert 102<=random["selected"]<=199
 assert random==server.simulate(exe,{"mode":["random"],"seed":["453"]},"abcdef1")
+recover=server.simulate(exe,{"mode":["manual"],"twig":["142"],"operation":["recover"]},"abcdef1")
+assert recover["assembly"]["id"]==800 and recover["assembly"]["kind"]==4 and recover["assembly"]["context"]==801
+assert len(recover["timeline"])==6 and recover["timeline"][0]["source"]==4042
+assert recover["timeline"][-2]["kind"]==3 and recover["timeline"][-1]["kind"]==4
 for params in ({"twig":["100"]},{"twig":["101"]},{"seed":["0"]},{"mode":["bad"]},{"twig":["142","143"]}):
     try:
         server.simulate(exe,params,"abcdef1")
