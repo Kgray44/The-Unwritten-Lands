@@ -25,10 +25,19 @@ struct FMaterialPracticeState
         for(std::size_t I=0;I<10;++I){Fiber.Members[I]={{200+I,2000+I}};Archive[100+I]={1,2000+I,200+I,71,101+I,5000+I,6000+I,9,HistoryKind::Gathered};}
     }
     enum class BrowseOrder : std::uint8_t { Identity,Driest,Longest,BestCondition };
-    const Quartermaster::StackMember* SelectedMember() const
+    const Quartermaster::StackMember* MemberById(std::uint64_t Item) const
     {
-        for(std::size_t I=0;I<Twigs.Count;++I)if(Twigs.Members[I].Ref.Item==Selected)return &Twigs.Members[I];
+        if(Twigs.Count>Twigs.Members.size())return nullptr;
+        for(std::size_t I=0;I<Twigs.Count;++I)if(Twigs.Members[I].Ref.Item==Item)return &Twigs.Members[I];
         return nullptr;
+    }
+    const Quartermaster::StackMember* SelectedMember() const {return MemberById(Selected);}
+    bool ChooseMember(std::uint64_t Item,bool OnlyAvailable)
+    {
+        if(!Quartermaster::ValidMemberStack(Twigs)||Count>Archive.size())return false;
+        const auto* M=MemberById(Item);
+        if(!M||!HistoryFor(M->Ref)||(OnlyAvailable&&(M->Protected||M->Reserved)))return false;
+        Selected=Item;return true;
     }
     const Quartermaster::ItemHistory* HistoryFor(Quartermaster::ItemRef Ref) const
     {
@@ -60,6 +69,17 @@ struct FMaterialPracticeState
             return A.Item<B.Item;
         });
         std::vector<std::uint64_t> Items;Items.reserve(Entries.size());for(const auto& E:Entries)Items.push_back(E.Item);return Items;
+    }
+    struct StockPage {std::size_t Page=0,Pages=0;std::vector<std::uint64_t> Items;};
+    StockPage BrowsePage(BrowseOrder Order,bool OnlyAvailable,std::size_t Page) const
+    {
+        constexpr std::size_t Size=8;
+        const auto IDs=Browse(Order,OnlyAvailable);StockPage View;
+        View.Pages=(IDs.size()+Size-1)/Size;if(!View.Pages)return View;
+        View.Page=std::min(Page,View.Pages-1);
+        const auto B=View.Page*Size,E=std::min(B+Size,IDs.size());
+        View.Items.assign(IDs.begin()+B,IDs.begin()+E);
+        return View;
     }
     void StepOrdered(std::int32_t Direction,BrowseOrder Order,bool OnlyAvailable)
     {

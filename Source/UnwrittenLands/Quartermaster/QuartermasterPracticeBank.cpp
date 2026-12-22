@@ -174,7 +174,7 @@ void AQuartermasterPracticeBank::Tick(float Dt)
 {
     Super::Tick(Dt);if(!Walker.IsValid()){Destroy();return;}
     ++Frame;const auto Offer=Delivery->PaintOffer(Focus(),Frame);bOffer=Offer.Visible;
-    if(bOffer&&GEngine)GEngine->AddOnScreenDebugMessage(int32(GetUniqueID()),.13f,FColor(224,198,137),FString::Printf(TEXT("%s  Ãƒâ€šÃ‚Â·  %s"),*CastChecked<AHorizonController>(Walker->GetController())->BoundKey(EKeys::E).GetDisplayName().ToString(),UTF8_TO_TCHAR(Offer.Caption)));
+    if(bOffer&&GEngine)GEngine->AddOnScreenDebugMessage(int32(GetUniqueID()),.13f,FColor(224,198,137),FString::Printf(TEXT("%s  |  %s"),*CastChecked<AHorizonController>(Walker->GetController())->BoundKey(EKeys::E).GetDisplayName().ToString(),UTF8_TO_TCHAR(Offer.Caption)));
 }
 bool AQuartermasterPracticeBank::Interact(ACharacter& Player)
 {

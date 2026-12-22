@@ -216,7 +216,7 @@ void SWayfinderMenu::Inspect()
             else if (Key==TEXT("MeadowRange") || Key==TEXT("ShoreDetailDepth") || Key==TEXT("CanopyMotionDistance"))
                 Value+=TEXT(" m");
             else if (Key==TEXT("InspectFov") || Key==TEXT("EveningTurn") || Key==TEXT("MoonBearing") ||
-                     Key==TEXT("MoonElevation") || Key==TEXT("EveningElevation")) Value+=TEXT("Â°");
+                     Key==TEXT("MoonElevation") || Key==TEXT("EveningElevation")) Value+=TEXT(" deg");
             else if (Key==TEXT("SprayOnset")) Value+=TEXT(" m/s");
             FString Label = FName::NameToDisplayString(P->GetName(),false);
             if (Key==TEXT("InspectFov")) Label=TEXT("Inspect FOV");
@@ -229,11 +229,11 @@ void SWayfinderMenu::Inspect()
         if (const auto* Presence = Pawn->FindComponentByClass<UExplorerPresence>())
         {
             const auto& P = Presence->Response;
-            Values.Emplace(TEXT("Acceleration"),FString::Printf(TEXT("%.0f cm/sÂ²"),P.Acceleration));
-            Values.Emplace(TEXT("Deceleration"),FString::Printf(TEXT("%.0f cm/sÂ²"),P.Deceleration));
+            Values.Emplace(TEXT("Acceleration"),FString::Printf(TEXT("%.0f cm/s^2"),P.Acceleration));
+            Values.Emplace(TEXT("Deceleration"),FString::Printf(TEXT("%.0f cm/s^2"),P.Deceleration));
             Values.Emplace(TEXT("Steering friction"),FString::SanitizeFloat(P.SteeringFriction));
             Values.Emplace(TEXT("Braking drag"),FString::SanitizeFloat(P.BrakingDrag));
-            Values.Emplace(TEXT("Turn speed"),FString::Printf(TEXT("%.0fÂ°/s"),P.TurnDegreesPerSecond));
+            Values.Emplace(TEXT("Turn speed"),FString::Printf(TEXT("%.0f deg/s"),P.TurnDegreesPerSecond));
         }
     const int32 WorldStart = Values.Num();
     if (const auto* Island = Session->Island())
@@ -276,7 +276,7 @@ void SWayfinderMenu::Inspect()
     Choice(TEXT("Section"),[this,FirstPages,Selected=Sheet.Group](int32 D){
         PropertyPage=FirstPages[(Selected+D+FirstPages.Num())%FirstPages.Num()];
         Show(Page);
-    },FString::Printf(TEXT("%s    Â·    %d / %d"),Sheet.Name,Sheet.InGroup,Sheet.Total));
+    },FString::Printf(TEXT("%s    |    %d / %d"),Sheet.Name,Sheet.InGroup,Sheet.Total));
     for (int32 I=Sheet.First; I<Sheet.End; ++I)
         Add(Values[I].Key,nullptr,Values[I].Value);
     if (PropertyPage+1<Sheets.Num()) Add(TEXT("Next page"),[this]{ ++PropertyPage; Show(Page); });

@@ -210,6 +210,8 @@ private:
     int32 PracticeJournalIndex=0;
     int32 MaterialBrowseOrder=0;
     bool MaterialAvailableOnly=false;
+    bool MaterialBrowseOpen=false;
+    int32 MaterialBrowsePage=0;
     void Inspect();
     void PerformancePage();
     bool PerformanceReport = false;

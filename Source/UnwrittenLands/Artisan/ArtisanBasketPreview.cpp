@@ -31,7 +31,7 @@ bool AArtisanBasketPreview::Show(ACharacter& Player,AIsland& Island,const Quarte
     if(!Preview)return false;if(!Preview->Build(Weave)){Preview->Destroy();return false;}
     Preview->Walker=&Player;Preview->StudyItem=Weave.Item;Preview->StudyTwig=Weave.Twig;Preview->StudySource=Weave.Source;Preview->SetLifeSpan(120.f);
     for(TActorIterator<AArtisanBasketPreview> It(World);It;++It)if(*It!=Preview&&It->Walker.Get()==&Player)It->Destroy();
-    if(GEngine)GEngine->AddOnScreenDebugMessage(-1,7.f,FColor(226,192,134),FString::Printf(TEXT("Basket #%llu Â· twig #%llu from tree #%llu Â· %.1f cm Â· temporary woven study"),Weave.Item,Weave.Twig,Weave.Source,Weave.DiameterCm));
+    if(GEngine)GEngine->AddOnScreenDebugMessage(-1,7.f,FColor(226,192,134),FString::Printf(TEXT("Basket #%llu | twig #%llu from tree #%llu | %.1f cm | temporary woven study"),Weave.Item,Weave.Twig,Weave.Source,Weave.DiameterCm));
     return true;
 }
 bool AArtisanBasketPreview::Build(const Artisan::BasketWeave& Weave)
