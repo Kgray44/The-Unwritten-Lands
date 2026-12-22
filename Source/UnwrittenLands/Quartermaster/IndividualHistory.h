@@ -140,7 +140,7 @@ inline MemberMovePlan MoveMembers(const MemberStack& From,const MemberStack& To,
     if(!ValidMemberStack(Destination))return Refuse(PackResult::Invalid);
     return {PackResult::Ready,Selection.Remaining,Destination};
 }
-enum class HistoryKind:std::uint8_t{Gathered,Crafted,Transferred};
+enum class HistoryKind:std::uint8_t{Gathered,Crafted,Transferred,Installed,Removed,Repaired};
 enum HistoryFact : std::uint64_t {KnownMass=1,KnownLength=2,KnownMoisture=4,KnownCondition=8};
 struct HistoryFacts{
     std::uint64_t Known=0,MassGrams=0,LengthMm=0,MoisturePpm=0,ConditionPpm=0;
@@ -159,14 +159,16 @@ struct ItemHistory{
     std::size_t Count=0;
     std::array<ItemRef,MaxHistoryInputs> Parents{};
     HistoryFacts Facts{}; // measured at this event; absent is unknown, not zero
+    std::uint64_t Context=0; // recipe, assembly or repair operation identity, when known
     bool operator==(const ItemHistory&)const=default;
 };
 inline bool ValidItemHistory(const ItemHistory& H){
     if(!ValidHistoryFacts(H.Facts)||!H.World||!H.History||!H.Item||!H.Material||!H.Sequence||!H.Place||!H.Actor||
-       H.Count>H.Parents.size()||static_cast<unsigned>(H.Kind)>static_cast<unsigned>(HistoryKind::Transferred))return false;
+       H.Count>H.Parents.size()||static_cast<unsigned>(H.Kind)>static_cast<unsigned>(HistoryKind::Repaired))return false;
     if(H.Kind==HistoryKind::Gathered){if(!H.NaturalSource||H.Count)return false;}
     else if(H.Kind==HistoryKind::Crafted){if(!H.Count||H.NaturalSource)return false;}
-    else if(H.Count!=1||H.NaturalSource||H.Parents[0].Item!=H.Item)return false;
+    else if(H.Count!=1||H.NaturalSource||H.Parents[0].Item!=H.Item||
+            ((H.Kind==HistoryKind::Installed||H.Kind==HistoryKind::Removed||H.Kind==HistoryKind::Repaired)&&!H.Context))return false;
     for(std::size_t I=0;I<H.Count;++I){
         const auto P=H.Parents[I];
         if(!ValidRef(P)||P.History==H.History||(H.Kind==HistoryKind::Crafted&&P.Item==H.Item))return false;
@@ -228,7 +230,8 @@ inline OriginTrace TraceOrigins(const ItemHistory& Root,std::span<const ItemHist
 // checks actual live identity authorization; these codecs never grant items.
 constexpr std::size_t MemberStackBytes=4+5*8+MaxStackMembers*18;
 constexpr std::size_t MemberSelectionBytes=4+6*8+MaxHistoryInputs*16;
-constexpr std::size_t ItemHistoryBytes=4+8*8+1+8+MaxHistoryInputs*16+5*8;
+constexpr std::size_t LegacyItemHistoryBytes=4+8*8+1+8+MaxHistoryInputs*16+5*8;
+constexpr std::size_t ItemHistoryBytes=LegacyItemHistoryBytes+8;
 using MemberStackRecord=std::array<std::uint8_t,MemberStackBytes>;
 using MemberSelectionRecord=std::array<std::uint8_t,MemberSelectionBytes>;
 using ItemHistoryRecord=std::array<std::uint8_t,ItemHistoryBytes>;
@@ -262,18 +265,19 @@ inline bool DecodeMemberSelection(std::span<const std::uint8_t> Bytes,std::uint6
 }
 inline ItemHistoryRecord EncodeItemHistory(const ItemHistory& H){
     if(!ValidItemHistory(H))return {};
-    RecordDetail::Writer<ItemHistoryBytes> W;W.Put(0x31484d51,4);W.Put(H.World);W.Put(H.History);W.Put(H.Item);W.Put(H.Material);W.Put(H.Sequence);W.Put(H.Place);W.Put(H.NaturalSource);W.Put(H.Actor);W.Put(static_cast<unsigned>(H.Kind),1);W.Put(H.Count);
+    RecordDetail::Writer<ItemHistoryBytes> W;W.Put(0x32484d51,4);W.Put(H.World);W.Put(H.History);W.Put(H.Item);W.Put(H.Material);W.Put(H.Sequence);W.Put(H.Place);W.Put(H.NaturalSource);W.Put(H.Actor);W.Put(static_cast<unsigned>(H.Kind),1);W.Put(H.Count);
     for(auto P:H.Parents){W.Put(P.Item);W.Put(P.History);}
-    W.Put(H.Facts.Known);W.Put(H.Facts.MassGrams);W.Put(H.Facts.LengthMm);W.Put(H.Facts.MoisturePpm);W.Put(H.Facts.ConditionPpm);return W.Finish();
+    W.Put(H.Facts.Known);W.Put(H.Facts.MassGrams);W.Put(H.Facts.LengthMm);W.Put(H.Facts.MoisturePpm);W.Put(H.Facts.ConditionPpm);W.Put(H.Context);return W.Finish();
 }
 inline bool DecodeItemHistory(std::span<const std::uint8_t> Bytes,std::uint64_t World,ItemHistory& Out){
-    if(Bytes.size()!=ItemHistoryBytes||!World)return false;
+    if((Bytes.size()!=ItemHistoryBytes&&Bytes.size()!=LegacyItemHistoryBytes)||!World)return false;
     RecordDetail::Reader R{Bytes};ItemHistory H;
-    if(R.Get(4)!=0x31484d51||R.Get()!=World)return false;
+    const auto Magic=R.Get(4);const bool Legacy=Magic==0x31484d51&&Bytes.size()==LegacyItemHistoryBytes;
+    if((!Legacy&&(Magic!=0x32484d51||Bytes.size()!=ItemHistoryBytes))||R.Get()!=World)return false;
     H.World=World;H.History=R.Get();H.Item=R.Get();H.Material=R.Get();H.Sequence=R.Get();H.Place=R.Get();H.NaturalSource=R.Get();H.Actor=R.Get();
-    H.Kind=static_cast<HistoryKind>(R.Get(1));const auto N=R.Get();if(N>MaxHistoryInputs)return false;H.Count=static_cast<std::size_t>(N);
+    H.Kind=static_cast<HistoryKind>(R.Get(1));if(Legacy&&static_cast<unsigned>(H.Kind)>static_cast<unsigned>(HistoryKind::Transferred))return false;const auto N=R.Get();if(N>MaxHistoryInputs)return false;H.Count=static_cast<std::size_t>(N);
     for(auto& P:H.Parents)P={R.Get(),R.Get()};
-    H.Facts={R.Get(),R.Get(),R.Get(),R.Get(),R.Get()};
+    H.Facts={R.Get(),R.Get(),R.Get(),R.Get(),R.Get()};if(!Legacy)H.Context=R.Get();
     if(!R.Finish()||!ValidItemHistory(H))return false;
     Out=H;return true;
 }
