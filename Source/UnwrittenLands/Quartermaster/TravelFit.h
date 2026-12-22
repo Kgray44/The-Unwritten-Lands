@@ -12,8 +12,9 @@ struct PackLimits
     std::int64_t VolumeCm3;
     Extents OpeningMm;
     Extents BayMm;
+    bool operator==(const PackLimits&) const = default;
 };
-struct PackedForm { std::int64_t MassGrams; std::int64_t VolumeCm3; Extents EnvelopeMm; };
+struct PackedForm { std::int64_t MassGrams; std::int64_t VolumeCm3; Extents EnvelopeMm; bool operator==(const PackedForm&) const = default; };
 struct PackedLoad { std::int64_t MassGrams=0; std::int64_t VolumeCm3=0; };
 enum class Fit : std::uint8_t { Fits, Invalid, Mass, Volume, Aperture, Bay };
 

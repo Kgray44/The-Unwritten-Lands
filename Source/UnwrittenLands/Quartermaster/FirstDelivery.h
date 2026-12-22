@@ -126,8 +126,9 @@ inline Result Restore(const State& Saved, State& Out)
         {
         case Operation::PickUp: if (Start.Crate!=Support::Hands) return Result::Invalid; Start.Crate=Support::Pad; break;
         case Operation::Deliver: if (Start.Crate!=Support::Bench) return Result::Invalid; Start.Crate=Support::Hands; break;
-        case Operation::BuildRail: if (!Start.Rail || Start.Line!=Support::Belt || Start.Spare!=Support::Crate)
-            return Result::Invalid;
+        case Operation::BuildRail:
+            if (!Start.Rail || Start.Line!=Support::Belt || Start.Spare!=Support::Crate)
+                return Result::Invalid;
             Start.Rail=false; Start.Inputs=true; Start.Sealed=true; break;
         case Operation::HangLine: if (Start.Line!=Support::Rail) return Result::Invalid; Start.Line=Support::Belt; break;
         case Operation::PutAway: if (Start.Spare!=Support::Drawer) return Result::Invalid; Start.Spare=Support::Crate; break;
