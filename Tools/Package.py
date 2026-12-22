@@ -321,11 +321,15 @@ def snapshot(job):
             Retention.regular(path)
             if path.is_file() and path.relative_to(SRC).as_posix() not in expected:
                 raise RuntimeError("Untracked snapshot input: " + str(path))
-    sp.run(
-        ["git", "checkout-index", "-af", "--prefix=" + SRC.as_posix() + "/"],
-        env=env,
-        check=True,
-    )
+    if D_ONLY:
+        import SnapshotIncremental
+        lfs_digests = {}
+        for line in sp.check_output(["git", "lfs", "ls-files", "-l", sha], text=True).splitlines():
+            digest, _, path = line.split(" ", 2)
+            lfs_digests[path.encode("utf-8")] = digest
+        SnapshotIncremental.checkout(SRC, env, lfs_digests)
+    else:
+        sp.run(["git", "checkout-index", "-af", "--prefix=" + SRC.as_posix() + "/"], env=env, check=True)
     if job.get("build_identity"):
         stamp = SRC / "Intermediate" / "GenesisBuild.h"
         stamp.parent.mkdir(exist_ok=True)
