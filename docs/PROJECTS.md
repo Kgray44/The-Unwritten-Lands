@@ -2,7 +2,7 @@
 
 **Reviewed 22 December 2026** · [GitHub baseline a1f4e982](https://github.com/Kgray44/The-Unwritten-Lands/commit/a1f4e98242f9b0819b9497067646d3e4f609a3cc) · [Game revision ce02ae559](https://github.com/Kgray44/The-Unwritten-Lands/commit/ce02ae5592b303178172d13d325e3f020dd7ea56) · **Windows 180 published** · [How to play](../README.md) · [Delivery log](STATUS.md)
 
-**81 entries** · 17 playable · 28 partial · 1 integrated preview awaiting a playtest · 24 local tests, prototypes or private previews · 9 designs · 2 ongoing responsibilities
+**82 entries** · 17 playable · 28 partial · 1 integrated preview awaiting a playtest · 24 local tests, prototypes or private previews · 10 designs · 2 ongoing responsibilities
 
 Windward supports a solo outing with photography, outfit changes, camp building, wiring and paddling. The next question is what survives a restart. [Windows 177](STATUS.md#windows-177) restored a waymark and took a new photograph. That test leaves the camp, machinery and cargo to be checked separately.
 
@@ -33,6 +33,7 @@ Windward supports a solo outing with photography, outfit changes, camp building,
 | Project | Status | Phases | Roughly done | Evidence and next check |
 | --- | --- | ---: | ---: | --- |
 | [Living Landscape](36-LIVING-LANDSCAPE.md) | Playable | 6 · LL01–06 | 55% | [Survey waterfalls](STATUS.md#fractured-waterfall-cliffs), valleys and the Windward coast are visible. Connect landforms, contact, sound and discovery on one walk. |
+| [Earthworks · editable terrain and supplies](https://github.com/Kgray44/The-Unwritten-Lands/blob/a5074093940816f2b30ec502b7c15a32945a6444/docs/Earthworks/README.md) | Design | 12 · EW01–12 | 0% | In the proposed [Breaking Ground test](https://github.com/Kgray44/The-Unwritten-Lands/blob/a5074093940816f2b30ec502b7c15a32945a6444/docs/Earthworks/Field-Tests.md#breaking-ground), tunnel beneath a trail across a region boundary and use the excavated rock to build a step. After a cold restart, walk both routes and check the step and remaining stock. |
 | [Procedural wilderness](76-PROCEDURAL-WILDERNESS.md) | Partial | 5 field passes | 35% | [Windows 165](STATUS.md#crest-spray-and-mist) showed a waterfall crest and drifting spray in survey. Follow a tributary from the forest to the bank without shortcuts and identify the same outcrop on the way back. |
 | [World survey · rivers and terrain](76-PROCEDURAL-WILDERNESS.md#starting-evidence) | Playable | Open | 60% | [Windows 160](STATUS.md#surveying-three-rivers-in-windows-160) visited three seeds. [177](STATUS.md#windows-177) repeated the bank approach on 204. Compare terrain signatures on all three with a checker that works outside the editor. |
 | [Verdant · reference landscapes](46-VERDANT.md) | Playable | 4 · V0–3 | 60% | Verdant Valleys offers multiple destinations. Compare new seeds and older saves for placement, visual variety and cost on return. |
