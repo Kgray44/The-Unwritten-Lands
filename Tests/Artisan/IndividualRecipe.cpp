@@ -1,4 +1,4 @@
-#include "../../Source/UnwrittenLands/Artisan/IndividualRecipe.h"
+#include "../../Source/UnwrittenLands/Artisan/IndividualRecipeReceipt.h"
 #include "../../Source/UnwrittenLands/Quartermaster/InstalledMembers.h"
 #include <cstdio>
 #include <cstdlib>
@@ -21,6 +21,15 @@ int main(){
     Check(origin.Status==HistoryStatus::Complete&&origin.Count==3&&origin.Origins[0].NaturalSource==4042,"crafted basket remembers the original physical twig");
     ItemHistory saved;
     Check(DecodeItemHistory(EncodeItemHistory(result.History),1,saved)&&saved==result.History,"craft history persistence");
+    auto receipt=MakeIndividualRecipeReceipt(result,basket,inputs,1001,true);
+    Check(ValidIndividualRecipeReceipt(receipt),"coherent saved recipe receipt");
+    auto image=EncodeIndividualRecipeReceipt(receipt);IndividualRecipeReceipt recoveredReceipt;
+    Check(DecodeIndividualRecipeReceipt(image,1,recoveredReceipt)&&recoveredReceipt.Output==result.History&&
+          recoveredReceipt.Used[0]==inputs[0].Selection&&recoveredReceipt.Remaining[1]==result.Remaining[1],"whole mixed recipe after-state and exact inputs persist together");
+    auto corrupt=image;corrupt[0]^=1;
+    Check(!DecodeIndividualRecipeReceipt(corrupt,1,recoveredReceipt)&&recoveredReceipt.Output==result.History,"corrupt receipt leaves previous coherent state");
+    auto wrongReceipt=receipt;wrongReceipt.Remaining[0]=twigs;
+    Check(!ValidIndividualRecipeReceipt(wrongReceipt),"cannot mix old remaining stack with new artifact");
     auto stale=inputs;stale[0].Stack=&result.Remaining[0];
     Check(PlanIndividualRecipe(basket,id,stale,{archive.data(),110},access).Status==PackResult::Stale,"cannot silently pick another twig on retry");
     auto denied=access;denied.OutputFresh=false;
