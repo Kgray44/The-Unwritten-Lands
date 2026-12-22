@@ -74,3 +74,7 @@ The First Expedition experience ([guide 35](35-FIRST-EXPEDITION.md)) connects pl
 ## A legible pull
 
 [Project Tether](64-TETHER-GAMEPLAY.md) lets the player judge a catch by the hook seating, slack disappearing, the brake engaging and the body taking weight. Favor responsive misses and voluntary release. Give the player room to look back at the river while suspended. Use natural geometry, restrained feedback and a walking alternative. Never require grappling to enjoy ordinary exploration.
+
+## The moment worth keeping
+
+For [Artisan](124-ARTISAN-EFFORTLESS-CRAFT.md), keep the choice of which branch to preserve, the sound of release and the first stroke. Let one intention handle routine cuts, fittings and sorting. A precise intervention earns its place through a visible effect. Compare assisted and manual results on the same material and include search, hauling and recovery in [the clock](134-ARTISAN-PLAYTESTS.md).

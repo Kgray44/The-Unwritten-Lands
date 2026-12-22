@@ -186,6 +186,12 @@ The [woodland comparison notes](docs/STATUS.md) cover forest floors, wildlife an
 
 **Windward 096 (verified Windows Development)** · At arrival press E for Field actions, sit or wave and reopen to stand. F10 also works if E was already assigned. Raise the camera with B then right-click, hold F to lock focus, left-click and wait for the save. Page Up with the guide visible opens review. Wheel up inspects the centre, wheel down restores the frame. Backspace closes review. Lower and stow, then open the Journal for details, favorites and image-only export. In the creek watch foam turn at the boots and listen to the timing of each step. See [verification and limitations](docs/STATUS.md).
 
+### Project Artisan · gathering and crafting
+
+[Project guide](docs/123-ARTISAN.md) · [Effortless crafting](docs/124-ARTISAN-EFFORTLESS-CRAFT.md) · [From Tree to Water](docs/132-ARTISAN-TREE-TO-WATER.md) · [Playtests](docs/134-ARTISAN-PLAYTESTS.md)
+
+A fallen billet becomes a paddle. A tree you remember becomes a canoe. Choose the result in one gesture or take over the grain, cut and balance. Seven proposed phases, beginning with a working handmade paddle at an existing canoe. Design only.
+
 ### Expansion design and specialist index
 
 The owner has authorized the following new independent implementation tracks **now**, alongside the six existing chats. The [First Expedition mandate](docs/35-FIRST-EXPEDITION.md) and [shared integration contracts](docs/43-EXPANSION-INTEGRATION.md) supersede prior scope deferrals; they do not imply features have shipped. Core alone integrates and publishes ordinary playable releases. Preserve one canonical world, existing player saves and one coordinated resource/packaging domain.

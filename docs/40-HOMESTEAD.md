@@ -82,3 +82,7 @@ Start HS01/HS02 immediately; expand architecture, structural models and furnishi
 ## Mounting a portable winch
 
 The later [Tether mounting route](65-TETHER-INTEGRATION.md) requires a rated support and authorized transfer of one device between hand and structure. Show actual orientation and load compatibility with optional snap. Revalidate under server control. Prevent removal that would orphan a hanging load. Test interrupted placement, reloading a permitted rig and returning the device to hand without duplication.
+
+## Fitting a workshop to the site
+
+In the [Artisan contour trial](127-ARTISAN-CRAFTSMANSHIP.md), register the drawing against the current wall and ledge. Recheck supports and clearances before installing a shaped board, a carving cradle or a reused mast. Keep fitted parts individually recoverable. A [living span](130-ARTISAN-CULTIVATION.md) requires an approved load path and independent passage during growth. Preserve simple placement.

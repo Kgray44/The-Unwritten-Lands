@@ -78,3 +78,7 @@ Begin DW01–DW02 and paddle/pose and sailing fixtures now; live enablement requ
 ## Future grapple loads · T08
 
 For [Project Tether](65-TETHER-INTEGRATION.md), Driftwood applies the accepted impulse once at the approved hull point and retains ownership of yaw, grounding, water-relative resistance and seating. Require a supported load path onboard. Compare an empty hull pulled from shore, a fixed tree pulling a boat, two free boats and reversed bow offsets before adding currents. Preserve recovery and dismount. This integration is independent of first paddle acceptance.
+
+## A boat from a particular tree
+
+[From Tree to Water](132-ARTISAN-TREE-TO-WATER.md) first fits a made paddle to a ready canoe, then delivers a bounded hull from retained material. Driftwood validates displacement, mass distribution, stability, stroke and recovery. Compare changing retained mass and moving an unchanged load separately. Keep ready craft and ordinary boarding independent of manufacture.

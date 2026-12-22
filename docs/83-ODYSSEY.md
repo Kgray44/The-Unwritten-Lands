@@ -61,3 +61,7 @@ One Odyssey lead covers all three for [The First Valley](85-ODYSSEY-01-FIRST-VAL
 First deliver a short, visible, connected improvement through Core. Continue through the full valley, repeat on unfamiliar terrain and record failures. Later extend to coastal and island journeys, other drainage histories, changing seasons and player-authored routes. Keep ordinary gameplay available throughout.
 
 The [implementation contract](../AGENTS.md), [Genesis](01-GENESIS.md), [integration register](23-INTEGRATION.md), [Verdant ownership](58-VERDANT-II-INTEGRATION.md), [playable evidence](34-TANGIBLE-PLAYABLE-PROGRESS.md) and [productive execution](44-PRODUCTIVE-EXECUTION.md) continue to govern. Core controls the single world writer, admission, builds and publication.
+
+## A return journey by the tributary
+
+[Follow the stream](128-ARTISAN-PROSPECTING.md) gives a discovered fork a second use. Sample only visited reaches of the actual drainage graph. A changed source should change the evidence. Preserve uncertainty, hidden geography, a continuous ordinary walk and the original waterfall reveal for anyone who ignores prospecting.

@@ -54,3 +54,7 @@ Retain prior routes. V06 old-growth interior, V07 thicket, V08 fallen tree and d
 * Observe undisturbed for 30–60 seconds. Review actual motion and listen. Blind destination names for recognition. Walk off-route and check for age, disturbance, decay, shelter, regeneration and changing terrain. Detached cameras cannot prove traversal.
 * Compare two players on different settings when possible. Preserve physics and identities at all distances. Optimize by projected size and measured cost. Start with 0–5, 5–20, 20–60, 60–200, 200–1,000 and beyond 1,000 metres. Include sprints, fast turns, clearings, streams and overhead views. Separate screenshot work from timing. Record actual raster and output sizes separately, with a 60 FPS target on the RTX 5070 Laptop GPU.
 * Verify editor, Windows, multiplayer, performance and human visual acceptance independently. Preserve valuable expensive variants behind isolated trials. Keep delivering through guide 16 while independent implementation continues.
+
+## A harvestable member
+
+For [the marked tree](126-ARTISAN-HARVEST.md), expose a stable member, usable local sections, supports and protected habitat where harvesting is qualified. Persist a cut gap, stump, surviving bend and [guided regrowth](130-ARTISAN-CULTIVATION.md) through the same world change. Verify silhouette, understory, shelter and off-route contact after return. Keep decorative members visually rich and unavailable as stock.

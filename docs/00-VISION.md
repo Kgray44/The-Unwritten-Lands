@@ -44,3 +44,7 @@ The owner now authorizes the earlier future experiences to begin in parallel: [g
 ## 2026-12-18 · Project Verdant (current owner priority)
 
 [Verdant](46-VERDANT.md) explicitly pursues original, nearly photographic natural environments: geological authenticity, botanical detail, layered natural ecosystems, believable physically based surfaces and atmospheric realism. Fantasy emerges from a credible place, not simplified stylization. Preserve independent playable progress and existing gameplay/world identity.
+
+## What a place can become
+
+[Project Artisan](123-ARTISAN.md) connects observation, optional gathering and making. A naturally bent branch can become a boat brace, a field sketch can become a reusable pattern and an old mast can live on as a beam. Keep a usable common alternative for every essential task. A quiet visit to the tree remains a complete experience.

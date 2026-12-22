@@ -51,3 +51,7 @@ Later, an explorer who cannot pull a load can fix the device to a tree, fit a pu
 ## Starting order
 
 Send [Core and Ingenuity their addenda](68-TETHER-ADDENDA.md) and use [the launch prompt](67-TETHER-LAUNCH.md) for the single new Tether conversation. Record actual assignments in [23](23-INTEGRATION.md). Follow [34](34-TANGIBLE-PLAYABLE-PROGRESS.md) and [44](44-PRODUCTIVE-EXECUTION.md). A returned change, an active conversation and a published feature have different evidence.
+
+## Moving timber · future load case
+
+[Artisan hauling](126-ARTISAN-HARVEST.md) may use qualified movable attachments and the existing shared line. Compare a sled on two grades with the same source, then brake and reroute. A traversal attachment alone cannot authorize lifting. Keep the load supported on operator loss and retire the old attachment before cutting or changing supports.

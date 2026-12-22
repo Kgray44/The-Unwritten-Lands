@@ -82,3 +82,6 @@ Priority is independent components + snap on/off + real candidate highlight and 
 - H · Save/reload constructed assembly and topology, individual part edit/remove/templates/cancel, permissions/stale commands/reconnect, same state unseen/two observers, evidence of performance on scaled networks.
 - All routes record exact revision, controls, map, activation, expected observation, actual in-engine screenshots/short gameplay recording when feasible, matched before/after and numerical tests/equation assumptions, costs, known limitations, evidence class and rollback. Core admits and publishes ordinary tested slices, with WHAT YOU WILL NOTICE IN THE GAME. Park at safe integration boundary if no meaningful independent work remains.
 
+## Patterns, controls and cutting work
+
+[The repeating workshop](129-ARTISAN-MANUFACTURING.md) uses a follower and master to request a profile. A pin on a control drum requests motion. Position and contact feedback determine whether it can proceed. Show offset in a test pass, reject impossible recesses, interrupt the drive and verify that accepted work and displaced material agree with the physical checkpoint.

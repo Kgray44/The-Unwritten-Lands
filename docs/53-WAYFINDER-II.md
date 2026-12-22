@@ -167,3 +167,7 @@ Start fresh from the latest verified GitHub main admitted by Genesis Core, plus 
 ## Grappling hook interaction
 
 [Guide 64](64-TETHER-GAMEPLAY.md) adds a contextual equipment action. Begin the [workbench refit](64-TETHER-GAMEPLAY.md#workbench-interaction-from-the-first-slice) now. Let players handle the gears, drum and cord in place and retry the same load. Display actual fit and limits with an accessible alternative to precise dragging. Let the tool communicate a catch, slack, tension, stall and release with minimal native cues. Keep the sight clear, support remapped glyphs and non-color alternatives, and distinguish hold from detach. Reuse the existing consent flow for voluntary rescue with a visible exit for both participants. Verify input isolation from photography, gestures, menus and camera distance.
+
+## The maker's manuscript
+
+Use [Artisan's five leaves](131-ARTISAN-MANUSCRIPT.md) for optional sketches, measured patterns, assemblies, trials and history. Keep ordinary making in context. Preserve light and dark ink cues, exact readable dimensions, controller placement, reduced motion and an equivalent to sound. Sharing a drawing excludes goods, private photographs and undiscovered locations.

@@ -74,3 +74,7 @@ Shared environment now has consumers for habitat/activity, garment exposure, she
 ## 2026-12-19 · The Living Wilderness
 
 Separate persistent habitat and historical disturbance from current rain, gusts and local motion. Use [58](58-VERDANT-II-INTEGRATION.md) to bind shelter, foliage, listener and water contacts. One source per event, with invalidation on travel and bounded recovery after pause. A local effect cannot move an authoritative object or create wildlife.
+
+## When weather leaves something behind
+
+For [Artisan](130-ARTISAN-CULTIVATION.md), only an accepted event changes finite stock, exposed sediment or a growth interval. Deduplicate debris across streaming boundaries. Supply the same local wind and shelter to the [ridge harp](131-ARTISAN-MANUSCRIPT.md) and nearby foliage. A quiet instrument must decay naturally and respect personal mute.

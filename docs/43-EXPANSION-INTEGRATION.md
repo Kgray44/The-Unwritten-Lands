@@ -120,3 +120,7 @@ The [Verdant II integration contract](58-VERDANT-II-INTEGRATION.md) extends Terr
 ## 2026-12-19 · Tether admission
 
 Use [guide 65](65-TETHER-INTEGRATION.md) for the additional assignment. The recorded 095 branch table remains historical. Core confirms the live base, exclusive leaves, shared dependencies and lease access in [23](23-INTEGRATION.md). No implied activation. Preserve independent deliveries and require [guide 66](66-TETHER-QUALIFICATION.md) for each claim.
+
+## Artisan · proposed source and custody boundary
+
+Use the [Artisan ownership table](133-ARTISAN-INTEGRATION.md) when a natural source becomes material, a workpiece or an installed component. The world delta, Quartermaster custody, accepted work and final receipt must reconcile through Core. Test a contested cut and a reload immediately after separation. No preview, photo, machine copy or local actor grants stock.
