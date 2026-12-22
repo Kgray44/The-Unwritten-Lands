@@ -43,7 +43,8 @@ struct FPracticeFlightProbe
         if(!Practice.IsValid())return End(false,TEXT("practice destroyed"));
         MaxLift=FMath::Max(MaxLift,Practice->LastLiftNewtons());
         if(Stage==1){
-            if(Practice->OpenFraction()>=.99&&MaxLift>5.){
+            if(Practice->OpenFraction()==1.&&MaxLift>5.){
+                const auto Readout=Practice->FieldReadout();if(Readout.Mode!=Kestrel::ReadoutMode::Flying||Readout.Percent!=100||Readout.AirspeedMs<=0||Readout.LiftN<=0)return End(false,TEXT("flight guide not reporting real loaded state"));
                 UE_LOG(LogTemp,Display,TEXT("KESTREL_NATIVE_PROBE loaded open=%.3f lift=%.2f position_delta=%.2f"),Practice->OpenFraction(),MaxLift,FVector::Distance(Launch,C->GetActorLocation()));
                 if(FVector::Distance(Launch,C->GetActorLocation())<100.)return End(false,TEXT("no actual movement"));
                 const FString Shot=FPaths::ProjectSavedDir()/TEXT("KestrelNativeFlight.png");
@@ -53,7 +54,7 @@ struct FPracticeFlightProbe
         } else if(Stage==2&&Now-StepAt>.35){
             if(!Practice->ToggleWing())return End(false,TEXT("fold intent"));Stage=3;StepAt=Now;
         } else if(Stage==3){
-            if(Practice->OpenFraction()==0.&&Practice->VisualFraction()==0.)return End(true,TEXT("actual airborne deployment, movement, lift and folded visuals"));
+            if(Practice->OpenFraction()==0.&&Practice->VisualFraction()==0.){const auto R=Practice->FieldReadout();if((R.Mode!=Kestrel::ReadoutMode::Ready&&R.Mode!=Kestrel::ReadoutMode::Ground)||R.LiftN!=0)return End(false,TEXT("stale lift after fold"));return End(true,TEXT("actual airborne deployment, movement, lift, field guide and folded visuals"));}
             if(Now-StepAt>4.)return End(false,TEXT("fold timeout"));
         }
         return true;

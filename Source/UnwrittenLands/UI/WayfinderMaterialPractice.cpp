@@ -101,7 +101,7 @@ void SWayfinderMenu::MaterialPractice()
         const auto Trace=Quartermaster::TraceHistory(*Basket,{Trial.Archive.data(),Trial.Count},true);
         Add(TEXT("Display selected woven basket in field"),[this]{auto& State=*Session->MaterialPracticeState;const auto* Selected=State.InspectBasket();auto* Player=Session->PC.IsValid()?Session->PC->GetCharacter():nullptr;auto* Island=Session->Island();
             if(Selected&&Player&&Island&&AArtisanBasketPreview::Show(*Player,*Island,*Selected,{State.Archive.data(),State.Count})){Session->HUD->CloseFieldMenu();return;}
-            Feedback=TEXT("Stand on clear dry ground to display the selected basket study. No stock is changed.");Show(Page,Focus);},TEXT("Temporary visual study"));
+            Feedback=TEXT("Stand on clear dry ground to display the selected basket study. No stock is changed.");Show(Page,Focus);},TEXT("Temporary field study; use V for a close first-person view"));
         if(Trace.Status==Quartermaster::HistoryStatus::Complete)
             for(const auto& H:Trace.Events)
                 Add(H.Kind==Quartermaster::HistoryKind::Gathered?TEXT("Gathered material"):TEXT("Woven basket"),nullptr,

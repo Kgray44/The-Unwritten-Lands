@@ -20,7 +20,7 @@ bool AArtisanBasketPreview::Show(ACharacter& Player,AIsland& Island,const Quarte
 {
     if(!IsInGameThread()||!Player.HasAuthority()||Player.GetNetMode()!=NM_Standalone||Island.GetWorld()!=Player.GetWorld()||!Island.Ready||!Player.IsLocallyControlled()||!Player.GetCharacterMovement()||!Player.GetCharacterMovement()->IsMovingOnGround())return false;
     const auto Weave=Artisan::PresentBasket(Basket,History);if(!Weave.Valid)return false;
-    auto* World=Player.GetWorld();const FVector Candidate=Player.GetActorLocation()+Player.GetActorForwardVector().GetSafeNormal2D()*135.;
+    auto* World=Player.GetWorld();const FVector Candidate=Player.GetActorLocation()+Player.GetActorForwardVector().GetSafeNormal2D()*195.+Player.GetActorRightVector().GetSafeNormal2D()*55.;
     FCollisionQueryParams Q(SCENE_QUERY_STAT(ArtisanBasketPreview),false,&Player);FHitResult H;
     if(!World->LineTraceSingleByChannel(H,Candidate+FVector(0,0,80),Candidate-FVector(0,0,160),ECC_Visibility,Q)||H.ImpactNormal.Z<.87)return false;
     const auto Sample=Island.SampleEnvironment(H.ImpactPoint);if(!Sample.bValid||(Sample.Water.Valid&&Sample.Water.SurfaceZ>H.ImpactPoint.Z+2.))return false;

@@ -55,6 +55,11 @@ bool UKestrelPractice::Ready() const
         GetWorld()&&GetWorld()->GetNetMode()==NM_Standalone&&Island.IsValid()&&Island->Ready&&
         PC->GetViewTarget()==C&&!PC->IsPaused()&&!PC->IsMoveInputIgnored()&&Movement.IsValid();
 }
+Kestrel::Readout UKestrelPractice::FieldReadout() const
+{
+    if(!Walker.IsValid()||!Movement.IsValid()||!bArmed)return {};
+    return Kestrel::FlightReadout(bArmed,State.Equipment,VisualOpen,Movement->IsFalling(),LastSpeed,Movement->Velocity.Z*.01,LastLift);
+}
 bool UKestrelPractice::Start(AIsland* Land)
 {
     auto* C=Cast<ACharacter>(GetOwner());auto* PC=C?Cast<AHorizonController>(C->GetController()):nullptr;
@@ -66,7 +71,7 @@ bool UKestrelPractice::Start(AIsland* Land)
     if(!Kestrel::ValidSession(State.Equipment))return false;
     bArmed=true;Sequence=0;Frame=0;PriorAirControl=Movement->AirControl;
     State.Wing.Yaw=Kestrel::Wrap(FMath::DegreesToRadians(C->GetActorRotation().Yaw));
-    VisualOpen=0;VisualLoad={};LastVisualAt=-1;LastRenderedOpen=-1;LastHarnessOpen=-1;LastPressure=0;LastLift=0;VisualWetness=0;PreviousWind=FVector::ZeroVector;
+    VisualOpen=0;VisualLoad={};LastVisualAt=-1;LastRenderedOpen=-1;LastHarnessOpen=-1;LastPressure=0;LastLift=0;LastSpeed=0;VisualWetness=0;PreviousWind=FVector::ZeroVector;
     Movement->AddTickPrerequisiteComponent(this);
     SetComponentTickEnabled(true);
     ShowWing();
@@ -162,7 +167,7 @@ void UKestrelPractice::TickComponent(float Dt,ELevelTick Tick,FActorComponentTic
         {Key(EKeys::S)-Key(EKeys::W),Key(EKeys::D)-Key(EKeys::A),1}};
     const auto Proposal=Kestrel::ProposeMovement(Rig,State,F);
     if(!Proposal.Valid||!ClearWing(&Proposal.Next.Wing)){State.Equipment.Mode=Kestrel::Phase::Folded;State.Equipment.Open=0;Fold(Dt);return;}
-    State=Proposal.Next;LastLift=Proposal.Forces.LiftN;
+    State=Proposal.Next;LastLift=Proposal.Forces.LiftN;LastSpeed=Proposal.Forces.SpeedMs;
     const FVector Wind(Sample.Wind.X,Sample.Wind.Y,0.);
     const double Gust=FMath::Clamp(FMath::Abs(Proposal.Forces.PressurePa-LastPressure)/120.+(Wind-PreviousWind).Size()*.12+FMath::Clamp(double(Sample.Gust),0.,1.),0.,2.);
     const double Blend=1.-FMath::Exp(-5.*Dt);

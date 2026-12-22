@@ -4,6 +4,8 @@
 #include "../Integration/MaterialPractice.h"
 #include "../UI/WayfinderHUD.h"
 #include "Containers/Ticker.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 #include "EngineUtils.h"
 #include "HAL/FileManager.h"
 #include "Misc/CommandLine.h"
@@ -16,10 +18,10 @@
 namespace {
 struct FBasketProbe
 {
-    TWeakObjectPtr<AHorizonController> PC;TWeakObjectPtr<AWayfinderHUD> HUD;TWeakObjectPtr<AArtisanBasketPreview> Preview;
+    TWeakObjectPtr<AHorizonController> PC;TWeakObjectPtr<AWayfinderHUD> HUD;TWeakObjectPtr<AArtisanBasketPreview> Preview;TWeakObjectPtr<ACameraActor> Camera;
     std::unique_ptr<FMaterialPracticeState> State=std::make_unique<FMaterialPracticeState>();
     FString Root,Signal;double Start=FPlatformTime::Seconds(),StepAt=0;int Stage=0,Try=0;
-    bool End(bool Pass,const TCHAR* Why){if(Preview.IsValid())Preview->Destroy();UE_LOG(LogTemp,Display,TEXT("ARTISAN_BASKET_NATIVE_PROBE %s %s"),Pass?TEXT("PASS"):TEXT("FAIL"),Why);FPlatformMisc::RequestExitWithStatus(false,Pass?0:1);return false;}
+    bool End(bool Pass,const TCHAR* Why){if(Camera.IsValid())Camera->Destroy();if(Preview.IsValid())Preview->Destroy();UE_LOG(LogTemp,Display,TEXT("ARTISAN_BASKET_NATIVE_PROBE %s %s"),Pass?TEXT("PASS"):TEXT("FAIL"),Why);FPlatformMisc::RequestExitWithStatus(false,Pass?0:1);return false;}
     bool Tick(float){
         TArray<FString> Leases;IFileManager::Get().FindFiles(Leases,*(Root/TEXT("lease-*")),true,false);
         if(!Leases.IsEmpty()||IFileManager::Get().FileExists(*Signal)){UE_LOG(LogTemp,Display,TEXT("GENESIS_SMOKE YIELD player launch"));FPlatformMisc::RequestExitWithStatus(false,75);return false;}
@@ -34,11 +36,19 @@ struct FBasketProbe
             if(!Preview.IsValid())return End(false,TEXT("no native preview"));
             auto* Mesh=Preview->FindComponentByClass<UProceduralMeshComponent>();const auto* Section=Mesh?Mesh->GetProcMeshSection(0):nullptr;
             if(Preview->ProbeItem()!=800||Preview->ProbeTwig()!=142||Preview->ProbeSource()!=4042||!Section||Section->ProcVertexBuffer.Num()<100||State->Twigs.Count!=99||State->Fiber.Count!=8)return End(false,TEXT("wrong actual mesh or provenance"));
-            FVector Eyes;FRotator Aim;PC->GetPlayerViewPoint(Eyes,Aim);PC->SetControlRotation((Preview->GetActorLocation()+FVector(0,0,8)-Eyes).Rotation());
+            // A private test-profile field photograph, not a player camera change.
+            const FVector Target=Preview->GetActorLocation()+FVector(0,0,6);
+            const FVector Eye=Target+C->GetActorForwardVector().GetSafeNormal2D()*55.+C->GetActorRightVector().GetSafeNormal2D()*22.+FVector(0,0,26);
+            FActorSpawnParameters Params;Params.ObjectFlags|=RF_Transient;
+            Camera=C->GetWorld()->SpawnActor<ACameraActor>(Eye,(Target-Eye).Rotation(),Params);
+            if(!Camera.IsValid())return End(false,TEXT("field photograph camera"));
+            Camera->GetCameraComponent()->SetFieldOfView(35.f);
+            PC->SetViewTarget(Camera.Get());
+
             Stage=1;StepAt=Now;return true;
         }
-        if(Stage==1&&Now-StepAt>.35){const FString Shot=FPaths::ProjectSavedDir()/TEXT("ArtisanNativeBasket.png");if(!IFileManager::Get().FileExists(*Shot)&&!FScreenshotRequest::IsScreenshotRequested())FScreenshotRequest::RequestScreenshot(Shot,false,false,false);Stage=2;StepAt=Now;return true;}
-        if(Stage==2&&Now-StepAt>.45)return End(true,TEXT("actual woven procedural basket, twig #142 tree #4042, stock unchanged by preview"));return true;
+        if(Stage==1&&Now-StepAt>.35){if(!Camera.IsValid()||PC->GetViewTarget()!=Camera.Get())return End(false,TEXT("closeup camera not adopted"));const FString Shot=FPaths::ProjectSavedDir()/TEXT("ArtisanNativeBasket.png");if(!IFileManager::Get().FileExists(*Shot)&&!FScreenshotRequest::IsScreenshotRequested())FScreenshotRequest::RequestScreenshot(Shot,false,false,false);Stage=2;StepAt=Now;return true;}
+        if(Stage==2&&Now-StepAt>.45){if(!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/TEXT("ArtisanNativeBasket.png"))))return End(false,TEXT("field photograph missing"));return End(true,TEXT("actual woven procedural basket, twig #142 tree #4042, stock unchanged by preview; native closeup captured"));}return true;
     }
 };
 }

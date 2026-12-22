@@ -4,6 +4,7 @@
 #include "Assembly.h"
 #include "MovementBoundary.h"
 #include "MechanicalWing.h"
+#include "FlightReadout.h"
 #include "KestrelPractice.generated.h"
 
 class AIsland;
@@ -26,6 +27,7 @@ public:
     double OpenFraction() const { return State.Equipment.Open; }
     double VisualFraction() const { return VisualOpen; }
     double LastLiftNewtons() const { return LastLift; }
+    Kestrel::Readout FieldReadout() const;
     void Stop();
     virtual void TickComponent(float Delta,ELevelTick Tick,FActorComponentTickFunction* Function) override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
@@ -43,7 +45,7 @@ private:
     UPROPERTY() TObjectPtr<UMaterialInterface> CanvasMaterial;
     Kestrel::Mechanical::VisualLoad VisualLoad{};
     double VisualOpen=0,LastVisualAt=-1,LastRenderedOpen=-1,LastHarnessOpen=-1;
-    double LastPressure=0,LastLift=0,VisualWetness=0;
+    double LastPressure=0,LastLift=0,LastSpeed=0,VisualWetness=0;
     FVector PreviousWind=FVector::ZeroVector;
     Kestrel::MovementState State{};
     Kestrel::Rig Rig{};
