@@ -34,7 +34,7 @@ inline bool ValidSession(const Session& S)
         static_cast<unsigned>(S.Mode)>static_cast<unsigned>(Phase::Folding))return false;
     if((S.Mode==Phase::Folded||S.Mode==Phase::Unequipped)&&S.Open!=0)return false;
     if(S.Mode==Phase::Loaded&&S.Open!=1)return false;
-    return !S.Last.Sequence||(S.Last.World==S.World&&S.Last.RigId==S.RigId&&S.Last.RigRevision==S.RigRevision&&
+    return (!S.Last.Sequence&&S.Last==Intent{}&&S.LastResult==IntentResult::Invalid)||(S.Last.Sequence&&static_cast<unsigned>(S.Last.Action)<=static_cast<unsigned>(Command::Fold)&&S.Last.World==S.World&&S.Last.RigId==S.RigId&&S.Last.RigRevision==S.RigRevision&&
         (S.LastResult==IntentResult::Applied||S.LastResult==IntentResult::Blocked));
 }
 inline IntentResult Apply(Session& S,const Intent& I,Access A)
