@@ -58,6 +58,8 @@ int main(){
     archive[102]=transported;
     auto indirect=TraceOrigins(transported,archive,true);
     Check(indirect.Status==HistoryStatus::Complete&&indirect.Origins[0].NaturalSource==4042,"source persists after finished object changes custody");
+    auto timeline=TraceHistory(transported,archive,true);
+    Check(timeline.Status==HistoryStatus::Complete&&timeline.Events.size()==3&&timeline.Events[0].Item==1042&&timeline.Events[1].Item==8000&&timeline.Events[2].Place==999,"complete chronological gathered-crafted-transferred history");
     transported.Sequence=100;
     Check(TraceOrigins(transported,archive,true).Status==HistoryStatus::Invalid,"history cannot point forward in time");
     auto missing=TraceOrigins(second,std::span<const ItemHistory>{archive.data(),20},true);

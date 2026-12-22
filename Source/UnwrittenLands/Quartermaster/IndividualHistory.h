@@ -1,6 +1,7 @@
 #pragma once
 #include "QuartermasterRecords.h"
 #include <span>
+#include <vector>
 namespace Quartermaster
 {
 // Virtual stack is a view, never a merged identity. All member/provenance
@@ -170,17 +171,16 @@ inline ItemHistory MakeCraftHistory(std::uint64_t World,std::uint64_t History,st
     return ValidItemHistory(H)?H:ItemHistory{};
 }
 enum class HistoryStatus:std::uint8_t{Complete,Missing,Invalid,Limit,Denied};
-struct OriginTrace{HistoryStatus Status=HistoryStatus::Invalid;std::size_t Count=0;std::array<ItemHistory,MaxHistoryTrace> Origins{};};
-inline OriginTrace TraceOrigins(const ItemHistory& Root,std::span<const ItemHistory> Archive,bool Authorized)
+struct HistoryTrace{HistoryStatus Status=HistoryStatus::Invalid;std::vector<ItemHistory> Events{};};
+inline HistoryTrace TraceHistory(const ItemHistory& Root,std::span<const ItemHistory> Archive,bool Authorized)
 {
-    const auto Refuse=[](HistoryStatus S){OriginTrace R;R.Status=S;return R;};
+    const auto Refuse=[](HistoryStatus S){HistoryTrace R;R.Status=S;return R;};
     if(!Authorized)return Refuse(HistoryStatus::Denied);
     if(!ValidItemHistory(Root)||Archive.size()>4096)return Refuse(HistoryStatus::Invalid);
-    OriginTrace Out;std::array<const ItemHistory*,MaxHistoryTrace> Todo{};std::size_t N=1;Todo[0]=&Root;
+    HistoryTrace Out;std::array<const ItemHistory*,MaxHistoryTrace> Todo{};std::size_t N=1;Todo[0]=&Root;
     for(std::size_t I=0;I<N;++I){
         const auto& H=*Todo[I];
         if(!ValidItemHistory(H))return Refuse(HistoryStatus::Invalid);
-        if(H.Kind==HistoryKind::Gathered){Out.Origins[Out.Count++]=H;continue;}
         for(std::size_t J=0;J<H.Count;++J){
             const auto Ref=H.Parents[J];const ItemHistory* Parent=nullptr;
             for(const auto& Candidate:Archive)if(Candidate.History==Ref.History){
@@ -193,7 +193,20 @@ inline OriginTrace TraceOrigins(const ItemHistory& Root,std::span<const ItemHist
             if(!Seen){if(N==Todo.size())return Refuse(HistoryStatus::Limit);Todo[N++]=Parent;}
         }
     }
+    Out.Events.reserve(N);
+    for(std::size_t I=0;I<N;++I)Out.Events.push_back(*Todo[I]);
+    std::sort(Out.Events.begin(),Out.Events.end(),[](const auto& A,const auto& B){
+        return A.Sequence<B.Sequence||(A.Sequence==B.Sequence&&A.History<B.History);
+    });
     Out.Status=HistoryStatus::Complete;return Out;
+}
+struct OriginTrace{HistoryStatus Status=HistoryStatus::Invalid;std::size_t Count=0;std::vector<ItemHistory> Origins{};};
+inline OriginTrace TraceOrigins(const ItemHistory& Root,std::span<const ItemHistory> Archive,bool Authorized)
+{
+    const auto Trace=TraceHistory(Root,Archive,Authorized);OriginTrace Out;Out.Status=Trace.Status;
+    if(Trace.Status!=HistoryStatus::Complete)return Out;
+    for(const auto& H:Trace.Events)if(H.Kind==HistoryKind::Gathered)Out.Origins.push_back(H);
+    Out.Count=Out.Origins.size();return Out;
 }
 // Versioned fixed little-endian images. Host retains durable receipts and
 // checks actual live identity authorization; these codecs never grant items.
