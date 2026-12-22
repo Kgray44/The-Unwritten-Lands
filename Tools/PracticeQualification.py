@@ -56,7 +56,8 @@ PLANS=[("KestrelCruise","Kestrel-Cruise","-GenesisKestrelProbe=Cruise","KESTREL_
        ("KestrelLowJump","Kestrel-LowJump","-GenesisKestrelProbe=LowJump","KESTREL_LOW_JUMP PASS"),
        ("QuartermasterBank","Quartermaster","-GenesisQuartermasterProbe","QUARTERMASTER_NATIVE_PROBE PASS"),
        ("QuartermasterResume","Quartermaster","-GenesisQuartermasterProbe=Resume","QUARTERMASTER_NATIVE_PROBE PASS"),
-       ("ArtisanBasket","Artisan","-GenesisArtisanBasketProbe","ARTISAN_BASKET_NATIVE_PROBE PASS")]
+       ("ArtisanBasket","Artisan","-GenesisArtisanBasketProbe","ARTISAN_BASKET_NATIVE_PROBE PASS"),
+       ("ArtisanResume","Artisan","-GenesisArtisanBasketProbe=Resume","ARTISAN_BASKET_NATIVE_PROBE PASS RESUME")]
 
 
 def proof_passed(job, proof):
@@ -78,10 +79,10 @@ def run_probes(job, engine, *, staged=False):
         if engine.load(expected)!=job:raise RuntimeError("Build changed during probe")
         profile=engine.ROOT/"Tests"/f"WayfinderTest-{profile_name}-{seq}-{attempt}"
         result=None
-        if name in ("MaterialRead","QuartermasterResume"):
-            previous_name="MaterialWrite" if name=="MaterialRead" else "QuartermasterBank"
+        if name in ("MaterialRead","QuartermasterResume","ArtisanResume"):
+            previous_name={"MaterialRead":"MaterialWrite","QuartermasterResume":"QuartermasterBank","ArtisanResume":"ArtisanBasket"}[name]
             previous=next((r for r in results if r["name"]==previous_name),{})
-            folder="MaterialPractice" if name=="MaterialRead" else "QuartermasterPractice"
+            folder="QuartermasterPractice" if name=="QuartermasterResume" else "MaterialPractice"
             if previous.get("status")!="pass":result={"name":name,"status":"skipped","reason":"Initial native probe did not pass"}
             elif not (profile/"Saved"/folder).is_dir():result={"name":name,"status":"fail","reason":"Resolved receipt folder missing"}
         elif profile.exists():raise RuntimeError("Fresh isolated profile required")

@@ -295,7 +295,31 @@ bool AWayfinderHUD::ProbeSelectAndCraftMaterial()
     const int32 Craft=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("Weave a basket from selected twig")&&bool(R.Execute);});
     if(Craft==INDEX_NONE)return false;
     Menu->Choose(Craft);
-    if(S.Next!=1||S.Twigs.Count!=99||S.Latest.Parents[0].Item!=103)return false;
+    if(!ProbeVerifyMaterialBasket())return false;
+    const int32 Save=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("Save practice journal")&&bool(R.Execute);});
+    if(Save==INDEX_NONE)return false;
+    Menu->Choose(Save);
+    return ProbeFollowMaterialHistory();
+}
+bool AWayfinderHUD::ProbeVerifyMaterialBasket() const
+{
+    if(!Session||!Session->MaterialPracticeState||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("GenesisPackageSmoke")))return false;
+    const auto& S=*Session->MaterialPracticeState;const auto* Basket=S.InspectBasket();
+    const auto Reverse=S.TraceSource(103);
+    return S.Next==1&&S.Twigs.Count==99&&S.Fiber.Count==8&&Basket&&Basket->Item==800&&Basket->Parents[0].Item==103&&
+        Reverse.Status==Quartermaster::HistoryStatus::Complete&&Reverse.Events.size()==2&&Reverse.Events[0].NaturalSource==4003&&Reverse.Events[1]==*Basket;
+}
+bool AWayfinderHUD::ProbeResumeMaterialHistory()
+{
+    FString Mode;
+    if(!Session||!Session->Solo()||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("GenesisPackageSmoke"))||!FParse::Value(FCommandLine::Get(),TEXT("GenesisArtisanBasketProbe="),Mode)||Mode!=TEXT("Resume"))return false;
+    if(!Menu)OpenFieldMenu();if(!Menu)return false;
+    Menu->Show(EFieldPage::MaterialPractice);
+    return ProbeVerifyMaterialBasket()&&ProbeFollowMaterialHistory();
+}
+bool AWayfinderHUD::ProbeFollowMaterialHistory()
+{
+    if(!Menu||!ProbeVerifyMaterialBasket())return false;
     const int32 Follow=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("Follow used material history")&&bool(R.Execute);});
     if(Follow==INDEX_NONE)return false;
     Menu->Choose(Follow);
@@ -303,7 +327,15 @@ bool AWayfinderHUD::ProbeSelectAndCraftMaterial()
     const int32 Basket=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("Used in basket #800")&&bool(R.Execute);});
     if(!Source||Basket==INDEX_NONE)return false;
     Menu->Choose(Basket);
-    return S.InspectBasket()&&S.InspectBasket()->Item==800&&S.Twigs.Count==99;
+    return ProbeVerifyMaterialBasket();
+}
+bool AWayfinderHUD::ProbeDisplayMaterialBasket()
+{
+    if(!Menu||!ProbeVerifyMaterialBasket())return false;
+    const int32 Display=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("Display selected woven basket in field")&&bool(R.Execute);});
+    if(Display==INDEX_NONE)return false;
+    Menu->Choose(Display);
+    return !Menu&&ProbeVerifyMaterialBasket();
 }
 #endif
 void AWayfinderHUD::OpenFieldMenu()

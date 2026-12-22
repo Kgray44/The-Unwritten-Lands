@@ -66,6 +66,10 @@ public:
 #if UE_BUILD_DEVELOPMENT
     bool ProbeOpenMaterialBrowser();
     bool ProbeSelectAndCraftMaterial();
+    bool ProbeResumeMaterialHistory();
+    bool ProbeFollowMaterialHistory();
+    bool ProbeDisplayMaterialBasket();
+    bool ProbeVerifyMaterialBasket() const;
 #endif
 #if WITH_EDITOR
     UFUNCTION(BlueprintCallable, Category="Wayfinder|Review")
