@@ -36,7 +36,7 @@ struct FBankPackageProbe
             }
             if(Now-StepAt>6.)return End(false,TEXT("resumed focus blocked"));
             FVector Eyes;FRotator Aim;PC->GetPlayerViewPoint(Eyes,Aim);PC->SetControlRotation((Bank->ProbePoint(DeliveryTarget::Rail)-Eyes).Rotation());
-            if(Now-StepAt>.35&&Bank->ProbeFocus()==DeliveryTarget::Rail&&Bank->Interact(*C)){
+            if(Now-StepAt>.35&&Bank->ProbeFocus()==DeliveryTarget::Rail&&Bank->ProbeGuideVisible()&&Bank->Interact(*C)){
                 if(Bank->ProbeRevision()!=6||!Bank->ProbeResumedCoil())return End(false,TEXT("new command failed after restart"));
                 return End(true,TEXT("restarted exact receipt; physical coil reclaimed with next command, completed fixture retained"));
             }
@@ -53,7 +53,7 @@ struct FBankPackageProbe
             UE_LOG(LogTemp,Error,TEXT("QUARTERMASTER_NATIVE_PROBE target=%d focus=%d stage=%d"),int32(Steps[FMath::Min(Stage,4)]),int32(Bank->ProbeFocus()),Stage);return End(false,TEXT("focus or placement blocked"));
         }
         FVector Eyes;FRotator Aim;PC->GetPlayerViewPoint(Eyes,Aim);const FVector P=Bank->ProbePoint(Steps[Stage]);PC->SetControlRotation((P-Eyes).Rotation());
-        if(Now-StepAt>.35&&Bank->ProbeFocus()==Steps[Stage]&&Bank->Interact(*C)&&Bank->ProbeRevision()==uint64(Stage+1)){
+        if(Now-StepAt>.35&&Bank->ProbeFocus()==Steps[Stage]&&Bank->ProbeGuideVisible()&&Bank->Interact(*C)&&Bank->ProbeRevision()==uint64(Stage+1)){
             ++Stage;StepAt=Now;UE_LOG(LogTemp,Display,TEXT("QUARTERMASTER_NATIVE_PROBE step=%d"),Stage);
             if(Stage==int32(UE_ARRAY_COUNT(Steps))){const FString Shot=FPaths::ProjectSavedDir()/TEXT("QuartermasterNativeBank.png");if(!IFileManager::Get().FileExists(*Shot)&&!FScreenshotRequest::IsScreenshotRequested())FScreenshotRequest::RequestScreenshot(Shot,false,false,false);}
         }

@@ -26,6 +26,7 @@ public:
     FVector ProbePoint(Quartermaster::DeliveryTarget Target) const;
     Quartermaster::DeliveryTarget ProbeFocus() const {return Focus().Target;}
     uint64 ProbeRevision() const {return Delivery->Snapshot().Revision;}
+    bool ProbeGuideVisible() const {return bOffer&&!ActivePrompt.IsEmpty();}
     bool ProbeResumedCoil() const {using Quartermaster::Support;const auto S=Delivery->Visual();return S.RailInstalled&&S.Crate==Support::Bench&&S.Spare==Support::Drawer&&S.Line==Support::Belt;}
     bool ProbeComplete() const {using Quartermaster::Support;const auto S=Delivery->Visual();return S.RailInstalled&&S.Crate==Support::Bench&&S.Spare==Support::Drawer&&S.Line==Support::Rail;}
 #endif
@@ -55,4 +56,8 @@ private:
     TWeakObjectPtr<ACharacter> Walker;
     uint64 Frame=0,Command=0;
     bool bOffer=false;
+    FString ActivePrompt;
+    double PromptRefreshAt=0.;
+    Quartermaster::DeliveryOffer LastPromptOffer{};
+    bool LastPromptBlocked=false;
 };

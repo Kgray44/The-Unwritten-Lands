@@ -1,5 +1,6 @@
 #include "QuartermasterPracticeBank.h"
 #include "CoilPresentation.h"
+#include "BankGuide.h"
 #include "PracticeResume.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformFileManager.h"
@@ -173,19 +174,34 @@ void AQuartermasterPracticeBank::Refresh()
 void AQuartermasterPracticeBank::Tick(float Dt)
 {
     Super::Tick(Dt);if(!Walker.IsValid()){Destroy();return;}
-    ++Frame;const auto Offer=Delivery->PaintOffer(Focus(),Frame);bOffer=Offer.Visible;
-    if(bOffer&&GEngine)GEngine->AddOnScreenDebugMessage(int32(GetUniqueID()),.13f,FColor(224,198,137),FString::Printf(TEXT("%s  |  %s"),*CastChecked<AHorizonController>(Walker->GetController())->BoundKey(EKeys::E).GetDisplayName().ToString(),UTF8_TO_TCHAR(Offer.Caption)));
+    ++Frame;const auto Fresh=Focus();const auto Offer=Delivery->PaintOffer(Fresh,Frame);bOffer=Offer.Visible;
+    const auto Guide=Quartermaster::BankGuide(Delivery->Snapshot(),Offer,Fresh);
+    auto* PC=Cast<AHorizonController>(Walker->GetController());auto* HUD=PC?Cast<AWaymarkHUD>(PC->GetHUD()):nullptr;
+    if(!Guide.Visible||!HUD){
+        if(HUD)HUD->DismissNotification(ActivePrompt);
+        ActivePrompt.Reset();LastPromptOffer={};return;
+    }
+    const double Now=GetWorld()->GetTimeSeconds();
+    if(ActivePrompt.IsEmpty()||Offer.Revision!=LastPromptOffer.Revision||Offer.Action!=LastPromptOffer.Action||Offer.Target!=LastPromptOffer.Target||Guide.Blocked!=LastPromptBlocked||Now>=PromptRefreshAt){
+        HUD->DismissNotification(ActivePrompt);
+        const FString Caption=FString::Printf(TEXT("%s | %s%s"),*PC->KeyLabel(EKeys::E),UTF8_TO_TCHAR(Guide.Caption),Guide.Blocked?TEXT(" (placement blocked)"):TEXT(""));
+        ActivePrompt=Caption+FString::Printf(TEXT("\n%s | %s | %s | %s"),UTF8_TO_TCHAR(Guide.Crate),UTF8_TO_TCHAR(Guide.Rail),UTF8_TO_TCHAR(Guide.Coil),UTF8_TO_TCHAR(Guide.Fitting));
+        LastPromptOffer=Offer;LastPromptBlocked=Guide.Blocked;PromptRefreshAt=Now+6.;HUD->Notify(ActivePrompt);
+    }
 }
 bool AQuartermasterPracticeBank::Interact(ACharacter& Player)
 {
     if(Walker.Get()!=&Player||!bOffer||!Ready()||Command==MAX_uint64)return false;
     const auto R=Delivery->UsePaintedOffer(Focus(),Frame,++Command);bOffer=false;
+    auto* PC=Cast<AHorizonController>(Player.GetController());auto* HUD=PC?Cast<AWaymarkHUD>(PC->GetHUD()):nullptr;
+    if(HUD)HUD->DismissNotification(ActivePrompt);ActivePrompt.Reset();
     if(R==Quartermaster::Result::Applied){Refresh();UE_LOG(LogTemp,Display,TEXT("QUARTERMASTER_PRACTICE revision=%llu"),Delivery->Snapshot().Revision);}
-    else if(GEngine)GEngine->AddOnScreenDebugMessage(-1,1.8f,FColor(224,198,137),TEXT("The selected fixture or its placement is obstructed. Re-aim and try again."));
+    else if(HUD)HUD->Notify(TEXT("Placement blocked. Clear the target and try again."));
     return true;
 }
 void AQuartermasterPracticeBank::EndPlay(const EEndPlayReason::Type Reason)
 {
+    if(Walker.IsValid())if(auto* PC=Cast<AHorizonController>(Walker->GetController()))if(auto* HUD=Cast<AWaymarkHUD>(PC->GetHUD()))HUD->DismissNotification(ActivePrompt);
     if(Hands)Hands->DestroyComponent();
     if(Belt)Belt->DestroyComponent();Super::EndPlay(Reason);
 }
