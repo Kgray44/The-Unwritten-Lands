@@ -8,6 +8,7 @@
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/ShapeComponent.h"
 #include "../Horizon.h"
+#include "../Kestrel/KestrelPractice.h"
 #if UE_BUILD_DEVELOPMENT
 #include "ExplorerGear.h"
 #include "ExplorerCutterRig.h"
@@ -1644,6 +1645,25 @@ void UExplorerPoseLayer::NativePostEvaluateAnimation()
         FPose FarRig{Bones,Asset->GetRefSkeleton(),Required,Basis,1.};
         FarRig.Duck(*Walker,*Body,ExplorerCrouch::Amount(Walker));
         return;
+    }
+    if(const auto* Wing=Walker->FindComponentByClass<UKestrelPractice>(); Wing&&Wing->Armed()&&Wing->OpenFraction()>0.&&Walker->GetCharacterMovement()&&Walker->GetCharacterMovement()->IsFalling()&&!Walker->IsPlayingRootMotion()){
+        const auto Limb=Wing->SuspendedPose();
+        if(Limb.Valid){
+            ResetSupport();IdleSeconds=0.;LastStrength=0.;LastAttention=-1.;
+            const double Weight=Kestrel::Smooth01(Wing->OpenFraction());
+            FPose Rig{Bones,Asset->GetRefSkeleton(),Required,Basis,Weight};
+            const FQuat Lean=FRotator(0.,0.,Wing->WingBankDegrees()*Weight).Quaternion();
+            const auto Direction=[&](Kestrel::Vec V){return Basis.RotateVector(Lean.RotateVector(FVector(V.x,V.y,V.z)));};
+            const FName Thigh[]={TEXT("thigh_l"),TEXT("thigh_r")},Calf[]={TEXT("calf_l"),TEXT("calf_r")},Foot[]={TEXT("foot_l"),TEXT("foot_r")};
+            const FName Arm[]={TEXT("upperarm_l"),TEXT("upperarm_r")},Elbow[]={TEXT("lowerarm_l"),TEXT("lowerarm_r")},Hand[]={TEXT("hand_l"),TEXT("hand_r")};
+            for(std::size_t I=0;I<2;++I){
+                Rig.Align(Rig.Find(Thigh[I]),Rig.Find(Calf[I]),Direction(Limb.Thigh[I]));
+                Rig.Align(Rig.Find(Calf[I]),Rig.Find(Foot[I]),Direction(Limb.Calf[I]));
+                Rig.Align(Rig.Find(Arm[I]),Rig.Find(Elbow[I]),Direction(Limb.UpperArm[I]));
+                Rig.Align(Rig.Find(Elbow[I]),Rig.Find(Hand[I]),Direction(Limb.Forearm[I]));
+            }
+            return; // flight owns limbs, but never independently rotates torso/heading
+        }
     }
     FDriftwoodPose Boat;
     if (Walker->GetAttachParentActor() && ReadDriftwoodPose(*Walker,Boat) && Boat.Seat.IsValid() && Boat.LeftGrip.IsValid() &&

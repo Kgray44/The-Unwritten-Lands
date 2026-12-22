@@ -92,16 +92,6 @@ void SWayfinderMenu::Developer()
                     },TEXT("Restore exact custody"));
                 }
             }
-            Add(TEXT("Kestrel glider practice"), [this]{
-                auto* Walker=Session->PC.IsValid()?Session->PC->GetCharacter():nullptr;
-                auto* Land=Session->Island();if(!Walker||!Land)return;
-                auto* Practice=Walker->FindComponentByClass<UKestrelPractice>();
-                if(Practice&&Practice->Armed()){Practice->Stop();Reopen(TEXT("Glider practice stowed."));return;}
-                if(!Practice){Practice=NewObject<UKestrelPractice>(Walker,NAME_None,RF_Transient);Walker->AddInstanceComponent(Practice);Practice->RegisterComponent();}
-                if(Practice->Start(Land)){Session->HUD->CloseFieldMenu();return;}
-                Reopen(TEXT("Return to your solo explorer and stow other tools first."));
-            },TEXT("Solo trial"));
-            Rows.Last().Hint=FString::Printf(TEXT("Equip a practice glider. %s or LMB arms the next jump, deploys or folds; W/S articulate flaps, hold S near ground to flare, A/D banks. Change key in Settings > Keybinds > Travel."),*Session->PC->KeyLabel(EKeys::F4));
             Add(TEXT("World tuning"), [this]{ TuningGroup=-1; Show(EFieldPage::Tuning); }, TEXT("Solo session"));
             Rows.Last().Hint=TEXT("Tune waves, wind, light, sound and the field book. Restore each group separately during this visit.");
         }

@@ -64,6 +64,13 @@ void SWayfinderMenu::OptionsPage()
         Add(TEXT("Keybinds"), [this]{ BindingGroup.Reset(); BindingNote.Reset(); Show(EFieldPage::Controls); },
             FString::Printf(TEXT("%d actions"),AHorizonController::Bindings().Num()));
         Rows.Last().Hint=TEXT("Reassign keyboard and mouse controls. F10 and controller Menu always reopen the field book.");
+        Add(TEXT("Glider mouse steering"),[this]{
+            auto* Pref=Session->Preferences.Get();
+            if(Pref&&Pref->SetGliderMouseSteering(!Pref->GliderMouseSteering))Applied=TEXT("Glider steering saved on this device.");
+            else Applied=TEXT("Could not save glider steering; previous choice preserved.");
+            Show(Page,Focus);
+        },Session->Preferences->GliderMouseSteering?TEXT("Mouse"):TEXT("Keyboard (WASD)"));
+        Rows.Last().Hint=TEXT("Mouse mode follows your view during flight, with WASD ignored in the air. Default is keyboard. Ground movement and equip/fold controls stay the same.");
         Add(TEXT("Interface"), [Open]{ Open(EFieldPage::Interface); }, TEXT("Accessibility"));
         Rows.Last().Hint=TEXT("Adjust text size, contrast, motion and how much you see while exploring.");
 #if !UE_BUILD_SHIPPING

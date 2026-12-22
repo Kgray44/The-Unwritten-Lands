@@ -13,6 +13,19 @@ int main(int argc,char**argv){
     Check(std::abs(Open.Leading[1][3].y-Open.Leading[0][3].y-R.SpanM*100.)<1.e-6,"full span matches actual rig");
     double Area=0;for(std::size_t s=0;s<2;++s){Area+=std::abs(Open.Leading[s][0].y)*(Open.Leading[s][0]-Open.Trailing[s][0]).Length();for(std::size_t i=0;i<3;++i){const auto chord0=(Open.Leading[s][i]-Open.Trailing[s][i]).Length(),chord1=(Open.Leading[s][i+1]-Open.Trailing[s][i+1]).Length();Area+=(chord0+chord1)*.5*std::abs(Open.Leading[s][i+1].y-Open.Leading[s][i].y);}}
     Check(std::abs(Area/10000.-R.AreaM2)<1.e-6,"wing planform matches flight area");
+    const auto FoldedSupports=Supports(Closed),LoadedSupports=Supports(Open);
+    for(std::size_t I=0;I<4;++I){
+        Check((LoadedSupports[I].Tip-LoadedSupports[I].Base).Length()>(FoldedSupports[I].Tip-FoldedSupports[I].Base).Length()+20.,"telescoping supports extend mechanically");
+        const auto Side=I/2;const bool Aft=I%2!=0;
+        Check((LoadedSupports[I].Tip-(SupportCollar(Open)+Skin(Open,Side,0,Aft?.38:.52,Aft?FlapHinge:0.))).Length()<1.e-8,"each load stay attaches to actual wing geometry");
+    }
+    Check(std::abs(LoadedSupports[0].Tip.y)>30&&LoadedSupports[1].Tip.x<LoadedSupports[0].Tip.x-30,"supports spread outward and aft");
+    auto Fit=HarnessBody{};auto Bent=Fit;Bent.Leg[0][2].z+=9.;
+    const auto Fitted=Harness(Open,Fit),BentMesh=Harness(Open,Bent);
+    Check(Fitted[std::size_t(Surface::Leather)].Vertices.size()==BentMesh[std::size_t(Surface::Leather)].Vertices.size(),"deforming shoulder and leg straps retain topology");
+    Check(Fitted[std::size_t(Surface::Leather)].Vertices[0].P.Finite(1000),"webbing geometry finite");
+    bool Changed=false;for(std::size_t I=0;I<Fitted[std::size_t(Surface::Leather)].Vertices.size();++I)if((Fitted[std::size_t(Surface::Leather)].Vertices[I].P-BentMesh[std::size_t(Surface::Leather)].Vertices[I].P).Length()>.01)Changed=true;
+    Check(Changed,"leg strap follows moving body fit");
     const auto Baseline=Wing(Closed);const auto H0=Harness(Closed);
     double MinZ=1000,MaxY=0,MinX=1000;for(const auto& M:Baseline)for(const auto& V:M.Vertices){MinZ=std::min(MinZ,V.P.z);MaxY=std::max(MaxY,std::abs(V.P.y));MinX=std::min(MinX,V.P.x);}
     Check(MinZ>-140&&MaxY<50&&MinX>-45,"folded frame fits back-mounted envelope");

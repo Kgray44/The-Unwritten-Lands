@@ -113,6 +113,10 @@ void UWayfinderPreferences::ReadProfile()
     CanWriteFPS = !Files.FileExists(*Counter) || (Files.FileSize(*Counter)==1 &&
         FFileHelper::LoadFileToString(Value,*Counter) && (Value==TEXT("0") || Value==TEXT("1")));
     ShowFPS = CanWriteFPS && Value==TEXT("1");
+    const FString Glider=Directory()/TEXT("GliderSteering.txt");
+    Value.Reset();
+    CanWriteGlider=!Files.FileExists(*Glider)||(Files.FileSize(*Glider)==1&&FFileHelper::LoadFileToString(Value,*Glider)&&(Value==TEXT("0")||Value==TEXT("1")));
+    GliderMouseSteering=CanWriteGlider&&Value==TEXT("1");
 #if WITH_EDITOR
     if (GetWorld() && GetWorld()->WorldType == EWorldType::PIE &&
         (FParse::Param(FCommandLine::Get(),TEXT("GazeTempo")) || FParse::Param(FCommandLine::Get(),TEXT("FrameAudit"))))
@@ -123,6 +127,15 @@ void UWayfinderPreferences::ReadProfile()
     }
 #endif
     ApplyAudio();
+}
+
+bool UWayfinderPreferences::SetGliderMouseSteering(bool Enabled)
+{
+    if(!CanWriteGlider)return false;
+    const FString File=Directory()/TEXT("GliderSteering.txt"),Temp=File+TEXT(".tmp");
+    auto& Files=IFileManager::Get();
+    if(!Files.MakeDirectory(*Directory(),true)||!FFileHelper::SaveStringToFile(Enabled?TEXT("1"):TEXT("0"),*Temp,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)||!Files.Move(*File,*Temp,true,false,false,true))return false;
+    GliderMouseSteering=Enabled;return true;
 }
 
 bool UWayfinderPreferences::ToggleFPS()

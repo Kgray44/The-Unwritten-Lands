@@ -8,6 +8,7 @@
 #include "PracticeLaunch.h"
 #include "PracticeSurface.h"
 #include "PilotCarrier.h"
+#include "NaturalFlight.h"
 #include "KestrelPractice.generated.h"
 
 class AIsland;
@@ -25,6 +26,7 @@ class UKestrelPractice : public UActorComponent
 public:
     UKestrelPractice();
     bool Start(AIsland* Land);
+    static bool ToggleEquipment(ACharacter& Player,AIsland* Land=nullptr);
     bool ToggleWing();
     bool ToggleWingFromPointer();
     bool Armed() const { return bArmed; }
@@ -46,7 +48,11 @@ public:
     double HeightAboveTerrainM() const { return LastHeightM; }
     bool Flaring() const { return SurfaceControl.Flaring; }
     double WingPitchDegrees() const { return State.Wing.Pitch*180./Kestrel::Pi; }
+    double FlightHeadingDegrees() const {return State.Wing.Yaw*180./Kestrel::Pi;}
+    double LaunchHeadingErrorDegrees() const {return std::abs(Kestrel::Wrap(State.Wing.Yaw-LaunchYaw))*180./Kestrel::Pi;}
     double WingBankDegrees() const { return State.Wing.Bank*180./Kestrel::Pi; }
+    Kestrel::SuspendedLimbs SuspendedPose() const {return Kestrel::FlightLimbs(State.Wing.Bank,SurfaceControl.Deflection(),VisualLoad.Gust,VisualLoad.Seconds);}
+    bool ProbeWornMount(FTransform& Out) const;
     virtual void TickComponent(float Delta,ELevelTick Tick,FActorComponentTickFunction* Function) override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 private:
@@ -64,14 +70,16 @@ private:
     UPROPERTY() TObjectPtr<UMaterialInterface> FinishMaterial;
     UPROPERTY() TObjectPtr<UMaterialInterface> CanvasMaterial;
     Kestrel::Mechanical::VisualLoad VisualLoad{};
-    double VisualOpen=0,LastVisualAt=-1,LastRenderedOpen=-1,LastHarnessOpen=-1;
+    double VisualOpen=0,LastVisualAt=-1,LastHarnessAt=-1,LastRenderedOpen=-1,LastHarnessOpen=-1;
     double LastPressure=0,LastLift=0,LastSpeed=0,VisualWetness=0;
     FVector PreviousWind=FVector::ZeroVector,LastRearAnchor=FVector::ZeroVector;
     Kestrel::MovementState State{};
     Kestrel::Rig Rig{};
     Kestrel::LaunchLatch LaunchIntent{};
     Kestrel::PracticeSurface SurfaceControl{};
+    Kestrel::NaturalBank BankResponse{};
     double LastFlapDegrees=0,LastHeightM=0,LastClosingMs=0;
+    double FlightAge=0.,LaunchYaw=0.;
     bool bArmed=false,bAirOverride=false,bPilotOverride=false;
     bool PriorOrient=false,PriorDesired=false,PriorYaw=false,PriorPitch=false,PriorRoll=false;
     FTransform PriorPilotMesh=FTransform::Identity;

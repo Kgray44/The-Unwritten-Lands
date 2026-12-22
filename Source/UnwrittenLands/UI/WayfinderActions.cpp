@@ -18,6 +18,7 @@
 #include "../Character/ExplorerExpression.h"
 #include "../Character/ExplorerHands.h"
 #include "../Equipment/FieldCamera.h"
+#include "../Kestrel/KestrelPractice.h"
 #include "Engine/World.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/GameStateBase.h"
@@ -588,6 +589,15 @@ void SWayfinderMenu::ActionsPage()
         Rows.Last().Hint=State.Gesture==Gesture::Sit ? TEXT("Stand up before equipping your camera. You can still review its controls here.")
             : State.Gesture!=Gesture::Idle ? TEXT("Finish this action before equipping your camera. Review its controls here.")
             : TEXT("See how to equip, focus, take a photograph and review it.");
+    }
+    if(Page==EFieldPage::Actions&&Walker&&Session->Solo()){
+        const auto* Wing=Walker->FindComponentByClass<UKestrelPractice>();
+        Add(Wing&&Wing->Armed()?TEXT("Stow Sparrow glider"):TEXT("Equip Sparrow glider"),[this]{
+            auto* Explorer=Session->PC.IsValid()?Session->PC->GetCharacter():nullptr;
+            if(Explorer&&UKestrelPractice::ToggleEquipment(*Explorer,Session->Island())){Session->HUD->CloseFieldMenu();return;}
+            Detail=TEXT("Stand on stable ground, fold the wing and stow the camera or winch first.");Show(Page,Focus);
+        },PC->KeyLabel(EKeys::F3));
+        Rows.Last().Hint=FString::Printf(TEXT("%s or left click arms your next jump/deploys or folds. W/S flaps, A/D bank, hold S near ground to flare. Customize both keys in Settings > Keybinds > Glider."),*PC->KeyLabel(EKeys::F4));
     }
     Add(TEXT("Back"),[this]{ Back(); });
 }

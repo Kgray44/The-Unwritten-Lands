@@ -11,7 +11,7 @@ struct Vertex { Vec P,N; double U=0,V=0; Vec Tangent{}; };
 struct Mesh { std::vector<Vertex> Vertices; std::vector<std::uint32_t> Indices; };
 using MeshSet=std::array<Mesh,Sections>;
 struct Bone { Vec A,B; };
-struct VisualLoad { double PressurePa=0,LoadFactor=0,Gust=0,Seconds=0,FlapRadians=0; };
+struct VisualLoad { double PressurePa=0,LoadFactor=0,Gust=0,Seconds=0,FlapRadians=0,BankInput=0; };
 struct WingPose {
     bool Valid=false; double Openness=0, Span=0, RootChord=0, Lift=0,Tension=0,Flutter=0,Seconds=0,FlapRadians=0;
     std::array<std::array<Vec,4>,2> Leading{},Trailing{};
@@ -21,7 +21,7 @@ inline Vec Unit(Vec V){const double L=V.Length();return L>1.e-8?V*(1./L):Vec{0,0
 inline Vec Mix(Vec A,Vec B,double T){return A+(B-A)*T;}
 inline WingPose Pose(const Rig& R,double Open,VisualLoad Load={}){
     if(!ValidRig(R)||!std::isfinite(Open)||Open<0||Open>1||!std::isfinite(Load.PressurePa)||Load.PressurePa<0||
-        !std::isfinite(Load.LoadFactor)||Load.LoadFactor<0||!std::isfinite(Load.Gust)||Load.Gust<0||!std::isfinite(Load.Seconds)||Load.Seconds<0||!std::isfinite(Load.FlapRadians)||std::abs(Load.FlapRadians)>Pi/3)return {};
+        !std::isfinite(Load.LoadFactor)||Load.LoadFactor<0||!std::isfinite(Load.Gust)||Load.Gust<0||!std::isfinite(Load.Seconds)||Load.Seconds<0||!std::isfinite(Load.FlapRadians)||std::abs(Load.FlapRadians)>Pi/3||!std::isfinite(Load.BankInput)||std::abs(Load.BankInput)>1)return {};
     WingPose P;P.Valid=true;P.Openness=Smooth01(Open);P.Span=R.SpanM*100.;
     const double H=P.Span*.5,Root=std::min(16.,H*.08),SpanStep=(H-Root)/3.,L=SpanStep/std::sqrt(1.-.11*.11);
     // Piecewise linear taper. Exactly the rig's planform at full deployment.
@@ -39,8 +39,9 @@ inline WingPose Pose(const Rig& R,double Open,VisualLoad Load={}){
             // align as the hinge pins close against their deployment stops.
             const double Sign=(I==1?1.:-1.);
             const double Local=Smooth01(std::clamp((Open-.13*I)/(1.-.13*I),0.,1.));
-            const double Flex=P.Openness*P.Openness*std::clamp(Load.LoadFactor*.018+Load.Gust*.009,0.,.085)*(I+1)/3.;
-            const double Tremor=P.Flutter*.012*std::sin(P.Seconds*8.+I*1.3+S*.7);
+            const double Bend=Load.LoadFactor*.024+Load.Gust*.012;
+            const double Flex=P.Openness*P.Openness*std::clamp(Bend*(1.+Side*Load.BankInput*.18),0.,.12)*(I+1)/3.;
+            const double Tremor=P.Flutter*.022*std::sin(P.Seconds*7.2+I*1.3+S*.7);
             const double Angle=Sign*(1.-Local)*1.53+(Flex+Tremor)*Local;
             const double Sweep=-.11*P.Openness;
             const double Along=std::sqrt(1.-Sweep*Sweep)*L;
@@ -90,7 +91,7 @@ inline Vec RawSkin(const WingPose& P,std::size_t S,std::size_t I,double T,double
     // a small traveling ripple is pinned to the frame and the seam edges.
     const double Span=double(I)+T;
     const double Camber=std::sin(Pi*Chord)*P.RootChord*(.065-.034*P.Tension)*P.Openness;
-    const double Ripple=P.Flutter*P.RootChord*.020*std::sin(P.Seconds*9.-Span*2.8+S*.8)*std::sin(Pi*T)*std::sin(Pi*Chord);
+    const double Ripple=P.Flutter*P.RootChord*.026*std::sin(P.Seconds*9.-Span*2.8+S*.8)*std::sin(Pi*T)*std::sin(Pi*Chord);
     return Mix(L,R,Chord)+Vec{0,0,Camber+Ripple};
 }
 inline Vec Skin(const WingPose& P,std::size_t S,std::size_t I,double T,double Chord){
@@ -175,23 +176,56 @@ inline MeshSet Wing(const WingPose& P){
     }
     return M;
 }
-inline MeshSet Harness(const WingPose& P){
-    MeshSet M{};if(!P.Valid)return M;
-    auto& Leather=At(M,Surface::Leather);auto& Wood=At(M,Surface::Timber);auto& Iron=At(M,Surface::Iron);auto& Brass=At(M,Surface::Brass);auto& Cloth=At(M,Surface::CanvasDark);
-    // Backpack chassis lies behind the character capsule, shoulder/webbing and
-    // belt wrap around body; no collision on presentation-only equipment.
-    Box(Leather,{-25,0,18},{6,23,39});Box(Cloth,{-34,0,11},{7,21,28});
-    for(double Side:{-1.,1.}){
-        Tube(Wood,{-32,Side*19.,-22},{-32,Side*19.,56},2.2,8);
-        Tube(Iron,{-34,Side*19.,49},{-25,Side*15.,60},2.3,8);
-        Box(Leather,{-6,Side*19.,48},{19,3.1,4.0});Box(Leather,{13,Side*19.,20},{3,3.1,27});
-        Box(Leather,{-3,Side*23.,-13},{22,3.1,4});Box(Brass,{16,Side*19.,14},{3.4,5.4,4.8});
-        Box(Brass,{-35,Side*19.,25},{3.0,4.8,4.8});
-        Tube(Iron,{-26,Side*16.,54},{-20,Side*10.,60+P.Lift},2.4,10);
-        Tube(Brass,{-26,Side*16.,54},{-23,Side*13.,57+P.Lift*.46},3.2,12);
+// Four articulated load stays meet actual rigid wing joints (not the moving
+// trailing flap). Each has a nested piston and visibly pinned collar. The
+// endpoints follow exactly the same wing pose as the fabric and keel.
+struct LoadStay{Vec Base,Tip;};
+inline Vec SupportCollar(const WingPose& P){return {-20,0,60+P.Lift};}
+inline std::array<LoadStay,4> Supports(const WingPose& P){
+    std::array<LoadStay,4> S{};
+    for(std::size_t I=0;I<2;++I){const double Side=I?1.:-1.;
+        S[I*2]={{-29,Side*15,43},SupportCollar(P)+Skin(P,I,0,.52,0.)};
+        S[I*2+1]={{-31,Side*13,14},SupportCollar(P)+Skin(P,I,0,.38,FlapHinge)};
     }
-    Tube(Iron,{-32,-21,52},{-32,21,52},2.6,10);Tube(Iron,{-32,-21,-18},{-32,21,-18},2.6,10);
-    Box(Brass,{-20,0,60+P.Lift},{8,13,5});Box(Leather,{12,0,-13},{4,22,4});Box(Brass,{17,0,-13},{3,6,5});
+    return S;
+}
+struct HarnessBody{
+    std::array<std::array<Vec,5>,2> Shoulder{};
+    std::array<std::array<Vec,6>,2> Leg{};
+    HarnessBody(){for(std::size_t I=0;I<2;++I){const double S=I?1.:-1.;
+        Shoulder[I]={{{-27,S*16,43},{-7,S*19,51},{14,S*19,35},{15,S*18,6},{-24,S*17,-16}}};
+        Leg[I]={{{-26,S*15,-17},{-13,S*15,-30},{-9,S*17,-46},{10,S*17,-46},{14,S*16,-23},{-24,S*17,-16}}};
+    }}
+};
+// Flexible webbing follows each fitted waypoint instead of remaining a rigid
+// box across the chest. Shared edges, constant strip topology and rounded
+// narrow thickness make deformation compatible with native mesh updates.
+template<std::size_t N>inline void Webbing(Mesh& M,const std::array<Vec,N>& Path,double Width){
+    std::array<Vec,N> Left{},Right{};
+    for(std::size_t I=0;I<N;++I){const auto D=Unit(Path[std::min(I+1,N-1)]-Path[I?I-1:0]);
+        const auto V=Unit(Vec{0,1,0}-D*D.y)*(Width*.5);Left[I]=Path[I]-V;Right[I]=Path[I]+V;}
+    for(std::size_t I=0;I+1<N;++I){Quad(M,Left[I],Left[I+1],Right[I+1],Right[I],true);}
+}
+inline MeshSet Harness(const WingPose& P,const HarnessBody& Fit={}){
+    MeshSet M{};if(!P.Valid)return M;
+    auto& Leather=At(M,Surface::Leather);auto& Wood=At(M,Surface::Timber);auto& Iron=At(M,Surface::Iron);auto& Brass=At(M,Surface::Brass);
+    // A slim segmented wooden backboard and webbing, never a rigid chest cage.
+    for(double Y:{-12.,0.,12.})Box(Wood,{-29,Y,12},{3.,5.8,34.});
+    Box(Wood,{-33,0,38},{2.5,19,4});Box(Wood,{-33,0,-15},{2.5,19,4});
+    for(std::size_t I=0;I<2;++I){
+        Webbing(Leather,Fit.Shoulder[I],5.4);Webbing(Leather,Fit.Leg[I],4.8);
+        Box(Brass,Fit.Shoulder[I][3],{1.3,3.4,2.6});Box(Brass,Fit.Leg[I][4],{1.3,3.,2.1});
+    }
+    for(const auto& S:Supports(P)){
+        const auto Axis=Unit(S.Tip-S.Base);const auto OuterEnd=Mix(S.Base,S.Tip,.55),InnerStart=Mix(S.Base,S.Tip,.40);
+        Tube(Wood,S.Base,OuterEnd,2.5,10);Tube(Iron,InnerStart,S.Tip,1.65,10);
+        Tube(Brass,OuterEnd-Axis*2.,OuterEnd+Axis*2.,3.05,12);
+        Tube(Iron,S.Base+Vec{0,-4,0},S.Base+Vec{0,4,0},3.1,10);
+        Tube(Brass,S.Tip+Vec{0,-3.2,0},S.Tip+Vec{0,3.2,0},2.6,10);
+    }
+    // Centre pin and common carrier anchor remain joined in all poses.
+    Tube(Iron,{-29,0,43},SupportCollar(P),2.3,10);
+    Box(Brass,SupportCollar(P),{5,7,3.4});
     return M;
 }
 }

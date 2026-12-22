@@ -74,13 +74,13 @@ inline bool StepDeployment(Session& S,const Rig& R,double Dt,Access A)
     }
     return true;
 }
-struct Controls{double Pitch=0,Bank=0,Assist=1,FlapDrag=0;};
+struct Controls{double Pitch=0,Bank=0,Assist=1,FlapDrag=0,YawFollow=1;};
 inline double Wrap(double a){return std::remainder(a,2*Pi);}
 inline double Toward(double From,double To,double Step){return From+std::clamp(To-From,-Step,Step);}
 inline Attitude Control(const Rig& R,Attitude A,Vec Ground,Vec Wind,Controls Input,double Dt)
 {
     if(!ValidRig(R)||!ValidAttitude(A)||!Ground.Finite(200)||!Wind.Finite(100)||
-        !std::isfinite(Input.Pitch)||!std::isfinite(Input.Bank)||!std::isfinite(Input.Assist)||
+        !std::isfinite(Input.Pitch)||!std::isfinite(Input.Bank)||!std::isfinite(Input.Assist)||!std::isfinite(Input.YawFollow)||Input.YawFollow<0||Input.YawFollow>1||
         std::abs(Input.Pitch)>1||std::abs(Input.Bank)>1||Input.Assist<0||Input.Assist>1||
         !std::isfinite(Dt)||Dt<=0||Dt>.25)return A;
     const auto U=Ground-Wind;const auto Speed=U.Length();
@@ -93,7 +93,7 @@ inline Attitude Control(const Rig& R,Attitude A,Vec Ground,Vec Wind,Controls Inp
     A.Bank=Toward(A.Bank,Input.Bank*.75,1.25*Authority*R.RollResponse*Dt);
     if(Horizontal>.05){
         const auto PathYaw=std::atan2(U.y,U.x);
-        A.Yaw=Wrap(A.Yaw+std::clamp(Wrap(PathYaw-A.Yaw),-.85*Authority*Dt,.85*Authority*Dt));
+        A.Yaw=Wrap(A.Yaw+std::clamp(Wrap(PathYaw-A.Yaw),-.85*Authority*Dt*Input.YawFollow,.85*Authority*Dt*Input.YawFollow));
     }
     return A;
 }

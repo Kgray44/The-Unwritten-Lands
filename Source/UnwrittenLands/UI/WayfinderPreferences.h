@@ -51,8 +51,11 @@ public:
     uint64 CameraRevision = 0;
     bool CanWrite = true;
     bool ShowFPS = false;
+    bool GliderMouseSteering = false;
+    bool SetGliderMouseSteering(bool Enabled);
     bool ToggleFPS();
 private:
     bool CanWriteFPS = false;
+    bool CanWriteGlider = false;
     FString Path;
 };

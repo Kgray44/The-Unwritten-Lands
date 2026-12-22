@@ -3,6 +3,7 @@
 #include "Shot.h"
 #include "FittedLine.h"
 #include "FieldThrower.h"
+#include "../Equipment/BodyMount.h"
 #include "Ratchet.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PrimitiveComponent.h"
@@ -73,7 +74,9 @@ bool FGrapple::Fit(FFrame& F)
     {
         // The paired pose follows these targets. No bone reads on this
         // path, including while the camera is travelling along the arm.
-        const FVector Chest = F.Pawn->GetActorLocation()+FVector(0.,0.,F.Pawn->BaseEyeHeight-ThrowerFit::ChestDrop);
+        const FVector Rest(0.,0.,F.Pawn->BaseEyeHeight-ThrowerFit::ChestDrop);
+        const auto* Walker=Cast<ACharacter>(F.Pawn);
+        const FVector Chest=F.Pawn->GetActorTransform().TransformPosition(Walker?BodyMount::Point(*Walker,TEXT("spine_03"),Rest):Rest);
         const FVector Palm = Chest+F.Aim.RotateVector(Unreal(ThrowerFit::Palm));
         const FVector ShoulderTip = Palm-F.Aim.RotateVector(FFieldThrower::RightGrip);
         F.Muzzle = FMath::Lerp(ShoulderTip,NearTip,Close);
@@ -401,7 +404,15 @@ struct FGrapple::FDevice
         Lift = FMath::FInterpConstantTo(Lift, Shot.Up ? 1. : 0., Dt, ThrowerFit::RaiseRate);
         if (Shot.Pending) Lift = 1.;
         const double Low = 1.-ThrowerFit::Ease(Lift);
-        const FQuat Rotation = F.Aim*FRotator(ThrowerFit::LowerPitch*Low,0.,ThrowerFit::LowerRoll*Low).Quaternion();
+        FQuat Rotation = F.Aim*FRotator(ThrowerFit::LowerPitch*Low,0.,ThrowerFit::LowerRoll*Low).Quaternion();
+        // The lowered tool rides with the animated chest; the fully raised
+        // aiming/launch frame stays exact and independent of walk sway.
+        if(F.BodyGrip&&Low>0.)if(const auto* Walker=Cast<ACharacter>(F.Pawn)){
+            FTransform Torso;if(BodyMount::Delta(*Walker,TEXT("spine_03"),Torso)){
+                const FQuat Actor=Walker->GetActorQuat();const FQuat WorldDelta=Actor*Torso.GetRotation()*Actor.Inverse();
+                Rotation=FQuat::Slerp(FQuat::Identity,WorldDelta,Low*(1.-EyeBlend(F)))*Rotation;
+            }
+        }
         FVector Grip = F.Muzzle+F.Aim.RotateVector(FFieldThrower::RightGrip);
         if (F.BodyGrip && F.Forward.Z>ThrowerFit::StartZ)
         {
