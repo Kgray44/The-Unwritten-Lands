@@ -124,10 +124,20 @@ bool UKestrelPractice::ToggleWing()
     UE_LOG(LogTemp,Display,TEXT("KESTREL_PRACTICE intent result=%d"),int32(Result));
     return true;
 }
+void UKestrelPractice::ReleaseFlightMovement()
+{
+    if(Movement.IsValid()&&bAirOverride){
+        Movement->AirControl=PriorAirControl;
+        Movement->FallingLateralFriction=PriorFallingFriction;
+        Movement->BrakingDecelerationFalling=PriorFallingBrake;
+        Movement->BrakingFrictionFactor=PriorBrakingFactor;
+    }
+    bAirOverride=false;
+}
 void UKestrelPractice::Fold(float Dt)
 {
-    if(Movement.IsValid()&&bAirOverride)Movement->AirControl=PriorAirControl;
-    bAirOverride=false;
+    ReleaseFlightMovement();
+    LastLift=0;
     if(bArmed)ShowWing(Dt);
 }
 void UKestrelPractice::Stop()
@@ -140,6 +150,14 @@ void UKestrelPractice::Stop()
     Walker.Reset();Island.Reset();Movement.Reset();
 }
 void UKestrelPractice::EndPlay(const EEndPlayReason::Type Reason){Stop();Super::EndPlay(Reason);}
+double UKestrelPractice::RearLinkGapCm() const
+{
+    if(!WingMesh)return 1.e9;
+    const auto* Section=WingMesh->GetProcMeshSection(int32(Kestrel::Mechanical::Surface::Timber));if(!Section)return 1.e9;
+    double Gap=1.e9;
+    for(const auto& Vertex:Section->ProcVertexBuffer)Gap=FMath::Min(Gap,FVector::Distance(LastRearAnchor,Vertex.Position));
+    return Gap;
+}
 void UKestrelPractice::ShowWing(float Dt)
 {
     if(!Walker.IsValid()||!bArmed)return;
@@ -162,6 +180,7 @@ void UKestrelPractice::ShowWing(float Dt)
     const double Now=FPlatformTime::Seconds();
     if(NewWing||((VisualOpen>0||LastRenderedOpen!=VisualOpen)&&Now-LastVisualAt>=1./30.)){
         Draw(*WingMesh,Kestrel::Mechanical::Wing(Pose),FinishMaterial,CanvasMaterial,NewWing,VisualWetness);LastRenderedOpen=VisualOpen;LastVisualAt=Now;
+        LastRearAnchor=V((Pose.Trailing[0][0]+Pose.Trailing[1][0])*.5);
     }
     if(NewHarness||FMath::Abs(LastHarnessOpen-VisualOpen)>.012||(LastHarnessOpen!=0&&VisualOpen==0)){
         Draw(*HarnessMesh,Kestrel::Mechanical::Harness(Pose),FinishMaterial,CanvasMaterial,NewHarness,VisualWetness);LastHarnessOpen=VisualOpen;
@@ -181,15 +200,21 @@ void UKestrelPractice::TickComponent(float Dt,ELevelTick Tick,FActorComponentTic
     }
     const bool Active=State.Equipment.Mode!=Kestrel::Phase::Folded;
     const Kestrel::Access Facts{true,true,Air,!Active||ClearWing(),true,PC->GrappleInHand()};
-    if(!Sample.bValid||!Air||!Facts.Clear||Facts.LineActive){State.Equipment.Mode=Kestrel::Phase::Folded;State.Equipment.Open=0;Fold(Dt);return;}
+    if(!Sample.bValid||!Air||!Facts.Clear||Facts.LineActive){
+        if(Active)UE_LOG(LogTemp,Display,TEXT("KESTREL_FOLD environment=%d airborne=%d clearance=%d line=%d"),int(Sample.bValid),int(Air),int(Facts.Clear),int(Facts.LineActive));
+        State.Equipment.Mode=Kestrel::Phase::Folded;State.Equipment.Open=0;Fold(Dt);return;
+    }
     if(!Active){Fold(Dt);return;}
     const FVector V=Movement->Velocity;
     const auto Key=[&](FKey K){return PC->IsInputKeyDown(PC->BoundKey(K))?1.:0.;};
     Kestrel::FrameInput F{State.Equipment.World,State.Equipment.RigId,State.Equipment.RigRevision,++Frame,1,
         State.NextSeconds,Dt,{V.X,V.Y,V.Z},{Sample.Wind.X,Sample.Wind.Y,0.},1.2,Facts,
-        {Key(EKeys::S)-Key(EKeys::W),Key(EKeys::D)-Key(EKeys::A),1}};
+        {Kestrel::PracticePitch(Key(EKeys::S)-Key(EKeys::W)),Key(EKeys::D)-Key(EKeys::A),1}};
     const auto Proposal=Kestrel::ProposeMovement(Rig,State,F);
-    if(!Proposal.Valid||!ClearWing(&Proposal.Next.Wing)){State.Equipment.Mode=Kestrel::Phase::Folded;State.Equipment.Open=0;Fold(Dt);return;}
+    if(!Proposal.Valid||!ClearWing(&Proposal.Next.Wing)){
+        UE_LOG(LogTemp,Display,TEXT("KESTREL_FOLD proposal=%d pose_clear=%d"),int(Proposal.Valid),int(Proposal.Valid&&ClearWing(&Proposal.Next.Wing)));
+        State.Equipment.Mode=Kestrel::Phase::Folded;State.Equipment.Open=0;Fold(Dt);return;
+    }
     State=Proposal.Next;LastLift=Proposal.Forces.LiftN;LastSpeed=Proposal.Forces.SpeedMs;
     const FVector Wind(Sample.Wind.X,Sample.Wind.Y,0.);
     const double Gust=FMath::Clamp(FMath::Abs(Proposal.Forces.PressurePa-LastPressure)/120.+(Wind-PreviousWind).Size()*.12+FMath::Clamp(double(Sample.Gust),0.,1.),0.,2.);
@@ -199,9 +224,18 @@ void UKestrelPractice::TickComponent(float Dt,ELevelTick Tick,FActorComponentTic
     VisualWetness=FMath::Lerp(VisualWetness,FMath::Clamp(double(Sample.Wetness)*.5+double(Sample.Rain)*.5,0.,1.),Blend);
     VisualLoad.Gust=FMath::Lerp(VisualLoad.Gust,Gust,Blend);VisualLoad.Seconds+=Dt;
     LastPressure=Proposal.Forces.PressurePa;PreviousWind=Wind;
-    if(!bAirOverride){PriorAirControl=Movement->AirControl;Movement->AirControl=0;bAirOverride=true;}
+    if(!bAirOverride){
+        PriorAirControl=Movement->AirControl;PriorFallingFriction=Movement->FallingLateralFriction;
+        PriorFallingBrake=Movement->BrakingDecelerationFalling;PriorBrakingFactor=Movement->BrakingFrictionFactor;
+        UE_LOG(LogTemp,Display,TEXT("KESTREL_COAST ordinary air=%.3f friction=%.3f braking=%.3f factor=%.3f"),PriorAirControl,PriorFallingFriction,PriorFallingBrake,PriorBrakingFactor);
+        // PhysFalling normally brakes zero input and speeds over MaxWalkSpeed.
+        // The wing already computes aerodynamic drag: never brake it twice.
+        Movement->AirControl=0;Movement->FallingLateralFriction=0;
+        Movement->BrakingDecelerationFalling=0;Movement->BrakingFrictionFactor=0;
+        bAirOverride=true;
+    }
     const auto A=Proposal.AccelerationCmS2;
     Movement->AddForce(FVector(A.x,A.y,A.z)*Movement->Mass);
     ShowWing(Dt);
-    if(Frame%30==0)UE_LOG(LogTemp,Display,TEXT("KESTREL_PRACTICE step=%llu open=%.3f speed=%.3f lift=%.3f"),Frame,State.Equipment.Open,Proposal.Forces.SpeedMs,Proposal.Forces.LiftN);
+    if(Frame%10==0)UE_LOG(LogTemp,Display,TEXT("KESTREL_PRACTICE step=%llu open=%.3f speed=%.3f lift=%.3f ground=(%.2f,%.2f,%.2f) pitch=%.1f bank=%.1f alpha=%.1f stall=%d"),Frame,State.Equipment.Open,Proposal.Forces.SpeedMs,Proposal.Forces.LiftN,V.X*.01,V.Y*.01,V.Z*.01,WingPitchDegrees(),WingBankDegrees(),Proposal.Forces.AlphaRad*180./Kestrel::Pi,int(Proposal.Forces.Stalled));
 }

@@ -31,6 +31,11 @@ public:
     double LastLiftNewtons() const { return LastLift; }
     Kestrel::Readout FieldReadout() const;
     void Stop();
+    // Release before ExplorerPresence saves its ordinary ground response.
+    void ReleaseFlightMovement();
+    double RearLinkGapCm() const;
+    double WingPitchDegrees() const { return State.Wing.Pitch*180./Kestrel::Pi; }
+    double WingBankDegrees() const { return State.Wing.Bank*180./Kestrel::Pi; }
     virtual void TickComponent(float Delta,ELevelTick Tick,FActorComponentTickFunction* Function) override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 private:
@@ -48,11 +53,11 @@ private:
     Kestrel::Mechanical::VisualLoad VisualLoad{};
     double VisualOpen=0,LastVisualAt=-1,LastRenderedOpen=-1,LastHarnessOpen=-1;
     double LastPressure=0,LastLift=0,LastSpeed=0,VisualWetness=0;
-    FVector PreviousWind=FVector::ZeroVector;
+    FVector PreviousWind=FVector::ZeroVector,LastRearAnchor=FVector::ZeroVector;
     Kestrel::MovementState State{};
     Kestrel::Rig Rig{};
     Kestrel::LaunchLatch LaunchIntent{};
     bool bArmed=false,bAirOverride=false;
-    float PriorAirControl=0.f;
+    float PriorAirControl=0.f,PriorFallingFriction=0.f,PriorFallingBrake=0.f,PriorBrakingFactor=0.f;
     uint64 Frame=0,Sequence=0;
 };

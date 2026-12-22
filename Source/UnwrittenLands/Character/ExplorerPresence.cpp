@@ -1,5 +1,6 @@
 #include "ExplorerPresence.h"
 #include "ExplorerCrouch.h"
+#include "../Kestrel/KestrelPractice.h"
 #include "Components/CapsuleComponent.h"
 
 #include "Engine/World.h"
@@ -165,6 +166,7 @@ void UExplorerPresence::ModeChanged(ACharacter* Walker, EMovementMode Previous, 
 {
     const bool Grounded=Walker->GetCharacterMovement()->IsMovingOnGround();
     if (!Grounded) ExplorerCrouch::Cancel(Walker);
+    else if(auto* K=Walker->FindComponentByClass<UKestrelPractice>())K->ReleaseFlightMovement();
     SetGroundResponse(Walker,Grounded);
 }
 

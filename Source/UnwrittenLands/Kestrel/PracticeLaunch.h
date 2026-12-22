@@ -1,6 +1,11 @@
 #pragma once
 #include <cmath>
+#include <algorithm>
 namespace Kestrel {
+// W remains an intuitive forward/dive input on the practice rig. Full
+// manual laboratory pitch can deliberately stall, but holding travel input
+// must not command sustained negative incidence on the equipped glider.
+inline double PracticePitch(double Input){return std::isfinite(Input)?std::clamp(Input,-1.,1.)*.28:0.;}
 // Local, short-lived practice intent. No ground force and no persistent grant.
 struct LaunchLatch
 {

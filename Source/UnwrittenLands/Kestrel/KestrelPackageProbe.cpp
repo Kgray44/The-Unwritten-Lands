@@ -16,6 +16,8 @@
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "UnrealClient.h"
+#include "Components/BoxComponent.h"
+#include "Components/CapsuleComponent.h"
 namespace {
 struct FPracticeFlightProbe
 {
@@ -28,6 +30,119 @@ struct FPracticeFlightProbe
     bool LowJump=false,LowJumpAir=false,LowJumpLoaded=false,LowJumpReleased=false,LowJumpLanded=false;
     double LowJumpPeak=0,LowJumpOpen=0,LowJumpLandingAt=0;
     FString Dir,Root,Signal;
+    bool Cruise=false,CruiseWing=false,CruiseAir=false;
+    FVector CourseStart{},CourseHeading{},CourseTakeoff{};
+    TWeakObjectPtr<AActor> LaunchPlatform;
+    double CruiseStart=0,AirStart=0,CruiseLast=0,StableSeconds=0,LoadedSeconds=0,BaseRange=0,BaseTime=0,BaseLaunchSpeed=0,FlightLaunchSpeed=0;
+    double CourseMaxPitch=0,CourseMaxLift=0,CourseLastLog=0;
+    void ReleaseKey(FKey Key){
+        auto* V=PC->GetGameInstance()->GetGameViewportClient();
+        const auto D=IPlatformInputDeviceMapper::Get().GetPrimaryInputDeviceForUser(PC->GetLocalPlayer()->GetPlatformUserId());
+        V->InputKey(FInputKeyEventArgs::CreateSimulated(Key,IE_Released,0.f,-1,D,false,V->Viewport));
+    }
+    bool SetupCruise(ACharacter* C,AIsland* Island){
+        // Prefer a real inland, headwind corridor. The temporary raised
+        // collision deck is a test fixture only; no airborne teleport or
+        // injected flying velocity. Both trials start on the same solid deck.
+        const auto Here=C->GetActorLocation();
+        const auto Air=Island->SampleEnvironment(Here);
+        double Best=-1e9;
+        for(int I=0;I<16;++I){
+            const auto Dir=FRotator(0,I*22.5,0).Vector();
+            bool Dry=true;double Score=-FVector::DotProduct(Dir,FVector(Air.Wind.X,Air.Wind.Y,0))*4.;
+            for(int J=1;J<=12;++J){
+                const auto S=Island->SampleEnvironment(Here+Dir*(J*1000.));
+                if(!S.bValid||(S.Water.Valid&&S.Water.SurfaceZ>S.FloorZ+10.)){if(J<=5)Dry=false;Score-=10.;break;}
+                Score+=2.;
+            }
+            if(Dry&&Score>Best){Best=Score;CourseHeading=Dir;}
+        }
+        if(Best<=-1e9||CourseHeading.IsNearlyZero())return false;
+        auto* Platform=C->GetWorld()->SpawnActor<AActor>();if(!Platform)return false;
+        LaunchPlatform=Platform;
+        auto* Box=NewObject<UBoxComponent>(Platform);
+        Platform->SetRootComponent(Box);Platform->AddInstanceComponent(Box);
+        Box->SetBoxExtent(FVector(350.,350.,20.));Box->SetCollisionProfileName(TEXT("BlockAll"));
+        Box->RegisterComponent();
+        const double Half=C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+        const FVector Deck=Here+FVector(0,0,4500-Half-20.);
+        Platform->SetActorLocation(Deck);
+        CourseStart=Deck+FVector(0,0,20.+Half+2.)-CourseHeading*160.;
+        UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE course deck=%s heading=%s wind=%s"),*Deck.ToCompactString(),*CourseHeading.ToCompactString(),*Air.Wind.ToString());
+        return ResetCruise(C);
+    }
+    bool ResetCruise(ACharacter* C){
+        auto* M=C->GetCharacterMovement();
+        M->StopMovementImmediately();PC->SetControlRotation(CourseHeading.Rotation());
+        if(!C->SetActorLocationAndRotation(CourseStart,CourseHeading.Rotation(),false,nullptr,ETeleportType::TeleportPhysics))return false;
+        M->SetMovementMode(MOVE_Walking);CruiseAir=false;StableSeconds=LoadedSeconds=0;CourseMaxPitch=CourseMaxLift=0;
+        CruiseStart=C->GetWorld()->GetTimeSeconds();Stage=20;return true;
+    }
+    bool TickCruise(ACharacter* C){
+        auto* M=C->GetCharacterMovement();const double T=C->GetWorld()->GetTimeSeconds();
+        if(Stage==20){
+            if(!M->IsMovingOnGround()||T-CruiseStart<.25)return true;
+            if(CruiseWing&&(!PressThroughViewport(EKeys::LeftMouseButton)||Practice->FieldReadout().Mode!=Kestrel::ReadoutMode::GroundArmed))return End(false,TEXT("cruise mouse arm"));
+            PressThroughViewport(PC->BoundKey(EKeys::LeftShift),false);
+            PressThroughViewport(PC->BoundKey(EKeys::W),false);
+            CruiseStart=T;Stage=21;return true;
+        }
+        if(Stage==21){
+            if(M->IsFalling())return End(false,TEXT("ran off deck before normal jump"));
+            if(M->Velocity.Size2D()<480.){
+                if(T-CruiseStart>1.6)return End(false,TEXT("native sprint never reached launch speed"));
+                return true;
+            }
+            if(!PressThroughViewport(PC->BoundKey(EKeys::SpaceBar),false))return End(false,TEXT("cruise jump input"));
+            CruiseStart=T;Stage=22;return true;
+        }
+        if(Stage==22){
+            if(!M->IsFalling()){if(T-CruiseStart>1.5)return End(false,TEXT("cruise jump never left deck"));return true;}
+            ReleaseKey(PC->BoundKey(EKeys::SpaceBar));ReleaseKey(PC->BoundKey(EKeys::LeftShift));
+            if(!CruiseWing)ReleaseKey(PC->BoundKey(EKeys::W));
+            CourseTakeoff=C->GetActorLocation();AirStart=CruiseLast=T;CourseLastLog=T;CruiseAir=true;
+            if(CruiseWing)FlightLaunchSpeed=M->Velocity.Size2D();else BaseLaunchSpeed=M->Velocity.Size2D();
+            Stage=23;return true;
+        }
+        if(Stage==23){
+            const auto V=M->Velocity;const double Dt=FMath::Clamp(T-CruiseLast,0.,.25);CruiseLast=T;
+            const double Dist=FVector::Dist2D(CourseTakeoff,C->GetActorLocation());
+            const double Drop=CourseTakeoff.Z-C->GetActorLocation().Z;
+            if(CruiseWing&&M->IsFalling()&&Practice->OpenFraction()>=.99){
+                if(Practice->RearLinkGapCm()>3.)return End(false,TEXT("actual rendered rear sail anchor separated"));
+                LoadedSeconds+=Dt;const double Pitch=FMath::Abs(Practice->WingPitchDegrees());
+                CourseMaxPitch=FMath::Max(CourseMaxPitch,Pitch);CourseMaxLift=FMath::Max(CourseMaxLift,Practice->LastLiftNewtons());
+                if(Pitch<40.&&V.Size2D()>300.&&V.Z<100.&&V.Z>-650.)StableSeconds+=Dt;
+                if(StableSeconds>=1.5&&!FScreenshotRequest::IsScreenshotRequested()&&!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/TEXT("KestrelNativeCruise.png"))))
+                    FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("KestrelNativeCruise.png"),false,false,false);
+            }
+            if(T-CourseLastLog>=.5){CourseLastLog=T;UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE wing=%d t=%.2f range=%.2f drop=%.2f speed=%.2f vz=%.2f pitch=%.1f open=%.3f stable=%.2f rear_gap_cm=%.3f"),int(CruiseWing),T-AirStart,Dist,Drop,V.Size2D(),V.Z,Practice->WingPitchDegrees(),Practice->OpenFraction(),StableSeconds,Practice->RearLinkGapCm());}
+            if(!M->IsFalling()&&CruiseAir){
+                if(!M->IsMovingOnGround()||Drop<3000.)return End(false,TEXT("cruise did not land below launch deck"));
+                if(!CruiseWing){
+                    BaseRange=Dist;BaseTime=T-AirStart;CruiseWing=true;
+                    UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE baseline seconds=%.2f range_cm=%.2f launch_speed=%.2f"),BaseTime,BaseRange,BaseLaunchSpeed);
+                    if(!ResetCruise(C))return End(false,TEXT("matched deck reset"));return true;
+                }
+                ReleaseKey(PC->BoundKey(EKeys::W));
+                UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE landing seconds=%.2f range_cm=%.2f baseline_seconds=%.2f baseline_range_cm=%.2f loaded=%.2f stable=%.2f max_pitch=%.1f max_lift=%.1f launch_speed=%.2f baseline_launch_speed=%.2f"),T-AirStart,Dist,BaseTime,BaseRange,LoadedSeconds,StableSeconds,CourseMaxPitch,CourseMaxLift,FlightLaunchSpeed,BaseLaunchSpeed);
+                if(FMath::Abs(FlightLaunchSpeed-BaseLaunchSpeed)>180.||LoadedSeconds<5.||StableSeconds<3.||Dist<2500.||Dist<BaseRange*1.5||T-AirStart<BaseTime+2.||CourseMaxLift<100.)
+                    return End(false,TEXT("sustained glide did not outperform matched folded descent"));
+                CruiseStart=T;Stage=24;return true;
+            }
+            if(T-AirStart>45.)return End(false,TEXT("cruise failed to reach landing"));
+            return true;
+        }
+        if(Stage==24){
+            if(Practice->VisualFraction()==0.&&Practice->OpenFraction()==0.&&Practice->FieldReadout().LiftN==0.){
+                if(!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/TEXT("KestrelNativeCruise.png"))))return End(false,TEXT("cruise screenshot missing"));
+                UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE PASS solid-deck native sprint and jump, held-forward flight, matched folded baseline, sustained glide, clean native landing"));
+                return End(true,TEXT("sustained controlled flight"));
+            }
+            if(T-CruiseStart>4.)return End(false,TEXT("cruise landing did not fold"));
+        }
+        return true;
+    }
     bool End(bool Pass,const TCHAR* Reason){if(Practice.IsValid())Practice->Stop();UE_LOG(LogTemp,Display,TEXT("KESTREL_NATIVE_PROBE %s %s max_lift=%.2f"),Pass?TEXT("PASS"):TEXT("FAIL"),Reason,MaxLift);FPlatformMisc::RequestExitWithStatus(false,Pass?0:1);return false;}
     bool PressThroughViewport(FKey Key,bool ReleaseImmediately=true)
     {
@@ -72,6 +187,7 @@ struct FPracticeFlightProbe
             HUD->CloseFieldMenu();
             auto* K=C->FindComponentByClass<UKestrelPractice>();if(!K){K=NewObject<UKestrelPractice>(C,NAME_None,RF_Transient);C->AddInstanceComponent(K);K->RegisterComponent();}
             if(!K->Start(Island))return End(false,TEXT("equip"));Practice=K;
+            if(Cruise){if(!SetupCruise(C,Island))return End(false,TEXT("no valid cruise corridor"));return true;}
             if(PC->BoundKey(EKeys::F4)!=EKeys::F4||!PressThroughViewport(PC->BoundKey(EKeys::F4))||K->FieldReadout().Mode!=Kestrel::ReadoutMode::GroundArmed)return End(false,TEXT("default viewport ground arm"));
             FString Reason;
             if(!PC->BindLocalKey(EKeys::F4,EKeys::Q,Reason)||PC->BoundKey(EKeys::F4)!=EKeys::Q||!PressThroughViewport(PC->BoundKey(EKeys::F4))||K->FieldReadout().Mode!=Kestrel::ReadoutMode::Ground)return End(false,TEXT("remapped viewport cancel"));
@@ -88,6 +204,7 @@ struct FPracticeFlightProbe
         }
         if(!Practice.IsValid())return End(false,TEXT("practice destroyed"));
         MaxLift=FMath::Max(MaxLift,Practice->LastLiftNewtons());
+        if(Cruise)return TickCruise(C);
         if(Stage==10){
             const bool Air=C->GetCharacterMovement()->IsFalling();
             if(Air||Now-StepAt>.22)ReleaseJump();
@@ -145,13 +262,13 @@ struct FPracticeFlightProbe
 }
 void StartKestrelPackageProbe(AHorizonController* PC,AWayfinderHUD* HUD)
 {
-    const TCHAR* Args=FCommandLine::Get();FString Mode;const bool LowJump=FParse::Value(Args,TEXT("GenesisKestrelProbe="),Mode)&&Mode==TEXT("LowJump");if(!LowJump&&!FParse::Param(Args,TEXT("GenesisKestrelProbe")))return;
+    const TCHAR* Args=FCommandLine::Get();FString Mode;FParse::Value(Args,TEXT("GenesisKestrelProbe="),Mode);const bool LowJump=Mode==TEXT("LowJump"),Cruise=Mode==TEXT("Cruise");if(!LowJump&&!Cruise&&!FParse::Param(Args,TEXT("GenesisKestrelProbe")))return;
     const FString Root=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_ROOT")),Signal=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_SMOKE_SIGNAL"));FString UserDir;
     if(!PC||!HUD||!FApp::IsUnattended()||!FParse::Param(Args,TEXT("GenesisPackageSmoke"))||!FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||
        !FParse::Value(Args,TEXT("UserDir="),UserDir)||!FPaths::GetCleanFilename(UserDir).StartsWith(TEXT("WayfinderTest-Kestrel-"))||Root.IsEmpty()||FPaths::IsRelative(Root)||FPaths::IsRelative(UserDir)||
        !FPaths::IsSamePath(FPaths::GetPath(UserDir),Root/TEXT("Tests"))||!FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),UserDir)||
        !Signal.EndsWith(TEXT(".yield"))||!FPaths::IsSamePath(FPaths::GetPath(Signal),Root/TEXT("Evidence"))){UE_LOG(LogTemp,Error,TEXT("KESTREL_NATIVE_PROBE refused unsafe profile"));return;}
-    auto Probe=MakeShared<FPracticeFlightProbe>();Probe->PC=PC;Probe->HUD=HUD;Probe->Dir=UserDir;Probe->Root=Root;Probe->Signal=Signal;Probe->LowJump=LowJump;
+    auto Probe=MakeShared<FPracticeFlightProbe>();Probe->PC=PC;Probe->HUD=HUD;Probe->Dir=UserDir;Probe->Root=Root;Probe->Signal=Signal;Probe->LowJump=LowJump;Probe->Cruise=Cruise;
     FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Probe](float Dt){return Probe->Tick(Dt);}),.05f);
 }
 #endif

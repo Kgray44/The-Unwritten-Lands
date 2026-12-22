@@ -113,7 +113,12 @@ inline MeshSet Wing(const WingPose& P){
     auto& Wood=At(M,Surface::Timber);auto& Iron=At(M,Surface::Iron);auto& Brass=At(M,Surface::Brass);auto& Cord=At(M,Surface::Cord);auto& Edge=At(M,Surface::Edge);
     // Centre keel, cloth bridge, central collar and visible hinge pins.
     Tube(Iron,P.Leading[0][0],P.Leading[1][0],3.1,12);
-    Tube(Wood,{8,0,0},{-P.RootChord*.93*P.Openness-12,0,-2},2.7,10);
+    // Both sail panels and the centre keel use the identical articulated rear
+    // anchor. The rear crossbar physically carries both inner sail corners.
+    const Vec Rear=(P.Trailing[0][0]+P.Trailing[1][0])*.5;
+    Tube(Wood,{8,0,0},Rear,2.7,10);
+    Tube(Iron,P.Trailing[0][0],P.Trailing[1][0],1.8,10);
+    Box(Brass,Rear,{3.2,3.2,3.2});
     Box(Brass,{0,0,0},{9,9,4});
     // The centre bridge follows the same camber as both inner fabric edges;
     // a flat bridge would leave a visible slit where the curved sail meets it.

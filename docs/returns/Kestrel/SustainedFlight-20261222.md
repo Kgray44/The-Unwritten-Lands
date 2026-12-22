@@ -1,0 +1,10 @@
+# Kestrel sustained-flight regression (2026-12-22)
+
+Player report from Windows 188: the rear sail appeared disconnected, the wing pitched down, and the explorer fell instead of gliding. The old native proof injected 13 m/s at 45 m and stopped shortly after opening; it demonstrated load and movement, not sustained flight. Windows 189 added an ordinary jump and full opening check, but that is likewise not a flight qualification.
+
+- The rear keel previously ended at an independent approximation rather than the articulated centre of the rear sail. The regression failed with 18.35 cm separation at 0% deployment. The keel and rear crossbar now terminate at the sail root geometry, with a visible collar. All 101 portable poses pass.
+- Holding W commanded full negative pitch input in the manual-control solver: in a 45 m, 7.6 m/s still-air fixture, it landed after only 2.85 s loaded over 27.37 m. Practice now scales pitch to +/-0.28 (the manual laboratory retains full control authority); the same fixture sustains 10.07 s loaded and 171.93 m. Neutral and S cases also pass.
+- Unreal's PhysFalling applies ordinary character braking with zero acceleration or above walking speed; the native bridge previously disabled AirControl but not friction or braking. Kestrel now temporarily hands aerodynamic drag to its own solver while retaining native gravity, collision and landing. Restore the original movement values on fold, stop, interruption and before ground-response capture.
+- The additional exact-package gate uses an isolated physical raised deck over real Windward terrain. Both runs use actual viewport sprint/jump, same starting support and heading, no seeded airborne velocity. Glide must sustain >=5 s loaded, >=3 s controlled flight, travel >=25 m and >=1.5x matched folded range, remain airborne >=2 s longer, and actually land and fold. It checks the rendered rear anchor and records trajectory, pitch, lift and fold reasons. A deck fixture is not a natural terrain accessibility test.
+
+Native acceptance remains pending until the exact candidate passes this gate. Do not represent a pure solver run or the old diagnostics as player flight proof.
