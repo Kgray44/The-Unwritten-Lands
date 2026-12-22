@@ -9,7 +9,7 @@ int main(){
     for(double h:{5.,20.,50.,100.,250.,500.,1000.}){
         const auto f=Fly(R,{h,{8,0,0},{},0,0,true},120);
         Check(f.Valid&&f.Time>=prior&&f.Position.x>=0,"finite height matrix");
-        Check(f.MaxEnergyResidualJ<25,"bounded still-air energy error");
+        Check(f.MaxEnergyResidualJ<.01,"bounded still-air energy error");
         std::printf("height %.0f: contact %d, %.3f s, %.2f m, energy error %.4f J\n",h,int(f.Landed),f.Time,f.Position.x,f.MaxEnergyResidualJ);
         prior=f.Time;
     }

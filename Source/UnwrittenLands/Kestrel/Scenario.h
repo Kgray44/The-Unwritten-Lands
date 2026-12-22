@@ -32,9 +32,10 @@ struct FlightResult
 };
 struct NoTrace {void operator()(const FlightPoint&)const{}};
 struct ConstantAir {Vec operator()(Vec,double,Vec Wind)const{return Wind;}};
+struct ConstantControls {Controls operator()(double,Vec,Vec,Controls C)const{return C;}};
 inline double Energy(const Rig& R,Vec X,Vec V){return R.MassKg*(Gravity*X.z+.5*V.Dot(V));}
-template<class Trace=NoTrace,class AirSampler=ConstantAir>
-FlightResult Fly(const Rig& R,const Scenario& S,int SubstepHz=120,int PresentationHz=60,Trace Observe={},AirSampler Sample={})
+template<class Trace=NoTrace,class AirSampler=ConstantAir,class Program=ConstantControls>
+FlightResult Fly(const Rig& R,const Scenario& S,int SubstepHz=120,int PresentationHz=60,Trace Observe={},AirSampler Sample={},Program ControlsAt={})
 {
     if(!ValidRig(R)||!ValidAttitude(S.InitialWing)||!std::isfinite(S.InitialHeightM)||S.InitialHeightM<0||S.InitialHeightM>2000||
        !S.InitialVelocity.Finite(100)||!S.Wind.Finite(50)||!std::isfinite(S.DeployAtSeconds)||S.DeployAtSeconds<0||
@@ -65,14 +66,24 @@ FlightResult Fly(const Rig& R,const Scenario& S,int SubstepHz=120,int Presentati
             const auto Wind=Sample(X,T,S.Wind);
             const auto BeforeOpen=State.Open;
             if(!StepDeployment(State,R,Dt,Air))return {};
-            A=Control(R,A,V,Wind,{S.Pitch,S.Bank,1},Dt);
+            A=Control(R,A,V,Wind,ControlsAt(T,X,V,{S.Pitch,S.Bank,1}),Dt);
             const double Open=(BeforeOpen+State.Open)*.5;
             const auto F0=Forces(R,V,Wind,1.2,A,Open);
             if(!F0.Valid)return {};
             const Vec GravityA{0,0,-Gravity};
-            const auto VM=V+(F0.Acceleration+GravityA)*(Dt*.5);
-            const auto F=Forces(R,VM,Wind,1.2,A,Open);
+            auto VM=V+(F0.Acceleration+GravityA)*(Dt*.5);
+            // Bounded fixed-point midpoint correction keeps force and
+            // velocity evaluation consistent during sharp incidence changes.
+            // No unbounded solve, no extra force application.
+            auto F=Forces(R,VM,Wind,1.2,A,Open);
             if(!F.Valid)return {};
+            for(int Iter=0;Iter<3;++Iter){
+                const auto Correct=V+(F.Acceleration+GravityA)*(Dt*.5);
+                if((Correct-VM).Length()<1e-7)break;
+                VM=Correct;
+                F=Forces(R,VM,Wind,1.2,A,Open);
+                if(!F.Valid)return {};
+            }
             const auto VN=V+(F.Acceleration+GravityA)*Dt;
             const auto XN=X+(V+VN)*(Dt*.5);
             if(XN.z<=0 && VN.z<=0){

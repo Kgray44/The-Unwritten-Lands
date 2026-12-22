@@ -44,7 +44,7 @@ static LaunchResult Launch(const Ingenuity::Transmission& T,double Budget)
         A.OffsetM=p.A.OffsetAfterM;
         Budget-=p.InputJ;
         if(p.GroundLifted&&A.VelocityMs.Z>0)Grounded=false;
-        if(!Grounded&&A.Mount.WorldCm.Z>25.)break;
+        if(!Grounded&&A.Mount.WorldCm.Z>200.)break;
     }
     const auto Ledger=drive.Read();
     Check(std::abs(start-Budget-Ledger.InputJ)<1e-5,"no duplicated energy");

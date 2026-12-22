@@ -15,7 +15,7 @@ int main(){
     const auto left=Fly(R,{100,{8,0,0},{},0,-.45,true},120);
     Check(bank.Valid&&left.Valid&&bank.Position.y>0&&left.Position.y<0,"mirrored intentional destinations");
     Check((bank.Position-left.Position).Length()>R.SpanM,"two separated landing choices");
-    Check(ridge.MaxEnergyResidualJ<8,"calm midpoint work check");
+    Check(ridge.MaxEnergyResidualJ<.01,"calm midpoint work check");
     Scenario cycle{100,{8,0,0},{},0,0,true};cycle.FoldAtSeconds=3;cycle.ReopenAtSeconds=4;
     const auto folded=Fly(R,cycle,120);
     Check(folded.Valid&&folded.Landed&&folded.MaxEnergyResidualJ<12,"no free energy on repeated fold/open");
