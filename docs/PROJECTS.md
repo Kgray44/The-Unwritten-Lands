@@ -80,7 +80,7 @@ These seven assignments contribute to Verdant. Their numbers identify workstream
 | [Driftwood II · Under Sail](https://github.com/Kgray44/The-Unwritten-Lands/pull/99) | Design | 12 · DW-S01–12 | 0% | The crewed sloop is an open proposal. First repeat the sheltered canoe trip under paddle and sail, lower the lug and paddle back. |
 | [Kestrel · gliders](https://github.com/Kgray44/The-Unwritten-Lands/pull/95) | Design | 7 · K01–07 | 0% | Compare a flat hop with a ridge launch. Steer to two different landing sites from the same lip, flare, fold and walk away. |
 | [Gathering and crafting](00-VISION.md) | Concept | Open | 0% | Choose a first recipe that takes raw material through a tool operation to something useful at camp. |
-| [Inventory and materials](00-VISION.md) | Concept | Open | 0% | Try taking supplies from a canoe to a workbench. Measure how much time goes into moving items versus making something. |
+| [Quartermaster · inventory, materials and transport](https://github.com/Kgray44/The-Unwritten-Lands/pull/100) | Design | 6 · Q01–06 | 0% | Proposed [First Delivery](https://github.com/Kgray44/The-Unwritten-Lands/blob/5854b20839ad9215f4c0a7ea215bae2bced5673c/docs/122-QUARTERMASTER-PLAYTESTS.md) on shore. Carry a crate to the bench, build a peg rail, hang the coil and stow the spare fitting. Reload and verify each item appears exactly once. |
 
 ## Rendering and tools
 
