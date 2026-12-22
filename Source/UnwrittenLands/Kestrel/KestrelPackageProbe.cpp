@@ -48,14 +48,14 @@ struct FPracticeFlightProbe
         const auto Air=Island->SampleEnvironment(Here);
         double Best=-1e9;
         for(int I=0;I<16;++I){
-            const auto Dir=FRotator(0,I*22.5,0).Vector();
-            bool Dry=true;double Score=-FVector::DotProduct(Dir,FVector(Air.Wind.X,Air.Wind.Y,0))*4.;
+            const auto Heading=FRotator(0,I*22.5,0).Vector();
+            bool Dry=true;double Score=-FVector::DotProduct(Heading,FVector(Air.Wind.X,Air.Wind.Y,0))*4.;
             for(int J=1;J<=12;++J){
-                const auto S=Island->SampleEnvironment(Here+Dir*(J*1000.));
+                const auto S=Island->SampleEnvironment(Here+Heading*(J*1000.));
                 if(!S.bValid||(S.Water.Valid&&S.Water.SurfaceZ>S.FloorZ+10.)){if(J<=5)Dry=false;Score-=10.;break;}
                 Score+=2.;
             }
-            if(Dry&&Score>Best){Best=Score;CourseHeading=Dir;}
+            if(Dry&&Score>Best){Best=Score;CourseHeading=Heading;}
         }
         if(Best<=-1e9||CourseHeading.IsNearlyZero())return false;
         auto* Platform=C->GetWorld()->SpawnActor<AActor>();if(!Platform)return false;
