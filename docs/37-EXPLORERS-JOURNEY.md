@@ -8,6 +8,12 @@ Owner authorization, 18 December 2026. Active assignment under [The First Expedi
 
 Walk a route to the ford, mark a place, photograph it and reopen the Journal after returning. A player should recognize their route, elevation change and last recorded landmark without revealing unseen geography.
 
+## Headway and the Field Journal
+
+[Headway](Headway/Field-Journal.md) extends this same book with eight linked sections. Keep EJ01–08 and their evidence separate from HW01–08. A handwritten question can exist before any instrument, quest or landmark service. A suggestion needs observed evidence. A reported place, a planned route and a personal visit must remain distinct.
+
+Use the ford outing to [reopen a private question](Headway/Playtests.md#hw01--a-question-at-the-ford) on the correct photograph after taking another. Verify that following a clue, ignoring it and closing the book all preserve the original print and leave unseen geography hidden.
+
 ## Integration
 
 Own `Source/UnwrittenLands/Exploration/`, corresponding isolated tests and original assets. Request a shared hook through Core. Use the `journey` role on the existing Unreal lease.

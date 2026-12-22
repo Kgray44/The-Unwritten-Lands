@@ -13,6 +13,7 @@ The companion design guide [Game design and feel](19-GAME-DESIGN-FEEL.md) develo
 - Companionship: co-op is foundational; future gestures, shared photography, homesteading and optional romance should be consensual and nonmandatory. Friends should be able to play without romantic mechanics.
 - Engineering: functional mechanisms connect resources, energy and useful outcomes. Optional complexity, meaningful feedback, accessible premade assemblies.
 - Persistence: built structures, discoveries and authored landmarks survive reloads; the generator can evolve without silently rewriting saves.
+- [Natural progression](Headway/README.md) grows through understanding, equipment, practice, exploration and the places people make their own. Give the inventor, the curious visitor and the friend learning beside them equal access to working principles. A quiet evening is a complete experience.
 - Emergence: geography drives water and ecology; resources influence settlements; infrastructure creates opportunities rather than hardcoded quests.
 
 ## Influences (not specifications to copy)

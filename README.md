@@ -261,6 +261,7 @@ These guides define intended development, not completed features. World developm
 | Guide | Scope |
 |---|---|
 | [19 · Game design and feel](docs/19-GAME-DESIGN-FEEL.md) | Exploration, emotional experience, visual identity and shared discovery |
+| [Project Headway](docs/Headway/README.md) | Natural progression, personal mastery and a [Field Journal](docs/Headway/Field-Journal.md) for discoveries, ambitions and memories. Design, HW01–08. |
 | [20 · Embodiment](docs/20-EMBODIMENT.md) | Character, movement, animation, appearance and environmental response |
 | [21 · Wayfinder](docs/21-WAYFINDER.md) | Existing functional UI contracts; presentation superseded by Wayfinder II |
 | [53 · Wayfinder II](docs/53-WAYFINDER-II.md) | Owner-directed original native game UI overhaul, interaction modes and launch assignment |

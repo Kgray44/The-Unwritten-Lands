@@ -12,6 +12,12 @@ A world not yet discovered. A story not yet written. Players should feel that th
 
 The emotional arc: arrive with curiosity, notice something distant, choose to investigate, encounter an unexpected landscape or change in weather, decide what to do, and optionally record or share it. A sunset walk, a photograph, a working waterwheel and a difficult expedition should all be legitimate reasons to play. No obligatory combat, hunger, romance, timed quests or grind. Optional challenge may arrive later, without turning peaceful exploration into a failure state.
 
+## What makes a return worthwhile
+
+[Project Headway](Headway/README.md) adopts natural progression with optional discovery and teaching. Someone with the tools and understanding can invent immediately. A found drawing earns its place by explaining a technique or saving work. Test the same mechanism with identical inputs before and after finding the plan. Keep the result physically consistent.
+
+Protect [three evenings](Headway/Playtests.md#the-three-evenings) equally. Power a workshop, change the curtains, or sit together listening to rain. The last can succeed with no new entries. Reject compulsory grind, attendance rewards, skill decay during absence, arbitrary equipment ranks and mandatory boss encounters. Use [the full boundaries](Headway/README.md#green-lights-and-hard-limits) when proposing rewards.
+
 ## Feel principles
 
 | Principle | Player experience | Implementation consequence |

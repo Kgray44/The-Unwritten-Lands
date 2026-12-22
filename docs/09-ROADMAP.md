@@ -52,6 +52,10 @@ The [Living Lens](27-LIVING-LENS.md) coordinates streaming, view relevance, pred
 ## First gameplay expansion (historical initial priority, 2026-12-17)
 Start [The Art of Discovery](30-ART-OF-DISCOVERY.md) now, with [Field Camera FC01–FC10](31-FIELD-CAMERA.md) and [Free Gaze FG01–FG10](32-FREE-GAZE.md) in parallel. The initial decision placed physical photography before full inventory, wardrobe/creator, wildlife, construction and engineering; the later First Expedition authorizes these new scoped systems to start now in parallel. Preserve existing quick photo and world progress. The release labels below are flexible, not gates.
 
+## Project Headway · Natural progression
+
+[Headway](Headway/README.md) spans discovery, making, travel and life at home. Start with [A Question at the Ford](Headway/Playtests.md#hw01--a-question-at-the-ford), a private thought attached to a real photograph across a cold restart. HW02–04 cover clues, invention and familiarity. HW05–08 extend personal projects, history, cooperative learning and long-term play. Deliver in useful increments alongside their owning systems. These phases impose no player unlock order or global release gate.
+
 ## Incremental releases
 0.0.1 First Footsteps: generated region, movement, two views, first ocean, optional network test.
 0.0.2 Living Landscapes: additional biomes, improved terrain/shorelines, authoring preview.
