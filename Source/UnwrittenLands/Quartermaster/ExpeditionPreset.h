@@ -89,11 +89,16 @@ inline PresetPlan PlanPreset(const PackGraph& G,std::uint64_t World,std::uint64_
         const auto& Role=Roles[I];
         std::array<std::size_t,6> Order{};
         for(std::size_t J=0;J<Role.Count;++J)Order[J]=J;
-        std::sort(Order.begin(),Order.begin()+Role.Count,[&](std::size_t L,std::size_t Q) {
+        const auto Prefer=[&](std::size_t L,std::size_t Q) {
             const auto& A=Role.Options[L];const auto& B=Role.Options[Q];
             if((A.Item==Role.Preferred)!=(B.Item==Role.Preferred))return A.Item==Role.Preferred;
             return A.Item<B.Item;
-        });
+        };
+        for(std::size_t J=1;J<Role.Count;++J) {
+            const auto Value=Order[J];std::size_t K=J;
+            while(K&&Prefer(Value,Order[K-1])) {Order[K]=Order[K-1];--K;}
+            Order[K]=Value;
+        }
         for(std::size_t K=0;K<Role.Count&&!Limited;++K) {
             const auto& C=Role.Options[Order[K]];
             if(!C.HostAllowed||(C.Equivalent&&!Role.AllowEquivalent)||
