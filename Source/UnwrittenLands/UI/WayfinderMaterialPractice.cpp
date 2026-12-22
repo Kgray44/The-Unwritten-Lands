@@ -1,6 +1,7 @@
 #include "WayfinderMenu.h"
 #include "../Horizon.h"
 #include "../Integration/MaterialPractice.h"
+#include "../Integration/MaterialJournalOrder.h"
 #include "../Artisan/ArtisanBasketPreview.h"
 #include "GameFramework/Character.h"
 #include "HAL/FileManager.h"
@@ -49,12 +50,19 @@ namespace
         FString Date=Ticks>=0&&Ticks<=FDateTime::MaxValue().GetTicks()?FDateTime(Ticks).ToString(TEXT("%m/%d %H:%M UTC")):TEXT("Unknown time");
         return FText::FromString(FString::Printf(TEXT("%d/%d  |  %s"),Index+1,Count,*Date));
     }
-    bool SaveJournalTo(const FString& Folder,const FMaterialPracticeState& Trial)
+    bool SaveJournalTo(const FString& Folder,const FMaterialPracticeState& Trial,int64 RequestedTick=-1)
     {
         const auto Data=Trial.Encode();if(Data.empty())return false;
         auto& Platform=FPlatformFileManager::Get().GetPlatformFile();
         if(!Platform.CreateDirectoryTree(*Folder))return false;
-        const FString Name=FString::Printf(TEXT("%019lld-%s"),FDateTime::UtcNow().GetTicks(),*FGuid::NewGuid().ToString(EGuidFormats::Digits));
+        // Unreal's UTC clock can return the identical timestamp for consecutive
+        // writes. The GUID is unique but not ordered. Persist a monotonic
+        // timestamp prefix from the newest existing immutable receipt.
+        const auto Existing=JournalFiles(Folder);
+        const int64 Last=Existing.IsEmpty()?-1:FCString::Atoi64(*Existing[0].Left(19));
+        std::int64_t Tick=0;
+        if(!MaterialJournal::NextTick(RequestedTick<0?FDateTime::UtcNow().GetTicks():RequestedTick,Last,FDateTime::MaxValue().GetTicks(),Tick))return false;
+        const FString Name=FString::Printf(TEXT("%019lld-%s"),int64(Tick),*FGuid::NewGuid().ToString(EGuidFormats::Digits));
         const FString Partial=FPaths::Combine(Folder,Name+TEXT(".partial"));
         const FString Final=FPaths::Combine(Folder,Name+TEXT(".practice"));
         TArray<uint8> Bytes;Bytes.Append(Data.data(),int32(Data.size()));
@@ -179,7 +187,9 @@ bool RunMaterialPracticePackageProbe()
             UE_LOG(LogTemp,Error,TEXT("MATERIAL_NATIVE_PROBE individual measured selection failed"));FPlatformMisc::RequestExitWithStatus(false,1);return true;
         }
         Practice->Selected=142;
-        Pass=JournalFiles(Folder).IsEmpty()&&Practice->Craft(false)&&SaveJournal(*Practice)&&Practice->Craft(true)&&SaveJournal(*Practice)&&JournalFiles(Folder).Num()==2;
+        const int64 SameTick=FDateTime::UtcNow().GetTicks();
+        Pass=JournalFiles(Folder).IsEmpty()&&Practice->Craft(false)&&SaveJournalTo(Folder,*Practice,SameTick)&&Practice->Craft(true)&&SaveJournalTo(Folder,*Practice,SameTick)&&JournalFiles(Folder).Num()==2;
+        if(Pass){const auto Ordered=JournalFiles(Folder);Pass=FCString::Atoi64(*Ordered[0].Left(19))==SameTick+1&&FCString::Atoi64(*Ordered[1].Left(19))==SameTick;}
     }else if(Mode==TEXT("Read")){
         const auto Files=JournalFiles(Folder);
         Pass=Files.Num()==2&&LoadJournal(*Practice)==EJournalLoad::Loaded&&Practice->Twigs.Count==98&&Practice->Fiber.Count==6;
