@@ -79,3 +79,7 @@ Dec 22 Linux strict GCC C++20: ten Quartermaster suites plus ReelKit and Grapple
 ## Complete shipment and moisture save image
 
 `WorldRecords.h` packages the bound shipment graph, cargo, supply and claims into one QHS1 image and validates their cross-record identity/quantity/phase before restoring any state. The QWM1 moisture image binds the exact item/world, dry mass, elapsed interval, prior moisture and energy receipt; reload reconstructs and verifies the calculated state. The tests recover the suspended shipment, land it, restore the arrived receipt and replay without reallocation; corrupt shipment binding or wrong moisture identity leaves the prior object intact. These images are deliberately not a replacement for Core's complete world save, actual power conservation, or the broader global inventory. Native save orchestration must use the same transaction boundary.
+
+## Multi-cut woodworking job
+
+`BatchCut.h` extends the same Q03 full-source staged claim and Q04 linear conservation rule to a bounded batch of up to 16 predetermined pieces. It proves the guide's 3,000 mm board worked example: exactly two 900 mm outputs, 6 mm kerf loss and a 1,194 mm offcut, each with distinct host-assigned IDs and original lineage. A fixed QCB1 receipt reconstructs the batch; exact replay never grants a second output. Invalid dimensions, repeated output IDs, insufficient source, missing custody and malformed receipts are refused. Output space and tools must be qualified by the authoritative caller; the host commits actual pieces and retirement only once.
