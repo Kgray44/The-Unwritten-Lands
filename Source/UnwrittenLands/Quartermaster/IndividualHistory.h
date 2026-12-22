@@ -35,6 +35,19 @@ inline bool ValidMemberStack(const MemberStack& S)
     for(std::size_t I=S.Count;I<MaxStackMembers;++I)if(S.Members[I]!=StackMember{})return false;
     return true;
 }
+struct MemberSummary{bool Valid=false;std::size_t Total=0,Available=0,Protected=0,Reserved=0;};
+inline MemberSummary SummarizeMembers(const MemberStack& S,bool Visible)
+{
+    if(!Visible||!ValidMemberStack(S))return {};
+    MemberSummary R;R.Valid=true;R.Total=S.Count;
+    for(std::size_t I=0;I<S.Count;++I){
+        // Reserved wins over protected for disjoint user-facing counts.
+        if(S.Members[I].Reserved)++R.Reserved;
+        else if(S.Members[I].Protected)++R.Protected;
+        else ++R.Available;
+    }
+    return R;
+}
 struct MemberSelection{
     std::uint64_t World=0,Stack=0,Revision=0,Material=0,Seed=0;
     std::size_t Count=0;
@@ -177,18 +190,21 @@ inline HistoryTrace TraceHistory(const ItemHistory& Root,std::span<const ItemHis
     const auto Refuse=[](HistoryStatus S){HistoryTrace R;R.Status=S;return R;};
     if(!Authorized)return Refuse(HistoryStatus::Denied);
     if(!ValidItemHistory(Root)||Archive.size()>4096)return Refuse(HistoryStatus::Invalid);
+    std::vector<const ItemHistory*> Index;Index.reserve(Archive.size());
+    for(const auto& Record:Archive)if(Record.World==Root.World)Index.push_back(&Record);
+    std::sort(Index.begin(),Index.end(),[](const auto* A,const auto* B){return A->History<B->History;});
+    for(std::size_t I=1;I<Index.size();++I)if(Index[I-1]->History==Index[I]->History)return Refuse(HistoryStatus::Invalid);
     HistoryTrace Out;std::array<const ItemHistory*,MaxHistoryTrace> Todo{};std::size_t N=1;Todo[0]=&Root;
     for(std::size_t I=0;I<N;++I){
         const auto& H=*Todo[I];
         if(!ValidItemHistory(H))return Refuse(HistoryStatus::Invalid);
         for(std::size_t J=0;J<H.Count;++J){
-            const auto Ref=H.Parents[J];const ItemHistory* Parent=nullptr;
-            for(const auto& Candidate:Archive)if(Candidate.History==Ref.History){
-                if(Parent)return Refuse(HistoryStatus::Invalid);
-                Parent=&Candidate;
-            }
-            if(!Parent)return Refuse(HistoryStatus::Missing);
-            if(Parent->World!=Root.World||Parent->Item!=Ref.Item||Parent->Sequence>=H.Sequence)return Refuse(HistoryStatus::Invalid);
+            const auto Ref=H.Parents[J];
+            const auto Found=std::lower_bound(Index.begin(),Index.end(),Ref.History,
+                [](const ItemHistory* Candidate,std::uint64_t Id){return Candidate->History<Id;});
+            if(Found==Index.end()||(*Found)->History!=Ref.History)return Refuse(HistoryStatus::Missing);
+            const auto* Parent=*Found;
+            if(Parent->Item!=Ref.Item||Parent->Sequence>=H.Sequence)return Refuse(HistoryStatus::Invalid);
             bool Seen=false;for(std::size_t K=0;K<N;++K)if(Todo[K]->History==Parent->History)Seen=true;
             if(!Seen){if(N==Todo.size())return Refuse(HistoryStatus::Limit);Todo[N++]=Parent;}
         }
