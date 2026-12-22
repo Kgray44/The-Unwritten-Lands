@@ -16,6 +16,7 @@ struct DugoutShape
     std::size_t Count=0;
     std::array<HullPart,32> Parts{};
     std::int32_t PaddleLengthMm=0,PaddleWidthMm=0,PaddleDepthMm=0,MinWallMm=0,MinFloorMm=0,SeatMm=0;
+    bool operator==(const DugoutShape&)const=default;
 };
 struct DugoutAssessment
 {
@@ -79,5 +80,57 @@ inline DugoutAssessment AssessDugout(const Billet& B,const DugoutShape& D,bool A
     R.PaddleBlank={B.World,0,B.Revision,D.PaddleLengthMm,D.PaddleWidthMm,D.PaddleDepthMm,R.DryPaddle,B.MoisturePpm,true,{},R.WaterPaddle};
     if(!Quartermaster::BodyValid(R.Hull)||R.DryPaddle<=0)return {};
     return R;
+}
+struct DugoutOrder
+{
+    ClaimOrder Consume{};
+    std::uint64_t SourceRevision=0,HullId=0,PaddleBlankId=0,RemnantId=0;
+    DugoutShape Shape{};
+    bool operator==(const DugoutOrder&)const=default;
+};
+struct DugoutPlan
+{
+    CutStatus Status=CutStatus::Invalid;
+    MaterialClaims Claims{};
+    Billet Source{};
+    DugoutOrder Request{};
+    DugoutAssessment Geometry{};
+};
+// Whole source, one staged Quartermaster claim. The host assigns all IDs,
+// persists the complete shape and exact output budgets and retires the
+// source in the same custody transaction. No hull or paddle spawned here.
+inline DugoutPlan PlanDugout(const MaterialClaims& C,const Billet& B,const DugoutOrder& R,
+    std::span<const Quartermaster::StockPiece> Stock,std::span<const std::uint64_t> Live,
+    PaddleAccess Access,const DugoutPlan* Prior=nullptr)
+{
+    using namespace Quartermaster;
+    const auto Refuse=[&](CutStatus S){DugoutPlan P;P.Status=S;P.Claims=C;return P;};
+    if(!Access.Authorized||!Access.ToolReady||!Access.OutputReady||C.World!=B.World||R.Consume.World!=B.World)return Refuse(CutStatus::Denied);
+    if(!ValidClaims(C)||!ValidBillet(B)||R.SourceRevision!=B.Revision||!ValidClaimOrder(R.Consume)||
+       R.Consume.Step!=ClaimStep::Consume||Live.size()>256||Stock.size()>256)return Refuse(CutStatus::Invalid);
+    const std::array<std::uint64_t,3> Ids{R.HullId,R.PaddleBlankId,R.RemnantId};
+    for(std::size_t I=0;I<Ids.size();++I)if(!Ids[I]||Ids[I]==B.Id||
+        std::find(Ids.begin(),Ids.begin()+I,Ids[I])!=Ids.begin()+I)return Refuse(CutStatus::Invalid);
+    const auto Has=[&](auto Id){return std::find(Live.begin(),Live.end(),Id)!=Live.end();};
+    for(std::size_t I=0;I<Live.size();++I)if(!Live[I]||
+        std::find(Live.begin(),Live.begin()+I,Live[I])!=Live.begin()+I)return Refuse(CutStatus::Invalid);
+    auto G=AssessDugout(B,R.Shape,true);
+    if(G.Status!=FitStatus::Ready||G.DryRemnants<=0)return Refuse(CutStatus::Invalid);
+    G.PaddleBlank.Id=R.PaddleBlankId;G.PaddleBlank.Revision=1;
+    const auto* Claim=CutClaim(C,{R.Consume,B.Id,B.LengthMm});
+    if(!Claim)return Refuse(CutStatus::Unavailable);
+    if(C.Last.Sequence==R.Consume.Sequence){
+        if(!Prior||Prior->Status!=CutStatus::Ready||Prior->Claims!=C||Prior->Source!=B||Prior->Request!=R||
+           C.Last!=R.Consume||Claim->Status!=ClaimStatus::Consumed||Has(B.Id)||
+           !std::all_of(Ids.begin(),Ids.end(),Has))return Refuse(CutStatus::Conflict);
+        return {CutStatus::Replay,C,B,R,G};
+    }
+    if(!Has(B.Id)||std::any_of(Ids.begin(),Ids.end(),Has)||Claim->Status!=ClaimStatus::Staged)return Refuse(CutStatus::Unavailable);
+    bool Found=false;
+    for(const auto& S:Stock)if(S.Id==B.Id){if(Found||S.LengthMm!=B.LengthMm)return Refuse(CutStatus::Invalid);Found=true;}
+    if(!Found)return Refuse(CutStatus::Unavailable);
+    auto N=C;
+    if(UpdateClaims(N,R.Consume,Stock,true)!=ClaimResult::Applied)return Refuse(CutStatus::Unavailable);
+    return {CutStatus::Ready,N,B,R,G};
 }
 }

@@ -25,6 +25,25 @@ int main(){
     auto paddleStock=wetHull.PaddleBlank;paddleStock.Id=11;
     auto carved=AssessPaddle(paddleStock,DefaultPaddle(paddleStock),true);
     Check(carved.Status==FitStatus::Ready&&carved.WaterOutput+carved.WaterOffcut+carved.WaterWaste==wetHull.WaterPaddle,"nested exact water accounting");
+    auto claim=Quartermaster::NewClaims(1);
+    const std::array<Quartermaster::StockPiece,1> stock{{{10,4600,{},false,true}}};
+    using namespace Quartermaster;
+    Check(UpdateClaims(claim,{1,1,0,2,3,ClaimStep::Reserve,10,{0,4600}},stock,true)==ClaimResult::Applied,"reserve trunk");
+    Check(UpdateClaims(claim,{1,2,1,2,3,ClaimStep::Stage},stock,true)==ClaimResult::Applied,"stage trunk");
+    const std::array<std::uint64_t,1> live{{10}};
+    DugoutOrder order{{1,3,2,2,3,ClaimStep::Consume},4,11,12,13,d};
+    auto planned=PlanDugout(claim,b,order,stock,live,{true,true,true});
+    Check(planned.Status==CutStatus::Ready&&planned.Geometry.PaddleBlank.Id==12,"same source paddle blank output");
+    const std::array<std::uint64_t,3> outputs{{11,12,13}};
+    Check(PlanDugout(planned.Claims,b,order,{},outputs,{true,true,true},&planned).Status==CutStatus::Replay,"replay only");
+    auto cutClaims=planned.Claims;
+    const std::array<StockPiece,1> paddleOnly{{{12,1400,{},false,true}}};
+    Check(UpdateClaims(cutClaims,{1,4,3,2,4,ClaimStep::Reserve,12,{0,1400}},paddleOnly,true)==ClaimResult::Applied,"reserve same-tree side blank");
+    Check(UpdateClaims(cutClaims,{1,5,4,2,4,ClaimStep::Stage},paddleOnly,true)==ClaimResult::Applied,"stage exact side blank");
+    auto side=planned.Geometry.PaddleBlank;
+    PaddleOrder final{{1,6,5,2,4,ClaimStep::Consume},side.Revision,14,15,DefaultPaddle(side)};
+    auto carvedAgain=PlanPaddle(cutClaims,side,final,paddleOnly,outputs,{true,true,true});
+    Check(carvedAgain.Status==CutStatus::Ready&&carvedAgain.Geometry.DryOutput+carvedAgain.Geometry.DryOffcut+carvedAgain.Geometry.DryWaste+planned.Geometry.DryHull+planned.Geometry.DryRemnants==b.DryGrams,"from original trunk to both objects conservation");
     Check(r.Hull.CenterM[2]>0 && r.Hull.DiagonalKgM2[1]>0,"body mass descriptors");
     std::puts("PASS Artisan AT03: hull/paddle partition, wall limits, mass and exterior geometry, seat clearance");
 }
