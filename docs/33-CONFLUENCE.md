@@ -4,6 +4,10 @@
 
 Core owns water identity, terrain, physics and release. This guide extends [water](06-WATER.md), [architecture](07-ARCHITECTURE.md) and [performance](14-PERFORMANCE.md). The baseline is Windward 078 b99563c. The experiments below have no authority over a saved world.
 
+## Weatherglass boundary · design addendum
+
+[Atmospheric forcing](Weatherglass/Atmosphere.md) supplies time-bounded precipitation and evaporation inputs by catchment. Confluence owns accepted volumes, routing, delay, levels, currents and overflow. Reconcile storage and transfers once before enabling downstream consequences. Do not stack a new inflow on the existing wetness multiplier. [Gauges and controllers](Ingenuity/Instrumentation/Observatory.md) observe accepted state and request real gate or pump work. Prove a dry downstream crossing can rise after upstream rain. Keep C0 proxy evidence distinct from this target.
+
 ## C0 · Follow one drop through the current build
 
 * **Supply.** WindFront and island weather evaluate transitions against server seconds. GroundWetness retains rain history. CoastRunoff computes relative supply (1 + 0.20w)(1 + 0.125w), up to 1.35. The mesh encodes a rise of up to 3 cm, tapering below 11 cm depth. Creek.cpp applies the ratio of supply to estimated area gain after interpolation. Older streams use a different wet multiplier. Rain height and current respond to one driver. This is a proxy, with no upstream travel delay or stored catchment volume.

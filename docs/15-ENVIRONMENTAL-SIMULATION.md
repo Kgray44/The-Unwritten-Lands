@@ -4,6 +4,10 @@
 
 A gust crosses the ridge. Tall grass responds first, branches bend more slowly, and wind noise rises on the exposed side. The water inside the cove stays calmer than the open sea. Build that small sequence before attempting a full weather simulator.
 
+## Project Weatherglass · 22 December 2026
+
+[Weatherglass](Weatherglass/README.md) extends this contract into local weather, storm consequences and forecasts. Preserve the shared clock and horizontal wind convention. Add [height-dependent exposure](Weatherglass/Atmosphere.md), quiet intervals and traveling gusts before tuning individual renderers. The [first walk](Weatherglass/Approaching-Storm.md) compares simultaneous crown, floor and open-air responses. Separate physical values, [instrument readings](Ingenuity/Instrumentation/Instruments.md) and [forecasts](Weatherglass/Forecasting.md). A calm visual fallback for an unavailable field cannot become a valid sensor reading.
+
 ## Radiance · local response to shared conditions
 
 [Atmosphere](71-RADIANCE-ATMOSPHERE.md) consumes the existing clock, sun, cloud movement, shelter, local wind, wetness, rain, habitat and surface state. Correlate a moving cloud gap with its ground lighting and a gust with airborne seeds. Per-view density, scattering quality and [display calibration](72-RADIANCE-SPECTRUM.md) may vary without changing the shared simulation, visibility rules or authoritative contacts. Keep detailed debris with Zephyr.

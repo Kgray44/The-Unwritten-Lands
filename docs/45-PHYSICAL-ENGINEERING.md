@@ -51,6 +51,12 @@ Start functioning DC source/generator, wires, switch, resistive loads/lamp, stor
 
 Controls are separate typed signal links, not transported electrical energy: manual switches, float/level, flow/pressure, speed, voltage/current sensors, threshold, relays/contactors, timers/simple logic, speed/level feedback/governor, actuators/pump/gate control, supply/irrigation/load automation. Stable bounded update, hysteresis/failsafe invalid signal and feedback stability; begin useful simple loops, progressive programmable controls only when warranted.
 
+## Instrumented assemblies · design addendum
+
+Apply the same geometry and editing rules to the [Instrumentation and Control](Ingenuity/Instrumentation/README.md) subproject. A sensing face, shaft pickup, pressure port, cable terminal, vane axis or float pivot needs a supported location and measurable relationship. Preview range, polarity, mechanical travel, signal type, supply and receiver load. A compatible preset installs inspectable parts. Opening it exposes the same graph used by manual assembly.
+
+During A–H trials include a [working signal path](Ingenuity/Instrumentation/Signals-and-Control.md). Inspect at source, receiver and actuator. Disconnect one lead, jam one mechanism, remove supply and recover. Confirm requested versus achieved motion and actual work. A schematic, moving needle or successful forecast alone does not prove control.
+
 ## Environment and useful applications
 
 Wind rotor/mill/turbines with actual shared Core wind sample, orientation, swept area, blade characteristics and rated operating region, incident velocity/drag, gusts, inertia, mechanical/electrical load, brake/governing, input energy and losses. Do not duplicate weather or imply power from decorative animation.

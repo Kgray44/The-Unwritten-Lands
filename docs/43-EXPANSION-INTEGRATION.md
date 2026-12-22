@@ -62,6 +62,12 @@ These are recorded assignments, not proof that all branches, leases or agents re
 
 Agree minimal interface version/adapter, owner, units, invalid/missing semantics, request and cleanup lifecycle, determinism and authority, dependencies and test before shared integration. Prefer narrow additive compatibility and optional fields. Use existing adapter signatures and no premature sweeping refactor. If dependency missing, portable or isolated fixture is useful but labeled; never silently invent successful live data or expose unsupported controls.
 
+### Weather, observations and commands · design extension
+
+[Weatherglass](Weatherglass/README.md) and [Instrumentation and Control](Ingenuity/Instrumentation/README.md) share a versioned boundary. Physical owners publish time-stamped local state. Ingenuity samples a mounted element, carries typed observations and requests actuator work. Journey records authorized observations. Weatherglass issues an outlook from available evidence. Core validates topology, clock, permissions, identity, save and replication. No additional world writer or separate player inventory is introduced.
+
+Keep capture, arrival, forecast issue and actuation times distinct. A delayed report can fill a chart gap without reopening an old gate command. Join during a gust and restore the same physical state, sensor phase, outstanding trip and chart history within access rights. Compare [the storm walk](Weatherglass/Approaching-Storm.md) with [observatory trials](Ingenuity/Instrumentation/Observatory.md) on matching revisions.
+
 ## Save/replication and simulation
 
 One versioned compatible world header and shared authoritative region/entity-delta path, with independently versioned local player appearance/outfit, settings and private journal. Core negotiates schema additions, stable identities, relationship integrity, unknown versions, migration/recovery and asset prerequisites. Atomic/recoverable writes, validate finite parameters, reject unauthorized edits, safe missing-asset fallback preserving durable data, protect existing saves/manual edits. Never rewrite an older recipe automatically. Store only approved durable data, not raw per-frame simulation or local file paths in public repository. Reuse existing private photo storage; explicit selected sharing/display only.

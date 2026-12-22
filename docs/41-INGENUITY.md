@@ -4,6 +4,23 @@
 
 Owner authorization, 18 December 2026. Active assignment under [The First Expedition](35-FIRST-EXPEDITION.md). See [the delivery log](STATUS.md) for actual availability.
 
+## Major addendum · Instrumentation and Control · 22 December 2026
+
+[Instrumentation and Control](Ingenuity/Instrumentation/README.md) is a dedicated Ingenuity subproject with its own IC01–08 sequence. It expands the engineering graph from transferring power to measuring conditions, making decisions and demonstrating the consequences. Preserve the original IN01–09 sequence and the water-to-light route below. Start a useful measurement path as soon as a source is available.
+
+**The first build** pairs an exposed anemometer with a sheltered one and routes a reading to an indoor needle. Unplug one lead in still air. An observer should identify a healthy calm reading, trace the fault, reconnect it and see the next gust move the needle. The larger target is a working observatory that can warn a sailor, protect a windmill and explain why an upstream gauge rose before local rain.
+
+| Parent work | Extension and proof |
+| --- | --- |
+| IN01 · typed graph | [Instrument definitions](Ingenuity/Instrumentation/Instruments.md) add sensing points, quantities, frames, calibration, sample intervals, uncertainty and health. Preserve signed values and unresolved sources. |
+| IN02–04 · hydraulic and mechanical | Install pressure taps, floats, torque pickups, counters and mechanical recorders on actual equipment. Demonstrate a counterweighted gate, measure work and show the reset cost. |
+| IN05–06 · wind and electricity | [Signals and control](Ingenuity/Instrumentation/Signals-and-Control.md) cover analog, pulse and digital ports, a 4–20 mA wind loop, power loss and a measured mill shutdown with actuator feedback. |
+| IN07 · physical assembly | Build, open and modify an assembled station using ordinary parts. Preserve independent cable routes, compatible branches, inspection, optional snap, undo and real support. |
+| IN08 · persistence and authority | [Observatory trials](Ingenuity/Instrumentation/Observatory.md) include lost links, retained charts, a pending trip across reload, permission changes and off-camera continuity. |
+| IN09 · networks and controls | Reuse one measurement and controller model for weather, machinery, navigation, buildings and agriculture. Keep a direct-read path for players who never wire a circuit. |
+
+[Weatherglass](Weatherglass/README.md) owns physical atmospheric inputs and probabilistic estimates. Ingenuity owns the instrument's error, link, signal and control behavior. Journey owns the explorer's recorded observation. Core admits shared state. Any displayed value must trace to a source, a labeled calculation or an explicit missing state. A live signal can request mechanical work only through an installed actuator with a supply.
+
 ## First playable route
 
 Give the player an accessible original workshop with a finite elevated reservoir → operated gate → moving wheel/turbine → shafts/gears → useful load → generator/switch/lamp, adding battery and pump as qualified. Show actual loss of drive as the source exhausts; if live water is unavailable, explicitly isolate the finite fixture. Enable individual component placement, snap OFF, physical compatibility highlight and real interaction at the earliest verified slice. Guide 45 extends this route.

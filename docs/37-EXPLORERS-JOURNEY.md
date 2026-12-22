@@ -4,6 +4,10 @@
 
 Owner authorization, 18 December 2026. Active assignment under [The First Expedition](35-FIRST-EXPEDITION.md). See [the delivery log](STATUS.md) for actual availability.
 
+## Field instrumentation · design addendum
+
+Use the same [measurement model](Ingenuity/Instrumentation/Instruments.md) in a player's hand, on a mast and at the workshop. Journey owns observation intent, site history and private notes. Preserve capture time, site, units, uncertainty and instrument identity. [Weatherglass](Weatherglass/Forecasting.md) can use explicitly shared observations and present an accessible basic outlook without equipment. Preserve unexplored terrain and private photographs when another player connects a receiver.
+
 ## First playable route
 
 Walk a route to the ford, mark a place, photograph it and reopen the Journal after returning. A player should recognize their route, elevation change and last recorded landmark without revealing unseen geography.

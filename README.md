@@ -2,6 +2,8 @@
 
 **[Project overview](docs/PROJECTS.md)** · Current status, planned phases, rough completion and the next playable test for each project. [Delivery log](docs/STATUS.md) · [Roadmap](docs/09-ROADMAP.md)
 
+**Design · [Project Weatherglass](docs/Weatherglass/README.md) and [Ingenuity · Instrumentation and Control](docs/Ingenuity/Instrumentation/README.md)** · Follow a gust from a meadow into shelter, measure it with a wind station and use the signal to protect a working mill. Start with [the storm walk](docs/Weatherglass/Approaching-Storm.md) or [the workshop observatory](docs/Ingenuity/Instrumentation/Observatory.md).
+
 **[Forest eye](docs/returns/Radiance/ForestEye.md)** · In the Windows 180 candidate, choose Hardware GI, then Light → Highwood shade → one step left of 0.0000. Apply and restart if switching hardware rays. Walk west beneath the Wildwood canopy and wait fifteen seconds before turning toward the sun. One step right restores the original. Windows 179 retains the previous fixed limits.
 
 **[Highwood light and display](docs/returns/Radiance/Highwood179.md)** · In Windows 179, F10 → Settings → Graphics → Scene → Scene preset. Hardware GI retains the original sun. One step right selects Ray sun + mist · zero. Neither adds skylight. To try exposure alone, choose Light → Highwood shade and move left from 0.0000. Apply and restart when changing Hardware rays. Use Highwood.cmd for the separate solo profile. Check the published build number before looking for the controls.
