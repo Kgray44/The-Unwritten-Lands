@@ -38,8 +38,13 @@ int main(int argc,char** argv){
                recovery<0||recovery>120||std::abs(recoveryPitch)>1||flareHeight<0||flareHeight>30||std::abs(flarePitch)>1)return 2;
         }
         auto polar=ComparePolar(R,1.2);if(!polar.Valid)return 2;
-        std::vector<FlightPoint> points;points.reserve(6001);std::uint64_t counter=0;
-        const auto result=Fly(R,S,120,60,[&](const FlightPoint& p){if(++counter%12==0)points.push_back(p);},
+        std::vector<FlightPoint> points;points.reserve(6001);std::uint64_t counter=0;double last=0,stallSeconds=0,firstStall=-1,maxSpeed=0;bool stalled=false;unsigned stallEvents=0;
+        const auto result=Fly(R,S,120,60,[&](const FlightPoint& p){
+            const bool now=p.Open>.9&&p.Aero.Stalled;
+            if(now){stallSeconds+=p.Seconds-last;if(!stalled){++stallEvents;if(firstStall<0)firstStall=last;}}
+            stalled=now;last=p.Seconds;maxSpeed=std::max(maxSpeed,p.Aero.SpeedMs);
+            if(++counter%12==0||p.Position.z==0)points.push_back(p);
+        },
             [thermal](Vec p,double t,Vec wind){
                 if(thermal<=0)return wind;
                 AirFacts a{1,1,t,wind,1,0,0,0,1};
@@ -57,6 +62,8 @@ int main(int argc,char** argv){
           <<",\"time\":"<<result.Time<<",\"landed\":"<<(result.Landed?"true":"false")
           <<",\"range\":"<<std::hypot(result.Position.x,result.Position.y)<<",\"x\":"<<result.Position.x<<",\"y\":"<<result.Position.y
           <<",\"loaded\":"<<result.LoadedSeconds<<",\"energyResidual\":"<<result.MaxEnergyResidualJ
+          <<",\"stallSeconds\":"<<stallSeconds<<",\"stallEvents\":"<<stallEvents<<",\"firstStallSeconds\":"<<firstStall
+          <<",\"maxLoad\":"<<result.MaxLoad<<",\"peakAirspeed\":"<<maxSpeed<<",\"landingVerticalMs\":"<<(result.Landed?result.Velocity.z:0)
           <<",\"bestRatio\":"<<polar.BestRatio<<",\"bestSpeed\":"<<polar.BestSpeedMs<<",\"minSink\":"<<polar.MinSinkMs
           <<",\"stallSpeed\":"<<polar.StallSpeedMs<<",\"polar\":[";
         bool polarFirst=true;
@@ -74,7 +81,7 @@ int main(int argc,char** argv){
             first=false;
             std::cout<<'['<<p.Seconds<<','<<p.Position.x<<','<<p.Position.y<<','<<p.Position.z<<','<<p.Aero.SpeedMs<<','<<p.Velocity.z
               <<','<<p.Aero.LiftN<<','<<p.Aero.DragN<<','<<p.Aero.AlphaRad*180/Pi<<','<<p.Wing.Bank*180/Pi
-              <<','<<p.Aero.LoadFactor<<','<<p.EnergyJ<<','<<p.Open<<','<<p.AirWorkJ<<']';
+              <<','<<p.Aero.LoadFactor<<','<<p.EnergyJ<<','<<p.Open<<','<<p.AirWorkJ<<','<<p.Wing.Pitch*180/Pi<<','<<(p.Open>.9&&p.Aero.Stalled?1:0)<<']';
         }
         std::cout<<"]}\n";
     }catch(const std::exception&){std::cerr<<"Invalid parameters\n";return 2;}

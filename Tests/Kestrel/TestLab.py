@@ -25,5 +25,8 @@ assert lab.simulate(exe,lab.setup_query(legacy),"abcdef1")==a
 maneuver=lab.simulate(exe,{"height":["150"],"maneuverStart":["12"],"maneuverDuration":["4"],"maneuverPitch":["1"],"recoveryDuration":["4"],"recoveryPitch":["-.5"],"flareHeight":["3"]},"abcdef1")
 straight=lab.simulate(exe,{"height":["150"]},"abcdef1")
 assert maneuver["trace"]!=straight["trace"] and maneuver["landed"]
+assert maneuver["trace"][-1][3]==0 and abs(maneuver["trace"][-1][0]-maneuver["time"])<1e-6
+assert maneuver["stallEvents"]>0 and maneuver["stallSeconds"]>0
+assert all(len(p)==16 for p in maneuver["trace"])
 assert maneuver==lab.simulate(exe,lab.setup_query(lab.setup_record(maneuver)),"abcdef1")
 print("PASS reproducible versioned exact-input Flight Lab setup and trace")

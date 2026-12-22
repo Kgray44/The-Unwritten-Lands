@@ -87,10 +87,28 @@ FlightResult Fly(const Rig& R,const Scenario& S,int SubstepHz=120,int Presentati
             const auto VN=V+(F.Acceleration+GravityA)*Dt;
             const auto XN=X+(V+VN)*(Dt*.5);
             if(XN.z<=0 && VN.z<=0){
-                const double Fraction=X.z>0?std::clamp(X.z/(X.z-XN.z),0.,1.):0.;
-                Out.Position=X+(XN-X)*Fraction;Out.Position.z=0;
-                Out.Velocity=V+(VN-V)*Fraction;Out.Time=T+Dt*Fraction;Out.Landed=true;
-                if(Open>.9)Out.LoadedSeconds+=Dt*Fraction;
+                // Solve contact on the same constant-acceleration substep
+                // rather than linearly interpolating the curved trajectory.
+                // Bounded bisection is used only once, at terminal contact.
+                const auto Acceler=F.Acceleration+GravityA;
+                double Lo=0.,Hi=Dt;
+                if(X.z==0&&V.z<=0)Hi=0.;
+                else for(int Iter=0;Iter<40;++Iter){
+                    const double Mid=(Lo+Hi)*.5;
+                    if(X.z+V.z*Mid+.5*Acceler.z*Mid*Mid>0)Lo=Mid;else Hi=Mid;
+                }
+                const double Contact=(Lo+Hi)*.5;
+                Out.Velocity=V+Acceler*Contact;
+                const auto ContactMid=(V+Out.Velocity)*.5;
+                Out.Position=X+ContactMid*Contact;Out.Position.z=0;
+                Out.Time=T+Contact;Out.Landed=true;
+                Out.AirWorkJ+=F.Total.Dot(ContactMid)*Contact;
+                Out.MaxEnergyResidualJ=std::max(Out.MaxEnergyResidualJ,
+                    std::abs(Energy(R,Out.Position,Out.Velocity)-StartEnergy-Out.AirWorkJ));
+                if(Contact>0)Out.MaxLoad=std::max(Out.MaxLoad,F.LoadFactor);
+                if(Open>.9)Out.LoadedSeconds+=Contact;
+                Observe(FlightPoint{Out.Time,State.Open,Out.Position,Out.Velocity,A,F,
+                    Energy(R,Out.Position,Out.Velocity),Out.AirWorkJ});
                 return Out;
             }
             X=XN;V=VN;++Step;
