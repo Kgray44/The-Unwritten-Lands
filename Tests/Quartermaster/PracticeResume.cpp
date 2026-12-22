@@ -1,0 +1,24 @@
+#include "../../Source/UnwrittenLands/Quartermaster/PracticeResume.h"
+#include <cstdio>
+#include <cstdlib>
+using namespace Quartermaster;
+void Check(bool b,const char* why){if(!b){std::fprintf(stderr,"%s\n",why);std::exit(1);}}
+int main(){
+    State S=MakeFirstDelivery(),Recovered;
+    Check(RecoverPractice(Encode(S),Recovered).Accepted&&Recovered==S,"fresh record");
+    Check(Apply(S,{10,0,Operation::PickUp},{true,true,true})==Result::Applied,"pickup");
+    Check(Apply(S,{25,1,Operation::Deliver},{true,true,true})==Result::Applied,"place");
+    Check(Apply(S,{36,2,Operation::BuildRail},{true,true,true})==Result::Applied,"rail");
+    Check(Apply(S,{42,3,Operation::HangLine},{true,true,true})==Result::Applied,"coil");
+    Check(Apply(S,{43,4,Operation::PutAway},{true,true,true})==Result::Applied,"drawer");
+    const auto Save=Encode(S);const auto R=RecoverPractice(Save,Recovered);
+    Check(R.Accepted&&R.LastCommand==43&&Recovered==S,"exact custody and last accepted id");
+    Check(Apply(Recovered,{44,5,Operation::TakeLine},{true,true,true})==Result::Applied,"resume next command");
+    const auto Before=Recovered;
+    Check(!RecoverPractice(std::span(Save).first(20),Recovered).Accepted&&Recovered==Before,"truncated leaves state intact");
+    auto Invalid=Save;Invalid[0]=0;
+    Check(!RecoverPractice(Invalid,Recovered).Accepted&&Recovered==Before,"corrupt leaves state intact");
+    State Max=MakeFirstDelivery();Check(Apply(Max,{UINT64_MAX,0,Operation::PickUp},{true,true,true})==Result::Applied,"terminal id setup");
+    Check(!RecoverPractice(Encode(Max),Recovered).Accepted&&Recovered==Before,"exhausted id cannot wrap");
+    std::puts("Practice recovery: exact real custody, id gaps, continuation, corrupt receipts and exhausted ids passed.");
+}

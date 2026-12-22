@@ -80,6 +80,18 @@ void SWayfinderMenu::Developer()
                 Reopen(TEXT("Stand on level dry ground, with clear space ahead and other equipment stowed."));
             },TEXT("Solo physical trial"));
             Rows.Last().Hint=TEXT("Place a temporary delivery bank in front of you. Aim and use E to carry the crate, place it on the bench, build the rail, hang the coil, and store the fitting. Same authoritative custody, no world save changes.");
+            if(auto* Walker=Session->PC.IsValid()?Session->PC->GetCharacter():nullptr){
+                if(auto* Bank=AQuartermasterPracticeBank::Find(*Walker)){
+                    const TWeakObjectPtr<AQuartermasterPracticeBank> Current=Bank;
+                    Add(TEXT("Save delivery practice"),[this,Current]{Reopen(Current.IsValid()&&Current->SavePractice()?TEXT("Delivery practice saved with exact custody and receipts."):TEXT("Could not save a valid practice record; previous receipts retained."));},TEXT("Separate journal"));
+                }else if(AQuartermasterPracticeBank::HasPracticeReceipt()){
+                    Add(TEXT("Resume saved delivery practice"),[this]{
+                        auto* Player=Session->PC.IsValid()?Session->PC->GetCharacter():nullptr;auto* Land=Session->Island();
+                        if(Player&&Land&&AQuartermasterPracticeBank::Create(*Player,*Land,true)){Session->HUD->CloseFieldMenu();return;}
+                        Reopen(TEXT("Saved receipt invalid or no clear dry placement. Earlier records are retained."));
+                    },TEXT("Restore exact custody"));
+                }
+            }
             Add(TEXT("Kestrel glider practice"), [this]{
                 auto* Walker=Session->PC.IsValid()?Session->PC->GetCharacter():nullptr;
                 auto* Land=Session->Island();if(!Walker||!Land)return;

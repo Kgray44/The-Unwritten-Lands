@@ -10,7 +10,7 @@ class UMaterialInterface;
 class UStaticMesh;
 class UStaticMeshComponent;
 class UBoxComponent;
-// Disposable solo fixture. Nothing is granted to the world inventory or saved.
+// Separate solo fixture. Only explicit practice receipts persist; no world inventory grant or save.
 UCLASS()
 class AQuartermasterPracticeBank : public AActor
 {
@@ -18,18 +18,22 @@ class AQuartermasterPracticeBank : public AActor
 public:
     AQuartermasterPracticeBank();
     static AQuartermasterPracticeBank* Find(ACharacter& Player);
-    static AQuartermasterPracticeBank* Create(ACharacter& Player,AIsland& Island);
+    static AQuartermasterPracticeBank* Create(ACharacter& Player,AIsland& Island,bool Resume=false);
+    bool SavePractice() const;
+    static bool HasPracticeReceipt();
     bool Interact(ACharacter& Player);
 #if UE_BUILD_DEVELOPMENT
     FVector ProbePoint(Quartermaster::DeliveryTarget Target) const;
     Quartermaster::DeliveryTarget ProbeFocus() const {return Focus().Target;}
     uint64 ProbeRevision() const {return Delivery->Snapshot().Revision;}
+    bool ProbeResumedCoil() const {using Quartermaster::Support;const auto S=Delivery->Visual();return S.RailInstalled&&S.Crate==Support::Bench&&S.Spare==Support::Drawer&&S.Line==Support::Belt;}
     bool ProbeComplete() const {using Quartermaster::Support;const auto S=Delivery->Visual();return S.RailInstalled&&S.Crate==Support::Bench&&S.Spare==Support::Drawer&&S.Line==Support::Rail;}
 #endif
     virtual void Tick(float Dt) override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 private:
     bool Initialize(ACharacter& Player);
+    bool RestorePractice();
     bool Ready() const;
     Quartermaster::DeliveryFocus Focus() const;
     bool ClearTarget(Quartermaster::DeliveryTarget Target) const;

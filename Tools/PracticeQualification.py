@@ -62,6 +62,7 @@ def qualify(seq, sha):
                ("MaterialRead","Material","-GenesisMaterialJournal=Read","MATERIAL_NATIVE_PROBE Read PASS"),
                ("KestrelFlight","Kestrel","-GenesisKestrelProbe","KESTREL_NATIVE_PROBE PASS"),
                ("QuartermasterBank","Quartermaster","-GenesisQuartermasterProbe","QUARTERMASTER_NATIVE_PROBE PASS"),
+               ("QuartermasterResume","Quartermaster","-GenesisQuartermasterProbe=Resume","QUARTERMASTER_NATIVE_PROBE PASS"),
                ("ArtisanBasket","Artisan","-GenesisArtisanBasketProbe","ARTISAN_BASKET_NATIVE_PROBE PASS")]
         for name,profile_name,arg,token in plans:
             if P.load(P.LATEST)!=job:raise RuntimeError("Build changed during probe")
@@ -69,6 +70,10 @@ def qualify(seq, sha):
             if name=="MaterialRead":
                 if results[0]['status']!="pass":results.append({"name":name,"status":"skipped","reason":"Material write did not pass"});continue
                 if not (profile/"Saved/MaterialPractice").is_dir():results.append({"name":name,"status":"fail","reason":"Resolved journal folder missing"});continue
+            elif name=="QuartermasterResume":
+                previous=next((r for r in results if r["name"]=="QuartermasterBank"),{})
+                if previous.get("status")!="pass":results.append({"name":name,"status":"skipped","reason":"First delivery did not pass"});continue
+                if not (profile/"Saved/QuartermasterPractice").is_dir():results.append({"name":name,"status":"fail","reason":"Resolved delivery receipt folder missing"});continue
             elif profile.exists():raise RuntimeError("Fresh isolated profile required")
             try:result=phase(job,profile,name,arg,token,attempt)
             except Exception as exc:result={"name":name,"status":"fail","error":str(exc)}

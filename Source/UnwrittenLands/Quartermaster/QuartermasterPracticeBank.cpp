@@ -1,5 +1,10 @@
 #include "QuartermasterPracticeBank.h"
 #include "CoilPresentation.h"
+#include "PracticeResume.h"
+#include "HAL/FileManager.h"
+#include "HAL/PlatformFileManager.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
 #include "ProceduralMeshComponent.h"
 #include "Components/BoxComponent.h"
 #include "../Horizon.h"
@@ -14,6 +19,19 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "UObject/ConstructorHelpers.h"
 
+namespace
+{
+    FString ReceiptFolder(){return FPaths::ProjectSavedDir()/TEXT("QuartermasterPractice");}
+    TArray<FString> ReceiptNames(){
+        TArray<FString> Names;IFileManager::Get().FindFiles(Names,*(ReceiptFolder()/TEXT("*.delivery")),true,false);
+        Names.RemoveAll([](const FString& Name){
+            if(Name.Len()!=61||Name[19]!=TEXT('-')||!Name.EndsWith(TEXT(".delivery")))return true;
+            for(int32 I=0;I<19;++I)if(!FChar::IsDigit(Name[I]))return true;
+            for(int32 I=20;I<52;++I)if(!FChar::IsHexDigit(Name[I]))return true;
+            return false;
+        });Names.Sort([](const FString& A,const FString& B){return A>B;});return Names;
+    }
+}
 AQuartermasterPracticeBank::AQuartermasterPracticeBank()
 {
     PrimaryActorTick.bCanEverTick=true; SetReplicates(false);
@@ -31,7 +49,7 @@ AQuartermasterPracticeBank* AQuartermasterPracticeBank::Find(ACharacter& Player)
     for(TActorIterator<AQuartermasterPracticeBank> It(Player.GetWorld());It;++It)if(It->Walker.Get()==&Player)return *It;
     return nullptr;
 }
-AQuartermasterPracticeBank* AQuartermasterPracticeBank::Create(ACharacter& Player,AIsland& Island)
+AQuartermasterPracticeBank* AQuartermasterPracticeBank::Create(ACharacter& Player,AIsland& Island,bool Resume)
 {
     auto* World=Player.GetWorld();auto* PC=Cast<AHorizonController>(Player.GetController());
     if(!World||Island.GetWorld()!=World||!Island.Ready||World->GetNetMode()!=NM_Standalone||!PC||!PC->IsLocalController()||!Player.HasAuthority()||!Player.GetCharacterMovement()||!Player.GetCharacterMovement()->IsMovingOnGround()||PC->GrappleInHand()||Find(Player))return nullptr;
@@ -50,7 +68,29 @@ AQuartermasterPracticeBank* AQuartermasterPracticeBank::Create(ACharacter& Playe
     if(World->OverlapBlockingTestByChannel(Ground+FVector(0,0,78),Rotation.Quaternion(),ECC_Visibility,FCollisionShape::MakeBox(FVector(48,108,68)),Q))return nullptr;
     FActorSpawnParameters Params;Params.ObjectFlags|=RF_Transient;Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
     auto* Bank=World->SpawnActor<AQuartermasterPracticeBank>(Ground+FVector(0,0,3),Rotation,Params);
-    if(Bank&&!Bank->Initialize(Player)){Bank->Destroy();Bank=nullptr;}return Bank;
+    if(Bank&&(!Bank->Initialize(Player)||(Resume&&!Bank->RestorePractice()))){Bank->Destroy();Bank=nullptr;}return Bank;
+}
+bool AQuartermasterPracticeBank::HasPracticeReceipt(){return !ReceiptNames().IsEmpty();}
+bool AQuartermasterPracticeBank::SavePractice() const
+{
+    if(!Walker.IsValid()||!Walker->IsLocallyControlled()||!Walker->HasAuthority()||GetNetMode()!=NM_Standalone)return false;
+    TArray<uint8> Bytes;if(!Delivery->ExportRecord(Bytes)||Bytes.Num()!=int32(Quartermaster::DeliveryRecordSize))return false;
+    Quartermaster::State Accepted; if(!Quartermaster::RecoverPractice({Bytes.GetData(),std::size_t(Bytes.Num())},Accepted).Accepted)return false;
+    auto& Platform=FPlatformFileManager::Get().GetPlatformFile();const FString Folder=ReceiptFolder();
+    if(!Platform.CreateDirectoryTree(*Folder))return false;
+    const FString Stem=FString::Printf(TEXT("%019lld-%s"),FDateTime::UtcNow().GetTicks(),*FGuid::NewGuid().ToString(EGuidFormats::Digits));
+    const FString Partial=Folder/(Stem+TEXT(".partial")),Final=Folder/(Stem+TEXT(".delivery"));
+    // No replace or deletion of older receipts. The authoritative game save is untouched.
+    return !Platform.FileExists(*Final)&&FFileHelper::SaveArrayToFile(Bytes,*Partial)&&Platform.MoveFile(*Final,*Partial);
+}
+bool AQuartermasterPracticeBank::RestorePractice()
+{
+    const auto Names=ReceiptNames();if(Names.IsEmpty())return false;
+    const FString Path=ReceiptFolder()/Names[0];if(IFileManager::Get().FileSize(*Path)!=int64(Quartermaster::DeliveryRecordSize))return false;
+    TArray<uint8> Bytes;if(!FFileHelper::LoadFileToArray(Bytes,*Path)||Bytes.Num()!=int32(Quartermaster::DeliveryRecordSize))return false;
+    Quartermaster::State State;const auto Recovery=Quartermaster::RecoverPractice({Bytes.GetData(),std::size_t(Bytes.Num())},State);
+    if(!Recovery.Accepted||!Delivery->RestoreRecord(Bytes))return false;
+    Command=Recovery.LastCommand;bOffer=false;Refresh();return true;
 }
 USceneComponent* AQuartermasterPracticeBank::Anchor(USceneComponent* Parent,FVector Location)
 {
@@ -138,7 +178,7 @@ void AQuartermasterPracticeBank::Tick(float Dt)
 }
 bool AQuartermasterPracticeBank::Interact(ACharacter& Player)
 {
-    if(Walker.Get()!=&Player||!bOffer||!Ready())return false;
+    if(Walker.Get()!=&Player||!bOffer||!Ready()||Command==MAX_uint64)return false;
     const auto R=Delivery->UsePaintedOffer(Focus(),Frame,++Command);bOffer=false;
     if(R==Quartermaster::Result::Applied){Refresh();UE_LOG(LogTemp,Display,TEXT("QUARTERMASTER_PRACTICE revision=%llu"),Delivery->Snapshot().Revision);}
     else if(GEngine)GEngine->AddOnScreenDebugMessage(-1,1.8f,FColor(224,198,137),TEXT("The selected fixture or its placement is obstructed. Re-aim and try again."));
