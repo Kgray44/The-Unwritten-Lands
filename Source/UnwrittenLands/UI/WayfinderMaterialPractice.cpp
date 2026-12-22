@@ -79,12 +79,21 @@ void SWayfinderMenu::MaterialPractice()
     auto& Trial=*Session->MaterialPracticeState;
     Detail=FString::Printf(TEXT("Each twig is an individual object. %d twigs and %d fibers remain. This separate workshop does not modify your world inventory or saves. Save a practice journal to inspect exact provenance after restart."),int32(Trial.Twigs.Count),int32(Trial.Fiber.Count));
     if(!Feedback.IsEmpty())Detail+=TEXT("\n")+Feedback;
-    Choice(TEXT("Inspect twig"),[this](int32 D){Session->MaterialPracticeState->Step(D);Show(Page,Focus);},FString::Printf(TEXT("#%llu"),Trial.Selected));
+    using Order=FMaterialPracticeState::BrowseOrder;
+    const auto Summary=Quartermaster::SummarizeMembers(Trial.Twigs,true);
+    if(Summary.Valid)Add(TEXT("Twig stock"),nullptr,FString::Printf(TEXT("%d available | %d protected | %d reserved"),int32(Summary.Available),int32(Summary.Protected),int32(Summary.Reserved)));
+    const TCHAR* Orders[]={TEXT("Identity"),TEXT("Driest first"),TEXT("Longest first"),TEXT("Best condition first")};
+    Choice(TEXT("Browse order"),[this](int32 D){MaterialBrowseOrder=(MaterialBrowseOrder+4+(D<0?-1:1))%4;Show(Page,Focus);},Orders[MaterialBrowseOrder]);
+    Add(TEXT("Available twigs only"),[this]{MaterialAvailableOnly=!MaterialAvailableOnly;auto& State=*Session->MaterialPracticeState;
+        if(MaterialAvailableOnly){const auto* Member=State.SelectedMember();if(!Member||Member->Protected||Member->Reserved)State.StepOrdered(1,static_cast<Order>(MaterialBrowseOrder),true);}Show(Page,Focus);},MaterialAvailableOnly?TEXT("On"):TEXT("Off"));
+    const auto* Member=Trial.SelectedMember();
+    const FString Status=!Member?TEXT("Missing"):Member->Reserved?TEXT("Reserved"):Member->Protected?TEXT("Protected"):TEXT("Available");
+    Choice(TEXT("Inspect twig"),[this](int32 D){Session->MaterialPracticeState->StepOrdered(D,static_cast<Order>(MaterialBrowseOrder),MaterialAvailableOnly);Show(Page,Focus);},FString::Printf(TEXT("#%llu | %s"),Trial.Selected,*Status));
     if(const auto* H=Trial.Inspect())
     {
-        Add(TEXT("Natural source"),nullptr,FString::Printf(TEXT("Tree #%llu ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· place #%llu"),H->NaturalSource,H->Place));
-        Add(TEXT("Measured mass and length"),nullptr,FString::Printf(TEXT("%llu g ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· %llu mm"),H->Facts.MassGrams,H->Facts.LengthMm));
-        Add(TEXT("Moisture and condition"),nullptr,FString::Printf(TEXT("%.2f%% ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· %.1f%%"),H->Facts.MoisturePpm/10000.,H->Facts.ConditionPpm/10000.));
+        Add(TEXT("Natural source"),nullptr,FString::Printf(TEXT("Tree #%llu ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· place #%llu"),H->NaturalSource,H->Place));
+        Add(TEXT("Measured mass and length"),nullptr,FString::Printf(TEXT("%llu g ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· %llu mm"),H->Facts.MassGrams,H->Facts.LengthMm));
+        Add(TEXT("Moisture and condition"),nullptr,FString::Printf(TEXT("%.2f%% ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· %.1f%%"),H->Facts.MoisturePpm/10000.,H->Facts.ConditionPpm/10000.));
     }
     const auto Craft=[this](bool Random)
     {
@@ -92,7 +101,8 @@ void SWayfinderMenu::MaterialPractice()
         Feedback=Made?TEXT("Basket woven. Exact member identities preserved."):TEXT("Selected twig protected, reserved, unavailable, or insufficient fibers.");
         Show(Page,Focus);
     };
-    Add(TEXT("Weave a basket from selected twig"),[Craft]{Craft(false);},TEXT("1 twig + 2 fibers"));
+    if(Member&&!Member->Protected&&!Member->Reserved)Add(TEXT("Weave a basket from selected twig"),[Craft]{Craft(false);},TEXT("1 twig + 2 fibers"));
+    else Add(TEXT("Weave a basket from selected twig"),nullptr,TEXT("Choose an available twig"));
     Add(TEXT("Weave a basket from random twig"),[Craft]{Craft(true);},TEXT("Recorded seed"));
     if(const auto* Basket=Trial.InspectBasket())
     {
@@ -105,8 +115,8 @@ void SWayfinderMenu::MaterialPractice()
         if(Trace.Status==Quartermaster::HistoryStatus::Complete)
             for(const auto& H:Trace.Events)
                 Add(H.Kind==Quartermaster::HistoryKind::Gathered?TEXT("Gathered material"):TEXT("Woven basket"),nullptr,
-                    H.Kind==Quartermaster::HistoryKind::Gathered?FString::Printf(TEXT("#%llu ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· source #%llu"),H.Item,H.NaturalSource):
-                        FString::Printf(TEXT("#%llu ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· %d exact inputs"),H.Item,int32(H.Count)));
+                    H.Kind==Quartermaster::HistoryKind::Gathered?FString::Printf(TEXT("#%llu ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· source #%llu"),H.Item,H.NaturalSource):
+                        FString::Printf(TEXT("#%llu ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· %d exact inputs"),H.Item,int32(H.Count)));
     }
     Add(TEXT("Save practice journal"),[this]{PracticeJournalIndex=0;Feedback=SaveJournal(*Session->MaterialPracticeState)?TEXT("Practice journal saved. Reopen this workshop after restarting to restore it."):TEXT("Could not save a valid journal; previous receipts are intact.");Show(Page,Focus);});
     Add(TEXT("Restore latest practice journal"),[this]{const auto Loaded=LoadJournal(*Session->MaterialPracticeState);Feedback=Loaded==EJournalLoad::Loaded?TEXT("Restored exact stock and basket history."):TEXT("No valid current journal; your practice stock is unchanged.");Show(Page,Focus);});
@@ -140,6 +150,11 @@ bool RunMaterialPracticePackageProbe()
     if(!Leases.IsEmpty()||IFileManager::Get().FileExists(*Signal)){UE_LOG(LogTemp,Display,TEXT("GENESIS_SMOKE YIELD player launch"));FPlatformMisc::RequestExitWithStatus(false,75);return true;}
     auto Practice=std::make_unique<FMaterialPracticeState>();bool Pass=false;
     if(Mode==TEXT("Write")){
+        auto Browse=std::make_unique<FMaterialPracticeState>();using O=FMaterialPracticeState::BrowseOrder;
+        const auto IDs=Browse->Browse(O::Longest,true);Browse->Selected=100;Browse->StepOrdered(1,O::Longest,true);
+        if(IDs.size()!=98||Browse->Selected!=199||!Browse->Craft(false)||Browse->Latest.Parents[0].Item!=199){
+            UE_LOG(LogTemp,Error,TEXT("MATERIAL_NATIVE_PROBE individual measured selection failed"));FPlatformMisc::RequestExitWithStatus(false,1);return true;
+        }
         Practice->Selected=142;
         Pass=JournalFiles(Folder).IsEmpty()&&Practice->Craft(false)&&SaveJournal(*Practice)&&Practice->Craft(true)&&SaveJournal(*Practice)&&JournalFiles(Folder).Num()==2;
     }else if(Mode==TEXT("Read")){

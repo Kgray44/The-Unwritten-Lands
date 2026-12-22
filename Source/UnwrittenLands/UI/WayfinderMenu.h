@@ -208,6 +208,8 @@ private:
     void Developer();
     void MaterialPractice();
     int32 PracticeJournalIndex=0;
+    int32 MaterialBrowseOrder=0;
+    bool MaterialAvailableOnly=false;
     void Inspect();
     void PerformancePage();
     bool PerformanceReport = false;

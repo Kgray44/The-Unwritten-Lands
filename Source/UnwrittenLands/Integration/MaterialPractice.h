@@ -24,10 +24,50 @@ struct FMaterialPracticeState
         }
         for(std::size_t I=0;I<10;++I){Fiber.Members[I]={{200+I,2000+I}};Archive[100+I]={1,2000+I,200+I,71,101+I,5000+I,6000+I,9,HistoryKind::Gathered};}
     }
+    enum class BrowseOrder : std::uint8_t { Identity,Driest,Longest,BestCondition };
+    const Quartermaster::StackMember* SelectedMember() const
+    {
+        for(std::size_t I=0;I<Twigs.Count;++I)if(Twigs.Members[I].Ref.Item==Selected)return &Twigs.Members[I];
+        return nullptr;
+    }
+    const Quartermaster::ItemHistory* HistoryFor(Quartermaster::ItemRef Ref) const
+    {
+        for(std::size_t I=0;I<Count;++I)if(Archive[I].Item==Ref.Item&&Archive[I].History==Ref.History)return &Archive[I];
+        return nullptr;
+    }
     const Quartermaster::ItemHistory* Inspect() const
     {
-        for(std::size_t I=0;I<Count;++I)if(Archive[I].Item==Selected)return &Archive[I];
-        return nullptr;
+        const auto* Member=SelectedMember();return Member?HistoryFor(Member->Ref):nullptr;
+    }
+    std::vector<std::uint64_t> Browse(BrowseOrder Order,bool OnlyAvailable) const
+    {
+        using namespace Quartermaster;
+        if(!ValidMemberStack(Twigs)||Count>Archive.size())return {};
+        struct Entry{std::uint64_t Item=0,Value=0;bool Known=false;};
+        std::vector<Entry> Entries;
+        for(std::size_t I=0;I<Twigs.Count;++I){
+            const auto& M=Twigs.Members[I];if(OnlyAvailable&&(M.Reserved||M.Protected))continue;
+            const auto* H=HistoryFor(M.Ref);if(!H)return {};
+            Entry E{M.Ref.Item,0,true};
+            if(Order==BrowseOrder::Driest){E.Known=(H->Facts.Known&KnownMoisture)!=0;E.Value=H->Facts.MoisturePpm;}
+            else if(Order==BrowseOrder::Longest){E.Known=(H->Facts.Known&KnownLength)!=0;E.Value=H->Facts.LengthMm;}
+            else if(Order==BrowseOrder::BestCondition){E.Known=(H->Facts.Known&KnownCondition)!=0;E.Value=H->Facts.ConditionPpm;}
+            Entries.push_back(E);
+        }
+        std::sort(Entries.begin(),Entries.end(),[&](const Entry& A,const Entry& B){
+            if(A.Known!=B.Known)return A.Known;
+            if(A.Known&&A.Value!=B.Value)return Order==BrowseOrder::Driest?A.Value<B.Value:A.Value>B.Value;
+            return A.Item<B.Item;
+        });
+        std::vector<std::uint64_t> Items;Items.reserve(Entries.size());for(const auto& E:Entries)Items.push_back(E.Item);return Items;
+    }
+    void StepOrdered(std::int32_t Direction,BrowseOrder Order,bool OnlyAvailable)
+    {
+        const auto IDs=Browse(Order,OnlyAvailable);if(IDs.empty())return;
+        const auto It=std::find(IDs.begin(),IDs.end(),Selected);
+        if(It==IDs.end()){Selected=Direction<0?IDs.back():IDs.front();return;}
+        const auto I=static_cast<std::size_t>(It-IDs.begin());
+        Selected=IDs[Direction<0?(I+IDs.size()-1)%IDs.size():(I+1)%IDs.size()];
     }
     void Step(std::int32_t Direction)
     {
@@ -55,7 +95,7 @@ struct FMaterialPracticeState
         const auto Result=PlanIndividualRecipe(Recipe,{1,900+Next,800+Next,111+Next,999,9},Inputs,{Archive.data(),Count},{true,true,true,true,true});
         if(Result.Status!=PackResult::Ready)return false;
         Twigs=Result.Remaining[0];Fiber=Result.Remaining[1];Latest=Result.History;Archive[Count++]=Latest;RandomModes[Next]=bRandom;BasketFocus=std::size_t(Next);++Next;++Seed;
-        if(Twigs.Count)Selected=Twigs.Members[0].Ref.Item;
+        if(Twigs.Count){const auto Eligible=Browse(BrowseOrder::Identity,true);Selected=Eligible.empty()?Twigs.Members[0].Ref.Item:Eligible.front();}
         return true;
     }
     // Bounded exercise journal. Store exact output events, never raw C++ memory.
