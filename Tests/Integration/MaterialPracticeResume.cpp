@@ -10,7 +10,8 @@ int main(int argc,char** argv){
         std::ifstream in(argv[2],std::ios::binary);std::vector<std::uint8_t> bytes((std::istreambuf_iterator<char>(in)),{});
         auto p=std::make_unique<FMaterialPracticeState>();assert(FMaterialPracticeState::Decode(bytes,*p));
         assert(p->Next==2 && p->Twigs.Count==98 && p->Fiber.Count==6 && p->Archive[110].Parents[0].Item==142);
-        auto trace=Quartermaster::TraceOrigins(p->Archive[110],{p->Archive.data(),p->Count},true);
+        p->StepBasket(-1);assert(p->InspectBasket()&&p->InspectBasket()->Parents[0].Item==142);
+        auto trace=Quartermaster::TraceOrigins(*p->InspectBasket(),{p->Archive.data(),p->Count},true);
         assert(trace.Status==Quartermaster::HistoryStatus::Complete && std::any_of(trace.Origins.begin(),trace.Origins.end(),[](const auto& H){return H.Item==142 && H.NaturalSource==4042;}));
         std::puts("Fresh process restored exact selected twig #142, original tree #4042, and remaining stock.");return 0;
     }

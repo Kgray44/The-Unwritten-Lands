@@ -8,7 +8,7 @@ struct FMaterialPracticeState
 {
     Quartermaster::MemberStack Twigs{},Fiber{};
     std::array<Quartermaster::ItemHistory,128> Archive{};
-    std::size_t Count=0;
+    std::size_t Count=0,BasketFocus=0;
     std::uint64_t Selected=142,Seed=123,Next=0;
     Quartermaster::ItemHistory Latest{};
     std::array<bool,5> RandomModes{};
@@ -16,7 +16,7 @@ struct FMaterialPracticeState
     void Reset()
     {
         using namespace Quartermaster;
-        Twigs={1,20,1,70,100};Fiber={1,21,1,71,10};Archive={};Count=110;Selected=142;Seed=123;Next=0;Latest={};RandomModes={};
+        Twigs={1,20,1,70,100};Fiber={1,21,1,71,10};Archive={};Count=110;Selected=142;Seed=123;Next=0;Latest={};RandomModes={};BasketFocus=0;
         for(std::size_t I=0;I<100;++I){
             Twigs.Members[I]={{100+I,1000+I},I==0,I==1};
             Archive[I]={1,1000+I,100+I,70,1+I,3000+I,4000+I,9,HistoryKind::Gathered};
@@ -36,6 +36,14 @@ struct FMaterialPracticeState
         I=I==Twigs.Count?0:(Direction<0?(I+Twigs.Count-1)%Twigs.Count:(I+1)%Twigs.Count);
         Selected=Twigs.Members[I].Ref.Item;
     }
+    const Quartermaster::ItemHistory* InspectBasket() const
+    {
+        return Next&&BasketFocus<Next?&Archive[110+BasketFocus]:nullptr;
+    }
+    void StepBasket(std::int32_t Direction)
+    {
+        if(Next)BasketFocus=std::size_t(Direction<0?(BasketFocus+Next-1)%Next:(BasketFocus+1)%Next);
+    }
     bool Craft(bool bRandom)
     {
         using namespace Quartermaster;using namespace Artisan;
@@ -46,7 +54,7 @@ struct FMaterialPracticeState
         const std::array<CraftStackInput,2> Inputs{{{&Twigs,Pick,true},{&Fiber,RandomMembers(Fiber,2,Seed,true),true}}};
         const auto Result=PlanIndividualRecipe(Recipe,{1,900+Next,800+Next,111+Next,999,9},Inputs,{Archive.data(),Count},{true,true,true,true,true});
         if(Result.Status!=PackResult::Ready)return false;
-        Twigs=Result.Remaining[0];Fiber=Result.Remaining[1];Latest=Result.History;Archive[Count++]=Latest;RandomModes[Next]=bRandom;++Next;++Seed;
+        Twigs=Result.Remaining[0];Fiber=Result.Remaining[1];Latest=Result.History;Archive[Count++]=Latest;RandomModes[Next]=bRandom;BasketFocus=std::size_t(Next);++Next;++Seed;
         if(Twigs.Count)Selected=Twigs.Members[0].Ref.Item;
         return true;
     }

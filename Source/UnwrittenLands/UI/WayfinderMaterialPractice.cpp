@@ -58,9 +58,9 @@ void SWayfinderMenu::MaterialPractice()
     Choice(TEXT("Inspect twig"),[this](int32 D){Session->MaterialPracticeState->Step(D);Show(Page,Focus);},FString::Printf(TEXT("#%llu"),Trial.Selected));
     if(const auto* H=Trial.Inspect())
     {
-        Add(TEXT("Natural source"),nullptr,FString::Printf(TEXT("Tree #%llu · place #%llu"),H->NaturalSource,H->Place));
-        Add(TEXT("Measured mass and length"),nullptr,FString::Printf(TEXT("%llu g · %llu mm"),H->Facts.MassGrams,H->Facts.LengthMm));
-        Add(TEXT("Moisture and condition"),nullptr,FString::Printf(TEXT("%.2f%% · %.1f%%"),H->Facts.MoisturePpm/10000.,H->Facts.ConditionPpm/10000.));
+        Add(TEXT("Natural source"),nullptr,FString::Printf(TEXT("Tree #%llu Â· place #%llu"),H->NaturalSource,H->Place));
+        Add(TEXT("Measured mass and length"),nullptr,FString::Printf(TEXT("%llu g Â· %llu mm"),H->Facts.MassGrams,H->Facts.LengthMm));
+        Add(TEXT("Moisture and condition"),nullptr,FString::Printf(TEXT("%.2f%% Â· %.1f%%"),H->Facts.MoisturePpm/10000.,H->Facts.ConditionPpm/10000.));
     }
     const auto Craft=[this](bool Random)
     {
@@ -70,15 +70,16 @@ void SWayfinderMenu::MaterialPractice()
     };
     Add(TEXT("Weave a basket from selected twig"),[Craft]{Craft(false);},TEXT("1 twig + 2 fibers"));
     Add(TEXT("Weave a basket from random twig"),[Craft]{Craft(true);},TEXT("Recorded seed"));
-    if(Trial.Latest.Item)
+    if(const auto* Basket=Trial.InspectBasket())
     {
-        const auto Trace=Quartermaster::TraceHistory(Trial.Latest,{Trial.Archive.data(),Trial.Count},true);
-        Add(TEXT("Latest basket"),nullptr,FString::Printf(TEXT("Item #%llu"),Trial.Latest.Item));
+        Choice(TEXT("Inspect woven basket"),[this](int32 D){Session->MaterialPracticeState->StepBasket(D);Show(Page,Focus);},
+            FString::Printf(TEXT("%d of %d | #%llu"),int32(Trial.BasketFocus+1),int32(Trial.Next),Basket->Item));
+        const auto Trace=Quartermaster::TraceHistory(*Basket,{Trial.Archive.data(),Trial.Count},true);
         if(Trace.Status==Quartermaster::HistoryStatus::Complete)
             for(const auto& H:Trace.Events)
                 Add(H.Kind==Quartermaster::HistoryKind::Gathered?TEXT("Gathered material"):TEXT("Woven basket"),nullptr,
-                    H.Kind==Quartermaster::HistoryKind::Gathered?FString::Printf(TEXT("#%llu · source #%llu"),H.Item,H.NaturalSource):
-                        FString::Printf(TEXT("#%llu · %d exact inputs"),H.Item,int32(H.Count)));
+                    H.Kind==Quartermaster::HistoryKind::Gathered?FString::Printf(TEXT("#%llu Â· source #%llu"),H.Item,H.NaturalSource):
+                        FString::Printf(TEXT("#%llu Â· %d exact inputs"),H.Item,int32(H.Count)));
     }
     Add(TEXT("Save practice journal"),[this]{Feedback=SaveJournal(*Session->MaterialPracticeState)?TEXT("Practice journal saved. Reopen this workshop after restarting to restore it."):TEXT("Could not save a valid journal; previous receipts are intact.");Show(Page,Focus);});
     Add(TEXT("Restore latest practice journal"),[this]{const auto Loaded=LoadJournal(*Session->MaterialPracticeState);Feedback=Loaded==EJournalLoad::Loaded?TEXT("Restored exact stock and basket history."):TEXT("No valid current journal; your practice stock is unchanged.");Show(Page,Focus);});
