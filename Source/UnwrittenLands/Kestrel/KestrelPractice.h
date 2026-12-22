@@ -40,9 +40,10 @@ private:
     UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> WingMesh;
     UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> HarnessMesh;
     UPROPERTY() TObjectPtr<UMaterialInterface> FinishMaterial;
+    UPROPERTY() TObjectPtr<UMaterialInterface> CanvasMaterial;
     Kestrel::Mechanical::VisualLoad VisualLoad{};
     double VisualOpen=0,LastVisualAt=-1,LastRenderedOpen=-1,LastHarnessOpen=-1;
-    double LastPressure=0,LastLift=0;
+    double LastPressure=0,LastLift=0,VisualWetness=0;
     FVector PreviousWind=FVector::ZeroVector;
     Kestrel::MovementState State{};
     Kestrel::Rig Rig{};

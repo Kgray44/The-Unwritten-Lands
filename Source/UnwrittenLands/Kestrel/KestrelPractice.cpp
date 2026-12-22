@@ -14,19 +14,24 @@ namespace {
 const FColor Finishes[]={FColor(218,191,133),FColor(113,128,91),FColor(80,59,37),FColor(118,78,42),FColor(66,76,77),FColor(179,134,59),FColor(68,42,31),FColor(184,155,97)};
 static_assert(UE_ARRAY_COUNT(Finishes)==Kestrel::Mechanical::Sections);
 FVector V(Kestrel::Vec P){return FVector(P.x,P.y,P.z);}
-void Draw(UProceduralMeshComponent& Mesh,const Kestrel::Mechanical::MeshSet& Sections,UMaterialInterface* Finish,bool Initial)
+void Draw(UProceduralMeshComponent& Mesh,const Kestrel::Mechanical::MeshSet& Sections,UMaterialInterface* Finish,UMaterialInterface* Canvas,bool Initial,double Wetness)
 {
     for(std::size_t I=0;I<Sections.size();++I){
         const auto& S=Sections[I];if(S.Vertices.empty())continue;
         TArray<FVector> Positions,Normals;TArray<FVector2D> UV;TArray<FLinearColor> Colors;TArray<FProcMeshTangent> Tangents;
         Positions.Reserve(int32(S.Vertices.size()));Normals.Reserve(int32(S.Vertices.size()));UV.Reserve(int32(S.Vertices.size()));
-        for(const auto& Vert:S.Vertices){Positions.Add(V(Vert.P));Normals.Add(V(Vert.N));UV.Add({Vert.U,Vert.V});}
+        for(const auto& Vert:S.Vertices){Positions.Add(V(Vert.P));Normals.Add(V(Vert.N));UV.Add({Vert.U,Vert.V});const FVector Normal=V(Vert.N),Ref=FMath::Abs(Normal.Z)>.9?FVector::RightVector:FVector::UpVector;
+            const FVector Tangent=Vert.Tangent.Length()>.5?V(Vert.Tangent):FVector::CrossProduct(Ref,Normal).GetSafeNormal();Tangents.Emplace(Tangent,false);}
         Colors.Init(FLinearColor::FromSRGBColor(Finishes[I]),Positions.Num());
-        for(const auto& Normal:Normals){const FVector Ref=FMath::Abs(Normal.Z)>.9?FVector::RightVector:FVector::UpVector;Tangents.Emplace(FVector::CrossProduct(Ref,Normal).GetSafeNormal(),false);}
-        if(Initial){TArray<int32> Index;Index.Reserve(int32(S.Indices.size()));for(auto J:S.Indices)Index.Add(int32(J));
+        const bool IsCloth=I==std::size_t(Kestrel::Mechanical::Surface::Canvas)||I==std::size_t(Kestrel::Mechanical::Surface::CanvasDark)||I==std::size_t(Kestrel::Mechanical::Surface::Leather)||I==std::size_t(Kestrel::Mechanical::Surface::Cord);
+        if(Initial){TArray<int32> Index;Index.Reserve(int32(S.Indices.size()));
+            // UE uses clockwise front faces; the portable geometry convention
+            // is cross(B-A,C-A). Keep the actual smooth normals and reverse indices.
+            for(std::size_t J=0;J<S.Indices.size();J+=3){Index.Add(int32(S.Indices[J]));Index.Add(int32(S.Indices[J+2]));Index.Add(int32(S.Indices[J+1]));}
             Mesh.CreateMeshSection_LinearColor(int32(I),Positions,Index,Normals,UV,Colors,Tangents,false);
-            if(Finish){if(auto* Mat=UMaterialInstanceDynamic::Create(Finish,&Mesh)){Mat->SetVectorParameterValue(TEXT("Color"),FLinearColor::FromSRGBColor(Finishes[I]));Mesh.SetMaterial(int32(I),Mat);}}
+            if(UMaterialInterface* Source=IsCloth&&Canvas?Canvas:Finish){if(auto* Mat=UMaterialInstanceDynamic::Create(Source,&Mesh)){if(Source==Finish)Mat->SetVectorParameterValue(TEXT("Color"),FLinearColor::FromSRGBColor(Finishes[I]));Mesh.SetMaterial(int32(I),Mat);}}
         } else Mesh.UpdateMeshSection_LinearColor(int32(I),Positions,Normals,UV,Colors,Tangents,false);
+        if(IsCloth&&Canvas)if(auto* Mat=Cast<UMaterialInstanceDynamic>(Mesh.GetMaterial(int32(I))))Mat->SetScalarParameterValue(TEXT("FabricWetness"),float(Wetness));
     }
 }
 }
@@ -40,6 +45,8 @@ UKestrelPractice::UKestrelPractice()
     SetIsReplicatedByDefault(false);
     static ConstructorHelpers::FObjectFinder<UMaterialInterface> Finish(TEXT("/Engine/BasicShapes/BasicShapeMaterial.BasicShapeMaterial"));
     FinishMaterial=Finish.Object;
+    static ConstructorHelpers::FObjectFinder<UMaterialInterface> Canvas(TEXT("/Game/UnwrittenLands/Characters/M_TrailCanvas.M_TrailCanvas"));
+    CanvasMaterial=Canvas.Object;
 }
 bool UKestrelPractice::Ready() const
 {
@@ -59,7 +66,7 @@ bool UKestrelPractice::Start(AIsland* Land)
     if(!Kestrel::ValidSession(State.Equipment))return false;
     bArmed=true;Sequence=0;Frame=0;PriorAirControl=Movement->AirControl;
     State.Wing.Yaw=Kestrel::Wrap(FMath::DegreesToRadians(C->GetActorRotation().Yaw));
-    VisualOpen=0;VisualLoad={};LastVisualAt=-1;LastRenderedOpen=-1;LastHarnessOpen=-1;LastPressure=0;LastLift=0;PreviousWind=FVector::ZeroVector;
+    VisualOpen=0;VisualLoad={};LastVisualAt=-1;LastRenderedOpen=-1;LastHarnessOpen=-1;LastPressure=0;LastLift=0;VisualWetness=0;PreviousWind=FVector::ZeroVector;
     Movement->AddTickPrerequisiteComponent(this);
     SetComponentTickEnabled(true);
     ShowWing();
@@ -131,10 +138,10 @@ void UKestrelPractice::ShowWing(float Dt)
     WingMesh->SetWorldRotation(FRotator(FMath::RadiansToDegrees(State.Wing.Pitch)*Pose.Openness,Yaw,FMath::RadiansToDegrees(State.Wing.Bank)*Pose.Openness));
     const double Now=FPlatformTime::Seconds();
     if(NewWing||((VisualOpen>0||LastRenderedOpen!=VisualOpen)&&Now-LastVisualAt>=1./30.)){
-        Draw(*WingMesh,Kestrel::Mechanical::Wing(Pose),FinishMaterial,NewWing);LastRenderedOpen=VisualOpen;LastVisualAt=Now;
+        Draw(*WingMesh,Kestrel::Mechanical::Wing(Pose),FinishMaterial,CanvasMaterial,NewWing,VisualWetness);LastRenderedOpen=VisualOpen;LastVisualAt=Now;
     }
     if(NewHarness||FMath::Abs(LastHarnessOpen-VisualOpen)>.012||(LastHarnessOpen!=0&&VisualOpen==0)){
-        Draw(*HarnessMesh,Kestrel::Mechanical::Harness(Pose),FinishMaterial,NewHarness);LastHarnessOpen=VisualOpen;
+        Draw(*HarnessMesh,Kestrel::Mechanical::Harness(Pose),FinishMaterial,CanvasMaterial,NewHarness,VisualWetness);LastHarnessOpen=VisualOpen;
     }
 }
 void UKestrelPractice::TickComponent(float Dt,ELevelTick Tick,FActorComponentTickFunction* Function)
@@ -161,6 +168,7 @@ void UKestrelPractice::TickComponent(float Dt,ELevelTick Tick,FActorComponentTic
     const double Blend=1.-FMath::Exp(-5.*Dt);
     VisualLoad.PressurePa=FMath::Lerp(VisualLoad.PressurePa,Proposal.Forces.PressurePa*(1.+.12*FMath::Clamp(double(Sample.Gust),0.,1.)),Blend);
     VisualLoad.LoadFactor=FMath::Lerp(VisualLoad.LoadFactor,Proposal.Forces.LoadFactor,Blend);
+    VisualWetness=FMath::Lerp(VisualWetness,FMath::Clamp(double(Sample.Wetness)*.5+double(Sample.Rain)*.5,0.,1.),Blend);
     VisualLoad.Gust=FMath::Lerp(VisualLoad.Gust,Gust,Blend);VisualLoad.Seconds+=Dt;
     LastPressure=Proposal.Forces.PressurePa;PreviousWind=Wind;
     if(!bAirOverride){PriorAirControl=Movement->AirControl;Movement->AirControl=0;bAirOverride=true;}

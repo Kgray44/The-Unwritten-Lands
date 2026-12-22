@@ -6,7 +6,7 @@
 using namespace Kestrel;
 using namespace Kestrel::Mechanical;
 void Check(bool b,const char*why){if(!b){std::fprintf(stderr,"%s\n",why);std::exit(1);}}
-void CheckMesh(const MeshSet& Set){for(const auto& M:Set){Check(M.Vertices.size()<30000&&M.Indices.size()%3==0,"bounded geometry");for(const auto& V:M.Vertices)Check(V.P.Finite(4000)&&V.N.Finite(2)&&std::abs(V.N.Length()-1.)<1.e-6,"finite normalized geometry");for(auto I:M.Indices)Check(I<M.Vertices.size(),"mesh index bounds");}}
+void CheckMesh(const MeshSet& Set){for(const auto& M:Set){Check(M.Vertices.size()<30000&&M.Indices.size()%3==0,"bounded geometry");for(const auto& V:M.Vertices)Check(V.P.Finite(4000)&&V.N.Finite(2)&&std::isfinite(V.U)&&std::isfinite(V.V)&&V.Tangent.Finite(2)&&std::abs(V.N.Length()-1.)<1.e-6,"finite normalized geometry");for(auto I:M.Indices)Check(I<M.Vertices.size(),"mesh index bounds");}}
 int main(int argc,char**argv){
     const auto R=Derive(Example(Archetype::Sparrow)).R;
     const auto Closed=Pose(R,0),Open=Pose(R,1);Check(Closed.Valid&&Open.Valid,"valid pose");
@@ -16,7 +16,7 @@ int main(int argc,char**argv){
     const auto Baseline=Wing(Closed);const auto H0=Harness(Closed);
     double MinZ=1000,MaxY=0,MinX=1000;for(const auto& M:Baseline)for(const auto& V:M.Vertices){MinZ=std::min(MinZ,V.P.z);MaxY=std::max(MaxY,std::abs(V.P.y));MinX=std::min(MinX,V.P.x);}
     Check(MinZ>-140&&MaxY<50&&MinX>-45,"folded frame fits back-mounted envelope");
-    for(int F=0;F<=100;++F){const auto P=Pose(R,F/100.);const auto W=Wing(P),H=Harness(P);CheckMesh(W);CheckMesh(H);for(std::size_t s=0;s<2;++s)for(std::size_t i=0;i<3;++i)Check(std::abs((P.Spars[s][i].B-P.Spars[s][i].A).Length()-(Closed.Spars[s][i].B-Closed.Spars[s][i].A).Length())<1.e-6,"rigid spar length across animation");for(std::size_t i=0;i<Sections;++i){Check(W[i].Vertices.size()==Baseline[i].Vertices.size()&&W[i].Indices==Baseline[i].Indices,"fixed wing topology");Check(H[i].Vertices.size()==H0[i].Vertices.size()&&H[i].Indices==H0[i].Indices,"fixed pack topology");}}
+    for(int F=0;F<=100;++F){const auto P=Pose(R,F/100.);const auto W=Wing(P),H=Harness(P);CheckMesh(W);CheckMesh(H);for(std::size_t s=0;s<2;++s)for(std::size_t i=0;i<3;++i)Check(std::abs((P.Spars[s][i].B-P.Spars[s][i].A).Length()-(Closed.Spars[s][i].B-Closed.Spars[s][i].A).Length())<1.e-6,"rigid spar length across animation");for(std::size_t i=0;i<Sections;++i){Check(W[i].Vertices.size()==Baseline[i].Vertices.size()&&W[i].Indices==Baseline[i].Indices,"fixed wing topology");Check(H[i].Vertices.size()==H0[i].Vertices.size()&&H[i].Indices==H0[i].Indices,"fixed pack topology");if(i==std::size_t(Surface::Canvas)||i==std::size_t(Surface::CanvasDark))for(std::size_t j=0;j<W[i].Vertices.size();++j)Check(W[i].Vertices[j].U==Baseline[i].Vertices[j].U&&W[i].Vertices[j].V==Baseline[i].Vertices[j].V,"stable rest cloth UV at every pose");}}
     auto Calm=Pose(R,1,{20,.3,.1,1}),Gust=Pose(R,1,{600,2,.8,1}),GustLater=Pose(R,1,{600,2,.8,1.3});
     Check(Gust.Tension>Calm.Tension&&Gust.Leading[1][3].z>Calm.Leading[1][3].z,"gust tension and frame flex");
     Check((Skin(Gust,1,1,.5,.5)-Skin(GustLater,1,1,.5,.5)).Length()>1.e-4,"time-driven flutter");

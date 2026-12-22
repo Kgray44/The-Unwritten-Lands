@@ -7,7 +7,7 @@ namespace Kestrel::Mechanical {
 // remain in Kestrel's existing authoritative rig/movement model.
 enum class Surface : std::uint8_t { Canvas, CanvasDark, Edge, Timber, Iron, Brass, Leather, Cord, Count };
 constexpr std::size_t Sections=static_cast<std::size_t>(Surface::Count);
-struct Vertex { Vec P,N; double U=0,V=0; };
+struct Vertex { Vec P,N; double U=0,V=0; Vec Tangent{}; };
 struct Mesh { std::vector<Vertex> Vertices; std::vector<std::uint32_t> Indices; };
 using MeshSet=std::array<Mesh,Sections>;
 struct Bone { Vec A,B; };
@@ -92,6 +92,22 @@ inline Vec Skin(const WingPose& P,std::size_t S,std::size_t I,double T,double Ch
     const double Ripple=P.Flutter*P.RootChord*.020*std::sin(P.Seconds*9.-Span*2.8+S*.8)*std::sin(Pi*T)*std::sin(Pi*Chord);
     return Mix(L,R,Chord)+Vec{0,0,Camber+Ripple};
 }
+inline Vertex CanvasVertex(const WingPose& P,std::size_t S,std::size_t I,double T,double C)
+{
+    constexpr double E=.001;const auto SpanDirection=Skin(P,S,I,std::min(1.,T+E),C)-Skin(P,S,I,std::max(0.,T-E),C);
+    const auto ChordDirection=Skin(P,S,I,T,std::min(1.,C+E))-Skin(P,S,I,T,std::max(0.,C-E));
+    constexpr std::array<double,4> Taper{1.,.94,.72,.38};const double Root=std::min(16.,P.Span*.5*.08);
+    const double U=(S?1.:-1.)*(Root+(P.Span*.5-Root)*(double(I)+T)/3.)/100.;
+    const double Chord=P.RootChord*(Taper[I]+(Taper[I+1]-Taper[I])*T);
+    // UVs are attached to the rest cloth coordinates, not the animated world
+    // position: weaving grain follows the fabric as every hinge opens.
+    return {Skin(P,S,I,T,C),Unit(SpanDirection.Cross(ChordDirection)),U,C*Chord/100.,Unit(SpanDirection)*(S?1.:-1.)};
+}
+inline void CanvasCell(Mesh& M,const WingPose& P,std::size_t S,std::size_t I,double T,double T2,double C,double C2){
+    const std::array<Vertex,4> V{CanvasVertex(P,S,I,T,C),CanvasVertex(P,S,I,T2,C),CanvasVertex(P,S,I,T2,C2),CanvasVertex(P,S,I,T,C2)};
+    const auto Add=[&](int A,int B,int D,bool Back){const auto Base=static_cast<std::uint32_t>(M.Vertices.size());if(Back)std::swap(B,D);for(int J:{A,B,D}){auto W=V[J];if(Back)W.N=W.N*(-1.);M.Vertices.push_back(W);}M.Indices.insert(M.Indices.end(),{Base,Base+1,Base+2});};
+    Add(0,1,2,false);Add(0,2,3,false);Add(0,1,2,true);Add(0,2,3,true);
+}
 inline MeshSet Wing(const WingPose& P){
     MeshSet M{};if(!P.Valid)return M;
     auto& Wood=At(M,Surface::Timber);auto& Iron=At(M,Surface::Iron);auto& Brass=At(M,Surface::Brass);auto& Cord=At(M,Surface::Cord);auto& Edge=At(M,Surface::Edge);
@@ -114,8 +130,7 @@ inline MeshSet Wing(const WingPose& P){
                 double T=J/3.,T2=(J+1)/3.;
                 for(int K=0;K<8;++K){const double C=K/8.,C2=(K+1)/8.;
                     auto& Cloth=At(M,(K==7||(I==2&&J==2))?Surface::CanvasDark:Surface::Canvas);
-                    const auto A0=Skin(P,S,I,T,C),B0=Skin(P,S,I,T2,C),C0=Skin(P,S,I,T2,C2),D0=Skin(P,S,I,T,C2);
-                    Quad(Cloth,A0,B0,C0,D0,true);
+                    CanvasCell(Cloth,P,S,I,T,T2,C,C2);
                 }
                 const auto L=Skin(P,S,I,T,0),T1=Skin(P,S,I,T,1);
                 for(int K=0;K<4;++K)Tube(I==0&&J==0?Iron:Wood,Skin(P,S,I,T,K/4.),Skin(P,S,I,T,(K+1)/4.),.60,6);
