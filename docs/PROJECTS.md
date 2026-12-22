@@ -2,7 +2,7 @@
 
 **Reviewed 21 December 2026** · [Game revision ce02ae559](https://github.com/Kgray44/The-Unwritten-Lands/commit/ce02ae5592b303178172d13d325e3f020dd7ea56) · **Windows 180 published** · [How to play](../README.md) · [Delivery log](STATUS.md)
 
-**44 entries** · 15 playable or in playable preview · 16 partially implemented · 5 in local tests or prototypes · 6 in design or concept · 2 ongoing responsibilities
+**45 entries** · 15 playable or in playable preview · 16 partially implemented · 6 in local tests or prototypes · 6 in design or concept · 2 ongoing responsibilities
 
 Windward has a playable solo loop. You can explore, take a photograph, change outfits, build a camp, wire a machine and paddle a canoe. Several activities still end with the visit. A good test of how far the game has come is to return to the same place tomorrow and see what survived.
 
@@ -76,7 +76,8 @@ These seven assignments contribute to Verdant. Their numbers identify workstream
 | [Physical engineering](45-PHYSICAL-ENGINEERING.md) | Partial | 8 tests · A–H | 35% | Gears, chains, belts and branching cables cover parts of the tests. Drive a lamp from a measured finite water supply and account for the losses. |
 | [Tether · field winch](62-TETHER.md) | Playable | 12 · T00–10 + T01R | 40% | [Field pulls](STATUS.md#field-winch-travel), braking, lowering and refits exist. Repeat a climb with two gear sets and isolate the effect of powered assistance before testing moving loads. |
 | [Driftwood · canoe and sailing](42-DRIFTWOOD.md) | Playable canoe | 8 · DW01–08 | 45% | [Solo boarding and strokes](STATUS.md#cedar-canoe-in-solo-windward) exist. Prove a packaged paddle out and back, then docking, persistent position and two paddlers. |
-| [Sailing · Driftwood extension](42-DRIFTWOOD.md) | Design | 2 · DW07–08 | 0% | Use apparent wind, rig, keel and rudder forces to show the same boat accelerating, tacking and losing speed head to wind. |
+| [Sailing · Driftwood extension](42-DRIFTWOOD.md) | Local test | 2 · DW07–08 | 15% | Main has canoe sail controls. An [isolated C++ test](https://github.com/Kgray44/The-Unwritten-Lands/blob/0455cb9dc7a4e3a2b5479fc43383eb0d4db7fa11/docs/112-UNDER-SAIL-QUALIFICATION.md#what-is-known) showed drive at 10 kn and tripped the heel guard at 15 kn. Verify acceleration, tacking and loss of speed head to wind in a packaged canoe. |
+| [Driftwood II · Under Sail](https://github.com/Kgray44/The-Unwritten-Lands/pull/99) | Design | 12 · DW-S01–12 | 0% | The crewed sloop is an open proposal. First repeat the sheltered canoe trip under paddle and sail, lower the lug and paddle back. |
 | [Kestrel · gliders](https://github.com/Kgray44/The-Unwritten-Lands/pull/95) | Design | 7 · K01–07 | 0% | Compare a flat hop with a ridge launch. Steer to two different landing sites from the same lip, flare, fold and walk away. |
 | [Gathering and crafting](00-VISION.md) | Concept | Open | 0% | Choose a first recipe that takes raw material through a tool operation to something useful at camp. |
 | [Inventory and materials](00-VISION.md) | Concept | Open | 0% | Try taking supplies from a canoe to a workbench. Measure how much time goes into moving items versus making something. |
