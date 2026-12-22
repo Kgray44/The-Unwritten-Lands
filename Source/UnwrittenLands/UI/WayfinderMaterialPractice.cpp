@@ -1,6 +1,8 @@
 #include "WayfinderMenu.h"
 #include "../Horizon.h"
 #include "../Integration/MaterialPractice.h"
+#include "../Artisan/ArtisanBasketPreview.h"
+#include "GameFramework/Character.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformFileManager.h"
 #include "Misc/FileHelper.h"
@@ -80,9 +82,9 @@ void SWayfinderMenu::MaterialPractice()
     Choice(TEXT("Inspect twig"),[this](int32 D){Session->MaterialPracticeState->Step(D);Show(Page,Focus);},FString::Printf(TEXT("#%llu"),Trial.Selected));
     if(const auto* H=Trial.Inspect())
     {
-        Add(TEXT("Natural source"),nullptr,FString::Printf(TEXT("Tree #%llu Ãƒâ€šÃ‚Â· place #%llu"),H->NaturalSource,H->Place));
-        Add(TEXT("Measured mass and length"),nullptr,FString::Printf(TEXT("%llu g Ãƒâ€šÃ‚Â· %llu mm"),H->Facts.MassGrams,H->Facts.LengthMm));
-        Add(TEXT("Moisture and condition"),nullptr,FString::Printf(TEXT("%.2f%% Ãƒâ€šÃ‚Â· %.1f%%"),H->Facts.MoisturePpm/10000.,H->Facts.ConditionPpm/10000.));
+        Add(TEXT("Natural source"),nullptr,FString::Printf(TEXT("Tree #%llu ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· place #%llu"),H->NaturalSource,H->Place));
+        Add(TEXT("Measured mass and length"),nullptr,FString::Printf(TEXT("%llu g ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· %llu mm"),H->Facts.MassGrams,H->Facts.LengthMm));
+        Add(TEXT("Moisture and condition"),nullptr,FString::Printf(TEXT("%.2f%% ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· %.1f%%"),H->Facts.MoisturePpm/10000.,H->Facts.ConditionPpm/10000.));
     }
     const auto Craft=[this](bool Random)
     {
@@ -97,11 +99,14 @@ void SWayfinderMenu::MaterialPractice()
         Choice(TEXT("Inspect woven basket"),[this](int32 D){Session->MaterialPracticeState->StepBasket(D);Show(Page,Focus);},
             FString::Printf(TEXT("%d of %d | #%llu"),int32(Trial.BasketFocus+1),int32(Trial.Next),Basket->Item));
         const auto Trace=Quartermaster::TraceHistory(*Basket,{Trial.Archive.data(),Trial.Count},true);
+        Add(TEXT("Display selected woven basket in field"),[this]{auto& State=*Session->MaterialPracticeState;const auto* Selected=State.InspectBasket();auto* Player=Session->PC.IsValid()?Session->PC->GetCharacter():nullptr;auto* Island=Session->Island();
+            if(Selected&&Player&&Island&&AArtisanBasketPreview::Show(*Player,*Island,*Selected,{State.Archive.data(),State.Count})){Session->HUD->CloseFieldMenu();return;}
+            Feedback=TEXT("Stand on clear dry ground to display the selected basket study. No stock is changed.");Show(Page,Focus);},TEXT("Temporary visual study"));
         if(Trace.Status==Quartermaster::HistoryStatus::Complete)
             for(const auto& H:Trace.Events)
                 Add(H.Kind==Quartermaster::HistoryKind::Gathered?TEXT("Gathered material"):TEXT("Woven basket"),nullptr,
-                    H.Kind==Quartermaster::HistoryKind::Gathered?FString::Printf(TEXT("#%llu Ãƒâ€šÃ‚Â· source #%llu"),H.Item,H.NaturalSource):
-                        FString::Printf(TEXT("#%llu Ãƒâ€šÃ‚Â· %d exact inputs"),H.Item,int32(H.Count)));
+                    H.Kind==Quartermaster::HistoryKind::Gathered?FString::Printf(TEXT("#%llu ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· source #%llu"),H.Item,H.NaturalSource):
+                        FString::Printf(TEXT("#%llu ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â· %d exact inputs"),H.Item,int32(H.Count)));
     }
     Add(TEXT("Save practice journal"),[this]{PracticeJournalIndex=0;Feedback=SaveJournal(*Session->MaterialPracticeState)?TEXT("Practice journal saved. Reopen this workshop after restarting to restore it."):TEXT("Could not save a valid journal; previous receipts are intact.");Show(Page,Focus);});
     Add(TEXT("Restore latest practice journal"),[this]{const auto Loaded=LoadJournal(*Session->MaterialPracticeState);Feedback=Loaded==EJournalLoad::Loaded?TEXT("Restored exact stock and basket history."):TEXT("No valid current journal; your practice stock is unchanged.");Show(Page,Focus);});
