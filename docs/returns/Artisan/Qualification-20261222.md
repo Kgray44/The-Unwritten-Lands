@@ -1,5 +1,5 @@
 # Artisan portable qualification — 22 December 2026
-Source tested after material, same-tree, and receipt fixes: . Parent stack Quartermaster #101 47c4548. Native source, editor, live save/reload, package, multiplayer and owner acceptance NOT RUN.
+Source tested after material, same-tree, and receipt fixes: `5ebcc4c3b47023cb9e56e174333f7563b4a09a52`. Parent stack Quartermaster #101 47c4548. Native source, editor, live save/reload, package, multiplayer and owner acceptance NOT RUN.
 Run: UBSAN=1 Tests/Artisan/Run.sh /tmp/artisan-qualified (GCC 14.2, C++20 -O2 -Wall -Wextra -Werror, fail-on-first UB). All eight suites passed. Quartermaster baseline 25 suites and 2 existing equipment regressions passed on the exact published base prior to new leaf additions.
 
 ## Phase returns
