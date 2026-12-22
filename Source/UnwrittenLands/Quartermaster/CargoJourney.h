@@ -27,7 +27,10 @@ inline CargoManifest CaptureCargo(const PackGraph& G,std::uint64_t Item)
     CargoManifest M;
     if (ValidateGraph(G)!=PackResult::Ready) return M;
     const auto Root=FindPack(G,Item);
-    if (Root==MaxPackNodes || !G.Nodes[Root].Container || !G.Nodes[Root].Sealed ||
+    // Bare rigid objects are already indivisible payloads. Containers
+    // must still be intentionally sealed; never treat loose contents as a
+    // single manifest merely because they occupy the same support.
+    if (Root==MaxPackNodes || (G.Nodes[Root].Container && !G.Nodes[Root].Sealed) ||
         !G.Nodes[Root].Parent) return M;
     for (std::size_t I=0;I<G.Count;++I) {
         auto A=G.Nodes[I].Id;
