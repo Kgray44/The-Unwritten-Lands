@@ -115,7 +115,11 @@ inline MeshSet Wing(const WingPose& P){
     Tube(Iron,P.Leading[0][0],P.Leading[1][0],3.1,12);
     Tube(Wood,{8,0,0},{-P.RootChord*.93*P.Openness-12,0,-2},2.7,10);
     Box(Brass,{0,0,0},{9,9,4});
-    Quad(At(M,Surface::Canvas),P.Leading[0][0],P.Leading[1][0],P.Trailing[1][0],P.Trailing[0][0],true);
+    // The centre bridge follows the same camber as both inner fabric edges;
+    // a flat bridge would leave a visible slit where the curved sail meets it.
+    for(int J=0;J<8;++J){const double C=J/8.,D=(J+1)/8.;
+        Quad(At(M,Surface::Canvas),Skin(P,0,0,0,C),Skin(P,1,0,0,C),Skin(P,1,0,0,D),Skin(P,0,0,0,D),true);
+    }
     for(std::size_t S=0;S<2;++S){
         for(std::size_t I=0;I<3;++I){
             const auto A=P.Leading[S][I],B=P.Leading[S][I+1];

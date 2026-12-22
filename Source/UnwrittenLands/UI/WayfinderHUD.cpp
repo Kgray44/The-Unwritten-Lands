@@ -24,6 +24,7 @@
 bool RunMaterialPracticePackageProbe();
 void StartKestrelPackageProbe(AHorizonController* PC,AWayfinderHUD* HUD);
 void StartQuartermasterPackageProbe(AHorizonController* PC,AWayfinderHUD* HUD);
+void StartArtisanBasketPackageProbe(AHorizonController* PC,AWayfinderHUD* HUD);
 #endif
 
 AWayfinderMode::AWayfinderMode()
@@ -217,6 +218,7 @@ void AWayfinderHUD::BeginPlay()
     if(RunMaterialPracticePackageProbe())return;
     StartKestrelPackageProbe(OwnerPC,this);
     StartQuartermasterPackageProbe(OwnerPC,this);
+    StartArtisanBasketPackageProbe(OwnerPC,this);
 #endif
     ConfigureDevices(FieldDeviceKeys());
     if (GetNetMode()==NM_Standalone)
@@ -370,7 +372,7 @@ void AWayfinderHUD::PossessionChanged(APawn*)
     CancelDevice();
     if (WatchedCamera.IsValid()) WatchedCamera->OnFieldPrint.RemoveAll(this);
     GetWorldTimerManager().ClearTimer(GestureTimer);
-    DismissNotification(TEXT("Waiting for a responseÃ¢â‚¬Â¦"));
+    DismissNotification(TEXT("Waiting for a responseÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦"));
     WatchedCamera.Reset();
     WatchPrints();
     ReleaseMenu(true);

@@ -61,7 +61,8 @@ def qualify(seq, sha):
         plans=[("MaterialWrite","Material","-GenesisMaterialJournal=Write","MATERIAL_NATIVE_PROBE Write PASS"),
                ("MaterialRead","Material","-GenesisMaterialJournal=Read","MATERIAL_NATIVE_PROBE Read PASS"),
                ("KestrelFlight","Kestrel","-GenesisKestrelProbe","KESTREL_NATIVE_PROBE PASS"),
-               ("QuartermasterBank","Quartermaster","-GenesisQuartermasterProbe","QUARTERMASTER_NATIVE_PROBE PASS")]
+               ("QuartermasterBank","Quartermaster","-GenesisQuartermasterProbe","QUARTERMASTER_NATIVE_PROBE PASS"),
+               ("ArtisanBasket","Artisan","-GenesisArtisanBasketProbe","ARTISAN_BASKET_NATIVE_PROBE PASS")]
         for name,profile_name,arg,token in plans:
             if P.load(P.LATEST)!=job:raise RuntimeError("Build changed during probe")
             profile=P.ROOT/"Tests"/f"WayfinderTest-{profile_name}-{seq}-{attempt}"
@@ -73,7 +74,7 @@ def qualify(seq, sha):
             except Exception as exc:result={"name":name,"status":"fail","error":str(exc)}
             print(json.dumps(result),flush=True);results.append(result);P.write(report,{"id":seq,"sha":sha,"results":results})
             if result['status']=="yielded":break
-    return all(r['status']=="pass" for r in results) and len(results)==4
+    return all(r['status']=="pass" for r in results) and len(results)==len(plans)
 
 
 if __name__=="__main__":
