@@ -43,7 +43,10 @@ struct FPracticeFlightProbe
     }
     bool Restored(ACharacter* C){
         const auto* M=C->GetCharacterMovement();
-        return C->GetMesh()&&C->GetMesh()->GetRelativeTransform().Equals(BaseMesh,.01)&&M->bOrientRotationToMovement==BaseOrient&&M->bUseControllerDesiredRotation==BaseDesired&&C->bUseControllerRotationYaw==BaseYaw&&C->bUseControllerRotationPitch==BasePitch&&C->bUseControllerRotationRoll==BaseRoll;
+        const bool Mesh=C->GetMesh()&&C->GetMesh()->GetRelativeTransform().Equals(BaseMesh,.01);
+        const bool Orient=M->bOrientRotationToMovement==BaseOrient,Desired=M->bUseControllerDesiredRotation==BaseDesired,Yaw=C->bUseControllerRotationYaw==BaseYaw,Pitch=C->bUseControllerRotationPitch==BasePitch,Roll=C->bUseControllerRotationRoll==BaseRoll;
+        UE_LOG(LogTemp,Display,TEXT("KESTREL_CARRIER_RESTORE mesh=%d orient=%d desired=%d yaw=%d pitch=%d roll=%d"),int(Mesh),int(Orient),int(Desired),int(Yaw),int(Pitch),int(Roll));
+        return Mesh&&Orient&&Desired&&Yaw&&Pitch&&Roll;
     }
     double MaxVisibleFlap=0,MinVisibleFlap=0,MaxSpinePitch=0,FlareInputAt=0,FlareArmZ=0,MaxFlareRise=0,MinFlareSpeed=1e9;
     FVector LastAirVelocity=FVector::ZeroVector;

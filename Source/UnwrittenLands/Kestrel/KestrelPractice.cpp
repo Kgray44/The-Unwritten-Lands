@@ -312,6 +312,9 @@ void UKestrelPractice::TickComponent(float Dt,ELevelTick Tick,FActorComponentTic
         State.Equipment.Mode=Kestrel::Phase::Folded;State.Equipment.Open=0;Fold(Dt);return;
     }
     State=Proposal.Next;LastLift=Proposal.Forces.LiftN;LastSpeed=Proposal.Forces.SpeedMs;
+    // Commit the terminal fold atomically: do not reacquire flight orientation
+    // or add a stale aerodynamic force on the first fully folded native frame.
+    if(State.Equipment.Mode==Kestrel::Phase::Folded){Fold(Dt);return;}
     const FVector Wind(Sample.Wind.X,Sample.Wind.Y,0.);
     const double Gust=FMath::Clamp(FMath::Abs(Proposal.Forces.PressurePa-LastPressure)/120.+(Wind-PreviousWind).Size()*.12+FMath::Clamp(double(Sample.Gust),0.,1.),0.,2.);
     const double Blend=1.-FMath::Exp(-5.*Dt);
