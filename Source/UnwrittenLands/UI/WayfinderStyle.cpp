@@ -193,7 +193,7 @@ public:
             TArray<FVector2f> Ring;for(int I=0;I<=32;++I){float A=2.f*PI*I/32.f;Ring.Add(FVector2f(37+26*FMath::Cos(A),14+8*FMath::Sin(A))*Scale);}
             FSlateDrawElement::MakeLines(Out,Layer,G.ToPaintGeometry(),MoveTemp(Ring),ESlateDrawEffect::None,Ink,true,2);
             Line({{11,14},{17,43},{25,48},{49,48},{57,43},{63,14}},2);
-            for(int I=0;I<5;++I){float Y=22.f+I*5.f;Line({{13+I,Y},{61-I,Y}},1,.75f);}
+            for(int I=0;I<5;++I){float Y=22.f+I*5.f;Line({{13.f+I,Y},{61.f-I,Y}},1,.75f);}
             for(int I=0;I<5;++I){float X=19.f+I*9.f;Line({{X,20},{X+2,47}},1,.75f);}
         }
         return Layer;
