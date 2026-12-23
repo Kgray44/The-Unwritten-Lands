@@ -269,6 +269,8 @@ def manifest(receipt: Path) -> list[dict]:
     verify_alder_wind(raw,filemap)
     if raw.get("bytes") != sum(row["bytes"] for row in files):
         raise ValueError("Private Lantern receipt byte count mismatch")
+    from AspenAdmission import validate as validate_aspen
+    validate_aspen(raw,files)
     return files
 
 
