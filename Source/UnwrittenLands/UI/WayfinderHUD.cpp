@@ -308,6 +308,16 @@ bool AWayfinderHUD::ProbeLivingAirWildwood()
     };
     return ChooseLabel(TEXT("Explore Verdant Valleys"))&&ChooseLabel(TEXT("Wildwood"));
 }
+bool AWayfinderHUD::ProbeLivingAirWildwoodReturn()
+{
+    FString Mode;if(!Session||!Session->Solo()||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("GenesisPackageSmoke"))||!FParse::Value(FCommandLine::Get(),TEXT("GenesisKestrelProbe="),Mode)||(Mode!=TEXT("AtmosphereCanopy")&&Mode!=TEXT("LivingThermalCues")))return false;
+    // The woodland preparation is asynchronous and belongs to the menu.
+    // Closing while it is still preparing cancels its ticket. Wait for the
+    // actual journey receipt and use its ordinary Return to the world action.
+    if(!Menu||Menu->Page!=EFieldPage::Receipt)return false;
+    const int32 I=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("Return to the world")&&bool(R.Execute);});
+    if(I==INDEX_NONE)return false;Menu->Choose(I);return true;
+}
 bool AWayfinderHUD::ProbeGliderSettings()
 {
     if(!Session||!Session->Solo()||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("GenesisPackageSmoke")))return false;
