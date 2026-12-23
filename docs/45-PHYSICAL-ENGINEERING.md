@@ -51,6 +51,10 @@ Start functioning DC source/generator, wires, switch, resistive loads/lamp, stor
 
 Controls are separate typed signal links, not transported electrical energy: manual switches, float/level, flow/pressure, speed, voltage/current sensors, threshold, relays/contactors, timers/simple logic, speed/level feedback/governor, actuators/pump/gate control, supply/irrigation/load automation. Stable bounded update, hysteresis/failsafe invalid signal and feedback stability; begin useful simple loops, progressive programmable controls only when warranted.
 
+## Audio, actuation and musical machines · 22 December 2026
+
+Apply [the audio port rules](Ingenuity/Audio/Systems.md) to signal, speaker, control and supply leads. Preview direction, load, return and available headroom at every candidate. Settle powered devices once through the engineering model. Listener volume cannot supply or save work. [The musical mechanism trials](Cadence/Machines.md) cover a pinned cylinder, governor, bellows and solenoids. Compare solved strikes with commanded events during a stall. Account for stored energy and resume from the last crossing after reload.
+
 ## Environment and useful applications
 
 Wind rotor/mill/turbines with actual shared Core wind sample, orientation, swept area, blade characteristics and rated operating region, incident velocity/drag, gusts, inertia, mechanical/electrical load, brake/governing, input energy and losses. Do not duplicate weather or imply power from decorative animation.

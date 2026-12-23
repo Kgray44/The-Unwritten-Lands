@@ -42,6 +42,10 @@ Native sockets and modular gear; optional backpack, belt, handheld instrument an
 
 A local companion can see the same believable movement, gear and gestures. Validate replicated animation/appearance state, joins/rejoins when supported and cancellation/disconnect cleanup. Future synchronized sitting, shared photos, two-person carrying, hand-holding and hugs are voluntary; explicit mutual acceptance for paired interactions, safe separation, cancel at any time and no mandatory romance. Do not block ordinary walking on future co-op features. Verify standalone, local pair, separate-process/LAN/internet separately. Never claim online-ready from PIE.
 
+### Musical presence · E07 and E08
+
+For [Cadence](Cadence/Performance.md#the-body-is-part-of-the-performance), solve hands against the moving instrument and feet against the supporting deck or ground. Preserve gait in the strap and case. Schedule visible contact to the musical timeline. Include seated listeners, optional consensual dance, interruption and first-person hand clearance. Check the same phrase in both cameras and through a helm handoff.
+
 ## Verification and performance
 
 Every milestone: native compile and actual PIE route, baseline vs changed movement, view toggles, camera collision, falling/grounding, input and accessibility controls, no regression in ordinary Windward walk, package smoke via Core. Character tests isolated first; paired PIE when admitted; remote player mesh visibility, no duplicate footsteps, no movement corrections beyond baseline tolerance. Use deterministic inputs and record measurements, configuration, exact source and assets, screenshot/video paths (local), animation defects and rollback. Visual review in motion across Five Faces, close/medium/distant and first/third person. Profile animation game-thread cost, mesh draws, GPU, VRAM, cloth/hair/IK cost at matched settings and two players, with no contaminated performance claim. Explicitly mark PASS/FAIL/NOT RUN and human acceptance. If a feature is expensive or unstable, retain a simpler working version. Deliver E01 first and proceed in small slices; never wait for the full roadmap.

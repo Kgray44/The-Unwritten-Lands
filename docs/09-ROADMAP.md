@@ -52,6 +52,10 @@ The [Living Lens](27-LIVING-LENS.md) coordinates streaming, view relevance, pred
 ## First gameplay expansion (historical initial priority, 2026-12-17)
 Start [The Art of Discovery](30-ART-OF-DISCOVERY.md) now, with [Field Camera FC01–FC10](31-FIELD-CAMERA.md) and [Free Gaze FG01–FG10](32-FREE-GAZE.md) in parallel. The initial decision placed physical photography before full inventory, wardrobe/creator, wildlife, construction and engineering; the later First Expedition authorizes these new scoped systems to start now in parallel. Preserve existing quick photo and world progress. The release labels below are flexible, not gates.
 
+## Music and audio engineering · 22 December 2026
+
+[Cadence](Cadence/README.md) starts with a guitar and violin duet, then expands to six songs, six instruments, mixed assistance, original compositions, MIDI Studio and constructed instruments. [Songs Around the Fire](Cadence/Field-Tests.md) is the first complete outing. In parallel, [Ingenuity Audio Engineering](Ingenuity/Audio/README.md) starts with a powered cabinet. Bring the two routes together on a player-built stage. Track CD01–16 and AE01–09 separately. Both are design scope.
+
 ## Incremental releases
 0.0.1 First Footsteps: generated region, movement, two views, first ocean, optional network test.
 0.0.2 Living Landscapes: additional biomes, improved terrain/shorelines, authoring preview.

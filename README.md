@@ -200,6 +200,8 @@ The owner has authorized the following new independent implementation tracks **n
 | [The Living Wilds](docs/39-LIVING-WILDS.md) | Ambient birds/fish and larger realistic animals, habitat and ecology |
 | [Project Homestead](docs/40-HOMESTEAD.md) | Campsites, building, furnishing, persistent homes and docks |
 | [Project Ingenuity](docs/41-INGENUITY.md) | Hydraulics, mechanical/electrical systems, energy conversion and player-built machines |
+| [Project Cadence](docs/Cadence/README.md) | Planned playable music, automatic duets, expressive performance, Studio MIDI, composition and musical machines. [Songs Around the Fire](docs/Cadence/Field-Tests.md) is the first target. |
+| [Ingenuity · Audio Engineering](docs/Ingenuity/Audio/README.md) | Planned pickup, amplifier, effects, loudspeaker design, recording and sound systems. [The listening bench](docs/Ingenuity/Audio/Bench.md) tests a powered cabinet. |
 | [Project Driftwood](docs/42-DRIFTWOOD.md) | Physics-based canoe, boarding/paddling, future verified sailing and marine exploration |
 
 The milestone is exploring newly beautiful places, recording a discovery, observing wildlife, customizing an explorer, building a campsite or home, operating an actual functioning device and paddling a canoe. Deliver each qualified slice independently, without a global completion gate or mandatory grind. All existing specialist missions remain active and extend to their new consumers. See [actual status](docs/STATUS.md) for implementation evidence; existing play instructions below are not a claim that future features are installed.

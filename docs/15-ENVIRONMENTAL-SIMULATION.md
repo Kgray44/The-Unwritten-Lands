@@ -39,6 +39,10 @@ Use an editable Data Asset for defaults and response curves. Keep scenario overr
 - **Sea.** Let wind influence short ripples and whitecaps before large swells. Blend profile changes without phase jumps. Use the water system for wave height, current and buoyancy queries. Wind speed alone does not define currents.
 - **Sound and visibility.** Blend sheltered and exposed audio using listener location. Keep cloud lighting, precipitation, fog and spray consistent with the same event. Camera switching must preserve weather phase.
 
+## Wind and water as performers
+
+[Cadence environmental instruments](Cadence/Machines.md#music-made-by-the-landscape) use the same timed wind, exposure, rain and flow as nearby trees and machinery. Compare an exposed harp with a sheltered one. Drive from local crosswind and retain decay through calm. Publish one positioned source for Resonance. A muted listener changes no excitation, water exchange or mechanical work.
+
 ## Authority and cost
 
 Replicate compact event parameters, profile identity, authoritative time and any persistent gameplay state needed on join. Reconstruct cosmetic motion locally. A late joiner needs current accumulated wetness or sufficient history to reproduce it. Gameplay reads authoritative samples regardless of graphics preset. Persist the weather epoch or elapsed simulation time with an explicit pause and reload policy. Avoid a network update per leaf or per frame.

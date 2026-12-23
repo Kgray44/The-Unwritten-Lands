@@ -2,7 +2,7 @@
 
 **Reviewed 22 December 2026** · [GitHub baseline 9ab66fb1](https://github.com/Kgray44/The-Unwritten-Lands/commit/9ab66fb1a58a67a515265eebaae1be8833cb5d92) · [Game revision ce02ae559](https://github.com/Kgray44/The-Unwritten-Lands/commit/ce02ae5592b303178172d13d325e3f020dd7ea56) · **Windows 180 published** · [How to play](../README.md) · [Delivery log](STATUS.md)
 
-**78 entries** · 18 playable · 27 partial · 1 integrated preview awaiting a playtest · 24 local tests, prototypes or private previews · 6 designs · 2 ongoing responsibilities
+**80 entries** · 18 playable · 27 partial · 1 integrated preview awaiting a playtest · 24 local tests, prototypes or private previews · 8 designs · 2 ongoing responsibilities
 
 Windward supports a solo outing with photography, outfit changes, camp building, wiring and paddling. The next question is what survives a restart. [Windows 177](STATUS.md#windows-177) restored a waymark and took a new photograph. That test leaves the camp, machinery and cargo to be checked separately.
 
@@ -66,6 +66,7 @@ These seven assignments contribute to Verdant. Their numbers identify workstream
 | Project | Status | Phases | Roughly done | Evidence and next check |
 | --- | --- | ---: | ---: | --- |
 | [Embodiment](20-EMBODIMENT.md) | Playable | 8 · E01–08 | 55% | Wren walks, gestures and carries equipment. Check foot planting on banks, hand contact on the canoe and cape motion during turns. |
+| [Cadence · playable music](Cadence/README.md) | Design | 16 · CD01–16 | 0% | [Songs Around the Fire](Cadence/Field-Tests.md) starts with a guitar solo. Join on violin mid-phrase, then leave without restarting the tune. |
 | [Identity and Wardrobe](38-IDENTITY-WARDROBE.md) | Playable | 7 · IW01–07 | 55% | Live fitting, camera rotation and Apply Look work. Check every clothing layer after changing proportions, saving and restarting. |
 | [The Art of Discovery](30-ART-OF-DISCOVERY.md) | Playable | 2 tracks | 60% | [PhotoWalk](STATUS.md#094--following-the-creek-by-ear) combined independent look, walking, focus, capture and field-of-view recovery in PIE. Repeat after a seated view change with a controller and check the original framing returns. |
 | [Free Gaze](32-FREE-GAZE.md) | Playable | 10 · FG01–10 | 65% | Both perspectives and independent look are available. Repeat a moving switch under branches and at a wall, then raise and lower the camera. |
@@ -82,6 +83,7 @@ These seven assignments contribute to Verdant. Their numbers identify workstream
 | --- | --- | ---: | ---: | --- |
 | [Homestead](40-HOMESTEAD.md) | Playable | 8 · HS01–08 | 40% | Solo placement and use are available. Reopen a furnished shelter, remove a support and verify structural rules, permissions and recovery. |
 | [Ingenuity](41-INGENUITY.md) | Playable | 9 · IN01–09 | 40% | [Ground rigs, wiring and the winch](ENGINEERING-ON-FOOT.md) work within a visit. Restore the same working assembly and its connections after reload. |
+| [Ingenuity · Audio Engineering](Ingenuity/Audio/README.md) | Design | 9 · AE01–09 | 0% | [Trace a chord](Ingenuity/Audio/Bench.md) from pickup to powered cabinet. Unplug the input and cut the supply independently. Verify what remains audible. |
 | [Physical engineering](45-PHYSICAL-ENGINEERING.md) | Partial | 8 tests · A–H | 35% | Gears, chains, belts and branching cables cover parts of the tests. Drive a lamp from a measured finite water supply and account for the losses. |
 | [Tether · field winch](62-TETHER.md) | Playable | 12 · T00–10 + T01R | 40% | [Field pulls](STATUS.md#field-winch-travel), braking, lowering and refits exist. Repeat a climb with two gear sets and isolate the effect of powered assistance before testing moving loads. |
 | [Driftwood · canoe and sailing](42-DRIFTWOOD.md) | Playable canoe | 8 · DW01–08 | 45% | [Solo boarding and strokes](STATUS.md#cedar-canoe-in-solo-windward) exist. Prove a packaged paddle out and back, then docking, persistent position and two paddlers. |

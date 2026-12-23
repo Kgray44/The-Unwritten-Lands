@@ -12,6 +12,10 @@ Give the player an accessible original workshop with a finite elevated reservoir
 
 Ingenuity owns the reusable mechanics for [Project Tether](62-TETHER.md). Begin [component-derived refitting](63-TETHER-ROPE.md#first-refit) and expose existing span and mesh behavior independently of Forge. Support stock and rebuilt tools through the same computation. Provide a matched-load bench route to demonstrate the tradeoff now. Next extend the drive and rigging to free 3D endpoints, braking, payout, reaction and work through [guide 63](63-TETHER-ROPE.md). Keep existing workshop and hoist checks. Deliver a narrow dependency to Core and Tether at each step. See the [Ingenuity addendum](68-TETHER-ADDENDA.md#project-ingenuity).
 
+## Audio Engineering · dedicated subproject · 22 December 2026
+
+[Audio Engineering](Ingenuity/Audio/README.md) extends the device graph with pickups, microphones, signal processing, amplifiers, synthesis, recorders and speaker systems. Its nine phases start at [the listening bench](Ingenuity/Audio/Bench.md). Keep measurement and control, audio-rate signals and physical work distinct. [Cadence](Cadence/README.md) owns performance and scores. A mechanical instrument sounds from actual drive and contact. Share existing ports, placement, solver and save authority. The original IN01–09 remain the parent sequence.
+
 ## Integration
 
 Own `Source/UnwrittenLands/Engineering/`, corresponding isolated tests and original assets. Request a shared hook through Core. Use the `ingenuity` role on the existing Unreal lease.
