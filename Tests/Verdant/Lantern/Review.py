@@ -30,7 +30,7 @@ def review(source,out):
         raise ValueError('Private evidence directory required')
     if raw['status']!='PASS' or len(raw['evidence']['sites'])!=12:
         raise ValueError('Exact native identity gate required')
-    control,twin=inputs(raw,'Control',13),inputs(raw,'Twin',14)
+    control,twin=inputs(raw,'Control',13),inputs(raw,'Twin',18)
     out.mkdir(parents=True,exist_ok=True);rows=[]
     for i,name in enumerate(SITES):
         with Image.open(control[i]) as c,Image.open(twin[i]) as t:
@@ -45,7 +45,18 @@ def review(source,out):
             pair.paste(c.resize((640,360),Image.Resampling.LANCZOS),(0,40));pair.paste(t.resize((640,360),Image.Resampling.LANCZOS),(640,40))
             filename=f'{i+1:02d}-{name.replace("/","-")}.png';pair.save(out/filename)
             rows.append({'site':name,'pair':filename,'source':str(control[i]),'twin':str(twin[i]),'mean_luminance':luminance,'mean_absolute_rgb_difference':diff})
-    result={'build':raw['id'],'source_revision':raw['sha'],'receipt_sha256':digest(source),'pairs':rows,'reentry':str(twin[-1]),'status':'VISUAL REVIEW REQUIRED: inspect individual matched originals and actual gameplay motion.'}
+    # Four actual authored-model views at the stationary camera. Pixel
+    # changes are an observable scene-level witness, not a claim of isolated
+    # GPU bone motion; inspect crown previews and wind provider data together.
+    with Image.open(twin[13]) as c0,Image.open(twin[14]) as c1,Image.open(twin[15]) as b0,Image.open(twin[16]) as b1:
+        a,b,c,d=[x.convert('RGB') for x in (c0,c1,b0,b1)]
+        wind={'calm_mean_abs_rgb':ImageStat.Stat(ImageChops.difference(a,b)).mean,'breeze_mean_abs_rgb':ImageStat.Stat(ImageChops.difference(c,d)).mean,'calm_to_breeze_mean_abs_rgb':ImageStat.Stat(ImageChops.difference(a,c)).mean,'captures':[str(p) for p in twin[13:17]]}
+        if digest(twin[15])==digest(twin[16]):raise ValueError('Breeze frames identical; no observable scene motion')
+        sheet=Image.new('RGB',(1280,760),(27,28,29));draw=ImageDraw.Draw(sheet)
+        for i,(img,label) in enumerate(zip((a,b,c,d),('Calm A','Calm B','Breeze A','Breeze B'))):
+            x=(i%2)*640;y=(i//2)*380;draw.text((x+10,y+3),label,fill='white');sheet.paste(img.resize((640,360),Image.Resampling.LANCZOS),(x,y+20))
+        sheet.save(out/'Wind-witness.png');wind['sheet']='Wind-witness.png'
+    result={'wind_motion_screening':wind,'build':raw['id'],'source_revision':raw['sha'],'receipt_sha256':digest(source),'pairs':rows,'reentry':str(twin[-1]),'status':'VISUAL REVIEW REQUIRED: inspect individual matched originals and actual gameplay motion.'}
     (out/'index.json').write_text(json.dumps(result,indent=2));return result
 
 if __name__=='__main__':

@@ -194,6 +194,11 @@ FTransform Fit(const FTransform& Original,const FBox& Old,const FBox& Art,bool T
     Result.SetLocation(Original.TransformPosition(SourceHeel)-Result.TransformVector(ArtHeel));
     return Result;
 }
+double DynamicWindAmplitude(UWorld* World)
+{
+    if (auto* Dynamic=DynamicWind(World)) return Dynamic->GetBlendedWindAmplitude();
+    return -1.;
+}
 void ApplyWind(UWorld* World,const FVector2D& Wind,double ReferenceSpeed)
 {
     if (auto* Dynamic=DynamicWind(World))
@@ -202,7 +207,7 @@ void ApplyWind(UWorld* World,const FVector2D& Wind,double ReferenceSpeed)
         Parameters.WindDirection=FVector(Wind.X,Wind.Y,0).GetSafeNormal();
         if (Parameters.WindDirection.IsNearlyZero()) Parameters.WindDirection=FVector::ForwardVector;
         Parameters.WindSpeed=float(Wind.Size());
-        Parameters.WindAmplitude=1.f;
+        Parameters.WindAmplitude=Wind.IsNearlyZero()?0.f:1.f;
         Dynamic->UpdateWindParameters(Parameters);
     }
     // The actual BlackAlder SimpleWind material reads this source collection.

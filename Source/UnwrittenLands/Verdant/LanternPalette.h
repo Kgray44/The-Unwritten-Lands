@@ -16,5 +16,6 @@ UStaticMesh* StaticYoung(double StockHeightCm,uint64 Key);
 FTransform Fit(const FTransform& Original,const FBox& OriginalBounds,const FBox& ArtworkBounds,bool Tree);
 void Record(const FString& Role,const FString& Asset,const TArray<FTransform>& Poses);
 bool ConfigureFloor(UMaterialInstanceDynamic* Ground);
+double DynamicWindAmplitude(UWorld* World);
 void ApplyWind(UWorld* World,const FVector2D& Wind,double ReferenceSpeed);
 }

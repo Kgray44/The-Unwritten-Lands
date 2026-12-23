@@ -22,10 +22,14 @@ def route(twin):
     # Genuine walking at the final valid site with a capture-free interval.
     commands.extend(('2158:Genesis.BookRoute LanternMotionStart','2160:Input.+key W','2215:Genesis.BookRoute LanternMotionWalk','2216:Input.+key LeftShift','2265:Genesis.BookRoute LanternMotionRun','2266:Input.-key LeftShift','2267:Input.-key W','2390:Genesis.BookRoute LanternMotionLook','2420:Shot'))
     if twin:
-        commands.extend(('2460:Genesis.BookRoute LanternOpen','2480:Genesis.BookRoute LanternReturn',
-                         '2500:Genesis.BookRoute LanternLeave','2940:Genesis.BookRoute LanternValleys',
-                         '3060:Genesis.BookRoute LanternTwin','3240:Genesis.BookRoute LanternResume',
-                         '3640:Genesis.BookRoute LanternSiteSpawn','3695:Shot'))
+        commands.extend(('2450:Genesis.BookRoute LanternWindTree','2455:Genesis.BookRoute LanternWindCalmSet',
+                         '2540:Genesis.BookRoute LanternWindCalmRead','2545:Shot','2575:Shot',
+                         '2580:Genesis.BookRoute LanternWindBreezeSet','2690:Genesis.BookRoute LanternWindBreezeRead',
+                         '2695:Shot','2725:Shot','2730:Genesis.BookRoute LanternWindRestore',
+                         '2760:Genesis.BookRoute LanternOpen','2780:Genesis.BookRoute LanternReturn',
+                         '2800:Genesis.BookRoute LanternLeave','3240:Genesis.BookRoute LanternValleys',
+                         '3360:Genesis.BookRoute LanternTwin','3540:Genesis.BookRoute LanternResume',
+                         '3940:Genesis.BookRoute LanternSiteSpawn','3995:Shot'))
     return ','.join(commands)
 
 def save_snapshot(profile):
@@ -72,6 +76,18 @@ def inspect(control,twin):
     authored=natural(t); assert authored==natural(reentry)
     evidence['authored_default_tree_height']={'scale':1,'count':authored[0],'min_m':authored[1],'mean_m':authored[2],'max_m':authored[3]}
     evidence['highwood_stature']={'tops':tops,'canonical_base_bodies':base,'mean_height_m':mean,'max_height_m':peak,'upper_collision':'Additional Highwood upper-stem query shafts; unchanged canonical base IDs and ground roots.'}
+    witness=re.findall(r'LANTERN_TREE_WITNESS kind=(\w+) asset=(\S+) root=([-.,\d]+) ground=([-+.\d]+) scale=([.\d]+) height_m=([.\d]+) provider=DynamicWindData',t)
+    assert [w[0] for w in witness]==['native','giant'],witness
+    for kind,asset,root,ground,scale,height in witness:
+        assert abs(float(root.split(',')[2])-float(ground))<=50 and (float(scale)==1. if kind=='native' else .72<=float(scale)<=1.65),witness
+        assert 16.0<=float(height)<=26.9 if kind=='native' else 28.99<=float(height)<=33.01,witness
+    provider=single(r'LANTERN_WIND_PROVIDER mature_spruce=(\d+) gpu_only=1',t);assert int(provider)>0
+    wind=re.findall(r'LANTERN_WIND state=(\w+) speed=([.\d]+) amplitude=([.\d]+) camera=([-.,\d]+)',t)
+    assert [w[0] for w in wind]==['calm','breeze'] and float(wind[0][1])<.01 and float(wind[1][1])>1. and wind[0][3]==wind[1][3],wind
+    assert 0<=float(wind[0][2])<float(wind[1][2]),wind
+    evidence['measured_tree_witnesses']=witness
+    evidence['dynamic_wind_provider']={'mature_spruce_instances':int(provider),'gpu_only':True,'calm_breeze':wind,'visual_motion_review_required':True}
+
 
     assert 'LANTERN_FLOOR scan=wjvpaff cliff=xibjbg3' in t and 'LANTERN_FLOOR' not in c
     assert 'LANTERN_DRAW' in t and 'LANTERN_DRAW' not in c

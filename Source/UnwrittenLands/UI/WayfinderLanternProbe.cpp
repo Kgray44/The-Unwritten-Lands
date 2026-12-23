@@ -3,6 +3,10 @@
 #include "WayfinderMenu.h"
 #include "../Verdant/Biosphere/Woodland.h"
 #include "../Verdant/LanternRules.h"
+#include "../Verdant/LanternPalette.h"
+#include "Components/InstancedSkinnedMeshComponent.h"
+#include "Animation/TransformProviderData.h"
+#include "Engine/SkeletalMesh.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -25,7 +29,8 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
     auto* PC=Session->PC.Get();
     if (Command==TEXT("LanternOpen")) { if (!Menu) OpenFieldMenu(); return Menu.IsValid(); }
     const bool Motion=Command.StartsWith(TEXT("LanternMotion"));
-    if (!Command.StartsWith(TEXT("LanternSite")) && !Motion)
+    const bool WindProbe=Command.StartsWith(TEXT("LanternWind"));
+    if (!Command.StartsWith(TEXT("LanternSite")) && !Motion && !WindProbe)
     {
         const TCHAR* Label=Command==TEXT("LanternValleys") ? TEXT("Explore Verdant Valleys") :
             Command==TEXT("LanternTwin") ? TEXT("Wildwood \u2014 Lantern Hollow") : Command==TEXT("LanternControl") ? TEXT("Wildwood") :
@@ -48,6 +53,74 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
         const FVector P=Walker->GetActorLocation();
         UE_LOG(LogTemp,Display,TEXT("LANTERN_MOTION phase=%s xyz=%.3f,%.3f,%.3f speed=%.3f yaw=%.3f"),*Phase,P.X,P.Y,P.Z,Walker->GetVelocity().Size2D(),PC->GetControlRotation().Yaw);
         return true;
+    }
+    if (WindProbe)
+    {
+        if (!Island->LanternComparison || !Island->HasAuthority()) return false;
+        if (Command==TEXT("LanternWindTree"))
+        {
+            TArray<UInstancedSkinnedMeshComponent*> Groups; Island->GetComponents(Groups);
+            const auto* Capsule=Walker->GetCapsuleComponent(); FCollisionQueryParams Q; Q.AddIgnoredActor(Walker);
+            const auto Shape=FCollisionShape::MakeCapsule(Capsule->GetScaledCapsuleRadius(),Capsule->GetScaledCapsuleHalfHeight());
+            struct FWitness { FString Asset; FVector Root, View; double Height=0.,Scale=0.,Floor=0.,Score=1.e30; };
+            FWitness Native,Giant; int32 WholeCount=0;
+            for (auto* Group:Groups)
+            {
+                if (!Group || !Group->ComponentHasTag(TEXT("LanternVisual")) || !Group->IsRegistered() || !Group->IsVisible()) continue;
+                const auto* Mesh=Group->GetSkinnedAsset(); const auto* Provider=Group->GetTransformProvider();
+                if (!Mesh || !Provider || Provider->GetClass()->GetPathName()!=TEXT("/Script/DynamicWind.DynamicWindData") || !Provider->IsGpuOnly()) continue;
+                if (!Mesh->GetPathName().Contains(TEXT("Tree_Norway_Spruce_01_")) || Mesh->GetPathName().Contains(TEXT("_D."))) continue;
+                WholeCount+=Group->GetInstanceCount();
+                for (int32 I=0;I<Group->GetInstanceCount();++I)
+                {
+                    FTransform T; if (!Group->GetInstanceTransform(Group->GetInstanceId(I),T,true)) return false;
+                    const FVector Root=T.GetLocation(), Scale=T.GetScale3D();
+                    if (!Scale.Equals(FVector(Scale.X),.0001)) return false;
+                    const double Height=Mesh->GetBounds().GetBox().GetSize().Z*Scale.Z;
+                    const bool Default=FMath::Abs(Scale.Z-1.)<.0001;
+                    if (!Default && (Height<2899. || Height>3301.)) continue;
+                    double Floor; if (!Island->FloorAt(Root,Floor) || FMath::Abs(Floor-Root.Z)>50.) continue;
+                    auto& W=Default?Native:Giant;
+                    const double Score=FVector::DistSquared(Root,Walker->GetActorLocation());
+                    if (Score>=W.Score) continue;
+                    for (const FVector& Dir:{FVector(1,0,0),FVector(-1,0,0),FVector(0,1,0),FVector(0,-1,0)})
+                    {
+                        FVector View=Root+Dir*1300.; double Foot;
+                        if (!Island->FloorAt(View,Foot)) continue;
+                        View.Z=Foot+Capsule->GetScaledCapsuleHalfHeight()+4.;
+                        const auto E=Island->SampleEnvironment(View);
+                        if (!E.bValid || E.Water.Valid || GetWorld()->OverlapBlockingTestByChannel(View,FQuat::Identity,ECC_Pawn,Shape,Q)) continue;
+                        W={Mesh->GetPathName(),Root,View,Height,Scale.Z,Floor,Score};break;
+                    }
+                }
+            }
+            if (!WholeCount || Native.Asset.IsEmpty() || Giant.Asset.IsEmpty()) return false;
+            for (const auto* W:{&Native,&Giant})
+                UE_LOG(LogTemp,Display,TEXT("LANTERN_TREE_WITNESS kind=%s asset=%s root=%.3f,%.3f,%.3f ground=%.3f scale=%.5f height_m=%.4f provider=DynamicWindData"),W==&Native?TEXT("native"):TEXT("giant"),*W->Asset,W->Root.X,W->Root.Y,W->Root.Z,W->Floor,W->Scale,W->Height*.01);
+            const FRotator View=(Native.Root+FVector(0,0,Native.Height*.45)-Native.View).Rotation();
+            if (!Walker->TeleportTo(Native.View,FRotator(0,View.Yaw,0))) return false;
+            Walker->GetCharacterMovement()->StopMovementImmediately(); PC->SetControlRotation(View);
+            UE_LOG(LogTemp,Display,TEXT("LANTERN_WIND_PROVIDER mature_spruce=%d gpu_only=1"),WholeCount);
+            return true;
+        }
+        if (Command==TEXT("LanternWindCalmSet"))
+        {
+            if (LanternProbePreviousWind.IsSet()) return false;
+            LanternProbePreviousWind=Island->WindVelocity;
+            Island->ApplyLocalWindEdit([&]{Island->WindVelocity=FVector2D::ZeroVector;}); return true;
+        }
+        if (!LanternProbePreviousWind.IsSet()) return false;
+        if (Command==TEXT("LanternWindBreezeSet")) { Island->ApplyLocalWindEdit([&]{Island->WindVelocity=FVector2D(6.,2.);}); return true; }
+        if (Command==TEXT("LanternWindRestore"))
+        {
+            Island->ApplyLocalWindEdit([&]{Island->WindVelocity=LanternProbePreviousWind.GetValue();}); LanternProbePreviousWind.Reset(); return true;
+        }
+        const bool Calm=Command==TEXT("LanternWindCalmRead");
+        if (!Calm && Command!=TEXT("LanternWindBreezeRead")) return false;
+        const double Speed=Island->WindAt(GetWorld()->GetTimeSeconds()).Size(), Amp=Verdant::Lantern::DynamicWindAmplitude(GetWorld());
+        const FVector P=Walker->GetActorLocation(); const FRotator R=PC->GetControlRotation();
+        UE_LOG(LogTemp,Display,TEXT("LANTERN_WIND state=%s speed=%.5f amplitude=%.5f camera=%.3f,%.3f,%.3f,%.3f,%.3f"),Calm?TEXT("calm"):TEXT("breeze"),Speed,Amp,P.X,P.Y,P.Z,R.Pitch,R.Yaw);
+        return Amp>=0. && (Calm?Speed<.01:Speed>1.);
     }
     const FString Name=Command.RightChop(11);
     FVector Best=Walker->GetActorLocation(); double BestScore=-1.e30; bool Found=Name==TEXT("Spawn") || Name==TEXT("Ground");
