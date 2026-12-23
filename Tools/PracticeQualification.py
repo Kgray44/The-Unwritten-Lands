@@ -56,7 +56,32 @@ def natural_landing_verified(data):
     return natural_landing_evidence(data) is not None
 
 
-def phase(job, profile, name, arg, token, attempt, engine=P, *, fps=60, resolution=(1280,720)):
+# A native glider safety fold on a >250 ms real frame invalidates an
+# otherwise uncontaminated physical measurement. Retry only these documented
+# causal failure modes, never a general product failure or an incomplete log.
+HITCH_FAILURES={
+    "KestrelCruise":"sustained glide did not outperform matched folded descent",
+    "KestrelFlare":"native manual flare not witnessed",
+    "KestrelFlight":"wing never loaded or no physical lift",
+}
+MAX_HITCH_RETRIES=2
+
+
+def frame_hitch_retryable(name,data,exact,code):
+    expected=HITCH_FAILURES.get(name)
+    if not expected or not exact or code!=0 or "LogExit: Exiting." not in data or any(t in data for t in ("Fatal error","GENESIS_SMOKE YIELD")):
+        return False
+    fold=False
+    for line in data.splitlines():
+        if "LogTemp: Display: KESTREL_FOLD unsafe frame delta=" in line:
+            m=re.search(r"KESTREL_FOLD unsafe frame delta=(\d+\.\d+)\s*$",line)
+            fold=fold or bool(m and float(m.group(1))>.25)
+        if "LogTemp: Display: KESTREL_NATIVE_PROBE FAIL " in line:
+            return fold and ("KESTREL_NATIVE_PROBE FAIL "+expected) in line
+    return False
+
+
+def phase(job, profile, name, arg, token, attempt, engine=P, *, fps=60, resolution=(1280,720), editor_project=None):
     """Run one actual native feature probe; fail closed on interruption."""
     if type(fps) is not int or fps not in (30,60,120,165):raise ValueError("Unsupported native frame-rate cap")
     if resolution not in ((1280,720),(640,360)):raise ValueError("Unsupported isolated native resolution")
@@ -65,17 +90,23 @@ def phase(job, profile, name, arg, token, attempt, engine=P, *, fps=60, resoluti
     out_path=engine.LOG/f"{tag}.process.log"
     signal=engine.LOG/f"{tag}.yield"
     exe=engine.SLOTS/str(job['id'])/"Windows/UnwrittenLands.exe"
+    launch=[exe]
+    if editor_project is not None:
+        if editor_project!=engine.SRC/"UnwrittenLands.uproject" or not editor_project.is_file():
+            raise RuntimeError("Exact private editor project required")
+        launch=[engine.UE/"Engine/Binaries/Win64/UnrealEditor.exe",editor_project,job["map"],
+                "-game","-NoLiveCoding","-NoAutoRecompile","-NoP4","-NoRestoreOpenAssets"]
     if (profile.parent!=engine.ROOT/"Tests" or not profile.name.startswith("WayfinderTest-")
             or profile.resolve()!=profile or any(x.exists() for x in (log,out_path,signal))):
         raise RuntimeError("Private fresh probe evidence required")
     env={**os.environ,"UNWRITTEN_REVIEW_ROOT":str(engine.ROOT),"UNWRITTEN_SMOKE_SIGNAL":str(signal)}
-    args=[exe,"-unattended","-RenderOffscreen","-NoSound","-nosplash","-SaveToUserDir","-WaymarkTest","-WayfinderSkipFront","-GenesisPackageSmoke",f"-ResX={resolution[0]}",f"-ResY={resolution[1]}","-Windowed",f"-ExecCmds=t.MaxFPS {fps}",f"-UserDir={profile}",f"-abslog={log}",arg]
+    args=[*launch,"-unattended","-RenderOffscreen","-NoSound","-nosplash","-SaveToUserDir","-WaymarkTest","-WayfinderSkipFront","-GenesisPackageSmoke",f"-ResX={resolution[0]}",f"-ResY={resolution[1]}","-Windowed",f"-ExecCmds=t.MaxFPS {fps}",f"-UserDir={profile}",f"-abslog={log}",arg]
     started=time.monotonic()
     with out_path.open("xb") as out:
         child=engine.start_phase(args,out,env=env)
         def renewal():
             engine.preflight()
-            if time.monotonic()-started>(240 if name in ("KestrelLivingSoar","KestrelLivingSustain","KestrelLivingThermal","KestrelLivingThermalOrbit","KestrelLivingExpedition","KestrelLivingExpeditionLeft","KestrelAtmosphereCanopy","KestrelLivingThermalCues") else 150):raise TimeoutError("Native probe exceeded bounded deadline")
+            if time.monotonic()-started>(240 if name in ("KestrelLivingSoar","KestrelLivingSustain","KestrelLivingThermal","KestrelLivingThermalOrbit","KestrelLivingExpedition","KestrelLivingExpeditionLeft","KestrelAtmosphereCanopy","KestrelLivingThermalCues","KestrelLivingSwoop","KestrelLivingHighDive","KestrelLivingStallStraight","KestrelLivingStallBank") else 150):raise TimeoutError("Native probe exceeded bounded deadline")
         try:code,overlap=wait_for_phase(child,lambda:engine.playing(review_pid=child.pid),lambda:signal.touch(exist_ok=False),renewal)
         except Exception:
             # Only the admitted child, never another game process or a user lease.
@@ -87,8 +118,16 @@ def phase(job, profile, name, arg, token, attempt, engine=P, *, fps=60, resoluti
     data=log.read_text(errors="replace") if log.is_file() else ""
     elapsed=round(time.monotonic()-started,3)
     if code==75 or overlap:return {"name":name,"status":"yielded","profile":str(profile),"log":str(log),"duration_seconds":elapsed}
-    ok=(code==0 and engine.matches_build(data,job) and token in data and "LogExit: Exiting." in data and "Fatal error" not in data and "GENESIS_SMOKE YIELD" not in data)
-    evidence={"duration_seconds":elapsed}
+    exact=engine.matches_build(data,job)
+    ok=(code==0 and exact and token in data and "LogExit: Exiting." in data and "Fatal error" not in data and "GENESIS_SMOKE YIELD" not in data and
+        "KESTREL_NATIVE_PROBE FAIL " not in data and "Ensure condition failed" not in data)
+    evidence={"duration_seconds":elapsed,"runtime":"editor_game" if editor_project is not None else "package"}
+    # Native editor exits 1 for an explicit probe failure; bootstraps may
+    # swallow it. Normalize only the exact, explicit editor failure for this
+    # existing narrowly scoped frame-hitch classifier.
+    hitch_code=0 if editor_project is not None and code==1 and "KESTREL_NATIVE_PROBE FAIL " in data else code
+    if not ok and frame_hitch_retryable(name,data,exact,hitch_code):
+        evidence["retry_reason"]="unsafe_frame_delta"
     if name=="KestrelFlare":
         ok=ok and flare_success(data,arg=="-GenesisKestrelProbe=FlareCalm")
     if name=="KestrelNatural":
