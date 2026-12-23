@@ -10,8 +10,10 @@ struct SwoopRunway {int Checkpoints,LandingFirst,LandingLast;double PostRecovery
 inline constexpr SwoopRunway SwoopCorridor(bool high){
     // Native 259 recovered both dives into actual climbs but overshot dry terrain.
     // Use a lower solid-deck launch with enough measured height to reach 20/40 m/s,
-    // and survey a longer, wider dry corridor. Never reduce the flight or landing gates.
-    return high ? SwoopRunway{60,24,60,-17.,27000.,600.} : SwoopRunway{35,10,35,-3.,8000.,600.};
+    // and survey a longer, wider dry corridor. Native 260 regular swoop passed;
+    // high reached 40m/s with 120m remaining then overran atmospheric coverage.
+    // The 15m lower high deck retains a margin over the 80m pull-up floor.
+    return high ? SwoopRunway{65,24,65,-17.,25500.,600.} : SwoopRunway{35,10,35,-3.,8000.,600.};
 }
 inline double DriftPredictionCm(double distanceM,double crosswindMs){
     if(!std::isfinite(distanceM)||!std::isfinite(crosswindMs)||distanceM<0.)return 0.;
