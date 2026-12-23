@@ -62,7 +62,17 @@ for entry in registry.get_assets_by_path(base,True):
 if changed_files:registry.scan_files_synchronous(changed_files,True)
 opts=u.AssetRegistryDependencyOptions(include_hard_package_references=True,include_soft_package_references=True,include_searchable_names=False,include_soft_management_references=False,include_hard_management_references=False)
 refs=[str(x) for x in registry.get_referencers(u.Name(graph),opts) or [] if str(x)!=graph]
-assert not refs,('Authoring graph still referenced',refs)
+editor_links=[]
+for rel in rows:
+    if not rel.endswith(('.uasset','.umap')):continue
+    pkg='/Game/'+str(Path(rel).relative_to('Content').with_suffix('')).replace('\\','/')
+    if pkg==graph:continue
+    for dep in registry.get_dependencies(u.Name(pkg),opts) or []:
+        dependency=str(dep)
+        if dependency.startswith('/ProceduralVegetationEditor/') or dependency==graph:
+            editor_links.append({'owner':pkg,'dependency':dependency})
+(stage/'editor-dependency-audit.json').write_text(json.dumps({'graph_referencers':refs,'editor_plugin_links':editor_links},indent=2))
+assert not refs and not editor_links,('Authoring graph or editor plugin still referenced',refs,editor_links)
 for row in audit:
     deps=[str(x) for x in registry.get_dependencies(u.Name(row['package']),opts) or []]
     assert graph not in deps,(row['package'],deps)
@@ -78,7 +88,7 @@ if old:
     assert file.is_file() and digest(file)==old['sha256'],file
     previous=[r for r in previous if r['package']!=rel]+[{**old,'reason':'Editor-only ProceduralVegetation authoring graph, zero native package referencers; preserve private backup'}]
 receipt['files']=list(rows.values());receipt['bytes']=sum(r['bytes'] for r in rows.values());receipt['excluded_editor_packages']=previous
-receipt['runtime_mesh_derivation']={'metadata_removed':'ProceduralVegetationLink','audited_assets':len(audit),'retained_dynamic_wind':4,'authoring_graph_referencers':refs}
+receipt['runtime_mesh_derivation']={'metadata_removed':'ProceduralVegetationLink','audited_assets':len(audit),'retained_dynamic_wind':4,'authoring_graph_referencers':refs,'editor_plugin_referencers':editor_links}
 (stage/'runtime-meshes.json').write_text(json.dumps({'assets':audit,'excluded':previous,'graph_referencers':refs},indent=2))
 tmp=receipt_path.with_suffix('.pending');tmp.write_text(json.dumps(receipt,indent=2));tmp.replace(receipt_path)
 u.log(f'LANTERN_RUNTIME_MESHES audited={len(audit)} changed={len(changed_files)} graph_refs={len(refs)} dynamic_wind=4')
