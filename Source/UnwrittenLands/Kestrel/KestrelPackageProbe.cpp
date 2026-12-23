@@ -134,6 +134,7 @@ struct FPracticeFlightProbe
     double CruiseStart=0,AirStart=0,CruiseLast=0,StableSeconds=0,LoadedSeconds=0,BaseRange=0,BaseTime=0,BaseLaunchSpeed=0,FlightLaunchSpeed=0;
     double CourseMaxPitch=0,CourseMaxLift=0,CourseLastLog=0,LastCruiseShot=0;
     int CruiseShots=0;
+    bool CruiseWarmCaptureRequested=false,CruiseWarmCaptureDone=false;double CruiseWarmCaptureAt=0.;
     void ReleaseKey(FKey Key){
         auto* V=PC->GetGameInstance()->GetGameViewportClient();
         const auto D=IPlatformInputDeviceMapper::Get().GetPrimaryInputDeviceForUser(PC->GetLocalPlayer()->GetPlatformUserId());
@@ -306,6 +307,22 @@ struct FPracticeFlightProbe
         auto* M=C->GetCharacterMovement();const double T=C->GetWorld()->GetTimeSeconds();
         if(Stage==20){
             if(!M->IsMovingOnGround()||T-CruiseStart<.25)return true;
+            // Prime the actual screenshot readback/PNG path while grounded. It
+            // is not counted as flight evidence. Both courses still run with
+            // the real frame guard and the full live flight capture criteria.
+            if(!CruiseWarmCaptureDone){
+                const FString WarmPath=FPaths::ProjectSavedDir()/TEXT("KestrelGroundCaptureWarmup.png");
+                if(!CruiseWarmCaptureRequested&&!FScreenshotRequest::IsScreenshotRequested()){
+                    CruiseWarmCaptureAt=FPlatformTime::Seconds();CruiseWarmCaptureRequested=true;
+                    FScreenshotRequest::RequestScreenshot(WarmPath,false,false,false);
+                    UE_LOG(LogTemp,Display,TEXT("KESTREL_CAPTURE_WARM request at ground"));
+                }
+                if(CruiseWarmCaptureRequested&&IFileManager::Get().FileExists(*WarmPath)&&!FScreenshotRequest::IsScreenshotRequested()){
+                    CruiseWarmCaptureDone=true;DeckWarmAt=T;
+                    UE_LOG(LogTemp,Display,TEXT("KESTREL_CAPTURE_WARM complete wall_ms=%.2f frame_ms=%.2f"),(FPlatformTime::Seconds()-CruiseWarmCaptureAt)*1000.,C->GetWorld()->GetDeltaSeconds()*1000.);
+                }else if(CruiseWarmCaptureRequested&&FPlatformTime::Seconds()-CruiseWarmCaptureAt>8.)return End(false,TEXT("ground screenshot warmup incomplete"));
+                return true;
+            }
             if(C->GetWorld()->GetDeltaSeconds()>.08f||DeckWarmAt==0)DeckWarmAt=T;
             if(T-DeckWarmAt<1.5)return true;
             if(CruiseWing&&(!PressThroughViewport(EKeys::LeftMouseButton)||Practice->FieldReadout().Mode!=Kestrel::ReadoutMode::GroundArmed))return End(false,TEXT("cruise mouse arm"));
@@ -376,7 +393,7 @@ struct FPracticeFlightProbe
                 if(Pitch<40.&&V.Size2D()>300.&&V.Z<100.&&V.Z>-650.)StableSeconds+=Dt;
                 if(StableSeconds>=1.5&&!FScreenshotRequest::IsScreenshotRequested()&&!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/TEXT("KestrelNativeCruise.png"))))
                     FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("KestrelNativeCruise.png"),false,false,false);
-                else if(CruiseShots<16&&T-LastCruiseShot>=.55&&!FScreenshotRequest::IsScreenshotRequested()){
+                else if(StableSeconds>=.65&&CruiseShots<16&&T-LastCruiseShot>=.55&&!FScreenshotRequest::IsScreenshotRequested()){
                     const auto Shot=FPaths::ProjectSavedDir()/FString::Printf(TEXT("KestrelCruiseMotion-%03d.png"),CruiseShots);
                     FScreenshotRequest::RequestScreenshot(Shot,false,false,false);
                     UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE_FRAME frame=%d seconds=%.3f range_cm=%.2f pitch=%.2f"),CruiseShots,T-AirStart,Dist,Pitch);
