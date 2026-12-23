@@ -37,6 +37,17 @@ REQUIRED_HISM_MATERIALS = {
     "Content/Foundry/Scans/Roots/pine_roots_2k/Materials/pine_roots_b.uasset",
 }
 REQUIRED |= REQUIRED_HISM_MATERIALS
+GROUND_SOURCE_MASTER="/Game/UnwrittenLands/Verdant/Aesthetica/Mulch/M_Mulch"
+GROUND_SOURCE_INSTANCE="/Game/UnwrittenLands/Verdant/Aesthetica/Mulch/MI_Mulch"
+GROUND_RUNTIME_MASTER="/Game/Foundry/RuntimeTerrain/M_LanternWildwoodGround"
+GROUND_RUNTIME_INSTANCE="/Game/Foundry/RuntimeTerrain/MI_LanternWildwoodGround"
+GROUND_RUNTIME_ROOT="Content/Foundry/RuntimeTerrain/"
+GROUND_REQUIRED={
+    GROUND_RUNTIME_ROOT+"M_LanternWildwoodGround.uasset":("2521440cff9d67da629a5425cad1ed1f23ad2539bdafd5960b0c472485122dba",125815),
+    GROUND_RUNTIME_ROOT+"MI_LanternWildwoodGround.uasset":("8f56bf8896abc38b839464dfcd0a9bc914ccc4da5dbc3dc0e221874084ff2083",11592),
+}
+GROUND_DERIVATION="Exact copied private comparison ground shader with source-authentic scan dry substrate blend only; original semantic/physical overrides unchanged"
+REQUIRED |= set(GROUND_REQUIRED)
 FLOOR = 30 * 1024**3
 
 
@@ -158,6 +169,25 @@ def manifest(receipt: Path) -> list[dict]:
         verified.add(name)
     if not REQUIRED_HISM_MATERIALS.issubset(verified):
         raise ValueError("Private Lantern known fallback materials not all qualified")
+    ground=raw.get("runtime_ground_derivation")
+    if (not isinstance(ground,dict)
+            or ground.get("source_master")!=GROUND_SOURCE_MASTER or ground.get("source_instance")!=GROUND_SOURCE_INSTANCE
+            or ground.get("runtime_master")!=GROUND_RUNTIME_MASTER or ground.get("runtime_instance")!=GROUND_RUNTIME_INSTANCE
+            or not isinstance(ground.get("source_code_sha256"),str) or not re.fullmatch(r"[0-9a-f]{64}",ground["source_code_sha256"])
+            or not isinstance(ground.get("runtime_code_sha256"),str) or not re.fullmatch(r"[0-9a-f]{64}",ground["runtime_code_sha256"])
+            or ground["source_code_sha256"]==ground["runtime_code_sha256"]
+            or ground.get("semantic_overrides_preserved") is not True or ground.get("source_packages_unchanged") is not True
+            or type(ground.get("dependency_packages_checked")) is not int or ground["dependency_packages_checked"]<=0
+            or ground.get("missing_dependencies")!=[]):
+        raise ValueError("Private Lantern exact source-authentic ground derivation witness missing")
+    if {p for p in filemap if p.startswith(GROUND_RUNTIME_ROOT)}!=set(GROUND_REQUIRED):
+        raise ValueError("Private Lantern exactly two reviewed ground packages required")
+    for package,(source_hash,source_bytes) in GROUND_REQUIRED.items():
+        row=filemap[package]
+        if (row.get("derived") is not True or row.get("derivation")!=GROUND_DERIVATION
+                or row.get("source_sha256")!=source_hash or row.get("source_bytes")!=source_bytes
+                or row["sha256"]==source_hash):
+            raise ValueError("Private Lantern exact source ground package provenance mismatch")
     if raw.get("bytes") != sum(row["bytes"] for row in files):
         raise ValueError("Private Lantern receipt byte count mismatch")
     return files
