@@ -43,8 +43,8 @@ class PrivateLanternTests(unittest.TestCase):
               "runtime_hism_material_usage":{"required_usage":"InstancedStaticMeshes","audited_assets":len(self.hism),"materials":self.hism},
               "runtime_ground_derivation":{"source_master":L.GROUND_SOURCE_MASTER,"source_instance":L.GROUND_SOURCE_INSTANCE,
                    "runtime_master":L.GROUND_RUNTIME_MASTER,"runtime_instance":L.GROUND_RUNTIME_INSTANCE,
-                   "source_code_sha256":"3"*64,"runtime_code_sha256":"4"*64,"semantic_overrides_preserved":True,
-                   "source_packages_unchanged":True,"dependency_packages_checked":3,"missing_dependencies":[]},
+                   "source_code_sha256":L.GROUND_SOURCE_CODE_SHA,"runtime_code_sha256":"4"*64,"semantic_overrides_preserved":True,
+                   "source_packages_unchanged":True,"dependency_packages_checked":3,"missing_dependencies":[],"microrelief_cm":2.8,"parallax_steps":6,"height_channel":"VaORHMap.B","actual_normal":"VaNormalMap"},
               "excluded_editor_packages":[{"package":L.EDITOR_GRAPH,"sha256":"1"*64,"bytes":1,"reason":"Editor graph; private backup"}]}
         data.update(overrides)
         self.receipt.write_text(json.dumps(data),encoding="utf-8")
@@ -99,6 +99,7 @@ class PrivateLanternTests(unittest.TestCase):
         raw=json.loads(self.receipt.read_text());ground=raw["runtime_ground_derivation"]
         for wrong in (None,{**ground,"source_packages_unchanged":False},{**ground,"semantic_overrides_preserved":False},
                       {**ground,"runtime_code_sha256":ground["source_code_sha256"]},{**ground,"runtime_code_sha256":"bad"},
+                      {**ground,"source_code_sha256":"3"*64},{**ground,"microrelief_cm":0},{**ground,"parallax_steps":12},{**ground,"height_channel":"invented"},{**ground,"actual_normal":None},
                       {**ground,"runtime_master":"/Game/Foundry/Unexpected"},{**ground,"dependency_packages_checked":0},
                       {**ground,"missing_dependencies":["/Game/Unexpected"]}):
             self.write(self.rows,runtime_ground_derivation=wrong)

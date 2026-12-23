@@ -252,10 +252,11 @@ UMaterialInterface* ComparisonFloor(UMaterialInterface* Canonical)
 }
 bool ConfigureFloor(UMaterialInstanceDynamic* Ground)
 {
-    float Primary=0.f;
+    float Primary=0.f, Relief=0.f;
     if (!Ground || Ground->Parent.Get()!=Asset<UMaterialInterface>(Paths::GroundVariant) ||
-        !Ground->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("LanternGroundMix")),Primary) || !FMath::IsNearlyEqual(Primary,1.f)) return false;
-    UE_LOG(LogTemp,Display,TEXT("LANTERN_GROUND_POLICY source_primary=1 physical=unchanged"));
+        !Ground->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("LanternGroundMix")),Primary) || !FMath::IsNearlyEqual(Primary,1.f) ||
+        !Ground->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("LanternReliefCm")),Relief) || !FMath::IsNearlyEqual(Relief,2.8f)) return false;
+    UE_LOG(LogTemp,Display,TEXT("LANTERN_GROUND_POLICY source_primary=1 physical=unchanged microrelief_cm=2.8 parallax_steps=6"));
     UTexture *B=Asset<UTexture>(Paths::Base),*N=Asset<UTexture>(Paths::Normal),*P=Asset<UTexture>(Paths::Pack),*Old=nullptr;
     if (!B || !N || !P || !Ground->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("VaBaseMap")),Old) ||
         !Ground->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("VaNormalMap")),Old) ||

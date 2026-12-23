@@ -38,7 +38,7 @@ LANTERN_HEIGHT form=101 count=1 mean_m=32.5000 max_m=32.5000
 LANTERN_NATIVE_HEIGHT form=202 count=1 scale=1 min_m=20.9000 mean_m=20.9000 max_m=20.9000
 LANTERN_REGION role=form101 asset=/Game/Megaplant_Library/spruce cell=0,0 count=1
 LANTERN_REGION role=form202 asset=/Game/BlackAlder/alder cell=1,1 count=1
-LANTERN_GROUND_POLICY source_primary=1 physical=unchanged
+LANTERN_GROUND_POLICY source_primary=1 physical=unchanged microrelief_cm=2.8 parallax_steps=6
 LANTERN_FLOOR scan=wjvpaff cliff=xibjbg3 parent=MI_LanternWildwoodGround
 LANTERN_DRAW form=101 mesh=/Game/Megaplant_Library/spruce count=1
 LANTERN_DRAW form=202 mesh=/Game/BlackAlder/alder count=1
