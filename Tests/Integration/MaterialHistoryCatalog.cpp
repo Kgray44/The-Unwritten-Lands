@@ -14,7 +14,13 @@ int main()
     CHECK(S->HistoryCatalog({.State=CatalogState::Protected},true).Total==1);
     CHECK(S->HistoryCatalog({.State=CatalogState::Reserved},true).Total==1);
     CHECK(S->HistoryCatalog({},false).Status==HistoryStatus::Denied);
-    S->Selected=103;CHECK(S->Craft(false,{203,209}));
+    CHECK(!S->ChooseRecordedTwig({100,1000})&&!S->ChooseRecordedTwig({101,1001}));
+    CHECK(!S->ChooseRecordedTwig({103,1002})&&!S->ChooseRecordedTwig({203,2003}));
+    CHECK(S->Selected==142&&S->ChooseRecordedTwig({103,1003})&&S->Selected==103);
+    CHECK(S->CanChooseRecordedFiber({203,2003})&&S->CanChooseRecordedFiber({209,2009}));
+    CHECK(!S->CanChooseRecordedFiber({203,2009})&&!S->CanChooseRecordedFiber({103,1003}));
+    CHECK(S->Craft(false,{203,209}));
+    CHECK(!S->ChooseRecordedTwig({103,1003})&&!S->CanChooseRecordedFiber({203,2003}));
     const auto R=S->HistoryCatalog({.Source=4003},true);
     CHECK(R.Status==HistoryStatus::Complete&&R.Total==2);
     CHECK(R.Rows[0].Event.Item==103&&R.Rows[0].State==CatalogState::Historical);

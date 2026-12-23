@@ -184,6 +184,25 @@ void SWayfinderMenu::MaterialPractice()
                 Add(Label,[this,Item=H.Item,Event=H.History]{MaterialCatalogItem=Item;MaterialCatalogEvent=Event;Show(Page,Focus);},Info);
                 if(MaterialCatalogItem==H.Item&&MaterialCatalogEvent==H.History){
                     Add(TEXT("Recorded event"),nullptr,FString::Printf(TEXT("Sequence #%llu | place #%llu | actor #%llu"),H.Sequence,H.Place,H.Actor));
+                    const Quartermaster::ItemRef Ref{H.Item,H.History};
+                    if(H.Material==70&&Row.State==Quartermaster::CatalogState::Available&&Trial.AvailableRecordedMember(Trial.Twigs,Ref))
+                        Add(TEXT("Select this exact twig for weaving"),[this,Ref]{
+                            if(Session->MaterialPracticeState->ChooseRecordedTwig(Ref)){
+                                MaterialCatalogOpen=false;MaterialBrowseOpen=false;
+                                Feedback=FString::Printf(TEXT("Selected twig #%llu, exact event #%llu."),Ref.Item,Ref.History);
+                            }else Feedback=TEXT("This exact twig is no longer available.");
+                            Show(Page,Focus);
+                        },TEXT("Rechecks the live member and recorded event"));
+                    if(H.Material==71&&Row.State==Quartermaster::CatalogState::Available&&Trial.CanChooseRecordedFiber(Ref)){
+                        const bool Picked=MaterialFiberPick.Contains(Ref.Item);
+                        if(Picked||MaterialFiberPick.Num()<2)
+                            Add(Picked?TEXT("Remove this exact fiber from recipe"):TEXT("Choose this exact fiber for weaving"),[this,Ref]{
+                                if(!Session->MaterialPracticeState->CanChooseRecordedFiber(Ref))Feedback=TEXT("This exact fiber is no longer available.");
+                                else if(MaterialFiberPick.Contains(Ref.Item)){MaterialFiberPick.Remove(Ref.Item);Feedback=TEXT("Fiber removed from selection.");}
+                                else if(MaterialFiberPick.Num()<2){MaterialFiberPick.Add(Ref.Item);Feedback=FString::Printf(TEXT("Selected fiber #%llu, exact event #%llu."),Ref.Item,Ref.History);}
+                                Show(Page,Focus);
+                            },TEXT("Choose two available fibers, or use random pair"));
+                    }
                     Add(TEXT("Follow this event and later uses"),[FollowExact,Item=H.Item,Event=H.History]{FollowExact(Item,Event);},TEXT("Exact identity, not all similar materials"));
                     for(const auto& Origin:Row.Origins){
                         Add(TEXT("Exact origin record"),nullptr,FString::Printf(TEXT("Item #%llu | event #%llu | source #%llu | place #%llu"),Origin.Item,Origin.History,Origin.NaturalSource,Origin.Place));

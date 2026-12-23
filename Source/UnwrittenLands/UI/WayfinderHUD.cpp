@@ -322,9 +322,21 @@ bool AWayfinderHUD::ProbeSelectAndCraftMaterial()
         const int32 I=Menu->Rows.IndexOfByPredicate([Label](const FFieldRow& R){return R.Label==Label&&bool(R.Execute);});
         if(I==INDEX_NONE)return false;Menu->Choose(I);return true;
     };
+    const auto CanPick=[this](const TCHAR* Label){return Menu->Rows.ContainsByPredicate([Label](const FFieldRow& R){return R.Label==Label&&bool(R.Execute);});};
+    if(!PickRow(TEXT("Browse all material history"))||!PickRow(TEXT("History: Twig #100"))||
+       CanPick(TEXT("Select this exact twig for weaving"))||!PickRow(TEXT("History: Twig #101"))||
+       CanPick(TEXT("Select this exact twig for weaving"))||!PickRow(TEXT("History: Twig #103"))||
+       !PickRow(TEXT("Select this exact twig for weaving"))||S.Selected!=103||!S.Inspect()||S.Inspect()->History!=1003)return false;
+    if(!PickRow(TEXT("Browse all material history")))return false;
+    const auto NextType=[this]{
+        const int32 I=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("History material type")&&bool(R.Change);});
+        if(I==INDEX_NONE)return false;Menu->FocusRow(I);auto Change=Menu->Rows[I].Change;Change(1);return true;
+    };
+    if(!NextType()||!NextType()||!PickRow(TEXT("History: Fiber #203"))||
+       !PickRow(TEXT("Choose this exact fiber for weaving"))||!PickRow(TEXT("Hide material history catalog"))||
+       CanPick(TEXT("Weave a basket from selected twig")))return false;
     if(!PickRow(TEXT("Choose individual fibers"))||!PickRow(TEXT("Fiber #209")))return false;
-    if(Menu->Rows.ContainsByPredicate([](const FFieldRow& R){return R.Label==TEXT("Weave a basket from selected twig")&&bool(R.Execute);}))return false;
-    if(!PickRow(TEXT("Fiber #203")))return false;
+    UE_LOG(LogTemp,Display,TEXT("MATERIAL_CATALOG_SELECTION_NATIVE PASS protected/reserved members blocked, exact twig #103/event #1003 and fiber #203 selected from history"));
     const int32 Craft=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("Weave a basket from selected twig")&&bool(R.Execute);});
     if(Craft==INDEX_NONE)return false;
     Menu->Choose(Craft);

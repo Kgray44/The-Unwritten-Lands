@@ -40,6 +40,25 @@ struct FMaterialPracticeState
         if(!M||!HistoryFor(M->Ref)||(OnlyAvailable&&(M->Protected||M->Reserved)))return false;
         Selected=Item;return true;
     }
+    bool AvailableRecordedMember(const Quartermaster::MemberStack& Stack,Quartermaster::ItemRef Ref) const
+    {
+        using namespace Quartermaster;
+        if(Count>Archive.size()||!ValidRef(Ref)||!ValidMemberStack(Stack)||Stack.World!=Twigs.World)return false;
+        const auto* H=HistoryFor(Ref);
+        if(!H||!ValidItemHistory(*H)||H->World!=Stack.World||H->Material!=Stack.Material)return false;
+        return std::any_of(Stack.Members.begin(),Stack.Members.begin()+Stack.Count,[&](const auto& M){
+            return M.Ref==Ref&&!M.Protected&&!M.Reserved;
+        });
+    }
+    bool ChooseRecordedTwig(Quartermaster::ItemRef Ref)
+    {
+        if(!AvailableRecordedMember(Twigs,Ref))return false;
+        return ChooseMember(Ref.Item,true);
+    }
+    bool CanChooseRecordedFiber(Quartermaster::ItemRef Ref) const
+    {
+        return AvailableRecordedMember(Fiber,Ref);
+    }
     const Quartermaster::ItemHistory* HistoryFor(Quartermaster::ItemRef Ref) const
     {
         for(std::size_t I=0;I<Count;++I)if(Archive[I].Item==Ref.Item&&Archive[I].History==Ref.History)return &Archive[I];
