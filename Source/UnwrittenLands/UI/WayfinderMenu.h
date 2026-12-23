@@ -302,6 +302,7 @@ private:
     FString SelectedPrint, PrintSize;
     TSharedPtr<SWidget> PrintImage;
     int32 PrintOffset = 0;
+    int32 BrowseCount = 0;
     int32 AlbumRow = 0;
     void FocusMenu();
     int32 NotesOffset = 0;

@@ -8,6 +8,30 @@ import CheckFieldClarity as clarity
 
 
 class TestClarity(unittest.TestCase):
+    def test_fine_ring(self):
+        log="FIELD_FINE near=184.10000 step=183.89632\nFIELD_WALK PASS\nFIELD_RESTORED fine\n"
+        for cm in (184.1,131.5,183.9):
+            log+=f"FIELD_LENS mm=200.0 horizontal=10.29 focusCm={cm} f=1.80 bias=0.00 kelvin=0\n"
+            log+="GENESIS_PHOTO position=shore fov=10.29\nFIELD_PRINT ok=1\n"
+        self.assertEqual(len(list(clarity.fine_readings(log))),3)
+        for old,new in (("131.5","184.1"),("183.89632","179.61"),("183.9 ","184.1 "),
+                        ("shore","forest"),("1.80","4.00"),("ok=1","ok=0")):
+            self.assertIn(old,log)
+            with self.assertRaises(AssertionError):
+                list(clarity.fine_readings(log.replace(old,new,1)))
+
+    def test_ring_guidance(self):
+        log=""
+        for name,cue,distance in (("coarse",2,130.),("band",0,181.8),("near",4,181.4),
+                                  ("far",3,182.6),("return",0,181.8)):
+            log+=f"FIELD_RING cue={cue} lens={distance} centre=182.0\n"*2
+            log+=f'FIELD_GUIDE {name}\nTracing Screenshot "ScreenShot00003"\n'
+        clarity.ring_readings(log,182.,181.8)
+        for old,new in (("cue=4","cue=3"),("cue=0","cue=1"),("centre=182","centre=183"),
+                        ("lens=182.6","lens=181.4"),("lens=130.","lens=131.")):
+            with self.assertRaises(AssertionError):
+                clarity.ring_readings(log.replace(old,new,1),182.,181.8)
+
     def test_signals(self):
         source = "FIELD_CLARITY PASS\nFIELD_RESTORED finder\n"
         for stage in ("front","side","eye"):

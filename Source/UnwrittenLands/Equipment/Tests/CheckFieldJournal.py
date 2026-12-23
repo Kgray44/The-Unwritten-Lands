@@ -10,12 +10,15 @@ from AuditFieldWalk import evidence, png_size
 # Scalars only, per FieldDetails.cpp. Digest checks run natively at both ends.
 record = struct.Struct("<II32s32s4Iq16sB6d5difii diB")
 weather = struct.Struct("<dfdd")
+sighting = struct.Struct("<IIIB")
+manual = struct.Struct("<HH")
+format_info = struct.Struct("<BiiB")
 
 
 def decode(data, ident):
     assert record.size+32<=len(data)<=512
     tag,version,name,image,*numbers = record.unpack_from(data)
-    assert tag==0x46434D31 and version==1 and any(name) and any(image)
+    assert tag==0x46434D31 and version in (1,2,3) and any(name) and any(image)
     assert "".join(f"{v:08X}" for v in numbers[:4])==ident.upper()
     ticks,world,detail = numbers[4:7]
     assert 0<ticks<=3155378975999999999 and detail in (0,1,2)
@@ -23,10 +26,31 @@ def decode(data, ident):
     width,mm,iris,focus,bias,kelvin,angle,x,y,seconds,count,climate = numbers[13:]
     assert width==36. and 24<=mm<=200 and 1.8<=iris<=16 and 30<=focus<=1000000
     assert -5<=bias<=5 and (kelvin==0 or 2000<=kelvin<=12000)
-    assert abs(angle-math.degrees(2*math.atan(18/mm)))<.001
     assert 0<x<=8192 and 0<y<=8192 and x*y<=9*1024**2
     assert (seconds==count==0) or (0<seconds<=30 and 2<=count<=241)
-    assert climate in (0,1) and len(data)==record.size+weather.size*climate+32
+    end=record.size+weather.size*climate
+    assert climate in (0,1)
+    with_dials=version==2
+    source=x
+    if version==3:
+        assert len(data)>=end+format_info.size+32 and seconds==count==0
+        shape,source,height,with_dials=format_info.unpack_from(data,end)
+        end+=format_info.size
+        assert 1<=shape<=4 and with_dials in (0,1)
+        assert 0<source<=8192 and 0<height<=8192 and source*height<=9*1024**2
+        a,b=((3,2),(4,3),(1,1),(16,9))[shape-1]
+        assert x*b==a*y and x<=source and y<=height and (x+a>source or y+b>height)
+    assert abs(angle-math.degrees(2*math.atan(18*x/(source*mm))))<.001
+    tail=end+(manual.size if with_dials else 0)
+    if len(data)!=tail+32:
+        assert len(data)==tail+sighting.size+32 and any(world) and seconds==count==0
+        marker,habitat,member,kind=sighting.unpack_from(data,tail)
+        assert marker==0x31534346 and habitat>0 and kind<10  # Wilds catalogue in this revision
+    if with_dials:
+        rate,iso=manual.unpack_from(data,end)
+        assert rate in (1,2,4,8,15,30,60,125,250,500,1000,2000,4000,8000)
+        assert iso in (50,100,200,400,800,1600,3200,6400,12800)
+        assert seconds==count==0
     if climate:
         fields = weather.unpack_from(data,record.size)
         assert all(map(math.isfinite,fields)) and fields[0]>=0 and 0<=fields[1]<=1

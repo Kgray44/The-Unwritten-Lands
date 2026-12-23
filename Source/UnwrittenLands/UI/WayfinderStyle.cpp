@@ -471,7 +471,7 @@ void SWayfinderMenu::Compose()
             [ SNew(SScaleBox).Stretch(EStretch::ScaleToFit)
                 [ SNew(SBox).WidthOverride(640).HeightOverride(660)[ Folio.ToSharedRef() ] ] ];
     }
-    else if (Page==EFieldPage::Print && PrintImage)
+    else if (PrintImage && (Page==EFieldPage::Print || (Page==EFieldPage::Write && NoteFrom==EFieldPage::Print)))
     {
         // Reserve real layout space for each side so the photograph cannot
         // cover the controls on a narrow viewport or at large interface sizes.
@@ -486,7 +486,7 @@ void SWayfinderMenu::Compose()
     ChildSlot
     [
         SNew(SOverlay)
-        + SOverlay::Slot()[ SNew(SShading, Options.HighContrast ? FLinearColor::Black : HUD->SlateSea, PreviewHDR ? FMath::Min(Scale,.85f) : Scale, Page==EFieldPage::Print && PrintImage.IsValid())
+        + SOverlay::Slot()[ SNew(SShading, Options.HighContrast ? FLinearColor::Black : HUD->SlateSea, PreviewHDR ? FMath::Min(Scale,.85f) : Scale, PrintImage.IsValid())
             .Visibility(EVisibility::HitTestInvisible) ]
         + SOverlay::Slot()[ Content ]
     ];

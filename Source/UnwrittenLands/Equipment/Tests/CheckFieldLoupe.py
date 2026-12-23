@@ -7,7 +7,7 @@ import numpy as np
 from PIL import Image
 
 from AuditFieldWalk import png_size
-from CheckFieldReview import tiles
+from CheckFieldReview import tiles,switches,verify_marks
 from CheckFieldSpin import review
 
 
@@ -20,6 +20,14 @@ def check(log,folder):
         assert segment.count(mark)==1,mark
     assert re.findall(r"FIELD_LOUPE detail=(\d) mm=([\d.]+)",segment)==[(d,"50.0") for d in "10101"]
     files=[folder/(leaf+".png") for leaf in re.findall(r'Tracing Screenshot "(ScreenShot\d+)" taken with size:',segment)]
+    extra=[]
+    if "-FieldMarks" in log:
+        opened=segment.split("FIELD_REVIEW verified=")[1].split("FIELD_REVIEW closed")[0]
+        _,edges,returned=switches(opened,True)
+        for state in (edges,returned):
+            assert state.count('Tracing Screenshot "')==1
+        extra=files[-2:]
+        files=files[:-2]
     if "-FieldWorker" in log:
         leaf,=re.findall(r'FIELD_WORKER saved=(ScreenShot\d+\.png) size=',segment)
         assert segment.count("FIELD_TIME encodedMs=")==1 and len(files)==5
@@ -45,7 +53,8 @@ def check(log,folder):
     source,full,near,back,pad,again=files
     w,h=png_size(source)
     assert 640<=w<=4096 and 360<=h<=4096 and w*h<=9*1024**2
-    for path in files:
+    assert len(set(files+extra))==len(files)+len(extra)
+    for path in files+extra:
         assert path.resolve().parent==folder.resolve() and not path.is_symlink()
         assert path.stat().st_size<=32*1024**2 and png_size(path)==(w,h)
     scale=min(w/580.,max(.85,min(2.,h/800.)))
@@ -61,9 +70,14 @@ def check(log,folder):
     def pixels(file):
         with Image.open(file) as image:
             return np.asarray(image.convert("RGB"),dtype=np.int16)
+    if extra:
+        def inset(frame):
+            l,t,width,height=area
+            return pixels(frame)[t:t+height,l:l+width]
+        verify_marks(source,inset(full),inset(extra[0]),opened,opened)
     original=pixels(source)[y:y+rows,x:x+cols]
     assert original.std(axis=(0,1)).max()>5,"choose a more detailed composition"
-    for frame in (near,pad):
+    for frame in [near,pad]+extra[1:]:
         rendered=pixels(frame)[top:top+2*rows,left:left+2*cols]
         errors=np.abs(rendered.reshape(rows,2,cols,2,3)-original[:,None,:,None,:])
         print(source.name,frame.name,cols,rows,"mean channel error",float(errors.mean()),"p99",np.percentile(errors,99))

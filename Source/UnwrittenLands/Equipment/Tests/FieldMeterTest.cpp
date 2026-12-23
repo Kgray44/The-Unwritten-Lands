@@ -12,6 +12,35 @@ int main()
     assert(Same(Base.EV100(),6.) && Same(Base.EffectiveEV(),2.));
     for (auto S : {ExposureSetting{4.,.125,3200.},ExposureSetting{std::sqrt(32.),.25,3200.}})
         assert(Same(Base.EffectiveEV(),S.EffectiveEV()));
+    for (const int Rate : ExposureDials::Rates)
+    for (const int ISO : ExposureDials::Speeds)
+    for (const double Iris : {1.8,4.,16.})
+    for (const bool Gain : {false,true})
+    for (const int Step : {-1,1})
+    {
+        ExposureDials Dials{Rate,ISO};
+        assert(Dials.Valid());
+        const ExposureSetting First{Iris,1./Rate,double(ISO)};
+        Dials.Turn(Step,Gain);
+        const ExposureSetting Last{Iris,1./Dials.Hz,double(Dials.ISO)};
+        assert(Dials.Valid() && First.Valid() && Last.Valid());
+        assert(Gain ? Rate==Dials.Hz : ISO==Dials.ISO);
+        const bool Stop=Gain ? ISO==(Step>0 ? 12800 : 50) : Rate==(Step>0 ? 1 : 8000);
+        const double GainEV=Step*(First.EffectiveEV()-Last.EffectiveEV());
+        if (Stop) assert(GainEV==0.);
+        else
+        {
+            assert(GainEV>.9 && GainEV<1.1);
+            Dials.Turn(-Step,Gain);
+            assert(Dials.Hz==Rate && Dials.ISO==ISO);
+        }
+    }
+    ExposureDials Bad{0,100};
+    Bad.Turn(1,false);
+    assert(!Bad.Valid() && !ExposureDials(4,123).Valid());
+    ExposureDials Normal;
+    Normal.Turn(2,true);
+    assert(Normal.Hz==4 && Normal.ISO==1600);
     auto Manual=Meter(Mode::Manual,Base,3.,0.,50.);
     assert(Manual && Manual->Residual==1. && Manual->Setting.ISO==Base.ISO);
     assert(!Meter(Mode::Manual,Base,3.,1.,50.));

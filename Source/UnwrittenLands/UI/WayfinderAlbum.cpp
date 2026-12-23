@@ -479,6 +479,8 @@ void SWayfinderMenu::Album()
             {
                 const auto& Shot=Book.Print.GetValue();
                 const auto& Lens=Shot.Lens;
+                if (Shot.Sighting.IsSet() && Shot.Sighting->Valid())
+                    Title+=TEXT("  /  ")+Shot.Sighting->Species();
                 Detail+=FString::Printf(TEXT("\n%.0f mm    f/%.1f    %.2f m    %+.1f EV"),
                     Lens.Mm,Lens.FStop,Lens.FocusCm*.01,Lens.Bias);
                 if (Lens.Kelvin) Detail+=FString::Printf(TEXT("    %d K"),Lens.Kelvin);
@@ -519,7 +521,8 @@ void SWayfinderMenu::Album()
         return;
     }
     const auto& Entries=Book.Filter(AlbumFilter);
-    if (PrintOffset>=Entries.Num()) PrintOffset=0;
+    BrowseCount=Entries.Num();
+    if (PrintOffset>=BrowseCount) PrintOffset=BrowseCount ? ((BrowseCount-1)/5)*5 : 0;
     Detail=Entries.IsEmpty() ? (AlbumFilter ? TEXT("No photographs here yet. Choose All photographs to file a print.")
         : TEXT("Take a photograph through the lens to begin your collection."))
         : FString::Printf(TEXT("%d local %s   ·   Newest first, in UTC."),Entries.Num(),Entries.Num()==1 ? TEXT("photograph") : TEXT("photographs"));

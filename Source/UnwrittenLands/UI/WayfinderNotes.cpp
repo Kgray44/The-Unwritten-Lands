@@ -74,6 +74,7 @@ void SWayfinderMenu::Notes()
     Kicker = TEXT("PERSONAL     /     LOCAL");
     if (Page == EFieldPage::Write)
     {
+        if (NoteFrom==EFieldPage::Print && PrintImage) Kicker=TEXT("PHOTOGRAPHS     /     PRIVATE");
         Detail = NoteError.IsEmpty() ? TEXT("Up to 180 characters. Enter finishes typing. Saving adds a new entry.") : NoteError;
         Add(TEXT("Edit text"), [this]{
             FSlateApplication::Get().SetKeyboardFocus(Editor, EFocusCause::SetDirectly);
@@ -111,7 +112,8 @@ void SWayfinderMenu::Notes()
     if (!SectionsAvailable.Contains(Notebook)) Notebook=ENotebook::All;
     const auto* Index=Notebook==ENotebook::Wildlife ? &Sightings : Notebook==ENotebook::Weather ? &Conditions : nullptr;
     const int32 Count=Index ? Index->Num() : NoteFiles.Num();
-    if (NotesOffset>=Count) NotesOffset=0;
+    BrowseCount=Count;
+    if (NotesOffset>=Count) NotesOffset=Count ? ((Count-1)/4)*4 : 0;
     Detail = Count==0 ? TEXT("A blank page. Notes stay on this device, across journeys.")
                                : TEXT("Local notebook across journeys. Times in UTC.");
     Add(TEXT("Write a note"), [this]{

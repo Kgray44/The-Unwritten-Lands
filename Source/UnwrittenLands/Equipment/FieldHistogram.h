@@ -36,7 +36,7 @@ struct ReviewMarks
 {
     uint32_t Edges=0, Highlights=0;
     bool Apply(const uint8_t* Full,int Width,int Height,uint8_t* Small,int W,int H,
-               const std::atomic<bool>* Cancel=nullptr)
+               const std::atomic<bool>* Cancel=nullptr,bool ScanHighlights=true)
     {
         *this={};
         if (!Full || !Small || Full==Small || W<=0 || H<=0 || W>640 || H>640 ||
@@ -58,7 +58,8 @@ struct ReviewMarks
                 }
             }
         }
-        for (int Y=0; Y<Height; ++Y)
+        // A matching full-resolution histogram can rule out any peaks.
+        for (int Y=0; ScanHighlights && Y<Height; ++Y)
         {
             if (Cancel && Cancel->load(std::memory_order_relaxed)) return false;
             auto* Row=Small+4*(Y*H/Height)*W;
