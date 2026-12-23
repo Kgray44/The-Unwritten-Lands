@@ -1,6 +1,10 @@
 # 45 · Ingenuity — physically assembled engineering sandbox
 
-> **Wayfinder II:** [Guide 53 · Wayfinder II](53-WAYFINDER-II.md) governs the native graphical/spatial selection, placement, routing and inspect experience for these physical systems. Multiple genuine candidates, free placement/optional snap, meaningful geometry and units, visual plus non-color cues, with diagnostics secondary to in-world manipulation. Existing engineering contracts and measurements remain authoritative.
+[Shared materials and work](SYSTEMS.md#from-a-loose-twig-to-a-working-machine) · [Blueprints](Daedalus/README.md) · [Physical accounting](Equilibrium/README.md) · [Instrumentation](Ingenuity/Instrumentation/README.md) · [Audio](Ingenuity/Audio/README.md)
+
+> **[Under Sail rigging](109-UNDER-SAIL-RIGGING.md)** applies the common line and tackle model to sheets, mooring and refits. Compare purchase, travel and work on a working stock rig. Driftwood retains vessel motion and accepted endpoint loads.
+
+> **Wayfinder** · Use [Ink & Earth](82-WAYFINDER-III-INK-AND-EARTH.md) for presentation and interaction. [Guide 53](53-WAYFINDER-II.md) governs the native graphical/spatial selection, placement, routing and inspect experience for these physical systems. Multiple genuine candidates, free placement/optional snap, meaningful geometry and units, visual plus non-color cues, with diagnostics secondary to in-world manipulation. Existing engineering contracts and measurements remain authoritative.
 
 Owner-directed expansion · 18 December 2026. Extends [41](41-INGENUITY.md), [35](35-FIRST-EXPEDITION.md), [43](43-EXPANSION-INTEGRATION.md), [40](40-HOMESTEAD.md), [33](33-CONFLUENCE.md) and [21](21-WAYFINDER.md). Design requirements, not a claim of shipped gameplay. Build original physically meaningful, beautiful, optional creative engineering in the ordinary world. The player constructs machines, not just places magic machine blocks. No mandatory crafting grind, survival, story or progression lock; not real-world equipment design/certification. Work in coherent playable increments under [44](44-PRODUCTIVE-EXECUTION.md).
 
@@ -9,6 +13,10 @@ Owner-directed expansion · 18 December 2026. Extends [41](41-INGENUITY.md), [35
 Every discrete engineering component is an individually selectable, placeable, movable/rotatable, configurable, inspectable, replaceable, removable, connectable and persistable entity: gears, shafts/axles, bearings/housings, supports/brackets and fasteners, couplings, sprockets/pulleys, flywheels, clutches/brakes, cranks, linkages, mechanical loads, belts, chains, ropes/cables, winches/drums/reels/hooks/anchors, waterwheel/turbine/rotor parts, pumps, pipes/hoses, fittings, valves, generator/motor, conductors/terminals, switches, batteries, transformers, sensors/actuators, controls and usable devices. Flexible media have a persistent individually editable route and identity; discretization need not create a separate expensive rigid body for every link/fiber. Prefabs/templates may accelerate construction but instantiate the same identifiable underlying parts and validated relationships, not an opaque special-case machine; supports and component access remain editable where physically meaningful.
 
 Each type version defines native geometry/material, dimensions, mass/inertia, degrees of freedom, supports, contact surfaces and candidate connection regions, operating/rating ranges, relevant physical state/parameters, units, visual/audio response, valid solver approximations. Each instance has stable world/recipe/entity ID, transform, type/version, config, permissions, state/time, relation IDs and topology revision. A logical entity need not be an Unreal Actor or tick independently. Native authorability and original/appropriately licensed assets. Homestead owns stable placement/mount/support transaction interface; Ingenuity owns component catalog, geometric compatibility evaluators, domain graphs and device physics; Confluence owns actual water/stores/flux/bed; Wayfinder owns input/UI and appropriate existing instrument contracts; Core owns shared commands, authoritative world, save and integration; Optimization/Living Lens owns shared budgets and realization. No competing input, UI, inventory, authority or solver. Coordinate Embodiment poses, Explorer instruments, Free Gaze camera and Field Camera observation; do not duplicate them.
+
+## Shared part standards
+
+Use [Keystone interfaces](Keystone/Components.md) for nominal profiles, actual dimensions, contact pairs, tolerances and qualified material properties. Ingenuity retains the device catalogue, mounted geometry, connection rules and solvers. Test a recovered bearing against a shaft and housing under load. Changing the [display units](Keystone/Measurements.md) must preserve the standard, solver inputs and fit result.
 
 ## Physics-first construction contract
 
@@ -43,6 +51,8 @@ Inspect real supported dimensions, materials, mass, inertia, tooth count/module,
 
 Physical independently placed tanks/reservoirs, wheel/turbine, gates/sluices/weirs, channels/aqueducts/canals, straight pipes, elbows/tees/crosses, reducers, adapters, couplings/flanges/seals, valves, nozzles, pumps, hose types and supports. Actual topology and length/routing/elevation, diameter/fitting compatibility, head and pressure, seal, rate/friction/local losses, resistance, flow direction/backflow/check valves, dry/full, limits/pressure rating; separate open-channel stage/discharge and pressurized network, do not infer live withdrawal from a point velocity. Show real water level, flow/discharge, splash and sound. Use Confluence's actual accepted signed transfer/store/receipt, both stores' versions/world/device ID, mass and energy; consume exactly once, correct sign, no double efficiency if receipt already net of loss. Common save and transaction boundary before ordinary live coupled play; one authority, no duplicate debits or uphill passive flow. Pump requires input energy and curve/head/load model, no perpetual loop; closed-loop finite tanks may use additional external energy to offset losses. Dams, live river diversions, ocean withdrawal and bed modification gated by validated Confluence and Core world-edit interfaces, independent source/device fixtures progress without false live claims. Controlled finite tanks first, then vetted live boundary.
 
+[Stillwater’s reservoir sequence](91-STILLWATER-ENGINEERING.md) extends this from a finite rig to a controlled basin and a future live barrier. Preserve C7 receipts, protected builds, downstream return and a supported removal path. Use the worked 8 m head case to check the energy ledger.
+
 ## Electrical, generation, and controls
 
 A real connected circuit/component topology, physical conductors and paths: individually route single/multi-conductor wires, insulated cable, terminals/connectors, junctions, supports/conduits, distribution boxes and busbars. Crossing wires do not form junction without conductive connection. Material/cross-section/actual length → R, voltage drop, current capacity, thermal losses where modeled; respect insulation, polarity/contact, rated limits, switch/protection and circuit closure. Visible wiring and diagnostics.
@@ -51,6 +61,16 @@ Start functioning DC source/generator, wires, switch, resistive loads/lamp, stor
 
 Controls are separate typed signal links, not transported electrical energy: manual switches, float/level, flow/pressure, speed, voltage/current sensors, threshold, relays/contactors, timers/simple logic, speed/level feedback/governor, actuators/pump/gate control, supply/irrigation/load automation. Stable bounded update, hysteresis/failsafe invalid signal and feedback stability; begin useful simple loops, progressive programmable controls only when warranted.
 
+## Instrumented assemblies · design addendum
+
+Apply the same geometry and editing rules to the [Instrumentation and Control](Ingenuity/Instrumentation/README.md) subproject. A sensing face, shaft pickup, pressure port, cable terminal, vane axis or float pivot needs a supported location and measurable relationship. Preview range, polarity, mechanical travel, signal type, supply and receiver load. A compatible preset installs inspectable parts. Opening it exposes the same graph used by manual assembly.
+
+During A–H trials include a [working signal path](Ingenuity/Instrumentation/Signals-and-Control.md). Inspect at source, receiver and actuator. Disconnect one lead, jam one mechanism, remove supply and recover. Confirm requested versus achieved motion and actual work. A schematic, moving needle or successful forecast alone does not prove control.
+
+## Audio, actuation and musical machines · 22 December 2026
+
+Apply [the audio port rules](Ingenuity/Audio/Systems.md) to signal, speaker, control and supply leads. Preview direction, load, return and available headroom at every candidate. Settle powered devices once through the engineering model. Listener volume cannot supply or save work. [The musical mechanism trials](Cadence/Machines.md) cover a pinned cylinder, governor, bellows and solenoids. Compare solved strikes with commanded events during a stall. Account for stored energy and resume from the last crossing after reload.
+
 ## Environment and useful applications
 
 Wind rotor/mill/turbines with actual shared Core wind sample, orientation, swept area, blade characteristics and rated operating region, incident velocity/drag, gusts, inertia, mechanical/electrical load, brake/governing, input energy and losses. Do not duplicate weather or imply power from decorative animation.
@@ -58,6 +78,10 @@ Wind rotor/mill/turbines with actual shared Core wind sample, orientation, swept
 Build tangible functions: cabin lighting, irrigation, water lifting/distribution, fountains, automated gates/powered doors, ventilation, workshop equipment/mills, mechanical lifting/cranes/winches, hoists, pumps and storage installations. Players combine parts to invent previously unscripted mechanisms (manual hoist, compound gearbox, waterwheel driving machines, windmill pumping raised water, motor-driven lift, generator to cabin lamp, counterweight bridge). No separate special-case script for every invention.
 
 Original attractive workshop/landscape machines: timber, stone, iron, steel, copper/brass, weathered finish, believable proportions and gearing, moving shafts, gear meshes, belts/chains, realistic reservoir surfaces/water discharge, lamps lighting actual scene, spatial machinery/fluid audio, state-responsive active/idle/stalled/unpowered behavior. Build native editable models; no permanent debug cubes, clone assets, or fake working props. Coordinate Living Landscape/Fidelity, Confluence, Wayfinder and Living Lens.
+
+## A folding glider at the bench
+
+[Project Kestrel](97-KESTREL-ENGINEERING.md) uses a stable assembly from its first stock wing. Derive geometry, load and clearances from the fitted parts. Test a mismatched spar and sail, a compatible refit and restoration of the original flight after reload. For a later tow, account for the mill shaft, clutch, drum and moving line under the existing work ledger. A weak drive may leave the pilot running on the grass.
 
 ## Authority, persistence, simulation and cost
 
@@ -82,3 +106,9 @@ Priority is independent components + snap on/off + real candidate highlight and 
 - H · Save/reload constructed assembly and topology, individual part edit/remove/templates/cancel, permissions/stale commands/reconnect, same state unseen/two observers, evidence of performance on scaled networks.
 - All routes record exact revision, controls, map, activation, expected observation, actual in-engine screenshots/short gameplay recording when feasible, matched before/after and numerical tests/equation assumptions, costs, known limitations, evidence class and rollback. Core admits and publishes ordinary tested slices, with WHAT YOU WILL NOTICE IN THE GAME. Park at safe integration boundary if no meaningful independent work remains.
 
+## Patterns, controls and cutting work
+
+[The repeating workshop](129-ARTISAN-MANUFACTURING.md) uses a follower and master to request a profile. A pin on a control drum requests motion. Position and contact feedback determine whether it can proceed. Show offset in a test pass, reject impossible recesses, interrupt the drive and verify that accepted work and displaced material agree with the physical checkpoint.
+## Useful loads in a living world · 22 December 2026
+
+[Ember](Ember/README.md) accounts for device heat, phase change and losses. [Harvest](Harvest/README.md) supplies a finite pump, valve and greenhouse exercise. [Silverfin](Silverfin/README.md) reuses line and spool mechanics. [Resonance](Resonance/README.md) observes actual engagement and shaft speed. Check that a full tank or rack stops demand appropriately while a coasting shaft can remain audible. Compare stores during absence with [Evermore](Evermore/README.md).

@@ -35,3 +35,9 @@ New landscape generation profiles, species/habitat, modular character and clothi
 [Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
 
 [Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Expose individual component geometry, type/version, material/rating, connection/contact regions, mount/axis, solver settings and assembly templates through native editability. Preserve individual identities with efficient representations; no engine fork or monolithic opaque prefabs.
+
+## 2026-12-21 · Project Quill
+
+[Quill](102-QUILL.md) brings the authoring workflow into one optional native Unreal Editor panel. Keep Details, assets, Blueprint, manual placement, direct level editing and ordinary Play available without it. The owner must be able to change a real forest, preview a selected region, compare lighting from the same view, inspect cost and keep or undo the result. Full scope includes landscape and inland water, weather, PCG, cinematics and versioned world inputs.
+
+Use the [integration contract](103-QUILL-INTEGRATION.md) for isolated previews, scoped transactions, protection of authored edits and runtime independence. Qualify the [owner journey](104-QUILL-QUALIFICATION.md) and publish actual menu paths only after verifying them. The [implementation prompt](105-QUILL-LAUNCH.md) describes the requested work.

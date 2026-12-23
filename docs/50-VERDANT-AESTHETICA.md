@@ -2,6 +2,8 @@
 
 [46](46-VERDANT.md) · [05](05-ENVIRONMENT.md) · [13](13-VISUAL-FIDELITY.md) · [15](15-ENVIRONMENTAL-SIMULATION.md) · [36](36-LIVING-LANDSCAPE.md) · [51](51-VERDANT-QUALIFICATION.md). Make the ordinary gameplay environment convincingly natural from landscape scale to hand's reach, not merely superficially dramatic. Do not reproduce proprietary game assets or the course scenes. Fidelity remains bounded review; Living Landscape owns scenic composition; Arbor owns botanical mesh creation; Core owns native shared settings, time/weather and publication.
 
+> **Canopy transmission.** Find the first missing mask, mip, shadow or wind tier in [the matched walk](80-FOREST-QUALIFICATION.md). Preserve fine needle coverage across distance, luminous leaf edges, shaded interiors and wet highlights. Return the compare pair to V2 and Radiance. At the same viewing distance compare bark repeat length, leaf dimensions and masked density on young and dominant neighbors. Track a sunlit gap through the mip transition, gust and return. Restore missing leaf mass without filling every opening.
+
 ## Radiance collaboration
 
 Retain V4 surface and environmental art ownership. Use [guide 71](71-RADIANCE-ATMOSPHERE.md) to pair a backlit leaf and a workshop fitting with their domain owners. Compare a moving valley cloud break and an occluded canopy shaft independently. Hold exposure fixed for material comparisons before testing [Spectrum](72-RADIANCE-SPECTRUM.md) in normal play. Coordinate one admitted writer per asset with Core.
@@ -27,3 +29,7 @@ Return exact commit, source and license manifest, before/after from game, settin
 ## 2026-12-19 · The Living Wilderness
 
 Compose continuous metric soil, species-dependent duff and moisture, clustered geometric litter and physically seated larger contacts. Read accepted canopy and V6 event regions. Keep exposed gravel, root scars and dry soil intentional. Compare matched V09 wet and dry ground at standing and grazing angles, shadow and neutral light. [Zephyr](57-VERDANT-II-ZEPHYR.md) owns moving airborne effects. Retain shared weather, one renderer and reversible bindings.
+
+### Current comparison · Shade through the day
+
+Match a sheltered interior with an open control under neutral daylight and overcast. Examine repeated wet, dry and rocky square metres under hardwoods and conifers, including an unsupported contact that should remain untreated. Compare sustained dappled shade while walking with a still reference. Isolate light leaking through crowns, black branch silhouettes, pale hillsides, hard grass edges and smooth gaps between deposits. Separate exposure, indirect light, material and geometry changes. Keep terrain visible without general darkening or fog. Bind decay, moss and trapped litter only to admitted V6 contacts. Return grazing-angle evidence and cost.

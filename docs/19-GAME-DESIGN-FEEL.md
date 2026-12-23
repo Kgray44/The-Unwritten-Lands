@@ -1,6 +1,8 @@
 # 19 · Game design and feel — a place worth inhabiting
 
-> **Current owner priority · Wayfinder II (18 December 2026).** [Guide 53 · Wayfinder II](53-WAYFINDER-II.md) supersedes the rejected interface presentation. Design original cinematic naturalism and purpose-built native game interactions, not universal text-row menus. Preserve world-first calm, actual gameplay, user agency, accessibility and independent delivery. Visual/interaction/immersion and owner acceptance are separate from functional tests.
+> **[At the helm](107-UNDER-SAIL-HELM.md)** gives a first-time sailor a prepared boat and one-action departure. The same crossing supports manual sheets, hiking and voluntary crew roles. Measure first departure and handling separately.
+
+> [Wayfinder III · Ink & Earth](82-WAYFINDER-III-INK-AND-EARTH.md) guides presentation and interaction. Keep [Wayfinder II](53-WAYFINDER-II.md) functional requirements. Design original cinematic naturalism and purpose-built native game interactions, not universal text-row menus. Preserve world-first calm, actual gameplay, user agency, accessibility and independent delivery. Visual/interaction/immersion and owner acceptance are separate from functional tests.
 
 > [The First Expedition](35-FIRST-EXPEDITION.md) · 18 December 2026 · Make a first outing worth remembering. The explorer can choose clothes, notice animals, record a place, share a rest, build, experiment and paddle at their own pace. Keep these activities optional.
 
@@ -12,7 +14,15 @@ A world not yet discovered. A story not yet written. Players should feel that th
 
 The emotional arc: arrive with curiosity, notice something distant, choose to investigate, encounter an unexpected landscape or change in weather, decide what to do, and optionally record or share it. A sunset walk, a photograph, a working waterwheel and a difficult expedition should all be legitimate reasons to play. No obligatory combat, hunger, romance, timed quests or grind. Optional challenge may arrive later, without turning peaceful exploration into a failure state.
 
+## What makes a return worthwhile
+
+[Project Headway](Headway/README.md) adopts natural progression with optional discovery and teaching. Someone with the tools and understanding can invent immediately. A found drawing earns its place by explaining a technique or saving work. Test the same mechanism with identical inputs before and after finding the plan. Keep the result physically consistent.
+
+Protect [three evenings](Headway/Playtests.md#the-three-evenings) equally. Power a workshop, change the curtains, or sit together listening to rain. The last can succeed with no new entries. Reject compulsory grind, attendance rewards, skill decay during absence, arbitrary equipment ranks and mandatory boss encounters. Use [the full boundaries](Headway/README.md#green-lights-and-hard-limits) when proposing rewards.
+
 ## Feel principles
+
+Apply [The Art of Effortless Realism](114-EFFORTLESS-REALISM.md) across activities. Review the first encounter, assisted repeat and specialist takeover against the same physical outcome. Measure forced administration separately from chosen time in the world using the [field trials](122-QUARTERMASTER-PLAYTESTS.md).
 
 | Principle | Player experience | Implementation consequence |
 |---|---|---|
@@ -74,3 +84,11 @@ The First Expedition experience ([guide 35](35-FIRST-EXPEDITION.md)) connects pl
 ## A legible pull
 
 [Project Tether](64-TETHER-GAMEPLAY.md) lets the player judge a catch by the hook seating, slack disappearing, the brake engaging and the body taking weight. Favor responsive misses and voluntary release. Give the player room to look back at the river while suspended. Use natural geometry, restrained feedback and a walking alternative. Never require grappling to enjoy ordinary exploration.
+
+## Earn the descent
+
+In [Kestrel](95-KESTREL.md), let someone climb for the view and then choose a way home. Preserve the quiet step into space, the moment the canvas fills and the change from air noise to boots in grass. Give the pilot enough control to miss a landing and choose another. A hop on level ground should still feel like a hop. Compare the same wing from both heights with ordinary controls and a clean screen.
+
+## The moment worth keeping
+
+For [Artisan](124-ARTISAN-EFFORTLESS-CRAFT.md), keep the choice of which branch to preserve, the sound of release and the first stroke. Let one intention handle routine cuts, fittings and sorting. A precise intervention earns its place through a visible effect. Compare assisted and manual results on the same material and include search, hauling and recovery in [the clock](134-ARTISAN-PLAYTESTS.md).

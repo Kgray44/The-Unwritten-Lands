@@ -4,6 +4,8 @@
 
 **First test of beauty:** would someone stop halfway down the path to look at the water? Then keep walking. The view must hold together from the ground, around a turn, through a camera switch and in motion.
 
+> **Forest review.** Use [the matched walk](80-FOREST-QUALIFICATION.md). Inspect bark, shaded grass and blue sky on approach, broken shafts during the turn and closure overhead. Reject broad luminous haze, crushed shade, missing crown mass and visible trails at normal speed. Compare off-route before recommending promotion.
+
 ## Radiance review in motion
 
 Review [RQ01–RQ10](74-RADIANCE-QUALIFICATION.md) on the ordinary camera as relevant to the change. Compare a tracked hem and lead through acceleration, reversal and rest. For lighting, follow the same cloud opening from sky to ground and cross a forest shaft into shade. Review motion at normal speed before crops. Judge highlight texture, shadow separation, skin, UI and airborne density against matched controls. Separate SDR, physical HDR and owner judgments. See [Radiance](69-RADIANCE.md).
@@ -34,6 +36,10 @@ Choose one repeatable development seed with a sheltered clearing, exposed ridge 
 | Ridge | Pan slowly across near branches and the horizon | Missing mid-distance detail, repeating mountain shapes, abrupt foliage changes, horizon seam |
 | Cove | Descend diagonally toward the water and trace the edge | Foam painted across dry land, moving geometry without normal response, detached reflections |
 | Return path | Face into the wind, turn away, switch views beside a rock | Camera penetration, sudden sound cuts, synchronized tree motion, weather resetting on view switch |
+
+## Minimum visual acceptance
+
+Use the [Lantern Hollow inspection table](135-LANTERN-HOLLOW.md#decisions-at-player-height) across the entire game. Pair the reference walk with matched control and candidate motion from the actual destination. Inspect boots, eye level, canopy and horizon in both cameras. Record gaps in off-route views, substitutions, material failures and owner judgment independently from functional success.
 
 ## Art direction by scale
 

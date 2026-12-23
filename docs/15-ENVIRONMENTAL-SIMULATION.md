@@ -1,8 +1,16 @@
 # Shared environmental simulation
 
+[One shared environment](SYSTEMS.md#the-landscape-from-seed-to-return-visit) · [Solstice](Solstice/README.md) · [Weatherglass](Weatherglass/README.md) · [Zephyr](57-VERDANT-II-ZEPHYR.md) · [Resonance](Resonance/README.md)
+
 [World generation](03-WORLD.md) · [Water](06-WATER.md) · [Visual tests](13-VISUAL-FIDELITY.md)
 
 A gust crosses the ridge. Tall grass responds first, branches bend more slowly, and wind noise rises on the exposed side. The water inside the cove stays calmer than the open sea. Build that small sequence before attempting a full weather simulator.
+
+> **Canopy shelter.** Feed local air, wetness, airborne material and sound from shared stand, terrain and weather signals. Under [79](79-FOREST-INTEGRATION.md), separate stable growth inputs from time-varying shade and player-local visual responses. A passing cloud cannot regenerate the stand.
+
+## Project Weatherglass · 22 December 2026
+
+[Weatherglass](Weatherglass/README.md) extends this contract into local weather, storm consequences and forecasts. Preserve the shared clock and horizontal wind convention. Add [height-dependent exposure](Weatherglass/Atmosphere.md), quiet intervals and traveling gusts before tuning individual renderers. The [first walk](Weatherglass/Approaching-Storm.md) compares simultaneous crown, floor and open-air responses. Separate physical values, [instrument readings](Ingenuity/Instrumentation/Instruments.md) and [forecasts](Weatherglass/Forecasting.md). A calm visual fallback for an unavailable field cannot become a valid sensor reading.
 
 ## Radiance · local response to shared conditions
 
@@ -39,6 +47,10 @@ Use an editable Data Asset for defaults and response curves. Keep scenario overr
 - **Sea.** Let wind influence short ripples and whitecaps before large swells. Blend profile changes without phase jumps. Use the water system for wave height, current and buoyancy queries. Wind speed alone does not define currents.
 - **Sound and visibility.** Blend sheltered and exposed audio using listener location. Keep cloud lighting, precipitation, fog and spray consistent with the same event. Camera switching must preserve weather phase.
 
+## Wind and water as performers
+
+[Cadence environmental instruments](Cadence/Machines.md#music-made-by-the-landscape) use the same timed wind, exposure, rain and flow as nearby trees and machinery. Compare an exposed harp with a sheltered one. Drive from local crosswind and retain decay through calm. Publish one positioned source for Resonance. A muted listener changes no excitation, water exchange or mechanical work.
+
 ## Authority and cost
 
 Replicate compact event parameters, profile identity, authoritative time and any persistent gameplay state needed on join. Reconstruct cosmetic motion locally. A late joiner needs current accumulated wetness or sufficient history to reproduce it. Gameplay reads authoritative samples regardless of graphics preset. Persist the weather epoch or elapsed simulation time with an explicit pause and reload policy. Avoid a network update per leaf or per frame.
@@ -74,3 +86,15 @@ Shared environment now has consumers for habitat/activity, garment exposure, she
 ## 2026-12-19 · The Living Wilderness
 
 Separate persistent habitat and historical disturbance from current rain, gusts and local motion. Use [58](58-VERDANT-II-INTEGRATION.md) to bind shelter, foliage, listener and water contacts. One source per event, with invalidation on travel and bounded recovery after pause. A local effect cannot move an authoritative object or create wildlife.
+
+## Air above the canopy
+
+[Kestrel](96-KESTREL-FLIGHT.md) uses the existing horizontal wind toward travel in m/s. Add an optional vertical velocity, positive up and zero when absent. Keep the existing horizontal contract for other consumers. Resolve gust and exposure once at shared position and time. Compare the same windward face before and after wind reversal. Client mist, foliage animation and effect quality never supply pilot forces.
+
+## When weather leaves something behind
+
+For [Artisan](130-ARTISAN-CULTIVATION.md), only an accepted event changes finite stock, exposed sediment or a growth interval. Deduplicate debris across streaming boundaries. Supply the same local wind and shelter to the [ridge harp](131-ARTISAN-MANUSCRIPT.md) and nearby foliage. A quiet instrument must decay naturally and respect personal mute.
+
+## Calendar, local conditions and listening · 22 December 2026
+
+[Solstice](Solstice/README.md) derives sky and season from the shared clock. Weather supplies actual local conditions. Feed the same sheltered sample to [Vitality](Vitality/README.md), [Harvest](Harvest/README.md), [Ember](Ember/README.md) and [Succession](Succession/README.md). [Resonance](Resonance/README.md) renders wind, rain and propagation using real openings and listener position. Test a storm outside, under canopy and through a cottage door while the clock and admitted water volumes remain consistent.

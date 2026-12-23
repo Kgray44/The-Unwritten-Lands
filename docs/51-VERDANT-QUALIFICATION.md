@@ -5,12 +5,14 @@
 | Permanent comparison scene | Visible acceptance | Gameplay/motion |
 |---|---|---|
 | Mountain overlook | Distinct ridges, credible scale/strata, horizon/atmospheric layering, no noise repetition | Approach/crest, turn, distant continuity |
-| Dense forest | Natural canopy, real silhouettes, layered vegetation, roots, shadows and wind | First/third person walk, stop, rapid 180, return |
+| Dense forest | Full explorer beside a dominant tree, supported roots, intermediate layers, filtered shafts and a legible clearing | [Scale and canopy walk](80-FOREST-QUALIFICATION.md#compare-tree-size-before-lighting) in both perspectives, stop, rapid 180, return |
 | Riverbank/ford | Coherent bed/banks, material wetness and plants, rock contact and plausible flow | Walk bank, safe ford, water query/contact, reverse |
 | Meadow | Uneven clusters, grass morphology and flowers, organic forest transition | Sprint out/return, visible readiness, no pop-in |
 | Forest floor/cliff detail | Soil grains, leaves, litter, fractures, moss, fine material texture and actual anchors | Close view, edge-on, photo, walk collision |
 
 Reuse Five Faces weather/time (Morning Stillness, Golden Coast, Passing Squall, Ocean Tempest, Moonlit Waters) where relevant, plus neutral midday/overcast to avoid hiding asset defects in lighting. Compare immutable baseline/candidate with same world/recipe, pose/route, orientation/FOV, camera, exposure, resolution, quality settings, seed, time/weather, hardware/driver, thermal/power and test method. If recipe differs, explicitly label non-like-for-like scenery difference and compare equivalent routes; do not reframe or postprocess to fake improvements. Record raw actual game images and matched movement/video as appropriate, actual file/evidence references, visual review of geometry, materials, natural distribution, scale, motion, temporal stability, color, shadow/indirect contributors and artifacts. Art-direction judgment distinct from objective performance. No concept art, promotional reels or asset preview as gameplay evidence.
+
+> **V02 extension.** Use [80](80-FOREST-QUALIFICATION.md) for actual foliage and branch closure, sun access, distance bands and the connecting walk. Retain the V04 opening and V03 water access as controls. Keep geometry and lighting verdicts separate.
 
 ## Performance and correctness
 

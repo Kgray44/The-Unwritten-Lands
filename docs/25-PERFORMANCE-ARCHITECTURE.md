@@ -1,6 +1,8 @@
 # Performance architecture · preserve detail, allocate cost intelligently
 [Campaign](24-OPTIMIZATION-CAMPAIGN.md) · [Qualification](26-PERFORMANCE-QUALIFICATION.md). All proposed numeric ranges are initial experiments, not shipping defaults. Confirm installed UE version, plugin support and actual costs.
 
+> **Representation budget.** Treat [visible crown closure](78-LIVING-CANOPY.md) as a quality constraint across tiers. Test simpler inner branches, leaf grouping, update cadence and shadow proxies independently. Measure offscreen caster loss, streaming peaks and ray acceleration updates before accepting savings.
+
 ## Canopy: forest representation and shadow stability
 Preserve apparent density, trunk collision, near silhouettes, wind coherence and stable deterministic transforms. Audit HISM, Nanite clusters, masked needle overdraw, fallback data, WPO, bounds expansion, light motion, VSM cache invalidation/page pressure, Lumen and render-thread registration separately. Use Nanite visualization and GPU/Insights traces in quiet windows. Compare existing Nanite fir to conventional fallback; investigate geometric needles versus cards, foliage-specific Nanite features only if installed/supported, trunk/canopy separation, fallback simplification without collision or required feature loss, and spatial batches. Tighten bounds only with worst gust checks. Do not infer conventional LOD scale controls Nanite detail.
  

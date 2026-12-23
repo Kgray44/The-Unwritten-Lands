@@ -1,0 +1,3 @@
+# Two kinds of crafting interaction
+Destructive transformation/consumption creates a new artifact identity whose parent events record all used members and the recipe context. Recoverable assembly installation keeps the existing artifact identity and appends installed/removed history events instead. A test installs and removes the basket to prove the same original item and all twig/fiber origins survive without reminting.
+The interactive synthetic workshop now allows the player to choose between building the basket into a new object and installing it into furniture and recovering the same basket. Both routes use actual portable C++ domain proposals. No real player world or saves are touched.

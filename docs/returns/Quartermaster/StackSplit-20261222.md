@@ -1,0 +1,3 @@
+# Exact homogeneous stack splitting
+A local, visible, authorized, unprotected free stock row in count, grams or millilitres can be split into two measured physical parcels. Uses the canonical material custody transform and requires two fresh host-issued identities. Both quantities and mass reconcile; integer mass rounding stays with the remainder. Existing reservations, remote observations, mixed units, continuous length and stale revisions are rejected. This is a proposal for the inventory owner to commit together with the two quantity records. It is not a duplicate inventory ledger.
+Tests cover unit mismatch, stale retries, local authorization, previously reserved material and exact mass conservation.

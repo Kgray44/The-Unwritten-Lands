@@ -4,6 +4,8 @@
 
 Start **one persistent Genesis Core conversation** for integration and world development. [Guide 43](43-EXPANSION-INTEGRATION.md) authorizes the twelve scoped implementation chats in addition to Core, building on [guide 22](22-PLAYER-EXPERIENCE-DELIVERY.md); this guide governs Core and its internal refinement agents. The lead owns implementation and uses its own subagents for visual fidelity and optimization. The owner does not launch separate refinement chats. The following first prompt is for the owner; the two later templates are internal instructions for Core to delegate, not additional user tasks.
 
+> **Existing Core chat.** Use [the current forest continuation](81-FOREST-ADDENDA.md#genesis-core) with the present owners and review loops. Check the actual register before allocating the next Wildwood comparison. Preserve the one integration lead.
+
 ## 1. Single lead mission (paste into Codex)
 
 ```text

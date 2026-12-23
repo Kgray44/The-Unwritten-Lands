@@ -1,8 +1,14 @@
 # Project Confluence · connected water
 
+> **[Under Sail water and wind](110-UNDER-SAIL-WORLD.md)** uses shared, timestamped environment samples for the rig, hull and visible breeze. [Integration](111-UNDER-SAIL-INTEGRATION.md) preserves optional flow quantities and distinguishes diagnostics from accepted water reactions.
+
 > [The First Expedition](35-FIRST-EXPEDITION.md) · 18 December 2026 · Driftwood may now develop boarding and paddling. Ingenuity may implement working finite-store devices. Keep the earlier feasibility experiments as tests and retain all coupling limits until verified.
 
 Core owns water identity, terrain, physics and release. This guide extends [water](06-WATER.md), [architecture](07-ARCHITECTURE.md) and [performance](14-PERFORMANCE.md). The baseline is Windward 078 b99563c. The experiments below have no authority over a saved world.
+
+## Weatherglass boundary · design addendum
+
+[Atmospheric forcing](Weatherglass/Atmosphere.md) supplies time-bounded precipitation and evaporation inputs by catchment. Confluence owns accepted volumes, routing, delay, levels, currents and overflow. Reconcile storage and transfers once before enabling downstream consequences. Do not stack a new inflow on the existing wetness multiplier. [Gauges and controllers](Ingenuity/Instrumentation/Observatory.md) observe accepted state and request real gate or pump work. Prove a dry downstream crossing can rise after upstream rain. Keep C0 proxy evidence distinct from this target.
 
 ## C0 · Follow one drop through the current build
 
@@ -17,6 +23,10 @@ Core owns water identity, terrain, physics and release. This guide extends [wate
 [FromEnvironment](../Source/UnwrittenLands/Hydrology/WaterQuery.h) converts a single existing FIslandSample and its island WorldId. At is the on-demand game-thread adapter from world cm. Prefer reuse of an existing sample. A missing clock, bad identity, invalid bed or negative wet depth yields Outside. Dry retains valid floor and environment. Identity for the current one-channel recipe is world GUID and body kind. Multiple reaches require persistent network and body IDs before expansion.
 
 World Z in metres, horizontal XY in m/s, unit normal and server seconds. Instantaneous depth is surface minus bed. Ground wetness, gust and rainfall keep the source model's values. Wind is m/s. River XY is a fitted estimate used both as depth mean and undisturbed surface drift until measured independently. Signed components require a supplied downstream tangent. Cross direction is (−y,x). River Z follows surface grade. Coastal combined velocity includes wave and jet motion. Neither is a separated wave orbital field. Missing mean stage, discharge, isolated orbital velocity, turbulence and aeration stay unset. Keep wavelength, phase speed and net drift separate. Never extrapolate section flux from one particle. Presentation reads this adapter without a second clock or save store.
+
+### Standing freshwater extension · proposed
+
+[Stillwater](89-STILLWATER-HYDROLOGY.md) needs durable identities across multiple bodies, explicit inland classification at the producer and every adapter, and a single seam owner. Preserve v1 behavior for admitted worlds. Keep fixed stage, point velocity and transferable water distinct. Use C7 for any [live reservoir exchange](91-STILLWATER-ENGINEERING.md). Check [SW06 and SW10](93-STILLWATER-QUALIFICATION.md) before claiming shared behavior.
 
 ### First buoyancy and paddle experiment
 
@@ -63,6 +73,8 @@ This table governs evolution. Spatial and time scales below are initial test cho
 
 **C7.** Give each structure two stable ports, a datum, an opening schedule and a signed flux limit. Keep open stage boundaries distinct from pressure head ports. [USACE gated-spillway guidance](https://www.hec.usace.army.mil/confluence/rasdocs/ras1dtechref/7.0/modeling-gated-spillways-weirs-and-drop-structures/hydraulic-computations-through-gated-spillways) distinguishes free and submerged regimes. Resolve upstream energy, tailwater, capacity and losses before applying a single transfer on both sides. A prescribed permeability test is only a conservation check. For a [turbine](https://www.energy.gov/cmei/water/how-hydropower-works), bound power by density × gravity × admitted flow magnitude × available net head × efficiency. Count bypass separately. A pump needs supplied work. Test sealed, dry donor, full receiver, low head, reverse flow and oversubscription. Cost scales with active links and coupling iterations. No construction gameplay enabled.
 
+[Causeway waterways](Causeway/Waterway.md) propose a lock and a turbine as C7 consumers. Reconcile the donor, chamber and receiving reach during interrupted operation. Use admitted discharge and net head for production. A drawable channel or a passing isolated port test gives no authority to flood terrain.
+
 The [port fixture](../Tests/Confluence/Ports.py) checks one signed transfer against both stores, rejects unmodelled cross-domain transfers and budgets recoverable joules. It requires supplied heads and requested flow. It has no rating solver, pressure transient or live implementation.
 
 **Sediment.** [USACE sediment continuity](https://www.hec.usace.army.mil/confluence/rasdocs/rassed1d/1d-sediment-transport-technical-reference-manual/sediment-continuity) relates bed change to net sediment imbalance and porosity. Prototype one sediment class then test supply limitation, sorting and armoring. Track solids independently of liquid volume. A slow cell update is cheaper than live remeshing and collision. Validate sign and integrated solids against a fixed-bed control and an aggrading flume. Require a recipe version and reversible migration before changing navigable terrain.
@@ -86,3 +98,11 @@ Current expansions: Core Confluence retains water identities, shared clock, auth
 ## 2026-12-19 · The Living Wilderness
 
 Supply signed wet bounds, stage, bank support and local velocity through [58](58-VERDANT-II-INTEGRATION.md). V13 must preserve ford, runup, boat, wildlife and engineering clearances. Verify a proposed fallen crossing against both banks and actual movement. [Zephyr](57-VERDANT-II-ZEPHYR.md) may sample flow for temporary drift without changing mass, reach or physics.
+
+## 2026-12-22 · Earthworks design
+
+For [Earthworks](Earthworks/Living-Ground.md), take the changed bed, cavity and connection geometry through Core Hydrology. Lowering a dry basin increases capacity. Opening a wetted inlet transfers water from a real source and changes downstream flow. Raising fill displaces water. Preserve storage, sediment and boundary transfers across unloaded reaches. Test a high sill, a low sill, a sealed cellar, a breach and a finite turbine supply before claiming coupled flow.
+
+## Occupants and underground water · 22 December 2026
+
+[Undertow](Undertow/README.md) requires matched bed, surface, support and air checks. [Hollow](Hollow/README.md) needs vertically distinct bodies and real outlet connectivity. [Silverfin](Silverfin/README.md) reads the resulting habitat. Seasonal forcing from [Solstice](Solstice/README.md), a dam from [Succession](Succession/README.md) and irrigation from [Harvest](Harvest/README.md) each enter once through the admitted boundary. Compare a drained cavern, downstream mill and watered plot against one signed volume history.

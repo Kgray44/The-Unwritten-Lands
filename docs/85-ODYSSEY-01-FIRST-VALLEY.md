@@ -35,6 +35,8 @@ Use three visibly distinct forest communities or stand conditions along the full
 
 ## C · Connect a whole watershed
 
+Coordinate the featured receiving lake with [Stillwater 01](92-STILLWATER-01.md). Share the terrain revision, feature IDs, shore walk and downstream trace. Its woodland ponds and tarn are optional detours for Odyssey. Keep those distances out of the outward journey. [Stillwater field tests](93-STILLWATER-QUALIFICATION.md) cover water-specific evidence.
+
 - Trace the stream over a real drop to the impact, receiving lake or sheltered basin and its downstream outlet. Check flow direction, contacts and continuity as the terrain streams. Record any gap in the downstream connection to the sea. A small impact pool alone does not establish the lake and outlet.
 - Deliver a substantial waterfall reveal at human scale. Report actual drop, approach distance and apparent size in the normal camera. Use a proven short drop for A while a taller treatment is pending. A test-rig drop does not establish a scenic waterfall in play.
 - Establish one recognizable regional landmark from two distinct viewpoints and at least one nearby reference at a fork. Find a second approach that meaningfully diverges and rejoins, plus a safe reverse. Let the ridge approach reveal the destination early.

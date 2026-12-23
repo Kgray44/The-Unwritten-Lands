@@ -6,6 +6,8 @@ A ready handoff need not end useful work. Keep the primary return immutable. Con
 
 Owner directive · 18 December 2026. Mandatory across Genesis Core, all thirteen owner-authorized specialist chats, internal Fidelity/Optimization reviews, and future tracks. This governs development execution, not simulation fidelity. It supplements [12](12-CONTINUOUS-DEVELOPMENT.md), [17](17-RESOURCE-COORDINATION.md), [34](34-TANGIBLE-PLAYABLE-PROGRESS.md), and [43](43-EXPANSION-INTEGRATION.md). Where older wording says to continue immediately or always work while waiting, it means **only the next substantive, authorized, independently actionable increment**. No expectation of permanent activity, busywork or indefinite autonomous continuation. Preserve ambitious scope, independent promotion, player priority and all existing safety/verification gates.
 
+> **Wildwood handoffs.** Under [79](79-FOREST-INTEGRATION.md#handoff-and-restart), a frozen crown return can coexist with a bounded mip or off-route investigation. Core queues the named on-engine decision and returns its result. A waiting shader build or HDR visit leaves conventional improvements eligible. If no independent decision remains, record the blocker and resume trigger.
+
 ## State and immediate triage
 
 Core uses existing assignments, returns, actual worktree/revision and integration records at an ordinary checkpoint; classify each track without launching a costly duplicate audit. Track assignment, implementation maturity, execution and integration separately. A ready return can be PARKED; a complete specialist can be reopened for a later increment. Do not infer a live chat from a branch, lease, document or past report.

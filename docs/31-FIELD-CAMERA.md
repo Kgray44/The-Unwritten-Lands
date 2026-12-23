@@ -1,7 +1,9 @@
 # 31 · The Field Camera — physical photography and reusable equipment
 
-> **Wayfinder II:** [Guide 53 · Wayfinder II](53-WAYFINDER-II.md) governs the camera's original viewfinder, instrument/glyph presentation, direct native camera controls, clean capture and visual review/gallery. Keep actual optics, physical equipment, private media/metadata and tested restoration; no universal menu for quick camera actions and no alternate camera system.
+> **Wayfinder** · Use [Ink & Earth](82-WAYFINDER-III-INK-AND-EARTH.md) for presentation and interaction. [Guide 53](53-WAYFINDER-II.md) governs the camera's original viewfinder, instrument/glyph presentation, direct native camera controls, clean capture and visual review/gallery. Keep actual optics, physical equipment, private media/metadata and tested restoration; no universal menu for quick camera actions and no alternate camera system.
 Status: owner-authorized target, 2026-12-17. [Campaign](30-ART-OF-DISCOVERY.md) · [Free Gaze](32-FREE-GAZE.md) · [Wayfinder](21-WAYFINDER.md) · [Embodiment](20-EMBODIMENT.md).
+
+> **Forest captures.** Follow the [camera addendum](81-FOREST-ADDENDA.md#free-gaze-and-field-camera) when changing capture. Recheck actual shutter intent, redraws, continuous play and restoration against pale bark and moving branches. Separate optical intent from an unintended one-frame override.
 
 ## Player loop
 One always-available camera. From normal exploration, a configurable key equips it with a natural reach, grip and chest-level hold. Raise to eye with two-handed pose, smoothly enter the viewfinder, compose, focus and expose, shutter with subtle audiovisual feedback, optionally review, lower or stow and continue. World and companions remain live. Prefer a real original editable camera mesh with lens, grip, dials, viewfinder and strap as warranted; grounded timeless field instrument, not copied branded design. First usable slice can use a simple authored prop and compatible pose, visibly improve animation later. Remote sees physical equipment and believable gesture; first-person sees suitable hands without obstruction. No menu dance for ordinary capture, no mandatory review, no inventory/grind.
@@ -21,6 +23,10 @@ Initial supported controls: simulated focal length/FOV, focus distance, autofocu
 
 Progressive camera parameters: aperture f/1.8–f/16, shutter 1/8000 s–30 s, ISO 50–12800, compensation ±5 EV, near to infinity focus, automatic/manual Kelvin, matrix/center/spot meter, 3:2/4:3/16:9/1:1, optional distortion/vignetting. EV100 = log2(N²/t); sensitivity-adjusted setting EV = EV100 − log2(ISO/100). Sign convention: positive compensation makes intended exposure brighter; verify engine conversion/calibration rather than assuming EV setting is image brightness. Avoid double applying ISO/shutter/aperture/exposure; validate limits, finite values, stop increments, reset, focus and crop. Implement Auto, P, A, S, M progressively only where actual supported relationships work; unsupported controls disabled/labeled, no dummy sliders. Long exposure requires bounded temporal accumulation or validated approximation of actual motion over live time, not a changed label or global time dilation. Fast shutter should reflect actual capture integration where supported. Later tripod equipment and temporal capture: ensure stable viewpoint, world keeps running, cancellation and budget; no mandatory implementation in first release.
 
+## Meridian · photographic survey
+
+[Atlas entries](Meridian/Atlas.md) link the original validated print to a known station, observation time and supported pose and lens data. Compare landmarks or reoccupy a viewpoint without claiming distance from one unscaled frame. An image of a peak does not mark it visited. Keep the caption if the print disappears. A shared mark, map or [export](Meridian/Integration.md#sharing-and-printing) needs separate permission to include the image.
+
 ## Capture and persistence
 Use existing Wayfinder/O capture and album foundations after inspection; extend through one agreed local photo record schema. Compose → validate local output path/space → request relevant readiness when applicable → capture clean output from final view → async bounded readback/encode/write as supported → atomic image and metadata commit or recoverable failure → optional preview. One in-flight request by default, bounded queue/resolution/VRAM and cancellation; don't block gameplay thread on arbitrary I/O or synchronous render waits. Capture normal resolution first, then quality/resolution presets and higher quality gated by measured resource limits. Never silently lower user graphics, save an incomplete frame as success, overwrite originals, or publish private images. Handle crash/partial/orphan cleanup conservatively. Export chosen photo explicitly without moving original. Keep notes, titles, albums, thumbnails and optional revisit waymark in existing journal; support old records and missing files. Revisit only valid world/position through Core safe travel, never forced teleport or reveal hidden seed.
 
@@ -30,6 +36,7 @@ Optional versioned metadata: stable photo ID, compatible world identity (no hidd
 Send effective frustum, projected detail and intended capture resolution; wide angle broad coverage, telephoto narrow but potentially high projected detail, predictive raise/zoom, bounded prewarm, priority for indirect shadow/reflection/GI and other contributors. Request photographic readiness from Optimization/Core if available; coarse safe fallback on unavailable/timeout with clear feedback, allow ordinary quick capture; never freeze multiplayer, force unlimited streaming or keep resources pinned after cancel/lower. Capture resolution may change screen-space LOD needs. Focus blur alone not a safe reason to drop authority or indirect contributors. Separate player views and readiness; no camera-driven simulation truth. Stock path remains usable before O11 live integration.
 
 ## FC milestones (independently testable)
+
 | ID | Deliverable | Evidence / gate |
 |---|---|---|
 | FC01 | Equipment component, data and state/adapter contract | Transition/reentrancy/cancel tests; stock controls |
@@ -62,3 +69,7 @@ FC remains photo-specific equipment/optics/capture, shared equipment adapter reu
 ## Switching between the camera and grapple
 
 [Tether](64-TETHER-GAMEPLAY.md) uses the existing equipment contract. Consume each input edge once. Protect the shutter, pending capture, exposure, zoom, focus and view ownership when handing over. Reject an unsafe handoff while loaded. After a supported landing and stow, verify an ordinary photograph and return to exploration in both views.
+
+## 22 December 2026 · Design · Photographs that live in a room
+
+[Keepsake](Keepsake/README.md) places existing capture references in albums, frames, lockets and expedition pages. Preserve original framing, capture metadata and the captured appearance through wardrobe and season changes. Store crops and print treatments separately. A missing original keeps its place. A revoked grant hides derivatives including thumbnails and reflections. A portrait, a private note and a precise map location require separate decisions. Test the [pink line](Stories.md#the-pink-line) from both seats and again as an uninvited visitor.

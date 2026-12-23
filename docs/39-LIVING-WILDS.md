@@ -2,6 +2,8 @@
 
 Owner authorization, 18 December 2026. Active assignment under [The First Expedition](35-FIRST-EXPEDITION.md). See [the delivery log](STATUS.md) for actual availability.
 
+> **Cover and movement.** Compare refuge, exposure and actual travel beneath [the new layers](78-LIVING-CANOPY.md). Check young stands and fallen wood against movement and escape. Preserve stable population identity and separate foliage concealment from collision.
+
 ## First playable route
 
 Observe a small group of animals along the creek or cove. Let the player hear or see an animal before approaching. A startled animal should move to credible cover and return when it is safe.
@@ -80,3 +82,13 @@ Begin LW01/LW03 concurrently and integrate actual wildlife immediately when elig
 ## 2026-12-19 · The Living Wilderness
 
 [Relics](56-VERDANT-II-RELICS.md) proposes a socket. Wilds verifies approach, entrance, interior, blocked exit and retreat before enabling occupancy. Test a real rabbit refuge, climbing cavity or sheltered log with [V10](59-VERDANT-II-QUALIFICATION.md). Extend to nests, dens, worn crossings, bedding, grazed plants, feeding debris and future water habitats where supported. Preserve stable identity on return and distant observers. Cosmetic insects cannot duplicate interactive wildlife.
+
+Keep the initial V10 demonstration tied to a single actual resident and its admitted entrance. Match habitat, body, route and visit IDs through retreat, shelter, emergence and return. An unrelated nearby refuge cannot establish use of a particular hollow. Retain a blocked exit and an unoccupied shelter as controls. Show appropriate signs of use such as worn earth or feeding debris. Continue above-ground escape safely while occupancy is unverified.
+
+## Habitat over time · 22 December 2026
+
+[Succession](Succession/README.md) links habitat changes to trails, nests, dispersal, dams and deadwood. [Silverfin](Silverfin/README.md) adds fish cohorts, observation and optional fishing. Promote a tracked animal once, reconcile its source population and preserve migration across a region change. A visual school of fish or a distant dam proxy cannot create harvestable animals or water.
+
+## 22 December 2026 · Design · Repeated encounters and companionship
+
+[Menagerie](Menagerie/README.md) extends a supported individual with temperament, learned associations, per-person relationships, household roles and optional training. A returning wild visitor can stay wild. Adoption preserves one identity across habitat and household ownership. Named companions never disappear with an ambient population budget. Preserve peaceful observation and test blocked access, retreat, unattended rest, mistaken recall and regional transfer using the [behavior protocol](Menagerie/Behavior.md).

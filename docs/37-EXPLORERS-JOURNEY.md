@@ -1,18 +1,36 @@
 # 37 · The Explorer’s Journey
 
-> **Wayfinder II:** [Guide 53 · Wayfinder II](53-WAYFINDER-II.md) governs the original field-journal and interactive cartographic surfaces: real discoveries, visual photo records, native pan/zoom, actual revealed geography, notes/waymarks and privacy, not generic navigation rows. Preserve Journey’s actual discovery and survey state; no fake map or second store.
+[One Field Journal](SYSTEMS.md#what-becomes-a-memory) connects Journey, [Meridian](Meridian/README.md), [Headway](Headway/Field-Journal.md) and [Keepsake](Keepsake/README.md). Preserve separate rights for the observation, the original photograph and any shared copy.
+
+> **Wayfinder** · Use [Ink & Earth](82-WAYFINDER-III-INK-AND-EARTH.md) for presentation and interaction. [Guide 53](53-WAYFINDER-II.md) governs the original field-journal and interactive cartographic surfaces: real discoveries, visual photo records, native pan/zoom, actual revealed geography, notes/waymarks and privacy, not generic navigation rows. Preserve Journey’s actual discovery and survey state; no fake map or second store.
 
 Owner authorization, 18 December 2026. Active assignment under [The First Expedition](35-FIRST-EXPEDITION.md). See [the delivery log](STATUS.md) for actual availability.
+
+## Field instrumentation · design addendum
+
+Use the same [measurement model](Ingenuity/Instrumentation/Instruments.md) in a player's hand, on a mast and at the workshop. Journey owns observation intent, site history and private notes. Preserve capture time, site, units, uncertainty and instrument identity. [Weatherglass](Weatherglass/Forecasting.md) can use explicitly shared observations and present an accessible basic outlook without equipment. Preserve unexplored terrain and private photographs when another player connects a receiver.
+
+## Project Meridian · 22 December 2026
+
+[Meridian](Meridian/README.md) expands EJ01–05 and EJ07–08 into navigation as a playstyle. Preserve the ford walk below. [Atlas evidence](Meridian/Atlas.md) distinguishes a sighted skyline, a local visit, a measurement and a companion’s account. [The field instruments](Meridian/Navigation.md) use Journey’s original records, [three survey methods](Meridian/Survey.md) and [independent Navigation settings](Meridian/Settings.md). Follow the [ten field tests](Meridian/Field-Tests.md) for the expansion. The original eight EJ slices retain their own evidence.
 
 ## First playable route
 
 Walk a route to the ford, mark a place, photograph it and reopen the Journal after returning. A player should recognize their route, elevation change and last recorded landmark without revealing unseen geography.
+
+## Headway and the Field Journal
+
+[Headway](Headway/Field-Journal.md) extends this same book with eight linked sections. Keep EJ01–08 and their evidence separate from HW01–08. A handwritten question can exist before any instrument, quest or landmark service. A suggestion needs observed evidence. A reported place, a planned route and a personal visit must remain distinct.
+
+Use the ford outing to [reopen a private question](Headway/Playtests.md#hw01--a-question-at-the-ford) on the correct photograph after taking another. Verify that following a clue, ignoring it and closing the book all preserve the original print and leave unseen geography hidden.
 
 ## Integration
 
 Own `Source/UnwrittenLands/Exploration/`, corresponding isolated tests and original assets. Request a shared hook through Core. Use the `journey` role on the existing Unreal lease.
 
 Journey owns the observed trail, landmarks and instrument readings. Wayfinder draws the map, notes and controls. Use island-origin metres with north +X and east +Y. Break the line across travel, restarts and missing observations. Bind private observations to the world GUID and generation fingerprint. Validate verified photo references before opening. Field Camera owns optics and prints.
+
+[Causeway surveys](Causeway/Survey.md) use the same observations, datum and map coverage. A player can publish construction stakes without publishing the private sketch, photographs or unvisited geography. A terrain revision marks affected stations stale.
 
 ## Evidence and follow-through
 
@@ -87,3 +105,15 @@ Start EJ01, EJ04 and bounded interaction fixtures now. For each integration veri
 [Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
 
 [Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Expose already validated field instruments and actual engineering measurements via Wayfinder; discovery/photo/journal can document meaningful player-built installations without fake telemetry or separate measurement stores; no mandatory engineering progression.
+
+## Reading beside a companion · 22 December 2026
+
+[Touchstone](Touchstone/Companionship.md) may request seated reading, a glance or an explicit offer to show a selected page. Explorer's Journey retains the private record. Render a neutral remote page by default. Share only a permitted item with the intended, accepting reader. Clear the disclosure on page change, withdrawal, expiry or departure. A seated pose, social setting or photographic pose cannot grant journal, map or gallery access. Keep the reader seated on the same page if the companion stands. See the [ridge test](Embodiment/Shared-Playtests.md).
+
+## First observations and later returns · 22 December 2026
+
+[Prologue](Prologue/README.md) offers the first voluntary observation. [Continuum](Continuum/README.md) links confirmed events to known places and selected photographs. [Hearth](Hearth/README.md) can display an approved album spread. A public event grants no new map reveal or media access. [Babel](Babel/README.md) localizes dates, measurements and system captions while preserving personal writing.
+
+## 22 December 2026 · Design · EJ07 · Unfinished routes are real journeys
+
+[Expedition](Expedition/README.md) contributes planning, shared kits, camp state and a return summary to this record. [Keepsake](Keepsake/README.md) links specimens, chosen photographs and inscriptions. Record where each participant actually went, distinguish skipped travel and support separate titles or redactions. Keep unvisited terrain hidden. A journey can end anywhere and still belong in the same journal. Keep [the lake we missed](Stories.md#the-lake-we-missed) after turning back.

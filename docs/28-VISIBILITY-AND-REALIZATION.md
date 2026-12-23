@@ -1,6 +1,8 @@
 # Visibility, culling and realization strategy catalog
 [Living Lens](27-LIVING-LENS.md) · [Qualification](29-LIVING-LENS-QUALIFICATION.md). Evaluate every strategy, select compatible measured ones; do not force all into production. UE 5.9, procedural worlds, Nanite fir, HISM, Lumen, VSM, versioned terrain and water. Verify installed engine, APIs, actual flags and platform. No custom renderer rewrite.
 
+> **Canopy culling check.** Follow [one overhead gap](80-FOREST-QUALIFICATION.md) through approach, retreat, a fast turn and an offscreen caster. Compare visible, shadow and active ray representation and wind bounds before reducing instance range. Keep physical anchors available.
+
 | Strategy | Intended avoided work | Constraint / investigation |
 |---|---|---|
 | Frustum culling | Out-of-view submission and optional preparation | Native renderer already does much; actual matrices, conservative AABB/sphere, FOV cuts, split views, deformed bounds; no physical culling |
@@ -30,6 +32,7 @@
 One O02/O11 contract: canonical key/version → independent channel demand/dependency closure → priority/deadline → admitted immutable payload work → validate token/world → async asset/mesh/collision preparation → bounded game-thread submission → verify channel readiness → publish → grace/retire/pool. Keep old safe representation until replacement ready, stable seams and safe swaps. Task finished is not render-ready. Reject stale work after camera cut, teleport, generation changes, save load, disconnect or teardown. Bound jobs, outstanding bytes, addition and removal time including worst single job; backpressure. No synchronous GPU result/fence in ordinary view decisions. Use supported UE tasks, immutable snapshots, no unsafe UObject access. Separate CPU data, render resources, asset lifetime, authority collision; dependency ownership and fence-aware release, no dangling references. Budget by bytes/recency/relevance, not count. Stable integer coordinates, dirty-bound hierarchy updates, broad phase before narrow. No per-tree visibility raycasts or per-object tick to decide tick. Conservative wind/water/animation bounds. On delayed/invalid evidence or cut assume potential visibility; occlusion prioritizes optional work, never sole correctness source.
 
 ## Subsystems
+
 | Subsystem | Dormant/coarse | Active/visible |
 |---|---|---|
 | Terrain/obstacles | Recipe, coarse height/horizon, saved edits, stable IDs | Canonical safety collision and detailed independent visual chunks; seams |

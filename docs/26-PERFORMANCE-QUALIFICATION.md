@@ -1,6 +1,8 @@
 # Performance qualification and observatory
 [Performance policy](14-PERFORMANCE.md) · [Campaign](24-OPTIMIZATION-CAMPAIGN.md) · [Architecture](25-PERFORMANCE-ARCHITECTURE.md). Extend existing FrameAudit.py, FaceAudit.py, VisitTiming.py, ShadowWalk.py, review scripts and tests; do not discard valid historical evidence. This document is the proposed O00/O10 implementation contract.
- 
+
+> **Forest extension.** Use [80](80-FOREST-QUALIFICATION.md#performance-and-release) to pair clean walking timings with a separate visual sequence. Log actual primary size, output, render path, position, cache state and view count. A stationary median cannot establish native moving cost.
+
 ## Benchmark matrix
 Each route has versioned parameters and expected gameplay assertions. Prefer deterministic synthetic input, exact location/orientation, fixed world/version/time and weather timeline, equal asset/configuration. Include both native 2560×1600 output at 100% internal scale and a separately identified normal player preset. Record actual viewport/render size; no inference from system display metadata. Record uncapped rendered throughput with frame generation/dynamic resolution/VSync off where appropriate, and capped frame pacing separately. Offscreen, PIE, separate editor-game, packaged Development and Shipping are distinct modes. Never infer network or physical input behavior from offscreen synthetic tests.
  
@@ -76,3 +78,9 @@ Expand route qualification for every integrated new feature per [guide 43](43-EX
 ## 2026-12-19 · The Living Wilderness
 
 Apply [59](59-VERDANT-II-QUALIFICATION.md) to V06–V15. Record time to first and complete floor, understory, canopy and effects, worst entry hitch and matched traversal tails. Include return and quick turns with two settings. Separate internal raster and display, capture and timing, cold and warm, editor and Windows.
+
+Use the [December baseline](VERDANT-PROGRESS.md) for regression triage. Keep total frame p95 and GPU p95 separate. Compare fresh arrival, restored visits and canceled preparation with shared timing markers from [guide 59](59-VERDANT-II-QUALIFICATION.md#entry-and-return). Report total elapsed and remaining visible delay. A shorter game-thread pass cannot establish faster travel.
+
+## Long-duration comparisons · 22 December 2026
+
+[Evermore](Evermore/README.md) adds disposable multi-year worlds, persistence stress, streaming reversals and actual real-time operation. Keep the same route, hardware, environment, sample window and attempted workload for performance comparisons. Report simulated duration separately. An analytically advanced century cannot qualify a continuous real-time session.

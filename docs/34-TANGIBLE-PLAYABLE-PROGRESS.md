@@ -6,6 +6,8 @@ Owner direction · 2026-12-18 · Binding delivery emphasis alongside [AGENTS.md]
 
 The goal is not a succession of impressive reports: it is one increasingly beautiful, physically responsive, smooth, accessible game. A player should be able to launch the ordinary game and notice a meaningful improvement, understand how to experience it, and continue playing. Preserve technical rigor, existing roadmaps, native authorability, original art, canonical world identity, save compatibility, multiplayer authority, rollback, and the resource/packaging constraints. This directive changes prioritization and delivery evidence, not the definition of a passed test or the scope of existing authorizations.
 
+> **Forest playtest.** For [Radiance III and Living Canopy](79-FOREST-INTEGRATION.md), identify the normal entry point, first visible difference, direction to turn, supported settings and fallback. Distinguish standalone editor, survey, Windows package and owner review. Link the matched walk or name the missing comparison.
+
 ## Radiance · 19 December 2026
 
 A player should be able to repeat the observed improvement through ordinary controls. For [Radiance](69-RADIANCE.md), identify the build, view, weather, action and visible difference. Require [time-ordered evidence](74-RADIANCE-QUALIFICATION.md) for motion claims. Label captures from special routes, actual display verification and remaining defects separately. Promote qualified independent changes while the broader rendering effort continues.

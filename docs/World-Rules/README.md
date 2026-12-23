@@ -1,0 +1,40 @@
+# World Rules · Settings and shared consequences
+
+[How the systems work together](../SYSTEMS.md) · [Depth by category](Gameplay-Depth.md) · [Existing settings contract](../23-INTEGRATION.md#standing-owner-direction--settings-and-help) · [Wayfinder III](../82-WAYFINDER-III-INK-AND-EARTH.md)
+
+**Design scope.** Keep one searchable settings registry. A player who opens Navigation from a chart sees the same value, help, pending changes and reset as someone who enters through Settings. Existing controls retain their tested behavior until an adapter is qualified.
+
+## Four independent choices
+
+| Player question | Scope | Example | Invariant |
+| --- | --- | --- | --- |
+| How much do I see? | Personal settings view | Quick, Detailed or Engineering | Switching views keeps every value and override. The side panel explains the selected field in every view. |
+| Which steps do I do myself? | Personal gameplay depth by category | Manual celestial navigation, assisted sail trim, one-action crafting and Studio music | An activity can offer its own number of choices. [Studio](../Cadence/Performance.md) is the fourth Music choice. It adds no fourth settings view. |
+| How do I perceive or control it? | Local profile or device | Imperial lengths, nautical speed, larger text, reduced motion, keybinds, optional mouse steering, SDR or HDR | [Measurements](../Keystone/Measurements.md) never round a physical fit. Display calibration stays with the display. Inspection depth is independent of settings visibility. |
+| What may actually happen here? | Authorized shared world rule | Conserved supply, simulated seasons, allowed excavation, permitted navigation aids or experimental gravity | Everyone observes the same consequences under one rules revision. Personal accessibility, private content and consent stay personal. |
+
+**One example.** [Earthworks](../Earthworks/World-Rules.md) describes a Landscaper preset that combines a wide brush with unlimited material. Offer the brush as personal help within the allowed limits. Treat the material source as a separate shared decision. In a conserved world, show the stock required and where spoil will go. A guest choosing Landscaper gets the available help. No extra stone appears. Apply the same distinction to route building, crafting, farming and blueprint placement.
+
+## The settings page
+
+Search by activity, control, common name or unit. Keep a short default path to play. In the side panel show the current and proposed value, default, example, scope, permissions, interactions, performance cost if relevant, save effect, effective time and reset. Give a disabled control a reason and an accessible alternative. Support controller focus, keyboard, readable text, reduced motion and a screen-readable description of any visual preview.
+
+A preset previews each affected field and identifies custom overrides. Let the player apply selected changes, cancel the draft or reset one field, one category or one scope. Changing a settings view never silently applies a preset. Personal presets exclude private relationship permissions. Global changes cannot silently enable recording, romantic contact, page sharing or a new recipient.
+
+## Apply and recover
+
+1. **Register once.** Each domain supplies a stable key, version, units, supported range, default, dependencies, help, storage scope, migration and application timing. Reject conflicting definitions. An unsupported feature stays out of the usable control list.
+2. **Resolve locally.** Apply the [category order](Gameplay-Depth.md) and keep the requested value alongside any effective restriction. Keep key conflicts visible by input context. On leaving a host, restore the personal choice without rewriting the profile.
+3. **Preview safely.** A draft never cuts ground, spends materials, advances time or reveals unexplored landmarks. Preserve the running state across Cancel. Revert an unconfirmed display change. Identify controls that require restart, reload or a new world before applying.
+4. **Admit shared changes.** Only the standalone authority or an authorized host can commit shared rules. Check the previous revision, permissions, supported ranges and effects on live tasks. Reject a stale request with the current values. If a change cannot be applied safely now, explain the safe boundary and offer cancellation. Never leave half a preset applied without telling the player.
+5. **Persist by scope.** Store personal preferences locally and shared changes in the world record with the effective tick and rules revision. Rejoining players receive the effective world rules. Keep private choices off the network except for the minimum permitted action result. Preserve older worlds' existing behavior on migration.
+
+## Experimental physics
+
+Use realistic physical defaults. Keep **Experimental physics** separate from ordinary help and expose **Restore realistic physics** beside it. A world owner can preview a supported change such as gravity on a sample trajectory. Show the affected systems, current value, proposed value, realistic baseline and whether the change can be reversed in place. Warn guests before joining a modified world.
+
+A live glider, loaded rope and turning wheel must never use different gravity revisions in the same interval. For an initial trial, defer an unsafe change until landing and unloading. At the accepted boundary update affected solvers together. Record any external energy adjustment through [Equilibrium](../Equilibrium/README.md). Label measurements across the boundary. Restoring realistic physics starts a new revision and leaves completed work, terrain, memories, personal settings and earlier observations intact. A setting that would invalidate generated geography requires a compatible migration or a separate world.
+
+## Acceptance
+
+In two profiles, change only Navigation, switch the settings view twice, cancel a preset and reload. Then join a conserved world, attempt an unlimited build, inspect the disabled option and leave. Compare the original profile, world stock and accepted commands. Repeat a safe experimental change, restart and restore realistic physics. Inspect the rules revisions and repeat a baseline jump with the same load. [Shared tests](../SHARED-PLAYTESTS.md) cover the related routes. No end-to-end result is claimed here.

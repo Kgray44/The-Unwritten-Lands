@@ -1,6 +1,6 @@
 # 38 · Project Identity & Wardrobe
 
-> **Wayfinder II:** [Guide 53 · Wayfinder II](53-WAYFINDER-II.md) governs a fresh, dedicated game-native creator/wardrobe with a large live character, direct visual presets/swatches/garment selection, orbit/zoom/framing, saved outfit visuals and transactional apply/discard. No generic text-stepper UI as primary, no invented morphs or pieces. Identity retains real fitting/catalog/persistence and Embodiment retains rig/cloth; Wayfinder owns presentation.
+> **Wayfinder** · Use [Ink & Earth](82-WAYFINDER-III-INK-AND-EARTH.md) for presentation and interaction. [Guide 53](53-WAYFINDER-II.md) governs a fresh, dedicated game-native creator/wardrobe with a large live character, direct visual presets/swatches/garment selection, orbit/zoom/framing, saved outfit visuals and transactional apply/discard. No generic text-stepper UI as primary, no invented morphs or pieces. Identity retains real fitting/catalog/persistence and Embodiment retains rig/cloth; Wayfinder owns presentation.
 
 Owner authorization, 18 December 2026. Active assignment under [The First Expedition](35-FIRST-EXPEDITION.md). See [the delivery log](STATUS.md) for actual availability.
 
@@ -71,3 +71,7 @@ Start IW01/IW03, preview and asset inventory now. Do not wait for full anatomy o
 [Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
 
 [Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Do not introduce new crafting/inventory/wardrobe dependency for engineering. Preserve independent creation/wardrobe delivery; coordinate real fitting/pose requests for construction tools through Embodiment only as actionable.
+
+## 22 December 2026 · Design · Wear a pattern you made
+
+[Tailor](Tailor/README.md) supplies validated cuts, material revisions, layer constraints and saved patterns. Apply Look still owns the personal selection. Resolve the physical garment and available equipment independently. Keep a private preview reversible when a backpack, harness, missing cut or body shape invalidates the fit. Check both camera views while reaching, running, rowing and reading. A later dye change cannot repaint an earlier photograph.

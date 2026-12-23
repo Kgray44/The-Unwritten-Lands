@@ -1,16 +1,24 @@
 # 42 · Project Driftwood
 
+> **[Driftwood II · Under Sail](106-DRIFTWOOD-II.md)** expands DW07 and DW08. Keep the lug-equipped canoe and add a separate centerboard sloop. Start with [the existing model checks](112-UNDER-SAIL-QUALIFICATION.md) and [First Voyage](113-UNDER-SAIL-FIRST-VOYAGE.md).
+
 Owner authorization, 18 December 2026. Active assignment under [The First Expedition](35-FIRST-EXPEDITION.md). See [the delivery log](STATUS.md) for actual availability.
 
 ## First playable route
 
 Float a small native canoe in protected water, board from a dry accessible edge, paddle left and right, coast, turn and step back onto the bank. Keep the explorer possessed with an upright capsule during the first trial.
 
+Use [Stillwater 01](92-STILLWATER-01.md) for a future measured lake crossing. Start with the sheltered landing, sample the shallow shelf and deeper transect, then check the inlet and outlet separately. Record obstructions, draft and recovery under [SW12](93-STILLWATER-QUALIFICATION.md). Continue controlled trials independently.
+
 ## Integration
+
+[Cargo and passage](119-CARGO-AND-PASSAGE.md) defines future secured loads, automatic stowage, individual control and a shore recovery requirement. Driftwood retains vessel physics. Verify custody and save recovery before carrying valuable stock. Keep existing solo canoe access independent.
 
 Own `Source/UnwrittenLands/Driftwood/`, corresponding isolated tests and original assets. Request a shared hook through Core. Use the `driftwood` role on the existing Unreal lease.
 
 Use a single world and instant for each bounded group of hull samples. Clip displacement at both waterline and bed. Apply drag to relative point velocity with angular motion. Record water reaction separately until accepted. Authority validates seat reservation, strokes, collision and safe dismount. Embodiment owns pose, Free Gaze owns ride framing and Wayfinder owns remapping.
+
+[Causeway berths](Causeway/Anchorage.md) and [lock passages](Causeway/Waterway.md) use Driftwood’s actual hull, seats, draft and boarding state. Return measured clearance and mooring loads. Check both a moving gangway and an interrupted lock cycle before claiming a navigable service.
 
 ## Evidence and follow-through
 
@@ -78,3 +86,7 @@ Begin DW01–DW02 and paddle/pose and sailing fixtures now; live enablement requ
 ## Future grapple loads · T08
 
 For [Project Tether](65-TETHER-INTEGRATION.md), Driftwood applies the accepted impulse once at the approved hull point and retains ownership of yaw, grounding, water-relative resistance and seating. Require a supported load path onboard. Compare an empty hull pulled from shore, a fixed tree pulling a boat, two free boats and reversed bow offsets before adding currents. Preserve recovery and dismount. This integration is independent of first paddle acceptance.
+
+## A boat from a particular tree
+
+[From Tree to Water](132-ARTISAN-TREE-TO-WATER.md) first fits a made paddle to a ready canoe, then delivers a bounded hull from retained material. Driftwood validates displacement, mass distribution, stability, stroke and recovery. Compare changing retained mass and moving an unchanged load separately. Keep ready craft and ordinary boarding independent of manufacture.

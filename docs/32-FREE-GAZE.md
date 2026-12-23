@@ -1,6 +1,8 @@
 # 32 · The Free Gaze — natural local perspective and camera coordination
 Status: owner-authorized target, 2026-12-17. [Campaign](30-ART-OF-DISCOVERY.md) · [Field Camera](31-FIELD-CAMERA.md) · [Embodiment](20-EMBODIMENT.md) · [Wayfinder](21-WAYFINDER.md).
 
+> **Forest perspective.** Check the [Wildwood walk](80-FOREST-QUALIFICATION.md) in both perspectives with a moving cape, low branches and a quick turn. Preserve camera clearance, exposure continuity and view history resets without clearing a broad corridor through the trees.
+
 ## Goal and architecture
 Make every second of exploration feel better. Same pawn, collision, authoritative movement and network prediction; camera is a local presentation system, not authoritative gameplay. Preserve existing stock V toggle, RMB inspection, body view, input, save, shoreline return, animations, environmental sampling and co-op behavior. Discover current actual controller/pawn/camera code, spring arm and movement changes; measure before touching. Keep stock fallback and native editable tuning; no forced engine/plugin upgrade.
 
@@ -24,6 +26,7 @@ Expose through Wayfinder actual supported settings: sensitivity/inversion/deadzo
 One final view per local player and per-view intent to O11. Predict orbit/switch/equipment raise/zoom frusta within conservative bounds; preserve indirect contributors and canonical world. Do not create a duplicate culling system, second renderer, expensive per-tick traces or per-frame RPC; budget collision probes, animation/IK and view update, profile actual overhead. If O11 unavailable, stock realization remains correct. Teleport and discontinuity reset prediction and request safe coverage, not camera-driven authority. Measure matched walk/sprint/orbit, UI hidden, no screenshot; separately measure transition and equipment capture. Record resolution, output/preset, frame timing (mean, 1% low, p95/p99, worst and threshold counts), game/render/RHI/GPU, camera math/collision cost, input-to-view where measurable, and memory. No FPS gain claim based on synthetic tests or comparison between unrelated builds. Investigate current hitches with Optimization, not speculative quality cuts.
 
 ## FG milestones
+
 | ID | Deliverable | Evidence / gate |
 |---|---|---|
 | FG01 | Baseline and camera contract | Actual current source, input/pose/timing, normal walk and both views |
@@ -56,3 +59,7 @@ Extend existing camera coordinator with bounded local observation contexts for b
 ## Aiming and looking while suspended
 
 Supply [Tether](64-TETHER-GAMEPLAY.md) the final local ray after view obstruction and the current equipment token. Keep the actual muzzle sweep authoritative. A perspective change must preserve attachment, hold and camera comfort. Allow looking down or away without detaching or retargeting. Test a blocked shoulder view, reduced motion, landing, cancellation and return to photography.
+
+## Look across the valley
+
+During [Kestrel](95-KESTREL.md), let a pilot look up through the spars, down past the boots or across at a companion without steering. Keep the horizon comfortable and touchdown visible under the wing. Test a perspective change during opening, a rapid bank near trees, reduced motion and a camera return after an aborted landing. Preserve manual framing and avoid forced FOV jumps.

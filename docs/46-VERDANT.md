@@ -4,6 +4,12 @@ Owner authorization · 18 December 2026. High-priority immediate expansion of Th
 
 [Verdant II](54-VERDANT-II.md) expands the four tracks to seven and adds [V06–V15](59-VERDANT-II-QUALIFICATION.md).
 
+> **Living Canopy.** [78](78-LIVING-CANOPY.md) sets [height and maturity](78-LIVING-CANOPY.md#tree-height-and-maturity) for a connected forest. Walk beneath a dominant crown, lose the ridge behind several layers, then find it again at a clearing. Retain young trees under the taller stand. Diagnose visible coverage before population changes. Use [79](79-FOREST-INTEGRATION.md) for current owners and first return.
+
+## Visual baseline · 21 December 2026
+
+[Lantern Hollow](135-LANTERN-HOLLOW.md) is Verdant's minimum quality across all biomes. Begin with installed and authorized professional art. Procedural systems choose, fit and connect it across the world. Prioritize uncovered ecological roles over rebuilding available assets. Apply the existing dependency and distribution checks per asset.
+
 ## Governing map
 
 | Guide | Responsibility |

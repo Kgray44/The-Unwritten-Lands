@@ -1,5 +1,7 @@
 # Codex mission — GENESIS
 
+> **Core continuation.** Apply the [forest addendum](81-FOREST-ADDENDA.md#genesis-core) to the current playable head. Identify which changes reach ordinary Wildwood, schedule the next blocked comparison and report the exact route and fallback. Keep the rest of the game moving.
+
 > [Project Tether](62-TETHER.md) · 19 December 2026 · Apply the [Core addendum](68-TETHER-ADDENDA.md#genesis-core) alongside current assignments. Admit one specialist, a reviewed shared-line dependency and an ordinary crossing through the existing integration process. Preserve independent deliveries.
 
 > [The First Expedition](35-FIRST-EXPEDITION.md) · 18 December 2026 · Core coordinates thirteen tracks and remains sole integration and publication authority. Continue the two internal reviews separately.

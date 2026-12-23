@@ -1,6 +1,6 @@
 # 22 · Parallel player-experience delivery
 
-> **Wayfinder II:** [Guide 53 · Wayfinder II](53-WAYFINDER-II.md) is the current owner-priority UI replacement assignment, not an additional parallel agent. Replace the rejected player-facing presentation, not the game systems. Fresh committed scope, no abandoned local WIP, distinct activity-specific native interfaces with actual screenshots/motion and separate visual, interaction, immersion, accessibility, functional, performance and owner gates. Core remains sole integration/publisher; guide 44 applies.
+> **Wayfinder** · Use [Ink & Earth](82-WAYFINDER-III-INK-AND-EARTH.md) for presentation and interaction. [Guide 53](53-WAYFINDER-II.md) describes the same native interface assignment. Replace the rejected player-facing presentation, not the game systems. Fresh committed scope, no abandoned local WIP, distinct activity-specific native interfaces with actual screenshots/motion and separate visual, interaction, immersion, accessibility, functional, performance and owner gates. Core remains sole integration/publisher; guide 44 applies.
 
 > [The First Expedition](35-FIRST-EXPEDITION.md) · 18 December 2026 · Include the seven assignments in guide 35. Route new equipment, poses, private records, contextual actions and remapping through the existing owners.
 
@@ -69,3 +69,11 @@ The First Expedition authorizes seven additional scoped chats and twelve special
 [Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
 
 [Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Extend player-experience return with actual engineering select/place/rotate/snap-off/preview/connect/routing/inspection and restore input/focus, stable IDs and persistence. One coherent shared UI, host authoritative placement; park ready work if no worthwhile feature remains.
+
+## Shared character delivery · 22 December 2026
+
+The original E01–E08 sequence remains the baseline. [Embodiment](20-EMBODIMENT.md) adds E09–E14 and remains the single writer for the animation library, rigs, runtime pose composition, contact fitting and character presentation. [Traverse](Traverse/README.md) owns TR01–TR08 movement choices, clearance, locomotion requests, general emotes, deliberate poses and land transitions. [Touchstone](Touchstone/README.md) owns TS01–TS08 interaction selection, contextual action lifetimes, ambient responses and [companion policy](Touchstone/Companionship.md). These are scopes, not standing workers or asset leases.
+
+Before concurrent changes, Core assigns exclusive paths. Keep character components with Embodiment. Proposed isolated leaves are Source/UnwrittenLands/Traverse and Source/UnwrittenLands/Touchstone with their own tests. Core reviews any change to existing hands, expression, movement, shared settings or network command surfaces with their current writers. Keep common input and menus with Wayfinder, identity with Identity and Wardrobe, cameras with FG and FC, and the journal with Explorer's Journey.
+
+Start with the [ridge and journal](Embodiment/Shared-Playtests.md) using current assets. Independent evidence may advance separately. Record missing adapters and the exact point a substitute takes over. Keep vendor intake separate from ordinary movement, policy, cancellation and privacy checks.

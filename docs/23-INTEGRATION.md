@@ -1,5 +1,11 @@
 # Genesis integration register
 
+[How the systems work together](SYSTEMS.md) · [World Rules](World-Rules/README.md) · [Shared playtests](SHARED-PLAYTESTS.md) · [Progress and evidence](PROJECTS.md)
+
+## Wildwood scale comparison · owner direction, 21 December
+
+Keep [177](STATUS.md#windows-177) as the reference for the next [Verdant return](79-FOREST-INTEGRATION.md#from-experiment-to-playable-forest). First determine which models are actually present. Compare taller dominant trees over retained younger layers, then check daylight independently. Record the first failed view, affected physical IDs, rollback and exact ordinary route. This entry tracks the assignment only. The release record below remains unchanged.
+
 ## Windows 177 · release freeze
 
 Core published `ec66dbf55d5ec919934f910e8275136c4f859e9f` on 21 December. The only game changes since 176 are in Sunset.cpp, WayfinderLens.cpp and SurveyFoam.h. No new assets, dependencies, control bindings, simulation or save schema. Windows 176 is the retained fallback. [Packaged checks](STATUS.md#windows-177) cover the ordinary game and the separate survey. Private Wayfinder III, extended Odyssey, canopy and wildlife trials remain outside this release. Development parked by owner direction.
@@ -34,6 +40,12 @@ Core owns the comparison, shared support checks, new-world selection and build. 
 | Zephyr | Compare sheltered hollows and exposed ridges using shared local wind. Preserve still-air and reversal controls. |
 | Living Wilds | Check whether one registered habitat connects feeding ground to refuge without crossing occupied or wet surfaces. Keep unsuitable habitat empty. |
 
+## Radiance III and the Living Canopy · next comparison requested
+
+[Core handoff](81-FOREST-ADDENDA.md#genesis-core) · [Assignments](79-FOREST-INTEGRATION.md) · [Walk](80-FOREST-QUALIFICATION.md)
+
+Keep the moderated standalone response as control. Record the admitted revision, ordinary executable, writer, comparison window and rollback here when known. First isolate the missing crown layer and the excess light on approach. Compare each change alone and together on both camera poses and one off-route site. Give the next safe engine window to the first decision that unlocks a visible result. Record the measured outcome and who acts on it. Hardware tracing, native HDR, packaged verification and owner judgment are separate open checks. This request grants no shared writer or running session.
+
 ## Project Radiance · Workshop motion follow-up
 
 Core assigned the existing Radiance and Ingenuity leads a shared source base at `6cd70a0a2870156445bc057a1dd34612b4a5ebd5`. Radiance owns a previous-shape helper, offline tests and an opt-in material authoring script in its four existing directories. Ingenuity owns the private adapter at the installed Workshop wire upload. Keep field devices, refitting, held previews, Tether and the original finish unchanged. Leave the trial off by default.
@@ -47,7 +59,7 @@ One owner-opened **Project Radiance** lead acknowledged the assignment on local 
 - The specialist writes only `Source/UnwrittenLands/Radiance/`, `Tests/Radiance/`, `Tools/Radiance/` and `docs/returns/Radiance/`. The first return is an opt-in game view diagnostic for actual render rectangles and motion comparison. Review.h provides Start, Stop and Track on the game thread. Core owns shared module startup, dependencies, shutdown, camera policy, test routes under Tests/Equipment, combined checks and publication. Use the primary UnrealLease core window, isolated profiles and bounded local captures. No overlapping player, editor, cook or timing sessions. Source work only during 145.
 - RQ01 follows an ordinary third-person Wildwood cape through crosswind, sprint, reversal, stop and settling. RQ03 follows a fixed Windward switch deletion and Undo across leads before moving to the side, cranking and braking. Use Workshop144E frames 9, 11 and 12 and Workshop145A as references only. The older 141 profile is separate. Compare consecutive frames at 720p and verified native input and output. Test default and explicit blur, resolution and temporal method separately. Compare decoded velocity against the hem, a lead and rigid references. Inspect RQ02 camera handoffs. Measure clean time separately. Fidelity and Optimization use the same immutable revision and routes.
 - First reversible candidate targets zero ordinary default blur and the Workshop camera preference while preserving optical intent. Keep the control on the same revision. Do not change AA defaults, picking, physics or display state. Promote after differential checks. Missing deformation history and inadequate lead coverage remain hypotheses. RQ01 and RQ03 **NOT RUN** at admission.
-- [Ownership](73-RADIANCE-INTEGRATION.md) remains with Embodiment and Identity for cloth and appearance, Ingenuity for shared strands, Tether for their handheld consumer, Wayfinder II for settings and rollback, Free Gaze and Field Camera for views and photography, Aesthetica for art, Zephyr for airborne sources and Living Horizon for measured cost. Follow with RQ05 highlight recovery, valley and forest occlusion, particle density, calibrated output and materials. Physical HDR and owner review remain distinct. Keep OS and driver settings untouched. Park after each bounded return pending a specific result or grant.
+- [Ownership](73-RADIANCE-INTEGRATION.md) remains with Embodiment and Identity for cloth and appearance, Ingenuity for shared strands, Tether for their handheld consumer, Wayfinder II for settings and rollback, Free Gaze and Field Camera for views and photography, Aesthetica for art, Zephyr for airborne sources and Living Horizon for measured cost. Follow with RQ05 highlight recovery, valley and forest occlusion, particle density, calibrated output and materials. Physical HDR and owner review remain distinct. Keep OS and driver settings untouched. Freeze each bounded return. Continue useful independent work under [44](44-PRODUCTIVE-EXECUTION.md) and park with a named trigger when no such work remains.
 
 ## First refit · Core admission, 19 December 2026
 
@@ -270,6 +282,12 @@ Use existing SaveWaymark, NewIsland, ContinueWalk. Each of the five journey acti
 Use the primary Tools/UnrealLease.py from your working directory with python -B, role (embodiment, wayfinder, core), job ID, estimated C and D additional bytes (include at least 1 MiB D for receipts), then the executable and arguments of a single synchronous operation. Exit 75 defers. Keep the child alive until its work exits. Check each subsequent phase separately. Leases share the existing worker byte lock and briefly hold the launcher registry for admission. Window receipts live in the local Evidence folder. Never break a lock on elapsed time. Core owns all builds against the integration checkout.
 
 ## Standing owner direction · Settings and help
+
+[World Rules](World-Rules/README.md) connects the settings registry, independent activity assistance, permissions and experimental physics. The [display, input and help requirements](53-WAYFINDER-II.md) remain in force.
+
+**Keystone design addition · 22 December 2026.** [Measurements](Keystone/Measurements.md) belongs in the shared settings system. Let each player choose Metric, US customary, Imperial (UK), Nautical or Mixed with per-quantity overrides, dual readouts, accessible previews and resets. Keep physical consequences and experimental changes under host-authorized World Rules. Test a shared cut using two display profiles. This describes proposed controls.
+
+**22 December 2026 · Category depth design.** Give each gameplay category [its own depth choice](World-Rules/Gameplay-Depth.md) in the common settings system. [Navigation](Meridian/Settings.md) can be manual while Sailing is assisted. Settings detail, measurement units, accessibility, consent and world physics remain independent. Preserve per-field overrides, scoped resets and temporary assistance. [Test two profiles](Meridian/Field-Tests.md#independence-test) before claiming support.
 
 Every future key binding and setting needs a home under Settings. Group by player intent, show the current value and provide a reset. Temporary world controls belong under Settings → Developer and must obey the same authority checks as gameplay. Do not add undocumented shortcuts or hide settings behind a console.
 

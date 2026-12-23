@@ -1,6 +1,6 @@
 # 40 · Project Homestead
 
-> **Wayfinder II:** [Guide 53 · Wayfinder II](53-WAYFINDER-II.md) replaces prototype player-facing construction menus and F-key harness with a visual catalog, real world placement ghost and feedback, contextual object use, intuitive remappable controls, optional snapping/fine placement, edit/remove/recovery. Preserve the developer harness, validation, permissions, supports and save contracts; Wayfinder builds the presentation through approved Homestead adapters. Editor-trial coverage is not a shipped feature.
+> **Wayfinder** · Use [Ink & Earth](82-WAYFINDER-III-INK-AND-EARTH.md) for presentation and interaction. [Guide 53](53-WAYFINDER-II.md) replaces prototype player-facing construction menus and F-key harness with a visual catalog, real world placement ghost and feedback, contextual object use, intuitive remappable controls, optional snapping/fine placement, edit/remove/recovery. Preserve the developer harness, validation, permissions, supports and save contracts; Wayfinder builds the presentation through approved Homestead adapters. Editor-trial coverage is not a shipped feature.
 
 Owner authorization, 18 December 2026. Active assignment under [The First Expedition](35-FIRST-EXPEDITION.md). See [the delivery log](STATUS.md) for actual availability.
 
@@ -10,9 +10,13 @@ Choose dry ground for a small campsite, preview a shelter, rotate, place and rem
 
 ## Integration
 
+For future functional storage use [the ledger](117-QUARTERMASTERS-LEDGER.md) and [shared custody](121-QUARTERMASTER-INTEGRATION.md). A shelf is a real support. Local building honors reserved pieces and a dismantled shelf preserves its contents. Keep free construction available.
+
 Own `Source/UnwrittenLands/Homestead/`, corresponding isolated tests and original assets. Request a shared hook through Core. Use the `homestead` role on the existing Unreal lease.
 
 The host repeats footprint, headroom, substrate, overlap and support checks. Use the existing terrain and water samplers. Persist a bounded versioned record through Core’s Waymark path only after admission. Identify anchors by persistent structure GUID and fixed socket. Ask Ingenuity to veto removal while an attached assembly needs support. Keep any framed personal photograph private.
+
+[Causeway bridges](Causeway/Span.md) and [harbor works](Causeway/Anchorage.md) extend the same support, placement and permission checks. Link the actual seats, foundations, moving decks and gangways to route clearance. Before removing a support, account for occupants, connected services and the remaining way out.
 
 ## Evidence and follow-through
 
@@ -82,3 +86,15 @@ Start HS01/HS02 immediately; expand architecture, structural models and furnishi
 ## Mounting a portable winch
 
 The later [Tether mounting route](65-TETHER-INTEGRATION.md) requires a rated support and authorized transfer of one device between hand and structure. Show actual orientation and load compatibility with optional snap. Revalidate under server control. Prevent removal that would orphan a hanging load. Test interrupted placement, reloading a permitted rig and returning the device to hand without duplication.
+
+## Fitting a workshop to the site
+
+In the [Artisan contour trial](127-ARTISAN-CRAFTSMANSHIP.md), register the drawing against the current wall and ledge. Recheck supports and clearances before installing a shaped board, a carving cradle or a reused mast. Keep fitted parts individually recoverable. A [living span](130-ARTISAN-CULTIVATION.md) requires an approved load path and independent passage during growth. Preserve simple placement.
+
+## 2026-12-22 · Earthworks design
+
+[Earthworks](Earthworks/README.md) proposes graded pads, post holes, retaining walls, root cellars and cliff homes. Keep site preparation deliberate. Revalidate substrate, headroom, occupants, connected loads, utilities and supports on the actual changed floor before approving adjacent or underground edits. Respect protected homes and offer reinforcement or a revised cut. Use [recovered stone](Earthworks/Materials.md) with its source history intact.
+
+## After construction · 22 December 2026
+
+[Hearth](Hearth/README.md) extends supported furnishings with persistent arrangements, cooperative seating, albums and cooking. [Harvest](Harvest/README.md) uses real movable planters and protected beds. [Ember](Ember/README.md) consumes admitted roof, wall, glazing and opening changes. Move a loaded shelf, close a window and reopen the home after a restart. Verify local transforms, guest access, heat and acoustic transitions together.

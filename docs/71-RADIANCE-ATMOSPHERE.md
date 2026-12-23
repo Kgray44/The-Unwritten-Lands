@@ -2,6 +2,8 @@
 
 [Radiance](69-RADIANCE.md) · [Shared weather](15-ENVIRONMENTAL-SIMULATION.md) · [Aesthetica](50-VERDANT-AESTHETICA.md) · [Zephyr](57-VERDANT-II-ZEPHYR.md) · [Routes](74-RADIANCE-QUALIFICATION.md)
 
+> **Forest transport.** Test [the conventional treatment and hardware arms](77-RADIANCE-III.md) under a fixed canopy. Trace a moving opening from cloud to terrain, then branch shadow to illuminated air. Separate fog occlusion from hardware indirect light. Compare sheltered motes with clear foreground air.
+
 ## Two kinds of sunlight
 
 **Valley scale.** Choose an overlook with a near ridge, distant slope and water. Record the active map light, Sky Atmosphere, Volumetric Cloud layer and material, atmospheric light index, cloud shadow strength on surfaces and atmosphere, shadow extent, sampling and aerial perspective. Check sun and moon separately. Trace the shared time and weather inputs through Sunset.cpp and WindFront.cpp. An editor trial or moon setting cannot establish the active sun configuration.
