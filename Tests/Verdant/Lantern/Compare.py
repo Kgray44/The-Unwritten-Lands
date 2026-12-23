@@ -55,13 +55,22 @@ def inspect(control,twin):
     first=single(height_pattern,t); repeat=single(height_pattern,reentry)
     assert first==repeat and not re.search(height_pattern,c),(first,repeat)
     tops,base=map(int,first[:2]); mean,peak=map(float,first[2:]);
-    assert 0<tops<=base==int(evidence['forest'][2]) and 24.6<=mean<=24.9 and 32.7<=peak<=33.0,first
-    if base==8594:assert tops==3608,first
+    assert 0<tops<=base==int(evidence['forest'][2]) and 29.<=mean<=peak<=33. and peak>=31.,first
+    if base==8594:assert tops==1031,first
     def heights(log):
         rows=[(int(n),float(m),float(p)) for n,m,p in re.findall(r'LANTERN_HEIGHT form=\d+ count=(\d+) mean_m=([.\d]+) max_m=([.\d]+)',log)]
         assert rows and sum(n for n,_,_ in rows)==tops,rows
         assert abs(sum(n*m for n,m,_ in rows)/tops-mean)<.002 and abs(max(p for _,_,p in rows)-peak)<.002,rows
     heights(t);heights(reentry)
+    def natural(log):
+        rows=[(int(n),float(lo),float(m),float(hi)) for n,lo,m,hi in re.findall(r'LANTERN_NATIVE_HEIGHT form=\d+ count=(\d+) scale=1 min_m=([.\d]+) mean_m=([.\d]+) max_m=([.\d]+)',log)]
+        assert rows and all(0<lo<=m<=hi for _,lo,m,hi in rows),rows
+        count=sum(n for n,_,_,_ in rows)
+        assert count+tops==int(evidence['forest'][1]),(rows,tops)
+        if base==8594:assert count/int(evidence['forest'][1])>.85
+        return count,min(lo for _,lo,_,_ in rows),sum(n*m for n,_,m,_ in rows)/count,max(hi for _,_,_,hi in rows)
+    authored=natural(t); assert authored==natural(reentry)
+    evidence['authored_default_tree_height']={'scale':1,'count':authored[0],'min_m':authored[1],'mean_m':authored[2],'max_m':authored[3]}
     evidence['highwood_stature']={'tops':tops,'canonical_base_bodies':base,'mean_height_m':mean,'max_height_m':peak,'upper_collision':'Additional Highwood upper-stem query shafts; unchanged canonical base IDs and ground roots.'}
 
     assert 'LANTERN_FLOOR scan=wjvpaff cliff=xibjbg3' in t and 'LANTERN_FLOOR' not in c

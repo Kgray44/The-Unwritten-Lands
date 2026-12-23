@@ -1165,7 +1165,7 @@ struct FWindwardStand
         B->SetupAttachment(Owner->GetRootComponent());
         const auto LanternRole=Verdant::Lantern::ForName(BatchName(K));
         UStaticMesh* LanternArt=Owner->LanternComparison && K>=Floor ?
-            Verdant::Lantern::Static(LanternRole,uint64(Field.Seed)^uint64(K)*0x9e3779b9u) : nullptr;
+            (LanternRole==Verdant::Lantern::Kind::Sapling ? Verdant::Lantern::StaticYoung(Art->GetBoundingBox().GetSize().Z,uint64(Field.Seed)^uint64(K)*0x9e3779b9u) : Verdant::Lantern::Static(LanternRole,uint64(Field.Seed)^uint64(K)*0x9e3779b9u)) : nullptr;
         if (Owner->LanternComparison && K>=Floor && LanternRole!=Verdant::Lantern::Kind::Unsupported) B->ComponentTags.Add(TEXT("LanternRequired"));
         B->SetStaticMesh(LanternArt ? LanternArt : Art);
         if (LanternArt) B->ComponentTags.Add(TEXT("LanternArt"));
@@ -1383,7 +1383,11 @@ struct FWindwardStand
                 UStaticMesh* Old=ArtFor(K); UStaticMesh* New=B->GetStaticMesh();
                 if (!Old || !New) return false;
                 TArray<FTransform> ArtPoses; ArtPoses.Reserve(Group.Num());
-                for (const auto& Pose:Group) ArtPoses.Add(Verdant::Lantern::Fit(Pose,Old->GetBoundingBox(),New->GetBoundingBox(),false));
+                for (const auto& Pose:Group)
+                {
+                    if (Verdant::Lantern::ForName(BatchName(K))==Verdant::Lantern::Kind::Sapling) { auto Native=Pose; Native.SetScale3D(FVector::OneVector); ArtPoses.Add(Native); }
+                    else ArtPoses.Add(Verdant::Lantern::Fit(Pose,Old->GetBoundingBox(),New->GetBoundingBox(),false));
+                }
                 B->AddInstances(ArtPoses,false,false,false);
                 UE_LOG(LogTemp,Display,TEXT("LANTERN_LANDSCAPE role=%s mesh=%s added=%d"),*BatchName(K),*New->GetPathName(),ArtPoses.Num());
                 Verdant::Lantern::Record(BatchName(K),New->GetPathName(),ArtPoses);

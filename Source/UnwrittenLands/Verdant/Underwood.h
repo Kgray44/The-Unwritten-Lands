@@ -653,7 +653,7 @@ struct FLayer
         Group->SetupAttachment(S.Owner->GetRootComponent());
         Group->SetVisibility(false);
         const auto LanternRole=Verdant::Lantern::ForUnderwood(Code(K));
-        auto* LanternArt=S.Owner->LanternComparison ? Verdant::Lantern::Static(LanternRole,uint64(S.Field.Seed)^Code(K)) : nullptr;
+        auto* LanternArt=S.Owner->LanternComparison ? (LanternRole==Verdant::Lantern::Kind::Sapling ? Verdant::Lantern::StaticYoung(Mesh->GetBoundingBox().GetSize().Z,uint64(S.Field.Seed)^Code(K)) : Verdant::Lantern::Static(LanternRole,uint64(S.Field.Seed)^Code(K))) : nullptr;
         Group->SetStaticMesh(LanternArt ? LanternArt : Mesh);
         if (!LanternArt) Group->SetMaterial(0,Mat);
         if (S.Owner->LanternComparison && !LanternArt && LanternRole!=Verdant::Lantern::Kind::SpruceSapling)
@@ -674,7 +674,11 @@ struct FLayer
         if (LanternArt)
         {
             TArray<FTransform> ArtPoses; ArtPoses.Reserve(Poses[Slot].Num());
-            for (const auto& Pose:Poses[Slot]) ArtPoses.Add(Verdant::Lantern::Fit(Pose,Mesh->GetBoundingBox(),LanternArt->GetBoundingBox(),false));
+            for (const auto& Pose:Poses[Slot])
+            {
+                if (LanternRole==Verdant::Lantern::Kind::Sapling) { auto Native=Pose; Native.SetScale3D(FVector::OneVector); ArtPoses.Add(Native); }
+                else ArtPoses.Add(Verdant::Lantern::Fit(Pose,Mesh->GetBoundingBox(),LanternArt->GetBoundingBox(),false));
+            }
             Group->AddInstances(ArtPoses,false,false,false);
             UE_LOG(LogTemp,Display,TEXT("LANTERN_UNDERWOOD role=%s mesh=%s count=%d"),*Name(Slot),*LanternArt->GetPathName(),ArtPoses.Num());
             Verdant::Lantern::Record(Name(Slot),LanternArt->GetPathName(),ArtPoses);
