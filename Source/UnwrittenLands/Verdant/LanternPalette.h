@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 class UStaticMesh;
+class UStaticMeshComponent;
 class UMaterialInstanceDynamic;
 class UMaterialInterface;
 class UWorld;
@@ -13,6 +14,8 @@ bool Validate();
 Kind ForName(const FString& Name);
 Kind ForUnderwood(unsigned Code);
 UStaticMesh* Static(Kind Role,uint64 Key);
+// Select the native regular renderer before registering unsupported Nanite blends.
+void ConfigureStaticRendering(UStaticMeshComponent& Component,UStaticMesh* Mesh);
 UStaticMesh* StaticYoung(double StockHeightCm,uint64 Key);
 FTransform Fit(const FTransform& Original,const FBox& OriginalBounds,const FBox& ArtworkBounds,bool Tree);
 void Record(const FString& Role,const FString& Asset,const TArray<FTransform>& Poses);

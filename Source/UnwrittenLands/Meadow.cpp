@@ -885,6 +885,7 @@ void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
     if (MeadowStudyGrass) DisplayGrass=MeadowStudyGrass.Get();
 #endif
     UStaticMesh* LanternGrass=LanternComparison ? Verdant::Lantern::Static(Verdant::Lantern::Kind::Grass,(uint64(uint32(Key.X))<<32)^uint32(Key.Y)) : nullptr;
+    if (LanternGrass) Verdant::Lantern::ConfigureStaticRendering(*Batch,LanternGrass);
     Batch->SetStaticMesh(LanternGrass ? LanternGrass : DisplayGrass);
     Batch->SetLODDistanceScale(MeadowLODScale(Grass.Get()));
     if (!LanternGrass)

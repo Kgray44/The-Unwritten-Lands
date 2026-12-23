@@ -82,6 +82,29 @@ UDynamicWindSubsystem* DynamicWind(UWorld* World)
     auto* Type=LoadClass<UWorldSubsystem>(nullptr,TEXT("/Script/DynamicWind.DynamicWindSubsystem"));
     return Type && World ? static_cast<UDynamicWindSubsystem*>(World->GetSubsystemBase(Type)) : nullptr;
 }
+void ConfigureStaticRendering(UStaticMeshComponent& Component,UStaticMesh* Mesh)
+{
+    if (!Mesh) return;
+    // UE5.9 FNaniteResourcesHelper checks IsForceDisableNanite before its
+    // Nanite material audit, and HISM delegates to the static mesh proxy.
+    // Preserve the actual authored material (including translucent grass);
+    // its regular authored fallback representation remains visible.
+    bool bRegular=false;
+    for (const FStaticMaterial& Slot:Mesh->GetStaticMaterials())
+    {
+        const UMaterialInterface* Mat=Slot.MaterialInterface;
+        if (!Mat) continue;
+        const EBlendMode Blend=Mat->GetBlendMode();
+        if (Blend!=BLEND_Opaque && Blend!=BLEND_Masked)
+        {
+            bRegular=true;
+            if (FParse::Param(FCommandLine::Get(),TEXT("LanternTwinSmoke")))
+                UE_LOG(LogTemp,Display,TEXT("LANTERN_STATIC_BLEND mesh=%s material=%s blend=%u regular=1"),*Mesh->GetPathName(),*Mat->GetPathName(),unsigned(Blend));
+        }
+    }
+    Component.SetForceDisableNanite(bRegular);
+    check(Component.IsForceDisableNanite()==bRegular);
+}
 bool Available()
 {
     // Private binary content stays absent from public/CI checkouts. All exact
@@ -537,7 +560,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
         if (auto* Mesh=Cast<UStaticMesh>(Entry.Key))
         {
             auto* Batch=NewObject<UHierarchicalInstancedStaticMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
-            Generated.Add(Batch); Batch->ComponentTags.Add(TEXT("LanternVisual")); Batch->SetupAttachment(Land); Batch->SetStaticMesh(Mesh);
+            Generated.Add(Batch); Batch->ComponentTags.Add(TEXT("LanternVisual")); Batch->SetupAttachment(Land); Verdant::Lantern::ConfigureStaticRendering(*Batch,Mesh); Batch->SetStaticMesh(Mesh);
             Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision); Batch->SetCanEverAffectNavigation(false);
             Batch->SetGenerateOverlapEvents(false); Batch->SetCastShadow(true); Batch->SetEvaluateWorldPositionOffset(Tree);
             Batch->SetCullDistances(TallMeshes.Contains(Entry.Key)?FMath::Max(StartCull,33000):StartCull,TallMeshes.Contains(Entry.Key)?FMath::Max(EndCull,41000):EndCull);
@@ -575,7 +598,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
     for (auto& Entry:RootLists)
     {
         auto* Batch=NewObject<UHierarchicalInstancedStaticMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
-        Generated.Add(Batch); Batch->ComponentTags.Add(TEXT("LanternVisual")); Batch->SetupAttachment(Land); Batch->SetStaticMesh(Entry.Key);
+        Generated.Add(Batch); Batch->ComponentTags.Add(TEXT("LanternVisual")); Batch->SetupAttachment(Land); Verdant::Lantern::ConfigureStaticRendering(*Batch,Entry.Key); Batch->SetStaticMesh(Entry.Key);
         Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision); Batch->SetCanEverAffectNavigation(false);
         Batch->SetGenerateOverlapEvents(false); Batch->SetCastShadow(true); Batch->SetCullDistances(3000,4000);
         Batch->AddInstances(Entry.Value,false,false,false); Batch->RegisterComponent();
@@ -586,7 +609,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
     for (const auto& Entry:FernLists)
     {
         auto* Batch=NewObject<UHierarchicalInstancedStaticMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
-        Generated.Add(Batch); Batch->ComponentTags.Add(TEXT("LanternVisual")); Batch->SetupAttachment(Land); Batch->SetStaticMesh(Entry.Key);
+        Generated.Add(Batch); Batch->ComponentTags.Add(TEXT("LanternVisual")); Batch->SetupAttachment(Land); Verdant::Lantern::ConfigureStaticRendering(*Batch,Entry.Key); Batch->SetStaticMesh(Entry.Key);
         Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision); Batch->SetCanEverAffectNavigation(false);
         Batch->SetGenerateOverlapEvents(false); Batch->SetCastShadow(true); Batch->SetEvaluateWorldPositionOffset(true);
         Batch->SetCullDistances(2200,3400); Batch->SetWorldPositionOffsetDisableDistance(3400);
@@ -599,7 +622,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
     for (const auto& Entry:PebbleLists)
     {
         auto* Batch=NewObject<UHierarchicalInstancedStaticMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
-        Generated.Add(Batch); Batch->ComponentTags.Add(TEXT("LanternVisual")); Batch->SetupAttachment(Land); Batch->SetStaticMesh(Entry.Key);
+        Generated.Add(Batch); Batch->ComponentTags.Add(TEXT("LanternVisual")); Batch->SetupAttachment(Land); Verdant::Lantern::ConfigureStaticRendering(*Batch,Entry.Key); Batch->SetStaticMesh(Entry.Key);
         Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision); Batch->SetCanEverAffectNavigation(false);
         Batch->SetGenerateOverlapEvents(false); Batch->SetCastShadow(true); Batch->SetCullDistances(1800,2600);
         Batch->AddInstances(Entry.Value,false,false,false); Batch->RegisterComponent();
@@ -651,7 +674,7 @@ UPrimitiveComponent* AIsland::LanternYoungBatch(UHierarchicalInstancedStaticMesh
         auto* Art=StaticYoung(StockHeight,Key);
         if (!Art) return nullptr;
         auto* Batch=NewObject<UHierarchicalInstancedStaticMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
-        Generated.Add(Batch); Batch->ComponentTags.Add(TEXT("LanternVisual")); Batch->SetupAttachment(GetRootComponent()); Batch->SetStaticMesh(Art);
+        Generated.Add(Batch); Batch->ComponentTags.Add(TEXT("LanternVisual")); Batch->SetupAttachment(GetRootComponent()); Verdant::Lantern::ConfigureStaticRendering(*Batch,Art); Batch->SetStaticMesh(Art);
         Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision); Batch->SetCanEverAffectNavigation(false);
         Batch->SetGenerateOverlapEvents(false); Batch->SetCastShadow(true); Batch->SetEvaluateWorldPositionOffset(true);
         int Start=0,End=0; Stock.GetCullDistances(Start,End); Batch->SetCullDistances(Start,End);
