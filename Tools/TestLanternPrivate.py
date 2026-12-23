@@ -16,7 +16,8 @@ class PrivateLanternTests(unittest.TestCase):
         self.root=Path(self.tmp.name).resolve();self.assertTrue(self.root.is_relative_to(base.resolve()))
         self.stage=self.root/"private";self.dest=self.root/"Source";self.dest.mkdir()
         rows=[]
-        for i,name in enumerate(sorted(L.REQUIRED|{"Content/BlackAlder/Test.uasset","Content/MSPresets/Test.uasset","Content/Megaplant_Library/Test.uasset"})):
+        self.extra_hism={f"Content/Foundry/Scans/Test/Test{i}.uasset" for i in range(8)}
+        for i,name in enumerate(sorted(self.extra_hism|L.REQUIRED|{"Content/BlackAlder/Test.uasset","Content/MSPresets/Test.uasset","Content/Megaplant_Library/Test.uasset"})):
             path=self.stage.joinpath(*name.split("/"));path.parent.mkdir(parents=True,exist_ok=True);data=f"test-only-{i}".encode();path.write_bytes(data)
             row={"package":name,"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest()}
             if name in L.RUNTIME_SPRUCE:
@@ -24,6 +25,10 @@ class PrivateLanternTests(unittest.TestCase):
             if name in L.SPRUCE_INSTANCES or name.startswith(L.MATERIAL_ROOT):
                 row.update(derived=True,source_sha256="1"*64,source_bytes=1)
             rows.append(row)
+        self.hism=[{"file":r["package"],"package":"/Game/"+r["package"].removeprefix("Content/").removesuffix(".uasset"),
+                    "source_sha256":r.get("source_sha256",r["sha256"]),"runtime_sha256":r["sha256"],"had_usage":True,
+                    "instanced_static_meshes":True,"nanite_preserved":True,"parameter_overrides_preserved":True}
+                   for r in rows if r["package"] in L.REQUIRED_HISM_MATERIALS|self.extra_hism]
         self.receipt=self.stage/"Saved/LanternPrivate/receipt.json";self.receipt.parent.mkdir(parents=True)
         self.rows=rows;self.write(rows)
         self.env={"UNWRITTEN_LANTERN_PRIVATE":"1","UNWRITTEN_LANTERN_STAGE":str(self.stage)}
@@ -32,6 +37,7 @@ class PrivateLanternTests(unittest.TestCase):
         data={"files":rows,"bytes":sum(x["bytes"] for x in rows),
               "runtime_mesh_derivation":{"metadata_removed":"ProceduralVegetationLink","audited_assets":8,"retained_dynamic_wind":4,"authoring_graph_referencers":[],"editor_plugin_referencers":[]},
               "runtime_material_derivation":{"source_master":L.SPRUCE_MASTER_SOURCE,"runtime_master":L.SPRUCE_MASTER_RUNTIME,"copied_assets":1,"reparented_instances":2,"remaining_editor_dependencies":[]},
+              "runtime_hism_material_usage":{"required_usage":"InstancedStaticMeshes","audited_assets":len(self.hism),"materials":self.hism},
               "excluded_editor_packages":[{"package":L.EDITOR_GRAPH,"sha256":"1"*64,"bytes":1,"reason":"Editor graph; private backup"}]}
         data.update(overrides)
         self.receipt.write_text(json.dumps(data),encoding="utf-8")
@@ -40,7 +46,7 @@ class PrivateLanternTests(unittest.TestCase):
             return L.requested(self.root,self.env)
     def test_opt_in_copy_hash_cleanup_and_normal_cook(self):
         self.assertIsNone(L.requested(self.root,{}));self.assertEqual(L.cook_args({},self.dest),[])
-        t=self.ticket();self.assertEqual(t["files"],len(L.REQUIRED)+3);L.install(self.root,self.dest,t);L.ensure(self.root,self.dest,t)
+        t=self.ticket();self.assertEqual(t["files"],len(L.REQUIRED)+len(self.extra_hism)+3);L.install(self.root,self.dest,t);L.ensure(self.root,self.dest,t)
         self.assertTrue(all(L.sha(self.dest/r["package"])==r["sha256"] for r in self.rows));self.assertTrue(L.cook_args({"lantern_private":t},self.dest)[0].startswith("-cookdir="))
         L.cleanup(self.root,self.dest);self.assertTrue(all(not (self.dest/r["package"]).exists() and (self.stage/r["package"]).exists() for r in self.rows))
     def test_existing_identical_package_preserved(self):
@@ -70,6 +76,9 @@ class PrivateLanternTests(unittest.TestCase):
             {"runtime_mesh_derivation":{**raw["runtime_mesh_derivation"],"editor_plugin_referencers":["/ProceduralVegetationEditor/Samples"]}},
             {"excluded_editor_packages":[]},
             {"runtime_material_derivation":None},
+            {"runtime_hism_material_usage":None},
+            {"runtime_hism_material_usage":{**raw["runtime_hism_material_usage"],"audited_assets":16}},
+            {"runtime_hism_material_usage":{**raw["runtime_hism_material_usage"],"materials":[{**v,"instanced_static_meshes":False} if i==0 else v for i,v in enumerate(self.hism)]}},
             {"runtime_material_derivation":{**raw["runtime_material_derivation"],"remaining_editor_dependencies":["/ProceduralVegetationEditor/Sample"]}},
             {"runtime_material_derivation":{**raw["runtime_material_derivation"],"copied_assets":99}},
         ):

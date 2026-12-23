@@ -25,6 +25,18 @@ SPRUCE_INSTANCES = {
     for name in ("MI_Norway_Spruce_Bark_01","MI_Norway_Spruce_Foliage_01")
 }
 REQUIRED |= RUNTIME_SPRUCE | SPRUCE_INSTANCES | {"Content/"+SPRUCE_MASTER_RUNTIME.removeprefix("/Game/")+".uasset"}
+REQUIRED_HISM_MATERIALS = {
+    "Content/Foundry/Scans/Fern/fern_02_2k/Materials/fern_02.uasset",
+    "Content/Foundry/Scans/Grass/grass_medium_01_2k/Materials/grass_medium_01.uasset",
+    "Content/Foundry/Scans/Moss/rock_moss_set_01_2k/Materials/rock_moss_set_01.uasset",
+    "Content/Foundry/Scans/Flower/dandelion_01_2k/Materials/dandelion_01.uasset",
+    "Content/Foundry/Scans/Stone/SM_xlnkecr_tier_2/Materials/MI_xlnkecr.uasset",
+    "Content/Foundry/Scans/Cliff/xibjbg3_tier_1/Materials/MI_xibjbg3.uasset",
+    "Content/Foundry/Scans/Log/dead_tree_trunk_2k/Materials/dead_tree_trunk.uasset",
+    "Content/Foundry/Scans/Roots/pine_roots_2k/Materials/pine_roots_a.uasset",
+    "Content/Foundry/Scans/Roots/pine_roots_2k/Materials/pine_roots_b.uasset",
+}
+REQUIRED |= REQUIRED_HISM_MATERIALS
 FLOOR = 30 * 1024**3
 
 
@@ -119,6 +131,33 @@ def manifest(receipt: Path) -> list[dict]:
                     or row["source_bytes"] < 1
                     or not re.fullmatch(r"[0-9a-f]{64}",row.get("source_sha256",""))):
                 raise ValueError("Private Lantern source material provenance missing")
+    # Native 250 demonstrated nine visible fallback materials despite
+    # legitimate source assets. Require an audited live HISM usage
+    # witness tied to every exact admitted package, not an assumption.
+    hism=raw.get("runtime_hism_material_usage")
+    if (not isinstance(hism,dict) or hism.get("required_usage")!="InstancedStaticMeshes"
+            or type(hism.get("audited_assets")) is not int or hism["audited_assets"]<17
+            or not isinstance(hism.get("materials"),list)
+            or len(hism["materials"])!=hism["audited_assets"]):
+        raise ValueError("Private Lantern native HISM material usage witness missing")
+    filemap={x["package"]:x for x in files}
+    verified=set()
+    for item in hism["materials"]:
+        name=item.get("file")
+        row=filemap.get(name)
+        expected_name="/Game/"+str(PurePosixPath(name).relative_to("Content").with_suffix("")) if row else None
+        if (not row or name in verified or item.get("package")!=expected_name
+                or item.get("runtime_sha256")!=row["sha256"]
+                or item.get("source_sha256")!=row.get("source_sha256",row["sha256"])
+                or item.get("instanced_static_meshes") is not True
+                or item.get("nanite_preserved") is not True
+                or item.get("parameter_overrides_preserved") is not True):
+            raise ValueError("Private Lantern HISM usage provenance mismatch")
+        if not item.get("had_usage") and (row.get("derived") is not True or row.get("source_sha256")==row["sha256"]):
+            raise ValueError("Private Lantern newly enabled HISM usage missing actual derivation")
+        verified.add(name)
+    if not REQUIRED_HISM_MATERIALS.issubset(verified):
+        raise ValueError("Private Lantern known fallback materials not all qualified")
     if raw.get("bytes") != sum(row["bytes"] for row in files):
         raise ValueError("Private Lantern receipt byte count mismatch")
     return files
