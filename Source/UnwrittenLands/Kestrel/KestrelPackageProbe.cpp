@@ -298,7 +298,6 @@ struct FPracticeFlightProbe
             NaturalJump=JumpPosition;M->StopMovementImmediately();PC->SetControlRotation(CourseHeading.Rotation());
             if(!C->SetActorLocationAndRotation(NaturalStart,CourseHeading.Rotation(),false,nullptr,ETeleportType::TeleportPhysics))continue;
             M->SetMovementMode(MOVE_Walking);
-            NaturalRecoverySerial=PC->ShoreRecoverySerial;
             ++NaturalTrials;NaturalTime=C->GetWorld()->GetTimeSeconds();Stage=40;
             NaturalRecoverySerial=PC->ShoreRecoverySerial;
             if(LivingSoar){Soar={};SoarArm=0;SoarEpoch=ThermalTrial?ThermalEpoch:NaturalTime;CircleInput=CircleReleased=false;CircleYaw=CircleLastYaw=0.;}
