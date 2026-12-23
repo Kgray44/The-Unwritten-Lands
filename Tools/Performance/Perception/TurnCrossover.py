@@ -284,7 +284,8 @@ def sites(sources,revision,runs,result):
     return checked
 
 
-def crossover(sources,revision,check_sites=False,bed_proof=None):
+def crossover(sources,revision,check_sites=False,bed_proof=None,edge_review=False):
+    C.require(not edge_review or check_sites)
     windows = [x[2] for x in sources]
     check_windows(windows,revision)
     proof = None
@@ -299,6 +300,9 @@ def crossover(sources,revision,check_sites=False,bed_proof=None):
     result = evaluate(runs,proof)
     if check_sites:
         result["site_fixture_inputs"] = sites(sources,revision,runs,result)
+        if edge_review:
+            from .TurnEdge import paired
+            result["edge_estimates"] = paired(runs,[C.schedule(r) for r in runs])
     return result
 
 
@@ -310,10 +314,12 @@ def main():
     parser.add_argument("--revision",required=True)
     parser.add_argument("--check-sites",action="store_true",help="verify the 68ec903 or c633a31 site fixture inputs")
     parser.add_argument("--bed-proof",nargs=2,metavar=("LOG","LEASE"))
+    parser.add_argument("--edge-review",action="store_true",help="model skipped scans, requires --check-sites")
     args = parser.parse_args()
     try:
         proof = C.read(["proof",*args.bed_proof]) if args.bed_proof else None
-        result = crossover([C.read(["work",*getattr(args,k)]) for k in keys],args.revision,args.check_sites,proof)
+        result = crossover([C.read(["work",*getattr(args,k)]) for k in keys],args.revision,
+                           args.check_sites,proof,args.edge_review)
         print(json.dumps(result,allow_nan=False,sort_keys=True))
         repeat = "bed_repeat" if proof else "reuse_repeat"
         return 0 if all(result[k]["observations_match"] for k in

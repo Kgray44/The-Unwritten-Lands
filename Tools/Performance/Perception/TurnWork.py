@@ -107,15 +107,16 @@ class PlacementProof:
 
 
 def analyze(native, start_seconds, samples, digest, census, release, proof=False, demand=False,
-            editor_gaps=None):
+            editor_gaps=None, *, edge=False):
     """Check every recorded transition. No matching at the nearest update."""
     require(type(proof) is bool)
     placement = PlacementProof() if proof else None
     fields = FIELDS | {"proof"} if proof else FIELDS
     require(type(demand) is bool and not (demand and proof))
+    require(type(edge) is bool and (not edge or demand))
     if demand:
         from .TurnDemand import Demand
-        observer = Demand()
+        observer = Demand(edge)
         fields = fields | {"demand"}
     first = tick_at(start_seconds)
     require(len(samples) == TOTAL+1 and 0 < len(native) <= 320)
