@@ -246,11 +246,12 @@ bool ConfigureFloor(UMaterialInstanceDynamic* Ground)
 }
 }
 
-bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Stock,unsigned TreeForm)
+bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Stock,unsigned TreeForm,TArrayView<const double> HeightsCm)
 {
     using namespace Verdant::Lantern;
     if (!LanternComparison || !Stock.GetStaticMesh() || !Stock.GetInstanceCount()) return true;
     const bool Tree=TreeForm!=0;
+    if (!HeightsCm.IsEmpty() && (!Tree || HeightsCm.Num()!=Stock.GetInstanceCount())) return false;
     const Kind Role=!Tree ? Kind::Stone : TreeForm<200 ? Kind::Spruce :
         TreeForm==201 || TreeForm==301 ? Kind::Sapling : Kind::Alder;
     const auto Old=Stock.GetStaticMesh()->GetBoundingBox();
@@ -267,6 +268,8 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
             if (Rules::RockAspect(R.X,R.Y,R.Z)) MossChoices.Add(FCompatible{M,Candidate,R});
         }
     TMap<UObject*,TArray<FTransform>> Lists,CanonicalSites;
+    TSet<UObject*> TallMeshes;
+    int32 TallCount=0; double TallTotal=0.,TallMax=0.;
     TMap<UStaticMesh*,TArray<FTransform>> RootLists;
     for (int I=0;I<Stock.GetInstanceCount();++I)
     {
@@ -275,20 +278,48 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
         const FVector P=Original.GetLocation();
         const uint64 Key=Rules::Key(int32(FMath::RoundToInt(P.X)),int32(FMath::RoundToInt(P.Y)),TreeForm);
         UObject* Art=nullptr; FBox ArtBounds(ForceInit);
+        const double Height=HeightsCm.IsEmpty()?0.:HeightsCm[I];
+        // For the selected tall parents prefer the source library's naturally
+        // large mature forms, not an enlarged juvenile. The same stable hash
+        // still selects among equally suitable actual scanned/source meshes.
+        const auto Suitable=[&](double NativeHeight){return Height<=0. || (NativeHeight>1. && Height/NativeHeight>=.72 && Height/NativeHeight<=1.65);};
         if (Role==Kind::Spruce || Role==Kind::SpruceSapling)
         {
             auto* Mesh=Asset<USkeletalMesh>(Package(Role,Key));
+            if (Height>0.)
+            {
+                TArray<USkeletalMesh*> Options;
+                for (const TCHAR* Path:Palette(Role)) if (auto* Candidate=Asset<USkeletalMesh>(Path); Candidate && Suitable(Candidate->GetBounds().GetBox().GetSize().Z)) Options.Add(Candidate);
+                if (Options.IsEmpty()) return false;
+                Mesh=Options[Rules::Mix(Key)%uint64(Options.Num())];
+            }
             if (!Mesh || Mesh->IsCompiling() || !Mesh->HasValidNaniteData() || !DynamicWind(GetWorld())) return false;
             Art=Mesh; ArtBounds=Mesh->GetBounds().GetBox();
         }
         else
         {
             auto* Mesh=Static(Role,Key);
+            if (Height>0.)
+            {
+                TArray<UStaticMesh*> Options;
+                for (const TCHAR* Path:Palette(Role)) if (auto* Candidate=Asset<UStaticMesh>(Path); Candidate && Suitable(Candidate->GetBoundingBox().GetSize().Z)) Options.Add(Candidate);
+                if (Options.IsEmpty()) return false;
+                Mesh=Options[Rules::Mix(Key)%uint64(Options.Num())];
+            }
             if (!Mesh || Mesh->IsCompiling() || !Mesh->HasValidRenderData(true)) return false;
             Art=Mesh; ArtBounds=Mesh->GetBoundingBox();
         }
         if (!ArtBounds.IsValid || ArtBounds.GetSize().GetMin()<=.01) return false;
         auto Pose=Fit(Original,Old,ArtBounds,Tree);
+        if (Height>0.)
+        {
+            // Preserve the authored root pivot and exact target height, with
+            // uniform scale (no artificial trunk stretching). Base collider
+            // and stable parent identity remain unchanged; the Highwood
+            // upper stem extension provides the extra vertical contact.
+            Pose.SetScale3D(FVector(Height/ArtBounds.GetSize().Z));
+            TallMeshes.Add(Art); ++TallCount; TallTotal+=Height; TallMax=FMath::Max(TallMax,Height);
+        }
         if (!Tree)
         {
             // Match canonical rock AABB independently per axis; reject major
@@ -362,7 +393,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
             Generated.Add(Batch); Batch->ComponentTags.Add(TEXT("LanternVisual")); Batch->SetupAttachment(Land); Batch->SetStaticMesh(Mesh);
             Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision); Batch->SetCanEverAffectNavigation(false);
             Batch->SetGenerateOverlapEvents(false); Batch->SetCastShadow(true); Batch->SetEvaluateWorldPositionOffset(Tree);
-            Batch->SetCullDistances(StartCull,EndCull);
+            Batch->SetCullDistances(TallMeshes.Contains(Entry.Key)?FMath::Max(StartCull,33000):StartCull,TallMeshes.Contains(Entry.Key)?FMath::Max(EndCull,41000):EndCull);
             if (Tree) Batch->SetWorldPositionOffsetDisableDistance(FMath::RoundToInt(100.f*FMath::Clamp(CanopyMotionDistance,0.f,350.f)));
             if (Mesh==Stock.GetStaticMesh())
             {
@@ -379,7 +410,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
             Generated.Add(Batch); Batch->ComponentTags.Add(TEXT("LanternVisual")); Batch->SetupAttachment(Land); Batch->SetSkinnedAsset(Mesh);
             Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision); Batch->SetCanEverAffectNavigation(false);
             Batch->SetGenerateOverlapEvents(false); Batch->SetCastShadow(true); Batch->SetEvaluateWorldPositionOffset(true);
-            Batch->SetCullDistances(StartCull,EndCull);
+            Batch->SetCullDistances(TallMeshes.Contains(Entry.Key)?FMath::Max(StartCull,33000):StartCull,TallMeshes.Contains(Entry.Key)?FMath::Max(EndCull,41000):EndCull);
             auto* Provider=WindProvider(Batch);
             if (!Provider) return false;
             Batch->SetTransformProvider(Provider);
@@ -392,6 +423,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
         Record(FString::Printf(TEXT("form%u"),TreeForm),Entry.Key->GetPathName(),CanonicalSites.FindChecked(Entry.Key));
     }
     if (Count!=Stock.GetInstanceCount()) return false;
+    if (TallCount) { UE_LOG(LogTemp,Display,TEXT("LANTERN_HEIGHT form=%u count=%d mean_m=%.4f max_m=%.4f"),TreeForm,TallCount,TallTotal*.01/TallCount,TallMax*.01); }
     for (auto& Entry:RootLists)
     {
         auto* Batch=NewObject<UHierarchicalInstancedStaticMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);

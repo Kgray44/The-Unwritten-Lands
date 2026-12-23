@@ -514,7 +514,7 @@ public:
     void EndFirstValley();
     bool LanternComparison = false;
     bool LanternVisualFailed = false;
-    bool ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Stock,unsigned TreeForm=0);
+    bool ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Stock,unsigned TreeForm=0,TArrayView<const double> HeightsCm={});
     UPrimitiveComponent* LanternYoungBatch(UHierarchicalInstancedStaticMeshComponent& Stock,uint64 Key,bool Conifer=true);
     bool Ready = false;
     uint32 Digest = 0;
