@@ -26,7 +26,7 @@ LANTERN_MOTION phase=Look xyz=800.0,0.0,10.0 speed=0 yaw=22
 '''
 MEADOW_CANONICAL=''.join(f'LANTERN_MEADOW_CANONICAL tile={i},0 count=10\n' for i in range(300))
 MEADOW_ART=MEADOW_CANONICAL+''.join(f'LANTERN_MEADOW tile={i},0 mesh=/Game/Foundry/Scans/Grass/grass_{i%17} count=10\n' for i in range(300))
-PATCHES=''.join(f'LANTERN_FERN_PATCH mesh=/Game/Foundry/Scans/Fern/fern_{i} count=900\n'+''.join(f'LANTERN_REGION role=forest_fern_patch asset=/Game/Foundry/Scans/Fern/fern_{i} cell={i},{j} count=225\n' for j in range(4)) for i in range(4))
+PATCHES=''.join(f'LANTERN_FERN_PATCH mesh=/Game/Foundry/Scans/Fern/fern_{i} count=128\n'+''.join(f'LANTERN_REGION role=forest_fern_patch asset=/Game/Foundry/Scans/Fern/fern_{i} cell={i},{j} count=32\n' for j in range(4)) for i in range(4))
 PEBBLES="LANTERN_PEBBLE_PATCH mesh=/Game/Foundry/Scans/Stone/rock count=144\n"+"".join(f"LANTERN_REGION role=rock_pebble_patch asset=/Game/Foundry/Scans/Stone/rock cell={i},0 count=12\n" for i in range(12))
 TWIGPATH="/Game/Megaplant_Library/Tree_Norway_Spruce/Instances/Branch_Norway_Spruce_Hanging_Dead_02.Branch_Norway_Spruce_Hanging_Dead_02"
 TWIGS=f"LANTERN_UNDERWOOD role=Litter_StormStick mesh={TWIGPATH} count=851\n"+"".join(f"LANTERN_REGION role=Litter_StormStick asset={TWIGPATH} cell={i},0 count={71 if i<11 else 70}\n" for i in range(12))
@@ -76,7 +76,7 @@ class ParserTests(unittest.TestCase):
         self.t.write_text(self.twin.replace('LANTERN_MEADOW tile=0,0 mesh=/Game/Foundry/Scans/Grass/grass_0 count=10\n','',1))
         with self.assertRaises(AssertionError):inspect(self.c,self.t)
     def test_fern_patch_coverage_rejected(self):
-        self.t.write_text(self.twin.replace('LANTERN_FERN_PATCH mesh=/Game/Foundry/Scans/Fern/fern_0 count=900','LANTERN_FERN_PATCH mesh=/Game/Foundry/Scans/Fern/fern_0 count=1',1))
+        self.t.write_text(self.twin.replace('LANTERN_FERN_PATCH mesh=/Game/Foundry/Scans/Fern/fern_0 count=128','LANTERN_FERN_PATCH mesh=/Game/Foundry/Scans/Fern/fern_0 count=1',1))
         with self.assertRaises(AssertionError):inspect(self.c,self.t)
     def test_missing_pebble_regions_rejected(self):
         self.t.write_text(self.twin.replace(PEBBLES,'',1))

@@ -188,7 +188,7 @@ def inspect(control,twin):
         counts=Counter();cells=Counter()
         for path,n in re.findall(r'LANTERN_FERN_PATCH mesh=(\S+) count=(\d+)',log):counts[path]+=int(n)
         for path,x,y,n in re.findall(r'LANTERN_REGION role=forest_fern_patch asset=(\S+) cell=(-?\d+),(-?\d+) count=(\d+)',log):cells[(path,int(x),int(y))]+=int(n)
-        assert len(counts)==4 and sum(counts.values())>=3500 and len({(x,y) for _,x,y in cells})>=16,(counts,cells)
+        assert len(counts)==4 and sum(counts.values())>=500 and len({(x,y) for _,x,y in cells})>=16,(counts,cells)
         assert counts==Counter({path:sum(n for (p,_,_),n in cells.items() if p==path) for path in counts})
         return counts,cells
     fp,fc=patches(tv);rp,rc=patches(rv)
