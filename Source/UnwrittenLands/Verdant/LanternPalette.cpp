@@ -304,7 +304,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
     TMap<UObject*,TArray<uint64>> ParentLists;
     TSet<UObject*> TallMeshes;
     int32 TallCount=0,NativeCount=0; double TallTotal=0.,TallMax=0.,NativeMin=1.e30,NativeMax=0.,NativeTotal=0.;
-    TMap<UStaticMesh*,TArray<FTransform>> RootLists,FernLists;
+    TMap<UStaticMesh*,TArray<FTransform>> RootLists,FernLists,PebbleLists;
     for (int I=0;I<Stock.GetInstanceCount();++I)
     {
         FTransform Original;
@@ -426,6 +426,44 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
                     FTransform Frond(Rot,Frame.InverseTransformPosition(Hit.ImpactPoint-FVector(0,0,1.)),FVector(Scale));
                     Frond.AddToTranslation(-Frond.TransformVector(FVector(FB.GetCenter().X,FB.GetCenter().Y,FB.Min.Z)));
                     if (Frond.IsValid()) FernLists.FindOrAdd(Fern).Add(Frond);
+                }
+            }
+        }
+        // Embedded scanned chips around actual rock formations, not uniform
+        // scatter. Visual-only: never introduce traversal/collision obstacles.
+        if (!Tree && ValleyWorld && Surface)
+        {
+            const uint64 PebbleSeed=Key^0x6eae22aff944ull;
+            const auto Habitat=ValleyWorld->At(P.X*.01,P.Y*.01);
+            if (Habitat && Rules::Unit(PebbleSeed)<Rules::PebbleChance(Habitat->Bedrock,Habitat->SlopeRad,Habitat->ChannelM,Habitat->WaterM))
+            {
+                const auto Frame=Land->GetComponentTransform();
+                const double BaseRadius=.5*FMath::Max(Old.GetSize().X*Original.GetScale3D().X,Old.GetSize().Y*Original.GetScale3D().Y);
+                const double Heading=6.283185307179586*Rules::Unit(PebbleSeed^0x18ull);
+                for (unsigned J=0;J<Rules::PebblePatchSize(PebbleSeed^0x19ull);++J)
+                {
+                    const uint64 Patch=Rules::Mix(PebbleSeed+J*0x9e3779b97f4a7c15ull);
+                    const double Angle=Heading+(Rules::Unit(Patch)-.5)*1.2;
+                    const double Radius=BaseRadius+18.+72.*Rules::Unit(Patch^0x20ull);
+                    const FVector Candidate=P+FVector(FMath::Cos(Angle)*Radius,FMath::Sin(Angle)*Radius,0.);
+                    const auto Local=ValleyWorld->At(Candidate.X*.01,Candidate.Y*.01);
+                    if (!Local || Rules::PebbleChance(Local->Bedrock,Local->SlopeRad,Local->ChannelM,Local->WaterM)<=0.) continue;
+                    const FVector World=Frame.TransformPosition(Candidate);
+                    FHitResult Hit;
+                    if (!Surface->LineTraceComponent(Hit,World+FVector(0,0,450.),World-FVector(0,0,450.),FCollisionQueryParams::DefaultQueryParam) || Hit.ImpactNormal.Z<.88) continue;
+                    const auto ChipKind=(Local->Moisture>.55 && Rules::Unit(Patch^0x24ull)<.4)?Kind::Moss:Kind::Stone;
+                    auto* Chip=Static(ChipKind,Patch^0x21ull);
+                    if (!Chip || !Chip->GetBoundingBox().IsValid) return false;
+                    const auto Bounds=Chip->GetBoundingBox();
+                    const double Diameter=Rules::PebbleDiameterCm(Patch^0x22ull);
+                    const double Scale=Diameter/FMath::Max(Bounds.GetSize().X,Bounds.GetSize().Y);
+                    const FVector N=Frame.InverseTransformVectorNoScale(Hit.ImpactNormal).GetSafeNormal();
+                    const double Turn=6.283185307179586*Rules::Unit(Patch^0x23ull);
+                    const auto Q=FRotationMatrix::MakeFromZX(N,FVector(FMath::Cos(Turn),FMath::Sin(Turn),0.)).ToQuat();
+                    const FVector Heel(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z+.30*Bounds.GetSize().Z);
+                    FTransform ChipPose(Q,Frame.InverseTransformPosition(Hit.ImpactPoint),FVector(Scale));
+                    ChipPose.AddToTranslation(-ChipPose.TransformVector(Heel));
+                    if (ChipPose.IsValid()) PebbleLists.FindOrAdd(Chip).Add(ChipPose);
                 }
             }
         }
@@ -556,6 +594,17 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
         if (!Batch->IsRegistered() || Batch->GetInstanceCount()!=Entry.Value.Num()) return false;
         UE_LOG(LogTemp,Display,TEXT("LANTERN_FERN_PATCH mesh=%s count=%d"),*Entry.Key->GetPathName(),Entry.Value.Num());
         Record(TEXT("forest_fern_patch"),Entry.Key->GetPathName(),Entry.Value);
+    }
+    for (const auto& Entry:PebbleLists)
+    {
+        auto* Batch=NewObject<UHierarchicalInstancedStaticMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
+        Generated.Add(Batch); Batch->ComponentTags.Add(TEXT("LanternVisual")); Batch->SetupAttachment(Land); Batch->SetStaticMesh(Entry.Key);
+        Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision); Batch->SetCanEverAffectNavigation(false);
+        Batch->SetGenerateOverlapEvents(false); Batch->SetCastShadow(true); Batch->SetCullDistances(1800,2600);
+        Batch->AddInstances(Entry.Value,false,false,false); Batch->RegisterComponent();
+        if (!Batch->IsRegistered() || Batch->GetInstanceCount()!=Entry.Value.Num()) return false;
+        UE_LOG(LogTemp,Display,TEXT("LANTERN_PEBBLE_PATCH mesh=%s count=%d"),*Entry.Key->GetPathName(),Entry.Value.Num());
+        Record(TEXT("rock_pebble_patch"),Entry.Key->GetPathName(),Entry.Value);
     }
     Stock.SetHiddenInGame(true); Stock.SetVisibleInRayTracing(false); Stock.SetCastShadow(false);
     return true;

@@ -27,6 +27,13 @@ constexpr double FernChance(double Moisture,double Exposure,double Bedrock,doubl
     return std::clamp(.023+.28*Moisture*(1.-.66*Exposure)*(1.-Bedrock),0.,.24);
 }
 constexpr unsigned FernPatchSize(std::uint64_t Key) { return 3u+unsigned(Mix(Key)%4ull); }
+constexpr double PebbleChance(double Bedrock,double Slope,double Channel,double Water)
+{
+    if (Slope>.48 || Channel<1.5 || Water<1.5) return 0.;
+    return std::clamp(.12+.42*Bedrock,0.,.54);
+}
+constexpr unsigned PebblePatchSize(std::uint64_t Key) { return 2u+unsigned(Mix(Key)%4ull); }
+constexpr double PebbleDiameterCm(std::uint64_t Key) { return 5.+10.*Unit(Key); }
 constexpr bool RockAspect(double X,double Y,double Z)
 { const double Min=std::min({X,Y,Z}),Max=std::max({X,Y,Z}); return Min>0. && Max/Min<=2.; }
 }
