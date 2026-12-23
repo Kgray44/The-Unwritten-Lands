@@ -4,11 +4,8 @@
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "MeadowTrace.h"
 #include "WindwardIdentity.h"
-#include "../../Horizon.h"
-#include "Components/HierarchicalInstancedStaticMeshComponent.h"
-#include "Engine/StaticMesh.h"
+#include "MeadowBounds.h"
 #include "EngineUtils.h"
-#include "SceneView.h"
 
 namespace Unwritten::Perception
 {
@@ -20,8 +17,6 @@ class FMeadowObserver final
     FWindwardIdentity ReferenceIsland;
     TWeakObjectPtr<AIsland> Island;
     const uint64 FirstFrame;
-
-    static FPoint Metres(const FVector& V) { return {V.X*.01,V.Y*.01,V.Z*.01}; }
 
 public:
     explicit FMeadowObserver(uint64 Start) : FirstFrame(Start) {}
@@ -48,32 +43,13 @@ public:
             }
         }
         const AIsland* Land=Island.Get();
-        if (!Land || Land->GetWorld()!=InWorld || !IsValid(Land->Grass.Get()) ||
-            Land->GetComponents().Num()>int32(FMeadowTrace::ComponentLimit))
-            return Trace.Reject();
+        if (!IsValid(Land) || Land->GetWorld()!=InWorld) return Trace.Reject();
         if (!Land->Ready || !ReferenceIsland.Observe(Land->Recipe.Version,Land->Recipe.Seed,
             Land->Recipe.Radius,Land->Recipe.Relief,Land->Digest)) return Trace.Reject();
-        const auto& Clip=V.ViewMatrices.GetWorldToClip();
-        FProjection::FMatrix Matrix{};
-        for (int32 R=0;R<4;++R)
-            for (int32 C=0;C<4;++C)
-                Matrix[R][C]=Clip.M[R][C]*(R==3 ? 1. : 100.);
-        const auto Camera=FProjection::From(Matrix);
         FMeadowRow Row{};
         Row.Frame=Family.FrameCounter;
         Row.ViewKey=V.GetViewKey();
-        for (UActorComponent* Part:Land->GetComponents())
-        {
-            if (!IsValid(Part) || !Part->IsRegistered()) continue;
-            const auto* Batch=Cast<UHierarchicalInstancedStaticMeshComponent>(Part);
-            if (!Batch || Batch->GetStaticMesh()!=Land->Grass.Get()) continue;
-            const int32 Population=Batch->GetInstanceCount();
-            if (Population<0) return Trace.Reject();
-            if (Population==0) continue;
-            const auto& Box=Batch->GetBounds();
-            Row.Add(Camera,{Metres(Box.Origin),Metres(Box.BoxExtent),
-                    Box.SphereRadius>0. ? double(Land->GrassWindClearance)*.01 : -1.},uint32(Population));
-        }
+        if (!CountMeadowBounds(Land,V,Row)) return Trace.Reject();
         Row.Microseconds=(FPlatformTime::Seconds()-Start)*1.e6;
         Trace.Append(Row);
     }

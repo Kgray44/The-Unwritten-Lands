@@ -36,16 +36,26 @@ CHECKPOINTS = ((48, 3952, 31, 48, 3952), (11, 796, 7, 56, 4542), (19, 1772, 16, 
 VIEWS = (0, 3, 4, 3, 4)
 
 
-def session(text):
+def _dry_command(text):
     Sleeve.check(text)
     raw, = re.findall(r"LogInit: Command Line: (.*)", text)
     command, ports = re.subn(r"(?<=-ModelContextProtocolPort=)\d+", "PORT", raw)
-    require(ports == 1 and command in (COMMAND, NATIVE) and "GENESIS_FOAM_STEP " in text
+    require(ports == 1 and "GENESIS_FOAM_STEP " in text
             and not any(k in text for k in ("Fleck water mismatch", "GENESIS_PAIR ", "GENESIS_LEG_CONTROL",
                                            "GENESIS_FOAM_CONTROL", "GENESIS_FLECK_WEATHER")), "dry control")
+    return command
+
+
+def session(text):
+    command = _dry_command(text)
+    require(command in (COMMAND, NATIVE), "dry control")
     native = command == NATIVE
     readings = re.findall(r'\]r\.Water\.SingleLayer\.(\w+) = "([^"]+)"', text)
     require(readings == ([(k, "1") for k in WATER] if native else []), "water control")
+    return (*_world(text), native)
+
+
+def _world(text):
     lines = text.splitlines()
     markers = ("LogPlayLevel: Creating play world package:", "LogWorld: Bringing World ",
                "PIE: Play in editor total start time ", "GENESIS_RILL recipe ",
@@ -73,7 +83,7 @@ def session(text):
         row = Sleeve.ROW.fullmatch(line)
         require(first < i < preview and row and int(row[1]) == 0 and row[2] == "LogTemp: Display"
                 and (Ford.ROOT.fullmatch(row[3]) or Ford.FIT.fullmatch(row[3])), "work outside PIE")
-    return lines[start:end], recipe-start, passed-start, native
+    return lines[start:end], recipe-start, passed-start
 
 
 # Exact archive match for 086 Rim, 086 Edge and 087 Wade. Omit wall clock
