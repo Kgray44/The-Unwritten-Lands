@@ -11,6 +11,7 @@
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/InstancedSkinnedMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialInstanceConstant.h"
 #include "Materials/MaterialParameterCollection.h"
 #include "Materials/MaterialParameterCollectionInstance.h"
 #include "Engine/World.h"
@@ -97,11 +98,41 @@ UMaterialInterface* StaticSourceMaterial(UMaterialInterface* Original)
     // Its admitted derivative only corrects blend mode. Keep the original
     // regular-renderer path for this comparison, and verify actual PBR
     // binding; no substitutions of the source mesh or textures.
-    if (Original->GetPathName()==Paths::GrassSourceMaterial && FPackageName::DoesPackageExist(Paths::GrassOpaqueMaterial))
+    if (Original->GetPathName()==Paths::GrassSourceMaterial)
     {
+        const bool Present=FPackageName::DoesPackageExist(Paths::GrassOpaqueMaterial);
+        const bool Smoke=FParse::Param(FCommandLine::Get(),TEXT("LanternTwinSmoke"));
+        if (!Present)
+        {
+            if (Smoke) { UE_LOG(LogTemp,Display,TEXT("LANTERN_GRASS_EFFECTIVE package_present=0 mode=original")); }
+            return Original; // previous exact private receipt only
+        }
         auto* Opaque=Asset<UMaterialInterface>(Paths::GrassOpaqueMaterial);
-        return Opaque && Original->GetBlendMode()==BLEND_Translucent && Opaque->GetBlendMode()==BLEND_Opaque &&
-            Original->IsTwoSided() && Opaque->IsTwoSided() && Opaque->GetShadingModels()==Original->GetShadingModels() ? Opaque : nullptr;
+        const int32 OriginalBlend=int32(Original->GetBlendMode());
+        const int32 OpaqueBlend=Opaque?int32(Opaque->GetBlendMode()):-1;
+        const int32 OriginalShade=int32(Original->GetShadingModels().GetShadingModelField());
+        const int32 OpaqueShade=Opaque?int32(Opaque->GetShadingModels().GetShadingModelField()):-1;
+        const bool OriginalTwoSided=Original->IsTwoSided(),OpaqueTwoSided=Opaque && Opaque->IsTwoSided();
+        const auto* SourceMIC=Cast<UMaterialInstanceConstant>(Original);
+        const auto* DerivedMIC=Cast<UMaterialInstanceConstant>(Opaque);
+        const bool SameParent=SourceMIC && DerivedMIC && SourceMIC->Parent==DerivedMIC->Parent;
+        const bool Accepted=Opaque && OriginalBlend==BLEND_Translucent && OpaqueBlend==BLEND_Opaque &&
+            OriginalTwoSided && OpaqueTwoSided && OriginalShade==OpaqueShade;
+        if (Smoke || !Accepted)
+        {
+            UE_LOG(LogTemp,Display,TEXT("LANTERN_GRASS_EFFECTIVE package_present=1 loaded=%d source_blend=%d derived_blend=%d source_two_sided=%d derived_two_sided=%d source_shading_field=%d derived_shading_field=%d parent_same=%d accepted=%d"),
+                int32(Opaque!=nullptr),OriginalBlend,OpaqueBlend,int32(OriginalTwoSided),int32(OpaqueTwoSided),OriginalShade,OpaqueShade,int32(SameParent),int32(Accepted));
+            if (SourceMIC && DerivedMIC)
+            {
+                const auto& A=SourceMIC->BasePropertyOverrides;const auto& B=DerivedMIC->BasePropertyOverrides;
+                UE_LOG(LogTemp,Display,TEXT("LANTERN_GRASS_EFFECTIVE_RAW source_blend_override=%d source_blend=%d derived_blend_override=%d derived_blend=%d source_two_override=%d source_two=%d derived_two_override=%d derived_two=%d source_shading_override=%d source_shading=%d derived_shading_override=%d derived_shading=%d source_parent=%s derived_parent=%s"),
+                    int32(A.bOverride_BlendMode),int32(A.BlendMode),int32(B.bOverride_BlendMode),int32(B.BlendMode),
+                    int32(A.bOverride_TwoSided),int32(A.TwoSided),int32(B.bOverride_TwoSided),int32(B.TwoSided),
+                    int32(A.bOverride_ShadingModel),int32(A.ShadingModel),int32(B.bOverride_ShadingModel),int32(B.ShadingModel),
+                    *GetPathNameSafe(SourceMIC->Parent),*GetPathNameSafe(DerivedMIC->Parent));
+            }
+        }
+        return Accepted?Opaque:nullptr;
     }
     // The independently authored source-only preview remains selectable
     // without a wind derivative; a private derived-master presence requires
