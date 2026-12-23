@@ -488,7 +488,7 @@ FStats Update(TSharedPtr<FLocal>& Local,AIsland& Island,double Time,float DeltaS
                 Heat.Climate=Island.ClimateAt(Heat.ServerSeconds);Heat.Climate.Elevation=70.f;Heat.Climate.CloudCover=-1.f;Heat.Wetness=0.;
                 auto NoHeat=Heat;NoHeat.Climate.Elevation=-10.f;
                 const auto H=Island.SampleAtmosphere(Camera,Heat),L=Island.SampleAtmosphere(Camera,NoHeat);
-                if(H.Valid&&L.Valid&&H.ThermalMs>=.20&&H.ThermalMs<=1.0&&std::abs(H.RidgeMs-L.RidgeMs)<.001&&std::abs(H.ThermalMs-L.ThermalMs)>.2){Warm=H;Cold=L;break;}
+                if(H.Valid&&L.Valid&&H.ThermalMs>=.20&&H.ThermalMs<=1.0&&H.Wind.z>.1&&H.Wind.z>L.Wind.z+.1&&std::abs(H.RidgeMs-L.RidgeMs)<.001&&std::abs(H.ThermalMs-L.ThermalMs)>.2){Warm=H;Cold=L;break;}
             }
             if(Warm.Valid&&Cold.Valid){
                 Local->CueCold=Local->Drift;Local->CueWarm=Local->Drift;Breeze Low=Air,High=Air;Low.VerticalMs=Cold.Wind.z;High.VerticalMs=Warm.Wind.z;Low.VerticalOrigin=High.VerticalOrigin=Eye;

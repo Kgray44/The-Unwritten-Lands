@@ -70,7 +70,7 @@ def thermal_cue_evidence(data):
     pair=re.search(pattern,data)
     if not pair or "LIVING_CUE_NATIVE PASS" not in data:return None
     count=int(pair.group(1));delta,cold,warm,coldt,warmt,ridge=map(float,pair.groups()[1:])
-    if count<1 or delta<=0 or not .2<=warmt<=1. or warmt-coldt<=.2:return None
+    if count<1 or delta<=0 or not .2<=warmt<=1. or warmt-coldt<=.2 or warm<=.1 or warm-cold<=.1:return None
     captured=[tuple(map(int,x)) for x in re.findall(r"LIVING_CUE_CAPTURE arm=(\d+) warm=(\d+) budget=(\d+) actual_file=1",data)]
     if len(captured)!=4 or [(n,a) for n,a,b in captured]!=[(0,0),(1,1),(2,0),(3,1)]:return None
     budgets=[b for n,a,b in captured]
