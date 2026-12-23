@@ -1,5 +1,5 @@
 import copy,unittest
-from GrassOpacity import material_alpha_proof,jpeg_components
+from GrassOpacity import material_alpha_proof,jpeg_components,prove_tga_alpha,prove_png_alpha
 
 class GrassOpacityTests(unittest.TestCase):
     def setUp(self):
@@ -26,4 +26,30 @@ class GrassOpacityTests(unittest.TestCase):
         with self.assertRaises(ValueError):jpeg_components(b'not jpeg')
         with self.assertRaises(ValueError):jpeg_components(self.jpeg[:6])
 
+    def test_native_tga_alpha_must_be_explicit_and_opaque(self):
+        import struct
+        def header(type=2,bits=32,desc=8):
+            return struct.pack('<BBBHHBHHHHBB',0,0,type,0,0,0,0,0,2,1,bits,desc)
+        pixel=bytes((1,2,3,255))
+        self.assertEqual(prove_tga_alpha(header()+pixel*2)['minimum'],255)
+        self.assertEqual(prove_tga_alpha(header()+pixel+bytes((1,2,3,5)))['minimum'],5)
+        self.assertEqual(prove_tga_alpha(header(type=10)+bytes((129,))+pixel)['pixels'],2)
+        for bad in (header(bits=24)+bytes(6),header(desc=0)+pixel*2,header()+pixel):
+            with self.assertRaises(AssertionError):prove_tga_alpha(bad)
+    def test_native_png_explicit_rgba_decodes_filters(self):
+        import struct,zlib
+        def png(rows,ctype=6):
+            def chunk(kind,payload):
+                return struct.pack('>I',len(payload))+kind+payload+struct.pack('>I',zlib.crc32(kind+payload)&0xffffffff)
+            return b'\x89PNG\r\n\x1a\n'+chunk(b'IHDR',struct.pack('>IIBBBBB',2,len(rows),8,ctype,0,0,0))+chunk(b'IDAT',zlib.compress(b''.join(rows)))+chunk(b'IEND',b'')
+        opaque=bytes([0,0,0,0,255,0,0,0,255])
+        sub=bytes([1,0,0,0,255,0,0,0,0])
+        up=bytes([2,0,0,0,0,0,0,0,0])
+        average=bytes([3,0,0,0,128,0,0,0,0])
+        paeth=bytes([4,0,0,0,0,0,0,0,0])
+        self.assertEqual(prove_png_alpha(png([opaque,sub,up,average,paeth]))['minimum'],255)
+        transparent=bytes([0,0,0,0,255,0,0,0,15])
+        self.assertEqual(prove_png_alpha(png([transparent]))['minimum'],15)
+        with self.assertRaises(AssertionError):prove_png_alpha(png([opaque],ctype=2))
+        with self.assertRaises(AssertionError):prove_png_alpha(png([opaque])[:-1])
 if __name__=='__main__':unittest.main()

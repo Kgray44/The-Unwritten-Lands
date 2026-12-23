@@ -52,3 +52,67 @@ def inspect(root):
     geometry=gltf.read_bytes();image=color.read_bytes()
     if sha256(geometry).hexdigest()!=GLTF_SHA or sha256(image).hexdigest()!=COLOR_SHA:raise ValueError('Unreviewed source bytes')
     return {**material_alpha_proof(json.loads(geometry),image),'gltf_sha256':GLTF_SHA,'base_color_sha256':COLOR_SHA}
+
+
+def prove_tga_alpha(data):
+    """A native 32-bit explicit-alpha TGA only; reject discarded/unknown alpha."""
+    import struct
+    assert len(data)>=18
+    ident, cmap, kind=data[:3]
+    width,height=struct.unpack_from('<HH',data,12)
+    bits,desc=data[16:18]
+    assert cmap==0 and kind in (2,10) and bits==32 and desc&15==8 and width>0 and height>0, (
+        'Native texture export does not preserve 8-bit alpha',kind,bits,desc,width,height)
+    pos=18+ident;total=width*height;values=bytearray()
+    if kind==2:
+        assert len(data)>=pos+total*4
+        values.extend(data[pos+3:pos+total*4:4])
+    else:
+        while len(values)<total:
+            assert pos<len(data)
+            packet=data[pos];pos+=1;n=(packet&127)+1
+            assert len(values)+n<=total
+            if packet&128:
+                assert pos+4<=len(data)
+                values.extend([data[pos+3]]*n);pos+=4
+            else:
+                assert pos+n*4<=len(data)
+                values.extend(data[pos+3:pos+n*4:4]);pos+=n*4
+    assert len(values)==total
+    return {'width':width,'height':height,'pixels':total,'minimum':min(values),'maximum':max(values),'explicit_alpha_bits':8}
+
+def prove_png_alpha(data):
+    """Decode each sample of native explicit RGBA8 PNG, with strict CRC/filters."""
+    import struct,zlib
+    assert data[:8]==b'\x89PNG\r\n\x1a\n'
+    pos=8;header=None;blocks=[];ended=False
+    while pos+12<=len(data):
+        n=struct.unpack_from('>I',data,pos)[0];kind=data[pos+4:pos+8];end=pos+8+n
+        assert end+4<=len(data)
+        chunk=data[pos+8:end]
+        assert (zlib.crc32(kind+chunk)&0xffffffff)==struct.unpack_from('>I',data,end)[0]
+        pos=end+4
+        if kind==b'IHDR':
+            assert header is None and n==13
+            header=struct.unpack('>IIBBBBB',chunk)
+        elif kind==b'IDAT':blocks.append(chunk)
+        elif kind==b'IEND':ended=True;break
+    assert ended and pos==len(data) and header and blocks
+    width,height,depth,ctype,compress,filt,interlace=header
+    assert (depth,ctype,compress,filt,interlace)==(8,6,0,0,0) and 0<width<=8192 and 0<height<=8192,header
+    stride=width*4;raw=zlib.decompress(b''.join(blocks));assert len(raw)==height*(stride+1)
+    # PNG filters operate on individual channels. Decode only alpha, still
+    # exactly traversing every source pixel; no color-space approximation.
+    prior=bytearray(width);lo=255;hi=0
+    def paeth(a,b,c):
+        p=a+b-c;pa=abs(p-a);pb=abs(p-b);pc=abs(p-c)
+        return a if pa<=pb and pa<=pc else (b if pb<=pc else c)
+    for y in range(height):
+        pos=y*(stride+1);f=raw[pos];a=bytearray(raw[pos+4:pos+1+stride:4]);assert len(a)==width and f<=4
+        if f:
+            for x in range(width):
+                left=a[x-1] if x else 0;up=prior[x];ul=prior[x-1] if x else 0
+                pred=left if f==1 else up if f==2 else (left+up)//2 if f==3 else paeth(left,up,ul)
+                a[x]=(a[x]+pred)&255
+        lo=min(lo,min(a));hi=max(hi,max(a));prior=a
+    return {'width':width,'height':height,'pixels':width*height,'minimum':lo,'maximum':hi,'explicit_alpha_bits':8}

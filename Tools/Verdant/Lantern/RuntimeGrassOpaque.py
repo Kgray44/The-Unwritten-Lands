@@ -45,8 +45,53 @@ def effective(mat):
     return values
 
 pbr=effective(source)
-base_tex={k:v for k,v in pbr['texture'].items() if v and 'grass_medium_01_diff_2k' in v.lower()}
-assert base_tex,'Native material did not bind actual source RGB color'
+# Unreal's glTF importer synthesizes a combined RGB/alpha texture even
+# though the source JPEG has no alpha. The native exported alpha channel
+# must be proved opaque too; source glTF metadata alone is insufficient.
+from GrassOpacity import prove_png_alpha
+native_texture='/Game/Foundry/Scans/Grass/grass_medium_01_2k/Textures/grass_medium_01_diff-grass_medium_01_alpha'
+base_tex={k:v for k,v in pbr['texture'].items() if v and v.split('.')[0]==native_texture}
+assert base_tex,('Native material did not bind actual combined source RGB/alpha color',pbr['texture'])
+tex=u.load_asset(native_texture);assert isinstance(tex,u.Texture2D)
+texfile=file(native_texture);texrow=rows[texfile.relative_to(root).as_posix()]
+texture_hash='8c8f7133b8fd0fb78c5def206b383ddcaa0dfd42540fcb6458572d1e129786bc'
+assert sha(texfile)==texrow['sha256']==texture_hash and texfile.stat().st_size==texrow['bytes']
+# Native RGBA export from the exact read-only D3D12 material audit; this
+# audit preceded Aspen and remains valid only while source hash is exact.
+auditdir=rootdir/'VibrancyAudit-2044d92f8cb2955b'
+auditfile=auditdir/'material-audit.json'
+assert sha(auditfile)=='17a8411788ec41f2f7fd48567deeb9288cea21c29fecf4406c2eeecc137b252f'
+audit=json.loads(auditfile.read_text());assert audit['receipt_sha256']=='2044d92f8cb2955b8172c01088d2f3f9907480e43f943960617009eac088156a'
+assert audit['private_source_packages_unchanged'] and not audit['errors']
+record=audit['exports'][native_texture]
+export=auditdir/record['file']
+assert export.parent==auditdir and export.name=='a07c9c221b-grass_medium_01_diff-grass_medium_01_alpha.png'
+export_hash='1d8e2055ee0616067b9ae6a73120d4ccc164652271739e7ab38447331a56f6a8'
+assert sha(export)==record['sha256']==export_hash and export.stat().st_size==record['bytes']
+alpha=prove_png_alpha(export.read_bytes())
+assert alpha=={'width':2048,'height':2048,'pixels':4194304,'minimum':255,'maximum':255,'explicit_alpha_bits':8}
+# A differently transparent foliage texture from the same exporter guards
+# against exporter-wide forced opacity (intentionally inspect exact alpha).
+control='/Game/Megaplant_Library/Tree_Norway_Spruce/Textures/T_Norway_Spruce_Foliage_01_CA'
+control_record=audit['exports'][control];control_png=auditdir/control_record['file']
+assert control_png.parent==auditdir
+assert sha(control_png)==control_record['sha256']=='02b6c07abef797baae1cc44c653457ed6a71d22357468d429dc2a366caf9ad87'
+control_alpha=prove_png_alpha(control_png.read_bytes())
+assert control_alpha['minimum']<255 and control_alpha['maximum']==255
+proof.update(native_alpha=alpha,native_texture=native_texture,native_texture_sha256=texture_hash,native_alpha_export_sha256=export_hash,native_alpha_export_format='PNG_RGBA8',native_export_transparent_control=control_alpha,native_alpha_audit_sha256=sha(auditfile))
+u.log(f'LANTERN_GRASS_NATIVE_ALPHA verified_opaque=1 pixels={alpha["pixels"]} minimum=255 maximum=255 png_rgba=1 control_min={control_alpha["minimum"]}')
+for k,v in pbr['texture'].items() if v and v.split('.')[0]==native_texture}
+assert base_tex,('Native material did not bind actual combined source RGB/alpha color',pbr['texture'])
+tex=u.load_asset(native_texture);assert isinstance(tex,u.Texture2D)
+texfile=file(native_texture);texrow=rows[texfile.relative_to(root).as_posix()]
+assert sha(texfile)==texrow['sha256'] and texfile.stat().st_size==texrow['bytes']
+export=rootdir/('grass-native-alpha-'+sha(rp)[:16]+'.tga');assert not export.exists()
+task=u.AssetExportTask();task.set_editor_property('object',tex);task.set_editor_property('filename',str(export));task.set_editor_property('automated',True);task.set_editor_property('prompt',False);task.set_editor_property('replace_identical',False);task.set_editor_property('exporter',u.TextureExporterTGA())
+assert u.Exporter.run_asset_export_task(task) and export.is_file(),'Native combined color texture export failed'
+alpha=prove_tga_alpha(export.read_bytes())
+assert alpha['minimum']==255 and alpha['maximum']==255,('Native grass transparency must not be discarded',alpha)
+proof.update(native_alpha=alpha,native_texture=native_texture,native_texture_sha256=sha(texfile),native_alpha_export_sha256=sha(export))
+u.log(f'LANTERN_GRASS_NATIVE_ALPHA verified_opaque=1 pixels={alpha["pixels"]} minimum=255 maximum=255')
 for k,v in pbr['vector'].items():
     if re.sub(r'[^a-z]','',k.lower()) in ('basecolorfactor','basecolor','albedofactor'):
         assert abs(v[-1]-1.)<.0001,('Unexpected native alpha factor',k,v)

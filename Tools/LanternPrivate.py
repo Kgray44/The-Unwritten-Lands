@@ -61,6 +61,10 @@ GRASS_OPAQUE_FILE="Content/Foundry/RuntimeFoliage/MI_LanternGrassOpaque.uasset"
 GRASS_GLTF_SHA="aed63929a83fb694e6884e3a5c0fdb962ab8cf9153830247c8201a482ff02664"
 GRASS_COLOR_SHA="f768aa68daf14f37a92dd96621628a5252b169f4d94b4d1cc830d62cd3ac9e68"
 GRASS_DERIVATION="Exact source grass MIC opacity-only correction: RGB JPEG and all 17 native polygon meshes have alpha 1"
+GRASS_NATIVE_TEXTURE="/Game/Foundry/Scans/Grass/grass_medium_01_2k/Textures/grass_medium_01_diff-grass_medium_01_alpha"
+GRASS_NATIVE_TEXTURE_SHA="8c8f7133b8fd0fb78c5def206b383ddcaa0dfd42540fcb6458572d1e129786bc"
+GRASS_NATIVE_ALPHA_PNG_SHA="1d8e2055ee0616067b9ae6a73120d4ccc164652271739e7ab38447331a56f6a8"
+GRASS_NATIVE_AUDIT_SHA="17a8411788ec41f2f7fd48567deeb9288cea21c29fecf4406c2eeecc137b252f"
 ALDER_WIND_ROOT="Content/BlackAlder/RuntimeWind/"
 ALDER_WIND_SOURCE_FUNCTION="/Game/MSPresets/MS_Foliage_Material/MaterialFunctions/Foliage/MF_SimpleWind"
 ALDER_WIND_SOURCE_MASTER="/Game/MSPresets/MS_Foliage_Material/MasterMaterials/MA_Foliage"
@@ -95,12 +99,19 @@ def verify_grass_opaque(raw,filemap):
     if not extra and data is None:return False
     source=filemap.get("Content/"+GRASS_SOURCE.removeprefix("/Game/")+".uasset")
     runtime=filemap.get(GRASS_OPAQUE_FILE)
+    native_source=filemap.get("Content/"+GRASS_NATIVE_TEXTURE.removeprefix("/Game/")+".uasset")
     if (extra!={GRASS_OPAQUE_FILE} or not isinstance(data,dict) or not source or not runtime
             or data.get("source_package")!=GRASS_SOURCE or data.get("derived_package")!=GRASS_OPAQUE
             or data.get("gltf_sha256")!=GRASS_GLTF_SHA or data.get("base_color_sha256")!=GRASS_COLOR_SHA
             or data.get("mesh_primitives")!=17 or data.get("vertex_attributes")!=["NORMAL","POSITION","TEXCOORD_0"]
             or data.get("alpha_mode")!="BLEND" or type(data.get("source_alpha")) not in (float,int) or data["source_alpha"]!=1
             or data.get("base_color_jpeg_components")!=3 or data.get("metallic_factor")!=0 or data.get("double_sided") is not True
+            or not native_source or native_source["sha256"]!=GRASS_NATIVE_TEXTURE_SHA
+            or data.get("native_texture")!=GRASS_NATIVE_TEXTURE or data.get("native_texture_sha256")!=GRASS_NATIVE_TEXTURE_SHA
+            or data.get("native_alpha_export_format")!="PNG_RGBA8" or data.get("native_alpha_export_sha256")!=GRASS_NATIVE_ALPHA_PNG_SHA
+            or data.get("native_alpha_audit_sha256")!=GRASS_NATIVE_AUDIT_SHA
+            or data.get("native_alpha")!={"width":2048,"height":2048,"pixels":4194304,"minimum":255,"maximum":255,"explicit_alpha_bits":8}
+            or data.get("native_export_transparent_control")!={"width":4096,"height":4096,"pixels":16777216,"minimum":0,"maximum":255,"explicit_alpha_bits":8}
             or data.get("new_blend_mode")!="OPAQUE" or data.get("native_source_blend")!="TRANSLUCENT" or data.get("native_derived_blend")!="OPAQUE"
             or not all(data.get(x) is True for x in ("parameter_overrides_preserved","two_sided_preserved","shading_model_preserved","instanced_static_meshes","nanite_usage_preserved","source_package_unchanged"))
             or type(data.get("dependency_packages_checked")) is not int or data["dependency_packages_checked"]<1 or data.get("missing_dependencies")!=[]

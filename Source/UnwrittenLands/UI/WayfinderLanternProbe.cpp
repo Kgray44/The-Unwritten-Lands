@@ -8,6 +8,7 @@
 #include "Components/InstancedSkinnedMeshComponent.h"
 #include "Animation/TransformProviderData.h"
 #include "Engine/SkeletalMesh.h"
+#include "DynamicWindSkeletalData.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -367,6 +368,16 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
             {
                 UE_LOG(LogTemp,Warning,TEXT("LANTERN_WIND_SPECIMEN_REJECT asset=%s instances=%d invalid_pose=%d too_small=%d off_ground=%d no_view=%d"),*Wanted,SeenInstances,InvalidPose,TooSmall,OffGround,NoView);
                 return false;
+            }
+            if (Verdant::Lantern::AspenTrialRequested() && Chosen.Pipeline==TEXT("actual_gpu_dynamic_wind"))
+            {
+                auto* Actual=FindObject<USkeletalMesh>(nullptr,*Chosen.Asset);
+                const auto* Data=Actual ? Cast<UDynamicWindSkeletalData>(Actual->GetAssetUserDataOfClass(UDynamicWindSkeletalData::StaticClass())) : nullptr;
+                if (!Data || !Data->bIsEnabled || Data->SimulationGroups.IsEmpty() || Data->SimulationGroupBones.IsEmpty() ||
+                    Data->BoneChains.IsEmpty() || Actual->GetRefSkeleton().GetNum()<=1) return false;
+                UE_LOG(LogTemp,Display,TEXT("LANTERN_WIND_NATIVE_DATA asset=%s groups=%d group_bones=%d chains=%d authored_structure=%d ref_bones=%d enabled=1"),
+                    *Chosen.Asset,Data->SimulationGroups.Num(),Data->SimulationGroupBones.Num(),Data->BoneChains.Num(),
+                    Data->AuthoredBoneStructure.Num(),Actual->GetRefSkeleton().GetNum());
             }
             const FRotator View=(Chosen.Root+FVector(0.,0.,Chosen.Height*.46)-Chosen.Eye).Rotation();
             if (!Walker->TeleportTo(Chosen.Location,FRotator(0.,View.Yaw,0.))) return false;

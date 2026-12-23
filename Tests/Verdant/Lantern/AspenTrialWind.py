@@ -25,6 +25,15 @@ def route(species=None):
     cmds.extend((f"{n}:Genesis.BookRoute LanternOpen",f"{n+20}:Genesis.BookRoute LanternReturn",f"{n+40}:Genesis.BookRoute LanternLeave"))
     return ",".join(cmds)
 
+def native_data(text,rows):
+    data=re.findall(r"LANTERN_WIND_NATIVE_DATA asset=(\S+) groups=(\d+) group_bones=(\d+) chains=(\d+) authored_structure=(\d+) ref_bones=(\d+) enabled=1",text)
+    assert len(data)==len(rows),"Actual protected native wind bone/group counts missing"
+    result=[]
+    for d,row in zip(data,rows):
+        assert d[0]==row[0] and all(int(x)>0 for x in d[1:4]) and int(d[5])>1,"Invalid actual skeletal data counts"
+        result.append({"asset":d[0],"groups":int(d[1]),"group_bones":int(d[2]),"chains":int(d[3]),"authored_structure":int(d[4]),"ref_bones":int(d[5])})
+    return result
+
 def inspect(log,*,require_visual_bounds=True,species=None,static=False):
     species=names() if species is None else list(species)
     text=Path(log).read_text(encoding="utf8",errors="replace")
@@ -48,4 +57,4 @@ def inspect(log,*,require_visual_bounds=True,species=None,static=False):
         assert abs(float(a[8])-float(b[8]))<.01
         assert visible[i][0]=="1" and visible[i][3]=="3" and int(restored[i][0])==int(visible[i][2]) and restored[i][1]=="0"
     assert "LANTERN_ROUTE command=LanternLeave ok=1" in text
-    return {"source_species":rows,"weather_readbacks":wind,"projections":project,"visual_bounds":visual_bounds(text,rows,required=require_visual_bounds),"publication_authority":False,"caution":"Actual native specimen/source receipts; real rendered differential motion and art review still mandatory."}
+    return {"source_species":rows,"weather_readbacks":wind,"projections":project,"visual_bounds":visual_bounds(text,rows,required=require_visual_bounds),"native_skeletal_data":native_data(text,rows) if not static else [],"publication_authority":False,"caution":"Actual native specimen/source receipts; real rendered differential motion and art review still mandatory."}

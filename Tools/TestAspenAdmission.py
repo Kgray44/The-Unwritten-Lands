@@ -8,7 +8,7 @@ def fixture():
     by={r["package"]:r for r in rows}
     audits=[]
     for p in MESHES|SKELETONS:
-        audits.append({"package":p,"metadata_removed":1,"source_sha256":by[p]["source_sha256"],"runtime_sha256":by[p]["sha256"],"preserved":{"asset_user_data":["DynamicWindSkeletalData"] if p in MESHES else []},"signature":{"class":"SkeletalMesh" if p in MESHES else "Skeleton","bounds":[0,0,10,2,2,10],"height_cm":20,"skeleton":"source","materials":["source"],"dynamic_wind_groups":[{"influence":"0.5"}]}})
+        audits.append({"package":p,"metadata_removed":1,"source_sha256":by[p]["source_sha256"],"runtime_sha256":by[p]["sha256"],"preserved":{"asset_user_data":["DynamicWindSkeletalData"] if p in MESHES else []},"signature":{"class":"SkeletalMesh" if p in MESHES else "Skeleton","bounds":[0,0,10,2,2,10],"height_cm":20,"skeleton":"source","materials":["source"],"dynamic_wind_groups":[{"influence":"0.5"}],"dynamic_wind_enabled":True,"dynamic_wind_object":"source:DynamicWind","protected_native_fields_deferred":["SimulationGroupBones","BoneChains","AuthoredBoneStructure"]}})
     raw={"aspen_derivation":{"source_master":MASTER,"runtime_master":RUNTIME_MASTER,"native_meshes":4,"retained_dynamic_wind":4,"reparented_instances":3,"source_unchanged":True,"editor_dependencies":[],"shader_errors":0,"runtime_packages":list(by),"excluded_author_packages":[source[p] for p in set(source)-set(by)],"mesh_audit":audits,"material_audit":[{"package":p,"source_sha256":by[p]["source_sha256"],"runtime_sha256":by[p]["sha256"],"overrides_preserved":True} for p in MATERIALS],"external_dependencies":[]}}
     return raw,rows
 class AspenPrivateAdmission(unittest.TestCase):

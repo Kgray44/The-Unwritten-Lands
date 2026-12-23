@@ -15,4 +15,10 @@ class AspenTrialWind(unittest.TestCase):
   self.assertEqual(sum(aspen_draws("\n".join(rows)).values()),48)
   for bad in (rows[:-1],rows[:3]+[line(201,"A")],rows[:3]+[rows[-1].replace("Tree_European_Aspen","Tree_Norway_Spruce")]):
    with self.assertRaises(AssertionError):aspen_draws("\n".join(bad))
+ def test_actual_protected_native_data_missing_or_empty_rejected(self):
+  from AspenTrialWind import native_data
+  good="LANTERN_WIND_NATIVE_DATA asset=Tree groups=3 group_bones=12 chains=4 authored_structure=0 ref_bones=13 enabled=1"
+  self.assertEqual(native_data(good,[("Tree",)])[0]["chains"],4)
+  for bad in ("",good.replace("group_bones=12","group_bones=0"),good.replace("asset=Tree","asset=Wrong")):
+   with self.assertRaises(AssertionError):native_data(bad,[("Tree",)])
 if __name__=="__main__":unittest.main()
