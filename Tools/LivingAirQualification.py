@@ -27,6 +27,23 @@ def hitch_evidence(data,requested):
     hit=[d for d in dts if requested*.9<=d<=requested*1.25]
     return max(hit) if hit else None
 
+def wall_hitch_evidence(data,requested):
+    # Separate real wall delay from engine-clamped simulation time. The raw
+    # component band gate above stays intact; never infer a wall measurement
+    # from the requested sleep or an arbitrary frame elsewhere in the trace.
+    inject=data.find(f"LIVING_HITCH_INJECT requested={requested:.3f}")
+    recover=data.find(f"LIVING_HITCH_RECOVERED requested={requested:.3f}",max(inject,0))
+    if inject<0 or recover<=inject:return None
+    segment=data[inject:recover]
+    wall=re.search(r"LIVING_HITCH_WALL actual=(\d+\.\d+) world_cap=(\d+\.\d+) dilation=(\d+\.\d+)",segment)
+    step=re.search(r"LIVING_AIR_HITCH native_dt=(\d+\.\d+) accepted=(\d+\.\d+)",segment)
+    if not wall or not step:return None
+    elapsed,cap,dilation=map(float,wall.groups());component,accepted=map(float,step.groups())
+    if not(requested*.9<=elapsed<=requested*1.25 and cap>0 and .999<=dilation<=1.001 and 0<accepted<=.1251):return None
+    expected=min(elapsed,cap*dilation)
+    if not expected*.9<=component<=expected*1.25:return None
+    return {"wall_s":elapsed,"component_s":component,"accepted_s":accepted,"world_cap_s":cap,"engine_capped":cap*dilation<elapsed*.9}
+
 def expedition_evidence(data):
     start=re.search(r"LIVING_EXPEDITION_START spawn_local=\(([-.\d]+),([-.\d]+)\) goal_local=\(([-.\d]+),([-.\d]+)\) route_m=([.\d]+) launch_yaw=([-.\d]+) branch=(\d)",data)
     dest=re.search(r"LIVING_EXPEDITION_DESTINATION local_m=\(([-.\d]+),([-.\d]+),([-.\d]+)\) branch=(\d) turn_completed=(\d)",data)
@@ -73,7 +90,10 @@ def run_one(job,engine,mode,*,staged=False):
         r["thin_sweep_verified"]=thin_obstacle_evidence(data)
         if r["status"]=="pass" and not r["thin_sweep_verified"]:r["status"]="fail"
     if mode.startswith("hitch"):
-        r["native_hitch_seconds"]=hitch_evidence(data,float(mode.removeprefix("hitch"))/1000.)
+        requested=float(mode.removeprefix("hitch"))/1000.
+        r["native_hitch_seconds"]=hitch_evidence(data,requested)
+        r["wall_hitch_evidence"]=wall_hitch_evidence(data,requested)
+        r["wall_hitch_verified"]=r["status"]=="pass" and r["wall_hitch_evidence"] is not None
         if r["status"]=="pass" and r["native_hitch_seconds"] is None:
             r["status"]="fail";r["native_hitch_note"]="Recovery observed but actual component delta not within requested band (90–125%). See trace for possible overshoot."
     if mode.startswith("expedition"):
