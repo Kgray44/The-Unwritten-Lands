@@ -430,12 +430,26 @@ struct FPracticeFlightProbe
         for(int I=0;I<16;++I){
             const auto Heading=FRotator(0,I*22.5,0).Vector();
             bool Dry=true;double Score=-FVector::DotProduct(Heading,FVector(Air.Wind.X,Air.Wind.Y,0))*4.;
+            double Sink=0.,MinClearance=1e9;int Known=0;
             for(int J=1;J<=12;++J){
-                const auto S=Island->SampleEnvironment(Here+Heading*(J*1000.));
+                auto Pos=Here+Heading*(J*1000.);
+                const auto S=Island->SampleEnvironment(Pos);
                 if(!S.bValid||(S.Water.Valid&&S.Water.SurfaceZ>S.FloorZ+10.)){if(J<=5)Dry=false;Score-=10.;break;}
                 Score+=2.;
+                // Survey a conservative glide envelope before either matched trial.
+                // Select a flyable dry corridor, not the strongest headwind regardless of lee.
+                if(J<=7){
+                    Pos.Z=Here.Z+4500.-J*350.;
+                    const double Clearance=(Pos.Z-S.FloorZ)*.01;
+                    MinClearance=FMath::Min(MinClearance,Clearance);
+                    const auto Forecast=Island->SampleAtmosphere(Pos);
+                    if(Forecast.Valid&&Forecast.TerrainAvailable){Sink+=FMath::Max(0.,-Forecast.Wind.z);++Known;}
+                }
             }
-            if(Dry&&Score>Best){Best=Score;CourseHeading=Heading;}
+            if(Known)Score-=18.*Sink/Known;
+            Score+=FMath::Clamp(MinClearance, -40., 30.)*.45;
+            UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE survey yaw=%.1f dry=%d score=%.2f mean_sink_ms=%.3f minimum_clearance_m=%.2f samples=%d"),Heading.Rotation().Yaw,int(Dry),Score,Known?Sink/Known:0.,MinClearance,Known);
+            if(Dry&&Known&&Score>Best){Best=Score;CourseHeading=Heading;}
         }
         if(Best<=-1e9||CourseHeading.IsNearlyZero())return false;
         auto* Platform=C->GetWorld()->SpawnActor<AActor>();if(!Platform)return false;
