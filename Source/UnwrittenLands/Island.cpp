@@ -1403,6 +1403,11 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley,
     }
     const double SoilStart=Probe.Now();
     auto* SoilMaterial=!Bed.IsEmpty() && BankMaterial ? BankMaterial.Get() : TerrainMaterial.Get();
+    if (LanternComparison)
+    {
+        SoilMaterial=Verdant::Lantern::ComparisonFloor(SoilMaterial);
+        if (!SoilMaterial) { UE_LOG(LogTemp,Error,TEXT("LANTERN_FLOOR missing exact private ground variant")); ClearGenerated(); return; }
+    }
     if (SoilMaterial)
     {
         GroundMesh->SetMaterial(0,SoilMaterial);

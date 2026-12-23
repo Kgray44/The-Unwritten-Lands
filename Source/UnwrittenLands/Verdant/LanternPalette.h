@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 class UStaticMesh;
 class UMaterialInstanceDynamic;
+class UMaterialInterface;
 class UWorld;
 namespace Verdant::Lantern
 {
@@ -15,6 +16,7 @@ UStaticMesh* Static(Kind Role,uint64 Key);
 UStaticMesh* StaticYoung(double StockHeightCm,uint64 Key);
 FTransform Fit(const FTransform& Original,const FBox& OriginalBounds,const FBox& ArtworkBounds,bool Tree);
 void Record(const FString& Role,const FString& Asset,const TArray<FTransform>& Poses);
+UMaterialInterface* ComparisonFloor(UMaterialInterface* Canonical);
 bool ConfigureFloor(UMaterialInstanceDynamic* Ground);
 double DynamicWindAmplitude(UWorld* World);
 void ApplyWind(UWorld* World,const FVector2D& Wind,double ReferenceSpeed);
