@@ -153,7 +153,11 @@ inline Attitude Control(const Rig& R,Attitude A,Vec Ground,Vec Wind,Controls Inp
         const double ActualAlpha=std::atan2(-Direction.Dot(NewBasis.Normal),NewForward);
         const double Q=.5*Density*Speed*Speed*R.AreaM2;
         const double VerticalProjection=std::max(.65,std::cos(A.Bank)*std::cos(Path));
-        const double MaxLoad=std::min(1.45,(1.13+.17*Recovery)/VerticalProjection);
+                // Explicit pilot raise at useful kinetic energy is not the same
+        // as an uncommanded bank balloon. Allow a bounded swoop, tapering
+        // its load request as airspeed approaches the bank-dependent stall.
+        const double Pull=Smooth01(std::max(0.,Input.Pitch)/.28)*Smooth01((Speed/BankStall-1.12)/.45);
+        const double MaxLoad=std::min(1.85,(1.13+.17*Recovery+.48*Pull)/VerticalProjection);
         const double LimitCL=MaxLoad*R.MassKg*Gravity/Q;
         auto AlphaFor=[&](double CL){
             double lo=0.,hi=R.Curve.StallRad;
@@ -165,6 +169,10 @@ inline Attitude Control(const Rig& R,Attitude A,Vec Ground,Vec Wind,Controls Inp
         if(Recovery>.15&&U.z<-3.5&&Speed>StallSpeed*1.12&&NewForward>.35){
             const double PulloutCL=std::min(LimitCL,(1.20+.10*Recovery)*R.MassKg*Gravity/(Q*VerticalProjection));
             Desired=std::max(Desired,AlphaFor(PulloutCL));
+        }
+        if(Pull>.01&&NewForward>.35){
+            const double SwoopCL=std::min(LimitCL,(1.10+.65*Pull)*R.MassKg*Gravity/(Q*VerticalProjection));
+            Desired=std::max(Desired,AlphaFor(SwoopCL));
         }
         if(NewForward>.25&&std::abs(Desired-ActualAlpha)>.0001){
             const double Goal=std::clamp(A.Pitch+Desired-ActualAlpha,-1.43,.85);

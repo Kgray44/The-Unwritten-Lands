@@ -32,7 +32,7 @@ struct PracticeSurface
     bool Flaring=false,Spent=false,LandingArmed=false,AdaptiveApproach=false,RecoveryActive=false;
     void Reset(){Command=FlareRemaining=Approach=Angle=RecoveryRemaining=0;Flaring=Spent=LandingArmed=AdaptiveApproach=RecoveryActive=false;}
     double Deflection()const{return Angle;}
-    double ExtraDrag()const{return .16*Smooth01(std::max(0.,Angle)/(38.*Pi/180.));}
+    double ExtraDrag()const{return (Flaring?.16:.055)*Smooth01(std::max(0.,Angle)/(38.*Pi/180.));}
     double Step(double Input,double HeightM,double AirspeedMs,double SinkMs,double Dt,bool Loaded,const Rig* R=nullptr,double Density=1.2,double Bank=0.,int Strength=50,bool Hold=false)
     {
         if(!std::isfinite(Input)||!std::isfinite(HeightM)||!std::isfinite(AirspeedMs)||!std::isfinite(SinkMs)||!std::isfinite(Dt)||Dt<=0||Dt>.25){Reset();return 0;}
