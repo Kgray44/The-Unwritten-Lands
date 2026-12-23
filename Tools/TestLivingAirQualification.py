@@ -6,6 +6,7 @@ class HitchReceipts(unittest.TestCase):
         s="LIVING_HITCH_INJECT requested=0.500\nLIVING_AIR_HITCH native_dt=0.526 accepted=0.125\nLIVING_HITCH_RECOVERED requested=0.500"
         self.assertEqual(hitch_evidence(s,.5),.526)
         self.assertIsNone(hitch_evidence(s,.25))
+        self.assertIsNone(hitch_evidence(s.replace("requested=0.500","requested=0.250"),.25))
     def test_missing_clamped_or_outside_not_evidence(self):
         s="LIVING_HITCH_INJECT requested=0.250\nLIVING_AIR_HITCH native_dt=0.125 accepted=0.125\nLIVING_HITCH_RECOVERED requested=0.250"
         self.assertIsNone(hitch_evidence(s,.25))

@@ -4,7 +4,7 @@
 using namespace Kestrel;
 static void Check(bool v,const char* why){if(!v){std::fprintf(stderr,"FAIL %s\n",why);std::exit(1);}}
 int main(){
-    for(double frame:{1./30,1./60,1./120,1./165,.125,.25,.5}){
+    for(double frame:{1./30,1./60,1./120,1./165,.125,.249,.25,.251,.5}){
         auto b=FlightBudget(frame);Check(b.Valid&&!b.Paused&&b.SimulationSeconds<=.125&&b.ForceScale<=1.,"recoverable frame budget");
         Check(std::abs(frame*b.ForceScale-b.SimulationSeconds)<1e-12,"force impulse counted once");
     }
