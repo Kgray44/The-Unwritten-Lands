@@ -33,12 +33,16 @@ class GateTests(unittest.TestCase):
         path.write_bytes(b"invalid")
         with self.assertRaises(RuntimeError):screenshot_evidence(self.control)
     def test_wind_captures_required(self):
-        rows=[{"sha256":str(i)} for i in range(18)]
+        rows=[{"sha256":str(i)} for i in range(20)]
         self.assertTrue(valid_captures("Twin",rows))
-        self.assertTrue(valid_captures("Control",rows[:13]))
-        self.assertFalse(valid_captures("Twin",rows[:13]))
-        rows[16]=rows[15]
+        self.assertTrue(valid_captures("Control",rows[:15]))
+        self.assertFalse(valid_captures("Twin",rows[:15]))
+        rows[18]=rows[17]
         self.assertFalse(valid_captures("Twin",rows))
+        menu=[{"sha256":str(i)} for i in range(15)]
+        menu[1]=menu[0]
+        self.assertFalse(valid_captures("Control",menu))
+        self.assertFalse(valid_captures("Control",menu[2:]))
     def test_private_renderer_only_idempotent(self):
         p=self.root/"Config/DefaultEngine.ini";p.parent.mkdir()
         base="[/Script/Engine.RendererSettings]\nr.AllowStaticLighting=False\n[Other]\nA=1\n"

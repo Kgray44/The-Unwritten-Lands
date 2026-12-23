@@ -15,10 +15,14 @@ from LanternPrivate import beneath, sha
 SITES = 12
 
 def valid_captures(name, captures):
-    count = 18 if name == 'Twin' else 13
+    # Genesis.BookRoute Frame itself writes two native menu captures,
+    # followed by 12 scene sites, motion, and on Twin four wind frames
+    # plus re-entry. Preserve and hash both menu frames independently.
+    count = 20 if name == 'Twin' else 15
     return (len(captures) == count
-            and len({x['sha256'] for x in captures}) >= SITES
-            and (name != 'Twin' or captures[15]['sha256'] != captures[16]['sha256']))
+            and captures[0]['sha256'] != captures[1]['sha256']
+            and len({x['sha256'] for x in captures[2:15]}) >= SITES
+            and (name != 'Twin' or captures[17]['sha256'] != captures[18]['sha256']))
 
 def snapshot_saves(profile: Path) -> dict:
     directory = beneath(profile, profile / "Saved/SaveGames")
@@ -79,7 +83,7 @@ def module(engine, job):
     spec.loader.exec_module(mod)
     return mod
 
-def qualify_staged(job, engine):
+def qualify_staged(job, engine, *, resume_control=False):
     if not job.get("lantern_private"):
         raise RuntimeError("Explicit private build required")
     key=f"{job['id']:03}"
@@ -104,8 +108,10 @@ def qualify_staged(job, engine):
         if twin:
             engine.run_smoke(args,process,lantern_seed=(outputs["Control"]["profile"],seed))
         else:
-            engine.run_smoke(args,process)
+            engine.run_smoke(args,process,prior=job if resume_control else None)
         text=log.read_text(errors="replace")
+        if commands not in text or text.count("Log file closed,") != 1:
+            raise RuntimeError(f"Lantern {name} exact route or completed log missing")
         if not engine.matches_build(text,job) or "LogExit: Exiting." not in text or any(x in text for x in ("Fatal error","Ensure condition failed","GENESIS_SMOKE YIELD")):
             raise RuntimeError(f"Lantern {name} native exact-build proof failed")
         captures=screenshot_evidence(profile)
@@ -126,6 +132,9 @@ def qualify_staged(job, engine):
         raise RuntimeError("Native comparison images identical")
     evidence["save_isolation"]="PASS, disposable copied saves byte-identical"
     evidence["render"]="Captured actual matched private sessions; visual review and uncapped profiling are independent."
+    evidence["menu_captures"]=2
+    evidence["qualification_harness_sha256"]=sha(Path(__file__))
+    evidence["reused_exact_control"]=resume_control
     for output in outputs.values():
         output["profile"]=str(output["profile"])
         output["log"]=str(output["log"])
@@ -147,6 +156,6 @@ def proof_passed(job,result,engine):
                 return False
             if Path(row["profile"])!=profile or Path(row["log"])!=log or sha(log)!=row["log_sha256"] or screenshot_evidence(profile)!=row["captures"] or snapshot_saves(profile)!=row["save_sha256"]:
                 return False
-        return bool(outputs["Control"]["save_sha256"]) and outputs["Control"]["save_sha256"]==outputs["Twin"]["save_sha256"] and result["evidence"]["reentry"]=="PASS" and result["evidence"]["dynamic_wind_provider"]["gpu_only"] is True and result["evidence"]["save_isolation"].startswith("PASS")
+        return bool(outputs["Control"]["save_sha256"]) and outputs["Control"]["save_sha256"]==outputs["Twin"]["save_sha256"] and result["evidence"]["reentry"]=="PASS" and result["evidence"]["menu_captures"]==2 and result["evidence"]["qualification_harness_sha256"]==sha(Path(__file__)) and result["evidence"]["dynamic_wind_provider"]["gpu_only"] is True and result["evidence"]["save_isolation"].startswith("PASS")
     except (KeyError,TypeError,ValueError,OSError,RuntimeError):
         return False

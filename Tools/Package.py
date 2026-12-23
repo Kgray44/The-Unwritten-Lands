@@ -1674,7 +1674,7 @@ def smoke_fitting(job, key, slot, *, prior=None):
         raise SmokeFailed("Ordinary F10 creator activation or discard recovery incomplete")
 
 
-def smoke(job, *, resume_return=False):
+def smoke(job, *, resume_return=False, resume_lantern_control=False):
     prior = job if resume_return else None
     key = f"{job['id']:03}"
     slot = SLOTS / str(job["id"])
@@ -1684,9 +1684,16 @@ def smoke(job, *, resume_return=False):
             or load(LOG / (key + "-files.json")) != Retention.manifest(slot)
             or load(LATEST)["id"] >= job["id"]):
         raise RuntimeError("Unverified Riverbank stage")
+    if resume_lantern_control:
+        if (resume_return or not job.get("lantern_private") or load(ACTIVE)!=job
+                or load(slot/"receipt.json")!=job or load(LOG/(key+"-request.json"))!=job
+                or load(LOG/(key+"-files.json"))!=Retention.manifest(slot)
+                or load(LATEST)["id"]>=job["id"] or (LOG/(key+"-verified.json")).exists()
+                or (ROOT/"lantern-private-installed.json").exists()):
+            raise RuntimeError("Exact intact private staged candidate required for control recovery")
     if job.get("lantern_private"):
         import LanternQualification
-        if not LanternQualification.qualify_staged(job,sys.modules[__name__]):
+        if not LanternQualification.qualify_staged(job,sys.modules[__name__],resume_control=resume_lantern_control):
             raise SmokeFailed("Required native Lantern twin comparison failed; pointer unchanged")
     if job.get("practice_gate"):
         import PracticeQualification
