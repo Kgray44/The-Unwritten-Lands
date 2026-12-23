@@ -176,17 +176,33 @@ inline MeshSet Wing(const WingPose& P){
     }
     return M;
 }
-// Four articulated load stays meet actual rigid wing joints (not the moving
-// trailing flap). Each has a nested piston and visibly pinned collar. The
-// endpoints follow exactly the same wing pose as the fabric and keel.
-struct LoadStay{Vec Base,Tip;};
+// Three real folding load stays: left, right and aft centre. An equal-length
+// three-link Z mechanism has two hinge knees. The middle link stays parallel
+// to the line between the physical pivots, while the outer links articulate
+// through a continuous solution. Link lengths are derived once from the
+// rig's geometric reach envelope, never from the current deployment.
+struct LoadStay{Vec Base,Knee1,Knee2,Tip;double LinkLength=0.;};
 inline Vec SupportCollar(const WingPose& P){return {-20,0,60+P.Lift};}
-inline std::array<LoadStay,4> Supports(const WingPose& P){
-    std::array<LoadStay,4> S{};
-    for(std::size_t I=0;I<2;++I){const double Side=I?1.:-1.;
-        S[I*2]={{-29,Side*15,43},SupportCollar(P)+Skin(P,I,0,.52,0.)};
-        S[I*2+1]={{-31,Side*13,14},SupportCollar(P)+Skin(P,I,0,.38,FlapHinge)};
+inline LoadStay FoldStay(Vec Base,Vec Tip,double L,Vec Bias){
+    const Vec Delta=Tip-Base,Axis=Unit(Delta);const double D=Delta.Length();
+    const double Along=(D-L)*.5;
+    const Vec Normal=Unit(Bias-Axis*Bias.Dot(Axis));
+    const double Height=std::sqrt(std::max(0.,L*L-Along*Along));
+    const Vec K1=Base+Axis*Along+Normal*Height;
+    return {Base,K1,K1+Axis*L,Tip,L};
+}
+inline std::array<LoadStay,3> Supports(const WingPose& P){
+    std::array<LoadStay,3> S{};
+    const double Root=std::min(16.,P.Span*.5*.08),Segment=(P.Span*.5-Root)/3./std::sqrt(1.-.11*.11),Reach=.52*Segment;
+    // Conservative maximum over the spar's sweep and bounded load flex.
+    const double OuterLength=(std::hypot(std::hypot(12.+.11*Reach,std::abs(Root-15.)+Reach),std::max(17.+Reach,112.+.18*Reach))+5.)/3.;
+    for(std::size_t I=0;I<2;++I){
+        const double Side=I?1.:-1.;
+        S[I]=FoldStay({-32,Side*15,43},SupportCollar(P)+Skin(P,I,0,.52,0.),OuterLength,{-1,Side*.18,-.12});
     }
+    const double Aft=P.RootChord*FlapHinge;
+    const double RearLength=(std::hypot(std::max(12.,std::abs(12.-Aft)),std::max(145.+.065*P.RootChord,std::abs(50.-.35*Aft)))+5.)/3.;
+    S[2]=FoldStay({-32,0,10},SupportCollar(P)+SpineHinge(P),RearLength,{-1,0,-.18});
     return S;
 }
 struct HarnessBody{
@@ -217,14 +233,22 @@ inline MeshSet Harness(const WingPose& P,const HarnessBody& Fit={}){
         Box(Brass,Fit.Shoulder[I][3],{1.3,3.4,2.6});Box(Brass,Fit.Leg[I][4],{1.3,3.,2.1});
     }
     for(const auto& S:Supports(P)){
-        const auto Axis=Unit(S.Tip-S.Base);const auto OuterEnd=Mix(S.Base,S.Tip,.55),InnerStart=Mix(S.Base,S.Tip,.40);
-        Tube(Wood,S.Base,OuterEnd,2.5,10);Tube(Iron,InnerStart,S.Tip,1.65,10);
-        Tube(Brass,OuterEnd-Axis*2.,OuterEnd+Axis*2.,3.05,12);
-        Tube(Iron,S.Base+Vec{0,-4,0},S.Base+Vec{0,4,0},3.1,10);
-        Tube(Brass,S.Tip+Vec{0,-3.2,0},S.Tip+Vec{0,3.2,0},2.6,10);
+        // Fixed wooden links with actual brass/iron pivot hardware. No nested
+        // piston geometry; each hinge is the endpoint of both adjacent links.
+        Tube(Wood,S.Base,S.Knee1,2.7,10);
+        Tube(Iron,S.Knee1,S.Knee2,2.05,10);
+        Tube(Wood,S.Knee2,S.Tip,2.5,10);
+        const Vec Pin=Unit((S.Knee1-S.Base).Cross(S.Knee2-S.Knee1));
+        Tube(Iron,S.Base-Pin*4.,S.Base+Pin*4.,3.2,12);
+        Tube(Brass,S.Knee1-Pin*4.,S.Knee1+Pin*4.,3.8,12);
+        Tube(Brass,S.Knee2-Pin*4.,S.Knee2+Pin*4.,3.8,12);
+        Tube(Iron,S.Tip-Pin*3.2,S.Tip+Pin*3.2,2.9,12);
+        for(const Vec K:{S.Knee1,S.Knee2}){
+            Tube(Iron,K-Pin*4.7,K-Pin*3.6,2.0,10);
+            Tube(Iron,K+Pin*3.6,K+Pin*4.7,2.0,10);
+        }
     }
-    // Centre pin and common carrier anchor remain joined in all poses.
-    Tube(Iron,{-29,0,43},SupportCollar(P),2.3,10);
+    // Wing's nose collar is a joint on the wing, not a fourth backpack stay.
     Box(Brass,SupportCollar(P),{5,7,3.4});
     return M;
 }
