@@ -99,6 +99,9 @@ def qualify_residual(job,engine,project,identity,roster):
         if code==75 or overlap:result["status"]="YIELDED";return result
         text=log.read_text(errors="replace")
         if code!=0 or not native_integrity(text,job,engine,commands):raise RuntimeError("Native residual exact identity/exit failed")
+        result["log_sha256"]=digest(log)
+        rejected=re.search(r"LANTERN_VALIDATE_REJECT[^\r\n]*|GENESIS_NOTICE No safe landing[^\r\n]*|LANTERN_ROUTE command=\S+ ok=0",text)
+        if rejected:result.update(status="FAIL",error="Actual residual route rejected: "+rejected.group(0));return result
         if re.search(r"Invalid material .* used on Nanite static mesh|Default Material will be used in game|missing usage flag|WILDWOOD_REGROWTH fallback|LANDSCAPE stock fallback",text):raise RuntimeError("Actual native art fallback invalidates residual witness")
         imgs=sorted((profile/"Saved"/"Screenshots").rglob("*.png"),key=lambda x:x.stat().st_mtime_ns)
         result.update(ResidualYoungWind.qualify(log,imgs,roster))
@@ -177,6 +180,9 @@ def qualify_editor(job,engine,*,entry_only=False):
             try:proof["native"]=entry_evidence(text);proof["status"]="PASS"
             except AssertionError as exc:proof["status"]="FAIL";proof["error"]=str(exc)
             return proof
+        proof["log_sha256"]=digest(log)
+        rejected=re.search(r"LANTERN_VALIDATE_REJECT[^\r\n]*|GENESIS_NOTICE No safe landing[^\r\n]*|LANTERN_ROUTE command=\S+ ok=0",text)
+        if rejected:proof.update(status="FAIL",error="Actual native wind route rejected: "+rejected.group(0));return proof
         if re.search(r"Invalid material .* used on Nanite static mesh|Default Material will be used in game|missing usage flag|WILDWOOD_REGROWTH fallback|LANDSCAPE stock fallback",text):raise RuntimeError("Actual native art fallback invalidates wind witness")
         native=AspenTrialWind.inspect(log) if trial else WindSpecies.inspect(log,palette,require_visual_bounds=True)
         native["young_source_adoption"]=YoungAdoption.inspect(text.split("LANTERN_ROUTE command=LanternTwin ok=1",1)[1],aspen_trial=trial)
