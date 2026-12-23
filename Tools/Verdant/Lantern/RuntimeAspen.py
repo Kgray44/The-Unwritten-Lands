@@ -44,6 +44,17 @@ def gu(asset,prop):
         if prop=="asset_user_data":raise
         return None
 def names(seq):return [v.get_class().get_name() for v in seq if v]
+def reflected(obj,exact,alias=None):
+    # DynamicWindSkeletalData is an engine UCLASS(MinimalAPI) wrapped by
+    # Python as AssetUserData; the native reflected exact C++ property name
+    # is authoritative even when no generated Python snake-case alias exists.
+    errors=[]
+    for name in (exact,alias):
+        if name is None:continue
+        try:return obj.get_editor_property(name)
+        except Exception as exc:errors.append(str(exc))
+    raise RuntimeError(f"Unobservable native property {exact}: {errors}")
+
 def signature(asset):
     out={"class":asset.get_class().get_name(),"object":asset.get_path_name()}
     if isinstance(asset,u.SkeletalMesh):
@@ -57,20 +68,21 @@ def signature(asset):
         # PivotPainter conversion without inventing branch frequencies.
         data=next((x for prop in ("asset_user_data","asset_user_data_editor_only") for x in (gu(asset,prop) or []) if x and x.get_class().get_name()=="DynamicWindSkeletalData"),None)
         assert data is not None,asset.get_path_name()
+        assert reflected(data,"bIsEnabled","is_enabled") is True,asset.get_path_name()
         groups=[]
-        for group in data.get_editor_property("simulation_groups"):
+        for group in reflected(data,"SimulationGroups","simulation_groups"):
             values={}
-            for key in ("use_dual_influence","influence","min_influence","max_influence","shift_top","is_trunk_group",
-                        "base_frequency_scale","tip_frequency_scale","modal_frequency_scale","tip_falloff_power",
-                        "flutter_frequency_scale"):
-                try:values[key]=str(group.get_editor_property(key))
-                except Exception:pass
+            for name,key in (("bUseDualInfluence","use_dual_influence"),("Influence","influence"),
+                    ("MinInfluence","min_influence"),("MaxInfluence","max_influence"),("ShiftTop","shift_top"),
+                    ("bIsTrunkGroup","is_trunk_group"),("BaseFrequencyScale","base_frequency_scale"),
+                    ("TipFrequencyScale","tip_frequency_scale"),("ModalFrequencyScale","modal_frequency_scale"),
+                    ("TipFalloffPower","tip_falloff_power"),("FlutterFrequencyScale","flutter_frequency_scale")):
+                values[key]=str(reflected(group,name,key))
             groups.append(values)
         assert groups and all(groups),asset.get_path_name()
         out["dynamic_wind_groups"]=groups
-        for name in ("simulation_group_bones","bone_chains","authored_bone_structure"):
-            try:out[name+"_count"]=len(data.get_editor_property(name))
-            except Exception:pass
+        for exact,name in (("SimulationGroupBones","simulation_group_bones"),("BoneChains","bone_chains"),("AuthoredBoneStructure","authored_bone_structure")):
+            out[name+"_count"]=len(reflected(data,exact,name))
     return out
 
 def contact_screen(asset):
