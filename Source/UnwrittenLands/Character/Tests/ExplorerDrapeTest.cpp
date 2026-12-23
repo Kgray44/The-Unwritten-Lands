@@ -339,6 +339,7 @@ int main()
             f.YawRate=i%240<120 ? 11.f : -11.f;
             f.Floor=-115;
             f.Sea=i%120<60 ? -80.f : -300.f;
+            const bool hadPack=f.Pack;
             f.Pack=i>900;
             f.Ankles[0].x=std::sin(i*.14f)*46;
             const float raise=moveShoulders ? 10.5f*(1.f+std::sin(i*.065f)) : 0.f;
@@ -361,6 +362,8 @@ int main()
                 Point p=cloth.Position[k];
                 project(p,f,bound);
             }
+            // Match ExplorerWardrobe before integrating a changed collision volume.
+            if (hadPack!=f.Pack) cloth.FitPack(f);
             cloth.Advance(f);
             for(int k=Cloth::W;k<Cloth::N;++k)
             {
@@ -377,6 +380,7 @@ int main()
         std::fflush(stdout);
         assert(peak<170*170);
         f={};
+        cloth.FitPack(f); // The calm frame removes the pack.
         for(int i=0;i<540;++i) cloth.Advance(f);
         const Point settled=cloth.Position[Hem]-still;
         std::printf("Settlement difference x %.2f y %.2f z %.2f\n",settled.x,settled.y,settled.z);
