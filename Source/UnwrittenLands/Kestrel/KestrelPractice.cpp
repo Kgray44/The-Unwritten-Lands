@@ -342,12 +342,22 @@ void UKestrelPractice::TickComponent(float Dt,ELevelTick Tick,FActorComponentTic
     Super::TickComponent(Dt,Tick,Function);
     if(!Ready()){LaunchIntent.Cancel();if(bArmed){State.Equipment.Mode=Kestrel::Phase::Folded;State.Equipment.Open=0;Fold(Dt);}return;}
     auto* PC=Cast<AHorizonController>(Walker->GetController());
-    if(Dt<=0||Dt>.25f){if(State.Equipment.Mode!=Kestrel::Phase::Folded)UE_LOG(LogTemp,Display,TEXT("KESTREL_FOLD unsafe frame delta=%.3f"),Dt);LaunchIntent.Cancel();State.Equipment.Mode=Kestrel::Phase::Folded;State.Equipment.Open=0;Fold(Dt);return;}
+    if(Dt<=0||Dt>.25f){if(LaunchIntent.Armed())UE_LOG(LogTemp,Display,TEXT("KESTREL_LAUNCH cancelled unsafe dt=%.3f"),Dt);if(State.Equipment.Mode!=Kestrel::Phase::Folded)UE_LOG(LogTemp,Display,TEXT("KESTREL_FOLD unsafe frame delta=%.3f"),Dt);LaunchIntent.Cancel();State.Equipment.Mode=Kestrel::Phase::Folded;State.Equipment.Open=0;Fold(Dt);return;}
     FVector GroundNormal=FVector::UpVector;const auto Sample=Island->SampleContact(Walker->GetActorLocation(),&GroundNormal);
     const bool Air=Movement->IsFalling();
     if(LaunchIntent.Armed()&&State.Equipment.Mode==Kestrel::Phase::Folded){
         if(Air){const auto Speed=Movement->Velocity;const double Heading=Speed.Size2D()>100.?Speed.Rotation().Yaw:Walker->GetActorRotation().Yaw;State.Wing={Kestrel::Wrap(FMath::DegreesToRadians(Heading)),0,0};}
-        if(LaunchIntent.Advance(Dt,Air,Sample.bValid&&!PC->GrappleInHand(),!Air||ClearWing()))ToggleWing();
+        const bool WasWaiting=LaunchIntent.WaitingForClearance();
+        const bool Allowed=Sample.bValid&&!PC->GrappleInHand();
+        const bool Clear=!Air||ClearWing();
+        if(LaunchIntent.Advance(Dt,Air,Allowed,Clear)){
+            UE_LOG(LogTemp,Display,TEXT("KESTREL_LAUNCH clear waited=%d speed_cm_s=%.1f dt=%.3f"),int(WasWaiting),Movement->Velocity.Size2D(),Dt);
+            ToggleWing();
+        }else if(!WasWaiting&&LaunchIntent.WaitingForClearance()){
+            UE_LOG(LogTemp,Display,TEXT("KESTREL_LAUNCH awaiting clearance speed_cm_s=%.1f dt=%.3f"),Movement->Velocity.Size2D(),Dt);
+        }else if(!LaunchIntent.Armed()){
+            UE_LOG(LogTemp,Display,TEXT("KESTREL_LAUNCH cancelled air=%d allowed=%d clear=%d waited=%d dt=%.3f"),int(Air),int(Allowed),int(Clear),int(WasWaiting),Dt);
+        }
     }
     const bool Active=State.Equipment.Mode!=Kestrel::Phase::Folded;
     const Kestrel::Access Facts{true,true,Air,!Active||ClearWing(),true,PC->GrappleInHand()};

@@ -288,6 +288,7 @@ struct FPracticeFlightProbe
             if(M->IsFalling()||T-NaturalTime>4.)return RetryNatural(C,TEXT("approach blocked or left ground prematurely"));
             if(Along<0.||M->Velocity.Size2D()<480.)return true;
             if(Along>150.||!PressThroughViewport(PC->BoundKey(EKeys::SpaceBar),false))return RetryNatural(C,TEXT("missed normal launch mark"));
+            UE_LOG(LogTemp,Display,TEXT("KESTREL_NATURAL jump mark offset_cm=%.1f speed_cm_s=%.1f"),Along,M->Velocity.Size2D());
             Stage=42;NaturalTime=T;return true;
         }
         if(Stage==42){
@@ -307,7 +308,10 @@ struct FPracticeFlightProbe
                 const auto S=CourseIsland->SampleEnvironment(C->GetActorLocation());
                 const double Range=FVector::Dist2D(C->GetActorLocation(),NaturalDeparture)*.01;
                 const bool Dry=S.bValid&&(!S.Water.Valid||S.Water.SurfaceZ<=S.FloorZ+10.);
-                if(T-NaturalTime<2.||NaturalLoaded<1.||Range<12.||!Dry||M->CurrentFloor.HitResult.GetActor()!=CourseIsland.Get())return RetryNatural(C,TEXT("insufficient natural glide or dry terrain contact"));
+                if(T-NaturalTime<2.||NaturalLoaded<1.||Range<12.||!Dry||M->CurrentFloor.HitResult.GetActor()!=CourseIsland.Get()){
+                    UE_LOG(LogTemp,Display,TEXT("KESTREL_NATURAL rejected landing range_m=%.2f seconds=%.2f loaded_seconds=%.2f dry=%d terrain_contact=%d"),Range,T-NaturalTime,NaturalLoaded,int(Dry),int(M->CurrentFloor.HitResult.GetActor()==CourseIsland.Get()));
+                    return RetryNatural(C,TEXT("insufficient natural glide or dry terrain contact"));
+                }
                 ReleaseKey(PC->BoundKey(EKeys::W));UE_LOG(LogTemp,Display,TEXT("KESTREL_NATURAL landing range_m=%.2f seconds=%.2f loaded_seconds=%.2f"),Range,T-NaturalTime,NaturalLoaded);
                 Stage=44;NaturalTime=T;return true;
             }
