@@ -19,9 +19,9 @@ LANTERN_MOTION phase=Walk xyz=250.0,0.0,10.0 speed=200 yaw=-23
 LANTERN_MOTION phase=Run xyz=750.0,0.0,10.0 speed=400 yaw=-23
 LANTERN_MOTION phase=Look xyz=800.0,0.0,10.0 speed=0 yaw=22
 '''
-ART='''LANTERN_HIGHWOOD tops=2 base=2 mean_m=24.7500 max_m=32.8600
-LANTERN_HEIGHT form=101 count=1 mean_m=16.6400 max_m=16.6400
-LANTERN_HEIGHT form=202 count=1 mean_m=32.8600 max_m=32.8600
+ART='''LANTERN_HIGHWOOD tops=1 base=2 mean_m=32.5000 max_m=32.5000
+LANTERN_HEIGHT form=101 count=1 mean_m=32.5000 max_m=32.5000
+LANTERN_NATIVE_HEIGHT form=202 count=1 scale=1 min_m=20.9000 mean_m=20.9000 max_m=20.9000
 LANTERN_REGION role=form101 asset=/Game/Megaplant_Library/spruce cell=0,0 count=1
 LANTERN_REGION role=form202 asset=/Game/BlackAlder/alder cell=1,1 count=1
 LANTERN_FLOOR scan=wjvpaff cliff=xibjbg3
@@ -58,7 +58,10 @@ class ParserTests(unittest.TestCase):
         self.t.write_text(self.twin.replace('LANTERN_ROOT mesh=/Game/Foundry/Scans/Roots/a count=1\n',''))
         with self.assertRaises(AssertionError):inspect(self.c,self.t)
     def test_highwood_override_required(self):
-        self.t.write_text(self.twin.replace('mean_m=24.7500','mean_m=14.7500'))
+        self.t.write_text(self.twin.replace('mean_m=32.5000','mean_m=14.7500'))
+        with self.assertRaises(AssertionError):inspect(self.c,self.t)
+    def test_authored_native_scale_required(self):
+        self.t.write_text(self.twin.replace('scale=1 min_m','scale=0.7 min_m'))
         with self.assertRaises(AssertionError):inspect(self.c,self.t)
     def test_unmatched_camera_rejected(self):
         self.t.write_text(self.twin.replace('camera=0.000,-23.000','camera=0.000,-24.000',1))

@@ -158,6 +158,19 @@ UStaticMesh* Static(Kind Role,uint64 Key)
 {
     return Role==Kind::Unsupported || Role==Kind::Spruce || Role==Kind::SpruceSapling ? nullptr : Asset<UStaticMesh>(Package(Role,Key));
 }
+UStaticMesh* StaticYoung(double StockHeightCm,uint64 Key)
+{
+    TArray<UStaticMesh*> Options; UStaticMesh* Nearest=nullptr; double Error=1.e30;
+    for (const TCHAR* Path:Palette(Kind::Sapling)) if (auto* M=Asset<UStaticMesh>(Path))
+    {
+        const double Height=M->GetBoundingBox().GetSize().Z;
+        const double Ratio=StockHeightCm/FMath::Max(1.,Height);
+        if (Ratio>=.42 && Ratio<=2.4) Options.Add(M);
+        const double D=FMath::Abs(FMath::Loge(FMath::Max(.0001,Ratio)));
+        if (D<Error) {Error=D;Nearest=M;}
+    }
+    return Options.IsEmpty()?Nearest:Options[Rules::Mix(Key)%uint64(Options.Num())];
+}
 FTransform Fit(const FTransform& Original,const FBox& Old,const FBox& Art,bool Tree)
 {
     const FVector A=Art.GetSize(),B=Old.GetSize();
@@ -269,7 +282,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
         }
     TMap<UObject*,TArray<FTransform>> Lists,CanonicalSites;
     TSet<UObject*> TallMeshes;
-    int32 TallCount=0; double TallTotal=0.,TallMax=0.;
+    int32 TallCount=0,NativeCount=0; double TallTotal=0.,TallMax=0.,NativeMin=1.e30,NativeMax=0.,NativeTotal=0.;
     TMap<UStaticMesh*,TArray<FTransform>> RootLists;
     for (int I=0;I<Stock.GetInstanceCount();++I)
     {
@@ -298,7 +311,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
         }
         else
         {
-            auto* Mesh=Static(Role,Key);
+            auto* Mesh=Role==Kind::Sapling?StaticYoung(Old.GetSize().Z,Key):Static(Role,Key);
             if (Height>0.)
             {
                 TArray<UStaticMesh*> Options;
@@ -311,6 +324,12 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
         }
         if (!ArtBounds.IsValid || ArtBounds.GetSize().GetMin()<=.01) return false;
         auto Pose=Fit(Original,Old,ArtBounds,Tree);
+        if (Tree && Height<=0.)
+        {
+            Pose.SetScale3D(FVector::OneVector); // actual authored model height
+            const double NativeHeight=ArtBounds.GetSize().Z;
+            ++NativeCount; NativeMin=FMath::Min(NativeMin,NativeHeight); NativeMax=FMath::Max(NativeMax,NativeHeight); NativeTotal+=NativeHeight;
+        }
         if (Height>0.)
         {
             // Preserve the authored root pivot and exact target height, with
@@ -423,6 +442,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
         Record(FString::Printf(TEXT("form%u"),TreeForm),Entry.Key->GetPathName(),CanonicalSites.FindChecked(Entry.Key));
     }
     if (Count!=Stock.GetInstanceCount()) return false;
+    if (NativeCount) { UE_LOG(LogTemp,Display,TEXT("LANTERN_NATIVE_HEIGHT form=%u count=%d scale=1 min_m=%.4f mean_m=%.4f max_m=%.4f"),TreeForm,NativeCount,NativeMin*.01,NativeTotal*.01/NativeCount,NativeMax*.01); }
     if (TallCount) { UE_LOG(LogTemp,Display,TEXT("LANTERN_HEIGHT form=%u count=%d mean_m=%.4f max_m=%.4f"),TreeForm,TallCount,TallTotal*.01/TallCount,TallMax*.01); }
     for (auto& Entry:RootLists)
     {
@@ -443,21 +463,15 @@ UPrimitiveComponent* AIsland::LanternYoungBatch(UHierarchicalInstancedStaticMesh
 {
     using namespace Verdant::Lantern;
     if (!LanternComparison || !Stock.GetStaticMesh() || !Stock.GetInstanceCount()) return nullptr;
+    auto* NativeConifer=Asset<USkeletalMesh>(Package(Kind::SpruceSapling,Key));
+    const double StockHeight=Stock.GetStaticMesh()->GetBoundingBox().GetSize().Z;
+    if (Conifer && NativeConifer && NativeConifer->GetBounds().GetBox().GetSize().Z>StockHeight*2.4) Conifer=false;
     if (!Conifer)
     {
-        const FBox Old=Stock.GetStaticMesh()->GetBoundingBox();
-        // Midstory and riparian cohorts can be several metres tall. Select
-        // the source alder sapling class by measured compatible natural height,
-        // rather than magnifying a tiny seedling into an adult.
-        TArray<UStaticMesh*> Compatible;
-        for (const TCHAR* Path:Palette(Kind::Sapling))
-            if (auto* M=Asset<UStaticMesh>(Path))
-            {
-                const double Ratio=Old.GetSize().Z/FMath::Max(1.,M->GetBoundingBox().GetSize().Z);
-                if (Ratio>=.42 && Ratio<=2.4) Compatible.Add(M);
-            }
-        if (Compatible.IsEmpty()) return nullptr;
-        auto* Art=Compatible[Rules::Mix(Key)%uint64(Compatible.Num())];
+        // Select actual authored young art compatible with the stock cohort;
+        // keep model scale exactly one, even for very small seedlings.
+        auto* Art=StaticYoung(StockHeight,Key);
+        if (!Art) return nullptr;
         auto* Batch=NewObject<UHierarchicalInstancedStaticMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
         Generated.Add(Batch); Batch->ComponentTags.Add(TEXT("LanternVisual")); Batch->SetupAttachment(GetRootComponent()); Batch->SetStaticMesh(Art);
         Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision); Batch->SetCanEverAffectNavigation(false);
@@ -467,24 +481,23 @@ UPrimitiveComponent* AIsland::LanternYoungBatch(UHierarchicalInstancedStaticMesh
         for (int I=0;I<Stock.GetInstanceCount();++I)
         {
             FTransform Pose; if (!Stock.GetInstanceTransform(I,Pose,false)) {Batch->DestroyComponent(); return nullptr;}
-            Poses.Add(Fit(Pose,Old,Art->GetBoundingBox(),true));
+            Pose.SetScale3D(FVector::OneVector); Poses.Add(Pose);
         }
         Batch->SetVisibility(false); Batch->AddInstances(Poses,false,false,false); Batch->RegisterComponent();
         if (!Batch->IsRegistered() || Batch->GetInstanceCount()!=Poses.Num()) {Batch->DestroyComponent(); return nullptr;}
         Stock.SetHiddenInGame(true); Stock.SetVisibleInRayTracing(false); Stock.SetCastShadow(false);
-        UE_LOG(LogTemp,Display,TEXT("LANTERN_UNDERWOOD role=alder_young mesh=%s count=%d"),*Art->GetPathName(),Poses.Num());
+        UE_LOG(LogTemp,Display,TEXT("LANTERN_UNDERWOOD role=alder_young mesh=%s count=%d scale=1"),*Art->GetPathName(),Poses.Num());
         Record(TEXT("alder_young"),Art->GetPathName(),Poses);
         return Batch;
     }
-    auto* Art=Asset<USkeletalMesh>(Package(Kind::SpruceSapling,Key));
+    auto* Art=NativeConifer;
     if (!Art || Art->IsCompiling() || !Art->HasValidNaniteData() || !DynamicWind(GetWorld())) return nullptr;
-    const auto Bounds=Art->GetBounds().GetBox();
     TArray<FTransform> Poses; Poses.Reserve(Stock.GetInstanceCount());
     for (int I=0;I<Stock.GetInstanceCount();++I)
     {
         FTransform Pose;
         if (!Stock.GetInstanceTransform(I,Pose,false)) return nullptr;
-        Poses.Add(Fit(Pose,Stock.GetStaticMesh()->GetBoundingBox(),Bounds,true));
+        Pose.SetScale3D(FVector::OneVector); Poses.Add(Pose);
     }
     auto* Batch=NewObject<UInstancedSkinnedMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
     Generated.Add(Batch); Batch->ComponentTags.Add(TEXT("LanternVisual")); Batch->SetupAttachment(GetRootComponent()); Batch->SetSkinnedAsset(Art);
@@ -499,7 +512,7 @@ UPrimitiveComponent* AIsland::LanternYoungBatch(UHierarchicalInstancedStaticMesh
     Batch->RegisterComponent();
     if (!Batch->IsRegistered() || Batch->GetInstanceCount()!=Poses.Num()) { Batch->DestroyComponent(); return nullptr; }
     Stock.SetHiddenInGame(true); Stock.SetVisibleInRayTracing(false); Stock.SetCastShadow(false);
-    UE_LOG(LogTemp,Display,TEXT("LANTERN_UNDERWOOD role=spruce_sapling mesh=%s count=%d"),*Art->GetPathName(),Poses.Num());
+    UE_LOG(LogTemp,Display,TEXT("LANTERN_UNDERWOOD role=spruce_sapling mesh=%s count=%d scale=1"),*Art->GetPathName(),Poses.Num());
     Record(TEXT("spruce_sapling"),Art->GetPathName(),Poses);
     return Batch;
 }
