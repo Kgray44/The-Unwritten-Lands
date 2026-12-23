@@ -36,14 +36,14 @@ All admitted mature display groups select actual visual variants from a separate
 | --- | --- | --- |
 | Canonical identity guard incl. Ridge/Riverbank/older forest | PASS, portable | `Tests/Verdant/Lantern/Rules.cpp`, MSVC C++20 `/W4 /WX` |
 | No-save guard and deterministic visual hash | PASS, portable | same test; 9 variants distributed 12,344–12,850 over synthetic full footprint |
-| Native log/evidence parser regression | PASS, synthetic unit fixtures only | 8 parser tests including missing physical region cell, reentry mismatch, required-art gap, missing roots, unmatched camera, save-byte mutation and exact route; not native gameplay proof |
+| Native log/evidence parser regression | PASS, synthetic unit fixtures only | 9 parser tests including missing physical region cell, reentry mismatch, required-art gap, missing roots, unmatched camera, missing actual walk/run, save-byte mutation and exact route; not native gameplay proof |
 | Exact binary staging and source permission boundary | PASS, file verification | private SHA receipt; source-only Git status |
 | Native package class/dependencies/materials | PARTIAL, 60 mesh loads verified | Actual UE commandlet: all 60 authored art candidates loaded with intended classes, bounds and materials; 253 hard package dependencies, 2 mounted InterchangeAssets material lookups unresolved. Both derived textures saved. Stock template inputs absent in the initial clean clone and subsequently copied byte-matched from existing local base. Spruce A/B/C confirmed DynamicWindSkeletalData and ProceduralVegetationLink. |
 | Geometry/producer/water/parent parity, native landing | NOT RUN | matched `Tests/Verdant/Lantern/Compare.py` log checker |
 | World visual coverage, regional counts | NOT RUN | `LANTERN_REGION`, `LANTERN_DRAW`, `LANTERN_GAP`, `LANTERN_ROOT` counters; exact canonical tree and rock coverage per form and 128m tile must match control, first twin, and repeat entry |
 | True collider envelope, grapple, cut, shelter, wildlife, camera | NOT RUN | Actual rendered/collision and interaction checks required |
 | Save byte-level isolation, return, re-entry | NOT RUN | Snapshot exactly existing slots before and after; comparison route no writes |
-| Motion, GI, fog, HDR, ray tracing and wind | NOT RUN | Private matched player-height captures and motion |
+| Motion, GI, fog, HDR, ray tracing and wind | NOT RUN | Private matched player-height captures and measured walking, running and 45-degree camera rotation; a collision-safe 24m corridor is chosen from the original world |
 | RTX 5070 Laptop GPU frame timings, 1% low, memory and stream hitch | NOT RUN | capture-off matched same settings and position; compare generation/loading plus CPU/GPU metrics |
 | Owner visual acceptance | NOT RUN | Owner must actually explore destination |
 
