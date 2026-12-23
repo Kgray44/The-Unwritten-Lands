@@ -1203,7 +1203,7 @@ struct FWindwardStand
         }
         B->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         B->SetCanEverAffectNavigation(false);
-        B->SetCastShadow(K<Floor || K==Arch || K==Stack);
+        B->SetCastShadow(K<Floor || K==Arch || K==Stack || (LanternArt && LanternRole!=Verdant::Lantern::Kind::Grass && LanternRole!=Verdant::Lantern::Kind::Flower));
         B->SetEvaluateWorldPositionOffset(!RigidMat && (K<Arch-1 || K>=Total));
         // M_HerbWind supplies the per-instance 36 cm displacement bound.
         if (Motion[K])
