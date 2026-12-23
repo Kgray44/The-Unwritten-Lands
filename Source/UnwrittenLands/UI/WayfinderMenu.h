@@ -213,6 +213,8 @@ private:
     bool MaterialBrowseOpen=false;
     int32 MaterialBrowsePage=0;
     bool MaterialTraceOpen=false;
+    bool MaterialFiberOpen=false;
+    TArray<uint64> MaterialFiberPick;
     uint64 MaterialTraceItem=0;
     void Inspect();
     void PerformancePage();

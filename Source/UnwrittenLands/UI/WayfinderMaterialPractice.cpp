@@ -123,15 +123,34 @@ void SWayfinderMenu::MaterialPractice()
         Add(TEXT("Measured mass and length"),nullptr,FString::Printf(TEXT("%llu g | %llu mm"),H->Facts.MassGrams,H->Facts.LengthMm));
         Add(TEXT("Moisture and condition"),nullptr,FString::Printf(TEXT("%.2f%% | %.1f%%"),H->Facts.MoisturePpm/10000.,H->Facts.ConditionPpm/10000.));
     }
+    Add(MaterialFiberOpen?TEXT("Hide individual fibers"):TEXT("Choose individual fibers"),[this]{MaterialFiberOpen=!MaterialFiberOpen;Show(Page,Focus);},
+        MaterialFiberPick.IsEmpty()?FString(TEXT("Random pair")):MaterialFiberPick.Num()==1?FString::Printf(TEXT("#%llu | choose one more"),MaterialFiberPick[0]):FString::Printf(TEXT("#%llu + #%llu"),MaterialFiberPick[0],MaterialFiberPick[1]));
+    if(MaterialFiberOpen){
+        Add(TEXT("Use random fiber pair"),[this]{MaterialFiberPick.Reset();Show(Page,Focus);},TEXT("Recorded seed"));
+        for(std::size_t I=0;I<Trial.Fiber.Count;++I){
+            const auto& F=Trial.Fiber.Members[I];const auto* H=Trial.HistoryFor(F.Ref);if(!H)continue;
+            const uint64 Item=F.Ref.Item;const bool Picked=MaterialFiberPick.Contains(Item);
+            TFunction<void()> Action;
+            if(!F.Reserved&&!F.Protected&&(Picked||MaterialFiberPick.Num()<2))
+                Action=[this,Item]{if(MaterialFiberPick.Contains(Item))MaterialFiberPick.Remove(Item);else if(MaterialFiberPick.Num()<2)MaterialFiberPick.Add(Item);Show(Page,Focus);};
+            Add(FString::Printf(TEXT("%sFiber #%llu"),Picked?TEXT("* "):TEXT(""),Item),MoveTemp(Action),
+                FString::Printf(TEXT("Source #%llu | place #%llu"),H->NaturalSource,H->Place));
+        }
+    }
+    const bool FiberReady=MaterialFiberPick.IsEmpty()||MaterialFiberPick.Num()==2;
     const auto Craft=[this](bool Random)
     {
-        const bool Made=Session->MaterialPracticeState->Craft(Random);
-        Feedback=Made?TEXT("Basket woven. Exact member identities preserved."):TEXT("Selected twig protected, reserved, unavailable, or insufficient fibers.");
+        if(MaterialFiberPick.Num()==1){Feedback=TEXT("Choose a second fiber or use a random pair.");Show(Page,Focus);return;}
+        const std::array<std::uint64_t,2> Fibers=MaterialFiberPick.Num()==2?std::array<std::uint64_t,2>{MaterialFiberPick[0],MaterialFiberPick[1]}:std::array<std::uint64_t,2>{};
+        const bool Made=Session->MaterialPracticeState->Craft(Random,Fibers);
+        if(Made){MaterialFiberPick.Reset();MaterialFiberOpen=false;}
+        Feedback=Made?TEXT("Basket woven. Exact member identities preserved."):TEXT("One or more selected materials are unavailable, protected, reserved, or insufficient.");
         Show(Page,Focus);
     };
-    if(Member&&!Member->Protected&&!Member->Reserved)Add(TEXT("Weave a basket from selected twig"),[Craft]{Craft(false);},TEXT("1 twig + 2 fibers"));
-    else Add(TEXT("Weave a basket from selected twig"),nullptr,TEXT("Choose an available twig"));
-    Add(TEXT("Weave a basket from random twig"),[Craft]{Craft(true);},TEXT("Recorded seed"));
+    if(FiberReady&&Member&&!Member->Protected&&!Member->Reserved)Add(TEXT("Weave a basket from selected twig"),[Craft]{Craft(false);},TEXT("1 twig + 2 fibers"));
+    else Add(TEXT("Weave a basket from selected twig"),nullptr,FiberReady?TEXT("Choose an available twig"):TEXT("Choose two fibers or random pair"));
+    if(FiberReady)Add(TEXT("Weave a basket from random twig"),[Craft]{Craft(true);},TEXT("Recorded seed"));
+    else Add(TEXT("Weave a basket from random twig"),nullptr,TEXT("Choose two fibers or random pair"));
     const auto Consumed=Trial.ConsumedOrigins();
     if(!Consumed.empty()){
         Add(MaterialTraceOpen?TEXT("Hide used material history"):TEXT("Follow used material history"),[this]{MaterialTraceOpen=!MaterialTraceOpen;Show(Page,Focus);},FString::Printf(TEXT("%d individual materials"),int32(Consumed.size())));
@@ -177,16 +196,16 @@ void SWayfinderMenu::MaterialPractice()
                         FString::Printf(TEXT("#%llu | %d exact inputs"),H.Item,int32(H.Count)));
     }
     Add(TEXT("Save practice journal"),[this]{PracticeJournalIndex=0;Feedback=SaveJournal(*Session->MaterialPracticeState)?TEXT("Practice journal saved. Reopen this workshop after restarting to restore it."):TEXT("Could not save a valid journal; previous receipts are intact.");Show(Page,Focus);});
-    Add(TEXT("Restore latest practice journal"),[this]{const auto Loaded=LoadJournal(*Session->MaterialPracticeState);Feedback=Loaded==EJournalLoad::Loaded?TEXT("Restored exact stock and basket history."):TEXT("No valid current journal; your practice stock is unchanged.");Show(Page,Focus);});
+    Add(TEXT("Restore latest practice journal"),[this]{const auto Loaded=LoadJournal(*Session->MaterialPracticeState);if(Loaded==EJournalLoad::Loaded)MaterialFiberPick.Reset();Feedback=Loaded==EJournalLoad::Loaded?TEXT("Restored exact stock and basket history."):TEXT("No valid current journal; your practice stock is unchanged.");Show(Page,Focus);});
     const auto Files=JournalFiles(JournalFolder());
     if(!Files.IsEmpty()){
         PracticeJournalIndex=FMath::Clamp(PracticeJournalIndex,0,Files.Num()-1);
         Choice(TEXT("Browse saved practice journals"),[this](int32 D){const auto Count=JournalFiles(JournalFolder()).Num();if(Count)PracticeJournalIndex=(PracticeJournalIndex+Count+(D<0?-1:1))%Count;Show(Page,Focus);},
             JournalLabel(Files[PracticeJournalIndex],PracticeJournalIndex,Files.Num()).ToString());
         const FString SelectedReceipt=Files[PracticeJournalIndex];
-        Add(TEXT("Restore selected journal"),[this,SelectedReceipt]{const auto Loaded=LoadNamedJournal(JournalFolder(),SelectedReceipt,*Session->MaterialPracticeState);Feedback=Loaded==EJournalLoad::Loaded?TEXT("Restored the selected immutable journal. Other archives were retained."):TEXT("This journal is invalid or missing. No stock or archives were changed; choose an earlier journal.");Show(Page,Focus);});
+        Add(TEXT("Restore selected journal"),[this,SelectedReceipt]{const auto Loaded=LoadNamedJournal(JournalFolder(),SelectedReceipt,*Session->MaterialPracticeState);if(Loaded==EJournalLoad::Loaded)MaterialFiberPick.Reset();Feedback=Loaded==EJournalLoad::Loaded?TEXT("Restored the selected immutable journal. Other archives were retained."):TEXT("This journal is invalid or missing. No stock or archives were changed; choose an earlier journal.");Show(Page,Focus);});
     }
-    Add(TEXT("Reset practice stock"),[this]{Session->MaterialPracticeState->Reset();Feedback.Reset();Show(Page,Focus);});
+    Add(TEXT("Reset practice stock"),[this]{Session->MaterialPracticeState->Reset();MaterialFiberPick.Reset();Feedback.Reset();Show(Page,Focus);});
     Add(TEXT("Back"),[this]{Back();});
 }
 

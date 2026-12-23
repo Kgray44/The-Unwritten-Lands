@@ -292,6 +292,13 @@ bool AWayfinderHUD::ProbeSelectAndCraftMaterial()
     if(Row==INDEX_NONE)return false;
     Menu->Choose(Row);auto& S=*Session->MaterialPracticeState;
     if(S.Selected!=103||!S.Inspect()||S.Inspect()->NaturalSource!=4003)return false;
+    const auto PickRow=[this](const TCHAR* Label){
+        const int32 I=Menu->Rows.IndexOfByPredicate([Label](const FFieldRow& R){return R.Label==Label&&bool(R.Execute);});
+        if(I==INDEX_NONE)return false;Menu->Choose(I);return true;
+    };
+    if(!PickRow(TEXT("Choose individual fibers"))||!PickRow(TEXT("Fiber #209")))return false;
+    if(Menu->Rows.ContainsByPredicate([](const FFieldRow& R){return R.Label==TEXT("Weave a basket from selected twig")&&bool(R.Execute);}))return false;
+    if(!PickRow(TEXT("Fiber #203")))return false;
     const int32 Craft=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("Weave a basket from selected twig")&&bool(R.Execute);});
     if(Craft==INDEX_NONE)return false;
     Menu->Choose(Craft);
@@ -306,7 +313,8 @@ bool AWayfinderHUD::ProbeVerifyMaterialBasket() const
     if(!Session||!Session->MaterialPracticeState||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("GenesisPackageSmoke")))return false;
     const auto& S=*Session->MaterialPracticeState;const auto* Basket=S.InspectBasket();
     const auto Reverse=S.TraceSource(103);
-    return S.Next==1&&S.Twigs.Count==99&&S.Fiber.Count==8&&Basket&&Basket->Item==800&&Basket->Parents[0].Item==103&&
+    return S.Next==1&&S.Twigs.Count==99&&S.Fiber.Count==8&&Basket&&Basket->Item==800&&Basket->Parents[0].Item==103&&Basket->Parents[1].Item==203&&Basket->Parents[2].Item==209&&
+        S.TraceSource(203).Status==Quartermaster::HistoryStatus::Complete&&S.TraceSource(209).Status==Quartermaster::HistoryStatus::Complete&&
         Reverse.Status==Quartermaster::HistoryStatus::Complete&&Reverse.Events.size()==2&&Reverse.Events[0].NaturalSource==4003&&Reverse.Events[1]==*Basket;
 }
 bool AWayfinderHUD::ProbeResumeMaterialHistory()
