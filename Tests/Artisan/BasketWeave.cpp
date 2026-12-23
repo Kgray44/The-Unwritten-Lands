@@ -1,0 +1,6 @@
+#include "../../Source/UnwrittenLands/Artisan/BasketWeave.h"
+#include "../../Source/UnwrittenLands/Integration/MaterialPractice.h"
+#include <cstdio>
+#include <cstdlib>
+#include <cmath>
+int main(){auto S=std::make_unique<FMaterialPracticeState>();S->Selected=142;if(!S->Craft(false))return 1;const auto* B=S->InspectBasket();auto M=Artisan::PresentBasket(*B,{S->Archive.data(),S->Count});if(!M.Valid||M.Item!=B->Item||M.Twig!=142||M.Source!=4042||M.Strands.size()<18)return 2;for(const auto& Strand:M.Strands){if(Strand.Points.size()<3||Strand.RadiusCm<=0)return 3;for(const auto& P:Strand.Points)if(!std::isfinite(P.X)||!std::isfinite(P.Y)||!std::isfinite(P.Z))return 4;}auto Restored=std::make_unique<FMaterialPracticeState>();auto Bytes=S->Encode();if(!FMaterialPracticeState::Decode(Bytes,*Restored))return 5;const auto N=Artisan::PresentBasket(*Restored->InspectBasket(),{Restored->Archive.data(),Restored->Count});if(!N.Valid||N.Item!=M.Item||N.Source!=M.Source||N.DiameterCm!=M.DiameterCm)return 6;auto Bad=*B;Bad.Parents[0].History=999999;if(Artisan::PresentBasket(Bad,{S->Archive.data(),S->Count}).Valid)return 7;std::printf("Basket #%llu with exact twig #%llu tree #%llu, %.1f cm diameter, %zu weave strands after restore.\n",(unsigned long long)M.Item,(unsigned long long)M.Twig,(unsigned long long)M.Source,M.DiameterCm,M.Strands.size());}

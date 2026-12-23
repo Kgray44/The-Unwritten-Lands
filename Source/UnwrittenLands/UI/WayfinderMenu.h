@@ -14,7 +14,7 @@ enum class EFieldPage : uint8
 {
     Home, Journal, Settings, Together, Confirm, Working, Receipt, Notes, Write, Read,
     Interface, Audio, Graphics, Display, KeepDisplay, Controls, Developer, Weather, Faces, Inspect, Camera, Lens, Look, Frame, Tuning, Album, Print, Performance,
-    Actions, Invite, Equipment, Wardrobe, OutfitName, Valleys, GestureInput
+    Actions, Invite, Equipment, Wardrobe, OutfitName, Valleys, GestureInput, MaterialPractice, Glider, FieldInventory, FieldCrafting
 };
 
 enum class EWayfinderVisit : uint8 { Save, New, Latest, Selected, Earlier, Cove, Birch, Bluff, Shelf, Sound, Gorge, Wildwood, Corrie, Ridge, Riverbank };
@@ -34,6 +34,7 @@ struct FFieldRow
 };
 
 namespace WayfinderII { class FTide; }
+struct FMaterialPracticeState;
 class FWayfinderSession
 {
 public:
@@ -46,6 +47,8 @@ public:
     bool ApplyGestureInput(bool Press);
     bool PressToOpen() const { return GestureInput==WayfinderII::EGestureInput::Press; }
     TWeakObjectPtr<AWayfinderHUD> HUD;
+    TSharedPtr<FMaterialPracticeState> MaterialPracticeState;
+    TArray<uint64> FieldFiberSelection;
     TWeakObjectPtr<AHorizonController> PC;
     bool IsReady() const;
     bool Solo() const;
@@ -204,6 +207,30 @@ private:
     FTSTicker::FDelegateHandle PhotoTimer;
     double ShotTime = 0.;
     void Developer();
+    void MaterialPractice();
+    bool EnsureMaterialPractice();
+    void GameplayMaterials();
+    void ComposeGameplayMaterials();
+    int32 GameplayTileStart=INDEX_NONE,GameplayTileEnd=INDEX_NONE,GameplayMaterialCategory=0,GameplayMaterialPage=0;
+    EFieldPage MaterialHistoryReturn=EFieldPage::Developer;
+    uint64 GameplayInspectedFiber=0;
+    FString GameplaySummary,GameplaySelection;
+    int32 PracticeJournalIndex=0;
+    FString DeliveryReceiptSelection;
+    int32 DeliveryHistoryPage=0;
+    int32 GliderSmoothingDraft=65;
+    int32 MaterialBrowseOrder=0;
+    bool MaterialAvailableOnly=false;
+    bool MaterialBrowseOpen=false;
+    int32 MaterialBrowsePage=0;
+    bool MaterialTraceOpen=false;
+    bool MaterialCatalogOpen=false;
+    int32 MaterialCatalogType=0,MaterialCatalogState=0,MaterialCatalogPage=0;
+    uint64 MaterialCatalogSource=0,MaterialCatalogItem=0,MaterialCatalogEvent=0;
+    uint64 MaterialCatalogRootItem=0,MaterialCatalogRootEvent=0;
+    bool MaterialFiberOpen=false;
+    TArray<uint64> MaterialFiberPick;
+    uint64 MaterialTraceItem=0;
     void Inspect();
     void PerformancePage();
     bool PerformanceReport = false;

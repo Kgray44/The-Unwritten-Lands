@@ -1,4 +1,6 @@
 #include "FieldCamera.h"
+#include "BodyMount.h"
+#include "../Kestrel/KestrelPractice.h"
 #include "../DiscoveryMode.h"
 #include "../Horizon.h"
 #include "../Camera/GazeMotion.h"
@@ -201,6 +203,9 @@ void UFieldCamera::ServerFirstView_Implementation(bool First)
 void UFieldCamera::FaceView(bool Enable)
 {
     if (Facing==Enable) return;
+    // Let the flight carrier release its saved orientation before a deliberate
+    // perspective change; it will capture the new ordinary settings next tick.
+    if(auto* K=GetOwner()->FindComponentByClass<UKestrelPractice>())K->ReleasePilotOrientation();
     auto* Move=CastChecked<ACharacter>(GetOwner())->GetCharacterMovement();
     if (!Move) return;
     if (Enable)
@@ -387,15 +392,18 @@ void UFieldCamera::PlaceInstrument()
         CarryPitch=FMath::Lerp(CarryPitch,FMath::Clamp(Pitch-12.,-48.,4.),Ease(CarryView));
     }
     const FVector Posture(0.,0.,ExplorerCrouch::CarryZ(Walker));
-    Hold+=Posture;
-    const FVector Raise=Definition->RaisedCm+Posture;
+    FVector Raise=Definition->RaisedCm+Posture;
+    FTransform Torso;
+    const bool Fitted=BodyMount::Delta(*Walker,TEXT("spine_03"),Torso);
+    if(Fitted){Hold=Torso.TransformPosition(Hold);Raise=FMath::Lerp(Torso.TransformPosition(Definition->RaisedCm),Raise,Eye);}
+    else Hold+=Posture;
     FRotator Orientation(FMath::Lerp(CarryPitch,FMath::Clamp(Aim.Pitch,-36.,36.),Eye)-37.*(1.-Lift),
         FMath::Clamp(Aim.Yaw,-12.,12.)*Eye,12.*(1.-Lift));
     // Lift out from the body, then draw the finder in. Reverse the
     // same arc on lowering, with no lateral jump on mid-lift reversals.
     const FVector Chest=FMath::Lerp(Start,Hold,Lift)+FVector(4.,3.,0.)*(4.*Lift*(1.-Lift));
     const FVector At=FMath::Lerp(Chest,Raise,Eye)+FVector(2.5,0.,1.5)*(4.*Eye*(1.-Eye));
-    Prop->SetRelativeLocationAndRotation(At,Orientation);
+    Prop->SetRelativeLocationAndRotation(At,Fitted?FQuat::Slerp(Torso.GetRotation(),FQuat::Identity,Eye)*Orientation.Quaternion():Orientation.Quaternion());
 }
 
 bool UFieldCamera::GripTargets(FVector& Left,FVector& Right,float& Weight) const

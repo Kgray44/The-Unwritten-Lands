@@ -1,4 +1,7 @@
 #include "Horizon.h"
+#include "Kestrel/KestrelPractice.h"
+#include "Quartermaster/QuartermasterPracticeBank.h"
+#include "UObject/Package.h"
 #include "Character/ExplorerCrouch.h"
 #include "DiscoveryMode.h"
 #include "UI/WayfinderHUD.h"
@@ -53,6 +56,8 @@ static const TArray<FExplorerKey>& StockBindings()
         {EKeys::D,TEXT("Right"),TEXT("Travel")},
         {EKeys::LeftShift,TEXT("Sprint"),TEXT("Travel")},
         {EKeys::SpaceBar,TEXT("Jump"),TEXT("Travel")},
+        {EKeys::F3,TEXT("Equip or stow glider"),TEXT("Glider")},
+        {EKeys::F4,TEXT("Deploy / fold glider"),TEXT("Glider")},
         {EKeys::C,TEXT("Toggle crouch"),TEXT("Travel")},
         {EKeys::G,TEXT("Field actions"),TEXT("Travel")},
         {EKeys::V,TEXT("Perspective"),TEXT("View")},
@@ -130,7 +135,7 @@ bool AllowedBinding(const FKey& Key)
     // Keep system shortcuts, console, menu navigation and recovery independent.
     const FString Name=Key.ToString();
     return Key.IsValid() && ((Name.Len()==1 && Name[0]>='A' && Name[0]<='Z') ||
-        Key==EKeys::F5 || Key==EKeys::LeftShift || Key==EKeys::RightShift || Key==EKeys::SpaceBar ||
+        Key==EKeys::F3 || Key==EKeys::F4 || Key==EKeys::F5 || Key==EKeys::LeftShift || Key==EKeys::RightShift || Key==EKeys::SpaceBar ||
         (HasGazeBindings() && Key==EKeys::LeftAlt) ||
         (AHorizonController::FieldTrial() && (Key==EKeys::LeftMouseButton || Key==EKeys::Tab ||
             Key==EKeys::Insert || Key==EKeys::Home || Key==EKeys::End || Key==EKeys::PageUp)) ||
@@ -460,9 +465,24 @@ void AHorizonController::PostProcessInput(const float DeltaTime,const bool bGame
 
 bool AHorizonController::InputKey(const FInputKeyEventArgs& Params)
 {
+    if (Params.Key==BoundKey(EKeys::E) && Params.Event==IE_Pressed && !Params.bIsTouchEvent && !Params.IsGamepad())
+        if (auto* Walker=GetCharacter())
+            if (auto* Bank=AQuartermasterPracticeBank::Find(*Walker); Bank && Bank->Interact(*Walker)) return true;
+    if (Params.Key==BoundKey(EKeys::F3) && Params.Key!=EKeys::LeftMouseButton && Params.Event==IE_Pressed && !Params.bIsTouchEvent && !Params.IsGamepad() && !IsPaused() && !IsMoveInputIgnored())
+        if (auto* Walker=GetCharacter())
+            if (const auto* HUD=Cast<AWayfinderHUD>(GetHUD()); !HUD || (!HUD->IsFieldMenuOpen()&&!HUD->ConstructionActive()&&!HUD->DeviceActive()&&!HUD->IsGestureWheelOpen()))
+                if (UKestrelPractice::ToggleEquipment(*Walker)) return true;
+    if (Params.Key==BoundKey(EKeys::F4) && Params.Key!=EKeys::LeftMouseButton && Params.Event==IE_Pressed && !Params.bIsTouchEvent && !Params.IsGamepad())
+        if (auto* Walker=GetCharacter())
+            if (auto* Practice=Walker->FindComponentByClass<UKestrelPractice>(); Practice && Practice->Armed() && Practice->ToggleWing())
+                return true;
     if (Params.Key==EKeys::LeftMouseButton && !Params.bIsTouchEvent && !Params.IsGamepad())
         if (auto* FieldHUD=Cast<AWayfinderHUD>(GetHUD()); FieldHUD && FieldHUD->CaptureCableClick(Params.Event))
             return true;
+    if (Params.Key==EKeys::LeftMouseButton && Params.Event==IE_Pressed && !Params.bIsTouchEvent && !Params.IsGamepad())
+        if (auto* Walker=GetCharacter())
+            if (auto* Practice=Walker->FindComponentByClass<UKestrelPractice>(); Practice && Practice->Armed() && Practice->ToggleWingFromPointer())
+                return true;
     // Left/right are also movement inputs on the walking template. Send
     // a cable-owned edge to the usual HUD dispatch before enhanced input.
     if (!Params.bIsTouchEvent && !Params.IsGamepad() && !Params.Key.IsAnalog())

@@ -1,0 +1,90 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "Components/ActorComponent.h"
+#include "Assembly.h"
+#include "MovementBoundary.h"
+#include "MechanicalWing.h"
+#include "FlightReadout.h"
+#include "PracticeLaunch.h"
+#include "PracticeSurface.h"
+#include "PilotCarrier.h"
+#include "NaturalFlight.h"
+#include "KestrelPractice.generated.h"
+
+class AIsland;
+class ACharacter;
+class UCharacterMovementComponent;
+class UProceduralMeshComponent;
+class UMaterialInterface;
+
+// First playable, opt-in, solo flight practice. No item grant, shared save
+// or network prediction change. Native movement and collision remain owner.
+UCLASS()
+class UKestrelPractice : public UActorComponent
+{
+    GENERATED_BODY()
+public:
+    UKestrelPractice();
+    bool Start(AIsland* Land);
+    static bool ToggleEquipment(ACharacter& Player,AIsland* Land=nullptr);
+    bool ToggleWing();
+    bool ToggleWingFromPointer();
+    bool Armed() const { return bArmed; }
+    double OpenFraction() const { return State.Equipment.Open; }
+    double VisualFraction() const { return VisualOpen; }
+    double LastLiftNewtons() const { return LastLift; }
+    Kestrel::Readout FieldReadout() const;
+    void Stop();
+    // Release before ExplorerPresence saves its ordinary ground response.
+    void ReleaseFlightMovement();
+    // Camera/perspective retains ownership of its ordinary rotation settings.
+    void ReleasePilotOrientation();
+    double PilotHeadingErrorDegrees() const;
+    double PilotNormalErrorDegrees() const;
+    double PilotAnchorGapCm() const;
+    double RearLinkGapCm() const;
+    double SpinePitchDegrees() const;
+    double FlapDegrees() const { return LastFlapDegrees; }
+    double HeightAboveTerrainM() const { return LastHeightM; }
+    bool Flaring() const { return SurfaceControl.Flaring; }
+    double WingPitchDegrees() const { return State.Wing.Pitch*180./Kestrel::Pi; }
+    double FlightHeadingDegrees() const {return State.Wing.Yaw*180./Kestrel::Pi;}
+    double LaunchHeadingErrorDegrees() const {return std::abs(Kestrel::Wrap(State.Wing.Yaw-LaunchYaw))*180./Kestrel::Pi;}
+    double WingBankDegrees() const { return State.Wing.Bank*180./Kestrel::Pi; }
+    Kestrel::SuspendedLimbs SuspendedPose() const {return Kestrel::FlightLimbs(State.Wing.Bank,SurfaceControl.Deflection(),VisualLoad.Gust,VisualLoad.Seconds);}
+    bool ProbeWornMount(FTransform& Out) const;
+    bool ProbeStrapVertices(TArray<FVector>& Out) const;
+    virtual void TickComponent(float Delta,ELevelTick Tick,FActorComponentTickFunction* Function) override;
+    virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+private:
+    bool Ready() const;
+    bool ClearWing(const Kestrel::Attitude* Proposed=nullptr) const;
+    void Fold(float Dt=0.f);
+    void ShowWing(float Dt=0.f);
+    bool AcquirePilotOrientation();
+    void PosePilot(const Kestrel::PilotCarrier& Carrier);
+    TWeakObjectPtr<AIsland> Island;
+    TWeakObjectPtr<ACharacter> Walker;
+    TWeakObjectPtr<UCharacterMovementComponent> Movement;
+    UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> WingMesh;
+    UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> HarnessMesh;
+    UPROPERTY() TObjectPtr<UMaterialInterface> FinishMaterial;
+    UPROPERTY() TObjectPtr<UMaterialInterface> CanvasMaterial;
+    Kestrel::Mechanical::VisualLoad VisualLoad{};
+    double VisualOpen=0,LastVisualAt=-1,LastHarnessAt=-1,LastRenderedOpen=-1,LastHarnessOpen=-1;
+    double LastPressure=0,LastLift=0,LastSpeed=0,VisualWetness=0;
+    FVector PreviousWind=FVector::ZeroVector,LastRearAnchor=FVector::ZeroVector;
+    Kestrel::MovementState State{};
+    Kestrel::Rig Rig{};
+    Kestrel::LaunchLatch LaunchIntent{};
+    Kestrel::PracticeSurface SurfaceControl{};
+    Kestrel::NaturalBank BankResponse{};
+    Kestrel::PilotHold HoldInput{};
+    double LastFlapDegrees=0,LastHeightM=0,LastClosingMs=0;
+    double FlightAge=0.,LaunchYaw=0.;
+    bool bArmed=false,bAirOverride=false,bPilotOverride=false;
+    bool PriorOrient=false,PriorDesired=false,PriorYaw=false,PriorPitch=false,PriorRoll=false;
+    FTransform PriorPilotMesh=FTransform::Identity;
+    float PriorAirControl=0.f,PriorFallingFriction=0.f,PriorFallingBrake=0.f,PriorBrakingFactor=0.f;
+    uint64 Frame=0,Sequence=0;
+};

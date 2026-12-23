@@ -1,5 +1,6 @@
 #include "Horizon.h"
 #include "Equipment/FieldCamera.h"
+#include "Kestrel/KestrelPractice.h"
 #include "GameFramework/Pawn.h"
 #include "UI/WayfinderPreferences.h"
 #include "CanvasItem.h"
@@ -33,7 +34,11 @@ void AWaymarkHUD::DrawHUD()
     const double Now=GetWorld()->GetTimeSeconds();
     const bool Intro=Caption.IsEmpty();
     const double Remaining=(Intro ? 7. : HideAt)-Now;
-    if (!GuideOpen && Remaining<=0.) return;
+    Kestrel::Readout Flight;
+    if(!GuideOpen&&!PC->IsPaused()&&PC->GetPawn()&&PC->GetViewTarget()==PC->GetPawn())
+        if(const auto* Rig=PC->GetPawn()->FindComponentByClass<UKestrelPractice>())Flight=Rig->FieldReadout();
+    const bool FlightVisible=Flight.Mode!=Kestrel::ReadoutMode::Hidden;
+    if (!GuideOpen && !FlightVisible && Remaining<=0.) return;
     // Leave the first grip visible. The explicit guide and notifications still work.
     if (!GuideOpen && Intro && PC->GetPawn())
     {
@@ -42,7 +47,7 @@ void AWaymarkHUD::DrawHUD()
     }
     const auto* User=PC->GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>();
     const auto Style=User ? User->Options : FWayfinderOptions{};
-    const float Fade=GuideOpen || Style.ReducedMotion ? 1.f : FMath::Clamp(float(Remaining*3.),0.f,1.f);
+    const float Fade=GuideOpen || FlightVisible || Style.ReducedMotion ? 1.f : FMath::Clamp(float(Remaining*3.),0.f,1.f);
     const auto Sea=Style.HighContrast ? FLinearColor::Black : FLinearColor::FromSRGBColor(FColor(13,32,40));
     const auto Ink=Style.HighContrast ? FLinearColor::White : FLinearColor::FromSRGBColor(FColor(251,244,224));
     const auto Gold=FLinearColor::FromSRGBColor(FColor(234,199,138));
@@ -141,6 +146,30 @@ void AWaymarkHUD::DrawHUD()
         Box(24,370,444,1,Mist,.27f);
         Cap(TEXT("F10"),24,383);
         Text(TEXT("Settings    /    Keybinds"),79,385,12,Mist);
+        return;
+    }
+    if(FlightVisible)
+    {
+        using Kestrel::ReadoutMode;
+        const bool Ground=Flight.Mode==ReadoutMode::Ground;
+        const bool GroundArmed=Flight.Mode==ReadoutMode::GroundArmed;
+        const bool Ready=Flight.Mode==ReadoutMode::Ready;
+        const bool Folding=Flight.Mode==ReadoutMode::Folding;
+        const bool Flying=Flight.Mode==ReadoutMode::Flying||Flight.Mode==ReadoutMode::Opening;
+        const FString State=Ground?TEXT("SPARROW  /  Packed"):GroundArmed?TEXT("SPARROW  /  Ready on next jump"):Ready?TEXT("SPARROW  /  Ready to deploy"):
+            Folding?TEXT("SPARROW  /  Folding"):Flight.Mode==ReadoutMode::Opening?TEXT("SPARROW  /  Opening"):Flight.Flaring?TEXT("SPARROW  /  Landing flare"):TEXT("SPARROW  /  In flight");
+        const bool Mouse=User&&User->GliderMouseSteering;
+        const FString Cue=Ground?FString::Printf(TEXT("%s / LMB  Arm next jump  |  %s  Stow"),*Key(EKeys::F4),*Key(EKeys::F3)):GroundArmed?TEXT("Jump into clear air  |  Press again to cancel"):Ready?FString::Printf(TEXT("%s / LMB  Deploy"),*Key(EKeys::F4)):
+            Folding?TEXT("Returning to packed position") : Flight.FlareReady?(Mouse?FString(TEXT("Look up to flare before touchdown")):FString::Printf(TEXT("Hold %s to flare before touchdown"),*Key(EKeys::S))):
+            Mouse?FString::Printf(TEXT("%s / LMB  Fold  |  Mouse  Steer and flap"),*Key(EKeys::F4)):FString::Printf(TEXT("%s / LMB  Fold    |    %s/%s  Flaps    |    %s/%s  Bank"),*Key(EKeys::F4),*Key(EKeys::W),*Key(EKeys::S),*Key(EKeys::A),*Key(EKeys::D));
+        const FString Values=Flying?FString::Printf(TEXT("%.1f m/s airspeed    |    %+.1f m/s vertical    |    %.0f N lift"),Flight.AirspeedMs,Flight.VerticalMs,Flight.LiftN):
+            Folding?FString::Printf(TEXT("%d%% open"),Flight.Percent):TEXT("");
+        const float DX=FMath::Max(300.f,FMath::Max3(Width(State,13,true),Width(Cue,12),Width(Values,12))+54.f);
+        const float DY=Values.IsEmpty()?70.f:95.f;
+        X=(W-DX*S)*.5f;Y=H-(DY+28)*S;
+        Frame(DX,DY);Text(State,26,12,13,Gold,true);
+        Text(Cue,26,36,12,Ink);
+        if(!Values.IsEmpty())Text(Values,26,61,12,Mist);
         return;
     }
     if (Intro)

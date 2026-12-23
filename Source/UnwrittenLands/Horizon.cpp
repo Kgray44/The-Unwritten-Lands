@@ -1,4 +1,6 @@
 #include "Horizon.h"
+#include "Kestrel/KestrelPractice.h"
+#include "Components/InputComponent.h"
 #include "Character/ExplorerCrouch.h"
 #include "Engineering/WindwardWorkshop.h"
 #include "Homestead/Homestead.h"
@@ -133,7 +135,7 @@ void AHorizonController::ChooseFace(int32 Slot)
     LastFaceSlot=Slot;
     if (!HasAuthority()) { Notify(TEXT("The host controls weather.")); return; }
     if (auto* Island=FindIsland(GetWorld()); Island && Island->SelectFace(Slot))
-        Notify(FString::Printf(TEXT("%s  ·  %.1f m/s\n%s  Calm or restore     %s / %s  Adjust wind"),
+        Notify(FString::Printf(TEXT("%s  Â·  %.1f m/s\n%s  Calm or restore     %s / %s  Adjust wind"),
             *Island->Faces[Slot].Title,Island->FaceWindTarget(),*KeyLabel(EKeys::Y),
             *KeyLabel(EKeys::LeftBracket),*KeyLabel(EKeys::RightBracket)));
 }
@@ -192,7 +194,7 @@ void AHorizonController::AdjustFaceWind(float Step)
     const float Target=Island->FaceWindTarget();
     const float Desired=Step!=0.f ? Target+Step : (Target>.001f ? 0.f : Island->DefaultFaceWind());
     if (Island->SetFaceWind(Desired))
-        Notify(FString::Printf(TEXT("Wind target  ·  %.1f m/s\n%s / %s  Adjust     %s  Calm or restore"),
+        Notify(FString::Printf(TEXT("Wind target  Â·  %.1f m/s\n%s / %s  Adjust     %s  Calm or restore"),
             Island->FaceWindTarget(),*KeyLabel(EKeys::LeftBracket),*KeyLabel(EKeys::RightBracket),*KeyLabel(EKeys::Y)));
     else Notify(TEXT("Set a wind direction on the island first."));
 }
@@ -246,7 +248,7 @@ void AHorizonController::ApplyQuality(int32 Level, bool CapOnly)
     Levels.SetGlobalIlluminationQuality(Target(Levels.GlobalIlluminationQuality));
     Scalability::SetQualityLevels(Levels);
     static const TCHAR* Names[]={TEXT("Performance"),TEXT("Balanced"),TEXT("High")};
-    Notify(FString::Printf(TEXT("Graphics  ·  %s\n%s   Next preset"),Names[Preset],*KeyLabel(EKeys::Zero)));
+    Notify(FString::Printf(TEXT("Graphics  Â·  %s\n%s   Next preset"),Names[Preset],*KeyLabel(EKeys::Zero)));
 }
 
 void AHorizonController::PlayerTick(float Delta)
@@ -293,7 +295,13 @@ void AHorizonController::PlayerTick(float Delta)
                 // shot. Applying RMB there would double the zoom on return.
                 if (Walker!=GetViewTarget()) return;
                 // The coordinator ignores ordinary inspection during an accepted override.
-                Gaze->SubmitBase(Walker,FirstPerson,FollowDistance,CameraOffset,OriginalFov,
+                // Temporary flight framing uses the existing camera owner and
+                // respects first-person/inspect mode and ordinary user settings.
+                const auto* Wing=Walker->FindComponentByClass<UKestrelPractice>();
+                const float FlightView=(!FirstPerson&&Wing&&Wing->Armed())?float(Kestrel::Smooth01(Wing->VisualFraction())):0.f;
+                const float FlightDistance=FMath::Lerp(FollowDistance,FMath::Max(FollowDistance,590.f),FlightView);
+                const FVector FlightOffset=CameraOffset+FVector(0,0,80.*FlightView);
+                Gaze->SubmitBase(Walker,FirstPerson,FlightDistance,FlightOffset,OriginalFov,
                     Inspect ? FMath::Min(OriginalFov,InspectFov) : OriginalFov);
 #if UE_BUILD_DEVELOPMENT
                 static bool Reported=false;

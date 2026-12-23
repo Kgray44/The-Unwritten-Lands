@@ -1,0 +1,7 @@
+# Exact recipe member selection
+
+The practice workshop now allows the player to choose both individual binding fibers, not just the twig. Random selection remains the default and may be selected independently for twigs and fibers. Each fiber displays its exact origin and place. Partial or invalid manual picks cannot silently become random or consume stock. The selected pair is canonicalized by the shared Quartermaster selection mechanism before crafting. The new journal version preserves per-recipe choice modes and exact immutable input identities, reads old FMP1 journals, and replays full saved events to validate stock and provenance.
+
+Focused MSVC test covers duplicates, missing and consumed identities, mixed random/manual recipe inputs, backward journal compatibility, exact remaining stock, and reverse traversal to the original artifact. Actual native menu and separate-process restoration gate is extended to choose twig #103 and fibers #203/#209, validate each origin and render basket #800; qualification pending until next package.
+
+Proposed tracker update for Core: Artisan and Quartermaster are integrated into Build 210 as opt-in practice slices, with actual native physical delivery, restart, material history and basket persistence proofs. Production world inventory, multiplayer and normal-world crafting are not yet complete. Exact ingredient picking is a further candidate. Keep the shared tracker under Core ownership.

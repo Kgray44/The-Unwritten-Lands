@@ -13,6 +13,7 @@ import sys
 import Retention
 
 import psutil
+import DStorageProfile
 
 ROOT = Path(r"D:\UnwrittenLands")
 UE = Path.home() / "Epic Games/UE_5.9"
@@ -22,7 +23,14 @@ LOG = ROOT / "Evidence"
 PENDING = ROOT / "pending.json"
 ACTIVE = ROOT / "active.json"
 LATEST = ROOT / "latest.json"
-GUARD = Path(os.environ["LOCALAPPDATA"]) / "AeroStorageWatch/ReserveGuard.ps1"
+GUARD = Path.home() / "AppData/Local/AeroStorageWatch/ReserveGuard.ps1"
+D_ONLY = os.environ.get("UNWRITTEN_D_BUILD") == "1"
+D_ENV = {}
+D_START_C = None
+if D_ONLY:
+    D_ENV = DStorageProfile.environment()
+    os.environ.update(D_ENV)
+
 
 
 def load(file):
@@ -60,6 +68,12 @@ def lock(name):
 
 
 def preflight():
+    global D_START_C
+    c_est,d_est=DStorageProfile.estimates(D_ONLY)
+    if D_ONLY and D_START_C is None:
+        D_START_C=DStorageProfile.shutil.disk_usage("C:/").free
+    if D_ONLY and not DStorageProfile.runtime_allowed(DStorageProfile.shutil.disk_usage("C:/").free,DStorageProfile.shutil.disk_usage("D:/").free,D_START_C):
+        raise RuntimeError("D-focused build reached monitored storage budget")
     sp.run(
         [
             "powershell.exe",
@@ -69,9 +83,9 @@ def preflight():
             "-File",
             str(GUARD),
             "-EstimatedCBytes",
-            str(100 << 30),
+            str(c_est),
             "-EstimatedDBytes",
-            str(120 << 30),
+            str(d_est),
         ],
         check=True,
     )
@@ -135,6 +149,9 @@ def start_phase(args, out, *, env=None):
     # Hashing the stage and checking storage can take seconds. The launcher
     # may have acquired a lease in that gap. Check again under its lock,
     # then release immediately so the player never waits for the phase.
+    if D_ONLY:
+        args=DStorageProfile.force_local(args)
+        env=dict(os.environ if env is None else env,**D_ENV)
     while True:
         player_window()
         preflight()
@@ -155,17 +172,41 @@ def start_phase(args, out, *, env=None):
             )
 
 
+class PhaseFailed(RuntimeError):
+    def __init__(self,log,code):
+        self.log=Path(log)
+        self.code=code
+        super().__init__(f"{self.log.name} exit {code}")
+
+
 def run(args, log):
     with log.open("ab") as out:
         p = start_phase(args, out)
         while True:
             try:
-                code = p.wait(timeout=100)
+                code = p.wait(timeout=10 if D_ONLY else 100)
                 break
             except sp.TimeoutExpired:
-                preflight()
+                try:
+                    preflight()
+                except Exception:
+                    if D_ONLY and p.poll() is None:
+                        # Only this admitted phase's descendants. Preserve the
+                        # staged slot and receipts for normal recovery.
+                        root=psutil.Process(p.pid)
+                        children=root.children(recursive=True)
+                        for child in reversed(children):
+                            try: child.terminate()
+                            except psutil.NoSuchProcess: pass
+                        try: root.terminate()
+                        except psutil.NoSuchProcess: pass
+                        _,alive=psutil.wait_procs(children+[root],timeout=5)
+                        for child in alive:
+                            try: child.kill()
+                            except psutil.NoSuchProcess: pass
+                    raise
         if code:
-            raise RuntimeError(f"{log.name} exit {code}")
+            raise PhaseFailed(log,code)
 
 
 def riverbank_saves(profile):
@@ -287,11 +328,15 @@ def snapshot(job):
             Retention.regular(path)
             if path.is_file() and path.relative_to(SRC).as_posix() not in expected:
                 raise RuntimeError("Untracked snapshot input: " + str(path))
-    sp.run(
-        ["git", "checkout-index", "-af", "--prefix=" + SRC.as_posix() + "/"],
-        env=env,
-        check=True,
-    )
+    if D_ONLY:
+        import SnapshotIncremental
+        lfs_digests = {}
+        for line in sp.check_output(["git", "lfs", "ls-files", "-l", sha], text=True).splitlines():
+            digest, _, path = line.split(" ", 2)
+            lfs_digests[path.encode("utf-8")] = digest
+        SnapshotIncremental.checkout(SRC, env, lfs_digests)
+    else:
+        sp.run(["git", "checkout-index", "-af", "--prefix=" + SRC.as_posix() + "/"], env=env, check=True)
     if job.get("build_identity"):
         stamp = SRC / "Intermediate" / "GenesisBuild.h"
         stamp.parent.mkdir(exist_ok=True)
@@ -392,8 +437,15 @@ def enqueue(summary, level, limitations, *, checkpoint=None):
             dependencies="Setup.ps1 ThirdPersonBP and High packs + tracked LFS + LocalOutfit bindings + Wren hair + Discovery default + Wildlife default + Windward banks",
             cove=level.endswith("/L_Windward") and "Aesthetica/Escarpment" in
                 sp.check_output(["git","show",revision+":Config/DefaultGame.ini"], text=True),
+            storageProfile="D-focused" if D_ONLY else "standard",
+            estimatedCBytes=DStorageProfile.estimates(D_ONLY)[0],
+            estimatedDBytes=DStorageProfile.estimates(D_ONLY)[1],
             target="Win64 Development",
         )
+        if sp.run(["git","cat-file","-e",revision+":Source/UnwrittenLands/Kestrel/KestrelPractice.cpp"]).returncode==0:
+            job["controls"] += " Solo F3 equips or stows Sparrow glider on foot (also G > Field actions); press F4 (default; Settings > Keybinds > Glider) or LMB to arm before jumping, deploy or fold; W/S articulate flaps, hold S near ground to flare, A/D bank. Settings > Glider mouse steering optionally follows mouse yaw/pitch; look up to flare. Material history workshop: inspect an individual twig and weave a basket with exact lineage. Practice only, no persistent inventory/save changes."
+        if D_ONLY and sp.run(["git","cat-file","-e",revision+":Tools/PracticeQualification.py"]).returncode==0:
+            job["practice_gate"]=True
         if PENDING.exists():
             write(LOG / f"{seq:03}-superseded.json", load(PENDING))
         write(LOG / f"{seq:03}-request.json", job)
@@ -465,6 +517,47 @@ def recover_editor(job, expected):
          "-MaxParallelActions=1", "-NoUBA", "-NoHotReloadFromIDE"], retry)
 
 
+def retire_editor_compile_failure(job,error):
+    """Retire only a known terminal editor compiler failure, before anything was staged.
+
+    The caller owns the worker lock. Unknown/interrupted phases, busy play,
+    unexpected slot data, and mismatched identity remain for reconciliation.
+    """
+    seq=job["id"]
+    key=f"{seq:03}"
+    slot=SLOTS/str(seq)
+    expected=LOG/(key+"-Editor.log")
+    if not D_ONLY or error.code!=6 or error.log!=expected:return False
+    try:
+        data=expected.read_text(encoding="utf8",errors="replace")
+    except OSError:
+        return False
+    if not ("Result: Failed (OtherCompilationError)" in data and re.search(r"\berror C\d+:",data)):return False
+    preflight()
+    with lock("registry"):
+        try:
+            for path in (ROOT,SLOTS,LOG,slot,slot/"receipt.json",ACTIVE,expected):
+                Retention.regular(path)
+            if (type(seq) is not int or seq<=load(LATEST)["id"] or
+                slot.resolve()!=ROOT.resolve()/"Slots"/str(seq) or
+                load(ACTIVE)!=job or load(slot/"receipt.json")!=job or
+                load(LOG/(key+"-request.json"))!=job or
+                {p.name for p in slot.iterdir()}!={"receipt.json"} or
+                any((LOG/(key+suffix)).exists() for suffix in
+                    ("-Editor-serial.log","-Game.log","-UAT.log","-verified.json","-files.json","-failed.json","-result.json")) or
+                playing() or list(ROOT.glob("lease-*"))):
+                return False
+        except (OSError,ValueError,KeyError,TypeError,RuntimeError):
+            return False
+        write(LOG/(key+"-files.json"),Retention.manifest(slot))
+        write(LOG/(key+"-result.json"),{"result":"Terminal unstaged editor compiler failure","exit":error.code,"log":expected.name})
+        Retention.release(ROOT,seq,playing,failed=True)
+        Retention.release(ROOT,seq,playing,failed=True,dry_run=False)
+        os.replace(ACTIVE,LOG/(key+"-failed.json"))
+    print("Editor compiler failure, unstaged candidate retired",key,flush=True)
+    return True
+
+
 def worker(resume=False, *, interrupted_editor=None):
     if interrupted_editor is not None and not resume:
         raise ValueError("Editor recovery requires the active job")
@@ -515,18 +608,22 @@ def worker(resume=False, *, interrupted_editor=None):
             snapshot(job)
             project = SRC / "UnwrittenLands.uproject"
             build = UE / "Engine/Build/BatchFiles"
-            run(
-                [
-                    build / "Build.bat",
-                    "UnwrittenLandsEditor",
-                    "Win64",
-                    "Development",
-                    f"-Project={project}",
-                    "-MaxParallelActions=2",
-                    "-NoHotReloadFromIDE",
-                ],
-                LOG / (key + "-Editor.log"),
-            )
+            try:
+                run(
+                    [
+                        build / "Build.bat",
+                        "UnwrittenLandsEditor",
+                        "Win64",
+                        "Development",
+                        f"-Project={project}",
+                        "-MaxParallelActions=2",
+                        "-NoHotReloadFromIDE",
+                    ],
+                    LOG / (key + "-Editor.log"),
+                )
+            except PhaseFailed as error:
+                retire_editor_compile_failure(job,error)
+                raise
             cook(job)
 
 
@@ -1547,6 +1644,10 @@ def smoke(job, *, resume_return=False):
             or load(LOG / (key + "-files.json")) != Retention.manifest(slot)
             or load(LATEST)["id"] >= job["id"]):
         raise RuntimeError("Unverified Riverbank stage")
+    if job.get("practice_gate"):
+        import PracticeQualification
+        if not PracticeQualification.qualify_staged(job,sys.modules[__name__]):
+            raise SmokeFailed("Required exact native practice proof failed; pointer unchanged")
     banks=job["map"].endswith("/L_Windward") and "Windward banks" in job.get("dependencies","")
     run_smoke(
         [
@@ -1641,6 +1742,8 @@ def smoke(job, *, resume_return=False):
             raise RuntimeError("Registry mismatch")
         if load(LOG / (key + "-files.json")) != Retention.manifest(slot):
             raise RuntimeError("Stage changed during smoke")
+        if job.get("practice_gate") and not PracticeQualification.proof_passed(job,load(LOG / (key + "-practice-gate.json"))):
+            raise RuntimeError("Practice publication proof invalid")
         write(LOG / (key + "-verified.json"), job)
         write(LATEST, job)
         os.replace(ACTIVE, LOG / (key + "-published.json"))

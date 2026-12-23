@@ -113,6 +113,20 @@ void UWayfinderPreferences::ReadProfile()
     CanWriteFPS = !Files.FileExists(*Counter) || (Files.FileSize(*Counter)==1 &&
         FFileHelper::LoadFileToString(Value,*Counter) && (Value==TEXT("0") || Value==TEXT("1")));
     ShowFPS = CanWriteFPS && Value==TEXT("1");
+    const FString Glider=Directory()/TEXT("GliderSteering.txt");
+    Value.Reset();
+    CanWriteGlider=!Files.FileExists(*Glider)||(Files.FileSize(*Glider)==1&&FFileHelper::LoadFileToString(Value,*Glider)&&(Value==TEXT("0")||Value==TEXT("1")));
+    GliderMouseSteering=CanWriteGlider&&Value==TEXT("1");
+    const FString Handling=Directory()/TEXT("GliderHandling.txt");
+    Value.Reset();GliderAutoCenter=false;GliderSmoothing=65;
+    CanWriteGliderHandling=!Files.FileExists(*Handling);
+    if(!CanWriteGliderHandling&&Files.FileSize(*Handling)==5&&FFileHelper::LoadFileToString(Value,*Handling)&&Value.Len()==5&&
+       (Value[0]==TEXT('0')||Value[0]==TEXT('1'))&&Value[1]==TEXT(',')&&
+       FChar::IsDigit(Value[2])&&FChar::IsDigit(Value[3])&&FChar::IsDigit(Value[4])){
+        const int32 Strength=FCString::Atoi(*Value.Mid(2));
+        if(Strength>=0&&Strength<=100){CanWriteGliderHandling=true;GliderAutoCenter=Value[0]==TEXT('1');GliderSmoothing=Strength;}
+    }
+
 #if WITH_EDITOR
     if (GetWorld() && GetWorld()->WorldType == EWorldType::PIE &&
         (FParse::Param(FCommandLine::Get(),TEXT("GazeTempo")) || FParse::Param(FCommandLine::Get(),TEXT("FrameAudit"))))
@@ -123,6 +137,25 @@ void UWayfinderPreferences::ReadProfile()
     }
 #endif
     ApplyAudio();
+}
+
+bool UWayfinderPreferences::SetGliderMouseSteering(bool Enabled)
+{
+    if(!CanWriteGlider)return false;
+    const FString File=Directory()/TEXT("GliderSteering.txt"),Temp=File+TEXT(".tmp");
+    auto& Files=IFileManager::Get();
+    if(!Files.MakeDirectory(*Directory(),true)||!FFileHelper::SaveStringToFile(Enabled?TEXT("1"):TEXT("0"),*Temp,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)||!Files.Move(*File,*Temp,true,false,false,true))return false;
+    GliderMouseSteering=Enabled;return true;
+}
+
+bool UWayfinderPreferences::SetGliderHandling(bool AutoCenter,int32 Smoothing)
+{
+    if(!CanWriteGliderHandling||Smoothing<0||Smoothing>100)return false;
+    const FString File=Directory()/TEXT("GliderHandling.txt"),Temp=File+TEXT(".tmp");
+    auto& Files=IFileManager::Get();
+    const FString Value=FString::Printf(TEXT("%d,%03d"),int(AutoCenter),Smoothing);
+    if(!Files.MakeDirectory(*Directory(),true)||!FFileHelper::SaveStringToFile(Value,*Temp,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)||!Files.Move(*File,*Temp,true,false,false,true))return false;
+    GliderAutoCenter=AutoCenter;GliderSmoothing=Smoothing;return true;
 }
 
 bool UWayfinderPreferences::ToggleFPS()

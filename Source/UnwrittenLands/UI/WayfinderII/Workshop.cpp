@@ -1,4 +1,4 @@
-#include "../WayfinderMenu.h"
+#include "Workshop.h"
 #if __has_include("../../Engineering/WindwardWorkshop.h")
 #include "../../Engineering/WindwardWorkshop.h"
 #include "WorkshopView.h"
