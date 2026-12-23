@@ -22,8 +22,10 @@ int main(){
     for(int i=0;i<45;++i)Steep.Step(1,12.,18,-9,1./60,true);
     Check(Steep.Flaring&&Steep.Spent,"high closing speed sustains one bounded flare past .42 seconds");
     Check(!FlareApproachReady(13.,18.,-2.),"ordinary shallow approach not prematurely armed");
-    for(int i=0;i<180;++i)Steep.Step(1,1.,18,-9,1./60,true);
-    Check(!Steep.Flaring&&Steep.Spent,"adaptive flare remains bounded and non-repeating");
+    for(int i=0;i<180;++i)Steep.Step(1,6.,13,-2,1./60,true);
+    Check(Steep.Flaring&&Steep.Spent&&Steep.RecoveryActive&&Steep.Command>-.12,"fast closure continues controlled approach instead of reverting to dive");
+    for(int i=0;i<600;++i)Steep.Step(1,1.,13,-2,1./60,true);
+    Check(!Steep.Flaring&&Steep.Spent,"adaptive recovery remains bounded and non-repeating");
     const auto R=Derive(Example(Archetype::Sparrow)).R;
     Scenario Course{8,{13,0,-1.8},{},0,0,true};Course.InitiallyLoaded=true;
     const auto Base=Fly(R,Course,120);
