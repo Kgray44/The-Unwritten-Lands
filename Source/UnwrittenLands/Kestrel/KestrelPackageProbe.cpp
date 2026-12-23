@@ -214,7 +214,7 @@ struct FPracticeFlightProbe
     uint32 NaturalRecoverySerial=0;
     int32 SoarArm=0;double SoarEpoch=0.;bool SoarExitCommand=false;
     bool CircleInput=false,CircleReleased=false;double CircleYaw=0.,CircleLastYaw=0.;
-    struct SoarMetrics {double HeightAt6=-1e6,Time=0.,Loaded=0.,Range=0.,MaxLiftAir=0.,LoadedStartHeight=0.,LoadedStartSpeed=0.,HeightAfter10=-1e6,SpeedAfter10=0.,ThermalSeconds=0.,PeakThermal=0.,CircleDegrees=0.;uint64 ThermalId=0;bool SawLoaded=false,LeftThermal=false;};
+    struct SoarMetrics {double HeightAt6=-1e6,Time=0.,Loaded=0.,Range=0.,MaxLiftAir=0.,MinLiftAir=0.,LoadedStartHeight=0.,LoadedStartSpeed=0.,HeightAfter10=-1e6,SpeedAfter10=0.,ThermalSeconds=0.,PeakThermal=0.,CircleDegrees=0.;uint64 ThermalId=0;bool SawLoaded=false,LeftThermal=false;};
     std::array<SoarMetrics,4> Soar{};
 
     FVector NaturalStart{},NaturalJump{},NaturalDeparture{};
@@ -236,7 +236,8 @@ struct FPracticeFlightProbe
         CourseIsland=Island;
         const auto From=Island->GetActorLocation();
         const auto Air=Island->SampleEnvironment(C->GetActorLocation());
-        const Kestrel::Vec Wind{Air.Wind.X,Air.Wind.Y,0.};
+        const auto LocalWind=Island->GetActorTransform().InverseTransformVectorNoScale(FVector(Air.Wind,0.));
+        const Kestrel::Vec Wind{LocalWind.X,LocalWind.Y,0.};
         const double Radius=FMath::Clamp(double(Island->Recipe.Radius),256.,1024.);
         const auto Local=[&](Kestrel::Vec P){return Island->GetActorTransform().TransformPosition(FVector(P.x*100.,P.y*100.,0.));};
         const auto Floor=[&](Kestrel::Vec P,double& H){double Cm=0.;if(!Island->FloorAt(Local(P),Cm))return false;H=Cm*.01;return true;};
@@ -263,6 +264,14 @@ struct FPracticeFlightProbe
         }
         NaturalSites.Sort([](const auto& A,const auto& B){return A.Score>B.Score;});
         if(LivingSoar){
+            if(!ThermalTrial){
+                // The 237 headwind launch gained 15.704 m in six seconds from
+                // actual vertical air, but reversing it became a tailwind
+                // launch below usable airspeed. Compare along the ridge with
+                // mostly crosswind so both wind directions can load the wing.
+                const double MaxAlong=FMath::Max(1.5,Wind.Length()*.35);
+                NaturalSites.RemoveAll([&](const auto& R){return FMath::Abs(R.Heading.Dot(Wind))>MaxAlong;});
+            }
             // Rank only a bounded set of already walkable, dry surveyed routes
             // by real broad-flow opportunities, not by a synthetic lift value.
             const int32 Count=FMath::Min(40,NaturalSites.Num());
@@ -271,6 +280,7 @@ struct FPracticeFlightProbe
                 const auto at=R.Jump+R.Heading*d;FVector pos=Local(at);pos.Z=From.Z+(R.Jump.z+8.-.10*d)*100.;
                 const auto air=Island->SampleAtmosphere(pos);if(air.Valid&&air.TerrainAvailable){lift+=air.RidgeMs;++known;}}
                 if(known)R.Score+=35.*lift/known;
+                if(!ThermalTrial)R.Score-=10.*FMath::Abs(R.Heading.Dot(Wind));
                 if(ThermalTrial){double Epoch=0.;R.Score+=100.*ThermalOpportunity(R,Island,Epoch);}
             }
             NaturalSites.Sort([](const auto& A,const auto& B){return A.Score>B.Score;});
@@ -362,9 +372,15 @@ struct FPracticeFlightProbe
             return End(true,TEXT("native controlled thermal comparison; natural weather occurrence and ordinary expedition remain separate"));
         }
 
-        const double gain=b.HeightAt6-a.HeightAt6,reverse=d.HeightAt6-c.HeightAt6;
-        UE_LOG(LogTemp,Display,TEXT("LIVING_SOAR_COMPARE candidate=%d gain6_m=%.3f reverse_delta6_m=%.3f base_time=%.3f full_time=%.3f reverse_base_time=%.3f reverse_full_time=%.3f loaded10_delta=%.3f loaded10_speed=%.3f"),NaturalIndex,gain,reverse,a.Time,b.Time,c.Time,d.Time,b.HeightAfter10,b.SpeedAfter10);
-        if(a.HeightAt6< -1e5||b.HeightAt6< -1e5||c.HeightAt6< -1e5||d.HeightAt6< -1e5||gain<.6||reverse>=gain-.3||b.MaxLiftAir<.2)return RetryNatural(C,TEXT("matched ridge/reversed-source improvement not established"));
+        const double gain=b.HeightAt6-a.HeightAt6;const bool HasReverseSix=c.HeightAt6> -1e5&&d.HeightAt6> -1e5;
+        const double reverse=HasReverseSix?d.HeightAt6-c.HeightAt6:0.;
+        // A valid dry landing before six seconds is not a made-up altitude
+        // sample. Earlier contact with measured leeward sink can establish
+        // reversal loss through endurance instead, while launch failures
+        // remain excluded by the actual loaded/dry-arm gate.
+        const bool ReverseLoss=d.MinLiftAir<-.2&&(HasReverseSix?reverse<gain-.3:d.Time+.5<c.Time);
+        UE_LOG(LogTemp,Display,TEXT("LIVING_SOAR_COMPARE candidate=%d gain6_m=%.3f reverse_six_available=%d reverse_delta6_m=%.3f base_time=%.3f full_time=%.3f reverse_base_time=%.3f reverse_full_time=%.3f reversed_min_air_ms=%.3f loaded10_delta=%.3f loaded10_speed=%.3f"),NaturalIndex,gain,int(HasReverseSix),reverse,a.Time,b.Time,c.Time,d.Time,d.MinLiftAir,b.HeightAfter10,b.SpeedAfter10);
+        if(a.HeightAt6< -1e5||b.HeightAt6< -1e5||gain<.6||!ReverseLoss||b.MaxLiftAir<.2)return RetryNatural(C,TEXT("matched ridge/reversed-source improvement not established"));
         UE_LOG(LogTemp,Display,TEXT("LIVING_SOAR_RIDGE PASS matched ordinary sprint/jump on same surveyed terrain and controls, source enabled versus zero vertical and reversed wind controls"));
         if(b.HeightAfter10>=0.&&b.SpeedAfter10>=.9*b.LoadedStartSpeed){UE_LOG(LogTemp,Display,TEXT("LIVING_SOAR_SUSTAINED PASS ten loaded seconds nonnegative height with retained speed"));}
         else {UE_LOG(LogTemp,Display,TEXT("LIVING_SOAR_SUSTAINED NOT_RUN_OR_FAIL ten-loaded-second target not established"));}
@@ -417,7 +433,7 @@ struct FPracticeFlightProbe
             const double Dt=FMath::Clamp(T-NaturalLast,0.,.25);NaturalLast=T;
             if(LivingSoar&&M->IsFalling()){
                 auto& Obs=Soar[SoarArm];const auto display=Practice->FieldReadout();
-                Obs.MaxLiftAir=FMath::Max(Obs.MaxLiftAir,display.LocalAirVerticalMs);
+                Obs.MaxLiftAir=FMath::Max(Obs.MaxLiftAir,display.LocalAirVerticalMs);Obs.MinLiftAir=FMath::Min(Obs.MinLiftAir,display.LocalAirVerticalMs);
                 if(ThermalTrial){
                     if(display.ThermalId&&display.ThermalContributionMs>.2){Obs.ThermalId=display.ThermalId;Obs.ThermalSeconds+=Dt;Obs.PeakThermal=FMath::Max(Obs.PeakThermal,display.ThermalContributionMs);}
                     else if(Obs.ThermalSeconds>.5)Obs.LeftThermal=true;
@@ -911,7 +927,7 @@ struct FPracticeFlightProbe
                 Pref->ReadProfile();if(!Pref->GliderMouseSteering)return End(false,TEXT("mouse steering setting not persisted"));
                 PC->SetControlRotation(FRotator(0.,C->GetActorRotation().Yaw,0.));
             }
-            if(ThermalTrial){auto* P=PC->GetLocalPlayer()?PC->GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>():nullptr;if(!P||!P->SetGliderHandling(true,65))return End(false,TEXT("private thermal center assist"));}
+            if(LivingSoar){auto* P=PC->GetLocalPlayer()?PC->GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>():nullptr;if(!P||!P->SetGliderHandling(true,65))return End(false,TEXT("private matched soaring center assist"));}
             if(Natural){if(!SetupNatural(C,Island))return End(false,TEXT("no surveyed natural launch"));return true;}
             if(Cruise){if(!SetupCruise(C,Island))return End(false,TEXT("no valid cruise corridor"));return true;}
             if(PC->BoundKey(EKeys::F4)!=EKeys::F4||!PressThroughViewport(PC->BoundKey(EKeys::F4))||K->FieldReadout().Mode!=Kestrel::ReadoutMode::GroundArmed)return End(false,TEXT("default viewport ground arm"));
