@@ -30,6 +30,55 @@ def distinct_landings(a,b):
     if not a or not b or a["branch"]==b["branch"]:return False
     return math.dist(a["launch_m"],b["launch_m"])<=.01 and abs(a["launch_yaw_deg"]-b["launch_yaw_deg"])<=.01 and math.dist(a["landing_m"][:2],b["landing_m"][:2])>=10.
 
+def run_one(job,engine,mode,*,staged=False):
+    seq=job["id"];sha=job["sha"]
+    engine.player_window();engine.preflight()
+    attempt=str(time.time_ns());profile=engine.ROOT/"Tests"/f"WayfinderTest-Kestrel-LivingSoar-{seq}-{attempt}"
+    selector,token={"ridge":("LivingSoar","LIVING_SOAR_RIDGE PASS"),"thermal":("LivingThermal","LIVING_SOAR_THERMAL PASS"),"hitch250":("LivingHitch250","LIVING_HITCH_PASS"),"hitch500":("LivingHitch500","LIVING_HITCH_PASS"),"expedition":("LivingExpedition","LIVING_EXPEDITION PASS"),"expedition-left":("LivingExpeditionLeft","LIVING_EXPEDITION PASS"),"neutral":("LivingNeutralCruise","LIVING_NEUTRAL_CRUISE PASS"),"canopy":("AtmosphereCanopy","LIVING_AIR_CANOPY PASS"),"calm":("LivingCalm","LIVING_CALM PASS")}[mode]
+    name="Kestrel"+selector
+    r=Q.phase(job,profile,name,"-GenesisKestrelProbe="+selector,token,attempt,engine)
+    log=engine.LOG/f"{seq:03}-{name}-{attempt}.log"
+    data=log.read_text(errors="replace") if log.exists() else ""
+    r["sustained_soaring_verified"]=r["status"]=="pass" and "LIVING_SOAR_SUSTAINED PASS" in data
+    r["thermal_circle_verified"]=r["status"]=="pass" and "LIVING_THERMAL_CIRCLE PASS" in data
+    if mode.startswith("hitch"):
+        r["native_hitch_seconds"]=hitch_evidence(data,float(mode.removeprefix("hitch"))/1000.)
+        if r["status"]=="pass" and r["native_hitch_seconds"] is None:
+            r["status"]="fail";r["native_hitch_note"]="Recovery observed but actual component delta not within requested band (90–125%). See trace for possible overshoot."
+    if mode.startswith("expedition"):
+        r["ordinary_expedition"]=expedition_evidence(data)
+        if r["status"]=="pass" and not r["ordinary_expedition"]:r["status"]="fail"
+        if r["status"]=="pass":
+            other="expedition-left" if mode=="expedition" else "expedition"
+            for receipt in sorted(engine.LOG.glob(f"{seq:03}-LivingAir-{other}-*.json"),reverse=True):
+                prior=engine.load(receipt)
+                if prior.get("sha")==sha and prior.get("result",{}).get("status")=="pass":
+                    r["distinct_landings_verified"]=distinct_landings(r["ordinary_expedition"],prior["result"]["ordinary_expedition"]);break
+    engine.write(engine.LOG/f"{seq:03}-LivingAir-{mode}-{attempt}.json",{"id":seq,"sha":sha,"result":r,"staged_diagnostic":staged})
+    print(json.dumps(r),flush=True)
+    return r
+
+def stage_diagnostics_allowed(job,engine):
+    try:
+        return (engine.D_ONLY and job.get("living_air_diagnostics") is True and
+                engine.load(engine.ACTIVE)==job and engine.load(engine.LATEST)["id"]<job["id"])
+    except (KeyError,OSError,TypeError):return False
+
+def qualify_failed_stage(job,engine):
+    """Called only by the canonical worker after its exact required gate failed.
+
+    These receipts cannot authorize publication. Use the still-staged exact
+    package before retirement to gather independent field evidence.
+    """
+    if not stage_diagnostics_allowed(job,engine):raise RuntimeError("Exact D-only staged diagnostic authorization required")
+    Q.check_manifest(job,engine)
+    results=[]
+    for mode in ("ridge","thermal"):
+        if not stage_diagnostics_allowed(job,engine):raise RuntimeError("Candidate changed during diagnostic")
+        result=run_one(job,engine,mode,staged=True);results.append(result)
+        if result.get("status")=="yielded":break
+    return results
+
 def main():
     if len(sys.argv) not in (3,4) or not P.D_ONLY:raise SystemExit("Usage: LivingAirQualification.py BUILD EXACT_SHA [ridge|thermal|hitch250|hitch500|expedition|expedition-left|neutral|canopy|calm] (D-only)")
     mode=sys.argv[3] if len(sys.argv)==4 else "ridge"
@@ -40,30 +89,7 @@ def main():
         job=P.load(P.LATEST)
         if job["id"]!=seq or job["sha"]!=sha or P.load(P.LOG/f"{seq:03}-verified.json")!=job:raise RuntimeError("Exact verified package required")
         Q.check_manifest(job,P)
-        P.player_window();P.preflight()
-        attempt=str(time.time_ns());profile=P.ROOT/"Tests"/f"WayfinderTest-Kestrel-LivingSoar-{seq}-{attempt}"
-        selector,token={"ridge":("LivingSoar","LIVING_SOAR_RIDGE PASS"),"thermal":("LivingThermal","LIVING_SOAR_THERMAL PASS"),"hitch250":("LivingHitch250","LIVING_HITCH_PASS"),"hitch500":("LivingHitch500","LIVING_HITCH_PASS"),"expedition":("LivingExpedition","LIVING_EXPEDITION PASS"),"expedition-left":("LivingExpeditionLeft","LIVING_EXPEDITION PASS"),"neutral":("LivingNeutralCruise","LIVING_NEUTRAL_CRUISE PASS"),"canopy":("AtmosphereCanopy","LIVING_AIR_CANOPY PASS"),"calm":("LivingCalm","LIVING_CALM PASS")}[mode]
-        name="Kestrel"+selector
-        r=Q.phase(job,profile,name,"-GenesisKestrelProbe="+selector,token,attempt,P)
-        log=P.LOG/f"{seq:03}-{name}-{attempt}.log"
-        data=log.read_text(errors="replace") if log.exists() else ""
-        r["sustained_soaring_verified"]=r["status"]=="pass" and "LIVING_SOAR_SUSTAINED PASS" in data
-        r["thermal_circle_verified"]=r["status"]=="pass" and "LIVING_THERMAL_CIRCLE PASS" in data
-        if mode.startswith("hitch"):
-            r["native_hitch_seconds"]=hitch_evidence(data,float(mode.removeprefix("hitch"))/1000.)
-            if r["status"]=="pass" and r["native_hitch_seconds"] is None:
-                r["status"]="fail";r["native_hitch_note"]="Recovery observed but actual component delta not within requested band (90–125%). See trace for possible overshoot."
-        if mode.startswith("expedition"):
-            r["ordinary_expedition"]=expedition_evidence(data)
-            if r["status"]=="pass" and not r["ordinary_expedition"]:r["status"]="fail"
-            if r["status"]=="pass":
-                other="expedition-left" if mode=="expedition" else "expedition"
-                for receipt in sorted(P.LOG.glob(f"{seq:03}-LivingAir-{other}-*.json"),reverse=True):
-                    prior=P.load(receipt)
-                    if prior.get("sha")==sha and prior.get("result",{}).get("status")=="pass":
-                        r["distinct_landings_verified"]=distinct_landings(r["ordinary_expedition"],prior["result"]["ordinary_expedition"]);break
-        P.write(P.LOG/f"{seq:03}-LivingAir-{mode}-{attempt}.json",{"id":seq,"sha":sha,"result":r})
-        print(json.dumps(r),flush=True)
+        r=run_one(job,P,mode)
         return 0 if r["status"]=="pass" else 1
 
 if __name__=="__main__":raise SystemExit(main())
