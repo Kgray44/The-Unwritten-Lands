@@ -99,6 +99,12 @@ void SWayfinderMenu::OptionsPage()
             Show(Page,Focus);
         },Pref->GliderAutoCenter?TEXT("On"):TEXT("Off"));
         Rows.Last().Hint=TEXT("Keyboard only: off holds the bank and pitch where you release the key. On returns to neutral trim.");
+        Add(TEXT("Variometer"),[this]{
+            auto* P=Session->Preferences.Get();
+            SaveError=P&&P->ToggleGliderVario()?FString():FString(TEXT("Could not save variometer preference; previous choice preserved."));
+            Show(Page,Focus);
+        },Pref->ShowGliderVario?TEXT("On"):TEXT("Off"));
+        Rows.Last().Hint=TEXT("Optional climb, total-energy estimate and modeled rising-air readout; never required to fly.");
         Percent(TEXT("Steering smoothing"),GliderSmoothingDraft);
         Rows.Last().Hint=TEXT("0% direct input, 100% very gradual. Mechanical and aerodynamic rate limits always apply.");
         Add(TEXT("Apply"),[this]{

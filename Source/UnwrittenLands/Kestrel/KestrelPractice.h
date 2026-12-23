@@ -5,6 +5,7 @@
 #include "MovementBoundary.h"
 #include "MechanicalWing.h"
 #include "FlightReadout.h"
+#include "Variometer.h"
 #include "PracticeLaunch.h"
 #include "PracticeSurface.h"
 #include "PilotCarrier.h"
@@ -81,6 +82,10 @@ private:
     Kestrel::PracticeSurface SurfaceControl{};
     Kestrel::NaturalBank BankResponse{};
     Kestrel::PilotHold HoldInput{};
+    Kestrel::Variometer Vario{};
+    Kestrel::VarioReading LastVario{};
+    bool LastAirVerticalAvailable=false;
+    double LastAirVerticalMs=0.;
     double LastFlapDegrees=0,LastHeightM=0,LastClosingMs=0;
     double FlightAge=0.,LaunchYaw=0.;
     bool bArmed=false,bAirOverride=false,bPilotOverride=false;

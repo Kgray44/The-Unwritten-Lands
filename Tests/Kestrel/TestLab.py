@@ -10,7 +10,7 @@ spec.loader.exec_module(lab)
 exe=pathlib.Path(sys.argv[1]).resolve(strict=True)
 a=lab.simulate(exe,{"rig":["1"],"height":["80"],"mass":["105"],"liftScale":["0.9"]},"abcdef1")
 setup=lab.setup_record(a)
-assert setup["schema"]=="kestrel-flight-setup/v4" and setup["solverRevision"]=="abcdef1"
+assert setup["schema"]=="kestrel-flight-setup/v5" and setup["solverRevision"]=="abcdef1"
 assert setup["inputs"]["height"]==80 and setup["inputs"]["liftScale"]==0.9
 params=lab.setup_query(setup)
 b=lab.simulate(exe,params,"abcdef1")
@@ -26,6 +26,14 @@ v2={"schema":"kestrel-flight-setup/v2","inputs":{k:a["inputs"][k] for k in lab.V
 assert lab.simulate(exe,lab.setup_query(v2),"abcdef1")==a
 v3={"schema":"kestrel-flight-setup/v3","inputs":{k:a["inputs"][k] for k in lab.V3_FIELDS}}
 assert lab.simulate(exe,lab.setup_query(v3),"abcdef1")==a
+v4={"schema":"kestrel-flight-setup/v4","inputs":{k:a["inputs"][k] for k in lab.V4_FIELDS}}
+assert lab.simulate(exe,lab.setup_query(v4),"abcdef1")==a
+field=lab.simulate(exe,{"atmosphereMode":["1"],"windy":["6"],"ridgeY":[".55"],"canopyShade":[".5"],"gust":[".6"],"heating":["0"]})
+assert len(field["airTrace"])==len(field["trace"]) and all(len(p)==10 for p in field["airTrace"])
+assert any(p[3]>0 for p in field["airTrace"]) and all(p[5]==0 for p in field["airTrace"])
+assert field==lab.simulate(exe,lab.setup_query(lab.setup_record(field)))
+reverse=lab.simulate(exe,{"atmosphereMode":["1"],"windy":["-6"],"ridgeY":[".55"],"heating":["0"]})
+assert any(p[4]<0 for p in reverse["airTrace"])
 worn=lab.simulate(exe,{"leftCondition":["0.1"]})
 normal=lab.simulate(exe,{})
 assert worn["inspection"]["comparable"] and worn["inspection"]["parts"][0][2]<normal["inspection"]["parts"][0][2]
