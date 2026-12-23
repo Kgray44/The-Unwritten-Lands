@@ -230,6 +230,75 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
     if (WindProbe)
     {
         if (!Island->LanternComparison || !Island->HasAuthority()) return false;
+        if (Command.StartsWith(TEXT("LanternWindSpecies_")))
+        {
+            // Actual registered private source specimen, never an editor
+            // placeholder or test-instantiated replacement. Walking-space
+            // camera witness only; no production world or instance changes.
+            const FString Wanted=Command.RightChop(19);
+            const auto* Capsule=Walker->GetCapsuleComponent();
+            if (Wanted.IsEmpty() || !Capsule) return false;
+            FCollisionQueryParams Query; Query.AddIgnoredActor(Walker);
+            const auto Shape=FCollisionShape::MakeCapsule(Capsule->GetScaledCapsuleRadius(),Capsule->GetScaledCapsuleHalfHeight());
+            struct SpeciesView { FString Asset,Material,Pipeline; FVector Root,Location; double Height=0.,Score=1.e30; };
+            SpeciesView Chosen;
+            auto Select=[&](const FString& Asset,const FString& Material,const FString& Pipeline,const FBox& Local,const FTransform& Pose)
+            {
+                if (!Local.IsValid || !Pose.IsValid()) return;
+                const FVector Root=Pose.TransformPosition(FVector(0.,0.,Local.Min.Z));
+                const double Height=Local.GetSize().Z*Pose.GetScale3D().Z;
+                double Floor;
+                if (Height<=20. || !Island->FloorAt(Root,Floor) || FMath::Abs(Floor-Root.Z)>70.) return;
+                const double Score=FVector::DistSquared(Root,Walker->GetActorLocation());
+                if (Score>=Chosen.Score) return;
+                for (const FVector& Direction:{FVector(1,0,0),FVector(-1,0,0),FVector(0,1,0),FVector(0,-1,0)})
+                {
+                    FVector Location=Root+Direction*FMath::Max(350.,Height*.80);
+                    double Ground;
+                    if (!Island->FloorAt(Location,Ground)) continue;
+                    Location.Z=Ground+Capsule->GetScaledCapsuleHalfHeight()+4.;
+                    const auto E=Island->SampleEnvironment(Location);
+                    if (!E.bValid || E.Water.Valid || GetWorld()->OverlapBlockingTestByChannel(Location,FQuat::Identity,ECC_Pawn,Shape,Query)) continue;
+                    Chosen={Asset,Material,Pipeline,Root,Location,Height,Score};break;
+                }
+            };
+            TInlineComponentArray<UHierarchicalInstancedStaticMeshComponent*> StaticGroups(Island);
+            for (auto* Group:StaticGroups)
+            {
+                if (!Group || !Group->IsRegistered() || !Group->IsVisible() || Group->bHiddenInGame || !Group->GetStaticMesh()) continue;
+                const auto* Mesh=Group->GetStaticMesh();
+                if (Mesh->GetName()!=Wanted || !Mesh->GetPathName().StartsWith(TEXT("/Game/BlackAlder/"))) continue;
+                const auto* Material=Group->GetMaterial(0);
+                if (!Material) continue;
+                for (int32 Index=0;Index<Group->GetInstanceCount();++Index)
+                {
+                    FTransform Pose; if (Group->GetInstanceTransform(Index,Pose,true))
+                        Select(Mesh->GetPathName(),Material->GetPathName(),TEXT("actual_static_material"),Mesh->GetBoundingBox(),Pose);
+                }
+            }
+            TInlineComponentArray<UInstancedSkinnedMeshComponent*> SkinnedGroups(Island);
+            for (auto* Group:SkinnedGroups)
+            {
+                if (!Group || !Group->IsRegistered() || !Group->IsVisible() || Group->bHiddenInGame) continue;
+                const auto* Mesh=Group->GetSkinnedAsset(); const auto* Provider=Group->GetTransformProvider();
+                if (!Mesh || Mesh->GetName()!=Wanted || !Mesh->GetPathName().StartsWith(TEXT("/Game/Megaplant_Library/")) ||
+                    !Provider || Provider->GetClass()->GetPathName()!=TEXT("/Script/DynamicWind.DynamicWindData") || !Provider->IsGpuOnly()) continue;
+                const auto* Material=Group->GetMaterial(0);
+                if (!Material) continue;
+                for (int32 Index=0;Index<Group->GetInstanceCount();++Index)
+                {
+                    FTransform Pose; if (Group->GetInstanceTransform(Group->GetInstanceId(Index),Pose,true))
+                        Select(Mesh->GetPathName(),Material->GetPathName(),TEXT("actual_gpu_dynamic_wind"),Mesh->GetBounds().GetBox(),Pose);
+                }
+            }
+            if (Chosen.Asset.IsEmpty()) return false;
+            const FRotator View=(Chosen.Root+FVector(0.,0.,Chosen.Height*.46)-Chosen.Location).Rotation();
+            if (!Walker->TeleportTo(Chosen.Location,FRotator(0.,View.Yaw,0.))) return false;
+            Walker->GetCharacterMovement()->StopMovementImmediately(); PC->SetControlRotation(View);
+            UE_LOG(LogTemp,Display,TEXT("LANTERN_WIND_SPECIES asset=%s material=%s pipeline=%s root=%.3f,%.3f,%.3f height_cm=%.3f camera=%.3f,%.3f,%.3f rotation=%.3f,%.3f"),
+                *Chosen.Asset,*Chosen.Material,*Chosen.Pipeline,Chosen.Root.X,Chosen.Root.Y,Chosen.Root.Z,Chosen.Height,Chosen.Location.X,Chosen.Location.Y,Chosen.Location.Z,View.Pitch,View.Yaw);
+            return true;
+        }
         if (Command==TEXT("LanternWindTree"))
         {
             int32 Known=0,Skinned=0;
