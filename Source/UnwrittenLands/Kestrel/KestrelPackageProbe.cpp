@@ -45,7 +45,7 @@ struct FPracticeFlightProbe
     FString Dir,Root,Signal;
     bool CollisionProbe=false,CollisionPlaced=false;double CollisionStart=0.;TWeakObjectPtr<AActor> ThinObstacle;
     bool CalmCruise=false,NeutralCruise=false,Cruise=false,CruiseWing=false,CruiseAir=false,FlareProbe=false,FlareRequested=false,FlareSeen=false,BankProbe=false;
-    double CalmPeakVertical=0.;int32 CalmSamples=0;
+    double CalmPeakVertical=0.;int32 CalmSamples=0,FlareOrdinal=0;
     double HitchRequest=0.;bool HitchInjected=false,HitchRecovered=false;
     int BankPhase=0;bool CenterChecked=false,HandlingMenuDone=false;double ReleaseBank=0.;double BankStart=0,InitialBankYaw=0,MaxYawChange=0,MaxHeadingError=0,MaxNormalError=0,MaxAnchorGap=0;
     double RightBank=0,LeftBank=0,ProbeWarmAt=0,DeckWarmAt=0,LeftStartYaw=0,RightYawChange=0,LeftYawChange=0;
@@ -585,7 +585,9 @@ struct FPracticeFlightProbe
         // The legacy held-W cruise remains its original 45 m deck.
         const double LaunchHeight=FlareProbe?3200.:4500.;
         const int Extent=FlareProbe?16:2;const double Grid=FlareProbe?1500.:3000.;const int Directions=FlareProbe?32:16;
-        int32 BestObstacles=0,BestLandingObstacles=0;const FCollisionQueryParams RunoutParams(SCENE_QUERY_STAT(KestrelFlareRunout),false,C);
+        int32 BestObstacles=0,BestLandingObstacles=0;
+        struct FRoute {double Score;FVector Base,Heading;int32 Obstacles,LandingObstacles;};TArray<FRoute> QualifiedFlareRoutes;
+        const FCollisionQueryParams RunoutParams(SCENE_QUERY_STAT(KestrelFlareRunout),false,C);
         for(int Y=-Extent;Y<=Extent;++Y)for(int X=-Extent;X<=Extent;++X){
             FVector Base=Spawn+FVector(X*Grid,Y*Grid,0.);
             const auto Ground=Island->SampleEnvironment(Base);
@@ -660,8 +662,19 @@ struct FPracticeFlightProbe
                     LandingPenalty+=45.*RunoutObstacles+240.*LandingObstacles;
                 }
                 ++Qualified;const double Score=FMath::Min(Headwind,5.)*4.+FMath::Min(MinClearance,50.)-30.*Sink/Known-.015*FVector::Dist2D(Base,Spawn)*.01-LandingPenalty;
+                if(FlareProbe)QualifiedFlareRoutes.Add({Score,Base,Heading,RunoutObstacles,LandingObstacles});
                 if(Score>Best){Best=Score;Here=Base;CourseHeading=Heading;BestObstacles=RunoutObstacles;BestLandingObstacles=LandingObstacles;}
             }
+        }
+        if(FlareProbe){
+            QualifiedFlareRoutes.StableSort([](const FRoute& A,const FRoute& B){return A.Score>B.Score;});
+            TArray<FRoute> Distinct;for(const auto& R:QualifiedFlareRoutes){
+                const bool Similar=Distinct.ContainsByPredicate([&](const FRoute& Prior){return FVector::Dist2D(R.Base,Prior.Base)<2000.&&FVector::DotProduct(R.Heading,Prior.Heading)>.92;});
+                if(!Similar){Distinct.Add(R);if(Distinct.Num()==3)break;}
+            }
+            if(!Distinct.IsValidIndex(FlareOrdinal)){UE_LOG(LogTemp,Display,TEXT("KESTREL_FLARE no_distinct_route ordinal=%d count=%d"),FlareOrdinal,Distinct.Num());return false;}
+            const auto& Choice=Distinct[FlareOrdinal];Best=Choice.Score;Here=Choice.Base;CourseHeading=Choice.Heading;BestObstacles=Choice.Obstacles;BestLandingObstacles=Choice.LandingObstacles;
+            UE_LOG(LogTemp,Display,TEXT("KESTREL_FLARE selected_route ordinal=%d alternatives=%d"),FlareOrdinal,Distinct.Num());
         }
         UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE corridor_screen screened=%d qualified=%d score=%.3f selected=%s"),Screened,Qualified,Best,*Here.ToCompactString());
         if(FlareProbe)UE_LOG(LogTemp,Display,TEXT("KESTREL_FLARE corridor_rejections headwind=%d crosswind=%d dry=%d clearance=%d sink=%d rising=%d coverage=%d uphill=%d side_slope=%d selected_obstacle_samples=%d selected_landing_obstacle_samples=%d"),Rejections[2],Rejections[3],Rejections[4],Rejections[5],Rejections[6],Rejections[7],Rejections[8],Rejections[9],Rejections[10],BestObstacles,BestLandingObstacles);
@@ -1160,13 +1173,13 @@ struct FPracticeFlightProbe
 }
 void StartKestrelPackageProbe(AHorizonController* PC,AWayfinderHUD* HUD)
 {
-    const TCHAR* Args=FCommandLine::Get();FString Mode;FParse::Value(Args,TEXT("GenesisKestrelProbe="),Mode);const bool LowJump=Mode==TEXT("LowJump"),Flare=Mode==TEXT("Flare"),Mouse=Mode==TEXT("Mouse"),Bank=Mode==TEXT("Bank")||Mouse,Wearable=Mode==TEXT("Wearable"),ThermalTrial=Mode==TEXT("LivingThermal"),LivingSoar=Mode==TEXT("LivingSoar")||ThermalTrial,ExpeditionTurn=Mode==TEXT("LivingExpeditionLeft"),Expedition=Mode==TEXT("LivingExpedition")||ExpeditionTurn,Natural=Mode==TEXT("Natural")||LivingSoar||Expedition,CueSurvey=Mode==TEXT("LivingThermalCues"),CanopySurvey=Mode==TEXT("AtmosphereCanopy")||CueSurvey,AirSurvey=Mode==TEXT("Atmosphere")||CanopySurvey,CollisionProbe=Mode==TEXT("LivingCollision"),Hitch250=Mode==TEXT("LivingHitch250"),Hitch500=Mode==TEXT("LivingHitch500"),CalmCruise=Mode==TEXT("LivingCalm"),NeutralCruise=Mode==TEXT("LivingNeutralCruise")||CalmCruise,Cruise=Mode==TEXT("Cruise")||Flare||Hitch250||Hitch500||NeutralCruise||CollisionProbe;if(!LowJump&&!Cruise&&!Bank&&!Wearable&&!Natural&&!AirSurvey&&!FParse::Param(Args,TEXT("GenesisKestrelProbe")))return;
+    const TCHAR* Args=FCommandLine::Get();FString Mode;FParse::Value(Args,TEXT("GenesisKestrelProbe="),Mode);const bool LowJump=Mode==TEXT("LowJump"),Flare=Mode==TEXT("Flare")||Mode==TEXT("FlareAlt1")||Mode==TEXT("FlareAlt2"),Mouse=Mode==TEXT("Mouse"),Bank=Mode==TEXT("Bank")||Mouse,Wearable=Mode==TEXT("Wearable"),ThermalTrial=Mode==TEXT("LivingThermal"),LivingSoar=Mode==TEXT("LivingSoar")||ThermalTrial,ExpeditionTurn=Mode==TEXT("LivingExpeditionLeft"),Expedition=Mode==TEXT("LivingExpedition")||ExpeditionTurn,Natural=Mode==TEXT("Natural")||LivingSoar||Expedition,CueSurvey=Mode==TEXT("LivingThermalCues"),CanopySurvey=Mode==TEXT("AtmosphereCanopy")||CueSurvey,AirSurvey=Mode==TEXT("Atmosphere")||CanopySurvey,CollisionProbe=Mode==TEXT("LivingCollision"),Hitch250=Mode==TEXT("LivingHitch250"),Hitch500=Mode==TEXT("LivingHitch500"),CalmCruise=Mode==TEXT("LivingCalm"),NeutralCruise=Mode==TEXT("LivingNeutralCruise")||CalmCruise,Cruise=Mode==TEXT("Cruise")||Flare||Hitch250||Hitch500||NeutralCruise||CollisionProbe;if(!LowJump&&!Cruise&&!Bank&&!Wearable&&!Natural&&!AirSurvey&&!FParse::Param(Args,TEXT("GenesisKestrelProbe")))return;
     const FString Root=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_ROOT")),Signal=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_SMOKE_SIGNAL"));FString UserDir;
     if(!PC||!HUD||!FApp::IsUnattended()||!FParse::Param(Args,TEXT("GenesisPackageSmoke"))||!FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||
        !FParse::Value(Args,TEXT("UserDir="),UserDir)||!FPaths::GetCleanFilename(UserDir).StartsWith(TEXT("WayfinderTest-Kestrel-"))||Root.IsEmpty()||FPaths::IsRelative(Root)||FPaths::IsRelative(UserDir)||
        !FPaths::IsSamePath(FPaths::GetPath(UserDir),Root/TEXT("Tests"))||!FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),UserDir)||
        !Signal.EndsWith(TEXT(".yield"))||!FPaths::IsSamePath(FPaths::GetPath(Signal),Root/TEXT("Evidence"))){UE_LOG(LogTemp,Error,TEXT("KESTREL_NATIVE_PROBE refused unsafe profile"));return;}
-    auto Probe=MakeShared<FPracticeFlightProbe>();Probe->PC=PC;Probe->HUD=HUD;Probe->Dir=UserDir;Probe->Root=Root;Probe->Signal=Signal;Probe->LowJump=LowJump;Probe->Cruise=Cruise;Probe->CollisionProbe=CollisionProbe;Probe->NeutralCruise=NeutralCruise;Probe->CalmCruise=CalmCruise;Probe->FlareProbe=Flare;Probe->BankProbe=Bank;Probe->Wearable=Wearable;Probe->MouseProbe=Mouse;Probe->Natural=Natural;Probe->AirSurvey=AirSurvey;Probe->CanopySurvey=CanopySurvey;Probe->CueSurvey=CueSurvey;Probe->LivingSoar=LivingSoar;Probe->ThermalTrial=ThermalTrial;Probe->Expedition=Expedition;Probe->ExpeditionTurn=ExpeditionTurn;Probe->HitchRequest=Hitch250?.25:Hitch500?.5:0.;
+    auto Probe=MakeShared<FPracticeFlightProbe>();Probe->PC=PC;Probe->HUD=HUD;Probe->Dir=UserDir;Probe->Root=Root;Probe->Signal=Signal;Probe->LowJump=LowJump;Probe->Cruise=Cruise;Probe->CollisionProbe=CollisionProbe;Probe->NeutralCruise=NeutralCruise;Probe->CalmCruise=CalmCruise;Probe->FlareProbe=Flare;Probe->FlareOrdinal=Mode==TEXT("FlareAlt1")?1:Mode==TEXT("FlareAlt2")?2:0;Probe->BankProbe=Bank;Probe->Wearable=Wearable;Probe->MouseProbe=Mouse;Probe->Natural=Natural;Probe->AirSurvey=AirSurvey;Probe->CanopySurvey=CanopySurvey;Probe->CueSurvey=CueSurvey;Probe->LivingSoar=LivingSoar;Probe->ThermalTrial=ThermalTrial;Probe->Expedition=Expedition;Probe->ExpeditionTurn=ExpeditionTurn;Probe->HitchRequest=Hitch250?.25:Hitch500?.5:0.;
     FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Probe](float Dt){return Probe->Tick(Dt);}),.05f);
 }
 #endif
