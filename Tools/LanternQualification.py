@@ -92,7 +92,7 @@ def qualify_staged(job, engine):
               "-WaymarkTest","-SaveToUserDir","-LanternTwinSmoke","-WildsAudit","-ReachAudit","-ReachVerify",
               f"-UserDir={profile}","-Windowed","-ForceRes","-ResX=1280","-ResY=720",
               "-Deterministic","-fps=24",f"-seconds={frames//24+12}","-NoIni",f"-abslog={log}",
-              f"-ExecCmds=CsvProfile FRAMES={frames+120}","-csvExecCmds="+commands]
+              "-csvGpuStats","-csvCategories=GPUMem",f"-ExecCmds=CsvProfile FRAMES={frames+120}","-csvExecCmds="+commands]
         engine.player_window()
         engine.preflight()
         if twin:
