@@ -3,18 +3,20 @@ import argparse
 from pathlib import Path
 import re
 import sys
+from PIL import Image, ImageChops, ImageStat
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"Tools"))
 import Package as host
 import UnrealLease
+from TracingProfile import inspect as inspect_profiles
 
 OPEN=("Open","Settings","Graphics","Lighting")
 ROUTES={
     "apply": ("Off",*OPEN,"Recommended","Apply","PendingOn","Close"),
-    "restart": ("On","Shot","ProfileGPU",*OPEN,"Lumen","Apply","LiveOff","Close","Shot",
-                *OPEN,"Lumen","Sun","Apply","LiveOn","Close","Shot","ProfileGPU",
+    "restart": ("On","Profile:On",*OPEN,"Lumen","Apply","LiveOff","Close","Profile:LiveOff",
+                *OPEN,"Lumen","Sun","Apply","LiveOn","Close","Profile:LiveOn",
                 *OPEN,"Master","Apply","PendingOff","Close"),
-    "off_restart": ("Off","Shot"),
+    "off_restart": ("Off","Profile:ColdOff"),
 }
 
 
@@ -38,38 +40,50 @@ def check(slot, name):
         shots=profile/"Saved/Screenshots"
         previous_shots=set(shots.rglob("*.png")) if shots.exists() else set()
         for item in route:
-            if item in ("Shot","ProfileGPU"):
-                if item=="ProfileGPU":
-                    events.extend((f"{frames-3}:r.ProfileGPU.ThresholdPercent 0",
-                                   f"{frames-2}:r.ProfileGPU.ShowLeafEvents 1"))
-                events.append(f"{frames}:{item}")
-                frames+=90
+            if item.startswith("Profile:"):
+                label=item.split(":",1)[1]
+                # Fixed-exposure diagnostic comparison only; not a saved game setting.
+                events.extend((f"{frames}:r.EyeAdaptationQuality 0",
+                               f"{frames+1}:r.ProfileGPU.ThresholdPercent 0",
+                               f"{frames+2}:r.ProfileGPU.ShowLeafEvents 1"))
+                frames+=150
+                begin,end="RadianceProfileBegin"+label,"RadianceProfileEnd"+label
+                commands.extend((begin,end))
+                events.extend((f"{frames}:Genesis.BookRoute {begin}",f"{frames+10}:Shot",
+                               f"{frames+30}:ProfileGPU",f"{frames+120}:Genesis.BookRoute {end}"))
+                frames+=138
             else:
                 commands.append("Radiance"+item)
                 events.append(f"{frames}:Genesis.BookRoute Radiance{item}")
                 frames+=18
         frames+=120
         args=[exe,"-unattended","-RenderOffscreen","-NoSound","-NoSplash","-BookRoute",
-              "-WaymarkTest","-SaveToUserDir","-WayfinderSkipFront","-RadiancePackagedProof",
+              "-WaymarkTest","-SaveToUserDir","-WayfinderSkipFront","-RadiancePackagedProof","-RadianceReview",
               f"-UserDir={profile}",f"-abslog={log}","-Windowed","-ForceRes","-ResX=1280","-ResY=720",
               "-Deterministic","-fps=30",f"-seconds={frames//30+5}",
               f"-ExecCmds=CsvProfile FRAMES={frames}", "-csvExecCmds="+",".join(events)]
         rc=UnrealLease.run("core",key+"-"+phase,8<<30,4<<30,list(map(str,args)),wait=160)
         if rc:
             raise SystemExit(rc)
-        text=log.read_text(errors="replace")
+        text=log.read_text(encoding="utf-8",errors="replace")
         if not host.matches_build(text,receipt) or "LogExit: Exiting" not in text or re.search("Fatal error|Ensure condition failed|GENESIS_SMOKE YIELD|: Error:",text):
             raise RuntimeError(f"{phase} exact native revision or graceful exit failed")
         observed=re.findall(r"RADIANCE_QUAL command=(\w+) ok=(\d)",text)
         if observed!=[(command,"1") for command in commands]:
             raise RuntimeError(f"{phase} actual menu and renderer state failed: {observed}")
         new_shots=set(shots.rglob("*.png"))-previous_shots
-        if len(new_shots)!=route.count("Shot") or any(f.stat().st_size<24 for f in new_shots):
+        if len(new_shots)!=sum(x.startswith("Profile:") for x in route) or any(f.stat().st_size<24 for f in new_shots):
             raise RuntimeError(f"{phase} missing actual rendered screenshots")
         if phase=="restart":
-            for path in ("LumenScreenProbeGatherHardwareRayTracing","ReflectionHardwareRayTracing","RayTracingScene"):
-                if path not in text:
-                    raise RuntimeError(f"GPU profiler did not attest {path}")
+            print("Labeled live profile evidence:",inspect_profiles(text,{"On":True,"LiveOff":False,"LiveOn":True}))
+            captures=sorted(new_shots,key=lambda f:f.stat().st_mtime_ns)
+            images=[Image.open(f).convert("RGB") for f in captures]
+            if any(im.size!=(1280,720) for im in images):
+                raise RuntimeError("Unexpected rendered screenshot dimensions")
+            delta=sum(ImageStat.Stat(ImageChops.difference(images[0],images[1])).mean)/3
+            print("Matched fixed-view On/LiveOff screenshot mean RGB delta (descriptive, not isolated pixel attribution):",round(delta,5))
+        elif phase=="off_restart":
+            print("Labeled cold-off profile evidence:",inspect_profiles(text,{"ColdOff":False}))
         print(phase, "PASS", len(commands), "private rendered route commands")
     print("PASS actual packaged on/off cold starts, live hardware Lumen/sun/mist controls, GPU path events")
 

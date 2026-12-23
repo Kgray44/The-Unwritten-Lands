@@ -14,6 +14,7 @@
 #include "Framework/Application/SlateApplication.h"
 #include "Misc/Paths.h"
 #include "Misc/App.h"
+#include "Camera/PlayerCameraManager.h"
 #endif
 #include "Widgets/Text/STextBlock.h"
 
@@ -524,6 +525,27 @@ bool AWayfinderHUD::ProbeRadianceCommand(const FString& Command)
     };
     const auto S=FieldVideo::TracingState();
     const auto Q=FieldVideo::Quality();
+    if (Command.StartsWith(TEXT("RadianceProfile")))
+    {
+        const FString Tail=Command.RightChop(15);
+        const bool Begin=Tail.StartsWith(TEXT("Begin"));
+        const bool End=Tail.StartsWith(TEXT("End"));
+        if ((!Begin && !End) || Menu || !Session->PC->PlayerCameraManager) return false;
+        const FString Phase=Tail.RightChop(Begin ? 5 : 3);
+        const bool On=Phase==TEXT("On") && S.Master && S.GI && S.Reflections && !S.Sun && !S.Mist;
+        const bool LiveOff=Phase==TEXT("LiveOff") && Q.Hardware && !Q.Lumen && S.Master && !S.GI && !S.Reflections;
+        const bool LiveOn=Phase==TEXT("LiveOn") && S.Master && S.GI && S.Reflections && S.Sun && S.Mist;
+        const bool ColdOff=Phase==TEXT("ColdOff") && !Q.Hardware && !S.Master && !S.GI && !S.Reflections;
+        if (!(On || LiveOff || LiveOn || ColdOff)) return false;
+        const auto* Camera=Session->PC->PlayerCameraManager;
+        const FVector P=Camera->GetCameraLocation();
+        const FRotator R=Camera->GetCameraRotation();
+        const auto* Exposure=IConsoleManager::Get().FindConsoleVariable(TEXT("r.EyeAdaptationQuality"));
+        if (!Exposure || Exposure->GetInt()!=0) return false;
+        UE_LOG(LogTemp,Display,TEXT("RADIANCE_PROFILE phase=%s boundary=%s frame=%llu xyz=%.4f,%.4f,%.4f aim=%.5f,%.5f,%.5f fov=%.4f luminance=%.8f fixed_exposure=1"),
+            *Phase,Begin ? TEXT("begin") : TEXT("end"),GFrameCounter,P.X,P.Y,P.Z,R.Pitch,R.Yaw,R.Roll,Camera->GetFOVAngle(),Radiance::LastLuminance());
+        return true;
+    }
     if (Command==TEXT("RadianceOff")) return !Q.Hardware && !S.Master && !S.GI && !S.Reflections && !S.Sun && !S.Mist && S.LumenCVar==0;
     if (Command==TEXT("RadiancePendingOn")) return Q.Hardware && Q.Lumen && !S.Master && !S.GI;
     if (Command==TEXT("RadianceOn")) return Q.Hardware && Q.Lumen && S.Master && S.GI && S.Reflections && !S.Sun && !S.Mist && S.SunLights>0;
