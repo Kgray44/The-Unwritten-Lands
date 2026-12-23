@@ -824,8 +824,13 @@ void SWayfinderMenu::FocusRow(int32 Index)
         Markers[I]->SetText(I == Focus ? FText::FromString(TEXT("◆")) : FText::GetEmpty());
         Highlights[I]->SetBorderBackgroundColor(I == Focus ?
             FLinearColor(HUD->Brass.R, HUD->Brass.G, HUD->Brass.B, Page==EFieldPage::Valleys && I>0 && I<=9 ? 1.f : .15f) : FLinearColor::Transparent);
-        if (Rows[I].Execute) Names[I]->SetColorAndOpacity(I==Focus ? HUD->Brass :
-            ReadingOptions().HighContrast ? FLinearColor::White : HUD->Paper);
+        if (Rows[I].Execute) {
+            const bool Materials=Page==EFieldPage::FieldInventory||Page==EFieldPage::FieldCrafting;
+            const auto Tint=[](int R,int G,int B){return FLinearColor::FromSRGBColor(FColor(R,G,B));};
+            Names[I]->SetColorAndOpacity(Materials
+                ? (ReadingOptions().HighContrast ? FLinearColor::White : I==Focus ? Tint(119,63,29) : Tint(55,37,23))
+                : I==Focus ? HUD->Brass : ReadingOptions().HighContrast ? FLinearColor::White : HUD->Paper);
+        }
     }
 }
 

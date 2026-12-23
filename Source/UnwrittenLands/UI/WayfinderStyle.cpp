@@ -202,82 +202,197 @@ private:int32 Kind=0;FLinearColor Ink;
 };
 }
 
+namespace {
+// A quiet, hand-drafted paper spread. Deterministic ink flecks and deckled
+// outlines are drawn as Slate elements; no imported assets or scene captures.
+class SMaterialFolio final : public SLeafWidget
+{
+public:
+    SLATE_BEGIN_ARGS(SMaterialFolio){} SLATE_END_ARGS()
+    void Construct(const FArguments&,bool InContrast,float InGutter){Contrast=InContrast;Gutter=InGutter;SetCanTick(false);}
+    FVector2D ComputeDesiredSize(float) const override{return FVector2D::ZeroVector;}
+    int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,int32 Layer,const FWidgetStyle&,bool) const override
+    {
+        const FVector2f S(G.GetLocalSize());
+        const auto C=[](int R,int Gr,int B){return FLinearColor::FromSRGBColor(FColor(R,Gr,B));};
+        const auto Line=[&](TArray<FVector2f> P,FLinearColor Shade,float W=1.f){
+            FSlateDrawElement::MakeLines(Out,Layer+1,G.ToPaintGeometry(),MoveTemp(P),ESlateDrawEffect::None,Shade,true,W);
+        };
+        const float Mid=S.X*Gutter;
+        TArray<FSlateGradientStop> Stops;
+        auto Stop=[&](float X,FLinearColor Color){Stops.Emplace(FVector2f(X,0),Contrast?FLinearColor::Black:Color);};
+        Stop(0,C(169,127,79));Stop(13,C(226,197,146));Stop(49,C(243,223,180));
+        Stop(Mid-30,C(239,215,168));Stop(Mid-3,C(182,142,91));Stop(Mid+3,C(186,145,93));
+        Stop(Mid+30,C(240,216,171));Stop(S.X-49,C(243,223,180));Stop(S.X-13,C(226,197,146));Stop(S.X,C(169,127,79));
+        FSlateDrawElement::MakeGradient(Out,Layer,G.ToPaintGeometry(),MoveTemp(Stops),Orient_Vertical);
+        const auto Ink=Contrast?FLinearColor::White:C(94,63,34);
+        for(int32 I=0;I<2;++I){
+            const float L=I?Mid+18.f:13.f,R=I?S.X-13.f:Mid-18.f;
+            Line({{L,14},{R,14},{R,S.Y-14},{L,S.Y-14},{L,14}},Ink.CopyWithNewOpacity(.50f));
+            Line({{L+4,19},{R-4,19},{R-4,S.Y-19},{L+4,S.Y-19},{L+4,19}},Ink.CopyWithNewOpacity(.18f));
+            for(int32 J=0;J<4;++J){
+                const float X=J%2?R-10:L+10,Y=J/2?S.Y-24:24;
+                const float D=J%2?-1.f:1.f,E=J/2?-1.f:1.f;
+                Line({{X,Y+E*14},{X,Y},{X+D*14,Y}},Ink.CopyWithNewOpacity(.8f),1.5f);
+                Line({{X+D*4,Y+E*4},{X+D*10,Y+E*4},{X+D*4,Y+E*10},{X+D*4,Y+E*4}},Ink.CopyWithNewOpacity(.55f));
+            }
+        }
+        if(!Contrast){
+            uint32 Seed=0x9876543;
+            for(int32 I=0;I<220;++I){
+                Seed=1664525u*Seed+1013904223u;const float X=24.f+float(Seed%10000)/10000.f*(S.X-48);
+                Seed=1664525u*Seed+1013904223u;const float Y=24.f+float(Seed%10000)/10000.f*(S.Y-48);
+                Line({{X,Y},{X+float(2+Seed%5),Y+.6f}},Ink.CopyWithNewOpacity(.045f));
+            }
+        }
+        return Layer+1;
+    }
+private:bool Contrast=false;float Gutter=.64f;
+};
+}
+
 void SWayfinderMenu::ComposeGameplayMaterials()
 {
     using namespace Wayfinder;
     const bool Craft=Page==EFieldPage::FieldCrafting;
     const auto* HUD=Session->HUD.Get();if(!HUD)return;
     const auto& Options=ReadingOptions();
-    const FLinearColor Paper=Options.HighContrast?FLinearColor::White:HUD->Paper;
-    const FLinearColor Brass=HUD->Brass;
-    const FLinearColor Muted=Options.HighContrast?Paper:FLinearColor::FromSRGBColor(FColor(194,202,184));
-    const FLinearColor Board=Options.HighContrast?FLinearColor::Black:FLinearColor(.026f,.044f,.040f,.98f);
-    const FLinearColor Card=Options.HighContrast?FLinearColor(.08f,.08f,.08f,1.f):FLinearColor(.072f,.101f,.080f,1.f);
-    const FLinearColor Edge(Brass.R*.45f,Brass.G*.45f,Brass.B*.45f,1);
+    const bool Contrast=Options.HighContrast;
+    const auto Tone=[](int R,int G,int B){return FLinearColor::FromSRGBColor(FColor(R,G,B));};
+    const FLinearColor Ink=Contrast?FLinearColor::White:Tone(55,37,23);
+    const FLinearColor Accent=Contrast?Tone(255,220,119):Tone(119,63,29);
+    const FLinearColor Muted=Contrast?Ink:Tone(101,78,49);
+    const FLinearColor Rule=Accent.CopyWithNewOpacity(.40f);
     const auto* White=FCoreStyle::Get().GetBrush("WhiteBrush");
     const auto& Flat=FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder");
+    const uint32 Version=Generation;
+    const float Zoom=FMath::Clamp(Options.Scale*.01f,.90f,1.30f);
+    const FVector2D OpenCursor=FSlateApplication::Get().GetCursorPos();
     ChapterScroll.Reset();SettingsKeys.Reset();ChangeStatus.Reset();Description.Reset();
     Highlights.Reset();Markers.Reset();Names.Reset();
     Highlights.SetNum(Rows.Num());Markers.SetNum(Rows.Num());Names.SetNum(Rows.Num());
-    auto Left=SNew(SVerticalBox);auto Right=SNew(SVerticalBox);auto Grid=SNew(SUniformGridPanel).SlotPadding(FMargin(5)).MinDesiredSlotWidth(151).MinDesiredSlotHeight(150);
-    const uint32 Version=Generation;
-    const auto MakeRow=[&](int32 I,bool Tile)->TSharedRef<SWidget>{
+    const auto Text=[&](const FString& S,int32 Size,FLinearColor Color,FName Face=FName("Regular"),int32 Tracking=0){
+        return SNew(STextBlock).Text(FText::FromString(S)).Font(Type(Face,FMath::RoundToInt(Size*Zoom),Tracking)).ColorAndOpacity(Color).AutoWrapText(true);
+    };
+    const auto Hairline=[&](){return SNew(SBox).HeightOverride(1)[SNew(SBorder).BorderImage(White).BorderBackgroundColor(Rule).Padding(0)];};
+    const auto Action=[&](int32 I,bool Tile,bool Primary=false)->TSharedRef<SWidget>{
         const auto& R=Rows[I];
-        TSharedPtr<STextBlock> Name,Marker;
-        TSharedPtr<SBorder> Highlight;
+        const bool Ready=bool(R.Execute);
+        const int32 Kind=R.Label.StartsWith(TEXT("Twig"))?0:R.Label.StartsWith(TEXT("Fiber"))?1:2;
+        const bool Selected=R.Value.Contains(TEXT("Selected"))&&!R.Value.Contains(TEXT("Unselected"));
+        const auto Color=Ready?Ink:Muted;
+        const auto Fill=Contrast?FLinearColor::Black:Selected?Tone(217,186,125):Primary&&Ready?Tone(225,190,126):Tone(244,224,181).CopyWithNewOpacity(Tile?.55f:.14f);
         auto Body=SNew(SVerticalBox);
         if(Tile){
-            const int32 Kind=R.Label.StartsWith(TEXT("Twig"))?0:R.Label.StartsWith(TEXT("Fiber"))?1:2;
-            Body->AddSlot().AutoHeight().HAlign(HAlign_Center).Padding(0,3,0,8)[SNew(SFieldMaterialIcon,Kind,Brass)];
+            Body->AddSlot().AutoHeight().HAlign(HAlign_Center).Padding(0,1,0,0)[SNew(SBox).HeightOverride(Craft&&Kind==2?128:72).WidthOverride(Craft&&Kind==2?168:100)[SNew(SFieldMaterialIcon,Kind,Ink)]];
         }
-        Body->AddSlot().AutoHeight().Padding(0,1)[SAssignNew(Name,STextBlock).Font(Type("Bold",Tile?15:14)).Text(FText::FromString(R.Label)).ColorAndOpacity(R.Execute?Paper:Muted).AutoWrapText(true)];
-        if(!R.Value.IsEmpty())Body->AddSlot().AutoHeight().Padding(0,5,0,0)[SNew(STextBlock).Font(Type("Regular",Tile?12:11)).Text(FText::FromString(R.Value)).ColorAndOpacity(Muted).AutoWrapText(true)];
-        auto Widget=SNew(SBorder).BorderImage(White).BorderBackgroundColor(Edge).Padding(1)
-            [SNew(SBorder).BorderImage(White).BorderBackgroundColor(Card).Padding(0)
+        auto TitleLine=SNew(SHorizontalBox)
+            +SHorizontalBox::Slot().FillWidth(1)[SAssignNew(Names[I],STextBlock).Text(FText::FromString(R.Label)).Font(Type("Bold",FMath::RoundToInt((Tile?14:15)*Zoom))).ColorAndOpacity(Color).AutoWrapText(true)]
+            +SHorizontalBox::Slot().AutoWidth().Padding(4,0)[SAssignNew(Markers[I],STextBlock).Font(Type("Bold",11)).ColorAndOpacity(Accent)];
+        Body->AddSlot().AutoHeight().Padding(0,3)[TitleLine];
+        if(!R.Value.IsEmpty())Body->AddSlot().AutoHeight()[Text(R.Value,11,Muted)];
+        return SNew(SBorder).BorderImage(White).BorderBackgroundColor(Tile?Rule:Primary?Accent:Rule.CopyWithNewOpacity(.14f)).Padding(Tile||Primary?1:0)
+            [SNew(SBorder).BorderImage(White).BorderBackgroundColor(Fill).Padding(0)
              [SNew(SButton).ButtonStyle(&Flat).IsFocusable(false).ContentPadding(0).HAlign(HAlign_Fill).VAlign(VAlign_Fill)
-              .IsEnabled(bool(R.Execute)).OnHovered_Lambda([this,I,Version]{if(Generation==Version)FocusRow(I);})
+              .IsEnabled(Ready).OnHovered_Lambda([this,I,Version,OpenCursor]{if(Generation==Version&&!FSlateApplication::Get().GetCursorPos().Equals(OpenCursor,1.))FocusRow(I);})
               .OnClicked_Lambda([this,I,Version]{if(Generation==Version)Choose(I);return FReply::Handled();})
-              [SAssignNew(Highlight,SBorder).BorderImage(White).BorderBackgroundColor(FLinearColor::Transparent).Padding(Tile?12:10)
-               [SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right)[SAssignNew(Marker,STextBlock).Font(Type("Bold",9)).ColorAndOpacity(Brass)]
-                +SVerticalBox::Slot().AutoHeight()[Body]]]]];
-        Highlights[I]=Highlight;Markers[I]=Marker;Names[I]=Name;return Widget;
+              [SAssignNew(Highlights[I],SBorder).BorderImage(White).BorderBackgroundColor(FLinearColor::Transparent).Padding(Tile?9:6)[Body]]]];
     };
-    for(int32 I=0;I<Rows.Num();++I){
-        if(GameplayTileStart!=INDEX_NONE&&I>=GameplayTileStart&&I<GameplayTileEnd){
-            int32 J=I-GameplayTileStart;Grid->AddSlot(J%4,J/4)[MakeRow(I,true)];
-        }else if(GameplayTileStart!=INDEX_NONE&&I<GameplayTileStart){
-            Left->AddSlot().AutoHeight().Padding(0,0,0,7)[MakeRow(I,false)];
-        }else Right->AddSlot().AutoHeight().Padding(0,0,0,7)[MakeRow(I,false)];
+    const auto Find=[&](const TCHAR* Name){return Rows.IndexOfByPredicate([&](const FFieldRow& R){return R.Label==Name;});};
+    const auto Left=SNew(SVerticalBox);const auto Right=SNew(SVerticalBox);
+    auto Heading=[&](TSharedRef<SVerticalBox> PageBox,const FString& Overline,const FString& TitleText){
+        PageBox->AddSlot().AutoHeight()[Text(Overline,12,Accent,"Bold",160)];
+        PageBox->AddSlot().AutoHeight().Padding(0,3,0,5)[Text(TitleText,35,Ink,"Light",-12)];
+        PageBox->AddSlot().AutoHeight().Padding(0,0,0,12)[Hairline()];
+    };
+    Heading(Left,Craft?TEXT("ARTISAN   /   WORKSHOP"):TEXT("QUARTERMASTER   /   FIELD PACK"),Craft?TEXT("Weaving a basket"):TEXT("My field inventory"));
+    Heading(Right,Craft?TEXT("PLATE  01   /   FIELD CRAFT"):TEXT("FIELD NOTES   /   MATERIAL RECORD"),Craft?TEXT("Woven basket"):TEXT("Item in hand"));
+    if(GameplayTileStart==INDEX_NONE){
+        Left->AddSlot().AutoHeight()[Text(Detail,18,Ink)];
+        for(int32 I=0;I<Rows.Num();++I)Left->AddSlot().AutoHeight()[Action(I,false)];
+    }else if(Craft){
+        const int32 Pack=Find(TEXT("Open field inventory"));
+        if(Pack!=INDEX_NONE)Left->AddSlot().AutoHeight().Padding(0,0,0,12)[Action(Pack,false,true)];
+        Left->AddSlot().AutoHeight()[Text(TEXT("01   Gather one frame and two bindings"),17,Ink,"Bold")];
+        const auto Ingredients=SNew(SHorizontalBox);
+        for(int32 I=GameplayTileStart;I<FMath::Min(GameplayTileEnd,GameplayTileStart+3);++I)
+            Ingredients->AddSlot().FillWidth(1).Padding(0,0,8,0)[SNew(SBox).HeightOverride(150)[Action(I,true)]];
+        Left->AddSlot().AutoHeight().Padding(0,10,0,10)[Ingredients];
+        Left->AddSlot().AutoHeight().Padding(0,8)[Text(TEXT("02   Lay the materials on the tray"),17,Ink,"Bold")];
+        for(int32 I=0;I<GameplayTileStart;++I)if(I!=Pack)Left->AddSlot().AutoHeight().Padding(0,3)[Action(I,false,!Rows[I].Execute?false:true)];
+        Left->AddSlot().FillHeight(1).Padding(0,12)[SNew(SVerticalBox)
+            +SVerticalBox::Slot().AutoHeight()[Text(TEXT("FIELD METHOD"),11,Accent,"Bold",140)]
+            +SVerticalBox::Slot().AutoHeight().Padding(0,7)[Text(TEXT("Bend the twig into the frame. Bind the crossing fibers, then weave the sides. Select the exact materials above, or weave from available stock."),16,Muted)]];
+        const int32 Output=GameplayTileStart+3;
+        if(Output<GameplayTileEnd)Right->AddSlot().AutoHeight().HAlign(HAlign_Fill).Padding(36,0,36,6)[Action(Output,true)];
+        Right->AddSlot().AutoHeight().Padding(0,6)[Text(TEXT("03   Weave"),19,Ink,"Bold")];
+    }else{
+        // Keep the existing keyboard/controller choice row, but show real,
+        // directly selectable bookmark tabs for the three pack compartments.
+        const int32 Section=Find(TEXT("Pack section")),PageRow=Find(TEXT("Pack page"));
+        const TCHAR* Tabs[]={TEXT("TWIGS"),TEXT("FIBERS"),TEXT("BASKETS")};
+        auto TabStrip=SNew(SHorizontalBox);
+        for(int32 K=0;K<3;++K){
+            const bool Active=GameplayMaterialCategory==K;
+            TabStrip->AddSlot().FillWidth(1).Padding(0,0,5,0)[SNew(SButton).ButtonStyle(&Flat).IsFocusable(false).ContentPadding(0)
+                .OnClicked_Lambda([this,K,Version]{if(Generation==Version){GameplayMaterialCategory=K;GameplayMaterialPage=0;Show(Page,0);}return FReply::Handled();})
+                [SNew(SBorder).BorderImage(White).BorderBackgroundColor(Contrast?FLinearColor::Black:Active?Tone(196,157,97):Tone(229,204,155)).Padding(5)
+                  [SNew(SHorizontalBox)+SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(35).HeightOverride(27)[SNew(SFieldMaterialIcon,K,Ink)]]+SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[Text(Tabs[K],13,Ink,"Bold",80)]]]];
+        }
+        Left->AddSlot().AutoHeight().Padding(0,0,0,8)[TabStrip];
+        auto Grid=SNew(SUniformGridPanel).SlotPadding(FMargin(4)).MinDesiredSlotWidth(112).MinDesiredSlotHeight(134);
+        for(int32 I=GameplayTileStart;I<GameplayTileEnd;++I){const int32 J=I-GameplayTileStart;Grid->AddSlot(J%4,J/4)[Action(I,true)];}
+        if(GameplayTileStart==GameplayTileEnd)Left->AddSlot().FillHeight(1).VAlign(VAlign_Center)[Text(TEXT("This compartment is empty."),20,Muted)];
+        else Left->AddSlot().AutoHeight()[Grid];
+        auto Pager=SNew(SHorizontalBox);
+        if(Section!=INDEX_NONE)Pager->AddSlot().FillWidth(.45f)[Action(Section,false)];
+        if(PageRow!=INDEX_NONE){
+            const auto Turn=[&](int32 D,const TCHAR* Label){return SNew(SButton).ButtonStyle(&Flat).IsFocusable(false)
+                .OnClicked_Lambda([this,PageRow,D,Version]{if(Generation==Version&&Rows.IsValidIndex(PageRow)&&Rows[PageRow].Change){auto Change=Rows[PageRow].Change;Change(D);}return FReply::Handled();})[Text(Label,21,Accent,"Bold")];};
+            Pager->AddSlot().AutoWidth().VAlign(VAlign_Center)[Turn(-1,TEXT("<"))];
+            Pager->AddSlot().FillWidth(.55f)[Action(PageRow,false)];
+            Pager->AddSlot().AutoWidth().VAlign(VAlign_Center)[Turn(1,TEXT(">"))];
+        }
+        Left->AddSlot().AutoHeight().Padding(0,6)[Pager];
+        Right->AddSlot().AutoHeight().HAlign(HAlign_Center).Padding(0,0,0,6)[SNew(SBox).WidthOverride(188).HeightOverride(128)[SNew(SFieldMaterialIcon,GameplayMaterialCategory,Ink)]];
+        Right->AddSlot().AutoHeight().Padding(2,3)[Text(GameplaySelection,14,Ink)];
+        Right->AddSlot().AutoHeight().Padding(0,7)[Hairline()];
     }
-    Left->AddSlot().AutoHeight().Padding(0,8,0,4)[Grid];
-    if(GameplayTileStart==GameplayTileEnd)Left->AddSlot().AutoHeight().Padding(12)[SNew(STextBlock).Text(FText::FromString(TEXT("Nothing in this section yet."))).Font(Type("Regular",16)).ColorAndOpacity(Muted)];
-    Left->AddSlot().AutoHeight().Padding(6,12)[SNew(STextBlock).Text(FText::FromString(Craft?TEXT("Select a material slot to open the pack. A bench in the world is required."):TEXT("Select a tile to inspect the individual item, not just its stack."))).Font(Type("Regular",12)).ColorAndOpacity(Muted).AutoWrapText(true)];
-    auto Inspector=SNew(SVerticalBox)
-        +SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(Craft?TEXT("RECIPE / STATION"):TEXT("ITEM / CUSTODY"))).Font(Type("Bold",13,110)).ColorAndOpacity(Brass)]
-        +SVerticalBox::Slot().AutoHeight().Padding(0,10)[SNew(STextBlock).Text(FText::FromString(GameplaySelection)).Font(Type("Regular",15)).ColorAndOpacity(Paper).AutoWrapText(true)]
-        +SVerticalBox::Slot().AutoHeight().Padding(0,6)[SAssignNew(Description,STextBlock).Text(FText::FromString(Detail)).Font(Type("Regular",12)).ColorAndOpacity(Muted).AutoWrapText(true)]
-        +SVerticalBox::Slot().FillHeight(1).Padding(0,10,0,0)[SNew(SScrollBox)+SScrollBox::Slot()[Right]];
+    // Independent gameplay actions are ink stamps on the page, not a settings
+    // list. No mutation is introduced here: the existing authorized row is used.
+    if(GameplayTileStart!=INDEX_NONE){
+        auto Actions=SNew(SVerticalBox);
+        for(int32 I=GameplayTileEnd;I<Rows.Num();++I){
+            const auto& R=Rows[I];
+            if(R.Label==TEXT("Return to exploration"))continue;
+            const bool Hero=R.Label.StartsWith(TEXT("Weave "))||R.Label==TEXT("Open crafting")||R.Label==TEXT("Place new supply bank")||R.Label==TEXT("Display selected object in world");
+            Actions->AddSlot().AutoHeight().Padding(0,2)[Action(I,false,Hero)];
+        }
+        Right->AddSlot().FillHeight(1).Padding(0,4,0,0)[SNew(SScrollBox)+SScrollBox::Slot()[Actions]];
+    }
+    Left->AddSlot().AutoHeight().Padding(0,5)[Text(GameplaySummary,11,Accent,"Bold",65)];
+    if(Craft)Right->AddSlot().AutoHeight().Padding(0,6)[Text(GameplaySelection,11,Muted)];
+    Right->AddSlot().AutoHeight().Padding(0,4)[SAssignNew(Description,STextBlock).Text(FText::FromString(Detail)).Font(Type("Regular",11)).ColorAndOpacity(Muted).AutoWrapText(true)];
+    const int32 Exit=Find(TEXT("Return to exploration"));
+    if(Exit!=INDEX_NONE)Right->AddSlot().AutoHeight().Padding(0,5)[Action(Exit,false)];
+    const auto Pages=SNew(SHorizontalBox)
+        +SHorizontalBox::Slot().FillWidth(.64f).Padding(32,25,29,20)[SNew(SScrollBox)+SScrollBox::Slot()[Left]]
+        +SHorizontalBox::Slot().FillWidth(.36f).Padding(29,25,32,20)[Right];
     ChildSlot[
-        SNew(SOverlay)+SOverlay::Slot()[SNew(SBorder).BorderImage(White).BorderBackgroundColor(FLinearColor(0.006f,.012f,.010f,.82f)).Padding(0).Visibility(EVisibility::HitTestInvisible)]
-        +SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(26)
+        SNew(SOverlay)
+        +SOverlay::Slot()[SNew(SBorder).BorderImage(White).BorderBackgroundColor(FLinearColor(.015f,.011f,.006f,.40f)).Padding(0).Visibility(EVisibility::HitTestInvisible)]
+        +SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(24)
         [SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
          [SNew(SBox).WidthOverride(1320).HeightOverride(770)
-          [SNew(SBorder).BorderImage(White).BorderBackgroundColor(Edge).Padding(2)
-           [SNew(SBorder).BorderImage(White).BorderBackgroundColor(Board).Padding(28)
-            [SNew(SVerticalBox)
-             +SVerticalBox::Slot().AutoHeight()[SNew(SHorizontalBox)+SHorizontalBox::Slot().AutoWidth()[SNew(SRose,Brass)]
-               +SHorizontalBox::Slot().FillWidth(1).Padding(18,0)[SNew(SVerticalBox)
-                  +SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(Kicker)).Font(Type("Bold",12,180)).ColorAndOpacity(Brass)]
-                  +SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(Title)).Font(Type("Light",40,-8)).ColorAndOpacity(Paper)]]
-               +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(STextBlock).Text(FText::FromString(GameplaySummary)).Font(Type("Bold",14)).ColorAndOpacity(Brass)]]
-             +SVerticalBox::Slot().AutoHeight().Padding(0,14)[SNew(SBox).HeightOverride(1)[SNew(SBorder).BorderImage(White).BorderBackgroundColor(Edge)]]
-             +SVerticalBox::Slot().FillHeight(1)[SNew(SHorizontalBox)
-                 +SHorizontalBox::Slot().FillWidth(.64f).Padding(0,0,14,0)[SNew(SScrollBox)+SScrollBox::Slot()[Left]]
-                 +SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(1)[SNew(SBorder).BorderImage(White).BorderBackgroundColor(Edge)]]
-                 +SHorizontalBox::Slot().FillWidth(.36f).Padding(18,0,0,0)[Inspector]]
-             +SVerticalBox::Slot().AutoHeight().Padding(0,12,0,0)[SNew(STextBlock).Text(FText::FromString(TEXT("ARROWS  Navigate     ENTER  Select     ESC  Return    /    FIELD JOURNAL • SOLO"))).Font(Type("Regular",11,55)).ColorAndOpacity(Muted)]
-            ]]]]]
-        ];
+          [SNew(SOverlay)
+           +SOverlay::Slot()[SNew(SBorder).BorderImage(White).BorderBackgroundColor(Tone(68,41,25)).Padding(0)]
+           +SOverlay::Slot().Padding(7,6,7,9)[SNew(SOverlay)
+              +SOverlay::Slot()[SNew(SMaterialFolio,Contrast,.64f).Visibility(EVisibility::HitTestInvisible)]
+              +SOverlay::Slot()[Pages]]]]]
+        +SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0,0,0,18)
+         [SNew(SBorder).BorderImage(White).BorderBackgroundColor(Tone(28,23,17).CopyWithNewOpacity(.92f)).Padding(12,7)
+           [Text(TEXT("ARROWS / D-PAD   Browse       ENTER / A   Select       ESC / B   Return"),11,FLinearColor::White,"Bold",45)]]
+    ];
 }
 void SWayfinderMenu::Compose()
 {
