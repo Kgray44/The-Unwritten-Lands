@@ -33,3 +33,25 @@ def offset(local_position,bottom,height,radius,source_branch_mask,wind_ratio,
     return (bend*source_wpo[0]+flex*direction[0]-flutter_normal*direction[1],
             bend*source_wpo[1]+flex*direction[1]+flutter_normal*direction[0],
             bend*source_wpo[2]+height*.0005*flutter*cos(phase))
+
+# Custom expression source code to be wired only onto an exact private clone
+# of author MF_SimpleWind after native graph and source mask inspection.
+# Every input is an engine material expression, never a guessed global uniform.
+SHADER_INPUTS=("AuthorWPO","LocalPosition","BoundsMin","BoundsMax","AuthorBranchMask","WindRatio","Direction","Clock","InstancePhase")
+SHADER=r"""
+float height=max(1.0,BoundsMax.z-BoundsMin.z);
+float radius=max(1.0,max(abs(BoundsMin.x),max(abs(BoundsMax.x),max(abs(BoundsMin.y),abs(BoundsMax.y)))));
+float2 localXY=LocalPosition.xy;
+float z=saturate((LocalPosition.z-BoundsMin.z)/height);
+float root=smoothstep(0.025,0.16,z);
+float bend=root*z*z;
+float crown=smoothstep(0.14,0.42,z)*smoothstep(0.08,0.35,length(localXY)/radius)*saturate(AuthorBranchMask);
+float energy=clamp(WindRatio,0.0,2.0)*0.5;
+float flutter=crown*sqrt(energy);
+float phase=6.283185307179586*(0.77*Clock+0.15*localXY.x/radius+0.19*localXY.y/radius+InstancePhase);
+float flex=height*0.0011*flutter*sin(phase);
+float normal=height*0.0008*flutter*sin(phase*1.37+0.7);
+float2 direction=Direction.xy*rsqrt(max(0.00000001,dot(Direction.xy,Direction.xy)));
+float3 fine=float3(flex*direction.x-normal*direction.y,flex*direction.y+normal*direction.x,height*0.0005*flutter*cos(phase));
+return WindRatio>0.0 ? bend*AuthorWPO+fine : float3(0,0,0);
+""".strip()
