@@ -201,7 +201,8 @@ bool Available()
 }
 bool Validate()
 {
-    if (!Available()) return false;
+    UE_LOG(LogTemp,Display,TEXT("LANTERN_VALIDATE_BEGIN aspen_trial=%d"),int32(AspenTrialRequested()));
+    if (!Available()) { UE_LOG(LogTemp,Warning,TEXT("LANTERN_VALIDATE_REJECT reason=missing_package_availability")); return false; }
     for (unsigned I=unsigned(Kind::Alder);I<=unsigned(Kind::Litter);++I)
     {
         const Kind Role=Kind(I);
@@ -210,20 +211,40 @@ bool Validate()
             if (Role==Kind::Spruce || Role==Kind::SpruceSapling)
             {
                 auto* Mesh=Asset<USkeletalMesh>(Path);
-                if (!Mesh || !Mesh->GetBounds().GetBox().IsValid) return false;
+                if (!Mesh || !Mesh->GetBounds().GetBox().IsValid)
+                {
+                    UE_LOG(LogTemp,Warning,TEXT("LANTERN_VALIDATE_REJECT reason=skinned_asset role=%u package=%s loaded=%d"),I,Path,int32(Mesh!=nullptr));
+                    return false;
+                }
             }
             else
             {
                 auto* Mesh=Asset<UStaticMesh>(Path);
-                if (!Mesh || !Mesh->GetBoundingBox().IsValid || !Mesh->GetMaterial(0)) return false;
+                if (!Mesh || !Mesh->GetBoundingBox().IsValid || !Mesh->GetMaterial(0))
+                {
+                    UE_LOG(LogTemp,Warning,TEXT("LANTERN_VALIDATE_REJECT reason=static_asset role=%u package=%s loaded=%d"),I,Path,int32(Mesh!=nullptr));
+                    return false;
+                }
                 for (int32 Slot=0;Slot<Mesh->GetStaticMaterials().Num();++Slot)
-                    if (!StaticSourceMaterial(Mesh->GetMaterial(Slot))) return false;
+                {
+                    auto* Original=Mesh->GetMaterial(Slot);
+                    if (!StaticSourceMaterial(Original))
+                    {
+                        UE_LOG(LogTemp,Warning,TEXT("LANTERN_VALIDATE_REJECT reason=material_mapping role=%u package=%s slot=%d original=%s"),I,Path,Slot,Original?*Original->GetPathName():TEXT("null"));
+                        return false;
+                    }
+                }
             }
         }
+        UE_LOG(LogTemp,Display,TEXT("LANTERN_VALIDATE_ROLE role=%u assets=%d"),I,Palette(Role).Num());
     }
     if (AspenTrialRequested())
         for (const auto Role:{Kind::Aspen,Kind::AspenSapling})
-            for (const TCHAR* Path:Palette(Role)) if (!Asset<USkeletalMesh>(Path)) return false;
+            for (const TCHAR* Path:Palette(Role))
+                if (!Asset<USkeletalMesh>(Path))
+                {
+                    UE_LOG(LogTemp,Warning,TEXT("LANTERN_VALIDATE_REJECT reason=aspen_load package=%s"),Path); return false;
+                }
 #if WITH_EDITOR
     // All required meshes must finish before replacing any stock artwork.
     FAssetCompilingManager::Get().FinishAllCompilation();
@@ -234,17 +255,27 @@ bool Validate()
             for (const TCHAR* Path:Palette(Role))
             {
                 const auto* Mesh=Asset<USkeletalMesh>(Path);
-                if (!Mesh || Mesh->IsCompiling() || !Mesh->GetBounds().GetBox().IsValid ||
-                    !Mesh->GetResourceForRendering() || !Mesh->GetResourceForRendering()->HasValidNaniteData() ||
-                    Mesh->GetMaterials().IsEmpty()) return false;
-                for (const auto& Mat:Mesh->GetMaterials()) if (!Mat.MaterialInterface) return false;
+                const bool bNanite=Mesh && Mesh->GetResourceForRendering() && Mesh->GetResourceForRendering()->HasValidNaniteData();
+                if (!Mesh || Mesh->IsCompiling() || !Mesh->GetBounds().GetBox().IsValid || !bNanite || Mesh->GetMaterials().IsEmpty())
+                {
+                    UE_LOG(LogTemp,Warning,TEXT("LANTERN_VALIDATE_REJECT reason=aspen_ready package=%s loaded=%d compiling=%d nanite=%d materials=%d"),Path,int32(Mesh!=nullptr),int32(Mesh && Mesh->IsCompiling()),int32(bNanite),Mesh?Mesh->GetMaterials().Num():0);
+                    return false;
+                }
+                for (const auto& Mat:Mesh->GetMaterials())
+                    if (!Mat.MaterialInterface)
+                    {
+                        UE_LOG(LogTemp,Warning,TEXT("LANTERN_VALIDATE_REJECT reason=aspen_material package=%s"),Path); return false;
+                    }
             }
         UE_LOG(LogTemp,Display,TEXT("LANTERN_ASPEN_TRIAL explicit=1 native_meshes=4"));
     }
-    return Asset<UMaterialInterface>(Paths::GroundVariant) && Asset<UMaterialInterface>(Paths::Floor) && Asset<UTexture>(Paths::Base) &&
+    const bool bReady=Asset<UMaterialInterface>(Paths::GroundVariant) && Asset<UMaterialInterface>(Paths::Floor) && Asset<UTexture>(Paths::Base) &&
         Asset<UTexture>(Paths::Normal) && Asset<UTexture>(Paths::Pack) &&
         Asset<UTexture>(Paths::CliffBase) && Asset<UTexture>(Paths::CliffNormal) && Asset<UTexture>(Paths::CliffPack) &&
         Asset<UMaterialParameterCollection>(Paths::FoliageCollection);
+    if (!bReady) { UE_LOG(LogTemp,Warning,TEXT("LANTERN_VALIDATE_REJECT reason=surface_dependencies")); }
+    else { UE_LOG(LogTemp,Display,TEXT("LANTERN_VALIDATE PASS aspen_trial=%d"),int32(AspenTrialRequested())); }
+    return bReady;
 }
 Kind ForName(const FString& Raw)
 {
