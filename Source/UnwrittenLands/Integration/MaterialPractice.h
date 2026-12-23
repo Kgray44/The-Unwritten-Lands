@@ -1,5 +1,6 @@
 #pragma once
 #include "../Artisan/IndividualRecipe.h"
+#include "../Quartermaster/HistoryCatalog.h"
 #include <memory>
 
 // Local bounded practice state for the temporary native test scene, not the
@@ -95,6 +96,14 @@ struct FMaterialPracticeState
         std::size_t I=0;while(I<Twigs.Count&&Twigs.Members[I].Ref.Item!=Selected)++I;
         I=I==Twigs.Count?0:(Direction<0?(I+Twigs.Count-1)%Twigs.Count:(I+1)%Twigs.Count);
         Selected=Twigs.Members[I].Ref.Item;
+    }
+    Quartermaster::CatalogPage HistoryCatalog(Quartermaster::CatalogQuery Query,bool Visible) const
+    {
+        using namespace Quartermaster;
+        if(!Visible){CatalogPage R;R.Status=HistoryStatus::Denied;return R;}
+        if(Count>Archive.size())return {};
+        const std::array<const MemberStack*,2> Stock{&Twigs,&Fiber};
+        return QueryHistoryCatalog(Twigs.World,{Archive.data(),Count},Stock,Query,true);
     }
     // Includes exactly the gathered members already consumed by this journal.
     // No inferred or anonymous stack count can produce a history row.

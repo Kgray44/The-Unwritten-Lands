@@ -151,6 +151,44 @@ void SWayfinderMenu::MaterialPractice()
     else Add(TEXT("Weave a basket from selected twig"),nullptr,FiberReady?TEXT("Choose an available twig"):TEXT("Choose two fibers or random pair"));
     if(FiberReady)Add(TEXT("Weave a basket from random twig"),[Craft]{Craft(true);},TEXT("Recorded seed"));
     else Add(TEXT("Weave a basket from random twig"),nullptr,TEXT("Choose two fibers or random pair"));
+    Add(MaterialCatalogOpen?TEXT("Hide material history catalog"):TEXT("Browse all material history"),[this]{MaterialCatalogOpen=!MaterialCatalogOpen;Show(Page,Focus);},
+        TEXT("Exact items, gathered origins and crafted outcomes"));
+    if(MaterialCatalogOpen){
+        const TCHAR* Types[]={TEXT("All material types"),TEXT("Twigs"),TEXT("Fibers"),TEXT("Baskets")};
+        const uint64 Materials[]={0,70,71,80};
+        const TCHAR* States[]={TEXT("All custody states"),TEXT("Available"),TEXT("Protected"),TEXT("Reserved"),TEXT("Historical (outside these stock views)")};
+        const auto Query=[this,Materials]{
+            Quartermaster::CatalogQuery Q;Q.Material=Materials[MaterialCatalogType];Q.State=static_cast<Quartermaster::CatalogState>(MaterialCatalogState);
+            Q.Source=MaterialCatalogSource;Q.Page=std::size_t(FMath::Max(0,MaterialCatalogPage));return Q;
+        };
+        Choice(TEXT("History material type"),[this](int32 D){MaterialCatalogType=(MaterialCatalogType+4+(D<0?-1:1))%4;MaterialCatalogPage=0;MaterialCatalogItem=MaterialCatalogEvent=0;Show(Page,Focus);},Types[MaterialCatalogType]);
+        Choice(TEXT("History custody filter"),[this](int32 D){MaterialCatalogState=(MaterialCatalogState+5+(D<0?-1:1))%5;MaterialCatalogPage=0;MaterialCatalogItem=MaterialCatalogEvent=0;Show(Page,Focus);},States[MaterialCatalogState]);
+        if(MaterialCatalogSource)Add(TEXT("Clear natural source filter"),[this]{MaterialCatalogSource=0;MaterialCatalogPage=0;MaterialCatalogItem=MaterialCatalogEvent=0;Show(Page,Focus);},FString::Printf(TEXT("Source #%llu"),MaterialCatalogSource));
+        const auto Catalog=Trial.HistoryCatalog(Query(),true);
+        if(Catalog.Status!=Quartermaster::HistoryStatus::Complete)Add(TEXT("History catalog unavailable"),nullptr,TEXT("Incomplete, invalid or inaccessible records are never inferred."));
+        else{
+            MaterialCatalogPage=int32(Catalog.Page);
+            Add(TEXT("Matching exact records"),nullptr,FString::Printf(TEXT("%d records"),int32(Catalog.Total)));
+            if(Catalog.Pages)Choice(TEXT("History catalog page"),[this,Query](int32 D){const auto Current=Session->MaterialPracticeState->HistoryCatalog(Query(),true);
+                if(Current.Pages)MaterialCatalogPage=(int32(Current.Page)+int32(Current.Pages)+(D<0?-1:1))%int32(Current.Pages);
+                MaterialCatalogItem=MaterialCatalogEvent=0;Show(Page,Focus);},FString::Printf(TEXT("%d of %d"),int32(Catalog.Page+1),int32(Catalog.Pages)));
+            for(const auto& Row:Catalog.Rows){
+                const auto& H=Row.Event;const auto Kind=H.Material==70?TEXT("Twig"):H.Material==71?TEXT("Fiber"):H.Material==80?TEXT("Basket"):TEXT("Material");
+                const FString Label=FString::Printf(TEXT("History: %s #%llu"),Kind,H.Item);
+                const FString Info=FString::Printf(TEXT("%s | event #%llu | %d gathered origins"),States[static_cast<unsigned>(Row.State)],H.History,int32(Row.Origins.size()));
+                Add(Label,[this,Item=H.Item,Event=H.History]{MaterialCatalogItem=Item;MaterialCatalogEvent=Event;Show(Page,Focus);},Info);
+                if(MaterialCatalogItem==H.Item&&MaterialCatalogEvent==H.History){
+                    for(const auto& Origin:Row.Origins){
+                        Add(TEXT("Exact origin record"),nullptr,FString::Printf(TEXT("Item #%llu | event #%llu | source #%llu | place #%llu"),Origin.Item,Origin.History,Origin.NaturalSource,Origin.Place));
+                        const FString Mass=(Origin.Facts.Known&Quartermaster::KnownMass)?FString::Printf(TEXT("%llu g"),Origin.Facts.MassGrams):TEXT("unknown mass");
+                        const FString Length=(Origin.Facts.Known&Quartermaster::KnownLength)?FString::Printf(TEXT("%llu mm"),Origin.Facts.LengthMm):TEXT("unknown length");
+                        Add(TEXT("Measurements at gathering"),nullptr,Mass+TEXT(" | ")+Length);
+                        Add(FString::Printf(TEXT("Find all records from source #%llu"),Origin.NaturalSource),[this,Source=Origin.NaturalSource]{MaterialCatalogSource=Source;MaterialCatalogType=MaterialCatalogState=MaterialCatalogPage=0;MaterialCatalogItem=MaterialCatalogEvent=0;Show(Page,Focus);});
+                    }
+                }
+            }
+        }
+    }
     const auto Consumed=Trial.ConsumedOrigins();
     if(!Consumed.empty()){
         Add(MaterialTraceOpen?TEXT("Hide used material history"):TEXT("Follow used material history"),[this]{MaterialTraceOpen=!MaterialTraceOpen;Show(Page,Focus);},FString::Printf(TEXT("%d individual materials"),int32(Consumed.size())));
@@ -169,6 +207,7 @@ void SWayfinderMenu::MaterialPractice()
                 const auto& Origin=Trace.Events.front();
                 Add(TEXT("Original gathered material"),nullptr,FString::Printf(TEXT("#%llu | source #%llu | place #%llu"),Origin.Item,Origin.NaturalSource,Origin.Place));
                 if(Origin.Facts.Known&Quartermaster::KnownLength)Add(TEXT("Original length"),nullptr,FString::Printf(TEXT("%llu mm"),Origin.Facts.LengthMm));
+                Add(FString::Printf(TEXT("Find all records from source #%llu"),Origin.NaturalSource),[this,Source=Origin.NaturalSource]{MaterialCatalogOpen=true;MaterialCatalogSource=Source;MaterialCatalogType=MaterialCatalogState=MaterialCatalogPage=0;MaterialCatalogItem=MaterialCatalogEvent=0;Show(Page,Focus);},TEXT("Includes exact gathered record and descendant craft"));
                 for(std::size_t I=1;I<Trace.Events.size();++I){
                     const auto& H=Trace.Events[I];
                     if(H.Kind==Quartermaster::HistoryKind::Crafted&&H.Material==80){

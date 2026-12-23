@@ -361,6 +361,18 @@ bool AWayfinderHUD::ProbeFollowMaterialHistory()
     const int32 Basket=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("Used in basket #800")&&bool(R.Execute);});
     if(!Source||Basket==INDEX_NONE)return false;
     Menu->Choose(Basket);
+    const int32 Filter=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("Find all records from source #4003")&&bool(R.Execute);});
+    if(Filter==INDEX_NONE)return false;
+    Menu->Choose(Filter);
+    if(!Menu->Rows.ContainsByPredicate([](const FFieldRow& R){return R.Label==TEXT("Matching exact records")&&R.Value==TEXT("2 records");})||
+       !Menu->Rows.ContainsByPredicate([](const FFieldRow& R){return R.Label==TEXT("History: Twig #103");}))return false;
+    const int32 Product=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("History: Basket #800")&&bool(R.Execute);});
+    if(Product==INDEX_NONE)return false;Menu->Choose(Product);
+    int32 Origins=0;for(const auto& R:Menu->Rows)if(R.Label==TEXT("Exact origin record"))++Origins;
+    if(Origins!=3)return false;
+    UE_LOG(LogTemp,Display,TEXT("MATERIAL_CATALOG_NATIVE PASS actual source filter #4003 shows twig #103 and basket #800 with three exact origins"));
+    const int32 Hide=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("Hide material history catalog")&&bool(R.Execute);});
+    if(Hide==INDEX_NONE)return false;Menu->Choose(Hide);
     return ProbeVerifyMaterialBasket();
 }
 bool AWayfinderHUD::ProbeDisplayMaterialBasket()
