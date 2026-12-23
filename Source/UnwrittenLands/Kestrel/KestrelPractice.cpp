@@ -402,8 +402,9 @@ bool UKestrelPractice::ProbeAirComparison(int32 Arm,double WeatherEpoch)
 {
     FString Mode,UserDir;const auto* Args=FCommandLine::Get();
     if(!Ready()||!FApp::IsUnattended()||!FParse::Param(Args,TEXT("GenesisPackageSmoke"))||!FParse::Param(Args,TEXT("RenderOffscreen"))||
-       !FParse::Value(Args,TEXT("GenesisKestrelProbe="),Mode)||(Mode!=TEXT("LivingSoar")&&Mode!=TEXT("LivingThermal"))||!FParse::Value(Args,TEXT("UserDir="),UserDir)||
-       !FPaths::GetCleanFilename(UserDir).StartsWith(TEXT("WayfinderTest-Kestrel-"))||Arm<0||Arm>6||!FMath::IsFinite(WeatherEpoch))return false;
+       !FParse::Value(Args,TEXT("GenesisKestrelProbe="),Mode)||(Mode!=TEXT("LivingSoar")&&Mode!=TEXT("LivingThermal")&&Mode!=TEXT("LivingCalm"))||!FParse::Value(Args,TEXT("UserDir="),UserDir)||
+       !FPaths::GetCleanFilename(UserDir).StartsWith(TEXT("WayfinderTest-Kestrel-"))||Arm<0||Arm>7||!FMath::IsFinite(WeatherEpoch))return false;
+    if((Mode==TEXT("LivingSoar")&&Arm>3)||(Mode==TEXT("LivingThermal")&&(Arm<4||Arm>6))||(Mode==TEXT("LivingCalm")&&Arm!=7))return false;
     AirComparisonArm=Arm;AirComparisonEpoch=WeatherEpoch;AirComparisonStart=GetWorld()->GetTimeSeconds();return true;
 }
 #endif
@@ -457,7 +458,8 @@ void UKestrelPractice::TickComponent(float Dt,ELevelTick Tick,FActorComponentTic
         AirFacts.ServerSeconds=AirComparisonEpoch+GetWorld()->GetTimeSeconds()-AirComparisonStart;
         AirFacts.Wind=Island->WindAt(AirFacts.ServerSeconds)*((AirComparisonArm==2||AirComparisonArm==3)?-1.:1.);
         AirFacts.Gust=Island->GustAt(Walker->GetActorLocation(),AirFacts.ServerSeconds);
-        AirFacts.Climate.Elevation=AirComparisonArm>=5?90.f:-10.f;
+        AirFacts.Climate.Elevation=(AirComparisonArm==5||AirComparisonArm==6)?90.f:-10.f;
+        if(AirComparisonArm==7){AirFacts.Wind=FVector2D::ZeroVector;AirFacts.Gust=0.;}
         if(AirComparisonArm>=4){AirFacts.Climate.CloudCover=-1.f;AirFacts.Rain=0.;AirFacts.Wetness=0.;}
     }
 #endif
