@@ -54,6 +54,7 @@ static_assert(Verdant::Ecoregions::Regional::Revision==1);
 #endif
 #include "Underbrush.h"
 #include "../Verdant/LanternPalette.h"
+#include "../Verdant/LanternReady.h"
 #include "WoodlandWalk.h"
 #include "BranchFloor.h"
 
@@ -287,7 +288,8 @@ struct FWindwardStand
             UE_LOG(LogTemp,Display,TEXT("VERDANT_LEDGE material=%s"),*GetNameSafe(Stone->Parent.Get()));
     }
     bool Swapped=false, Validated=false, ReviewReefs=false, WithScarp=true;
-    int WaitFrames=0;
+    int WaitFrames=0, LanternReadyFrames=0;
+    double LanternReadySince=0.;
     TMap<FIntPoint,TArray<int>> Reaches;
     double NextWeather=0.,WorkMs=0.,PeakMs=0.,SubmitMs=0.;
 
@@ -1692,8 +1694,32 @@ struct FWindwardStand
                 WorkMs+=PendingMs;
                 SubmitMs+=PendingMs;
                 PeakMs=FMath::Max(PeakMs,PendingMs);
+                if(Owner->LanternComparison && Phase==DetailPass)
+                {
+                    const double Now=FPlatformTime::Seconds();
+                    if(!LanternReadyFrames)LanternReadySince=Now;
+                    ++LanternReadyFrames;
+                    int32 Invalid=0,Hidden=0,Async=0,Tree=0,PSO=0;
+                    const Batch* FirstPending=nullptr;
+                    for(const auto& Ref:Batches)
+                    {
+                        const auto* B=Ref.Get();
+                        if(!B || !B->IsRegistered()){++Invalid;continue;}
+                        const bool IsHidden=!B->IsVisible() || B->bHiddenInGame;
+                        const bool IsAsync=B->IsAsyncBuilding(),TreePending=!B->IsTreeFullyBuilt(),PSOPending=B->IsPSOPrecaching();
+                        Hidden+=int32(IsHidden);Async+=int32(IsAsync);Tree+=int32(TreePending);PSO+=int32(PSOPending);
+                        if(!FirstPending && (IsHidden||IsAsync||TreePending||PSOPending))FirstPending=B;
+                    }
+                    const double Elapsed=Now-LanternReadySince;
+                    const bool Wait=Verdant::Lantern::FinalReadiness::Continue(!Batches.IsEmpty() && Invalid==0 && Hidden==0,LanternReadyFrames,Elapsed);
+                    if(LanternReadyFrames==1 || LanternReadyFrames%120==0 || !Wait)
+                        UE_LOG(LogTemp,Display,TEXT("LANTERN_FINAL_READINESS frames=%d wall=%.3f invalid=%d hidden=%d async=%d tree=%d pso=%d first=%s wait=%d"),LanternReadyFrames,Elapsed,Invalid,Hidden,Async,Tree,PSO,*GetNameSafe(FirstPending?FirstPending->GetStaticMesh().Get():nullptr),int32(Wait));
+                    return Wait;
+                }
                 return ++WaitFrames<300;
             }
+            if(Owner->LanternComparison && Phase==DetailPass && LanternReadyFrames)
+                UE_LOG(LogTemp,Display,TEXT("LANTERN_FINAL_READINESS PASS frames=%d wall=%.3f"),LanternReadyFrames,FPlatformTime::Seconds()-LanternReadySince);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             // The northern face and southern shelf each create a mesh section.
             // Retain the same exclusion indices but never register both in one
