@@ -101,7 +101,7 @@ def inspect(control,twin):
 
     assert 'LANTERN_FLOOR scan=wjvpaff cliff=xibjbg3' in t and 'LANTERN_FLOOR' not in c
     assert 'LANTERN_DRAW' in t and 'LANTERN_DRAW' not in c
-    assert not re.search(r'Fatal error|Ensure condition failed|LANTERN_FLOOR missing|LANTERN_ROUTE command=\S+ ok=0|: Error:',full)
+    assert not re.search(r'Fatal error|Ensure condition failed|LANTERN_FLOOR missing|LANTERN_ROUTE command=\S+ ok=0|: Error:|missing usage flag|Default Material will be used in game',full)
     assert not re.search(r'LANTERN_ROUTE command=\S+ ok=0',c)
     for cmd in ('LanternOpen','LanternReturn','LanternLeave'):
         assert f'LANTERN_ROUTE command={cmd} ok=1' in full,cmd
@@ -142,8 +142,23 @@ def inspect(control,twin):
             elif not canonical and role.startswith('form'):
                 result[(role,int(x),int(y))]+=int(count)
         return result
-    expected=regions(c,True); original=regions(t,True); actual=regions(t,False); again=regions(reentry,True); again_art=regions(reentry,False)
+    # Each actual normal menu action occurs BEFORE that world's generation.
+    # Windward creates its own 3,000 stock rocks; retain and verify those in
+    # all three visits rather than wrongly require converting another world.
+    control_entry='LANTERN_ROUTE command=LanternControl ok=1'
+    twin_entry='LANTERN_ROUTE command=LanternTwin ok=1'
+    assert c.count(control_entry)==1 and t.count(twin_entry)==1 and reentry.count(twin_entry)==1
+    cw,cv=c.split(control_entry,1); tw,tv=t.split(twin_entry,1); rw,rv=reentry.split(twin_entry,1)
+    windward=regions(cw,True)
+    assert windward==regions(tw,True)==regions(rw,True),('ordinary Windward region mismatch',windward)
+    assert sum(windward.values())==3000 and len(windward)==44 and all(k[0]=='form0' for k in windward),windward
+    assert not regions(cw,False) and not regions(tw,False) and not regions(rw,False),'Comparison art outside comparison destination'
+    expected=regions(cv,True); original=regions(tv,True); actual=regions(tv,False); again=regions(rv,True); again_art=regions(rv,False)
     assert expected and expected==original==actual==again==again_art,(expected-original, original-actual, expected-again, again-again_art)
+    wildwood_rocks={key:count for key,count in actual.items() if key[0]=='form0'}
+    assert sum(wildwood_rocks.values())==1910 and len(wildwood_rocks)==37,wildwood_rocks
+    evidence['windward_unchanged_rocks']={'count':sum(windward.values()),'cells':len(windward)}
+    evidence['wildwood_replaced_rocks']={'count':sum(wildwood_rocks.values()),'cells':len(wildwood_rocks)}
     evidence['exact_physical_art_region_cells']=len(actual)
     draws=Counter(); tiles=defaultdict(Counter); gaps=Counter(); legacy=Counter()
     for form,path,count in re.findall(r'LANTERN_DRAW form=(\d+) mesh=(\S+) count=(\d+)',t):draws[(form,path)]+=int(count)
