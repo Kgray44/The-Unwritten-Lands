@@ -21,6 +21,8 @@ class PrivateLanternTests(unittest.TestCase):
             row={"package":name,"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest()}
             if name in L.RUNTIME_SPRUCE:
                 row.update(derived=True,derivation="Strip editor-only ProceduralVegetationLink only",source_sha256="0"*64,source_bytes=1)
+            if name in L.SPRUCE_INSTANCES or name.startswith(L.MATERIAL_ROOT):
+                row.update(derived=True,source_sha256="1"*64,source_bytes=1)
             rows.append(row)
         self.receipt=self.stage/"Saved/LanternPrivate/receipt.json";self.receipt.parent.mkdir(parents=True)
         self.rows=rows;self.write(rows)
@@ -29,6 +31,7 @@ class PrivateLanternTests(unittest.TestCase):
     def write(self,rows,**overrides):
         data={"files":rows,"bytes":sum(x["bytes"] for x in rows),
               "runtime_mesh_derivation":{"metadata_removed":"ProceduralVegetationLink","audited_assets":8,"retained_dynamic_wind":4,"authoring_graph_referencers":[],"editor_plugin_referencers":[]},
+              "runtime_material_derivation":{"source_master":L.SPRUCE_MASTER_SOURCE,"runtime_master":L.SPRUCE_MASTER_RUNTIME,"copied_assets":1,"reparented_instances":2,"remaining_editor_dependencies":[]},
               "excluded_editor_packages":[{"package":L.EDITOR_GRAPH,"sha256":"1"*64,"bytes":1,"reason":"Editor graph; private backup"}]}
         data.update(overrides)
         self.receipt.write_text(json.dumps(data),encoding="utf-8")
@@ -66,6 +69,9 @@ class PrivateLanternTests(unittest.TestCase):
             {"runtime_mesh_derivation":{**raw["runtime_mesh_derivation"],"authoring_graph_referencers":["/Game/Unexpected"]}},
             {"runtime_mesh_derivation":{**raw["runtime_mesh_derivation"],"editor_plugin_referencers":["/ProceduralVegetationEditor/Samples"]}},
             {"excluded_editor_packages":[]},
+            {"runtime_material_derivation":None},
+            {"runtime_material_derivation":{**raw["runtime_material_derivation"],"remaining_editor_dependencies":["/ProceduralVegetationEditor/Sample"]}},
+            {"runtime_material_derivation":{**raw["runtime_material_derivation"],"copied_assets":99}},
         ):
             self.write(self.rows,**overrides)
             with self.assertRaises(ValueError):L.manifest(self.receipt)
