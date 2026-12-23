@@ -515,7 +515,7 @@ public:
     bool LanternComparison = false;
     bool LanternVisualFailed = false;
     bool ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Stock,unsigned TreeForm=0);
-    UInstancedSkinnedMeshComponent* LanternYoungBatch(UHierarchicalInstancedStaticMeshComponent& Stock,uint64 Key);
+    UPrimitiveComponent* LanternYoungBatch(UHierarchicalInstancedStaticMeshComponent& Stock,uint64 Key,bool Conifer=true);
     bool Ready = false;
     uint32 Digest = 0;
     static uint32 RecipeDigest(const FIslandRecipe& Data);

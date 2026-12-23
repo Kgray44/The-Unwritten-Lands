@@ -430,7 +430,7 @@ struct FLayer
     }
     TArray<FTransform> Poses[Slots];
     TWeakObjectPtr<Batch> Pending[Slots];
-    TWeakObjectPtr<UInstancedSkinnedMeshComponent> PendingSkin[Slots];
+    TWeakObjectPtr<UPrimitiveComponent> PendingSkin[Slots];
     TWeakObjectPtr<UMaterialInstanceDynamic> Rigid;
     uint64 Token=0,Hash=14695981039346656037ull;
     int PriorKind=0,PriorSlot=0,Check=0,Upload=0,Total=0,Waiting=0;
