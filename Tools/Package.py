@@ -589,6 +589,48 @@ def retire_editor_compile_failure(job,error):
     return True
 
 
+def retire_unstaged_cook_failure(job,error):
+    """Release only a terminal UAT cook failure with an entirely unstaged slot.
+
+    Worker lock is already owned. A partially staged build, any unresolved
+    cleanup, active player, unknown failure, or altered receipt stays preserved.
+    """
+    seq=job["id"];key=f"{seq:03}";slot=SLOTS/str(seq)
+    expected=LOG/(key+"-UAT.log")
+    if not D_ONLY or error.code!=25 or error.log!=expected:return False
+    try:
+        data=expected.read_text(encoding="utf8",errors="replace")
+    except OSError:
+        return False
+    if not ("LogCook: Error:" in data and "Cook failed." in data
+            and "AutomationTool exiting with ExitCode=25 (Error_UnknownCookFailure)" in data
+            and "BUILD FAILED" in data):return False
+    preflight()
+    with lock("registry"):
+        try:
+            for path in (ROOT,SLOTS,LOG,slot,slot/"receipt.json",ACTIVE,expected):
+                Retention.regular(path)
+            if (type(seq) is not int or seq<=load(LATEST)["id"] or
+                slot.resolve()!=ROOT.resolve()/"Slots"/str(seq) or
+                load(ACTIVE)!=job or load(slot/"receipt.json")!=job or
+                load(LOG/(key+"-request.json"))!=job or
+                {p.name for p in slot.iterdir()}!={"receipt.json"} or
+                (ROOT/"lantern-private-installed.json").exists() or
+                any((LOG/(key+suffix)).exists() for suffix in
+                    ("-verified.json","-files.json","-failed.json","-result.json")) or
+                playing() or list(ROOT.glob("lease-*"))):
+                return False
+        except (OSError,ValueError,KeyError,TypeError,RuntimeError):
+            return False
+        write(LOG/(key+"-files.json"),Retention.manifest(slot))
+        write(LOG/(key+"-result.json"),{"result":"Terminal unstaged native cook failure","exit":error.code,"log":expected.name})
+        Retention.release(ROOT,seq,playing,failed=True)
+        Retention.release(ROOT,seq,playing,failed=True,dry_run=False)
+        os.replace(ACTIVE,LOG/(key+"-failed.json"))
+    print("Native cook failure, unstaged candidate retired",key,flush=True)
+    return True
+
+
 def worker(resume=False, *, interrupted_editor=None):
     if interrupted_editor is not None and not resume:
         raise ValueError("Editor recovery requires the active job")
@@ -664,13 +706,17 @@ def worker(resume=False, *, interrupted_editor=None):
 def cook(job, *, serial=False):
     import LanternPrivate
     try:
-        if job.get("lantern_private"):
-            LanternPrivate.ensure(ROOT,SRC,job["lantern_private"])
-            LanternPrivate.configure_renderer(job,SRC)
-        return _cook(job,serial=serial)
-    finally:
-        if job.get("lantern_private"):
-            LanternPrivate.cleanup(ROOT,SRC)
+        try:
+            if job.get("lantern_private"):
+                LanternPrivate.ensure(ROOT,SRC,job["lantern_private"])
+                LanternPrivate.configure_renderer(job,SRC)
+            return _cook(job,serial=serial)
+        finally:
+            if job.get("lantern_private"):
+                LanternPrivate.cleanup(ROOT,SRC)
+    except PhaseFailed as error:
+        retire_unstaged_cook_failure(job,error)
+        raise
 
 
 def _cook(job, *, serial=False):

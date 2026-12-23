@@ -54,4 +54,31 @@ class EditorFailure(unittest.TestCase):
         self.assertFalse(self.attempt())
         self.assertTrue(self.active.exists() and self.slot.exists())
 
+class CookFailure(EditorFailure):
+    def setUp(self):
+        super().setUp()
+        self.log=self.logdir/"011-UAT.log"
+        self.log.write_text("LogCook: Error: missing runtime dependency\nCook failed.\nAutomationTool exiting with ExitCode=25 (Error_UnknownCookFailure)\nBUILD FAILED\n")
+    def attempt(self,code=25,log=None):
+        return P.retire_unstaged_cook_failure(self.job,P.PhaseFailed(log or self.log,code))
+    def test_terminal_known_failure_retires_only_owned_unstaged_slot(self):
+        self.assertTrue(self.attempt())
+        self.assertFalse(self.active.exists())
+        self.assertFalse(self.slot.exists())
+        self.assertEqual(P.load(self.latest),{"id":10})
+        self.assertEqual(P.load(self.logdir/"011-failed.json"),self.job)
+        self.assertTrue(self.log.exists())
+        self.assertIn("cook",P.load(self.logdir/"011-result.json")["result"])
+    def test_interrupted_or_unknown_error_preserves_reservation(self):
+        self.assertFalse(self.attempt(1))
+        self.log.write_text("LogCook: Error: missing runtime dependency")
+        self.assertFalse(self.attempt())
+        self.assertTrue(self.active.exists() and self.slot.exists())
+    def test_private_stage_or_verified_evidence_preserved(self):
+        marker=self.root/"lantern-private-installed.json";marker.write_text("keep")
+        self.assertFalse(self.attempt());marker.unlink()
+        (self.logdir/"011-verified.json").write_text("{}")
+        self.assertFalse(self.attempt())
+        self.assertTrue(self.active.exists() and self.slot.exists())
+
 if __name__=="__main__": unittest.main()
