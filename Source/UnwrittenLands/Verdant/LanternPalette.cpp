@@ -340,7 +340,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
     TMap<UObject*,TArray<uint64>> ParentLists;
     TSet<UObject*> TallMeshes;
     int32 TallCount=0,NativeCount=0; double TallTotal=0.,TallMax=0.,NativeMin=1.e30,NativeMax=0.,NativeTotal=0.;
-    TMap<UStaticMesh*,TArray<FTransform>> RootLists,FernLists,PebbleLists;
+    TMap<UStaticMesh*,TArray<FTransform>> RootLists,FernLists,PebbleLists,BranchLists;
     for (int I=0;I<Stock.GetInstanceCount();++I)
     {
         FTransform Original;
@@ -503,6 +503,44 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
                 }
             }
         }
+        // Actual fallen dead branches cluster under sheltered tree crowns.
+        // Their authored library geometry is intact and laid across the
+        // tangent plane at a physically traced station. Extra décor never
+        // consumes the canonical litter placement or gameplay RNG.
+        if (Tree && ArtRole!=Kind::Sapling && ValleyWorld && Surface)
+        {
+            const uint64 BranchSeed=StemIds[I]^0xf5db733872e5ull;
+            const auto Habitat=ValleyWorld->At(P.X*.01,P.Y*.01);
+            if (Habitat && Rules::Unit(BranchSeed)<Rules::BranchChance(Habitat->Moisture,Habitat->Exposure,Habitat->SlopeRad,Habitat->ChannelM,Habitat->WaterM))
+            {
+                const auto Frame=Land->GetComponentTransform();
+                const double Heading=6.283185307179586*Rules::Unit(BranchSeed^0x52ull);
+                for (unsigned J=0;J<Rules::BranchPatchSize(BranchSeed^0x53ull);++J)
+                {
+                    const uint64 Patch=Rules::Mix(BranchSeed+J*0x9e3779b97f4a7c15ull);
+                    const double Angle=Heading+(Rules::Unit(Patch)-.5)*1.1;
+                    const double Radius=85.+190.*Rules::Unit(Patch^0x54ull);
+                    const FVector Candidate=P+FVector(FMath::Cos(Angle)*Radius,FMath::Sin(Angle)*Radius,0.);
+                    const auto Local=ValleyWorld->At(Candidate.X*.01,Candidate.Y*.01);
+                    if (!Local || Rules::BranchChance(Local->Moisture,Local->Exposure,Local->SlopeRad,Local->ChannelM,Local->WaterM)<=0.) continue;
+                    const FVector World=Frame.TransformPosition(Candidate);
+                    FHitResult Hit;
+                    if (!Surface->LineTraceComponent(Hit,World+FVector(0,0,450.),World-FVector(0,0,450.),FCollisionQueryParams::DefaultQueryParam) || Hit.ImpactNormal.Z<.92) continue;
+                    auto* Branch=Static(Kind::Twig,Patch^0x55ull);
+                    if (!Branch || !Branch->GetBoundingBox().IsValid) return false;
+                    const auto Bounds=Branch->GetBoundingBox();
+                    const FVector N=Frame.InverseTransformVectorNoScale(Hit.ImpactNormal).GetSafeNormal();
+                    const double Spin=6.283185307179586*Rules::Unit(Patch^0x56ull);
+                    const auto GroundQuat=FRotationMatrix::MakeFromZX(N,FVector(FMath::Cos(Spin),FMath::Sin(Spin),0.)).ToQuat();
+                    const auto BranchQuat=GroundQuat*FQuat(FVector::RightVector,PI*.5);
+                    const double Scale=.82+.36*Rules::Unit(Patch^0x57ull);
+                    const FVector Heel(Bounds.Max.X,Bounds.GetCenter().Y,Bounds.GetCenter().Z);
+                    FTransform BranchPose(BranchQuat,Frame.InverseTransformPosition(Hit.ImpactPoint),FVector(Scale));
+                    BranchPose.AddToTranslation(-BranchPose.TransformVector(Heel));
+                    if (BranchPose.IsValid()) BranchLists.FindOrAdd(Branch).Add(BranchPose);
+                }
+            }
+        }
         // Actual scanned exposed roots, sampled throughout the entire admitted
         // stand only where the fitted earth is sufficiently level. Decorative
         // additions never enter the physical masks, ecology or gameplay RNG.
@@ -642,6 +680,19 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
         if (!Batch->IsRegistered() || Batch->GetInstanceCount()!=Entry.Value.Num()) return false;
         UE_LOG(LogTemp,Display,TEXT("LANTERN_PEBBLE_PATCH mesh=%s count=%d"),*Entry.Key->GetPathName(),Entry.Value.Num());
         Record(TEXT("rock_pebble_patch"),Entry.Key->GetPathName(),Entry.Value);
+    }
+    for (const auto& Entry:BranchLists)
+    {
+        auto* Batch=NewObject<UHierarchicalInstancedStaticMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
+        Generated.Add(Batch); Batch->ComponentTags.Add(TEXT("LanternVisual")); Batch->SetupAttachment(Land); Batch->SetStaticMesh(Entry.Key);
+        Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision); Batch->SetCanEverAffectNavigation(false);
+        Batch->SetGenerateOverlapEvents(false); Batch->SetCastShadow(true); Batch->SetEvaluateWorldPositionOffset(false);
+        Batch->SetCullDistances(1700,2600);
+        Batch->AddInstances(Entry.Value,false,false,false); Batch->RegisterComponent();
+        if (!Batch->IsRegistered() || Batch->GetInstanceCount()!=Entry.Value.Num()) return false;
+        Batch->ComponentTags.Add(TEXT("GroundContactLitter")); Batch->ComponentTags.Add(TEXT("GroundContactCode408"));
+        UE_LOG(LogTemp,Display,TEXT("LANTERN_BRANCH_PATCH mesh=%s count=%d"),*Entry.Key->GetPathName(),Entry.Value.Num());
+        Record(TEXT("forest_branch_patch"),Entry.Key->GetPathName(),Entry.Value);
     }
     Stock.SetHiddenInGame(true); Stock.SetVisibleInRayTracing(false); Stock.SetCastShadow(false);
     return true;

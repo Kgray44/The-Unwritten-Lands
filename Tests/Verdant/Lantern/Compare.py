@@ -239,6 +239,21 @@ def inspect(control,twin):
     ta,tcells=twigs(tv);ra,rcells=twigs(rv)
     assert ta==ra and tcells==rcells and 'LANTERN_UNDERWOOD role=Litter_StormStick' not in c
     evidence['scanned_storm_sticks']={'asset':ta,'observed_total':851,'regions':len(tcells),'fracture_policy':'Source scan shifts as whole; stock ForkedTwig remains genuine fracture-qualified.'}
+    def branch_patches(log):
+        variants=Counter();cells=Counter()
+        allowed={'Branch_Norway_Spruce_Dead_02','Branch_Norway_Spruce_Dead_03','Branch_Norway_Spruce_Hanging_Dead_01','Branch_Norway_Spruce_Hanging_Dead_02'}
+        for path,n in re.findall(r'LANTERN_BRANCH_PATCH mesh=(\S+) count=(\d+)',log):
+            assert path.startswith('/Game/Megaplant_Library/Tree_Norway_Spruce/Instances/')
+            assert path.split('/')[-1].split('.')[0] in allowed
+            variants[path]+=int(n)
+        for path,x,y,n in re.findall(r'LANTERN_REGION role=forest_branch_patch asset=(\S+) cell=(-?\d+),(-?\d+) count=(\d+)',log):
+            cells[(path,int(x),int(y))]+=int(n)
+        assert len(variants)==4 and sum(variants.values())>=200 and len({(x,y) for _,x,y in cells})>=16,(variants,cells)
+        assert variants==Counter({path:sum(n for (p,_,_),n in cells.items() if p==path) for path in variants})
+        return variants,cells
+    bp,bc=branch_patches(tv);br,brc=branch_patches(rv)
+    assert bp==br and bc==brc and 'LANTERN_BRANCH_PATCH' not in c
+    evidence['scanned_branch_patch_art']={'variants':dict(bp),'observed_total':sum(bp.values()),'regions':len({(x,y) for _,x,y in bc})}
     evidence['required_coverage']='Mature tree, real surface, region registration and legacy gap report; gap count is not zero unless measured.'
     evidence['status']='GEOGRAPHY/PLACEMENT PARITY PASS; visual/collision/performance require separate review'
     return evidence

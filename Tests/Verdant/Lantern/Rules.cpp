@@ -25,6 +25,9 @@ static_assert(PebbleChance(.8,.6,10.,10.)==0. && PebbleChance(.8,.3,1.,10.)==0. 
 static_assert(PebblePatchSize(22)>=2 && PebblePatchSize(22)<=5);
 static_assert(PebbleDiameterCm(22)>=5. && PebbleDiameterCm(22)<=15.);
 static_assert(TwigFitScale(44.,.5,22.)==1. && TwigFitScale(44.,.5,0.)==0.);
+static_assert(BranchChance(.8,.1,.2,10.,10.)>BranchChance(.8,.9,.2,10.,10.));
+static_assert(BranchChance(.8,.1,.5,10.,10.)==0. && BranchChance(.8,.1,.2,1.,10.)==0.);
+static_assert(BranchPatchSize(42)>=1 && BranchPatchSize(42)<=3);
 int main() {
     std::array<unsigned,9> variants{};
     // Exercise full synthetic +/-512m footprint, no dependency on traversal order.

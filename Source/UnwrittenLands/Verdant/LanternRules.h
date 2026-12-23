@@ -34,6 +34,12 @@ constexpr double PebbleChance(double Bedrock,double Slope,double Channel,double 
 }
 constexpr unsigned PebblePatchSize(std::uint64_t Key) { return 2u+unsigned(Mix(Key)%4ull); }
 constexpr double PebbleDiameterCm(std::uint64_t Key) { return 5.+10.*Unit(Key); }
+constexpr double BranchChance(double Moisture,double Exposure,double Slope,double Channel,double Water)
+{
+    if (Slope>.42 || Channel<2. || Water<2.) return 0.;
+    return std::clamp(.025+.12*(1.-Exposure)*(.6+.4*Moisture),0.,.145);
+}
+constexpr unsigned BranchPatchSize(std::uint64_t Key) { return 1u+unsigned(Mix(Key)%3ull); }
 constexpr double TwigFitScale(double StockLength,double InstanceScale,double ScanLength)
 { return StockLength>0. && InstanceScale>0. && ScanLength>0. ? StockLength*InstanceScale/ScanLength : 0.; }
 constexpr bool RockAspect(double X,double Y,double Z)

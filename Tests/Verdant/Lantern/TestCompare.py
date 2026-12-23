@@ -30,7 +30,9 @@ PATCHES=''.join(f'LANTERN_FERN_PATCH mesh=/Game/Foundry/Scans/Fern/fern_{i} coun
 PEBBLES="LANTERN_PEBBLE_PATCH mesh=/Game/Foundry/Scans/Stone/rock count=144\n"+"".join(f"LANTERN_REGION role=rock_pebble_patch asset=/Game/Foundry/Scans/Stone/rock cell={i},0 count=12\n" for i in range(12))
 TWIGPATH="/Game/Megaplant_Library/Tree_Norway_Spruce/Instances/Branch_Norway_Spruce_Hanging_Dead_02.Branch_Norway_Spruce_Hanging_Dead_02"
 TWIGS=f"LANTERN_UNDERWOOD role=Litter_StormStick mesh={TWIGPATH} count=851\n"+"".join(f"LANTERN_REGION role=Litter_StormStick asset={TWIGPATH} cell={i},0 count={71 if i<11 else 70}\n" for i in range(12))
-ART=MEADOW_ART+PATCHES+PEBBLES+TWIGS+ROCK_REGIONS.replace('canonical_form0','form0').replace('/Game/UnwrittenLands/boulder','/Game/Foundry/Scans/Stone/rock')+'''LANTERN_STEM_VISUALS count=2
+BRANCHPATHS=["/Game/Megaplant_Library/Tree_Norway_Spruce/Instances/"+x+"."+x for x in ("Branch_Norway_Spruce_Dead_02","Branch_Norway_Spruce_Dead_03","Branch_Norway_Spruce_Hanging_Dead_01","Branch_Norway_Spruce_Hanging_Dead_02")]
+BRANCHES="".join(f"LANTERN_BRANCH_PATCH mesh={path} count=64\n"+"".join(f"LANTERN_REGION role=forest_branch_patch asset={path} cell={i},{j} count=16\n" for j in range(4)) for i,path in enumerate(BRANCHPATHS))
+ART=MEADOW_ART+PATCHES+PEBBLES+TWIGS+BRANCHES+ROCK_REGIONS.replace('canonical_form0','form0').replace('/Game/UnwrittenLands/boulder','/Game/Foundry/Scans/Stone/rock')+'''LANTERN_STEM_VISUALS count=2
 LANTERN_STEM_ATTEST members=2 skinned=1 rejected_wrong_form=2 rejected_wrong_root=2
 LANTERN_TREE_WITNESS kind=native asset=/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_A.Tree_Norway_Spruce_01_A root=0.000,0.000,0.000 ground=0.000 scale=1.00000 height_m=28.8454 provider=DynamicWindData
 LANTERN_TREE_WITNESS kind=giant asset=/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_A.Tree_Norway_Spruce_01_A root=1.000,0.000,0.000 ground=0.000 scale=1.12670 height_m=32.5000 provider=DynamicWindData
@@ -88,6 +90,9 @@ class ParserTests(unittest.TestCase):
                     self.twin.replace(TWIGS,'LANTERN_LEGACY underwood=Litter_StormStick count=851\n',1)):
             self.t.write_text(bad)
             with self.assertRaises(AssertionError):inspect(self.c,self.t)
+    def test_missing_branch_variants_rejected(self):
+        self.t.write_text(self.twin.replace(BRANCHES,'',1))
+        with self.assertRaises(AssertionError):inspect(self.c,self.t)
     def test_actual_material_fallback_rejected(self):
         self.t.write_text(self.twin.replace(ART,ART+'LogMaterial: Warning: Material /Game/Foundry/Scans/Grass missing usage flag InstancedStaticMeshes! Default Material will be used in game.\n'))
         with self.assertRaises(AssertionError):inspect(self.c,self.t)
