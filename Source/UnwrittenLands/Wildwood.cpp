@@ -153,6 +153,10 @@ bool AIsland::PlantWildwood()
         (FPaths::GetCleanFilename(HighwoodDirectory)==TEXT("Highwood1") ||
          (FApp::IsUnattended() && FParse::Param(FCommandLine::Get(),TEXT("GenesisPackageSmoke")) &&
           FPaths::GetCleanFilename(HighwoodDirectory).StartsWith(TEXT("BookRoute-Wildwood")))));
+    // The comparison preserves every existing parent and ground contact, but
+    // inherits the proven deterministic Highwood upper-canopy stature.
+    const bool HighCanopy=Highwood || LanternComparison;
+    int32 LanternTallCount=0; double LanternTallTotal=0.,LanternTallMax=0.;
     struct FCanopyAge { uint64 Id; double Exposure,Maturity; FVector Root; };
     TMap<unsigned,TArray<FCanopyAge>> AgeInputs;
     TMap<uint32,uint8> Profiles;
@@ -206,7 +210,7 @@ bool AIsland::PlantWildwood()
                 RiverRows.Add(FBankIndex{Physical.Num(),Instance,Display,Site});
             }
         if (MixedWoods) DisplayOrder.Emplace(P->Id,Display);
-        if (Measure || Highwood) AgeInputs.FindOrAdd(Display).Add(FCanopyAge{P->Id,Growth.Exposure,Growth.Maturity,FVector(P->X,P->Y,P->Z)});
+        if (Measure || HighCanopy) AgeInputs.FindOrAdd(Display).Add(FCanopyAge{P->Id,Growth.Exposure,Growth.Maturity,FVector(P->X,P->Y,P->Z)});
         if (Art::Find(P->Form)->Intent==Art::Collision::ExistingProxy) Physical.Add(Pose);
         Identity=((Identity^P->Id)*1099511628211ull^Key)*1099511628211ull;
         ++Total;
@@ -358,7 +362,7 @@ bool AIsland::PlantWildwood()
         Parents->Count()!=size_t(Total)) return false;
     TSharedPtr<Verdant::Ecoregions::LivingCanopy::Index> LocalRegions;
     if (MixedWoods && !River && Recipe.ForestVersion==2 && GetNetMode()==NM_Standalone &&
-        Digest==0x845b1ddbu && (Highwood || Measure || Forest::ReviewLayer(TEXT("LivingCanopyRegions"))))
+        Digest==0x845b1ddbu && (HighCanopy || Measure || Forest::ReviewLayer(TEXT("LivingCanopyRegions"))))
     {
 #if WITH_EDITOR
         constexpr uint64 StockParents=0x7a44f0a524e30890ull;
@@ -372,7 +376,7 @@ bool AIsland::PlantWildwood()
         UE_LOG(LogTemp,Display,TEXT("CANOPY_REGIONS enabled=%d snapshot=%016llx total=%d"),
             int(LocalRegions.IsValid()),uint64(Parents->Snapshot()),Total);
     }
-    if (Highwood && (!LocalRegions || Physical.Num()!=8594 || Identity!=0x2f28620e5b94821dull)) return false;
+    if (HighCanopy && (!LocalRegions || Physical.Num()!=8594 || Identity!=0x2f28620e5b94821dull)) return false;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     namespace Study=Verdant::Biosphere::Lineage;
     if (MixedWoods && Forest::ReviewLayer(TEXT("RidgeMeasure")) && Study::Eligible(*ValleyWorld))
@@ -427,11 +431,14 @@ bool AIsland::PlantWildwood()
     UStaticMesh* HighArt[2]={};
     TArray<FTransform> HighContacts;
     auto* Meter=Highwood ? NewObject<UHighwoodMeter>(Trunks,NAME_None,RF_Transient) : nullptr;
-    if (Highwood)
+    if (HighCanopy)
     {
         const auto& Geo=Spruce->GetBodySetup()->AggGeom;
         if (Geo.SphylElems.Num()!=1 || Geo.GetElementCount()!=1 ||
             Geo.SphylElems[0].Radius<=0 || Geo.SphylElems[0].Length<=0) return false;
+    }
+    if (Highwood)
+    {
         HighArt[0]=LoadObject<UStaticMesh>(nullptr,*Forest::ForestPath(TEXT("SM_Highwood_Spire")));
         HighArt[1]=LoadObject<UStaticMesh>(nullptr,*Forest::ForestPath(TEXT("SM_Highwood_Vault")));
         constexpr int32 Cost[2][4]={{43287,11568,3875,2317},{19949,9420,2921,1443}};
@@ -795,7 +802,9 @@ bool AIsland::PlantWildwood()
 #else
             const auto& Rows=SourceRows;
 #endif
-            if (Highwood && (F.Code==101 || DisplayKey==11202 || DisplayKey==11203))
+            TArray<double> LanternHeights;
+            if (LanternComparison) LanternHeights.Init(0.,Rows.Num());
+            if (HighCanopy && (F.Code==101 || DisplayKey==11202 || DisplayKey==11203))
             {
                 const auto* Ages=AgeInputs.Find(DisplayKey);
                 if (!Moving || !Ages || Ages->Num()!=Rows.Num()) return false;
@@ -821,7 +830,14 @@ bool AIsland::PlantWildwood()
                     const FVector Scale=StemPose.GetScale3D()*FVector(R,R,H);
                     const auto Q=StemPose.GetRotation();
                     const FTransform Leader(Q,StemPose.TransformPosition(Socket)-Q.RotateVector(Scale*Socket),Scale);
-                    Crowns.Add(Leader);
+                    const double TargetCm=Leader.TransformPosition(FVector(0.,0.,Evergreen?2273.57:2223.80)).Z-StemPose.GetLocation().Z;
+                    if (LanternComparison)
+                    {
+                        if (!FMath::IsFinite(TargetCm) || TargetCm<=0.) return false;
+                        LanternHeights[K]=TargetCm;
+                        ++LanternTallCount; LanternTallTotal+=TargetCm; LanternTallMax=FMath::Max(LanternTallMax,TargetCm);
+                    }
+                    if (Highwood) Crowns.Add(Leader);
                     // Query only the central wood. Leaves never block a walker or catch a hook.
                     const FVector Bottom=StemPose.TransformPosition(FVector(4.,-2.,418.));
                     const FVector Top=Leader.TransformPosition(FVector(4.,-2.,Evergreen?1480.:1310.));
@@ -896,7 +912,7 @@ bool AIsland::PlantWildwood()
             Group->RegisterComponent();
             if (!Group->IsRegistered() || Group->GetInstanceCount()!=Rows.Num()) return false;
             Verdant::Lantern::Record(FString::Printf(TEXT("canonical_form%u"),F.Code),Display->GetPathName(),Rows);
-            if (LanternComparison && !ReplaceLanternBatch(*Group,F.Code)) return false;
+            if (LanternComparison && !ReplaceLanternBatch(*Group,F.Code,LanternHeights)) return false;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             if (Forest::ReviewLayer(TEXT("CanopyDepth")))
                 Group->ComponentTags.AddUnique(FName(TEXT("MainStandDisplay")));
@@ -1365,7 +1381,7 @@ bool AIsland::PlantWildwood()
             ConfirmedRiverRows!=RiverRows.Num() || Total!=8922+ConfirmedRiverRows ||
             Physical.Num()!=8594+ConfirmedRiverRows)) return false;
     }
-    if (Highwood)
+    if (HighCanopy)
     {
         if (HighContacts.IsEmpty() || HighContacts.Num()>Physical.Num()) return false;
         auto* Shafts=Make(Spruce);
@@ -1379,8 +1395,13 @@ bool AIsland::PlantWildwood()
         if (!Shafts->IsRegistered() || Shafts->GetInstanceCount()!=HighContacts.Num()) return false;
         for (int32 J=0;J<HighContacts.Num();++J)
             if (!Shafts->GetBodyInstance(NAME_None,false,J)) return false;
-        Trunks->AddAssetUserData(Meter);
-        UE_LOG(LogTemp,Display,TEXT("HIGHWOOD_READY revision=1 tops=%d base=%d"),HighContacts.Num(),Physical.Num());
+        if (Meter) Trunks->AddAssetUserData(Meter);
+        if (LanternComparison)
+        {
+            if (LanternTallCount!=HighContacts.Num()) return false;
+            UE_LOG(LogTemp,Display,TEXT("LANTERN_HIGHWOOD tops=%d base=%d mean_m=%.4f max_m=%.4f"),LanternTallCount,Physical.Num(),LanternTallTotal*.01/LanternTallCount,LanternTallMax*.01);
+        }
+        else { UE_LOG(LogTemp,Display,TEXT("HIGHWOOD_READY revision=1 tops=%d base=%d"),HighContacts.Num(),Physical.Num()); }
     }
     WoodlandParents=Parents;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT

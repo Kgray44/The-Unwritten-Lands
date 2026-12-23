@@ -51,6 +51,19 @@ def inspect(control,twin):
         a,b=single(pattern,c),single(pattern,t); again=single(pattern,reentry)
         assert a==b==again,(name,a,b,again);evidence[name]=a
     assert evidence['terrain'][:2]==('8','845b1ddb') and evidence['producer']==('8','1','54530107','845b1ddb') and evidence['arrival']==('1','0')
+    height_pattern=r'LANTERN_HIGHWOOD tops=(\d+) base=(\d+) mean_m=([.\d]+) max_m=([.\d]+)'
+    first=single(height_pattern,t); repeat=single(height_pattern,reentry)
+    assert first==repeat and not re.search(height_pattern,c),(first,repeat)
+    tops,base=map(int,first[:2]); mean,peak=map(float,first[2:]);
+    assert 0<tops<=base==int(evidence['forest'][2]) and 24.6<=mean<=24.9 and 32.7<=peak<=33.0,first
+    if base==8594:assert tops==3608,first
+    def heights(log):
+        rows=[(int(n),float(m),float(p)) for n,m,p in re.findall(r'LANTERN_HEIGHT form=\d+ count=(\d+) mean_m=([.\d]+) max_m=([.\d]+)',log)]
+        assert rows and sum(n for n,_,_ in rows)==tops,rows
+        assert abs(sum(n*m for n,m,_ in rows)/tops-mean)<.002 and abs(max(p for _,_,p in rows)-peak)<.002,rows
+    heights(t);heights(reentry)
+    evidence['highwood_stature']={'tops':tops,'canonical_base_bodies':base,'mean_height_m':mean,'max_height_m':peak,'upper_collision':'Additional Highwood upper-stem query shafts; unchanged canonical base IDs and ground roots.'}
+
     assert 'LANTERN_FLOOR scan=wjvpaff cliff=xibjbg3' in t and 'LANTERN_FLOOR' not in c
     assert 'LANTERN_DRAW' in t and 'LANTERN_DRAW' not in c
     assert not re.search(r'Fatal error|Ensure condition failed|LANTERN_FLOOR missing|LANTERN_ROUTE command=\S+ ok=0|: Error:',full)
