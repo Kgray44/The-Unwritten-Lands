@@ -4,6 +4,7 @@
 #include "../Horizon.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/SkeletalMesh.h"
+#include "Rendering/SkeletalMeshRenderData.h"
 #include "Engine/Texture.h"
 #include "ProceduralMeshComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -265,7 +266,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
     if (!LanternComparison || !Stock.GetStaticMesh() || !Stock.GetInstanceCount()) return true;
     const bool Tree=TreeForm!=0;
     if (!HeightsCm.IsEmpty() && (!Tree || HeightsCm.Num()!=Stock.GetInstanceCount())) return false;
-    const Kind Role=!Tree ? Kind::Stone : TreeForm<200 ? Kind::Spruce :
+    const Kind ArtRole=!Tree ? Kind::Stone : TreeForm<200 ? Kind::Spruce :
         TreeForm==201 || TreeForm==301 ? Kind::Sapling : Kind::Alder;
     const auto Old=Stock.GetStaticMesh()->GetBoundingBox();
     // Stock shape is shared by every physical rock in a batch; evaluate
@@ -296,26 +297,26 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
         // large mature forms, not an enlarged juvenile. The same stable hash
         // still selects among equally suitable actual scanned/source meshes.
         const auto Suitable=[&](double NativeHeight){return Height<=0. || (NativeHeight>1. && Height/NativeHeight>=.72 && Height/NativeHeight<=1.65);};
-        if (Role==Kind::Spruce || Role==Kind::SpruceSapling)
+        if (ArtRole==Kind::Spruce || ArtRole==Kind::SpruceSapling)
         {
-            auto* Mesh=Asset<USkeletalMesh>(Package(Role,Key));
+            auto* Mesh=Asset<USkeletalMesh>(Package(ArtRole,Key));
             if (Height>0.)
             {
                 TArray<USkeletalMesh*> Options;
-                for (const TCHAR* Path:Palette(Role)) if (auto* Candidate=Asset<USkeletalMesh>(Path); Candidate && Suitable(Candidate->GetBounds().GetBox().GetSize().Z)) Options.Add(Candidate);
+                for (const TCHAR* Path:Palette(ArtRole)) if (auto* Candidate=Asset<USkeletalMesh>(Path); Candidate && Suitable(Candidate->GetBounds().GetBox().GetSize().Z)) Options.Add(Candidate);
                 if (Options.IsEmpty()) return false;
                 Mesh=Options[Rules::Mix(Key)%uint64(Options.Num())];
             }
-            if (!Mesh || Mesh->IsCompiling() || !Mesh->HasValidNaniteData() || !DynamicWind(GetWorld())) return false;
+            if (!Mesh || Mesh->IsCompiling() || (!Mesh->GetResourceForRendering() || !Mesh->GetResourceForRendering()->HasValidNaniteData()) || !DynamicWind(GetWorld())) return false;
             Art=Mesh; ArtBounds=Mesh->GetBounds().GetBox();
         }
         else
         {
-            auto* Mesh=Role==Kind::Sapling?StaticYoung(Old.GetSize().Z,Key):Static(Role,Key);
+            auto* Mesh=ArtRole==Kind::Sapling?StaticYoung(Old.GetSize().Z,Key):Static(ArtRole,Key);
             if (Height>0.)
             {
                 TArray<UStaticMesh*> Options;
-                for (const TCHAR* Path:Palette(Role)) if (auto* Candidate=Asset<UStaticMesh>(Path); Candidate && Suitable(Candidate->GetBoundingBox().GetSize().Z)) Options.Add(Candidate);
+                for (const TCHAR* Path:Palette(ArtRole)) if (auto* Candidate=Asset<UStaticMesh>(Path); Candidate && Suitable(Candidate->GetBoundingBox().GetSize().Z)) Options.Add(Candidate);
                 if (Options.IsEmpty()) return false;
                 Mesh=Options[Rules::Mix(Key)%uint64(Options.Num())];
             }
@@ -373,7 +374,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
         // Actual scanned exposed roots, sampled throughout the entire admitted
         // stand only where the fitted earth is sufficiently level. Decorative
         // additions never enter the physical masks, ecology or gameplay RNG.
-        if (Tree && Role!=Kind::Sapling && Rules::Mix(Key)%9==0)
+        if (Tree && ArtRole!=Kind::Sapling && Rules::Mix(Key)%9==0)
         {
             auto* Root=Static(Kind::Roots,Key);
             if (!Root) return false;
@@ -423,10 +424,10 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
             if (!Batch->IsRegistered() || Batch->GetInstanceCount()!=Entry.Value.Num()) return false;
             Count+=Batch->GetInstanceCount();
         }
-        else if (auto* Mesh=Cast<USkeletalMesh>(Entry.Key))
+        else if (auto* SkinMesh=Cast<USkeletalMesh>(Entry.Key))
         {
             auto* Batch=NewObject<UInstancedSkinnedMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
-            Generated.Add(Batch); Batch->ComponentTags.Add(TEXT("LanternVisual")); Batch->SetupAttachment(Land); Batch->SetSkinnedAsset(Mesh);
+            Generated.Add(Batch); Batch->ComponentTags.Add(TEXT("LanternVisual")); Batch->SetupAttachment(Land); Batch->SetSkinnedAsset(SkinMesh);
             Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision); Batch->SetCanEverAffectNavigation(false);
             Batch->SetGenerateOverlapEvents(false); Batch->SetCastShadow(true); Batch->SetEvaluateWorldPositionOffset(true);
             Batch->SetCullDistances(TallMeshes.Contains(Entry.Key)?FMath::Max(StartCull,33000):StartCull,TallMeshes.Contains(Entry.Key)?FMath::Max(EndCull,41000):EndCull);
@@ -491,7 +492,7 @@ UPrimitiveComponent* AIsland::LanternYoungBatch(UHierarchicalInstancedStaticMesh
         return Batch;
     }
     auto* Art=NativeConifer;
-    if (!Art || Art->IsCompiling() || !Art->HasValidNaniteData() || !DynamicWind(GetWorld())) return nullptr;
+    if (!Art || Art->IsCompiling() || (!Art->GetResourceForRendering() || !Art->GetResourceForRendering()->HasValidNaniteData()) || !DynamicWind(GetWorld())) return nullptr;
     TArray<FTransform> Poses; Poses.Reserve(Stock.GetInstanceCount());
     for (int I=0;I<Stock.GetInstanceCount();++I)
     {
