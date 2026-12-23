@@ -177,6 +177,8 @@ def manifest(receipt: Path) -> list[dict]:
             or ground.get("source_code_sha256")!=GROUND_SOURCE_CODE_SHA
             or ground.get("microrelief_cm")!=2.8 or type(ground.get("parallax_steps")) is not int or ground["parallax_steps"]!=6
             or ground.get("height_channel")!="VaORHMap.B" or ground.get("actual_normal")!="VaNormalMap"
+            or ground.get("original_custom_wires_preserved") is not True
+            or ground.get("new_input_bindings")!={"LanternGroundMix":"MaterialExpressionScalarParameter","LanternReliefCm":"MaterialExpressionScalarParameter","LanternCameraCm":"MaterialExpressionCameraPositionWS"}
             or not isinstance(ground.get("runtime_code_sha256"),str) or not re.fullmatch(r"[0-9a-f]{64}",ground["runtime_code_sha256"])
             or ground["source_code_sha256"]==ground["runtime_code_sha256"]
             or ground.get("semantic_overrides_preserved") is not True or ground.get("source_packages_unchanged") is not True
