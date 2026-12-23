@@ -48,3 +48,6 @@ Flight Lab v5 solver `9e6f172bda60db0d1f38bd3f6dbbf53e9080116b` compiled and ser
 
 ### Build 230 native cruise regression (retired, not promoted)
 The legacy headwind-only course crossed real lee sink: 59.76 m versus folded 15.41 m, 5.62 loaded seconds, but 2.60 stable seconds versus the unchanged 3.0-second requirement. Terrain diagnostic independently passed (252 samples, reversal -3.3411/+3.3411 m/s, calm zero). The next candidate surveys dry terrain, clearance and predicted sinking air before choosing a shared course for the folded and deployed trials. No wind override or relaxed requirement is used. Native result pending.
+
+### Source-local heating continuity
+Thermal peak now derives from the source cell's modeled canopy shade and broad terrain incidence toward the accepted solar direction, not the observer's current canopy. Regional time/cloud/wetness still attenuate heating only once. Portable MSVC regression confirms observer shade cannot change the same thermal contribution; source shade produces the expected proportional change; sun-facing versus opposing slope differs. Native proof remains pending (not part of already-building 231).
