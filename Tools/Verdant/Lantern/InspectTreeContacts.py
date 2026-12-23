@@ -17,12 +17,12 @@ for role,p in paths:
     if role not in ('rock','rock-source','Stone','Moss'):
         try:
             mesh=u.DynamicMesh()
-            copy=u.GeometryScript_MeshAssetFunctions.copy_mesh_from_skeletal_mesh if isinstance(asset,u.SkeletalMesh) else u.GeometryScript_MeshAssetFunctions.copy_mesh_from_static_mesh
+            copy=u.GeometryScript_AssetUtils.copy_mesh_from_skeletal_mesh if isinstance(asset,u.SkeletalMesh) else u.GeometryScript_AssetUtils.copy_mesh_from_static_mesh
             copy(asset,mesh,u.GeometryScriptCopyMeshFromAssetOptions(),u.GeometryScriptMeshReadLOD())
-            raw=u.GeometryScript_MeshQueryFunctions.get_all_vertex_positions(mesh,True)
+            raw=u.GeometryScript_MeshQueries.get_all_vertex_positions(mesh,True)
             args=raw if isinstance(raw,tuple) else (raw,)
             positions=next(v for v in args if isinstance(v,u.GeometryScriptVectorList))
-            vertices=u.GeometryScript_ListUtilityFunctions.convert_vector_list_to_array(positions)
+            vertices=u.GeometryScript_List.convert_vector_list_to_array(positions)
             radius_rows=[]
             fractions=(.02,.04,.06,.10,.15,.20,.30); bands=[h*f for f in fractions]
             band=max(1.,h*.008); bins=[[] for _ in bands]
