@@ -96,7 +96,7 @@ UMaterialInterface* StaticSourceMaterial(UMaterialInterface* Original)
 }
 bool StaticSourceMaterialsMatch(const UStaticMeshComponent& Component)
 {
-    const auto* Mesh=Component.GetStaticMesh();
+    const auto* Mesh=Component.GetStaticMesh().Get();
     if (!Mesh) return false;
     for (int32 I=0;I<Mesh->GetStaticMaterials().Num();++I)
     {
@@ -107,7 +107,7 @@ bool StaticSourceMaterialsMatch(const UStaticMeshComponent& Component)
 }
 bool BindStaticSourceMaterials(UStaticMeshComponent& Component)
 {
-    const auto* Mesh=Component.GetStaticMesh();
+    const auto* Mesh=Component.GetStaticMesh().Get();
     if (!Mesh) return false;
     for (int32 I=0;I<Mesh->GetStaticMaterials().Num();++I)
     {
