@@ -51,3 +51,9 @@ Advance through ordered thresholds for weather, water, fire, crops, mill work, a
 | SO04 | Working seasons | Compare thaw, wheel output, sail load, thermal lift and snow response under matched conditions. |
 | SO05 | Shared rest | Decline a vote, interrupt on a hazard and compare overnight stores with uninterrupted play. |
 | SO06 | Rare sky and locks | Replay an eclipse and meteor night, pin bloom and verify photo previews cannot alter host time. |
+
+## What heats the slope
+
+Supply the accepted sun, time and season to Weatherglass. A shaded wet slope and exposed rock can warm at different rates. After a time skip reconstruct accumulated heating before evaluating convection. Renderer exposure, time-lapse playback and a camera pointed at the sun cannot start a thermal.
+
+[Living Air · local flow](../Weatherglass/Living-Air/Flow.md)

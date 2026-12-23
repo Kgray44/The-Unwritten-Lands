@@ -59,3 +59,9 @@ If the dock vanished, release its attachment and preserve the boat and contents 
 Measure fixed-step cost, queries by type, collision sweeps, cloth, material and shadow cost, audio voices, network bytes, memory and frame-time tails. Compare 0, 1 and 2 boats with the same route, camera and weather. Include a shore observer and a close first-person tack. Capture actual output and internal resolution. Trim invisible details, pool wake effects and lower remote visual frequency before sacrificing local controls or authoritative contacts.
 
 Keep the sloop definition, advanced air sampling, animated rig and optional refits independently reversible. Preserve the stock canoe and the last playable route. When reverting a feature, retain its save payload and show a compatible fallback. No global packaging wait or release claim follows from this design.
+
+## One headland crossing
+
+Synchronize one mast, one moving sail and a sheltered shore instrument in LA06. Delay one observation and compare across a reconnect. Steering and aerodynamic authority follow physical samples even if the chart is stale.
+
+[Living Air · field tests](Weatherglass/Living-Air/Qualification.md)

@@ -30,6 +30,8 @@ The timings describe a directed test, not a required storm duration or an always
 
 ## Evidence gates
 
+Use [LA06](Living-Air/Qualification.md) for the shared crown, clearing, sail and rotor comparison. A companion may fly the crest during the front. Repeat in still air and with the instrument link interrupted. Score coverage, interpreted forecast and the physical response separately. The first walk requires no glider.
+
 | Risk | Required comparison |
 | --- | --- |
 | Plausibility | Sample many ordinary days, give duration-weighted wind bands, calm run lengths, rain versus humidity and joint conditions. Include site, season and seed count. |

@@ -54,3 +54,9 @@ IC expands IN01, IN05–09 and physical tests A–H. Retain the existing nine pa
 ## The first useful return
 
 Build one complete measurement path before a catalogue of decorative panels. Give the player a wind meter at an exposed site, route its indication indoors and place a second sensor in shelter. Show signal age, units and why they differ. Unplug one lead while the air is calm. The player must be able to tell which wire to repair without developer tools. Record the actual controls and walk, plus paired source, sensor and display traces.
+
+## One field for several instruments
+
+Compare the rooftop vane, a hand meter at the door and the pilot overhead. Separate sample location and transport delay. A failed cable leaves the air intact. Verify that a late reconnect cannot replay a mill trip.
+
+[Living Air · world responses](../../Weatherglass/Living-Air/Consumers.md)

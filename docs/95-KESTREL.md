@@ -39,7 +39,7 @@ Use parchment field sketches to explain a wing change at the bench. Keep numeric
 | --- | --- | --- |
 | K01 · [First Flight](99-KESTREL-01-FIRST-FLIGHT.md) | Carry one wing up, jump, open, steer, flare, land and walk away | Matched meadow and ridge jumps, a changed destination, both views and safe exits |
 | K02 · Airworthiness | Trade height for speed, over-pull into a stall and recover with space | Repeated dive and recovery traces, turn cost and missed low recovery |
-| K03 · Living Air | Read the wind, stay up along a ridge and circle in rising air | Reverse the wind and repeat. Compare exposed and sheltered routes, thermal core and sink |
+| K03 · [Soaring in Living Air](Weatherglass/Living-Air/Soaring.md) | Read the wind, stay up along a ridge and circle in rising air | Reverse the wind and repeat. Compare exposed and sheltered routes, thermal core and sink |
 | K04 · The Flying Machine | Read load, danger and relief through the mechanism, body and sound | Continuous close and remote views from folding through landing, with comfort options |
 | K05 · Aeronautical Engineering | Rebuild the same wing, predict a difference and feel it on the same run | Measured changes survive reload and reverse when the original parts go back |
 | K06 · Towline | Release from a grapple into flight, then launch from a player-built winch | Momentum, line work, permission, early release and failed launch all explained |

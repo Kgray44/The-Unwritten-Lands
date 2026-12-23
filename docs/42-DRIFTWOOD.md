@@ -90,3 +90,9 @@ For [Project Tether](65-TETHER-INTEGRATION.md), Driftwood applies the accepted i
 ## A boat from a particular tree
 
 [From Tree to Water](132-ARTISAN-TREE-TO-WATER.md) first fits a made paddle to a ready canoe, then delivers a bounded hull from retained material. Driftwood validates displacement, mass distribution, stability, stroke and recovery. Compare changing retained mass and moving an unchanged load separately. Keep ready craft and ordinary boarding independent of manufacture.
+
+## Shelter under sail
+
+Sample local air at the moving rig. Enter a lee, slacken the sail and recover on open water while current and inherited swell continue. Keep ordinary canoe strokes available without aerodynamic layers.
+
+[Living Air · world responses](Weatherglass/Living-Air/Consumers.md)

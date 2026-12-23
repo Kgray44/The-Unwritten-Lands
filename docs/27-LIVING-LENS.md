@@ -65,3 +65,9 @@ Living Lens now actively supports wildlife, buildings, machines, outfits, richer
 ## 2026-12-18 · Project Verdant (current owner priority)
 
 [Verdant](46-VERDANT.md) adds highly detailed terrain/vegetation/material representations. Use existing independent channels, local adaptive budgets, predictive and indirect relevance; stable ecological identities and physical geometry/clearance must remain consistent across viewers, old saves, return and other players. A tree's visual density or foliage animation tier is not a canonical deletion. Qualify via [51](51-VERDANT-QUALIFICATION.md).
+
+## Physical coverage above the trees
+
+Cache air and collision along the reachable flight envelope with a downward and turn-back margin. A sudden camera reversal may change shading work. It cannot evict an unseen landing surface or rotor influence still needed by either player.
+
+[Living Air · runtime and rules](Weatherglass/Living-Air/Runtime.md)

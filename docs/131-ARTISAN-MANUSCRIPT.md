@@ -45,3 +45,9 @@ A callout can highlight the preserved patch on the beam. From it, open a permitt
 Keep separate identifiers for the design revision, made object and meaningful material ancestors. A copied pattern keeps author credit where allowed and starts a fresh object history. A repair preserves identity. A rebuild can adopt an old mast with a new role. A consumed parent cannot remain usable. Aggregate small hardware, bound ancestry and collapse old unpinned events into summaries. Keep chosen names, marks, meaningful repairs and protected memories. Strip notes, exact locations, unseen terrain, private media and access tokens from shared plans by default. Explicit sharing grants no inventory, operator role or harvesting rights.
 
 **Try it together.** One player tunes a harp while a friend brings back a repaired boat. Share only the harp pattern. Revoke album access and unload the ridge. Return in calm and in a breeze, then solo with audio muted. Verify identical dimensions, fresh copy identity, locally respected volume and no private image, coordinates or hidden seed in the recipient's book.
+
+## The ridge harp in shelter
+
+Listen to the same instrument at the edge and behind a wall. Derive excitation from the shared local flow and orientation. Let strings ring down in calm. Muting sound changes neither the wind nor another connected device.
+
+[Living Air · world responses](Weatherglass/Living-Air/Consumers.md)

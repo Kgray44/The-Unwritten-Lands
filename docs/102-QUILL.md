@@ -69,3 +69,9 @@ Show sampled FPS, frame, game thread, render thread and GPU milliseconds, memory
 ## Whole-tool acceptance
 
 A person should be able to design a valley, keep a chosen stand, restore the original sunlight, run a rain front, photograph it twice, explain the performance change and undo the authored edit without writing code. Use [guide 104](104-QUILL-QUALIFICATION.md) to demonstrate this. A feature list, attractive empty panel or collection of console shortcuts cannot establish completion.
+
+## Read the ridge
+
+Add a time-aligned section through terrain, canopy, sampled velocity, wake, heating, validity and clipping. Let a designer freeze the test phase, reverse wind and scrub a recorded flight beside the baseline. Preserve source and revision on export. Keep controlled overrides outside ordinary saves.
+
+[Living Air · field tests](Weatherglass/Living-Air/Qualification.md)

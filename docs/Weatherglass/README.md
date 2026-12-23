@@ -12,6 +12,7 @@ A walker should be able to answer “Is it always this windy?” by stepping off
 | Question | Read |
 | --- | --- |
 | What is happening at the mast, forest floor or riverbank? | [Atmosphere, shelter and consequences](Atmosphere.md) |
+| How does one gust drive a glider, a sail and a mill? | [Living Air · field, instruments and ten tests](Living-Air/README.md) |
 | What can an observer reasonably predict? | [Observations, forecasts and history](Forecasting.md) |
 | How do we prove this in ordinary play? | [The Approaching Storm and qualification](Approaching-Storm.md) |
 | What can I build, measure, transmit and automate? | [Instrumentation and Control](../Ingenuity/Instrumentation/README.md) |
@@ -31,7 +32,7 @@ These are ways to interact, freely mixed in one shared world. A novice and an en
 | Owner | Gives and receives |
 | --- | --- |
 | Core and the shared clock | Own world identity, time, authority, save admission, replication and release. Take season, sun and calendar from the shared time system as Solstice arrives. |
-| Weatherglass | Develop regional weather, local air, precipitation and event history. Publish one field and a separate forecast product derived from observations. |
+| Weatherglass | Develop regional weather, precipitation and event history. Resolve local velocity and density through [Living Air](Living-Air/Sample.md). Publish one field and a separate forecast product derived from observations. |
 | Terrain, Verdant, Homestead and world editing | Supply elevation, canopy structure, occluders and openings. Invalidate affected shelter when trees fall, doors move or terrain changes. |
 | [Confluence](../33-CONFLUENCE.md), lakes and soil | Accept water once and report actual flow, levels, wetness and inundation. Air motion alone cannot declare a flood. |
 | [Zephyr](../57-VERDANT-II-ZEPHYR.md), [Radiance](../71-RADIANCE-ATMOSPHERE.md) and audio | Render source-based particles, shafts, surfaces, sound and shelter. Preserve quiet intervals and a shared phase across quality levels. |
@@ -40,6 +41,8 @@ These are ways to interact, freely mixed in one shared world. A novice and an en
 | Wayfinder and World Rules | Present outlooks, instruments and editable settings with units, defaults, consequences and permissions. Keep visual preferences local. |
 
 ## Delivery sequence
+
+[Living Air](Living-Air/README.md) is the shared local air system within these ten phases. [LA01–10](Living-Air/Qualification.md) are cross-project acceptance cases. Keep Kestrel 03 as the flight application. Prove one ridge and one sheltered mast before claiming wide coverage.
 
 Each row has a separate proof. An earlier playable improvement can ship while later work continues. WG01–02 should be visible before the observatory exists.
 

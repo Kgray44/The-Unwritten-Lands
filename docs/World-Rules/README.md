@@ -42,3 +42,9 @@ A live glider, loaded rope and turning wheel must never use different gravity re
 ## Acceptance
 
 In two profiles, change only Navigation, switch the settings view twice, cancel a preset and reload. Then join a conserved world, attempt an unlimited build, inspect the disabled option and leave. Compare the original profile, world stock and accepted commands. Repeat a safe experimental change, restart and restore realistic physics. Inspect the rules revisions and repeat a baseline jump with the same load. [Shared tests](../SHARED-PLAYTESTS.md) cover the related routes. No end-to-end result is claimed here.
+
+## A common wind for every pilot
+
+A host can change supported environmental parameters through the shared registry. Record the effective tick, old and new revision and transition policy. Personal units, cue volume, reduced motion and independent sailing or gliding assistance cannot turn off another player's wind. Defer unsafe changes during flight.
+
+[Living Air · runtime and rules](../Weatherglass/Living-Air/Runtime.md)

@@ -60,3 +60,9 @@ Record revision, mode, platform, actual seed reference, expected and observed va
 | EV04 | Persistence stress | Run 1,000 saves and 1,000 crossings as separate campaigns. Retain first failing and last valid states. |
 | EV05 | Shared and real-time soak | Repeat admissions under loss and interruption. Measure a real-duration session separately from fast time. |
 | EV06 | Toolkit review | Select a twenty-year change, locate its cause, reproduce it from a saved checkpoint and verify the correction. |
+
+## Revisit a moving front
+
+Compare a continuous run with save, unload, catch-up and reconnect during a thermal and a gust-driven mill cycle. Record remaining lifetime, drift, power, corrections and invalidated geometry. Repeat across the day boundary and an expired source.
+
+[Living Air · runtime and rules](../Weatherglass/Living-Air/Runtime.md)

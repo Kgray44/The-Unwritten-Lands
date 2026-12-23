@@ -180,7 +180,7 @@ The [woodland comparison notes](docs/STATUS.md) cover forest floors, wildlife an
 
 **[Project Earthworks](docs/Earthworks/README.md)** · Design for a fully editable landscape. Dig a pond, save the soil for a garden, turn rock into a path and divert a stream. [The Garden by the Stream](docs/Earthworks/Field-Tests.md#the-garden-by-the-stream) describes the planned playtest.
 
-**Design · [Project Weatherglass](docs/Weatherglass/README.md) and [Ingenuity · Instrumentation and Control](docs/Ingenuity/Instrumentation/README.md)** · Follow a gust from a meadow into shelter, measure it with a wind station and use the signal to protect a working mill. Start with [the storm walk](docs/Weatherglass/Approaching-Storm.md) or [the workshop observatory](docs/Ingenuity/Instrumentation/Observatory.md).
+**Design · [Project Weatherglass](docs/Weatherglass/README.md), [Living Air](docs/Weatherglass/Living-Air/README.md) and [Ingenuity · Instrumentation and Control](docs/Ingenuity/Instrumentation/README.md)** · Follow a gust from a meadow into shelter, measure it with a wind station and use the signal to protect a working mill. Start with [the storm walk](docs/Weatherglass/Approaching-Storm.md) or [the workshop observatory](docs/Ingenuity/Instrumentation/Observatory.md).
 
 **[Project Keystone](docs/Keystone/README.md)** · Design for shared materials, parts and [personal measurement settings](docs/Keystone/Measurements.md). Follow one wet twig from forest to workbench in the [first proposed test](docs/Keystone/Field-Tests.md).
 

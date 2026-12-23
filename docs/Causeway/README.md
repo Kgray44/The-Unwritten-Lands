@@ -68,3 +68,9 @@ Treat profiles as allowlists with individual overrides. Keep construction assist
 ## Delivery boundaries
 
 This package specifies intent. No gameplay, build, ownership lease, asset purchase or multiplayer result follows from it. Preserve [Genesis](../01-GENESIS.md), [shared integration](../43-EXPANSION-INTEGRATION.md), [physical assembly](../45-PHYSICAL-ENGINEERING.md), [playable progress](../34-TANGIBLE-PLAYABLE-PROGRESS.md) and [productive execution](../44-PRODUCTIVE-EXECUTION.md). Core admits changes and owns publication. The first useful milestone can be a reversible survey long before a railway is ready.
+
+## Bridge deck and towers
+
+Distinguish bridge crosswind, shelter below the deck and high mast exposure. Keep bearing and elevation with observations. An unfinished placement preview cannot power a sheltered mill or redirect a passing boat.
+
+[Living Air · world responses](../Weatherglass/Living-Air/Consumers.md)
