@@ -6,12 +6,12 @@ namespace Kestrel {
 // Units: m/s, m, dimensionless ground slopes. Native movement remains owner.
 enum class FlareReject {None,Invalid,Headwind,Crosswind,DryRunout,Clearance,Sink,RisingAir,LandingCoverage,Uphill,SideSlope,Obstacles,Count};
 struct LandingScreen {double HeadwindMs=0.,CrosswindMs=0.,ClearanceM=0.,MeanSinkMs=0.,MeanRisingMs=0.,PeakRisingMs=0.,PeakUphill=0.,PeakSideSlope=0.,MeanUphill=0.;bool Dry=false;int RisingCount=0,LandingCount=0,GentleSites=0;bool Calm=false;};
-struct SwoopRunway {int Checkpoints,LandingFirst,LandingLast;double PostRecoveryTrimDeg;};
+struct SwoopRunway {int Checkpoints,LandingFirst,LandingLast;double PostRecoveryTrimDeg,LaunchDeckCm,DryShoulderCm;};
 inline constexpr SwoopRunway SwoopCorridor(bool high){
-    // Native 257: low touchdown lane at ~170m, high reached 483m airborne.
-    // Use inland real terrain and a deliberate post-recovery descent rather
-    // than the previous 100m survey and near-level glide beyond the island.
-    return high ? SwoopRunway{45,24,45,-17.} : SwoopRunway{24,10,24,-3.};
+    // Native 259 recovered both dives into actual climbs but overshot dry terrain.
+    // Use a lower solid-deck launch with enough measured height to reach 20/40 m/s,
+    // and survey a longer, wider dry corridor. Never reduce the flight or landing gates.
+    return high ? SwoopRunway{60,24,60,-17.,27000.,600.} : SwoopRunway{35,10,35,-3.,8000.,600.};
 }
 inline double DriftPredictionCm(double distanceM,double crosswindMs){
     if(!std::isfinite(distanceM)||!std::isfinite(crosswindMs)||distanceM<0.)return 0.;
