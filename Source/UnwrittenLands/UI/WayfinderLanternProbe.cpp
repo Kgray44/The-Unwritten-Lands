@@ -382,7 +382,7 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
         UE_LOG(LogTemp,Display,TEXT("LANTERN_WIND state=%s speed=%.5f amplitude=%.5f camera=%.3f,%.3f,%.3f,%.3f,%.3f"),Calm?TEXT("calm"):TEXT("breeze"),Speed,Amp,P.X,P.Y,P.Z,R.Pitch,R.Yaw);
         if (LanternWindSpeciesRoot.IsSet())
         {
-            const auto* Camera=PC->PlayerCameraManager;
+            const auto* Camera=PC->PlayerCameraManager.Get();
             if (!Camera || LanternWindSpeciesHeight<=20. || LanternWindSpeciesRadius<=1.) return false;
             const FVector Root=LanternWindSpeciesRoot.GetValue(), Top=Root+FVector(0.,0.,LanternWindSpeciesHeight);
             const FVector Side=FRotationMatrix(Camera->GetCameraRotation()).GetUnitAxis(EAxis::Y)*LanternWindSpeciesRadius*.75;
