@@ -254,7 +254,7 @@ bool DistanceTreads()
 
 void AHorizonController::PlayPlant(AIsland& Island,const FVector& LocalM,const Coast::FootSurface& Site,
     const Coast::FootResponse& Response,double Film,double DepthCm,double VelocityCmS,
-    double FallCmS,double Time,int32 Side)
+    double FallCmS,double Time,int32 Side,bool ContactSnap)
 {
     if (DistanceTreads() || !IsLocalController() || !GetPawn() || Soundscape.Get()!=&Island || ReferenceIndex!=INDEX_NONE ||
         Island.Ambience<=0.f || !GetWorld()->AllowAudioPlayback()) return;
@@ -285,9 +285,10 @@ void AHorizonController::PlayPlant(AIsland& Island,const FVector& LocalM,const C
             {
                 const double Moisture=FMath::Max(Film,double(Island.GroundWetness(Time)));
                 const uint32 Variation=Coast::Scramble(uint32(Footfall)+Island.Digest);
-                const auto Detail=Verdant::Sound::Sole(Mat->Leaves,Mat->Needles,Mat->Breakage,
+                auto Detail=Verdant::Sound::Sole(Mat->Leaves,Mat->Needles,0.,
                     Mat->Moss,Moisture,FMath::Min(1.,Site.Grass+Site.Soil),DepthCm,
                     double(Variation & 65535u)/65536.,double(Variation>>16)/65536.);
+                if (ContactSnap && Moisture<.22) Detail={3,.45f,.95f};
                 if (Detail.Clip>=0)
                 {
                     auto* Layer=Island.WoodlandSteps[Detail.Clip].Get();
