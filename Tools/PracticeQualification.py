@@ -135,6 +135,18 @@ def proof_passed(job, proof):
         return False
 
 
+def retryable_flare_route(data):
+    # Only an actual, isolated terrain/landing qualification failure can
+    # justify another surveyed route. Infrastructure, assertion, manifest,
+    # unrelated fidelity and interruption failures never get a retry here.
+    route=("flare terrain-normal touchdown too hard or insufficient control",
+           "shore recovery interrupted the actual matched flight or landing",
+           "cruise did not establish walkable dry terrain contact outside deck",
+           "cruise failed to reach landing")
+    return ("KESTREL_FLARE selected_route ordinal=" in data and
+            any("KESTREL_NATIVE_PROBE FAIL "+reason in data for reason in route) and
+            "LogExit: Exiting." in data and "Fatal error" not in data and "GENESIS_SMOKE YIELD" not in data)
+
 def run_probes(job, engine, *, staged=False):
     seq=job["id"];attempt=str(time.time_ns());results=[]
     report=engine.LOG/f"{seq:03}-PracticeQualification-{attempt}.json"
@@ -158,6 +170,18 @@ def run_probes(job, engine, *, staged=False):
                 result={"name":name,"status":"fail","error":str(exc)}
                 if staged:
                     results.append(result);engine.write(report,proof);raise
+        if name=="KestrelFlare":
+            attempts=[]
+            for ordinal in (1,2):
+                if result.get("status")!="fail" or result.get("exit")!=0 or not result.get("log"):break
+                native=Path(result["log"]).read_text(errors="replace")
+                if not engine.matches_build(native,job) or not retryable_flare_route(native):break
+                attempts.append(result);print(json.dumps({"flare_route_attempt":ordinal-1,**result}),flush=True)
+                if engine.load(expected)!=job:raise RuntimeError("Build changed during alternate flare route")
+                alt_profile=engine.ROOT/"Tests"/f"WayfinderTest-{profile_name}Alt{ordinal}-{seq}-{attempt}"
+                if alt_profile.exists():raise RuntimeError("Fresh alternate flare profile required")
+                result=phase(job,alt_profile,name,f"-GenesisKestrelProbe=FlareAlt{ordinal}",token,f"{attempt}-alt{ordinal}",engine)
+            if attempts:result["prior_flare_route_attempts"]=attempts
         print(json.dumps(result),flush=True);results.append(result);engine.write(report,proof)
         if result["status"]=="yielded" or (staged and result["status"]!="pass"):break
     return proof

@@ -1,5 +1,6 @@
 import unittest
 from LivingAirQualification import hitch_evidence,wall_hitch_evidence,classify_hitch,expedition_evidence,distinct_landings,stage_diagnostics_allowed,run_one,thin_obstacle_evidence,frame_rate_evidence,diagnostic_modes,NATIVE_MODES,thermal_cue_evidence
+from PracticeQualification import retryable_flare_route
 from types import SimpleNamespace
 from pathlib import Path
 from unittest.mock import patch,Mock
@@ -54,6 +55,13 @@ class StagedDiagnosticAuthorization(unittest.TestCase):
         path,receipt=fake.write.call_args.args
         self.assertTrue(receipt["staged_diagnostic"]);self.assertEqual(receipt["sha"],"abc");self.assertIn("LivingAir-ridge",path.name)
 
+
+class FlareRouteRetries(unittest.TestCase):
+    def test_only_actual_route_specific_failure_retries(self):
+        s="KESTREL_FLARE selected_route ordinal=0 alternatives=3\nKESTREL_NATIVE_PROBE FAIL flare terrain-normal touchdown too hard or insufficient control max_lift=1200\nLogExit: Exiting."
+        self.assertTrue(retryable_flare_route(s))
+        for invalid in (s.replace("flare terrain-normal touchdown too hard or insufficient control","pilot transform wrong"), s+"\nFatal error",s+"\nGENESIS_SMOKE YIELD",s.replace("KESTREL_FLARE selected_route ordinal=0 alternatives=3","no route evidence")):
+            self.assertFalse(retryable_flare_route(invalid))
 
 class ThermalCueReceipts(unittest.TestCase):
     def test_requires_matched_existing_natural_slots_and_four_budget_captures(self):
