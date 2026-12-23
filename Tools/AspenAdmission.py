@@ -40,7 +40,7 @@ def validate(raw,files):
         if p in MESHES:
             check(any("DynamicWindSkeletalData" in x for x in r.get("preserved",{}).values()),"actual native wind metadata "+p)
             bounds=sig.get("bounds",[])
-            check(len(bounds)==6 and all(isinstance(x,(float,int)) and math.isfinite(x) for x in bounds) and min(bounds[3:])>0 and sig.get("height_cm")==bounds[5]*2 and sig.get("skeleton") and sig.get("materials"),"actual native model bounds/materials "+p)
+            check(len(bounds)==6 and all(isinstance(x,(float,int)) and math.isfinite(x) for x in bounds) and min(bounds[3:])>0 and sig.get("height_cm")==bounds[5]*2 and sig.get("skeleton") and sig.get("materials") and sig.get("dynamic_wind_groups"),"actual native model bounds/materials/simulation groups "+p)
     mats=receipt.get("material_audit",[])
     check(len(mats)==3 and {r["package"] for r in mats}==MATERIALS,"three actual source material derivations")
     for r in mats:
