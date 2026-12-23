@@ -1,5 +1,5 @@
 import unittest
-from LivingAirQualification import hitch_evidence,expedition_evidence,distinct_landings,stage_diagnostics_allowed,run_one,thin_obstacle_evidence
+from LivingAirQualification import hitch_evidence,expedition_evidence,distinct_landings,stage_diagnostics_allowed,run_one,thin_obstacle_evidence,frame_rate_evidence
 from types import SimpleNamespace
 from pathlib import Path
 from unittest.mock import patch,Mock
@@ -44,5 +44,10 @@ class ThinObstacleReceipts(unittest.TestCase):
     def test_requires_actual_sweep_of_named_fixture(self):
         a="LIVING_THIN_OBSTACLE_ARM actual=1 thickness_cm=2.0\nKESTREL_WING_CONTACT sweep panel=2 actor=LivingAirThinObstacle component=box\nLIVING_THIN_OBSTACLE_RESPONSE folded=1"
         self.assertTrue(thin_obstacle_evidence(a));self.assertFalse(thin_obstacle_evidence(a.replace("sweep","overlap")));self.assertFalse(thin_obstacle_evidence(a.replace("LivingAirThinObstacle","UnrelatedTree")))
+
+class FrameRateReceipts(unittest.TestCase):
+    def test_measured_component_rate_not_only_set_cap(self):
+        log="\n".join(f"LIVING_AIR frame={i*10} valid=1 terrain=1 time={i*10/60:.3f} wind=(1,0,0)" for i in range(22))
+        self.assertTrue(frame_rate_evidence(log,60)["verified_band"]);self.assertFalse(frame_rate_evidence(log,120)["verified_band"]);self.assertIsNone(frame_rate_evidence("t.MaxFPS=165",165))
 
 if __name__=="__main__":unittest.main()

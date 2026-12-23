@@ -2,6 +2,7 @@
 import json
 import math
 import re
+import statistics
 import sys
 import time
 import Package as P
@@ -31,6 +32,13 @@ def thin_obstacle_evidence(data):
     folded=data.find("LIVING_THIN_OBSTACLE_RESPONSE folded=1",max(arm,0))
     return arm>=0 and folded>arm and re.search(r"KESTREL_WING_CONTACT sweep panel=\d+ actor=LivingAirThinObstacle component=",data[arm:folded]) is not None
 
+def frame_rate_evidence(data,target):
+    samples=[(int(n),float(t)) for n,t in re.findall(r"LIVING_AIR frame=(\d+) [^\n]*? time=(\d+\.\d+)",data)]
+    rates=[(b[0]-a[0])/(b[1]-a[1]) for a,b in zip(samples,samples[1:]) if 0<b[0]-a[0]<=30 and 0<b[1]-a[1]<=2.]
+    if len(rates)<10:return None
+    measured=statistics.median(rates)
+    return {"requested_cap_hz":target,"median_component_hz":measured,"intervals":len(rates),"verified_band":target*.9<=measured<=target*1.1}
+
 def distinct_landings(a,b):
     if not a or not b or a["branch"]==b["branch"]:return False
     return math.dist(a["launch_m"],b["launch_m"])<=.01 and abs(a["launch_yaw_deg"]-b["launch_yaw_deg"])<=.01 and math.dist(a["landing_m"][:2],b["landing_m"][:2])>=10.
@@ -39,13 +47,19 @@ def run_one(job,engine,mode,*,staged=False):
     seq=job["id"];sha=job["sha"]
     engine.player_window();engine.preflight()
     attempt=str(time.time_ns());profile=engine.ROOT/"Tests"/f"WayfinderTest-Kestrel-LivingSoar-{seq}-{attempt}"
-    selector,token={"ridge":("LivingSoar","LIVING_SOAR_RIDGE PASS"),"thermal":("LivingThermal","LIVING_SOAR_THERMAL PASS"),"hitch250":("LivingHitch250","LIVING_HITCH_PASS"),"hitch500":("LivingHitch500","LIVING_HITCH_PASS"),"expedition":("LivingExpedition","LIVING_EXPEDITION PASS"),"expedition-left":("LivingExpeditionLeft","LIVING_EXPEDITION PASS"),"neutral":("LivingNeutralCruise","LIVING_NEUTRAL_CRUISE PASS"),"canopy":("AtmosphereCanopy","LIVING_AIR_CANOPY PASS"),"calm":("LivingCalm","LIVING_CALM PASS"),"collision":("LivingCollision","LIVING_THIN_OBSTACLE_RESPONSE")}[mode]
-    name="Kestrel"+selector
-    r=Q.phase(job,profile,name,"-GenesisKestrelProbe="+selector,token,attempt,engine)
+    fps=int(mode[3:]) if mode.startswith("fps") else 60
+    table={"ridge":("LivingSoar","LIVING_SOAR_RIDGE PASS"),"thermal":("LivingThermal","LIVING_SOAR_THERMAL PASS"),"hitch250":("LivingHitch250","LIVING_HITCH_PASS"),"hitch500":("LivingHitch500","LIVING_HITCH_PASS"),"expedition":("LivingExpedition","LIVING_EXPEDITION PASS"),"expedition-left":("LivingExpeditionLeft","LIVING_EXPEDITION PASS"),"neutral":("LivingNeutralCruise","LIVING_NEUTRAL_CRUISE PASS"),"canopy":("AtmosphereCanopy","LIVING_AIR_CANOPY PASS"),"calm":("LivingCalm","LIVING_CALM PASS"),"collision":("LivingCollision","LIVING_THIN_OBSTACLE_RESPONSE")}
+    selector,token=("LivingNeutralCruise","LIVING_NEUTRAL_CRUISE PASS") if mode.startswith("fps") else table[mode]
+    name="Kestrel"+selector+(f"FPS{fps}" if mode.startswith("fps") else "")
+    r=Q.phase(job,profile,name,"-GenesisKestrelProbe="+selector,token,attempt,engine,fps=fps)
     log=engine.LOG/f"{seq:03}-{name}-{attempt}.log"
     data=log.read_text(errors="replace") if log.exists() else ""
     r["sustained_soaring_verified"]=r["status"]=="pass" and "LIVING_SOAR_SUSTAINED PASS" in data
     r["thermal_circle_verified"]=r["status"]=="pass" and "LIVING_THERMAL_CIRCLE PASS" in data
+    if mode.startswith("fps"):
+        r["native_frame_rate"]=frame_rate_evidence(data,fps)
+        if r["status"]=="pass" and not (r["native_frame_rate"] or {}).get("verified_band"):
+            r["status"]="unqualified";r["native_frame_rate_note"]="Native flight succeeded but the requested frame-rate band was not measured."
     if mode=="collision":
         r["thin_sweep_verified"]=thin_obstacle_evidence(data)
         if r["status"]=="pass" and not r["thin_sweep_verified"]:r["status"]="fail"
@@ -88,9 +102,9 @@ def qualify_failed_stage(job,engine):
     return results
 
 def main():
-    if len(sys.argv) not in (3,4) or not P.D_ONLY:raise SystemExit("Usage: LivingAirQualification.py BUILD EXACT_SHA [ridge|thermal|hitch250|hitch500|expedition|expedition-left|neutral|canopy|calm|collision] (D-only)")
+    if len(sys.argv) not in (3,4) or not P.D_ONLY:raise SystemExit("Usage: LivingAirQualification.py BUILD EXACT_SHA [ridge|thermal|hitch250|hitch500|expedition|expedition-left|neutral|canopy|calm|collision|fps30|fps60|fps120|fps165] (D-only)")
     mode=sys.argv[3] if len(sys.argv)==4 else "ridge"
-    if mode not in ("ridge","thermal","hitch250","hitch500","expedition","expedition-left","neutral","canopy","calm","collision"):raise ValueError("Unknown native comparison")
+    if mode not in ("ridge","thermal","hitch250","hitch500","expedition","expedition-left","neutral","canopy","calm","collision","fps30","fps60","fps120","fps165"):raise ValueError("Unknown native comparison")
     seq=int(sys.argv[1]);sha=sys.argv[2]
     with P.lock("worker"):
         if P.ACTIVE.exists() or P.PENDING.exists():raise RuntimeError("Canonical build owns native qualification")
