@@ -138,8 +138,13 @@ bool BindStaticSourceMaterials(UStaticMeshComponent& Component)
             if (FParse::Param(FCommandLine::Get(),TEXT("LanternTwinSmoke")))
             {
                 if (Original->GetPathName()==Paths::GrassSourceMaterial)
+                {
                     UE_LOG(LogTemp,Display,TEXT("LANTERN_GRASS_OPAQUE_SLOT mesh=%s slot=%d original=%s runtime=%s source_alpha=1 actual_blend=%u two_sided=1"),*Mesh->GetPathName(),I,*Original->GetPathName(),*Expected->GetPathName(),unsigned(Component.GetMaterial(I)->GetBlendMode()));
-                else UE_LOG(LogTemp,Display,TEXT("LANTERN_ALDER_WIND_SLOT mesh=%s slot=%d original=%s runtime=%s"),*Mesh->GetPathName(),I,*Original->GetPathName(),*Expected->GetPathName());
+                }
+                else
+                {
+                    UE_LOG(LogTemp,Display,TEXT("LANTERN_ALDER_WIND_SLOT mesh=%s slot=%d original=%s runtime=%s"),*Mesh->GetPathName(),I,*Original->GetPathName(),*Expected->GetPathName());
+                }
             }
         }
     }
