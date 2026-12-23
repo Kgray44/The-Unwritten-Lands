@@ -436,7 +436,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
         {
             const uint64 Seed=StemIds[I]^0x1f057aa25bb3ull;
             const auto Habitat=ValleyWorld->At(P.X*.01,P.Y*.01);
-            if (Habitat && Rules::Unit(Seed)<Rules::FernChance(Habitat->Moisture,Habitat->Exposure,Habitat->Bedrock,Habitat->SlopeRad,Habitat->ChannelM,Habitat->WaterM))
+            if (Habitat && Rules::Unit(Seed)<Rules::FernChance(Habitat->Moisture,Habitat->Exposure,Habitat->Soil,Habitat->Bedrock,Habitat->SlopeRad,Habitat->ChannelM,Habitat->WaterM))
             {
                 const double Heading=6.283185307179586*Rules::Unit(Seed^0x38b8ull);
                 const auto Frame=Land->GetComponentTransform();
@@ -447,7 +447,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
                     const double Radius=105.+135.*Rules::Unit(Patch^0xb3c7ull);
                     const FVector Candidate=P+FVector(FMath::Cos(Angle)*Radius,FMath::Sin(Angle)*Radius,0.);
                     const auto LocalHabitat=ValleyWorld->At(Candidate.X*.01,Candidate.Y*.01);
-                    if (!LocalHabitat || Rules::FernChance(LocalHabitat->Moisture,LocalHabitat->Exposure,LocalHabitat->Bedrock,LocalHabitat->SlopeRad,LocalHabitat->ChannelM,LocalHabitat->WaterM)<=0.) continue;
+                    if (!LocalHabitat || Rules::FernChance(LocalHabitat->Moisture,LocalHabitat->Exposure,LocalHabitat->Soil,LocalHabitat->Bedrock,LocalHabitat->SlopeRad,LocalHabitat->ChannelM,LocalHabitat->WaterM)<=0.) continue;
                     const FVector World=Frame.TransformPosition(Candidate);
                     FHitResult Hit;
                     if (!Surface || !Surface->LineTraceComponent(Hit,World+FVector(0,0,450.),World-FVector(0,0,450.),FCollisionQueryParams::DefaultQueryParam)) continue;
@@ -505,7 +505,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
         }
         // Actual fallen dead branches cluster under sheltered tree crowns.
         // Their authored library geometry is intact and laid across the
-        // tangent plane at a physically traced station. Extra décor never
+        // tangent plane at a physically traced station. Extra dÃ©cor never
         // consumes the canonical litter placement or gameplay RNG.
         if (Tree && ArtRole!=Kind::Sapling && ValleyWorld && Surface)
         {

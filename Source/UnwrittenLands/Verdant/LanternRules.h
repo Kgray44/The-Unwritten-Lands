@@ -21,12 +21,17 @@ constexpr double UniformCover(double X,double Y,double Z)
 // Deterministic visual-only patch admission. Moisture and sheltered terrain
 // support understory; exclude the measured water/channel-distance buffer and exposed steep rock.
 constexpr double Unit(std::uint64_t Key) { return double(Mix(Key)>>11)/9007199254740992.; }
-constexpr double FernChance(double Moisture,double Exposure,double Bedrock,double Slope,double Channel,double Water)
+constexpr double FernChance(double Moisture,double Exposure,double Soil,double Bedrock,double Slope,double Channel,double Water)
 {
     if (Slope>.40 || Channel<2. || Water<2. || Bedrock>.75) return 0.;
-    return std::clamp(.023+.28*Moisture*(1.-.66*Exposure)*(1.-Bedrock),0.,.24);
+    // Native signed 254 Dense station was moist, deep soil, nearly flat,
+    // yet visually sparse. Increase actual frond coverage specifically
+    // where the canonical habitat supports it; exposed rock stays open.
+    const double Fertile=Moisture*(1.-.66*Exposure)*(1.-Bedrock)*(.4+.6*Soil);
+    const double ShelteredWet=std::max(0.,Moisture-.48)*(1.-Exposure)*(1.-Bedrock)*Soil;
+    return std::clamp(.025+.55*Fertile+.40*ShelteredWet,0.,.48);
 }
-constexpr unsigned FernPatchSize(std::uint64_t Key) { return 3u+unsigned(Mix(Key)%4ull); }
+constexpr unsigned FernPatchSize(std::uint64_t Key) { return 4u+unsigned(Mix(Key)%5ull); }
 constexpr double PebbleChance(double Bedrock,double Slope,double Channel,double Water)
 {
     if (Slope>.48 || Channel<1.5 || Water<1.5) return 0.;
