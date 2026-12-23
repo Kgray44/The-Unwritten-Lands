@@ -818,7 +818,11 @@ struct FPracticeFlightProbe
             }
             p.Z=c.FloorZ+1800.;c=Land->SampleEnvironment(p);if(!c.bValid)continue;
             const auto actual=Land->SampleAtmosphere(p,c);if(!actual.Valid||!actual.TerrainAvailable)continue;
-            if(x%2==0&&y%2==0){auto Clear=c;Clear.Climate.Elevation=70.f;Clear.Climate.CloudCover=-1.f;Clear.Wetness=0.;
+            if(x%2==0&&y%2==0){auto Clear=c;
+                // Advance only the copied diagnostic snapshot far enough for
+                // finite thermal generations to exist, not the actual world.
+                Clear.ServerSeconds=c.ServerSeconds+120.;Clear.Wind=Land->WindAt(Clear.ServerSeconds);Clear.Gust=Land->GustAt(p,Clear.ServerSeconds);
+                Clear.Climate=Land->ClimateAt(Clear.ServerSeconds);Clear.Climate.Elevation=70.f;Clear.Climate.CloudCover=-1.f;Clear.Wetness=0.;
                 const auto Beg=FPlatformTime::Seconds();const auto Heated=Land->SampleAtmosphere(p,Clear);const double Ms=(FPlatformTime::Seconds()-Beg)*1000.;
                 if(Heated.Valid){++HeatedQueries;if(Heated.PrimaryThermalId)++HeatedCores;HeatedMillis+=Ms;HeatedWorst=FMath::Max(HeatedWorst,Ms);}}
             ++samples;const double magnitude=FMath::Abs(actual.RidgeMs);
