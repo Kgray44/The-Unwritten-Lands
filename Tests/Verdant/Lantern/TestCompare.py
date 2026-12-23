@@ -3,14 +3,15 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from Compare import inspect,route,save_snapshot
+STOCK_YOUNG={401: 2017, 402: 1662, 403: 1096, 404: 826, 405: 7577, 406: 2188, 407: 254, 408: 851, 409: 269, 410: 115, 503: 6493, 504: 300}
+REGROWTH="".join(f"WILDWOOD_YOUNG code={code} form={'Litter_StormStick' if code==408 else 'stock'} total={n} class={0 if code<411 else 3}\n" for code,n in STOCK_YOUNG.items())+"".join(f"WOODLAND_REVEAL first={a} end={b} count={n}\n" for a,b,n in ((0,17,32201),(17,21,397),(21,25,728),(29,33,9283),(33,43,21510)))+"WILDWOOD_REGROWTH proposed=38886 added=32201 ids=eb451bc27edcead2\n"
 COMMON='''VALLEY_GENESIS recipe=8 digest=845b1ddb nodes=66049 generation_ms=0.5
 VALLEY_MESH points=66049 faces=131072 fields=66049 sampled=66049 stream=80 rate=0.525000
 VALLEY_READY recipe=8 available=1 producer=54530107 digest=845b1ddb
 WILDWOOD_FOREST digest=845b1ddb trees=2 bodies=2 outside=2 groups=2 ids=abcdef0123456789
 WILDWOOD_CANOPY parents=2 snapshot=abcdef01 bytes=100
 VERDANT_ARRIVAL placed=1 fallback=0
-WILDWOOD_YOUNG code=408 form=Litter_StormStick total=851 class=0
-'''
+'''+REGROWTH
 WINDWARD=''.join(f'LANTERN_REGION role=canonical_form0 asset=/Game/UnwrittenLands/boulder cell={i},0 count={69 if i==0 else 69 if i<8 else 68}\n' for i in range(44))
 # 8*69+36*68 = 3000 ordinary rocks in 44 region cells.
 ROCK_REGIONS=''.join(f'LANTERN_REGION role=canonical_form0 asset=/Game/UnwrittenLands/boulder cell={i},0 count={52 if i<23 else 51}\n' for i in range(37))
@@ -32,7 +33,9 @@ TWIGPATH="/Game/Megaplant_Library/Tree_Norway_Spruce/Instances/Branch_Norway_Spr
 TWIGS=f"LANTERN_UNDERWOOD role=Litter_StormStick mesh={TWIGPATH} count=851\n"+"".join(f"LANTERN_REGION role=Litter_StormStick asset={TWIGPATH} cell={i},0 count={71 if i<11 else 70}\n" for i in range(12))
 BRANCHPATHS=["/Game/Megaplant_Library/Tree_Norway_Spruce/Instances/"+x+"."+x for x in ("Branch_Norway_Spruce_Dead_02","Branch_Norway_Spruce_Dead_03","Branch_Norway_Spruce_Hanging_Dead_01","Branch_Norway_Spruce_Hanging_Dead_02")]
 BRANCHES="".join(f"LANTERN_BRANCH_PATCH mesh={path} count=64\n"+"".join(f"LANTERN_REGION role=forest_branch_patch asset={path} cell={i},{j} count=16\n" for j in range(4)) for i,path in enumerate(BRANCHPATHS))
-ART=MEADOW_ART+PATCHES+PEBBLES+TWIGS+BRANCHES+ROCK_REGIONS.replace('canonical_form0','form0').replace('/Game/UnwrittenLands/boulder','/Game/Foundry/Scans/Stone/rock')+'''LANTERN_STEM_VISUALS count=2
+LIVE_UNDERWOOD="".join(f"LANTERN_UNDERWOOD_LIVE code={code} mesh={TWIGPATH if code==408 else '/Game/Foundry/Scans/Fern/fern_0' if code>=503 else '/Game/UnwrittenLands/stock_litter'} count={n} visible=1 registered=1\n" for code,n in STOCK_YOUNG.items())
+LIVE_VALE="LANTERN_VALE_LIVE code=503 mesh=/Game/Foundry/Scans/Fern/fern_0 count=200 material=source\nLANTERN_VALE_LIVE code=590 mesh=/Game/UnwrittenLands/stock_litter count=12 material=stock\n"
+ART=MEADOW_ART+PATCHES+PEBBLES+TWIGS+BRANCHES+LIVE_UNDERWOOD+LIVE_VALE+ROCK_REGIONS.replace('canonical_form0','form0').replace('/Game/UnwrittenLands/boulder','/Game/Foundry/Scans/Stone/rock')+'''LANTERN_STEM_VISUALS count=2
 LANTERN_STEM_ATTEST members=2 skinned=1 rejected_wrong_form=2 rejected_wrong_root=2
 LANTERN_TREE_WITNESS kind=native asset=/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_A.Tree_Norway_Spruce_01_A root=0.000,0.000,0.000 ground=0.000 scale=1.00000 height_m=28.8454 provider=DynamicWindData
 LANTERN_TREE_WITNESS kind=giant asset=/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_A.Tree_Norway_Spruce_01_A root=1.000,0.000,0.000 ground=0.000 scale=1.12670 height_m=32.5000 provider=DynamicWindData
@@ -95,6 +98,17 @@ class ParserTests(unittest.TestCase):
         with self.assertRaises(AssertionError):inspect(self.c,self.t)
     def test_missing_branch_variants_rejected(self):
         self.t.write_text(self.twin.replace(BRANCHES,'',1))
+        with self.assertRaises(AssertionError):inspect(self.c,self.t)
+    def test_hidden_underwood_fallback_not_mistaken_for_live_art(self):
+        for broken in (self.twin.replace('WILDWOOD_REGROWTH proposed=38886 added=32201 ids=eb451bc27edcead2','WILDWOOD_REGROWTH fallback=prior',1),
+                       self.twin.replace(LIVE_UNDERWOOD,'',1),
+                       self.twin.replace('LANTERN_UNDERWOOD_LIVE code=401','LANTERN_UNDERWOOD_HIDDEN code=401',1),
+                       self.twin.replace(LIVE_VALE,'LANDSCAPE stock fallback phase=8 item=31\n',1),
+                       self.twin.replace(LIVE_VALE,'',1)):
+            self.t.write_text(broken)
+            with self.assertRaises(AssertionError):inspect(self.c,self.t)
+    def test_invalid_nanite_translucent_source_rejected(self):
+        self.t.write_text(self.twin.replace(ART,ART+'LogNanite: Warning: Invalid material [grass_medium_01] used on Nanite static mesh [grass_medium_01_tiny_f_LOD0]\n',1))
         with self.assertRaises(AssertionError):inspect(self.c,self.t)
     def test_actual_material_fallback_rejected(self):
         self.t.write_text(self.twin.replace(ART,ART+'LogMaterial: Warning: Material /Game/Foundry/Scans/Grass missing usage flag InstancedStaticMeshes! Default Material will be used in game.\n'))
