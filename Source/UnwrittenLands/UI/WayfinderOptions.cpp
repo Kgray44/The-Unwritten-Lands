@@ -64,27 +64,8 @@ void SWayfinderMenu::OptionsPage()
         Add(TEXT("Keybinds"), [this]{ BindingGroup.Reset(); BindingNote.Reset(); Show(EFieldPage::Controls); },
             FString::Printf(TEXT("%d actions"),AHorizonController::Bindings().Num()));
         Rows.Last().Hint=TEXT("Reassign keyboard and mouse controls. F10 and controller Menu always reopen the field book.");
-        Add(TEXT("Glider mouse steering"),[this]{
-            auto* Pref=Session->Preferences.Get();
-            if(Pref&&Pref->SetGliderMouseSteering(!Pref->GliderMouseSteering))Applied=TEXT("Glider steering saved on this device.");
-            else Applied=TEXT("Could not save glider steering; previous choice preserved.");
-            Show(Page,Focus);
-        },Session->Preferences->GliderMouseSteering?TEXT("Mouse"):TEXT("Keyboard (WASD)"));
-        Rows.Last().Hint=TEXT("Mouse mode follows your view during flight, with WASD ignored in the air. Default is keyboard. Ground movement and equip/fold controls stay the same.");
-        Add(TEXT("Glider auto-centering"),[this]{
-            auto* Pref=Session->Preferences.Get();
-            if(Pref&&Pref->SetGliderHandling(!Pref->GliderAutoCenter,Pref->GliderSmoothing))Applied=TEXT("Glider handling saved.");
-            else Applied=TEXT("Could not save glider handling; previous choice preserved.");
-            Show(Page,Focus);
-        },Session->Preferences->GliderAutoCenter?TEXT("On"):TEXT("Off (hold angle)"));
-        Rows.Last().Hint=TEXT("Keyboard only: off holds the actual bank or pitch when you release the key. On returns to neutral trim.");
-        Choice(TEXT("Glider steering smoothing"),[this](int32 D){
-            auto* Pref=Session->Preferences.Get();
-            if(Pref&&Pref->SetGliderHandling(Pref->GliderAutoCenter,FMath::Clamp(Pref->GliderSmoothing+(D<0?-5:5),0,100)))Applied=TEXT("Glider handling saved.");
-            else Applied=TEXT("Could not save glider handling; previous choice preserved.");
-            Show(Page,Focus);
-        },FString::Printf(TEXT("%d%%"),Session->Preferences->GliderSmoothing));
-        Rows.Last().Hint=TEXT("0% is direct input; higher strengths ease into pitch and bank. Actual aerodynamic and mechanical rate limits always apply.");
+        Add(TEXT("Glider"),[this]{GliderSmoothingDraft=Session->Preferences->GliderSmoothing;SaveError.Reset();Show(EFieldPage::Glider);},TEXT("Flight handling"));
+        Rows.Last().Hint=TEXT("Choose keyboard or mouse steering, auto-centering, and steering smoothing.");
         Add(TEXT("Interface"), [Open]{ Open(EFieldPage::Interface); }, TEXT("Accessibility"));
         Rows.Last().Hint=TEXT("Adjust text size, contrast, motion and how much you see while exploring.");
 #if !UE_BUILD_SHIPPING
@@ -99,6 +80,34 @@ void SWayfinderMenu::OptionsPage()
             else if (Rows.IsValidIndex(Category)) Rows[Category].Hint=MoveTemp(Applied);
             Applied.Reset();
         }
+        return;
+    }
+    if(Page==EFieldPage::Glider)
+    {
+        Title=TEXT("Glider");Kicker=TEXT("PERSONAL     /     FLIGHT");
+        Detail=SaveError.IsEmpty()?TEXT("Choose how the glider responds to you. Steering and centering save immediately; Apply saves the smoothing slider."):SaveError;
+        auto* Pref=Session->Preferences.Get();
+        Add(TEXT("Steering"),[this]{
+            auto* P=Session->Preferences.Get();
+            SaveError=P&&P->SetGliderMouseSteering(!P->GliderMouseSteering)?FString():FString(TEXT("Could not save steering; previous choice preserved."));
+            Show(Page,Focus);
+        },Pref->GliderMouseSteering?TEXT("Mouse"):TEXT("Keyboard (WASD)"));
+        Rows.Last().Hint=TEXT("Mouse follows your view in flight, WASD does nothing in the air. Default keyboard.");
+        Add(TEXT("Auto-centering"),[this]{
+            auto* P=Session->Preferences.Get();
+            SaveError=P&&P->SetGliderHandling(!P->GliderAutoCenter,P->GliderSmoothing)?FString():FString(TEXT("Could not save centering; previous choice preserved."));
+            Show(Page,Focus);
+        },Pref->GliderAutoCenter?TEXT("On"):TEXT("Off"));
+        Rows.Last().Hint=TEXT("Keyboard only: off holds the bank and pitch where you release the key. On returns to neutral trim.");
+        Percent(TEXT("Steering smoothing"),GliderSmoothingDraft);
+        Rows.Last().Hint=TEXT("0% direct input, 100% very gradual. Mechanical and aerodynamic rate limits always apply.");
+        Add(TEXT("Apply"),[this]{
+            auto* P=Session->Preferences.Get();
+            SaveError=P&&P->SetGliderHandling(P->GliderAutoCenter,GliderSmoothingDraft)?FString(TEXT("Glider handling saved on this device.")):FString(TEXT("Could not save smoothing; previous choice preserved."));
+            Show(Page,Focus);
+        });
+        Add(TEXT("Reset smoothing"),[this]{GliderSmoothingDraft=65;SaveError.Reset();Show(Page,Focus);},TEXT("65% default"));
+        Add(TEXT("Back"),[this]{LeaveSettings([this]{Back();});});
         return;
     }
     if (Page == EFieldPage::Controls)

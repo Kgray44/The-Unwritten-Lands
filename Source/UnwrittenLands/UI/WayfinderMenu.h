@@ -14,7 +14,7 @@ enum class EFieldPage : uint8
 {
     Home, Journal, Settings, Together, Confirm, Working, Receipt, Notes, Write, Read,
     Interface, Audio, Graphics, Display, KeepDisplay, Controls, Developer, Weather, Faces, Inspect, Camera, Lens, Look, Frame, Tuning, Album, Print, Performance,
-    Actions, Invite, Equipment, Wardrobe, OutfitName, Valleys, GestureInput, MaterialPractice
+    Actions, Invite, Equipment, Wardrobe, OutfitName, Valleys, GestureInput, MaterialPractice, Glider
 };
 
 enum class EWayfinderVisit : uint8 { Save, New, Latest, Selected, Earlier, Cove, Birch, Bluff, Shelf, Sound, Gorge, Wildwood, Corrie, Ridge, Riverbank };
@@ -208,6 +208,7 @@ private:
     void Developer();
     void MaterialPractice();
     int32 PracticeJournalIndex=0;
+    int32 GliderSmoothingDraft=65;
     int32 MaterialBrowseOrder=0;
     bool MaterialAvailableOnly=false;
     bool MaterialBrowseOpen=false;

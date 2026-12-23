@@ -273,6 +273,32 @@ void AWayfinderHUD::TryFrontDoor()
 }
 
 #if UE_BUILD_DEVELOPMENT
+bool AWayfinderHUD::ProbeGliderSettings()
+{
+    if(!Session||!Session->Solo()||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("GenesisPackageSmoke")))return false;
+    if(!Menu)OpenFieldMenu();if(!Menu)return false;
+    Menu->Show(EFieldPage::Settings);
+    const auto ChooseLabel=[this](const TCHAR* Label){
+        const int32 I=Menu->Rows.IndexOfByPredicate([Label](const FFieldRow& R){return R.Label==Label&&bool(R.Execute);});
+        if(I==INDEX_NONE)return false;Menu->Choose(I);return true;
+    };
+    if(!ChooseLabel(TEXT("Glider"))||Menu->Page!=EFieldPage::Glider)return false;
+    auto* P=Session->Preferences.Get();if(!P||P->GliderMouseSteering||P->GliderAutoCenter||P->GliderSmoothing!=65)return false;
+    if(!ChooseLabel(TEXT("Steering"))||!P->GliderMouseSteering||Menu->Page!=EFieldPage::Glider)return false;
+    if(!ChooseLabel(TEXT("Steering"))||P->GliderMouseSteering||!ChooseLabel(TEXT("Auto-centering"))||!P->GliderAutoCenter||!ChooseLabel(TEXT("Auto-centering"))||P->GliderAutoCenter)return false;
+    const auto Adjust=[this](int32 D){
+        const int32 I=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("Steering smoothing")&&R.Percent&&bool(R.Change);});
+        if(I==INDEX_NONE)return false;
+        Menu->FocusRow(I);auto Change=Menu->Rows[I].Change;Change(D);return true;
+    };
+    if(!Adjust(1)||!Adjust(1)||!Adjust(1)||P->GliderSmoothing!=65||!ChooseLabel(TEXT("Apply")))return false;
+    P->ReadProfile();if(P->GliderSmoothing!=80||P->GliderAutoCenter||P->GliderMouseSteering)return false;
+    if(!ChooseLabel(TEXT("Reset smoothing"))||!ChooseLabel(TEXT("Apply")))return false;
+    P->ReadProfile();if(P->GliderSmoothing!=65||!ChooseLabel(TEXT("Back"))||Menu->Page!=EFieldPage::Settings)return false;
+    CloseFieldMenu();
+    UE_LOG(LogTemp,Display,TEXT("KESTREL_SETTINGS_MENU PASS actual Settings entry, both steering choices, auto-center toggles, real slider 80%% persisted, reset 65%% and Back"));
+    return true;
+}
 bool AWayfinderHUD::ProbeOpenMaterialBrowser()
 {
     if(!Session||!Session->Solo()||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("GenesisArtisanBasketProbe"))||!FParse::Param(FCommandLine::Get(),TEXT("GenesisPackageSmoke")))return false;

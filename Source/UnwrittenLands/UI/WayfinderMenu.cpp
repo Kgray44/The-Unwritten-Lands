@@ -492,6 +492,7 @@ void SWayfinderMenu::BuildPage()
         break;
     case EFieldPage::Settings:
     case EFieldPage::Look:
+    case EFieldPage::Glider:
     case EFieldPage::Audio:
     case EFieldPage::Camera:
     case EFieldPage::Controls:
@@ -746,7 +747,7 @@ void SWayfinderMenu::Back()
         Show(EFieldPage::Developer, Tool);
     else if (Page == EFieldPage::Interface || Page == EFieldPage::Developer || Page == EFieldPage::Controls ||
              Page == EFieldPage::Graphics || Page == EFieldPage::Display || Page == EFieldPage::Audio ||
-             Page == EFieldPage::Look || Page == EFieldPage::Camera) Show(EFieldPage::Settings, Category);
+             Page == EFieldPage::Look || Page == EFieldPage::Camera || Page == EFieldPage::Glider) Show(EFieldPage::Settings, Category);
     else Show(EFieldPage::Home, HomeRow);
 }
 

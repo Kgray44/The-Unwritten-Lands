@@ -153,15 +153,16 @@ int32 SWayfinderMenu::SectionForPage() const
     case EFieldPage::Camera: return 3;
     case EFieldPage::Look: return 4;
     case EFieldPage::Controls: return 5;
+    case EFieldPage::Glider: return 6;
     case EFieldPage::GestureInput:
-    case EFieldPage::Interface: return 6;
+    case EFieldPage::Interface: return 7;
 #if !UE_BUILD_SHIPPING
     case EFieldPage::Developer:
     case EFieldPage::Weather:
     case EFieldPage::Faces:
     case EFieldPage::Inspect:
     case EFieldPage::Tuning:
-    case EFieldPage::Performance: return 7;
+    case EFieldPage::Performance: return 8;
 #endif
     default: return INDEX_NONE;
     }
@@ -182,6 +183,7 @@ bool SWayfinderMenu::HasChanges() const
     case EFieldPage::Settings:
     case EFieldPage::Interface: return Draft.Encode()!=Session->Preferences->Options.Encode();
     case EFieldPage::GestureInput: return PressDraft!=Session->PressToOpen();
+    case EFieldPage::Glider: return GliderSmoothingDraft!=Session->Preferences->GliderSmoothing;
     case EFieldPage::Graphics: return !(Levels==OriginalLevels) || VideoDraft!=FieldVideo::Quality();
     case EFieldPage::Display:
         if (auto* VideoSettings=GEngine ? GEngine->GetGameUserSettings() : nullptr)

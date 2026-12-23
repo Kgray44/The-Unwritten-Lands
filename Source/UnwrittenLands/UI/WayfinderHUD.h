@@ -64,6 +64,7 @@ public:
     bool IsFieldMenuOpen() const { return Menu.IsValid(); }
     void Viewfinder(bool Active);
 #if UE_BUILD_DEVELOPMENT
+    bool ProbeGliderSettings();
     bool ProbeOpenMaterialBrowser();
     bool ProbeSelectAndCraftMaterial();
     bool ProbeResumeMaterialHistory();
