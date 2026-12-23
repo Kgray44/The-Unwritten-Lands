@@ -154,7 +154,7 @@ bool NativeConvert(UStaticMesh* Source,UTexture2D* Position,int32 UV,USkeletalMe
     FStructOnScope Parameters(Func);uint8* Memory=Parameters.GetStructMemory();
     auto SetObject=[&](const TCHAR* Name,UObject* Value)
     {
-        auto* P=FindFProperty<FObjectPropertyBase>(Func,Name);
+        auto* P=FindFProperty<FObjectPropertyBase>(Func,FName(Name));
         if(!P)return false;
         P->SetObjectPropertyValue_InContainer(Memory,Value);return true;
     };
@@ -202,14 +202,14 @@ int32 ULanternPivotAuditCommandlet::Main(const FString& Params)
         const FName Name=Pending.Pop();
         if(Seen.Contains(Name))continue;
         Seen.Add(Name);
-        if(!FPackageName::DoesPackageExist(Name.ToString()))return 13;
+        if(!FPackageName::DoesPackageExist(Name.ToString())) { UE_LOG(LogTemp,Error,TEXT("LANTERN_PP_MISSING source=%s"),*Name.ToString()); return 13; }
         TArray<FName> Dependencies;
         Registry.GetDependencies(Name,Dependencies,UE::AssetRegistry::EDependencyCategory::Package);
         for(const FName Dependency:Dependencies)
         {
             const FString Path=Dependency.ToString();
             if(Path.StartsWith(TEXT("/Script/")))continue;
-            if(!FPackageName::DoesPackageExist(Path))return 13;
+            if(!FPackageName::DoesPackageExist(Path)) { UE_LOG(LogTemp,Error,TEXT("LANTERN_PP_MISSING parent=%s dependency=%s"),*Name.ToString(),*Path); return 13; }
             if(Path.StartsWith(TEXT("/Game/")))Pending.Add(Dependency);
         }
     }
@@ -243,8 +243,9 @@ int32 ULanternPivotAuditCommandlet::Main(const FString& Params)
     // Conversion is deliberately transient: a prior independently reviewed
     // exact audit is required; no original or runtime packages are saved.
     FString ApprovedPath,Approved;
-    if(!FParse::Value(*Params,TEXT("ApprovedPreflight="),ApprovedPath)||
-       !FFileHelper::LoadFileToString(Approved,*ApprovedPath)||Approved!=Report)return 19;
+    if(!FParse::Value(*Params,TEXT("ApprovedPreflight="),ApprovedPath))return 19;
+    ApprovedPath=FPaths::ConvertRelativePathToFull(ApprovedPath);FPaths::NormalizeFilename(ApprovedPath);
+    if(!ApprovedPath.StartsWith(Saved+TEXT("/"))||!FFileHelper::LoadFileToString(Approved,*ApprovedPath)||Approved!=Report)return 19;
     auto* Target=NewObject<USkeletalMesh>(GetTransientPackage());
     auto* Skeleton=NewObject<USkeleton>(GetTransientPackage());
     if(!NativeConvert(Pivot,Position,Passed[0].UV,Target,Skeleton))return 20;
