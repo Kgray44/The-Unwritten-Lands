@@ -512,6 +512,11 @@ void UKestrelPractice::TickComponent(float Dt,ELevelTick Tick,FActorComponentTic
     const auto Hold=HoldInput.Resolve(Pref&&Pref->GliderMouseSteering,Pref&&Pref->GliderAutoCenter,Folding,Input);
     const double Bank=BankResponse.Step(Folding?0.:Input.Bank,Dt,Strength,Hold.Bank,State.Wing.Bank);
     const double Trim=SurfaceControl.Step(Folding?0.:Input.Pitch,LastHeightM,Speed,LastClosingMs,Dt,State.Equipment.Mode==Kestrel::Phase::Loaded,&Rig,Density,Bank,Strength,Hold.Pitch);
+#if UE_BUILD_DEVELOPMENT
+    FString ProbeMode;
+    if(Frame%10==0&&SurfaceControl.LandingArmed&&FParse::Value(FCommandLine::Get(),TEXT("GenesisKestrelProbe="),ProbeMode))
+        UE_LOG(LogTemp,Display,TEXT("LIVING_FLARE_CONTROL armed=%d recovery=%d remaining=%.3f closure_ms=%.3f height_m=%.3f airspeed_ms=%.3f trim=%.3f flap_deg=%.2f"),int(SurfaceControl.LandingArmed),int(SurfaceControl.RecoveryActive),SurfaceControl.RecoveryRemaining,LastClosingMs,LastHeightM,Speed,Trim,SurfaceControl.Deflection()*180./Kestrel::Pi);
+#endif
     VisualLoad.FlapRadians=SurfaceControl.Deflection();
     VisualLoad.BankInput=Bank;
     Kestrel::FrameInput F{State.Equipment.World,State.Equipment.RigId,State.Equipment.RigRevision,++Frame,Atmos.Valid?Atmos.Id.WeatherRevision:1,
