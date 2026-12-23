@@ -120,11 +120,8 @@ runtime={relative(pkg) for pkg in closure}
 assert set(changed)<=runtime
 # Native material graph was compiled in real RHI during spruce derivation;
 # verify the same actual loaded master reports no shader map errors.
-errors=list(master.get_editor_property("editor_only_data").get_editor_property("compile_errors")) if False else []
-# UE5.9 MaterialEditingLibrary exposes actual errors through this method.
-if hasattr(lib,"get_material_shader_map_errors"):
-    errors=list(lib.get_material_shader_map_errors(master))
-assert not errors,errors
+errors=list(lib.recompile_material(master));assert not errors,errors
+assert sha(root/relative(RUNTIME_MASTER))==prior[relative(RUNTIME_MASTER)]["sha256"],"Existing exact runtime master changed on disk"
 rows=[]
 for rel in sorted(runtime):
     row=auth[rel];f=root/rel

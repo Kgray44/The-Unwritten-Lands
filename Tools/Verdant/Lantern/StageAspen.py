@@ -39,6 +39,8 @@ def main():
         out.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(f,out)
         assert sha(out)==checksum
         rows.append({"package":rel,"source_sha256":checksum,"source_bytes":f.stat().st_size})
+    signed=json.loads((dst/"Tools/Verdant/Lantern/AspenSource.json").read_text(encoding="utf8"))
+    assert rows==signed["source_files"],"Original owner Aspen source inventory differs from reviewed exact file hashes"
     (stage/"aspen-author-input.json").write_text(json.dumps({"source":str(src),"prior_receipt_sha256":a.expected_receipt,"files":rows},indent=2),encoding="utf8")
     print(f"Private Aspen source copied: {len(rows)} files / {sum(r['source_bytes'] for r in rows)} bytes; verified stage receipt unchanged")
 if __name__=="__main__":main()
