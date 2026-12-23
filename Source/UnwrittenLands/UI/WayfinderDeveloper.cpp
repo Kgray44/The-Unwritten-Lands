@@ -2,6 +2,7 @@
 #include "../RunningBuild.h"
 #include "../Kestrel/KestrelPractice.h"
 #include "../Quartermaster/QuartermasterPracticeBank.h"
+#include "../Quartermaster/PracticeResume.h"
 #include "GameFramework/Character.h"
 #include "Engine/World.h"
 #include "UObject/UnrealType.h"
@@ -89,8 +90,8 @@ void SWayfinderMenu::Developer()
                     if(!Names.IsEmpty()||!DeliveryReceiptSelection.IsEmpty()){
                         if(DeliveryReceiptSelection.IsEmpty())DeliveryReceiptSelection=Names[0];
                         const int32 Index=Names.IndexOfByPredicate([this](const FString& Name){return Name.Equals(DeliveryReceiptSelection,ESearchCase::CaseSensitive);});
-                        uint64 Revision=0;
-                        const bool Valid=Index!=INDEX_NONE&&AQuartermasterPracticeBank::PreviewPracticeReceipt(DeliveryReceiptSelection,Revision);
+                        uint64 Revision=0;Quartermaster::State Saved;
+                        const bool Valid=Index!=INDEX_NONE&&AQuartermasterPracticeBank::PreviewPracticeReceipt(DeliveryReceiptSelection,Revision,&Saved);
                         FString Value=TEXT("Selected receipt missing");
                         if(Index!=INDEX_NONE){
                             const int64 Tick=FCString::Atoi64(*DeliveryReceiptSelection.Left(19));
@@ -100,9 +101,35 @@ void SWayfinderMenu::Developer()
                         Choice(TEXT("Delivery practice journal"),[this](int32 D){
                             const auto Current=AQuartermasterPracticeBank::PracticeReceiptNames();
                             if(!Current.IsEmpty())DeliveryReceiptSelection=Cycle(Current,DeliveryReceiptSelection,D);
+                            DeliveryHistoryPage=0;
                             Show(Page,Focus);
                         },Value);
                         Rows.Last().Hint=TEXT("Newest first. Choose an immutable receipt; preview its exact custody revision before restoring.");
+                        if(Valid){
+                            using Quartermaster::Support;using Quartermaster::Operation;
+                            const auto SupportName=[](Support S)->const TCHAR*{
+                                switch(S){case Support::Pad:return TEXT("pad");case Support::Hands:return TEXT("hands");case Support::Bench:return TEXT("bench");case Support::Crate:return TEXT("crate");case Support::Drawer:return TEXT("drawer");case Support::Belt:return TEXT("belt");case Support::Rail:return TEXT("rail");}
+                                return TEXT("unknown");
+                            };
+                            const auto ActionName=[](Operation A)->const TCHAR*{
+                                switch(A){case Operation::PickUp:return TEXT("Pick up crate");case Operation::Deliver:return TEXT("Set crate on bench");case Operation::BuildRail:return TEXT("Build peg rail");case Operation::HangLine:return TEXT("Hang coil");case Operation::PutAway:return TEXT("Stow fitting");case Operation::TakeLine:return TEXT("Reclaim coil");}
+                                return TEXT("unknown");
+                            };
+                            const auto Custody=Quartermaster::DeliveryDisplay(Saved);
+                            Add(TEXT("Saved custody"),nullptr,FString::Printf(TEXT("Crate: %s | Coil: %s | Fitting: %s"),SupportName(Custody.Crate),SupportName(Custody.Line),SupportName(Custody.Spare)));
+                            Add(TEXT("Saved assembly"),nullptr,FString::Printf(TEXT("Rail: %s | Crate: %s | Contents: %d"),Custody.RailInstalled?TEXT("installed"):TEXT("unbuilt"),Custody.Sealed?TEXT("sealed"):TEXT("open"),Custody.CrateContents));
+                            const auto History=Quartermaster::PracticeReceiptTimeline(Saved);
+                            if(History.Valid){
+                                Add(TEXT("Retained accepted events"),nullptr,FString::Printf(TEXT("%d | %llu earlier omitted"),int32(History.Count),History.Omitted));
+                                const int32 Pages=FMath::Max(1,(int32(History.Count)+4)/5);
+                                DeliveryHistoryPage=FMath::Clamp(DeliveryHistoryPage,0,Pages-1);
+                                if(Pages>1)Choice(TEXT("Delivery history page"),[this,Pages](int32 D){DeliveryHistoryPage=(DeliveryHistoryPage+D+Pages)%Pages;Show(Page,Focus);},FString::Printf(TEXT("%d/%d"),DeliveryHistoryPage+1,Pages));
+                                for(int32 J=DeliveryHistoryPage*5;J<FMath::Min(int32(History.Count),(DeliveryHistoryPage+1)*5);++J){
+                                    const auto& Event=History.Events[J];
+                                    Add(FString::Printf(TEXT("Saved event %llu"),Event.Expected+1),nullptr,FString::Printf(TEXT("%s | Command #%llu"),ActionName(Event.Action),Event.Id));
+                                }
+                            }
+                        }
                         TFunction<void()> ResumeAction;
                         if(Valid)ResumeAction=[this,Selected=DeliveryReceiptSelection]{
                             auto* Player=Session->PC.IsValid()?Session->PC->GetCharacter():nullptr;auto* Land=Session->Island();

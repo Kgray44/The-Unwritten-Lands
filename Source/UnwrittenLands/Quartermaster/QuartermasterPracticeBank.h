@@ -22,7 +22,7 @@ public:
     bool SavePractice() const;
     static bool HasPracticeReceipt();
     static TArray<FString> PracticeReceiptNames();
-    static bool PreviewPracticeReceipt(const FString& ReceiptName,uint64& Revision);
+    static bool PreviewPracticeReceipt(const FString& ReceiptName,uint64& Revision,Quartermaster::State* Snapshot=nullptr);
     bool Interact(ACharacter& Player);
 #if UE_BUILD_DEVELOPMENT
     FVector ProbePoint(Quartermaster::DeliveryTarget Target) const;

@@ -87,11 +87,11 @@ AQuartermasterPracticeBank* AQuartermasterPracticeBank::Create(ACharacter& Playe
 }
 bool AQuartermasterPracticeBank::HasPracticeReceipt(){return !ReceiptNames().IsEmpty();}
 TArray<FString> AQuartermasterPracticeBank::PracticeReceiptNames(){return ReceiptNames();}
-bool AQuartermasterPracticeBank::PreviewPracticeReceipt(const FString& ReceiptName,uint64& Revision)
+bool AQuartermasterPracticeBank::PreviewPracticeReceipt(const FString& ReceiptName,uint64& Revision,Quartermaster::State* Snapshot)
 {
     TArray<uint8> Bytes;Quartermaster::State State;Quartermaster::PracticeRecovery Recovery;
     if(!ReadReceipt(ReceiptName,true,Bytes,State,Recovery))return false;
-    Revision=State.Revision;return true;
+    Revision=State.Revision;if(Snapshot)*Snapshot=State;return true;
 }
 bool AQuartermasterPracticeBank::SavePractice() const
 {

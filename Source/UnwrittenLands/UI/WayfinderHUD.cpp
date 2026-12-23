@@ -284,6 +284,14 @@ bool AWayfinderHUD::ProbeResumeDeliveryReceipt(bool Oldest)
         Menu->FocusRow(I);auto Change=Menu->Rows[I].Change;Change(-1);
         I=FindJournal();if(I==INDEX_NONE||!Menu->Rows[I].Value.Contains(TEXT("3/3 | Revision 3")))return false;
     }
+    const auto Has=[this](const TCHAR* Label,const TCHAR* Value){
+        return Menu->Rows.ContainsByPredicate([Label,Value](const FFieldRow& R){return R.Label==Label&&R.Value.Contains(Value);});
+    };
+    if(!Has(TEXT("Saved custody"),Oldest?TEXT("Crate: bench | Coil: belt | Fitting: crate"):TEXT("Crate: bench | Coil: rail | Fitting: drawer"))||
+       !Has(TEXT("Saved assembly"),TEXT("Rail: installed"))||
+       !Has(TEXT("Saved event 3"),TEXT("Build peg rail"))||
+       !Has(TEXT("Retained accepted events"),Oldest?TEXT("3 | 0 earlier omitted"):TEXT("5 | 0 earlier omitted")))return false;
+    if(!Oldest&&!Has(TEXT("Saved event 5"),TEXT("Stow fitting")))return false;
     const int32 Resume=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("Resume saved delivery practice")&&bool(R.Execute);});
     if(Resume==INDEX_NONE)return false;
     Menu->Choose(Resume);return !Menu;

@@ -22,6 +22,15 @@ int main(){
     Check(Apply(S,{36,2,Operation::BuildRail},{true,true,true})==Result::Applied,"rail");
     Check(Apply(S,{42,3,Operation::HangLine},{true,true,true})==Result::Applied,"coil");
     Check(Apply(S,{43,4,Operation::PutAway},{true,true,true})==Result::Applied,"drawer");
+    const auto Timeline=PracticeReceiptTimeline(S);
+    Check(Timeline.Valid&&Timeline.Count==5&&Timeline.Omitted==0&&Timeline.Events[0].Id==10&&Timeline.Events[4].Id==43,"chronological retained custody");
+    Check(Timeline.Events[2].Expected==2&&Timeline.Events[2].Action==Operation::BuildRail,"exact installed event");
+    State Long=S;
+    for(std::uint64_t I=0;I<40;++I)Check(Apply(Long,{44+I,5+I,(I%2)?Operation::HangLine:Operation::TakeLine},{true,true,true})==Result::Applied,"extend receipt ring");
+    const auto Tail=PracticeReceiptTimeline(Long);
+    Check(Tail.Valid&&Tail.Count==32&&Tail.Omitted==13&&Tail.Events[0].Expected==13&&Tail.Events[31].Expected==44,"bounded honest retained history order");
+    auto Broken=S;Broken.Receipts[2].Expected=99;
+    Check(!PracticeReceiptTimeline(Broken).Valid,"invalid history never displayed");
     const auto Save=Encode(S);const auto R=RecoverPractice(Save,Recovered);
     Check(R.Accepted&&R.LastCommand==43&&Recovered==S,"exact custody and last accepted id");
     Check(Apply(Recovered,{44,5,Operation::TakeLine},{true,true,true})==Result::Applied,"resume next command");
