@@ -9,11 +9,11 @@ from Performance.Governor.Handoff import wait_for_phase
 REPO=Path(__file__).resolve().parents[1]
 WIND_TEST=REPO/"Tests/Verdant/Lantern"
 sys.path.insert(0,str(WIND_TEST))
-import WindSpecies,WindRendered
+import WindSpecies,WindRendered,WindRenderedRigid
 
 def exact_source(job):
     paths=("Tools/LanternWindQualification.py","Tests/Verdant/Lantern/WindSpecies.py",
-           "Tests/Verdant/Lantern/WindRendered.py","Tools/Verdant/Lantern/Palette.json")
+           "Tests/Verdant/Lantern/WindRendered.py","Tests/Verdant/Lantern/WindRenderedRigid.py","Tools/Verdant/Lantern/Palette.json")
     result={}
     for p in paths:
         expected=subprocess.check_output(["git","show",job["sha"]+":"+p],cwd=REPO)
@@ -38,8 +38,17 @@ def frame_verdict(specimen,images,project):
         stable=max(root_breeze)<=max(1.,max(root_calm)+1.)
         lively=max(crown_breeze)>max(.5,max(crown_calm)+.25) and max(residual)>.5
         status="RENDERED_MOTION_OBSERVED" if stable and lively else "MOTION_NOT_QUALIFIED"
+    rigid_regions=WindRenderedRigid.projected_bands(project)
+    rigid_metrics={name:[WindRenderedRigid.pair(a,b,rigid_regions) for a,b in zip(sequence,sequence[1:])]
+                   for name,sequence in (("calm",images[:3]),("breeze",images[3:]))}
+    rigid_status=WindRenderedRigid.verdict(rigid_metrics["calm"],rigid_metrics["breeze"])
+    old_status=status
+    if rigid_status!="DIFFERENTIAL_CROWN_MOTION_OBSERVED":status=rigid_status
+    # Preserve both the original motion check and the stronger proper rigid
+    # rotation fit. Passing either alone cannot qualify animated branches.
+    if old_status!="RENDERED_MOTION_OBSERVED" and status=="RENDERED_MOTION_OBSERVED":status=old_status
     return {"asset":specimen[0],"material":specimen[1],"pipeline":specimen[2],"status":status,
-        "regions":regions,"metrics":metrics,"frames":[{"path":str(x),"sha256":digest(x)} for x in images]}
+        "regions":regions,"metrics":metrics,"rigid_regions":rigid_regions,"rigid_metrics":rigid_metrics,"rigid_status":rigid_status,"translation_status":old_status,"frames":[{"path":str(x),"sha256":digest(x)} for x in images]}
 
 def qualify_editor(job,engine):
     if not job.get("editor_flight_gate") or not job.get("lantern_private"):raise RuntimeError("Exact private editor candidate required")
