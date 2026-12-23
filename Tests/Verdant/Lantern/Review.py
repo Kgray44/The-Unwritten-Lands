@@ -24,12 +24,15 @@ def inputs(receipt,name,count):
     if len(paths)!=count:raise ValueError(f'Unexpected {name} screenshot order/count')
     return paths
 
-def review(source,out):
+def review(source,out,*,failed_attempt=False):
     raw=json.loads(source.read_text());out=out.resolve()
     if out.drive.upper()!='D:' or not out.is_relative_to(Path(r'D:\UnwrittenLands\Evidence')):
         raise ValueError('Private evidence directory required')
-    if raw['status']!='PASS' or len(raw['evidence']['sites'])!=12:
+    if failed_attempt:
+        if raw['status']!='FAIL' or not raw.get('reason'):raise ValueError('Explicit failed native attempt receipt required')
+    elif raw['status']!='PASS' or len(raw['evidence']['sites'])!=12:
         raise ValueError('Exact native identity gate required')
+    prefix='FAILED DIAGNOSTIC / ' if failed_attempt else ''
     # The two explicit Wayfinder Frame commands produce menu screenshots.
     # Retain their exact receipt entries and exclude only those two from scene pairs.
     control_all,twin_all=inputs(raw,'Control',15),inputs(raw,'Twin',20)
@@ -40,7 +43,7 @@ def review(source,out):
             c,t=c.convert('RGB'),t.convert('RGB')
             if c.size!=(1280,720) or t.size!=c.size:raise ValueError('Unmatched native menu dimensions')
             pair=Image.new('RGB',(1280,410),(27,28,29));d=ImageDraw.Draw(pair)
-            d.text((12,10),name+' / original Wildwood',fill='white');d.text((650,10),'Wildwood - Lantern Hollow',fill='white')
+            d.text((12,10),prefix+name+' / original Wildwood',fill='white');d.text((650,10),'Wildwood - Lantern Hollow',fill='white')
             pair.paste(c.resize((640,360),Image.Resampling.LANCZOS),(0,40));pair.paste(t.resize((640,360),Image.Resampling.LANCZOS),(640,40))
             filename=f'Menu-{i+1}.png';pair.save(out/filename)
             menus.append({'name':name,'pair':filename,'control':str(control_all[i]),'twin':str(twin_all[i])})
@@ -52,7 +55,7 @@ def review(source,out):
             luminance=[ImageStat.Stat(x.convert('L')).mean[0] for x in (c,t)]
             if any(v<1. or v>254. for v in luminance):raise ValueError(f'Blank or saturated screen at {name}')
             pair=Image.new('RGB',(1280,410),(27,28,29));draw=ImageDraw.Draw(pair)
-            draw.text((12,10),f'{name} / Windows {raw["id"]} / original Wildwood',fill='white')
+            draw.text((12,10),prefix+f'{name} / Windows {raw["id"]} / original Wildwood',fill='white')
             draw.text((650,10),'Wildwood - Lantern Hollow',fill='white')
             pair.paste(c.resize((640,360),Image.Resampling.LANCZOS),(0,40));pair.paste(t.resize((640,360),Image.Resampling.LANCZOS),(640,40))
             filename=f'{i+1:02d}-{name.replace("/","-")}.png';pair.save(out/filename)
@@ -66,10 +69,10 @@ def review(source,out):
         if digest(twin[15])==digest(twin[16]):raise ValueError('Breeze frames identical; no observable scene motion')
         sheet=Image.new('RGB',(1280,760),(27,28,29));draw=ImageDraw.Draw(sheet)
         for i,(img,label) in enumerate(zip((a,b,c,d),('Calm A','Calm B','Breeze A','Breeze B'))):
-            x=(i%2)*640;y=(i//2)*380;draw.text((x+10,y+3),label,fill='white');sheet.paste(img.resize((640,360),Image.Resampling.LANCZOS),(x,y+20))
+            x=(i%2)*640;y=(i//2)*380;draw.text((x+10,y+3),prefix+label,fill='white');sheet.paste(img.resize((640,360),Image.Resampling.LANCZOS),(x,y+20))
         sheet.save(out/'Wind-witness.png');wind['sheet']='Wind-witness.png'
-    result={'wind_motion_screening':wind,'build':raw['id'],'source_revision':raw['sha'],'receipt_sha256':digest(source),'pairs':rows,'reentry':str(twin[-1]),'menu_frames':menus,'status':'VISUAL REVIEW REQUIRED: inspect individual matched originals and actual gameplay motion.'}
+    result={'wind_motion_screening':wind,'build':raw['id'],'source_revision':raw['sha'],'receipt_sha256':digest(source),'pairs':rows,'reentry':str(twin[-1]),'menu_frames':menus,'status':prefix+'VISUAL REVIEW REQUIRED: inspect individual matched originals and actual gameplay motion.','failed_reason':raw.get('reason') if failed_attempt else None}
     (out/'index.json').write_text(json.dumps(result,indent=2));return result
 
 if __name__=='__main__':
-    p=argparse.ArgumentParser(description=__doc__);p.add_argument('receipt',type=Path);p.add_argument('out',type=Path);a=p.parse_args();print(json.dumps(review(a.receipt,a.out),indent=2))
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('receipt',type=Path);p.add_argument('out',type=Path);p.add_argument('--failed-attempt',action='store_true');a=p.parse_args();print(json.dumps(review(a.receipt,a.out,failed_attempt=a.failed_attempt),indent=2))
