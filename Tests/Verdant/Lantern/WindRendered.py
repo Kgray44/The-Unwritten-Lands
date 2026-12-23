@@ -1,0 +1,66 @@
+"""Private native rendered wind evidence: independent textured patch motion.
+Fixed-camera screenshots and explicit reviewed source-tree crops only. Pixel
+motion can include shadows/occlusion; it is NOT CPU bone-position proof.
+The native source material/transform logs and actual visual review are required.
+"""
+from pathlib import Path
+import json,sys
+import numpy as np
+from PIL import Image
+
+def gray(path):
+    with Image.open(path) as im:return np.asarray(im.convert("L"),dtype=np.float32)
+
+def patch_motion(a,b,box,step=24,radius=7,patch=15):
+    assert a.shape==b.shape
+    x0,y0,x1,y1=box;hy,hx=a.shape
+    assert 0<=x0<x1<=hx and 0<=y0<y1<=hy
+    half=patch//2; safe=half+radius; results=[]
+    for y in range(max(safe,y0+half),min(hy-safe,y1-half),step):
+        for x in range(max(safe,x0+half),min(hx-safe,x1-half),step):
+            v=a[y-half:y+half+1,x-half:x+half+1]
+            sd=float(v.std())
+            if sd<8.:continue
+            v=(v-v.mean())/sd; scores=[]
+            for dy in range(-radius,radius+1):
+                for dx in range(-radius,radius+1):
+                    q=b[y+dy-half:y+dy+half+1,x+dx-half:x+dx+half+1]
+                    ss=float(q.std())
+                    if ss<8.:continue
+                    score=float(np.mean(v*(q-q.mean())/ss))
+                    scores.append((score,dx,dy))
+            if len(scores)<2:continue
+            scores.sort(reverse=True); score,dx,dy=scores[0]
+            # Reject ambiguous or boundary-limited texture correspondences.
+            runner=max((z[0] for z in scores if abs(z[1]-dx)+abs(z[2]-dy)>2),default=-1.)
+            if score<.83 or score-runner<.035 or max(abs(dx),abs(dy))==radius:continue
+            results.append((x,y,dx,dy,score))
+    return results
+
+def summarize(rows):
+    if len(rows)<4:return {"status":"INSUFFICIENT_TEXTURE","patches":len(rows)}
+    r=np.asarray(rows,dtype=float);v=r[:,2:4];mag=np.linalg.norm(v,axis=1);median=np.median(v,axis=0)
+    return {"status":"MEASURED","patches":len(rows),"median_motion_px":float(np.median(mag)),
+        "p90_motion_px":float(np.percentile(mag,90)),"median_dx_dy":median.tolist(),
+        "nonrigid_residual_p90_px":float(np.percentile(np.linalg.norm(v-median,axis=1),90)),
+        "median_correlation":float(np.median(r[:,4]))}
+
+def inspect(first,second,regions):
+    a,b=gray(first),gray(second)
+    assert set(regions)=={"root","trunk","crown_left","crown_right"}
+    return {name:summarize(patch_motion(a,b,box)) for name,box in regions.items()}
+
+def report(manifest):
+    path=Path(manifest); data=json.loads(path.read_text(encoding="utf-8"));results=[]
+    for row in data["witnesses"]:
+        if row.get("source_asset","").startswith(("/Game/BlackAlder/","/Game/Megaplant_Library/")) is False:
+            raise ValueError("Exact source species asset required")
+        for state in ("calm","breeze"):
+            images=row[state]
+            if len(images)<3:raise ValueError("At least 3 fixed-camera native frames per state required")
+            for first,second in zip(images,images[1:]):
+                results.append({"source_asset":row["source_asset"],"state":state,
+                    "first":first,"second":second,"regions":inspect(path.parent/first,path.parent/second,row["regions"])})
+    return {"witnesses":results,"caution":"Rendered patches are corroboration; native source material/transform and visual review remain required."}
+
+if __name__=="__main__": print(json.dumps(report(sys.argv[1]),indent=2))
