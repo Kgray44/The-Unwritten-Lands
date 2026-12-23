@@ -1380,7 +1380,7 @@ struct FWindwardStand
         {
             if (B->ComponentHasTag(TEXT("LanternArt")))
             {
-                auto* Old=ArtFor(K); auto* New=B->GetStaticMesh();
+                UStaticMesh* Old=ArtFor(K); UStaticMesh* New=B->GetStaticMesh();
                 if (!Old || !New) return false;
                 TArray<FTransform> ArtPoses; ArtPoses.Reserve(Group.Num());
                 for (const auto& Pose:Group) ArtPoses.Add(Verdant::Lantern::Fit(Pose,Old->GetBoundingBox(),New->GetBoundingBox(),false));
@@ -1393,8 +1393,8 @@ struct FWindwardStand
                 B->AddInstances(Group,false,false,false);
                 if (Owner->LanternComparison && K>=Floor)
                 {
-                    if (B->ComponentHasTag(TEXT("LanternRequired"))) UE_LOG(LogTemp,Warning,TEXT("LANTERN_GAP landscape=%s count=%d"),*BatchName(K),Group.Num());
-                    else UE_LOG(LogTemp,Display,TEXT("LANTERN_LEGACY landscape=%s count=%d"),*BatchName(K),Group.Num());
+                    if (B->ComponentHasTag(TEXT("LanternRequired"))) { UE_LOG(LogTemp,Warning,TEXT("LANTERN_GAP landscape=%s count=%d"),*BatchName(K),Group.Num()); }
+                    else { UE_LOG(LogTemp,Display,TEXT("LANTERN_LEGACY landscape=%s count=%d"),*BatchName(K),Group.Num()); }
                 }
             }
         }

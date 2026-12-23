@@ -658,8 +658,8 @@ struct FLayer
         if (!LanternArt) Group->SetMaterial(0,Mat);
         if (S.Owner->LanternComparison && !LanternArt && LanternRole!=Verdant::Lantern::Kind::SpruceSapling)
         {
-            if (LanternRole==Verdant::Lantern::Kind::Unsupported) UE_LOG(LogTemp,Display,TEXT("LANTERN_LEGACY underwood=%s count=%d"),*Name(Slot),Poses[Slot].Num());
-            else UE_LOG(LogTemp,Warning,TEXT("LANTERN_GAP underwood=%s count=%d"),*Name(Slot),Poses[Slot].Num());
+            if (LanternRole==Verdant::Lantern::Kind::Unsupported) { UE_LOG(LogTemp,Display,TEXT("LANTERN_LEGACY underwood=%s count=%d"),*Name(Slot),Poses[Slot].Num()); }
+            else { UE_LOG(LogTemp,Warning,TEXT("LANTERN_GAP underwood=%s count=%d"),*Name(Slot),Poses[Slot].Num()); }
         }
         Group->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Group->SetCanEverAffectNavigation(false);
