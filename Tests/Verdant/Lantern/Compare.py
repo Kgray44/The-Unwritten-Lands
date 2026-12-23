@@ -39,18 +39,25 @@ def save_snapshot(profile):
 
 def aspen_draws(log):
     draws=Counter()
-    aspen=set()
+    aspen=set();fallback=Counter()
+    for form,path,count in re.findall(r"LANTERN_ASPEN_GIANT_FALLBACK form=(\d+) mesh=(\S+) count=(\d+) reason=authored_aspen_too_short",log):
+        fallback[(int(form),path)]+=int(count)
+    actual_fallback=Counter()
     for form,path,count in re.findall(r'LANTERN_DRAW form=(\d+) mesh=(\S+) count=(\d+)',log):
         form,count=int(form),int(count)
         if form>=200:
             model=re.fullmatch(r'/Game/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/Tree_European_Aspen_01_([ABCD])\.Tree_European_Aspen_01_\1',path)
-            assert model and model.group(1) in ("D" if form in (201,301) else "ABC"),(form,path)
-            aspen.add(model.group(1))
+            if model:
+                assert model.group(1) in ("D" if form in (201,301) else "ABC"),(form,path)
+                aspen.add(model.group(1))
+            else:
+                assert form not in (201,301) and re.fullmatch(r"/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_([ABC])\.Tree_Norway_Spruce_01_\1",path),(form,path)
+                actual_fallback[(form,path)]+=count
         elif form:
             assert '/Game/Megaplant_Library/Tree_Norway_Spruce/' in path,(form,path)
         draws[(form,path)]+=count
-    assert aspen==set("ABCD"),aspen
-    return draws
+    assert aspen==set("ABCD") and actual_fallback==fallback,(aspen,actual_fallback,fallback)
+    return draws,fallback
 
 def inspect(control,twin,*,aspen_trial=False,ground_ecology=False,grass_opaque=False):
     c,full=control.read_text(errors='replace'),twin.read_text(errors='replace')
@@ -71,8 +78,8 @@ def inspect(control,twin,*,aspen_trial=False,ground_ecology=False,grass_opaque=F
     if aspen_trial:
         marker='LANTERN_ASPEN_TRIAL explicit=1 native_meshes=4'
         assert marker in t and marker in reentry and marker not in c
-        a=aspen_draws(t);assert a==aspen_draws(reentry)
-        evidence['aspen_trial']={'explicit':True,'actual_source_variant_counts':{path:sum(n for (f,p),n in a.items() if p==path) for _,path in a if 'Tree_European_Aspen' in path}}
+        a,fallback=aspen_draws(t);assert (a,fallback)==aspen_draws(reentry)
+        evidence['aspen_trial']={'explicit':True,'actual_source_variant_counts':{path:sum(n for (f,p),n in a.items() if p==path) for _,path in a if 'Tree_European_Aspen' in path},'taller_source_spruce_giant_count':sum(fallback.values())}
     else:assert 'LANTERN_ASPEN_TRIAL' not in full and not re.search(r'LANTERN_DRAW .*Tree_European_Aspen',full)
     for name,pattern in patterns.items():
         a,b=single(pattern,c),single(pattern,t); again=single(pattern,reentry)
@@ -90,6 +97,10 @@ def inspect(control,twin,*,aspen_trial=False,ground_ecology=False,grass_opaque=F
     tops,base=map(int,first[:2]); mean,peak=map(float,first[2:]);
     assert 0<tops<=base==int(evidence['forest'][2]) and 29.<=mean<=peak<=33. and peak>=31.,first
     if base==8594:assert tops==1031,first
+    if aspen_trial:
+        by_form=Counter()
+        for form,n in re.findall(r"LANTERN_HEIGHT form=(\d+) count=(\d+)",t):by_form[int(form)]+=int(n)
+        assert all(sum(n for (f,p),n in fallback.items() if f==form)==by_form[form] for form in {f for f,p in fallback}),"Aspen alternate source must be restricted to exact designated giants"
     def heights(log):
         rows=[(int(n),float(m),float(p)) for n,m,p in re.findall(r'LANTERN_HEIGHT form=\d+ count=(\d+) mean_m=([.\d]+) max_m=([.\d]+)',log)]
         assert rows and sum(n for n,_,_ in rows)==tops,rows

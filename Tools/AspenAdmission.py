@@ -19,6 +19,7 @@ def validate(raw,files):
     signed=json.loads(SOURCE.read_text(encoding="utf8"))
     source={r["package"]:r for r in signed["source_files"]}
     check(isinstance(receipt,dict),"native derivation missing")
+    check(receipt.get("post_exit_parking_verified") is True and re.fullmatch(r"[0-9a-f]{64}",receipt.get("author_log_sha256","")),"actual native editor termination and exact post-exit parking proof")
     check(receipt.get("source_master")==MASTER and receipt.get("runtime_master")==RUNTIME_MASTER,"source/runtime material parent identity")
     check(receipt.get("native_meshes")==4 and receipt.get("retained_dynamic_wind")==4 and receipt.get("reparented_instances")==3 and receipt.get("source_unchanged") is True and receipt.get("editor_dependencies")==[] and receipt.get("shader_errors")==0,"actual native geometry/material/wind/dependency/shader acceptance")
     check(set(receipt.get("runtime_packages",[]))==set(rows) and REQUIRED<=set(rows)<=set(source),"complete actual runtime source closure")

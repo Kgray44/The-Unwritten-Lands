@@ -12,7 +12,12 @@ class AspenTrialWind(unittest.TestCase):
    n=f"Tree_European_Aspen_01_{v}"
    return f"LANTERN_DRAW form={form} mesh=/Game/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/{n}.{n} count=12"
   rows=[line(200,"A"),line(202,"B"),line(300,"C"),line(201,"D")]
-  self.assertEqual(sum(aspen_draws("\n".join(rows)).values()),48)
+  self.assertEqual(sum(aspen_draws("\n".join(rows))[0].values()),48)
+  giant="Tree_Norway_Spruce_01_A";path=f"/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/{giant}.{giant}"
+  specimen=f"LANTERN_DRAW form=200 mesh={path} count=3"
+  proved=f"LANTERN_ASPEN_GIANT_FALLBACK form=200 mesh={path} count=3 reason=authored_aspen_too_short"
+  self.assertEqual(sum(aspen_draws("\n".join(rows+[specimen,proved]))[1].values()),3)
+  with self.assertRaises(AssertionError):aspen_draws("\n".join(rows+[specimen]))
   for bad in (rows[:-1],rows[:3]+[line(201,"A")],rows[:3]+[rows[-1].replace("Tree_European_Aspen","Tree_Norway_Spruce")]):
    with self.assertRaises(AssertionError):aspen_draws("\n".join(bad))
  def test_actual_protected_native_data_missing_or_empty_rejected(self):

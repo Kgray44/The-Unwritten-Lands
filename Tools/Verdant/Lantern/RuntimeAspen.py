@@ -194,12 +194,14 @@ excluded=[]
 for rel in sorted(set(auth)-runtime):
     src=root/rel;dst=park/rel;assert src.resolve().is_relative_to(root/"Content/Megaplant_Library/Tree_European_Aspen")
     assert sha(src)==auth[rel]["source_sha256"]
-    dst.parent.mkdir(parents=True,exist_ok=True);shutil.move(str(src),str(dst));assert sha(dst)==auth[rel]["source_sha256"]
+    # Loaded UE packages may keep Windows read handles. Do not park while
+    # editor owns any source. External exact finalizer runs after clean exit.
     excluded.append(auth[rel])
 receipt["files"]+=rows;receipt["bytes"]=sum(r["bytes"] for r in receipt["files"])
 receipt["aspen_derivation"]={"source_master":ORIGINAL_MASTER,"runtime_master":RUNTIME_MASTER,"native_meshes":4,"retained_dynamic_wind":4,"reparented_instances":3,
     "source_unchanged":True,"editor_dependencies":[],"runtime_packages":sorted(runtime),"external_dependencies":sorted(external),
     "mesh_audit":audits,"material_audit":materials,"excluded_author_packages":excluded,"shader_errors":len(errors)}
 (stage/"aspen-native-audit.json").write_text(json.dumps(receipt["aspen_derivation"],indent=2),encoding="utf8")
-tmp=rp.with_suffix(".aspen-pending");tmp.write_text(json.dumps(receipt,indent=2),encoding="utf8");tmp.replace(rp)
-u.log(f"LANTERN_ASPEN_DERIVATION runtime={len(runtime)} excluded={len(excluded)} dynamic_wind=4 reparented=3 editor_refs=0")
+tmp=stage/"aspen-native-pending.json";assert not tmp.exists()
+tmp.write_text(json.dumps({"prior_receipt_sha256":intake["prior_receipt_sha256"],"receipt":receipt},indent=2),encoding="utf8")
+u.log(f"LANTERN_ASPEN_DERIVATION_PREPARED runtime={len(runtime)} excluded={len(excluded)} dynamic_wind=4 reparented=3 editor_refs=0")

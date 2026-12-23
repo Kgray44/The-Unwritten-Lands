@@ -489,6 +489,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
     TMap<UObject*,TArray<FTransform>> Lists,CanonicalSites;
     TMap<UObject*,TArray<uint64>> ParentLists;
     TSet<UObject*> TallMeshes;
+    TMap<UObject*,int32> AspenGiantSourceCounts;
     int32 TallCount=0,NativeCount=0; double TallTotal=0.,TallMax=0.,NativeMin=1.e30,NativeMax=0.,NativeTotal=0.;
     TMap<UStaticMesh*,TArray<FTransform>> RootLists,FernLists,PebbleLists;
     for (int I=0;I<Stock.GetInstanceCount();++I)
@@ -510,8 +511,21 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
             {
                 TArray<USkeletalMesh*> Options;
                 for (const TCHAR* Path:Palette(ArtRole)) if (auto* Candidate=Asset<USkeletalMesh>(Path); Candidate && Suitable(Candidate->GetBounds().GetBox().GetSize().Z)) Options.Add(Candidate);
+                // The real owned Aspen A is 14.13m; its authored mature
+                // library cannot produce a 29-33m Highwood target without
+                // exceeding the admitted uniform scale range. Keep canonical
+                // tall identity/height/root; use genuine larger wind-native
+                // source spruce for only those designated giant positions.
+                bool bGiantSourceFallback=false;
+                if (Options.IsEmpty() && ArtRole==Kind::Aspen && AspenTrialRequested())
+                {
+                    for (const TCHAR* Path:Palette(Kind::Spruce))
+                        if (auto* Candidate=Asset<USkeletalMesh>(Path); Candidate && Suitable(Candidate->GetBounds().GetBox().GetSize().Z)) Options.Add(Candidate);
+                    bGiantSourceFallback=true;
+                }
                 if (Options.IsEmpty()) return false;
                 Mesh=Options[Rules::Mix(Key)%uint64(Options.Num())];
+                if (bGiantSourceFallback) ++AspenGiantSourceCounts.FindOrAdd(Mesh);
             }
             if (!Mesh || Mesh->IsCompiling() || (!Mesh->GetResourceForRendering() || !Mesh->GetResourceForRendering()->HasValidNaniteData()) || !DynamicWind(GetWorld())) return false;
             Art=Mesh; ArtBounds=Mesh->GetBounds().GetBox();
@@ -757,6 +771,8 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
         Record(FString::Printf(TEXT("form%u"),TreeForm),Entry.Key->GetPathName(),CanonicalSites.FindChecked(Entry.Key));
     }
     if (Count!=Stock.GetInstanceCount()) return false;
+    for (const auto& Fallback:AspenGiantSourceCounts)
+        UE_LOG(LogTemp,Display,TEXT("LANTERN_ASPEN_GIANT_FALLBACK form=%u mesh=%s count=%d reason=authored_aspen_too_short"),TreeForm,*Fallback.Key->GetPathName(),Fallback.Value);
     if (NativeCount) { UE_LOG(LogTemp,Display,TEXT("LANTERN_NATIVE_HEIGHT form=%u count=%d scale=1 min_m=%.4f mean_m=%.4f max_m=%.4f"),TreeForm,NativeCount,NativeMin*.01,NativeTotal*.01/NativeCount,NativeMax*.01); }
     if (TallCount) { UE_LOG(LogTemp,Display,TEXT("LANTERN_HEIGHT form=%u count=%d mean_m=%.4f max_m=%.4f"),TreeForm,TallCount,TallTotal*.01/TallCount,TallMax*.01); }
     for (auto& Entry:RootLists)

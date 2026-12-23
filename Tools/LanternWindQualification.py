@@ -9,11 +9,11 @@ from Performance.Governor.Handoff import wait_for_phase
 REPO=Path(__file__).resolve().parents[1]
 WIND_TEST=REPO/"Tests/Verdant/Lantern"
 sys.path.insert(0,str(WIND_TEST))
-import WindSpecies,WindRendered,WindRenderedRigid,YoungAdoption,AspenTrialWind,WindPyramid
+import WindSpecies,WindRendered,WindRenderedRigid,YoungAdoption,AspenTrialWind,WindPyramid,ResidualYoungWind
 
 def exact_source(job):
     paths=("Tools/LanternWindQualification.py","Tests/Verdant/Lantern/WindSpecies.py",
-           "Tests/Verdant/Lantern/AspenTrialWind.py","Tests/Verdant/Lantern/WindPyramid.py","Tests/Verdant/Lantern/WindRendered.py","Tests/Verdant/Lantern/WindRenderedRigid.py","Tests/Verdant/Lantern/YoungAdoption.py","Tools/Verdant/Lantern/Palette.json")
+           "Tests/Verdant/Lantern/AspenTrialWind.py","Tests/Verdant/Lantern/ResidualYoungWind.py","Tests/Verdant/Lantern/WindPyramid.py","Tests/Verdant/Lantern/WindRendered.py","Tests/Verdant/Lantern/WindRenderedRigid.py","Tests/Verdant/Lantern/YoungAdoption.py","Tools/Verdant/Lantern/Palette.json")
     result={}
     for p in paths:
         expected=subprocess.check_output(["git","show",job["sha"]+":"+p],cwd=REPO)
@@ -60,6 +60,54 @@ def verified_frames(row,images,project,bounds,*,trial=False):
     if bounds["blocked"]:status="VISUAL_OCCLUSION_UNRESOLVED"
     return {"asset":row[0],"pipeline":row[2],"status":"RENDERED_MOTION_OBSERVED" if status=="DIFFERENTIAL_CROWN_MOTION_OBSERVED" else status,
             "visual_bounds":bounds,"rigid_metrics":metrics,"frames":[{"path":str(x),"sha256":digest(x)} for x in images]}
+
+def qualify_residual(job,engine,project,identity,roster):
+    # Separate real native session. The first eight-skeletal witness must
+    # never stand in for these independently retained static young plants.
+    commands=ResidualYoungWind.commands(roster)
+    if commands is None:return {"status":"NO_RETAINED_STATIC_YOUNG","promotion_authority":False}
+    if not job["lantern_private"].get("alder_wind_bounded"):
+        return {"status":"BLOCKED","reason":"Exact bounded source V2 Alder receipt required"}
+    require_job(job,engine,True);engine.player_window();engine.preflight()
+    attempt=str(time.time_ns());tag=f"{job['id']:03}-EditorResidualWind-{attempt}"
+    report=engine.LOG/(tag+".json")
+    profile=private_path(engine.ROOT/"Tests",engine.ROOT/"Tests"/f"BookRoute-LanternResidualWind-{job['id']}-{attempt}")
+    log=private_path(engine.LOG,engine.LOG/(tag+".log"));process=private_path(engine.LOG,engine.LOG/(tag+".process.log"))
+    signal=private_path(engine.LOG,engine.LOG/(tag+".yield"))
+    if any(x.exists() for x in (profile,log,process,signal)):raise RuntimeError("Fresh residual native route required")
+    profile.mkdir(parents=True);frame=int(commands.split(",")[-1].split(":")[0])
+    args=[engine.UE/"Engine/Binaries/Win64/UnrealEditor.exe",project,job["map"],"-game","-NoLiveCoding","-NoAutoRecompile","-NoP4","-NoRestoreOpenAssets",
+          "-GenesisPackageSmoke","-LanternTwinSmoke","-LanternAspenTrial","-WaymarkTest","-BookRoute","-CoveMenuReview","-unattended","-RenderOffscreen","-NoSound","-SaveToUserDir",
+          f"-UserDir={profile}",f"-abslog={log}","-NoSplash","-Windowed","-ForceRes","-ResX=1600","-ResY=900","-Deterministic","-fps=24",
+          f"-seconds={frame//24+18}",f"-ExecCmds=DisableAllScreenMessages,CsvProfile FRAMES={frame+10}","-csvExecCmds="+commands]
+    env={**os.environ,"UNWRITTEN_REVIEW_ROOT":str(engine.ROOT),"UNWRITTEN_SMOKE_SIGNAL":str(signal)}
+    started=time.monotonic()
+    with process.open("xb") as out:
+        child=engine.start_phase(args,out,env=env)
+        def renew():
+            engine.preflight();require_job(job,engine,True)
+            if time.monotonic()-started>660:raise TimeoutError("Native residual wind route exceeded bound")
+        try:code,overlap=wait_for_phase(child,lambda:engine.playing(review_pid=child.pid),lambda:signal.touch(exist_ok=False),renew)
+        except Exception:
+            signal.touch(exist_ok=True)
+            try:child.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                if child.poll() is None:child.terminate();child.wait(timeout=10)
+            raise
+    result={"status":"BLOCKED","id":job["id"],"sha":job["sha"],"identity":identity,"profile":str(profile),"log":str(log),"route":commands,"exit":code}
+    try:
+        if code==75 or overlap:result["status"]="YIELDED";return result
+        text=log.read_text(errors="replace")
+        if code!=0 or not native_integrity(text,job,engine,commands):raise RuntimeError("Native residual exact identity/exit failed")
+        if re.search(r"Invalid material .* used on Nanite static mesh|Default Material will be used in game|missing usage flag|WILDWOOD_REGROWTH fallback|LANDSCAPE stock fallback",text):raise RuntimeError("Actual native art fallback invalidates residual witness")
+        imgs=sorted((profile/"Saved"/"Screenshots").rglob("*.png"),key=lambda x:x.stat().st_mtime_ns)
+        result.update(ResidualYoungWind.qualify(log,imgs,roster))
+        result["log_sha256"]=digest(log)
+        if editor_identity(job,engine)!=(project,identity):raise RuntimeError("Native residual editor identity changed")
+        return result
+    except (OSError,RuntimeError,AssertionError,ValueError,KeyError) as exc:
+        result["error"]=str(exc);result["status"]="BLOCKED";return result
+    finally:engine.write(report,result)
 
 def qualify_editor(job,engine):
     if not job.get("editor_flight_gate") or not job.get("lantern_private"):raise RuntimeError("Exact private editor candidate required")
@@ -127,6 +175,14 @@ def qualify_editor(job,engine):
             proof["results"].append(result);engine.write(report,proof)
         if editor_identity(job,engine)!=(project,identity):raise RuntimeError("Native editor identity changed")
         proof["status"]="PASS" if all(row["status"]=="RENDERED_MOTION_OBSERVED" for row in proof["results"]) else "FAIL"
+        if trial:
+            # Keep separate verdicts even if first skeletal arm fails: this
+            # can reveal the actual retained static motion in the same worker.
+            proof["skeletal_status"]=proof["status"]
+            residual=qualify_residual(job,engine,project,identity,native["retained_young_roster"])
+            proof["residual"]=residual
+            if residual["status"]=="YIELDED":proof["status"]="YIELDED"
+            elif residual["status"] not in ("PASS","NO_RETAINED_STATIC_YOUNG"):proof["status"]="FAIL"
         proof["visual_review_required"]=True
         return proof
     except (OSError,RuntimeError,ValueError,AssertionError,KeyError,TimeoutError) as exc:
