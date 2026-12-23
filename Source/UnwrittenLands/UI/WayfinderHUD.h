@@ -70,6 +70,7 @@ public:
     TOptional<FVector> LanternWindSpeciesRoot;
     double LanternWindSpeciesHeight=0.,LanternWindSpeciesRadius=0.;
     FString LanternWindSpeciesAsset;
+    TWeakObjectPtr<class ACameraActor> LanternWindSpeciesCamera;
     bool ProbeGliderSettings();
     bool ProbeResumeDeliveryReceipt(bool Oldest);
     bool ProbeOpenMaterialBrowser();

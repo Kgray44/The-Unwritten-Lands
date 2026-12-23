@@ -15,6 +15,8 @@
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 #include "Engine/World.h"
 #include "Misc/Paths.h"
 #include "Misc/App.h"
@@ -253,7 +255,7 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
                 if (Score>=Chosen.Score) return;
                 for (const FVector& Direction:{FVector(1,0,0),FVector(-1,0,0),FVector(0,1,0),FVector(0,-1,0)})
                 {
-                    FVector Location=Root+Direction*FMath::Max(350.,Height*.80);
+                    FVector Location=Root+Direction*FMath::Max(260.,Height*1.15);
                     double Ground;
                     if (!Island->FloorAt(Location,Ground)) continue;
                     Location.Z=Ground+Capsule->GetScaledCapsuleHalfHeight()+4.;
@@ -299,6 +301,16 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
                 *Chosen.Asset,*Chosen.Material,*Chosen.Pipeline,Chosen.Root.X,Chosen.Root.Y,Chosen.Root.Z,Chosen.Height,Chosen.Location.X,Chosen.Location.Y,Chosen.Location.Z,View.Pitch,View.Yaw);
             LanternWindSpeciesRoot=Chosen.Root; LanternWindSpeciesHeight=Chosen.Height;
             LanternWindSpeciesRadius=Chosen.Radius; LanternWindSpeciesAsset=Chosen.Asset;
+            // Exact fixed native camera, not idle pawn/boom motion. It views
+            // the real procedurally placed source specimen and is transient.
+            FActorSpawnParameters Params; Params.ObjectFlags=RF_Transient;
+            auto* Fixed=GetWorld()->SpawnActor<ACameraActor>(ACameraActor::StaticClass(),Chosen.Location,View,Params);
+            if (!Fixed || !Fixed->GetCameraComponent()) return false;
+            const FVector Eye=Chosen.Location+FVector(0.,0.,45.);
+            const FRotator FixedAim=(Chosen.Root+FVector(0.,0.,Chosen.Height*.46)-Eye).Rotation();
+            Fixed->SetActorLocationAndRotation(Eye,FixedAim); Fixed->GetCameraComponent()->SetFieldOfView(90.f);
+            LanternWindSpeciesCamera=Fixed; PC->SetViewTarget(Fixed);
+
             return true;
         }
         if (Command==TEXT("LanternWindTree"))
@@ -373,7 +385,12 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
         if (Command==TEXT("LanternWindBreezeSet")) { Island->ApplyLocalWindEdit([&]{Island->WindVelocity=FVector2D(6.,2.);}); return true; }
         if (Command==TEXT("LanternWindRestore"))
         {
-            Island->ApplyLocalWindEdit([&]{Island->WindVelocity=LanternProbePreviousWind.GetValue();}); LanternProbePreviousWind.Reset(); return true;
+            Island->ApplyLocalWindEdit([&]{Island->WindVelocity=LanternProbePreviousWind.GetValue();}); LanternProbePreviousWind.Reset();
+            if (auto* Fixed=LanternWindSpeciesCamera.Get())
+            {
+                PC->SetViewTarget(Walker); Fixed->Destroy(); LanternWindSpeciesCamera.Reset(); LanternWindSpeciesRoot.Reset();
+            }
+            return true;
         }
         const bool Calm=Command==TEXT("LanternWindCalmRead");
         if (!Calm && Command!=TEXT("LanternWindBreezeRead")) return false;
