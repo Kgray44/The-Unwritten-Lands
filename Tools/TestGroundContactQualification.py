@@ -84,4 +84,64 @@ class Evidence(unittest.TestCase):
         with self.assertRaises(RuntimeError):G.route(source,"wet")
         with self.assertRaises(RuntimeError):G.route(b"print('1:exec arbitrary')","dry")
 
+
+class EditorGate(unittest.TestCase):
+    def inventory(self):
+        lines=["LANTERN_ROUTE command=LanternTwin ok=1","WOODLAND_REVEAL first=0 end=17 count=100",
+               "GROUND_WITNESS_INVENTORY codes=1023 live=100 leaves=60 stock_twigs=20"]
+        lines.extend(f"GROUND_WITNESS_GROUP code={code} mesh=Actual count=10 registered=1 visible=1 hidden=0 async=0 tree=1 collision=0" for code in range(401,411))
+        return "\n".join(lines)
+
+    def test_inventory_requires_retained_actual_groups(self):
+        text=self.inventory()
+        self.assertEqual(G.inventory_evidence(text)["live"],100)
+        for bad in (text.replace("visible=1","visible=0",1),text.replace("mesh=Actual count=10","mesh=Actual count=11",1),
+                    text+"\nWILDWOOD_REGROWTH fallback=prior",text.replace("WOODLAND_REVEAL","PLANNED"),
+                    text.replace("codes=1023","codes=1022")):
+            self.assertIsNone(G.inventory_evidence(bad))
+
+    def test_inventory_route_is_cheap_and_explicit(self):
+        blob=b"print('1:Genesis.BookRoute LanternGroundInventory,1000:Shot')"
+        self.assertEqual(G.route(blob,"dry",inventory_only=True)[1],1000)
+        with self.assertRaises(RuntimeError):G.route(blob,"dry")
+        with self.assertRaises(RuntimeError):G.route(b"print('1:Genesis.BookRoute LanternGroundInventory,1201:Shot')","dry",inventory_only=True)
+
+    def run_gate(self,statuses,identity_change=False):
+        from unittest.mock import patch,Mock
+        import sys
+        job={**JOB,"editor_ground_gate":True}
+        e=engine(True)
+        e.ROOT=ROOT/"Evidence"/"GroundPortableEditor"
+        e.LOG=e.ROOT/"Evidence"
+        e.SRC=e.ROOT/"Source"
+        e.player_window=Mock();e.preflight=Mock();e.write=Mock()
+        identity={"editor_dll_sha256":"verified","stamp_sha256":"verified"}
+        project=e.SRC/"UnwrittenLands.uproject"
+        calls=[]
+        def run(*args,**kwargs):
+            calls.append((args[3],kwargs["inventory_only"],kwargs["editor_project"]))
+            return {"weather":"inventory" if kwargs["inventory_only"] else args[3],"status":statuses[len(calls)-1]}
+        def attest(*a,**k):
+            return project,({"editor_dll_sha256":"changed"} if identity_change and calls else identity)
+        fake=SimpleNamespace(editor_identity=attest)
+        with patch.dict(sys.modules,{"EditorFlightQualification":fake}),patch.object(G,"require_job"),patch.object(G,"editor_source_attestation",return_value="source"),patch.object(G,"witness_source",return_value=(b"witness",None)),patch.object(G,"phase",side_effect=run),patch.object(G,"editor_row_attested",return_value=True),patch.object(G,"editor_proof_passed",return_value=True),patch.object(G,"editor_failure_attested",return_value=True),patch.object(G,"validate_pair",return_value={"summary":"qualified"}):
+            result=G.qualify_editor(job,e)
+        self.assertEqual(e.write.call_args.args[0].name,"254-editor-ground-gate.json")
+        self.assertEqual(result["runtime"],"editor_game")
+        return result,calls
+
+    def test_inventory_stops_before_expensive_native_contacts(self):
+        for status in ("FAIL","YIELDED","BLOCKED"):
+            result,calls=self.run_gate([status])
+            self.assertEqual(result["status"],status)
+            self.assertEqual(len(calls),1)
+            self.assertTrue(calls[0][1])
+        result,calls=self.run_gate(["PASS","PASS","PASS"])
+        self.assertEqual(result["status"],"PASS")
+        self.assertEqual([x[:2] for x in calls],[("dry",True),("dry",False),("wet",False)])
+
+    def test_changed_editor_identity_is_blocked(self):
+        result,calls=self.run_gate(["PASS"],identity_change=True)
+        self.assertEqual(result["status"],"BLOCKED")
+        self.assertEqual(len(calls),1)
 if __name__=="__main__":unittest.main()
