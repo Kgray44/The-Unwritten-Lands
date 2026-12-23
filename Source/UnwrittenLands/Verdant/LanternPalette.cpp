@@ -301,6 +301,15 @@ bool ConfigureFloor(UMaterialInstanceDynamic* Ground)
     {
         // Source reference material is read, never modified. The native
         // parameter names and texture assignments are part of the witness.
+        FLinearColor Tint;
+        if (Ground->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("GroundTint")),Tint))
+            UE_LOG(LogTemp,Display,TEXT("LANTERN_PBR_DERIVED vector=GroundTint value=%.6f,%.6f,%.6f,%.6f"),Tint.R,Tint.G,Tint.B,Tint.A);
+        for (const TCHAR* Name:{TEXT("DryRoughness"),TEXT("GroundWetness"),TEXT("WetGloss"),TEXT("WetDarkening"),TEXT("GrainRelief"),TEXT("ReliefGain")})
+        {
+            float Value=0.f;
+            if (Ground->GetScalarParameterValue(FHashedMaterialParameterInfo(Name),Value))
+                UE_LOG(LogTemp,Display,TEXT("LANTERN_PBR_DERIVED scalar=%s value=%.6f"),Name,Value);
+        }
         if (const auto* Reference=Asset<UMaterialInterface>(Paths::Floor))
         {
             TArray<FMaterialParameterInfo> Info; TArray<FGuid> Ids;
@@ -310,6 +319,14 @@ bool ConfigureFloor(UMaterialInstanceDynamic* Ground)
                 float Value=0.f;
                 if (Reference->GetScalarParameterValue(FHashedMaterialParameterInfo(Item),Value))
                     UE_LOG(LogTemp,Display,TEXT("LANTERN_PBR_REFERENCE scalar=%s value=%.6f"),*Item.Name.ToString(),Value);
+            }
+            Info.Reset(); Ids.Reset();
+            Reference->GetAllVectorParameterInfo(Info,Ids);
+            for (const auto& Item:Info)
+            {
+                FLinearColor Value;
+                if (Reference->GetVectorParameterValue(FHashedMaterialParameterInfo(Item),Value))
+                    UE_LOG(LogTemp,Display,TEXT("LANTERN_PBR_REFERENCE vector=%s value=%.6f,%.6f,%.6f,%.6f"),*Item.Name.ToString(),Value.R,Value.G,Value.B,Value.A);
             }
             Info.Reset(); Ids.Reset();
             Reference->GetAllTextureParameterInfo(Info,Ids);
