@@ -478,33 +478,41 @@ struct FPracticeFlightProbe
         // Prefer a real inland, headwind corridor. The temporary raised
         // collision deck is a test fixture only; no airborne teleport or
         // injected flying velocity. Both trials start on the same solid deck.
-        CourseIsland=Island;const auto Here=C->GetActorLocation();
-        const auto Air=Island->SampleEnvironment(Here);
-        double Best=-1e9;
-        for(int I=0;I<16;++I){
-            const auto Heading=FRotator(0,I*22.5,0).Vector();
-            bool Dry=true;double Score=-FVector::DotProduct(Heading,FVector(Air.Wind.X,Air.Wind.Y,0))*4.;
-            double Sink=0.,MinClearance=1e9;int Known=0;
-            for(int J=1;J<=12;++J){
-                auto Pos=Here+Heading*(J*1000.);
-                const auto S=Island->SampleEnvironment(Pos);
-                if(!S.bValid||(S.Water.Valid&&S.Water.SurfaceZ>S.FloorZ+10.)){if(J<=5)Dry=false;Score-=10.;break;}
-                Score+=2.;
-                // Survey a conservative glide envelope before either matched trial.
-                // Select a flyable dry corridor, not the strongest headwind regardless of lee.
-                if(J<=7){
-                    Pos.Z=Here.Z+4500.-J*350.;
-                    const double Clearance=(Pos.Z-S.FloorZ)*.01;
-                    MinClearance=FMath::Min(MinClearance,Clearance);
-                    const auto Forecast=Island->SampleAtmosphere(Pos);
-                    if(Forecast.Valid&&Forecast.TerrainAvailable){Sink+=FMath::Max(0.,-Forecast.Wind.z);++Known;}
+        CourseIsland=Island;const auto Spawn=C->GetActorLocation();
+        const auto Air=Island->SampleEnvironment(Spawn);
+        FVector Here=Spawn;double Best=-1e9;int32 Screened=0,Qualified=0;
+        // Strong headwind alone chose the actual lee/uphill negative control
+        // twice (230/233). Survey bounded nearby launch columns as well as
+        // heading. Select an adequate-clearance, weak-sink corridor *before*
+        // either matched trial. Both still use the same 45 m solid deck.
+        for(int Y=-2;Y<=2;++Y)for(int X=-2;X<=2;++X){
+            FVector Base=Spawn+FVector(X*3000.,Y*3000.,0.);
+            const auto Ground=Island->SampleEnvironment(Base);
+            if(!Ground.bValid||(Ground.Water.Valid&&Ground.Water.SurfaceZ>Ground.FloorZ+10.))continue;
+            Base.Z=Ground.FloorZ+C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()+2.;
+            const auto DeckAir=Island->SampleAtmosphere(Base+FVector(0,0,4500.));if(!DeckAir.Valid||!DeckAir.TerrainAvailable)continue;
+            for(int I=0;I<16;++I){
+                const auto Heading=FRotator(0,I*22.5,0).Vector();
+                const double Headwind=-FVector::DotProduct(Heading,FVector(DeckAir.Wind.x,DeckAir.Wind.y,0.));
+                if(Headwind<.5)continue; // avoid launching into a tailwind at sprint speed
+                bool Dry=true;double Sink=0.,MinClearance=1e9;int Known=0;
+                for(int J=1;J<=10;++J){
+                    auto Pos=Base+Heading*(J*1000.);const auto S=Island->SampleEnvironment(Pos);
+                    if(!S.bValid||(S.Water.Valid&&S.Water.SurfaceZ>S.FloorZ+10.)){Dry=false;break;}
+                    if(J<=7){Pos.Z=Base.Z+4500.-J*350.;const auto Forecast=Island->SampleAtmosphere(Pos);
+                        if(!Forecast.Valid||!Forecast.TerrainAvailable){Dry=false;break;}
+                        Sink+=FMath::Max(0.,-Forecast.Wind.z);MinClearance=FMath::Min(MinClearance,(Pos.Z-S.FloorZ)*.01);++Known;}
                 }
+                ++Screened;if(!Dry||Known!=7)continue;
+                // A route across rising ground or severe sink is not a fair
+                // controlled cruise reference. Keep the failed evidence as a
+                // negative control; do not relax the actual flight thresholds.
+                if(MinClearance<12.||Sink/Known>.7)continue;
+                ++Qualified;const double Score=FMath::Min(Headwind,5.)*4.+FMath::Min(MinClearance,50.)-30.*Sink/Known-.015*FVector::Dist2D(Base,Spawn)*.01;
+                if(Score>Best){Best=Score;Here=Base;CourseHeading=Heading;}
             }
-            if(Known)Score-=18.*Sink/Known;
-            Score+=FMath::Clamp(MinClearance, -40., 30.)*.45;
-            UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE survey yaw=%.1f dry=%d score=%.2f mean_sink_ms=%.3f minimum_clearance_m=%.2f samples=%d"),Heading.Rotation().Yaw,int(Dry),Score,Known?Sink/Known:0.,MinClearance,Known);
-            if(Dry&&Known&&Score>Best){Best=Score;CourseHeading=Heading;}
         }
+        UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE corridor_screen screened=%d qualified=%d score=%.3f selected=%s"),Screened,Qualified,Best,*Here.ToCompactString());
         if(Best<=-1e9||CourseHeading.IsNearlyZero())return false;
         auto* Platform=C->GetWorld()->SpawnActor<AActor>();if(!Platform)return false;
         LaunchPlatform=Platform;

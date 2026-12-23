@@ -14,7 +14,7 @@ def hitch_evidence(data,requested):
     recover=data.find(f"LIVING_HITCH_RECOVERED requested={requested:.3f}",max(inject,0))
     if inject<0 or recover<=inject:return None
     dts=[float(x) for x in re.findall(r"LIVING_AIR_HITCH native_dt=(\d+\.\d+)",data[inject:recover])]
-    hit=[d for d in dts if requested*.9<=d<=1.]
+    hit=[d for d in dts if requested*.9<=d<=requested*1.25]
     return max(hit) if hit else None
 
 def expedition_evidence(data):
@@ -51,7 +51,8 @@ def main():
         r["thermal_circle_verified"]=r["status"]=="pass" and "LIVING_THERMAL_CIRCLE PASS" in data
         if mode.startswith("hitch"):
             r["native_hitch_seconds"]=hitch_evidence(data,float(mode.removeprefix("hitch"))/1000.)
-            if r["status"]=="pass" and r["native_hitch_seconds"] is None:r["status"]="fail"
+            if r["status"]=="pass" and r["native_hitch_seconds"] is None:
+                r["status"]="fail";r["native_hitch_note"]="Recovery observed but actual component delta not within requested band (90–125%). See trace for possible overshoot."
         if mode.startswith("expedition"):
             r["ordinary_expedition"]=expedition_evidence(data)
             if r["status"]=="pass" and not r["ordinary_expedition"]:r["status"]="fail"
