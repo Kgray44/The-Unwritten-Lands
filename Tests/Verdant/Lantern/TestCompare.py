@@ -27,6 +27,8 @@ LANTERN_MOTION phase=Look xyz=800.0,0.0,10.0 speed=0 yaw=22
 '''
 MEADOW_CANONICAL=''.join(f'LANTERN_MEADOW_CANONICAL tile={i},0 count=10\n' for i in range(300))
 MEADOW_ART=MEADOW_CANONICAL+''.join(f'LANTERN_MEADOW tile={i},0 mesh=/Game/Foundry/Scans/Grass/grass_{i%17} count=10\n' for i in range(300))
+GRASS_MODES="".join(f"LANTERN_STATIC_BLEND mesh=/Game/Foundry/Scans/Grass/grass_{i} material=/Game/Foundry/Scans/Grass/grass_medium_01 blend=2 regular=1\n" for i in range(17))
+
 PATCHES=''.join(f'LANTERN_FERN_PATCH mesh=/Game/Foundry/Scans/Fern/fern_{i} count=128\n'+''.join(f'LANTERN_REGION role=forest_fern_patch asset=/Game/Foundry/Scans/Fern/fern_{i} cell={i},{j} count=32\n' for j in range(4)) for i in range(4))
 PEBBLES="LANTERN_PEBBLE_PATCH mesh=/Game/Foundry/Scans/Stone/rock count=144\n"+"".join(f"LANTERN_REGION role=rock_pebble_patch asset=/Game/Foundry/Scans/Stone/rock cell={i},0 count=12\n" for i in range(12))
 TWIGPATH="/Game/Megaplant_Library/Tree_Norway_Spruce/Instances/Branch_Norway_Spruce_Hanging_Dead_02.Branch_Norway_Spruce_Hanging_Dead_02"
@@ -35,7 +37,7 @@ BRANCHPATHS=["/Game/Megaplant_Library/Tree_Norway_Spruce/Instances/"+x+"."+x for
 BRANCHES="".join(f"LANTERN_BRANCH_PATCH mesh={path} count=64\n"+"".join(f"LANTERN_REGION role=forest_branch_patch asset={path} cell={i},{j} count=16\n" for j in range(4)) for i,path in enumerate(BRANCHPATHS))
 LIVE_UNDERWOOD="".join(f"LANTERN_UNDERWOOD_LIVE code={code} mesh={TWIGPATH if code==408 else '/Game/Foundry/Scans/Fern/fern_0' if code>=503 else '/Game/UnwrittenLands/stock_litter'} count={n} visible=1 registered=1\n" for code,n in STOCK_YOUNG.items())
 LIVE_VALE="LANTERN_VALE_LIVE code=503 mesh=/Game/Foundry/Scans/Fern/fern_0 count=200 material=source\nLANTERN_VALE_LIVE code=590 mesh=/Game/UnwrittenLands/stock_litter count=12 material=stock\n"
-ART=MEADOW_ART+PATCHES+PEBBLES+TWIGS+BRANCHES+LIVE_UNDERWOOD+LIVE_VALE+ROCK_REGIONS.replace('canonical_form0','form0').replace('/Game/UnwrittenLands/boulder','/Game/Foundry/Scans/Stone/rock')+'''LANTERN_STEM_VISUALS count=2
+ART=MEADOW_ART+GRASS_MODES+PATCHES+PEBBLES+TWIGS+BRANCHES+LIVE_UNDERWOOD+LIVE_VALE+ROCK_REGIONS.replace('canonical_form0','form0').replace('/Game/UnwrittenLands/boulder','/Game/Foundry/Scans/Stone/rock')+'''LANTERN_STEM_VISUALS count=2
 LANTERN_STEM_ATTEST members=2 skinned=1 rejected_wrong_form=2 rejected_wrong_root=2
 LANTERN_TREE_WITNESS kind=native asset=/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_A.Tree_Norway_Spruce_01_A root=0.000,0.000,0.000 ground=0.000 scale=1.00000 height_m=28.8454 provider=DynamicWindData
 LANTERN_TREE_WITNESS kind=giant asset=/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_A.Tree_Norway_Spruce_01_A root=1.000,0.000,0.000 ground=0.000 scale=1.12670 height_m=32.5000 provider=DynamicWindData
@@ -107,6 +109,9 @@ class ParserTests(unittest.TestCase):
                        self.twin.replace(LIVE_VALE,'',1)):
             self.t.write_text(broken)
             with self.assertRaises(AssertionError):inspect(self.c,self.t)
+    def test_missing_regular_grass_rendering_rejected(self):
+        self.t.write_text(self.twin.replace(GRASS_MODES,'',1))
+        with self.assertRaises(AssertionError):inspect(self.c,self.t)
     def test_invalid_nanite_translucent_source_rejected(self):
         self.t.write_text(self.twin.replace(ART,ART+'LogNanite: Warning: Invalid material [grass_medium_01] used on Nanite static mesh [grass_medium_01_tiny_f_LOD0]\n',1))
         with self.assertRaises(AssertionError):inspect(self.c,self.t)
