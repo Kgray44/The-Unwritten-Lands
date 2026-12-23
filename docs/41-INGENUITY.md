@@ -1,8 +1,25 @@
 # 41 · Project Ingenuity
 
-> **Wayfinder II:** [Guide 53 · Wayfinder II](53-WAYFINDER-II.md) requires a dedicated in-world assembly interface, actual visual pieces, candidate/axis/port highlights, free placement and optional snap, routing and inspect, live valid quantities with units, optional real schematic/diagnostics. No universal settings list for physical assembly; retain Ingenuity solver and host/shared authority, integrate Wayfinder and Homestead via approved adapters.
+> **Wayfinder** · Use [Ink & Earth](82-WAYFINDER-III-INK-AND-EARTH.md) for presentation and interaction. [Guide 53](53-WAYFINDER-II.md) requires a dedicated in-world assembly interface, actual visual pieces, candidate/axis/port highlights, free placement and optional snap, routing and inspect, live valid quantities with units, optional real schematic/diagnostics. No universal settings list for physical assembly; retain Ingenuity solver and host/shared authority, integrate Wayfinder and Homestead via approved adapters.
 
 Owner authorization, 18 December 2026. Active assignment under [The First Expedition](35-FIRST-EXPEDITION.md). See [the delivery log](STATUS.md) for actual availability.
+
+## Major addendum · Instrumentation and Control · 22 December 2026
+
+[Instrumentation and Control](Ingenuity/Instrumentation/README.md) is a dedicated Ingenuity subproject with its own IC01–08 sequence. It expands the engineering graph from transferring power to measuring conditions, making decisions and demonstrating the consequences. Preserve the original IN01–09 sequence and the water-to-light route below. Start a useful measurement path as soon as a source is available.
+
+**The first build** pairs an exposed anemometer with a sheltered one and routes a reading to an indoor needle. Unplug one lead in still air. An observer should identify a healthy calm reading, trace the fault, reconnect it and see the next gust move the needle. The larger target is a working observatory that can warn a sailor, protect a windmill and explain why an upstream gauge rose before local rain.
+
+| Parent work | Extension and proof |
+| --- | --- |
+| IN01 · typed graph | [Instrument definitions](Ingenuity/Instrumentation/Instruments.md) add sensing points, quantities, frames, calibration, sample intervals, uncertainty and health. Preserve signed values and unresolved sources. |
+| IN02–04 · hydraulic and mechanical | Install pressure taps, floats, torque pickups, counters and mechanical recorders on actual equipment. Demonstrate a counterweighted gate, measure work and show the reset cost. |
+| IN05–06 · wind and electricity | [Signals and control](Ingenuity/Instrumentation/Signals-and-Control.md) cover analog, pulse and digital ports, a 4–20 mA wind loop, power loss and a measured mill shutdown with actuator feedback. |
+| IN07 · physical assembly | Build, open and modify an assembled station using ordinary parts. Preserve independent cable routes, compatible branches, inspection, optional snap, undo and real support. |
+| IN08 · persistence and authority | [Observatory trials](Ingenuity/Instrumentation/Observatory.md) include lost links, retained charts, a pending trip across reload, permission changes and off-camera continuity. |
+| IN09 · networks and controls | Reuse one measurement and controller model for weather, machinery, navigation, buildings and agriculture. Keep a direct-read path for players who never wire a circuit. |
+
+[Weatherglass](Weatherglass/README.md) owns physical atmospheric inputs and probabilistic estimates. Ingenuity owns the instrument's error, link, signal and control behavior. Journey owns the explorer's recorded observation. Core admits shared state. Any displayed value must trace to a source, a labeled calculation or an explicit missing state. A live signal can request mechanical work only through an installed actuator with a supply.
 
 ## First playable route
 
@@ -12,11 +29,19 @@ Give the player an accessible original workshop with a finite elevated reservoir
 
 Ingenuity owns the reusable mechanics for [Project Tether](62-TETHER.md). Begin [component-derived refitting](63-TETHER-ROPE.md#first-refit) and expose existing span and mesh behavior independently of Forge. Support stock and rebuilt tools through the same computation. Provide a matched-load bench route to demonstrate the tradeoff now. Next extend the drive and rigging to free 3D endpoints, braking, payout, reaction and work through [guide 63](63-TETHER-ROPE.md). Keep existing workshop and hoist checks. Deliver a narrow dependency to Core and Tether at each step. See the [Ingenuity addendum](68-TETHER-ADDENDA.md#project-ingenuity).
 
+## Audio Engineering · dedicated subproject · 22 December 2026
+
+[Audio Engineering](Ingenuity/Audio/README.md) extends the device graph with pickups, microphones, signal processing, amplifiers, synthesis, recorders and speaker systems. Its nine phases start at [the listening bench](Ingenuity/Audio/Bench.md). Keep measurement and control, audio-rate signals and physical work distinct. [Cadence](Cadence/README.md) owns performance and scores. A mechanical instrument sounds from actual drive and contact. Share existing ports, placement, solver and save authority. The original IN01–09 remain the parent sequence.
+
 ## Integration
+
+[Supply networks](120-SUPPLY-NETWORKS.md) give future machines domestic and industrial uses. A complete working assembly and a hand-built one follow the same work and load rules. Coordinate counted material, installed parts and occupied lines through [Quartermaster](121-QUARTERMASTER-INTEGRATION.md).
 
 Own `Source/UnwrittenLands/Engineering/`, corresponding isolated tests and original assets. Request a shared hook through Core. Use the `ingenuity` role on the existing Unreal lease.
 
 Use stable device and socket IDs, typed hydraulic, shaft and electrical connections, explicit SI units and common head datum. The host steps in a stable order. Homestead owns structural attachment and removal. Confluence owns accepted hydraulic exchange. A local flow estimate cannot supply unlimited energy. Reuse one contextual instrument display through Wayfinder.
+
+[Causeway](Causeway/Integration.md) proposes service routes for physical machines. Ingenuity retains the line, device, port and power calculations. Use the [ore incline](Causeway/Ironway.md#the-ore-incline) to balance mechanical work, recovered electricity and braking when the receiver fills. Use [Lifelines](Causeway/Lifelines.md) to compare remote meter readings under load.
 
 ## Evidence and follow-through
 
@@ -83,3 +108,11 @@ Preserve completed IN01–IN04 foundations; verify current evidence and advance 
 [Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
 
 [Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Guide 45 is mandatory design detail for every component, physically validated free placement, partial engagement, multi-candidate feedback, flexible transmission, ordinary workshop, wind/DC/AC/controls, useful devices, performance, persistence and tests. Preserve current proven foundation; publish exact existing return then advance only substantive independent increments. Do not delay player interaction until IN09 or claim live river use. Reconcile actual branch and Core readiness.
+
+## A machine that makes another handle
+
+[Artisan manufacturing](129-ARTISAN-MANUFACTURING.md) supplies a pattern, held stock, work requirement and output destination. Ingenuity supplies the drive, load, feedback and actual work performed. Demonstrate a stopped cutter, full rack and resumable partly worked blank. A hand tool or prepared station keeps a single useful part accessible.
+
+## 22 December 2026 · Design · The installed machine and its drawing
+
+[Equilibrium](Equilibrium/README.md) checks the signed transfers already required by this graph across domains, including heat recovery and storage. Use [the benchbook](Equilibrium/Benchbook.md) to compare an explicit fixture with an actual loaded drive. [Daedalus](Daedalus/README.md) captures permitted geometry, types, topology and settings from a consistent revision. A running shaft, charged store or occupied seat cannot be copied into an inventory by saving a drawing. Keep the physical workshop usable while a new revision is tested in isolation.

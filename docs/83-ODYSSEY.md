@@ -12,6 +12,10 @@ A player glimpses a split summit between spruce crowns, loses it in a gorge and 
 
 **Give players places they can recognize, journeys they can choose and reasons to return.** Let them decide where to settle, what to name and what to leave wild. The most valuable moment is when two players stop walking and start discussing where the front door should face.
 
+## Quality between landmarks
+
+Carry [Lantern Hollow](135-LANTERN-HOLLOW.md) through every approach, transition and return. A compelling reveal still needs plausible soil, drainage, vegetation and rock at walking scale along alternate routes. Inspect the quiet stretches between landmarks and the reverse journey on more than one seed.
+
 ## What Odyssey adds
 
 [Verdant](54-VERDANT-II.md) supplies living scenery and [World](03-WORLD.md) defines its identity. [Procedural wilderness](76-PROCEDURAL-WILDERNESS.md) explains how geology, water and forests fit. Odyssey asks how those relationships read from a moving player's eyes and what someone could do with the land.
@@ -49,6 +53,10 @@ These are possibilities, never a list every seed must contain. Reserve long stre
 
 One Odyssey lead covers all three for [The First Valley](85-ODYSSEY-01-FIRST-VALLEY.md). These are responsibilities that can split later if Core establishes distinct scopes. They do not imply three active workers. Reuse existing specialists and their current returns.
 
+## A flowering valley
+
+[Rosewater Hollow](Hanami/Rosewater-Hollow.md) applies the same composition principles to Project Hanami. Look for a wooded approach, a recognizable island tree, a real inlet and outlet, a high meadow and a second way home. Test whether the walk still works outside peak bloom. Keep First Valley and its acceptance evidence separate.
+
 ## What stays in the player's hands
 
 - No permanent breadcrumb trail, forced turn, scripted camera, compulsory itinerary or assigned housing plot. If a player climbs the ridge and sees the lake early, reward the climb.
@@ -56,8 +64,16 @@ One Odyssey lead covers all three for [The First Valley](85-ODYSSEY-01-FIRST-VAL
 - Ingenuity can use surveyed head and flow. Tether can use proven physical supports. Watercraft can use validated passages. A pretty river certifies none of those by itself.
 - Player edits outrank the original composition. Let a bridge create a shortcut and let a felled tree expose the view early. Never regrow a screen of trees just to restore a reveal.
 
+## Read the valley from the air
+
+For [Kestrel](95-KESTREL.md), revisit the walking route from a natural lip. Can the pilot recognize the split summit, follow the outlet and choose a second clearing when a workshop blocks the first? Look for coastal ridges, narrow passes, hidden tarns and landing sites with an interesting way out. Preserve unfamiliar approaches, dense forest, player changes and valleys with no usable launch. Keep [First Valley](85-ODYSSEY-01-FIRST-VALLEY.md) independently testable on foot.
+
 ## Delivery
 
 First deliver a short, visible, connected improvement through Core. Continue through the full valley, repeat on unfamiliar terrain and record failures. Later extend to coastal and island journeys, other drainage histories, changing seasons and player-authored routes. Keep ordinary gameplay available throughout.
 
 The [implementation contract](../AGENTS.md), [Genesis](01-GENESIS.md), [integration register](23-INTEGRATION.md), [Verdant ownership](58-VERDANT-II-INTEGRATION.md), [playable evidence](34-TANGIBLE-PLAYABLE-PROGRESS.md) and [productive execution](44-PRODUCTIVE-EXECUTION.md) continue to govern. Core controls the single world writer, admission, builds and publication.
+
+## A return journey by the tributary
+
+[Follow the stream](128-ARTISAN-PROSPECTING.md) gives a discovered fork a second use. Sample only visited reaches of the actual drainage graph. A changed source should change the evidence. Preserve uncertainty, hidden geography, a continuous ordinary walk and the original waterfall reveal for anyone who ignores prospecting.

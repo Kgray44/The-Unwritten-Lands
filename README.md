@@ -2,6 +2,12 @@
 
 **[Project overview](docs/PROJECTS.md)** · Current status, planned phases, rough completion and the next playable test for each project. [Delivery log](docs/STATUS.md) · [Roadmap](docs/09-ROADMAP.md)
 
+**[How the systems work together](docs/SYSTEMS.md)** · [World Rules](docs/World-Rules/README.md) · [Ink & Earth](docs/82-WAYFINDER-III-INK-AND-EARTH.md) · [Cross-project playtests](docs/SHARED-PLAYTESTS.md)
+
+## Windward build notes
+
+These entries describe particular builds. Check the running version before following a route. The tracker separates the main game from private practice builds.
+
 **[Forest eye](docs/returns/Radiance/ForestEye.md)** · In the Windows 180 candidate, choose Hardware GI, then Light → Highwood shade → one step left of 0.0000. Apply and restart if switching hardware rays. Walk west beneath the Wildwood canopy and wait fifteen seconds before turning toward the sun. One step right restores the original. Windows 179 retains the previous fixed limits.
 
 **[Highwood light and display](docs/returns/Radiance/Highwood179.md)** · In Windows 179, F10 → Settings → Graphics → Scene → Scene preset. Hardware GI retains the original sun. One step right selects Ray sun + mist · zero. Neither adds skylight. To try exposure alone, choose Light → Highwood shade and move left from 0.0000. Apply and restart when changing Hardware rays. Use Highwood.cmd for the separate solo profile. Check the published build number before looking for the controls.
@@ -74,7 +80,11 @@
 
 [Windows 146 and the fourteen requested outcomes](docs/VERDANT-146-DELIVERY.md) · [Current grapple, wildlife and world integration](docs/STATUS.md#147-source-integration) · [Standalone C++ checks](docs/STATUS.md#147-standalone-c-verification)
 
-[Project Radiance · Motion clarity, sunlight and HDR](docs/69-RADIANCE.md) · [Ten test scenes](docs/74-RADIANCE-QUALIFICATION.md) · [Core and lead prompts](docs/75-RADIANCE-LAUNCH.md)
+**Forest direction · 21 December 2026** · [Radiance III · Physical Light](docs/77-RADIANCE-III.md) · [The Living Canopy](docs/78-LIVING-CANOPY.md) · [Integration](docs/79-FOREST-INTEGRATION.md) · [Matched walks](docs/80-FOREST-QUALIFICATION.md) · [Current chat addenda](docs/81-FOREST-ADDENDA.md)
+
+The next Wildwood walk should make the explorer feel small beneath overlapping spruce and hardwoods. Compare a [person and the original trees](docs/78-LIVING-CANOPY.md#what-we-measured), then try [a taller, layered stand](docs/80-FOREST-QUALIFICATION.md#compare-tree-size-before-lighting) under the same light. [Windows 177](docs/STATUS.md#windows-177) is the published baseline. The taller forest is an owner target.
+
+[Project Radiance · Motion clarity, sunlight and HDR](docs/69-RADIANCE.md) · [Ten test scenes](docs/74-RADIANCE-QUALIFICATION.md) · [Original launch](docs/75-RADIANCE-LAUNCH.md)
 
 [Latest Radiance checks](docs/STATUS.md#147-radiance-checks) · [Cloud movement during wind changes](docs/returns/Radiance/Cloud.md) · [Internal resolution](docs/returns/Radiance/Resolution.md) · [Workshop wire trails](docs/returns/Radiance/After.md)
 
@@ -154,9 +164,29 @@ The [woodland comparison notes](docs/STATUS.md) cover forest floors, wildlife an
 
 **Genesis • 2026-12-16** · Windward runs in Unreal Engine 5.9. Walk downhill through the spruces to the cove, switch into first person and follow the beach. See [test evidence and limitations](docs/STATUS.md).
 
-## Current owner direction · 18 December 2026
+## Project Kestrel · The Art of Flight
 
-**Project Wayfinder II — high-priority game interface overhaul.** [New governing design and launch assignment](docs/53-WAYFINDER-II.md) rejects the existing generic text-row presentation and abandons the stopped uncommitted redesign. A fresh native game UI: gesture wheel, contextual actions, visual construction and placement, live character/wardrobe, cinematic navigation/HUD, journal/map/photo and in-world engineering. Preserve real mechanics, data and authority; distinguish functional tests from visual/interaction and owner acceptance. Core integrates; one replacement UI track, guide 44 applies.
+**Planned traversal.** Carry a folding glider up a mountain, step off and choose a landing in the valley. The same jump in the meadow should barely extend a hop. Start with [First Flight](docs/99-KESTREL-01-FIRST-FLIGHT.md). Later, refit the wing at a workbench or launch from a water-powered winch.
+
+[Seven missions](docs/95-KESTREL.md) · [Flight and wind](docs/96-KESTREL-FLIGHT.md) · [Workshop and tow](docs/97-KESTREL-ENGINEERING.md) · [Integration](docs/98-KESTREL-INTEGRATION.md) · [Field tests](docs/100-KESTREL-QUALIFICATION.md) · [Launch prompts](docs/101-KESTREL-LAUNCH.md) · [Actual build status](docs/STATUS.md)
+
+## Visual standard · 21 December 2026
+
+[Lantern Hollow](docs/135-LANTERN-HOLLOW.md) sets the minimum level of visual craftsmanship for the whole game. The first comparison keeps Wildwood's geography and changes the visible forest, ground and rock. This is owner direction. See the [delivery log](docs/STATUS.md) for what is actually available in each build.
+
+## Design direction
+
+**[Project Earthworks](docs/Earthworks/README.md)** · Design for a fully editable landscape. Dig a pond, save the soil for a garden, turn rock into a path and divert a stream. [The Garden by the Stream](docs/Earthworks/Field-Tests.md#the-garden-by-the-stream) describes the planned playtest.
+
+**Design · [Project Weatherglass](docs/Weatherglass/README.md) and [Ingenuity · Instrumentation and Control](docs/Ingenuity/Instrumentation/README.md)** · Follow a gust from a meadow into shelter, measure it with a wind station and use the signal to protect a working mill. Start with [the storm walk](docs/Weatherglass/Approaching-Storm.md) or [the workshop observatory](docs/Ingenuity/Instrumentation/Observatory.md).
+
+**[Project Keystone](docs/Keystone/README.md)** · Design for shared materials, parts and [personal measurement settings](docs/Keystone/Measurements.md). Follow one wet twig from forest to workbench in the [first proposed test](docs/Keystone/Field-Tests.md).
+
+**[Stories to build toward](docs/Stories.md)** · Seven design scenes connect [Menagerie](docs/Menagerie/README.md), [Keepsake](docs/Keepsake/README.md), [Tailor](docs/Tailor/README.md), [Expedition](docs/Expedition/README.md), [Equilibrium](docs/Equilibrium/README.md) and [Daedalus](docs/Daedalus/README.md). Each pairs a moment in the world with an engineering test. Gameplay verification remains open.
+
+**[Wayfinder III · Ink & Earth](docs/82-WAYFINDER-III-INK-AND-EARTH.md)** sets the manuscript identity and interaction priorities. [Wayfinder II](docs/53-WAYFINDER-II.md) retains native controls, gameplay contracts, accessibility and separate visual acceptance. Both describe one interface team.
+
+**[Project Hanami · The Blossom Valleys](docs/Hanami/README.md) · Design.** [Rosewater Hollow](docs/Hanami/Rosewater-Hollow.md) is a proposed cherry forest around a mountain lake. The first walk follows fallen flowers from evergreen shade to a stream. [Blossomfall](docs/Hanami/Blossomfall.md) describes the seasonal showers. [Field tests](docs/Hanami/Field-Tests.md) cover all twelve phases.
 
 **Project Verdant II · The Living Wilderness.** [Seven assignments](docs/54-VERDANT-II.md) bring distinct communities, forest layers and weather-driven life to continuous playable terrain. [Terra](docs/47-VERDANT-TERRA.md), [Arbor](docs/48-VERDANT-ARBOR.md), [Biosphere](docs/49-VERDANT-BIOSPHERE.md) and [Aesthetica](docs/50-VERDANT-AESTHETICA.md) work with [Ecoregions](docs/55-VERDANT-II-ECOREGIONS.md), [Relics](docs/56-VERDANT-II-RELICS.md) and [Zephyr](docs/57-VERDANT-II-ZEPHYR.md). Core [integrates](docs/58-VERDANT-II-INTEGRATION.md) and publishes independent improvements. [V01–V05](docs/51-VERDANT-QUALIFICATION.md) and [V06–V15](docs/59-VERDANT-II-QUALIFICATION.md) describe the tests. See the delivery log for what actually shipped.
 
@@ -170,9 +200,9 @@ The [woodland comparison notes](docs/STATUS.md) cover forest floors, wildlife an
 
 [Seven new implementation tracks](docs/35-FIRST-EXPEDITION.md) join the original six. Landscape, Journey, Identity & Wardrobe, Wilds, Homestead, Ingenuity and Driftwood are active assignments. Check [actual evidence](docs/STATUS.md) before assuming any feature is in Play.
 
-### WHAT YOU WILL NOTICE IN THE GAME
+### Earlier Windows builds · 096–104
 
-**Windward 104 · verified Windows Development** · Play selects 104. Watch the same trout travel upstream and downstream past the rocks at the ford. Nearby plants appear earlier in the clearing. [See matched observations and test limits](docs/STATUS.md).
+**Windward 104 · verified Windows Development** · At release, Play selected 104. Watch the same trout travel upstream and downstream past the rocks at the ford. Nearby plants appear earlier in the clearing. [See matched observations and test limits](docs/STATUS.md).
 
 **Windward 103 · previous release** · Follow the stream to the ocean. Water gathers from the surrounding hillside and accelerates through steep reaches. Look for ferns and flowers under the spruces, follow a rabbit as it changes direction, and watch the trout move between feeding spots. Hold Left Alt while walking and switch views with V. [See the route, flow measurements and remaining limits](docs/STATUS.md). From a fresh start, hold S+A for two seconds and A alone for another 2.6 seconds to reach the ford.
 
@@ -188,6 +218,12 @@ The [woodland comparison notes](docs/STATUS.md) cover forest floors, wildlife an
 
 **Windward 096 (verified Windows Development)** · At arrival press E for Field actions, sit or wave and reopen to stand. F10 also works if E was already assigned. Raise the camera with B then right-click, hold F to lock focus, left-click and wait for the save. Page Up with the guide visible opens review. Wheel up inspects the centre, wheel down restores the frame. Backspace closes review. Lower and stow, then open the Journal for details, favorites and image-only export. In the creek watch foam turn at the boots and listen to the timing of each step. See [verification and limitations](docs/STATUS.md).
 
+### Project Artisan · gathering and crafting
+
+[Project guide](docs/123-ARTISAN.md) · [Effortless crafting](docs/124-ARTISAN-EFFORTLESS-CRAFT.md) · [From Tree to Water](docs/132-ARTISAN-TREE-TO-WATER.md) · [Playtests](docs/134-ARTISAN-PLAYTESTS.md)
+
+A fallen billet becomes a paddle. A tree you remember becomes a canoe. Choose the result in one gesture or take over the grain, cut and balance. Seven proposed phases, beginning with a working handmade paddle at an existing canoe. Design only.
+
 ### Expansion design and specialist index
 
 The owner has authorized the following new independent implementation tracks **now**, alongside the six existing chats. The [First Expedition mandate](docs/35-FIRST-EXPEDITION.md) and [shared integration contracts](docs/43-EXPANSION-INTEGRATION.md) supersede prior scope deferrals; they do not imply features have shipped. Core alone integrates and publishes ordinary playable releases. Preserve one canonical world, existing player saves and one coordinated resource/packaging domain.
@@ -201,6 +237,13 @@ The owner has authorized the following new independent implementation tracks **n
 | [Project Homestead](docs/40-HOMESTEAD.md) | Campsites, building, furnishing, persistent homes and docks |
 | [Project Ingenuity](docs/41-INGENUITY.md) | Hydraulics, mechanical/electrical systems, energy conversion and player-built machines |
 | [Project Driftwood](docs/42-DRIFTWOOD.md) | Physics-based canoe, boarding/paddling, future verified sailing and marine exploration |
+
+The following designs extend the original seven assignments.
+
+| Related design | Scope |
+|---|---|
+| [Project Cadence](docs/Cadence/README.md) | Planned playable music, automatic duets, expressive performance, Studio MIDI, composition and musical machines. [Songs Around the Fire](docs/Cadence/Field-Tests.md) is the first target. |
+| [Ingenuity · Audio Engineering](docs/Ingenuity/Audio/README.md) | Planned pickup, amplifier, effects, loudspeaker design, recording and sound systems. [The listening bench](docs/Ingenuity/Audio/Bench.md) tests a powered cabinet. |
 
 The milestone is exploring newly beautiful places, recording a discovery, observing wildlife, customizing an explorer, building a campsite or home, operating an actual functioning device and paddling a canoe. Deliver each qualified slice independently, without a global completion gate or mandatory grind. All existing specialist missions remain active and extend to their new consumers. See [actual status](docs/STATUS.md) for implementation evidence; existing play instructions below are not a claim that future features are installed.
 
@@ -225,6 +268,8 @@ The [shared playtest contract](docs/34-TANGIBLE-PLAYABLE-PROGRESS.md) makes the 
 For older pictures, open **F10 → The Explorer’s Journal → Photographs**. Select a print to view it or write a field note. **Settings → Camera → First person** adjusts walking, breathing and landing. **Settings → Camera → Camera movement** adjusts the follow camera. Review and histogram keys are in **Settings → Keybinds → Field camera**.
 
 [Project Confluence](docs/33-CONFLUENCE.md) tracks river flow, wave interaction and local water effects. The [camera handoff](docs/23-INTEGRATION.md) records the current experimental controls and who owns each integration point.
+
+[Project Stillwater](docs/88-STILLWATER.md) plans **lakes, woodland ponds and alpine tarns**. [The First Waters](docs/92-STILLWATER-01.md) joins [Odyssey’s first valley](docs/85-ODYSSEY-01-FIRST-VALLEY.md) at the waterfall and follows the lake to its outlet. See [living shores](docs/90-STILLWATER-SHORES.md), [future dams and hydropower](docs/91-STILLWATER-ENGINEERING.md) and [implementation prompts](docs/94-STILLWATER-LAUNCH.md). See the [delivery log](docs/STATUS.md) for playable availability.
 
 **Living Lens in Windward** · In solo play, sprint away from the creek, turn around and retrace your steps. Nearby grass can reuse its original placement for up to 11 seconds after leaving the active area. Starting a fresh patch along the creek also reuses nearby riverbed samples while fitting roots. Both paths keep the same plant density and draw range. Use `-MeadowStock` for a comparison with both disabled. See the [measured scope](docs/STATUS.md) for route details.
 
@@ -261,9 +306,13 @@ These guides define intended development, not completed features. World developm
 | Guide | Scope |
 |---|---|
 | [19 · Game design and feel](docs/19-GAME-DESIGN-FEEL.md) | Exploration, emotional experience, visual identity and shared discovery |
-| [20 · Embodiment](docs/20-EMBODIMENT.md) | Character, movement, animation, appearance and environmental response |
-| [21 · Wayfinder](docs/21-WAYFINDER.md) | Existing functional UI contracts; presentation superseded by Wayfinder II |
-| [53 · Wayfinder II](docs/53-WAYFINDER-II.md) | Owner-directed original native game UI overhaul, interaction modes and launch assignment |
+| [Project Headway](docs/Headway/README.md) | Natural progression, personal mastery and a [Field Journal](docs/Headway/Field-Journal.md) for discoveries, ambitions and memories. Design, HW01–08. |
+| [20 · Embodiment](docs/20-EMBODIMENT.md) | Shared animation library, body, contacts, expression and [paired playtests](docs/Embodiment/Shared-Playtests.md) |
+| [Touchstone](docs/Touchstone/README.md) | Physical interaction, ambient responses, [companionship](docs/Touchstone/Companionship.md) and continuous shared activities |
+| [Traverse](docs/Traverse/README.md) | Locomotion, obstacles, climbing, moving supports, recovery, general emotes and poses |
+| [21 · Wayfinder](docs/21-WAYFINDER.md) | Original UI contracts, extended in guides 53 and 82 |
+| [53 · Wayfinder II](docs/53-WAYFINDER-II.md) | Native functional controls, recovery, accessibility and acceptance tests |
+| [82 · Wayfinder III](docs/82-WAYFINDER-III-INK-AND-EARTH.md) | Current manuscript direction, interaction priorities and ink motion |
 | [22 · Player experience delivery](docs/22-PLAYER-EXPERIENCE-DELIVERY.md) | Independent milestones, source/asset ownership, integration and resource coordination |
 | [24 · Optimization campaign](docs/24-OPTIMIZATION-CAMPAIGN.md) | O00–O11 parallel performance missions and evidence |
 | [25 · Performance architecture](docs/25-PERFORMANCE-ARCHITECTURE.md) | Canopy, streaming, atmosphere, water, particles and adaptive quality |
@@ -279,6 +328,9 @@ The owner has prioritized physical photography and a natural camera experience a
 
 ## Founding documents
 
+- [The Art of Effortless Realism](docs/114-EFFORTLESS-REALISM.md) · Game-wide interaction and pacing principles
+- [Project Quartermaster](docs/115-QUARTERMASTER.md) · Future inventory, materials, equipment, cargo and supply networks
+
 - [AGENTS.md](AGENTS.md): binding implementation rules.
 - [Genesis delivery plan](docs/01-GENESIS.md): start playing immediately; do not wait for all systems.
 - [Vision and scope](docs/00-VISION.md)
@@ -290,6 +342,7 @@ The owner has prioritized physical photography and a natural camera experience a
 - [Architecture and persistence](docs/07-ARCHITECTURE.md)
 - [Builds, performance and verification](docs/08-DELIVERY.md)
 - [Roadmap and parallel work](docs/09-ROADMAP.md)
+- [Project Causeway · civil engineering and transportation](docs/Causeway/README.md) · Design for eleven divisions, from a staked footpath to connected ports, railways and utilities. [The Workshop Road](docs/Causeway/Field-Tests.md#the-workshop-road) is the first proposed outing.
 - [Technical references and asset policy](docs/10-REFERENCES.md)
 - [Codex launch mission](docs/11-CODEX-MISSION.md)
 - [Tangible playable progress — shared owner playtest contract](docs/34-TANGIBLE-PLAYABLE-PROGRESS.md)
@@ -383,6 +436,8 @@ In the showcase, **comma** takes you straight to a low view across the wind. Pre
 Edit the island’s **Showcase → Faces**, **Transition Seconds**, **Wind Adjustment Seconds**, **Windward Crosswind** and **Windward Views**. **Crosswind View** and **Reference Views** retain the original comparison route. Wind and cloud changes take 55% of the profile transition duration. Larger swells and surf take 180%. Adjusting wind speed separately takes two seconds by default and leaves light, cloud coverage and swell on their own clocks. For developer testing on ordinary islands, start with `-FaceControls`. Only the host can select weather or adjust wind in multiplayer. Weather is session state. Ordinary play keeps its usual controls and saves.
 
 Tap **Y** to raise the wind and again to ease it. Watch the trees and ripples first, then the larger swells. Try reversing halfway through. The host controls the transition. In **Weather → Front**, change the wind and swell multipliers or their separate rise times. **Wind At** and **Swell At** expose the current transition to Blueprints using server time. Wind direction stays fixed during the change. Weather is session state and is not saved with a waymark.
+
+**[Project Quill · UE5 Developer Toolkit](docs/102-QUILL.md)** is planned for the Unreal Editor. The first requested workflow is to preview a forest change, compare it at the same viewpoint, undo it and walk the result in PIE. See the [full implementation assignment](docs/105-QUILL-LAUNCH.md) and [acceptance walkthrough](docs/104-QUILL-QUALIFICATION.md). The native controls below remain available independently.
 
 Select **Cape • Island and tide** in the Outliner. The map displays a transient preview on open. In Details, expand **Island**, edit the Recipe seed, radius or relief and use **Preview**. **Clear Preview** removes the generated surfaces. Play rebuilds the region with collision. Terrain is procedural mesh geometry and cannot be sculpted with Landscape tools. The master materials are under `/Game/UnwrittenLands/Environment`.
 

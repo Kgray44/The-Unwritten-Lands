@@ -2,6 +2,8 @@
 
 [Charter](62-TETHER.md) · [Core register](23-INTEGRATION.md) · [Shared contracts](43-EXPANSION-INTEGRATION.md) · [Execution](44-PRODUCTIVE-EXECUTION.md) · [Qualification](66-TETHER-QUALIFICATION.md)
 
+> **Tree support.** Under [79](79-FOREST-INTEGRATION.md) retain authoritative registered wood across crown variation, wind and view tiers. Coordinate V6 breakage and save migration before removing a support. Test the [line and anchor handoff](81-FOREST-ADDENDA.md#ingenuity-and-tether) only on eligible supports. Visual foliage grants no grapple capability.
+
 ## Admission
 
 One new Tether specialist joins the existing owners. The twenty previously described conversations plus this assignment allow up to twenty-one including Core if all are retained. This counts possible conversations only. Reuse existing chats and worktrees. Do not dispatch a second Ingenuity, UI, physics, environment or optimization effort.

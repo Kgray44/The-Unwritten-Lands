@@ -2,6 +2,8 @@
 
 [Radiance](69-RADIANCE.md) · [Tests](74-RADIANCE-QUALIFICATION.md) · [Handoff](73-RADIANCE-INTEGRATION.md)
 
+> **Residual blur.** [The corrected 168Walk capture](77-RADIANCE-III.md#motion-stays-in-scope) narrows one fault. Recheck the actual play, movie and photography paths independently. Compare rigid movement, wind deformation and camera motion with effective resolution, velocities and stop recovery. Retain user blur choices.
+
 ## Locate the fault before tuning
 
 Recheck these entry points by symbol on the admitted UE 5.9 revision. Record differences from the [initial review](69-RADIANCE.md).

@@ -2,6 +2,8 @@
 
 [Radiance](69-RADIANCE.md) · [Wayfinder II](53-WAYFINDER-II.md) · [Clarity](70-RADIANCE-CLARITY.md) · [Tests](74-RADIANCE-QUALIFICATION.md)
 
+> **Two exposures to protect.** Under [77](77-RADIANCE-III.md), retain leaf and pale bark detail on approach and warm distinct shafts on the turn. Diagnose with a fixed meter, then walk both ways using the player default. Verify SDR separately from the physical HDR display and UI.
+
 ## Art direction under a moving sun
 
 Warm the illuminated side of a trunk while preserving cooler skylight on its shaded side. Separate meadow greens, olive needles and emerald moss. Keep bark brown, wet stone legible and coastal water deep blue to turquoise by depth. Cloud tops should retain shape. At sunset, let amber, peach, rose and violet coexist. Preserve natural skin and neutral text. At night aim for deep navy, silver edge light and readable near-black steps.

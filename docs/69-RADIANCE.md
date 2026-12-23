@@ -2,11 +2,13 @@
 
 **Owner direction · 19 December 2026 · High priority for ordinary play**
 
-[Clarity](70-RADIANCE-CLARITY.md) · [Atmosphere and shaders](71-RADIANCE-ATMOSPHERE.md) · [Spectrum and HDR](72-RADIANCE-SPECTRUM.md) · [Integration](73-RADIANCE-INTEGRATION.md) · [Test routes](74-RADIANCE-QUALIFICATION.md) · [Copy both prompts](75-RADIANCE-LAUNCH.md)
+[Clarity](70-RADIANCE-CLARITY.md) · [Atmosphere and shaders](71-RADIANCE-ATMOSPHERE.md) · [Spectrum and HDR](72-RADIANCE-SPECTRUM.md) · [Integration](73-RADIANCE-INTEGRATION.md) · [Test routes](74-RADIANCE-QUALIFICATION.md) · [Original launch prompts](75-RADIANCE-LAUNCH.md)
 
 Step from a shaded fir stand into an amber meadow. The moving hem of the cape stays distinct against the grass. Pollen becomes visible where a shaft of sun crosses the path. A gap in the clouds lights a distant ridge and travels down to the river. Detail survives in the grass, the dark bark and the sunlit water. Turn back quickly. The view should still hold together.
 
 The same standard applies at the bench. Follow a thin red lead from terminal to terminal while it swings. Undo a connection, turn the crank and walk away. The wire should read as one strand, the finish as insulation and the metal as machined metal. All of this must work in the regular player cameras, at a sustainable frame rate, across SDR and supported HDR displays.
+
+> **20 December 2026 · Radiance III.** [Physical Light](77-RADIANCE-III.md) and [Living Canopy](78-LIVING-CANOPY.md) extend R1–R3. Preserve the angled spruce view and recover the pale approach. Use [79](79-FOREST-INTEGRATION.md) for scheduling, [80](80-FOREST-QUALIFICATION.md) for comparison and [81](81-FOREST-ADDENDA.md) for continuation.
 
 ## Owner direction · Highwood forest exposure
 
@@ -27,7 +29,7 @@ Use [the forest walk and measurements](returns/Radiance/ForestEye.md) to separat
 | R5 · Display | Rich SDR and calibrated native HDR. Legible menus, dark bark and bright glints coexist. | Display path and fallback verified independently. Keep physical OLED acceptance separate. |
 | R6 · Surfaces | Transmitted leaf light, woven cloth, worn metal and readable wet stone hold up in motion. | Matched distance, grazing angle, wind, wetness and material cost comparisons. |
 
-Start with R1. Capture the R2 baseline on the same route. Independent approved work may proceed when it has a concrete use. Promote useful changes separately through Genesis Core. A pending OLED session must never hold up a proven SDR, cable or forest improvement.
+Retain R1 and R2 as regression controls on the same walk while advancing the current forest comparison. Independent approved work may proceed when it has a concrete use. Promote useful changes separately through Genesis Core. A pending OLED session must never hold up a proven SDR, cable or forest improvement.
 
 ## Boundaries
 

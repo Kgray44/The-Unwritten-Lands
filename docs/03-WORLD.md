@@ -1,8 +1,16 @@
 # Procedural world generation
+
+[From seed to return visit](SYSTEMS.md#the-landscape-from-seed-to-return-visit) · [World Rules](World-Rules/README.md) · [Echoes](SYSTEMS.md#echoes-and-restoration) · [Continuum](Continuum/README.md)
 Design for surprise, reproducibility, geographic coherence and eventual scale. Genesis is finite, not infinite. All dimensions are proposed defaults; UE uses centimeters for world coordinates, while algorithm profiles may use meters with explicit conversion.
+
+> **Canopy identity.** Generate neighborhood competition and [crown structure](78-LIVING-CANOPY.md) from stable regional inputs. Preserve outcomes across traversal order and local rendering tiers. Version any physical roster or support change under [79](79-FOREST-INTEGRATION.md).
 
 ## Descriptor and deterministic identity
 WorldId (GUID), Seed (64-bit or documented stable equivalent), GeneratorVersion, ProfileId plus canonical parameter digest, authored revision/digest, extent and coordinate origin. Persist the descriptor before generation. Use explicit PRNG/hash algorithms with stable per-stage/per-cell sub-seeds derived from seed + version + stage + integer coordinates. Never use unordered iteration order, global random calls, machine time or unstable object hashes for authoritative generation. Random world seed can use OS randomness; the seed is then fixed. Keep normal UI seed hidden, show in developer tools only. Avoid leaking undiscovered POIs through UI; not a security boundary.
+
+## Stable places through art changes
+
+Apply the [Lantern Hollow standard](135-LANTERN-HOLLOW.md) to every generated region. Derive regional art choices from stable placement IDs and a versioned palette after world decisions. Never let an optional pack, mesh bounds, player camera or load order change terrain, occupancy, paths or physical contacts. Version any change to the actual world separately. Prove this first with the original Wildwood and its alternative art.
 
 ## Genesis pipeline
 1. World-space normalized continental/coastal mask, with ocean reachable from spawn.
@@ -15,6 +23,9 @@ WorldId (GUID), Seed (64-bit or documented stable equivalent), GeneratorVersion,
 8. Ocean aligned to datum; atmospheric profile independent of terrain. Preserve user-authored placements outside generated ownership.
 
 ## Later pipeline
+
+[Stillwater 01](92-STILLWATER-01.md) brings inland basins forward for the featured valley. Resolve the [lowest escape, connected storage and island geometry](89-STILLWATER-HYDROLOGY.md) on the final signed terrain. Retain negative cases and old world recipes. Coordinate the receiving lake with [Odyssey](85-ODYSSEY-01-FIRST-VALLEY.md).
+
 Hydrology from coarse watershed/flow accumulation, channels and lakes; climate fields with altitude and rain shadow; biome transition blending; ecology; resource clusters; settlement candidate scoring by water, terrain and resources; roads through terrain-cost graph; landmark/ruin templates; optional erosion, caves and infrastructure. Build layers with clear inputs and dependencies. Avoid promising realistic hydrology from noise alone.
 
 ## Scaling path
@@ -44,3 +55,11 @@ Living Landscape ([guide 36](36-LIVING-LANDSCAPE.md)) expands physically coheren
 ## 2026-12-19 · The Living Wilderness
 
 [Ecoregions](55-VERDANT-II-ECOREGIONS.md) scopes stable climate, age and disturbance to the full world and terrain identity. Distinguish two terrain producers sharing a seed. Sample continuous influences across patch boundaries. Resolve [connected events](56-VERDANT-II-RELICS.md) against existing rights before committing a fresh population. Keep old visits reproducible. Prove a real V15 walk and disjoint holdout.
+
+## 2026-12-22 · Earthworks design
+
+[Project Earthworks](Earthworks/README.md) targets editable natural terrain throughout the playable world, including overhangs, caves and underwater beds. Preserve the original recipe and authored overrides. Compose [versioned player changes](Earthworks/Terrain.md) over them. A single surface height cannot select both a trail and a passage below. Validate the first through-cut, collision and useful recovered supplies before committing to a backend.
+
+## Continuous geography · 22 December 2026
+
+[Atlas](Atlas/README.md) keeps finite generation first and specifies the later expandable profile. Generate connected watersheds, far silhouettes and shared borders before local decoration. Reserve [Hollow](Hollow/README.md) volumes for stacked terrain and connected underground water. Preserve local edits, depletion and [Succession](Succession/README.md) through [Continuum](Continuum/README.md). Prove reversed tile order, fast travel and return after eviction before increasing extent.

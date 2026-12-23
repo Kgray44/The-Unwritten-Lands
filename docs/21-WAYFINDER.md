@@ -1,5 +1,7 @@
 # 21 · Project Wayfinder — interface, interaction and the Explorer's Instrument
 
+> Read [Wayfinder III · Ink & Earth](82-WAYFINDER-III-INK-AND-EARTH.md) for the current design. Guide 53 preserves functional requirements from this earlier plan.
+
 > **Superseding owner directive · Wayfinder II (18 December 2026).** Read [Guide 53 · Wayfinder II](53-WAYFINDER-II.md) first. The former generic settings/list interaction and visual direction are rejected. Start a fresh clean Core-admitted committed baseline, ignore all abandoned uncommitted local redesign work (do not delete it), and replace player presentation with distinct radial gestures, contextual prompts, visual construction, live creator/wardrobe, journal/map/camera, engineering, pause/HUD/settings experiences. Existing data, authority, consent, preferences, accessibility, validated commands, focus recovery and other functional contracts below remain binding. Do not claim prior UI visual approval.
 
 Status: owner-requested target direction, not implemented functionality. Read [game feel](19-GAME-DESIGN-FEEL.md), [player/network](04-PLAYER-NETWORK.md), [delivery](22-PLAYER-EXPERIENCE-DELIVERY.md), AGENTS.md, README and STATUS.md. Current HUD/captions, help, keyboard shortcuts, waymarks, quality cycling, photography and environmental queries are real starting points; inspect latest code and preserve them.

@@ -2,6 +2,8 @@
 
 [46](46-VERDANT.md) · [03](03-WORLD.md) · [06](06-WATER.md) · [33](33-CONFLUENCE.md) · [36](36-LIVING-LANDSCAPE.md) · [51](51-VERDANT-QUALIFICATION.md). Target implementation, not authority transfer. Existing Island/Horizon and CoastLandform/CoastDrainage, Hydrology, authoring and Landscape paths are read-only without explicit Core grants. Extend instead of duplicating.
 
+> **Sheltered sites.** For [the forest route](78-LIVING-CANOPY.md), expose actual slope, aspect, drainage and exclusion causes where the canopy breaks. Compare rootable cliff pockets and stable banks with deliberately open rock and spill paths. For a tall candidate report usable rooting depth where known, exposed slope, final ground elevation and the limiting side of the root flare. Probe uphill burial and downhill daylight after terrain edits. Keep rock, bank and water exclusions.
+
 ## Geometry and data
 
 - Native editor-authored and seeded terrain: tiled high-precision elevations, explicit metric extent/sample spacing, vertical range and quantization error, shared edge samples/normals, interpolation and physical-vs-visual detail distinction. Evaluate 16-bit import with correct UE Landscape dimensions and Z scale or native mesh pipeline where appropriate. 4K alone does not imply true 1 m detail; resolution follows extent. No single monolithic high-res island allocation.
@@ -22,3 +24,11 @@ Native property controls, seed/version manifests, reproducible bounded artifacts
 ## 2026-12-19 · The Living Wilderness
 
 Supply signed final contacts for V6 plates, depressions, shelter approaches and spans. Compare sheltered benches, thin soil, drainage pockets and exposed slopes without flattening a mountain to fit trees. Keep both a supported example and a rejected unsafe footing. Check [V08, V13 and V14](59-VERDANT-II-QUALIFICATION.md) and preserve saved terrain.
+
+### Current comparison · Support without smoothing
+
+Return the final dry footing for one Wildwood windthrow and test the same rule on a second hillside. Identify which bare areas are plausible exposed stone and which come from a grade cutoff, missing soil pocket, coarse triangle or an overly broad veto. Compare one localized treatment to an untouched slope. Provide supported contact for roots, soil displacement, shelter lips and opposing banks. Preserve drainage, bed, treeline, vessel clearance and saves. Coordinate [regional character](55-VERDANT-II-ECOREGIONS.md#regional-character) with V5 before adding trees.
+
+## 2026-12-22 · Earthworks design
+
+Supply [Earthworks](Earthworks/README.md) with stable substrate, bedding, moisture, drainage, source revision and units across tile edges. Preserve original geological fields beneath versioned edits. Compare exposed layers at a riverbank, ridge and rooted forest. Reconcile [material yields](Earthworks/Materials.md) with the accepted cut and test the transition from unmodified terrain to the [first cross-boundary passage](Earthworks/Field-Tests.md#breaking-ground). Core retains the canonical terrain and water path.

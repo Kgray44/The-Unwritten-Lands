@@ -18,6 +18,8 @@
 
 Start .0/.1/.2/.11 lightweight in parallel as verified capacity allows. Prepare .3/.9 with O02 and .10 with O00. Indirect gates .5 precede aggressive eviction. .4/.6/.7/.8 can investigate in parallel; actual activation depends on safety/evidence. First integrated slice read-only diagnostic then a reversible local cosmetic meadow experiment, not a whole-world rewrite. Record real assignments and return focused changes. Continue source work when GPU unavailable. No new persistent chat or packaging owner.
 
+> **Forest qualification.** Pair [closure and ground shadow observations](80-FOREST-QUALIFICATION.md) with cluster and tier transitions during travel and return. Check a second view where available. Count any roof that opens only because the observer moved as a realization fault to investigate.
+
 ## Benchmark extension
 B01–B16 remain. P01–P16 use O10 schema; native current-engine baseline vs candidate, same recipe, path, weather, actual internal/output resolution and settings. Fixed adaptation off baseline, optional adaptive quality separate. Capped pacing and uncapped rendered throughput, distinguish engine/rendered/presented/generated frames. No screenshots during timing; three alternating matched runs where feasible; first-frame misses retained, warm/cold/soak separate. Observer disabled/hidden/visible overhead.
 
@@ -68,3 +70,7 @@ Extend O11 qualification to first-expedition populations, persistent buildings/p
 [Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
 
 [Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Extend qualification with unseen connected installation, paired views, topology edits/rejoin, dormant vs continuous mass/energy/timestamp and actual visible rotating machinery; measure candidate overhead, graph costs and visual quality. Reuse matched evidence where valid; no unnecessary benchmark churn.
+
+## Kestrel descent route
+
+Extend O11.3, O11.8 and O11.11 with the [Kestrel flight card](100-KESTREL-QUALIFICATION.md). Turn away from the anticipated landing and dive toward a wooded shore while a second player remains upstream. Record time to ground against physical readiness, visible gaps, memory peaks and frame-time tails. Inspect the first trunk contact and water edge from both views. Preserve collision even with a reduced cosmetic budget.

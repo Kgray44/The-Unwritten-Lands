@@ -4,6 +4,8 @@
 
 Use the existing Windward and Verdant route where possible. RQ identifiers refer to comparisons on those routes. Keep a solo result useful even if hardware, a second view or multiplayer evidence remains open.
 
+> **Extend the existing scenes.** Apply [80](80-FOREST-QUALIFICATION.md) to the approach and turn. Compare each pose with itself. Record light alone, trees alone and the combination against the control. Include movement, off-route canopy, recovery, measured cost and active hardware passes when claimed.
+
 ## Ten repeatable scenes
 
 | ID | Action | What must hold up |

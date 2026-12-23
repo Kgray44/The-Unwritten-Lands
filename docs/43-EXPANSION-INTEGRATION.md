@@ -1,8 +1,14 @@
 # 43 · Expansion integration — shared contracts, ownership and qualification
 
-> **Wayfinder II:** [Guide 53 · Wayfinder II](53-WAYFINDER-II.md) supersedes the prior UI presentation across all tracks. One UI owner (the replacement Wayfinder chat); Core grants actual exclusive scopes and shared adapters, preserves domain ownership, and alone integrates and publishes. No reuse of the stopped uncommitted local redesign, no duplicate UI/input/data/physics systems, no global release gate. Preserve independently qualified gameplay, and verify visual/interaction/owner judgment separately.
+[How the systems work together](SYSTEMS.md) · [World Rules](World-Rules/README.md) · [Shared playtests](SHARED-PLAYTESTS.md) · [Progress and evidence](PROJECTS.md)
+
+> **[Under Sail integration](111-UNDER-SAIL-INTEGRATION.md)** extends the existing Driftwood assignment to sailing controls, shared rigging, crew authority, transferable roles and persistent vessels. [Qualification](112-UNDER-SAIL-QUALIFICATION.md) separates the canoe probe from playable sloop evidence.
+
+> **Wayfinder** · Use [Ink & Earth](82-WAYFINDER-III-INK-AND-EARTH.md) for presentation and interaction. [Guide 53](53-WAYFINDER-II.md) retains the common functional requirements. One UI owner (the replacement Wayfinder chat); Core grants actual exclusive scopes and shared adapters, preserves domain ownership, and alone integrates and publishes. No reuse of the stopped uncommitted local redesign, no duplicate UI/input/data/physics systems, no global release gate. Preserve independently qualified gameplay, and verify visual/interaction/owner judgment separately.
 
 Owner authorization · 2026-12-18. Governs all thirteen chats under [The First Expedition](35-FIRST-EXPEDITION.md), alongside [continuous development](12-CONTINUOUS-DEVELOPMENT.md), [player experience](22-PLAYER-EXPERIENCE-DELIVERY.md), [integration register](23-INTEGRATION.md), [resource coordination](17-RESOURCE-COORDINATION.md) and [Tangible Playable Progress](34-TANGIBLE-PLAYABLE-PROGRESS.md). No running service, granted physical desktop lease, integration, agent or implemented API is implied. These are proposed contracts to reconcile against actual current code; no new orchestration framework prerequisite.
+
+> **Shared forest boundary.** [Guide 79](79-FOREST-INTEGRATION.md) maps current ownership and the first combined walk. Keep one roster, weather clock, support identity and Core release path. Use specific interface requests for equipment, cameras, UI and water.
 
 ## Start now; narrow shared authority
 
@@ -44,6 +50,7 @@ These are recorded assignments, not proof that all branches, leases or agents re
 | Contract | Owner / consumers | Required semantics and tests |
 |---|---|---|
 | World descriptor / identity | Core → all | World GUID, recipe/version, profile digest, authored revision, stable region/entity keys; stable seed-based and persisted identities; no hidden seed exposure, old worlds remain on old recipes, cross-process agreement tested |
+| [Keystone definitions](Keystone/Integration.md) | Keystone + Core → all physical systems | One versioned definition, bounded variation, stable individual and history references, qualified properties and typed SI quantities. Resolve shared material and component IDs before transactions. Check duplicate definitions, migration and two-player [unit independence](Keystone/Measurements.md). |
 | Geography, terrain & habitat | Core + Landscape → EJ/LW/HS/DW | Canonical height/collider/region, stable landmark descriptor, suitability fields with units and validity, protected authored overlays; read-only until approved terrain edit |
 | Environment & shelter | Core → all | Position/time/world-valid sample, wind/gust, rain/wetness, light, shelter/temperature where modeled; no secondary weather clocks; source semantics and invalid values |
 | WaterQuery / hydraulic boundary | Core → DW/IN/EJ/LW/Embodiment | SI units; outside/dry/wet, bed/surface/depth/normal, combined/mean/wave semantics, shared timestamp, stable body/reach/port IDs; separate signed admitted flux/store/energy ledger; no discharge inference from one point; one authoritative conserved transfer |
@@ -53,16 +60,32 @@ These are recorded assignments, not proof that all branches, leases or agents re
 | Equipment and poses | Core-approved existing FC contract → FC/EJ/Embodiment/HS/DW | Stable type, mount/socket, grip/IK/pose intent, state machine, supported action, camera/UI token, cancellation, presentation vs durable state; no second inventory/equipment manager |
 | Camera final view | Free Gaze → all local views and Optimization | One local coordinator, accepted token with explicit owner, actual ray/projection, bounded transition, latest-state restore on cancel/travel/disconnect; independent per viewer, not authoritative physics |
 | Appearance and clothing | Identity → Embodiment/Wayfinder/Core | Versioned stable catalog/slot IDs, rig compatibility, bounded supported morph/material parameters, fit/visibility/physics data, preview vs commit, compact validated appearance replication, safe fallback |
+| [Headway · experience and legacy](Headway/Integration.md) | Domain owners + Core facts, EJ observation, WF private journal, FC prints | Separate experienced, reported and planned facts. Replaying an event cannot duplicate work. A drawing cannot grant physical output. A shared seat cannot expose a page. Test late join, selective sharing, stale estimates and interrupted writes. |
 | Discovery, instruments and journal | EJ logic + WF storage/UI + FC capture | Revealed data only, stable record/photo refs, actual sensor samples/units/validity, private notes and local settings, explicit sharing/export, no duplicate photo store, safe reopen/revisit |
 | Construction and mounting | HS → Core/IN/DW/Embodiment | Stable entity/port/mount IDs, canonical transform/revision, support/clearance/permissions, authoritative transaction and persistence, connect/disconnect and occupied removal safeguards |
 | Device graph | IN → Core/HS/WF | Individual type/instance/route identity, actual geometry-based candidate/constraint evaluation, snap optional, read-only multi-candidate preview, typed ports/sign/units, stable topology/state/time, validated transfers, finite bounds, mass/energy residual and invalid states; graphics/instruments consume actual solved values |
+| [Musical performance](Cadence/Integration.md) | Cadence with Core, Embodiment and Wayfinder | Single clock mapping per session, versioned score and part changes, hands and seat, consented takes, stop and rejoin. Soundtrack yields compatible layers. Resonance owns propagation. |
+| [Audio signal path](Ingenuity/Audio/Systems.md) | Ingenuity Audio Engineering with Core | Typed connections, actual supplied work, bounded audio graph, one source per occurrence, separate private and public buses. Revoke grants before mixing. A listening preference never changes the device ledger. |
 | Animal state | LW → Core/Optimization/EJ | Species/version, canonical ID, region/position, time, behavior/active state, population ledger and RNG/event history; local ambience distinguished from shared actor |
 | Vessel state | DW → Core/FG/WF/Embodiment | Craft ID, physical state, valid water identity/time, stable seats/occupant permissions, approved forces and input, collision/recovery and save; one server force path |
+| [Civil routes and services](Causeway/Integration.md) · design | Core with terrain, Homestead, Ingenuity, Confluence, Driftwood, inventory and Journey | Versioned alignment and stations, explicit junctions, occupied clearance, accepted formation and custody receipts, safe closure and restart. Keep private surveys separate. [CW01](Causeway/Survey.md) can prove cancellation before any terrain mutation. |
 | Realization relevance | Optimization → all | S0–S5 independent channels, direct/predicted/indirect view, omnidirectional safety/authority, memory/IO/CPU/GPU budgets, bounded leases, fallback, no camera-driven truth |
 
 Agree minimal interface version/adapter, owner, units, invalid/missing semantics, request and cleanup lifecycle, determinism and authority, dependencies and test before shared integration. Prefer narrow additive compatibility and optional fields. Use existing adapter signatures and no premature sweeping refactor. If dependency missing, portable or isolated fixture is useful but labeled; never silently invent successful live data or expose unsupported controls.
 
+### Weather, observations and commands · design extension
+
+[Weatherglass](Weatherglass/README.md) and [Instrumentation and Control](Ingenuity/Instrumentation/README.md) share a versioned boundary. Physical owners publish time-stamped local state. Ingenuity samples a mounted element, carries typed observations and requests actuator work. Journey records authorized observations. Weatherglass issues an outlook from available evidence. Core validates topology, clock, permissions, identity, save and replication. No additional world writer or separate player inventory is introduced.
+
+Keep capture, arrival, forecast issue and actuation times distinct. A delayed report can fill a chart gap without reopening an old gate command. Join during a gust and restore the same physical state, sensor phase, outstanding trip and chart history within access rights. Compare [the storm walk](Weatherglass/Approaching-Storm.md) with [observatory trials](Ingenuity/Instrumentation/Observatory.md) on matching revisions.
+
+## Meridian · observations and shared charts
+
+[Meridian integration](Meridian/Integration.md) extends the Journey and Wayfinder agreement above. Build reader-specific observations before contouring, routing, comparison, co-editing or export. Retain independent visits, accepted reports, dated editions and raw measurements. World objects use Core authority. [Category depth](World-Rules/Gameplay-Depth.md) controls delegated steps per player. Do not derive world truth or consent from it. [The Way Home](Meridian/Field-Tests.md) tests restart, unknown ground and two independent maps.
+
 ## Save/replication and simulation
+
+For future inventory, [Quartermaster integration](121-QUARTERMASTER-INTEGRATION.md) extends these contracts with one authoritative custody record, local access, claims, safe handoffs and recovery. Existing equipment, reel, tool, machine and vessel records must reconcile before any migration.
 
 One versioned compatible world header and shared authoritative region/entity-delta path, with independently versioned local player appearance/outfit, settings and private journal. Core negotiates schema additions, stable identities, relationship integrity, unknown versions, migration/recovery and asset prerequisites. Atomic/recoverable writes, validate finite parameters, reject unauthorized edits, safe missing-asset fallback preserving durable data, protect existing saves/manual edits. Never rewrite an older recipe automatically. Store only approved durable data, not raw per-frame simulation or local file paths in public repository. Reuse existing private photo storage; explicit selected sharing/display only.
 
@@ -120,3 +143,49 @@ The [Verdant II integration contract](58-VERDANT-II-INTEGRATION.md) extends Terr
 ## 2026-12-19 · Tether admission
 
 Use [guide 65](65-TETHER-INTEGRATION.md) for the additional assignment. The recorded 095 branch table remains historical. Core confirms the live base, exclusive leaves, shared dependencies and lease access in [23](23-INTEGRATION.md). No implied activation. Preserve independent deliveries and require [guide 66](66-TETHER-QUALIFICATION.md) for each claim.
+
+## Kestrel movement handoff
+
+[Guide 98](98-KESTREL-INTEGRATION.md) separates rig forces from Core movement, equipment, shared air and the Ingenuity line. Confirm the admitted revision and exclusive scope in [23](23-INTEGRATION.md) before implementation. Test the [first descent](99-KESTREL-01-FIRST-FLIGHT.md) independently of powered towing. A launch prompt establishes no active writer.
+
+## Artisan · proposed source and custody boundary
+
+Use the [Artisan ownership table](133-ARTISAN-INTEGRATION.md) when a natural source becomes material, a workpiece or an installed component. The world delta, Quartermaster custody, accepted work and final receipt must reconcile through Core. Test a contested cut and a reload immediately after separation. No preview, photo, machine copy or local actor grants stock.
+
+## Player action handoff · 22 December 2026
+
+Keep one interaction command and one authoritative result. [Touchstone](Touchstone/README.md) selects the contextual verb, partner, grips and cancellation policy. [Traverse](Traverse/README.md) owns general emotes and poses and validates the body path, footing and movement handoff. [Embodiment](20-EMBODIMENT.md) resolves pose requests against the accepted action. A clip marker never becomes the authority for a transfer. Core and the relevant domain retain world state, permissions, simulation and persistence.
+
+A seat, a companion contact and a book may coexist. Releasing one must not destroy the others. Keep [personal agreements](Touchstone/Companionship.md) outside shared world saves. Never persist transient grips or partner tickets. Test [interruption and recovery](Embodiment/Shared-Playtests.md) before crediting a cross-project route.
+
+## 2026-12-22 · Earthworks design
+
+[Earthworks](Earthworks/README.md) proposes edits through [one Core-authorized transaction](Earthworks/Terrain.md). Terrain, supports, water connections, material custody and history must resolve together. Share existing commands, rights, settings, saves and network ordering. The project proposes no independent world writer or package authority. [EW01–12](Earthworks/Field-Tests.md) distinguish the dry proof from the integrated garden and multiplayer qualification.
+
+## Living world interfaces · 22 December 2026
+
+[Design index](Living-World/README.md) · [Integrated outing](Living-World/First-Week.md). Extend the existing contracts through Core. The names below identify responsibility for design and validation. They confer no new write leases, publisher, UI owner or standalone simulation authority.
+
+| Boundary | Input and result | Rejection or replay |
+| --- | --- | --- |
+| [Atlas](Atlas/README.md), [Continuum](Continuum/README.md) and [Fellowship](Fellowship/README.md) | One world, region generation, transaction, entity revisions, occupancy and permission set per accepted change | Missing collision holds admission. Replay returns the committed result even after a region handoff. |
+| [Solstice](Solstice/README.md), [Succession](Succession/README.md), [Harvest](Harvest/README.md) and [Ember](Ember/README.md) | Ordered simulated interval, forcing, domain stores and accepted fluxes | Split at a threshold. Preserve unprocessed time and reject duplicate water, energy or yield. |
+| [Hollow](Hollow/README.md), [Silverfin](Silverfin/README.md) and [Undertow](Undertow/README.md) | Shared terrain revision, connected water body, valid vertical support, local current and air access | A missing sample cannot spawn stock or declare a safe ascent. |
+| [Vitality](Vitality/README.md), [Lifeline](Lifeline/README.md) and [Hearth](Hearth/README.md) | Authorized activity, subject, support, consent, exposure and restored control context | Cancel on lost occupancy. Verify exactly one holder and one recovery. |
+| [Prologue](Prologue/README.md), [Open Doors](Open-Doors/README.md), [Babel](Babel/README.md) and [Resonance](Resonance/README.md) | Native presentation from admitted events and local profile | Rebinding, muting, skipping and changing language leave physical state alone. |
+| [Evermore](Evermore/README.md) | Disposable reference worlds, actual commands, recorded inputs and first divergence | Unavailable features remain NOT RUN. Long runs cannot block unrelated releases. |
+
+## 22 December 2026 · Design · Six connected design extensions
+
+Use [First snow](Stories.md#first-snow) for a cross-project review. Continue delivering small independent pieces. This scene adds no packaging gate.
+
+| Pair | Shared boundary | Try to break it |
+|---|---|---|
+| Wilds and [Menagerie](Menagerie/README.md) | One animal identity and authority through adoption, boarding and region changes | Change observer and unload home while carrying a toy |
+| Field Camera, Journey and [Keepsake](Keepsake/README.md) | Approved stable references, private original, per-viewer grant | Revoke a page while two people read |
+| Wardrobe, Embodiment and [Tailor](Tailor/README.md) | Verified garment geometry, material revision, layer and pose | Move a loaded pack across a wet jacket |
+| Journey, Homestead and [Expedition](Expedition/README.md) | EJ07 route, physical shelter and reserved inventory | Disconnect during a shared pitch and decline sleep |
+| Device owners and [Equilibrium](Equilibrium/README.md) | One signed exchange at a committed tick | Replay a transfer after crossing a region boundary |
+| Ingenuity and [Daedalus](Daedalus/README.md) | Plan revision versus built instance | Try to build a second charged battery from a drawing |
+
+Related design guides include [Touchstone and Traverse](Touchstone/README.md), [Hanami](Hanami/README.md), [Earthworks](Earthworks/README.md), [Weatherglass](Weatherglass/README.md), [Causeway](Causeway/README.md), [Headway](Headway/README.md), [Keystone](Keystone/README.md) and [Meridian](Meridian/README.md). Resolve dependencies against admitted revisions. These references confer no implementation status.

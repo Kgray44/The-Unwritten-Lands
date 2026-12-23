@@ -6,6 +6,8 @@
 
 **One slice is the smallest change a player can experience and a reviewer can repeat.** “Walk up a ridge and see the tide line” is a slice. “Finish all water systems” is too large. A slice may improve an existing experience.
 
+> **Forest iteration.** Under [79](79-FOREST-INTEGRATION.md), pair each frozen return with one decision, its consumer and the next safe comparison window. An independent improvement may advance during review. Record the restart trigger when access is the remaining dependency.
+
 ## One pass through the loop
 
 1. **Core** chooses the experience and a short test route. Establish the smallest useful interface and ownership boundaries. Implement, save the assets, and try the change in Unreal. Record what actually worked. Keep the existing playable map available.

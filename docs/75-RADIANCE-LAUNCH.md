@@ -2,7 +2,7 @@
 
 [Charter](69-RADIANCE.md) · [Ownership](73-RADIANCE-INTEGRATION.md) · [Evidence](74-RADIANCE-QUALIFICATION.md)
 
-Send the first block to the existing Genesis Core conversation. Use the second in one new conversation named **Project Radiance · Rendering, light and motion**. If these guides are pending review, include the PR link. The documentation branch is a reading reference. Core selects the implementation base.
+For Radiance III use the current [Core](81-FOREST-ADDENDA.md#genesis-core) and [Radiance](81-FOREST-ADDENDA.md#radiance) addenda in the existing conversations. Preserve the launch blocks below as the original brief. Do not open a duplicate lead. If these guides are pending review, include the PR link. The documentation branch is a reading reference. Core selects the implementation base.
 
 ## Genesis Core addendum
 

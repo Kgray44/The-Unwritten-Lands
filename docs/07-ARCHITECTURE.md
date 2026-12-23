@@ -1,10 +1,16 @@
 # Architecture, save model and subsystem boundaries
 
+[How the systems work together](SYSTEMS.md) · [World Rules](World-Rules/README.md) · [Shared playtests](SHARED-PLAYTESTS.md) · [Progress and evidence](PROJECTS.md)
+
 > [The First Expedition](35-FIRST-EXPEDITION.md) · 18 December 2026 · Use the world, entity, placement, port, private journal and realization boundaries in guide 35. Core approves shared dependencies and schema changes.
 
 Use [Confluence](33-CONFLUENCE.md) for the SI water query, network boundary, local refinement and physical persistence contracts. Keep existing saves on their original recipe.
 
 Design intent, not implemented API. Use smallest viable UE game module; split plugins/modules only when justified. Native template classes/Blueprints are valid initial implementations. No framework construction before first Play.
+
+## Shared physical definitions
+
+[Keystone](Keystone/README.md) separates versioned materials and forms from realized world instances. Pin the manifest with the world recipe. Preserve existing item, history, placement and graph identities through [versioned mappings](Keystone/Integration.md). Domain owners consume typed quantities and update state through Core transactions. Local units and rendered assets cannot change physical identity or simulation results.
 
 ## Proposed responsibilities
 Core: GameMode, GameState, GameInstance/session orchestration, world lifecycle, version compatibility.
@@ -45,3 +51,17 @@ The active expansion requires explicit Core-approved schemas and shared contract
 ## Shared lines and lifetime
 
 [Ingenuity](63-TETHER-ROPE.md) supplies reusable mechanical response and span presentation to [Tether](65-TETHER-INTEGRATION.md), craft and assemblies. Core resolves stable world identities and accepts transfers once through each body owner. Keep line shape, authoritative mechanics and device commands separate. Live handheld line connections are transient. The [equipped machine](63-TETHER-ROPE.md#first-refit) persists with actual part identities and versioned definitions. Retain device revision and energy across refits and recompute derived response on load. Recover a safe position on reload. Persist a mounted rig only through the existing versioned assembly transaction, with one device identity across inventory and structure.
+
+## 2026-12-22 · Earthworks design
+
+The [Earthworks design](Earthworks/Terrain.md) extends regional changes to three-dimensional solids, support and material custody. Make local contact queries depth-aware. Commit a cut and its [supply transfer](Earthworks/Materials.md) together across all affected regions. Stage matching collision and surface data before admitting movement. Preserve the old save on failed recovery. The [first comparison](Earthworks/Field-Tests.md#breaking-ground) leaves the production backend open.
+
+## Committed world generations · 22 December 2026
+
+[Continuum](Continuum/README.md) extends the checkpoint proposal with versioned manifest generations, regional changes, durable relationships and explicit rollback. Resolve identities, references, support and permission before activation. Move a passenger, vessel, cargo and cross-region attachments in one recoverable transaction. [Atlas](Atlas/README.md) separates a region's logical lifetime from rendering and collision readiness. [Fellowship](Fellowship/README.md) reconciles one host sequence against the admitted generation. Use [the shared test](Living-World/First-Week.md) to compare cold return and uninterrupted progress.
+
+## 22 December 2026 · Design · Continuity across people, objects and machines
+
+Keep the identities of **definition, design revision, built instance, historical event and private presentation** distinct. A repaired sail retains its item identity. A second sail from the pattern has its own history. A framed drawing pins the signed revision. A page can refer to a private image without copying the image into world replication. Rejoining must resolve references and permissions before rendering or mutating either side.
+
+[Equilibrium](Equilibrium/README.md) specifies shared transfer records and balance checks at committed simulation boundaries. [Daedalus](Daedalus/README.md) snapshots allowed component definitions into inert designs. [Tailor](Tailor/README.md) contributes panel recipes, [Menagerie](Menagerie/Behavior.md) contributes relationships on existing animals, [Expedition](Expedition/README.md) contributes events to the existing journey and [Keepsake](Keepsake/README.md) links meaningful objects and pages. Use the existing world authority and private stores. A single accepted operation can emit several references without spending the same item twice.
