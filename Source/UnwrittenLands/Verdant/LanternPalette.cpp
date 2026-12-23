@@ -82,6 +82,47 @@ UDynamicWindSubsystem* DynamicWind(UWorld* World)
     auto* Type=LoadClass<UWorldSubsystem>(nullptr,TEXT("/Script/DynamicWind.DynamicWindSubsystem"));
     return Type && World ? static_cast<UDynamicWindSubsystem*>(World->GetSubsystemBase(Type)) : nullptr;
 }
+UMaterialInterface* StaticSourceMaterial(UMaterialInterface* Original)
+{
+    if (!Original) return nullptr;
+    // The independently authored source-only preview remains selectable
+    // without a wind derivative; a private derived-master presence requires
+    // all exact copied Alder slots, never a partially installed fallback.
+    if (!Original->GetPathName().StartsWith(TEXT("/Game/BlackAlder/Materials/SimpleWind/")) ||
+        !FPackageName::DoesPackageExist(TEXT("/Game/BlackAlder/RuntimeWind/MA_Foliage"))) return Original;
+    const FString Package=FString(TEXT("/Game/BlackAlder/RuntimeWind/"))+Original->GetName();
+    auto* Derived=Asset<UMaterialInterface>(*Package);
+    return Derived && Derived->GetBlendMode()==Original->GetBlendMode() ? Derived : nullptr;
+}
+bool StaticSourceMaterialsMatch(const UStaticMeshComponent& Component)
+{
+    const auto* Mesh=Component.GetStaticMesh();
+    if (!Mesh) return false;
+    for (int32 I=0;I<Mesh->GetStaticMaterials().Num();++I)
+    {
+        auto* Expected=StaticSourceMaterial(Mesh->GetMaterial(I));
+        if (!Expected || Component.GetMaterial(I)!=Expected) return false;
+    }
+    return true;
+}
+bool BindStaticSourceMaterials(UStaticMeshComponent& Component)
+{
+    const auto* Mesh=Component.GetStaticMesh();
+    if (!Mesh) return false;
+    for (int32 I=0;I<Mesh->GetStaticMaterials().Num();++I)
+    {
+        auto* Original=Mesh->GetMaterial(I);
+        auto* Expected=StaticSourceMaterial(Original);
+        if (!Expected) return false;
+        if (Expected!=Original)
+        {
+            Component.SetMaterial(I,Expected);
+            if (FParse::Param(FCommandLine::Get(),TEXT("LanternTwinSmoke")))
+                UE_LOG(LogTemp,Display,TEXT("LANTERN_ALDER_WIND_SLOT mesh=%s slot=%d original=%s runtime=%s"),*Mesh->GetPathName(),I,*Original->GetPathName(),*Expected->GetPathName());
+        }
+    }
+    return StaticSourceMaterialsMatch(Component);
+}
 void ConfigureStaticRendering(UStaticMeshComponent& Component,UStaticMesh* Mesh)
 {
     if (!Mesh) return;
@@ -133,6 +174,8 @@ bool Validate()
             {
                 auto* Mesh=Asset<UStaticMesh>(Path);
                 if (!Mesh || !Mesh->GetBoundingBox().IsValid || !Mesh->GetMaterial(0)) return false;
+                for (int32 Slot=0;Slot<Mesh->GetStaticMaterials().Num();++Slot)
+                    if (!StaticSourceMaterial(Mesh->GetMaterial(Slot))) return false;
             }
         }
     }
@@ -528,7 +571,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
         }
         // Actual fallen dead branches cluster under sheltered tree crowns.
         // Their authored library geometry is intact and laid across the
-        // tangent plane at a physically traced station. Extra dÃƒÆ’Ã‚Â©cor never
+        // tangent plane at a physically traced station. Extra dÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â©cor never
         // consumes the canonical litter placement or gameplay RNG.
         if (Tree && ArtRole!=Kind::Sapling && ValleyWorld && Surface)
         {
@@ -635,6 +678,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
         {
             auto* Batch=NewObject<UHierarchicalInstancedStaticMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
             Generated.Add(Batch); Batch->ComponentTags.Add(TEXT("LanternVisual")); Batch->SetupAttachment(Land); Verdant::Lantern::ConfigureStaticRendering(*Batch,Mesh); Batch->SetStaticMesh(Mesh);
+            if (Mesh!=Stock.GetStaticMesh() && !Verdant::Lantern::BindStaticSourceMaterials(*Batch)) return false;
             Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision); Batch->SetCanEverAffectNavigation(false);
             Batch->SetGenerateOverlapEvents(false); Batch->SetCastShadow(true); Batch->SetEvaluateWorldPositionOffset(Tree);
             Batch->SetCullDistances(TallMeshes.Contains(Entry.Key)?FMath::Max(StartCull,33000):StartCull,TallMeshes.Contains(Entry.Key)?FMath::Max(EndCull,41000):EndCull);
@@ -762,6 +806,7 @@ UPrimitiveComponent* AIsland::LanternYoungBatch(UHierarchicalInstancedStaticMesh
         if (!Art) return nullptr;
         auto* Batch=NewObject<UHierarchicalInstancedStaticMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
         Generated.Add(Batch); Batch->ComponentTags.Add(TEXT("LanternVisual")); Batch->SetupAttachment(GetRootComponent()); Verdant::Lantern::ConfigureStaticRendering(*Batch,Art); Batch->SetStaticMesh(Art);
+        if (!Verdant::Lantern::BindStaticSourceMaterials(*Batch)) return nullptr;
         Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision); Batch->SetCanEverAffectNavigation(false);
         Batch->SetGenerateOverlapEvents(false); Batch->SetCastShadow(true); Batch->SetEvaluateWorldPositionOffset(true);
         int Start=0,End=0; Stock.GetCullDistances(Start,End); Batch->SetCullDistances(Start,End);
