@@ -50,6 +50,66 @@ def expressions(o):
 
 def signature(o):return [x.get_class().get_name() for x in expressions(o) if x]
 
+# UE5.9 MaterialEditingLibrary's three APIs traverse the same
+# FExpressionInputIterator. Preserve every original wire, including multiple
+# uses of one source node with different output channels. Function duplication
+# may regenerate input GUIDs, so SetMaterialFunction alone is insufficient.
+def topology(o):
+    nodes=expressions(o); by_name={n.get_name():i for i,n in enumerate(nodes) if n}
+    assert len(by_name)==len(nodes),('Null/duplicate expression',o.get_path_name())
+    result=[]
+    for node in nodes:
+        names=list(lib.get_material_expression_input_names(node))
+        inputs=list(lib.get_inputs_for_material_expression(o,node) if isinstance(o,u.Material) else lib.get_inputs_for_material_function_expression(o,node))
+        outputs=list(lib.get_input_node_output_names_for_material_expression(node))
+        assert len(names)==len(inputs)==len(outputs),(o.get_path_name(),node.get_name(),names,inputs,outputs)
+        result.append([(str(pin),by_name[source.get_name()] if source else None,str(out)) for pin,source,out in zip(names,inputs,outputs)])
+    return result
+
+def match_nodes(old,new):
+    a,b=expressions(old),expressions(new)
+    assert len(a)==len(b) and signature(old)==signature(new),old.get_path_name()
+    for x,y in zip(a,b):
+        assert x.get_name()==y.get_name() and tuple(lib.get_material_expression_node_position(x))==tuple(lib.get_material_expression_node_position(y)),(old.get_path_name(),x.get_name(),y.get_name())
+    return b
+
+def restore_connections(old,new):
+    nodes=match_nodes(old,new); expected=topology(old); actual=topology(new); repaired=0
+    for i,(want,have) in enumerate(zip(expected,actual)):
+        if want==have:continue
+        # Function inputs may be reordered by generated GUIDs. Pin names are
+        # the stable source contract; preserve the exact original source node
+        # and output channel for each named pin.
+        want_by={pin:(src,out) for pin,src,out in want};have_by={pin:(src,out) for pin,src,out in have}
+        assert len(want_by)==len(want) and len(have_by)==len(have) and set(want_by)==set(have_by),(old.get_path_name(),nodes[i].get_name(),want,have)
+        for pin,(src,out) in want_by.items():
+            if have_by[pin]==(src,out):continue
+            if src is None:
+                assert lib.disconnect_material_expressions(nodes[i],pin),(old.get_path_name(),i,pin)
+            else:
+                assert lib.connect_material_expressions(nodes[src],out,nodes[i],pin),(old.get_path_name(),i,pin,src,out)
+            repaired+=1
+    # Compare exact named pin mapping, not order if cloned input GUIDs differ.
+    normalized=lambda rows:[sorted(row,key=lambda x:x[0]) for row in rows]
+    assert normalized(topology(new))==normalized(expected),('Wire restoration mismatch',old.get_path_name())
+    if isinstance(old,u.Material):
+        old_nodes=expressions(old); index={n.get_name():i for i,n in enumerate(old_nodes)}
+        properties=('MP_MATERIAL_ATTRIBUTES','MP_BASE_COLOR','MP_METALLIC','MP_SPECULAR','MP_ROUGHNESS','MP_NORMAL','MP_AMBIENT_OCCLUSION','MP_OPACITY','MP_OPACITY_MASK','MP_EMISSIVE_COLOR','MP_WORLD_POSITION_OFFSET','MP_SUBSURFACE_COLOR')
+        for name in properties:
+            prop=getattr(u.MaterialProperty,name,None)
+            if prop is None:continue
+            source=lib.get_material_property_input_node(old,prop)
+            target=lib.get_material_property_input_node(new,prop)
+            if source:
+                expected_node=nodes[index[source.get_name()]];out=lib.get_material_property_input_node_output_name(old,prop)
+                if not target or target!=expected_node or lib.get_material_property_input_node_output_name(new,prop)!=out:
+                    assert lib.connect_material_property(expected_node,out,prop),(old.get_path_name(),name)
+                    repaired+=1
+                assert lib.get_material_property_input_node(new,prop)==expected_node and lib.get_material_property_input_node_output_name(new,prop)==out,(old.get_path_name(),name)
+            else:assert not target,(old.get_path_name(),name,'Unexpected material root wire')
+    return repaired
+
+
 for p,(old,new) in objects.items():
     before=signature(old);assert signature(new)==before,(p,'cloned graph node classes changed')
     changed=[]
@@ -73,28 +133,42 @@ for p,(old,new) in objects.items():
     rel=file.relative_to(root).as_posix();rows[rel]={'package':rel,'bytes':file.stat().st_size,'sha256':sha(file),'source_sha256':sha(original),'source_bytes':original.stat().st_size,'source_package':p,'derived':True,'derivation':'Duplicate actual UE source material dependency; remap editor-only asset paths only'}
     audit.append({'source':p,'runtime':runtime_path(p),'class':new.get_class().get_name(),'nodes':len(before),'remapped':changed,'source_sha256':rows[rel]['source_sha256'],'runtime_sha256':rows[rel]['sha256']})
 
-# UE material masters serialize flattened CachedExpressionData. Individual
-# graph expressions are already remapped above, but refresh the native
-# function graph resources and material before the final package save so the
-# original editor-plugin references are not carried by that cache.
-for p,(old,new) in objects.items():
+# Native dependency order: refresh leaf function resources before any caller
+# that uses their regenerated input GUIDs; repair the original source pin
+# wires on each caller after its callees settle. Never reconstruct by taste.
+order=[];visiting=set();seen=set()
+def visit(p):
+    if p in seen:return
+    assert p not in visiting,('Cyclic source material dependency',p)
+    visiting.add(p)
+    for d in deps(p):
+        if d in objects and d!=p:visit(d)
+    visiting.remove(p);seen.add(p);order.append(p)
+for p in objects:visit(p)
+for p in order:
+    old,new=objects[p]
     if isinstance(new,u.MaterialFunction):
+        count=restore_connections(old,new)
+        next(row for row in audit if row['source']==p)['restored_wires']=count
         lib.update_material_function(new)
         assert u.EditorAssetLibrary.save_loaded_asset(new,False),p
-for p,(old,new) in objects.items():
+for p in order:
+    old,new=objects[p]
     if isinstance(new,u.Material):
+        count=restore_connections(old,new)
+        next(row for row in audit if row['source']==p)['restored_wires']=count
         try:
             errors=lib.recompile_material(new)
         except RuntimeError as exc:
-            # Installed UE 5.9 RecompileMaterialInternal applies graph edits
-            # BEFORE reporting RequireRenderer. A NullRHI commandlet can
-            # refresh serialized graph caches but cannot attest shader output;
-            # leave actual shader qualification to the real private cook.
             if 'this editor has no renderer' not in str(exc):raise
             u.log('LANTERN_MATERIAL_CACHE refreshed without renderer; real cook still required')
             errors=[]
-        assert not errors,(p,errors)
+        assert len(list(errors))==0,(p,list(errors))
         assert u.EditorAssetLibrary.save_loaded_asset(new,False),p
+# A later graph resource update must not silently disconnect an earlier clone.
+for p,(old,new) in objects.items():
+    if isinstance(new,(u.Material,u.MaterialFunction)):
+        assert [sorted(row,key=lambda x:x[0]) for row in topology(old)]==[sorted(row,key=lambda x:x[0]) for row in topology(new)],('Post-refresh graph changed',p)
 for record in audit:
     f=dest_file(record['runtime']); rel=f.relative_to(root).as_posix()
     rows[rel]['bytes']=f.stat().st_size;rows[rel]['sha256']=sha(f);record['runtime_sha256']=rows[rel]['sha256']
