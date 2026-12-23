@@ -714,13 +714,15 @@ struct FPracticeFlightProbe
                     // before the original 70 m slope-only landing screen.
                     // Survey actual visibility collision in the full possible
                     // near-ground wing corridor, not just terrain elevations.
+                    // Overlap adjacent 5m longitudinal and 3m vertical samples;
+                    // width includes Sparrow's wider 7.6m wings and drift.
                     // This ranks risk; the live swept panel remains mandatory.
                     for(int J=8;J<=34;++J){
                         FVector P=Base+Heading*(J*500.)+Across*Kestrel::DriftPredictionCm(J*5.,Crosswind);
                         const auto GroundAt=Island->SampleEnvironment(P);if(!GroundAt.bValid){RunoutObstacles+=3;continue;}
                         for(double Height:{350.,650.,950.}){
                             P.Z=GroundAt.FloorZ+Height;
-                            if(C->GetWorld()->OverlapBlockingTestByChannel(P,Heading.Rotation().Quaternion(),ECC_Visibility,FCollisionShape::MakeBox(FVector(230.,430.,115.)),RunoutParams)){
+                            if(C->GetWorld()->OverlapBlockingTestByChannel(P,Heading.Rotation().Quaternion(),ECC_Visibility,FCollisionShape::MakeBox(FVector(275.,500.,185.)),RunoutParams)){
                                 ++RunoutObstacles;if(J>=9&&J<=21)++LandingObstacles;}
 
                         }

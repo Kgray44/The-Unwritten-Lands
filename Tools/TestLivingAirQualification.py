@@ -62,6 +62,21 @@ class FlareRouteRetries(unittest.TestCase):
         self.assertTrue(retryable_flare_route(s))
         for invalid in (s.replace("flare terrain-normal touchdown too hard or insufficient control","pilot transform wrong"), s+"\nFatal error",s+"\nGENESIS_SMOKE YIELD",s.replace("KESTREL_FLARE selected_route ordinal=0 alternatives=3","no route evidence")):
             self.assertFalse(retryable_flare_route(invalid))
+    def test_real_wing_collision_may_retry_only_after_landing_input(self):
+        s="\n".join((
+            "KESTREL_FLARE selected_route ordinal=0 alternatives=3",
+            "KESTREL_FLARE input S at height 4.91 speed 10.02",
+            "KESTREL_WING_CONTACT sweep panel=3 actor=Island_0 component=HierarchicalInstancedStaticMeshComponent_2147482335 open=1.000 impact=V(X=4609.80, Y=631.84, Z=1061.33)",
+            "KESTREL_FOLD proposal=1 pose_clear=0",
+            "KESTREL_NATIVE_PROBE FAIL native manual flare not witnessed max_lift=1256.57",
+            "LogExit: Exiting."))
+        self.assertTrue(retryable_flare_route(s))
+        self.assertFalse(retryable_flare_route(s.replace("KESTREL_WING_CONTACT sweep","KESTREL_WING_CONTACT overlap")))
+        self.assertFalse(retryable_flare_route(s.replace("HierarchicalInstancedStaticMeshComponent_2147482335","CapsuleComponent")))
+        self.assertFalse(retryable_flare_route(s.replace("KESTREL_FLARE input S","unrelated input")))
+        self.assertFalse(retryable_flare_route(s.replace("KESTREL_FOLD proposal=1 pose_clear=0","undocumented fold")))
+        self.assertFalse(retryable_flare_route(s.replace("native manual flare not witnessed","pilot transform wrong")))
+        self.assertFalse(retryable_flare_route(s+"\nFatal error"))
 
 class ThermalCueReceipts(unittest.TestCase):
     def test_requires_matched_existing_natural_slots_and_four_budget_captures(self):
