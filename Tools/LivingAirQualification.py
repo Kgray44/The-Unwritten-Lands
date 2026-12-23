@@ -6,7 +6,9 @@ import Package as P
 import PracticeQualification as Q
 
 def main():
-    if len(sys.argv)!=3 or not P.D_ONLY:raise SystemExit("Usage: LivingAirQualification.py BUILD EXACT_SHA (D-only)")
+    if len(sys.argv) not in (3,4) or not P.D_ONLY:raise SystemExit("Usage: LivingAirQualification.py BUILD EXACT_SHA [ridge|thermal] (D-only)")
+    mode=sys.argv[3] if len(sys.argv)==4 else "ridge"
+    if mode not in ("ridge","thermal"):raise ValueError("Unknown native comparison")
     seq=int(sys.argv[1]);sha=sys.argv[2]
     with P.lock("worker"):
         if P.ACTIVE.exists() or P.PENDING.exists():raise RuntimeError("Canonical build owns native qualification")
@@ -15,11 +17,13 @@ def main():
         Q.check_manifest(job,P)
         P.player_window();P.preflight()
         attempt=str(time.time_ns());profile=P.ROOT/"Tests"/f"WayfinderTest-Kestrel-LivingSoar-{seq}-{attempt}"
-        r=Q.phase(job,profile,"KestrelLivingSoar","-GenesisKestrelProbe=LivingSoar","LIVING_SOAR_RIDGE PASS",attempt,P)
-        log=P.LOG/f"{seq:03}-KestrelLivingSoar-{attempt}.log"
+        name="KestrelLivingSoar" if mode=="ridge" else "KestrelLivingThermal"
+        r=Q.phase(job,profile,name,"-GenesisKestrelProbe="+("LivingSoar" if mode=="ridge" else "LivingThermal"),"LIVING_SOAR_RIDGE PASS" if mode=="ridge" else "LIVING_SOAR_THERMAL PASS",attempt,P)
+        log=P.LOG/f"{seq:03}-{name}-{attempt}.log"
         data=log.read_text(errors="replace") if log.exists() else ""
         r["sustained_soaring_verified"]=r["status"]=="pass" and "LIVING_SOAR_SUSTAINED PASS" in data
-        P.write(P.LOG/f"{seq:03}-LivingSoar-{attempt}.json",{"id":seq,"sha":sha,"result":r})
+        r["thermal_circle_verified"]=r["status"]=="pass" and "LIVING_THERMAL_CIRCLE PASS" in data
+        P.write(P.LOG/f"{seq:03}-LivingAir-{mode}-{attempt}.json",{"id":seq,"sha":sha,"result":r})
         print(json.dumps(r),flush=True)
         return 0 if r["status"]=="pass" else 1
 

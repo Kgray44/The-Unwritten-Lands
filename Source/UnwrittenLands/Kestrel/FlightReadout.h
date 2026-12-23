@@ -3,7 +3,7 @@
 namespace Kestrel {
 // Read-only field-guide projection; world movement remains the sole authority.
 enum class ReadoutMode : std::uint8_t {Hidden,Ground,Ready,Opening,Flying,Folding,GroundArmed};
-struct Readout { ReadoutMode Mode=ReadoutMode::Hidden; int Percent=0; double AirspeedMs=0,VerticalMs=0,LiftN=0; bool FlareReady=false,Flaring=false; double FlapDegrees=0; bool VarioValid=false,AirVerticalAvailable=false; double SmoothedClimbMs=0,EnergyClimbMs=0,LocalAirVerticalMs=0; };
+struct Readout { ReadoutMode Mode=ReadoutMode::Hidden; int Percent=0; double AirspeedMs=0,VerticalMs=0,LiftN=0; bool FlareReady=false,Flaring=false; double FlapDegrees=0; bool VarioValid=false,AirVerticalAvailable=false; double SmoothedClimbMs=0,EnergyClimbMs=0,LocalAirVerticalMs=0; std::uint64_t ThermalId=0; double ThermalContributionMs=0; Vec ThermalCenterM{}; };
 inline Readout FlightReadout(bool Armed,const Session& S,double Visible,bool Air,double Speed,double Vertical,double Lift,bool LaunchArmed=false)
 {
     if(!Armed||!ValidSession(S)||!std::isfinite(Visible)||Visible<0||Visible>1||S.Mode==Phase::Unequipped)return {};

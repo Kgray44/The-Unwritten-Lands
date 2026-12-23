@@ -100,7 +100,7 @@ Kestrel::Readout UKestrelPractice::FieldReadout() const
     R.Flaring=SurfaceControl.Flaring&&R.Mode==Kestrel::ReadoutMode::Flying;
     R.FlareReady=R.Mode==Kestrel::ReadoutMode::Flying&&LastHeightM>0&&LastHeightM<5.&&LastClosingMs<0&&LastSpeed>8.5;
     R.FlapDegrees=LastFlapDegrees;
-    R.VarioValid=LastVario.Valid;R.AirVerticalAvailable=LastAirVerticalAvailable;R.SmoothedClimbMs=LastVario.ClimbMs;R.EnergyClimbMs=LastVario.EnergyMs;R.LocalAirVerticalMs=LastAirVerticalMs;
+    R.VarioValid=LastVario.Valid;R.AirVerticalAvailable=LastAirVerticalAvailable;R.SmoothedClimbMs=LastVario.ClimbMs;R.EnergyClimbMs=LastVario.EnergyMs;R.LocalAirVerticalMs=LastAirVerticalMs;R.ThermalId=LastThermalId;R.ThermalContributionMs=LastThermalContributionMs;R.ThermalCenterM=LastThermalCenterM;
     return R;
 }
 bool UKestrelPractice::ToggleEquipment(ACharacter& Player,AIsland* Land)
@@ -323,7 +323,7 @@ void UKestrelPractice::UpdateVarioAudio(double Dt,int32 Strength)
 void UKestrelPractice::Fold(float Dt)
 {
     ReleaseFlightMovement();
-    LastLift=0;StopVarioAudio();Vario.Reset();LastVario={};LastAirVerticalAvailable=false;LastAirVerticalMs=0;SurfaceControl.Reset();BankResponse.Reset();HoldInput.Reset();VisualLoad.BankInput=0.;
+    LastLift=0;StopVarioAudio();Vario.Reset();LastVario={};LastAirVerticalAvailable=false;LastAirVerticalMs=0;LastThermalId=0;LastThermalContributionMs=0;LastThermalCenterM={};SurfaceControl.Reset();BankResponse.Reset();HoldInput.Reset();VisualLoad.BankInput=0.;
     VisualLoad.FlapRadians*=FMath::Exp(-8.*FMath::Max(0.f,Dt));
     if(bArmed)ShowWing(Dt);
 }
@@ -401,8 +401,8 @@ bool UKestrelPractice::ProbeAirComparison(int32 Arm,double WeatherEpoch)
 {
     FString Mode,UserDir;const auto* Args=FCommandLine::Get();
     if(!Ready()||!FApp::IsUnattended()||!FParse::Param(Args,TEXT("GenesisPackageSmoke"))||!FParse::Param(Args,TEXT("RenderOffscreen"))||
-       !FParse::Value(Args,TEXT("GenesisKestrelProbe="),Mode)||Mode!=TEXT("LivingSoar")||!FParse::Value(Args,TEXT("UserDir="),UserDir)||
-       !FPaths::GetCleanFilename(UserDir).StartsWith(TEXT("WayfinderTest-Kestrel-"))||Arm<0||Arm>3||!FMath::IsFinite(WeatherEpoch))return false;
+       !FParse::Value(Args,TEXT("GenesisKestrelProbe="),Mode)||(Mode!=TEXT("LivingSoar")&&Mode!=TEXT("LivingThermal"))||!FParse::Value(Args,TEXT("UserDir="),UserDir)||
+       !FPaths::GetCleanFilename(UserDir).StartsWith(TEXT("WayfinderTest-Kestrel-"))||Arm<0||Arm>6||!FMath::IsFinite(WeatherEpoch))return false;
     AirComparisonArm=Arm;AirComparisonEpoch=WeatherEpoch;AirComparisonStart=GetWorld()->GetTimeSeconds();return true;
 }
 #endif
@@ -454,9 +454,10 @@ void UKestrelPractice::TickComponent(float Dt,ELevelTick Tick,FActorComponentTic
     // weather phase and suppress heating. Ordinary players cannot enter it.
     if(AirComparisonArm>=0){
         AirFacts.ServerSeconds=AirComparisonEpoch+GetWorld()->GetTimeSeconds()-AirComparisonStart;
-        AirFacts.Wind=Island->WindAt(AirFacts.ServerSeconds)*(AirComparisonArm>=2?-1.:1.);
+        AirFacts.Wind=Island->WindAt(AirFacts.ServerSeconds)*((AirComparisonArm==2||AirComparisonArm==3)?-1.:1.);
         AirFacts.Gust=Island->GustAt(Walker->GetActorLocation(),AirFacts.ServerSeconds);
-        AirFacts.Climate.Elevation=-10.f;
+        AirFacts.Climate.Elevation=AirComparisonArm>=5?90.f:-10.f;
+        if(AirComparisonArm>=4){AirFacts.Climate.CloudCover=-1.f;AirFacts.Rain=0.;AirFacts.Wetness=0.;}
     }
 #endif
     const auto Atmos=Island->SampleAtmosphere(Walker->GetActorLocation()+FVector(0,0,190.),AirFacts);
@@ -467,7 +468,7 @@ void UKestrelPractice::TickComponent(float Dt,ELevelTick Tick,FActorComponentTic
     const double Density=Atmos.Valid?Atmos.Density:1.2;
     const double Speed=(V*.01-Wind).Size();
     LastVario=Vario.Step(Budget.SimulationSeconds/Budget.ForceScale,V.Z*.01,Speed);
-    LastAirVerticalAvailable=Atmos.Valid&&Atmos.TerrainAvailable;LastAirVerticalMs=Wind.Z;
+    LastAirVerticalAvailable=Atmos.Valid&&Atmos.TerrainAvailable;LastAirVerticalMs=Wind.Z;LastThermalId=Atmos.PrimaryThermalId;LastThermalContributionMs=Atmos.PrimaryThermalContributionMs;LastThermalCenterM=Atmos.PrimaryThermalCenterM;
     const auto* Pref=PC->GetLocalPlayer()?PC->GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>():nullptr;
     UpdateVarioAudio(Budget.SimulationSeconds/Budget.ForceScale,Pref?Pref->GliderVarioAudio:0);
     const auto View=PC->GetControlRotation().GetNormalized();

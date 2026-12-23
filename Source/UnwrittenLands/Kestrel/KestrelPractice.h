@@ -96,6 +96,9 @@ private:
     Kestrel::VarioReading LastVario{};
     bool LastAirVerticalAvailable=false;
     double LastAirVerticalMs=0.;
+    uint64 LastThermalId=0;
+    double LastThermalContributionMs=0.;
+    Kestrel::Vec LastThermalCenterM{};
     double LastFlapDegrees=0,LastHeightM=0,LastClosingMs=0;
     double FlightAge=0.,LaunchYaw=0.;
     bool bArmed=false,bAirOverride=false,bPilotOverride=false;
