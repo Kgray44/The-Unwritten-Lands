@@ -72,6 +72,8 @@ def new_expression(cls,**props):
     node=lib.create_material_expression_in_function(new,cls)
     assert node
     for k,v in props.items():node.set_editor_property(k,v)
+    # UE5.9 Custom constructor inserts an empty InputName placeholder.
+    if cls==u.MaterialExpressionCustom:node.set_editor_property("inputs",[])
     return node
 local=new_expression(u.MaterialExpressionLocalPosition,included_offsets=u.PositionIncludedOffsets.EXCLUDE_OFFSETS,local_origin=u.LocalPositionOrigin.INSTANCE)
 bounds=new_expression(u.MaterialExpressionBounds)  # engine default: instance-local
@@ -96,7 +98,7 @@ assert all(new_topology[i]==old_topology[i] for i in range(len(old_topology)) if
 assert new_topology[original_index][0][1]==expressions(new).index(expr)
 # Native exact readback for new graph connections.
 input_names=list(lib.get_material_expression_input_names(expr));linked=list(lib.get_inputs_for_material_function_expression(new,expr))
-assert [str(x) for x in input_names]==list(SHADER_INPUTS) and linked==[x[0] for x in inputs]
+assert [str(x) for x in input_names]==list(SHADER_INPUTS) and linked==[x[0] for x in inputs],([str(x) for x in input_names],[x.get_name() if x else None for x in linked],[x[0].get_name() for x in inputs])
 lib.update_material_function(new);assert assets.save_loaded_asset(new,False)
 # Only source master clone directs its original SimpleWind call to the new
 # function. Restore every original input pin after UE regenerates function IDs.
