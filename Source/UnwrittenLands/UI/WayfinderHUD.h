@@ -65,6 +65,7 @@ public:
     void Viewfinder(bool Active);
 #if UE_BUILD_DEVELOPMENT
     bool ProbeGliderSettings();
+    bool ProbeResumeDeliveryReceipt(bool Oldest);
     bool ProbeOpenMaterialBrowser();
     bool ProbeSelectAndCraftMaterial();
     bool ProbeResumeMaterialHistory();

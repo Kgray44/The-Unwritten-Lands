@@ -273,6 +273,21 @@ void AWayfinderHUD::TryFrontDoor()
 }
 
 #if UE_BUILD_DEVELOPMENT
+bool AWayfinderHUD::ProbeResumeDeliveryReceipt(bool Oldest)
+{
+    if(!Session||!Session->Solo()||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("GenesisPackageSmoke")))return false;
+    if(!Menu)OpenFieldMenu();if(!Menu)return false;
+    Menu->Show(EFieldPage::Developer);
+    const auto FindJournal=[this]{return Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("Delivery practice journal")&&bool(R.Change);});};
+    int32 I=FindJournal();if(I==INDEX_NONE||!Menu->Rows[I].Value.Contains(TEXT("1/3 | Revision 5")))return false;
+    if(Oldest){
+        Menu->FocusRow(I);auto Change=Menu->Rows[I].Change;Change(-1);
+        I=FindJournal();if(I==INDEX_NONE||!Menu->Rows[I].Value.Contains(TEXT("3/3 | Revision 3")))return false;
+    }
+    const int32 Resume=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("Resume saved delivery practice")&&bool(R.Execute);});
+    if(Resume==INDEX_NONE)return false;
+    Menu->Choose(Resume);return !Menu;
+}
 bool AWayfinderHUD::ProbeGliderSettings()
 {
     if(!Session||!Session->Solo()||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("GenesisPackageSmoke")))return false;

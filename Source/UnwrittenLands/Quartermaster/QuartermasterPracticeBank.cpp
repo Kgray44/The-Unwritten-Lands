@@ -34,6 +34,17 @@ namespace
             return false;
         });Names.Sort([](const FString& A,const FString& B){return A>B;});return Names;
     }
+    bool ReadReceipt(const FString& Selection,bool Explicit,TArray<uint8>& Bytes,Quartermaster::State& State,Quartermaster::PracticeRecovery& Recovery){
+        const auto Names=ReceiptNames();
+        const auto* Name=Quartermaster::SelectPracticeReceipt(Names,Selection,Explicit,
+            [](const FString& A,const FString& B){return A.Equals(B,ESearchCase::CaseSensitive);});
+        if(!Name)return false;
+        const FString Path=ReceiptFolder()/(*Name);
+        if(IFileManager::Get().FileSize(*Path)!=int64(Quartermaster::DeliveryRecordSize)||
+           !FFileHelper::LoadFileToArray(Bytes,*Path)||Bytes.Num()!=int32(Quartermaster::DeliveryRecordSize))return false;
+        Recovery=Quartermaster::RecoverPractice({Bytes.GetData(),std::size_t(Bytes.Num())},State);
+        return Recovery.Accepted;
+    }
 }
 AQuartermasterPracticeBank::AQuartermasterPracticeBank()
 {
@@ -52,8 +63,9 @@ AQuartermasterPracticeBank* AQuartermasterPracticeBank::Find(ACharacter& Player)
     for(TActorIterator<AQuartermasterPracticeBank> It(Player.GetWorld());It;++It)if(It->Walker.Get()==&Player)return *It;
     return nullptr;
 }
-AQuartermasterPracticeBank* AQuartermasterPracticeBank::Create(ACharacter& Player,AIsland& Island,bool Resume)
+AQuartermasterPracticeBank* AQuartermasterPracticeBank::Create(ACharacter& Player,AIsland& Island,bool Resume,const FString& ReceiptName)
 {
+    if(!Resume&&!ReceiptName.IsEmpty())return nullptr;
     auto* World=Player.GetWorld();auto* PC=Cast<AHorizonController>(Player.GetController());
     if(!World||Island.GetWorld()!=World||!Island.Ready||World->GetNetMode()!=NM_Standalone||!PC||!PC->IsLocalController()||!Player.HasAuthority()||!Player.GetCharacterMovement()||!Player.GetCharacterMovement()->IsMovingOnGround()||PC->GrappleInHand()||Find(Player))return nullptr;
     if(const auto* Glider=Player.FindComponentByClass<UKestrelPractice>();Glider&&Glider->Armed())return nullptr;
@@ -71,9 +83,16 @@ AQuartermasterPracticeBank* AQuartermasterPracticeBank::Create(ACharacter& Playe
     if(World->OverlapBlockingTestByChannel(Ground+FVector(0,0,78),Rotation.Quaternion(),ECC_Visibility,FCollisionShape::MakeBox(FVector(48,108,68)),Q))return nullptr;
     FActorSpawnParameters Params;Params.ObjectFlags|=RF_Transient;Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
     auto* Bank=World->SpawnActor<AQuartermasterPracticeBank>(Ground+FVector(0,0,3),Rotation,Params);
-    if(Bank&&(!Bank->Initialize(Player)||(Resume&&!Bank->RestorePractice()))){Bank->Destroy();Bank=nullptr;}return Bank;
+    if(Bank&&(!Bank->Initialize(Player)||(Resume&&!Bank->RestorePractice(ReceiptName)))){Bank->Destroy();Bank=nullptr;}return Bank;
 }
 bool AQuartermasterPracticeBank::HasPracticeReceipt(){return !ReceiptNames().IsEmpty();}
+TArray<FString> AQuartermasterPracticeBank::PracticeReceiptNames(){return ReceiptNames();}
+bool AQuartermasterPracticeBank::PreviewPracticeReceipt(const FString& ReceiptName,uint64& Revision)
+{
+    TArray<uint8> Bytes;Quartermaster::State State;Quartermaster::PracticeRecovery Recovery;
+    if(!ReadReceipt(ReceiptName,true,Bytes,State,Recovery))return false;
+    Revision=State.Revision;return true;
+}
 bool AQuartermasterPracticeBank::SavePractice() const
 {
     return SavePracticeAt(FDateTime::UtcNow().GetTicks());
@@ -116,13 +135,10 @@ bool AQuartermasterPracticeBank::ProbeReceiptOrder(int64 FirstTick,const TArray<
     return true;
 }
 #endif
-bool AQuartermasterPracticeBank::RestorePractice()
+bool AQuartermasterPracticeBank::RestorePractice(const FString& ReceiptName)
 {
-    const auto Names=ReceiptNames();if(Names.IsEmpty())return false;
-    const FString Path=ReceiptFolder()/Names[0];if(IFileManager::Get().FileSize(*Path)!=int64(Quartermaster::DeliveryRecordSize))return false;
-    TArray<uint8> Bytes;if(!FFileHelper::LoadFileToArray(Bytes,*Path)||Bytes.Num()!=int32(Quartermaster::DeliveryRecordSize))return false;
-    Quartermaster::State State;const auto Recovery=Quartermaster::RecoverPractice({Bytes.GetData(),std::size_t(Bytes.Num())},State);
-    if(!Recovery.Accepted||!Delivery->RestoreRecord(Bytes))return false;
+    TArray<uint8> Bytes;Quartermaster::State State;Quartermaster::PracticeRecovery Recovery;
+    if(!ReadReceipt(ReceiptName,!ReceiptName.IsEmpty(),Bytes,State,Recovery)||!Delivery->RestoreRecord(Bytes))return false;
     Command=Recovery.LastCommand;bOffer=false;Refresh();return true;
 }
 USceneComponent* AQuartermasterPracticeBank::Anchor(USceneComponent* Parent,FVector Location)

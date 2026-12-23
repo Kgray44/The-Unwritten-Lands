@@ -208,6 +208,7 @@ private:
     void Developer();
     void MaterialPractice();
     int32 PracticeJournalIndex=0;
+    FString DeliveryReceiptSelection;
     int32 GliderSmoothingDraft=65;
     int32 MaterialBrowseOrder=0;
     bool MaterialAvailableOnly=false;

@@ -1,9 +1,20 @@
 #include "../../Source/UnwrittenLands/Quartermaster/PracticeResume.h"
 #include <cstdio>
 #include <cstdlib>
+#include <array>
+#include <string_view>
 using namespace Quartermaster;
 void Check(bool b,const char* why){if(!b){std::fprintf(stderr,"%s\n",why);std::exit(1);}}
 int main(){
+    using Name=std::string_view;
+    const std::array<Name,3> Names={"003-newest.delivery","002-middle.delivery","001-oldest.delivery"};
+    const auto Equal=[](Name A,Name B){return A==B;};
+    Check(SelectPracticeReceipt(Names,Name{},false,Equal)==&Names[0],"implicit latest selection");
+    Check(SelectPracticeReceipt(Names,Names[2],true,Equal)==&Names[2],"explicit older selection");
+    Check(!SelectPracticeReceipt(Names,Name{"missing.delivery"},true,Equal),"missing never substitutes latest");
+    Check(!SelectPracticeReceipt(Names,Name{"../001-oldest.delivery"},true,Equal),"no path traversal");
+    Check(!SelectPracticeReceipt(Names,Name{},true,Equal),"explicit empty refused");
+    Check(!SelectPracticeReceipt(std::array<Name,0>{},Name{},false,Equal),"empty journal");
     State S=MakeFirstDelivery(),Recovered;
     Check(RecoverPractice(Encode(S),Recovered).Accepted&&Recovered==S,"fresh record");
     Check(Apply(S,{10,0,Operation::PickUp},{true,true,true})==Result::Applied,"pickup");

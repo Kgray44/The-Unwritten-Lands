@@ -84,12 +84,33 @@ void SWayfinderMenu::Developer()
                 if(auto* Bank=AQuartermasterPracticeBank::Find(*Walker)){
                     const TWeakObjectPtr<AQuartermasterPracticeBank> Current=Bank;
                     Add(TEXT("Save delivery practice"),[this,Current]{Reopen(Current.IsValid()&&Current->SavePractice()?TEXT("Delivery practice saved with exact custody and receipts."):TEXT("Could not save a valid practice record; previous receipts retained."));},TEXT("Separate journal"));
-                }else if(AQuartermasterPracticeBank::HasPracticeReceipt()){
-                    Add(TEXT("Resume saved delivery practice"),[this]{
-                        auto* Player=Session->PC.IsValid()?Session->PC->GetCharacter():nullptr;auto* Land=Session->Island();
-                        if(Player&&Land&&AQuartermasterPracticeBank::Create(*Player,*Land,true)){Session->HUD->CloseFieldMenu();return;}
-                        Reopen(TEXT("Saved receipt invalid or no clear dry placement. Earlier records are retained."));
-                    },TEXT("Restore exact custody"));
+                }else{
+                    const auto Names=AQuartermasterPracticeBank::PracticeReceiptNames();
+                    if(!Names.IsEmpty()||!DeliveryReceiptSelection.IsEmpty()){
+                        if(DeliveryReceiptSelection.IsEmpty())DeliveryReceiptSelection=Names[0];
+                        const int32 Index=Names.IndexOfByPredicate([this](const FString& Name){return Name.Equals(DeliveryReceiptSelection,ESearchCase::CaseSensitive);});
+                        uint64 Revision=0;
+                        const bool Valid=Index!=INDEX_NONE&&AQuartermasterPracticeBank::PreviewPracticeReceipt(DeliveryReceiptSelection,Revision);
+                        FString Value=TEXT("Selected receipt missing");
+                        if(Index!=INDEX_NONE){
+                            const int64 Tick=FCString::Atoi64(*DeliveryReceiptSelection.Left(19));
+                            const FString When=Tick>=0&&Tick<=FDateTime::MaxValue().GetTicks()?FDateTime(Tick).ToString():TEXT("Unknown date");
+                            Value=FString::Printf(TEXT("%d/%d | %s | %s"),Index+1,Names.Num(),Valid?*FString::Printf(TEXT("Revision %llu"),Revision):TEXT("Invalid receipt"),*When);
+                        }
+                        Choice(TEXT("Delivery practice journal"),[this](int32 D){
+                            const auto Current=AQuartermasterPracticeBank::PracticeReceiptNames();
+                            if(!Current.IsEmpty())DeliveryReceiptSelection=Cycle(Current,DeliveryReceiptSelection,D);
+                            Show(Page,Focus);
+                        },Value);
+                        Rows.Last().Hint=TEXT("Newest first. Choose an immutable receipt; preview its exact custody revision before restoring.");
+                        TFunction<void()> ResumeAction;
+                        if(Valid)ResumeAction=[this,Selected=DeliveryReceiptSelection]{
+                            auto* Player=Session->PC.IsValid()?Session->PC->GetCharacter():nullptr;auto* Land=Session->Island();
+                            if(Player&&Land&&AQuartermasterPracticeBank::Create(*Player,*Land,true,Selected)){Session->HUD->CloseFieldMenu();return;}
+                            Reopen(TEXT("Selected receipt invalid or no clear dry placement. No other receipt was substituted."));
+                        };
+                        Add(TEXT("Resume saved delivery practice"),MoveTemp(ResumeAction),Valid?TEXT("Restore selected custody"):TEXT("Unavailable"));
+                    }
                 }
             }
             Add(TEXT("World tuning"), [this]{ TuningGroup=-1; Show(EFieldPage::Tuning); }, TEXT("Solo session"));

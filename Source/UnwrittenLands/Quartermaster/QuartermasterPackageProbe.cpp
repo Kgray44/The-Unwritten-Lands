@@ -15,7 +15,7 @@ namespace {
 struct FBankPackageProbe
 {
     TWeakObjectPtr<AHorizonController> PC;TWeakObjectPtr<AWayfinderHUD> HUD;TWeakObjectPtr<AQuartermasterPracticeBank> Bank;
-    FString Root,Signal;double Start=FPlatformTime::Seconds(),StepAt=0;int Stage=0,Try=0;bool Resume=false;
+    FString Root,Signal;double Start=FPlatformTime::Seconds(),StepAt=0;int Stage=0,Try=0;bool Resume=false,OlderVerified=false;
     const int64 ReceiptTick=FDateTime(2026,12,22,12,0,0).GetTicks();
     bool End(bool Pass,const TCHAR* Reason){if(Bank.IsValid())Bank->Destroy();UE_LOG(LogTemp,Display,TEXT("QUARTERMASTER_NATIVE_PROBE %s %s"),Pass?TEXT("PASS"):TEXT("FAIL"),Reason);FPlatformMisc::RequestExitWithStatus(false,Pass?0:1);return false;}
     bool Tick(float){
@@ -26,7 +26,20 @@ struct FBankPackageProbe
         if(!Bank.IsValid()){
             AIsland* Island=nullptr;for(TActorIterator<AIsland> It(C->GetWorld());It;++It)if(It->Ready){Island=*It;break;}if(!Island||Now-Start<2||!C->GetCharacterMovement()->IsMovingOnGround())return true;
             HUD->CloseFieldMenu();if(Try>=8)return End(false,TEXT("no clear level dry placement"));
-            C->SetActorRotation(FRotator(0,Try++*45.,0));Bank=AQuartermasterPracticeBank::Create(*C,*Island,Resume);
+            C->SetActorRotation(FRotator(0,Try++*45.,0));
+            if(Resume){
+                uint64 InvalidRevision=999;
+                if(AQuartermasterPracticeBank::PreviewPracticeReceipt(TEXT("../missing.delivery"),InvalidRevision)||InvalidRevision!=999)return End(false,TEXT("invalid receipt preview"));
+                if(!HUD->ProbeResumeDeliveryReceipt(!OlderVerified))return true;
+                Bank=AQuartermasterPracticeBank::Find(*C);
+                if(!Bank.IsValid())return End(false,TEXT("selected receipt not restored"));
+                if(!OlderVerified){
+                    if(Bank->ProbeRevision()!=3||Bank->ProbeComplete()||!Bank->ProbeReceiptOrder(ReceiptTick,{3,5,5}))return End(false,TEXT("older selected custody differs"));
+                    OlderVerified=true;Bank->Destroy();Bank.Reset();
+                    UE_LOG(LogTemp,Display,TEXT("QUARTERMASTER_RECEIPT_SELECTION PASS Developer journal restored revision3, preserved all three immutable receipts"));
+                    return true;
+                }
+            }else Bank=AQuartermasterPracticeBank::Create(*C,*Island,false);
             if(Bank.IsValid()){Stage=0;StepAt=Now;UE_LOG(LogTemp,Display,TEXT("QUARTERMASTER_NATIVE_PROBE fixture placed"));}return true;
         }
         using Quartermaster::DeliveryTarget;

@@ -1,6 +1,14 @@
 #pragma once
 #include "DeliveryRecord.h"
 namespace Quartermaster {
+// Resolve against canonical ordered names only. A missing explicit selection
+// never becomes a request for the newest item.
+template<class Range,class Name,class Equal>
+const Name* SelectPracticeReceipt(const Range& Names,const Name& Selected,bool Explicit,Equal Same)
+{
+    for(const auto& NameValue:Names)if(!Explicit||Same(NameValue,Selected))return &NameValue;
+    return nullptr;
+}
 // Practice-only resume validates the existing custody record and continues the
 // original id sequence. No inventory grant or production world save.
 struct PracticeRecovery { bool Accepted=false; std::uint64_t LastCommand=0; };

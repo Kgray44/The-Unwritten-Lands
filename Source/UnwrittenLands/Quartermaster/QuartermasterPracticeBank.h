@@ -18,9 +18,11 @@ class AQuartermasterPracticeBank : public AActor
 public:
     AQuartermasterPracticeBank();
     static AQuartermasterPracticeBank* Find(ACharacter& Player);
-    static AQuartermasterPracticeBank* Create(ACharacter& Player,AIsland& Island,bool Resume=false);
+    static AQuartermasterPracticeBank* Create(ACharacter& Player,AIsland& Island,bool Resume=false,const FString& ReceiptName=FString());
     bool SavePractice() const;
     static bool HasPracticeReceipt();
+    static TArray<FString> PracticeReceiptNames();
+    static bool PreviewPracticeReceipt(const FString& ReceiptName,uint64& Revision);
     bool Interact(ACharacter& Player);
 #if UE_BUILD_DEVELOPMENT
     FVector ProbePoint(Quartermaster::DeliveryTarget Target) const;
@@ -36,7 +38,7 @@ public:
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 private:
     bool Initialize(ACharacter& Player);
-    bool RestorePractice();
+    bool RestorePractice(const FString& ReceiptName);
     bool SavePracticeAt(int64 RequestedTick) const;
     bool Ready() const;
     Quartermaster::DeliveryFocus Focus() const;
