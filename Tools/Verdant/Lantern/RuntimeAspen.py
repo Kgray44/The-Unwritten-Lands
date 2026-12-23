@@ -5,7 +5,7 @@ Nanite settings, source materials/overrides, and exact already qualified
 UE source master. Park only now-unreferenced editor packages outside Content.
 """
 from pathlib import Path
-import hashlib,json,shutil,unreal as u
+import hashlib,json,shutil,math,statistics,unreal as u
 root=Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())).resolve()
 assert root.drive.upper()=="D:" and root.name=="Wildwood-Lantern-Hollow"
 stage=root/"Saved/LanternPrivate"; rp=stage/"receipt.json"
@@ -73,12 +73,37 @@ def signature(asset):
             except Exception:pass
     return out
 
+def contact_screen(asset):
+    # Native source lower-trunk radial screening, not an assertion that a
+    # visual stem matches the canonical physical collision or grapple shaft.
+    try:
+        bounds=asset.get_bounds();h=2*bounds.box_extent.z;root_z=bounds.origin.z-bounds.box_extent.z
+        mesh=u.DynamicMesh()
+        u.GeometryScript_AssetUtils.copy_mesh_from_skeletal_mesh(asset,mesh,u.GeometryScriptCopyMeshFromAssetOptions(),u.GeometryScriptMeshReadLOD())
+        raw=u.GeometryScript_MeshQueries.get_all_vertex_positions(mesh,True)
+        arr=next(v for v in (raw if isinstance(raw,tuple) else (raw,)) if isinstance(v,u.GeometryScriptVectorList))
+        positions=u.GeometryScript_List.convert_vector_list_to_array(arr)
+        bands=[h*x for x in (.02,.04,.06,.10,.15,.20,.30)];bins=[[] for _ in bands]
+        width=max(1.,h*.008);stride=max(1,len(positions)//250000)
+        for v in positions[::stride]:
+            z=v.z-root_z
+            for i,level in enumerate(bands):
+                if abs(z-level)<=width:bins[i].append(math.hypot(v.x,v.y));break
+        samples=[]
+        for level,values in zip(bands,bins):
+            if values:
+                values.sort();samples.append({"height_cm":level,"vertices":len(values),"p10_radius_cm":values[int((len(values)-1)*.1)],"median_radius_cm":statistics.median(values)})
+        mesh.reset()
+        assert samples
+        return {"status":"SCREENED","source_vertices":len(positions),"stride":stride,"radial_samples":samples}
+    except Exception as e:return {"status":"UNVERIFIED","reason":str(e)}
+
 audits=[];changed=[]
 for variant in "ABCD":
     for suffix,typ in (("",u.SkeletalMesh),("_Skeleton",u.Skeleton)):
         pkg=TREE+variant+suffix;rel=relative(pkg);asset=u.load_asset(pkg)
         assert isinstance(asset,typ),(pkg,asset)
-        before=signature(asset);preserved={};removed=0
+        before=signature(asset);contact=contact_screen(asset) if suffix=="" else None;preserved={};removed=0
         for prop in ("asset_user_data","asset_user_data_editor_only"):
             items=gu(asset,prop)
             if items is None:continue
@@ -91,7 +116,7 @@ for variant in "ABCD":
         if suffix=="":assert any("DynamicWindSkeletalData" in row for row in preserved.values()),pkg
         assert u.EditorAssetLibrary.save_loaded_asset(asset,False)
         runtime_sha=sha(root/rel);assert runtime_sha!=auth[rel]["source_sha256"]
-        audits.append({"package":rel,"signature":before,"preserved":preserved,"metadata_removed":removed,"source_sha256":auth[rel]["source_sha256"],"runtime_sha256":runtime_sha})
+        audits.append({"package":rel,"signature":before,"preserved":preserved,"metadata_removed":removed,"contact_screen":contact,"source_sha256":auth[rel]["source_sha256"],"runtime_sha256":runtime_sha})
         changed.append(rel)
 def overrides(mi):
     result={}
