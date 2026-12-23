@@ -23,7 +23,8 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
         !Session || !Session->PC.IsValid() || GetNetMode()!=NM_Standalone) return false;
     auto* PC=Session->PC.Get();
     if (Command==TEXT("LanternOpen")) { if (!Menu) OpenFieldMenu(); return Menu.IsValid(); }
-    if (!Command.StartsWith(TEXT("LanternSite")))
+    const bool Motion=Command.StartsWith(TEXT("LanternMotion"));
+    if (!Command.StartsWith(TEXT("LanternSite")) && !Motion)
     {
         const TCHAR* Label=Command==TEXT("LanternValleys") ? TEXT("Explore Verdant Valleys") :
             Command==TEXT("LanternTwin") ? TEXT("Wildwood \u2014 Lantern Hollow") : Command==TEXT("LanternControl") ? TEXT("Wildwood") :
@@ -38,6 +39,15 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
     if (!Island || !Walker || Menu || !Island->Ready || !Verdant::Lantern::Rules::Control(Island->Recipe.Seed,Island->Digest,Island->Recipe.ForestVersion,Island->Recipe.BankEdition)) return false;
     const auto* Grid=Island->ReadyValley(); const auto* Stand=Island->ReadyCanopy();
     if (!Grid || !Stand || !Verdant::Lantern::Rules::Control(Island->Recipe.Seed,Island->Digest,Island->Recipe.ForestVersion,Island->Recipe.BankEdition,Grid->Producer)) return false;
+    if (Motion)
+    {
+        const FString Phase=Command.RightChop(13);
+        if (Phase!=TEXT("Start") && Phase!=TEXT("Walk") && Phase!=TEXT("Run") && Phase!=TEXT("Look")) return false;
+        if (Phase==TEXT("Look")) PC->SetControlRotation(PC->GetControlRotation()+FRotator(-8.,45.,0.));
+        const FVector P=Walker->GetActorLocation();
+        UE_LOG(LogTemp,Display,TEXT("LANTERN_MOTION phase=%s xyz=%.3f,%.3f,%.3f speed=%.3f yaw=%.3f"),*Phase,P.X,P.Y,P.Z,Walker->GetVelocity().Size2D(),PC->GetControlRotation().Yaw);
+        return true;
+    }
     const FString Name=Command.RightChop(11);
     FVector Best=Walker->GetActorLocation(); double BestScore=-1.e30; bool Found=Name==TEXT("Spawn") || Name==TEXT("Ground");
     double Yaw=Name==TEXT("High") ? 145. : Name==TEXT("Bank") ? 30. : -23.;
@@ -109,6 +119,19 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
             Candidate.Z=Z+Capsule->GetScaledCapsuleHalfHeight()+4.;
             const auto Environment=Island->SampleEnvironment(Candidate);
             if (!Environment.bValid || Environment.Water.Valid || GetWorld()->OverlapBlockingTestByChannel(Candidate,FQuat::Identity,ECC_Pawn,Shape,Params)) continue;
+            if (Name==TEXT("Offtrail"))
+            {
+                bool Clear=true;
+                for (int M=2;M<=12;M+=2)
+                {
+                    FVector Step=Candidate+FRotator(0,Yaw,0).Vector()*(M*100.); double Floor;
+                    if (!Island->FloorAt(Step,Floor)) { Clear=false; break; }
+                    Step.Z=Floor+Capsule->GetScaledCapsuleHalfHeight()+4.;
+                    const auto E=Island->SampleEnvironment(Step);
+                    if (!E.bValid || E.Water.Valid || FMath::Abs(Step.Z-Candidate.Z)>500. || GetWorld()->OverlapBlockingTestByChannel(Step,FQuat::Identity,ECC_Pawn,Shape,Params)) { Clear=false; break; }
+                }
+                if (!Clear) continue;
+            }
             Best=Candidate; BestScore=Score; Found=true;
         }
         if (!Found || !Walker->TeleportTo(Best,FRotator(0,Yaw,0))) return false;

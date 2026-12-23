@@ -14,6 +14,11 @@ CANONICAL='LANTERN_REGION role=canonical_form101 asset=/Game/UnwrittenLands/fir 
 NAMES=('Spawn','Ground','Dense','Edge','Clearing','Bend','Bank','Rock','RockLow','RockHigh','High','Offtrail')
 ROCKS="LANTERN_ROCK_CONTACT name=RockLow item=3 low=0.0,0.0,10.0 high=1.0,0.0,20.0 hit=0.2,0.3,0.4 normal=0.0,0.0,1.0\nLANTERN_ROCK_CONTACT name=RockHigh item=3 low=0.0,0.0,10.0 high=1.0,0.0,20.0 hit=0.2,0.3,0.4 normal=0.0,0.0,1.0\n"
 def sites(twin):return ''.join(f'LANTERN_SITE name={n} twin={int(twin)} xyz=0.000,0.000,10.000 camera=0.000,-23.000 FOV=90.000\n' for n in NAMES)
+MOTION='''LANTERN_MOTION phase=Start xyz=0.0,0.0,10.0 speed=0 yaw=-23
+LANTERN_MOTION phase=Walk xyz=250.0,0.0,10.0 speed=200 yaw=-23
+LANTERN_MOTION phase=Run xyz=750.0,0.0,10.0 speed=400 yaw=-23
+LANTERN_MOTION phase=Look xyz=800.0,0.0,10.0 speed=0 yaw=22
+'''
 ART='''LANTERN_REGION role=form101 asset=/Game/Megaplant_Library/spruce cell=0,0 count=1
 LANTERN_REGION role=form202 asset=/Game/BlackAlder/alder cell=1,1 count=1
 LANTERN_FLOOR scan=wjvpaff cliff=xibjbg3
@@ -25,8 +30,8 @@ LANTERN_LEGACY landscape=Fungi count=7
 class ParserTests(unittest.TestCase):
     def setUp(self):
         self.temp=TemporaryDirectory(); self.root=Path(self.temp.name); self.c=self.root/'c.log';self.t=self.root/'t.log'
-        self.control=COMMON+CANONICAL+ROCKS+sites(False)
-        self.twin='LANTERN_ROUTE command=LanternTwin ok=1\n'+COMMON+CANONICAL+ART+ROCKS+sites(True)+'LANTERN_ROUTE command=LanternOpen ok=1\nLANTERN_ROUTE command=LanternReturn ok=1\nLANTERN_ROUTE command=LanternLeave ok=1\nLANTERN_ROUTE command=LanternTwin ok=1\n'+COMMON+CANONICAL+sites(True).splitlines()[0]+'\n'
+        self.control=COMMON+CANONICAL+ROCKS+sites(False)+MOTION
+        self.twin='LANTERN_ROUTE command=LanternTwin ok=1\n'+COMMON+CANONICAL+ART+ROCKS+sites(True)+MOTION+'LANTERN_ROUTE command=LanternOpen ok=1\nLANTERN_ROUTE command=LanternReturn ok=1\nLANTERN_ROUTE command=LanternLeave ok=1\nLANTERN_ROUTE command=LanternTwin ok=1\n'+COMMON+CANONICAL+sites(True).splitlines()[0]+'\n'
         self.c.write_text(self.control);self.t.write_text(self.twin)
     def tearDown(self): self.temp.cleanup()
     def test_native_parser_accepts_only_complete_shapes(self):
@@ -45,6 +50,9 @@ class ParserTests(unittest.TestCase):
         with self.assertRaises(AssertionError):inspect(self.c,self.t)
     def test_unmatched_camera_rejected(self):
         self.t.write_text(self.twin.replace('camera=0.000,-23.000','camera=0.000,-24.000',1))
+        with self.assertRaises(AssertionError):inspect(self.c,self.t)
+    def test_actual_movement_required(self):
+        self.t.write_text(self.twin.replace('speed=400 yaw=-23','speed=0 yaw=-23'))
         with self.assertRaises(AssertionError):inspect(self.c,self.t)
     def test_save_snapshot_checks_bytes(self):
         p=self.root/'Saved'/'SaveGames'/'Probe_a.sav';p.parent.mkdir(parents=True);p.write_bytes(b'GVAS control');a=save_snapshot(self.root);p.write_bytes(b'GVAS modified');self.assertNotEqual(a,save_snapshot(self.root))
