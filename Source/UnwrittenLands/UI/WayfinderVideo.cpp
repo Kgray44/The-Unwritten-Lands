@@ -10,6 +10,11 @@
 #include "GameFramework/GameUserSettings.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "UnrealClient.h"
+#if UE_BUILD_DEVELOPMENT
+#include "Framework/Application/SlateApplication.h"
+#include "Misc/Paths.h"
+#include "Misc/App.h"
+#endif
 #include "Widgets/Text/STextBlock.h"
 
 namespace
@@ -495,3 +500,56 @@ void SWayfinderMenu::Graphics()
     if (!SaveError.IsEmpty()) Rows.Last().Hint = Detail = SaveError;
     Add(TEXT("Cancel"), [this]{ Back(); });
 }
+
+#if UE_BUILD_DEVELOPMENT
+// Qualified private BookRoute only; actions go through actual menu callbacks.
+bool AWayfinderHUD::ProbeRadianceCommand(const FString& Command)
+{
+    const auto* Cmd=FCommandLine::Get();
+    FString Dir;
+    const FString Root=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_ROOT"));
+    if (!FApp::IsUnattended() || !FParse::Param(Cmd,TEXT("RadiancePackagedProof")) ||
+        !FParse::Param(Cmd,TEXT("BookRoute")) || !FParse::Param(Cmd,TEXT("WaymarkTest")) ||
+        !FParse::Param(Cmd,TEXT("RenderOffscreen")) || !FParse::Param(Cmd,TEXT("SaveToUserDir")) ||
+        Root.IsEmpty() || FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_YIELD")).IsEmpty() ||
+        !FParse::Value(Cmd,TEXT("UserDir="),Dir) || !FPaths::IsSamePath(FPaths::GetPath(Dir),Root/TEXT("Tests")) ||
+        !FPaths::GetCleanFilename(Dir).StartsWith(TEXT("BookRoute-Radiance")) ||
+        !FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),Dir) ||
+        !Session || !Session->PC.IsValid() || GetNetMode()!=NM_Standalone) return false;
+    const auto Go=[this](const FString& Label){
+        if (!Menu) return false;
+        const int32 Index=Menu->Rows.IndexOfByPredicate([&](const FFieldRow& Row){return Row.Label==Label && !!Row.Execute;});
+        if (Index==INDEX_NONE) return false;
+        Menu->FocusRow(Index); Menu->Choose(Index); return true;
+    };
+    const auto S=FieldVideo::TracingState();
+    const auto Q=FieldVideo::Quality();
+    if (Command==TEXT("RadianceOff")) return !Q.Hardware && !S.Master && !S.GI && !S.Reflections && !S.Sun && !S.Mist && S.LumenCVar==0;
+    if (Command==TEXT("RadiancePendingOn")) return Q.Hardware && Q.Lumen && !S.Master && !S.GI;
+    if (Command==TEXT("RadianceOn")) return Q.Hardware && Q.Lumen && S.Master && S.GI && S.Reflections && !S.Sun && !S.Mist && S.SunLights>0;
+    if (Command==TEXT("RadianceLiveOff")) return Q.Hardware && !Q.Lumen && S.Master && !S.GI && !S.Reflections && S.LumenCVar==0;
+    if (Command==TEXT("RadianceLiveOn")) return Q.Hardware && Q.Lumen && S.Master && S.GI && S.Reflections && S.Sun && S.Mist;
+    if (Command==TEXT("RadiancePendingOff")) return !Q.Hardware && S.Master && !S.GI && !S.Reflections && !S.Sun && !S.Mist;
+    if (Command==TEXT("RadianceOpen")) { if (!Menu) OpenFieldMenu(); return Menu.IsValid(); }
+    if (Command==TEXT("RadianceClose")) { CloseFieldMenu(); return !Menu; }
+    if (Command==TEXT("RadianceSettings")) return Go(TEXT("Settings"));
+    if (Command==TEXT("RadianceGraphics")) return Go(TEXT("Graphics"));
+    if (Command==TEXT("RadianceLighting"))
+    {
+        if (!Menu || Menu->Page!=EFieldPage::Graphics) return false;
+        auto& Slate=FSlateApplication::Get();
+        for (int N=0;N<2;++N)
+        {
+            const FKeyEvent E(EKeys::RightBracket,FModifierKeysState(),0,false,0,0);
+            Slate.ProcessKeyDownEvent(E); Slate.ProcessKeyUpEvent(E);
+        }
+        return Menu->Rows.ContainsByPredicate([](const FFieldRow& Row){return Row.Label==TEXT("Hardware rays");});
+    }
+    if (Command==TEXT("RadianceRecommended")) return Go(TEXT("Recommended"));
+    if (Command==TEXT("RadianceLumen")) return Go(TEXT("Hardware Lumen"));
+    if (Command==TEXT("RadianceSun")) return Go(TEXT("Ray traced sun"));
+    if (Command==TEXT("RadianceMaster")) return Go(TEXT("Hardware rays"));
+    if (Command==TEXT("RadianceApply")) return Go(TEXT("Apply")) && Menu && Menu->Page==EFieldPage::Settings;
+    return false;
+}
+#endif

@@ -9,7 +9,7 @@ import Package
 import UnrealLease
 
 
-def check(key,traced,eye,forest=False,roundtrip=False,exe=None):
+def check(key,traced,eye,forest=False,roundtrip=False):
     eye=eye or forest
     assert not (traced and eye)
     if not re.fullmatch("Output[A-Za-z0-9]+", key):
@@ -28,9 +28,6 @@ def check(key,traced,eye,forest=False,roundtrip=False,exe=None):
                    "-NoLiveCoding", "-NoP4", "-NoAutoRecompile", "-Windowed", "-ForceRes",
                    "-ResX=1600", "-ResY=900", "-SaveToUserDir", "-UserDir=" + folder.as_posix(),
                    "-abslog=" + log.as_posix(), "-NoThrottle", "-ExecCmds=DisableAllScreenMessages"]
-        if exe:
-            command[:2] = [Path(exe).resolve(strict=True)]
-            command.remove("-game")
         if roundtrip:
             command.append("-RadianceRoundtrip")
         if phase == "off_restart":
@@ -82,6 +79,5 @@ if __name__ == "__main__":
     parser.add_argument("--eye",action="store_true")
     parser.add_argument("--forest",action="store_true")
     parser.add_argument("--roundtrip", action="store_true", help="Check saved on, live Lumen/sun/mist toggles, saved off and second cold restart")
-    parser.add_argument("--exe", type=Path, help="Exact packaged Win64 executable; omit for editor game")
     args=parser.parse_args()
-    check(args.key,args.sun,args.eye,args.forest,args.roundtrip,args.exe)
+    check(args.key,args.sun,args.eye,args.forest,args.roundtrip)

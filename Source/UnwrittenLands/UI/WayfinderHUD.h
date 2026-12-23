@@ -65,6 +65,7 @@ public:
     void Viewfinder(bool Active);
     bool OpenFieldCrafting();
 #if UE_BUILD_DEVELOPMENT
+    bool ProbeRadianceCommand(const FString& Command);
     bool ProbeLanternCommand(const FString& Command);
     TOptional<FVector2D> LanternProbePreviousWind;
     bool ProbeGliderSettings();
