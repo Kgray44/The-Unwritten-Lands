@@ -16,6 +16,7 @@
 #include "Engine/World.h"
 #include "Misc/Paths.h"
 #include "Misc/App.h"
+#include "HAL/IConsoleManager.h"
 
 bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
 {
@@ -228,6 +229,9 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
         Best=Walker->GetActorLocation();
     }
     PC->SetControlRotation(FRotator(Pitch,Yaw,0));
+    const auto* MaxFPS=IConsoleManager::Get().FindConsoleVariable(TEXT("t.MaxFPS"));
+    const auto* VSync=IConsoleManager::Get().FindConsoleVariable(TEXT("r.VSync"));
+    UE_LOG(LogTemp,Display,TEXT("LANTERN_CLOCK name=%s cap=%.4f vsync=%d fixed=%d benchmark=%d"),*Name,MaxFPS?MaxFPS->GetFloat():-1.f,VSync?VSync->GetInt():-1,int(FApp::UseFixedTimeStep()),int(FApp::IsBenchmarking()));
     UE_LOG(LogTemp,Display,TEXT("LANTERN_SITE name=%s twin=%d xyz=%.3f,%.3f,%.3f camera=%.3f,%.3f FOV=%.3f"),*Name,int(Island->LanternComparison),Best.X,Best.Y,Best.Z,Pitch,Yaw,PC->PlayerCameraManager ? PC->PlayerCameraManager->GetFOVAngle() : 0.f);
     return true;
 }
