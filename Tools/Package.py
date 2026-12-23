@@ -497,6 +497,8 @@ def enqueue(summary, level, limitations, *, checkpoint=None):
                     if not job.get("editor_flight_gate"):
                         raise RuntimeError("Native Lantern contact qualification requires the exact early editor identity")
                     job["editor_ground_gate"]=True
+                    if sp.run(["git","cat-file","-e",revision+":Tools/LanternLightingQualification.py"]).returncode==0:
+                        job["editor_lighting_gate"]=True
             job["estimatedDBytes"]+=3*private_lantern["bytes"]
             job["dependencies"]+=" + exact private Lantern Hollow palette receipt"
             job["controls"]+=" Solo F10 > Explore Verdant Valleys > Wildwood - Lantern Hollow (comparison only, no save, Return to Windward). Lantern Hollow is the independent art reference."
@@ -691,10 +693,11 @@ def retire_editor_flight_failure(job):
     return True
 
 
-def retire_editor_ground_failure(job):
+def retire_editor_ground_failure(job, category="ground"):
+    if category not in ("ground","lighting"):return False
     seq=job["id"];key=f"{seq:03}";slot=SLOTS/str(seq)
-    gate=LOG/(key+"-editor-ground-gate.json")
-    if not D_ONLY or job.get("editor_ground_gate") is not True or not gate.is_file():return False
+    gate=LOG/(key+f"-editor-{category}-gate.json")
+    if not D_ONLY or job.get(f"editor_{category}_gate") is not True or not gate.is_file():return False
     try:
         proof=load(gate)
         if (proof.get("id")!=seq or proof.get("sha")!=job["sha"] or proof.get("runtime")!="editor_game"
@@ -724,11 +727,11 @@ def retire_editor_ground_failure(job):
                     or playing() or list(ROOT.glob("lease-*"))):return False
         except (OSError,ValueError,KeyError,TypeError,RuntimeError):return False
         write(LOG/(key+"-files.json"),Retention.manifest(slot))
-        write(LOG/(key+"-result.json"),{"result":"Terminal early native editor ground failure before cook","gate":gate.name,"native":[x.name for x in native]})
+        write(LOG/(key+"-result.json"),{"result":f"Terminal early native editor {category} failure before cook","gate":gate.name,"native":[x.name for x in native]})
         Retention.release(ROOT,seq,playing,failed=True)
         Retention.release(ROOT,seq,playing,failed=True,dry_run=False)
         os.replace(ACTIVE,LOG/(key+"-failed.json"))
-    print("Failed early editor ground candidate retired; no package cooked",key,flush=True)
+    print(f"Failed early editor {category} candidate retired; no package cooked",key,flush=True)
     return True
 
 
@@ -737,6 +740,10 @@ class EditorFlightRejected(RuntimeError):
 
 
 class EditorGroundRejected(RuntimeError):
+    pass
+
+
+class EditorLightingRejected(RuntimeError):
     pass
 
 
@@ -829,6 +836,9 @@ def cook(job, *, serial=False):
     except EditorGroundRejected:
         retire_editor_ground_failure(job)
         raise
+    except EditorLightingRejected:
+        retire_editor_ground_failure(job,"lighting")
+        raise
     except PhaseFailed as error:
         retire_unstaged_cook_failure(job,error)
         raise
@@ -866,12 +876,29 @@ def _cook(job, *, serial=False):
                 raise RuntimeError("Early editor ground evidence blocked or ambiguous; UAT not started")
             ground_passed=status=="PASS"
             break
-    # Gather both independent actual-runtime verdicts in one early cycle.
+    lighting_passed=True
+    if job.get("editor_lighting_gate"):
+        import LanternLightingQualification
+        while True:
+            lighting=LanternLightingQualification.qualify_editor(job,sys.modules[__name__])
+            if not isinstance(lighting,dict):raise RuntimeError("Invalid early lighting verdict")
+            write(LOG/(key+"-editor-lighting-gate.json"),lighting)
+            status=lighting.get("status")
+            if status=="YIELDED":
+                player_window()
+                continue
+            if status not in ("PASS","FAIL"):
+                raise RuntimeError("Early editor lighting evidence blocked or ambiguous; UAT not started")
+            lighting_passed=status=="PASS"
+            break
+    # Gather independent actual-runtime verdicts in one early cycle.
     # A genuine failure in either prevents Game target compilation and cooking.
     if not flight_passed:
         raise EditorFlightRejected("TERMINAL early editor flight qualification failed; exact receipt preserved; UAT not started")
     if not ground_passed:
         raise EditorGroundRejected("TERMINAL early editor ground qualification failed; exact receipt preserved; UAT not started")
+    if not lighting_passed:
+        raise EditorLightingRejected("TERMINAL early editor lighting qualification failed; exact receipt preserved; UAT not started")
     run(
         [
             build / "Build.bat",
