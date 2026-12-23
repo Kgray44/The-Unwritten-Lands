@@ -122,7 +122,11 @@ def phase(job, profile, name, arg, token, attempt, engine=P, *, fps=60, resoluti
     ok=(code==0 and exact and token in data and "LogExit: Exiting." in data and "Fatal error" not in data and "GENESIS_SMOKE YIELD" not in data and
         "KESTREL_NATIVE_PROBE FAIL " not in data and "Ensure condition failed" not in data)
     evidence={"duration_seconds":elapsed,"runtime":"editor_game" if editor_project is not None else "package"}
-    if not ok and frame_hitch_retryable(name,data,exact,code):
+    # Native editor exits 1 for an explicit probe failure; bootstraps may
+    # swallow it. Normalize only the exact, explicit editor failure for this
+    # existing narrowly scoped frame-hitch classifier.
+    hitch_code=0 if editor_project is not None and code==1 and "KESTREL_NATIVE_PROBE FAIL " in data else code
+    if not ok and frame_hitch_retryable(name,data,exact,hitch_code):
         evidence["retry_reason"]="unsafe_frame_delta"
     if name=="KestrelFlare":
         ok=ok and flare_success(data,arg=="-GenesisKestrelProbe=FlareCalm")

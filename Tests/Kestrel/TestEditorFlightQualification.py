@@ -80,13 +80,20 @@ class MatrixTest(unittest.TestCase):
             names=[]
             def phase(*args,**kwargs):
                 names.append(args[2])
-                return dict(name=args[2],status="fail",runtime="editor_game",exit=0,log=str(native),token=args[4])
+                return dict(name=args[2],status="fail",runtime="editor_game",exit=1,log=str(native),token=args[4])
             with patch.object(E,"editor_identity",return_value=(root/"x.uproject",{"hash":"x"})),patch.object(E,"verify_active"),patch.object(E.Q,"phase",side_effect=phase):
                 self.assertFalse(E.qualify(job,engine))
             self.assertEqual(names,[n for n,_,_ in E.PLAN])
             proof=engine.load(root/"004-editor-flight-gate.json")
             self.assertEqual(proof["status"],"fail")
             self.assertEqual(len(proof["results"]),len(E.PLAN))
+    def test_editor_exit_one_is_a_genuine_probe_failure(self):
+        native="KESTREL_NATIVE_PROBE FAIL witness\nLogExit: Exiting."
+        self.assertTrue(E.genuine_native_failure(native,1,True))
+        self.assertTrue(E.genuine_native_failure(native,0,True))
+        self.assertFalse(E.genuine_native_failure(native,1,False))
+        self.assertFalse(E.genuine_native_failure(native+"\nFatal error",1,True))
+        self.assertFalse(E.genuine_native_failure("LogExit: Exiting.",1,True))
     def test_ambiguous_identity_stops_immediately(self):
         with tempfile.TemporaryDirectory() as temp:
             root=pathlib.Path(temp)

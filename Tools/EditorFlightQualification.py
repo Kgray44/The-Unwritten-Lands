@@ -109,6 +109,14 @@ def editor_identity(job,engine,already_qualified=False):
     return project,{"project_sha256":digest(project),"stamp_sha256":digest(stamp),"editor_dll_sha256":digest(binary),"editor_build_log_sha256":digest(success)}
 
 
+def genuine_native_failure(data,code,exact):
+    # Editor executable returns native RequestExitWithStatus(...,1) directly.
+    # A packaged bootstrap may return 0 despite a recorded failed assertion.
+    return (exact and code in (0,1) and "LogExit: Exiting." in data and
+            "KESTREL_NATIVE_PROBE FAIL " in data and "Fatal error" not in data and
+            "Ensure condition failed" not in data and "GENESIS_SMOKE YIELD" not in data)
+
+
 def flight_metrics(mode,data):
     if mode.startswith("LivingStall"):
         m=re.search(r"LIVING_STALL_WITNESS turn=(\d+) release=(\d+) bank_release=(\d+) after_s=([\d.]+) zero_s=([\d.]+) alpha_max=([\d.]+) bank_max=([\d.]+) recovery_s=([\d.]+) vertical_air=([-\d.]+) range_m=([\d.]+)",data)
@@ -167,9 +175,9 @@ def qualify(job,engine):
             break
         if mode=="Flare":
             for ordinal in (1,2):
-                if result.get("status")!="fail" or result.get("exit")!=0 or not result.get("log"):break
+                if result.get("status")!="fail" or not result.get("log"):break
                 data=Path(result["log"]).read_text(errors="replace")
-                if not engine.matches_build(data,job) or not Q.retryable_flare_route(data):break
+                if not genuine_native_failure(data,result.get("exit"),engine.matches_build(data,job)) or not Q.retryable_flare_route(data):break
                 if not (" calm=1" in data and "KESTREL_WING_CONTACT sweep" in data and "pose_clear=0" in data):break
                 proof["interrupted_attempts"].append(result);engine.write(report,proof)
                 engine.player_window();engine.preflight();verify_active(job,engine)
@@ -182,9 +190,14 @@ def qualify(job,engine):
             if not ("KESTREL_NATIVE_PROBE PASS" in data and "KESTREL_NATIVE_PROBE FAIL " not in data and
                     ("LIVING_CALM PASS" in data or "-editor-alt" in Path(result["log"]).name)):
                 result["status"]="fail"
-        if mode.startswith("Living") and result.get("status")=="pass":
-            result["flight_metrics"]=flight_metrics(mode,Path(result["log"]).read_text(errors="replace"))
-            if not result["flight_metrics"]:result["status"]="fail"
+        if result.get("status")=="pass":
+            data=Path(result["log"]).read_text(errors="replace")
+            if "KESTREL_NATIVE_PROBE PASS " not in data:
+                result["status"]="fail";result["evidence_failure"]="missing final native success"
+            elif mode.startswith("Living"):
+                result["flight_metrics"]=flight_metrics(mode,data)
+                if not result["flight_metrics"] or (mode in ("LivingSwoop","LivingHighDive") and "LIVING_CALM PASS" not in data):
+                    result["status"]="fail";result["evidence_failure"]="native metrics or calm witness invalid"
         proof["results"].append(result)
         print(json.dumps(result),flush=True);engine.write(report,proof)
         if result.get("status")=="yielded":
@@ -194,7 +207,9 @@ def qualify(job,engine):
             # Continue independent genuine native product failures, but not a
             # lost executable/lease, unreadable log, crash or ambiguous identity.
             data=Path(result["log"]).read_text(errors="replace") if result.get("log") else ""
-            if not engine.matches_build(data,job) or "LogExit: Exiting." not in data or result.get("exit")!=0:
+            exact=engine.matches_build(data,job)
+            missing_witness=(exact and result.get("exit")==0 and "LogExit: Exiting." in data and bool(result.get("evidence_failure")))
+            if not (genuine_native_failure(data,result.get("exit"),exact) or missing_witness):
                 proof["status"]="blocked";engine.write(report,proof);engine.write(gate,proof)
                 raise RuntimeError("Early native flight infrastructure or identity failed; partial evidence preserved")
             print("Recorded native flight failure; continuing independent probe matrix",name,flush=True)
