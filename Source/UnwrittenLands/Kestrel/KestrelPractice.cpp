@@ -1,4 +1,6 @@
 #include "KestrelPractice.h"
+#include "WingClearance.h"
+#include "Engine/OverlapResult.h"
 #include "../Horizon.h"
 #include "../Atmosphere/LivingField.h"
 #include "FlightReliability.h"
@@ -144,26 +146,49 @@ bool UKestrelPractice::ClearWing(const Kestrel::Attitude* Proposed,double Target
 {
     if(!Walker.IsValid()||!GetWorld()||!FMath::IsFinite(TargetOpen)||TargetOpen<0.||TargetOpen>1.||TravelSeconds<0.||TravelSeconds>1.)return false;
     const auto* C=Walker.Get();const auto& Before=State.Wing;const auto& After=Proposed?*Proposed:Before;
-    // Admission still asks for the full opening envelope. In flight use the
-    // larger accepted pre/post deployment geometry, and sweep its translation
-    // and intermediate bank/pitch instead of a stationary full-span box.
-    const double Envelope=FMath::Max(State.Equipment.Open,TargetOpen);
-    const auto Shape=Kestrel::Mechanical::Pose(Rig,Envelope);
-    if(!Shape.Valid)return false;
+    // Use actual articulated centre and panel skin bounds. The broad box
+    // only accelerates rejection; a broad hit cannot fold the wing unless
+    // one of the seven conservative panel hulls also blocks.
     FCollisionQueryParams Q(SCENE_QUERY_STAT(KestrelPracticeWing),false,C);
-    const auto Bounds=FCollisionShape::MakeBox(FVector(Shape.RootChord*.65+25,Shape.Span*.5+10,35.+Shape.RootChord*.30*std::sin(38.*Kestrel::Pi/180.)));
     const FVector Delta=Movement.IsValid()?Movement->Velocity*TravelSeconds:FVector::ZeroVector;
-    const int Steps=Proposed?3:1;
-    FVector PreviousCenter{};
+    const double Current=State.Equipment.Open;
+    const int Steps=(!Proposed&&FMath::Abs(TargetOpen-Current)<1.e-6)?0:FMath::Clamp(3+FMath::CeilToInt(FMath::Abs(TargetOpen-Current)*6.),3,9);
+    Kestrel::Mechanical::PanelClearance Previous{};FVector PreviousRoot{};FQuat PreviousRotation=FQuat::Identity;
     for(int i=0;i<=Steps;++i){
-        const double t=double(i)/Steps;
+        const double t=Steps?double(i)/Steps:1.,Open=FMath::Lerp(Current,TargetOpen,t);
+        auto Load=VisualLoad;Load.FlapRadians=FMath::Lerp(FMath::DegreesToRadians(LastFlapDegrees),VisualLoad.FlapRadians,t);
+        const auto Shape=Kestrel::Mechanical::Pose(Rig,Open,Load);const auto Hull=Kestrel::Mechanical::PanelHull(Shape);
+        if(!Hull.Valid)return false;
         const Kestrel::Attitude Att{Kestrel::Wrap(Before.Yaw+t*Kestrel::Wrap(After.Yaw-Before.Yaw)),FMath::Lerp(Before.Pitch,After.Pitch,t),FMath::Lerp(Before.Bank,After.Bank,t)};
-        const auto Carrier=Kestrel::Carrier(Att,Envelope,Shape.Lift);if(!Carrier.Valid)return false;
-        const FRotator Rotation(FMath::RadiansToDegrees(Carrier.Visual.Pitch),FMath::RadiansToDegrees(Carrier.Visual.Yaw),FMath::RadiansToDegrees(Carrier.Visual.Bank));
-        const FVector Center=C->GetActorLocation()+Delta*t+V(Carrier.Root)+Rotation.RotateVector(FVector(-Shape.RootChord*.55,0,0));
-        if(GetWorld()->OverlapBlockingTestByChannel(Center,Rotation.Quaternion(),ECC_Visibility,Bounds,Q))return false;
-        if(i>0&&!PreviousCenter.Equals(Center,.01)&&GetWorld()->SweepTestByChannel(PreviousCenter,Center,Rotation.Quaternion(),ECC_Visibility,Bounds,Q))return false;
-        PreviousCenter=Center;
+        const auto Carrier=Kestrel::Carrier(Att,Open,Shape.Lift);if(!Carrier.Valid)return false;
+        const FQuat Rotation=FRotator(FMath::RadiansToDegrees(Carrier.Visual.Pitch),FMath::RadiansToDegrees(Carrier.Visual.Yaw),FMath::RadiansToDegrees(Carrier.Visual.Bank)).Quaternion();
+        const FVector Root=C->GetActorLocation()+Delta*t+V(Carrier.Root);
+        const auto Broad=Kestrel::Mechanical::WholeHull(Hull);
+        const auto Center=[&](const auto& B){return Root+Rotation.RotateVector(V(B.Center()));};
+        const auto Overlap=[&](const auto& B){return GetWorld()->OverlapBlockingTestByChannel(Center(B),Rotation,ECC_Visibility,FCollisionShape::MakeBox(V(B.Half())),Q);};
+        if(Overlap(Broad))for(const auto& B:Hull.Panels)if(Overlap(B)){
+            TArray<FOverlapResult> Hits;GetWorld()->OverlapMultiByChannel(Hits,Center(B),Rotation,ECC_Visibility,FCollisionShape::MakeBox(V(B.Half())),Q);
+            for(const auto& H:Hits)if(H.bBlockingHit){UE_LOG(LogTemp,Display,TEXT("KESTREL_WING_CONTACT overlap actor=%s component=%s open=%.3f"),*GetNameSafe(H.GetActor()),*GetNameSafe(H.GetComponent()),Open);break;}
+            return false;
+        }
+        if(i>0){
+            const double Angle=PreviousRotation.AngularDistance(Rotation);
+            const auto Sweep=[&](const auto& A,const auto& B,FHitResult& Hit){
+                const auto AC=PreviousRoot+PreviousRotation.RotateVector(V(A.Center())),BC=Center(B);
+                const FVector HA=V(A.Half()),HB=V(B.Half());
+                const double Radius=FMath::Max(HA.Size(),HB.Size());
+                const FVector Half(FMath::Max(HA.X,HB.X),FMath::Max(HA.Y,HB.Y),FMath::Max(HA.Z,HB.Z));
+                const double Margin=2.*Radius*FMath::Sin(Angle*.5)+1.;
+                return GetWorld()->SweepSingleByChannel(Hit,AC,BC,Rotation,ECC_Visibility,FCollisionShape::MakeBox(Half+FVector(Margin)),Q);
+            };
+            FHitResult BroadHit;
+            if(Sweep(Kestrel::Mechanical::WholeHull(Previous),Broad,BroadHit))for(std::size_t J=0;J<Hull.Panels.size();++J){
+                FHitResult Hit;if(Sweep(Previous.Panels[J],Hull.Panels[J],Hit)){
+                    UE_LOG(LogTemp,Display,TEXT("KESTREL_WING_CONTACT sweep panel=%d actor=%s component=%s open=%.3f impact=%s"),int32(J),*GetNameSafe(Hit.GetActor()),*GetNameSafe(Hit.GetComponent()),Open,*Hit.ImpactPoint.ToCompactString());return false;
+                }
+            }
+        }
+        Previous=Hull;PreviousRoot=Root;PreviousRotation=Rotation;
     }
     return true;
 }
@@ -488,8 +513,9 @@ void UKestrelPractice::TickComponent(float Dt,ELevelTick Tick,FActorComponentTic
         {Trim,Bank,1,SurfaceControl.ExtraDrag(),Kestrel::LaunchYawFollow(FlightAge),Hold.Pitch,true}};
     FlightAge+=Dt;
     const auto Proposal=Kestrel::ProposeMovement(Rig,State,F);
-    if(!Proposal.Valid||!ClearWing(&Proposal.Next.Wing,Proposal.Next.Equipment.Open,Budget.SimulationSeconds/Budget.ForceScale)){
-        UE_LOG(LogTemp,Display,TEXT("KESTREL_FOLD proposal=%d pose_clear=%d"),int(Proposal.Valid),int(Proposal.Valid&&ClearWing(&Proposal.Next.Wing,Proposal.Next.Equipment.Open,Budget.SimulationSeconds/Budget.ForceScale)));
+    const bool bPoseClear=Proposal.Valid&&ClearWing(&Proposal.Next.Wing,Proposal.Next.Equipment.Open,Budget.SimulationSeconds/Budget.ForceScale);
+    if(!Proposal.Valid||!bPoseClear){
+        UE_LOG(LogTemp,Display,TEXT("KESTREL_FOLD proposal=%d pose_clear=%d"),int(Proposal.Valid),int(bPoseClear));
         State.Equipment.Mode=Kestrel::Phase::Folded;State.Equipment.Open=0;Fold(Dt);return;
     }
     State=Proposal.Next;LastLift=Proposal.Forces.LiftN;LastSpeed=Proposal.Forces.SpeedMs;
