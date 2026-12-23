@@ -3,8 +3,14 @@ This is a portable reference and proposed graph implementation, not native
 shader/mesh verification. The authored SimpleWind graph supplies source
 offset and branch mask; no invented texture or alternative geometry.
 """
-from math import sin,cos,pi,sqrt
+from math import sin,cos,pi,sqrt,atan2
 
+def authored_turns(x,y):
+    # Exact native Sine/Cosine period1 graph phase .85 + (1-input).
+    return (.60-atan2(y,x)/(2.*pi))%1.
+def authored_downwind(value):
+    phase=2.*pi*(1.-value+.85)
+    return sin(phase),-cos(phase)
 def clamp(v,a=0.,b=1.):return max(a,min(b,v))
 def smooth(a,b,x):
     x=clamp((x-a)/(b-a));return x*x*(3.-2.*x)

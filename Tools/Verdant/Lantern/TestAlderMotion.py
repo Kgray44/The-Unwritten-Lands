@@ -1,5 +1,5 @@
 import unittest
-from AlderMotion import controls,offset,validate_graph_plan
+from AlderMotion import controls,offset,validate_graph_plan,authored_turns,authored_downwind
 
 def w(x,y,z,mask=1.,ratio=1.,time=.8,seed=.13):
     return offset((x,y,z),0.,2000.,500.,mask,ratio,(60.,20.,3.),(1.,0.),time,seed)
@@ -22,6 +22,12 @@ class AlderMotionTests(unittest.TestCase):
         a=w(300,100,1800,mask=1,ratio=2)
         b=w(300,100,1800,mask=0,ratio=2)
         self.assertLess(sum((x-y)**2 for x,y in zip(a,b))**.5,10.)
+    def test_exact_authored_direction_axis_inversion(self):
+        from math import hypot
+        for x,y in ((1,0),(0,1),(-1,0),(0,-1),(3,-4)):
+            a,b=authored_downwind(authored_turns(x,y))
+            self.assertAlmostEqual(a,x/hypot(x,y),places=7)
+            self.assertAlmostEqual(b,y/hypot(x,y),places=7)
     def test_native_plan_requires_exact_graph_and_output_wire(self):
         import copy
         nodes=[{"node":"out","class":"MaterialExpressionFunctionOutput","inputs":[["A","old",""]]},
