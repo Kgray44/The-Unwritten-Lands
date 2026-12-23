@@ -29,6 +29,11 @@ for role, entries in manifest['palette'].items():
         rows.append(data)
 # Resolve all hard package dependencies recursively by existence in this private project.
 roots=[e['package'] for entries in manifest['palette'].values() for e in entries]+[manifest['floor'],receipt['cook_map']]
+# New comparison-only graph is part of the same private hard-dependency proof.
+ground=receipt.get('runtime_ground_derivation')
+if ground:
+    roots.extend((ground['runtime_master'],ground['runtime_instance']))
+    assert isinstance(u.load_asset(ground['runtime_instance']),u.MaterialInstanceConstant)
 seen=set();queue=list(roots)
 while queue:
     p=queue.pop()
