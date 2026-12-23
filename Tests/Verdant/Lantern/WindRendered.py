@@ -22,18 +22,20 @@ def patch_motion(a,b,box,step=24,radius=7,patch=15):
             v=a[y-half:y+half+1,x-half:x+half+1]
             sd=float(v.std())
             if sd<8.:continue
-            v=(v-v.mean())/sd; scores=[]
-            for dy in range(-radius,radius+1):
-                for dx in range(-radius,radius+1):
-                    q=b[y+dy-half:y+dy+half+1,x+dx-half:x+dx+half+1]
-                    ss=float(q.std())
-                    if ss<8.:continue
-                    score=float(np.mean(v*(q-q.mean())/ss))
-                    scores.append((score,dx,dy))
-            if len(scores)<2:continue
-            scores.sort(reverse=True); score,dx,dy=scores[0]
-            # Reject ambiguous or boundary-limited texture correspondences.
-            runner=max((z[0] for z in scores if abs(z[1]-dx)+abs(z[2]-dy)>2),default=-1.)
+            v=(v-v.mean())/sd
+            search=b[y-half-radius:y+half+radius+1,x-half-radius:x+half+radius+1]
+            candidates=np.lib.stride_tricks.sliding_window_view(search,(patch,patch)).reshape(-1,patch*patch)
+            means=candidates.mean(axis=1);sigma=candidates.std(axis=1)
+            valid=sigma>=8.
+            corr=np.full(len(candidates),-2.,dtype=float)
+            centered=candidates[valid]-means[valid,None]
+            corr[valid]=np.mean(centered*v.reshape(1,-1),axis=1)/sigma[valid]
+            if np.count_nonzero(valid)<2:continue
+            best=int(np.argmax(corr));score=float(corr[best]);side=2*radius+1
+            dy,dx=best//side-radius,best%side-radius
+            ys,xs=np.indices((side,side))
+            separated=(abs(xs.reshape(-1)-radius-dx)+abs(ys.reshape(-1)-radius-dy)>2)&valid
+            runner=float(np.max(corr[separated])) if np.any(separated) else -1.
             if score<.83 or score-runner<.035 or max(abs(dx),abs(dy))==radius:continue
             results.append((x,y,dx,dy,score))
     return results
