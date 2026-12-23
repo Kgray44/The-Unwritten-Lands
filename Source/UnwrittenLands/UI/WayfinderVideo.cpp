@@ -1,3 +1,4 @@
+#include "../Radiance/TracingPolicy.h"
 #include "WayfinderMenu.h"
 #include "HighwoodSky.h"
 #include "WayfinderII/RenderScale.h"
@@ -382,7 +383,7 @@ void SWayfinderMenu::Graphics()
             if (HardwareReady)
                 Add(TEXT("Hardware rays"),[this]{
                     VideoDraft.Hardware=!VideoDraft.Hardware;
-                    if (VideoDraft.Hardware && Levels.GlobalIlluminationQuality>=2 && Levels.ReflectionQuality>=2)
+                    if (Radiance::Tracing::CompanionGI(VideoDraft.Hardware,Levels.GlobalIlluminationQuality,Levels.ReflectionQuality))
                         VideoDraft.Lumen=true;
                     Show(Page,Focus);
                 },Q.Hardware ? TEXT("On") : TEXT("Off"));

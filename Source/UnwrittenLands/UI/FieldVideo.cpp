@@ -1,4 +1,5 @@
 #include "FieldVideo.h"
+#include "../Radiance/TracingPolicy.h"
 #include "HighwoodSky.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -109,11 +110,10 @@ FTracingState TracingState()
     S.LumenCVar=Value(TEXT("r.Lumen.HardwareRayTracing"));
     S.GIQuality=Value(TEXT("sg.GlobalIlluminationQuality"));
     S.ReflectionQuality=Value(TEXT("sg.ReflectionQuality"));
-    const bool Lumen=S.Master && S.LumenCVar==1;
-    S.GI=Lumen && S.GIQuality>=2 && Value(TEXT("r.DynamicGlobalIlluminationMethod"))==1 &&
-        Value(TEXT("r.Lumen.DiffuseIndirect.Allow"))==1;
-    S.Reflections=Lumen && S.ReflectionQuality>=2 && Value(TEXT("r.ReflectionMethod"))==1 &&
-        Value(TEXT("r.Lumen.Reflections.Allow"))==1;
+    S.GI=Radiance::Tracing::EffectiveLumen(S.Master,S.LumenCVar,S.GIQuality,
+        Value(TEXT("r.DynamicGlobalIlluminationMethod")),Value(TEXT("r.Lumen.DiffuseIndirect.Allow")));
+    S.Reflections=Radiance::Tracing::EffectiveLumen(S.Master,S.LumenCVar,S.ReflectionQuality,
+        Value(TEXT("r.ReflectionMethod")),Value(TEXT("r.Lumen.Reflections.Allow")));
     if (GEngine && GEngine->GameViewport && GEngine->GameViewport->GetWorld())
         for (TActorIterator<ADirectionalLight> It(GEngine->GameViewport->GetWorld());It;++It)
             if (auto* Light=It->FindComponentByClass<UDirectionalLightComponent>(); Light &&
@@ -138,16 +138,19 @@ static void TraceState(const TCHAR* Phase)
 FString SavedStatus()
 {
     const auto S=TracingState();
-    if (!S.Capable) return TEXT("Hardware rays unavailable on this device");
-    if (Live.Hardware!=S.Master)
-        return Live.Hardware ? TEXT("Saved ON / active OFF - fully restart game") :
-            TEXT("Saved OFF / active ON - fully restart game");
-    if (!S.Master) return TEXT("Hardware rays off");
-    if (S.GI && S.Reflections) return TEXT("Hardware GI and reflections active");
-    if (S.GI) return TEXT("Hardware GI active / HW reflections inactive");
-    if (S.Reflections) return TEXT("HW reflections active / hardware GI inactive");
-    if (Live.Lumen) return TEXT("Hardware Lumen saved but inactive - check High GI and reflections");
-    return TEXT("Hardware rays active / Hardware GI off");
+    using namespace Radiance::Tracing;
+    switch (Radiance::Tracing::Status(S.Capable,Live.Hardware,S.Master,Live.Lumen,S.GI,S.Reflections))
+    {
+    case EStatus::Unavailable: return TEXT("Hardware rays unavailable on this device");
+    case EStatus::PendingOn: return TEXT("Saved ON / active OFF - fully restart game");
+    case EStatus::PendingOff: return TEXT("Saved OFF / active ON - fully restart game");
+    case EStatus::Off: return TEXT("Hardware rays off");
+    case EStatus::Both: return TEXT("Hardware GI and reflections active");
+    case EStatus::GIOnly: return TEXT("Hardware GI active / HW reflections inactive");
+    case EStatus::ReflectionsOnly: return TEXT("HW reflections active / hardware GI inactive");
+    case EStatus::LumenInactive: return TEXT("Hardware Lumen saved but inactive - check High GI and reflections");
+    default: return TEXT("Hardware rays active / Hardware GI off");
+    }
 }
 void Save(const FQuality& Q)
 {
