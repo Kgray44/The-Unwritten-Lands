@@ -136,14 +136,14 @@ class PrivateLanternTests(unittest.TestCase):
                "native_alpha_export_format":"PNG_RGBA8","native_alpha_export_sha256":L.GRASS_NATIVE_ALPHA_PNG_SHA,"native_alpha_audit_sha256":L.GRASS_NATIVE_AUDIT_SHA,
                "native_alpha":{"width":2048,"height":2048,"pixels":4194304,"minimum":255,"maximum":255,"explicit_alpha_bits":8},
                "native_export_transparent_control":{"width":4096,"height":4096,"pixels":16777216,"minimum":0,"maximum":255,"explicit_alpha_bits":8},
-               "native_source_blend":"TRANSLUCENT","native_derived_blend":"OPAQUE","parameter_overrides_preserved":True,"two_sided_preserved":True,"shading_model_preserved":True,
+               "native_source_blend":"TRANSLUCENT","native_derived_blend":"OPAQUE","serialized_reopen_verified":True,"native_pre_save_blend_override":True,"native_post_save_blend_override":True,"native_fresh_process_blend_override":True,"parameter_overrides_preserved":True,"two_sided_preserved":True,"shading_model_preserved":True,
                "instanced_static_meshes":True,"nanite_usage_preserved":True,"source_package_unchanged":True,"dependency_packages_checked":7,"missing_dependencies":[]}
         with patch.object(L.shutil,"disk_usage",return_value=shutil._ntuple_diskusage(10**12,0,10**12)):
             with self.assertRaises(RuntimeError):L.requested(self.root,{**self.env,"UNWRITTEN_LANTERN_GRASS_OPAQUE":"1"})
         self.write(self.rows+[runtime,native_texture],runtime_grass_opaque=grass)
         self.assertTrue(self.ticket()["grass_opaque_derived"])
         for change in ({"source_alpha":.5},{"native_derived_blend":"TRANSLUCENT"},{"vertex_attributes":["COLOR_0"]},
-                       {"parameter_overrides_preserved":False},{"source_sha256":"5"*64},{"base_color_jpeg_components":4},{"native_alpha_export_format":"TGA_RGB24"},{"native_alpha":None},{"native_export_transparent_control":None},{"native_alpha_export_sha256":"0"*64}):
+                       {"parameter_overrides_preserved":False},{"source_sha256":"5"*64},{"base_color_jpeg_components":4},{"native_alpha_export_format":"TGA_RGB24"},{"native_alpha":None},{"native_export_transparent_control":None},{"native_alpha_export_sha256":"0"*64},{"serialized_reopen_verified":False},{"native_pre_save_blend_override":False},{"native_post_save_blend_override":False},{"native_fresh_process_blend_override":False}):
             self.write(self.rows+[runtime,native_texture],runtime_grass_opaque={**grass,**change})
             with self.assertRaises(ValueError):L.manifest(self.receipt)
         self.write(self.rows+[runtime])

@@ -113,7 +113,7 @@ def verify_grass_opaque(raw,filemap):
             or data.get("native_alpha")!={"width":2048,"height":2048,"pixels":4194304,"minimum":255,"maximum":255,"explicit_alpha_bits":8}
             or data.get("native_export_transparent_control")!={"width":4096,"height":4096,"pixels":16777216,"minimum":0,"maximum":255,"explicit_alpha_bits":8}
             or data.get("new_blend_mode")!="OPAQUE" or data.get("native_source_blend")!="TRANSLUCENT" or data.get("native_derived_blend")!="OPAQUE"
-            or not all(data.get(x) is True for x in ("parameter_overrides_preserved","two_sided_preserved","shading_model_preserved","instanced_static_meshes","nanite_usage_preserved","source_package_unchanged"))
+            or not all(data.get(x) is True for x in ("parameter_overrides_preserved","two_sided_preserved","shading_model_preserved","instanced_static_meshes","nanite_usage_preserved","source_package_unchanged","serialized_reopen_verified","native_pre_save_blend_override","native_post_save_blend_override","native_fresh_process_blend_override"))
             or type(data.get("dependency_packages_checked")) is not int or data["dependency_packages_checked"]<1 or data.get("missing_dependencies")!=[]
             or data.get("source_sha256")!=source["sha256"] or data.get("runtime_sha256")!=runtime["sha256"]
             or runtime.get("derived") is not True or runtime.get("derivation")!=GRASS_DERIVATION

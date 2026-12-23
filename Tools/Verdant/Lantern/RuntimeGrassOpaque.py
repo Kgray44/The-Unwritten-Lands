@@ -88,7 +88,8 @@ for k,v in pbr['scalar'].items():
         assert abs(v-1.)<.0001,('Unexpected native alpha scalar',k,v)
 usage=u.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES;nanite=u.MaterialUsage.MATUSAGE_NANITE
 assert lib.has_material_usage(source,usage)
-original_props=source.get_editor_property('base_property_overrides');parent=source.get_editor_property('parent')
+from GrassDurable import base_snapshot,unrelated,assert_pair
+original_props=base_snapshot(source);parent=source.get_editor_property('parent')
 original_shading=effective_base(source,'shading_model');original_two=effective_base(source,'two_sided')
 backup=rootdir/('GrassOpaqueRollback-'+sha(rp)[:16]);backup.mkdir(exist_ok=False)
 shutil.copy2(rp,backup/'receipt.json');assert sha(rp)==sha(backup/'receipt.json')
@@ -104,14 +105,12 @@ assert effective_base(source,'blend_mode')==u.BlendMode.BLEND_TRANSLUCENT
 assert effective_base(target,'two_sided')==original_two and effective_base(target,'shading_model')==original_shading
 assert effective(target)==pbr and target.get_editor_property('parent')==parent
 assert lib.has_material_usage(target,usage) and lib.has_material_usage(target,nanite)==lib.has_material_usage(source,nanite)
-# Compare every other base-property against the source by reverting only the
-# local *copy* of the two overridden fields; never write this copy to UObject.
-restored=target.get_editor_property('base_property_overrides')
-restored.set_editor_property('override_blend_mode',original_props.get_editor_property('override_blend_mode'))
-restored.set_editor_property('blend_mode',original_props.get_editor_property('blend_mode'))
-clean=lambda v:re.sub(r' \(0x[0-9A-Fa-f]+\)','',str(v))
-assert clean(restored)==clean(original_props),'Unrelated base property changed'
+# Unreal's struct wrapper is live; never modify a comparison wrapper.
+pre=assert_pair(source,target,u,lib,True)
+assert pre[0]==original_props and unrelated(pre[1])==unrelated(original_props)
 assert assets.save_loaded_asset(target,False)
+post=assert_pair(source,target,u,lib,True)
+assert post==pre
 registry=u.AssetRegistryHelpers.get_asset_registry();registry.scan_files_synchronous([str(file(DERIVED))],True)
 opts=u.AssetRegistryDependencyOptions(include_hard_package_references=True,include_soft_package_references=True,include_searchable_names=False,include_soft_management_references=False,include_hard_management_references=False)
 work=[DERIVED];seen=set();missing=[]
@@ -131,6 +130,10 @@ receipt['files']=list(rows.values());receipt['bytes']=sum(x['bytes'] for x in ro
 receipt['runtime_grass_opaque']={**proof,'source_package':SOURCE,'derived_package':DERIVED,'source_sha256':before_sha,'runtime_sha256':sha(p),
     'native_source_blend':'TRANSLUCENT','native_derived_blend':'OPAQUE','parameter_overrides_preserved':True,'two_sided_preserved':True,'shading_model_preserved':True,
     'instanced_static_meshes':True,'nanite_usage_preserved':True,'source_package_unchanged':True,'dependency_packages_checked':len(seen),'missing_dependencies':missing}
-pending=rp.with_suffix('.pending');assert not pending.exists();pending.write_text(json.dumps(receipt,indent=2));pending.replace(rp)
+# A saved in-memory check is not a durable native reopen. The next
+# separately launched VerifyGrassOpaqueFresh.py promotes this candidate.
+pending=rootdir/'grass-new-pending.json';assert not pending.exists()
+pending.write_text(json.dumps({'prior_receipt_sha256':sha(rp),'candidate_receipt':receipt,
+    'base_snapshot_post_save':post,'native_pre_save_blend_override':True,'native_post_save_blend_override':True},indent=2))
 (rootdir/('grass-opaque-pbr-'+sha(rp)[:16]+'.json')).write_text(json.dumps({'source':SOURCE,'derived':DERIVED,'native_effective_surface':pbr,'proof':proof},indent=2))
-u.log('LANTERN_GRASS_OPAQUE_AUTHOR source_alpha=1 native_source=TRANSLUCENT native_derived=OPAQUE overrides_preserved=1 source_geometry_unchanged=1')
+u.log('LANTERN_GRASS_OPAQUE_AUTHOR pending_only=1 source_alpha=1 native_source=TRANSLUCENT native_derived=OPAQUE overrides_preserved=1 source_geometry_unchanged=1')
