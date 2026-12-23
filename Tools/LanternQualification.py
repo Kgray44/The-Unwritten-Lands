@@ -14,6 +14,12 @@ from LanternPrivate import beneath, sha
 
 SITES = 12
 
+def valid_captures(name, captures):
+    count = 18 if name == 'Twin' else 13
+    return (len(captures) == count
+            and len({x['sha256'] for x in captures}) >= SITES
+            and (name != 'Twin' or captures[15]['sha256'] != captures[16]['sha256']))
+
 def snapshot_saves(profile: Path) -> dict:
     directory = beneath(profile, profile / "Saved/SaveGames")
     if not directory.exists():
@@ -103,7 +109,7 @@ def qualify_staged(job, engine):
         if not engine.matches_build(text,job) or "LogExit: Exiting." not in text or any(x in text for x in ("Fatal error","Ensure condition failed","GENESIS_SMOKE YIELD")):
             raise RuntimeError(f"Lantern {name} native exact-build proof failed")
         captures=screenshot_evidence(profile)
-        if len(captures)<SITES+1 or len({x["sha256"] for x in captures})<SITES:
+        if not valid_captures(name,captures):
             raise RuntimeError(f"Lantern {name} required native captures absent or duplicate")
         saves=snapshot_saves(profile)
         if not twin:
@@ -137,8 +143,10 @@ def proof_passed(job,result,engine):
             row=outputs[name]
             profile=engine.ROOT/"Tests"/f"BookRoute-Lantern{name}{key}"
             log=engine.LOG/f"{key}-Lantern{name}.log"
+            if not valid_captures(name,row["captures"]):
+                return False
             if Path(row["profile"])!=profile or Path(row["log"])!=log or sha(log)!=row["log_sha256"] or screenshot_evidence(profile)!=row["captures"] or snapshot_saves(profile)!=row["save_sha256"]:
                 return False
-        return bool(outputs["Control"]["save_sha256"]) and outputs["Control"]["save_sha256"]==outputs["Twin"]["save_sha256"] and result["evidence"]["reentry"]=="PASS" and result["evidence"]["save_isolation"].startswith("PASS")
+        return bool(outputs["Control"]["save_sha256"]) and outputs["Control"]["save_sha256"]==outputs["Twin"]["save_sha256"] and result["evidence"]["reentry"]=="PASS" and result["evidence"]["dynamic_wind_provider"]["gpu_only"] is True and result["evidence"]["save_isolation"].startswith("PASS")
     except (KeyError,TypeError,ValueError,OSError,RuntimeError):
         return False
