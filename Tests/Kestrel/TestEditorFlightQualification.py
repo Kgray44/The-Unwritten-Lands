@@ -1,6 +1,10 @@
 import pathlib
 import sys
 import unittest
+import tempfile
+import json
+from types import SimpleNamespace
+from unittest.mock import Mock
 from unittest.mock import patch
 sys.path.insert(0,str(pathlib.Path(__file__).resolve().parents[2]/"Tools"))
 import EditorFlightQualification as E
@@ -38,4 +42,60 @@ class EarlyFlightGateTest(unittest.TestCase):
             proof["results"][0]["runtime"]="editor_game"
             proof["results"].pop()
             self.assertFalse(E.proof_passed(job,proof,identity))
+class AdmissionTest(unittest.TestCase):
+    STABLE="a"*40
+    REV="b"*40
+    def test_relevant_path_forces_gate_even_without_explicit_flag(self):
+        with patch.object(E.subprocess,"check_output",return_value=b"Source/UnwrittenLands/Kestrel/Aero.h\0docs/README.md\0"):
+            required,paths=E.admission(self.STABLE,self.REV,explicit=False)
+            self.assertTrue(required)
+            self.assertEqual(paths,("Source/UnwrittenLands/Kestrel/Aero.h",))
+    def test_docs_only_and_explicit(self):
+        with patch.object(E.subprocess,"check_output",return_value=b"docs/README.md\0"):
+            self.assertEqual(E.admission(self.STABLE,self.REV),(False,()))
+            self.assertEqual(E.admission(self.STABLE,self.REV,explicit=True),(True,()))
+    def test_preview_is_not_flight_release(self):
+        with patch.object(E.subprocess,"check_output") as git:
+            self.assertEqual(E.admission(None,None,preview=True,explicit=True),(False,()))
+            git.assert_not_called()
+    def test_missing_provenance_fails_closed(self):
+        with self.assertRaises(RuntimeError):E.admission(None,self.REV)
+        with patch.object(E.subprocess,"check_output",side_effect=E.subprocess.CalledProcessError(128,["git","diff"])):
+            with self.assertRaises(RuntimeError):E.admission(self.STABLE,self.REV)
+    def test_shared_air_and_contact_changes_in_scope(self):
+        raw=b"Source/UnwrittenLands/Atmosphere/WorldAir.cpp\0Source/UnwrittenLands/Verdant/Biosphere/DryContact.h\0Config/DefaultInput.ini\0"
+        with patch.object(E.subprocess,"check_output",return_value=raw):
+            self.assertEqual(len(E.admission(self.STABLE,self.REV)[1]),3)
+
+class MatrixTest(unittest.TestCase):
+    def test_collects_independent_failures_until_full_matrix(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=pathlib.Path(temp)
+            engine=SimpleNamespace(ROOT=root,LOG=root,SRC=root,player_window=Mock(),preflight=Mock(),
+                matches_build=lambda data,job:"GENESIS_BUILD Build 4 revision=aaaaaaaa" in data,
+                write=lambda path,data:path.write_text(json.dumps(data)),load=lambda path:json.loads(path.read_text()))
+            job=dict(id=4,sha="a"*40)
+            native=root/"native.log"
+            native.write_text("GENESIS_BUILD Build 4 revision=aaaaaaaa\nLogExit: Exiting.\nKESTREL_NATIVE_PROBE FAIL witness")
+            names=[]
+            def phase(*args,**kwargs):
+                names.append(args[2])
+                return dict(name=args[2],status="fail",runtime="editor_game",exit=0,log=str(native),token=args[4])
+            with patch.object(E,"editor_identity",return_value=(root/"x.uproject",{"hash":"x"})),patch.object(E,"verify_active"),patch.object(E.Q,"phase",side_effect=phase):
+                self.assertFalse(E.qualify(job,engine))
+            self.assertEqual(names,[n for n,_,_ in E.PLAN])
+            proof=engine.load(root/"004-editor-flight-gate.json")
+            self.assertEqual(proof["status"],"fail")
+            self.assertEqual(len(proof["results"]),len(E.PLAN))
+    def test_ambiguous_identity_stops_immediately(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=pathlib.Path(temp)
+            engine=SimpleNamespace(ROOT=root,LOG=root,SRC=root,player_window=Mock(),preflight=Mock(),matches_build=lambda *_:False,
+                write=lambda path,data:path.write_text(json.dumps(data)),load=lambda path:json.loads(path.read_text()))
+            job=dict(id=4,sha="a"*40)
+            with patch.object(E,"editor_identity",return_value=(root/"x.uproject",{"hash":"x"})),patch.object(E,"verify_active"),patch.object(E.Q,"phase",return_value=dict(name="KestrelCruise",status="fail",runtime="editor_game",exit=2)) as run:
+                with self.assertRaises(RuntimeError):E.qualify(job,engine)
+            self.assertEqual(run.call_count,1)
+            self.assertEqual(engine.load(root/"004-editor-flight-gate.json")["status"],"blocked")
+
 if __name__=="__main__":unittest.main()

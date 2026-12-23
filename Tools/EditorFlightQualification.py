@@ -34,6 +34,41 @@ def digest(path):
     return h.hexdigest()
 
 
+FLIGHT_PREFIXES=(
+    "Source/UnwrittenLands/Kestrel/","Source/UnwrittenLands/Atmosphere/",
+    "Source/UnwrittenLands/Character/","Source/UnwrittenLands/Landscape/",
+    "Source/UnwrittenLands/Hydrology/","Source/UnwrittenLands/Verdant/",
+    "Tests/Kestrel/",
+)
+FLIGHT_EXACT=(
+    "Source/UnwrittenLands/Horizon.cpp","Source/UnwrittenLands/Horizon.h",
+    "Source/UnwrittenLands/Keybinds.cpp","Source/UnwrittenLands/UI/WayfinderMenu.cpp",
+    "Source/UnwrittenLands/UI/WayfinderOptions.cpp","Source/UnwrittenLands/UI/WayfinderPreferences.cpp",
+    "Source/UnwrittenLands/UI/WayfinderPreferences.h","Source/UnwrittenLands/UI/WayfinderHUD.cpp",
+    "Source/UnwrittenLands/UI/WayfinderHUD.h","Config/DefaultEngine.ini","Config/DefaultGame.ini",
+    "Config/DefaultInput.ini","Tools/PracticeQualification.py","Tools/LivingAirQualification.py",
+    "Tools/EditorFlightQualification.py",
+)
+
+
+def flight_changes(stable,revision,*,preview=False):
+    """Return exact affected paths; even missing ancestry must not bypass a release gate."""
+    if preview:return ()
+    if not all(isinstance(x,str) and re.fullmatch("[a-f0-9]{40}",x) for x in (stable,revision)):
+        raise RuntimeError("Exact stable and candidate revisions required for flight release admission")
+    try:
+        raw=subprocess.check_output(["git","diff","--name-only","-z","--no-renames",stable,revision,"--"])
+    except (OSError,subprocess.CalledProcessError) as exc:
+        raise RuntimeError("Cannot prove flight-relevant changes against last stable revision") from exc
+    paths=raw.decode("utf-8",errors="strict").strip("\0").split("\0")
+    return tuple(sorted({path for path in paths if path in FLIGHT_EXACT or path.startswith(FLIGHT_PREFIXES)}))
+
+
+def admission(stable,revision,*,preview=False,explicit=False):
+    paths=flight_changes(stable,revision,preview=preview)
+    return (not preview and (bool(paths) or explicit)),paths
+
+
 def source_has_plan(sha):
     text=subprocess.check_output(["git","show",sha+":Source/UnwrittenLands/Kestrel/KestrelPackageProbe.cpp"],text=True)
     return all('TEXT("'+mode+'")' in text for _,mode,_ in PLAN if mode)

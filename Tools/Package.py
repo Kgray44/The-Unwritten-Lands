@@ -476,13 +476,18 @@ def enqueue(summary, level, limitations, *, checkpoint=None):
             if not D_ONLY or not private_lantern:
                 raise RuntimeError("Private D-only Lantern comparison preview required")
             job["lantern_test_preview"]=True
-        if os.environ.get("UNWRITTEN_EDITOR_FLIGHT_GATE")=="1":
-            if not D_ONLY or not job.get("practice_gate") or job.get("lantern_test_preview"):
-                raise RuntimeError("Early flight gate requires dedicated D-only full practice build")
-            from EditorFlightQualification import source_has_plan
-            if not source_has_plan(revision):
-                raise RuntimeError("Exact revision lacks required native stall/swoop flight probes")
-            job["editor_flight_gate"]=True
+        if not job.get("lantern_test_preview"):
+            from EditorFlightQualification import admission,source_has_plan
+            stable=load(LATEST).get("sha")
+            required,changed=admission(stable,revision,explicit=os.environ.get("UNWRITTEN_EDITOR_FLIGHT_GATE")=="1")
+            if required:
+                if not D_ONLY or not job.get("practice_gate"):
+                    raise RuntimeError("Flight-relevant release requires D-only early real flight qualification")
+                if not source_has_plan(revision):
+                    raise RuntimeError("Exact revision lacks required native stall/swoop flight probes")
+                job["editor_flight_gate"]=True
+                job["editor_flight_baseline_sha"]=stable
+                job["editor_flight_changed_paths"]=list(changed)
         if private_lantern:
             job["lantern_private"]=private_lantern
             job["estimatedDBytes"]+=3*private_lantern["bytes"]
