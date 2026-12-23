@@ -83,9 +83,9 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
                     auto& W=Default?Native:Giant;
                     const double Score=FVector::DistSquared(Root,Walker->GetActorLocation());
                     if (Score>=W.Score) continue;
-                    for (const FVector& Dir:{FVector(1,0,0),FVector(-1,0,0),FVector(0,1,0),FVector(0,-1,0)})
+                    for (const FVector& WitnessDirection:{FVector(1,0,0),FVector(-1,0,0),FVector(0,1,0),FVector(0,-1,0)})
                     {
-                        FVector View=Root+Dir*1300.; double Foot;
+                        FVector View=Root+WitnessDirection*1300.; double Foot;
                         if (!Island->FloorAt(View,Foot)) continue;
                         View.Z=Foot+Capsule->GetScaledCapsuleHalfHeight()+4.;
                         const auto E=Island->SampleEnvironment(View);
