@@ -35,6 +35,8 @@ Windward supports a solo outing with photography, outfit changes, camp building,
 
 ## World
 
+**Echoes · design only (0%).** [#127](https://github.com/Kgray44/The-Unwritten-Lands/pull/127) proposes [nine phases (EC01–09)](https://github.com/Kgray44/The-Unwritten-Lands/blob/430c9415d209f170ab50ab387d843901933830ac/docs/Echoes/README.md) for generated history and optional restoration. The first test, [The Forgotten Mill](https://github.com/Kgray44/The-Unwritten-Lands/blob/430c9415d209f170ab50ab387d843901933830ac/docs/Echoes/Forgotten-Mill.md), has yet to run. Compare two copies of the same valley. Leave one mill alone and fit a coupling in the other. Verify output, then check both histories and the untouched cottage after a season and a cold restart.
+
 | Project | Status | Phases | Roughly done | Evidence and next check |
 | --- | --- | ---: | ---: | --- |
 | [Weatherglass](Weatherglass/README.md) | Design | 10 · WG01–10 | 0% | For [The Approaching Storm](Weatherglass/Approaching-Storm.md), start in calm air. Track one gust with simultaneous readings above the canopy, beneath the trees and in a clearing. Check that the crowns still move when the player’s clothing settles. |
