@@ -33,13 +33,14 @@ Atmosphere::Result AIsland::SampleAtmosphere(FVector WorldPosition,const FIsland
     q.Horizontal={Mean.X,Mean.Y,0.};q.Prevailing={Prevailing.X,Prevailing.Y,0.};
     q.Gust=FMath::Clamp(double(Coherent.Gust),0.,1.);
     const auto* Valley=ReadyValley();const auto* Canopy=ReadyCanopy();
+    if(Canopy)q.Id.CanopyRevision=Canopy->Snapshot();
     if(Valley){
         if(const auto Site=Valley->At(Local.x,Local.y)){
             // Existing modeled ecological temperature (not a weather sensor).
             q.TemperatureKnown=true;q.TemperatureC=Site->TemperatureC-.0065*FMath::Max(0.,Local.z-Site->ElevationM);
         }
         if(Canopy)if(const auto Floor=Canopy->At(*Valley,Local.x,Local.y)){
-            q.Id.CanopyRevision=Canopy->Snapshot();q.CanopyKnown=true;q.CanopyShade=FMath::Clamp(Floor->Shade,0.,1.);
+            q.CanopyKnown=true;q.CanopyShade=FMath::Clamp(Floor->Shade,0.,1.);
             q.CanopyHeightM=18.; // documented coarse vertical shelter, not rendered tree count
         }
     }

@@ -290,6 +290,8 @@ struct FPracticeFlightProbe
                 NaturalJump=Pose.TransformPosition(FVector(Candidate.Jump.x*100.,Candidate.Jump.y*100.,Candidate.Jump.z*100.));
                 if(Practice->Armed())Practice->Stop();WalkLast=C->GetActorLocation();WalkAt=NaturalTime=C->GetWorld()->GetTimeSeconds();Stage=45;
                 UE_LOG(LogTemp,Display,TEXT("LIVING_EXPEDITION_START spawn_local=(%.2f,%.2f) goal_local=(%.2f,%.2f) route_m=%.2f launch_yaw=%.2f branch=%d"),Origin.x,Origin.y,Candidate.Start.x,Candidate.Start.y,Path.DistanceM,CourseHeading.Rotation().Yaw,int(ExpeditionTurn));
+                if(WalkRoute.Num()<2)return End(false,TEXT("expedition route has no next waypoint"));
+                PC->SetControlRotation((WalkRoute[1]-C->GetActorLocation()).GetSafeNormal2D().Rotation());
                 return PressThroughViewport(PC->BoundKey(EKeys::W),false);
             }
             return End(false,TEXT("no bounded dry-foot path from the actual spawn to a surveyed launch"));
