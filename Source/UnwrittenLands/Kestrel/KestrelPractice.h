@@ -17,6 +17,8 @@ class ACharacter;
 class UCharacterMovementComponent;
 class UProceduralMeshComponent;
 class UMaterialInterface;
+class UAudioComponent;
+class USoundWaveProcedural;
 
 // First playable, opt-in, solo flight practice. No item grant, shared save
 // or network prediction change. Native movement and collision remain owner.
@@ -65,6 +67,8 @@ private:
     bool ClearWing(const Kestrel::Attitude* Proposed=nullptr,double TargetOpen=1.,double TravelSeconds=0.) const;
     UFUNCTION() void OnGliderLanded(const FHitResult& Hit);
     void Fold(float Dt=0.f);
+    void UpdateVarioAudio(double Dt,int32 Strength);
+    void StopVarioAudio();
     void ShowWing(float Dt=0.f);
     bool AcquirePilotOrientation();
     void PosePilot(const Kestrel::PilotCarrier& Carrier);
@@ -75,6 +79,9 @@ private:
     UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> HarnessMesh;
     UPROPERTY() TObjectPtr<UMaterialInterface> FinishMaterial;
     UPROPERTY() TObjectPtr<UMaterialInterface> CanvasMaterial;
+    UPROPERTY(Transient) TObjectPtr<UAudioComponent> VarioAudio;
+    UPROPERTY(Transient) TObjectPtr<USoundWaveProcedural> VarioWave;
+    double CueWait=0.,CueLeft=0.;
     Kestrel::Mechanical::VisualLoad VisualLoad{};
     double VisualOpen=0,LastVisualAt=-1,LastHarnessAt=-1,LastRenderedOpen=-1,LastHarnessOpen=-1;
     double LastPressure=0,LastLift=0,LastSpeed=0,VisualWetness=0;

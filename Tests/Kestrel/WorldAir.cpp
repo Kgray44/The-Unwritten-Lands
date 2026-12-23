@@ -11,7 +11,8 @@ int main(){
     q.Position={0,0,35};q.Heat=0;
     const auto hill=[](double x,double y)->std::optional<double>{return 10+.55*y+0*x;};
     auto ridge=Sample(q,hill);Check(ridge.Valid&&ridge.TerrainAvailable&&ridge.RidgeMs>1.5,"windward ridge");
-    auto reversed=q;reversed.Horizontal={0,-6,0};Check(Sample(reversed,hill).RidgeMs< -1.5,"leeward sink");
+    auto reversed=q;reversed.Horizontal={0,-6,0};Check(Sample(reversed,hill).RidgeMs< -.5,"leeward sink");
+    Check(Sample(reversed,hill).TerrainExposure<1.&&ridge.TerrainExposure==1.,"directional physical lee shelter");
     auto calm=q;calm.Horizontal={};Check(Sample(calm,hill).Wind.Length()==0,"calm is calm at night");
     auto forest=q;forest.CanopyKnown=true;forest.CanopyShade=1;forest.CanopyHeightM=18;forest.Position.z=11;
     const auto sheltered=Sample(forest,hill);Check(sheltered.Valid&&sheltered.Exposure<.35&&sheltered.Wind.y<2.2,"floor shelter");

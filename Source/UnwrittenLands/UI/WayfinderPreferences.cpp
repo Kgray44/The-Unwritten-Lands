@@ -121,6 +121,11 @@ void UWayfinderPreferences::ReadProfile()
     Value.Reset();
     CanWriteGliderVario=!Files.FileExists(*VarioPath)||(Files.FileSize(*VarioPath)==1&&FFileHelper::LoadFileToString(Value,*VarioPath)&&(Value==TEXT("0")||Value==TEXT("1")));
     ShowGliderVario=CanWriteGliderVario&&Value==TEXT("1");
+    const FString VarioAudio=Directory()/TEXT("GliderVarioAudio.txt");
+    Value.Reset();GliderVarioAudio=0;CanWriteGliderVarioAudio=!Files.FileExists(*VarioAudio);
+    if(!CanWriteGliderVarioAudio&&Files.FileSize(*VarioAudio)==3&&FFileHelper::LoadFileToString(Value,*VarioAudio)&&Value.Len()==3&&FChar::IsDigit(Value[0])&&FChar::IsDigit(Value[1])&&FChar::IsDigit(Value[2])){
+        const int32 strength=FCString::Atoi(*Value);if(strength<=100){CanWriteGliderVarioAudio=true;GliderVarioAudio=strength;}
+    }
     const FString Handling=Directory()/TEXT("GliderHandling.txt");
     Value.Reset();GliderAutoCenter=false;GliderSmoothing=65;
     CanWriteGliderHandling=!Files.FileExists(*Handling);
@@ -169,6 +174,14 @@ bool UWayfinderPreferences::ToggleGliderVario()
     auto& Files=IFileManager::Get();
     if(!Files.MakeDirectory(*Directory(),true)||!FFileHelper::SaveStringToFile(ShowGliderVario?TEXT("0"):TEXT("1"),*Temp,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)||!Files.Move(*File,*Temp,true,false,false,true))return false;
     ShowGliderVario=!ShowGliderVario;return true;
+}
+
+bool UWayfinderPreferences::SetGliderVarioAudio(int32 Strength)
+{
+    if(!CanWriteGliderVarioAudio||Strength<0||Strength>100)return false;
+    const FString File=Directory()/TEXT("GliderVarioAudio.txt"),Temp=File+TEXT(".tmp");auto& Files=IFileManager::Get();
+    if(!Files.MakeDirectory(*Directory(),true)||!FFileHelper::SaveStringToFile(FString::Printf(TEXT("%03d"),Strength),*Temp,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM)||!Files.Move(*File,*Temp,true,false,false,true))return false;
+    GliderVarioAudio=Strength;return true;
 }
 
 bool UWayfinderPreferences::ToggleFPS()

@@ -38,7 +38,7 @@ Atmosphere::Result AIsland::SampleAtmosphere(FVector WorldPosition,const FIsland
             q.TemperatureKnown=true;q.TemperatureC=Site->TemperatureC-.0065*FMath::Max(0.,Local.z-Site->ElevationM);
         }
         if(const auto* Canopy=ReadyCanopy())if(const auto Floor=Canopy->At(*Valley,Local.x,Local.y)){
-            q.CanopyKnown=true;q.CanopyShade=FMath::Clamp(Floor->Shade,0.,1.);
+            q.Id.CanopyRevision=Canopy->Snapshot();q.CanopyKnown=true;q.CanopyShade=FMath::Clamp(Floor->Shade,0.,1.);
             q.CanopyHeightM=18.; // documented coarse vertical shelter, not rendered tree count
         }
     }
@@ -53,6 +53,6 @@ Atmosphere::Result AIsland::SampleAtmosphere(FVector WorldPosition,const FIsland
         return H*.01;
     };
     auto Out=Atmosphere::Sample(q,Height);
-    if(Out.Valid){Out.Wind=Velocity(Pose.TransformVectorNoScale(FVector(Out.Wind.x,Out.Wind.y,Out.Wind.z)));Out.Position=Metres(WorldPosition);}
+    if(Out.Valid){Out.Wind=Velocity(Pose.TransformVectorNoScale(FVector(Out.Wind.x,Out.Wind.y,Out.Wind.z)));Out.ReferenceWind=Velocity(Pose.TransformVectorNoScale(FVector(Out.ReferenceWind.x,Out.ReferenceWind.y,Out.ReferenceWind.z)));Out.Position=Metres(WorldPosition);if(Out.PrimaryThermalId)Out.PrimaryThermalCenterM=Metres(Pose.TransformPosition(FVector(100.*Out.PrimaryThermalCenterM.x,100.*Out.PrimaryThermalCenterM.y,100.*Out.PrimaryThermalCenterM.z)));}
     return Out;
 }

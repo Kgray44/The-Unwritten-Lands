@@ -18,6 +18,9 @@
 #include "Misc/App.h"
 #include "Misc/Paths.h"
 #include "Engine/Engine.h"
+#include "Sound/SoundWaveProcedural.h"
+#include "Components/AudioComponent.h"
+#include "Kismet/GameplayStatics.h"
 #include "ProceduralMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialInterface.h"
@@ -295,10 +298,32 @@ void UKestrelPractice::ReleaseFlightMovement()
     }
     bAirOverride=false;
 }
+void UKestrelPractice::StopVarioAudio()
+{
+    if(VarioAudio&&VarioAudio->IsPlaying())VarioAudio->Stop();
+    CueWait=CueLeft=0.;
+}
+void UKestrelPractice::UpdateVarioAudio(double Dt,int32 Strength)
+{
+    if(!GetWorld()||!GetWorld()->AllowAudioPlayback()||!LastVario.Valid){StopVarioAudio();return;}
+    const auto Tone=Kestrel::VarioCue(LastVario.EnergyMs,Strength);
+    if(!Tone.Active){StopVarioAudio();return;}
+    CueWait=FMath::Max(0.,CueWait-Dt);CueLeft=FMath::Max(0.,CueLeft-Dt);
+    if(VarioAudio&&VarioAudio->IsPlaying()&&CueLeft==0.)VarioAudio->Stop();
+    if(CueWait>0.)return;
+    if(!VarioWave){VarioWave=NewObject<USoundWaveProcedural>(this);VarioWave->SetSampleRate(22050);VarioWave->NumChannels=1;VarioWave->Duration=INDEFINITELY_LOOPING_DURATION;VarioWave->SampleByteSize=2;}
+    if(!VarioAudio)VarioAudio=UGameplayStatics::CreateSound2D(this,VarioWave,float(Tone.Gain),1.f,0.f,nullptr,false,false);
+    if(!VarioAudio)return;
+    VarioAudio->Stop();VarioWave->ResetAudio();
+    const int32 Count=FMath::RoundToInt(22050.*Tone.DurationS);TArray<int16> PCM;PCM.SetNumUninitialized(Count);
+    for(int32 i=0;i<Count;++i){const double t=double(i)/22050.;const double envelope=FMath::Min3(1.,t/.012,(Tone.DurationS-t)/.018);PCM[i]=int16(12000.*FMath::Max(0.,envelope)*FMath::Sin(2.*Kestrel::Pi*Tone.Hz*t));}
+    VarioWave->QueueAudio(reinterpret_cast<const uint8*>(PCM.GetData()),PCM.Num()*sizeof(int16));
+    VarioAudio->SetVolumeMultiplier(float(Tone.Gain));VarioAudio->Play();CueLeft=Tone.DurationS+.02;CueWait=Tone.IntervalS;
+}
 void UKestrelPractice::Fold(float Dt)
 {
     ReleaseFlightMovement();
-    LastLift=0;Vario.Reset();LastVario={};LastAirVerticalAvailable=false;LastAirVerticalMs=0;SurfaceControl.Reset();BankResponse.Reset();HoldInput.Reset();VisualLoad.BankInput=0.;
+    LastLift=0;StopVarioAudio();Vario.Reset();LastVario={};LastAirVerticalAvailable=false;LastAirVerticalMs=0;SurfaceControl.Reset();BankResponse.Reset();HoldInput.Reset();VisualLoad.BankInput=0.;
     VisualLoad.FlapRadians*=FMath::Exp(-8.*FMath::Max(0.f,Dt));
     if(bArmed)ShowWing(Dt);
 }
@@ -314,6 +339,7 @@ void UKestrelPractice::Stop()
     SetComponentTickEnabled(false);
     if(WingMesh){WingMesh->DestroyComponent();WingMesh=nullptr;}
     if(HarnessMesh){HarnessMesh->DestroyComponent();HarnessMesh=nullptr;}
+    if(VarioAudio){VarioAudio->DestroyComponent();VarioAudio=nullptr;}VarioWave=nullptr;
     Walker.Reset();Island.Reset();Movement.Reset();
 }
 void UKestrelPractice::EndPlay(const EEndPlayReason::Type Reason){Stop();Super::EndPlay(Reason);}
@@ -443,6 +469,7 @@ void UKestrelPractice::TickComponent(float Dt,ELevelTick Tick,FActorComponentTic
     LastVario=Vario.Step(Budget.SimulationSeconds/Budget.ForceScale,V.Z*.01,Speed);
     LastAirVerticalAvailable=Atmos.Valid&&Atmos.TerrainAvailable;LastAirVerticalMs=Wind.Z;
     const auto* Pref=PC->GetLocalPlayer()?PC->GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>():nullptr;
+    UpdateVarioAudio(Budget.SimulationSeconds/Budget.ForceScale,Pref?Pref->GliderVarioAudio:0);
     const auto View=PC->GetControlRotation().GetNormalized();
     const auto Input=Kestrel::FlightControls(Pref&&Pref->GliderMouseSteering,Key(EKeys::S)-Key(EKeys::W),Key(EKeys::D)-Key(EKeys::A),FMath::DegreesToRadians(View.Pitch),FMath::DegreesToRadians(View.Yaw),State.Wing.Yaw);
     const bool Folding=State.Equipment.Mode==Kestrel::Phase::Folding;
@@ -489,6 +516,7 @@ void UKestrelPractice::TickComponent(float Dt,ELevelTick Tick,FActorComponentTic
     const auto A=Proposal.AccelerationCmS2;
     Movement->AddForce(FVector(A.x,A.y,A.z)*(Movement->Mass*Budget.ForceScale));
     ShowWing(Dt);
+    if(Frame%10==0&&Atmos.PrimaryThermalId)UE_LOG(LogTemp,Display,TEXT("LIVING_THERMAL id=%llu center_m=(%.3f,%.3f,%.3f) radius_m=%.2f age_s=%.2f contribution_ms=%.3f"),static_cast<unsigned long long>(Atmos.PrimaryThermalId),Atmos.PrimaryThermalCenterM.x,Atmos.PrimaryThermalCenterM.y,Atmos.PrimaryThermalCenterM.z,Atmos.PrimaryThermalRadiusM,Atmos.PrimaryThermalAgeS,Atmos.PrimaryThermalContributionMs);
     if(Frame%10==0)UE_LOG(LogTemp,Display,TEXT("LIVING_AIR frame=%llu valid=%d terrain=%d canopy=%d time=%.3f wind=(%.3f,%.3f,%.3f) ridge=%.3f thermal=%.3f wake=%.3f exposure=%.3f density=%.3f air_work_w=%.3f"),Frame,int(Atmos.Valid),int(Atmos.TerrainAvailable),int(Atmos.CanopyAvailable),Sample.ServerSeconds,Wind.X,Wind.Y,Wind.Z,Atmos.RidgeMs,Atmos.ThermalMs,Atmos.WakeMs,Atmos.Exposure,Density,Proposal.Forces.Total.Dot({V.X*.01,V.Y*.01,V.Z*.01}));
     if(Frame%10==0)UE_LOG(LogTemp,Display,TEXT("KESTREL_PRACTICE step=%llu open=%.3f speed=%.3f lift=%.3f ground=(%.2f,%.2f,%.2f) trim=%.1f spine=%.1f flap=%.1f bank=%.1f alpha=%.1f stall=%d flare=%d"),Frame,State.Equipment.Open,Proposal.Forces.SpeedMs,Proposal.Forces.LiftN,V.X*.01,V.Y*.01,V.Z*.01,WingPitchDegrees(),SpinePitchDegrees(),FlapDegrees(),WingBankDegrees(),Proposal.Forces.AlphaRad*180./Kestrel::Pi,int(Proposal.Forces.Stalled),int(SurfaceControl.Flaring));
 }

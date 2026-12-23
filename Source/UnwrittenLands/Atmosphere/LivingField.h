@@ -8,7 +8,7 @@
 #include <limits>
 namespace Atmosphere {
 using Kestrel::Vec;
-struct Identity {std::uint64_t World{},TerrainRevision{},WeatherRevision{};};
+struct Identity {std::uint64_t World{},TerrainRevision{},WeatherRevision{},CanopyRevision{};};
 struct Query {
     Identity Id{};std::uint64_t Seed{};double Seconds{};
     Vec Horizontal{},Prevailing{},Position{};
@@ -20,9 +20,10 @@ struct Result {
     bool Valid=false,TerrainAvailable=false,CanopyAvailable=false,ThermalAvailable=false,DensityMeasured=false;
     bool TemperatureAvailable=false,PressureAvailable=false,HumidityAvailable=false;
     double TemperatureC=0,PressurePa=0,RelativeHumidity=0;
-    Identity Id{};double Seconds{};Vec Position{},Wind{};
-    double Exposure=1,GustMs=0,RidgeMs=0,ThermalMs=0,WakeMs=0,TurbulenceMs=0,Density=1.2;
+    Identity Id{};std::uint32_t ModelVersion=1;double Seconds{};Vec Position{},ReferenceWind{},Wind{};
+    double Exposure=1,TerrainExposure=1,CanopyExposure=1,GustEnvelope=0,GustMs=0,RidgeMs=0,ThermalMs=0,WakeMs=0,TurbulenceMs=0,Density=1.2;
     double GroundM=0,GradientX=0,GradientY=0;
+    std::uint64_t PrimaryThermalId=0;Vec PrimaryThermalCenterM{};double PrimaryThermalRadiusM=0,PrimaryThermalAgeS=0,PrimaryThermalContributionMs=0;
 };
 inline bool Between(double v,double lo,double hi){return std::isfinite(v)&&v>=lo&&v<=hi;}
 inline std::uint64_t Mix(std::uint64_t v){v+=0x9e3779b97f4a7c15ull;v=(v^(v>>30))*0xbf58476d1ce4e5b9ull;v=(v^(v>>27))*0x94d049bb133111ebull;return v^(v>>31);}
@@ -72,7 +73,7 @@ template<class Height> ThermalSet ThermalSources(const Query& q,const Height& h)
     return out;
 }
 template<class Height> Result Sample(const Query& q,const Height& h){
-    Result r;r.Id=q.Id;r.Seconds=q.Seconds;r.Position=q.Position;
+    Result r;r.Id=q.Id;r.Seconds=q.Seconds;r.Position=q.Position;r.ReferenceWind=q.Horizontal;r.GustEnvelope=q.Gust;
     if(!q.Id.World||!q.Id.TerrainRevision||!q.Id.WeatherRevision||!Between(q.Seconds,0,1e9)||
        !q.Position.Finite(1e6)||!q.Horizontal.Finite(40)||q.Horizontal.z!=0||!q.Prevailing.Finite(40)||q.Prevailing.z!=0||
        !Between(q.Heat,0,1)||!Between(q.Gust,0,1)||
@@ -80,7 +81,16 @@ template<class Height> Result Sample(const Query& q,const Height& h){
     const auto g=GroundGradient(q.Position,h);r.Valid=true;r.TerrainAvailable=g.Valid;r.GroundM=g.Ground;r.GradientX=g.X;r.GradientY=g.Y;
     r.CanopyAvailable=q.CanopyKnown&&g.Valid;
     const double height=g.Valid?std::max(0.,q.Position.z-g.Ground):0.;
-    if(r.CanopyAvailable)r.Exposure=1-.82*q.CanopyShade*(1-Kestrel::Smooth01(height/(q.CanopyHeightM*1.25)));
+    if(r.CanopyAvailable)r.CanopyExposure=1-.82*q.CanopyShade*(1-Kestrel::Smooth01(height/(q.CanopyHeightM*1.25)));
+    const double referenceSpeed=q.Horizontal.Length();
+    // Physical directional shelter from broad upwind terrain, not cosmetic
+    // occlusion. Ridge sink later uses this reduced velocity once.
+    if(g.Valid&&referenceSpeed>.05){
+        const auto upwind=q.Position-q.Horizontal*(32./referenceSpeed);
+        const auto obstruction=h(upwind.x,upwind.y);
+        if(obstruction&&Between(*obstruction,-10000,10000))r.TerrainExposure=1-.55*Kestrel::Smooth01(std::max(0.,*obstruction-g.Ground)/18.)*std::exp(-height/38.);
+    }
+    r.Exposure=r.CanopyExposure*r.TerrainExposure;
     r.TemperatureAvailable=q.TemperatureKnown&&Between(q.TemperatureC,-80,60);
     r.PressureAvailable=q.PressureKnown&&Between(q.PressurePa,30000,120000);
     r.HumidityAvailable=q.HumidityKnown&&Between(q.RelativeHumidity,0,1);
@@ -96,6 +106,7 @@ template<class Height> Result Sample(const Query& q,const Height& h){
         const auto air=Kestrel::SampleAir(facts,q.Position,true,{sources.Values.data(),sources.Count});
         if(!air.Valid){r.Valid=false;return r;}
         r.Wind=air.Wind;r.RidgeMs=air.RidgeMs;r.ThermalMs=air.ThermalMs;
+        r.PrimaryThermalId=air.PrimaryThermalId;r.PrimaryThermalCenterM=air.PrimaryCenterM;r.PrimaryThermalRadiusM=air.PrimaryRadiusM;r.PrimaryThermalAgeS=air.PrimaryAgeS;r.PrimaryThermalContributionMs=air.PrimaryContributionMs;
         // Continuous bounded lee/edge disturbance: no independent per-frame
         // random draw, no wind at calm, no artificial acceleration of aircraft.
         const double lee=std::max(0.,-r.RidgeMs);
