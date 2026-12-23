@@ -370,7 +370,7 @@ struct FPracticeFlightProbe
         const double Half=C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight(),Radius=C->GetCapsuleComponent()->GetScaledCapsuleRadius();
         const FCollisionQueryParams Params(SCENE_QUERY_STAT(KestrelNaturalApproach),false,C);
         const auto& Transform=Land->GetActorTransform();
-        while(++NaturalIndex<NaturalSites.Num()&&NaturalIndex<40&&NaturalTrials<(LivingSoar?2:4)){
+        while(++NaturalIndex<NaturalSites.Num()&&NaturalIndex<40&&NaturalTrials<(StallTurn?4:LivingSoar?2:4)){
             const auto R=NaturalSites[NaturalIndex];
             double ThermalEpoch=0.;if(ThermalTrial&&ThermalOpportunity(R,Land,ThermalEpoch)<.30)continue;
             const auto StartPosition=Transform.TransformPosition(FVector(R.Start.x*100.,R.Start.y*100.,R.Start.z*100.));
@@ -381,6 +381,20 @@ struct FPracticeFlightProbe
                 const auto Pos=StartPosition+CourseHeading*(I*200.);
                 const auto S=Land->SampleEnvironment(Pos);const FVector Ground(Pos.X,Pos.Y,S.FloorZ+Half+30.);
                 if(!S.bValid||C->GetWorld()->OverlapBlockingTestByChannel(Ground,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeCapsule(Radius,Half),Params)){Clear=false;break;}
+            }
+            if(Clear&&StallTurn){
+                // Bank-stall trials 257 struck a real trunk or rising terrain
+                // during unfolding, before an aerodynamic bank was possible.
+                // Screen the actual initial native wing envelope at each
+                // metre of approach; never clear/remove the obstacle itself.
+                const auto Rotation=CourseHeading.Rotation().Quaternion();
+                for(int I=0;I<=6;++I){
+                    auto P=JumpPosition+CourseHeading*(I*100.);
+                    P.Z=JumpPosition.Z+240.+I*22.;
+                    if(C->GetWorld()->OverlapBlockingTestByChannel(P,Rotation,ECC_Visibility,
+                        FCollisionShape::MakeBox(FVector(115.,400.,90.)),Params)){Clear=false;break;}
+                }
+                if(!Clear)UE_LOG(LogTemp,Display,TEXT("LIVING_STALL_BANK_LAUNCH_SCREEN rejected=%d actual_wing_clearance=0"),NaturalIndex);
             }
             if(!Clear)continue;
             // Only position on the actual surveyed terrain before the trial;
@@ -659,7 +673,10 @@ struct FPracticeFlightProbe
         const bool CalmLanding=FlareProbe&&CalmCruise;
         const double LaunchHeight=HighDiveTrial?35000.:SwoopTrial?11000.:FlareProbe?(CalmLanding?1800.:3200.):CalmCruise?6500.:4500.;
         const double RunoutStep=CalmLanding?500.:1000., HeightLoss=CalmLanding?100.:220.;
-        const int Extent=FlareProbe?26:CalmCruise?6:2;const double Grid=FlareProbe?1900.:CalmCruise?1500.:3000.;const int Directions=FlareProbe?32:16;
+        const auto SwoopRunway=Kestrel::SwoopCorridor(HighDiveTrial);
+        const int Extent=(FlareProbe||SwoopTrial)?26:CalmCruise?6:2;
+        const double Grid=(FlareProbe||SwoopTrial)?1900.:CalmCruise?1500.:3000.;
+        const int Directions=(FlareProbe||SwoopTrial)?32:16;
         int32 BestObstacles=0,BestLandingObstacles=0;
         struct FRoute {double Score;FVector Base,Heading;int32 Obstacles,LandingObstacles;};TArray<FRoute> QualifiedFlareRoutes;
         const FCollisionQueryParams RunoutParams(SCENE_QUERY_STAT(KestrelFlareRunout),false,C);
@@ -678,7 +695,7 @@ struct FPracticeFlightProbe
                 if(FlareProbe&&FMath::Abs(Crosswind)>2.5){Reject(Kestrel::FlareReject::Crosswind);continue;}
                 const auto Along=[&](int J){return Base+Heading*(J*RunoutStep)+(FlareProbe?Across*Kestrel::DriftPredictionCm(J*RunoutStep*.01,Crosswind):FVector::ZeroVector);};
                 bool Dry=true;double Sink=0.,MinClearance=1e9,Rising=0.,PeakRising=0.;int Known=0,RisingKnown=0;
-                for(int J=1;J<=(FlareProbe?20:10);++J){
+                for(int J=1;J<=(FlareProbe?20:SwoopTrial?SwoopRunway.Checkpoints:10);++J){
                     auto Pos=Along(J);const auto S=Island->SampleEnvironment(Pos);
                     if(!S.bValid||(S.Water.Valid&&S.Water.SurfaceZ>S.FloorZ+10.)){Dry=false;break;}
                     if(J<=7){Pos.Z=Base.Z+LaunchHeight-J*(FlareProbe?HeightLoss:350.);const auto Forecast=Island->SampleAtmosphere(Pos);
@@ -744,7 +761,22 @@ struct FPracticeFlightProbe
                     if(CalmCruise&&LandingObstacles>0){Reject(Kestrel::FlareReject::Obstacles);continue;}
                     LandingPenalty+=45.*RunoutObstacles+1200.*LandingObstacles;
                 }
-                if(CalmCruise&&!FlareProbe){
+                if(SwoopTrial){
+                    // Rank actual dry and collision-screened terrain in the
+                    // recovered-flight landing band, not the old first 80m.
+                    // Physical wing sweeps and dry touchdown remain required.
+                    for(int J=SwoopRunway.LandingFirst;J<=SwoopRunway.LandingLast;++J){
+                        auto P=Base+Heading*(J*1000.);
+                        const auto G=Island->SampleEnvironment(P);
+                        if(!G.bValid){RunoutObstacles+=4;continue;}
+                        for(double H:{300.,600.}){
+                            P.Z=G.FloorZ+H;
+                            if(C->GetWorld()->OverlapBlockingTestByChannel(P,Heading.Rotation().Quaternion(),ECC_Visibility,
+                                FCollisionShape::MakeBox(FVector(500.,450.,185.)),RunoutParams))++RunoutObstacles;
+                        }
+                    }
+                    LandingPenalty+=180.*RunoutObstacles;
+                }else if(CalmCruise&&!FlareProbe){
                     // In the private calm trial no atmospheric headwind or
                     // ridge forcing applies. Provide actual open landing
                     // terrain and altitude for ordinary gravity acceleration
@@ -921,7 +953,7 @@ struct FPracticeFlightProbe
                     // After the pull-up, trim with the ordinary W key and
                     // release it at level glide. Holding W to touchdown was a
                     // second full dive, not a demonstration of recovered flight.
-                    if(SwoopReleased&&!SwoopTrimReleased&&Practice->WingPitchDegrees()<=-3.){
+                    if(SwoopReleased&&!SwoopTrimReleased&&Practice->WingPitchDegrees()<=Kestrel::SwoopCorridor(HighDiveTrial).PostRecoveryTrimDeg){
                         ReleaseKey(PC->BoundKey(EKeys::W));SwoopTrimReleased=true;
                         UE_LOG(LogTemp,Display,TEXT("LIVING_SWOOP_TRIM released=1 pitch_deg=%.3f height=%.3f"),Practice->WingPitchDegrees(),Practice->HeightAboveTerrainM());}
                 }
