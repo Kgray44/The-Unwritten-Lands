@@ -67,6 +67,9 @@ public:
 #if UE_BUILD_DEVELOPMENT
     bool ProbeLanternCommand(const FString& Command);
     TOptional<FVector2D> LanternProbePreviousWind;
+    TOptional<FVector> LanternWindSpeciesRoot;
+    double LanternWindSpeciesHeight=0.,LanternWindSpeciesRadius=0.;
+    FString LanternWindSpeciesAsset;
     bool ProbeGliderSettings();
     bool ProbeResumeDeliveryReceipt(bool Oldest);
     bool ProbeOpenMaterialBrowser();
