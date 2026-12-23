@@ -20,6 +20,9 @@
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "UnrealClient.h"
+#include "Async/Async.h"
+#include "ImageUtils.h"
+#include "Misc/FileHelper.h"
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -135,6 +138,41 @@ struct FPracticeFlightProbe
     double CourseMaxPitch=0,CourseMaxLift=0,CourseLastLog=0,LastCruiseShot=0;
     int CruiseShots=0;
     bool CruiseWarmCaptureRequested=false,CruiseWarmCaptureDone=false;double CruiseWarmCaptureAt=0.;
+    FDelegateHandle CruiseCaptureHandle;
+    TFuture<bool> CruiseCaptureWrite;
+    bool CruiseCaptureFailed=false,CruiseCaptureReceived=false;
+    bool CaptureIdle(){
+        if(CruiseCaptureReceived&&CruiseCaptureHandle.IsValid()){UGameViewportClient::OnScreenshotCaptured().Remove(CruiseCaptureHandle);CruiseCaptureHandle.Reset();CruiseCaptureReceived=false;}
+        if(CruiseCaptureWrite.IsValid()&&CruiseCaptureWrite.IsReady()){
+            if(!CruiseCaptureWrite.Get())CruiseCaptureFailed=true;
+            CruiseCaptureWrite=TFuture<bool>();
+        }
+        return !CruiseCaptureHandle.IsValid()&&!CruiseCaptureWrite.IsValid()&&!FScreenshotRequest::IsScreenshotRequested();
+    }
+    // Only this private probe intercepts a screenshot it requests. Preserve
+    // the actual rendered pixels; move PNG compression/disk I/O off the game
+    // thread, and require every asynchronous write to finish before PASS.
+    bool RequestCruiseCapture(const FString& Path){
+        if(!CaptureIdle()||CruiseCaptureFailed)return false;
+        auto& OnCapture=UGameViewportClient::OnScreenshotCaptured();
+        if(OnCapture.IsBound())return false;
+        const double RequestedAt=FPlatformTime::Seconds();
+        CruiseCaptureHandle=OnCapture.AddLambda([this,Path,RequestedAt](int32 W,int32 H,const TArray<FColor>& Pixels){
+            if(CruiseCaptureReceived)return;CruiseCaptureReceived=true;
+            UE_LOG(LogTemp,Display,TEXT("KESTREL_CAPTURE_READBACK wall_ms=%.2f size=%dx%d"),(FPlatformTime::Seconds()-RequestedAt)*1000.,W,H);
+            if(W<=0||H<=0||int64(W)*H!=Pixels.Num()){CruiseCaptureFailed=true;return;}
+            TArray<FColor> Copy=Pixels;
+            CruiseCaptureWrite=Async(EAsyncExecution::ThreadPool,[Path,W,H,Copy=MoveTemp(Copy)]() mutable {
+                TArray64<uint8> Png;FImageUtils::PNGCompressImageArray(W,H,TArrayView64<const FColor>(Copy.GetData(),Copy.Num()),Png);
+                const bool Saved=Png.Num()>0&&FFileHelper::SaveArrayToFile(Png,*Path);
+                UE_LOG(LogTemp,Display,TEXT("KESTREL_CAPTURE_WRITE %s %s"),Saved?TEXT("PASS"):TEXT("FAIL"),*FPaths::GetCleanFilename(Path));
+                return Saved;
+            });
+        });
+        FScreenshotRequest::RequestScreenshot(Path,false,false,false);
+        return true;
+    }
+
     void ReleaseKey(FKey Key){
         auto* V=PC->GetGameInstance()->GetGameViewportClient();
         const auto D=IPlatformInputDeviceMapper::Get().GetPrimaryInputDeviceForUser(PC->GetLocalPlayer()->GetPlatformUserId());
@@ -305,6 +343,7 @@ struct FPracticeFlightProbe
     }
     bool TickCruise(ACharacter* C){
         auto* M=C->GetCharacterMovement();const double T=C->GetWorld()->GetTimeSeconds();
+        CaptureIdle();if(CruiseCaptureFailed)return End(false,TEXT("capture write/readback failed"));
         if(Stage==20){
             if(!M->IsMovingOnGround()||T-CruiseStart<.25)return true;
             // Prime the actual screenshot readback/PNG path while grounded. It
@@ -312,15 +351,14 @@ struct FPracticeFlightProbe
             // the real frame guard and the full live flight capture criteria.
             if(!CruiseWarmCaptureDone){
                 const FString WarmPath=FPaths::ProjectSavedDir()/TEXT("KestrelGroundCaptureWarmup.png");
-                if(!CruiseWarmCaptureRequested&&!FScreenshotRequest::IsScreenshotRequested()){
+                if(!CruiseWarmCaptureRequested&&RequestCruiseCapture(WarmPath)){
                     CruiseWarmCaptureAt=FPlatformTime::Seconds();CruiseWarmCaptureRequested=true;
-                    FScreenshotRequest::RequestScreenshot(WarmPath,false,false,false);
                     UE_LOG(LogTemp,Display,TEXT("KESTREL_CAPTURE_WARM request at ground"));
                 }
-                if(CruiseWarmCaptureRequested&&IFileManager::Get().FileExists(*WarmPath)&&!FScreenshotRequest::IsScreenshotRequested()){
+                if(CruiseWarmCaptureRequested&&CaptureIdle()&&!CruiseCaptureFailed&&IFileManager::Get().FileExists(*WarmPath)){
                     CruiseWarmCaptureDone=true;DeckWarmAt=T;
                     UE_LOG(LogTemp,Display,TEXT("KESTREL_CAPTURE_WARM complete wall_ms=%.2f frame_ms=%.2f"),(FPlatformTime::Seconds()-CruiseWarmCaptureAt)*1000.,C->GetWorld()->GetDeltaSeconds()*1000.);
-                }else if(CruiseWarmCaptureRequested&&FPlatformTime::Seconds()-CruiseWarmCaptureAt>8.)return End(false,TEXT("ground screenshot warmup incomplete"));
+                }else if((CruiseWarmCaptureRequested&&FPlatformTime::Seconds()-CruiseWarmCaptureAt>8.)||T-CruiseStart>10.)return End(false,TEXT("ground screenshot warmup incomplete"));
                 return true;
             }
             if(C->GetWorld()->GetDeltaSeconds()>.08f||DeckWarmAt==0)DeckWarmAt=T;
@@ -385,17 +423,17 @@ struct FPracticeFlightProbe
                 if(FlareRequested&&Practice->Flaring()&&Practice->FlapDegrees()>15.){
                     FlareSeen=true;
                     const auto Shot=FPaths::ProjectSavedDir()/TEXT("KestrelNativeFlare.png");
-                    if(!FScreenshotRequest::IsScreenshotRequested()&&!IFileManager::Get().FileExists(*Shot))FScreenshotRequest::RequestScreenshot(Shot,false,false,false);
+                    if(!IFileManager::Get().FileExists(*Shot))RequestCruiseCapture(Shot);
                     UE_LOG(LogTemp,Display,TEXT("KESTREL_FLARE active seconds=%.3f visible flap=%.2f spine=%.2f vertical=%.2f"),T-FlareInputAt,Practice->FlapDegrees(),Practice->SpinePitchDegrees(),V.Z*.01);
                 }
                 LoadedSeconds+=Dt;const double Pitch=FMath::Abs(Practice->WingPitchDegrees());
                 CourseMaxPitch=FMath::Max(CourseMaxPitch,Pitch);CourseMaxLift=FMath::Max(CourseMaxLift,Practice->LastLiftNewtons());
                 if(Pitch<40.&&V.Size2D()>300.&&V.Z<100.&&V.Z>-650.)StableSeconds+=Dt;
-                if(StableSeconds>=1.5&&!FScreenshotRequest::IsScreenshotRequested()&&!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/TEXT("KestrelNativeCruise.png"))))
-                    FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("KestrelNativeCruise.png"),false,false,false);
-                else if(StableSeconds>=.65&&CruiseShots<16&&T-LastCruiseShot>=.55&&!FScreenshotRequest::IsScreenshotRequested()){
+                if(StableSeconds>=1.5&&!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/TEXT("KestrelNativeCruise.png"))))
+                    RequestCruiseCapture(FPaths::ProjectSavedDir()/TEXT("KestrelNativeCruise.png"));
+                else if(StableSeconds>=.65&&CruiseShots<16&&T-LastCruiseShot>=.55&&CaptureIdle()){
                     const auto Shot=FPaths::ProjectSavedDir()/FString::Printf(TEXT("KestrelCruiseMotion-%03d.png"),CruiseShots);
-                    FScreenshotRequest::RequestScreenshot(Shot,false,false,false);
+                    if(!RequestCruiseCapture(Shot))return End(false,TEXT("capture request refused"));
                     UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE_FRAME frame=%d seconds=%.3f range_cm=%.2f pitch=%.2f"),CruiseShots,T-AirStart,Dist,Pitch);
                     ++CruiseShots;LastCruiseShot=T;
                 }
@@ -432,6 +470,7 @@ struct FPracticeFlightProbe
             return true;
         }
         if(Stage==24){
+            if(!CaptureIdle()){if(T-CruiseStart>8.)return End(false,TEXT("capture writer did not finish"));return true;}
             if(Practice->VisualFraction()==0.&&Practice->OpenFraction()==0.&&Practice->FieldReadout().LiftN==0.){
                 if(!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/TEXT("KestrelNativeCruise.png"))))return End(false,TEXT("cruise screenshot missing"));
                 if(!FMath::IsNearlyEqual(M->AirControl,NormalAirControl)||!FMath::IsNearlyEqual(M->BrakingDecelerationFalling,NormalFallBrake)||!FMath::IsNearlyEqual(M->FallingLateralFriction,NormalFallFriction))
@@ -454,7 +493,7 @@ struct FPracticeFlightProbe
         }
         return true;
     }
-    bool End(bool Pass,const TCHAR* Reason){if(Practice.IsValid())Practice->Stop();UE_LOG(LogTemp,Display,TEXT("KESTREL_NATIVE_PROBE %s %s max_lift=%.2f"),Pass?TEXT("PASS"):TEXT("FAIL"),Reason,MaxLift);FPlatformMisc::RequestExitWithStatus(false,Pass?0:1);return false;}
+    bool End(bool Pass,const TCHAR* Reason){if(CruiseCaptureHandle.IsValid()){UGameViewportClient::OnScreenshotCaptured().Remove(CruiseCaptureHandle);CruiseCaptureHandle.Reset();}if(CruiseCaptureWrite.IsValid())CruiseCaptureWrite.Wait();if(Practice.IsValid())Practice->Stop();UE_LOG(LogTemp,Display,TEXT("KESTREL_NATIVE_PROBE %s %s max_lift=%.2f"),Pass?TEXT("PASS"):TEXT("FAIL"),Reason,MaxLift);FPlatformMisc::RequestExitWithStatus(false,Pass?0:1);return false;}
     bool PressThroughViewport(FKey Key,bool ReleaseImmediately=true)
     {
         if(!PC.IsValid()||!PC->GetGameInstance()||!PC->GetLocalPlayer())return false;
@@ -487,7 +526,7 @@ struct FPracticeFlightProbe
     }
     bool Tick(float){
         TArray<FString> Leases;IFileManager::Get().FindFiles(Leases,*(Root/TEXT("lease-*")),true,false);
-        if(!Leases.IsEmpty()||IFileManager::Get().FileExists(*Signal)){UE_LOG(LogTemp,Display,TEXT("GENESIS_SMOKE YIELD player launch"));FPlatformMisc::RequestExitWithStatus(false,75);return false;}
+        if(!Leases.IsEmpty()||IFileManager::Get().FileExists(*Signal)){if(CruiseCaptureHandle.IsValid()){UGameViewportClient::OnScreenshotCaptured().Remove(CruiseCaptureHandle);CruiseCaptureHandle.Reset();}if(CruiseCaptureWrite.IsValid())CruiseCaptureWrite.Wait();UE_LOG(LogTemp,Display,TEXT("GENESIS_SMOKE YIELD player launch"));FPlatformMisc::RequestExitWithStatus(false,75);return false;}
         const double Now=FPlatformTime::Seconds();if(Now-Start>75.)return End(false,TEXT("timeout"));
         if(!PC.IsValid()||!HUD.IsValid())return End(false,TEXT("controller missing"));
         auto* C=PC->GetCharacter();if(!C||!C->GetWorld()||!C->GetCharacterMovement())return true;
