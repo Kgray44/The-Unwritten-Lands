@@ -23,7 +23,14 @@ def route(palette):
     actions.extend((f"{1000+len(species)*360}:Genesis.BookRoute LanternOpen",f"{1020+len(species)*360}:Genesis.BookRoute LanternReturn",f"{1040+len(species)*360}:Genesis.BookRoute LanternLeave"))
     return ",".join(actions)
 
-def inspect(log,palette):
+def visual_bounds(text,source_rows,*,required=False):
+    rows=re.findall(r"LANTERN_WIND_VISUAL_BOUNDS asset=(\S+) blocked=(\d+) checks=(\d+) occluders=(\d+)",text)
+    if not rows and not required:return []
+    assert len(rows)==len(source_rows),"Missing actual source visual-bounds sightline receipts"
+    assert all(r[0]==source[0] and 0<=int(r[1])<=5 and r[2]=="5" and int(r[3])>0 for r,source in zip(rows,source_rows)),"Invalid native visual-bounds source roster"
+    return [{"asset":r[0],"blocked":int(r[1]),"checked":int(r[2]),"actual_occluders":int(r[3])} for r in rows]
+
+def inspect(log,palette,*,require_visual_bounds=False):
     expected=names(palette);text=Path(log).read_text(errors="replace")
     bad=re.search(r"LANTERN_ROUTE command=\S+ ok=0|Fatal error|Ensure condition failed",text)
     assert not bad, f"Native route rejected: {bad.group(0) if bad else None}"
@@ -54,4 +61,4 @@ def inspect(log,palette):
         for j in range(2,6):
             assert all(abs(a-b)<.10 for a,b in zip(numbers(calm[j]),numbers(breeze[j]))), f"{row[0]}: projected {j} band drift {calm[j]} vs {breeze[j]}"
     assert "LANTERN_ROUTE command=LanternLeave ok=1" in text, "Native return to Windward not proven"
-    return {"source_species":rows,"weather_readbacks":wind,"projections":project,"caution":"Actual native placement and wind readbacks; separate raw rendered frame review required."}
+    return {"source_species":rows,"weather_readbacks":wind,"projections":project,"visual_bounds":visual_bounds(text,rows,required=require_visual_bounds),"caution":"Actual native placement and wind readbacks; separate raw rendered frame review required."}

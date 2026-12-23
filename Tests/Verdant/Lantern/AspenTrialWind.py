@@ -6,6 +6,7 @@ launched with -LanternAspenTrial under the normal worker lease.
 """
 from pathlib import Path
 import re
+from WindSpecies import visual_bounds
 
 def names():
     return [f"Tree_{species}_01_{variant}" for species in ("European_Aspen","Norway_Spruce") for variant in "ABCD"]
@@ -22,7 +23,7 @@ def route():
     cmds.extend((f"{n}:Genesis.BookRoute LanternOpen",f"{n+20}:Genesis.BookRoute LanternReturn",f"{n+40}:Genesis.BookRoute LanternLeave"))
     return ",".join(cmds)
 
-def inspect(log):
+def inspect(log,*,require_visual_bounds=True):
     text=Path(log).read_text(encoding="utf8",errors="replace")
     assert "LANTERN_ASPEN_TRIAL explicit=1 native_meshes=4" in text,"Actual trial source flag/asset admission missing"
     assert not re.search(r"LANTERN_ROUTE command=\S+ ok=0|Fatal error|Ensure condition failed|LANDSCAPE stock fallback|WILDWOOD_REGROWTH fallback",text),"Actual native trial revealed failure"
@@ -44,4 +45,4 @@ def inspect(log):
         assert abs(float(a[8])-float(b[8]))<.01
         assert visible[i][0]=="1" and visible[i][3]=="3" and int(restored[i][0])==int(visible[i][2]) and restored[i][1]=="0"
     assert "LANTERN_ROUTE command=LanternLeave ok=1" in text
-    return {"source_species":rows,"weather_readbacks":wind,"projections":project,"publication_authority":False,"caution":"Actual native specimen/source receipts; real rendered differential motion and art review still mandatory."}
+    return {"source_species":rows,"weather_readbacks":wind,"projections":project,"visual_bounds":visual_bounds(text,rows,required=require_visual_bounds),"publication_authority":False,"caution":"Actual native specimen/source receipts; real rendered differential motion and art review still mandatory."}

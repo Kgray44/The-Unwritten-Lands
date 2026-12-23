@@ -1,7 +1,7 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
-from WindSpecies import names,route,inspect
+from WindSpecies import names,route,inspect,visual_bounds
 PALETTE=Path(__file__).resolve().parents[3]/"Tools/Verdant/Lantern/Palette.json"
 class WindSpeciesRoute(unittest.TestCase):
     def test_all_actual_source_variants_have_distinct_six_frame_windows(self):
@@ -32,6 +32,12 @@ class WindSpeciesRoute(unittest.TestCase):
             with self.assertRaisesRegex(AssertionError,"private camera visibility/restore invalid"):inspect(p,PALETTE)
             p.write_text(text.replace("camera=1,2,3,4,5 fov=90.0","camera=1,2,3,4,6 fov=90.0",1))
             with self.assertRaisesRegex(AssertionError,"camera position drift"):inspect(p,PALETTE)
+    def test_actual_visual_occluder_roster_must_be_explicit(self):
+        r=[("/Game/A",),("/Game/B",)]
+        log="LANTERN_WIND_VISUAL_BOUNDS asset=/Game/A blocked=0 checks=5 occluders=12\nLANTERN_WIND_VISUAL_BOUNDS asset=/Game/B blocked=2 checks=5 occluders=12"
+        self.assertEqual([x["blocked"] for x in visual_bounds(log,r,required=True)],[0,2])
+        with self.assertRaises(AssertionError):visual_bounds(log.replace("checks=5","checks=4"),r,required=True)
+        with self.assertRaises(AssertionError):visual_bounds("",r,required=True)
     def test_missing_source_species_not_pass(self):
         with TemporaryDirectory() as d:
             p=Path(d)/"log";p.write_text("LANTERN_ROUTE command=LanternLeave ok=1")
