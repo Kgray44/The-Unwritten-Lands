@@ -4,7 +4,7 @@ The output is local evidence for choosing direction units and true masked
 branch/crown deformation without replacing real source geometry.
 """
 from pathlib import Path
-import hashlib,json,unreal as u
+import hashlib,json,os,unreal as u
 
 root=Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())).resolve()
 assert root.drive.upper()=="D:" and root.name=="Wildwood-Lantern-Hollow"
@@ -13,7 +13,7 @@ manifest=json.loads((root/"Tools/Verdant/Lantern/Palette.json").read_text())
 lib=u.MaterialEditingLibrary
 prefix="/Game/MSPresets/MS_Foliage_Material/"
 paths=[prefix+"MaterialFunctions/Foliage/"+x for x in ("MF_SimpleWind","MF_WindGust","MF_GenerateBranchMask","MF_AdvancedWind","MF_AdvancedWind_Level")]+[prefix+"MasterMaterials/MA_Foliage"]
-source_root=Path(r"C:\Users\kkids\Documents\ChatGPT\The Unwritten Lands\Reach")
+source_root=Path(os.environ.get("UNWRITTEN_LANTERN_REFERENCE",str(Path.home()/"Documents/ChatGPT/The Unwritten Lands/Reach"))).resolve()
 def path(o):return o.get_path_name().split(".")[0] if o else None
 def sha(p):
     with p.open("rb") as f:return hashlib.file_digest(f,"sha256").hexdigest()
