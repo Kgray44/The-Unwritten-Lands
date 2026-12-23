@@ -87,6 +87,26 @@ class MatrixTest(unittest.TestCase):
             proof=engine.load(root/"004-editor-flight-gate.json")
             self.assertEqual(proof["status"],"fail")
             self.assertEqual(len(proof["results"]),len(E.PLAN))
+    def test_calm_collision_can_retry_but_no_route_cannot(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=pathlib.Path(temp)
+            engine=SimpleNamespace(ROOT=root,LOG=root,SRC=root,player_window=Mock(),preflight=Mock(),
+                matches_build=lambda data,job:"GENESIS_BUILD Build 4 revision=aaaaaaaa" in data,
+                write=lambda path,data:path.write_text(json.dumps(data)),load=lambda path:json.loads(path.read_text()))
+            job=dict(id=4,sha="a"*40)
+            native=root/"native.log"; alt=root/"alt-editor-alt1.log"
+            base="GENESIS_BUILD Build 4 revision=aaaaaaaa\nLogExit: Exiting.\nKESTREL_NATIVE_PROBE FAIL witness"
+            native.write_text(base+"\nKESTREL_FLARE selected_route ordinal=0 calm=1 alternatives=3\nKESTREL_FLARE input S\nKESTREL_WING_CONTACT sweep panel=2 actor=Island_0 component=HierarchicalInstancedStaticMeshComponent_42\nKESTREL_FOLD proposal=1 pose_clear=0")
+            alt.write_text(base)
+            modes=[]
+            def phase(*args,**kwargs):
+                modes.append(args[3])
+                return dict(name=args[2],status="fail",runtime="editor_game",exit=1,log=str(alt if "Alt" in args[3] else native),token=args[4])
+            with patch.object(E,"editor_identity",return_value=(root/"x.uproject",{"hash":"x"})),patch.object(E,"verify_active"),patch.object(E.Q,"phase",side_effect=phase),patch.object(E.Q,"retryable_flare_route",return_value=True):
+                self.assertFalse(E.qualify(job,engine))
+            self.assertIn("-GenesisKestrelProbe=FlareCalm",modes)
+            self.assertIn("-GenesisKestrelProbe=FlareAlt1",modes)
+            self.assertNotIn("-GenesisKestrelProbe=FlareAlt2",modes)
     def test_editor_exit_one_is_a_genuine_probe_failure(self):
         native="KESTREL_NATIVE_PROBE FAIL witness\nLogExit: Exiting."
         self.assertTrue(E.genuine_native_failure(native,1,True))

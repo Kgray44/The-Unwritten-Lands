@@ -173,7 +173,7 @@ def qualify(job,engine):
                 engine.player_window();engine.preflight();verify_active(job,engine)
                 continue
             break
-        if mode=="Flare":
+        if mode=="FlareCalm":
             for ordinal in (1,2):
                 if result.get("status")!="fail" or not result.get("log"):break
                 data=Path(result["log"]).read_text(errors="replace")
