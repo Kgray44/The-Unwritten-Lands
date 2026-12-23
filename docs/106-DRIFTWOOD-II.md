@@ -76,3 +76,9 @@ All identifiers below extend the original DW series. They do not replace DW01–
 Retain the dugout and sailing canoe. Add a utility rowboat, lively training dinghy and simple catboat where their handling opens a different kind of trip. A lightweight catamaran needs separate immersed hulls and asymmetric hull lift. A pocket cruiser earns its berth through shelter and longer trips. A coastal sloop and cargo ketch bring ballast, draft and carrying tradeoffs. Each requires its own measured mass model, handling envelope and recovery.
 
 A future boatyard can expose station shapes, beam, displacement, centerboard, ballast, mast step and rig. Preview trim, flotation, deck clearance, centers and estimated balance on a parchment drawing. Launch a reversible trial, compare it with the stock craft and let the builder refine it. No vessel editor, open ocean, procedural archipelago or industrial supply chain is required to ship the first crossing.
+
+## The first gust offshore
+
+Include a sheltered departure, an exposed headland and a moving gust in the first voyage. Compare mast and deck against a shore vane. Identify differences caused by boat motion, sampling height and shelter before tuning sail force.
+
+[Living Air · world responses](Weatherglass/Living-Air/Consumers.md)

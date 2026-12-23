@@ -2,6 +2,10 @@
 
 [How the systems work together](SYSTEMS.md) · [World Rules](World-Rules/README.md) · [Shared playtests](SHARED-PLAYTESTS.md) · [Progress and evidence](PROJECTS.md)
 
+## Weatherglass · Living Air · 23 December 2026
+
+Design registration only. [Living Air](Weatherglass/Living-Air/README.md) owns local air through the existing environmental authority. Pin a horizontal baseline and migrate the first physical reader through [the versioned sample](Weatherglass/Living-Air/Sample.md). Require one matched ridge reversal, unavailable-layer recovery and a shadow comparison before retiring duplicate gust or shelter logic. [LA01–10](Weatherglass/Living-Air/Qualification.md) record separate evidence per consumer. No change to file assignments, live build or release ownership.
+
 ## Wildwood scale comparison · owner direction, 21 December
 
 Keep [177](STATUS.md#windows-177) as the reference for the next [Verdant return](79-FOREST-INTEGRATION.md#from-experiment-to-playable-forest). First determine which models are actually present. Compare taller dominant trees over retained younger layers, then check daylight independently. Record the first failed view, affected physical IDs, rollback and exact ordinary route. This entry tracks the assignment only. The release record below remains unchanged.

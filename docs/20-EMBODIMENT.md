@@ -198,3 +198,9 @@ Both purchases are planned. No ownership, installation, import, compatibility or
 5. Compare full, reduced and distant poses under the same route and recorded settings. Preserve authoritative progress when mesh evaluation is throttled or hidden. Record game-thread time, frame tails, memory, GPU cost and correction counts without simultaneous video encoding. Review separate real-time footage for jitter, blur, foot slide, contact and emotional tone.
 
 Promotion requires the [shared playtests](Embodiment/Shared-Playtests.md) relevant to that increment. Retain the prior catalogue and feature-level fallbacks. Core alone admits shared changes and publishes packages.
+
+## Moving through a gust
+
+Compare walking, crouching, deployment and a sheltered landing in one event. Resolve apparent air in the attachment frame once for hair and cloth. Keep camera choice, loose straps and animated bones out of accepted aircraft forces.
+
+[Living Air · world responses](Weatherglass/Living-Air/Consumers.md)

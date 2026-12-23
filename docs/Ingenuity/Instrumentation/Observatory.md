@@ -62,3 +62,9 @@ A warning from the coast can reach the receiver while the boat is in sunshine. C
 | G · The storm that missed | Record a likely storm that tracks away. Compare local and upstream forecasts. | Original issue retained, actual outcome scored, no weather manipulation or retroactive edits. |
 
 For each return give exact revision, map, controls, wiring or assembly, expected and observed traces, evidence class, performance, failure cases and remaining gaps. Separate portable tests from ordinary packaged play and owner acceptance. Reuse the [storm walk](../../Weatherglass/Approaching-Storm.md) for joint trials.
+
+## LA06 · From tower to wing
+
+Time a gust past a crown, tower and sail while a pilot crosses above. Disconnect the tower halfway through. Preserve capture history, show loss of signal at the receiver and confirm local machinery follows its fail-safe policy. No change to physical wind follows from losing a radio.
+
+[Living Air · field tests](../../Weatherglass/Living-Air/Qualification.md)

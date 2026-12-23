@@ -100,3 +100,9 @@ Use the shared settings panel for personal units, inspection depth and accessibi
 | EQ08 | Diagnose the dim lamp in play, compare two designs, capture an honest evidence package and profile overhead |
 
 The [benchbook](Benchbook.md) defines expected values and failure injections. The [future showcase](Showcase.md) will explain science and development across the whole game. Neither a calculation on paper nor a future demonstration establishes a passing game test.
+
+## Atmospheric work at a moving boundary
+
+Separate air-relative dissipation and exchange with moving air. Record the net external work once in the world frame. Compare a pull-up, thermal climb and tow with matched endpoints. On a rotor compare incident flux, shaft work, heat and saturation. Mark prescribed weather as an external source and disclose unsupported overlapping extraction.
+
+[Living Air · soaring and instruments](../Weatherglass/Living-Air/Soaring.md)

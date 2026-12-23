@@ -83,3 +83,9 @@ Each row is a design target. Enable a part only when its source or a clearly lab
 ## Player experiment
 
 Install two identical thermometers together in a ventilated shield. Move one beside a sunlit metal roof. Show the divergence and recovery after shade returns. Swap instruments to separate a placement effect from calibration bias. Keep time, placement change and quality visible in the trace. Repeat with two wind meters at crown and ground height. No forced maintenance or hidden permanent penalty for experimenting.
+
+## An airborne receiver
+
+Capture the moving point and reference frame. Provide a climb indication with a dead band, mute and visual alternative. Compare energy-compensated climb with a pull-up and a drifting core. Mark estimates and suppress them outside calibration. Ambient vertical flow is a separate quantity from aircraft climb.
+
+[Living Air · soaring and instruments](../../Weatherglass/Living-Air/Soaring.md)

@@ -49,3 +49,9 @@ Weather templates influence probabilities. A sensor reports conditions at its si
 **Creative bridge test.** Allow instant assembly and unlimited stock. Mark every free member as an external supply. Retain realistic mass, support and load limits. Drive a loaded cart over the bridge. Dismantling cannot turn a free test beam into a second claim on scarce stock.
 
 **Weekend voyage.** Keep manual navigation, assisted sail trim, dynamic storms and genuine wind loads. Turn off compulsory meals and use auto-rescue. A guest can switch to larger nautical readouts without changing the host's chart or the weather. On return verify that only the explicitly selected rules advanced during absence.
+
+## Local air settings
+
+Register ridge response, thermal activity, turbulence and shelter under the existing wind and weather controls. Keep reference weather, instrument assistance, pilot steering and cosmetic density separate. Preview the same crest and mast. Validate shared experimental changes atomically and retain personal settings on world reset.
+
+[Living Air · runtime and rules](../Weatherglass/Living-Air/Runtime.md)

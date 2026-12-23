@@ -54,3 +54,9 @@ Return to the original overlook after building the reservoir, quarry, roads and 
 Test terrain compatibility early, before depending on a surface-only assumption for new regions. Preserve current playable worlds throughout. [Breaking Ground](Field-Tests.md#breaking-ground) tests an overhang, contact, a real supply and recovery. [The Garden by the Stream](Field-Tests.md#the-garden-by-the-stream) brings the disciplines together. A complete machinery catalogue or mature erosion model can follow that outing.
 
 [World generation](../03-WORLD.md), [architecture](../07-ARCHITECTURE.md), [integration](../43-EXPANSION-INTEGRATION.md) and [productive execution](../44-PRODUCTIVE-EXECUTION.md) continue to apply. Names for future systems describe responsibilities. This design grants no branch, asset, integration or publishing authority.
+
+## Air after a terrain edit
+
+Invalidate the changed broad slope, local openings and affected downstream cells, including adjacent regions. Compare a cut through a saddle with a shallow decorative scrape. Undo and reload must restore the same exposure without a duplicate plume.
+
+[Living Air · runtime and rules](../Weatherglass/Living-Air/Runtime.md)

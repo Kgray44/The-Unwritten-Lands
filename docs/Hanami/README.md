@@ -71,3 +71,9 @@ For crafting, start with a fallen cherry branch. Use the same material definitio
 Possible later uses include cherrywood furniture, instrument bodies, paddles, bridge trim, picture frames, lanterns, wind chimes, pressed flowers, dyes and arrangements. Suitable varieties can supply fruit or planting stock. Pollination, honey and wax depend on the relevant living systems. A planted sapling should eventually become a recognizable tree beside the player's home.
 
 Use [the field tests](Field-Tests.md) to distinguish a beautiful study, a walkable route, a persistent settlement and a version that has actually shipped.
+
+## Petals in a lee pocket
+
+Follow a single release through a sunlit edge and behind a wall. Allow lift, drift and quiet settlement with wetness and particle limits. Empty branches and a hidden particle layer cannot steer the air or reveal an invisible thermal.
+
+[Living Air · local flow](../Weatherglass/Living-Air/Flow.md)

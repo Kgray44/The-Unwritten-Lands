@@ -124,3 +124,9 @@ Record the smallest repeatable improvement and make it playable independently. M
 ## Preserve the ceiling in motion and at distance
 
 Measure rendered occupancy through LOD transitions, approaching and receding. Check cutout mips, branch width, silhouette-preserving simplification, bounded wind displacement, HISM cluster visibility, shadow caster distance, streaming, impostor coverage and any applicable Nanite or ray representation. Check the shadow of a tree just outside the view. Scale leaf detail, animation update cost, material complexity and distant representation before opening holes in the roof. Keep nearby solid wood, anchor positions, hydrology, habitat and co-op state independent of the observer.
+
+## A quiet floor under moving crowns
+
+Retain physical vertical structure independently of crown rendering and shadow quality. Measure above the crowns, beneath the same trees and at a gap at one instant. A bright patch from display adaptation cannot create a convective source.
+
+[Living Air · local flow](Weatherglass/Living-Air/Flow.md)

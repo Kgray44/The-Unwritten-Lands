@@ -48,3 +48,9 @@ Capture an uninterrupted 30–60 seconds from an ordinary stationary camera for 
 - Bound elapsed-time catch-up after a hitch, pause, travel or loading screen. Drop stale work. Do not replay missed bursts. Fade on cull where useful, reset on world replacement and release resources on teardown. Protect first-person sightlines, camera focus, photo framing and reduced-motion preferences.
 - Compare identical conditions with the changed effect disabled. Record visual motion, overdraw, frame and GPU tails, resident memory, wind correlation and teardown. Test two views, rapid turns, return, invalid parent, exhausted pool, interrupted load and long idle. Preserve silence or still air as a valid result.
 - Hand off source and effect dependencies, exact Core hook, capture and timing references, unresolved clipping or repeated trajectories, fallback and rollback. Label a source-only study separately from a visible packaged effect.
+
+## A gust crossing a gap
+
+Advect seeds and leaves with the local vector, drag and settling. Read a shared gust phase at the crown, gap and understory. Keep fine visual flutter separate. Fewer sprites must leave physical shelter, airspeed and machinery unchanged.
+
+[Living Air · world responses](Weatherglass/Living-Air/Consumers.md)

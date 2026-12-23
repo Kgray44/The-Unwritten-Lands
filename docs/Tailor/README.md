@@ -59,3 +59,9 @@ Kestrel consumes rated wing covering, tension, seams and reinforcement. Check de
 | TL06 | Use the same stock for shelter, furniture and rated equipment. Test older profiles, missing materials, guest permissions and reduced cloth quality |
 
 Capture movement from both views, including wind, seats, tool use and folds. Record geometry, costs, actual equipment behavior and visual judgment separately. Fitting success on a stationary mannequin is only the beginning.
+
+## One wind, different textiles
+
+Sample local relative flow before applying cloth mass, permeability and tension. Compare two cosmetic prints at fixed weave, then change the weave. Keep sail and wing force with the craft and wearable deformation with the garment.
+
+[Living Air · world responses](../Weatherglass/Living-Air/Consumers.md)
