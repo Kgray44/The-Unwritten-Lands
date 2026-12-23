@@ -55,3 +55,21 @@ float2 direction=Direction.xy*rsqrt(max(0.00000001,dot(Direction.xy,Direction.xy
 float3 fine=float3(flex*direction.x-normal*direction.y,flex*direction.y+normal*direction.x,height*0.0005*flutter*cos(phase));
 return WindRatio>0.0 ? bend*AuthorWPO+fine : float3(0,0,0);
 """.strip()
+
+def validate_graph_plan(audit,plan):
+    """Exact native node/edge plan; no fuzzy class/name matching on write."""
+    simple=next(g for g in audit["graphs"] if g["package"].endswith("/MF_SimpleWind"))
+    assert simple["runtime_sha256"]==simple["source_sha256"]==plan["simple_sha256"]
+    nodes={n["node"]:n for n in simple["nodes"]}
+    for key in ("output","branch","direction","strength"):
+        selector=plan[key]
+        assert selector["node"] in nodes
+        assert nodes[selector["node"]]["class"]==selector["class"],key
+    output=nodes[plan["output"]["node"]]
+    assert output["class"]=="MaterialExpressionFunctionOutput"
+    assert any(p==plan["output"]["input"] and src==plan["output"]["source"] and out==plan["output"]["source_pin"] for p,src,out in output["inputs"])
+    assert plan["branch"]["class"] in ("MaterialExpressionVertexColor","MaterialExpressionComponentMask","MaterialExpressionMultiply","MaterialExpressionSaturate","MaterialExpressionReroute")
+    assert plan["strength"]["class"]=="MaterialExpressionCollectionParameter"
+    assert plan["direction_units"] in ("turns","radians","degrees")
+    assert 0.<float(plan["author_strength_default"])<100.
+    return True
