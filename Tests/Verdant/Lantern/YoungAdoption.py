@@ -10,14 +10,15 @@ def inspect(log):
     assert "LANDSCAPE stock fallback" not in log,"Native landscape final readiness failed"
     adopted=re.findall(ADOPT,log);done=re.findall(DONE,log)
     canonical=Counter()
-    for code,count in re.findall(CANON,log):canonical[int(code)]+=int(count)
+    for code,count in re.findall(CANON,log):canonical[(int(code),int(count))]+=1
     assert adopted and len(done)==1,"Missing native hidden-carrier counterpart/final readiness receipt"
-    assert len({r[0] for r in adopted})==len(adopted),"Duplicate native young role admission"
-    rows={}
+    assert len({(r[0],r[4].lower()) for r in adopted})==len(adopted),"Duplicate native young group identity"
+    rows=[]
     for code,carrier,source,count,roots in adopted:
         code,count=int(code),int(count)
         assert carrier.startswith("/Game/UnwrittenLands/") and (source.startswith("/Game/BlackAlder/") or source.startswith(SPRUCE)),f"Unexpected source/stock young counterpart {code}"
-        assert carrier!=source and count>0 and int(roots,16)!=0 and canonical[code]==count,f"Native carrier role/count/identity mismatch {code}"
-        rows[code]={"carrier":carrier,"source":source,"count":count,"roots":roots.lower()}
-    assert int(done[0][1])==len(rows) and int(done[0][2])==sum(r["count"] for r in rows.values()),"Native young final readiness summary mismatch"
-    return rows
+        assert carrier!=source and count>0 and int(roots,16)!=0 and canonical[(code,count)]>0,f"Native carrier role/count/identity mismatch {code}"
+        canonical[(code,count)]-=1
+        rows.append({"code":code,"carrier":carrier,"source":source,"count":count,"roots":roots.lower()})
+    assert int(done[0][1])==len(rows) and int(done[0][2])==sum(r["count"] for r in rows),"Native young final readiness summary mismatch"
+    return sorted(rows,key=lambda r:(r["code"],r["roots"]))
