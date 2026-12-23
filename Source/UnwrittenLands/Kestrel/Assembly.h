@@ -58,11 +58,15 @@ inline Derived Derive(const Assembly& A)
 enum class Archetype:std::uint8_t{Sparrow,Albatross,Peregrine};
 inline Assembly Example(Archetype T)
 {
-    double Span=7.2,Area=11.5,SparKg=3,Strength=2200,Root=2300,Eff=.72,Open=1.05;
+    double Span=7.6,Area=13.5,SparKg=3,Strength=2200,Root=2300,Eff=.72,Open=1.05;
     if(T==Archetype::Albatross){Span=10;Area=14.5;SparKg=4.4;Strength=2600;Root=4000;Eff=.82;Open=1.35;}
     if(T==Archetype::Peregrine){Span=8;Area=10;SparKg=5;Strength=4200;Root=5000;Eff=.74;Open=1.25;}
     Assembly A;A.World=1;A.Id=100+static_cast<unsigned>(T);A.Revision=1;A.PilotKg=76;A.PayloadKg=3;
     A.PilotM={0,0,-.75};A.PayloadM={-.25,0,-.55};A.Efficiency=Eff;A.OpenSeconds=Open;A.Curve=StockRig().Curve;
+    // Sparrow: actual larger sail/chord and a cambered cloth profile for
+    // lower wing loading and attached-flow low-speed lift. Other rigs retain
+    // their original profiles; the geometry consumes the same cloth area.
+    if(T==Archetype::Sparrow){A.Curve.Points[4]={.20,1.26,.058};A.Curve.Points[5]={.26,1.53,.084};A.Curve.Points[6]={.45,.86,.25};}
     A.Parts={{{1,PartRole::LeftSpar,SparKg,Span/2,0,Strength,Root,{0,-Span/4,0},{SparKg*Span*Span/48,0,SparKg*Span*Span/48}},
              {2,PartRole::RightSpar,SparKg,Span/2,0,Strength,Root,{0,Span/4,0},{SparKg*Span*Span/48,0,SparKg*Span*Span/48}},
              {3,PartRole::Cloth,.34*Area,Span,Area,Strength,Root,{.1,0,0},{Area*Span*Span*.34/12,0,Area*Span*Span*.34/12}},

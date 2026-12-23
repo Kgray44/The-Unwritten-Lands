@@ -101,6 +101,16 @@ class GateProof(unittest.TestCase):
             with patch.object(Q,"phase",return_value={"name":"KestrelFlight","status":"fail"}) as native:
                 Q.run_phase(JOB,engine,"KestrelFlight","Kestrel","arg","token","c",root/"Tests"/"WayfinderTest-Kestrel-42-c",True,lambda r:None)
                 native.assert_called_once()
+    def test_stall_witness_uses_distinct_real_released_inputs(self):
+        log="LIVING_STALL_WITNESS turn=1 release=1 bank_release=1 after_s=5.2 zero_s=0.05 alpha_max=24.2 bank_max=22.5 recovery_s=3.5 vertical_air=0.7 range_m=69.2\nLIVING_STALL_RECOVERY PASS"
+        m=Q.stall_witness(log,True)
+        self.assertIsNotNone(m)
+        self.assertTrue(Q.valid_stall_receipt({"stall_witness":m},True))
+        self.assertIsNone(Q.stall_witness(log,False))
+        for old,new in (("release=1","release=0"),("bank_max=22.5","bank_max=1.0"),("zero_s=0.05","zero_s=0.8"),("vertical_air=0.7","vertical_air=0.0")):
+            self.assertIsNone(Q.stall_witness(log.replace(old,new),True))
+        self.assertEqual(len(Q.plans_for({**JOB,"stall_witness_gate":True})),len(Q.PLANS)+2)
+        self.assertFalse(Q.proof_passed({**JOB,"stall_witness_gate":True},receipt()))
     def test_canonical_package_checks_before_latest_publish(self):
         from pathlib import Path
         s=Path(__file__).with_name("Package.py").read_text(encoding="utf8")

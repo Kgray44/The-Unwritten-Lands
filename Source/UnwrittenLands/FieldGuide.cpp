@@ -168,12 +168,34 @@ void AWaymarkHUD::DrawHUD()
             FString::Printf(TEXT("Climb %+.1f m/s  |  Energy %+.1f  |  Air %s"),Flight.SmoothedClimbMs,Flight.EnergyClimbMs,
                 Flight.AirVerticalAvailable?*FString::Printf(TEXT("%+.1f m/s (model)"),Flight.LocalAirVerticalMs):TEXT("unavailable")):TEXT("Variometer settling")):TEXT("");
         const float DX=FMath::Max(300.f,FMath::Max(Width(Vario,12),FMath::Max3(Width(State,13,true),Width(Cue,12),Width(Values,12)))+54.f);
-        const float DY=Values.IsEmpty()?70.f:Vario.IsEmpty()?95.f:119.f;
+        const float BaseDY=Values.IsEmpty()?70.f:Vario.IsEmpty()?95.f:119.f;
+        const bool StallShown=Flight.Mode==ReadoutMode::Flying&&Flight.Stall.Valid;
+        const float DY=BaseDY+(StallShown?37.f:0.f);
         X=(W-DX*S)*.5f;Y=H-(DY+28)*S;
         Frame(DX,DY);Text(State,26,12,13,Gold,true);
         Text(Cue,26,36,12,Ink);
         if(!Values.IsEmpty())Text(Values,26,61,12,Mist);
         if(!Vario.IsEmpty())Text(Vario,26,85,12,Ink);
+        if(StallShown){
+            const float Risk=FMath::Clamp(float(Flight.Stall.Risk),0.f,1.f);
+            const auto Green=FLinearColor::FromSRGBColor(FColor(94,204,130));
+            const auto Amber=FLinearColor::FromSRGBColor(FColor(240,191,78));
+            const auto Red=FLinearColor::FromSRGBColor(FColor(238,84,79));
+            const auto Status=Flight.Stall.Stalled?Red:Risk>.67f?Amber:Green;
+            const FString Label=Flight.Stall.Stalled?TEXT("STALL"):Risk>.67f?TEXT("LOW LIFT RESERVE"):TEXT("STALL MARGIN");
+            Text(Label,26,BaseDY-1,10,Status,true);
+            const FString Limit=FString::Printf(TEXT("Limit %.1f m/s"),Flight.Stall.LimitMs);
+            Text(Limit,DX-26-Width(Limit,10),BaseDY-1,10,Mist);
+            const float BarW=DX-52.f,BarY=BaseDY+15;
+            for(int32 I=0;I<48;++I){
+                const float T=float(I)/47.f;
+                const auto C=T<.62f?FMath::Lerp(Green,Amber,T/.62f):FMath::Lerp(Amber,Red,(T-.62f)/.38f);
+                Box(26+BarW*float(I)/48.f,BarY,BarW/48.f+.2f,6,C,.9f);
+            }
+            const float Marker=26+Risk*BarW;
+            Box(Marker-2,BarY-3,4,12,Status);
+            Box(Marker-1,BarY-2,2,10,Ink);
+        }
         return;
     }
     if (Intro)

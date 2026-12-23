@@ -38,6 +38,8 @@ public:
     double OpenFraction() const { return State.Equipment.Open; }
     double VisualFraction() const { return VisualOpen; }
     double LastLiftNewtons() const { return LastLift; }
+    double AlphaDegrees() const {return LastAlphaDegrees;}
+    double StallRecoverySeconds() const {return State.RecoveryRemaining;}
     Kestrel::Readout FieldReadout() const;
     void Stop();
     // Release before ExplorerPresence saves its ordinary ground response.
@@ -88,7 +90,8 @@ private:
     double CueWait=0.,CueLeft=0.;
     Kestrel::Mechanical::VisualLoad VisualLoad{};
     double VisualOpen=0,LastVisualAt=-1,LastHarnessAt=-1,LastRenderedOpen=-1,LastHarnessOpen=-1;
-    double LastPressure=0,LastLift=0,LastSpeed=0,VisualWetness=0;
+    double LastPressure=0,LastLift=0,LastSpeed=0,LastAlphaDegrees=0,LastDensity=1.2,VisualWetness=0;
+    bool LastStalled=false;
     FVector PreviousWind=FVector::ZeroVector,LastRearAnchor=FVector::ZeroVector;
     Kestrel::MovementState State{};
     Kestrel::Rig Rig{};

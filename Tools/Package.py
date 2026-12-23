@@ -446,6 +446,8 @@ def enqueue(summary, level, limitations, *, checkpoint=None):
             job["controls"] += " Solo F3 equips or stows Sparrow glider on foot (also G > Field actions); press F4 (default; Settings > Keybinds > Glider) or LMB to arm before jumping, deploy or fold; W/S articulate flaps, hold S near ground to flare, A/D bank. Settings > Glider mouse steering optionally follows mouse yaw/pitch; look up to flare. Material history workshop: inspect an individual twig and weave a basket with exact lineage. Practice only, no persistent inventory/save changes."
         if D_ONLY and sp.run(["git","cat-file","-e",revision+":Tools/PracticeQualification.py"]).returncode==0:
             job["practice_gate"]=True
+            if sp.run(["git","cat-file","-e",revision+":Tests/Kestrel/StallRecovery.cpp"]).returncode==0:
+                job["stall_witness_gate"]=True
             if os.environ.get("UNWRITTEN_LIVING_AIR_DIAGNOSTICS")=="1" and sp.run(["git","cat-file","-e",revision+":Tools/LivingAirQualification.py"]).returncode==0:
                 job["living_air_diagnostics"]=True
                 selected=os.environ.get("UNWRITTEN_LIVING_AIR_DIAGNOSTIC_MODES","")

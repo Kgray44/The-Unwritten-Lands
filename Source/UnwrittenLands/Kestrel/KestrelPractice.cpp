@@ -103,6 +103,7 @@ Kestrel::Readout UKestrelPractice::FieldReadout() const
     R.Flaring=SurfaceControl.Flaring&&R.Mode==Kestrel::ReadoutMode::Flying;
     R.FlareReady=R.Mode==Kestrel::ReadoutMode::Flying&&Kestrel::FlareApproachReady(LastHeightM,LastSpeed,LastClosingMs);
     R.FlapDegrees=LastFlapDegrees;
+    if(R.Mode==Kestrel::ReadoutMode::Flying)R.Stall=Kestrel::StallMargin(Rig,LastSpeed,LastDensity,State.Wing.Bank,LastAlphaDegrees*Kestrel::Pi/180.,LastStalled);
     R.VarioValid=LastVario.Valid;R.AirVerticalAvailable=LastAirVerticalAvailable;R.SmoothedClimbMs=LastVario.ClimbMs;R.EnergyClimbMs=LastVario.EnergyMs;R.LocalAirVerticalMs=LastAirVerticalMs;R.ThermalId=LastThermalId;R.ThermalContributionMs=LastThermalContributionMs;R.ThermalCenterM=LastThermalCenterM;R.ThermalRadiusM=LastThermalRadiusM;
     return R;
 }
@@ -218,7 +219,7 @@ bool UKestrelPractice::ToggleWing()
     LaunchIntent.Cancel();
     if(State.Equipment.Mode==Kestrel::Phase::Folded){
         const auto Speed=Movement->Velocity;const double Heading=Speed.Size2D()>100.?Speed.Rotation().Yaw:Walker->GetActorRotation().Yaw;
-        State.Wing={Kestrel::Wrap(FMath::DegreesToRadians(Heading)),0,0};LaunchYaw=State.Wing.Yaw;FlightAge=0.;FlightWork={};LandingContact={};
+        State.Wing={Kestrel::Wrap(FMath::DegreesToRadians(Heading)),0,0};LaunchYaw=State.Wing.Yaw;FlightAge=0.;State.RecoveryRemaining=0.;FlightWork={};LandingContact={};
     }
     const Kestrel::Access Facts{true,true,Movement->IsFalling(),Open||ClearWing(),true,PC->GrappleInHand()};
     const auto Result=Kestrel::Apply(State.Equipment,{State.Equipment.World,State.Equipment.RigId,State.Equipment.RigRevision,++Sequence,
@@ -350,7 +351,7 @@ void UKestrelPractice::UpdateVarioAudio(double Dt,int32 Strength)
 void UKestrelPractice::Fold(float Dt)
 {
     ReleaseFlightMovement();
-    LastLift=0;StopVarioAudio();Vario.Reset();LastVario={};LastAirVerticalAvailable=false;LastAirVerticalMs=0;LastThermalId=0;LastThermalContributionMs=0;LastThermalRadiusM=0;LastThermalCenterM={};SurfaceControl.Reset();BankResponse.Reset();HoldInput.Reset();VisualLoad.BankInput=0.;
+    LastLift=0;LastAlphaDegrees=0.;LastStalled=false;State.RecoveryRemaining=0.;StopVarioAudio();Vario.Reset();LastVario={};LastAirVerticalAvailable=false;LastAirVerticalMs=0;LastThermalId=0;LastThermalContributionMs=0;LastThermalRadiusM=0;LastThermalCenterM={};SurfaceControl.Reset();BankResponse.Reset();HoldInput.Reset();VisualLoad.BankInput=0.;
     VisualLoad.FlapRadians*=FMath::Exp(-8.*FMath::Max(0.f,Dt));
     if(bArmed)ShowWing(Dt);
 }
@@ -534,7 +535,7 @@ void UKestrelPractice::TickComponent(float Dt,ELevelTick Tick,FActorComponentTic
     VisualLoad.BankInput=Bank;
     Kestrel::FrameInput F{State.Equipment.World,State.Equipment.RigId,State.Equipment.RigRevision,++Frame,Atmos.Valid?Atmos.Id.WeatherRevision:1,
         State.NextSeconds,Dt,{V.X,V.Y,V.Z},{Wind.X,Wind.Y,Wind.Z},Density,Facts,
-        {Trim,Bank,1,SurfaceControl.ExtraDrag(),Kestrel::LaunchYawFollow(FlightAge),Hold.Pitch,true}};
+        {Trim,Bank,1,SurfaceControl.ExtraDrag(),Kestrel::LaunchYawFollow(FlightAge),Hold.Pitch,true,true,0.,SurfaceControl.Flaring}};
     FlightAge+=Dt;
     const auto Proposal=Kestrel::ProposeMovement(Rig,State,F);
     const bool bPoseClear=Proposal.Valid&&ClearWing(&Proposal.Next.Wing,Proposal.Next.Equipment.Open,Budget.SimulationSeconds/Budget.ForceScale);
@@ -542,7 +543,7 @@ void UKestrelPractice::TickComponent(float Dt,ELevelTick Tick,FActorComponentTic
         UE_LOG(LogTemp,Display,TEXT("KESTREL_FOLD proposal=%d pose_clear=%d"),int(Proposal.Valid),int(bPoseClear));
         State.Equipment.Mode=Kestrel::Phase::Folded;State.Equipment.Open=0;Fold(Dt);return;
     }
-    State=Proposal.Next;LastLift=Proposal.Forces.LiftN;LastSpeed=Proposal.Forces.SpeedMs;
+    State=Proposal.Next;LastLift=Proposal.Forces.LiftN;LastSpeed=Proposal.Forces.SpeedMs;LastAlphaDegrees=Proposal.Forces.AlphaRad*180./Kestrel::Pi;LastDensity=Density;LastStalled=Proposal.Forces.Stalled;
     // Commit the terminal fold atomically: do not reacquire flight orientation
     // or add a stale aerodynamic force on the first fully folded native frame.
     if(State.Equipment.Mode==Kestrel::Phase::Folded){Fold(Dt);return;}
@@ -577,5 +578,5 @@ void UKestrelPractice::TickComponent(float Dt,ELevelTick Tick,FActorComponentTic
     if(Frame%10==0&&Atmos.PrimaryThermalId)UE_LOG(LogTemp,Display,TEXT("LIVING_THERMAL id=%llu center_m=(%.3f,%.3f,%.3f) radius_m=%.2f age_s=%.2f contribution_ms=%.3f"),static_cast<unsigned long long>(Atmos.PrimaryThermalId),Atmos.PrimaryThermalCenterM.x,Atmos.PrimaryThermalCenterM.y,Atmos.PrimaryThermalCenterM.z,Atmos.PrimaryThermalRadiusM,Atmos.PrimaryThermalAgeS,Atmos.PrimaryThermalContributionMs);
     if(Frame%10==0)UE_LOG(LogTemp,Display,TEXT("LIVING_AIR frame=%llu valid=%d terrain=%d canopy=%d time=%.3f wind=(%.3f,%.3f,%.3f) ridge=%.3f thermal=%.3f wake=%.3f exposure=%.3f density=%.3f air_work_w=%.3f channel=%.3f model=%u identity=(%llu,%llu,%llu,%llu) wind_work_w=%.3f relative_work_w=%.3f"),Frame,int(Atmos.Valid),int(Atmos.TerrainAvailable),int(Atmos.CanopyAvailable),Atmos.Seconds,Wind.X,Wind.Y,Wind.Z,Atmos.RidgeMs,Atmos.ThermalMs,Atmos.WakeMs,Atmos.Exposure,Density,Work.NetW,Atmos.ChannelFactor,Atmos.ModelVersion,
         static_cast<unsigned long long>(Atmos.Id.World),static_cast<unsigned long long>(Atmos.Id.TerrainRevision),static_cast<unsigned long long>(Atmos.Id.WeatherRevision),static_cast<unsigned long long>(Atmos.Id.CanopyRevision),Work.WindW,Work.RelativeW);
-    if(Frame%10==0)UE_LOG(LogTemp,Display,TEXT("KESTREL_PRACTICE step=%llu open=%.3f speed=%.3f lift=%.3f ground=(%.2f,%.2f,%.2f) trim=%.1f spine=%.1f flap=%.1f bank=%.1f alpha=%.1f stall=%d flare=%d"),Frame,State.Equipment.Open,Proposal.Forces.SpeedMs,Proposal.Forces.LiftN,V.X*.01,V.Y*.01,V.Z*.01,WingPitchDegrees(),SpinePitchDegrees(),FlapDegrees(),WingBankDegrees(),Proposal.Forces.AlphaRad*180./Kestrel::Pi,int(Proposal.Forces.Stalled),int(SurfaceControl.Flaring));
+    if(Frame%10==0)UE_LOG(LogTemp,Display,TEXT("KESTREL_PRACTICE step=%llu open=%.3f speed=%.3f lift=%.3f ground=(%.2f,%.2f,%.2f) trim=%.1f spine=%.1f flap=%.1f bank=%.1f alpha=%.1f stall=%d flare=%d recovery_s=%.2f"),Frame,State.Equipment.Open,Proposal.Forces.SpeedMs,Proposal.Forces.LiftN,V.X*.01,V.Y*.01,V.Z*.01,WingPitchDegrees(),SpinePitchDegrees(),FlapDegrees(),WingBankDegrees(),Proposal.Forces.AlphaRad*180./Kestrel::Pi,int(Proposal.Forces.Stalled),int(SurfaceControl.Flaring),State.RecoveryRemaining);
 }

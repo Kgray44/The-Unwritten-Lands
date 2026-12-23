@@ -42,8 +42,10 @@ struct PracticeSurface
         // armed a flare. At 21 m/s this doubled lift and ballooned/stalled.
         // Freeze the already stable approach command until contact is imminent.
         if(Held&&Near&&!LandingArmed){LandingArmed=true;Approach=Command;AdaptiveApproach=SinkMs< -3.8;}
+        // Low wing loading settles more gently: a late, short-flap landing avoids dissipating lift while still above the ground.
+        const bool LateLowEnergy=R&&R->MassKg/R->AreaM2<7.5&&SinkMs> -3.8&&AirspeedMs<15.;
         if(Held&&Near&&!Spent&&AirspeedMs>8.5&&SinkMs<-.15&&
-           (HeightM<=.65||HeightM/std::max(.5,-SinkMs)<=FlareLeadSeconds(SinkMs))){
+           (HeightM<=(LateLowEnergy?.26:.65)||HeightM/std::max(.5,-SinkMs)<=(LateLowEnergy?.22:FlareLeadSeconds(SinkMs)))){
             Spent=true;FlareRemaining=std::max(.42,FlareLeadSeconds(SinkMs)+.06);if(AdaptiveApproach)RecoveryRemaining=8.;
         }
         if(!Held||!Loaded||AirspeedMs<=8.5||HeightM<=0)FlareRemaining=RecoveryRemaining=0.;
