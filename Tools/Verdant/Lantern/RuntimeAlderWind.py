@@ -87,6 +87,13 @@ inputs=[(author,outplan["source_pin"]),(local,"XYZ"),(bounds,"Min"),(bounds,"Max
 for key,(node,pin) in zip(SHADER_INPUTS,inputs):
     lib.add_custom_input(expr,key);assert lib.connect_material_expressions(node,pin,expr,key),(key,node,pin)
 assert lib.connect_material_expressions(expr,"",output,outplan["input"])
+# Verify original function graph intact except one precise authored output
+# connection. Existing debug and impostor outputs retain original wiring.
+old_topology=topo(old);new_topology=topo(new)
+original_index=next(i for i,n in enumerate(original) if n.get_name()==outplan["node"])
+assert len(new_topology)>len(old_topology)
+assert all(new_topology[i]==old_topology[i] for i in range(len(old_topology)) if i!=original_index)
+assert new_topology[original_index][0][1]==expressions(new).index(expr)
 # Native exact readback for new graph connections.
 input_names=list(lib.get_material_expression_input_names(expr));linked=list(lib.get_inputs_for_material_function_expression(new,expr))
 assert [str(x) for x in input_names]==list(SHADER_INPUTS) and linked==[x[0] for x in inputs]
@@ -99,6 +106,12 @@ calls=[node for node in copy_nodes if isinstance(node,u.MaterialExpressionMateri
 assert len(calls)==1
 assert calls[0].set_material_function(new)
 restore_topology(master,clone)
+assert master.get_editor_property("use_material_attributes")==clone.get_editor_property("use_material_attributes")
+prop=u.MaterialProperty.MP_MATERIAL_ATTRIBUTES
+original_root=lib.get_material_property_input_node(master,prop)
+copied_root=lib.get_material_property_input_node(clone,prop)
+assert original_root and copied_root and source_nodes.index(original_root)==copy_nodes.index(copied_root)
+assert lib.get_material_property_input_node_output_name(master,prop)==lib.get_material_property_input_node_output_name(clone,prop)
 errors=list(lib.recompile_material(clone));assert not errors,errors
 assert assets.save_loaded_asset(clone,False)
 
