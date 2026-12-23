@@ -8,7 +8,7 @@ from pathlib import Path
 def load(log):
     result={}
     for line in log.read_text(errors="replace").splitlines():
-        m=re.search(r"GROUND_WITNESS_(SOLE|MOVE|SETTLE|SNAP_SOUND) (.*)",line)
+        m=re.search(r"GROUND_WITNESS_(SOLE|MOVE|SETTLE|SNAP_SOUND|ROOT_RECOVER) (.*)",line)
         if m:
             fields=dict(re.findall(r"(\w+)=([^\s]+)",m[2]))
             result.setdefault(m[1].upper(),[]).append(fields)
@@ -16,7 +16,7 @@ def load(log):
 
 def f(row,name):return float(row[name])
 
-def validate(dry,wet):
+def validate(dry,wet,require_scan=False):
     # The ordinary grounded speed band excludes sprint-only qualification.
     walk=lambda r:65<=f(r,"speed")<=460 and f(r,"landing")<140
     dd=[r for r in dry.get("SOLE",[]) if walk(r) and f(r,"soil")>.1 and f(r,"depth")<=0 and f(r,"wet")<.16 and f(r,"rain")<.025]
@@ -34,24 +34,33 @@ def validate(dry,wet):
     assert any(f(r,"broken")==1 and f(r,"displacement")>0 for r in dry.get("SETTLE",[])),"fracture settle missing"
     assert any(f(r,"clip")==3 and f(r,"gain")>0 for r in dry.get("SNAP_SOUND",[])),"actual snap sound call not witnessed"
     assert not any(f(r,"broken") for r in wet.get("MOVE",[]) if f(r,"wet")>=.22 or f(r,"rain")>=.22),"soaked twig broke brittly"
+    if require_scan:
+        fern=[r for r in moves if f(r,"rooted")==1 and "/Game/Foundry/Scans/Fern/" in r["mesh"] and walk(r)]
+        assert fern,"No actual scanned fern contact during ordinary walking"
+        recover=dry.get("ROOT_RECOVER",[])+wet.get("ROOT_RECOVER",[])
+        assert any(f(r,"peak_bend_rad")>.05 and f(r,"heel_error_cm")<.01 and f(r,"end_bend_rad")<1e-5 for r in recover), "No rooted fern bend/recovery"
+        assert all(f(r,"distance")==0 and f(r,"broken")==0 for r in fern)
     print(f"PASS packaged ground witness: dry soles={len(dd)}, wet soles={len(dw)}, moved leaves={len(leaves)}, fractures={len(broken)}, all observed cap bounds passed")
 
 if __name__=="__main__":
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("dry",type=Path,nargs="?");p.add_argument("wet",type=Path,nargs="?")
     p.add_argument("--route",action="store_true",help="Emit a private normal-input CSV route, never launch the game")
+    p.add_argument("--edition",choices=["control","twin"],default="twin")
+    p.add_argument("--weather",choices=["dry","wet"],default="dry")
+    p.add_argument("--require-scan",action="store_true")
     a=p.parse_args()
     if a.route:
-        import sys
-        sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-        from Cove import book_route
-        menu=book_route("menu","Wildwood").split("831:Input.+key W,")[0].rstrip(",")
-        # Ordinary input only; no advance teleport or synthetic foot invocation.
-        events=[(1100,"W",260),(1400,"A",170),(1600,"S",170),(1810,"D",220),(2070,"W",300)]
+        # Existing actual menu callbacks; one surveyed start is allowed,
+        # after which every contact comes from ordinary held-key movement.
+        menu=["205:Genesis.BookRoute LanternValleys","410:Genesis.BookRoute "+("LanternTwin" if a.edition=="twin" else "LanternControl"),
+              "700:Genesis.BookRoute LanternResume","1100:Genesis.BookRoute LanternSiteDense",
+              "1120:Genesis.BookRoute LanternGround"+("Wet" if a.weather=="wet" else "Dry")]
+        events=[(1440,"W",260),(1740,"A",170),(1940,"S",170),(2150,"D",220),(2410,"W",300)]
         edges=[f"{at}:Input.{sign}key {key}" for start,key,length in events
                for at,sign in ((start,"+"),(start+length,"-"))]
-        print(",".join([menu,*edges]))
+        print(",".join([*menu,*edges,"2750:Shot"]))
     elif a.dry and a.wet:
-        validate(load(a.dry),load(a.wet))
+        validate(load(a.dry),load(a.wet),a.require_scan)
     else:
         p.error("provide dry and wet logs, or --route")

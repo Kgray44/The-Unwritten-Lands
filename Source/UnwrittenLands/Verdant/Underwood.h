@@ -660,6 +660,8 @@ struct FLayer
         const auto LanternRole=Verdant::Lantern::ForUnderwood(Code(K));
         auto* LanternArt=S.Owner->LanternComparison ? (LanternRole==Verdant::Lantern::Kind::Sapling ? Verdant::Lantern::StaticYoung(Mesh->GetBoundingBox().GetSize().Z,uint64(S.Field.Seed)^Code(K)) : Verdant::Lantern::Static(LanternRole,uint64(S.Field.Seed)^Code(K))) : nullptr;
         Group->SetStaticMesh(LanternArt ? LanternArt : Mesh);
+        if (LanternArt && LanternRole==Verdant::Lantern::Kind::Fern)
+            Group->ComponentTags.Add(TEXT("GroundContactRooted"));
         if (!LanternArt) Group->SetMaterial(0,Mat);
         if (S.Owner->LanternComparison && !LanternArt && LanternRole!=Verdant::Lantern::Kind::SpruceSapling)
         {

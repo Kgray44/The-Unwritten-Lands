@@ -20,7 +20,7 @@ inline bool Enabled(const UWorld* World)
         FString Dir;
         return !Root.IsEmpty() && FParse::Value(Cmd,TEXT("UserDir="),Dir) &&
             FPaths::IsSamePath(FPaths::GetPath(Dir),Root/TEXT("Tests")) &&
-            FPaths::GetCleanFilename(Dir).StartsWith(TEXT("GroundContact-")) &&
+            FPaths::GetCleanFilename(Dir).StartsWith(TEXT("BookRoute-LanternGroundContact-")) &&
             FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),Dir);
     }();
     return Private && World && World->WorldType==EWorldType::Game && World->GetNetMode()==NM_Standalone;

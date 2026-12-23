@@ -4,6 +4,7 @@
 #include "../Verdant/Biosphere/Woodland.h"
 #include "../Verdant/LanternRules.h"
 #include "../Verdant/LanternPalette.h"
+#include "../Verdant/Zephyr/GroundContactWitness.h"
 #include "Components/InstancedSkinnedMeshComponent.h"
 #include "Animation/TransformProviderData.h"
 #include "Engine/SkeletalMesh.h"
@@ -31,7 +32,8 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
     if (Command==TEXT("LanternOpen")) { if (!Menu) OpenFieldMenu(); return Menu.IsValid(); }
     const bool Motion=Command.StartsWith(TEXT("LanternMotion"));
     const bool WindProbe=Command.StartsWith(TEXT("LanternWind"));
-    if (!Command.StartsWith(TEXT("LanternSite")) && !Motion && !WindProbe)
+    const bool GroundWeather=Command==TEXT("LanternGroundDry") || Command==TEXT("LanternGroundWet");
+    if (!Command.StartsWith(TEXT("LanternSite")) && !Motion && !WindProbe && !GroundWeather)
     {
         const TCHAR* Label=Command==TEXT("LanternValleys") ? TEXT("Explore Verdant Valleys") :
             Command==TEXT("LanternTwin") ? TEXT("Wildwood \u2014 Lantern Hollow") : Command==TEXT("LanternControl") ? TEXT("Wildwood") :
@@ -46,6 +48,13 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
     if (!Island || !Walker || Menu || !Island->Ready || !Verdant::Lantern::Rules::Control(Island->Recipe.Seed,Island->Digest,Island->Recipe.ForestVersion,Island->Recipe.BankEdition)) return false;
     const auto* Grid=Island->ReadyValley(); const auto* Stand=Island->ReadyCanopy();
     if (!Grid || !Stand || !Verdant::Lantern::Rules::Control(Island->Recipe.Seed,Island->Digest,Island->Recipe.ForestVersion,Island->Recipe.BankEdition,Grid->Producer)) return false;
+    if (GroundWeather)
+    {
+        if (!Verdant::Zephyr::Witness::Enabled(GetWorld())) return false;
+        // The existing actual rain transition drives the entire world,
+        // including surface water. Never set a sole or dust test result.
+        return Island->SetRainIntensity(Command==TEXT("LanternGroundWet") ? 1.f : 0.f);
+    }
     if (Motion)
     {
         const FString Phase=Command.RightChop(13);

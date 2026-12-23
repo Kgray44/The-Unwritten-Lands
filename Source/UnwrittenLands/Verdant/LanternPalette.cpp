@@ -592,6 +592,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
         Batch->SetCullDistances(2200,3400); Batch->SetWorldPositionOffsetDisableDistance(3400);
         Batch->AddInstances(Entry.Value,false,false,false); Batch->RegisterComponent();
         if (!Batch->IsRegistered() || Batch->GetInstanceCount()!=Entry.Value.Num()) return false;
+        Batch->ComponentTags.Add(TEXT("GroundContactRooted"));
         UE_LOG(LogTemp,Display,TEXT("LANTERN_FERN_PATCH mesh=%s count=%d"),*Entry.Key->GetPathName(),Entry.Value.Num());
         Record(TEXT("forest_fern_patch"),Entry.Key->GetPathName(),Entry.Value);
     }
