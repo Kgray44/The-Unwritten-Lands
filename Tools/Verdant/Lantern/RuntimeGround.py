@@ -1,6 +1,6 @@
 """Native isolated-D ground derivation only, original stock material unchanged."""
 from pathlib import Path
-import hashlib,json,sys,unreal as u
+import hashlib,json,re,sys,unreal as u
 root=Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())).resolve()
 assert root.drive.upper()=='D:' and root.name=='Wildwood-Lantern-Hollow'
 sys.path.insert(0,str(root/'Tools/Verdant/Lantern'))
@@ -40,10 +40,11 @@ assert isinstance(mi,u.MaterialInstanceConstant) and mi!=original
 def overrides(m):
     result={}
     for key in ('scalar_parameter_values','vector_parameter_values','texture_parameter_values','static_parameters','base_property_overrides','phys_material'):
-        try:result[key]=str(m.get_editor_property(key))
+        try:result[key]=re.sub(r" \(0x[0-9A-Fa-f]+\)","",str(m.get_editor_property(key)))
         except Exception:pass
     return result
-assert overrides(mi)==overrides(original)
+expected=overrides(original);actual=overrides(mi)
+assert actual==expected,('Private MI original override mismatch',[(k,expected.get(k),actual.get(k)) for k in set(expected)|set(actual) if expected.get(k)!=actual.get(k)])
 lib.set_material_instance_parent(mi,new);lib.update_material_instance(mi)
 assert mi.get_editor_property('parent')==new and overrides(mi)==overrides(original)
 assert assets.save_loaded_asset(mi,False)
