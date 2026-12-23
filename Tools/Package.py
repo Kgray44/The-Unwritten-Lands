@@ -1983,28 +1983,18 @@ def smoke(job, *, resume_return=False, resume_lantern_control=False):
         import LanternQualification
         if not LanternQualification.qualify_staged(job,sys.modules[__name__],resume_control=resume_lantern_control):
             raise SmokeFailed("Required native Lantern twin comparison failed; pointer unchanged")
-    if job.get("lantern_private",{}).get("aspen_trial"):
-        # Trial evidence is deliberately not normal Alder/default publication.
-        # Preserve the exact qualified private candidate for owner inspection,
-        # but do not move the ordinary release pointer.
-        with lock("registry"):
-            if load(ACTIVE)!=job or load(slot/"receipt.json")!=job or load(LOG/(key+"-files.json"))!=Retention.manifest(slot):
-                raise RuntimeError("Aspen trial candidate identity changed")
-            if not LanternQualification.proof_passed(job,load(LOG/(key+"-lantern-gate.json")),sys.modules[__name__]):
-                raise RuntimeError("Aspen trial exact comparison proof invalid")
-            write(LOG/(key+"-aspen-trial.json"),job)
-            os.replace(ACTIVE,LOG/(key+"-aspen-trial-qualified.json"))
-        print("PRIVATE ASPEN TRIAL qualified; default release unchanged",key,job["sha"],flush=True)
-        return
     # Independent tactile-floor evidence, as with other supplementary
     # native diagnostics; required Lantern and baseline flight gates remain
     # unchanged. A failed/missing witness must be reported as unqualified.
     if job.get("lantern_private") and job.get("ground_contact_witness") is True:
         try:
             import GroundContactQualification
-            print("Ground contact staged evidence:",GroundContactQualification.qualify_staged(job,sys.modules[__name__]),flush=True)
+            ground_ok=GroundContactQualification.qualify_staged(job,sys.modules[__name__])
+            print("Ground contact staged evidence:",ground_ok,flush=True)
+            if job["lantern_private"].get("aspen_trial") and not ground_ok:raise SmokeFailed("Aspen staged ground contact not qualified")
         except Exception as error:
             print("Ground contact staged evidence interrupted:",str(error),flush=True)
+            if job["lantern_private"].get("aspen_trial"):raise
     if job.get("lantern_test_preview") is True:
         # The comparison is independently proven; this is NOT a normal
         # publication, nor a waiver or success claim for any practice gate.
@@ -2132,6 +2122,12 @@ def smoke(job, *, resume_return=False, resume_lantern_control=False):
             raise RuntimeError("Practice publication proof invalid")
         if job.get("lantern_private") and not LanternQualification.proof_passed(job,load(LOG / (key + "-lantern-gate.json")),sys.modules[__name__]):
             raise RuntimeError("Lantern publication proof invalid")
+        if (job.get("lantern_private") or {}).get("aspen_trial"):
+            # An actual fully smoke-tested trial is not the normal stable publication.
+            write(LOG/(key+"-aspen-trial.json"),job)
+            os.replace(ACTIVE,LOG/(key+"-aspen-trial-qualified.json"))
+            print("PRIVATE ASPEN TRIAL qualified; default release unchanged",key,job["sha"],flush=True)
+            return
         write(LOG / (key + "-verified.json"), job)
         write(LATEST, job)
         os.replace(ACTIVE, LOG / (key + "-published.json"))

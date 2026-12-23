@@ -92,12 +92,12 @@ def native_integrity(text,job,engine,commands):
     actual=re.findall(r'CsvExecCommand : ([^"]+)" \[Frame (\d+)\]',text)
     return ",".join(f"{frame}:{cmd}" for cmd,frame in actual)==commands
 
-def inventory_evidence(text):
+def inventory_evidence(text,*,aspen_trial=False):
     if "LANTERN_ROUTE command=LanternTwin ok=1" not in text:return None
     trial=text.split("LANTERN_ROUTE command=LanternTwin ok=1",1)[1]
     if any(x in trial for x in ("WILDWOOD_REGROWTH fallback=prior","LANDSCAPE stock fallback","LANTERN_UNDERWOOD_REJECT","LANTERN_VALE_REJECT")):return None
     if "WOODLAND_REVEAL " not in trial:return None
-    try:young=YoungAdoption.inspect(trial)
+    try:young=YoungAdoption.inspect(trial,aspen_trial=aspen_trial)
     except AssertionError:return None
     rows=re.findall(r"GROUND_WITNESS_INVENTORY codes=(\d+) live=(\d+) leaves=(\d+) stock_twigs=(\d+)",trial)
     if len(rows)!=1:return None
@@ -122,10 +122,10 @@ def native_log_ok(text,job,engine,commands,weather,*,inventory_only=False):
     required+=("LanternGroundInventory",) if inventory_only else ("LanternSiteDense","LanternGround"+weather.title())
     for cmd in required:
         if text.count(f"LANTERN_ROUTE command={cmd} ok=1")!=1:return False
-    if inventory_only:return inventory_evidence(text) is not None
-    try:YoungAdoption.inspect(text.split("LANTERN_ROUTE command=LanternTwin ok=1",1)[1])
+    if inventory_only:return inventory_evidence(text,aspen_trial=bool((job.get("lantern_private") or {}).get("aspen_trial"))) is not None
+    try:YoungAdoption.inspect(text.split("LANTERN_ROUTE command=LanternTwin ok=1",1)[1],aspen_trial=bool((job.get("lantern_private") or {}).get("aspen_trial")))
     except AssertionError:return False
-    if "LanternGroundInventory" in commands and inventory_evidence(text) is None:return False
+    if "LanternGroundInventory" in commands and inventory_evidence(text,aspen_trial=bool((job.get("lantern_private") or {}).get("aspen_trial"))) is None:return False
     return "GROUND_WITNESS_SOLE " in text
 def screenshot(profile,*,editor=False):
     folder=profile/"Saved"/"Screenshots"
@@ -152,7 +152,7 @@ def phase(job,engine,blob,weather,attempt,staged,*,editor_project=None,inventory
         if not staged or editor_project!=engine.SRC/"UnwrittenLands.uproject":raise RuntimeError("Exact staged editor project required")
         launch=[engine.UE/"Engine/Binaries/Win64/UnrealEditor.exe",editor_project,"/Game/UnwrittenLands/Worlds/Maps/L_Windward","-game","-NoLiveCoding","-NoP4","-NoRestoreOpenAssets","-NoAutoRecompile"]
     else:launch=[private_path(engine.SLOTS/str(job["id"])/"Windows",engine.SLOTS/str(job["id"])/"Windows"/"UnwrittenLands.exe")]
-    args=[*launch,"-GenesisPackageSmoke","-LanternTwinSmoke","-GroundContactWitness",
+    args=[*launch,*(["-LanternAspenTrial"] if (job.get("lantern_private") or {}).get("aspen_trial") else []),"-GenesisPackageSmoke","-LanternTwinSmoke","-GroundContactWitness",
           "-WaymarkTest","-BookRoute","-CoveMenuReview","-unattended","-RenderOffscreen","-SaveToUserDir",
           f"-UserDir={p['profile']}",f"-abslog={p['log']}","-NoSplash","-Windowed","-ForceRes",
           "-ResX=1600","-ResY=900","-Deterministic","-fps=24","-NoIni",f"-seconds={frames//24+12}",
@@ -190,7 +190,7 @@ def phase(job,engine,blob,weather,attempt,staged,*,editor_project=None,inventory
             if code==0 and native_log_ok(text,job,engine,commands,weather,inventory_only=inventory_only):
                 try:
                     row["capture"]=screenshot(p["profile"],editor=True) if editor_project is not None else screenshot(p["profile"])
-                    if inventory_only:row["inventory"]=inventory_evidence(text)
+                    if inventory_only:row["inventory"]=inventory_evidence(text,aspen_trial=bool((job.get("lantern_private") or {}).get("aspen_trial")))
                     row["status"]="PASS"
                 except (RuntimeError,OSError) as exc:row["error"]=str(exc)
             else:
@@ -277,7 +277,7 @@ def editor_row_attested(row,job,engine,blob,attempt):
         ok=native_log_ok(text,job,engine,command,"dry" if weather=="inventory" else weather,inventory_only=weather=="inventory")
         if row["status"]=="PASS":
             return (row["exit"]==0 and ok and screenshot(p["profile"],editor=True)==row["capture"] and
-                     (weather!="inventory" or inventory_evidence(text)==row["inventory"]))
+                     (weather!="inventory" or inventory_evidence(text,aspen_trial=bool((job.get("lantern_private") or {}).get("aspen_trial")))==row["inventory"]))
         return row["status"]=="FAIL" and not ok
     except (KeyError,TypeError,ValueError,RuntimeError,OSError):return False
 
