@@ -85,8 +85,8 @@ def contact_screen(asset):
         positions=u.GeometryScript_List.convert_vector_list_to_array(arr)
         bands=[h*x for x in (.02,.04,.06,.10,.15,.20,.30)];bins=[[] for _ in bands]
         width=max(1.,h*.008);stride=max(1,len(positions)//250000)
-        for v in positions[::stride]:
-            z=v.z-root_z
+        for index in range(0,len(positions),stride):
+            v=positions[index];z=v.z-root_z
             for i,level in enumerate(bands):
                 if abs(z-level)<=width:bins[i].append(math.hypot(v.x,v.y));break
         samples=[]
