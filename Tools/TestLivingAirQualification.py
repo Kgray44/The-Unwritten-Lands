@@ -1,5 +1,5 @@
 import unittest
-from LivingAirQualification import hitch_evidence,expedition_evidence,distinct_landings,stage_diagnostics_allowed,run_one,thin_obstacle_evidence,frame_rate_evidence
+from LivingAirQualification import hitch_evidence,expedition_evidence,distinct_landings,stage_diagnostics_allowed,run_one,thin_obstacle_evidence,frame_rate_evidence,diagnostic_modes,NATIVE_MODES
 from types import SimpleNamespace
 from pathlib import Path
 from unittest.mock import patch,Mock
@@ -26,6 +26,12 @@ class ExpeditionReceipts(unittest.TestCase):
         s=self.trial(0,10);self.assertIsNone(expedition_evidence(s.replace("LIVING_EXPEDITION PASS","GENESIS_RETURN nearby=1\nLIVING_EXPEDITION PASS")));self.assertIsNone(expedition_evidence(s.replace("teleport=0","teleport=1")))
 
 class StagedDiagnosticAuthorization(unittest.TestCase):
+    def test_explicit_bounded_suite_and_default(self):
+        self.assertEqual(diagnostic_modes({}),("ridge","thermal"))
+        self.assertEqual(diagnostic_modes({"living_air_diagnostic_modes":list(NATIVE_MODES)}),NATIVE_MODES)
+        for invalid in (["hitch250","hitch250"],["arbitrary"],[],"ridge",[{}]):
+            with self.assertRaises(ValueError):diagnostic_modes({"living_air_diagnostic_modes":invalid})
+
     def test_requires_exact_staged_candidate_and_explicit_opt_in(self):
         job={"id":42,"sha":"abc","living_air_diagnostics":True};prior={"id":41};
         fake=SimpleNamespace(D_ONLY=True,ACTIVE="active",LATEST="latest",load=lambda key:{"active":job,"latest":prior}[key])

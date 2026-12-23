@@ -448,6 +448,10 @@ def enqueue(summary, level, limitations, *, checkpoint=None):
             job["practice_gate"]=True
             if os.environ.get("UNWRITTEN_LIVING_AIR_DIAGNOSTICS")=="1" and sp.run(["git","cat-file","-e",revision+":Tools/LivingAirQualification.py"]).returncode==0:
                 job["living_air_diagnostics"]=True
+                selected=os.environ.get("UNWRITTEN_LIVING_AIR_DIAGNOSTIC_MODES","")
+                if selected:
+                    from LivingAirQualification import diagnostic_modes
+                    job["living_air_diagnostic_modes"]=list(diagnostic_modes({"living_air_diagnostic_modes":selected.split(",")}))
         if PENDING.exists():
             write(LOG / f"{seq:03}-superseded.json", load(PENDING))
         write(LOG / f"{seq:03}-request.json", job)
