@@ -100,7 +100,7 @@ def inspect(control,twin):
 
 
     assert 'LANTERN_FLOOR scan=wjvpaff cliff=xibjbg3' in t and 'LANTERN_FLOOR' not in c
-    assert 'LANTERN_GROUND_POLICY source_primary=1 physical=unchanged' in t and 'LANTERN_GROUND_POLICY source_primary=1 physical=unchanged' in reentry and 'LANTERN_GROUND_POLICY' not in c
+    assert 'LANTERN_GROUND_POLICY source_primary=1 physical=unchanged microrelief_cm=2.8 parallax_steps=6' in t and 'LANTERN_GROUND_POLICY source_primary=1 physical=unchanged microrelief_cm=2.8 parallax_steps=6' in reentry and 'LANTERN_GROUND_POLICY' not in c
     assert re.search(r'LANTERN_FLOOR .*parent=MI_LanternWildwoodGround',t) and re.search(r'LANTERN_FLOOR .*parent=MI_LanternWildwoodGround',reentry)
     assert 'LANTERN_DRAW' in t and 'LANTERN_DRAW' not in c
     assert not re.search(r'Fatal error|Ensure condition failed|LANTERN_FLOOR missing|LANTERN_ROUTE command=\S+ ok=0|: Error:|missing usage flag|Please fix material usage flag|Default Material will be used in game',full)
