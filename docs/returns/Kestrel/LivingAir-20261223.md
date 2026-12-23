@@ -64,3 +64,20 @@ Existing Flight Lab v5 exact C++ executable from 9e6f172, shared seeded field, 4
 
 ### Build 234 native results and flare correction
 Actual shared-air terrain survey passed, 252 samples, ridge +3.3411 m/s, reverse -2.4825 m/s, calm 0. Actual 140 Windward query samples including environmental read: total 0.4645 ms, mean 0.003318 ms, max 0.045600 ms (not frame FPS; no accepted canopy data in Windward). Cruise paired native test passed 131.9897 m / 11.65 s vs folded 17.1334 m / 3.90 s, 11.20 loaded and 10.95 stable seconds (original thresholds 5 and 3 retained). 16 actual captured frames, replay delivered separately. The following flare failed: held S at 4.62 m over a 24.11° uphill landing, true contact vertical -4.066 m/s, normal impact 8.678 m/s. A fixed late-flare window gave less than half a second. Adaptive closure-based flare cue and bounded single pulse preserve ordinary shallow closure; test now surveys a dry landing band with limited uphill rise and additionally requires actual gentle normal contact, without removing the old vertical threshold. Portable regression passes shallow landing -2.021 to -0.769 m/s and earlier bounded fast-closure flare. Build 234 retired instead of falsely publishing.
+
+## Qualification matrix at 11:14 ET (235 in progress)
+
+| Criterion | Strongest evidence | Remaining actual qualification |
+|---|---|---|
+| LA01 Calm | Native terrain reversal/calm query; portable calm/zero-vertical descent. | Matched native calm-air flight. |
+| LA02 Windward | Native signed ridge query, portable 120/240 Hz altitude difference, native 234 sustained cruise. | Same-route native horizontal-only vs windward altitude/endurance difference. |
+| LA03 Reversal | Native actual terrain +3.3411 / -2.4825 m/s, zero calm (234). | Four-arm matched native flight reversal. |
+| LA04 Sustained | Native 234 11.20 s loaded, 10.95 s stable, 131.99 m on the full field. | Nonnegative net height across ten loaded seconds at retained speed. |
+| LA05 Thermal | Reproducible finite deterministic seeded and isolated thermal, source-local heating and drift. | Native direct encounter, 270° circling, exit and natural occurrence. |
+| LA06 Shelter | Portable canopy/lee comparisons. Windward native explicitly no accepted canopy. | Actual open and dense Wildwood columns via normal travel. |
+| LA07 Energy | Portable force residual and new wind/relative power ledger: at sample +2.325 m/s updraft, +2824.10 W environmental input and -3327.25 W relative work; net -503.14 W. | Native bounded impulse work audit, multi-rate and no deployment exploit. |
+| LA08 Landing | Native normal impact logged (including rough negative controls); portable adaptive closure and flat flare -2.021 to -0.769 m/s. | 235 exact native gentle normal impact and full legacy gate. |
+| LA09 Stability | 30/60/120/165 Hz and 249/250/251/500 ms accepted-budget unit tests. | Real 250/500 ms game-thread stalls, measured separate duration bands, loaded state and restored controls; native frame schedules. |
+| LA10 Expedition | Portable bounded dry-foot route and exact real-input/landing receipt parser. | Native actual walk, no rescue, same launch and two intentional landings 10 m apart. |
+
+Additional source work: optional 0–100% vario audio and a bounded flight airspeed contribution to the existing wind voice have portable tests; no audible native claim. The 20 Hz listener consumes the accepted glider readout and never queries or multiplies the physical gust again. Ingenuity instrument adapter distinguishes air-relative speed, toward/from bearings, undefined calm vane, lag, clipping, source identity, absent P/RH and power loss; no physical device or network claim. Flight Lab browser verified one-click neutral/held-W on its existing actual solver, both runs matched settings except pitch (default 52.66 s/661.20 m vs 5.05 s/53.74 m).
