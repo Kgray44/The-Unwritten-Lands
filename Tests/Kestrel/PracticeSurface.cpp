@@ -22,6 +22,10 @@ int main(){
     for(int i=0;i<45;++i)Steep.Step(1,12.,18,-9,1./60,true);
     Check(Steep.Flaring&&Steep.Spent,"high closing speed sustains one bounded flare past .42 seconds");
     Check(!FlareApproachReady(13.,18.,-2.),"ordinary shallow approach not prematurely armed");
+    PracticeSurface EnergyHold;EnergyHold.Step(1,10.,19.,-8.,1./60,true);
+    Check(EnergyHold.Spent&&EnergyHold.FlareRemaining>0.,"rapid closing initiates bounded pulse");
+    EnergyHold.Step(1,6.4,15.3,-1.8,1./60,true);
+    Check(EnergyHold.RecoveryActive&&EnergyHold.FlareRemaining==0.,"arrested fast descent transitions early to energy-preserving recovery");
     for(int i=0;i<180;++i)Steep.Step(1,6.,13,-2,1./60,true);
     Check(Steep.Flaring&&Steep.Spent&&Steep.RecoveryActive&&Steep.Command>-.12,"fast closure continues controlled approach instead of reverting to dive");
     for(int i=0;i<600;++i)Steep.Step(1,1.,13,-2,1./60,true);
