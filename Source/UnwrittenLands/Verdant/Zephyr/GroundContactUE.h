@@ -22,6 +22,9 @@ struct FGroundContact
         double Age{};
         TWeakObjectPtr<UProceduralMeshComponent> Left,Right;
         bool Broken() const {return Left.IsValid() && Right.IsValid();}
+        bool Rooted{};
+        FVector Heel=FVector::ZeroVector,LeanAxis=FVector::RightVector;
+        double PeakHeelError{},PeakBend{};
     };
     TArray<Entry> Active,Resting;
     static constexpr int MaxResting=4;
@@ -122,7 +125,18 @@ struct FGroundContact
             Position.Z+=E.Motion.Height*GroundContact::Arc(T);
             const auto Q=FQuat::Slerp(E.Start.GetRotation(),E.End.GetRotation(),GroundContact::Ease(T))*
                 FQuat(FVector::RightVector,.7*GroundContact::Arc(T)*E.Motion.Turn);
-            if (E.Broken())
+            if (E.Rooted)
+            {
+                const double Angle=E.Motion.Turn*GroundContact::Bend(T);
+                const auto Bend=FQuat(E.LeanAxis,Angle)*E.Start.GetRotation();
+                FTransform Flex(Bend,E.Start.GetLocation(),E.Start.GetScale3D());
+                Flex.AddToTranslation(E.Start.TransformPosition(E.Heel)-Flex.TransformPosition(E.Heel));
+                P->SetWorldTransform(Flex);
+                E.PeakHeelError=FMath::Max(E.PeakHeelError,FVector::Dist(Flex.TransformPosition(E.Heel),E.Start.TransformPosition(E.Heel)));
+                E.PeakBend=FMath::Max(E.PeakBend,Angle);
+                if (Audit && T>=1.) UE_LOG(LogTemp,Display,TEXT("GROUND_WITNESS_ROOT_RECOVER index=%d heel_error_cm=%.8f peak_bend_rad=%.6f end_bend_rad=%.6f"),E.Index,E.PeakHeelError,E.PeakBend,Angle);
+            }
+            else if (E.Broken())
             {
                 // Short opposite kicks open the real cut. Both halves move
                 // within the one source entry, settle without collision.
@@ -150,30 +164,36 @@ struct FGroundContact
         if (Active.Num()>=GroundContact::MaxMoving || Depth>0. || (Speed<65. && Landing<140.) || Island.GetNetMode()!=NM_Standalone) return 0;
         Audit=Witness::Enabled(Island.GetWorld());
         TInlineComponentArray<UHierarchicalInstancedStaticMeshComponent*> Groups(&Island);
-        struct Choice {UHierarchicalInstancedStaticMeshComponent* G; int32 Index; unsigned Code; FTransform Pose; double D2;};
+        struct Choice {UHierarchicalInstancedStaticMeshComponent* G; int32 Index; unsigned Code; FTransform Pose; double D2; bool Rooted; FVector Heel;};
         TArray<Choice,TInlineAllocator<2>> Best;
         for (auto* G:Groups)
         {
-            if (!G || !G->IsRegistered() || !G->IsVisible() || !G->ComponentHasTag(TEXT("GroundContactLitter")) || !G->GetStaticMesh()) continue;
-            unsigned Code=0;
+            if (!G || !G->IsRegistered() || !G->IsVisible() || !G->GetStaticMesh() || G->IsQueryCollisionEnabled() || G->IsAsyncBuilding()) continue;
+            const bool Rooted=G->ComponentHasTag(TEXT("GroundContactRooted"));
+            if (!Rooted && !G->ComponentHasTag(TEXT("GroundContactLitter"))) continue;
+            unsigned Code=Rooted ? 503u : 0u;
             for (const FName Tag:G->ComponentTags)
             {
                 const FString Name=Tag.ToString();
                 if (Name.StartsWith(TEXT("GroundContactCode"))) Code=FCString::Atoi(*Name.RightChop(17));
             }
-            if (Code<401 || Code>410) continue;
-            const auto Indices=G->GetInstancesOverlappingSphere(Point,27.,true);
+            if (!Rooted && (Code<401 || Code>410)) continue;
+            const FBox Box=G->GetStaticMesh()->GetBoundingBox();
+            if (!Box.IsValid) continue;
+            const FVector Heel=Rooted ? FVector(Box.GetCenter().X,Box.GetCenter().Y,Box.Min.Z) : FVector::ZeroVector;
+            const auto Indices=G->GetInstancesOverlappingSphere(Point,Rooted ? 75. : 27.,true);
             for (const int32 Index:Indices)
             {
                 if (Active.ContainsByPredicate([&](const Entry& E){return E.Group.Get()==G && E.Index==Index;})) continue;
                 FTransform T;
                 if (!G->GetInstanceTransform(Index,T,true) || T.GetScale3D().IsNearlyZero()) continue;
-                const FVector D=T.GetLocation()-Point;
-                if (FMath::Abs(D.Z)>13. || D.SizeSquared2D()>27.*27.) continue;
-                const double D2=D.SizeSquared();
-                if (Best.Num()<GroundContact::MaxPerPlant) Best.Add({G,Index,Code,T,D2});
+                const FVector D=T.TransformPosition(Heel)-Point;
+                const double Radius=Rooted ? 53. : 27.;
+                if (FMath::Abs(D.Z)>(Rooted ? 22.:13.) || D.SizeSquared2D()>Radius*Radius) continue;
+                const double D2=D.SizeSquared()+(Rooted ? 64.:0.);
+                if (Best.Num()<GroundContact::MaxPerPlant) Best.Add({G,Index,Code,T,D2,Rooted,Heel});
                 else if (D2>Best.Last().D2) continue;
-                else Best.Last()={G,Index,Code,T,D2};
+                else Best.Last()={G,Index,Code,T,D2,Rooted,Heel};
                 Best.Sort([](const Choice& A,const Choice& B){return A.D2<B.D2;});
             }
         }
@@ -182,10 +202,14 @@ struct FGroundContact
         {
             if (Active.Num()>=GroundContact::MaxMoving) break;
             const unsigned Key=Coast::Scramble(Island.Digest^unsigned(C.Index)^C.Code^(++Serial*0x91e10da5u));
-            const auto Motion=GroundContact::Plan(C.Code,Speed,Landing,Wet,Rain,Depth,double(Key>>8)/16777216.);
+            const auto Motion=C.Rooted ? GroundContact::RootedPlan(Speed,Landing,Wet,Rain,Depth) :
+                GroundContact::Plan(C.Code,Speed,Landing,Wet,Rain,Depth,double(Key>>8)/16777216.);
             if (!(Motion.Duration>0.)) continue;
-            auto Direction=(C.Pose.GetLocation()-Point).GetSafeNormal2D()+Heading*.55;
+            auto Direction=(C.Pose.TransformPosition(C.Heel)-Point).GetSafeNormal2D()+Heading*.55;
             if (Direction.IsNearlyZero()) Direction=FVector::ForwardVector;
+            FTransform End=C.Pose;
+            if (!C.Rooted)
+            {
             const FVector Target=C.Pose.GetLocation()+Direction.GetSafeNormal2D()*Motion.Distance;
             double Floor=0.; FVector Normal; FCoastalWater Water{};
             if (!Island.SampleGround(Target,Floor,Time,&Water,nullptr,&Normal)) continue;
@@ -195,11 +219,13 @@ struct FGroundContact
             const double WorldFloor=Island.GetActorTransform().TransformPosition(FVector(LocalTarget.X,LocalTarget.Y,Floor)).Z;
             if (Water.Valid && Water.SurfaceZ>WorldFloor) continue;
             if (FMath::Abs(Floor-OldFloor)>8. || Normal.Z<.65) continue;
-            FTransform End=C.Pose;
             End.SetLocation(FVector(Target.X,Target.Y,C.Pose.GetLocation().Z+Floor-OldFloor));
             End.SetRotation(FQuat(Normal,Motion.Turn)*C.Pose.GetRotation());
+            }
             Entry Move;
             Move.Group=C.G; Move.Index=C.Index; Move.Start=C.Pose; Move.End=End; Move.Motion=Motion;
+            Move.Rooted=C.Rooted; Move.Heel=C.Heel;
+            Move.LeanAxis=FVector::CrossProduct(FVector::UpVector,Direction.GetSafeNormal2D()).GetSafeNormal();
             int InFlight=0;
             for (const auto& E:Active) InFlight+=int(E.Broken());
             const bool Broken=Motion.Brittle && Resting.Num()+InFlight<MaxResting && Split(Island,Move,C.Code,Point);
@@ -213,7 +239,8 @@ struct FGroundContact
             for (int M=0;M<C.G->GetNumMaterials();++M) Proxy->SetMaterial(M,C.G->GetMaterial(M));
             Proxy->SetCollisionEnabled(ECollisionEnabled::NoCollision);
             Proxy->SetCanEverAffectNavigation(false);
-            Proxy->SetCastShadow(false);
+            Proxy->SetCastShadow(C.G->CastShadow);
+            Proxy->SetEvaluateWorldPositionOffset(C.Rooted);
             Proxy->SetWorldTransform(C.Pose);
             Proxy->RegisterComponent();
             }
@@ -221,7 +248,7 @@ struct FGroundContact
             if (!C.G->UpdateInstanceTransform(C.Index,Hidden,true,true,true)) {Finish(Move,false); continue;}
             Active.Add(MoveTemp(Move));
             Snaps+=unsigned(Broken);
-            if (Audit) UE_LOG(LogTemp,Display,TEXT("GROUND_WITNESS_MOVE index=%d code=%u mesh=%s speed=%.3f landing=%.3f wet=%.3f rain=%.3f distance=%.3f lift=%.3f broken=%d pieces=%d active=%d resting=%d"),C.Index,C.Code,*C.G->GetStaticMesh()->GetPathName(),Speed,Landing,Wet,Rain,Motion.Distance,Motion.Height,int(Broken),Broken?2:1,Active.Num(),Resting.Num());
+            if (Audit) UE_LOG(LogTemp,Display,TEXT("GROUND_WITNESS_MOVE index=%d code=%u mesh=%s speed=%.3f landing=%.3f wet=%.3f rain=%.3f distance=%.3f lift=%.3f broken=%d pieces=%d active=%d resting=%d rooted=%d"),C.Index,C.Code,*C.G->GetStaticMesh()->GetPathName(),Speed,Landing,Wet,Rain,Motion.Distance,Motion.Height,int(Broken),Broken?2:1,Active.Num(),Resting.Num(),int(C.Rooted));
         }
         return Snaps;
     }

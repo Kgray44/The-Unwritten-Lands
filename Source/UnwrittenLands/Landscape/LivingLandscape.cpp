@@ -1169,6 +1169,8 @@ struct FWindwardStand
         if (Owner->LanternComparison && K>=Floor && LanternRole!=Verdant::Lantern::Kind::Unsupported) B->ComponentTags.Add(TEXT("LanternRequired"));
         B->SetStaticMesh(LanternArt ? LanternArt : Art);
         if (LanternArt) B->ComponentTags.Add(TEXT("LanternArt"));
+        if (LanternArt && LanternRole==Verdant::Lantern::Kind::Fern)
+            B->ComponentTags.Add(TEXT("GroundContactRooted"));
 
         if (!LanternArt && !K)
         {

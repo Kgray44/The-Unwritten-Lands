@@ -666,6 +666,8 @@ struct FLayer
             LanternArt=Verdant::Lantern::StaticGroundTwig(MeanLength/Poses[Slot].Num(),uint64(S.Field.Seed)^Code(K));
         }
         Group->SetStaticMesh(LanternArt ? LanternArt : Mesh);
+        if (LanternArt && LanternRole==Verdant::Lantern::Kind::Fern)
+            Group->ComponentTags.Add(TEXT("GroundContactRooted"));
         if (!LanternArt) Group->SetMaterial(0,Mat);
         if (S.Owner->LanternComparison && !LanternArt && LanternRole!=Verdant::Lantern::Kind::SpruceSapling)
         {

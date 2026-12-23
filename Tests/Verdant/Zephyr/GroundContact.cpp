@@ -20,6 +20,12 @@ int main()
     assert(Plan(401,0.,300.,0.,0.,0.,.3).Duration>0.);
     assert(Arc(0.)==0. && Arc(1.)==0. && Arc(.5)==1.);
     assert(Ease(0.)==0. && Ease(1.)==1. && Ease(.5)>.5);
+    const auto fern=RootedPlan(340.,0.,0.,0.,0.);
+    const auto dampFern=RootedPlan(340.,0.,.9,.8,0.);
+    assert(fern.Duration>0. && fern.Turn>0. && fern.Distance==0. && fern.Height==0. && !fern.Brittle);
+    assert(dampFern.Turn<fern.Turn && dampFern.Duration>fern.Duration);
+    assert(Bend(0.)==0. && Bend(.24)==1. && Bend(1.)==0.);
+    assert(!RootedPlan(0.,0.,0.,0.,0.).Duration && !RootedPlan(300.,0.,0.,0.,1.).Duration);
     assert(MaxMoving==8 && MaxPerPlant==2);
     std::cout<<"Ground contact: walking, landing, wet damping, brittle contact, zero standing/flooded/invalid, trajectory and limits pass\n";
 }
