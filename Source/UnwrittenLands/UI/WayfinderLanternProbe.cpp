@@ -33,7 +33,10 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
     const bool Motion=Command.StartsWith(TEXT("LanternMotion"));
     const bool WindProbe=Command.StartsWith(TEXT("LanternWind"));
     const bool GroundWeather=Command==TEXT("LanternGroundDry") || Command==TEXT("LanternGroundWet");
-    if (!Command.StartsWith(TEXT("LanternSite")) && !Motion && !WindProbe && !GroundWeather)
+    const bool GroundStart=Command==TEXT("LanternGroundStartLeaf") || Command==TEXT("LanternGroundStartTwig") ||
+        Command==TEXT("LanternGroundStartLeafNear") || Command==TEXT("LanternGroundStartTwigNear") || Command==TEXT("LanternGroundStartTwigFar");
+    const bool GroundAim=GroundStart || Command==TEXT("LanternGroundAimLeaf") || Command==TEXT("LanternGroundAimTwig");
+    if (!Command.StartsWith(TEXT("LanternSite")) && !Motion && !WindProbe && !GroundWeather && !GroundAim)
     {
         const TCHAR* Label=Command==TEXT("LanternValleys") ? TEXT("Explore Verdant Valleys") :
             Command==TEXT("LanternTwin") ? TEXT("Wildwood \u2014 Lantern Hollow") : Command==TEXT("LanternControl") ? TEXT("Wildwood") :
@@ -54,6 +57,106 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
         // The existing actual rain transition drives the entire world,
         // including surface water. Never set a sole or dust test result.
         return Island->SetRainIntensity(Command==TEXT("LanternGroundWet") ? 1.f : 0.f);
+    }
+    if (GroundAim)
+    {
+        if (!Verdant::Zephyr::Witness::Enabled(GetWorld()) || !Walker->GetCharacterMovement()->IsMovingOnGround() ||
+            Walker->GetVelocity().Size2D()>10.) return false;
+        const bool Twig=Command.Contains(TEXT("Twig"));
+        const double StandOff=Command.EndsWith(TEXT("Near")) ? 105. : Command.EndsWith(TEXT("Far")) ? 185. : 140.;
+        const FVector Start=Walker->GetActorLocation();
+        const auto* Capsule=Walker->GetCapsuleComponent();
+        if (!Capsule) return false;
+        FCollisionQueryParams Params(SCENE_QUERY_STAT(GroundWitnessAim),false,Walker);
+        const auto Shape=FCollisionShape::MakeCapsule(Capsule->GetScaledCapsuleRadius(),Capsule->GetScaledCapsuleHalfHeight());
+        TInlineComponentArray<UHierarchicalInstancedStaticMeshComponent*> Groups(Island);
+        struct Target {unsigned Code; int32 Index; FString Asset; FVector Point,Axis; double Distance;};
+        TArray<Target> Candidates;
+        for (auto* Group:Groups)
+        {
+            if (!Group || !Group->IsRegistered() || !Group->IsVisible() || Group->IsAsyncBuilding() ||
+                !Group->ComponentHasTag(TEXT("GroundContactLitter")) || Group->IsQueryCollisionEnabled() || !Group->GetStaticMesh()) continue;
+            unsigned Code=0;
+            for (const FName Tag:Group->ComponentTags)
+            {
+                const auto Text=Tag.ToString();
+                if (Text.StartsWith(TEXT("GroundContactCode"))) Code=FCString::Atoi(*Text.RightChop(17));
+            }
+            if (Twig ? Code!=407 && Code!=408 : Code<401 || Code>406) continue;
+            const auto Asset=Group->GetStaticMesh()->GetPathName();
+            if (Twig && !Asset.EndsWith(Code==407 ? TEXT("SM_Litter_ForkedTwig.SM_Litter_ForkedTwig") : TEXT("SM_Litter_StormStick.SM_Litter_StormStick"))) continue;
+            const auto Near=Group->GetInstancesOverlappingSphere(Start,GroundStart ? 5200.f : 2000.f,true);
+            for (int32 Index:Near)
+            {
+                FTransform Pose;
+                if (!Group->GetInstanceTransform(Index,Pose,true) || Pose.GetScale3D().IsNearlyZero()) continue;
+                // Aim at the existing actual stock fracture section, not its
+                // far branch/trunk tip. Nothing is placed or moved by the test.
+                const FVector Point=Twig ? Pose.TransformPosition(FVector(Code==407 ? -8.305:-12.265,0.,0.)) : Pose.GetLocation();
+                const double Distance=FVector::Dist2D(Start,Point);
+                if (GroundStart ? Distance<=5000. : Distance>=150. && Distance<=1850.)
+                    Candidates.Add({Code,Index,Asset,Point,Pose.GetRotation().GetAxisX().GetSafeNormal2D(),Distance});
+            }
+        }
+        Candidates.Sort([](const Target& A,const Target& B)
+        {
+            if (A.Distance!=B.Distance) return A.Distance<B.Distance;
+            if (A.Code!=B.Code) return A.Code<B.Code;
+            return A.Index<B.Index;
+        });
+        int Tried=0;
+        for (const auto& Target:Candidates)
+        {
+            if (++Tried>32) break;
+            for (int Heading=0;Heading<(GroundStart ? 8:1);++Heading)
+            {
+            const FVector Direction=GroundStart ? FRotator(0.,45.*Heading,0.).RotateVector(Target.Axis.IsNearlyZero() ? FVector::ForwardVector : Target.Axis) : (Target.Point-Start).GetSafeNormal2D();
+            if (Direction.IsNearlyZero()) continue;
+            FVector Approach=GroundStart ? Target.Point-Direction*StandOff : Start;
+            const double Distance=GroundStart ? StandOff : Target.Distance;
+            if (GroundStart)
+            {
+                double Ground;
+                if (!Island->FloorAt(Approach,Ground)) continue;
+                Approach.Z=Ground+Capsule->GetScaledCapsuleHalfHeight()+4.;
+                const auto E=Island->SampleEnvironment(Approach);
+                if (!E.bValid || E.Water.Valid || GetWorld()->OverlapBlockingTestByChannel(Approach,FQuat::Identity,ECC_Pawn,Shape,Params)) continue;
+            }
+            FVector Last=Approach; bool Clear=true;
+            // Check a real navigable corridor beyond the item. These read-only
+            // queries do not teleport the walker or call the sole machinery.
+            const int Steps=FMath::CeilToInt((Distance+90.)/40.);
+            for (int I=1;I<=Steps;++I)
+            {
+                FVector Step=Approach+Direction*40.*I; double Ground;
+                if (!Island->FloorAt(Step,Ground)) {Clear=false;break;}
+                Step.Z=Ground+Capsule->GetScaledCapsuleHalfHeight()+4.;
+                const auto E=Island->SampleEnvironment(Step);
+                FHitResult Hit;
+                if (!E.bValid || E.Water.Valid || FMath::Abs(Step.Z-Last.Z)>21. ||
+                    GetWorld()->OverlapBlockingTestByChannel(Step,FQuat::Identity,ECC_Pawn,Shape,Params) ||
+                    GetWorld()->SweepSingleByChannel(Hit,Last,Step,FQuat::Identity,ECC_Pawn,Shape,Params))
+                {Clear=false;break;}
+                Last=Step;
+            }
+            if (!Clear) continue;
+            const double Yaw=Direction.Rotation().Yaw;
+            // Survey-start placement is the existing private station mechanism,
+            // not movement through the item. All contact comes after held W.
+            if (GroundStart)
+            {
+                if (!Walker->TeleportTo(Approach,FRotator(0.,Yaw,0.))) continue;
+                Walker->GetCharacterMovement()->StopMovementImmediately();
+                Approach=Walker->GetActorLocation();
+            }
+            PC->SetControlRotation(FRotator(-18.,Yaw,0.));
+            UE_LOG(LogTemp,Display,TEXT("GROUND_WITNESS_AIM code=%u index=%d mesh=%s distance_cm=%.3f start_x=%.3f start_y=%.3f start_z=%.3f target_x=%.3f target_y=%.3f target_z=%.3f yaw=%.3f natural=1 survey_start=%d synthetic_contact=0"),
+                Target.Code,Target.Index,*Target.Asset,Distance,Approach.X,Approach.Y,Approach.Z,Target.Point.X,Target.Point.Y,Target.Point.Z,Yaw,int(GroundStart));
+            return true;
+            }
+        }
+        UE_LOG(LogTemp,Display,TEXT("GROUND_WITNESS_AIM_MISS twig=%d candidates=%d checked=%d"),int(Twig),Candidates.Num(),Tried);
+        return false;
     }
     if (Motion)
     {

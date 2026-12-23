@@ -8,7 +8,7 @@ from pathlib import Path
 def load(log):
     result={}
     for line in log.read_text(errors="replace").splitlines():
-        m=re.search(r"GROUND_WITNESS_(SOLE|MOVE|SETTLE|SNAP_SOUND|ROOT_RECOVER) (.*)",line)
+        m=re.search(r"GROUND_WITNESS_(SOLE|MOVE|SETTLE|SNAP_SOUND|ROOT_RECOVER|AIM) (.*)",line)
         if m:
             fields=dict(re.findall(r"(\w+)=([^\s]+)",m[2]))
             result.setdefault(m[1].upper(),[]).append(fields)
@@ -31,6 +31,13 @@ def validate(dry,wet,require_scan=False):
     assert all(1<=f(r,"active")<=8 and 0<=f(r,"resting")<=4 for r in moves),"interaction cap violated"
     broken=[r for r in dry.get("MOVE",[]) if f(r,"broken")==1 and f(r,"pieces")==2 and f(r,"code") in (407,408)]
     assert broken,"actual source twig two-piece fracture not witnessed"
+    if dry.get("AIM"):
+        aim=dry["AIM"]
+        assert all(f(r,"natural")==1 and f(r,"synthetic_contact")==0 for r in aim),"aim was not a natural item"
+        identity=lambda r:(r["code"],r["index"],r["mesh"])
+        targets={identity(r) for r in aim}
+        assert any(identity(r) in targets for r in leaves),"No actual walking event hit a witnessed natural leaf target"
+        assert any(identity(r) in targets for r in broken),"No actual split hit a witnessed natural twig target"
     assert any(f(r,"broken")==1 and f(r,"displacement")>0 for r in dry.get("SETTLE",[])),"fracture settle missing"
     assert any(f(r,"clip")==3 and f(r,"gain")>0 for r in dry.get("SNAP_SOUND",[])),"actual snap sound call not witnessed"
     assert not any(f(r,"broken") for r in wet.get("MOVE",[]) if f(r,"wet")>=.22 or f(r,"rain")>=.22),"soaked twig broke brittly"
@@ -59,7 +66,14 @@ if __name__=="__main__":
         events=[(1440,"W",260),(1740,"A",170),(1940,"S",170),(2150,"D",220),(2410,"W",300)]
         edges=[f"{at}:Input.{sign}key {key}" for start,key,length in events
                for at,sign in ((start,"+"),(start+length,"-"))]
-        print(",".join([*menu,*edges,"2750:Shot"]))
+        targeted=["2760:Genesis.BookRoute LanternSiteBend",
+                  "2800:Genesis.BookRoute LanternGroundStartLeaf","2810:Input.+key W","2840:Input.-key W",
+                  "2890:Genesis.BookRoute LanternGroundStartTwig","2900:Input.+key W","2930:Input.-key W",
+                  "2980:Genesis.BookRoute LanternGroundStartLeafNear","2990:Input.+key W","3020:Input.-key W",
+                  "3070:Genesis.BookRoute LanternGroundStartTwigNear","3080:Input.+key W","3110:Input.-key W",
+                  "3160:Genesis.BookRoute LanternGroundStartTwigFar","3170:Input.+key W","3200:Input.-key W",
+                  "3250:Shot"]
+        print(",".join([*menu,*edges,*targeted]))
     elif a.dry and a.wet:
         validate(load(a.dry),load(a.wet),a.require_scan)
     else:
