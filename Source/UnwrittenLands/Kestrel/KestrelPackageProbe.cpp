@@ -22,6 +22,7 @@
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "GameFramework/Character.h"
+#include "Camera/PlayerCameraManager.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/WorldSettings.h"
 #include "UnrealClient.h"
@@ -1007,7 +1008,28 @@ struct FPracticeFlightProbe
         UE_LOG(LogTemp,Display,TEXT("LIVING_AIR_QUERY_COST actual_queries=%d total_ms=%.4f mean_ms=%.6f max_ms=%.6f includes_environment=1 not_fps=1"),ProfileQueries,QueryMillis,ProfileQueries?QueryMillis/ProfileQueries:0.,WorstMillis);
         UE_LOG(LogTemp,Display,TEXT("LIVING_AIR_HEATED_QUERY_COST controlled_clear_samples=%d positive_core_hits=%d total_ms=%.4f mean_ms=%.6f max_ms=%.6f actual_terrain=1 not_fps=1"),HeatedQueries,HeatedCores,HeatedMillis,HeatedQueries?HeatedMillis/HeatedQueries:0.,HeatedWorst);
         UE_LOG(LogTemp,Display,TEXT("LIVING_AIR_CANOPY %s known_columns=%d dense=%d open=%d floor_exposure=%.4f above_exposure=%.4f site=%s"),DenseColumns&&OpenColumns?TEXT("PASS"):TEXT("UNQUALIFIED"),CanopyColumns,DenseColumns,OpenColumns,FloorMin,CrownAtDense,*DenseAt.ToCompactString());
-        if(CanopySurvey){if(CueSurvey){Stage=47;NaturalTime=FPlatformTime::Seconds();return true;}if(!DenseColumns||!OpenColumns)return End(false,TEXT("native Wildwood open-versus-dense canopy evidence unavailable"));return End(true,TEXT("native Wildwood floor and above-canopy air comparison"));}
+        if(CanopySurvey){if(CueSurvey){
+            // Private visual fixture only: locate an actual open, dry terrain
+            // column with a weak real thermal at normal third-person camera
+            // height. Keep the ordinary camera offset; no synthetic material.
+            const auto* Manager=PC->PlayerCameraManager;
+            if(Manager){const FVector Offset=Manager->GetCameraLocation()-C->GetActorLocation();
+                const double Half=C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight(),Radius=C->GetCapsuleComponent()->GetScaledCapsuleRadius();
+                const FCollisionQueryParams Params(SCENE_QUERY_STAT(KestrelCueSite),false,C);double Best=-1.;FVector Here=C->GetActorLocation();
+                for(int Y=-6;Y<=6;++Y)for(int X=-6;X<=6;++X){
+                    FVector P=C->GetActorLocation()+FVector(X*1600.,Y*1600.,0.);FVector Normal;const auto Ground=Land->SampleContact(P,&Normal);
+                    if(!Ground.bValid||Normal.Z<.8||(Ground.Water.Valid&&Ground.Water.SurfaceZ>Ground.FloorZ+10.))continue;
+                    P.Z=Ground.FloorZ+Half+6.;if(C->GetWorld()->OverlapBlockingTestByChannel(P,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeCapsule(Radius,Half),Params))continue;
+                    const auto Eye=P+Offset;const auto Snapshot=Land->SampleEnvironment(Eye);if(!Snapshot.bValid)continue;
+                    for(double Epoch:{120.,240.,360.,480.,600.}){auto H=Snapshot;H.ServerSeconds+=Epoch;H.Wind=Land->WindAt(H.ServerSeconds);H.Gust=Land->GustAt(Eye,H.ServerSeconds);H.Climate=Land->ClimateAt(H.ServerSeconds);H.Climate.Elevation=70.f;H.Climate.CloudCover=-1.f;H.Wetness=0.;const auto Warm=Land->SampleAtmosphere(Eye,H);
+                        if(!Warm.Valid||!Warm.CanopyAvailable||Warm.CanopyExposure<.75||Warm.ThermalMs<.2||Warm.ThermalMs>1.||Warm.Wind.z<=.1)continue;
+                        const double Rank=Warm.CanopyExposure*3.+Warm.ThermalMs-.00001*FVector::Dist2D(P,C->GetActorLocation());if(Rank>Best){Best=Rank;Here=P;}}
+                }
+                if(Best>=0.){C->GetCharacterMovement()->StopMovementImmediately();C->SetActorLocation(Here,false,nullptr,ETeleportType::TeleportPhysics);C->GetCharacterMovement()->SetMovementMode(MOVE_Falling);UE_LOG(LogTemp,Display,TEXT("LIVING_CUE_SITE actual_ground=%s candidate_score=%.3f diagnostic_reposition=1"),*Here.ToCompactString(),Best);}
+                else UE_LOG(LogTemp,Display,TEXT("LIVING_CUE_SITE no nearby screened weak core; retaining current actual camera"));
+            }
+            Stage=48;NaturalTime=FPlatformTime::Seconds();return true;
+        }if(!DenseColumns||!OpenColumns)return End(false,TEXT("native Wildwood open-versus-dense canopy evidence unavailable"));return End(true,TEXT("native Wildwood floor and above-canopy air comparison"));}
         if(samples<20||strongest<.2||along*reverse>=0.||FMath::Abs(calm)>.001)return End(false,TEXT("Living Air actual terrain reversal unavailable"));
         UE_LOG(LogTemp,Display,TEXT("LIVING_AIR_SURVEY PASS real terrain sampled, reversed orographic component, calm ridge zero"));
         return End(true,TEXT("native atmospheric query diagnostic"));
@@ -1018,6 +1040,12 @@ struct FPracticeFlightProbe
         const double Now=FPlatformTime::Seconds();if(Now-Start>((LivingSoar||Expedition||CanopySurvey)?210.:75.))return End(false,TEXT("timeout"));
         if(!PC.IsValid()||!HUD.IsValid())return End(false,TEXT("controller missing"));
         auto* C=PC->GetCharacter();if(!C||!C->GetWorld()||!C->GetCharacterMovement())return true;
+        if(CueSurvey&&Stage==48){
+            if(Now-NaturalTime>15.)return End(false,TEXT("weak cue diagnostic site did not settle"));
+            if(Now-NaturalTime<2.||!C->GetCharacterMovement()->IsMovingOnGround())return true;
+            if(!FFileHelper::SaveStringToFile(TEXT("Ready actual stationary camera.\n"),*(FPaths::ProjectSavedDir()/TEXT("LivingAirCue-ready.txt"))))return End(false,TEXT("weak cue fixture admission failed"));
+            Stage=47;NaturalTime=Now;return true;
+        }
         if(CueSurvey&&Stage==47){
             bool Done=true;for(const TCHAR* File:{TEXT("LivingAirCue-cold.png"),TEXT("LivingAirCue-warm.png"),TEXT("LivingAirCue-cold-low.png"),TEXT("LivingAirCue-warm-low.png"),TEXT("LivingAirCue-receipt.txt")})Done=Done&&IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/File));
             if(Done&&!FScreenshotRequest::IsScreenshotRequested())return End(true,TEXT("matched natural-material visual fixture captured; visual review required"));
