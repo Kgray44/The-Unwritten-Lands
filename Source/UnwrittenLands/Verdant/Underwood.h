@@ -672,6 +672,7 @@ struct FLayer
         }
         Group->SetupAttachment(S.Owner->GetRootComponent());
         Group->SetVisibility(false);
+        if (LanternArt) Verdant::Lantern::ConfigureStaticRendering(*Group,LanternArt);
         Group->SetStaticMesh(LanternArt ? LanternArt : Mesh);
         if (LanternArt && LanternRole==Verdant::Lantern::Kind::Fern)
             Group->ComponentTags.Add(TEXT("GroundContactRooted"));

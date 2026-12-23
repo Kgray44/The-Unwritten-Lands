@@ -1168,6 +1168,7 @@ struct FWindwardStand
         UStaticMesh* LanternArt=Owner->LanternComparison && K>=Floor ?
             (LanternRole==Verdant::Lantern::Kind::Sapling ? Verdant::Lantern::StaticYoung(Art->GetBoundingBox().GetSize().Z,uint64(Field.Seed)^uint64(K)*0x9e3779b9u) : Verdant::Lantern::Static(LanternRole,uint64(Field.Seed)^uint64(K)*0x9e3779b9u)) : nullptr;
         if (Owner->LanternComparison && K>=Floor && LanternRole!=Verdant::Lantern::Kind::Unsupported) B->ComponentTags.Add(TEXT("LanternRequired"));
+        if (LanternArt) Verdant::Lantern::ConfigureStaticRendering(*B,LanternArt);
         B->SetStaticMesh(LanternArt ? LanternArt : Art);
         if (LanternArt) B->ComponentTags.Add(TEXT("LanternArt"));
         if (LanternArt && LanternRole==Verdant::Lantern::Kind::Fern)
