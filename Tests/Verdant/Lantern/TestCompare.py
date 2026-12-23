@@ -31,7 +31,7 @@ class ParserTests(unittest.TestCase):
     def setUp(self):
         self.temp=TemporaryDirectory(); self.root=Path(self.temp.name); self.c=self.root/'c.log';self.t=self.root/'t.log'
         self.control=COMMON+CANONICAL+ROCKS+sites(False)+MOTION
-        self.twin='LANTERN_ROUTE command=LanternTwin ok=1\n'+COMMON+CANONICAL+ART+ROCKS+sites(True)+MOTION+'LANTERN_ROUTE command=LanternOpen ok=1\nLANTERN_ROUTE command=LanternReturn ok=1\nLANTERN_ROUTE command=LanternLeave ok=1\nLANTERN_ROUTE command=LanternTwin ok=1\n'+COMMON+CANONICAL+sites(True).splitlines()[0]+'\n'
+        self.twin='LANTERN_ROUTE command=LanternTwin ok=1\n'+COMMON+CANONICAL+ART+ROCKS+sites(True)+MOTION+'LANTERN_ROUTE command=LanternOpen ok=1\nLANTERN_ROUTE command=LanternReturn ok=1\nLANTERN_ROUTE command=LanternLeave ok=1\nLANTERN_ROUTE command=LanternTwin ok=1\n'+COMMON+CANONICAL+ART+sites(True).splitlines()[0]+'\n'
         self.c.write_text(self.control);self.t.write_text(self.twin)
     def tearDown(self): self.temp.cleanup()
     def test_native_parser_accepts_only_complete_shapes(self):
@@ -44,6 +44,12 @@ class ParserTests(unittest.TestCase):
         with self.assertRaises(AssertionError):inspect(self.c,self.t)
     def test_missing_one_physical_cell_rejected(self):
         self.t.write_text(self.twin.replace('LANTERN_REGION role=form202 asset=/Game/BlackAlder/alder cell=1,1 count=1\n',''))
+        with self.assertRaises(AssertionError):inspect(self.c,self.t)
+    def test_countless_gap_rejected(self):
+        self.t.write_text(self.twin.replace('LANTERN_DRAW form=101','LANTERN_GAP meadow tile=2,3\nLANTERN_DRAW form=101',1))
+        with self.assertRaises(AssertionError):inspect(self.c,self.t)
+    def test_reentry_missing_art_rejected(self):
+        a,b=self.twin.split('LANTERN_ROUTE command=LanternLeave ok=1',1);self.t.write_text(a+'LANTERN_ROUTE command=LanternLeave ok=1'+b.replace('LANTERN_REGION role=form202 asset=/Game/BlackAlder/alder cell=1,1 count=1\n',''))
         with self.assertRaises(AssertionError):inspect(self.c,self.t)
     def test_required_root_rejected(self):
         self.t.write_text(self.twin.replace('LANTERN_ROOT mesh=/Game/Foundry/Scans/Roots/a count=1\n',''))
