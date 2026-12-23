@@ -29,6 +29,17 @@ class EditorGroundRetire(unittest.TestCase):
         self.assertFalse(P.retire_editor_ground_failure(self.job))
         self.proof["status"]="BLOCKED";self.gate.write_text(json.dumps(self.proof))
         self.assertFalse(P.retire_editor_ground_failure(self.job));self.assertTrue(self.active.exists())
+    def test_clean_blocked_native_gate_still_holds_release(self):
+        self.proof["status"]="BLOCKED"
+        self.proof["results"][0].update(exit=0,status="BLOCKED")
+        self.assertTrue(P.clean_blocked_native(self.job,self.proof))
+        self.gate.write_text(json.dumps(self.proof))
+        self.assertFalse(P.retire_editor_ground_failure(self.job))
+        self.proof["results"][0]["exit"]=1
+        self.assertFalse(P.clean_blocked_native(self.job,self.proof))
+        self.proof["results"][0]["exit"]=0
+        self.native.write_text("GENESIS_BUILD wrong revision=bbbbbbbb\nLogExit: Exiting.")
+        self.assertFalse(P.clean_blocked_native(self.job,self.proof))
     def test_player_or_stage_preserves_everything(self):
         with patch.object(P,"playing",return_value=True):
             self.assertFalse(P.retire_editor_ground_failure(self.job))

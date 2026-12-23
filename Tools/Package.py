@@ -857,6 +857,27 @@ def cook(job, *, serial=False):
         raise
 
 
+def clean_blocked_native(job,proof):
+    """A terminated exact native diagnostic can leave an evidence gap.
+
+    A clean exit allows independent probes, never publication or retirement
+    on BLOCKED alone. An uncertain process/identity/lease remains a hard stop.
+    """
+    try:
+        if (proof.get("status")!="BLOCKED" or proof.get("runtime")!="editor_game"
+                or proof.get("id")!=job["id"] or proof.get("sha")!=job["sha"]):return False
+        row=proof["results"][-1] if proof.get("results") else proof
+        if row.get("status")!="BLOCKED" or row.get("exit")!=0:return False
+        path=Path(row["log"])
+        if path.parent.resolve()!=LOG.resolve() or not path.name.startswith(f"{job['id']:03}-"):return False
+        Retention.regular(path)
+        data=path.read_text(errors="replace")
+        if row.get("log_sha256"):
+            with path.open("rb") as f:
+                if hashlib.file_digest(f,"sha256").hexdigest()!=row["log_sha256"]:return False
+        return matches_build(data,job) and "LogExit: Exiting." in data and "Fatal error" not in data and "Unhandled Exception" not in data
+    except (OSError,ValueError,KeyError,TypeError,IndexError,RuntimeError):return False
+
 def _cook(job, *, serial=False):
     import LanternPrivate
     key = f"{job['id']:03}"
@@ -877,7 +898,8 @@ def _cook(job, *, serial=False):
             print("Early editor native flight yielded; waiting for player, then retrying fresh profiles.",flush=True)
             player_window()
     # Collect the independent wind witness before ground/lighting can block on their evidence paths.
-    wind_passed=True
+    deferred_blocks=[]
+    wind_result="PASS"
     if job.get("editor_wind_gate"):
         import LanternWindQualification
         while True:
@@ -889,10 +911,12 @@ def _cook(job, *, serial=False):
                 player_window()
                 continue
             if status not in ("PASS","FAIL"):
-                raise RuntimeError("Early editor wind evidence blocked or ambiguous; UAT not started")
-            wind_passed=status=="PASS"
+                if not clean_blocked_native(job,wind):raise RuntimeError("Early editor wind evidence blocked or ambiguous; UAT not started")
+                player_window();preflight()
+                deferred_blocks.append("wind")
+            wind_result=status
             break
-    ground_passed=True
+    ground_result="PASS"
     if job.get("editor_ground_gate"):
         import GroundContactQualification
         while True:
@@ -902,10 +926,12 @@ def _cook(job, *, serial=False):
                 player_window()
                 continue
             if status not in ("PASS","FAIL"):
-                raise RuntimeError("Early editor ground evidence blocked or ambiguous; UAT not started")
-            ground_passed=status=="PASS"
+                if not clean_blocked_native(job,ground):raise RuntimeError("Early editor ground evidence blocked or ambiguous; UAT not started")
+                player_window();preflight()
+                deferred_blocks.append("ground")
+            ground_result=status
             break
-    lighting_passed=True
+    lighting_result="PASS"
     if job.get("editor_lighting_gate"):
         import LanternLightingQualification
         while True:
@@ -917,19 +943,23 @@ def _cook(job, *, serial=False):
                 player_window()
                 continue
             if status not in ("PASS","FAIL"):
-                raise RuntimeError("Early editor lighting evidence blocked or ambiguous; UAT not started")
-            lighting_passed=status=="PASS"
+                if not clean_blocked_native(job,lighting):raise RuntimeError("Early editor lighting evidence blocked or ambiguous; UAT not started")
+                player_window();preflight()
+                deferred_blocks.append("lighting")
+            lighting_result=status
             break
     # Gather independent actual-runtime verdicts in one early cycle.
     # A genuine failure in either prevents Game target compilation and cooking.
     if not flight_passed:
         raise EditorFlightRejected("TERMINAL early editor flight qualification failed; exact receipt preserved; UAT not started")
-    if not ground_passed:
+    if ground_result=="FAIL":
         raise EditorGroundRejected("TERMINAL early editor ground qualification failed; exact receipt preserved; UAT not started")
-    if not lighting_passed:
+    if lighting_result=="FAIL":
         raise EditorLightingRejected("TERMINAL early editor lighting qualification failed; exact receipt preserved; UAT not started")
-    if not wind_passed:
+    if wind_result=="FAIL":
         raise EditorWindRejected("TERMINAL early editor wind qualification failed; exact receipt preserved; UAT not started")
+    if deferred_blocks:
+        raise RuntimeError("Independent clean native evidence blocked: "+", ".join(deferred_blocks)+"; UAT not started")
     run(
         [
             build / "Build.bat",
