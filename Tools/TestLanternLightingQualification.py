@@ -16,6 +16,18 @@ class LightingTest(unittest.TestCase):
         # UE5.9 wipes custom user config on missing serialized Version.
         self.assertIn("[/Script/Engine.GameUserSettings]\nVersion=5\n",Q.config(1,23))
         self.assertIn("LastUserConfirmedResolutionSizeX=1600",Q.config(1,23))
+    def test_actual_scene_samples_preserve_source_frame(self):
+        log="""LANTERN_SCENE_LINEAR frame=1 pre=1 eye=0,0,0 aim=0,0,1 left=1,2,3 right=2,3,4
+LANTERN_SITE name=Ground twin=1
+LANTERN_SCENE_LINEAR frame=2 pre=2 eye=1,2,3 aim=0,0,1 left=.1,.2,.3 right=.4,.5,.6
+LANTERN_SCENE_LINEAR frame=3 pre=NaN eye=1,2,3 aim=0,0,1 left=.1,.2,.3 right=.4,.5,.6
+LANTERN_SITE name=Dense twin=1
+"""
+        samples=Q.read_scene_samples(log)
+        self.assertEqual(set(samples),{"Ground"})
+        self.assertEqual(samples["Ground"]["pre_exposure"],2.)
+        self.assertEqual(samples["Ground"]["left_scene_rgb"],(.1,.2,.3))
+        self.assertEqual(samples["Ground"]["frame"],2)
     def test_camera_and_ground_location_match(self):
         site={x:("1,2,3","0,0","83") for x in Q.SITES}
         self.assertTrue(Q.same_sites(site,site))

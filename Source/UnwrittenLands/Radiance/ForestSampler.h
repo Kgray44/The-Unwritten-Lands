@@ -56,6 +56,8 @@ class FForestSampler
         FDistribution All,Path,Middle;
 #if WITH_EDITOR
         FDistribution Bark,Grass,Top;
+        FVector3d LeftRGB=FVector3d::ZeroVector,RightRGB=FVector3d::ZeroVector;
+        int32 LeftCount=0,RightCount=0;
 #endif
         if (Pitch>=W && Rows>=H)
         for (int32 Y=0;Y<H;++Y)
@@ -71,6 +73,13 @@ class FForestSampler
             if (X>=15 && X<21 && Y>=2 && Y<20) Bark.Add(B);
             if (X>=41 && X<59 && Y>=19 && Y<32) Grass.Add(B);
             if (X>=45 && X<63 && Y>=2 && Y<14) Top.Add(B);
+            // Fixed lower-side scene patches avoid the central character;
+            // diagnostic only, divide RGB by the pre-exposure of this exact frame.
+            if(Y>=22 && Y<32){
+                const FVector3d RGB(double(float(C.R))*Scale,double(float(C.G))*Scale,double(float(C.B))*Scale);
+                if(X>=10 && X<26){LeftRGB+=RGB;++LeftCount;}
+                if(X>=38 && X<54){RightRGB+=RGB;++RightCount;}
+            }
 #endif
             if (X>=12 && X<52 && Y>=21 && Y<33) Path.Add(B);
             if (X>=16 && X<48 && Y>=9 && Y<27) Middle.Add(B);
@@ -81,6 +90,11 @@ class FForestSampler
         Slot.Read.Unlock();
         if (All.Total!=W*H) return false;
 #if WITH_EDITOR
+        if (FParse::Param(FCommandLine::Get(),TEXT("LanternLightingReadback")) && R.Frame%24<3 && LeftCount==160 && RightCount==160)
+        {
+            LeftRGB/=double(LeftCount);RightRGB/=double(RightCount);
+            UE_LOG(LogTemp,Display,TEXT("LANTERN_SCENE_LINEAR frame=%llu pre=%.8g eye=%.3f,%.3f,%.3f aim=%.5f,%.5f,%.5f left=%.8g,%.8g,%.8g right=%.8g,%.8g,%.8g"),R.Frame,R.Pre,R.Eye.X,R.Eye.Y,R.Eye.Z,R.Aim.X,R.Aim.Y,R.Aim.Z,LeftRGB.X,LeftRGB.Y,LeftRGB.Z,RightRGB.X,RightRGB.Y,RightRGB.Z);
+        }
         if (FParse::Param(FCommandLine::Get(),TEXT("HeightStudy")))
             UE_LOG(LogTemp,Display,TEXT("WOOD_SAMPLE source=%llu pre=%.8g trunk50=%.8g trunk90=%.8g grass50=%.8g grass90=%.8g gap90=%.8g"),
                 R.Frame,R.Pre,Bark.At(.50f),Bark.At(.90f),Grass.At(.50f),Grass.At(.90f),Top.At(.90f));

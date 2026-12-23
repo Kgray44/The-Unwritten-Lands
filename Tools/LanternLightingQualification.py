@@ -56,6 +56,28 @@ def image_stats(file,site):
         g_mean=float(a[:,:,1].mean()),b_mean=float(a[:,:,2].mean()))
 
 
+def read_scene_samples(log):
+    """Keep the latest valid scene-linear patches per settled camera site.
+
+    RGB was divided by its own render-frame pre-exposure on GPU readback,
+    not sampled from the final screenshot. Missing remains explicit.
+    """
+    sites={}; current=None
+    pattern=r"LANTERN_SCENE_LINEAR frame=(\d+) pre=(\S+) eye=(\S+) aim=(\S+) left=(\S+) right=(\S+)"
+    for line in log.splitlines():
+        match=re.search(r"LANTERN_SITE name=(\w+) twin=",line)
+        if match:
+            current=match[1] if match[1] in SITES else None
+        sample=re.search(pattern,line)
+        if not current or not sample:continue
+        try:
+            pre=float(sample[2]); parts=[tuple(map(float,sample[i].split(","))) for i in (3,4,5,6)]
+            if pre<=0 or not math.isfinite(pre) or any(len(v)!=3 or not all(map(math.isfinite,v)) for v in parts):continue
+            sites[current]={"frame":int(sample[1]),"pre_exposure":pre,"eye":parts[0],"aim":parts[1],"left_scene_rgb":parts[2],"right_scene_rgb":parts[3]}
+        except ValueError:continue
+    return sites
+
+
 def actual_pixels_supported(rows):
     # Red flag only for severe clipping/material washout; never claim beauty
     # by passing a statistical threshold. Owner visual comparison remains separate.
@@ -113,7 +135,7 @@ def phase(job,engine,project,arm,attempt):
         (folder/"GameUserSettings.ini").write_text(config(hardware,shade),encoding="utf-8")
     commands,frame=route(twin)
     args=[engine.UE/"Engine/Binaries/Win64/UnrealEditor.exe",project,job["map"],"-game","-NoLiveCoding","-NoAutoRecompile","-NoP4","-NoRestoreOpenAssets",
-          "-GenesisPackageSmoke","-LanternTwinSmoke","-WaymarkTest","-BookRoute","-CoveMenuReview","-unattended","-RenderOffscreen","-NoSound","-SaveToUserDir",
+          "-GenesisPackageSmoke","-LanternTwinSmoke","-LanternLightingReadback","-WaymarkTest","-BookRoute","-CoveMenuReview","-unattended","-RenderOffscreen","-NoSound","-SaveToUserDir",
           f"-UserDir={profile}",f"-abslog={log}","-NoSplash","-Windowed","-ForceRes","-ResX=1600","-ResY=900","-Deterministic","-fps=24",
           f"-seconds={frame//24+12}",f"-ExecCmds=DisableAllScreenMessages,CsvProfile FRAMES={frame+10}","-csvExecCmds="+commands]
     env={**os.environ,"UNWRITTEN_REVIEW_ROOT":str(engine.ROOT),"UNWRITTEN_SMOKE_SIGNAL":str(signal)}
@@ -139,6 +161,7 @@ def phase(job,engine,project,arm,attempt):
     images=sorted((profile/"Saved"/"Screenshots").rglob("*.png"),key=lambda f:f.stat().st_mtime_ns)
     if len(images)!=len(SITES):raise RuntimeError("Expected exact seven real scene captures")
     row["sites"]=sites;row["log_sha256"]=digest(log)
+    row["scene_linear_diagnostic"]=read_scene_samples(text)
     row["images"]={site:{"path":str(file),"sha256":digest(file),"stats":image_stats(file,site)} for site,file in zip(SITES,images)}
     row["status"]="PASS" if actual_pixels_supported(row["images"]) else "FAIL"
     return row

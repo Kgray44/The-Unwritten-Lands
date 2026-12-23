@@ -7,6 +7,8 @@
 #include "FXRenderingUtils.h"
 #include "HAL/CriticalSection.h"
 #include "Misc/App.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Misc/CoreDelegates.h"
 #include "SceneView.h"
 #include "SceneViewExtension.h"
@@ -99,7 +101,11 @@ public:
             V.bIsPlanarReflection || V.bIsVirtualTexture || V.CustomRenderPass ||
             V.StereoPass!=EStereoscopicPass::eSSP_FULL || V.UnscaledViewRect.Min!=FIntPoint::ZeroValue) return;
         const uint64 Request=ForestRequest.Load();
-        if (Request) Meter.Observe(Graph,V,Request>=V.Family->FrameCounter && Request<=V.Family->FrameCounter+4);
+        bool LanternReadback=false;
+#if WITH_EDITOR
+        LanternReadback=FParse::Param(FCommandLine::Get(),TEXT("LanternLightingReadback"));
+#endif
+        if (Request || LanternReadback) Meter.Observe(Graph,V,LanternReadback || (Request>=V.Family->FrameCounter && Request<=V.Family->FrameCounter+4));
     }
 
     void PostRenderViewFamily_RenderThread(FRDGBuilder& Graph,FSceneViewFamily& Family) override
