@@ -268,6 +268,14 @@ def inspect(control,twin):
     assert mt=={k:n for k,(mesh,n) in ma.items()} and mr=={k:n for k,(mesh,n) in mra.items()}
     shared=mc.keys()&mt.keys();assert len(shared)>=250 and all(mc[k]==mt[k] for k in shared)
     assert mra and all(ma[k]==mra[k] for k in ma.keys()&mra.keys())
+    def regular_grass(log,meadow_rows):
+        modes={(mesh,material,int(blend)) for mesh,material,blend in re.findall(r'LANTERN_STATIC_BLEND mesh=(\S+) material=(\S+) blend=(\d+) regular=1',log) if mesh.startswith('/Game/Foundry/Scans/Grass/')}
+        assets={mesh for mesh,material,blend in modes if material.startswith('/Game/Foundry/Scans/Grass/') and blend not in (0,1)}
+        assert {mesh for mesh,n in meadow_rows.values()}<=assets,'Actual translucent grass did not select native regular rendering'
+        return modes
+    grass_modes=regular_grass(tv,ma);reentry_modes=regular_grass(rv,mra)
+    assert grass_modes==reentry_modes and 'LANTERN_STATIC_BLEND' not in cv
+    evidence['grass_rendering']={'regular_source_meshes':len({x[0] for x in grass_modes}),'actual_materials_preserved':True,'note':'Native regular fallback representation; rendered shape reviewed separately'}
     assert not meadow(cv,True)
     evidence['meadow_visual_coverage']={'control_unique_tiles':len(mc),'twin_unique_tiles':len(ma),'shared_exact_tiles':len(shared),'reentry_tiles':len(mra),'twin_variants':17,'unique_tile_draws':sum(n for mesh,n in ma.values()),'scope':'Observed streamed native route, not exhaustive world tile enumeration'}
     evidence['required_art_gaps']=dict(gaps)
