@@ -1,4 +1,5 @@
 #include "LanternPalette.h"
+#include <type_traits>
 #include "LanternRules.h"
 #include "Terra/Valley.h"
 #include "../Horizon.h"
@@ -265,12 +266,13 @@ bool ConfigureFloor(UMaterialInstanceDynamic* Ground)
 }
 }
 
-bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Stock,unsigned TreeForm,TArrayView<const double> HeightsCm)
+bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Stock,unsigned TreeForm,TArrayView<const double> HeightsCm,TArrayView<const uint64> StemIds)
 {
     using namespace Verdant::Lantern;
     if (!LanternComparison || !Stock.GetStaticMesh() || !Stock.GetInstanceCount()) return true;
     const bool Tree=TreeForm!=0;
     if (!HeightsCm.IsEmpty() && (!Tree || HeightsCm.Num()!=Stock.GetInstanceCount())) return false;
+    if (Tree ? StemIds.Num()!=Stock.GetInstanceCount() : !StemIds.IsEmpty()) return false;
     const Kind ArtRole=!Tree ? Kind::Stone : TreeForm<200 ? Kind::Spruce :
         TreeForm==201 || TreeForm==301 ? Kind::Sapling : Kind::Alder;
     const auto Old=Stock.GetStaticMesh()->GetBoundingBox();
@@ -287,6 +289,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
             if (Rules::RockAspect(R.X,R.Y,R.Z)) MossChoices.Add(FCompatible{M,Candidate,R});
         }
     TMap<UObject*,TArray<FTransform>> Lists,CanonicalSites;
+    TMap<UObject*,TArray<uint64>> ParentLists;
     TSet<UObject*> TallMeshes;
     int32 TallCount=0,NativeCount=0; double TallTotal=0.,TallMax=0.,NativeMin=1.e30,NativeMax=0.,NativeTotal=0.;
     TMap<UStaticMesh*,TArray<FTransform>> RootLists;
@@ -376,6 +379,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
         if (Pose.ContainsNaN()) return false;
         Lists.FindOrAdd(Art).Add(Pose);
         CanonicalSites.FindOrAdd(Art).Add(Original);
+        if (Tree) ParentLists.FindOrAdd(Art).Add(StemIds[I]);
         // Actual scanned exposed roots, sampled throughout the entire admitted
         // stand only where the fitted earth is sufficiently level. Decorative
         // additions never enter the physical masks, ecology or gameplay RNG.
@@ -410,6 +414,37 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
     }
     int StartCull=0,EndCull=0; Stock.GetCullDistances(StartCull,EndCull);
     int Count=0;
+    const auto Bind=[&](UPrimitiveComponent* Component,UObject* Source,bool Skinned,const auto& Ids,const TArray<FTransform>& Poses)
+    {
+        if (!Tree) return true;
+        const auto& Parents=ParentLists.FindChecked(Source);
+        const auto& Canonical=CanonicalSites.FindChecked(Source);
+        if (Ids.Num()!=Parents.Num() || Ids.Num()!=Canonical.Num() || Ids.Num()!=Poses.Num()) return false;
+        for (int I=0;I<Ids.Num();++I)
+        {
+            if (!Parents[I] || LanternStemVisuals.Contains(Parents[I])) return false;
+            FPrimitiveInstanceId Slot;
+            if constexpr (std::is_same_v<typename std::decay_t<decltype(Ids)>::ElementType,FPrimitiveInstanceId>) Slot=Ids[I];
+            else Slot.Id=Ids[I];
+            if (!Slot.IsValid()) return false;
+            FTransform Readback;
+            if constexpr (std::is_same_v<typename std::decay_t<decltype(Ids)>::ElementType,FPrimitiveInstanceId>)
+            {
+                const auto* Skin=Cast<UInstancedSkinnedMeshComponent>(Component);
+                if (!Skin || !Skin->GetInstanceTransform(Slot,Readback,false)) return false;
+            }
+            else
+            {
+                const auto* StaticMesh=Cast<UHierarchicalInstancedStaticMeshComponent>(Component);
+                if (!StaticMesh || !StaticMesh->GetInstanceTransform(Slot.GetAsIndex(),Readback,false)) return false;
+            }
+            if (!Readback.IsValid() || !Readback.Equals(Poses[I],.005) ||
+                !Readback.GetLocation().Equals(Canonical[I].GetLocation(),.005)) return false;
+            FLanternStemVisual Evidence{Component,Source,Slot,Canonical[I],Poses[I],WorldId,TreeForm,Skinned};
+            LanternStemVisuals.Add(Parents[I],Evidence);
+        }
+        return true;
+    };
     for (auto& Entry:Lists)
     {
         if (auto* Mesh=Cast<UStaticMesh>(Entry.Key))
@@ -425,8 +460,8 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
                 for (int32 I=0;I<Stock.GetNumMaterials();++I) Batch->SetMaterial(I,Stock.GetMaterial(I));
                 UE_LOG(LogTemp,Warning,TEXT("LANTERN_GAP physical rock aspect count=%d"),Entry.Value.Num());
             }
-            Batch->AddInstances(Entry.Value,false,false,false); Batch->RegisterComponent();
-            if (!Batch->IsRegistered() || Batch->GetInstanceCount()!=Entry.Value.Num()) return false;
+            const auto Ids=Batch->AddInstances(Entry.Value,Tree,false,false); Batch->RegisterComponent();
+            if (!Batch->IsRegistered() || Batch->GetInstanceCount()!=Entry.Value.Num() || !Bind(Batch,Mesh,false,Ids,Entry.Value)) return false;
             Count+=Batch->GetInstanceCount();
         }
         else if (auto* SkinMesh=Cast<USkeletalMesh>(Entry.Key))
@@ -440,8 +475,8 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
             if (!Provider) return false;
             Batch->SetTransformProvider(Provider);
             TArray<int32> Anim; Anim.Init(0,Entry.Value.Num());
-            Batch->AddInstances(Entry.Value,Anim,false,false); Batch->RegisterComponent();
-            if (!Batch->IsRegistered() || Batch->GetInstanceCount()!=Entry.Value.Num()) return false;
+            const auto Ids=Batch->AddInstances(Entry.Value,Anim,Tree,false); Batch->RegisterComponent();
+            if (!Batch->IsRegistered() || Batch->GetInstanceCount()!=Entry.Value.Num() || !Bind(Batch,SkinMesh,true,Ids,Entry.Value)) return false;
             Count+=Batch->GetInstanceCount();
         }
         UE_LOG(LogTemp,Display,TEXT("LANTERN_DRAW form=%u mesh=%s count=%d"),TreeForm,*Entry.Key->GetPathName(),Entry.Value.Num());
@@ -462,6 +497,32 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
         Record(TEXT("roots"),Entry.Key->GetPathName(),Entry.Value);
     }
     Stock.SetHiddenInGame(true); Stock.SetVisibleInRayTracing(false); Stock.SetCastShadow(false);
+    return true;
+}
+
+bool AIsland::ReadLanternStemVisual(uint64 StemId,unsigned Form,const FTransform& Canonical,FLanternStemVisual& Out) const
+{
+    if (!IsInGameThread() || !Ready || !LanternComparison || !WorldId.IsValid()) return false;
+    const auto* P=LanternStemVisuals.Find(StemId);
+    if (!P || P->World!=WorldId || P->Form!=Form || !P->Canonical.Equals(Canonical,.005)) return false;
+    auto* Component=P->Component.Get(); auto* Source=P->Asset.Get();
+    if (!IsValid(Component) || !IsValid(Source) || Component->GetOwner()!=this || !Component->IsRegistered() ||
+        !Component->IsVisible() || Component->bHiddenInGame || !Component->ComponentHasTag(TEXT("LanternVisual")) ||
+        Component->GetCollisionEnabled()!=ECollisionEnabled::NoCollision) return false;
+    FTransform Actual;
+    if (P->Skinned)
+    {
+        const auto* Skin=Cast<UInstancedSkinnedMeshComponent>(Component);
+        if (!Skin || Skin->GetSkinnedAsset()!=Source || !Skin->GetInstanceTransform(P->Slot,Actual,false)) return false;
+    }
+    else
+    {
+        const auto* StaticMesh=Cast<UHierarchicalInstancedStaticMeshComponent>(Component);
+        if (!StaticMesh || StaticMesh->GetStaticMesh()!=Source || !StaticMesh->GetInstanceTransform(P->Slot.GetAsIndex(),Actual,false)) return false;
+    }
+    if (!Actual.IsValid() || !Actual.Equals(P->Shown,.005) ||
+        !Actual.GetLocation().Equals(Canonical.GetLocation(),.005) || !Actual.GetRotation().Equals(Canonical.GetRotation(),.00001)) return false;
+    Out=*P;
     return true;
 }
 

@@ -55,6 +55,12 @@ def inspect(control,twin):
         a,b=single(pattern,c),single(pattern,t); again=single(pattern,reentry)
         assert a==b==again,(name,a,b,again);evidence[name]=a
     assert evidence['terrain'][:2]==('8','845b1ddb') and evidence['producer']==('8','1','54530107','845b1ddb') and evidence['arrival']==('1','0')
+    visual_count=r'LANTERN_STEM_VISUALS count=(\d+)'
+    assert single(visual_count,t)==single(visual_count,reentry)==evidence['canopy'][0] and not re.search(visual_count,c)
+    stem_attest=r'LANTERN_STEM_ATTEST members=(\d+) skinned=(\d+) rejected_wrong_form=(\d+) rejected_wrong_root=(\d+)'
+    member,skinned,wrong_form,wrong_root=map(int,single(stem_attest,t))
+    assert member==int(evidence['canopy'][0])==wrong_form==wrong_root and 0<skinned<=member
+    evidence['stem_visual_identity']={'members':member,'skinned':skinned,'negative_form':wrong_form,'negative_root':wrong_root,'contact_authorization':'NOT asserted'}
     height_pattern=r'LANTERN_HIGHWOOD tops=(\d+) base=(\d+) mean_m=([.\d]+) max_m=([.\d]+)'
     first=single(height_pattern,t); repeat=single(height_pattern,reentry)
     assert first==repeat and not re.search(height_pattern,c),(first,repeat)

@@ -938,7 +938,14 @@ bool AIsland::PlantWildwood()
             Group->RegisterComponent();
             if (!Group->IsRegistered() || Group->GetInstanceCount()!=Rows.Num()) return false;
             Verdant::Lantern::Record(FString::Printf(TEXT("canonical_form%u"),F.Code),Display->GetPathName(),Rows);
-            if (LanternComparison && !ReplaceLanternBatch(*Group,F.Code,LanternHeights)) return false;
+            if (LanternComparison)
+            {
+                const auto* Ages=AgeInputs.Find(DisplayKey);
+                if (!Ages || Ages->Num()!=Rows.Num()) return false;
+                TArray<uint64> ParentIds; ParentIds.Reserve(Ages->Num());
+                for (const auto& Age:*Ages) ParentIds.Add(Age.Id);
+                if (!ReplaceLanternBatch(*Group,F.Code,LanternHeights,ParentIds)) return false;
+            }
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             if (Forest::ReviewLayer(TEXT("CanopyDepth")))
                 Group->ComponentTags.AddUnique(FName(TEXT("MainStandDisplay")));
@@ -1424,7 +1431,8 @@ bool AIsland::PlantWildwood()
         if (Meter) Trunks->AddAssetUserData(Meter);
         if (LanternComparison)
         {
-            if (LanternTallCount!=HighContacts.Num() || LanternTallCount!=LanternGiants.Num()) return false;
+            if (LanternTallCount!=HighContacts.Num() || LanternTallCount!=LanternGiants.Num() || LanternStemVisuals.Num()!=DisplayOrder.Num()) return false;
+            UE_LOG(LogTemp,Display,TEXT("LANTERN_STEM_VISUALS count=%d"),LanternStemVisuals.Num());
             UE_LOG(LogTemp,Display,TEXT("LANTERN_HIGHWOOD tops=%d base=%d mean_m=%.4f max_m=%.4f"),LanternTallCount,Physical.Num(),LanternTallTotal*.01/LanternTallCount,LanternTallMax*.01);
         }
         else { UE_LOG(LogTemp,Display,TEXT("HIGHWOOD_READY revision=1 tops=%d base=%d"),HighContacts.Num(),Physical.Num()); }

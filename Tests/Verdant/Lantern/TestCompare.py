@@ -19,7 +19,9 @@ LANTERN_MOTION phase=Walk xyz=250.0,0.0,10.0 speed=200 yaw=-23
 LANTERN_MOTION phase=Run xyz=750.0,0.0,10.0 speed=400 yaw=-23
 LANTERN_MOTION phase=Look xyz=800.0,0.0,10.0 speed=0 yaw=22
 '''
-ART='''LANTERN_TREE_WITNESS kind=native asset=/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_A.Tree_Norway_Spruce_01_A root=0.000,0.000,0.000 ground=0.000 scale=1.00000 height_m=28.8454 provider=DynamicWindData
+ART='''LANTERN_STEM_VISUALS count=2
+LANTERN_STEM_ATTEST members=2 skinned=1 rejected_wrong_form=2 rejected_wrong_root=2
+LANTERN_TREE_WITNESS kind=native asset=/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_A.Tree_Norway_Spruce_01_A root=0.000,0.000,0.000 ground=0.000 scale=1.00000 height_m=28.8454 provider=DynamicWindData
 LANTERN_TREE_WITNESS kind=giant asset=/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_A.Tree_Norway_Spruce_01_A root=1.000,0.000,0.000 ground=0.000 scale=1.12670 height_m=32.5000 provider=DynamicWindData
 LANTERN_WIND_PROVIDER mature_spruce=2 gpu_only=1
 LANTERN_WIND state=calm speed=0.00000 amplitude=0.00000 camera=1,2,3,4,5
@@ -46,6 +48,9 @@ class ParserTests(unittest.TestCase):
         receipt=inspect(self.c,self.t);self.assertEqual(receipt['reentry'],'PASS');self.assertEqual(receipt['unsupported_legacy_roles'],{'landscape=Fungi':7});self.assertEqual(len(receipt['regions']),16);self.assertEqual(receipt['exact_physical_art_region_cells'],2)
     def test_reentry_terrain_mismatch(self):
         a,b=self.twin.split('LANTERN_ROUTE command=LanternLeave ok=1',1);self.t.write_text(a+'LANTERN_ROUTE command=LanternLeave ok=1'+b.replace('845b1ddb','cdc194a5'))
+        with self.assertRaises(AssertionError):inspect(self.c,self.t)
+    def test_missing_stem_visual_identity_rejected(self):
+        self.t.write_text(self.twin.replace('rejected_wrong_root=2','rejected_wrong_root=1'))
         with self.assertRaises(AssertionError):inspect(self.c,self.t)
     def test_missing_supported_art_rejected(self):
         self.t.write_text(self.twin.replace(ART,ART+'LANTERN_GAP physical rock aspect count=1\n'))

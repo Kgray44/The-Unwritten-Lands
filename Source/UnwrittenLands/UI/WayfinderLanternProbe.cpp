@@ -59,6 +59,21 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
         if (!Island->LanternComparison || !Island->HasAuthority()) return false;
         if (Command==TEXT("LanternWindTree"))
         {
+            int32 Known=0,Skinned=0;
+            for (unsigned I=0;I<Stand->Count();++I)
+            {
+                const auto Parent=Stand->Parent(I);
+                if (!Parent) return false;
+                const FTransform Expected(FRotator(0.,Parent->Yaw,0.),FVector(Parent->X,Parent->Y,Parent->Z)*100.,FVector(Parent->Scale));
+                AIsland::FLanternStemVisual Read;
+                if (!Island->ReadLanternStemVisual(Parent->Id,Parent->Form,Expected,Read)) return false;
+                if (Island->ReadLanternStemVisual(Parent->Id,Parent->Form+99999u,Expected,Read)) return false;
+                auto Wrong=Expected; Wrong.AddToTranslation(FVector(1.,0.,0.));
+                if (Island->ReadLanternStemVisual(Parent->Id,Parent->Form,Wrong,Read)) return false;
+                ++Known; Skinned+=Read.Skinned?1:0;
+            }
+            if (Known!=Island->LanternStemVisuals.Num() || Known==0 || Skinned==0) return false;
+            UE_LOG(LogTemp,Display,TEXT("LANTERN_STEM_ATTEST members=%d skinned=%d rejected_wrong_form=%d rejected_wrong_root=%d"),Known,Skinned,Known,Known);
             TArray<UInstancedSkinnedMeshComponent*> Groups; Island->GetComponents(Groups);
             const auto* Capsule=Walker->GetCapsuleComponent(); FCollisionQueryParams Q; Q.AddIgnoredActor(Walker);
             const auto Shape=FCollisionShape::MakeCapsule(Capsule->GetScaledCapsuleRadius(),Capsule->GetScaledCapsuleHalfHeight());
