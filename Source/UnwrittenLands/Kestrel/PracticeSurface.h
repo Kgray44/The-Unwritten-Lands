@@ -47,6 +47,10 @@ struct PracticeSurface
             Spent=true;FlareRemaining=std::max(.42,FlareLeadSeconds(SinkMs)+.06);if(AdaptiveApproach)RecoveryRemaining=8.;
         }
         if(!Held||!Loaded||AirspeedMs<=8.5||HeightM<=0)FlareRemaining=RecoveryRemaining=0.;
+        // Preserve kinetic energy for the final descent when the first
+        // fast-closure pulse has already arrested most of the sink above
+        // contact. Shallow late flares retain their original fixed pulse.
+        if(AdaptiveApproach&&Spent&&FlareRemaining>0.&&HeightM>3.&&SinkMs>=-2.&&AirspeedMs>12.)FlareRemaining=0.;
         const bool Pulse=FlareRemaining>0.;RecoveryActive=!Pulse&&AdaptiveApproach&&Spent&&RecoveryRemaining>0.;
         Flaring=Pulse||RecoveryActive;
         const double Limit=R?FlareTrimLimit(*R,AirspeedMs,Density):.36;
@@ -56,7 +60,7 @@ struct PracticeSurface
         // approach trim based on terrain closure; never repeat the pulse.
         const double RecoveryTrim=std::min(Limit,std::clamp(.12+.10*(std::max(0.,-SinkMs)-1.),-.03,.36));
         const double Target=Hold?Command:Pulse?std::min(.36,Limit):RecoveryActive?RecoveryTrim:LandingArmed?Approach:CoordinatedTurnTrim(PracticePitch(Input),Bank);
-        const double Visual=Hold?Angle:Pulse?38.*Pi/180.:RecoveryActive?12.*Pi/180.:Target<0?Target/.28*(18.*Pi/180.):Target/.36*(38.*Pi/180.);
+        const double Visual=Hold?Angle:Pulse?38.*Pi/180.:RecoveryActive?8.*Pi/180.:Target<0?Target/.28*(18.*Pi/180.):Target/.36*(38.*Pi/180.);
         const double Blend=(Flaring||LandingArmed)?1.-std::exp(-15.*Dt):SteeringBlend(15.,Strength,Dt);
         Command+=(Target-Command)*Blend;Angle+=(Visual-Angle)*Blend;
         Command=std::clamp(Command,-.28,.36);

@@ -22,5 +22,5 @@ int main(){
  double recoverySeconds=0.;auto fastControls=[&](double,Vec x,Vec v,Controls c){const double h=x.z-shallow(x).Height;const double closing=v.z-.07*v.x;c.Pitch=recovery.Step(1.,h,(v-fast.Wind).Length(),closing,1./120,true,&r,1.2);c.FlapDrag=recovery.ExtraDrag();if(recovery.RecoveryActive)recoverySeconds+=1./120.;return c;};
  auto landed=Fly(r,fast,120,60,NoTrace{},ConstantAir{},fastControls,shallow);auto contactFast=LandingResponse(landed.Velocity,{},shallow(landed.Position).Normal);
  std::printf("fast closure synthetic recovery %.3f s, actual normal impact %.3f m/s, vertical %.3f m/s\n",recoverySeconds,contactFast.NormalImpactMs,landed.Velocity.z);
- Check(landed.Valid&&landed.Landed&&contactFast.Valid&&recoverySeconds>.3&&contactFast.NormalImpactMs<3.0&&landed.MaxEnergyResidualJ<.05,"fast closure landing recovery remains force-driven and reduces actual impact");
+ Check(landed.Valid&&landed.Landed&&contactFast.Valid&&recoverySeconds>.3&&contactFast.NormalImpactMs<2.5&&landed.MaxEnergyResidualJ<.05,"fast closure landing recovery remains force-driven and reduces actual impact");
 }
