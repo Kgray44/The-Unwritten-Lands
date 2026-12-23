@@ -20,6 +20,8 @@ WITNESS="Tests/Verdant/Zephyr/GroundContactWitness.py"
 WEATHERS=("dry","wet")
 EDITOR_PHASES=("inventory",*WEATHERS)
 REPO=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(REPO/"Tests/Verdant/Lantern"))
+import YoungAdoption
 
 def digest(path):
     h=hashlib.sha256()
@@ -95,6 +97,8 @@ def inventory_evidence(text):
     trial=text.split("LANTERN_ROUTE command=LanternTwin ok=1",1)[1]
     if any(x in trial for x in ("WILDWOOD_REGROWTH fallback=prior","LANDSCAPE stock fallback","LANTERN_UNDERWOOD_REJECT","LANTERN_VALE_REJECT")):return None
     if "WOODLAND_REVEAL " not in trial:return None
+    try:young=YoungAdoption.inspect(trial)
+    except AssertionError:return None
     rows=re.findall(r"GROUND_WITNESS_INVENTORY codes=(\d+) live=(\d+) leaves=(\d+) stock_twigs=(\d+)",trial)
     if len(rows)!=1:return None
     mask,live,leaves,twigs=map(int,rows[0])
@@ -109,7 +113,7 @@ def inventory_evidence(text):
         except (KeyError,ValueError):return None
     if mask!=1023 or set(counts)!=set(range(401,411)) or live!=sum(counts.values()) or leaves!=sum(counts[k] for k in range(401,407)) or not 0<twigs<=counts[407]+counts[408]:
         return None
-    return {"mask":mask,"live":live,"leaves":leaves,"stock_twigs":twigs,"counts":{str(k):v for k,v in counts.items()}}
+    return {"mask":mask,"live":live,"leaves":leaves,"stock_twigs":twigs,"counts":{str(k):v for k,v in counts.items()},"young_source_adoption":young}
 
 def native_log_ok(text,job,engine,commands,weather,*,inventory_only=False):
     if not native_integrity(text,job,engine,commands):return False
@@ -119,6 +123,8 @@ def native_log_ok(text,job,engine,commands,weather,*,inventory_only=False):
     for cmd in required:
         if text.count(f"LANTERN_ROUTE command={cmd} ok=1")!=1:return False
     if inventory_only:return inventory_evidence(text) is not None
+    try:YoungAdoption.inspect(text.split("LANTERN_ROUTE command=LanternTwin ok=1",1)[1])
+    except AssertionError:return False
     if "LanternGroundInventory" in commands and inventory_evidence(text) is None:return False
     return "GROUND_WITNESS_SOLE " in text
 def screenshot(profile,*,editor=False):
@@ -136,6 +142,9 @@ def screenshot(profile,*,editor=False):
 def phase(job,engine,blob,weather,attempt,staged,*,editor_project=None,inventory_only=False):
     from Performance.Governor.Handoff import wait_for_phase
     require_job(job,engine,staged)
+    young=REPO/"Tests/Verdant/Lantern/YoungAdoption.py"
+    expected_young=subprocess.check_output(["git","show",job["sha"]+":Tests/Verdant/Lantern/YoungAdoption.py"],cwd=REPO)
+    if young.read_bytes().replace(b"\r\n",b"\n")!=expected_young:raise RuntimeError("Native young identity comparator differs from exact queued source")
     p=paths(job,engine,"inventory" if inventory_only else weather,attempt)
     if any(v.exists() for v in p.values()):raise RuntimeError("Ground qualification requires fresh evidence")
     commands,frames=route(blob,weather,inventory_only=inventory_only)

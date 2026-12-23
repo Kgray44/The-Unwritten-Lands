@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import Mock,patch
 import GroundContactQualification as G
 
+YOUNG_ADOPTION="WILDWOOD_YOUNG code=414 form=Nursery_SpruceSeedling total=3 class=3\nLANTERN_YOUNG_ADOPT code=414 carrier=/Game/UnwrittenLands/Nursery.Spruce source=/Game/BlackAlder/Source.Source count=3 roots=0123456789abcdef visible=1 registered=1\nLANTERN_FINAL_READINESS PASS frames=1 wall=0.1 young_pairs=1 young_count=3"
 JOB={"id":254,"sha":"a"*40,"lantern_private":{"receipt_sha256":"b"*64}}
 ROOT=Path("D:/UnwrittenLands")
 
@@ -51,7 +52,7 @@ class Evidence(unittest.TestCase):
         self.commands="1:Genesis.BookRoute LanternValleys,2:Genesis.BookRoute LanternTwin,3:Genesis.BookRoute LanternResume,4:Genesis.BookRoute LanternSiteDense,5:Genesis.BookRoute LanternGroundDry,6:Input.+key W,7:Input.-key W,8:Shot"
         self.text="\n".join(["GENESIS_BUILD Build 254 revision=aaaaaaaa",self.commands,"LogExit: Exiting.","Log file closed,","GROUND_WITNESS_SOLE speed=300",
             *[f"LANTERN_ROUTE command={c} ok=1" for c in ("LanternValleys","LanternTwin","LanternResume","LanternSiteDense","LanternGroundDry")],
-            *[f'CsvExecCommand : {part.split(":",1)[1]}" [Frame {part.split(":",1)[0]}]' for part in self.commands.split(",")]])
+            *[f'CsvExecCommand : {part.split(":",1)[1]}" [Frame {part.split(":",1)[0]}]' for part in self.commands.split(",")],YOUNG_ADOPTION])
     def test_native_checks_reject_truncation_bad_sha_wrong_weather_bad_route(self):
         e=engine()
         self.assertTrue(G.native_log_ok(self.text,JOB,e,self.commands,"dry"))
@@ -87,7 +88,7 @@ class Evidence(unittest.TestCase):
 
 class EditorGate(unittest.TestCase):
     def inventory(self):
-        lines=["LANTERN_ROUTE command=LanternTwin ok=1","WOODLAND_REVEAL first=0 end=17 count=100",
+        lines=["LANTERN_ROUTE command=LanternTwin ok=1","WOODLAND_REVEAL first=0 end=17 count=100",YOUNG_ADOPTION,
                "GROUND_WITNESS_INVENTORY codes=1023 live=100 leaves=60 stock_twigs=20"]
         lines.extend(f"GROUND_WITNESS_GROUP code={code} mesh=Actual count=10 registered=1 visible=1 hidden=0 async=0 tree=1 collision=0" for code in range(401,411))
         return "\n".join(lines)

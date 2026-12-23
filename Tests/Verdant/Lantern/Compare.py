@@ -3,7 +3,9 @@ Only PASS when the rendered package's identity evidence matches, not source test
 """
 from pathlib import Path
 from collections import Counter, defaultdict
-import argparse,json,re,hashlib,math
+import argparse,json,re,hashlib,math,sys
+sys.path.insert(0,str(Path(__file__).parent))
+import YoungAdoption
 
 def route(twin):
     # Select existing Wayfinder rows by exact label, using the same menu action
@@ -201,6 +203,9 @@ def inspect(control,twin):
         return live,codes
     u,ucodes=retained_underwood(tv);ur,urcodes=retained_underwood(rv)
     assert u==ur and ucodes==urcodes and 'LANTERN_UNDERWOOD_LIVE' not in c,'Retained underwood must repeat'
+    young_adopt=YoungAdoption.inspect(tv)
+    assert young_adopt==YoungAdoption.inspect(rv) and 'LANTERN_YOUNG_ADOPT' not in c,'Exact native young counterpart identity must repeat'
+    evidence['young_source_adoption']=young_adopt
     evidence['retained_underwood']={'observed_code_counts':dict(ucodes),'canonical_litter_count':sum(stock_young[x] for x in range(401,411)),
         'canonical_fern_base_count':stock_young[503]+stock_young[504],'retained_fern_count':ucodes[503]+ucodes[504],
         'canonical_regrowth':regrowth(tv)[0][0]}

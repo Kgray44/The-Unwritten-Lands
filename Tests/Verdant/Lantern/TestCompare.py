@@ -3,7 +3,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from Compare import inspect,route,save_snapshot
-STOCK_YOUNG={401: 2017, 402: 1662, 403: 1096, 404: 826, 405: 7577, 406: 2188, 407: 254, 408: 851, 409: 269, 410: 115, 503: 6493, 504: 300}
+STOCK_YOUNG={414: 3, 401: 2017, 402: 1662, 403: 1096, 404: 826, 405: 7577, 406: 2188, 407: 254, 408: 851, 409: 269, 410: 115, 503: 6493, 504: 300}
 REGROWTH="".join(f"WILDWOOD_YOUNG code={code} form={'Litter_StormStick' if code==408 else 'stock'} total={n} class={0 if code<411 else 3}\n" for code,n in STOCK_YOUNG.items())+"".join(f"WOODLAND_REVEAL first={a} end={b} count={n}\n" for a,b,n in ((0,17,32201),(17,21,397),(21,25,728),(29,33,9283),(33,43,21510)))+"WILDWOOD_REGROWTH proposed=38886 added=32201 ids=eb451bc27edcead2\n"
 COMMON='''VALLEY_GENESIS recipe=8 digest=845b1ddb nodes=66049 generation_ms=0.5
 VALLEY_MESH points=66049 faces=131072 fields=66049 sampled=66049 stream=80 rate=0.525000
@@ -33,7 +33,8 @@ PATCHES=''.join(f'LANTERN_FERN_PATCH mesh=/Game/Foundry/Scans/Fern/fern_{i} coun
 PEBBLES="LANTERN_PEBBLE_PATCH mesh=/Game/Foundry/Scans/Stone/rock count=144\n"+"".join(f"LANTERN_REGION role=rock_pebble_patch asset=/Game/Foundry/Scans/Stone/rock cell={i},0 count=12\n" for i in range(12))
 LIVE_UNDERWOOD="".join(f"LANTERN_UNDERWOOD_LIVE code={code} mesh={'/Game/Foundry/Scans/Fern/fern_0' if code>=503 else '/Game/UnwrittenLands/stock_litter'} count={n} visible=1 registered=1\n" for code,n in STOCK_YOUNG.items())
 LIVE_VALE="LANTERN_VALE_LIVE code=503 mesh=/Game/Foundry/Scans/Fern/fern_0 count=200 material=source\nLANTERN_VALE_LIVE code=590 mesh=/Game/UnwrittenLands/stock_litter count=12 material=stock\n"
-ART=MEADOW_ART+GRASS_MODES+LIVE_UNDERWOOD+LIVE_VALE+PATCHES+PEBBLES+ROCK_REGIONS.replace('canonical_form0','form0').replace('/Game/UnwrittenLands/boulder','/Game/Foundry/Scans/Stone/rock')+'''LANTERN_STEM_VISUALS count=2
+YOUNG_ADOPTION="LANTERN_YOUNG_ADOPT code=414 carrier=/Game/UnwrittenLands/Nursery.Spruce source=/Game/BlackAlder/Geometry/Source.Source count=3 roots=0123456789abcdef visible=1 registered=1\nLANTERN_FINAL_READINESS PASS frames=1 wall=0.1 young_pairs=1 young_count=3\n"
+ART=YOUNG_ADOPTION+MEADOW_ART+GRASS_MODES+LIVE_UNDERWOOD+LIVE_VALE+PATCHES+PEBBLES+ROCK_REGIONS.replace('canonical_form0','form0').replace('/Game/UnwrittenLands/boulder','/Game/Foundry/Scans/Stone/rock')+'''LANTERN_STEM_VISUALS count=2
 LANTERN_STEM_ATTEST members=2 skinned=1 rejected_wrong_form=2 rejected_wrong_root=2
 LANTERN_TREE_WITNESS kind=native asset=/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_A.Tree_Norway_Spruce_01_A root=0.000,0.000,0.000 ground=0.000 scale=1.00000 height_m=28.8454 provider=DynamicWindData
 LANTERN_TREE_WITNESS kind=giant asset=/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_A.Tree_Norway_Spruce_01_A root=1.000,0.000,0.000 ground=0.000 scale=1.12670 height_m=32.5000 provider=DynamicWindData

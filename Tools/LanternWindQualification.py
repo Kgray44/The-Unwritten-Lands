@@ -90,8 +90,8 @@ def qualify_editor(job,engine):
         text=log.read_text(encoding="utf-8",errors="replace")
         if not native_integrity(text,job,engine,commands):raise RuntimeError("Native exact wind route integrity failure")
         if re.search(r"Invalid material .* used on Nanite static mesh|Default Material will be used in game|missing usage flag|WILDWOOD_REGROWTH fallback|LANDSCAPE stock fallback",text):raise RuntimeError("Actual native art fallback invalidates wind witness")
-        proof["young_adoption"]=YoungAdoption.inspect(text)
         native=WindSpecies.inspect(log,palette)
+        native["young_source_adoption"]=YoungAdoption.inspect(text.split("LANTERN_ROUTE command=LanternTwin ok=1",1)[1])
         # All actual Alder specimens must use the qualified derivative, not
         # only appear in source logs. Spruce must retain GPU-only provider.
         if any("/Game/BlackAlder/RuntimeWind/" not in row[1] for row in native["source_species"][:17]):

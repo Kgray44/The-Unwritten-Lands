@@ -78,6 +78,9 @@ def module(engine, job):
     original = subprocess.check_output(["git","show",job["sha"]+":Tests/Verdant/Lantern/Compare.py"])
     if path.read_bytes().replace(b"\r\n", b"\n") != original:
         raise RuntimeError("Native comparison code differs from exact queued source")
+    young=path.with_name("YoungAdoption.py")
+    expected_young=subprocess.check_output(["git","show",job["sha"]+":Tests/Verdant/Lantern/YoungAdoption.py"])
+    if young.read_bytes().replace(b"\r\n",b"\n")!=expected_young:raise RuntimeError("Native young identity comparator differs from exact queued source")
     spec = importlib.util.spec_from_file_location("LanternCompare",path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
