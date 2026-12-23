@@ -31,16 +31,14 @@ def main():
     assert shutil.disk_usage(dst).free-sum(f.stat().st_size for f in files)>30*2**30
     # Confirm working repository excludes this exact licensed private root.
     assert subprocess.run(["git","check-ignore","--quiet",BASE+"/Tree_European_Aspen_01/Tree_European_Aspen_01_A.uasset"],cwd=dst).returncode==0
-    rows=[]
-    for f in files:
-        rel=f.relative_to(src).as_posix();out=dst/rel
-        assert out.resolve().is_relative_to(target) and not out.exists()
-        checksum=sha(f)
-        out.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(f,out)
-        assert sha(out)==checksum
-        rows.append({"package":rel,"source_sha256":checksum,"source_bytes":f.stat().st_size})
+    rows=[{"package":f.relative_to(src).as_posix(),"source_sha256":sha(f),"source_bytes":f.stat().st_size} for f in files]
     signed=json.loads((dst/"Tools/Verdant/Lantern/AspenSource.json").read_text(encoding="utf8"))
     assert rows==signed["source_files"],"Original owner Aspen source inventory differs from reviewed exact file hashes"
+    for row in rows:
+        rel=row["package"];f=src/rel;out=dst/rel
+        assert out.resolve().is_relative_to(target) and not out.exists()
+        out.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(f,out)
+        assert sha(out)==row["source_sha256"] and out.stat().st_size==row["source_bytes"]
     (stage/"aspen-author-input.json").write_text(json.dumps({"source":str(src),"prior_receipt_sha256":a.expected_receipt,"files":rows},indent=2),encoding="utf8")
     print(f"Private Aspen source copied: {len(rows)} files / {sum(r['source_bytes'] for r in rows)} bytes; verified stage receipt unchanged")
 if __name__=="__main__":main()
