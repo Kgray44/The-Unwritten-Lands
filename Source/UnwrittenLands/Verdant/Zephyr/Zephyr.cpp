@@ -519,7 +519,7 @@ FStats Update(TSharedPtr<FLocal>& Local,AIsland& Island,double Time,float DeltaS
                 // Render saved physical snapshot without changing the running
                 // particle pool, world weather, camera or any flight state.
                 const auto Live=Local->Drift;Local->Drift=WarmArm?Local->CueWarm:Local->CueCold;
-                FStats Witness;Local->Render(Island,Material,Budget,Eye,Witness,*View,Motion,*Valley,*Stand);Local->Drift=Live;
+                FStats CueWitness;Local->Render(Island,Material,Budget,Eye,CueWitness,*View,Motion,*Valley,*Stand);Local->Drift=Live;
                 if(!FScreenshotRequest::IsScreenshotRequested())FScreenshotRequest::RequestScreenshot(Path,false,false,false);
             }
         }
