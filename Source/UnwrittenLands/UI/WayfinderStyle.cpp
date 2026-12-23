@@ -186,15 +186,22 @@ public:
             Line({{12,46},{29,34},{43,19},{59,9}},3);
             Line({{29,34},{18,19},{11,15}},1.8f);Line({{43,19},{50,29},{63,32}},1.8f);Line({{47,15},{37,5}},1.3f);
             Line({{9,49},{27,49},{45,49},{64,49}},1,.3f);
+            Line({{13,44},{28,32},{43,17},{58,8}},.8f,.65f);
+            for(int I=0;I<8;++I){const float X=17.f+I*5.2f,Y=42.f-I*3.8f;Line({{X-2,Y-2},{X+2,Y+1}},.7f,.66f);}
+            Line({{40,23},{49,35},{53,37}},.8f,.55f);Line({{16,45},{12,48},{10,43},{16,45}},1,.7f);
         }else if(Kind==1){
             for(int I=0;I<5;++I){const float Y=12.f+I*6.f;Line({{9,Y+3},{20,Y},{35,Y+5},{51,Y-1},{65,Y+2}},1.5f);}
             Line({{32,9},{40,9},{40,43},{32,43},{32,9}},2);
+            for(int I=0;I<12;++I){const float X=11.f+I*4.4f;Line({{X,13},{X+4,18}},.6f,.65f);Line({{X,32},{X+4,37}},.6f,.65f);}
+            Line({{33,12},{39,17},{33,22},{39,27},{33,32},{39,37}},1,.85f);
         }else{
             TArray<FVector2f> Ring;for(int I=0;I<=32;++I){float A=2.f*PI*I/32.f;Ring.Add(FVector2f(37+26*FMath::Cos(A),14+8*FMath::Sin(A))*Scale);}
             FSlateDrawElement::MakeLines(Out,Layer,G.ToPaintGeometry(),MoveTemp(Ring),ESlateDrawEffect::None,Ink,true,2);
             Line({{11,14},{17,43},{25,48},{49,48},{57,43},{63,14}},2);
             for(int I=0;I<5;++I){float Y=22.f+I*5.f;Line({{13.f+I,Y},{61.f-I,Y}},1,.75f);}
             for(int I=0;I<5;++I){float X=19.f+I*9.f;Line({{X,20},{X+2,47}},1,.75f);}
+            for(int I=0;I<8;++I){const float X=17.f+I*5.2f;Line({{X,28},{X+4,33}},.6f,.58f);Line({{X+2,38},{X+6,43}},.6f,.58f);}
+            Line({{14,18},{17,9},{24,3},{37,0.5f},{50,3},{57,9},{60,18}},1.4f,.86f);
         }
         return Layer;
     }
@@ -222,12 +229,11 @@ public:
         TArray<FSlateGradientStop> Stops;
         auto Stop=[&](float X,FLinearColor Color){Stops.Emplace(FVector2f(X,0),Contrast?FLinearColor::Black:Color);};
         Stop(0,C(169,127,79));Stop(13,C(226,197,146));Stop(49,C(243,223,180));
-        Stop(Mid-30,C(239,215,168));Stop(Mid-3,C(182,142,91));Stop(Mid+3,C(186,145,93));
-        Stop(Mid+30,C(240,216,171));Stop(S.X-49,C(243,223,180));Stop(S.X-13,C(226,197,146));Stop(S.X,C(169,127,79));
+        if(Gutter>0.f){Stop(Mid-30,C(239,215,168));Stop(Mid-3,C(182,142,91));Stop(Mid+3,C(186,145,93));Stop(Mid+30,C(240,216,171));}Stop(S.X-49,C(243,223,180));Stop(S.X-13,C(226,197,146));Stop(S.X,C(169,127,79));
         FSlateDrawElement::MakeGradient(Out,Layer,G.ToPaintGeometry(),MoveTemp(Stops),Orient_Vertical);
         const auto Ink=Contrast?FLinearColor::White:C(94,63,34);
-        for(int32 I=0;I<2;++I){
-            const float L=I?Mid+18.f:13.f,R=I?S.X-13.f:Mid-18.f;
+        for(int32 I=0;I<(Gutter>0.f?2:1);++I){
+            const float L=I?Mid+18.f:13.f,R=I||Gutter<=0.f?S.X-13.f:Mid-18.f;
             Line({{L,14},{R,14},{R,S.Y-14},{L,S.Y-14},{L,14}},Ink.CopyWithNewOpacity(.50f));
             Line({{L+4,19},{R-4,19},{R-4,S.Y-19},{L+4,S.Y-19},{L+4,19}},Ink.CopyWithNewOpacity(.18f));
             for(int32 J=0;J<4;++J){
@@ -299,6 +305,57 @@ void SWayfinderMenu::ComposeGameplayMaterials()
               [SAssignNew(Highlights[I],SBorder).BorderImage(White).BorderBackgroundColor(FLinearColor::Transparent).Padding(Tile?9:6)[Body]]]];
     };
     const auto Find=[&](const TCHAR* Name){return Rows.IndexOfByPredicate([&](const FFieldRow& R){return R.Label==Name;});};
+    if(Craft&&GameplayTileStart!=INDEX_NONE){
+        auto Leaf=SNew(SVerticalBox);
+        const int32 Pack=Find(TEXT("Open field inventory")),Exit=Find(TEXT("Return to exploration"));
+        Leaf->AddSlot().AutoHeight()[Text(TEXT("ARTISAN   /   FIELD CRAFT"),12,Accent,"Bold",160)];
+        Leaf->AddSlot().AutoHeight().Padding(0,3,0,4)[Text(TEXT("Woven basket"),33,Ink,"Light",-12)];
+        Leaf->AddSlot().AutoHeight().Padding(0,5)[Hairline()];
+        for(int32 I=0;I<GameplayTileStart;++I)if(I!=Pack)
+            Leaf->AddSlot().AutoHeight().Padding(0,3)[Action(I,false,!!Rows[I].Execute)];
+        Leaf->AddSlot().AutoHeight().Padding(0,9,0,4)[Text(TEXT("01   Ingredients"),17,Ink,"Bold")];
+        const auto Recipe=SNew(SHorizontalBox);
+        for(int32 I=GameplayTileStart;I<FMath::Min(GameplayTileEnd,GameplayTileStart+3);++I)
+            Recipe->AddSlot().FillWidth(1).Padding(0,0,5,0)[SNew(SBox).HeightOverride(138)[Action(I,true)]];
+        Leaf->AddSlot().AutoHeight()[Recipe];
+        if(Pack!=INDEX_NONE)Leaf->AddSlot().AutoHeight().Padding(0,5)[Action(Pack,false)];
+        Leaf->AddSlot().AutoHeight().Padding(0,6)[Hairline()];
+        Leaf->AddSlot().AutoHeight()[Text(TEXT("02   Weave and finish"),17,Ink,"Bold")];
+        const int32 Output=GameplayTileStart+3;
+        if(Output<GameplayTileEnd){
+            // The illustration is the output plate, not a command. Lay its
+            // recipe beside the actual material slots and keep world visible.
+            const auto& R=Rows[Output];
+            Leaf->AddSlot().AutoHeight().Padding(0,4)[SNew(SHorizontalBox)
+              +SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(137).HeightOverride(92)[SNew(SFieldMaterialIcon,2,Ink)]]
+              +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).Padding(14,0)
+               [SAssignNew(Highlights[Output],SBorder).BorderImage(White).BorderBackgroundColor(FLinearColor::Transparent).Padding(0)
+                 [SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight()[SAssignNew(Names[Output],STextBlock).Font(Type("Bold",17)).ColorAndOpacity(Ink).Text(FText::FromString(TEXT("One woven basket")))]
+                  +SVerticalBox::Slot().AutoHeight()[SAssignNew(Markers[Output],STextBlock).ColorAndOpacity(Accent)]
+                  +SVerticalBox::Slot().AutoHeight()[Text(R.Value,13,Muted)]
+                  +SVerticalBox::Slot().AutoHeight()[Text(TEXT("Exact material origins retained"),12,Muted)]]]];
+        }
+        for(int32 I=GameplayTileEnd;I<Rows.Num();++I)if(I!=Exit)
+            Leaf->AddSlot().AutoHeight().Padding(0,3)[Action(I,false,Rows[I].Label.StartsWith(TEXT("Weave ")))];
+        Leaf->AddSlot().AutoHeight().Padding(0,4)[SAssignNew(Description,STextBlock).Text(FText::FromString(Detail)).Font(Type("Regular",11)).ColorAndOpacity(Muted).AutoWrapText(true)];
+        if(Exit!=INDEX_NONE)Leaf->AddSlot().AutoHeight().Padding(0,4)[Action(Exit,false)];
+        ChildSlot[
+            SNew(SOverlay)
+            // No opaque fullscreen backdrop: the actual bench and landscape
+            // remain visible alongside the recipe. All input stays in menu.
+            +SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(18)
+             [SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
+              [SNew(SBox).WidthOverride(680).HeightOverride(820)
+               [SNew(SOverlay)+SOverlay::Slot()[SNew(SBorder).BorderImage(White).BorderBackgroundColor(Tone(68,41,25)).Padding(0)]
+                +SOverlay::Slot().Padding(6)[SNew(SOverlay)
+                  +SOverlay::Slot()[SNew(SMaterialFolio,Contrast,0.f).Visibility(EVisibility::HitTestInvisible)]
+                  +SOverlay::Slot().Padding(29,25)[SAssignNew(ChapterScroll,SScrollBox)+SScrollBox::Slot()[Leaf]]]]]]
+            +SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(22)
+             [SNew(SBorder).BorderImage(White).BorderBackgroundColor(Tone(28,23,17).CopyWithNewOpacity(.9f)).Padding(10,6)
+               [Text(TEXT("ESC / B   Return to the field"),12,FLinearColor::White,"Bold")]]
+        ];
+        return;
+    }
     const auto Left=SNew(SVerticalBox);const auto Right=SNew(SVerticalBox);
     auto Heading=[&](TSharedRef<SVerticalBox> PageBox,const FString& Overline,const FString& TitleText){
         PageBox->AddSlot().AutoHeight()[Text(Overline,12,Accent,"Bold",160)];
@@ -310,22 +367,6 @@ void SWayfinderMenu::ComposeGameplayMaterials()
     if(GameplayTileStart==INDEX_NONE){
         Left->AddSlot().AutoHeight()[Text(Detail,18,Ink)];
         for(int32 I=0;I<Rows.Num();++I)Left->AddSlot().AutoHeight()[Action(I,false)];
-    }else if(Craft){
-        const int32 Pack=Find(TEXT("Open field inventory"));
-        if(Pack!=INDEX_NONE)Left->AddSlot().AutoHeight().Padding(0,0,0,12)[Action(Pack,false,true)];
-        Left->AddSlot().AutoHeight()[Text(TEXT("01   Gather one frame and two bindings"),17,Ink,"Bold")];
-        const auto Ingredients=SNew(SHorizontalBox);
-        for(int32 I=GameplayTileStart;I<FMath::Min(GameplayTileEnd,GameplayTileStart+3);++I)
-            Ingredients->AddSlot().FillWidth(1).Padding(0,0,8,0)[SNew(SBox).HeightOverride(150)[Action(I,true)]];
-        Left->AddSlot().AutoHeight().Padding(0,10,0,10)[Ingredients];
-        Left->AddSlot().AutoHeight().Padding(0,8)[Text(TEXT("02   Lay the materials on the tray"),17,Ink,"Bold")];
-        for(int32 I=0;I<GameplayTileStart;++I)if(I!=Pack)Left->AddSlot().AutoHeight().Padding(0,3)[Action(I,false,!Rows[I].Execute?false:true)];
-        Left->AddSlot().FillHeight(1).Padding(0,12)[SNew(SVerticalBox)
-            +SVerticalBox::Slot().AutoHeight()[Text(TEXT("FIELD METHOD"),11,Accent,"Bold",140)]
-            +SVerticalBox::Slot().AutoHeight().Padding(0,7)[Text(TEXT("Bend the twig into the frame. Bind the crossing fibers, then weave the sides. Select the exact materials above, or weave from available stock."),16,Muted)]];
-        const int32 Output=GameplayTileStart+3;
-        if(Output<GameplayTileEnd)Right->AddSlot().AutoHeight().HAlign(HAlign_Fill).Padding(36,0,36,6)[Action(Output,true)];
-        Right->AddSlot().AutoHeight().Padding(0,6)[Text(TEXT("03   Weave"),19,Ink,"Bold")];
     }else{
         // Keep the existing keyboard/controller choice row, but show real,
         // directly selectable bookmark tabs for the three pack compartments.
@@ -371,7 +412,7 @@ void SWayfinderMenu::ComposeGameplayMaterials()
         Right->AddSlot().FillHeight(1).Padding(0,4,0,0)[SNew(SScrollBox)+SScrollBox::Slot()[Actions]];
     }
     Left->AddSlot().AutoHeight().Padding(0,5)[Text(GameplaySummary,11,Accent,"Bold",65)];
-    if(Craft)Right->AddSlot().AutoHeight().Padding(0,6)[Text(GameplaySelection,11,Muted)];
+
     Right->AddSlot().AutoHeight().Padding(0,4)[SAssignNew(Description,STextBlock).Text(FText::FromString(Detail)).Font(Type("Regular",11)).ColorAndOpacity(Muted).AutoWrapText(true)];
     const int32 Exit=Find(TEXT("Return to exploration"));
     if(Exit!=INDEX_NONE)Right->AddSlot().AutoHeight().Padding(0,5)[Action(Exit,false)];
