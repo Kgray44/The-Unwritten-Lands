@@ -58,6 +58,19 @@ int main(){
         std::printf("high-energy bank %d Hz old %.2fg peak climb %.2f sink %.2f; new %.2fg climb %.2f sink %.2f height8 %.2f\n",hz,old.PeakLoad,old.PeakClimb,old.MinSink,now.PeakLoad,now.PeakClimb,now.MinSink,now.Height8);
         if(now.PeakLoad>1.6||now.PeakClimb>4.5||now.MinSink< -4.5||now.Height8<30||now.ZeroLiftSeconds>.2)return 1;
     }
+    // Deliberate pull-up converts existing kinetic energy, never a thrust kick.
+    for(int hz:{60,120,240}){
+        Scenario dive{120,{16.19,-12.32,-19.69},{6.443,2.148,-.235},0,0,true};
+        dive.InitiallyLoaded=true;const auto relative=dive.InitialVelocity-dive.Wind;dive.InitialWing={std::atan2(relative.y,relative.x),std::atan2(relative.z,std::hypot(relative.x,relative.y))+1.2*Pi/180.,0};
+        double maxVZ=-1e9,peakLoad=0.,peakSpeed=0.,postSpeed=0.,beforeHeight=0.,afterHeight=0.,minHeight=120.,rise=0.;
+        const auto pull=Fly(r,dive,hz,60,[&](const FlightPoint& p){
+            if(p.Seconds<6){peakLoad=std::max(peakLoad,p.Aero.LoadFactor);peakSpeed=std::max(peakSpeed,p.Aero.SpeedMs);maxVZ=std::max(maxVZ,p.Velocity.z);minHeight=std::min(minHeight,p.Position.z);rise=std::max(rise,p.Position.z-minHeight);}
+            if(p.Seconds<=.1)beforeHeight=p.Position.z;
+            if(p.Seconds<=5){afterHeight=p.Position.z;postSpeed=p.Aero.SpeedMs;}
+        },ConstantAir{},[](double t,Vec,Vec,Controls c){c.RecoverStall=true;c.GroundCourseYaw=true;c.Pitch=t<3.5?.28:0.;return c;});
+        std::printf("swoop %d Hz peak climb %.2f peak load %.2fg rise %.2fm peak/5s speed %.2f/%.2f height %.2f->%.2f\n",hz,maxVZ,peakLoad,rise,peakSpeed,postSpeed,beforeHeight,afterHeight);
+        if(!pull.Valid||!pull.Landed||maxVZ<.5||rise<1.||peakLoad>2.05||postSpeed>=peakSpeed)return 1;
+    }
     // An ordinary non-stalled held angle remains unchanged.
     Attitude held{0,.05,-.2};Controls c;c.HoldPitch=true;c.RecoverStall=true;c.GroundCourseYaw=true;c.Bank=held.Bank/.75;
     const auto next=Control(r,held,{13,0,-.3},{},c,1./60.);
