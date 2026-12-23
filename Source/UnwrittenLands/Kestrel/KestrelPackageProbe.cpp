@@ -212,7 +212,7 @@ struct FPracticeFlightProbe
     double ExpeditionYaw=0.;
     int NaturalIndex=-1,NaturalTrials=0;
     uint32 NaturalRecoverySerial=0;
-    int32 SoarArm=0;double SoarEpoch=0.;
+    int32 SoarArm=0;double SoarEpoch=0.;bool SoarExitCommand=false;
     bool CircleInput=false,CircleReleased=false;double CircleYaw=0.,CircleLastYaw=0.;
     struct SoarMetrics {double HeightAt6=-1e6,Time=0.,Loaded=0.,Range=0.,MaxLiftAir=0.,LoadedStartHeight=0.,LoadedStartSpeed=0.,HeightAfter10=-1e6,SpeedAfter10=0.,ThermalSeconds=0.,PeakThermal=0.,CircleDegrees=0.;uint64 ThermalId=0;bool SawLoaded=false,LeftThermal=false;};
     std::array<SoarMetrics,4> Soar{};
@@ -329,7 +329,7 @@ struct FPracticeFlightProbe
             M->SetMovementMode(MOVE_Walking);
             ++NaturalTrials;NaturalTime=C->GetWorld()->GetTimeSeconds();Stage=40;
             NaturalRecoverySerial=PC->ShoreRecoverySerial;
-            if(LivingSoar){Soar={};SoarArm=0;SoarEpoch=ThermalTrial?ThermalEpoch:NaturalTime;CircleInput=CircleReleased=false;CircleYaw=CircleLastYaw=0.;}
+            if(LivingSoar){Soar={};SoarArm=0;SoarExitCommand=false;SoarEpoch=ThermalTrial?ThermalEpoch:NaturalTime;CircleInput=CircleReleased=false;CircleYaw=CircleLastYaw=0.;}
 
             UE_LOG(LogTemp,Display,TEXT("KESTREL_NATURAL candidate=%d start_local_m=(%.1f,%.1f,%.1f) yaw=%.1f drop10=%.2f drop25=%.2f"),NaturalIndex,R.Start.x,R.Start.y,R.Start.z,CourseHeading.Rotation().Yaw,R.Drop10,R.Drop25);
             return true;
@@ -344,7 +344,7 @@ struct FPracticeFlightProbe
     FString NaturalShot()const{return FPaths::ProjectSavedDir()/(LivingSoar?FString::Printf(TEXT("LivingSoar-%02d-arm%d.png"),NaturalIndex,SoarArm):FString::Printf(TEXT("KestrelNaturalTerrain-%02d.png"),NaturalIndex));}
     bool RestartSoar(ACharacter* C){
         auto* M=C->GetCharacterMovement();if(!M||SoarArm<0||SoarArm>3)return false;
-        ReleaseKey(PC->BoundKey(EKeys::D));CircleInput=CircleReleased=false;CircleYaw=CircleLastYaw=0.;
+        ReleaseKey(PC->BoundKey(EKeys::D));ReleaseKey(PC->BoundKey(EKeys::W));SoarExitCommand=false;CircleInput=CircleReleased=false;CircleYaw=CircleLastYaw=0.;
         if(Practice->Armed())Practice->Stop();M->StopMovementImmediately();PC->SetControlRotation(CourseHeading.Rotation());
         if(!C->SetActorLocationAndRotation(NaturalStart,CourseHeading.Rotation(),false,nullptr,ETeleportType::TeleportPhysics))return false;
         M->SetMovementMode(MOVE_Walking);NaturalRecoverySerial=PC->ShoreRecoverySerial;NaturalTime=C->GetWorld()->GetTimeSeconds();Stage=40;
@@ -429,10 +429,17 @@ struct FPracticeFlightProbe
                     }
                 }
 
-                if(T-NaturalTime>=6.&&Obs.HeightAt6< -1e5)Obs.HeightAt6=(C->GetActorLocation().Z-NaturalDeparture.Z)*.01;
+                if(T-NaturalTime>=6.&&Obs.HeightAt6< -1e5){Obs.HeightAt6=(C->GetActorLocation().Z-NaturalDeparture.Z)*.01;
+                    UE_LOG(LogTemp,Display,TEXT("LIVING_SOAR_WINDOW arm=%d airborne6_delta_m=%.3f air_vertical_ms=%.3f airspeed_ms=%.3f"),SoarArm,Obs.HeightAt6,display.LocalAirVerticalMs,display.AirspeedMs);}
                 if(Practice->OpenFraction()>=.99&&Practice->LastLiftNewtons()>100.){
                     if(!Obs.SawLoaded){Obs.SawLoaded=true;Obs.LoadedStartHeight=C->GetActorLocation().Z*.01;Obs.LoadedStartSpeed=display.AirspeedMs;}
-                    if(NaturalLoaded>=10.&&Obs.HeightAfter10< -1e5){Obs.HeightAfter10=C->GetActorLocation().Z*.01-Obs.LoadedStartHeight;Obs.SpeedAfter10=display.AirspeedMs;}
+                    if(NaturalLoaded>=10.&&Obs.HeightAfter10< -1e5){Obs.HeightAfter10=C->GetActorLocation().Z*.01-Obs.LoadedStartHeight;Obs.SpeedAfter10=display.AirspeedMs;
+                        UE_LOG(LogTemp,Display,TEXT("LIVING_SOAR_WINDOW arm=%d loaded10_delta_m=%.3f speed_start_ms=%.3f speed_end_ms=%.3f"),SoarArm,Obs.HeightAfter10,Obs.LoadedStartSpeed,Obs.SpeedAfter10);}
+                    // Keep the matched early approach and ten-loaded-second
+                    // window neutral. Then request a normal nose-down exit on
+                    // every still-airborne direct arm, to reach terrain rather
+                    // than timing out while successfully riding the ridge.
+                    if(NaturalLoaded>=12.&&!SoarExitCommand&&(!ThermalTrial||SoarArm<2)){SoarExitCommand=true;PressThroughViewport(PC->BoundKey(EKeys::W),false);UE_LOG(LogTemp,Display,TEXT("LIVING_SOAR_EXIT arm=%d loaded_s=%.3f ordinary_w=1"),SoarArm,NaturalLoaded);}
                 }
             }
 
