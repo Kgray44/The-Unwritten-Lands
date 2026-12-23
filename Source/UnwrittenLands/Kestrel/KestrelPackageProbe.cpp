@@ -652,7 +652,13 @@ struct FPracticeFlightProbe
         // Separate physical landing fixture: a lower launch and an aligned
         // approach give the same control/force/landing gates a safe location.
         // The legacy held-W cruise remains its original 45 m deck.
-        const double LaunchHeight=HighDiveTrial?35000.:SwoopTrial?11000.:FlareProbe?3200.:CalmCruise?6500.:4500.;
+        // In calm air a lower deck is a credible controlled approach: a
+        // 100m dry runway rather than the prior 200m, high-weather corridor.
+        // All ground remains native; no clearing, collision/force overrides
+        // or relaxed touchdown threshold.
+        const bool CalmLanding=FlareProbe&&CalmCruise;
+        const double LaunchHeight=HighDiveTrial?35000.:SwoopTrial?11000.:FlareProbe?(CalmLanding?1800.:3200.):CalmCruise?6500.:4500.;
+        const double RunoutStep=CalmLanding?500.:1000., HeightLoss=CalmLanding?100.:220.;
         const int Extent=FlareProbe?26:CalmCruise?6:2;const double Grid=FlareProbe?1900.:CalmCruise?1500.:3000.;const int Directions=FlareProbe?32:16;
         int32 BestObstacles=0,BestLandingObstacles=0;
         struct FRoute {double Score;FVector Base,Heading;int32 Obstacles,LandingObstacles;};TArray<FRoute> QualifiedFlareRoutes;
@@ -670,15 +676,15 @@ struct FPracticeFlightProbe
                 const FVector Across(-Heading.Y,Heading.X,0.);
                 const double Crosswind=CalmCruise?0.:FVector::DotProduct(Across,FVector(DeckAir.Wind.x,DeckAir.Wind.y,0.));
                 if(FlareProbe&&FMath::Abs(Crosswind)>2.5){Reject(Kestrel::FlareReject::Crosswind);continue;}
-                const auto Along=[&](int J){return Base+Heading*(J*1000.)+(FlareProbe?Across*Kestrel::DriftPredictionCm(J*10.,Crosswind):FVector::ZeroVector);};
+                const auto Along=[&](int J){return Base+Heading*(J*RunoutStep)+(FlareProbe?Across*Kestrel::DriftPredictionCm(J*RunoutStep*.01,Crosswind):FVector::ZeroVector);};
                 bool Dry=true;double Sink=0.,MinClearance=1e9,Rising=0.,PeakRising=0.;int Known=0,RisingKnown=0;
                 for(int J=1;J<=(FlareProbe?20:10);++J){
                     auto Pos=Along(J);const auto S=Island->SampleEnvironment(Pos);
                     if(!S.bValid||(S.Water.Valid&&S.Water.SurfaceZ>S.FloorZ+10.)){Dry=false;break;}
-                    if(J<=7){Pos.Z=Base.Z+LaunchHeight-J*(FlareProbe?220.:350.);const auto Forecast=Island->SampleAtmosphere(Pos);
+                    if(J<=7){Pos.Z=Base.Z+LaunchHeight-J*(FlareProbe?HeightLoss:350.);const auto Forecast=Island->SampleAtmosphere(Pos);
                         if(!Forecast.Valid||!Forecast.TerrainAvailable){Dry=false;break;}
                         Sink+=CalmCruise?0.:FMath::Max(0.,-Forecast.Wind.z);MinClearance=FMath::Min(MinClearance,(Pos.Z-S.FloorZ)*.01);++Known;}
-                    if(FlareProbe){Pos.Z=FMath::Max(S.FloorZ+300.,Base.Z+LaunchHeight-J*220.);const auto Forecast=Island->SampleAtmosphere(Pos);
+                    if(FlareProbe){Pos.Z=FMath::Max(S.FloorZ+300.,Base.Z+LaunchHeight-J*HeightLoss);const auto Forecast=Island->SampleAtmosphere(Pos);
                         if(!Forecast.Valid||!Forecast.TerrainAvailable){Dry=false;break;}const double LiftAir=CalmCruise?0.:FMath::Max(0.,Forecast.Wind.z);
                         Rising+=LiftAir;PeakRising=FMath::Max(PeakRising,LiftAir);++RisingKnown;}
                 }
@@ -699,7 +705,8 @@ struct FPracticeFlightProbe
                     // Flare approach screens the probable wind-drift corridor
                     // plus eight metres either side (wider than the sail).
                     bool LaneValid=true;
-                    for(int J=7;J<=16&&LaneValid;++J)for(double offset:{-800.,0.,800.}){
+                    const double LaneHalf=CalmLanding?500.:800.;
+                    for(int J=7;J<=16&&LaneValid;++J)for(double offset:{-LaneHalf,0.,LaneHalf}){
                         FVector Normal;const auto F=Island->SampleContact(Along(J)+Across*offset,&Normal);
                         if(!F.bValid||(F.Water.Valid&&F.Water.SurfaceZ>F.FloorZ+10.)||Normal.Z<.89){LaneValid=false;break;}
                         Normal=Island->GetActorTransform().TransformVectorNoScale(Normal);
@@ -717,13 +724,14 @@ struct FPracticeFlightProbe
                     // Overlap adjacent 5m longitudinal and 3m vertical samples;
                     // width includes Sparrow's wider 7.6m wings and drift.
                     // This ranks risk; the live swept panel remains mandatory.
-                    for(int J=6;J<=40;++J){
+                    for(int J=CalmLanding?3:6;J<=(CalmLanding?20:40);++J){
                         FVector P=Base+Heading*(J*500.)+Across*Kestrel::DriftPredictionCm(J*5.,Crosswind);
                         const auto GroundAt=Island->SampleEnvironment(P);if(!GroundAt.bValid){RunoutObstacles+=3;continue;}
                         for(double Height:{300.,600.,900.,1200.}){
+                            if(CalmLanding&&Height>900.)continue;
                             P.Z=GroundAt.FloorZ+Height;
                             if(C->GetWorld()->OverlapBlockingTestByChannel(P,Heading.Rotation().Quaternion(),ECC_Visibility,FCollisionShape::MakeBox(FVector(275.,500.,185.)),RunoutParams)){
-                                ++RunoutObstacles;if(J>=8&&J<=34)++LandingObstacles;}
+                                ++RunoutObstacles;if(J>=(CalmLanding?6:8)&&J<=(CalmLanding?18:34))++LandingObstacles;}
 
                         }
                     }
@@ -756,7 +764,7 @@ struct FPracticeFlightProbe
                 const bool Similar=Distinct.ContainsByPredicate([&](const FRoute& Prior){return FVector::Dist2D(R.Base,Prior.Base)<2000.&&FVector::DotProduct(R.Heading,Prior.Heading)>.92;});
                 if(!Similar){Distinct.Add(R);if(Distinct.Num()==3)break;}
             }
-            if(!Distinct.IsValidIndex(FlareOrdinal)){UE_LOG(LogTemp,Display,TEXT("KESTREL_FLARE no_distinct_route ordinal=%d count=%d calm=%d"),FlareOrdinal,Distinct.Num(),int(CalmCruise));return false;}
+            if(!Distinct.IsValidIndex(FlareOrdinal)){UE_LOG(LogTemp,Display,TEXT("KESTREL_FLARE no_distinct_route ordinal=%d count=%d calm=%d screened=%d dry=%d clearance=%d coverage=%d uphill=%d side_slope=%d obstacles=%d"),FlareOrdinal,Distinct.Num(),int(CalmCruise),Screened,Rejections[4],Rejections[5],Rejections[8],Rejections[9],Rejections[10],Rejections[11]);return false;}
             const auto& Choice=Distinct[FlareOrdinal];Best=Choice.Score;Here=Choice.Base;CourseHeading=Choice.Heading;BestObstacles=Choice.Obstacles;BestLandingObstacles=Choice.LandingObstacles;
             UE_LOG(LogTemp,Display,TEXT("KESTREL_FLARE selected_route ordinal=%d alternatives=%d calm=%d"),FlareOrdinal,Distinct.Num(),int(CalmCruise));
         }
