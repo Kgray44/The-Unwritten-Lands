@@ -79,6 +79,7 @@ private:
     Kestrel::LaunchLatch LaunchIntent{};
     Kestrel::PracticeSurface SurfaceControl{};
     Kestrel::NaturalBank BankResponse{};
+    Kestrel::PilotHold HoldInput{};
     double LastFlapDegrees=0,LastHeightM=0,LastClosingMs=0;
     double FlightAge=0.,LaunchYaw=0.;
     bool bArmed=false,bAirOverride=false,bPilotOverride=false;

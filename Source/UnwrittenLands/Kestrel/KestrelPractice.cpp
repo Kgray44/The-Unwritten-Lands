@@ -116,7 +116,7 @@ bool UKestrelPractice::Start(AIsland* Land)
        GetWorld()->GetNetMode()!=NM_Standalone||PC->GrappleInHand()||!C->GetCharacterMovement())return false;
     Stop();
     Island=Land;Walker=C;Movement=C->GetCharacterMovement();Rig=Kestrel::Derive(Kestrel::Example(Kestrel::Archetype::Sparrow)).R;
-    Rig.OpenSeconds=.45;Rig.FoldSeconds=1.35;LaunchIntent.Cancel();SurfaceControl.Reset();BankResponse.Reset();LastFlapDegrees=LastHeightM=LastClosingMs=0;
+    Rig.OpenSeconds=.45;Rig.FoldSeconds=1.35;LaunchIntent.Cancel();SurfaceControl.Reset();BankResponse.Reset();HoldInput.Reset();LastFlapDegrees=LastHeightM=LastClosingMs=0;
     State={};State.Equipment=Kestrel::Equipped(static_cast<uint64>(Land->GetUniqueID()),static_cast<uint64>(C->GetUniqueID()),1);
     if(!Kestrel::ValidSession(State.Equipment))return false;
     bArmed=true;Sequence=0;Frame=0;PriorAirControl=Movement->AirControl;
@@ -279,7 +279,7 @@ void UKestrelPractice::ReleaseFlightMovement()
 void UKestrelPractice::Fold(float Dt)
 {
     ReleaseFlightMovement();
-    LastLift=0;SurfaceControl.Reset();BankResponse.Reset();VisualLoad.BankInput=0.;
+    LastLift=0;SurfaceControl.Reset();BankResponse.Reset();HoldInput.Reset();VisualLoad.BankInput=0.;
     VisualLoad.FlapRadians*=FMath::Exp(-8.*FMath::Max(0.f,Dt));
     if(bArmed)ShowWing(Dt);
 }
@@ -368,13 +368,15 @@ void UKestrelPractice::TickComponent(float Dt,ELevelTick Tick,FActorComponentTic
     const auto View=PC->GetControlRotation().GetNormalized();
     const auto Input=Kestrel::FlightControls(Pref&&Pref->GliderMouseSteering,Key(EKeys::S)-Key(EKeys::W),Key(EKeys::D)-Key(EKeys::A),FMath::DegreesToRadians(View.Pitch),FMath::DegreesToRadians(View.Yaw),State.Wing.Yaw);
     const bool Folding=State.Equipment.Mode==Kestrel::Phase::Folding;
-    const double Bank=BankResponse.Step(Folding?0.:Input.Bank,Dt);
-    const double Trim=SurfaceControl.Step(Folding?0.:Input.Pitch,LastHeightM,Speed,LastClosingMs,Dt,State.Equipment.Mode==Kestrel::Phase::Loaded,&Rig,1.2,Bank);
+    const int Strength=Pref?Pref->GliderSmoothing:65;
+    const auto Hold=HoldInput.Resolve(Pref&&Pref->GliderMouseSteering,Pref&&Pref->GliderAutoCenter,Folding,Input);
+    const double Bank=BankResponse.Step(Folding?0.:Input.Bank,Dt,Strength,Hold.Bank,State.Wing.Bank);
+    const double Trim=SurfaceControl.Step(Folding?0.:Input.Pitch,LastHeightM,Speed,LastClosingMs,Dt,State.Equipment.Mode==Kestrel::Phase::Loaded,&Rig,1.2,Bank,Strength,Hold.Pitch);
     VisualLoad.FlapRadians=SurfaceControl.Deflection();
     VisualLoad.BankInput=Bank;
     Kestrel::FrameInput F{State.Equipment.World,State.Equipment.RigId,State.Equipment.RigRevision,++Frame,1,
         State.NextSeconds,Dt,{V.X,V.Y,V.Z},{Sample.Wind.X,Sample.Wind.Y,0.},1.2,Facts,
-        {Trim,Bank,1,SurfaceControl.ExtraDrag(),Kestrel::LaunchYawFollow(FlightAge)}};
+        {Trim,Bank,1,SurfaceControl.ExtraDrag(),Kestrel::LaunchYawFollow(FlightAge),Hold.Pitch,true}};
     FlightAge+=Dt;
     const auto Proposal=Kestrel::ProposeMovement(Rig,State,F);
     if(!Proposal.Valid||!ClearWing(&Proposal.Next.Wing)){

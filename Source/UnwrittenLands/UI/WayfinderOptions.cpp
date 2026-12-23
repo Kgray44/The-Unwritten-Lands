@@ -71,6 +71,20 @@ void SWayfinderMenu::OptionsPage()
             Show(Page,Focus);
         },Session->Preferences->GliderMouseSteering?TEXT("Mouse"):TEXT("Keyboard (WASD)"));
         Rows.Last().Hint=TEXT("Mouse mode follows your view during flight, with WASD ignored in the air. Default is keyboard. Ground movement and equip/fold controls stay the same.");
+        Add(TEXT("Glider auto-centering"),[this]{
+            auto* Pref=Session->Preferences.Get();
+            if(Pref&&Pref->SetGliderHandling(!Pref->GliderAutoCenter,Pref->GliderSmoothing))Applied=TEXT("Glider handling saved.");
+            else Applied=TEXT("Could not save glider handling; previous choice preserved.");
+            Show(Page,Focus);
+        },Session->Preferences->GliderAutoCenter?TEXT("On"):TEXT("Off (hold angle)"));
+        Rows.Last().Hint=TEXT("Keyboard only: off holds the actual bank or pitch when you release the key. On returns to neutral trim.");
+        Choice(TEXT("Glider steering smoothing"),[this](int32 D){
+            auto* Pref=Session->Preferences.Get();
+            if(Pref&&Pref->SetGliderHandling(Pref->GliderAutoCenter,FMath::Clamp(Pref->GliderSmoothing+(D<0?-5:5),0,100)))Applied=TEXT("Glider handling saved.");
+            else Applied=TEXT("Could not save glider handling; previous choice preserved.");
+            Show(Page,Focus);
+        },FString::Printf(TEXT("%d%%"),Session->Preferences->GliderSmoothing));
+        Rows.Last().Hint=TEXT("0% is direct input; higher strengths ease into pitch and bank. Actual aerodynamic and mechanical rate limits always apply.");
         Add(TEXT("Interface"), [Open]{ Open(EFieldPage::Interface); }, TEXT("Accessibility"));
         Rows.Last().Hint=TEXT("Adjust text size, contrast, motion and how much you see while exploring.");
 #if !UE_BUILD_SHIPPING
@@ -196,7 +210,7 @@ void SWayfinderMenu::OptionsPage()
         Choice(TEXT("Field of view"), [this](int32 D){
             Draft.Gaze.EyeDegrees=Cycle<int32>({0,65,70,75,80,85,90,95,100,105,110},Draft.Gaze.EyeDegrees,D);
             Show(Page,Focus);
-        },Draft.Gaze.EyeDegrees ? FString::Printf(TEXT("%d°"),Draft.Gaze.EyeDegrees) : TEXT("Match third person"));
+        },Draft.Gaze.EyeDegrees ? FString::Printf(TEXT("%dÂ°"),Draft.Gaze.EyeDegrees) : TEXT("Match third person"));
         Choice(TEXT("Walking motion"), [this](int32 D){
             Draft.Gaze.BobPercent=Cycle<int32>({0,25,50,75,100},Draft.Gaze.BobPercent,D);
             Show(Page,Focus);
@@ -244,7 +258,7 @@ void SWayfinderMenu::OptionsPage()
         Choice(TEXT("Sprint field of view"), [this](int32 D){
             Draft.Gaze.SprintFov=Cycle<int32>({0,1,2,3,4},Draft.Gaze.SprintFov,D);
             Show(Page,Focus);
-        },FString::Printf(TEXT("+%d°"),Draft.Gaze.SprintFov));
+        },FString::Printf(TEXT("+%dÂ°"),Draft.Gaze.SprintFov));
         Choice(TEXT("Look ahead"), [this](int32 D){
             Draft.Gaze.AnticipationCm=Cycle<int32>({0,10,20,30,45,60},Draft.Gaze.AnticipationCm,D);
             Show(Page,Focus);

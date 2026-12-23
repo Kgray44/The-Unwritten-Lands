@@ -3,15 +3,33 @@
 namespace Kestrel {
 // A bounded response to the pilot's digital input. The actual flight solver
 // still determines lift, velocity, yaw and clearance; no artificial thrust.
+inline double SteeringBlend(double Rate,int Strength,double Dt){
+    if(Strength<=0)return 1.;
+    return 1.-std::exp(-Rate*std::pow(2.,(50.-std::clamp(Strength,0,100))/35.)*Dt);
+}
 struct NaturalBank{
     double Value=0.;
     void Reset(){Value=0.;}
-    double Step(double Target,double Dt){
+    double Step(double Target,double Dt,int Strength=50,bool Hold=false,double ActualBank=0.){
         if(!std::isfinite(Target)||!std::isfinite(Dt)||Dt<=0||Dt>.25){Reset();return 0.;}
-        Value+=(std::clamp(Target,-1.,1.)-Value)*(1.-std::exp(-7.0*Dt));return Value;
+        if(Hold&&std::isfinite(ActualBank)){Value=std::clamp(ActualBank/.75,-1.,1.);return Value;}
+        Value+=(std::clamp(Target,-1.,1.)-Value)*SteeringBlend(7.,Strength,Dt);return Value;
     }
 };
 struct SteeringInput{double Pitch=0.,Bank=0.;bool operator==(const SteeringInput&)const=default;};
+struct HoldAxes{bool Pitch=false,Bank=false;};
+struct PilotHold{
+    bool PitchUsed=false,BankUsed=false;
+    void Reset(){PitchUsed=BankUsed=false;}
+    HoldAxes Resolve(bool Mouse,bool AutoCenter,bool Folding,SteeringInput Input){
+        if(Mouse||Folding){Reset();return {};}
+        if(!std::isfinite(Input.Pitch)||!std::isfinite(Input.Bank)){Reset();return {};}
+        const bool PitchActive=std::abs(Input.Pitch)>.001,BankActive=std::abs(Input.Bank)>.001;
+        PitchUsed|=PitchActive;BankUsed|=BankActive;
+        return {!AutoCenter&&PitchUsed&&!PitchActive,!AutoCenter&&BankUsed&&!BankActive};
+    }
+};
+
 inline SteeringInput FlightControls(bool Mouse,double KeyPitch,double KeyBank,double ViewPitch,double ViewYaw,double NoseYaw){
     if(!Mouse)return {std::clamp(KeyPitch,-1.,1.),std::clamp(KeyBank,-1.,1.)};
     if(!std::isfinite(ViewPitch)||!std::isfinite(ViewYaw)||!std::isfinite(NoseYaw))return {};
