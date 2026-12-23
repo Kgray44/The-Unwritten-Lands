@@ -31,9 +31,9 @@ def distinct_landings(a,b):
     return math.dist(a["launch_m"],b["launch_m"])<=.01 and abs(a["launch_yaw_deg"]-b["launch_yaw_deg"])<=.01 and math.dist(a["landing_m"][:2],b["landing_m"][:2])>=10.
 
 def main():
-    if len(sys.argv) not in (3,4) or not P.D_ONLY:raise SystemExit("Usage: LivingAirQualification.py BUILD EXACT_SHA [ridge|thermal|hitch250|hitch500|expedition|expedition-left|neutral] (D-only)")
+    if len(sys.argv) not in (3,4) or not P.D_ONLY:raise SystemExit("Usage: LivingAirQualification.py BUILD EXACT_SHA [ridge|thermal|hitch250|hitch500|expedition|expedition-left|neutral|canopy] (D-only)")
     mode=sys.argv[3] if len(sys.argv)==4 else "ridge"
-    if mode not in ("ridge","thermal","hitch250","hitch500","expedition","expedition-left","neutral"):raise ValueError("Unknown native comparison")
+    if mode not in ("ridge","thermal","hitch250","hitch500","expedition","expedition-left","neutral","canopy"):raise ValueError("Unknown native comparison")
     seq=int(sys.argv[1]);sha=sys.argv[2]
     with P.lock("worker"):
         if P.ACTIVE.exists() or P.PENDING.exists():raise RuntimeError("Canonical build owns native qualification")
@@ -42,7 +42,7 @@ def main():
         Q.check_manifest(job,P)
         P.player_window();P.preflight()
         attempt=str(time.time_ns());profile=P.ROOT/"Tests"/f"WayfinderTest-Kestrel-LivingSoar-{seq}-{attempt}"
-        selector,token={"ridge":("LivingSoar","LIVING_SOAR_RIDGE PASS"),"thermal":("LivingThermal","LIVING_SOAR_THERMAL PASS"),"hitch250":("LivingHitch250","LIVING_HITCH_PASS"),"hitch500":("LivingHitch500","LIVING_HITCH_PASS"),"expedition":("LivingExpedition","LIVING_EXPEDITION PASS"),"expedition-left":("LivingExpeditionLeft","LIVING_EXPEDITION PASS"),"neutral":("LivingNeutralCruise","LIVING_NEUTRAL_CRUISE PASS")}[mode]
+        selector,token={"ridge":("LivingSoar","LIVING_SOAR_RIDGE PASS"),"thermal":("LivingThermal","LIVING_SOAR_THERMAL PASS"),"hitch250":("LivingHitch250","LIVING_HITCH_PASS"),"hitch500":("LivingHitch500","LIVING_HITCH_PASS"),"expedition":("LivingExpedition","LIVING_EXPEDITION PASS"),"expedition-left":("LivingExpeditionLeft","LIVING_EXPEDITION PASS"),"neutral":("LivingNeutralCruise","LIVING_NEUTRAL_CRUISE PASS"),"canopy":("AtmosphereCanopy","LIVING_AIR_CANOPY PASS")}[mode]
         name="Kestrel"+selector
         r=Q.phase(job,profile,name,"-GenesisKestrelProbe="+selector,token,attempt,P)
         log=P.LOG/f"{seq:03}-{name}-{attempt}.log"
