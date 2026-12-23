@@ -15,7 +15,7 @@ rows={r['package']:r for r in receipt['files']}
 registry=u.AssetRegistryHelpers.get_asset_registry()
 base='/Game/Megaplant_Library/Tree_Norway_Spruce'
 graph=base+'/Tree_Norway_Spruce_01/PVE_Norway_Spruce_01'
-registry.scan_paths_synchronous([base],True)
+registry.scan_paths_synchronous(receipt['cook_roots']+['/ProceduralVegetationEditor'],True)
 
 def digest(path):
     with path.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
