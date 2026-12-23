@@ -440,7 +440,7 @@ FLocalWalkState AHorizonController::LocalWalkState() const
     Result.bSprinting=Sprinting;
     Result.bFirstPerson=FirstPerson && Current.Get()==Walker && GetViewTarget()==Walker;
     Result.bWaymarks=Result.bSolo && !Result.bShowcase && !IsProvinceVisit(Walker);
-    Result.bCanSave=!CoveDestination && Result.bWaymarks && Result.CooldownSeconds<=0.f && DryFooting(*Walker,**It);
+    Result.bCanSave=!(*It)->LanternComparison && !CoveDestination && Result.bWaymarks && Result.CooldownSeconds<=0.f && DryFooting(*Walker,**It);
     return Result;
 }
 

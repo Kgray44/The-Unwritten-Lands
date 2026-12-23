@@ -663,7 +663,7 @@ struct FLayer
         }
         Group->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Group->SetCanEverAffectNavigation(false);
-        Group->SetCastShadow(false);
+        Group->SetCastShadow(LanternArt && LanternRole!=Verdant::Lantern::Kind::Grass);
         Group->SetEvaluateWorldPositionOffset(Stem!=0);
         Group->SetCullDistances(Stem ? 2600 : 1450,Stem ? 3700 : 2300);
         Group->InstancingRandomSeed=int32(Coast::Scramble(S.Field.Seed^Code(K))&0x7ffffffeu)+1;

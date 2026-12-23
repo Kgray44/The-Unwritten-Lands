@@ -215,6 +215,7 @@ bool ConfigureFloor(UMaterialInstanceDynamic* Ground)
     Ground->SetTextureParameterValue(TEXT("VaNormalMap"),N);
     Ground->SetTextureParameterValue(TEXT("VaORHMap"),P);
     Ground->SetScalarParameterValue(TEXT("TileCm"),200.f); // same two-metre tile as Foundry ground route
+    Ground->SetScalarParameterValue(TEXT("CliffTileCm"),550.f); // native reference cliff height 546.8 cm
     UE_LOG(LogTemp,Display,TEXT("LANTERN_FLOOR scan=wjvpaff cliff=xibjbg3 base=%s normal=%s ORH=%s parent=%s"),*B->GetPathName(),*N->GetPathName(),*P->GetPathName(),*GetNameSafe(Ground->Parent));
     return true;
 }
@@ -337,6 +338,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
             Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision); Batch->SetCanEverAffectNavigation(false);
             Batch->SetGenerateOverlapEvents(false); Batch->SetCastShadow(true); Batch->SetEvaluateWorldPositionOffset(Tree);
             Batch->SetCullDistances(StartCull,EndCull);
+            if (Tree) Batch->SetWorldPositionOffsetDisableDistance(FMath::RoundToInt(100.f*FMath::Clamp(CanopyMotionDistance,0.f,350.f)));
             if (Mesh==Stock.GetStaticMesh())
             {
                 for (int32 I=0;I<Stock.GetNumMaterials();++I) Batch->SetMaterial(I,Stock.GetMaterial(I));
@@ -395,7 +397,7 @@ UInstancedSkinnedMeshComponent* AIsland::LanternYoungBatch(UHierarchicalInstance
     auto* Batch=NewObject<UInstancedSkinnedMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
     Generated.Add(Batch); Batch->ComponentTags.Add(TEXT("LanternVisual")); Batch->SetupAttachment(GetRootComponent()); Batch->SetSkinnedAsset(Art);
     Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision); Batch->SetCanEverAffectNavigation(false);
-    Batch->SetGenerateOverlapEvents(false); Batch->SetCastShadow(false); Batch->SetEvaluateWorldPositionOffset(true);
+    Batch->SetGenerateOverlapEvents(false); Batch->SetCastShadow(true); Batch->SetEvaluateWorldPositionOffset(true);
     int Start=0,End=0; Stock.GetCullDistances(Start,End); Batch->SetCullDistances(Start,End);
     Batch->SetTransformProvider(NewObject<UDynamicWindData>(Batch));
     Batch->SetVisibility(false);

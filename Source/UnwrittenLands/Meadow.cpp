@@ -893,7 +893,7 @@ void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
     }
     Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Batch->SetCanEverAffectNavigation(false);
-    Batch->SetCastShadow(false);
+    Batch->SetCastShadow(LanternGrass!=nullptr); // reference grass casts real near-ground shadows
     Batch->SetEvaluateWorldPositionOffset(true);
     Batch->SetWorldPositionOffsetDisableDistance(0);
     Batch->SetBoundsScale(1.55f);
