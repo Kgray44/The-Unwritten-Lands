@@ -39,3 +39,9 @@ Directional terrain shelter adds one bounded upwind height observation; canopy a
 ## Fifth checkpoint: paired native thermal trial
 
 The private `LivingThermal` mode searches bounded candidate routes and environmental times using the actual accepted terrain and deterministic source field. It compares heating disabled versus controlled clear solar forcing on the same surveyed launch, then separately tries a banked core encounter and exit with private auto-centering. The script records core identity, contribution, time in the core and turn angle. A paired altitude improvement cannot claim successful circling; that requires the separate `LIVING_THERMAL_CIRCLE PASS` marker. This remains unexecuted native source and controlled weather, not ordinary natural occurrence. `Tools/LivingAirQualification.py BUILD EXACT_SHA thermal` runs against a verified package.
+
+## Native diagnostic and browser evidence (23 December)
+
+Local integrated source `03ad336cd956a73c39422696bbabc355f322f863` compiled both editor and Windows targets and staged Windows 230. Exact-package atmospheric native diagnostic passed: 252 actual terrain samples, site `(48,168,75.66)` m in the world, signed ridge -3.3411 m/s, reversed +3.3411 m/s and calm ridge 0. The independent native flight and remaining package gates are still running; this observation is **not** soaring acceptance or publication.
+
+Flight Lab v5 solver `9e6f172bda60db0d1f38bd3f6dbbf53e9080116b` compiled and served on the development laptop loopback. Actual hidden browser test edited 50 controls, received a 1,552-sample C++ simulation trace, exported air CSV, rendered 25 charts, used seven collapsible sections, ran Windward ridge preset and one-click reversed-wind pair, and finished without JS errors. The web route has no external weather service; replay is an offline fixed-step laboratory. Browser tests are not game frame-time evidence.
