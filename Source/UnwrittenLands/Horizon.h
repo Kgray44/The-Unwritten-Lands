@@ -42,7 +42,7 @@ namespace Terra::Valley { struct World; }
 namespace Terra::Valley::Terrain { template<class> struct CorriesJob; }
 #endif
 namespace Verdant::Biosphere::Woodland { class Canopy; class BeltMix; }
-namespace Verdant::Zephyr { struct FLocal; }
+namespace Verdant::Zephyr { struct FLocal; struct FGroundContact; }
 namespace Verdant::Underwood { struct FLayer; }
 namespace Verdant::Aesthetica::Litter { class FBinding; }
 
@@ -572,6 +572,7 @@ private:
     FDelegateHandle WoodlandFrame;
     void AdvanceWoodland(UWorld* World,ELevelTick TickMode,float DeltaSeconds);
     friend struct Verdant::Zephyr::FLocal;
+    friend struct Verdant::Zephyr::FGroundContact;
     friend struct Verdant::Underwood::FLayer;
     void AttachExplorer(APawn* Pawn);
     UPROPERTY(VisibleAnywhere, Category="Island")
@@ -832,7 +833,7 @@ public:
     bool IsProvinceVisit(const ACharacter* Pawn) const;
     bool FirstPersonWalk() const { return FirstPerson && GetViewTarget()==GetPawn(); }
     void PlayPlant(AIsland& Island,const FVector& LocalM,const Coast::FootSurface& Site,const Coast::FootResponse& Response,
-                   double Film,double DepthCm,double VelocityCmS,double FallCmS,double Time,int32 Side);
+                   double Film,double DepthCm,double VelocityCmS,double FallCmS,double Time,int32 Side,bool ContactSnap=false);
     FKey BoundKey(FKey Original) const;
     FString KeyLabel(FKey Original) const;
     bool BindLocalKey(FKey Original, FKey Physical, FString& Reason);

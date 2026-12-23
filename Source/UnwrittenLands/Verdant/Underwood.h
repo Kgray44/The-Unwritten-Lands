@@ -650,6 +650,11 @@ struct FLayer
         if (Slot>=BankEnd && Slot<ShadeEnd) Group->ComponentTags.Add(TEXT("NeedleBedReview"));
 #endif
         Pending[Slot]=Group;
+        if (Code(K)>=401 && Code(K)<=410)
+        {
+            Group->ComponentTags.Add(TEXT("GroundContactLitter"));
+            Group->ComponentTags.Add(FName(*FString::Printf(TEXT("GroundContactCode%u"),Code(K))));
+        }
         Group->SetupAttachment(S.Owner->GetRootComponent());
         Group->SetVisibility(false);
         const auto LanternRole=Verdant::Lantern::ForUnderwood(Code(K));
