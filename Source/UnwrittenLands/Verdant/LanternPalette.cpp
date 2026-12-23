@@ -71,6 +71,14 @@ UTransformProviderData* WindProvider(UObject* Outer)
     auto* Type=LoadClass<UTransformProviderData>(nullptr,TEXT("/Script/DynamicWind.DynamicWindData"));
     return Type ? NewObject<UTransformProviderData>(Outer,Type) : nullptr;
 }
+// The plugin exposes individually exported methods but its subsystem's
+// generated class symbol is not part of the installed public ABI. Resolve
+// that concrete class through the public world-subsystem registry instead.
+UDynamicWindSubsystem* DynamicWind(UWorld* World)
+{
+    auto* Type=LoadClass<UWorldSubsystem>(nullptr,TEXT("/Script/DynamicWind.DynamicWindSubsystem"));
+    return Type && World ? static_cast<UDynamicWindSubsystem*>(World->GetSubsystemBase(Type)) : nullptr;
+}
 bool Available()
 {
     // Private binary content stays absent from public/CI checkouts. All exact
@@ -172,8 +180,17 @@ FTransform Fit(const FTransform& Original,const FBox& Old,const FBox& Art,bool T
     Result.SetLocation(Original.TransformPosition(SourceHeel)-Result.TransformVector(ArtHeel));
     return Result;
 }
-void ApplySimpleWind(UWorld* World,const FVector2D& Wind,double ReferenceSpeed)
+void ApplyWind(UWorld* World,const FVector2D& Wind,double ReferenceSpeed)
 {
+    if (auto* Dynamic=DynamicWind(World))
+    {
+        FDynamicWindParameters Parameters;
+        Parameters.WindDirection=FVector(Wind.X,Wind.Y,0).GetSafeNormal();
+        if (Parameters.WindDirection.IsNearlyZero()) Parameters.WindDirection=FVector::ForwardVector;
+        Parameters.WindSpeed=float(Wind.Size());
+        Parameters.WindAmplitude=1.f;
+        Dynamic->UpdateWindParameters(Parameters);
+    }
     // The actual BlackAlder SimpleWind material reads this source collection.
     // Retain authored parameter defaults at nominal site wind speed; scale
     // only the wind controls, never health, season, light or coloration.
@@ -261,7 +278,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
         if (Role==Kind::Spruce || Role==Kind::SpruceSapling)
         {
             auto* Mesh=Asset<USkeletalMesh>(Package(Role,Key));
-            if (!Mesh || Mesh->IsCompiling() || !Mesh->HasValidNaniteData() || !GetWorld()->GetSubsystem<UDynamicWindSubsystem>()) return false;
+            if (!Mesh || Mesh->IsCompiling() || !Mesh->HasValidNaniteData() || !DynamicWind(GetWorld())) return false;
             Art=Mesh; ArtBounds=Mesh->GetBounds().GetBox();
         }
         else
@@ -428,7 +445,7 @@ UPrimitiveComponent* AIsland::LanternYoungBatch(UHierarchicalInstancedStaticMesh
         return Batch;
     }
     auto* Art=Asset<USkeletalMesh>(Package(Kind::SpruceSapling,Key));
-    if (!Art || Art->IsCompiling() || !Art->HasValidNaniteData() || !GetWorld()->GetSubsystem<UDynamicWindSubsystem>()) return nullptr;
+    if (!Art || Art->IsCompiling() || !Art->HasValidNaniteData() || !DynamicWind(GetWorld())) return nullptr;
     const auto Bounds=Art->GetBounds().GetBox();
     TArray<FTransform> Poses; Poses.Reserve(Stock.GetInstanceCount());
     for (int I=0;I<Stock.GetInstanceCount();++I)
