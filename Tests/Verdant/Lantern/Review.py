@@ -30,7 +30,10 @@ def review(source,out):
         raise ValueError('Private evidence directory required')
     if raw['status']!='PASS' or len(raw['evidence']['sites'])!=12:
         raise ValueError('Exact native identity gate required')
-    control,twin=inputs(raw,'Control',13),inputs(raw,'Twin',18)
+    # The two explicit Wayfinder Frame commands produce menu screenshots.
+    # Retain their exact receipt entries and exclude only those two from scene pairs.
+    control_all,twin_all=inputs(raw,'Control',15),inputs(raw,'Twin',20)
+    control,twin=control_all[2:],twin_all[2:]
     out.mkdir(parents=True,exist_ok=True);rows=[]
     for i,name in enumerate(SITES):
         with Image.open(control[i]) as c,Image.open(twin[i]) as t:
@@ -56,7 +59,7 @@ def review(source,out):
         for i,(img,label) in enumerate(zip((a,b,c,d),('Calm A','Calm B','Breeze A','Breeze B'))):
             x=(i%2)*640;y=(i//2)*380;draw.text((x+10,y+3),label,fill='white');sheet.paste(img.resize((640,360),Image.Resampling.LANCZOS),(x,y+20))
         sheet.save(out/'Wind-witness.png');wind['sheet']='Wind-witness.png'
-    result={'wind_motion_screening':wind,'build':raw['id'],'source_revision':raw['sha'],'receipt_sha256':digest(source),'pairs':rows,'reentry':str(twin[-1]),'status':'VISUAL REVIEW REQUIRED: inspect individual matched originals and actual gameplay motion.'}
+    result={'wind_motion_screening':wind,'build':raw['id'],'source_revision':raw['sha'],'receipt_sha256':digest(source),'pairs':rows,'reentry':str(twin[-1]),'menu_frames':{'control':[str(p) for p in control_all[:2]],'twin':[str(p) for p in twin_all[:2]]},'status':'VISUAL REVIEW REQUIRED: inspect individual matched originals and actual gameplay motion.'}
     (out/'index.json').write_text(json.dumps(result,indent=2));return result
 
 if __name__=='__main__':
