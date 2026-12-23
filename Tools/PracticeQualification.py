@@ -74,7 +74,7 @@ def phase(job, profile, name, arg, token, attempt, engine=P, *, fps=60):
         child=engine.start_phase(args,out,env=env)
         def renewal():
             engine.preflight()
-            if time.monotonic()-started>(240 if name in ("KestrelLivingSoar","KestrelLivingThermal","KestrelLivingExpedition","KestrelLivingExpeditionLeft","KestrelAtmosphereCanopy") else 150):raise TimeoutError("Native probe exceeded bounded deadline")
+            if time.monotonic()-started>(240 if name in ("KestrelLivingSoar","KestrelLivingThermal","KestrelLivingExpedition","KestrelLivingExpeditionLeft","KestrelAtmosphereCanopy","KestrelLivingThermalCues") else 150):raise TimeoutError("Native probe exceeded bounded deadline")
         try:code,overlap=wait_for_phase(child,lambda:engine.playing(review_pid=child.pid),lambda:signal.touch(exist_ok=False),renewal)
         except Exception:
             # Only the admitted child, never another game process or a user lease.
