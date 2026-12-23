@@ -227,7 +227,7 @@ struct FPracticeFlightProbe
         double best=0.;Epoch=0.;const auto Pose=Land->GetActorTransform();
         // Controlled solar forcing and initial atmospheric time, real terrain
         // and deterministic field; do not inject an updraft or move a column.
-        for(double time:{120.,180.,240.,300.,360.,420.,480.,540.,600.,660.,720.})for(double d:{8.,16.,25.,35.,45.,55.,65.,85.}){
+        for(double time:{120.,180.,240.,300.,360.,420.,480.,540.,600.,660.,720.})for(double d:{8.,12.,16.,25.,35.,45.,55.,65.,85.}){
             if(!OrbitTrial&&(time==180.||time==300.||time==420.||time==540.||time>600.||d==8.||d==16.||d==35.||d==55.||d==85.))continue;
             const auto local=R.Jump+R.Heading*d;
             FVector pos=Pose.TransformPosition(FVector(local.x*100.,local.y*100.,(R.Jump.z+5.-.08*d)*100.));
@@ -297,7 +297,7 @@ struct FPracticeFlightProbe
             }
             // Rank only a bounded set of already walkable, dry surveyed routes
             // by real broad-flow opportunities, not by a synthetic lift value.
-            const int32 Count=FMath::Min(ThermalTrial?40:80,NaturalSites.Num());
+            const int32 Count=FMath::Min(ThermalTrial&&!OrbitTrial?40:80,NaturalSites.Num());
             if(NaturalSites.Num()>Count)NaturalSites.SetNum(Count);
             for(auto& R:NaturalSites){double lift=0.;int32 known=0;for(double d:{12.,30.,50.,75.}){
                 const auto at=R.Jump+R.Heading*d;FVector pos=Local(at);pos.Z=From.Z+(R.Jump.z+8.-.10*d)*100.;
