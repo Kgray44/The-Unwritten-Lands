@@ -490,25 +490,33 @@ struct FPracticeFlightProbe
         // twice (230/233). Survey bounded nearby launch columns as well as
         // heading. Select an adequate-clearance, weak-sink corridor *before*
         // either matched trial. Both still use the same 45 m solid deck.
-        const int Extent=FlareProbe?4:2;
+        // Separate physical landing fixture: a lower launch and an aligned
+        // approach give the same control/force/landing gates a safe location.
+        // The legacy held-W cruise remains its original 45 m deck.
+        const double LaunchHeight=FlareProbe?3200.:4500.;
+        const int Extent=FlareProbe?5:2;
         for(int Y=-Extent;Y<=Extent;++Y)for(int X=-Extent;X<=Extent;++X){
             FVector Base=Spawn+FVector(X*3000.,Y*3000.,0.);
             const auto Ground=Island->SampleEnvironment(Base);
             if(!Ground.bValid||(Ground.Water.Valid&&Ground.Water.SurfaceZ>Ground.FloorZ+10.))continue;
             Base.Z=Ground.FloorZ+C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()+2.;
-            const auto DeckAir=Island->SampleAtmosphere(Base+FVector(0,0,4500.));if(!DeckAir.Valid||!DeckAir.TerrainAvailable)continue;
+            const auto DeckAir=Island->SampleAtmosphere(Base+FVector(0,0,LaunchHeight));if(!DeckAir.Valid||!DeckAir.TerrainAvailable)continue;
             for(int I=0;I<16;++I){
                 const auto Heading=FRotator(0,I*22.5,0).Vector();
                 const double Headwind=-FVector::DotProduct(Heading,FVector(DeckAir.Wind.x,DeckAir.Wind.y,0.));
                 if(Headwind<.5)continue; // avoid launching into a tailwind at sprint speed
+                const FVector Across(-Heading.Y,Heading.X,0.);
+                const double Crosswind=FVector::DotProduct(Across,FVector(DeckAir.Wind.x,DeckAir.Wind.y,0.));
+                if(FlareProbe&&FMath::Abs(Crosswind)>2.5)continue;
+                const auto Along=[&](int J){return Base+Heading*(J*1000.)+(FlareProbe?Across*(.5*Crosswind*100.*(J*1000./1200.)):FVector::ZeroVector);};
                 bool Dry=true;double Sink=0.,MinClearance=1e9,Rising=0.,PeakRising=0.;int Known=0,RisingKnown=0;
-                for(int J=1;J<=(FlareProbe?22:10);++J){
-                    auto Pos=Base+Heading*(J*1000.);const auto S=Island->SampleEnvironment(Pos);
+                for(int J=1;J<=(FlareProbe?20:10);++J){
+                    auto Pos=Along(J);const auto S=Island->SampleEnvironment(Pos);
                     if(!S.bValid||(S.Water.Valid&&S.Water.SurfaceZ>S.FloorZ+10.)){Dry=false;break;}
-                    if(J<=7){Pos.Z=Base.Z+4500.-J*350.;const auto Forecast=Island->SampleAtmosphere(Pos);
+                    if(J<=7){Pos.Z=Base.Z+LaunchHeight-J*(FlareProbe?220.:350.);const auto Forecast=Island->SampleAtmosphere(Pos);
                         if(!Forecast.Valid||!Forecast.TerrainAvailable){Dry=false;break;}
                         Sink+=FMath::Max(0.,-Forecast.Wind.z);MinClearance=FMath::Min(MinClearance,(Pos.Z-S.FloorZ)*.01);++Known;}
-                    if(FlareProbe){Pos.Z=FMath::Max(S.FloorZ+300.,Base.Z+4500.-J*250.);const auto Forecast=Island->SampleAtmosphere(Pos);
+                    if(FlareProbe){Pos.Z=FMath::Max(S.FloorZ+300.,Base.Z+LaunchHeight-J*220.);const auto Forecast=Island->SampleAtmosphere(Pos);
                         if(!Forecast.Valid||!Forecast.TerrainAvailable){Dry=false;break;}const double LiftAir=FMath::Max(0.,Forecast.Wind.z);
                         Rising+=LiftAir;PeakRising=FMath::Max(PeakRising,LiftAir);++RisingKnown;}
                 }
@@ -516,22 +524,28 @@ struct FPracticeFlightProbe
                 // A route across rising ground or severe sink is not a fair
                 // controlled cruise reference. Keep the failed evidence as a
                 // negative control; do not relax the actual flight thresholds.
-                if(MinClearance<12.||Sink/Known>.7)continue;
+                if(MinClearance<(FlareProbe?7.:12.)||Sink/Known>.7)continue;
                 double LandingPenalty=0.;
                 if(FlareProbe){
                     // Build 235's favorable ridge carried the wing >440 m
                     // beyond the nominal landing band into coastal recovery.
                     // Screen an extended dry runout and low sustained rising
                     // air before selecting this dedicated landing fixture.
-                    if(RisingKnown!=22||Rising/RisingKnown>.60||PeakRising>1.5)continue;
-                    double PeakUphill=0.,SlopeSum=0.;int32 LandingKnown=0,GentleSites=0;
-                    for(int J=9;J<=20;++J){FVector Normal;const auto F=Island->SampleContact(Base+Heading*(J*1000.),&Normal);
-                        if(!F.bValid||(F.Water.Valid&&F.Water.SurfaceZ>F.FloorZ+10.)||Normal.Z<.76){LandingKnown=0;break;}
+                    if(RisingKnown!=20||Rising/RisingKnown>.60||PeakRising>1.5)continue;
+                    double PeakUphill=0.,PeakAcross=0.,SlopeSum=0.;int32 LandingKnown=0,GentleSites=0;
+                    // Flare approach screens the probable wind-drift corridor
+                    // plus eight metres either side (wider than the sail).
+                    bool LaneValid=true;
+                    for(int J=7;J<=16&&LaneValid;++J)for(double offset:{-800.,0.,800.}){
+                        FVector Normal;const auto F=Island->SampleContact(Along(J)+Across*offset,&Normal);
+                        if(!F.bValid||(F.Water.Valid&&F.Water.SurfaceZ>F.FloorZ+10.)||Normal.Z<.89){LaneValid=false;break;}
                         Normal=Island->GetActorTransform().TransformVectorNoScale(Normal);
                         const double Uphill=FMath::Max(0.,-FVector::DotProduct(Normal,Heading)/FMath::Max(.3,Normal.Z));
-                        PeakUphill=FMath::Max(PeakUphill,Uphill);SlopeSum+=Uphill;++LandingKnown;if(Uphill<=.12)++GentleSites;}
-                    if(LandingKnown!=12||PeakUphill>.45||GentleSites<6)continue;
-                    LandingPenalty=50.*PeakUphill+20.*SlopeSum/LandingKnown+55.*Rising/RisingKnown;
+                        const double SideSlope=FMath::Abs(FVector::DotProduct(Normal,Across)/FMath::Max(.3,Normal.Z));
+                        PeakUphill=FMath::Max(PeakUphill,Uphill);PeakAcross=FMath::Max(PeakAcross,SideSlope);SlopeSum+=Uphill;++LandingKnown;
+                        if(Uphill<=.12&&SideSlope<=.22)++GentleSites;}
+                    if(!LaneValid||LandingKnown!=30||PeakUphill>.40||PeakAcross>.32||GentleSites<15)continue;
+                    LandingPenalty=55.*PeakUphill+50.*PeakAcross+20.*SlopeSum/LandingKnown+55.*Rising/RisingKnown+10.*FMath::Abs(Crosswind);
                 }
                 ++Qualified;const double Score=FMath::Min(Headwind,5.)*4.+FMath::Min(MinClearance,50.)-30.*Sink/Known-.015*FVector::Dist2D(Base,Spawn)*.01-LandingPenalty;
                 if(Score>Best){Best=Score;Here=Base;CourseHeading=Heading;}
@@ -546,10 +560,10 @@ struct FPracticeFlightProbe
         Box->SetBoxExtent(FVector(600.,300.,20.));Box->SetCollisionProfileName(TEXT("BlockAll"));
         Box->RegisterComponent();
         const double Half=C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-        const FVector Deck=Here+FVector(0,0,4500-Half-20.);
+        const FVector Deck=Here+FVector(0,0,LaunchHeight-Half-20.);
         Platform->SetActorLocationAndRotation(Deck,CourseHeading.Rotation());CourseDeckCenter=Deck;
         CourseStart=Deck+FVector(0,0,20.+Half+2.)-CourseHeading*450.;
-        UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE course deck=%s heading=%s wind=%s"),*Deck.ToCompactString(),*CourseHeading.ToCompactString(),*Air.Wind.ToString());
+        UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE course deck=%s heading=%s wind=%s launch_height_m=%.2f"),*Deck.ToCompactString(),*CourseHeading.ToCompactString(),*Air.Wind.ToString(),LaunchHeight*.01);
         return ResetCruise(C);
     }
     bool ResetCruise(ACharacter* C){
