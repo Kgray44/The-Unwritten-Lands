@@ -7,6 +7,8 @@ from GenesisPlayer import player_launched
 args = u.SystemLibrary.get_command_line().lower().split()
 assert [v for v in args if v.startswith("-multihome")] == ["-multihome=127.0.0.1"]
 assert {"-unattended","-fieldcamera","-waymarktest","-companiontest"} <= set(args)
+if "-fieldeyes" in args:
+    assert {"-fieldduo","-fieldsitter","-fieldedges","-fieldevidence"}<=set(args) and "-fieldshoulders" not in args
 level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 gs = u.GameplayStatics
 deadline = time.monotonic()+110
@@ -214,10 +216,16 @@ def sequence(host,peer):
             initial=sitter.get_control_rotation()
             position=c.get_owner().get_actor_location()
             eye=gs.get_player_camera_manager(host,0).get_camera_location()
-            delta=b.get_owner().mesh.get_socket_location("head")-eye
+            eyes="-fieldeyes" in args
+            if eyes:
+                face=b.get_owner().get_component_by_class(u.ExplorerWardrobe).portrait
+                assert face and face.is_visible()
+                def pivot():
+                    return face.get_world_transform().transform_location(u.Vector(7.84,-3.046,4.119))
+            delta=(pivot() if eyes else b.get_owner().mesh.get_socket_location("head"))-eye
             pc.set_control_rotation(u.Rotator(roll=0.,pitch=math.degrees(math.atan2(delta.z,math.hypot(delta.x,delta.y))),
                                              yaw=math.degrees(math.atan2(delta.y,delta.x))))
-            portrait_mm=55 if "-fieldshoulders" in args else 75
+            portrait_mm=105 if eyes else 55 if "-fieldshoulders" in args else 75
             for _ in range((portrait_mm-30)//5):
                 yield from tap(host,"MouseScrollUp")
             for modifier in ("LeftControl","RightShift"):
@@ -229,10 +237,28 @@ def sequence(host,peer):
                 yield .12
             yield from tap(host,"F")
             yield 3.
+            if eyes:
+                # Re-centre once after the dial changes. Do not steer the sitter.
+                delta=pivot()-gs.get_player_camera_manager(host,0).get_camera_location()
+                pc.set_control_rotation(u.Rotator(roll=0.,pitch=math.degrees(math.atan2(delta.z,math.hypot(delta.x,delta.y))),
+                                                 yaw=math.degrees(math.atan2(delta.y,delta.x))))
+                yield .3
             assert abs(fov(host)-math.degrees(2.*math.atan(18./portrait_mm)))<.12
             head=b.get_owner().mesh.get_socket_location("head")
             distance=(head-gs.get_player_camera_manager(host,0).get_camera_location()).length()
             u.log(f"FIELD_SITTER cm={distance:.3f}")
+            if eyes:
+                camera=gs.get_player_camera_manager(host,0)
+                axis=camera.get_camera_rotation()
+                p,y=math.radians(axis.pitch),math.radians(axis.yaw)
+                def axial(point):
+                    v=point-camera.get_camera_location()
+                    return math.cos(p)*(v.x*math.cos(y)+v.y*math.sin(y))+v.z*math.sin(p)
+                target=pivot()
+                depth=axial(target)
+                miss=math.sqrt(max(0.,(target-camera.get_camera_location()).length()**2-depth**2))
+                u.log(f"FIELD_EYE target={depth:.3f} head={axial(head):.3f} offAxis={miss:.3f} "
+                      f"lens={a.field_focus_distance_cm():.3f}")
             yield from tap(host,"LeftMouseButton")
             for _ in range(32):
                 if a.verified_prints==3:

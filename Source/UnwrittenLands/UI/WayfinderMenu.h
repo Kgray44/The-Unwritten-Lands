@@ -302,13 +302,15 @@ private:
     FString SelectedPrint, PrintSize;
     TSharedPtr<SWidget> PrintImage;
     int32 PrintOffset = 0;
+    int32 BrowseCount = 0;
     int32 AlbumRow = 0;
     void FocusMenu();
     int32 NotesOffset = 0;
     int32 NoteRow = 0;
     EFieldPage NoteFrom = EFieldPage::Notes;
     int32 DraftRow = 0;
-    FString DraftNote, CurrentNote, NoteError;
+    FString DraftNote, CurrentNote, NoteError, NoteHeading;
+    FDateTime NoteModified;
     TSharedPtr<class SMultiLineEditableText> Editor;
     FString SaveError;
     FString Applied;

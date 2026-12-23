@@ -180,6 +180,7 @@ void UFieldCamera::DriverChanged(APawn*,AController*,AController*)
     UGameViewportClient::OnViewportRendered().Remove(RenderHandle);
     RenderHandle.Reset();
     Lens={};
+    PrintFormat=FieldKit::PrintShape::Full;
     Click=nullptr;
     bSilentShutter=false;
     ShowHistogram=false;
@@ -357,13 +358,28 @@ void UFieldCamera::Present()
 {
     if (!Prop) return;
     const bool Visible=Action.Lift>0.;
+    const bool Starting=Visible && !Prop->IsVisible() && Action.Lift<1.;
     Prop->SetVisibility(Visible);
     Prop->SetOwnerNoSee(Looking());
     Prop->SetCastHiddenShadow(Visible && Looking());
-    if (Visible && PlacedFrame!=GFrameCounter) PlaceInstrument();
+    if (Visible && PlacedFrame!=GFrameCounter)
+    {
+        PlaceInstrument();
+        // The equipment tick can make the camera visible a frame before
+        // the first arm evaluation. Attach to the published wrist just once.
+        if (Starting && Definition->CarrySocket==TEXT("hand_r"))
+        {
+            auto* Body=CastChecked<ACharacter>(GetOwner())->GetMesh();
+            if (!Body->GetSocketByName(Definition->CarrySocket))
+            {
+                const FVector Wrist=Body->GetSocketLocation(Definition->CarrySocket);
+                Prop->AddWorldOffset(Wrist-Prop->GetComponentTransform().TransformPosition(Definition->RightGrip));
+            }
+        }
+    }
 }
 
-void UFieldCamera::PlaceInstrument()
+void UFieldCamera::PlaceInstrument(const FVector* CarryWrist)
 {
     // Never advance the prop underneath an already evaluated grip. The
     // component tick remains the fallback for skipped poses and distant LODs.
@@ -371,7 +387,7 @@ void UFieldCamera::PlaceInstrument()
     auto Ease=[](double A){return A*A*(3.-2.*A);};
     const double Lift=Ease(Action.Lift), Eye=Ease(Action.Eye);
     FVector Start=FVector(15,25,-11);
-    if (Lift<1.)
+    if (!CarryWrist && Lift<1.)
     {
         auto* Body=CastChecked<ACharacter>(GetOwner())->GetMesh();
         Start=GetOwner()->GetActorTransform().InverseTransformPosition(Body->GetSocketLocation(Definition->CarrySocket));
@@ -399,6 +415,13 @@ void UFieldCamera::PlaceInstrument()
     else Hold+=Posture;
     FRotator Orientation(FMath::Lerp(CarryPitch,FMath::Clamp(Aim.Pitch,-36.,36.),Eye)-37.*(1.-Lift),
         FMath::Clamp(Aim.Yaw,-12.,12.)*Eye,12.*(1.-Lift));
+    if (CarryWrist)
+    {
+        // This point is the wrist, not the model origin. Keep the grip
+        // over it when the instrument starts to rise or finishes stowing.
+        Start=GetOwner()->GetActorTransform().InverseTransformPosition(*CarryWrist)-
+            Orientation.RotateVector(Definition->RightGrip*Prop->GetRelativeScale3D());
+    }
     // Lift out from the body, then draw the finder in. Reverse the
     // same arc on lowering, with no lateral jump on mid-lift reversals.
     const FVector Chest=FMath::Lerp(Start,Hold,Lift)+FVector(4.,3.,0.)*(4.*Lift*(1.-Lift));

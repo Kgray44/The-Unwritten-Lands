@@ -1,12 +1,42 @@
 #pragma once
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <vector>
 
 namespace FieldKit
 {
+// Rectilinear view, horizontal FOV, dimensions of the actual output.
+// Bound projected displacement from the opening frame for stationary
+// points at or beyond the lens's closest supported focus (30 cm axial).
+// No claim about animated surfaces, lighting, TAA or sensor clipping.
+struct ExposureStability
+{
+    static constexpr double MaxPixels=.25;
+
+    static double Bound(int Width,int Height,double FirstFov,double CurrentFov,
+        double ShiftCm,double AngleRad)
+    {
+        constexpr double Invalid=1.e20;
+        if (Width<=0 || Height<=0 || !(FirstFov>1. && FirstFov<179.) ||
+            !(CurrentFov>1. && CurrentFov<179.) || !(ShiftCm>=0. && ShiftCm<30.) ||
+            !(AngleRad>=0. && AngleRad<1.)) return Invalid;
+        constexpr double HalfRadians=.008726646259971648;
+        const double First=.5*Width/std::tan(FirstFov*HalfRadians);
+        const double Current=.5*Width/std::tan(CurrentFov*HalfRadians);
+        const double Radius=.5*std::hypot(double(Width),double(Height))/First;
+        const double Ray=std::sqrt(1.+Radius*Radius);
+        // Divide by original axial depth. Rotation moves (u,v,1) by at
+        // most the corner chord. Projection subtracts (u,v)*deltaZ from
+        // deltaXY (operator norm <= Ray), then divides by 1+deltaZ.
+        const double Delta=ShiftCm/30.+2.*std::sin(.5*AngleRad)*Ray;
+        if (Delta>=1.) return Invalid;
+        return Current*Ray*Delta/(1.-Delta)+std::abs(Current-First)*Radius;
+    }
+};
+
 // Integrate the final SDR view in linear light. Does not recover highlights
 // clipped by the display transform. Callers must hold a stationary optical
 // view and invalidate its generation on motion, lens change or interruption.
@@ -131,12 +161,18 @@ public:
         return Ready() ? Result::Complete : Result::Pending;
     }
 
-    bool Finish(uint64_t Generation,uint8_t* Output,int64_t Bytes)
+    bool Finish(uint64_t Generation,uint8_t* Output,int64_t Bytes,const std::atomic<bool>* Abort=nullptr)
     {
         if (!Ready() || Generation!=Owner || !Output || Bytes!=int64_t(Width)*Height*4) return false;
         const auto& LUT=Curve();
+        unsigned Index=0;
         for (const auto& P : Buffer)
         {
+            if (Abort && !(Index++ & 4095u) && Abort->load())
+            {
+                Cancel(Generation);
+                return false;
+            }
             for (int C=0; C<3; ++C) Output[C]=LUT.Encode(P.Sum[C]);
             Output[3]=255;
             Output+=4;
