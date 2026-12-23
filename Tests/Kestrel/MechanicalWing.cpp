@@ -15,18 +15,18 @@ int main(int argc,char**argv){
     Check(std::abs(Area/10000.-R.AreaM2)<1.e-6,"wing planform matches flight area");
     const auto FoldedSupports=Supports(Closed),LoadedSupports=Supports(Open);
     Check(LoadedSupports.size()==3,"exactly three supporting mechanisms");
+    Check(Open.Lift==55.&&SupportCollar(Open).z==115.,"wing sits 40cm nearer to the body at full deployment");
     for(std::size_t I=0;I<3;++I){
         const auto& S=LoadedSupports[I];const auto& F=FoldedSupports[I];
         Check((S.Tip-S.Base).Length()>(F.Tip-F.Base).Length()+20.,"jointed support unfolds mechanically");
         const Vec Target=I<2?SupportCollar(Open)+Skin(Open,I,0,.52,0.):SupportCollar(Open)+SpineHinge(Open);
         Check((S.Tip-Target).Length()<1.e-8,"three load stays attach to actual wing geometry");
         for(const auto& P:{F,S}) {
-            Check(std::abs((P.Knee1-P.Base).Length()-P.LinkLength)<1.e-7,"first rigid link");
-            Check(std::abs((P.Knee2-P.Knee1).Length()-P.LinkLength)<1.e-7,"middle rigid link");
-            Check(std::abs((P.Tip-P.Knee2).Length()-P.LinkLength)<1.e-7,"last rigid link");
+            Check(std::abs((P.Knee-P.Base).Length()-P.LinkLength)<1.e-7,"first rigid link");
+            Check(std::abs((P.Tip-P.Knee).Length()-P.LinkLength)<1.e-7,"last rigid link");
         }
         Check(std::abs(S.LinkLength-F.LinkLength)<1.e-8,"link lengths do not telescope");
-        Check((F.Knee1-F.Base).Cross(F.Knee2-F.Knee1).Length()>10.,"closed mechanism has a real articulated bend");
+        Check((F.Knee-F.Base).Cross(F.Tip-F.Knee).Length()>10.,"closed mechanism has a real articulated bend");
     }
     Check(LoadedSupports[0].Tip.y<-30&&LoadedSupports[1].Tip.y>30&&std::abs(LoadedSupports[2].Tip.y)<1.e-8&&LoadedSupports[2].Tip.x<LoadedSupports[0].Tip.x-30,"left right and back center support positions");
     for(int F=0;F<=100;++F){
@@ -34,8 +34,8 @@ int main(int argc,char**argv){
         const auto A=Supports(P);
         for(std::size_t I=0;I<3;++I){
             const auto& S=A[I];const auto L=LoadedSupports[I].LinkLength;
-            Check(S.Knee1.Finite(1000)&&S.Knee2.Finite(1000),"finite hinge path");
-            Check(std::abs((S.Knee1-S.Base).Length()-L)<1.e-7&&std::abs((S.Knee2-S.Knee1).Length()-L)<1.e-7&&std::abs((S.Tip-S.Knee2).Length()-L)<1.e-7,"unchanging rigid links through articulation and gust");
+            Check(S.Knee.Finite(1000),"finite hinge path");
+            Check(std::abs((S.Knee-S.Base).Length()-L)<1.e-7&&std::abs((S.Tip-S.Knee).Length()-L)<1.e-7,"unchanging rigid links through articulation and gust");
             Check((S.Tip-(I<2?SupportCollar(P)+Skin(P,I,0,.52,0.):SupportCollar(P)+SpineHinge(P))).Length()<1.e-8,"exact joint connection through motion");
         }
     }
