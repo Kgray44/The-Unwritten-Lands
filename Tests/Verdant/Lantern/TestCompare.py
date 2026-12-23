@@ -19,8 +19,8 @@ LANTERN_MOTION phase=Walk xyz=250.0,0.0,10.0 speed=200 yaw=-23
 LANTERN_MOTION phase=Run xyz=750.0,0.0,10.0 speed=400 yaw=-23
 LANTERN_MOTION phase=Look xyz=800.0,0.0,10.0 speed=0 yaw=22
 '''
-ART='''LANTERN_TREE_WITNESS kind=native asset=/Game/Megaplant_Library/default root=0.000,0.000,0.000 ground=0.000 scale=1.00000 height_m=26.8440 provider=DynamicWindData
-LANTERN_TREE_WITNESS kind=giant asset=/Game/Megaplant_Library/giant root=1.000,0.000,0.000 ground=0.000 scale=1.25000 height_m=32.5000 provider=DynamicWindData
+ART='''LANTERN_TREE_WITNESS kind=native asset=/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_A.Tree_Norway_Spruce_01_A root=0.000,0.000,0.000 ground=0.000 scale=1.00000 height_m=28.8454 provider=DynamicWindData
+LANTERN_TREE_WITNESS kind=giant asset=/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_A.Tree_Norway_Spruce_01_A root=1.000,0.000,0.000 ground=0.000 scale=1.12670 height_m=32.5000 provider=DynamicWindData
 LANTERN_WIND_PROVIDER mature_spruce=2 gpu_only=1
 LANTERN_WIND state=calm speed=0.00000 amplitude=0.00000 camera=1,2,3,4,5
 LANTERN_WIND state=breeze speed=6.32000 amplitude=1.00000 camera=1,2,3,4,5
@@ -70,6 +70,9 @@ class ParserTests(unittest.TestCase):
         with self.assertRaises(AssertionError):inspect(self.c,self.t)
     def test_wind_provider_witness_required(self):
         self.t.write_text(self.twin.replace('amplitude=1.00000','amplitude=0.00000'))
+        with self.assertRaises(AssertionError):inspect(self.c,self.t)
+    def test_authored_model_height_must_match_actual_assembly(self):
+        self.t.write_text(self.twin.replace('height_m=28.8454','height_m=26.8440'))
         with self.assertRaises(AssertionError):inspect(self.c,self.t)
     def test_unmatched_camera_rejected(self):
         self.t.write_text(self.twin.replace('camera=0.000,-23.000','camera=0.000,-24.000',1))
