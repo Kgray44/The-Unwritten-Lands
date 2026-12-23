@@ -6,6 +6,7 @@
 #include "MechanicalWing.h"
 #include "FlightReadout.h"
 #include "FlightReliability.h"
+#include "../Atmosphere/AirEnergy.h"
 #include "Variometer.h"
 #include "PracticeLaunch.h"
 #include "PracticeSurface.h"
@@ -103,6 +104,7 @@ private:
     Kestrel::Vec LastThermalCenterM{};
     double LastFlapDegrees=0,LastHeightM=0,LastClosingMs=0;
     Kestrel::Landing LandingContact{};
+    Atmosphere::AirEnergyLedger FlightWork{};
     double FlightAge=0.,LaunchYaw=0.;
     bool bArmed=false,bAirOverride=false,bPilotOverride=false;
     bool PriorOrient=false,PriorDesired=false,PriorYaw=false,PriorPitch=false,PriorRoll=false;

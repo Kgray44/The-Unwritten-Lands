@@ -126,7 +126,7 @@ bool UKestrelPractice::Start(AIsland* Land)
        GetWorld()->GetNetMode()!=NM_Standalone||PC->GrappleInHand()||!C->GetCharacterMovement())return false;
     Stop();
     Island=Land;Walker=C;Movement=C->GetCharacterMovement();Rig=Kestrel::Derive(Kestrel::Example(Kestrel::Archetype::Sparrow)).R;
-    Rig.OpenSeconds=.45;Rig.FoldSeconds=1.35;LaunchIntent.Cancel();SurfaceControl.Reset();BankResponse.Reset();HoldInput.Reset();LastFlapDegrees=LastHeightM=LastClosingMs=0;LandingContact={};
+    Rig.OpenSeconds=.45;Rig.FoldSeconds=1.35;LaunchIntent.Cancel();SurfaceControl.Reset();BankResponse.Reset();HoldInput.Reset();LastFlapDegrees=LastHeightM=LastClosingMs=0;LandingContact={};FlightWork={};
     State={};State.Equipment=Kestrel::Equipped(static_cast<uint64>(Land->GetUniqueID()),static_cast<uint64>(C->GetUniqueID()),1);
     if(!Kestrel::ValidSession(State.Equipment))return false;
     bArmed=true;Sequence=0;Frame=0;PriorAirControl=Movement->AirControl;
@@ -191,7 +191,7 @@ bool UKestrelPractice::ToggleWing()
     LaunchIntent.Cancel();
     if(State.Equipment.Mode==Kestrel::Phase::Folded){
         const auto Speed=Movement->Velocity;const double Heading=Speed.Size2D()>100.?Speed.Rotation().Yaw:Walker->GetActorRotation().Yaw;
-        State.Wing={Kestrel::Wrap(FMath::DegreesToRadians(Heading)),0,0};LaunchYaw=State.Wing.Yaw;FlightAge=0.;
+        State.Wing={Kestrel::Wrap(FMath::DegreesToRadians(Heading)),0,0};LaunchYaw=State.Wing.Yaw;FlightAge=0.;FlightWork={};LandingContact={};
     }
     const Kestrel::Access Facts{true,true,Movement->IsFalling(),Open||ClearWing(),true,PC->GrappleInHand()};
     const auto Result=Kestrel::Apply(State.Equipment,{State.Equipment.World,State.Equipment.RigId,State.Equipment.RigRevision,++Sequence,
@@ -394,6 +394,7 @@ void UKestrelPractice::OnGliderLanded(const FHitResult& Hit)
     if(!bArmed||State.Equipment.Mode==Kestrel::Phase::Folded||!Movement.IsValid())return;
     const FVector Ground=Hit.GetComponent()?Hit.GetComponent()->GetComponentVelocity():FVector::ZeroVector;
     LandingContact=Kestrel::LandingResponse(P(Movement->Velocity*.01),P(Ground*.01),P(Hit.ImpactNormal));const auto& Contact=LandingContact;
+    UE_LOG(LogTemp,Display,TEXT("LIVING_AIR_ENERGY estimated_aero_work wind_j=%.3f relative_j=%.3f net_j=%.3f accepted_s=%.3f residual_j=%.6f"),FlightWork.WindJ,FlightWork.RelativeJ,FlightWork.NetJ,FlightWork.AcceptedSeconds,FlightWork.NetJ-FlightWork.WindJ-FlightWork.RelativeJ);
     if(Contact.Valid)UE_LOG(LogTemp,Display,TEXT("LIVING_AIR_LANDING vertical_ms=%.3f normal_impact_ms=%.3f tangent_ms=%.3f slope_deg=%.2f gentle=%d flare=%d"),Movement->Velocity.Z*.01,Contact.NormalImpactMs,Contact.TangentialMs,Contact.SlopeDeg,int(Contact.Gentle),int(SurfaceControl.Flaring));
 }
 #if UE_BUILD_DEVELOPMENT
@@ -516,6 +517,10 @@ void UKestrelPractice::TickComponent(float Dt,ELevelTick Tick,FActorComponentTic
     }
     const auto A=Proposal.AccelerationCmS2;
     Movement->AddForce(FVector(A.x,A.y,A.z)*(Movement->Mass*Budget.ForceScale));
+    // Estimated work over the accepted single aerodynamic impulse, not a
+    // duplicate movement integrator or a claim of total collision energy.
+    const auto Work=Atmosphere::AirPower(Proposal.Forces.Total,P(V*.01),P(Wind));
+    FlightWork.Add(Work,Budget.SimulationSeconds);
     ShowWing(Dt);
     if(Frame%10==0&&Atmos.PrimaryThermalId)UE_LOG(LogTemp,Display,TEXT("LIVING_THERMAL id=%llu center_m=(%.3f,%.3f,%.3f) radius_m=%.2f age_s=%.2f contribution_ms=%.3f"),static_cast<unsigned long long>(Atmos.PrimaryThermalId),Atmos.PrimaryThermalCenterM.x,Atmos.PrimaryThermalCenterM.y,Atmos.PrimaryThermalCenterM.z,Atmos.PrimaryThermalRadiusM,Atmos.PrimaryThermalAgeS,Atmos.PrimaryThermalContributionMs);
     if(Frame%10==0)UE_LOG(LogTemp,Display,TEXT("LIVING_AIR frame=%llu valid=%d terrain=%d canopy=%d time=%.3f wind=(%.3f,%.3f,%.3f) ridge=%.3f thermal=%.3f wake=%.3f exposure=%.3f density=%.3f air_work_w=%.3f"),Frame,int(Atmos.Valid),int(Atmos.TerrainAvailable),int(Atmos.CanopyAvailable),Sample.ServerSeconds,Wind.X,Wind.Y,Wind.Z,Atmos.RidgeMs,Atmos.ThermalMs,Atmos.WakeMs,Atmos.Exposure,Density,Proposal.Forces.Total.Dot({V.X*.01,V.Y*.01,V.Z*.01}));
