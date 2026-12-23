@@ -698,6 +698,9 @@ struct FPracticeFlightProbe
                 for(int J=1;J<=(FlareProbe?20:SwoopTrial?SwoopRunway.Checkpoints:10);++J){
                     auto Pos=Along(J);const auto S=Island->SampleEnvironment(Pos);
                     if(!S.bValid||(S.Water.Valid&&S.Water.SurfaceZ>S.FloorZ+10.)){Dry=false;break;}
+                    // Native 262 reached 40m/s over rising terrain below the unchanged 80m pull-up floor.
+                    // Screen the full measured acceleration corridor before selecting the actual launch.
+                    if(HighDiveTrial && J<=12 && S.FloorZ-Ground.FloorZ>SwoopRunway.PreTriggerRiseMaxCm){Dry=false;break;}
                     if(SwoopTrial){for(double Offset:{-SwoopRunway.DryShoulderCm,SwoopRunway.DryShoulderCm}){
                         const auto Shoulder=Island->SampleEnvironment(Pos+Across*Offset);
                         if(!Shoulder.bValid||(Shoulder.Water.Valid&&Shoulder.Water.SurfaceZ>Shoulder.FloorZ+10.)){Dry=false;break;}

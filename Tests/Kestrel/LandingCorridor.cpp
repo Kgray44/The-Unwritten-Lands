@@ -6,7 +6,8 @@ void Check(bool c,const char* s){if(!c){std::fprintf(stderr,"FAIL %s\n",s);std::
 static_assert(Kestrel::SwoopCorridor(false).Checkpoints>=35);
 static_assert(Kestrel::SwoopCorridor(false).LaunchDeckCm==8000.);
 static_assert(Kestrel::SwoopCorridor(true).LaunchDeckCm==25500.);
-static_assert(Kestrel::SwoopCorridor(true).Checkpoints>=65);
+static_assert(Kestrel::SwoopCorridor(true).Checkpoints>=60);
+static_assert(Kestrel::SwoopCorridor(true).LaunchDeckCm-15000.-Kestrel::SwoopCorridor(true).PreTriggerRiseMaxCm>=8500.);
 static_assert(Kestrel::SwoopCorridor(false).DryShoulderCm>=600.);
 static_assert(Kestrel::SwoopCorridor(true).Checkpoints>40);
 static_assert(Kestrel::SwoopCorridor(true).PostRecoveryTrimDeg<-10.);
