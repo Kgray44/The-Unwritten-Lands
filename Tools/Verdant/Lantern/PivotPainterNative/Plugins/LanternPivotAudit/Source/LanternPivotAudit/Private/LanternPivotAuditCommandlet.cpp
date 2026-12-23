@@ -182,15 +182,25 @@ int32 ULanternPivotAuditCommandlet::Main(const FString& Params)
     auto* Position=LoadObject<UTexture2D>(nullptr,PositionPath);
     auto* Direction=LoadObject<UTexture2D>(nullptr,DirectionPath);
     auto* SourceMaterial=LoadObject<UMaterialInterface>(nullptr,MaterialPath);
-    if(!Simple||!Pivot||!Position||!Direction||!SourceMaterial||!Position->Source.IsValid()||!Direction->Source.IsValid()||Position->SRGB||Direction->SRGB)return 13;
+    if(!Simple||!Pivot||!Position||!Direction||!SourceMaterial||!Position->Source.IsValid()||!Direction->Source.IsValid()||Position->SRGB||Direction->SRGB)
+    {
+        UE_LOG(LogTemp,Error,TEXT("LANTERN_PP_SOURCE_REJECT simple=%d pivot=%d position=%d direction=%d material=%d source_image_position=%d source_image_direction=%d srgb_position=%d srgb_direction=%d"),
+            Simple!=nullptr,Pivot!=nullptr,Position!=nullptr,Direction!=nullptr,SourceMaterial!=nullptr,Position&&Position->Source.IsValid(),Direction&&Direction->Source.IsValid(),Position&&Position->SRGB,Direction&&Direction->SRGB);
+        return 13;
+    }
     // Exact names come from the owner Forest04 MAI source material. Read
     // actual effective native values (not guessed UV2 or a shader imitation).
     bool Advanced=false;FGuid SwitchGuid;float GraphUV=-1.f;UTexture* GraphPosition=nullptr;UTexture* GraphDirection=nullptr;
-    if(!SourceMaterial->GetStaticSwitchParameterValue(FHashedMaterialParameterInfo(TEXT("Advanced Wind")),Advanced,SwitchGuid)||!Advanced||
-       !SourceMaterial->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("UVChannelIndex")),GraphUV)||
-       !SourceMaterial->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("Position and Index Texture")),GraphPosition)||
-       !SourceMaterial->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("X-Vector And X-Extent Texture")),GraphDirection)||
-       GraphPosition!=Position||GraphDirection!=Direction||!FMath::IsFinite(GraphUV)||GraphUV<0.f||!FMath::IsNearlyEqual(GraphUV,float(FMath::RoundToInt(GraphUV))))return 13;
+    const bool HasAdvanced=SourceMaterial->GetStaticSwitchParameterValue(FHashedMaterialParameterInfo(TEXT("Advanced Wind")),Advanced,SwitchGuid);
+    const bool HasUV=SourceMaterial->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("UVChannelIndex")),GraphUV);
+    const bool HasPosition=SourceMaterial->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("Position and Index Texture")),GraphPosition);
+    const bool HasDirection=SourceMaterial->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("X-Vector And X-Extent Texture")),GraphDirection);
+    if(!HasAdvanced||!Advanced||!HasUV||!HasPosition||!HasDirection||GraphPosition!=Position||GraphDirection!=Direction||!FMath::IsFinite(GraphUV)||GraphUV<0.f||!FMath::IsNearlyEqual(GraphUV,float(FMath::RoundToInt(GraphUV))))
+    {
+        UE_LOG(LogTemp,Error,TEXT("LANTERN_PP_MATERIAL_REJECT wind_found=%d advanced=%d uv_found=%d uv=%.5f pos_found=%d pos=%s dir_found=%d dir=%s"),
+            HasAdvanced,Advanced,HasUV,GraphUV,HasPosition,*GetPathNameSafe(GraphPosition),HasDirection,*GetPathNameSafe(GraphDirection));
+        return 13;
+    }
     IAssetRegistry& Registry=FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
     Registry.SearchAllAssets(true);
     TArray<FName> Pending;
