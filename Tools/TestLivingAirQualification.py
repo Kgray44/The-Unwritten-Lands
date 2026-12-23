@@ -1,5 +1,8 @@
 import unittest
-from LivingAirQualification import hitch_evidence,expedition_evidence,distinct_landings
+from LivingAirQualification import hitch_evidence,expedition_evidence,distinct_landings,stage_diagnostics_allowed,run_one
+from types import SimpleNamespace
+from pathlib import Path
+from unittest.mock import patch,Mock
 
 class HitchReceipts(unittest.TestCase):
     def test_actual_frame_in_requested_window(self):
@@ -21,5 +24,20 @@ class ExpeditionReceipts(unittest.TestCase):
         a=expedition_evidence(self.trial(0,10));b=expedition_evidence(self.trial(1,25));self.assertTrue(distinct_landings(a,b));self.assertFalse(distinct_landings(a,a));self.assertFalse(distinct_landings(a,expedition_evidence(self.trial(1,12))))
     def test_no_rescue_or_missing_walk(self):
         s=self.trial(0,10);self.assertIsNone(expedition_evidence(s.replace("LIVING_EXPEDITION PASS","GENESIS_RETURN nearby=1\nLIVING_EXPEDITION PASS")));self.assertIsNone(expedition_evidence(s.replace("teleport=0","teleport=1")))
+
+class StagedDiagnosticAuthorization(unittest.TestCase):
+    def test_requires_exact_staged_candidate_and_explicit_opt_in(self):
+        job={"id":42,"sha":"abc","living_air_diagnostics":True};prior={"id":41};
+        fake=SimpleNamespace(D_ONLY=True,ACTIVE="active",LATEST="latest",load=lambda key:{"active":job,"latest":prior}[key])
+        self.assertTrue(stage_diagnostics_allowed(job,fake));self.assertFalse(stage_diagnostics_allowed({**job,"living_air_diagnostics":False},fake));self.assertFalse(stage_diagnostics_allowed({**job,"sha":"other"},fake))
+        fake.D_ONLY=False;self.assertFalse(stage_diagnostics_allowed(job,fake));fake.D_ONLY=True;prior["id"]=42;self.assertFalse(stage_diagnostics_allowed(job,fake))
+    def test_receipt_marks_staged_diagnostic_and_uses_exact_sha(self):
+        job={"id":42,"sha":"abc","living_air_diagnostics":True}; root=Path("D:/UnwrittenLands/Evidence/LivingAir-Portable")
+        fake=SimpleNamespace(ROOT=root,LOG=root,player_window=Mock(),preflight=Mock(),write=Mock())
+        with patch("LivingAirQualification.Q.phase",return_value={"status":"fail"}):
+            self.assertEqual(run_one(job,fake,"ridge",staged=True)["status"],"fail")
+        path,receipt=fake.write.call_args.args
+        self.assertTrue(receipt["staged_diagnostic"]);self.assertEqual(receipt["sha"],"abc");self.assertIn("LivingAir-ridge",path.name)
+
 
 if __name__=="__main__":unittest.main()
