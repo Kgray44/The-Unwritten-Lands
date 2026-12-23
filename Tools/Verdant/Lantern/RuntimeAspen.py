@@ -53,6 +53,24 @@ def signature(asset):
                    skeleton=asset.get_editor_property("skeleton").get_path_name(),
                    materials=[m.material_interface.get_path_name() if m.material_interface else "" for m in asset.get_editor_property("materials")],
                    nanite=str(asset.get_editor_property("nanite_settings")))
+        # Actual source-native simulation group readback aids later authored
+        # PivotPainter conversion without inventing branch frequencies.
+        data=next((x for prop in ("asset_user_data","asset_user_data_editor_only") for x in (gu(asset,prop) or []) if x and x.get_class().get_name()=="DynamicWindSkeletalData"),None)
+        assert data is not None,asset.get_path_name()
+        groups=[]
+        for group in data.get_editor_property("simulation_groups"):
+            values={}
+            for key in ("use_dual_influence","influence","min_influence","max_influence","shift_top","is_trunk_group",
+                        "base_frequency_scale","tip_frequency_scale","modal_frequency_scale","tip_falloff_power",
+                        "flutter_frequency_scale"):
+                try:values[key]=str(group.get_editor_property(key))
+                except Exception:pass
+            groups.append(values)
+        assert groups and all(groups),asset.get_path_name()
+        out["dynamic_wind_groups"]=groups
+        for name in ("simulation_group_bones","bone_chains","authored_bone_structure"):
+            try:out[name+"_count"]=len(data.get_editor_property(name))
+            except Exception:pass
     return out
 
 audits=[];changed=[]
