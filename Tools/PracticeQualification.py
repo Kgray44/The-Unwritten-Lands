@@ -94,7 +94,8 @@ def phase(job, profile, name, arg, token, attempt, engine=P):
     return {"name":name,"status":"pass" if ok else "fail","exit":code,"profile":str(profile),"log":str(log),"token":token,**evidence}
 
 
-PLANS=[("KestrelCruise","Kestrel-Cruise","-GenesisKestrelProbe=Cruise","KESTREL_CRUISE PASS"),
+PLANS=[("KestrelAtmosphere","Kestrel-Atmosphere","-GenesisKestrelProbe=Atmosphere","LIVING_AIR_SURVEY PASS"),
+       ("KestrelCruise","Kestrel-Cruise","-GenesisKestrelProbe=Cruise","KESTREL_CRUISE PASS"),
        ("KestrelFlare","Kestrel-Flare","-GenesisKestrelProbe=Flare","KESTREL_FLARE PASS"),
        ("KestrelNatural","Kestrel-Natural","-GenesisKestrelProbe=Natural","KESTREL_NATURAL PASS"),
        ("KestrelBank","Kestrel-Bank","-GenesisKestrelProbe=Bank","KESTREL_BANK PASS"),

@@ -2,6 +2,7 @@
 #include "LaunchSurvey.h"
 #if UE_BUILD_DEVELOPMENT
 #include "../Horizon.h"
+#include "../Atmosphere/LivingField.h"
 #include "../Equipment/FieldCamera.h"
 #include "../Equipment/BodyMount.h"
 #include "../UI/WayfinderHUD.h"
@@ -41,7 +42,7 @@ struct FPracticeFlightProbe
     bool Cruise=false,CruiseWing=false,CruiseAir=false,FlareProbe=false,FlareRequested=false,FlareSeen=false,BankProbe=false;
     int BankPhase=0;bool CenterChecked=false,HandlingMenuDone=false;double ReleaseBank=0.;double BankStart=0,InitialBankYaw=0,MaxYawChange=0,MaxHeadingError=0,MaxNormalError=0,MaxAnchorGap=0;
     double RightBank=0,LeftBank=0,ProbeWarmAt=0,DeckWarmAt=0,LeftStartYaw=0,RightYawChange=0,LeftYawChange=0;
-    bool Wearable=false,WearSample=false,MouseProbe=false,Natural=false;
+    bool Wearable=false,WearSample=false,MouseProbe=false,Natural=false,AirSurvey=false;
     double WearStart=0,WearMotion=0,WearSpeed=0,WalkMotion=0,RunMotion=0,CameraMotion=0,WinchMotion=0,CrouchReadyAt=0.;
     FVector WearReference{},WearOrigin{};
     FTransform WearReferenceMount=FTransform::Identity;
@@ -557,6 +558,28 @@ struct FPracticeFlightProbe
         UE_LOG(LogTemp,Display,TEXT("KESTREL_MOTION frame=%d seconds=%.3f visual=%.3f"),MotionShots,Now-Start,Practice->VisualFraction());
         ++MotionShots;LastMotionAt=Now;
     }
+    bool SurveyAtmosphere(ACharacter* C,AIsland* Land){
+        // Actual accepted terrain, same location and clock, paired diagnostic
+        // wind inputs. Not a flight result or mutation of the regional weather.
+        double strongest=0.;int32 samples=0;FVector best{};double along=0.,reverse=0.,calm=0.;
+        for(int y=-8;y<=8;++y)for(int x=-8;x<=8;++x){
+            FVector p=C->GetActorLocation()+FVector(x*2400.,y*2400.,0.);
+            auto c=Land->SampleEnvironment(p);if(!c.bValid||c.FloorZ<Land->GetActorLocation().Z+200.)continue;
+            p.Z=c.FloorZ+1800.;c=Land->SampleEnvironment(p);if(!c.bValid)continue;
+            const auto actual=Land->SampleAtmosphere(p,c);if(!actual.Valid||!actual.TerrainAvailable)continue;
+            ++samples;const double magnitude=FMath::Abs(actual.RidgeMs);
+            if(magnitude<=strongest)continue;
+            auto opposite=c;opposite.Wind=-c.Wind;
+            auto still=c;still.Wind=FVector2D::ZeroVector;still.Gust=0.;
+            const auto back=Land->SampleAtmosphere(p,opposite);const auto zero=Land->SampleAtmosphere(p,still);
+            if(!back.Valid||!zero.Valid)continue;
+            strongest=magnitude;best=p;along=actual.RidgeMs;reverse=back.RidgeMs;calm=zero.RidgeMs;
+        }
+        UE_LOG(LogTemp,Display,TEXT("LIVING_AIR_SURVEY terrain_samples=%d site=%s ridge=%.4f reversed=%.4f calm_ridge=%.4f diagnostic_only=1"),samples,*best.ToCompactString(),along,reverse,calm);
+        if(samples<20||strongest<.2||FMath::Abs(along+reverse)>.01||FMath::Abs(calm)>.001)return End(false,TEXT("Living Air actual terrain reversal unavailable"));
+        UE_LOG(LogTemp,Display,TEXT("LIVING_AIR_SURVEY PASS real terrain sampled, reversed orographic component, calm ridge zero"));
+        return End(true,TEXT("native atmospheric query diagnostic"));
+    }
     bool Tick(float){
         TArray<FString> Leases;IFileManager::Get().FindFiles(Leases,*(Root/TEXT("lease-*")),true,false);
         if(!Leases.IsEmpty()||IFileManager::Get().FileExists(*Signal)){if(CruiseCaptureHandle.IsValid()){UGameViewportClient::OnScreenshotCaptured().Remove(CruiseCaptureHandle);CruiseCaptureHandle.Reset();}if(CruiseCaptureWrite.IsValid())CruiseCaptureWrite.Wait();UE_LOG(LogTemp,Display,TEXT("GENESIS_SMOKE YIELD player launch"));FPlatformMisc::RequestExitWithStatus(false,75);return false;}
@@ -572,6 +595,7 @@ struct FPracticeFlightProbe
             if(Now-ProbeWarmAt<2.)return true;
             const auto Sample=Island->SampleEnvironment(C->GetActorLocation());if(!Sample.bValid)return true;
             HUD->CloseFieldMenu();
+            if(AirSurvey)return SurveyAtmosphere(C,Island);
             if(BankProbe&&!MouseProbe&&!HandlingMenuDone){
                 if(!HUD->ProbeGliderSettings())return End(false,TEXT("actual Glider settings page and controls did not work"));
                 HandlingMenuDone=true;ProbeWarmAt=0.;return true;
@@ -733,13 +757,13 @@ struct FPracticeFlightProbe
 }
 void StartKestrelPackageProbe(AHorizonController* PC,AWayfinderHUD* HUD)
 {
-    const TCHAR* Args=FCommandLine::Get();FString Mode;FParse::Value(Args,TEXT("GenesisKestrelProbe="),Mode);const bool LowJump=Mode==TEXT("LowJump"),Flare=Mode==TEXT("Flare"),Mouse=Mode==TEXT("Mouse"),Bank=Mode==TEXT("Bank")||Mouse,Wearable=Mode==TEXT("Wearable"),Natural=Mode==TEXT("Natural"),Cruise=Mode==TEXT("Cruise")||Flare;if(!LowJump&&!Cruise&&!Bank&&!Wearable&&!Natural&&!FParse::Param(Args,TEXT("GenesisKestrelProbe")))return;
+    const TCHAR* Args=FCommandLine::Get();FString Mode;FParse::Value(Args,TEXT("GenesisKestrelProbe="),Mode);const bool LowJump=Mode==TEXT("LowJump"),Flare=Mode==TEXT("Flare"),Mouse=Mode==TEXT("Mouse"),Bank=Mode==TEXT("Bank")||Mouse,Wearable=Mode==TEXT("Wearable"),Natural=Mode==TEXT("Natural"),AirSurvey=Mode==TEXT("Atmosphere"),Cruise=Mode==TEXT("Cruise")||Flare;if(!LowJump&&!Cruise&&!Bank&&!Wearable&&!Natural&&!AirSurvey&&!FParse::Param(Args,TEXT("GenesisKestrelProbe")))return;
     const FString Root=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_ROOT")),Signal=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_SMOKE_SIGNAL"));FString UserDir;
     if(!PC||!HUD||!FApp::IsUnattended()||!FParse::Param(Args,TEXT("GenesisPackageSmoke"))||!FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||
        !FParse::Value(Args,TEXT("UserDir="),UserDir)||!FPaths::GetCleanFilename(UserDir).StartsWith(TEXT("WayfinderTest-Kestrel-"))||Root.IsEmpty()||FPaths::IsRelative(Root)||FPaths::IsRelative(UserDir)||
        !FPaths::IsSamePath(FPaths::GetPath(UserDir),Root/TEXT("Tests"))||!FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),UserDir)||
        !Signal.EndsWith(TEXT(".yield"))||!FPaths::IsSamePath(FPaths::GetPath(Signal),Root/TEXT("Evidence"))){UE_LOG(LogTemp,Error,TEXT("KESTREL_NATIVE_PROBE refused unsafe profile"));return;}
-    auto Probe=MakeShared<FPracticeFlightProbe>();Probe->PC=PC;Probe->HUD=HUD;Probe->Dir=UserDir;Probe->Root=Root;Probe->Signal=Signal;Probe->LowJump=LowJump;Probe->Cruise=Cruise;Probe->FlareProbe=Flare;Probe->BankProbe=Bank;Probe->Wearable=Wearable;Probe->MouseProbe=Mouse;Probe->Natural=Natural;
+    auto Probe=MakeShared<FPracticeFlightProbe>();Probe->PC=PC;Probe->HUD=HUD;Probe->Dir=UserDir;Probe->Root=Root;Probe->Signal=Signal;Probe->LowJump=LowJump;Probe->Cruise=Cruise;Probe->FlareProbe=Flare;Probe->BankProbe=Bank;Probe->Wearable=Wearable;Probe->MouseProbe=Mouse;Probe->Natural=Natural;Probe->AirSurvey=AirSurvey;
     FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Probe](float Dt){return Probe->Tick(Dt);}),.05f);
 }
 #endif

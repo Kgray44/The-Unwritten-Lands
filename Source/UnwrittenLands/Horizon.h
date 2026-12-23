@@ -22,6 +22,7 @@
 #include "Horizon.generated.h"
 
 namespace ReelHost { struct FAccess; struct FSession; }
+namespace Atmosphere { struct Result; }
 
 class UProceduralMeshComponent;
 class UInputMappingContext;
@@ -359,6 +360,9 @@ public:
     FIslandSample SampleEnvironment(FVector WorldPosition) const;
     // Optional island-local support normal from the very same triangle.
     FIslandSample SampleContact(FVector WorldPosition,FVector* FloorNormal) const;
+    // Shared authoritative atmosphere; preserve the existing horizontal sample API.
+    Atmosphere::Result SampleAtmosphere(FVector WorldPosition) const;
+    Atmosphere::Result SampleAtmosphere(FVector WorldPosition,const FIslandSample& Coherent) const;
     // Experimental drainage query only. An empty path means no viable outlet.
     UFUNCTION(BlueprintCallable, Category="Island|Hydrology")
     TArray<FVector> TraceCreekCourse() const;
