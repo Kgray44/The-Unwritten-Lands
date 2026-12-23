@@ -8,7 +8,7 @@ import time
 import Package as P
 import PracticeQualification as Q
 
-NATIVE_MODES=("ridge","thermal","hitch250","hitch500","expedition","expedition-left","neutral","canopy","calm","collision","fps30","fps60","fps120","fps165")
+NATIVE_MODES=("ridge","thermal","hitch250","hitch500","expedition","expedition-left","neutral","canopy","calm","collision","fps30","fps60","fps120","fps165","thermal-cues")
 
 def diagnostic_modes(job):
     requested=job.get("living_air_diagnostic_modes",["ridge","thermal"])
@@ -65,6 +65,18 @@ def frame_rate_evidence(data,target):
     measured=statistics.median(rates)
     return {"requested_cap_hz":target,"median_component_hz":measured,"intervals":len(rates),"verified_band":target*.9<=measured<=target*1.1}
 
+def thermal_cue_evidence(data):
+    pattern=r"LIVING_CUE_PAIR matched=(\d+) mean_delta_m=([-\d.]+) cold_total=([-\d.]+) warm_total=([-\d.]+) cold_thermal=([-\d.]+) warm_thermal=([-\d.]+) ridge=([-\d.]+) camera=.*? natural_slots=1 replay_s=1"
+    pair=re.search(pattern,data)
+    if not pair or "LIVING_CUE_NATIVE PASS" not in data:return None
+    count=int(pair.group(1));delta,cold,warm,coldt,warmt,ridge=map(float,pair.groups()[1:])
+    if count<1 or delta<=0 or not .2<=warmt<=1. or warmt-coldt<=.2:return None
+    captured=[tuple(map(int,x)) for x in re.findall(r"LIVING_CUE_CAPTURE arm=(\d+) warm=(\d+) budget=(\d+) actual_file=1",data)]
+    if len(captured)!=4 or [(n,a) for n,a,b in captured]!=[(0,0),(1,1),(2,0),(3,1)]:return None
+    budgets=[b for n,a,b in captured]
+    if not (0<budgets[2]==budgets[3]<budgets[0]==budgets[1]):return None
+    return {"matched_natural_particles":count,"mean_delta_m":delta,"cold_total_ms":cold,"warm_total_ms":warm,"cold_thermal_ms":coldt,"warm_thermal_ms":warmt,"ridge_ms":ridge,"full_budget":budgets[0],"low_budget":budgets[2],"visual_review_required":True}
+
 def distinct_landings(a,b):
     if not a or not b or a["branch"]==b["branch"]:return False
     return math.dist(a["launch_m"],b["launch_m"])<=.01 and abs(a["launch_yaw_deg"]-b["launch_yaw_deg"])<=.01 and math.dist(a["landing_m"][:2],b["landing_m"][:2])>=10.
@@ -74,7 +86,7 @@ def run_one(job,engine,mode,*,staged=False):
     engine.player_window();engine.preflight()
     attempt=str(time.time_ns());profile=engine.ROOT/"Tests"/f"WayfinderTest-Kestrel-LivingSoar-{seq}-{attempt}"
     fps=int(mode[3:]) if mode.startswith("fps") else 60
-    table={"ridge":("LivingSoar","LIVING_SOAR_RIDGE PASS"),"thermal":("LivingThermal","LIVING_SOAR_THERMAL PASS"),"hitch250":("LivingHitch250","LIVING_HITCH_PASS"),"hitch500":("LivingHitch500","LIVING_HITCH_PASS"),"expedition":("LivingExpedition","LIVING_EXPEDITION PASS"),"expedition-left":("LivingExpeditionLeft","LIVING_EXPEDITION PASS"),"neutral":("LivingNeutralCruise","LIVING_NEUTRAL_CRUISE PASS"),"canopy":("AtmosphereCanopy","LIVING_AIR_CANOPY PASS"),"calm":("LivingCalm","LIVING_CALM PASS"),"collision":("LivingCollision","LIVING_THIN_OBSTACLE_RESPONSE")}
+    table={"ridge":("LivingSoar","LIVING_SOAR_RIDGE PASS"),"thermal":("LivingThermal","LIVING_SOAR_THERMAL PASS"),"hitch250":("LivingHitch250","LIVING_HITCH_PASS"),"hitch500":("LivingHitch500","LIVING_HITCH_PASS"),"expedition":("LivingExpedition","LIVING_EXPEDITION PASS"),"expedition-left":("LivingExpeditionLeft","LIVING_EXPEDITION PASS"),"neutral":("LivingNeutralCruise","LIVING_NEUTRAL_CRUISE PASS"),"canopy":("AtmosphereCanopy","LIVING_AIR_CANOPY PASS"),"thermal-cues":("LivingThermalCues","LIVING_CUE_NATIVE PASS"),"calm":("LivingCalm","LIVING_CALM PASS"),"collision":("LivingCollision","LIVING_THIN_OBSTACLE_RESPONSE")}
     selector,token=("LivingNeutralCruise","LIVING_NEUTRAL_CRUISE PASS") if mode.startswith("fps") else table[mode]
     name="Kestrel"+selector+(f"FPS{fps}" if mode.startswith("fps") else "")
     r=Q.phase(job,profile,name,"-GenesisKestrelProbe="+selector,token,attempt,engine,fps=fps)
@@ -86,6 +98,9 @@ def run_one(job,engine,mode,*,staged=False):
         r["native_frame_rate"]=frame_rate_evidence(data,fps)
         if r["status"]=="pass" and not (r["native_frame_rate"] or {}).get("verified_band"):
             r["status"]="unqualified";r["native_frame_rate_note"]="Native flight succeeded but the requested frame-rate band was not measured."
+    if mode=="thermal-cues":
+        r["thermal_cue_evidence"]=thermal_cue_evidence(data)
+        if r["status"]=="pass" and not r["thermal_cue_evidence"]:r["status"]="unqualified"
     if mode=="collision":
         r["thin_sweep_verified"]=thin_obstacle_evidence(data)
         if r["status"]=="pass" and not r["thin_sweep_verified"]:r["status"]="fail"
@@ -131,7 +146,7 @@ def qualify_failed_stage(job,engine):
     return results
 
 def main():
-    if len(sys.argv) not in (3,4) or not P.D_ONLY:raise SystemExit("Usage: LivingAirQualification.py BUILD EXACT_SHA [ridge|thermal|hitch250|hitch500|expedition|expedition-left|neutral|canopy|calm|collision|fps30|fps60|fps120|fps165] (D-only)")
+    if len(sys.argv) not in (3,4) or not P.D_ONLY:raise SystemExit("Usage: LivingAirQualification.py BUILD EXACT_SHA [ridge|thermal|hitch250|hitch500|expedition|expedition-left|neutral|canopy|calm|collision|fps30|fps60|fps120|fps165|thermal-cues] (D-only)")
     mode=sys.argv[3] if len(sys.argv)==4 else "ridge"
     if mode not in NATIVE_MODES:raise ValueError("Unknown native comparison")
     seq=int(sys.argv[1]);sha=sys.argv[2]

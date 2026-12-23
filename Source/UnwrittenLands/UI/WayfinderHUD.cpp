@@ -300,7 +300,7 @@ bool AWayfinderHUD::ProbeResumeDeliveryReceipt(bool Oldest)
 }
 bool AWayfinderHUD::ProbeLivingAirWildwood()
 {
-    FString Mode;if(!Session||!Session->Solo()||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("GenesisPackageSmoke"))||!FParse::Value(FCommandLine::Get(),TEXT("GenesisKestrelProbe="),Mode)||Mode!=TEXT("AtmosphereCanopy"))return false;
+    FString Mode;if(!Session||!Session->Solo()||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("GenesisPackageSmoke"))||!FParse::Value(FCommandLine::Get(),TEXT("GenesisKestrelProbe="),Mode)||(Mode!=TEXT("AtmosphereCanopy")&&Mode!=TEXT("LivingThermalCues")))return false;
     if(!Menu)OpenFieldMenu();if(!Menu)return false;
     const auto ChooseLabel=[this](const TCHAR* Label){
         if(!Menu)return false;const int32 I=Menu->Rows.IndexOfByPredicate([Label](const FFieldRow& R){return R.Label==Label&&bool(R.Execute);});

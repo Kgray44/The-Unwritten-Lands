@@ -18,6 +18,11 @@
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "Misc/App.h"
+#include "Misc/Paths.h"
+#include "Misc/FileHelper.h"
+#include "HAL/FileManager.h"
+#include "UnrealClient.h"
 #include "ProceduralMeshComponent.h"
 
 namespace Verdant::Zephyr
@@ -118,6 +123,10 @@ struct FLocal
     TArray<FVector> Points,Normals;
     TArray<FColor> Colors;
     int32 Capacity{};
+#if UE_BUILD_DEVELOPMENT
+    // Private matched replay of already-existing natural airborne matter.
+    Pool CueCold{},CueWarm{};int32 CueStage=0;FVector CueCamera{};FRotator CueAim{};int32 CueBudget=0;
+#endif
 
     void Render(AIsland& Island,UMaterialInterface* Material,int32 Budget,V Eye,FStats& Stats,const APlayerCameraManager& View,
                 TrunkAir::Motion Motion,const Terra::Valley::World& Valley,
@@ -465,6 +474,57 @@ FStats Update(TSharedPtr<FLocal>& Local,AIsland& Island,double Time,float DeltaS
     Stats.Resting=int32(FrameStats.Resting);
     Stats.Floating=int32(FrameStats.Floating);
     Local->Render(Island,Material,FMath::Min(VisibleBudget,int32(Pool::Budget)),Eye,Stats,*View,Motion,*Valley,*Stand);
+#if UE_BUILD_DEVELOPMENT
+    static const bool CueAudit=[](){FString Mode,Dir;const auto* Args=FCommandLine::Get();
+        return FApp::IsUnattended()&&FParse::Param(Args,TEXT("GenesisPackageSmoke"))&&FParse::Param(Args,TEXT("RenderOffscreen"))&&
+            FParse::Value(Args,TEXT("GenesisKestrelProbe="),Mode)&&Mode==TEXT("LivingThermalCues")&&FParse::Value(Args,TEXT("UserDir="),Dir)&&FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Kestrel-"));}();
+    if(CueAudit&&Local->CueStage==0&&GFrameCounter%30==0){
+        const int32 Budget=FMath::Min(VisibleBudget,int32(Pool::Budget));const DrawList Draw(Local->Drift,Eye,unsigned(Budget));
+        unsigned Fine=0;for(unsigned I=0;I<Draw.Count;++I){const auto& F=Local->Drift.Slots[Draw.Items[I].Slot];if(F.State==Phase::Air&&(F.Type==Kind::Pollen||F.Type==Kind::Dust||F.Type==Kind::Tuft)&&(F.P-Eye).Squared()<25.)++Fine;}
+        if(Fine){
+            auto Snapshot=Island.SampleEnvironment(Camera);Atmosphere::Result Cold{},Warm{};
+            for(double Offset:{120.,240.,360.,480.,600.}){
+                auto Heat=Snapshot;Heat.ServerSeconds+=Offset;Heat.Wind=Island.WindAt(Heat.ServerSeconds);Heat.Gust=Island.GustAt(Camera,Heat.ServerSeconds);
+                Heat.Climate=Island.ClimateAt(Heat.ServerSeconds);Heat.Climate.Elevation=70.f;Heat.Climate.CloudCover=-1.f;Heat.Wetness=0.;
+                auto NoHeat=Heat;NoHeat.Climate.Elevation=-10.f;
+                const auto H=Island.SampleAtmosphere(Camera,Heat),L=Island.SampleAtmosphere(Camera,NoHeat);
+                if(H.Valid&&L.Valid&&H.ThermalMs>=.20&&H.ThermalMs<=1.0&&std::abs(H.RidgeMs-L.RidgeMs)<.001&&std::abs(H.ThermalMs-L.ThermalMs)>.2){Warm=H;Cold=L;break;}
+            }
+            if(Warm.Valid&&Cold.Valid){
+                Local->CueCold=Local->Drift;Local->CueWarm=Local->Drift;Breeze Low=Air,High=Air;Low.VerticalMs=Cold.Wind.z;High.VerticalMs=Warm.Wind.z;Low.VerticalOrigin=High.VerticalOrigin=Eye;
+                // Same initial physical slots, same timestep, support facts,
+                // drift and gust. No particles spawned, no flight state touched.
+                const auto Replay=[&](Pool& P,Breeze B){for(int Step=0;Step<60;++Step)for(auto& F:P.Slots)if(F.Active()){Move(F,B,1./60.);if(F.Active()){if(auto Hit=Contact(F.P))WaterLanding::Settle(F,*Hit);else F={};}}};
+                Replay(Local->CueCold,Low);Replay(Local->CueWarm,High);
+                unsigned Matched=0;double Delta=0.;for(unsigned I=0;I<Draw.Count;++I){const unsigned Slot=Draw.Items[I].Slot;const auto& A=Local->CueCold.Slots[Slot];const auto& B=Local->CueWarm.Slots[Slot];if(A.Active()&&B.Active()&&A.State==Phase::Air&&B.State==Phase::Air&&(A.Type==Kind::Pollen||A.Type==Kind::Dust||A.Type==Kind::Tuft)){++Matched;Delta+=B.P.Z-A.P.Z;}}
+                if(Matched&&Delta>0.){
+                    Local->CueCamera=Camera;Local->CueAim=View->GetCameraRotation();Local->CueBudget=Budget;Local->CueStage=1;
+                    UE_LOG(LogTemp,Display,TEXT("LIVING_CUE_PAIR matched=%u mean_delta_m=%.4f cold_total=%.3f warm_total=%.3f cold_thermal=%.3f warm_thermal=%.3f ridge=%.3f camera=%s natural_slots=1 replay_s=1"),Matched,Delta/Matched,Cold.Wind.z,Warm.Wind.z,Cold.ThermalMs,Warm.ThermalMs,Warm.RidgeMs,*Camera.ToCompactString());
+                }
+            }
+        }
+    }
+    if(CueAudit&&Local->CueStage>=1&&Local->CueStage<=4){
+        if(FVector::Dist(Camera,Local->CueCamera)>50.||!View->GetCameraRotation().Equals(Local->CueAim,1.)){
+            UE_LOG(LogTemp,Display,TEXT("LIVING_CUE_UNQUALIFIED camera moved after pairing"));Local->CueStage=5;
+        }else{
+            const TCHAR* Files[]={TEXT("LivingAirCue-cold.png"),TEXT("LivingAirCue-warm.png"),TEXT("LivingAirCue-cold-low.png"),TEXT("LivingAirCue-warm-low.png")};
+            const int32 Arm=Local->CueStage-1;const bool WarmArm=(Arm%2)==1;const int32 Budget=Arm>=2?FMath::Max(1,Local->CueBudget/4):Local->CueBudget;
+            const auto Path=FPaths::ProjectSavedDir()/Files[Arm];
+            if(IFileManager::Get().FileExists(*Path)&&!FScreenshotRequest::IsScreenshotRequested()){
+                UE_LOG(LogTemp,Display,TEXT("LIVING_CUE_CAPTURE arm=%d warm=%d budget=%d actual_file=1"),Arm,int(WarmArm),Budget);++Local->CueStage;
+                if(Local->CueStage==5&&FFileHelper::SaveStringToFile(TEXT("Matched native snapshots; visual review required.\n"),*(FPaths::ProjectSavedDir()/TEXT("LivingAirCue-receipt.txt"))))
+                    UE_LOG(LogTemp,Display,TEXT("LIVING_CUE_NATIVE PASS matched rendered snapshots; human visibility review required"));
+            }else{
+                // Render saved physical snapshot without changing the running
+                // particle pool, world weather, camera or any flight state.
+                const auto Live=Local->Drift;Local->Drift=WarmArm?Local->CueWarm:Local->CueCold;
+                FStats Witness;Local->Render(Island,Material,Budget,Eye,Witness,*View,Motion,*Valley,*Stand);Local->Drift=Live;
+                if(!FScreenshotRequest::IsScreenshotRequested())FScreenshotRequest::RequestScreenshot(Path,false,false,false);
+            }
+        }
+    }
+#endif
     Stats.CpuMs=1000.*(FPlatformTime::Seconds()-Start);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     if (Motion.Observed && Motion.CatchLeaves && (Effect.Sliding || Effect.Embedded))
