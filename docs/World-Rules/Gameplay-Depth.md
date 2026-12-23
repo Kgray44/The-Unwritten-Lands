@@ -1,7 +1,7 @@
 # World Rules · Independent gameplay depth
 
 **Owner direction • 22 December 2026 • Cross-project design**  
-[World Rules](README.md) · [Settings and help](../23-INTEGRATION.md#standing-owner-direction--settings-and-help) · [Wayfinder](../53-WAYFINDER-II.md) · [Meridian example](../Meridian/Settings.md)
+[Compass](../Compass/README.md) · [World Rules](README.md) · [Settings and help](../23-INTEGRATION.md#standing-owner-direction--settings-and-help) · [Wayfinder](../53-WAYFINDER-II.md) · [Meridian example](../Meridian/Settings.md)
 
 **Each gameplay category gets its own depth setting.** Someone can navigate by sextant, sail with easy trim, build machines by hand and gather firewood with a tap. Changing Navigation must leave every other category alone. Apply this principle to existing and future gameplay systems as they gain meaningful choices.
 
@@ -25,11 +25,11 @@ Navigation is the first specified category. Other rows illustrate how owners can
 | Choice | Scope and effect |
 | --- | --- |
 | Gameplay depth | Personal, per category. Changes which steps a player delegates and which tools open by default. |
-| Settings view | Quick, Detailed or Engineering. Changes how many controls are visible. Hiding expert controls preserves their values. |
+| Settings view | Simple, Advanced or Expert. Migrate Quick, Detailed and Engineering respectively. Changes how many controls are visible. Hiding expert controls preserves their values. |
 | Inspection, HUD, units and accessibility | Personal presentation. A precise instrument can have a quiet HUD, spoken feedback and measurements in feet. |
 | Shared world rules | Authorized world changes such as simulation parameters, permitted aids or publication rights. Show effective scope and reason for limits before joining. |
 
-Keep one settings registry and one Apply transaction. A domain registers a stable category ID, versioned presets, field IDs, allowed values, defaults, dependencies, help, preview, scope, migration and reset behavior. Save the chosen base and sparse explicit overrides per local profile. Avoid label-based keys. Separate temporary assistance, profile preferences and world constraints. Preserve stored preferences when a rule limits a feature. Restore them on leaving. A server validates allowed shared actions. It never needs a peer’s private preference list.
+Keep one [Compass registry](../Compass/Architecture.md) and one Apply transaction. [Preset protection and selective application](../Compass/Presets.md) apply to these choices too. A domain registers a stable category ID, versioned presets, field IDs, allowed values, defaults, dependencies, help, preview, scope, migration and reset behavior. Save the chosen base and sparse explicit overrides per local profile. Avoid label-based keys. Separate temporary assistance, profile preferences and world constraints. Preserve stored preferences when a rule limits a feature. Restore them on leaving. A server validates allowed shared actions. It never needs a peer’s private preference list.
 
 **Resolution.** Load the category default, apply its selected preset and saved overrides, then a temporary choice for this action. Enforce permitted capabilities and actual equipment availability before performing it. Keep accessibility, consent and recovery available throughout. A disabled row explains who controls it, why it is unavailable and what still works.
 

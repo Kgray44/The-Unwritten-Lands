@@ -2,13 +2,15 @@
 
 [How the systems work together](../SYSTEMS.md) · [Depth by category](Gameplay-Depth.md) · [Existing settings contract](../23-INTEGRATION.md#standing-owner-direction--settings-and-help) · [Wayfinder III](../82-WAYFINDER-III-INK-AND-EARTH.md)
 
+**Part of [Project Compass](../Compass/README.md).** This guide governs shared consequences. Use [world creation](../Compass/World-Creation.md) for the recipe and rule inventory, [profiles](../Compass/Presets.md) for reusable choices and [persistence](../Compass/Persistence.md) for role checks, recovery and reconnect. Existing links to World Rules remain valid.
+
 **Design scope.** Keep one searchable settings registry. A player who opens Navigation from a chart sees the same value, help, pending changes and reset as someone who enters through Settings. Existing controls retain their tested behavior until an adapter is qualified.
 
 ## Four independent choices
 
 | Player question | Scope | Example | Invariant |
 | --- | --- | --- | --- |
-| How much do I see? | Personal settings view | Quick, Detailed or Engineering | Switching views keeps every value and override. The side panel explains the selected field in every view. |
+| How much do I see? | Personal settings view | Simple, Advanced or Expert (formerly Quick, Detailed or Engineering) | Switching views keeps every value and override. The side panel explains the selected field in every view. |
 | Which steps do I do myself? | Personal gameplay depth by category | Manual celestial navigation, assisted sail trim, one-action crafting and Studio music | An activity can offer its own number of choices. [Studio](../Cadence/Performance.md) is the fourth Music choice. It adds no fourth settings view. |
 | How do I perceive or control it? | Local profile or device | Imperial lengths, nautical speed, larger text, reduced motion, keybinds, optional mouse steering, SDR or HDR | [Measurements](../Keystone/Measurements.md) never round a physical fit. Display calibration stays with the display. Inspection depth is independent of settings visibility. |
 | What may actually happen here? | Authorized shared world rule | Conserved supply, simulated seasons, allowed excavation, permitted navigation aids or experimental gravity | Everyone observes the same consequences under one rules revision. Personal accessibility, private content and consent stay personal. |
@@ -17,7 +19,7 @@
 
 ## The settings page
 
-Search by activity, control, common name or unit. Keep a short default path to play. In the side panel show the current and proposed value, default, example, scope, permissions, interactions, performance cost if relevant, save effect, effective time and reset. Give a disabled control a reason and an accessible alternative. Support controller focus, keyboard, readable text, reduced motion and a screen-readable description of any visual preview.
+Use the [Field Manual](../Compass/Field-Manual.md) in every view and the [same definition](../Compass/Architecture.md) for all entry points. Search by activity, control, common name or unit. Keep a short default path to play. In the side panel show the current and proposed value, default, example, scope, permissions, interactions, performance cost if relevant, save effect, effective time and reset. Give a disabled control a reason and an accessible alternative. Support controller focus, keyboard, readable text, reduced motion and a screen-readable description of any visual preview.
 
 A preset previews each affected field and identifies custom overrides. Let the player apply selected changes, cancel the draft or reset one field, one category or one scope. Changing a settings view never silently applies a preset. Personal presets exclude private relationship permissions. Global changes cannot silently enable recording, romantic contact, page sharing or a new recipient.
 
@@ -30,6 +32,8 @@ A preset previews each affected field and identifies custom overrides. Let the p
 5. **Persist by scope.** Store personal preferences locally and shared changes in the world record with the effective tick and rules revision. Rejoining players receive the effective world rules. Keep private choices off the network except for the minimum permitted action result. Preserve older worlds' existing behavior on migration.
 
 ## Experimental physics
+
+See the [Earth Standard reference and experimental library](../Compass/Physics.md) and [isolated laboratory](../Compass/Laboratory.md). A single reset removes physical overrides while preserving unrelated rules and history.
 
 Use realistic physical defaults. Keep **Experimental physics** separate from ordinary help and expose **Restore realistic physics** beside it. A world owner can preview a supported change such as gravity on a sample trajectory. Show the affected systems, current value, proposed value, realistic baseline and whether the change can be reversed in place. Warn guests before joining a modified world.
 

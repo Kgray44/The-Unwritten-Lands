@@ -41,7 +41,7 @@ For vectors retain signed components in the declared frame. Internal transfers c
 | Charge | C with signed current integrated over seconds | Track nodes, capacitive accumulation where supported and closed return paths. Battery capacity and stored energy have different units |
 | Fluid continuity | Mass flow by constituent. For constant density, volume in m³ and flow in m³/s are sufficient | Compressible storage requires density state. A surface-height query grants no extraction right |
 
-Derived units and display settings stay outside the solver. Convert cm to m, RPM to rad/s, degrees to radians and Wh to J at a named boundary. Label gauge versus absolute pressure and absolute temperature versus differences. Reject ambiguous units, incompatible endpoints, inconsistent frames, nonfinite input and unsupported operating regions before commit. Retain full precision until display. When gravity changes under experimental rules, version the change and report the resulting state adjustment.
+Derived units and display settings stay outside the solver. Convert cm to m, RPM to rad/s, degrees to radians and Wh to J at a named boundary. Label gauge versus absolute pressure and absolute temperature versus differences. Reject ambiguous units, incompatible endpoints, inconsistent frames, nonfinite input and unsupported operating regions before commit. Retain full precision until display. When gravity changes under [Compass experimental rules](../Compass/Physics.md), version the change and report the resulting state adjustment. Label measurements across that boundary in the [laboratory](../Compass/Laboratory.md).
 
 ## The smallest useful exchange
 

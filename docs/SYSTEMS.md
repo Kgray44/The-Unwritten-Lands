@@ -1,6 +1,6 @@
 # How the systems work together
 
-[Project tracker](PROJECTS.md) · [Shared playtests](SHARED-PLAYTESTS.md) · [World Rules](World-Rules/README.md) · [Delivery record](STATUS.md)
+[Project tracker](PROJECTS.md) · [Shared playtests](SHARED-PLAYTESTS.md) · [Compass](Compass/README.md) · [World Rules](World-Rules/README.md) · [Delivery record](STATUS.md)
 
 A player cuts a channel above a mill, takes a canoe downstream and comes home to find the wheel turning. Three things have to agree. The channel changed the land, the water reached the wheel, and the mill had a load to drive. If the player returns tomorrow, their save has to explain all three.
 
@@ -9,6 +9,7 @@ This guide connects design responsibilities. [Guide 43](43-EXPANSION-INTEGRATION
 ## Where to start
 
 - **Deciding how something should feel?** Start with [Vision](00-VISION.md), [game feel](19-GAME-DESIGN-FEEL.md) and [Effortless Realism](114-EFFORTLESS-REALISM.md). Let the character handle routine steps. Preserve meaningful consequences, the ability to ask for detail and a simple way back. A walk or an evening at home is a complete session.
+- **Introducing a setting?** [Compass](Compass/README.md) gives every project one registry and Apply path. Follow the [domain checklist](Compass/Integration.md). Keep personal assistance, display, permissions, consequences and experimental laws independent. [World Rules](World-Rules/README.md) stays the shared policy within Compass.
 - **Drawing or binding a control?** [Ink & Earth](82-WAYFINDER-III-INK-AND-EARTH.md) leads visual identity and interaction. [Wayfinder II](53-WAYFINDER-II.md) retains functional, accessibility and review requirements. [World Rules](World-Rules/README.md) separates the detail shown from the work a player delegates. Use one remappable action in its active context.
 - **Changing the world?** Follow [Core's contracts](../AGENTS.md), [architecture](07-ARCHITECTURE.md) and the table below. Identify the one owner allowed to change each fact. Use the standalone authority in solo play and the host in co-op. A preview may explain an outcome without committing it.
 - **Checking availability?** Use the exact revision, build, mode and route. A [developer preview](102-QUILL.md), editor test, isolated simulation, local development package and published journey answer different questions. [Core](16-BUILD-PIPELINE.md) alone admits and publishes the game. Keep [independent work](44-PRODUCTIVE-EXECUTION.md) moving.

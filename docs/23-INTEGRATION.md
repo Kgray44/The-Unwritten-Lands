@@ -283,6 +283,8 @@ Use the primary Tools/UnrealLease.py from your working directory with python -B,
 
 ## Standing owner direction · Settings and help
 
+**Compass · 23 December 2026 · Design.** [Project Compass](Compass/README.md) expands [World Rules](World-Rules/README.md) into the common home for game settings. Every new configurable feature follows the [domain contract](Compass/Integration.md). Register once, attach searchable help and a complete side panel, identify timing and authority, and prove the actual effect, cancellation, reset and persistence. Keep one writer per fact and qualify adapters before replacing existing behavior. Core retains shared integration and keybinds. Wayfinder owns the native experience.
+
 [World Rules](World-Rules/README.md) connects the settings registry, independent activity assistance, permissions and experimental physics. The [display, input and help requirements](53-WAYFINDER-II.md) remain in force.
 
 **Keystone design addition · 22 December 2026.** [Measurements](Keystone/Measurements.md) belongs in the shared settings system. Let each player choose Metric, US customary, Imperial (UK), Nautical or Mixed with per-quantity overrides, dual readouts, accessible previews and resets. Keep physical consequences and experimental changes under host-authorized World Rules. Test a shared cut using two display profiles. This describes proposed controls.
