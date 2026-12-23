@@ -378,7 +378,7 @@ FStats Update(TSharedPtr<FLocal>& Local,AIsland& Island,double Time,float DeltaS
         Local->Signature=Stand->Snapshot();
     }
     if (!(DeltaSeconds>0.f)) return Stats;
-    Local->Ground.Tick(DeltaSeconds);
+    Local->Ground.Tick(DeltaSeconds,View->GetCameraLocation());
     const FTransform& Pose=Island.GetActorTransform();
     Local->Pose=Pose;
     const FVector Camera=View->GetCameraLocation();
