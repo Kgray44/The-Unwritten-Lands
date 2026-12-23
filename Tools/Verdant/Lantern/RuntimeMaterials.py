@@ -73,6 +73,23 @@ for p,(old,new) in objects.items():
     rel=file.relative_to(root).as_posix();rows[rel]={'package':rel,'bytes':file.stat().st_size,'sha256':sha(file),'source_sha256':sha(original),'source_bytes':original.stat().st_size,'source_package':p,'derived':True,'derivation':'Duplicate actual UE source material dependency; remap editor-only asset paths only'}
     audit.append({'source':p,'runtime':runtime_path(p),'class':new.get_class().get_name(),'nodes':len(before),'remapped':changed,'source_sha256':rows[rel]['source_sha256'],'runtime_sha256':rows[rel]['sha256']})
 
+# UE material masters serialize flattened CachedExpressionData. Individual
+# graph expressions are already remapped above, but refresh the native
+# function graph resources and material before the final package save so the
+# original editor-plugin references are not carried by that cache.
+for p,(old,new) in objects.items():
+    if isinstance(new,u.MaterialFunction):
+        lib.update_material_function(new)
+        assert u.EditorAssetLibrary.save_loaded_asset(new,False),p
+for p,(old,new) in objects.items():
+    if isinstance(new,u.Material):
+        errors=lib.recompile_material(new)
+        assert not errors,(p,errors)
+        assert u.EditorAssetLibrary.save_loaded_asset(new,False),p
+for record in audit:
+    f=dest_file(record['runtime']); rel=f.relative_to(root).as_posix()
+    rows[rel]['bytes']=f.stat().st_size;rows[rel]['sha256']=sha(f);record['runtime_sha256']=rows[rel]['sha256']
+
 # The same two actual spruce instances retain every explicit parameter override.
 instance_root='/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/'
 for name in ('MI_Norway_Spruce_Bark_01','MI_Norway_Spruce_Foliage_01'):
