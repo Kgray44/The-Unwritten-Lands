@@ -21,6 +21,10 @@ def main():
     oldrows={r["package"]:r for r in old["files"]};rows={r["package"]:r for r in receipt["files"]}
     assert len(rows)==len(receipt["files"]) and all(rows[k]==v for k,v in oldrows.items())
     assert all(receipt[k]==v for k,v in old.items() if k not in ("files","bytes"))
+    # Validate provenance before touching excluded files; the final receipt is
+    # not persisted until every exact excluded package is parked.
+    receipt["aspen_derivation"]["author_log_sha256"]=sha(log)
+    receipt["aspen_derivation"]["post_exit_parking_verified"]=True
     assert receipt["bytes"]==sum(r["bytes"] for r in rows.values()) and validate(receipt,receipt["files"])
     for path,row in rows.items():
         f=ROOT/path;assert f.resolve().is_relative_to(ROOT/"Content") and f.is_file() and not f.is_symlink() and f.stat().st_size==row["bytes"] and sha(f)==row["sha256"],path
@@ -36,8 +40,6 @@ def main():
             target.parent.mkdir(parents=True,exist_ok=True);source.replace(target)
         assert sha(target)==row["source_sha256"] and not source.exists()
     assert {p.relative_to(ROOT).as_posix() for p in (ROOT/"Content/Megaplant_Library/Tree_European_Aspen").rglob("*") if p.is_file()}==set(receipt["aspen_derivation"]["runtime_packages"])
-    receipt["aspen_derivation"]["author_log_sha256"]=sha(log)
-    receipt["aspen_derivation"]["post_exit_parking_verified"]=True
     temp=rp.with_suffix(".aspen-pending");temp.write_text(json.dumps(receipt,indent=2),encoding="utf8");assert sha(rp)==args.prior;temp.replace(rp)
     print(f"PRIVATE ASPEN RECEIPT {sha(rp)} files={len(rows)} bytes={receipt['bytes']} parked={len(receipt['aspen_derivation']['excluded_author_packages'])}")
 if __name__=="__main__":main()
