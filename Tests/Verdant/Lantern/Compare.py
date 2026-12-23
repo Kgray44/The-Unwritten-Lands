@@ -80,7 +80,7 @@ def inspect(control,twin):
     assert [w[0] for w in witness]==['native','giant'],witness
     for kind,asset,root,ground,scale,height in witness:
         assert abs(float(root.split(',')[2])-float(ground))<=50 and (float(scale)==1. if kind=='native' else .72<=float(scale)<=1.65),witness
-        assert 16.0<=float(height)<=26.9 if kind=='native' else 28.99<=float(height)<=33.01,witness
+        assert 18.0<=float(height)<=29.0 if kind=='native' else 28.99<=float(height)<=33.01,witness
     provider=single(r'LANTERN_WIND_PROVIDER mature_spruce=(\d+) gpu_only=1',t);assert int(provider)>0
     wind=re.findall(r'LANTERN_WIND state=(\w+) speed=([.\d]+) amplitude=([.\d]+) camera=([-.,\d]+)',t)
     assert [w[0] for w in wind]==['calm','breeze'] and float(wind[0][1])<.01 and float(wind[1][1])>1. and wind[0][3]==wind[1][3],wind
