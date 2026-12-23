@@ -268,7 +268,7 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
             for (auto* Group:StaticGroups)
             {
                 if (!Group || !Group->IsRegistered() || !Group->IsVisible() || Group->bHiddenInGame || !Group->GetStaticMesh()) continue;
-                const auto* Mesh=Group->GetStaticMesh();
+                const auto* Mesh=Group->GetStaticMesh().Get();
                 if (Mesh->GetName()!=Wanted || !Mesh->GetPathName().StartsWith(TEXT("/Game/BlackAlder/"))) continue;
                 const auto* Material=Group->GetMaterial(0);
                 if (!Material) continue;
