@@ -10,6 +10,7 @@
 #include "../../Radiance/ForestSun.h"
 #include "Underlight.h"
 #include "../../Horizon.h"
+#include "GroundContactUE.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Engine/World.h"
