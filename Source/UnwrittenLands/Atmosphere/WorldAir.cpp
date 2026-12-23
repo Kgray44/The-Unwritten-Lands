@@ -55,11 +55,11 @@ Atmosphere::Result AIsland::SampleAtmosphere(FVector WorldPosition,const FIsland
     };
     // A drifting core retains the properties of its origin. Observer shade
     // still controls local shelter but cannot suddenly extinguish the core.
-    const auto Sun=Pose.InverseTransformVectorNoScale(-FRotator(-Coherent.Climate.Elevation,Coherent.Climate.Yaw,0.).Vector());
+    const auto Sunward=Pose.InverseTransformVectorNoScale(-FRotator(-Coherent.Climate.Elevation,Coherent.Climate.Yaw,0.).Vector());
     const auto SourceHeat=[&](double X,double Y){
         double shade=0.;if(Valley&&Canopy)if(const auto Floor=Canopy->At(*Valley,X,Y))shade=FMath::Clamp(Floor->Shade,0.,1.);
         const auto G=Atmosphere::GroundGradient({X,Y,0.},Height);
-        const double aspect=G.Valid?Atmosphere::SourceInsolation({Sun.X,Sun.Y,Sun.Z},G.X,G.Y):1.;
+        const double aspect=G.Valid?Atmosphere::SourceInsolation({Sunward.X,Sunward.Y,Sunward.Z},G.X,G.Y):1.;
         return (1.-.8*shade)*aspect;
     };
     auto Out=Atmosphere::Sample(q,Height,SourceHeat);
