@@ -13,6 +13,10 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Engine/World.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Misc/App.h"
+#include "Misc/Paths.h"
 #include "Engine/Engine.h"
 #include "ProceduralMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -300,6 +304,10 @@ void UKestrelPractice::Fold(float Dt)
 }
 void UKestrelPractice::Stop()
 {
+#if UE_BUILD_DEVELOPMENT
+    AirComparisonArm=-1;
+#endif
+
     bArmed=false;LaunchIntent.Cancel();Fold();
     if(Walker.IsValid())Walker->LandedDelegate.RemoveDynamic(this,&UKestrelPractice::OnGliderLanded);
     if(Movement.IsValid())Movement->RemoveTickPrerequisiteComponent(this);
@@ -362,6 +370,16 @@ void UKestrelPractice::OnGliderLanded(const FHitResult& Hit)
     const auto Contact=Kestrel::LandingResponse(P(Movement->Velocity*.01),P(Ground*.01),P(Hit.ImpactNormal));
     if(Contact.Valid)UE_LOG(LogTemp,Display,TEXT("LIVING_AIR_LANDING vertical_ms=%.3f normal_impact_ms=%.3f tangent_ms=%.3f slope_deg=%.2f gentle=%d flare=%d"),Movement->Velocity.Z*.01,Contact.NormalImpactMs,Contact.TangentialMs,Contact.SlopeDeg,int(Contact.Gentle),int(SurfaceControl.Flaring));
 }
+#if UE_BUILD_DEVELOPMENT
+bool UKestrelPractice::ProbeAirComparison(int32 Arm,double WeatherEpoch)
+{
+    FString Mode,UserDir;const auto* Args=FCommandLine::Get();
+    if(!Ready()||!FApp::IsUnattended()||!FParse::Param(Args,TEXT("GenesisPackageSmoke"))||!FParse::Param(Args,TEXT("RenderOffscreen"))||
+       !FParse::Value(Args,TEXT("GenesisKestrelProbe="),Mode)||Mode!=TEXT("LivingSoar")||!FParse::Value(Args,TEXT("UserDir="),UserDir)||
+       !FPaths::GetCleanFilename(UserDir).StartsWith(TEXT("WayfinderTest-Kestrel-"))||Arm<0||Arm>3||!FMath::IsFinite(WeatherEpoch))return false;
+    AirComparisonArm=Arm;AirComparisonEpoch=WeatherEpoch;AirComparisonStart=GetWorld()->GetTimeSeconds();return true;
+}
+#endif
 void UKestrelPractice::TickComponent(float Dt,ELevelTick Tick,FActorComponentTickFunction* Function)
 {
     Super::TickComponent(Dt,Tick,Function);
@@ -404,8 +422,22 @@ void UKestrelPractice::TickComponent(float Dt,ELevelTick Tick,FActorComponentTic
     LastClosingMs=(V.Z-FloorRate)*.01;
     // Sample the wing above the pilot on the same authoritative weather clock.
     // Relative velocity, flare, forces and fabric all consume this one sample.
-    const auto Atmos=Island->SampleAtmosphere(Walker->GetActorLocation()+FVector(0,0,190.),Sample);
-    const FVector Wind=Atmos.Valid?FVector(Atmos.Wind.x,Atmos.Wind.y,Atmos.Wind.z):FVector(Sample.Wind.X,Sample.Wind.Y,0.);
+    auto AirFacts=Sample;
+#if UE_BUILD_DEVELOPMENT
+    // Only the isolated controlled native comparison can freeze the same
+    // weather phase and suppress heating. Ordinary players cannot enter it.
+    if(AirComparisonArm>=0){
+        AirFacts.ServerSeconds=AirComparisonEpoch+GetWorld()->GetTimeSeconds()-AirComparisonStart;
+        AirFacts.Wind=Island->WindAt(AirFacts.ServerSeconds)*(AirComparisonArm>=2?-1.:1.);
+        AirFacts.Gust=Island->GustAt(Walker->GetActorLocation(),AirFacts.ServerSeconds);
+        AirFacts.Climate.Elevation=-10.f;
+    }
+#endif
+    const auto Atmos=Island->SampleAtmosphere(Walker->GetActorLocation()+FVector(0,0,190.),AirFacts);
+    FVector Wind=Atmos.Valid?FVector(Atmos.Wind.x,Atmos.Wind.y,Atmos.Wind.z):FVector(AirFacts.Wind.X,AirFacts.Wind.Y,0.);
+#if UE_BUILD_DEVELOPMENT
+    if(AirComparisonArm==0||AirComparisonArm==2)Wind.Z=0.;
+#endif
     const double Density=Atmos.Valid?Atmos.Density:1.2;
     const double Speed=(V*.01-Wind).Size();
     LastVario=Vario.Step(Budget.SimulationSeconds/Budget.ForceScale,V.Z*.01,Speed);

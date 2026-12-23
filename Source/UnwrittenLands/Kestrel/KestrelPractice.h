@@ -53,6 +53,9 @@ public:
     double LaunchHeadingErrorDegrees() const {return std::abs(Kestrel::Wrap(State.Wing.Yaw-LaunchYaw))*180./Kestrel::Pi;}
     double WingBankDegrees() const { return State.Wing.Bank*180./Kestrel::Pi; }
     Kestrel::SuspendedLimbs SuspendedPose() const {return Kestrel::FlightLimbs(State.Wing.Bank,SurfaceControl.Deflection(),VisualLoad.Gust,VisualLoad.Seconds);}
+#if UE_BUILD_DEVELOPMENT
+    bool ProbeAirComparison(int32 Arm,double WeatherEpoch);
+#endif
     bool ProbeWornMount(FTransform& Out) const;
     bool ProbeStrapVertices(TArray<FVector>& Out) const;
     virtual void TickComponent(float Delta,ELevelTick Tick,FActorComponentTickFunction* Function) override;
@@ -93,5 +96,9 @@ private:
     FTransform PriorPilotMesh=FTransform::Identity;
     float PriorAirControl=0.f,PriorFallingFriction=0.f,PriorFallingBrake=0.f,PriorBrakingFactor=0.f;
     int32 PriorSimulationIterations=0;
+#if UE_BUILD_DEVELOPMENT
+    int32 AirComparisonArm=-1;
+    double AirComparisonEpoch=0.,AirComparisonStart=0.;
+#endif
     uint64 Frame=0,Sequence=0;
 };
