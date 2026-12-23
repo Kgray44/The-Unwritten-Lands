@@ -15,7 +15,7 @@ static double Number(const char* s){
     return v;
 }
 int main(int argc,char** argv){
-    if(argc!=18 && argc!=26 && argc!=30 && argc!=36 && argc!=52){std::cerr<<"FlightLab archetype(0..2) height speed vertical delay bank pitch windX windY mass area span thermal efficiency opening liftScale dragScale\n";return 2;}
+    if(argc!=18 && argc!=26 && argc!=30 && argc!=36 && argc!=52 && argc!=56){std::cerr<<"FlightLab archetype(0..2) height speed vertical delay bank pitch windX windY mass area span thermal efficiency opening liftScale dragScale\n";return 2;}
     try{
         const auto choice=Number(argv[1]);if(choice<0||choice>2||std::floor(choice)!=choice)return 2;int k=static_cast<int>(choice);
         const auto Original=Example(static_cast<Archetype>(k));auto R=Derive(Original).R;
@@ -49,10 +49,16 @@ int main(int argc,char** argv){
             Observations[I]={Original.Parts[I].Id,1000+I,Condition,true};
         }
         double mode=0,tx=150,ty=0,tr=80,th=300,tl=600,ta=0,td=1,heat=1,shade=0,ch=18,gust=0,cloud=0,wet=0,sun=90,seed=31;
-        if(argc==52){mode=Number(argv[36]);tx=Number(argv[37]);ty=Number(argv[38]);tr=Number(argv[39]);th=Number(argv[40]);tl=Number(argv[41]);ta=Number(argv[42]);td=Number(argv[43]);heat=Number(argv[44]);shade=Number(argv[45]);ch=Number(argv[46]);gust=Number(argv[47]);cloud=Number(argv[48]);wet=Number(argv[49]);sun=Number(argv[50]);seed=Number(argv[51]);}
+        if(argc>=52){mode=Number(argv[36]);tx=Number(argv[37]);ty=Number(argv[38]);tr=Number(argv[39]);th=Number(argv[40]);tl=Number(argv[41]);ta=Number(argv[42]);td=Number(argv[43]);heat=Number(argv[44]);shade=Number(argv[45]);ch=Number(argv[46]);gust=Number(argv[47]);cloud=Number(argv[48]);wet=Number(argv[49]);sun=Number(argv[50]);seed=Number(argv[51]);}
         const auto in=Atmosphere::Between;
         if(!(mode==0||mode==1)||!in(tx,-500,500)||!in(ty,-500,500)||!in(tr,5,300)||!in(th,20,1500)||!in(tl,10,3600)||!in(ta,0,3600)||!in(td,0,1)||!in(heat,0,1)||!in(shade,0,1)||!in(ch,1,100)||!in(gust,0,1)||!in(cloud,0,1)||!in(wet,0,1)||!in(sun,-18,90)||!in(seed,0,1000000)||std::floor(seed)!=seed)return 2;
-        const double effectiveHeat=heat*Atmosphere::HeatFactor(sun,cloud,wet,0.,shade);
+        double sourceShade=shade,sourceRain=0.,solarYaw=0.,useAspect=0.;
+        if(argc==56){sourceShade=Number(argv[52]);sourceRain=Number(argv[53]);solarYaw=Number(argv[54]);useAspect=Number(argv[55]);}
+        if(!in(sourceShade,0,1)||!in(sourceRain,0,1)||!in(solarYaw,-180,180)||!(useAspect==0||useAspect==1))return 2;
+        const double elevation=Pi*sun/180.,yaw=Pi*solarYaw/180.;
+        const Vec towardSun{-std::cos(elevation)*std::cos(yaw),-std::cos(elevation)*std::sin(yaw),std::sin(elevation)};
+        const double sourceFactor=(1.-.8*sourceShade)*(1.-sourceRain)*(useAspect?Atmosphere::SourceInsolation(towardSun,ridgeX,ridgeY):1.);
+        const double effectiveHeat=heat*Atmosphere::HeatFactor(sun,cloud,wet,0.,0.);
         Atmosphere::Result latestAir;Variometer vario;
         std::vector<std::array<double,10>> airTrace;airTrace.reserve(6001);
         auto polar=ComparePolar(R,S.Density);if(!polar.Valid)return 2;
@@ -69,9 +75,9 @@ int main(int argc,char** argv){
                     Atmosphere::Query q;q.Id={1,1,1};q.Seed=static_cast<std::uint64_t>(seed);q.Seconds=t+ta;q.Horizontal=wind;q.Prevailing=wind*td;q.Position=p;
                     q.Gust=gust;q.Heat=effectiveHeat;q.CanopyKnown=true;q.CanopyShade=shade;q.CanopyHeightM=ch;
                     const auto terrain=[&](double x,double y)->std::optional<double>{return 10.+ridgeX*x+ridgeY*y;};
-                    latestAir=Atmosphere::Sample(q,terrain);if(latestAir.Valid)return latestAir.Wind;
+                    latestAir=Atmosphere::Sample(q,terrain,[&](double,double){return sourceFactor;});if(latestAir.Valid)return latestAir.Wind;
                 }else{
-                    AirFacts a{1,1,t+ta,wind*(1.+.12*gust),exposure,ridgeX,ridgeY,0,effectiveHeat};
+                    AirFacts a{1,1,t+ta,wind*(1.+.12*gust),exposure,ridgeX,ridgeY,0,effectiveHeat*sourceFactor};
                     const Thermal source{1,{tx,ty,0},wind*td,0,tl,tr,th,thermal};
                     const auto sample=SampleAir(a,p,true,thermal>0?std::span<const Thermal>{&source,1}:std::span<const Thermal>{});
                     latestAir={};latestAir.Valid=sample.Valid;latestAir.Wind=sample.Valid?sample.Wind:wind;latestAir.RidgeMs=sample.RidgeMs;latestAir.ThermalMs=sample.ThermalMs;latestAir.Exposure=exposure;
