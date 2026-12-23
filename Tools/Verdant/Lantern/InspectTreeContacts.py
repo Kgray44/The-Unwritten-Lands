@@ -5,7 +5,7 @@ root=Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())).resolve(
 assert root.drive.upper()=='D:' and root.name!='Reach'
 manifest=json.loads((root/'Tools/Verdant/Lantern/Palette.json').read_text())
 base='/Game/UnwrittenLands/'
-paths=[('proxy',base+'Environment/SM_FirNanite'),('rock',base+'Environment/SM_Boulder'),
+paths=[('proxy',base+'Environment/SM_FirNanite'),('rock',base+'Environment/SM_BoulderFit'),('rock-source',base+'Environment/SM_Boulder'),
        ('stock',base+'Verdant/Arbor/SM_RedSpruceF_Spire'),('stock',base+'Verdant/Arbor/SM_SugarMaple_Vault'),('stock',base+'Verdant/Arbor/SM_PaperBirch_Lantern')]
 for role in ('Alder','Spruce','SpruceSapling','Sapling','Stone','Moss'):
     paths.extend((role,entry['package']) for entry in manifest['palette'][role])
@@ -14,7 +14,7 @@ for role,p in paths:
     asset=u.load_asset(p); assert asset,p
     b=asset.get_bounds(); e=b.box_extent; o=b.origin; h=2*e.z
     row={'role':role,'package':p,'bounds_cm':[2*e.x,2*e.y,h],'origin_cm':[o.x,o.y,o.z]}
-    if role not in ('rock','Stone','Moss'):
+    if role not in ('rock','rock-source','Stone','Moss'):
         try:
             mesh=u.DynamicMesh()
             copy=u.GeometryScript_MeshAssetFunctions.copy_mesh_from_skeletal_mesh if isinstance(asset,u.SkeletalMesh) else u.GeometryScript_MeshAssetFunctions.copy_mesh_from_static_mesh
