@@ -1,13 +1,13 @@
 import math,unittest
 import numpy as np
 from WindRendered import summarize
-from WindRenderedRigid import analyze,verdict
+from WindRenderedRigid import analyze,verdict,projected_bands
 
 def correspondence(rotation=0.,different=False):
     pivot=np.array((100.,300.));angle=math.radians(rotation);c,s=math.cos(angle),math.sin(angle)
     R=np.array([[c,-s],[s,c]])
     result={}
-    for k,(x,y) in {"root":(100,300),"trunk":(100,200),"crown_left":(45,75),"crown_right":(155,75)}.items():
+    for k,(x,y) in {"root":(100,300),"trunk_low":(100,240),"trunk_high":(100,170),"crown_left":(45,75),"crown_right":(155,75)}.items():
         rows=[]
         for a in range(-12,13,6):
             for b in range(-12,13,6):
@@ -34,6 +34,9 @@ class RigidMotion(unittest.TestCase):
         calm=analyze(correspondence())
         actual=analyze(correspondence(different=True))
         self.assertEqual(verdict([calm],[actual]),"DIFFERENTIAL_CROWN_MOTION_OBSERVED")
+    def test_native_low_and_high_trunk_projection_separate(self):
+        bands=projected_bands(("asset","calm","800,700","800,100","600,330","1000,330","1600,900","0,0,0,0,0","90"))
+        self.assertGreater(bands["trunk_low"][1],bands["trunk_high"][1])
     def test_missing_band_and_root_movement_fail(self):
         a=correspondence();a["crown_right"]=[]
         self.assertEqual(analyze(a)["status"],"INSUFFICIENT_TEXTURE")

@@ -5,9 +5,24 @@ or CPU bone positions. A rotation about a stationary tree root is not enough.
 from pathlib import Path
 import hashlib,json,sys
 import numpy as np
-from WindRendered import gray,patch_motion
+from WindRendered import gray,patch_motion,native_regions
 
-BANDS=("root","trunk","crown_left","crown_right")
+BANDS=("root","trunk_low","trunk_high","crown_left","crown_right")
+
+def projected_bands(project):
+    regions=native_regions(project)
+    w,h=map(int,project[6].split(","))
+    root,top,left,right=[[float(x) for x in project[i].split(",")] for i in range(2,6)]
+    rx,ry=root;tx,ty=top;vertical=abs(ry-ty);width=abs(right[0]-left[0])
+    def trunk(f):
+        cx=tx*f+rx*(1.-f);cy=ty*f+ry*(1.-f)
+        hx=max(13,width*.08);hy=max(14,vertical*.105)
+        box=(max(0,int(cx-hx)),max(0,int(cy-hy)),min(w,int(cx+hx)),min(h,int(cy+hy)))
+        if box[2]-box[0]<22 or box[3]-box[1]<22:raise ValueError("Native projected trunk band outside frame")
+        return box
+    return {"root":regions["root"],"trunk_low":trunk(.27),"trunk_high":trunk(.51),
+            "crown_left":regions["crown_left"],"crown_right":regions["crown_right"]}
+
 
 def transform_fit(points):
     """Robust weighted 2D proper rotation+translation from matched patches."""
@@ -45,7 +60,7 @@ def analyze(matches):
     # a pure pivot about root is absorbed by both, not called branch motion.
     try:
         global_model=transform_fit(np.vstack(list(bands.values())))
-        anchor_model=transform_fit(np.vstack([bands["root"],bands["trunk"]]))
+        anchor_model=transform_fit(np.vstack([bands["root"],bands["trunk_low"],bands["trunk_high"]]))
     except ValueError:
         return {"status":"INSUFFICIENT_TEXTURE","matches":counts}
     def stats(model):
@@ -83,7 +98,7 @@ def verdict(calm,breeze):
 def inspect_proof(proof_path):
     source=json.loads(Path(proof_path).read_text(encoding="utf-8"));profile=Path(source["profile"]).resolve()
     results=[]
-    for row in source.get("results",[]):
+    for index,row in enumerate(source.get("results",[])):
         if not row.get("regions") or len(row.get("frames",[]))!=6:
             results.append({"asset":row["asset"],"status":"INSUFFICIENT_TEXTURE"});continue
         frames=[]
@@ -93,9 +108,15 @@ def inspect_proof(proof_path):
             with path.open("rb") as f:
                 if hashlib.file_digest(f,"sha256").hexdigest()!=frame["sha256"]:raise ValueError("Native screenshot identity changed")
             frames.append(path)
-        states={k:[pair(a,b,row["regions"]) for a,b in zip(part,part[1:])]
+        projections=source.get("native",{}).get("projections",[])
+        if len(projections)<=2*index or projections[2*index][0]!=row["asset"]:
+            results.append({"asset":row["asset"],"status":"INSUFFICIENT_TEXTURE","reason":"Native source projection unavailable"});continue
+        try:crops=projected_bands(projections[2*index])
+        except ValueError as exc:
+            results.append({"asset":row["asset"],"status":"INSUFFICIENT_TEXTURE","reason":str(exc)});continue
+        states={k:[pair(a,b,crops) for a,b in zip(part,part[1:])]
                 for k,part in (("calm",frames[:3]),("breeze",frames[3:]))}
-        results.append({"asset":row["asset"],"status":verdict(states["calm"],states["breeze"]),"pairs":states})
+        results.append({"asset":row["asset"],"status":verdict(states["calm"],states["breeze"]),"pairs":states,"regions":crops})
     return {"original_status":source["status"],"results":results,
             "policy":"Independent proper rigid fit; does not retroactively change the original native gate verdict."}
 if __name__=="__main__":print(json.dumps(inspect_proof(sys.argv[1]),indent=2))
