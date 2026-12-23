@@ -101,15 +101,23 @@ def inventory(root):
             "slot identity",
         )
         is_preview = job.get("lantern_test_preview") is True
-        verified = root / "Evidence" / f"{seq:03}-{'preview' if is_preview else 'verified'}.json"
+        is_trial = (job.get("lantern_private") or {}).get("aspen_trial") is True
+        check(not (is_preview and is_trial), "conflicting private package modes")
+        marker_kind = "aspen-trial-qualified" if is_trial else "preview" if is_preview else "verified"
+        verified = root / "Evidence" / f"{seq:03}-{marker_kind}.json"
         check(verified.is_file(), "unverified or orphaned slot")
         regular(verified)
         check(read(verified) == job, "unverified or orphaned slot")
-        if is_preview:
+        if is_preview or is_trial:
             gate = root / "Evidence" / f"{seq:03}-lantern-gate.json"
             regular(gate)
             proof=read(gate)
             check(proof.get("status")=="PASS" and proof.get("id")==seq and proof.get("sha")==job.get("sha"), "invalid private environment preview")
+            if is_trial:
+                wind = root / "Evidence" / f"{seq:03}-editor-wind-gate.json"
+                regular(wind)
+                proof=read(wind)
+                check(proof.get("status")=="PASS" and proof.get("id")==seq and proof.get("sha")==job.get("sha"), "invalid private Aspen native wind proof")
         else:
             stable[seq]=job
         check((slot / "Windows/UnwrittenLands.exe").is_file(), "missing executable")

@@ -1533,7 +1533,10 @@ struct FWindwardStand
         if (const auto* Skin=Cast<UInstancedSkinnedMeshComponent>(&Source))
         {
             const auto* Art=Skin->GetSkinnedAsset();const auto* Provider=Skin->GetTransformProvider();
-            if (!Art || !Art->GetPathName().Contains(TEXT("/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_D.")) ||
+            const FString NativePath=Art?Art->GetPathName():FString();
+            const bool NativeSpruce=NativePath.Contains(TEXT("/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_D."));
+            const bool NativeAspen=Verdant::Lantern::AspenTrialRequested() && NativePath.Contains(TEXT("/Game/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/Tree_European_Aspen_01_D."));
+            if (!Art || !(NativeSpruce || NativeAspen) ||
                 Skin->GetInstanceCount()!=Count || !Provider || !Provider->IsGpuOnly() ||
                 Provider->GetClass()->GetPathName()!=TEXT("/Script/DynamicWind.DynamicWindData") || !Skin->GetMaterial(0)) return false;
             Mesh=Art->GetPathName(); return true;

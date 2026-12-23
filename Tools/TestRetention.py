@@ -100,6 +100,22 @@ class Retention(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             inventory(self.root)
 
+    def test_qualified_aspen_trial_counts_as_nonstable_slot(self):
+        self.release()
+        self.reserve(11,False)
+        slot=self.slots/'11'
+        job={"id":11,"sha":"aspen","lantern_private":{"aspen_trial":True}}
+        (slot/'receipt.json').write_text(json.dumps(job))
+        (self.root/'active.json').unlink()
+        (self.evidence/'011-aspen-trial-qualified.json').write_text(json.dumps(job))
+        (self.evidence/'011-lantern-gate.json').write_text(json.dumps({"id":11,"sha":"aspen","status":"PASS"}))
+        (self.evidence/'011-editor-wind-gate.json').write_text(json.dumps({"id":11,"sha":"aspen","status":"PASS"}))
+        (self.evidence/'011-files.json').write_text(json.dumps(manifest(slot)))
+        self.assertEqual(set(inventory(self.root)),{8,9,10,11})
+        self.assertEqual(json.loads((self.root/'latest.json').read_text())["id"],10)
+        (self.evidence/'011-editor-wind-gate.json').write_text(json.dumps({"id":11,"sha":"wrong","status":"PASS"}))
+        with self.assertRaises(RuntimeError):inventory(self.root)
+
     def test_protected(self):
         for n in [8, 9, 10]:
             with self.assertRaises(RuntimeError):

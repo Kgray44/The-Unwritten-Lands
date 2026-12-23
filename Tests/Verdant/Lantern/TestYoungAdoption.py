@@ -1,5 +1,5 @@
 import unittest
-from YoungAdoption import inspect
+from YoungAdoption import inspect,residual_roster,ASPEN
 GOOD="""WILDWOOD_YOUNG code=414 form=Nursery_SpruceSeedling total=3 class=3
 LANTERN_YOUNG_ADOPT code=414 carrier=/Game/UnwrittenLands/Nursery.Spruce source=/Game/BlackAlder/Geometry/Source.Source count=3 roots=0123456789abcdef visible=1 registered=1
 LANTERN_FINAL_READINESS PASS frames=1 wall=0.1 young_pairs=1 young_count=3
@@ -17,4 +17,12 @@ class NativeYoungAdoption(unittest.TestCase):
     def test_count_identity_and_final_agreement(self):
         for log in (GOOD.replace("count=3 roots","count=4 roots"),GOOD.replace("0123456789abcdef","0000000000000000"),GOOD.replace("young_pairs=1","young_pairs=2"),GOOD.replace("/Game/BlackAlder/","/Game/Stock/")):
             with self.assertRaises(AssertionError):inspect(log)
+    def test_exact_retained_static_and_skeletal_population(self):
+        native=GOOD.replace("/Game/BlackAlder/Geometry/Source.Source",ASPEN+"Tree_European_Aspen_01_D")
+        native+="WILDWOOD_YOUNG code=412 form=Nursery_MapleSeedling total=2 class=1\nLANTERN_UNDERWOOD_LIVE code=412 mesh=/Game/BlackAlder/Geometry/SimpleWind/SM_BlackAlder_Seedling_02.SM_BlackAlder_Seedling_02 count=2 visible=1 registered=1\n"
+        actual=residual_roster(native,aspen_trial=True)
+        self.assertEqual((actual["static_count"],actual["skeletal_count"],actual["residual_motion_required"]),(2,3,True))
+        for bad in (native.replace("count=2 visible=1","count=1 visible=1"),native.replace("registered=1\n","registered=0\n"),native.replace("SM_BlackAlder_Seedling_02","SM_BlackAlder_Forest_01")):
+            with self.assertRaises(AssertionError):residual_roster(bad,aspen_trial=True)
+        with self.assertRaises(AssertionError):residual_roster(native,aspen_trial=False)
 if __name__=="__main__":unittest.main()

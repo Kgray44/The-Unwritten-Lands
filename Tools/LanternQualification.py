@@ -89,6 +89,7 @@ def module(engine, job):
 def qualify_staged(job, engine, *, resume_control=False):
     if not job.get("lantern_private"):
         raise RuntimeError("Explicit private build required")
+    ticket=job["lantern_private"];trial=ticket.get("aspen_trial") is True
     key=f"{job['id']:03}"
     mod=module(engine,job)
     exe=engine.SLOTS/str(job["id"])/"Windows/UnwrittenLands.exe"
@@ -106,6 +107,7 @@ def qualify_staged(job, engine, *, resume_control=False):
               f"-UserDir={profile}","-Windowed","-ForceRes","-ResX=1280","-ResY=720",
               "-Deterministic","-fps=24",f"-seconds={frames//24+12}","-NoIni",f"-abslog={log}",
               "-csvGpuStats","-csvCategories=GPUMem",f"-ExecCmds=CsvProfile FRAMES={frames+120}","-csvExecCmds="+commands]
+        if twin and trial:args.append("-LanternAspenTrial")
         engine.player_window()
         engine.preflight()
         if twin:
@@ -128,7 +130,7 @@ def qualify_staged(job, engine, *, resume_control=False):
         elif saves!=seed:
             raise RuntimeError("Twin comparison mutated the copied disposable save")
         outputs[name]={"profile":profile,"log":log,"log_sha256":sha(log),"captures":captures,"save_sha256":saves}
-    evidence=mod.inspect(outputs["Control"]["log"],outputs["Twin"]["log"])
+    evidence=mod.inspect(outputs["Control"]["log"],outputs["Twin"]["log"],aspen_trial=trial,ground_ecology=ticket.get("ground_ecology_derived") is True,grass_opaque=ticket.get("grass_opaque_derived") is True)
     if not evidence or not evidence.get("regions") or not evidence.get("draws") or evidence.get("reentry")!="PASS":
         raise RuntimeError("Lantern identity and region proof incomplete")
     if {x["sha256"] for x in outputs["Control"]["captures"]}=={x["sha256"] for x in outputs["Twin"]["captures"]}:
@@ -141,7 +143,7 @@ def qualify_staged(job, engine, *, resume_control=False):
     for output in outputs.values():
         output["profile"]=str(output["profile"])
         output["log"]=str(output["log"])
-    result={"status":"PASS","id":job["id"],"sha":job["sha"],"receipt_sha256":job["lantern_private"]["receipt_sha256"],"outputs":outputs,"evidence":evidence}
+    result={"status":"PASS","aspen_trial":trial,"id":job["id"],"sha":job["sha"],"receipt_sha256":job["lantern_private"]["receipt_sha256"],"outputs":outputs,"evidence":evidence}
     engine.write(engine.LOG/(key+"-lantern-gate.json"),result)
     return proof_passed(job,result,engine)
 
@@ -149,6 +151,8 @@ def proof_passed(job,result,engine):
     try:
         if (result["status"],result["id"],result["sha"],result["receipt_sha256"]) != ("PASS",job["id"],job["sha"],job["lantern_private"]["receipt_sha256"]):
             return False
+        if bool(result.get("aspen_trial")) != bool(job["lantern_private"].get("aspen_trial")):return False
+        if result.get("aspen_trial") and not result["evidence"].get("aspen_trial",{}).get("explicit"):return False
         key=f"{job['id']:03}"
         outputs=result["outputs"]
         for name in ("Control","Twin"):

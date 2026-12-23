@@ -7,6 +7,7 @@ from pathlib import Path, PurePosixPath
 import re
 import shutil
 import tempfile
+import AspenAdmission
 
 ROOTS = ("Foundry", "BlackAlder", "MSPresets", "Megaplant_Library")
 REFERENCE_MAP = "/Game/Foundry/L_LanternHollow"
@@ -48,8 +49,18 @@ GROUND_REQUIRED={
 }
 GROUND_SOURCE_CODE_SHA="48cc113ae7ba661ce52d0bf8cb1dd9124d69c64dda9c027a2e85c6a50f18a788"
 GROUND_RUNTIME_CODE_SHA="783384001735bfad6e2a31b32ac603188d505f8f7fb4c879d86bf9ed29331e08"
+GROUND_VIBRANT_CODE_SHA="e16f04aa8516e210f36b254f067f20c3be66c8f2b8d408866153f63600f6ef50"
+GROUND_ECOLOGY_POLICY="habitat_litter_scan_composite_v3"
+GROUND_V2_BINDINGS={"LanternGroundMix":"MaterialExpressionScalarParameter","LanternReliefCm":"MaterialExpressionScalarParameter","LanternCameraCm":"MaterialExpressionCameraPositionWS"}
+GROUND_V3_BINDINGS={**GROUND_V2_BINDINGS,"LanternEcology":"MaterialExpressionScalarParameter"}
 GROUND_DERIVATION="Exact copied private comparison ground shader with native scan microrelief; semantic/physical overrides unchanged"
 REQUIRED |= set(GROUND_REQUIRED)
+GRASS_SOURCE="/Game/Foundry/Scans/Grass/grass_medium_01_2k/Materials/grass_medium_01"
+GRASS_OPAQUE="/Game/Foundry/RuntimeFoliage/MI_LanternGrassOpaque"
+GRASS_OPAQUE_FILE="Content/Foundry/RuntimeFoliage/MI_LanternGrassOpaque.uasset"
+GRASS_GLTF_SHA="aed63929a83fb694e6884e3a5c0fdb962ab8cf9153830247c8201a482ff02664"
+GRASS_COLOR_SHA="f768aa68daf14f37a92dd96621628a5252b169f4d94b4d1cc830d62cd3ac9e68"
+GRASS_DERIVATION="Exact source grass MIC opacity-only correction: RGB JPEG and all 17 native polygon meshes have alpha 1"
 ALDER_WIND_ROOT="Content/BlackAlder/RuntimeWind/"
 ALDER_WIND_SOURCE_FUNCTION="/Game/MSPresets/MS_Foliage_Material/MaterialFunctions/Foliage/MF_SimpleWind"
 ALDER_WIND_SOURCE_MASTER="/Game/MSPresets/MS_Foliage_Material/MasterMaterials/MA_Foliage"
@@ -60,6 +71,44 @@ ALDER_WIND_MIS={"/Game/BlackAlder/Materials/SimpleWind/MI_BlackAlder_"+n for n i
     ("Decoration","Sapling_TwoSided","Tileable","Trunk_01","Trunk_02","TwoSided")}
 ALDER_WIND_PARENT="/Game/BlackAlder/Materials/SimpleWind/MAI_BlackAlder"
 ALDER_WIND_SOURCES=ALDER_WIND_MIS|{ALDER_WIND_PARENT,ALDER_WIND_SOURCE_FUNCTION,ALDER_WIND_SOURCE_MASTER}
+
+def ground_ecology_version(ground):
+    """Admit exactly the previous V2 or source-authentic V3 composition."""
+    if not isinstance(ground,dict):return None
+    if (ground.get("runtime_code_sha256")==GROUND_RUNTIME_CODE_SHA
+            and ground.get("new_input_bindings")==GROUND_V2_BINDINGS
+            and not any(name in ground for name in ("ecology_policy","ecology_default","prior_runtime_code_sha256","minimum_scan_share","actual_source_channels"))):return 2
+    if (ground.get("runtime_code_sha256")==GROUND_VIBRANT_CODE_SHA
+            and ground.get("new_input_bindings")==GROUND_V3_BINDINGS
+            and ground.get("ecology_policy")==GROUND_ECOLOGY_POLICY
+            and type(ground.get("ecology_default")) in (float,int) and ground["ecology_default"]==1.
+            and ground.get("prior_runtime_code_sha256")==GROUND_RUNTIME_CODE_SHA
+            and ground.get("minimum_scan_share")==.42
+            and ground.get("actual_source_channels")==["color","normal","roughness","occlusion"]):return 3
+    return None
+
+
+def verify_grass_opaque(raw,filemap):
+    extra={p for p in filemap if p.startswith("Content/Foundry/RuntimeFoliage/")}
+    data=raw.get("runtime_grass_opaque")
+    if not extra and data is None:return False
+    source=filemap.get("Content/"+GRASS_SOURCE.removeprefix("/Game/")+".uasset")
+    runtime=filemap.get(GRASS_OPAQUE_FILE)
+    if (extra!={GRASS_OPAQUE_FILE} or not isinstance(data,dict) or not source or not runtime
+            or data.get("source_package")!=GRASS_SOURCE or data.get("derived_package")!=GRASS_OPAQUE
+            or data.get("gltf_sha256")!=GRASS_GLTF_SHA or data.get("base_color_sha256")!=GRASS_COLOR_SHA
+            or data.get("mesh_primitives")!=17 or data.get("vertex_attributes")!=["NORMAL","POSITION","TEXCOORD_0"]
+            or data.get("alpha_mode")!="BLEND" or type(data.get("source_alpha")) not in (float,int) or data["source_alpha"]!=1
+            or data.get("base_color_jpeg_components")!=3 or data.get("metallic_factor")!=0 or data.get("double_sided") is not True
+            or data.get("new_blend_mode")!="OPAQUE" or data.get("native_source_blend")!="TRANSLUCENT" or data.get("native_derived_blend")!="OPAQUE"
+            or not all(data.get(x) is True for x in ("parameter_overrides_preserved","two_sided_preserved","shading_model_preserved","instanced_static_meshes","nanite_usage_preserved","source_package_unchanged"))
+            or type(data.get("dependency_packages_checked")) is not int or data["dependency_packages_checked"]<1 or data.get("missing_dependencies")!=[]
+            or data.get("source_sha256")!=source["sha256"] or data.get("runtime_sha256")!=runtime["sha256"]
+            or runtime.get("derived") is not True or runtime.get("derivation")!=GRASS_DERIVATION
+            or runtime.get("source_sha256")!=source["sha256"] or runtime.get("source_bytes")!=source["bytes"] or runtime["sha256"]==source["sha256"]):
+        raise ValueError("Private exact opacity-only grass proof missing")
+    return True
+
 
 def verify_alder_wind(raw,filemap):
     # Old genuine preview receipts remain admissible before this art option
@@ -222,8 +271,7 @@ def manifest(receipt: Path) -> list[dict]:
             or ground.get("microrelief_cm")!=2.8 or type(ground.get("parallax_steps")) is not int or ground["parallax_steps"]!=6
             or ground.get("height_channel")!="VaORHMap.B" or ground.get("actual_normal")!="VaNormalMap"
             or ground.get("original_custom_wires_preserved") is not True
-            or ground.get("new_input_bindings")!={"LanternGroundMix":"MaterialExpressionScalarParameter","LanternReliefCm":"MaterialExpressionScalarParameter","LanternCameraCm":"MaterialExpressionCameraPositionWS"}
-            or ground.get("runtime_code_sha256")!=GROUND_RUNTIME_CODE_SHA
+            or ground_ecology_version(ground) not in (2,3)
             or ground["source_code_sha256"]==ground["runtime_code_sha256"]
             or ground.get("semantic_overrides_preserved") is not True or ground.get("source_packages_unchanged") is not True
             or type(ground.get("dependency_packages_checked")) is not int or ground["dependency_packages_checked"]<=0
@@ -237,14 +285,18 @@ def manifest(receipt: Path) -> list[dict]:
                 or row.get("source_sha256")!=source_hash or row.get("source_bytes")!=source_bytes
                 or row["sha256"]==source_hash):
             raise ValueError("Private Lantern exact source ground package provenance mismatch")
+    verify_grass_opaque(raw,filemap)
     verify_alder_wind(raw,filemap)
     if raw.get("bytes") != sum(row["bytes"] for row in files):
         raise ValueError("Private Lantern receipt byte count mismatch")
+    AspenAdmission.validate(raw,files)
     return files
 
 
 def requested(root: Path, env=os.environ) -> dict | None:
+    trial=env.get("UNWRITTEN_LANTERN_ASPEN_TRIAL")=="1"
     if env.get("UNWRITTEN_LANTERN_PRIVATE") != "1":
+        if trial:raise RuntimeError("Aspen trial requires explicit private stage")
         return None
     root = root.resolve()
     stage_value = env.get("UNWRITTEN_LANTERN_STAGE")
@@ -255,11 +307,22 @@ def requested(root: Path, env=os.environ) -> dict | None:
         raise RuntimeError("Refuse canonical source as private stage")
     receipt = beneath(stage, stage / "Saved/LanternPrivate/receipt.json")
     rows = manifest(receipt)
+    raw=json.loads(receipt.read_text(encoding="utf-8"))
+    ecology=ground_ecology_version(raw["runtime_ground_derivation"])==3
+    opaque=verify_grass_opaque(raw,{r["package"]:r for r in rows})
+    if env.get("UNWRITTEN_LANTERN_ECOLOGY")=="1" and not ecology:
+        raise RuntimeError("Explicit Lantern V3 ground ecology author receipt required")
+    if env.get("UNWRITTEN_LANTERN_GRASS_OPAQUE")=="1" and not opaque:
+        raise RuntimeError("Explicit native opacity-only grass author receipt required")
+    aspen=AspenAdmission.validate(raw,rows)
+    if trial and not aspen:raise RuntimeError("Aspen trial requires actual native source receipt")
     total = sum(x["bytes"] for x in rows)
     if shutil.disk_usage(root).free < FLOOR + 3*total:
         raise RuntimeError("Private Lantern copy/cook estimate would breach 30 GiB D: reserve")
     return {"stage_relative": stage.relative_to(root).as_posix(), "receipt_sha256": sha(receipt), "files": len(rows), "bytes": total,
-            "alder_wind_derived":any(row["package"].startswith(ALDER_WIND_ROOT) for row in rows)}
+            "alder_wind_derived":any(row["package"].startswith(ALDER_WIND_ROOT) for row in rows),
+            "ground_ecology_derived":ecology,"grass_opaque_derived":opaque,
+            **({"aspen_derived":True} if aspen else {}),**({"aspen_trial":True} if trial else {})}
 
 
 def _write_ledger(path: Path, rows: list[dict]) -> None:
@@ -290,6 +353,11 @@ def cleanup(root: Path, dest: Path) -> None:
     ledger.unlink()
 
 
+def verify_aspen_ticket(ticket,rows):
+    present=any(r["package"].startswith(AspenAdmission.ROOT) for r in rows)
+    if bool(ticket.get("aspen_derived"))!=present or (ticket.get("aspen_trial") and not present):
+        raise RuntimeError("Private Aspen ticket differs from exact receipt")
+
 def install(root: Path, dest: Path, ticket: dict) -> list[str]:
     root = root.resolve(); dest = beneath(root, dest)
     rel = PurePosixPath(ticket["stage_relative"])
@@ -302,8 +370,14 @@ def install(root: Path, dest: Path, ticket: dict) -> list[str]:
     if sha(receipt) != ticket["receipt_sha256"]:
         raise RuntimeError("Private Lantern receipt changed after request")
     rows = manifest(receipt)
+    raw=json.loads(receipt.read_text(encoding="utf-8"))
+    ecology=ground_ecology_version(raw["runtime_ground_derivation"])==3
+    opaque=verify_grass_opaque(raw,{r["package"]:r for r in rows})
+    if bool(ticket.get("ground_ecology_derived",False))!=ecology or bool(ticket.get("grass_opaque_derived",False))!=opaque:
+        raise RuntimeError("Private ground/grass material ticket differs from exact receipt")
     if len(rows) != ticket["files"] or sum(x["bytes"] for x in rows) != ticket["bytes"]:
         raise RuntimeError("Private Lantern request differs from receipt")
+    verify_aspen_ticket(ticket,rows)
     cleanup(root, dest)
     expected = {r["package"].casefold() for r in rows}
     for name in ROOTS:
@@ -364,6 +438,7 @@ def ensure(root: Path, dest: Path, ticket: dict) -> None:
     stage=beneath(root,root.joinpath(*rel.parts)); receipt=beneath(stage,stage/"Saved/LanternPrivate/receipt.json")
     if sha(receipt)!=ticket["receipt_sha256"]:raise RuntimeError("Private Lantern receipt changed")
     rows=manifest(receipt)
+    verify_aspen_ticket(ticket,rows)
     if len(rows)!=ticket["files"] or sum(r["bytes"] for r in rows)!=ticket["bytes"]:raise RuntimeError("Private Lantern receipt totals differ")
     if not all(_matches(beneath(dest,dest.joinpath(*entry_name(r["package"]).parts)),r) for r in rows):install(root,dest,ticket)
 

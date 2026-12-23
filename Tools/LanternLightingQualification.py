@@ -102,6 +102,12 @@ def attest_scene(text,job,engine,commands,twin,hardware,shade):
         if not eye or not any(int(current)==1 for current,_,_ in eye):return None
         if any(float(ev)>4.0001 or float(delta)>.0801 for _,ev,delta in eye):return None
     elif "LANTERN_EYE " in text:return None
+    ecology="LANTERN_GROUND_ECOLOGY policy=habitat_litter_scan_composite_v3 control=1 min_scan_share=.42 source_pbr=1"
+    if job.get("lantern_private",{}).get("ground_ecology_derived") and ((ecology in text)!=twin):return None
+    if not twin and ecology in text:return None
+    opaque_grass=set(re.findall(r"LANTERN_GRASS_OPAQUE_SLOT mesh=(\S+) slot=\d+ original=\S+ runtime=/Game/Foundry/RuntimeFoliage/MI_LanternGrassOpaque\.MI_LanternGrassOpaque source_alpha=1 actual_blend=0 two_sided=1",text))
+    if job.get("lantern_private",{}).get("grass_opaque_derived") and twin and len(opaque_grass)!=17:return None
+    if not twin and opaque_grass:return None
     sites=re.findall(r"LANTERN_SITE name=(\w+) twin=([01]) xyz=([-.,\d]+) camera=([-.,\d]+) FOV=([.\d]+)",text)
     if [s[0] for s in sites]!=list(SITES) or any(int(s[1])!=int(twin) for s in sites):return None
     if "VALLEY_GENESIS recipe=8 digest=845b1ddb" not in text:return None

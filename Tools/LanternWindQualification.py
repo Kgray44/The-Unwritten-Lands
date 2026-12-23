@@ -9,11 +9,11 @@ from Performance.Governor.Handoff import wait_for_phase
 REPO=Path(__file__).resolve().parents[1]
 WIND_TEST=REPO/"Tests/Verdant/Lantern"
 sys.path.insert(0,str(WIND_TEST))
-import WindSpecies,WindRendered,WindRenderedRigid,YoungAdoption
+import WindSpecies,WindRendered,WindRenderedRigid,YoungAdoption,AspenTrialWind,WindPyramid
 
 def exact_source(job):
     paths=("Tools/LanternWindQualification.py","Tests/Verdant/Lantern/WindSpecies.py",
-           "Tests/Verdant/Lantern/WindRendered.py","Tests/Verdant/Lantern/WindRenderedRigid.py","Tests/Verdant/Lantern/YoungAdoption.py","Tools/Verdant/Lantern/Palette.json")
+           "Tests/Verdant/Lantern/AspenTrialWind.py","Tests/Verdant/Lantern/WindPyramid.py","Tests/Verdant/Lantern/WindRendered.py","Tests/Verdant/Lantern/WindRenderedRigid.py","Tests/Verdant/Lantern/YoungAdoption.py","Tools/Verdant/Lantern/Palette.json")
     result={}
     for p in paths:
         expected=subprocess.check_output(["git","show",job["sha"]+":"+p],cwd=REPO)
@@ -50,13 +50,25 @@ def frame_verdict(specimen,images,project):
     return {"asset":specimen[0],"material":specimen[1],"pipeline":specimen[2],"status":status,
         "regions":regions,"metrics":metrics,"rigid_regions":rigid_regions,"rigid_metrics":rigid_metrics,"rigid_status":rigid_status,"translation_status":old_status,"frames":[{"path":str(x),"sha256":digest(x)} for x in images]}
 
+def verified_frames(row,images,project,bounds,*,trial=False):
+    if not trial:
+        return frame_verdict(row,images,project)
+    regions=WindRenderedRigid.projected_bands(project)
+    metrics={name:[WindPyramid.pair(a,b,regions) for a,b in zip(seq,seq[1:])]
+             for name,seq in (("calm",images[:3]),("breeze",images[3:]))}
+    status=WindRenderedRigid.verdict(metrics["calm"],metrics["breeze"])
+    if bounds["blocked"]:status="VISUAL_OCCLUSION_UNRESOLVED"
+    return {"asset":row[0],"pipeline":row[2],"status":"RENDERED_MOTION_OBSERVED" if status=="DIFFERENTIAL_CROWN_MOTION_OBSERVED" else status,
+            "visual_bounds":bounds,"rigid_metrics":metrics,"frames":[{"path":str(x),"sha256":digest(x)} for x in images]}
+
 def qualify_editor(job,engine):
     if not job.get("editor_flight_gate") or not job.get("lantern_private"):raise RuntimeError("Exact private editor candidate required")
     require_job(job,engine,True);source=exact_source(job);project,identity=editor_identity(job,engine)
+    trial=job["lantern_private"].get("aspen_trial") is True
     attempt=str(time.time_ns());tag=f"{job['id']:03}-EditorWind-{attempt}"
     report=engine.LOG/(tag+".json")
     proof={"status":"BLOCKED","id":job["id"],"sha":job["sha"],"identity":identity,"source":source,
-           "runtime":"editor_game","publication_authority":False,"scope":"Actual fixed-camera native render and source pathway; not CPU bone transforms or owner art approval."}
+           "runtime":"editor_game","publication_authority":False,"aspen_trial":trial,"scope":"Actual fixed-camera native render and source pathway; not CPU bone transforms or owner art approval."}
     try:
         profile=private_path(engine.ROOT/"Tests",engine.ROOT/"Tests"/f"BookRoute-LanternWind-{job['id']}-{attempt}")
         log=private_path(engine.LOG,engine.LOG/(tag+".log"));process=private_path(engine.LOG,engine.LOG/(tag+".process.log"))
@@ -65,11 +77,12 @@ def qualify_editor(job,engine):
         engine.player_window();engine.preflight();require_job(job,engine,True)
         profile.mkdir(parents=True)
         palette=REPO/"Tools/Verdant/Lantern/Palette.json"
-        commands=WindSpecies.route(palette);frame=int(commands.split(",")[-1].split(":")[0])
+        commands=(AspenTrialWind.route() if trial else WindSpecies.route(palette));frame=int(commands.split(",")[-1].split(":")[0])
         args=[engine.UE/"Engine/Binaries/Win64/UnrealEditor.exe",project,job["map"],"-game","-NoLiveCoding","-NoAutoRecompile","-NoP4","-NoRestoreOpenAssets",
               "-GenesisPackageSmoke","-LanternTwinSmoke","-WaymarkTest","-BookRoute","-CoveMenuReview","-unattended","-RenderOffscreen","-NoSound","-SaveToUserDir",
               f"-UserDir={profile}",f"-abslog={log}","-NoSplash","-Windowed","-ForceRes","-ResX=1600","-ResY=900","-Deterministic","-fps=24",
               f"-seconds={frame//24+18}",f"-ExecCmds=DisableAllScreenMessages,CsvProfile FRAMES={frame+10}","-csvExecCmds="+commands]
+        if trial:args.append("-LanternAspenTrial")
         env={**os.environ,"UNWRITTEN_REVIEW_ROOT":str(engine.ROOT),"UNWRITTEN_SMOKE_SIGNAL":str(signal)}
         started=time.monotonic()
         with process.open("xb") as out:
@@ -90,20 +103,24 @@ def qualify_editor(job,engine):
         text=log.read_text(encoding="utf-8",errors="replace")
         if not native_integrity(text,job,engine,commands):raise RuntimeError("Native exact wind route integrity failure")
         if re.search(r"Invalid material .* used on Nanite static mesh|Default Material will be used in game|missing usage flag|WILDWOOD_REGROWTH fallback|LANDSCAPE stock fallback",text):raise RuntimeError("Actual native art fallback invalidates wind witness")
-        native=WindSpecies.inspect(log,palette)
-        native["young_source_adoption"]=YoungAdoption.inspect(text.split("LANTERN_ROUTE command=LanternTwin ok=1",1)[1])
+        native=AspenTrialWind.inspect(log) if trial else WindSpecies.inspect(log,palette,require_visual_bounds=True)
+        native["young_source_adoption"]=YoungAdoption.inspect(text.split("LANTERN_ROUTE command=LanternTwin ok=1",1)[1],aspen_trial=trial)
+        native["retained_young_roster"]=YoungAdoption.residual_roster(text.split("LANTERN_ROUTE command=LanternTwin ok=1",1)[1],aspen_trial=trial)
+        proof["residual_motion_required"]=native["retained_young_roster"]["residual_motion_required"]
+        proof["promotion_ready"]=False
         # All actual Alder specimens must use the qualified derivative, not
         # only appear in source logs. Spruce must retain GPU-only provider.
-        if any("/Game/BlackAlder/RuntimeWind/" not in row[1] for row in native["source_species"][:17]):
+        if not trial and any("/Game/BlackAlder/RuntimeWind/" not in row[1] for row in native["source_species"][:17]):
             raise RuntimeError("Actual near Alder material did not select rooted derivative")
+        if trial and any("/Game/Megaplant_Library/Tree_European_Aspen/Materials/" not in r[1] for r in native["source_species"][:4]):raise RuntimeError("Actual Aspen source materials missing")
         images=sorted((profile/"Saved"/"Screenshots").rglob("*.png"),key=lambda x:x.stat().st_mtime_ns)
-        if len(images)!=126:raise RuntimeError("Expected 126 actual source-species screenshot frames")
+        if len(images)!=len(native["source_species"])*6:raise RuntimeError("Wrong exact source-species screenshot frame count")
         for img in images:
             with Image.open(img) as im:
                 if im.size!=(1600,900):raise RuntimeError("Native wind screenshot dimensions differ")
         proof["native"]=native;proof["log_sha256"]=digest(log);proof["results"]=[]
         for i,row in enumerate(native["source_species"]):
-            try:result=frame_verdict(row,images[i*6:i*6+6],native["projections"][2*i])
+            try:result=verified_frames(row,images[i*6:i*6+6],native["projections"][2*i],native["visual_bounds"][i],trial=trial)
             except ValueError as exc:
                 result={"asset":row[0],"status":"INSUFFICIENT_TEXTURE","reason":str(exc),
                     "frames":[{"path":str(x),"sha256":digest(x)} for x in images[i*6:i*6+6]]}

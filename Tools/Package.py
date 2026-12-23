@@ -505,6 +505,8 @@ def enqueue(summary, level, limitations, *, checkpoint=None):
                         job["editor_wind_gate"]=True
                     elif os.environ.get("UNWRITTEN_EDITOR_WIND_GATE")=="1":
                         raise RuntimeError("Requested rooted Alder wind proof needs exact approved private derivative")
+            if private_lantern.get("aspen_trial") and (job.get("lantern_test_preview") or not all(job.get(k) for k in ("editor_flight_gate","editor_ground_gate","editor_wind_gate","editor_lighting_gate"))):
+                raise RuntimeError("Aspen trial needs all exact early native qualification gates; preview bypass prohibited")
             job["estimatedDBytes"]+=3*private_lantern["bytes"]
             job["dependencies"]+=" + exact private Lantern Hollow palette receipt"
             job["controls"]+=" Solo F10 > Explore Verdant Valleys > Wildwood - Lantern Hollow (comparison only, no save, Return to Windward). Lantern Hollow is the independent art reference."
@@ -1981,6 +1983,19 @@ def smoke(job, *, resume_return=False, resume_lantern_control=False):
         import LanternQualification
         if not LanternQualification.qualify_staged(job,sys.modules[__name__],resume_control=resume_lantern_control):
             raise SmokeFailed("Required native Lantern twin comparison failed; pointer unchanged")
+    if job.get("lantern_private",{}).get("aspen_trial"):
+        # Trial evidence is deliberately not normal Alder/default publication.
+        # Preserve the exact qualified private candidate for owner inspection,
+        # but do not move the ordinary release pointer.
+        with lock("registry"):
+            if load(ACTIVE)!=job or load(slot/"receipt.json")!=job or load(LOG/(key+"-files.json"))!=Retention.manifest(slot):
+                raise RuntimeError("Aspen trial candidate identity changed")
+            if not LanternQualification.proof_passed(job,load(LOG/(key+"-lantern-gate.json")),sys.modules[__name__]):
+                raise RuntimeError("Aspen trial exact comparison proof invalid")
+            write(LOG/(key+"-aspen-trial.json"),job)
+            os.replace(ACTIVE,LOG/(key+"-aspen-trial-qualified.json"))
+        print("PRIVATE ASPEN TRIAL qualified; default release unchanged",key,job["sha"],flush=True)
+        return
     # Independent tactile-floor evidence, as with other supplementary
     # native diagnostics; required Lantern and baseline flight gates remain
     # unchanged. A failed/missing witness must be reported as unqualified.

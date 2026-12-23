@@ -37,7 +37,22 @@ def route(twin):
 def save_snapshot(profile):
     return {str(f.relative_to(profile)):hashlib.sha256(f.read_bytes()).hexdigest() for f in sorted(profile.glob('Saved/SaveGames/*.sav'))}
 
-def inspect(control,twin):
+def aspen_draws(log):
+    draws=Counter()
+    aspen=set()
+    for form,path,count in re.findall(r'LANTERN_DRAW form=(\d+) mesh=(\S+) count=(\d+)',log):
+        form,count=int(form),int(count)
+        if form>=200:
+            model=re.fullmatch(r'/Game/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/Tree_European_Aspen_01_([ABCD])\.Tree_European_Aspen_01_\1',path)
+            assert model and model.group(1) in ("D" if form in (201,301) else "ABC"),(form,path)
+            aspen.add(model.group(1))
+        elif form:
+            assert '/Game/Megaplant_Library/Tree_Norway_Spruce/' in path,(form,path)
+        draws[(form,path)]+=count
+    assert aspen==set("ABCD"),aspen
+    return draws
+
+def inspect(control,twin,*,aspen_trial=False,ground_ecology=False,grass_opaque=False):
     c,full=control.read_text(errors='replace'),twin.read_text(errors='replace')
     marker='LANTERN_ROUTE command=LanternLeave ok=1'
     assert marker in full
@@ -53,6 +68,12 @@ def inspect(control,twin):
       'arrival':r'VERDANT_ARRIVAL placed=(\d+) fallback=(\d+)'
     }
     evidence={}
+    if aspen_trial:
+        marker='LANTERN_ASPEN_TRIAL explicit=1 native_meshes=4'
+        assert marker in t and marker in reentry and marker not in c
+        a=aspen_draws(t);assert a==aspen_draws(reentry)
+        evidence['aspen_trial']={'explicit':True,'actual_source_variant_counts':{path:sum(n for (f,p),n in a.items() if p==path) for _,path in a if 'Tree_European_Aspen' in path}}
+    else:assert 'LANTERN_ASPEN_TRIAL' not in full and not re.search(r'LANTERN_DRAW .*Tree_European_Aspen',full)
     for name,pattern in patterns.items():
         a,b=single(pattern,c),single(pattern,t); again=single(pattern,reentry)
         assert a==b==again,(name,a,b,again);evidence[name]=a
@@ -104,6 +125,9 @@ def inspect(control,twin):
     assert 'LANTERN_FLOOR scan=wjvpaff cliff=xibjbg3' in t and 'LANTERN_FLOOR' not in c
     assert 'LANTERN_GROUND_POLICY source_primary=1 physical=unchanged microrelief_cm=2.8 parallax_steps=6' in t and 'LANTERN_GROUND_POLICY source_primary=1 physical=unchanged microrelief_cm=2.8 parallax_steps=6' in reentry and 'LANTERN_GROUND_POLICY' not in c
     assert re.search(r'LANTERN_FLOOR .*parent=MI_LanternWildwoodGround',t) and re.search(r'LANTERN_FLOOR .*parent=MI_LanternWildwoodGround',reentry)
+    ecology="LANTERN_GROUND_ECOLOGY policy=habitat_litter_scan_composite_v3 control=1 min_scan_share=.42 source_pbr=1"
+    assert (ecology in t)==ground_ecology and (ecology in reentry)==ground_ecology and ecology not in c
+    evidence["ground_ecology_v3"]=ground_ecology
     pbr=r"LANTERN_PBR floor_albedo_srgb=1 floor_normal_srgb=0 floor_orh_srgb=0 cliff_albedo_srgb=1 cliff_normal_srgb=0 cliff_orh_srgb=0 normal_compression=\d+ cliff_normal_compression=\d+ orh_compression=\d+ cliff_orh_compression=\d+ encoding=1 channels=1"
     assert re.search(pbr,t) and re.search(pbr,reentry) and "LANTERN_PBR" not in c
     evidence["source_color_data_contract"]="PASS native texture SRGB/data/compression checks; actual display pixels independently reviewed"
@@ -203,9 +227,14 @@ def inspect(control,twin):
         return live,codes
     u,ucodes=retained_underwood(tv);ur,urcodes=retained_underwood(rv)
     assert u==ur and ucodes==urcodes and 'LANTERN_UNDERWOOD_LIVE' not in c,'Retained underwood must repeat'
-    young_adopt=YoungAdoption.inspect(tv)
-    assert young_adopt==YoungAdoption.inspect(rv) and 'LANTERN_YOUNG_ADOPT' not in c,'Exact native young counterpart identity must repeat'
+    young_adopt=YoungAdoption.inspect(tv,aspen_trial=aspen_trial)
+    assert young_adopt==YoungAdoption.inspect(rv,aspen_trial=aspen_trial) and 'LANTERN_YOUNG_ADOPT' not in c,'Exact native young counterpart identity must repeat'
     evidence['young_source_adoption']=young_adopt
+    if aspen_trial:
+        roster=YoungAdoption.residual_roster(tv,aspen_trial=True)
+        assert roster==YoungAdoption.residual_roster(rv,aspen_trial=True)
+        evidence['aspen_trial']['retained_young_roster']=roster
+        evidence['aspen_trial']['promotion_ready']=False
     evidence['retained_underwood']={'observed_code_counts':dict(ucodes),'canonical_litter_count':sum(stock_young[x] for x in range(401,411)),
         'canonical_fern_base_count':stock_young[503]+stock_young[504],'retained_fern_count':ucodes[503]+ucodes[504],
         'canonical_regrowth':regrowth(tv)[0][0]}
@@ -281,9 +310,19 @@ def inspect(control,twin):
         assets={mesh for mesh,material,blend in modes if material.startswith('/Game/Foundry/Scans/Grass/') and blend not in (0,1)}
         assert {mesh for mesh,n in meadow_rows.values()}<=assets,'Actual translucent grass did not select native regular rendering'
         return modes
-    grass_modes=regular_grass(tv,ma);reentry_modes=regular_grass(rv,mra)
-    assert grass_modes==reentry_modes and 'LANTERN_STATIC_BLEND' not in cv
-    evidence['grass_rendering']={'regular_source_meshes':len({x[0] for x in grass_modes}),'actual_materials_preserved':True,'note':'Native regular fallback representation; rendered shape reviewed separately'}
+    if grass_opaque:
+        def opaque(log,meadow_rows):
+            modes={(mesh,slot,original,runtime) for mesh,slot,original,runtime in re.findall(r'LANTERN_GRASS_OPAQUE_SLOT mesh=(\S+) slot=(\d+) original=(\S+) runtime=(\S+) source_alpha=1 actual_blend=0 two_sided=1',log)}
+            assert {mesh for mesh,n in meadow_rows.values()}<={x[0] for x in modes},"Missing actual opacity-only source grass slots"
+            assert all("/Game/Foundry/Scans/Grass/" in original and runtime=="/Game/Foundry/RuntimeFoliage/MI_LanternGrassOpaque.MI_LanternGrassOpaque" and original!=runtime for mesh,slot,original,runtime in modes)
+            return modes
+        grass_modes=opaque(tv,ma);reentry_modes=opaque(rv,mra)
+        assert grass_modes==reentry_modes and "LANTERN_GRASS_OPAQUE_SLOT" not in cv
+        evidence["grass_rendering"]={"opaque_source_meshes":len({x[0] for x in grass_modes}),"actual_source_slots":True}
+    else:
+        grass_modes=regular_grass(tv,ma);reentry_modes=regular_grass(rv,mra)
+        assert grass_modes==reentry_modes and 'LANTERN_STATIC_BLEND' not in cv
+        evidence['grass_rendering']={'regular_source_meshes':len({x[0] for x in grass_modes}),'actual_materials_preserved':True,'note':'Native regular fallback representation; rendered shape reviewed separately'}
     assert not meadow(cv,True)
     evidence['meadow_visual_coverage']={'control_unique_tiles':len(mc),'twin_unique_tiles':len(ma),'shared_exact_tiles':len(shared),'reentry_tiles':len(mra),'twin_variants':17,'unique_tile_draws':sum(n for mesh,n in ma.values()),'scope':'Observed streamed native route, not exhaustive world tile enumeration'}
     evidence['required_art_gaps']=dict(gaps)

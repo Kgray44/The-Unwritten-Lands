@@ -15,6 +15,8 @@
 #include "Materials/MaterialParameterCollectionInstance.h"
 #include "Engine/World.h"
 #include "Misc/PackageName.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Animation/TransformProviderData.h"
 #include "DynamicWindSubsystem.h"
 #if WITH_EDITOR
@@ -25,7 +27,11 @@ namespace Verdant::Lantern
 namespace Paths {
 inline constexpr TCHAR FoliageCollection[]=TEXT("/Game/MSPresets/MS_Foliage_Material/MaterialParameterCollection/MPC_GlobalFoliageActor");
 #include "LanternAssets.inl"
+inline constexpr const TCHAR* Aspen[]={TEXT("/Game/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/Tree_European_Aspen_01_A"),TEXT("/Game/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/Tree_European_Aspen_01_B"),TEXT("/Game/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/Tree_European_Aspen_01_C")};
+inline constexpr const TCHAR* AspenSapling[]={TEXT("/Game/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/Tree_European_Aspen_01_D")};
 inline constexpr TCHAR GroundVariant[]=TEXT("/Game/Foundry/RuntimeTerrain/MI_LanternWildwoodGround");
+inline constexpr TCHAR GrassSourceMaterial[]=TEXT("/Game/Foundry/Scans/Grass/grass_medium_01_2k/Materials/grass_medium_01.grass_medium_01");
+inline constexpr TCHAR GrassOpaqueMaterial[]=TEXT("/Game/Foundry/RuntimeFoliage/MI_LanternGrassOpaque");
 inline constexpr TCHAR Floor[]=TEXT("/Game/Foundry/Scans/Floor/wjvpaff_tier_1/Materials/MI_wjvpaff");
 inline constexpr TCHAR Base[]=TEXT("/Game/Foundry/Scans/Floor/wjvpaff_tier_1/Textures/T_wjvpaff_4K_B");
 inline constexpr TCHAR Normal[]=TEXT("/Game/Foundry/Scans/Floor/wjvpaff_tier_1/Textures/T_wjvpaff_4K_N");
@@ -45,6 +51,7 @@ TArrayView<const TCHAR* const> Palette(Kind Role)
     case Kind::Roots:return MakeArrayView(Roots); case Kind::Stone:return MakeArrayView(Stone);
     case Kind::Cliff:return MakeArrayView(Cliff); case Kind::Stump:return MakeArrayView(Stump);
     case Kind::Log:return MakeArrayView(Log); case Kind::Litter:return MakeArrayView(Trail);
+    case Kind::Aspen:return MakeArrayView(Aspen); case Kind::AspenSapling:return MakeArrayView(AspenSapling);
     case Kind::Unsupported:return {};
     }
     return {};
@@ -85,6 +92,17 @@ UDynamicWindSubsystem* DynamicWind(UWorld* World)
 UMaterialInterface* StaticSourceMaterial(UMaterialInterface* Original)
 {
     if (!Original) return nullptr;
+    // Exact source glTF uses BLEND but its base image is RGB-only JPEG,
+    // factor alpha is 1, and all 17 native polygon meshes lack vertex alpha.
+    // Its admitted derivative only corrects blend mode. Keep the original
+    // regular-renderer path for this comparison, and verify actual PBR
+    // binding; no substitutions of the source mesh or textures.
+    if (Original->GetPathName()==Paths::GrassSourceMaterial && FPackageName::DoesPackageExist(Paths::GrassOpaqueMaterial))
+    {
+        auto* Opaque=Asset<UMaterialInterface>(Paths::GrassOpaqueMaterial);
+        return Opaque && Original->GetBlendMode()==BLEND_Translucent && Opaque->GetBlendMode()==BLEND_Opaque &&
+            Original->IsTwoSided() && Opaque->IsTwoSided() && Opaque->GetShadingModels()==Original->GetShadingModels() ? Opaque : nullptr;
+    }
     // The independently authored source-only preview remains selectable
     // without a wind derivative; a private derived-master presence requires
     // all exact copied Alder slots, never a partially installed fallback.
@@ -118,7 +136,11 @@ bool BindStaticSourceMaterials(UStaticMeshComponent& Component)
         {
             Component.SetMaterial(I,Expected);
             if (FParse::Param(FCommandLine::Get(),TEXT("LanternTwinSmoke")))
-                UE_LOG(LogTemp,Display,TEXT("LANTERN_ALDER_WIND_SLOT mesh=%s slot=%d original=%s runtime=%s"),*Mesh->GetPathName(),I,*Original->GetPathName(),*Expected->GetPathName());
+            {
+                if (Original->GetPathName()==Paths::GrassSourceMaterial)
+                    UE_LOG(LogTemp,Display,TEXT("LANTERN_GRASS_OPAQUE_SLOT mesh=%s slot=%d original=%s runtime=%s source_alpha=1 actual_blend=%u two_sided=1"),*Mesh->GetPathName(),I,*Original->GetPathName(),*Expected->GetPathName(),unsigned(Component.GetMaterial(I)->GetBlendMode()));
+                else UE_LOG(LogTemp,Display,TEXT("LANTERN_ALDER_WIND_SLOT mesh=%s slot=%d original=%s runtime=%s"),*Mesh->GetPathName(),I,*Original->GetPathName(),*Expected->GetPathName());
+            }
         }
     }
     return StaticSourceMaterialsMatch(Component);
@@ -146,12 +168,27 @@ void ConfigureStaticRendering(UStaticMeshComponent& Component,UStaticMesh* Mesh)
     Component.SetForceDisableNanite(bRegular);
     check(Component.IsForceDisableNanite()==bRegular);
 }
+bool AspenTrialRequested()
+{
+    return FParse::Param(FCommandLine::Get(),TEXT("LanternAspenTrial"));
+}
+bool CanUseAspenYoung(double StockHeightCm)
+{
+    if (!AspenTrialRequested() || StockHeightCm<=0.) return false;
+    const auto* Mesh=Asset<USkeletalMesh>(Paths::AspenSapling[0]);
+    if (!Mesh || !Mesh->GetBounds().GetBox().IsValid) return false;
+    const double Height=Mesh->GetBounds().GetBox().GetSize().Z;
+    return Height>0. && Height<=StockHeightCm*2.4 && Height>=StockHeightCm*.6;
+}
 bool Available()
 {
     // Private binary content stays absent from public/CI checkouts. All exact
     // palette dependencies must be present before admitting a comparison.
     for (unsigned I=unsigned(Kind::Alder);I<=unsigned(Kind::Litter);++I)
         for (const TCHAR* Path:Palette(Kind(I))) if (!FPackageName::DoesPackageExist(Path)) return false;
+    if (AspenTrialRequested())
+        for (const auto Role:{Kind::Aspen,Kind::AspenSapling})
+            for (const TCHAR* Path:Palette(Role)) if (!FPackageName::DoesPackageExist(Path)) return false;
     return FPackageName::DoesPackageExist(Paths::GroundVariant) && FPackageName::DoesPackageExist(Paths::Floor) && FPackageName::DoesPackageExist(Paths::Base) &&
         FPackageName::DoesPackageExist(Paths::Normal) && FPackageName::DoesPackageExist(Paths::Pack) &&
         FPackageName::DoesPackageExist(Paths::CliffBase) && FPackageName::DoesPackageExist(Paths::CliffNormal) && FPackageName::DoesPackageExist(Paths::CliffPack) &&
@@ -179,10 +216,26 @@ bool Validate()
             }
         }
     }
+    if (AspenTrialRequested())
+        for (const auto Role:{Kind::Aspen,Kind::AspenSapling})
+            for (const TCHAR* Path:Palette(Role)) if (!Asset<USkeletalMesh>(Path)) return false;
 #if WITH_EDITOR
     // All required meshes must finish before replacing any stock artwork.
     FAssetCompilingManager::Get().FinishAllCompilation();
 #endif
+    if (AspenTrialRequested())
+    {
+        for (const auto Role:{Kind::Aspen,Kind::AspenSapling})
+            for (const TCHAR* Path:Palette(Role))
+            {
+                const auto* Mesh=Asset<USkeletalMesh>(Path);
+                if (!Mesh || Mesh->IsCompiling() || !Mesh->GetBounds().GetBox().IsValid ||
+                    !Mesh->GetResourceForRendering() || !Mesh->GetResourceForRendering()->HasValidNaniteData() ||
+                    Mesh->GetMaterials().IsEmpty()) return false;
+                for (const auto& Mat:Mesh->GetMaterials()) if (!Mat.MaterialInterface) return false;
+            }
+        UE_LOG(LogTemp,Display,TEXT("LANTERN_ASPEN_TRIAL explicit=1 native_meshes=4"));
+    }
     return Asset<UMaterialInterface>(Paths::GroundVariant) && Asset<UMaterialInterface>(Paths::Floor) && Asset<UTexture>(Paths::Base) &&
         Asset<UTexture>(Paths::Normal) && Asset<UTexture>(Paths::Pack) &&
         Asset<UTexture>(Paths::CliffBase) && Asset<UTexture>(Paths::CliffNormal) && Asset<UTexture>(Paths::CliffPack) &&
@@ -225,7 +278,7 @@ Kind ForUnderwood(unsigned Code)
 }
 UStaticMesh* Static(Kind Role,uint64 Key)
 {
-    return Role==Kind::Unsupported || Role==Kind::Spruce || Role==Kind::SpruceSapling ? nullptr : Asset<UStaticMesh>(Package(Role,Key));
+    return Role==Kind::Unsupported || Role==Kind::Spruce || Role==Kind::SpruceSapling || Role==Kind::Aspen || Role==Kind::AspenSapling ? nullptr : Asset<UStaticMesh>(Package(Role,Key));
 }
 UStaticMesh* StaticYoung(double StockHeightCm,uint64 Key)
 {
@@ -328,6 +381,15 @@ bool ConfigureFloor(UMaterialInstanceDynamic* Ground)
         !Ground->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("LanternGroundMix")),Primary) || !FMath::IsNearlyEqual(Primary,1.f) ||
         !Ground->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("LanternReliefCm")),Relief) || !FMath::IsNearlyEqual(Relief,2.8f)) return false;
     UE_LOG(LogTemp,Display,TEXT("LANTERN_GROUND_POLICY source_primary=1 physical=unchanged microrelief_cm=2.8 parallax_steps=6"));
+    // Older exact private previews have no ecology pin. The V3 graph has
+    // a pinned 1.0 default, validated against the requested receipt and
+    // matching native log by the independent lighting qualification.
+    float Ecology=0.f;
+    if (Ground->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("LanternEcology")),Ecology))
+    {
+        if (!FMath::IsNearlyEqual(Ecology,1.f)) return false;
+        UE_LOG(LogTemp,Display,TEXT("LANTERN_GROUND_ECOLOGY policy=habitat_litter_scan_composite_v3 control=1 min_scan_share=.42 source_pbr=1"));
+    }
     UTexture *B=Asset<UTexture>(Paths::Base),*N=Asset<UTexture>(Paths::Normal),*P=Asset<UTexture>(Paths::Pack),*Old=nullptr;
     if (!B || !N || !P || !Ground->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("VaBaseMap")),Old) ||
         !Ground->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("VaNormalMap")),Old) ||
@@ -406,8 +468,11 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
     const bool Tree=TreeForm!=0;
     if (!HeightsCm.IsEmpty() && (!Tree || HeightsCm.Num()!=Stock.GetInstanceCount())) return false;
     if (Tree ? StemIds.Num()!=Stock.GetInstanceCount() : !StemIds.IsEmpty()) return false;
-    const Kind ArtRole=!Tree ? Kind::Stone : TreeForm<200 ? Kind::Spruce :
+    const Kind BaseRole=!Tree ? Kind::Stone : TreeForm<200 ? Kind::Spruce :
         TreeForm==201 || TreeForm==301 ? Kind::Sapling : Kind::Alder;
+    const Kind ArtRole=AspenTrialRequested() && BaseRole==Kind::Alder ? Kind::Aspen :
+        AspenTrialRequested() && BaseRole==Kind::Sapling ? Kind::AspenSapling : BaseRole;
+    const bool YoungTree=BaseRole==Kind::Sapling;
     const auto Old=Stock.GetStaticMesh()->GetBoundingBox();
     // Stock shape is shared by every physical rock in a batch; evaluate
     // source palette compatibility once, not thousands of times per island.
@@ -438,7 +503,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
         // large mature forms, not an enlarged juvenile. The same stable hash
         // still selects among equally suitable actual scanned/source meshes.
         const auto Suitable=[&](double NativeHeight){return Height<=0. || (NativeHeight>1. && Height/NativeHeight>=.72 && Height/NativeHeight<=1.65);};
-        if (ArtRole==Kind::Spruce || ArtRole==Kind::SpruceSapling)
+        if (ArtRole==Kind::Spruce || ArtRole==Kind::SpruceSapling || ArtRole==Kind::Aspen || ArtRole==Kind::AspenSapling)
         {
             auto* Mesh=Asset<USkeletalMesh>(Package(ArtRole,Key));
             if (Height>0.)
@@ -517,7 +582,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
         // source ecosystem and grass/forage ledgers stay exactly unchanged.
         // One stable per-parent hash determines a naturally bounded patch; only
         // actual fitted dry surface samples receive visible fronds.
-        if (Tree && ArtRole!=Kind::Sapling && ValleyWorld)
+        if (Tree && !YoungTree && ValleyWorld)
         {
             const uint64 Seed=StemIds[I]^0x1f057aa25bb3ull;
             const auto Habitat=ValleyWorld->At(P.X*.01,P.Y*.01);
@@ -591,7 +656,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
         // Actual scanned exposed roots, sampled throughout the entire admitted
         // stand only where the fitted earth is sufficiently level. Decorative
         // additions never enter the physical masks, ecology or gameplay RNG.
-        if (Tree && ArtRole!=Kind::Sapling && Rules::Mix(Key)%9==0)
+        if (Tree && !YoungTree && Rules::Mix(Key)%9==0)
         {
             auto* Root=Static(Kind::Roots,Key);
             if (!Root) return false;
@@ -766,7 +831,8 @@ UPrimitiveComponent* AIsland::LanternYoungBatch(UHierarchicalInstancedStaticMesh
     auto* NativeConifer=Asset<USkeletalMesh>(Package(Kind::SpruceSapling,Key));
     const double StockHeight=Stock.GetStaticMesh()->GetBoundingBox().GetSize().Z;
     if (Conifer && NativeConifer && NativeConifer->GetBounds().GetBox().GetSize().Z>StockHeight*2.4) Conifer=false;
-    if (!Conifer)
+    const bool NativeAspen=!Conifer && CanUseAspenYoung(StockHeight);
+    if (!Conifer && !NativeAspen)
     {
         // Select actual authored young art compatible with the stock cohort;
         // keep model scale exactly one, even for very small seedlings.
@@ -791,7 +857,7 @@ UPrimitiveComponent* AIsland::LanternYoungBatch(UHierarchicalInstancedStaticMesh
         Record(TEXT("alder_young"),Art->GetPathName(),Poses);
         return Batch;
     }
-    auto* Art=NativeConifer;
+    auto* Art=NativeAspen?Asset<USkeletalMesh>(Paths::AspenSapling[0]):NativeConifer;
     if (!Art || Art->IsCompiling() || (!Art->GetResourceForRendering() || !Art->GetResourceForRendering()->HasValidNaniteData()) || !DynamicWind(GetWorld())) return nullptr;
     TArray<FTransform> Poses; Poses.Reserve(Stock.GetInstanceCount());
     for (int I=0;I<Stock.GetInstanceCount();++I)
@@ -813,7 +879,8 @@ UPrimitiveComponent* AIsland::LanternYoungBatch(UHierarchicalInstancedStaticMesh
     Batch->RegisterComponent();
     if (!Batch->IsRegistered() || Batch->GetInstanceCount()!=Poses.Num()) { Batch->DestroyComponent(); return nullptr; }
     Stock.SetHiddenInGame(true); Stock.SetVisibleInRayTracing(false); Stock.SetCastShadow(false);
-    UE_LOG(LogTemp,Display,TEXT("LANTERN_UNDERWOOD role=spruce_sapling mesh=%s count=%d scale=1"),*Art->GetPathName(),Poses.Num());
-    Record(TEXT("spruce_sapling"),Art->GetPathName(),Poses);
+    const TCHAR* NativeRole=NativeAspen?TEXT("aspen_sapling"):TEXT("spruce_sapling");
+    UE_LOG(LogTemp,Display,TEXT("LANTERN_UNDERWOOD role=%s mesh=%s count=%d scale=1"),NativeRole,*Art->GetPathName(),Poses.Num());
+    Record(NativeRole,Art->GetPathName(),Poses);
     return Batch;
 }

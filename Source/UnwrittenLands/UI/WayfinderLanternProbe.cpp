@@ -225,9 +225,64 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
             if (Wanted.IsEmpty() || !Capsule || LanternWindSpeciesCamera.IsValid() || !LanternWindCameraHiddenActors.IsEmpty()) return false;
             FCollisionQueryParams Query; Query.AddIgnoredActor(Walker);
             const auto Shape=FCollisionShape::MakeCapsule(Capsule->GetScaledCapsuleRadius(),Capsule->GetScaledCapsuleHalfHeight());
-            struct SpeciesView { FString Asset,Material,Pipeline; FVector Root,Location,Eye; double Height=0.,Radius=0.,Score=1.e30; };
+            // Noncollision visual trees are invisible to physics traces.
+            // Build a spatial index of their actual registered world AA
+            // bounds and rank fixed views by conservative visual sightlines.
+            struct FVisualWitnessBox { const UPrimitiveComponent* Group; int32 Index; FBox Box; };
+            TArray<FVisualWitnessBox> VisualBoxes;
+            TMap<FIntPoint,TArray<int32>> VisualCells;
+            constexpr double VisualCell=1000.;
+            auto AddVisual=[&](const UPrimitiveComponent* Group,int32 Index,const FBox& Local,const FTransform& Pose)
+            {
+                if (!Local.IsValid || !Pose.IsValid()) return;
+                const FBox Bounds=Local.TransformBy(Pose);
+                if (!Bounds.IsValid) return;
+                const int32 MinX=FMath::FloorToInt(Bounds.Min.X/VisualCell),MaxX=FMath::FloorToInt(Bounds.Max.X/VisualCell);
+                const int32 MinY=FMath::FloorToInt(Bounds.Min.Y/VisualCell),MaxY=FMath::FloorToInt(Bounds.Max.Y/VisualCell);
+                if (MaxX-MinX>32 || MaxY-MinY>32) return;
+                const int32 Id=VisualBoxes.Add(FVisualWitnessBox{Group,Index,Bounds});
+                for (int32 X=MinX;X<=MaxX;++X) for (int32 Y=MinY;Y<=MaxY;++Y)
+                    VisualCells.FindOrAdd(FIntPoint(X,Y)).Add(Id);
+            };
+            TInlineComponentArray<UHierarchicalInstancedStaticMeshComponent*> StaticGroups(Island);
+            for (auto* Group:StaticGroups)
+            {
+                if (!Group || !Group->IsRegistered() || !Group->IsVisible() || Group->bHiddenInGame || !Group->GetStaticMesh()) continue;
+                const auto* Mesh=Group->GetStaticMesh().Get();
+                if (!Mesh->GetPathName().StartsWith(TEXT("/Game/BlackAlder/"))) continue;
+                for (int32 Index=0;Index<Group->GetInstanceCount();++Index)
+                {
+                    FTransform Pose;if (Group->GetInstanceTransform(Index,Pose,true)) AddVisual(Group,Index,Mesh->GetBoundingBox(),Pose);
+                }
+            }
+            TInlineComponentArray<UInstancedSkinnedMeshComponent*> SkinnedGroups(Island);
+            for (auto* Group:SkinnedGroups)
+            {
+                if (!Group || !Group->IsRegistered() || !Group->IsVisible() || Group->bHiddenInGame) continue;
+                const auto* Mesh=Group->GetSkinnedAsset();
+                if (!Mesh || !Mesh->GetPathName().StartsWith(TEXT("/Game/Megaplant_Library/"))) continue;
+                for (int32 Index=0;Index<Group->GetInstanceCount();++Index)
+                {
+                    FTransform Pose;if (Group->GetInstanceTransform(Group->GetInstanceId(Index),Pose,true)) AddVisual(Group,Index,Mesh->GetBounds().GetBox(),Pose);
+                }
+            }
+            auto VisualBlocked=[&](const FVector& Eye,const FVector& Target,const UPrimitiveComponent* OwnGroup,int32 OwnIndex)
+            {
+                const int32 MinX=FMath::FloorToInt(FMath::Min(Eye.X,Target.X)/VisualCell),MaxX=FMath::FloorToInt(FMath::Max(Eye.X,Target.X)/VisualCell);
+                const int32 MinY=FMath::FloorToInt(FMath::Min(Eye.Y,Target.Y)/VisualCell),MaxY=FMath::FloorToInt(FMath::Max(Eye.Y,Target.Y)/VisualCell);
+                for (int32 X=MinX;X<=MaxX;++X) for (int32 Y=MinY;Y<=MaxY;++Y)
+                    if (const auto* Cell=VisualCells.Find(FIntPoint(X,Y))) for (int32 Id:*Cell)
+                    {
+                        const auto& Other=VisualBoxes[Id];
+                        if (Other.Group==OwnGroup && Other.Index==OwnIndex) continue;
+                        if (FMath::LineBoxIntersection(Other.Box,Eye,Target,Target-Eye)) return true;
+                    }
+                return false;
+            };
+            if (VisualBoxes.IsEmpty()) return false;
+            struct SpeciesView { FString Asset,Material,Pipeline; FVector Root,Location,Eye; double Height=0.,Radius=0.,Score=1.e30; int32 VisualHits=6; };
             SpeciesView Chosen; int32 SeenInstances=0,InvalidPose=0,TooSmall=0,OffGround=0,NoView=0;
-            auto Select=[&](const FString& Asset,const FString& Material,const FString& Pipeline,const FBox& Local,const FTransform& Pose)
+            auto Select=[&](const UPrimitiveComponent* OwnGroup,int32 OwnIndex,const FString& Asset,const FString& Material,const FString& Pipeline,const FBox& Local,const FTransform& Pose)
             {
                 ++SeenInstances;
                 if (!Local.IsValid || !Pose.IsValid()) { ++InvalidPose;return; }
@@ -237,8 +292,9 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
                 if (Height<=5.) { ++TooSmall;return; }
                 if (!Island->FloorAt(Root,Floor) || FMath::Abs(Floor-Root.Z)>70.) { ++OffGround;return; }
                 const double Score=FVector::DistSquared(Root,Walker->GetActorLocation());
-                if (Score>=Chosen.Score) return;
-                for (const FVector& Direction:{FVector(1,0,0),FVector(-1,0,0),FVector(0,1,0),FVector(0,-1,0)})
+                if (Chosen.VisualHits==0 && Score>=Chosen.Score) return;
+                const double Radius=FMath::Max(Local.GetSize().X,Local.GetSize().Y)*Pose.GetScale3D().X*.5;
+                for (const FVector& Direction:{FVector(1,0,0),FVector(-1,0,0),FVector(0,1,0),FVector(0,-1,0),FVector(.7071,.7071,0),FVector(-.7071,.7071,0),FVector(.7071,-.7071,0),FVector(-.7071,-.7071,0)})
                 {
                     FVector Location=Root+Direction*FMath::Max(260.,Height*1.15);
                     double Ground;
@@ -269,11 +325,17 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
                             FVector::Dist(Occluder.ImpactPoint,Target)>NearTarget) { Clear=false;break; }
                     }
                     if (!Clear) continue;
-                    Chosen={Asset,Material,Pipeline,Root,Location,WitnessEye,Height,FMath::Max(Local.GetSize().X,Local.GetSize().Y)*Pose.GetScale3D().X*.5,Score};return;
+                    const FVector Side=FVector(-Direction.Y,Direction.X,0)*Radius*.65;
+                    const FVector Crown=Root+FVector(0,0,Height*.72);
+                    int32 Hits=0;
+                    for (const FVector& Target:{Root+FVector(0,0,Height*.18),Root+FVector(0,0,Height*.48),Crown,Crown-Side,Crown+Side})
+                        Hits+=int32(VisualBlocked(WitnessEye,Target,OwnGroup,OwnIndex));
+                    if (Hits<Chosen.VisualHits || (Hits==Chosen.VisualHits && Score<Chosen.Score))
+                        Chosen={Asset,Material,Pipeline,Root,Location,WitnessEye,Height,Radius,Score,Hits};
+                    if (Hits==0) return;
                 }
                 ++NoView;
             };
-            TInlineComponentArray<UHierarchicalInstancedStaticMeshComponent*> StaticGroups(Island);
             for (auto* Group:StaticGroups)
             {
                 if (!Group || !Group->IsRegistered() || !Group->IsVisible() || Group->bHiddenInGame || !Group->GetStaticMesh()) continue;
@@ -284,10 +346,9 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
                 for (int32 Index=0;Index<Group->GetInstanceCount();++Index)
                 {
                     FTransform Pose; if (Group->GetInstanceTransform(Index,Pose,true))
-                        Select(Mesh->GetPathName(),Material->GetPathName(),TEXT("actual_static_material"),Mesh->GetBoundingBox(),Pose);
+                        Select(Group,Index,Mesh->GetPathName(),Material->GetPathName(),TEXT("actual_static_material"),Mesh->GetBoundingBox(),Pose);
                 }
             }
-            TInlineComponentArray<UInstancedSkinnedMeshComponent*> SkinnedGroups(Island);
             for (auto* Group:SkinnedGroups)
             {
                 if (!Group || !Group->IsRegistered() || !Group->IsVisible() || Group->bHiddenInGame) continue;
@@ -299,7 +360,7 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
                 for (int32 Index=0;Index<Group->GetInstanceCount();++Index)
                 {
                     FTransform Pose; if (Group->GetInstanceTransform(Group->GetInstanceId(Index),Pose,true))
-                        Select(Mesh->GetPathName(),Material->GetPathName(),TEXT("actual_gpu_dynamic_wind"),Mesh->GetBounds().GetBox(),Pose);
+                        Select(Group,Index,Mesh->GetPathName(),Material->GetPathName(),TEXT("actual_gpu_dynamic_wind"),Mesh->GetBounds().GetBox(),Pose);
                 }
             }
             if (Chosen.Asset.IsEmpty())
@@ -312,6 +373,7 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
             Walker->GetCharacterMovement()->StopMovementImmediately(); PC->SetControlRotation(View);
             UE_LOG(LogTemp,Display,TEXT("LANTERN_WIND_SPECIES asset=%s material=%s pipeline=%s root=%.3f,%.3f,%.3f height_cm=%.3f camera=%.3f,%.3f,%.3f rotation=%.3f,%.3f"),
                 *Chosen.Asset,*Chosen.Material,*Chosen.Pipeline,Chosen.Root.X,Chosen.Root.Y,Chosen.Root.Z,Chosen.Height,Chosen.Eye.X,Chosen.Eye.Y,Chosen.Eye.Z,View.Pitch,View.Yaw);
+            UE_LOG(LogTemp,Display,TEXT("LANTERN_WIND_VISUAL_BOUNDS asset=%s blocked=%d checks=5 occluders=%d"),*Chosen.Asset,Chosen.VisualHits,VisualBoxes.Num());
             LanternWindSpeciesRoot=Chosen.Root; LanternWindSpeciesHeight=Chosen.Height;
             LanternWindSpeciesRadius=Chosen.Radius; LanternWindSpeciesAsset=Chosen.Asset;
             // Exact fixed native camera, not idle pawn/boom motion. It views
