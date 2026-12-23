@@ -51,3 +51,10 @@ The legacy headwind-only course crossed real lee sink: 59.76 m versus folded 15.
 
 ### Source-local heating continuity
 Thermal peak now derives from the source cell's modeled canopy shade and broad terrain incidence toward the accepted solar direction, not the observer's current canopy. Regional time/cloud/wetness still attenuate heating only once. Portable MSVC regression confirms observer shade cannot change the same thermal contribution; source shade produces the expected proportional change; sun-facing versus opposing slope differs. Native proof remains pending (not part of already-building 231).
+
+### Further exact-candidate work (separate from already-building 233)
+- Source-local rain now attenuates the core at its origin, not at the moving observer; weather identity hashes every wind-front component. Controlled thermal fixture continues to declare itself diagnostic.
+- Native atmospheric query cost and paired floor/above-canopy exposures are recorded; absent open or dense canopy remains explicitly unqualified.
+- Actual-stall modes use real 250/500 ms game-thread sleep in a private offscreen profile and require measured Kestrel component dt, continued loaded wing, finite motion and the full original touchdown gate.
+- A bounded portable dry-ground route finder passed deterministic water detour (42.28 m between points 30 m apart), unreachable-water and steep-cliff rejection. Native expedition and alternate-left test modes start the actual player at spawn and traverse input-driven routes, no teleport/rescue. A receipt requires same launch and at least 10 m distinct destination for two-landing qualification. Actual native verification pending.
+- Build 233 compiled editor and game; 231/232 were retired on exact UE macro/symbol compiler diagnostics, both corrected. No failed candidate promoted.

@@ -27,7 +27,7 @@ Atmosphere::Result AIsland::SampleAtmosphere(FVector WorldPosition,const FIsland
     // rewritten here. Snapshot revision stays stable during a ramp.
     Atmosphere::Query q;
     std::uint64_t Weather=1;
-    for(double V:{Climate.Epoch,Climate.WindEpoch,Climate.RainEpoch,WindFront.X,WindVelocity.X,WindVelocity.Y})Weather=Atmosphere::Mix(Weather^Stamp(V));
+    for(double V:{Climate.Epoch,Climate.WindEpoch,Climate.RainEpoch,WindFront.X,WindFront.Y,WindFront.Z,WindFront.W,WindVelocity.X,WindVelocity.Y})Weather=Atmosphere::Mix(Weather^Stamp(V));
     q.Id={Tag(WorldId)|1ull,Atmosphere::Mix(std::uint64_t(Digest)^(std::uint64_t(AuthoredRevision)<<32))|1ull,Weather|1ull};
     q.Seed=Atmosphere::Mix(std::uint32_t(Recipe.Seed));q.Seconds=Coherent.ServerSeconds;q.Position=Local;
     q.Horizontal={Mean.X,Mean.Y,0.};q.Prevailing={Prevailing.X,Prevailing.Y,0.};
@@ -47,7 +47,7 @@ Atmosphere::Result AIsland::SampleAtmosphere(FVector WorldPosition,const FIsland
     // fraction. Use a bounded heating proxy and retain absent P/RH flags.
     const double Cloud=FMath::Clamp((double(Coherent.Climate.CloudCover)+1.)*.5,0.,1.);
     q.Heat=Atmosphere::HeatFactor(Coherent.Climate.Elevation,Cloud,
-        FMath::Clamp(double(Coherent.Wetness),0.,1.),FMath::Clamp(double(Coherent.Rain),0.,1.),0.);
+        FMath::Clamp(double(Coherent.Wetness),0.,1.),0.,0.);
     const auto Height=[&](double X,double Y)->std::optional<double>{
         double H=0.;const FVector At=Pose.TransformPosition(FVector(X*100.,Y*100.,0.));
         if(!SampleGround(At,H,Coherent.ServerSeconds,nullptr)||!FMath::IsFinite(H))return {};
@@ -60,7 +60,11 @@ Atmosphere::Result AIsland::SampleAtmosphere(FVector WorldPosition,const FIsland
         double shade=0.;if(Valley&&Canopy)if(const auto Floor=Canopy->At(*Valley,X,Y))shade=FMath::Clamp(Floor->Shade,0.,1.);
         const auto G=Atmosphere::GroundGradient({X,Y,0.},Height);
         const double aspect=G.Valid?Atmosphere::SourceInsolation({Sunward.X,Sunward.Y,Sunward.Z},G.X,G.Y):1.;
-        return (1.-.8*shade)*aspect;
+        // Rain is spatially varying; sample it at the source rather than
+        // suppressing an entire moving core when its observer enters a shower.
+        const auto SourceWorld=Pose.TransformPosition(FVector(X*100.,Y*100.,0.));
+        const double WetAir=FMath::Clamp(double(RainAt(SourceWorld,Coherent.ServerSeconds)),0.,1.);
+        return (1.-.8*shade)*aspect*(1.-WetAir);
     };
     auto Out=Atmosphere::Sample(q,Height,SourceHeat);
     if(Out.Valid){Out.Wind=Velocity(Pose.TransformVectorNoScale(FVector(Out.Wind.x,Out.Wind.y,Out.Wind.z)));Out.ReferenceWind=Velocity(Pose.TransformVectorNoScale(FVector(Out.ReferenceWind.x,Out.ReferenceWind.y,Out.ReferenceWind.z)));Out.Position=Metres(WorldPosition);if(Out.PrimaryThermalId)Out.PrimaryThermalCenterM=Metres(Pose.TransformPosition(FVector(100.*Out.PrimaryThermalCenterM.x,100.*Out.PrimaryThermalCenterM.y,100.*Out.PrimaryThermalCenterM.z)));}
