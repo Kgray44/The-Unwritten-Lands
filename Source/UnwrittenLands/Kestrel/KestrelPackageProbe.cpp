@@ -1,4 +1,5 @@
 #include "KestrelPractice.h"
+#include "LaunchSurvey.h"
 #if UE_BUILD_DEVELOPMENT
 #include "../Horizon.h"
 #include "../Equipment/FieldCamera.h"
@@ -37,7 +38,7 @@ struct FPracticeFlightProbe
     bool Cruise=false,CruiseWing=false,CruiseAir=false,FlareProbe=false,FlareRequested=false,FlareSeen=false,BankProbe=false;
     int BankPhase=0;double BankStart=0,InitialBankYaw=0,MaxYawChange=0,MaxHeadingError=0,MaxNormalError=0,MaxAnchorGap=0;
     double RightBank=0,LeftBank=0,ProbeWarmAt=0,DeckWarmAt=0,LeftStartYaw=0,RightYawChange=0,LeftYawChange=0;
-    bool Wearable=false,WearSample=false,MouseProbe=false;
+    bool Wearable=false,WearSample=false,MouseProbe=false,Natural=false;
     double WearStart=0,WearMotion=0,WearSpeed=0,WalkMotion=0,RunMotion=0,CameraMotion=0,WinchMotion=0;
     FVector WearReference{},WearOrigin{};
     FTransform WearReferenceMount=FTransform::Identity;
@@ -137,6 +138,129 @@ struct FPracticeFlightProbe
         auto* V=PC->GetGameInstance()->GetGameViewportClient();
         const auto D=IPlatformInputDeviceMapper::Get().GetPrimaryInputDeviceForUser(PC->GetLocalPlayer()->GetPlatformUserId());
         V->InputKey(FInputKeyEventArgs::CreateSimulated(Key,IE_Released,0.f,-1,D,false,V->Viewport));
+    }
+    TArray<Kestrel::LaunchCandidate> NaturalSites;
+    int NaturalIndex=-1,NaturalTrials=0;
+    FVector NaturalStart{},NaturalJump{},NaturalDeparture{};
+    double NaturalTime=0.,NaturalLoaded=0.,NaturalLast=0.;
+    bool SetupNatural(ACharacter* C,AIsland* Island){
+        CourseIsland=Island;
+        const auto From=Island->GetActorLocation();
+        const auto Air=Island->SampleEnvironment(C->GetActorLocation());
+        const Kestrel::Vec Wind{Air.Wind.X,Air.Wind.Y,0.};
+        const double Radius=FMath::Clamp(double(Island->Recipe.Radius),256.,1024.);
+        const auto Local=[&](Kestrel::Vec P){return Island->GetActorTransform().TransformPosition(FVector(P.x*100.,P.y*100.,0.));};
+        const auto Floor=[&](Kestrel::Vec P,double& H){double Cm=0.;if(!Island->FloorAt(Local(P),Cm))return false;H=Cm*.01;return true;};
+        const auto Sample=[&](Kestrel::Vec P){
+            FVector Normal;const auto S=Island->SampleContact(Local(P),&Normal);
+            return Kestrel::LaunchGround{S.bValid,S.bValid&&(!S.Water.Valid||S.Water.SurfaceZ<=S.FloorZ+10.),S.bValid&&Normal.Z>=.76,(S.FloorZ-From.Z)*.01};
+        };
+        // Bounded deterministic coarse search. Real triangular floors first;
+        // only promising candidates get expensive environmental checks.
+        const double Extent=FMath::Min(420.,Radius*.74);
+        const double Step=FMath::Max(16.,Extent/18.);
+        for(double X=-Extent;X<=Extent;X+=Step)for(double Y=-Extent;Y<=Extent;Y+=Step){
+            if(std::hypot(X,Y)>Extent)continue;
+            const Kestrel::Vec StartPoint{X,Y,0.};double First=0.;
+            if(!Floor(StartPoint,First)||First<12.)continue;
+            for(int I=0;I<16;++I){
+                const double Yaw=I*Kestrel::Pi/8.;
+                const Kestrel::Vec Heading{std::cos(Yaw),std::sin(Yaw),0.};double Jump=0.,Ten=0.,Far=0.;
+                if(!Floor(StartPoint+Heading*8.,Jump)||!Floor(StartPoint+Heading*18.,Ten)||!Floor(StartPoint+Heading*33.,Far)||
+                   std::abs(Jump-First)>4.8||Jump-Ten<3.||Jump-Far<8.)continue;
+                const auto R=Kestrel::SurveyLaunch(StartPoint,Yaw,Wind,Sample);
+                if(R.Valid)NaturalSites.Add(R);
+            }
+        }
+        NaturalSites.Sort([](const auto& A,const auto& B){return A.Score>B.Score;});
+        UE_LOG(LogTemp,Display,TEXT("KESTREL_NATURAL survey candidates=%d"),NaturalSites.Num());
+        return NextNatural(C);
+    }
+    bool NextNatural(ACharacter* C){
+        auto* Land=CourseIsland.Get();auto* M=C->GetCharacterMovement();
+        if(!Land||!M)return false;
+        ReleaseKey(PC->BoundKey(EKeys::W));ReleaseKey(PC->BoundKey(EKeys::SpaceBar));ReleaseKey(PC->BoundKey(EKeys::LeftShift));
+        if(Practice->Armed())Practice->Stop();
+        const double Half=C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight(),Radius=C->GetCapsuleComponent()->GetScaledCapsuleRadius();
+        const FCollisionQueryParams Params(SCENE_QUERY_STAT(KestrelNaturalApproach),false,C);
+        const auto& Transform=Land->GetActorTransform();
+        while(++NaturalIndex<NaturalSites.Num()&&NaturalIndex<40&&NaturalTrials<4){
+            const auto R=NaturalSites[NaturalIndex];
+            const auto StartPosition=Transform.TransformPosition(FVector(R.Start.x*100.,R.Start.y*100.,R.Start.z*100.));
+            const auto JumpPosition=Transform.TransformPosition(FVector(R.Jump.x*100.,R.Jump.y*100.,R.Jump.z*100.));
+            CourseHeading=Transform.TransformVectorNoScale(FVector(R.Heading.x,R.Heading.y,0.)).GetSafeNormal2D();
+            bool Clear=true;
+            for(int I=0;I<=4;++I){
+                const auto Pos=StartPosition+CourseHeading*(I*200.);
+                const auto S=Land->SampleEnvironment(Pos);const FVector Ground(Pos.X,Pos.Y,S.FloorZ+Half+30.);
+                if(!S.bValid||C->GetWorld()->OverlapBlockingTestByChannel(Ground,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeCapsule(Radius,Half),Params)){Clear=false;break;}
+            }
+            if(!Clear)continue;
+            // Only position on the actual surveyed terrain before the trial;
+            // no synthetic deck, jump impulse or airborne velocity injection.
+            NaturalStart=StartPosition+FVector(0,0,Half+5.);
+            NaturalJump=JumpPosition;M->StopMovementImmediately();PC->SetControlRotation(CourseHeading.Rotation());
+            if(!C->SetActorLocationAndRotation(NaturalStart,CourseHeading.Rotation(),false,nullptr,ETeleportType::TeleportPhysics))continue;
+            M->SetMovementMode(MOVE_Walking);
+            ++NaturalTrials;NaturalTime=C->GetWorld()->GetTimeSeconds();Stage=40;
+            UE_LOG(LogTemp,Display,TEXT("KESTREL_NATURAL candidate=%d start_local_m=(%.1f,%.1f,%.1f) yaw=%.1f drop10=%.2f drop25=%.2f"),NaturalIndex,R.Start.x,R.Start.y,R.Start.z,CourseHeading.Rotation().Yaw,R.Drop10,R.Drop25);
+            return true;
+        }
+        return false;
+    }
+    bool RetryNatural(ACharacter* C,const TCHAR* Reason){
+        UE_LOG(LogTemp,Display,TEXT("KESTREL_NATURAL rejected candidate=%d reason=%s"),NaturalIndex,Reason);
+        return NextNatural(C)?true:End(false,Reason);
+    }
+    bool TickNatural(ACharacter* C){
+        auto* M=C->GetCharacterMovement();const auto T=C->GetWorld()->GetTimeSeconds();
+        if(Stage==40){
+            if(T-NaturalTime<.75)return true;
+            if(!M->IsMovingOnGround()||!M->CurrentFloor.IsWalkableFloor()||M->CurrentFloor.HitResult.GetActor()!=CourseIsland.Get())return RetryNatural(C,TEXT("not actual walkable island ground"));
+            if(!PressThroughViewport(PC->BoundKey(EKeys::F3))||!Practice->Armed()||!PressThroughViewport(EKeys::LeftMouseButton)||Practice->FieldReadout().Mode!=Kestrel::ReadoutMode::GroundArmed)return RetryNatural(C,TEXT("normal equip/arm"));
+            PressThroughViewport(PC->BoundKey(EKeys::LeftShift),false);PressThroughViewport(PC->BoundKey(EKeys::W),false);
+            Stage=41;NaturalTime=T;return true;
+        }
+        if(Stage==41){
+            const double Along=FVector::DotProduct(C->GetActorLocation()-NaturalJump,CourseHeading);
+            if(M->IsFalling()||T-NaturalTime>4.)return RetryNatural(C,TEXT("approach blocked or left ground prematurely"));
+            if(Along<0.||M->Velocity.Size2D()<480.)return true;
+            if(Along>150.||!PressThroughViewport(PC->BoundKey(EKeys::SpaceBar),false))return RetryNatural(C,TEXT("missed normal launch mark"));
+            Stage=42;NaturalTime=T;return true;
+        }
+        if(Stage==42){
+            if(!M->IsFalling()){if(T-NaturalTime>1.5)return RetryNatural(C,TEXT("jump did not leave natural ground"));return true;}
+            ReleaseKey(PC->BoundKey(EKeys::SpaceBar));ReleaseKey(PC->BoundKey(EKeys::LeftShift));
+            NaturalDeparture=C->GetActorLocation();NaturalTime=NaturalLast=T;NaturalLoaded=0.;Stage=43;
+            return true;
+        }
+        if(Stage==43){
+            const double Dt=FMath::Clamp(T-NaturalLast,0.,.25);NaturalLast=T;
+            if(M->IsFalling()&&Practice->OpenFraction()>=.99&&Practice->LastLiftNewtons()>100.){
+                NaturalLoaded+=Dt;
+                if(!CarrierAligned()||Practice->RearLinkGapCm()>3.)return End(false,TEXT("natural flight attachment separated"));
+                if(NaturalLoaded>.8){const auto Shot=FPaths::ProjectSavedDir()/TEXT("KestrelNaturalTerrain.png");if(!IFileManager::Get().FileExists(*Shot)&&!FScreenshotRequest::IsScreenshotRequested())FScreenshotRequest::RequestScreenshot(Shot,false,false,false);}
+            }
+            if(M->IsMovingOnGround()){
+                const auto S=CourseIsland->SampleEnvironment(C->GetActorLocation());
+                const double Range=FVector::Dist2D(C->GetActorLocation(),NaturalDeparture)*.01;
+                const bool Dry=S.bValid&&(!S.Water.Valid||S.Water.SurfaceZ<=S.FloorZ+10.);
+                if(T-NaturalTime<2.||NaturalLoaded<1.||Range<12.||!Dry||M->CurrentFloor.HitResult.GetActor()!=CourseIsland.Get())return RetryNatural(C,TEXT("insufficient natural glide or dry terrain contact"));
+                ReleaseKey(PC->BoundKey(EKeys::W));UE_LOG(LogTemp,Display,TEXT("KESTREL_NATURAL landing range_m=%.2f seconds=%.2f loaded_seconds=%.2f"),Range,T-NaturalTime,NaturalLoaded);
+                Stage=44;NaturalTime=T;return true;
+            }
+            if(T-NaturalTime>25.||C->GetActorLocation().Z<CourseIsland->GetActorLocation().Z)return RetryNatural(C,TEXT("no valid terrain landing"));
+            return true;
+        }
+        if(Stage==44){
+            if(Practice->VisualFraction()==0.&&Practice->OpenFraction()==0.&&Practice->LastLiftNewtons()==0.){
+                if(!Restored(C)||!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/TEXT("KestrelNaturalTerrain.png"))))return End(false,TEXT("missing natural flight or restoration evidence"));
+                UE_LOG(LogTemp,Display,TEXT("KESTREL_NATURAL PASS normal sprint/jump on natural terrain, loaded flight, dry terrain landing and fold"));
+                return End(true,TEXT("actual natural terrain flight"));
+            }
+            if(T-NaturalTime>4.)return End(false,TEXT("natural flight did not fold"));
+        }
+        return true;
     }
     bool SetupCruise(ACharacter* C,AIsland* Island){
         // Prefer a real inland, headwind corridor. The temporary raised
@@ -374,6 +498,7 @@ struct FPracticeFlightProbe
                 Pref->ReadProfile();if(!Pref->GliderMouseSteering)return End(false,TEXT("mouse steering setting not persisted"));
                 PC->SetControlRotation(FRotator(0.,C->GetActorRotation().Yaw,0.));
             }
+            if(Natural){if(!SetupNatural(C,Island))return End(false,TEXT("no surveyed natural launch"));return true;}
             if(Cruise){if(!SetupCruise(C,Island))return End(false,TEXT("no valid cruise corridor"));return true;}
             if(PC->BoundKey(EKeys::F4)!=EKeys::F4||!PressThroughViewport(PC->BoundKey(EKeys::F4))||K->FieldReadout().Mode!=Kestrel::ReadoutMode::GroundArmed)return End(false,TEXT("default viewport ground arm"));
             FString Reason;
@@ -392,6 +517,7 @@ struct FPracticeFlightProbe
         }
         if(!Practice.IsValid())return End(false,TEXT("practice destroyed"));
         if(Wearable)return TickWear(C);
+        if(Natural)return TickNatural(C);
         MaxLift=FMath::Max(MaxLift,Practice->LastLiftNewtons());
         if(Cruise)return TickCruise(C);
         if(Stage==10){
@@ -498,13 +624,13 @@ struct FPracticeFlightProbe
 }
 void StartKestrelPackageProbe(AHorizonController* PC,AWayfinderHUD* HUD)
 {
-    const TCHAR* Args=FCommandLine::Get();FString Mode;FParse::Value(Args,TEXT("GenesisKestrelProbe="),Mode);const bool LowJump=Mode==TEXT("LowJump"),Flare=Mode==TEXT("Flare"),Mouse=Mode==TEXT("Mouse"),Bank=Mode==TEXT("Bank")||Mouse,Wearable=Mode==TEXT("Wearable"),Cruise=Mode==TEXT("Cruise")||Flare;if(!LowJump&&!Cruise&&!Bank&&!Wearable&&!FParse::Param(Args,TEXT("GenesisKestrelProbe")))return;
+    const TCHAR* Args=FCommandLine::Get();FString Mode;FParse::Value(Args,TEXT("GenesisKestrelProbe="),Mode);const bool LowJump=Mode==TEXT("LowJump"),Flare=Mode==TEXT("Flare"),Mouse=Mode==TEXT("Mouse"),Bank=Mode==TEXT("Bank")||Mouse,Wearable=Mode==TEXT("Wearable"),Natural=Mode==TEXT("Natural"),Cruise=Mode==TEXT("Cruise")||Flare;if(!LowJump&&!Cruise&&!Bank&&!Wearable&&!Natural&&!FParse::Param(Args,TEXT("GenesisKestrelProbe")))return;
     const FString Root=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_ROOT")),Signal=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_SMOKE_SIGNAL"));FString UserDir;
     if(!PC||!HUD||!FApp::IsUnattended()||!FParse::Param(Args,TEXT("GenesisPackageSmoke"))||!FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||
        !FParse::Value(Args,TEXT("UserDir="),UserDir)||!FPaths::GetCleanFilename(UserDir).StartsWith(TEXT("WayfinderTest-Kestrel-"))||Root.IsEmpty()||FPaths::IsRelative(Root)||FPaths::IsRelative(UserDir)||
        !FPaths::IsSamePath(FPaths::GetPath(UserDir),Root/TEXT("Tests"))||!FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),UserDir)||
        !Signal.EndsWith(TEXT(".yield"))||!FPaths::IsSamePath(FPaths::GetPath(Signal),Root/TEXT("Evidence"))){UE_LOG(LogTemp,Error,TEXT("KESTREL_NATIVE_PROBE refused unsafe profile"));return;}
-    auto Probe=MakeShared<FPracticeFlightProbe>();Probe->PC=PC;Probe->HUD=HUD;Probe->Dir=UserDir;Probe->Root=Root;Probe->Signal=Signal;Probe->LowJump=LowJump;Probe->Cruise=Cruise;Probe->FlareProbe=Flare;Probe->BankProbe=Bank;Probe->Wearable=Wearable;Probe->MouseProbe=Mouse;
+    auto Probe=MakeShared<FPracticeFlightProbe>();Probe->PC=PC;Probe->HUD=HUD;Probe->Dir=UserDir;Probe->Root=Root;Probe->Signal=Signal;Probe->LowJump=LowJump;Probe->Cruise=Cruise;Probe->FlareProbe=Flare;Probe->BankProbe=Bank;Probe->Wearable=Wearable;Probe->MouseProbe=Mouse;Probe->Natural=Natural;
     FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Probe](float Dt){return Probe->Tick(Dt);}),.05f);
 }
 #endif

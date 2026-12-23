@@ -49,6 +49,7 @@ def phase(job, profile, name, arg, token, attempt, engine=P):
 
 PLANS=[("KestrelCruise","Kestrel-Cruise","-GenesisKestrelProbe=Cruise","KESTREL_CRUISE PASS"),
        ("KestrelFlare","Kestrel-Flare","-GenesisKestrelProbe=Flare","KESTREL_FLARE PASS"),
+       ("KestrelNatural","Kestrel-Natural","-GenesisKestrelProbe=Natural","KESTREL_NATURAL PASS"),
        ("KestrelBank","Kestrel-Bank","-GenesisKestrelProbe=Bank","KESTREL_BANK PASS"),
        ("KestrelWearable","Kestrel-Wearable","-GenesisKestrelProbe=Wearable","KESTREL_WEARABLE PASS"),
        ("KestrelMouse","Kestrel-Mouse","-GenesisKestrelProbe=Mouse","KESTREL_MOUSE PASS"),
