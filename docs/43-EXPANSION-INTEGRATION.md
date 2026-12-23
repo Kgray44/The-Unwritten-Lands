@@ -120,3 +120,18 @@ The [Verdant II integration contract](58-VERDANT-II-INTEGRATION.md) extends Terr
 ## 2026-12-19 · Tether admission
 
 Use [guide 65](65-TETHER-INTEGRATION.md) for the additional assignment. The recorded 095 branch table remains historical. Core confirms the live base, exclusive leaves, shared dependencies and lease access in [23](23-INTEGRATION.md). No implied activation. Preserve independent deliveries and require [guide 66](66-TETHER-QUALIFICATION.md) for each claim.
+
+## 22 December 2026 · Design · Six connected design extensions
+
+Use [First snow](Stories.md#first-snow) for a cross-project review. Continue delivering small independent pieces. This scene adds no packaging gate.
+
+| Pair | Shared boundary | Try to break it |
+|---|---|---|
+| Wilds and [Menagerie](Menagerie/README.md) | One animal identity and authority through adoption, boarding and region changes | Change observer and unload home while carrying a toy |
+| Field Camera, Journey and [Keepsake](Keepsake/README.md) | Approved stable references, private original, per-viewer grant | Revoke a page while two people read |
+| Wardrobe, Embodiment and [Tailor](Tailor/README.md) | Verified garment geometry, material revision, layer and pose | Move a loaded pack across a wet jacket |
+| Journey, Homestead and [Expedition](Expedition/README.md) | EJ07 route, physical shelter and reserved inventory | Disconnect during a shared pitch and decline sleep |
+| Device owners and [Equilibrium](Equilibrium/README.md) | One signed exchange at a committed tick | Replay a transfer after crossing a region boundary |
+| Ingenuity and [Daedalus](Daedalus/README.md) | Plan revision versus built instance | Try to build a second charged battery from a drawing |
+
+Planning companions on other GitHub branches include [Touchstone and Traverse](https://github.com/Kgray44/The-Unwritten-Lands/pull/107), [Hanami](https://github.com/Kgray44/The-Unwritten-Lands/pull/108), [Earthworks](https://github.com/Kgray44/The-Unwritten-Lands/pull/109), [Weatherglass](https://github.com/Kgray44/The-Unwritten-Lands/pull/110), [Causeway](https://github.com/Kgray44/The-Unwritten-Lands/pull/111), [Headway](https://github.com/Kgray44/The-Unwritten-Lands/pull/112), [Keystone](https://github.com/Kgray44/The-Unwritten-Lands/pull/113) and [Meridian](https://github.com/Kgray44/The-Unwritten-Lands/pull/114). Resolve dependencies against admitted revisions. These references confer no implementation status.

@@ -44,3 +44,7 @@ The owner now authorizes the earlier future experiences to begin in parallel: [g
 ## 2026-12-18 · Project Verdant (current owner priority)
 
 [Verdant](46-VERDANT.md) explicitly pursues original, nearly photographic natural environments: geological authenticity, botanical detail, layered natural ecosystems, believable physically based surfaces and atmospheric realism. Fantasy emerges from a credible place, not simplified stylization. Preserve independent playable progress and existing gameplay/world identity.
+
+## 22 December 2026 · Design · First snow in the workshop
+
+[Stories to build toward](Stories.md) gives the team seven playable situations to design for. The fourth drawing lies on the desk. The first one still hangs above it. A dog can keep sleeping while two people read together. The evening matters because the players made the objects, remember the trip and chose to stay. Revisit the scene after a season, change one detail and listen to what the players remember. Preserve the freedom to skip every suggested beat.

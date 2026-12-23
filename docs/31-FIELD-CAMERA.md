@@ -62,3 +62,7 @@ FC remains photo-specific equipment/optics/capture, shared equipment adapter reu
 ## Switching between the camera and grapple
 
 [Tether](64-TETHER-GAMEPLAY.md) uses the existing equipment contract. Consume each input edge once. Protect the shutter, pending capture, exposure, zoom, focus and view ownership when handing over. Reject an unsafe handoff while loaded. After a supported landing and stow, verify an ordinary photograph and return to exploration in both views.
+
+## 22 December 2026 · Design · Photographs that live in a room
+
+[Keepsake](Keepsake/README.md) places existing capture references in albums, frames, lockets and expedition pages. Preserve original framing, capture metadata and the captured appearance through wardrobe and season changes. Store crops and print treatments separately. A missing original keeps its place. A revoked grant hides derivatives including thumbnails and reflections. A portrait, a private note and a precise map location require separate decisions. Test the [pink line](Stories.md#the-pink-line) from both seats and again as an uninvited visitor.

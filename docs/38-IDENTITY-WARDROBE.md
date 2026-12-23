@@ -71,3 +71,7 @@ Start IW01/IW03, preview and asset inventory now. Do not wait for full anatomy o
 [Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
 
 [Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Do not introduce new crafting/inventory/wardrobe dependency for engineering. Preserve independent creation/wardrobe delivery; coordinate real fitting/pose requests for construction tools through Embodiment only as actionable.
+
+## 22 December 2026 · Design · Wear a pattern you made
+
+[Tailor](Tailor/README.md) supplies validated cuts, material revisions, layer constraints and saved patterns. Apply Look still owns the personal selection. Resolve the physical garment and available equipment independently. Keep a private preview reversible when a backpack, harness, missing cut or body shape invalidates the fit. Check both camera views while reaching, running, rowing and reading. A later dye change cannot repaint an earlier photograph.
