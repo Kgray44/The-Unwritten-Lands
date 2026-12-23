@@ -217,6 +217,7 @@ private:
     bool MaterialCatalogOpen=false;
     int32 MaterialCatalogType=0,MaterialCatalogState=0,MaterialCatalogPage=0;
     uint64 MaterialCatalogSource=0,MaterialCatalogItem=0,MaterialCatalogEvent=0;
+    uint64 MaterialCatalogRootItem=0,MaterialCatalogRootEvent=0;
     bool MaterialFiberOpen=false;
     TArray<uint64> MaterialFiberPick;
     uint64 MaterialTraceItem=0;

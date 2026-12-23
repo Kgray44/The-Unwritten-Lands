@@ -22,10 +22,26 @@ int main()
     CHECK(R.Rows[1].Origins.size()==3&&R.Rows[1].Origins[0].Item==103);
     const auto F=S->HistoryCatalog({.Source=6009},true);
     CHECK(F.Total==2&&F.Rows[0].Event.Item==209&&F.Rows[1].Event.Item==800);
+    // Two distinct twigs may come from the very same tree. An exact-member
+    // lineage filter must never confuse their provenance or future products.
+    auto SharedTree=std::make_unique<FMaterialPracticeState>(*S);
+    SharedTree->Archive[4].NaturalSource=4003;
+    CHECK(SharedTree->HistoryCatalog({.Source=4003},true).Total==3);
+    const auto Exact=SharedTree->HistoryCatalog({.DescendantOf={103,1003}},true);
+    CHECK(Exact.Status==HistoryStatus::Complete&&Exact.Total==2);
+    CHECK(Exact.Rows[0].Event.Item==103&&Exact.Rows[1].Event.Item==800);
+    const auto OtherTwig=SharedTree->HistoryCatalog({.DescendantOf={104,1004}},true);
+    CHECK(OtherTwig.Status==HistoryStatus::Complete&&OtherTwig.Total==1&&OtherTwig.Rows[0].Event.Item==104);
+    CHECK(SharedTree->HistoryCatalog({.Material=80,.DescendantOf={103,1003}},true).Total==1);
+    CHECK(SharedTree->HistoryCatalog({.DescendantOf={104,1003}},true).Status==HistoryStatus::Invalid);
+    CHECK(SharedTree->HistoryCatalog({.DescendantOf={103,9999}},true).Status==HistoryStatus::Missing);
+    CHECK(SharedTree->HistoryCatalog({.DescendantOf={103,0}},true).Status==HistoryStatus::Invalid);
+    CHECK(SharedTree->HistoryCatalog({.DescendantOf={103,1003}},false).Status==HistoryStatus::Denied);
     const auto B=S->Encode();auto T=std::make_unique<FMaterialPracticeState>();
     CHECK(FMaterialPracticeState::Decode(B,*T));
     const auto Again=T->HistoryCatalog({.Source=6009},true);
     CHECK(Again==F);
+    CHECK(T->HistoryCatalog({.DescendantOf={103,1003}},true)==S->HistoryCatalog({.DescendantOf={103,1003}},true));
     CHECK(T->HistoryCatalog({.Item=800,.Material=80},true).Total==1);
     CHECK(T->HistoryCatalog({.Item=999},true).Status==HistoryStatus::Complete&&T->HistoryCatalog({.Item=999},true).Total==0);
     auto Other=T->Twigs;Other.World=2;

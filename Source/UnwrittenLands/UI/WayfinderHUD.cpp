@@ -370,6 +370,13 @@ bool AWayfinderHUD::ProbeFollowMaterialHistory()
     if(Product==INDEX_NONE)return false;Menu->Choose(Product);
     int32 Origins=0;for(const auto& R:Menu->Rows)if(R.Label==TEXT("Exact origin record"))++Origins;
     if(Origins!=3)return false;
+    const int32 Exact=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("Follow exact item #103")&&bool(R.Execute);});
+    if(Exact==INDEX_NONE)return false;Menu->Choose(Exact);
+    if(!Menu->Rows.ContainsByPredicate([](const FFieldRow& R){return R.Label==TEXT("Clear exact item lineage filter")&&R.Value.Contains(TEXT("Item #103 | event #1003"));})||
+       !Menu->Rows.ContainsByPredicate([](const FFieldRow& R){return R.Label==TEXT("Matching exact records")&&R.Value==TEXT("2 records");})||
+       !Menu->Rows.ContainsByPredicate([](const FFieldRow& R){return R.Label==TEXT("History: Twig #103");})||
+       !Menu->Rows.ContainsByPredicate([](const FFieldRow& R){return R.Label==TEXT("History: Basket #800");}))return false;
+    UE_LOG(LogTemp,Display,TEXT("MATERIAL_EXACT_LINEAGE_NATIVE PASS exact item #103 event #1003 shows source member and basket #800"));
     UE_LOG(LogTemp,Display,TEXT("MATERIAL_CATALOG_NATIVE PASS actual source filter #4003 shows twig #103 and basket #800 with three exact origins"));
     const int32 Hide=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("Hide material history catalog")&&bool(R.Execute);});
     if(Hide==INDEX_NONE)return false;Menu->Choose(Hide);

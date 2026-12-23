@@ -12,6 +12,7 @@ struct CatalogQuery{
     std::uint64_t Item=0,Material=0,Source=0,Place=0;
     CatalogState State=CatalogState::Any;
     std::size_t Page=0;
+    ItemRef DescendantOf{}; // exact immutable event, not a similar material or source
 };
 struct CatalogRow{
     ItemHistory Event{};
@@ -59,10 +60,18 @@ inline CatalogPage QueryHistoryCatalog(std::uint64_t World,std::span<const ItemH
             Items.push_back({M.Ref,M.Reserved?CatalogState::Reserved:M.Protected?CatalogState::Protected:CatalogState::Available});
         }
     }
+    const bool Exact=Query.DescendantOf.Item!=0||Query.DescendantOf.History!=0;
+    HistoryTrace Descendants;
+    if(Exact){
+        if(!ValidRef(Query.DescendantOf))return Refuse(HistoryStatus::Invalid);
+        Descendants=TraceDescendants(World,Query.DescendantOf,Archive,true);
+        if(Descendants.Status!=HistoryStatus::Complete)return Refuse(Descendants.Status);
+    }
     std::vector<CatalogRow> All;
     for(const auto* H:Index){
         if((Query.Item&&H->Item!=Query.Item)||(Query.Material&&H->Material!=Query.Material)||
             (Query.Place&&H->Place!=Query.Place))continue;
+        if(Exact&&!std::any_of(Descendants.Events.begin(),Descendants.Events.end(),[&](const auto& E){return E.History==H->History&&E.Item==H->Item;}))continue;
         const auto LiveIt=std::find_if(Items.begin(),Items.end(),[&](const auto& L){return L.Ref==ItemRef{H->Item,H->History};});
         const auto State=LiveIt==Items.end()?CatalogState::Historical:LiveIt->State;
         if(Query.State!=CatalogState::Any&&Query.State!=State)continue;
