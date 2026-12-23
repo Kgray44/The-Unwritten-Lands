@@ -149,4 +149,16 @@ class PrivateLanternTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):L.cleanup(self.root,self.dest)
         self.assertEqual(p.read_bytes(),b"changed")
 
+class BoundedSourceReceipt(unittest.TestCase):
+    def test_exact_optional_bounded_source_proof(self):
+        from LanternPrivate import bounded_alder_wind,ALDER_WIND_SHADER_SHA,ALDER_BOUNDED_SHADER_SHA,ALDER_WIND_ROOT
+        self.assertFalse(bounded_alder_wind(None))
+        self.assertFalse(bounded_alder_wind({"shader_sha256":ALDER_WIND_SHADER_SHA}))
+        ticket={"shader_sha256":ALDER_BOUNDED_SHADER_SHA,"bounded_source_v2":{"previous_shader_sha256":ALDER_WIND_SHADER_SHA,
+            "prior_receipt_sha256":"1"*64,"only_changed_runtime_packages":[ALDER_WIND_ROOT+x+".uasset" for x in ("MF_SimpleWind","MA_Foliage")],
+            "exact_topology_unchanged":True,"native_compile_errors":[],"original_author_and_masks_preserved":True}}
+        self.assertTrue(bounded_alder_wind(ticket))
+        for key,val in (("exact_topology_unchanged",False),("native_compile_errors",["err"]),("only_changed_runtime_packages",[])):
+            bad=dict(ticket, bounded_source_v2=dict(ticket["bounded_source_v2"],**{key:val}))
+            with self.assertRaises(ValueError):bounded_alder_wind(bad)
 if __name__=="__main__":unittest.main()

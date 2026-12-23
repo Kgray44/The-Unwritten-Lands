@@ -67,6 +67,7 @@ ALDER_WIND_SOURCE_MASTER="/Game/MSPresets/MS_Foliage_Material/MasterMaterials/MA
 ALDER_WIND_GRAPH_SHA="79fa936c40176ea65e81cc8d64d0b1196d3bbdbadc9dd08d81f52febf896793f"
 ALDER_WIND_MASTER_SHA="b2f3de5a8b230b1ec5dc829242d62aa350785a2e73cb9e503e070d93ded7213f"
 ALDER_WIND_SHADER_SHA="0ba30485f4693fa106d630b66a980db7bf0ccdbed1591fa31660adf5b0606fdb"
+ALDER_BOUNDED_SHADER_SHA="57903d0479f38810e1f070a1ee6a0fc22807cc0b49b979ea59642e952c683a10"
 ALDER_WIND_MIS={"/Game/BlackAlder/Materials/SimpleWind/MI_BlackAlder_"+n for n in
     ("Decoration","Sapling_TwoSided","Tileable","Trunk_01","Trunk_02","TwoSided")}
 ALDER_WIND_PARENT="/Game/BlackAlder/Materials/SimpleWind/MAI_BlackAlder"
@@ -110,6 +111,21 @@ def verify_grass_opaque(raw,filemap):
     return True
 
 
+def bounded_alder_wind(wind):
+    if not isinstance(wind,dict):return False
+    proof=wind.get("bounded_source_v2")
+    if wind.get("shader_sha256")==ALDER_WIND_SHADER_SHA:
+        if proof is not None:raise ValueError("Private Alder unexpected bounded receipt on original shader")
+        return False
+    if (wind.get("shader_sha256")!=ALDER_BOUNDED_SHADER_SHA or not isinstance(proof,dict)
+        or proof.get("previous_shader_sha256")!=ALDER_WIND_SHADER_SHA
+        or not re.fullmatch(r"[0-9a-f]{64}",proof.get("prior_receipt_sha256",""))
+        or sorted(proof.get("only_changed_runtime_packages",[]))!=sorted(ALDER_WIND_ROOT+x+".uasset" for x in ("MF_SimpleWind","MA_Foliage"))
+        or proof.get("exact_topology_unchanged") is not True or proof.get("native_compile_errors")!=[]
+        or proof.get("original_author_and_masks_preserved") is not True):
+        raise ValueError("Private exact bounded Alder native source proof missing")
+    return True
+
 def verify_alder_wind(raw,filemap):
     # Old genuine preview receipts remain admissible before this art option
     # exists; any partially installed derived package fails closed.
@@ -117,13 +133,14 @@ def verify_alder_wind(raw,filemap):
     wind=raw.get("runtime_alder_wind")
     if not present and wind is None:return
     if (not isinstance(wind,dict) or wind.get("source_graph_sha256")!=ALDER_WIND_GRAPH_SHA
-            or wind.get("shader_sha256")!=ALDER_WIND_SHADER_SHA
+            or wind.get("shader_sha256") not in (ALDER_WIND_SHADER_SHA,ALDER_BOUNDED_SHADER_SHA)
             or wind.get("direction_units") not in ("turns","radians","degrees")
             or wind.get("source_unchanged") is not True or wind.get("author_parameter_overrides_preserved") is not True
             or wind.get("native_compile_errors")!=[] or set(wind.get("actual_source_materials",[]))!=ALDER_WIND_MIS
             or set(wind.get("preserved_distant_impostors",[]))!={"/Game/BlackAlder/Materials/Impostor/MI_Impostor_Forest_0"+str(i) for i in range(1,7)}
             or not isinstance(wind.get("assets"),list)):
         raise ValueError("Private Alder native rooted shader proof missing")
+    bounded_alder_wind(wind)
     if {x.get("source") for x in wind["assets"]}!=ALDER_WIND_SOURCES or len(wind["assets"])!=len(ALDER_WIND_SOURCES):
         raise ValueError("Private Alder exact source ancestry mismatch")
     expected={ALDER_WIND_ROOT+p.rsplit("/",1)[1]+".uasset" for p in ALDER_WIND_SOURCES}
@@ -322,6 +339,7 @@ def requested(root: Path, env=os.environ) -> dict | None:
     return {"stage_relative": stage.relative_to(root).as_posix(), "receipt_sha256": sha(receipt), "files": len(rows), "bytes": total,
             "alder_wind_derived":any(row["package"].startswith(ALDER_WIND_ROOT) for row in rows),
             "ground_ecology_derived":ecology,"grass_opaque_derived":opaque,
+            **({"alder_wind_bounded":True} if bounded_alder_wind(raw.get("runtime_alder_wind")) else {}),
             **({"aspen_derived":True} if aspen else {}),**({"aspen_trial":True} if trial else {})}
 
 
@@ -378,6 +396,7 @@ def install(root: Path, dest: Path, ticket: dict) -> list[str]:
     if len(rows) != ticket["files"] or sum(x["bytes"] for x in rows) != ticket["bytes"]:
         raise RuntimeError("Private Lantern request differs from receipt")
     verify_aspen_ticket(ticket,rows)
+    if bool(ticket.get("alder_wind_bounded"))!=bounded_alder_wind(raw.get("runtime_alder_wind")):raise RuntimeError("Bounded Alder receipt ticket mismatch")
     cleanup(root, dest)
     expected = {r["package"].casefold() for r in rows}
     for name in ROOTS:
@@ -439,6 +458,7 @@ def ensure(root: Path, dest: Path, ticket: dict) -> None:
     if sha(receipt)!=ticket["receipt_sha256"]:raise RuntimeError("Private Lantern receipt changed")
     rows=manifest(receipt)
     verify_aspen_ticket(ticket,rows)
+    if bool(ticket.get("alder_wind_bounded"))!=bounded_alder_wind(json.loads(receipt.read_text(encoding="utf8")).get("runtime_alder_wind")):raise RuntimeError("Bounded Alder receipt ticket mismatch")
     if len(rows)!=ticket["files"] or sum(r["bytes"] for r in rows)!=ticket["bytes"]:raise RuntimeError("Private Lantern receipt totals differ")
     if not all(_matches(beneath(dest,dest.joinpath(*entry_name(r["package"]).parts)),r) for r in rows):install(root,dest,ticket)
 
