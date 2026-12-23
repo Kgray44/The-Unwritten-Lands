@@ -10,6 +10,7 @@
 #include "../../Radiance/ForestSun.h"
 #include "Underlight.h"
 #include "../../Horizon.h"
+#include "../../Atmosphere/LivingField.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Engine/World.h"
@@ -378,8 +379,12 @@ FStats Update(TSharedPtr<FLocal>& Local,AIsland& Island,double Time,float DeltaS
     const FVector Camera=View->GetCameraLocation();
     const V Eye=LocalVector(Pose.InverseTransformPosition(Camera))*.01;
     const FVector2D Wind=Island.WindAt(Time);
-    const Breeze Air{LocalVector(Pose.InverseTransformVectorNoScale(FVector(Wind,0.))),
+    Breeze Air{LocalVector(Pose.InverseTransformVectorNoScale(FVector(Wind,0.))),
                      Island.GustAt(Camera,Time),Island.RainAt(Camera,Time),Island.GroundWetness(Time)};
+    // Existing horizontal/gust motion is untouched. One local authoritative
+    // query supplies signed vertical motion for nearby real airborne matter.
+    const auto Field=Island.SampleAtmosphere(Camera);
+    if(Field.Valid&&Field.TerrainAvailable){Air.VerticalMs=Field.Wind.z;Air.VerticalOrigin=Eye;}
     const auto Contact=[&](V P)->std::optional<Surface>
     {
         return FLocal::Contact(Island,Pose,P,Time);
