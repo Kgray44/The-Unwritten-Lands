@@ -94,8 +94,8 @@ def inspect(control,twin):
             elif not canonical and role.startswith('form'):
                 result[(role,int(x),int(y))]+=int(count)
         return result
-    expected=regions(c,True); original=regions(t,True); actual=regions(t,False); again=regions(reentry,True)
-    assert expected and expected==original==actual==again,(expected-original, original-actual, expected-again)
+    expected=regions(c,True); original=regions(t,True); actual=regions(t,False); again=regions(reentry,True); again_art=regions(reentry,False)
+    assert expected and expected==original==actual==again==again_art,(expected-original, original-actual, expected-again, again-again_art)
     evidence['exact_physical_art_region_cells']=len(actual)
     draws=Counter(); tiles=defaultdict(Counter); gaps=Counter(); legacy=Counter()
     for form,path,count in re.findall(r'LANTERN_DRAW form=(\d+) mesh=(\S+) count=(\d+)',t):draws[(form,path)]+=int(count)
@@ -103,7 +103,10 @@ def inspect(control,twin):
         if not role.startswith('canonical_'):tiles[(int(x),int(y))][(role,path)]+=int(count)
     for label,count in re.findall(r'LANTERN_GAP ([^\r\n]*?) count=(\d+)',t):gaps[label]+=int(count)
     for label,count in re.findall(r'LANTERN_LEGACY ([^\r\n]*?) count=(\d+)',t):legacy[label]+=int(count)
-    assert not gaps,('supported art gaps',dict(gaps))
+    # Count-less future gap records and any re-entry art fallback must also
+    # block qualification; never accept merely a correct first visit.
+    assert not gaps and 'LANTERN_GAP ' not in full,('supported art gaps',dict(gaps))
+    assert 'LANTERN_FLOOR scan=wjvpaff cliff=xibjbg3' in reentry,'Re-entry did not restore scanned surfaces'
     assert 'LANTERN_ROOT mesh=' in t,'No actual roots registered'
     assert '/Game/Foundry/Scans/Grass/' in t and '/Game/Foundry/Scans/Fern/' in t and '/Game/Foundry/Scans/Flower/' in t and '/Game/Foundry/Scans/Moss/' in t
     assert sum(n for (form,path),n in draws.items() if form!='0')==int(evidence['forest'][1])
@@ -112,6 +115,7 @@ def inspect(control,twin):
     evidence['regions']=[{'cell':cell,'total':sum(roles.values()),'assets':len(roles)} for cell,roles in sorted(tiles.items())]
     evidence['required_art_gaps']=dict(gaps)
     evidence['unsupported_legacy_roles']=dict(legacy)
+    evidence['legacy_count_scope']='Observed registration counts along first native route; streamed groups can be re-registered. Not unique world-object totals.'
     evidence['reentry']='PASS'
     evidence['required_coverage']='Mature tree, real surface, region registration and legacy gap report; gap count is not zero unless measured.'
     evidence['status']='GEOGRAPHY/PLACEMENT PARITY PASS; visual/collision/performance require separate review'

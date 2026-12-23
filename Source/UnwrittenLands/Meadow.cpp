@@ -889,7 +889,7 @@ void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
     {
         if (MeadowWind) Batch->SetMaterial(0,MeadowWind);
         else if (GrassOverride) Batch->SetMaterial(0,GrassOverride);
-        if (LanternComparison) UE_LOG(LogTemp,Warning,TEXT("LANTERN_GAP meadow tile=%d,%d"),Key.X,Key.Y);
+        if (LanternComparison) UE_LOG(LogTemp,Warning,TEXT("LANTERN_GAP meadow tile=%d,%d count=%d"),Key.X,Key.Y,Plants.Num());
     }
     Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Batch->SetCanEverAffectNavigation(false);
