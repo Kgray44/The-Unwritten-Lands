@@ -83,7 +83,16 @@ for p,(old,new) in objects.items():
         assert u.EditorAssetLibrary.save_loaded_asset(new,False),p
 for p,(old,new) in objects.items():
     if isinstance(new,u.Material):
-        errors=lib.recompile_material(new)
+        try:
+            errors=lib.recompile_material(new)
+        except RuntimeError as exc:
+            # Installed UE 5.9 RecompileMaterialInternal applies graph edits
+            # BEFORE reporting RequireRenderer. A NullRHI commandlet can
+            # refresh serialized graph caches but cannot attest shader output;
+            # leave actual shader qualification to the real private cook.
+            if 'this editor has no renderer' not in str(exc):raise
+            u.log('LANTERN_MATERIAL_CACHE refreshed without renderer; real cook still required')
+            errors=[]
         assert not errors,(p,errors)
         assert u.EditorAssetLibrary.save_loaded_asset(new,False),p
 for record in audit:
