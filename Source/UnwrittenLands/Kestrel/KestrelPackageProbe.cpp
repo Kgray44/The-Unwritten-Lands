@@ -45,7 +45,7 @@ struct FPracticeFlightProbe
     double LowJumpPeak=0,LowJumpOpen=0,LowJumpLandingAt=0;
     FString Dir,Root,Signal;
     bool CollisionProbe=false,CollisionPlaced=false;double CollisionStart=0.;TWeakObjectPtr<AActor> ThinObstacle;
-    bool SwoopTrial=false,HighDiveTrial=false,SwoopDiveReleased=false,SwoopDivePressed=false,SwoopInput=false,SwoopReleased=false;double SwoopDiveReleaseAt=0.;double SwoopStart=0.,SwoopStartSpeed=0.,SwoopLowZ=0.,SwoopRise=0.,SwoopClimb=0.,SwoopMinSpeed=1.e9;
+    bool SwoopTrial=false,HighDiveTrial=false,SwoopDiveReleased=false,SwoopDivePressed=false,SwoopInput=false,SwoopReleased=false,SwoopTrimReleased=false;double SwoopDiveReleaseAt=0.;double SwoopStart=0.,SwoopStartSpeed=0.,SwoopLowZ=0.,SwoopRise=0.,SwoopClimb=0.,SwoopMinSpeed=1.e9;
     bool CalmCruise=false,NeutralCruise=false,Cruise=false,CruiseWing=false,CruiseAir=false,FlareProbe=false,FlareRequested=false,FlareSeen=false,BankProbe=false;
     double CalmPeakVertical=0.;int32 CalmSamples=0,FlareOrdinal=0;
     double HitchRequest=0.;bool HitchInjected=false,HitchRecovered=false;
@@ -652,7 +652,7 @@ struct FPracticeFlightProbe
         // Separate physical landing fixture: a lower launch and an aligned
         // approach give the same control/force/landing gates a safe location.
         // The legacy held-W cruise remains its original 45 m deck.
-        const double LaunchHeight=HighDiveTrial?20000.:FlareProbe?3200.:CalmCruise?6500.:4500.;
+        const double LaunchHeight=HighDiveTrial?35000.:SwoopTrial?11000.:FlareProbe?3200.:CalmCruise?6500.:4500.;
         const int Extent=FlareProbe?26:CalmCruise?6:2;const double Grid=FlareProbe?1900.:CalmCruise?1500.:3000.;const int Directions=FlareProbe?32:16;
         int32 BestObstacles=0,BestLandingObstacles=0;
         struct FRoute {double Score;FVector Base,Heading;int32 Obstacles,LandingObstacles;};TArray<FRoute> QualifiedFlareRoutes;
@@ -896,7 +896,7 @@ struct FPracticeFlightProbe
                                         if(!SwoopDiveReleased&&LoadedSeconds>.35){ReleaseKey(PC->BoundKey(EKeys::W));SwoopDiveReleased=true;SwoopDiveReleaseAt=T;}
                     if(SwoopDiveReleased&&!SwoopDivePressed&&T-SwoopDiveReleaseAt>.15){PressThroughViewport(PC->BoundKey(EKeys::W),false);SwoopDivePressed=true;}
                     const double TriggerSpeed=HighDiveTrial?40.:20.;
-                    if(!SwoopInput&&SwoopDivePressed&&AirSpeed>=TriggerSpeed&&V.Z<(HighDiveTrial?-800.:-300.)&&Practice->HeightAboveTerrainM()>18.){
+                    if(!SwoopInput&&SwoopDivePressed&&AirSpeed>=TriggerSpeed&&V.Z<(HighDiveTrial?-800.:-300.)&&Practice->HeightAboveTerrainM()>(HighDiveTrial?80.:35.)){
                         ReleaseKey(PC->BoundKey(EKeys::W));PressThroughViewport(PC->BoundKey(EKeys::S),false);
                         SwoopInput=true;SwoopStart=T;SwoopStartSpeed=AirSpeed;SwoopLowZ=C->GetActorLocation().Z;
                         UE_LOG(LogTemp,Display,TEXT("LIVING_SWOOP_INPUT airspeed=%.3f sink=%.3f height=%.3f"),AirSpeed,V.Z*.01,Practice->HeightAboveTerrainM());
@@ -907,8 +907,15 @@ struct FPracticeFlightProbe
                         SwoopClimb=FMath::Max(SwoopClimb,V.Z*.01);
                         SwoopMinSpeed=FMath::Min(SwoopMinSpeed,AirSpeed);
                         if(SwoopClimb>.6&&SwoopRise>.3&&CaptureIdle()&&!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/TEXT("KestrelNativeSwoop.png"))))RequestCruiseCapture(FPaths::ProjectSavedDir()/TEXT("KestrelNativeSwoop.png"));
-                        if(T-SwoopStart>3.5||AirSpeed<9.2){ReleaseKey(PC->BoundKey(EKeys::S));PressThroughViewport(PC->BoundKey(EKeys::W),false);SwoopReleased=true;}
+                        if(T-SwoopStart>3.5||AirSpeed<9.2){ReleaseKey(PC->BoundKey(EKeys::S));PressThroughViewport(PC->BoundKey(EKeys::W),false);SwoopReleased=true;
+                            UE_LOG(LogTemp,Display,TEXT("LIVING_SWOOP_RECOVERY rise_m=%.3f climb_ms=%.3f speed_before=%.3f speed_min=%.3f height=%.3f"),SwoopRise,SwoopClimb,SwoopStartSpeed,SwoopMinSpeed,Practice->HeightAboveTerrainM());}
                     }
+                    // After the pull-up, trim with the ordinary W key and
+                    // release it at level glide. Holding W to touchdown was a
+                    // second full dive, not a demonstration of recovered flight.
+                    if(SwoopReleased&&!SwoopTrimReleased&&Practice->WingPitchDegrees()<=-3.){
+                        ReleaseKey(PC->BoundKey(EKeys::W));SwoopTrimReleased=true;
+                        UE_LOG(LogTemp,Display,TEXT("LIVING_SWOOP_TRIM released=1 pitch_deg=%.3f height=%.3f"),Practice->WingPitchDegrees(),Practice->HeightAboveTerrainM());}
                 }
                 if(CollisionProbe&&!CollisionPlaced&&LoadedSeconds>1.5&&Practice->HeightAboveTerrainM()>12.&&CaptureIdle()){
                     FVector Point;FQuat ObstacleRotation;if(!Practice->ProbeThinObstaclePlacement(Point,ObstacleRotation))return End(false,TEXT("actual wing panel placement unavailable"));
@@ -972,7 +979,7 @@ struct FPracticeFlightProbe
                     return End(false,TEXT("sustained glide did not outperform matched folded descent"));
                 CruiseStart=T;Stage=24;return true;
             }
-            if(T-AirStart>45.)return End(false,TEXT("cruise failed to reach landing"));
+            if(T-AirStart>(SwoopTrial?90.:45.))return End(false,TEXT("cruise failed to reach landing"));
             return true;
         }
         if(Stage==24){
@@ -1000,7 +1007,7 @@ struct FPracticeFlightProbe
                 if(GroundYawSamples<10||MaxGroundYawError>12.5)return End(false,TEXT("visible yaw crabbed away from ground travel"));
                 for(int I=0;I<CruiseShots;++I)if(!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/FString::Printf(TEXT("KestrelCruiseMotion-%03d.png"),I))))return End(false,TEXT("cruise frame was not captured"));
                 if(SwoopTrial){
-                    if(!SwoopInput||!SwoopReleased||SwoopRise<.35||SwoopClimb<.6||SwoopMinSpeed>SwoopStartSpeed-1.||!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/TEXT("KestrelNativeSwoop.png"))))return End(false,TEXT("native deliberate energy exchange swoop not witnessed"));
+                    if(!SwoopInput||!SwoopReleased||!SwoopTrimReleased||SwoopRise<.35||SwoopClimb<.6||SwoopMinSpeed>SwoopStartSpeed-1.||!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/TEXT("KestrelNativeSwoop.png"))))return End(false,TEXT("native deliberate energy exchange swoop not witnessed"));
                     UE_LOG(LogTemp,Display,TEXT("LIVING_SWOOP PASS rise_m=%.3f climb_ms=%.3f speed_before=%.3f speed_min=%.3f dry_landing=1"),SwoopRise,SwoopClimb,SwoopStartSpeed,SwoopMinSpeed);
                 }
                 if(CalmCruise){if(CalmSamples<20||CalmPeakVertical>.001)return End(false,TEXT("actual controlled calm atmosphere was nonzero or missing"));UE_LOG(LogTemp,Display,TEXT("LIVING_CALM PASS samples=%d maximum_vertical_ms=%.6f dry_descent=1"),CalmSamples,CalmPeakVertical);}
