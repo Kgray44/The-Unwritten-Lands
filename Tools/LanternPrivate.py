@@ -258,7 +258,8 @@ def requested(root: Path, env=os.environ) -> dict | None:
     total = sum(x["bytes"] for x in rows)
     if shutil.disk_usage(root).free < FLOOR + 3*total:
         raise RuntimeError("Private Lantern copy/cook estimate would breach 30 GiB D: reserve")
-    return {"stage_relative": stage.relative_to(root).as_posix(), "receipt_sha256": sha(receipt), "files": len(rows), "bytes": total}
+    return {"stage_relative": stage.relative_to(root).as_posix(), "receipt_sha256": sha(receipt), "files": len(rows), "bytes": total,
+            "alder_wind_derived":any(row["package"].startswith(ALDER_WIND_ROOT) for row in rows)}
 
 
 def _write_ledger(path: Path, rows: list[dict]) -> None:
