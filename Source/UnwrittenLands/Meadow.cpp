@@ -874,6 +874,8 @@ void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
     }
 #endif
     if (Plants.IsEmpty()) return;
+    if (IsWildwood() && FParse::Param(FCommandLine::Get(),TEXT("LanternTwinSmoke")))
+        UE_LOG(LogTemp,Display,TEXT("LANTERN_MEADOW_CANONICAL tile=%d,%d count=%d"),Key.X,Key.Y,Plants.Num());
     auto* Batch=NewObject<UHierarchicalInstancedStaticMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
     Generated.Add(Batch);
     Handle=Batch;
