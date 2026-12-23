@@ -39,6 +39,9 @@ def validate(raw,files):
         check(not any("ProceduralVegetationLink" in x for x in r.get("preserved",{}).values()),"editor authoring metadata still present "+p)
         if p in MESHES:
             check(any("DynamicWindSkeletalData" in x for x in r.get("preserved",{}).values()),"actual native wind metadata "+p)
+            check(sig.get("dynamic_wind_enabled") is True and isinstance(sig.get("dynamic_wind_object"),str) and sig["dynamic_wind_object"],"native authored wind data identity "+p)
+            deferred=sig.get("protected_native_fields_deferred")
+            check(isinstance(deferred,list) and len(set(deferred))==len(deferred) and set(deferred)<={"SimulationGroupBones","BoneChains","AuthoredBoneStructure"},"protected native field disclosure "+p)
             bounds=sig.get("bounds",[])
             check(len(bounds)==6 and all(isinstance(x,(float,int)) and math.isfinite(x) for x in bounds) and min(bounds[3:])>0 and sig.get("height_cm")==bounds[5]*2 and sig.get("skeleton") and sig.get("materials") and sig.get("dynamic_wind_groups"),"actual native model bounds/materials/simulation groups "+p)
     mats=receipt.get("material_audit",[])
