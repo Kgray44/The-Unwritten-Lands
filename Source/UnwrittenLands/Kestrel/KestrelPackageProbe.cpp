@@ -212,6 +212,7 @@ struct FPracticeFlightProbe
         UE_LOG(LogTemp,Display,TEXT("KESTREL_NATURAL rejected candidate=%d reason=%s"),NaturalIndex,Reason);
         return NextNatural(C)?true:End(false,Reason);
     }
+    FString NaturalShot()const{return FPaths::ProjectSavedDir()/FString::Printf(TEXT("KestrelNaturalTerrain-%02d.png"),NaturalIndex);}
     bool TickNatural(ACharacter* C){
         auto* M=C->GetCharacterMovement();const auto T=C->GetWorld()->GetTimeSeconds();
         if(Stage==40){
@@ -239,7 +240,7 @@ struct FPracticeFlightProbe
             if(M->IsFalling()&&Practice->OpenFraction()>=.99&&Practice->LastLiftNewtons()>100.){
                 NaturalLoaded+=Dt;
                 if(!CarrierAligned()||Practice->RearLinkGapCm()>3.)return End(false,TEXT("natural flight attachment separated"));
-                if(NaturalLoaded>.8){const auto Shot=FPaths::ProjectSavedDir()/TEXT("KestrelNaturalTerrain.png");if(!IFileManager::Get().FileExists(*Shot)&&!FScreenshotRequest::IsScreenshotRequested())FScreenshotRequest::RequestScreenshot(Shot,false,false,false);}
+                if(NaturalLoaded>.8){const auto Shot=NaturalShot();if(!IFileManager::Get().FileExists(*Shot)&&!FScreenshotRequest::IsScreenshotRequested())FScreenshotRequest::RequestScreenshot(Shot,false,false,false);}
             }
             if(M->IsMovingOnGround()){
                 const auto S=CourseIsland->SampleEnvironment(C->GetActorLocation());
@@ -254,7 +255,7 @@ struct FPracticeFlightProbe
         }
         if(Stage==44){
             if(Practice->VisualFraction()==0.&&Practice->OpenFraction()==0.&&Practice->LastLiftNewtons()==0.){
-                if(!Restored(C)||!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/TEXT("KestrelNaturalTerrain.png"))))return End(false,TEXT("missing natural flight or restoration evidence"));
+                if(!Restored(C)||!IFileManager::Get().FileExists(*NaturalShot()))return End(false,TEXT("missing natural flight or restoration evidence"));
                 UE_LOG(LogTemp,Display,TEXT("KESTREL_NATURAL PASS normal sprint/jump on natural terrain, loaded flight, dry terrain landing and fold"));
                 return End(true,TEXT("actual natural terrain flight"));
             }
@@ -517,8 +518,8 @@ struct FPracticeFlightProbe
         }
         if(!Practice.IsValid())return End(false,TEXT("practice destroyed"));
         if(Wearable)return TickWear(C);
-        if(Natural)return TickNatural(C);
         MaxLift=FMath::Max(MaxLift,Practice->LastLiftNewtons());
+        if(Natural)return TickNatural(C);
         if(Cruise)return TickCruise(C);
         if(Stage==10){
             const bool Air=C->GetCharacterMovement()->IsFalling();
