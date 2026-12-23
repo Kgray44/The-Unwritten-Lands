@@ -4,6 +4,8 @@
 
 **[How the systems work together](docs/SYSTEMS.md)** · [World Rules](docs/World-Rules/README.md) · [Ink & Earth](docs/82-WAYFINDER-III-INK-AND-EARTH.md) · [Cross-project playtests](docs/SHARED-PLAYTESTS.md)
 
+[Branch evidence and earlier designs](docs/BRANCH-EVIDENCE.md) collects implementation reports, diagrams and historical water research. Check the named revision before applying any result to a playable build.
+
 ## Windward build notes
 
 These entries describe particular builds. Check the running version before following a route. The tracker separates the main game from private practice builds.

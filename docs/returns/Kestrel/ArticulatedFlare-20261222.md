@@ -1,0 +1,9 @@
+# Sparrow articulated flaps and landing flare — owner feedback 2026-12-22
+
+The player wants the rigid wing spine to stay perpendicular to the upright character instead of the entire glider pitching with the airflow, and wants variable trailing flaps plus a believable pre-touchdown flare.
+
+- Forward keel and main sail stay rigid in pitch relative to upright character; yaw and bank remain available. The aft 30% of each panel articulates about a visible spanwise hinge. The central keel terminates at the fixed hinge; a separate rigid aft link follows the rear crossbar and joins the moving cloth. Cloth UVs, folded hinges and pressure/gust flex remain.
+- W raises the aft edge, S lowers it. On the game practice rig, hold S within the final five metres to arm a short flare timed from height and terrain-relative closing speed. Flare is explicit, airspeed-bound, smoothly advanced, and limited to one short pulse per press to avoid a prolonged balloon/stall. The established game solver's pitch channel is effective camber/trim response, not rigid visual pitch. No extra thrust, velocity override, gravity cancellation or free lift is introduced.
+- Guided flat still-air simulator test from 8 m and 13 m/s: the no-flare touchdown sink is 2.021 m/s; manual S flare gives 0.634 m/s, with 37.9 degrees flap and energy balance retained. This is a portable game-model test, not native touchdown proof.
+- Physical geometry tests verify fixed leading sail and spine hinge, raised/lowered rear edge, unchanged articulated aft-link length, and actual mesh rear attachment, in addition to 101 existing geometry poses.
+- Native prepublication gates add actual rendered rigid spine and flap movement to sustained cruise and a separate ordinary-input S flare trial, requiring actual dry terrain contact and fold. No claim of native flare qualification before it runs. Build 194 remains playable and contains the already verified sustained glide, not this new flap redesign.

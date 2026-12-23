@@ -1,0 +1,11 @@
+# Integrated first playable candidate — 2026-12-22
+
+User requested a playable game build and D-focused packaging. Integrated latest main 9ab66fb1a58a67a515265eebaae1be8833cb5d92 plus Quartermaster 047e6df0dbc65d457c83db73bbcc47d2c40bf82e, Artisan 591759e40d9a7cbe69cdf75ee701fd1ec89929d6, Kestrel b44d7212ff8f32e16782b34ff8d1ce9cf7f9de21 in this isolated integration branch. No separate global inventory, save owner or pawn solver is introduced.
+
+In solo Development builds the existing F10 > Settings > Developer menu now offers:
+- Material history workshop: inspect individual twig identity, original natural source and observed facts, choose an exact/random twig, make a basket using the actual portable recipe planner and view lineage. This is a temporary sample stock scope, not a persistent production world inventory.
+- Kestrel glider practice: equip/stow a temporary exercise rig, jump from clear high ground, F11 deploys/folds, W/S pitch, A/D bank. Uses existing CharacterMovement force integration, physical clearance query, actual sampled local wind, local solo authority and automatic fold when invalid. Basic procedural wing is a diagnostic first visual, not final art. No production inventory, multiplayer or save integration asserted.
+
+Native UHT/UBT source qualification: all five previously owned component sources compiled, and the six new/integration source files compiled under UE 5.9 / Win64 Development Editor SingleFile, two actions, NoUBA execution. Standalone C++ regression suites from the three project candidates total 72, with actual cross-project Windows fixtures. Full editor/game link, cooked playable runtime, real movement behavior and smoke qualification are separate and remain pending until the normal package worker succeeds.
+
+D-focused build mode is explicit UNWRITTEN_D_BUILD=1, default behavior remains unchanged. Bulk caches, Zen, temporary and .NET data redirected to D. Guard remains 30 GiB on both drives with estimated C: 16 GiB incidental writes and D: 120 GiB. The build monitors actual C debit and safely interrupts only its owned descendants on violation, preserving active receipts for recovery. Normal publisher locks, four-slot rotation, snapshot and LFS verification, smoke gate and existing player priority remain.
