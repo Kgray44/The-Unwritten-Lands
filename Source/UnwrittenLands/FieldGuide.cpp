@@ -159,9 +159,9 @@ void AWaymarkHUD::DrawHUD()
         const FString State=Ground?TEXT("SPARROW  /  Packed"):GroundArmed?TEXT("SPARROW  /  Ready on next jump"):Ready?TEXT("SPARROW  /  Ready to deploy"):
             Folding?TEXT("SPARROW  /  Folding"):Flight.Mode==ReadoutMode::Opening?TEXT("SPARROW  /  Opening"):Flight.Flaring?TEXT("SPARROW  /  Landing flare"):TEXT("SPARROW  /  In flight");
         const bool Mouse=User&&User->GliderMouseSteering;
-        const FString Cue=Ground?FString::Printf(TEXT("%s / LMB  Arm next jump  |  %s  Stow"),*Key(EKeys::F4),*Key(EKeys::F3)):GroundArmed?TEXT("Jump into clear air  |  Press again to cancel"):Ready?FString::Printf(TEXT("%s / LMB  Deploy"),*Key(EKeys::F4)):
+        const FString Cue=Ground?FString::Printf(TEXT("%s / LMB  Arm next jump  |  %s  Stow"),*Key(EKeys::F4),*Key(EKeys::F3)):GroundArmed?FString::Printf(TEXT("Jump into clear air  |  Release %s at liftoff"),*Key(EKeys::W)):Ready?FString::Printf(TEXT("%s / LMB  Deploy"),*Key(EKeys::F4)):
             Folding?TEXT("Returning to packed position") : Flight.FlareReady?(Mouse?FString(TEXT("Look up to flare before touchdown")):FString::Printf(TEXT("Hold %s to flare before touchdown"),*Key(EKeys::S))):
-            Mouse?FString::Printf(TEXT("%s / LMB  Fold  |  Mouse  Steer and flap"),*Key(EKeys::F4)):FString::Printf(TEXT("%s / LMB  Fold    |    %s/%s  Flaps    |    %s/%s  Bank"),*Key(EKeys::F4),*Key(EKeys::W),*Key(EKeys::S),*Key(EKeys::A),*Key(EKeys::D));
+            Mouse?FString::Printf(TEXT("%s / LMB  Fold  |  Mouse  Steer and flap"),*Key(EKeys::F4)):FString::Printf(TEXT("%s / LMB Fold  |  %s Dive / %s Raise  |  %s/%s Bank"),*Key(EKeys::F4),*Key(EKeys::W),*Key(EKeys::S),*Key(EKeys::A),*Key(EKeys::D));
         const FString Values=Flying?FString::Printf(TEXT("%.1f m/s airspeed    |    %+.1f m/s vertical    |    %.0f N lift"),Flight.AirspeedMs,Flight.VerticalMs,Flight.LiftN):
             Folding?FString::Printf(TEXT("%d%% open"),Flight.Percent):TEXT("");
         const FString Vario=Flying&&User&&User->ShowGliderVario?(Flight.VarioValid?
