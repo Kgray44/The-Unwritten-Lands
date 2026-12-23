@@ -9,11 +9,11 @@ from Performance.Governor.Handoff import wait_for_phase
 REPO=Path(__file__).resolve().parents[1]
 WIND_TEST=REPO/"Tests/Verdant/Lantern"
 sys.path.insert(0,str(WIND_TEST))
-import WindSpecies,WindRendered,WindRenderedRigid
+import WindSpecies,WindRendered,WindRenderedRigid,YoungAdoption
 
 def exact_source(job):
     paths=("Tools/LanternWindQualification.py","Tests/Verdant/Lantern/WindSpecies.py",
-           "Tests/Verdant/Lantern/WindRendered.py","Tests/Verdant/Lantern/WindRenderedRigid.py","Tools/Verdant/Lantern/Palette.json")
+           "Tests/Verdant/Lantern/WindRendered.py","Tests/Verdant/Lantern/WindRenderedRigid.py","Tests/Verdant/Lantern/YoungAdoption.py","Tools/Verdant/Lantern/Palette.json")
     result={}
     for p in paths:
         expected=subprocess.check_output(["git","show",job["sha"]+":"+p],cwd=REPO)
@@ -90,6 +90,7 @@ def qualify_editor(job,engine):
         text=log.read_text(encoding="utf-8",errors="replace")
         if not native_integrity(text,job,engine,commands):raise RuntimeError("Native exact wind route integrity failure")
         if re.search(r"Invalid material .* used on Nanite static mesh|Default Material will be used in game|missing usage flag|WILDWOOD_REGROWTH fallback|LANDSCAPE stock fallback",text):raise RuntimeError("Actual native art fallback invalidates wind witness")
+        proof["young_adoption"]=YoungAdoption.inspect(text)
         native=WindSpecies.inspect(log,palette)
         # All actual Alder specimens must use the qualified derivative, not
         # only appear in source logs. Spruce must retain GPU-only provider.
