@@ -4,6 +4,7 @@ admission, reserve and cooperative player-priority handoff. No launcher edits.
 """
 from __future__ import annotations
 import json
+import math
 import os
 import re
 import subprocess
@@ -13,6 +14,46 @@ from pathlib import Path
 import Package as P
 import Retention
 from Performance.Governor.Handoff import wait_for_phase
+
+
+def natural_landing_evidence(data):
+    """Return measured, unassisted native flight evidence, not a rescue landing."""
+    candidate=None
+    previous=-1
+    rescued=False
+    landing=None
+    rejects=rescues=0
+    result=None
+    for line in data.splitlines():
+        if "LogTemp: Display: KESTREL_NATURAL candidate=" in line:
+            match=re.search(r"KESTREL_NATURAL candidate=(\d+)\s",line)
+            if not match or result is not None or candidate is not None:return None
+            candidate=int(match.group(1))
+            if candidate<=previous:return None
+            previous=candidate;rescued=False;landing=None
+        elif "LogTemp: Display: GENESIS_RETURN " in line and candidate is not None and result is None:
+            rescued=True
+        elif "LogTemp: Display: KESTREL_NATURAL rejected candidate=" in line:
+            match=re.search(r"KESTREL_NATURAL rejected candidate=(\d+)\s",line)
+            if not match or candidate is None or candidate!=int(match.group(1)) or result is not None:return None
+            rejects+=1;rescues+=int(rescued);candidate=None;landing=None
+        elif "LogTemp: Display: KESTREL_NATURAL landing " in line:
+            if candidate is None or landing is not None or result is not None:return None
+            match=re.search(r"KESTREL_NATURAL landing range_m=(\d+(?:\.\d+)?) seconds=(\d+(?:\.\d+)?) loaded_seconds=(\d+(?:\.\d+)?)\s*$",line)
+            if not match:return None
+            distance,seconds,loaded=map(float,match.groups())
+            if not (all(map(math.isfinite,(distance,seconds,loaded))) and distance>=12 and seconds>=2 and 1<=loaded<=seconds+.25):return None
+            landing=(distance,seconds,loaded)
+        elif "LogTemp: Display: KESTREL_NATURAL PASS " in line:
+            if result is not None or candidate is None or rescued or landing is None:return None
+            distance,seconds,loaded=landing
+            result={"candidate":candidate,"range_m":distance,"airborne_seconds":seconds,"loaded_seconds":loaded,
+                    "rejected_attempts":rejects,"rescued_attempts":rescues,"unassisted":True}
+    return result
+
+
+def natural_landing_verified(data):
+    return natural_landing_evidence(data) is not None
 
 
 def phase(job, profile, name, arg, token, attempt, engine=P):
@@ -42,9 +83,15 @@ def phase(job, profile, name, arg, token, attempt, engine=P):
                 if child.poll() is None:child.terminate();child.wait(timeout=10)
             raise
     data=log.read_text(errors="replace") if log.is_file() else ""
-    if code==75 or overlap:return {"name":name,"status":"yielded","profile":str(profile),"log":str(log)}
+    elapsed=round(time.monotonic()-started,3)
+    if code==75 or overlap:return {"name":name,"status":"yielded","profile":str(profile),"log":str(log),"duration_seconds":elapsed}
     ok=(code==0 and engine.matches_build(data,job) and token in data and "LogExit: Exiting." in data and "Fatal error" not in data and "GENESIS_SMOKE YIELD" not in data)
-    return {"name":name,"status":"pass" if ok else "fail","exit":code,"profile":str(profile),"log":str(log),"token":token}
+    evidence={"duration_seconds":elapsed}
+    if name=="KestrelNatural":
+        evidence["natural_landing"]=natural_landing_evidence(data)
+        evidence["natural_landing_verified"]=evidence["natural_landing"] is not None
+        ok=ok and evidence["natural_landing_verified"]
+    return {"name":name,"status":"pass" if ok else "fail","exit":code,"profile":str(profile),"log":str(log),"token":token,**evidence}
 
 
 PLANS=[("KestrelCruise","Kestrel-Cruise","-GenesisKestrelProbe=Cruise","KESTREL_CRUISE PASS"),
@@ -63,11 +110,25 @@ PLANS=[("KestrelCruise","Kestrel-Cruise","-GenesisKestrelProbe=Cruise","KESTREL_
        ("ArtisanResume","Artisan","-GenesisArtisanBasketProbe=Resume","ARTISAN_BASKET_NATIVE_PROBE PASS RESUME")]
 
 
+def valid_natural_receipt(result):
+    try:
+        m=result["natural_landing"]
+        candidate,rejected,rescued=(m["candidate"],m["rejected_attempts"],m["rescued_attempts"])
+        distance,seconds,loaded=(m["range_m"],m["airborne_seconds"],m["loaded_seconds"])
+        return (result["natural_landing_verified"] is True and m["unassisted"] is True
+                and all(type(x) is int for x in (candidate,rejected,rescued))
+                and 0<=rescued<=rejected<=candidate
+                and all(type(x) in (int,float) and math.isfinite(x) for x in (distance,seconds,loaded))
+                and distance>=12 and seconds>=2 and 1<=loaded<=seconds+.25)
+    except (KeyError,TypeError,OverflowError):
+        return False
+
+
 def proof_passed(job, proof):
     try:
         return (proof["id"]==job["id"] and proof["sha"]==job["sha"] and
                 [r["name"] for r in proof["results"]]==[plan[0] for plan in PLANS] and
-                all(r["status"]=="pass" and r.get("exit")==0 and r.get("token")==plan[3] for r,plan in zip(proof["results"],PLANS)))
+                all(r["status"]=="pass" and r.get("exit")==0 and r.get("token")==plan[3] and (plan[0]!="KestrelNatural" or valid_natural_receipt(r)) for r,plan in zip(proof["results"],PLANS)))
     except (KeyError, TypeError, AttributeError):
         return False
 

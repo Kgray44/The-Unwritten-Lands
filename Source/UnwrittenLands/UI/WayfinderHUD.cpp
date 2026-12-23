@@ -2,6 +2,8 @@
 #include "WayfinderMenu.h"
 #if UE_BUILD_DEVELOPMENT
 #include "../Integration/MaterialPractice.h"
+#include "../Quartermaster/QuartermasterPracticeBank.h"
+#include "../Artisan/ArtisanBasketPreview.h"
 #endif
 #include "WayfinderII/GestureWheel.h"
 #include "WayfinderII/FieldDevice.h"
@@ -273,6 +275,100 @@ void AWayfinderHUD::TryFrontDoor()
 }
 
 #if UE_BUILD_DEVELOPMENT
+bool AWayfinderHUD::ProbeResumeDeliveryReceipt(bool Oldest)
+{
+    if(!Session||!Session->Solo()||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("GenesisPackageSmoke")))return false;
+    if(!Menu)OpenFieldMenu();if(!Menu)return false;
+    Menu->Show(EFieldPage::Developer);
+    const auto FindJournal=[this]{return Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("Delivery practice journal")&&bool(R.Change);});};
+    int32 I=FindJournal();if(I==INDEX_NONE||!Menu->Rows[I].Value.Contains(TEXT("1/3 | Revision 5")))return false;
+    if(Oldest){
+        Menu->FocusRow(I);auto Change=Menu->Rows[I].Change;Change(-1);
+        I=FindJournal();if(I==INDEX_NONE||!Menu->Rows[I].Value.Contains(TEXT("3/3 | Revision 3")))return false;
+    }
+    const auto Has=[this](const TCHAR* Label,const TCHAR* Value){
+        return Menu->Rows.ContainsByPredicate([Label,Value](const FFieldRow& R){return R.Label==Label&&R.Value.Contains(Value);});
+    };
+    if(!Has(TEXT("Saved custody"),Oldest?TEXT("Crate: bench | Coil: belt | Fitting: crate"):TEXT("Crate: bench | Coil: rail | Fitting: drawer"))||
+       !Has(TEXT("Saved assembly"),TEXT("Rail: installed"))||
+       !Has(TEXT("Saved event 3"),TEXT("Build peg rail"))||
+       !Has(TEXT("Retained accepted events"),Oldest?TEXT("3 | 0 earlier omitted"):TEXT("5 | 0 earlier omitted")))return false;
+    if(!Oldest&&!Has(TEXT("Saved event 5"),TEXT("Stow fitting")))return false;
+    const int32 Resume=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("Resume saved delivery practice")&&bool(R.Execute);});
+    if(Resume==INDEX_NONE)return false;
+    Menu->Choose(Resume);return !Menu;
+}
+bool AWayfinderHUD::ProbeGliderSettings()
+{
+    if(!Session||!Session->Solo()||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("GenesisPackageSmoke")))return false;
+    if(!Menu)OpenFieldMenu();if(!Menu)return false;
+    Menu->Show(EFieldPage::Settings);
+    const auto ChooseLabel=[this](const TCHAR* Label){
+        const int32 I=Menu->Rows.IndexOfByPredicate([Label](const FFieldRow& R){return R.Label==Label&&bool(R.Execute);});
+        if(I==INDEX_NONE)return false;Menu->Choose(I);return true;
+    };
+    if(!ChooseLabel(TEXT("Glider"))||Menu->Page!=EFieldPage::Glider)return false;
+    auto* P=Session->Preferences.Get();if(!P||P->GliderMouseSteering||P->GliderAutoCenter||P->GliderSmoothing!=65)return false;
+    if(!ChooseLabel(TEXT("Steering"))||!P->GliderMouseSteering||Menu->Page!=EFieldPage::Glider)return false;
+    if(!ChooseLabel(TEXT("Steering"))||P->GliderMouseSteering||!ChooseLabel(TEXT("Auto-centering"))||!P->GliderAutoCenter||!ChooseLabel(TEXT("Auto-centering"))||P->GliderAutoCenter)return false;
+    const auto Adjust=[this](int32 D){
+        const int32 I=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("Steering smoothing")&&R.Percent&&bool(R.Change);});
+        if(I==INDEX_NONE)return false;
+        Menu->FocusRow(I);auto Change=Menu->Rows[I].Change;Change(D);return true;
+    };
+    if(!Adjust(1)||!Adjust(1)||!Adjust(1)||P->GliderSmoothing!=65||!ChooseLabel(TEXT("Apply")))return false;
+    P->ReadProfile();if(P->GliderSmoothing!=80||P->GliderAutoCenter||P->GliderMouseSteering)return false;
+    if(!ChooseLabel(TEXT("Reset smoothing"))||!ChooseLabel(TEXT("Apply")))return false;
+    P->ReadProfile();if(P->GliderSmoothing!=65||!ChooseLabel(TEXT("Back"))||Menu->Page!=EFieldPage::Settings)return false;
+    CloseFieldMenu();
+    UE_LOG(LogTemp,Display,TEXT("KESTREL_SETTINGS_MENU PASS actual Settings entry, both steering choices, auto-center toggles, real slider 80%% persisted, reset 65%% and Back"));
+    return true;
+}
+bool AWayfinderHUD::ProbeGameplayInventory()
+{
+    if(!Session||!Session->Solo()||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("GenesisArtisanBasketProbe"))||!FParse::Param(FCommandLine::Get(),TEXT("GenesisPackageSmoke")))return false;
+    if(!Menu)OpenFieldMenu();if(!Menu)return false;Menu->Show(EFieldPage::Home);
+    const auto Select=[this](const TCHAR* Label){const int32 I=Menu->Rows.IndexOfByPredicate([Label](const FFieldRow& R){return R.Label==Label&&bool(R.Execute);});if(I==INDEX_NONE)return false;Menu->Choose(I);return true;};
+    if(!Select(TEXT("Field inventory"))||Menu->Page!=EFieldPage::FieldInventory||!Select(TEXT("Twig #103")))return false;
+    if(!Session->MaterialPracticeState||Session->MaterialPracticeState->Selected!=103)return false;
+    if(!Select(TEXT("Pack section"))||!Select(TEXT("Fiber #203"))||!Select(TEXT("Pack page"))||!Select(TEXT("Fiber #209")))return false;
+    return Session->FieldFiberSelection.Num()==2;
+}
+bool AWayfinderHUD::ProbeOpenGameplayCraftingPage()
+{
+    if(!Menu||Menu->Page!=EFieldPage::FieldInventory)return false;
+    const int32 I=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("Open crafting")&&bool(R.Execute);});
+    if(I==INDEX_NONE)return false;Menu->Choose(I);
+    if(!Menu||Menu->Page!=EFieldPage::FieldCrafting)return false;
+    // A recipe cannot be run without a physically placed workbench.
+    return !Menu->Rows.ContainsByPredicate([](const FFieldRow& R){return R.Label==TEXT("Weave selected materials")&&bool(R.Execute);});
+}
+bool AWayfinderHUD::ProbePlaceGameplayStation()
+{
+    if(!Menu||Menu->Page!=EFieldPage::FieldCrafting||!Session||!Session->PC.IsValid())return false;
+    const int32 I=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("Place physical workbench")&&bool(R.Execute);});
+    if(I==INDEX_NONE)return false;Menu->Choose(I);
+    auto* C=Session->PC->GetCharacter();return C&&AQuartermasterPracticeBank::Find(*C)&&!Menu;
+}
+bool AWayfinderHUD::ProbeCraftGameplayStation()
+{
+    if(!Menu||Menu->Page!=EFieldPage::FieldCrafting)return false;
+    const int32 I=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("Weave selected materials")&&bool(R.Execute);});
+    if(I==INDEX_NONE)return false;Menu->Choose(I);
+    if(!ProbeVerifyMaterialBasket())return false;
+    auto* C=Session->PC->GetCharacter();if(!C)return false;
+    for(TActorIterator<AArtisanBasketPreview> It(C->GetWorld());It;++It)
+        if(It->ProbeItem()==800&&It->ProbeTwig()==103&&It->ProbeSource()==4003)return true;
+    return false;
+}
+bool AWayfinderHUD::ProbeResetGameplayStation()
+{
+    if(!Session||!Session->MaterialPracticeState||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("GenesisArtisanBasketProbe")))return false;
+    CloseFieldMenu();auto* C=Session->PC->GetCharacter();if(!C)return false;
+    if(auto* B=AQuartermasterPracticeBank::Find(*C))B->Destroy();
+    for(TActorIterator<AArtisanBasketPreview> It(C->GetWorld());It;++It)It->Destroy();
+    Session->MaterialPracticeState->Reset();Session->FieldFiberSelection.Reset();return true;
+}
 bool AWayfinderHUD::ProbeOpenMaterialBrowser()
 {
     if(!Session||!Session->Solo()||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("GenesisArtisanBasketProbe"))||!FParse::Param(FCommandLine::Get(),TEXT("GenesisPackageSmoke")))return false;
@@ -292,6 +388,25 @@ bool AWayfinderHUD::ProbeSelectAndCraftMaterial()
     if(Row==INDEX_NONE)return false;
     Menu->Choose(Row);auto& S=*Session->MaterialPracticeState;
     if(S.Selected!=103||!S.Inspect()||S.Inspect()->NaturalSource!=4003)return false;
+    const auto PickRow=[this](const TCHAR* Label){
+        const int32 I=Menu->Rows.IndexOfByPredicate([Label](const FFieldRow& R){return R.Label==Label&&bool(R.Execute);});
+        if(I==INDEX_NONE)return false;Menu->Choose(I);return true;
+    };
+    const auto CanPick=[this](const TCHAR* Label){return Menu->Rows.ContainsByPredicate([Label](const FFieldRow& R){return R.Label==Label&&bool(R.Execute);});};
+    if(!PickRow(TEXT("Browse all material history"))||!PickRow(TEXT("History: Twig #100"))||
+       CanPick(TEXT("Select this exact twig for weaving"))||!PickRow(TEXT("History: Twig #101"))||
+       CanPick(TEXT("Select this exact twig for weaving"))||!PickRow(TEXT("History: Twig #103"))||
+       !PickRow(TEXT("Select this exact twig for weaving"))||S.Selected!=103||!S.Inspect()||S.Inspect()->History!=1003)return false;
+    if(!PickRow(TEXT("Browse all material history")))return false;
+    const auto NextType=[this]{
+        const int32 I=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("History material type")&&bool(R.Change);});
+        if(I==INDEX_NONE)return false;Menu->FocusRow(I);auto Change=Menu->Rows[I].Change;Change(1);return true;
+    };
+    if(!NextType()||!NextType()||!PickRow(TEXT("History: Fiber #203"))||
+       !PickRow(TEXT("Choose this exact fiber for weaving"))||!PickRow(TEXT("Hide material history catalog"))||
+       CanPick(TEXT("Weave a basket from selected twig")))return false;
+    if(!PickRow(TEXT("Choose individual fibers"))||!PickRow(TEXT("Fiber #209")))return false;
+    UE_LOG(LogTemp,Display,TEXT("MATERIAL_CATALOG_SELECTION_NATIVE PASS protected/reserved members blocked, exact twig #103/event #1003 and fiber #203 selected from history"));
     const int32 Craft=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("Weave a basket from selected twig")&&bool(R.Execute);});
     if(Craft==INDEX_NONE)return false;
     Menu->Choose(Craft);
@@ -306,7 +421,8 @@ bool AWayfinderHUD::ProbeVerifyMaterialBasket() const
     if(!Session||!Session->MaterialPracticeState||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("GenesisPackageSmoke")))return false;
     const auto& S=*Session->MaterialPracticeState;const auto* Basket=S.InspectBasket();
     const auto Reverse=S.TraceSource(103);
-    return S.Next==1&&S.Twigs.Count==99&&S.Fiber.Count==8&&Basket&&Basket->Item==800&&Basket->Parents[0].Item==103&&
+    return S.Next==1&&S.Twigs.Count==99&&S.Fiber.Count==8&&Basket&&Basket->Item==800&&Basket->Parents[0].Item==103&&Basket->Parents[1].Item==203&&Basket->Parents[2].Item==209&&
+        S.TraceSource(203).Status==Quartermaster::HistoryStatus::Complete&&S.TraceSource(209).Status==Quartermaster::HistoryStatus::Complete&&
         Reverse.Status==Quartermaster::HistoryStatus::Complete&&Reverse.Events.size()==2&&Reverse.Events[0].NaturalSource==4003&&Reverse.Events[1]==*Basket;
 }
 bool AWayfinderHUD::ProbeResumeMaterialHistory()
@@ -327,6 +443,25 @@ bool AWayfinderHUD::ProbeFollowMaterialHistory()
     const int32 Basket=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("Used in basket #800")&&bool(R.Execute);});
     if(!Source||Basket==INDEX_NONE)return false;
     Menu->Choose(Basket);
+    const int32 Filter=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("Find all records from source #4003")&&bool(R.Execute);});
+    if(Filter==INDEX_NONE)return false;
+    Menu->Choose(Filter);
+    if(!Menu->Rows.ContainsByPredicate([](const FFieldRow& R){return R.Label==TEXT("Matching exact records")&&R.Value==TEXT("2 records");})||
+       !Menu->Rows.ContainsByPredicate([](const FFieldRow& R){return R.Label==TEXT("History: Twig #103");}))return false;
+    const int32 Product=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("History: Basket #800")&&bool(R.Execute);});
+    if(Product==INDEX_NONE)return false;Menu->Choose(Product);
+    int32 Origins=0;for(const auto& R:Menu->Rows)if(R.Label==TEXT("Exact origin record"))++Origins;
+    if(Origins!=3)return false;
+    const int32 Exact=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("Follow exact item #103")&&bool(R.Execute);});
+    if(Exact==INDEX_NONE)return false;Menu->Choose(Exact);
+    if(!Menu->Rows.ContainsByPredicate([](const FFieldRow& R){return R.Label==TEXT("Clear exact item lineage filter")&&R.Value.Contains(TEXT("Item #103 | event #1003"));})||
+       !Menu->Rows.ContainsByPredicate([](const FFieldRow& R){return R.Label==TEXT("Matching exact records")&&R.Value==TEXT("2 records");})||
+       !Menu->Rows.ContainsByPredicate([](const FFieldRow& R){return R.Label==TEXT("History: Twig #103");})||
+       !Menu->Rows.ContainsByPredicate([](const FFieldRow& R){return R.Label==TEXT("History: Basket #800");}))return false;
+    UE_LOG(LogTemp,Display,TEXT("MATERIAL_EXACT_LINEAGE_NATIVE PASS exact item #103 event #1003 shows source member and basket #800"));
+    UE_LOG(LogTemp,Display,TEXT("MATERIAL_CATALOG_NATIVE PASS actual source filter #4003 shows twig #103 and basket #800 with three exact origins"));
+    const int32 Hide=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("Hide material history catalog")&&bool(R.Execute);});
+    if(Hide==INDEX_NONE)return false;Menu->Choose(Hide);
     return ProbeVerifyMaterialBasket();
 }
 bool AWayfinderHUD::ProbeDisplayMaterialBasket()
@@ -338,6 +473,12 @@ bool AWayfinderHUD::ProbeDisplayMaterialBasket()
     return !Menu&&ProbeVerifyMaterialBasket();
 }
 #endif
+bool AWayfinderHUD::OpenFieldCrafting()
+{
+    if(!Session||!Session->Solo()||ConstructionActive()||DeviceActive()||IsGestureWheelOpen()||IsFieldMenuOpen())return false;
+    OpenFieldMenu();if(!Menu)return false;
+    Menu->Show(EFieldPage::FieldCrafting);return Menu->Page==EFieldPage::FieldCrafting;
+}
 void AWayfinderHUD::OpenFieldMenu()
 {
     if (ConstructionActive()) { CancelConstruction(); return; }

@@ -26,12 +26,19 @@ Kestrel::Mechanical::HarnessBody FitWebbing(const ACharacter& Walker,const FTran
 {
     Kestrel::Mechanical::HarnessBody F;
     const FName Clavicle[]={TEXT("clavicle_l"),TEXT("clavicle_r")},Thigh[]={TEXT("thigh_l"),TEXT("thigh_r")};
-    const auto Map=[&](Kestrel::Vec Point,FName Bone){return P(Mount.InverseTransformPosition(BodyMount::Point(Walker,Bone,V(Point))));};
+    const auto Map=[&](Kestrel::Vec& Point,Kestrel::Vec& Out,FName Bone){
+        FTransform Shift;if(!BodyMount::Delta(Walker,Bone,Shift))return;
+        Point=P(Mount.InverseTransformPosition(Shift.TransformPosition(V(Point))));
+        Out=P(Mount.InverseTransformVectorNoScale(Shift.TransformVectorNoScale(V(Out))));
+    };
     for(std::size_t I=0;I<2;++I){
-        F.Shoulder[I][1]=Map(F.Shoulder[I][1],Clavicle[I]);F.Shoulder[I][2]=Map(F.Shoulder[I][2],Clavicle[I]);
-        F.Shoulder[I][3]=Map(F.Shoulder[I][3],TEXT("spine_02"));
-        F.Leg[I][1]=Map(F.Leg[I][1],TEXT("pelvis"));
-        for(std::size_t J=2;J<=4;++J)F.Leg[I][J]=Map(F.Leg[I][J],Thigh[I]);
+        // Hardware ends stay fixed to the mounted board; contact guides follow
+        // the actual shoulder, ribs, pelvis and animated thigh independently.
+        for(std::size_t J=1;J<=3;++J)Map(F.Shoulder[I][J],F.ShoulderOut[I][J],Clavicle[I]);
+        for(std::size_t J=4;J<=6;++J)Map(F.Shoulder[I][J],F.ShoulderOut[I][J],J==4?FName(TEXT("spine_02")):FName(TEXT("pelvis")));
+        Map(F.Leg[I][1],F.LegOut[I][1],TEXT("pelvis"));
+        for(std::size_t J=2;J<=5;++J)Map(F.Leg[I][J],F.LegOut[I][J],Thigh[I]);
+        for(std::size_t J=6;J<=7;++J)Map(F.Leg[I][J],F.LegOut[I][J],TEXT("pelvis"));
     }
     return F;
 }
@@ -109,7 +116,7 @@ bool UKestrelPractice::Start(AIsland* Land)
        GetWorld()->GetNetMode()!=NM_Standalone||PC->GrappleInHand()||!C->GetCharacterMovement())return false;
     Stop();
     Island=Land;Walker=C;Movement=C->GetCharacterMovement();Rig=Kestrel::Derive(Kestrel::Example(Kestrel::Archetype::Sparrow)).R;
-    Rig.OpenSeconds=.45;Rig.FoldSeconds=1.35;LaunchIntent.Cancel();SurfaceControl.Reset();BankResponse.Reset();LastFlapDegrees=LastHeightM=LastClosingMs=0;
+    Rig.OpenSeconds=.45;Rig.FoldSeconds=1.35;LaunchIntent.Cancel();SurfaceControl.Reset();BankResponse.Reset();HoldInput.Reset();LastFlapDegrees=LastHeightM=LastClosingMs=0;
     State={};State.Equipment=Kestrel::Equipped(static_cast<uint64>(Land->GetUniqueID()),static_cast<uint64>(C->GetUniqueID()),1);
     if(!Kestrel::ValidSession(State.Equipment))return false;
     bArmed=true;Sequence=0;Frame=0;PriorAirControl=Movement->AirControl;
@@ -225,6 +232,16 @@ double AngleBetween(const FVector& A,const FVector& B)
     return FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(A.GetSafeNormal(),B.GetSafeNormal()),-1.,1.)));
 }
 }
+bool UKestrelPractice::ProbeStrapVertices(TArray<FVector>& Out) const
+{
+    Out.Reset();
+    if(!HarnessMesh)return false;
+    const auto* Section=HarnessMesh->GetProcMeshSection(int32(Kestrel::Mechanical::Surface::Leather));
+    // The four real, thick sampled straps have 5,760 vertices in this fixed mesh.
+    if(!Section||Section->ProcVertexBuffer.Num()!=5760)return false;
+    for(const auto& Vertex:Section->ProcVertexBuffer){if(Vertex.Position.ContainsNaN())return false;Out.Add(Vertex.Position);}
+    return true;
+}
 bool UKestrelPractice::ProbeWornMount(FTransform& Out) const
 {
     if(!bArmed||bPilotOverride||!HarnessMesh||!Walker.IsValid())return false;
@@ -262,7 +279,7 @@ void UKestrelPractice::ReleaseFlightMovement()
 void UKestrelPractice::Fold(float Dt)
 {
     ReleaseFlightMovement();
-    LastLift=0;SurfaceControl.Reset();BankResponse.Reset();VisualLoad.BankInput=0.;
+    LastLift=0;SurfaceControl.Reset();BankResponse.Reset();HoldInput.Reset();VisualLoad.BankInput=0.;
     VisualLoad.FlapRadians*=FMath::Exp(-8.*FMath::Max(0.f,Dt));
     if(bArmed)ShowWing(Dt);
 }
@@ -325,12 +342,22 @@ void UKestrelPractice::TickComponent(float Dt,ELevelTick Tick,FActorComponentTic
     Super::TickComponent(Dt,Tick,Function);
     if(!Ready()){LaunchIntent.Cancel();if(bArmed){State.Equipment.Mode=Kestrel::Phase::Folded;State.Equipment.Open=0;Fold(Dt);}return;}
     auto* PC=Cast<AHorizonController>(Walker->GetController());
-    if(Dt<=0||Dt>.25f){if(State.Equipment.Mode!=Kestrel::Phase::Folded)UE_LOG(LogTemp,Display,TEXT("KESTREL_FOLD unsafe frame delta=%.3f"),Dt);LaunchIntent.Cancel();State.Equipment.Mode=Kestrel::Phase::Folded;State.Equipment.Open=0;Fold(Dt);return;}
+    if(Dt<=0||Dt>.25f){if(LaunchIntent.Armed())UE_LOG(LogTemp,Display,TEXT("KESTREL_LAUNCH cancelled unsafe dt=%.3f"),Dt);if(State.Equipment.Mode!=Kestrel::Phase::Folded)UE_LOG(LogTemp,Display,TEXT("KESTREL_FOLD unsafe frame delta=%.3f"),Dt);LaunchIntent.Cancel();State.Equipment.Mode=Kestrel::Phase::Folded;State.Equipment.Open=0;Fold(Dt);return;}
     FVector GroundNormal=FVector::UpVector;const auto Sample=Island->SampleContact(Walker->GetActorLocation(),&GroundNormal);
     const bool Air=Movement->IsFalling();
     if(LaunchIntent.Armed()&&State.Equipment.Mode==Kestrel::Phase::Folded){
         if(Air){const auto Speed=Movement->Velocity;const double Heading=Speed.Size2D()>100.?Speed.Rotation().Yaw:Walker->GetActorRotation().Yaw;State.Wing={Kestrel::Wrap(FMath::DegreesToRadians(Heading)),0,0};}
-        if(LaunchIntent.Advance(Dt,Air,Sample.bValid&&!PC->GrappleInHand(),!Air||ClearWing()))ToggleWing();
+        const bool WasWaiting=LaunchIntent.WaitingForClearance();
+        const bool Allowed=Sample.bValid&&!PC->GrappleInHand();
+        const bool Clear=!Air||ClearWing();
+        if(LaunchIntent.Advance(Dt,Air,Allowed,Clear)){
+            UE_LOG(LogTemp,Display,TEXT("KESTREL_LAUNCH clear waited=%d speed_cm_s=%.1f dt=%.3f"),int(WasWaiting),Movement->Velocity.Size2D(),Dt);
+            ToggleWing();
+        }else if(!WasWaiting&&LaunchIntent.WaitingForClearance()){
+            UE_LOG(LogTemp,Display,TEXT("KESTREL_LAUNCH awaiting clearance speed_cm_s=%.1f dt=%.3f"),Movement->Velocity.Size2D(),Dt);
+        }else if(!LaunchIntent.Armed()){
+            UE_LOG(LogTemp,Display,TEXT("KESTREL_LAUNCH cancelled air=%d allowed=%d clear=%d waited=%d dt=%.3f"),int(Air),int(Allowed),int(Clear),int(WasWaiting),Dt);
+        }
     }
     const bool Active=State.Equipment.Mode!=Kestrel::Phase::Folded;
     const Kestrel::Access Facts{true,true,Air,!Active||ClearWing(),true,PC->GrappleInHand()};
@@ -351,13 +378,15 @@ void UKestrelPractice::TickComponent(float Dt,ELevelTick Tick,FActorComponentTic
     const auto View=PC->GetControlRotation().GetNormalized();
     const auto Input=Kestrel::FlightControls(Pref&&Pref->GliderMouseSteering,Key(EKeys::S)-Key(EKeys::W),Key(EKeys::D)-Key(EKeys::A),FMath::DegreesToRadians(View.Pitch),FMath::DegreesToRadians(View.Yaw),State.Wing.Yaw);
     const bool Folding=State.Equipment.Mode==Kestrel::Phase::Folding;
-    const double Bank=BankResponse.Step(Folding?0.:Input.Bank,Dt);
-    const double Trim=SurfaceControl.Step(Folding?0.:Input.Pitch,LastHeightM,Speed,LastClosingMs,Dt,State.Equipment.Mode==Kestrel::Phase::Loaded,&Rig,1.2,Bank);
+    const int Strength=Pref?Pref->GliderSmoothing:65;
+    const auto Hold=HoldInput.Resolve(Pref&&Pref->GliderMouseSteering,Pref&&Pref->GliderAutoCenter,Folding,Input);
+    const double Bank=BankResponse.Step(Folding?0.:Input.Bank,Dt,Strength,Hold.Bank,State.Wing.Bank);
+    const double Trim=SurfaceControl.Step(Folding?0.:Input.Pitch,LastHeightM,Speed,LastClosingMs,Dt,State.Equipment.Mode==Kestrel::Phase::Loaded,&Rig,1.2,Bank,Strength,Hold.Pitch);
     VisualLoad.FlapRadians=SurfaceControl.Deflection();
     VisualLoad.BankInput=Bank;
     Kestrel::FrameInput F{State.Equipment.World,State.Equipment.RigId,State.Equipment.RigRevision,++Frame,1,
         State.NextSeconds,Dt,{V.X,V.Y,V.Z},{Sample.Wind.X,Sample.Wind.Y,0.},1.2,Facts,
-        {Trim,Bank,1,SurfaceControl.ExtraDrag(),Kestrel::LaunchYawFollow(FlightAge)}};
+        {Trim,Bank,1,SurfaceControl.ExtraDrag(),Kestrel::LaunchYawFollow(FlightAge),Hold.Pitch,true}};
     FlightAge+=Dt;
     const auto Proposal=Kestrel::ProposeMovement(Rig,State,F);
     if(!Proposal.Valid||!ClearWing(&Proposal.Next.Wing)){

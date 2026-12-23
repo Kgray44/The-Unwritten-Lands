@@ -14,13 +14,41 @@ int main(int argc,char**argv){
     double Area=0;for(std::size_t s=0;s<2;++s){Area+=std::abs(Open.Leading[s][0].y)*(Open.Leading[s][0]-Open.Trailing[s][0]).Length();for(std::size_t i=0;i<3;++i){const auto chord0=(Open.Leading[s][i]-Open.Trailing[s][i]).Length(),chord1=(Open.Leading[s][i+1]-Open.Trailing[s][i+1]).Length();Area+=(chord0+chord1)*.5*std::abs(Open.Leading[s][i+1].y-Open.Leading[s][i].y);}}
     Check(std::abs(Area/10000.-R.AreaM2)<1.e-6,"wing planform matches flight area");
     const auto FoldedSupports=Supports(Closed),LoadedSupports=Supports(Open);
-    for(std::size_t I=0;I<4;++I){
-        Check((LoadedSupports[I].Tip-LoadedSupports[I].Base).Length()>(FoldedSupports[I].Tip-FoldedSupports[I].Base).Length()+20.,"telescoping supports extend mechanically");
-        const auto Side=I/2;const bool Aft=I%2!=0;
-        Check((LoadedSupports[I].Tip-(SupportCollar(Open)+Skin(Open,Side,0,Aft?.38:.52,Aft?FlapHinge:0.))).Length()<1.e-8,"each load stay attaches to actual wing geometry");
+    Check(LoadedSupports.size()==3,"exactly three supporting mechanisms");
+    for(std::size_t I=0;I<3;++I){
+        const auto& S=LoadedSupports[I];const auto& F=FoldedSupports[I];
+        Check((S.Tip-S.Base).Length()>(F.Tip-F.Base).Length()+20.,"jointed support unfolds mechanically");
+        const Vec Target=I<2?SupportCollar(Open)+Skin(Open,I,0,.52,0.):SupportCollar(Open)+SpineHinge(Open);
+        Check((S.Tip-Target).Length()<1.e-8,"three load stays attach to actual wing geometry");
+        for(const auto& P:{F,S}) {
+            Check(std::abs((P.Knee1-P.Base).Length()-P.LinkLength)<1.e-7,"first rigid link");
+            Check(std::abs((P.Knee2-P.Knee1).Length()-P.LinkLength)<1.e-7,"middle rigid link");
+            Check(std::abs((P.Tip-P.Knee2).Length()-P.LinkLength)<1.e-7,"last rigid link");
+        }
+        Check(std::abs(S.LinkLength-F.LinkLength)<1.e-8,"link lengths do not telescope");
+        Check((F.Knee1-F.Base).Cross(F.Knee2-F.Knee1).Length()>10.,"closed mechanism has a real articulated bend");
     }
-    Check(std::abs(LoadedSupports[0].Tip.y)>30&&LoadedSupports[1].Tip.x<LoadedSupports[0].Tip.x-30,"supports spread outward and aft");
+    Check(LoadedSupports[0].Tip.y<-30&&LoadedSupports[1].Tip.y>30&&std::abs(LoadedSupports[2].Tip.y)<1.e-8&&LoadedSupports[2].Tip.x<LoadedSupports[0].Tip.x-30,"left right and back center support positions");
+    for(int F=0;F<=100;++F){
+        const auto P=Pose(R,F/100.,{550,2.2,.8,F*.03,.45,.7});
+        const auto A=Supports(P);
+        for(std::size_t I=0;I<3;++I){
+            const auto& S=A[I];const auto L=LoadedSupports[I].LinkLength;
+            Check(S.Knee1.Finite(1000)&&S.Knee2.Finite(1000),"finite hinge path");
+            Check(std::abs((S.Knee1-S.Base).Length()-L)<1.e-7&&std::abs((S.Knee2-S.Knee1).Length()-L)<1.e-7&&std::abs((S.Tip-S.Knee2).Length()-L)<1.e-7,"unchanging rigid links through articulation and gust");
+            Check((S.Tip-(I<2?SupportCollar(P)+Skin(P,I,0,.52,0.):SupportCollar(P)+SpineHinge(P))).Length()<1.e-8,"exact joint connection through motion");
+        }
+    }
     auto Fit=HarnessBody{};auto Bent=Fit;Bent.Leg[0][2].z+=9.;
+    Check(Fit.Shoulder[0].size()>=8&&Fit.Leg[0].size()>=9,"straps wrap around side of torso and thighs instead of cutting directly through");
+    for(std::size_t I=0;I<2;++I){
+        const auto Shoulder=RibbonSamples(Fit.Shoulder[I],Fit.ShoulderOut[I]);
+        const auto Leg=RibbonSamples(Fit.Leg[I],Fit.LegOut[I]);
+        Check(Shoulder.size()>Fit.Shoulder[I].size()&&Leg.size()>Fit.Leg[I].size(),"rounded continuous strap sampling");
+        for(const auto& S:Shoulder){Check(S.Center.Finite(1000)&&S.Side.Finite(2)&&S.Normal.Finite(2),"valid shoulder surface frame");Check(std::abs(S.Side.Length()-1)<1.e-7&&std::abs(S.Side.Dot(S.Normal))<1.e-7,"consistent shoulder width without twisting");}
+        for(const auto& S:Leg){Check(S.Center.Finite(1000)&&S.Side.Finite(2)&&S.Normal.Finite(2),"valid thigh surface frame");Check(std::abs(S.Side.Length()-1)<1.e-7&&std::abs(S.Side.Dot(S.Normal))<1.e-7,"consistent thigh width without twisting");}
+        Check((Shoulder.front().Center-Fit.Shoulder[I].front()).Length()<1.e-8&&(Shoulder.back().Center-Fit.Shoulder[I].back()).Length()<1.e-8,"exact attachment ends");
+    }
     const auto Fitted=Harness(Open,Fit),BentMesh=Harness(Open,Bent);
     Check(Fitted[std::size_t(Surface::Leather)].Vertices.size()==BentMesh[std::size_t(Surface::Leather)].Vertices.size(),"deforming shoulder and leg straps retain topology");
     Check(Fitted[std::size_t(Surface::Leather)].Vertices[0].P.Finite(1000),"webbing geometry finite");

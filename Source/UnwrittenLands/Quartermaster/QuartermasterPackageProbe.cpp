@@ -15,7 +15,8 @@ namespace {
 struct FBankPackageProbe
 {
     TWeakObjectPtr<AHorizonController> PC;TWeakObjectPtr<AWayfinderHUD> HUD;TWeakObjectPtr<AQuartermasterPracticeBank> Bank;
-    FString Root,Signal;double Start=FPlatformTime::Seconds(),StepAt=0;int Stage=0,Try=0;bool Resume=false;
+    FString Root,Signal;double Start=FPlatformTime::Seconds(),StepAt=0;int Stage=0,Try=0;bool Resume=false,OlderVerified=false;
+    const int64 ReceiptTick=FDateTime(2026,12,22,12,0,0).GetTicks();
     bool End(bool Pass,const TCHAR* Reason){if(Bank.IsValid())Bank->Destroy();UE_LOG(LogTemp,Display,TEXT("QUARTERMASTER_NATIVE_PROBE %s %s"),Pass?TEXT("PASS"):TEXT("FAIL"),Reason);FPlatformMisc::RequestExitWithStatus(false,Pass?0:1);return false;}
     bool Tick(float){
         TArray<FString> Leases;IFileManager::Get().FindFiles(Leases,*(Root/TEXT("lease-*")),true,false);
@@ -25,7 +26,20 @@ struct FBankPackageProbe
         if(!Bank.IsValid()){
             AIsland* Island=nullptr;for(TActorIterator<AIsland> It(C->GetWorld());It;++It)if(It->Ready){Island=*It;break;}if(!Island||Now-Start<2||!C->GetCharacterMovement()->IsMovingOnGround())return true;
             HUD->CloseFieldMenu();if(Try>=8)return End(false,TEXT("no clear level dry placement"));
-            C->SetActorRotation(FRotator(0,Try++*45.,0));Bank=AQuartermasterPracticeBank::Create(*C,*Island,Resume);
+            C->SetActorRotation(FRotator(0,Try++*45.,0));
+            if(Resume){
+                uint64 InvalidRevision=999;
+                if(AQuartermasterPracticeBank::PreviewPracticeReceipt(TEXT("../missing.delivery"),InvalidRevision)||InvalidRevision!=999)return End(false,TEXT("invalid receipt preview"));
+                if(!HUD->ProbeResumeDeliveryReceipt(!OlderVerified))return true;
+                Bank=AQuartermasterPracticeBank::Find(*C);
+                if(!Bank.IsValid())return End(false,TEXT("selected receipt not restored"));
+                if(!OlderVerified){
+                    if(Bank->ProbeRevision()!=3||Bank->ProbeComplete()||!Bank->ProbeReceiptOrder(ReceiptTick,{3,5,5}))return End(false,TEXT("older selected custody differs"));
+                    OlderVerified=true;Bank->Destroy();Bank.Reset();
+                    UE_LOG(LogTemp,Display,TEXT("QUARTERMASTER_RECEIPT_SELECTION PASS Developer journal restored revision3, preserved all three immutable receipts"));
+                    return true;
+                }
+            }else Bank=AQuartermasterPracticeBank::Create(*C,*Island,false);
             if(Bank.IsValid()){Stage=0;StepAt=Now;UE_LOG(LogTemp,Display,TEXT("QUARTERMASTER_NATIVE_PROBE fixture placed"));}return true;
         }
         using Quartermaster::DeliveryTarget;
@@ -46,7 +60,9 @@ struct FBankPackageProbe
         if(Stage==int32(UE_ARRAY_COUNT(Steps))){
             if(!Bank->ProbeComplete()||Bank->ProbeRevision()!=5)return End(false,TEXT("custody mismatch"));
             if(Now-StepAt<.5)return true;
-            if(!Bank->SavePractice())return End(false,TEXT("practice receipt was not saved"));
+            if(!Bank->ProbeSavePracticeAt(ReceiptTick)||!Bank->ProbeSavePracticeAt(ReceiptTick-1000)||
+               !Bank->ProbeReceiptOrder(ReceiptTick,{3,5,5}))return End(false,TEXT("same-tick or rollback receipt order failed"));
+            UE_LOG(LogTemp,Display,TEXT("QUARTERMASTER_RECEIPT_ORDER PASS three immutable real receipts with revisions 3,5,5 ordered even at equal and backward UTC"));
             return End(true,TEXT("five focused physical actions; crate bench, rail, coil and drawer custody; immutable receipt saved"));
         }
         if(Stage>int32(UE_ARRAY_COUNT(Steps))||Now-StepAt>6.){
@@ -61,7 +77,7 @@ struct FBankPackageProbe
             }
         }
         if(Now-StepAt>.35&&Bank->ProbeFocus()==Steps[Stage]&&Bank->ProbeGuideVisible()&&Bank->Interact(*C)&&Bank->ProbeRevision()==uint64(Stage+1)){
-            ++Stage;StepAt=Now;UE_LOG(LogTemp,Display,TEXT("QUARTERMASTER_NATIVE_PROBE step=%d"),Stage);
+            ++Stage;StepAt=Now;if(Stage==3&&!Bank->ProbeSavePracticeAt(ReceiptTick))return End(false,TEXT("earlier immutable receipt not saved"));UE_LOG(LogTemp,Display,TEXT("QUARTERMASTER_NATIVE_PROBE step=%d"),Stage);
             if(Stage==int32(UE_ARRAY_COUNT(Steps))){const FString Shot=FPaths::ProjectSavedDir()/TEXT("QuartermasterNativeBank.png");if(!IFileManager::Get().FileExists(*Shot)&&!FScreenshotRequest::IsScreenshotRequested())FScreenshotRequest::RequestScreenshot(Shot,false,false,false);}
         }
         return true;

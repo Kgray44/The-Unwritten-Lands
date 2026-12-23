@@ -10,7 +10,12 @@ int main(){
     L.Toggle();Check(!L.Armed(),"second press cancels");
     L.Toggle();Check(L.Advance(.1,true,true,true)&&!L.Armed(),"next clear airborne step deploys once");
     Check(!L.Advance(.1,true,true,true),"no duplicate deploy");
-    L.Toggle();Check(!L.Advance(.1,true,true,false)&&!L.Armed(),"blocked air cancels");
+    L.Toggle();Check(!L.Advance(.1,true,true,false)&&L.Armed(),"first airborne clearance sample defers deployment");
+    Check(L.Advance(.1,true,true,true)&&!L.Armed(),"deploy on first clear airborne frame within grace");
+    L.Toggle();for(int I=0;I<6;++I)Check(!L.Advance(.1,true,true,false),"blocked air never deploys");Check(!L.Armed(),"blocked air expires bounded grace");
+    Check(!L.Advance(.1,true,true,true),"expired arm cannot deploy later");
+    L.Toggle();L.Advance(.1,true,true,false);Check(!L.Advance(.1,false,true,true)&&!L.Armed(),"landing cancels deferred arm");
+    L.Toggle();L.Advance(.1,true,true,false);Check(!L.Advance(.3,true,true,true)&&!L.Armed(),"unsafe delta cancels deferred arm");
     L.Toggle();Check(!L.Advance(.1,false,false,true)&&!L.Armed(),"lost authority cancels");
     L.Toggle();for(int I=0;I<81;++I)L.Advance(.1,false,true,true);Check(!L.Armed(),"arm expires");
     Rig R=StockRig();R.OpenSeconds=.45;R.FoldSeconds=1.35;Check(ValidRig(R),"separate timings valid");

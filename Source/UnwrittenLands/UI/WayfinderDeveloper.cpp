@@ -2,6 +2,7 @@
 #include "../RunningBuild.h"
 #include "../Kestrel/KestrelPractice.h"
 #include "../Quartermaster/QuartermasterPracticeBank.h"
+#include "../Quartermaster/PracticeResume.h"
 #include "GameFramework/Character.h"
 #include "Engine/World.h"
 #include "UObject/UnrealType.h"
@@ -71,7 +72,7 @@ void SWayfinderMenu::Developer()
             }, TEXT("Showcase"));
         if (Authority && Island->GetNetMode() == NM_Standalone)
         {
-            Add(TEXT("Material history workshop"), [this]{ Feedback.Reset(); Show(EFieldPage::MaterialPractice); },TEXT("Solo trial"));
+            Add(TEXT("Material history workshop"), [this]{ Feedback.Reset(); MaterialHistoryReturn=EFieldPage::Developer; Show(EFieldPage::MaterialPractice); },TEXT("Solo trial"));
             Rows.Last().Hint=TEXT("Inspect individual material history and craft a basket using the actual Artisan and Quartermaster systems.");
             Add(TEXT("Quartermaster delivery bank"),[this]{
                 auto* Walker=Session->PC.IsValid()?Session->PC->GetCharacter():nullptr;auto* Land=Session->Island();if(!Walker||!Land)return;
@@ -84,12 +85,59 @@ void SWayfinderMenu::Developer()
                 if(auto* Bank=AQuartermasterPracticeBank::Find(*Walker)){
                     const TWeakObjectPtr<AQuartermasterPracticeBank> Current=Bank;
                     Add(TEXT("Save delivery practice"),[this,Current]{Reopen(Current.IsValid()&&Current->SavePractice()?TEXT("Delivery practice saved with exact custody and receipts."):TEXT("Could not save a valid practice record; previous receipts retained."));},TEXT("Separate journal"));
-                }else if(AQuartermasterPracticeBank::HasPracticeReceipt()){
-                    Add(TEXT("Resume saved delivery practice"),[this]{
-                        auto* Player=Session->PC.IsValid()?Session->PC->GetCharacter():nullptr;auto* Land=Session->Island();
-                        if(Player&&Land&&AQuartermasterPracticeBank::Create(*Player,*Land,true)){Session->HUD->CloseFieldMenu();return;}
-                        Reopen(TEXT("Saved receipt invalid or no clear dry placement. Earlier records are retained."));
-                    },TEXT("Restore exact custody"));
+                }else{
+                    const auto DeliveryNames=AQuartermasterPracticeBank::PracticeReceiptNames();
+                    if(!DeliveryNames.IsEmpty()||!DeliveryReceiptSelection.IsEmpty()){
+                        if(DeliveryReceiptSelection.IsEmpty())DeliveryReceiptSelection=DeliveryNames[0];
+                        const int32 Index=DeliveryNames.IndexOfByPredicate([this](const FString& Name){return Name.Equals(DeliveryReceiptSelection,ESearchCase::CaseSensitive);});
+                        uint64 Revision=0;Quartermaster::State Saved;
+                        const bool Valid=Index!=INDEX_NONE&&AQuartermasterPracticeBank::PreviewPracticeReceipt(DeliveryReceiptSelection,Revision,&Saved);
+                        FString Value=TEXT("Selected receipt missing");
+                        if(Index!=INDEX_NONE){
+                            const int64 Tick=FCString::Atoi64(*DeliveryReceiptSelection.Left(19));
+                            const FString When=Tick>=0&&Tick<=FDateTime::MaxValue().GetTicks()?FDateTime(Tick).ToString():TEXT("Unknown date");
+                            Value=FString::Printf(TEXT("%d/%d | %s | %s"),Index+1,DeliveryNames.Num(),Valid?*FString::Printf(TEXT("Revision %llu"),Revision):TEXT("Invalid receipt"),*When);
+                        }
+                        Choice(TEXT("Delivery practice journal"),[this](int32 D){
+                            const auto Current=AQuartermasterPracticeBank::PracticeReceiptNames();
+                            if(!Current.IsEmpty())DeliveryReceiptSelection=Cycle(Current,DeliveryReceiptSelection,D);
+                            DeliveryHistoryPage=0;
+                            Show(Page,Focus);
+                        },Value);
+                        Rows.Last().Hint=TEXT("Newest first. Choose an immutable receipt; preview its exact custody revision before restoring.");
+                        if(Valid){
+                            using Quartermaster::Support;using Quartermaster::Operation;
+                            const auto SupportName=[](Support S)->const TCHAR*{
+                                switch(S){case Support::Pad:return TEXT("pad");case Support::Hands:return TEXT("hands");case Support::Bench:return TEXT("bench");case Support::Crate:return TEXT("crate");case Support::Drawer:return TEXT("drawer");case Support::Belt:return TEXT("belt");case Support::Rail:return TEXT("rail");}
+                                return TEXT("unknown");
+                            };
+                            const auto ActionName=[](Operation A)->const TCHAR*{
+                                switch(A){case Operation::PickUp:return TEXT("Pick up crate");case Operation::Deliver:return TEXT("Set crate on bench");case Operation::BuildRail:return TEXT("Build peg rail");case Operation::HangLine:return TEXT("Hang coil");case Operation::PutAway:return TEXT("Stow fitting");case Operation::TakeLine:return TEXT("Reclaim coil");}
+                                return TEXT("unknown");
+                            };
+                            const auto Custody=Quartermaster::DeliveryDisplay(Saved);
+                            Add(TEXT("Saved custody"),nullptr,FString::Printf(TEXT("Crate: %s | Coil: %s | Fitting: %s"),SupportName(Custody.Crate),SupportName(Custody.Line),SupportName(Custody.Spare)));
+                            Add(TEXT("Saved assembly"),nullptr,FString::Printf(TEXT("Rail: %s | Crate: %s | Contents: %d"),Custody.RailInstalled?TEXT("installed"):TEXT("unbuilt"),Custody.Sealed?TEXT("sealed"):TEXT("open"),Custody.CrateContents));
+                            const auto History=Quartermaster::PracticeReceiptTimeline(Saved);
+                            if(History.Valid){
+                                Add(TEXT("Retained accepted events"),nullptr,FString::Printf(TEXT("%d | %llu earlier omitted"),int32(History.Count),History.Omitted));
+                                const int32 Pages=FMath::Max(1,(int32(History.Count)+4)/5);
+                                DeliveryHistoryPage=FMath::Clamp(DeliveryHistoryPage,0,Pages-1);
+                                if(Pages>1)Choice(TEXT("Delivery history page"),[this,Pages](int32 D){DeliveryHistoryPage=(DeliveryHistoryPage+D+Pages)%Pages;Show(Page,Focus);},FString::Printf(TEXT("%d/%d"),DeliveryHistoryPage+1,Pages));
+                                for(int32 J=DeliveryHistoryPage*5;J<FMath::Min(int32(History.Count),(DeliveryHistoryPage+1)*5);++J){
+                                    const auto& Event=History.Events[J];
+                                    Add(FString::Printf(TEXT("Saved event %llu"),Event.Expected+1),nullptr,FString::Printf(TEXT("%s | Command #%llu"),ActionName(Event.Action),Event.Id));
+                                }
+                            }
+                        }
+                        TFunction<void()> ResumeAction;
+                        if(Valid)ResumeAction=[this,Selected=DeliveryReceiptSelection]{
+                            auto* Player=Session->PC.IsValid()?Session->PC->GetCharacter():nullptr;auto* Land=Session->Island();
+                            if(Player&&Land&&AQuartermasterPracticeBank::Create(*Player,*Land,true,Selected)){Session->HUD->CloseFieldMenu();return;}
+                            Reopen(TEXT("Selected receipt invalid or no clear dry placement. No other receipt was substituted."));
+                        };
+                        Add(TEXT("Resume saved delivery practice"),MoveTemp(ResumeAction),Valid?TEXT("Restore selected custody"):TEXT("Unavailable"));
+                    }
                 }
             }
             Add(TEXT("World tuning"), [this]{ TuningGroup=-1; Show(EFieldPage::Tuning); }, TEXT("Solo session"));

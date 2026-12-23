@@ -20,6 +20,9 @@
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "UnrealClient.h"
+#include "Async/Async.h"
+#include "ImageUtils.h"
+#include "Misc/FileHelper.h"
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -36,12 +39,13 @@ struct FPracticeFlightProbe
     double LowJumpPeak=0,LowJumpOpen=0,LowJumpLandingAt=0;
     FString Dir,Root,Signal;
     bool Cruise=false,CruiseWing=false,CruiseAir=false,FlareProbe=false,FlareRequested=false,FlareSeen=false,BankProbe=false;
-    int BankPhase=0;double BankStart=0,InitialBankYaw=0,MaxYawChange=0,MaxHeadingError=0,MaxNormalError=0,MaxAnchorGap=0;
+    int BankPhase=0;bool CenterChecked=false,HandlingMenuDone=false;double ReleaseBank=0.;double BankStart=0,InitialBankYaw=0,MaxYawChange=0,MaxHeadingError=0,MaxNormalError=0,MaxAnchorGap=0;
     double RightBank=0,LeftBank=0,ProbeWarmAt=0,DeckWarmAt=0,LeftStartYaw=0,RightYawChange=0,LeftYawChange=0;
     bool Wearable=false,WearSample=false,MouseProbe=false,Natural=false;
-    double WearStart=0,WearMotion=0,WearSpeed=0,WalkMotion=0,RunMotion=0,CameraMotion=0,WinchMotion=0;
+    double WearStart=0,WearMotion=0,WearSpeed=0,WalkMotion=0,RunMotion=0,CameraMotion=0,WinchMotion=0,CrouchReadyAt=0.;
     FVector WearReference{},WearOrigin{};
     FTransform WearReferenceMount=FTransform::Identity;
+    TArray<FVector> WearStrapReference;double WearStrapMotion=0.,WalkStrapMotion=0.,RunStrapMotion=0.,CrouchStrapMotion=0.,CrouchMountMotion=0.;
     bool AltitudeGroundSeen=false,AltitudeAirSeen=false;
     bool CheckAltitude(ACharacter* C,bool Air){
         double Displayed=0.;
@@ -54,24 +58,45 @@ struct FPracticeFlightProbe
         if(!Seen)UE_LOG(LogTemp,Display,TEXT("WAYFINDER_ALTITUDE PASS air=%d rendered_m=%.2f expected_m=%.2f"),Air,Displayed,Expected);
         Seen=true;return true;
     }
-    void BeginWear(ACharacter& C,int Next){Stage=Next;WearStart=C.GetWorld()->GetTimeSeconds();WearSample=false;WearMotion=WearSpeed=0.;WearOrigin=C.GetActorLocation();}
+    void BeginWear(ACharacter& C,int Next){Stage=Next;WearStart=C.GetWorld()->GetTimeSeconds();WearSample=false;WearMotion=WearSpeed=WearStrapMotion=0.;WearStrapReference.Reset();WearOrigin=C.GetActorLocation();}
     bool TickWear(ACharacter* C){
         const double T=C->GetWorld()->GetTimeSeconds(),Elapsed=T-WearStart;
         auto* Camera=C->FindComponentByClass<UFieldCamera>();
         const auto W=PC->BoundKey(EKeys::W),Sprint=PC->BoundKey(EKeys::LeftShift);
         const auto Capture=[](const TCHAR* Name){if(!FScreenshotRequest::IsScreenshotRequested())FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/Name,false,false,false);};
-        if(Stage==30||Stage==31){
+        if(Stage==30||Stage==31||Stage==39){
             FTransform Mount,Expected;if(!Practice->ProbeWornMount(Mount)||!BodyMount::Delta(*C,TEXT("spine_03"),Expected))return End(false,TEXT("missing fitted glider torso"));
             if(FVector::Dist(Mount.GetLocation(),Expected.GetLocation())>15.)return End(false,TEXT("glider detached from moving spine"));
             if(!WearSample){WearReferenceMount=Mount;WearSample=true;}
             WearMotion=FMath::Max(WearMotion,FVector::Dist(Mount.GetLocation(),WearReferenceMount.GetLocation())+FMath::RadiansToDegrees(Mount.GetRotation().AngularDistance(WearReferenceMount.GetRotation()))*.5);
             WearSpeed=FMath::Max(WearSpeed,C->GetVelocity().Size2D());
+            TArray<FVector> Strap;
+            if(!Practice->ProbeStrapVertices(Strap))return End(false,TEXT("missing actual four-strap mesh"));
+            if(WearStrapReference.IsEmpty())WearStrapReference=Strap;
+            if(Strap.Num()!=WearStrapReference.Num())return End(false,TEXT("strap topology changed in motion"));
+            for(int32 I=0;I<Strap.Num();++I)WearStrapMotion=FMath::Max(WearStrapMotion,FVector::Dist(Strap[I],WearStrapReference[I]));
             if(Elapsed<1.35)return true;
-            if(WearMotion<.5||WearSpeed<(Stage==30?120.:400.)||FVector::Dist(C->GetActorLocation(),WearOrigin)<50.)return End(false,TEXT("real walk/run did not animate worn glider"));
-            if(Stage==30){WalkMotion=WearMotion;Capture(TEXT("KestrelWearableWalk.png"));PressThroughViewport(Sprint,false);BeginWear(*C,31);return true;}
-            RunMotion=WearMotion;Capture(TEXT("KestrelWearableRun.png"));ReleaseKey(W);ReleaseKey(Sprint);BeginWear(*C,32);return true;
+            UE_LOG(LogTemp,Display,TEXT("KESTREL_WEARABLE_STAGE stage=%d strap_cm=%.3f mount=%.3f speed=%.2f distance=%.2f crouched=%d"),Stage,WearStrapMotion,WearMotion,WearSpeed,FVector::Dist(C->GetActorLocation(),WearOrigin),int(C->bIsCrouched));
+            if(WearStrapMotion<.35||WearStrapMotion>80.)return End(false,TEXT("strap mesh rigid or unstable against animated body"));
+            if(WearMotion<.5||WearSpeed<(Stage==30?120.:Stage==31?400.:65.)||FVector::Dist(C->GetActorLocation(),WearOrigin)<50.)return End(false,TEXT("real walk/run did not animate worn glider"));
+            if(Stage==30){WalkMotion=WearMotion;WalkStrapMotion=WearStrapMotion;Capture(TEXT("KestrelWearableWalk.png"));PressThroughViewport(Sprint,false);BeginWear(*C,31);return true;}
+            if(Stage==31){RunMotion=WearMotion;RunStrapMotion=WearStrapMotion;Capture(TEXT("KestrelWearableRun.png"));ReleaseKey(W);ReleaseKey(Sprint);CrouchReadyAt=0.;BeginWear(*C,38);return true;}
+            if(!C->bIsCrouched)return End(false,TEXT("crouched walk stood up unexpectedly"));
+            CrouchMountMotion=WearMotion;CrouchStrapMotion=WearStrapMotion;Capture(TEXT("KestrelWearableCrouch.png"));ReleaseKey(W);PressThroughViewport(PC->BoundKey(EKeys::C));BeginWear(*C,32);return true;
+        }
+        if(Stage==38){
+            if(Elapsed<.35)return true;
+            if(!WearSample){PressThroughViewport(PC->BoundKey(EKeys::C));WearSample=true;}
+            if(!C->bIsCrouched){if(Elapsed>3.)return End(false,TEXT("ordinary viewport crouch refused"));return true;}
+            if(CrouchReadyAt==0.)CrouchReadyAt=T;
+            // The authored stance takes 220 ms to settle. Measure the gait
+            // after the actual crouch pose has been reached, not during it.
+            if(T-CrouchReadyAt<.4)return true;
+            Capture(TEXT("KestrelWearableCrouchReady.png"));
+            PressThroughViewport(W,false);BeginWear(*C,39);return true;
         }
         if(Stage==32){
+            if(C->bIsCrouched){if(Elapsed>3.)return End(false,TEXT("ordinary viewport stand refused"));return true;}
             if(Elapsed<.35)return true;
             if(!PressThroughViewport(PC->BoundKey(EKeys::F3))||Practice->Armed())return End(false,TEXT("wearable stow on ground"));
             PressThroughViewport(PC->BoundKey(EKeys::B));BeginWear(*C,33);return true;
@@ -104,7 +129,7 @@ struct FPracticeFlightProbe
         if(Stage==37&&Elapsed>.35){
             if(!AltitudeGroundSeen)return End(false,TEXT("altitude did not render during ordinary walk with glider stowed"));
             PressThroughViewport(PC->BoundKey(EKeys::Six));
-            UE_LOG(LogTemp,Display,TEXT("KESTREL_WEARABLE PASS ground walk mount motion=%.3f run=%.3f camera_grip_cm=%.3f winch_grip_cm=%.3f"),WalkMotion,RunMotion,CameraMotion,WinchMotion);
+            UE_LOG(LogTemp,Display,TEXT("KESTREL_WEARABLE PASS ground walk mount motion=%.3f run=%.3f camera_grip_cm=%.3f winch_grip_cm=%.3f strap_walk_cm=%.3f strap_run_cm=%.3f crouch_mount_cm=%.3f crouch_strap_cm=%.3f"),WalkMotion,RunMotion,CameraMotion,WinchMotion,WalkStrapMotion,RunStrapMotion,CrouchMountMotion,CrouchStrapMotion);
             return End(true,TEXT("actual normal equipment walk/run and both body-following tools"));
         }
         return true;
@@ -132,8 +157,44 @@ struct FPracticeFlightProbe
     TWeakObjectPtr<AIsland> CourseIsland;
     float NormalAirControl=0,NormalFallBrake=0,NormalFallFriction=0;
     double CruiseStart=0,AirStart=0,CruiseLast=0,StableSeconds=0,LoadedSeconds=0,BaseRange=0,BaseTime=0,BaseLaunchSpeed=0,FlightLaunchSpeed=0;
-    double CourseMaxPitch=0,CourseMaxLift=0,CourseLastLog=0,LastCruiseShot=0;
+    double CourseMaxPitch=0,CourseMaxLift=0,CourseLastLog=0,LastCruiseShot=0,MaxGroundYawError=0.;int GroundYawSamples=0;
     int CruiseShots=0;
+    bool CruiseWarmCaptureRequested=false,CruiseWarmCaptureDone=false;double CruiseWarmCaptureAt=0.;
+    FDelegateHandle CruiseCaptureHandle;
+    TFuture<bool> CruiseCaptureWrite;
+    bool CruiseCaptureFailed=false,CruiseCaptureReceived=false;
+    bool CaptureIdle(){
+        if(CruiseCaptureReceived&&CruiseCaptureHandle.IsValid()){UGameViewportClient::OnScreenshotCaptured().Remove(CruiseCaptureHandle);CruiseCaptureHandle.Reset();CruiseCaptureReceived=false;}
+        if(CruiseCaptureWrite.IsValid()&&CruiseCaptureWrite.IsReady()){
+            if(!CruiseCaptureWrite.Get())CruiseCaptureFailed=true;
+            CruiseCaptureWrite=TFuture<bool>();
+        }
+        return !CruiseCaptureHandle.IsValid()&&!CruiseCaptureWrite.IsValid()&&!FScreenshotRequest::IsScreenshotRequested();
+    }
+    // Only this private probe intercepts a screenshot it requests. Preserve
+    // the actual rendered pixels; move PNG compression/disk I/O off the game
+    // thread, and require every asynchronous write to finish before PASS.
+    bool RequestCruiseCapture(const FString& Path){
+        if(!CaptureIdle()||CruiseCaptureFailed)return false;
+        auto& OnCapture=UGameViewportClient::OnScreenshotCaptured();
+        if(OnCapture.IsBound())return false;
+        const double RequestedAt=FPlatformTime::Seconds();
+        CruiseCaptureHandle=OnCapture.AddLambda([this,Path,RequestedAt](int32 W,int32 H,const TArray<FColor>& Pixels){
+            if(CruiseCaptureReceived)return;CruiseCaptureReceived=true;
+            UE_LOG(LogTemp,Display,TEXT("KESTREL_CAPTURE_READBACK wall_ms=%.2f size=%dx%d"),(FPlatformTime::Seconds()-RequestedAt)*1000.,W,H);
+            if(W<=0||H<=0||int64(W)*H!=Pixels.Num()){CruiseCaptureFailed=true;return;}
+            TArray<FColor> Copy=Pixels;
+            CruiseCaptureWrite=Async(EAsyncExecution::ThreadPool,[Path,W,H,Copy=MoveTemp(Copy)]() mutable {
+                TArray64<uint8> Png;FImageUtils::PNGCompressImageArray(W,H,TArrayView64<const FColor>(Copy.GetData(),Copy.Num()),Png);
+                const bool Saved=Png.Num()>0&&FFileHelper::SaveArrayToFile(Png,*Path);
+                UE_LOG(LogTemp,Display,TEXT("KESTREL_CAPTURE_WRITE %s %s"),Saved?TEXT("PASS"):TEXT("FAIL"),*FPaths::GetCleanFilename(Path));
+                return Saved;
+            });
+        });
+        FScreenshotRequest::RequestScreenshot(Path,false,false,false);
+        return true;
+    }
+
     void ReleaseKey(FKey Key){
         auto* V=PC->GetGameInstance()->GetGameViewportClient();
         const auto D=IPlatformInputDeviceMapper::Get().GetPrimaryInputDeviceForUser(PC->GetLocalPlayer()->GetPlatformUserId());
@@ -227,6 +288,7 @@ struct FPracticeFlightProbe
             if(M->IsFalling()||T-NaturalTime>4.)return RetryNatural(C,TEXT("approach blocked or left ground prematurely"));
             if(Along<0.||M->Velocity.Size2D()<480.)return true;
             if(Along>150.||!PressThroughViewport(PC->BoundKey(EKeys::SpaceBar),false))return RetryNatural(C,TEXT("missed normal launch mark"));
+            UE_LOG(LogTemp,Display,TEXT("KESTREL_NATURAL jump mark offset_cm=%.1f speed_cm_s=%.1f"),Along,M->Velocity.Size2D());
             Stage=42;NaturalTime=T;return true;
         }
         if(Stage==42){
@@ -246,7 +308,10 @@ struct FPracticeFlightProbe
                 const auto S=CourseIsland->SampleEnvironment(C->GetActorLocation());
                 const double Range=FVector::Dist2D(C->GetActorLocation(),NaturalDeparture)*.01;
                 const bool Dry=S.bValid&&(!S.Water.Valid||S.Water.SurfaceZ<=S.FloorZ+10.);
-                if(T-NaturalTime<2.||NaturalLoaded<1.||Range<12.||!Dry||M->CurrentFloor.HitResult.GetActor()!=CourseIsland.Get())return RetryNatural(C,TEXT("insufficient natural glide or dry terrain contact"));
+                if(T-NaturalTime<2.||NaturalLoaded<1.||Range<12.||!Dry||M->CurrentFloor.HitResult.GetActor()!=CourseIsland.Get()){
+                    UE_LOG(LogTemp,Display,TEXT("KESTREL_NATURAL rejected landing range_m=%.2f seconds=%.2f loaded_seconds=%.2f dry=%d terrain_contact=%d"),Range,T-NaturalTime,NaturalLoaded,int(Dry),int(M->CurrentFloor.HitResult.GetActor()==CourseIsland.Get()));
+                    return RetryNatural(C,TEXT("insufficient natural glide or dry terrain contact"));
+                }
                 ReleaseKey(PC->BoundKey(EKeys::W));UE_LOG(LogTemp,Display,TEXT("KESTREL_NATURAL landing range_m=%.2f seconds=%.2f loaded_seconds=%.2f"),Range,T-NaturalTime,NaturalLoaded);
                 Stage=44;NaturalTime=T;return true;
             }
@@ -304,8 +369,24 @@ struct FPracticeFlightProbe
     }
     bool TickCruise(ACharacter* C){
         auto* M=C->GetCharacterMovement();const double T=C->GetWorld()->GetTimeSeconds();
+        CaptureIdle();if(CruiseCaptureFailed)return End(false,TEXT("capture write/readback failed"));
         if(Stage==20){
             if(!M->IsMovingOnGround()||T-CruiseStart<.25)return true;
+            // Prime the actual screenshot readback/PNG path while grounded. It
+            // is not counted as flight evidence. Both courses still run with
+            // the real frame guard and the full live flight capture criteria.
+            if(!CruiseWarmCaptureDone){
+                const FString WarmPath=FPaths::ProjectSavedDir()/TEXT("KestrelGroundCaptureWarmup.png");
+                if(!CruiseWarmCaptureRequested&&RequestCruiseCapture(WarmPath)){
+                    CruiseWarmCaptureAt=FPlatformTime::Seconds();CruiseWarmCaptureRequested=true;
+                    UE_LOG(LogTemp,Display,TEXT("KESTREL_CAPTURE_WARM request at ground"));
+                }
+                if(CruiseWarmCaptureRequested&&CaptureIdle()&&!CruiseCaptureFailed&&IFileManager::Get().FileExists(*WarmPath)){
+                    CruiseWarmCaptureDone=true;DeckWarmAt=T;
+                    UE_LOG(LogTemp,Display,TEXT("KESTREL_CAPTURE_WARM complete wall_ms=%.2f frame_ms=%.2f"),(FPlatformTime::Seconds()-CruiseWarmCaptureAt)*1000.,C->GetWorld()->GetDeltaSeconds()*1000.);
+                }else if((CruiseWarmCaptureRequested&&FPlatformTime::Seconds()-CruiseWarmCaptureAt>8.)||T-CruiseStart>10.)return End(false,TEXT("ground screenshot warmup incomplete"));
+                return true;
+            }
             if(C->GetWorld()->GetDeltaSeconds()>.08f||DeckWarmAt==0)DeckWarmAt=T;
             if(T-DeckWarmAt<1.5)return true;
             if(CruiseWing&&(!PressThroughViewport(EKeys::LeftMouseButton)||Practice->FieldReadout().Mode!=Kestrel::ReadoutMode::GroundArmed))return End(false,TEXT("cruise mouse arm"));
@@ -368,17 +449,22 @@ struct FPracticeFlightProbe
                 if(FlareRequested&&Practice->Flaring()&&Practice->FlapDegrees()>15.){
                     FlareSeen=true;
                     const auto Shot=FPaths::ProjectSavedDir()/TEXT("KestrelNativeFlare.png");
-                    if(!FScreenshotRequest::IsScreenshotRequested()&&!IFileManager::Get().FileExists(*Shot))FScreenshotRequest::RequestScreenshot(Shot,false,false,false);
+                    if(!IFileManager::Get().FileExists(*Shot))RequestCruiseCapture(Shot);
                     UE_LOG(LogTemp,Display,TEXT("KESTREL_FLARE active seconds=%.3f visible flap=%.2f spine=%.2f vertical=%.2f"),T-FlareInputAt,Practice->FlapDegrees(),Practice->SpinePitchDegrees(),V.Z*.01);
                 }
-                LoadedSeconds+=Dt;const double Pitch=FMath::Abs(Practice->WingPitchDegrees());
+                LoadedSeconds+=Dt;
+                if(LoadedSeconds>1.4&&V.Size2D()>300.){
+                    MaxGroundYawError=FMath::Max(MaxGroundYawError,FMath::Abs(FMath::FindDeltaAngleDegrees(Practice->FlightHeadingDegrees(),V.Rotation().Yaw)));
+                    ++GroundYawSamples;
+                }
+                const double Pitch=FMath::Abs(Practice->WingPitchDegrees());
                 CourseMaxPitch=FMath::Max(CourseMaxPitch,Pitch);CourseMaxLift=FMath::Max(CourseMaxLift,Practice->LastLiftNewtons());
                 if(Pitch<40.&&V.Size2D()>300.&&V.Z<100.&&V.Z>-650.)StableSeconds+=Dt;
-                if(StableSeconds>=1.5&&!FScreenshotRequest::IsScreenshotRequested()&&!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/TEXT("KestrelNativeCruise.png"))))
-                    FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("KestrelNativeCruise.png"),false,false,false);
-                else if(CruiseShots<16&&T-LastCruiseShot>=.55&&!FScreenshotRequest::IsScreenshotRequested()){
+                if(StableSeconds>=1.5&&!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/TEXT("KestrelNativeCruise.png"))))
+                    RequestCruiseCapture(FPaths::ProjectSavedDir()/TEXT("KestrelNativeCruise.png"));
+                else if(StableSeconds>=.65&&CruiseShots<16&&T-LastCruiseShot>=.55&&CaptureIdle()){
                     const auto Shot=FPaths::ProjectSavedDir()/FString::Printf(TEXT("KestrelCruiseMotion-%03d.png"),CruiseShots);
-                    FScreenshotRequest::RequestScreenshot(Shot,false,false,false);
+                    if(!RequestCruiseCapture(Shot))return End(false,TEXT("capture request refused"));
                     UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE_FRAME frame=%d seconds=%.3f range_cm=%.2f pitch=%.2f"),CruiseShots,T-AirStart,Dist,Pitch);
                     ++CruiseShots;LastCruiseShot=T;
                 }
@@ -415,6 +501,7 @@ struct FPracticeFlightProbe
             return true;
         }
         if(Stage==24){
+            if(!CaptureIdle()){if(T-CruiseStart>8.)return End(false,TEXT("capture writer did not finish"));return true;}
             if(Practice->VisualFraction()==0.&&Practice->OpenFraction()==0.&&Practice->FieldReadout().LiftN==0.){
                 if(!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/TEXT("KestrelNativeCruise.png"))))return End(false,TEXT("cruise screenshot missing"));
                 if(!FMath::IsNearlyEqual(M->AirControl,NormalAirControl)||!FMath::IsNearlyEqual(M->BrakingDecelerationFalling,NormalFallBrake)||!FMath::IsNearlyEqual(M->FallingLateralFriction,NormalFallFriction))
@@ -429,6 +516,8 @@ struct FPracticeFlightProbe
                     UE_LOG(LogTemp,Display,TEXT("KESTREL_FLARE PASS explicit S input, articulated trailing flaps max %.2f deg, bounded carrier pitch %.2f deg, clean terrain landing"),MaxVisibleFlap,MaxSpinePitch);
                 }
                 if(CruiseShots<5)return End(false,TEXT("insufficient sustained cruise frames"));
+                UE_LOG(LogTemp,Display,TEXT("KESTREL_GROUND_COURSE samples=%d max_yaw_error_deg=%.2f"),GroundYawSamples,MaxGroundYawError);
+                if(GroundYawSamples<10||MaxGroundYawError>12.5)return End(false,TEXT("visible yaw crabbed away from ground travel"));
                 for(int I=0;I<CruiseShots;++I)if(!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/FString::Printf(TEXT("KestrelCruiseMotion-%03d.png"),I))))return End(false,TEXT("cruise frame was not captured"));
                 UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE PASS solid-deck native sprint and jump, held-forward flight, matched folded baseline, sustained glide, clean native landing"));
                 return End(true,TEXT("sustained controlled flight"));
@@ -437,7 +526,7 @@ struct FPracticeFlightProbe
         }
         return true;
     }
-    bool End(bool Pass,const TCHAR* Reason){if(Practice.IsValid())Practice->Stop();UE_LOG(LogTemp,Display,TEXT("KESTREL_NATIVE_PROBE %s %s max_lift=%.2f"),Pass?TEXT("PASS"):TEXT("FAIL"),Reason,MaxLift);FPlatformMisc::RequestExitWithStatus(false,Pass?0:1);return false;}
+    bool End(bool Pass,const TCHAR* Reason){if(CruiseCaptureHandle.IsValid()){UGameViewportClient::OnScreenshotCaptured().Remove(CruiseCaptureHandle);CruiseCaptureHandle.Reset();}if(CruiseCaptureWrite.IsValid())CruiseCaptureWrite.Wait();if(Practice.IsValid())Practice->Stop();UE_LOG(LogTemp,Display,TEXT("KESTREL_NATIVE_PROBE %s %s max_lift=%.2f"),Pass?TEXT("PASS"):TEXT("FAIL"),Reason,MaxLift);FPlatformMisc::RequestExitWithStatus(false,Pass?0:1);return false;}
     bool PressThroughViewport(FKey Key,bool ReleaseImmediately=true)
     {
         if(!PC.IsValid()||!PC->GetGameInstance()||!PC->GetLocalPlayer())return false;
@@ -470,7 +559,7 @@ struct FPracticeFlightProbe
     }
     bool Tick(float){
         TArray<FString> Leases;IFileManager::Get().FindFiles(Leases,*(Root/TEXT("lease-*")),true,false);
-        if(!Leases.IsEmpty()||IFileManager::Get().FileExists(*Signal)){UE_LOG(LogTemp,Display,TEXT("GENESIS_SMOKE YIELD player launch"));FPlatformMisc::RequestExitWithStatus(false,75);return false;}
+        if(!Leases.IsEmpty()||IFileManager::Get().FileExists(*Signal)){if(CruiseCaptureHandle.IsValid()){UGameViewportClient::OnScreenshotCaptured().Remove(CruiseCaptureHandle);CruiseCaptureHandle.Reset();}if(CruiseCaptureWrite.IsValid())CruiseCaptureWrite.Wait();UE_LOG(LogTemp,Display,TEXT("GENESIS_SMOKE YIELD player launch"));FPlatformMisc::RequestExitWithStatus(false,75);return false;}
         const double Now=FPlatformTime::Seconds();if(Now-Start>75.)return End(false,TEXT("timeout"));
         if(!PC.IsValid()||!HUD.IsValid())return End(false,TEXT("controller missing"));
         auto* C=PC->GetCharacter();if(!C||!C->GetWorld()||!C->GetCharacterMovement())return true;
@@ -483,6 +572,10 @@ struct FPracticeFlightProbe
             if(Now-ProbeWarmAt<2.)return true;
             const auto Sample=Island->SampleEnvironment(C->GetActorLocation());if(!Sample.bValid)return true;
             HUD->CloseFieldMenu();
+            if(BankProbe&&!MouseProbe&&!HandlingMenuDone){
+                if(!HUD->ProbeGliderSettings())return End(false,TEXT("actual Glider settings page and controls did not work"));
+                HandlingMenuDone=true;ProbeWarmAt=0.;return true;
+            }
             if(!C->GetMesh())return End(false,TEXT("pilot mesh missing"));
             BaseMesh=C->GetMesh()->GetRelativeTransform();
             const auto* CM=C->GetCharacterMovement();BaseOrient=CM->bOrientRotationToMovement;BaseDesired=CM->bUseControllerDesiredRotation;
@@ -493,6 +586,12 @@ struct FPracticeFlightProbe
             if(!PressThroughViewport(PC->BoundKey(EKeys::F3))||K->Armed()||!PressThroughViewport(PC->BoundKey(EKeys::F3))||!K->Armed())return End(false,TEXT("regular equipment stow/re-equip failed"));
             UE_LOG(LogTemp,Display,TEXT("KESTREL_EQUIPMENT PASS normal F3 equip, stow and re-equip"));Practice=K;
             if(Wearable){PressThroughViewport(PC->BoundKey(EKeys::W),false);BeginWear(*C,30);return true;}
+            if(BankProbe&&!MouseProbe){
+                auto* Pref=PC->GetLocalPlayer()?PC->GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>():nullptr;
+                if(!Pref||Pref->GliderAutoCenter||Pref->GliderSmoothing!=65||!Pref->SetGliderHandling(false,80))return End(false,TEXT("handling defaults or write"));
+                Pref->ReadProfile();if(Pref->GliderAutoCenter||Pref->GliderSmoothing!=80||!Pref->SetGliderHandling(false,65))return End(false,TEXT("handling settings roundtrip"));
+                UE_LOG(LogTemp,Display,TEXT("KESTREL_HANDLING PASS default off / 65%% smoothing, persisted 80%%"));
+            }
             if(MouseProbe){
                 auto* Pref=PC->GetLocalPlayer()?PC->GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>():nullptr;
                 if(!Pref||Pref->GliderMouseSteering||!Pref->SetGliderMouseSteering(true))return End(false,TEXT("mouse steering default or saved setting"));
@@ -583,11 +682,20 @@ struct FPracticeFlightProbe
                         const auto Path=FPaths::ProjectSavedDir()/TEXT("KestrelNativeBankLeft.png");
                         if(!FScreenshotRequest::IsScreenshotRequested()&&!IFileManager::Get().FileExists(*Path))FScreenshotRequest::RequestScreenshot(Path,false,false,false);
                         if(IFileManager::Get().FileExists(*Path)&&LeftYawChange>=3.){
-                            ReleaseKey(PC->BoundKey(MouseProbe?EKeys::D:EKeys::A));BankPhase=3;BankStart=BankTime;
+                            ReleaseKey(PC->BoundKey(MouseProbe?EKeys::D:EKeys::A));ReleaseBank=Bank;BankPhase=3;BankStart=BankTime;
                         }
                     }
                     if(BankTime-BankStart>4.5){UE_LOG(LogTemp,Display,TEXT("KESTREL_BANK left timeout bank=%.2f yaw=%.2f"),LeftBank,LeftYawChange);return End(false,TEXT("native left bank missing"));}
                 }else if(BankPhase==3){
+                    if(!MouseProbe&&!CenterChecked){
+                        if(FMath::Abs(Bank-ReleaseBank)>1.5)return End(false,TEXT("released bank did not hold actual angle"));
+                        if(BankTime-BankStart<.55)return true;
+                        auto* Pref=PC->GetLocalPlayer()?PC->GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>():nullptr;
+                        if(!Pref||!Pref->SetGliderHandling(true,65))return End(false,TEXT("enable center assist"));
+                        Pref->ReadProfile();if(!Pref->GliderAutoCenter)return End(false,TEXT("center assist not persisted"));
+                        UE_LOG(LogTemp,Display,TEXT("KESTREL_HOLD PASS release %.2f held %.2f then auto-center enabled"),ReleaseBank,Bank);
+                        CenterChecked=true;BankStart=BankTime;
+                    }
                     if(MouseProbe)PC->SetControlRotation(FRotator(0.,C->GetActorRotation().Yaw,0.));
                     if(FMath::Abs(Bank)<3.){
                         UE_LOG(LogTemp,Display,TEXT("KESTREL_BANK geometry heading_error=%.3f normal_error=%.3f anchor_gap_cm=%.3f right=%.2f left=%.2f yaw_change=%.2f right_yaw=%.2f left_yaw=%.2f"),MaxHeadingError,MaxNormalError,MaxAnchorGap,RightBank,LeftBank,MaxYawChange,RightYawChange,LeftYawChange);

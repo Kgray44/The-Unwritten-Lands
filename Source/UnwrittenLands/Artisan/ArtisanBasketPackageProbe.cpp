@@ -2,6 +2,7 @@
 #if UE_BUILD_DEVELOPMENT
 #include "../Horizon.h"
 #include "../Integration/MaterialPractice.h"
+#include "../Quartermaster/QuartermasterPracticeBank.h"
 #include "../UI/WayfinderHUD.h"
 #include "Containers/Ticker.h"
 #include "Camera/CameraActor.h"
@@ -19,13 +20,52 @@ namespace {
 struct FBasketProbe
 {
     TWeakObjectPtr<AHorizonController> PC;TWeakObjectPtr<AWayfinderHUD> HUD;TWeakObjectPtr<AArtisanBasketPreview> Preview;TWeakObjectPtr<ACameraActor> Camera;
-    FString Root,Signal;double Start=FPlatformTime::Seconds(),StepAt=0;int Stage=0,Try=0;bool BrowserDone=false,Resume=false;
+    FString Root,Signal;double Start=FPlatformTime::Seconds(),StepAt=0;int Stage=0,Try=0;bool BrowserDone=false,Resume=false,GameplayDone=false;
     bool End(bool Pass,const TCHAR* Why){if(Camera.IsValid())Camera->Destroy();if(Preview.IsValid())Preview->Destroy();UE_LOG(LogTemp,Display,TEXT("ARTISAN_BASKET_NATIVE_PROBE %s %s"),Pass?TEXT("PASS"):TEXT("FAIL"),Why);FPlatformMisc::RequestExitWithStatus(false,Pass?0:1);return false;}
     bool Tick(float){
         TArray<FString> Leases;IFileManager::Get().FindFiles(Leases,*(Root/TEXT("lease-*")),true,false);
         if(!Leases.IsEmpty()||IFileManager::Get().FileExists(*Signal)){UE_LOG(LogTemp,Display,TEXT("GENESIS_SMOKE YIELD player launch"));FPlatformMisc::RequestExitWithStatus(false,75);return false;}
         const double Now=FPlatformTime::Seconds();if(Now-Start>75.)return End(false,TEXT("timeout"));if(!PC.IsValid()||!HUD.IsValid())return End(false,TEXT("controller unavailable"));
         auto* C=PC->GetCharacter();if(!C||!C->GetCharacterMovement())return true;
+        if(Stage==20&&Now-StepAt>.3){
+            const FString Shot=FPaths::ProjectSavedDir()/TEXT("GameplayInventory.png");
+            if(!FScreenshotRequest::IsScreenshotRequested())FScreenshotRequest::RequestScreenshot(Shot,true,false,false);
+            Stage=21;StepAt=Now;return true;
+        }
+        if(Stage==21&&Now-StepAt>.4){
+            if(!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/TEXT("GameplayInventory.png")))||!HUD->ProbeOpenGameplayCraftingPage())return End(false,TEXT("gameplay inventory capture or no-bench gate missing"));
+            Stage=25;StepAt=Now;return true;
+        }
+        if(Stage==25&&Now-StepAt>.3){
+            const FString Shot=FPaths::ProjectSavedDir()/TEXT("GameplayCraftingBeforeBench.png");
+            if(!FScreenshotRequest::IsScreenshotRequested())FScreenshotRequest::RequestScreenshot(Shot,true,false,false);
+            Stage=26;StepAt=Now;return true;
+        }
+        if(Stage==26&&Now-StepAt>.4){
+            if(!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/TEXT("GameplayCraftingBeforeBench.png"))))return End(false,TEXT("crafting page capture missing"));
+            if(Try>=8)return End(false,TEXT("no clear gameplay workstation"));
+            C->SetActorRotation(FRotator(0,Try++*45.,0));if(!HUD->ProbePlaceGameplayStation())return true;
+            Stage=22;StepAt=Now;return true;
+        }
+        if(Stage==22){
+            auto* B=AQuartermasterPracticeBank::Find(*C);if(!B)return End(false,TEXT("physical station disappeared"));
+            FVector Eye;FRotator Aim;PC->GetPlayerViewPoint(Eye,Aim);PC->SetControlRotation((B->ProbeCraftingPoint()-Eye).Rotation());
+            if(Now-StepAt>4.)return End(false,TEXT("physical crafting tray interaction blocked"));
+            if(Now-StepAt>.35&&B->Interact(*C)){Stage=23;StepAt=Now;}
+            return true;
+        }
+        if(Stage==23&&Now-StepAt>.4){
+            const FString Shot=FPaths::ProjectSavedDir()/TEXT("GameplayCraftingAtBench.png");
+            if(!FScreenshotRequest::IsScreenshotRequested())FScreenshotRequest::RequestScreenshot(Shot,true,false,false);
+            Stage=24;StepAt=Now;return true;
+        }
+        if(Stage==24&&Now-StepAt>.45){
+            if(!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/TEXT("GameplayCraftingAtBench.png")))||!HUD->ProbeCraftGameplayStation())return End(false,TEXT("exact gameplay craft, capture or physical basket failed"));
+            if(!HUD->ProbeResetGameplayStation())return End(false,TEXT("private gameplay fixture reset failed"));
+            GameplayDone=true;Try=0;Stage=0;StepAt=Now;
+            UE_LOG(LogTemp,Display,TEXT("ARTISAN_GAMEPLAY_PACK_CRAFT PASS real inventory UI selection, no craft without station, place physical bank, E tray opens crafting, exact woven result on bench"));
+            return true;
+        }
         if(Stage==10&&Now-StepAt>.35){
             const FString Shot=FPaths::ProjectSavedDir()/TEXT("ArtisanNativeStockBrowser.png");
             if(!FScreenshotRequest::IsScreenshotRequested())FScreenshotRequest::RequestScreenshot(Shot,true,false,false);
@@ -52,6 +92,7 @@ struct FBasketProbe
         }
         if(Stage==0){AIsland* Island=nullptr;for(TActorIterator<AIsland> It(C->GetWorld());It;++It)if(It->Ready){Island=*It;break;}
             if(!Island||!C->GetCharacterMovement()->IsMovingOnGround()||Now-Start<2.)return true;
+            if(!Resume&&!GameplayDone){if(!HUD->ProbeGameplayInventory())return End(false,TEXT("native gameplay inventory selection or unauthorized craft gate"));Stage=20;StepAt=Now;return true;}
             if(!BrowserDone){
                 if(Resume){if(!HUD->ProbeResumeMaterialHistory())return End(false,TEXT("native journal resume and reverse lookup"));Stage=12;}
                 else{if(!HUD->ProbeOpenMaterialBrowser())return End(false,TEXT("native stock browser open"));Stage=10;}

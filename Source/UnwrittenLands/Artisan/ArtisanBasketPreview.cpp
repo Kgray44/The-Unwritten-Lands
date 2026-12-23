@@ -1,5 +1,6 @@
 #include "ArtisanBasketPreview.h"
 #include "../Horizon.h"
+#include "../Quartermaster/QuartermasterPracticeBank.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Engine/Engine.h"
@@ -32,6 +33,22 @@ bool AArtisanBasketPreview::Show(ACharacter& Player,AIsland& Island,const Quarte
     Preview->Walker=&Player;Preview->StudyItem=Weave.Item;Preview->StudyTwig=Weave.Twig;Preview->StudySource=Weave.Source;Preview->SetLifeSpan(120.f);
     for(TActorIterator<AArtisanBasketPreview> It(World);It;++It)if(*It!=Preview&&It->Walker.Get()==&Player)It->Destroy();
     if(GEngine)GEngine->AddOnScreenDebugMessage(-1,7.f,FColor(226,192,134),FString::Printf(TEXT("Basket #%llu | twig #%llu from tree #%llu | %.1f cm | temporary woven study"),Weave.Item,Weave.Twig,Weave.Source,Weave.DiameterCm));
+    return true;
+}
+void AArtisanBasketPreview::ClearForPlayer(ACharacter& Player)
+{
+    if(auto* World=Player.GetWorld())for(TActorIterator<AArtisanBasketPreview> It(World);It;++It)if(It->Walker.Get()==&Player)It->Destroy();
+}
+bool AArtisanBasketPreview::ShowOnBench(ACharacter& Player,AQuartermasterPracticeBank& Bank,const Quartermaster::ItemHistory& Basket,std::span<const Quartermaster::ItemHistory> History)
+{
+    if(!IsInGameThread()||Bank.GetWorld()!=Player.GetWorld()||!Bank.CanUseCrafting(Player))return false;
+    const auto Weave=Artisan::PresentBasket(Basket,History);if(!Weave.Valid)return false;
+    auto* World=Player.GetWorld();const FVector At=Bank.CraftingOutputLocation();
+    FActorSpawnParameters P;P.ObjectFlags|=RF_Transient;P.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    auto* Preview=World->SpawnActor<AArtisanBasketPreview>(At,Bank.GetActorRotation(),P);
+    if(!Preview)return false;if(!Preview->Build(Weave)){Preview->Destroy();return false;}
+    Preview->Walker=&Player;Preview->StudyItem=Weave.Item;Preview->StudyTwig=Weave.Twig;Preview->StudySource=Weave.Source;Preview->SetLifeSpan(180.f);
+    for(TActorIterator<AArtisanBasketPreview> It(World);It;++It)if(*It!=Preview&&It->Walker.Get()==&Player)It->Destroy();
     return true;
 }
 bool AArtisanBasketPreview::Build(const Artisan::BasketWeave& Weave)

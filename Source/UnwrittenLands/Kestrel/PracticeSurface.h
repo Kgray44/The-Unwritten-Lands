@@ -25,7 +25,7 @@ struct PracticeSurface
     void Reset(){Command=FlareRemaining=Approach=Angle=0;Flaring=Spent=LandingArmed=false;}
     double Deflection()const{return Angle;}
     double ExtraDrag()const{return .16*Smooth01(std::max(0.,Angle)/(38.*Pi/180.));}
-    double Step(double Input,double HeightM,double AirspeedMs,double SinkMs,double Dt,bool Loaded,const Rig* R=nullptr,double Density=1.2,double Bank=0.)
+    double Step(double Input,double HeightM,double AirspeedMs,double SinkMs,double Dt,bool Loaded,const Rig* R=nullptr,double Density=1.2,double Bank=0.,int Strength=50,bool Hold=false)
     {
         if(!std::isfinite(Input)||!std::isfinite(HeightM)||!std::isfinite(AirspeedMs)||!std::isfinite(SinkMs)||!std::isfinite(Dt)||Dt<=0||Dt>.25){Reset();return 0;}
         const bool Held=Input>.5,Near=Loaded&&HeightM>0&&HeightM<5.;
@@ -41,9 +41,9 @@ struct PracticeSurface
         if(!Held||!Loaded||AirspeedMs<=8.5||HeightM<=0)FlareRemaining=0;
         Flaring=FlareRemaining>0.;
         const double Limit=R?FlareTrimLimit(*R,AirspeedMs,Density):.36;
-        const double Target=Flaring?std::min(.36,Limit):LandingArmed?Approach:CoordinatedTurnTrim(PracticePitch(Input),Bank);
-        const double Visual=Flaring?38.*Pi/180.:Target<0?Target/.28*(18.*Pi/180.):Target/.36*(38.*Pi/180.);
-        const double Blend=1.-std::exp(-15.*Dt);
+        const double Target=Hold?Command:Flaring?std::min(.36,Limit):LandingArmed?Approach:CoordinatedTurnTrim(PracticePitch(Input),Bank);
+        const double Visual=Hold?Angle:Flaring?38.*Pi/180.:Target<0?Target/.28*(18.*Pi/180.):Target/.36*(38.*Pi/180.);
+        const double Blend=(Flaring||LandingArmed)?1.-std::exp(-15.*Dt):SteeringBlend(15.,Strength,Dt);
         Command+=(Target-Command)*Blend;Angle+=(Visual-Angle)*Blend;
         Command=std::clamp(Command,-.28,.36);
         FlareRemaining=std::max(0.,FlareRemaining-Dt);

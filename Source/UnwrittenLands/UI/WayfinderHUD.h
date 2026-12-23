@@ -63,8 +63,16 @@ public:
     UFUNCTION(BlueprintPure, Category="Wayfinder")
     bool IsFieldMenuOpen() const { return Menu.IsValid(); }
     void Viewfinder(bool Active);
+    bool OpenFieldCrafting();
 #if UE_BUILD_DEVELOPMENT
+    bool ProbeGliderSettings();
+    bool ProbeResumeDeliveryReceipt(bool Oldest);
     bool ProbeOpenMaterialBrowser();
+    bool ProbeGameplayInventory();
+    bool ProbeOpenGameplayCraftingPage();
+    bool ProbePlaceGameplayStation();
+    bool ProbeCraftGameplayStation();
+    bool ProbeResetGameplayStation();
     bool ProbeSelectAndCraftMaterial();
     bool ProbeResumeMaterialHistory();
     bool ProbeFollowMaterialHistory();

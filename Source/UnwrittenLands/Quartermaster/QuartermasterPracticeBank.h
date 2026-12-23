@@ -18,12 +18,20 @@ class AQuartermasterPracticeBank : public AActor
 public:
     AQuartermasterPracticeBank();
     static AQuartermasterPracticeBank* Find(ACharacter& Player);
-    static AQuartermasterPracticeBank* Create(ACharacter& Player,AIsland& Island,bool Resume=false);
+    static AQuartermasterPracticeBank* Create(ACharacter& Player,AIsland& Island,bool Resume=false,const FString& ReceiptName=FString());
     bool SavePractice() const;
     static bool HasPracticeReceipt();
+    static TArray<FString> PracticeReceiptNames();
+    static bool PreviewPracticeReceipt(const FString& ReceiptName,uint64& Revision,Quartermaster::State* Snapshot=nullptr);
     bool Interact(ACharacter& Player);
+    bool CanUseCrafting(const ACharacter& Player) const;
+    FVector CraftingOutputLocation() const;
+    Quartermaster::DeliveryVisual InventoryCustody() const {return Delivery->Visual();}
 #if UE_BUILD_DEVELOPMENT
     FVector ProbePoint(Quartermaster::DeliveryTarget Target) const;
+    FVector ProbeCraftingPoint() const {return CraftingOutputLocation()+GetActorForwardVector()*-28.+FVector(0,0,-4.);}
+    bool ProbeSavePracticeAt(int64 RequestedTick) const;
+    bool ProbeReceiptOrder(int64 FirstTick,const TArray<uint64>& Revisions) const;
     Quartermaster::DeliveryTarget ProbeFocus() const {return Focus().Target;}
     uint64 ProbeRevision() const {return Delivery->Snapshot().Revision;}
     bool ProbeGuideVisible() const {return bOffer&&!ActivePrompt.IsEmpty();}
@@ -34,8 +42,10 @@ public:
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 private:
     bool Initialize(ACharacter& Player);
-    bool RestorePractice();
+    bool RestorePractice(const FString& ReceiptName);
+    bool SavePracticeAt(int64 RequestedTick) const;
     bool Ready() const;
+    bool CraftingFocused() const;
     Quartermaster::DeliveryFocus Focus() const;
     bool ClearTarget(Quartermaster::DeliveryTarget Target) const;
     void Refresh();
@@ -50,6 +60,7 @@ private:
     UPROPERTY(Transient) TObjectPtr<USceneComponent> Hands;
     UPROPERTY(Transient) TObjectPtr<USceneComponent> Belt;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> CrateMesh;
+    UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> CraftingTray;
     UPROPERTY(Transient) TObjectPtr<UBoxComponent> LineMesh;
     UPROPERTY(Transient) TObjectPtr<UStaticMeshComponent> RailMesh;
     FQuartermasterBankBindings Bindings{};

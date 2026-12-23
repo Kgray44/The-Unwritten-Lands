@@ -53,6 +53,7 @@ public:
     double WingBankDegrees() const { return State.Wing.Bank*180./Kestrel::Pi; }
     Kestrel::SuspendedLimbs SuspendedPose() const {return Kestrel::FlightLimbs(State.Wing.Bank,SurfaceControl.Deflection(),VisualLoad.Gust,VisualLoad.Seconds);}
     bool ProbeWornMount(FTransform& Out) const;
+    bool ProbeStrapVertices(TArray<FVector>& Out) const;
     virtual void TickComponent(float Delta,ELevelTick Tick,FActorComponentTickFunction* Function) override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 private:
@@ -78,6 +79,7 @@ private:
     Kestrel::LaunchLatch LaunchIntent{};
     Kestrel::PracticeSurface SurfaceControl{};
     Kestrel::NaturalBank BankResponse{};
+    Kestrel::PilotHold HoldInput{};
     double LastFlapDegrees=0,LastHeightM=0,LastClosingMs=0;
     double FlightAge=0.,LaunchYaw=0.;
     bool bArmed=false,bAirOverride=false,bPilotOverride=false;

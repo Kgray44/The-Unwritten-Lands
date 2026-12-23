@@ -176,35 +176,82 @@ inline MeshSet Wing(const WingPose& P){
     }
     return M;
 }
-// Four articulated load stays meet actual rigid wing joints (not the moving
-// trailing flap). Each has a nested piston and visibly pinned collar. The
-// endpoints follow exactly the same wing pose as the fabric and keel.
-struct LoadStay{Vec Base,Tip;};
+// Three real folding load stays: left, right and aft centre. An equal-length
+// three-link Z mechanism has two hinge knees. The middle link stays parallel
+// to the line between the physical pivots, while the outer links articulate
+// through a continuous solution. Link lengths are derived once from the
+// rig's geometric reach envelope, never from the current deployment.
+struct LoadStay{Vec Base,Knee1,Knee2,Tip;double LinkLength=0.;};
 inline Vec SupportCollar(const WingPose& P){return {-20,0,60+P.Lift};}
-inline std::array<LoadStay,4> Supports(const WingPose& P){
-    std::array<LoadStay,4> S{};
-    for(std::size_t I=0;I<2;++I){const double Side=I?1.:-1.;
-        S[I*2]={{-29,Side*15,43},SupportCollar(P)+Skin(P,I,0,.52,0.)};
-        S[I*2+1]={{-31,Side*13,14},SupportCollar(P)+Skin(P,I,0,.38,FlapHinge)};
+inline LoadStay FoldStay(Vec Base,Vec Tip,double L,Vec Bias){
+    const Vec Delta=Tip-Base,Axis=Unit(Delta);const double D=Delta.Length();
+    const double Along=(D-L)*.5;
+    const Vec Normal=Unit(Bias-Axis*Bias.Dot(Axis));
+    const double Height=std::sqrt(std::max(0.,L*L-Along*Along));
+    const Vec K1=Base+Axis*Along+Normal*Height;
+    return {Base,K1,K1+Axis*L,Tip,L};
+}
+inline std::array<LoadStay,3> Supports(const WingPose& P){
+    std::array<LoadStay,3> S{};
+    const double Root=std::min(16.,P.Span*.5*.08),Segment=(P.Span*.5-Root)/3./std::sqrt(1.-.11*.11),Reach=.52*Segment;
+    // Conservative maximum over the spar's sweep and bounded load flex.
+    const double OuterLength=(std::hypot(std::hypot(12.+.11*Reach,std::abs(Root-15.)+Reach),std::max(17.+Reach,112.+.18*Reach))+5.)/3.;
+    for(std::size_t I=0;I<2;++I){
+        const double Side=I?1.:-1.;
+        S[I]=FoldStay({-32,Side*15,43},SupportCollar(P)+Skin(P,I,0,.52,0.),OuterLength,{-1,Side*.18,-.12});
     }
+    const double Aft=P.RootChord*FlapHinge;
+    const double RearLength=(std::hypot(std::max(12.,std::abs(12.-Aft)),std::max(145.+.065*P.RootChord,std::abs(50.-.35*Aft)))+5.)/3.;
+    S[2]=FoldStay({-32,0,10},SupportCollar(P)+SpineHinge(P),RearLength,{-1,0,-.18});
     return S;
 }
 struct HarnessBody{
-    std::array<std::array<Vec,5>,2> Shoulder{};
-    std::array<std::array<Vec,6>,2> Leg{};
+    std::array<std::array<Vec,8>,2> Shoulder{},ShoulderOut{};
+    std::array<std::array<Vec,9>,2> Leg{},LegOut{};
     HarnessBody(){for(std::size_t I=0;I<2;++I){const double S=I?1.:-1.;
-        Shoulder[I]={{{-27,S*16,43},{-7,S*19,51},{14,S*19,35},{15,S*18,6},{-24,S*17,-16}}};
-        Leg[I]={{{-26,S*15,-17},{-13,S*15,-30},{-9,S*17,-46},{10,S*17,-46},{14,S*16,-23},{-24,S*17,-16}}};
+        // Side return paths follow the worn body rather than drawing a straight
+        // segment through ribs or pelvis on the way back to the board.
+        Shoulder[I]={{{-28,S*16,43},{-15,S*20,51},{1,S*22,53},{18,S*20,36},{20,S*19,10},{9,S*25,-2},{-13,S*24,-10},{-28,S*17,-16}}};
+        ShoulderOut[I]={{{-1,0,0},{-.5,0,1},{0,0,1},{1,0,.25},{1,.25*S,0},{.2,S,0},{-.3,S,0},{-1,0,0}}};
+        Leg[I]={{{-28,S*15,-17},{-23,S*16,-29},{-14,S*16,-42},{-2,S*16,-49},{13,S*16,-43},{20,S*16,-23},{7,S*24,-14},{-13,S*23,-15},{-28,S*17,-16}}};
+        LegOut[I]={{{-1,0,0},{-1,0,-.2},{-.5,0,-1},{0,0,-1},{.7,0,-1},{1,0,0},{.4,S,0},{-.4,S,0},{-1,0,0}}};
     }}
 };
-// Flexible webbing follows each fitted waypoint instead of remaining a rigid
-// box across the chest. Shared edges, constant strip topology and rounded
-// narrow thickness make deformation compatible with native mesh updates.
-template<std::size_t N>inline void Webbing(Mesh& M,const std::array<Vec,N>& Path,double Width){
-    std::array<Vec,N> Left{},Right{};
-    for(std::size_t I=0;I<N;++I){const auto D=Unit(Path[std::min(I+1,N-1)]-Path[I?I-1:0]);
-        const auto V=Unit(Vec{0,1,0}-D*D.y)*(Width*.5);Left[I]=Path[I]-V;Right[I]=Path[I]+V;}
-    for(std::size_t I=0;I+1<N;++I){Quad(M,Left[I],Left[I+1],Right[I+1],Right[I],true);}
+struct RibbonSample{Vec Center,Side,Normal;};
+// Cubic curve with bounded corner rounding and a transported surface frame.
+// Width lies against the fitted body, not along a fixed global Y direction.
+template<std::size_t N>inline auto RibbonSamples(const std::array<Vec,N>& Path,const std::array<Vec,N>& Out){
+    constexpr std::size_t Sub=4,Count=(N-1)*Sub+1;
+    std::array<RibbonSample,Count> R{};
+    std::array<Vec,Count> Centers{},Guides{};
+    for(std::size_t I=0;I<Count;++I){
+        const std::size_t J=std::min(I/Sub,N-2);const double T=double(I-J*Sub)/Sub;
+        const Vec A=Path[J],B=Path[J+1],Prev=Path[J?J-1:0],Next=Path[std::min(J+2,N-1)];
+        const Vec H1=(B-Prev)*.5,H2=(Next-A)*.5;
+        const double T2=T*T,T3=T2*T;
+        const Vec Curve=A*(2*T3-3*T2+1)+H1*(T3-2*T2+T)+B*(-2*T3+3*T2)+H2*(T3-T2);
+        const Vec Linear=Mix(A,B,T),Offset=Curve-Linear;
+        Centers[I]=Linear+Offset*std::min(1.,2.5/std::max(1.e-8,Offset.Length()));
+        Guides[I]=Unit(Mix(Out[J],Out[J+1],T));
+    }
+    for(std::size_t I=0;I<Count;++I){
+        const Vec Tangent=Unit(Centers[std::min(I+1,Count-1)]-Centers[I?I-1:0]);
+        Vec Side=Tangent.Cross(Guides[I]);
+        if(Side.Length()<1.e-5)Side=I?R[I-1].Side-Tangent*R[I-1].Side.Dot(Tangent):Tangent.Cross(std::abs(Tangent.z)<.9?Vec{0,0,1}:Vec{0,1,0});
+        if(Side.Length()<1.e-5)Side=Tangent.Cross(std::abs(Tangent.z)<.9?Vec{0,0,1}:Vec{0,1,0});
+        Side=Unit(Side);if(I&&Side.Dot(R[I-1].Side)<0)Side=Side*(-1.);
+        R[I]={Centers[I],Side,Unit(Side.Cross(Tangent))};
+    }
+    return R;
+}
+template<std::size_t N>inline void Webbing(Mesh& M,const std::array<Vec,N>& Path,const std::array<Vec,N>& Out,double Width){
+    const auto Samples=RibbonSamples(Path,Out);
+    const auto Corners=[&](const RibbonSample& S){const Vec W=S.Side*(Width*.5),H=S.Normal*.16;
+        return std::array<Vec,4>{S.Center-W+H,S.Center+W+H,S.Center+W-H,S.Center-W-H};};
+    for(std::size_t I=0;I+1<Samples.size();++I){
+        const auto A=Corners(Samples[I]),B=Corners(Samples[I+1]);
+        for(std::size_t J=0;J<4;++J)Quad(M,A[J],B[J],B[(J+1)%4],A[(J+1)%4],true);
+    }
 }
 inline MeshSet Harness(const WingPose& P,const HarnessBody& Fit={}){
     MeshSet M{};if(!P.Valid)return M;
@@ -213,18 +260,26 @@ inline MeshSet Harness(const WingPose& P,const HarnessBody& Fit={}){
     for(double Y:{-12.,0.,12.})Box(Wood,{-29,Y,12},{3.,5.8,34.});
     Box(Wood,{-33,0,38},{2.5,19,4});Box(Wood,{-33,0,-15},{2.5,19,4});
     for(std::size_t I=0;I<2;++I){
-        Webbing(Leather,Fit.Shoulder[I],5.4);Webbing(Leather,Fit.Leg[I],4.8);
-        Box(Brass,Fit.Shoulder[I][3],{1.3,3.4,2.6});Box(Brass,Fit.Leg[I][4],{1.3,3.,2.1});
+        Webbing(Leather,Fit.Shoulder[I],Fit.ShoulderOut[I],5.4);Webbing(Leather,Fit.Leg[I],Fit.LegOut[I],4.8);
+        Box(Brass,Fit.Shoulder[I][4],{1.3,3.4,2.6});Box(Brass,Fit.Leg[I][5],{1.3,3.,2.1});
     }
     for(const auto& S:Supports(P)){
-        const auto Axis=Unit(S.Tip-S.Base);const auto OuterEnd=Mix(S.Base,S.Tip,.55),InnerStart=Mix(S.Base,S.Tip,.40);
-        Tube(Wood,S.Base,OuterEnd,2.5,10);Tube(Iron,InnerStart,S.Tip,1.65,10);
-        Tube(Brass,OuterEnd-Axis*2.,OuterEnd+Axis*2.,3.05,12);
-        Tube(Iron,S.Base+Vec{0,-4,0},S.Base+Vec{0,4,0},3.1,10);
-        Tube(Brass,S.Tip+Vec{0,-3.2,0},S.Tip+Vec{0,3.2,0},2.6,10);
+        // Fixed wooden links with actual brass/iron pivot hardware. No nested
+        // piston geometry; each hinge is the endpoint of both adjacent links.
+        Tube(Wood,S.Base,S.Knee1,2.7,10);
+        Tube(Iron,S.Knee1,S.Knee2,2.05,10);
+        Tube(Wood,S.Knee2,S.Tip,2.5,10);
+        const Vec Pin=Unit((S.Knee1-S.Base).Cross(S.Knee2-S.Knee1));
+        Tube(Iron,S.Base-Pin*4.,S.Base+Pin*4.,3.2,12);
+        Tube(Brass,S.Knee1-Pin*4.,S.Knee1+Pin*4.,3.8,12);
+        Tube(Brass,S.Knee2-Pin*4.,S.Knee2+Pin*4.,3.8,12);
+        Tube(Iron,S.Tip-Pin*3.2,S.Tip+Pin*3.2,2.9,12);
+        for(const Vec K:{S.Knee1,S.Knee2}){
+            Tube(Iron,K-Pin*4.7,K-Pin*3.6,2.0,10);
+            Tube(Iron,K+Pin*3.6,K+Pin*4.7,2.0,10);
+        }
     }
-    // Centre pin and common carrier anchor remain joined in all poses.
-    Tube(Iron,{-29,0,43},SupportCollar(P),2.3,10);
+    // Wing's nose collar is a joint on the wing, not a fourth backpack stay.
     Box(Brass,SupportCollar(P),{5,7,3.4});
     return M;
 }

@@ -5,6 +5,7 @@
 #include "ArtisanBasketPreview.generated.h"
 class ACharacter;
 class AIsland;
+class AQuartermasterPracticeBank;
 class UProceduralMeshComponent;
 class UMaterialInterface;
 // One transient visual study per player. Does not represent inventory custody.
@@ -15,6 +16,8 @@ class AArtisanBasketPreview : public AActor
 public:
     AArtisanBasketPreview();
     static bool Show(ACharacter& Player,AIsland& Island,const Quartermaster::ItemHistory& Basket,std::span<const Quartermaster::ItemHistory> History);
+    static void ClearForPlayer(ACharacter& Player);
+    static bool ShowOnBench(ACharacter& Player,AQuartermasterPracticeBank& Bank,const Quartermaster::ItemHistory& Basket,std::span<const Quartermaster::ItemHistory> History);
 #if UE_BUILD_DEVELOPMENT
     uint64 ProbeItem()const{return StudyItem;}
     uint64 ProbeTwig()const{return StudyTwig;}

@@ -2,13 +2,16 @@
 #include "CoilPresentation.h"
 #include "BankGuide.h"
 #include "PracticeResume.h"
+#include "../Integration/MaterialJournalOrder.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformFileManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Misc/App.h"
 #include "ProceduralMeshComponent.h"
 #include "Components/BoxComponent.h"
 #include "../Horizon.h"
+#include "../UI/WayfinderHUD.h"
 #include "../Kestrel/KestrelPractice.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -32,6 +35,17 @@ namespace
             return false;
         });Names.Sort([](const FString& A,const FString& B){return A>B;});return Names;
     }
+    bool ReadReceipt(const FString& Selection,bool Explicit,TArray<uint8>& Bytes,Quartermaster::State& State,Quartermaster::PracticeRecovery& Recovery){
+        const auto Names=ReceiptNames();
+        const auto* Name=Quartermaster::SelectPracticeReceipt(Names,Selection,Explicit,
+            [](const FString& A,const FString& B){return A.Equals(B,ESearchCase::CaseSensitive);});
+        if(!Name)return false;
+        const FString Path=ReceiptFolder()/(*Name);
+        if(IFileManager::Get().FileSize(*Path)!=int64(Quartermaster::DeliveryRecordSize)||
+           !FFileHelper::LoadFileToArray(Bytes,*Path)||Bytes.Num()!=int32(Quartermaster::DeliveryRecordSize))return false;
+        Recovery=Quartermaster::RecoverPractice({Bytes.GetData(),std::size_t(Bytes.Num())},State);
+        return Recovery.Accepted;
+    }
 }
 AQuartermasterPracticeBank::AQuartermasterPracticeBank()
 {
@@ -50,8 +64,9 @@ AQuartermasterPracticeBank* AQuartermasterPracticeBank::Find(ACharacter& Player)
     for(TActorIterator<AQuartermasterPracticeBank> It(Player.GetWorld());It;++It)if(It->Walker.Get()==&Player)return *It;
     return nullptr;
 }
-AQuartermasterPracticeBank* AQuartermasterPracticeBank::Create(ACharacter& Player,AIsland& Island,bool Resume)
+AQuartermasterPracticeBank* AQuartermasterPracticeBank::Create(ACharacter& Player,AIsland& Island,bool Resume,const FString& ReceiptName)
 {
+    if(!Resume&&!ReceiptName.IsEmpty())return nullptr;
     auto* World=Player.GetWorld();auto* PC=Cast<AHorizonController>(Player.GetController());
     if(!World||Island.GetWorld()!=World||!Island.Ready||World->GetNetMode()!=NM_Standalone||!PC||!PC->IsLocalController()||!Player.HasAuthority()||!Player.GetCharacterMovement()||!Player.GetCharacterMovement()->IsMovingOnGround()||PC->GrappleInHand()||Find(Player))return nullptr;
     if(const auto* Glider=Player.FindComponentByClass<UKestrelPractice>();Glider&&Glider->Armed())return nullptr;
@@ -69,28 +84,62 @@ AQuartermasterPracticeBank* AQuartermasterPracticeBank::Create(ACharacter& Playe
     if(World->OverlapBlockingTestByChannel(Ground+FVector(0,0,78),Rotation.Quaternion(),ECC_Visibility,FCollisionShape::MakeBox(FVector(48,108,68)),Q))return nullptr;
     FActorSpawnParameters Params;Params.ObjectFlags|=RF_Transient;Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
     auto* Bank=World->SpawnActor<AQuartermasterPracticeBank>(Ground+FVector(0,0,3),Rotation,Params);
-    if(Bank&&(!Bank->Initialize(Player)||(Resume&&!Bank->RestorePractice()))){Bank->Destroy();Bank=nullptr;}return Bank;
+    if(Bank&&(!Bank->Initialize(Player)||(Resume&&!Bank->RestorePractice(ReceiptName)))){Bank->Destroy();Bank=nullptr;}return Bank;
 }
 bool AQuartermasterPracticeBank::HasPracticeReceipt(){return !ReceiptNames().IsEmpty();}
+TArray<FString> AQuartermasterPracticeBank::PracticeReceiptNames(){return ReceiptNames();}
+bool AQuartermasterPracticeBank::PreviewPracticeReceipt(const FString& ReceiptName,uint64& Revision,Quartermaster::State* Snapshot)
+{
+    TArray<uint8> Bytes;Quartermaster::State State;Quartermaster::PracticeRecovery Recovery;
+    if(!ReadReceipt(ReceiptName,true,Bytes,State,Recovery))return false;
+    Revision=State.Revision;if(Snapshot)*Snapshot=State;return true;
+}
 bool AQuartermasterPracticeBank::SavePractice() const
+{
+    return SavePracticeAt(FDateTime::UtcNow().GetTicks());
+}
+bool AQuartermasterPracticeBank::SavePracticeAt(int64 RequestedTick) const
 {
     if(!Walker.IsValid()||!Walker->IsLocallyControlled()||!Walker->HasAuthority()||GetNetMode()!=NM_Standalone)return false;
     TArray<uint8> Bytes;if(!Delivery->ExportRecord(Bytes)||Bytes.Num()!=int32(Quartermaster::DeliveryRecordSize))return false;
     Quartermaster::State Accepted; if(!Quartermaster::RecoverPractice({Bytes.GetData(),std::size_t(Bytes.Num())},Accepted).Accepted)return false;
     auto& Platform=FPlatformFileManager::Get().GetPlatformFile();const FString Folder=ReceiptFolder();
     if(!Platform.CreateDirectoryTree(*Folder))return false;
-    const FString Stem=FString::Printf(TEXT("%019lld-%s"),FDateTime::UtcNow().GetTicks(),*FGuid::NewGuid().ToString(EGuidFormats::Digits));
+    const auto Existing=ReceiptNames();
+    const int64 Last=Existing.IsEmpty()?-1:FCString::Atoi64(*Existing[0].Left(19));
+    std::int64_t Tick=0;
+    if(!MaterialJournal::NextTick(RequestedTick,Last,FDateTime::MaxValue().GetTicks(),Tick))return false;
+    const FString Stem=FString::Printf(TEXT("%019lld-%s"),int64(Tick),*FGuid::NewGuid().ToString(EGuidFormats::Digits));
     const FString Partial=Folder/(Stem+TEXT(".partial")),Final=Folder/(Stem+TEXT(".delivery"));
     // No replace or deletion of older receipts. The authoritative game save is untouched.
     return !Platform.FileExists(*Final)&&FFileHelper::SaveArrayToFile(Bytes,*Partial)&&Platform.MoveFile(*Final,*Partial);
 }
-bool AQuartermasterPracticeBank::RestorePractice()
+#if UE_BUILD_DEVELOPMENT
+bool AQuartermasterPracticeBank::ProbeSavePracticeAt(int64 RequestedTick) const
 {
-    const auto Names=ReceiptNames();if(Names.IsEmpty())return false;
-    const FString Path=ReceiptFolder()/Names[0];if(IFileManager::Get().FileSize(*Path)!=int64(Quartermaster::DeliveryRecordSize))return false;
-    TArray<uint8> Bytes;if(!FFileHelper::LoadFileToArray(Bytes,*Path)||Bytes.Num()!=int32(Quartermaster::DeliveryRecordSize))return false;
-    Quartermaster::State State;const auto Recovery=Quartermaster::RecoverPractice({Bytes.GetData(),std::size_t(Bytes.Num())},State);
-    if(!Recovery.Accepted||!Delivery->RestoreRecord(Bytes))return false;
+    return FApp::IsUnattended()&&SavePracticeAt(RequestedTick);
+}
+bool AQuartermasterPracticeBank::ProbeReceiptOrder(int64 FirstTick,const TArray<uint64>& Revisions) const
+{
+    if(!FApp::IsUnattended())return false;
+    const auto Names=ReceiptNames();
+    if(Names.Num()!=Revisions.Num())return false;
+    for(int32 I=0;I<Revisions.Num();++I){
+        const auto& Name=Names[Names.Num()-1-I];
+        if(FCString::Atoi64(*Name.Left(19))!=FirstTick+I)return false;
+        const FString Path=ReceiptFolder()/Name;
+        if(IFileManager::Get().FileSize(*Path)!=int64(Quartermaster::DeliveryRecordSize))return false;
+        TArray<uint8> Bytes;if(!FFileHelper::LoadFileToArray(Bytes,*Path)||Bytes.Num()!=int32(Quartermaster::DeliveryRecordSize))return false;
+        Quartermaster::State State;
+        if(!Quartermaster::RecoverPractice({Bytes.GetData(),std::size_t(Bytes.Num())},State).Accepted||State.Revision!=Revisions[I])return false;
+    }
+    return true;
+}
+#endif
+bool AQuartermasterPracticeBank::RestorePractice(const FString& ReceiptName)
+{
+    TArray<uint8> Bytes;Quartermaster::State State;Quartermaster::PracticeRecovery Recovery;
+    if(!ReadReceipt(ReceiptName,!ReceiptName.IsEmpty(),Bytes,State,Recovery)||!Delivery->RestoreRecord(Bytes))return false;
     Command=Recovery.LastCommand;bOffer=false;Refresh();return true;
 }
 USceneComponent* AQuartermasterPracticeBank::Anchor(USceneComponent* Parent,FVector Location)
@@ -113,6 +162,16 @@ bool AQuartermasterPracticeBank::Initialize(ACharacter& Player)
     Bindings.Cradle=Anchor(Root,{0,0,91});Piece(Bindings.Cradle,{0,0,-7},{76,93,14},Pale);
     for(double X:{-30.,30.})for(double Y:{-38.,38.})Piece(Root,{X,Y,38},{9,9,76},Wood,false);
     Bindings.WallBay=Anchor(Root,{30,72,105});Piece(Bindings.WallBay,{0,0,0},{9,66,90},Wood);
+    // A real side table on the existing delivery bank. Its material samples
+    // are visual cues; exact selected stock remains in the authoritative pack.
+    CraftingTray=Piece(Root,{0,-57,95},{62,34,7},FColor(164,114,63));
+    Piece(Root,{-25,-57,47},{7,8,89},Wood,false);
+    Piece(Root,{25,-57,47},{7,8,89},Wood,false);
+    for(int32 I=0;I<4;++I){
+        auto* Twig=Piece(Root,{-15+I*3.,-61+I*2.,100},{23,1.2,1.2},FColor(98,65,36),false,true);
+        if(Twig)Twig->SetRelativeRotation(FRotator(0,0,90));
+    }
+    for(int32 I=0;I<3;++I)Piece(Root,{-17+I*2.,-48,100},{10,2,1.5},FColor(200,169,105),false);
     Bindings.Drawer=Anchor(Root,{-27,0,62});Piece(Bindings.Drawer,{0,0,0},{21,66,17},Wood);Piece(Bindings.Drawer,{-14,0,0},{7,24,5},Brass);
     Bindings.CrateVisual=Anchor(Bindings.Pad,{0,0,0});CrateMesh=Piece(Bindings.CrateVisual,{0,0,16},{48,48,32},Wood);
     for(double Y:{-24.,24.}){Piece(Bindings.CrateVisual,{0,Y,17},{48,5,32},Iron,false);for(double Z:{7.,16.,25.})Piece(Bindings.CrateVisual,{0,Y*1.015,Z},{46,.65,.8},FColor(71,46,30),false);}
@@ -139,6 +198,30 @@ bool AQuartermasterPracticeBank::Initialize(ACharacter& Player)
     RopeMesh->CreateMeshSection_LinearColor(0,V,Tri,N,UV,Colors,Tangents,false,false);if(Canvas)RopeMesh->SetMaterial(0,Canvas);else if(Finish){if(auto* Mat=UMaterialInstanceDynamic::Create(Finish,RopeMesh)){Mat->SetVectorParameterValue(TEXT("Color"),FLinearColor::FromSRGBColor(Rope));RopeMesh->SetMaterial(0,Mat);}}
     auto PlayerAnchor=[&](FVector Offset){auto* C=NewObject<USceneComponent>(&Player,NAME_None,RF_Transient);Player.AddInstanceComponent(C);C->SetupAttachment(Player.GetRootComponent());C->SetRelativeLocation(Offset);C->RegisterComponent();return C;};
     Hands=PlayerAnchor({52,0,10});Belt=PlayerAnchor({-7,36,-16});Refresh();return true;
+}
+bool AQuartermasterPracticeBank::CanUseCrafting(const ACharacter& Player) const
+{
+    const auto* PC=Cast<AHorizonController>(Player.GetController());
+    if(Walker.Get()!=&Player||!PC||!PC->IsLocalController()||!Player.HasAuthority()||GetNetMode()!=NM_Standalone||
+       !CraftingTray||!Player.GetCharacterMovement()||!Player.GetCharacterMovement()->IsMovingOnGround()||
+       PC->GetViewTarget()!=&Player||PC->GrappleInHand()||
+       FVector::DistSquared(Player.GetActorLocation(),CraftingTray->GetComponentLocation())>FMath::Square(360.))return false;
+    if(const auto* Glider=Player.FindComponentByClass<UKestrelPractice>();Glider&&Glider->Armed())return false;
+    // A wall cannot make an otherwise nearby station usable.
+    FCollisionQueryParams Q(SCENE_QUERY_STAT(FieldCraftReach),false,&Player);Q.AddIgnoredActor(this);
+    return !GetWorld()->LineTraceTestByChannel(Player.GetPawnViewLocation(),CraftingTray->GetComponentLocation()+FVector(0,0,8),ECC_Visibility,Q);
+}
+FVector AQuartermasterPracticeBank::CraftingOutputLocation() const
+{
+    return GetActorTransform().TransformPosition(FVector(12,-57,101));
+}
+bool AQuartermasterPracticeBank::CraftingFocused() const
+{
+    const auto* C=Walker.Get();
+    if(!C||!Ready()||!CanUseCrafting(*C))return false;
+    auto* PC=CastChecked<AHorizonController>(C->GetController());FVector Eyes;FRotator Aim;PC->GetPlayerViewPoint(Eyes,Aim);
+    FHitResult Hit;FCollisionQueryParams Q(SCENE_QUERY_STAT(FieldCraftFocus),false,C);
+    return GetWorld()->LineTraceSingleByChannel(Hit,Eyes,Eyes+Aim.Vector()*650.,ECC_Visibility,Q)&&Hit.GetComponent()==CraftingTray.Get();
 }
 bool AQuartermasterPracticeBank::Ready() const
 {
@@ -176,6 +259,13 @@ void AQuartermasterPracticeBank::Tick(float Dt)
     Super::Tick(Dt);if(!Walker.IsValid()){Destroy();return;}
     ++Frame;const auto Fresh=Focus();const auto Offer=Delivery->PaintOffer(Fresh,Frame);bOffer=Offer.Visible;
     const auto Guide=Quartermaster::BankGuide(Delivery->Snapshot(),Offer,Fresh);
+    if(CraftingFocused()){
+        auto* OwnerPC=Cast<AHorizonController>(Walker->GetController());auto* OwnerHUD=OwnerPC?Cast<AWaymarkHUD>(OwnerPC->GetHUD()):nullptr;
+        if(OwnerHUD&&ActivePrompt!=TEXT("E - Open weaving bench")){
+            OwnerHUD->DismissNotification(ActivePrompt);ActivePrompt=TEXT("E - Open weaving bench");OwnerHUD->Notify(ActivePrompt);
+        }
+        bOffer=false;LastPromptOffer={};return;
+    }
     auto* PC=Cast<AHorizonController>(Walker->GetController());auto* HUD=PC?Cast<AWaymarkHUD>(PC->GetHUD()):nullptr;
     if(!Guide.Visible||!HUD){
         if(HUD)HUD->DismissNotification(ActivePrompt);
@@ -191,6 +281,10 @@ void AQuartermasterPracticeBank::Tick(float Dt)
 }
 bool AQuartermasterPracticeBank::Interact(ACharacter& Player)
 {
+    if(Walker.Get()==&Player&&CraftingFocused()){
+        auto* PC=Cast<AHorizonController>(Player.GetController());
+        if(auto* HUD=PC?Cast<AWayfinderHUD>(PC->GetHUD()):nullptr;HUD&&HUD->OpenFieldCrafting())return true;
+    }
     if(Walker.Get()!=&Player||!bOffer||!Ready()||Command==MAX_uint64)return false;
     const auto R=Delivery->UsePaintedOffer(Focus(),Frame,++Command);bOffer=false;
     auto* PC=Cast<AHorizonController>(Player.GetController());auto* HUD=PC?Cast<AWaymarkHUD>(PC->GetHUD()):nullptr;
