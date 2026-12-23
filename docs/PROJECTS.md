@@ -2,7 +2,7 @@
 
 **Reviewed 22 December 2026** · [GitHub baseline 9ab66fb1](https://github.com/Kgray44/The-Unwritten-Lands/commit/9ab66fb1a58a67a515265eebaae1be8833cb5d92) · [Game revision ce02ae559](https://github.com/Kgray44/The-Unwritten-Lands/commit/ce02ae5592b303178172d13d325e3f020dd7ea56) · **Windows 180 published** · [How to play](../README.md) · [Delivery log](STATUS.md)
 
-**78 entries** · 18 playable · 27 partial · 1 integrated preview awaiting a playtest · 24 local tests, prototypes or private previews · 6 designs · 2 ongoing responsibilities
+**79 entries** · 18 playable · 27 partial · 1 integrated preview awaiting a playtest · 24 local tests, prototypes or private previews · 7 designs · 2 ongoing responsibilities
 
 Windward supports a solo outing with photography, outfit changes, camp building, wiring and paddling. The next question is what survives a restart. [Windows 177](STATUS.md#windows-177) restored a waymark and took a new photograph. That test leaves the camp, machinery and cargo to be checked separately.
 
@@ -71,9 +71,10 @@ These seven assignments contribute to Verdant. Their numbers identify workstream
 | [Free Gaze](32-FREE-GAZE.md) | Playable | 10 · FG01–10 | 65% | Both perspectives and independent look are available. Repeat a moving switch under branches and at a wall, then raise and lower the camera. |
 | [Field Camera](31-FIELD-CAMERA.md) | Playable | 10 · FC01–10 | 65% | Equip, focus, shoot, review and [capture after reload](STATUS.md#windows-177) work. Reopen a wildlife image with its original settings after travel and test privacy with a peer. |
 | [Explorer’s Journey](37-EXPLORERS-JOURNEY.md) | Prototype | 8 · EJ01–08 | 20% | The journal supports photo notes. A private landmark prototype reached `7a5a6f5fe`. Verify naming a real place, revealing only visited ground and reopening the linked photograph. |
+| [Meridian · navigation and cartography](Meridian/README.md) | Design | 10 · MR01–10 | 0% | [The Way Home](Meridian/Field-Tests.md) extends Journey. Mark the ford, return by compass, reopen the photograph after restart and keep the hidden valley blank. |
 | [Explorer’s Journal · field notes and photographs](37-EXPLORERS-JOURNEY.md) | Playable | Open | 55% | [Windows 098](STATUS.md#windward-098--quick-settings-and-field-observations--18-december-2026) supports private observations. [#80](https://github.com/Kgray44/The-Unwritten-Lands/pull/80) proposes linked browsing. Reopen a long note from its photo and return to the same entry after travel. |
 | [Wayfinder II · native UI](53-WAYFINDER-II.md) | Partial | 7 · WII-00–06 | 50% | The [Windows 145 gate](STATUS.md#windows-145-published--windward-live-fitting-and-field-systems) verified the ordinary Wardrobe route after the missing creator fix. [Issue #88](https://github.com/Kgray44/The-Unwritten-Lands/issues/88) remains open. Check controller focus, large text and owner visual approval separately. |
-| [Settings, keybinds and help](23-INTEGRATION.md#standing-owner-direction--settings-and-help) | Playable | Open | 60% | [Quick settings](../README.md) support Apply and unsaved changes. [Highwood](returns/Radiance/Highwood179.md) exercised confirmation, cancellation and restart. Rebind a field action, check its hint, reset and reopen the profile. |
+| [Settings, keybinds and help](23-INTEGRATION.md#standing-owner-direction--settings-and-help) | Playable | Open | 60% | [Quick settings](../README.md) support Apply and unsaved changes. [Highwood](returns/Radiance/Highwood179.md) exercised confirmation, cancellation and restart. Rebind a field action, check its hint, reset and reopen the profile. [Proposed category controls](World-Rules/Gameplay-Depth.md) should let Navigation change independently of Sailing. |
 | [Wayfinder III · Ink & Earth](https://github.com/Kgray44/The-Unwritten-Lands/pull/92) | Private prototype | 6 · IE01–06 | 15% | Private editor control `7641afe41` exercised fitting and restart. Fix missing cards on first open, hover warnings and clipped controls at 130% scale. Review the manuscript pause screen in motion. |
 
 ## Building and travel

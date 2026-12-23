@@ -62,6 +62,10 @@ These are recorded assignments, not proof that all branches, leases or agents re
 
 Agree minimal interface version/adapter, owner, units, invalid/missing semantics, request and cleanup lifecycle, determinism and authority, dependencies and test before shared integration. Prefer narrow additive compatibility and optional fields. Use existing adapter signatures and no premature sweeping refactor. If dependency missing, portable or isolated fixture is useful but labeled; never silently invent successful live data or expose unsupported controls.
 
+## Meridian · observations and shared charts
+
+[Meridian integration](Meridian/Integration.md) extends the Journey and Wayfinder agreement above. Build reader-specific observations before contouring, routing, comparison, co-editing or export. Retain independent visits, accepted reports, dated editions and raw measurements. World objects use Core authority. [Category depth](World-Rules/Gameplay-Depth.md) controls delegated steps per player. Do not derive world truth or consent from it. [The Way Home](Meridian/Field-Tests.md) tests restart, unknown ground and two independent maps.
+
 ## Save/replication and simulation
 
 One versioned compatible world header and shared authoritative region/entity-delta path, with independently versioned local player appearance/outfit, settings and private journal. Core negotiates schema additions, stable identities, relationship integrity, unknown versions, migration/recovery and asset prerequisites. Atomic/recoverable writes, validate finite parameters, reject unauthorized edits, safe missing-asset fallback preserving durable data, protect existing saves/manual edits. Never rewrite an older recipe automatically. Store only approved durable data, not raw per-frame simulation or local file paths in public repository. Reuse existing private photo storage; explicit selected sharing/display only.

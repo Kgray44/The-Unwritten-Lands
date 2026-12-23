@@ -4,6 +4,10 @@
 
 Owner authorization, 18 December 2026. Active assignment under [The First Expedition](35-FIRST-EXPEDITION.md). See [the delivery log](STATUS.md) for actual availability.
 
+## Project Meridian · 22 December 2026
+
+[Meridian](Meridian/README.md) expands EJ01–05 and EJ07–08 into navigation as a playstyle. Preserve the ford walk below. [Atlas evidence](Meridian/Atlas.md) distinguishes a sighted skyline, a local visit, a measurement and a companion’s account. [The field instruments](Meridian/Navigation.md) use Journey’s original records, [three survey methods](Meridian/Survey.md) and [independent Navigation settings](Meridian/Settings.md). Follow the [ten field tests](Meridian/Field-Tests.md) for the expansion. The original eight EJ slices retain their own evidence.
+
 ## First playable route
 
 Walk a route to the ford, mark a place, photograph it and reopen the Journal after returning. A player should recognize their route, elevation change and last recorded landmark without revealing unseen geography.

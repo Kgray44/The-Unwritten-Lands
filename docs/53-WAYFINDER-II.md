@@ -111,6 +111,8 @@ Settings is the legitimate place for organized conventional lists/tabs. Make cat
 
 ## 8. Priority E — Journal, map, camera
 
+[Meridian’s living atlas](Meridian/Atlas.md) adds inked discovery, layered charts, a shared table and printable editions to this surface. Keep the same selected mark when moving between photograph, journal and chart. Render only approved evidence. Link the map to [Navigation](Meridian/Settings.md) in the central [category depth controls](World-Rules/Gameplay-Depth.md). Changing the settings view must preserve gameplay depth and individual overrides.
+
 Make a genuinely legible original expedition journal, using real travel/observation memories and photography as visual content. Use facing pages, thumbnails, clear categories, selected record detail, concise dates/location and privacy states, paging/search where supported, actual save/waymark metadata and restoration. Journal is not global game navigation. Never share images/private notes by default, expose private paths/seed, invent discoveries or overwrite originals.
 
 Map is an actual interactive cartography surface with native pan/zoom, scale, directional indicators and discovered geography/contours only where represented by validated survey data. Real markers and route/waymark/photo associations, clear missing/unknown state, readable labels and accessible input. No map reveal from generated seed; no new authority/data store.
