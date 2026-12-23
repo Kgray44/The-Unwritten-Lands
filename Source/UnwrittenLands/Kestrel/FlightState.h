@@ -117,9 +117,10 @@ inline Attitude Control(const Rig& R,Attitude A,Vec Ground,Vec Wind,Controls Inp
     const double Slow=Input.RecoverStall&&Speed>2.?Smooth01((1.05*BankStall-Speed)/(.30*BankStall))*Smooth01(std::max(std::abs(A.Bank),std::abs(RequestedBank))/.45):0.;
     const double Recovery=Input.RecoverStall&&Speed>2.?
         std::max({Smooth01((std::abs(Alpha)-.28)/.32),Smooth01((.50-Forward)/.50),Slow,Smooth01(Input.RecoveryAssist)}):0.;
+    const bool DeliberateDive=Input.RecoverStall&&!Input.HoldPitch&&Input.Pitch<-.36&&Forward>.25&&std::abs(Alpha)<R.Curve.StallRad;
     if(!Input.HoldPitch||Recovery>0.){
         const double SafeTrim=std::clamp(Path+.14+std::clamp(Input.Pitch,-.28,.12)*.32+.05*Slow,-1.43,.85);
-        const double PitchGoal=TargetPitch+(SafeTrim-TargetPitch)*Recovery;
+        const double PitchGoal=TargetPitch+(SafeTrim-TargetPitch)*(DeliberateDive?0.:Recovery);
         A.Pitch=Toward(A.Pitch,PitchGoal,(.95+.85*Recovery)*Authority*Dt);
     }
     // Available vertical lift falls as bank grows; smoothly reduce excessive
@@ -166,7 +167,7 @@ inline Attitude Control(const Rig& R,Attitude A,Vec Ground,Vec Wind,Controls Inp
         };
         const double Upper=AlphaFor(LimitCL);
         double Desired=std::min(ActualAlpha,Upper);
-        if(Recovery>.15&&U.z<-3.5&&Speed>StallSpeed*1.12&&NewForward>.35){
+        if(!DeliberateDive&&Recovery>.15&&U.z<-3.5&&Speed>StallSpeed*1.12&&NewForward>.35){
             const double PulloutCL=std::min(LimitCL,(1.20+.10*Recovery)*R.MassKg*Gravity/(Q*VerticalProjection));
             Desired=std::max(Desired,AlphaFor(PulloutCL));
         }

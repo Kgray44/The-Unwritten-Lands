@@ -15,6 +15,8 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PhysicsVolume.h"
+#include "Components/SceneComponent.h"
 #include "Engine/World.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -138,6 +140,7 @@ bool UKestrelPractice::Start(AIsland* Land)
     VisualOpen=0;VisualLoad={};LastVisualAt=-1;LastHarnessAt=-1;LastRenderedOpen=-1;LastHarnessOpen=-1;LastPressure=0;LastLift=0;LastSpeed=0;VisualWetness=0;PreviousWind=FVector::ZeroVector;
     Movement->AddTickPrerequisiteComponent(this);
     C->LandedDelegate.AddUniqueDynamic(this,&UKestrelPractice::OnGliderLanded);
+    C->OnCharacterMovementUpdated.AddUniqueDynamic(this,&UKestrelPractice::OnGliderMovementUpdated);
     SetComponentTickEnabled(true);
     ShowWing();
     if(GEngine)GEngine->AddOnScreenDebugMessage(-1,6.f,FColor(226,193,130),FString::Printf(TEXT("Glider equipped. %s or LMB arms, deploys or folds. Choose keyboard or mouse steering in Settings. Stow on ground."),*PC->KeyLabel(EKeys::F4)));
@@ -348,9 +351,47 @@ void UKestrelPractice::UpdateVarioAudio(double Dt,int32 Strength)
     VarioWave->QueueAudio(reinterpret_cast<const uint8*>(PCM.GetData()),PCM.Num()*sizeof(int16));
     VarioAudio->SetVolumeMultiplier(float(Tone.Gain));VarioAudio->Play();CueLeft=Tone.DurationS+.02;CueWait=Tone.IntervalS;
 }
+void UKestrelPractice::BeginFlightVolume()
+{
+    EndFlightVolume();
+    if(!Movement.IsValid()||!Walker.IsValid()||!Movement->IsFalling()||!GetWorld())return;
+    auto* Component=Movement->UpdatedComponent.Get();if(!Component)return;
+    auto* Native=Component->GetPhysicsVolume();
+    // Do not replace water or authored special volumes. Only the stock
+    // dry volume's arbitrary engine terminal clamp is irrelevant to the
+    // glider because gravity + measured aerodynamic drag already limit it.
+    if(!Native||Native->bWaterVolume||Native!=GetWorld()->GetDefaultPhysicsVolume())return;
+    if(!FlightVolume){
+        FActorSpawnParameters Params;Params.ObjectFlags|=RF_Transient;Params.Owner=Walker.Get();
+        Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+        FlightVolume=GetWorld()->SpawnActor<APhysicsVolume>(APhysicsVolume::StaticClass(),FTransform::Identity,Params);
+        if(!FlightVolume)return;
+        FlightVolume->SetActorEnableCollision(false);FlightVolume->SetActorHiddenInGame(true);
+        FlightVolume->bWaterVolume=false;FlightVolume->bPhysicsOnContact=false;
+        // Numerical headroom only, far above any achievable game flight.
+        // Nothing changes the existing aerodynamic solver's finite bounds.
+        FlightVolume->TerminalVelocity=1000000.f;
+    }
+    FlightVolume->FluidFriction=Native->FluidFriction;
+    ScopedVolumeComponent=Component;PriorVolume=Native;bPriorVolumeUpdates=Component->GetShouldUpdatePhysicsVolume();
+    Component->SetShouldUpdatePhysicsVolume(false);Component->SetPhysicsVolume(FlightVolume,false);
+    if(!bVolumeWitness){UE_LOG(LogTemp,Display,TEXT("KESTREL_LOCAL_DIVE_VOLUME base_terminal_cm=%.1f local_terminal_cm=%.1f global_unchanged=1"),Native->TerminalVelocity,FlightVolume->TerminalVelocity);bVolumeWitness=true;}
+}
+void UKestrelPractice::EndFlightVolume()
+{
+    if(auto* Component=ScopedVolumeComponent.Get()){
+        if(Component->GetPhysicsVolume()==FlightVolume)Component->SetPhysicsVolume(PriorVolume.Get(),false);
+        Component->SetShouldUpdatePhysicsVolume(bPriorVolumeUpdates);
+        // Reconcile actual environment after the one movement update;
+        // water and authored physics-volume notifications remain native.
+        if(bPriorVolumeUpdates)Component->UpdatePhysicsVolume(true);
+    }
+    ScopedVolumeComponent.Reset();PriorVolume.Reset();
+}
+void UKestrelPractice::OnGliderMovementUpdated(float,FVector,FVector){EndFlightVolume();}
 void UKestrelPractice::Fold(float Dt)
 {
-    ReleaseFlightMovement();
+    EndFlightVolume();ReleaseFlightMovement();
     LastLift=0;LastAlphaDegrees=0.;LastStalled=false;State.RecoveryRemaining=0.;StopVarioAudio();Vario.Reset();LastVario={};LastAirVerticalAvailable=false;LastAirVerticalMs=0;LastThermalId=0;LastThermalContributionMs=0;LastThermalRadiusM=0;LastThermalCenterM={};SurfaceControl.Reset();BankResponse.Reset();HoldInput.Reset();VisualLoad.BankInput=0.;
     VisualLoad.FlapRadians*=FMath::Exp(-8.*FMath::Max(0.f,Dt));
     if(bArmed)ShowWing(Dt);
@@ -362,7 +403,8 @@ void UKestrelPractice::Stop()
 #endif
 
     bArmed=false;LaunchIntent.Cancel();Fold();
-    if(Walker.IsValid())Walker->LandedDelegate.RemoveDynamic(this,&UKestrelPractice::OnGliderLanded);
+    if(Walker.IsValid()){Walker->LandedDelegate.RemoveDynamic(this,&UKestrelPractice::OnGliderLanded);Walker->OnCharacterMovementUpdated.RemoveDynamic(this,&UKestrelPractice::OnGliderMovementUpdated);}
+    if(FlightVolume){FlightVolume->Destroy();FlightVolume=nullptr;}bVolumeWitness=false;
     if(Movement.IsValid())Movement->RemoveTickPrerequisiteComponent(this);
     SetComponentTickEnabled(false);
     if(WingMesh){WingMesh->DestroyComponent();WingMesh=nullptr;}
@@ -568,6 +610,7 @@ void UKestrelPractice::TickComponent(float Dt,ELevelTick Tick,FActorComponentTic
     if(!AcquirePilotOrientation()){
         State.Equipment.Mode=Kestrel::Phase::Folded;State.Equipment.Open=0;Fold(Dt);return;
     }
+    BeginFlightVolume();
     const auto A=Proposal.AccelerationCmS2;
     Movement->AddForce(FVector(A.x,A.y,A.z)*(Movement->Mass*Budget.ForceScale));
     // Estimated work over the accepted single aerodynamic impulse, not a

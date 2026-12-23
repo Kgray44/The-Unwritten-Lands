@@ -8,6 +8,7 @@ void Check(bool b,const char* why){if(!b){std::fprintf(stderr,"%s\n",why);std::e
 int main(){
     PracticeSurface S;for(int i=0;i<90;++i)S.Step(-1,20,12,-3,1./60,true);
     Check(S.Command<-.27&&S.Deflection()<-.30&&!S.Flaring,"W raises trailing flaps without negative incidence stall");
+    PracticeSurface Dive;for(int i=0;i<90;++i)Dive.Step(-1,40,16,-2,1./60,true);Check(Dive.Command>-.30,"held launch W stays cruise trim");Dive.Step(0,40,16,-2,1./60,true);for(int i=0;i<90;++i)Dive.Step(-1,40,16,-2,1./60,true);Check(Dive.Command<-.50&&Dive.Deflection()<-.50,"fresh dive command opens deeper pitch and flap travel");
     S.Step(1,4,13,-3,1./60,true);Check(!S.Flaring,"early flare held is armed not deployed");
     for(int i=0;i<18;++i)S.Step(1,.5,13,-3,1./60,true);
     Check(S.Flaring&&S.Command>.34&&S.Deflection()>.62,"deliberate near-ground S flare");

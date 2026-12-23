@@ -17,6 +17,8 @@
 class AIsland;
 class ACharacter;
 class UCharacterMovementComponent;
+class APhysicsVolume;
+class USceneComponent;
 class UProceduralMeshComponent;
 class UMaterialInterface;
 class UAudioComponent;
@@ -72,6 +74,9 @@ private:
     bool Ready() const;
     bool ClearWing(const Kestrel::Attitude* Proposed=nullptr,double TargetOpen=1.,double TravelSeconds=0.) const;
     UFUNCTION() void OnGliderLanded(const FHitResult& Hit);
+    UFUNCTION() void OnGliderMovementUpdated(float DeltaSeconds,FVector OldLocation,FVector OldVelocity);
+    void BeginFlightVolume();
+    void EndFlightVolume();
     void Fold(float Dt=0.f);
     void UpdateVarioAudio(double Dt,int32 Strength);
     void StopVarioAudio();
@@ -81,6 +86,10 @@ private:
     TWeakObjectPtr<AIsland> Island;
     TWeakObjectPtr<ACharacter> Walker;
     TWeakObjectPtr<UCharacterMovementComponent> Movement;
+    TWeakObjectPtr<USceneComponent> ScopedVolumeComponent;
+    TWeakObjectPtr<APhysicsVolume> PriorVolume;
+    UPROPERTY(Transient) TObjectPtr<APhysicsVolume> FlightVolume;
+    bool bPriorVolumeUpdates=true,bVolumeWitness=false;
     UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> WingMesh;
     UPROPERTY(Transient) TObjectPtr<UProceduralMeshComponent> HarnessMesh;
     UPROPERTY() TObjectPtr<UMaterialInterface> FinishMaterial;
