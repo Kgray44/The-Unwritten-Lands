@@ -27,7 +27,8 @@ void FGazeSightline::Update(APlayerController& PC, FVector Eye, FVector Subject,
 {
     // No camera traces, transform edits or per-frame material reassignment.
     // The field lens and split-screen worlds retain the original canopy.
-    if (!(Strength>0.) || Eye.ContainsNaN() || Subject.ContainsNaN())
+    if (!(Strength>0.) || !FMath::IsFinite(Strength) || PC.GetNetMode()!=NM_Standalone ||
+        Eye.ContainsNaN() || Subject.ContainsNaN())
     {
         Clear();
         return;

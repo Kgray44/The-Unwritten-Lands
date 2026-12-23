@@ -127,6 +127,59 @@ static bool Check(UFreeGazeCamera& Camera, ACharacter& Pawn, const FString& Step
         return Camera.Release(Owner,Token) && !Camera.Update(Owner,Token,Spec) &&
             Camera.Observe(Owner,Token,Eye)==EGazePhase::Rejected;
     }
+    if (Step==TEXT("passage") || Step==TEXT("seatFloor"))
+    {
+        // ExplorerCourse now skips the fitted character. Use disposable
+        // collision in the ordinary solo PIE world, away from the island.
+        UWorld* World=Pawn.GetWorld();
+        const bool Passage=Step==TEXT("passage");
+        if (World->GetNetMode()!=NM_Standalone ||
+            !FParse::Param(FCommandLine::Get(),Passage ? TEXT("GazePassage") : TEXT("GazeSeat")) ||
+            FParse::Param(FCommandLine::Get(),TEXT("ExplorerCourse"))) return false;
+        static TWeakObjectPtr<UWorld> Prepared;
+        if (Prepared.Get()==World) return false;
+        Prepared=World;
+        const auto Box=[World](FVector Centre,FVector Size)
+        {
+            FActorSpawnParameters Params;
+            Params.ObjectFlags|=RF_Transient;
+            AActor* Block=World->SpawnActor<AActor>(Params);
+            if (!Block) return false;
+            Block->Tags.Add(TEXT("GazeFixture"));
+            auto* Shape=NewObject<UBoxComponent>(Block,NAME_None,RF_Transient);
+            Block->SetRootComponent(Shape);
+            Shape->InitBoxExtent(Size*.5);
+            Shape->SetGenerateOverlapEvents(false);
+            Shape->SetCanEverAffectNavigation(false);
+            Shape->SetCollisionProfileName(TEXT("BlockAllDynamic"));
+            Shape->SetWorldLocation(Centre+FVector(0.,18000.,16000.));
+            Shape->RegisterComponent();
+            return Shape->IsRegistered() && Shape->IsQueryCollisionEnabled();
+        };
+        if (!Box({2000.,0.,-25.},{5000.,1600.,50.})) return false;
+        return !Passage || (Box({-160.,0.,150.},{40.,1600.,300.}) &&
+                            Box({50.,-72.,100.},{370.,8.,200.}) &&
+                            Box({50.,72.,100.},{370.,8.,200.}) &&
+                            Box({50.,0.,210.},{370.,152.,20.}));
+    }
+    if (Step.StartsWith(TEXT("crown")))
+    {
+        // Only in the private fixture. Drive the same camera property as
+        // ordinary play without changing the defaults or stored profile.
+        auto* PC=Cast<AHorizonController>(Pawn.GetController());
+        if (!PC || Pawn.GetWorld()->GetNetMode()!=NM_Standalone ||
+            !FParse::Param(FCommandLine::Get(),TEXT("GazeSteps")) ||
+            !FParse::Param(FCommandLine::Get(),TEXT("GazeCrown"))) return false;
+        for (const int32 Length : {325,270,225,190,150})
+        {
+            if (Step==FString::Printf(TEXT("crown%d"),Length))
+            {
+                PC->FollowDistance=float(Length);
+                return true;
+            }
+        }
+        return false;
+    }
     if (Step==TEXT("trailAhead"))
     {
         FGazeIntent Intent;
