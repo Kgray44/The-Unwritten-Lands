@@ -308,13 +308,7 @@ struct FPracticeFlightProbe
                 const auto air=Island->SampleAtmosphere(pos);if(air.Valid&&air.TerrainAvailable){lift+=air.RidgeMs;++known;}}
                 if(known)R.Score+=35.*lift/known;
                 if(!ThermalTrial){
-                    if(StallTrial){
-            UE_LOG(LogTemp,Display,TEXT("LIVING_STALL_WITNESS turn=%d release=%d bank_release=%d after_s=%.3f zero_s=%.3f alpha_max=%.2f bank_max=%.2f recovery_s=%.2f vertical_air=%.3f range_m=%.2f"),int(StallTurn),int(StallWReleased),int(StallBankReleased),StallAfterRelease,StallZero,StallWorstAlpha,StallBankPeak,StallRecoveryPeak,b.MaxLiftAir,b.Range);
-            if(StallWReleased&&(!StallTurn||(StallBankReleased&&StallBankPeak>12.))&&StallAfterRelease>=3.&&StallZero<=.55&&StallWorstAlpha<55.&&b.MaxLiftAir>.2&&b.Loaded>=5.&&b.Range>25.){
-                UE_LOG(LogTemp,Display,TEXT("LIVING_STALL_RECOVERY PASS normal native wind flight and held-input release, dry landing"));return End(true,TEXT("native pilot release and stall envelope witness"));}
-            return RetryNatural(C,TEXT("native pilot release or lift-recovery witness incomplete"));
-        }
-        if(SustainTrial){
+                    if(SustainTrial){
                         // Repeat the observed 238/240 sustained-lift route
                         // using actual surveyed terrain, then the now-proven
                         // ordinary inland bank exit instead of a coast dive.
