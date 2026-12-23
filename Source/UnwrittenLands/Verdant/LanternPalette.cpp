@@ -25,6 +25,7 @@ namespace Verdant::Lantern
 namespace Paths {
 inline constexpr TCHAR FoliageCollection[]=TEXT("/Game/MSPresets/MS_Foliage_Material/MaterialParameterCollection/MPC_GlobalFoliageActor");
 #include "LanternAssets.inl"
+inline constexpr TCHAR GroundVariant[]=TEXT("/Game/Foundry/RuntimeTerrain/MI_LanternWildwoodGround");
 inline constexpr TCHAR Floor[]=TEXT("/Game/Foundry/Scans/Floor/wjvpaff_tier_1/Materials/MI_wjvpaff");
 inline constexpr TCHAR Base[]=TEXT("/Game/Foundry/Scans/Floor/wjvpaff_tier_1/Textures/T_wjvpaff_4K_B");
 inline constexpr TCHAR Normal[]=TEXT("/Game/Foundry/Scans/Floor/wjvpaff_tier_1/Textures/T_wjvpaff_4K_N");
@@ -87,7 +88,7 @@ bool Available()
     // palette dependencies must be present before admitting a comparison.
     for (unsigned I=unsigned(Kind::Alder);I<=unsigned(Kind::Litter);++I)
         for (const TCHAR* Path:Palette(Kind(I))) if (!FPackageName::DoesPackageExist(Path)) return false;
-    return FPackageName::DoesPackageExist(Paths::Floor) && FPackageName::DoesPackageExist(Paths::Base) &&
+    return FPackageName::DoesPackageExist(Paths::GroundVariant) && FPackageName::DoesPackageExist(Paths::Floor) && FPackageName::DoesPackageExist(Paths::Base) &&
         FPackageName::DoesPackageExist(Paths::Normal) && FPackageName::DoesPackageExist(Paths::Pack) &&
         FPackageName::DoesPackageExist(Paths::CliffBase) && FPackageName::DoesPackageExist(Paths::CliffNormal) && FPackageName::DoesPackageExist(Paths::CliffPack) &&
         FPackageName::DoesPackageExist(Paths::FoliageCollection);
@@ -116,7 +117,7 @@ bool Validate()
     // All required meshes must finish before replacing any stock artwork.
     FAssetCompilingManager::Get().FinishAllCompilation();
 #endif
-    return Asset<UMaterialInterface>(Paths::Floor) && Asset<UTexture>(Paths::Base) &&
+    return Asset<UMaterialInterface>(Paths::GroundVariant) && Asset<UMaterialInterface>(Paths::Floor) && Asset<UTexture>(Paths::Base) &&
         Asset<UTexture>(Paths::Normal) && Asset<UTexture>(Paths::Pack) &&
         Asset<UTexture>(Paths::CliffBase) && Asset<UTexture>(Paths::CliffNormal) && Asset<UTexture>(Paths::CliffPack) &&
         Asset<UMaterialParameterCollection>(Paths::FoliageCollection);
@@ -242,9 +243,19 @@ void Record(const FString& Role,const FString& Asset,const TArray<FTransform>& P
     for (const auto& Cell:Cells)
         UE_LOG(LogTemp,Display,TEXT("LANTERN_REGION role=%s asset=%s cell=%d,%d count=%d"),*Role,*Asset,Cell.Key.X,Cell.Key.Y,Cell.Value);
 }
+UMaterialInterface* ComparisonFloor(UMaterialInterface* Canonical)
+{
+    // The dedicated private material derives from exactly the canonical Mulch
+    // source. A different physical/art edition is not silently substituted.
+    if (!Canonical || Canonical->GetPathName()!=TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Mulch/MI_Mulch.MI_Mulch")) return nullptr;
+    return Asset<UMaterialInterface>(Paths::GroundVariant);
+}
 bool ConfigureFloor(UMaterialInstanceDynamic* Ground)
 {
-    if (!Ground) return false;
+    float Primary=0.f;
+    if (!Ground || Ground->Parent.Get()!=Asset<UMaterialInterface>(Paths::GroundVariant) ||
+        !Ground->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("LanternGroundMix")),Primary) || !FMath::IsNearlyEqual(Primary,1.f)) return false;
+    UE_LOG(LogTemp,Display,TEXT("LANTERN_GROUND_POLICY source_primary=1 physical=unchanged"));
     UTexture *B=Asset<UTexture>(Paths::Base),*N=Asset<UTexture>(Paths::Normal),*P=Asset<UTexture>(Paths::Pack),*Old=nullptr;
     if (!B || !N || !P || !Ground->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("VaBaseMap")),Old) ||
         !Ground->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("VaNormalMap")),Old) ||
