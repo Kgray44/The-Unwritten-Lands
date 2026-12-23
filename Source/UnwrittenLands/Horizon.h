@@ -6,6 +6,7 @@
 #include "GameFramework/SaveGame.h"
 #include "GameFramework/HUD.h"
 #include "ProceduralMeshComponent.h"
+#include "InstanceDataTypes.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Scalability.h"
 #include "CoastClimate.h"
@@ -518,7 +519,21 @@ public:
     void EndFirstValley();
     bool LanternComparison = false;
     bool LanternVisualFailed = false;
-    bool ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Stock,unsigned TreeForm=0,TArrayView<const double> HeightsCm={});
+    // Presentation witness only: no authority to grant a physically calibrated clamp.
+    struct FLanternStemVisual
+    {
+        TWeakObjectPtr<UPrimitiveComponent> Component;
+        TWeakObjectPtr<UObject> Asset;
+        FPrimitiveInstanceId Slot;
+        FTransform Canonical,Shown;
+        FGuid World;
+        unsigned Form=0;
+        bool Skinned=false;
+    };
+    TMap<uint64,FLanternStemVisual> LanternStemVisuals;
+    // Canonical and Shown are island-local; caller must supply authoritative parent pose.
+    bool ReadLanternStemVisual(uint64 StemId,unsigned Form,const FTransform& Canonical,FLanternStemVisual& Out) const;
+    bool ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Stock,unsigned TreeForm=0,TArrayView<const double> HeightsCm={},TArrayView<const uint64> StemIds={});
     UPrimitiveComponent* LanternYoungBatch(UHierarchicalInstancedStaticMeshComponent& Stock,uint64 Key,bool Conifer=true);
     bool Ready = false;
     uint32 Digest = 0;

@@ -583,6 +583,7 @@ void AIsland::ClearGenerated()
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     ReliefJob.Reset();
 #endif
+    LanternStemVisuals.Reset();
     WildwoodTrunks.Reset();
     WoodlandWind.Reset();
     ValleyOwnerId.Invalidate();
