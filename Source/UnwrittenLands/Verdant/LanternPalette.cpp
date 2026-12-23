@@ -259,7 +259,7 @@ Kind ForUnderwood(unsigned Code)
 }
 UStaticMesh* Static(Kind Role,uint64 Key)
 {
-    return Role==Kind::Unsupported || Role==Kind::Spruce || Role==Kind::SpruceSapling ? nullptr : Asset<UStaticMesh>(Package(Role,Key));
+    return Role==Kind::Unsupported || Role==Kind::Spruce || Role==Kind::SpruceSapling || Role==Kind::Aspen || Role==Kind::AspenSapling ? nullptr : Asset<UStaticMesh>(Package(Role,Key));
 }
 UStaticMesh* StaticYoung(double StockHeightCm,uint64 Key)
 {
@@ -612,7 +612,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
         }
         // Actual fallen dead branches cluster under sheltered tree crowns.
         // Their authored library geometry is intact and laid across the
-        // tangent plane at a physically traced station. Extra dÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â©cor never
+        // tangent plane at a physically traced station. Extra dÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â©cor never
         // consumes the canonical litter placement or gameplay RNG.
         if (Tree && !YoungTree && ValleyWorld && Surface)
         {

@@ -640,7 +640,8 @@ struct FLayer
         }
 #endif
         const auto LanternRole=Verdant::Lantern::ForUnderwood(Code(K));
-        auto* LanternArt=S.Owner->LanternComparison ? (LanternRole==Verdant::Lantern::Kind::Sapling ? Verdant::Lantern::StaticYoung(Mesh->GetBoundingBox().GetSize().Z,uint64(S.Field.Seed)^Code(K)) : Verdant::Lantern::Static(LanternRole,uint64(S.Field.Seed)^Code(K))) : nullptr;
+        const bool AspenYoung=S.Owner->LanternComparison && LanternRole==Verdant::Lantern::Kind::Sapling && Verdant::Lantern::CanUseAspenYoung(Mesh->GetBoundingBox().GetSize().Z);
+        auto* LanternArt=S.Owner->LanternComparison && !AspenYoung ? (LanternRole==Verdant::Lantern::Kind::Sapling ? Verdant::Lantern::StaticYoung(Mesh->GetBoundingBox().GetSize().Z,uint64(S.Field.Seed)^Code(K)) : Verdant::Lantern::Static(LanternRole,uint64(S.Field.Seed)^Code(K))) : nullptr;
         if (S.Owner->LanternComparison && LanternRole==Verdant::Lantern::Kind::Twig && !Poses[Slot].IsEmpty())
         {
             double MeanLength=0.;
@@ -684,7 +685,7 @@ struct FLayer
         if (LanternArt && LanternRole==Verdant::Lantern::Kind::Fern)
             Group->ComponentTags.Add(TEXT("GroundContactRooted"));
         if (!LanternArt) Group->SetMaterial(0,Mat);
-        if (S.Owner->LanternComparison && !LanternArt && LanternRole!=Verdant::Lantern::Kind::SpruceSapling)
+        if (S.Owner->LanternComparison && !LanternArt && LanternRole!=Verdant::Lantern::Kind::SpruceSapling && !AspenYoung)
         {
             if (LanternRole==Verdant::Lantern::Kind::Unsupported) { UE_LOG(LogTemp,Display,TEXT("LANTERN_LEGACY underwood=%s count=%d"),*Name(Slot),Poses[Slot].Num()); }
             else { UE_LOG(LogTemp,Warning,TEXT("LANTERN_GAP underwood=%s count=%d"),*Name(Slot),Poses[Slot].Num()); }
@@ -719,9 +720,9 @@ struct FLayer
         }
         else Group->AddInstances(Poses[Slot],false,false,false);
         Group->RegisterComponent();
-        if (S.Owner->LanternComparison && LanternRole==Verdant::Lantern::Kind::SpruceSapling)
+        if (S.Owner->LanternComparison && (LanternRole==Verdant::Lantern::Kind::SpruceSapling || AspenYoung))
         {
-            PendingSkin[Slot]=S.Owner->LanternYoungBatch(*Group,uint64(S.Field.Seed)^Code(K));
+            PendingSkin[Slot]=S.Owner->LanternYoungBatch(*Group,uint64(S.Field.Seed)^Code(K),!AspenYoung);
             if (!PendingSkin[Slot].IsValid()) UE_LOG(LogTemp,Warning,TEXT("LANTERN_GAP spruce sapling count=%d"),Poses[Slot].Num());
         }
         if (!Group->IsRegistered() || Group->GetInstanceCount()!=Poses[Slot].Num()) return Reject(TEXT("registration_count"));
