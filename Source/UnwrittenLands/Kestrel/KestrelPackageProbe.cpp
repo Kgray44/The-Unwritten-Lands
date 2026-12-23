@@ -915,7 +915,7 @@ struct FPracticeFlightProbe
                         SwoopClimb=FMath::Max(SwoopClimb,V.Z*.01);
                         SwoopMinSpeed=FMath::Min(SwoopMinSpeed,AirSpeed);
                         if(SwoopClimb>.6&&SwoopRise>.3&&CaptureIdle()&&!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/TEXT("KestrelNativeSwoop.png"))))RequestCruiseCapture(FPaths::ProjectSavedDir()/TEXT("KestrelNativeSwoop.png"));
-                        if(T-SwoopStart>3.5||AirSpeed<9.2){ReleaseKey(PC->BoundKey(EKeys::S));PressThroughViewport(PC->BoundKey(EKeys::W),false);SwoopReleased=true;
+                        if((SwoopClimb>.6&&SwoopRise>.35&&SwoopStartSpeed-SwoopMinSpeed>1.&&T-SwoopStart>2.5)||T-SwoopStart>(HighDiveTrial?6.5:5.)||AirSpeed<9.2){ReleaseKey(PC->BoundKey(EKeys::S));PressThroughViewport(PC->BoundKey(EKeys::W),false);SwoopReleased=true;
                             UE_LOG(LogTemp,Display,TEXT("LIVING_SWOOP_RECOVERY rise_m=%.3f climb_ms=%.3f speed_before=%.3f speed_min=%.3f height=%.3f"),SwoopRise,SwoopClimb,SwoopStartSpeed,SwoopMinSpeed,Practice->HeightAboveTerrainM());}
                     }
                     // After the pull-up, trim with the ordinary W key and
@@ -944,7 +944,8 @@ struct FPracticeFlightProbe
                     UE_LOG(LogTemp,Display,TEXT("LIVING_HITCH_WALL actual=%.6f world_cap=%.6f dilation=%.6f"),FPlatformTime::Seconds()-WallStart,WS?double(WS->MaxUndilatedFrameTime):0.,WS?double(WS->GetEffectiveTimeDilation()):0.);return true;
                 }
                 if(LoadedSeconds>1.4&&V.Size2D()>300.){
-                    MaxGroundYawError=FMath::Max(MaxGroundYawError,FMath::Abs(FMath::FindDeltaAngleDegrees(Practice->FlightHeadingDegrees(),V.Rotation().Yaw)));
+                    const double Error=FMath::Abs(FMath::FindDeltaAngleDegrees(Practice->FlightHeadingDegrees(),V.Rotation().Yaw));
+                    if(Error>MaxGroundYawError){MaxGroundYawError=Error;UE_LOG(LogTemp,Display,TEXT("KESTREL_COURSE_PEAK yaw_error_deg=%.3f yaw_deg=%.3f velocity_yaw_deg=%.3f speed_ms=%.3f bank_deg=%.3f height_m=%.3f"),Error,Practice->FlightHeadingDegrees(),V.Rotation().Yaw,V.Size()*.01,Practice->WingBankDegrees(),Practice->HeightAboveTerrainM());}
                     ++GroundYawSamples;
                 }
                 const double Pitch=FMath::Abs(Practice->WingPitchDegrees());
