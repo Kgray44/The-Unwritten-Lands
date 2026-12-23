@@ -12,7 +12,7 @@ from AlderMotion import SHADER,SHADER_INPUTS,validate_graph_plan
 from GraphWirePlan import normalized,plan_rewires
 stage=root/"Saved/LanternPrivate"
 audit=json.loads((stage/"native-alder-wind.json").read_text())
-plan=json.loads((stage/"native-alder-reviewed-plan.json").read_text())
+plan=json.loads((root/"Tools/Verdant/Lantern/AlderWindPlan.json").read_text())
 assert validate_graph_plan(audit,plan)
 # The actual source has no PivotPainter mesh hierarchy. Do not silently
 # derive a SimpleWind branch if an admitted instance selects Advanced Wind.
