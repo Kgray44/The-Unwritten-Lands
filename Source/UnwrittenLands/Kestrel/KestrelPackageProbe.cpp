@@ -41,6 +41,7 @@ struct FPracticeFlightProbe
     bool LowJump=false,LowJumpAir=false,LowJumpLoaded=false,LowJumpReleased=false,LowJumpLanded=false;
     double LowJumpPeak=0,LowJumpOpen=0,LowJumpLandingAt=0;
     FString Dir,Root,Signal;
+    bool CollisionProbe=false,CollisionPlaced=false;double CollisionStart=0.;TWeakObjectPtr<AActor> ThinObstacle;
     bool CalmCruise=false,NeutralCruise=false,Cruise=false,CruiseWing=false,CruiseAir=false,FlareProbe=false,FlareRequested=false,FlareSeen=false,BankProbe=false;
     double CalmPeakVertical=0.;int32 CalmSamples=0;
     double HitchRequest=0.;bool HitchInjected=false,HitchRecovered=false;
@@ -625,6 +626,16 @@ struct FPracticeFlightProbe
             if(M->IsFalling())LastAirVelocity=V;
             const double Dist=FVector::Dist2D(CourseTakeoff,C->GetActorLocation());
             const double Drop=CourseTakeoff.Z-C->GetActorLocation().Z;
+            if(CollisionPlaced){
+                if(Practice->OpenFraction()==0.){
+                    if(ThinObstacle.IsValid())ThinObstacle->Destroy();
+                    UE_LOG(LogTemp,Display,TEXT("LIVING_THIN_OBSTACLE_RESPONSE folded=1 elapsed_s=%.3f"),T-CollisionStart);
+                    // The external receipt also requires a collision log naming
+                    // the actual fixture, not any unrelated fold.
+                    return End(true,TEXT("isolated thin wing-obstacle response"));
+                }
+                if(T-CollisionStart>3.)return End(false,TEXT("thin obstacle did not trigger swept wing clearance"));
+            }
             if(HitchInjected&&!HitchRecovered){
                 if(!M->IsFalling()||Practice->OpenFraction()<.99||V.ContainsNaN()||V.Size()>10000.)return End(false,TEXT("induced hitch lost the loaded wing or produced invalid motion"));
                 HitchRecovered=true;
@@ -656,6 +667,16 @@ struct FPracticeFlightProbe
                     UE_LOG(LogTemp,Display,TEXT("KESTREL_FLARE active seconds=%.3f visible flap=%.2f spine=%.2f vertical=%.2f"),T-FlareInputAt,Practice->FlapDegrees(),Practice->SpinePitchDegrees(),V.Z*.01);
                 }
                 LoadedSeconds+=Dt;
+                if(CollisionProbe&&!CollisionPlaced&&LoadedSeconds>1.5&&Practice->HeightAboveTerrainM()>12.&&CaptureIdle()){
+                    FTransform Wing;if(!Practice->ProbeWingTransform(Wing))return End(false,TEXT("actual wing transform unavailable"));
+                    auto* A=C->GetWorld()->SpawnActor<AActor>();if(!A)return End(false,TEXT("thin obstacle fixture allocation"));
+                    A->Rename(TEXT("LivingAirThinObstacle"));ThinObstacle=A;
+                    auto* Box=NewObject<UBoxComponent>(A);A->SetRootComponent(Box);A->AddInstanceComponent(Box);
+                    Box->SetBoxExtent(FVector(1.,25.,95.));Box->SetCollisionProfileName(TEXT("BlockAll"));Box->RegisterComponent();
+                    const auto Forward=V.GetSafeNormal2D();const FVector Point=Wing.TransformPosition(FVector(-60.,200.,0.))+Forward*250.;
+                    A->SetActorLocationAndRotation(Point,Forward.Rotation());CollisionPlaced=true;CollisionStart=T;
+                    UE_LOG(LogTemp,Display,TEXT("LIVING_THIN_OBSTACLE_ARM actual=1 thickness_cm=2.0 point=%s speed_ms=%.3f"),*Point.ToCompactString(),V.Size()*.01);
+                }
                 if(HitchRequest>0.&&!HitchInjected&&LoadedSeconds>1.1&&Practice->HeightAboveTerrainM()>15.&&CaptureIdle()){
                     HitchInjected=true;
                     UE_LOG(LogTemp,Display,TEXT("LIVING_HITCH_INJECT requested=%.3f height=%.3f"),HitchRequest,Practice->HeightAboveTerrainM());
@@ -1001,13 +1022,13 @@ struct FPracticeFlightProbe
 }
 void StartKestrelPackageProbe(AHorizonController* PC,AWayfinderHUD* HUD)
 {
-    const TCHAR* Args=FCommandLine::Get();FString Mode;FParse::Value(Args,TEXT("GenesisKestrelProbe="),Mode);const bool LowJump=Mode==TEXT("LowJump"),Flare=Mode==TEXT("Flare"),Mouse=Mode==TEXT("Mouse"),Bank=Mode==TEXT("Bank")||Mouse,Wearable=Mode==TEXT("Wearable"),ThermalTrial=Mode==TEXT("LivingThermal"),LivingSoar=Mode==TEXT("LivingSoar")||ThermalTrial,ExpeditionTurn=Mode==TEXT("LivingExpeditionLeft"),Expedition=Mode==TEXT("LivingExpedition")||ExpeditionTurn,Natural=Mode==TEXT("Natural")||LivingSoar||Expedition,CanopySurvey=Mode==TEXT("AtmosphereCanopy"),AirSurvey=Mode==TEXT("Atmosphere")||CanopySurvey,Hitch250=Mode==TEXT("LivingHitch250"),Hitch500=Mode==TEXT("LivingHitch500"),CalmCruise=Mode==TEXT("LivingCalm"),NeutralCruise=Mode==TEXT("LivingNeutralCruise")||CalmCruise,Cruise=Mode==TEXT("Cruise")||Flare||Hitch250||Hitch500||NeutralCruise;if(!LowJump&&!Cruise&&!Bank&&!Wearable&&!Natural&&!AirSurvey&&!FParse::Param(Args,TEXT("GenesisKestrelProbe")))return;
+    const TCHAR* Args=FCommandLine::Get();FString Mode;FParse::Value(Args,TEXT("GenesisKestrelProbe="),Mode);const bool LowJump=Mode==TEXT("LowJump"),Flare=Mode==TEXT("Flare"),Mouse=Mode==TEXT("Mouse"),Bank=Mode==TEXT("Bank")||Mouse,Wearable=Mode==TEXT("Wearable"),ThermalTrial=Mode==TEXT("LivingThermal"),LivingSoar=Mode==TEXT("LivingSoar")||ThermalTrial,ExpeditionTurn=Mode==TEXT("LivingExpeditionLeft"),Expedition=Mode==TEXT("LivingExpedition")||ExpeditionTurn,Natural=Mode==TEXT("Natural")||LivingSoar||Expedition,CanopySurvey=Mode==TEXT("AtmosphereCanopy"),AirSurvey=Mode==TEXT("Atmosphere")||CanopySurvey,CollisionProbe=Mode==TEXT("LivingCollision"),Hitch250=Mode==TEXT("LivingHitch250"),Hitch500=Mode==TEXT("LivingHitch500"),CalmCruise=Mode==TEXT("LivingCalm"),NeutralCruise=Mode==TEXT("LivingNeutralCruise")||CalmCruise,Cruise=Mode==TEXT("Cruise")||Flare||Hitch250||Hitch500||NeutralCruise||CollisionProbe;if(!LowJump&&!Cruise&&!Bank&&!Wearable&&!Natural&&!AirSurvey&&!FParse::Param(Args,TEXT("GenesisKestrelProbe")))return;
     const FString Root=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_ROOT")),Signal=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_SMOKE_SIGNAL"));FString UserDir;
     if(!PC||!HUD||!FApp::IsUnattended()||!FParse::Param(Args,TEXT("GenesisPackageSmoke"))||!FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||
        !FParse::Value(Args,TEXT("UserDir="),UserDir)||!FPaths::GetCleanFilename(UserDir).StartsWith(TEXT("WayfinderTest-Kestrel-"))||Root.IsEmpty()||FPaths::IsRelative(Root)||FPaths::IsRelative(UserDir)||
        !FPaths::IsSamePath(FPaths::GetPath(UserDir),Root/TEXT("Tests"))||!FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),UserDir)||
        !Signal.EndsWith(TEXT(".yield"))||!FPaths::IsSamePath(FPaths::GetPath(Signal),Root/TEXT("Evidence"))){UE_LOG(LogTemp,Error,TEXT("KESTREL_NATIVE_PROBE refused unsafe profile"));return;}
-    auto Probe=MakeShared<FPracticeFlightProbe>();Probe->PC=PC;Probe->HUD=HUD;Probe->Dir=UserDir;Probe->Root=Root;Probe->Signal=Signal;Probe->LowJump=LowJump;Probe->Cruise=Cruise;Probe->NeutralCruise=NeutralCruise;Probe->CalmCruise=CalmCruise;Probe->FlareProbe=Flare;Probe->BankProbe=Bank;Probe->Wearable=Wearable;Probe->MouseProbe=Mouse;Probe->Natural=Natural;Probe->AirSurvey=AirSurvey;Probe->CanopySurvey=CanopySurvey;Probe->LivingSoar=LivingSoar;Probe->ThermalTrial=ThermalTrial;Probe->Expedition=Expedition;Probe->ExpeditionTurn=ExpeditionTurn;Probe->HitchRequest=Hitch250?.25:Hitch500?.5:0.;
+    auto Probe=MakeShared<FPracticeFlightProbe>();Probe->PC=PC;Probe->HUD=HUD;Probe->Dir=UserDir;Probe->Root=Root;Probe->Signal=Signal;Probe->LowJump=LowJump;Probe->Cruise=Cruise;Probe->CollisionProbe=CollisionProbe;Probe->NeutralCruise=NeutralCruise;Probe->CalmCruise=CalmCruise;Probe->FlareProbe=Flare;Probe->BankProbe=Bank;Probe->Wearable=Wearable;Probe->MouseProbe=Mouse;Probe->Natural=Natural;Probe->AirSurvey=AirSurvey;Probe->CanopySurvey=CanopySurvey;Probe->LivingSoar=LivingSoar;Probe->ThermalTrial=ThermalTrial;Probe->Expedition=Expedition;Probe->ExpeditionTurn=ExpeditionTurn;Probe->HitchRequest=Hitch250?.25:Hitch500?.5:0.;
     FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Probe](float Dt){return Probe->Tick(Dt);}),.05f);
 }
 #endif

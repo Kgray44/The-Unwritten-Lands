@@ -26,6 +26,11 @@ def expedition_evidence(data):
     if float(walk.group(1))<4:return None
     return {"spawn_m":[float(start.group(i)) for i in (1,2)],"launch_m":[float(start.group(i)) for i in (3,4)],"launch_yaw_deg":float(start.group(6)),"walk_m":float(walk.group(1)),"landing_m":[float(dest.group(i)) for i in (1,2,3)],"branch":int(dest.group(4))}
 
+def thin_obstacle_evidence(data):
+    arm=data.find("LIVING_THIN_OBSTACLE_ARM actual=1 thickness_cm=2.0")
+    folded=data.find("LIVING_THIN_OBSTACLE_RESPONSE folded=1",max(arm,0))
+    return arm>=0 and folded>arm and re.search(r"KESTREL_WING_CONTACT sweep panel=\d+ actor=LivingAirThinObstacle component=",data[arm:folded]) is not None
+
 def distinct_landings(a,b):
     if not a or not b or a["branch"]==b["branch"]:return False
     return math.dist(a["launch_m"],b["launch_m"])<=.01 and abs(a["launch_yaw_deg"]-b["launch_yaw_deg"])<=.01 and math.dist(a["landing_m"][:2],b["landing_m"][:2])>=10.
@@ -34,13 +39,16 @@ def run_one(job,engine,mode,*,staged=False):
     seq=job["id"];sha=job["sha"]
     engine.player_window();engine.preflight()
     attempt=str(time.time_ns());profile=engine.ROOT/"Tests"/f"WayfinderTest-Kestrel-LivingSoar-{seq}-{attempt}"
-    selector,token={"ridge":("LivingSoar","LIVING_SOAR_RIDGE PASS"),"thermal":("LivingThermal","LIVING_SOAR_THERMAL PASS"),"hitch250":("LivingHitch250","LIVING_HITCH_PASS"),"hitch500":("LivingHitch500","LIVING_HITCH_PASS"),"expedition":("LivingExpedition","LIVING_EXPEDITION PASS"),"expedition-left":("LivingExpeditionLeft","LIVING_EXPEDITION PASS"),"neutral":("LivingNeutralCruise","LIVING_NEUTRAL_CRUISE PASS"),"canopy":("AtmosphereCanopy","LIVING_AIR_CANOPY PASS"),"calm":("LivingCalm","LIVING_CALM PASS")}[mode]
+    selector,token={"ridge":("LivingSoar","LIVING_SOAR_RIDGE PASS"),"thermal":("LivingThermal","LIVING_SOAR_THERMAL PASS"),"hitch250":("LivingHitch250","LIVING_HITCH_PASS"),"hitch500":("LivingHitch500","LIVING_HITCH_PASS"),"expedition":("LivingExpedition","LIVING_EXPEDITION PASS"),"expedition-left":("LivingExpeditionLeft","LIVING_EXPEDITION PASS"),"neutral":("LivingNeutralCruise","LIVING_NEUTRAL_CRUISE PASS"),"canopy":("AtmosphereCanopy","LIVING_AIR_CANOPY PASS"),"calm":("LivingCalm","LIVING_CALM PASS"),"collision":("LivingCollision","LIVING_THIN_OBSTACLE_RESPONSE")}[mode]
     name="Kestrel"+selector
     r=Q.phase(job,profile,name,"-GenesisKestrelProbe="+selector,token,attempt,engine)
     log=engine.LOG/f"{seq:03}-{name}-{attempt}.log"
     data=log.read_text(errors="replace") if log.exists() else ""
     r["sustained_soaring_verified"]=r["status"]=="pass" and "LIVING_SOAR_SUSTAINED PASS" in data
     r["thermal_circle_verified"]=r["status"]=="pass" and "LIVING_THERMAL_CIRCLE PASS" in data
+    if mode=="collision":
+        r["thin_sweep_verified"]=thin_obstacle_evidence(data)
+        if r["status"]=="pass" and not r["thin_sweep_verified"]:r["status"]="fail"
     if mode.startswith("hitch"):
         r["native_hitch_seconds"]=hitch_evidence(data,float(mode.removeprefix("hitch"))/1000.)
         if r["status"]=="pass" and r["native_hitch_seconds"] is None:
@@ -80,9 +88,9 @@ def qualify_failed_stage(job,engine):
     return results
 
 def main():
-    if len(sys.argv) not in (3,4) or not P.D_ONLY:raise SystemExit("Usage: LivingAirQualification.py BUILD EXACT_SHA [ridge|thermal|hitch250|hitch500|expedition|expedition-left|neutral|canopy|calm] (D-only)")
+    if len(sys.argv) not in (3,4) or not P.D_ONLY:raise SystemExit("Usage: LivingAirQualification.py BUILD EXACT_SHA [ridge|thermal|hitch250|hitch500|expedition|expedition-left|neutral|canopy|calm|collision] (D-only)")
     mode=sys.argv[3] if len(sys.argv)==4 else "ridge"
-    if mode not in ("ridge","thermal","hitch250","hitch500","expedition","expedition-left","neutral","canopy","calm"):raise ValueError("Unknown native comparison")
+    if mode not in ("ridge","thermal","hitch250","hitch500","expedition","expedition-left","neutral","canopy","calm","collision"):raise ValueError("Unknown native comparison")
     seq=int(sys.argv[1]);sha=sys.argv[2]
     with P.lock("worker"):
         if P.ACTIVE.exists() or P.PENDING.exists():raise RuntimeError("Canonical build owns native qualification")

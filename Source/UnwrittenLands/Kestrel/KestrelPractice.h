@@ -60,6 +60,7 @@ public:
     Kestrel::SuspendedLimbs SuspendedPose() const {return Kestrel::FlightLimbs(State.Wing.Bank,SurfaceControl.Deflection(),VisualLoad.Gust,VisualLoad.Seconds);}
 #if UE_BUILD_DEVELOPMENT
     bool ProbeAirComparison(int32 Arm,double WeatherEpoch);
+    bool ProbeWingTransform(FTransform& Out) const;
 #endif
     bool ProbeWornMount(FTransform& Out) const;
     bool ProbeStrapVertices(TArray<FVector>& Out) const;

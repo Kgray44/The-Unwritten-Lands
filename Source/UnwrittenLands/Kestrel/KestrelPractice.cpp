@@ -1,6 +1,7 @@
 #include "KestrelPractice.h"
 #include "WingClearance.h"
 #include "Engine/OverlapResult.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
 #include "../Horizon.h"
 #include "../Atmosphere/LivingField.h"
 #include "FlightReliability.h"
@@ -144,6 +145,7 @@ bool UKestrelPractice::Start(AIsland* Land)
 }
 bool UKestrelPractice::ClearWing(const Kestrel::Attitude* Proposed,double TargetOpen,double TravelSeconds) const
 {
+    TRACE_CPUPROFILER_EVENT_SCOPE(Kestrel_ArticulatedPanelClearance);
     if(!Walker.IsValid()||!GetWorld()||!FMath::IsFinite(TargetOpen)||TargetOpen<0.||TargetOpen>1.||TravelSeconds<0.||TravelSeconds>1.)return false;
     const auto* C=Walker.Get();const auto& Before=State.Wing;const auto& After=Proposed?*Proposed:Before;
     // Use actual articulated centre and panel skin bounds. The broad box
@@ -423,6 +425,10 @@ void UKestrelPractice::OnGliderLanded(const FHitResult& Hit)
     if(Contact.Valid)UE_LOG(LogTemp,Display,TEXT("LIVING_AIR_LANDING vertical_ms=%.3f normal_impact_ms=%.3f tangent_ms=%.3f slope_deg=%.2f gentle=%d flare=%d"),Movement->Velocity.Z*.01,Contact.NormalImpactMs,Contact.TangentialMs,Contact.SlopeDeg,int(Contact.Gentle),int(SurfaceControl.Flaring));
 }
 #if UE_BUILD_DEVELOPMENT
+bool UKestrelPractice::ProbeWingTransform(FTransform& Out) const
+{
+    if(!WingMesh||!bArmed||State.Equipment.Mode!=Kestrel::Phase::Loaded)return false;Out=WingMesh->GetComponentTransform();return true;
+}
 bool UKestrelPractice::ProbeAirComparison(int32 Arm,double WeatherEpoch)
 {
     FString Mode,UserDir;const auto* Args=FCommandLine::Get();

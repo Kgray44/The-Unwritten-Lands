@@ -1,5 +1,5 @@
 import unittest
-from LivingAirQualification import hitch_evidence,expedition_evidence,distinct_landings,stage_diagnostics_allowed,run_one
+from LivingAirQualification import hitch_evidence,expedition_evidence,distinct_landings,stage_diagnostics_allowed,run_one,thin_obstacle_evidence
 from types import SimpleNamespace
 from pathlib import Path
 from unittest.mock import patch,Mock
@@ -39,5 +39,10 @@ class StagedDiagnosticAuthorization(unittest.TestCase):
         path,receipt=fake.write.call_args.args
         self.assertTrue(receipt["staged_diagnostic"]);self.assertEqual(receipt["sha"],"abc");self.assertIn("LivingAir-ridge",path.name)
 
+
+class ThinObstacleReceipts(unittest.TestCase):
+    def test_requires_actual_sweep_of_named_fixture(self):
+        a="LIVING_THIN_OBSTACLE_ARM actual=1 thickness_cm=2.0\nKESTREL_WING_CONTACT sweep panel=2 actor=LivingAirThinObstacle component=box\nLIVING_THIN_OBSTACLE_RESPONSE folded=1"
+        self.assertTrue(thin_obstacle_evidence(a));self.assertFalse(thin_obstacle_evidence(a.replace("sweep","overlap")));self.assertFalse(thin_obstacle_evidence(a.replace("LivingAirThinObstacle","UnrelatedTree")))
 
 if __name__=="__main__":unittest.main()
