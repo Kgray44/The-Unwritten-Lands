@@ -1,0 +1,158 @@
+"""Early actual Unreal Editor standalone game flight gate. Canonical worker only."""
+import hashlib
+import json
+import math
+from pathlib import Path
+import re
+import subprocess
+import time
+
+import PracticeQualification as Q
+import Retention
+
+# Existing real-controller probes, not a substitute for the full packaged gate.
+# All are required on the requested Living Air/Sparrow revision.
+PLAN=(
+    ("KestrelCruise","Cruise","KESTREL_CRUISE PASS"),
+    ("KestrelFlare","Flare","KESTREL_FLARE PASS"),
+    ("KestrelNatural","Natural","KESTREL_NATURAL PASS"),
+    ("KestrelBank","Bank","KESTREL_BANK PASS"),
+    ("KestrelMouse","Mouse","KESTREL_MOUSE PASS"),
+    ("KestrelFlight","","KESTREL_NATIVE_PROBE PASS"),
+    ("KestrelLowJump","LowJump","KESTREL_LOW_JUMP PASS"),
+    ("KestrelLivingStallStraight","LivingStallStraight","LIVING_STALL_RECOVERY PASS"),
+    ("KestrelLivingStallBank","LivingStallBank","LIVING_STALL_RECOVERY PASS"),
+    ("KestrelLivingSwoop","LivingSwoop","LIVING_SWOOP PASS"),
+    ("KestrelLivingHighDive","LivingHighDive","LIVING_SWOOP PASS"),
+)
+
+
+def digest(path):
+    h=hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda:stream.read(1<<20),b""):h.update(block)
+    return h.hexdigest()
+
+
+def source_has_plan(sha):
+    text=subprocess.check_output(["git","show",sha+":Source/UnwrittenLands/Kestrel/KestrelPackageProbe.cpp"],text=True)
+    return all('TEXT("'+mode+'")' in text for _,mode,_ in PLAN if mode)
+
+
+def verify_active(job,engine,already_qualified=False):
+    seq=job["id"];key=f"{seq:03}";slot=engine.SLOTS/str(seq)
+    if not engine.D_ONLY or job.get("editor_flight_gate") is not True or not job.get("build_identity"):
+        raise RuntimeError("Exact opted-in D-only editor flight gate required")
+    if engine.load(engine.ACTIVE)!=job or engine.load(engine.LOG/f"{key}-request.json")!=job or engine.load(slot/"receipt.json")!=job or engine.load(engine.LATEST)["id"]>=seq:
+        raise RuntimeError("Active job identity changed")
+    if {x.name for x in slot.iterdir()}!={"receipt.json"} or (not already_qualified and any((engine.LOG/f"{key}-{tag}.log").exists() for tag in ("UAT","Game"))):
+        raise RuntimeError("Early gate must precede game compilation/cooking and staging")
+    for path in (engine.ROOT,engine.SRC,slot,slot/"receipt.json",engine.ACTIVE):
+        Retention.regular(path)
+
+
+def editor_identity(job,engine,already_qualified=False):
+    verify_active(job,engine,already_qualified)
+    key=f"{job['id']:03}"
+    # Retry compilation writes a separate serial log; accept only successful editor compilation.
+    logs=[engine.LOG/f"{key}-Editor{suffix}.log" for suffix in ("-serial","")]
+    success=next((p for p in logs if p.is_file() and "Result: Succeeded" in p.read_text(errors="replace")),None)
+    if success is None:raise RuntimeError("Successful exact editor build missing")
+    project=engine.SRC/"UnwrittenLands.uproject"
+    stamp=engine.SRC/"Intermediate/GenesisBuild.h"
+    binary=engine.SRC/"Binaries/Win64/UnrealEditor-UnwrittenLands.dll"
+    for path in (project,stamp,binary,success):
+        Retention.regular(path)
+        if not path.is_file():raise RuntimeError("Missing editor candidate artifact "+str(path))
+    if stamp.read_bytes()!=engine.build_header(job).encode("ascii"):
+        raise RuntimeError("Editor runtime source stamp differs from job")
+    if not source_has_plan(job["sha"]):raise RuntimeError("Requested source lacks required real glider modes")
+    for name in ("EditorFlightQualification.py","PracticeQualification.py"):
+        expected=subprocess.check_output(["git","show",job["sha"]+":Tools/"+name])
+        if (Path(__file__).parent/name).read_bytes().replace(b"\r\n",b"\n")!=expected:
+            raise RuntimeError("Gate code differs from exact queued source")
+    return project,{"project_sha256":digest(project),"stamp_sha256":digest(stamp),"editor_dll_sha256":digest(binary),"editor_build_log_sha256":digest(success)}
+
+
+def flight_metrics(mode,data):
+    if mode.startswith("LivingStall"):
+        m=re.search(r"LIVING_STALL_WITNESS turn=(\d+) release=(\d+) bank_release=(\d+) after_s=([\d.]+) zero_s=([\d.]+) alpha_max=([\d.]+) bank_max=([\d.]+) recovery_s=([\d.]+) vertical_air=([-\d.]+) range_m=([\d.]+)",data)
+        if not m:return None
+        turn,released,banked=map(int,m.groups()[:3])
+        after,zero,alpha,bank,recovery,air,distance=map(float,m.groups()[3:])
+        if not (turn==int(mode.endswith("Bank")) and released==1 and (not turn or banked==1 and bank>12) and after>=3 and zero<=.55 and alpha<55 and air>.2 and distance>25):return None
+        return dict(turn=bool(turn),after_s=after,zero_s=zero,alpha_max=alpha,bank_max=bank,recovery_s=recovery,vertical_air=air,range_m=distance)
+    if mode in ("LivingSwoop","LivingHighDive"):
+        m=re.search(r"LIVING_SWOOP PASS rise_m=([\d.]+) climb_ms=([\d.]+) speed_before=([\d.]+) speed_min=([\d.]+) dry_landing=1",data)
+        if not m:return None
+        rise,climb,before,low=map(float,m.groups())
+        if not (rise>.3 and climb>.6 and before>=(40 if mode=="LivingHighDive" else 20) and before-low>1 and low>0):return None
+        return dict(rise_m=rise,climb_ms=climb,speed_before=before,speed_min=low,dry_landing=True)
+    return {}
+
+
+def proof_passed(job,proof,identity):
+    try:
+        return (proof["id"]==job["id"] and proof["sha"]==job["sha"] and proof["runtime"]=="editor_game" and proof["identity"]==identity and
+                [x["name"] for x in proof["results"]]==[x[0] for x in PLAN] and
+                all(r["status"]=="pass" and r["runtime"]=="editor_game" and r["exit"]==0 and r["token"]==plan[2] and
+                    (plan[0]!="KestrelNatural" or Q.valid_natural_receipt(r)) and
+                    (not plan[1].startswith("Living") or bool(r.get("flight_metrics"))) for r,plan in zip(proof["results"],PLAN)))
+    except (TypeError,KeyError,AttributeError):return False
+
+
+def qualify(job,engine):
+    """Caller is the existing canonical package worker holding the worker lock."""
+    seq=job["id"];gate=engine.LOG/f"{seq:03}-editor-flight-gate.json"
+    prior=engine.load(gate) if gate.exists() else {}
+    project,identity=editor_identity(job,engine,prior.get("status")=="pass")
+    if prior:
+        if prior.get("status")=="fail":
+            if prior.get("id")!=seq or prior.get("sha")!=job["sha"] or prior.get("identity")!=identity:
+                raise RuntimeError("Mismatched failed early gate receipt")
+            return False
+        if prior.get("status")=="pass" and proof_passed(job,prior,identity):return True
+        # Interruption receipts cannot be silently reused as results.
+        if prior.get("status")!="yielded":raise RuntimeError("Invalid early editor flight receipt")
+    attempt=str(time.time_ns())
+    report=engine.LOG/f"{seq:03}-EditorFlight-{attempt}.json"
+    proof=dict(id=seq,sha=job["sha"],runtime="editor_game",identity=identity,results=[],interrupted_attempts=[],status="running")
+    for name,mode,token in PLAN:
+        engine.player_window();engine.preflight();verify_active(job,engine)
+        for index in range(Q.MAX_HITCH_RETRIES+1):
+            suffix=f"{attempt}-editor"+(f"-hitch{index}" if index else "")
+            profile=engine.ROOT/"Tests"/f"WayfinderTest-Kestrel-{mode or 'Flight'}-{seq}-{suffix}"
+            if profile.exists():raise RuntimeError("Fresh private editor profile required")
+            arg="-GenesisKestrelProbe"+("="+mode if mode else "")
+            result=Q.phase(job,profile,name,arg,token,suffix,engine,editor_project=project)
+            if result.get("status")=="fail" and result.get("retry_reason")=="unsafe_frame_delta" and index<Q.MAX_HITCH_RETRIES:
+                proof["interrupted_attempts"].append(result);engine.write(report,proof)
+                engine.player_window();engine.preflight();verify_active(job,engine)
+                continue
+            break
+        if mode=="Flare":
+            for ordinal in (1,2):
+                if result.get("status")!="fail" or result.get("exit")!=0 or not result.get("log"):break
+                data=Path(result["log"]).read_text(errors="replace")
+                if not engine.matches_build(data,job) or not Q.retryable_flare_route(data):break
+                proof["interrupted_attempts"].append(result);engine.write(report,proof)
+                engine.player_window();engine.preflight();verify_active(job,engine)
+                suffix=f"{attempt}-editor-alt{ordinal}"
+                profile=engine.ROOT/"Tests"/f"WayfinderTest-Kestrel-FlareAlt{ordinal}-{seq}-{suffix}"
+                if profile.exists():raise RuntimeError("Fresh private alternate flare profile required")
+                result=Q.phase(job,profile,name,f"-GenesisKestrelProbe=FlareAlt{ordinal}",token,suffix,engine,editor_project=project)
+        if mode.startswith("Living") and result.get("status")=="pass":
+            result["flight_metrics"]=flight_metrics(mode,Path(result["log"]).read_text(errors="replace"))
+            if not result["flight_metrics"]:result["status"]="fail"
+        proof["results"].append(result)
+        print(json.dumps(result),flush=True);engine.write(report,proof)
+        if result.get("status")=="yielded":
+            proof["status"]="yielded";engine.write(report,proof);engine.write(gate,proof)
+            return None
+        if result.get("status")!="pass":
+            proof["status"]="fail";engine.write(report,proof);engine.write(gate,proof)
+            return False
+    _,after=editor_identity(job,engine)
+    if after!=identity or not proof_passed(job,proof,identity):raise RuntimeError("Early native identity or complete proof changed")
+    proof["status"]="pass";engine.write(report,proof);engine.write(gate,proof)
+    return True

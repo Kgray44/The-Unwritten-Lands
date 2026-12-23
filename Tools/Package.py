@@ -476,6 +476,13 @@ def enqueue(summary, level, limitations, *, checkpoint=None):
             if not D_ONLY or not private_lantern:
                 raise RuntimeError("Private D-only Lantern comparison preview required")
             job["lantern_test_preview"]=True
+        if os.environ.get("UNWRITTEN_EDITOR_FLIGHT_GATE")=="1":
+            if not D_ONLY or not job.get("practice_gate") or job.get("lantern_test_preview"):
+                raise RuntimeError("Early flight gate requires dedicated D-only full practice build")
+            from EditorFlightQualification import source_has_plan
+            if not source_has_plan(revision):
+                raise RuntimeError("Exact revision lacks required native stall/swoop flight probes")
+            job["editor_flight_gate"]=True
         if private_lantern:
             job["lantern_private"]=private_lantern
             job["estimatedDBytes"]+=3*private_lantern["bytes"]
@@ -732,6 +739,15 @@ def _cook(job, *, serial=False):
     if (slot / "Windows").exists():
         raise RuntimeError("Slot is already staged")
     player_window()
+    if job.get("editor_flight_gate"):
+        import EditorFlightQualification
+        while True:
+            passed=EditorFlightQualification.qualify(job,sys.modules[__name__])
+            if passed is True:break
+            if passed is False:
+                raise RuntimeError("TERMINAL early editor flight qualification failed; exact receipt preserved; UAT not started")
+            print("Early editor native flight yielded; waiting for player, then retrying fresh profiles.",flush=True)
+            player_window()
     run(
         [
             build / "Build.bat",
