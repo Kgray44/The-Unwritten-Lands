@@ -685,9 +685,22 @@ struct FPracticeFlightProbe
         // Actual accepted terrain, same location and clock, paired diagnostic
         // wind inputs. Not a flight result or mutation of the regional weather.
         double strongest=0.;int32 samples=0;FVector best{};double along=0.,reverse=0.,calm=0.;
+        int32 CanopyColumns=0,DenseColumns=0,OpenColumns=0,ProfileQueries=0;
+        double FloorMin=1.,CrownAtDense=0.,QueryMillis=0.,WorstMillis=0.;FVector DenseAt{};
+        const auto Timed=[&](const FVector& Pos){const auto Begin=FPlatformTime::Seconds();const auto A=Land->SampleAtmosphere(Pos);const double Ms=(FPlatformTime::Seconds()-Begin)*1000.;QueryMillis+=Ms;WorstMillis=FMath::Max(WorstMillis,Ms);++ProfileQueries;return A;};
         for(int y=-8;y<=8;++y)for(int x=-8;x<=8;++x){
             FVector p=C->GetActorLocation()+FVector(x*2400.,y*2400.,0.);
             auto c=Land->SampleEnvironment(p);if(!c.bValid||c.FloorZ<Land->GetActorLocation().Z+200.)continue;
+            // Same native terrain column, same accepted weather authority, at
+            // floor and above canopy. Never infer canopy from visible foliage.
+            if(x%2==0&&y%2==0){
+                FVector Low=p,High=p;Low.Z=c.FloorZ+150.;High.Z=c.FloorZ+3000.;
+                const auto Ground=Timed(Low),Above=Timed(High);
+                if(Ground.Valid&&Above.Valid&&Ground.CanopyAvailable&&Above.CanopyAvailable){
+                    ++CanopyColumns;if(Ground.CanopyExposure>.90)++OpenColumns;
+                    if(Ground.CanopyExposure<.65&&Above.CanopyExposure>.98){++DenseColumns;if(Ground.CanopyExposure<FloorMin){FloorMin=Ground.CanopyExposure;CrownAtDense=Above.CanopyExposure;DenseAt=Low;}}
+                }
+            }
             p.Z=c.FloorZ+1800.;c=Land->SampleEnvironment(p);if(!c.bValid)continue;
             const auto actual=Land->SampleAtmosphere(p,c);if(!actual.Valid||!actual.TerrainAvailable)continue;
             ++samples;const double magnitude=FMath::Abs(actual.RidgeMs);
@@ -699,6 +712,8 @@ struct FPracticeFlightProbe
             strongest=magnitude;best=p;along=actual.RidgeMs;reverse=back.RidgeMs;calm=zero.RidgeMs;
         }
         UE_LOG(LogTemp,Display,TEXT("LIVING_AIR_SURVEY terrain_samples=%d site=%s ridge=%.4f reversed=%.4f calm_ridge=%.4f diagnostic_only=1"),samples,*best.ToCompactString(),along,reverse,calm);
+        UE_LOG(LogTemp,Display,TEXT("LIVING_AIR_QUERY_COST actual_queries=%d total_ms=%.4f mean_ms=%.6f max_ms=%.6f includes_environment=1 not_fps=1"),ProfileQueries,QueryMillis,ProfileQueries?QueryMillis/ProfileQueries:0.,WorstMillis);
+        UE_LOG(LogTemp,Display,TEXT("LIVING_AIR_CANOPY %s known_columns=%d dense=%d open=%d floor_exposure=%.4f above_exposure=%.4f site=%s"),DenseColumns&&OpenColumns?TEXT("PASS"):TEXT("UNQUALIFIED"),CanopyColumns,DenseColumns,OpenColumns,FloorMin,CrownAtDense,*DenseAt.ToCompactString());
         if(samples<20||strongest<.2||along*reverse>=0.||FMath::Abs(calm)>.001)return End(false,TEXT("Living Air actual terrain reversal unavailable"));
         UE_LOG(LogTemp,Display,TEXT("LIVING_AIR_SURVEY PASS real terrain sampled, reversed orographic component, calm ridge zero"));
         return End(true,TEXT("native atmospheric query diagnostic"));
