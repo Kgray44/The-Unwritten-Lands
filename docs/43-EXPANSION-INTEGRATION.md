@@ -120,3 +120,16 @@ The [Verdant II integration contract](58-VERDANT-II-INTEGRATION.md) extends Terr
 ## 2026-12-19 · Tether admission
 
 Use [guide 65](65-TETHER-INTEGRATION.md) for the additional assignment. The recorded 095 branch table remains historical. Core confirms the live base, exclusive leaves, shared dependencies and lease access in [23](23-INTEGRATION.md). No implied activation. Preserve independent deliveries and require [guide 66](66-TETHER-QUALIFICATION.md) for each claim.
+
+## Living world interfaces · 22 December 2026
+
+[Design index](Living-World/README.md) · [Integrated outing](Living-World/First-Week.md). Extend the existing contracts through Core. The names below identify responsibility for design and validation. They confer no new write leases, publisher, UI owner or standalone simulation authority.
+
+| Boundary | Input and result | Rejection or replay |
+| --- | --- | --- |
+| [Atlas](Atlas/README.md), [Continuum](Continuum/README.md) and [Fellowship](Fellowship/README.md) | One world, region generation, transaction, entity revisions, occupancy and permission set per accepted change | Missing collision holds admission. Replay returns the committed result even after a region handoff. |
+| [Solstice](Solstice/README.md), [Succession](Succession/README.md), [Harvest](Harvest/README.md) and [Ember](Ember/README.md) | Ordered simulated interval, forcing, domain stores and accepted fluxes | Split at a threshold. Preserve unprocessed time and reject duplicate water, energy or yield. |
+| [Hollow](Hollow/README.md), [Silverfin](Silverfin/README.md) and [Undertow](Undertow/README.md) | Shared terrain revision, connected water body, valid vertical support, local current and air access | A missing sample cannot spawn stock or declare a safe ascent. |
+| [Vitality](Vitality/README.md), [Lifeline](Lifeline/README.md) and [Hearth](Hearth/README.md) | Authorized activity, subject, support, consent, exposure and restored control context | Cancel on lost occupancy. Verify exactly one holder and one recovery. |
+| [Prologue](Prologue/README.md), [Open Doors](Open-Doors/README.md), [Babel](Babel/README.md) and [Resonance](Resonance/README.md) | Native presentation from admitted events and local profile | Rebinding, muting, skipping and changing language leave physical state alone. |
+| [Evermore](Evermore/README.md) | Disposable reference worlds, actual commands, recorded inputs and first divergence | Unavailable features remain NOT RUN. Long runs cannot block unrelated releases. |

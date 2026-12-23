@@ -85,3 +85,7 @@ Start [The Art of Discovery](30-ART-OF-DISCOVERY.md) now, with [Field Camera FC0
 ## 2026-12-19 · Project Verdant II
 
 [The Living Wilderness](54-VERDANT-II.md) expands the four original disciplines with Ecoregions, Relics and Zephyr. Prioritize different woodland identities, continuous biome transitions, canopy and missing middle layers. Advance fallen wood, shelter, sound and weather response independently. Expand proven rules to additional regions. Use [60](60-VERDANT-II-LAUNCH.md) and [61](61-VERDANT-II-ADDENDA.md) to resume existing work. Core promotes bounded increments under [44](44-PRODUCTIVE-EXECUTION.md).
+
+## Living world · 22 December 2026
+
+[The living world guide](Living-World/README.md) adds 18 design scopes to the [tracker](PROJECTS.md). Start with a working camp that survives a cold restart, a continuous river crossing and a shared transfer that survives reconnect. Use accessible, localizable controls from the first outing. Add the clock and a continuous reference run before claiming distant progress. [The First Week](Living-World/First-Week.md) connects those tests to a lasting home, outdoor travel and the next season. These are independent design targets under existing Core admission and release rules.

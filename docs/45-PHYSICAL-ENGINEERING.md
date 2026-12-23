@@ -82,3 +82,6 @@ Priority is independent components + snap on/off + real candidate highlight and 
 - H · Save/reload constructed assembly and topology, individual part edit/remove/templates/cancel, permissions/stale commands/reconnect, same state unseen/two observers, evidence of performance on scaled networks.
 - All routes record exact revision, controls, map, activation, expected observation, actual in-engine screenshots/short gameplay recording when feasible, matched before/after and numerical tests/equation assumptions, costs, known limitations, evidence class and rollback. Core admits and publishes ordinary tested slices, with WHAT YOU WILL NOTICE IN THE GAME. Park at safe integration boundary if no meaningful independent work remains.
 
+## Useful loads in a living world · 22 December 2026
+
+[Ember](Ember/README.md) accounts for device heat, phase change and losses. [Harvest](Harvest/README.md) supplies a finite pump, valve and greenhouse exercise. [Silverfin](Silverfin/README.md) reuses line and spool mechanics. [Resonance](Resonance/README.md) observes actual engagement and shaft speed. Check that a full tank or rack stops demand appropriately while a coasting shaft can remain audible. Compare stores during absence with [Evermore](Evermore/README.md).

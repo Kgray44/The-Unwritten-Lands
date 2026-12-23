@@ -76,3 +76,7 @@ Expand route qualification for every integrated new feature per [guide 43](43-EX
 ## 2026-12-19 · The Living Wilderness
 
 Apply [59](59-VERDANT-II-QUALIFICATION.md) to V06–V15. Record time to first and complete floor, understory, canopy and effects, worst entry hitch and matched traversal tails. Include return and quick turns with two settings. Separate internal raster and display, capture and timing, cold and warm, editor and Windows.
+
+## Long-duration comparisons · 22 December 2026
+
+[Evermore](Evermore/README.md) adds disposable multi-year worlds, persistence stress, streaming reversals and actual real-time operation. Keep the same route, hardware, environment, sample window and attempted workload for performance comparisons. Report simulated duration separately. An analytically advanced century cannot qualify a continuous real-time session.

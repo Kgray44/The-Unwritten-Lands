@@ -2,7 +2,7 @@
 
 **Reviewed 22 December 2026** · [GitHub baseline 9ab66fb1](https://github.com/Kgray44/The-Unwritten-Lands/commit/9ab66fb1a58a67a515265eebaae1be8833cb5d92) · [Game revision ce02ae559](https://github.com/Kgray44/The-Unwritten-Lands/commit/ce02ae5592b303178172d13d325e3f020dd7ea56) · **Windows 180 published** · [How to play](../README.md) · [Delivery log](STATUS.md)
 
-**78 entries** · 18 playable · 27 partial · 1 integrated preview awaiting a playtest · 24 local tests, prototypes or private previews · 6 designs · 2 ongoing responsibilities
+**96 entries** · 18 playable · 27 partial · 1 integrated preview awaiting a playtest · 24 local tests, prototypes or private previews · 24 designs · 2 ongoing responsibilities
 
 Windward supports a solo outing with photography, outfit changes, camp building, wiring and paddling. The next question is what survives a restart. [Windows 177](STATUS.md#windows-177) restored a waymark and took a new photograph. That test leaves the camp, machinery and cargo to be checked separately.
 
@@ -12,7 +12,7 @@ Windward supports a solo outing with photography, outfit changes, camp building,
 | Can you finish a trip and come back? | Reopen a saved outfit, photograph and camp after a cold restart. Record any temporary equipment separately. |
 | Can you discover the First Valley falls? | Walk from a normal start, hear the water before the reveal and find the way back without a survey shortcut. |
 
-[Foundations](#foundations) · [World](#world) · [Forest teams](#forest-teams) · [Player and interface](#player-and-interface) · [Building and travel](#building-and-travel) · [First outings](#first-outings) · [Rendering and tools](#rendering-and-tools) · [Performance missions](#performance-missions) · [How to update](#how-to-update)
+[Foundations](#foundations) · [World](#world) · [Forest teams](#forest-teams) · [Player and interface](#player-and-interface) · [Building and travel](#building-and-travel) · [First outings](#first-outings) · [Rendering and tools](#rendering-and-tools) · [Performance missions](#performance-missions) · [Living world designs](#living-world-designs) · [How to update](#how-to-update)
 
 **How to read the tables** · The phase column counts planned milestones in the linked scope. “Open” means the guide gives no fixed sequence. Progress estimates how much of that scope works, rounded to 5%. Rows include parent projects, named missions and continuing responsibilities. A phase can be partly working while later experiments are already running. “Playable” means a player can try a real part of the project. “Partial” means the evidence spans working pieces and unfinished integration. “Local test” and “Prototype” cover isolated work. Private previews and untested entries stay outside the playable count. Parent and child estimates overlap, so never average them into one game score.
 
@@ -139,6 +139,33 @@ These are end-to-end tests of the projects above. The percentages credit only th
 | [O09 · Seamless Arrival](returns/Optimization/O09.md) | Local test | Open | 20% | Seven offline checks and three historical logs cover startup. Repeat cold and warm arrival on one build and time the first controllable frame and first turn. |
 | [O10 · Qualification](returns/Optimization/O10.md) | Partial | Open | 40% | The reader rejects invalid samples. [Packaged 093](returns/Optimization/O11-Play093.md) provides a reference. Repeat a matched route with frame tails, memory and a separate image pass. |
 | [O11 · Living Lens](29-LIVING-LENS-QUALIFICATION.md) | Prototype | 12 · O11.0–O11.11 | 25% | [Perception code](../Source/UnwrittenLands/Performance/Perception) and grass timing studies exist. Prove a faster ridge turn without missing vegetation, shadows or interaction. |
+
+## Living world designs
+
+[Design guide and decisions](Living-World/README.md) · [The First Week](Living-World/First-Week.md) · 22 December 2026
+
+The following rows measure the new extensions only. First Companion, waymarks, environmental audio, existing wildlife and the other earlier routes keep their own evidence above. The 102 phases below are planned demonstrations. None has been credited merely for having a guide.
+
+| Project | Status | Phases | Roughly done | Evidence and next check |
+| --- | --- | ---: | ---: | --- |
+| [Continuum · Persistence and world history](Continuum/README.md) | Design | 7 · CT01–CT07 | 0% | Restart with a loaded canoe, wired mill and the same camp. Compare identities and quantities. |
+| [Atlas · Continuous geography and streaming](Atlas/README.md) | Design | 6 · AL01–AL06 | 0% | Cross a watershed seam by foot, glider and boat. Check collision before arrival. |
+| [Fellowship · Cooperative worlds](Fellowship/README.md) | Design | 6 · FS01–FS06 | 0% | Reconnect mid-build and recover a shared camp without duplicating supplies. |
+| [Solstice · Astronomy, calendars and seasons](Solstice/README.md) | Design | 6 · SO01–SO06 | 0% | Sleep across dawn and compare sun, snow and mill work with continuous play. |
+| [Succession · Ecosystems and natural trails](Succession/README.md) | Design | 6 · SU01–SU06 | 0% | Revisit a cut clearing and compare it with a protected control plot. |
+| [Undertow · Swimming, diving and water rescue](Undertow/README.md) | Design | 5 · UT01–UT05 | 0% | Fall overboard, swim to the ladder and board a moving boat in both views. |
+| [Hollow · Caves and underground exploration](Hollow/README.md) | Design | 6 · HO01–HO06 | 0% | Descend on a line, follow water through a mountain and exit behind the falls. |
+| [Silverfin · Aquatic life and fishing](Silverfin/README.md) | Design | 6 · SF01–SF06 | 0% | Observe one pool, land and release a fish, then check the population. |
+| [Vitality · Exertion, comfort and optional survival](Vitality/README.md) | Design | 5 · VI01–VI05 | 0% | Climb in rain and recover by a fire without mandatory food or meters. |
+| [Lifeline · Recovery and rescue](Lifeline/README.md) | Design | 5 · LF01–LF05 | 0% | Recover a grounded, loaded boat twice and verify one boat and one manifest. |
+| [Hearth · Life at home](Hearth/README.md) | Design | 5 · HE01–HE05 | 0% | Return to a decorated cottage, cook together and share one album page privately. |
+| [Harvest · Gardens and agriculture](Harvest/README.md) | Design | 5 · HV01–HV05 | 0% | Irrigate two plots from one finite tank and compare uptake across a reload. |
+| [Ember · Heat, combustion and thermal engineering](Ember/README.md) | Design | 6 · EM01–EM06 | 0% | Warm two cabins with equal fuel and compare insulation, cooling and safe fire limits. |
+| [Resonance · Acoustics and mechanical sound](Resonance/README.md) | Design | 6 · RS01–RS06 | 0% | Hear the same waterfall around a cliff and through a closing door. |
+| [Prologue · First Arrival](Prologue/README.md) | Design | 5 · PG01–PG05 | 0% | Enter a new world, take a first photograph and return without repeated lessons. |
+| [Open Doors · Accessibility](Open-Doors/README.md) | Design | 6 · ODR01–ODR06 | 0% | Complete an outing with remapped controls, reduced motion and directional captions. |
+| [Babel · Localization and measurements](Babel/README.md) | Design | 5 · BB01–BB05 | 0% | Read one fitting in two locales and change units without altering its geometry. |
+| [Evermore · World endurance and qualification](Evermore/README.md) | Design | 6 · EV01–EV06 | 0% | Compare accelerated and continuous histories and reproduce the first divergence. |
 
 ## How to update
 

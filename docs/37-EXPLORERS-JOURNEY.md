@@ -87,3 +87,7 @@ Start EJ01, EJ04 and bounded interaction fixtures now. For each integration veri
 [Guide 44: productive execution](44-PRODUCTIVE-EXECUTION.md) governs every assignment. Continue only a substantive authorized independent increment; publish the ready return and park (end execution) if none remains. No polling, redundant audits/builds/tests, speculative churn or busywork while awaiting Core; resume on a concrete trigger. Existing safety, verification, ownership and resource gates remain.
 
 [Guide 45: physically assembled engineering](45-PHYSICAL-ENGINEERING.md) expands [Ingenuity](41-INGENUITY.md): independently placeable physical components, optional snapping, geometry-first evaluation, live multi-candidate connection feedback, and flexible transmission. Expose already validated field instruments and actual engineering measurements via Wayfinder; discovery/photo/journal can document meaningful player-built installations without fake telemetry or separate measurement stores; no mandatory engineering progression.
+
+## First observations and later returns · 22 December 2026
+
+[Prologue](Prologue/README.md) offers the first voluntary observation. [Continuum](Continuum/README.md) links confirmed events to known places and selected photographs. [Hearth](Hearth/README.md) can display an approved album spread. A public event grants no new map reveal or media access. [Babel](Babel/README.md) localizes dates, measurements and system captions while preserving personal writing.

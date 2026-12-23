@@ -34,3 +34,7 @@ Extend authoritative shared player/entity interactions for instruments, small ph
 ## Grapple movement and rescue
 
 For [Tether](65-TETHER-INTEGRATION.md), verify the actual muzzle path, support ID, authority and line generation on the host. Route accepted tension through existing movement prediction and collision. Preserve tangential velocity, handle an obstructed landing and restore ordinary movement after release. Replicate bounded line state and attachment points. Peers reconstruct the curve. Test stale replies, rejoin, settings while hanging, deep-water recovery and both views. Require fresh mutual agreement for a rescue and immediate cancellation by either participant.
+
+## Shared living worlds · 22 December 2026
+
+[Fellowship](Fellowship/README.md) extends First Companion from a shared walk to persistent homes, permissions, joint handling, reconnect and asynchronous visits. Use [Lifeline](Lifeline/README.md) for safe release and return, [Undertow](Undertow/README.md) for the swimmer-to-crew handoff and [Vitality](Vitality/README.md) for optional exposure. Keep [Open Doors](Open-Doors/README.md) preferences personal. Demonstrate one occupied boat, one cargo manifest and unchanged private media after a drop during boarding.

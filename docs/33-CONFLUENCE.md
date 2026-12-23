@@ -86,3 +86,7 @@ Current expansions: Core Confluence retains water identities, shared clock, auth
 ## 2026-12-19 · The Living Wilderness
 
 Supply signed wet bounds, stage, bank support and local velocity through [58](58-VERDANT-II-INTEGRATION.md). V13 must preserve ford, runup, boat, wildlife and engineering clearances. Verify a proposed fallen crossing against both banks and actual movement. [Zephyr](57-VERDANT-II-ZEPHYR.md) may sample flow for temporary drift without changing mass, reach or physics.
+
+## Occupants and underground water · 22 December 2026
+
+[Undertow](Undertow/README.md) requires matched bed, surface, support and air checks. [Hollow](Hollow/README.md) needs vertically distinct bodies and real outlet connectivity. [Silverfin](Silverfin/README.md) reads the resulting habitat. Seasonal forcing from [Solstice](Solstice/README.md), a dam from [Succession](Succession/README.md) and irrigation from [Harvest](Harvest/README.md) each enter once through the admitted boundary. Compare a drained cavern, downstream mill and watered plot against one signed volume history.

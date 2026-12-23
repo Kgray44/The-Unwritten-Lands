@@ -82,3 +82,7 @@ Start HS01/HS02 immediately; expand architecture, structural models and furnishi
 ## Mounting a portable winch
 
 The later [Tether mounting route](65-TETHER-INTEGRATION.md) requires a rated support and authorized transfer of one device between hand and structure. Show actual orientation and load compatibility with optional snap. Revalidate under server control. Prevent removal that would orphan a hanging load. Test interrupted placement, reloading a permitted rig and returning the device to hand without duplication.
+
+## After construction · 22 December 2026
+
+[Hearth](Hearth/README.md) extends supported furnishings with persistent arrangements, cooperative seating, albums and cooking. [Harvest](Harvest/README.md) uses real movable planters and protected beds. [Ember](Ember/README.md) consumes admitted roof, wall, glazing and opening changes. Move a loaded shelf, close a window and reopen the home after a restart. Verify local transforms, guest access, heat and acoustic transitions together.

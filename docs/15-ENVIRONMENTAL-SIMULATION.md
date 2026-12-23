@@ -74,3 +74,7 @@ Shared environment now has consumers for habitat/activity, garment exposure, she
 ## 2026-12-19 · The Living Wilderness
 
 Separate persistent habitat and historical disturbance from current rain, gusts and local motion. Use [58](58-VERDANT-II-INTEGRATION.md) to bind shelter, foliage, listener and water contacts. One source per event, with invalidation on travel and bounded recovery after pause. A local effect cannot move an authoritative object or create wildlife.
+
+## Calendar, local conditions and listening · 22 December 2026
+
+[Solstice](Solstice/README.md) derives sky and season from the shared clock. Weather supplies actual local conditions. Feed the same sheltered sample to [Vitality](Vitality/README.md), [Harvest](Harvest/README.md), [Ember](Ember/README.md) and [Succession](Succession/README.md). [Resonance](Resonance/README.md) renders wind, rain and propagation using real openings and listener position. Test a storm outside, under canopy and through a cottage door while the clock and admitted water volumes remain consistent.

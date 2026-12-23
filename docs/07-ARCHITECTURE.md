@@ -45,3 +45,7 @@ The active expansion requires explicit Core-approved schemas and shared contract
 ## Shared lines and lifetime
 
 [Ingenuity](63-TETHER-ROPE.md) supplies reusable mechanical response and span presentation to [Tether](65-TETHER-INTEGRATION.md), craft and assemblies. Core resolves stable world identities and accepts transfers once through each body owner. Keep line shape, authoritative mechanics and device commands separate. Live handheld line connections are transient. The [equipped machine](63-TETHER-ROPE.md#first-refit) persists with actual part identities and versioned definitions. Retain device revision and energy across refits and recompute derived response on load. Recover a safe position on reload. Persist a mounted rig only through the existing versioned assembly transaction, with one device identity across inventory and structure.
+
+## Committed world generations · 22 December 2026
+
+[Continuum](Continuum/README.md) extends the checkpoint proposal with versioned manifest generations, regional changes, durable relationships and explicit rollback. Resolve identities, references, support and permission before activation. Move a passenger, vessel, cargo and cross-region attachments in one recoverable transaction. [Atlas](Atlas/README.md) separates a region's logical lifetime from rendering and collision readiness. [Fellowship](Fellowship/README.md) reconciles one host sequence against the admitted generation. Use [the shared test](Living-World/First-Week.md) to compare cold return and uninterrupted progress.

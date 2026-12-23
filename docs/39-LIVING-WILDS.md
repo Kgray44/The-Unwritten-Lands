@@ -80,3 +80,7 @@ Begin LW01/LW03 concurrently and integrate actual wildlife immediately when elig
 ## 2026-12-19 · The Living Wilderness
 
 [Relics](56-VERDANT-II-RELICS.md) proposes a socket. Wilds verifies approach, entrance, interior, blocked exit and retreat before enabling occupancy. Test a real rabbit refuge, climbing cavity or sheltered log with [V10](59-VERDANT-II-QUALIFICATION.md). Extend to nests, dens, worn crossings, bedding, grazed plants, feeding debris and future water habitats where supported. Preserve stable identity on return and distant observers. Cosmetic insects cannot duplicate interactive wildlife.
+
+## Habitat over time · 22 December 2026
+
+[Succession](Succession/README.md) links habitat changes to trails, nests, dispersal, dams and deadwood. [Silverfin](Silverfin/README.md) adds fish cohorts, observation and optional fishing. Promote a tracked animal once, reconcile its source population and preserve migration across a region change. A visual school of fish or a distant dam proxy cannot create harvestable animals or water.

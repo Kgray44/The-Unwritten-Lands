@@ -44,3 +44,7 @@ Living Landscape ([guide 36](36-LIVING-LANDSCAPE.md)) expands physically coheren
 ## 2026-12-19 · The Living Wilderness
 
 [Ecoregions](55-VERDANT-II-ECOREGIONS.md) scopes stable climate, age and disturbance to the full world and terrain identity. Distinguish two terrain producers sharing a seed. Sample continuous influences across patch boundaries. Resolve [connected events](56-VERDANT-II-RELICS.md) against existing rights before committing a fresh population. Keep old visits reproducible. Prove a real V15 walk and disjoint holdout.
+
+## Continuous geography · 22 December 2026
+
+[Atlas](Atlas/README.md) keeps finite generation first and specifies the later expandable profile. Generate connected watersheds, far silhouettes and shared borders before local decoration. Reserve [Hollow](Hollow/README.md) volumes for stacked terrain and connected underground water. Preserve local edits, depletion and [Succession](Succession/README.md) through [Continuum](Continuum/README.md). Prove reversed tile order, fast travel and return after eviction before increasing extent.
