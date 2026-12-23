@@ -1,5 +1,6 @@
 #include "LanternPalette.h"
 #include "LanternRules.h"
+#include "Terra/Valley.h"
 #include "../Horizon.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/SkeletalMesh.h"
@@ -227,6 +228,18 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
     const Kind Role=!Tree ? Kind::Stone : TreeForm<200 ? Kind::Spruce :
         TreeForm==201 || TreeForm==301 ? Kind::Sapling : Kind::Alder;
     const auto Old=Stock.GetStaticMesh()->GetBoundingBox();
+    // Stock shape is shared by every physical rock in a batch; evaluate
+    // source palette compatibility once, not thousands of times per island.
+    struct FCompatible { UStaticMesh* Mesh; FBox Bounds; FVector Ratio; };
+    TArray<FCompatible> MossChoices;
+    if (!Tree) for (const TCHAR* Path:Palette(Kind::Moss))
+        if (auto* M=Asset<UStaticMesh>(Path))
+        {
+            const FBox Candidate=M->GetBoundingBox();
+            if (!Candidate.IsValid || Candidate.GetSize().GetMin()<=.01) continue;
+            const FVector R=Old.GetSize()/Candidate.GetSize();
+            if (Rules::RockAspect(R.X,R.Y,R.Z)) MossChoices.Add(FCompatible{M,Candidate,R});
+        }
     TMap<UObject*,TArray<FTransform>> Lists,CanonicalSites;
     TMap<UStaticMesh*,TArray<FTransform>> RootLists;
     for (int I=0;I<Stock.GetInstanceCount();++I)
@@ -255,24 +268,23 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
             // Match canonical rock AABB independently per axis; reject major
             // aspect distortion instead of silently shrinking collision art.
             FVector Ratio=Old.GetSize()/ArtBounds.GetSize();
+            // Match actual ecological moisture and exposed bedrock, without
+            // altering canonical scenic/physical boulder distribution.
+            double MossChance=.5;
+            if (ValleyWorld)
+                if (const auto Site=ValleyWorld->At(P.X*.01,P.Y*.01))
+                    MossChance=FMath::Clamp(.10+.82*Site->Moisture-.25*Site->Bedrock,0.,1.);
+            const bool MossSite=double(Rules::Mix(Key)%10000u)/10000.<MossChance;
+            if (!MossChoices.IsEmpty() && (MossSite || !Rules::RockAspect(Ratio.X,Ratio.Y,Ratio.Z)))
+            {
+                const auto& Chosen=MossChoices[Rules::Mix(Key^0xa31e5eull)%uint64(MossChoices.Num())];
+                Art=Chosen.Mesh; ArtBounds=Chosen.Bounds; Ratio=Chosen.Ratio;
+            }
             if (!Rules::RockAspect(Ratio.X,Ratio.Y,Ratio.Z))
             {
-                // Try real moss-covered rock variations from this exact art
-                // library before retaining an unlike canonical stock rock.
-                for (unsigned Try=0;Try<6 && !Rules::RockAspect(Ratio.X,Ratio.Y,Ratio.Z);++Try)
-                    if (auto* M=Static(Kind::Moss,Key+Try))
-                    {
-                        const FBox Candidate=M->GetBoundingBox();
-                        if (!Candidate.IsValid || Candidate.GetSize().GetMin()<=.01) continue;
-                        const FVector R=Old.GetSize()/Candidate.GetSize();
-                        if (Rules::RockAspect(R.X,R.Y,R.Z)) { Art=M; ArtBounds=Candidate; Ratio=R; }
-                    }
-                if (!Rules::RockAspect(Ratio.X,Ratio.Y,Ratio.Z))
-                {
-                    Lists.FindOrAdd(Stock.GetStaticMesh()).Add(Original);
-                    CanonicalSites.FindOrAdd(Stock.GetStaticMesh()).Add(Original);
-                    continue; // retained visible stock geometry, counted below
-                }
+                Lists.FindOrAdd(Stock.GetStaticMesh()).Add(Original);
+                CanonicalSites.FindOrAdd(Stock.GetStaticMesh()).Add(Original);
+                continue; // retained visible stock geometry, counted below
             }
             Pose.SetScale3D(Original.GetScale3D()*Ratio);
             const FVector Heel(ArtBounds.GetCenter().X,ArtBounds.GetCenter().Y,ArtBounds.Min.Z);
