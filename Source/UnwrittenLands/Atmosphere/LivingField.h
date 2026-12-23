@@ -20,7 +20,7 @@ struct Result {
     bool Valid=false,TerrainAvailable=false,CanopyAvailable=false,ThermalAvailable=false,DensityMeasured=false;
     bool TemperatureAvailable=false,PressureAvailable=false,HumidityAvailable=false;
     double TemperatureC=0,PressurePa=0,RelativeHumidity=0;
-    Identity Id{};std::uint32_t ModelVersion=1;double Seconds{};Vec Position{},ReferenceWind{},Wind{};
+    Identity Id{};std::uint32_t ModelVersion=2;double Seconds{};Vec Position{},ReferenceWind{},Wind{};
     double Exposure=1,TerrainExposure=1,CanopyExposure=1,ChannelFactor=1,GustEnvelope=0,GustMs=0,RidgeMs=0,ThermalMs=0,WakeMs=0,TurbulenceMs=0,Density=1.2;
     double GroundM=0,GradientX=0,GradientY=0;
     std::uint64_t PrimaryThermalId=0;Vec PrimaryThermalCenterM{};double PrimaryThermalRadiusM=0,PrimaryThermalAgeS=0,PrimaryThermalContributionMs=0;
