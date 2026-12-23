@@ -56,7 +56,7 @@ class ThermalCueReceipts(unittest.TestCase):
     def test_requires_matched_existing_natural_slots_and_four_budget_captures(self):
         s="LIVING_CUE_PAIR matched=2 mean_delta_m=0.401 cold_total=0.100 warm_total=0.818 cold_thermal=0.000 warm_thermal=0.718 ridge=0.100 camera=V(0) natural_slots=1 replay_s=1\n"+"\n".join(f"LIVING_CUE_CAPTURE arm={i} warm={i%2} budget={24 if i<2 else 6} actual_file=1" for i in range(4))+"\nLIVING_CUE_NATIVE PASS"
         self.assertTrue(thermal_cue_evidence(s)["visual_review_required"])
-        for bad in (s.replace("matched=2","matched=0"),s.replace("warm_thermal=0.718","warm_thermal=2.0"),s.replace("arm=3","arm=4"),s.replace("natural_slots=1","natural_slots=0"),s.replace("budget=6","budget=24")):
+        for bad in (s.replace("matched=2","matched=0"),s.replace("warm_thermal=0.718","warm_thermal=2.0"),s.replace("warm_total=0.818","warm_total=-0.1"),s.replace("arm=3","arm=4"),s.replace("natural_slots=1","natural_slots=0"),s.replace("budget=6","budget=24")):
             self.assertIsNone(thermal_cue_evidence(bad))
 
 class ThinObstacleReceipts(unittest.TestCase):
