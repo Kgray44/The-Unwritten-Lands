@@ -72,6 +72,7 @@ public:
     double LanternWindSpeciesHeight=0.,LanternWindSpeciesRadius=0.;
     FString LanternWindSpeciesAsset;
     TWeakObjectPtr<class ACameraActor> LanternWindSpeciesCamera;
+    TArray<TWeakObjectPtr<AActor>> LanternWindCameraHiddenActors;
     bool ProbeGliderSettings();
     bool ProbeLivingAirWildwood();
     bool ProbeLivingAirWildwoodReturn();

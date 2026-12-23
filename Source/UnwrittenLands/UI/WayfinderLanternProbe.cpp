@@ -222,7 +222,7 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
             // camera witness only; no production world or instance changes.
             const FString Wanted=Command.RightChop(19);
             const auto* Capsule=Walker->GetCapsuleComponent();
-            if (Wanted.IsEmpty() || !Capsule) return false;
+            if (Wanted.IsEmpty() || !Capsule || LanternWindSpeciesCamera.IsValid() || !LanternWindCameraHiddenActors.IsEmpty()) return false;
             FCollisionQueryParams Query; Query.AddIgnoredActor(Walker);
             const auto Shape=FCollisionShape::MakeCapsule(Capsule->GetScaledCapsuleRadius(),Capsule->GetScaledCapsuleHalfHeight());
             struct SpeciesView { FString Asset,Material,Pipeline; FVector Root,Location; double Height=0.,Radius=0.,Score=1.e30; };
@@ -244,6 +244,20 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
                     Location.Z=Ground+Capsule->GetScaledCapsuleHalfHeight()+4.;
                     const auto E=Island->SampleEnvironment(Location);
                     if (!E.bValid || E.Water.Valid || GetWorld()->OverlapBlockingTestByChannel(Location,FQuat::Identity,ECC_Pawn,Shape,Query)) continue;
+                    const FVector WitnessEye=Location+FVector(0.,0.,45.);
+                    // Sample actual visible root/trunk/crown approach. A hit
+                    // at the intended tree's physical stem is permitted;
+                    // an unrelated obstruction en route is not.
+                    bool Clear=true;
+                    for (const double Band:{.18,.48,.72})
+                    {
+                        const FVector Target=Root+FVector(0.,0.,Height*Band);
+                        FHitResult Occluder;
+                        const double NearTarget=FMath::Min(100.,FVector::Dist(WitnessEye,Target)*.14);
+                        if (GetWorld()->LineTraceSingleByChannel(Occluder,WitnessEye,Target,ECC_Visibility,Query) &&
+                            FVector::Dist(Occluder.ImpactPoint,Target)>NearTarget) { Clear=false;break; }
+                    }
+                    if (!Clear) continue;
                     Chosen={Asset,Material,Pipeline,Root,Location,Height,FMath::Max(Local.GetSize().X,Local.GetSize().Y)*Pose.GetScale3D().X*.5,Score};break;
                 }
             };
@@ -292,7 +306,23 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
             const FVector Eye=Chosen.Location+FVector(0.,0.,45.);
             const FRotator FixedAim=(Chosen.Root+FVector(0.,0.,Chosen.Height*.46)-Eye).Rotation();
             Fixed->SetActorLocationAndRotation(Eye,FixedAim); Fixed->GetCameraComponent()->SetFieldOfView(90.f);
+            // The fixed camera is near the teleported test pawn's head.
+            // A genuine native capture revealed body/hood occlusion. Hide
+            // only that pawn and its own attached actors in this local view,
+            // leaving other scenery and existing hidden state unchanged.
+            TArray<AActor*> OwnActors; Walker->GetAttachedActors(OwnActors,true,true);OwnActors.AddUnique(Walker);
+            for (auto* OwnActor:OwnActors)
+            {
+                if (!IsValid(OwnActor)) continue;
+                const TObjectPtr<AActor> OwnPtr(OwnActor);
+                if (!PC->HiddenActors.Contains(OwnPtr))
+                {
+                    PC->HiddenActors.Add(OwnPtr);LanternWindCameraHiddenActors.Add(OwnActor);
+                }
+            }
             LanternWindSpeciesCamera=Fixed; PC->SetViewTarget(Fixed);
+            UE_LOG(LogTemp,Display,TEXT("LANTERN_WIND_CAMERA_VISIBILITY pawn_hidden=%d attached=%d newly_hidden=%d sightline=3"),
+                int(PC->HiddenActors.Contains(TObjectPtr<AActor>(Walker))),OwnActors.Num()-1,LanternWindCameraHiddenActors.Num());
 
             return true;
         }
@@ -372,6 +402,13 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
             if (auto* Fixed=LanternWindSpeciesCamera.Get())
             {
                 PC->SetViewTarget(Walker); Fixed->Destroy(); LanternWindSpeciesCamera.Reset(); LanternWindSpeciesRoot.Reset();
+                int32 Restored=0;
+                for (const auto& Hidden:LanternWindCameraHiddenActors)
+                {
+                    if (auto* HiddenActor=Hidden.Get()) Restored+=PC->HiddenActors.Remove(TObjectPtr<AActor>(HiddenActor));
+                }
+                LanternWindCameraHiddenActors.Reset();
+                UE_LOG(LogTemp,Display,TEXT("LANTERN_WIND_CAMERA_RESTORE restored=%d remaining=%d"),Restored,LanternWindCameraHiddenActors.Num());
             }
             return true;
         }
