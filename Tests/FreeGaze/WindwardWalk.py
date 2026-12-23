@@ -18,6 +18,12 @@ done=False
 shots=0
 timeout=time.monotonic()+200.
 film="-GazeFilm" in flags
+# A PNG readback can consume five or more steps of real time at fixed
+# 60 Hz. Preserve every input, tick, lens deadline and shutter callback.
+# Sample each continuous section independently when recording at 20 fps.
+sampled="-GazeFilm20" in flags
+assert not sampled or (film and "-FieldLatency" in flags)
+stride=3 if sampled else 1
 keys={12:"+LeftAlt",18:"+MouseX 14",47:"+MouseX 0",79:"-LeftAlt",
       124:"+V",129:"-V",179:"+W",244:"-W",275:"+V",280:"-V",
       325:"+C",330:"-C",385:"+RightMouseButton",390:"-RightMouseButton",
@@ -84,6 +90,8 @@ def tick(_):
             u.log(f"GAZE_WALK sample={frame} phase={phase} first={int(state.first_person)} "
                   f"gap={gap:.3f} fov={fov:.3f} orbit={delta(angle.yaw,yaw):.3f} "
                   f"heading={delta(facing,heading):.3f} prints={kit.verified_prints-prints}")
+        if 385<=frame<=452 and sampled:
+            u.log(f"GAZE_FINDER sample={frame} phase={phase} gap={gap:.3f} fov={fov:.3f}")
         if frame==60:
             assert delta(angle.yaw,yaw)>18. and delta(yaw,control)<.01
             assert delta(facing,heading)<.05 and (location-origin).length()<1.
@@ -109,11 +117,12 @@ def tick(_):
             cmd("Input."+edge[0]+"key "+edge[1:])
         # Give the actual shutter sole access to the screenshot request.
         # The two continuous film sections are exported with an explicit cut.
-        if film and (0<=frame<492 or 548<=frame<764):
+        if film and ((0<=frame<492 and frame%stride==0) or
+                     (548<=frame<764 and (frame-548)%stride==0)):
             cmd("Shot")
             shots+=1
         if frame==767:
-            assert shots==(708 if film else 0)
+            assert shots==(708//stride if film else 0)
             finish("PASS")
         frame+=1
     except Exception:
