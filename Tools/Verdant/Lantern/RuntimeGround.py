@@ -32,6 +32,18 @@ if new_node.get_editor_property('code')!=patched:
     pin('LanternCameraCm',u.MaterialExpressionCameraPositionWS)
     new_node.set_editor_property('code',patched)
 assert new_node.get_editor_property('code')==patched
+# Verify actual custom expression wires, not merely the code string.
+def wires(material,expr):
+    names=list(lib.get_material_expression_input_names(expr))
+    linked=list(lib.get_inputs_for_material_expression(material,expr))
+    outputs=list(lib.get_input_node_output_names_for_material_expression(expr))
+    assert len(names)==len(linked)==len(outputs)
+    return [(str(n),i.get_class().get_name() if i else None,str(o)) for n,i,o in zip(names,linked,outputs)],linked
+source_wires,_=wires(source,node); runtime_wires,linked=wires(new,new_node)
+assert runtime_wires[:len(source_wires)]==source_wires,'Existing stock custom input wiring changed'
+extra=runtime_wires[len(source_wires):]
+assert [(n,c) for n,c,_ in extra]==[('LanternGroundMix','MaterialExpressionScalarParameter'),('LanternReliefCm','MaterialExpressionScalarParameter'),('LanternCameraCm','MaterialExpressionCameraPositionWS')],extra
+assert abs(linked[-3].get_editor_property('default_value')-1.)<.0001 and abs(linked[-2].get_editor_property('default_value')-RELIEF_CM)<.0001
 # Native renderer compile where available; NullRHI authoring is provisional
 # and requires actual later packaged shader and screenshot validation.
 try:errors=list(lib.recompile_material(new))
@@ -77,6 +89,6 @@ for a,b in ((SOURCE_MASTER,MASTER),(SOURCE_INSTANCE,INSTANCE)):
     orig,out=file(a),file(b);rel=out.relative_to(root).as_posix()
     rows[rel]={'package':rel,'bytes':out.stat().st_size,'sha256':sha(out),'source_sha256':sha(orig),'source_bytes':orig.stat().st_size,'derived':True,'derivation':'Exact copied private comparison ground shader with native scan microrelief; semantic/physical overrides unchanged'}
 receipt['files']=list(rows.values());receipt['bytes']=sum(x['bytes'] for x in rows.values())
-receipt['runtime_ground_derivation']={'source_master':SOURCE_MASTER,'source_instance':SOURCE_INSTANCE,'runtime_master':MASTER,'runtime_instance':INSTANCE,'source_code_sha256':hashlib.sha256(code.encode()).hexdigest(),'runtime_code_sha256':hashlib.sha256(patched.encode()).hexdigest(),'semantic_overrides_preserved':True,'source_packages_unchanged':True,'dependency_packages_checked':len(seen),'missing_dependencies':missing,'microrelief_cm':RELIEF_CM,'parallax_steps':PARALLAX_STEPS,'height_channel':'VaORHMap.B','actual_normal':'VaNormalMap'}
+receipt['runtime_ground_derivation']={'source_master':SOURCE_MASTER,'source_instance':SOURCE_INSTANCE,'runtime_master':MASTER,'runtime_instance':INSTANCE,'source_code_sha256':hashlib.sha256(code.encode()).hexdigest(),'runtime_code_sha256':hashlib.sha256(patched.encode()).hexdigest(),'semantic_overrides_preserved':True,'source_packages_unchanged':True,'dependency_packages_checked':len(seen),'missing_dependencies':missing,'microrelief_cm':RELIEF_CM,'parallax_steps':PARALLAX_STEPS,'height_channel':'VaORHMap.B','actual_normal':'VaNormalMap','original_custom_wires_preserved':True,'new_input_bindings':{n:c for n,c,_ in extra}}
 tmp=rp.with_suffix('.pending');tmp.write_text(json.dumps(receipt,indent=2));tmp.replace(rp)
 u.log('LANTERN_GROUND_DERIVATION exact source unchanged, copied materials=2')
