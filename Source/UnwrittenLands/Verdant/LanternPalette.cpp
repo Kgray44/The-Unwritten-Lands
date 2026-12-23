@@ -292,7 +292,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
     TMap<UObject*,TArray<uint64>> ParentLists;
     TSet<UObject*> TallMeshes;
     int32 TallCount=0,NativeCount=0; double TallTotal=0.,TallMax=0.,NativeMin=1.e30,NativeMax=0.,NativeTotal=0.;
-    TMap<UStaticMesh*,TArray<FTransform>> RootLists;
+    TMap<UStaticMesh*,TArray<FTransform>> RootLists,FernLists;
     for (int I=0;I<Stock.GetInstanceCount();++I)
     {
         FTransform Original;
@@ -380,6 +380,43 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
         Lists.FindOrAdd(Art).Add(Pose);
         CanonicalSites.FindOrAdd(Art).Add(Original);
         if (Tree) ParentLists.FindOrAdd(Art).Add(StemIds[I]);
+        // Additional source fern clusters around sheltered mature parents. The
+        // source ecosystem and grass/forage ledgers stay exactly unchanged.
+        // One stable per-parent hash determines a naturally bounded patch; only
+        // actual fitted dry surface samples receive visible fronds.
+        if (Tree && ArtRole!=Kind::Sapling && ValleyWorld)
+        {
+            const uint64 Seed=StemIds[I]^0x1f057aa25bb3ull;
+            const auto Habitat=ValleyWorld->At(P.X*.01,P.Y*.01);
+            if (Habitat && Rules::Unit(Seed)<Rules::FernChance(Habitat->Moisture,Habitat->Exposure,Habitat->Bedrock,Habitat->SlopeRad,Habitat->ChannelM,Habitat->WaterM))
+            {
+                const double Heading=6.283185307179586*Rules::Unit(Seed^0x38b8ull);
+                const auto Frame=Land->GetComponentTransform();
+                for (unsigned J=0;J<Rules::FernPatchSize(Seed^0xf0b1ull);++J)
+                {
+                    const uint64 Patch=Rules::Mix(Seed+J*0x9e3779b97f4a7c15ull);
+                    const double Angle=Heading+(Rules::Unit(Patch)-.5)*1.5;
+                    const double Radius=105.+135.*Rules::Unit(Patch^0xb3c7ull);
+                    const FVector Candidate=P+FVector(FMath::Cos(Angle)*Radius,FMath::Sin(Angle)*Radius,0.);
+                    const auto LocalHabitat=ValleyWorld->At(Candidate.X*.01,Candidate.Y*.01);
+                    if (!LocalHabitat || Rules::FernChance(LocalHabitat->Moisture,LocalHabitat->Exposure,LocalHabitat->Bedrock,LocalHabitat->SlopeRad,LocalHabitat->ChannelM,LocalHabitat->WaterM)<=0.) continue;
+                    const FVector World=Frame.TransformPosition(Candidate);
+                    FHitResult Hit;
+                    if (!Surface || !Surface->LineTraceComponent(Hit,World+FVector(0,0,450.),World-FVector(0,0,450.),FCollisionQueryParams::DefaultQueryParam)) continue;
+                    if (!Hit.ImpactNormal.IsNormalized() || Hit.ImpactNormal.Z<.92) continue;
+                    auto* Fern=Static(Kind::Fern,Patch^0x81baull);
+                    if (!Fern || !Fern->GetBoundingBox().IsValid) return false;
+                    const auto FB=Fern->GetBoundingBox();
+                    const FVector N=Frame.InverseTransformVectorNoScale(Hit.ImpactNormal).GetSafeNormal();
+                    const double Spin=6.283185307179586*Rules::Unit(Patch^0x2ad2ull);
+                    const auto Rot=FRotationMatrix::MakeFromZX(N,FVector(FMath::Cos(Spin),FMath::Sin(Spin),0.)).ToQuat();
+                    const double Scale=.78+.42*Rules::Unit(Patch^0xa00cull);
+                    FTransform Frond(Rot,Frame.InverseTransformPosition(Hit.ImpactPoint-FVector(0,0,1.)),FVector(Scale));
+                    Frond.AddToTranslation(-Frond.TransformVector(FVector(FB.GetCenter().X,FB.GetCenter().Y,FB.Min.Z)));
+                    if (Frond.IsValid()) FernLists.FindOrAdd(Fern).Add(Frond);
+                }
+            }
+        }
         // Actual scanned exposed roots, sampled throughout the entire admitted
         // stand only where the fitted earth is sufficiently level. Decorative
         // additions never enter the physical masks, ecology or gameplay RNG.
@@ -495,6 +532,18 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
         if (!Batch->IsRegistered() || Batch->GetInstanceCount()!=Entry.Value.Num()) return false;
         UE_LOG(LogTemp,Display,TEXT("LANTERN_ROOT mesh=%s count=%d"),*Entry.Key->GetPathName(),Entry.Value.Num());
         Record(TEXT("roots"),Entry.Key->GetPathName(),Entry.Value);
+    }
+    for (const auto& Entry:FernLists)
+    {
+        auto* Batch=NewObject<UHierarchicalInstancedStaticMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
+        Generated.Add(Batch); Batch->ComponentTags.Add(TEXT("LanternVisual")); Batch->SetupAttachment(Land); Batch->SetStaticMesh(Entry.Key);
+        Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision); Batch->SetCanEverAffectNavigation(false);
+        Batch->SetGenerateOverlapEvents(false); Batch->SetCastShadow(true); Batch->SetEvaluateWorldPositionOffset(true);
+        Batch->SetCullDistances(2200,3400); Batch->SetWorldPositionOffsetDisableDistance(3400);
+        Batch->AddInstances(Entry.Value,false,false,false); Batch->RegisterComponent();
+        if (!Batch->IsRegistered() || Batch->GetInstanceCount()!=Entry.Value.Num()) return false;
+        UE_LOG(LogTemp,Display,TEXT("LANTERN_FERN_PATCH mesh=%s count=%d"),*Entry.Key->GetPathName(),Entry.Value.Num());
+        Record(TEXT("forest_fern_patch"),Entry.Key->GetPathName(),Entry.Value);
     }
     Stock.SetHiddenInGame(true); Stock.SetVisibleInRayTracing(false); Stock.SetCastShadow(false);
     return true;

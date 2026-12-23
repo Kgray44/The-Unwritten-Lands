@@ -176,6 +176,17 @@ def inspect(control,twin):
     assert len(tiles)>=16,('not whole-world coverage',len(tiles))
     evidence['draws']=[{'form':form,'asset':asset,'count':count} for (form,asset),count in draws.items()]
     evidence['regions']=[{'cell':cell,'total':sum(roles.values()),'assets':len(roles)} for cell,roles in sorted(tiles.items())]
+    def patches(log):
+        counts=Counter();cells=Counter()
+        for path,n in re.findall(r'LANTERN_FERN_PATCH mesh=(\S+) count=(\d+)',log):counts[path]+=int(n)
+        for path,x,y,n in re.findall(r'LANTERN_REGION role=forest_fern_patch asset=(\S+) cell=(-?\d+),(-?\d+) count=(\d+)',log):cells[(path,int(x),int(y))]+=int(n)
+        assert len(counts)==4 and sum(counts.values())>=500 and len({(x,y) for _,x,y in cells})>=16,(counts,cells)
+        assert counts==Counter({path:sum(n for (p,_,_),n in cells.items() if p==path) for path in counts})
+        return counts,cells
+    fp,fc=patches(tv);rp,rc=patches(rv)
+    assert fp==rp and fc==rc,'Non-deterministic decorative fern patch placement'
+    assert 'LANTERN_FERN_PATCH' not in c
+    evidence['fern_patch_art']={'variants':dict(fp),'observed_total':sum(fp.values()),'regions':len({(x,y) for _,x,y in fc})}
     evidence['required_art_gaps']=dict(gaps)
     evidence['unsupported_legacy_roles']=dict(legacy)
     evidence['legacy_count_scope']='Observed registration counts along first native route; streamed groups can be re-registered. Not unique world-object totals.'

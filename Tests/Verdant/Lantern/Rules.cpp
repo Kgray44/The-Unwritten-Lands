@@ -14,6 +14,12 @@ static_assert(Key(-100,100,101)!=Key(100,-100,101));
 static_assert(UniformCover(1.1,0.8,1.3)==0.8);
 static_assert(RockAspect(1.,1.2,1.7));
 static_assert(!RockAspect(1.,1.2,2.1));
+static_assert(FernChance(.8,.1,.1,.1,10.,10.)>FernChance(.2,.7,.6,.1,10.,10.));
+static_assert(FernChance(.9,.1,.1,.41,10.,10.)==0.);
+static_assert(FernChance(.9,.1,.1,.1,1.,10.)==0.);
+static_assert(FernChance(.9,.1,.1,.1,10.,.1)==0.);
+static_assert(FernChance(.9,.1,.8,.1,10.,10.)==0.);
+static_assert(FernPatchSize(22)>=3 && FernPatchSize(22)<=6);
 int main() {
     std::array<unsigned,9> variants{};
     // Exercise full synthetic +/-512m footprint, no dependency on traversal order.

@@ -18,6 +18,15 @@ constexpr bool Control(int Seed,std::uint32_t Digest,int Forest,int Bank,std::ui
 constexpr bool CanSave(bool Comparison) { return !Comparison; }
 constexpr double UniformCover(double X,double Y,double Z)
 { return std::min({X,Y,Z}); }
+// Deterministic visual-only patch admission. Moisture and sheltered terrain
+// support understory; exclude the measured water/channel-distance buffer and exposed steep rock.
+constexpr double Unit(std::uint64_t Key) { return double(Mix(Key)>>11)/9007199254740992.; }
+constexpr double FernChance(double Moisture,double Exposure,double Bedrock,double Slope,double Channel,double Water)
+{
+    if (Slope>.40 || Channel<2. || Water<2. || Bedrock>.75) return 0.;
+    return std::clamp(.023+.28*Moisture*(1.-.66*Exposure)*(1.-Bedrock),0.,.24);
+}
+constexpr unsigned FernPatchSize(std::uint64_t Key) { return 3u+unsigned(Mix(Key)%4ull); }
 constexpr bool RockAspect(double X,double Y,double Z)
 { const double Min=std::min({X,Y,Z}),Max=std::max({X,Y,Z}); return Min>0. && Max/Min<=2.; }
 }
