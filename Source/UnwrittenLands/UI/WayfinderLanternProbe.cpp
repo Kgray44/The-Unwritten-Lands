@@ -242,15 +242,17 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
             if (Wanted.IsEmpty() || !Capsule || LanternWindSpeciesCamera.IsValid() || !LanternWindCameraHiddenActors.IsEmpty()) return false;
             FCollisionQueryParams Query; Query.AddIgnoredActor(Walker);
             const auto Shape=FCollisionShape::MakeCapsule(Capsule->GetScaledCapsuleRadius(),Capsule->GetScaledCapsuleHalfHeight());
-            struct SpeciesView { FString Asset,Material,Pipeline; FVector Root,Location; double Height=0.,Radius=0.,Score=1.e30; };
-            SpeciesView Chosen;
+            struct SpeciesView { FString Asset,Material,Pipeline; FVector Root,Location,Eye; double Height=0.,Radius=0.,Score=1.e30; };
+            SpeciesView Chosen; int32 SeenInstances=0,InvalidPose=0,TooSmall=0,OffGround=0,NoView=0;
             auto Select=[&](const FString& Asset,const FString& Material,const FString& Pipeline,const FBox& Local,const FTransform& Pose)
             {
-                if (!Local.IsValid || !Pose.IsValid()) return;
+                ++SeenInstances;
+                if (!Local.IsValid || !Pose.IsValid()) { ++InvalidPose;return; }
                 const FVector Root=Pose.TransformPosition(FVector(0.,0.,Local.Min.Z));
                 const double Height=Local.GetSize().Z*Pose.GetScale3D().Z;
                 double Floor;
-                if (Height<=20. || !Island->FloorAt(Root,Floor) || FMath::Abs(Floor-Root.Z)>70.) return;
+                if (Height<=5.) { ++TooSmall;return; }
+                if (!Island->FloorAt(Root,Floor) || FMath::Abs(Floor-Root.Z)>70.) { ++OffGround;return; }
                 const double Score=FVector::DistSquared(Root,Walker->GetActorLocation());
                 if (Score>=Chosen.Score) return;
                 for (const FVector& Direction:{FVector(1,0,0),FVector(-1,0,0),FVector(0,1,0),FVector(0,-1,0)})
@@ -261,7 +263,16 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
                     Location.Z=Ground+Capsule->GetScaledCapsuleHalfHeight()+4.;
                     const auto E=Island->SampleEnvironment(Location);
                     if (!E.bValid || E.Water.Valid || GetWorld()->OverlapBlockingTestByChannel(Location,FQuat::Identity,ECC_Pawn,Shape,Query)) continue;
-                    const FVector WitnessEye=Location+FVector(0.,0.,45.);
+                    FVector WitnessEye=Location+FVector(0.,0.,45.);
+                    // Tiny genuine seedlings use a close low camera, not a
+                    // gameplay-scaled model or a distant pawn eye. Their real
+                    // rendered projection must still meet the pixel gate.
+                    if (Height<220.)
+                    {
+                        WitnessEye=Root+Direction*FMath::Max(8.,Height*1.15);
+                        double EyeGround; if (!Island->FloorAt(WitnessEye,EyeGround)) continue;
+                        WitnessEye.Z=FMath::Max(EyeGround+FMath::Max(3.,Height*.25),Root.Z+Height*.35);
+                    }
                     // Sample actual visible root/trunk/crown approach. A hit
                     // at the intended tree's physical stem is permitted;
                     // an unrelated obstruction en route is not.
@@ -275,8 +286,9 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
                             FVector::Dist(Occluder.ImpactPoint,Target)>NearTarget) { Clear=false;break; }
                     }
                     if (!Clear) continue;
-                    Chosen={Asset,Material,Pipeline,Root,Location,Height,FMath::Max(Local.GetSize().X,Local.GetSize().Y)*Pose.GetScale3D().X*.5,Score};break;
+                    Chosen={Asset,Material,Pipeline,Root,Location,WitnessEye,Height,FMath::Max(Local.GetSize().X,Local.GetSize().Y)*Pose.GetScale3D().X*.5,Score};return;
                 }
+                ++NoView;
             };
             TInlineComponentArray<UHierarchicalInstancedStaticMeshComponent*> StaticGroups(Island);
             for (auto* Group:StaticGroups)
@@ -307,12 +319,16 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
                         Select(Mesh->GetPathName(),Material->GetPathName(),TEXT("actual_gpu_dynamic_wind"),Mesh->GetBounds().GetBox(),Pose);
                 }
             }
-            if (Chosen.Asset.IsEmpty()) return false;
-            const FRotator View=(Chosen.Root+FVector(0.,0.,Chosen.Height*.46)-Chosen.Location).Rotation();
+            if (Chosen.Asset.IsEmpty())
+            {
+                UE_LOG(LogTemp,Warning,TEXT("LANTERN_WIND_SPECIMEN_REJECT asset=%s instances=%d invalid_pose=%d too_small=%d off_ground=%d no_view=%d"),*Wanted,SeenInstances,InvalidPose,TooSmall,OffGround,NoView);
+                return false;
+            }
+            const FRotator View=(Chosen.Root+FVector(0.,0.,Chosen.Height*.46)-Chosen.Eye).Rotation();
             if (!Walker->TeleportTo(Chosen.Location,FRotator(0.,View.Yaw,0.))) return false;
             Walker->GetCharacterMovement()->StopMovementImmediately(); PC->SetControlRotation(View);
             UE_LOG(LogTemp,Display,TEXT("LANTERN_WIND_SPECIES asset=%s material=%s pipeline=%s root=%.3f,%.3f,%.3f height_cm=%.3f camera=%.3f,%.3f,%.3f rotation=%.3f,%.3f"),
-                *Chosen.Asset,*Chosen.Material,*Chosen.Pipeline,Chosen.Root.X,Chosen.Root.Y,Chosen.Root.Z,Chosen.Height,Chosen.Location.X,Chosen.Location.Y,Chosen.Location.Z,View.Pitch,View.Yaw);
+                *Chosen.Asset,*Chosen.Material,*Chosen.Pipeline,Chosen.Root.X,Chosen.Root.Y,Chosen.Root.Z,Chosen.Height,Chosen.Eye.X,Chosen.Eye.Y,Chosen.Eye.Z,View.Pitch,View.Yaw);
             LanternWindSpeciesRoot=Chosen.Root; LanternWindSpeciesHeight=Chosen.Height;
             LanternWindSpeciesRadius=Chosen.Radius; LanternWindSpeciesAsset=Chosen.Asset;
             // Exact fixed native camera, not idle pawn/boom motion. It views
@@ -320,7 +336,7 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
             FActorSpawnParameters Params; Params.ObjectFlags=RF_Transient;
             auto* Fixed=GetWorld()->SpawnActor<ACameraActor>(ACameraActor::StaticClass(),Chosen.Location,View,Params);
             if (!Fixed || !Fixed->GetCameraComponent()) return false;
-            const FVector Eye=Chosen.Location+FVector(0.,0.,45.);
+            const FVector Eye=Chosen.Eye;
             const FRotator FixedAim=(Chosen.Root+FVector(0.,0.,Chosen.Height*.46)-Eye).Rotation();
             Fixed->SetActorLocationAndRotation(Eye,FixedAim); Fixed->GetCameraComponent()->SetFieldOfView(90.f);
             // The fixed camera is near the teleported test pawn's head.
@@ -437,7 +453,7 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
         if (LanternWindSpeciesRoot.IsSet())
         {
             const auto* Camera=PC->PlayerCameraManager.Get();
-            if (!Camera || LanternWindSpeciesHeight<=20. || LanternWindSpeciesRadius<=1.) return false;
+            if (!Camera || LanternWindSpeciesHeight<=5. || LanternWindSpeciesRadius<=1.) return false;
             const FVector Root=LanternWindSpeciesRoot.GetValue(), Top=Root+FVector(0.,0.,LanternWindSpeciesHeight);
             const FVector Side=FRotationMatrix(Camera->GetCameraRotation()).GetUnitAxis(EAxis::Y)*LanternWindSpeciesRadius*.75;
             const FVector Crown=Root+FVector(0.,0.,LanternWindSpeciesHeight*.72);

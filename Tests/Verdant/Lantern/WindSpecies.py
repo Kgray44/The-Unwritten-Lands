@@ -34,7 +34,7 @@ def inspect(log,palette):
     assert [w[0] for w in wind]==["calm","breeze"]*len(expected), f"Expected {2*len(expected)} paired weather readbacks, observed {len(wind)}"
     for i,row in enumerate(rows):
         assert row[2]==("actual_static_material" if i<17 else "actual_gpu_dynamic_wind"), f"{row[0]}: wrong actual wind provider {row[2]}"
-        assert float(row[4])>20., f"{row[0]}: observed height too small ({row[4]} cm)"
+        assert float(row[4])>5., f"{row[0]}: observed height too small ({row[4]} cm)"
         calm,breeze=wind[2*i:2*i+2]
         assert float(calm[1])<.01 and float(breeze[1])>5. and calm[3]==breeze[3], f"{row[0]}: actual weather/camera mismatch {calm} vs {breeze}"
     project=re.findall(r"LANTERN_WIND_PROJECT asset=(\S+) state=(\w+) root=([-.,\d]+) top=([-.,\d]+) left=([-.,\d]+) right=([-.,\d]+) viewport=(\d+,\d+) camera=([-.,\d]+) fov=([.\d]+)",text)
