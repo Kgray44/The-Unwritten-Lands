@@ -49,7 +49,7 @@ struct FPracticeFlightProbe
     double HitchRequest=0.;bool HitchInjected=false,HitchRecovered=false;
     int BankPhase=0;bool CenterChecked=false,HandlingMenuDone=false;double ReleaseBank=0.;double BankStart=0,InitialBankYaw=0,MaxYawChange=0,MaxHeadingError=0,MaxNormalError=0,MaxAnchorGap=0;
     double RightBank=0,LeftBank=0,ProbeWarmAt=0,DeckWarmAt=0,LeftStartYaw=0,RightYawChange=0,LeftYawChange=0;
-    bool Wearable=false,WearSample=false,MouseProbe=false,Natural=false,AirSurvey=false,CanopySurvey=false,CanopyRequested=false,CueSurvey=false,LivingSoar=false,ThermalTrial=false;
+    bool Wearable=false,WearSample=false,MouseProbe=false,Natural=false,AirSurvey=false,CanopySurvey=false,CanopyRequested=false,CanopyReturned=false,CueSurvey=false,LivingSoar=false,ThermalTrial=false;
     double WearStart=0,WearMotion=0,WearSpeed=0,WalkMotion=0,RunMotion=0,CameraMotion=0,WinchMotion=0,CrouchReadyAt=0.;
     FVector WearReference{},WearOrigin{};
     FTransform WearReferenceMount=FTransform::Identity;
@@ -982,10 +982,11 @@ struct FPracticeFlightProbe
             if(Now-NaturalTime>25.)return End(false,TEXT("no matched weak thermal with eligible visible natural matter at this camera"));return true;
         }
         if(Stage==0){
+            if(CanopySurvey&&CanopyRequested&&!CanopyReturned){CanopyReturned=HUD->ProbeLivingAirWildwoodReturn();if(!CanopyReturned)return true;}
             AIsland* Island=nullptr;for(TActorIterator<AIsland> It(C->GetWorld());It;++It)if(It->Ready){Island=*It;if(!CanopySurvey||It->IsWildwood())break;}if(!Island)return true;
             if(CanopySurvey&&!Island->IsWildwood()){
                 if(!CanopyRequested){if(!C->GetCharacterMovement()->IsMovingOnGround()||Now-Start<2.)return true;
-                    if(!HUD->ProbeLivingAirWildwood())return End(false,TEXT("ordinary Wildwood menu entry unavailable"));CanopyRequested=true;HUD->CloseFieldMenu();}
+                    if(!HUD->ProbeLivingAirWildwood())return End(false,TEXT("ordinary Wildwood menu entry unavailable"));CanopyRequested=true;}
                 return true;
             }
             if(CanopySurvey&&(!Island->ReadyValley()||!Island->ReadyCanopy()))return true;
