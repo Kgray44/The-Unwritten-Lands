@@ -1,0 +1,39 @@
+"""Independent real rendered wind species route, not the core twin gate."""
+from pathlib import Path
+import re,json
+
+def names(palette):
+    source=json.loads(Path(palette).read_text(encoding="utf-8"))
+    return [entry["package"].split("/")[-1] for role in ("Alder","Sapling","Spruce","SpruceSapling") for entry in source["palette"][role]]
+
+def route(palette):
+    # Native normal menu travel and existing authority wind edit. Each actual
+    # specimen has three calm and three breeze shots at the same stand/view.
+    actions=["205:Genesis.BookRoute LanternValleys","410:Genesis.BookRoute LanternTwin","528:Genesis.BookRoute LanternResume"]
+    species=names(palette)
+    assert len(species)==21 and len(set(species))==len(species)
+    for i,name in enumerate(species):
+        frame=1000+i*360
+        actions.extend((f"{frame}:Genesis.BookRoute LanternWindSpecies_{name}",
+            f"{frame+5}:Genesis.BookRoute LanternWindCalmSet",f"{frame+100}:Genesis.BookRoute LanternWindCalmRead",
+            f"{frame+105}:Shot",f"{frame+130}:Shot",f"{frame+155}:Shot",
+            f"{frame+160}:Genesis.BookRoute LanternWindBreezeSet",f"{frame+255}:Genesis.BookRoute LanternWindBreezeRead",
+            f"{frame+260}:Shot",f"{frame+285}:Shot",f"{frame+310}:Shot",
+            f"{frame+330}:Genesis.BookRoute LanternWindRestore"))
+    actions.extend((f"{1000+len(species)*360}:Genesis.BookRoute LanternOpen",f"{1020+len(species)*360}:Genesis.BookRoute LanternReturn",f"{1040+len(species)*360}:Genesis.BookRoute LanternLeave"))
+    return ",".join(actions)
+
+def inspect(log,palette):
+    expected=names(palette);text=Path(log).read_text(errors="replace")
+    assert not re.search(r"LANTERN_ROUTE command=\S+ ok=0|Fatal error|Ensure condition failed",text)
+    rows=re.findall(r"LANTERN_WIND_SPECIES asset=(\S+) material=(\S+) pipeline=(\S+) root=([-.,\d]+) height_cm=([.\d]+) camera=([-.,\d]+) rotation=([-.,\d]+)",text)
+    assert [r[0].split(".")[0].split("/")[-1] for r in rows]==expected
+    wind=re.findall(r"LANTERN_WIND state=(\w+) speed=([.\d]+) amplitude=([.\d]+) camera=([-.,\d]+)",text)
+    assert [w[0] for w in wind]==["calm","breeze"]*len(expected)
+    for i,row in enumerate(rows):
+        assert row[2]==("actual_static_material" if i<17 else "actual_gpu_dynamic_wind")
+        assert float(row[4])>20.
+        calm,breeze=wind[2*i:2*i+2]
+        assert float(calm[1])<.01 and float(breeze[1])>5. and calm[3]==breeze[3]
+    assert "LANTERN_ROUTE command=LanternLeave ok=1" in text
+    return {"source_species":rows,"weather_readbacks":wind,"caution":"Actual native placement and wind readbacks; separate raw rendered frame review required."}
