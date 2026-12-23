@@ -62,3 +62,9 @@ Create a named snapshot before a river diversion, settlement, voyage, finished c
 | CT05 | Distant work | Compare the two-hour mill trip with continuous operation, an empty store and a full rack. |
 | CT06 | Shared history | Reconnect two players during a transfer and replay it. Check one event and private photo denial. |
 | CT07 | Long life and snapshots | Branch before a flood, restore and compare independent histories through [Evermore](../Evermore/README.md). |
+
+## A mill out of sight
+
+Advance remote wind work over the accepted intervals and operating limits. Preserve gust phase, cumulative heating, storage and protective trips. Compare a continuous visit with departure, sleep and cold return. Never settle the same interval twice.
+
+[Living Air · runtime and rules](../Weatherglass/Living-Air/Runtime.md)

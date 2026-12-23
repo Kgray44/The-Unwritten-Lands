@@ -98,3 +98,9 @@ In the [Artisan contour trial](127-ARTISAN-CRAFTSMANSHIP.md), register the drawi
 ## After construction · 22 December 2026
 
 [Hearth](Hearth/README.md) extends supported furnishings with persistent arrangements, cooperative seating, albums and cooking. [Harvest](Harvest/README.md) uses real movable planters and protected beds. [Ember](Ember/README.md) consumes admitted roof, wall, glazing and opening changes. Move a loaded shelf, close a window and reopen the home after a restart. Verify local transforms, guest access, heat and acoustic transitions together.
+
+## What passes through the doorway
+
+Publish openings and obstruction only after placement or door movement is accepted. Check a vane inside and a mast above the roof. A preview cannot change the neighbor’s wind, and closing the door cannot instantly silence the whole hillside.
+
+[Living Air · local flow](Weatherglass/Living-Air/Flow.md)

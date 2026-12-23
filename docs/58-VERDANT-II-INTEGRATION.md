@@ -73,3 +73,9 @@ Core keeps [progress](VERDANT-PROGRESS.md) unnumbered. The [original report](VER
 Use [16](16-BUILD-PIPELINE.md), [17](17-RESOURCE-COORDINATION.md), [34](34-TANGIBLE-PLAYABLE-PROGRESS.md) and [44](44-PRODUCTIVE-EXECUTION.md). One primary checkout/editor, explicit lease handoff, one package worker, four managed slots, player priority, current save protection and storage floors. Preserve licensed provenance. No unrelated downloads, purchases, experimental defaults or competing launchers. Admit the smallest reversible change that makes a player-visible improvement. Never hold the entire release for an unrelated scene.
 
 A return identifies base, branch, exact commit and assets, affected grant and version, commands or route, visible outcome, evidence paths, measurements, known failure, Core hook, fallback and next useful increment. Distinguish local work, GitHub coverage, Core acceptance and actual package. If control of another chat is unavailable, supply its prompt and mark execution unobserved.
+
+## Physical canopy handoff
+
+Share height, porosity, edges, gaps and accepted changes by stable revision. Avoid reapplying shelter in trunk, cloth and pilot code. Compare an actual removed tree with a hidden visual instance. Only the physical opening can change the shared lee.
+
+[Living Air · local flow](Weatherglass/Living-Air/Flow.md)

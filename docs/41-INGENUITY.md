@@ -116,3 +116,9 @@ Preserve completed IN01–IN04 foundations; verify current evidence and advance 
 ## 22 December 2026 · Design · The installed machine and its drawing
 
 [Equilibrium](Equilibrium/README.md) checks the signed transfers already required by this graph across domains, including heat recovery and storage. Use [the benchbook](Equilibrium/Benchbook.md) to compare an explicit fixture with an actual loaded drive. [Daedalus](Daedalus/README.md) captures permitted geometry, types, topology and settings from a consistent revision. A running shaft, charged store or occupied seat cannot be copied into an inventory by saving a drawing. Keep the physical workshop usable while a new revision is tested in isolation.
+
+## Air as a workshop input
+
+Raise an anemometer above a roof, then move the rotor. Separate measured wind, motion of the cups, incident flux, shaft output and load demand. Moving a display alone cannot recover lost shaft power.
+
+[Living Air · world responses](Weatherglass/Living-Air/Consumers.md)

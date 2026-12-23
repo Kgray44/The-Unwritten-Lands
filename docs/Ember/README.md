@@ -54,3 +54,9 @@ Under optional spreading fire, preheat eligible neighbours, consume bounded fuel
 | EM04 | Phase and devices | Freeze and thaw a known volume. Compare motor loss, radiator, refrigeration and a bounded steam load. |
 | EM05 | Spread boundaries | Test a wet break, unloaded border, protected home and offline return in a disposable copy. |
 | EM06 | Long operation | Compare a detailed and distant furnace through fuel exhaustion, saving, sleep and reconnect. |
+
+## Smoke at the roofline
+
+Use local flow at the plume and ember. A smoke trail can curl around an eave without granting a thermal to the aircraft above. Fuel, heat, ignition and spread permissions remain with Ember. Verify the same outcome with smoke rendering reduced.
+
+[Living Air · world responses](../Weatherglass/Living-Air/Consumers.md)

@@ -47,3 +47,9 @@ The former canoe deferral is superseded. Driftwood ([guide 42](42-DRIFTWOOD.md))
 ## 2026-12-18 · Project Verdant (current owner priority)
 
 [Terra](47-VERDANT-TERRA.md) provides proposed geographic/drainage/bed boundaries, and [Biosphere](49-VERDANT-BIOSPHERE.md) and [Aesthetica](50-VERDANT-AESTHETICA.md) consume actual moisture/wetness/water samples. Keep Confluence/WaterQuery, signed ledgers, old recipe, collision and ford/vessel/engineering semantics authoritative. Core approves changes to physical bed, banks, discharge and coast; never create a second water system or move a real river to fit cosmetic terrain.
+
+## From air to waves
+
+Use the local horizontal flow above the surface at a declared reference height. Keep fetch, historic forcing and wave propagation with water. A sudden wind shadow can quiet nearby ripples while longer waves still enter the cove. An updraft cannot add discharge.
+
+[Living Air · world responses](Weatherglass/Living-Air/Consumers.md)

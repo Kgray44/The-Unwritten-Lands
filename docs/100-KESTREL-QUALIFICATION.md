@@ -50,3 +50,7 @@ Record median and p95/p99 frame time, game/render/GPU cost where available, flig
 ## Compact handoff
 
 Give the revision and activation path, route, bindings, observations by ID, expected versus actual numbers and units, coverage and omissions, performance delta, evidence location, dependencies, rollback and next concrete action. Follow [guide 34](34-TANGIBLE-PLAYABLE-PROGRESS.md) for the player-facing build note. Respect [guide 44](44-PRODUCTIVE-EXECUTION.md) after the return.
+
+## K03 · Atmospheric evidence
+
+Carry F01–08 forward. Add [Living Air LA01–10](Weatherglass/Living-Air/Qualification.md), especially source removal, reversal, controlled turns, a thermal exit and a slope-normal landing comparison. Record actual auto-centering and pitch-hold state. Do not count a high starting speed, survey relocation or shore recovery as evidence of sustained soaring from an ordinary start.

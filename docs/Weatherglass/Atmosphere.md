@@ -29,6 +29,8 @@ Use the authority clock and history for advancing causes. Keep presentation inte
 
 ### Sample contract
 
+[Living Air](Living-Air/Sample.md) governs the local vector and availability. Its [flow model](Living-Air/Flow.md) specifies the order of terrain, thermal, gust and wake effects. This guide retains regional distributions, phase and weather consequences. Preserve the reference site when tuning local lift.
+
 Extend [Guide 15](../15-ENVIRONMENTAL-SIMULATION.md) through a versioned adapter. Preserve its horizontal vector and normalized presentation channels for older consumers. New quantities use explicit physical units when supported. A normalized rain slider on its own has no measured mm/h.
 
 | Group | Meaning |

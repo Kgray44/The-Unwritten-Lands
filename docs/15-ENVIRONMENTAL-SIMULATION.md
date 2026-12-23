@@ -29,7 +29,7 @@ A gust crosses the ridge. Tall grass responds first, branches bend more slowly, 
 |---|---|---|
 | Position, time | Convert Unreal centimeters to meters once at the boundary. Simulation seconds since a shared epoch | World adapter |
 | State identity | World ID, weather profile revision, event seed, start and duration | Authority |
-| Wind | Horizontal velocity in m/s pointing **toward** travel, normalized gust envelope in [0,1] | Weather model |
+| Wind | Preserve XY in m/s **toward** travel. Living Air adds optional vertical velocity in m/s positive up, explicit validity and a separate normalized gust envelope in [0,1] | Weather model |
 | Local exposure | [0,1] shelter factor, with 0 fully sheltered and 1 exposed | Terrain and canopy field |
 | Precipitation and cloud | Normalized intensity and coverage in [0,1] | Weather model |
 | Wetness | Accumulated surface response in [0,1], distinct from instantaneous rainfall | Surface model |
@@ -88,6 +88,8 @@ Shared environment now has consumers for habitat/activity, garment exposure, she
 Separate persistent habitat and historical disturbance from current rain, gusts and local motion. Use [58](58-VERDANT-II-INTEGRATION.md) to bind shelter, foliage, listener and water contacts. One source per event, with invalidation on travel and bounded recovery after pause. A local effect cannot move an authoritative object or create wildlife.
 
 ## Air above the canopy
+
+[Living Air](Weatherglass/Living-Air/README.md) is the local atmosphere within Weatherglass. Use its [sample contract](Weatherglass/Living-Air/Sample.md) for height, frame, density, age, source revision and unavailable layers. Return the composed vector and separate explanations. A missing layer falls back explicitly. No second gust, shelter, weather clock or consumer-specific lift field.
 
 [Kestrel](96-KESTREL-FLIGHT.md) uses the existing horizontal wind toward travel in m/s. Add an optional vertical velocity, positive up and zero when absent. Keep the existing horizontal contract for other consumers. Resolve gust and exposure once at shared position and time. Compare the same windward face before and after wind reversal. Client mist, foliage animation and effect quality never supply pilot forces.
 

@@ -48,3 +48,9 @@ For [Kestrel](98-KESTREL-INTEGRATION.md), retain the pawn and the existing movem
 ## Shared living worlds · 22 December 2026
 
 [Fellowship](Fellowship/README.md) extends First Companion from a shared walk to persistent homes, permissions, joint handling, reconnect and asynchronous visits. Use [Lifeline](Lifeline/README.md) for safe release and return, [Undertow](Undertow/README.md) for the swimmer-to-crew handoff and [Vitality](Vitality/README.md) for optional exposure. Keep [Open Doors](Open-Doors/README.md) preferences personal. Demonstrate one occupied boat, one cargo manifest and unchanged private media after a drop during boarding.
+
+## A gust across two clients
+
+Keep a common sample epoch and revision for movement prediction. Join during a gust, delay one tile and replay one control edge. Verify the pilot, observer and host return to one accepted trajectory with no second tow impulse, controller trip or private marker.
+
+[Living Air · runtime and rules](Weatherglass/Living-Air/Runtime.md)

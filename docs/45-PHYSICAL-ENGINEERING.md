@@ -112,3 +112,9 @@ Priority is independent components + snap on/off + real candidate highlight and 
 ## Useful loads in a living world · 22 December 2026
 
 [Ember](Ember/README.md) accounts for device heat, phase change and losses. [Harvest](Harvest/README.md) supplies a finite pump, valve and greenhouse exercise. [Silverfin](Silverfin/README.md) reuses line and spool mechanics. [Resonance](Resonance/README.md) observes actual engagement and shaft speed. Check that a full tank or rack stops demand appropriately while a coasting shaft can remain audible. Compare stores during absence with [Evermore](Evermore/README.md).
+
+## A loaded rotor in the lee
+
+Use a declared disk sample or weighted set, with direction, density and time. Demonstrate the effect of changing tower height behind a wall at fixed load. Limit overlapping extraction through the flow owner or mark that interaction unsupported. Never credit free-stream flux as delivered shaft work.
+
+[Living Air · world responses](Weatherglass/Living-Air/Consumers.md)

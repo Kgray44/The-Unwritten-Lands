@@ -41,6 +41,8 @@ Status: owner-directed founding requirements, 2026-12-16. Read this file and doc
 
 ## Project Kestrel · 21 December 2026
 
+**Shared air · 23 December 2026.** [Living Air](docs/Weatherglass/Living-Air/README.md) belongs to Weatherglass. Use the shared, versioned local wind at the physical point. Preserve horizontal consumers, distinguish unavailable layers from calm and apply shelter and gusts once. Kestrel owns flight response. [LA01–10](docs/Weatherglass/Living-Air/Qualification.md) separate laboratory evidence from native soaring and the ordinary return route.
+
 [Guides 95–101](docs/95-KESTREL.md) define optional back-mounted gliding. For [First Flight](docs/99-KESTREL-01-FIRST-FLIGHT.md), compare the same jump in a meadow and off a ridge. Keep one movement owner, shared wind, swept clearance and a part-derived stock wing. Preserve Ingenuity line mechanics and Tether release ownership. Follow [integration](docs/98-KESTREL-INTEGRATION.md) and [field tests](docs/100-KESTREL-QUALIFICATION.md). Core confirms scope and retains admission and publication. [Handoffs](docs/101-KESTREL-LAUNCH.md) grant no live assignment. Guide 44 applies.
 
 ## Project Tether · 19 December 2026
