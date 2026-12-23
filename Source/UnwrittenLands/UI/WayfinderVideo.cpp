@@ -293,7 +293,7 @@ void SWayfinderMenu::Graphics()
 {
     Title = TEXT("Graphics");
     Kicker = QualityPage ? TEXT("SETTINGS     /     DETAIL") : TEXT("SETTINGS     /     SCENE");
-    Detail = TEXT("Scene presets leave textures and resolution alone. Apply saves the selected groups on this device.");
+    Detail = FieldVideo::SavedStatus()+TEXT(". Scene presets leave textures and resolution alone.");
     const FWayfinderScaleDriver ScaleDriver;
     if (!ScaleDriver.CanSaveGroups())
         Detail = TEXT("Graphics are temporarily overridden. Reopen Graphics after the override ends to apply changes.");
@@ -379,9 +379,17 @@ void SWayfinderMenu::Graphics()
         {
             Title=TEXT("Lighting");
             Detail=FieldVideo::Status();
-            Toggle(TEXT("Hardware rays"),Q.Hardware,HardwareReady,HardwareReady ?
-                FieldVideo::Status()+TEXT(". Restart to change. Higher GPU memory use.") :
-                TEXT("Needs project ray shaders, DX12 and a supported GPU. Conventional lighting remains available."));
+            if (HardwareReady)
+                Add(TEXT("Hardware rays"),[this]{
+                    VideoDraft.Hardware=!VideoDraft.Hardware;
+                    if (VideoDraft.Hardware && Levels.GlobalIlluminationQuality>=2 && Levels.ReflectionQuality>=2)
+                        VideoDraft.Lumen=true;
+                    Show(Page,Focus);
+                },Q.Hardware ? TEXT("On") : TEXT("Off"));
+            else Add(TEXT("Hardware rays"),nullptr,TEXT("Unavailable"));
+            Rows.Last().Hint=HardwareReady ?
+                TEXT("Apply then fully restart the game. Uses more GPU memory. Enabling also selects Hardware Lumen at High GI/reflections; override it below.") :
+                TEXT("Needs project ray shaders, DX12 and a supported GPU. Conventional lighting remains available.");
             const bool HW=HardwareReady && Q.Hardware;
             if (HW)
                 Add(TEXT("Ray traced sun"),[this]{
@@ -417,8 +425,8 @@ void SWayfinderMenu::Graphics()
                     TEXT("Exposure only in dark woods. The lift fades toward sunlight. No extra skylight. Right to reduce.") :
                     TEXT("Zero keeps original light. Left for Forest eye, fixed limits, then Adapt with fill. Right from zero adds fixed skylight.");
             }
-            if (HW && Q.Lumen && (Levels.GlobalIlluminationQuality<2 || Levels.ReflectionQuality<2))
-                Detail=TEXT("Set both Lighting and Reflections to High or above on Scene to enable Lumen.");
+            if (HW && (Levels.GlobalIlluminationQuality<2 || Levels.ReflectionQuality<2))
+                Detail=TEXT("Set Lighting and Reflections to High or above on Scene for Hardware GI. ")+FieldVideo::SavedStatus();
             else if (Q.Hardware!=FieldVideo::Running()) Detail=TEXT("Restart required for this hardware choice. ")+FieldVideo::Status();
         }
         if (QualityPage==3)
@@ -479,7 +487,9 @@ void SWayfinderMenu::Graphics()
         FieldVideo::Save(VideoDraft);
         Settings->ScalabilityQuality = Driver.Read();
         Settings->SaveSettings();
-        SavedSettings();
+        Applied=FieldVideo::SavedStatus();
+        GazePage=0;
+        Back();
     });
     if (!SaveError.IsEmpty()) Rows.Last().Hint = Detail = SaveError;
     Add(TEXT("Cancel"), [this]{ Back(); });

@@ -42,7 +42,7 @@ void SWayfinderMenu::OptionsPage()
                 OriginalLevels = Levels = Scalability::GetQualityLevels();
                 QualityPage = 0;
                 Show(EFieldPage::Graphics);
-            }, TEXT("Scene & detail"));
+            }, FieldVideo::SavedStatus());
             Rows.Last().Hint=TEXT("Choose internal resolution, shadows and detail. Scene presets keep your render scale and textures.");
             const float Cap=GEngine->GetGameUserSettings()->GetFrameRateLimit();
             Add(TEXT("Display"), [this]{ ReadVideo(); Show(EFieldPage::Display); },
