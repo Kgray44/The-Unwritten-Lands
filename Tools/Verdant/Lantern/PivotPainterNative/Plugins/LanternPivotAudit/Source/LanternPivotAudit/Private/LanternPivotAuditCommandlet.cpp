@@ -3,6 +3,7 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/Texture2D.h"
+#include "Materials/MaterialInterface.h"
 #include "Animation/Skeleton.h"
 #include "MeshDescription.h"
 #include "StaticMeshAttributes.h"
@@ -23,6 +24,7 @@ constexpr TCHAR SimplePath[]=TEXT("/Game/BlackAlder/Geometry/SimpleWind/SM_Black
 constexpr TCHAR PivotPath[]=TEXT("/Game/BlackAlder/Geometry/PivotPainter/SM_BlackAlder_Forest_04_PP.SM_BlackAlder_Forest_04_PP");
 constexpr TCHAR PositionPath[]=TEXT("/Game/BlackAlder/Textures/PivotPainter/Forest/T_BlackAlder_Forest_04_PivotPos.T_BlackAlder_Forest_04_PivotPos");
 constexpr TCHAR DirectionPath[]=TEXT("/Game/BlackAlder/Textures/PivotPainter/Forest/T_BlackAlder_Forest_04_XVector.T_BlackAlder_Forest_04_XVector");
+constexpr TCHAR MaterialPath[]=TEXT("/Game/BlackAlder/Materials/PivotPainter/Forest/Forest_04/MAI_BlackAlder_Forest_04.MAI_BlackAlder_Forest_04");
 constexpr TCHAR ReferenceWindPath[]=TEXT("/Game/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/Tree_European_Aspen_01_A.Tree_European_Aspen_01_A");
 
 bool CloneExact(const UStaticMesh& Mesh,FMeshDescription& Out,FString& Kind)
@@ -177,7 +179,16 @@ int32 ULanternPivotAuditCommandlet::Main(const FString& Params)
     auto* Pivot=LoadObject<UStaticMesh>(nullptr,PivotPath);
     auto* Position=LoadObject<UTexture2D>(nullptr,PositionPath);
     auto* Direction=LoadObject<UTexture2D>(nullptr,DirectionPath);
-    if(!Simple||!Pivot||!Position||!Direction||!Position->Source.IsValid()||!Direction->Source.IsValid()||Position->SRGB||Direction->SRGB)return 13;
+    auto* SourceMaterial=LoadObject<UMaterialInterface>(nullptr,MaterialPath);
+    if(!Simple||!Pivot||!Position||!Direction||!SourceMaterial||!Position->Source.IsValid()||!Direction->Source.IsValid()||Position->SRGB||Direction->SRGB)return 13;
+    // Exact names come from the owner Forest04 MAI source material. Read
+    // actual effective native values (not guessed UV2 or a shader imitation).
+    bool Advanced=false;FGuid SwitchGuid;float GraphUV=-1.f;UTexture* GraphPosition=nullptr;UTexture* GraphDirection=nullptr;
+    if(!SourceMaterial->GetStaticSwitchParameterValue(FHashedMaterialParameterInfo(TEXT("Advanced Wind")),Advanced,SwitchGuid)||!Advanced||
+       !SourceMaterial->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("UVChannelIndex")),GraphUV)||
+       !SourceMaterial->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("Position and Index Texture")),GraphPosition)||
+       !SourceMaterial->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("X-Vector And X-Extent Texture")),GraphDirection)||
+       GraphPosition!=Position||GraphDirection!=Direction||!FMath::IsFinite(GraphUV)||GraphUV<0.f||!FMath::IsNearlyEqual(GraphUV,float(FMath::RoundToInt(GraphUV))))return 13;
     FMeshDescription A,B;FString KindA,KindB;
     if(!CloneExact(*Simple,A,KindA)||!CloneExact(*Pivot,B,KindB)||!SameTriangles(A,B))return 14;
     if(Simple->GetStaticMaterials().Num()!=Pivot->GetStaticMaterials().Num())return 15;
@@ -191,6 +202,7 @@ int32 ULanternPivotAuditCommandlet::Main(const FString& Params)
     FStaticMeshAttributes Attr(B);const auto UV=Attr.GetVertexInstanceUVs();
     FString Report=FString::Printf(TEXT("LANTERN_PP_SOURCE simple=%s pivot=%s simple_mesh=%s pivot_mesh=%s vertices=%d triangles=%d slots=%d texture=%dx%d channels=%d\n"),
         SimplePath,PivotPath,*KindA,*KindB,B.Vertices().Num(),B.Triangles().Num(),Pivot->GetStaticMaterials().Num(),Image.SizeX,Image.SizeY,UV.GetNumChannels());
+    Report+=FString::Printf(TEXT("LANTERN_PP_AUTHORED_MATERIAL asset=%s advanced=1 uv=%d exact_position=1 exact_direction=1\n"),MaterialPath,FMath::RoundToInt(GraphUV));
     TArray<FUVProof> Passed;
     for(int32 Index=0;Index<UV.GetNumChannels();++Index)
     {
@@ -199,7 +211,7 @@ int32 ULanternPivotAuditCommandlet::Main(const FString& Params)
             P.UV,P.Pivots,P.Trunk,P.Branch,P.Leaves,P.MaxInfluence,P.Centered,P.Corners,P.Outside,P.Reason.IsEmpty()?TEXT("PASS"):*P.Reason);
         if(P.Reason.IsEmpty())Passed.Add(P);
     }
-    if(Passed.Num()!=1){FFileHelper::SaveStringToFile(Report,*ReportPath);return 17;}
+    if(Passed.Num()!=1||Passed[0].UV!=FMath::RoundToInt(GraphUV)){FFileHelper::SaveStringToFile(Report,*ReportPath);return 17;}
     Report+=FString::Printf(TEXT("LANTERN_PP_PREFLIGHT PASS selected_uv=%d exact_geometry=1 source_only=1\n"),Passed[0].UV);
     if(!FParse::Param(*Params,TEXT("Convert")))
         return FFileHelper::SaveStringToFile(Report,*ReportPath)?0:18;
