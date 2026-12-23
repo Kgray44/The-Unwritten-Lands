@@ -40,5 +40,5 @@ class GateTests(unittest.TestCase):
         configure_renderer({"lantern_private":True},self.root);first=p.read_text()
         configure_renderer({"lantern_private":True},self.root)
         self.assertEqual(p.read_text(),first)
-        self.assertIn("r.Nanite.AllowVoxels=1",first);self.assertIn("[Other]\nA=1",first)
+        self.assertIn("r.Nanite.AllowVoxels=1",first);self.assertIn("r.Nanite.AllowAssemblies=1",first);self.assertIn("[Other]\nA=1",first)
 if __name__=="__main__":unittest.main()
