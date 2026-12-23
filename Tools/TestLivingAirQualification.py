@@ -1,6 +1,6 @@
 import unittest
 from LivingAirQualification import hitch_evidence,wall_hitch_evidence,classify_hitch,expedition_evidence,distinct_landings,stage_diagnostics_allowed,run_one,thin_obstacle_evidence,frame_rate_evidence,diagnostic_modes,NATIVE_MODES,thermal_cue_evidence
-from PracticeQualification import retryable_flare_route
+from PracticeQualification import retryable_flare_route, PLANS, flare_success
 from types import SimpleNamespace
 from pathlib import Path
 from unittest.mock import patch,Mock
@@ -57,6 +57,15 @@ class StagedDiagnosticAuthorization(unittest.TestCase):
 
 
 class FlareRouteRetries(unittest.TestCase):
+    def test_calm_first_and_final_native_receipt_required(self):
+        self.assertEqual(next(x for x in PLANS if x[0]=="KestrelFlare")[2],"-GenesisKestrelProbe=FlareCalm")
+        s="KESTREL_FLARE PASS explicit S input\nLIVING_CALM PASS samples=120 maximum_vertical_ms=0.000000 dry_descent=1\nKESTREL_NATIVE_PROBE PASS sustained controlled flight"
+        self.assertTrue(flare_success(s,True))
+        self.assertFalse(flare_success(s.replace("LIVING_CALM PASS","LIVING_CALM FAIL"),True))
+        self.assertFalse(flare_success(s.replace("KESTREL_NATIVE_PROBE PASS","KESTREL_NATIVE_PROBE FAIL"),True))
+        self.assertFalse(flare_success(s+"\nKESTREL_NATIVE_PROBE FAIL late failure",True))
+        self.assertTrue(flare_success(s.replace("LIVING_CALM PASS","LIVING_CALM FAIL"),False))
+
     def test_only_actual_route_specific_failure_retries(self):
         s="KESTREL_FLARE selected_route ordinal=0 alternatives=3\nKESTREL_NATIVE_PROBE FAIL flare terrain-normal touchdown too hard or insufficient control max_lift=1200\nLogExit: Exiting."
         self.assertTrue(retryable_flare_route(s))

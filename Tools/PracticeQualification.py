@@ -89,6 +89,8 @@ def phase(job, profile, name, arg, token, attempt, engine=P, *, fps=60, resoluti
     if code==75 or overlap:return {"name":name,"status":"yielded","profile":str(profile),"log":str(log),"duration_seconds":elapsed}
     ok=(code==0 and engine.matches_build(data,job) and token in data and "LogExit: Exiting." in data and "Fatal error" not in data and "GENESIS_SMOKE YIELD" not in data)
     evidence={"duration_seconds":elapsed}
+    if name=="KestrelFlare":
+        ok=ok and flare_success(data,arg=="-GenesisKestrelProbe=FlareCalm")
     if name=="KestrelNatural":
         evidence["natural_landing"]=natural_landing_evidence(data)
         evidence["natural_landing_verified"]=evidence["natural_landing"] is not None
@@ -99,9 +101,17 @@ def phase(job, profile, name, arg, token, attempt, engine=P, *, fps=60, resoluti
     return {"name":name,"status":"pass" if ok else "fail","exit":code,"profile":str(profile),"log":str(log),"token":token,**evidence}
 
 
+def flare_success(data, calm):
+    """A rendered flare marker alone cannot pass after a later native failure."""
+    return ("KESTREL_FLARE PASS" in data and
+            "KESTREL_NATIVE_PROBE PASS sustained controlled flight" in data and
+            "KESTREL_NATIVE_PROBE FAIL" not in data and
+            (not calm or "LIVING_CALM PASS" in data))
+
+
 PLANS=[("KestrelAtmosphere","Kestrel-Atmosphere","-GenesisKestrelProbe=Atmosphere","LIVING_AIR_SURVEY PASS"),
        ("KestrelCruise","Kestrel-Cruise","-GenesisKestrelProbe=Cruise","KESTREL_CRUISE PASS"),
-       ("KestrelFlare","Kestrel-Flare","-GenesisKestrelProbe=Flare","KESTREL_FLARE PASS"),
+       ("KestrelFlare","Kestrel-Flare","-GenesisKestrelProbe=FlareCalm","KESTREL_FLARE PASS"),
        ("KestrelNatural","Kestrel-Natural","-GenesisKestrelProbe=Natural","KESTREL_NATURAL PASS"),
        ("KestrelBank","Kestrel-Bank","-GenesisKestrelProbe=Bank","KESTREL_BANK PASS"),
        ("KestrelWearable","Kestrel-Wearable","-GenesisKestrelProbe=Wearable","KESTREL_WEARABLE PASS"),
