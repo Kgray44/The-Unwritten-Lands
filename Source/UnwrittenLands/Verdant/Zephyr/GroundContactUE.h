@@ -168,7 +168,7 @@ struct FGroundContact
         TArray<Choice,TInlineAllocator<2>> Best;
         for (auto* G:Groups)
         {
-            if (!G || !G->IsRegistered() || !G->IsVisible() || !G->GetStaticMesh() || G->IsQueryCollisionEnabled() || G->IsAsyncBuilding()) continue;
+            if (!G || !G->IsRegistered() || !G->IsVisible() || G->bHiddenInGame || !G->GetStaticMesh() || G->IsQueryCollisionEnabled() || G->IsAsyncBuilding()) continue;
             const bool Rooted=G->ComponentHasTag(TEXT("GroundContactRooted"));
             if (!Rooted && !G->ComponentHasTag(TEXT("GroundContactLitter"))) continue;
             unsigned Code=Rooted ? 503u : 0u;

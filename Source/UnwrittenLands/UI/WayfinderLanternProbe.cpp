@@ -36,7 +36,8 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
     const bool GroundStart=Command==TEXT("LanternGroundStartLeaf") || Command==TEXT("LanternGroundStartTwig") ||
         Command==TEXT("LanternGroundStartLeafNear") || Command==TEXT("LanternGroundStartTwigNear") || Command==TEXT("LanternGroundStartTwigFar");
     const bool GroundAim=GroundStart || Command==TEXT("LanternGroundAimLeaf") || Command==TEXT("LanternGroundAimTwig");
-    if (!Command.StartsWith(TEXT("LanternSite")) && !Motion && !WindProbe && !GroundWeather && !GroundAim)
+    const bool GroundInventory=Command==TEXT("LanternGroundInventory");
+    if (!Command.StartsWith(TEXT("LanternSite")) && !Motion && !WindProbe && !GroundWeather && !GroundAim && !GroundInventory)
     {
         const TCHAR* Label=Command==TEXT("LanternValleys") ? TEXT("Explore Verdant Valleys") :
             Command==TEXT("LanternTwin") ? TEXT("Wildwood \u2014 Lantern Hollow") : Command==TEXT("LanternControl") ? TEXT("Wildwood") :
@@ -58,6 +59,39 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
         // including surface water. Never set a sole or dust test result.
         return Island->SetRainIntensity(Command==TEXT("LanternGroundWet") ? 1.f : 0.f);
     }
+    if (GroundInventory)
+    {
+        if (!Verdant::Zephyr::Witness::Enabled(GetWorld())) return false;
+        TInlineComponentArray<UHierarchicalInstancedStaticMeshComponent*> Groups(Island);
+        uint32 Codes=0; int Live=0,Leaf=0,Twig=0;
+        for (auto* Group:Groups)
+        {
+            if (!IsValid(Group) || !Group->ComponentHasTag(TEXT("GroundContactLitter"))) continue;
+            unsigned Code=0;
+            for (const FName Tag:Group->ComponentTags)
+            {
+                const auto Text=Tag.ToString();
+                if (Text.StartsWith(TEXT("GroundContactCode"))) Code=FCString::Atoi(*Text.RightChop(17));
+            }
+            const bool Ready=Group->IsRegistered() && Group->IsVisible() && !Group->bHiddenInGame &&
+                !Group->IsAsyncBuilding() && Group->IsTreeFullyBuilt() && !Group->IsQueryCollisionEnabled();
+            const auto Bounds=Group->Bounds.GetBox();
+            const int Count=Group->GetInstanceCount();
+            const auto Asset=Group->GetStaticMesh() ? Group->GetStaticMesh()->GetPathName() : FString(TEXT("none"));
+            UE_LOG(LogTemp,Display,TEXT("GROUND_WITNESS_GROUP code=%u mesh=%s count=%d registered=%d visible=%d hidden=%d async=%d tree=%d collision=%d min_x=%.2f min_y=%.2f max_x=%.2f max_y=%.2f"),
+                Code,*Asset,Count,int(Group->IsRegistered()),int(Group->IsVisible()),int(Group->bHiddenInGame),
+                int(Group->IsAsyncBuilding()),int(Group->IsTreeFullyBuilt()),int(Group->IsQueryCollisionEnabled()),
+                Bounds.Min.X,Bounds.Min.Y,Bounds.Max.X,Bounds.Max.Y);
+            if (Ready && Count>0 && Code>=401 && Code<=410 && Group->GetStaticMesh())
+            {
+                Codes|=1u<<(Code-401); Live+=Count;
+                if (Code<=406) Leaf+=Count;
+                if ((Code==407 || Code==408) && Asset.Contains(TEXT("/Game/UnwrittenLands/Verdant/Arbor/SM_Litter_"))) Twig+=Count;
+            }
+        }
+        UE_LOG(LogTemp,Display,TEXT("GROUND_WITNESS_INVENTORY codes=%u live=%d leaves=%d stock_twigs=%d"),Codes,Live,Leaf,Twig);
+        return Codes==1023u && Leaf>0 && Twig>0;
+    }
     if (GroundAim)
     {
         if (!Verdant::Zephyr::Witness::Enabled(GetWorld()) || !Walker->GetCharacterMovement()->IsMovingOnGround() ||
@@ -72,9 +106,11 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
         TInlineComponentArray<UHierarchicalInstancedStaticMeshComponent*> Groups(Island);
         struct Target {unsigned Code; int32 Index; FString Asset; FVector Point,Axis; double Distance;};
         TArray<Target> Candidates;
+        int Reads=0,LocalHits=0;
+        constexpr int MaxPrivateReads=24000;
         for (auto* Group:Groups)
         {
-            if (!Group || !Group->IsRegistered() || !Group->IsVisible() || Group->IsAsyncBuilding() ||
+            if (!IsValid(Group) || !Group->IsRegistered() || !Group->IsVisible() || Group->bHiddenInGame || Group->IsAsyncBuilding() || !Group->IsTreeFullyBuilt() ||
                 !Group->ComponentHasTag(TEXT("GroundContactLitter")) || Group->IsQueryCollisionEnabled() || !Group->GetStaticMesh()) continue;
             unsigned Code=0;
             for (const FName Tag:Group->ComponentTags)
@@ -86,15 +122,21 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
             const auto Asset=Group->GetStaticMesh()->GetPathName();
             if (Twig && !Asset.EndsWith(Code==407 ? TEXT("SM_Litter_ForkedTwig.SM_Litter_ForkedTwig") : TEXT("SM_Litter_StormStick.SM_Litter_StormStick"))) continue;
             const auto Near=Group->GetInstancesOverlappingSphere(Start,GroundStart ? 5200.f : 2000.f,true);
-            for (int32 Index:Near)
+            LocalHits+=Near.Num();
+            // Survey-start is a private one-shot readback, with a hard cap.
+            // The production step path remains a strictly local spatial query.
+            const int N=GroundStart ? Group->GetInstanceCount() : Near.Num();
+            for (int I=0;I<N && Reads<MaxPrivateReads;++I)
             {
+                ++Reads;
+                const int32 Index=GroundStart ? I : Near[I];
                 FTransform Pose;
                 if (!Group->GetInstanceTransform(Index,Pose,true) || Pose.GetScale3D().IsNearlyZero()) continue;
                 // Aim at the existing actual stock fracture section, not its
                 // far branch/trunk tip. Nothing is placed or moved by the test.
                 const FVector Point=Twig ? Pose.TransformPosition(FVector(Code==407 ? -8.305:-12.265,0.,0.)) : Pose.GetLocation();
                 const double Distance=FVector::Dist2D(Start,Point);
-                if (GroundStart ? Distance<=5000. : Distance>=150. && Distance<=1850.)
+                if (GroundStart || (Distance>=150. && Distance<=1850.))
                     Candidates.Add({Code,Index,Asset,Point,Pose.GetRotation().GetAxisX().GetSafeNormal2D(),Distance});
             }
         }
@@ -104,6 +146,7 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
             if (A.Code!=B.Code) return A.Code<B.Code;
             return A.Index<B.Index;
         });
+        UE_LOG(LogTemp,Display,TEXT("GROUND_WITNESS_CANDIDATES twig=%d survey_start=%d direct_reads=%d local_hits=%d eligible=%d"),int(Twig),int(GroundStart),Reads,LocalHits,Candidates.Num());
         int Tried=0;
         for (const auto& Target:Candidates)
         {

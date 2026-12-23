@@ -8,7 +8,7 @@ from pathlib import Path
 def load(log):
     result={}
     for line in log.read_text(errors="replace").splitlines():
-        m=re.search(r"GROUND_WITNESS_(SOLE|MOVE|SETTLE|SNAP_SOUND|ROOT_RECOVER|AIM) (.*)",line)
+        m=re.search(r"GROUND_WITNESS_(SOLE|MOVE|SETTLE|SNAP_SOUND|ROOT_RECOVER|AIM|GROUP|INVENTORY|CANDIDATES) (.*)",line)
         if m:
             fields=dict(re.findall(r"(\w+)=([^\s]+)",m[2]))
             result.setdefault(m[1].upper(),[]).append(fields)
@@ -32,6 +32,9 @@ def validate(dry,wet,require_scan=False):
     broken=[r for r in dry.get("MOVE",[]) if f(r,"broken")==1 and f(r,"pieces")==2 and f(r,"code") in (407,408)]
     assert broken,"actual source twig two-piece fracture not witnessed"
     if dry.get("AIM"):
+        for trial in (dry,wet):
+            inventory=trial.get("INVENTORY",[])
+            assert len(inventory)==1 and f(inventory[0],"codes")==1023 and f(inventory[0],"leaves")>0 and f(inventory[0],"stock_twigs")>0,"Tagged live stock layer did not survive admission"
         aim=dry["AIM"]
         assert all(f(r,"natural")==1 and f(r,"synthetic_contact")==0 for r in aim),"aim was not a natural item"
         identity=lambda r:(r["code"],r["index"],r["mesh"])
@@ -56,13 +59,16 @@ if __name__=="__main__":
     p.add_argument("--edition",choices=["control","twin"],default="twin")
     p.add_argument("--weather",choices=["dry","wet"],default="dry")
     p.add_argument("--require-scan",action="store_true")
+    p.add_argument("--inventory-only",action="store_true",help="Emit early actual runtime inventory, no contact qualification")
     a=p.parse_args()
     if a.route:
         # Existing actual menu callbacks; one surveyed start is allowed,
         # after which every contact comes from ordinary held-key movement.
         menu=["205:Genesis.BookRoute LanternValleys","410:Genesis.BookRoute "+("LanternTwin" if a.edition=="twin" else "LanternControl"),
-              "700:Genesis.BookRoute LanternResume","1100:Genesis.BookRoute LanternSiteDense",
+              "700:Genesis.BookRoute LanternResume","900:Genesis.BookRoute LanternGroundInventory","1100:Genesis.BookRoute LanternSiteDense",
               "1120:Genesis.BookRoute LanternGround"+("Wet" if a.weather=="wet" else "Dry")]
+        if a.inventory_only:
+            print(",".join([*menu[:4],"1000:Shot"]));raise SystemExit(0)
         events=[(1440,"W",260),(1740,"A",170),(1940,"S",170),(2150,"D",220),(2410,"W",300)]
         edges=[f"{at}:Input.{sign}key {key}" for start,key,length in events
                for at,sign in ((start,"+"),(start+length,"-"))]
