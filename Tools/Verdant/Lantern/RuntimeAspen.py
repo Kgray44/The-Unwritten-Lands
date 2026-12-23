@@ -28,7 +28,7 @@ def relative(pkg):
 def pkgpath(obj):return obj.get_path_name().split(".")[0]
 def deps(pkg):return [str(x) for x in registry.get_dependencies(u.Name(pkg),opts) or []]
 auth={r["package"]:r for r in intake["files"]};prior={r["package"]:r for r in receipt["files"]}
-assert sha(rp)==intake["prior_receipt_sha256"] and not set(prior)&set(auth)
+assert intake.get("copy_complete") is True and sha(rp)==intake["prior_receipt_sha256"] and not set(prior)&set(auth)
 for rel,row in auth.items():
     p=root/rel;original=source/rel
     assert p.resolve().is_relative_to(root/"Content/Megaplant_Library/Tree_European_Aspen") and p.is_file() and not p.is_symlink()
