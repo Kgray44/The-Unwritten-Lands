@@ -66,6 +66,7 @@ public:
     bool OpenFieldCrafting();
 #if UE_BUILD_DEVELOPMENT
     bool ProbeLanternCommand(const FString& Command);
+    TOptional<FVector2D> LanternProbePreviousWind;
     bool ProbeGliderSettings();
     bool ProbeLivingAirWildwood();
     bool ProbeLivingAirWildwoodReturn();
