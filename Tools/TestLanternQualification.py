@@ -1,6 +1,6 @@
 """No native process launched by these safeguards."""
 from pathlib import Path
-import hashlib, tempfile, unittest
+import hashlib, tempfile, unittest, json
 from LanternQualification import prepare_seed, snapshot_saves, screenshot_evidence, valid_captures
 from LanternPrivate import configure_renderer
 import struct
@@ -43,9 +43,14 @@ class GateTests(unittest.TestCase):
         p=self.root/"Config/DefaultEngine.ini";p.parent.mkdir()
         base="[/Script/Engine.RendererSettings]\nr.AllowStaticLighting=False\n[Other]\nA=1\n"
         p.write_text(base)
+        project=self.root/"UnwrittenLands.uproject"
+        descriptor={"Plugins":[{"Name":"DynamicWind","Enabled":True},{"Name":"ProceduralVegetationEditor","Enabled":True,"TargetAllowList":["Editor"]}]}
+        project.write_text(json.dumps(descriptor))
         configure_renderer({},self.root);self.assertEqual(p.read_text(),base)
+        self.assertEqual(json.loads(project.read_text()),descriptor)
         configure_renderer({"lantern_private":True},self.root);first=p.read_text()
         configure_renderer({"lantern_private":True},self.root)
         self.assertEqual(p.read_text(),first)
+        actual=json.loads(project.read_text());self.assertTrue(actual["Plugins"][0]["Enabled"]);self.assertFalse(actual["Plugins"][1]["Enabled"])
         self.assertIn("r.Nanite.AllowVoxels=1",first);self.assertIn("r.Nanite.AllowAssemblies=1",first);self.assertIn("[Other]\nA=1",first)
 if __name__=="__main__":unittest.main()

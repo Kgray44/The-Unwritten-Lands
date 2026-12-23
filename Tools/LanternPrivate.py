@@ -228,6 +228,19 @@ def configure_renderer(job: dict, src: Path) -> None:
     """
     if not job.get("lantern_private"):
         return
+    # Keep the authoring plugin enabled in the private derivation workspace,
+    # but exclude its editor-only sample content from the packaged snapshot.
+    # DynamicWind is a separate runtime plugin and must remain enabled.
+    project = beneath(src, src / "UnwrittenLands.uproject")
+    descriptor = json.loads(project.read_text(encoding="utf-8-sig"))
+    plugins = descriptor["Plugins"]
+    authoring = [x for x in plugins if x.get("Name") == "ProceduralVegetationEditor"]
+    wind = [x for x in plugins if x.get("Name") == "DynamicWind"]
+    if len(authoring) != 1 or len(wind) != 1 or wind[0].get("Enabled") is not True:
+        raise ValueError("Private Lantern authoring/wind plugin configuration changed")
+    if authoring[0].get("Enabled") is not False:
+        authoring[0]["Enabled"] = False
+        project.write_text(json.dumps(descriptor,indent=2)+"\n",encoding="utf-8")
     p = beneath(src, src / "Config/DefaultEngine.ini")
     text = p.read_text(encoding="utf-8-sig")
     start = "[/Script/Engine.RendererSettings]"
