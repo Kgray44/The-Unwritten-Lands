@@ -490,6 +490,13 @@ def enqueue(summary, level, limitations, *, checkpoint=None):
                 job["editor_flight_changed_paths"]=list(changed)
         if private_lantern:
             job["lantern_private"]=private_lantern
+            if sp.run(["git","cat-file","-e",revision+":Tools/GroundContactQualification.py"]).returncode==0:
+                if os.environ.get("UNWRITTEN_GROUND_CONTACT_WITNESS")=="1" or not job.get("lantern_test_preview"):
+                    job["ground_contact_witness"]=True
+                if not job.get("lantern_test_preview"):
+                    if not job.get("editor_flight_gate"):
+                        raise RuntimeError("Native Lantern contact qualification requires the exact early editor identity")
+                    job["editor_ground_gate"]=True
             job["estimatedDBytes"]+=3*private_lantern["bytes"]
             job["dependencies"]+=" + exact private Lantern Hollow palette receipt"
             job["controls"]+=" Solo F10 > Explore Verdant Valleys > Wildwood - Lantern Hollow (comparison only, no save, Return to Windward). Lantern Hollow is the independent art reference."
@@ -684,7 +691,52 @@ def retire_editor_flight_failure(job):
     return True
 
 
+def retire_editor_ground_failure(job):
+    seq=job["id"];key=f"{seq:03}";slot=SLOTS/str(seq)
+    gate=LOG/(key+"-editor-ground-gate.json")
+    if not D_ONLY or job.get("editor_ground_gate") is not True or not gate.is_file():return False
+    try:
+        proof=load(gate)
+        if (proof.get("id")!=seq or proof.get("sha")!=job["sha"] or proof.get("runtime")!="editor_game"
+                or proof.get("status")!="FAIL"):return False
+        native=[]
+        for row in proof.get("results",[]):
+            if not row.get("log") or not row.get("log_sha256"):continue
+            path=Path(row["log"])
+            if path.parent!=LOG or not path.is_file() or not path.name.startswith(key+"-"):return False
+            Retention.regular(path)
+            with path.open("rb") as f:
+                if hashlib.file_digest(f,"sha256").hexdigest()!=row["log_sha256"]:return False
+            data=path.read_text(errors="replace")
+            if not matches_build(data,job) or "LogExit: Exiting." not in data or "Fatal error" in data:return False
+            native.append(path)
+        if not native:return False
+    except (OSError,ValueError,KeyError,TypeError,RuntimeError):return False
+    preflight()
+    with lock("registry"):
+        try:
+            for path in (ROOT,SLOTS,LOG,slot,slot/"receipt.json",ACTIVE,gate,*native):Retention.regular(path)
+            if (type(seq) is not int or seq<=load(LATEST)["id"] or slot.resolve()!=ROOT.resolve()/"Slots"/str(seq)
+                    or load(ACTIVE)!=job or load(slot/"receipt.json")!=job or load(LOG/(key+"-request.json"))!=job
+                    or {p.name for p in slot.iterdir()}!={"receipt.json"} or (ROOT/"lantern-private-installed.json").exists()
+                    or any((LOG/(key+suffix)).exists() for suffix in
+                           ("-Game.log","-UAT.log","-verified.json","-files.json","-failed.json","-result.json"))
+                    or playing() or list(ROOT.glob("lease-*"))):return False
+        except (OSError,ValueError,KeyError,TypeError,RuntimeError):return False
+        write(LOG/(key+"-files.json"),Retention.manifest(slot))
+        write(LOG/(key+"-result.json"),{"result":"Terminal early native editor ground failure before cook","gate":gate.name,"native":[x.name for x in native]})
+        Retention.release(ROOT,seq,playing,failed=True)
+        Retention.release(ROOT,seq,playing,failed=True,dry_run=False)
+        os.replace(ACTIVE,LOG/(key+"-failed.json"))
+    print("Failed early editor ground candidate retired; no package cooked",key,flush=True)
+    return True
+
+
 class EditorFlightRejected(RuntimeError):
+    pass
+
+
+class EditorGroundRejected(RuntimeError):
     pass
 
 
@@ -774,6 +826,9 @@ def cook(job, *, serial=False):
     except EditorFlightRejected:
         retire_editor_flight_failure(job)
         raise
+    except EditorGroundRejected:
+        retire_editor_ground_failure(job)
+        raise
     except PhaseFailed as error:
         retire_unstaged_cook_failure(job,error)
         raise
@@ -788,15 +843,35 @@ def _cook(job, *, serial=False):
     if (slot / "Windows").exists():
         raise RuntimeError("Slot is already staged")
     player_window()
+    flight_passed=True
     if job.get("editor_flight_gate"):
         import EditorFlightQualification
         while True:
             passed=EditorFlightQualification.qualify(job,sys.modules[__name__])
-            if passed is True:break
-            if passed is False:
-                raise EditorFlightRejected("TERMINAL early editor flight qualification failed; exact receipt preserved; UAT not started")
+            if passed is not None:
+                flight_passed=passed is True
+                break
             print("Early editor native flight yielded; waiting for player, then retrying fresh profiles.",flush=True)
             player_window()
+    ground_passed=True
+    if job.get("editor_ground_gate"):
+        import GroundContactQualification
+        while True:
+            ground=GroundContactQualification.qualify_editor(job,sys.modules[__name__])
+            status=ground.get("status") if isinstance(ground,dict) else ground
+            if status=="YIELDED":
+                player_window()
+                continue
+            if status not in ("PASS","FAIL"):
+                raise RuntimeError("Early editor ground evidence blocked or ambiguous; UAT not started")
+            ground_passed=status=="PASS"
+            break
+    # Gather both independent actual-runtime verdicts in one early cycle.
+    # A genuine failure in either prevents Game target compilation and cooking.
+    if not flight_passed:
+        raise EditorFlightRejected("TERMINAL early editor flight qualification failed; exact receipt preserved; UAT not started")
+    if not ground_passed:
+        raise EditorGroundRejected("TERMINAL early editor ground qualification failed; exact receipt preserved; UAT not started")
     run(
         [
             build / "Build.bat",
