@@ -35,8 +35,13 @@ def check(slot, name):
         frames=120
         events=[]
         commands=[]
+        shots=profile/"Saved/Screenshots"
+        previous_shots=set(shots.rglob("*.png")) if shots.exists() else set()
         for item in route:
             if item in ("Shot","ProfileGPU"):
+                if item=="ProfileGPU":
+                    events.extend((f"{frames-3}:r.ProfileGPU.ThresholdPercent 0",
+                                   f"{frames-2}:r.ProfileGPU.ShowLeafEvents 1"))
                 events.append(f"{frames}:{item}")
                 frames+=90
             else:
@@ -58,6 +63,9 @@ def check(slot, name):
         observed=re.findall(r"RADIANCE_QUAL command=(\w+) ok=(\d)",text)
         if observed!=[(command,"1") for command in commands]:
             raise RuntimeError(f"{phase} actual menu and renderer state failed: {observed}")
+        new_shots=set(shots.rglob("*.png"))-previous_shots
+        if len(new_shots)!=route.count("Shot") or any(f.stat().st_size<24 for f in new_shots):
+            raise RuntimeError(f"{phase} missing actual rendered screenshots")
         if phase=="restart":
             for path in ("LumenScreenProbeGatherHardwareRayTracing","ReflectionHardwareRayTracing","RayTracingScene"):
                 if path not in text:
