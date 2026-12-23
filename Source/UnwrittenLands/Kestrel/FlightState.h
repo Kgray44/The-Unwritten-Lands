@@ -141,8 +141,15 @@ inline Attitude Control(const Rig& R,Attitude A,Vec Ground,Vec Wind,Controls Inp
             const double Limit=.85-.50*Recovery;
             PathYaw=Wrap(AirYaw+std::clamp(Crab,-Limit,Limit));
         }
-        const double Rate=(.85+.65*Recovery)*Authority*Dt*Input.YawFollow;
-        A.Yaw=Wrap(A.Yaw+std::clamp(Wrap(PathYaw-A.Yaw),-Rate,Rate));
+        const double HeadingError=Wrap(PathYaw-A.Yaw);
+        // Calm high-energy recovery may change course faster than ordinary
+        // flight. Smoothly increase bounded tracking far from the actual
+        // course; fade the extra rate near alignment. Launch grace still
+        // multiplies the entire correction, and no velocity is overwritten.
+        const double CourseCatchup=Input.RecoverStall&&Input.GroundCourseYaw?
+            .8*Smooth01(std::abs(HeadingError)/.12):0.;
+        const double Rate=(.85+.65*Recovery+CourseCatchup)*Authority*Dt*Input.YawFollow;
+        A.Yaw=Wrap(A.Yaw+std::clamp(HeadingError,-Rate,Rate));
     }
     // Keep power/energy conversion believable: a turn must not balloon
     // to >2g then stall from lost forward kinetic energy. This limits
