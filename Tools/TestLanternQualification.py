@@ -1,7 +1,7 @@
 """No native process launched by these safeguards."""
 from pathlib import Path
 import hashlib, tempfile, unittest
-from LanternQualification import prepare_seed, snapshot_saves, screenshot_evidence
+from LanternQualification import prepare_seed, snapshot_saves, screenshot_evidence, valid_captures
 from LanternPrivate import configure_renderer
 import struct
 
@@ -32,6 +32,13 @@ class GateTests(unittest.TestCase):
         self.assertEqual(len(screenshot_evidence(self.control)),1)
         path.write_bytes(b"invalid")
         with self.assertRaises(RuntimeError):screenshot_evidence(self.control)
+    def test_wind_captures_required(self):
+        rows=[{"sha256":str(i)} for i in range(18)]
+        self.assertTrue(valid_captures("Twin",rows))
+        self.assertTrue(valid_captures("Control",rows[:13]))
+        self.assertFalse(valid_captures("Twin",rows[:13]))
+        rows[16]=rows[15]
+        self.assertFalse(valid_captures("Twin",rows))
     def test_private_renderer_only_idempotent(self):
         p=self.root/"Config/DefaultEngine.ini";p.parent.mkdir()
         base="[/Script/Engine.RendererSettings]\nr.AllowStaticLighting=False\n[Other]\nA=1\n"
