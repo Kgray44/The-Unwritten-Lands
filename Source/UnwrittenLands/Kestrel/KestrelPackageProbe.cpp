@@ -15,6 +15,7 @@
 #include "InputKeyEventArgs.h"
 #include "GenericPlatform/GenericPlatformInputDeviceMapper.h"
 #include "HAL/FileManager.h"
+#include "HAL/PlatformProcess.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
@@ -40,6 +41,7 @@ struct FPracticeFlightProbe
     double LowJumpPeak=0,LowJumpOpen=0,LowJumpLandingAt=0;
     FString Dir,Root,Signal;
     bool Cruise=false,CruiseWing=false,CruiseAir=false,FlareProbe=false,FlareRequested=false,FlareSeen=false,BankProbe=false;
+    double HitchRequest=0.;bool HitchInjected=false,HitchRecovered=false;
     int BankPhase=0;bool CenterChecked=false,HandlingMenuDone=false;double ReleaseBank=0.;double BankStart=0,InitialBankYaw=0,MaxYawChange=0,MaxHeadingError=0,MaxNormalError=0,MaxAnchorGap=0;
     double RightBank=0,LeftBank=0,ProbeWarmAt=0,DeckWarmAt=0,LeftStartYaw=0,RightYawChange=0,LeftYawChange=0;
     bool Wearable=false,WearSample=false,MouseProbe=false,Natural=false,AirSurvey=false,LivingSoar=false,ThermalTrial=false;
@@ -534,6 +536,11 @@ struct FPracticeFlightProbe
             if(M->IsFalling())LastAirVelocity=V;
             const double Dist=FVector::Dist2D(CourseTakeoff,C->GetActorLocation());
             const double Drop=CourseTakeoff.Z-C->GetActorLocation().Z;
+            if(HitchInjected&&!HitchRecovered){
+                if(!M->IsFalling()||Practice->OpenFraction()<.99||V.ContainsNaN()||V.Size()>10000.)return End(false,TEXT("induced hitch lost the loaded wing or produced invalid motion"));
+                HitchRecovered=true;
+                UE_LOG(LogTemp,Display,TEXT("LIVING_HITCH_RECOVERED requested=%.3f open=%.3f speed=%.3f"),HitchRequest,Practice->OpenFraction(),V.Size()*.01);
+            }
             if(CruiseWing&&M->IsFalling()&&Practice->OpenFraction()>=.99){
                 if(Practice->RearLinkGapCm()>3.)return End(false,TEXT("actual rendered rear sail anchor separated"));
                 if(!CarrierAligned())return End(false,TEXT("pilot and wing separated during sustained flight"));
@@ -559,6 +566,13 @@ struct FPracticeFlightProbe
                     UE_LOG(LogTemp,Display,TEXT("KESTREL_FLARE active seconds=%.3f visible flap=%.2f spine=%.2f vertical=%.2f"),T-FlareInputAt,Practice->FlapDegrees(),Practice->SpinePitchDegrees(),V.Z*.01);
                 }
                 LoadedSeconds+=Dt;
+                if(HitchRequest>0.&&!HitchInjected&&LoadedSeconds>1.1&&Practice->HeightAboveTerrainM()>15.&&CaptureIdle()){
+                    HitchInjected=true;
+                    UE_LOG(LogTemp,Display,TEXT("LIVING_HITCH_INJECT requested=%.3f height=%.3f"),HitchRequest,Practice->HeightAboveTerrainM());
+                    // Private offscreen development probe only. Make a genuine
+                    // game-thread stall; do not inject a synthetic movement tick.
+                    FPlatformProcess::SleepNoStats(float(HitchRequest));return true;
+                }
                 if(LoadedSeconds>1.4&&V.Size2D()>300.){
                     MaxGroundYawError=FMath::Max(MaxGroundYawError,FMath::Abs(FMath::FindDeltaAngleDegrees(Practice->FlightHeadingDegrees(),V.Rotation().Yaw)));
                     ++GroundYawSamples;
@@ -620,6 +634,10 @@ struct FPracticeFlightProbe
                     if(!FlareRequested||!FlareSeen||MaxVisibleFlap<15.||!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/TEXT("KestrelNativeFlare.png"))))return End(false,TEXT("native manual flare not witnessed"));
                     if(FMath::Abs(TouchdownVz)>2.5||MaxFlareRise>150.||MinFlareSpeed<8.5)return End(false,TEXT("flare touchdown too hard or insufficient control"));
                     UE_LOG(LogTemp,Display,TEXT("KESTREL_FLARE PASS explicit S input, articulated trailing flaps max %.2f deg, bounded carrier pitch %.2f deg, clean terrain landing"),MaxVisibleFlap,MaxSpinePitch);
+                }
+                if(HitchRequest>0.){
+                    if(!HitchInjected||!HitchRecovered)return End(false,TEXT("requested loaded-flight hitch was not witnessed"));
+                    UE_LOG(LogTemp,Display,TEXT("LIVING_HITCH_PASS requested=%.3f landed_and_restored=1"),HitchRequest);
                 }
                 if(CruiseShots<5)return End(false,TEXT("insufficient sustained cruise frames"));
                 UE_LOG(LogTemp,Display,TEXT("KESTREL_GROUND_COURSE samples=%d max_yaw_error_deg=%.2f"),GroundYawSamples,MaxGroundYawError);
@@ -863,13 +881,13 @@ struct FPracticeFlightProbe
 }
 void StartKestrelPackageProbe(AHorizonController* PC,AWayfinderHUD* HUD)
 {
-    const TCHAR* Args=FCommandLine::Get();FString Mode;FParse::Value(Args,TEXT("GenesisKestrelProbe="),Mode);const bool LowJump=Mode==TEXT("LowJump"),Flare=Mode==TEXT("Flare"),Mouse=Mode==TEXT("Mouse"),Bank=Mode==TEXT("Bank")||Mouse,Wearable=Mode==TEXT("Wearable"),ThermalTrial=Mode==TEXT("LivingThermal"),LivingSoar=Mode==TEXT("LivingSoar")||ThermalTrial,Natural=Mode==TEXT("Natural")||LivingSoar,AirSurvey=Mode==TEXT("Atmosphere"),Cruise=Mode==TEXT("Cruise")||Flare;if(!LowJump&&!Cruise&&!Bank&&!Wearable&&!Natural&&!AirSurvey&&!FParse::Param(Args,TEXT("GenesisKestrelProbe")))return;
+    const TCHAR* Args=FCommandLine::Get();FString Mode;FParse::Value(Args,TEXT("GenesisKestrelProbe="),Mode);const bool LowJump=Mode==TEXT("LowJump"),Flare=Mode==TEXT("Flare"),Mouse=Mode==TEXT("Mouse"),Bank=Mode==TEXT("Bank")||Mouse,Wearable=Mode==TEXT("Wearable"),ThermalTrial=Mode==TEXT("LivingThermal"),LivingSoar=Mode==TEXT("LivingSoar")||ThermalTrial,Natural=Mode==TEXT("Natural")||LivingSoar,AirSurvey=Mode==TEXT("Atmosphere"),Hitch250=Mode==TEXT("LivingHitch250"),Hitch500=Mode==TEXT("LivingHitch500"),Cruise=Mode==TEXT("Cruise")||Flare||Hitch250||Hitch500;if(!LowJump&&!Cruise&&!Bank&&!Wearable&&!Natural&&!AirSurvey&&!FParse::Param(Args,TEXT("GenesisKestrelProbe")))return;
     const FString Root=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_ROOT")),Signal=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_SMOKE_SIGNAL"));FString UserDir;
     if(!PC||!HUD||!FApp::IsUnattended()||!FParse::Param(Args,TEXT("GenesisPackageSmoke"))||!FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||
        !FParse::Value(Args,TEXT("UserDir="),UserDir)||!FPaths::GetCleanFilename(UserDir).StartsWith(TEXT("WayfinderTest-Kestrel-"))||Root.IsEmpty()||FPaths::IsRelative(Root)||FPaths::IsRelative(UserDir)||
        !FPaths::IsSamePath(FPaths::GetPath(UserDir),Root/TEXT("Tests"))||!FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),UserDir)||
        !Signal.EndsWith(TEXT(".yield"))||!FPaths::IsSamePath(FPaths::GetPath(Signal),Root/TEXT("Evidence"))){UE_LOG(LogTemp,Error,TEXT("KESTREL_NATIVE_PROBE refused unsafe profile"));return;}
-    auto Probe=MakeShared<FPracticeFlightProbe>();Probe->PC=PC;Probe->HUD=HUD;Probe->Dir=UserDir;Probe->Root=Root;Probe->Signal=Signal;Probe->LowJump=LowJump;Probe->Cruise=Cruise;Probe->FlareProbe=Flare;Probe->BankProbe=Bank;Probe->Wearable=Wearable;Probe->MouseProbe=Mouse;Probe->Natural=Natural;Probe->AirSurvey=AirSurvey;Probe->LivingSoar=LivingSoar;Probe->ThermalTrial=ThermalTrial;
+    auto Probe=MakeShared<FPracticeFlightProbe>();Probe->PC=PC;Probe->HUD=HUD;Probe->Dir=UserDir;Probe->Root=Root;Probe->Signal=Signal;Probe->LowJump=LowJump;Probe->Cruise=Cruise;Probe->FlareProbe=Flare;Probe->BankProbe=Bank;Probe->Wearable=Wearable;Probe->MouseProbe=Mouse;Probe->Natural=Natural;Probe->AirSurvey=AirSurvey;Probe->LivingSoar=LivingSoar;Probe->ThermalTrial=ThermalTrial;Probe->HitchRequest=Hitch250?.25:Hitch500?.5:0.;
     FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Probe](float Dt){return Probe->Tick(Dt);}),.05f);
 }
 #endif
