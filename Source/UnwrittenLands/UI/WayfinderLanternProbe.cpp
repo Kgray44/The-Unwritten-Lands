@@ -122,13 +122,13 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
             if (Name==TEXT("Offtrail"))
             {
                 bool Clear=true;
-                for (int M=2;M<=12;M+=2)
+                for (int M=1;M<=24;++M)
                 {
                     FVector Step=Candidate+FRotator(0,Yaw,0).Vector()*(M*100.); double Floor;
                     if (!Island->FloorAt(Step,Floor)) { Clear=false; break; }
                     Step.Z=Floor+Capsule->GetScaledCapsuleHalfHeight()+4.;
                     const auto E=Island->SampleEnvironment(Step);
-                    if (!E.bValid || E.Water.Valid || FMath::Abs(Step.Z-Candidate.Z)>500. || GetWorld()->OverlapBlockingTestByChannel(Step,FQuat::Identity,ECC_Pawn,Shape,Params)) { Clear=false; break; }
+                    if (!E.bValid || E.Water.Valid || FMath::Abs(Step.Z-Candidate.Z)>1000. || GetWorld()->OverlapBlockingTestByChannel(Step,FQuat::Identity,ECC_Pawn,Shape,Params)) { Clear=false; break; }
                 }
                 if (!Clear) continue;
             }
