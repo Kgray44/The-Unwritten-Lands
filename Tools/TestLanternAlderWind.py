@@ -12,7 +12,7 @@ class AlderWindGate(unittest.TestCase):
             assets.append({"source":src,"runtime":runtime,"source_sha256":source_sha,"sha256":h,"dependency_count":3})
         raw={"runtime_alder_wind":{"source_graph_sha256":L.ALDER_WIND_GRAPH_SHA,"shader_sha256":L.ALDER_WIND_SHADER_SHA,
                 "direction_units":"turns","source_unchanged":True,"author_parameter_overrides_preserved":True,"native_compile_errors":[],
-                "actual_source_materials":sorted(L.ALDER_WIND_MIS),"assets":assets}}
+                "actual_source_materials":sorted(L.ALDER_WIND_MIS),"preserved_distant_impostors":["/Game/BlackAlder/Materials/Impostor/MI_Impostor_Forest_0"+str(i) for i in range(1,7)],"assets":assets}}
         return raw,files
     def test_exact_complete_and_old_preview(self):
         raw,files=self.fixture();L.verify_alder_wind(raw,files);L.verify_alder_wind({}, {})

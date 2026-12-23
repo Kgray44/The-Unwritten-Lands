@@ -64,7 +64,7 @@ ALDER_WIND_SOURCE_FUNCTION="/Game/MSPresets/MS_Foliage_Material/MaterialFunction
 ALDER_WIND_SOURCE_MASTER="/Game/MSPresets/MS_Foliage_Material/MasterMaterials/MA_Foliage"
 ALDER_WIND_GRAPH_SHA="79fa936c40176ea65e81cc8d64d0b1196d3bbdbadc9dd08d81f52febf896793f"
 ALDER_WIND_MASTER_SHA="b2f3de5a8b230b1ec5dc829242d62aa350785a2e73cb9e503e070d93ded7213f"
-ALDER_WIND_SHADER_SHA="394d77599b3319c14a950ce8a42f79439306664b1673e021460f463d603a9795"
+ALDER_WIND_SHADER_SHA="0ba30485f4693fa106d630b66a980db7bf0ccdbed1591fa31660adf5b0606fdb"
 ALDER_WIND_MIS={"/Game/BlackAlder/Materials/SimpleWind/MI_BlackAlder_"+n for n in
     ("Decoration","Sapling_TwoSided","Tileable","Trunk_01","Trunk_02","TwoSided")}
 ALDER_WIND_PARENT="/Game/BlackAlder/Materials/SimpleWind/MAI_BlackAlder"
@@ -81,6 +81,7 @@ def verify_alder_wind(raw,filemap):
             or wind.get("direction_units") not in ("turns","radians","degrees")
             or wind.get("source_unchanged") is not True or wind.get("author_parameter_overrides_preserved") is not True
             or wind.get("native_compile_errors")!=[] or set(wind.get("actual_source_materials",[]))!=ALDER_WIND_MIS
+            or set(wind.get("preserved_distant_impostors",[]))!={"/Game/BlackAlder/Materials/Impostor/MI_Impostor_Forest_0"+str(i) for i in range(1,7)}
             or not isinstance(wind.get("assets"),list)):
         raise ValueError("Private Alder native rooted shader proof missing")
     if {x.get("source") for x in wind["assets"]}!=ALDER_WIND_SOURCES or len(wind["assets"])!=len(ALDER_WIND_SOURCES):

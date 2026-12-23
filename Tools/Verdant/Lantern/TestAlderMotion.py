@@ -21,7 +21,7 @@ class AlderMotionTests(unittest.TestCase):
     def test_bounded_fine_motion(self):
         a=w(300,100,1800,mask=1,ratio=2)
         b=w(300,100,1800,mask=0,ratio=2)
-        self.assertLess(sum((x-y)**2 for x,y in zip(a,b))**.5,4.)
+        self.assertLess(sum((x-y)**2 for x,y in zip(a,b))**.5,10.)
     def test_native_plan_requires_exact_graph_and_output_wire(self):
         import copy
         nodes=[{"node":"out","class":"MaterialExpressionFunctionOutput","inputs":[["A","old",""]]},

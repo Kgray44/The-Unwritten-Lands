@@ -28,11 +28,11 @@ def offset(local_position,bottom,height,radius,source_branch_mask,wind_ratio,
     # Spatial phase is continuous along branches, with different crown sides
     # and neighboring mesh instances never moving as a single rigid object.
     phase=2.*pi*(.77*time+.15*x/max(1.,radius)+.19*y/max(1.,radius)+seed)
-    flex=height*.0011*flutter*sin(phase)
-    flutter_normal=height*.0008*flutter*sin(phase*1.37+.7)
+    flex=height*.0034*flutter*sin(phase)
+    flutter_normal=height*.0025*flutter*sin(phase*1.37+.7)
     return (bend*source_wpo[0]+flex*direction[0]-flutter_normal*direction[1],
             bend*source_wpo[1]+flex*direction[1]+flutter_normal*direction[0],
-            bend*source_wpo[2]+height*.0005*flutter*cos(phase))
+            bend*source_wpo[2]+height*.0013*flutter*cos(phase))
 
 # Custom expression source code to be wired only onto an exact private clone
 # of author MF_SimpleWind after native graph and source mask inspection.
@@ -49,10 +49,12 @@ float crown=smoothstep(0.14,0.42,z)*smoothstep(0.08,0.35,length(localXY)/radius)
 float energy=clamp(WindRatio,0.0,2.0)*0.5;
 float flutter=crown*sqrt(energy);
 float phase=6.283185307179586*(0.77*Clock+0.15*localXY.x/radius+0.19*localXY.y/radius+InstancePhase);
-float flex=height*0.0011*flutter*sin(phase);
-float normal=height*0.0008*flutter*sin(phase*1.37+0.7);
-float2 direction=Direction.xy*rsqrt(max(0.00000001,dot(Direction.xy,Direction.xy)));
-float3 fine=float3(flex*direction.x-normal*direction.y,flex*direction.y+normal*direction.x,height*0.0005*flutter*cos(phase));
+float flex=height*0.0034*flutter*sin(phase);
+float normal=height*0.0025*flutter*sin(phase*1.37+0.7);
+// Author source Direction is the horizontal rotation axis; axis cross +Z gives downwind.
+float2 axis=Direction.xy*rsqrt(max(0.00000001,dot(Direction.xy,Direction.xy)));
+float2 direction=float2(axis.y,-axis.x);
+float3 fine=float3(flex*direction.x-normal*direction.y,flex*direction.y+normal*direction.x,height*0.0013*flutter*cos(phase));
 return WindRatio>0.0 ? bend*AuthorWPO+fine : float3(0,0,0);
 """.strip()
 

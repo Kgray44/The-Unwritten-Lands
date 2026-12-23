@@ -16,7 +16,10 @@ plan=json.loads((stage/"native-alder-reviewed-plan.json").read_text())
 assert validate_graph_plan(audit,plan)
 # The actual source has no PivotPainter mesh hierarchy. Do not silently
 # derive a SimpleWind branch if an admitted instance selects Advanced Wind.
-for material,info in audit["materials"].items():
+near_materials={p:info for p,info in audit["materials"].items() if "/Materials/SimpleWind/" in p}
+distant_materials={p:info for p,info in audit["materials"].items() if "/Materials/Impostor/" in p}
+assert len(near_materials)==6 and len(distant_materials)==6
+for material,info in near_materials.items():
     switches=info.get("switches",{})
     assert "audit_error" not in switches,(material,switches)
     assert str(switches.get("Advanced Wind","")).lower()=="false",(material,switches)
@@ -118,10 +121,10 @@ def instance(p):
     assert new.get_editor_property("parent")==new_parent and overrides(new)==before,p
     for usage in (u.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES,u.MaterialUsage.MATUSAGE_NANITE):
         assert lib.has_material_usage(new,usage)==lib.has_material_usage(old,usage),(p,usage)
-    if p in audit["materials"]:assert lib.has_material_usage(new,u.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES),p
+    if p in near_materials:assert lib.has_material_usage(new,u.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES),p
     assert assets.save_loaded_asset(new,False)
     copies[p]=new;return new
-for p in sorted(audit["materials"]):instance(p)
+for p in sorted(near_materials):instance(p)
 # Native dependency registry audit and exact persisted file hashes.
 registry=u.AssetRegistryHelpers.get_asset_registry()
 registry.scan_files_synchronous([str(file(runtime(p))) for p in copies],True)
@@ -139,6 +142,6 @@ for p,new in copies.items():
     files[rel(target)]=row
     checks.append({"source":p,"runtime":target,"sha256":row["sha256"],"source_sha256":row["source_sha256"],"dependency_count":len(dependencies)})
 receipt["files"]=list(files.values());receipt["bytes"]=sum(r["bytes"] for r in files.values())
-receipt["runtime_alder_wind"]={"source_graph_sha256":plan["simple_sha256"],"shader_sha256":hashlib.sha256(SHADER.encode()).hexdigest(),"direction_units":plan["direction_units"],"actual_source_materials":sorted(audit["materials"]),"assets":checks,"source_unchanged":True,"author_parameter_overrides_preserved":True,"native_compile_errors":errors}
+receipt["runtime_alder_wind"]={"source_graph_sha256":plan["simple_sha256"],"shader_sha256":hashlib.sha256(SHADER.encode()).hexdigest(),"direction_units":plan["direction_units"],"actual_source_materials":sorted(near_materials),"preserved_distant_impostors":sorted(distant_materials),"assets":checks,"source_unchanged":True,"author_parameter_overrides_preserved":True,"native_compile_errors":errors}
 tmp=rp.with_suffix(".pending");tmp.write_text(json.dumps(receipt,indent=2));tmp.replace(rp)
 u.log(f"LANTERN_ALDER_WIND_DERIVATION copied={len(copies)} compile_errors={len(errors)} original_source_unchanged=1")
