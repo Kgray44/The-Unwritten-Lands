@@ -910,7 +910,7 @@ struct FPracticeFlightProbe
                 UE_LOG(LogTemp,Display,TEXT("LIVING_HITCH_RECOVERED requested=%.3f open=%.3f speed=%.3f"),HitchRequest,Practice->OpenFraction(),V.Size()*.01);
             }
             if(CruiseWing&&M->IsFalling()&&Practice->OpenFraction()>=.99){
-                if(CalmCruise){const auto R=Practice->FieldReadout();if(!R.AirVerticalAvailable)return End(false,TEXT("calm atmospheric sample absent"));CalmPeakVertical=FMath::Max(CalmPeakVertical,FMath::Abs(R.LocalAirVerticalMs));++CalmSamples;}
+                if(CalmCruise){const auto R=Practice->FieldReadout();if(!R.AirVerticalAvailable){const auto Pos=C->GetActorLocation();const auto Env=CourseIsland.IsValid()?CourseIsland->SampleEnvironment(Pos):FIslandSample{};UE_LOG(LogTemp,Warning,TEXT("KESTREL_CALM_MISSING pos=%s distance_m=%.3f height_m=%.3f environment_valid=%d floor_z=%.3f water=%d speed_ms=%.3f"),*Pos.ToCompactString(),Dist*.01,Practice->HeightAboveTerrainM(),int32(Env.bValid),Env.FloorZ,int32(Env.Water.Valid),V.Size()*.01);return End(false,TEXT("calm atmospheric sample absent"));}CalmPeakVertical=FMath::Max(CalmPeakVertical,FMath::Abs(R.LocalAirVerticalMs));++CalmSamples;}
                 if(Practice->RearLinkGapCm()>3.)return End(false,TEXT("actual rendered rear sail anchor separated"));
                 if(!CarrierAligned())return End(false,TEXT("pilot and wing separated during sustained flight"));
                 const double ActualPitch=Practice->SpinePitchDegrees();
