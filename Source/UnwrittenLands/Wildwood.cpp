@@ -895,6 +895,7 @@ bool AIsland::PlantWildwood()
             }
             Group->RegisterComponent();
             if (!Group->IsRegistered() || Group->GetInstanceCount()!=Rows.Num()) return false;
+            Verdant::Lantern::Record(FString::Printf(TEXT("canonical_form%u"),F.Code),Display->GetPathName(),Rows);
             if (LanternComparison && !ReplaceLanternBatch(*Group,F.Code)) return false;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             if (Forest::ReviewLayer(TEXT("CanopyDepth")))

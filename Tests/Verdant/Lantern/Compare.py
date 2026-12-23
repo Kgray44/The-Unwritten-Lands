@@ -74,9 +74,21 @@ def inspect(control,twin):
     assert len(cr)==2 and cr==tr,(cr,tr)
     evidence['rock_physical_contacts']=cr
 
+    def regions(log,canonical):
+        result=Counter()
+        for role,path,x,y,count in re.findall(r'LANTERN_REGION role=(\S+) asset=(\S+) cell=(-?\d+),(-?\d+) count=(\d+)',log):
+            if canonical and role.startswith('canonical_form'):
+                result[(role.removeprefix('canonical_'),int(x),int(y))]+=int(count)
+            elif not canonical and role.startswith('form'):
+                result[(role,int(x),int(y))]+=int(count)
+        return result
+    expected=regions(c,True); original=regions(t,True); actual=regions(t,False); again=regions(reentry,True)
+    assert expected and expected==original==actual==again,(expected-original, original-actual, expected-again)
+    evidence['exact_physical_art_region_cells']=len(actual)
     draws=Counter(); tiles=defaultdict(Counter); gaps=Counter(); legacy=Counter()
     for form,path,count in re.findall(r'LANTERN_DRAW form=(\d+) mesh=(\S+) count=(\d+)',t):draws[(form,path)]+=int(count)
-    for role,path,x,y,count in re.findall(r'LANTERN_REGION role=(\S+) asset=(\S+) cell=(-?\d+),(-?\d+) count=(\d+)',t):tiles[(int(x),int(y))][(role,path)]+=int(count)
+    for role,path,x,y,count in re.findall(r'LANTERN_REGION role=(\S+) asset=(\S+) cell=(-?\d+),(-?\d+) count=(\d+)',t):
+        if not role.startswith('canonical_'):tiles[(int(x),int(y))][(role,path)]+=int(count)
     for label,count in re.findall(r'LANTERN_GAP ([^\r\n]*?) count=(\d+)',t):gaps[label]+=int(count)
     for label,count in re.findall(r'LANTERN_LEGACY ([^\r\n]*?) count=(\d+)',t):legacy[label]+=int(count)
     assert not gaps,('supported art gaps',dict(gaps))
