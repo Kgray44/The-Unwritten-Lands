@@ -1,5 +1,7 @@
 #include "LanternPivotAuditCommandlet.h"
 #include "Modules/ModuleManager.h"
+#include "AssetRegistry/AssetRegistryModule.h"
+#include "Misc/PackageName.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/Texture2D.h"
@@ -189,6 +191,28 @@ int32 ULanternPivotAuditCommandlet::Main(const FString& Params)
        !SourceMaterial->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("Position and Index Texture")),GraphPosition)||
        !SourceMaterial->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("X-Vector And X-Extent Texture")),GraphDirection)||
        GraphPosition!=Position||GraphDirection!=Direction||!FMath::IsFinite(GraphUV)||GraphUV<0.f||!FMath::IsNearlyEqual(GraphUV,float(FMath::RoundToInt(GraphUV))))return 13;
+    IAssetRegistry& Registry=FModuleManager::LoadModuleChecked<FAssetRegistryModule>(TEXT("AssetRegistry")).Get();
+    Registry.SearchAllAssets(true);
+    TArray<FName> Pending;
+    for(const UObject* Obj:{static_cast<const UObject*>(Simple),static_cast<const UObject*>(Pivot),static_cast<const UObject*>(Position),static_cast<const UObject*>(Direction),static_cast<const UObject*>(SourceMaterial)})
+        Pending.Add(Obj->GetOutermost()->GetFName());
+    TSet<FName> Seen;
+    while(!Pending.IsEmpty())
+    {
+        const FName Name=Pending.Pop();
+        if(Seen.Contains(Name))continue;
+        Seen.Add(Name);
+        if(!FPackageName::DoesPackageExist(Name.ToString()))return 13;
+        TArray<FName> Dependencies;
+        Registry.GetDependencies(Name,Dependencies,UE::AssetRegistry::EDependencyCategory::Package);
+        for(const FName Dependency:Dependencies)
+        {
+            const FString Path=Dependency.ToString();
+            if(Path.StartsWith(TEXT("/Script/")))continue;
+            if(!FPackageName::DoesPackageExist(Path))return 13;
+            if(Path.StartsWith(TEXT("/Game/")))Pending.Add(Dependency);
+        }
+    }
     FMeshDescription A,B;FString KindA,KindB;
     if(!CloneExact(*Simple,A,KindA)||!CloneExact(*Pivot,B,KindB)||!SameTriangles(A,B))return 14;
     if(Simple->GetStaticMaterials().Num()!=Pivot->GetStaticMaterials().Num())return 15;
@@ -202,6 +226,7 @@ int32 ULanternPivotAuditCommandlet::Main(const FString& Params)
     FStaticMeshAttributes Attr(B);const auto UV=Attr.GetVertexInstanceUVs();
     FString Report=FString::Printf(TEXT("LANTERN_PP_SOURCE simple=%s pivot=%s simple_mesh=%s pivot_mesh=%s vertices=%d triangles=%d slots=%d texture=%dx%d channels=%d\n"),
         SimplePath,PivotPath,*KindA,*KindB,B.Vertices().Num(),B.Triangles().Num(),Pivot->GetStaticMaterials().Num(),Image.SizeX,Image.SizeY,UV.GetNumChannels());
+    Report+=FString::Printf(TEXT("LANTERN_PP_DEPENDENCY_CLOSURE source_packages=%d missing=0\n"),Seen.Num());
     Report+=FString::Printf(TEXT("LANTERN_PP_AUTHORED_MATERIAL asset=%s advanced=1 uv=%d exact_position=1 exact_direction=1\n"),MaterialPath,FMath::RoundToInt(GraphUV));
     TArray<FUVProof> Passed;
     for(int32 Index=0;Index<UV.GetNumChannels();++Index)
