@@ -73,7 +73,8 @@ def manifest(receipt: Path) -> list[dict]:
             or type(audit.get("audited_assets")) is not int
             or audit["audited_assets"] < len(RUNTIME_SPRUCE)
             or audit.get("retained_dynamic_wind") != 4
-            or audit.get("authoring_graph_referencers") != []):
+            or audit.get("authoring_graph_referencers") != []
+            or audit.get("editor_plugin_referencers") != []):
         raise ValueError("Private Lantern native runtime derivation/wind witness missing")
     excluded = raw.get("excluded_editor_packages")
     if not isinstance(excluded, list) or len(excluded) != 1:
