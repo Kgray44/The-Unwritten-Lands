@@ -163,7 +163,7 @@ struct FPracticeFlightProbe
     float NormalAirControl=0,NormalFallBrake=0,NormalFallFriction=0;
     double CruiseStart=0,AirStart=0,CruiseLast=0,StableSeconds=0,LoadedSeconds=0,BaseRange=0,BaseTime=0,BaseLaunchSpeed=0,FlightLaunchSpeed=0;
     double CourseMaxPitch=0,CourseMaxLift=0,CourseLastLog=0,LastCruiseShot=0,MaxGroundYawError=0.;int GroundYawSamples=0;
-    int CruiseShots=0;
+    int CruiseShots=0;uint32 CruiseRecoverySerial=0;
     bool CruiseWarmCaptureRequested=false,CruiseWarmCaptureDone=false;double CruiseWarmCaptureAt=0.;
     FDelegateHandle CruiseCaptureHandle;
     TFuture<bool> CruiseCaptureWrite;
@@ -489,7 +489,8 @@ struct FPracticeFlightProbe
         // twice (230/233). Survey bounded nearby launch columns as well as
         // heading. Select an adequate-clearance, weak-sink corridor *before*
         // either matched trial. Both still use the same 45 m solid deck.
-        for(int Y=-2;Y<=2;++Y)for(int X=-2;X<=2;++X){
+        const int Extent=FlareProbe?4:2;
+        for(int Y=-Extent;Y<=Extent;++Y)for(int X=-Extent;X<=Extent;++X){
             FVector Base=Spawn+FVector(X*3000.,Y*3000.,0.);
             const auto Ground=Island->SampleEnvironment(Base);
             if(!Ground.bValid||(Ground.Water.Valid&&Ground.Water.SurfaceZ>Ground.FloorZ+10.))continue;
@@ -499,13 +500,16 @@ struct FPracticeFlightProbe
                 const auto Heading=FRotator(0,I*22.5,0).Vector();
                 const double Headwind=-FVector::DotProduct(Heading,FVector(DeckAir.Wind.x,DeckAir.Wind.y,0.));
                 if(Headwind<.5)continue; // avoid launching into a tailwind at sprint speed
-                bool Dry=true;double Sink=0.,MinClearance=1e9;int Known=0;
-                for(int J=1;J<=10;++J){
+                bool Dry=true;double Sink=0.,MinClearance=1e9,Rising=0.,PeakRising=0.;int Known=0,RisingKnown=0;
+                for(int J=1;J<=(FlareProbe?22:10);++J){
                     auto Pos=Base+Heading*(J*1000.);const auto S=Island->SampleEnvironment(Pos);
                     if(!S.bValid||(S.Water.Valid&&S.Water.SurfaceZ>S.FloorZ+10.)){Dry=false;break;}
                     if(J<=7){Pos.Z=Base.Z+4500.-J*350.;const auto Forecast=Island->SampleAtmosphere(Pos);
                         if(!Forecast.Valid||!Forecast.TerrainAvailable){Dry=false;break;}
                         Sink+=FMath::Max(0.,-Forecast.Wind.z);MinClearance=FMath::Min(MinClearance,(Pos.Z-S.FloorZ)*.01);++Known;}
+                    if(FlareProbe){Pos.Z=FMath::Max(S.FloorZ+300.,Base.Z+4500.-J*250.);const auto Forecast=Island->SampleAtmosphere(Pos);
+                        if(!Forecast.Valid||!Forecast.TerrainAvailable){Dry=false;break;}const double LiftAir=FMath::Max(0.,Forecast.Wind.z);
+                        Rising+=LiftAir;PeakRising=FMath::Max(PeakRising,LiftAir);++RisingKnown;}
                 }
                 ++Screened;if(!Dry||Known!=7)continue;
                 // A route across rising ground or severe sink is not a fair
@@ -514,17 +518,19 @@ struct FPracticeFlightProbe
                 if(MinClearance<12.||Sink/Known>.7)continue;
                 double LandingPenalty=0.;
                 if(FlareProbe){
-                    // A flare cannot remove arbitrary uphill collision energy.
-                    // Survey the likely 90–150 m arrival band for a low slope,
-                    // dry landing corridor instead of targeting the old hill.
-                    double PeakUphill=0.,SlopeSum=0.;int32 LandingKnown=0;
-                    for(int J=9;J<=15;++J){FVector Normal;const auto F=Island->SampleContact(Base+Heading*(J*1000.),&Normal);
+                    // Build 235's favorable ridge carried the wing >440 m
+                    // beyond the nominal landing band into coastal recovery.
+                    // Screen an extended dry runout and low sustained rising
+                    // air before selecting this dedicated landing fixture.
+                    if(RisingKnown!=22||Rising/RisingKnown>.60||PeakRising>1.5)continue;
+                    double PeakUphill=0.,SlopeSum=0.;int32 LandingKnown=0,GentleSites=0;
+                    for(int J=9;J<=20;++J){FVector Normal;const auto F=Island->SampleContact(Base+Heading*(J*1000.),&Normal);
                         if(!F.bValid||(F.Water.Valid&&F.Water.SurfaceZ>F.FloorZ+10.)||Normal.Z<.76){LandingKnown=0;break;}
                         Normal=Island->GetActorTransform().TransformVectorNoScale(Normal);
                         const double Uphill=FMath::Max(0.,-FVector::DotProduct(Normal,Heading)/FMath::Max(.3,Normal.Z));
-                        PeakUphill=FMath::Max(PeakUphill,Uphill);SlopeSum+=Uphill;++LandingKnown;}
-                    if(LandingKnown!=7||PeakUphill>.35)continue;
-                    LandingPenalty=40.*PeakUphill+20.*SlopeSum/LandingKnown;
+                        PeakUphill=FMath::Max(PeakUphill,Uphill);SlopeSum+=Uphill;++LandingKnown;if(Uphill<=.12)++GentleSites;}
+                    if(LandingKnown!=12||PeakUphill>.45||GentleSites<6)continue;
+                    LandingPenalty=50.*PeakUphill+20.*SlopeSum/LandingKnown+55.*Rising/RisingKnown;
                 }
                 ++Qualified;const double Score=FMath::Min(Headwind,5.)*4.+FMath::Min(MinClearance,50.)-30.*Sink/Known-.015*FVector::Dist2D(Base,Spawn)*.01-LandingPenalty;
                 if(Score>Best){Best=Score;Here=Base;CourseHeading=Heading;}
@@ -549,12 +555,13 @@ struct FPracticeFlightProbe
         auto* M=C->GetCharacterMovement();
         M->StopMovementImmediately();PC->SetControlRotation(CourseHeading.Rotation());
         if(!C->SetActorLocationAndRotation(CourseStart,CourseHeading.Rotation(),false,nullptr,ETeleportType::TeleportPhysics))return false;
-        M->SetMovementMode(MOVE_Walking);CruiseAir=false;StableSeconds=LoadedSeconds=0;CourseMaxPitch=CourseMaxLift=0;
+        M->SetMovementMode(MOVE_Walking);CruiseRecoverySerial=PC->ShoreRecoverySerial;CruiseAir=false;StableSeconds=LoadedSeconds=0;CourseMaxPitch=CourseMaxLift=0;
         FlareRequested=FlareSeen=false;MaxVisibleFlap=MinVisibleFlap=MaxSpinePitch=MaxFlareRise=0;MinSignedPitch=9.;MaxSignedPitch=-9.;MinFlareSpeed=1e9;LastAirVelocity=FVector::ZeroVector;TouchdownVz=TouchdownNormal=0;
         CruiseStart=C->GetWorld()->GetTimeSeconds();DeckWarmAt=0;Stage=20;return true;
     }
     bool TickCruise(ACharacter* C){
         auto* M=C->GetCharacterMovement();const double T=C->GetWorld()->GetTimeSeconds();
+        if(PC->ShoreRecoverySerial!=CruiseRecoverySerial)return End(false,TEXT("shore recovery interrupted the actual matched flight or landing"));
         CaptureIdle();if(CruiseCaptureFailed)return End(false,TEXT("capture write/readback failed"));
         if(Stage==20){
             if(!M->IsMovingOnGround()||T-CruiseStart<.25)return true;
