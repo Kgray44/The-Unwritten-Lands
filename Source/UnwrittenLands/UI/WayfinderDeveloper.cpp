@@ -86,17 +86,17 @@ void SWayfinderMenu::Developer()
                     const TWeakObjectPtr<AQuartermasterPracticeBank> Current=Bank;
                     Add(TEXT("Save delivery practice"),[this,Current]{Reopen(Current.IsValid()&&Current->SavePractice()?TEXT("Delivery practice saved with exact custody and receipts."):TEXT("Could not save a valid practice record; previous receipts retained."));},TEXT("Separate journal"));
                 }else{
-                    const auto Names=AQuartermasterPracticeBank::PracticeReceiptNames();
-                    if(!Names.IsEmpty()||!DeliveryReceiptSelection.IsEmpty()){
-                        if(DeliveryReceiptSelection.IsEmpty())DeliveryReceiptSelection=Names[0];
-                        const int32 Index=Names.IndexOfByPredicate([this](const FString& Name){return Name.Equals(DeliveryReceiptSelection,ESearchCase::CaseSensitive);});
+                    const auto DeliveryNames=AQuartermasterPracticeBank::PracticeReceiptNames();
+                    if(!DeliveryNames.IsEmpty()||!DeliveryReceiptSelection.IsEmpty()){
+                        if(DeliveryReceiptSelection.IsEmpty())DeliveryReceiptSelection=DeliveryNames[0];
+                        const int32 Index=DeliveryNames.IndexOfByPredicate([this](const FString& Name){return Name.Equals(DeliveryReceiptSelection,ESearchCase::CaseSensitive);});
                         uint64 Revision=0;Quartermaster::State Saved;
                         const bool Valid=Index!=INDEX_NONE&&AQuartermasterPracticeBank::PreviewPracticeReceipt(DeliveryReceiptSelection,Revision,&Saved);
                         FString Value=TEXT("Selected receipt missing");
                         if(Index!=INDEX_NONE){
                             const int64 Tick=FCString::Atoi64(*DeliveryReceiptSelection.Left(19));
                             const FString When=Tick>=0&&Tick<=FDateTime::MaxValue().GetTicks()?FDateTime(Tick).ToString():TEXT("Unknown date");
-                            Value=FString::Printf(TEXT("%d/%d | %s | %s"),Index+1,Names.Num(),Valid?*FString::Printf(TEXT("Revision %llu"),Revision):TEXT("Invalid receipt"),*When);
+                            Value=FString::Printf(TEXT("%d/%d | %s | %s"),Index+1,DeliveryNames.Num(),Valid?*FString::Printf(TEXT("Revision %llu"),Revision):TEXT("Invalid receipt"),*When);
                         }
                         Choice(TEXT("Delivery practice journal"),[this](int32 D){
                             const auto Current=AQuartermasterPracticeBank::PracticeReceiptNames();
