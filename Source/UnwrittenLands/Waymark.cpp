@@ -14,6 +14,8 @@
 #include "Landscape/LivingLandscape.h"
 #include "Verdant/CoveSelection.h"
 #include "Verdant/ForestAssets.h"
+#include "Verdant/LanternPalette.h"
+#include "Verdant/LanternRules.h"
 #include "Verdant/WoodlandDisplay.h"
 #include "Async/Async.h"
 #include "Engine/Canvas.h"
@@ -134,11 +136,13 @@ UWaymark* Capture(AIsland* Island)
     Mark->WorldId = Island->WorldId;
     Mark->Recipe = Island->Recipe;
     Mark->TerrainDigest = Island->Digest;
+    Mark->LanternComparison = Island->LanternComparison;
     return Mark;
 }
 
 bool Store(UWaymark* Mark, FString& Last)
 {
+    if (!Mark || !Verdant::Lantern::Rules::CanSave(Mark->LanternComparison)) return false;
     // Use a unique slot for every bookmark. A failed write cannot replace an earlier world.
     const FString Slot = Prefix()+LexToString(FDateTime::UtcNow().GetTicks())+TEXT("_")+FGuid::NewGuid().ToString();
     TArray<uint8> Data;
@@ -296,6 +300,8 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
         if (auto* Kit=Walker->FindComponentByClass<UFieldCamera>()) Kit->Interrupt();
     if (auto* Gaze=UFreeGazeCamera::Find(Cast<APlayerController>(Walker->GetController())))
         Gaze->Discontinuity();
+    const bool PreviousLantern=LanternComparison;
+    if (Destination.LanternComparison && (!Verdant::Lantern::Rules::Control(Destination.Recipe.Seed,Destination.TerrainDigest,Destination.Recipe.ForestVersion,Destination.Recipe.BankEdition) || (!LanternComparison && !Verdant::Lantern::Validate()))) return false;
     const FIslandRecipe Previous=Recipe;
     const FGuid PreviousWorld=WorldId;
     const uint32 PreviousDigest=Digest;
@@ -303,7 +309,7 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
     // uses the original quantized grid to validate these before travel.
     const uint32 Expected = Destination.TerrainDigest==0 && Destination.LocalPosition.IsZero()
         ? RecipeDigest(Destination.Recipe) : Destination.TerrainDigest;
-    const bool Reuse = Ready && WorldId==Destination.WorldId && Expected==Digest &&
+    const bool Reuse = Ready && LanternComparison==Destination.LanternComparison && WorldId==Destination.WorldId && Expected==Digest &&
         Recipe.ForestVersion==Destination.Recipe.ForestVersion && Recipe.BankEdition==Destination.Recipe.BankEdition &&
         Recipe.Seed==Destination.Recipe.Seed && Recipe.Version==Destination.Recipe.Version &&
         Recipe.Radius==Destination.Recipe.Radius && Recipe.Relief==Destination.Recipe.Relief;
@@ -335,11 +341,13 @@ bool AIsland::Visit(const UWaymark& Destination, ACharacter* Walker, bool& Fallb
     TWeakObjectPtr<ADugout> Outgoing=!Reuse && Moorings ? Moorings->Moored() : nullptr;
     const bool Blocking=Outgoing.IsValid() && Outgoing->GetActorEnableCollision();
     if (Blocking) Outgoing->SetActorEnableCollision(false);
+    LanternComparison=Destination.LanternComparison;
     if (!Reuse) Rebuild(Destination.Recipe,Destination.WorldId,Expected,Pending);
     auto Restore = [&]()
     {
         Homes->ClearForTravel();
         WorldId=PreviousWorld;
+        LanternComparison=PreviousLantern;
         if (!Reuse) Rebuild(Previous,PreviousWorld,PreviousDigest);
         Homes->Replace(PreviousHomes);
         if (Blocking && Outgoing.IsValid()) Outgoing->SetActorEnableCollision(true);
@@ -473,6 +481,7 @@ void AHorizonController::SaveWaymark()
     if (CoveDestination) { JourneyResult(TEXT("Finishing your landing.")); return; }
     AIsland* Island=SoloIsland(this);
     if (!Island) { JourneyResult(TEXT("Saving is available in solo play.")); return; }
+    if (Island->LanternComparison) { JourneyResult(TEXT("This comparison does not save. Earlier journeys stay intact.")); return; }
     if (const auto* Foot=Cast<UPrimitiveComponent>(GetCharacter()->GetMovementBaseObject()); Foot && Foot->ComponentHasTag(TEXT("TetherLandingHoist")))
     { JourneyResult(TEXT("Step off the lift onto dry ground to save.")); return; }
     if (!DryFooting(*GetCharacter(),*Island))
@@ -497,7 +506,7 @@ bool AHorizonController::CanExploreCove() const
 {
     TActorIterator<AIsland> It(GetWorld());
     const auto* Island=It ? *It : nullptr;
-    return Island && Island->Ready && Island->AuthoredRevision==1 && Island->NewWorldVersion==7 &&
+    return Island && !Island->LanternComparison && Island->Ready && Island->AuthoredRevision==1 && Island->NewWorldVersion==7 &&
         !Island->IsShowcase() && GetNetMode()==NM_Standalone && IsLocalController() &&
         RegionName(GetWorld())==FName(TEXT("L_Windward")) && !CoveDestination &&
         !FParse::Param(FCommandLine::Get(),TEXT("VerdantGenesis")) &&
@@ -508,7 +517,7 @@ bool AHorizonController::CanExploreCove() const
 TSharedPtr<FWoodlandReturn> AHorizonController::PrepareWoodland(ECoveRoute Route)
 {
     check(IsInGameThread());
-    if ((Route!=ECoveRoute::Wildwood && Route!=ECoveRoute::Riverbank && Route!=ECoveRoute::Corrie && Route!=ECoveRoute::Ridge) || !CanExploreCove()) return {};
+    if ((Route!=ECoveRoute::Wildwood && Route!=ECoveRoute::WildwoodLantern && Route!=ECoveRoute::Riverbank && Route!=ECoveRoute::Corrie && Route!=ECoveRoute::Ridge) || !CanExploreCove()) return {};
     auto* Land=SoloIsland(this);
     if (!Land || GetWorld()->GetRealTimeSeconds()<NextVisit) return {};
     if (const auto* Homes=Land->FindComponentByClass<UHomestead>(); Homes && Homes->NeedsSave()) return {};
@@ -564,6 +573,7 @@ void AHorizonController::ExploreCove(ECoveRoute Route,FWoodlandReturn* Draft)
     case ECoveRoute::Gorge: Entry=&Gorge; break;
     case ECoveRoute::Corrie: Entry=&Verdant::CoveSelection::Corrie; break;
     case ECoveRoute::Riverbank:
+    case ECoveRoute::WildwoodLantern:
     case ECoveRoute::Wildwood: Entry=&Verdant::CoveSelection::Wildwood; break;
     case ECoveRoute::Ridge: Entry=&Verdant::CoveSelection::Ridge; break;
     default: JourneyResult(TEXT("Unknown valley. Staying here.")); return;
@@ -590,6 +600,9 @@ void AHorizonController::ExploreCove(ECoveRoute Route,FWoodlandReturn* Draft)
     if (Route==ECoveRoute::Riverbank && (!Mark->Recipe.BankEdition || !Verdant::Wildwood::WoodyBanks() ||
         !Verdant::Wildwood::ShowMidstory()))
     { JourneyResult(TEXT("Riverbank forest unavailable. Staying here.")); return; }
+    Mark->LanternComparison=Route==ECoveRoute::WildwoodLantern;
+    if (Mark->LanternComparison && (Mark->Recipe.ForestVersion!=2 || Mark->Recipe.BankEdition!=0 || !Verdant::Lantern::Available()))
+    { JourneyResult(TEXT("Lantern Hollow artwork is unavailable for this Wildwood revision. Staying here.")); return; }
     Mark->Schema=Mark->Recipe.WaymarkSchema();
     Mark->Recipe.Seed=int32(Entry->Seed);
     const auto* Place=Verdant::CoveSelection::Name(Mark->Recipe.Seed,Entry->Digest,Mark->Recipe.BankEdition);
@@ -603,6 +616,8 @@ void AHorizonController::ExploreCove(ECoveRoute Route,FWoodlandReturn* Draft)
     { JourneyResult(FString::Printf(TEXT("No safe landing in %s. Staying here."),Place)); return; }
     SetControlRotation(FRotator::ZeroRotator);
     AwaitCove(Mark);
+    if (Mark->LanternComparison)
+    { JourneyResult(TEXT("Wildwood - Lantern Hollow. Comparison only; no journey saved."),true); return; }
     JourneyResult(Store(Mark,LastSlot) ? FString::Printf(TEXT("%s arrival saved. Return to the world to finish landing."),Place)
         : FString::Printf(TEXT("Arrived at %s. Save failed. Earlier waymarks kept."),Place),true);
 }
@@ -684,11 +699,13 @@ void AHorizonController::FinishCove()
     UE_LOG(LogTemp,Display,TEXT("VERDANT_ARRIVAL placed=%d fallback=%d wait_s=%.3f"),int(Placed),int(Fallback),Elapsed);
     if (Same)
         JourneyResult(!Placed ? TEXT("Forest unavailable. Stayed at the valley entrance.") :
-            Fallback ? TEXT("Waymark obstructed. Moved to the valley entrance.") : Verdant::CoveSelection::Name(Island->Recipe.Seed,Island->Digest,Island->Recipe.BankEdition),Placed);
+            Fallback ? TEXT("Waymark obstructed. Moved to the valley entrance.") : Island->LanternComparison ? TEXT("Wildwood \u2014 Lantern Hollow (no save)") : Verdant::CoveSelection::Name(Island->Recipe.Seed,Island->Digest,Island->Recipe.BankEdition),Placed);
 }
 
 void AHorizonController::NewIsland()
 {
+    if (auto* Active=SoloIsland(this); Active && Active->LanternComparison)
+    { JourneyResult(TEXT("Return to Windward to begin a saved journey.")); return; }
     if (ExplorerCrouch::Lowered(GetCharacter()))
     {
         ExplorerCrouch::Cancel(GetCharacter());
@@ -730,6 +747,8 @@ void AHorizonController::EarlierWalk()
 
 void AHorizonController::ReadWaymark(bool Earlier, const FString* Selected)
 {
+    if (auto* Active=SoloIsland(this); Active && Active->LanternComparison)
+    { JourneyResult(TEXT("Return to Windward to open a saved journey.")); return; }
     if (ExplorerCrouch::Lowered(GetCharacter()))
     {
         ExplorerCrouch::Cancel(GetCharacter());

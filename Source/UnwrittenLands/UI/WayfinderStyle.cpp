@@ -1,4 +1,5 @@
 #include "WayfinderMenu.h"
+#include "../LanternHollow.h"
 #include "../RunningBuild.h"
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
@@ -513,7 +514,7 @@ void SWayfinderMenu::Compose()
     SettingsKeys.Reset();
     if (Page==EFieldPage::FieldInventory||Page==EFieldPage::FieldCrafting){ComposeGameplayMaterials();return;}
     if (InSettings()) { ComposeSettings(); return; }
-    if (Page==EFieldPage::Home && (!Session->Island() || !Session->Island()->FirstValley) && !FParse::Param(FCommandLine::Get(),TEXT("LegacyLanding")))
+    if (Page==EFieldPage::Home && !LanternHollow::Visiting(Session->PC->GetWorld()) && (!Session->Island() || (!Session->Island()->FirstValley && !Session->Island()->LanternComparison)) && !FParse::Param(FCommandLine::Get(),TEXT("LegacyLanding")))
     {
         if (Session->FrontDoor) ComposeLanding();
         else
@@ -522,7 +523,7 @@ void SWayfinderMenu::Compose()
         }
         return;
     }
-    if (Page==EFieldPage::Valleys && (Rows.Num()>=10 && Rows.Num()<=12)) { ComposeSpread(true); return; }
+    if (Page==EFieldPage::Valleys && (Rows.Num()>=10 && Rows.Num()<=14)) { ComposeSpread(true); return; }
     if (Page==EFieldPage::Journal && Folio && !FParse::Param(FCommandLine::Get(),TEXT("LegacyJournal")))
     { ComposeJournal(); return; }
     const auto* HUD = Session->HUD.Get();

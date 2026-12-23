@@ -1,0 +1,107 @@
+"""Matched-route command builder and actual native log/coverage verifier.
+Only PASS when the rendered package's identity evidence matches, not source tests.
+"""
+from pathlib import Path
+from collections import Counter, defaultdict
+import argparse,json,re,hashlib
+
+def route(twin):
+    # Select existing Wayfinder rows by exact label, using the same menu action
+    # and confirmation callbacks (test profile only, no map/recipe bypass).
+    commands=['205:Genesis.BookRoute LanternValleys','265:Genesis.BookRoute Frame',
+              '410:Genesis.BookRoute '+('LanternTwin' if twin else 'LanternControl'),
+              '510:Genesis.BookRoute Frame','528:Genesis.BookRoute LanternResume']
+    for i,name in enumerate(('Spawn','Ground','Dense','Edge','Clearing','Bend','Bank','Rock','RockLow','RockHigh','High','Offtrail')):
+        frame=940+i*96
+        commands.append(f'{frame}:Genesis.BookRoute LanternSite{name}')
+        if not twin and name=='Spawn':
+            # Exercise a real manual save in addition to ordinary auto-saved
+            # arrival, only in the disposable control profile.
+            commands.extend((f'{frame+20}:Input.+key K',f'{frame+21}:Input.-key K'))
+        commands.append(f'{frame+55}:Shot')
+    # Genuine walking at the final valid site with a capture-free interval.
+    commands.extend(('2160:Input.+key W','2400:Input.-key W','2420:Shot'))
+    if twin:
+        commands.extend(('2460:Genesis.BookRoute LanternOpen','2480:Genesis.BookRoute LanternReturn',
+                         '2500:Genesis.BookRoute LanternLeave','2940:Genesis.BookRoute LanternValleys',
+                         '3060:Genesis.BookRoute LanternTwin','3240:Genesis.BookRoute LanternResume',
+                         '3640:Genesis.BookRoute LanternSiteSpawn','3695:Shot'))
+    return ','.join(commands)
+
+def save_snapshot(profile):
+    return {str(f.relative_to(profile)):hashlib.sha256(f.read_bytes()).hexdigest() for f in sorted(profile.glob('Saved/SaveGames/*.sav'))}
+
+def inspect(control,twin):
+    c,full=control.read_text(errors='replace'),twin.read_text(errors='replace')
+    marker='LANTERN_ROUTE command=LanternLeave ok=1'
+    assert marker in full
+    t,reentry=full.split(marker,1)
+    def single(pattern,text):
+        a=re.findall(pattern,text); assert a and all(v==a[0] for v in a),(pattern,a);return a[0]
+    patterns={
+      'terrain':r'VALLEY_GENESIS recipe=(\d+) digest=(\w+) nodes=(\d+)',
+      'mesh':r'VALLEY_MESH points=(\d+) faces=(\d+) fields=(\d+) sampled=(\d+) stream=(\d+) rate=([.\d]+)',
+      'producer':r'VALLEY_READY recipe=(\d+) available=(\d+) producer=(\w+) digest=(\w+)',
+      'forest':r'WILDWOOD_FOREST digest=(\w+) trees=(\d+) bodies=(\d+) outside=(\d+) groups=(\d+) ids=(\w+)',
+      'canopy':r'WILDWOOD_CANOPY parents=(\d+) snapshot=(\w+) bytes=(\d+)',
+      'arrival':r'VERDANT_ARRIVAL placed=(\d+) fallback=(\d+)'
+    }
+    evidence={}
+    for name,pattern in patterns.items():
+        a,b=single(pattern,c),single(pattern,t); again=single(pattern,reentry)
+        assert a==b==again,(name,a,b,again);evidence[name]=a
+    assert evidence['terrain'][:2]==('8','845b1ddb') and evidence['producer']==('8','1','54530107','845b1ddb') and evidence['arrival']==('1','0')
+    assert 'LANTERN_FLOOR scan=wjvpaff cliff=xibjbg3' in t and 'LANTERN_FLOOR' not in c
+    assert 'LANTERN_DRAW' in t and 'LANTERN_DRAW' not in c
+    assert not re.search(r'Fatal error|Ensure condition failed|LANTERN_FLOOR missing|LANTERN_ROUTE command=\S+ ok=0|: Error:',full)
+    assert not re.search(r'LANTERN_ROUTE command=\S+ ok=0',c)
+    for cmd in ('LanternOpen','LanternReturn','LanternLeave'):
+        assert f'LANTERN_ROUTE command={cmd} ok=1' in full,cmd
+    assert full.count('LANTERN_ROUTE command=LanternTwin ok=1')==2
+    assert full.count('VERDANT_ARRIVAL placed=1 fallback=0')==2
+    sites=lambda log: re.findall(r'LANTERN_SITE name=(\w+) twin=[01] xyz=([-.,\d]+) camera=([-.,\d]+) FOV=([.\d]+)',log)
+    cs,ts=sites(c),sites(full)
+    assert len(cs)==12 and len(ts)==13,(cs,ts)
+    # Spawn and ground are matched within 5cm because gravity/camera settle;
+    # deterministic geometry-selected survey sites must agree to millimetres.
+    for before,after in zip(cs,ts):
+        assert before[0]==after[0] and before[2:]==after[2:],(before,after)
+        a,b=map(lambda row:[float(v) for v in row[1].split(',')],(before,after))
+        assert max(abs(x-y) for x,y in zip(a,b))<(.05*100 if before[0] in ('Spawn','Ground') else .01),(before,after)
+    evidence['sites']=cs
+    contacts=lambda log: re.findall(r'LANTERN_ROCK_CONTACT name=(\w+) item=(\d+) low=([-.,\d]+) high=([-.,\d]+) hit=([-.,\d]+) normal=([-.,\d]+)',log)
+    cr,tr=contacts(c),contacts(t)
+    assert len(cr)==2 and cr==tr,(cr,tr)
+    evidence['rock_physical_contacts']=cr
+
+    draws=Counter(); tiles=defaultdict(Counter); gaps=Counter(); legacy=Counter()
+    for form,path,count in re.findall(r'LANTERN_DRAW form=(\d+) mesh=(\S+) count=(\d+)',t):draws[(form,path)]+=int(count)
+    for role,path,x,y,count in re.findall(r'LANTERN_REGION role=(\S+) asset=(\S+) cell=(-?\d+),(-?\d+) count=(\d+)',t):tiles[(int(x),int(y))][(role,path)]+=int(count)
+    for label,count in re.findall(r'LANTERN_GAP ([^\r\n]*?) count=(\d+)',t):gaps[label]+=int(count)
+    for label,count in re.findall(r'LANTERN_LEGACY ([^\r\n]*?) count=(\d+)',t):legacy[label]+=int(count)
+    assert not gaps,('supported art gaps',dict(gaps))
+    assert 'LANTERN_ROOT mesh=' in t,'No actual roots registered'
+    assert '/Game/Foundry/Scans/Grass/' in t and '/Game/Foundry/Scans/Fern/' in t and '/Game/Foundry/Scans/Flower/' in t and '/Game/Foundry/Scans/Moss/' in t
+    assert sum(n for (form,path),n in draws.items() if form!='0')==int(evidence['forest'][1])
+    assert len(tiles)>=16,('not whole-world coverage',len(tiles))
+    evidence['draws']=[{'form':form,'asset':asset,'count':count} for (form,asset),count in draws.items()]
+    evidence['regions']=[{'cell':cell,'total':sum(roles.values()),'assets':len(roles)} for cell,roles in sorted(tiles.items())]
+    evidence['required_art_gaps']=dict(gaps)
+    evidence['unsupported_legacy_roles']=dict(legacy)
+    evidence['reentry']='PASS'
+    evidence['required_coverage']='Mature tree, real surface, region registration and legacy gap report; gap count is not zero unless measured.'
+    evidence['status']='GEOGRAPHY/PLACEMENT PARITY PASS; visual/collision/performance require separate review'
+    return evidence
+if __name__=='__main__':
+    p=argparse.ArgumentParser();p.add_argument('--route',choices=['control','twin']);p.add_argument('--snapshot',type=Path);p.add_argument('--control',type=Path);p.add_argument('--twin',type=Path);p.add_argument('--out',type=Path);p.add_argument('--before',type=Path);p.add_argument('--after',type=Path);a=p.parse_args()
+    if a.route:print(route(a.route=='twin'))
+    elif a.snapshot:print(json.dumps(save_snapshot(a.snapshot),indent=2))
+    else:
+        result=inspect(a.control,a.twin)
+        if a.before and a.after:
+            assert json.loads(a.before.read_text())==json.loads(a.after.read_text()),'Comparison mutated saved journeys'
+            result['save_isolation']='PASS, exact preexisting save names and SHA-256 unchanged'
+        else: result['save_isolation']='NOT RUN'
+        rendered=json.dumps(result,indent=2)
+        if a.out:a.out.write_text(rendered)
+        print(rendered)

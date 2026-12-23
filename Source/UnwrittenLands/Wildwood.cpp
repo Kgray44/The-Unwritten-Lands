@@ -1,4 +1,5 @@
 #include "Verdant/Wildwood.h"
+#include "Verdant/LanternPalette.h"
 #include "Radiance/HighwoodMeter.h"
 #include "Verdant/Journey.h"
 #include "Horizon.h"
@@ -81,7 +82,7 @@ bool AIsland::PlantWildwood()
     const FBox Bounds=Boulder->GetBoundingBox();
     for (auto* Group:Stones)
     {
-        if (Group->GetStaticMesh()!=Boulder || !Group->HasAnyFlags(RF_Transient)) continue;
+        if (Group->GetStaticMesh()!=Boulder || !Group->HasAnyFlags(RF_Transient) || Group->ComponentHasTag(TEXT("LanternVisual"))) continue;
         for (int32 K=0;K<Group->GetInstanceCount();++K)
         {
             FTransform Pose;
@@ -894,6 +895,7 @@ bool AIsland::PlantWildwood()
             }
             Group->RegisterComponent();
             if (!Group->IsRegistered() || Group->GetInstanceCount()!=Rows.Num()) return false;
+            if (LanternComparison && !ReplaceLanternBatch(*Group,F.Code)) return false;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             if (Forest::ReviewLayer(TEXT("CanopyDepth")))
                 Group->ComponentTags.AddUnique(FName(TEXT("MainStandDisplay")));

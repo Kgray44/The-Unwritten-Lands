@@ -1,0 +1,44 @@
+"""No native process launched by these safeguards."""
+from pathlib import Path
+import hashlib, tempfile, unittest
+from LanternQualification import prepare_seed, snapshot_saves, screenshot_evidence
+from LanternPrivate import configure_renderer
+import struct
+
+class GateTests(unittest.TestCase):
+    def setUp(self):
+        self.temp=tempfile.TemporaryDirectory(dir=r"D:\UnwrittenLands\Evidence\LanternPrivateTests")
+        self.root=Path(self.temp.name)
+        self.tests=self.root/"Tests"; self.tests.mkdir()
+        self.control=self.tests/"BookRoute-LanternControl243"
+        self.twin=self.tests/"BookRoute-LanternTwin243"
+        save=self.control/"Saved/SaveGames/Probe_Wildwood.sav"
+        save.parent.mkdir(parents=True);save.write_bytes(b"GVASdisposable")
+    def tearDown(self):self.temp.cleanup()
+    def test_seed_exact_and_fresh(self):
+        expected=snapshot_saves(self.control)
+        prepare_seed(self.root,self.twin,self.control,expected)
+        self.assertEqual(snapshot_saves(self.twin),expected)
+        with self.assertRaises(RuntimeError):prepare_seed(self.root,self.twin,self.control,expected)
+    def test_seed_wrong_profile_and_mutation(self):
+        expected=snapshot_saves(self.control)
+        with self.assertRaises(RuntimeError):prepare_seed(self.root,self.tests/"Owner",self.control,expected)
+        (self.control/"Saved/SaveGames/Probe_Wildwood.sav").write_bytes(b"GVASchanged")
+        with self.assertRaises(RuntimeError):prepare_seed(self.root,self.twin,self.control,expected)
+        self.assertFalse(self.twin.exists())
+    def test_png_size(self):
+        path=self.control/"Saved/Screenshots/Windows/one.png";path.parent.mkdir(parents=True)
+        path.write_bytes(b"\x89PNG\r\n\x1a\n"+struct.pack(">I",13)+b"IHDR"+struct.pack(">II",1280,720))
+        self.assertEqual(len(screenshot_evidence(self.control)),1)
+        path.write_bytes(b"invalid")
+        with self.assertRaises(RuntimeError):screenshot_evidence(self.control)
+    def test_private_renderer_only_idempotent(self):
+        p=self.root/"Config/DefaultEngine.ini";p.parent.mkdir()
+        base="[/Script/Engine.RendererSettings]\nr.AllowStaticLighting=False\n[Other]\nA=1\n"
+        p.write_text(base)
+        configure_renderer({},self.root);self.assertEqual(p.read_text(),base)
+        configure_renderer({"lantern_private":True},self.root);first=p.read_text()
+        configure_renderer({"lantern_private":True},self.root)
+        self.assertEqual(p.read_text(),first)
+        self.assertIn("r.Nanite.AllowVoxels=1",first);self.assertIn("[Other]\nA=1",first)
+if __name__=="__main__":unittest.main()
