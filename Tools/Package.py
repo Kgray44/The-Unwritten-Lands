@@ -642,6 +642,47 @@ def retire_unstaged_cook_failure(job,error):
     return True
 
 
+def retire_editor_flight_failure(job):
+    """Release only an attested failed native editor flight, never staged or live data."""
+    seq=job["id"];key=f"{seq:03}";slot=SLOTS/str(seq)
+    gate=LOG/(key+"-editor-flight-gate.json")
+    if not D_ONLY or job.get("editor_flight_gate") is not True or not gate.is_file():return False
+    try:
+        proof=load(gate)
+        last=proof["results"][-1]
+        native=Path(last["log"])
+        if (proof.get("id")!=seq or proof.get("sha")!=job["sha"] or proof.get("runtime")!="editor_game"
+                or proof.get("status")!="fail" or last.get("status")!="fail" or last.get("runtime")!="editor_game"
+                or native.parent!=LOG or not native.name.startswith(key+"-Kestrel") or not native.is_file()
+                or not matches_build(native.read_text(errors="replace"),job)):
+            return False
+    except (OSError,ValueError,KeyError,TypeError,IndexError):return False
+    preflight()
+    with lock("registry"):
+        try:
+            for path in (ROOT,SLOTS,LOG,slot,slot/"receipt.json",ACTIVE,gate,native):Retention.regular(path)
+            if (type(seq) is not int or seq<=load(LATEST)["id"] or slot.resolve()!=ROOT.resolve()/"Slots"/str(seq)
+                    or load(ACTIVE)!=job or load(slot/"receipt.json")!=job or load(LOG/(key+"-request.json"))!=job
+                    or {p.name for p in slot.iterdir()}!={"receipt.json"} or (ROOT/"lantern-private-installed.json").exists()
+                    or any((LOG/(key+suffix)).exists() for suffix in
+                           ("-Game.log","-UAT.log","-verified.json","-files.json","-failed.json","-result.json"))
+                    or playing() or list(ROOT.glob("lease-*"))):
+                return False
+        except (OSError,ValueError,KeyError,TypeError,RuntimeError):return False
+        write(LOG/(key+"-files.json"),Retention.manifest(slot))
+        write(LOG/(key+"-result.json"),{"result":"Terminal early native editor flight failure before cook",
+            "gate":gate.name,"native":native.name,"failed_probe":last["name"],"exit":last.get("exit")})
+        Retention.release(ROOT,seq,playing,failed=True)
+        Retention.release(ROOT,seq,playing,failed=True,dry_run=False)
+        os.replace(ACTIVE,LOG/(key+"-failed.json"))
+    print("Failed early editor flight candidate retired; no package cooked",key,flush=True)
+    return True
+
+
+class EditorFlightRejected(RuntimeError):
+    pass
+
+
 def worker(resume=False, *, interrupted_editor=None):
     if interrupted_editor is not None and not resume:
         raise ValueError("Editor recovery requires the active job")
@@ -725,6 +766,9 @@ def cook(job, *, serial=False):
         finally:
             if job.get("lantern_private"):
                 LanternPrivate.cleanup(ROOT,SRC)
+    except EditorFlightRejected:
+        retire_editor_flight_failure(job)
+        raise
     except PhaseFailed as error:
         retire_unstaged_cook_failure(job,error)
         raise
@@ -745,7 +789,7 @@ def _cook(job, *, serial=False):
             passed=EditorFlightQualification.qualify(job,sys.modules[__name__])
             if passed is True:break
             if passed is False:
-                raise RuntimeError("TERMINAL early editor flight qualification failed; exact receipt preserved; UAT not started")
+                raise EditorFlightRejected("TERMINAL early editor flight qualification failed; exact receipt preserved; UAT not started")
             print("Early editor native flight yielded; waiting for player, then retrying fresh profiles.",flush=True)
             player_window()
     run(
