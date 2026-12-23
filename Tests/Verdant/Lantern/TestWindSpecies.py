@@ -27,9 +27,9 @@ class WindSpeciesRoute(unittest.TestCase):
         with TemporaryDirectory() as d:
             p=Path(d)/"log";p.write_text(text);self.assertEqual(len(inspect(p,PALETTE)["projections"]),42)
             p.write_text(text.replace("camera=1,2,3,4,5 fov=90.0","camera=1,2,3,4,6 fov=90.0",1))
-            with self.assertRaises(AssertionError):inspect(p,PALETTE)
+            with self.assertRaisesRegex(AssertionError,"camera position drift"):inspect(p,PALETTE)
     def test_missing_source_species_not_pass(self):
         with TemporaryDirectory() as d:
             p=Path(d)/"log";p.write_text("LANTERN_ROUTE command=LanternLeave ok=1")
-            with self.assertRaises(AssertionError):inspect(p,PALETTE)
+            with self.assertRaisesRegex(AssertionError,"Expected 21 source specimens, observed 0"):inspect(p,PALETTE)
 if __name__=="__main__":unittest.main()

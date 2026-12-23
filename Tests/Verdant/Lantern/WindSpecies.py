@@ -25,26 +25,28 @@ def route(palette):
 
 def inspect(log,palette):
     expected=names(palette);text=Path(log).read_text(errors="replace")
-    assert not re.search(r"LANTERN_ROUTE command=\S+ ok=0|Fatal error|Ensure condition failed",text)
+    bad=re.search(r"LANTERN_ROUTE command=\S+ ok=0|Fatal error|Ensure condition failed",text)
+    assert not bad, f"Native route rejected: {bad.group(0) if bad else None}"
     rows=re.findall(r"LANTERN_WIND_SPECIES asset=(\S+) material=(\S+) pipeline=(\S+) root=([-.,\d]+) height_cm=([.\d]+) camera=([-.,\d]+) rotation=([-.,\d]+)",text)
-    assert [r[0].split(".")[0].split("/")[-1] for r in rows]==expected
+    actual=[r[0].split(".")[0].split("/")[-1] for r in rows]
+    assert actual==expected, f"Expected {len(expected)} source specimens, observed {len(actual)}; ordered identity mismatch: {actual}"
     wind=re.findall(r"LANTERN_WIND state=(\w+) speed=([.\d]+) amplitude=([.\d]+) camera=([-.,\d]+)",text)
-    assert [w[0] for w in wind]==["calm","breeze"]*len(expected)
+    assert [w[0] for w in wind]==["calm","breeze"]*len(expected), f"Expected {2*len(expected)} paired weather readbacks, observed {len(wind)}"
     for i,row in enumerate(rows):
-        assert row[2]==("actual_static_material" if i<17 else "actual_gpu_dynamic_wind")
-        assert float(row[4])>20.
+        assert row[2]==("actual_static_material" if i<17 else "actual_gpu_dynamic_wind"), f"{row[0]}: wrong actual wind provider {row[2]}"
+        assert float(row[4])>20., f"{row[0]}: observed height too small ({row[4]} cm)"
         calm,breeze=wind[2*i:2*i+2]
-        assert float(calm[1])<.01 and float(breeze[1])>5. and calm[3]==breeze[3]
+        assert float(calm[1])<.01 and float(breeze[1])>5. and calm[3]==breeze[3], f"{row[0]}: actual weather/camera mismatch {calm} vs {breeze}"
     project=re.findall(r"LANTERN_WIND_PROJECT asset=(\S+) state=(\w+) root=([-.,\d]+) top=([-.,\d]+) left=([-.,\d]+) right=([-.,\d]+) viewport=(\d+,\d+) camera=([-.,\d]+) fov=([.\d]+)",text)
-    assert len(project)==2*len(expected)
+    assert len(project)==2*len(expected), f"Expected {2*len(expected)} native projections, observed {len(project)}"
     def numbers(v):return [float(x) for x in v.split(",")]
     for i,row in enumerate(rows):
         calm,breeze=project[2*i:2*i+2]
-        assert calm[0]==breeze[0]==row[0] and calm[1]=="calm" and breeze[1]=="breeze"
-        assert calm[6]==breeze[6]=="1600,900"
-        assert abs(float(calm[8])-float(breeze[8]))<.01
-        for a,b in zip(numbers(calm[7]),numbers(breeze[7])):assert abs(a-b)<.05
+        assert calm[0]==breeze[0]==row[0] and calm[1]=="calm" and breeze[1]=="breeze", f"{row[0]}: projection specimen/phase mismatch"
+        assert calm[6]==breeze[6]=="1600,900", f"{row[0]}: native viewport mismatch {calm[6]} vs {breeze[6]}"
+        assert abs(float(calm[8])-float(breeze[8]))<.01, f"{row[0]}: camera FOV drift {calm[8]} vs {breeze[8]}"
+        for a,b in zip(numbers(calm[7]),numbers(breeze[7])):assert abs(a-b)<.05, f"{row[0]}: camera position drift {calm[7]} vs {breeze[7]}"
         for j in range(2,6):
-            assert all(abs(a-b)<.10 for a,b in zip(numbers(calm[j]),numbers(breeze[j])))
-    assert "LANTERN_ROUTE command=LanternLeave ok=1" in text
+            assert all(abs(a-b)<.10 for a,b in zip(numbers(calm[j]),numbers(breeze[j]))), f"{row[0]}: projected {j} band drift {calm[j]} vs {breeze[j]}"
+    assert "LANTERN_ROUTE command=LanternLeave ok=1" in text, "Native return to Windward not proven"
     return {"source_species":rows,"weather_readbacks":wind,"projections":project,"caution":"Actual native placement and wind readbacks; separate raw rendered frame review required."}
