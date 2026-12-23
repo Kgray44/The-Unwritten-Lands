@@ -17,7 +17,14 @@ RUNTIME_SPRUCE = {
     for variant in "ABCD" for suffix in ("", "_Skeleton")
 }
 EDITOR_GRAPH = SPRUCE_BASE + "PVE_Norway_Spruce_01.uasset"
-REQUIRED |= RUNTIME_SPRUCE
+SPRUCE_MASTER_SOURCE = "/ProceduralVegetationEditor/SampleAssets/Materials/MasterMaterials/MA_Foliage_Trees"
+SPRUCE_MASTER_RUNTIME = "/Game/Megaplant_Library/RuntimeMaterials/SampleAssets/Materials/MasterMaterials/MA_Foliage_Trees"
+MATERIAL_ROOT = "Content/Megaplant_Library/RuntimeMaterials/"
+SPRUCE_INSTANCES = {
+    "Content/Megaplant_Library/Tree_Norway_Spruce/Materials/" + name + ".uasset"
+    for name in ("MI_Norway_Spruce_Bark_01","MI_Norway_Spruce_Foliage_01")
+}
+REQUIRED |= RUNTIME_SPRUCE | SPRUCE_INSTANCES | {"Content/"+SPRUCE_MASTER_RUNTIME.removeprefix("/Game/")+".uasset"}
 FLOOR = 30 * 1024**3
 
 
@@ -94,6 +101,24 @@ def manifest(receipt: Path) -> list[dict]:
                     or not re.fullmatch(r"[0-9a-f]{64}", row.get("source_sha256", ""))
                     or row["source_sha256"] == row["sha256"]):
                 raise ValueError("Private Lantern mandatory spruce provenance missing")
+    material_audit=raw.get("runtime_material_derivation")
+    if (not isinstance(material_audit,dict)
+            or material_audit.get("source_master") != SPRUCE_MASTER_SOURCE
+            or material_audit.get("runtime_master") != SPRUCE_MASTER_RUNTIME
+            or type(material_audit.get("copied_assets")) is not int
+            or material_audit["copied_assets"] < 1
+            or material_audit.get("reparented_instances") != 2
+            or material_audit.get("remaining_editor_dependencies") != []):
+        raise ValueError("Private Lantern exact native material graph witness missing")
+    material_copies=[r for r in files if r["package"].startswith(MATERIAL_ROOT) and r["package"].endswith(".uasset")]
+    if len(material_copies)!=material_audit["copied_assets"]:
+        raise ValueError("Private Lantern runtime material closure count differs")
+    for row in files:
+        if row["package"] in SPRUCE_INSTANCES or row in material_copies:
+            if (row.get("derived") is not True or type(row.get("source_bytes")) is not int
+                    or row["source_bytes"] < 1
+                    or not re.fullmatch(r"[0-9a-f]{64}",row.get("source_sha256",""))):
+                raise ValueError("Private Lantern source material provenance missing")
     if raw.get("bytes") != sum(row["bytes"] for row in files):
         raise ValueError("Private Lantern receipt byte count mismatch")
     return files
