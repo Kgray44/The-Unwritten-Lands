@@ -2,6 +2,7 @@
 #include "../Hydrology/WaterQuery.h"
 #include "../Verdant/Wildwood.h"
 #include "../Verdant/Biosphere/Vale.h"
+#include "../Verdant/LanternMaterialAdmission.h"
 #include "../Verdant/Lupine.h"
 #include "ReefSites.h"
 #include "Riffle.h"
@@ -1167,6 +1168,7 @@ struct FWindwardStand
         UStaticMesh* LanternArt=Owner->LanternComparison && K>=Floor ?
             (LanternRole==Verdant::Lantern::Kind::Sapling ? Verdant::Lantern::StaticYoung(Art->GetBoundingBox().GetSize().Z,uint64(Field.Seed)^uint64(K)*0x9e3779b9u) : Verdant::Lantern::Static(LanternRole,uint64(Field.Seed)^uint64(K)*0x9e3779b9u)) : nullptr;
         if (Owner->LanternComparison && K>=Floor && LanternRole!=Verdant::Lantern::Kind::Unsupported) B->ComponentTags.Add(TEXT("LanternRequired"));
+        if (LanternArt) Verdant::Lantern::ConfigureStaticRendering(*B,LanternArt);
         B->SetStaticMesh(LanternArt ? LanternArt : Art);
         if (LanternArt) B->ComponentTags.Add(TEXT("LanternArt"));
         if (LanternArt && LanternRole==Verdant::Lantern::Kind::Fern)
@@ -1424,7 +1426,14 @@ struct FWindwardStand
         if (K>=Total)
         {
             const auto& Form=Vale::Forms[K-Total];
-            if (B->GetMaterial(0)!=Stems[Form.StemClass-1].Get()) return false;
+            const bool Scan=B->ComponentHasTag(TEXT("LanternArt"));
+            if (!Verdant::Lantern::MaterialAdmission::Accept(Scan,B->GetMaterial(0)!=nullptr,
+                B->GetMaterial(0)==B->GetStaticMesh()->GetMaterial(0),B->GetMaterial(0)==Stems[Form.StemClass-1].Get()))
+            {
+                if (Owner->LanternComparison) UE_LOG(LogTemp,Warning,TEXT("LANTERN_VALE_REJECT code=%u mesh=%s source=%d reason=bound_material_contract"),Form.Code,*B->GetStaticMesh()->GetPathName(),int(Scan));
+                return false;
+            }
+            if (Owner->LanternComparison) UE_LOG(LogTemp,Display,TEXT("LANTERN_VALE_LIVE code=%u mesh=%s count=%d material=%s"),Form.Code,*B->GetStaticMesh()->GetPathName(),N,Scan?TEXT("source"):TEXT("stock"));
             UE_LOG(LogTemp,Display,TEXT("WILDWOOD_HERB code=%u form=%s stems=%d class=%d lod=%d"),
                 Form.Code,UTF8_TO_TCHAR(Form.Name),N,Form.StemClass,B->GetStaticMesh()->GetNumLODs());
         }
@@ -1537,6 +1546,8 @@ struct FWindwardStand
                     {
                         B->SetVisibility(true);
                         Batches.Add(B);
+                        if (Owner->LanternComparison && B->IsRegistered() && B->IsVisible() && !B->bHiddenInGame)
+                            UE_LOG(LogTemp,Display,TEXT("LANTERN_UNDERWOOD_LIVE code=%u mesh=%s count=%d visible=1 registered=1"),U::Code(K),*B->GetStaticMesh()->GetPathName(),B->GetInstanceCount());
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
                         BatchKeys.Add(DisplayCount+FaceCount+K);
 #endif

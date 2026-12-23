@@ -2,6 +2,7 @@
 #include "Biosphere/Thicket.h"
 #include "WoodlandDisplay.h"
 #include "LanternPalette.h"
+#include "LanternMaterialAdmission.h"
 #include "Biosphere/AdvanceGrowth.h"
 #include "Nurse.h"
 #include "Biosphere/WoodlandRights.h"
@@ -571,13 +572,18 @@ struct FLayer
     {
         if (Poses[Slot].IsEmpty()) return true;
         const int K=Model(Slot);
+        const auto Reject=[&](const TCHAR* Reason)
+        {
+            if (S.Owner->LanternComparison) UE_LOG(LogTemp,Warning,TEXT("LANTERN_UNDERWOOD_REJECT slot=%d code=%u reason=%s"),Slot,Code(K),Reason);
+            return false;
+        };
         auto* Mesh=K>=FirEnd ? Cast<UStaticMesh>(Wetland.Meshes[K-FirEnd].ResolveObject()) :
             K>=BrushEnd ? Cast<UStaticMesh>(Juveniles.Meshes[K-BrushEnd].ResolveObject()) :
             K>=GroundSlots ? Cast<UStaticMesh>(BrushPaths[K-GroundSlots].ResolveObject()) :
             K<14 ? Cast<UStaticMesh>(Paths[K].ResolveObject()) : S.ArtFor(Original+int(Code(K))-501);
         if (!Mesh || Mesh->IsCompiling() || !Mesh->HasValidRenderData(true) || Mesh->GetNumLODs()!=4 ||
-            Mesh->GetStaticMaterials().Num()!=1 || Mesh->GetMaterial(0)!=S.HerbBase.Get()) return false;
-        for (int L=0;L<4;++L) if (Mesh->GetNumSections(L)!=1 || Mesh->GetNumTriangles(L)<=0) return false;
+            Mesh->GetStaticMaterials().Num()!=1 || Mesh->GetMaterial(0)!=S.HerbBase.Get()) return Reject(TEXT("stock_mesh_contract"));
+        for (int L=0;L<4;++L) if (Mesh->GetNumSections(L)!=1 || Mesh->GetNumTriangles(L)<=0) return Reject(TEXT("stock_lod_contract"));
         if (K>=GroundSlots)
         {
             const auto* Counts=K>=FirEnd ? Arbor::Wetland::Forms[K-FirEnd].Triangles :
@@ -633,18 +639,33 @@ struct FLayer
             if (Valid) Mesh=Tip;
         }
 #endif
+        const auto LanternRole=Verdant::Lantern::ForUnderwood(Code(K));
+        auto* LanternArt=S.Owner->LanternComparison ? (LanternRole==Verdant::Lantern::Kind::Sapling ? Verdant::Lantern::StaticYoung(Mesh->GetBoundingBox().GetSize().Z,uint64(S.Field.Seed)^Code(K)) : Verdant::Lantern::Static(LanternRole,uint64(S.Field.Seed)^Code(K))) : nullptr;
+        if (S.Owner->LanternComparison && LanternRole==Verdant::Lantern::Kind::Twig && !Poses[Slot].IsEmpty())
+        {
+            double MeanLength=0.;
+            for (const auto& Pose:Poses[Slot]) MeanLength+=Mesh->GetBoundingBox().GetSize().X*Pose.GetScale3D().X;
+            LanternArt=Verdant::Lantern::StaticGroundTwig(MeanLength/Poses[Slot].Num(),uint64(S.Field.Seed)^Code(K));
+        }
         const int Stem=Class(K);
         auto* Mat=Stem ? S.Stems[Stem-1].Get() : Rigid.Get();
-        if (!Stem && !Mat)
+        if (LanternArt && !Mat) UE_LOG(LogTemp,Display,TEXT("LANTERN_UNDERWOOD_MATERIAL code=%u stem=%d source=1 stock_available=0"),Code(K),Stem);
+        if (Lantern::MaterialAdmission::NeedsStock(LanternArt!=nullptr) && !Mat)
         {
-            Mat=UMaterialInstanceDynamic::Create(S.HerbBase.Get(),S.Owner.Get());
-            if (!Mat) return false;
-            Mat->SetScalarParameterValue(TEXT("StemClass"),0.f);
-            Mat->SetScalarParameterValue(TEXT("Response"),0.f);
-            Rigid=Mat;
+            // The entire earlier scanned fern palette may have no stock MID
+            // for StemClass 3. A true stock fallback still needs the same
+            // shared herb weather/brush parent as ordinary landscape batches.
+            UMaterialInterface* Parent=S.HerbBase.Get();
+            if (Stem && S.Brush.Active.IsValid()) Parent=S.Brush.Active.Get();
+            Mat=UMaterialInstanceDynamic::Create(Parent,S.Owner.Get());
+            if (!Mat) return Reject(TEXT("stock_material_unavailable"));
+            Mat->SetScalarParameterValue(TEXT("StemClass"),float(Stem));
+            if (Stem) S.Stems[Stem-1]=Mat;
+            else {Mat->SetScalarParameterValue(TEXT("Response"),0.f); Rigid=Mat;}
             S.Weather(true);
         }
-        if (!Mat) return false;
+        if (!Lantern::MaterialAdmission::Accept(LanternArt!=nullptr,LanternArt ? LanternArt->GetMaterial(0)!=nullptr : Mat!=nullptr,
+            LanternArt!=nullptr,Mat!=nullptr)) return Reject(TEXT("resolved_material_unavailable"));
         auto* Group=NewObject<Batch>(S.Owner.Get(),NAME_None,RF_Transient|RF_DuplicateTransient);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (Slot>=BankEnd && Slot<ShadeEnd) Group->ComponentTags.Add(TEXT("NeedleBedReview"));
@@ -657,14 +678,7 @@ struct FLayer
         }
         Group->SetupAttachment(S.Owner->GetRootComponent());
         Group->SetVisibility(false);
-        const auto LanternRole=Verdant::Lantern::ForUnderwood(Code(K));
-        auto* LanternArt=S.Owner->LanternComparison ? (LanternRole==Verdant::Lantern::Kind::Sapling ? Verdant::Lantern::StaticYoung(Mesh->GetBoundingBox().GetSize().Z,uint64(S.Field.Seed)^Code(K)) : Verdant::Lantern::Static(LanternRole,uint64(S.Field.Seed)^Code(K))) : nullptr;
-        if (S.Owner->LanternComparison && LanternRole==Verdant::Lantern::Kind::Twig && !Poses[Slot].IsEmpty())
-        {
-            double MeanLength=0.;
-            for (const auto& Pose:Poses[Slot]) MeanLength+=Mesh->GetBoundingBox().GetSize().X*Pose.GetScale3D().X;
-            LanternArt=Verdant::Lantern::StaticGroundTwig(MeanLength/Poses[Slot].Num(),uint64(S.Field.Seed)^Code(K));
-        }
+        if (LanternArt) Verdant::Lantern::ConfigureStaticRendering(*Group,LanternArt);
         Group->SetStaticMesh(LanternArt ? LanternArt : Mesh);
         if (LanternArt && LanternRole==Verdant::Lantern::Kind::Fern)
             Group->ComponentTags.Add(TEXT("GroundContactRooted"));
@@ -709,7 +723,9 @@ struct FLayer
             PendingSkin[Slot]=S.Owner->LanternYoungBatch(*Group,uint64(S.Field.Seed)^Code(K));
             if (!PendingSkin[Slot].IsValid()) UE_LOG(LogTemp,Warning,TEXT("LANTERN_GAP spruce sapling count=%d"),Poses[Slot].Num());
         }
-        return Group->IsRegistered() && Group->GetInstanceCount()==Poses[Slot].Num();
+        if (!Group->IsRegistered() || Group->GetInstanceCount()!=Poses[Slot].Num()) return Reject(TEXT("registration_count"));
+        return Lantern::MaterialAdmission::Accept(LanternArt!=nullptr,Group->GetMaterial(0)!=nullptr,
+            LanternArt && Group->GetMaterial(0)==LanternArt->GetMaterial(0),Group->GetMaterial(0)==Mat) || Reject(TEXT("bound_material_contract"));
     }
 
     template<class Stand>
