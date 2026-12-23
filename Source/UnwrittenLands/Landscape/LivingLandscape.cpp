@@ -1170,6 +1170,7 @@ struct FWindwardStand
         if (Owner->LanternComparison && K>=Floor && LanternRole!=Verdant::Lantern::Kind::Unsupported) B->ComponentTags.Add(TEXT("LanternRequired"));
         if (LanternArt) Verdant::Lantern::ConfigureStaticRendering(*B,LanternArt);
         B->SetStaticMesh(LanternArt ? LanternArt : Art);
+        if (LanternArt && !Verdant::Lantern::BindStaticSourceMaterials(*B)) return nullptr;
         if (LanternArt) B->ComponentTags.Add(TEXT("LanternArt"));
         if (LanternArt && LanternRole==Verdant::Lantern::Kind::Fern)
             B->ComponentTags.Add(TEXT("GroundContactRooted"));
@@ -1428,7 +1429,7 @@ struct FWindwardStand
             const auto& Form=Vale::Forms[K-Total];
             const bool Scan=B->ComponentHasTag(TEXT("LanternArt"));
             if (!Verdant::Lantern::MaterialAdmission::Accept(Scan,B->GetMaterial(0)!=nullptr,
-                B->GetMaterial(0)==B->GetStaticMesh()->GetMaterial(0),B->GetMaterial(0)==Stems[Form.StemClass-1].Get()))
+                Verdant::Lantern::StaticSourceMaterialsMatch(*B),B->GetMaterial(0)==Stems[Form.StemClass-1].Get()))
             {
                 if (Owner->LanternComparison) UE_LOG(LogTemp,Warning,TEXT("LANTERN_VALE_REJECT code=%u mesh=%s source=%d reason=bound_material_contract"),Form.Code,*B->GetStaticMesh()->GetPathName(),int(Scan));
                 return false;

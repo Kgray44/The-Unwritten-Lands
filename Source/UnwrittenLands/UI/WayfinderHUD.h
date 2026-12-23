@@ -68,6 +68,10 @@ public:
     bool ProbeRadianceCommand(const FString& Command);
     bool ProbeLanternCommand(const FString& Command);
     TOptional<FVector2D> LanternProbePreviousWind;
+    TOptional<FVector> LanternWindSpeciesRoot;
+    double LanternWindSpeciesHeight=0.,LanternWindSpeciesRadius=0.;
+    FString LanternWindSpeciesAsset;
+    TWeakObjectPtr<class ACameraActor> LanternWindSpeciesCamera;
     bool ProbeGliderSettings();
     bool ProbeLivingAirWildwood();
     bool ProbeLivingAirWildwoodReturn();

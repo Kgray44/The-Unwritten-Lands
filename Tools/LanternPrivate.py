@@ -50,6 +50,49 @@ GROUND_SOURCE_CODE_SHA="48cc113ae7ba661ce52d0bf8cb1dd9124d69c64dda9c027a2e85c6a5
 GROUND_RUNTIME_CODE_SHA="783384001735bfad6e2a31b32ac603188d505f8f7fb4c879d86bf9ed29331e08"
 GROUND_DERIVATION="Exact copied private comparison ground shader with native scan microrelief; semantic/physical overrides unchanged"
 REQUIRED |= set(GROUND_REQUIRED)
+ALDER_WIND_ROOT="Content/BlackAlder/RuntimeWind/"
+ALDER_WIND_SOURCE_FUNCTION="/Game/MSPresets/MS_Foliage_Material/MaterialFunctions/Foliage/MF_SimpleWind"
+ALDER_WIND_SOURCE_MASTER="/Game/MSPresets/MS_Foliage_Material/MasterMaterials/MA_Foliage"
+ALDER_WIND_GRAPH_SHA="79fa936c40176ea65e81cc8d64d0b1196d3bbdbadc9dd08d81f52febf896793f"
+ALDER_WIND_MASTER_SHA="b2f3de5a8b230b1ec5dc829242d62aa350785a2e73cb9e503e070d93ded7213f"
+ALDER_WIND_SHADER_SHA="0ba30485f4693fa106d630b66a980db7bf0ccdbed1591fa31660adf5b0606fdb"
+ALDER_WIND_MIS={"/Game/BlackAlder/Materials/SimpleWind/MI_BlackAlder_"+n for n in
+    ("Decoration","Sapling_TwoSided","Tileable","Trunk_01","Trunk_02","TwoSided")}
+ALDER_WIND_PARENT="/Game/BlackAlder/Materials/SimpleWind/MAI_BlackAlder"
+ALDER_WIND_SOURCES=ALDER_WIND_MIS|{ALDER_WIND_PARENT,ALDER_WIND_SOURCE_FUNCTION,ALDER_WIND_SOURCE_MASTER}
+
+def verify_alder_wind(raw,filemap):
+    # Old genuine preview receipts remain admissible before this art option
+    # exists; any partially installed derived package fails closed.
+    present={p for p in filemap if p.startswith(ALDER_WIND_ROOT)}
+    wind=raw.get("runtime_alder_wind")
+    if not present and wind is None:return
+    if (not isinstance(wind,dict) or wind.get("source_graph_sha256")!=ALDER_WIND_GRAPH_SHA
+            or wind.get("shader_sha256")!=ALDER_WIND_SHADER_SHA
+            or wind.get("direction_units") not in ("turns","radians","degrees")
+            or wind.get("source_unchanged") is not True or wind.get("author_parameter_overrides_preserved") is not True
+            or wind.get("native_compile_errors")!=[] or set(wind.get("actual_source_materials",[]))!=ALDER_WIND_MIS
+            or set(wind.get("preserved_distant_impostors",[]))!={"/Game/BlackAlder/Materials/Impostor/MI_Impostor_Forest_0"+str(i) for i in range(1,7)}
+            or not isinstance(wind.get("assets"),list)):
+        raise ValueError("Private Alder native rooted shader proof missing")
+    if {x.get("source") for x in wind["assets"]}!=ALDER_WIND_SOURCES or len(wind["assets"])!=len(ALDER_WIND_SOURCES):
+        raise ValueError("Private Alder exact source ancestry mismatch")
+    expected={ALDER_WIND_ROOT+p.rsplit("/",1)[1]+".uasset" for p in ALDER_WIND_SOURCES}
+    if present!=expected:raise ValueError("Private Alder partial or unexpected derivative set")
+    for item in wind["assets"]:
+        src=item["source"];runtime="/Game/BlackAlder/RuntimeWind/"+src.rsplit("/",1)[1]
+        source=filemap.get("Content/"+src.removeprefix("/Game/")+".uasset")
+        target=filemap.get("Content/"+runtime.removeprefix("/Game/")+".uasset")
+        if (not source or not target or item.get("runtime")!=runtime or item.get("sha256")!=target["sha256"]
+                or item.get("source_sha256")!=source["sha256"] or target.get("source_sha256")!=source["sha256"]
+                or target.get("source_bytes")!=source["bytes"] or target.get("source_package")!=src
+                or target.get("derived") is not True or source["sha256"]==target["sha256"]
+                or type(item.get("dependency_count")) is not int or item["dependency_count"]<1):
+            raise ValueError("Private Alder derived graph/material provenance mismatch")
+        if (src==ALDER_WIND_SOURCE_FUNCTION and source["sha256"]!=ALDER_WIND_GRAPH_SHA
+                or src==ALDER_WIND_SOURCE_MASTER and source["sha256"]!=ALDER_WIND_MASTER_SHA):
+            raise ValueError("Private Alder exact author shader source package mismatch")
+
 FLOOR = 30 * 1024**3
 
 
@@ -194,6 +237,7 @@ def manifest(receipt: Path) -> list[dict]:
                 or row.get("source_sha256")!=source_hash or row.get("source_bytes")!=source_bytes
                 or row["sha256"]==source_hash):
             raise ValueError("Private Lantern exact source ground package provenance mismatch")
+    verify_alder_wind(raw,filemap)
     if raw.get("bytes") != sum(row["bytes"] for row in files):
         raise ValueError("Private Lantern receipt byte count mismatch")
     return files

@@ -14,6 +14,8 @@
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 #include "Engine/World.h"
 #include "Misc/Paths.h"
 #include "Misc/App.h"
@@ -213,8 +215,90 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
     if (WindProbe)
     {
         if (!Island->LanternComparison || !Island->HasAuthority()) return false;
+        if (Command.StartsWith(TEXT("LanternWindSpecies_")))
+        {
+            // Actual registered private source specimen, never an editor
+            // placeholder or test-instantiated replacement. Walking-space
+            // camera witness only; no production world or instance changes.
+            const FString Wanted=Command.RightChop(19);
+            const auto* Capsule=Walker->GetCapsuleComponent();
+            if (Wanted.IsEmpty() || !Capsule) return false;
+            FCollisionQueryParams Query; Query.AddIgnoredActor(Walker);
+            const auto Shape=FCollisionShape::MakeCapsule(Capsule->GetScaledCapsuleRadius(),Capsule->GetScaledCapsuleHalfHeight());
+            struct SpeciesView { FString Asset,Material,Pipeline; FVector Root,Location; double Height=0.,Radius=0.,Score=1.e30; };
+            SpeciesView Chosen;
+            auto Select=[&](const FString& Asset,const FString& Material,const FString& Pipeline,const FBox& Local,const FTransform& Pose)
+            {
+                if (!Local.IsValid || !Pose.IsValid()) return;
+                const FVector Root=Pose.TransformPosition(FVector(0.,0.,Local.Min.Z));
+                const double Height=Local.GetSize().Z*Pose.GetScale3D().Z;
+                double Floor;
+                if (Height<=20. || !Island->FloorAt(Root,Floor) || FMath::Abs(Floor-Root.Z)>70.) return;
+                const double Score=FVector::DistSquared(Root,Walker->GetActorLocation());
+                if (Score>=Chosen.Score) return;
+                for (const FVector& Direction:{FVector(1,0,0),FVector(-1,0,0),FVector(0,1,0),FVector(0,-1,0)})
+                {
+                    FVector Location=Root+Direction*FMath::Max(260.,Height*1.15);
+                    double Ground;
+                    if (!Island->FloorAt(Location,Ground)) continue;
+                    Location.Z=Ground+Capsule->GetScaledCapsuleHalfHeight()+4.;
+                    const auto E=Island->SampleEnvironment(Location);
+                    if (!E.bValid || E.Water.Valid || GetWorld()->OverlapBlockingTestByChannel(Location,FQuat::Identity,ECC_Pawn,Shape,Query)) continue;
+                    Chosen={Asset,Material,Pipeline,Root,Location,Height,FMath::Max(Local.GetSize().X,Local.GetSize().Y)*Pose.GetScale3D().X*.5,Score};break;
+                }
+            };
+            TInlineComponentArray<UHierarchicalInstancedStaticMeshComponent*> StaticGroups(Island);
+            for (auto* Group:StaticGroups)
+            {
+                if (!Group || !Group->IsRegistered() || !Group->IsVisible() || Group->bHiddenInGame || !Group->GetStaticMesh()) continue;
+                const auto* Mesh=Group->GetStaticMesh();
+                if (Mesh->GetName()!=Wanted || !Mesh->GetPathName().StartsWith(TEXT("/Game/BlackAlder/"))) continue;
+                const auto* Material=Group->GetMaterial(0);
+                if (!Material) continue;
+                for (int32 Index=0;Index<Group->GetInstanceCount();++Index)
+                {
+                    FTransform Pose; if (Group->GetInstanceTransform(Index,Pose,true))
+                        Select(Mesh->GetPathName(),Material->GetPathName(),TEXT("actual_static_material"),Mesh->GetBoundingBox(),Pose);
+                }
+            }
+            TInlineComponentArray<UInstancedSkinnedMeshComponent*> SkinnedGroups(Island);
+            for (auto* Group:SkinnedGroups)
+            {
+                if (!Group || !Group->IsRegistered() || !Group->IsVisible() || Group->bHiddenInGame) continue;
+                const auto* Mesh=Group->GetSkinnedAsset(); const auto* Provider=Group->GetTransformProvider();
+                if (!Mesh || Mesh->GetName()!=Wanted || !Mesh->GetPathName().StartsWith(TEXT("/Game/Megaplant_Library/")) ||
+                    !Provider || Provider->GetClass()->GetPathName()!=TEXT("/Script/DynamicWind.DynamicWindData") || !Provider->IsGpuOnly()) continue;
+                const auto* Material=Group->GetMaterial(0);
+                if (!Material) continue;
+                for (int32 Index=0;Index<Group->GetInstanceCount();++Index)
+                {
+                    FTransform Pose; if (Group->GetInstanceTransform(Group->GetInstanceId(Index),Pose,true))
+                        Select(Mesh->GetPathName(),Material->GetPathName(),TEXT("actual_gpu_dynamic_wind"),Mesh->GetBounds().GetBox(),Pose);
+                }
+            }
+            if (Chosen.Asset.IsEmpty()) return false;
+            const FRotator View=(Chosen.Root+FVector(0.,0.,Chosen.Height*.46)-Chosen.Location).Rotation();
+            if (!Walker->TeleportTo(Chosen.Location,FRotator(0.,View.Yaw,0.))) return false;
+            Walker->GetCharacterMovement()->StopMovementImmediately(); PC->SetControlRotation(View);
+            UE_LOG(LogTemp,Display,TEXT("LANTERN_WIND_SPECIES asset=%s material=%s pipeline=%s root=%.3f,%.3f,%.3f height_cm=%.3f camera=%.3f,%.3f,%.3f rotation=%.3f,%.3f"),
+                *Chosen.Asset,*Chosen.Material,*Chosen.Pipeline,Chosen.Root.X,Chosen.Root.Y,Chosen.Root.Z,Chosen.Height,Chosen.Location.X,Chosen.Location.Y,Chosen.Location.Z,View.Pitch,View.Yaw);
+            LanternWindSpeciesRoot=Chosen.Root; LanternWindSpeciesHeight=Chosen.Height;
+            LanternWindSpeciesRadius=Chosen.Radius; LanternWindSpeciesAsset=Chosen.Asset;
+            // Exact fixed native camera, not idle pawn/boom motion. It views
+            // the real procedurally placed source specimen and is transient.
+            FActorSpawnParameters Params; Params.ObjectFlags=RF_Transient;
+            auto* Fixed=GetWorld()->SpawnActor<ACameraActor>(ACameraActor::StaticClass(),Chosen.Location,View,Params);
+            if (!Fixed || !Fixed->GetCameraComponent()) return false;
+            const FVector Eye=Chosen.Location+FVector(0.,0.,45.);
+            const FRotator FixedAim=(Chosen.Root+FVector(0.,0.,Chosen.Height*.46)-Eye).Rotation();
+            Fixed->SetActorLocationAndRotation(Eye,FixedAim); Fixed->GetCameraComponent()->SetFieldOfView(90.f);
+            LanternWindSpeciesCamera=Fixed; PC->SetViewTarget(Fixed);
+
+            return true;
+        }
         if (Command==TEXT("LanternWindTree"))
         {
+            LanternWindSpeciesRoot.Reset();
             int32 Known=0,Skinned=0;
             for (unsigned I=0;I<Stand->Count();++I)
             {
@@ -284,13 +368,33 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
         if (Command==TEXT("LanternWindBreezeSet")) { Island->ApplyLocalWindEdit([&]{Island->WindVelocity=FVector2D(6.,2.);}); return true; }
         if (Command==TEXT("LanternWindRestore"))
         {
-            Island->ApplyLocalWindEdit([&]{Island->WindVelocity=LanternProbePreviousWind.GetValue();}); LanternProbePreviousWind.Reset(); return true;
+            Island->ApplyLocalWindEdit([&]{Island->WindVelocity=LanternProbePreviousWind.GetValue();}); LanternProbePreviousWind.Reset();
+            if (auto* Fixed=LanternWindSpeciesCamera.Get())
+            {
+                PC->SetViewTarget(Walker); Fixed->Destroy(); LanternWindSpeciesCamera.Reset(); LanternWindSpeciesRoot.Reset();
+            }
+            return true;
         }
         const bool Calm=Command==TEXT("LanternWindCalmRead");
         if (!Calm && Command!=TEXT("LanternWindBreezeRead")) return false;
         const double Speed=Island->WindAt(GetWorld()->GetTimeSeconds()).Size(), Amp=Verdant::Lantern::DynamicWindAmplitude(GetWorld());
         const FVector P=Walker->GetActorLocation(); const FRotator R=PC->GetControlRotation();
         UE_LOG(LogTemp,Display,TEXT("LANTERN_WIND state=%s speed=%.5f amplitude=%.5f camera=%.3f,%.3f,%.3f,%.3f,%.3f"),Calm?TEXT("calm"):TEXT("breeze"),Speed,Amp,P.X,P.Y,P.Z,R.Pitch,R.Yaw);
+        if (LanternWindSpeciesRoot.IsSet())
+        {
+            const auto* Camera=PC->PlayerCameraManager;
+            if (!Camera || LanternWindSpeciesHeight<=20. || LanternWindSpeciesRadius<=1.) return false;
+            const FVector Root=LanternWindSpeciesRoot.GetValue(), Top=Root+FVector(0.,0.,LanternWindSpeciesHeight);
+            const FVector Side=FRotationMatrix(Camera->GetCameraRotation()).GetUnitAxis(EAxis::Y)*LanternWindSpeciesRadius*.75;
+            const FVector Crown=Root+FVector(0.,0.,LanternWindSpeciesHeight*.72);
+            FVector2D A,B,L,Right;
+            if (!PC->ProjectWorldLocationToScreen(Root,A) || !PC->ProjectWorldLocationToScreen(Top,B) ||
+                !PC->ProjectWorldLocationToScreen(Crown-Side,L) || !PC->ProjectWorldLocationToScreen(Crown+Side,Right)) return false;
+            int32 Width=0,Height=0; PC->GetViewportSize(Width,Height);
+            const FVector Actual=Camera->GetCameraLocation(); const FRotator Aim=Camera->GetCameraRotation();
+            UE_LOG(LogTemp,Display,TEXT("LANTERN_WIND_PROJECT asset=%s state=%s root=%.2f,%.2f top=%.2f,%.2f left=%.2f,%.2f right=%.2f,%.2f viewport=%d,%d camera=%.3f,%.3f,%.3f,%.3f,%.3f fov=%.3f"),
+                *LanternWindSpeciesAsset,Calm?TEXT("calm"):TEXT("breeze"),A.X,A.Y,B.X,B.Y,L.X,L.Y,Right.X,Right.Y,Width,Height,Actual.X,Actual.Y,Actual.Z,Aim.Pitch,Aim.Yaw,Camera->GetFOVAngle());
+        }
         return Amp>=0. && (Calm?Speed<.01:Speed>1.);
     }
     const FString Name=Command.RightChop(11);

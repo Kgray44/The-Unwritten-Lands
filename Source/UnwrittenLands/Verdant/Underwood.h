@@ -674,6 +674,7 @@ struct FLayer
         Group->SetVisibility(false);
         if (LanternArt) Verdant::Lantern::ConfigureStaticRendering(*Group,LanternArt);
         Group->SetStaticMesh(LanternArt ? LanternArt : Mesh);
+        if (LanternArt && !Verdant::Lantern::BindStaticSourceMaterials(*Group)) return Reject(TEXT("source_material_mapping"));
         if (LanternArt && LanternRole==Verdant::Lantern::Kind::Fern)
             Group->ComponentTags.Add(TEXT("GroundContactRooted"));
         if (!LanternArt) Group->SetMaterial(0,Mat);
@@ -713,7 +714,7 @@ struct FLayer
         }
         if (!Group->IsRegistered() || Group->GetInstanceCount()!=Poses[Slot].Num()) return Reject(TEXT("registration_count"));
         return Lantern::MaterialAdmission::Accept(LanternArt!=nullptr,Group->GetMaterial(0)!=nullptr,
-            LanternArt && Group->GetMaterial(0)==LanternArt->GetMaterial(0),Group->GetMaterial(0)==Mat) || Reject(TEXT("bound_material_contract"));
+            LanternArt && Verdant::Lantern::StaticSourceMaterialsMatch(*Group),Group->GetMaterial(0)==Mat) || Reject(TEXT("bound_material_contract"));
     }
 
     template<class Stand>
