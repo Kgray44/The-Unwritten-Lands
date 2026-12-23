@@ -58,7 +58,8 @@ public:
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 private:
     bool Ready() const;
-    bool ClearWing(const Kestrel::Attitude* Proposed=nullptr) const;
+    bool ClearWing(const Kestrel::Attitude* Proposed=nullptr,double TargetOpen=1.,double TravelSeconds=0.) const;
+    UFUNCTION() void OnGliderLanded(const FHitResult& Hit);
     void Fold(float Dt=0.f);
     void ShowWing(float Dt=0.f);
     bool AcquirePilotOrientation();
@@ -86,5 +87,6 @@ private:
     bool PriorOrient=false,PriorDesired=false,PriorYaw=false,PriorPitch=false,PriorRoll=false;
     FTransform PriorPilotMesh=FTransform::Identity;
     float PriorAirControl=0.f,PriorFallingFriction=0.f,PriorFallingBrake=0.f,PriorBrakingFactor=0.f;
+    int32 PriorSimulationIterations=0;
     uint64 Frame=0,Sequence=0;
 };

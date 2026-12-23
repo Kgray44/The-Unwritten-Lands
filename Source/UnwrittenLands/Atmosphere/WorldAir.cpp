@@ -1,0 +1,58 @@
+#include "../Horizon.h"
+#include "LivingField.h"
+#include "../Verdant/Biosphere/Woodland.h"
+#include "Engine/World.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
+#include <bit>
+
+namespace {
+std::uint64_t Tag(const FGuid& g){return Atmosphere::Mix((std::uint64_t(g.A)<<32)|g.B)^Atmosphere::Mix((std::uint64_t(g.C)<<32)|g.D);}
+std::uint64_t Stamp(double a){return Atmosphere::Mix(std::bit_cast<std::uint64_t>(a));}
+Kestrel::Vec Metres(const FVector& v){return {v.X*.01,v.Y*.01,v.Z*.01};}
+Kestrel::Vec Velocity(const FVector& v){return {v.X,v.Y,v.Z};}
+}
+Atmosphere::Result AIsland::SampleAtmosphere(FVector WorldPosition) const
+{
+    return SampleAtmosphere(WorldPosition,SampleEnvironment(WorldPosition));
+}
+Atmosphere::Result AIsland::SampleAtmosphere(FVector WorldPosition,const FIslandSample& Coherent) const
+{
+    TRACE_CPUPROFILER_EVENT_SCOPE(LivingAir_Sample);
+    if(!Ready||!WorldId.IsValid()||!Coherent.bValid||WorldPosition.ContainsNaN()||!GetWorld())return {};
+    const auto Pose=GetActorTransform();
+    const auto Local=Metres(Pose.InverseTransformPosition(WorldPosition));
+    const auto Mean=Pose.InverseTransformVectorNoScale(FVector(Coherent.Wind,0.));
+    const auto Prevailing=Pose.InverseTransformVectorNoScale(FVector(WindVelocity,0.));
+    // Weather transitions and the accepted world identity are observed, never
+    // rewritten here. Snapshot revision stays stable during a ramp.
+    Atmosphere::Query q;
+    std::uint64_t Weather=1;
+    for(double V:{Climate.Epoch,Climate.WindEpoch,Climate.RainEpoch,WindFront.X,WindVelocity.X,WindVelocity.Y})Weather=Atmosphere::Mix(Weather^Stamp(V));
+    q.Id={Tag(WorldId)|1ull,Atmosphere::Mix(std::uint64_t(Digest)^(std::uint64_t(AuthoredRevision)<<32))|1ull,Weather|1ull};
+    q.Seed=Atmosphere::Mix(std::uint32_t(Recipe.Seed));q.Seconds=Coherent.ServerSeconds;q.Position=Local;
+    q.Horizontal={Mean.X,Mean.Y,0.};q.Prevailing={Prevailing.X,Prevailing.Y,0.};
+    q.Gust=FMath::Clamp(double(Coherent.Gust),0.,1.);
+    if(const auto* Valley=ReadyValley()){
+        if(const auto Site=Valley->At(Local.x,Local.y)){
+            // Existing modeled ecological temperature (not a weather sensor).
+            q.TemperatureKnown=true;q.TemperatureC=Site->TemperatureC-.0065*FMath::Max(0.,Local.z-Site->ElevationM);
+        }
+        if(const auto* Canopy=ReadyCanopy())if(const auto Floor=Canopy->At(*Valley,Local.x,Local.y)){
+            q.CanopyKnown=true;q.CanopyShade=FMath::Clamp(Floor->Shade,0.,1.);
+            q.CanopyHeightM=18.; // documented coarse vertical shelter, not rendered tree count
+        }
+    }
+    // CloudCover is an authored signed material parameter, not a measured
+    // fraction. Use a bounded heating proxy and retain absent P/RH flags.
+    const double Cloud=FMath::Clamp((double(Coherent.Climate.CloudCover)+1.)*.5,0.,1.);
+    q.Heat=Atmosphere::HeatFactor(Coherent.Climate.Elevation,Cloud,
+        FMath::Clamp(double(Coherent.Wetness),0.,1.),FMath::Clamp(double(Coherent.Rain),0.,1.),q.CanopyShade);
+    const auto Height=[&](double X,double Y)->std::optional<double>{
+        double H=0.;const FVector At=Pose.TransformPosition(FVector(X*100.,Y*100.,0.));
+        if(!SampleGround(At,H,Coherent.ServerSeconds,nullptr)||!FMath::IsFinite(H))return {};
+        return H*.01;
+    };
+    auto Out=Atmosphere::Sample(q,Height);
+    if(Out.Valid){Out.Wind=Velocity(Pose.TransformVectorNoScale(FVector(Out.Wind.x,Out.Wind.y,Out.Wind.z)));Out.Position=Metres(WorldPosition);}
+    return Out;
+}
