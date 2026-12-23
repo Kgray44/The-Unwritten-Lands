@@ -189,6 +189,16 @@ def inspect(control,twin):
     assert fp==rp and fc==rc,'Non-deterministic decorative fern patch placement'
     assert 'LANTERN_FERN_PATCH' not in c
     evidence['fern_patch_art']={'variants':dict(fp),'observed_total':sum(fp.values()),'regions':len({(x,y) for _,x,y in fc})}
+    def pebble_patches(log):
+        counts=Counter();cells=Counter()
+        for path,n in re.findall(r'LANTERN_PEBBLE_PATCH mesh=(\S+) count=(\d+)',log):counts[path]+=int(n)
+        for path,x,y,n in re.findall(r'LANTERN_REGION role=rock_pebble_patch asset=(\S+) cell=(-?\d+),(-?\d+) count=(\d+)',log):cells[(path,int(x),int(y))]+=int(n)
+        assert sum(counts.values())>=100 and len({(x,y) for _,x,y in cells})>=12,(counts,cells)
+        assert counts==Counter({path:sum(n for (p,_,_),n in cells.items() if p==path) for path in counts})
+        return counts,cells
+    pp,pc=pebble_patches(tv);rp,rc=pebble_patches(rv)
+    assert pp==rp and pc==rc and 'LANTERN_PEBBLE_PATCH' not in c
+    evidence['pebble_patch_art']={'variants':dict(pp),'observed_total':sum(pp.values()),'regions':len({(x,y) for _,x,y in pc})}
     def meadow(log,actual=False):
         tiles={}
         if actual:
