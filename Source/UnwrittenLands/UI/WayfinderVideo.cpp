@@ -537,7 +537,7 @@ bool AWayfinderHUD::ProbeRadianceCommand(const FString& Command)
         const bool LiveOn=Phase==TEXT("LiveOn") && S.Master && S.GI && S.Reflections && S.Sun && S.Mist;
         const bool ColdOff=Phase==TEXT("ColdOff") && !Q.Hardware && !S.Master && !S.GI && !S.Reflections;
         if (!(On || LiveOff || LiveOn || ColdOff)) return false;
-        const auto* Camera=Session->PC->PlayerCameraManager;
+        const auto* Camera=Session->PC->PlayerCameraManager.Get();
         const FVector P=Camera->GetCameraLocation();
         const FRotator R=Camera->GetCameraRotation();
         const auto* Exposure=IConsoleManager::Get().FindConsoleVariable(TEXT("r.EyeAdaptationQuality"));
