@@ -14,6 +14,14 @@ int main(){
     auto reversed=q;reversed.Horizontal={0,-6,0};Check(Sample(reversed,hill).RidgeMs< -.5,"leeward sink");
     Check(Sample(reversed,hill).TerrainExposure<1.&&ridge.TerrainExposure==1.,"directional physical lee shelter");
     auto calm=q;calm.Horizontal={};Check(Sample(calm,hill).Wind.Length()==0,"calm is calm at night");
+    const auto channel=[](double x,double)->std::optional<double>{return 10.+.028*x*x;};
+    auto low=q;low.Position={0,0,13};const auto confined=Sample(low,channel);
+    Check(confined.Valid&&confined.ChannelFactor>1.04&&confined.ChannelFactor<=1.1&&confined.Wind.y>6.,"broad opposing shoulders accelerate aligned valley flow modestly");
+    low.Position.z=100;Check(Sample(low,channel).ChannelFactor<1.002,"channel acceleration fades aloft");
+    low.Position.z=13;low.Horizontal={6,0,0};Check(Sample(low,channel).ChannelFactor==1.,"cross-valley wind is not channeled");
+    low.Horizontal={};Check(Sample(low,channel).Wind.Length()==0.,"no calm-wind creation from constriction");
+    Check(ridge.ChannelFactor==1.,"ordinary single slope not artificially accelerated");
+
     auto forest=q;forest.CanopyKnown=true;forest.CanopyShade=1;forest.CanopyHeightM=18;forest.Position.z=11;
     const auto sheltered=Sample(forest,hill);Check(sheltered.Valid&&sheltered.Exposure<.35&&sheltered.Wind.y<2.2,"floor shelter");
     forest.Position.z=70;Check(Sample(forest,hill).Exposure>.99,"above canopy exposure");
