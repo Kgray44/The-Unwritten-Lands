@@ -839,6 +839,7 @@ public:
     void ServerSprint(bool bSprint);
     UFUNCTION(Client,Reliable)
     void ClientReturnToShore(bool Nearby);
+    uint32 ShoreRecoverySerial=0;
     UFUNCTION(BlueprintCallable, Category="Camera")
     void ToggleView();
     UFUNCTION(BlueprintCallable, Category="Camera")
