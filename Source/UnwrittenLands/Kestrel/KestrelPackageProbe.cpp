@@ -202,6 +202,7 @@ struct FPracticeFlightProbe
     }
     TArray<Kestrel::LaunchCandidate> NaturalSites;
     int NaturalIndex=-1,NaturalTrials=0;
+    uint32 NaturalRecoverySerial=0;
     FVector NaturalStart{},NaturalJump{},NaturalDeparture{};
     double NaturalTime=0.,NaturalLoaded=0.,NaturalLast=0.;
     bool SetupNatural(ACharacter* C,AIsland* Island){
@@ -263,6 +264,7 @@ struct FPracticeFlightProbe
             NaturalJump=JumpPosition;M->StopMovementImmediately();PC->SetControlRotation(CourseHeading.Rotation());
             if(!C->SetActorLocationAndRotation(NaturalStart,CourseHeading.Rotation(),false,nullptr,ETeleportType::TeleportPhysics))continue;
             M->SetMovementMode(MOVE_Walking);
+            NaturalRecoverySerial=PC->ShoreRecoverySerial;
             ++NaturalTrials;NaturalTime=C->GetWorld()->GetTimeSeconds();Stage=40;
             UE_LOG(LogTemp,Display,TEXT("KESTREL_NATURAL candidate=%d start_local_m=(%.1f,%.1f,%.1f) yaw=%.1f drop10=%.2f drop25=%.2f"),NaturalIndex,R.Start.x,R.Start.y,R.Start.z,CourseHeading.Rotation().Yaw,R.Drop10,R.Drop25);
             return true;
@@ -276,6 +278,7 @@ struct FPracticeFlightProbe
     FString NaturalShot()const{return FPaths::ProjectSavedDir()/FString::Printf(TEXT("KestrelNaturalTerrain-%02d.png"),NaturalIndex);}
     bool TickNatural(ACharacter* C){
         auto* M=C->GetCharacterMovement();const auto T=C->GetWorld()->GetTimeSeconds();
+        if(PC->ShoreRecoverySerial!=NaturalRecoverySerial)return RetryNatural(C,TEXT("shore recovery interrupted natural flight"));
         if(Stage==40){
             if(T-NaturalTime<.75)return true;
             if(!M->IsMovingOnGround()||!M->CurrentFloor.IsWalkableFloor()||M->CurrentFloor.HitResult.GetActor()!=CourseIsland.Get())return RetryNatural(C,TEXT("not actual walkable island ground"));

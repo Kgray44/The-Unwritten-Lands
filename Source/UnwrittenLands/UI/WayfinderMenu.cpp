@@ -141,6 +141,7 @@ void SWayfinderMenu::Show(EFieldPage Next, int32 Preferred)
     ++Generation;
     FieldBreak=FieldFooter=INDEX_NONE;
     GameplayTileStart=GameplayTileEnd=INDEX_NONE;
+    GameplayOpening=Next!=Page&&(Next==EFieldPage::FieldInventory||Next==EFieldPage::FieldCrafting);
     // Remember the parent before rebuilding the rows. A validation error
     // refreshes Write in place and must not replace the original return path.
     if (Next == EFieldPage::Write && Page != EFieldPage::Write)

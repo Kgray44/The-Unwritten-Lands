@@ -10,6 +10,9 @@
 #include "WayfinderLens.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Rendering/DrawElements.h"
+#include "Layout/Clipping.h"
+#include "Misc/Paths.h"
+#include "HAL/FileManager.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SSlider.h"
@@ -169,18 +172,84 @@ const FWayfinderOptions& SWayfinderMenu::ReadingOptions() const
 }
 
 namespace {
+// Paper reveal uses real clipping rather than shrinking or blurring the UI.
+class SFieldUnroll final : public SCompoundWidget
+{
+public:
+    SLATE_BEGIN_ARGS(SFieldUnroll){} SLATE_DEFAULT_SLOT(FArguments,Content) SLATE_END_ARGS()
+    void Construct(const FArguments& Args,bool Animate,bool InFromRight){
+        FromRight=InFromRight;Start=FPlatformTime::Seconds();Opening=Animate;
+        ChildSlot[Args._Content.Widget];
+        if(Opening)RegisterActiveTimer(0.f,FWidgetActiveTimerDelegate::CreateSP(this,&SFieldUnroll::Advance));
+    }
+    EActiveTimerReturnType Advance(double,float){
+        Invalidate(EInvalidateWidgetReason::Paint);
+        if(FPlatformTime::Seconds()-Start>=.75){Opening=false;return EActiveTimerReturnType::Stop;}
+        return EActiveTimerReturnType::Continue;
+    }
+    int32 OnPaint(const FPaintArgs& A,const FGeometry& G,const FSlateRect& Cull,FSlateWindowElementList& Out,int32 Layer,const FWidgetStyle& Style,bool Enabled)const override{
+        if(!Opening)return SCompoundWidget::OnPaint(A,G,Cull,Out,Layer,Style,Enabled);
+        const float T=FMath::Clamp(float((FPlatformTime::Seconds()-Start)/.75),0.f,1.f);
+        const float F=1.f-FMath::Pow(1.f-T,3.f);
+        const FVector2D Size=G.GetLocalSize();
+        const float Edge=FromRight?float(Size.X)*(1.f-F):float(Size.X)*F;
+        const FVector2D Min=G.LocalToAbsolute(FVector2D(FromRight?Edge:0,0));
+        const FVector2D Max=G.LocalToAbsolute(FVector2D(FromRight?Size.X:Edge,Size.Y));
+        Out.PushClip(FSlateClippingZone(FSlateRect(Min.X,Min.Y,Max.X,Max.Y)));
+        const int32 Top=SCompoundWidget::OnPaint(A,G,Cull,Out,Layer,Style,Enabled);
+        // Rolled leading edge: a shaded cylindrical paper curl which narrows
+        // as the sheet settles; it travels with the actual revealing edge.
+        const float W=FMath::Min(float(Size.X)*F,28.f*(1.f-T));
+        const float X=FromRight?Edge:Edge-W;
+        if(W>1.f){
+            TArray<FSlateGradientStop> Stops;
+            Stops.Emplace(FVector2f(0,0),FLinearColor(.23f,.105f,.035f,.82f));
+            Stops.Emplace(FVector2f(W*.42f,0),FLinearColor(.96f,.78f,.48f,.95f));
+            Stops.Emplace(FVector2f(W,0),FLinearColor(.42f,.23f,.085f,.72f));
+            FSlateDrawElement::MakeGradient(Out,Top+1,G.ToPaintGeometry(FVector2f(W,float(Size.Y)),FSlateLayoutTransform(FVector2f(X,0))),MoveTemp(Stops),Orient_Vertical);
+        }
+        Out.PopClip();return Top+1;
+    }
+private: double Start=0.;bool Opening=false,FromRight=false;
+};
+
+FSlateFontInfo MaterialFont(FName Face,int32 Points,int32 Tracking,bool Contrast){
+    if(Contrast)return Wayfinder::Type(Face,Points,Tracking);
+    const FString Path=FPaths::ProjectContentDir()/TEXT("WayfinderFonts")/(Tracking>50?TEXT("Caveat.ttf"):TEXT("IMFellEnglish.ttf"));
+    if(!IFileManager::Get().FileExists(*Path))return Wayfinder::Type(Face,Points,Tracking);
+    FSlateFontInfo Font(Path,Points);Font.LetterSpacing=Tracking>50?0:Tracking;return Font;
+}
+
 class SFieldMaterialIcon final : public SLeafWidget
 {
 public:
     SLATE_BEGIN_ARGS(SFieldMaterialIcon){} SLATE_END_ARGS()
-    void Construct(const FArguments&,int32 InKind,FLinearColor InInk){Kind=InKind;Ink=InInk;}
+    void Construct(const FArguments&,int32 InKind,FLinearColor InInk,bool Animate=false){
+        Kind=InKind;Ink=InInk;Drawing=Animate;Started=FPlatformTime::Seconds();
+        if(Drawing)RegisterActiveTimer(0.f,FWidgetActiveTimerDelegate::CreateSP(this,&SFieldMaterialIcon::Advance));
+    }
+    EActiveTimerReturnType Advance(double,float){
+        Invalidate(EInvalidateWidgetReason::Paint);
+        if(FPlatformTime::Seconds()-Started>=1.22){Drawing=false;return EActiveTimerReturnType::Stop;}
+        return EActiveTimerReturnType::Continue;
+    }
     FVector2D ComputeDesiredSize(float) const override{return FVector2D(74,55);}
     int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,int32 Layer,const FWidgetStyle& Style,bool) const override
     {
         const FVector2f Scale=FVector2f(G.GetLocalSize())/FVector2f(74,55);
-        const auto Line=[&](std::initializer_list<FVector2f> P,float Width=1.7f,float A=1.f){
-            TArray<FVector2f> Points;for(auto V:P)Points.Add(V*Scale);auto Tone=Ink*Style.GetColorAndOpacityTint();Tone.A*=A;
+        int32 Stroke=0;
+        const float Progress=Drawing?FMath::Clamp(float((FPlatformTime::Seconds()-Started-.16)/1.06),0.f,1.f):1.f;
+        const int32 Total=Kind==0?15:Kind==1?31:30;
+        const auto Draw=[&](TArray<FVector2f> Points,float Width,float A){
+            const float Fraction=Progress>=1.f?1.f:FMath::Clamp(Progress*Total-Stroke++,0.f,1.f);
+            if(Fraction<=0||Points.Num()<2)return;
+            const float Reach=Fraction*(Points.Num()-1);const int32 End=FMath::Min(Points.Num()-1,FMath::FloorToInt(Reach));
+            if(End<Points.Num()-1){const auto Tip=FMath::Lerp(Points[End],Points[End+1],Reach-End);Points.SetNum(End+1);Points.Add(Tip);}
+            auto Tone=Ink*Style.GetColorAndOpacityTint();Tone.A*=A;
             FSlateDrawElement::MakeLines(Out,Layer,G.ToPaintGeometry(),MoveTemp(Points),ESlateDrawEffect::None,Tone,true,Width);
+        };
+        const auto Line=[&](std::initializer_list<FVector2f> P,float Width=1.7f,float A=1.f){
+            TArray<FVector2f> Points;for(auto V:P)Points.Add(V*Scale);Draw(MoveTemp(Points),Width,A);
         };
         if(Kind==0){
             Line({{12,46},{29,34},{43,19},{59,9}},3);
@@ -196,7 +265,7 @@ public:
             Line({{33,12},{39,17},{33,22},{39,27},{33,32},{39,37}},1,.85f);
         }else{
             TArray<FVector2f> Ring;for(int I=0;I<=32;++I){float A=2.f*PI*I/32.f;Ring.Add(FVector2f(37+26*FMath::Cos(A),14+8*FMath::Sin(A))*Scale);}
-            FSlateDrawElement::MakeLines(Out,Layer,G.ToPaintGeometry(),MoveTemp(Ring),ESlateDrawEffect::None,Ink,true,2);
+            Draw(MoveTemp(Ring),2,1.f);
             Line({{11,14},{17,43},{25,48},{49,48},{57,43},{63,14}},2);
             for(int I=0;I<5;++I){float Y=22.f+I*5.f;Line({{13.f+I,Y},{61.f-I,Y}},1,.75f);}
             for(int I=0;I<5;++I){float X=19.f+I*9.f;Line({{X,20},{X+2,47}},1,.75f);}
@@ -205,7 +274,7 @@ public:
         }
         return Layer;
     }
-private:int32 Kind=0;FLinearColor Ink;
+private:int32 Kind=0;FLinearColor Ink;double Started=0.;bool Drawing=false;
 };
 }
 
@@ -264,6 +333,7 @@ void SWayfinderMenu::ComposeGameplayMaterials()
     const auto* HUD=Session->HUD.Get();if(!HUD)return;
     const auto& Options=ReadingOptions();
     const bool Contrast=Options.HighContrast;
+    const bool Animate=GameplayOpening&&!Options.ReducedMotion;
     const auto Tone=[](int R,int G,int B){return FLinearColor::FromSRGBColor(FColor(R,G,B));};
     const FLinearColor Ink=Contrast?FLinearColor::White:Tone(55,37,23);
     const FLinearColor Accent=Contrast?Tone(255,220,119):Tone(119,63,29);
@@ -278,7 +348,7 @@ void SWayfinderMenu::ComposeGameplayMaterials()
     Highlights.Reset();Markers.Reset();Names.Reset();
     Highlights.SetNum(Rows.Num());Markers.SetNum(Rows.Num());Names.SetNum(Rows.Num());
     const auto Text=[&](const FString& S,int32 Size,FLinearColor Color,FName Face=FName("Regular"),int32 Tracking=0){
-        return SNew(STextBlock).Text(FText::FromString(S)).Font(Type(Face,FMath::RoundToInt(Size*Zoom),Tracking)).ColorAndOpacity(Color).AutoWrapText(true);
+        return SNew(STextBlock).Text(FText::FromString(S)).Font(MaterialFont(Face,FMath::RoundToInt(Size*Zoom),Tracking,Contrast)).ColorAndOpacity(Color).AutoWrapText(true);
     };
     const auto Hairline=[&](){return SNew(SBox).HeightOverride(1)[SNew(SBorder).BorderImage(White).BorderBackgroundColor(Rule).Padding(0)];};
     const auto Action=[&](int32 I,bool Tile,bool Primary=false)->TSharedRef<SWidget>{
@@ -290,10 +360,10 @@ void SWayfinderMenu::ComposeGameplayMaterials()
         const auto Fill=Contrast?FLinearColor::Black:Selected?Tone(217,186,125):Primary&&Ready?Tone(225,190,126):Tone(244,224,181).CopyWithNewOpacity(Tile?.55f:.14f);
         auto Body=SNew(SVerticalBox);
         if(Tile){
-            Body->AddSlot().AutoHeight().HAlign(HAlign_Center).Padding(0,1,0,0)[SNew(SBox).HeightOverride(Craft&&Kind==2?128:72).WidthOverride(Craft&&Kind==2?168:100)[SNew(SFieldMaterialIcon,Kind,Ink)]];
+            Body->AddSlot().AutoHeight().HAlign(HAlign_Center).Padding(0,1,0,0)[SNew(SBox).HeightOverride(Craft&&Kind==2?128:72).WidthOverride(Craft&&Kind==2?168:100)[SNew(SFieldMaterialIcon,Kind,Ink,Animate)]];
         }
         auto TitleLine=SNew(SHorizontalBox)
-            +SHorizontalBox::Slot().FillWidth(1)[SAssignNew(Names[I],STextBlock).Text(FText::FromString(R.Label)).Font(Type("Bold",FMath::RoundToInt((Tile?14:15)*Zoom))).ColorAndOpacity(Color).AutoWrapText(true)]
+            +SHorizontalBox::Slot().FillWidth(1)[SAssignNew(Names[I],STextBlock).Text(FText::FromString(R.Label)).Font(MaterialFont("Bold",FMath::RoundToInt((Tile?16:17)*Zoom),0,Contrast)).ColorAndOpacity(Color).AutoWrapText(true)]
             +SHorizontalBox::Slot().AutoWidth().Padding(4,0)[SAssignNew(Markers[I],STextBlock).Font(Type("Bold",11)).ColorAndOpacity(Accent)];
         Body->AddSlot().AutoHeight().Padding(0,3)[TitleLine];
         if(!R.Value.IsEmpty())Body->AddSlot().AutoHeight()[Text(R.Value,11,Muted)];
@@ -327,17 +397,17 @@ void SWayfinderMenu::ComposeGameplayMaterials()
             // recipe beside the actual material slots and keep world visible.
             const auto& R=Rows[Output];
             Leaf->AddSlot().AutoHeight().Padding(0,4)[SNew(SHorizontalBox)
-              +SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(137).HeightOverride(92)[SNew(SFieldMaterialIcon,2,Ink)]]
+              +SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(137).HeightOverride(92)[SNew(SFieldMaterialIcon,2,Ink,Animate)]]
               +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).Padding(14,0)
                [SAssignNew(Highlights[Output],SBorder).BorderImage(White).BorderBackgroundColor(FLinearColor::Transparent).Padding(0)
-                 [SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight()[SAssignNew(Names[Output],STextBlock).Font(Type("Bold",17)).ColorAndOpacity(Ink).Text(FText::FromString(TEXT("One woven basket")))]
+                 [SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight()[SAssignNew(Names[Output],STextBlock).Font(MaterialFont("Bold",20,0,Contrast)).ColorAndOpacity(Ink).Text(FText::FromString(TEXT("One woven basket")))]
                   +SVerticalBox::Slot().AutoHeight()[SAssignNew(Markers[Output],STextBlock).ColorAndOpacity(Accent)]
                   +SVerticalBox::Slot().AutoHeight()[Text(R.Value,13,Muted)]
                   +SVerticalBox::Slot().AutoHeight()[Text(TEXT("Exact material origins retained"),12,Muted)]]]];
         }
         for(int32 I=GameplayTileEnd;I<Rows.Num();++I)if(I!=Exit)
             Leaf->AddSlot().AutoHeight().Padding(0,3)[Action(I,false,Rows[I].Label.StartsWith(TEXT("Weave ")))];
-        Leaf->AddSlot().AutoHeight().Padding(0,4)[SAssignNew(Description,STextBlock).Text(FText::FromString(Detail)).Font(Type("Regular",11)).ColorAndOpacity(Muted).AutoWrapText(true)];
+        Leaf->AddSlot().AutoHeight().Padding(0,4)[SAssignNew(Description,STextBlock).Text(FText::FromString(Detail)).Font(MaterialFont("Regular",13,0,Contrast)).ColorAndOpacity(Muted).AutoWrapText(true)];
         if(Exit!=INDEX_NONE)Leaf->AddSlot().AutoHeight().Padding(0,4)[Action(Exit,false)];
         ChildSlot[
             SNew(SOverlay)
@@ -346,10 +416,10 @@ void SWayfinderMenu::ComposeGameplayMaterials()
             +SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Center).Padding(18)
              [SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
               [SNew(SBox).WidthOverride(680).HeightOverride(820)
-               [SNew(SOverlay)+SOverlay::Slot()[SNew(SBorder).BorderImage(White).BorderBackgroundColor(Tone(68,41,25)).Padding(0)]
+               [SNew(SFieldUnroll,Animate,true)[SNew(SOverlay)+SOverlay::Slot()[SNew(SBorder).BorderImage(White).BorderBackgroundColor(Tone(68,41,25)).Padding(0)]
                 +SOverlay::Slot().Padding(6)[SNew(SOverlay)
                   +SOverlay::Slot()[SNew(SMaterialFolio,Contrast,0.f).Visibility(EVisibility::HitTestInvisible)]
-                  +SOverlay::Slot().Padding(29,25)[SAssignNew(ChapterScroll,SScrollBox)+SScrollBox::Slot()[Leaf]]]]]]
+                  +SOverlay::Slot().Padding(29,25)[SAssignNew(ChapterScroll,SScrollBox)+SScrollBox::Slot()[Leaf]]]]]]]
             +SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom).Padding(22)
              [SNew(SBorder).BorderImage(White).BorderBackgroundColor(Tone(28,23,17).CopyWithNewOpacity(.9f)).Padding(10,6)
                [Text(TEXT("ESC / B   Return to the field"),12,FLinearColor::White,"Bold")]]
@@ -395,7 +465,7 @@ void SWayfinderMenu::ComposeGameplayMaterials()
             Pager->AddSlot().AutoWidth().VAlign(VAlign_Center)[Turn(1,TEXT(">"))];
         }
         Left->AddSlot().AutoHeight().Padding(0,6)[Pager];
-        Right->AddSlot().AutoHeight().HAlign(HAlign_Center).Padding(0,0,0,6)[SNew(SBox).WidthOverride(188).HeightOverride(128)[SNew(SFieldMaterialIcon,GameplayMaterialCategory,Ink)]];
+        Right->AddSlot().AutoHeight().HAlign(HAlign_Center).Padding(0,0,0,6)[SNew(SBox).WidthOverride(188).HeightOverride(128)[SNew(SFieldMaterialIcon,GameplayMaterialCategory,Ink,Animate)]];
         Right->AddSlot().AutoHeight().Padding(2,3)[Text(GameplaySelection,14,Ink)];
         Right->AddSlot().AutoHeight().Padding(0,7)[Hairline()];
     }
@@ -413,7 +483,7 @@ void SWayfinderMenu::ComposeGameplayMaterials()
     }
     Left->AddSlot().AutoHeight().Padding(0,5)[Text(GameplaySummary,11,Accent,"Bold",65)];
 
-    Right->AddSlot().AutoHeight().Padding(0,4)[SAssignNew(Description,STextBlock).Text(FText::FromString(Detail)).Font(Type("Regular",11)).ColorAndOpacity(Muted).AutoWrapText(true)];
+    Right->AddSlot().AutoHeight().Padding(0,4)[SAssignNew(Description,STextBlock).Text(FText::FromString(Detail)).Font(MaterialFont("Regular",13,0,Contrast)).ColorAndOpacity(Muted).AutoWrapText(true)];
     const int32 Exit=Find(TEXT("Return to exploration"));
     if(Exit!=INDEX_NONE)Right->AddSlot().AutoHeight().Padding(0,5)[Action(Exit,false)];
     const auto Pages=SNew(SHorizontalBox)
@@ -425,11 +495,11 @@ void SWayfinderMenu::ComposeGameplayMaterials()
         +SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(24)
         [SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
          [SNew(SBox).WidthOverride(1320).HeightOverride(770)
-          [SNew(SOverlay)
+          [SNew(SFieldUnroll,Animate,false)[SNew(SOverlay)
            +SOverlay::Slot()[SNew(SBorder).BorderImage(White).BorderBackgroundColor(Tone(68,41,25)).Padding(0)]
            +SOverlay::Slot().Padding(7,6,7,9)[SNew(SOverlay)
               +SOverlay::Slot()[SNew(SMaterialFolio,Contrast,.64f).Visibility(EVisibility::HitTestInvisible)]
-              +SOverlay::Slot()[Pages]]]]]
+              +SOverlay::Slot()[Pages]]]]]]
         +SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0,0,0,18)
          [SNew(SBorder).BorderImage(White).BorderBackgroundColor(Tone(28,23,17).CopyWithNewOpacity(.92f)).Padding(12,7)
            [Text(TEXT("ARROWS / D-PAD   Browse       ENTER / A   Select       ESC / B   Return"),11,FLinearColor::White,"Bold",45)]]

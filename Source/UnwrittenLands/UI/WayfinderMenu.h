@@ -215,6 +215,7 @@ private:
     EFieldPage MaterialHistoryReturn=EFieldPage::Developer;
     uint64 GameplayInspectedFiber=0;
     FString GameplaySummary,GameplaySelection;
+    bool GameplayOpening=false;
     int32 PracticeJournalIndex=0;
     FString DeliveryReceiptSelection;
     int32 DeliveryHistoryPage=0;

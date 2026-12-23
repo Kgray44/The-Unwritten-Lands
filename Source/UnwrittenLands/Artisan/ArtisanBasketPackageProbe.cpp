@@ -36,7 +36,12 @@ struct FBasketProbe
             if(!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/TEXT("GameplayInventory.png")))||!HUD->ProbeOpenGameplayCraftingPage())return End(false,TEXT("gameplay inventory capture or no-bench gate missing"));
             Stage=25;StepAt=Now;return true;
         }
-        if(Stage==25&&Now-StepAt>.3){
+        if(Stage==25&&Now-StepAt>.16){
+            if(!FScreenshotRequest::IsScreenshotRequested())FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("GameplayCraftingUnroll.png"),true,false,false);
+            Stage=27;return true;
+        }
+        if(Stage==27&&Now-StepAt>1.45){
+            if(!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/TEXT("GameplayCraftingUnroll.png"))))return End(false,TEXT("opening parchment capture missing"));
             const FString Shot=FPaths::ProjectSavedDir()/TEXT("GameplayCraftingBeforeBench.png");
             if(!FScreenshotRequest::IsScreenshotRequested())FScreenshotRequest::RequestScreenshot(Shot,true,false,false);
             Stage=26;StepAt=Now;return true;
@@ -54,7 +59,7 @@ struct FBasketProbe
             if(Now-StepAt>.35&&B->Interact(*C)){Stage=23;StepAt=Now;}
             return true;
         }
-        if(Stage==23&&Now-StepAt>.4){
+        if(Stage==23&&Now-StepAt>1.45){
             const FString Shot=FPaths::ProjectSavedDir()/TEXT("GameplayCraftingAtBench.png");
             if(!FScreenshotRequest::IsScreenshotRequested())FScreenshotRequest::RequestScreenshot(Shot,true,false,false);
             Stage=24;StepAt=Now;return true;
