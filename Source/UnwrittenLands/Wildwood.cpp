@@ -455,7 +455,9 @@ bool AIsland::PlantWildwood()
     UE_LOG(LogTemp,Display,TEXT("WILDWOOD_DISPLAY generation=%s"),MixedWoods ? (Forest::WideCanopy() ? TEXT("8") : TEXT("7")) : Recipe.ForestVersion==1 ? TEXT("6") : Forest::Comparison() ? TEXT("study") : Forest::PreviousGround() ? TEXT("3") : Forest::YoungForest() ? TEXT("5") : TEXT("4"));
     UStaticMesh* HighArt[2]={};
     TArray<FTransform> HighContacts;
-    auto* Meter=Highwood ? NewObject<UHighwoodMeter>(Trunks,NAME_None,RF_Transient) : nullptr;
+    // The Lantern twin uses the same canonical canopy locations and independently taller native art.
+    // It needs its own canopy meter for the optional hardware eye control; ordinary Wildwood stays unchanged.
+    auto* Meter=HighCanopy ? NewObject<UHighwoodMeter>(Trunks,NAME_None,RF_Transient) : nullptr;
     if (HighCanopy)
     {
         const auto& Geo=Spruce->GetBodySetup()->AggGeom;
@@ -1429,6 +1431,7 @@ bool AIsland::PlantWildwood()
         for (int32 J=0;J<HighContacts.Num();++J)
             if (!Shafts->GetBodyInstance(NAME_None,false,J)) return false;
         if (Meter) Trunks->AddAssetUserData(Meter);
+        if (LanternComparison) UE_LOG(LogTemp,Display,TEXT("LANTERN_EYE_METER registered=%d canonical_trunks=%d"),int32(Meter!=nullptr),Physical.Num());
         if (LanternComparison)
         {
             if (LanternTallCount!=HighContacts.Num() || LanternTallCount!=LanternGiants.Num() || LanternStemVisuals.Num()!=DisplayOrder.Num()) return false;
