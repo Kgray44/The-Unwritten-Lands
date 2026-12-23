@@ -119,6 +119,12 @@ def inspect(control,twin):
         a,b=map(lambda row:[float(v) for v in row[1].split(',')],(before,after))
         assert max(abs(x-y) for x,y in zip(a,b))<(.05*100 if before[0] in ('Spawn','Ground') else .01),(before,after)
     evidence['sites']=cs
+    habitat=lambda log:re.findall(r'LANTERN_HABITAT name=(\w+) moisture=([-+.\d]+) exposure=([-+.\d]+) soil=([-+.\d]+) bedrock=([-+.\d]+) slope=([-+.\d]+) shade=([-+.\d]+) channel=([-+.\d]+) water=([-+.\d]+)',log)
+    ch,th=habitat(c),habitat(t)
+    assert len(ch)==12 and [r[0] for r in ch]==[r[0] for r in cs] and ch==th,(ch,th)
+    assert habitat(reentry)==ch[:1],habitat(reentry)
+    evidence['canonical_site_habitat']=[dict(zip(('name','moisture','exposure','soil','bedrock','slope','shade','channel_m','water_m'),(r[0],*map(float,r[1:])))) for r in ch]
+
     contacts=lambda log: re.findall(r'LANTERN_ROCK_CONTACT name=(\w+) item=(\d+) low=([-.,\d]+) high=([-.,\d]+) hit=([-.,\d]+) normal=([-.,\d]+)',log)
     cr,tr=contacts(c),contacts(t)
     assert len(cr)==2 and cr==tr,(cr,tr)

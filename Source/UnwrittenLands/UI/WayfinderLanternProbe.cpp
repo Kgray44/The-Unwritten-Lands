@@ -242,6 +242,15 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
     const auto* VSync=IConsoleManager::Get().FindConsoleVariable(TEXT("r.VSync"));
     UE_LOG(LogTemp,Display,TEXT("LANTERN_CLOCK name=%s cap=%.4f vsync=%d fixed=%d benchmark=%d"),*Name,MaxFPS?MaxFPS->GetFloat():-1.f,VSync?VSync->GetInt():-1,int(FApp::UseFixedTimeStep()),int(FApp::IsBenchmarking()));
     UE_LOG(LogTemp,Display,TEXT("LANTERN_SITE name=%s twin=%d xyz=%.3f,%.3f,%.3f camera=%.3f,%.3f FOV=%.3f"),*Name,int(Island->LanternComparison),Best.X,Best.Y,Best.Z,Pitch,Yaw,PC->PlayerCameraManager ? PC->PlayerCameraManager->GetFOVAngle() : 0.f);
+    // Record actual canonical ecology at each rendered station. The art
+    // comparison never changes these shared environmental fields.
+    const FVector HabitatPoint=Island->GetActorTransform().InverseTransformPosition(Best)*.01;
+    const auto Habitat=Grid->At(HabitatPoint.X,HabitatPoint.Y);
+    const auto CanopyShade=Stand->At(*Grid,HabitatPoint.X,HabitatPoint.Y);
+    if (!Habitat || !CanopyShade) return false;
+    UE_LOG(LogTemp,Display,TEXT("LANTERN_HABITAT name=%s moisture=%.6f exposure=%.6f soil=%.6f bedrock=%.6f slope=%.6f shade=%.6f channel=%.4f water=%.4f"),
+        *Name,Habitat->Moisture,Habitat->Exposure,Habitat->Soil,Habitat->Bedrock,Habitat->SlopeRad,CanopyShade->Shade,Habitat->ChannelM,Habitat->WaterM);
+
     return true;
 }
 #endif

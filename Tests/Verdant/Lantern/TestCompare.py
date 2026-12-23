@@ -18,7 +18,7 @@ ROCK_REGIONS=''.join(f'LANTERN_REGION role=canonical_form0 asset=/Game/Unwritten
 CANONICAL=ROCK_REGIONS+'LANTERN_REGION role=canonical_form101 asset=/Game/UnwrittenLands/fir cell=0,0 count=1\nLANTERN_REGION role=canonical_form202 asset=/Game/UnwrittenLands/alder cell=1,1 count=1\n'
 NAMES=('Spawn','Ground','Dense','Edge','Clearing','Bend','Bank','Rock','RockLow','RockHigh','High','Offtrail')
 ROCKS="LANTERN_ROCK_CONTACT name=RockLow item=3 low=0.0,0.0,10.0 high=1.0,0.0,20.0 hit=0.2,0.3,0.4 normal=0.0,0.0,1.0\nLANTERN_ROCK_CONTACT name=RockHigh item=3 low=0.0,0.0,10.0 high=1.0,0.0,20.0 hit=0.2,0.3,0.4 normal=0.0,0.0,1.0\n"
-def sites(twin):return ''.join(f'LANTERN_SITE name={n} twin={int(twin)} xyz=0.000,0.000,10.000 camera=0.000,-23.000 FOV=90.000\n' for n in NAMES)
+def sites(twin):return ''.join(f'LANTERN_SITE name={n} twin={int(twin)} xyz=0.000,0.000,10.000 camera=0.000,-23.000 FOV=90.000\nLANTERN_HABITAT name={n} moisture=.4 exposure=.2 soil=.9 bedrock=.1 slope=.2 shade=.8 channel=20.00 water=10.00\n' for n in NAMES)
 MOTION='''LANTERN_MOTION phase=Start xyz=0.0,0.0,10.0 speed=0 yaw=-23
 LANTERN_MOTION phase=Walk xyz=250.0,0.0,10.0 speed=200 yaw=-23
 LANTERN_MOTION phase=Run xyz=750.0,0.0,10.0 speed=400 yaw=-23
@@ -55,7 +55,7 @@ class ParserTests(unittest.TestCase):
     def setUp(self):
         self.temp=TemporaryDirectory(); self.root=Path(self.temp.name); self.c=self.root/'c.log';self.t=self.root/'t.log'
         self.control=WINDWARD+'LANTERN_ROUTE command=LanternControl ok=1\n'+COMMON+CANONICAL+MEADOW_CANONICAL+ROCKS+sites(False)+MOTION
-        self.twin=WINDWARD+'LANTERN_ROUTE command=LanternTwin ok=1\n'+COMMON+CANONICAL+ART+ROCKS+sites(True)+MOTION+'LANTERN_ROUTE command=LanternOpen ok=1\nLANTERN_ROUTE command=LanternReturn ok=1\nLANTERN_ROUTE command=LanternLeave ok=1\n'+WINDWARD+'LANTERN_ROUTE command=LanternTwin ok=1\n'+COMMON+CANONICAL+ART+sites(True).splitlines()[0]+'\n'
+        self.twin=WINDWARD+'LANTERN_ROUTE command=LanternTwin ok=1\n'+COMMON+CANONICAL+ART+ROCKS+sites(True)+MOTION+'LANTERN_ROUTE command=LanternOpen ok=1\nLANTERN_ROUTE command=LanternReturn ok=1\nLANTERN_ROUTE command=LanternLeave ok=1\n'+WINDWARD+'LANTERN_ROUTE command=LanternTwin ok=1\n'+COMMON+CANONICAL+ART+'\n'.join(sites(True).splitlines()[:2])+'\n'
         self.c.write_text(self.control);self.t.write_text(self.twin)
     def tearDown(self): self.temp.cleanup()
     def test_native_parser_accepts_only_complete_shapes(self):
@@ -90,6 +90,9 @@ class ParserTests(unittest.TestCase):
                     self.twin.replace(TWIGS,'LANTERN_LEGACY underwood=Litter_StormStick count=851\n',1)):
             self.t.write_text(bad)
             with self.assertRaises(AssertionError):inspect(self.c,self.t)
+    def test_canonical_habitat_difference_rejected(self):
+        self.t.write_text(self.twin.replace('LANTERN_HABITAT name=Dense moisture=.4','LANTERN_HABITAT name=Dense moisture=.5',1))
+        with self.assertRaises(AssertionError):inspect(self.c,self.t)
     def test_missing_branch_variants_rejected(self):
         self.t.write_text(self.twin.replace(BRANCHES,'',1))
         with self.assertRaises(AssertionError):inspect(self.c,self.t)
