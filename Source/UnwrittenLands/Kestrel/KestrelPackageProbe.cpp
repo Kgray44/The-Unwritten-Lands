@@ -210,7 +210,7 @@ struct FPracticeFlightProbe
     }
     TArray<Kestrel::LaunchCandidate> NaturalSites;
     bool Expedition=false,ExpeditionTurn=false,ExpeditionTurnStarted=false,ExpeditionTurnDone=false;
-    TArray<FVector> WalkRoute;int32 WalkIndex=1;double WalkAt=0.,WalkDistance=0.;FVector WalkLast{};
+    TArray<FVector> WalkRoute;int32 WalkIndex=1,WalkReplans=0;double WalkAt=0.,WalkDistance=0.;FVector WalkLast{};
     double ExpeditionYaw=0.;
     int NaturalIndex=-1,NaturalTrials=0;
     uint32 NaturalRecoverySerial=0;
@@ -234,6 +234,18 @@ struct FPracticeFlightProbe
             const auto Air=Land->SampleAtmosphere(pos,c);if(Air.Valid&&Air.ThermalMs>best){best=Air.ThermalMs;Epoch=time;}
         }
         return best;
+    }
+    Kestrel::ExpeditionRoute NativeExpeditionPath(ACharacter* C,AIsland* Land,Kestrel::Vec Origin,Kestrel::Vec Goal){
+        const auto& Pose=Land->GetActorTransform();const double Half=C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight(),Radius=C->GetCapsuleComponent()->GetScaledCapsuleRadius();
+        const FCollisionQueryParams Params(SCENE_QUERY_STAT(KestrelExpeditionWalk),false,C);
+        const auto Sample=[&](Kestrel::Vec P){
+            FVector World=Pose.TransformPosition(FVector(P.x*100.,P.y*100.,0.));FVector Normal;const auto S=Land->SampleContact(World,&Normal);
+            if(!S.bValid)return Kestrel::LaunchGround{};
+            const bool Dry=!S.Water.Valid||S.Water.SurfaceZ<=S.FloorZ+10.;
+            World.Z=S.FloorZ+Half+12.;const bool Clear=!C->GetWorld()->OverlapBlockingTestByChannel(World,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeCapsule(Radius+8.,FMath::Max(Radius+8.,Half-2.)),Params);
+            return Kestrel::LaunchGround{true,Dry,Normal.Z>=.76&&Clear,(S.FloorZ-Land->GetActorLocation().Z)*.01};
+        };
+        return Kestrel::FindExpeditionRoute(Origin,Goal,Sample);
     }
     bool SetupNatural(ACharacter* C,AIsland* Island){
         CourseIsland=Island;
@@ -312,7 +324,7 @@ struct FPracticeFlightProbe
             NaturalSites.RemoveAll([&](const auto& R){return Kestrel::ExpeditionLaunchRank(R,Origin,Wind)< -1.e8;});
             NaturalSites.Sort([&](const auto& A,const auto& B){return Kestrel::ExpeditionLaunchRank(A,Origin,Wind)>Kestrel::ExpeditionLaunchRank(B,Origin,Wind);});
             for(int I=0;I<FMath::Min(12,NaturalSites.Num());++I){
-                const auto& Candidate=NaturalSites[I];const auto Path=Kestrel::FindExpeditionRoute(Origin,Candidate.Start,Sample);
+                const auto& Candidate=NaturalSites[I];const auto Path=NativeExpeditionPath(C,Island,Origin,Candidate.Start);
                 if(!Path.Valid||Path.DistanceM<4.)continue;
                 NaturalIndex=I;NaturalTrials=1;NaturalRecoverySerial=PC->ShoreRecoverySerial;
                 const auto& Pose=Island->GetActorTransform();
@@ -413,7 +425,15 @@ struct FPracticeFlightProbe
         if(Stage==45){
             if(!M->IsMovingOnGround()||!M->CurrentFloor.IsWalkableFloor())return RetryNatural(C,TEXT("expedition walking left accepted ground"));
             const auto Now=C->GetActorLocation();WalkDistance+=FVector::Dist2D(Now,WalkLast)*.01;WalkLast=Now;
-            if(WalkIndex>=WalkRoute.Num()||T-WalkAt>8.)return RetryNatural(C,TEXT("expedition walking route stalled"));
+            if(WalkIndex>=WalkRoute.Num())return RetryNatural(C,TEXT("expedition walking route lost"));
+            if(T-WalkAt>8.){
+                if(++WalkReplans>2||!CourseIsland.IsValid())return RetryNatural(C,TEXT("expedition walking route stalled after bounded replans"));
+                const auto& Pose=CourseIsland->GetActorTransform();const auto Here=Pose.InverseTransformPosition(Now)*.01,Goal=Pose.InverseTransformPosition(WalkRoute.Last())*.01;
+                const auto Path=NativeExpeditionPath(C,CourseIsland.Get(),{Here.X,Here.Y,Here.Z},{Goal.X,Goal.Y,Goal.Z});
+                UE_LOG(LogTemp,Display,TEXT("LIVING_EXPEDITION_REPLAN attempt=%d from=(%.2f,%.2f) goal=(%.2f,%.2f) valid=%d length_m=%.2f normal_input=1 teleport=0"),WalkReplans,Here.X,Here.Y,Goal.X,Goal.Y,int(Path.Valid),Path.DistanceM);
+                if(!Path.Valid||Path.Points.size()<2)return RetryNatural(C,TEXT("expedition native collision-aware replanning failed"));
+                WalkRoute.Reset();for(const auto& P:Path.Points)WalkRoute.Add(Pose.TransformPosition(FVector(P.x*100.,P.y*100.,P.z*100.)));WalkIndex=1;WalkAt=T;
+            }
             if(FVector::Dist2D(Now,WalkRoute[WalkIndex])<80.){++WalkIndex;WalkAt=T;}
             if(WalkIndex>=WalkRoute.Num()){ReleaseKey(PC->BoundKey(EKeys::W));Stage=46;NaturalTime=T;return true;}
             const auto Direction=(WalkRoute[WalkIndex]-Now).GetSafeNormal2D();PC->SetControlRotation(Direction.Rotation());return true;
