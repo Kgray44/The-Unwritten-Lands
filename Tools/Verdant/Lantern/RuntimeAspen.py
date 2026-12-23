@@ -81,8 +81,15 @@ def signature(asset):
             groups.append(values)
         assert groups and all(groups),asset.get_path_name()
         out["dynamic_wind_groups"]=groups
+        out["dynamic_wind_object"]=data.get_path_name()
+        out["dynamic_wind_enabled"]=True
+        protected=[]
         for exact,name in (("SimulationGroupBones","simulation_group_bones"),("BoneChains","bone_chains"),("AuthoredBoneStructure","authored_bone_structure")):
-            out[name+"_count"]=len(reflected(data,exact,name))
+            try:out[name+"_count"]=len(reflected(data,exact,name))
+            except RuntimeError as exc:
+                if "protected and cannot be read" not in str(exc):raise
+                protected.append(exact)
+        out["protected_native_fields_deferred"]=protected
     return out
 
 def contact_screen(asset):
