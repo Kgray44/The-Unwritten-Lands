@@ -15,6 +15,8 @@
 
 **One example.** [Earthworks](../Earthworks/World-Rules.md) describes a Landscaper preset that combines a wide brush with unlimited material. Offer the brush as personal help within the allowed limits. Treat the material source as a separate shared decision. In a conserved world, show the stock required and where spoil will go. A guest choosing Landscaper gets the available help. No extra stone appears. Apply the same distinction to route building, crafting, farming and blueprint placement.
 
+[Echoes](../Echoes/Rules.md) separates a new world's history preset from live salvage, protection and property aging. Keep investigation and restoration assistance independent per player. Turning off hints never removes a settlement. Protect homes unless their authorized owners explicitly opt in to aging.
+
 ## The settings page
 
 Search by activity, control, common name or unit. Keep a short default path to play. In the side panel show the current and proposed value, default, example, scope, permissions, interactions, performance cost if relevant, save effect, effective time and reset. Give a disabled control a reason and an accessible alternative. Support controller focus, keyboard, readable text, reduced motion and a screen-readable description of any visual preview.

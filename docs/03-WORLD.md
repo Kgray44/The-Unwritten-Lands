@@ -1,6 +1,6 @@
 # Procedural world generation
 
-[From seed to return visit](SYSTEMS.md#the-landscape-from-seed-to-return-visit) · [World Rules](World-Rules/README.md) · [Echoes](SYSTEMS.md#echoes-and-restoration) · [Continuum](Continuum/README.md)
+[From seed to return visit](SYSTEMS.md#the-landscape-from-seed-to-return-visit) · [World Rules](World-Rules/README.md) · [Echoes](Echoes/History.md) · [Continuum](Continuum/README.md)
 Design for surprise, reproducibility, geographic coherence and eventual scale. Genesis is finite, not infinite. All dimensions are proposed defaults; UE uses centimeters for world coordinates, while algorithm profiles may use meters with explicit conversion.
 
 > **Canopy identity.** Generate neighborhood competition and [crown structure](78-LIVING-CANOPY.md) from stable regional inputs. Preserve outcomes across traversal order and local rendering tiers. Version any physical roster or support change under [79](79-FOREST-INTEGRATION.md).
@@ -27,6 +27,10 @@ Apply the [Lantern Hollow standard](135-LANTERN-HOLLOW.md) to every generated re
 [Stillwater 01](92-STILLWATER-01.md) brings inland basins forward for the featured valley. Resolve the [lowest escape, connected storage and island geometry](89-STILLWATER-HYDROLOGY.md) on the final signed terrain. Retain negative cases and old world recipes. Coordinate the receiving lake with [Odyssey](85-ODYSSEY-01-FIRST-VALLEY.md).
 
 Hydrology from coarse watershed/flow accumulation, channels and lakes; climate fields with altitude and rain shadow; biome transition blending; ecology; resource clusters; settlement candidate scoring by water, terrain and resources; roads through terrain-cost graph; landmark/ruin templates; optional erosion, caves and infrastructure. Build layers with clear inputs and dependencies. Avoid promising realistic hydrology from noise alone.
+
+### Historical sites and routes
+
+For [Echoes](Echoes/History.md), commit regional livelihoods, trade connections, boundary crossings and dated events before local dressing. Derive surviving buildings, debris, orchards and documents from those causes. Preserve an untouched profile. Keep the original site plan, the present physical state and each observer’s knowledge distinct through [streaming and recovery](Echoes/Integration.md). A changed art kit, discovered note or declined opportunity cannot relocate a ruin.
 
 ## Scaling path
 Begin with one bounded world. Later tiled generation, priority queues near players, async data computation, bounded main-thread mesh/actor installation, collision readiness, cancellation, memory caps, chunk unload, LOD transitions, floating-origin/LWC strategy where needed. World Partition can stream authored content but does not automatically stream arbitrary runtime-generated terrain. PCG is useful for placement/graph authoring; evaluate runtime modes for installed UE version. Consider Landscape baking for authored worlds; keep height sampler independent so terrain backends can change. No mandatory plugin purchase or engine fork.

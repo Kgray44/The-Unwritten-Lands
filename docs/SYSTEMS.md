@@ -56,13 +56,15 @@ This guide connects design responsibilities. [Guide 43](43-EXPANSION-INTEGRATION
 
 ### Echoes and restoration
 
-**Design boundary.** Echoes supplies generated history for a settlement, ruin or recovered song. Keep the original site identity and history separate from the player's discoveries and later edits. Build from reusable foundations, walls, beams, roofs, openings, stairs and furnishings that [Homestead](40-HOMESTEAD.md) can recognize. Use the same terrain, structure and material rules when a player restores a piece. Leaving a ruin alone must be equally valid. Test an untouched site beside a repaired one after a season and reload. Neither site should reset or force a quest.
+[Project Echoes](Echoes/README.md) derives settlements, ruins, artifacts and recovered songs from [regional history](Echoes/History.md). Keep original site identities, present physical changes and personal discoveries separate. [Homestead](40-HOMESTEAD.md) uses the same modular parts and support rules for an old roof and a new one. [People and opportunities](Echoes/People.md) limits future witnesses to what they could learn. A ferry can solve a transport need while the old bridge stays broken. Leave every opportunity optional.
+
+At [The Forgotten Mill](Echoes/Forgotten-Mill.md), compare an untouched visit with an actual repair after a season and a cold restart. The [integration guide](Echoes/Integration.md) assigns ownership and interruption tests. The [asset shortlist](Echoes/Assets.md) creates no purchase requirement.
 
 ### Soundtrack and music
 
 **Design boundary.** Soundtrack owns original themes, introduction, adaptive score and musical transitions. [Cadence](Cadence/README.md) owns performed notes, ensemble timing and Studio. [Audio Engineering](Ingenuity/Audio/README.md) owns microphones, circuits, speakers and routing. [Resonance](Resonance/README.md) propagates the actual sound through the surroundings. One note at the source may reach the listener directly and through a powered speaker. Give those paths distinct delays and gains. Avoid a second dry copy from the mix.
 
-Let the score make room for a nearby duet and return at a musical boundary when it ends. Preserve instrument response even when background music is muted. A recording needs its own permission. Provide [Open Doors](Open-Doors/README.md) alternatives for important audible cues. Echoes and Soundtrack have interface descriptions here. Their full production plans remain open.
+Let the score make room for a nearby duet and return at a musical boundary when it ends. Preserve instrument response even when background music is muted. A recording needs its own permission. Provide [Open Doors](Open-Doors/README.md) alternatives for important audible cues. Soundtrack's full production plan remains open.
 
 ## How to change a shared rule
 
