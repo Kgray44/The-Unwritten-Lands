@@ -478,7 +478,7 @@ FStats Update(TSharedPtr<FLocal>& Local,AIsland& Island,double Time,float DeltaS
     static const bool CueAudit=[](){FString Mode,Dir;const auto* Args=FCommandLine::Get();
         return FApp::IsUnattended()&&FParse::Param(Args,TEXT("GenesisPackageSmoke"))&&FParse::Param(Args,TEXT("RenderOffscreen"))&&
             FParse::Value(Args,TEXT("GenesisKestrelProbe="),Mode)&&Mode==TEXT("LivingThermalCues")&&FParse::Value(Args,TEXT("UserDir="),Dir)&&FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Kestrel-"));}();
-    if(CueAudit&&Local->CueStage==0&&GFrameCounter%30==0){
+    if(CueAudit&&Local->CueStage==0&&GFrameCounter%30==0&&IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/TEXT("LivingAirCue-ready.txt")))){
         const int32 Budget=FMath::Min(VisibleBudget,int32(Pool::Budget));const DrawList Draw(Local->Drift,Eye,unsigned(Budget));
         unsigned Fine=0;for(unsigned I=0;I<Draw.Count;++I){const auto& F=Local->Drift.Slots[Draw.Items[I].Slot];if(F.State==Phase::Air&&(F.Type==Kind::Pollen||F.Type==Kind::Dust||F.Type==Kind::Tuft)&&(F.P-Eye).Squared()<25.)++Fine;}
         if(Fine){
