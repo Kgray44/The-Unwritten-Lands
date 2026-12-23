@@ -81,9 +81,10 @@ def frame_hitch_retryable(name,data,exact,code):
     return False
 
 
-def phase(job, profile, name, arg, token, attempt, engine=P, *, fps=60):
+def phase(job, profile, name, arg, token, attempt, engine=P, *, fps=60, resolution=(1280,720)):
     """Run one actual native feature probe; fail closed on interruption."""
     if type(fps) is not int or fps not in (30,60,120,165):raise ValueError("Unsupported native frame-rate cap")
+    if resolution not in ((1280,720),(640,360)):raise ValueError("Unsupported isolated native resolution")
     tag=f"{job['id']:03}-{name}-{attempt}"
     log=engine.LOG/f"{tag}.log"
     out_path=engine.LOG/f"{tag}.process.log"
@@ -93,7 +94,7 @@ def phase(job, profile, name, arg, token, attempt, engine=P, *, fps=60):
             or profile.resolve()!=profile or any(x.exists() for x in (log,out_path,signal))):
         raise RuntimeError("Private fresh probe evidence required")
     env={**os.environ,"UNWRITTEN_REVIEW_ROOT":str(engine.ROOT),"UNWRITTEN_SMOKE_SIGNAL":str(signal)}
-    args=[exe,"-unattended","-RenderOffscreen","-NoSound","-nosplash","-SaveToUserDir","-WaymarkTest","-WayfinderSkipFront","-GenesisPackageSmoke","-ResX=1280","-ResY=720","-Windowed",f"-ExecCmds=t.MaxFPS {fps}",f"-UserDir={profile}",f"-abslog={log}",arg]
+    args=[exe,"-unattended","-RenderOffscreen","-NoSound","-nosplash","-SaveToUserDir","-WaymarkTest","-WayfinderSkipFront","-GenesisPackageSmoke",f"-ResX={resolution[0]}",f"-ResY={resolution[1]}","-Windowed",f"-ExecCmds=t.MaxFPS {fps}",f"-UserDir={profile}",f"-abslog={log}",arg]
     started=time.monotonic()
     with out_path.open("xb") as out:
         child=engine.start_phase(args,out,env=env)
