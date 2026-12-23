@@ -308,7 +308,8 @@ private:
     int32 NoteRow = 0;
     EFieldPage NoteFrom = EFieldPage::Notes;
     int32 DraftRow = 0;
-    FString DraftNote, CurrentNote, NoteError;
+    FString DraftNote, CurrentNote, NoteError, NoteHeading;
+    FDateTime NoteModified;
     TSharedPtr<class SMultiLineEditableText> Editor;
     FString SaveError;
     FString Applied;

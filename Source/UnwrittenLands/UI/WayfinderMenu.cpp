@@ -1,4 +1,5 @@
 #include "WayfinderMenu.h"
+#include "WayfinderLens.h"
 #include "Framework/Application/SlateApplication.h"
 #include "../Homestead/Homestead.h"
 #include "../Driftwood/Dugout.h"
@@ -323,6 +324,8 @@ void SWayfinderMenu::BuildPage()
         if (Ready && Session->Lens.IsValid())
         {
             Add(TEXT("Through the Lens"), [this]{
+                if (!Session->Lens.IsValid()) return;
+                Session->Lens->ResetOptics();
                 Session->HUD->Viewfinder(true);
                 Feedback.Reset();
                 Show(EFieldPage::Lens);
