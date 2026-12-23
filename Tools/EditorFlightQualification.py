@@ -14,7 +14,7 @@ import Retention
 # All are required on the requested Living Air/Sparrow revision.
 PLAN=(
     ("KestrelCruise","Cruise","KESTREL_CRUISE PASS"),
-    ("KestrelFlare","Flare","KESTREL_FLARE PASS"),
+    ("KestrelFlare","FlareCalm","KESTREL_FLARE PASS"),
     ("KestrelNatural","Natural","KESTREL_NATURAL PASS"),
     ("KestrelBank","Bank","KESTREL_BANK PASS"),
     ("KestrelMouse","Mouse","KESTREL_MOUSE PASS"),
@@ -135,12 +135,18 @@ def qualify(job,engine):
                 if result.get("status")!="fail" or result.get("exit")!=0 or not result.get("log"):break
                 data=Path(result["log"]).read_text(errors="replace")
                 if not engine.matches_build(data,job) or not Q.retryable_flare_route(data):break
+                if not (" calm=1" in data and "KESTREL_WING_CONTACT sweep" in data and "pose_clear=0" in data):break
                 proof["interrupted_attempts"].append(result);engine.write(report,proof)
                 engine.player_window();engine.preflight();verify_active(job,engine)
                 suffix=f"{attempt}-editor-alt{ordinal}"
                 profile=engine.ROOT/"Tests"/f"WayfinderTest-Kestrel-FlareAlt{ordinal}-{seq}-{suffix}"
                 if profile.exists():raise RuntimeError("Fresh private alternate flare profile required")
                 result=Q.phase(job,profile,name,f"-GenesisKestrelProbe=FlareAlt{ordinal}",token,suffix,engine,editor_project=project)
+        if mode=="FlareCalm" and result.get("status")=="pass":
+            data=Path(result["log"]).read_text(errors="replace")
+            if not ("KESTREL_NATIVE_PROBE PASS" in data and "KESTREL_NATIVE_PROBE FAIL " not in data and
+                    ("LIVING_CALM PASS" in data or "-editor-alt" in Path(result["log"]).name)):
+                result["status"]="fail"
         if mode.startswith("Living") and result.get("status")=="pass":
             result["flight_metrics"]=flight_metrics(mode,Path(result["log"]).read_text(errors="replace"))
             if not result["flight_metrics"]:result["status"]="fail"
@@ -150,9 +156,18 @@ def qualify(job,engine):
             proof["status"]="yielded";engine.write(report,proof);engine.write(gate,proof)
             return None
         if result.get("status")!="pass":
-            proof["status"]="fail";engine.write(report,proof);engine.write(gate,proof)
-            return False
+            # Continue independent genuine native product failures, but not a
+            # lost executable/lease, unreadable log, crash or ambiguous identity.
+            data=Path(result["log"]).read_text(errors="replace") if result.get("log") else ""
+            if not engine.matches_build(data,job) or "LogExit: Exiting." not in data or result.get("exit")!=0:
+                proof["status"]="blocked";engine.write(report,proof);engine.write(gate,proof)
+                raise RuntimeError("Early native flight infrastructure or identity failed; partial evidence preserved")
+            print("Recorded native flight failure; continuing independent probe matrix",name,flush=True)
     _,after=editor_identity(job,engine)
-    if after!=identity or not proof_passed(job,proof,identity):raise RuntimeError("Early native identity or complete proof changed")
+    if after!=identity:raise RuntimeError("Early native identity changed")
+    if any(r.get("status")!="pass" for r in proof["results"]):
+        proof["status"]="fail";engine.write(report,proof);engine.write(gate,proof)
+        return False
+    if not proof_passed(job,proof,identity):raise RuntimeError("Early complete proof invalid")
     proof["status"]="pass";engine.write(report,proof);engine.write(gate,proof)
     return True

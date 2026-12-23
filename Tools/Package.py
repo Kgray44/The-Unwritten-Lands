@@ -649,14 +649,14 @@ def retire_editor_flight_failure(job):
     if not D_ONLY or job.get("editor_flight_gate") is not True or not gate.is_file():return False
     try:
         proof=load(gate)
-        last=proof["results"][-1]
+        last=next(r for r in reversed(proof["results"]) if r.get("status")=="fail")
         native=Path(last["log"])
         if (proof.get("id")!=seq or proof.get("sha")!=job["sha"] or proof.get("runtime")!="editor_game"
                 or proof.get("status")!="fail" or last.get("status")!="fail" or last.get("runtime")!="editor_game"
                 or native.parent!=LOG or not native.name.startswith(key+"-Kestrel") or not native.is_file()
                 or not matches_build(native.read_text(errors="replace"),job)):
             return False
-    except (OSError,ValueError,KeyError,TypeError,IndexError):return False
+    except (OSError,ValueError,KeyError,TypeError,IndexError,StopIteration):return False
     preflight()
     with lock("registry"):
         try:
