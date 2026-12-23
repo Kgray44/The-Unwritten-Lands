@@ -27,7 +27,19 @@ def main():
     for path,row in rows.items():
         f=stage/path;assert f.resolve().is_relative_to(stage/"Content") and f.is_file() and not f.is_symlink()
         assert f.stat().st_size==row["bytes"] and hashfile(f)==row["sha256"],path
-    total=receipt["bytes"]+sum(x["source_bytes"] for x in signed)
+    # Copy only known Forest04 art, shared source materials/texture sets,
+    # and exact native Aspen group-reference dependency roots. No terrain,
+    # Norway spruce, ground scans, other trees, or unrelated author maps.
+    prefixes=("Content/MSPresets/","Content/Megaplant_Library/RuntimeMaterials/",
+              "Content/Megaplant_Library/Tree_European_Aspen/","Content/BlackAlder/Materials/SimpleWind/",
+              "Content/BlackAlder/Textures/Decoration/","Content/BlackAlder/Textures/Tileable/",
+              "Content/BlackAlder/Textures/Trunk/","Content/BlackAlder/Textures/TwoSided/",
+              "Content/BlackAlder/Textures/Impostor/Forest/Forest_04/")
+    exact={"Content/BlackAlder/Materials/Impostor/MI_Impostor_Forest_04.uasset",
+           "Content/BlackAlder/Geometry/SimpleWind/SM_BlackAlder_Forest_04.uasset"}
+    selected={k:v for k,v in rows.items() if k in exact or k.startswith(prefixes)}
+    assert exact<=selected.keys()
+    total=sum(x["bytes"] for x in selected.values())+sum(x["source_bytes"] for x in signed if x["package"] not in selected)
     assert shutil.disk_usage(dest.parent).free>=30*1024**3+total*2
     dest.mkdir()
     def copy(src,dst,digest):
@@ -35,11 +47,11 @@ def main():
         dst.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(src,dst);assert hashfile(dst)==digest
     # The exact existing runtime package, including approved material
     # usage derivatives, is retained as source geometry reference.
-    for path,row in rows.items():copy(stage/path,dest/path,row["sha256"])
+    for path,row in selected.items():copy(stage/path,dest/path,row["sha256"])
     for row in signed:
         path=row["package"]
-        if path in rows:
-            assert path.endswith("SM_BlackAlder_Forest_04.uasset") and rows[path].get("source_sha256",rows[path]["sha256"])==row["source_sha256"]
+        if path in selected:
+            assert path.endswith("SM_BlackAlder_Forest_04.uasset") and selected[path].get("source_sha256",selected[path]["sha256"])==row["source_sha256"]
         else:copy(source/path,dest/path,row["source_sha256"])
     # C++ plugin source deliberately lives only under Tools in the public repo.
     plugin=Path(__file__).parent/"Plugins/LanternPivotAudit"
@@ -49,6 +61,6 @@ def main():
     cfg=dest/"Config/DefaultEngine.ini";cfg.parent.mkdir()
     cfg.write_text("[/Script/Engine.RendererSettings]\nr.Nanite.AllowVoxels=1\nr.Nanite.AllowAssemblies=1\n",encoding="utf8")
     proof=dest/"Saved/Forest04Input.json";proof.parent.mkdir(exist_ok=True)
-    proof.write_text(json.dumps({"prior_private_receipt_sha256":a.receipt,"source_files":signed,"runtime_rows":receipt["files"],"source_only":True,"native_conversion_authorized":False},indent=2),encoding="utf8")
-    print(f"Prepared distinct private source author project {len(rows)} existing runtime packages + {sum(x['package'] not in rows for x in signed)} signed source files; no native work run")
+    proof.write_text(json.dumps({"prior_private_receipt_sha256":a.receipt,"source_files":signed,"runtime_rows":list(selected.values()),"runtime_bytes":sum(x["bytes"] for x in selected.values()),"original_stage_files":len(rows),"source_only":True,"native_conversion_authorized":False},indent=2),encoding="utf8")
+    print(f"Prepared distinct private source author project {len(selected)} selected existing runtime packages + {sum(x['package'] not in selected for x in signed)} signed source files; no native work run")
 if __name__=="__main__":main()
