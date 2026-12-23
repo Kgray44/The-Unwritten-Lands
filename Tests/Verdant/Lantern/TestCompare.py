@@ -75,6 +75,9 @@ class ParserTests(unittest.TestCase):
     def test_actual_material_fallback_rejected(self):
         self.t.write_text(self.twin.replace(ART,ART+'LogMaterial: Warning: Material /Game/Foundry/Scans/Grass missing usage flag InstancedStaticMeshes! Default Material will be used in game.\n'))
         with self.assertRaises(AssertionError):inspect(self.c,self.t)
+    def test_render_thread_shader_usage_fallback_rejected(self):
+        self.t.write_text(self.twin.replace(ART,ART+'LogMaterial: Had to pass SMU back to game thread. Please fix material usage flag InstancedStaticMeshes on /Game/Foundry/Scans/Grass\n'))
+        with self.assertRaises(AssertionError):inspect(self.c,self.t)
     def test_missing_supported_art_rejected(self):
         self.t.write_text(self.twin.replace(ART,ART+'LANTERN_GAP physical rock aspect count=1\n'))
         with self.assertRaises(AssertionError):inspect(self.c,self.t)
