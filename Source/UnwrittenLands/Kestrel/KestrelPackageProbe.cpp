@@ -583,8 +583,8 @@ struct FPracticeFlightProbe
         // Separate physical landing fixture: a lower launch and an aligned
         // approach give the same control/force/landing gates a safe location.
         // The legacy held-W cruise remains its original 45 m deck.
-        const double LaunchHeight=FlareProbe?3200.:4500.;
-        const int Extent=FlareProbe?16:2;const double Grid=FlareProbe?1500.:3000.;const int Directions=FlareProbe?32:16;
+        const double LaunchHeight=FlareProbe?3200.:CalmCruise?6500.:4500.;
+        const int Extent=FlareProbe?16:CalmCruise?6:2;const double Grid=FlareProbe||CalmCruise?1500.:3000.;const int Directions=FlareProbe?32:16;
         int32 BestObstacles=0,BestLandingObstacles=0;
         struct FRoute {double Score;FVector Base,Heading;int32 Obstacles,LandingObstacles;};TArray<FRoute> QualifiedFlareRoutes;
         const FCollisionQueryParams RunoutParams(SCENE_QUERY_STAT(KestrelFlareRunout),false,C);
@@ -596,10 +596,10 @@ struct FPracticeFlightProbe
             const auto DeckAir=Island->SampleAtmosphere(Base+FVector(0,0,LaunchHeight));if(!DeckAir.Valid||!DeckAir.TerrainAvailable)continue;
             for(int I=0;I<Directions;++I){
                 const auto Heading=FRotator(0,I*360./Directions,0).Vector();
-                const double Headwind=-FVector::DotProduct(Heading,FVector(DeckAir.Wind.x,DeckAir.Wind.y,0.));
-                if(Headwind<.5){Reject(Kestrel::FlareReject::Headwind);continue;} // avoid launching into a tailwind at sprint speed
+                const double Headwind=CalmCruise?0.:-FVector::DotProduct(Heading,FVector(DeckAir.Wind.x,DeckAir.Wind.y,0.));
+                if(!CalmCruise&&Headwind<.5){Reject(Kestrel::FlareReject::Headwind);continue;} // avoid launching into a tailwind at sprint speed
                 const FVector Across(-Heading.Y,Heading.X,0.);
-                const double Crosswind=FVector::DotProduct(Across,FVector(DeckAir.Wind.x,DeckAir.Wind.y,0.));
+                const double Crosswind=CalmCruise?0.:FVector::DotProduct(Across,FVector(DeckAir.Wind.x,DeckAir.Wind.y,0.));
                 if(FlareProbe&&FMath::Abs(Crosswind)>2.5){Reject(Kestrel::FlareReject::Crosswind);continue;}
                 const auto Along=[&](int J){return Base+Heading*(J*1000.)+(FlareProbe?Across*Kestrel::DriftPredictionCm(J*10.,Crosswind):FVector::ZeroVector);};
                 bool Dry=true;double Sink=0.,MinClearance=1e9,Rising=0.,PeakRising=0.;int Known=0,RisingKnown=0;
@@ -608,7 +608,7 @@ struct FPracticeFlightProbe
                     if(!S.bValid||(S.Water.Valid&&S.Water.SurfaceZ>S.FloorZ+10.)){Dry=false;break;}
                     if(J<=7){Pos.Z=Base.Z+LaunchHeight-J*(FlareProbe?220.:350.);const auto Forecast=Island->SampleAtmosphere(Pos);
                         if(!Forecast.Valid||!Forecast.TerrainAvailable){Dry=false;break;}
-                        Sink+=FMath::Max(0.,-Forecast.Wind.z);MinClearance=FMath::Min(MinClearance,(Pos.Z-S.FloorZ)*.01);++Known;}
+                        Sink+=CalmCruise?0.:FMath::Max(0.,-Forecast.Wind.z);MinClearance=FMath::Min(MinClearance,(Pos.Z-S.FloorZ)*.01);++Known;}
                     if(FlareProbe){Pos.Z=FMath::Max(S.FloorZ+300.,Base.Z+LaunchHeight-J*220.);const auto Forecast=Island->SampleAtmosphere(Pos);
                         if(!Forecast.Valid||!Forecast.TerrainAvailable){Dry=false;break;}const double LiftAir=FMath::Max(0.,Forecast.Wind.z);
                         Rising+=LiftAir;PeakRising=FMath::Max(PeakRising,LiftAir);++RisingKnown;}
@@ -660,6 +660,15 @@ struct FPracticeFlightProbe
                     // improved whole-corridor score. Prioritize open terrain
                     // in the measured touchdown band before farther obstacles.
                     LandingPenalty+=45.*RunoutObstacles+240.*LandingObstacles;
+                }
+                if(CalmCruise){
+                    // In the private calm trial no atmospheric headwind or
+                    // ridge forcing applies. Provide actual open landing
+                    // terrain and altitude for ordinary gravity acceleration
+                    // from sprint speed, not a wind-selected obstructed lane.
+                    for(int J=4;J<=16;++J){FVector P=Base+Heading*(J*500.);const auto G=Island->SampleEnvironment(P);if(!G.bValid){RunoutObstacles+=3;continue;}
+                        for(double H:{350.,650.,950.}){P.Z=G.FloorZ+H;if(C->GetWorld()->OverlapBlockingTestByChannel(P,Heading.Rotation().Quaternion(),ECC_Visibility,FCollisionShape::MakeBox(FVector(230.,360.,115.)),RunoutParams))++RunoutObstacles;}}
+                    LandingPenalty+=110.*RunoutObstacles;
                 }
                 ++Qualified;const double Score=FMath::Min(Headwind,5.)*4.+FMath::Min(MinClearance,50.)-30.*Sink/Known-.015*FVector::Dist2D(Base,Spawn)*.01-LandingPenalty;
                 if(FlareProbe)QualifiedFlareRoutes.Add({Score,Base,Heading,RunoutObstacles,LandingObstacles});
