@@ -3,6 +3,7 @@
 #include "WayfinderMenu.h"
 #include "../Verdant/Biosphere/Woodland.h"
 #include "../Verdant/LanternRules.h"
+#include "../LanternHollow.h"
 #include "../Verdant/LanternPalette.h"
 #include "../Verdant/Zephyr/GroundContactWitness.h"
 #include "Components/InstancedSkinnedMeshComponent.h"
@@ -30,6 +31,21 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
         !Session || !Session->PC.IsValid() || GetNetMode()!=NM_Standalone) return false;
     auto* PC=Session->PC.Get();
     if (Command==TEXT("LanternOpen")) { if (!Menu) OpenFieldMenu(); return Menu.IsValid(); }
+    if (Command==TEXT("LanternReferenceCheck"))
+    {
+        auto* Visitor=PC->GetCharacter();
+        if (Menu || !LanternHollow::Visiting(GetWorld()) || !Visitor || !Visitor->GetCharacterMovement()->IsMovingOnGround()) return false;
+        const FVector P=Visitor->GetActorLocation();
+        UE_LOG(LogTemp,Display,TEXT("LANTERN_REFERENCE map=%s grounded=1 xyz=%.3f,%.3f,%.3f"),*GetWorld()->GetMapName(),P.X,P.Y,P.Z);
+        return true;
+    }
+    if (Command==TEXT("LanternReferenceBackCheck"))
+    {
+        const auto* Home=Session->Island();
+        if (!GetWorld()->GetMapName().EndsWith(TEXT("L_Windward")) || !Home || !Home->Ready || !PC->GetCharacter()) return false;
+        UE_LOG(LogTemp,Display,TEXT("LANTERN_REFERENCE_RETURN map=%s ready=1"),*GetWorld()->GetMapName());
+        return true;
+    }
     const bool Motion=Command.StartsWith(TEXT("LanternMotion"));
     const bool WindProbe=Command.StartsWith(TEXT("LanternWind"));
     const bool GroundWeather=Command==TEXT("LanternGroundDry") || Command==TEXT("LanternGroundWet");
@@ -37,6 +53,7 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
     {
         const TCHAR* Label=Command==TEXT("LanternValleys") ? TEXT("Explore Verdant Valleys") :
             Command==TEXT("LanternTwin") ? TEXT("Wildwood \u2014 Lantern Hollow") : Command==TEXT("LanternControl") ? TEXT("Wildwood") :
+            Command==TEXT("LanternReference") ? TEXT("Lantern Hollow") : Command==TEXT("LanternReferenceConfirm") ? TEXT("Enter Lantern Hollow") :
             Command==TEXT("LanternResume") ? TEXT("Return to the world") : Command==TEXT("LanternReturn") ? TEXT("Return to Windward") :
             Command==TEXT("LanternLeave") ? TEXT("Leave Wildwood") : nullptr;
         if (!Label || !Menu) return false;
