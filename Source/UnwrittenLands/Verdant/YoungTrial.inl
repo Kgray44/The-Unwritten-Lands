@@ -15,6 +15,7 @@ struct FYoungTrial
     TSharedPtr<const W::BeltMix> Stand;
     TArray<FTransform> Poses[3];
     TWeakObjectPtr<Batch> Groups[3];
+    TWeakObjectPtr<UPrimitiveComponent> LanternArt[3];
     int Next=0,Ticks=0;
     const bool Layered=Wildwood::LayeredTrees();
     uint64 Ids=14695981039346656037ull;
@@ -62,9 +63,11 @@ struct FYoungTrial
 
     void Show(TArray<TWeakObjectPtr<Batch>>& Visible)
     {
-        for (auto& Ref:Groups)
+        for (int I=0;I<3;++I)
         {
+            auto& Ref=Groups[I];
             Ref->SetVisibility(true);
+            if (auto* Art=LanternArt[I].Get()) Art->SetVisibility(true);
             Visible.Add(Ref);
         }
     }
@@ -76,6 +79,8 @@ struct FYoungTrial
             if (auto* B=Ref.Get()) B->DestroyComponent();
             Ref.Reset();
         }
+        for (auto& Ref:LanternArt)
+        { if (auto* B=Ref.Get()) B->DestroyComponent(); Ref.Reset(); }
     }
 
     void Request(TArray<FSoftObjectPath>& Assets)
@@ -171,6 +176,11 @@ struct FYoungTrial
             B->AddInstances(Poses[I],false,false,false);
             B->RegisterComponent();
             if (!B->IsRegistered()) return Result::Failed;
+            if (A->LanternComparison)
+            {
+                LanternArt[I]=A->LanternYoungBatch(*B,uint64(S.Field.Seed)^P.Code,P.Code<300);
+                if (!LanternArt[I].IsValid()) UE_LOG(LogTemp,Warning,TEXT("LANTERN_GAP midstory=%u count=%d"),P.Code,Poses[I].Num());
+            }
             A->TrackYoungWind(Mat);
             return Result::Pending;
         }

@@ -380,10 +380,43 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
     return true;
 }
 
-UInstancedSkinnedMeshComponent* AIsland::LanternYoungBatch(UHierarchicalInstancedStaticMeshComponent& Stock,uint64 Key)
+UPrimitiveComponent* AIsland::LanternYoungBatch(UHierarchicalInstancedStaticMeshComponent& Stock,uint64 Key,bool Conifer)
 {
     using namespace Verdant::Lantern;
     if (!LanternComparison || !Stock.GetStaticMesh() || !Stock.GetInstanceCount()) return nullptr;
+    if (!Conifer)
+    {
+        const FBox Old=Stock.GetStaticMesh()->GetBoundingBox();
+        // Midstory and riparian cohorts can be several metres tall. Select
+        // the source alder sapling class by measured compatible natural height,
+        // rather than magnifying a tiny seedling into an adult.
+        TArray<UStaticMesh*> Compatible;
+        for (const TCHAR* Path:Palette(Kind::Sapling))
+            if (auto* M=Asset<UStaticMesh>(Path))
+            {
+                const double Ratio=Old.GetSize().Z/FMath::Max(1.,M->GetBoundingBox().GetSize().Z);
+                if (Ratio>=.42 && Ratio<=2.4) Compatible.Add(M);
+            }
+        if (Compatible.IsEmpty()) return nullptr;
+        auto* Art=Compatible[Rules::Mix(Key)%uint64(Compatible.Num())];
+        auto* Batch=NewObject<UHierarchicalInstancedStaticMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
+        Generated.Add(Batch); Batch->ComponentTags.Add(TEXT("LanternVisual")); Batch->SetupAttachment(GetRootComponent()); Batch->SetStaticMesh(Art);
+        Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision); Batch->SetCanEverAffectNavigation(false);
+        Batch->SetGenerateOverlapEvents(false); Batch->SetCastShadow(true); Batch->SetEvaluateWorldPositionOffset(true);
+        int Start=0,End=0; Stock.GetCullDistances(Start,End); Batch->SetCullDistances(Start,End);
+        TArray<FTransform> Poses; Poses.Reserve(Stock.GetInstanceCount());
+        for (int I=0;I<Stock.GetInstanceCount();++I)
+        {
+            FTransform Pose; if (!Stock.GetInstanceTransform(I,Pose,false)) {Batch->DestroyComponent(); return nullptr;}
+            Poses.Add(Fit(Pose,Old,Art->GetBoundingBox(),true));
+        }
+        Batch->SetVisibility(false); Batch->AddInstances(Poses,false,false,false); Batch->RegisterComponent();
+        if (!Batch->IsRegistered() || Batch->GetInstanceCount()!=Poses.Num()) {Batch->DestroyComponent(); return nullptr;}
+        Stock.SetHiddenInGame(true); Stock.SetVisibleInRayTracing(false); Stock.SetCastShadow(false);
+        UE_LOG(LogTemp,Display,TEXT("LANTERN_UNDERWOOD role=alder_young mesh=%s count=%d"),*Art->GetPathName(),Poses.Num());
+        Record(TEXT("alder_young"),Art->GetPathName(),Poses);
+        return Batch;
+    }
     auto* Art=Asset<USkeletalMesh>(Package(Kind::SpruceSapling,Key));
     if (!Art || Art->IsCompiling() || !Art->HasValidNaniteData() || !GetWorld()->GetSubsystem<UDynamicWindSubsystem>()) return nullptr;
     const auto Bounds=Art->GetBounds().GetBox();
