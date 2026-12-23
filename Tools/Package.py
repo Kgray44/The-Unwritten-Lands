@@ -472,6 +472,10 @@ def enqueue(summary, level, limitations, *, checkpoint=None):
                 if selected:
                     from LivingAirQualification import diagnostic_modes
                     job["living_air_diagnostic_modes"]=list(diagnostic_modes({"living_air_diagnostic_modes":selected.split(",")}))
+        if os.environ.get("UNWRITTEN_LANTERN_TEST_PREVIEW")=="1":
+            if not D_ONLY or not private_lantern:
+                raise RuntimeError("Private D-only Lantern comparison preview required")
+            job["lantern_test_preview"]=True
         if private_lantern:
             job["lantern_private"]=private_lantern
             job["estimatedDBytes"]+=3*private_lantern["bytes"]
@@ -1749,6 +1753,31 @@ def smoke(job, *, resume_return=False, resume_lantern_control=False):
         import LanternQualification
         if not LanternQualification.qualify_staged(job,sys.modules[__name__],resume_control=resume_lantern_control):
             raise SmokeFailed("Required native Lantern twin comparison failed; pointer unchanged")
+    # Independent tactile-floor evidence, as with other supplementary
+    # native diagnostics; required Lantern and baseline flight gates remain
+    # unchanged. A failed/missing witness must be reported as unqualified.
+    if job.get("lantern_private") and job.get("ground_contact_witness") is True:
+        try:
+            import GroundContactQualification
+            print("Ground contact staged evidence:",GroundContactQualification.qualify_staged(job,sys.modules[__name__]),flush=True)
+        except Exception as error:
+            print("Ground contact staged evidence interrupted:",str(error),flush=True)
+    if job.get("lantern_test_preview") is True:
+        # The comparison is independently proven; this is NOT a normal
+        # publication, nor a waiver or success claim for any practice gate.
+        # The normal latest pointer and its verified receipt remain intact.
+        with lock("registry"):
+            if load(ACTIVE)!=job or load(slot/"receipt.json")!=job:
+                raise RuntimeError("Preview registry mismatch")
+            if load(LOG/(key+"-files.json"))!=Retention.manifest(slot):
+                raise RuntimeError("Preview stage changed")
+            if not LanternQualification.proof_passed(job,load(LOG/(key+"-lantern-gate.json")),sys.modules[__name__]):
+                raise RuntimeError("Preview environment proof invalid")
+            write(LOG/(key+"-preview.json"),job)
+            write(ROOT/"lantern-preview.json",job)
+            os.replace(ACTIVE,LOG/(key+"-preview-published.json"))
+        print("PRIVATE ENVIRONMENT PREVIEW ready; stable unchanged",key,job["sha"],flush=True)
+        return
     if job.get("practice_gate"):
         import PracticeQualification
         if not PracticeQualification.qualify_staged(job,sys.modules[__name__]):

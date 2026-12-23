@@ -89,6 +89,7 @@ def inventory(root):
     check(slots.is_dir(), "missing slots")
     latest = read(root / "latest.json")
     known = {}
+    stable = {}
     for slot in slots.iterdir():
         regular(slot)
         marker = slot / "receipt.json"
@@ -99,16 +100,24 @@ def inventory(root):
             type(seq) is int and seq > 0 and str(seq) == slot.name and seq not in known,
             "slot identity",
         )
-        verified = root / "Evidence" / f"{seq:03}-verified.json"
+        is_preview = job.get("lantern_test_preview") is True
+        verified = root / "Evidence" / f"{seq:03}-{'preview' if is_preview else 'verified'}.json"
         check(verified.is_file(), "unverified or orphaned slot")
         regular(verified)
         check(read(verified) == job, "unverified or orphaned slot")
+        if is_preview:
+            gate = root / "Evidence" / f"{seq:03}-lantern-gate.json"
+            regular(gate)
+            proof=read(gate)
+            check(proof.get("status")=="PASS" and proof.get("id")==seq and proof.get("sha")==job.get("sha"), "invalid private environment preview")
+        else:
+            stable[seq]=job
         check((slot / "Windows/UnwrittenLands.exe").is_file(), "missing executable")
         known[seq] = job
     check(
         len(known) <= 4
-        and known.get(latest["id"]) == latest
-        and latest["id"] == max(known),
+        and stable.get(latest["id"]) == latest
+        and stable and latest["id"] == max(stable),
         "registry or pointer mismatch",
     )
     return known
