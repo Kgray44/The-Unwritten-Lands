@@ -1,0 +1,168 @@
+"""Matched real editor-game Lantern lighting witness, called under canonical worker lock.
+No owner profile, private asset edit, publication authority or native launch on import.
+"""
+import hashlib
+import json
+import math
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+
+from PIL import Image
+import numpy as np
+from GroundContactQualification import native_integrity,private_path,require_job,digest
+from EditorFlightQualification import editor_identity
+
+ARMS=(("ControlSoftware",False,0,0),("TwinSoftware",True,0,0),
+      ("TwinHardware",True,1,0),("TwinHardwareEye4",True,1,23))
+SITES=("Ground","Dense","Edge","Clearing","Bend","Bank","High")
+
+
+def route(twin):
+    commands=["205:Genesis.BookRoute LanternValleys","410:Genesis.BookRoute "+("LanternTwin" if twin else "LanternControl"),
+              "528:Genesis.BookRoute LanternResume"]
+    for i,name in enumerate(SITES):
+        frame=940+330*i
+        commands.extend((f"{frame}:Genesis.BookRoute LanternSite{name}",f"{frame+300}:Shot"))
+    return ",".join(commands),940+330*(len(SITES)-1)+300
+
+
+def config(hardware,shade):
+    groups=("Resolution","ViewDistance","AntiAliasing","Shadow","GlobalIllumination","Reflection","PostProcess","Texture","Effects","Foliage","Shading","Landscape")
+    return ("[Radiance.Graphics]\n"+f"Hardware={hardware}\nLumen={hardware}\nSun=0\nFog=0\nReflections=0\nSamples=1\nShelter={shade}\nStarting=False\n"+
+            "[ScalabilityGroups]\n"+"\n".join(f"sg.{g}Quality={100 if g=='Resolution' else 3}" for g in groups)+"\n")
+
+
+def image_stats(file,site):
+    with Image.open(file) as im:
+        if im.size!=(1600,900):raise ValueError("Native screenshot resolution differs")
+        # Ground-facing comparison excludes HUD, edges, and sky. Other sites
+        # use a central scene crop, not a threshold selecting desired pixels.
+        box=(320,465,1280,790) if site=="Ground" else (320,180,1280,770)
+        a=np.asarray(im.convert("RGB").crop(box),dtype=np.float32)/255.
+    luma=a@np.array((.2126,.7152,.0722),dtype=np.float32)
+    chroma=a.max(axis=2)-a.min(axis=2)
+    return dict(luma_p05=float(np.percentile(luma,5)),luma_p50=float(np.percentile(luma,50)),luma_p95=float(np.percentile(luma,95)),
+        black_fraction=float(np.mean(luma<.025)),white_fraction=float(np.mean(luma>.96)),
+        pale_neutral_fraction=float(np.mean((luma>.65)&(chroma<.075))),r_mean=float(a[:,:,0].mean()),
+        g_mean=float(a[:,:,1].mean()),b_mean=float(a[:,:,2].mean()))
+
+
+def actual_pixels_supported(rows):
+    # Red flag only for severe clipping/material washout; never claim beauty
+    # by passing a statistical threshold. Owner visual comparison remains separate.
+    ground=rows["Ground"]["stats"]
+    if ground["pale_neutral_fraction"]>.40 or ground["white_fraction"]>.40 or ground["black_fraction"]>.75:
+        return False
+    return True
+
+
+def attest_scene(text,job,engine,commands,twin,hardware,shade):
+    if not native_integrity(text,job,engine,commands) or re.search(r"LANTERN_ROUTE command=\S+ ok=0",text):return None
+    if re.search(r"Invalid material .* used on Nanite static mesh|Default Material will be used in game|missing usage flag",text):return None
+    pattern=r"RADIANCE_STATE phase=startup capable=1 saved_hw=(\d) active_hw=(\d) master_cvar=(\d) saved_lumen=(\d) lumen_cvar=(\d) gi=(\d) reflections=(\d) gi_quality=(\d+) reflection_quality=(\d+) saved_sun=0 sun=0"
+    read=re.findall(pattern,text)
+    if len(read)!=1 or tuple(map(int,read[0][:7]))!=(hardware,)*7 or min(map(int,read[0][7:]))<2:return None
+    # Both arms preserve virtual sunlight and the original atmospheric rays.
+    if not re.search(r"RADIANCE_DEVICE allowed=1 requested=\d enabled=\d sun=0 lumen=\d lighting=0 fog=0 safe=0",text):return None
+    pbr=r"LANTERN_PBR floor_albedo_srgb=1 floor_normal_srgb=0 floor_orh_srgb=0 cliff_albedo_srgb=1 cliff_normal_srgb=0 cliff_orh_srgb=0 .* encoding=1 channels=1"
+    if bool(re.search(pbr,text))!=twin:return None
+    if twin and shade==23:
+        eye=re.findall(r"LANTERN_EYE f=\d+ current=(\d) .*requested_max=4.00 actual_ev=([.\d]+) shadow_delta=([.\d]+)",text)
+        if not eye or not any(int(current)==1 for current,_,_ in eye):return None
+        if any(float(ev)>4.0001 or float(delta)>.0801 for _,ev,delta in eye):return None
+    elif "LANTERN_EYE " in text:return None
+    sites=re.findall(r"LANTERN_SITE name=(\w+) twin=([01]) xyz=([-.,\d]+) camera=([-.,\d]+) FOV=([.\d]+)",text)
+    if [s[0] for s in sites]!=list(SITES) or any(int(s[1])!=int(twin) for s in sites):return None
+    if "VALLEY_GENESIS recipe=8 digest=845b1ddb" not in text:return None
+    return {s[0]:s[2:] for s in sites}
+
+
+def same_sites(a,b):
+    if set(a)!=set(b):return False
+    for name,after in b.items():
+        before=a[name]
+        if tuple(before[1:])!=tuple(after[1:]):return False
+        if max(abs(x-y) for x,y in zip(map(float,before[0].split(",")),map(float,after[0].split(","))))>(5. if name=="Ground" else .05):
+            return False
+    return True
+
+
+def phase(job,engine,project,arm,attempt):
+    from Performance.Governor.Handoff import wait_for_phase
+    name,twin,hardware,shade=arm
+    tag=f"{job['id']:03}-EditorLighting-{name}-{attempt}"
+    profile=private_path(engine.ROOT/"Tests",engine.ROOT/"Tests"/f"BookRoute-LanternLighting-{name}-{job['id']}-{attempt}")
+    log=private_path(engine.LOG,engine.LOG/(tag+".log"))
+    process=private_path(engine.LOG,engine.LOG/(tag+".process.log"))
+    signal=private_path(engine.LOG,engine.LOG/(tag+".yield"))
+    if any(x.exists() for x in (profile,log,process,signal)):raise RuntimeError("Fresh private lighting evidence required")
+    engine.player_window();engine.preflight();require_job(job,engine,True)
+    # Use only a generated disposable profile. Unreal standalone editor builds
+    # may resolve either WindowsEditor or Windows platform config.
+    for platform in ("WindowsEditor","Windows"):
+        folder=profile/"Saved"/"Config"/platform;folder.mkdir(parents=True)
+        (folder/"GameUserSettings.ini").write_text(config(hardware,shade),encoding="utf-8")
+    commands,frame=route(twin)
+    args=[engine.UE/"Engine/Binaries/Win64/UnrealEditor.exe",project,job["map"],"-game","-NoLiveCoding","-NoAutoRecompile","-NoP4","-NoRestoreOpenAssets",
+          "-GenesisPackageSmoke","-LanternTwinSmoke","-WaymarkTest","-BookRoute","-CoveMenuReview","-unattended","-RenderOffscreen","-NoSound","-SaveToUserDir",
+          f"-UserDir={profile}",f"-abslog={log}","-NoSplash","-Windowed","-ForceRes","-ResX=1600","-ResY=900","-Deterministic","-fps=24",
+          f"-seconds={frame//24+12}",f"-ExecCmds=DisableAllScreenMessages,CsvProfile FRAMES={frame+10}","-csvExecCmds="+commands]
+    env={**os.environ,"UNWRITTEN_REVIEW_ROOT":str(engine.ROOT),"UNWRITTEN_SMOKE_SIGNAL":str(signal)}
+    started=time.monotonic()
+    with process.open("xb") as out:
+        child=engine.start_phase(args,out,env=env)
+        def renew():
+            engine.preflight();require_job(job,engine,True)
+            if time.monotonic()-started>360:raise TimeoutError("Lighting comparison exceeded bounded deadline")
+        try:code,overlap=wait_for_phase(child,lambda:engine.playing(review_pid=child.pid),lambda:signal.touch(exist_ok=False),renew)
+        except Exception:
+            signal.touch(exist_ok=True)
+            try:child.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                if child.poll() is None:child.terminate();child.wait(timeout=10)
+            raise
+    row=dict(arm=name,status="BLOCKED",runtime="editor_game",profile=str(profile),log=str(log),process=str(process),exit=code)
+    if code==75 or overlap:row["status"]="YIELDED";return row
+    if code!=0 or not log.is_file():return row
+    text=log.read_text(encoding="utf-8",errors="replace")
+    sites=attest_scene(text,job,engine,commands,twin,hardware,shade)
+    if sites is None:return row
+    images=sorted((profile/"Saved"/"Screenshots").rglob("*.png"),key=lambda f:f.stat().st_mtime_ns)
+    if len(images)!=len(SITES):raise RuntimeError("Expected exact seven real scene captures")
+    row["sites"]=sites;row["log_sha256"]=digest(log)
+    row["images"]={site:{"path":str(file),"sha256":digest(file),"stats":image_stats(file,site)} for site,file in zip(SITES,images)}
+    row["status"]="PASS" if actual_pixels_supported(row["images"]) else "FAIL"
+    return row
+
+
+def qualify_editor(job,engine):
+    """Call inside established full editor gate; does not publish or launch packages."""
+    if job.get("editor_flight_gate") is not True or not job.get("lantern_private"):raise RuntimeError("Full private editor candidate required")
+    require_job(job,engine,True)
+    expected=subprocess.check_output(["git","show",job["sha"]+":Tools/LanternLightingQualification.py"])
+    if Path(__file__).read_bytes().replace(b"\r\n",b"\n")!=expected:raise RuntimeError("Lighting runner differs from queued source")
+    project,identity=editor_identity(job,engine)
+    attempt=str(time.time_ns())
+    report=engine.LOG/f"{job['id']:03}-EditorLighting-{attempt}.json"
+    proof=dict(status="BLOCKED",id=job["id"],sha=job["sha"],runtime="editor_game",publication_authority=False,identity=identity,results=[])
+    try:
+        for arm in ARMS:
+            if editor_identity(job,engine)!=(project,identity):raise RuntimeError("Editor identity changed")
+            row=phase(job,engine,project,arm,attempt);proof["results"].append(row);engine.write(report,proof)
+            if row["status"] in ("BLOCKED","YIELDED"):proof["status"]=row["status"];return proof
+        rows=proof["results"]
+        if not all(same_sites(rows[0]["sites"],row["sites"]) for row in rows):raise RuntimeError("Native camera/terrain match failed")
+        if editor_identity(job,engine)!=(project,identity):raise RuntimeError("Editor identity changed after comparison")
+        before=rows[2]["images"];after=rows[3]["images"]
+        proof["hw_eye_difference"]={name:{field:after[name]["stats"][field]-before[name]["stats"][field] for field in ("luma_p50","black_fraction","white_fraction","pale_neutral_fraction")} for name in SITES}
+        proof["status"]="PASS" if all(row["status"]=="PASS" for row in rows) else "FAIL"
+        proof["visual_review_required"]=True
+        proof["scope"]="Exact matched scene evidence and severe clipping red flag; not visual taste approval"
+        return proof
+    except (OSError,RuntimeError,ValueError,AssertionError,KeyError) as exc:
+        proof["error"]=str(exc);return proof
+    finally:engine.write(report,proof)
