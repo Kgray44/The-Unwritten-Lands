@@ -15,5 +15,5 @@ UStaticMesh* Static(Kind Role,uint64 Key);
 FTransform Fit(const FTransform& Original,const FBox& OriginalBounds,const FBox& ArtworkBounds,bool Tree);
 void Record(const FString& Role,const FString& Asset,const TArray<FTransform>& Poses);
 bool ConfigureFloor(UMaterialInstanceDynamic* Ground);
-void ApplySimpleWind(UWorld* World,const FVector2D& Wind,double ReferenceSpeed);
+void ApplyWind(UWorld* World,const FVector2D& Wind,double ReferenceSpeed);
 }
