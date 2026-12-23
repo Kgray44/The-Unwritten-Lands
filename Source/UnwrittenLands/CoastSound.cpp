@@ -7,6 +7,7 @@
 #include "CoastTread.h"
 #include "Verdant/Biosphere/Woodland.h"
 #include "Verdant/WoodlandSound.h"
+#include "Verdant/Zephyr/GroundContactWitness.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "Verdant/Ecoregions/Presentation.h"
 #endif
@@ -298,6 +299,8 @@ void AHorizonController::PlayPlant(AIsland& Island,const FVector& LocalM,const C
                     {
                         const float Level=Island.Ambience*float(BodyGain)*Detail.Gain;
                         UGameplayStatics::PlaySound2D(this,Layer,Level,Detail.Pitch,0.f,nullptr,this,false);
+                        if (ContactSnap && Detail.Clip==3 && Verdant::Zephyr::Witness::Enabled(GetWorld()))
+                            UE_LOG(LogTemp,Display,TEXT("GROUND_WITNESS_SNAP_SOUND clip=%d gain=%.5f asset=%s"),Detail.Clip,Level,*Layer->GetPathName());
                         if (FParse::Param(FCommandLine::Get(),TEXT("CoastAudio")))
                             UE_LOG(LogTemp,Display,TEXT("WOODLAND_SOLE foot=%d clip=%d level=%.5f pitch=%.3f wet=%.3f leaves=%.3f needles=%.3f"),
                                 Footfall,Detail.Clip,Level,Detail.Pitch,Moisture,Mat->Leaves,Mat->Needles);

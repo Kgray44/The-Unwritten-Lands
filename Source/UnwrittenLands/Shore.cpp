@@ -6,6 +6,7 @@
 #include "Equipment/FieldCamera.h"
 #include "Spindrift.h"
 #include "CoastStep.h"
+#include "Verdant/Zephyr/GroundContactWitness.h"
 #include "CoastSwash.h"
 #include "Landscape/LivingLandscape.h"
 #include "Character/ExplorerGear.h"
@@ -526,6 +527,8 @@ void AIsland::UpdateFooting(double Time, USpindrift* Spray)
             const double GroundDust=IsWildwood() ? (Site.Soil>.10 && GroundWetness(Time)<.16 &&
                 RainAt(PlantPos,Time)<.025 ? Fx.Dust*.55 : 0.) : Fx.Dust;
             if (Spray && (GroundDust>.04 || Fx.Droplets>.04)) Spray->ScatterFoot(PlantPos,Heading,GroundDust,Fx.Droplets);
+            if (Walker->IsLocallyControlled() && Verdant::Zephyr::Witness::Enabled(GetWorld()))
+                UE_LOG(LogTemp,Display,TEXT("GROUND_WITNESS_SOLE side=%d speed=%.3f landing=%.3f wet=%.3f rain=%.3f soil=%.3f depth=%.3f dust=%.3f spray=%d"),I,Speed,Landing,GroundWetness(Time),RainAt(PlantPos,Time),Site.Soil,WetDepth,GroundDust,int(Spray!=nullptr));
             if (!Stone && (Fx.Imprint>0. || Fx.Bend>0.))
             {
                 if (BootMarks.Num()==8) BootMarks.RemoveAt(0,1,EAllowShrinking::No);

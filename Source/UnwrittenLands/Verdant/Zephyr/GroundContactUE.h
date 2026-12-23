@@ -1,5 +1,8 @@
 #pragma once
 #include "GroundContact.h"
+#include "GroundTwigGeometry.h"
+#include "GroundContactWitness.h"
+#include "ProceduralMeshComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -17,27 +20,99 @@ struct FGroundContact
         FTransform Start,End;
         GroundContact::Motion Motion;
         double Age{};
+        TWeakObjectPtr<UProceduralMeshComponent> Left,Right;
+        bool Broken() const {return Left.IsValid() && Right.IsValid();}
     };
-    TArray<Entry> Active;
+    TArray<Entry> Active,Resting;
+    static constexpr int MaxResting=4;
     unsigned Serial{};
+    bool Audit{};
     void Finish(Entry& E,bool Settle)
     {
         if (auto* G=E.Group.Get())
             G->UpdateInstanceTransform(E.Index,Settle ? E.End : E.Start,true,true,true);
         if (auto* P=E.Proxy.Get()) P->DestroyComponent();
+        if (auto* P=E.Left.Get()) P->DestroyComponent();
+        if (auto* P=E.Right.Get()) P->DestroyComponent();
     }
     void Release()
     {
         for (auto& E:Active) Finish(E,false);
+        for (auto& E:Resting) Finish(E,true);
+        Resting.Reset();
         Active.Reset();
     }
-    void Tick(double Dt)
+    template<size_t N,size_t M>
+    static UProceduralMeshComponent* Piece(AIsland& Island,UMaterialInterface* Mat,
+        const TwigGeometry::Vertex (&Data)[N],const int (&Faces)[M],const FTransform& Pose)
     {
+        auto* P=NewObject<UProceduralMeshComponent>(&Island,NAME_None,RF_Transient|RF_DuplicateTransient);
+        if (!P) return nullptr;
+        TArray<FVector> V,Normals; TArray<FVector2D> UV;
+        TArray<FColor> Colors; TArray<int32> Triangles;
+        V.Reserve(N); Normals.Reserve(N); UV.Reserve(N); Colors.Reserve(N);
+        for (const auto& D:Data)
+        {
+            V.Emplace(D.X,D.Y,D.Z); Normals.Emplace(D.NX,D.NY,D.NZ);
+            UV.Emplace(D.U,D.V); Colors.Add(FLinearColor(D.R,D.G,D.B,D.A).ToFColor(false));
+        }
+        for (int I:Faces) Triangles.Add(I);
+        P->SetMobility(EComponentMobility::Movable);
+        P->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        P->SetCanEverAffectNavigation(false);
+        P->SetCastShadow(false);
+        P->SetMaterial(0,Mat);
+        P->CreateMeshSection(0,V,Triangles,Normals,UV,Colors,{},false);
+        P->SetWorldTransform(Pose);
+        P->RegisterComponent();
+        return P;
+    }
+    static bool Split(AIsland& Island,Entry& E,unsigned Code,const FVector& Point)
+    {
+        // Never fracture a substitute scan or an edited mesh. The source
+        // triangle count and dimensions gate the exact stock author's geometry.
+        const auto* Group=E.Group.Get();
+        auto* Mesh=Group ? Group->GetStaticMesh().Get() : nullptr;
+        if (!Mesh || !Group->GetMaterial(0) || (Code!=407 && Code!=408)) return false;
+        const bool Small=Code==407;
+        const TCHAR* Path=Small ? TEXT("/Game/UnwrittenLands/Verdant/Arbor/SM_Litter_ForkedTwig.SM_Litter_ForkedTwig") :
+            TEXT("/Game/UnwrittenLands/Verdant/Arbor/SM_Litter_StormStick.SM_Litter_StormStick");
+        if (Mesh->GetPathName()!=Path || Mesh->GetNumLODs()<1 || unsigned(Mesh->GetNumTriangles(0))!=
+            (Small ? TwigGeometry::ForkedTwigSourceTriangles : TwigGeometry::StormStickSourceTriangles)) return false;
+        const auto* Extent=Small ? TwigGeometry::ForkedTwigExtent : TwigGeometry::StormStickExtent;
+        if (!Mesh->GetBoundingBox().GetSize().Equals(FVector(Extent[0],Extent[1],Extent[2]),.6)) return false;
+        const FVector Sole=E.Start.InverseTransformPosition(Point);
+        if (FMath::Abs(Sole.X+(Small ? 8.305:12.265))>15. || FMath::Abs(Sole.Y)>11.) return false;
+        auto* Mat=Group->GetMaterial(0);
+        if (Small)
+        {
+            E.Left=Piece(Island,Mat,TwigGeometry::ForkedTwigLeft,TwigGeometry::ForkedTwigLeftIndices,E.Start);
+            E.Right=Piece(Island,Mat,TwigGeometry::ForkedTwigRight,TwigGeometry::ForkedTwigRightIndices,E.Start);
+        }
+        else
+        {
+            E.Left=Piece(Island,Mat,TwigGeometry::StormStickLeft,TwigGeometry::StormStickLeftIndices,E.Start);
+            E.Right=Piece(Island,Mat,TwigGeometry::StormStickRight,TwigGeometry::StormStickRightIndices,E.Start);
+        }
+        if (E.Broken()) return true;
+        if (auto* P=E.Left.Get()) P->DestroyComponent();
+        if (auto* P=E.Right.Get()) P->DestroyComponent();
+        E.Left.Reset(); E.Right.Reset();
+        return false;
+    }
+    void Tick(double Dt,const FVector& Eye)
+    {
+        for (int I=Resting.Num()-1;I>=0;--I)
+            if (!Resting[I].Broken() || !Resting[I].Group.IsValid() ||
+                FVector::DistSquared(Resting[I].End.GetLocation(),Eye)>800.*800.)
+            {
+                Finish(Resting[I],true); Resting.RemoveAtSwap(I);
+            }
         for (int I=Active.Num()-1;I>=0;--I)
         {
             auto& E=Active[I];
             auto* P=E.Proxy.Get();
-            if (!P || !E.Group.IsValid() || Dt>.25)
+            if ((!P && !E.Broken()) || !E.Group.IsValid() || Dt>.25)
             {
                 Finish(E,false); Active.RemoveAtSwap(I); continue;
             }
@@ -47,10 +122,25 @@ struct FGroundContact
             Position.Z+=E.Motion.Height*GroundContact::Arc(T);
             const auto Q=FQuat::Slerp(E.Start.GetRotation(),E.End.GetRotation(),GroundContact::Ease(T))*
                 FQuat(FVector::RightVector,.7*GroundContact::Arc(T)*E.Motion.Turn);
-            P->SetWorldLocationAndRotation(Position,Q);
+            if (E.Broken())
+            {
+                // Short opposite kicks open the real cut. Both halves move
+                // within the one source entry, settle without collision.
+                const double Spread=GroundContact::Ease(T);
+                const FVector Axis=Q.GetAxisX();
+                const double Gap=2.2*Spread;
+                E.Left->SetWorldLocationAndRotation(Position-Axis*Gap,
+                    FQuat(FVector::UpVector,-.10*Spread)*Q);
+                E.Right->SetWorldLocationAndRotation(Position+Axis*Gap,
+                    FQuat(FVector::UpVector,.14*Spread)*Q);
+            }
+            else P->SetWorldLocationAndRotation(Position,Q);
             if (T>=1.)
             {
-                Finish(E,true); Active.RemoveAtSwap(I);
+                if (Audit) UE_LOG(LogTemp,Display,TEXT("GROUND_WITNESS_SETTLE index=%d displacement=%.3f broken=%d active=%d resting=%d"),E.Index,FVector::Dist(E.Start.GetLocation(),E.End.GetLocation()),int(E.Broken()),Active.Num(),Resting.Num());
+                if (E.Broken() && Resting.Num()<MaxResting) Resting.Add(MoveTemp(E));
+                else Finish(E,true);
+                Active.RemoveAtSwap(I);
             }
         }
     }
@@ -58,6 +148,7 @@ struct FGroundContact
                     double Wet,double Rain,double Depth,double Time)
     {
         if (Active.Num()>=GroundContact::MaxMoving || Depth>0. || (Speed<65. && Landing<140.) || Island.GetNetMode()!=NM_Standalone) return 0;
+        Audit=Witness::Enabled(Island.GetWorld());
         TInlineComponentArray<UHierarchicalInstancedStaticMeshComponent*> Groups(&Island);
         struct Choice {UHierarchicalInstancedStaticMeshComponent* G; int32 Index; unsigned Code; FTransform Pose; double D2;};
         TArray<Choice,TInlineAllocator<2>> Best;
@@ -107,8 +198,16 @@ struct FGroundContact
             FTransform End=C.Pose;
             End.SetLocation(FVector(Target.X,Target.Y,C.Pose.GetLocation().Z+Floor-OldFloor));
             End.SetRotation(FQuat(Normal,Motion.Turn)*C.Pose.GetRotation());
-            auto* Proxy=NewObject<UStaticMeshComponent>(&Island,NAME_None,RF_Transient|RF_DuplicateTransient);
-            if (!Proxy) continue;
+            Entry Move;
+            Move.Group=C.G; Move.Index=C.Index; Move.Start=C.Pose; Move.End=End; Move.Motion=Motion;
+            int InFlight=0;
+            for (const auto& E:Active) InFlight+=int(E.Broken());
+            const bool Broken=Motion.Brittle && Resting.Num()+InFlight<MaxResting && Split(Island,Move,C.Code,Point);
+            auto* Proxy=Broken ? nullptr : NewObject<UStaticMeshComponent>(&Island,NAME_None,RF_Transient|RF_DuplicateTransient);
+            if (!Broken && !Proxy) continue;
+            Move.Proxy=Proxy;
+            if (Proxy)
+            {
             Proxy->SetMobility(EComponentMobility::Movable);
             Proxy->SetStaticMesh(C.G->GetStaticMesh());
             for (int M=0;M<C.G->GetNumMaterials();++M) Proxy->SetMaterial(M,C.G->GetMaterial(M));
@@ -117,10 +216,12 @@ struct FGroundContact
             Proxy->SetCastShadow(false);
             Proxy->SetWorldTransform(C.Pose);
             Proxy->RegisterComponent();
+            }
             FTransform Hidden=C.Pose; Hidden.SetScale3D(FVector::ZeroVector);
-            if (!C.G->UpdateInstanceTransform(C.Index,Hidden,true,true,true)) {Proxy->DestroyComponent(); continue;}
-            Active.Add({C.G,Proxy,C.Index,C.Pose,End,Motion,0.});
-            Snaps+=unsigned(Motion.Brittle);
+            if (!C.G->UpdateInstanceTransform(C.Index,Hidden,true,true,true)) {Finish(Move,false); continue;}
+            Active.Add(MoveTemp(Move));
+            Snaps+=unsigned(Broken);
+            if (Audit) UE_LOG(LogTemp,Display,TEXT("GROUND_WITNESS_MOVE index=%d code=%u mesh=%s speed=%.3f landing=%.3f wet=%.3f rain=%.3f distance=%.3f lift=%.3f broken=%d pieces=%d active=%d resting=%d"),C.Index,C.Code,*C.G->GetStaticMesh()->GetPathName(),Speed,Landing,Wet,Rain,Motion.Distance,Motion.Height,int(Broken),Broken?2:1,Active.Num(),Resting.Num());
         }
         return Snaps;
     }
