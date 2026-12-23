@@ -36,6 +36,15 @@ REQUIRED_HISM_MATERIALS = {
     "Content/Foundry/Scans/Roots/pine_roots_2k/Materials/pine_roots_a.uasset",
     "Content/Foundry/Scans/Roots/pine_roots_2k/Materials/pine_roots_b.uasset",
 }
+TWIG_BARK="Content/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Bark_01.uasset"
+TWIG_REQUIRED={
+    'Content/Megaplant_Library/Tree_Norway_Spruce/Instances/Branch_Norway_Spruce_Dead_02.uasset':('7a102241a0b47ce6ffe6e595e2482ed58a5a48c5049d441f0d0312ad0c50edb3',583741,[2.949398100376129, 3.5273391008377075, 12.134084066234664]),
+    'Content/Megaplant_Library/Tree_Norway_Spruce/Instances/Branch_Norway_Spruce_Dead_03.uasset':('e6e8560d44db9d72dd0e5ad14832847cc84e970d4c977a0869d12a895f2389f4',654472,[4.252774953842163, 3.8359380960464478, 11.688104095173003]),
+    'Content/Megaplant_Library/Tree_Norway_Spruce/Instances/Branch_Norway_Spruce_Hanging_Dead_01.uasset':('32e438fed1774c23f62ea3ba58da91fc90a160d6aba37ff70954a3a5d4becc12',774374,[3.172648549079895, 5.062971830368042, 16.24862089753151]),
+    'Content/Megaplant_Library/Tree_Norway_Spruce/Instances/Branch_Norway_Spruce_Hanging_Dead_02.uasset':('3708a9e4fc2998be074d9f3be7f103f99f0c3a63e111255f5f9e2be15fac835d',735109,[6.316800594329834, 6.694801568984985, 22.427400767803192]),
+}
+REQUIRED_HISM_MATERIALS.add(TWIG_BARK)
+REQUIRED |= set(TWIG_REQUIRED)
 REQUIRED |= REQUIRED_HISM_MATERIALS
 GROUND_SOURCE_MASTER="/Game/UnwrittenLands/Verdant/Aesthetica/Mulch/M_Mulch"
 GROUND_SOURCE_INSTANCE="/Game/UnwrittenLands/Verdant/Aesthetica/Mulch/MI_Mulch"
@@ -171,6 +180,24 @@ def manifest(receipt: Path) -> list[dict]:
         verified.add(name)
     if not REQUIRED_HISM_MATERIALS.issubset(verified):
         raise ValueError("Private Lantern known fallback materials not all qualified")
+    twig=raw.get("runtime_twig_sources")
+    if (not isinstance(twig,dict) or twig.get("source_meshes_unchanged") is not True
+            or not isinstance(twig.get("assets"),list) or len(twig["assets"])!=len(TWIG_REQUIRED)):
+        raise ValueError("Private Lantern actual fallen branch source witness missing")
+    twigfiles=set()
+    for record in twig["assets"]:
+        file=record.get("file"); expected=TWIG_REQUIRED.get(file)
+        row=filemap.get(file)
+        if not expected or not row or file in twigfiles:
+            raise ValueError("Private Lantern branch package admission failure")
+        source_hash,source_bytes,dimensions=expected
+        actual=record.get("bounds_cm")
+        if (row["sha256"]!=source_hash or row["bytes"]!=source_bytes
+                or record.get("sha256")!=source_hash or record.get("material")!="/Game/"+TWIG_BARK.removeprefix("Content/").removesuffix(".uasset")
+                or not isinstance(actual,list) or len(actual)!=3
+                or any(type(x) not in (int,float) or not abs(x-y)<.01 for x,y in zip(actual,dimensions))):
+            raise ValueError("Private Lantern actual source branch mesh/bounds/material mismatch")
+        twigfiles.add(file)
     ground=raw.get("runtime_ground_derivation")
     if (not isinstance(ground,dict)
             or ground.get("source_master")!=GROUND_SOURCE_MASTER or ground.get("source_instance")!=GROUND_SOURCE_INSTANCE

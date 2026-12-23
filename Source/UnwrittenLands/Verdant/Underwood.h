@@ -654,6 +654,12 @@ struct FLayer
         Group->SetVisibility(false);
         const auto LanternRole=Verdant::Lantern::ForUnderwood(Code(K));
         auto* LanternArt=S.Owner->LanternComparison ? (LanternRole==Verdant::Lantern::Kind::Sapling ? Verdant::Lantern::StaticYoung(Mesh->GetBoundingBox().GetSize().Z,uint64(S.Field.Seed)^Code(K)) : Verdant::Lantern::Static(LanternRole,uint64(S.Field.Seed)^Code(K))) : nullptr;
+        if (S.Owner->LanternComparison && LanternRole==Verdant::Lantern::Kind::Twig && !Poses[Slot].IsEmpty())
+        {
+            double MeanLength=0.;
+            for (const auto& Pose:Poses[Slot]) MeanLength+=Mesh->GetBoundingBox().GetSize().X*Pose.GetScale3D().X;
+            LanternArt=Verdant::Lantern::StaticGroundTwig(MeanLength/Poses[Slot].Num(),uint64(S.Field.Seed)^Code(K));
+        }
         Group->SetStaticMesh(LanternArt ? LanternArt : Mesh);
         if (!LanternArt) Group->SetMaterial(0,Mat);
         if (S.Owner->LanternComparison && !LanternArt && LanternRole!=Verdant::Lantern::Kind::SpruceSapling)
@@ -677,6 +683,12 @@ struct FLayer
             for (const auto& Pose:Poses[Slot])
             {
                 if (LanternRole==Verdant::Lantern::Kind::Sapling) { auto Native=Pose; Native.SetScale3D(FVector::OneVector); ArtPoses.Add(Native); }
+                else if (LanternRole==Verdant::Lantern::Kind::Twig)
+                {
+                    FTransform Fitted;
+                    if (!Verdant::Lantern::TryFitGroundTwig(Pose,Mesh->GetBoundingBox(),LanternArt->GetBoundingBox(),Fitted)) return false;
+                    ArtPoses.Add(Fitted);
+                }
                 else ArtPoses.Add(Verdant::Lantern::Fit(Pose,Mesh->GetBoundingBox(),LanternArt->GetBoundingBox(),false));
             }
             Group->AddInstances(ArtPoses,false,false,false);

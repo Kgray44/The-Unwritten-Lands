@@ -87,3 +87,10 @@ inline constexpr const TCHAR* Spruce[]={
 inline constexpr const TCHAR* SpruceSapling[]={
     TEXT("/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_D"),
 };
+
+inline constexpr const TCHAR* Twig[]={
+    TEXT("/Game/Megaplant_Library/Tree_Norway_Spruce/Instances/Branch_Norway_Spruce_Dead_02"),
+    TEXT("/Game/Megaplant_Library/Tree_Norway_Spruce/Instances/Branch_Norway_Spruce_Dead_03"),
+    TEXT("/Game/Megaplant_Library/Tree_Norway_Spruce/Instances/Branch_Norway_Spruce_Hanging_Dead_01"),
+    TEXT("/Game/Megaplant_Library/Tree_Norway_Spruce/Instances/Branch_Norway_Spruce_Hanging_Dead_02"),
+};

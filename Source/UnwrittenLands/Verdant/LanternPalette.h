@@ -6,7 +6,7 @@ class UMaterialInterface;
 class UWorld;
 namespace Verdant::Lantern
 {
-enum class Kind : uint8 { Alder,Spruce,Sapling,SpruceSapling,Grass,Fern,Flower,Moss,Roots,Stone,Cliff,Stump,Log,Litter,Unsupported };
+enum class Kind : uint8 { Alder,Spruce,Sapling,SpruceSapling,Grass,Fern,Flower,Moss,Roots,Stone,Cliff,Stump,Log,Twig,Litter,Unsupported };
 // Physical identities and random streams never depend on these presentation keys.
 bool Available();
 bool Validate();
@@ -14,7 +14,9 @@ Kind ForName(const FString& Name);
 Kind ForUnderwood(unsigned Code);
 UStaticMesh* Static(Kind Role,uint64 Key);
 UStaticMesh* StaticYoung(double StockHeightCm,uint64 Key);
+UStaticMesh* StaticGroundTwig(double TargetLengthCm,uint64 Key);
 FTransform Fit(const FTransform& Original,const FBox& OriginalBounds,const FBox& ArtworkBounds,bool Tree);
+bool TryFitGroundTwig(const FTransform& Original,const FBox& StockBounds,const FBox& ScannedBounds,FTransform& Out);
 void Record(const FString& Role,const FString& Asset,const TArray<FTransform>& Poses);
 UMaterialInterface* ComparisonFloor(UMaterialInterface* Canonical);
 bool ConfigureFloor(UMaterialInstanceDynamic* Ground);

@@ -44,7 +44,7 @@ TArrayView<const TCHAR* const> Palette(Kind Role)
     case Kind::Flower:return MakeArrayView(Flower); case Kind::Moss:return MakeArrayView(Moss);
     case Kind::Roots:return MakeArrayView(Roots); case Kind::Stone:return MakeArrayView(Stone);
     case Kind::Cliff:return MakeArrayView(Cliff); case Kind::Stump:return MakeArrayView(Stump);
-    case Kind::Log:return MakeArrayView(Log); case Kind::Litter:return MakeArrayView(Trail);
+    case Kind::Log:return MakeArrayView(Log); case Kind::Twig:return MakeArrayView(Twig); case Kind::Litter:return MakeArrayView(Trail);
     case Kind::Unsupported:return {};
     }
     return {};
@@ -147,13 +147,14 @@ Kind ForUnderwood(unsigned Code)
 {
     switch(Code)
     {
+    case 408: return Kind::Twig;
     case 411: return Kind::Moss;
     case 412: case 413: return Kind::Sapling;
     case 414: case 441: case 442: case 443: case 444: return Kind::SpruceSapling;
     case 503: case 504: return Kind::Fern;
     case 518: case 433: case 434: return Kind::Grass;
-    // Twigs have a physical provenance; individual leaves and some woody
-    // shrubs have no corresponding scan. Keep the stock display and report it.
+    // Keep the actual split-qualified ForkedTwig (407) until its source
+    // scan fracture can be qualified. Unmatched leaves and shrubs remain stock.
     default:return Kind::Unsupported;
     }
 }
@@ -173,6 +174,25 @@ UStaticMesh* StaticYoung(double StockHeightCm,uint64 Key)
         if (D<Error) {Error=D;Nearest=M;}
     }
     return Options.IsEmpty()?Nearest:Options[Rules::Mix(Key)%uint64(Options.Num())];
+}
+UStaticMesh* StaticGroundTwig(double TargetLengthCm,uint64 Key)
+{
+    // Stock underwood slot owns one HISM; use closest authored size rather
+    // than fitting a tiny twig into an implausibly thick branch. The slot
+    // remains one canonical contact group with original variation poses.
+    UStaticMesh* Nearest=nullptr; double Error=1.e30;
+    TArray<UStaticMesh*> Compatible;
+    for (const TCHAR* Path:Palette(Kind::Twig))
+        if (auto* Candidate=Asset<UStaticMesh>(Path))
+        {
+            const double Length=Candidate->GetBoundingBox().GetSize().Z;
+            if (Length<=.01) continue;
+            const double Ratio=TargetLengthCm/Length;
+            if (Ratio>=.82 && Ratio<=1.22) Compatible.Add(Candidate);
+            const double Delta=FMath::Abs(FMath::Loge(FMath::Max(.0001,Ratio)));
+            if (Delta<Error) { Error=Delta; Nearest=Candidate; }
+        }
+    return Compatible.IsEmpty()?Nearest:Compatible[Rules::Mix(Key)%uint64(Compatible.Num())];
 }
 FTransform Fit(const FTransform& Original,const FBox& Old,const FBox& Art,bool Tree)
 {
@@ -195,6 +215,22 @@ FTransform Fit(const FTransform& Original,const FBox& Old,const FBox& Art,bool T
     Result.SetScale3D(Scale);
     Result.SetLocation(Original.TransformPosition(SourceHeel)-Result.TransformVector(ArtHeel));
     return Result;
+}
+bool TryFitGroundTwig(const FTransform& Original,const FBox& Old,const FBox& Art,FTransform& Out)
+{
+    // Native source dead branch has a longitudinal local Z axis. Rotate
+    // that exact geometry onto the stock StormStick longitudinal X axis,
+    // preserve the canonical contact point and original placement yaw.
+    if (!Old.IsValid || !Art.IsValid || !Original.IsValid() || Old.GetSize().X<=.01 || Art.GetSize().Z<=.01) return false;
+    const double Factor=Rules::TwigFitScale(Old.GetSize().X,Original.GetScale3D().X,Art.GetSize().Z);
+    if (!FMath::IsFinite(Factor) || Factor<=0.) return false;
+    const FQuat Rotate=Original.GetRotation()*FQuat(FVector::RightVector,PI*.5);
+    const FVector OldHeel(Old.GetCenter().X,Old.GetCenter().Y,Old.Min.Z);
+    // +X of the vertical mesh becomes -Z after the quarter turn.
+    const FVector ArtHeel(Art.Max.X,Art.GetCenter().Y,Art.GetCenter().Z);
+    Out=FTransform(Rotate,Original.TransformPosition(OldHeel),FVector(Factor));
+    Out.AddToTranslation(-Out.TransformVector(ArtHeel));
+    return Out.IsValid();
 }
 double DynamicWindAmplitude(UWorld* World)
 {

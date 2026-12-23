@@ -269,6 +269,28 @@
         "package": "/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_D",
         "extended_preview_count": 26
       }
+    ],
+    "Twig": [
+      {
+        "package": "/Game/Megaplant_Library/Tree_Norway_Spruce/Instances/Branch_Norway_Spruce_Dead_02",
+        "extended_preview_count": 0,
+        "art_provenance": "native source spruce dead branch library; newly used on ground"
+      },
+      {
+        "package": "/Game/Megaplant_Library/Tree_Norway_Spruce/Instances/Branch_Norway_Spruce_Dead_03",
+        "extended_preview_count": 0,
+        "art_provenance": "native source spruce dead branch library; newly used on ground"
+      },
+      {
+        "package": "/Game/Megaplant_Library/Tree_Norway_Spruce/Instances/Branch_Norway_Spruce_Hanging_Dead_01",
+        "extended_preview_count": 0,
+        "art_provenance": "native source spruce dead branch library; newly used on ground"
+      },
+      {
+        "package": "/Game/Megaplant_Library/Tree_Norway_Spruce/Instances/Branch_Norway_Spruce_Hanging_Dead_02",
+        "extended_preview_count": 0,
+        "art_provenance": "native source spruce dead branch library; newly used on ground"
+      }
     ]
   },
   "floor": "/Game/Foundry/Scans/Floor/wjvpaff_tier_1/Materials/MI_wjvpaff",

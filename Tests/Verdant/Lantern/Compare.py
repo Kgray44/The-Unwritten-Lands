@@ -222,6 +222,23 @@ def inspect(control,twin):
     evidence['unsupported_legacy_roles']=dict(legacy)
     evidence['legacy_count_scope']='Observed registration counts along first native route; streamed groups can be re-registered. Not unique world-object totals.'
     evidence['reentry']='PASS'
+    twigstock=lambda log: re.findall(r'WILDWOOD_YOUNG code=408 form=Litter_StormStick total=(\d+) class=0',log)
+    assert twigstock(cv)==twigstock(tv)==twigstock(rv)==['851'],'Canonical fallen-stick population changed'
+    def twigs(log):
+        allowed={'Branch_Norway_Spruce_Dead_02','Branch_Norway_Spruce_Dead_03','Branch_Norway_Spruce_Hanging_Dead_01','Branch_Norway_Spruce_Hanging_Dead_02'}
+        rows=re.findall(r'LANTERN_UNDERWOOD role=Litter_StormStick mesh=(\S+) count=(\d+)',log)
+        assert len(rows)==1 and sum(int(n) for _,n in rows)==851,rows
+        path=rows[0][0]
+        assert path.startswith('/Game/Megaplant_Library/Tree_Norway_Spruce/Instances/') and path.split('/')[-1].split('.')[0] in allowed,path
+        cells=Counter()
+        for mesh,x,y,n in re.findall(r'LANTERN_REGION role=Litter_StormStick asset=(\S+) cell=(-?\d+),(-?\d+) count=(\d+)',log):
+            assert mesh==path;cells[(int(x),int(y))]+=int(n)
+        assert sum(cells.values())==851 and len(cells)>=12,cells
+        assert 'LANTERN_LEGACY underwood=Litter_StormStick' not in log
+        return path,cells
+    ta,tcells=twigs(tv);ra,rcells=twigs(rv)
+    assert ta==ra and tcells==rcells and 'LANTERN_UNDERWOOD role=Litter_StormStick' not in c
+    evidence['scanned_storm_sticks']={'asset':ta,'observed_total':851,'regions':len(tcells),'fracture_policy':'Source scan shifts as whole; stock ForkedTwig remains genuine fracture-qualified.'}
     evidence['required_coverage']='Mature tree, real surface, region registration and legacy gap report; gap count is not zero unless measured.'
     evidence['status']='GEOGRAPHY/PLACEMENT PARITY PASS; visual/collision/performance require separate review'
     return evidence
