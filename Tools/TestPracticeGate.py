@@ -77,6 +77,30 @@ class GateProof(unittest.TestCase):
             (slot/"foreign.txt").write_text("unverified")
             with self.assertRaisesRegex(RuntimeError,"manifest"):
                 Q.qualify_staged(JOB,P)
+    def test_retry_requires_exact_native_hitch_and_bounded_fresh_attempt(self):
+        prefix="LogTemp: Display: "
+        data="\n".join([prefix+"KESTREL_FOLD unsafe frame delta=0.261",prefix+"KESTREL_NATIVE_PROBE FAIL wing never loaded or no physical lift", "LogExit: Exiting."])
+        self.assertTrue(Q.frame_hitch_retryable("KestrelFlight",data,True,0))
+        self.assertFalse(Q.frame_hitch_retryable("ArtisanBasket",data,True,0))
+        self.assertFalse(Q.frame_hitch_retryable("KestrelFlight",data,False,0))
+        self.assertFalse(Q.frame_hitch_retryable("KestrelFlight",data,True,1))
+        self.assertFalse(Q.frame_hitch_retryable("KestrelFlight",data.replace("0.261","0.200"),True,0))
+        self.assertFalse(Q.frame_hitch_retryable("KestrelFlight",data+"\nFatal error",True,0))
+        self.assertFalse(Q.frame_hitch_retryable("KestrelFlight",data.replace("wing never loaded or no physical lift","arbitrary regression"),True,0))
+        with TemporaryDirectory() as directory:
+            root=Path(directory);engine=SimpleNamespace(ROOT=root,ACTIVE=root/"active",LATEST=root/"latest",load=Mock(return_value=JOB),player_window=Mock(),preflight=Mock())
+            previous={"name":"KestrelFlight","status":"fail","retry_reason":"unsafe_frame_delta"}
+            passed={"name":"KestrelFlight","status":"pass","exit":0,"token":"KESTREL_NATIVE_PROBE PASS"}
+            history=[]
+            with patch.object(Q,"phase",side_effect=[previous,previous,passed]) as native:
+                result=Q.run_phase(JOB,engine,"KestrelFlight","Kestrel","-GenesisKestrelProbe","KESTREL_NATIVE_PROBE PASS","a",root/"Tests"/"WayfinderTest-Kestrel-42-a",True,history.append)
+                self.assertEqual(result,passed);self.assertEqual(native.call_count,3);self.assertEqual(history,[previous,previous]);self.assertEqual(len({str(c.args[1]) for c in native.call_args_list}),3)
+            with patch.object(Q,"phase",return_value=previous) as native:
+                self.assertEqual(Q.run_phase(JOB,engine,"KestrelFlight","Kestrel","arg","token","b",root/"Tests"/"WayfinderTest-Kestrel-42-b",True,lambda r:None),previous)
+                self.assertEqual(native.call_count,3)
+            with patch.object(Q,"phase",return_value={"name":"KestrelFlight","status":"fail"}) as native:
+                Q.run_phase(JOB,engine,"KestrelFlight","Kestrel","arg","token","c",root/"Tests"/"WayfinderTest-Kestrel-42-c",True,lambda r:None)
+                native.assert_called_once()
     def test_canonical_package_checks_before_latest_publish(self):
         from pathlib import Path
         s=Path(__file__).with_name("Package.py").read_text(encoding="utf8")

@@ -56,6 +56,31 @@ def natural_landing_verified(data):
     return natural_landing_evidence(data) is not None
 
 
+# A native glider safety fold on a >250 ms real frame invalidates an
+# otherwise uncontaminated physical measurement. Retry only these documented
+# causal failure modes, never a general product failure or an incomplete log.
+HITCH_FAILURES={
+    "KestrelCruise":"sustained glide did not outperform matched folded descent",
+    "KestrelFlare":"native manual flare not witnessed",
+    "KestrelFlight":"wing never loaded or no physical lift",
+}
+MAX_HITCH_RETRIES=2
+
+
+def frame_hitch_retryable(name,data,exact,code):
+    expected=HITCH_FAILURES.get(name)
+    if not expected or not exact or code!=0 or "LogExit: Exiting." not in data or any(t in data for t in ("Fatal error","GENESIS_SMOKE YIELD")):
+        return False
+    fold=False
+    for line in data.splitlines():
+        if "LogTemp: Display: KESTREL_FOLD unsafe frame delta=" in line:
+            m=re.search(r"KESTREL_FOLD unsafe frame delta=(\d+\.\d+)\s*$",line)
+            fold=fold or bool(m and float(m.group(1))>.25)
+        if "LogTemp: Display: KESTREL_NATIVE_PROBE FAIL " in line:
+            return fold and ("KESTREL_NATIVE_PROBE FAIL "+expected) in line
+    return False
+
+
 def phase(job, profile, name, arg, token, attempt, engine=P):
     """Run one actual native feature probe; fail closed on interruption."""
     tag=f"{job['id']:03}-{name}-{attempt}"
@@ -85,8 +110,11 @@ def phase(job, profile, name, arg, token, attempt, engine=P):
     data=log.read_text(errors="replace") if log.is_file() else ""
     elapsed=round(time.monotonic()-started,3)
     if code==75 or overlap:return {"name":name,"status":"yielded","profile":str(profile),"log":str(log),"duration_seconds":elapsed}
-    ok=(code==0 and engine.matches_build(data,job) and token in data and "LogExit: Exiting." in data and "Fatal error" not in data and "GENESIS_SMOKE YIELD" not in data)
+    exact=engine.matches_build(data,job)
+    ok=(code==0 and exact and token in data and "LogExit: Exiting." in data and "Fatal error" not in data and "GENESIS_SMOKE YIELD" not in data)
     evidence={"duration_seconds":elapsed}
+    if not ok and frame_hitch_retryable(name,data,exact,code):
+        evidence["retry_reason"]="unsafe_frame_delta"
     if name=="KestrelNatural":
         evidence["natural_landing"]=natural_landing_evidence(data)
         evidence["natural_landing_verified"]=evidence["natural_landing"] is not None
@@ -133,10 +161,28 @@ def proof_passed(job, proof):
         return False
 
 
+def run_phase(job,engine,name,profile_name,arg,token,attempt,profile,staged,record_retry):
+    result=phase(job,profile,name,arg,token,attempt,engine)
+    for index in range(1,MAX_HITCH_RETRIES+1):
+        if not staged or name not in HITCH_FAILURES or result.get("status")!="fail" or result.get("retry_reason")!="unsafe_frame_delta":break
+        record_retry(result)  # atomically retain original evidence before restarting
+        engine.player_window();engine.preflight()
+        if engine.load(engine.ACTIVE)!=job:raise RuntimeError("Build changed during frame-hitch retry")
+        suffix=f"{attempt}-hitch{index}"
+        fresh=engine.ROOT/"Tests"/f"WayfinderTest-{profile_name}-{job['id']}-{suffix}"
+        if fresh.exists():raise RuntimeError("Fresh isolated retry profile required")
+        result=phase(job,fresh,name,arg,token,suffix,engine)
+    return result
+
+
 def run_probes(job, engine, *, staged=False):
     seq=job["id"];attempt=str(time.time_ns());results=[]
     report=engine.LOG/f"{seq:03}-PracticeQualification-{attempt}.json"
-    proof={"id":seq,"sha":job["sha"],"results":results,"staged":staged}
+    proof={"id":seq,"sha":job["sha"],"results":results,"staged":staged,"interrupted_attempts":[]}
+    def record_retry(result):
+        proof["interrupted_attempts"].append(result)
+        print(json.dumps({"retrying_after":result}),flush=True)
+        engine.write(report,proof)
     engine.player_window();engine.preflight()
     for name,profile_name,arg,token in PLANS:
         expected=engine.ACTIVE if staged else engine.LATEST
@@ -151,7 +197,7 @@ def run_probes(job, engine, *, staged=False):
             elif not (profile/"Saved"/folder).is_dir():result={"name":name,"status":"fail","reason":"Resolved receipt folder missing"}
         elif profile.exists():raise RuntimeError("Fresh isolated profile required")
         if result is None:
-            try:result=phase(job,profile,name,arg,token,attempt,engine)
+            try:result=run_phase(job,engine,name,profile_name,arg,token,attempt,profile,staged,record_retry)
             except Exception as exc:
                 result={"name":name,"status":"fail","error":str(exc)}
                 if staged:
