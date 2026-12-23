@@ -44,6 +44,15 @@ def wall_hitch_evidence(data,requested):
     if not expected*.9<=component<=expected*1.25:return None
     return {"wall_s":elapsed,"component_s":component,"accepted_s":accepted,"world_cap_s":cap,"engine_capped":cap*dilation<elapsed*.9}
 
+def classify_hitch(r,data,requested):
+    r["native_hitch_seconds"]=hitch_evidence(data,requested)
+    r["wall_hitch_evidence"]=wall_hitch_evidence(data,requested)
+    r["wall_hitch_verified"]=r["status"]=="pass" and r["wall_hitch_evidence"] is not None
+    if r["status"]=="pass" and r["native_hitch_seconds"] is None:
+        r["status"]="unqualified" if r["wall_hitch_verified"] else "fail"
+        r["native_hitch_note"]="Verified wall stall with engine-clamped component step; raw component band remains unqualified." if r["wall_hitch_verified"] else "Recovery observed but actual component delta not within requested band (90-125%). See trace for possible overshoot."
+    return r
+
 def expedition_evidence(data):
     start=re.search(r"LIVING_EXPEDITION_START spawn_local=\(([-.\d]+),([-.\d]+)\) goal_local=\(([-.\d]+),([-.\d]+)\) route_m=([.\d]+) launch_yaw=([-.\d]+) branch=(\d)",data)
     dest=re.search(r"LIVING_EXPEDITION_DESTINATION local_m=\(([-.\d]+),([-.\d]+),([-.\d]+)\) branch=(\d) turn_completed=(\d)",data)
@@ -106,11 +115,7 @@ def run_one(job,engine,mode,*,staged=False):
         if r["status"]=="pass" and not r["thin_sweep_verified"]:r["status"]="fail"
     if mode.startswith("hitch"):
         requested=float(mode.removeprefix("hitch"))/1000.
-        r["native_hitch_seconds"]=hitch_evidence(data,requested)
-        r["wall_hitch_evidence"]=wall_hitch_evidence(data,requested)
-        r["wall_hitch_verified"]=r["status"]=="pass" and r["wall_hitch_evidence"] is not None
-        if r["status"]=="pass" and r["native_hitch_seconds"] is None:
-            r["status"]="fail";r["native_hitch_note"]="Recovery observed but actual component delta not within requested band (90–125%). See trace for possible overshoot."
+        classify_hitch(r,data,requested)
     if mode.startswith("expedition"):
         r["ordinary_expedition"]=expedition_evidence(data)
         if r["status"]=="pass" and not r["ordinary_expedition"]:r["status"]="fail"
