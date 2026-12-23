@@ -1,5 +1,5 @@
 """Independent wide-displacement diagnostic, never rewrites a gate verdict."""
-import json,sys
+import hashlib,json,sys
 from pathlib import Path
 from WindRendered import gray,patch_motion,summarize
 
@@ -13,7 +13,14 @@ def inspect(proof_path):
     source=json.loads(Path(proof_path).read_text(encoding="utf-8"));result=[]
     for row in source.get("results",[]):
         if not row.get("regions") or len(row.get("frames",[]))!=6:continue
-        frames=[x["path"] for x in row["frames"]]
+        profile=Path(source["profile"]).resolve()
+        frames=[]
+        for frame in row["frames"]:
+            path=Path(frame["path"]).resolve()
+            if not path.is_relative_to(profile):raise ValueError("Native wind frame path outside private profile")
+            with path.open("rb") as f:
+                if hashlib.file_digest(f,"sha256").hexdigest()!=frame["sha256"]:raise ValueError("Native frame identity changed")
+            frames.append(path)
         result.append({"asset":row["asset"],"original_verdict":row["status"],"pairs":{
             state:[measure_pair(a,b,row["regions"]) for a,b in zip(part,part[1:])]
             for state,part in (("calm",frames[:3]),("breeze",frames[3:]))}})
