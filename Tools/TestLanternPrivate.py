@@ -107,6 +107,10 @@ class PrivateLanternTests(unittest.TestCase):
                         [{**self.twig[0],"material":"/Game/Wrong"},*self.twig[1:]]):
             self.write(self.rows,runtime_twig_sources={"source_meshes_unchanged":True,"assets":changed,"dependency_packages_checked":12,"missing_dependencies":[],"remaining_editor_dependencies":[]})
             with self.assertRaises(ValueError):L.manifest(self.receipt)
+        for wrong in ({"dependency_packages_checked":0},{"missing_dependencies":["/Game/Missing"]},{"remaining_editor_dependencies":["/ProceduralVegetationEditor/Asset"]}):
+            witness={"source_meshes_unchanged":True,"assets":self.twig,"dependency_packages_checked":12,"missing_dependencies":[],"remaining_editor_dependencies":[]}
+            self.write(self.rows,runtime_twig_sources={**witness,**wrong})
+            with self.assertRaises(ValueError):L.manifest(self.receipt)
         self.write(self.rows,runtime_twig_sources={"source_meshes_unchanged":False,"assets":self.twig,"dependency_packages_checked":12,"missing_dependencies":[],"remaining_editor_dependencies":[]})
         with self.assertRaises(ValueError):L.manifest(self.receipt)
     def test_ground_native_derivation_rejects_missing_or_wrong_source(self):
