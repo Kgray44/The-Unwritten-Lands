@@ -10,7 +10,7 @@ import PracticeQualification as Q
 JOB={"id":42,"sha":"a"*40}
 NAMES=["KestrelCruise","KestrelFlare","KestrelNatural","KestrelBank","KestrelWearable","KestrelMouse","MaterialWrite","MaterialRead","KestrelFlight","KestrelLowJump","QuartermasterBank","QuartermasterResume","ArtisanBasket","ArtisanResume"]
 def receipt(names=NAMES,sha=JOB["sha"],statuses=None):
-    return {"id":42,"sha":sha,"results":[{"name":n,"status":s,"exit":0,"token":next((x[3] for x in Q.PLANS if x[0]==n),""),**({"natural_landing_verified":True} if n=="KestrelNatural" else {})} for n,s in zip(names,statuses or ["pass"]*len(names))]}
+    return {"id":42,"sha":sha,"results":[{"name":n,"status":s,"exit":0,"token":next((x[3] for x in Q.PLANS if x[0]==n),""),**({"natural_landing_verified":True,"natural_landing":{"candidate":1,"range_m":154.16,"airborne_seconds":13.54,"loaded_seconds":12.84,"rejected_attempts":1,"rescued_attempts":1,"unassisted":True}} if n=="KestrelNatural" else {})} for n,s in zip(names,statuses or ["pass"]*len(names))]}
 class GateProof(unittest.TestCase):
     def test_exact_complete_proof_required(self):
         self.assertTrue(Q.proof_passed(JOB,receipt()))
@@ -41,6 +41,20 @@ class GateProof(unittest.TestCase):
         self.assertFalse(Q.natural_landing_verified(log(start,land,passed,passed)))
         proof=receipt();proof["results"][2].pop("natural_landing_verified")
         self.assertFalse(Q.proof_passed(JOB,proof))
+        proof=receipt();proof["results"][2]["natural_landing"]["range_m"]=4.07
+        self.assertFalse(Q.proof_passed(JOB,proof))
+        proof=receipt();proof["results"][2]["natural_landing"]["unassisted"]=False
+        self.assertFalse(Q.proof_passed(JOB,proof))
+    def test_natural_landing_receipt_contains_measured_trial(self):
+        log="\n".join((
+            "LogTemp: Display: KESTREL_NATURAL candidate=0 start_local_m=(0,0,0)",
+            "LogTemp: Display: GENESIS_RETURN nearby=1 feet_cm=1980.5",
+            "LogTemp: Display: KESTREL_NATURAL rejected candidate=0 reason=insufficient natural glide or dry terrain contact",
+            "LogTemp: Display: KESTREL_NATURAL candidate=1 start_local_m=(0,0,0)",
+            "LogTemp: Display: KESTREL_NATURAL landing range_m=154.16 seconds=13.54 loaded_seconds=12.84",
+            "LogTemp: Display: KESTREL_NATURAL PASS normal sprint/jump on natural terrain, loaded flight, dry terrain landing and fold"))
+        self.assertEqual(Q.natural_landing_evidence(log),{"candidate":1,"range_m":154.16,"airborne_seconds":13.54,"loaded_seconds":12.84,"rejected_attempts":1,"rescued_attempts":1,"unassisted":True})
+        self.assertIsNone(Q.natural_landing_evidence(log.replace("candidate=1","candidate=0")))
     def test_staged_gate_behavior_and_exact_manifest(self):
         with TemporaryDirectory() as directory:
             root=Path(directory)
