@@ -4,7 +4,7 @@ import hashlib,json,re,sys,unreal as u
 root=Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())).resolve()
 assert root.drive.upper()=='D:' and root.name=='Wildwood-Lantern-Hollow'
 sys.path.insert(0,str(root/'Tools/Verdant/Lantern'))
-from GroundTreatment import SOURCE_MASTER,SOURCE_INSTANCE,SOURCE_HASHES,ROOT,MASTER,INSTANCE,derive,derive_v1,SOURCE_CODE_SHA,RELIEF_CM,PARALLAX_STEPS
+from GroundTreatment import SOURCE_MASTER,SOURCE_INSTANCE,SOURCE_HASHES,ROOT,MASTER,INSTANCE,derive,derive_v1,SOURCE_CODE_SHA,RUNTIME_CODE_SHA,RELIEF_CM,PARALLAX_STEPS
 lib=u.MaterialEditingLibrary;assets=u.EditorAssetLibrary;tools=u.AssetToolsHelpers.get_asset_tools();P=u.MaterialProperty
 stage=root/'Saved/LanternPrivate';rp=stage/'receipt.json';receipt=json.loads(rp.read_text());rows={r['package']:r for r in receipt['files']}
 file=lambda pack:root/'Content'/Path(pack.removeprefix('/Game/')+'.uasset')
@@ -15,7 +15,7 @@ assert isinstance(source,u.Material) and isinstance(original,u.MaterialInstanceC
 node=lib.get_material_property_input_node(source,P.MP_BASE_COLOR)
 assert isinstance(node,u.MaterialExpressionCustom) and all(lib.get_material_property_input_node(source,p)==node for p in (P.MP_NORMAL,P.MP_ROUGHNESS,P.MP_AMBIENT_OCCLUSION))
 code=node.get_editor_property('code');assert hashlib.sha256(code.encode()).hexdigest()==SOURCE_CODE_SHA,'Unreviewed native source shader'
-patched=derive(code)
+patched=derive(code);assert hashlib.sha256(patched.encode()).hexdigest()==RUNTIME_CODE_SHA
 new=u.load_asset(MASTER) if assets.does_asset_exist(MASTER) else tools.duplicate_asset(MASTER.split('/')[-1],ROOT,source)
 assert isinstance(new,u.Material) and new!=source
 new_node=lib.get_material_property_input_node(new,P.MP_BASE_COLOR)
