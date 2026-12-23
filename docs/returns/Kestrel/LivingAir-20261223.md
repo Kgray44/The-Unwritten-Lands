@@ -164,3 +164,22 @@ A fresh downward command after deployment provides -0.52 trim and deeper negativ
 Windows 248 (integrated source `4b65e4d23ebef66c0197758d855839bd54290d29`, no private art) editor/game compile and UAT cook/stage succeeded. Native atmosphere plus real straight cruise passed: 136.1142 m over 14.46 s versus folded 17.1339 m over 3.90 s, 14.01 s loaded, positive maximum lift 1247.2 N, clean dry walkable terrain contact. Same prior 243 fixture had 131.6976 m/11.60 s. Native matched ridge diagnostic passed +9.671 m six-second atmosphere gain and reversed control -6.294 m; loaded ten-second delta -6.218 m, so sustained ascent is not yet qualified. Matched thermal diagnostic passed +2.342 m six-second difference, 13.758 s core, .656 m/s peak, but only 127.84 degrees circle, so orbit not qualified.
 
 Mandatory landing flare did NOT pass. On route ordinal 0, S was consumed at 4.91 m terrain height, 10.02 m/s ground speed, 16.35 m/s relative airspeed. The wing physically struck a HISM tree with panel 3 between input and actual late flare pulse, and correctly folded (pose_clear=0). Touchdown normal -8.439 m/s, not a valid flare. Build 248 was retired, no launcher promotion. 243 remains playable. Source `4c7436c` closes gaps between native corridor sample boxes for the 7.6m wing (longitudinal half-size 275cm, lateral 500cm, vertical 185cm) and grants bounded alternate route retry only on the ordered actual S input, swept HISM obstacle, safety fold and same manual-flare failure, preserving the original failure and all physical acceptance thresholds. 13 parser and 6 feature gate tests passed at source; no native success claimed for this repair. Remaining high-dive and stall release witnesses require actual native qualification.
+### 18:33 ET — native pre-cook flight qualification, integrated build 264
+
+All eleven exact editor-game flight gates passed at integrated source `686ab439690cb334fe2a90042dc4c11d6edf180f`. The Kestrel runtime and native flight qualification source are identical to PR 130 head `41f22dc490d13e5cfbde8c7234d19d9438423f58` (unrelated integrated forest/UI sources differ). Receipt `264-editor-flight-gate.json` records each independent clean exit and exact native editor identity. This is actual flight evidence, not a packaged-game claim.
+
+| Native gate | Result |
+|---|---|
+| Cruise | PASS |
+| Flare | PASS |
+| Natural launch | PASS |
+| Bank | PASS |
+| Mouse steering | PASS |
+| Flight | PASS |
+| Low jump | PASS |
+| Living-air straight stall | PASS |
+| Living-air banked stall | PASS |
+| Living-air ordinary swoop | PASS: 20.083→18.966 m/s, 1.167 m regained, 3.948 m/s climb, dry landing |
+| Living-air high dive | PASS: 40.073→25.333 m/s, 0.486 m regained at measured rebound, 2.524 m/s climb, dry landing |
+
+The integrated 264 forest failed separate menu-entry qualification; no Game target cook or package promotion occurred. The native flight witness is preserved, and this does not claim the combined build is ready or guarantee all player-controlled trajectories. Build 243 remains the stable playable fallback. The next integrated candidate must pass its exact native entry and all independent qualification gates before packaging.
