@@ -206,8 +206,18 @@ def retryable_flare_route(data):
            "shore recovery interrupted the actual matched flight or landing",
            "cruise did not establish walkable dry terrain contact outside deck",
            "cruise failed to reach landing")
+    # Actual 248 widened Sparrow's wing hit a tree as landing input
+    # was armed, before the legitimate late flare pulse. This is a
+    # route-specific obstruction, not evidence of working flare physics.
+    # Permit another independently ranked route only with ordered,
+    # actual swept-panel contact and the corresponding safety fold.
+    obstacle = re.search(
+        r"KESTREL_FLARE input S[^\n]*\n[\s\S]*?"
+        r"KESTREL_WING_CONTACT sweep panel=\d+ actor=Island_0 component=HierarchicalInstancedStaticMeshComponent_\d+[^\n]*\n[\s\S]*?"
+        r"KESTREL_FOLD proposal=1 pose_clear=0[^\n]*\n[\s\S]*?"
+        r"KESTREL_NATIVE_PROBE FAIL native manual flare not witnessed",data)
     return ("KESTREL_FLARE selected_route ordinal=" in data and
-            any("KESTREL_NATIVE_PROBE FAIL "+reason in data for reason in route) and
+            (any("KESTREL_NATIVE_PROBE FAIL "+reason in data for reason in route) or obstacle is not None) and
             "LogExit: Exiting." in data and "Fatal error" not in data and "GENESIS_SMOKE YIELD" not in data)
 
 def run_probes(job, engine, *, staged=False):
