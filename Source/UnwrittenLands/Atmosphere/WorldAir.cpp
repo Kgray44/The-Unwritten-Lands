@@ -32,12 +32,13 @@ Atmosphere::Result AIsland::SampleAtmosphere(FVector WorldPosition,const FIsland
     q.Seed=Atmosphere::Mix(std::uint32_t(Recipe.Seed));q.Seconds=Coherent.ServerSeconds;q.Position=Local;
     q.Horizontal={Mean.X,Mean.Y,0.};q.Prevailing={Prevailing.X,Prevailing.Y,0.};
     q.Gust=FMath::Clamp(double(Coherent.Gust),0.,1.);
-    if(const auto* Valley=ReadyValley()){
+    const auto* Valley=ReadyValley();const auto* Canopy=ReadyCanopy();
+    if(Valley){
         if(const auto Site=Valley->At(Local.x,Local.y)){
             // Existing modeled ecological temperature (not a weather sensor).
             q.TemperatureKnown=true;q.TemperatureC=Site->TemperatureC-.0065*FMath::Max(0.,Local.z-Site->ElevationM);
         }
-        if(const auto* Canopy=ReadyCanopy())if(const auto Floor=Canopy->At(*Valley,Local.x,Local.y)){
+        if(Canopy)if(const auto Floor=Canopy->At(*Valley,Local.x,Local.y)){
             q.Id.CanopyRevision=Canopy->Snapshot();q.CanopyKnown=true;q.CanopyShade=FMath::Clamp(Floor->Shade,0.,1.);
             q.CanopyHeightM=18.; // documented coarse vertical shelter, not rendered tree count
         }
@@ -46,13 +47,22 @@ Atmosphere::Result AIsland::SampleAtmosphere(FVector WorldPosition,const FIsland
     // fraction. Use a bounded heating proxy and retain absent P/RH flags.
     const double Cloud=FMath::Clamp((double(Coherent.Climate.CloudCover)+1.)*.5,0.,1.);
     q.Heat=Atmosphere::HeatFactor(Coherent.Climate.Elevation,Cloud,
-        FMath::Clamp(double(Coherent.Wetness),0.,1.),FMath::Clamp(double(Coherent.Rain),0.,1.),q.CanopyShade);
+        FMath::Clamp(double(Coherent.Wetness),0.,1.),FMath::Clamp(double(Coherent.Rain),0.,1.),0.);
     const auto Height=[&](double X,double Y)->std::optional<double>{
         double H=0.;const FVector At=Pose.TransformPosition(FVector(X*100.,Y*100.,0.));
         if(!SampleGround(At,H,Coherent.ServerSeconds,nullptr)||!FMath::IsFinite(H))return {};
         return H*.01;
     };
-    auto Out=Atmosphere::Sample(q,Height);
+    // A drifting core retains the properties of its origin. Observer shade
+    // still controls local shelter but cannot suddenly extinguish the core.
+    const auto Sun=Pose.InverseTransformVectorNoScale(-FRotator(-Coherent.Climate.Elevation,Coherent.Climate.Yaw,0.).Vector());
+    const auto SourceHeat=[&](double X,double Y){
+        double shade=0.;if(Valley&&Canopy)if(const auto Floor=Canopy->At(*Valley,X,Y))shade=FMath::Clamp(Floor->Shade,0.,1.);
+        const auto G=Atmosphere::GroundGradient({X,Y,0.},Height);
+        const double aspect=G.Valid?Atmosphere::SourceInsolation({Sun.X,Sun.Y,Sun.Z},G.X,G.Y):1.;
+        return (1.-.8*shade)*aspect;
+    };
+    auto Out=Atmosphere::Sample(q,Height,SourceHeat);
     if(Out.Valid){Out.Wind=Velocity(Pose.TransformVectorNoScale(FVector(Out.Wind.x,Out.Wind.y,Out.Wind.z)));Out.ReferenceWind=Velocity(Pose.TransformVectorNoScale(FVector(Out.ReferenceWind.x,Out.ReferenceWind.y,Out.ReferenceWind.z)));Out.Position=Metres(WorldPosition);if(Out.PrimaryThermalId)Out.PrimaryThermalCenterM=Metres(Pose.TransformPosition(FVector(100.*Out.PrimaryThermalCenterM.x,100.*Out.PrimaryThermalCenterM.y,100.*Out.PrimaryThermalCenterM.z)));}
     return Out;
 }
