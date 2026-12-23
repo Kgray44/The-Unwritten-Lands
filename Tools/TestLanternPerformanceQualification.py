@@ -28,6 +28,8 @@ class UncappedRunnerTests(unittest.TestCase):
         self.assertTrue(any("t.MaxFPS 0,r.VSync 0,csv.Benchmark 0,csv.ForceExit 0" in str(a) for a in args))
         self.assertFalse(any("Shot" in str(a) for a in args))
         self.assertTrue(p["profile"].is_relative_to(self.root/"Tests"))
+        self.assertNotEqual(p,L.paths(self.job,self.engine,self.edition,"1234567890","warm"))
+        with self.assertRaises(ValueError):L.paths(self.job,self.engine,self.edition,"1234567890","invalid")
         with self.assertRaises(ValueError):L.paths(self.job,self.engine,"../bad","1234567890")
     def test_exact_edition_and_station_order(self):
         self.assertEqual(len(L.site_rows(self.site_log(True),"twin",self.names)),12)
@@ -52,6 +54,10 @@ class UncappedRunnerTests(unittest.TestCase):
         (directory/"Second.csv").unlink()
         image=profile/"Saved/Screenshots/Windows/Frame.png";image.parent.mkdir(parents=True);image.write_bytes(b"test")
         with self.assertRaises(RuntimeError):L.csv_evidence(profile)
+    def test_pso_reporting_is_lower_bound_not_invented_zero(self):
+        self.assertIsNone(L.pso_lower_bound("no counters emitted"))
+        report=L.pso_lower_bound("LogPSOHitching: Encountered 100 PSO creation hitches so far (20 graphics, 80 compute). 1 of them were precached.\nLogPSOHitching: Encountered 350 PSO creation hitches so far (73 graphics, 277 compute). 0 of them were precached.")
+        self.assertEqual(report["reported_hitches_at_least"],350);self.assertEqual(report["compute"],277)
     def test_unqualified_phase_cannot_produce_fps(self):
         for status in ("FAIL","YIELDED"):
             with self.assertRaises(RuntimeError):L.validate_pair([{"edition":"control","status":status},{"edition":"twin","status":"PASS"}],None)

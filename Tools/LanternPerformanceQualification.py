@@ -24,9 +24,9 @@ def exact_source(job,repo=REPO):
     exec(compile(blob,module.__file__,"exec"),module.__dict__)
     return module,hashlib.sha256(blob).hexdigest(),hashlib.sha256(audit).hexdigest()
 
-def paths(job,engine,edition,attempt):
-    if edition not in EDITIONS or not re.fullmatch(r"[0-9]{10,24}",attempt):raise ValueError("Invalid profile attempt")
-    tag=f"{job['id']:03}-LanternUncapped-{edition}-{attempt}"
+def paths(job,engine,edition,attempt,pass_name="initial"):
+    if pass_name not in ("initial","warm") or edition not in EDITIONS or not re.fullmatch(r"[0-9]{10,24}",attempt):raise ValueError("Invalid profile attempt")
+    tag=f"{job['id']:03}-LanternUncapped-{pass_name}-{edition}-{attempt}"
     return {"profile":private_path(engine.ROOT/"Tests",engine.ROOT/"Tests"/("BookRoute-"+tag)),
             **{name:private_path(engine.LOG,engine.LOG/(tag+suffix)) for name,suffix in
                (("log",".log"),("process",".process.log"),("signal",".yield"))}}
@@ -78,10 +78,16 @@ def paired_views(a,b):
             raise ValueError(f"Mismatched native camera or position at {n}")
     return True
 
-def phase(job,engine,profile,edition,attempt,staged):
+def pso_lower_bound(text):
+    rows=re.findall(r"LogPSOHitching: Encountered (\d+) PSO creation hitches so far \((\d+) graphics, (\d+) compute\)\. (\d+) of them were precached\.",text)
+    if not rows:return None # Do not infer zero hitches from no threshold message.
+    total,graphics,compute,precached=map(int,max(rows,key=lambda r:int(r[0])))
+    return {"reported_hitches_at_least":total,"graphics":graphics,"compute":compute,"precached":precached}
+
+def phase(job,engine,profile,edition,attempt,staged,pass_name="initial"):
     from Performance.Governor.Handoff import wait_for_phase
     require_job(job,engine,staged)
-    p=paths(job,engine,edition,attempt)
+    p=paths(job,engine,edition,attempt,pass_name)
     if any(x.exists() for x in p.values()):raise RuntimeError("Profile requires fresh isolated evidence")
     args,capture_frames=arguments(job,engine,p,profile,edition)
     env={**os.environ,"UNWRITTEN_REVIEW_ROOT":str(engine.ROOT),"UNWRITTEN_SMOKE_SIGNAL":str(p["signal"])}
@@ -101,7 +107,7 @@ def phase(job,engine,profile,edition,attempt,staged):
             except subprocess.TimeoutExpired:
                 if child.poll() is None:child.terminate();child.wait(timeout=10)
             error=str(exc)
-    result={"edition":edition,"status":"FAIL","exit":code,"overlap":overlap,
+    result={"edition":edition,"pass":pass_name,"status":"FAIL","exit":code,"overlap":overlap,
             "capture_frames":capture_frames,"duration_s":round(time.monotonic()-started,3),
             **{k:str(v) for k,v in p.items()},"arguments":[str(v) for v in args]}
     if p["log"].is_file():result["log_sha256"]=digest(p["log"])
@@ -115,6 +121,7 @@ def phase(job,engine,profile,edition,attempt,staged):
                 raise RuntimeError("Exact native build identity or clean exit missing")
             profile.verify_uncapped_log(p["log"])
             result["sites"]=site_rows(text,edition,profile.SITES)
+            result["pso_hitches_lower_bound"]=pso_lower_bound(text)
             result.update(csv_evidence(p["profile"]))
             result["status"]="PASS"
         except (RuntimeError,ValueError,OSError) as exc:result["error"]=str(exc)
@@ -149,13 +156,21 @@ def execute(job,engine,*,staged=False,manifest_check=None):
              "publication_authority":False,"source_profile_sha256":profile_hash,"source_frame_audit_sha256":frame_hash,
              "runner_sha256":digest(Path(__file__)),"resolution":[WIDTH,HEIGHT],"audio":"disabled identically","results":[]}
     try:
-        for edition in EDITIONS:
-            require_job(job,engine,staged);manifest_check(job,engine)
-            result=phase(job,engine,profile,edition,attempt,staged)
-            receipt["results"].append(result);engine.write(output,receipt)
-            if result["status"]!="PASS":
-                receipt["status"]=result["status"];return receipt
-        receipt["performance"]=validate_pair(receipt["results"],profile)
+        # Driver/PSO caches are not wiped (the user relies on them). Control
+        # and twin each warm once, then repeat in the opposite order to
+        # separate initial admission effects from already visited views.
+        pairs={}
+        for pass_name,editions in (("initial",EDITIONS),("warm",tuple(reversed(EDITIONS)))):
+            phase_rows=[]
+            for edition in editions:
+                require_job(job,engine,staged);manifest_check(job,engine)
+                result=phase(job,engine,profile,edition,attempt,staged,pass_name)
+                receipt["results"].append(result);phase_rows.append(result);engine.write(output,receipt)
+                if result["status"]!="PASS":
+                    receipt["status"]=result["status"];return receipt
+            ordered=sorted(phase_rows,key=lambda row:EDITIONS.index(row["edition"]))
+            pairs[pass_name]=validate_pair(ordered,profile)
+        receipt["performance"]={**pairs,"cache_policy":"No shader/driver cache deletion; initial control/twin then warm twin/control. Initial is not proven cold-cache."}
         receipt["status"]="PASS"
     except (RuntimeError,ValueError,OSError,subprocess.SubprocessError) as exc:
         receipt["error"]=str(exc)
