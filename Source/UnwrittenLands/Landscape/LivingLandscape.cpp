@@ -31,6 +31,9 @@ static_assert(Verdant::Ecoregions::Regional::Revision==1);
 #include "LandscapeWalk.h"
 #include "../Hydrology/WaterQuery.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Components/InstancedSkinnedMeshComponent.h"
+#include "Animation/TransformProviderData.h"
+#include "Engine/SkeletalMesh.h"
 #include "Components/LocalFogVolumeComponent.h"
 #include "Engine/AssetManager.h"
 #include "Engine/StaticMesh.h"
@@ -162,6 +165,16 @@ struct FWindwardStand
 
     TWeakObjectPtr<Living::Batch> Stock;
     TArray<TWeakObjectPtr<Living::Batch>> Batches;
+    struct FLanternYoungAdoption
+    {
+        TWeakObjectPtr<Living::Batch> Carrier;
+        TWeakObjectPtr<UPrimitiveComponent> Source;
+        uint32 Code=0;
+        int32 Count=0;
+        uint64 RootIdentity=0;
+        FName Role;
+    };
+    TArray<FLanternYoungAdoption> LanternYoungAdopted;
     TArray<TWeakObjectPtr<Living::Batch>> YoungBatches;
     TUniquePtr<Verdant::Underwood::FLayer> YoungPending;
     double YoungMs=0.,YoungPeak=0.;
@@ -545,6 +558,12 @@ struct FWindwardStand
         YoungPending.Reset();
         for (auto& B:YoungBatches) if (B.IsValid()) B->DestroyComponent();
         YoungBatches.Reset();
+        // Source replacements are distinct owner-generated primitives, not
+        // members of Batches. Retire their exact admitted counterpart so a
+        // failed/rebuilt layer cannot leave visible orphan vegetation behind.
+        for (const auto& Pair:LanternYoungAdopted)
+            if (auto* Actual=Pair.Source.Get()) Actual->DestroyComponent();
+        LanternYoungAdopted.Reset();
         for (auto& B:Batches) if (B.IsValid()) B->DestroyComponent();
         for (auto& M:Mists) if (M.IsValid()) M->DestroyComponent();
         Batches.Reset();
@@ -1497,14 +1516,107 @@ struct FWindwardStand
         }
     }
 
+    const FLanternYoungAdoption* LanternYoungPair(const Living::Batch* Carrier) const
+    {
+        return LanternYoungAdopted.FindByPredicate([Carrier](const FLanternYoungAdoption& Row){return Row.Carrier.Get()==Carrier;});
+    }
+
+    static bool LanternYoungSourceIdentity(const UPrimitiveComponent& Source,int32 Count,FString& Mesh)
+    {
+        if (const auto* Static=Cast<UHierarchicalInstancedStaticMeshComponent>(&Source))
+        {
+            const auto* Art=Static->GetStaticMesh().Get();
+            if (!Art || !Art->GetPathName().StartsWith(TEXT("/Game/BlackAlder/")) || Static->GetInstanceCount()!=Count ||
+                !Verdant::Lantern::StaticSourceMaterialsMatch(*Static)) return false;
+            Mesh=Art->GetPathName(); return true;
+        }
+        if (const auto* Skin=Cast<UInstancedSkinnedMeshComponent>(&Source))
+        {
+            const auto* Art=Skin->GetSkinnedAsset();const auto* Provider=Skin->GetTransformProvider();
+            if (!Art || !Art->GetPathName().Contains(TEXT("/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_D.")) ||
+                Skin->GetInstanceCount()!=Count || !Provider || !Provider->IsGpuOnly() ||
+                Provider->GetClass()->GetPathName()!=TEXT("/Script/DynamicWind.DynamicWindData") || !Skin->GetMaterial(0)) return false;
+            Mesh=Art->GetPathName(); return true;
+        }
+        return false;
+    }
+
+    bool LanternYoungLive(const FLanternYoungAdoption& Pair) const
+    {
+        auto* Carrier=Pair.Carrier.Get();auto* Actual=Pair.Source.Get();FString ActualMesh;
+        return Owner.IsValid() && Owner->LanternComparison && Carrier && Actual &&
+            Carrier->GetOwner()==Owner.Get() && Actual->GetOwner()==Owner.Get() &&
+            Carrier->IsRegistered() && Carrier->bHiddenInGame && Carrier->GetInstanceCount()==Pair.Count &&
+            Carrier->ComponentHasTag(Pair.Role) && Actual->ComponentHasTag(Pair.Role) &&
+            Actual->ComponentHasTag(TEXT("LanternVisual")) && Actual->IsRegistered() &&
+            Actual->IsVisible() && !Actual->bHiddenInGame && Pair.Count>0 && Pair.RootIdentity &&
+            Actual->GetCollisionEnabled()==ECollisionEnabled::NoCollision &&
+            LanternYoungSourceIdentity(*Actual,Pair.Count,ActualMesh);
+    }
+
+    bool AdmitLanternYoung(Living::Batch& Carrier,UPrimitiveComponent& Actual,uint32 Code)
+    {
+        const int32 Count=Carrier.GetInstanceCount();FString ActualMesh;
+        if (!Owner.IsValid() || !Owner->LanternComparison || Count<=0 || !Carrier.bHiddenInGame ||
+            !Actual.ComponentHasTag(TEXT("LanternVisual")) || LanternYoungPair(&Carrier) ||
+            !LanternYoungSourceIdentity(Actual,Count,ActualMesh)) return false;
+        // Compare every actual native instance with the canonical ordered
+        // underwood record. Only visual fit scale may differ; roots and
+        // orientation must coincide, and authored young art uses unit scale.
+        uint64 Identity=14695981039346656037ull;
+        auto Mix=[&](uint64 V){Identity=(Identity^V)*1099511628211ull;};
+        Mix(Code);Mix(Count);
+        for (int32 Index=0;Index<Count;++Index)
+        {
+            FTransform Before,After;
+            if (!Carrier.GetInstanceTransform(Index,Before,false)) return false;
+            if (const auto* Static=Cast<UHierarchicalInstancedStaticMeshComponent>(&Actual))
+            {
+                if (!Static->GetInstanceTransform(Index,After,false)) return false;
+            }
+            else if (const auto* Skin=Cast<UInstancedSkinnedMeshComponent>(&Actual))
+            {
+                if (!Skin->GetInstanceTransform(Skin->GetInstanceId(Index),After,false)) return false;
+            }
+            else return false;
+            if (!Before.GetLocation().Equals(After.GetLocation(),.05) ||
+                !Before.GetRotation().Equals(After.GetRotation(),.0001) ||
+                !After.GetScale3D().Equals(FVector::OneVector,.0001)) return false;
+            Mix(Index); const FVector P=Before.GetLocation();
+            Mix(uint64(FMath::RoundToInt64(P.X*100.)));Mix(uint64(FMath::RoundToInt64(P.Y*100.)));Mix(uint64(FMath::RoundToInt64(P.Z*100.)));
+            const auto Q=Before.GetRotation();
+            Mix(uint64(FMath::RoundToInt64(Q.X*100000.)));Mix(uint64(FMath::RoundToInt64(Q.Y*100000.)));Mix(uint64(FMath::RoundToInt64(Q.Z*100000.)));Mix(uint64(FMath::RoundToInt64(Q.W*100000.)));
+        }
+        const FName Role(*FString::Printf(TEXT("LanternYoungRole%u"),Code));
+        Carrier.ComponentTags.AddUnique(Role);Actual.ComponentTags.AddUnique(Role);
+        FLanternYoungAdoption Pair;Pair.Carrier=&Carrier;Pair.Source=&Actual;Pair.Code=Code;Pair.Count=Count;Pair.RootIdentity=Identity;Pair.Role=Role;
+        if (!LanternYoungLive(Pair)) return false;
+        LanternYoungAdopted.Add(Pair);
+        UE_LOG(LogTemp,Display,TEXT("LANTERN_YOUNG_ADOPT code=%u carrier=%s source=%s count=%d roots=%016llx visible=1 registered=1"),
+            Code,*Carrier.GetStaticMesh()->GetPathName(),*ActualMesh,Count,static_cast<unsigned long long>(Identity));
+        return true;
+    }
+
+    bool LanternYoungSourceReady(const FLanternYoungAdoption& Pair) const
+    {
+        if (!LanternYoungLive(Pair)) return false;
+        if (const auto* Static=Cast<UHierarchicalInstancedStaticMeshComponent>(Pair.Source.Get()))
+            return !Static->IsAsyncBuilding() && Static->IsTreeFullyBuilt() && !Static->IsPSOPrecaching();
+        return true; // Native skinned registration/provider checked separately.
+    }
+
     bool Realized(bool RequireVisible) const
     {
         if (Batches.IsEmpty()) return false;
         for (const auto& Ref:Batches)
         {
             const auto* B=Ref.Get();
-            if (!B || !B->IsRegistered() || B->IsAsyncBuilding() || !B->IsTreeFullyBuilt() || B->IsPSOPrecaching() ||
-                (RequireVisible && !B->IsVisible())) return false;
+            if (!B || !B->IsRegistered() || B->IsAsyncBuilding() || !B->IsTreeFullyBuilt() || B->IsPSOPrecaching()) return false;
+            if (RequireVisible)
+            {
+                const auto* Pair=LanternYoungPair(B);
+                if (Pair ? !LanternYoungSourceReady(*Pair) : !B->IsVisible() || (Owner->LanternComparison && B->bHiddenInGame)) return false;
+            }
         }
         return true;
     }
@@ -1544,6 +1656,26 @@ struct FWindwardStand
             const uint64 GrantHash=Regrowth->Hash;
             if (Status==U::FLayer::Result::Done)
             {
+                if (Owner->LanternComparison)
+                {
+                    for (int K=0;K<U::Slots;++K)
+                    {
+                        auto* B=Regrowth->Pending[K].Get();auto* Actual=Regrowth->PendingSkin[K].Get();
+                        if (B && B->bHiddenInGame)
+                        {
+                            if (!Actual || !AdmitLanternYoung(*B,*Actual,U::Code(K)))
+                            {
+                                UE_LOG(LogTemp,Warning,TEXT("LANTERN_YOUNG_REJECT code=%u reason=missing_or_mismatched_native_counterpart"),U::Code(K));
+                                return false;
+                            }
+                        }
+                        else if (Actual)
+                        {
+                            UE_LOG(LogTemp,Warning,TEXT("LANTERN_YOUNG_REJECT code=%u reason=double_visible_or_missing_carrier"),U::Code(K));
+                            return false;
+                        }
+                    }
+                }
                 for (int K=0;K<U::Slots;++K)
                     if (auto* B=Regrowth->Pending[K].Get())
                     {
@@ -1705,8 +1837,12 @@ struct FWindwardStand
                     {
                         const auto* B=Ref.Get();
                         if(!B || !B->IsRegistered()){++Invalid;continue;}
-                        const bool IsHidden=!B->IsVisible() || B->bHiddenInGame;
-                        const bool IsAsync=B->IsAsyncBuilding(),TreePending=!B->IsTreeFullyBuilt(),PSOPending=B->IsPSOPrecaching();
+                        const auto* Pair=LanternYoungPair(B);
+                        const bool IsHidden=Pair ? !LanternYoungLive(*Pair) : !B->IsVisible() || B->bHiddenInGame;
+                        const auto* SourceStatic=Pair?Cast<UHierarchicalInstancedStaticMeshComponent>(Pair->Source.Get()):nullptr;
+                        const bool IsAsync=B->IsAsyncBuilding() || (SourceStatic && SourceStatic->IsAsyncBuilding());
+                        const bool TreePending=!B->IsTreeFullyBuilt() || (SourceStatic && !SourceStatic->IsTreeFullyBuilt());
+                        const bool PSOPending=B->IsPSOPrecaching() || (SourceStatic && SourceStatic->IsPSOPrecaching());
                         Hidden+=int32(IsHidden);Async+=int32(IsAsync);Tree+=int32(TreePending);PSO+=int32(PSOPending);
                         if(!FirstPending && (IsHidden||IsAsync||TreePending||PSOPending))FirstPending=B;
                     }
@@ -1718,8 +1854,11 @@ struct FWindwardStand
                 }
                 return ++WaitFrames<300;
             }
-            if(Owner->LanternComparison && Phase==DetailPass && LanternReadyFrames)
-                UE_LOG(LogTemp,Display,TEXT("LANTERN_FINAL_READINESS PASS frames=%d wall=%.3f"),LanternReadyFrames,FPlatformTime::Seconds()-LanternReadySince);
+            if(Owner->LanternComparison && Phase==DetailPass)
+            {
+                int32 SourceCount=0;for(const auto& Pair:LanternYoungAdopted) SourceCount+=Pair.Count;
+                UE_LOG(LogTemp,Display,TEXT("LANTERN_FINAL_READINESS PASS frames=%d wall=%.3f young_pairs=%d young_count=%d"),LanternReadyFrames,LanternReadyFrames?FPlatformTime::Seconds()-LanternReadySince:0.,LanternYoungAdopted.Num(),SourceCount);
+            }
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
             // The northern face and southern shelf each create a mesh section.
             // Retain the same exclusion indices but never register both in one
