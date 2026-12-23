@@ -23,8 +23,10 @@ LANTERN_MOTION phase=Walk xyz=250.0,0.0,10.0 speed=200 yaw=-23
 LANTERN_MOTION phase=Run xyz=750.0,0.0,10.0 speed=400 yaw=-23
 LANTERN_MOTION phase=Look xyz=800.0,0.0,10.0 speed=0 yaw=22
 '''
+MEADOW_CANONICAL=''.join(f'LANTERN_MEADOW_CANONICAL tile={i},0 count=10\n' for i in range(300))
+MEADOW_ART=MEADOW_CANONICAL+''.join(f'LANTERN_MEADOW tile={i},0 mesh=/Game/Foundry/Scans/Grass/grass_{i%17} count=10\n' for i in range(300))
 PATCHES=''.join(f'LANTERN_FERN_PATCH mesh=/Game/Foundry/Scans/Fern/fern_{i} count=128\n'+''.join(f'LANTERN_REGION role=forest_fern_patch asset=/Game/Foundry/Scans/Fern/fern_{i} cell={i},{j} count=32\n' for j in range(4)) for i in range(4))
-ART=PATCHES+ROCK_REGIONS.replace('canonical_form0','form0').replace('/Game/UnwrittenLands/boulder','/Game/Foundry/Scans/Stone/rock')+'''LANTERN_STEM_VISUALS count=2
+ART=MEADOW_ART+PATCHES+ROCK_REGIONS.replace('canonical_form0','form0').replace('/Game/UnwrittenLands/boulder','/Game/Foundry/Scans/Stone/rock')+'''LANTERN_STEM_VISUALS count=2
 LANTERN_STEM_ATTEST members=2 skinned=1 rejected_wrong_form=2 rejected_wrong_root=2
 LANTERN_TREE_WITNESS kind=native asset=/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_A.Tree_Norway_Spruce_01_A root=0.000,0.000,0.000 ground=0.000 scale=1.00000 height_m=28.8454 provider=DynamicWindData
 LANTERN_TREE_WITNESS kind=giant asset=/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_A.Tree_Norway_Spruce_01_A root=1.000,0.000,0.000 ground=0.000 scale=1.12670 height_m=32.5000 provider=DynamicWindData
@@ -45,7 +47,7 @@ LANTERN_LEGACY landscape=Fungi count=7
 class ParserTests(unittest.TestCase):
     def setUp(self):
         self.temp=TemporaryDirectory(); self.root=Path(self.temp.name); self.c=self.root/'c.log';self.t=self.root/'t.log'
-        self.control=WINDWARD+'LANTERN_ROUTE command=LanternControl ok=1\n'+COMMON+CANONICAL+ROCKS+sites(False)+MOTION
+        self.control=WINDWARD+'LANTERN_ROUTE command=LanternControl ok=1\n'+COMMON+CANONICAL+MEADOW_CANONICAL+ROCKS+sites(False)+MOTION
         self.twin=WINDWARD+'LANTERN_ROUTE command=LanternTwin ok=1\n'+COMMON+CANONICAL+ART+ROCKS+sites(True)+MOTION+'LANTERN_ROUTE command=LanternOpen ok=1\nLANTERN_ROUTE command=LanternReturn ok=1\nLANTERN_ROUTE command=LanternLeave ok=1\n'+WINDWARD+'LANTERN_ROUTE command=LanternTwin ok=1\n'+COMMON+CANONICAL+ART+sites(True).splitlines()[0]+'\n'
         self.c.write_text(self.control);self.t.write_text(self.twin)
     def tearDown(self): self.temp.cleanup()
@@ -62,6 +64,9 @@ class ParserTests(unittest.TestCase):
         with self.assertRaises(AssertionError):inspect(self.c,self.t)
     def test_missing_stem_visual_identity_rejected(self):
         self.t.write_text(self.twin.replace('rejected_wrong_root=2','rejected_wrong_root=1'))
+        with self.assertRaises(AssertionError):inspect(self.c,self.t)
+    def test_meadow_missing_unique_tile_rejected(self):
+        self.t.write_text(self.twin.replace('LANTERN_MEADOW tile=0,0 mesh=/Game/Foundry/Scans/Grass/grass_0 count=10\n','',1))
         with self.assertRaises(AssertionError):inspect(self.c,self.t)
     def test_fern_patch_coverage_rejected(self):
         self.t.write_text(self.twin.replace('LANTERN_FERN_PATCH mesh=/Game/Foundry/Scans/Fern/fern_0 count=128','LANTERN_FERN_PATCH mesh=/Game/Foundry/Scans/Fern/fern_0 count=1',1))

@@ -187,6 +187,25 @@ def inspect(control,twin):
     assert fp==rp and fc==rc,'Non-deterministic decorative fern patch placement'
     assert 'LANTERN_FERN_PATCH' not in c
     evidence['fern_patch_art']={'variants':dict(fp),'observed_total':sum(fp.values()),'regions':len({(x,y) for _,x,y in fc})}
+    def meadow(log,actual=False):
+        tiles={}
+        if actual:
+            rows=re.findall(r'LANTERN_MEADOW tile=(-?\d+),(-?\d+) mesh=(\S+) count=(\d+)',log)
+            for x,y,mesh,n in rows:
+                key=(int(x),int(y));value=(mesh,int(n));assert key not in tiles or tiles[key]==value
+                tiles[key]=value
+        else:
+            for x,y,n in re.findall(r'LANTERN_MEADOW_CANONICAL tile=(-?\d+),(-?\d+) count=(\d+)',log):
+                key=(int(x),int(y));value=int(n);assert key not in tiles or tiles[key]==value
+                tiles[key]=value
+        return tiles
+    mc,mt,ma,mr,mra=meadow(cv),meadow(tv),meadow(tv,True),meadow(rv),meadow(rv,True)
+    assert len(ma)>=300 and len({mesh for mesh,n in ma.values()})==17,('actual grass diversity/coverage',len(ma))
+    assert mt=={k:n for k,(mesh,n) in ma.items()} and mr=={k:n for k,(mesh,n) in mra.items()}
+    shared=mc.keys()&mt.keys();assert len(shared)>=250 and all(mc[k]==mt[k] for k in shared)
+    assert mra and all(ma[k]==mra[k] for k in ma.keys()&mra.keys())
+    assert not meadow(cv,True)
+    evidence['meadow_visual_coverage']={'control_unique_tiles':len(mc),'twin_unique_tiles':len(ma),'shared_exact_tiles':len(shared),'reentry_tiles':len(mra),'twin_variants':17,'unique_tile_draws':sum(n for mesh,n in ma.values()),'scope':'Observed streamed native route, not exhaustive world tile enumeration'}
     evidence['required_art_gaps']=dict(gaps)
     evidence['unsupported_legacy_roles']=dict(legacy)
     evidence['legacy_count_scope']='Observed registration counts along first native route; streamed groups can be re-registered. Not unique world-object totals.'
