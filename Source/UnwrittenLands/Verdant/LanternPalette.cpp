@@ -288,6 +288,39 @@ bool ConfigureFloor(UMaterialInstanceDynamic* Ground)
     if (!CB || !CN || !CP || !Ground->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("VcBaseMap")),Old) ||
         !Ground->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("VcNormalMap")),Old) ||
         !Ground->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("VcORHMap")),Old)) return false;
+    // Color must decode exactly once to scene-linear; normal and ORH are
+    // data textures. Never "fix" their source encoding with a brightness tint.
+    const bool Encoding=B->SRGB && !N->SRGB && !P->SRGB && CB->SRGB && !CN->SRGB && !CP->SRGB;
+    const bool Channels=N->CompressionSettings==TC_Normalmap && CN->CompressionSettings==TC_Normalmap &&
+        P->CompressionSettings==TC_Masks && CP->CompressionSettings==TC_Masks;
+    UE_LOG(LogTemp,Display,TEXT("LANTERN_PBR floor_albedo_srgb=%d floor_normal_srgb=%d floor_orh_srgb=%d cliff_albedo_srgb=%d cliff_normal_srgb=%d cliff_orh_srgb=%d normal_compression=%u cliff_normal_compression=%u orh_compression=%u cliff_orh_compression=%u encoding=%d channels=%d"),
+        int(B->SRGB),int(N->SRGB),int(P->SRGB),int(CB->SRGB),int(CN->SRGB),int(CP->SRGB),
+        unsigned(N->CompressionSettings),unsigned(CN->CompressionSettings),unsigned(P->CompressionSettings),unsigned(CP->CompressionSettings),int(Encoding),int(Channels));
+    if (!Encoding || !Channels) return false;
+    if (FParse::Param(FCommandLine::Get(),TEXT("LanternTwinSmoke")))
+    {
+        // Source reference material is read, never modified. The native
+        // parameter names and texture assignments are part of the witness.
+        if (const auto* Reference=Asset<UMaterialInterface>(Paths::Floor))
+        {
+            TArray<FMaterialParameterInfo> Info; TArray<FGuid> Ids;
+            Reference->GetAllScalarParameterInfo(Info,Ids);
+            for (const auto& Item:Info)
+            {
+                float Value=0.f;
+                if (Reference->GetScalarParameterValue(FHashedMaterialParameterInfo(Item),Value))
+                    UE_LOG(LogTemp,Display,TEXT("LANTERN_PBR_REFERENCE scalar=%s value=%.6f"),*Item.Name.ToString(),Value);
+            }
+            Info.Reset(); Ids.Reset();
+            Reference->GetAllTextureParameterInfo(Info,Ids);
+            for (const auto& Item:Info)
+            {
+                UTexture* Texture=nullptr;
+                if (Reference->GetTextureParameterValue(FHashedMaterialParameterInfo(Item),Texture) && Texture)
+                    UE_LOG(LogTemp,Display,TEXT("LANTERN_PBR_REFERENCE texture=%s path=%s srgb=%d compression=%u"),*Item.Name.ToString(),*Texture->GetPathName(),int(Texture->SRGB),unsigned(Texture->CompressionSettings));
+            }
+        }
+    }
     Ground->SetTextureParameterValue(TEXT("VcBaseMap"),CB);
     Ground->SetTextureParameterValue(TEXT("VcNormalMap"),CN);
     Ground->SetTextureParameterValue(TEXT("VcORHMap"),CP);

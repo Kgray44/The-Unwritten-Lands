@@ -47,6 +47,7 @@ LANTERN_REGION role=form101 asset=/Game/Megaplant_Library/spruce cell=0,0 count=
 LANTERN_REGION role=form202 asset=/Game/BlackAlder/alder cell=1,1 count=1
 LANTERN_GROUND_POLICY source_primary=1 physical=unchanged microrelief_cm=2.8 parallax_steps=6
 LANTERN_FLOOR scan=wjvpaff cliff=xibjbg3 parent=MI_LanternWildwoodGround
+LANTERN_PBR floor_albedo_srgb=1 floor_normal_srgb=0 floor_orh_srgb=0 cliff_albedo_srgb=1 cliff_normal_srgb=0 cliff_orh_srgb=0 normal_compression=1 cliff_normal_compression=1 orh_compression=2 cliff_orh_compression=2 encoding=1 channels=1
 LANTERN_DRAW form=101 mesh=/Game/Megaplant_Library/spruce count=1
 LANTERN_DRAW form=202 mesh=/Game/BlackAlder/alder count=1
 LANTERN_ROOT mesh=/Game/Foundry/Scans/Roots/a count=1
@@ -61,6 +62,9 @@ class ParserTests(unittest.TestCase):
     def tearDown(self): self.temp.cleanup()
     def test_native_parser_accepts_only_complete_shapes(self):
         receipt=inspect(self.c,self.t);self.assertEqual(receipt['reentry'],'PASS');self.assertEqual(receipt['unsupported_legacy_roles'],{'landscape=Fungi':7});self.assertGreaterEqual(len(receipt['regions']),37);self.assertEqual(receipt['exact_physical_art_region_cells'],39);self.assertEqual(receipt['wildwood_replaced_rocks']['count'],1910)
+    def test_bad_source_texture_encoding_rejected(self):
+        self.t.write_text(self.twin.replace("floor_albedo_srgb=1","floor_albedo_srgb=0",1))
+        with self.assertRaises(AssertionError):inspect(self.c,self.t)
     def test_missing_actual_rock_rejected(self):
         self.t.write_text(self.twin.replace('role=form0 asset=/Game/Foundry/Scans/Stone/rock cell=0,0 count=52','role=form0 asset=/Game/Foundry/Scans/Stone/rock cell=0,0 count=51',1))
         with self.assertRaises(AssertionError):inspect(self.c,self.t)

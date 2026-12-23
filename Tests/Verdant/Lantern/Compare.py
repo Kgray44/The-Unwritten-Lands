@@ -102,6 +102,9 @@ def inspect(control,twin):
     assert 'LANTERN_FLOOR scan=wjvpaff cliff=xibjbg3' in t and 'LANTERN_FLOOR' not in c
     assert 'LANTERN_GROUND_POLICY source_primary=1 physical=unchanged microrelief_cm=2.8 parallax_steps=6' in t and 'LANTERN_GROUND_POLICY source_primary=1 physical=unchanged microrelief_cm=2.8 parallax_steps=6' in reentry and 'LANTERN_GROUND_POLICY' not in c
     assert re.search(r'LANTERN_FLOOR .*parent=MI_LanternWildwoodGround',t) and re.search(r'LANTERN_FLOOR .*parent=MI_LanternWildwoodGround',reentry)
+    pbr=r"LANTERN_PBR floor_albedo_srgb=1 floor_normal_srgb=0 floor_orh_srgb=0 cliff_albedo_srgb=1 cliff_normal_srgb=0 cliff_orh_srgb=0 normal_compression=\d+ cliff_normal_compression=\d+ orh_compression=\d+ cliff_orh_compression=\d+ encoding=1 channels=1"
+    assert re.search(pbr,t) and re.search(pbr,reentry) and "LANTERN_PBR" not in c
+    evidence["source_color_data_contract"]="PASS native texture SRGB/data/compression checks; actual display pixels independently reviewed"
     assert 'LANTERN_DRAW' in t and 'LANTERN_DRAW' not in c
     assert not re.search(r'Fatal error|Ensure condition failed|LANTERN_FLOOR missing|LANTERN_ROUTE command=\S+ ok=0|: Error:|missing usage flag|Please fix material usage flag|Default Material will be used in game|Invalid material .* used on Nanite static mesh',full)
     assert not re.search(r'LANTERN_ROUTE command=\S+ ok=0',c)

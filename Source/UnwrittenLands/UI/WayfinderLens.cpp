@@ -9,6 +9,7 @@
 #include "Engine/DirectionalLight.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "../Radiance/ForestSun.h"
+#include "../Radiance/LanternExposure.h"
 #include "WayfinderPreferences.h"
 #include "ViewBlur.h"
 #include "../Engineering/WindwardWorkshop.h"
@@ -304,7 +305,11 @@ bool UWayfinderLens::ModifyCamera(float DeltaTime, FMinimalViewInfo& View)
 #endif
                 const float Amount=ShadeResponse<.001f ? 0.f : ShadeResponse*Enclosed;
                 const int32 EyeStops=FieldVideo::Quality().Shelter-FieldVideo::FirstEye+1;
-                if (FieldVideo::Quality().Shelter==FieldVideo::ForestAuto)
+                // Fixed Eye settings on the comparison are ceilings, not a
+                // reason to hold global exposure over newly visible sunlight.
+                // Normal Wildwood retains its exact historical eye behaviour.
+                const bool LanternEye=Coast->LanternComparison && EyeStops>0;
+                if (FieldVideo::Quality().Shelter==FieldVideo::ForestAuto || LanternEye)
                 {
                     Treatment=9;
                     const FVector PawnPosition=PC->GetPawn()->GetActorLocation();
@@ -358,7 +363,20 @@ bool UWayfinderLens::ModifyCamera(float DeltaTime, FMinimalViewInfo& View)
                         Grade.bOverride_HistogramLogMin=true;
                         Grade.HistogramLogMin-=6.f*ForestResponse.ExtendedRange;
                     }
-                    Grade.AutoExposureBias+=ForestResponse.Total();
+                    if (LanternEye)
+                    {
+                        const float Ceiling=FieldVideo::Quality().Shelter==FieldVideo::ForestAuto ? 4.f : float(EyeStops);
+                        const auto Adjust=Radiance::LanternExposure::Resolve(Stimulus,ForestResponse,Ceiling);
+                        Grade.AutoExposureBias+=Adjust.Exposure;
+                        if (Grade.LocalExposureMethod==ELocalExposureMethod::Bilateral &&
+                            Grade.bOverride_LocalExposureShadowContrastScale && !Grade.LocalExposureShadowContrastCurve &&
+                            Grade.LocalExposureShadowContrastScale>.62f)
+                            Grade.LocalExposureShadowContrastScale=FMath::Max(.62f,Grade.LocalExposureShadowContrastScale-Adjust.ShadowContrastDelta);
+                        if (GFrameCounter%30==0 && FParse::Param(FCommandLine::Get(),TEXT("LanternTwinSmoke")))
+                            UE_LOG(LogTemp,Display,TEXT("LANTERN_EYE f=%llu current=%d cover=%.5f sunward=%.5f dark=%.5f lit=%.5f open=%.5f requested_max=%.2f actual_ev=%.5f shadow_delta=%.5f"),
+                                GFrameCounter,int(Stimulus.Current),Stimulus.Cover,Stimulus.Sunward,Stimulus.Dark,Stimulus.Lit,Stimulus.Open,Ceiling,Adjust.Exposure,Adjust.ShadowContrastDelta);
+                    }
+                    else Grade.AutoExposureBias+=ForestResponse.Total();
                 }
                 else if (EyeStops>0)
                 {
