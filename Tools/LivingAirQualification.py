@@ -8,6 +8,15 @@ import time
 import Package as P
 import PracticeQualification as Q
 
+NATIVE_MODES=("ridge","thermal","hitch250","hitch500","expedition","expedition-left","neutral","canopy","calm","collision","fps30","fps60","fps120","fps165")
+
+def diagnostic_modes(job):
+    requested=job.get("living_air_diagnostic_modes",["ridge","thermal"])
+    if not isinstance(requested,list) or not requested or any(not isinstance(mode,str) or mode not in NATIVE_MODES for mode in requested):
+        raise ValueError("Invalid bounded native diagnostic mode list")
+    if len(set(requested))!=len(requested):raise ValueError("Duplicate staged diagnostic mode")
+    return tuple(requested)
+
 def hitch_evidence(data,requested):
     # Verify the actual component's dt between the test injection and recovery,
     # not merely the requested sleep or a hitch in some unrelated frame.
@@ -95,7 +104,7 @@ def qualify_failed_stage(job,engine):
     if not stage_diagnostics_allowed(job,engine):raise RuntimeError("Exact D-only staged diagnostic authorization required")
     Q.check_manifest(job,engine)
     results=[]
-    for mode in ("ridge","thermal"):
+    for mode in diagnostic_modes(job):
         if not stage_diagnostics_allowed(job,engine):raise RuntimeError("Candidate changed during diagnostic")
         result=run_one(job,engine,mode,staged=True);results.append(result)
         if result.get("status")=="yielded":break
@@ -104,7 +113,7 @@ def qualify_failed_stage(job,engine):
 def main():
     if len(sys.argv) not in (3,4) or not P.D_ONLY:raise SystemExit("Usage: LivingAirQualification.py BUILD EXACT_SHA [ridge|thermal|hitch250|hitch500|expedition|expedition-left|neutral|canopy|calm|collision|fps30|fps60|fps120|fps165] (D-only)")
     mode=sys.argv[3] if len(sys.argv)==4 else "ridge"
-    if mode not in ("ridge","thermal","hitch250","hitch500","expedition","expedition-left","neutral","canopy","calm","collision","fps30","fps60","fps120","fps165"):raise ValueError("Unknown native comparison")
+    if mode not in NATIVE_MODES:raise ValueError("Unknown native comparison")
     seq=int(sys.argv[1]);sha=sys.argv[2]
     with P.lock("worker"):
         if P.ACTIVE.exists() or P.PENDING.exists():raise RuntimeError("Canonical build owns native qualification")
