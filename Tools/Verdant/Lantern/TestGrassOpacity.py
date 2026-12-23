@@ -52,4 +52,10 @@ class GrassOpacityTests(unittest.TestCase):
         self.assertEqual(prove_png_alpha(png([transparent]))['minimum'],15)
         with self.assertRaises(AssertionError):prove_png_alpha(png([opaque],ctype=2))
         with self.assertRaises(AssertionError):prove_png_alpha(png([opaque])[:-1])
+    def test_native_author_scripts_parse(self):
+        import ast
+        from pathlib import Path
+        root=Path(__file__).resolve().parent
+        for n in ('RuntimeGrassOpaque.py','GrassOpacity.py','GrassVibrancyContinue.py','InspectTreeColorGraph.py','GrassColorGraphContinue.py','RuntimeGroundVibrancy.py','VibrancyPrepare.py'):
+            ast.parse((root/n).read_text(encoding='utf-8-sig'),filename=n)
 if __name__=='__main__':unittest.main()

@@ -80,18 +80,6 @@ control_alpha=prove_png_alpha(control_png.read_bytes())
 assert control_alpha['minimum']<255 and control_alpha['maximum']==255
 proof.update(native_alpha=alpha,native_texture=native_texture,native_texture_sha256=texture_hash,native_alpha_export_sha256=export_hash,native_alpha_export_format='PNG_RGBA8',native_export_transparent_control=control_alpha,native_alpha_audit_sha256=sha(auditfile))
 u.log(f'LANTERN_GRASS_NATIVE_ALPHA verified_opaque=1 pixels={alpha["pixels"]} minimum=255 maximum=255 png_rgba=1 control_min={control_alpha["minimum"]}')
-for k,v in pbr['texture'].items() if v and v.split('.')[0]==native_texture}
-assert base_tex,('Native material did not bind actual combined source RGB/alpha color',pbr['texture'])
-tex=u.load_asset(native_texture);assert isinstance(tex,u.Texture2D)
-texfile=file(native_texture);texrow=rows[texfile.relative_to(root).as_posix()]
-assert sha(texfile)==texrow['sha256'] and texfile.stat().st_size==texrow['bytes']
-export=rootdir/('grass-native-alpha-'+sha(rp)[:16]+'.tga');assert not export.exists()
-task=u.AssetExportTask();task.set_editor_property('object',tex);task.set_editor_property('filename',str(export));task.set_editor_property('automated',True);task.set_editor_property('prompt',False);task.set_editor_property('replace_identical',False);task.set_editor_property('exporter',u.TextureExporterTGA())
-assert u.Exporter.run_asset_export_task(task) and export.is_file(),'Native combined color texture export failed'
-alpha=prove_tga_alpha(export.read_bytes())
-assert alpha['minimum']==255 and alpha['maximum']==255,('Native grass transparency must not be discarded',alpha)
-proof.update(native_alpha=alpha,native_texture=native_texture,native_texture_sha256=sha(texfile),native_alpha_export_sha256=sha(export))
-u.log(f'LANTERN_GRASS_NATIVE_ALPHA verified_opaque=1 pixels={alpha["pixels"]} minimum=255 maximum=255')
 for k,v in pbr['vector'].items():
     if re.sub(r'[^a-z]','',k.lower()) in ('basecolorfactor','basecolor','albedofactor'):
         assert abs(v[-1]-1.)<.0001,('Unexpected native alpha factor',k,v)
