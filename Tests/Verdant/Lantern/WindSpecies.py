@@ -35,5 +35,16 @@ def inspect(log,palette):
         assert float(row[4])>20.
         calm,breeze=wind[2*i:2*i+2]
         assert float(calm[1])<.01 and float(breeze[1])>5. and calm[3]==breeze[3]
+    project=re.findall(r"LANTERN_WIND_PROJECT asset=(\S+) state=(\w+) root=([-.,\d]+) top=([-.,\d]+) left=([-.,\d]+) right=([-.,\d]+) viewport=(\d+,\d+) camera=([-.,\d]+) fov=([.\d]+)",text)
+    assert len(project)==2*len(expected)
+    def numbers(v):return [float(x) for x in v.split(",")]
+    for i,row in enumerate(rows):
+        calm,breeze=project[2*i:2*i+2]
+        assert calm[0]==breeze[0]==row[0] and calm[1]=="calm" and breeze[1]=="breeze"
+        assert calm[6]==breeze[6]=="1600,900"
+        assert abs(float(calm[8])-float(breeze[8]))<.01
+        for a,b in zip(numbers(calm[7]),numbers(breeze[7])):assert abs(a-b)<.05
+        for j in range(2,6):
+            assert all(abs(a-b)<.10 for a,b in zip(numbers(calm[j]),numbers(breeze[j])))
     assert "LANTERN_ROUTE command=LanternLeave ok=1" in text
-    return {"source_species":rows,"weather_readbacks":wind,"caution":"Actual native placement and wind readbacks; separate raw rendered frame review required."}
+    return {"source_species":rows,"weather_readbacks":wind,"projections":project,"caution":"Actual native placement and wind readbacks; separate raw rendered frame review required."}
