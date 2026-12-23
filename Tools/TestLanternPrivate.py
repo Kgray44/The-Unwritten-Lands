@@ -24,6 +24,9 @@ class PrivateLanternTests(unittest.TestCase):
                 row.update(derived=True,derivation="Strip editor-only ProceduralVegetationLink only",source_sha256="0"*64,source_bytes=1)
             if name in L.SPRUCE_INSTANCES or name.startswith(L.MATERIAL_ROOT):
                 row.update(derived=True,source_sha256="1"*64,source_bytes=1)
+            if name in L.GROUND_REQUIRED:
+                digest,size=L.GROUND_REQUIRED[name]
+                row.update(derived=True,derivation=L.GROUND_DERIVATION,source_sha256=digest,source_bytes=size)
             rows.append(row)
         self.hism=[{"file":r["package"],"package":"/Game/"+r["package"].removeprefix("Content/").removesuffix(".uasset"),
                     "source_sha256":r.get("source_sha256",r["sha256"]),"runtime_sha256":r["sha256"],"had_usage":True,
@@ -38,6 +41,10 @@ class PrivateLanternTests(unittest.TestCase):
               "runtime_mesh_derivation":{"metadata_removed":"ProceduralVegetationLink","audited_assets":8,"retained_dynamic_wind":4,"authoring_graph_referencers":[],"editor_plugin_referencers":[]},
               "runtime_material_derivation":{"source_master":L.SPRUCE_MASTER_SOURCE,"runtime_master":L.SPRUCE_MASTER_RUNTIME,"copied_assets":1,"reparented_instances":2,"remaining_editor_dependencies":[]},
               "runtime_hism_material_usage":{"required_usage":"InstancedStaticMeshes","audited_assets":len(self.hism),"materials":self.hism},
+              "runtime_ground_derivation":{"source_master":L.GROUND_SOURCE_MASTER,"source_instance":L.GROUND_SOURCE_INSTANCE,
+                   "runtime_master":L.GROUND_RUNTIME_MASTER,"runtime_instance":L.GROUND_RUNTIME_INSTANCE,
+                   "source_code_sha256":"3"*64,"runtime_code_sha256":"4"*64,"semantic_overrides_preserved":True,
+                   "source_packages_unchanged":True,"dependency_packages_checked":3,"missing_dependencies":[]},
               "excluded_editor_packages":[{"package":L.EDITOR_GRAPH,"sha256":"1"*64,"bytes":1,"reason":"Editor graph; private backup"}]}
         data.update(overrides)
         self.receipt.write_text(json.dumps(data),encoding="utf-8")
@@ -87,6 +94,19 @@ class PrivateLanternTests(unittest.TestCase):
         self.write(self.rows+[{"package":L.EDITOR_GRAPH,"bytes":1,"sha256":"1"*64}])
         with self.assertRaises(ValueError):L.manifest(self.receipt)
         self.write([{**r,"derived":False} if r["package"] in L.RUNTIME_SPRUCE else r for r in self.rows])
+        with self.assertRaises(ValueError):L.manifest(self.receipt)
+    def test_ground_native_derivation_rejects_missing_or_wrong_source(self):
+        raw=json.loads(self.receipt.read_text());ground=raw["runtime_ground_derivation"]
+        for wrong in (None,{**ground,"source_packages_unchanged":False},{**ground,"semantic_overrides_preserved":False},
+                      {**ground,"runtime_code_sha256":ground["source_code_sha256"]},{**ground,"runtime_code_sha256":"bad"},
+                      {**ground,"runtime_master":"/Game/Foundry/Unexpected"},{**ground,"dependency_packages_checked":0},
+                      {**ground,"missing_dependencies":["/Game/Unexpected"]}):
+            self.write(self.rows,runtime_ground_derivation=wrong)
+            with self.assertRaises(ValueError):L.manifest(self.receipt)
+        for wrong in ({"source_sha256":"0"*64},{"source_bytes":0},{"derived":False},{"derivation":"arbitrary"}):
+            self.write([{**r,**wrong} if r["package"] in L.GROUND_REQUIRED else r for r in self.rows])
+            with self.assertRaises(ValueError):L.manifest(self.receipt)
+        self.write(self.rows+[{"package":L.GROUND_RUNTIME_ROOT+"Unexpected.uasset","bytes":1,"sha256":"7"*64}])
         with self.assertRaises(ValueError):L.manifest(self.receipt)
     def test_modified_canonical_copy_preserved(self):
         L.install(self.root,self.dest,self.ticket());p=self.dest/self.rows[0]["package"];p.write_bytes(b"changed")
