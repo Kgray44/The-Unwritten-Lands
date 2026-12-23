@@ -93,6 +93,7 @@ Kestrel::Readout UKestrelPractice::FieldReadout() const
     R.Flaring=SurfaceControl.Flaring&&R.Mode==Kestrel::ReadoutMode::Flying;
     R.FlareReady=R.Mode==Kestrel::ReadoutMode::Flying&&LastHeightM>0&&LastHeightM<5.&&LastClosingMs<0&&LastSpeed>8.5;
     R.FlapDegrees=LastFlapDegrees;
+    R.VarioValid=LastVario.Valid;R.AirVerticalAvailable=LastAirVerticalAvailable;R.SmoothedClimbMs=LastVario.ClimbMs;R.EnergyClimbMs=LastVario.EnergyMs;R.LocalAirVerticalMs=LastAirVerticalMs;
     return R;
 }
 bool UKestrelPractice::ToggleEquipment(ACharacter& Player,AIsland* Land)
@@ -293,7 +294,7 @@ void UKestrelPractice::ReleaseFlightMovement()
 void UKestrelPractice::Fold(float Dt)
 {
     ReleaseFlightMovement();
-    LastLift=0;SurfaceControl.Reset();BankResponse.Reset();HoldInput.Reset();VisualLoad.BankInput=0.;
+    LastLift=0;Vario.Reset();LastVario={};LastAirVerticalAvailable=false;LastAirVerticalMs=0;SurfaceControl.Reset();BankResponse.Reset();HoldInput.Reset();VisualLoad.BankInput=0.;
     VisualLoad.FlapRadians*=FMath::Exp(-8.*FMath::Max(0.f,Dt));
     if(bArmed)ShowWing(Dt);
 }
@@ -407,6 +408,8 @@ void UKestrelPractice::TickComponent(float Dt,ELevelTick Tick,FActorComponentTic
     const FVector Wind=Atmos.Valid?FVector(Atmos.Wind.x,Atmos.Wind.y,Atmos.Wind.z):FVector(Sample.Wind.X,Sample.Wind.Y,0.);
     const double Density=Atmos.Valid?Atmos.Density:1.2;
     const double Speed=(V*.01-Wind).Size();
+    LastVario=Vario.Step(Budget.SimulationSeconds/Budget.ForceScale,V.Z*.01,Speed);
+    LastAirVerticalAvailable=Atmos.Valid&&Atmos.TerrainAvailable;LastAirVerticalMs=Wind.Z;
     const auto* Pref=PC->GetLocalPlayer()?PC->GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>():nullptr;
     const auto View=PC->GetControlRotation().GetNormalized();
     const auto Input=Kestrel::FlightControls(Pref&&Pref->GliderMouseSteering,Key(EKeys::S)-Key(EKeys::W),Key(EKeys::D)-Key(EKeys::A),FMath::DegreesToRadians(View.Pitch),FMath::DegreesToRadians(View.Yaw),State.Wing.Yaw);

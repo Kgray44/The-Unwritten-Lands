@@ -164,12 +164,16 @@ void AWaymarkHUD::DrawHUD()
             Mouse?FString::Printf(TEXT("%s / LMB  Fold  |  Mouse  Steer and flap"),*Key(EKeys::F4)):FString::Printf(TEXT("%s / LMB  Fold    |    %s/%s  Flaps    |    %s/%s  Bank"),*Key(EKeys::F4),*Key(EKeys::W),*Key(EKeys::S),*Key(EKeys::A),*Key(EKeys::D));
         const FString Values=Flying?FString::Printf(TEXT("%.1f m/s airspeed    |    %+.1f m/s vertical    |    %.0f N lift"),Flight.AirspeedMs,Flight.VerticalMs,Flight.LiftN):
             Folding?FString::Printf(TEXT("%d%% open"),Flight.Percent):TEXT("");
-        const float DX=FMath::Max(300.f,FMath::Max3(Width(State,13,true),Width(Cue,12),Width(Values,12))+54.f);
-        const float DY=Values.IsEmpty()?70.f:95.f;
+        const FString Vario=Flying&&User&&User->ShowGliderVario?(Flight.VarioValid?
+            FString::Printf(TEXT("Climb %+.1f m/s  |  Energy %+.1f  |  Air %s"),Flight.SmoothedClimbMs,Flight.EnergyClimbMs,
+                Flight.AirVerticalAvailable?*FString::Printf(TEXT("%+.1f m/s (model)"),Flight.LocalAirVerticalMs):TEXT("unavailable")):TEXT("Variometer settling")):TEXT("");
+        const float DX=FMath::Max(300.f,FMath::Max(Width(Vario,12),FMath::Max3(Width(State,13,true),Width(Cue,12),Width(Values,12)))+54.f);
+        const float DY=Values.IsEmpty()?70.f:Vario.IsEmpty()?95.f:119.f;
         X=(W-DX*S)*.5f;Y=H-(DY+28)*S;
         Frame(DX,DY);Text(State,26,12,13,Gold,true);
         Text(Cue,26,36,12,Ink);
         if(!Values.IsEmpty())Text(Values,26,61,12,Mist);
+        if(!Vario.IsEmpty())Text(Vario,26,85,12,Ink);
         return;
     }
     if (Intro)

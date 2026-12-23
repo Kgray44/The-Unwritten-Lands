@@ -311,6 +311,9 @@ bool AWayfinderHUD::ProbeGliderSettings()
     auto* P=Session->Preferences.Get();if(!P||P->GliderMouseSteering||P->GliderAutoCenter||P->GliderSmoothing!=65)return false;
     if(!ChooseLabel(TEXT("Steering"))||!P->GliderMouseSteering||Menu->Page!=EFieldPage::Glider)return false;
     if(!ChooseLabel(TEXT("Steering"))||P->GliderMouseSteering||!ChooseLabel(TEXT("Auto-centering"))||!P->GliderAutoCenter||!ChooseLabel(TEXT("Auto-centering"))||P->GliderAutoCenter)return false;
+    if(P->ShowGliderVario||!ChooseLabel(TEXT("Variometer"))||!P->ShowGliderVario)return false;
+    P->ReadProfile();if(!P->ShowGliderVario||!ChooseLabel(TEXT("Variometer"))||P->ShowGliderVario)return false;
+    P->ReadProfile();if(P->ShowGliderVario)return false;
     const auto Adjust=[this](int32 D){
         const int32 I=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("Steering smoothing")&&R.Percent&&bool(R.Change);});
         if(I==INDEX_NONE)return false;

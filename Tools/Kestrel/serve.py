@@ -24,6 +24,11 @@ FIELDS.update({"density": (.3, 1.6, 1.2), "ridgeX": (-2, 2, 0), "ridgeY": (-2, 2
 V3_FIELDS = tuple(FIELDS)
 FIELDS.update({"leftCondition": (0,1,1), "rightCondition": (0,1,1), "clothCondition": (0,1,1),
                "hingeCondition": (0,1,1), "braceCondition": (0,1,1), "harnessCondition": (0,1,1)})
+V4_FIELDS = tuple(FIELDS)
+FIELDS.update({"atmosphereMode":(0,1,0),"thermalX":(-500,500,150),"thermalY":(-500,500,0),
+               "thermalRadius":(5,300,80),"thermalHeight":(20,1500,300),"thermalLife":(10,3600,600),
+               "thermalAge":(0,3600,0),"thermalDrift":(0,1,1),"heating":(0,1,1),"canopyShade":(0,1,0),
+               "canopyHeight":(1,100,18),"gust":(0,1,0),"cloud":(0,1,0),"wetness":(0,1,0),"sun":(-18,90,90),"airSeed":(0,1000000,31)})
 HTML = pathlib.Path(__file__).with_name("lab.html")
 
 def normalize(params):
@@ -32,20 +37,20 @@ def normalize(params):
     normalized = {}
     for key, (lo, hi, default) in FIELDS.items():
         x = float(params.get(key, [default])[0])
-        if not math.isfinite(x) or not lo <= x <= hi or (key == "rig" and x != int(x)):
+        if not math.isfinite(x) or not lo <= x <= hi or (key in ("rig","atmosphereMode","airSeed") and x != int(x)):
             raise ValueError(f"Invalid {key}")
         normalized[key] = x
     return normalized
 
 def setup_record(run):
-    return {"schema": "kestrel-flight-setup/v4", "solverRevision": run["solverRevision"],
+    return {"schema": "kestrel-flight-setup/v5", "solverRevision": run["solverRevision"],
             "inputs": run["inputs"], "timeCapSeconds": run["timeCapSeconds"], "substepHz": run["substepHz"]}
 
 def setup_query(setup):
-    if not isinstance(setup, dict) or setup.get("schema") not in ("kestrel-flight-setup/v1", "kestrel-flight-setup/v2", "kestrel-flight-setup/v3", "kestrel-flight-setup/v4") or not isinstance(setup.get("inputs"), dict):
+    if not isinstance(setup, dict) or setup.get("schema") not in ("kestrel-flight-setup/v1", "kestrel-flight-setup/v2", "kestrel-flight-setup/v3", "kestrel-flight-setup/v4", "kestrel-flight-setup/v5") or not isinstance(setup.get("inputs"), dict):
         raise ValueError("Invalid setup")
     inputs = setup["inputs"]
-    expected = LEGACY_FIELDS if setup["schema"].endswith("/v1") else V2_FIELDS if setup["schema"].endswith("/v2") else V3_FIELDS if setup["schema"].endswith("/v3") else FIELDS
+    expected = LEGACY_FIELDS if setup["schema"].endswith("/v1") else V2_FIELDS if setup["schema"].endswith("/v2") else V3_FIELDS if setup["schema"].endswith("/v3") else V4_FIELDS if setup["schema"].endswith("/v4") else FIELDS
     if set(inputs) != set(expected) or any(type(v) not in (int, float) for v in inputs.values()):
         raise ValueError("Invalid setup values")
     normalized = normalize({k:[v] for k,v in inputs.items()})
