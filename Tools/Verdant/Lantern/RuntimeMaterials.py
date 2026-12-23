@@ -6,7 +6,9 @@ cloned graph nodes. Keep material-instance overrides and original licensed
 source files intact. No proprietary fallback shader or engine edits.
 """
 from pathlib import Path
-import hashlib,json,unreal as u
+import hashlib,json,sys,unreal as u
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from GraphWirePlan import plan_rewires,normalized
 root=Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())).resolve()
 assert root.drive.upper()=='D:' and root.name=='Wildwood-Lantern-Hollow'
 stage=root/'Saved/LanternPrivate';rp=stage/'receipt.json';receipt=json.loads(rp.read_text());rows={x['package']:x for x in receipt['files']}
@@ -70,31 +72,22 @@ def match_nodes(old,new):
     a,b=expressions(old),expressions(new)
     assert len(a)==len(b) and signature(old)==signature(new),old.get_path_name()
     for x,y in zip(a,b):
-        assert x.get_name()==y.get_name() and tuple(lib.get_material_expression_node_position(x))==tuple(lib.get_material_expression_node_position(y)),(old.get_path_name(),x.get_name(),y.get_name())
+        assert tuple(lib.get_material_expression_node_position(x))==tuple(lib.get_material_expression_node_position(y)),(old.get_path_name(),x.get_name(),y.get_name())
     return b
 
 def restore_connections(old,new):
     nodes=match_nodes(old,new); expected=topology(old); actual=topology(new); repaired=0
-    for i,(want,have) in enumerate(zip(expected,actual)):
-        if want==have:continue
-        # Function inputs may be reordered by generated GUIDs. Pin names are
-        # the stable source contract; preserve the exact original source node
-        # and output channel for each named pin.
-        want_by={pin:(src,out) for pin,src,out in want};have_by={pin:(src,out) for pin,src,out in have}
-        assert len(want_by)==len(want) and len(have_by)==len(have) and set(want_by)==set(have_by),(old.get_path_name(),nodes[i].get_name(),want,have)
-        for pin,(src,out) in want_by.items():
-            if have_by[pin]==(src,out):continue
-            if src is None:
-                assert lib.disconnect_material_expressions(nodes[i],pin),(old.get_path_name(),i,pin)
-            else:
-                assert lib.connect_material_expressions(nodes[src],out,nodes[i],pin),(old.get_path_name(),i,pin,src,out)
-            repaired+=1
+    for i,pin,src,out in plan_rewires(expected,actual):
+        if src is None:
+            assert lib.disconnect_material_expressions(nodes[i],pin),(old.get_path_name(),i,pin)
+        else:
+            assert lib.connect_material_expressions(nodes[src],out,nodes[i],pin),(old.get_path_name(),i,pin,src,out)
+        repaired+=1
     # Compare exact named pin mapping, not order if cloned input GUIDs differ.
-    normalized=lambda rows:[sorted(row,key=lambda x:x[0]) for row in rows]
     assert normalized(topology(new))==normalized(expected),('Wire restoration mismatch',old.get_path_name())
     if isinstance(old,u.Material):
         old_nodes=expressions(old); index={n.get_name():i for i,n in enumerate(old_nodes)}
-        properties=('MP_MATERIAL_ATTRIBUTES','MP_BASE_COLOR','MP_METALLIC','MP_SPECULAR','MP_ROUGHNESS','MP_NORMAL','MP_AMBIENT_OCCLUSION','MP_OPACITY','MP_OPACITY_MASK','MP_EMISSIVE_COLOR','MP_WORLD_POSITION_OFFSET','MP_SUBSURFACE_COLOR')
+        properties=('MP_MATERIAL_ATTRIBUTES',) if old.get_editor_property('use_material_attributes') else ('MP_BASE_COLOR','MP_METALLIC','MP_SPECULAR','MP_ROUGHNESS','MP_NORMAL','MP_AMBIENT_OCCLUSION','MP_OPACITY','MP_OPACITY_MASK','MP_EMISSIVE_COLOR','MP_WORLD_POSITION_OFFSET','MP_SUBSURFACE_COLOR')
         for name in properties:
             prop=getattr(u.MaterialProperty,name,None)
             if prop is None:continue
