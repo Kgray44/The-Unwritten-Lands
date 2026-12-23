@@ -9,7 +9,7 @@ import Package
 import UnrealLease
 
 
-def check(key,traced,eye,forest=False):
+def check(key,traced,eye,forest=False,roundtrip=False):
     eye=eye or forest
     assert not (traced and eye)
     if not re.fullmatch("Output[A-Za-z0-9]+", key):
@@ -17,7 +17,7 @@ def check(key,traced,eye,forest=False):
     folder = Package.ROOT / "Tests" / ("WayfinderTest-" + key)
     if folder.exists():
         raise FileExistsError(folder)
-    for phase in ("apply", "restart"):
+    for phase in (("apply", "restart", "off_restart") if roundtrip else ("apply", "restart")):
         job = key + phase
         log = Package.LOG / (job + ".log")
         if log.exists():
@@ -28,6 +28,10 @@ def check(key,traced,eye,forest=False):
                    "-NoLiveCoding", "-NoP4", "-NoAutoRecompile", "-Windowed", "-ForceRes",
                    "-ResX=1600", "-ResY=900", "-SaveToUserDir", "-UserDir=" + folder.as_posix(),
                    "-abslog=" + log.as_posix(), "-NoThrottle", "-ExecCmds=DisableAllScreenMessages"]
+        if roundtrip:
+            command.append("-RadianceRoundtrip")
+        if phase == "off_restart":
+            command.append("-RadianceOffRestart")
         if eye:
             command.append("-RadianceForestEye" if forest else "-RadianceEyePreset")
         if traced:
@@ -42,16 +46,23 @@ def check(key,traced,eye,forest=False):
                 or re.search("Ensure condition failed|Fatal error|: Error:", text)):
             raise RuntimeError(job)
         if phase=="restart":
+            if roundtrip and not all("RADIANCE_SETTINGS "+stage+" PASS" in text
+                                    for stage in ("live_lumen_off", "live_lumen_sun_mist")):
+                raise RuntimeError("Live toggle readback failed")
             wanted=int(traced)
             device=f"RADIANCE_DEVICE allowed=1 requested=1 enabled=1 sun={wanted} lumen=1 lighting=0 fog={wanted} safe=0"
             if device not in text:
                 raise RuntimeError("Startup diverged from the saved setting")
             sunlight=re.findall(r"RADIANCE_SUN requested=(\d) actual=(\d) samples=(-?\d+) fog=(\d)",text)
-            ask,active,count,fog=map(int,sunlight[-1])
-            if ask!=wanted or active!=wanted or fog!=wanted or (traced and count!=1):
+            # Roundtrip toggles the sun after proving the saved cold-start state.
+            records = [tuple(map(int, entry)) for entry in sunlight]
+            if not records or not any(ask==wanted and active==wanted and fog==wanted and (not traced or count==1)
+                                      for ask,active,count,fog in (records if roundtrip else records[-1:])):
                 raise RuntimeError("Directional light did not accept the preset")
         print(job, "PASS")
     tags=["Scene","Light","Output","Rollback","Atmosphere","Image"]
+    if roundtrip:
+        tags.extend(("HardwareOn", "HardwareLumenOff", "HardwareLumenSunMistToggled"))
     if eye:
         tags.append("EyeMode")
     if traced:
@@ -67,5 +78,6 @@ if __name__ == "__main__":
     parser.add_argument("--sun",action="store_true")
     parser.add_argument("--eye",action="store_true")
     parser.add_argument("--forest",action="store_true")
+    parser.add_argument("--roundtrip", action="store_true", help="Check saved on, live Lumen/sun/mist toggles, saved off and second cold restart")
     args=parser.parse_args()
-    check(args.key,args.sun,args.eye,args.forest)
+    check(args.key,args.sun,args.eye,args.forest,args.roundtrip)

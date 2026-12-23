@@ -65,6 +65,7 @@ public:
     void Viewfinder(bool Active);
     bool OpenFieldCrafting();
 #if UE_BUILD_DEVELOPMENT
+    bool ProbeRadianceCommand(const FString& Command);
     bool ProbeGliderSettings();
     bool ProbeResumeDeliveryReceipt(bool Oldest);
     bool ProbeOpenMaterialBrowser();
