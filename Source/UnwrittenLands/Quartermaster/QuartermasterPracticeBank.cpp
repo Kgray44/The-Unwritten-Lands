@@ -2,10 +2,12 @@
 #include "CoilPresentation.h"
 #include "BankGuide.h"
 #include "PracticeResume.h"
+#include "../Integration/MaterialJournalOrder.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformFileManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#include "Misc/App.h"
 #include "ProceduralMeshComponent.h"
 #include "Components/BoxComponent.h"
 #include "../Horizon.h"
@@ -74,16 +76,46 @@ AQuartermasterPracticeBank* AQuartermasterPracticeBank::Create(ACharacter& Playe
 bool AQuartermasterPracticeBank::HasPracticeReceipt(){return !ReceiptNames().IsEmpty();}
 bool AQuartermasterPracticeBank::SavePractice() const
 {
+    return SavePracticeAt(FDateTime::UtcNow().GetTicks());
+}
+bool AQuartermasterPracticeBank::SavePracticeAt(int64 RequestedTick) const
+{
     if(!Walker.IsValid()||!Walker->IsLocallyControlled()||!Walker->HasAuthority()||GetNetMode()!=NM_Standalone)return false;
     TArray<uint8> Bytes;if(!Delivery->ExportRecord(Bytes)||Bytes.Num()!=int32(Quartermaster::DeliveryRecordSize))return false;
     Quartermaster::State Accepted; if(!Quartermaster::RecoverPractice({Bytes.GetData(),std::size_t(Bytes.Num())},Accepted).Accepted)return false;
     auto& Platform=FPlatformFileManager::Get().GetPlatformFile();const FString Folder=ReceiptFolder();
     if(!Platform.CreateDirectoryTree(*Folder))return false;
-    const FString Stem=FString::Printf(TEXT("%019lld-%s"),FDateTime::UtcNow().GetTicks(),*FGuid::NewGuid().ToString(EGuidFormats::Digits));
+    const auto Existing=ReceiptNames();
+    const int64 Last=Existing.IsEmpty()?-1:FCString::Atoi64(*Existing[0].Left(19));
+    std::int64_t Tick=0;
+    if(!MaterialJournal::NextTick(RequestedTick,Last,FDateTime::MaxValue().GetTicks(),Tick))return false;
+    const FString Stem=FString::Printf(TEXT("%019lld-%s"),int64(Tick),*FGuid::NewGuid().ToString(EGuidFormats::Digits));
     const FString Partial=Folder/(Stem+TEXT(".partial")),Final=Folder/(Stem+TEXT(".delivery"));
     // No replace or deletion of older receipts. The authoritative game save is untouched.
     return !Platform.FileExists(*Final)&&FFileHelper::SaveArrayToFile(Bytes,*Partial)&&Platform.MoveFile(*Final,*Partial);
 }
+#if UE_BUILD_DEVELOPMENT
+bool AQuartermasterPracticeBank::ProbeSavePracticeAt(int64 RequestedTick) const
+{
+    return FApp::IsUnattended()&&SavePracticeAt(RequestedTick);
+}
+bool AQuartermasterPracticeBank::ProbeReceiptOrder(int64 FirstTick,const TArray<uint64>& Revisions) const
+{
+    if(!FApp::IsUnattended())return false;
+    const auto Names=ReceiptNames();
+    if(Names.Num()!=Revisions.Num())return false;
+    for(int32 I=0;I<Revisions.Num();++I){
+        const auto& Name=Names[Names.Num()-1-I];
+        if(FCString::Atoi64(*Name.Left(19))!=FirstTick+I)return false;
+        const FString Path=ReceiptFolder()/Name;
+        if(IFileManager::Get().FileSize(*Path)!=int64(Quartermaster::DeliveryRecordSize))return false;
+        TArray<uint8> Bytes;if(!FFileHelper::LoadFileToArray(Bytes,*Path)||Bytes.Num()!=int32(Quartermaster::DeliveryRecordSize))return false;
+        Quartermaster::State State;
+        if(!Quartermaster::RecoverPractice({Bytes.GetData(),std::size_t(Bytes.Num())},State).Accepted||State.Revision!=Revisions[I])return false;
+    }
+    return true;
+}
+#endif
 bool AQuartermasterPracticeBank::RestorePractice()
 {
     const auto Names=ReceiptNames();if(Names.IsEmpty())return false;

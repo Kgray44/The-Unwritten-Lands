@@ -24,6 +24,8 @@ public:
     bool Interact(ACharacter& Player);
 #if UE_BUILD_DEVELOPMENT
     FVector ProbePoint(Quartermaster::DeliveryTarget Target) const;
+    bool ProbeSavePracticeAt(int64 RequestedTick) const;
+    bool ProbeReceiptOrder(int64 FirstTick,const TArray<uint64>& Revisions) const;
     Quartermaster::DeliveryTarget ProbeFocus() const {return Focus().Target;}
     uint64 ProbeRevision() const {return Delivery->Snapshot().Revision;}
     bool ProbeGuideVisible() const {return bOffer&&!ActivePrompt.IsEmpty();}
@@ -35,6 +37,7 @@ public:
 private:
     bool Initialize(ACharacter& Player);
     bool RestorePractice();
+    bool SavePracticeAt(int64 RequestedTick) const;
     bool Ready() const;
     Quartermaster::DeliveryFocus Focus() const;
     bool ClearTarget(Quartermaster::DeliveryTarget Target) const;

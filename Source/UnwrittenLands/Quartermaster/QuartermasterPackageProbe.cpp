@@ -16,6 +16,7 @@ struct FBankPackageProbe
 {
     TWeakObjectPtr<AHorizonController> PC;TWeakObjectPtr<AWayfinderHUD> HUD;TWeakObjectPtr<AQuartermasterPracticeBank> Bank;
     FString Root,Signal;double Start=FPlatformTime::Seconds(),StepAt=0;int Stage=0,Try=0;bool Resume=false;
+    const int64 ReceiptTick=FDateTime(2026,12,22,12,0,0).GetTicks();
     bool End(bool Pass,const TCHAR* Reason){if(Bank.IsValid())Bank->Destroy();UE_LOG(LogTemp,Display,TEXT("QUARTERMASTER_NATIVE_PROBE %s %s"),Pass?TEXT("PASS"):TEXT("FAIL"),Reason);FPlatformMisc::RequestExitWithStatus(false,Pass?0:1);return false;}
     bool Tick(float){
         TArray<FString> Leases;IFileManager::Get().FindFiles(Leases,*(Root/TEXT("lease-*")),true,false);
@@ -46,7 +47,9 @@ struct FBankPackageProbe
         if(Stage==int32(UE_ARRAY_COUNT(Steps))){
             if(!Bank->ProbeComplete()||Bank->ProbeRevision()!=5)return End(false,TEXT("custody mismatch"));
             if(Now-StepAt<.5)return true;
-            if(!Bank->SavePractice())return End(false,TEXT("practice receipt was not saved"));
+            if(!Bank->ProbeSavePracticeAt(ReceiptTick)||!Bank->ProbeSavePracticeAt(ReceiptTick-1000)||
+               !Bank->ProbeReceiptOrder(ReceiptTick,{3,5,5}))return End(false,TEXT("same-tick or rollback receipt order failed"));
+            UE_LOG(LogTemp,Display,TEXT("QUARTERMASTER_RECEIPT_ORDER PASS three immutable real receipts with revisions 3,5,5 ordered even at equal and backward UTC"));
             return End(true,TEXT("five focused physical actions; crate bench, rail, coil and drawer custody; immutable receipt saved"));
         }
         if(Stage>int32(UE_ARRAY_COUNT(Steps))||Now-StepAt>6.){
@@ -61,7 +64,7 @@ struct FBankPackageProbe
             }
         }
         if(Now-StepAt>.35&&Bank->ProbeFocus()==Steps[Stage]&&Bank->ProbeGuideVisible()&&Bank->Interact(*C)&&Bank->ProbeRevision()==uint64(Stage+1)){
-            ++Stage;StepAt=Now;UE_LOG(LogTemp,Display,TEXT("QUARTERMASTER_NATIVE_PROBE step=%d"),Stage);
+            ++Stage;StepAt=Now;if(Stage==3&&!Bank->ProbeSavePracticeAt(ReceiptTick))return End(false,TEXT("earlier immutable receipt not saved"));UE_LOG(LogTemp,Display,TEXT("QUARTERMASTER_NATIVE_PROBE step=%d"),Stage);
             if(Stage==int32(UE_ARRAY_COUNT(Steps))){const FString Shot=FPaths::ProjectSavedDir()/TEXT("QuartermasterNativeBank.png");if(!IFileManager::Get().FileExists(*Shot)&&!FScreenshotRequest::IsScreenshotRequested())FScreenshotRequest::RequestScreenshot(Shot,false,false,false);}
         }
         return true;
