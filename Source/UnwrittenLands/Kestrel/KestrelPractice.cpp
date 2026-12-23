@@ -98,7 +98,7 @@ Kestrel::Readout UKestrelPractice::FieldReadout() const
     if(!Walker.IsValid()||!Movement.IsValid()||!bArmed)return {};
     auto R=Kestrel::FlightReadout(bArmed,State.Equipment,VisualOpen,Movement->IsFalling(),LastSpeed,Movement->Velocity.Z*.01,LastLift,LaunchIntent.Armed());
     R.Flaring=SurfaceControl.Flaring&&R.Mode==Kestrel::ReadoutMode::Flying;
-    R.FlareReady=R.Mode==Kestrel::ReadoutMode::Flying&&LastHeightM>0&&LastHeightM<5.&&LastClosingMs<0&&LastSpeed>8.5;
+    R.FlareReady=R.Mode==Kestrel::ReadoutMode::Flying&&Kestrel::FlareApproachReady(LastHeightM,LastSpeed,LastClosingMs);
     R.FlapDegrees=LastFlapDegrees;
     R.VarioValid=LastVario.Valid;R.AirVerticalAvailable=LastAirVerticalAvailable;R.SmoothedClimbMs=LastVario.ClimbMs;R.EnergyClimbMs=LastVario.EnergyMs;R.LocalAirVerticalMs=LastAirVerticalMs;R.ThermalId=LastThermalId;R.ThermalContributionMs=LastThermalContributionMs;R.ThermalCenterM=LastThermalCenterM;
     return R;
@@ -126,7 +126,7 @@ bool UKestrelPractice::Start(AIsland* Land)
        GetWorld()->GetNetMode()!=NM_Standalone||PC->GrappleInHand()||!C->GetCharacterMovement())return false;
     Stop();
     Island=Land;Walker=C;Movement=C->GetCharacterMovement();Rig=Kestrel::Derive(Kestrel::Example(Kestrel::Archetype::Sparrow)).R;
-    Rig.OpenSeconds=.45;Rig.FoldSeconds=1.35;LaunchIntent.Cancel();SurfaceControl.Reset();BankResponse.Reset();HoldInput.Reset();LastFlapDegrees=LastHeightM=LastClosingMs=0;
+    Rig.OpenSeconds=.45;Rig.FoldSeconds=1.35;LaunchIntent.Cancel();SurfaceControl.Reset();BankResponse.Reset();HoldInput.Reset();LastFlapDegrees=LastHeightM=LastClosingMs=0;LandingContact={};
     State={};State.Equipment=Kestrel::Equipped(static_cast<uint64>(Land->GetUniqueID()),static_cast<uint64>(C->GetUniqueID()),1);
     if(!Kestrel::ValidSession(State.Equipment))return false;
     bArmed=true;Sequence=0;Frame=0;PriorAirControl=Movement->AirControl;
@@ -393,7 +393,7 @@ void UKestrelPractice::OnGliderLanded(const FHitResult& Hit)
 {
     if(!bArmed||State.Equipment.Mode==Kestrel::Phase::Folded||!Movement.IsValid())return;
     const FVector Ground=Hit.GetComponent()?Hit.GetComponent()->GetComponentVelocity():FVector::ZeroVector;
-    const auto Contact=Kestrel::LandingResponse(P(Movement->Velocity*.01),P(Ground*.01),P(Hit.ImpactNormal));
+    LandingContact=Kestrel::LandingResponse(P(Movement->Velocity*.01),P(Ground*.01),P(Hit.ImpactNormal));const auto& Contact=LandingContact;
     if(Contact.Valid)UE_LOG(LogTemp,Display,TEXT("LIVING_AIR_LANDING vertical_ms=%.3f normal_impact_ms=%.3f tangent_ms=%.3f slope_deg=%.2f gentle=%d flare=%d"),Movement->Velocity.Z*.01,Contact.NormalImpactMs,Contact.TangentialMs,Contact.SlopeDeg,int(Contact.Gentle),int(SurfaceControl.Flaring));
 }
 #if UE_BUILD_DEVELOPMENT
