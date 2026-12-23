@@ -4,6 +4,7 @@ admission, reserve and cooperative player-priority handoff. No launcher edits.
 """
 from __future__ import annotations
 import json
+import math
 import os
 import re
 import subprocess
@@ -13,6 +14,37 @@ from pathlib import Path
 import Package as P
 import Retention
 from Performance.Governor.Handoff import wait_for_phase
+
+
+def natural_landing_verified(data):
+    """Require the last successful native trial to land without a shore teleport.
+
+    A rescue can move the avatar onto a valid dry floor. A dry-contact test by
+    itself cannot establish a continuous, successful glider landing.
+    """
+    candidate=False
+    rescued=False
+    landing=None
+    passed=False
+    for line in data.splitlines():
+        if "LogTemp: Display: KESTREL_NATURAL candidate=" in line:
+            if passed:return False
+            candidate=True;rescued=False;landing=None
+        elif "LogTemp: Display: GENESIS_RETURN " in line and candidate and not passed:
+            rescued=True
+        elif "LogTemp: Display: KESTREL_NATURAL rejected candidate=" in line:
+            if passed:return False
+            candidate=False;landing=None
+        elif "LogTemp: Display: KESTREL_NATURAL landing " in line:
+            if not candidate or landing is not None or passed:return False
+            match=re.search(r"KESTREL_NATURAL landing range_m=(\d+(?:\.\d+)?) seconds=(\d+(?:\.\d+)?) loaded_seconds=(\d+(?:\.\d+)?)\s*$",line)
+            if not match:return False
+            distance,seconds,loaded=map(float,match.groups())
+            landing=all(map(math.isfinite,(distance,seconds,loaded))) and distance>=12 and seconds>=2 and 1<=loaded<=seconds+.25
+        elif "LogTemp: Display: KESTREL_NATURAL PASS " in line:
+            if passed or not candidate or rescued or landing is not True:return False
+            passed=True
+    return passed
 
 
 def phase(job, profile, name, arg, token, attempt, engine=P):
@@ -44,7 +76,11 @@ def phase(job, profile, name, arg, token, attempt, engine=P):
     data=log.read_text(errors="replace") if log.is_file() else ""
     if code==75 or overlap:return {"name":name,"status":"yielded","profile":str(profile),"log":str(log)}
     ok=(code==0 and engine.matches_build(data,job) and token in data and "LogExit: Exiting." in data and "Fatal error" not in data and "GENESIS_SMOKE YIELD" not in data)
-    return {"name":name,"status":"pass" if ok else "fail","exit":code,"profile":str(profile),"log":str(log),"token":token}
+    evidence={}
+    if name=="KestrelNatural":
+        evidence["natural_landing_verified"]=natural_landing_verified(data)
+        ok=ok and evidence["natural_landing_verified"]
+    return {"name":name,"status":"pass" if ok else "fail","exit":code,"profile":str(profile),"log":str(log),"token":token,**evidence}
 
 
 PLANS=[("KestrelCruise","Kestrel-Cruise","-GenesisKestrelProbe=Cruise","KESTREL_CRUISE PASS"),
@@ -67,7 +103,7 @@ def proof_passed(job, proof):
     try:
         return (proof["id"]==job["id"] and proof["sha"]==job["sha"] and
                 [r["name"] for r in proof["results"]]==[plan[0] for plan in PLANS] and
-                all(r["status"]=="pass" and r.get("exit")==0 and r.get("token")==plan[3] for r,plan in zip(proof["results"],PLANS)))
+                all(r["status"]=="pass" and r.get("exit")==0 and r.get("token")==plan[3] and (plan[0]!="KestrelNatural" or r.get("natural_landing_verified") is True) for r,plan in zip(proof["results"],PLANS)))
     except (KeyError, TypeError, AttributeError):
         return False
 

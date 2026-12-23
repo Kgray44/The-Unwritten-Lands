@@ -10,7 +10,7 @@ import PracticeQualification as Q
 JOB={"id":42,"sha":"a"*40}
 NAMES=["KestrelCruise","KestrelFlare","KestrelNatural","KestrelBank","KestrelWearable","KestrelMouse","MaterialWrite","MaterialRead","KestrelFlight","KestrelLowJump","QuartermasterBank","QuartermasterResume","ArtisanBasket","ArtisanResume"]
 def receipt(names=NAMES,sha=JOB["sha"],statuses=None):
-    return {"id":42,"sha":sha,"results":[{"name":n,"status":s,"exit":0,"token":next((x[3] for x in Q.PLANS if x[0]==n),"")} for n,s in zip(names,statuses or ["pass"]*len(names))]}
+    return {"id":42,"sha":sha,"results":[{"name":n,"status":s,"exit":0,"token":next((x[3] for x in Q.PLANS if x[0]==n),""),**({"natural_landing_verified":True} if n=="KestrelNatural" else {})} for n,s in zip(names,statuses or ["pass"]*len(names))]}
 class GateProof(unittest.TestCase):
     def test_exact_complete_proof_required(self):
         self.assertTrue(Q.proof_passed(JOB,receipt()))
@@ -22,6 +22,25 @@ class GateProof(unittest.TestCase):
         self.assertFalse(Q.proof_passed(JOB,receipt(statuses=["pass"]*(len(NAMES)-1)+["yielded"])))
         bad=receipt();bad["results"][0]["exit"]=1
         self.assertFalse(Q.proof_passed(JOB,bad))
+    def test_natural_landing_is_not_shore_rescue(self):
+        start="LogTemp: Display: KESTREL_NATURAL candidate=0 start_local_m=(0,0,0)"
+        start2=start.replace("candidate=0","candidate=1")
+        rescue="LogTemp: Display: GENESIS_RETURN nearby=1 feet_cm=1980.5"
+        rejected="LogTemp: Display: KESTREL_NATURAL rejected candidate=0 reason=insufficient natural glide or dry terrain contact"
+        land="LogTemp: Display: KESTREL_NATURAL landing range_m=154.16 seconds=13.54 loaded_seconds=12.84"
+        passed="LogTemp: Display: KESTREL_NATURAL PASS normal sprint/jump on natural terrain, loaded flight, dry terrain landing and fold"
+        def log(*lines):return "\n".join(lines)
+        self.assertTrue(Q.natural_landing_verified(log(start,land,passed)))
+        self.assertTrue(Q.natural_landing_verified(log(start,rescue,rejected,start2,land,passed)))
+        self.assertFalse(Q.natural_landing_verified(log(start,rescue,land,passed)))
+        self.assertFalse(Q.natural_landing_verified(log(start,land,rescue,passed)))
+        self.assertFalse(Q.natural_landing_verified(log(start,passed)))
+        self.assertFalse(Q.natural_landing_verified(log(land,passed)))
+        self.assertFalse(Q.natural_landing_verified(log(start,land.replace("154.16","4.07"),passed)))
+        self.assertFalse(Q.natural_landing_verified(log(start,land.replace("154.16","9"*400),passed)))
+        self.assertFalse(Q.natural_landing_verified(log(start,land,passed,passed)))
+        proof=receipt();proof["results"][2].pop("natural_landing_verified")
+        self.assertFalse(Q.proof_passed(JOB,proof))
     def test_staged_gate_behavior_and_exact_manifest(self):
         with TemporaryDirectory() as directory:
             root=Path(directory)
