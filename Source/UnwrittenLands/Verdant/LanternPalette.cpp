@@ -13,7 +13,7 @@
 #include "Materials/MaterialParameterCollectionInstance.h"
 #include "Engine/World.h"
 #include "Misc/PackageName.h"
-#include "DynamicWindData.h"
+#include "Animation/TransformProviderData.h"
 #include "DynamicWindSubsystem.h"
 #if WITH_EDITOR
 #include "AssetCompilingManager.h"
@@ -62,6 +62,14 @@ template<class T> T* Asset(const TCHAR* PackagePath)
     auto* Loaded=LoadObject<T>(nullptr,*Object);
     if (Loaded) Cache.Add(Object,Loaded);
     return Loaded;
+}
+// Use the plugin's concrete reflected provider through UE's public provider
+// abstraction. Its experimental concrete header exposes shader-private types
+// that game modules need not depend upon.
+UTransformProviderData* WindProvider(UObject* Outer)
+{
+    auto* Type=LoadClass<UTransformProviderData>(nullptr,TEXT("/Script/DynamicWind.DynamicWindData"));
+    return Type ? NewObject<UTransformProviderData>(Outer,Type) : nullptr;
 }
 bool Available()
 {
@@ -355,7 +363,9 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
             Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision); Batch->SetCanEverAffectNavigation(false);
             Batch->SetGenerateOverlapEvents(false); Batch->SetCastShadow(true); Batch->SetEvaluateWorldPositionOffset(true);
             Batch->SetCullDistances(StartCull,EndCull);
-            Batch->SetTransformProvider(NewObject<UDynamicWindData>(Batch));
+            auto* Provider=WindProvider(Batch);
+            if (!Provider) return false;
+            Batch->SetTransformProvider(Provider);
             TArray<int32> Anim; Anim.Init(0,Entry.Value.Num());
             Batch->AddInstances(Entry.Value,Anim,false,false); Batch->RegisterComponent();
             if (!Batch->IsRegistered() || Batch->GetInstanceCount()!=Entry.Value.Num()) return false;
@@ -432,7 +442,9 @@ UPrimitiveComponent* AIsland::LanternYoungBatch(UHierarchicalInstancedStaticMesh
     Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision); Batch->SetCanEverAffectNavigation(false);
     Batch->SetGenerateOverlapEvents(false); Batch->SetCastShadow(true); Batch->SetEvaluateWorldPositionOffset(true);
     int Start=0,End=0; Stock.GetCullDistances(Start,End); Batch->SetCullDistances(Start,End);
-    Batch->SetTransformProvider(NewObject<UDynamicWindData>(Batch));
+    auto* Provider=WindProvider(Batch);
+    if (!Provider) { Batch->DestroyComponent(); return nullptr; }
+    Batch->SetTransformProvider(Provider);
     Batch->SetVisibility(false);
     TArray<int32> Anim; Anim.Init(0,Poses.Num()); Batch->AddInstances(Poses,Anim,false,false);
     Batch->RegisterComponent();

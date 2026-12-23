@@ -16,12 +16,11 @@ public class UnwrittenLands : ModuleRules
         }
         PrivateDependencyModuleNames.AddRange(new[] { "Slate", "SlateCore", "PhysicsCore", "DynamicWind" });
         // UE 5.9's experimental plugin exposes public headers which
-        // themselves include its Internal log declaration and shared shader
-        // structs. Resolve the installed module paths using UBT; do not patch
+        // themselves include its Internal log declaration. Resolve the
+        // installed module path using UBT; do not patch
         // or copy Epic source files into the project.
         string WindModule = GetModuleDirectory("DynamicWind");
         PrivateIncludePaths.Add(Path.Combine(WindModule, "Internal"));
-        PrivateIncludePaths.Add(Path.GetFullPath(Path.Combine(WindModule, "..", "..", "Shaders")));
         PublicDependencyModuleNames.AddRange(new[] {
             "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "ProceduralMeshComponent"
         });
