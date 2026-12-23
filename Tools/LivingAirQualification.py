@@ -1,5 +1,6 @@
 """Additional exact-package paired native soaring trial; not a release override."""
 import json
+import math
 import re
 import sys
 import time
@@ -16,10 +17,23 @@ def hitch_evidence(data,requested):
     hit=[d for d in dts if requested*.9<=d<=1.]
     return max(hit) if hit else None
 
+def expedition_evidence(data):
+    start=re.search(r"LIVING_EXPEDITION_START spawn_local=\(([-.\d]+),([-.\d]+)\) goal_local=\(([-.\d]+),([-.\d]+)\) route_m=([.\d]+) launch_yaw=([-.\d]+) branch=(\d)",data)
+    dest=re.search(r"LIVING_EXPEDITION_DESTINATION local_m=\(([-.\d]+),([-.\d]+),([-.\d]+)\) branch=(\d) turn_completed=(\d)",data)
+    walk=re.search(r"LIVING_EXPEDITION_WALK PASS distance_m=([.\d]+) normal_input=1 teleport=0",data)
+    if not start or not walk or not dest or "LIVING_EXPEDITION PASS" not in data or "GENESIS_RETURN" in data[data.find(start.group(0)):]:return None
+    if start.group(7)!=dest.group(4) or (int(start.group(7)) and dest.group(5)!="1"):return None
+    if float(walk.group(1))<4:return None
+    return {"spawn_m":[float(start.group(i)) for i in (1,2)],"launch_m":[float(start.group(i)) for i in (3,4)],"launch_yaw_deg":float(start.group(6)),"walk_m":float(walk.group(1)),"landing_m":[float(dest.group(i)) for i in (1,2,3)],"branch":int(dest.group(4))}
+
+def distinct_landings(a,b):
+    if not a or not b or a["branch"]==b["branch"]:return False
+    return math.dist(a["launch_m"],b["launch_m"])<=.01 and abs(a["launch_yaw_deg"]-b["launch_yaw_deg"])<=.01 and math.dist(a["landing_m"][:2],b["landing_m"][:2])>=10.
+
 def main():
-    if len(sys.argv) not in (3,4) or not P.D_ONLY:raise SystemExit("Usage: LivingAirQualification.py BUILD EXACT_SHA [ridge|thermal|hitch250|hitch500] (D-only)")
+    if len(sys.argv) not in (3,4) or not P.D_ONLY:raise SystemExit("Usage: LivingAirQualification.py BUILD EXACT_SHA [ridge|thermal|hitch250|hitch500|expedition|expedition-left] (D-only)")
     mode=sys.argv[3] if len(sys.argv)==4 else "ridge"
-    if mode not in ("ridge","thermal","hitch250","hitch500"):raise ValueError("Unknown native comparison")
+    if mode not in ("ridge","thermal","hitch250","hitch500","expedition","expedition-left"):raise ValueError("Unknown native comparison")
     seq=int(sys.argv[1]);sha=sys.argv[2]
     with P.lock("worker"):
         if P.ACTIVE.exists() or P.PENDING.exists():raise RuntimeError("Canonical build owns native qualification")
@@ -28,7 +42,7 @@ def main():
         Q.check_manifest(job,P)
         P.player_window();P.preflight()
         attempt=str(time.time_ns());profile=P.ROOT/"Tests"/f"WayfinderTest-Kestrel-LivingSoar-{seq}-{attempt}"
-        selector,token={"ridge":("LivingSoar","LIVING_SOAR_RIDGE PASS"),"thermal":("LivingThermal","LIVING_SOAR_THERMAL PASS"),"hitch250":("LivingHitch250","LIVING_HITCH_PASS"),"hitch500":("LivingHitch500","LIVING_HITCH_PASS")}[mode]
+        selector,token={"ridge":("LivingSoar","LIVING_SOAR_RIDGE PASS"),"thermal":("LivingThermal","LIVING_SOAR_THERMAL PASS"),"hitch250":("LivingHitch250","LIVING_HITCH_PASS"),"hitch500":("LivingHitch500","LIVING_HITCH_PASS"),"expedition":("LivingExpedition","LIVING_EXPEDITION PASS"),"expedition-left":("LivingExpeditionLeft","LIVING_EXPEDITION PASS")}[mode]
         name="Kestrel"+selector
         r=Q.phase(job,profile,name,"-GenesisKestrelProbe="+selector,token,attempt,P)
         log=P.LOG/f"{seq:03}-{name}-{attempt}.log"
@@ -38,6 +52,15 @@ def main():
         if mode.startswith("hitch"):
             r["native_hitch_seconds"]=hitch_evidence(data,float(mode.removeprefix("hitch"))/1000.)
             if r["status"]=="pass" and r["native_hitch_seconds"] is None:r["status"]="fail"
+        if mode.startswith("expedition"):
+            r["ordinary_expedition"]=expedition_evidence(data)
+            if r["status"]=="pass" and not r["ordinary_expedition"]:r["status"]="fail"
+            if r["status"]=="pass":
+                other="expedition-left" if mode=="expedition" else "expedition"
+                for receipt in sorted(P.LOG.glob(f"{seq:03}-LivingAir-{other}-*.json"),reverse=True):
+                    prior=P.load(receipt)
+                    if prior.get("sha")==sha and prior.get("result",{}).get("status")=="pass":
+                        r["distinct_landings_verified"]=distinct_landings(r["ordinary_expedition"],prior["result"]["ordinary_expedition"]);break
         P.write(P.LOG/f"{seq:03}-LivingAir-{mode}-{attempt}.json",{"id":seq,"sha":sha,"result":r})
         print(json.dumps(r),flush=True)
         return 0 if r["status"]=="pass" else 1
