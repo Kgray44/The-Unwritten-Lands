@@ -314,6 +314,9 @@ bool AWayfinderHUD::ProbeGliderSettings()
     if(P->ShowGliderVario||!ChooseLabel(TEXT("Variometer"))||!P->ShowGliderVario)return false;
     P->ReadProfile();if(!P->ShowGliderVario||!ChooseLabel(TEXT("Variometer"))||P->ShowGliderVario)return false;
     P->ReadProfile();if(P->ShowGliderVario)return false;
+    if(P->GliderVarioAudio!=0||!P->SetGliderVarioAudio(40))return false;
+    P->ReadProfile();if(P->GliderVarioAudio!=40||!P->SetGliderVarioAudio(0))return false;
+    P->ReadProfile();if(P->GliderVarioAudio!=0)return false;
     const auto Adjust=[this](int32 D){
         const int32 I=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("Steering smoothing")&&R.Percent&&bool(R.Change);});
         if(I==INDEX_NONE)return false;

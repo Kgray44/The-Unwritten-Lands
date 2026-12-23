@@ -3,6 +3,7 @@
 #include "ExplorerDynamics.h"
 #include "ExplorerWardrobe.h"
 #include "../Horizon.h"
+#include "../Atmosphere/LivingField.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -397,7 +398,7 @@ void UExplorerGear::TickComponent(float Delta, ELevelTick Type, FActorComponentT
         LastFooting = {};
         LastSample = -1.;
         FabricWetness = BootWetness = LeftBootWetness = RightBootWetness = Air.Wetness;
-        StrapOffset = FVector::ZeroVector;
+        StrapOffset = FVector::ZeroVector;StrapAirTarget=FVector::ZeroVector;LastStrapAirTime=-1.;
         if (Wardrobe.IsValid()) Wardrobe->ResetExposure(Air.Wetness);
     }
     if (LastSample < 0. || Air.ServerSeconds < LastSample) Stance = {};
@@ -430,9 +431,16 @@ void UExplorerGear::TickComponent(float Delta, ELevelTick Type, FActorComponentT
     if (!IsValid(Cloth) || !IsValid(Pack)) return;
     // A loose end follows the delayed local gust and relaxes toward the
     // mean wind. No noise or private wave/season timer.
-    const float Gust = Island->GustAt(Here, Air.ServerSeconds, .18f);
-    const FVector Target = (FVector(Air.Wind, 0.) * (.055 + .16*Gust)).GetClampedToMaxSize(4.);
-    StrapOffset = FMath::Lerp(StrapOffset, Target, 1.-FMath::Exp(-Seconds/.19));
+    if(LastStrapAirTime<0.||Air.ServerSeconds<LastStrapAirTime||Air.ServerSeconds-LastStrapAirTime>=.10){
+        // Bounded cosmetic 10 Hz reader of the shared physical field. The
+        // existing strap relaxation supplies lag, not another gust multiplier.
+        const auto Local=Island->SampleAtmosphere(Here,Air);
+        if(Local.Valid){const FVector Apparent=FVector(Local.Wind.x,Local.Wind.y,Local.Wind.z)-Walker->GetVelocity()*.01;
+            StrapAirTarget=(Apparent*.12).GetClampedToMaxSize(4.);}
+        else StrapAirTarget=(FVector(Air.Wind,0.)*.12).GetClampedToMaxSize(4.);
+        LastStrapAirTime=Air.ServerSeconds;
+    }
+    StrapOffset=FMath::Lerp(StrapOffset,StrapAirTarget,1.-FMath::Exp(-Seconds/.19));
     Cloth->SetScalarParameterValue(TEXT("FabricWetness"), FabricWetness);
     Cloth->SetVectorParameterValue(TEXT("StrapOffset"), FLinearColor(StrapOffset.X, StrapOffset.Y, 0.f));
 }

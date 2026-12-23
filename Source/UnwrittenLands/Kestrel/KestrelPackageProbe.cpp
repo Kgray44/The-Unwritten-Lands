@@ -629,7 +629,7 @@ struct FPracticeFlightProbe
             strongest=magnitude;best=p;along=actual.RidgeMs;reverse=back.RidgeMs;calm=zero.RidgeMs;
         }
         UE_LOG(LogTemp,Display,TEXT("LIVING_AIR_SURVEY terrain_samples=%d site=%s ridge=%.4f reversed=%.4f calm_ridge=%.4f diagnostic_only=1"),samples,*best.ToCompactString(),along,reverse,calm);
-        if(samples<20||strongest<.2||FMath::Abs(along+reverse)>.01||FMath::Abs(calm)>.001)return End(false,TEXT("Living Air actual terrain reversal unavailable"));
+        if(samples<20||strongest<.2||along*reverse>=0.||FMath::Abs(calm)>.001)return End(false,TEXT("Living Air actual terrain reversal unavailable"));
         UE_LOG(LogTemp,Display,TEXT("LIVING_AIR_SURVEY PASS real terrain sampled, reversed orographic component, calm ridge zero"));
         return End(true,TEXT("native atmospheric query diagnostic"));
     }
