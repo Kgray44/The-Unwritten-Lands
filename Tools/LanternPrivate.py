@@ -200,6 +200,6 @@ def configure_renderer(job: dict, src: Path) -> None:
     before, section = text.split(start, 1)
     end = re.search(r"(?m)^\[", section)
     body, after = (section[:end.start()], section[end.start():]) if end else (section, "")
-    body = re.sub(r"(?m)^r\.Nanite\.AllowVoxels\s*=.*\n?", "", body)
-    body = "\nr.Nanite.AllowVoxels=1\n" + body.lstrip("\n")
+    body = re.sub(r"(?m)^r\.Nanite\.Allow(?:Voxels|Assemblies)\s*=.*\n?", "", body)
+    body = "\nr.Nanite.AllowVoxels=1\nr.Nanite.AllowAssemblies=1\n" + body.lstrip("\n")
     p.write_text(before + start + body + after, encoding="utf-8")
