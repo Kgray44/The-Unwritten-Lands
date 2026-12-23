@@ -282,7 +282,21 @@ struct FPracticeFlightProbe
                 const auto at=R.Jump+R.Heading*d;FVector pos=Local(at);pos.Z=From.Z+(R.Jump.z+8.-.10*d)*100.;
                 const auto air=Island->SampleAtmosphere(pos);if(air.Valid&&air.TerrainAvailable){lift+=air.RidgeMs;++known;}}
                 if(known)R.Score+=35.*lift/known;
-                if(!ThermalTrial)R.Score-=10.*FMath::Abs(R.Heading.Dot(Wind));
+                if(!ThermalTrial){
+                    R.Score-=10.*FMath::Abs(R.Heading.Dot(Wind));
+                    // 238 confirmed lift and a +9.51 m ten-second window, but
+                    // its crosswind exit drifted to the ocean. Score both wind
+                    // directions for an inland landing corridor, not lift alone.
+                    const Kestrel::Vec Across{-R.Heading.y,R.Heading.x,0.};
+                    const double Cross=std::abs(Across.Dot(Wind));int DryCount=0,Total=0;
+                    for(double d:{45.,70.,100.,130.,160.,190.})for(double Sign:{-1.,1.}){
+                        const double Drift=.5*Cross*d/12.;
+                        const auto G=Sample(R.Jump+R.Heading*d+Across*(Sign*Drift));
+                        ++Total;if(G.Valid&&G.Dry)++DryCount;
+                    }
+                    R.Score+=150.*double(DryCount)/double(Total);
+                    if(DryCount!=Total)R.Score-=60.;
+                }
                 if(ThermalTrial){double Epoch=0.;R.Score+=100.*ThermalOpportunity(R,Island,Epoch);}
             }
             NaturalSites.Sort([](const auto& A,const auto& B){return A.Score>B.Score;});
@@ -442,7 +456,7 @@ struct FPracticeFlightProbe
                     if(SoarArm==2){
                         const auto Pos=C->GetActorLocation()*.01;
                         if(!CircleInput&&!CircleReleased&&display.ThermalId&&display.ThermalContributionMs>.25&&display.ThermalRadiusM>5.&&NaturalLoaded>1.){
-                            CircleInput=true;CircleCoreId=display.ThermalId;CircleCenter=FVector(display.ThermalCenterM.x,display.ThermalCenterM.y,display.ThermalCenterM.z);CircleTargetRadius=FMath::Clamp(display.ThermalRadiusM*.65,12.,22.);
+                            CircleInput=true;CircleCoreId=display.ThermalId;CircleCenter=FVector(display.ThermalCenterM.x,display.ThermalCenterM.y,display.ThermalCenterM.z);CircleTargetRadius=FMath::Clamp(display.ThermalRadiusM*.48,11.,17.);
                             const auto Radial=(Pos-CircleCenter).GetSafeNormal2D();CircleLastYaw=Radial.Rotation().Yaw;
                             const double Yaw=Practice->FlightHeadingDegrees();CircleDirection=FMath::Abs(FMath::FindDeltaAngleDegrees(Yaw,CircleLastYaw+90.))<FMath::Abs(FMath::FindDeltaAngleDegrees(Yaw,CircleLastYaw-90.))?1:-1;
                             CircleYaw=CircleLostSeconds=0.;Obs.LeftThermal=false;
@@ -463,10 +477,14 @@ struct FPracticeFlightProbe
                                 // around the actual moving core, not heading
                                 // oscillations or direct velocity commands.
                                 const FVector Tangent=FVector(-Radial.Y,Radial.X,0.)*double(CircleDirection);
-                                const double Correction=FMath::Clamp((Displacement.Size2D()-CircleTargetRadius)/CircleTargetRadius*1.5,-.8,.8);
+                                const double Correction=FMath::Clamp((Displacement.Size2D()-CircleTargetRadius)/CircleTargetRadius*2.4,-.65,1.8);
                                 const double Desired=(Tangent-Radial*Correction).Rotation().Yaw;
-                                const double Error=FMath::FindDeltaAngleDegrees(Practice->FlightHeadingDegrees(),Desired);
-                                const int32 Input=Error>8.?1:Error< -8.?-1:0;
+                                // Measured ground-course error, with a bounded anticipation
+                                // of the changing tangent, keeps the aircraft inside instead
+                                // of waiting until it has drifted outside the finite column.
+                                const double GroundHeading=M->Velocity.Size2D()>100.?M->Velocity.Rotation().Yaw:Practice->FlightHeadingDegrees();
+                                const double Error=FMath::FindDeltaAngleDegrees(GroundHeading,Desired+CircleDirection*8.);
+                                const int32 Input=Error>5.?1:Error< -5.?-1:0;
                                 if(Input!=CircleBankInput){ReleaseKey(PC->BoundKey(EKeys::A));ReleaseKey(PC->BoundKey(EKeys::D));if(Input)PressThroughViewport(PC->BoundKey(Input>0?EKeys::D:EKeys::A),false);CircleBankInput=Input;}
                             }
                         }
