@@ -57,7 +57,7 @@ int main(int argc,char** argv){
         if(!in(sourceShade,0,1)||!in(sourceRain,0,1)||!in(solarYaw,-180,180)||!(useAspect==0||useAspect==1))return 2;
         const double elevation=Pi*sun/180.,yaw=Pi*solarYaw/180.;
         const Vec towardSun{-std::cos(elevation)*std::cos(yaw),-std::cos(elevation)*std::sin(yaw),std::sin(elevation)};
-        const double sourceFactor=(1.-.8*sourceShade)*(1.-sourceRain)*(useAspect?Atmosphere::SourceInsolation(towardSun,ridgeX,ridgeY):1.);
+        const double sourceFactor=(1.-.8*sourceShade)*(1.-sourceRain)*(useAspect?Atmosphere::SourceInsolation(towardSun,std::clamp(ridgeX,-1.25,1.25),std::clamp(ridgeY,-1.25,1.25)):1.);
         const double effectiveHeat=heat*Atmosphere::HeatFactor(sun,cloud,wet,0.,0.);
         Atmosphere::Result latestAir;Variometer vario;
         std::vector<std::array<double,10>> airTrace;airTrace.reserve(6001);

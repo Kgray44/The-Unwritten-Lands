@@ -778,7 +778,7 @@ struct FPracticeFlightProbe
         // Actual accepted terrain, same location and clock, paired diagnostic
         // wind inputs. Not a flight result or mutation of the regional weather.
         double strongest=0.;int32 samples=0;FVector best{};double along=0.,reverse=0.,calm=0.;
-        int32 CanopyColumns=0,DenseColumns=0,OpenColumns=0,ProfileQueries=0,HeatedQueries=0;
+        int32 CanopyColumns=0,DenseColumns=0,OpenColumns=0,ProfileQueries=0,HeatedQueries=0,HeatedCores=0;
         double HeatedMillis=0.,HeatedWorst=0.;
         double FloorMin=1.,CrownAtDense=0.,QueryMillis=0.,WorstMillis=0.;FVector DenseAt{};
         const auto Timed=[&](const FVector& Pos){const auto Begin=FPlatformTime::Seconds();const auto A=Land->SampleAtmosphere(Pos);const double Ms=(FPlatformTime::Seconds()-Begin)*1000.;QueryMillis+=Ms;WorstMillis=FMath::Max(WorstMillis,Ms);++ProfileQueries;return A;};
@@ -799,7 +799,7 @@ struct FPracticeFlightProbe
             const auto actual=Land->SampleAtmosphere(p,c);if(!actual.Valid||!actual.TerrainAvailable)continue;
             if(x%2==0&&y%2==0){auto Clear=c;Clear.Climate.Elevation=70.f;Clear.Climate.CloudCover=-1.f;Clear.Wetness=0.;
                 const auto Beg=FPlatformTime::Seconds();const auto Heated=Land->SampleAtmosphere(p,Clear);const double Ms=(FPlatformTime::Seconds()-Beg)*1000.;
-                if(Heated.Valid){++HeatedQueries;HeatedMillis+=Ms;HeatedWorst=FMath::Max(HeatedWorst,Ms);}}
+                if(Heated.Valid){++HeatedQueries;if(Heated.PrimaryThermalId)++HeatedCores;HeatedMillis+=Ms;HeatedWorst=FMath::Max(HeatedWorst,Ms);}}
             ++samples;const double magnitude=FMath::Abs(actual.RidgeMs);
             if(magnitude<=strongest)continue;
             auto opposite=c;opposite.Wind=-c.Wind;
@@ -810,7 +810,7 @@ struct FPracticeFlightProbe
         }
         UE_LOG(LogTemp,Display,TEXT("LIVING_AIR_SURVEY terrain_samples=%d site=%s ridge=%.4f reversed=%.4f calm_ridge=%.4f diagnostic_only=1"),samples,*best.ToCompactString(),along,reverse,calm);
         UE_LOG(LogTemp,Display,TEXT("LIVING_AIR_QUERY_COST actual_queries=%d total_ms=%.4f mean_ms=%.6f max_ms=%.6f includes_environment=1 not_fps=1"),ProfileQueries,QueryMillis,ProfileQueries?QueryMillis/ProfileQueries:0.,WorstMillis);
-        UE_LOG(LogTemp,Display,TEXT("LIVING_AIR_HEATED_QUERY_COST controlled_clear_samples=%d total_ms=%.4f mean_ms=%.6f max_ms=%.6f actual_terrain=1 not_fps=1"),HeatedQueries,HeatedMillis,HeatedQueries?HeatedMillis/HeatedQueries:0.,HeatedWorst);
+        UE_LOG(LogTemp,Display,TEXT("LIVING_AIR_HEATED_QUERY_COST controlled_clear_samples=%d positive_core_hits=%d total_ms=%.4f mean_ms=%.6f max_ms=%.6f actual_terrain=1 not_fps=1"),HeatedQueries,HeatedCores,HeatedMillis,HeatedQueries?HeatedMillis/HeatedQueries:0.,HeatedWorst);
         UE_LOG(LogTemp,Display,TEXT("LIVING_AIR_CANOPY %s known_columns=%d dense=%d open=%d floor_exposure=%.4f above_exposure=%.4f site=%s"),DenseColumns&&OpenColumns?TEXT("PASS"):TEXT("UNQUALIFIED"),CanopyColumns,DenseColumns,OpenColumns,FloorMin,CrownAtDense,*DenseAt.ToCompactString());
         if(CanopySurvey){if(!DenseColumns||!OpenColumns)return End(false,TEXT("native Wildwood open-versus-dense canopy evidence unavailable"));return End(true,TEXT("native Wildwood floor and above-canopy air comparison"));}
         if(samples<20||strongest<.2||along*reverse>=0.||FMath::Abs(calm)>.001)return End(false,TEXT("Living Air actual terrain reversal unavailable"));
