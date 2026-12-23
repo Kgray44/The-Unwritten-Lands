@@ -653,7 +653,7 @@ struct FPracticeFlightProbe
         // approach give the same control/force/landing gates a safe location.
         // The legacy held-W cruise remains its original 45 m deck.
         const double LaunchHeight=HighDiveTrial?20000.:FlareProbe?3200.:CalmCruise?6500.:4500.;
-        const int Extent=FlareProbe?16:CalmCruise?6:2;const double Grid=FlareProbe||CalmCruise?1500.:3000.;const int Directions=FlareProbe?32:16;
+        const int Extent=FlareProbe?26:CalmCruise?6:2;const double Grid=FlareProbe?1900.:CalmCruise?1500.:3000.;const int Directions=FlareProbe?32:16;
         int32 BestObstacles=0,BestLandingObstacles=0;
         struct FRoute {double Score;FVector Base,Heading;int32 Obstacles,LandingObstacles;};TArray<FRoute> QualifiedFlareRoutes;
         const FCollisionQueryParams RunoutParams(SCENE_QUERY_STAT(KestrelFlareRunout),false,C);
@@ -679,7 +679,7 @@ struct FPracticeFlightProbe
                         if(!Forecast.Valid||!Forecast.TerrainAvailable){Dry=false;break;}
                         Sink+=CalmCruise?0.:FMath::Max(0.,-Forecast.Wind.z);MinClearance=FMath::Min(MinClearance,(Pos.Z-S.FloorZ)*.01);++Known;}
                     if(FlareProbe){Pos.Z=FMath::Max(S.FloorZ+300.,Base.Z+LaunchHeight-J*220.);const auto Forecast=Island->SampleAtmosphere(Pos);
-                        if(!Forecast.Valid||!Forecast.TerrainAvailable){Dry=false;break;}const double LiftAir=FMath::Max(0.,Forecast.Wind.z);
+                        if(!Forecast.Valid||!Forecast.TerrainAvailable){Dry=false;break;}const double LiftAir=CalmCruise?0.:FMath::Max(0.,Forecast.Wind.z);
                         Rising+=LiftAir;PeakRising=FMath::Max(PeakRising,LiftAir);++RisingKnown;}
                 }
                 ++Screened;if(!Dry||Known!=7){Reject(Kestrel::FlareReject::DryRunout);continue;}
@@ -707,7 +707,7 @@ struct FPracticeFlightProbe
                         const double SideSlope=FMath::Abs(FVector::DotProduct(Normal,Across)/FMath::Max(.3,Normal.Z));
                         PeakUphill=FMath::Max(PeakUphill,Uphill);PeakAcross=FMath::Max(PeakAcross,SideSlope);SlopeSum+=Uphill;++LandingKnown;
                         if(Uphill<=.12&&SideSlope<=.22)++GentleSites;}
-                    Kestrel::LandingScreen Screen{Headwind,Crosswind,MinClearance,Sink/Known,Rising/RisingKnown,PeakRising,PeakUphill,PeakAcross,LandingKnown?SlopeSum/LandingKnown:0.,LaneValid,RisingKnown,LandingKnown,GentleSites};
+                    Kestrel::LandingScreen Screen{Headwind,Crosswind,MinClearance,Sink/Known,Rising/RisingKnown,PeakRising,PeakUphill,PeakAcross,LandingKnown?SlopeSum/LandingKnown:0.,LaneValid,RisingKnown,LandingKnown,GentleSites,CalmCruise};
                     const auto Reason=Kestrel::ScreenFlare(Screen);if(Reason!=Kestrel::FlareReject::None){Reject(Reason);continue;}
                     LandingPenalty=55.*PeakUphill+50.*PeakAcross+20.*SlopeSum/LandingKnown+55.*Rising/RisingKnown+10.*FMath::Abs(Crosswind);
                     // 239's real panel struck a HISM obstacle at 67 m,
@@ -717,22 +717,26 @@ struct FPracticeFlightProbe
                     // Overlap adjacent 5m longitudinal and 3m vertical samples;
                     // width includes Sparrow's wider 7.6m wings and drift.
                     // This ranks risk; the live swept panel remains mandatory.
-                    for(int J=8;J<=34;++J){
+                    for(int J=6;J<=40;++J){
                         FVector P=Base+Heading*(J*500.)+Across*Kestrel::DriftPredictionCm(J*5.,Crosswind);
                         const auto GroundAt=Island->SampleEnvironment(P);if(!GroundAt.bValid){RunoutObstacles+=3;continue;}
-                        for(double Height:{350.,650.,950.}){
+                        for(double Height:{300.,600.,900.,1200.}){
                             P.Z=GroundAt.FloorZ+Height;
                             if(C->GetWorld()->OverlapBlockingTestByChannel(P,Heading.Rotation().Quaternion(),ECC_Visibility,FCollisionShape::MakeBox(FVector(275.,500.,185.)),RunoutParams)){
-                                ++RunoutObstacles;if(J>=9&&J<=21)++LandingObstacles;}
+                                ++RunoutObstacles;if(J>=8&&J<=34)++LandingObstacles;}
 
                         }
                     }
                     // 240/241 hit the same real obstacle near 67 m despite an
                     // improved whole-corridor score. Prioritize open terrain
                     // in the measured touchdown band before farther obstacles.
-                    LandingPenalty+=45.*RunoutObstacles+240.*LandingObstacles;
+                    // A clear dry landing corridor is a real prerequisite;
+                    // retain obstructed weather routes as measured negatives,
+                    // never select them in a deliberate calm fixture.
+                    if(CalmCruise&&LandingObstacles>0){Reject(Kestrel::FlareReject::Obstacles);continue;}
+                    LandingPenalty+=45.*RunoutObstacles+1200.*LandingObstacles;
                 }
-                if(CalmCruise){
+                if(CalmCruise&&!FlareProbe){
                     // In the private calm trial no atmospheric headwind or
                     // ridge forcing applies. Provide actual open landing
                     // terrain and altitude for ordinary gravity acceleration
@@ -752,9 +756,9 @@ struct FPracticeFlightProbe
                 const bool Similar=Distinct.ContainsByPredicate([&](const FRoute& Prior){return FVector::Dist2D(R.Base,Prior.Base)<2000.&&FVector::DotProduct(R.Heading,Prior.Heading)>.92;});
                 if(!Similar){Distinct.Add(R);if(Distinct.Num()==3)break;}
             }
-            if(!Distinct.IsValidIndex(FlareOrdinal)){UE_LOG(LogTemp,Display,TEXT("KESTREL_FLARE no_distinct_route ordinal=%d count=%d"),FlareOrdinal,Distinct.Num());return false;}
+            if(!Distinct.IsValidIndex(FlareOrdinal)){UE_LOG(LogTemp,Display,TEXT("KESTREL_FLARE no_distinct_route ordinal=%d count=%d calm=%d"),FlareOrdinal,Distinct.Num(),int(CalmCruise));return false;}
             const auto& Choice=Distinct[FlareOrdinal];Best=Choice.Score;Here=Choice.Base;CourseHeading=Choice.Heading;BestObstacles=Choice.Obstacles;BestLandingObstacles=Choice.LandingObstacles;
-            UE_LOG(LogTemp,Display,TEXT("KESTREL_FLARE selected_route ordinal=%d alternatives=%d"),FlareOrdinal,Distinct.Num());
+            UE_LOG(LogTemp,Display,TEXT("KESTREL_FLARE selected_route ordinal=%d alternatives=%d calm=%d"),FlareOrdinal,Distinct.Num(),int(CalmCruise));
         }
         UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE corridor_screen screened=%d qualified=%d score=%.3f selected=%s"),Screened,Qualified,Best,*Here.ToCompactString());
         if(FlareProbe)UE_LOG(LogTemp,Display,TEXT("KESTREL_FLARE corridor_rejections headwind=%d crosswind=%d dry=%d clearance=%d sink=%d rising=%d coverage=%d uphill=%d side_slope=%d selected_obstacle_samples=%d selected_landing_obstacle_samples=%d"),Rejections[2],Rejections[3],Rejections[4],Rejections[5],Rejections[6],Rejections[7],Rejections[8],Rejections[9],Rejections[10],BestObstacles,BestLandingObstacles);
@@ -1303,7 +1307,7 @@ struct FPracticeFlightProbe
 }
 void StartKestrelPackageProbe(AHorizonController* PC,AWayfinderHUD* HUD)
 {
-    const TCHAR* Args=FCommandLine::Get();FString Mode;FParse::Value(Args,TEXT("GenesisKestrelProbe="),Mode);const bool LowJump=Mode==TEXT("LowJump"),Flare=Mode==TEXT("Flare")||Mode==TEXT("FlareAlt1")||Mode==TEXT("FlareAlt2"),Mouse=Mode==TEXT("Mouse"),Bank=Mode==TEXT("Bank")||Mouse,Wearable=Mode==TEXT("Wearable"),OrbitTrial=Mode==TEXT("LivingThermalOrbit"),ThermalTrial=Mode==TEXT("LivingThermal")||OrbitTrial,SustainTrial=Mode==TEXT("LivingSustain"),StallTurn=Mode==TEXT("LivingStallBank"),StallTrial=Mode==TEXT("LivingStallStraight")||StallTurn,LivingSoar=Mode==TEXT("LivingSoar")||ThermalTrial||SustainTrial||StallTrial,ExpeditionTurn=Mode==TEXT("LivingExpeditionLeft"),Expedition=Mode==TEXT("LivingExpedition")||ExpeditionTurn,Natural=Mode==TEXT("Natural")||LivingSoar||Expedition,CueSurvey=Mode==TEXT("LivingThermalCues"),CanopySurvey=Mode==TEXT("AtmosphereCanopy")||CueSurvey,AirSurvey=Mode==TEXT("Atmosphere")||CanopySurvey,CollisionProbe=Mode==TEXT("LivingCollision"),Hitch250=Mode==TEXT("LivingHitch250"),Hitch500=Mode==TEXT("LivingHitch500"),HighDiveTrial=Mode==TEXT("LivingHighDive"),SwoopTrial=Mode==TEXT("LivingSwoop")||HighDiveTrial,CalmCruise=Mode==TEXT("LivingCalm")||SwoopTrial,NeutralCruise=Mode==TEXT("LivingNeutralCruise")||(CalmCruise&&!SwoopTrial),Cruise=Mode==TEXT("Cruise")||Flare||Hitch250||Hitch500||NeutralCruise||CollisionProbe||SwoopTrial;if(!LowJump&&!Cruise&&!Bank&&!Wearable&&!Natural&&!AirSurvey&&!FParse::Param(Args,TEXT("GenesisKestrelProbe")))return;
+    const TCHAR* Args=FCommandLine::Get();FString Mode;FParse::Value(Args,TEXT("GenesisKestrelProbe="),Mode);const bool LowJump=Mode==TEXT("LowJump"),Flare=Mode==TEXT("Flare")||Mode==TEXT("FlareAlt1")||Mode==TEXT("FlareAlt2")||Mode==TEXT("FlareCalm"),Mouse=Mode==TEXT("Mouse"),Bank=Mode==TEXT("Bank")||Mouse,Wearable=Mode==TEXT("Wearable"),OrbitTrial=Mode==TEXT("LivingThermalOrbit"),ThermalTrial=Mode==TEXT("LivingThermal")||OrbitTrial,SustainTrial=Mode==TEXT("LivingSustain"),StallTurn=Mode==TEXT("LivingStallBank"),StallTrial=Mode==TEXT("LivingStallStraight")||StallTurn,LivingSoar=Mode==TEXT("LivingSoar")||ThermalTrial||SustainTrial||StallTrial,ExpeditionTurn=Mode==TEXT("LivingExpeditionLeft"),Expedition=Mode==TEXT("LivingExpedition")||ExpeditionTurn,Natural=Mode==TEXT("Natural")||LivingSoar||Expedition,CueSurvey=Mode==TEXT("LivingThermalCues"),CanopySurvey=Mode==TEXT("AtmosphereCanopy")||CueSurvey,AirSurvey=Mode==TEXT("Atmosphere")||CanopySurvey,CollisionProbe=Mode==TEXT("LivingCollision"),Hitch250=Mode==TEXT("LivingHitch250"),Hitch500=Mode==TEXT("LivingHitch500"),HighDiveTrial=Mode==TEXT("LivingHighDive"),SwoopTrial=Mode==TEXT("LivingSwoop")||HighDiveTrial,CalmCruise=Mode==TEXT("LivingCalm")||Mode==TEXT("FlareCalm")||SwoopTrial,NeutralCruise=Mode==TEXT("LivingNeutralCruise")||(CalmCruise&&!SwoopTrial&&!Flare),Cruise=Mode==TEXT("Cruise")||Flare||Hitch250||Hitch500||NeutralCruise||CollisionProbe||SwoopTrial;if(!LowJump&&!Cruise&&!Bank&&!Wearable&&!Natural&&!AirSurvey&&!FParse::Param(Args,TEXT("GenesisKestrelProbe")))return;
     const FString Root=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_ROOT")),Signal=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_SMOKE_SIGNAL"));FString UserDir;
     if(!PC||!HUD||!FApp::IsUnattended()||!FParse::Param(Args,TEXT("GenesisPackageSmoke"))||!FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||
        !FParse::Value(Args,TEXT("UserDir="),UserDir)||!FPaths::GetCleanFilename(UserDir).StartsWith(TEXT("WayfinderTest-Kestrel-"))||Root.IsEmpty()||FPaths::IsRelative(Root)||FPaths::IsRelative(UserDir)||

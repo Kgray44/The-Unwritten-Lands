@@ -253,6 +253,9 @@ def run_probes(job, engine, *, staged=False):
                 if result.get("status")!="fail" or result.get("exit")!=0 or not result.get("log"):break
                 native=Path(result["log"]).read_text(errors="replace")
                 if not engine.matches_build(native,job) or not retryable_flare_route(native):break
+                # Natural-weather alternatives are only justified for an actual
+                # obstructed fixture, not an unobstructed calm failure.
+                if " calm=1" in native and not ("KESTREL_WING_CONTACT sweep" in native and "pose_clear=0" in native):break
                 attempts.append(result);record_retry(result)
                 if engine.load(expected)!=job:raise RuntimeError("Build changed during alternate flare route")
                 alt_profile=engine.ROOT/"Tests"/f"WayfinderTest-{profile_name}Alt{ordinal}-{seq}-{attempt}"
