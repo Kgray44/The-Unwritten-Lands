@@ -168,11 +168,6 @@ bool UKestrelPractice::ClearWing(const Kestrel::Attitude* Proposed,double Target
         const auto Broad=Kestrel::Mechanical::WholeHull(Hull);
         const auto Center=[&](const auto& B){return Root+Rotation.RotateVector(V(B.Center()));};
         const auto Overlap=[&](const auto& B){return GetWorld()->OverlapBlockingTestByChannel(Center(B),Rotation,ECC_Visibility,FCollisionShape::MakeBox(V(B.Half())),Q);};
-        if(Overlap(Broad))for(const auto& B:Hull.Panels)if(Overlap(B)){
-            TArray<FOverlapResult> Hits;GetWorld()->OverlapMultiByChannel(Hits,Center(B),Rotation,ECC_Visibility,FCollisionShape::MakeBox(V(B.Half())),Q);
-            for(const auto& H:Hits)if(H.bBlockingHit){UE_LOG(LogTemp,Display,TEXT("KESTREL_WING_CONTACT overlap actor=%s component=%s open=%.3f"),*GetNameSafe(H.GetActor()),*GetNameSafe(H.GetComponent()),Open);break;}
-            return false;
-        }
         if(i>0){
             const double Angle=PreviousRotation.AngularDistance(Rotation);
             const auto Sweep=[&](const auto& A,const auto& B,FHitResult& Hit){
@@ -189,6 +184,11 @@ bool UKestrelPractice::ClearWing(const Kestrel::Attitude* Proposed,double Target
                     UE_LOG(LogTemp,Display,TEXT("KESTREL_WING_CONTACT sweep panel=%d actor=%s component=%s open=%.3f impact=%s"),int32(J),*GetNameSafe(Hit.GetActor()),*GetNameSafe(Hit.GetComponent()),Open,*Hit.ImpactPoint.ToCompactString());return false;
                 }
             }
+        }
+        if(Overlap(Broad))for(const auto& B:Hull.Panels)if(Overlap(B)){
+            TArray<FOverlapResult> Hits;GetWorld()->OverlapMultiByChannel(Hits,Center(B),Rotation,ECC_Visibility,FCollisionShape::MakeBox(V(B.Half())),Q);
+            for(const auto& H:Hits)if(H.bBlockingHit){UE_LOG(LogTemp,Display,TEXT("KESTREL_WING_CONTACT overlap actor=%s component=%s open=%.3f"),*GetNameSafe(H.GetActor()),*GetNameSafe(H.GetComponent()),Open);break;}
+            return false;
         }
         Previous=Hull;PreviousRoot=Root;PreviousRotation=Rotation;
     }
@@ -425,9 +425,22 @@ void UKestrelPractice::OnGliderLanded(const FHitResult& Hit)
     if(Contact.Valid)UE_LOG(LogTemp,Display,TEXT("LIVING_AIR_LANDING vertical_ms=%.3f normal_impact_ms=%.3f tangent_ms=%.3f slope_deg=%.2f gentle=%d flare=%d"),Movement->Velocity.Z*.01,Contact.NormalImpactMs,Contact.TangentialMs,Contact.SlopeDeg,int(Contact.Gentle),int(SurfaceControl.Flaring));
 }
 #if UE_BUILD_DEVELOPMENT
-bool UKestrelPractice::ProbeWingTransform(FTransform& Out) const
+bool UKestrelPractice::ProbeThinObstaclePlacement(FVector& Point,FQuat& Rotation) const
 {
-    if(!WingMesh||!bArmed||State.Equipment.Mode!=Kestrel::Phase::Loaded)return false;Out=WingMesh->GetComponentTransform();return true;
+    if(!Walker.IsValid()||!Movement.IsValid()||!bArmed||State.Equipment.Mode!=Kestrel::Phase::Loaded)return false;
+    const auto Shape=Kestrel::Mechanical::Pose(Rig,State.Equipment.Open,VisualLoad);
+    const auto Hull=Kestrel::Mechanical::PanelHull(Shape);
+    const auto Carrier=Kestrel::Carrier(State.Wing,State.Equipment.Open,Shape.Lift);
+    if(!Hull.Valid||!Carrier.Valid)return false;
+    const auto Q=FRotator(FMath::RadiansToDegrees(Carrier.Visual.Pitch),FMath::RadiansToDegrees(Carrier.Visual.Yaw),FMath::RadiansToDegrees(Carrier.Visual.Bank)).Quaternion();
+    const auto Root=Walker->GetActorLocation()+V(Carrier.Root);
+    const auto Axis=Movement->Velocity.GetSafeNormal2D();if(Axis.IsNearlyZero())return false;
+    const auto& Panel=Hull.Panels[3];const auto Half=V(Panel.Half());
+    const double Support=FMath::Abs(FVector::DotProduct(Axis,Q.GetAxisX()))*Half.X+FMath::Abs(FVector::DotProduct(Axis,Q.GetAxisY()))*Half.Y+FMath::Abs(FVector::DotProduct(Axis,Q.GetAxisZ()))*Half.Z;
+    // Place the two-cm obstacle outside the actual panel, ahead in the
+    // measured flight direction, not a guessed rendered-mesh coordinate.
+    Point=Root+Q.RotateVector(V(Panel.Center()))+Axis*(Support+55.);
+    Rotation=Axis.Rotation().Quaternion();return true;
 }
 bool UKestrelPractice::ProbeAirComparison(int32 Arm,double WeatherEpoch)
 {
