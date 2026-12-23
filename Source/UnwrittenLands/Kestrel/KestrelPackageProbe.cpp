@@ -570,7 +570,7 @@ struct FPracticeFlightProbe
         // approach give the same control/force/landing gates a safe location.
         // The legacy held-W cruise remains its original 45 m deck.
         const double LaunchHeight=FlareProbe?3200.:4500.;
-        const int Extent=FlareProbe?6:2;
+        const int Extent=FlareProbe?9:2;
         int32 BestObstacles=0;const FCollisionQueryParams RunoutParams(SCENE_QUERY_STAT(KestrelFlareRunout),false,C);
         for(int Y=-Extent;Y<=Extent;++Y)for(int X=-Extent;X<=Extent;++X){
             FVector Base=Spawn+FVector(X*3000.,Y*3000.,0.);
@@ -706,7 +706,7 @@ struct FPracticeFlightProbe
             // Baseline must clear the real deck, not jump back onto it.
             // Leave at least 270 cm for the 20 Hz observation cadence;
             // ordinary jump still has to clear the deck and land on terrain.
-            if(M->Velocity.Size2D()<480.||Along<330.){
+            if(M->Velocity.Size2D()<480.||Along<(NeutralCruise?515.:330.)){
                 if(T-CruiseStart>4.)return End(false,TEXT("native sprint did not reach deck launch mark"));
                 return true;
             }
@@ -776,13 +776,12 @@ struct FPracticeFlightProbe
                 }
                 LoadedSeconds+=Dt;
                 if(CollisionProbe&&!CollisionPlaced&&LoadedSeconds>1.5&&Practice->HeightAboveTerrainM()>12.&&CaptureIdle()){
-                    FTransform Wing;if(!Practice->ProbeWingTransform(Wing))return End(false,TEXT("actual wing transform unavailable"));
+                    FVector Point;FQuat ObstacleRotation;if(!Practice->ProbeThinObstaclePlacement(Point,ObstacleRotation))return End(false,TEXT("actual wing panel placement unavailable"));
                     auto* A=C->GetWorld()->SpawnActor<AActor>();if(!A)return End(false,TEXT("thin obstacle fixture allocation"));
                     A->Rename(TEXT("LivingAirThinObstacle"));ThinObstacle=A;
                     auto* Box=NewObject<UBoxComponent>(A);A->SetRootComponent(Box);A->AddInstanceComponent(Box);
-                    Box->SetBoxExtent(FVector(1.,25.,95.));Box->SetCollisionProfileName(TEXT("BlockAll"));Box->RegisterComponent();
-                    const auto Forward=V.GetSafeNormal2D();const FVector Point=Wing.TransformPosition(FVector(-60.,200.,0.))+Forward*250.;
-                    A->SetActorLocationAndRotation(Point,Forward.Rotation());CollisionPlaced=true;CollisionStart=T;
+                    Box->SetBoxExtent(FVector(1.,45.,160.));Box->SetCollisionProfileName(TEXT("BlockAll"));Box->RegisterComponent();
+                    A->SetActorLocationAndRotation(Point,ObstacleRotation.Rotator());CollisionPlaced=true;CollisionStart=T;
                     UE_LOG(LogTemp,Display,TEXT("LIVING_THIN_OBSTACLE_ARM actual=1 thickness_cm=2.0 point=%s speed_ms=%.3f"),*Point.ToCompactString(),V.Size()*.01);
                 }
                 if(HitchRequest>0.&&!HitchInjected&&LoadedSeconds>1.1&&Practice->HeightAboveTerrainM()>15.&&CaptureIdle()){
@@ -790,7 +789,8 @@ struct FPracticeFlightProbe
                     UE_LOG(LogTemp,Display,TEXT("LIVING_HITCH_INJECT requested=%.3f height=%.3f"),HitchRequest,Practice->HeightAboveTerrainM());
                     // Private offscreen development probe only. Make a genuine
                     // game-thread stall; do not inject a synthetic movement tick.
-                    FPlatformProcess::SleepNoStats(float(HitchRequest));return true;
+                    const double WallStart=FPlatformTime::Seconds();FPlatformProcess::SleepNoStats(float(HitchRequest));
+                    UE_LOG(LogTemp,Display,TEXT("LIVING_HITCH_WALL actual=%.6f"),FPlatformTime::Seconds()-WallStart);return true;
                 }
                 if(LoadedSeconds>1.4&&V.Size2D()>300.){
                     MaxGroundYawError=FMath::Max(MaxGroundYawError,FMath::Abs(FMath::FindDeltaAngleDegrees(Practice->FlightHeadingDegrees(),V.Rotation().Yaw)));
@@ -960,7 +960,7 @@ struct FPracticeFlightProbe
             AIsland* Island=nullptr;for(TActorIterator<AIsland> It(C->GetWorld());It;++It)if(It->Ready){Island=*It;if(!CanopySurvey||It->IsWildwood())break;}if(!Island)return true;
             if(CanopySurvey&&!Island->IsWildwood()){
                 if(!CanopyRequested){if(!C->GetCharacterMovement()->IsMovingOnGround()||Now-Start<2.)return true;
-                    if(!HUD->ProbeLivingAirWildwood())return End(false,TEXT("ordinary Wildwood menu entry unavailable"));CanopyRequested=true;}
+                    if(!HUD->ProbeLivingAirWildwood())return End(false,TEXT("ordinary Wildwood menu entry unavailable"));CanopyRequested=true;HUD->CloseFieldMenu();}
                 return true;
             }
             if(CanopySurvey&&(!Island->ReadyValley()||!Island->ReadyCanopy()))return true;
