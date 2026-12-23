@@ -1,6 +1,6 @@
 # The Unwritten Lands · Project overview
 
-**Reviewed 23 December 2026** · [GitHub baseline 95e11abe](https://github.com/Kgray44/The-Unwritten-Lands/commit/95e11abe778cc891ac9fc783719269a7ac0e3204) · [Game revision for 180 · ce02ae559](https://github.com/Kgray44/The-Unwritten-Lands/commit/ce02ae5592b303178172d13d325e3f020dd7ea56) · **Windows 180 published on the main line** · [Local Windows 226 and main integration](#evidence-notes--23-december-2026) · [How to play](../README.md) · [Delivery log](STATUS.md)
+**Reviewed 23 December 2026** · [GitHub baseline d1b78900](https://github.com/Kgray44/The-Unwritten-Lands/commit/d1b7890000b3d5ada68e1d0f5b8d55323b39a1fc) · [Game revision for 180 · ce02ae559](https://github.com/Kgray44/The-Unwritten-Lands/commit/ce02ae5592b303178172d13d325e3f020dd7ea56) · **Windows 180 published on the main line** · [Local Windows 226 and main integration](#evidence-notes--23-december-2026) · [How to play](../README.md) · [Delivery log](STATUS.md)
 
 **117 entries** · 17 playable · 28 partial · 1 integrated preview awaiting a playtest · 6 solo practice entries on main · 18 local tests, prototypes or private previews · 45 designs · 2 ongoing responsibilities
 
@@ -161,7 +161,7 @@ These are end-to-end tests of the projects above. The percentages credit only th
 | [O08 · Adaptive Fidelity](returns/Optimization/O08.md) | Prototype | Open | 15% | Offline policy and renderer inventory exist. Replay a sustained load spike and check recovery without oscillation, lost reflections or overwritten preferences. |
 | [O09 · Seamless Arrival](returns/Optimization/O09.md) | Local test | Open | 20% | Seven offline checks and three historical logs cover startup. Repeat cold and warm arrival on one build and time the first controllable frame and first turn. |
 | [O10 · Qualification](returns/Optimization/O10.md) | Partial | Open | 40% | The reader rejects invalid samples. [Packaged 093](returns/Optimization/O11-Play093.md) provides a reference. Repeat a matched route with frame tails, memory and a separate image pass. |
-| [O11 · Living Lens](29-LIVING-LENS-QUALIFICATION.md) | Prototype | 12 · O11.0–O11.11 | 25% | [Perception code](../Source/UnwrittenLands/Performance/Perception) and grass timing studies exist. [Draft #123](https://github.com/Kgray44/The-Unwritten-Lands/pull/123) reports 36 Python and three C++ checks passing offline for budgets, water and turn diagnostics. Nine historical replay errors involved meadow and coast inputs. Verify those inputs and compare live ridge turn times with vegetation, shadows and interaction intact. |
+| [O11 · Living Lens](29-LIVING-LENS-QUALIFICATION.md) | Prototype | 12 · O11.0–O11.11 | 25% | [Perception code](../Source/UnwrittenLands/Performance/Perception) and grass timing studies exist. [#123](https://github.com/Kgray44/The-Unwritten-Lands/pull/123) brought offline budget, water and turn diagnostics to main. The Win64 Development build, 36 Python tests and three C++ checks passed. [Replaying the original inputs](https://github.com/Kgray44/The-Unwritten-Lands/blob/d1b7890000b3d5ada68e1d0f5b8d55323b39a1fc/Tools/Performance/ReplayProposals.py) passed all 22 historical checks, including nine previously blocked meadow and coast cases. Compare live frame times on the same ridge turn with vegetation, shadows and interaction intact. |
 
 ## Living world designs
 
