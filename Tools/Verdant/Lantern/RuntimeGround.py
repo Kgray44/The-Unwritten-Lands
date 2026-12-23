@@ -48,11 +48,28 @@ lib.set_material_instance_parent(mi,new);lib.update_material_instance(mi)
 assert mi.get_editor_property('parent')==new and overrides(mi)==overrides(original)
 assert assets.save_loaded_asset(mi,False)
 assert node.get_editor_property('code')==code and original.get_editor_property('parent')==source
+# Persisted registry proof on both exact copied packages. Native cook remains
+# mandatory for shader compilation, but stale or editor-only paths are refused.
+registry=u.AssetRegistryHelpers.get_asset_registry()
+registry.scan_files_synchronous([str(file(MASTER)),str(file(INSTANCE))],True)
+opts=u.AssetRegistryDependencyOptions(include_hard_package_references=True,include_soft_package_references=True,include_searchable_names=False,include_soft_management_references=False,include_hard_management_references=False)
+work=[MASTER,INSTANCE];seen=set();missing=[]
+while work:
+    pack=work.pop()
+    if pack in seen:continue
+    seen.add(pack)
+    for value in registry.get_dependencies(u.Name(pack),opts) or []:
+        dep=str(value)
+        if dep.startswith('/Script/'):continue
+        assert not dep.startswith('/ProceduralVegetationEditor/'),('Editor-only dependency in ground graph',dep)
+        if not assets.does_asset_exist(dep) and not u.load_asset(dep):missing.append((pack,dep))
+        if dep.startswith('/Game/'):work.append(dep)
+assert not missing,missing
 for package,expected in SOURCE_HASHES.items():assert sha(file(package))==expected,('Source disk changed',package)
 for a,b in ((SOURCE_MASTER,MASTER),(SOURCE_INSTANCE,INSTANCE)):
     orig,out=file(a),file(b);rel=out.relative_to(root).as_posix()
     rows[rel]={'package':rel,'bytes':out.stat().st_size,'sha256':sha(out),'source_sha256':sha(orig),'source_bytes':orig.stat().st_size,'derived':True,'derivation':'Exact copied private comparison ground shader with source-authentic scan dry substrate blend only; original semantic/physical overrides unchanged'}
 receipt['files']=list(rows.values());receipt['bytes']=sum(x['bytes'] for x in rows.values())
-receipt['runtime_ground_derivation']={'source_master':SOURCE_MASTER,'source_instance':SOURCE_INSTANCE,'runtime_master':MASTER,'runtime_instance':INSTANCE,'source_code_sha256':hashlib.sha256(code.encode()).hexdigest(),'runtime_code_sha256':hashlib.sha256(patched.encode()).hexdigest(),'semantic_overrides_preserved':True,'source_packages_unchanged':True}
+receipt['runtime_ground_derivation']={'source_master':SOURCE_MASTER,'source_instance':SOURCE_INSTANCE,'runtime_master':MASTER,'runtime_instance':INSTANCE,'source_code_sha256':hashlib.sha256(code.encode()).hexdigest(),'runtime_code_sha256':hashlib.sha256(patched.encode()).hexdigest(),'semantic_overrides_preserved':True,'source_packages_unchanged':True,'dependency_packages_checked':len(seen),'missing_dependencies':missing}
 tmp=rp.with_suffix('.pending');tmp.write_text(json.dumps(receipt,indent=2));tmp.replace(rp)
 u.log('LANTERN_GROUND_DERIVATION exact source unchanged, copied materials=2')
