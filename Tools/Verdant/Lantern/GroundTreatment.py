@@ -41,6 +41,7 @@ def derive_v1(code):
 # paint over the earlier F1 sample, so do the authentic dry-soil composition
 # immediately before the inherited reservoir/wetness and print calculations.
 SOURCE_CODE_SHA="48cc113ae7ba661ce52d0bf8cb1dd9124d69c64dda9c027a2e85c6a50f18a788"
+RUNTIME_CODE_SHA="783384001735bfad6e2a31b32ac603188d505f8f7fb4c879d86bf9ed29331e08"
 RELIEF_CM=2.8
 PARALLAX_STEPS=6
 CACHE_ANCHOR="float vaHigh = 0.;"

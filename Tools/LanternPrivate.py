@@ -47,6 +47,7 @@ GROUND_REQUIRED={
     GROUND_RUNTIME_ROOT+"MI_LanternWildwoodGround.uasset":("8f56bf8896abc38b839464dfcd0a9bc914ccc4da5dbc3dc0e221874084ff2083",11592),
 }
 GROUND_SOURCE_CODE_SHA="48cc113ae7ba661ce52d0bf8cb1dd9124d69c64dda9c027a2e85c6a50f18a788"
+GROUND_RUNTIME_CODE_SHA="783384001735bfad6e2a31b32ac603188d505f8f7fb4c879d86bf9ed29331e08"
 GROUND_DERIVATION="Exact copied private comparison ground shader with native scan microrelief; semantic/physical overrides unchanged"
 REQUIRED |= set(GROUND_REQUIRED)
 FLOOR = 30 * 1024**3
@@ -179,7 +180,7 @@ def manifest(receipt: Path) -> list[dict]:
             or ground.get("height_channel")!="VaORHMap.B" or ground.get("actual_normal")!="VaNormalMap"
             or ground.get("original_custom_wires_preserved") is not True
             or ground.get("new_input_bindings")!={"LanternGroundMix":"MaterialExpressionScalarParameter","LanternReliefCm":"MaterialExpressionScalarParameter","LanternCameraCm":"MaterialExpressionCameraPositionWS"}
-            or not isinstance(ground.get("runtime_code_sha256"),str) or not re.fullmatch(r"[0-9a-f]{64}",ground["runtime_code_sha256"])
+            or ground.get("runtime_code_sha256")!=GROUND_RUNTIME_CODE_SHA
             or ground["source_code_sha256"]==ground["runtime_code_sha256"]
             or ground.get("semantic_overrides_preserved") is not True or ground.get("source_packages_unchanged") is not True
             or type(ground.get("dependency_packages_checked")) is not int or ground["dependency_packages_checked"]<=0
