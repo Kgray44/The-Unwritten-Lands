@@ -103,7 +103,7 @@ Kestrel::Readout UKestrelPractice::FieldReadout() const
     R.Flaring=SurfaceControl.Flaring&&R.Mode==Kestrel::ReadoutMode::Flying;
     R.FlareReady=R.Mode==Kestrel::ReadoutMode::Flying&&Kestrel::FlareApproachReady(LastHeightM,LastSpeed,LastClosingMs);
     R.FlapDegrees=LastFlapDegrees;
-    R.VarioValid=LastVario.Valid;R.AirVerticalAvailable=LastAirVerticalAvailable;R.SmoothedClimbMs=LastVario.ClimbMs;R.EnergyClimbMs=LastVario.EnergyMs;R.LocalAirVerticalMs=LastAirVerticalMs;R.ThermalId=LastThermalId;R.ThermalContributionMs=LastThermalContributionMs;R.ThermalCenterM=LastThermalCenterM;
+    R.VarioValid=LastVario.Valid;R.AirVerticalAvailable=LastAirVerticalAvailable;R.SmoothedClimbMs=LastVario.ClimbMs;R.EnergyClimbMs=LastVario.EnergyMs;R.LocalAirVerticalMs=LastAirVerticalMs;R.ThermalId=LastThermalId;R.ThermalContributionMs=LastThermalContributionMs;R.ThermalCenterM=LastThermalCenterM;R.ThermalRadiusM=LastThermalRadiusM;
     return R;
 }
 bool UKestrelPractice::ToggleEquipment(ACharacter& Player,AIsland* Land)
@@ -350,7 +350,7 @@ void UKestrelPractice::UpdateVarioAudio(double Dt,int32 Strength)
 void UKestrelPractice::Fold(float Dt)
 {
     ReleaseFlightMovement();
-    LastLift=0;StopVarioAudio();Vario.Reset();LastVario={};LastAirVerticalAvailable=false;LastAirVerticalMs=0;LastThermalId=0;LastThermalContributionMs=0;LastThermalCenterM={};SurfaceControl.Reset();BankResponse.Reset();HoldInput.Reset();VisualLoad.BankInput=0.;
+    LastLift=0;StopVarioAudio();Vario.Reset();LastVario={};LastAirVerticalAvailable=false;LastAirVerticalMs=0;LastThermalId=0;LastThermalContributionMs=0;LastThermalRadiusM=0;LastThermalCenterM={};SurfaceControl.Reset();BankResponse.Reset();HoldInput.Reset();VisualLoad.BankInput=0.;
     VisualLoad.FlapRadians*=FMath::Exp(-8.*FMath::Max(0.f,Dt));
     if(bArmed)ShowWing(Dt);
 }
@@ -502,7 +502,7 @@ void UKestrelPractice::TickComponent(float Dt,ELevelTick Tick,FActorComponentTic
     const double Density=Atmos.Valid?Atmos.Density:1.2;
     const double Speed=(V*.01-Wind).Size();
     LastVario=Vario.Step(Budget.SimulationSeconds/Budget.ForceScale,V.Z*.01,Speed);
-    LastAirVerticalAvailable=Atmos.Valid&&Atmos.TerrainAvailable;LastAirVerticalMs=Wind.Z;LastThermalId=Atmos.PrimaryThermalId;LastThermalContributionMs=Atmos.PrimaryThermalContributionMs;LastThermalCenterM=Atmos.PrimaryThermalCenterM;
+    LastAirVerticalAvailable=Atmos.Valid&&Atmos.TerrainAvailable;LastAirVerticalMs=Wind.Z;LastThermalId=Atmos.PrimaryThermalId;LastThermalContributionMs=Atmos.PrimaryThermalContributionMs;LastThermalCenterM=Atmos.PrimaryThermalCenterM;LastThermalRadiusM=Atmos.PrimaryThermalRadiusM;
     const auto* Pref=PC->GetLocalPlayer()?PC->GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>():nullptr;
     UpdateVarioAudio(Budget.SimulationSeconds/Budget.ForceScale,Pref?Pref->GliderVarioAudio:0);
     const auto View=PC->GetControlRotation().GetNormalized();

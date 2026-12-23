@@ -101,7 +101,7 @@ private:
     bool LastAirVerticalAvailable=false;
     double LastAirVerticalMs=0.;
     uint64 LastThermalId=0;
-    double LastThermalContributionMs=0.;
+    double LastThermalContributionMs=0.,LastThermalRadiusM=0.;
     Kestrel::Vec LastThermalCenterM{};
     double LastFlapDegrees=0,LastHeightM=0,LastClosingMs=0;
     Kestrel::Landing LandingContact{};
