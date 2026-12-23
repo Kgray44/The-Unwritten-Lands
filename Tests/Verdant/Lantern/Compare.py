@@ -3,7 +3,7 @@ Only PASS when the rendered package's identity evidence matches, not source test
 """
 from pathlib import Path
 from collections import Counter, defaultdict
-import argparse,json,re,hashlib
+import argparse,json,re,hashlib,math
 
 def route(twin):
     # Select existing Wayfinder rows by exact label, using the same menu action
@@ -20,7 +20,7 @@ def route(twin):
             commands.extend((f'{frame+20}:Input.+key K',f'{frame+21}:Input.-key K'))
         commands.append(f'{frame+55}:Shot')
     # Genuine walking at the final valid site with a capture-free interval.
-    commands.extend(('2160:Input.+key W','2400:Input.-key W','2420:Shot'))
+    commands.extend(('2158:Genesis.BookRoute LanternMotionStart','2160:Input.+key W','2215:Genesis.BookRoute LanternMotionWalk','2216:Input.+key LeftShift','2265:Genesis.BookRoute LanternMotionRun','2266:Input.-key LeftShift','2267:Input.-key W','2390:Genesis.BookRoute LanternMotionLook','2420:Shot'))
     if twin:
         commands.extend(('2460:Genesis.BookRoute LanternOpen','2480:Genesis.BookRoute LanternReturn',
                          '2500:Genesis.BookRoute LanternLeave','2940:Genesis.BookRoute LanternValleys',
@@ -73,6 +73,18 @@ def inspect(control,twin):
     cr,tr=contacts(c),contacts(t)
     assert len(cr)==2 and cr==tr,(cr,tr)
     evidence['rock_physical_contacts']=cr
+
+    def motion(log):
+        entries=re.findall(r'LANTERN_MOTION phase=(\w+) xyz=([-.,\d]+) speed=([.\d]+) yaw=([-+.\d]+)',log)
+        assert [e[0] for e in entries]==['Start','Walk','Run','Look'],entries
+        points=[[float(x) for x in entry[1].split(',')] for entry in entries]
+        a,b=math.dist(points[0][:2],points[1][:2]),math.dist(points[1][:2],points[2][:2])
+        speeds=[float(e[2]) for e in entries]
+        turn=(float(entries[3][3])-float(entries[2][3])+180)%360-180
+        assert a>100 and b>100 and speeds[2]>speeds[1]*1.05 and abs(turn-45)<2,(entries,a,b,turn)
+        return {'walk_m':a/100,'run_m':b/100,'walk_mps':speeds[1]/100,'run_mps':speeds[2]/100,'camera_turn_deg':turn}
+    evidence['control_motion']=motion(c)
+    evidence['twin_motion']=motion(t)
 
     def regions(log,canonical):
         result=Counter()
