@@ -103,7 +103,7 @@ def inspect(control,twin):
     assert 'LANTERN_GROUND_POLICY source_primary=1 physical=unchanged microrelief_cm=2.8 parallax_steps=6' in t and 'LANTERN_GROUND_POLICY source_primary=1 physical=unchanged microrelief_cm=2.8 parallax_steps=6' in reentry and 'LANTERN_GROUND_POLICY' not in c
     assert re.search(r'LANTERN_FLOOR .*parent=MI_LanternWildwoodGround',t) and re.search(r'LANTERN_FLOOR .*parent=MI_LanternWildwoodGround',reentry)
     assert 'LANTERN_DRAW' in t and 'LANTERN_DRAW' not in c
-    assert not re.search(r'Fatal error|Ensure condition failed|LANTERN_FLOOR missing|LANTERN_ROUTE command=\S+ ok=0|: Error:|missing usage flag|Please fix material usage flag|Default Material will be used in game',full)
+    assert not re.search(r'Fatal error|Ensure condition failed|LANTERN_FLOOR missing|LANTERN_ROUTE command=\S+ ok=0|: Error:|missing usage flag|Please fix material usage flag|Default Material will be used in game|Invalid material .* used on Nanite static mesh',full)
     assert not re.search(r'LANTERN_ROUTE command=\S+ ok=0',c)
     for cmd in ('LanternOpen','LanternReturn','LanternLeave'):
         assert f'LANTERN_ROUTE command={cmd} ok=1' in full,cmd
@@ -162,6 +162,58 @@ def inspect(control,twin):
     evidence['windward_unchanged_rocks']={'count':sum(windward.values()),'cells':len(windward)}
     evidence['wildwood_replaced_rocks']={'count':sum(wildwood_rocks.values()),'cells':len(wildwood_rocks)}
     evidence['exact_physical_art_region_cells']=len(actual)
+    # Hidden per-role built registrations are NOT proof of a retained scene.
+    # 256 exposed a genuine layer rollback after earlier per-role log rows;
+    # require the final canonical regrowth/adoption and visible component
+    # readback before counting actual stock or source underwood.
+    for log in (tv,rv):
+        assert not re.search(r'WILDWOOD_REGROWTH fallback|LANDSCAPE stock fallback|LANTERN_UNDERWOOD_REJECT|LANTERN_VALE_REJECT',log),'Underwood or landscape live adoption fallback'
+    def regrowth(log):
+        done=re.findall(r'WILDWOOD_REGROWTH proposed=(\d+) added=(\d+) ids=([a-fA-F0-9]+)',log)
+        reveal=re.findall(r'WOODLAND_REVEAL first=(\d+) end=(\d+) count=(\d+)',log)
+        assert len(done)==1 and len(reveal)>=5 and int(done[0][1])>=30000,(done,reveal)
+        assert reveal[0][0:2]==('0','17') and reveal[0][2]==done[0][1]
+        return done,reveal
+    assert regrowth(cv)==regrowth(tv)==regrowth(rv),'Canonical final regrowth/reveal mismatch'
+    def canonical_young(log):
+        values=Counter()
+        for code,n in re.findall(r'WILDWOOD_YOUNG code=(\d+) form=\S+ total=(\d+) class=\d+',log):
+            values[int(code)]+=int(n)
+        return values
+    stock_young=canonical_young(cv)
+    assert all(stock_young[x]>0 for x in (*range(401,411),503,504))
+    assert stock_young==canonical_young(tv)==canonical_young(rv),'Canonical young population mismatch'
+    def retained_underwood(log):
+        live=Counter()
+        for code,path,count in re.findall(r'LANTERN_UNDERWOOD_LIVE code=(\d+) mesh=(\S+) count=(\d+) visible=1 registered=1',log):
+            code=int(code);count=int(count)
+            assert count>0
+            live[(code,path)]+=count
+        codes=Counter()
+        for (code,path),n in live.items():
+            codes[code]+=n
+            if code in (503,504):assert path.startswith('/Game/Foundry/Scans/Fern/'),path
+        assert all(codes[x]==stock_young[x] for x in range(401,411)),(codes,stock_young)
+        assert all(codes[x]>=stock_young[x] for x in (503,504)),(codes,stock_young)
+        return live,codes
+    u,ucodes=retained_underwood(tv);ur,urcodes=retained_underwood(rv)
+    assert u==ur and ucodes==urcodes and 'LANTERN_UNDERWOOD_LIVE' not in c,'Retained underwood must repeat'
+    evidence['retained_underwood']={'observed_code_counts':dict(ucodes),'canonical_litter_count':sum(stock_young[x] for x in range(401,411)),
+        'canonical_fern_base_count':stock_young[503]+stock_young[504],'retained_fern_count':ucodes[503]+ucodes[504],
+        'canonical_regrowth':regrowth(tv)[0][0]}
+    def retained_vale(log):
+        live=Counter()
+        for code,path,count,kind in re.findall(r'LANTERN_VALE_LIVE code=(\d+) mesh=(\S+) count=(\d+) material=(source|stock)',log):
+            assert int(count)>0
+            if kind=='source':assert path.startswith(('/Game/Foundry/Scans/','/Game/BlackAlder/','/Game/Megaplant_Library/')),path
+            live[(code,path,kind)]+=int(count)
+        assert any(kind=='source' for _,_,kind in live),'No actual adopted Vale scan material groups'
+        return live
+    vl=retained_vale(tv);vr=retained_vale(rv)
+    assert vl==vr and 'LANTERN_VALE_LIVE' not in c,'Retained Vale real material groups must repeat'
+    evidence['retained_vale']=[{'code':k[0],'asset':k[1],'material':k[2],'count':v} for k,v in sorted(vl.items())]
+
+
     draws=Counter(); tiles=defaultdict(Counter); gaps=Counter(); legacy=Counter()
     for form,path,count in re.findall(r'LANTERN_DRAW form=(\d+) mesh=(\S+) count=(\d+)',t):draws[(form,path)]+=int(count)
     for role,path,x,y,count in re.findall(r'LANTERN_REGION role=(\S+) asset=(\S+) cell=(-?\d+),(-?\d+) count=(\d+)',t):
