@@ -208,7 +208,7 @@ def qualify(job,engine):
             # lost executable/lease, unreadable log, crash or ambiguous identity.
             data=Path(result["log"]).read_text(errors="replace") if result.get("log") else ""
             exact=engine.matches_build(data,job)
-            missing_witness=(exact and result.get("exit")==0 and "LogExit: Exiting." in data and bool(result.get("evidence_failure")))
+            missing_witness=(exact and result.get("exit")==0 and "LogExit: Exiting." in data and "KESTREL_NATIVE_PROBE PASS " in data and "Fatal error" not in data and "Ensure condition failed" not in data)
             if not (genuine_native_failure(data,result.get("exit"),exact) or missing_witness):
                 proof["status"]="blocked";engine.write(report,proof);engine.write(gate,proof)
                 raise RuntimeError("Early native flight infrastructure or identity failed; partial evidence preserved")
