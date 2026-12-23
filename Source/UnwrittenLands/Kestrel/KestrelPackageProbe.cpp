@@ -23,6 +23,7 @@
 #include "Misc/Paths.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/WorldSettings.h"
 #include "UnrealClient.h"
 #include "Async/Async.h"
 #include "ImageUtils.h"
@@ -790,7 +791,8 @@ struct FPracticeFlightProbe
                     // Private offscreen development probe only. Make a genuine
                     // game-thread stall; do not inject a synthetic movement tick.
                     const double WallStart=FPlatformTime::Seconds();FPlatformProcess::SleepNoStats(float(HitchRequest));
-                    UE_LOG(LogTemp,Display,TEXT("LIVING_HITCH_WALL actual=%.6f"),FPlatformTime::Seconds()-WallStart);return true;
+                    const auto* WS=C->GetWorld()->GetWorldSettings();
+                    UE_LOG(LogTemp,Display,TEXT("LIVING_HITCH_WALL actual=%.6f world_cap=%.6f dilation=%.6f"),FPlatformTime::Seconds()-WallStart,WS?double(WS->MaxUndilatedFrameTime):0.,WS?double(WS->GetEffectiveTimeDilation()):0.);return true;
                 }
                 if(LoadedSeconds>1.4&&V.Size2D()>300.){
                     MaxGroundYawError=FMath::Max(MaxGroundYawError,FMath::Abs(FMath::FindDeltaAngleDegrees(Practice->FlightHeadingDegrees(),V.Rotation().Yaw)));

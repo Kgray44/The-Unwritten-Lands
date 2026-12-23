@@ -1,10 +1,16 @@
 import unittest
-from LivingAirQualification import hitch_evidence,expedition_evidence,distinct_landings,stage_diagnostics_allowed,run_one,thin_obstacle_evidence,frame_rate_evidence,diagnostic_modes,NATIVE_MODES
+from LivingAirQualification import hitch_evidence,wall_hitch_evidence,expedition_evidence,distinct_landings,stage_diagnostics_allowed,run_one,thin_obstacle_evidence,frame_rate_evidence,diagnostic_modes,NATIVE_MODES
 from types import SimpleNamespace
 from pathlib import Path
 from unittest.mock import patch,Mock
 
 class HitchReceipts(unittest.TestCase):
+    def test_wall_and_raw_step_separate(self):
+        s="LIVING_HITCH_INJECT requested=0.500\nLIVING_HITCH_WALL actual=0.501 world_cap=0.400 dilation=1.000\nLIVING_AIR_HITCH native_dt=0.400 accepted=0.125\nLIVING_HITCH_RECOVERED requested=0.500"
+        self.assertIsNone(hitch_evidence(s,.5));self.assertTrue(wall_hitch_evidence(s,.5)["engine_capped"])
+        for bad in (s.replace("0.501","0.251"),s.replace("world_cap=0.400","world_cap=0.800"),s.replace("accepted=0.125","accepted=0.300"),s.replace("dilation=1.000","dilation=0.500")):
+            self.assertIsNone(wall_hitch_evidence(bad,.5))
+
     def test_actual_frame_in_requested_window(self):
         s="LIVING_HITCH_INJECT requested=0.500\nLIVING_AIR_HITCH native_dt=0.526 accepted=0.125\nLIVING_HITCH_RECOVERED requested=0.500"
         self.assertEqual(hitch_evidence(s,.5),.526)
