@@ -326,11 +326,16 @@ void ApplyWind(UWorld* World,const FVector2D& Wind,double ReferenceSpeed)
     if (Found) Runtime->SetScalarParameterValue(TEXT("Wind Speed"),Speed*Ratio);
     const float Strength=Collection->GetScalarParameterDefaultValue(TEXT("Wind Strength"),Found);
     if (Found) Runtime->SetScalarParameterValue(TEXT("Wind Strength"),Strength*Ratio);
-    const FLinearColor Direction=Collection->GetVectorParameterDefaultValue(TEXT("Wind Direction"),Found);
+    // The actual authored MF_SimpleWind scalar is periodic turns. Native
+    // graph audit: its horizontal rotation axis is cos/sin(1-Direction+.85);
+    // positive rotation about that axis deflects +Z toward axis cross +Z.
+    // Invert this phase so the trunk bends toward the actual world wind.
+    Collection->GetScalarParameterDefaultValue(TEXT("Wind Direction"),Found);
     if (Found && !Wind.IsNearlyZero())
     {
-        const auto Unit=Wind.GetSafeNormal();
-        Runtime->SetVectorParameterValue(TEXT("Wind Direction"),FLinearColor(Unit.X,Unit.Y,Direction.B,Direction.A));
+        const double Bearing=FMath::Atan2(Wind.Y,Wind.X)/(2.*PI);
+        const float AuthorTurns=float(FMath::Frac(.60-Bearing+2.));
+        Runtime->SetScalarParameterValue(TEXT("Wind Direction"),AuthorTurns);
     }
 }
 void Record(const FString& Role,const FString& Asset,const TArray<FTransform>& Poses)
@@ -571,7 +576,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
         }
         // Actual fallen dead branches cluster under sheltered tree crowns.
         // Their authored library geometry is intact and laid across the
-        // tangent plane at a physically traced station. Extra dÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â©cor never
+        // tangent plane at a physically traced station. Extra dÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â©cor never
         // consumes the canonical litter placement or gameplay RNG.
         if (Tree && ArtRole!=Kind::Sapling && ValleyWorld && Surface)
         {
