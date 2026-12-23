@@ -11,11 +11,18 @@ def hashfile(p):
 
 def main():
     p=argparse.ArgumentParser();p.add_argument("--stage",type=Path,required=True);p.add_argument("--source",type=Path,required=True)
-    p.add_argument("--destination",type=Path,required=True);p.add_argument("--receipt",required=True);a=p.parse_args()
+    p.add_argument("--destination",type=Path,required=True);p.add_argument("--receipt",required=True);p.add_argument("--read-only-intake",action="store_true");a=p.parse_args()
     stage,source,dest=(x.resolve() for x in (a.stage,a.source,a.destination))
     assert stage==Path(r"D:\UnwrittenLands\Wildwood-Lantern-Hollow") and dest==Path(r"D:\UnwrittenLands\Forest04PivotAuthor") and not dest.exists()
     assert source.name=="FoundryTrees" and source.drive.upper()=="C:"
-    assert not (stage.parent/"active.json").exists() and not (stage.parent/"lantern-private-installed.json").exists()
+    active=stage.parent/"active.json";installed=stage.parent/"lantern-private-installed.json"
+    if active.exists() or installed.exists():
+        # Explicit root-authorized read-only data intake is safe only against
+        # the exact private stage already locked by the active canonical job.
+        # No canonical files, stage files, native workers, or owner saves change.
+        assert a.read_only_intake and active.exists()
+        ticket=json.loads(active.read_text()).get("lantern_private",{})
+        assert ticket.get("stage_relative")==stage.name and ticket.get("receipt_sha256")==a.receipt
     r=stage/"Saved/LanternPrivate/receipt.json";assert hashfile(r)==a.receipt
     receipt=json.loads(r.read_text());rows={x["package"]:x for x in receipt["files"]}
     assert len(rows)==len(receipt["files"]) and sum(x["bytes"] for x in rows.values())==receipt["bytes"]
@@ -60,6 +67,7 @@ def main():
       {"Name":"DynamicWind","Enabled":True},{"Name":"LanternPivotAudit","Enabled":True},{"Name":"PythonScriptPlugin","Enabled":True,"TargetAllowList":["Editor"]}]},indent=2),encoding="utf8")
     cfg=dest/"Config/DefaultEngine.ini";cfg.parent.mkdir()
     cfg.write_text("[/Script/Engine.RendererSettings]\nr.Nanite.AllowVoxels=1\nr.Nanite.AllowAssemblies=1\n",encoding="utf8")
+    assert hashfile(r)==a.receipt,"Source private receipt changed during read-only intake"
     proof=dest/"Saved/Forest04Input.json";proof.parent.mkdir(exist_ok=True)
     proof.write_text(json.dumps({"prior_private_receipt_sha256":a.receipt,"source_files":signed,"runtime_rows":list(selected.values()),"runtime_bytes":sum(x["bytes"] for x in selected.values()),"original_stage_files":len(rows),"source_only":True,"native_conversion_authorized":False},indent=2),encoding="utf8")
     print(f"Prepared distinct private source author project {len(selected)} selected existing runtime packages + {sum(x['package'] not in selected for x in signed)} signed source files; no native work run")
