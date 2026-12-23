@@ -1556,17 +1556,17 @@ struct FWindwardStand
 
     bool AdmitLanternYoung(Living::Batch& Carrier,UPrimitiveComponent& Actual,uint32 Code)
     {
-        const int32 Count=Carrier.GetInstanceCount();FString ActualMesh;
-        if (!Owner.IsValid() || !Owner->LanternComparison || Count<=0 || !Carrier.bHiddenInGame ||
+        const int32 AdoptedCount=Carrier.GetInstanceCount();FString ActualMesh;
+        if (!Owner.IsValid() || !Owner->LanternComparison || AdoptedCount<=0 || !Carrier.bHiddenInGame ||
             !Actual.ComponentHasTag(TEXT("LanternVisual")) || LanternYoungPair(&Carrier) ||
-            !LanternYoungSourceIdentity(Actual,Count,ActualMesh)) return false;
+            !LanternYoungSourceIdentity(Actual,AdoptedCount,ActualMesh)) return false;
         // Compare every actual native instance with the canonical ordered
         // underwood record. Only visual fit scale may differ; roots and
         // orientation must coincide, and authored young art uses unit scale.
         uint64 Identity=14695981039346656037ull;
         auto Mix=[&](uint64 V){Identity=(Identity^V)*1099511628211ull;};
-        Mix(Code);Mix(Count);
-        for (int32 Index=0;Index<Count;++Index)
+        Mix(Code);Mix(AdoptedCount);
+        for (int32 Index=0;Index<AdoptedCount;++Index)
         {
             FTransform Before,After;
             if (!Carrier.GetInstanceTransform(Index,Before,false)) return false;
@@ -1589,11 +1589,11 @@ struct FWindwardStand
         }
         const FName Role(*FString::Printf(TEXT("LanternYoungRole%u"),Code));
         Carrier.ComponentTags.AddUnique(Role);Actual.ComponentTags.AddUnique(Role);
-        FLanternYoungAdoption Pair;Pair.Carrier=&Carrier;Pair.Source=&Actual;Pair.Code=Code;Pair.Count=Count;Pair.RootIdentity=Identity;Pair.Role=Role;
+        FLanternYoungAdoption Pair;Pair.Carrier=&Carrier;Pair.Source=&Actual;Pair.Code=Code;Pair.Count=AdoptedCount;Pair.RootIdentity=Identity;Pair.Role=Role;
         if (!LanternYoungLive(Pair)) return false;
         LanternYoungAdopted.Add(Pair);
         UE_LOG(LogTemp,Display,TEXT("LANTERN_YOUNG_ADOPT code=%u carrier=%s source=%s count=%d roots=%016llx visible=1 registered=1"),
-            Code,*Carrier.GetStaticMesh()->GetPathName(),*ActualMesh,Count,static_cast<unsigned long long>(Identity));
+            Code,*Carrier.GetStaticMesh()->GetPathName(),*ActualMesh,AdoptedCount,static_cast<unsigned long long>(Identity));
         return true;
     }
 
