@@ -15,6 +15,11 @@ int main(){
  Check(!FindExpeditionRoute({0,0,0},{24,0,0},steep).Valid,"no cliff crossing");
  auto safe=[](Vec){return LaunchGround{true,true,true,0};};
  Check(!FindExpeditionRoute({0,0,0},{1000,0,0},safe).Valid,"bounded route radius");
+ const LaunchCandidate tail{true,{-63,0,30},{-55,0,32},{1,0,0},7,18,30};
+ const LaunchCandidate head{true,{21,168,83},{15,162,84},{-.707,-.707,0},8,20,40};
+ Check(ExpeditionLaunchRank(tail,{0,0,0},{6,2,0})< -1.e8,"nearest tailwind rejected");
+ Check(ExpeditionLaunchRank(head,{0,0,0},{6,2,0})> -1.e8,"headwind ridge within expanded bounded walking radius");
+ Check(FindExpeditionRoute({0,0,0},{180,0,0},safe).Valid,"reachable 180m route");
  auto b=FindExpeditionRoute({0,0,0},{30,0,0},At);Check(a.Points==b.Points,"deterministic replay");
  std::printf("PASS expedition dry route %.2f m, %zu waypoints, %d examined cells\n",a.DistanceM,a.Points.size(),a.Expanded);
 }

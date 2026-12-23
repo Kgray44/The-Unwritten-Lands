@@ -307,8 +307,9 @@ struct FPracticeFlightProbe
         if(Expedition){
             const auto LocalStart=Island->GetActorTransform().InverseTransformPosition(C->GetActorLocation())*.01;
             const Kestrel::Vec Origin{LocalStart.X,LocalStart.Y,0.};
-            NaturalSites.Sort([&](const auto& A,const auto& B){return (A.Start-Origin).Length()<(B.Start-Origin).Length();});
-            for(int I=0;I<FMath::Min(4,NaturalSites.Num());++I){
+            NaturalSites.RemoveAll([&](const auto& R){return Kestrel::ExpeditionLaunchRank(R,Origin,Wind)< -1.e8;});
+            NaturalSites.Sort([&](const auto& A,const auto& B){return Kestrel::ExpeditionLaunchRank(A,Origin,Wind)>Kestrel::ExpeditionLaunchRank(B,Origin,Wind);});
+            for(int I=0;I<FMath::Min(12,NaturalSites.Num());++I){
                 const auto& Candidate=NaturalSites[I];const auto Path=Kestrel::FindExpeditionRoute(Origin,Candidate.Start,Sample);
                 if(!Path.Valid||Path.DistanceM<4.)continue;
                 NaturalIndex=I;NaturalTrials=1;NaturalRecoverySerial=PC->ShoreRecoverySerial;
