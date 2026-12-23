@@ -37,6 +37,11 @@ def inspect(log,palette):
         assert float(row[4])>5., f"{row[0]}: observed height too small ({row[4]} cm)"
         calm,breeze=wind[2*i:2*i+2]
         assert float(calm[1])<.01 and float(breeze[1])>5. and calm[3]==breeze[3], f"{row[0]}: actual weather/camera mismatch {calm} vs {breeze}"
+    visible=re.findall(r"LANTERN_WIND_CAMERA_VISIBILITY pawn_hidden=(\d+) attached=(\d+) newly_hidden=(\d+) sightline=(\d+)",text)
+    restored=re.findall(r"LANTERN_WIND_CAMERA_RESTORE restored=(\d+) remaining=(\d+)",text)
+    assert len(visible)==len(restored)==len(expected), f"Native unoccluded camera setup/restore receipts {len(visible)}/{len(restored)}; expected {len(expected)}"
+    for i,(seen,closed) in enumerate(zip(visible,restored)):
+        assert seen[0]=="1" and seen[3]=="3" and int(closed[0])==int(seen[2]) and closed[1]=="0", f"{expected[i]}: private camera visibility/restore invalid {seen}/{closed}"
     project=re.findall(r"LANTERN_WIND_PROJECT asset=(\S+) state=(\w+) root=([-.,\d]+) top=([-.,\d]+) left=([-.,\d]+) right=([-.,\d]+) viewport=(\d+,\d+) camera=([-.,\d]+) fov=([.\d]+)",text)
     assert len(project)==2*len(expected), f"Expected {2*len(expected)} native projections, observed {len(project)}"
     def numbers(v):return [float(x) for x in v.split(",")]

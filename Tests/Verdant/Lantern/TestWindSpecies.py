@@ -19,13 +19,17 @@ class WindSpeciesRoute(unittest.TestCase):
             asset=package+"."+package.split("/")[-1]
             pipeline="actual_static_material" if i<17 else "actual_gpu_dynamic_wind"
             log.append(f"LANTERN_WIND_SPECIES asset={asset} material=/Game/BlackAlder/RuntimeWind/test pipeline={pipeline} root=0.0,0.0,0.0 height_cm=2000.0 camera=1.0,2.0,3.0 rotation=0.0,0.0")
+            log.append("LANTERN_WIND_CAMERA_VISIBILITY pawn_hidden=1 attached=2 newly_hidden=3 sightline=3")
             for state,speed,amp in (("calm",0,0),("breeze",6.3,1)):
                 log.append(f"LANTERN_WIND state={state} speed={speed} amplitude={amp} camera=1,2,3,4,5")
                 log.append(f"LANTERN_WIND_PROJECT asset={asset} state={state} root=800,700 top=800,100 left=600,330 right=1000,330 viewport=1600,900 camera=1,2,3,4,5 fov=90.0")
+            log.append("LANTERN_WIND_CAMERA_RESTORE restored=3 remaining=0")
         log.append("LANTERN_ROUTE command=LanternLeave ok=1")
         text="\n".join(log)
         with TemporaryDirectory() as d:
             p=Path(d)/"log";p.write_text(text);self.assertEqual(len(inspect(p,PALETTE)["projections"]),42)
+            p.write_text(text.replace("pawn_hidden=1","pawn_hidden=0",1))
+            with self.assertRaisesRegex(AssertionError,"private camera visibility/restore invalid"):inspect(p,PALETTE)
             p.write_text(text.replace("camera=1,2,3,4,5 fov=90.0","camera=1,2,3,4,6 fov=90.0",1))
             with self.assertRaisesRegex(AssertionError,"camera position drift"):inspect(p,PALETTE)
     def test_missing_source_species_not_pass(self):
