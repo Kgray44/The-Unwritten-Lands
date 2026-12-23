@@ -41,6 +41,8 @@ For a fixed-mass calm airborne run, track **E = mgh + ½m|v|²**. Over a step, c
 
 ## Living Air
 
+[Weatherglass · Living Air](Weatherglass/Living-Air/README.md) owns field formation. The following table describes pilot-facing comparisons. Use the shared [flow model](Weatherglass/Living-Air/Flow.md), [soaring rules](Weatherglass/Living-Air/Soaring.md) and [LA field card](Weatherglass/Living-Air/Qualification.md). Preserve one provider when adapting the existing Kestrel sampler.
+
 Extend [guide 15](15-ENVIRONMENTAL-SIMULATION.md) through its owner. Preserve horizontal wind and add an optional vertical component with a zero default. Give the sample a time, world identity, weather revision and layer availability. Apply shelter and gusts once. A shader, a client frame or an individual grass blade cannot decide an updraft.
 
 | Layer | Bounded approximation | Counterexample to test |

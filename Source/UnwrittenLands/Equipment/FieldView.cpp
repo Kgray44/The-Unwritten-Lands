@@ -1,5 +1,8 @@
 #include "FieldCamera.h"
 #include "FieldSubject.h"
+#if __has_include("../Landscape/LivingLandscape.h")
+#include "../Landscape/LivingLandscape.h"
+#endif
 #if __has_include("../Wildlife/LivingWilds.h")
 #include "FieldObserver.h"
 #endif
@@ -31,6 +34,22 @@
 #include "Components/StaticMeshComponent.h"
 #include "UnrealClient.h"
 #include "Misc/App.h"
+
+namespace
+{
+const TCHAR* FieldFormatName(FieldKit::PrintShape Value)
+{
+    using FieldKit::PrintShape;
+    switch (Value)
+    {
+        case PrintShape::Landscape: return TEXT("3:2");
+        case PrintShape::Classic: return TEXT("4:3");
+        case PrintShape::Square: return TEXT("1:1");
+        case PrintShape::Wide: return TEXT("16:9");
+        default: return TEXT("Full frame");
+    }
+}
+}
 
 UFieldOpticalTrial::UFieldOpticalTrial() { Priority=240; }
 
@@ -94,6 +113,33 @@ bool UFieldOpticalTrial::ModifyCamera(float,FMinimalViewInfo& View)
     return false;
 }
 
+bool UFieldCamera::HasLightDials() const
+{
+#if WITH_EDITOR && defined(FREE_GAZE_PHYSICAL_EXPOSURE) && FREE_GAZE_PHYSICAL_EXPOSURE
+    static const bool TrialEnabled=FParse::Param(FCommandLine::Get(),TEXT("FieldManualLight")) &&
+        !FParse::Param(FCommandLine::Get(),TEXT("FieldCalibration")) &&
+        !FParse::Param(FCommandLine::Get(),TEXT("FieldTimeStudy"));
+    return TrialEnabled && LightProbe.IsValid() && GazeId && Coordinator.IsValid();
+#else
+    return false;
+#endif
+}
+
+bool UFieldCamera::LightMatches(const FPostProcessSettings& Settings) const
+{
+#if WITH_EDITOR
+    if (ConfirmedLightFrame!=GFrameCounter) return false;
+#endif
+    return HasLightDials() && LightDials.Valid() &&
+        Settings.bOverride_AutoExposureMethod && Settings.AutoExposureMethod==AEM_Manual &&
+        Settings.bOverride_AutoExposureApplyPhysicalCameraExposure && Settings.AutoExposureApplyPhysicalCameraExposure &&
+        Settings.bOverride_CameraShutterSpeed && Settings.CameraShutterSpeed==float(LightDials.Hz) &&
+        Settings.bOverride_CameraISO && Settings.CameraISO==float(LightDials.ISO) &&
+        Settings.bOverride_DepthOfFieldFstop && FMath::IsNearlyEqual(Settings.DepthOfFieldFstop,float(Lens.FStop),.0001f) &&
+        Settings.bOverride_AutoExposureBias && FMath::IsNearlyEqual(Settings.AutoExposureBias,float(Lens.Bias),.0001f) &&
+        Settings.bOverride_AutoExposureBiasCurve && !Settings.AutoExposureBiasCurve;
+}
+
 bool UFieldCamera::Gaze(AHorizonController& PC,bool Initial)
 {
 #if FIELD_HAS_COORDINATOR
@@ -104,6 +150,14 @@ bool UFieldCamera::Gaze(AHorizonController& PC,bool Initial)
     Spec.FocusCm=Lens.FocusCm;
     Spec.FStop=Lens.FStop;
     Spec.ExposureEV=Lens.Bias;
+#if WITH_EDITOR && defined(FREE_GAZE_PHYSICAL_EXPOSURE) && FREE_GAZE_PHYSICAL_EXPOSURE
+    if (ManualExposure)
+    {
+        if (!HasLightDials() || !LightDials.Valid()) return false;
+        Spec.ShutterHz=float(LightDials.Hz);
+        Spec.ISO=float(LightDials.ISO);
+    }
+#endif
     Spec.SensorMm=Lens.SensorMm;
     if (Lens.Kelvin) Spec.Kelvin=Lens.Kelvin;
     if (auto* Client=GetWorld()->GetGameViewport(); Client && Client->Viewport)
@@ -246,7 +300,11 @@ void UFieldCamera::EndFinderFrame()
 void UFieldCamera::Release()
 {
     NextFocus=0.;
+    AssistMeter.Invalidate();
+    ManualExposure=false;
     TrackedWorld.Invalidate();
+    EyeChoice=INDEX_NONE;
+    SubjectMotion={};
     FocusHold=RingKey=FKey();
     CloseReview();
 #if WITH_EDITOR
@@ -273,138 +331,276 @@ void UFieldCamera::Release()
     RestoreThird=Applied=false;
 }
 
+double UFieldCamera::PortraitDepth(AHorizonController& PC,const FVector& Direction,double Limit,int32* SelectedEye) const
+{
+    const auto& View=PC.PlayerCameraManager->GetCameraCacheView();
+    const auto* State=GetWorld()->GetGameState();
+    if (!State) return Limit;
+    auto Consider=[&](const FVector& Point,double Radius)
+    {
+        const FVector Relative=Point-View.Location;
+        const double Depth=FVector::DotProduct(Relative,Direction);
+        if (Depth<30. || Depth>=Limit) return;
+        if ((Relative-Direction*Depth).SizeSquared()>Radius*Radius) return;
+        Limit=Depth;
+        if (SelectedEye) *SelectedEye=INDEX_NONE;
+    };
+    for (const auto& Player : State->PlayerArray)
+    {
+        auto* Person=IsValid(Player.Get()) ? Cast<ACharacter>(Player->GetPawn()) : nullptr;
+        if (!IsValid(Person) || Person==GetOwner() || Person->IsHidden() || PC.HiddenActors.Contains(Person)) continue;
+        const auto* Other=Person->FindComponentByClass<UFieldCamera>();
+        if (Other && IsValid(Other->Prop) && Other->Prop->IsVisible())
+            Consider(Other->Prop->GetComponentLocation(),6.);
+        const auto* Mesh=Person->GetMesh();
+        if (!Mesh || !Mesh->IsVisible()) continue;
+        for (FName Bone : {FName(TEXT("head")),FName(TEXT("spine_03")),FName(TEXT("pelvis"))})
+            if (Mesh->DoesSocketExist(Bone))
+                Consider(Mesh->GetSocketLocation(Bone),Bone==TEXT("head") ? 11. : 17.);
+        if (SelectedEye && Definition && Definition->bFocusPortraitEyes)
+            Limit=PortraitEye(PC,*Person,View.Location,Direction,Limit,*SelectedEye);
+    }
+    return Limit;
+}
+
+bool UFieldCamera::ClearSubject(AHorizonController& PC,const FVector& Centre) const
+{
+    const FVector Eye=PC.PlayerCameraManager->GetCameraLocation();
+    const FVector ToSubject=Centre-Eye;
+    const double Range=ToSubject.Size();
+    return PortraitDepth(PC,ToSubject.GetSafeNormal(),Range)>=Range &&
+        !GetWorld()->LineTraceTestByChannel(Eye,Centre,ECC_Visibility,
+            FCollisionQueryParams(SCENE_QUERY_STAT(FieldWildlife),true,GetOwner()));
+}
+
+// Focus runs before the view and wildlife finish moving. Use the presented
+// position at draw time for the finder and review, without refocusing or
+// acquiring a different animal. The shutter frame skips the HUD draw.
+TOptional<FVector2D> UFieldCamera::PresentedMark(AHorizonController& PC,int32 W,int32 H) const
+{
+#if __has_include("../Wildlife/LivingWilds.h")
+    if (!TrackedWorld.IsValid() || TrackWindow.Waiting || FocusHold.IsValid() || ManualFocus || !PC.PlayerCameraManager ||
+        W<=0 || H<=0) return {};
+    const auto* Wild=GetWorld()->GetSubsystem<UWildlifeWorld>();
+    if (!Wild) return {};
+    const auto Animals=Wild->Subjects();
+    const auto* Current=Wild && TrackWindow.SamePresentation(Wild->PresentationFor(TrackedWorld))
+            ? FieldKit::UniqueSubject(Animals,TrackedWorld,TrackedId,TrackedSpecies) : nullptr;
+    if (!Current) return {};
+    const auto& View=PC.PlayerCameraManager->GetCameraCacheView();
+    if (!FMath::IsNearlyEqual(View.FOV,float(Lens.Degrees()),.05f)) return {};
+    const FVector P=View.Rotation.UnrotateVector(Current->Center-View.Location);
+    const auto Gate=FieldKit::PrintGate::Fit(PrintFormat,W,H);
+    const auto Point=FieldKit::SubjectRay::Project(P.X,P.Y,P.Z,Current->RadiusCm,Lens.Mm,double(W)/H,true,
+        double(Gate.Width)/W,double(Gate.Height)/H);
+    if (Point.Depth>0. && FieldKit::VisibleMember(*Wild,View.Location,*Current,GetOwner()))
+    {
+#if WITH_EDITOR
+        if (SubjectMotion.Active && SubjectMotion.Frame==GFrameCounter &&
+            FParse::Param(FCommandLine::Get(),TEXT("FieldSwim")))
+        {
+            const auto& Settings=View.PostProcessSettings;
+            UE_LOG(LogTemp,Display,TEXT("FIELD_SWIM_DEPTH id=%u frame=%llu mm=%.1f iris=%.3f measured=%.6f presented=%.6f lens=%.6f override=%d post=%.6f"),
+                TrackedId,GFrameCounter,Lens.Mm,Lens.FStop,SubjectMotion.Last,Point.Depth,Lens.FocusCm,
+                int(Settings.bOverride_DepthOfFieldFocalDistance && Settings.bOverride_DepthOfFieldFstop &&
+                    View.PostProcessBlendWeight==1.f && FMath::IsNearlyEqual(Settings.DepthOfFieldFstop,float(Lens.FStop),.001f)),
+                double(Settings.DepthOfFieldFocalDistance));
+        }
+#endif
+        return FVector2D(Point.U,Point.V);
+    }
+#endif
+    return {};
+}
+
+// Zero means the subject is too close. A miss uses a sentinel beyond
+// the lens range. Neither is a distance to suggest in manual focus.
+double UFieldCamera::CentreSurface(AHorizonController& PC,double* FlowerCm,int32* SelectedEye) const
+{
+    int32 Ignored=INDEX_NONE;
+    if (SelectedEye) *SelectedEye=INDEX_NONE;
+    if (FlowerCm) *FlowerCm=0.;
+    const auto& View=PC.PlayerCameraManager->GetCameraCacheView();
+    const FVector Ray=View.Rotation.Vector();
+    FHitResult Hit;
+    const bool Blocked=GetWorld()->LineTraceSingleByChannel(Hit,View.Location,View.Location+Ray*1000000.,
+        ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(FieldFocus),true,GetOwner()));
+    if (Blocked && (Hit.bStartPenetrating || Hit.Distance<30.)) return 0.;
+    // Other explorers and their cameras have no visibility collision.
+    const double Surface=PortraitDepth(PC,Ray,Blocked ? double(Hit.Distance) : 1000001.,SelectedEye ? SelectedEye : &Ignored);
+#if __has_include("../Landscape/LivingLandscape.h")
+    if constexpr (FieldKit::HasBloomDepth<ULivingLandscape,FVector>)
+    {
+        const auto* Stand=GetWorld()->GetSubsystem<ULivingLandscape>();
+        const double Depth=FieldKit::FocusBloom(Stand,View.Location,Ray,Surface);
+#if WITH_EDITOR
+        if (!FlowerCm && Depth<Surface && FParse::Param(FCommandLine::Get(),TEXT("FieldBloom")))
+            UE_LOG(LogTemp,Display,TEXT("FIELD_BLOOM cm=%.4f surface=%.4f manual=%d"),Depth,Surface,int(ManualFocus));
+#endif
+        if (SelectedEye && Depth<Surface) *SelectedEye=INDEX_NONE;
+        if (FlowerCm && Depth<Surface) *FlowerCm=Depth;
+        return Depth;
+    }
+#endif
+    return Surface;
+}
+
+FieldKit::Optics::Correction UFieldCamera::RingAssist(AHorizonController& PC,double Now)
+{
+    using Cue=FieldKit::Optics::Correction;
+    if (!PC.PlayerCameraManager || !Applied || Action.State!=FieldKit::Phase::Viewing) return Cue::None;
+    const auto& View=PC.PlayerCameraManager->GetCameraCacheView();
+    if (!FMath::IsNearlyEqual(View.FOV,float(Lens.Degrees()),.05f)) return Cue::None;
+    // Only the visible manual finder asks for a reading. Re-evaluate
+    // ring and aperture immediately, without tracing on every detent.
+    using Step=FieldKit::RingMeter::Step;
+    const FVector Direction=View.Rotation.Vector();
+    const bool Aligned=View.Location.Equals(AssistOrigin,.1) &&
+        (Direction-AssistDirection).SizeSquared()<=FMath::Square(.003*36./Lens.Mm);
+    const Step Decision=AssistMeter.Update(Now,Aligned);
+    if (Decision==Step::Anchor)
+    {
+        AssistOrigin=View.Location;
+        AssistDirection=Direction;
+        return Cue::None;
+    }
+    if (Decision==Step::Hide) return Cue::None;
+    if (Decision==Step::Measure)
+    {
+        AssistCm=CentreSurface(PC);
+#if __has_include("../Wildlife/LivingWilds.h")
+        // Use only bodies directly under the centre, never a previously
+        // tracked animal to the side. No identity or acquisition changes.
+        if (const auto* Wild=GetWorld()->GetSubsystem<UWildlifeWorld>())
+        {
+            const FWildSubject* Pick=nullptr;
+            for (const FWildSubject& Animal : Wild->Subjects())
+            {
+                const FVector Delta=Animal.Center-View.Location;
+                const double Depth=FVector::DotProduct(Delta,Direction);
+                if (!Animal.World.IsValid() || Depth<30. || Depth>25000. || Depth>=AssistCm ||
+                    !(Animal.RadiusCm>0. && Animal.RadiusCm<=1000.) ||
+                    (Delta-Direction*Depth).SizeSquared()>FMath::Square(double(Animal.RadiusCm))) continue;
+                Pick=&Animal;
+                AssistCm=Depth;
+            }
+            if (Pick && !ClearSubject(PC,Pick->Center)) AssistCm=0.;
+        }
+#endif
+    }
+    const Cue Result=Lens.Assist(AssistCm);
+#if WITH_EDITOR
+    if (Decision==Step::Measure && FParse::Param(FCommandLine::Get(),TEXT("FieldAssist")))
+        UE_LOG(LogTemp,Display,TEXT("FIELD_RING cue=%d lens=%.5f centre=%.5f"),int(Result),Lens.FocusCm,AssistCm);
+#endif
+    return Result;
+}
+
 void UFieldCamera::Focus(AHorizonController& PC,bool Explicit)
 {
     if (Action.State!=FieldKit::Phase::Viewing || !Applied || ReviewWanted) return;
     const uint32 Id=Explicit ? Action.Start(FieldKit::Phase::Focusing) : 0;
     if (Explicit && !Id) return;
     const double SampleTime=FPlatformTime::Seconds();
-    const double LastFocus=Lens.FocusCm;
-    const bool LastDistant=DistantFocus;
     NextFocus=SampleTime+.15;
     ManualFocus=false;
-    const auto& View=PC.PlayerCameraManager->GetCameraCacheView();
-    FHitResult Hit;
-    const bool Blocked=GetWorld()->LineTraceSingleByChannel(Hit,View.Location,View.Location+View.Rotation.Vector()*1000000.,
-        ECC_Visibility,FCollisionQueryParams(SCENE_QUERY_STAT(FieldFocus),true,GetOwner()));
-    if (Blocked && !Hit.bStartPenetrating && Hit.Distance>=30. && Hit.Distance<=1000000.)
-    {
-        DistantFocus=false;
-        Lens.FocusCm=Hit.Distance;
-    }
-    else
-    {
-        DistantFocus=true;
-        Lens.FocusCm=Lens.DistantCm();
-    }
-    // Other explorers and their cameras don't block visibility traces.
-    // Compare their visible details with the nearest scenery along this
-    // ray. Never change collision or target a subject behind that surface.
-    const FVector Ray=View.Rotation.Vector();
-    const auto* State=GetWorld()->GetGameState();
-    auto PortraitDepth=[&](const FVector& Direction,double Limit)
-    {
-        if (!State) return Limit;
-        auto Consider=[&](const FVector& Point,double Radius)
-        {
-            const FVector Relative=Point-View.Location;
-            const double Depth=FVector::DotProduct(Relative,Direction);
-            if (Depth<30. || Depth>=Limit) return;
-            if ((Relative-Direction*Depth).SizeSquared()>Radius*Radius) return;
-            Limit=Depth;
-        };
-        for (const auto& Player : State->PlayerArray)
-        {
-            auto* Person=IsValid(Player.Get()) ? Cast<ACharacter>(Player->GetPawn()) : nullptr;
-            if (!IsValid(Person) || Person==GetOwner() || Person->IsHidden() || PC.HiddenActors.Contains(Person)) continue;
-            const auto* Other=Person->FindComponentByClass<UFieldCamera>();
-            if (Other && IsValid(Other->Prop) && Other->Prop->IsVisible())
-                Consider(Other->Prop->GetComponentLocation(),6.);
-            const auto* Mesh=Person->GetMesh();
-            if (!Mesh || !Mesh->IsVisible()) continue;
-            for (FName Bone : {FName(TEXT("head")),FName(TEXT("spine_03")),FName(TEXT("pelvis"))})
-                if (Mesh->DoesSocketExist(Bone))
-                    Consider(Mesh->GetSocketLocation(Bone),Bone==TEXT("head") ? 11. : 17.);
-        }
-        return Limit;
-    };
-    if (!Blocked || !DistantFocus)
-    {
-        const double CentrePortrait=PortraitDepth(Ray,DistantFocus ? 1000001. : Lens.FocusCm);
-        if (CentrePortrait<=1000000.)
-        {
-            DistantFocus=false;
-            Lens.FocusCm=CentrePortrait;
-        }
-    }
-    // Only currently presented wildlife is eligible. The World subsystem
-    // filters transitions and never exposes a server census or dormant group.
 #if __has_include("../Wildlife/LivingWilds.h")
-    const FGuid SelectedWorld=TrackedWorld;
-    TrackedWorld.Invalidate();
-    if (const auto* Wild=GetWorld()->GetSubsystem<UWildlifeWorld>())
+    const auto& View=PC.PlayerCameraManager->GetCameraCacheView();
+    // A slot can be reused across presentations. Resolve the complete key
+    // before retaining focus or drawing the mark.
+    const auto* Wild=GetWorld()->GetSubsystem<UWildlifeWorld>();
+    const auto Animals=Wild ? Wild->Subjects() : TConstArrayView<FWildSubject>();
+    int32 W=0,H=0;
+    if (Animals.Num()) PC.GetViewportSize(W,H);
+    const auto Gate=FieldKit::PrintGate::Fit(PrintFormat,W,H);
+    const FQuat LensOrientation=View.Rotation.Quaternion();
+    auto Project=[&](const FWildSubject& Animal,bool Following)
     {
-        int32 W=0,H=0;
-        PC.GetViewportSize(W,H);
-        const auto Animals=Wild->Subjects();
-        const FQuat LensOrientation=View.Rotation.Quaternion();
-        auto Project=[&](const FWildSubject& Body,bool Following)
+        const FVector P=LensOrientation.UnrotateVector(Animal.Center-View.Location);
+        return FieldKit::SubjectRay::Project(P.X,P.Y,P.Z,Animal.RadiusCm,Lens.Mm,
+            H>0 ? double(W)/H : 0.,Following,W>0 ? double(Gate.Width)/W : 0.,H>0 ? double(Gate.Height)/H : 0.);
+    };
+    auto Follow=[&](const FWildSubject& Animal,const FieldKit::SubjectRay& Point,[[maybe_unused]] bool Retained)
+    {
+        EyeChoice=INDEX_NONE;
+        Lens.FocusCm=Point.Depth;
+        DistantFocus=false;
+        NextFocus=SampleTime+.06;
+        if (!Explicit && Definition->bFollowSubjectMotion)
         {
-            const FVector P=LensOrientation.UnrotateVector(Body.Center-View.Location);
-            return FieldKit::SubjectRay::Project(P.X,P.Y,P.Z,Body.RadiusCm,Lens.Mm,H>0 ? double(W)/H : 0.,Following);
-        };
-        auto Follow=[&](const FWildSubject& Body,const FieldKit::SubjectRay& Point,[[maybe_unused]] bool Retained)
-        {
-            const FVector Offset=Body.Center-View.Location;
-            if (PortraitDepth(Offset.GetSafeNormal(),Offset.Size())<Offset.Size() ||
-                !FieldKit::VisibleMember(*Wild,View.Location,Body,GetOwner())) return false;
-            Lens.FocusCm=Point.Depth;
-            DistantFocus=false;
-            NextFocus=SampleTime+.06;
-            TrackWindow.Seen(SampleTime,Wild->PresentationFor(Body.World));
-            TrackedWorld=Body.World;
-            TrackedSpecies=Body.Species;
-            TrackOffset=FVector2D(Point.U,Point.V);
-            TrackedId=Body.Id;
+            Lens.FocusCm=SubjectMotion.Measure(Point.Depth,Animal.RadiusCm,Lens.FocusRange().NearCm,
+                GetWorld()->GetDeltaSeconds(),GFrameCounter,Retained && !TrackWindow.Waiting);
+            if (SubjectMotion.Active) NextFocus=SampleTime;
+        }
+        else SubjectMotion={};
 #if WITH_EDITOR
-            if (FParse::Param(FCommandLine::Get(),TEXT("FieldFlock")))
-                UE_LOG(LogTemp,Display,TEXT("FIELD_SUBJECT species=%s id=%u retained=%d cm=%.2f u=%.5f v=%.5f"),
-                    *Body.Species.ToString(),Body.Id,int(Retained),Point.Depth,Point.U,Point.V);
+        if (FParse::Param(FCommandLine::Get(),TEXT("FieldFlock")))
+            UE_LOG(LogTemp,Display,TEXT("FIELD_SUBJECT species=%s id=%u retained=%d cm=%.2f u=%.5f v=%.5f"),
+                *Animal.Species.ToString(),Animal.Id,int(Retained),Point.Depth,Point.U,Point.V);
 #endif
-            return true;
-        };
+        TrackedSpecies=Animal.Species;
+        TrackedId=Animal.Id;
+        TrackedWorld=Animal.World;
+        TrackWindow.Seen(SampleTime,Wild->PresentationFor(Animal.World));
+    };
+    if (TrackedWorld.IsValid())
+    {
         bool Missing=false;
-        const auto* Current=TrackWindow.SamePresentation(Wild->PresentationFor(SelectedWorld))
-            ? FieldKit::UniqueSubject(Animals,SelectedWorld,TrackedId,TrackedSpecies,&Missing) : nullptr;
-        bool Obstructed=Missing;
-        if (Current && TrackWindow.CanResume(SampleTime))
+        const auto* Current=Wild && TrackWindow.SamePresentation(Wild->PresentationFor(TrackedWorld))
+            ? FieldKit::UniqueSubject(Animals,TrackedWorld,TrackedId,TrackedSpecies,&Missing) : nullptr;
+        if (Missing && !Explicit && TrackWindow.Obscured(SampleTime))
+        {
+            SubjectMotion={};
+            NextFocus=TrackWindow.Retry(SampleTime);
+            return;
+        }
+        if (Current && Current->Species==TrackedSpecies && TrackWindow.CanResume(SampleTime))
         {
             const auto Point=Project(*Current,true);
-            if (Point.Depth>0.) Obstructed=!Follow(*Current,Point,true);
-        }
-        if (Obstructed && !Explicit && TrackWindow.Obscured(SampleTime))
-        {
-            Lens.FocusCm=LastFocus;
-            DistantFocus=LastDistant;
-            TrackedWorld=SelectedWorld;
-            NextFocus=TrackWindow.Retry(SampleTime);
-        }
-        if (!TrackedWorld.IsValid() && (!Blocked || !Hit.bStartPenetrating))
-        {
-            const double CentreDepth=FMath::Min(Blocked ? double(Hit.Distance) : 25001.,
-                DistantFocus ? 25001. : double(Lens.FocusCm));
-            FieldKit::SubjectRay Best;
-            FieldKit::SubjectChoice Choice;
-            for (const auto& Animal : Animals)
+            if (Point.Depth>0.)
             {
-                if (!Animal.World.IsValid() || Animal.Species.IsNone()) continue;
-                const auto Point=Project(Animal,false);
-                if (Point.Eligible(false,CentreDepth) && Choice.Consider(Animal,Point.Depth))
-                    Best=Point;
+                if (FieldKit::VisibleMember(*Wild,View.Location,*Current,GetOwner()))
+                {
+                    Follow(*Current,Point,true);
+                    if (Explicit) Action.Finish(Id);
+                    return;
+                }
+                // Brief obstruction. Keep the last clear setting, never
+                // sample depth or draw a bracket through the obstacle.
+                if (!Explicit && TrackWindow.Obscured(SampleTime))
+                {
+                    if (SubjectMotion.Active) Lens.FocusCm=SubjectMotion.Last;
+                    SubjectMotion={};
+                    NextFocus=TrackWindow.Retry(SampleTime);
+                    return;
+                }
             }
-            if (const auto* Candidate=Choice.Resolve(Animals))
-                Follow(*Candidate,Best,false);
         }
+        TrackedWorld.Invalidate();
+        SubjectMotion={};
+    }
+#endif
+    const double Surface=CentreSurface(PC,nullptr,&EyeChoice);
+    DistantFocus=!(Surface>=30. && Surface<=1000000.);
+    Lens.FocusCm=DistantFocus ? Lens.DistantCm() : Surface;
+    // Only acquire a new subject through the narrow centre gate.
+#if __has_include("../Wildlife/LivingWilds.h")
+    if (Animals.Num() && Surface>=30.)
+    {
+        FieldKit::SubjectRay Best;
+        FieldKit::SubjectChoice Choice;
+        const double CentreDepth=FMath::Min(Surface,25001.);
+        for (const FWildSubject& Animal : Animals)
+        {
+            if (!Animal.World.IsValid() || Animal.Species.IsNone()) continue;
+            const auto Point=Project(Animal,false);
+            if (Point.Eligible(false,CentreDepth) && Choice.Consider(Animal,Point.Depth))
+            {
+                Best=Point;
+            }
+        }
+        if (const auto* Candidate=Choice.Resolve(Animals); Candidate && FieldKit::VisibleMember(*Wild,View.Location,*Candidate,GetOwner()))
+            Follow(*Candidate,Best,false);
     }
 #endif
     // The live brackets and distance already distinguish lock, centre AF
@@ -522,7 +718,7 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
     if (Action.State==Phase::Viewing && Applied && (Routed(EKeys::PageUp,D.ReviewLast) || Press(EKeys::Gamepad_RightThumbstick)))
     {
         if (Reviewing) CloseReview();
-        else if (Display!=2) OpenReview();
+        else OpenReview();
         return;
     }
     if (Reviewing)
@@ -535,12 +731,10 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
         }
         if (ReviewTexture && (Routed(EKeys::I,D.LastHistogram) || Press(EKeys::Gamepad_FaceButton_Top)))
         {
-            const bool Marked=!ReviewMarked;
-            CloseReview();
-            OpenReview(Marked);
+            ToggleReviewMarks();
             return;
         }
-        if (ReviewCentre)
+        if (ReviewCentre && !ReviewMarked)
         {
             const bool In=Press(EKeys::MouseScrollUp) || Press(EKeys::Gamepad_DPad_Right);
             const bool Out=Press(EKeys::MouseScrollDown) || Press(EKeys::Gamepad_DPad_Left);
@@ -556,7 +750,7 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
         if (!ReviewTexture && FPlatformTime::Seconds()>ReviewDeadline)
         {
             CloseReview();
-            Notice(TEXT("Preview unavailable"));
+            Notice(TEXT("Preview unavailable"),true);
         }
     }
     if (!Reviewing && Action.State==Phase::Viewing && Applied && Routed(EKeys::I,D.LastHistogram))
@@ -575,7 +769,23 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
         return;
     }
     if (Reviewing || Action.State!=Phase::Viewing || !Applied) return;
-    if (Routed(EKeys::Tab,D.Display) || Press(EKeys::Gamepad_FaceButton_Top)) Display=(Display+1)%3;
+    const bool IrisHeld=PC.IsInputKeyDown(EKeys::LeftControl) || PC.IsInputKeyDown(EKeys::Gamepad_LeftShoulder);
+    const bool ExposureHeld=PC.IsInputKeyDown(EKeys::RightShift) || PC.IsInputKeyDown(EKeys::Gamepad_RightShoulder);
+    if (Routed(EKeys::Tab,D.Display) || Press(EKeys::Gamepad_FaceButton_Top))
+    {
+        if (IrisHeld && !ExposureHeld && SupportsPrintGate<AHorizonController,FIntRect>)
+        {
+            PrintFormat=NextShape(PrintFormat);
+            NextFocus=0.;
+            Notice(FieldFormatName(PrintFormat));
+        }
+        else if (ExposureHeld && HasLightDials())
+        {
+            ManualExposure=!ManualExposure;
+            Notice(ManualExposure ? TEXT("Manual exposure   /   Light only") : TEXT("Auto exposure"));
+        }
+        else Display=(Display+1)%3;
+    }
     if (Press(EKeys::Insert)) Grid=!Grid;
     if (Routed(EKeys::M,D.ToggleSound) || Press(EKeys::Gamepad_DPad_Down))
     {
@@ -583,7 +793,7 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
         if (bSilentShutter) Notice(TEXT("Silent shutter"));
         else Notice(Click ? TEXT("Shutter sound on") : TEXT("Shutter sound unavailable"));
     }
-    if (Routed(EKeys::Home,D.Reset)) { Lens=Optics{}; TrackedWorld.Invalidate(); FocusHold=RingKey=FKey(); ManualFocus=DistantFocus=false; NextFocus=NextHint=0.; }
+    if (Routed(EKeys::Home,D.Reset)) { PrintFormat=PrintShape::Full; Lens=Optics{}; ManualExposure=false; LightDials={}; TrackedWorld.Invalidate(); FocusHold=RingKey=FKey(); EyeChoice=INDEX_NONE; ManualFocus=DistantFocus=false; NextFocus=NextHint=0.; }
     if (Routed(EKeys::End,D.WhiteBalance)) Lens.Kelvin=Lens.Kelvin==0 ? 3200 : Lens.Kelvin==3200 ? 5600 : Lens.Kelvin==5600 ? 7000 : 0;
     const int Step=int(Press(EKeys::MouseScrollUp)||Press(EKeys::Gamepad_DPad_Right))-
                    int(Press(EKeys::MouseScrollDown)||Press(EKeys::Gamepad_DPad_Left));
@@ -591,22 +801,32 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
     if (Step)
     {
         NextHint=0.;
-        if (PC.IsInputKeyDown(EKeys::LeftControl) || PC.IsInputKeyDown(EKeys::Gamepad_LeftShoulder))
+        if (ManualExposure && ExposureHeld && (IrisHeld || PC.IsInputKeyDown(EKeys::Gamepad_RightShoulder)))
+            LightDials.Turn(Step,IrisHeld);
+        else if (IrisHeld)
             Lens.FStop=FMath::Clamp(Lens.FStop*FMath::Pow(2.,Step/6.),1.8,16.);
-        else if (PC.IsInputKeyDown(EKeys::RightShift) || PC.IsInputKeyDown(EKeys::Gamepad_RightShoulder))
+        else if (ExposureHeld)
             Lens.Bias=FMath::Clamp(Lens.Bias+Step/3.,-5.,5.);
         else Lens.Mm=FMath::Clamp(Lens.Mm+Step*5.,24.,200.);
     }
     const bool FocusPress=D.bAllowAutofocus && Routed(EKeys::F,D.Focus);
     const bool PadFocus=D.bAllowAutofocus && Press(EKeys::Gamepad_FaceButton_Left);
     const bool Snap=Routed(EKeys::LeftMouseButton,D.Shutter) || Press(EKeys::Gamepad_RightTrigger);
-    const int Manual=int(Routed(EKeys::X,D.Farther))-int(Routed(EKeys::Z,D.Nearer));
+    int Manual=int(Routed(EKeys::X,D.Farther))-int(Routed(EKeys::Z,D.Nearer));
+    if (Manual && ManualExposure && ExposureHeld && !IrisHeld)
+    {
+        // X selects a faster shutter. Keep the existing Shift + wheel EV.
+        LightDials.Turn(-Manual,false);
+        RingKey=FKey();
+        Manual=0;
+    }
     if (Manual)
     {
 #if WITH_EDITOR
         if (!ManualFocus && FParse::Param(FCommandLine::Get(),TEXT("FieldEvidence")))
             UE_LOG(LogTemp,Display,TEXT("FIELD_MANUAL startCm=%.6f"),Lens.FocusCm);
 #endif
+        if (!ManualFocus) AssistMeter.Invalidate();
         ManualFocus=true;
         TrackedWorld.Invalidate();
         DistantFocus=false;
@@ -614,8 +834,8 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
         RingKey=Manual>0 ? (CoreBindings ? EKeys::X : D.Farther) : (CoreBindings ? EKeys::Z : D.Nearer);
         RingDirection=Manual;
         RingStart=RingSample=FPlatformTime::Seconds()+.28;
-        const double StepRatio=PC.IsInputKeyDown(EKeys::LeftControl) ? 1.025 : 1.4;
-        Lens.FocusCm=FMath::Clamp(Lens.FocusCm*(Manual>0 ? StepRatio : 1./StepRatio),30.,1000000.);
+        if (PC.IsInputKeyDown(EKeys::LeftControl)) Lens.FineFocus(RingDirection);
+        else Lens.FocusCm=FMath::Clamp(Lens.FocusCm*(Manual>0 ? Optics::RingRatio : 1./Optics::RingRatio),30.,1000000.);
     }
     else if (FocusPress || PadFocus)
     {
@@ -628,9 +848,10 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
         const double Now=FPlatformTime::Seconds();
         if (Now>RingStart)
         {
-            const double Speed=PC.IsInputKeyDown(EKeys::LeftControl) ? .32 : 2.4;
-            const double Travel=Speed*FMath::Clamp(Now-RingSample,0.,.05);
-            Lens.FocusCm=FMath::Clamp(Lens.FocusCm*FMath::Pow(2.,RingDirection*Travel),30.,1000000.);
+            const double Seconds=RingDirection*FMath::Clamp(Now-RingSample,0.,.05);
+            if (PC.IsInputKeyDown(EKeys::LeftControl))
+                Lens.FineFocus(.32*Seconds/std::log2(Optics::FineRatio));
+            else Lens.FocusCm=FMath::Clamp(Lens.FocusCm*FMath::Pow(2.,2.4*Seconds),30.,1000000.);
             RingSample=Now;
         }
     }
@@ -640,8 +861,9 @@ void UFieldCamera::UpdateInput(AHorizonController& PC)
     if (Snap) Shutter(PC);
 }
 
-void UFieldCamera::Notice(const FString& Text)
+void UFieldCamera::Notice(const FString& Text,bool IsError)
 {
+    MessageIsError=IsError;
     Message=Text;
     MessageUntil=FPlatformTime::Seconds()+1.4;
     UE_LOG(LogTemp,Display,TEXT("FIELD_CAMERA %s"),*Text);
@@ -655,12 +877,30 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
     if (!Looking() && !Held && !EquipHint && MessageUntil<=Now) return;
     auto* PC=Driver.Get();
     auto* Overlay=Cast<AWaymarkHUD>(HUD);
+    // Minimal mode hides the live instruments. An explicit review and a
+    // failed shutter still need a visible response. Never change Display here.
+    const bool Minimal=Looking() && Display==2;
+    const bool ShowReview=ReviewWanted && !PendingId && LatestPrint.IsSet();
+    const bool Quiet=Minimal && !ShowReview && !(MessageIsError && MessageUntil>Now);
     const bool DebugShot=FParse::Param(FCommandLine::Get(),TEXT("FieldEvidence")) && !PendingId;
     if (!PC || !Canvas || !Overlay || PC->GetHUD()!=HUD || !PC->GetLocalPlayer() ||
         PC->GetGameInstance()->GetLocalPlayers().Num()!=1 || (Overlay->CleanView && Suppressed.Get()!=Overlay) || Overlay->GuideOpen ||
-        Overlay->CaptureFrame==GFrameCounter || (Looking() && Display==2) ||
+        Overlay->CaptureFrame==GFrameCounter || (Quiet && PrintFormat==FieldKit::PrintShape::Full) ||
         (!DebugShot && FScreenshotRequest::IsScreenshotRequested()) || PC->bShowMouseCursor || !GEngine) return;
     const float W=Canvas->SizeX,H=Canvas->SizeY;
+    const auto Gate=FieldKit::PrintGate::Fit(PrintFormat,Canvas->SizeX,Canvas->SizeY);
+    if (Looking() && !ReviewWanted && PrintFormat!=FieldKit::PrintShape::Full && Gate.Valid())
+    {
+        // Keep the exact image boundary visible even with the guides hidden.
+        // The shutter and O both suppress this entire draw.
+        const FLinearColor Mat(.002f,.004f,.004f,.89f);
+        const float Right=float(Gate.Left+Gate.Width),Bottom=float(Gate.Top+Gate.Height);
+        if (Gate.Left) HUD->DrawRect(Mat,0,0,Gate.Left,H);
+        if (Right<W) HUD->DrawRect(Mat,Right,0,W-Right,H);
+        if (Gate.Top) HUD->DrawRect(Mat,Gate.Left,0,Gate.Width,Gate.Top);
+        if (Bottom<H) HUD->DrawRect(Mat,Gate.Left,Bottom,Gate.Width,H-Bottom);
+    }
+    if (Quiet) return;
     const auto* Pref=PC->GetLocalPlayer()->GetSubsystem<UWayfinderPreferences>();
     const float Scale=FMath::Min(W/580.f,FMath::Clamp(H/800.f,.85f,2.f)*(Pref ? Pref->Options.Scale*.01f : 1.f));
     auto Text=[&](const FString& Value,float X,float Y)
@@ -701,16 +941,16 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
             : FString::Printf(TEXT("[ %s ]  Equip field camera"),*Equip);
         Row(Prompt,Margin,true);
     }
-    if (Looking() && Display!=2)
+    if (Looking() && (!Minimal || ShowReview))
     {
         const FLinearColor Ink(1.f,.86f,.59f,.91f);
         const float X=W*.5f,Y=H*.5f,Pad=H*.043f;
-        if (ReviewWanted && !PendingId && LatestPrint.IsSet())
+        if (ShowReview)
         {
             if (!ReviewTexture) { Text(TEXT("Opening photograph"),Pad,Pad); return; }
             const auto& Last=LatestPrint.GetValue();
             const float Fit=FMath::Min(.82f*W/Last.Pixels.X,.72f*H/Last.Pixels.Y);
-            const bool bShowCentre=InspectCentre && ReviewCentre!=nullptr;
+            const bool bShowCentre=!ReviewMarked && InspectCentre && ReviewCentre!=nullptr;
             const int32 CW=bShowCentre ? ReviewCentre->GetSizeX() : 1,CH=bShowCentre ? ReviewCentre->GetSizeY() : 1;
             // Integer bounds and nearest sampling keep each original pixel a 2 by 2 square.
             const int32 Columns=FMath::Min(CW,FMath::Max(1,FMath::FloorToInt(W*.41f)));
@@ -720,18 +960,35 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
             const bool Notes=!bShowCentre && !ReviewMarked && T+B+57*Scale<=H-Margin;
             HUD->DrawRect({.012f,.018f,.020f,.92f},L-6*Scale,T-6*Scale,A+12*Scale,B+(Notes ? 57 : 35)*Scale);
             if (bShowCentre)
-                HUD->DrawTexture(ReviewCentre,L,T,A,B,float((CW-Columns)/2)/CW,float((CH-Lines)/2)/CH,
+            {
+                // Smaller windows can display only part of the retained tile.
+                // Re-centre within it when the tile touched a photo edge.
+                int32 StartX=(CW-Columns)/2,StartY=(CH-Lines)/2;
+                if (LatestBracket.IsSet())
+                {
+                    const auto Start=[&](int32 Extent,int32 Stored,int32 Shown,double Offset)
+                    {
+                        return FieldKit::SubjectRay::DetailStart(Extent,Shown,Last.Pixels.X,Offset)-
+                            FieldKit::SubjectRay::DetailStart(Extent,Stored,Last.Pixels.X,Offset);
+                    };
+                    StartX=Start(Last.Pixels.X,CW,Columns,LatestBracket->X);
+                    StartY=Start(Last.Pixels.Y,CH,Lines,LatestBracket->Y);
+                }
+                HUD->DrawTexture(ReviewCentre,L,T,A,B,float(StartX)/CW,float(StartY)/CH,
                     float(Columns)/CW,float(Lines)/CH,FLinearColor::White,BLEND_Opaque);
+            }
             else
-                HUD->DrawTexture(ReviewTexture,L,T,A,B,0,0,1,1,FLinearColor::White,BLEND_Opaque);
+                HUD->DrawTexture(ReviewMarked ? ReviewEdges.Get() : ReviewTexture.Get(),L,T,A,B,0,0,1,1,FLinearColor::White,BLEND_Opaque);
             FString Caption=ReviewMarked ? FString(TEXT("Cyan   Strong edges     /     Red   Channel at max")) :
+                Last.ManualLight.IsSet() ? FString::Printf(TEXT("%.0f mm    f/%.1f    %s"),Last.Lens.Mm,
+                    Last.Lens.FStop,*FFieldPrint::LightLabel(*Last.ManualLight,Last.Lens.Bias)) :
                 FString::Printf(TEXT("%.0f mm    f/%.1f    %+.1f EV"),Last.Lens.Mm,Last.Lens.FStop,Last.Lens.Bias);
-            if (ReviewCentre)
+            if (ReviewCentre && !ReviewMarked)
                 Caption+=FString::Printf(TEXT("      [ %s ]  %s"),PadHints ?
                     (bShowCentre ? TEXT("D-pad left") : TEXT("D-pad right")) : (bShowCentre ? TEXT("Wheel down") : TEXT("Wheel up")),
-                    bShowCentre ? TEXT("Full photo") : TEXT("Centre 2x"));
+                    bShowCentre ? TEXT("Full photo") : LatestBracket.IsSet() ? TEXT("Subject 2x") : TEXT("Centre 2x"));
             Caption+=FString::Printf(TEXT("      [ %s ]  %s"),PadHints ? TEXT("Y") : *Key(EKeys::I,Definition->LastHistogram),
-                ReviewMarked ? TEXT("Photo") : TEXT("Edges"));
+                ReviewMarked ? (InspectCentre ? TEXT("Detail") : TEXT("Photo")) : TEXT("Edges"));
             Caption+=FString::Printf(TEXT("      [ %s ]  Back"),PadHints ? TEXT("B") : *Key(EKeys::PageUp,Definition->ReviewLast));
             float Width=0,Height=0;
             HUD->GetTextSize(Caption,Width,Height,GEngine->GetMediumFont(),1.f);
@@ -740,8 +997,8 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
             if (Notes)
             {
                 // These are the conditions at release, even if the climate has changed since.
-                FString Conditions=FString::Printf(TEXT("%s UTC     Focus %.2f m     Bearing %03d°"),
-                    *Last.Utc.ToString(TEXT("%Y-%m-%d  %H:%M")),Last.Lens.FocusCm*.01,
+                FString Conditions=FString::Printf(TEXT("%s UTC     Focus %s     Bearing %03d°"),
+                    *Last.Utc.ToString(TEXT("%Y-%m-%d  %H:%M")),*FFieldPrint::DistanceLabel(Last.Lens,Last.Lens.FocusCm),
                     int32(FMath::RoundToInt(FRotator::ClampAxis(Last.Rotation.Yaw)))%360);
                 if (Last.Rain && Last.Wind)
                     Conditions+=FString::Printf(TEXT("     Wind %.1f m/s     Rain intensity %.0f%%"),
@@ -785,26 +1042,28 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
         }
         if (Grid) for (int I=1;I<=2;++I)
         {
-            Stroke(W*I/3,0,W*I/3,H,.42f);
-            Stroke(0,H*I/3,W,H*I/3,.42f);
+            const float Col=Gate.Left+Gate.Width*I/3.f,Line=Gate.Top+Gate.Height*I/3.f;
+            Stroke(Col,Gate.Top,Col,Gate.Top+Gate.Height,.42f);
+            Stroke(Gate.Left,Line,Gate.Left+Gate.Width,Line,.42f);
         }
-        const bool HasTrack=Definition->bAllowAutofocus && TrackedWorld.IsValid() && !ManualFocus && !FocusHold.IsValid();
-        const bool WaitingForSubject=HasTrack && TrackWindow.Waiting;
-        const bool Following=HasTrack && !WaitingForSubject;
-        const float SubjectX=Following ? X+float(TrackOffset.X)*W : X;
-        const float SubjectY=Following ? Y+float(TrackOffset.Y)*W : Y;
+        const auto Mark=PresentedMark(*PC,Canvas->SizeX,Canvas->SizeY);
+        const bool Following=Mark.IsSet();
+        const bool Searching=!Following && TrackedWorld.IsValid() && !FocusHold.IsValid() && !ManualFocus;
+        const float SubjectX=Following ? X+float(Mark->X)*W : X;
+        const float SubjectY=Following ? Y+float(Mark->Y)*W : Y;
         for (int I : {-1,1}) for (int J : {-1,1})
         {
-            if (!WaitingForSubject)
+            const bool Locked=FocusHold.IsValid();
+            const float A=SubjectX+I*(Locked ? 9 : 12)*Scale,B=SubjectY+J*(Locked ? 7 : 9)*Scale;
+            if (!Searching)
             {
-                const bool Locked=FocusHold.IsValid();
-                const float A=SubjectX+I*(Locked ? 9 : 12)*Scale,B=SubjectY+J*(Locked ? 7 : 9)*Scale;
                 Stroke(A,B,A-I*(Locked ? 9 : 5)*Scale,B);
                 Stroke(A,B,A,B-J*(Locked ? 7 : 4)*Scale);
             }
             if (!Display)
             {
-                const float C=X+I*(X-Pad),D=Y+J*(Y-Pad);
+                const float C=Gate.Left+Gate.Width*.5f+I*(Gate.Width*.5f-Pad);
+                const float D=Gate.Top+Gate.Height*.5f+J*(Gate.Height*.5f-Pad);
                 Stroke(C,D,C-I*Pad,D); Stroke(C,D,C,D-J*Pad);
             }
         }
@@ -827,10 +1086,23 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
         const auto& D=*Definition;
         const bool Tracking=D.bAllowAutofocus && !ManualFocus;
         const TCHAR* Mode=!Tracking ? TEXT("Manual") : FocusHold.IsValid() ? TEXT("AF locked") :
-            WaitingForSubject ? TEXT("Auto  /  Focus held") :
-            Following ? TEXT("Auto  /  Subject") : DistantFocus ? TEXT("Auto  /  Distant") : TEXT("Auto  /  Centre");
-        const FString Distance=Lens.FocusCm>=10000. ? FString::Printf(TEXT("%.0f m"),Lens.FocusCm*.01)
-            : FString::Printf(TEXT("%.2f m"),Lens.FocusCm*.01);
+            Following ? TEXT("Auto  /  Subject") : Searching ? TEXT("Auto  /  Searching") : EyeChoice!=INDEX_NONE ? TEXT("Auto  /  Eye") :
+            DistantFocus ? TEXT("Auto  /  Distant") : TEXT("Auto  /  Centre");
+        const auto Range=Lens.FocusRange();
+        FString Distance=FFieldPrint::DistanceLabel(Lens,Lens.FocusCm);
+        if (ManualFocus && !PadHints)
+        {
+            using Cue=FieldKit::Optics::Correction;
+            const Cue Hint=RingAssist(*PC,Now);
+            if (Hint!=Cue::None)
+            {
+                const bool Near=Hint==Cue::Nearer || Hint==Cue::FineNearer;
+                const bool Fine=Hint==Cue::FineNearer || Hint==Cue::FineFarther;
+                const FString Button=Near ? Key(EKeys::Z,D.Nearer) : Key(EKeys::X,D.Farther);
+                Distance+=FString::Printf(TEXT("    Centre   [ %s%s ]  %s"),
+                    Fine ? TEXT("L Ctrl + ") : TEXT(""),*Button,Near ? TEXT("Nearer") : TEXT("Farther"));
+            }
+        }
         const float Base=H-Pad-40*Scale;
         if (Display==1 && !PadHints)
         {
@@ -840,19 +1112,24 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
             Row(FString::Printf(TEXT("%s[ L Ctrl + %s / %s ]  Fine focus     Hold to turn ring"),
                 *Lock,*Key(EKeys::Z,D.Nearer),*Key(EKeys::X,D.Farther)),Base-96*Scale,false);
         }
-        FString Reading=FString::Printf(TEXT("%s    %s       %.0f mm     f/%.1f     %+.1f EV     %s"),
+        FString Reading;
+        if (ManualExposure)
+        {
+            const bool Confirmed=PC->PlayerCameraManager &&
+                LightMatches(PC->PlayerCameraManager->GetCameraCacheView().PostProcessSettings);
+            const FString Light=Confirmed ? FFieldPrint::LightLabel(LightDials,Lens.Bias) : FString(TEXT("Setting exposure"));
+            Reading=FString::Printf(TEXT("%s    %s       %.0f mm     f/%.1f     M   %s     %s"),
+                Mode,*Distance,Lens.Mm,Lens.FStop,*Light,*WB);
+        }
+        else Reading=FString::Printf(TEXT("%s    %s       %.0f mm     f/%.1f     %+.1f EV     %s"),
             Mode,*Distance,Lens.Mm,Lens.FStop,Lens.Bias,*WB);
         if (Display==1)
         {
-            const auto Range=Lens.FocusRange();
-            auto Metres=[](double Cm)
-            {
-                return Cm>=10000. ? FString::Printf(TEXT("%.0f m"),Cm*.01) :
-                    FString::Printf(TEXT("%.*f m"),Cm<100. ? 3 : 2,Cm*.01);
-            };
-            const FString FarLimit=Range.FarCm>0. ? Metres(Range.FarCm) : FString(TEXT("infinity"));
-            Reading+=FString::Printf(TEXT("      Est. depth   %s to %s"),*Metres(Range.NearCm),*FarLimit);
+            const FString FarLimit=Range.FarCm>0. ? FFieldPrint::DistanceLabel(Lens,Range.FarCm) : FString(TEXT("infinity"));
+            Reading+=FString::Printf(TEXT("      Est. depth   %s to %s"),*FFieldPrint::DistanceLabel(Lens,Range.NearCm),*FarLimit);
         }
+        if (PrintFormat!=FieldKit::PrintShape::Full)
+            Reading+=FString::Printf(TEXT("     %s"),FieldFormatName(PrintFormat));
         Row(Reading,Base-(Display==0 ? 32.f : 64.f)*Scale,true);
         if (!Display)
         {
@@ -868,9 +1145,27 @@ void UFieldCamera::Draw(AHUD* HUD,UCanvas* Canvas)
         }
         else
         {
+            if constexpr (FieldKit::SupportsPrintGate<AHorizonController,FIntRect>)
+            {
+                const FString ChangeFormat=PadHints ? FString(TEXT("[ LB + Y ]  Photo format")) :
+                    FString::Printf(TEXT("[ L Ctrl + %s ]  Photo format"),*Key(EKeys::Tab,D.Display));
+                Row(ChangeFormat,Base-(HasLightDials() ? 160.f : 128.f)*Scale,false);
+            }
+            if (HasLightDials())
+            {
+                const FString Toggle=PadHints ? FString(TEXT("RB + Y")) :
+                    FString::Printf(TEXT("R Shift + %s"),*Key(EKeys::Tab,D.Display));
+                FString Change=TEXT("Manual exposure");
+                if (ManualExposure)
+                    Change=PadHints ? FString(TEXT("Auto exposure     [ LB + RB + D-pad L/R ]  ISO")) :
+                        FString::Printf(TEXT("Auto exposure     [ R Shift + %s / %s ]  Slower / Faster     [ L Ctrl + R Shift + Wheel ]  ISO"),
+                            *Key(EKeys::Z,D.Nearer),*Key(EKeys::X,D.Farther));
+                Row(FString::Printf(TEXT("[ %s ]  %s"),*Toggle,*Change),Base-128*Scale,false);
+            }
             if (PadHints)
             {
-                Row(TEXT("[ LB / RB + D-pad L/R ]  Aperture / Exposure     [ D-pad down ]  Sound"),Base-32*Scale,false);
+                Row(ManualExposure ? TEXT("[ LB / RB + D-pad L/R ]  Aperture / Shutter     [ D-pad down ]  Sound") :
+                    TEXT("[ LB / RB + D-pad L/R ]  Aperture / Exposure     [ D-pad down ]  Sound"),Base-32*Scale,false);
                 Row(TEXT("[ Right stick ]  Last photo      [ Y ]  Hide guides      [ Y again ]  Show guides"),Base,false);
             }
             else

@@ -82,7 +82,8 @@ def check_input(source, route, marker, require_focus=False, *, free_gaze=False):
         raise ValueError("Unexpected menu, field or pause transitions.")
     if verified and not source.rindex("WAYFINDER step=") < source.index(token) < source.index("WAYFINDER PASS "):
         raise ValueError("Keyboard return evidence is out of sequence.")
-    if extended and [r[1:3] for r in rows[21:25]] != [("25", "1"), ("8", "0"), ("25", "1"), ("25", "1")]:
+    # Step 21 samples the first photo before Down selects the second.
+    if extended and [r[1:3] for r in rows[21:25]] != [("25", "0"), ("8", "0"), ("25", "1"), ("25", "1")]:
         raise ValueError("Expected the second photograph before and after canceling the draft.")
     if route == "bindings" and verified and rows[3][1:3] != ("15", "5" if free_gaze else "4"):
         raise ValueError("Expected the field guide binding to retain focus.")
@@ -294,6 +295,8 @@ def audit(log, profile, route, mode="WayfinderMode", require_focus=False):
         check_book(source, route, flags)
     elif check_input(source, route, marker, require_focus, free_gaze="-freegaze" in flags) and route == "optics":
         labels.append("ReturnPhoto")
+        if "-wayfinderphototiming" in flags or "WAYFINDER photo draft beside focused editor" in source:
+            labels.append("PhotoDraft")
     check_saved(source, profile, route, mode, flags)
     sizes = set()
     seen = set()

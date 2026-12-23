@@ -104,7 +104,7 @@ Start [The Art of Discovery](30-ART-OF-DISCOVERY.md) now, with [Field Camera FC0
 
 ## Project Kestrel · 21 December 2026
 
-[The Art of Flight](95-KESTREL.md) starts with one stock back-mounted glider. [K01](99-KESTREL-01-FIRST-FLIGHT.md) compares a hop and a mountain launch, then two chosen landings from the same lip. K02–K04 deepen stall recovery, living air and physical presentation. K05–K07 add workshop refits, powered towing and longer journeys together. Keep the first descent independent of those later systems. Use the [field card](100-KESTREL-QUALIFICATION.md) for each claim.
+[The Art of Flight](95-KESTREL.md) starts with one stock back-mounted glider. [K01](99-KESTREL-01-FIRST-FLIGHT.md) compares a hop and a mountain launch, then two chosen landings from the same lip. K02–K04 deepen stall recovery, soaring in [Weatherglass · Living Air](Weatherglass/Living-Air/README.md) and physical presentation. First compare one walkable ridge with vertical flow absent, present and reversed. Extend the same field to a mast, sail and working mill. K05–K07 add workshop refits, powered towing and longer journeys together. Keep the first descent independent of those later systems. Use the [field card](100-KESTREL-QUALIFICATION.md) for each claim.
 
 ## 2026-12-19 · Project Tether
 

@@ -1,5 +1,6 @@
 #include "FieldCamera.h"
 #include "FieldAtlas.h"
+#include "FieldSubject.h"
 #include "../PhotoIndex.h"
 #include "HAL/IConsoleManager.h"
 #include "../Horizon.h"
@@ -17,6 +18,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Sound/SoundWave.h"
 #include "Misc/Paths.h"
+#include "Misc/App.h"
 #include "Misc/FileHelper.h"
 #include "UnrealClient.h"
 
@@ -31,10 +33,15 @@ struct FPreview
     int32 SizeX=0,SizeY=0;
     TArray64<uint8> RawData;
     FIntPoint CentreSize=FIntPoint::ZeroValue;
+    FVector2D Bracket=FVector2D::ZeroVector;
+    FIntPoint DetailOrigin=FIntPoint::ZeroValue;
     TArray64<uint8> Centre;
+    bool DiscoverSize=false;
+    FIntPoint OriginalSize=FIntPoint::ZeroValue;
     int32 Edge=640;
     bool IncludeCentre=true;
-    bool Marked=false;
+    bool ScanHighlights=true;
+    TArray64<uint8> Aid;
     FieldKit::ReviewMarks Marks;
 };
 
@@ -55,7 +62,13 @@ static bool Verify(const FString& Path,FIntPoint Size,FBlake3Hash& Hash,FieldKit
         FMemory::Memcmp(Data.GetData()+Data.Num()-sizeof End,End,sizeof End) ||
         Data[24]!=8 || (Data[25]!=2 && Data[25]!=6)) return false;
     auto Word=[&](int I){return (uint32(Data[I])<<24)|(uint32(Data[I+1])<<16)|(uint32(Data[I+2])<<8)|Data[I+3];};
-    if (Word(16)!=uint32(Size.X) || Word(20)!=uint32(Size.Y)) return false;
+    const uint32 Width=Word(16),Height=Word(20);
+    if (!Width || !Height || Width>8192 || Height>8192 || uint64(Width)*Height>9*1024*1024) return false;
+    // Only the unbound album picker discovers dimensions from the header.
+    // Captures and receipt-bound reads must match their expected size.
+    if (Preview && Preview->DiscoverSize && !Expected && Size==FIntPoint::ZeroValue)
+        Size=FIntPoint(int32(Width),int32(Height));
+    if (Width!=uint32(Size.X) || Height!=uint32(Size.Y)) return false;
     Hash=FBlake3::HashBuffer(Data.GetData(),Data.Num());
     if ((Expected && *Expected!=Hash) || (Cancel && Cancel->load())) return false;
     FImage Image;
@@ -74,13 +87,21 @@ static bool Verify(const FString& Path,FIntPoint Size,FBlake3Hash& Hash,FieldKit
             Check.RawData==Image.RawData;
     }
     if (!Preview && Image.Format==ERawImageFormat::BGRA8 && Image.RawData.Num()==int64(Size.X)*Size.Y*4)
+    {
         Histogram.ReadBGRA(Image.RawData.GetData(),Image.RawData.Num());
+#if WITH_EDITOR
+        if (FParse::Param(FCommandLine::Get(),TEXT("FieldFormatProof")) && FApp::IsUnattended())
+            UE_LOG(LogTemp,Display,TEXT("FIELD_GATE decoded=%s"),
+                *LexToString(FBlake3::HashBuffer(Image.RawData.GetData(),Image.RawData.Num())));
+#endif
+    }
     if (Preview)
     {
         const double Scale=FMath::Min(1.,double(Preview->Edge)/FMath::Max(Size.X,Size.Y));
         const int32 W=FMath::Max(1,FMath::RoundToInt(Scale*Size.X));
         const int32 H=FMath::Max(1,FMath::RoundToInt(Scale*Size.Y));
         if (Image.Format!=ERawImageFormat::BGRA8 || Image.RawData.Num()!=int64(Size.X)*Size.Y*4) return false;
+        Preview->OriginalSize=Size;
         Preview->SizeX=W;
         Preview->SizeY=H;
         Preview->RawData.SetNumUninitialized(int64(W)*H*4);
@@ -90,21 +111,38 @@ static bool Verify(const FString& Path,FIntPoint Size,FBlake3Hash& Hash,FieldKit
         if (Preview->RawData.Num()!=int64(W)*H*4 || (Cancel && Cancel->load())) return false;
         // Keep at most 576 KiB of original pixels. This is review only.
         // No new readback, full-size texture, second decode or file.
-        if (Preview->IncludeCentre && !Preview->Marked)
+        if (Preview->IncludeCentre)
         {
             const int32 CW=FMath::Min(Size.X,512),CH=FMath::Min(Size.Y,288);
-            const int32 Left=(Size.X-CW)/2,Top=(Size.Y-CH)/2;
+            const int32 Left=FieldKit::SubjectRay::DetailStart(Size.X,CW,Size.X,Preview->Bracket.X);
+            const int32 Top=FieldKit::SubjectRay::DetailStart(Size.Y,CH,Size.X,Preview->Bracket.Y);
+            Preview->DetailOrigin=FIntPoint(Left,Top);
             Preview->CentreSize=FIntPoint(CW,CH);
             Preview->Centre.SetNumUninitialized(int64(CW)*CH*4);
             for (int32 Y=0; Y<CH; ++Y)
                 FMemory::Memcpy(Preview->Centre.GetData()+Y*CW*4,
                     Image.RawData.GetData()+((Top+Y)*Size.X+Left)*4,CW*4);
+            // Keep the plain preview pristine. Build marks from the same
+            // decoded pixels. Album and wall previews never take this path.
+            if (Cancel && Cancel->load()) return false;
+            Preview->Aid=Preview->RawData;
+            if (!Preview->Marks.Apply(Image.RawData.GetData(),Size.X,Size.Y,
+                Preview->Aid.GetData(),W,H,Cancel,Preview->ScanHighlights)) return false;
         }
-        if (Preview->Marked && !Preview->Marks.Apply(Image.RawData.GetData(),Size.X,Size.Y,
-            Preview->RawData.GetData(),W,H,Cancel)) return false;
     }
     return true;
 }
+}
+
+TOptional<FieldAtlas::FPin> FieldAtlas::SurveyedPin(const FFieldPrint& Print,const FString& Leaf,
+    const FBlake3Hash& Hash,const FGuid& World,const FVector& IslandOriginCm,
+    TFunctionRef<bool(const FVector&)> ExploredMetres)
+{
+    if (IslandOriginCm.ContainsNaN() || IslandOriginCm.GetAbsMax()>1.e10) return {};
+    return Pin(Print,Leaf,Hash,World,[&](const FVector& LensCm)
+    {
+        return ExploredMetres((LensCm-IslandOriginCm)*.01);
+    });
 }
 
 TOptional<FieldAtlas::FPin> FieldAtlas::Pin(const FFieldPrint& Print,const FString& Leaf,const FBlake3Hash& Hash,
@@ -115,22 +153,50 @@ TOptional<FieldAtlas::FPin> FieldAtlas::Pin(const FFieldPrint& Print,const FStri
     return FPin{Print.PhotoId,Print.Position,float(FRotator::ClampAxis(Print.Rotation.Yaw)),Print.Utc};
 }
 
-TOptional<FieldAtlas::FFrame> FieldAtlas::LoadFrame(const FFieldPrint& Print,const FString& Leaf,
-    const FBlake3Hash& Hash,const std::atomic<bool>* Cancel)
+namespace FieldPrint
 {
-    if (IsInGameThread() || (Cancel && Cancel->load()) || Print.JournalCaption(Leaf,Hash).IsEmpty() ||
+static bool NumericLeaf(const FString& Leaf)
+{
+    if (Leaf.Len()<15 || Leaf.Len()>26 || !Leaf.StartsWith(TEXT("ScreenShot")) ||
+        !Leaf.EndsWith(TEXT(".png"))) return false;
+    for (int32 I=10; I<Leaf.Len()-4; ++I)
+        if (Leaf[I]<'0' || Leaf[I]>'9') return false;
+    return true;
+}
+
+static TOptional<FieldAtlas::FPreview> PreviewLeaf(const FString& Leaf,FIntPoint Size,
+    const FBlake3Hash* Expected,const std::atomic<bool>* Cancel)
+{
+    if (IsInGameThread() || (Cancel && Cancel->load()) || !NumericLeaf(Leaf) ||
         FPaths::GetCleanFilename(Leaf)!=Leaf) return {};
-    FieldPrint::FPreview Small;
-    Small.Edge=MaxEdge;
+    FPreview Small;
+    Small.DiscoverSize=!Expected;
+    Small.Edge=FieldAtlas::MaxEdge;
     Small.IncludeCentre=false;
     FBlake3Hash Checked{};
     FieldKit::PrintHistogram Unused;
     double ReadAt=0.;
     const FString Path=FPaths::ConvertRelativePathToFull(FPaths::ScreenShotDir()/Leaf);
-    if (!FieldPrint::Verify(Path,Print.Pixels,Checked,Unused,ReadAt,&Small,&Hash,Cancel) ||
+    if (IFileManager::Get().IsSymlink(*Path) ||
+        !Verify(Path,Size,Checked,Unused,ReadAt,&Small,Expected,Cancel) ||
         (Cancel && Cancel->load())) return {};
     for (int64 I=3; I<Small.RawData.Num(); I+=4) Small.RawData[I]=255;
-    return FFrame{FIntPoint(Small.SizeX,Small.SizeY),MoveTemp(Small.RawData)};
+    return FieldAtlas::FPreview{{FIntPoint(Small.SizeX,Small.SizeY),MoveTemp(Small.RawData)},Small.OriginalSize,Checked};
+}
+}
+
+TOptional<FieldAtlas::FPreview> FieldAtlas::LoadPreview(const FString& Leaf,const std::atomic<bool>* Cancel)
+{
+    return FieldPrint::PreviewLeaf(Leaf,FIntPoint::ZeroValue,nullptr,Cancel);
+}
+
+TOptional<FieldAtlas::FFrame> FieldAtlas::LoadFrame(const FFieldPrint& Print,const FString& Leaf,
+    const FBlake3Hash& Hash,const std::atomic<bool>* Cancel)
+{
+    if (IsInGameThread() || Print.JournalCaption(Leaf,Hash).IsEmpty()) return {};
+    auto Preview=FieldPrint::PreviewLeaf(Leaf,Print.Pixels,&Hash,Cancel);
+    if (!Preview) return {};
+    return MoveTemp(Preview->Frame);
 }
 
 TArray64<uint8> FFieldPrint::ImageOnlyCopy(const FString& Album) const
@@ -144,23 +210,56 @@ TArray64<uint8> FFieldPrint::ImageOnlyCopy(const FString& Album) const
     return Copy;
 }
 
+FString FFieldPrint::LightLabel(const FieldKit::ExposureDials& Dials,double Bias)
+{
+    const FString Time=Dials.Hz==1 ? FString(TEXT("1s")) : FString::Printf(TEXT("1/%ds"),Dials.Hz);
+    return FString::Printf(TEXT("%s  ISO %d  %+.1f EV"),*Time,Dials.ISO,Bias);
+}
+
+// Keep finder, review and optional journal caption consistent for close-ups.
+// Display settings only, without claiming this precision for the scene.
+FString FFieldPrint::DistanceLabel(const FieldKit::Optics& LensSetting,double Cm)
+{
+    const double NearSpan=LensSetting.FocusCm-LensSetting.FocusRange().NearCm;
+    if (NearSpan<.2) return FString::Printf(TEXT("%.3f cm"),Cm);
+    const int Digits=Cm>=10000. ? 0 : (NearSpan<2. || Cm<100.) ? 3 : 2;
+    return FString::Printf(TEXT("%.*f m"),Digits,Cm*.01);
+}
+
 // Suggested text only. Wayfinder owns editing and the decision to persist it.
 // Leave at least 60 of its 180 characters for the player's own memory.
 FString FFieldPrint::JournalCaption(const FString& Selected,const FBlake3Hash& SelectedHash) const
 {
-    if (!PhotoId.IsValid() || ImageHash.IsZero() || ImageHash!=SelectedHash ||
-        !Filename.Equals(Selected,ESearchCase::CaseSensitive) || Filename.Len()<15 || Filename.Len()>26 ||
-        !Filename.StartsWith(TEXT("ScreenShot")) || !Filename.EndsWith(TEXT(".png")) ||
-        !Lens.Valid() || !FMath::IsNearlyEqual(float(Lens.Degrees()),HorizontalFov,.05f) ||
+    const bool Framed=Shape!=FieldKit::PrintShape::Full;
+    const FIntPoint Source=Framed ? SourcePixels : Pixels;
+    const auto Gate=FieldKit::PrintGate::Fit(Shape,Source.X,Source.Y);
+    if (!Gate.Valid() || Pixels!=FIntPoint(Gate.Width,Gate.Height) ||
+        (Framed && (IntegratedSamples || IntegratedSeconds!=0.)) ||
+        !PhotoId.IsValid() || ImageHash.IsZero() || ImageHash!=SelectedHash ||
+        !Filename.Equals(Selected,ESearchCase::CaseSensitive) || !FieldPrint::NumericLeaf(Filename) ||
+        !Lens.Valid() || !FMath::IsNearlyEqual(float(Gate.Horizontal(Lens.Degrees(),Source.X)),HorizontalFov,.05f) ||
         Pixels.X<=0 || Pixels.Y<=0 || Pixels.X>8192 || Pixels.Y>8192 || int64(Pixels.X)*Pixels.Y>9*1024*1024 ||
         Position.ContainsNaN() || Rotation.ContainsNaN() || Utc.GetTicks()<=0) return {};
-    for (int32 I=10; I<Filename.Len()-4; ++I)
-        if (Filename[I]<'0' || Filename[I]>'9') return {};
+    if (ManualLight.IsSet() && (!ManualLight->Valid() ||
+        IntegratedSeconds!=0. || IntegratedSamples!=0)) return {};
+    const FString Exposure=ManualLight.IsSet() ? LightLabel(*ManualLight,Lens.Bias) : FString::Printf(TEXT("%+.1f EV"),Lens.Bias);
     const FString White=Lens.Kelvin ? FString::Printf(TEXT("   %d K"),Lens.Kelvin) : FString();
     const FString Timed=IntegratedSamples>1 && IntegratedSeconds>0. ? FString::Printf(TEXT("   %.1f s blend"),IntegratedSeconds) : FString();
-    const FString Caption=FString::Printf(TEXT("%s   ·   %.0f°   ·   bearing %03d°   ·   %.0f mm   f/%.1f   %.2f m   %+.1f EV%s%s"),
+    if (ManualLight.IsSet())
+    {
+        const FString Manual=FString::Printf(TEXT("%s · %.0f° · bearing %03d° · %.0f mm f/%.1f  %s  %s%s"),
+            *Filename,HorizontalFov,int32(FMath::RoundToInt(FRotator::ClampAxis(Rotation.Yaw))%360),
+            Lens.Mm,Lens.FStop,*DistanceLabel(Lens,Lens.FocusCm),*Exposure,*White);
+        return Manual.Len()<=120 ? Manual : FString();
+    }
+    const FString Caption=FString::Printf(TEXT("%s   ·   %.0f°   ·   bearing %03d°   ·   %.0f mm   f/%.1f   %s   %s%s%s"),
         *Filename,HorizontalFov,int32(FMath::RoundToInt(FRotator::ClampAxis(Rotation.Yaw))%360),
-        Lens.Mm,Lens.FStop,Lens.FocusCm*.01,Lens.Bias,*White,*Timed);
+        Lens.Mm,Lens.FStop,*DistanceLabel(Lens,Lens.FocusCm),*Exposure,*White,*Timed);
+    if (Sighting.IsSet() && Sighting->Valid() && World.IsValid())
+    {
+        const FString Named=Sighting->Species()+TEXT("   ")+Caption;
+        if (Named.Len()<=120) return Named;
+    }
     return Caption.Len()<=120 ? Caption : FString();
 }
 
@@ -223,7 +322,7 @@ void UFieldCamera::Shutter(AHorizonController& PC)
         !Lens.Valid() || PendingId || Verifying || FScreenshotRequest::IsScreenshotRequested() ||
         GIsHighResScreenshot || FPlatformTime::Seconds()-LastRequest<.45)
     {
-        Notice(TEXT("Shutter busy"));
+        Notice(TEXT("Shutter busy"),true);
         return;
     }
     const auto Size=Viewport->Viewport->GetRenderTargetTextureSizeXY();
@@ -231,7 +330,7 @@ void UFieldCamera::Shutter(AHorizonController& PC)
     if (Size.X<=0 || Size.Y<=0 || Size.X>8192 || Size.Y>8192 || int64(Size.X)*Size.Y>9*1024*1024 ||
         Viewport->Viewport->GetSceneHDREnabled())
     {
-        Notice(TEXT("Use a standard SDR viewport"));
+        Notice(TEXT("Use a standard SDR viewport"),true);
         return;
     }
     const FString Folder=FPaths::ConvertRelativePathToFull(FPaths::ScreenShotDir());
@@ -243,7 +342,7 @@ void UFieldCamera::Shutter(AHorizonController& PC)
 #endif
     if (!Accessible || Free<(30ull<<30)+(128ull<<20))
     {
-        Notice(TEXT("Storage unavailable"));
+        Notice(TEXT("Storage unavailable"),true);
         return;
     }
     PendingId=Action.Start(FieldKit::Phase::Capturing);
@@ -285,6 +384,32 @@ void UFieldCamera::Rendered(FViewport* Viewport)
             Draft.Lens.Mm,Draft.HorizontalFov,Draft.Lens.FocusCm,Draft.Lens.FStop,Draft.Lens.Bias,Draft.Lens.Kelvin);
 #endif
 #if WITH_EDITOR
+    if (FParse::Param(FCommandLine::Get(),TEXT("FieldFormatProof")) && FApp::IsUnattended() &&
+        GetWorld()->WorldType==EWorldType::PIE && GetNetMode()==NM_Standalone &&
+        FParse::Param(FCommandLine::Get(),TEXT("WaymarkTest")) && int64(OutputSize.X)*OutputSize.Y<=1920*1080)
+    {
+        // One extra read only for this pixel proof. Hash opaque BGRA from
+        // the full view before Unreal reads the requested rectangle.
+        TArray<FColor> Full;
+        const auto Gate=FieldKit::PrintGate::Fit(Draft.Shape,OutputSize.X,OutputSize.Y);
+        if (Gate.Valid() && GetViewportScreenShot(Viewport,Full) && Full.Num()==OutputSize.X*OutputSize.Y)
+        {
+            FBlake3 Reference;
+            for (int32 Y=0;Y<Gate.Height;++Y)
+            {
+                auto* Line=Full.GetData()+(Gate.Top+Y)*OutputSize.X+Gate.Left;
+                for (int32 X=0;X<Gate.Width;++X) Line[X].A=255;
+                Reference.Update(Line,Gate.Width*sizeof(FColor));
+            }
+            UE_LOG(LogTemp,Display,TEXT("FIELD_GATE reference=%s"),*LexToString(Reference.Finalize()));
+        }
+    }
+    if (Draft.ManualLight.IsSet() && FParse::Param(FCommandLine::Get(),TEXT("FieldEvidence")))
+    {
+        const auto& Post=PC->PlayerCameraManager->GetCameraCacheView().PostProcessSettings;
+        UE_LOG(LogTemp,Display,TEXT("FIELD_MANUAL_LIGHT iris=%.5f hz=%.0f iso=%.0f bias=%.2f"),
+            Post.DepthOfFieldFstop,Post.CameraShutterSpeed,Post.CameraISO,Post.AutoExposureBias);
+    }
     if (FParse::Param(FCommandLine::Get(),TEXT("FieldCalibration")))
     {
         const auto& Post=PC->PlayerCameraManager->GetCameraCacheView().PostProcessSettings;
@@ -294,12 +419,20 @@ void UFieldCamera::Rendered(FViewport* Viewport)
             Post.DepthOfFieldFstop,Post.CameraShutterSpeed,Post.CameraISO,Post.AutoExposureBias);
     }
 #endif
-    PC->RequestPhotograph(true);
+    if (Draft.Shape==FieldKit::PrintShape::Full) PC->RequestPhotograph(true);
+    else
+    {
+        const auto Gate=FieldKit::PrintGate::Fit(Draft.Shape,OutputSize.X,OutputSize.Y);
+        if (!Gate.Valid()) return;
+        const FIntRect Region(Gate.Left,Gate.Top,Gate.Left+Gate.Width,Gate.Top+Gate.Height);
+        FieldKit::RequestGate(*PC,Region);
+        OutputSize=Draft.Pixels;
+    }
     if (!FScreenshotRequest::IsScreenshotRequested())
     {
         Action.Finish(PendingId);
         PendingId=0;
-        Notice(TEXT("Shutter unavailable"));
+        Notice(TEXT("Shutter unavailable"),true);
         return;
     }
     PendingPath=FScreenshotRequest::GetFilename();
@@ -341,9 +474,10 @@ void UFieldCamera::CheckPrint()
         UGameViewportClient::OnViewportRendered().Remove(RenderHandle);
         RenderHandle.Reset();
 #if WITH_EDITOR
+        if (StudyCancel) StudyCancel->store(true);
         FinishingStudy=false;
 #endif
-        if (Action.Finish(PendingId)) Notice(TEXT("Photograph unverified"));
+        if (Action.Finish(PendingId)) Notice(TEXT("Photograph unverified"),true);
         PendingId=0;
         PendingPath.Reset();
         return;
@@ -358,7 +492,11 @@ void UFieldCamera::VerifyPrint(TArray<FColor>&& Integrated,bool FromViewport)
     const uint32 Ticket=PendingId;
     const TWeakObjectPtr<UFieldCamera> Self(this);
     const double Queued=FPlatformTime::Seconds();
-    Async(EAsyncExecution::ThreadPool,[Self,Ticket,Queued,Path=PendingPath,Size=OutputSize,Pixels=MoveTemp(Integrated),FromViewport]() mutable {
+    Async(EAsyncExecution::ThreadPool,[Self,Ticket,Queued,Path=PendingPath,Size=OutputSize,Pixels=MoveTemp(Integrated),
+#if WITH_EDITOR
+        Develop=MoveTemp(DevelopStudy),AbortToken=StudyCancel,
+#endif
+        FromViewport]() mutable {
         const double Worker=FPlatformTime::Seconds();
         double ReadAt=0.;
         FBlake3Hash Hash{};
@@ -366,7 +504,17 @@ void UFieldCamera::VerifyPrint(TArray<FColor>&& Integrated,bool FromViewport)
         bool Ok=true;
         FString Temporary;
         TOptional<FBlake3Hash> Expected;
-        if (Pixels.Num())
+#if WITH_EDITOR
+        const auto* Abort=AbortToken.Get();
+        if (Develop)
+        {
+            Ok=!FromViewport && Pixels.Num()>0 && !IsInGameThread() && Abort && Develop(Pixels,*Abort);
+            UE_LOG(LogTemp,Display,TEXT("FIELD_DEVELOP worker=%d ok=%d"),int(!IsInGameThread()),int(Ok));
+        }
+#else
+        const std::atomic<bool>* Abort=nullptr;
+#endif
+        if (Ok && Pixels.Num() && (!Abort || !Abort->load()))
         {
             const double Begin=FPlatformTime::Seconds();
             TArray64<uint8> Bytes;
@@ -375,7 +523,7 @@ void UFieldCamera::VerifyPrint(TArray<FColor>&& Integrated,bool FromViewport)
                 Bytes.Num()>0 && Bytes.Num()<32*1024*1024;
             Pixels.Empty();
             const double Encoded=FPlatformTime::Seconds();
-            if (Ok)
+            if (Ok && (!Abort || !Abort->load()))
             {
                 Expected=FBlake3::HashBuffer(Bytes.GetData(),Bytes.Num());
                 const FString Temp=Path+TEXT(".")+FGuid::NewGuid().ToString()+TEXT(".tmp");
@@ -391,7 +539,8 @@ void UFieldCamera::VerifyPrint(TArray<FColor>&& Integrated,bool FromViewport)
             UE_LOG(LogTemp,Display,TEXT("FIELD_TIME encodedMs=%.2f writeMs=%.2f bytes=%lld"),
                 1000.*(Encoded-Begin),1000.*(FPlatformTime::Seconds()-Encoded),Bytes.Num());
         }
-        Ok=Ok && FieldPrint::Verify(Temporary.IsEmpty() ? Path : Temporary,Size,Hash,Histogram,ReadAt);
+        Ok=Ok && (!Abort || !Abort->load()) && FieldPrint::Verify(Temporary.IsEmpty() ? Path : Temporary,
+            Size,Hash,Histogram,ReadAt,nullptr,nullptr,Abort);
         if (Expected.IsSet()) Ok=Ok && Hash==Expected.GetValue();
         const double Checked=FPlatformTime::Seconds();
         AsyncTask(ENamedThreads::GameThread,[Self,Ticket,Ok,Hash,Histogram,Temporary,Path,Queued,Worker,ReadAt,Checked,FromViewport]() mutable {
@@ -450,7 +599,11 @@ void UFieldCamera::VerifyPrint(TArray<FColor>&& Integrated,bool FromViewport)
                     Files.Move(*Path,*Temporary,false,false,false,true);
                 if (!Ok) Files.Delete(*Temporary,false,false,true);
             }
-            if (Kit) Kit->FinishingStudy=false;
+            if (Kit)
+            {
+                Kit->StudyCancel.Reset();
+                Kit->FinishingStudy=false;
+            }
 #endif
             if (!Kit) return;
             Kit->Verifying=false;
@@ -469,6 +622,7 @@ void UFieldCamera::VerifyPrint(TArray<FColor>&& Integrated,bool FromViewport)
                 if (!Print.JournalCaption(Print.Filename,Hash).IsEmpty())
                 {
                     Kit->LatestPrint=Print;
+                    Kit->LatestBracket=Kit->DraftBracket;
                     if (Kit->RecentPrints.Num()>=16) Kit->RecentPrints.RemoveAt(0,1,EAllowShrinking::No);
                     Kit->RecentPrints.Add(Print);
                     Kit->OnFieldPrint.Broadcast(Print);
@@ -508,7 +662,7 @@ void UFieldCamera::VerifyPrint(TArray<FColor>&& Integrated,bool FromViewport)
 #endif
                 }
             }
-            if (StillViewing) Kit->Notice(Ok ? TEXT("Photograph saved") : TEXT("Photograph unverified"));
+            if (StillViewing) Kit->Notice(Ok ? TEXT("Photograph saved") : TEXT("Photograph unverified"),!Ok);
             const double Completed=FPlatformTime::Seconds();
             if (Kit->RequestedAt>0.)
             {
@@ -588,20 +742,62 @@ void UFieldCamera::RecordView(AHorizonController& PC)
 {
     const auto& View=PC.PlayerCameraManager->GetCameraCacheView();
     Draft={};
+    DraftBracket.Reset();
     if (!Lens.Valid() || !FMath::IsNearlyEqual(float(Lens.Degrees()),View.FOV,.05f) ||
         View.Location.ContainsNaN() || View.Rotation.ContainsNaN()) return;
+    DraftBracket=PresentedMark(PC,OutputSize.X,OutputSize.Y);
+#if WITH_EDITOR
+    if (FParse::Param(FCommandLine::Get(),TEXT("FieldBloom")) && GetWorld()->WorldType==EWorldType::PIE &&
+        FParse::Param(FCommandLine::Get(),TEXT("unattended")))
+    {
+        double HeadDepth=0.;
+        CentreSurface(PC,&HeadDepth);
+        UE_LOG(LogTemp,Display,TEXT("FIELD_STEM_SHUTTER cm=%.4f manual=%d"),HeadDepth,int(ManualFocus));
+    }
+    if (DraftBracket.IsSet() && FParse::Param(FCommandLine::Get(),TEXT("FieldFlock")))
+        UE_LOG(LogTemp,Display,TEXT("FIELD_PRESENTED id=%u u=%.7f v=%.7f"),TrackedId,DraftBracket->X,DraftBracket->Y);
+#endif
+    if (ManualExposure && !LightMatches(View.PostProcessSettings)) return;
+#if WITH_EDITOR
+    // A switch back to automatic must take effect in the blended viewport
+    // before an ordinary record can be issued in the physical-light trial.
+    if (!ManualExposure && HasLightDials() && (ConfirmedLightFrame!=GFrameCounter ||
+        (View.PostProcessSettings.bOverride_AutoExposureMethod &&
+         View.PostProcessSettings.AutoExposureMethod==AEM_Manual))) return;
+#endif
+#if WITH_EDITOR
+    TracePortraitEye(PC);
+#endif
     Draft.PhotoId=FGuid::NewGuid();
     Draft.DetailAtShutter=Detail;
     Draft.Utc=FDateTime::UtcNow();
     Draft.Position=View.Location;
     Draft.Rotation=View.Rotation;
     Draft.Lens=Lens;
+    if (ManualExposure) Draft.ManualLight=LightDials;
     Draft.HorizontalFov=View.FOV;
     Draft.Pixels=OutputSize;
+    if (PrintFormat!=FieldKit::PrintShape::Full)
+    {
+        const auto Gate=FieldKit::PrintGate::Fit(PrintFormat,OutputSize.X,OutputSize.Y);
+        if (!Gate.Valid()) { Draft.PhotoId.Invalidate(); return; }
+        Draft.SourcePixels=OutputSize;
+        Draft.Pixels=FIntPoint(Gate.Width,Gate.Height);
+        Draft.Shape=PrintFormat;
+        Draft.HorizontalFov=float(Gate.Horizontal(View.FOV,OutputSize.X));
+        if (DraftBracket.IsSet())
+            DraftBracket=FVector2D(Gate.U(DraftBracket->X,OutputSize.X),Gate.V(DraftBracket->Y,OutputSize.X,OutputSize.Y));
+#if WITH_EDITOR
+        if (FParse::Param(FCommandLine::Get(),TEXT("FieldEvidence")))
+            UE_LOG(LogTemp,Display,TEXT("FIELD_FORMAT shape=%d source=%dx%d left=%d top=%d size=%dx%d"),
+                int(PrintFormat),OutputSize.X,OutputSize.Y,Gate.Left,Gate.Top,Gate.Width,Gate.Height);
+#endif
+    }
     TActorIterator<AIsland> Island(GetWorld());
     if (Island && Island->Ready)
     {
         Draft.World=Island->WorldId;
+        RecordSighting();
         const auto Weather=Island->SampleEnvironment(View.Location);
         if (Weather.bValid && FMath::IsFinite(Weather.ServerSeconds) &&
             FMath::IsFinite(Weather.Rain) && !Weather.Wind.ContainsNaN())
@@ -620,6 +816,8 @@ void UFieldCamera::CloseReview()
     ReviewCancel.Reset();
     ReviewWanted=false;
     ReviewMarked=false;
+    ReviewAid.Empty();
+    ReviewEdges=nullptr;
     ReviewTexture=nullptr;
     ReviewCentre=nullptr;
     InspectCentre=false;
@@ -634,7 +832,7 @@ void UFieldCamera::CloseReview()
 void UFieldCamera::TestReviewCancellation()
 {
     if (!Looking() || Action.State!=FieldKit::Phase::Viewing || ReviewLoading || ReviewWanted) return;
-    OpenReview(true);
+    OpenReview();
     // Cancel on the same game-thread stack. Completion cannot publish
     // before this point, even if the worker has already finished.
     if (ReviewLoading && ReviewWanted)
@@ -645,13 +843,35 @@ void UFieldCamera::TestReviewCancellation()
 }
 #endif
 
-void UFieldCamera::OpenReview(bool Marked)
+void UFieldCamera::ToggleReviewMarks()
 {
-    if (ReviewLoading || Verifying || PendingId) { Notice(TEXT("Photograph busy")); return; }
+    if (!ReviewWanted || !ReviewTexture || ReviewLoading) return;
+    if (!ReviewEdges)
+    {
+        const int32 W=ReviewTexture->GetSizeX(), H=ReviewTexture->GetSizeY();
+        if (W<=0 || H<=0 || ReviewAid.Num()!=int64(W)*H*4) return;
+        ReviewEdges=UTexture2D::CreateTransient(W,H,PF_B8G8R8A8,NAME_None,ReviewAid);
+        if (!ReviewEdges) return;
+        ReviewAid.Empty();
+        ReviewEdges->NeverStream=true;
+        ReviewEdges->SRGB=true;
+        ReviewEdges->UpdateResource();
+    }
+    ReviewMarked=!ReviewMarked;
+#if WITH_EDITOR
+    if (FParse::Param(FCommandLine::Get(),TEXT("FieldEvidence")))
+        UE_LOG(LogTemp,Display,TEXT("FIELD_AID selected=%d detail=%d id=%u"),
+            int(ReviewMarked),int(!ReviewMarked && InspectCentre),ReviewGeneration);
+#endif
+}
+
+void UFieldCamera::OpenReview()
+{
+    if (ReviewLoading || Verifying || PendingId) { Notice(TEXT("Photograph busy"),true); return; }
     if (!LatestPrint.IsSet() || LatestPrint->Filename!=FPaths::GetCleanFilename(LatestPrint->Filename) ||
         LatestPrint->JournalCaption(LatestPrint->Filename,LatestPrint->ImageHash).IsEmpty())
     {
-        Notice(TEXT("No recent field photograph"));
+        Notice(TEXT("No recent field photograph"),true);
         return;
     }
     const auto Path=FPaths::ConvertRelativePathToFull(FPaths::ScreenShotDir()/LatestPrint->Filename);
@@ -662,14 +882,18 @@ void UFieldCamera::OpenReview(bool Marked)
     ReviewLoading=ReviewWanted=true;
     ReviewDeadline=FPlatformTime::Seconds()+4.;
     MessageUntil=0.;
-    Async(EAsyncExecution::ThreadPool,[Self,Id,Path,Cancel,Marked,Size=LatestPrint->Pixels,Expected=LatestPrint->ImageHash]{
+    const FVector2D Bracket=LatestBracket.IsSet() ? LatestBracket.GetValue() : FVector2D::ZeroVector;
+    const auto& Meter=LatestPrint->Histogram;
+    const bool ScanHighlights=int64(Meter.Pixels)!=int64(LatestPrint->Pixels.X)*LatestPrint->Pixels.Y || Meter.Saturated!=0;
+    Async(EAsyncExecution::ThreadPool,[Self,Id,Path,Cancel,ScanHighlights,Bracket,Size=LatestPrint->Pixels,Expected=LatestPrint->ImageHash]{
         double ReadAt=0.;
         FBlake3Hash Hash{};
         FieldKit::PrintHistogram Stats;
         FieldPrint::FPreview Small;
-        Small.Marked=Marked;
+        Small.ScanHighlights=ScanHighlights;
+        Small.Bracket=Bracket;
         const bool Valid=FieldPrint::Verify(Path,Size,Hash,Stats,ReadAt,&Small,&Expected,&Cancel.Get());
-        AsyncTask(ENamedThreads::GameThread,[Self,Id,Expected,Valid,Small=MoveTemp(Small)]{
+        AsyncTask(ENamedThreads::GameThread,[Self,Id,Expected,Valid,Small=MoveTemp(Small)]() mutable {
             auto* Kit=Self.Get();
             if (!Kit) return;
             Kit->ReviewLoading=false;
@@ -694,7 +918,7 @@ void UFieldCamera::OpenReview(bool Marked)
             if (!Kit->ReviewTexture)
             {
                 Kit->CloseReview();
-                Kit->Notice(TEXT("Preview unavailable"));
+                Kit->Notice(TEXT("Preview unavailable"),true);
                 return;
             }
             if (!Small.Centre.IsEmpty())
@@ -709,7 +933,7 @@ void UFieldCamera::OpenReview(bool Marked)
                     CentreTexture->UpdateResource();
                 }
             }
-            Kit->ReviewMarked=Small.Marked;
+            Kit->ReviewAid=MoveTemp(Small.Aid);
             Kit->ReviewTexture->NeverStream=true;
             Kit->ReviewTexture->SRGB=true;
             Kit->ReviewTexture->UpdateResource();
@@ -717,8 +941,10 @@ void UFieldCamera::OpenReview(bool Marked)
             if (FParse::Param(FCommandLine::Get(),TEXT("FieldEvidence")))
             {
                 UE_LOG(LogTemp,Display,TEXT("FIELD_REVIEW verified=%dx%d"),Small.SizeX,Small.SizeY);
-                if (Small.Marked)
-                    UE_LOG(LogTemp,Display,TEXT("FIELD_MARKS edges=%u highlights=%u"),Small.Marks.Edges,Small.Marks.Highlights);
+                if (Kit->LatestBracket.IsSet())
+                    UE_LOG(LogTemp,Display,TEXT("FIELD_DETAIL subject x=%d y=%d"),Small.DetailOrigin.X,Small.DetailOrigin.Y);
+                UE_LOG(LogTemp,Display,TEXT("FIELD_AID prepared=%lld id=%u"),Kit->ReviewAid.Num(),Id);
+                UE_LOG(LogTemp,Display,TEXT("FIELD_MARKS edges=%u highlights=%u"),Small.Marks.Edges,Small.Marks.Highlights);
             }
 #endif
         });

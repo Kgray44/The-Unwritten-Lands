@@ -57,3 +57,9 @@ Begin with one backlit leaf cluster and one worn workshop fitting under the same
 Use the shared wetness response, existing Hydrology and material ownership. Verify shader permutations, instruction and texture pressure, streaming, first use, lighting cost and lower presets before promoting a family.
 
 [Epic · Sky Atmosphere](https://dev.epicgames.com/documentation/en-us/unreal-engine/sky-atmosphere-component-in-unreal-engine) · [Volumetric clouds](https://dev.epicgames.com/documentation/en-us/unreal-engine/volumetric-cloud-component-in-unreal-engine) · [Volumetric fog](https://dev.epicgames.com/documentation/en-us/unreal-engine/volumetric-fog-in-unreal-engine)
+
+## Visible air and physical air
+
+Read shared wind for mist, shafts through moving particles and waterfall spray. Preserve diffuse shelter and dry interiors. Volumetric quality, glare, exposure and particle density cannot author heating or lift. Repeat one crossing on low and high effects with matching flight traces.
+
+[Living Air · world responses](Weatherglass/Living-Air/Consumers.md)

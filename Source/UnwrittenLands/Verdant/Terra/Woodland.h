@@ -65,7 +65,9 @@ inline std::optional<Land> ReadLand(const Valley::World& w,double x,double y,con
         .21*Ramp(.012,.19,s->ScourM))*(1.-Ramp(.12,.68,depth));
     const double wet=gentle*Ramp(.33,.71,s->Moisture)*
         (.45*concave+.31*Ramp(32.,680.,s->AreaM2)+.24*Ramp(.02,.20,fine));
-    return Land{bench,pocket,shelter,depth,exposed,wet};
+    // Weighted sums can round past a unit endpoint under reassociation.
+    // Depth is measured in metres and must not be normalized.
+    return Land{unit(bench),unit(pocket),shelter,depth,unit(exposed),unit(wet)};
 }
 
 }

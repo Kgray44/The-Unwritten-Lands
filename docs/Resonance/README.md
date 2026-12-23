@@ -48,3 +48,9 @@ Separate music, ambience, machinery, effects, dialogue or companions and interfa
 | RS04 | Materials and gears | Record the seven hammer targets and the 240 Hz mesh, coast and fault cases. |
 | RS05 | Water and caves | Cross the surface, pass beneath a hull and follow a gallery to daylight with motion and captions enabled. |
 | RS06 | Mix qualification | Repeat with music, mono, low dynamic range and a busy workshop. Report dropouts, cue recognition and cost. |
+
+## Listen along the ridge
+
+Let the crown rustle reach the quiet forest floor. Separate spatial wind, line tension and canvas flutter from the optional variometer. Mute or replace the instrument without changing either pilot's physics. Never imply atmospheric lift from a pull-up alone.
+
+[Living Air · soaring and instruments](../Weatherglass/Living-Air/Soaring.md)

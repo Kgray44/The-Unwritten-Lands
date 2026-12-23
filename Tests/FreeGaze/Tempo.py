@@ -18,6 +18,26 @@ level = u.get_editor_subsystem(u.LevelEditorSubsystem)
 deadline = time.monotonic()+120
 done = False
 route = None
+fir=None
+if "-GazeFirCost" in flags:
+    import runpy
+    from pathlib import Path
+    assert trial and "-RenderOffscreen" in flags and "-GazeSettle" in flags
+    root=Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir()))
+    try:
+        fixture=runpy.run_path(str(root/"Tests/FreeGaze/Sightline.py"))
+        assets=runpy.run_path(str(root/"Tools/FreeGaze/FirSightline.py"))
+        original=u.load_asset(assets["environment"]+"MI_NaniteNeedles")
+        if "-GazeSightline" in flags:
+            collection,instance=assets["load"]()
+            fir=fixture["Sightline"](collection,instance,original,True)
+        else:
+            coast=gs.get_actor_of_class(editor.get_editor_world(),u.Island)
+            assert (coast.get_editor_property("spruce_override") or
+                    coast.get_editor_property("spruce").get_material(0))==original
+    except Exception:
+        u.SystemLibrary.quit_editor()
+        raise
 quality = ("sg.ShadowQuality", "sg.PostProcessQuality", "sg.EffectsQuality",
            "sg.ReflectionQuality", "sg.GlobalIlluminationQuality", "sg.TextureQuality",
            "sg.ResolutionQuality", "r.Streaming.PoolSize", "r.ScreenPercentage", "t.MaxFPS", "r.VSync")
@@ -26,6 +46,8 @@ quality = ("sg.ShadowQuality", "sg.PostProcessQuality", "sg.EffectsQuality",
 def finish(result):
     global done, deadline
     done = True
+    if fir:
+        fir.restore()
     u.log("GAZE_TEMPO "+result)
     deadline = time.monotonic()+6
     if level.is_in_play_in_editor():
@@ -37,6 +59,11 @@ class Tempo:
         self.world, self.pawn = world, pawn
         self.pc = pawn.get_controller()
         self.cam = gs.get_player_camera_manager(world, 0)
+        if fir:
+            # Check the live binding before the measured window. No
+            # per-frame Python reads or material writes during profiling.
+            fir.bind(world)
+            assert u.MaterialLibrary.get_vector_parameter_value(world,fir.collection,"GazeOrigin").a==1.
         self.start = gs.get_time_seconds(world)
         self.pos = pawn.get_actor_location()
         self.hud = self.pc.get_hud()

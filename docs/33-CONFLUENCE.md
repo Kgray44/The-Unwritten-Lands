@@ -106,3 +106,9 @@ For [Earthworks](Earthworks/Living-Ground.md), take the changed bed, cavity and 
 ## Occupants and underground water · 22 December 2026
 
 [Undertow](Undertow/README.md) requires matched bed, surface, support and air checks. [Hollow](Hollow/README.md) needs vertically distinct bodies and real outlet connectivity. [Silverfin](Silverfin/README.md) reads the resulting habitat. Seasonal forcing from [Solstice](Solstice/README.md), a dam from [Succession](Succession/README.md) and irrigation from [Harvest](Harvest/README.md) each enter once through the admitted boundary. Compare a drained cavern, downstream mill and watered plot against one signed volume history.
+
+## Air at a confluence
+
+Resolve the moving surface and its datum before the air query. Distinguish river flow, wind over water and drift of spray. Reversing wind can carry mist back over the lip without reversing discharge or creating a second rain input.
+
+[Living Air · sample contract](Weatherglass/Living-Air/Sample.md)

@@ -75,7 +75,7 @@ Agree minimal interface version/adapter, owner, units, invalid/missing semantics
 
 ### Weather, observations and commands · design extension
 
-[Weatherglass](Weatherglass/README.md) and [Instrumentation and Control](Ingenuity/Instrumentation/README.md) share a versioned boundary. Physical owners publish time-stamped local state. Ingenuity samples a mounted element, carries typed observations and requests actuator work. Journey records authorized observations. Weatherglass issues an outlook from available evidence. Core validates topology, clock, permissions, identity, save and replication. No additional world writer or separate player inventory is introduced.
+[Weatherglass](Weatherglass/README.md), its [Living Air sample](Weatherglass/Living-Air/Sample.md) and [Instrumentation and Control](Ingenuity/Instrumentation/README.md) share a versioned boundary. Physical owners publish time-stamped local state. Ingenuity samples a mounted element, carries typed observations and requests actuator work. Journey records authorized observations. Weatherglass issues an outlook from available evidence. Core validates topology, clock, permissions, identity, save and replication. No additional world writer or separate player inventory is introduced.
 
 Keep capture, arrival, forecast issue and actuation times distinct. A delayed report can fill a chart gap without reopening an old gate command. Join during a gust and restore the same physical state, sensor phase, outstanding trip and chart history within access rights. Compare [the storm walk](Weatherglass/Approaching-Storm.md) with [observatory trials](Ingenuity/Instrumentation/Observatory.md) on matching revisions.
 

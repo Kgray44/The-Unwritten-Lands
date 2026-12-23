@@ -13,6 +13,8 @@
 
 ## Follow the same storm from ridge to lake
 
+For [Living Air LA06](Weatherglass/Living-Air/Qualification.md), mark one traveling gust at the crown, gap, sheltered vane, rotor and moving sail. Compare capture time, arrival time and response lag. Open a door and interrupt the station link. On return the airflow reflects the accepted edit, the record shows a gap and the mill cannot earn the same work twice.
+
 Start in daylight on an exposed ridge. Compare a [weather station](Ingenuity/Instrumentation/Observatory.md), the sheltered path and a boat on the lake. Capture positions, sample times, reference heights, sensor lag, canopy and prevailing wind. Walk through the forest and look back. Check the sunlight edge, changing interior light, cloth, leaf movement and audio together. A sheltered sensor can read less than the mast. A paused visual effect cannot change the boat's force.
 
 Let the front pass while the lake is out of view. Revisit on foot, then repeat from the same starting checkpoint with the lake visible. Compare precipitation, inflows, outlet, withdrawals, storage change, flooded supports and downstream flow over the same interval. Confirm the forecast retains its issue time and error. Verify the [shore](93-STILLWATER-QUALIFICATION.md) and [canopy](80-FOREST-QUALIFICATION.md) again after reload.
@@ -24,6 +26,8 @@ Survey a crossing, divert a small channel, transport the spoil, lay a culvert an
 At steady operation, record accepted flow, head, torque, shaft speed, useful output and losses over one interval. Jam the saw. Expect changed load and a consistent energy balance. Copy the design in [Daedalus](Daedalus/README.md). The new drawing contains neither the original stock nor a second running mill. Leave, let time advance under the selected policy and return. Check the original saw and one stream of work exactly once.
 
 ## Walk up and fly home
+
+Run [LA01–05 and LA07–10](Weatherglass/Living-Air/Qualification.md) as a second pass. Reverse wind at the same crest, then compare a fading thermal with a pull-up. Keep an ordinary no-lift route. Rejoin during flight and confirm that a delayed weather sample neither duplicates work nor folds a valid wing.
 
 Use the [First Flight](99-KESTREL-01-FIRST-FLIGHT.md) field route. Walk from an ordinary arrival to the launch without a survey teleport. Record reproducible landmarks. Compare the same run and jump folded and deployed in a meadow and at the lip. Check heading, bank, harness, altitude, flare and dry landing in both views. Try a blocked opening. Recover movement and immediately use the field camera.
 
@@ -38,6 +42,10 @@ Open a private album, show one permitted page, then withdraw contact while turni
 ## Play beside the fire
 
 Choose assisted guitar and a manual violin. Join at a phrase boundary. Feed one instrument to a powered speaker in the next room. Close the door and cut amplifier power. Expect acoustic filtering to follow the door, amplified sound to cease and the unamplified string to continue. Check the adaptive score yields and returns once, regardless of camera cuts. Stop one performer mid-note. Keep the other's timing, release the stopped voice and preserve recording permissions. Repeat with background music muted and captions enabled. [Cadence](Cadence/Field-Tests.md) and the [audio bench](Ingenuity/Audio/Bench.md) cover individual checks.
+
+## Change one rule and return home
+
+Follow the [Compass outing](Compass/Qualification.md#a-short-first-outing). On two profiles, change Navigation alone and check assisted sailing. As guest, attempt to enable free stock and verify no change to supply. In a laboratory copy as host, defer a gravity change during flight, land, unload the rope and stop the machine. Confirm one effective rules revision across motion, load and energy records. Rejoin, restore realistic physics and restart. Compare the baseline jump, original world and personal settings. Keep actual physics trials separate from sample trajectories.
 
 ## What to record
 

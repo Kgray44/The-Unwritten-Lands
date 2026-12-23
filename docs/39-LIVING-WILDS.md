@@ -92,3 +92,9 @@ Keep the initial V10 demonstration tied to a single actual resident and its admi
 ## 22 December 2026 · Design · Repeated encounters and companionship
 
 [Menagerie](Menagerie/README.md) extends a supported individual with temperament, learned associations, per-person relationships, household roles and optional training. A returning wild visitor can stay wild. Adoption preserves one identity across habitat and household ownership. Named companions never disappear with an ambient population budget. Preserve peaceful observation and test blocked access, retreat, unattended rest, mistaken recall and regional transfer using the [behavior protocol](Menagerie/Behavior.md).
+
+## Birds over the outcrop
+
+Eligible birds may search, circle with drifting air, flap or abandon a dying core. Compare a warming outcrop with the same place at dusk. Preserve species, energy and habitat decisions. A bird is a possible clue, never a compulsory marker for a pilot.
+
+[Living Air · world responses](Weatherglass/Living-Air/Consumers.md)

@@ -66,3 +66,7 @@ Keep bounded high-rate rings, coarser time buckets and selected permanent events
 Test on withheld seeds, seasons and terrain. Separate development tuning from scoring. Compare against simple persistence and local climatology at matching lead times. For binary events report mean squared probability error, frequency by probability bin, counts, missed events and false alarms. For wind and temperature show absolute error, peak and arrival error. Compare local-only, useful upstream coverage, redundant stations and an outage. A good network should improve aggregate skill where observations are relevant. An individual forecast may still fail.
 
 Keep raw cases where a likely storm missed. An estimator that wins by seeing future state, discarding bad predictions or changing the weather to fit its output fails even if its score is excellent.
+
+## What the ridge station can tell you
+
+Use a permissioned [Living Air observation](Living-Air/Consumers.md) with the mast height, terrain exposure, chart bearing and uncertainty. A report can suggest an updraft on the windward side. Retain the distinction between likely lift and measured climb. Withhold exact thermal centers, unvisited terrain and future event seeds. Verify that moving a mast into shelter changes subsequent local observations without revising yesterday’s issued outlook.

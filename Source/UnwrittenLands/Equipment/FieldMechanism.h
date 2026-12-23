@@ -85,6 +85,33 @@ struct Mechanism
     void Interrupt() { Set(Intent::Stowed); Advance(0.,true); }
 };
 
+// Manual guidance stays quiet during a pan. Resetting the anchor
+// invalidates the previous reading without buying an extra trace.
+struct RingMeter
+{
+    enum class Step { Anchor, Hide, Measure, Hold };
+    double Last=-1.,Since=0.,Next=0.;
+    bool Ready=false;
+    void Invalidate() { Last=-1.; Ready=false; }
+    Step Update(double Now,bool Aligned)
+    {
+        if (!std::isfinite(Now)) { Invalidate(); return Step::Hide; }
+        const bool Reset=!Aligned || Last<0. || Now<Last || Now-Last>.2;
+        Last=Now;
+        if (Reset)
+        {
+            Since=Now;
+            Ready=false;
+            return Step::Anchor;
+        }
+        if (Now-Since<.15) return Step::Hide;
+        if (Now<Next) return Ready ? Step::Hold : Step::Hide;
+        Next=Now+.125;
+        Ready=true;
+        return Step::Measure;
+    }
+};
+
 struct Optics
 {
     static constexpr double SensorMm = 36.;
@@ -104,6 +131,50 @@ struct Optics
     {
         const double Ratio=FStop*.03*(10.*FocusCm-Mm)/(Mm*Mm);
         return {FocusCm/(1.+Ratio), Ratio>=1. ? 0. : FocusCm/(1.-Ratio)};
+    }
+    // Suggest a single ring step only for a measured centre subject.
+    // Prefer the ordinary step unless it would put the subject beyond
+    // the opposite depth limit. No suggestion implies no promise of detail.
+    enum class Correction { None, Nearer, Farther, FineNearer, FineFarther };
+    static constexpr double RingRatio=1.4;
+    Correction Assist(double TargetCm) const
+    {
+        if (!Valid() || !(TargetCm>=30. && TargetCm<=1000000.)) return Correction::None;
+        const auto Range=FocusRange();
+        Optics Next=*this;
+        if (TargetCm<Range.NearCm)
+        {
+            Next.FocusCm=std::max(30.,FocusCm/RingRatio);
+            const double Far=Next.FocusRange().FarCm;
+            return Far>0. && TargetCm>Far ? Correction::FineNearer : Correction::Nearer;
+        }
+        if (Range.FarCm>0. && TargetCm>Range.FarCm)
+        {
+            Next.FocusCm=std::min(1000000.,FocusCm*RingRatio);
+            return TargetCm<Next.FocusRange().NearCm ? Correction::FineFarther : Correction::Farther;
+        }
+        return Correction::None;
+    }
+    // One fine detent moves roughly half the estimated depth to the
+    // near or far limit. At distance keep the familiar 2.5% travel.
+    // Integrate both rates on one continuous scale, so reversing the
+    // ring returns to the same setting even across the change of rate.
+    static constexpr double FineRatio=1.025;
+    void FineFocus(double Steps)
+    {
+        if (!Valid() || !std::isfinite(Steps) || Steps==0.) return;
+        const double Rate=std::log(FineRatio);
+        const double Narrow=FStop*.015/Mm;
+        const double Join=Mm*(1.+Rate/Narrow);
+        const double Here=FocusCm*10.;
+        // For the near branch, d(log(1-f/s))/ds = f / (s*(s-f)).
+        // Both branches have slope 1/(Join*Rate) in detents per mm at Join.
+        const double Zero=std::log1p(-Mm/Join);
+        const double From=Here>=Join ? std::log(Here/Join)/Rate :
+            (std::log1p(-Mm/Here)-Zero)/Narrow;
+        const double To=From+Steps;
+        const double Target=To>=0. ? Join*std::exp(To*Rate) : -Mm/std::expm1(Zero+To*Narrow);
+        FocusCm=std::clamp(Target*.1,30.,1000000.);
     }
     double Degrees() const { return 114.59155902616465 * std::atan(SensorMm/(2.*Mm)); }
     bool Valid() const

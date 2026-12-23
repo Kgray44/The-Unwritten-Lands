@@ -62,3 +62,9 @@ For planing, first measure displacement resistance versus speed and trim. Introd
 - [Development of a Sailing Dinghy Simulator](https://journals.sagepub.com/doi/10.1177/003754970007400304) provides a useful precedent for evaluating human maneuvers alongside model behavior.
 
 These models serve a game. They carry no real-world stability, construction or seamanship certification.
+
+## Where true wind comes from
+
+Read a coherent batch at moving centers of pressure. Subtract each point velocity once to form apparent flow. State whether the rig uses XYZ or a supported projection. A second gust multiplier or an atmospheric shelter modifier on the sheet duplicates the local field. Keep water velocity independent.
+
+[Living Air · sample contract](Weatherglass/Living-Air/Sample.md)

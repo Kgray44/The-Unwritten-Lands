@@ -74,6 +74,7 @@ void SWayfinderMenu::Notes()
     Kicker = TEXT("PERSONAL     /     LOCAL");
     if (Page == EFieldPage::Write)
     {
+        if (NoteFrom==EFieldPage::Print && PrintImage) Kicker=TEXT("PHOTOGRAPHS     /     PRIVATE");
         Detail = NoteError.IsEmpty() ? TEXT("Up to 180 characters. Enter finishes typing. Saving adds a new entry.") : NoteError;
         Add(TEXT("Edit text"), [this]{
             FSlateApplication::Get().SetKeyboardFocus(Editor, EFocusCause::SetDirectly);
@@ -85,6 +86,8 @@ void SWayfinderMenu::Notes()
     }
     if (Page == EFieldPage::Read)
     {
+        Title = NoteHeading;
+        Kicker = NoteModified.ToString(TEXT("%Y-%m-%d   %H:%M UTC"));
         Detail = CurrentNote;
         Add(TEXT("Copy into new entry"), [this]{
             DraftNote = CurrentNote;
@@ -109,7 +112,8 @@ void SWayfinderMenu::Notes()
     if (!SectionsAvailable.Contains(Notebook)) Notebook=ENotebook::All;
     const auto* Index=Notebook==ENotebook::Wildlife ? &Sightings : Notebook==ENotebook::Weather ? &Conditions : nullptr;
     const int32 Count=Index ? Index->Num() : NoteFiles.Num();
-    if (NotesOffset>=Count) NotesOffset=0;
+    BrowseCount=Count;
+    if (NotesOffset>=Count) NotesOffset=Count ? ((Count-1)/4)*4 : 0;
     Detail = Count==0 ? TEXT("A blank page. Notes stay on this device, across journeys.")
                                : TEXT("Local notebook across journeys. Times in UTC.");
     Add(TEXT("Write a note"), [this]{
@@ -132,16 +136,21 @@ void SWayfinderMenu::Notes()
     }
     for (int32 I=NotesOffset; I<FMath::Min(Count,NotesOffset+4); ++I)
     {
-        const FString Path = Folder / NoteFiles[Index ? (*Index)[I] : I];
+        const FString& Leaf = NoteFiles[Index ? (*Index)[I] : I];
+        const FString Path = Folder / Leaf;
         FString Note;
         if (Files.FileSize(*Path) < 1 || Files.FileSize(*Path) > 1024 ||
-            !FFileHelper::LoadFileToString(Note, *Path) || Note.Len() > 180 || Note.Contains(TEXT("\n")))
+            !FFileHelper::LoadFileToString(Note, *Path) || Note.Len() > 180 || Note.Contains(TEXT("\n")) || Note.Contains(TEXT("\r")))
         {
             Add(TEXT("Unreadable note"), nullptr, TEXT("Preserved"));
             continue;
         }
         const auto Date = Files.GetTimeStamp(*Path);
-        Add(Note.Left(24) + (Note.Len()>24 ? TEXT("…") : TEXT("")), [this,Note]{
+        const FString Heading = Leaf.EndsWith(TEXT(".wildlife.txt")) ? TEXT("Natural history") :
+            Leaf.EndsWith(TEXT(".conditions.txt")) ? TEXT("Conditions") : TEXT("Personal observation");
+        Add(Note.Left(24) + (Note.Len()>24 ? TEXT("…") : TEXT("")), [this,Note,Date,Heading]{
+            NoteHeading = Heading;
+            NoteModified = Date;
             CurrentNote = Note;
             Show(EFieldPage::Read);
         }, Date.ToString(TEXT("%Y-%m-%d   %H:%M")));

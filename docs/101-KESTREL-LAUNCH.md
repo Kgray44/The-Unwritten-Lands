@@ -35,7 +35,7 @@ Measure the reveal and descent as well as the flight calculation. Return the imm
 Use the relevant note only when the named dependency becomes actionable.
 
 - **Ingenuity and Tether.** Agree on stable assembly identity, one rebuild from parts and one momentum-preserving line release. Reserve powered tow, consent and a real work comparison for [K06](97-KESTREL-ENGINEERING.md). No new rope solver.
-- **Environment and Verdant.** Expose shared horizontal wind with explicit units and time. Start vertical wind at zero. Match a crest and sheltered patch before introducing thermals. Keep visible gusts aligned with the pilot sample.
+- **Environment and Verdant.** Use [Weatherglass · Living Air](Weatherglass/Living-Air/README.md) for physical flow. Start with a horizontal baseline, compare vertical flow enabled and reversed at the crest, then try a drifting thermal. Retain unavailable-layer fallback and test the ordinary walking route. Keep visible gusts aligned with the pilot sample.
 - **Odyssey and Living Landscape.** Identify one walkable lip with genuinely different approaches, a fallback meadow and a ridge visible from both levels. Report a failed seed as well. Preserve foot travel and player edits.
 - **Embodiment, Free Gaze and Wayfinder.** Verify back fit, hands, suspended weight, unobstructed view under the wing, independent look and input restoration. Use field sketches at the bench and sparse accessible feedback aloft.
 - **Optimization, Fidelity and Radiance.** Replay the same crest reveal, sudden bank and dive. Check canopy continuity, thin-line ghosting, wing shadow, changing exposure and the earliest point of required collision. Return measured impact and the worst interval.

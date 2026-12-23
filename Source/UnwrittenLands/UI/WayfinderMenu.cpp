@@ -1,4 +1,5 @@
 #include "WayfinderMenu.h"
+#include "WayfinderLens.h"
 #include "Framework/Application/SlateApplication.h"
 #include "../Homestead/Homestead.h"
 #include "../Driftwood/Dugout.h"
@@ -41,6 +42,28 @@ FReply SWayfinderMenu::OnPreviewKeyDown(const FGeometry&, const FKeyEvent& Event
 {
     if (LiveFitting || ChartOpen) return FReply::Unhandled();
     const FKey Key = Event.GetKey();
+    if ((Page==EFieldPage::Notes || Page==EFieldPage::Album) && BrowseCount>0)
+    {
+        const bool AlbumPage=Page==EFieldPage::Album;
+        const int32 Size=AlbumPage ? 5 : 4;
+        const int32 Last=((BrowseCount-1)/Size)*Size;
+        int32& BrowseOffset=AlbumPage ? PrintOffset : NotesOffset;
+        int32 Target=BrowseOffset;
+        if (Key==EKeys::PageDown || Key==EKeys::Gamepad_RightShoulder) Target=FMath::Min(Last,BrowseOffset+Size);
+        else if (Key==EKeys::PageUp || Key==EKeys::Gamepad_LeftShoulder) Target=FMath::Max(0,BrowseOffset-Size);
+        else if (Key==EKeys::Home) Target=0;
+        else if (Key==EKeys::End) Target=Last;
+        else Target=INDEX_NONE;
+        if (Target!=INDEX_NONE)
+        {
+            if (BrowseOffset!=Target)
+            {
+                BrowseOffset=Target;
+                Show(Page,AlbumPage ? 0 : 1+int32(!Sightings.IsEmpty() || !Conditions.IsEmpty()));
+            }
+            return FReply::Handled();
+        }
+    }
     const bool Left = Key == EKeys::Left || Key == EKeys::Gamepad_DPad_Left;
     const bool Right = Key == EKeys::Right || Key == EKeys::Gamepad_DPad_Right;
     if ((Left || Right) && Rows.IsValidIndex(Focus) && FieldBreak!=INDEX_NONE)
@@ -153,7 +176,11 @@ void SWayfinderMenu::Show(EFieldPage Next, int32 Preferred)
     if (Next == EFieldPage::KeepDisplay) ReturnRow = Focus;
     if (Next == EFieldPage::Controls && !BindingGroup.IsEmpty() && !Capturing.IsValid())
         Preferred = BindingRow;
-    if (Next != EFieldPage::Print) { PrintImage.Reset(); OpeningPrint=false; }
+    if (Next != EFieldPage::Print)
+    {
+        if (Next!=EFieldPage::Write || NoteFrom!=EFieldPage::Print) PrintImage.Reset();
+        OpeningPrint=false;
+    }
     if (Next==EFieldPage::Journal && (Page==EFieldPage::Print || Page==EFieldPage::Album ||
         (Page==EFieldPage::Write && NoteFrom==EFieldPage::Print)))
     {
@@ -169,6 +196,7 @@ void SWayfinderMenu::Show(EFieldPage Next, int32 Preferred)
         Draft=Session->Preferences->Options;
         SaveError.Reset();
     }
+    const bool PreviousAlbumReturn=Next==EFieldPage::Album && Page==EFieldPage::Print;
     const bool ReturnToSighting=Next==EFieldPage::Actions && Page==EFieldPage::Write && NoteFrom==Next;
     const auto PreviousSubject=ObservedSubject;
     const FGuid PreviousWorld=ObservedWorld;
@@ -176,11 +204,14 @@ void SWayfinderMenu::Show(EFieldPage Next, int32 Preferred)
     if (Next==EFieldPage::Actions) ObservedSubject.Reset();
     if (Next!=EFieldPage::Confirm) Discarding=false;
     Page = Next;
+    BrowseCount=0;
     Rows.Reset();
     MeterWidgets.Reset();
     Detail.Reset();
     Kicker = TEXT("WINDWARD     /     ") + Session->SessionLabel();
     BuildPage();
+    if (Page==EFieldPage::Album && BrowseCount>0 && Preferred==AlbumRow && PreviousAlbumReturn)
+        Preferred=FMath::Min(Preferred,BrowseCount-PrintOffset-1);
     HasRowHints=Rows.ContainsByPredicate([](const FFieldRow& Row){ return !Row.Hint.IsEmpty() || !!Row.Check; });
     if (ReturnToSighting)
     {
@@ -323,6 +354,8 @@ void SWayfinderMenu::BuildPage()
         if (Ready && Session->Lens.IsValid())
         {
             Add(TEXT("Through the Lens"), [this]{
+                if (!Session->Lens.IsValid()) return;
+                Session->Lens->ResetOptics();
                 Session->HUD->Viewfinder(true);
                 Feedback.Reset();
                 Show(EFieldPage::Lens);
@@ -728,8 +761,7 @@ void SWayfinderMenu::Back()
     else if (Page == EFieldPage::Write)
     {
         FocusMenu();
-        // The print texture was released when its page closed. Reopen only
-        // the selected print, with the existing missing-file fallback.
+        // Always revalidate the file and its owner after leaving the draft.
         if (NoteFrom == EFieldPage::Print) { LoadPrint(DraftRow); return; }
         if (NoteFrom == EFieldPage::Lens) Session->HUD->Viewfinder(true);
         Show(NoteFrom, DraftRow);

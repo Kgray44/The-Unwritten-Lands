@@ -20,7 +20,76 @@ def tiles(file, area):
                      for l,r in zip(cols,cols[1:])])
 
 
+def switches(segment,detail):
+    # A single open review must keep one snapshot across both toggles.
+    size=re.match(r"(\d+)x(\d+)",segment)
+    assert size and segment.count("FIELD_AID prepared=")==1
+    w,h=map(int,size.groups())
+    assert 0<w<=640 and 0<h<=640
+    total,token=re.search(r"FIELD_AID prepared=(\d+) id=(\d+)",segment).groups()
+    assert int(total)==w*h*4
+    states=re.findall(r"FIELD_AID selected=(\d) detail=(\d) id=(\d+)",segment)
+    assert states==[("1","0",token),("0",str(int(detail)),token)]
+    assert "FIELD_REVIEW verified=" not in segment and "FIELD_REVIEW closed" not in segment
+    return segment.split("FIELD_AID selected=")
+
+
+def verify_minimal(text,folder):
+    assert not re.search("FIELD_WALK (FAIL|DEFER)|Fatal error|Ensure condition failed|LogPython: Error|Unhandled Exception",text)
+    assert text.count("FIELD_WALK PASS")==1 and "FIELD_RESTORED minimal" in text and "FIELD_WALK distance=" in text
+    assert text.count("GENESIS_PHOTO position=")==text.count("FIELD_PRINT ok=1")==1
+    assert text.count("FIELD_INPUT +Tab ")==text.count("FIELD_REVIEW verified=")==2
+    expected=["empty","full","retry","saved","down","PageUp","detail","back-PageUp",
+              "Gamepad_RightThumbstick","back-Gamepad_RightThumbstick","complete"]
+    parts=text.split("FIELD_MINIMAL ")[1:]
+    assert [p.split()[0] for p in parts]==expected
+    assert "FIELD_CAMERA No recent field photograph" in parts[0]
+    assert "FIELD_CAMERA Storage unavailable" in parts[1] and "GENESIS_PHOTO position=" in parts[2]
+    assert "FIELD_PRINT ok=1" in parts[2] and "FIELD_CAMERA Photograph saved" in parts[2]
+    assert "FIELD_LOUPE detail=1" in parts[6]
+    for i,key in ((0,"PageUp"),(1,"LeftMouseButton"),(2,"LeftMouseButton"),(5,"PageUp"),(6,"MouseScrollUp"),
+                  (7,"PageUp"),(8,"Gamepad_RightThumbstick"),(9,"Gamepad_FaceButton_Right")):
+        assert f"FIELD_INPUT +{key} " in parts[i]
+    paths=[]
+    assert text.count("FIELD_VIEWPORT i=")==9
+    for i,part in enumerate(parts[:-1]):
+        leaf,=re.findall(r'Tracing Screenshot "(ScreenShot\d+)" taken with size:',part)
+        if i!=2:
+            receipt=f"FIELD_VIEWPORT i={i if i<2 else i-1} leaf={leaf} phase=4 "
+            assert part.index(receipt)<part.index("Tracing Screenshot")
+        path=folder/(leaf+".png")
+        assert not path.is_symlink() and path.resolve().parent==folder.resolve() and path.stat().st_size<=32*1024**2
+        paths.append(path)
+    w,h=png_size(paths[2])
+    assert w>=640 and h>=360 and w*h<=1920*1080
+    assert len(set(paths))==10 and all(png_size(p)==(w,h) for p in paths)
+    for opened,closed in ((5,7),(8,9)):
+        assert "FIELD_REVIEW closed" in parts[closed]
+        verify_preview(parts[opened],folder,[paths[2]],paths[2])
+    def rgb(i):
+        with Image.open(paths[i]) as im:
+            return np.asarray(im.convert("RGB"),dtype=np.int16)
+    scale=min(w/580.,max(.85,min(2.,h/800.)))
+    # Same direction before and after the retry. Both transient failure panels
+    # should have a high-contrast leading rule absent from the clean finder.
+    x,y=round(.043*h+8*scale),round(.043*h)
+    strip=np.s_[y+2:y+int(28*scale),x-1:x+int(3*scale)+1]
+    saved=rgb(3)
+    for i in (0,1):
+        assert np.abs(rgb(i)[strip]-saved[strip]).mean()>15, "Inspect the missing failure panel"
+    # Verify the live ground view comes back, with neither the review nor
+    # the ordinary bottom control strip left on the screen.
+    down=rgb(4)
+    for i in (7,9):
+        delta=np.abs(rgb(i)-down)
+        assert delta.mean()<12 and delta[int(.88*h):].mean()<12
+    assert np.abs(rgb(5)-down).mean()>12, "Choose a view distinct from the photo"
+    print("PASS minimal review, retry and return. Inspect warnings, detail and clean frames",*paths)
+
+
 def verify(text,folder):
+    if "-FieldMinimal" in text.split():
+        return verify_minimal(text,folder)
     prints = evidence(text,folder)
     assert "FIELD_SURVEY PASS" in text and len(prints)==8
     verify_preview(text,folder,[photo[0] for photo in prints],prints[2][0])
@@ -29,7 +98,9 @@ def verify(text,folder):
 def verify_preview(text,folder,files,original):
     assert original in files
     segment = text.split("FIELD_REVIEW verified=",1)[1].split("FIELD_REVIEW closed",1)[0]
-    name, = re.findall(r'Tracing Screenshot "(ScreenShot\d+)" taken with size:',segment)
+    cached="-FieldMarks" in text and "FIELD_AID prepared=" in text
+    current=switches(segment,False) if cached else [segment]
+    name, = re.findall(r'Tracing Screenshot "(ScreenShot\d+)" taken with size:',current[0])
     observed = folder/(name+".png")
     assert observed not in files and not observed.is_symlink()
     assert observed.stat().st_size<=32*1024**2 and observed.resolve().parent==folder.resolve()
@@ -46,7 +117,7 @@ def verify_preview(text,folder,files,original):
     print("PASS composition of the verified local photograph in the finder")
     if "-FieldMarks" not in text:
         return
-    views = text.split("FIELD_REVIEW verified=")[1:4]
+    views = current if cached else text.split("FIELD_REVIEW verified=")[1:4]
     assert len(views)==3
     def crop(view):
         part = view.split("FIELD_REVIEW closed",1)[0]
@@ -59,9 +130,14 @@ def verify_preview(text,folder,files,original):
             return np.asarray(im.convert("RGB"),dtype=np.int16)[top:top+round(.72*height),left:left+round(.72*width)]
     plain,marked,restored = map(crop,views)
     assert np.abs(plain-restored).mean()<1.
-    w,h = map(int,views[1].splitlines()[0].split("x"))
+    verify_marks(original,plain,marked,segment if cached else text,views[0] if cached else views[1])
+
+
+def verify_marks(original,plain,marked,log,header):
+    width,height=png_size(original)
+    w,h = map(int,header.splitlines()[0].split("x"))
     assert 0<w<=640 and 0<h<=640
-    row, = re.findall(r"FIELD_MARKS edges=(\d+) highlights=(\d+)",text)
+    row, = re.findall(r"FIELD_MARKS edges=(\d+) highlights=(\d+)",log)
     edges,highlights = map(int,row)
     with Image.open(original) as im:
         yy,xx = np.where(np.asarray(im.convert("RGB")).max(axis=2)==255)

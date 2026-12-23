@@ -33,3 +33,9 @@ A rough sketch is useful immediately. Better evidence earns better decisions. A 
 Offer a compass, a fieldbook and ordinary observation without a crafting prerequisite. Let better instruments add reach, precision, repeatability and convenience. An experienced player may work entirely by eye. No survey percentage, skill grind, compulsory mission, missed-season penalty or advantage for selecting a more laborious calculation. Discovery remains voluntary.
 
 **Scope.** Meridian extends Journey’s survey and expedition work in the existing game. All pages in this folder describe intended behavior. The existing photo journal and isolated prototypes do not demonstrate these phases. A phase passes only with its own evidence.
+
+## Record a wind observation
+
+Preserve source, capture time, height, place, chart reference and validity. Distinguish wind from, course over ground and heading. Keep shared observations permissioned and stale reports visibly aged. Do not reveal a future thermal or undiscovered summit.
+
+[Living Air · sample contract](../Weatherglass/Living-Air/Sample.md)

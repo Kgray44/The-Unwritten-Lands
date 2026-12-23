@@ -43,6 +43,76 @@ def plates(text,folder):
     return levels
 
 
+def control_blocks(text):
+    assert "FIELD_WALK PASS" in text and "FIELD_EXPOSURE PASS" in text
+    assert "FIELD_RESTORED exposure" in text
+    assert not re.search(r"FIELD_WALK (FAIL|DEFER)|Fatal error|Assertion failed|Ensure condition failed|LogPython: Error",text)
+    blocks=text.split("FIELD_EXPOSE ")[1:]
+    assert [b.split()[0] for b in blocks]==["base","iso","faster","iris","slower","bias","auto_bias","automatic","quick"]
+    assert text.count("FIELD_PRINT ok=1")==text.count("FIELD_LENS mm=")==8
+    assert text.count("FIELD_MANUAL_LIGHT ")==text.count("FIELD_FINAL_LIGHT ")==6
+    rows=[]
+    poses=set()
+    for block in blocks[:6]:
+        shot=block.split("FIELD_PRINT ok=1")[0]
+        assert "FIELD_PRINT ok=1" in block
+        pattern=r"iris=([\d.]+) hz=(\d+) iso=(\d+) bias=([-\d.]+)"
+        views=re.findall("FIELD_FINAL_LIGHT applied=1 "+pattern,shot)
+        requests=re.findall("FIELD_MANUAL_LIGHT "+pattern,shot)
+        assert len(views)==len(requests)==1,"missing or repeated manual exposure confirmation"
+        final,cache=views[0],requests[0]
+        assert all(abs(float(a)-float(b))<.0001 for a,b in zip(final,cache))
+        pose,=re.findall(r"GENESIS_PHOTO position=(.+) fov=39\.60",shot)
+        poses.add(pose)
+        rows.append(final)
+    assert len(poses)==1
+    parameters(rows)
+    assert text.count("FIELD_AUTO_LIGHT ")==2
+    automatic=[]
+    for block,bias in zip(blocks[6:8],("1.00","0.00")):
+        shot=block.split("FIELD_PRINT ok=1")[0]
+        assert "FIELD_PRINT ok=1" in block and "FIELD_LENS mm=50.0" in shot
+        assert f"bias={bias} kelvin=0" in shot
+        restored=re.findall(r"FIELD_AUTO_LIGHT restored=1 bias=([-\d.]+)",shot)
+        assert len(restored)==1
+        automatic.append(float(restored[0]))
+    # Daylight may have its own bias. The player's one stop is additive.
+    assert abs(automatic[0]-automatic[1]-1.)<.002
+    assert "FIELD_PRINT" not in blocks[8] and "fov=90.00" in blocks[8]
+    return blocks
+
+
+def controls(text,folder):
+    from CheckFieldJournal import verify_record,manual
+    from CheckFieldReview import verify_preview
+    blocks=control_blocks(text)
+    files=[]
+    levels=[]
+    for index,block in enumerate(blocks):
+        capture=block.split("FIELD_PRINT ok=1")[0]
+        (leaf,w,h),=re.findall(r'Tracing Screenshot "(ScreenShot\d+)" taken with size: (\d+) x (\d+)',capture)
+        path=folder/(leaf+".png")
+        assert not path.is_symlink() and path.resolve().parent==folder.resolve()
+        assert path.stat().st_size<=32*1024**2 and png_size(path)==(int(w),int(h))
+        assert int(w)*int(h)<=9*1024**2
+        if index!=8:
+            row,=re.findall(r"FIELD_HIST pixels=(\d+) saturated=(\d+) peak=(\d+)",capture)
+            assert stats(path)==tuple(map(int,row))
+        if index<6:
+            levels.append(float(measure(path)[0].mean()))
+        files.append(path)
+    assert len(set(files))==9 and len({png_size(p) for p in files})==1
+    assert len({digest(p) for p in files[:6]})==6
+    saved=folder.parent.parent
+    verify_record(text,saved,None,files[:8])
+    ident,=re.findall(r"FIELD_JOURNAL fixture=([0-9A-Fa-f]{32})",text)
+    data=(saved/"Automation"/"FieldCamera"/(ident+".bin")).read_bytes()
+    assert int.from_bytes(data[4:8],"little")==2 and manual.unpack(data[-36:-32])==(4,1600)
+    verify_preview(text,folder,files[:8],files[5])
+    print("PASS camera and final view agree, record round trip, review, automatic return and quick photo")
+    return levels
+
+
 def compare(levels):
     normal,iso,fast,dark,slow,plus = levels
     assert min(iso,plus)>1.1*max(normal,fast,slow)
@@ -56,8 +126,9 @@ if __name__=="__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log",type=Path)
     parser.add_argument("folder",type=Path)
+    parser.add_argument("--controls",action="store_true")
     args = parser.parse_args()
-    measured = plates(args.log.read_text(encoding="utf-8-sig",errors="replace"),args.folder)
+    measured = (controls if args.controls else plates)(args.log.read_text(encoding="utf-8-sig",errors="replace"),args.folder)
     print("Mean linear Y",measured)
     compare(measured)
     print("PASS relative light response and reciprocity. No shutter motion or absolute scene calibration.")

@@ -12,12 +12,14 @@
 | Genesis Core and [player movement](04-PLAYER-NETWORK.md) | Validate intent, advance one movement path, resolve collision, network prediction, input, persistence and publication | Approve shared changes on the actual base. Keep a way to disable the feature and load old worlds |
 | [Embodiment](20-EMBODIMENT.md) and [Wardrobe](38-IDENTITY-WARDROBE.md) | Harness clearance, garment conflicts, grips, suspended pose, foot contact and runout | Preserve chosen outfit and pack identity. Visual bones never move a physical attachment |
 | [Free Gaze](32-FREE-GAZE.md), [Field Camera](31-FIELD-CAMERA.md) and [Wayfinder](53-WAYFINDER-II.md) | Independent look, view obstruction, optional cues, binding conflicts and cancel behavior | No new view stack, forced photograph, discovery leak or compulsory speedometer |
-| [Environment](15-ENVIRONMENTAL-SIMULATION.md) and [Zephyr](57-VERDANT-II-ZEPHYR.md) | Time-aligned wind, exposure, air layers and matching signs in grass, mist and cloth | Authoritative sampling remains independent of cosmetic quality |
+| [Environment](15-ENVIRONMENTAL-SIMULATION.md), [Living Air](Weatherglass/Living-Air/Sample.md) and [Zephyr](57-VERDANT-II-ZEPHYR.md) | Time-aligned wind, exposure, air layers and matching signs in grass, mist and cloth | Authoritative sampling remains independent of cosmetic quality |
 | [Ingenuity](45-PHYSICAL-ENGINEERING.md), [Tether](62-TETHER.md) and [Homestead](40-HOMESTEAD.md) | Part identity, line generation, real work, support and release | Apply each impulse once. Preserve other players' consent and property |
 | [Odyssey](83-ODYSSEY.md), [Verdant](54-VERDANT-II.md), [Water](06-WATER.md) and [Driftwood](42-DRIFTWOOD.md) | Existing geography, obstruction, shoreline, surface and moving hull queries | Water owns immersion. Landing near a vessel never auto-boards it or transfers authority |
 | [Living Lens](27-LIVING-LENS.md), [Radiance](69-RADIANCE.md) and Fidelity | Predict descent, maintain distant coverage, review legibility in motion | Visual settings cannot change lift, collision, weather or a companion's existence |
 
 ## One accepted movement history
+
+Use the [shared snapshot](Weatherglass/Living-Air/Runtime.md) for flight, flare, instruments and replay. Keep one force integration and physical sweep. A late optional weather tile cannot collapse a wing. Qualify actual long frames, sloped impacts and terminal restoration under [LA08–09](Weatherglass/Living-Air/Qualification.md).
 
 1. Standalone acts locally as authority. For listen-server play send sequenced actions and bounded control axes. Resolve the pawn, rig ID and revision, world generation and movement frame. Reject stale, repeated, impossible or unauthorized transitions. Never accept a client-supplied lift value, position or touchdown.
 2. Extend the admitted character movement prediction path. Save the phase, timing, attitude, relevant control edges, rig revision, environmental identity and line generation needed for replay. Do not combine moves across open, close, release or contact edges. Reconcile from authoritative state and replay outstanding moves without repeating mechanical sounds, work or rewards.

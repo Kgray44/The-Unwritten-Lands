@@ -83,7 +83,7 @@ def tick(dt):
                     cmd("FieldCamera.TestKey "+("+" if frame==at else "-")+button)
             if index in (66,68):
                 cmd("FieldCamera.TestKey "+("+" if index==66 else "-")+"V")
-            cmd("Shot")
+            cmd(f"FieldCamera.TestKey +MotionFrame{index}")
         index += 1
     except Exception:
         u.log_error(traceback.format_exc())

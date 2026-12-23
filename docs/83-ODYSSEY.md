@@ -77,3 +77,9 @@ The [implementation contract](../AGENTS.md), [Genesis](01-GENESIS.md), [integrat
 ## A return journey by the tributary
 
 [Follow the stream](128-ARTISAN-PROSPECTING.md) gives a discovered fork a second use. Sample only visited reaches of the actual drainage graph. A changed source should change the evidence. Preserve uncertainty, hidden geography, a continuous ordinary walk and the original waterfall reveal for anyone who ignores prospecting.
+
+## A return route by air
+
+Screen a walkable crest with a visible near meadow, a second bank and a way out on foot. Retain bad wind and a missed approach as real possibilities. Compare a still day with a favorable face. A survey placement proves neither walking access nor a safe route in every weather.
+
+[Living Air · soaring and instruments](Weatherglass/Living-Air/Soaring.md)

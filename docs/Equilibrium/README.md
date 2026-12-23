@@ -41,7 +41,7 @@ For vectors retain signed components in the declared frame. Internal transfers c
 | Charge | C with signed current integrated over seconds | Track nodes, capacitive accumulation where supported and closed return paths. Battery capacity and stored energy have different units |
 | Fluid continuity | Mass flow by constituent. For constant density, volume in m³ and flow in m³/s are sufficient | Compressible storage requires density state. A surface-height query grants no extraction right |
 
-Derived units and display settings stay outside the solver. Convert cm to m, RPM to rad/s, degrees to radians and Wh to J at a named boundary. Label gauge versus absolute pressure and absolute temperature versus differences. Reject ambiguous units, incompatible endpoints, inconsistent frames, nonfinite input and unsupported operating regions before commit. Retain full precision until display. When gravity changes under experimental rules, version the change and report the resulting state adjustment.
+Derived units and display settings stay outside the solver. Convert cm to m, RPM to rad/s, degrees to radians and Wh to J at a named boundary. Label gauge versus absolute pressure and absolute temperature versus differences. Reject ambiguous units, incompatible endpoints, inconsistent frames, nonfinite input and unsupported operating regions before commit. Retain full precision until display. When gravity changes under [Compass experimental rules](../Compass/Physics.md), version the change and report the resulting state adjustment. Label measurements across that boundary in the [laboratory](../Compass/Laboratory.md).
 
 ## The smallest useful exchange
 
@@ -100,3 +100,9 @@ Use the shared settings panel for personal units, inspection depth and accessibi
 | EQ08 | Diagnose the dim lamp in play, compare two designs, capture an honest evidence package and profile overhead |
 
 The [benchbook](Benchbook.md) defines expected values and failure injections. The [future showcase](Showcase.md) will explain science and development across the whole game. Neither a calculation on paper nor a future demonstration establishes a passing game test.
+
+## Atmospheric work at a moving boundary
+
+Separate air-relative dissipation and exchange with moving air. Record the net external work once in the world frame. Compare a pull-up, thermal climb and tow with matched endpoints. On a rotor compare incident flux, shaft work, heat and saturation. Mark prescribed weather as an external source and disclose unsupported overlapping extraction.
+
+[Living Air · soaring and instruments](../Weatherglass/Living-Air/Soaring.md)
