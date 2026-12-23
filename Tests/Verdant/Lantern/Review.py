@@ -34,7 +34,16 @@ def review(source,out):
     # Retain their exact receipt entries and exclude only those two from scene pairs.
     control_all,twin_all=inputs(raw,'Control',15),inputs(raw,'Twin',20)
     control,twin=control_all[2:],twin_all[2:]
-    out.mkdir(parents=True,exist_ok=True);rows=[]
+    out.mkdir(parents=True,exist_ok=True);rows=[];menus=[]
+    for i,name in enumerate(('Verdant destination chooser','Selected destination before resume')):
+        with Image.open(control_all[i]) as c,Image.open(twin_all[i]) as t:
+            c,t=c.convert('RGB'),t.convert('RGB')
+            if c.size!=(1280,720) or t.size!=c.size:raise ValueError('Unmatched native menu dimensions')
+            pair=Image.new('RGB',(1280,410),(27,28,29));d=ImageDraw.Draw(pair)
+            d.text((12,10),name+' / original Wildwood',fill='white');d.text((650,10),'Wildwood - Lantern Hollow',fill='white')
+            pair.paste(c.resize((640,360),Image.Resampling.LANCZOS),(0,40));pair.paste(t.resize((640,360),Image.Resampling.LANCZOS),(640,40))
+            filename=f'Menu-{i+1}.png';pair.save(out/filename)
+            menus.append({'name':name,'pair':filename,'control':str(control_all[i]),'twin':str(twin_all[i])})
     for i,name in enumerate(SITES):
         with Image.open(control[i]) as c,Image.open(twin[i]) as t:
             c,t=c.convert('RGB'),t.convert('RGB')
@@ -59,7 +68,7 @@ def review(source,out):
         for i,(img,label) in enumerate(zip((a,b,c,d),('Calm A','Calm B','Breeze A','Breeze B'))):
             x=(i%2)*640;y=(i//2)*380;draw.text((x+10,y+3),label,fill='white');sheet.paste(img.resize((640,360),Image.Resampling.LANCZOS),(x,y+20))
         sheet.save(out/'Wind-witness.png');wind['sheet']='Wind-witness.png'
-    result={'wind_motion_screening':wind,'build':raw['id'],'source_revision':raw['sha'],'receipt_sha256':digest(source),'pairs':rows,'reentry':str(twin[-1]),'menu_frames':{'control':[str(p) for p in control_all[:2]],'twin':[str(p) for p in twin_all[:2]]},'status':'VISUAL REVIEW REQUIRED: inspect individual matched originals and actual gameplay motion.'}
+    result={'wind_motion_screening':wind,'build':raw['id'],'source_revision':raw['sha'],'receipt_sha256':digest(source),'pairs':rows,'reentry':str(twin[-1]),'menu_frames':menus,'status':'VISUAL REVIEW REQUIRED: inspect individual matched originals and actual gameplay motion.'}
     (out/'index.json').write_text(json.dumps(result,indent=2));return result
 
 if __name__=='__main__':
