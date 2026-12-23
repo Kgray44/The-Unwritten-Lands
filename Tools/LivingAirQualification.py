@@ -8,7 +8,7 @@ import time
 import Package as P
 import PracticeQualification as Q
 
-NATIVE_MODES=("ridge","thermal","hitch250","hitch500","expedition","expedition-left","neutral","canopy","calm","collision","fps30","fps60","fps120","fps165","thermal-cues")
+NATIVE_MODES=("ridge","ridge-sustain","thermal","hitch250","hitch500","expedition","expedition-left","neutral","canopy","calm","collision","fps30","fps60","fps120","fps165","thermal-cues")
 
 def diagnostic_modes(job):
     requested=job.get("living_air_diagnostic_modes",["ridge","thermal"])
@@ -95,7 +95,7 @@ def run_one(job,engine,mode,*,staged=False):
     engine.player_window();engine.preflight()
     attempt=str(time.time_ns());profile=engine.ROOT/"Tests"/f"WayfinderTest-Kestrel-LivingSoar-{seq}-{attempt}"
     fps=int(mode[3:]) if mode.startswith("fps") else 60
-    table={"ridge":("LivingSoar","LIVING_SOAR_RIDGE PASS"),"thermal":("LivingThermal","LIVING_SOAR_THERMAL PASS"),"hitch250":("LivingHitch250","LIVING_HITCH_PASS"),"hitch500":("LivingHitch500","LIVING_HITCH_PASS"),"expedition":("LivingExpedition","LIVING_EXPEDITION PASS"),"expedition-left":("LivingExpeditionLeft","LIVING_EXPEDITION PASS"),"neutral":("LivingNeutralCruise","LIVING_NEUTRAL_CRUISE PASS"),"canopy":("AtmosphereCanopy","LIVING_AIR_CANOPY PASS"),"thermal-cues":("LivingThermalCues","LIVING_CUE_NATIVE PASS"),"calm":("LivingCalm","LIVING_CALM PASS"),"collision":("LivingCollision","LIVING_THIN_OBSTACLE_RESPONSE")}
+    table={"ridge":("LivingSoar","LIVING_SOAR_RIDGE PASS"),"ridge-sustain":("LivingSustain","LIVING_SOAR_SUSTAINED PASS"),"thermal":("LivingThermal","LIVING_SOAR_THERMAL PASS"),"hitch250":("LivingHitch250","LIVING_HITCH_PASS"),"hitch500":("LivingHitch500","LIVING_HITCH_PASS"),"expedition":("LivingExpedition","LIVING_EXPEDITION PASS"),"expedition-left":("LivingExpeditionLeft","LIVING_EXPEDITION PASS"),"neutral":("LivingNeutralCruise","LIVING_NEUTRAL_CRUISE PASS"),"canopy":("AtmosphereCanopy","LIVING_AIR_CANOPY PASS"),"thermal-cues":("LivingThermalCues","LIVING_CUE_NATIVE PASS"),"calm":("LivingCalm","LIVING_CALM PASS"),"collision":("LivingCollision","LIVING_THIN_OBSTACLE_RESPONSE")}
     selector,token=("LivingNeutralCruise","LIVING_NEUTRAL_CRUISE PASS") if mode.startswith("fps") else table[mode]
     name="Kestrel"+selector+(f"FPS{fps}" if mode.startswith("fps") else "")
     r=Q.phase(job,profile,name,"-GenesisKestrelProbe="+selector,token,attempt,engine,fps=fps)
@@ -151,7 +151,7 @@ def qualify_failed_stage(job,engine):
     return results
 
 def main():
-    if len(sys.argv) not in (3,4) or not P.D_ONLY:raise SystemExit("Usage: LivingAirQualification.py BUILD EXACT_SHA [ridge|thermal|hitch250|hitch500|expedition|expedition-left|neutral|canopy|calm|collision|fps30|fps60|fps120|fps165|thermal-cues] (D-only)")
+    if len(sys.argv) not in (3,4) or not P.D_ONLY:raise SystemExit("Usage: LivingAirQualification.py BUILD EXACT_SHA [ridge|ridge-sustain|thermal|hitch250|hitch500|expedition|expedition-left|neutral|canopy|calm|collision|fps30|fps60|fps120|fps165|thermal-cues] (D-only)")
     mode=sys.argv[3] if len(sys.argv)==4 else "ridge"
     if mode not in NATIVE_MODES:raise ValueError("Unknown native comparison")
     seq=int(sys.argv[1]);sha=sys.argv[2]
