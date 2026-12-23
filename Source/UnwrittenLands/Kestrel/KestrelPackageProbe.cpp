@@ -570,7 +570,8 @@ struct FPracticeFlightProbe
         // approach give the same control/force/landing gates a safe location.
         // The legacy held-W cruise remains its original 45 m deck.
         const double LaunchHeight=FlareProbe?3200.:4500.;
-        const int Extent=FlareProbe?5:2;
+        const int Extent=FlareProbe?6:2;
+        int32 BestObstacles=0;const FCollisionQueryParams RunoutParams(SCENE_QUERY_STAT(KestrelFlareRunout),false,C);
         for(int Y=-Extent;Y<=Extent;++Y)for(int X=-Extent;X<=Extent;++X){
             FVector Base=Spawn+FVector(X*3000.,Y*3000.,0.);
             const auto Ground=Island->SampleEnvironment(Base);
@@ -602,7 +603,7 @@ struct FPracticeFlightProbe
                 // negative control; do not relax the actual flight thresholds.
                 if(MinClearance<(FlareProbe?7.:12.)){Reject(Kestrel::FlareReject::Clearance);continue;}
                 if(Sink/Known>.7){Reject(Kestrel::FlareReject::Sink);continue;}
-                double LandingPenalty=0.;
+                double LandingPenalty=0.;int32 RunoutObstacles=0;
                 if(FlareProbe){
                     // Build 235's favorable ridge carried the wing >440 m
                     // beyond the nominal landing band into coastal recovery.
@@ -624,13 +625,27 @@ struct FPracticeFlightProbe
                     Kestrel::LandingScreen Screen{Headwind,Crosswind,MinClearance,Sink/Known,Rising/RisingKnown,PeakRising,PeakUphill,PeakAcross,LandingKnown?SlopeSum/LandingKnown:0.,LaneValid,RisingKnown,LandingKnown,GentleSites};
                     const auto Reason=Kestrel::ScreenFlare(Screen);if(Reason!=Kestrel::FlareReject::None){Reject(Reason);continue;}
                     LandingPenalty=55.*PeakUphill+50.*PeakAcross+20.*SlopeSum/LandingKnown+55.*Rising/RisingKnown+10.*FMath::Abs(Crosswind);
+                    // 239's real panel struck a HISM obstacle at 67 m,
+                    // before the original 70 m slope-only landing screen.
+                    // Survey actual visibility collision in the full possible
+                    // near-ground wing corridor, not just terrain elevations.
+                    // This ranks risk; the live swept panel remains mandatory.
+                    for(int J=8;J<=34;++J){
+                        FVector P=Base+Heading*(J*500.)+Across*Kestrel::DriftPredictionCm(J*5.,Crosswind);
+                        const auto GroundAt=Island->SampleEnvironment(P);if(!GroundAt.bValid){RunoutObstacles+=3;continue;}
+                        for(double Height:{350.,650.,950.}){
+                            P.Z=GroundAt.FloorZ+Height;
+                            if(C->GetWorld()->OverlapBlockingTestByChannel(P,Heading.Rotation().Quaternion(),ECC_Visibility,FCollisionShape::MakeBox(FVector(230.,430.,115.)),RunoutParams))++RunoutObstacles;
+                        }
+                    }
+                    LandingPenalty+=85.*RunoutObstacles;
                 }
                 ++Qualified;const double Score=FMath::Min(Headwind,5.)*4.+FMath::Min(MinClearance,50.)-30.*Sink/Known-.015*FVector::Dist2D(Base,Spawn)*.01-LandingPenalty;
-                if(Score>Best){Best=Score;Here=Base;CourseHeading=Heading;}
+                if(Score>Best){Best=Score;Here=Base;CourseHeading=Heading;BestObstacles=RunoutObstacles;}
             }
         }
         UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE corridor_screen screened=%d qualified=%d score=%.3f selected=%s"),Screened,Qualified,Best,*Here.ToCompactString());
-        if(FlareProbe)UE_LOG(LogTemp,Display,TEXT("KESTREL_FLARE corridor_rejections headwind=%d crosswind=%d dry=%d clearance=%d sink=%d rising=%d coverage=%d uphill=%d side_slope=%d"),Rejections[2],Rejections[3],Rejections[4],Rejections[5],Rejections[6],Rejections[7],Rejections[8],Rejections[9],Rejections[10]);
+        if(FlareProbe)UE_LOG(LogTemp,Display,TEXT("KESTREL_FLARE corridor_rejections headwind=%d crosswind=%d dry=%d clearance=%d sink=%d rising=%d coverage=%d uphill=%d side_slope=%d selected_obstacle_samples=%d"),Rejections[2],Rejections[3],Rejections[4],Rejections[5],Rejections[6],Rejections[7],Rejections[8],Rejections[9],Rejections[10],BestObstacles);
         if(Best<=-1e9||CourseHeading.IsNearlyZero())return false;
         auto* Platform=C->GetWorld()->SpawnActor<AActor>();if(!Platform)return false;
         LaunchPlatform=Platform;
