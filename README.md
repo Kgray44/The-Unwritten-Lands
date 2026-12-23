@@ -2,7 +2,7 @@
 
 **[Project overview](docs/PROJECTS.md)** · Current status, planned phases, rough completion and the next playable test for each project. [Delivery log](docs/STATUS.md) · [Roadmap](docs/09-ROADMAP.md)
 
-**[How the systems work together](docs/SYSTEMS.md)** · [World Rules](docs/World-Rules/README.md) · [Ink & Earth](docs/82-WAYFINDER-III-INK-AND-EARTH.md) · [Cross-project playtests](docs/SHARED-PLAYTESTS.md)
+**[How the systems work together](docs/SYSTEMS.md)** · [Compass settings design](docs/Compass/README.md) · [World Rules](docs/World-Rules/README.md) · [Ink & Earth](docs/82-WAYFINDER-III-INK-AND-EARTH.md) · [Cross-project playtests](docs/SHARED-PLAYTESTS.md)
 
 [Branch evidence and earlier designs](docs/BRANCH-EVIDENCE.md) collects implementation reports, diagrams and historical water research. Check the named revision before applying any result to a playable build.
 

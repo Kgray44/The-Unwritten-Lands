@@ -39,6 +39,10 @@ Open a private album, show one permitted page, then withdraw contact while turni
 
 Choose assisted guitar and a manual violin. Join at a phrase boundary. Feed one instrument to a powered speaker in the next room. Close the door and cut amplifier power. Expect acoustic filtering to follow the door, amplified sound to cease and the unamplified string to continue. Check the adaptive score yields and returns once, regardless of camera cuts. Stop one performer mid-note. Keep the other's timing, release the stopped voice and preserve recording permissions. Repeat with background music muted and captions enabled. [Cadence](Cadence/Field-Tests.md) and the [audio bench](Ingenuity/Audio/Bench.md) cover individual checks.
 
+## Change one rule and return home
+
+Follow the [Compass outing](Compass/Qualification.md#a-short-first-outing). On two profiles, change Navigation alone and check assisted sailing. As guest, attempt to enable free stock and verify no change to supply. In a laboratory copy as host, defer a gravity change during flight, land, unload the rope and stop the machine. Confirm one effective rules revision across motion, load and energy records. Rejoin, restore realistic physics and restart. Compare the baseline jump, original world and personal settings. Keep actual physics trials separate from sample trajectories.
+
 ## What to record
 
 | Record | Minimum useful detail |
