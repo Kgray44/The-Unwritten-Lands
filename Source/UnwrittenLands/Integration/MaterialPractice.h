@@ -156,6 +156,12 @@ struct FMaterialPracticeState
     {
         if(Next)BasketFocus=std::size_t(Direction<0?(BasketFocus+Next-1)%Next:(BasketFocus+1)%Next);
     }
+    // Only the local game host can establish that the physical station is
+    // present, within reach and clear. A rejected request changes no stock.
+    bool CraftAtFieldBench(bool BenchAuthorized,bool Random,std::array<std::uint64_t,2> Fibers={})
+    {
+        return BenchAuthorized&&Craft(Random,Fibers);
+    }
     bool Craft(bool bRandom,std::array<std::uint64_t,2> Fibers={})
     {
         using namespace Quartermaster;using namespace Artisan;

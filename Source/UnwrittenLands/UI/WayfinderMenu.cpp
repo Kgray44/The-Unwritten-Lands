@@ -140,6 +140,7 @@ void SWayfinderMenu::Show(EFieldPage Next, int32 Preferred)
     CancelRead();
     ++Generation;
     FieldBreak=FieldFooter=INDEX_NONE;
+    GameplayTileStart=GameplayTileEnd=INDEX_NONE;
     // Remember the parent before rebuilding the rows. A validation error
     // refreshes Write in place and must not replace the original return path.
     if (Next == EFieldPage::Write && Page != EFieldPage::Write)
@@ -340,6 +341,13 @@ void SWayfinderMenu::BuildPage()
                 Rows.Last().Hint=TEXT("Place lights, furniture and shelter. Save your changes before leaving.");
             }
         }
+        if(Solo && Ready && !Showcase && !Session->FrontDoor)
+        {
+            Add(TEXT("Field inventory"),[this]{Feedback.Reset();Show(EFieldPage::FieldInventory);},TEXT("Pack and custody"));
+            Rows.Last().Hint=TEXT("Inspect individual materials and pack the physical supply station.");
+            Add(TEXT("Field crafting"),[this]{Feedback.Reset();Show(EFieldPage::FieldCrafting);},TEXT("Workbench"));
+            Rows.Last().Hint=TEXT("Place a workbench, choose your materials and weave an actual basket.");
+        }
         FString WorkshopHint;
         if (Solo && Ready && !Showcase && !Session->FrontDoor && Session->HUD->WorkshopOffer(WorkshopHint))
         {
@@ -506,6 +514,7 @@ void SWayfinderMenu::BuildPage()
     case EFieldPage::Performance: PerformancePage(); break;
     case EFieldPage::Tuning: Tuning(); break;
     case EFieldPage::MaterialPractice: MaterialPractice(); break;
+    case EFieldPage::FieldInventory: case EFieldPage::FieldCrafting: GameplayMaterials(); break;
     case EFieldPage::Developer:
     case EFieldPage::Weather:
     case EFieldPage::Faces:
@@ -689,7 +698,8 @@ void SWayfinderMenu::Back()
         Show(EFieldPage::Interface,GestureRow);
         return;
     }
-    if (Page == EFieldPage::MaterialPractice) { Feedback.Reset(); Show(EFieldPage::Developer,Tool); return; }
+    if (Page == EFieldPage::MaterialPractice) { Feedback.Reset(); Show(MaterialHistoryReturn,MaterialHistoryReturn==EFieldPage::Developer?Tool:0); return; }
+    if(Page==EFieldPage::FieldInventory||Page==EFieldPage::FieldCrafting){Feedback.Reset();Show(EFieldPage::Home,HomeRow);return;}
     if (Page == EFieldPage::Invite || Page == EFieldPage::Equipment)
     {
         Show(EFieldPage::Actions,ActionRow);

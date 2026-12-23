@@ -19,7 +19,9 @@ int main()
     CHECK(S->Selected==142&&S->ChooseRecordedTwig({103,1003})&&S->Selected==103);
     CHECK(S->CanChooseRecordedFiber({203,2003})&&S->CanChooseRecordedFiber({209,2009}));
     CHECK(!S->CanChooseRecordedFiber({203,2009})&&!S->CanChooseRecordedFiber({103,1003}));
-    CHECK(S->Craft(false,{203,209}));
+    const auto BeforeBench=S->Encode();
+    CHECK(!S->CraftAtFieldBench(false,false,{203,209})&&S->Encode()==BeforeBench);
+    CHECK(S->CraftAtFieldBench(true,false,{203,209}));
     CHECK(!S->ChooseRecordedTwig({103,1003})&&!S->CanChooseRecordedFiber({203,2003}));
     const auto R=S->HistoryCatalog({.Source=4003},true);
     CHECK(R.Status==HistoryStatus::Complete&&R.Total==2);

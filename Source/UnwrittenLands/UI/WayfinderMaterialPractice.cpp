@@ -3,6 +3,7 @@
 #include "../Integration/MaterialPractice.h"
 #include "../Integration/MaterialJournalOrder.h"
 #include "../Artisan/ArtisanBasketPreview.h"
+#include "../Quartermaster/QuartermasterPracticeBank.h"
 #include "GameFramework/Character.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformFileManager.h"
@@ -72,18 +73,149 @@ namespace
     bool SaveJournal(const FMaterialPracticeState& Trial){return SaveJournalTo(JournalFolder(),Trial);}
 }
 
-void SWayfinderMenu::MaterialPractice()
+bool SWayfinderMenu::EnsureMaterialPractice()
 {
-    Kicker=TEXT("FIELD WORKSHOP     /     PRACTICE");
-    Title=TEXT("Threads of origin");
-    if(!Session->Solo()||!Session->PC.IsValid()){Detail=TEXT("Return to a solo session to use this practice workshop.");Add(TEXT("Back"),[this]{Back();});return;}
+    if(!Session->Solo()||!Session->PC.IsValid())return false;
     if(!Session->MaterialPracticeState)
     {
         Session->MaterialPracticeState=MakeShared<FMaterialPracticeState>();
         const auto Restored=LoadJournal(*Session->MaterialPracticeState);
-        if(Restored==EJournalLoad::Loaded)Feedback=TEXT("Practice journal restored with its exact material history.");
-        else if(Restored==EJournalLoad::Invalid)Feedback=TEXT("Practice journal could not be validated. Its files were not changed.");
+        if(Restored==EJournalLoad::Loaded)Feedback=TEXT("Field journal restored with exact material history.");
+        else if(Restored==EJournalLoad::Invalid)Feedback=TEXT("Field journal could not be validated. Its files were not changed.");
     }
+    return true;
+}
+void SWayfinderMenu::GameplayMaterials()
+{
+    const bool IsCraft=Page==EFieldPage::FieldCrafting;
+    Kicker=IsCraft?TEXT("ARTISAN     /     FIELD WORKBENCH"):TEXT("QUARTERMASTER     /     EXPLORER'S FIELD PACK");
+    Title=IsCraft?TEXT("Weaving bench"):TEXT("Field inventory");
+    GameplaySummary.Reset();GameplaySelection.Reset();
+    if(!EnsureMaterialPractice()){Detail=TEXT("The field kit is available in solo Windward.");Add(TEXT("Back"),[this]{Back();});return;}
+    auto& Trial=*Session->MaterialPracticeState;
+    auto* Player=Session->PC->GetCharacter();auto* Island=Session->Island();
+    auto* Bank=Player?AQuartermasterPracticeBank::Find(*Player):nullptr;
+    const bool Near=Player&&Bank&&Bank->CanUseCrafting(*Player);
+    auto& FiberPicks=Session->FieldFiberSelection;
+    FiberPicks.RemoveAll([&](uint64 ID){
+        for(std::size_t I=0;I<Trial.Fiber.Count;++I)if(Trial.Fiber.Members[I].Ref.Item==ID)
+            return !Trial.CanChooseRecordedFiber(Trial.Fiber.Members[I].Ref);
+        return true;
+    });
+    const auto Available=Quartermaster::SummarizeMembers(Trial.Twigs,true);
+    GameplaySummary=FString::Printf(TEXT("%d TWIGS  /  %d FIBERS  /  %d WOVEN OBJECTS"),int32(Trial.Twigs.Count),int32(Trial.Fiber.Count),int32(Trial.Next));
+    const auto* Twig=Trial.Inspect();
+    GameplaySelection=Twig?FString::Printf(TEXT("Twig #%llu | Tree #%llu | Place #%llu\n%llu mm | %llu g | %.1f%% moisture"),Twig->Item,Twig->NaturalSource,Twig->Place,Twig->Facts.LengthMm,Twig->Facts.MassGrams,Twig->Facts.MoisturePpm/10000.):TEXT("No available twig selected.");
+    Detail=IsCraft?TEXT("Stand at the actual weaving tray to craft. Each recipe consumes the exact selected members of the field kit."):
+        TEXT("Physical supply bank and individual materials. This solo field kit keeps a separate journal; it does not modify your world save.");
+    if(!Feedback.IsEmpty())Detail+=TEXT("\n")+Feedback;
+    if(IsCraft){
+        Add(TEXT("Open field inventory"),[this]{Show(EFieldPage::FieldInventory);},TEXT("Select exact ingredients"));
+        if(!Bank)Add(TEXT("Place physical workbench"),[this]{
+            auto* C=Session->PC.IsValid()?Session->PC->GetCharacter():nullptr;auto* Land=Session->Island();
+            if(C&&Land&&AQuartermasterPracticeBank::Create(*C,*Land)){Session->HUD->CloseFieldMenu();return;}
+            Feedback=TEXT("Find clear, level, dry ground and stow other equipment.");Show(Page,Focus);
+        },TEXT("Place on ground"));
+        else Add(TEXT("Workbench status"),nullptr,Near?TEXT("Within reach"):TEXT("Approach the actual tray"));
+        GameplayTileStart=Rows.Num();
+        Add(TEXT("Twig | frame"),[this]{GameplayMaterialCategory=0;Show(EFieldPage::FieldInventory);},Twig?FString::Printf(TEXT("#%llu • %llu mm"),Twig->Item,Twig->Facts.LengthMm):TEXT("Choose twig"));
+        for(int32 I=0;I<2;++I)Add(FString::Printf(TEXT("Fiber | binding %d"),I+1),[this]{GameplayMaterialCategory=1;Show(EFieldPage::FieldInventory);},FiberPicks.IsValidIndex(I)?FString::Printf(TEXT("#%llu"),FiberPicks[I]):TEXT("Unselected"));
+        Add(TEXT("Woven basket | output"),nullptr,TEXT("1 twig + 2 fibers"));
+        GameplayTileEnd=Rows.Num();
+        const auto Craft=[this](bool Random){
+            auto* C=Session->PC.IsValid()?Session->PC->GetCharacter():nullptr;
+            auto* Work=C?AQuartermasterPracticeBank::Find(*C):nullptr;
+            if(!C||!Work||!Work->CanUseCrafting(*C)){Feedback=TEXT("The physical workbench is not within reach.");Show(Page,Focus);return;}
+            auto& S=*Session->MaterialPracticeState;auto& Pick=Session->FieldFiberSelection;
+            if(!Random&&Pick.Num()!=2){Feedback=TEXT("Choose two exact fibers or use the random recipe.");Show(Page,Focus);return;}
+            const std::array<std::uint64_t,2> Fibers=Random?std::array<std::uint64_t,2>{}:std::array<std::uint64_t,2>{Pick[0],Pick[1]};
+            if(S.CraftAtFieldBench(Work->CanUseCrafting(*C),Random,Fibers)){
+                Pick.Reset();const auto* Basket=S.InspectBasket();
+                const bool Visible=Basket&&AArtisanBasketPreview::ShowOnBench(*C,*Work,*Basket,{S.Archive.data(),S.Count});
+                Feedback=Visible?TEXT("Woven basket recorded and placed visibly on the bench."):TEXT("Basket woven; exact history retained. Display it from inventory.");
+            }else Feedback=TEXT("Recipe blocked: select available materials and verify stock.");
+            Show(Page,Focus);
+        };
+        const bool ExactReady=Near&&Twig&&Trial.AvailableRecordedMember(Trial.Twigs,{Twig->Item,Twig->History})&&FiberPicks.Num()==2&&Trial.Fiber.Count>=2;
+        Add(TEXT("Weave selected materials"),ExactReady?TFunction<void()>([Craft]{Craft(false);}):nullptr,TEXT("Exact individual recipe"));
+        Add(TEXT("Weave random available materials"),Near&&Available.Valid&&Available.Available>0&&Trial.Fiber.Count>=2?TFunction<void()>([Craft]{Craft(true);}):nullptr,TEXT("Recorded member selection"));
+        if(Trial.Next)Add(TEXT("View crafted objects"),[this]{GameplayMaterialCategory=2;Show(EFieldPage::FieldInventory);});
+        Add(TEXT("Save field journal"),[this]{Feedback=SaveJournal(*Session->MaterialPracticeState)?TEXT("Field journal saved."):TEXT("Journal not saved.");Show(Page,Focus);},TEXT("Immutable receipt"));
+    }else{
+        const TCHAR* Categories[]={TEXT("Twigs"),TEXT("Fibers"),TEXT("Woven baskets")};
+        Choice(TEXT("Pack section"),[this](int32 D){GameplayMaterialCategory=(GameplayMaterialCategory+D+3)%3;GameplayMaterialPage=0;Show(Page,Focus);},Categories[GameplayMaterialCategory]);
+        const int32 Count=GameplayMaterialCategory==0?int32(Trial.Twigs.Count):GameplayMaterialCategory==1?int32(Trial.Fiber.Count):int32(Trial.Next);
+        const int32 Pages=FMath::Max(1,(Count+7)/8);GameplayMaterialPage=FMath::Clamp(GameplayMaterialPage,0,Pages-1);
+        Choice(TEXT("Pack page"),[this,Pages](int32 D){GameplayMaterialPage=(GameplayMaterialPage+D+Pages)%Pages;Show(Page,Focus);},FString::Printf(TEXT("%d / %d"),GameplayMaterialPage+1,Pages));
+        GameplayTileStart=Rows.Num();
+        for(int32 I=GameplayMaterialPage*8;I<FMath::Min(Count,(GameplayMaterialPage+1)*8);++I){
+            if(GameplayMaterialCategory==0){
+                const auto M=Trial.Twigs.Members[I];const auto* H=Trial.HistoryFor(M.Ref);if(!H)continue;
+                const FString Status=M.Reserved?TEXT("Reserved"):M.Protected?TEXT("Protected"):Trial.Selected==M.Ref.Item?TEXT("Selected"):TEXT("Available");
+                Add(FString::Printf(TEXT("Twig #%llu"),M.Ref.Item),[this,Ref=M.Ref]{
+                    auto& S=*Session->MaterialPracticeState;
+                    if(S.ChooseRecordedTwig(Ref))Feedback=TEXT("Exact twig selected for weaving.");
+                    else if(const auto* LiveMember=S.MemberById(Ref.Item);LiveMember&&LiveMember->Ref==Ref&&S.ChooseMember(Ref.Item,false))Feedback=TEXT("Inspect only: this member cannot be consumed.");
+                    else Feedback=TEXT("That member is no longer in the pack.");
+                    Show(Page,Focus);
+                },FString::Printf(TEXT("%llu mm | %s"),H->Facts.LengthMm,*Status));
+            }else if(GameplayMaterialCategory==1){
+                const auto M=Trial.Fiber.Members[I];const auto* H=Trial.HistoryFor(M.Ref);if(!H)continue;
+                Add(FString::Printf(TEXT("Fiber #%llu"),M.Ref.Item),[this,Ref=M.Ref]{
+                    auto& S=*Session->MaterialPracticeState;auto& Pick=Session->FieldFiberSelection;GameplayInspectedFiber=Ref.Item;
+                    if(Pick.Contains(Ref.Item))Pick.Remove(Ref.Item);
+                    else if(Pick.Num()<2&&S.CanChooseRecordedFiber(Ref))Pick.Add(Ref.Item);
+                    else Feedback=TEXT("Choose two available fibers for the recipe.");
+                    Show(Page,Focus);
+                },FiberPicks.Contains(M.Ref.Item)?TEXT("Selected binding"):M.Reserved?TEXT("Reserved"):M.Protected?TEXT("Protected"):TEXT("Available"));
+            }else{
+                const auto& H=Trial.Archive[110+I];
+                Add(FString::Printf(TEXT("Basket #%llu"),H.Item),[this,I]{Session->MaterialPracticeState->BasketFocus=std::size_t(I);Show(Page,Focus);},Trial.BasketFocus==std::size_t(I)?TEXT("Selected woven object"):TEXT("Woven object"));
+            }
+        }
+        GameplayTileEnd=Rows.Num();
+        if(GameplayMaterialCategory==1){
+            for(std::size_t I=0;I<Trial.Fiber.Count;++I)if(Trial.Fiber.Members[I].Ref.Item==GameplayInspectedFiber)if(const auto* H=Trial.HistoryFor(Trial.Fiber.Members[I].Ref))
+                GameplaySelection=FString::Printf(TEXT("Fiber #%llu | Source #%llu | Place #%llu\n%llu g of binding material"),H->Item,H->NaturalSource,H->Place,H->Facts.MassGrams);
+            Add(TEXT("Clear fiber selection"),[this]{Session->FieldFiberSelection.Reset();Show(Page,Focus);},FString::Printf(TEXT("%d/2 selected"),FiberPicks.Num()));
+        }
+        if(GameplayMaterialCategory==2)if(const auto* B=Trial.InspectBasket()){
+            GameplaySelection=FString::Printf(TEXT("Basket #%llu | Three exact original members\nTwig #%llu • Fibers #%llu and #%llu"),B->Item,B->Parents[0].Item,B->Parents[1].Item,B->Parents[2].Item);
+            Add(TEXT("Display selected object in world"),[this]{
+                auto* C=Session->PC->GetCharacter();auto* Land=Session->Island();auto& S=*Session->MaterialPracticeState;const auto* SelectedBasket=S.InspectBasket();
+                if(C&&Land&&SelectedBasket&&AArtisanBasketPreview::Show(*C,*Land,*SelectedBasket,{S.Archive.data(),S.Count})){Session->HUD->CloseFieldMenu();return;}
+                Feedback=TEXT("Find clear, dry ground to display the basket.");Show(Page,Focus);
+            },TEXT("Exact physical study"));
+        }
+        if(Bank){
+            const auto V=Bank->InventoryCustody();
+            const auto SupportText=[](Quartermaster::Support S)->const TCHAR*{using Quartermaster::Support;switch(S){case Support::Pad:return TEXT("pad");case Support::Hands:return TEXT("hands");case Support::Bench:return TEXT("bench");case Support::Crate:return TEXT("crate");case Support::Drawer:return TEXT("drawer");case Support::Belt:return TEXT("belt");case Support::Rail:return TEXT("rail");}return TEXT("unknown");};
+            Add(TEXT("Physical supply custody"),nullptr,FString::Printf(TEXT("Crate %s • coil %s • fitting %s"),SupportText(V.Crate),SupportText(V.Line),SupportText(V.Spare)));
+            Add(TEXT("Store physical bank"),[this]{auto* C=Session->PC->GetCharacter();auto* B=C?AQuartermasterPracticeBank::Find(*C):nullptr;
+                if(B&&B->SavePractice()){AArtisanBasketPreview::ClearForPlayer(*C);B->Destroy();Feedback=TEXT("Supply bank saved and packed away.");}else Feedback=TEXT("Could not preserve physical custody; bank remains placed.");Show(Page,Focus);},TEXT("Save custody first"));
+        }else{
+            Add(TEXT("Place new supply bank"),[this]{auto* C=Session->PC->GetCharacter();auto* Land=Session->Island();if(C&&Land&&AQuartermasterPracticeBank::Create(*C,*Land)){Session->HUD->CloseFieldMenu();return;}Feedback=TEXT("Clear level dry ground required; saved custody retained.");Show(Page,Focus);},TEXT("Physical crate, rail and coil"));
+            const auto DeliveryNames=AQuartermasterPracticeBank::PracticeReceiptNames();
+            if(!DeliveryNames.IsEmpty()){
+                if(DeliveryReceiptSelection.IsEmpty())DeliveryReceiptSelection=DeliveryNames[0];
+                uint64 Revision=0;const bool Valid=AQuartermasterPracticeBank::PreviewPracticeReceipt(DeliveryReceiptSelection,Revision);
+                const int32 Index=DeliveryNames.IndexOfByKey(DeliveryReceiptSelection);
+                Choice(TEXT("Saved supply bank"),[this](int32 D){const auto Current=AQuartermasterPracticeBank::PracticeReceiptNames();if(!Current.IsEmpty())DeliveryReceiptSelection=Cycle(Current,DeliveryReceiptSelection,D);Show(Page,Focus);},Valid?FString::Printf(TEXT("%d/%d | Revision %llu"),Index+1,DeliveryNames.Num(),Revision):TEXT("Unavailable"));
+                TFunction<void()> RestoreAction;
+                if(Valid)RestoreAction=[this,Exact=DeliveryReceiptSelection]{auto* C=Session->PC->GetCharacter();auto* Land=Session->Island();if(C&&Land&&AQuartermasterPracticeBank::Create(*C,*Land,true,Exact)){Session->HUD->CloseFieldMenu();return;}Feedback=TEXT("Selected custody could not be placed or restored; no substitution.");Show(Page,Focus);};
+                Add(TEXT("Resume selected supply bank"),MoveTemp(RestoreAction),TEXT("Exact saved custody"));
+            }
+        }
+        Add(TEXT("Open crafting"),[this]{Show(EFieldPage::FieldCrafting);},TEXT("Weaving bench"));
+        Add(TEXT("Material provenance journal"),[this]{MaterialHistoryReturn=EFieldPage::FieldInventory;Show(EFieldPage::MaterialPractice);},TEXT("Trace exact materials"));
+    }
+    Add(TEXT("Return to exploration"),[this]{Session->HUD->CloseFieldMenu();});
+}
+void SWayfinderMenu::MaterialPractice()
+{
+    Kicker=TEXT("FIELD WORKSHOP     /     PRACTICE");
+    Title=TEXT("Threads of origin");
+    if(!EnsureMaterialPractice()){Detail=TEXT("Return to a solo session to use this practice workshop.");Add(TEXT("Back"),[this]{Back();});return;}
     auto& Trial=*Session->MaterialPracticeState;
     Detail=FString::Printf(TEXT("Each twig is an individual object. %d twigs and %d fibers remain. This separate workshop does not modify your world inventory or saves. Save a practice journal to inspect exact provenance after restart."),int32(Trial.Twigs.Count),int32(Trial.Fiber.Count));
     if(!Feedback.IsEmpty())Detail+=TEXT("\n")+Feedback;
@@ -147,10 +279,12 @@ void SWayfinderMenu::MaterialPractice()
         Feedback=Made?TEXT("Basket woven. Exact member identities preserved."):TEXT("One or more selected materials are unavailable, protected, reserved, or insufficient.");
         Show(Page,Focus);
     };
-    if(FiberReady&&Member&&!Member->Protected&&!Member->Reserved)Add(TEXT("Weave a basket from selected twig"),[Craft]{Craft(false);},TEXT("1 twig + 2 fibers"));
-    else Add(TEXT("Weave a basket from selected twig"),nullptr,FiberReady?TEXT("Choose an available twig"):TEXT("Choose two fibers or random pair"));
-    if(FiberReady)Add(TEXT("Weave a basket from random twig"),[Craft]{Craft(true);},TEXT("Recorded seed"));
-    else Add(TEXT("Weave a basket from random twig"),nullptr,TEXT("Choose two fibers or random pair"));
+    if(MaterialHistoryReturn==EFieldPage::Developer){
+        if(FiberReady&&Member&&!Member->Protected&&!Member->Reserved)Add(TEXT("Weave a basket from selected twig"),[Craft]{Craft(false);},TEXT("1 twig + 2 fibers"));
+        else Add(TEXT("Weave a basket from selected twig"),nullptr,FiberReady?TEXT("Choose an available twig"):TEXT("Choose two fibers or random pair"));
+        if(FiberReady)Add(TEXT("Weave a basket from random twig"),[Craft]{Craft(true);},TEXT("Recorded seed"));
+        else Add(TEXT("Weave a basket from random twig"),nullptr,TEXT("Choose two fibers or random pair"));
+    }else Add(TEXT("Return to physical workbench"),[this]{Show(EFieldPage::FieldCrafting);},TEXT("Craft only at a placed bench"));
     Add(MaterialCatalogOpen?TEXT("Hide material history catalog"):TEXT("Browse all material history"),[this]{MaterialCatalogOpen=!MaterialCatalogOpen;Show(Page,Focus);},
         TEXT("Exact items, gathered origins and crafted outcomes"));
     const auto FollowExact=[this](uint64 Item,uint64 Event){
@@ -272,7 +406,7 @@ void SWayfinderMenu::MaterialPractice()
         const FString SelectedReceipt=Files[PracticeJournalIndex];
         Add(TEXT("Restore selected journal"),[this,SelectedReceipt]{const auto Loaded=LoadNamedJournal(JournalFolder(),SelectedReceipt,*Session->MaterialPracticeState);if(Loaded==EJournalLoad::Loaded)MaterialFiberPick.Reset();Feedback=Loaded==EJournalLoad::Loaded?TEXT("Restored the selected immutable journal. Other archives were retained."):TEXT("This journal is invalid or missing. No stock or archives were changed; choose an earlier journal.");Show(Page,Focus);});
     }
-    Add(TEXT("Reset practice stock"),[this]{Session->MaterialPracticeState->Reset();MaterialFiberPick.Reset();Feedback.Reset();Show(Page,Focus);});
+    if(MaterialHistoryReturn==EFieldPage::Developer)Add(TEXT("Reset practice stock"),[this]{Session->MaterialPracticeState->Reset();MaterialFiberPick.Reset();Session->FieldFiberSelection.Reset();Feedback.Reset();Show(Page,Focus);});
     Add(TEXT("Back"),[this]{Back();});
 }
 

@@ -14,7 +14,7 @@ enum class EFieldPage : uint8
 {
     Home, Journal, Settings, Together, Confirm, Working, Receipt, Notes, Write, Read,
     Interface, Audio, Graphics, Display, KeepDisplay, Controls, Developer, Weather, Faces, Inspect, Camera, Lens, Look, Frame, Tuning, Album, Print, Performance,
-    Actions, Invite, Equipment, Wardrobe, OutfitName, Valleys, GestureInput, MaterialPractice, Glider
+    Actions, Invite, Equipment, Wardrobe, OutfitName, Valleys, GestureInput, MaterialPractice, Glider, FieldInventory, FieldCrafting
 };
 
 enum class EWayfinderVisit : uint8 { Save, New, Latest, Selected, Earlier, Cove, Birch, Bluff, Shelf, Sound, Gorge, Wildwood, Corrie, Ridge, Riverbank };
@@ -48,6 +48,7 @@ public:
     bool PressToOpen() const { return GestureInput==WayfinderII::EGestureInput::Press; }
     TWeakObjectPtr<AWayfinderHUD> HUD;
     TSharedPtr<FMaterialPracticeState> MaterialPracticeState;
+    TArray<uint64> FieldFiberSelection;
     TWeakObjectPtr<AHorizonController> PC;
     bool IsReady() const;
     bool Solo() const;
@@ -207,6 +208,13 @@ private:
     double ShotTime = 0.;
     void Developer();
     void MaterialPractice();
+    bool EnsureMaterialPractice();
+    void GameplayMaterials();
+    void ComposeGameplayMaterials();
+    int32 GameplayTileStart=INDEX_NONE,GameplayTileEnd=INDEX_NONE,GameplayMaterialCategory=0,GameplayMaterialPage=0;
+    EFieldPage MaterialHistoryReturn=EFieldPage::Developer;
+    uint64 GameplayInspectedFiber=0;
+    FString GameplaySummary,GameplaySelection;
     int32 PracticeJournalIndex=0;
     FString DeliveryReceiptSelection;
     int32 DeliveryHistoryPage=0;

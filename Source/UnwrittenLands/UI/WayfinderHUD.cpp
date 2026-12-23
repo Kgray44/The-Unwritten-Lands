@@ -2,6 +2,8 @@
 #include "WayfinderMenu.h"
 #if UE_BUILD_DEVELOPMENT
 #include "../Integration/MaterialPractice.h"
+#include "../Quartermaster/QuartermasterPracticeBank.h"
+#include "../Artisan/ArtisanBasketPreview.h"
 #endif
 #include "WayfinderII/GestureWheel.h"
 #include "WayfinderII/FieldDevice.h"
@@ -322,6 +324,51 @@ bool AWayfinderHUD::ProbeGliderSettings()
     UE_LOG(LogTemp,Display,TEXT("KESTREL_SETTINGS_MENU PASS actual Settings entry, both steering choices, auto-center toggles, real slider 80%% persisted, reset 65%% and Back"));
     return true;
 }
+bool AWayfinderHUD::ProbeGameplayInventory()
+{
+    if(!Session||!Session->Solo()||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("GenesisArtisanBasketProbe"))||!FParse::Param(FCommandLine::Get(),TEXT("GenesisPackageSmoke")))return false;
+    if(!Menu)OpenFieldMenu();if(!Menu)return false;Menu->Show(EFieldPage::Home);
+    const auto Select=[this](const TCHAR* Label){const int32 I=Menu->Rows.IndexOfByPredicate([Label](const FFieldRow& R){return R.Label==Label&&bool(R.Execute);});if(I==INDEX_NONE)return false;Menu->Choose(I);return true;};
+    if(!Select(TEXT("Field inventory"))||Menu->Page!=EFieldPage::FieldInventory||!Select(TEXT("Twig #103")))return false;
+    if(!Session->MaterialPracticeState||Session->MaterialPracticeState->Selected!=103)return false;
+    if(!Select(TEXT("Pack section"))||!Select(TEXT("Fiber #203"))||!Select(TEXT("Pack page"))||!Select(TEXT("Fiber #209")))return false;
+    return Session->FieldFiberSelection.Num()==2;
+}
+bool AWayfinderHUD::ProbeOpenGameplayCraftingPage()
+{
+    if(!Menu||Menu->Page!=EFieldPage::FieldInventory)return false;
+    const int32 I=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("Open crafting")&&bool(R.Execute);});
+    if(I==INDEX_NONE)return false;Menu->Choose(I);
+    if(!Menu||Menu->Page!=EFieldPage::FieldCrafting)return false;
+    // A recipe cannot be run without a physically placed workbench.
+    return !Menu->Rows.ContainsByPredicate([](const FFieldRow& R){return R.Label==TEXT("Weave selected materials")&&bool(R.Execute);});
+}
+bool AWayfinderHUD::ProbePlaceGameplayStation()
+{
+    if(!Menu||Menu->Page!=EFieldPage::FieldCrafting||!Session||!Session->PC.IsValid())return false;
+    const int32 I=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("Place physical workbench")&&bool(R.Execute);});
+    if(I==INDEX_NONE)return false;Menu->Choose(I);
+    auto* C=Session->PC->GetCharacter();return C&&AQuartermasterPracticeBank::Find(*C)&&!Menu;
+}
+bool AWayfinderHUD::ProbeCraftGameplayStation()
+{
+    if(!Menu||Menu->Page!=EFieldPage::FieldCrafting)return false;
+    const int32 I=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("Weave selected materials")&&bool(R.Execute);});
+    if(I==INDEX_NONE)return false;Menu->Choose(I);
+    if(!ProbeVerifyMaterialBasket())return false;
+    auto* C=Session->PC->GetCharacter();if(!C)return false;
+    for(TActorIterator<AArtisanBasketPreview> It(C->GetWorld());It;++It)
+        if(It->ProbeItem()==800&&It->ProbeTwig()==103&&It->ProbeSource()==4003)return true;
+    return false;
+}
+bool AWayfinderHUD::ProbeResetGameplayStation()
+{
+    if(!Session||!Session->MaterialPracticeState||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("GenesisArtisanBasketProbe")))return false;
+    CloseFieldMenu();auto* C=Session->PC->GetCharacter();if(!C)return false;
+    if(auto* B=AQuartermasterPracticeBank::Find(*C))B->Destroy();
+    for(TActorIterator<AArtisanBasketPreview> It(C->GetWorld());It;++It)It->Destroy();
+    Session->MaterialPracticeState->Reset();Session->FieldFiberSelection.Reset();return true;
+}
 bool AWayfinderHUD::ProbeOpenMaterialBrowser()
 {
     if(!Session||!Session->Solo()||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("GenesisArtisanBasketProbe"))||!FParse::Param(FCommandLine::Get(),TEXT("GenesisPackageSmoke")))return false;
@@ -426,6 +473,12 @@ bool AWayfinderHUD::ProbeDisplayMaterialBasket()
     return !Menu&&ProbeVerifyMaterialBasket();
 }
 #endif
+bool AWayfinderHUD::OpenFieldCrafting()
+{
+    if(!Session||!Session->Solo()||ConstructionActive()||DeviceActive()||IsGestureWheelOpen()||IsFieldMenuOpen())return false;
+    OpenFieldMenu();if(!Menu)return false;
+    Menu->Show(EFieldPage::FieldCrafting);return Menu->Page==EFieldPage::FieldCrafting;
+}
 void AWayfinderHUD::OpenFieldMenu()
 {
     if (ConstructionActive()) { CancelConstruction(); return; }

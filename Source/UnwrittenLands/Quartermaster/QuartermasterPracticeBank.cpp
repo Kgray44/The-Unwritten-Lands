@@ -11,6 +11,7 @@
 #include "ProceduralMeshComponent.h"
 #include "Components/BoxComponent.h"
 #include "../Horizon.h"
+#include "../UI/WayfinderHUD.h"
 #include "../Kestrel/KestrelPractice.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -161,6 +162,16 @@ bool AQuartermasterPracticeBank::Initialize(ACharacter& Player)
     Bindings.Cradle=Anchor(Root,{0,0,91});Piece(Bindings.Cradle,{0,0,-7},{76,93,14},Pale);
     for(double X:{-30.,30.})for(double Y:{-38.,38.})Piece(Root,{X,Y,38},{9,9,76},Wood,false);
     Bindings.WallBay=Anchor(Root,{30,72,105});Piece(Bindings.WallBay,{0,0,0},{9,66,90},Wood);
+    // A real side table on the existing delivery bank. Its material samples
+    // are visual cues; exact selected stock remains in the authoritative pack.
+    CraftingTray=Piece(Root,{0,-57,95},{62,34,7},FColor(164,114,63));
+    Piece(Root,{-25,-57,47},{7,8,89},Wood,false);
+    Piece(Root,{25,-57,47},{7,8,89},Wood,false);
+    for(int32 I=0;I<4;++I){
+        auto* Twig=Piece(Root,{-15+I*3.,-61+I*2.,100},{23,1.2,1.2},FColor(98,65,36),false,true);
+        if(Twig)Twig->SetRelativeRotation(FRotator(0,0,90));
+    }
+    for(int32 I=0;I<3;++I)Piece(Root,{-17+I*2.,-48,100},{10,2,1.5},FColor(200,169,105),false);
     Bindings.Drawer=Anchor(Root,{-27,0,62});Piece(Bindings.Drawer,{0,0,0},{21,66,17},Wood);Piece(Bindings.Drawer,{-14,0,0},{7,24,5},Brass);
     Bindings.CrateVisual=Anchor(Bindings.Pad,{0,0,0});CrateMesh=Piece(Bindings.CrateVisual,{0,0,16},{48,48,32},Wood);
     for(double Y:{-24.,24.}){Piece(Bindings.CrateVisual,{0,Y,17},{48,5,32},Iron,false);for(double Z:{7.,16.,25.})Piece(Bindings.CrateVisual,{0,Y*1.015,Z},{46,.65,.8},FColor(71,46,30),false);}
@@ -187,6 +198,30 @@ bool AQuartermasterPracticeBank::Initialize(ACharacter& Player)
     RopeMesh->CreateMeshSection_LinearColor(0,V,Tri,N,UV,Colors,Tangents,false,false);if(Canvas)RopeMesh->SetMaterial(0,Canvas);else if(Finish){if(auto* Mat=UMaterialInstanceDynamic::Create(Finish,RopeMesh)){Mat->SetVectorParameterValue(TEXT("Color"),FLinearColor::FromSRGBColor(Rope));RopeMesh->SetMaterial(0,Mat);}}
     auto PlayerAnchor=[&](FVector Offset){auto* C=NewObject<USceneComponent>(&Player,NAME_None,RF_Transient);Player.AddInstanceComponent(C);C->SetupAttachment(Player.GetRootComponent());C->SetRelativeLocation(Offset);C->RegisterComponent();return C;};
     Hands=PlayerAnchor({52,0,10});Belt=PlayerAnchor({-7,36,-16});Refresh();return true;
+}
+bool AQuartermasterPracticeBank::CanUseCrafting(const ACharacter& Player) const
+{
+    const auto* PC=Cast<AHorizonController>(Player.GetController());
+    if(Walker.Get()!=&Player||!PC||!PC->IsLocalController()||!Player.HasAuthority()||GetNetMode()!=NM_Standalone||
+       !CraftingTray||!Player.GetCharacterMovement()||!Player.GetCharacterMovement()->IsMovingOnGround()||
+       PC->GetViewTarget()!=&Player||PC->GrappleInHand()||
+       FVector::DistSquared(Player.GetActorLocation(),CraftingTray->GetComponentLocation())>FMath::Square(360.))return false;
+    if(const auto* Glider=Player.FindComponentByClass<UKestrelPractice>();Glider&&Glider->Armed())return false;
+    // A wall cannot make an otherwise nearby station usable.
+    FCollisionQueryParams Q(SCENE_QUERY_STAT(FieldCraftReach),false,&Player);Q.AddIgnoredActor(this);
+    return !GetWorld()->LineTraceTestByChannel(Player.GetPawnViewLocation(),CraftingTray->GetComponentLocation()+FVector(0,0,8),ECC_Visibility,Q);
+}
+FVector AQuartermasterPracticeBank::CraftingOutputLocation() const
+{
+    return GetActorTransform().TransformPosition(FVector(12,-57,101));
+}
+bool AQuartermasterPracticeBank::CraftingFocused() const
+{
+    const auto* C=Walker.Get();
+    if(!C||!Ready()||!CanUseCrafting(*C))return false;
+    auto* PC=CastChecked<AHorizonController>(C->GetController());FVector Eyes;FRotator Aim;PC->GetPlayerViewPoint(Eyes,Aim);
+    FHitResult Hit;FCollisionQueryParams Q(SCENE_QUERY_STAT(FieldCraftFocus),false,C);
+    return GetWorld()->LineTraceSingleByChannel(Hit,Eyes,Eyes+Aim.Vector()*650.,ECC_Visibility,Q)&&Hit.GetComponent()==CraftingTray.Get();
 }
 bool AQuartermasterPracticeBank::Ready() const
 {
@@ -224,6 +259,13 @@ void AQuartermasterPracticeBank::Tick(float Dt)
     Super::Tick(Dt);if(!Walker.IsValid()){Destroy();return;}
     ++Frame;const auto Fresh=Focus();const auto Offer=Delivery->PaintOffer(Fresh,Frame);bOffer=Offer.Visible;
     const auto Guide=Quartermaster::BankGuide(Delivery->Snapshot(),Offer,Fresh);
+    if(CraftingFocused()){
+        auto* OwnerPC=Cast<AHorizonController>(Walker->GetController());auto* OwnerHUD=OwnerPC?Cast<AWaymarkHUD>(OwnerPC->GetHUD()):nullptr;
+        if(OwnerHUD&&ActivePrompt!=TEXT("E - Open weaving bench")){
+            OwnerHUD->DismissNotification(ActivePrompt);ActivePrompt=TEXT("E - Open weaving bench");OwnerHUD->Notify(ActivePrompt);
+        }
+        bOffer=false;LastPromptOffer={};return;
+    }
     auto* PC=Cast<AHorizonController>(Walker->GetController());auto* HUD=PC?Cast<AWaymarkHUD>(PC->GetHUD()):nullptr;
     if(!Guide.Visible||!HUD){
         if(HUD)HUD->DismissNotification(ActivePrompt);
@@ -239,6 +281,10 @@ void AQuartermasterPracticeBank::Tick(float Dt)
 }
 bool AQuartermasterPracticeBank::Interact(ACharacter& Player)
 {
+    if(Walker.Get()==&Player&&CraftingFocused()){
+        auto* PC=Cast<AHorizonController>(Player.GetController());
+        if(auto* HUD=PC?Cast<AWayfinderHUD>(PC->GetHUD()):nullptr;HUD&&HUD->OpenFieldCrafting())return true;
+    }
     if(Walker.Get()!=&Player||!bOffer||!Ready()||Command==MAX_uint64)return false;
     const auto R=Delivery->UsePaintedOffer(Focus(),Frame,++Command);bOffer=false;
     auto* PC=Cast<AHorizonController>(Player.GetController());auto* HUD=PC?Cast<AWaymarkHUD>(PC->GetHUD()):nullptr;

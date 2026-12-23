@@ -72,7 +72,7 @@ void SWayfinderMenu::Developer()
             }, TEXT("Showcase"));
         if (Authority && Island->GetNetMode() == NM_Standalone)
         {
-            Add(TEXT("Material history workshop"), [this]{ Feedback.Reset(); Show(EFieldPage::MaterialPractice); },TEXT("Solo trial"));
+            Add(TEXT("Material history workshop"), [this]{ Feedback.Reset(); MaterialHistoryReturn=EFieldPage::Developer; Show(EFieldPage::MaterialPractice); },TEXT("Solo trial"));
             Rows.Last().Hint=TEXT("Inspect individual material history and craft a basket using the actual Artisan and Quartermaster systems.");
             Add(TEXT("Quartermaster delivery bank"),[this]{
                 auto* Walker=Session->PC.IsValid()?Session->PC->GetCharacter():nullptr;auto* Land=Session->Island();if(!Walker||!Land)return;
