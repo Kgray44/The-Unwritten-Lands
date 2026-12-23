@@ -1,6 +1,7 @@
 #include "KestrelPractice.h"
 #include "LaunchSurvey.h"
 #include "ExpeditionRoute.h"
+#include "LandingCorridor.h"
 #if UE_BUILD_DEVELOPMENT
 #include "../Horizon.h"
 #include "../Atmosphere/LivingField.h"
@@ -541,6 +542,8 @@ struct FPracticeFlightProbe
         CourseIsland=Island;const auto Spawn=C->GetActorLocation();
         const auto Air=Island->SampleEnvironment(Spawn);
         FVector Here=Spawn;double Best=-1e9;int32 Screened=0,Qualified=0;
+        std::array<int32,static_cast<std::size_t>(Kestrel::FlareReject::Count)> Rejections{};
+        const auto Reject=[&](Kestrel::FlareReject Reason){++Rejections[static_cast<std::size_t>(Reason)];};
         // Strong headwind alone chose the actual lee/uphill negative control
         // twice (230/233). Survey bounded nearby launch columns as well as
         // heading. Select an adequate-clearance, weak-sink corridor *before*
@@ -559,11 +562,11 @@ struct FPracticeFlightProbe
             for(int I=0;I<16;++I){
                 const auto Heading=FRotator(0,I*22.5,0).Vector();
                 const double Headwind=-FVector::DotProduct(Heading,FVector(DeckAir.Wind.x,DeckAir.Wind.y,0.));
-                if(Headwind<.5)continue; // avoid launching into a tailwind at sprint speed
+                if(Headwind<.5){Reject(Kestrel::FlareReject::Headwind);continue;} // avoid launching into a tailwind at sprint speed
                 const FVector Across(-Heading.Y,Heading.X,0.);
                 const double Crosswind=FVector::DotProduct(Across,FVector(DeckAir.Wind.x,DeckAir.Wind.y,0.));
-                if(FlareProbe&&FMath::Abs(Crosswind)>2.5)continue;
-                const auto Along=[&](int J){return Base+Heading*(J*1000.)+(FlareProbe?Across*(.5*Crosswind*100.*(J*1000./1200.)):FVector::ZeroVector);};
+                if(FlareProbe&&FMath::Abs(Crosswind)>2.5){Reject(Kestrel::FlareReject::Crosswind);continue;}
+                const auto Along=[&](int J){return Base+Heading*(J*1000.)+(FlareProbe?Across*Kestrel::DriftPredictionCm(J*10.,Crosswind):FVector::ZeroVector);};
                 bool Dry=true;double Sink=0.,MinClearance=1e9,Rising=0.,PeakRising=0.;int Known=0,RisingKnown=0;
                 for(int J=1;J<=(FlareProbe?20:10);++J){
                     auto Pos=Along(J);const auto S=Island->SampleEnvironment(Pos);
@@ -575,18 +578,19 @@ struct FPracticeFlightProbe
                         if(!Forecast.Valid||!Forecast.TerrainAvailable){Dry=false;break;}const double LiftAir=FMath::Max(0.,Forecast.Wind.z);
                         Rising+=LiftAir;PeakRising=FMath::Max(PeakRising,LiftAir);++RisingKnown;}
                 }
-                ++Screened;if(!Dry||Known!=7)continue;
+                ++Screened;if(!Dry||Known!=7){Reject(Kestrel::FlareReject::DryRunout);continue;}
                 // A route across rising ground or severe sink is not a fair
                 // controlled cruise reference. Keep the failed evidence as a
                 // negative control; do not relax the actual flight thresholds.
-                if(MinClearance<(FlareProbe?7.:12.)||Sink/Known>.7)continue;
+                if(MinClearance<(FlareProbe?7.:12.)){Reject(Kestrel::FlareReject::Clearance);continue;}
+                if(Sink/Known>.7){Reject(Kestrel::FlareReject::Sink);continue;}
                 double LandingPenalty=0.;
                 if(FlareProbe){
                     // Build 235's favorable ridge carried the wing >440 m
                     // beyond the nominal landing band into coastal recovery.
                     // Screen an extended dry runout and low sustained rising
                     // air before selecting this dedicated landing fixture.
-                    if(RisingKnown!=20||Rising/RisingKnown>.60||PeakRising>1.5)continue;
+                    if(RisingKnown!=20||Rising/RisingKnown>.60||PeakRising>1.5){Reject(Kestrel::FlareReject::RisingAir);continue;}
                     double PeakUphill=0.,PeakAcross=0.,SlopeSum=0.;int32 LandingKnown=0,GentleSites=0;
                     // Flare approach screens the probable wind-drift corridor
                     // plus eight metres either side (wider than the sail).
@@ -599,7 +603,8 @@ struct FPracticeFlightProbe
                         const double SideSlope=FMath::Abs(FVector::DotProduct(Normal,Across)/FMath::Max(.3,Normal.Z));
                         PeakUphill=FMath::Max(PeakUphill,Uphill);PeakAcross=FMath::Max(PeakAcross,SideSlope);SlopeSum+=Uphill;++LandingKnown;
                         if(Uphill<=.12&&SideSlope<=.22)++GentleSites;}
-                    if(!LaneValid||LandingKnown!=30||PeakUphill>.40||PeakAcross>.32||GentleSites<15)continue;
+                    Kestrel::LandingScreen Screen{Headwind,Crosswind,MinClearance,Sink/Known,Rising/RisingKnown,PeakRising,PeakUphill,PeakAcross,LandingKnown?SlopeSum/LandingKnown:0.,LaneValid,RisingKnown,LandingKnown,GentleSites};
+                    const auto Reason=Kestrel::ScreenFlare(Screen);if(Reason!=Kestrel::FlareReject::None){Reject(Reason);continue;}
                     LandingPenalty=55.*PeakUphill+50.*PeakAcross+20.*SlopeSum/LandingKnown+55.*Rising/RisingKnown+10.*FMath::Abs(Crosswind);
                 }
                 ++Qualified;const double Score=FMath::Min(Headwind,5.)*4.+FMath::Min(MinClearance,50.)-30.*Sink/Known-.015*FVector::Dist2D(Base,Spawn)*.01-LandingPenalty;
@@ -607,6 +612,7 @@ struct FPracticeFlightProbe
             }
         }
         UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE corridor_screen screened=%d qualified=%d score=%.3f selected=%s"),Screened,Qualified,Best,*Here.ToCompactString());
+        if(FlareProbe)UE_LOG(LogTemp,Display,TEXT("KESTREL_FLARE corridor_rejections headwind=%d crosswind=%d dry=%d clearance=%d sink=%d rising=%d coverage=%d uphill=%d side_slope=%d"),Rejections[2],Rejections[3],Rejections[4],Rejections[5],Rejections[6],Rejections[7],Rejections[8],Rejections[9],Rejections[10]);
         if(Best<=-1e9||CourseHeading.IsNearlyZero())return false;
         auto* Platform=C->GetWorld()->SpawnActor<AActor>();if(!Platform)return false;
         LaunchPlatform=Platform;
