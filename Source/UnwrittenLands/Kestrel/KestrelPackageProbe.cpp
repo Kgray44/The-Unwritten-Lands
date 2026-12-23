@@ -584,16 +584,16 @@ struct FPracticeFlightProbe
         // approach give the same control/force/landing gates a safe location.
         // The legacy held-W cruise remains its original 45 m deck.
         const double LaunchHeight=FlareProbe?3200.:4500.;
-        const int Extent=FlareProbe?9:2;
-        int32 BestObstacles=0;const FCollisionQueryParams RunoutParams(SCENE_QUERY_STAT(KestrelFlareRunout),false,C);
+        const int Extent=FlareProbe?16:2;const double Grid=FlareProbe?1500.:3000.;const int Directions=FlareProbe?32:16;
+        int32 BestObstacles=0,BestLandingObstacles=0;const FCollisionQueryParams RunoutParams(SCENE_QUERY_STAT(KestrelFlareRunout),false,C);
         for(int Y=-Extent;Y<=Extent;++Y)for(int X=-Extent;X<=Extent;++X){
-            FVector Base=Spawn+FVector(X*3000.,Y*3000.,0.);
+            FVector Base=Spawn+FVector(X*Grid,Y*Grid,0.);
             const auto Ground=Island->SampleEnvironment(Base);
             if(!Ground.bValid||(Ground.Water.Valid&&Ground.Water.SurfaceZ>Ground.FloorZ+10.))continue;
             Base.Z=Ground.FloorZ+C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()+2.;
             const auto DeckAir=Island->SampleAtmosphere(Base+FVector(0,0,LaunchHeight));if(!DeckAir.Valid||!DeckAir.TerrainAvailable)continue;
-            for(int I=0;I<16;++I){
-                const auto Heading=FRotator(0,I*22.5,0).Vector();
+            for(int I=0;I<Directions;++I){
+                const auto Heading=FRotator(0,I*360./Directions,0).Vector();
                 const double Headwind=-FVector::DotProduct(Heading,FVector(DeckAir.Wind.x,DeckAir.Wind.y,0.));
                 if(Headwind<.5){Reject(Kestrel::FlareReject::Headwind);continue;} // avoid launching into a tailwind at sprint speed
                 const FVector Across(-Heading.Y,Heading.X,0.);
@@ -617,7 +617,7 @@ struct FPracticeFlightProbe
                 // negative control; do not relax the actual flight thresholds.
                 if(MinClearance<(FlareProbe?7.:12.)){Reject(Kestrel::FlareReject::Clearance);continue;}
                 if(Sink/Known>.7){Reject(Kestrel::FlareReject::Sink);continue;}
-                double LandingPenalty=0.;int32 RunoutObstacles=0;
+                double LandingPenalty=0.;int32 RunoutObstacles=0,LandingObstacles=0;
                 if(FlareProbe){
                     // Build 235's favorable ridge carried the wing >440 m
                     // beyond the nominal landing band into coastal recovery.
@@ -649,17 +649,22 @@ struct FPracticeFlightProbe
                         const auto GroundAt=Island->SampleEnvironment(P);if(!GroundAt.bValid){RunoutObstacles+=3;continue;}
                         for(double Height:{350.,650.,950.}){
                             P.Z=GroundAt.FloorZ+Height;
-                            if(C->GetWorld()->OverlapBlockingTestByChannel(P,Heading.Rotation().Quaternion(),ECC_Visibility,FCollisionShape::MakeBox(FVector(230.,430.,115.)),RunoutParams))++RunoutObstacles;
+                            if(C->GetWorld()->OverlapBlockingTestByChannel(P,Heading.Rotation().Quaternion(),ECC_Visibility,FCollisionShape::MakeBox(FVector(230.,430.,115.)),RunoutParams)){
+                                ++RunoutObstacles;if(J>=9&&J<=21)++LandingObstacles;}
+
                         }
                     }
-                    LandingPenalty+=85.*RunoutObstacles;
+                    // 240/241 hit the same real obstacle near 67 m despite an
+                    // improved whole-corridor score. Prioritize open terrain
+                    // in the measured touchdown band before farther obstacles.
+                    LandingPenalty+=45.*RunoutObstacles+240.*LandingObstacles;
                 }
                 ++Qualified;const double Score=FMath::Min(Headwind,5.)*4.+FMath::Min(MinClearance,50.)-30.*Sink/Known-.015*FVector::Dist2D(Base,Spawn)*.01-LandingPenalty;
-                if(Score>Best){Best=Score;Here=Base;CourseHeading=Heading;BestObstacles=RunoutObstacles;}
+                if(Score>Best){Best=Score;Here=Base;CourseHeading=Heading;BestObstacles=RunoutObstacles;BestLandingObstacles=LandingObstacles;}
             }
         }
         UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE corridor_screen screened=%d qualified=%d score=%.3f selected=%s"),Screened,Qualified,Best,*Here.ToCompactString());
-        if(FlareProbe)UE_LOG(LogTemp,Display,TEXT("KESTREL_FLARE corridor_rejections headwind=%d crosswind=%d dry=%d clearance=%d sink=%d rising=%d coverage=%d uphill=%d side_slope=%d selected_obstacle_samples=%d"),Rejections[2],Rejections[3],Rejections[4],Rejections[5],Rejections[6],Rejections[7],Rejections[8],Rejections[9],Rejections[10],BestObstacles);
+        if(FlareProbe)UE_LOG(LogTemp,Display,TEXT("KESTREL_FLARE corridor_rejections headwind=%d crosswind=%d dry=%d clearance=%d sink=%d rising=%d coverage=%d uphill=%d side_slope=%d selected_obstacle_samples=%d selected_landing_obstacle_samples=%d"),Rejections[2],Rejections[3],Rejections[4],Rejections[5],Rejections[6],Rejections[7],Rejections[8],Rejections[9],Rejections[10],BestObstacles,BestLandingObstacles);
         if(Best<=-1e9||CourseHeading.IsNearlyZero())return false;
         auto* Platform=C->GetWorld()->SpawnActor<AActor>();if(!Platform)return false;
         LaunchPlatform=Platform;
