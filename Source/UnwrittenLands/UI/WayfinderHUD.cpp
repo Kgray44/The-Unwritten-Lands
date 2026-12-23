@@ -298,6 +298,16 @@ bool AWayfinderHUD::ProbeResumeDeliveryReceipt(bool Oldest)
     if(Resume==INDEX_NONE)return false;
     Menu->Choose(Resume);return !Menu;
 }
+bool AWayfinderHUD::ProbeLivingAirWildwood()
+{
+    FString Mode;if(!Session||!Session->Solo()||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("GenesisPackageSmoke"))||!FParse::Value(FCommandLine::Get(),TEXT("GenesisKestrelProbe="),Mode)||Mode!=TEXT("AtmosphereCanopy"))return false;
+    if(!Menu)OpenFieldMenu();if(!Menu)return false;
+    const auto ChooseLabel=[this](const TCHAR* Label){
+        if(!Menu)return false;const int32 I=Menu->Rows.IndexOfByPredicate([Label](const FFieldRow& R){return R.Label==Label&&bool(R.Execute);});
+        if(I==INDEX_NONE)return false;Menu->Choose(I);return true;
+    };
+    return ChooseLabel(TEXT("Explore Verdant Valleys"))&&ChooseLabel(TEXT("Wildwood"));
+}
 bool AWayfinderHUD::ProbeGliderSettings()
 {
     if(!Session||!Session->Solo()||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("GenesisPackageSmoke")))return false;

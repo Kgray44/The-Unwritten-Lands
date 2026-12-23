@@ -66,6 +66,7 @@ public:
     bool OpenFieldCrafting();
 #if UE_BUILD_DEVELOPMENT
     bool ProbeGliderSettings();
+    bool ProbeLivingAirWildwood();
     bool ProbeResumeDeliveryReceipt(bool Oldest);
     bool ProbeOpenMaterialBrowser();
     bool ProbeGameplayInventory();
