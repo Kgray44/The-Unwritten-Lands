@@ -42,7 +42,7 @@ struct FPracticeFlightProbe
     int BankPhase=0;bool CenterChecked=false,HandlingMenuDone=false;double ReleaseBank=0.;double BankStart=0,InitialBankYaw=0,MaxYawChange=0,MaxHeadingError=0,MaxNormalError=0,MaxAnchorGap=0;
     double RightBank=0,LeftBank=0,ProbeWarmAt=0,DeckWarmAt=0,LeftStartYaw=0,RightYawChange=0,LeftYawChange=0;
     bool Wearable=false,WearSample=false,MouseProbe=false,Natural=false;
-    double WearStart=0,WearMotion=0,WearSpeed=0,WalkMotion=0,RunMotion=0,CameraMotion=0,WinchMotion=0;
+    double WearStart=0,WearMotion=0,WearSpeed=0,WalkMotion=0,RunMotion=0,CameraMotion=0,WinchMotion=0,CrouchReadyAt=0.;
     FVector WearReference{},WearOrigin{};
     FTransform WearReferenceMount=FTransform::Identity;
     TArray<FVector> WearStrapReference;double WearStrapMotion=0.,WalkStrapMotion=0.,RunStrapMotion=0.,CrouchStrapMotion=0.,CrouchMountMotion=0.;
@@ -76,10 +76,11 @@ struct FPracticeFlightProbe
             if(Strap.Num()!=WearStrapReference.Num())return End(false,TEXT("strap topology changed in motion"));
             for(int32 I=0;I<Strap.Num();++I)WearStrapMotion=FMath::Max(WearStrapMotion,FVector::Dist(Strap[I],WearStrapReference[I]));
             if(Elapsed<1.35)return true;
+            UE_LOG(LogTemp,Display,TEXT("KESTREL_WEARABLE_STAGE stage=%d strap_cm=%.3f mount=%.3f speed=%.2f distance=%.2f crouched=%d"),Stage,WearStrapMotion,WearMotion,WearSpeed,FVector::Dist(C->GetActorLocation(),WearOrigin),int(C->bIsCrouched));
             if(WearStrapMotion<.35||WearStrapMotion>80.)return End(false,TEXT("strap mesh rigid or unstable against animated body"));
             if(WearMotion<.5||WearSpeed<(Stage==30?120.:Stage==31?400.:65.)||FVector::Dist(C->GetActorLocation(),WearOrigin)<50.)return End(false,TEXT("real walk/run did not animate worn glider"));
             if(Stage==30){WalkMotion=WearMotion;WalkStrapMotion=WearStrapMotion;Capture(TEXT("KestrelWearableWalk.png"));PressThroughViewport(Sprint,false);BeginWear(*C,31);return true;}
-            if(Stage==31){RunMotion=WearMotion;RunStrapMotion=WearStrapMotion;Capture(TEXT("KestrelWearableRun.png"));ReleaseKey(W);ReleaseKey(Sprint);BeginWear(*C,38);return true;}
+            if(Stage==31){RunMotion=WearMotion;RunStrapMotion=WearStrapMotion;Capture(TEXT("KestrelWearableRun.png"));ReleaseKey(W);ReleaseKey(Sprint);CrouchReadyAt=0.;BeginWear(*C,38);return true;}
             if(!C->bIsCrouched)return End(false,TEXT("crouched walk stood up unexpectedly"));
             CrouchMountMotion=WearMotion;CrouchStrapMotion=WearStrapMotion;Capture(TEXT("KestrelWearableCrouch.png"));ReleaseKey(W);PressThroughViewport(PC->BoundKey(EKeys::C));BeginWear(*C,32);return true;
         }
@@ -87,6 +88,11 @@ struct FPracticeFlightProbe
             if(Elapsed<.35)return true;
             if(!WearSample){PressThroughViewport(PC->BoundKey(EKeys::C));WearSample=true;}
             if(!C->bIsCrouched){if(Elapsed>3.)return End(false,TEXT("ordinary viewport crouch refused"));return true;}
+            if(CrouchReadyAt==0.)CrouchReadyAt=T;
+            // The authored stance takes 220 ms to settle. Measure the gait
+            // after the actual crouch pose has been reached, not during it.
+            if(T-CrouchReadyAt<.4)return true;
+            Capture(TEXT("KestrelWearableCrouchReady.png"));
             PressThroughViewport(W,false);BeginWear(*C,39);return true;
         }
         if(Stage==32){
