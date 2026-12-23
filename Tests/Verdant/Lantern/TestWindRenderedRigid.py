@@ -7,7 +7,7 @@ def correspondence(rotation=0.,different=False):
     pivot=np.array((100.,300.));angle=math.radians(rotation);c,s=math.cos(angle),math.sin(angle)
     R=np.array([[c,-s],[s,c]])
     result={}
-    for k,(x,y) in {"root":(100,285),"trunk":(100,200),"crown_left":(45,75),"crown_right":(155,75)}.items():
+    for k,(x,y) in {"root":(100,300),"trunk":(100,200),"crown_left":(45,75),"crown_right":(155,75)}.items():
         rows=[]
         for a in range(-12,13,6):
             for b in range(-12,13,6):
