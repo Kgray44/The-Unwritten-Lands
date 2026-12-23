@@ -50,6 +50,7 @@ FlightResult Fly(const Rig& R,const Scenario& S,int SubstepHz=120,int Presentati
        !S.InitialVelocity.Finite(100)||!S.Wind.Finite(50)||!std::isfinite(S.DeployAtSeconds)||S.DeployAtSeconds<0||
        !std::isfinite(S.Pitch)||std::abs(S.Pitch)>1||!std::isfinite(S.FoldAtSeconds)||!std::isfinite(S.ReopenAtSeconds)||
        !std::isfinite(S.Density)||S.Density<.3||S.Density>1.6||!std::isfinite(S.Bank)||std::abs(S.Bank)>1||SubstepHz<30||SubstepHz>1000||PresentationHz<15||PresentationHz>1000)return {};
+    double RecoveryRemaining=0.;
     auto State=Equipped(1,1,1);if(S.InitiallyLoaded){State.Mode=Phase::Loaded;State.Open=1.;}const Access Air{true,true,true,true,true,false};
     FlightResult Out;Out.Valid=true;
     Vec X{0,0,S.InitialHeightM},V=S.InitialVelocity;const auto StartingGround=GroundAt(X);if(!StartingGround.Valid||X.z<StartingGround.Height)return {};
@@ -75,8 +76,10 @@ FlightResult Fly(const Rig& R,const Scenario& S,int SubstepHz=120,int Presentati
             const auto Wind=Sample(X,T,S.Wind);
             const auto BeforeOpen=State.Open;
             if(!StepDeployment(State,R,Dt,Air))return {};
-            const auto Input=ControlsAt(T,X,V,{S.Pitch,S.Bank,1});
-            A=Control(R,A,V,Wind,Input,Dt);
+            auto Input=ControlsAt(T,X,V,{S.Pitch,S.Bank,1});
+            RecoveryRemaining=Input.RecoverStall?StallRecoveryMemory(R,A,V-Wind,S.Density,RecoveryRemaining,Dt):0.;
+            Input.RecoveryAssist=RecoveryRemaining;
+            A=Control(R,A,V,Wind,Input,Dt,S.Density);
             const double Open=(BeforeOpen+State.Open)*.5;
             const auto F0=Forces(R,V,Wind,S.Density,A,Open,Input.FlapDrag);
             if(!F0.Valid)return {};

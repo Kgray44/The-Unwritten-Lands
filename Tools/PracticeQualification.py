@@ -93,6 +93,9 @@ def phase(job, profile, name, arg, token, attempt, engine=P, *, fps=60, resoluti
         evidence["natural_landing"]=natural_landing_evidence(data)
         evidence["natural_landing_verified"]=evidence["natural_landing"] is not None
         ok=ok and evidence["natural_landing_verified"]
+    if name in ("KestrelStallStraight","KestrelStallBank"):
+        evidence["stall_witness"]=stall_witness(data,name=="KestrelStallBank")
+        ok=ok and evidence["stall_witness"] is not None
     return {"name":name,"status":"pass" if ok else "fail","exit":code,"profile":str(profile),"log":str(log),"token":token,**evidence}
 
 
@@ -113,6 +116,24 @@ PLANS=[("KestrelAtmosphere","Kestrel-Atmosphere","-GenesisKestrelProbe=Atmospher
        ("ArtisanResume","Artisan","-GenesisArtisanBasketProbe=Resume","ARTISAN_BASKET_NATIVE_PROBE PASS RESUME")]
 
 
+STALL_PLANS=[("KestrelStallStraight","Kestrel-StallStraight","-GenesisKestrelProbe=LivingStallStraight","LIVING_STALL_RECOVERY PASS"),
+             ("KestrelStallBank","Kestrel-StallBank","-GenesisKestrelProbe=LivingStallBank","LIVING_STALL_RECOVERY PASS")]
+def plans_for(job):
+    return PLANS[:4]+STALL_PLANS+PLANS[4:] if job.get("stall_witness_gate") else PLANS
+
+def stall_witness(data,bank):
+    rows=re.findall(r"LIVING_STALL_WITNESS turn=(\d) release=(\d) bank_release=(\d) after_s=([.\d]+) zero_s=([.\d]+) alpha_max=([.\d]+) bank_max=([.\d]+) recovery_s=([.\d]+) vertical_air=([.\d]+) range_m=([.\d]+)",data)
+    if not rows or "LIVING_STALL_RECOVERY PASS" not in data:return None
+    turn,release,bank_release=map(int,rows[-1][:3]);after,zero,alpha,angle,recovery,wind,distance=map(float,rows[-1][3:])
+    if turn!=int(bank) or release!=1 or (bank and (bank_release!=1 or angle<=12)) or after<3 or zero>.55 or alpha>=55 or wind<=.2 or distance<=25:return None
+    return {"turn":bool(turn),"after_seconds":after,"zero_lift_seconds":zero,"max_alpha_deg":alpha,"max_bank_deg":angle,"recovery_seconds":recovery,"max_vertical_air_ms":wind,"range_m":distance}
+
+def valid_stall_receipt(result,bank):
+    try:
+        r=result["stall_witness"]
+        return r["turn"] is bank and r["after_seconds"]>=3 and r["zero_lift_seconds"]<=.55 and r["max_alpha_deg"]<55 and (not bank or r["max_bank_deg"]>12) and r["max_vertical_air_ms"]>.2 and r["range_m"]>25
+    except (KeyError,TypeError):return False
+
 def valid_natural_receipt(result):
     try:
         m=result["natural_landing"]
@@ -130,8 +151,8 @@ def valid_natural_receipt(result):
 def proof_passed(job, proof):
     try:
         return (proof["id"]==job["id"] and proof["sha"]==job["sha"] and
-                [r["name"] for r in proof["results"]]==[plan[0] for plan in PLANS] and
-                all(r["status"]=="pass" and r.get("exit")==0 and r.get("token")==plan[3] and (plan[0]!="KestrelNatural" or valid_natural_receipt(r)) for r,plan in zip(proof["results"],PLANS)))
+                [r["name"] for r in proof["results"]]==[plan[0] for plan in plans_for(job)] and
+                all(r["status"]=="pass" and r.get("exit")==0 and r.get("token")==plan[3] and (plan[0]!="KestrelNatural" or valid_natural_receipt(r)) and (plan[0] not in ("KestrelStallStraight","KestrelStallBank") or valid_stall_receipt(r,plan[0]=="KestrelStallBank")) for r,plan in zip(proof["results"],plans_for(job))))
     except (KeyError, TypeError, AttributeError):
         return False
 
@@ -153,7 +174,7 @@ def run_probes(job, engine, *, staged=False):
     report=engine.LOG/f"{seq:03}-PracticeQualification-{attempt}.json"
     proof={"id":seq,"sha":job["sha"],"results":results,"staged":staged}
     engine.player_window();engine.preflight()
-    for name,profile_name,arg,token in PLANS:
+    for name,profile_name,arg,token in plans_for(job):
         expected=engine.ACTIVE if staged else engine.LATEST
         if engine.load(expected)!=job:raise RuntimeError("Build changed during probe")
         profile=engine.ROOT/"Tests"/f"WayfinderTest-{profile_name}-{seq}-{attempt}"
