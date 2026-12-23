@@ -14,6 +14,13 @@ stage=root/"Saved/LanternPrivate"
 audit=json.loads((stage/"native-alder-wind.json").read_text())
 plan=json.loads((stage/"native-alder-reviewed-plan.json").read_text())
 assert validate_graph_plan(audit,plan)
+# The actual source has no PivotPainter mesh hierarchy. Do not silently
+# derive a SimpleWind branch if an admitted instance selects Advanced Wind.
+for material,info in audit["materials"].items():
+    switches=info.get("switches",{})
+    assert "audit_error" not in switches,(material,switches)
+    assert str(switches.get("Advanced Wind","")).lower()=="false",(material,switches)
+
 rp=stage/"receipt.json";receipt=json.loads(rp.read_text());files={r["package"]:r for r in receipt["files"]}
 lib=u.MaterialEditingLibrary;assets=u.EditorAssetLibrary
 source_function="/Game/MSPresets/MS_Foliage_Material/MaterialFunctions/Foliage/MF_SimpleWind"
@@ -109,6 +116,9 @@ def instance(p):
     old,new=duplicate(p);before=overrides(old);assert overrides(new)==before,p
     lib.set_material_instance_parent(new,new_parent);lib.update_material_instance(new)
     assert new.get_editor_property("parent")==new_parent and overrides(new)==before,p
+    for usage in (u.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES,u.MaterialUsage.MATUSAGE_NANITE):
+        assert lib.has_material_usage(new,usage)==lib.has_material_usage(old,usage),(p,usage)
+    if p in audit["materials"]:assert lib.has_material_usage(new,u.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES),p
     assert assets.save_loaded_asset(new,False)
     copies[p]=new;return new
 for p in sorted(audit["materials"]):instance(p)
