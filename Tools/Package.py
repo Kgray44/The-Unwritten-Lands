@@ -876,6 +876,22 @@ def _cook(job, *, serial=False):
                 break
             print("Early editor native flight yielded; waiting for player, then retrying fresh profiles.",flush=True)
             player_window()
+    # Collect the independent wind witness before ground/lighting can block on their evidence paths.
+    wind_passed=True
+    if job.get("editor_wind_gate"):
+        import LanternWindQualification
+        while True:
+            wind=LanternWindQualification.qualify_editor(job,sys.modules[__name__])
+            if not isinstance(wind,dict):raise RuntimeError("Invalid early wind verdict")
+            write(LOG/(key+"-editor-wind-gate.json"),wind)
+            status=wind.get("status")
+            if status=="YIELDED":
+                player_window()
+                continue
+            if status not in ("PASS","FAIL"):
+                raise RuntimeError("Early editor wind evidence blocked or ambiguous; UAT not started")
+            wind_passed=status=="PASS"
+            break
     ground_passed=True
     if job.get("editor_ground_gate"):
         import GroundContactQualification
@@ -903,21 +919,6 @@ def _cook(job, *, serial=False):
             if status not in ("PASS","FAIL"):
                 raise RuntimeError("Early editor lighting evidence blocked or ambiguous; UAT not started")
             lighting_passed=status=="PASS"
-            break
-    wind_passed=True
-    if job.get("editor_wind_gate"):
-        import LanternWindQualification
-        while True:
-            wind=LanternWindQualification.qualify_editor(job,sys.modules[__name__])
-            if not isinstance(wind,dict):raise RuntimeError("Invalid early wind verdict")
-            write(LOG/(key+"-editor-wind-gate.json"),wind)
-            status=wind.get("status")
-            if status=="YIELDED":
-                player_window()
-                continue
-            if status not in ("PASS","FAIL"):
-                raise RuntimeError("Early editor wind evidence blocked or ambiguous; UAT not started")
-            wind_passed=status=="PASS"
             break
     # Gather independent actual-runtime verdicts in one early cycle.
     # A genuine failure in either prevents Game target compilation and cooking.
