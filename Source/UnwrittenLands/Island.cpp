@@ -1872,6 +1872,7 @@ void AIsland::Populate(const TArray<FVector>& Points)
         Batch->SetCullDistances(Cull*8/10,Cull);
         Batch->RegisterComponent();
         Batch->AddInstances(Instances,false,false,false);
+        if (Layer==2) Verdant::Lantern::Record(TEXT("canonical_form0"),Mesh->GetPathName(),Instances);
         if (Layer==2 && LanternComparison && !ReplaceLanternBatch(*Batch))
         {
             LanternVisualFailed=true;

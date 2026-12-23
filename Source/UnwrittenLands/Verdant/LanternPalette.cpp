@@ -199,7 +199,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
     const Kind Role=!Tree ? Kind::Stone : TreeForm<200 ? Kind::Spruce :
         TreeForm==201 || TreeForm==301 ? Kind::Sapling : Kind::Alder;
     const auto Old=Stock.GetStaticMesh()->GetBoundingBox();
-    TMap<UObject*,TArray<FTransform>> Lists;
+    TMap<UObject*,TArray<FTransform>> Lists,CanonicalSites;
     TMap<UStaticMesh*,TArray<FTransform>> RootLists;
     for (int I=0;I<Stock.GetInstanceCount();++I)
     {
@@ -242,6 +242,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
                 if (!Rules::RockAspect(Ratio.X,Ratio.Y,Ratio.Z))
                 {
                     Lists.FindOrAdd(Stock.GetStaticMesh()).Add(Original);
+                    CanonicalSites.FindOrAdd(Stock.GetStaticMesh()).Add(Original);
                     continue; // retained visible stock geometry, counted below
                 }
             }
@@ -252,6 +253,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
         }
         if (Pose.ContainsNaN()) return false;
         Lists.FindOrAdd(Art).Add(Pose);
+        CanonicalSites.FindOrAdd(Art).Add(Original);
         // Actual scanned exposed roots, sampled throughout the entire admitted
         // stand only where the fitted earth is sufficiently level. Decorative
         // additions never enter the physical masks, ecology or gameplay RNG.
@@ -318,7 +320,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
             Count+=Batch->GetInstanceCount();
         }
         UE_LOG(LogTemp,Display,TEXT("LANTERN_DRAW form=%u mesh=%s count=%d"),TreeForm,*Entry.Key->GetPathName(),Entry.Value.Num());
-        Record(FString::Printf(TEXT("form%u"),TreeForm),Entry.Key->GetPathName(),Entry.Value);
+        Record(FString::Printf(TEXT("form%u"),TreeForm),Entry.Key->GetPathName(),CanonicalSites.FindChecked(Entry.Key));
     }
     if (Count!=Stock.GetInstanceCount()) return false;
     for (auto& Entry:RootLists)
