@@ -1,4 +1,5 @@
 #include "KestrelPractice.h"
+#include "PrivateAirProbe.h"
 #include "WingClearance.h"
 #include "Engine/OverlapResult.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
@@ -489,9 +490,9 @@ bool UKestrelPractice::ProbeAirComparison(int32 Arm,double WeatherEpoch)
 {
     FString Mode,UserDir;const auto* Args=FCommandLine::Get();
     if(!Ready()||!FApp::IsUnattended()||!FParse::Param(Args,TEXT("GenesisPackageSmoke"))||!FParse::Param(Args,TEXT("RenderOffscreen"))||
-       !FParse::Value(Args,TEXT("GenesisKestrelProbe="),Mode)||(Mode!=TEXT("LivingSoar")&&Mode!=TEXT("LivingThermal")&&Mode!=TEXT("LivingCalm")&&Mode!=TEXT("LivingSustain")&&Mode!=TEXT("LivingThermalOrbit"))||!FParse::Value(Args,TEXT("UserDir="),UserDir)||
+       !FParse::Value(Args,TEXT("GenesisKestrelProbe="),Mode)||!FParse::Value(Args,TEXT("UserDir="),UserDir)||
        !FPaths::GetCleanFilename(UserDir).StartsWith(TEXT("WayfinderTest-Kestrel-"))||Arm<0||Arm>7||!FMath::IsFinite(WeatherEpoch))return false;
-    if((Mode==TEXT("LivingSoar")&&Arm>3)||(Mode==TEXT("LivingSustain")&&Arm!=1)||(Mode==TEXT("LivingThermal")&&(Arm<4||Arm>6))||(Mode==TEXT("LivingThermalOrbit")&&Arm!=6)||(Mode==TEXT("LivingCalm")&&Arm!=7))return false;
+    if(!Kestrel::PrivateAirArm(TCHAR_TO_UTF8(*Mode),Arm))return false;
     AirComparisonArm=Arm;AirComparisonEpoch=WeatherEpoch;AirComparisonStart=GetWorld()->GetTimeSeconds();return true;
 }
 #endif
