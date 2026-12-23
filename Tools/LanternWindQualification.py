@@ -9,11 +9,11 @@ from Performance.Governor.Handoff import wait_for_phase
 REPO=Path(__file__).resolve().parents[1]
 WIND_TEST=REPO/"Tests/Verdant/Lantern"
 sys.path.insert(0,str(WIND_TEST))
-import WindSpecies,WindRendered,WindRenderedRigid,YoungAdoption,AspenTrialWind,WindPyramid,ResidualYoungWind
+import WindSpecies,WindRendered,WindRenderedRigid,YoungAdoption,AspenTrialWind,WindPyramid,ResidualYoungWind,Compare
 
 def exact_source(job):
     paths=("Tools/LanternWindQualification.py","Tests/Verdant/Lantern/WindSpecies.py",
-           "Tests/Verdant/Lantern/AspenTrialWind.py","Tests/Verdant/Lantern/ResidualYoungWind.py","Tests/Verdant/Lantern/WindPyramid.py","Tests/Verdant/Lantern/WindRendered.py","Tests/Verdant/Lantern/WindRenderedRigid.py","Tests/Verdant/Lantern/YoungAdoption.py","Tools/Verdant/Lantern/Palette.json")
+           "Tests/Verdant/Lantern/AspenTrialWind.py","Tests/Verdant/Lantern/Compare.py","Tests/Verdant/Lantern/ResidualYoungWind.py","Tests/Verdant/Lantern/WindPyramid.py","Tests/Verdant/Lantern/WindRendered.py","Tests/Verdant/Lantern/WindRenderedRigid.py","Tests/Verdant/Lantern/YoungAdoption.py","Tools/Verdant/Lantern/Palette.json")
     result={}
     for p in paths:
         expected=subprocess.check_output(["git","show",job["sha"]+":"+p],cwd=REPO)
@@ -109,23 +109,44 @@ def qualify_residual(job,engine,project,identity,roster):
         result["error"]=str(exc);result["status"]="BLOCKED";return result
     finally:engine.write(report,result)
 
-def qualify_editor(job,engine):
+def entry_route():
+    return ",".join(("205:Genesis.BookRoute LanternValleys","410:Genesis.BookRoute LanternTwin","528:Genesis.BookRoute LanternResume",
+        "1100:Genesis.BookRoute LanternSiteSpawn","1200:Genesis.BookRoute LanternOpen","1240:Genesis.BookRoute LanternReturn","1280:Genesis.BookRoute LanternLeave"))
+
+def entry_evidence(text):
+    # This is a clean separately observed real entry, not a probe that
+    # accepts the button click as completed travel or proves wind pixels.
+    bad=re.search(r"LANTERN_VALIDATE_REJECT[^\r\n]*|GENESIS_NOTICE No safe landing[^\r\n]*|LANTERN_ROUTE command=\S+ ok=0|LANTERN_GAP |WILDWOOD_REGROWTH fallback|LANDSCAPE stock fallback|Invalid material .* used on Nanite static mesh|Default Material will be used in game|missing usage flag",text)
+    if bad:raise AssertionError("Actual native comparison entry rejected: "+bad.group(0))
+    assert "LANTERN_VALIDATE PASS aspen_trial=1" in text and "LANTERN_ASPEN_TRIAL explicit=1 native_meshes=4" in text,"Actual private source admission missing"
+    for command in ("LanternTwin","LanternResume","LanternSiteSpawn","LanternOpen","LanternReturn","LanternLeave"):
+        assert text.count("LANTERN_ROUTE command="+command+" ok=1")==1,"Missing real native route "+command
+    visit=text.split("LANTERN_ROUTE command=LanternTwin ok=1",1)[1]
+    assert re.search(r"VALLEY_GENESIS recipe=8 digest=845b1ddb nodes=\d+",visit),"Original Wildwood actual terrain identity missing"
+    assert "LANTERN_FINAL_READINESS PASS" in visit,"Actual final live source adoption missing"
+    draws,fallback=Compare.aspen_draws(visit)
+    assert sum(n for (form,p),n in draws.items() if form)==8922,"Exact native source tree count missing"
+    assert sum(fallback.values())==254,"Designated broader giant source count mismatch"
+    return {"tree_draws":sum(n for (f,p),n in draws.items() if f),"alternate_giants":sum(fallback.values()),"young_roster":YoungAdoption.residual_roster(visit,aspen_trial=True)}
+
+def qualify_editor(job,engine,*,entry_only=False):
     if not job.get("editor_flight_gate") or not job.get("lantern_private"):raise RuntimeError("Exact private editor candidate required")
     require_job(job,engine,True);source=exact_source(job);project,identity=editor_identity(job,engine)
     trial=job["lantern_private"].get("aspen_trial") is True
-    attempt=str(time.time_ns());tag=f"{job['id']:03}-EditorWind-{attempt}"
+    if entry_only and not trial:raise RuntimeError("Explicit Aspen trial entry admission only")
+    attempt=str(time.time_ns());tag=f"{job['id']:03}-Editor{'Entry' if entry_only else 'Wind'}-{attempt}"
     report=engine.LOG/(tag+".json")
     proof={"status":"BLOCKED","id":job["id"],"sha":job["sha"],"identity":identity,"source":source,
-           "runtime":"editor_game","publication_authority":False,"aspen_trial":trial,"scope":"Actual fixed-camera native render and source pathway; not CPU bone transforms or owner art approval."}
+           "runtime":"editor_game","publication_authority":False,"aspen_trial":trial,"entry_only":entry_only,"scope":"Actual fixed-camera native render and source pathway; not CPU bone transforms or owner art approval."}
     try:
-        profile=private_path(engine.ROOT/"Tests",engine.ROOT/"Tests"/f"BookRoute-LanternWind-{job['id']}-{attempt}")
+        profile=private_path(engine.ROOT/"Tests",engine.ROOT/"Tests"/f"BookRoute-Lantern{'Entry' if entry_only else 'Wind'}-{job['id']}-{attempt}")
         log=private_path(engine.LOG,engine.LOG/(tag+".log"));process=private_path(engine.LOG,engine.LOG/(tag+".process.log"))
         signal=private_path(engine.LOG,engine.LOG/(tag+".yield"))
         if any(x.exists() for x in (profile,log,process,signal)):raise RuntimeError("Fresh private wind profile required")
         engine.player_window();engine.preflight();require_job(job,engine,True)
         profile.mkdir(parents=True)
         palette=REPO/"Tools/Verdant/Lantern/Palette.json"
-        commands=(AspenTrialWind.route() if trial else WindSpecies.route(palette));frame=int(commands.split(",")[-1].split(":")[0])
+        commands=(entry_route() if entry_only else AspenTrialWind.route() if trial else WindSpecies.route(palette));frame=int(commands.split(",")[-1].split(":")[0])
         args=[engine.UE/"Engine/Binaries/Win64/UnrealEditor.exe",project,job["map"],"-game","-NoLiveCoding","-NoAutoRecompile","-NoP4","-NoRestoreOpenAssets",
               "-GenesisPackageSmoke","-LanternTwinSmoke","-WaymarkTest","-BookRoute","-CoveMenuReview","-unattended","-RenderOffscreen","-NoSound","-SaveToUserDir",
               f"-UserDir={profile}",f"-abslog={log}","-NoSplash","-Windowed","-ForceRes","-ResX=1600","-ResY=900","-Deterministic","-fps=24",
@@ -150,6 +171,12 @@ def qualify_editor(job,engine):
         if code!=0 or not log.is_file():raise RuntimeError("Actual native wind route did not exit cleanly")
         text=log.read_text(encoding="utf-8",errors="replace")
         if not native_integrity(text,job,engine,commands):raise RuntimeError("Native exact wind route integrity failure")
+        if entry_only:
+            proof["log_sha256"]=digest(log)
+            if editor_identity(job,engine)!=(project,identity):raise RuntimeError("Native entry identity changed")
+            try:proof["native"]=entry_evidence(text);proof["status"]="PASS"
+            except AssertionError as exc:proof["status"]="FAIL";proof["error"]=str(exc)
+            return proof
         if re.search(r"Invalid material .* used on Nanite static mesh|Default Material will be used in game|missing usage flag|WILDWOOD_REGROWTH fallback|LANDSCAPE stock fallback",text):raise RuntimeError("Actual native art fallback invalidates wind witness")
         native=AspenTrialWind.inspect(log) if trial else WindSpecies.inspect(log,palette,require_visual_bounds=True)
         native["young_source_adoption"]=YoungAdoption.inspect(text.split("LANTERN_ROUTE command=LanternTwin ok=1",1)[1],aspen_trial=trial)

@@ -507,6 +507,7 @@ def enqueue(summary, level, limitations, *, checkpoint=None):
                         raise RuntimeError("Requested rooted Alder wind proof needs exact approved private derivative")
             if private_lantern.get("aspen_trial") and (job.get("lantern_test_preview") or not all(job.get(k) for k in ("editor_flight_gate","editor_ground_gate","editor_wind_gate","editor_lighting_gate"))):
                 raise RuntimeError("Aspen trial needs all exact early native qualification gates; preview bypass prohibited")
+            if private_lantern.get("aspen_trial"):job["editor_entry_gate"]=True
             job["estimatedDBytes"]+=3*private_lantern["bytes"]
             job["dependencies"]+=" + exact private Lantern Hollow palette receipt"
             job["controls"]+=" Solo F10 > Explore Verdant Valleys > Wildwood - Lantern Hollow (comparison only, no save, Return to Windward). Lantern Hollow is the independent art reference."
@@ -702,7 +703,7 @@ def retire_editor_flight_failure(job):
 
 
 def retire_editor_ground_failure(job, category="ground"):
-    if category not in ("ground","lighting","wind"):return False
+    if category not in ("ground","lighting","wind","entry"):return False
     seq=job["id"];key=f"{seq:03}";slot=SLOTS/str(seq)
     gate=LOG/(key+f"-editor-{category}-gate.json")
     if not D_ONLY or job.get(f"editor_{category}_gate") is not True or not gate.is_file():return False
@@ -711,7 +712,7 @@ def retire_editor_ground_failure(job, category="ground"):
         if (proof.get("id")!=seq or proof.get("sha")!=job["sha"] or proof.get("runtime")!="editor_game"
                 or proof.get("status")!="FAIL"):return False
         native=[]
-        for row in ([proof] if category=="wind" else proof.get("results",[])):
+        for row in ([proof] if category in ("wind","entry") else proof.get("results",[])):
             if not row.get("log") or not row.get("log_sha256"):continue
             path=Path(row["log"])
             if path.parent!=LOG or not path.is_file() or not path.name.startswith(key+"-"):return False
@@ -756,6 +757,9 @@ class EditorLightingRejected(RuntimeError):
 
 
 class EditorWindRejected(RuntimeError):
+    pass
+
+class EditorEntryRejected(RuntimeError):
     pass
 
 
@@ -854,6 +858,9 @@ def cook(job, *, serial=False):
     except EditorWindRejected:
         retire_editor_ground_failure(job,"wind")
         raise
+    except EditorEntryRejected:
+        retire_editor_ground_failure(job,"entry")
+        raise
     except PhaseFailed as error:
         retire_unstaged_cook_failure(job,error)
         raise
@@ -889,6 +896,20 @@ def _cook(job, *, serial=False):
     if (slot / "Windows").exists():
         raise RuntimeError("Slot is already staged")
     player_window()
+    if job.get("editor_entry_gate"):
+        import LanternWindQualification
+        while True:
+            entry=LanternWindQualification.qualify_editor(job,sys.modules[__name__],entry_only=True)
+            if not isinstance(entry,dict):raise RuntimeError("Invalid native trial entry verdict")
+            write(LOG/(key+"-editor-entry-gate.json"),entry)
+            if entry.get("status")=="YIELDED":
+                player_window()
+                continue
+            if entry.get("status")=="FAIL":
+                write(LOG/(key+"-editor-dependent-skips.json"),{"id":job["id"],"sha":job["sha"],"reason":"Actual native trial entry failed; no candidate environment to qualify","not_run":["flight","wind","ground","lighting"],"publication_authority":False})
+                raise EditorEntryRejected("TERMINAL actual trial entry failure; no dependent native gates or UAT run")
+            if entry.get("status")!="PASS":raise RuntimeError("Actual trial entry evidence blocked or uncertain; no dependent probes or UAT")
+            break
     flight_passed=True
     if job.get("editor_flight_gate"):
         import EditorFlightQualification
