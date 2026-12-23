@@ -182,7 +182,9 @@ def manifest(receipt: Path) -> list[dict]:
         raise ValueError("Private Lantern known fallback materials not all qualified")
     twig=raw.get("runtime_twig_sources")
     if (not isinstance(twig,dict) or twig.get("source_meshes_unchanged") is not True
-            or not isinstance(twig.get("assets"),list) or len(twig["assets"])!=len(TWIG_REQUIRED)):
+            or not isinstance(twig.get("assets"),list) or len(twig["assets"])!=len(TWIG_REQUIRED)
+            or type(twig.get("dependency_packages_checked")) is not int or twig["dependency_packages_checked"]<len(TWIG_REQUIRED)
+            or twig.get("missing_dependencies")!=[] or twig.get("remaining_editor_dependencies")!=[]):
         raise ValueError("Private Lantern actual fallen branch source witness missing")
     twigfiles=set()
     for record in twig["assets"]:

@@ -46,7 +46,7 @@ class PrivateLanternTests(unittest.TestCase):
               "runtime_mesh_derivation":{"metadata_removed":"ProceduralVegetationLink","audited_assets":8,"retained_dynamic_wind":4,"authoring_graph_referencers":[],"editor_plugin_referencers":[]},
               "runtime_material_derivation":{"source_master":L.SPRUCE_MASTER_SOURCE,"runtime_master":L.SPRUCE_MASTER_RUNTIME,"copied_assets":1,"reparented_instances":2,"remaining_editor_dependencies":[]},
               "runtime_hism_material_usage":{"required_usage":"InstancedStaticMeshes","audited_assets":len(self.hism),"materials":self.hism},
-              "runtime_twig_sources":{"source_meshes_unchanged":True,"assets":self.twig},
+              "runtime_twig_sources":{"source_meshes_unchanged":True,"assets":self.twig,"dependency_packages_checked":12,"missing_dependencies":[],"remaining_editor_dependencies":[]},
               "runtime_ground_derivation":{"source_master":L.GROUND_SOURCE_MASTER,"source_instance":L.GROUND_SOURCE_INSTANCE,
                    "runtime_master":L.GROUND_RUNTIME_MASTER,"runtime_instance":L.GROUND_RUNTIME_INSTANCE,
                    "source_code_sha256":L.GROUND_SOURCE_CODE_SHA,"runtime_code_sha256":L.GROUND_RUNTIME_CODE_SHA,"semantic_overrides_preserved":True,
@@ -105,9 +105,9 @@ class PrivateLanternTests(unittest.TestCase):
         for changed in (self.twig[:-1],[{**self.twig[0],"bounds_cm":[0,0,0]},*self.twig[1:]],
                         [{**self.twig[0],"sha256":"0"*64},*self.twig[1:]],
                         [{**self.twig[0],"material":"/Game/Wrong"},*self.twig[1:]]):
-            self.write(self.rows,runtime_twig_sources={"source_meshes_unchanged":True,"assets":changed})
+            self.write(self.rows,runtime_twig_sources={"source_meshes_unchanged":True,"assets":changed,"dependency_packages_checked":12,"missing_dependencies":[],"remaining_editor_dependencies":[]})
             with self.assertRaises(ValueError):L.manifest(self.receipt)
-        self.write(self.rows,runtime_twig_sources={"source_meshes_unchanged":False,"assets":self.twig})
+        self.write(self.rows,runtime_twig_sources={"source_meshes_unchanged":False,"assets":self.twig,"dependency_packages_checked":12,"missing_dependencies":[],"remaining_editor_dependencies":[]})
         with self.assertRaises(ValueError):L.manifest(self.receipt)
     def test_ground_native_derivation_rejects_missing_or_wrong_source(self):
         raw=json.loads(self.receipt.read_text());ground=raw["runtime_ground_derivation"]

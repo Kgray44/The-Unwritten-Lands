@@ -62,7 +62,27 @@ for package,material in sorted(assets.items()):
         files[rel]={**old,'source_sha256':old.get('source_sha256',old['sha256']),'source_bytes':old.get('source_bytes',old['bytes']),'bytes':path.stat().st_size,'sha256':actual,'derived':True,'derivation':(old.get('derivation','')+'; ' if old.get('derivation') else '')+'Enable actual source material instance InstancedStaticMeshes usage only; parameter overrides unchanged'}
     rows.append({'package':package,'file':rel,'source_sha256':files[rel].get('source_sha256',files[rel]['sha256']),'runtime_sha256':actual,'had_usage':bool(enabled),'instanced_static_meshes':True,'nanite_preserved':True,'parameter_overrides_preserved':True})
     u.log(f'LANTERN_HISM_MATERIAL package={package} before={int(enabled)} after=1')
-receipt['runtime_twig_sources']={'source_meshes_unchanged':True,'assets':twig}
+# Native exact hard/soft dependency closure of all four new source mesh
+# candidates, including the existing private copied bark graph. Validate
+# before replacing the receipt; a source editor-only reference fails closed.
+registry=u.AssetRegistryHelpers.get_asset_registry()
+registry.scan_files_synchronous([str(root/x['file']) for x in twig]+[str(root/TWIG_BARK)],True)
+options=u.AssetRegistryDependencyOptions(include_hard_package_references=True,include_soft_package_references=True,
+    include_searchable_names=False,include_soft_management_references=False,include_hard_management_references=False)
+pending=['/Game/'+x['file'].removeprefix('Content/').removesuffix('.uasset') for x in twig]
+seen=set();missing=[];editor=[]
+while pending:
+    name=pending.pop()
+    if name in seen:continue
+    seen.add(name)
+    for dependency in registry.get_dependencies(u.Name(name),options) or []:
+        dep=str(dependency)
+        if dep.startswith('/Script/'):continue
+        if dep.startswith('/ProceduralVegetationEditor/'):editor.append((name,dep));continue
+        if not u.EditorAssetLibrary.does_asset_exist(dep) and not u.load_asset(dep):missing.append((name,dep))
+        if dep.startswith('/Game/'):pending.append(dep)
+assert not missing and not editor,(missing,editor)
+receipt['runtime_twig_sources']={'source_meshes_unchanged':True,'assets':twig,'dependency_packages_checked':len(seen),'missing_dependencies':missing,'remaining_editor_dependencies':editor}
 receipt['files']=list(files.values());receipt['bytes']=sum(r['bytes'] for r in files.values());receipt['runtime_hism_material_usage']={'audited_assets':len(rows),'required_usage':'InstancedStaticMeshes','materials':rows}
 (stage/'runtime-hism-materials.json').write_text(json.dumps(rows,indent=2))
 pending=rp.with_suffix('.pending');pending.write_text(json.dumps(receipt,indent=2));pending.replace(rp)
