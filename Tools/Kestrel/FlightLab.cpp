@@ -3,6 +3,8 @@
 #include "../../Source/UnwrittenLands/Kestrel/LivingAir.h"
 #include "../../Source/UnwrittenLands/Atmosphere/LivingField.h"
 #include "../../Source/UnwrittenLands/Kestrel/Variometer.h"
+#include "../../Source/UnwrittenLands/Kestrel/FlightReadout.h"
+#include "../../Source/UnwrittenLands/Kestrel/PracticeSurface.h"
 #include <cstdlib>
 #include <iostream>
 #include <iomanip>
@@ -15,7 +17,7 @@ static double Number(const char* s){
     return v;
 }
 int main(int argc,char** argv){
-    if(argc!=18 && argc!=26 && argc!=30 && argc!=36 && argc!=52 && argc!=56){std::cerr<<"FlightLab archetype(0..2) height speed vertical delay bank pitch windX windY mass area span thermal efficiency opening liftScale dragScale\n";return 2;}
+    if(argc!=18 && argc!=26 && argc!=30 && argc!=36 && argc!=52 && argc!=56 && argc!=58){std::cerr<<"FlightLab archetype(0..2) height speed vertical delay bank pitch windX windY mass area span thermal efficiency opening liftScale dragScale\n";return 2;}
     try{
         const auto choice=Number(argv[1]);if(choice<0||choice>2||std::floor(choice)!=choice)return 2;int k=static_cast<int>(choice);
         const auto Original=Example(static_cast<Archetype>(k));auto R=Derive(Original).R;
@@ -53,14 +55,15 @@ int main(int argc,char** argv){
         const auto in=Atmosphere::Between;
         if(!(mode==0||mode==1)||!in(tx,-500,500)||!in(ty,-500,500)||!in(tr,5,300)||!in(th,20,1500)||!in(tl,10,3600)||!in(ta,0,3600)||!in(td,0,1)||!in(heat,0,1)||!in(shade,0,1)||!in(ch,1,100)||!in(gust,0,1)||!in(cloud,0,1)||!in(wet,0,1)||!in(sun,-18,90)||!in(seed,0,1000000)||std::floor(seed)!=seed)return 2;
         double sourceShade=shade,sourceRain=0.,solarYaw=0.,useAspect=0.;
-        if(argc==56){sourceShade=Number(argv[52]);sourceRain=Number(argv[53]);solarYaw=Number(argv[54]);useAspect=Number(argv[55]);}
+        if(argc>=56){sourceShade=Number(argv[52]);sourceRain=Number(argv[53]);solarYaw=Number(argv[54]);useAspect=Number(argv[55]);}
         if(!in(sourceShade,0,1)||!in(sourceRain,0,1)||!in(solarYaw,-180,180)||!(useAspect==0||useAspect==1))return 2;
+        double envelope=0.,holdRelease=0.;if(argc>=58){envelope=Number(argv[56]);holdRelease=Number(argv[57]);if(!(envelope==0||envelope==1)||!(holdRelease==0||holdRelease==1))return 2;}
         const double elevation=Pi*sun/180.,yaw=Pi*solarYaw/180.;
         const Vec towardSun{-std::cos(elevation)*std::cos(yaw),-std::cos(elevation)*std::sin(yaw),std::sin(elevation)};
         const double sourceFactor=(1.-.8*sourceShade)*(1.-sourceRain)*(useAspect?Atmosphere::SourceInsolation(towardSun,std::clamp(ridgeX,-1.25,1.25),std::clamp(ridgeY,-1.25,1.25)):1.);
         const double effectiveHeat=heat*Atmosphere::HeatFactor(sun,cloud,wet,0.,0.);
-        Atmosphere::Result latestAir;Variometer vario;
-        std::vector<std::array<double,10>> airTrace;airTrace.reserve(6001);
+        Atmosphere::Result latestAir;Variometer vario;PracticeSurface surface;NaturalBank bankResponse;
+        std::vector<std::array<double,10>> airTrace;airTrace.reserve(6001);std::vector<std::array<double,4>> stallTrace;stallTrace.reserve(6001);
         auto polar=ComparePolar(R,S.Density);if(!polar.Valid)return 2;
         std::vector<FlightPoint> points;points.reserve(6001);std::uint64_t counter=0;double last=0,stallSeconds=0,firstStall=-1,maxSpeed=0,peakForceN=0;bool stalled=false;unsigned stallEvents=0;
         const auto result=Fly(R,S,120,60,[&](const FlightPoint& p){
@@ -68,7 +71,7 @@ int main(int argc,char** argv){
             if(now){stallSeconds+=p.Seconds-last;if(!stalled){++stallEvents;if(firstStall<0)firstStall=last;}}
             stalled=now;last=p.Seconds;maxSpeed=std::max(maxSpeed,p.Aero.SpeedMs);peakForceN=std::max(peakForceN,p.Aero.Total.Length());
             const auto vr=vario.Step(1./120.,p.Velocity.z,p.Aero.SpeedMs);
-            if(++counter%12==0||p.Position.z==0){points.push_back(p);airTrace.push_back({p.Seconds,latestAir.Wind.x,latestAir.Wind.y,latestAir.Wind.z,latestAir.RidgeMs,latestAir.ThermalMs,latestAir.WakeMs,latestAir.Exposure,p.Velocity.Length(),vr.Valid?vr.EnergyMs:0.});}
+            if(++counter%12==0||p.Position.z==0){points.push_back(p);airTrace.push_back({p.Seconds,latestAir.Wind.x,latestAir.Wind.y,latestAir.Wind.z,latestAir.RidgeMs,latestAir.ThermalMs,latestAir.WakeMs,latestAir.Exposure,p.Velocity.Length(),vr.Valid?vr.EnergyMs:0.});const auto margin=StallMargin(R,p.Aero.SpeedMs,S.Density,p.Wing.Bank,p.Aero.AlphaRad,p.Open>.9&&p.Aero.Stalled);stallTrace.push_back({p.Seconds,margin.LimitMs,margin.Risk,margin.Ratio});}
         },
             [&](Vec p,double t,Vec wind){
                 if(mode==1){
@@ -84,10 +87,11 @@ int main(int argc,char** argv){
                     return latestAir.Wind;
                 }
                 latestAir={};latestAir.Wind=wind;return wind;
-            },[=](double t,Vec p,Vec v,Controls c){
+            },[&](double t,Vec p,Vec v,Controls c){
                 if(duration>0&&t>=start&&t<start+duration){c.Pitch=pitch;c.Bank=bank;}
                 else if(duration>0&&recovery>0&&t>=start+duration&&t<start+duration+recovery){c.Pitch=recoveryPitch;c.Bank=0;}
                 if(flareHeight>0&&p.z<=flareHeight&&v.z<0){c.Pitch=flarePitch;c.Bank=0;}
+                if(envelope==1.){const bool loaded=t>=S.DeployAtSeconds+R.OpenSeconds;const bool held=holdRelease==1.&&duration>0&&t>=start+duration+recovery;const double airspeed=(v-latestAir.Wind).Length();c.Bank=bankResponse.Step(c.Bank,1./120.,65);c.Pitch=surface.Step(c.Pitch,p.z,airspeed,v.z,1./120.,loaded,&R,S.Density,c.Bank,65,held);c.FlapDrag=surface.ExtraDrag();c.ApproachFlare=surface.Flaring;c.RecoverStall=true;c.GroundCourseYaw=true;c.HoldPitch=held;c.YawFollow=LaunchYawFollow(t-S.DeployAtSeconds);}
                 return c;
             });
         if(!result.Valid)return 3;
@@ -129,6 +133,6 @@ int main(int argc,char** argv){
         }
         std::cout<<"],\"airTrace\":[";first=true;
         for(const auto& p:airTrace){if(!first)std::cout<<',';first=false;std::cout<<'[';for(std::size_t i=0;i<p.size();++i){if(i)std::cout<<',';std::cout<<p[i];}std::cout<<']';}
-        std::cout<<"]}\n";
+        std::cout<<"],\"stallTrace\":[";first=true;for(const auto& p:stallTrace){if(!first)std::cout<<',';first=false;std::cout<<'['<<p[0]<<','<<p[1]<<','<<p[2]<<','<<p[3]<<']';}std::cout<<"]}\n";
     }catch(const std::exception&){std::cerr<<"Invalid parameters\n";return 2;}
 }
