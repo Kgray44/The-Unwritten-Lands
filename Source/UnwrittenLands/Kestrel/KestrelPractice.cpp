@@ -26,12 +26,19 @@ Kestrel::Mechanical::HarnessBody FitWebbing(const ACharacter& Walker,const FTran
 {
     Kestrel::Mechanical::HarnessBody F;
     const FName Clavicle[]={TEXT("clavicle_l"),TEXT("clavicle_r")},Thigh[]={TEXT("thigh_l"),TEXT("thigh_r")};
-    const auto Map=[&](Kestrel::Vec Point,FName Bone){return P(Mount.InverseTransformPosition(BodyMount::Point(Walker,Bone,V(Point))));};
+    const auto Map=[&](Kestrel::Vec& Point,Kestrel::Vec& Out,FName Bone){
+        FTransform Shift;if(!BodyMount::Delta(Walker,Bone,Shift))return;
+        Point=P(Mount.InverseTransformPosition(Shift.TransformPosition(V(Point))));
+        Out=P(Mount.InverseTransformVectorNoScale(Shift.TransformVectorNoScale(V(Out))));
+    };
     for(std::size_t I=0;I<2;++I){
-        F.Shoulder[I][1]=Map(F.Shoulder[I][1],Clavicle[I]);F.Shoulder[I][2]=Map(F.Shoulder[I][2],Clavicle[I]);
-        F.Shoulder[I][3]=Map(F.Shoulder[I][3],TEXT("spine_02"));
-        F.Leg[I][1]=Map(F.Leg[I][1],TEXT("pelvis"));
-        for(std::size_t J=2;J<=4;++J)F.Leg[I][J]=Map(F.Leg[I][J],Thigh[I]);
+        // Hardware ends stay fixed to the mounted board; contact guides follow
+        // the actual shoulder, ribs, pelvis and animated thigh independently.
+        for(std::size_t J=1;J<=3;++J)Map(F.Shoulder[I][J],F.ShoulderOut[I][J],Clavicle[I]);
+        for(std::size_t J=4;J<=6;++J)Map(F.Shoulder[I][J],F.ShoulderOut[I][J],J==4?FName(TEXT("spine_02")):FName(TEXT("pelvis")));
+        Map(F.Leg[I][1],F.LegOut[I][1],TEXT("pelvis"));
+        for(std::size_t J=2;J<=5;++J)Map(F.Leg[I][J],F.LegOut[I][J],Thigh[I]);
+        for(std::size_t J=6;J<=7;++J)Map(F.Leg[I][J],F.LegOut[I][J],TEXT("pelvis"));
     }
     return F;
 }
@@ -224,6 +231,16 @@ double AngleBetween(const FVector& A,const FVector& B)
 {
     return FMath::RadiansToDegrees(FMath::Acos(FMath::Clamp(FVector::DotProduct(A.GetSafeNormal(),B.GetSafeNormal()),-1.,1.)));
 }
+}
+bool UKestrelPractice::ProbeStrapVertices(TArray<FVector>& Out) const
+{
+    Out.Reset();
+    if(!HarnessMesh)return false;
+    const auto* Section=HarnessMesh->GetProcMeshSection(int32(Kestrel::Mechanical::Surface::Leather));
+    // The four real, thick sampled straps have 5,760 vertices in this fixed mesh.
+    if(!Section||Section->ProcVertexBuffer.Num()!=5760)return false;
+    for(const auto& Vertex:Section->ProcVertexBuffer){if(Vertex.Position.ContainsNaN())return false;Out.Add(Vertex.Position);}
+    return true;
 }
 bool UKestrelPractice::ProbeWornMount(FTransform& Out) const
 {

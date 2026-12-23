@@ -45,6 +45,7 @@ struct FPracticeFlightProbe
     double WearStart=0,WearMotion=0,WearSpeed=0,WalkMotion=0,RunMotion=0,CameraMotion=0,WinchMotion=0;
     FVector WearReference{},WearOrigin{};
     FTransform WearReferenceMount=FTransform::Identity;
+    TArray<FVector> WearStrapReference;double WearStrapMotion=0.,WalkStrapMotion=0.,RunStrapMotion=0.;
     bool AltitudeGroundSeen=false,AltitudeAirSeen=false;
     bool CheckAltitude(ACharacter* C,bool Air){
         double Displayed=0.;
@@ -57,7 +58,7 @@ struct FPracticeFlightProbe
         if(!Seen)UE_LOG(LogTemp,Display,TEXT("WAYFINDER_ALTITUDE PASS air=%d rendered_m=%.2f expected_m=%.2f"),Air,Displayed,Expected);
         Seen=true;return true;
     }
-    void BeginWear(ACharacter& C,int Next){Stage=Next;WearStart=C.GetWorld()->GetTimeSeconds();WearSample=false;WearMotion=WearSpeed=0.;WearOrigin=C.GetActorLocation();}
+    void BeginWear(ACharacter& C,int Next){Stage=Next;WearStart=C.GetWorld()->GetTimeSeconds();WearSample=false;WearMotion=WearSpeed=WearStrapMotion=0.;WearStrapReference.Reset();WearOrigin=C.GetActorLocation();}
     bool TickWear(ACharacter* C){
         const double T=C->GetWorld()->GetTimeSeconds(),Elapsed=T-WearStart;
         auto* Camera=C->FindComponentByClass<UFieldCamera>();
@@ -69,10 +70,16 @@ struct FPracticeFlightProbe
             if(!WearSample){WearReferenceMount=Mount;WearSample=true;}
             WearMotion=FMath::Max(WearMotion,FVector::Dist(Mount.GetLocation(),WearReferenceMount.GetLocation())+FMath::RadiansToDegrees(Mount.GetRotation().AngularDistance(WearReferenceMount.GetRotation()))*.5);
             WearSpeed=FMath::Max(WearSpeed,C->GetVelocity().Size2D());
+            TArray<FVector> Strap;
+            if(!Practice->ProbeStrapVertices(Strap))return End(false,TEXT("missing actual four-strap mesh"));
+            if(WearStrapReference.IsEmpty())WearStrapReference=Strap;
+            if(Strap.Num()!=WearStrapReference.Num())return End(false,TEXT("strap topology changed in motion"));
+            for(int32 I=0;I<Strap.Num();++I)WearStrapMotion=FMath::Max(WearStrapMotion,FVector::Dist(Strap[I],WearStrapReference[I]));
             if(Elapsed<1.35)return true;
+            if(WearStrapMotion<.35||WearStrapMotion>80.)return End(false,TEXT("strap mesh rigid or unstable against animated body"));
             if(WearMotion<.5||WearSpeed<(Stage==30?120.:400.)||FVector::Dist(C->GetActorLocation(),WearOrigin)<50.)return End(false,TEXT("real walk/run did not animate worn glider"));
-            if(Stage==30){WalkMotion=WearMotion;Capture(TEXT("KestrelWearableWalk.png"));PressThroughViewport(Sprint,false);BeginWear(*C,31);return true;}
-            RunMotion=WearMotion;Capture(TEXT("KestrelWearableRun.png"));ReleaseKey(W);ReleaseKey(Sprint);BeginWear(*C,32);return true;
+            if(Stage==30){WalkMotion=WearMotion;WalkStrapMotion=WearStrapMotion;Capture(TEXT("KestrelWearableWalk.png"));PressThroughViewport(Sprint,false);BeginWear(*C,31);return true;}
+            RunMotion=WearMotion;RunStrapMotion=WearStrapMotion;Capture(TEXT("KestrelWearableRun.png"));ReleaseKey(W);ReleaseKey(Sprint);BeginWear(*C,32);return true;
         }
         if(Stage==32){
             if(Elapsed<.35)return true;
@@ -107,7 +114,7 @@ struct FPracticeFlightProbe
         if(Stage==37&&Elapsed>.35){
             if(!AltitudeGroundSeen)return End(false,TEXT("altitude did not render during ordinary walk with glider stowed"));
             PressThroughViewport(PC->BoundKey(EKeys::Six));
-            UE_LOG(LogTemp,Display,TEXT("KESTREL_WEARABLE PASS ground walk mount motion=%.3f run=%.3f camera_grip_cm=%.3f winch_grip_cm=%.3f"),WalkMotion,RunMotion,CameraMotion,WinchMotion);
+            UE_LOG(LogTemp,Display,TEXT("KESTREL_WEARABLE PASS ground walk mount motion=%.3f run=%.3f camera_grip_cm=%.3f winch_grip_cm=%.3f strap_walk_cm=%.3f strap_run_cm=%.3f"),WalkMotion,RunMotion,CameraMotion,WinchMotion,WalkStrapMotion,RunStrapMotion);
             return End(true,TEXT("actual normal equipment walk/run and both body-following tools"));
         }
         return true;

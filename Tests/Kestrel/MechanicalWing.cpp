@@ -40,6 +40,15 @@ int main(int argc,char**argv){
         }
     }
     auto Fit=HarnessBody{};auto Bent=Fit;Bent.Leg[0][2].z+=9.;
+    Check(Fit.Shoulder[0].size()>=8&&Fit.Leg[0].size()>=9,"straps wrap around side of torso and thighs instead of cutting directly through");
+    for(std::size_t I=0;I<2;++I){
+        const auto Shoulder=RibbonSamples(Fit.Shoulder[I],Fit.ShoulderOut[I]);
+        const auto Leg=RibbonSamples(Fit.Leg[I],Fit.LegOut[I]);
+        Check(Shoulder.size()>Fit.Shoulder[I].size()&&Leg.size()>Fit.Leg[I].size(),"rounded continuous strap sampling");
+        for(const auto& S:Shoulder){Check(S.Center.Finite(1000)&&S.Side.Finite(2)&&S.Normal.Finite(2),"valid shoulder surface frame");Check(std::abs(S.Side.Length()-1)<1.e-7&&std::abs(S.Side.Dot(S.Normal))<1.e-7,"consistent shoulder width without twisting");}
+        for(const auto& S:Leg){Check(S.Center.Finite(1000)&&S.Side.Finite(2)&&S.Normal.Finite(2),"valid thigh surface frame");Check(std::abs(S.Side.Length()-1)<1.e-7&&std::abs(S.Side.Dot(S.Normal))<1.e-7,"consistent thigh width without twisting");}
+        Check((Shoulder.front().Center-Fit.Shoulder[I].front()).Length()<1.e-8&&(Shoulder.back().Center-Fit.Shoulder[I].back()).Length()<1.e-8,"exact attachment ends");
+    }
     const auto Fitted=Harness(Open,Fit),BentMesh=Harness(Open,Bent);
     Check(Fitted[std::size_t(Surface::Leather)].Vertices.size()==BentMesh[std::size_t(Surface::Leather)].Vertices.size(),"deforming shoulder and leg straps retain topology");
     Check(Fitted[std::size_t(Surface::Leather)].Vertices[0].P.Finite(1000),"webbing geometry finite");
