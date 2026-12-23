@@ -327,8 +327,8 @@ struct FPracticeFlightProbe
             UE_LOG(LogTemp,Display,TEXT("LIVING_THERMAL_COMPARE candidate=%d delta6_m=%.3f base_s=%.3f heated_s=%.3f core_s=%.3f peak_ms=%.3f core_id=%llu circle_deg=%.2f circle_core_s=%.3f exited=%d"),NaturalIndex,gain,a.Time,b.Time,b.ThermalSeconds,b.PeakThermal,static_cast<unsigned long long>(b.ThermalId),c.CircleDegrees,c.ThermalSeconds,int(c.LeftThermal));
             if(a.HeightAt6< -1e5||b.HeightAt6< -1e5||gain<.5||b.ThermalSeconds<.5||!b.ThermalId)return RetryNatural(C,TEXT("controlled native thermal-source altitude gain not established"));
             UE_LOG(LogTemp,Display,TEXT("LIVING_SOAR_THERMAL PASS paired controlled solar heating over actual terrain and normal sprint/jump"));
-            if(c.CircleDegrees>=270.&&c.ThermalSeconds>=3.&&c.LeftThermal)UE_LOG(LogTemp,Display,TEXT("LIVING_THERMAL_CIRCLE PASS banked through at least 270 degrees and departed finite core"));
-            else UE_LOG(LogTemp,Display,TEXT("LIVING_THERMAL_CIRCLE NOT_RUN_OR_FAIL sustained circling and exit not established"));
+            if(c.CircleDegrees>=270.&&c.ThermalSeconds>=3.&&c.LeftThermal){UE_LOG(LogTemp,Display,TEXT("LIVING_THERMAL_CIRCLE PASS banked through at least 270 degrees and departed finite core"));}
+            else {UE_LOG(LogTemp,Display,TEXT("LIVING_THERMAL_CIRCLE NOT_RUN_OR_FAIL sustained circling and exit not established"));}
             return End(true,TEXT("native controlled thermal comparison; natural weather occurrence and ordinary expedition remain separate"));
         }
 
@@ -336,8 +336,8 @@ struct FPracticeFlightProbe
         UE_LOG(LogTemp,Display,TEXT("LIVING_SOAR_COMPARE candidate=%d gain6_m=%.3f reverse_delta6_m=%.3f base_time=%.3f full_time=%.3f reverse_base_time=%.3f reverse_full_time=%.3f loaded10_delta=%.3f loaded10_speed=%.3f"),NaturalIndex,gain,reverse,a.Time,b.Time,c.Time,d.Time,b.HeightAfter10,b.SpeedAfter10);
         if(a.HeightAt6< -1e5||b.HeightAt6< -1e5||c.HeightAt6< -1e5||d.HeightAt6< -1e5||gain<.6||reverse>=gain-.3||b.MaxLiftAir<.2)return RetryNatural(C,TEXT("matched ridge/reversed-source improvement not established"));
         UE_LOG(LogTemp,Display,TEXT("LIVING_SOAR_RIDGE PASS matched ordinary sprint/jump on same surveyed terrain and controls, source enabled versus zero vertical and reversed wind controls"));
-        if(b.HeightAfter10>=0.&&b.SpeedAfter10>=.9*b.LoadedStartSpeed)UE_LOG(LogTemp,Display,TEXT("LIVING_SOAR_SUSTAINED PASS ten loaded seconds nonnegative height with retained speed"));
-        else UE_LOG(LogTemp,Display,TEXT("LIVING_SOAR_SUSTAINED NOT_RUN_OR_FAIL ten-loaded-second target not established"));
+        if(b.HeightAfter10>=0.&&b.SpeedAfter10>=.9*b.LoadedStartSpeed){UE_LOG(LogTemp,Display,TEXT("LIVING_SOAR_SUSTAINED PASS ten loaded seconds nonnegative height with retained speed"));}
+        else {UE_LOG(LogTemp,Display,TEXT("LIVING_SOAR_SUSTAINED NOT_RUN_OR_FAIL ten-loaded-second target not established"));}
         return End(true,TEXT("matched native ridge flight diagnostic; not ordinary walk from spawn"));
     }
 
