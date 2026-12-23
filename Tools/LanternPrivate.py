@@ -1,0 +1,205 @@
+"""Opt-in private Lantern Hollow content stage (never a Git binary input)."""
+from __future__ import annotations
+import hashlib
+import json
+import os
+from pathlib import Path, PurePosixPath
+import re
+import shutil
+import tempfile
+
+ROOTS = ("Foundry", "BlackAlder", "MSPresets", "Megaplant_Library")
+REFERENCE_MAP = "/Game/Foundry/L_LanternHollow"
+REQUIRED = {"Content/Foundry/L_LanternHollow.umap", "Content/Foundry/Scans/Floor/wjvpaff_tier_1/Textures/T_WildwoodLantern_ORH.uasset", "Content/Foundry/Scans/Cliff/xibjbg3_tier_1/Textures/T_WildwoodLantern_CliffORH.uasset"}
+FLOOR = 30 * 1024**3
+
+
+def sha(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024**2), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+def beneath(root: Path, path: Path) -> Path:
+    root = root.resolve()
+    path = path.absolute()
+    if not path.is_relative_to(root) or not path.resolve().is_relative_to(root):
+        raise RuntimeError(f"Private Lantern path escapes its reviewed root: {path}")
+    for parent in (path, *path.parents):
+        if parent == root:
+            break
+        if parent.is_symlink() or (hasattr(parent, "is_junction") and parent.is_junction()):
+            raise RuntimeError(f"Private Lantern reparse point refused: {parent}")
+    return path
+
+
+def entry_name(name: str) -> PurePosixPath:
+    if not isinstance(name, str) or "\\" in name or ":" in name:
+        raise ValueError("Private Lantern receipt contains invalid package path")
+    p = PurePosixPath(name)
+    if p.is_absolute() or len(p.parts) < 3 or p.parts[0] != "Content" or p.parts[1] not in ROOTS or ".." in p.parts or p.suffix not in (".uasset", ".umap", ".uexp", ".ubulk", ".uptnl") or str(p) != name:
+        raise ValueError(f"Private Lantern package outside admitted roots: {name}")
+    return p
+
+
+def manifest(receipt: Path) -> list[dict]:
+    raw = json.loads(receipt.read_text(encoding="utf-8"))
+    files = raw.get("files")
+    if not isinstance(files, list) or not files:
+        raise ValueError("Private Lantern receipt lacks files")
+    seen = set()
+    for row in files:
+        name = str(entry_name(row["package"]))
+        if name.casefold() in seen or type(row.get("bytes")) is not int or row["bytes"] < 1 or not re.fullmatch(r"[0-9a-f]{64}", row.get("sha256", "")):
+            raise ValueError("Invalid or duplicate private Lantern receipt entry")
+        seen.add(name.casefold())
+    if not REQUIRED.issubset({row["package"] for row in files}):
+        raise ValueError("Private Lantern reference map or derived ORH package missing")
+    if raw.get("bytes") != sum(row["bytes"] for row in files):
+        raise ValueError("Private Lantern receipt byte count mismatch")
+    return files
+
+
+def requested(root: Path, env=os.environ) -> dict | None:
+    if env.get("UNWRITTEN_LANTERN_PRIVATE") != "1":
+        return None
+    root = root.resolve()
+    stage_value = env.get("UNWRITTEN_LANTERN_STAGE")
+    if not stage_value:
+        raise RuntimeError("Explicit reviewed private Lantern stage required")
+    stage = beneath(root, Path(stage_value))
+    if stage == root or stage == root / "Source":
+        raise RuntimeError("Refuse canonical source as private stage")
+    receipt = beneath(stage, stage / "Saved/LanternPrivate/receipt.json")
+    rows = manifest(receipt)
+    total = sum(x["bytes"] for x in rows)
+    if shutil.disk_usage(root).free < FLOOR + 3*total:
+        raise RuntimeError("Private Lantern copy/cook estimate would breach 30 GiB D: reserve")
+    return {"stage_relative": stage.relative_to(root).as_posix(), "receipt_sha256": sha(receipt), "files": len(rows), "bytes": total}
+
+
+def _write_ledger(path: Path, rows: list[dict]) -> None:
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"files": rows}, indent=2), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+def _matches(path: Path, row: dict) -> bool:
+    return path.is_file() and path.stat().st_size == row["bytes"] and sha(path) == row["sha256"]
+
+
+def cleanup(root: Path, dest: Path) -> None:
+    """Remove only reviewed temporary canonical copies, never the private stage."""
+    root = root.resolve(); dest = beneath(root, dest)
+    ledger = beneath(root, root / "lantern-private-installed.json")
+    if not ledger.exists():
+        return
+    rows = json.loads(ledger.read_text(encoding="utf-8"))["files"]
+    for row in rows:
+        p = beneath(dest, dest.joinpath(*entry_name(row["package"]).parts))
+        if p.exists() and not _matches(p, row):
+            raise RuntimeError(f"Modified canonical private asset preserved for review: {p}")
+    for row in rows:
+        p = beneath(dest, dest.joinpath(*entry_name(row["package"]).parts))
+        if p.exists():
+            p.unlink()
+    ledger.unlink()
+
+
+def install(root: Path, dest: Path, ticket: dict) -> list[str]:
+    root = root.resolve(); dest = beneath(root, dest)
+    rel = PurePosixPath(ticket["stage_relative"])
+    if rel.is_absolute() or ".." in rel.parts:
+        raise ValueError("Invalid private Lantern stage reference")
+    stage = beneath(root, root.joinpath(*rel.parts))
+    if stage == dest:
+        raise RuntimeError("Refuse canonical source as private stage")
+    receipt = beneath(stage, stage / "Saved/LanternPrivate/receipt.json")
+    if sha(receipt) != ticket["receipt_sha256"]:
+        raise RuntimeError("Private Lantern receipt changed after request")
+    rows = manifest(receipt)
+    if len(rows) != ticket["files"] or sum(x["bytes"] for x in rows) != ticket["bytes"]:
+        raise RuntimeError("Private Lantern request differs from receipt")
+    cleanup(root, dest)
+    expected = {r["package"].casefold() for r in rows}
+    for name in ROOTS:
+        directory = beneath(dest, dest / "Content" / name)
+        if directory.exists():
+            for p in directory.rglob("*"):
+                beneath(dest, p)
+                if p.is_file() and p.relative_to(dest).as_posix().casefold() not in expected:
+                    raise RuntimeError(f"Unexpected existing private package preserved: {p}")
+    for row in rows:
+        src = beneath(stage, stage.joinpath(*entry_name(row["package"]).parts))
+        target = beneath(dest, dest.joinpath(*entry_name(row["package"]).parts))
+        if not _matches(src, row):
+            raise RuntimeError(f"Private Lantern source mismatch: {src}")
+        if target.exists() and not _matches(target, row):
+            raise RuntimeError(f"Existing private package would be overwritten: {target}")
+    # Record ownership before copying. Existing byte-identical files may be
+    # borrowed but never deleted by this installer.
+    owned = [r for r in rows if not dest.joinpath(*entry_name(r["package"]).parts).exists()]
+    ledger = beneath(root, root / "lantern-private-installed.json")
+    _write_ledger(ledger, owned)
+    try:
+        for row in owned:
+            p = dest.joinpath(*entry_name(row["package"]).parts)
+            src = beneath(stage, stage.joinpath(*entry_name(row["package"]).parts))
+            p.parent.mkdir(parents=True, exist_ok=True)
+            beneath(dest, p.parent)
+            fd, temp_name = tempfile.mkstemp(prefix=".lantern-stage-", dir=p.parent)
+            os.close(fd); temp = Path(temp_name)
+            try:
+                shutil.copyfile(src, temp)
+                if not _matches(temp, row):
+                    raise RuntimeError(f"Copied private Lantern file did not match receipt: {p}")
+                if p.exists():
+                    raise RuntimeError(f"Private package target appeared during copy: {p}")
+                os.replace(temp, p)
+            finally:
+                if temp.exists(): temp.unlink()
+    except BaseException:
+        cleanup(root, dest)
+        raise
+    print(f"Private Lantern stage verified: {len(rows)} files / {ticket['bytes']} bytes", flush=True)
+    return [row["package"] for row in rows]
+
+
+def cook_args(job: dict, src: Path) -> list[str]:
+    if not job.get("lantern_private"):
+        return []
+    # UAT BuildCookRun parses one + separated cookdir argument (verified
+    # against installed UE5.9 AutomationTool BuildCookRun.Automation.cs).
+    return ["-cookdir=" + "+".join((src / "Content" / name).as_posix() for name in ROOTS)]
+
+
+def ensure(root: Path, dest: Path, ticket: dict) -> None:
+    root=root.resolve(); dest=beneath(root,dest)
+    rel=PurePosixPath(ticket["stage_relative"])
+    if rel.is_absolute() or ".." in rel.parts:raise ValueError("Invalid private stage")
+    stage=beneath(root,root.joinpath(*rel.parts)); receipt=beneath(stage,stage/"Saved/LanternPrivate/receipt.json")
+    if sha(receipt)!=ticket["receipt_sha256"]:raise RuntimeError("Private Lantern receipt changed")
+    rows=manifest(receipt)
+    if len(rows)!=ticket["files"] or sum(r["bytes"] for r in rows)!=ticket["bytes"]:raise RuntimeError("Private Lantern receipt totals differ")
+    if not all(_matches(beneath(dest,dest.joinpath(*entry_name(r["package"]).parts)),r) for r in rows):install(root,dest,ticket)
+
+def configure_renderer(job: dict, src: Path) -> None:
+    """Private source-scan spruce requires the reference project's voxel path.
+
+    Apply to the temporary snapshot only; the public source setting is untouched.
+    """
+    if not job.get("lantern_private"):
+        return
+    p = beneath(src, src / "Config/DefaultEngine.ini")
+    text = p.read_text(encoding="utf-8-sig")
+    start = "[/Script/Engine.RendererSettings]"
+    if text.count(start) != 1:
+        raise ValueError("Renderer settings section absent or duplicated")
+    before, section = text.split(start, 1)
+    end = re.search(r"(?m)^\[", section)
+    body, after = (section[:end.start()], section[end.start():]) if end else (section, "")
+    body = re.sub(r"(?m)^r\.Nanite\.AllowVoxels\s*=.*\n?", "", body)
+    body = "\nr.Nanite.AllowVoxels=1\n" + body.lstrip("\n")
+    p.write_text(before + start + body + after, encoding="utf-8")

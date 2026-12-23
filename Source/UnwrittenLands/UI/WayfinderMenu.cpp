@@ -1,4 +1,6 @@
 #include "WayfinderMenu.h"
+#include "../LanternHollow.h"
+#include "../Verdant/LanternPalette.h"
 #include "WayfinderLens.h"
 #include "Framework/Application/SlateApplication.h"
 #include "../Homestead/Homestead.h"
@@ -306,6 +308,38 @@ void SWayfinderMenu::BuildPage()
         break;
     case EFieldPage::Home:
     {
+        if (LanternHollow::Visiting(Session->PC->GetWorld()))
+        {
+            Title=TEXT("Lantern Hollow");
+            Detail=TEXT("The original art reference. This visit does not change saved journeys.");
+            Add(TEXT("Resume"), [this]{ Session->HUD->CloseFieldMenu(); });
+            Add(TEXT("Return to Windward"), [this]{
+                Ask(TEXT("Leave the Hollow? This walk is not saved."),TEXT("Return to Windward"), [this]{
+                    auto* PC=Session->PC.Get();
+                    if (!PC || !LanternHollow::Visiting(PC->GetWorld())) return;
+                    Session->HUD->CloseFieldMenu();
+                    UGameplayStatics::OpenLevel(PC,LanternHollow::Home,true);
+                });
+            });
+            Add(TEXT("Settings"), [this]{ Show(EFieldPage::Settings); });
+            break;
+        }
+        if (const auto* Site=Session->Island(); Site && Site->LanternComparison)
+        {
+            Title=TEXT("Wildwood \u2014 Lantern Hollow");
+            Detail=TEXT("The same wilderness with Lantern Hollow artwork. Comparison only; no journey saved.");
+            Add(TEXT("Resume"), [this]{ Session->HUD->CloseFieldMenu(); });
+            Add(TEXT("Return to Windward"), [this]{
+                Ask(TEXT("End this comparison? Your saved journeys stay intact."),TEXT("Leave Wildwood"), [this]{
+                    auto* PC=Session->PC.Get();
+                    if (!PC || !Session->Island() || !Session->Island()->LanternComparison) return;
+                    Session->HUD->CloseFieldMenu();
+                    UGameplayStatics::OpenLevel(PC,TEXT("/Game/UnwrittenLands/Worlds/Maps/L_Windward"),true);
+                });
+            });
+            Add(TEXT("Settings"), [this]{ Show(EFieldPage::Settings); });
+            break;
+        }
         if (const auto* Site=Session->Island(); Site && Site->FirstValley)
         {
             Title=TEXT("First Valley");
@@ -573,7 +607,7 @@ void SWayfinderMenu::BuildPage()
     case EFieldPage::Valleys:
         Title = TEXT("Choose a valley");
         // Keep the travel warning visible for mouse and keyboard focus.
-        Detail = TEXT("Valleys save your arrival except First Valley, a walking preview. Unsaved progress here will be lost.");
+        Detail = TEXT("Valleys save your arrival except walking and art comparisons. Unsaved progress here will be lost.");
         Add(TEXT("Cancel"), [this]{ Back(); });
         Add(TEXT("Verdant Cove"), [this]{ RunVisit(EWayfinderVisit::Cove); }, TEXT("Spruce forest"));
         Add(TEXT("Birch Strand"), [this]{ RunVisit(EWayfinderVisit::Birch); }, TEXT("Birch grove"));
@@ -585,6 +619,8 @@ void SWayfinderMenu::BuildPage()
         Add(TEXT("Wildwood"), [this]{ RunVisit(EWayfinderVisit::Wildwood); }, TEXT("Mixed forest"));
         Add(TEXT("High Corrie"), [this]{ RunVisit(EWayfinderVisit::Corrie); }, TEXT("Glacial bowl"));
         Add(TEXT("Wildwood Ridge"), [this]{ RunVisit(EWayfinderVisit::Ridge); }, TEXT("Glacial spurs"));
+        if (Session->Solo() && Verdant::Lantern::Available())
+            Add(TEXT("Wildwood \u2014 Lantern Hollow"), [this]{ RunVisit(EWayfinderVisit::WildwoodLantern); }, TEXT("Same geography / no save"));
         if (Session->Solo() && Verdant::Wildwood::WoodyBanks() && Verdant::Wildwood::ShowMidstory() &&
             !Verdant::Wildwood::ReviewLayer(TEXT("WoodlandBelt")))
             Add(TEXT("Wildwood Riverbank"), [this]{ RunVisit(EWayfinderVisit::Riverbank); }, TEXT("Wooded creek"));
@@ -602,6 +638,15 @@ void SWayfinderMenu::BuildPage()
                 ReturnTo=EFieldPage::Home;
                 ReturnRow=From;
             },TEXT("Preview"));
+            if (LanternHollow::Available()) Add(TEXT("Lantern Hollow"), [this]{
+                Ask(TEXT("Walk the original Lantern Hollow art reference? Unsaved work here will be lost; earlier journeys stay intact."),
+                    TEXT("Enter Lantern Hollow"),[this]{
+                        auto* PC=Session->PC.Get();
+                        if (!PC || !Session->Solo() || !Session->IsReady() || !PC->CanExploreCove() || !LanternHollow::Available()) return;
+                        Session->HUD->CloseFieldMenu();
+                        UGameplayStatics::OpenLevel(PC,LanternHollow::Level,true);
+                    });
+            },TEXT("Reference / no save"));
         }
         break;
     case EFieldPage::Confirm:
@@ -641,12 +686,12 @@ void SWayfinderMenu::RunVisit(EWayfinderVisit Operation, FString Slot)
         // release their hints immediately, including on cancellation.
         TSharedPtr<FStreamableHandle> Forest;
         TSharedPtr<FWoodlandReturn> TerrainTicket;
-        if ((Operation==EWayfinderVisit::Wildwood || Operation==EWayfinderVisit::Corrie ||
+        if ((Operation==EWayfinderVisit::Wildwood || Operation==EWayfinderVisit::WildwoodLantern || Operation==EWayfinderVisit::Corrie ||
              Operation==EWayfinderVisit::Ridge || Operation==EWayfinderVisit::Riverbank) && Session->Solo())
         {
             Forest=WoodlandPreview ? MoveTemp(WoodlandPreview) : Verdant::Wildwood::PrefetchTrees();
             TerrainTicket=Session->PC->PrepareWoodland(Operation==EWayfinderVisit::Riverbank ?
-                ECoveRoute::Riverbank : Operation==EWayfinderVisit::Wildwood ?
+                ECoveRoute::Riverbank : Operation==EWayfinderVisit::WildwoodLantern ? ECoveRoute::WildwoodLantern : Operation==EWayfinderVisit::Wildwood ?
                 ECoveRoute::Wildwood : Operation==EWayfinderVisit::Ridge ? ECoveRoute::Ridge : ECoveRoute::Corrie);
         }
         Show(EFieldPage::Working);
@@ -662,7 +707,7 @@ void SWayfinderMenu::RunVisit(EWayfinderVisit Operation, FString Slot)
     }
     if (Operation==EWayfinderVisit::Cove || Operation==EWayfinderVisit::Birch || Operation==EWayfinderVisit::Bluff ||
         Operation==EWayfinderVisit::Shelf || Operation==EWayfinderVisit::Sound || Operation==EWayfinderVisit::Gorge ||
-        Operation==EWayfinderVisit::Wildwood || Operation==EWayfinderVisit::Corrie || Operation==EWayfinderVisit::Ridge ||
+        Operation==EWayfinderVisit::Wildwood || Operation==EWayfinderVisit::WildwoodLantern || Operation==EWayfinderVisit::Corrie || Operation==EWayfinderVisit::Ridge ||
         Operation==EWayfinderVisit::Riverbank)
     {
         // The valley picker is the confirmation page, with Cancel focused.

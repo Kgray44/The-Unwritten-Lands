@@ -13,7 +13,7 @@ public class UnwrittenLands : ModuleRules
             PrivateDependencyModuleNames.AddRange(new[] { "AudioMixer", "CanopyReview" });
             PrivateDefinitions.Add("VERDANT_RELICS_RIB_3303=1");
         }
-        PrivateDependencyModuleNames.AddRange(new[] { "Slate", "SlateCore", "PhysicsCore" });
+        PrivateDependencyModuleNames.AddRange(new[] { "Slate", "SlateCore", "PhysicsCore", "DynamicWind" });
         PublicDependencyModuleNames.AddRange(new[] {
             "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "ProceduralMeshComponent"
         });

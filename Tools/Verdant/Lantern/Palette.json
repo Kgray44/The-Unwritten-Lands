@@ -1,0 +1,276 @@
+{
+  "source_revision": "f3b19a54bb05b75a874e9bd16bc3b515f380efd3",
+  "preview": "/Game/Foundry/L_LanternHollow",
+  "palette": {
+    "Grass": [
+      {
+        "package": "/Game/Foundry/Scans/Grass/grass_medium_01_2k/StaticMeshes/grass_medium_01_large_a_LOD0",
+        "extended_preview_count": 67
+      },
+      {
+        "package": "/Game/Foundry/Scans/Grass/grass_medium_01_2k/StaticMeshes/grass_medium_01_large_b_LOD0",
+        "extended_preview_count": 75
+      },
+      {
+        "package": "/Game/Foundry/Scans/Grass/grass_medium_01_2k/StaticMeshes/grass_medium_01_large_c_LOD0",
+        "extended_preview_count": 56
+      },
+      {
+        "package": "/Game/Foundry/Scans/Grass/grass_medium_01_2k/StaticMeshes/grass_medium_01_mid_a_LOD0",
+        "extended_preview_count": 61
+      },
+      {
+        "package": "/Game/Foundry/Scans/Grass/grass_medium_01_2k/StaticMeshes/grass_medium_01_mid_b_LOD0",
+        "extended_preview_count": 71
+      },
+      {
+        "package": "/Game/Foundry/Scans/Grass/grass_medium_01_2k/StaticMeshes/grass_medium_01_mid_c_LOD0",
+        "extended_preview_count": 53
+      },
+      {
+        "package": "/Game/Foundry/Scans/Grass/grass_medium_01_2k/StaticMeshes/grass_medium_01_small_a_LOD0",
+        "extended_preview_count": 51
+      },
+      {
+        "package": "/Game/Foundry/Scans/Grass/grass_medium_01_2k/StaticMeshes/grass_medium_01_small_b_LOD0",
+        "extended_preview_count": 59
+      },
+      {
+        "package": "/Game/Foundry/Scans/Grass/grass_medium_01_2k/StaticMeshes/grass_medium_01_tall_a_LOD0",
+        "extended_preview_count": 76
+      },
+      {
+        "package": "/Game/Foundry/Scans/Grass/grass_medium_01_2k/StaticMeshes/grass_medium_01_tall_b_LOD0",
+        "extended_preview_count": 71
+      },
+      {
+        "package": "/Game/Foundry/Scans/Grass/grass_medium_01_2k/StaticMeshes/grass_medium_01_tall_c_LOD0",
+        "extended_preview_count": 63
+      },
+      {
+        "package": "/Game/Foundry/Scans/Grass/grass_medium_01_2k/StaticMeshes/grass_medium_01_tiny_a_LOD0",
+        "extended_preview_count": 65
+      },
+      {
+        "package": "/Game/Foundry/Scans/Grass/grass_medium_01_2k/StaticMeshes/grass_medium_01_tiny_b_LOD0",
+        "extended_preview_count": 54
+      },
+      {
+        "package": "/Game/Foundry/Scans/Grass/grass_medium_01_2k/StaticMeshes/grass_medium_01_tiny_c_LOD0",
+        "extended_preview_count": 77
+      },
+      {
+        "package": "/Game/Foundry/Scans/Grass/grass_medium_01_2k/StaticMeshes/grass_medium_01_tiny_d_LOD0",
+        "extended_preview_count": 71
+      },
+      {
+        "package": "/Game/Foundry/Scans/Grass/grass_medium_01_2k/StaticMeshes/grass_medium_01_tiny_e_LOD0",
+        "extended_preview_count": 75
+      },
+      {
+        "package": "/Game/Foundry/Scans/Grass/grass_medium_01_2k/StaticMeshes/grass_medium_01_tiny_f_LOD0",
+        "extended_preview_count": 58
+      }
+    ],
+    "Fern": [
+      {
+        "package": "/Game/Foundry/Scans/Fern/fern_02_2k/StaticMeshes/fern_02_a",
+        "extended_preview_count": 160
+      },
+      {
+        "package": "/Game/Foundry/Scans/Fern/fern_02_2k/StaticMeshes/fern_02_b",
+        "extended_preview_count": 137
+      },
+      {
+        "package": "/Game/Foundry/Scans/Fern/fern_02_2k/StaticMeshes/fern_02_c",
+        "extended_preview_count": 167
+      },
+      {
+        "package": "/Game/Foundry/Scans/Fern/fern_02_2k/StaticMeshes/fern_02_d",
+        "extended_preview_count": 163
+      }
+    ],
+    "Flower": [
+      {
+        "package": "/Game/Foundry/Scans/Flower/dandelion_01_2k/StaticMeshes/dandelion_01_a_LOD0",
+        "extended_preview_count": 19
+      },
+      {
+        "package": "/Game/Foundry/Scans/Flower/dandelion_01_2k/StaticMeshes/dandelion_01_b_LOD0",
+        "extended_preview_count": 23
+      },
+      {
+        "package": "/Game/Foundry/Scans/Flower/dandelion_01_2k/StaticMeshes/dandelion_01_c_LOD0",
+        "extended_preview_count": 23
+      },
+      {
+        "package": "/Game/Foundry/Scans/Flower/dandelion_01_2k/StaticMeshes/dandelion_01_d_LOD0",
+        "extended_preview_count": 16
+      },
+      {
+        "package": "/Game/Foundry/Scans/Flower/dandelion_01_2k/StaticMeshes/dandelion_01_e_LOD0",
+        "extended_preview_count": 20
+      }
+    ],
+    "Moss": [
+      {
+        "package": "/Game/Foundry/Scans/Moss/rock_moss_set_01_2k/StaticMeshes/rock_moss_set_01_rock01",
+        "extended_preview_count": 10
+      },
+      {
+        "package": "/Game/Foundry/Scans/Moss/rock_moss_set_01_2k/StaticMeshes/rock_moss_set_01_rock02",
+        "extended_preview_count": 13
+      },
+      {
+        "package": "/Game/Foundry/Scans/Moss/rock_moss_set_01_2k/StaticMeshes/rock_moss_set_01_rock03",
+        "extended_preview_count": 12
+      },
+      {
+        "package": "/Game/Foundry/Scans/Moss/rock_moss_set_01_2k/StaticMeshes/rock_moss_set_01_rock04",
+        "extended_preview_count": 15
+      },
+      {
+        "package": "/Game/Foundry/Scans/Moss/rock_moss_set_01_2k/StaticMeshes/rock_moss_set_01_rock05",
+        "extended_preview_count": 10
+      },
+      {
+        "package": "/Game/Foundry/Scans/Moss/rock_moss_set_01_2k/StaticMeshes/rock_moss_set_01_rock06",
+        "extended_preview_count": 15
+      }
+    ],
+    "Roots": [
+      {
+        "package": "/Game/Foundry/Scans/Roots/pine_roots_2k/StaticMeshes/pine_roots_a",
+        "extended_preview_count": 10
+      },
+      {
+        "package": "/Game/Foundry/Scans/Roots/pine_roots_2k/StaticMeshes/pine_roots_b",
+        "extended_preview_count": 16
+      }
+    ],
+    "Stone": [
+      {
+        "package": "/Game/Foundry/Scans/Stone/SM_xlnkecr_tier_2/StaticMeshes/SM_xlnkecr_tier_2",
+        "extended_preview_count": 81
+      }
+    ],
+    "Cliff": [
+      {
+        "package": "/Game/Foundry/Scans/Cliff/xibjbg3_tier_1/StaticMeshes/xibjbg3_tier_1",
+        "extended_preview_count": 6
+      }
+    ],
+    "Stump": [
+      {
+        "package": "/Game/Foundry/Scans/Stump/tree_stump_01_2k/StaticMeshes/tree_stump_01_2k",
+        "extended_preview_count": 2
+      }
+    ],
+    "Log": [
+      {
+        "package": "/Game/Foundry/Scans/Log/dead_tree_trunk_2k/StaticMeshes/dead_tree_trunk_2k",
+        "extended_preview_count": 4
+      }
+    ],
+    "Trail": [
+      {
+        "package": "/Game/Foundry/Scans/Trail/vbhsfesga_tier_2/StaticMeshes/vbhsfesga_tier_2",
+        "extended_preview_count": 32
+      }
+    ],
+    "Alder": [
+      {
+        "package": "/Game/BlackAlder/Geometry/SimpleWind/SM_BlackAlder_Forest_01",
+        "extended_preview_count": 11
+      },
+      {
+        "package": "/Game/BlackAlder/Geometry/SimpleWind/SM_BlackAlder_Forest_02",
+        "extended_preview_count": 17
+      },
+      {
+        "package": "/Game/BlackAlder/Geometry/SimpleWind/SM_BlackAlder_Forest_03",
+        "extended_preview_count": 15
+      },
+      {
+        "package": "/Game/BlackAlder/Geometry/SimpleWind/SM_BlackAlder_Forest_04",
+        "extended_preview_count": 28
+      },
+      {
+        "package": "/Game/BlackAlder/Geometry/SimpleWind/SM_BlackAlder_Forest_05",
+        "extended_preview_count": 0
+      },
+      {
+        "package": "/Game/BlackAlder/Geometry/SimpleWind/SM_BlackAlder_Forest_06",
+        "extended_preview_count": 0
+      },
+      {
+        "package": "/Game/BlackAlder/Geometry/SimpleWind/SM_BlackAlder_Forest_07",
+        "extended_preview_count": 0
+      },
+      {
+        "package": "/Game/BlackAlder/Geometry/SimpleWind/SM_BlackAlder_Forest_08",
+        "extended_preview_count": 0
+      },
+      {
+        "package": "/Game/BlackAlder/Geometry/SimpleWind/SM_BlackAlder_Forest_09",
+        "extended_preview_count": 0
+      }
+    ],
+    "Sapling": [
+      {
+        "package": "/Game/BlackAlder/Geometry/SimpleWind/SM_BlackAlder_Sapling_01",
+        "extended_preview_count": 25
+      },
+      {
+        "package": "/Game/BlackAlder/Geometry/SimpleWind/SM_BlackAlder_Sapling_02",
+        "extended_preview_count": 33
+      },
+      {
+        "package": "/Game/BlackAlder/Geometry/SimpleWind/SM_BlackAlder_Sapling_03",
+        "extended_preview_count": 33
+      },
+      {
+        "package": "/Game/BlackAlder/Geometry/SimpleWind/SM_BlackAlder_Sapling_04",
+        "extended_preview_count": 29
+      },
+      {
+        "package": "/Game/BlackAlder/Geometry/SimpleWind/SM_BlackAlder_Sapling_05",
+        "extended_preview_count": 0
+      },
+      {
+        "package": "/Game/BlackAlder/Geometry/SimpleWind/SM_BlackAlder_Sapling_06",
+        "extended_preview_count": 0
+      },
+      {
+        "package": "/Game/BlackAlder/Geometry/SimpleWind/SM_BlackAlder_Seedling_01",
+        "extended_preview_count": 0
+      },
+      {
+        "package": "/Game/BlackAlder/Geometry/SimpleWind/SM_BlackAlder_Seedling_02",
+        "extended_preview_count": 0
+      }
+    ],
+    "Spruce": [
+      {
+        "package": "/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_A",
+        "extended_preview_count": 37
+      },
+      {
+        "package": "/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_B",
+        "extended_preview_count": 30
+      },
+      {
+        "package": "/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_C",
+        "extended_preview_count": 39
+      }
+    ],
+    "SpruceSapling": [
+      {
+        "package": "/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_D",
+        "extended_preview_count": 26
+      }
+    ]
+  },
+  "floor": "/Game/Foundry/Scans/Floor/wjvpaff_tier_1/Materials/MI_wjvpaff",
+  "source_binary_policy": "private local migration only"
+}

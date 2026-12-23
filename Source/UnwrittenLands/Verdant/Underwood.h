@@ -1,6 +1,7 @@
 #pragma once
 #include "Biosphere/Thicket.h"
 #include "WoodlandDisplay.h"
+#include "LanternPalette.h"
 #include "Biosphere/AdvanceGrowth.h"
 #include "Nurse.h"
 #include "Biosphere/WoodlandRights.h"
@@ -25,6 +26,7 @@
 #include "WoodlandBank.h"
 #include "../Hydrology/WaterQuery.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Components/InstancedSkinnedMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Engine/StaticMesh.h"
 #include "Misc/PackageName.h"
@@ -420,6 +422,7 @@ struct FLayer
             if (auto* B=Pending[K].Get())
             {
                 B->SetVisibility(true);
+                if (auto* Skin=PendingSkin[K].Get()) Skin->SetVisibility(true);
                 Shown+=B->GetInstanceCount();
             }
         }
@@ -427,6 +430,7 @@ struct FLayer
     }
     TArray<FTransform> Poses[Slots];
     TWeakObjectPtr<Batch> Pending[Slots];
+    TWeakObjectPtr<UInstancedSkinnedMeshComponent> PendingSkin[Slots];
     TWeakObjectPtr<UMaterialInstanceDynamic> Rigid;
     uint64 Token=0,Hash=14695981039346656037ull;
     int PriorKind=0,PriorSlot=0,Check=0,Upload=0,Total=0,Waiting=0;
@@ -498,6 +502,8 @@ struct FLayer
     {
         if (YoungTrial) YoungTrial->Retire();
         for (auto& Ref:Pending)
+            if (auto* B=Ref.Get()) B->DestroyComponent();
+        for (auto& Ref:PendingSkin)
             if (auto* B=Ref.Get()) B->DestroyComponent();
     }
 
@@ -646,8 +652,15 @@ struct FLayer
         Pending[Slot]=Group;
         Group->SetupAttachment(S.Owner->GetRootComponent());
         Group->SetVisibility(false);
-        Group->SetStaticMesh(Mesh);
-        Group->SetMaterial(0,Mat);
+        const auto LanternRole=Verdant::Lantern::ForUnderwood(Code(K));
+        auto* LanternArt=S.Owner->LanternComparison ? Verdant::Lantern::Static(LanternRole,uint64(S.Field.Seed)^Code(K)) : nullptr;
+        Group->SetStaticMesh(LanternArt ? LanternArt : Mesh);
+        if (!LanternArt) Group->SetMaterial(0,Mat);
+        if (S.Owner->LanternComparison && !LanternArt && LanternRole!=Verdant::Lantern::Kind::SpruceSapling)
+        {
+            if (LanternRole==Verdant::Lantern::Kind::Unsupported) UE_LOG(LogTemp,Display,TEXT("LANTERN_LEGACY underwood=%s count=%d"),*Name(Slot),Poses[Slot].Num());
+            else UE_LOG(LogTemp,Warning,TEXT("LANTERN_GAP underwood=%s count=%d"),*Name(Slot),Poses[Slot].Num());
+        }
         Group->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         Group->SetCanEverAffectNavigation(false);
         Group->SetCastShadow(false);
@@ -658,8 +671,21 @@ struct FLayer
         {
             if (Stem) S.Brush.Shape(*Group);
         }
-        Group->AddInstances(Poses[Slot],false,false,false);
+        if (LanternArt)
+        {
+            TArray<FTransform> ArtPoses; ArtPoses.Reserve(Poses[Slot].Num());
+            for (const auto& Pose:Poses[Slot]) ArtPoses.Add(Verdant::Lantern::Fit(Pose,Mesh->GetBoundingBox(),LanternArt->GetBoundingBox(),false));
+            Group->AddInstances(ArtPoses,false,false,false);
+            UE_LOG(LogTemp,Display,TEXT("LANTERN_UNDERWOOD role=%s mesh=%s count=%d"),*Name(Slot),*LanternArt->GetPathName(),ArtPoses.Num());
+            Verdant::Lantern::Record(Name(Slot),LanternArt->GetPathName(),ArtPoses);
+        }
+        else Group->AddInstances(Poses[Slot],false,false,false);
         Group->RegisterComponent();
+        if (S.Owner->LanternComparison && LanternRole==Verdant::Lantern::Kind::SpruceSapling)
+        {
+            PendingSkin[Slot]=S.Owner->LanternYoungBatch(*Group,uint64(S.Field.Seed)^Code(K));
+            if (!PendingSkin[Slot].IsValid()) UE_LOG(LogTemp,Warning,TEXT("LANTERN_GAP spruce sapling count=%d"),Poses[Slot].Num());
+        }
         return Group->IsRegistered() && Group->GetInstanceCount()==Poses[Slot].Num();
     }
 
@@ -906,6 +932,8 @@ struct FLayer
             {
                 if (auto* B=Pending[K].Get()) B->DestroyComponent();
                 Pending[K].Reset();
+                if (auto* B=PendingSkin[K].Get()) B->DestroyComponent();
+                PendingSkin[K].Reset();
             }
             BrushCount=0;
             UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_COPSE fallback=prior"));
@@ -1010,6 +1038,8 @@ struct FLayer
         {
             if (auto* B=Pending[K].Get()) B->DestroyComponent();
             Pending[K].Reset();
+            if (auto* B=PendingSkin[K].Get()) B->DestroyComponent();
+            PendingSkin[K].Reset();
             Poses[K].Reset();
         }
         UE_LOG(LogTemp,Warning,TEXT("WILDWOOD_EXTRA layer=%s fallback=prior"),Kind);

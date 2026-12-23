@@ -1,0 +1,367 @@
+#include "LanternPalette.h"
+#include "LanternRules.h"
+#include "../Horizon.h"
+#include "Engine/StaticMesh.h"
+#include "Engine/SkeletalMesh.h"
+#include "Engine/Texture.h"
+#include "ProceduralMeshComponent.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Components/InstancedSkinnedMeshComponent.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/PackageName.h"
+#include "DynamicWindData.h"
+#if WITH_EDITOR
+#include "AssetCompilingManager.h"
+#endif
+namespace Verdant::Lantern
+{
+namespace Paths {
+#include "LanternAssets.inl"
+inline constexpr TCHAR Floor[]=TEXT("/Game/Foundry/Scans/Floor/wjvpaff_tier_1/Materials/MI_wjvpaff");
+inline constexpr TCHAR Base[]=TEXT("/Game/Foundry/Scans/Floor/wjvpaff_tier_1/Textures/T_wjvpaff_4K_B");
+inline constexpr TCHAR Normal[]=TEXT("/Game/Foundry/Scans/Floor/wjvpaff_tier_1/Textures/T_wjvpaff_4K_N");
+inline constexpr TCHAR Pack[]=TEXT("/Game/Foundry/Scans/Floor/wjvpaff_tier_1/Textures/T_WildwoodLantern_ORH");
+inline constexpr TCHAR CliffBase[]=TEXT("/Game/Foundry/Scans/Cliff/xibjbg3_tier_1/Textures/T_xibjbg3_4K_B");
+inline constexpr TCHAR CliffNormal[]=TEXT("/Game/Foundry/Scans/Cliff/xibjbg3_tier_1/Textures/T_xibjbg3_4K_N");
+inline constexpr TCHAR CliffPack[]=TEXT("/Game/Foundry/Scans/Cliff/xibjbg3_tier_1/Textures/T_WildwoodLantern_CliffORH");
+}
+TArrayView<const TCHAR* const> Palette(Kind Role)
+{
+    using namespace Paths;
+    switch (Role) {
+    case Kind::Alder:return MakeArrayView(Alder); case Kind::Spruce:return MakeArrayView(Spruce);
+    case Kind::Sapling:return MakeArrayView(Sapling); case Kind::SpruceSapling:return MakeArrayView(SpruceSapling);
+    case Kind::Grass:return MakeArrayView(Grass); case Kind::Fern:return MakeArrayView(Fern);
+    case Kind::Flower:return MakeArrayView(Flower); case Kind::Moss:return MakeArrayView(Moss);
+    case Kind::Roots:return MakeArrayView(Roots); case Kind::Stone:return MakeArrayView(Stone);
+    case Kind::Cliff:return MakeArrayView(Cliff); case Kind::Stump:return MakeArrayView(Stump);
+    case Kind::Log:return MakeArrayView(Log); case Kind::Litter:return MakeArrayView(Trail);
+    case Kind::Unsupported:return {};
+    }
+    return {};
+}
+TCHAR const* Package(Kind Role,uint64 Key)
+{
+    const auto Options=Palette(Role);
+    Key=Rules::Mix(Key);
+    return Options.IsEmpty()?nullptr:Options[Key%uint64(Options.Num())];
+}
+template<class T> T* Asset(const TCHAR* PackagePath)
+{
+    if (!PackagePath) return nullptr;
+    const FString P(PackagePath);
+    const FString Object=P+TEXT(".")+FPackageName::GetShortName(P);
+    static TMap<FString,TWeakObjectPtr<T>> Cache;
+    if (const auto* Entry=Cache.Find(Object); Entry && Entry->IsValid()) return Entry->Get();
+    auto* Loaded=LoadObject<T>(nullptr,*Object);
+    if (Loaded) Cache.Add(Object,Loaded);
+    return Loaded;
+}
+bool Available()
+{
+    // Private binary content stays absent from public/CI checkouts. All exact
+    // palette dependencies must be present before admitting a comparison.
+    for (unsigned I=unsigned(Kind::Alder);I<=unsigned(Kind::Litter);++I)
+        for (const TCHAR* Path:Palette(Kind(I))) if (!FPackageName::DoesPackageExist(Path)) return false;
+    return FPackageName::DoesPackageExist(Paths::Floor) && FPackageName::DoesPackageExist(Paths::Base) &&
+        FPackageName::DoesPackageExist(Paths::Normal) && FPackageName::DoesPackageExist(Paths::Pack) &&
+        FPackageName::DoesPackageExist(Paths::CliffBase) && FPackageName::DoesPackageExist(Paths::CliffNormal) && FPackageName::DoesPackageExist(Paths::CliffPack);
+}
+bool Validate()
+{
+    if (!Available()) return false;
+    for (unsigned I=unsigned(Kind::Alder);I<=unsigned(Kind::Litter);++I)
+    {
+        const Kind Role=Kind(I);
+        for (const TCHAR* Path:Palette(Role))
+        {
+            if (Role==Kind::Spruce || Role==Kind::SpruceSapling)
+            {
+                auto* Mesh=Asset<USkeletalMesh>(Path);
+                if (!Mesh || !Mesh->GetBounds().GetBox().IsValid) return false;
+            }
+            else
+            {
+                auto* Mesh=Asset<UStaticMesh>(Path);
+                if (!Mesh || !Mesh->GetBoundingBox().IsValid || !Mesh->GetMaterial(0)) return false;
+            }
+        }
+    }
+#if WITH_EDITOR
+    // All required meshes must finish before replacing any stock artwork.
+    FAssetCompilingManager::Get().FinishAllCompilation();
+#endif
+    return Asset<UMaterialInterface>(Paths::Floor) && Asset<UTexture>(Paths::Base) &&
+        Asset<UTexture>(Paths::Normal) && Asset<UTexture>(Paths::Pack) &&
+        Asset<UTexture>(Paths::CliffBase) && Asset<UTexture>(Paths::CliffNormal) && Asset<UTexture>(Paths::CliffPack);
+}
+Kind ForName(const FString& Raw)
+{
+    // Closed list of the existing landscape role keys. Unknown roles remain
+    // visible and are counted as gaps (never silently rendered as grass).
+    if (Raw==TEXT("Sapling")) return Kind::Sapling;
+    if (Raw==TEXT("Snag")) return Kind::Stump;
+    if (Raw==TEXT("Deadfall") || Raw==TEXT("Crook") || Raw==TEXT("Splitwood") || Raw==TEXT("Brushwood") || Raw==TEXT("Wrack")) return Kind::Log;
+    if (Raw==TEXT("Scarp") || Raw==TEXT("Arch") || Raw==TEXT("Stack")) return Kind::Cliff;
+    if (Raw==TEXT("Shale") || Raw==TEXT("SlateFans") || Raw==TEXT("Washstones") || Raw==TEXT("QuartzChips")) return Kind::Stone;
+    if (Raw==TEXT("Moss")) return Kind::Moss;
+    if (Raw==TEXT("Fern") || Raw==TEXT("Vale_SpringVase") || Raw==TEXT("Vale_HollowVase") ||
+        Raw==TEXT("Vale_CopperCurl") || Raw==TEXT("Vale_ForkedFan")) return Kind::Fern;
+    if (Raw==TEXT("Yarrow") || Raw==TEXT("Fireweed") || Raw==TEXT("Vale_HoneyRay") || Raw==TEXT("Vale_AmberRay") ||
+        Raw==TEXT("Vale_MistBell") || Raw==TEXT("Vale_TideBell") || Raw==TEXT("Vale_VioletSpire") || Raw==TEXT("Vale_SnowStar")) return Kind::Flower;
+    if (Raw==TEXT("Oat") || Raw==TEXT("Fescue") || Raw==TEXT("Sedge") || Raw==TEXT("Lyme") ||
+        Raw==TEXT("Vale_SilverAir") || Raw==TEXT("Vale_AutumnAir") || Raw==TEXT("Vale_SeaComb") || Raw==TEXT("Vale_PaleComb") ||
+        Raw==TEXT("Vale_BronzeDrop") || Raw==TEXT("Vale_GreenDrop") || Raw==TEXT("Vale_HillTuft") || Raw==TEXT("Vale_LowTuft")) return Kind::Grass;
+    // No scanned individual leaves, fungus, bilberry, sorrel, reeds, or
+    // woody shrub library is in the original preview: retain the real ecology.
+    return Kind::Unsupported;
+}
+Kind ForUnderwood(unsigned Code)
+{
+    switch(Code)
+    {
+    case 411: return Kind::Moss;
+    case 412: case 413: return Kind::Sapling;
+    case 414: case 441: case 442: case 443: case 444: return Kind::SpruceSapling;
+    case 503: case 504: return Kind::Fern;
+    case 518: case 433: case 434: return Kind::Grass;
+    // Twigs have a physical provenance; individual leaves and some woody
+    // shrubs have no corresponding scan. Keep the stock display and report it.
+    default:return Kind::Unsupported;
+    }
+}
+UStaticMesh* Static(Kind Role,uint64 Key)
+{
+    return Role==Kind::Unsupported || Role==Kind::Spruce || Role==Kind::SpruceSapling ? nullptr : Asset<UStaticMesh>(Package(Role,Key));
+}
+FTransform Fit(const FTransform& Original,const FBox& Old,const FBox& Art,bool Tree)
+{
+    const FVector A=Art.GetSize(),B=Old.GetSize();
+    if (!Old.IsValid || !Art.IsValid || A.GetMin()<=.01 || B.GetMin()<=.01) return Original;
+    FTransform Result=Original;
+    if (Tree)
+    {
+        // Author trees use the ground-root pivot. Preserve stem contact and
+        // yaw, scale uniformly to the canonical display height (no stretching).
+        Result.SetScale3D(Original.GetScale3D()*(B.Z/A.Z));
+        return Result;
+    }
+    // Canonical placement's bottom-center is authoritative, not the source
+    // scan's off-centre scene pivot. Preserve the old fitted envelope.
+    const FVector Ratios=B/A;
+    const FVector Scale=Original.GetScale3D()*Rules::UniformCover(Ratios.X,Ratios.Y,Ratios.Z);
+    const FVector SourceHeel(Old.GetCenter().X,Old.GetCenter().Y,Old.Min.Z);
+    const FVector ArtHeel(Art.GetCenter().X,Art.GetCenter().Y,Art.Min.Z);
+    Result.SetScale3D(Scale);
+    Result.SetLocation(Original.TransformPosition(SourceHeel)-Result.TransformVector(ArtHeel));
+    return Result;
+}
+void Record(const FString& Role,const FString& Asset,const TArray<FTransform>& Poses)
+{
+    if (!FParse::Param(FCommandLine::Get(),TEXT("LanternTwinSmoke"))) return;
+    TMap<FIntPoint,int32> Cells;
+    for (const auto& Pose:Poses)
+    {
+        const auto P=Pose.GetLocation();
+        ++Cells.FindOrAdd(FIntPoint(FMath::FloorToInt(P.X/12800.),FMath::FloorToInt(P.Y/12800.)));
+    }
+    for (const auto& Cell:Cells)
+        UE_LOG(LogTemp,Display,TEXT("LANTERN_REGION role=%s asset=%s cell=%d,%d count=%d"),*Role,*Asset,Cell.Key.X,Cell.Key.Y,Cell.Value);
+}
+bool ConfigureFloor(UMaterialInstanceDynamic* Ground)
+{
+    if (!Ground) return false;
+    UTexture *B=Asset<UTexture>(Paths::Base),*N=Asset<UTexture>(Paths::Normal),*P=Asset<UTexture>(Paths::Pack),*Old=nullptr;
+    if (!B || !N || !P || !Ground->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("VaBaseMap")),Old) ||
+        !Ground->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("VaNormalMap")),Old) ||
+        !Ground->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("VaORHMap")),Old)) return false;
+    auto* CB=Asset<UTexture>(Paths::CliffBase); auto* CN=Asset<UTexture>(Paths::CliffNormal); auto* CP=Asset<UTexture>(Paths::CliffPack);
+    if (!CB || !CN || !CP || !Ground->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("VcBaseMap")),Old) ||
+        !Ground->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("VcNormalMap")),Old) ||
+        !Ground->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("VcORHMap")),Old)) return false;
+    Ground->SetTextureParameterValue(TEXT("VcBaseMap"),CB);
+    Ground->SetTextureParameterValue(TEXT("VcNormalMap"),CN);
+    Ground->SetTextureParameterValue(TEXT("VcORHMap"),CP);
+    Ground->SetTextureParameterValue(TEXT("VaBaseMap"),B);
+    Ground->SetTextureParameterValue(TEXT("VaNormalMap"),N);
+    Ground->SetTextureParameterValue(TEXT("VaORHMap"),P);
+    Ground->SetScalarParameterValue(TEXT("TileCm"),200.f); // same two-metre tile as Foundry ground route
+    UE_LOG(LogTemp,Display,TEXT("LANTERN_FLOOR scan=wjvpaff cliff=xibjbg3 base=%s normal=%s ORH=%s parent=%s"),*B->GetPathName(),*N->GetPathName(),*P->GetPathName(),*GetNameSafe(Ground->Parent));
+    return true;
+}
+}
+
+bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Stock,unsigned TreeForm)
+{
+    using namespace Verdant::Lantern;
+    if (!LanternComparison || !Stock.GetStaticMesh() || !Stock.GetInstanceCount()) return true;
+    const bool Tree=TreeForm!=0;
+    const Kind Role=!Tree ? Kind::Stone : TreeForm<200 ? Kind::Spruce :
+        TreeForm==201 || TreeForm==301 ? Kind::Sapling : Kind::Alder;
+    const auto Old=Stock.GetStaticMesh()->GetBoundingBox();
+    TMap<UObject*,TArray<FTransform>> Lists;
+    TMap<UStaticMesh*,TArray<FTransform>> RootLists;
+    for (int I=0;I<Stock.GetInstanceCount();++I)
+    {
+        FTransform Original;
+        if (!Stock.GetInstanceTransform(I,Original,false)) return false;
+        const FVector P=Original.GetLocation();
+        const uint64 Key=Rules::Key(FMath::RoundToInt(P.X),FMath::RoundToInt(P.Y),TreeForm);
+        UObject* Art=nullptr; FBox ArtBounds(ForceInit);
+        if (Role==Kind::Spruce || Role==Kind::SpruceSapling)
+        {
+            auto* Mesh=Asset<USkeletalMesh>(Package(Role,Key));
+            if (!Mesh || Mesh->IsCompiling()) return false;
+            Art=Mesh; ArtBounds=Mesh->GetBounds().GetBox();
+        }
+        else
+        {
+            auto* Mesh=Static(Role,Key);
+            if (!Mesh || Mesh->IsCompiling() || !Mesh->HasValidRenderData(true)) return false;
+            Art=Mesh; ArtBounds=Mesh->GetBoundingBox();
+        }
+        if (!ArtBounds.IsValid || ArtBounds.GetSize().GetMin()<=.01) return false;
+        auto Pose=Fit(Original,Old,ArtBounds,Tree);
+        if (!Tree)
+        {
+            // Match canonical rock AABB independently per axis; reject major
+            // aspect distortion instead of silently shrinking collision art.
+            FVector Ratio=Old.GetSize()/ArtBounds.GetSize();
+            if (!Rules::RockAspect(Ratio.X,Ratio.Y,Ratio.Z))
+            {
+                // Try real moss-covered rock variations from this exact art
+                // library before retaining an unlike canonical stock rock.
+                for (unsigned Try=0;Try<6 && !Rules::RockAspect(Ratio.X,Ratio.Y,Ratio.Z);++Try)
+                    if (auto* M=Static(Kind::Moss,Key+Try))
+                    {
+                        const FBox Candidate=M->GetBoundingBox();
+                        if (!Candidate.IsValid || Candidate.GetSize().GetMin()<=.01) continue;
+                        const FVector R=Old.GetSize()/Candidate.GetSize();
+                        if (Rules::RockAspect(R.X,R.Y,R.Z)) { Art=M; ArtBounds=Candidate; Ratio=R; }
+                    }
+                if (!Rules::RockAspect(Ratio.X,Ratio.Y,Ratio.Z))
+                {
+                    Lists.FindOrAdd(Stock.GetStaticMesh()).Add(Original);
+                    continue; // retained visible stock geometry, counted below
+                }
+            }
+            Pose.SetScale3D(Original.GetScale3D()*Ratio);
+            const FVector Heel(ArtBounds.GetCenter().X,ArtBounds.GetCenter().Y,ArtBounds.Min.Z);
+            const FVector OldHeel(Old.GetCenter().X,Old.GetCenter().Y,Old.Min.Z);
+            Pose.SetLocation(Original.TransformPosition(OldHeel)-Pose.TransformVector(Heel));
+        }
+        if (Pose.ContainsNaN()) return false;
+        Lists.FindOrAdd(Art).Add(Pose);
+        // Actual scanned exposed roots, sampled throughout the entire admitted
+        // stand only where the fitted earth is sufficiently level. Decorative
+        // additions never enter the physical masks, ecology or gameplay RNG.
+        if (Tree && Role!=Kind::Sapling && Rules::Mix(Key)%9==0)
+        {
+            auto* Root=Static(Kind::Roots,Key);
+            if (!Root) return false;
+            const FBox RB=Root->GetBoundingBox();
+            const auto Frame=Land->GetComponentTransform();
+            const FVector World=Frame.TransformPosition(P);
+            double H=0.,HX0=0.,HX1=0.,HY0=0.,HY1=0.;
+            // Build has not published Ready yet; query the actual registered
+            // terrain component, not the Ready-gated gameplay floor API.
+            const auto Floor=[&](const FVector& P0,double& Z){
+                FHitResult Hit;
+                if (!Surface || !Surface->LineTraceComponent(Hit,P0+FVector(0,0,1000),P0-FVector(0,0,1000),FCollisionQueryParams::DefaultQueryParam)) return false;
+                Z=Hit.ImpactPoint.Z; return FMath::IsFinite(Z);
+            };
+            if (Floor(World,H) && Floor(World+FVector(60,0,0),HX1) && Floor(World-FVector(60,0,0),HX0) &&
+                Floor(World+FVector(0,60,0),HY1) && Floor(World-FVector(0,60,0),HY0) &&
+                FMath::Abs(HX1-HX0)<24. && FMath::Abs(HY1-HY0)<24.)
+            {
+                const FVector Normal=Frame.InverseTransformVectorNoScale(FVector(HX0-HX1,HY0-HY1,120.)).GetSafeNormal();
+                const auto Q=FRotationMatrix::MakeFromZX(Normal,Original.GetRotation().GetForwardVector()).ToQuat();
+                const double S=FMath::Min(1.2,178.*Original.GetScale3D().X/FMath::Max(RB.GetSize().X,RB.GetSize().Y));
+                const FVector Heel(RB.GetCenter().X,RB.GetCenter().Y,RB.Min.Z);
+                FTransform RootPose(Q,Frame.InverseTransformPosition(FVector(World.X,World.Y,H-8.)),FVector(S));
+                RootPose.AddToTranslation(-RootPose.TransformVector(Heel));
+                if (!RootPose.ContainsNaN()) RootLists.FindOrAdd(Root).Add(RootPose);
+            }
+        }
+    }
+    int StartCull=0,EndCull=0; Stock.GetCullDistances(StartCull,EndCull);
+    int Count=0;
+    for (auto& Entry:Lists)
+    {
+        if (auto* Mesh=Cast<UStaticMesh>(Entry.Key))
+        {
+            auto* Batch=NewObject<UHierarchicalInstancedStaticMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
+            Generated.Add(Batch); Batch->ComponentTags.Add(TEXT("LanternVisual")); Batch->SetupAttachment(Land); Batch->SetStaticMesh(Mesh);
+            Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision); Batch->SetCanEverAffectNavigation(false);
+            Batch->SetGenerateOverlapEvents(false); Batch->SetCastShadow(true); Batch->SetEvaluateWorldPositionOffset(Tree);
+            Batch->SetCullDistances(StartCull,EndCull);
+            if (Mesh==Stock.GetStaticMesh())
+            {
+                for (int32 I=0;I<Stock.GetNumMaterials();++I) Batch->SetMaterial(I,Stock.GetMaterial(I));
+                UE_LOG(LogTemp,Warning,TEXT("LANTERN_GAP physical rock aspect count=%d"),Entry.Value.Num());
+            }
+            Batch->AddInstances(Entry.Value,false,false,false); Batch->RegisterComponent();
+            if (!Batch->IsRegistered() || Batch->GetInstanceCount()!=Entry.Value.Num()) return false;
+            Count+=Batch->GetInstanceCount();
+        }
+        else if (auto* Mesh=Cast<USkeletalMesh>(Entry.Key))
+        {
+            auto* Batch=NewObject<UInstancedSkinnedMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
+            Generated.Add(Batch); Batch->ComponentTags.Add(TEXT("LanternVisual")); Batch->SetupAttachment(Land); Batch->SetSkinnedAsset(Mesh);
+            Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision); Batch->SetCanEverAffectNavigation(false);
+            Batch->SetGenerateOverlapEvents(false); Batch->SetCastShadow(true); Batch->SetEvaluateWorldPositionOffset(true);
+            Batch->SetCullDistances(StartCull,EndCull);
+            Batch->SetTransformProvider(NewObject<UDynamicWindData>(Batch));
+            TArray<int32> Anim; Anim.Init(0,Entry.Value.Num());
+            Batch->AddInstances(Entry.Value,Anim,false,false); Batch->RegisterComponent();
+            if (!Batch->IsRegistered() || Batch->GetInstanceCount()!=Entry.Value.Num()) return false;
+            Count+=Batch->GetInstanceCount();
+        }
+        UE_LOG(LogTemp,Display,TEXT("LANTERN_DRAW form=%u mesh=%s count=%d"),TreeForm,*Entry.Key->GetPathName(),Entry.Value.Num());
+        Record(FString::Printf(TEXT("form%u"),TreeForm),Entry.Key->GetPathName(),Entry.Value);
+    }
+    if (Count!=Stock.GetInstanceCount()) return false;
+    for (auto& Entry:RootLists)
+    {
+        auto* Batch=NewObject<UHierarchicalInstancedStaticMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
+        Generated.Add(Batch); Batch->ComponentTags.Add(TEXT("LanternVisual")); Batch->SetupAttachment(Land); Batch->SetStaticMesh(Entry.Key);
+        Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision); Batch->SetCanEverAffectNavigation(false);
+        Batch->SetGenerateOverlapEvents(false); Batch->SetCastShadow(true); Batch->SetCullDistances(3000,4000);
+        Batch->AddInstances(Entry.Value,false,false,false); Batch->RegisterComponent();
+        if (!Batch->IsRegistered() || Batch->GetInstanceCount()!=Entry.Value.Num()) return false;
+        UE_LOG(LogTemp,Display,TEXT("LANTERN_ROOT mesh=%s count=%d"),*Entry.Key->GetPathName(),Entry.Value.Num());
+        Record(TEXT("roots"),Entry.Key->GetPathName(),Entry.Value);
+    }
+    Stock.SetHiddenInGame(true); Stock.SetVisibleInRayTracing(false); Stock.SetCastShadow(false);
+    return true;
+}
+
+UInstancedSkinnedMeshComponent* AIsland::LanternYoungBatch(UHierarchicalInstancedStaticMeshComponent& Stock,uint64 Key)
+{
+    using namespace Verdant::Lantern;
+    if (!LanternComparison || !Stock.GetStaticMesh() || !Stock.GetInstanceCount()) return nullptr;
+    auto* Art=Asset<USkeletalMesh>(Package(Kind::SpruceSapling,Key));
+    if (!Art || Art->IsCompiling()) return nullptr;
+    const auto Bounds=Art->GetBounds().GetBox();
+    TArray<FTransform> Poses; Poses.Reserve(Stock.GetInstanceCount());
+    for (int I=0;I<Stock.GetInstanceCount();++I)
+    {
+        FTransform Pose;
+        if (!Stock.GetInstanceTransform(I,Pose,false)) return nullptr;
+        Poses.Add(Fit(Pose,Stock.GetStaticMesh()->GetBoundingBox(),Bounds,true));
+    }
+    auto* Batch=NewObject<UInstancedSkinnedMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
+    Generated.Add(Batch); Batch->ComponentTags.Add(TEXT("LanternVisual")); Batch->SetupAttachment(GetRootComponent()); Batch->SetSkinnedAsset(Art);
+    Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision); Batch->SetCanEverAffectNavigation(false);
+    Batch->SetGenerateOverlapEvents(false); Batch->SetCastShadow(false); Batch->SetEvaluateWorldPositionOffset(true);
+    int Start=0,End=0; Stock.GetCullDistances(Start,End); Batch->SetCullDistances(Start,End);
+    Batch->SetTransformProvider(NewObject<UDynamicWindData>(Batch));
+    Batch->SetVisibility(false);
+    TArray<int32> Anim; Anim.Init(0,Poses.Num()); Batch->AddInstances(Poses,Anim,false,false);
+    Batch->RegisterComponent();
+    if (!Batch->IsRegistered() || Batch->GetInstanceCount()!=Poses.Num()) { Batch->DestroyComponent(); return nullptr; }
+    Stock.SetHiddenInGame(true); Stock.SetVisibleInRayTracing(false); Stock.SetCastShadow(false);
+    UE_LOG(LogTemp,Display,TEXT("LANTERN_UNDERWOOD role=spruce_sapling mesh=%s count=%d"),*Art->GetPathName(),Poses.Num());
+    Record(TEXT("spruce_sapling"),Art->GetPathName(),Poses);
+    return Batch;
+}

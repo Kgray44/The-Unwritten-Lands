@@ -86,14 +86,20 @@ void SWayfinderMenu::ComposeSpread(bool Valleys)
         FieldBreak=1;
         // The riverbank uses the Wildwood terrain. Keep its alternate
         // stand out of the nine photographed valley slots.
-        for (int I=10;I<Rows.Num();++I)
-            Top->AddSlot().AutoWidth().Padding(0,0,10,0).VAlign(VAlign_Center)
-                [ SNew(SBox).WidthOverride(I==10 && Rows[I].Label!=TEXT("First Valley") ? 330 : 250).HeightOverride(44)[ Button(I) ] ];
+
         Top->AddSlot().AutoWidth().VAlign(VAlign_Center)
             [ SNew(SBox).WidthOverride(152).HeightOverride(44)[ Button(0) ] ];
         auto Grid=SNew(SUniformGridPanel).SlotPadding(FMargin(4));
         for (int I=1;I<=9;++I) Grid->AddSlot((I-1)/3,(I-1)%3)[ Button(I) ];
         Body->AddSlot().FillHeight(1.f)[ Grid ];
+        if (Rows.Num()>10)
+        {
+            auto Alternatives=SNew(SHorizontalBox);
+            for (int I=10;I<Rows.Num();++I)
+                Alternatives->AddSlot().FillWidth(1.f).Padding(4,5,4,0)
+                    [ SNew(SBox).HeightOverride(46)[ Button(I) ] ];
+            Body->AddSlot().AutoHeight()[ Alternatives ];
+        }
         Body->AddSlot().AutoHeight().Padding(4,10,0,5)
             [ SNew(SScaleBox).HAlign(HAlign_Left).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
                 [ Label(Detail,"Regular",13,Ink.Ivory) ] ];

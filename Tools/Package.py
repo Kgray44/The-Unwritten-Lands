@@ -223,7 +223,7 @@ def riverbank_saves(profile):
     return saves
 
 
-def run_smoke(args, process_log, *, restoring=None, prior=None):
+def run_smoke(args, process_log, *, restoring=None, prior=None, lantern_seed=None):
     """A player can arrive after admission. Only the private test can yield."""
     from Performance.Governor.Handoff import wait_for_phase
     def argument(key):
@@ -246,6 +246,10 @@ def run_smoke(args, process_log, *, restoring=None, prior=None):
                     or riverbank_saves(profile) != restoring):
                 raise RuntimeError("Invalid Riverbank return")
     validate()
+    if lantern_seed is not None:
+        if restoring is not None or prior is not None or "-LanternTwinSmoke" not in args or "-WaymarkTest" not in args or "-SaveToUserDir" not in args:
+            raise RuntimeError("Unexpected seeded private comparison")
+        import LanternQualification
     if prior is not None:
         # Recheck completed first visits after an interrupted restart test.
         # The restart itself always launches and still requires new logs.
@@ -260,6 +264,8 @@ def run_smoke(args, process_log, *, restoring=None, prior=None):
     if (restoring is None and profile.exists()) or log.exists() or process_log.exists():
         raise RuntimeError("Smoke requires fresh evidence")
     while True:
+        if lantern_seed is not None:
+            LanternQualification.prepare_seed(ROOT,profile,*lantern_seed)
         attempt = str(time.time_ns())
         signal = LOG / ("smoke-" + attempt + ".yield")
         env = {**os.environ, "UNWRITTEN_REVIEW_ROOT": str(ROOT), "UNWRITTEN_SMOKE_SIGNAL": str(signal)}
@@ -303,6 +309,8 @@ def matches_build(data, job):
 
 def snapshot(job):
     sha = job["sha"]
+    import LanternPrivate
+    LanternPrivate.cleanup(ROOT, SRC)
     if not re.fullmatch("[a-f0-9]{40}", sha):
         raise ValueError("Bad revision")
     if SRC.resolve() != SRC or SRC.is_junction():
@@ -361,6 +369,12 @@ def snapshot(job):
         ],
         check=True,
     )
+    if job.get("lantern_private"):
+        manifest = sp.check_output(["git", "show", sha + ":Tools/LanternPrivate.py"])
+        if Path(LanternPrivate.__file__).read_bytes().replace(b"\r\n", b"\n") != manifest:
+            raise RuntimeError("Private Lantern staging module differs from queued revision")
+        LanternPrivate.install(ROOT, SRC, job["lantern_private"])
+        LanternPrivate.configure_renderer(job, SRC)
 
 
 def enqueue(summary, level, limitations, *, checkpoint=None):
@@ -374,10 +388,14 @@ def enqueue(summary, level, limitations, *, checkpoint=None):
                 sp.run(["git", "merge-base", "--is-ancestor", checkpoint, revision]).returncode):
             raise ValueError("Expected an integrated Core commit")
         revision = checkpoint
+    import LanternPrivate
+    private_lantern = LanternPrivate.requested(ROOT)
+    if private_lantern and (not D_ONLY or sp.run(["git","cat-file","-e",revision+":Tools/LanternPrivate.py"]).returncode):
+        raise RuntimeError("Explicit D-focused Lantern content requires integrated private-stage support")
     with lock("registry"):
         existing = [load(p) for p in (LATEST, ACTIVE, PENDING) if p.exists()]
         for job in existing:
-            if job["sha"] == revision and job["map"] == level:
+            if job["sha"] == revision and job["map"] == level and job.get("lantern_private") == private_lantern:
                 return job["id"]
         seq = (
             max(
@@ -446,6 +464,11 @@ def enqueue(summary, level, limitations, *, checkpoint=None):
             job["controls"] += " Solo F3 equips or stows Sparrow glider on foot (also G > Field actions); press F4 (default; Settings > Keybinds > Glider) or LMB to arm before jumping, deploy or fold; W/S articulate flaps, hold S near ground to flare, A/D bank. Settings > Glider mouse steering optionally follows mouse yaw/pitch; look up to flare. Material history workshop: inspect an individual twig and weave a basket with exact lineage. Practice only, no persistent inventory/save changes."
         if D_ONLY and sp.run(["git","cat-file","-e",revision+":Tools/PracticeQualification.py"]).returncode==0:
             job["practice_gate"]=True
+        if private_lantern:
+            job["lantern_private"]=private_lantern
+            job["estimatedDBytes"]+=3*private_lantern["bytes"]
+            job["dependencies"]+=" + exact private Lantern Hollow palette receipt"
+            job["controls"]+=" Solo F10 > Explore Verdant Valleys > Wildwood - Lantern Hollow (comparison only, no save, Return to Windward). Lantern Hollow is the independent art reference."
         if PENDING.exists():
             write(LOG / f"{seq:03}-superseded.json", load(PENDING))
         write(LOG / f"{seq:03}-request.json", job)
@@ -622,12 +645,28 @@ def worker(resume=False, *, interrupted_editor=None):
                     LOG / (key + "-Editor.log"),
                 )
             except PhaseFailed as error:
+                if job.get("lantern_private"):
+                    import LanternPrivate
+                    LanternPrivate.cleanup(ROOT,SRC)
                 retire_editor_compile_failure(job,error)
                 raise
             cook(job)
 
 
 def cook(job, *, serial=False):
+    import LanternPrivate
+    try:
+        if job.get("lantern_private"):
+            LanternPrivate.ensure(ROOT,SRC,job["lantern_private"])
+            LanternPrivate.configure_renderer(job,SRC)
+        return _cook(job,serial=serial)
+    finally:
+        if job.get("lantern_private"):
+            LanternPrivate.cleanup(ROOT,SRC)
+
+
+def _cook(job, *, serial=False):
+    import LanternPrivate
     key = f"{job['id']:03}"
     slot = SLOTS / str(job["id"])
     project = SRC / "UnwrittenLands.uproject"
@@ -660,7 +699,8 @@ def cook(job, *, serial=False):
             "-skipbuildeditor",
             "-skipbuild",
             "-cook",
-            "-map=" + job["map"] + "+/Game/ThirdPerson/Lvl_ThirdPerson",
+            "-map=" + job["map"] + "+/Game/ThirdPerson/Lvl_ThirdPerson" + ("+"+LanternPrivate.REFERENCE_MAP if job.get("lantern_private") else ""),
+            *LanternPrivate.cook_args(job,SRC),
             "-stage",
             "-pak",
             f"-stagingdirectory={slot}",
@@ -1644,6 +1684,10 @@ def smoke(job, *, resume_return=False):
             or load(LOG / (key + "-files.json")) != Retention.manifest(slot)
             or load(LATEST)["id"] >= job["id"]):
         raise RuntimeError("Unverified Riverbank stage")
+    if job.get("lantern_private"):
+        import LanternQualification
+        if not LanternQualification.qualify_staged(job,sys.modules[__name__]):
+            raise SmokeFailed("Required native Lantern twin comparison failed; pointer unchanged")
     if job.get("practice_gate"):
         import PracticeQualification
         if not PracticeQualification.qualify_staged(job,sys.modules[__name__]):
@@ -1744,6 +1788,8 @@ def smoke(job, *, resume_return=False):
             raise RuntimeError("Stage changed during smoke")
         if job.get("practice_gate") and not PracticeQualification.proof_passed(job,load(LOG / (key + "-practice-gate.json"))):
             raise RuntimeError("Practice publication proof invalid")
+        if job.get("lantern_private") and not LanternQualification.proof_passed(job,load(LOG / (key + "-lantern-gate.json")),sys.modules[__name__]):
+            raise RuntimeError("Lantern publication proof invalid")
         write(LOG / (key + "-verified.json"), job)
         write(LATEST, job)
         os.replace(ACTIVE, LOG / (key + "-published.json"))

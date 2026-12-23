@@ -34,6 +34,7 @@ namespace Verdant::Wildwood { struct FUpperInputs; }
 class USoundBase;
 class UAudioComponent;
 class UHierarchicalInstancedStaticMeshComponent;
+class UInstancedSkinnedMeshComponent;
 namespace Terra::Valley { struct World; }
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 namespace Terra::Valley::Terrain { template<class> struct CorriesJob; }
@@ -43,7 +44,7 @@ namespace Verdant::Zephyr { struct FLocal; }
 namespace Verdant::Underwood { struct FLayer; }
 namespace Verdant::Aesthetica::Litter { class FBinding; }
 
-enum class ECoveRoute : uint8 { Cove, Birch, Bluff, Shelf, Sound, Gorge, Wildwood, Corrie, Ridge, Riverbank };
+enum class ECoveRoute : uint8 { Cove, Birch, Bluff, Shelf, Sound, Gorge, Wildwood, Corrie, Ridge, Riverbank, WildwoodLantern };
 
 struct FExplorerKey
 {
@@ -196,6 +197,8 @@ class UWaymark : public USaveGame
 public:
     UPROPERTY()
     int32 Schema = 0;
+    // Ephemeral art comparison, never part of the saved world schema.
+    bool LanternComparison = false;
     UPROPERTY()
     FReelRecord Reel;
     UPROPERTY()
@@ -509,6 +512,10 @@ public:
     void BeginFirstValley();
     void AdvanceFirstValley(float Delta);
     void EndFirstValley();
+    bool LanternComparison = false;
+    bool LanternVisualFailed = false;
+    bool ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Stock,unsigned TreeForm=0);
+    UInstancedSkinnedMeshComponent* LanternYoungBatch(UHierarchicalInstancedStaticMeshComponent& Stock,uint64 Key);
     bool Ready = false;
     uint32 Digest = 0;
     static uint32 RecipeDigest(const FIslandRecipe& Data);
