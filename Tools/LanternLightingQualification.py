@@ -32,7 +32,12 @@ def route(twin):
 
 def config(hardware,shade):
     groups=("Resolution","ViewDistance","AntiAliasing","Shadow","GlobalIllumination","Reflection","PostProcess","Texture","Effects","Foliage","Shading","Landscape")
-    return ("[Radiance.Graphics]\n"+f"Hardware={hardware}\nLumen={hardware}\nSun=0\nFog=0\nReflections=0\nSamples=1\nShelter={shade}\nStarting=False\n"+
+    # UE5.9 ValidateSettings wipes the entire generated user INI if Version
+    # is missing/obsolete, including the Radiance section. Pin native v5.
+    return ("[/Script/Engine.GameUserSettings]\nVersion=5\n"
+            "ResolutionSizeX=1600\nResolutionSizeY=900\nLastUserConfirmedResolutionSizeX=1600\nLastUserConfirmedResolutionSizeY=900\n"
+            "FullscreenMode=1\nLastConfirmedFullscreenMode=1\nbUseVSync=False\nbUseDynamicResolution=False\n"
+            "[Radiance.Graphics]\n"+f"Hardware={hardware}\nLumen={hardware}\nSun=0\nFog=0\nReflections=0\nSamples=1\nShelter={shade}\nStarting=False\n"+
             "[ScalabilityGroups]\n"+"\n".join(f"sg.{g}Quality={100 if g=='Resolution' else 3}" for g in groups)+"\n")
 
 

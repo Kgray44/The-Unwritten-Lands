@@ -13,6 +13,9 @@ class LightingTest(unittest.TestCase):
         self.assertEqual(a.count(":Shot"),7)
         self.assertIn("Hardware=1",Q.config(1,23));self.assertIn("Shelter=23",Q.config(1,23))
         self.assertIn("Hardware=0",Q.config(0,0));self.assertIn("Sun=0",Q.config(1,23))
+        # UE5.9 wipes custom user config on missing serialized Version.
+        self.assertIn("[/Script/Engine.GameUserSettings]\nVersion=5\n",Q.config(1,23))
+        self.assertIn("LastUserConfirmedResolutionSizeX=1600",Q.config(1,23))
     def test_camera_and_ground_location_match(self):
         site={x:("1,2,3","0,0","83") for x in Q.SITES}
         self.assertTrue(Q.same_sites(site,site))
