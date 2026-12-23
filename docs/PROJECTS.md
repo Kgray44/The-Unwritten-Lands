@@ -2,7 +2,7 @@
 
 **Reviewed 22 December 2026** · [GitHub baseline a1f4e982](https://github.com/Kgray44/The-Unwritten-Lands/commit/a1f4e98242f9b0819b9497067646d3e4f609a3cc) · [Game revision ce02ae559](https://github.com/Kgray44/The-Unwritten-Lands/commit/ce02ae5592b303178172d13d325e3f020dd7ea56) · **Windows 180 published** · [How to play](../README.md) · [Delivery log](STATUS.md)
 
-**88 entries** · 17 playable · 28 partial · 1 integrated preview awaiting a playtest · 24 local tests, prototypes or private previews · 16 designs · 2 ongoing responsibilities
+**106 entries** · 17 playable · 28 partial · 1 integrated preview awaiting a playtest · 24 local tests, prototypes or private previews · 34 designs · 2 ongoing responsibilities
 
 Windward supports a solo outing with photography, outfit changes, camp building, wiring and paddling. The next question is what survives a restart. [Windows 177](STATUS.md#windows-177) restored a waymark and took a new photograph. That test leaves the camp, machinery and cargo to be checked separately.
 
@@ -12,7 +12,7 @@ Windward supports a solo outing with photography, outfit changes, camp building,
 | Can you finish a trip and come back? | Reopen a saved outfit, photograph and camp after a cold restart. Record any temporary equipment separately. |
 | Can you discover the First Valley falls? | Walk from a normal start, hear the water before the reveal and find the way back without a survey shortcut. |
 
-[Foundations](#foundations) · [World](#world) · [Forest teams](#forest-teams) · [Player and interface](#player-and-interface) · [Building and travel](#building-and-travel) · [First outings](#first-outings) · [Rendering and tools](#rendering-and-tools) · [Performance missions](#performance-missions) · [How to update](#how-to-update)
+[Foundations](#foundations) · [World](#world) · [Forest teams](#forest-teams) · [Player and interface](#player-and-interface) · [Building and travel](#building-and-travel) · [First outings](#first-outings) · [Rendering and tools](#rendering-and-tools) · [Performance missions](#performance-missions) · [Living world designs](#living-world-designs) · [How to update](#how-to-update)
 
 **How to read the tables** · The phase column counts planned milestones in the linked scope. “Open” means the guide gives no fixed sequence. Progress estimates how much of that scope works, rounded to 5%. Rows include parent projects, named missions and continuing responsibilities. A phase can be partly working while later experiments are already running. “Playable” means a player can try a real part of the project. “Partial” means the evidence spans working pieces and unfinished integration. “Local test” and “Prototype” cover isolated work. Private previews and untested entries stay outside the playable count. Parent and child estimates overlap, so never average them into one game score.
 
@@ -149,6 +149,31 @@ These are end-to-end tests of the projects above. The percentages credit only th
 | [O09 · Seamless Arrival](returns/Optimization/O09.md) | Local test | Open | 20% | Seven offline checks and three historical logs cover startup. Repeat cold and warm arrival on one build and time the first controllable frame and first turn. |
 | [O10 · Qualification](returns/Optimization/O10.md) | Partial | Open | 40% | The reader rejects invalid samples. [Packaged 093](returns/Optimization/O11-Play093.md) provides a reference. Repeat a matched route with frame tails, memory and a separate image pass. |
 | [O11 · Living Lens](29-LIVING-LENS-QUALIFICATION.md) | Prototype | 12 · O11.0–O11.11 | 25% | [Perception code](../Source/UnwrittenLands/Performance/Perception) and grass timing studies exist. Prove a faster ridge turn without missing vegetation, shadows or interaction. |
+
+## Living world designs
+
+[PR #115](https://github.com/Kgray44/The-Unwritten-Lands/pull/115) proposes [18 projects across 102 phases](https://github.com/Kgray44/The-Unwritten-Lands/blob/65d60b58ecfd30391afdba59e04269dd8f2c7138/docs/Living-World/README.md). [The First Week](https://github.com/Kgray44/The-Unwritten-Lands/blob/65d60b58ecfd30391afdba59e04269dd8f2c7138/docs/Living-World/First-Week.md) connects them in a planned outing. These estimates cover only the new work. Earlier tests of waymarks, co-op, wildlife and audio remain with their original projects.
+
+| Project | Status | Phases | Roughly done | Evidence and next check |
+| --- | --- | ---: | ---: | --- |
+| [Continuum · Persistence and world history](https://github.com/Kgray44/The-Unwritten-Lands/blob/65d60b58ecfd30391afdba59e04269dd8f2c7138/docs/Continuum/README.md) | Design | 7 · CT01–07 | 0% | Restart with a camp, a wired mill and a loaded canoe. Compare object IDs, cargo and stored quantities before and after. |
+| [Atlas · Continuous geography and streaming](https://github.com/Kgray44/The-Unwritten-Lands/blob/65d60b58ecfd30391afdba59e04269dd8f2c7138/docs/Atlas/README.md) | Design | 6 · AL01–06 | 0% | Cross a watershed boundary on foot, by glider and by boat. Verify that collision is ready before each arrival. |
+| [Fellowship · Cooperative worlds](https://github.com/Kgray44/The-Unwritten-Lands/blob/65d60b58ecfd30391afdba59e04269dd8f2c7138/docs/Fellowship/README.md) | Design | 6 · FS01–06 | 0% | Disconnect during construction and rejoin the shared camp. Check that each supply was consumed only once. |
+| [Solstice · Astronomy, calendars and seasons](https://github.com/Kgray44/The-Unwritten-Lands/blob/65d60b58ecfd30391afdba59e04269dd8f2c7138/docs/Solstice/README.md) | Design | 6 · SO01–06 | 0% | Compare sleeping through dawn with staying awake for the same interval. Check sun position, snow cover and mill output. |
+| [Succession · Ecosystems and natural trails](https://github.com/Kgray44/The-Unwritten-Lands/blob/65d60b58ecfd30391afdba59e04269dd8f2c7138/docs/Succession/README.md) | Design | 6 · SU01–06 | 0% | Record two similar clearings, cut one and leave the other untouched. Compare regrowth and canopy light on return. |
+| [Undertow · Swimming, diving and water rescue](https://github.com/Kgray44/The-Unwritten-Lands/blob/65d60b58ecfd30391afdba59e04269dd8f2c7138/docs/Undertow/README.md) | Design | 5 · UT01–05 | 0% | Fall overboard and climb back onto a moving boat using its ladder. Repeat in both camera views. |
+| [Hollow · Caves and underground exploration](https://github.com/Kgray44/The-Unwritten-Lands/blob/65d60b58ecfd30391afdba59e04269dd8f2c7138/docs/Hollow/README.md) | Design | 6 · HO01–06 | 0% | Descend by rope, follow an underground stream and emerge behind the falls. Check the passage against the surface route. |
+| [Silverfin · Aquatic life and fishing](https://github.com/Kgray44/The-Unwritten-Lands/blob/65d60b58ecfd30391afdba59e04269dd8f2c7138/docs/Silverfin/README.md) | Design | 6 · SF01–06 | 0% | Observe a pool, catch and release one fish, then verify that the population count recovers without duplication. |
+| [Vitality · Exertion, comfort and optional survival](https://github.com/Kgray44/The-Unwritten-Lands/blob/65d60b58ecfd30391afdba59e04269dd8f2c7138/docs/Vitality/README.md) | Design | 5 · VI01–05 | 0% | Climb in rain and warm up beside a fire. Check that the default outing needs neither a meal nor a survival meter. |
+| [Lifeline · Recovery and rescue](https://github.com/Kgray44/The-Unwritten-Lands/blob/65d60b58ecfd30391afdba59e04269dd8f2c7138/docs/Lifeline/README.md) | Design | 5 · LF01–05 | 0% | Repeat a recovery request for a stranded boat. Verify that only one boat and one copy of its cargo remain. |
+| [Hearth · Life at home](https://github.com/Kgray44/The-Unwritten-Lands/blob/65d60b58ecfd30391afdba59e04269dd8f2c7138/docs/Hearth/README.md) | Design | 5 · HE01–05 | 0% | Revisit a furnished cottage, cook together and share one album page. Verify that the other pages stay private. |
+| [Harvest · Gardens and agriculture](https://github.com/Kgray44/The-Unwritten-Lands/blob/65d60b58ecfd30391afdba59e04269dd8f2c7138/docs/Harvest/README.md) | Design | 5 · HV01–05 | 0% | Water two plots from a single tank. Reload and reconcile the remaining water with each plot’s uptake. |
+| [Ember · Heat, combustion and thermal engineering](https://github.com/Kgray44/The-Unwritten-Lands/blob/65d60b58ecfd30391afdba59e04269dd8f2c7138/docs/Ember/README.md) | Design | 6 · EM01–06 | 0% | Heat two differently insulated cabins with equal fuel. Compare cooling rates and check the fire boundaries. |
+| [Resonance · Acoustics and mechanical sound](https://github.com/Kgray44/The-Unwritten-Lands/blob/65d60b58ecfd30391afdba59e04269dd8f2c7138/docs/Resonance/README.md) | Design | 6 · RS01–06 | 0% | Listen to a waterfall while rounding a cliff and closing a door. Check that the sound follows the obstruction. |
+| [Prologue · First Arrival](https://github.com/Kgray44/The-Unwritten-Lands/blob/65d60b58ecfd30391afdba59e04269dd8f2c7138/docs/Prologue/README.md) | Design | 5 · PG01–05 | 0% | Launch a new world, take a photograph and return. Check that completed lessons stay dismissed. |
+| [Open Doors · Accessibility](https://github.com/Kgray44/The-Unwritten-Lands/blob/65d60b58ecfd30391afdba59e04269dd8f2c7138/docs/Open-Doors/README.md) | Design | 6 · ODR01–06 | 0% | Finish an outing with remapped controls, reduced motion and directional captions. Check that every essential cue remains available. |
+| [Babel · Localization and measurements](https://github.com/Kgray44/The-Unwritten-Lands/blob/65d60b58ecfd30391afdba59e04269dd8f2c7138/docs/Babel/README.md) | Design | 5 · BB01–05 | 0% | View the same fitting in two locales. Switch units and confirm that its dimensions and fit stay unchanged. |
+| [Evermore · World endurance and qualification](https://github.com/Kgray44/The-Unwritten-Lands/blob/65d60b58ecfd30391afdba59e04269dd8f2c7138/docs/Evermore/README.md) | Design | 6 · EV01–06 | 0% | Run the same world at normal and accelerated speed. Introduce an accounting error and reproduce the first difference. |
 
 ## How to update
 
