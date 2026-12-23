@@ -138,18 +138,24 @@ def visit(p):
         if d in objects and d!=p:visit(d)
     visiting.remove(p);seen.add(p);order.append(p)
 for p in objects:visit(p)
+# Repair all copied graphs before any dependent shader update. This prevents
+# a transient broken caller from compiling against an incomplete function.
+for p in order:
+    old,new=objects[p]
+    if isinstance(new,(u.Material,u.MaterialFunction)):
+        next(row for row in audit if row['source']==p)['restored_wires']=restore_connections(old,new)
 for p in order:
     old,new=objects[p]
     if isinstance(new,u.MaterialFunction):
         count=restore_connections(old,new)
-        next(row for row in audit if row['source']==p)['restored_wires']=count
+        next(row for row in audit if row['source']==p)['restored_wires']+=count
         lib.update_material_function(new)
         assert u.EditorAssetLibrary.save_loaded_asset(new,False),p
 for p in order:
     old,new=objects[p]
     if isinstance(new,u.Material):
         count=restore_connections(old,new)
-        next(row for row in audit if row['source']==p)['restored_wires']=count
+        next(row for row in audit if row['source']==p)['restored_wires']+=count
         try:
             errors=lib.recompile_material(new)
         except RuntimeError as exc:
