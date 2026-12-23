@@ -214,7 +214,7 @@ struct FPracticeFlightProbe
     double ExpeditionYaw=0.;
     int NaturalIndex=-1,NaturalTrials=0;
     uint32 NaturalRecoverySerial=0;
-    int32 SoarArm=0;double SoarEpoch=0.;bool SoarExitCommand=false;
+    int32 SoarArm=0;double SoarEpoch=0.;bool SoarExitCommand=false;int32 SoarExitBank=0;
     bool CircleInput=false,CircleReleased=false;double CircleYaw=0.,CircleLastYaw=0.,CircleLostSeconds=0.,CircleTargetRadius=0.;
     uint64 CircleCoreId=0;int32 CircleDirection=1,CircleBankInput=0;FVector CircleCenter{};
     struct SoarMetrics {double HeightAt6=-1e6,Time=0.,Loaded=0.,Range=0.,MaxLiftAir=0.,MinLiftAir=0.,LoadedStartHeight=0.,LoadedStartSpeed=0.,HeightAfter10=-1e6,SpeedAfter10=0.,ThermalSeconds=0.,PeakThermal=0.,CircleDegrees=0.,CircleCoreSeconds=0.;uint64 ThermalId=0;bool SawLoaded=false,LeftThermal=false;};
@@ -277,7 +277,7 @@ struct FPracticeFlightProbe
             }
             // Rank only a bounded set of already walkable, dry surveyed routes
             // by real broad-flow opportunities, not by a synthetic lift value.
-            const int32 Count=FMath::Min(40,NaturalSites.Num());
+            const int32 Count=FMath::Min(ThermalTrial?40:80,NaturalSites.Num());
             if(NaturalSites.Num()>Count)NaturalSites.SetNum(Count);
             for(auto& R:NaturalSites){double lift=0.;int32 known=0;for(double d:{12.,30.,50.,75.}){
                 const auto at=R.Jump+R.Heading*d;FVector pos=Local(at);pos.Z=From.Z+(R.Jump.z+8.-.10*d)*100.;
@@ -285,6 +285,8 @@ struct FPracticeFlightProbe
                 if(known)R.Score+=35.*lift/known;
                 if(!ThermalTrial){
                     R.Score-=10.*FMath::Abs(R.Heading.Dot(Wind));
+                    const double Distance=std::hypot(R.Start.x,R.Start.y);
+                    if(Distance>20.)R.Score+=110.*R.Heading.Dot(Kestrel::Vec{-R.Start.x/Distance,-R.Start.y/Distance,0.});
                     // 238 confirmed lift and a +9.51 m ten-second window, but
                     // its crosswind exit drifted to the ocean. Score both wind
                     // directions for an inland landing corridor, not lift alone.
@@ -357,7 +359,7 @@ struct FPracticeFlightProbe
             M->SetMovementMode(MOVE_Walking);
             ++NaturalTrials;NaturalTime=C->GetWorld()->GetTimeSeconds();Stage=40;
             NaturalRecoverySerial=PC->ShoreRecoverySerial;
-            if(LivingSoar){Soar={};SoarArm=0;SoarExitCommand=false;SoarEpoch=ThermalTrial?ThermalEpoch:NaturalTime;CircleInput=CircleReleased=false;CircleYaw=CircleLastYaw=CircleLostSeconds=0.;CircleBankInput=0;CircleCoreId=0;}
+            if(LivingSoar){Soar={};SoarArm=0;SoarExitCommand=false;SoarExitBank=0;SoarEpoch=ThermalTrial?ThermalEpoch:NaturalTime;CircleInput=CircleReleased=false;CircleYaw=CircleLastYaw=CircleLostSeconds=0.;CircleBankInput=0;CircleCoreId=0;}
 
             UE_LOG(LogTemp,Display,TEXT("KESTREL_NATURAL candidate=%d start_local_m=(%.1f,%.1f,%.1f) yaw=%.1f drop10=%.2f drop25=%.2f"),NaturalIndex,R.Start.x,R.Start.y,R.Start.z,CourseHeading.Rotation().Yaw,R.Drop10,R.Drop25);
             return true;
@@ -372,7 +374,7 @@ struct FPracticeFlightProbe
     FString NaturalShot()const{return FPaths::ProjectSavedDir()/(LivingSoar?FString::Printf(TEXT("LivingSoar-%02d-arm%d.png"),NaturalIndex,SoarArm):FString::Printf(TEXT("KestrelNaturalTerrain-%02d.png"),NaturalIndex));}
     bool RestartSoar(ACharacter* C){
         auto* M=C->GetCharacterMovement();if(!M||SoarArm<0||SoarArm>3)return false;
-        ReleaseKey(PC->BoundKey(EKeys::D));ReleaseKey(PC->BoundKey(EKeys::W));SoarExitCommand=false;CircleInput=CircleReleased=false;CircleYaw=CircleLastYaw=CircleLostSeconds=0.;CircleBankInput=0;CircleCoreId=0;
+        ReleaseKey(PC->BoundKey(EKeys::D));ReleaseKey(PC->BoundKey(EKeys::A));ReleaseKey(PC->BoundKey(EKeys::W));SoarExitCommand=false;SoarExitBank=0;CircleInput=CircleReleased=false;CircleYaw=CircleLastYaw=CircleLostSeconds=0.;CircleBankInput=0;CircleCoreId=0;
         if(Practice->Armed())Practice->Stop();M->StopMovementImmediately();PC->SetControlRotation(CourseHeading.Rotation());
         if(!C->SetActorLocationAndRotation(NaturalStart,CourseHeading.Rotation(),false,nullptr,ETeleportType::TeleportPhysics))return false;
         M->SetMovementMode(MOVE_Walking);NaturalRecoverySerial=PC->ShoreRecoverySerial;NaturalTime=C->GetWorld()->GetTimeSeconds();Stage=40;
@@ -457,7 +459,7 @@ struct FPracticeFlightProbe
                     else if(SoarArm!=2&&Obs.ThermalSeconds>.5)Obs.LeftThermal=true;
                     if(SoarArm==2){
                         const auto Pos=C->GetActorLocation()*.01;
-                        if(!CircleInput&&!CircleReleased&&display.ThermalId&&display.ThermalContributionMs>.25&&display.ThermalRadiusM>5.&&NaturalLoaded>1.){
+                        if(!CircleInput&&!CircleReleased&&display.ThermalId&&display.ThermalContributionMs>.12&&display.ThermalRadiusM>5.&&NaturalLoaded>.30){
                             CircleInput=true;CircleCoreId=display.ThermalId;CircleCenter=FVector(display.ThermalCenterM.x,display.ThermalCenterM.y,display.ThermalCenterM.z);CircleTargetRadius=FMath::Clamp(display.ThermalRadiusM*.48,11.,17.);
                             const auto Radial=(Pos-CircleCenter).GetSafeNormal2D();CircleLastYaw=Radial.Rotation().Yaw;
                             const double Yaw=Practice->FlightHeadingDegrees();CircleDirection=FMath::Abs(FMath::FindDeltaAngleDegrees(Yaw,CircleLastYaw+90.))<FMath::Abs(FMath::FindDeltaAngleDegrees(Yaw,CircleLastYaw-90.))?1:-1;
@@ -487,6 +489,7 @@ struct FPracticeFlightProbe
                                 const double GroundHeading=M->Velocity.Size2D()>100.?M->Velocity.Rotation().Yaw:Practice->FlightHeadingDegrees();
                                 const double Error=FMath::FindDeltaAngleDegrees(GroundHeading,Desired+CircleDirection*8.);
                                 const int32 Input=Error>5.?1:Error< -5.?-1:0;
+                                if(GFrameCounter%30==0)UE_LOG(LogTemp,Display,TEXT("LIVING_THERMAL_GUIDE radius_m=%.2f target_m=%.2f angle=%.2f bank=%.2f heading=%.2f desired=%.2f error=%.2f input=%d speed=%.2f"),Displacement.Size2D(),CircleTargetRadius,CircleYaw,Practice->WingBankDegrees(),GroundHeading,Desired,Error,Input,M->Velocity.Size2D()*.01);
                                 if(Input!=CircleBankInput){ReleaseKey(PC->BoundKey(EKeys::A));ReleaseKey(PC->BoundKey(EKeys::D));if(Input)PressThroughViewport(PC->BoundKey(Input>0?EKeys::D:EKeys::A),false);CircleBankInput=Input;}
                             }
                         }
@@ -505,6 +508,15 @@ struct FPracticeFlightProbe
                     // every still-airborne direct arm, to reach terrain rather
                     // than timing out while successfully riding the ridge.
                     if(NaturalLoaded>=12.&&!SoarExitCommand&&(!ThermalTrial||SoarArm<2)){SoarExitCommand=true;PressThroughViewport(PC->BoundKey(EKeys::W),false);UE_LOG(LogTemp,Display,TEXT("LIVING_SOAR_EXIT arm=%d loaded_s=%.3f ordinary_w=1"),SoarArm,NaturalLoaded);}
+                    if(SoarExitCommand&&!ThermalTrial){
+                        // After the matched six/ten-second observation only,
+                        // steer back toward inland terrain with ordinary bank
+                        // inputs. A coast-bound straight dive was invalid.
+                        const auto Inland=CourseIsland->GetActorLocation()-C->GetActorLocation();
+                        int32 DesiredBank=0;
+                        if(Inland.Size2D()>8000.){const double Error=FMath::FindDeltaAngleDegrees(M->Velocity.Rotation().Yaw,Inland.Rotation().Yaw);DesiredBank=Error>12.?1:Error< -12.?-1:0;}
+                        if(DesiredBank!=SoarExitBank){ReleaseKey(PC->BoundKey(EKeys::A));ReleaseKey(PC->BoundKey(EKeys::D));if(DesiredBank)PressThroughViewport(PC->BoundKey(DesiredBank>0?EKeys::D:EKeys::A),false);SoarExitBank=DesiredBank;}
+                    }
                 }
             }
 
