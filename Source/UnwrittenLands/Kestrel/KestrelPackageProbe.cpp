@@ -1038,7 +1038,7 @@ struct FPracticeFlightProbe
             // Private visual fixture only: locate an actual open, dry terrain
             // column with a weak real thermal at normal third-person camera
             // height. Keep the ordinary camera offset; no synthetic material.
-            const auto* Manager=PC->PlayerCameraManager;
+            const auto* Manager=PC->PlayerCameraManager.Get();
             if(Manager){const FVector Offset=Manager->GetCameraLocation()-C->GetActorLocation();
                 const double Half=C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight(),Radius=C->GetCapsuleComponent()->GetScaledCapsuleRadius();
                 const FCollisionQueryParams Params(SCENE_QUERY_STAT(KestrelCueSite),false,C);double Best=-1.;FVector Here=C->GetActorLocation();
