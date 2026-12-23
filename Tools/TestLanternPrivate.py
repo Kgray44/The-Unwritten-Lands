@@ -18,18 +18,26 @@ class PrivateLanternTests(unittest.TestCase):
         rows=[]
         for i,name in enumerate(sorted(L.REQUIRED|{"Content/BlackAlder/Test.uasset","Content/MSPresets/Test.uasset","Content/Megaplant_Library/Test.uasset"})):
             path=self.stage.joinpath(*name.split("/"));path.parent.mkdir(parents=True,exist_ok=True);data=f"test-only-{i}".encode();path.write_bytes(data)
-            rows.append({"package":name,"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest()})
+            row={"package":name,"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest()}
+            if name in L.RUNTIME_SPRUCE:
+                row.update(derived=True,derivation="Strip editor-only ProceduralVegetationLink only",source_sha256="0"*64,source_bytes=1)
+            rows.append(row)
         self.receipt=self.stage/"Saved/LanternPrivate/receipt.json";self.receipt.parent.mkdir(parents=True)
         self.rows=rows;self.write(rows)
         self.env={"UNWRITTEN_LANTERN_PRIVATE":"1","UNWRITTEN_LANTERN_STAGE":str(self.stage)}
     def tearDown(self):self.tmp.cleanup()
-    def write(self,rows):self.receipt.write_text(json.dumps({"files":rows,"bytes":sum(x["bytes"] for x in rows)}),encoding="utf-8")
+    def write(self,rows,**overrides):
+        data={"files":rows,"bytes":sum(x["bytes"] for x in rows),
+              "runtime_mesh_derivation":{"metadata_removed":"ProceduralVegetationLink","audited_assets":8,"retained_dynamic_wind":4,"authoring_graph_referencers":[]},
+              "excluded_editor_packages":[{"package":L.EDITOR_GRAPH,"sha256":"1"*64,"bytes":1,"reason":"Editor graph; private backup"}]}
+        data.update(overrides)
+        self.receipt.write_text(json.dumps(data),encoding="utf-8")
     def ticket(self):
         with patch.object(L.shutil,"disk_usage",return_value=shutil._ntuple_diskusage(10**12,0,10**12)):
             return L.requested(self.root,self.env)
     def test_opt_in_copy_hash_cleanup_and_normal_cook(self):
         self.assertIsNone(L.requested(self.root,{}));self.assertEqual(L.cook_args({},self.dest),[])
-        t=self.ticket();self.assertEqual(t["files"],6);L.install(self.root,self.dest,t);L.ensure(self.root,self.dest,t)
+        t=self.ticket();self.assertEqual(t["files"],len(L.REQUIRED)+3);L.install(self.root,self.dest,t);L.ensure(self.root,self.dest,t)
         self.assertTrue(all(L.sha(self.dest/r["package"])==r["sha256"] for r in self.rows));self.assertTrue(L.cook_args({"lantern_private":t},self.dest)[0].startswith("-cookdir="))
         L.cleanup(self.root,self.dest);self.assertTrue(all(not (self.dest/r["package"]).exists() and (self.stage/r["package"]).exists() for r in self.rows))
     def test_existing_identical_package_preserved(self):
@@ -49,6 +57,20 @@ class PrivateLanternTests(unittest.TestCase):
         self.write(self.rows[:-1])
         # Force required omission irrespective of row order.
         self.write([r for r in self.rows if r["package"] not in L.REQUIRED])
+        with self.assertRaises(ValueError):L.manifest(self.receipt)
+    def test_unqualified_runtime_derivation_rejected(self):
+        raw=json.loads(self.receipt.read_text())
+        for overrides in (
+            {"runtime_mesh_derivation":None},
+            {"runtime_mesh_derivation":{**raw["runtime_mesh_derivation"],"retained_dynamic_wind":3}},
+            {"runtime_mesh_derivation":{**raw["runtime_mesh_derivation"],"authoring_graph_referencers":["/Game/Unexpected"]}},
+            {"excluded_editor_packages":[]},
+        ):
+            self.write(self.rows,**overrides)
+            with self.assertRaises(ValueError):L.manifest(self.receipt)
+        self.write(self.rows+[{"package":L.EDITOR_GRAPH,"bytes":1,"sha256":"1"*64}])
+        with self.assertRaises(ValueError):L.manifest(self.receipt)
+        self.write([{**r,"derived":False} if r["package"] in L.RUNTIME_SPRUCE else r for r in self.rows])
         with self.assertRaises(ValueError):L.manifest(self.receipt)
     def test_modified_canonical_copy_preserved(self):
         L.install(self.root,self.dest,self.ticket());p=self.dest/self.rows[0]["package"];p.write_bytes(b"changed")

@@ -11,6 +11,13 @@ import tempfile
 ROOTS = ("Foundry", "BlackAlder", "MSPresets", "Megaplant_Library")
 REFERENCE_MAP = "/Game/Foundry/L_LanternHollow"
 REQUIRED = {"Content/Foundry/L_LanternHollow.umap", "Content/Foundry/Scans/Floor/wjvpaff_tier_1/Textures/T_WildwoodLantern_ORH.uasset", "Content/Foundry/Scans/Cliff/xibjbg3_tier_1/Textures/T_WildwoodLantern_CliffORH.uasset"}
+SPRUCE_BASE = "Content/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/"
+RUNTIME_SPRUCE = {
+    SPRUCE_BASE + f"Tree_Norway_Spruce_01_{variant}{suffix}.uasset"
+    for variant in "ABCD" for suffix in ("", "_Skeleton")
+}
+EDITOR_GRAPH = SPRUCE_BASE + "PVE_Norway_Spruce_01.uasset"
+REQUIRED |= RUNTIME_SPRUCE
 FLOOR = 30 * 1024**3
 
 
@@ -57,6 +64,35 @@ def manifest(receipt: Path) -> list[dict]:
         seen.add(name.casefold())
     if not REQUIRED.issubset({row["package"] for row in files}):
         raise ValueError("Private Lantern reference map or derived ORH package missing")
+    # The source authoring graph is editor-only and fails packaged cook.
+    # Require a native derivation witness, exact retained wind count, an
+    # independently preserved original graph, and source identities.
+    audit = raw.get("runtime_mesh_derivation")
+    if (not isinstance(audit, dict)
+            or audit.get("metadata_removed") != "ProceduralVegetationLink"
+            or type(audit.get("audited_assets")) is not int
+            or audit["audited_assets"] < len(RUNTIME_SPRUCE)
+            or audit.get("retained_dynamic_wind") != 4
+            or audit.get("authoring_graph_referencers") != []):
+        raise ValueError("Private Lantern native runtime derivation/wind witness missing")
+    excluded = raw.get("excluded_editor_packages")
+    if not isinstance(excluded, list) or len(excluded) != 1:
+        raise ValueError("Private Lantern editor graph exclusion missing")
+    graph = excluded[0]
+    if (graph.get("package") != EDITOR_GRAPH
+            or type(graph.get("bytes")) is not int or graph["bytes"] < 1
+            or not re.fullmatch(r"[0-9a-f]{64}", graph.get("sha256", ""))
+            or not isinstance(graph.get("reason"), str) or not graph["reason"]
+            or EDITOR_GRAPH.casefold() in seen):
+        raise ValueError("Private Lantern editor graph exclusion invalid")
+    for row in files:
+        if row["package"] in RUNTIME_SPRUCE:
+            if (row.get("derived") is not True
+                    or row.get("derivation") != "Strip editor-only ProceduralVegetationLink only"
+                    or type(row.get("source_bytes")) is not int or row["source_bytes"] < 1
+                    or not re.fullmatch(r"[0-9a-f]{64}", row.get("source_sha256", ""))
+                    or row["source_sha256"] == row["sha256"]):
+                raise ValueError("Private Lantern mandatory spruce provenance missing")
     if raw.get("bytes") != sum(row["bytes"] for row in files):
         raise ValueError("Private Lantern receipt byte count mismatch")
     return files
