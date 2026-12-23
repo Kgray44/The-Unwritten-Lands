@@ -4,13 +4,22 @@
 #include <queue>
 #include <vector>
 namespace Kestrel {
+inline double ExpeditionLaunchRank(const LaunchCandidate& r,Vec origin,Vec wind){
+    if(!r.Valid||!origin.Finite()||!wind.Finite(100.))return -1.e9;
+    const double distance=std::hypot(r.Start.x-origin.x,r.Start.y-origin.y),headwind=-r.Heading.Dot(wind);
+    // A reachable downhill route is not enough: 240's nearest route had
+    // tailwind at sprint speed and never developed usable lift. Select a
+    // substantially downhill launch with actual headwind margin.
+    if(distance>200.||headwind<1.5||r.Drop10<3.||r.Drop25<10.)return -1.e9;
+    return 2.*r.Drop10+r.Drop25+6.*headwind-.12*distance;
+}
 struct ExpeditionRoute {bool Valid=false;std::vector<Vec> Points;double DistanceM=0.;int Expanded=0;};
 // Terrain-screened path, NOT a native collision or walking claim. Native
 // movement must traverse it without rescue before it becomes an expedition.
 template<class Sample> ExpeditionRoute FindExpeditionRoute(Vec start,Vec goal,const Sample& at){
     ExpeditionRoute result;
     const auto xy=[](Vec a,Vec b){return std::hypot(a.x-b.x,a.y-b.y);};
-    if(!start.Finite()||!goal.Finite()||xy(start,goal)>160.)return result;
+    if(!start.Finite()||!goal.Finite()||xy(start,goal)>200.)return result;
     const auto good=[](LaunchGround g){return g.Valid&&g.Dry&&g.Walkable&&std::isfinite(g.Height)&&std::abs(g.Height)<10000.;};
     const auto a=at(start),b=at(goal);if(!good(a)||!good(b))return result;start.z=a.Height;goal.z=b.Height;
     const auto edge=[&](Vec u,Vec v){
@@ -21,7 +30,7 @@ template<class Sample> ExpeditionRoute FindExpeditionRoute(Vec start,Vec goal,co
             const auto l=at(p+side*.4),r=at(p-side*.4);if(!good(l)||!good(r)||std::abs(l.Height-g.Height)>.4||std::abs(r.Height-g.Height)>.4)return false;last=g.Height;
         }return true;
     };
-    constexpr int width=85,mid=width/2,cells=width*width,cap=2400;constexpr double step=4.;
+    constexpr int width=105,mid=width/2,cells=width*width,cap=3600;constexpr double step=4.;
     struct Node{double cost=std::numeric_limits<double>::infinity();int parent=-1;bool known=false,closed=false;LaunchGround ground{};};
     struct Entry{double rank=0.;int index=0;bool operator<(const Entry& o)const{return rank>o.rank||(rank==o.rank&&index>o.index);}};
     std::vector<Node> nodes(cells);std::priority_queue<Entry> open;
