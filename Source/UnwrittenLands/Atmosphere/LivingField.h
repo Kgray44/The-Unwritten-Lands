@@ -41,11 +41,20 @@ inline double HeatFactor(double elevationDeg,double cloudFraction,double wetness
     const double sun=Kestrel::Smooth01(std::max(0.,std::sin(elevationDeg*Kestrel::Pi/180.))/.65);
     return sun*(1-.85*cloudFraction)*(1-.75*wetness)*(1-rain)*(1-.8*shade);
 }
+// Direct incidence on a broad terrain facet. A modest diffuse fraction
+// remains even on a shaded aspect, while regional night/cloud suppression
+// is handled separately. Sunward must be a unit vector toward the sun.
+inline double SourceInsolation(Vec sunward,double gradientX,double gradientY){
+    if(!sunward.Finite(1.001)||!Between(gradientX,-1.25,1.25)||!Between(gradientY,-1.25,1.25))return 1.;
+    const double n=std::sqrt(1.+gradientX*gradientX+gradientY*gradientY);
+    const double direct=std::clamp((-gradientX*sunward.x-gradientY*sunward.y+sunward.z)/n,0.,1.);
+    return .25+.75*direct;
+}
 struct ThermalSet {std::array<Kestrel::Thermal,16> Values{};std::size_t Count=0;};
 // Each cell owns one staggered generation and an inactive interval. Bounds
 // cover all possible moving cores, so crossing cell boundaries cannot pop lift.
 // Prevailing wind is the stable authored direction, not instantaneous gust.
-template<class Height> ThermalSet ThermalSources(const Query& q,const Height& h){
+template<class Height,class SourceHeat> ThermalSet ThermalSources(const Query& q,const Height& h,const SourceHeat& localHeat){
     ThermalSet out;
     if(q.Heat<=0)return out;
     constexpr double cell=112.,period=240.;
@@ -67,12 +76,14 @@ template<class Height> ThermalSet ThermalSources(const Query& q,const Height& h)
         const double distance=std::hypot(q.Position.x-ox-drift.x*age,q.Position.y-oy-drift.y*age);
         if(distance>=3*radius)continue;
         const auto z=h(ox,oy);if(!z||!Between(*z,1,10000))continue;
+        const double factor=localHeat(ox,oy);
+        if(!Between(factor,0.,1.)||factor==0.)continue;
         if(out.Count>=out.Values.size())return out;
-        out.Values[out.Count++]={gen?gen:1,{ox,oy,*z},drift,start,life,radius,85+75*Unit(gen+7),2.1+2.2*Unit(gen+8)};
+        out.Values[out.Count++]={gen?gen:1,{ox,oy,*z},drift,start,life,radius,85+75*Unit(gen+7),(2.1+2.2*Unit(gen+8))*factor};
     }
     return out;
 }
-template<class Height> Result Sample(const Query& q,const Height& h){
+template<class Height,class SourceHeat> Result Sample(const Query& q,const Height& h,const SourceHeat& localHeat){
     Result r;r.Id=q.Id;r.Seconds=q.Seconds;r.Position=q.Position;r.ReferenceWind=q.Horizontal;r.GustEnvelope=q.Gust;
     if(!q.Id.World||!q.Id.TerrainRevision||!q.Id.WeatherRevision||!Between(q.Seconds,0,1e9)||
        !q.Position.Finite(1e6)||!q.Horizontal.Finite(40)||q.Horizontal.z!=0||!q.Prevailing.Finite(40)||q.Prevailing.z!=0||
@@ -101,7 +112,7 @@ template<class Height> Result Sample(const Query& q,const Height& h){
     const Vec admitted=q.Horizontal*(1+.12*q.Gust);
     r.Wind=admitted*r.Exposure; // fallback if terrain unavailable, valid zero vertical
     if(g.Valid){
-        const auto sources=ThermalSources(q,h);r.ThermalAvailable=true;
+        const auto sources=ThermalSources(q,h,localHeat);r.ThermalAvailable=true;
         Kestrel::AirFacts facts{q.Id.World,q.Id.WeatherRevision,q.Seconds,admitted,r.Exposure,g.X,g.Y,g.Ground,q.Heat};
         const auto air=Kestrel::SampleAir(facts,q.Position,true,{sources.Values.data(),sources.Count});
         if(!air.Valid){r.Valid=false;return r;}
@@ -127,4 +138,6 @@ template<class Height> Result Sample(const Query& q,const Height& h){
     }
     return r;
 }
+// Uniform terrain fixtures and older callers retain a neutral source factor.
+template<class Height> Result Sample(const Query& q,const Height& h){return Sample(q,h,[](double,double){return 1.;});}
 }

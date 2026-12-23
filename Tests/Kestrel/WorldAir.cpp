@@ -27,6 +27,24 @@ int main(){
         if(s.Valid&&s.ThermalMs>.5){found=true;strongest=std::max(strongest,s.ThermalMs);auto night=heat;night.Heat=0;Check(Sample(night,hill).ThermalMs==0,"night suppresses thermals");auto n=Sample(heat,hill);Check(n.Wind.z==s.Wind.z&&n.ThermalMs==s.ThermalMs,"deterministic repeat");}
     }
     Check(found,"finite deterministic thermal exists");
+    // A core is heated at its origin, not by the forest under its observer.
+    // Repeated sampling through arbitrary observed canopy shade must preserve
+    // the identical thermal contribution and identity. Source shade scales it.
+    const auto bright=[](double,double){return 1.;};
+    const auto shaded=[](double,double){return .2;};
+    bool coherent=false;
+    for(int t=20;t<600&&!coherent;t+=10)for(int y=-256;y<=256&&!coherent;y+=32)for(int x=-256;x<=256&&!coherent;x+=32){
+        heat.Seconds=t;heat.Position={double(x),double(y),45.};auto a=Sample(heat,hill,bright);
+        if(a.PrimaryThermalContributionMs<.3)continue;
+        auto observer=heat;observer.CanopyKnown=true;observer.CanopyShade=1.;observer.CanopyHeightM=18.;
+        auto b=Sample(observer,hill,bright),c=Sample(heat,hill,shaded);
+        Check(a.PrimaryThermalId==b.PrimaryThermalId&&a.ThermalMs==b.ThermalMs,"source heating independent of observer shade");
+        Check(c.PrimaryThermalId==a.PrimaryThermalId&&std::abs(c.ThermalMs-.2*a.ThermalMs)<1e-9,"source shade scales actual same core");coherent=true;
+    }
+    Check(coherent,"source heating comparison found a core");
+    Check(SourceInsolation({0,1,0},0.,-.75)>SourceInsolation({0,1,0},0.,.75),"sun-facing slope receives more direct heating");
+    Check(SourceInsolation({0,0,1},0.,0.)==1.,"flat noon reference");
+
     auto measured=q;measured.TemperatureKnown=true;measured.TemperatureC=15;measured.PressureKnown=true;measured.PressurePa=101325;
     Check(Sample(measured,hill).DensityMeasured&&Sample(measured,hill).Density>1.2,"density derived only with actual inputs");
     Check(!Sample(q,hill).DensityMeasured&&Sample(q,hill).Density==1.2,"absent density uses explicit fallback");
