@@ -172,6 +172,13 @@ def start_phase(args, out, *, env=None):
             )
 
 
+class PhaseFailed(RuntimeError):
+    def __init__(self,log,code):
+        self.log=Path(log)
+        self.code=code
+        super().__init__(f"{self.log.name} exit {code}")
+
+
 def run(args, log):
     with log.open("ab") as out:
         p = start_phase(args, out)
@@ -199,7 +206,7 @@ def run(args, log):
                             except psutil.NoSuchProcess: pass
                     raise
         if code:
-            raise RuntimeError(f"{log.name} exit {code}")
+            raise PhaseFailed(log,code)
 
 
 def riverbank_saves(profile):
@@ -510,6 +517,47 @@ def recover_editor(job, expected):
          "-MaxParallelActions=1", "-NoUBA", "-NoHotReloadFromIDE"], retry)
 
 
+def retire_editor_compile_failure(job,error):
+    """Retire only a known terminal editor compiler failure, before anything was staged.
+
+    The caller owns the worker lock. Unknown/interrupted phases, busy play,
+    unexpected slot data, and mismatched identity remain for reconciliation.
+    """
+    seq=job["id"]
+    key=f"{seq:03}"
+    slot=SLOTS/str(seq)
+    expected=LOG/(key+"-Editor.log")
+    if not D_ONLY or error.code!=6 or error.log!=expected:return False
+    try:
+        data=expected.read_text(encoding="utf8",errors="replace")
+    except OSError:
+        return False
+    if not ("Result: Failed (OtherCompilationError)" in data and re.search(r"\berror C\d+:",data)):return False
+    preflight()
+    with lock("registry"):
+        try:
+            for path in (ROOT,SLOTS,LOG,slot,slot/"receipt.json",ACTIVE,expected):
+                Retention.regular(path)
+            if (type(seq) is not int or seq<=load(LATEST)["id"] or
+                slot.resolve()!=ROOT.resolve()/"Slots"/str(seq) or
+                load(ACTIVE)!=job or load(slot/"receipt.json")!=job or
+                load(LOG/(key+"-request.json"))!=job or
+                {p.name for p in slot.iterdir()}!={"receipt.json"} or
+                any((LOG/(key+suffix)).exists() for suffix in
+                    ("-Editor-serial.log","-Game.log","-UAT.log","-verified.json","-files.json","-failed.json","-result.json")) or
+                playing() or list(ROOT.glob("lease-*"))):
+                return False
+        except (OSError,ValueError,KeyError,TypeError,RuntimeError):
+            return False
+        write(LOG/(key+"-files.json"),Retention.manifest(slot))
+        write(LOG/(key+"-result.json"),{"result":"Terminal unstaged editor compiler failure","exit":error.code,"log":expected.name})
+        Retention.release(ROOT,seq,playing,failed=True)
+        Retention.release(ROOT,seq,playing,failed=True,dry_run=False)
+        os.replace(ACTIVE,LOG/(key+"-failed.json"))
+    print("Editor compiler failure, unstaged candidate retired",key,flush=True)
+    return True
+
+
 def worker(resume=False, *, interrupted_editor=None):
     if interrupted_editor is not None and not resume:
         raise ValueError("Editor recovery requires the active job")
@@ -560,18 +608,22 @@ def worker(resume=False, *, interrupted_editor=None):
             snapshot(job)
             project = SRC / "UnwrittenLands.uproject"
             build = UE / "Engine/Build/BatchFiles"
-            run(
-                [
-                    build / "Build.bat",
-                    "UnwrittenLandsEditor",
-                    "Win64",
-                    "Development",
-                    f"-Project={project}",
-                    "-MaxParallelActions=2",
-                    "-NoHotReloadFromIDE",
-                ],
-                LOG / (key + "-Editor.log"),
-            )
+            try:
+                run(
+                    [
+                        build / "Build.bat",
+                        "UnwrittenLandsEditor",
+                        "Win64",
+                        "Development",
+                        f"-Project={project}",
+                        "-MaxParallelActions=2",
+                        "-NoHotReloadFromIDE",
+                    ],
+                    LOG / (key + "-Editor.log"),
+                )
+            except PhaseFailed as error:
+                retire_editor_compile_failure(job,error)
+                raise
             cook(job)
 
 
