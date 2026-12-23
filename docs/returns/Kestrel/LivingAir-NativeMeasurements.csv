@@ -1,0 +1,10 @@
+build,integrated_sha,fixture,candidate,arm,airborne_s,range_m,loaded_s,stable_s,altitude_delta_at6_m,thermal_core_s,peak_updraft_ms,status,native_receipt,limitations
+230,03ad336cd956a73c39422696bbabc355f322f863,matched_deck,lee,folded,3.5,15.4136,,,,,,baseline,230-KestrelCruise-1798040621567198000.log,same launch
+230,03ad336cd956a73c39422696bbabc355f322f863,matched_deck,lee,wing,6.07,59.7553,5.62,2.6,,,,failed_stability,230-KestrelCruise-1798040621567198000.log,3s threshold; retired
+233,84cafa8c57e53edb7869c30b04fb30bfce28091e,matched_deck,lee,wing,5.63,57.014,5.18,1.66,,,,failed_stability,233-KestrelCruise-1798041550745025700.log,same unfavorable route; retired
+234,be4ce536fde83cceac95e65a4869dde7c12257a6,matched_deck,clear_corridor,folded,3.9,17.1334,,,,,,baseline,234-KestrelCruise-1798041917039860800.log,same launch
+234,be4ce536fde83cceac95e65a4869dde7c12257a6,matched_deck,clear_corridor,wing,11.65,131.9897,11.2,10.95,,,,native_cruise_pass,234-KestrelCruise-1798041917039860800.log,later flare failed; candidate not promoted
+237,784e28161d4f2606992f688bc77b4036fc07e8bf,natural_ridge,2,horizontal_only,23.893,144.451,23.243,,-6.645,,0.0,matched_direct_valid,237-KestrelLivingSoar-1798043602443132200.log,"controlled same terrain, neutral controls; separate staged evidence"
+237,784e28161d4f2606992f688bc77b4036fc07e8bf,natural_ridge,2,full_field,25.998,152.617,24.997,,9.059,,3.345,matched_direct_valid,237-KestrelLivingSoar-1798043602443132200.log,15.704m comparison; reversed launch failed; four-arm receipt not passed
+237,784e28161d4f2606992f688bc77b4036fc07e8bf,natural_thermal,1,heat_disabled,28.017,173.191,27.567,,9.521,0.0,0.0,matched_direct_valid,237-KestrelLivingThermal-1798043739991186000.log,actual ridge still present; controlled copied weather
+237,784e28161d4f2606992f688bc77b4036fc07e8bf,natural_thermal,1,heat_enabled,29.822,178.674,29.272,,11.624,9.261,0.503,native_direct_thermal_pass,237-KestrelLivingThermal-1798043739991186000.log,actual core 2010360282209027020; controlled heating not natural occurrence; circling unqualified
