@@ -73,6 +73,12 @@ class ParserTests(unittest.TestCase):
     def test_fern_patch_coverage_rejected(self):
         self.t.write_text(self.twin.replace('LANTERN_FERN_PATCH mesh=/Game/Foundry/Scans/Fern/fern_0 count=128','LANTERN_FERN_PATCH mesh=/Game/Foundry/Scans/Fern/fern_0 count=1',1))
         with self.assertRaises(AssertionError):inspect(self.c,self.t)
+    def test_missing_pebble_regions_rejected(self):
+        self.t.write_text(self.twin.replace(PEBBLES,'',1))
+        with self.assertRaises(AssertionError):inspect(self.c,self.t)
+    def test_flat_ground_policy_rejected(self):
+        self.t.write_text(self.twin.replace('microrelief_cm=2.8 parallax_steps=6','microrelief_cm=0 parallax_steps=0',1))
+        with self.assertRaises(AssertionError):inspect(self.c,self.t)
     def test_actual_material_fallback_rejected(self):
         self.t.write_text(self.twin.replace(ART,ART+'LogMaterial: Warning: Material /Game/Foundry/Scans/Grass missing usage flag InstancedStaticMeshes! Default Material will be used in game.\n'))
         with self.assertRaises(AssertionError):inspect(self.c,self.t)
