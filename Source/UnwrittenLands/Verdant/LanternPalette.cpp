@@ -8,14 +8,19 @@
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/InstancedSkinnedMeshComponent.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialParameterCollection.h"
+#include "Materials/MaterialParameterCollectionInstance.h"
+#include "Engine/World.h"
 #include "Misc/PackageName.h"
 #include "DynamicWindData.h"
+#include "DynamicWindSubsystem.h"
 #if WITH_EDITOR
 #include "AssetCompilingManager.h"
 #endif
 namespace Verdant::Lantern
 {
 namespace Paths {
+inline constexpr TCHAR FoliageCollection[]=TEXT("/Game/MSPresets/MS_Foliage_Material/MaterialParameterCollection/MPC_GlobalFoliageActor");
 #include "LanternAssets.inl"
 inline constexpr TCHAR Floor[]=TEXT("/Game/Foundry/Scans/Floor/wjvpaff_tier_1/Materials/MI_wjvpaff");
 inline constexpr TCHAR Base[]=TEXT("/Game/Foundry/Scans/Floor/wjvpaff_tier_1/Textures/T_wjvpaff_4K_B");
@@ -65,7 +70,8 @@ bool Available()
         for (const TCHAR* Path:Palette(Kind(I))) if (!FPackageName::DoesPackageExist(Path)) return false;
     return FPackageName::DoesPackageExist(Paths::Floor) && FPackageName::DoesPackageExist(Paths::Base) &&
         FPackageName::DoesPackageExist(Paths::Normal) && FPackageName::DoesPackageExist(Paths::Pack) &&
-        FPackageName::DoesPackageExist(Paths::CliffBase) && FPackageName::DoesPackageExist(Paths::CliffNormal) && FPackageName::DoesPackageExist(Paths::CliffPack);
+        FPackageName::DoesPackageExist(Paths::CliffBase) && FPackageName::DoesPackageExist(Paths::CliffNormal) && FPackageName::DoesPackageExist(Paths::CliffPack) &&
+        FPackageName::DoesPackageExist(Paths::FoliageCollection);
 }
 bool Validate()
 {
@@ -93,7 +99,8 @@ bool Validate()
 #endif
     return Asset<UMaterialInterface>(Paths::Floor) && Asset<UTexture>(Paths::Base) &&
         Asset<UTexture>(Paths::Normal) && Asset<UTexture>(Paths::Pack) &&
-        Asset<UTexture>(Paths::CliffBase) && Asset<UTexture>(Paths::CliffNormal) && Asset<UTexture>(Paths::CliffPack);
+        Asset<UTexture>(Paths::CliffBase) && Asset<UTexture>(Paths::CliffNormal) && Asset<UTexture>(Paths::CliffPack) &&
+        Asset<UMaterialParameterCollection>(Paths::FoliageCollection);
 }
 Kind ForName(const FString& Raw)
 {
@@ -156,6 +163,27 @@ FTransform Fit(const FTransform& Original,const FBox& Old,const FBox& Art,bool T
     Result.SetLocation(Original.TransformPosition(SourceHeel)-Result.TransformVector(ArtHeel));
     return Result;
 }
+void ApplySimpleWind(UWorld* World,const FVector2D& Wind,double ReferenceSpeed)
+{
+    // The actual BlackAlder SimpleWind material reads this source collection.
+    // Retain authored parameter defaults at nominal site wind speed; scale
+    // only the wind controls, never health, season, light or coloration.
+    auto* Collection=Asset<UMaterialParameterCollection>(Paths::FoliageCollection);
+    auto* Runtime=World && Collection ? World->GetParameterCollectionInstance(Collection) : nullptr;
+    if (!Runtime) return;
+    const float Ratio=float(FMath::Clamp(Wind.Size()/FMath::Max(.1,ReferenceSpeed),0.,3.));
+    bool Found=false;
+    const float Speed=Collection->GetScalarParameterDefaultValue(TEXT("Wind Speed"),Found);
+    if (Found) Runtime->SetScalarParameterValue(TEXT("Wind Speed"),Speed*Ratio);
+    const float Strength=Collection->GetScalarParameterDefaultValue(TEXT("Wind Strength"),Found);
+    if (Found) Runtime->SetScalarParameterValue(TEXT("Wind Strength"),Strength*Ratio);
+    const FLinearColor Direction=Collection->GetVectorParameterDefaultValue(TEXT("Wind Direction"),Found);
+    if (Found && !Wind.IsNearlyZero())
+    {
+        const auto Unit=Wind.GetSafeNormal();
+        Runtime->SetVectorParameterValue(TEXT("Wind Direction"),FLinearColor(Unit.X,Unit.Y,Direction.B,Direction.A));
+    }
+}
 void Record(const FString& Role,const FString& Asset,const TArray<FTransform>& Poses)
 {
     if (!FParse::Param(FCommandLine::Get(),TEXT("LanternTwinSmoke"))) return;
@@ -206,12 +234,12 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
         FTransform Original;
         if (!Stock.GetInstanceTransform(I,Original,false)) return false;
         const FVector P=Original.GetLocation();
-        const uint64 Key=Rules::Key(FMath::RoundToInt(P.X),FMath::RoundToInt(P.Y),TreeForm);
+        const uint64 Key=Rules::Key(int32(FMath::RoundToInt(P.X)),int32(FMath::RoundToInt(P.Y)),TreeForm);
         UObject* Art=nullptr; FBox ArtBounds(ForceInit);
         if (Role==Kind::Spruce || Role==Kind::SpruceSapling)
         {
             auto* Mesh=Asset<USkeletalMesh>(Package(Role,Key));
-            if (!Mesh || Mesh->IsCompiling()) return false;
+            if (!Mesh || Mesh->IsCompiling() || !Mesh->HasValidNaniteData() || !GetWorld()->GetSubsystem<UDynamicWindSubsystem>()) return false;
             Art=Mesh; ArtBounds=Mesh->GetBounds().GetBox();
         }
         else
@@ -343,7 +371,7 @@ UInstancedSkinnedMeshComponent* AIsland::LanternYoungBatch(UHierarchicalInstance
     using namespace Verdant::Lantern;
     if (!LanternComparison || !Stock.GetStaticMesh() || !Stock.GetInstanceCount()) return nullptr;
     auto* Art=Asset<USkeletalMesh>(Package(Kind::SpruceSapling,Key));
-    if (!Art || Art->IsCompiling()) return nullptr;
+    if (!Art || Art->IsCompiling() || !Art->HasValidNaniteData() || !GetWorld()->GetSubsystem<UDynamicWindSubsystem>()) return nullptr;
     const auto Bounds=Art->GetBounds().GetBox();
     TArray<FTransform> Poses; Poses.Reserve(Stock.GetInstanceCount());
     for (int I=0;I<Stock.GetInstanceCount();++I)

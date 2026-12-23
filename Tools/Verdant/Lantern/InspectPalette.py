@@ -42,7 +42,10 @@ while queue:
         if not u.EditorAssetLibrary.does_asset_exist(dependency) and not u.load_asset(dependency):
             missing.append({'owner':p,'dependency':dependency})
         if dependency.startswith('/Game/'):queue.append(dependency)
-result={'source_revision':manifest['source_revision'],'assets':rows,'hard_dependencies_checked':len(seen),'missing':missing}
+collection=u.load_asset('/Game/MSPresets/MS_Foliage_Material/MaterialParameterCollection/MPC_GlobalFoliageActor')
+assert isinstance(collection,u.MaterialParameterCollection),'Black Alder wind collection unavailable'
+wind={'scalar_names':[str(n) for n in collection.get_scalar_parameter_names()],'vector_names':[str(n) for n in collection.get_vector_parameter_names()]}
+result={'source_revision':manifest['source_revision'],'assets':rows,'hard_dependencies_checked':len(seen),'missing':missing,'source_wind_collection':wind}
 (root/'Saved/LanternPrivate/native-assets.json').write_text(json.dumps(result,indent=2))
 u.log(f'LANTERN_PRIVATE_ASSETS assets={len(rows)} dependencies={len(seen)} missing={len(missing)}')
 assert not missing,missing[:15]

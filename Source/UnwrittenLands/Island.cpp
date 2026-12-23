@@ -2167,6 +2167,8 @@ void AIsland::ApplyWeather(double Time, double Now, float Elapsed)
     const FVector2D Wind=WindAt(Time);
     const FLinearColor Vector(Wind.X,Wind.Y,0);
     if (LanternComparison && (!WeatherApplied || AppliedWind!=Vector))
+    {
+        Verdant::Lantern::ApplySimpleWind(GetWorld(),Wind,WindVelocity.Size());
         if (auto* Dynamic=GetWorld()->GetSubsystem<UDynamicWindSubsystem>())
         {
             FDynamicWindParameters Parameters;
@@ -2176,6 +2178,7 @@ void AIsland::ApplyWeather(double Time, double Now, float Elapsed)
             Parameters.WindAmplitude=1.f;
             Dynamic->UpdateWindParameters(Parameters);
         }
+    }
     for (int32 Index=0; Index<WindSurfaces.Num(); ++Index)
     {
         UMaterialInstanceDynamic* Material=WindSurfaces[Index];
