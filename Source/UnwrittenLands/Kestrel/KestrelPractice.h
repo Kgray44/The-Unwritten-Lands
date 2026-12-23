@@ -5,6 +5,7 @@
 #include "MovementBoundary.h"
 #include "MechanicalWing.h"
 #include "FlightReadout.h"
+#include "FlightReliability.h"
 #include "Variometer.h"
 #include "PracticeLaunch.h"
 #include "PracticeSurface.h"
@@ -49,6 +50,7 @@ public:
     double SpinePitchDegrees() const;
     double FlapDegrees() const { return LastFlapDegrees; }
     double HeightAboveTerrainM() const { return LastHeightM; }
+    const Kestrel::Landing& LastLandingResult() const {return LandingContact;}
     bool Flaring() const { return SurfaceControl.Flaring; }
     double WingPitchDegrees() const { return State.Wing.Pitch*180./Kestrel::Pi; }
     double FlightHeadingDegrees() const {return State.Wing.Yaw*180./Kestrel::Pi;}
@@ -100,6 +102,7 @@ private:
     double LastThermalContributionMs=0.;
     Kestrel::Vec LastThermalCenterM{};
     double LastFlapDegrees=0,LastHeightM=0,LastClosingMs=0;
+    Kestrel::Landing LandingContact{};
     double FlightAge=0.,LaunchYaw=0.;
     bool bArmed=false,bAirOverride=false,bPilotOverride=false;
     bool PriorOrient=false,PriorDesired=false,PriorYaw=false,PriorPitch=false,PriorRoll=false;

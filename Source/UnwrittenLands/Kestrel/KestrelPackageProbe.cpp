@@ -511,7 +511,21 @@ struct FPracticeFlightProbe
                 // controlled cruise reference. Keep the failed evidence as a
                 // negative control; do not relax the actual flight thresholds.
                 if(MinClearance<12.||Sink/Known>.7)continue;
-                ++Qualified;const double Score=FMath::Min(Headwind,5.)*4.+FMath::Min(MinClearance,50.)-30.*Sink/Known-.015*FVector::Dist2D(Base,Spawn)*.01;
+                double LandingPenalty=0.;
+                if(FlareProbe){
+                    // A flare cannot remove arbitrary uphill collision energy.
+                    // Survey the likely 90–150 m arrival band for a low slope,
+                    // dry landing corridor instead of targeting the old hill.
+                    double PeakUphill=0.,SlopeSum=0.;int32 LandingKnown=0;
+                    for(int J=9;J<=15;++J){FVector Normal;const auto F=Island->SampleContact(Base+Heading*(J*1000.),&Normal);
+                        if(!F.bValid||(F.Water.Valid&&F.Water.SurfaceZ>F.FloorZ+10.)||Normal.Z<.76){LandingKnown=0;break;}
+                        Normal=Island->GetActorTransform().TransformVectorNoScale(Normal);
+                        const double Uphill=FMath::Max(0.,-FVector::DotProduct(Normal,Heading)/FMath::Max(.3,Normal.Z));
+                        PeakUphill=FMath::Max(PeakUphill,Uphill);SlopeSum+=Uphill;++LandingKnown;}
+                    if(LandingKnown!=7||PeakUphill>.35)continue;
+                    LandingPenalty=40.*PeakUphill+20.*SlopeSum/LandingKnown;
+                }
+                ++Qualified;const double Score=FMath::Min(Headwind,5.)*4.+FMath::Min(MinClearance,50.)-30.*Sink/Known-.015*FVector::Dist2D(Base,Spawn)*.01-LandingPenalty;
                 if(Score>Best){Best=Score;Here=Base;CourseHeading=Heading;}
             }
         }
@@ -616,7 +630,7 @@ struct FPracticeFlightProbe
                 MinSignedPitch=FMath::Min(MinSignedPitch,ActualPitch);MaxSignedPitch=FMath::Max(MaxSignedPitch,ActualPitch);
                 MaxVisibleFlap=FMath::Max(MaxVisibleFlap,Practice->FlapDegrees());MinVisibleFlap=FMath::Min(MinVisibleFlap,Practice->FlapDegrees());
                 if(MaxSpinePitch>8.05||FMath::Abs(ActualPitch-ExpectedPitch)>.15)return End(false,TEXT("visible carrier pitch did not follow bounded aerodynamic attitude"));
-                if(FlareProbe&&!FlareRequested&&Practice->HeightAboveTerrainM()>0&&Practice->HeightAboveTerrainM()<4.8){
+                if(FlareProbe&&!FlareRequested&&Practice->FieldReadout().FlareReady){
                     ReleaseKey(PC->BoundKey(EKeys::W));PressThroughViewport(PC->BoundKey(EKeys::S),false);FlareRequested=true;FlareInputAt=T;FlareArmZ=C->GetActorLocation().Z;
                     UE_LOG(LogTemp,Display,TEXT("KESTREL_FLARE input S at height %.2f speed %.2f"),Practice->HeightAboveTerrainM(),V.Size2D()*.01);
                 }
@@ -698,7 +712,8 @@ struct FPracticeFlightProbe
                 UE_LOG(LogTemp,Display,TEXT("KESTREL_CARRIER heading_error=%.3f normal_error=%.3f anchor_gap_cm=%.3f"),MaxHeadingError,MaxNormalError,MaxAnchorGap);
                 if(FlareProbe){
                     if(!FlareRequested||!FlareSeen||MaxVisibleFlap<15.||!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/TEXT("KestrelNativeFlare.png"))))return End(false,TEXT("native manual flare not witnessed"));
-                    if(FMath::Abs(TouchdownVz)>2.5||MaxFlareRise>150.||MinFlareSpeed<8.5)return End(false,TEXT("flare touchdown too hard or insufficient control"));
+                    const auto& Contact=Practice->LastLandingResult();
+                    if(!Contact.Valid||!Contact.Gentle||FMath::Abs(TouchdownVz)>2.5||MaxFlareRise>150.||MinFlareSpeed<8.5)return End(false,TEXT("flare terrain-normal touchdown too hard or insufficient control"));
                     UE_LOG(LogTemp,Display,TEXT("KESTREL_FLARE PASS explicit S input, articulated trailing flaps max %.2f deg, bounded carrier pitch %.2f deg, clean terrain landing"),MaxVisibleFlap,MaxSpinePitch);
                 }
                 if(HitchRequest>0.){

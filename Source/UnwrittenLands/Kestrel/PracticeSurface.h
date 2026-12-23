@@ -18,6 +18,14 @@ inline double FlareTrimLimit(const Rig& R,double Speed,double Density)
 // channel represents effective trim; the shared carrier separately renders
 // a bounded fraction of it. The flap remains independently articulated and
 // carries drag; trim compensation limits excess lift at speed.
+// Use terrain-relative closure, not altitude alone. Ordinary slow arrivals
+// retain the original late flare; faster uphill approaches get enough lead
+// for bounded aerodynamic braking, without an invented landing impulse.
+inline double FlareLeadSeconds(double closing){return std::clamp(.36+std::max(0.,-closing-3.)*.22,.36,1.8);}
+inline bool FlareApproachReady(double height,double speed,double closing){
+    return std::isfinite(height)&&std::isfinite(speed)&&std::isfinite(closing)&&height>0.&&speed>8.5&&closing<-.15&&
+        height<=std::clamp(-closing*(FlareLeadSeconds(closing)+.35),5.,22.);
+}
 struct PracticeSurface
 {
     double Command=0,FlareRemaining=0,Approach=0,Angle=0;
@@ -28,15 +36,15 @@ struct PracticeSurface
     double Step(double Input,double HeightM,double AirspeedMs,double SinkMs,double Dt,bool Loaded,const Rig* R=nullptr,double Density=1.2,double Bank=0.,int Strength=50,bool Hold=false)
     {
         if(!std::isfinite(Input)||!std::isfinite(HeightM)||!std::isfinite(AirspeedMs)||!std::isfinite(SinkMs)||!std::isfinite(Dt)||Dt<=0||Dt>.25){Reset();return 0;}
-        const bool Held=Input>.5,Near=Loaded&&HeightM>0&&HeightM<5.;
+        const bool Held=Input>.5,Near=Loaded&&HeightM>0&&(HeightM<5.||FlareApproachReady(HeightM,AirspeedMs,SinkMs));
         if(!Held||!Loaded){Spent=LandingArmed=false;FlareRemaining=0;}
         // The first version immediately changed W trim to neutral when S
         // armed a flare. At 21 m/s this doubled lift and ballooned/stalled.
         // Freeze the already stable approach command until contact is imminent.
         if(Held&&Near&&!LandingArmed){LandingArmed=true;Approach=Command;}
         if(Held&&Near&&!Spent&&AirspeedMs>8.5&&SinkMs<-.15&&
-           (HeightM<=.65||HeightM/std::max(.5,-SinkMs)<=.36)){
-            Spent=true;FlareRemaining=.42;
+           (HeightM<=.65||HeightM/std::max(.5,-SinkMs)<=FlareLeadSeconds(SinkMs))){
+            Spent=true;FlareRemaining=std::max(.42,FlareLeadSeconds(SinkMs)+.06);
         }
         if(!Held||!Loaded||AirspeedMs<=8.5||HeightM<=0)FlareRemaining=0;
         Flaring=FlareRemaining>0.;
