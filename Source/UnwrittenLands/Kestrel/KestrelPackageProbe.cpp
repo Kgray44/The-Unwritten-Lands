@@ -671,9 +671,9 @@ struct FPracticeFlightProbe
         // All ground remains native; no clearing, collision/force overrides
         // or relaxed touchdown threshold.
         const bool CalmLanding=FlareProbe&&CalmCruise;
-        const double LaunchHeight=HighDiveTrial?35000.:SwoopTrial?11000.:FlareProbe?(CalmLanding?1800.:3200.):CalmCruise?6500.:4500.;
-        const double RunoutStep=CalmLanding?500.:1000., HeightLoss=CalmLanding?100.:220.;
         const auto SwoopRunway=Kestrel::SwoopCorridor(HighDiveTrial);
+        const double LaunchHeight=SwoopTrial?SwoopRunway.LaunchDeckCm:FlareProbe?(CalmLanding?1800.:3200.):CalmCruise?6500.:4500.;
+        const double RunoutStep=CalmLanding?500.:1000., HeightLoss=CalmLanding?100.:220.;
         const int Extent=(FlareProbe||SwoopTrial)?26:CalmCruise?6:2;
         const double Grid=(FlareProbe||SwoopTrial)?1900.:CalmCruise?1500.:3000.;
         const int Directions=(FlareProbe||SwoopTrial)?32:16;
@@ -698,6 +698,10 @@ struct FPracticeFlightProbe
                 for(int J=1;J<=(FlareProbe?20:SwoopTrial?SwoopRunway.Checkpoints:10);++J){
                     auto Pos=Along(J);const auto S=Island->SampleEnvironment(Pos);
                     if(!S.bValid||(S.Water.Valid&&S.Water.SurfaceZ>S.FloorZ+10.)){Dry=false;break;}
+                    if(SwoopTrial){for(double Offset:{-SwoopRunway.DryShoulderCm,SwoopRunway.DryShoulderCm}){
+                        const auto Shoulder=Island->SampleEnvironment(Pos+Across*Offset);
+                        if(!Shoulder.bValid||(Shoulder.Water.Valid&&Shoulder.Water.SurfaceZ>Shoulder.FloorZ+10.)){Dry=false;break;}
+                    }if(!Dry)break;}
                     if(J<=7){Pos.Z=Base.Z+LaunchHeight-J*(FlareProbe?HeightLoss:350.);const auto Forecast=Island->SampleAtmosphere(Pos);
                         if(!Forecast.Valid||!Forecast.TerrainAvailable){Dry=false;break;}
                         Sink+=CalmCruise?0.:FMath::Max(0.,-Forecast.Wind.z);MinClearance=FMath::Min(MinClearance,(Pos.Z-S.FloorZ)*.01);++Known;}
