@@ -5,6 +5,7 @@
 #include "../Verdant/LanternRules.h"
 #include "../Verdant/LanternPalette.h"
 #include "../Verdant/Zephyr/GroundContactWitness.h"
+#include "../Verdant/Zephyr/FernWitnessGeometry.h"
 #include "Components/InstancedSkinnedMeshComponent.h"
 #include "Animation/TransformProviderData.h"
 #include "Engine/SkeletalMesh.h"
@@ -297,8 +298,55 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
                 return false;
             };
             if (VisualBoxes.IsEmpty()) return false;
-            struct SpeciesView { FString Asset,Material,Pipeline; FVector Root,Location,Eye; double Height=0.,Radius=0.,Score=1.e30; int32 VisualHits=8; FTransform SourcePose; FBox SourceBounds{ForceInit}; FVector SourceRootLocal=FVector::ZeroVector; UPrimitiveComponent* SourceGroup=nullptr; int32 SourceIndex=INDEX_NONE; };
+            struct SpeciesView { FString Asset,Material,Pipeline; FVector Root,Location,Eye; double Height=0.,Radius=0.,Score=1.e30; int32 VisualHits=8; int32 FernBasalPatches=0; FTransform SourcePose; FBox SourceBounds{ForceInit}; FVector SourceRootLocal=FVector::ZeroVector; UPrimitiveComponent* SourceGroup=nullptr; int32 SourceIndex=INDEX_NONE; };
             SpeciesView Chosen; int32 SeenInstances=0,InvalidPose=0,TooSmall=0,OffGround=0,NoView=0;
+            using FFernTriangle=Verdant::Zephyr::FernWitness::Triangle;
+            using FFernPoint=Verdant::Zephyr::FernWitness::Point;
+            TArray<FFernTriangle> FernTriangles;
+            TArray<FVector> FernBasalLocal,FernFrondLocal;
+            bool FernSourceRead=false;
+            const auto ReadFern=[&](const UStaticMesh* Mesh)
+            {
+                if(FernSourceRead)return;FernSourceRead=true;
+                if(!Mesh||Mesh->GetName()!=TEXT("fern_02_a"))return;
+                const auto* Data=Mesh->GetRenderData();
+                if(!Data||!Data->LODResources.Num())return;
+                const auto& Lod=Data->LODResources[0];const auto& Positions=Lod.VertexBuffers.PositionVertexBuffer;
+                if(!Positions.GetVertexData()||!Lod.IndexBuffer.GetIndexDataSize())return;
+                const auto Indices=Lod.IndexBuffer.GetArrayView();
+                if(Indices.Num()<3||Indices.Num()%3||Indices.Num()/3>25000)return;
+                const auto Bounds=Mesh->GetBoundingBox();const auto Center=Bounds.GetCenter();
+                const double Height=Bounds.GetSize().Z,Width=FMath::Max(Bounds.GetSize().X,Bounds.GetSize().Y);
+                if(!Bounds.IsValid||Height<=0.||Width<=0.)return;
+                auto AddUnique=[](TArray<FVector>& Out,const FFernPoint& P){
+                    const FVector Pt(P.X,P.Y,P.Z);
+                    // This is only source sample de-duplication. Rendered
+                    // evidence still requires independent >14-pixel patches.
+                    if(!Out.ContainsByPredicate([&](const FVector& Q){return Q.Equals(Pt,.02);}))Out.Add(Pt);
+                };
+                for(int32 I=0;I<Indices.Num();I+=3)
+                {
+                    FFernTriangle T;
+                    for(int32 J=0;J<3;++J)
+                    {
+                        if(Indices[I+J]>=Positions.GetNumVertices()){FernTriangles.Reset();FernBasalLocal.Reset();FernFrondLocal.Reset();return;}
+                        const FVector P(Positions.VertexPosition(Indices[I+J]));T[J]={P.X,P.Y,P.Z};
+                    }
+                    FernTriangles.Add(T);
+                    for(const auto P:Verdant::Zephyr::FernWitness::Basal(T,Bounds.Min.Z,Height))
+                        if(FernBasalLocal.Num()<256)AddUnique(FernBasalLocal,P);
+                    for(const auto P:Verdant::Zephyr::FernWitness::Frond(T,{Center.X,Center.Y,Center.Z},Width,Bounds.Min.Z,Height))
+                        FernFrondLocal.Add(FVector(P.X,P.Y,P.Z));
+                }
+                // Evenly distribute retained candidates across the actual
+                // source triangle sequence, never the first leaf alone.
+                if(FernFrondLocal.Num()>256){
+                    TArray<FVector> Spread;for(int32 I=0;I<256;++I)Spread.Add(FernFrondLocal[int32(int64(I)*FernFrondLocal.Num()/256)]);
+                    FernFrondLocal=MoveTemp(Spread);
+                }
+                UE_LOG(LogTemp,Display,TEXT("LANTERN_WIND_FERN_SOURCE asset=%s lod=0 triangles=%d basal_surface=%d frond_surface=%d"),
+                    *Mesh->GetPathName(),FernTriangles.Num(),FernBasalLocal.Num(),FernFrondLocal.Num());
+            };
             // Previous valid motion witnesses are reproducible camera
             // stations, not cached passes. Re-find an actual registered
             // specimen, and recheck every current obstruction/pixel.
@@ -334,8 +382,15 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
                 if (Height<=5.) { ++TooSmall;return; }
                 if (!Island->FloorAt(Root,Floor) || FMath::Abs(Floor-Root.Z)>70.) { ++OffGround;return; }
                 const double Score=FVector::DistSquared(Root,RepeatReference?ReferenceRoot:Walker->GetActorLocation());
-                if (Chosen.VisualHits==0 && Score>=Chosen.Score) return;
+                if (Chosen.VisualHits==0 && Score>=Chosen.Score && (!Asset.EndsWith(TEXT(".fern_02_a"))||Chosen.FernBasalPatches>=4||SeenInstances>192)) return;
                 const double Radius=FMath::Max(Local.GetSize().X,Local.GetSize().Y)*Pose.GetScale3D().X*.5;
+                const bool Lateral=Coverage&&Pipeline==TEXT("actual_living_ground_wpo")&&Asset.EndsWith(TEXT(".fern_02_a"));
+                TArray<FVector> BasalWorld;
+                if(Lateral)for(const auto& P:FernBasalLocal)
+                {
+                    const FVector Contact=Pose.TransformPosition(P);double LocalFloor;
+                    if(Island->FloorAt(Contact,LocalFloor)&&FMath::Abs(Contact.Z-LocalFloor)<=3.)BasalWorld.Add(Contact);
+                }
                 // Prefer a transverse view of the actual fixed 6,2 m/s
                 // breeze. A straight downwind camera masks genuine branch
                 // motion in depth; this changes only the private witness.
@@ -354,8 +409,8 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
                         const double Angle=FMath::DegreesToRadians(15.+30.*I);
                         Directions.Add(FVector(FMath::Cos(Angle),FMath::Sin(Angle),0.));
                     }
-                const TArray<double> Elevations=Coverage?TArray<double>{.36,.48,.18,0.}:Extended?TArray<double>{0.,.18,.36}:TArray<double>{0.};
-                const TArray<double> Distances=Coverage?TArray<double>{1.30,1.65,2.0}:TArray<double>{1.15};
+                const TArray<double> Elevations=Lateral?TArray<double>{1.30,.95,.65,1.65}:Coverage?TArray<double>{.36,.48,.18,0.}:Extended?TArray<double>{0.,.18,.36}:TArray<double>{0.};
+                const TArray<double> Distances=Lateral?TArray<double>{1.12,1.30,1.65}:Coverage?TArray<double>{1.30,1.65,2.0}:TArray<double>{1.15};
                 for (const double DistanceScale:Distances)
                 for (const double Elevation:Elevations)
                 {
@@ -426,9 +481,27 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
                     int32 Hits=0;
                     for (const FVector& Target:{Root+Axis*.03,Root+Axis*.18,Root+Axis*.48,Crown,Crown-Side,Crown+Side,Root+Axis*.92})
                         Hits+=int32(VisualBlocked(WitnessEye,Target,OwnGroup,OwnIndex));
-                    if (Hits<Chosen.VisualHits || (Hits==Chosen.VisualHits && Score<Chosen.Score))
-                        Chosen={Asset,Material,Pipeline,Root,Location,WitnessEye,Height,Radius,Score,Hits,Pose,Local,RootLocal,OwnGroup,OwnIndex};
-                    if (Hits==0) return;
+                    int32 BasalPatches=0;
+                    if(Lateral)
+                    {
+                        const FRotationMatrix Camera((AimPoint-WitnessEye).Rotation());
+                        const FVector Forward=Camera.GetUnitAxis(EAxis::X),Right=Camera.GetUnitAxis(EAxis::Y),Up=Camera.GetUnitAxis(EAxis::Z);
+                        TArray<FVector2D> ScreenPoints;
+                        for(const auto& P:BasalWorld)
+                        {
+                            const FVector Delta=P-WitnessEye;const double Depth=FVector::DotProduct(Delta,Forward);
+                            if(Depth<=1.)continue;
+                            const FVector2D Screen(800.+800.*FVector::DotProduct(Delta,Right)/Depth,450.-800.*FVector::DotProduct(Delta,Up)/Depth);
+                            if(Screen.X<24.||Screen.X>1576.||Screen.Y<24.||Screen.Y>876.||VisualBlocked(WitnessEye,P,OwnGroup,OwnIndex))continue;
+                            if(!ScreenPoints.ContainsByPredicate([&](const FVector2D& Q){return FVector2D::DistSquared(Screen,Q)<=14.*14.;}))ScreenPoints.Add(Screen);
+                            if(ScreenPoints.Num()>=4)break;
+                        }
+                        BasalPatches=ScreenPoints.Num();
+                    }
+                    if (Hits<Chosen.VisualHits || (Hits==Chosen.VisualHits &&
+                        ((Lateral && BasalPatches>Chosen.FernBasalPatches)||(BasalPatches==Chosen.FernBasalPatches&&Score<Chosen.Score))))
+                        Chosen={Asset,Material,Pipeline,Root,Location,WitnessEye,Height,Radius,Score,Hits,BasalPatches,Pose,Local,RootLocal,OwnGroup,OwnIndex};
+                    if (Hits==0 && (!Lateral||BasalPatches>=4)) return;
                 }
                 } // alternative private witness elevations/distances
                 ++NoView;
@@ -442,6 +515,7 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
                 if (!Mesh->GetPathName().StartsWith(TEXT("/Game/BlackAlder/")) && !Living)continue;
                 if(Living)
                 {
+                    if(Coverage&&Mesh->GetName()==TEXT("fern_02_a"))ReadFern(Mesh);
                     const auto* Scene=Group->GetSceneProxy();
                     if(!Scene || !Scene->EvaluateWorldPositionOffset() || !Scene->AnyMaterialHasWorldPositionOffset())continue;
                     UE_LOG(LogTemp,Display,TEXT("LANTERN_LIVING_WIND_PROXY asset=%s actual_wpo=1 material_wpo=1"),*Mesh->GetPathName());
@@ -492,7 +566,7 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
             UE_LOG(LogTemp,Display,TEXT("LANTERN_WIND_VISUAL_BOUNDS asset=%s blocked=%d checks=7 occluders=%d"),*Chosen.Asset,Chosen.VisualHits,VisualBoxes.Num());
             LanternWindSpeciesRoot=Chosen.Root; LanternWindSpeciesHeight=Chosen.Height;
             LanternWindSpeciesRadius=Chosen.Radius; LanternWindSpeciesAsset=Chosen.Asset;
-            LanternWindSourcePose.Reset();LanternWindContactWorld.Reset();
+            LanternWindSourcePose.Reset();LanternWindContactWorld.Reset();LanternWindFernFrondWorld.Reset();LanternWindFernTriangles=0;
             if(Coverage)
             {
                 LanternWindSourcePose=Chosen.SourcePose;LanternWindSourceBounds=Chosen.SourceBounds;
@@ -520,6 +594,38 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
                             if(!LanternWindContactWorld.ContainsByPredicate([&](const FVector& P){return P.Equals(Contact,.2);}))
                                 LanternWindContactWorld.Add(Contact);
                         }
+                    }
+                }
+                if(Chosen.Asset.EndsWith(TEXT(".fern_02_a"))&&Chosen.Pipeline==TEXT("actual_living_ground_wpo"))
+                {
+                    LanternWindFernTriangles=FernTriangles.Num();LanternWindContactWorld.Reset();
+                    const FVector EyeLocal=Chosen.SourcePose.InverseTransformPosition(Chosen.Eye);
+                    const auto VisibleSurface=[&](const FVector& Local)
+                    {
+                        const FVector World=Chosen.SourcePose.TransformPosition(Local);
+                        if(VisualBlocked(Chosen.Eye,World,Chosen.SourceGroup,Chosen.SourceIndex))return false;
+                        // Conservative actual source LOD occlusion (masked
+                        // cards are treated as opaque blockers, never proof).
+                        const FVector Before=Local-(Local-EyeLocal).GetSafeNormal()*.05;
+                        for(const auto& T:FernTriangles)
+                        {
+                            const FVector A(T[0].X,T[0].Y,T[0].Z),B(T[1].X,T[1].Y,T[1].Z),C(T[2].X,T[2].Y,T[2].Z);
+                            FVector Hit,Normal;
+                            if(FMath::SegmentTriangleIntersection(EyeLocal,Before,A,B,C,Hit,Normal)||
+                                FMath::SegmentTriangleIntersection(EyeLocal,Before,C,B,A,Hit,Normal))return false;
+                        }
+                        return true;
+                    };
+                    for(const auto& Local:FernBasalLocal)
+                    {
+                        const FVector Contact=Chosen.SourcePose.TransformPosition(Local);double Soil;
+                        if(!Island->FloorAt(Contact,Soil)||FMath::Abs(Contact.Z-Soil)>3.||!VisibleSurface(Local))continue;
+                        if(LanternWindContactWorld.Num()<128)LanternWindContactWorld.Add(Contact);
+                    }
+                    for(const auto& Local:FernFrondLocal)
+                    {
+                        if(VisibleSurface(Local)&&LanternWindFernFrondWorld.Num()<128)
+                            LanternWindFernFrondWorld.Add(Chosen.SourcePose.TransformPosition(Local));
                     }
                 }
                 UE_LOG(LogTemp,Display,TEXT("LANTERN_WIND_SOURCE_POSE asset=%s axis=%s contacts=%d"),
@@ -635,7 +741,7 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
             Island->ApplyLocalWindEdit([&]{Island->WindVelocity=LanternProbePreviousWind.GetValue();}); LanternProbePreviousWind.Reset();
             if (auto* Fixed=LanternWindSpeciesCamera.Get())
             {
-                PC->SetViewTarget(Walker); Fixed->Destroy(); LanternWindSpeciesCamera.Reset(); LanternWindSpeciesRoot.Reset(); LanternWindSourcePose.Reset(); LanternWindContactWorld.Reset(); LanternWindSourceGroup.Reset(); LanternWindSourceIndex=INDEX_NONE;
+                PC->SetViewTarget(Walker); Fixed->Destroy(); LanternWindSpeciesCamera.Reset(); LanternWindSpeciesRoot.Reset(); LanternWindSourcePose.Reset(); LanternWindContactWorld.Reset(); LanternWindFernFrondWorld.Reset(); LanternWindFernTriangles=0; LanternWindSourceGroup.Reset(); LanternWindSourceIndex=INDEX_NONE;
                 if(LanternWindPreviousDynamicShadows.IsSet())
                 {
                     auto* Local=PC->GetLocalPlayer();auto* WindViewportClient=Local?Local->ViewportClient.Get():nullptr;
@@ -741,6 +847,20 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
                 }
                 UE_LOG(LogTemp,Display,TEXT("LANTERN_WIND_CONTACT_POINTS asset=%s state=%s points=%s"),
                     *LanternWindSpeciesAsset,Calm?TEXT("calm"):TEXT("breeze"),Contacts.IsEmpty()?TEXT("none"):*Contacts);
+                if(LanternWindSpeciesAsset.EndsWith(TEXT(".fern_02_a")))
+                {
+                    FString Fronds;
+                    for(const auto& Frond:LanternWindFernFrondWorld)
+                    {
+                        FVector2D Screen;if(!PC->ProjectWorldLocationToScreen(Frond,Screen))continue;
+                        if(Screen.X<24.||Screen.Y<24.||Screen.X>Width-24.||Screen.Y>Height-24.)continue;
+                        if(!Fronds.IsEmpty())Fronds+=TEXT(";");
+                        Fronds+=FString::Printf(TEXT("%.2f,%.2f"),Screen.X,Screen.Y);
+                    }
+                    UE_LOG(LogTemp,Display,TEXT("LANTERN_WIND_FERN_PROJECTION asset=%s state=%s lod=0 triangles=%d contact=%s fronds=%s"),
+                        *LanternWindSpeciesAsset,Calm?TEXT("calm"):TEXT("breeze"),LanternWindFernTriangles,
+                        Contacts.IsEmpty()?TEXT("none"):*Contacts,Fronds.IsEmpty()?TEXT("none"):*Fronds);
+                }
                 if(!Full)return false;
             }
             UE_LOG(LogTemp,Display,TEXT("LANTERN_WIND_PROJECT asset=%s state=%s root=%.2f,%.2f top=%.2f,%.2f left=%.2f,%.2f right=%.2f,%.2f viewport=%d,%d camera=%.3f,%.3f,%.3f,%.3f,%.3f fov=%.3f"),
