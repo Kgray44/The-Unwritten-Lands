@@ -25,6 +25,11 @@ bool AWayfinderHUD::StudioReviewStep(float)
     const double Now=FPlatformTime::Seconds();
     const auto Fail=[&](const TCHAR* Why){UE_LOG(LogTemp,Error,TEXT("STUDIO_REVIEW FAIL phase=%d step=%d reason=%s"),Phase,ReviewIndex,Why);FPlatformMisc::RequestExitWithStatus(false,1);return false;};
     if(Now<ReviewAt||FScreenshotRequest::IsScreenshotRequested())return true;
+    // BeginPlay builds the Studio terrain/asset gate synchronously. Once that
+    // explicit world exists but refused admission there is no pawn to wait for.
+    if(WildwoodStudio::Visiting(GetWorld())&&GetWorld()->HasBegunPlay()&&Session)
+        if(const auto* Rejected=Session->Island();Rejected&&Rejected->StudioWorld&&!Rejected->Ready)
+            return Fail(TEXT("actual Studio admission refused"));
     if(!Session||!Session->IsReady()||!Session->PC.IsValid())return Now<ReviewAt+180.?true:Fail(TEXT("actual player not admitted"));
     auto* PC=Session->PC.Get();auto* Walker=PC->GetCharacter();auto* Site=Session->Island();
     if(!Walker||!Site)return Fail(TEXT("world owner or player missing"));

@@ -7,7 +7,7 @@ $copy=if($CopyRoot){[IO.Path]::GetFullPath($CopyRoot)}else{Join-Path $baseRoot $
 if((Split-Path $copy) -ne $baseRoot){throw 'Exact isolated Studio copy root required'}
 $project=Join-Path $copy 'Project'
 $receipt=Get-Content -LiteralPath (Join-Path $copy 'studio-copy.json') -Raw | ConvertFrom-Json
-if((Split-Path $copy -Leaf) -ne $Sha.Substring(0,12)){if(!$receipt.repair -or (Split-Path $copy -Leaf) -ne $receipt.repair.previous_source.Substring(0,12)){throw 'Exact repaired Studio lineage required'}}
+if((Split-Path $copy -Leaf) -ne $Sha.Substring(0,12)){if(!$receipt.repair){throw 'Exact repaired Studio lineage required'};$origin=if($receipt.repair.origin_source){$receipt.repair.origin_source}else{$receipt.repair.previous_source};if((Split-Path $copy -Leaf) -ne $origin.Substring(0,12)){throw 'Exact repaired Studio lineage required'}}
 $result=Get-Content -LiteralPath (Join-Path $Root ('Evidence\studio-native-'+$Sha.Substring(0,8)+'-'+$Attempt+'-result.json')) -Raw | ConvertFrom-Json
 if($receipt.source -cne $Sha -or $receipt.project -ne $project -or $result.source -cne $Sha -or
    $result.status -ne 'LOCAL_EDITOR_ROUTE_PASS_PENDING_VISUAL_REVIEW' -or $result.project -ne $project -or

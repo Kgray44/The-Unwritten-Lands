@@ -99,7 +99,7 @@ def qualify(commit,attempt,copy_root=None):
     receipt=regular(copy,copy/"studio-copy.json");record=json.loads(receipt.read_text())
     if copy.name!=commit[:12]:
         repair=record.get("repair",{})
-        if copy.name!=repair.get("previous_source","")[:12] or not re.fullmatch("[a-f0-9]{40}",repair.get("previous_source","")):
+        if copy.name!=repair.get("origin_source",repair.get("previous_source",""))[:12] or not re.fullmatch("[a-f0-9]{40}",repair.get("previous_source","")):
             raise RuntimeError("Exact repaired Studio lineage required")
         archived=copy/"source-repair-history"/(repair["previous_source"][:12]+"--"+commit[:12])/"studio-copy.before.json"
         if sha(regular(copy,archived))!=repair.get("previous_copy_receipt_sha256"):raise RuntimeError("Prior Studio receipt changed")
