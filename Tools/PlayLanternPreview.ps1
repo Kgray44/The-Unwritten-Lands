@@ -22,7 +22,7 @@ try{
     $lease="$PSScriptRoot\lease-$id-$PID"
     $handle=[IO.FileStream]::new($lease,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::Read,4096,[IO.FileOptions]::DeleteOnClose)
     try{
-        Write-Host "PRIVATE FOREST PREVIEW Build $id — separate saves. Glider not qualified."
+        Write-Host "PRIVATE FOREST PREVIEW Build $id - separate saves. Glider not qualified."
         $playerProfile="$PSScriptRoot\LanternPreviewPlayer"
         $extra=""
         if($job.owner_v7_roster_preview -eq $true){

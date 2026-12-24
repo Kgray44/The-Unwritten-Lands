@@ -2046,6 +2046,8 @@ def smoke(job, *, resume_return=False, resume_lantern_control=False):
             print("Ground contact staged evidence interrupted:",str(error),flush=True)
             if job["lantern_private"].get("aspen_trial"):raise
     if job.get("lantern_test_preview") is True:
+        from LauncherQualification import validate as validate_preview_launcher
+        validate_preview_launcher(ROOT,Path(__file__).parent)
         # The comparison is independently proven; this is NOT a normal
         # publication, nor a waiver or success claim for any practice gate.
         # The normal latest pointer and its verified receipt remain intact.
