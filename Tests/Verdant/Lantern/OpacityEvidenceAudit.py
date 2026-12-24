@@ -12,7 +12,9 @@ from pathlib import Path
 
 from OpacityGeometry import Mask, area
 
-NATIVE_SOURCE="f3d9e36445397fceb9db8eb790eebb25bbe20d6d"
+# Exact original and one-line UE JSON serializer compile repair only.
+# This is not a general trust of future source revisions.
+NATIVE_SOURCES=("f3d9e36445397fceb9db8eb790eebb25bbe20d6d","fe14475174bed4497431f02ed5f57a2b75ac4745")
 NATIVE_ASSET="/Game/Foundry/LanternRTProxy/SM_RT_SKM_Branch_Norway_Spruce_04"
 NATIVE_MATERIAL="/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Foliage_01"
 THRESHOLD=.02
@@ -191,7 +193,7 @@ def audit_native(receipt,stage,log):
     data=json.loads(receipt.read_text(encoding="utf-8-sig"))
     if data.get("status") not in ("MEASURED_FEASIBLE_FOR_SINGLE_BRANCH_AUTHOR","MEASURED_NOT_FEASIBLE"):
         raise ValueError("native bake did not produce a complete measured result")
-    if data["source"]!=NATIVE_SOURCE or data["publication_authority"] is not False or data["release_eligible"] is not False:
+    if data["source"] not in NATIVE_SOURCES or data["publication_authority"] is not False or data["release_eligible"] is not False:
         raise ValueError("wrong native scope")
     if (not data.get("asset_manifest_before") or data["asset_manifest_after"]!=data["asset_manifest_before"] or
         data["retention_before"]!=data["retention_after"] or digest(log)!=data["actual_native_log_sha256"]):
@@ -214,7 +216,7 @@ def audit_native(receipt,stage,log):
     paired_feasible=result["status"]=="PAIRED_FEASIBLE_FOR_SINGLE_BRANCH_AUTHOR"
     if old_feasible!=paired_feasible:
         result["status"]="PAIRED_INCONSISTENT_NATIVE_RESULT"
-    result.update(native_driver_receipt_sha256=digest(receipt),native_log_sha256=digest(log),
+    result.update(actual_native_source=data["source"],native_driver_receipt_sha256=digest(receipt),native_log_sha256=digest(log),
                   original_native_status=data["status"],private_sample_sha256=[m["private_sample_sha256"] for m in metrics])
     return result
 

@@ -37,3 +37,9 @@ A paired-feasible result supports only further single-branch author
 qualification, not whole-tree or whole-world lighting. Must retain all
 130,071 original bark triangles, model actual foliage mask, verify source
 geometry bounds, real shadow transmission and performance before expansion.
+
+The exact serializer-only compile repair fe14475174bed4497431f02ed5f57a2b75ac4745
+is also admitted by this offline auditor. Its source diff from f3d9e364 is
+one line, passing the already-shared JSON reference directly to the installed
+UE5.9 API. No mask, geometry, thresholds or native asset changes. The original
+failed compile receipt and earlier offline audit remain preserved.
