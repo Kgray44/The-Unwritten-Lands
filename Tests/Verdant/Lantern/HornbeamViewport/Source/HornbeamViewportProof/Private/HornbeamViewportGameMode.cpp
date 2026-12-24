@@ -7,7 +7,7 @@
 #include "Engine/DirectionalLight.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
-#include "Engine/SkyAtmosphere.h"
+#include "Components/SkyAtmosphereComponent.h"
 #include "Engine/SkyLight.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/StaticMeshActor.h"
@@ -53,7 +53,7 @@ void AHornbeamViewportGameMode::EndProof(int32 Code,const TCHAR* Reason){if(bSto
 bool AHornbeamViewportGameMode::SetupScene(APlayerController& PC){
     UWorld* W=GetWorld();auto* VC=W->GetGameViewport();if(!VC||!VC->Viewport||!PC.IsLocalController())return false;
     FVector2D ViewSize;VC->GetViewportSize(ViewSize);if(ViewSize.X!=HornbeamViewportDimension||ViewSize.Y!=HornbeamViewportDimension)return false;
-    bOriginalShadows=VC->GetEngineShowFlags()->GetDynamicShadows();
+    bOriginalShadows=VC->GetEngineShowFlags()->DynamicShadows;
     auto* Sun=W->SpawnActor<ADirectionalLight>(FVector::ZeroVector,FRotator(-24,132,0));
     auto* Sky=W->SpawnActor<ASkyLight>();auto* Air=W->SpawnActor<ASkyAtmosphere>();
     auto* Ground=W->SpawnActor<AStaticMeshActor>(FVector(0,0,-.5),FRotator::ZeroRotator);
@@ -111,8 +111,8 @@ bool AHornbeamViewportGameMode::RequestFrame(APlayerController& PC){
     if(!PC.ProjectWorldLocationToScreen(FVector(0,0,0),Root)||!PC.ProjectWorldLocationToScreen(FVector(BoundCenter.X,BoundCenter.Y,Height),Top)||!PC.ProjectWorldLocationToScreen(FVector(BoundCenter.X,BoundCenter.Y-BoundExtent.Y,Height*.72),Left)||!PC.ProjectWorldLocationToScreen(FVector(BoundCenter.X,BoundCenter.Y+BoundExtent.Y,Height*.72),Right))return false;
     auto Valid=[&](const FVector2D& P){return P.X>15&&P.Y>15&&P.X<ViewSize.X-15&&P.Y<ViewSize.Y-15;};if(!Valid(Root)||!Valid(Top)||!Valid(Left)||!Valid(Right)||FMath::Abs(Root.Y-Top.Y)<250)return false;
     PendingPath=FPaths::Combine(EvidenceDir,FString::Printf(TEXT("tree%d-state%d-frame%d-shadow%d.png"),TreeIndex,WindState,SampleIndex,ShadowArm));if(IFileManager::Get().FileExists(*PendingPath)||FScreenshotRequest::IsScreenshotRequested())return false;
-    const auto* Flags=VC->GetEngineShowFlags();if(Flags->GetDynamicShadows()!=(ShadowArm==0))return false;
-    UE_LOG(LogTemp,Display,TEXT("HORNBEAM_MAIN_FRAME specimen=%d state=%d sample=%d shadow=%d size=%d,%d root=%.4f,%.4f top=%.4f,%.4f left=%.4f,%.4f right=%.4f,%.4f eye=%.4f,%.4f,%.4f aim=%.4f,%.4f,%.4f fov=45 time=%.6f actual_frame=%llu ui=0 shadows=%d"),TreeIndex,WindState,SampleIndex,ShadowArm,int32(ViewSize.X),int32(ViewSize.Y),Root.X,Root.Y,Top.X,Top.Y,Left.X,Left.Y,Right.X,Right.Y,Eye.X,Eye.Y,Eye.Z,Aim.Pitch,Aim.Yaw,Aim.Roll,GetWorld()->GetTimeSeconds(),GFrameCounter,int32(Flags->GetDynamicShadows()));
+    const auto* Flags=VC->GetEngineShowFlags();if(Flags->DynamicShadows!=(ShadowArm==0))return false;
+    UE_LOG(LogTemp,Display,TEXT("HORNBEAM_MAIN_FRAME specimen=%d state=%d sample=%d shadow=%d size=%d,%d root=%.4f,%.4f top=%.4f,%.4f left=%.4f,%.4f right=%.4f,%.4f eye=%.4f,%.4f,%.4f aim=%.4f,%.4f,%.4f fov=45 time=%.6f actual_frame=%llu ui=0 shadows=%d"),TreeIndex,WindState,SampleIndex,ShadowArm,int32(ViewSize.X),int32(ViewSize.Y),Root.X,Root.Y,Top.X,Top.Y,Left.X,Left.Y,Right.X,Right.Y,Eye.X,Eye.Y,Eye.Z,Aim.Pitch,Aim.Yaw,Aim.Roll,GetWorld()->GetTimeSeconds(),GFrameCounter,int32(Flags->DynamicShadows));
     CaptureFrame=GFrameCounter;FScreenshotRequest::RequestScreenshot(PendingPath,false,false,false,FIntRect(),true);bPending=true;return true;
 }
 bool AHornbeamViewportGameMode::ValidateFrame(){
