@@ -462,6 +462,7 @@ void ExplorerArrival::Fit(APawn* Pawn)
 
 void AIsland::EndPlay(const EEndPlayReason::Type Reason)
 {
+    ClearLanternCoverTiles();
     UpdateLanternTrialWindMode(false);
     EndFirstValley();
     LightResponse.Reset();
@@ -590,6 +591,7 @@ void AIsland::ClearGenerated()
     WoodlandWind.Reset();
     ValleyOwnerId.Invalidate();
     ValleyWorld.Reset();
+    ClearLanternCoverTiles();
     for (UActorComponent* Part : Generated)
         if (IsValid(Part)) Part->DestroyComponent();
     Generated.Reset();

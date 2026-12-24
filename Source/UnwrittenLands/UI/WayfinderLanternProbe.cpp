@@ -305,11 +305,20 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
             if (Wanted==TEXT("Tree_Norway_Spruce_01_C")) { ReferenceRoot=FVector(-23494.854,3025.958,8462.414);ReferenceEye=FVector(-23494.854,945.991,9101.069);RepeatReference=true; }
             if (Wanted==TEXT("Tree_Norway_Spruce_01_D")) { ReferenceRoot=FVector(-36009.000,18406.400,308.327);ReferenceEye=FVector(-36009.000,19292.676,335.336);RepeatReference=true; }
             if (Wanted==TEXT("SM_BlackAlder_Sapling_05")) { ReferenceRoot=FVector(-2318.410,-7221.131,2455.549);ReferenceEye=FVector(-2436.001,-7221.131,2496.663);RepeatReference=true; }
+            // This new private qualification must not return to the exact
+            // previously failing camera merely because its conservative
+            // bounds overlap score was zero. Re-select a visible specimen,
+            // using a higher, closer transverse full-root/crown view first.
+            const bool Coverage=FParse::Param(Cmd,TEXT("LanternCoverageRefinement"));
+            if(Coverage) RepeatReference=false;
             auto Select=[&](const UPrimitiveComponent* OwnGroup,int32 OwnIndex,const FString& Asset,const FString& Material,const FString& Pipeline,const FBox& Local,const FTransform& Pose)
             {
                 ++SeenInstances;
                 if (!Local.IsValid || !Pose.IsValid()) { ++InvalidPose;return; }
-                const FVector Root=Pose.TransformPosition(FVector(0.,0.,Local.Min.Z));
+                // Living-ground WPO actually anchors at the source bounds
+                // centre XY (CPD 22-23), not necessarily the mesh origin.
+                const auto RootXY=Pipeline==TEXT("actual_living_ground_wpo")?Local.GetCenter():FVector::ZeroVector;
+                const FVector Root=Pose.TransformPosition(FVector(RootXY.X,RootXY.Y,Local.Min.Z));
                 const double Height=Local.GetSize().Z*Pose.GetScale3D().Z;
                 double Floor;
                 if (Height<=5.) { ++TooSmall;return; }
@@ -328,21 +337,23 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
                 // walking viewpoints even when branches really move. Keep
                 // the exact seven conservative visibility rays, and extend
                 // camera candidates only in this private roster witness.
-                const bool Extended=FParse::Param(FCommandLine::Get(),TEXT("LanternQualifiedWindTrial"));
+                const bool Extended=Coverage || FParse::Param(FCommandLine::Get(),TEXT("LanternQualifiedWindTrial"));
                 if (Extended)
                     for (int32 I=0;I<12;++I)
                     {
                         const double Angle=FMath::DegreesToRadians(15.+30.*I);
                         Directions.Add(FVector(FMath::Cos(Angle),FMath::Sin(Angle),0.));
                     }
-                const TArray<double> Elevations=Extended?TArray<double>{0.,.18,.36}:TArray<double>{0.};
+                const TArray<double> Elevations=Coverage?TArray<double>{.36,.48,.18,0.}:Extended?TArray<double>{0.,.18,.36}:TArray<double>{0.};
+                const TArray<double> Distances=Coverage?TArray<double>{.98,1.15}:TArray<double>{1.15};
+                for (const double DistanceScale:Distances)
                 for (const double Elevation:Elevations)
                 {
                 int32 DirectionIndex=-1;
                 for (const FVector& Direction:Directions)
                 {
                     ++DirectionIndex;
-                    FVector Location=Root+Direction*FMath::Max(260.,Height*1.15);
+                    FVector Location=Root+Direction*FMath::Max(260.,Height*DistanceScale);
                     double Ground;
                     if (!Island->FloorAt(Location,Ground)) continue;
                     Location.Z=Ground+Capsule->GetScaledCapsuleHalfHeight()+4.;
@@ -354,7 +365,7 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
                     // rendered projection must still meet the pixel gate.
                     if (Height<220.)
                     {
-                        WitnessEye=Root+Direction*FMath::Max(8.,Height*1.15);
+                        WitnessEye=Root+Direction*FMath::Max(8.,Height*DistanceScale);
                         double EyeGround; if (!Island->FloorAt(WitnessEye,EyeGround)) continue;
                         // Watch from above the moving meadow blades. The
                         // target is still the actual unchanged specimen;
@@ -392,7 +403,7 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
                         Chosen={Asset,Material,Pipeline,Root,Location,WitnessEye,Height,Radius,Score,Hits};
                     if (Hits==0) return;
                 }
-                } // alternative private witness elevations
+                } // alternative private witness elevations/distances
                 ++NoView;
             };
             for (auto* Group:StaticGroups)

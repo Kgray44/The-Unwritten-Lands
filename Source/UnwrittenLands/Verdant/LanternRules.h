@@ -40,6 +40,36 @@ constexpr double BloomChance(double Moisture,double Exposure,double Bedrock,doub
     if(Slope>.42 || Channel<2. || Water<2. || Bedrock>.6 || Exposure<.25)return 0.;
     return std::clamp(.22*Exposure*(1.-Bedrock)*(.3+.7*Moisture),0.,.2);
 }
+// Coverage overlay never participates in canonical generation or grazing.
+// Each one-metre signed cell has one possible visual root, strictly inside it.
+// Keep a stable salt and hard resident tile budget, independent of traversal.
+inline constexpr unsigned CoverTileSide=12, CoverTileBudget=72;
+enum class CoverRole : unsigned char { Grass,Fern,Bloom };
+constexpr double CoverJitter(std::uint64_t key) {return .18+.64*Unit(key);}
+constexpr std::uint64_t CoverKey(int x,int y,unsigned seed)
+{return Mix(Key(x,y,0xC0A3u)^Mix(seed+0x8679149a2ddull));}
+constexpr double CoverChance(double moisture,double exposure,double bedrock,double slope,
+                             double channel,double water,double shade,double pocket)
+{
+    if(!(moisture>=0. && moisture<=1. && exposure>=0. && exposure<=1. &&
+         bedrock>=0. && bedrock<.72 && slope>=0. && slope<=.48 && channel>=2.8 &&
+         water>=2.8 && shade>=0. && shade<=1. && pocket>=0. && pocket<=1.))return 0.;
+    const double soil=1.-bedrock;
+    // Coherent pockets make irregular meadows, not a uniform lawn. Moist
+    // shade supports forest floor plants; sunny openings stay interrupted.
+    const double richness=(.24+.43*moisture+.21*shade)*soil;
+    const double shelter=.75+.25*shade-.20*exposure;
+    return std::clamp(richness*shelter*(.12+1.36*pocket),0.,.78);
+}
+constexpr CoverRole CoverSpecies(double moisture,double exposure,double shade,double roll)
+{
+    const double bloom=.10*(1.-shade)*exposure*(.3+.7*moisture);
+    const double fern=.70*moisture*(.28+.72*shade)*(1.-.48*exposure);
+    if(roll<bloom)return CoverRole::Bloom;
+    if(roll<bloom+fern)return CoverRole::Fern;
+    return CoverRole::Grass;
+}
+
 constexpr double PebbleChance(double Bedrock,double Slope,double Channel,double Water)
 {
     if (Slope>.48 || Channel<1.5 || Water<1.5) return 0.;

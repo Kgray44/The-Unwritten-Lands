@@ -6,6 +6,7 @@ import WindRendered as W
 import WindRenderedRigid as R
 import WindPyramid as Pyramid
 from WindSpecies import visual_bounds
+from YoungAdoption import residual_roster
 SOURCES={
  'grass_medium_01_large_a_LOD0':'MI_LivingGrass',
  'fern_02_a':'MI_LivingFern',
@@ -60,7 +61,13 @@ def measured_status(result):
     if any(row.get('status')!='PASS' for row in result['lighting']):return 'FAIL'
     wind=result.get('wind') or {}
     if wind.get('status')!='MEASURED':return 'FAIL'
-    if not wind.get('all_motion_observed') or not wind.get('all_tree_motion_observed'):return 'FAIL'
+    if not wind.get('all_motion_observed') or not wind.get('sampled_skeletal_motion_observed'):return 'FAIL'
+    young=wind.get('young_roster')
+    if not young:return 'FAIL'
+    if young.get('residual_motion_required'):
+        residual=result.get('residual_wind') or {}
+        if residual.get('status')!='PASS' or residual.get('roster')!=young or not result.get('identity') or residual.get('identity')!=result['identity'] or residual.get('source')!=result.get('source'):return 'FAIL'
+    elif not wind.get('all_tree_motion_observed'):return 'FAIL'
     if not result.get('shadow_regressions') or any(result['shadow_regressions'].values()):return 'FAIL'
     return 'MEASURED_PENDING_VISUAL_REVIEW'
 
@@ -85,7 +92,7 @@ def ground_witness(text,images):
             crops=R.projected_bands(a)
             quiet=[Pyramid.pair(x,y,crops) for x,y in zip(frames[:3],frames[1:3])]
             gust=[Pyramid.pair(x,y,crops) for x,y in zip(frames[3:],frames[4:])]
-            trees.append({'asset':asset,'status':R.verdict(quiet,gust)})
+            trees.append({'asset':asset,'status':'VISUAL_OCCLUSION_UNRESOLVED' if bounds[i]['blocked'] else R.verdict(quiet,gust)})
             continue
         assert row[2]=='actual_living_ground_wpo' and '/LivingGround/'+SOURCES[name] in row[1]
         assert f'LANTERN_LIVING_WIND_PROXY asset={asset} actual_wpo=1 material_wpo=1' in text
@@ -106,4 +113,10 @@ def ground_witness(text,images):
         result.append({'asset':asset,'native_material':row[1],'calm_crown_px':calm_px,'breeze_crown_px':gust_px,'breeze_root_px':root_px,'observed':observed,
                        'caution':'Rendered motion evidence only; roots, actual tip flex and visual quality require inspection.'})
     assert len(result)==len(SOURCES)
-    return {'mixed':mixed_roster(text),'visual_bounds':bounds,'paired_context_verified':True,'ground':result,'trees':trees,'native_tree_data':native_tree_data,'all_tree_motion_observed':all(t['status']=='DIFFERENTIAL_CROWN_MOTION_OBSERVED' for t in trees),'all_motion_observed':all(x['observed'] for x in result),'visual_review_required':True,'publication_authority':False}
+    # Capture eight skeletal specimens is not evidence for the static
+    # residual young library. Account for the actual visible source roster;
+    # require its own native differential-motion receipts before qualification.
+    visit=text.split("LANTERN_ROUTE command=LanternTwin ok=1",1)
+    young=residual_roster(visit[-1],aspen_trial=True)
+    skeletal=all(t['status']=='DIFFERENTIAL_CROWN_MOTION_OBSERVED' for t in trees)
+    return {'young_roster':young,'sampled_skeletal_motion_observed':skeletal,'mixed':mixed_roster(text),'visual_bounds':bounds,'paired_context_verified':True,'ground':result,'trees':trees,'native_tree_data':native_tree_data,'all_tree_motion_observed':skeletal and not young['residual_motion_required'],'all_motion_observed':all(x['observed'] for x in result),'visual_review_required':True,'publication_authority':False}
