@@ -33,6 +33,9 @@ class StudioPackage(unittest.TestCase):
         s=(R/'Tools/StudioPackage.py').read_text(encoding='utf-8-sig')
         for token in ('STUDIO_PRIVATE_LOCAL_PACKAGE_ONLY','editor_route_sha256','editor_coverage_sha256','reviewed_images','licensed_sources','with P.lock(\'worker\')','with P.lock(\'registry\')','Retention.manifest(stage)','proof=inspect(log,profile,commit,editor_stamp,ec)','Cooked world identity differs','LOCAL_PRIVATE_PACKAGE_PASS_PENDING_VISUAL_REVIEW','normal_pointers_unchanged'):
             self.assertIn(token,s)
+        self.assertIn('cooked_palette(log.read_text',s)
+        self.assertIn('Every exact cooked art/material package must resolve in both actual visits',s)
+        self.assertIn('STUDIO_COOKED_ASSET',(R/'Source/UnwrittenLands/WildwoodStudio/ForestArtNative.cpp').read_text())
         self.assertNotIn('shutil.rmtree(',s)
         self.assertNotIn('LanternPrivate.cook_args(',s)
         p=(R/'Tools/PlayStudioPackage.ps1').read_text(encoding='utf-8-sig')

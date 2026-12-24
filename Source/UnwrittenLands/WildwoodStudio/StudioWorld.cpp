@@ -8,6 +8,7 @@
 #include "Engine/World.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/SecureHash.h"
+#include "Misc/App.h"
 #include "Kismet/GameplayStatics.h"
 #include "GameFramework/Character.h"
 
@@ -155,6 +156,12 @@ bool AIsland::BuildStudio()
     if(!ForestSoil||!CreekMaterial)return false;
     FString CrownError;
     if(!WildwoodStudio::ForestArt::MeasureNativeCrowns(Run.Crowns,CrownError)){UE_LOG(LogTemp,Error,TEXT("STUDIO_ART crown admission failed: %s"),*CrownError);return false;}
+#if UE_BUILD_DEVELOPMENT && !WITH_EDITOR
+    if(FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioCookProof"))&&FApp::IsUnattended()){
+        FString PaletteError;
+        if(!WildwoodStudio::ForestArt::VerifyPrivateCookedPalette(PaletteError)){UE_LOG(LogTemp,Error,TEXT("STUDIO_ART cooked admission failed: %s"),*PaletteError);return false;}
+    }
+#endif
     Recipe.Seed=int32(StudioSeed&0x7fffffffu);Recipe.Radius=float(StudioExtent);Recipe.Relief=float(Spec.ReliefM);Recipe.ForestVersion=0;Recipe.BankEdition=0;
     TArray<FVector> Pos,Normals;TArray<FVector2D> UV,Metres;
     TArray<FLinearColor> Colors;TArray<int32> Triangles;TArray<FProcMeshTangent> Tangents;

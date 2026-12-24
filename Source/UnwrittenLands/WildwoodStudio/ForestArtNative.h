@@ -43,4 +43,7 @@ bool ReadNearestSeat(const FNativeTile& Tile,UPrimitiveComponent& Surface,const 
 void SetStudioWind(UWorld& World,const FVector2D& WindMps);
 const TCHAR* SourcePackage(Role Kind,unsigned Variant);
 bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error);
+#if UE_BUILD_DEVELOPMENT
+bool VerifyPrivateCookedPalette(FString& Error);
+#endif
 }

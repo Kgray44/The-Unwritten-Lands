@@ -80,6 +80,15 @@ def licensed_sources(record,work,commit):
         folders.add(src.parent.as_posix())
     return sorted(folders),required
 
+def cooked_palette(data,required):
+    from collections import Counter
+    loaded=re.findall(r'STUDIO_COOKED_ASSET role=\d+ variant=\d+ source=(\S+) admitted=(\d+)',data)
+    deps=re.findall(r'STUDIO_COOKED_DEPENDENCY source=(\S+) admitted=(\d+)',data)
+    expected=set(required)-{'/Game/Foundry/Scans/Floor/wjvpaff_tier_1/Materials/MI_wjvpaff'}
+    actual=Counter(path for path,admitted in loaded+deps if admitted=='1')
+    require(all(admitted=='1' for path,admitted in loaded+deps) and set(actual)==expected and all(n==2 for n in actual.values()),'Every exact cooked art/material package must resolve in both actual visits')
+    require(data.count('STUDIO_GROUND mode=exact_reference admitted=1 actual=MI_wjvpaff')==2,'Exact cooked ground source missing on actual re-entry')
+    return {'verified_source_packages':sorted(actual),'visits_each':2,'exact_reference_ground':True}
 def package(commit,tag,copy,route,coverage,approval):
     require(os.name=='nt' and ROOT.drive.casefold()=='d:' and S.git('rev-parse','HEAD').strip()==commit and not S.git('status','--porcelain'),'D-only clean exact project branch required')
     require(copy.parent==S.PROJECT_ROOT and copy.resolve()==copy,'Exact isolated copy path required')
@@ -121,8 +130,9 @@ def package(commit,tag,copy,route,coverage,approval):
             profile=ROOT/'Tests'/f'WayfinderTest-Studio-Package-{commit[:8]}-{tag}'
             require(not profile.exists(),'Fresh actual packaged diagnostic profile required');profile.mkdir()
             log=slot/'PackagedGame.log'
-            ec,sec=monitored(P,[exe,'/Game/UnwrittenLands/Worlds/Maps/L_Windward?game=/Script/UnwrittenLands.HorizonMode','-unattended','-RenderOffscreen','-WaymarkTest','-WildwoodStudioProject','-WildwoodStudioReview','-SaveToUserDir',f'-UserDir={profile}','-ForceRes','-ResX=1280','-ResY=720','-Windowed','-NoSplash','-NoSound',f'-ABSLOG={log}'],slot/'PackagedGame.process.log',900)
+            ec,sec=monitored(P,[exe,'/Game/UnwrittenLands/Worlds/Maps/L_Windward?game=/Script/UnwrittenLands.HorizonMode','-unattended','-RenderOffscreen','-WaymarkTest','-WildwoodStudioProject','-WildwoodStudioReview','-WildwoodStudioCookProof','-SaveToUserDir',f'-UserDir={profile}','-ForceRes','-ResX=1280','-ResY=720','-Windowed','-NoSplash','-NoSound',f'-ABSLOG={log}'],slot/'PackagedGame.process.log',900)
             proof=inspect(log,profile,commit,editor_stamp,ec)
+            proof['cooked_palette']=cooked_palette(log.read_text(errors='replace'),required)
             proof.update(runtime='packaged_development',status='LOCAL_PACKAGED_ROUTE_PASS_PENDING_VISUAL_REVIEW',package_built=True)
             require(proof['terrain_digest']==editor['terrain_digest'],'Cooked world identity differs from editor proof')
             require(Retention.manifest(stage)==manifest,'Private packaged stage changed during smoke')

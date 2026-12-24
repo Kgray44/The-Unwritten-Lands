@@ -167,6 +167,38 @@ bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error)
     if(!Measured.Valid()){Error=TEXT("Invalid measured crown palette");return false;}
     Out=Measured;return true;
 }
+#if UE_BUILD_DEVELOPMENT
+bool VerifyPrivateCookedPalette(FString& Error)
+{
+    // Explicit disposable packaged route, not ordinary gameplay or editor authoring.
+    // Every advertised source must be independently loadable from the cooked game.
+    for(unsigned R=0;R<unsigned(Role::Count);++R){
+        const auto K=Role(R);
+        for(unsigned V=0;V<Variants(K);++V){
+            const TCHAR* Path=SourcePackage(K,V);bool Valid=false;
+            if(Mature(K)||Young(K))Valid=EnsureSkinReady(Resolve<USkeletalMesh>(Path),K,V,Error);
+            else{
+                auto* Mesh=Resolve<UStaticMesh>(Path);
+                Valid=EnsureScanReady(Mesh,K,V,Error)&&!Mesh->GetStaticMaterials().IsEmpty();
+                if(Valid)for(int32 I=0;I<Mesh->GetStaticMaterials().Num();++I)if(!Mesh->GetMaterial(I))Valid=false;
+            }
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_COOKED_ASSET role=%u variant=%u source=%s admitted=%d"),R,V,Path,int32(Valid));
+            if(!Valid){if(Error.IsEmpty())Error=FString::Printf(TEXT("Studio cooked source failed: %s"),Path);return false;}
+        }
+    }
+    for(const TCHAR* Path:{TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MI_LivingGrass"),TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MI_LivingFern"),TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MI_LivingFlower")}){
+        const auto* M=Resolve<UMaterialInterface>(Path);
+        const bool Valid=M&&M->GetPathName()==ExactObjectPath(Path)&&M->IsTwoSided();
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_COOKED_DEPENDENCY source=%s admitted=%d"),Path,int32(Valid));
+        if(!Valid){Error=FString::Printf(TEXT("Studio cooked living ground failed: %s"),Path);return false;}
+    }
+    const TCHAR* Path=TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MPC_LivingGroundWind");
+    const auto* MPC=Resolve<UMaterialParameterCollection>(Path);const bool Valid=MPC&&MPC->GetPathName()==ExactObjectPath(Path);
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_COOKED_DEPENDENCY source=%s admitted=%d"),Path,int32(Valid));
+    if(!Valid){Error=TEXT("Studio cooked wind collection missing");return false;}
+    return true;
+}
+#endif
 void RetireTile(AActor& Owner,FNativeTile& Tile)
 {
     for(int32 I=Tile.Components.Num()-1;I>=0;--I)
