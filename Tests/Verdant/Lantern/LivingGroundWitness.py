@@ -72,13 +72,65 @@ def measured_status(result):
     return 'MEASURED_PENDING_VISUAL_REVIEW'
 
 
-def ground_witness(text,images):
+def ground_return(text):
+    first=re.findall(r"LANTERN_GROUND_ANCHOR state=record xyz=([-.,\d]+)",text)
+    last=re.findall(r"LANTERN_GROUND_ANCHOR state=return xyz=([-.,\d]+) delta_cm=([.\d]+)",text)
+    assert len(first)==len(last)==1,"Missing unique actual Ground anchor teleport"
+    a,b=[tuple(map(float,x.split(","))) for x in (first[0],last[0][0])]
+    assert len(a)==len(b)==3 and all(math.isfinite(x) for x in (*a,*b))
+    assert float(last[0][1])<=.05 and math.dist(a,b)<=.05
+    return {"first":a,"return":b,"delta_cm":float(last[0][1]),"same_world_anchor":True}
+
+def framed_contacts(text,rows):
+    """Require paired actual source pose, complete frame and shadow isolation.
+    Contact points are native LOD vertices close to actual ground, not a
+    lower plant band that can move normally above the rooted stem.
+    """
+    frame=re.findall(r"LANTERN_WIND_FRAME_BOUNDS asset=(\S+) state=(\w+) box=([-.,\d]+) full=(\d+)",text)
+    contact=re.findall(r"LANTERN_WIND_CONTACT_POINTS asset=(\S+) state=(\w+) points=(\S+)",text)
+    isolation=re.findall(r"LANTERN_WIND_SHADOW_ISOLATION asset=(\S+) state=(\w+) dynamic=(\d+) same_source_pose=(\d+)",text)
+    restored=re.findall(r"LANTERN_WIND_SHADOW_RESTORE dynamic=(\d+)",text)
+    assert len(frame)==len(contact)==len(isolation)==2*len(rows) and len(restored)==len(rows) and all(x=="1" for x in restored)
+    result={}
+    for i,row in enumerate(rows):
+        fs=frame[2*i:2*i+2];cs=contact[2*i:2*i+2];ss=isolation[2*i:2*i+2]
+        for j,state in enumerate(("calm","breeze")):
+            assert fs[j][:2]==cs[j][:2]==ss[j][:2]==(row[0],state) and fs[j][3]=="1" and ss[j][2:]==("0","1")
+            x1,y1,x2,y2=map(float,fs[j][2].split(","))
+            assert 24<=x1<x2<=1576 and 24<=y1<y2<=876
+        assert all(abs(float(a)-float(b))<=.1 for a,b in zip(fs[0][2].split(","),fs[1][2].split(",")))
+        assert cs[0][2]==cs[1][2],"Same actual source contact pixels expected"
+        points=[] if cs[0][2]=="none" else [tuple(map(float,x.split(","))) for x in cs[0][2].split(";")]
+        assert all(len(p)==2 and 24<=p[0]<=1576 and 24<=p[1]<=876 for p in points)
+        result[row[0]]=points
+    return result
+
+def contact_patch_motion(first,second,points):
+    """Never accept an absent contact correspondence as zero movement."""
+    a,b=W.gray(first),W.gray(second)
+    unique=[]
+    for p in points:
+        x,y=map(round,p)
+        if all(math.hypot(x-u,y-v)>14 for u,v in unique):unique.append((x,y))
+    matches=[]
+    for x,y in unique:
+        # Native projected actual contact vertex, not an arbitrary textured
+        # moving lower leaf. Small root neighborhood only.
+        region=(x-8,y-8,x+9,y+9)
+        candidates=W.patch_motion(a,b,region,step=24,radius=7,patch=15)
+        if candidates:
+            nearest=min(candidates,key=lambda c:math.hypot(c[0]-x,c[1]-y))
+            if math.hypot(nearest[0]-x,nearest[1]-y)<=3:matches.append(nearest)
+    return W.summarize(matches)
+
+def ground_witness(text,images,*,pose_witness=True):
     rows=re.findall(r'LANTERN_WIND_SPECIES asset=(\S+) material=(\S+) pipeline=(\S+) root=([-.,\d]+) height_cm=([.\d]+) camera=([-.,\d]+) rotation=([-.,\d]+)',text)
     wind=re.findall(r'LANTERN_LIVING_WIND_FIELD state=(\w+) x=([-\.\d]+) y=([-\.\d]+)',text)
     proj=re.findall(r'LANTERN_WIND_PROJECT asset=(\S+) state=(\w+) root=([-.,\d]+) top=([-.,\d]+) left=([-.,\d]+) right=([-.,\d]+) viewport=(\d+,\d+) camera=([-.,\d]+) fov=([.\d]+)',text)
     assert len(rows)==len(names()) and len(wind)==len(proj)==2*len(rows) and len(images)==6*len(rows)
     assert [r[0].split('.')[-1] for r in rows]==names()
     assert paired_context(text,rows,proj,wind)
+    contacts=framed_contacts(text,rows) if pose_witness else {}
     result=[];trees=[]
     tree_rows=[r for r in rows if r[0].split(".")[-1] not in SOURCES]
     native_tree_data=A.native_data(text,tree_rows)
@@ -109,9 +161,16 @@ def ground_witness(text,images):
             return max((z[k].get('p90_motion_px',0) for z in xs for k in keys if z[k].get('status')=='MEASURED'),default=0.)
         crowns=('crown_left','crown_right')
         calm_px=peak(quiet,crowns);gust_px=peak(gust,crowns);root_px=peak(gust,('root',))
-        observed=gust_px>=1.2 and gust_px>=2*calm_px+.4 and root_px<=max(1.,.45*gust_px)
-        result.append({'asset':asset,'native_material':row[1],'calm_crown_px':calm_px,'breeze_crown_px':gust_px,'breeze_root_px':root_px,'observed':observed,
-                       'caution':'Rendered motion evidence only; roots, actual tip flex and visual quality require inspection.'})
+        root_status="LEGACY_LOWER_PLANT_BAND"
+        if pose_witness:
+            root_pairs=[contact_patch_motion(x,y,contacts[asset]) for x,y in zip(frames[3:],frames[4:])]
+            calm_root_pairs=[contact_patch_motion(x,y,contacts[asset]) for x,y in zip(frames[:3],frames[1:3])]
+            valid=all(x["status"]=="MEASURED" for x in root_pairs+calm_root_pairs)
+            root_status="ACTUAL_CONTACT_PATCHES" if valid else "UNMEASURED_CONTACT_TEXTURE"
+            root_px=max((x.get("p90_motion_px",0.) for x in root_pairs),default=0.) if valid else None
+        observed=gust_px>=1.2 and gust_px>=2*calm_px+.4 and root_px is not None and root_px<=max(1.,.45*gust_px)
+        result.append({'asset':asset,'native_material':row[1],'calm_crown_px':calm_px,'breeze_crown_px':gust_px,'breeze_root_px':root_px,'root_measurement':root_status,'contact_points':len(contacts.get(asset,[])),'observed':observed,
+                       'caution':'Rendered motion evidence only; actual contact-point image patches remain subject to visibility review. Source vertex projection is not GPU displacement proof.'})
     assert len(result)==len(SOURCES)
     # Capture eight skeletal specimens is not evidence for the static
     # residual young library. Account for the actual visible source roster;
