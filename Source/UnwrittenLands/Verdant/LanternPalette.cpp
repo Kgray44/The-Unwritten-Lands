@@ -1,6 +1,7 @@
 #include "LanternPalette.h"
 #include <type_traits>
 #include "LanternRules.h"
+#include "LanternEcology.h"
 #include "Terra/Valley.h"
 #include "../Horizon.h"
 #include "Engine/StaticMesh.h"
@@ -428,6 +429,12 @@ Kind ForUnderwood(unsigned Code)
     // shrubs have no corresponding scan. Keep the stock display and report it.
     default:return Kind::Unsupported;
     }
+}
+UStaticMesh* CoverVariant(Kind Role,uint64 Key,unsigned Variant)
+{
+    const auto Options=Palette(Role);
+    const unsigned Index=Ecology::VariantIndex(unsigned(Options.Num()),Key,Variant);
+    return Index<unsigned(Options.Num())?Asset<UStaticMesh>(Options[int32(Index)]):nullptr;
 }
 UStaticMesh* Static(Kind Role,uint64 Key)
 {

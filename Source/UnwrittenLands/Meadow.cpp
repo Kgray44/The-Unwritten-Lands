@@ -4,6 +4,7 @@
 #include "Verdant/Wildwood.h"
 #include "Verdant/LanternPalette.h"
 #include "Verdant/LanternRules.h"
+#include "Verdant/LanternEcology.h"
 #include "Landscape/BankTuft.h"
 #include "Misc/Crc.h"
 #include "Verdant/WoodlandGrass.h"
@@ -887,9 +888,11 @@ void AIsland::AddLanternCoverTile(FIntPoint Key,const TArray<FTransform>& Canoni
 {
     using namespace Verdant::Lantern;
     namespace R=Rules;
+    namespace E=Ecology;
     namespace BT=Living::BankTuft;
-    // Explicit independent qualification candidate. No fallback assets and
-    // no change to the normal Wildwood or earlier comparison revisions.
+    // Retain the existing candidate admission, not another hidden switch.
+    // Once this destination's private candidate is qualified, the same owner
+    // route should be promoted atomically with its required licensed assets.
     if(!LanternComparison || !AspenTrialRequested() ||
        !FParse::Param(FCommandLine::Get(),TEXT("LanternLivingGroundTrial")) ||
        !FParse::Param(FCommandLine::Get(),TEXT("LanternCoverageRefinement"))) return;
@@ -897,69 +900,133 @@ void AIsland::AddLanternCoverTile(FIntPoint Key,const TArray<FTransform>& Canoni
     const auto* Trees=ReadyCanopy();
     if(!Terrain || !Trees || !Surface || !Land || LanternCoverTiles.Contains(Key)) return;
     static_assert(TileMetres==R::CoverTileSide);
-    struct FPlacement { uint64 Seed; double X,Y,Z; R::CoverRole Role; };
-    TArray<FPlacement,TInlineAllocator<TileMetres*TileMetres>> Offers;
+    if(LanternCoverTiles.Num()>=int32(E::ResidentTileLimit) || (!CanonicalPlants.IsEmpty() && !GrassFitBox.IsValid))
+    {
+        UE_LOG(LogTemp,Warning,TEXT("LANTERN_COVER_GAP tile=%d,%d reason=resident_or_canonical_bounds"),Key.X,Key.Y);
+        return;
+    }
+    struct FCell { uint64 Seed; int U,V; };
+    TArray<FCell,TInlineAllocator<TileMetres*TileMetres>> Offers;
     const auto Frame=Land->GetComponentTransform();
+    const auto Habitat=[&](double PX,double PY,E::Site& H,double& Z)
+    {
+        const auto Site=Terrain->At(PX,PY);
+        const auto Floor=Trees->At(*Terrain,PX,PY);
+        if(!Site || !Floor || Site->ElevationM<1.5)return false;
+        const double Coarse=FMath::Clamp(.5+.93*Terrain->Field.Noise(PX,PY,8.2,31921),0.,1.);
+        const double Fine=FMath::Clamp(.5+.93*Terrain->Field.Noise(PX,PY,2.9,31877),0.,1.);
+        H={Site->Moisture,Site->Exposure,Site->Bedrock,Site->SlopeRad,
+           Site->ChannelM,Site->WaterM,Floor->Shade,E::Pocket(Coarse,Fine)};
+        Z=Site->ElevationM;
+        return E::Safe(H);
+    };
     for(int Y=0;Y<TileMetres;++Y)for(int X=0;X<TileMetres;++X)
     {
         const int U=Key.X*TileMetres+X,V=Key.Y*TileMetres+Y;
         const uint64 Seed=R::CoverKey(U,V,uint32(Recipe.Seed));
-        const double PX=U+R::CoverJitter(Seed^0x231ull),PY=V+R::CoverJitter(Seed^0x47full);
-        const auto Site=Terrain->At(PX,PY);
-        const auto Floor=Trees->At(*Terrain,PX,PY);
-        if(!Site || !Floor || Site->ElevationM<1.5)continue;
-        const double Pocket=FMath::Clamp(.5+.7*Terrain->Field.Noise(PX,PY,5.6,31921),0.,1.);
-        if(R::Unit(Seed^0xa1full)>=R::CoverChance(Site->Moisture,Site->Exposure,Site->Bedrock,Site->SlopeRad,
-                                               Site->ChannelM,Site->WaterM,Floor->Shade,Pocket))continue;
-        Offers.Add({Seed,PX,PY,Site->ElevationM,R::CoverSpecies(Site->Moisture,Site->Exposure,Floor->Shade,R::Unit(Seed^0xd351ull))});
+        E::Site H{};double Z=0.;
+        if(!Habitat(U+.5,V+.5,H,Z) || R::Unit(Seed^0xa1full)>=E::Chance(H))continue;
+        Offers.Add({Seed,U,V});
     }
-    // Highest deterministic priority wins the bounded budget rather than
-    // systematically filling one side of the tile first.
-    Offers.Sort([](const FPlacement& A,const FPlacement& B){return A.Seed<B.Seed;});
-    TArray<FTransform> Poses[3];
-    UStaticMesh* Meshes[3]={nullptr,nullptr,nullptr};
-    int32 Accepted=0,Missing=0,RootOrLane=0,RockOrGrass=0,GroundRejected=0;
+    Offers.Sort([](const FCell& A,const FCell& B){return A.Seed<B.Seed;});
+
+    // Canonical plants can have an offset authored pivot. Preserve their exact
+    // ownership/poses and query the actual heel, not a guessed actor origin.
+    // A tiny bounded spatial index avoids scanning every plant for every retry.
+    TMap<FIntPoint,TArray<FVector,TInlineAllocator<4>>> CanonicalHeels;
+    if(!CanonicalPlants.IsEmpty())
+    {
+        const FVector Heel(GrassFitBox.GetCenter().X,GrassFitBox.GetCenter().Y,GrassFitBox.Min.Z);
+        for(const auto& Plant:CanonicalPlants)
+        {
+            const FVector Root=Plant.TransformPosition(Heel);
+            if(Root.ContainsNaN())
+            {
+                UE_LOG(LogTemp,Warning,TEXT("LANTERN_COVER_GAP tile=%d,%d reason=invalid_canonical_heel"),Key.X,Key.Y);return;
+            }
+            CanonicalHeels.FindOrAdd(FIntPoint(FMath::FloorToInt(Root.X*.01),FMath::FloorToInt(Root.Y*.01))).Add(Root);
+        }
+    }
+    TArray<FTransform> Poses[E::BatchLimit];
+    UStaticMesh* Meshes[E::BatchLimit]={};
+    E::Role Roles[E::BatchLimit]={E::Role::Grass,E::Role::Grass,E::Role::Fern,E::Role::Fern,E::Role::Bloom,E::Role::Moss};
+    int32 Accepted=0,Missing=0,RootOrLane=0,RockOrGrass=0,GroundRejected=0,Attempts=0,RetryAccepted=0;
+    int32 TryRoots=0,TryRock=0,TryGround=0;
+    const uint64 TileSeed=R::CoverKey(Key.X,Key.Y,uint32(Recipe.Seed));
     for(const auto& Offer:Offers)
     {
         if(Accepted>=int32(R::CoverTileBudget))break;
-        const int CoverRoleIndex=int(Offer.Role);
-        if(!Meshes[CoverRoleIndex])
-            Meshes[CoverRoleIndex]=Static(CoverRoleIndex==0?Kind::Grass:CoverRoleIndex==1?Kind::Fern:Kind::Flower,R::CoverKey(Key.X,Key.Y,uint32(Recipe.Seed))^uint64(0x823+CoverRoleIndex));
-        auto* Mesh=Meshes[CoverRoleIndex];
-        if(!Mesh || Mesh->IsCompiling() || !Mesh->HasValidRenderData(true)){++Missing;continue;}
-        const FBox Bounds=Mesh->GetBoundingBox();
-        if(!Bounds.IsValid || Bounds.GetSize().GetMin()<=1.) {++Missing;continue;}
-        // Preserve source proportions, cap decoration width, permit small
-        // intermingled plants without a solid wall of shrub-sized ferns.
-        const double Size=FMath::Min(.66+.56*R::Unit(Offer.Seed^0x67eull),
-            122./FMath::Max(Bounds.GetSize().X,Bounds.GetSize().Y));
-        const double Radius=.005*Size*FMath::Max(Bounds.GetSize().X,Bounds.GetSize().Y)+.45;
-        if(BT::Lane(Offer.X,Offer.Y,Radius) || !BT::RootFree(*Trees,*Terrain,Offer.X,Offer.Y,Radius)){++RootOrLane;continue;}
-        const FVector Local(100.*Offer.X,100.*Offer.Y,100.*Offer.Z);
-        bool Blocked=false;
-        // The same fitted stone and river-bank outlines used by canonical
-        // Meadow; the overlay keeps an independent, conservative envelope.
-        const double Reach=StoneRadius+100.*Radius;
-        const auto Lo=StoneCell(Local.X-Reach,Local.Y-Reach),Hi=StoneCell(Local.X+Reach,Local.Y+Reach);
-        for(int32 J=Lo.Y;!Blocked && J<=Hi.Y;++J)for(int32 I=Lo.X;!Blocked && I<=Hi.X;++I)
-            if(const auto* Shapes=StoneTiles.Find(FIntPoint(I,J)))
-                for(const auto& Shape:*Shapes)
-                    if(Shape.EdgeGap(Local.X,Local.Y)<Radius*100.){Blocked=true;break;}
-        if(Blocked){++RockOrGrass;continue;}
-        for(const auto& Plant:CanonicalPlants)
-            if(FVector::DistSquared2D(Plant.GetLocation(),Local)<45.*45.){Blocked=true;break;}
-        if(Blocked){++RockOrGrass;continue;}
-        const FVector World=Frame.TransformPosition(Local);
-        FHitResult Hit;
-        if(!Surface->LineTraceComponent(Hit,World+FVector(0,0,450.),World-FVector(0,0,450.),FCollisionQueryParams::DefaultQueryParam) ||
-           !Hit.ImpactNormal.IsNormalized() || Hit.ImpactNormal.Z<.89){++GroundRejected;continue;}
-        const double Ang=6.283185307179586*R::Unit(Offer.Seed^0x81ull);
-        const FVector Normal=Frame.InverseTransformVectorNoScale(Hit.ImpactNormal).GetSafeNormal();
-        const auto Rot=FRotationMatrix::MakeFromZX(Normal,FVector(FMath::Cos(Ang),FMath::Sin(Ang),0.)).ToQuat();
-        FTransform Pose(Rot,Frame.InverseTransformPosition(Hit.ImpactPoint-FVector(0,0,1.)),FVector(Size));
-        Pose.AddToTranslation(-Pose.TransformVector(FVector(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z)));
-        if(!Pose.IsValid()){++GroundRejected;continue;}
-        Poses[CoverRoleIndex].Add(Pose);++Accepted;
+        // One root maximum per metre cell. Alternatives preserve the exact
+        // rigid trunk/lane/stone exclusions rather than accepting intersection.
+        enum class Reject:uint8 {Root,Rock,Ground};
+        Reject LastReject=Reject::Ground;
+        bool Placed=false;
+        for(unsigned Attempt=0;Attempt<E::SamplesPerCell;++Attempt)
+        {
+            ++Attempts;
+            const auto Offset=E::RootSample(Offer.Seed,Attempt);
+            const double X=Offer.U+Offset.X,Y=Offer.V+Offset.Y;
+            E::Site H{};double Z=0.;
+            if(!Habitat(X,Y,H,Z) || R::Unit(Offer.Seed^0xa1full)>=E::Chance(H))
+            {LastReject=Reject::Ground;++TryGround;continue;}
+            const uint64 Seed=R::Mix(Offer.Seed+uint64(Attempt)*0x9e3779b97f4a7c15ull);
+            const auto Role=E::Species(H,R::Unit(Seed^0xd351ull));
+            const auto Variant=E::Variant(Role,Seed,unsigned(Offers.Num()),H.Pocket);
+            const unsigned Slot=E::Batch(Role,Variant);
+            const auto KindOf=Role==E::Role::Grass?Kind::Grass:Role==E::Role::Fern?Kind::Fern:
+                              Role==E::Role::Bloom?Kind::Flower:Kind::Moss;
+            if(!Meshes[Slot])Meshes[Slot]=CoverVariant(KindOf,TileSeed^uint64(0x823+unsigned(Role)),Variant);
+            auto* Mesh=Meshes[Slot];
+            if(!Mesh || Mesh->IsCompiling() || !Mesh->HasValidRenderData(true))
+            {++Missing;break;}
+            const FBox Bounds=Mesh->GetBoundingBox();
+            if(!Bounds.IsValid || Bounds.GetSize().GetMin()<=1.)
+            {++Missing;break;}
+            const FVector Dim=Bounds.GetSize();
+            const double Size=E::Scale(Role,Dim.X,Dim.Y,Dim.Z,Seed^0x67eull,H.Pocket);
+            const double Radius=E::ClearanceM(Role,Dim.X,Dim.Y,Dim.Z,Size);
+            if(!(Size>0.) || Radius>BT::RadiusLimit || BT::Lane(X,Y,Radius) || !BT::RootFree(*Trees,*Terrain,X,Y,Radius))
+            {LastReject=Reject::Root;++TryRoots;continue;}
+            const FVector Local(100.*X,100.*Y,100.*Z);
+            bool Blocked=false;
+            // The same fitted stone and river-bank outlines used previously.
+            const double Reach=StoneRadius+100.*Radius;
+            const auto Lo=StoneCell(Local.X-Reach,Local.Y-Reach),Hi=StoneCell(Local.X+Reach,Local.Y+Reach);
+            for(int32 J=Lo.Y;!Blocked && J<=Hi.Y;++J)for(int32 I=Lo.X;!Blocked && I<=Hi.X;++I)
+                if(const auto* Shapes=StoneTiles.Find(FIntPoint(I,J)))
+                    for(const auto& Shape:*Shapes)
+                        if(Shape.EdgeGap(Local.X,Local.Y)<Radius*100.){Blocked=true;break;}
+            if(!Blocked)
+            {
+                // Leaves can interweave but distinct roots must not overlap.
+                // This does not alter the physical canonical Meadow or forage.
+                const double Gap=E::CanonicalHeelGapCm(Role);
+                for(int J=Offer.V-1;!Blocked && J<=Offer.V+1;++J)for(int I=Offer.U-1;!Blocked && I<=Offer.U+1;++I)
+                    if(const auto* Roots=CanonicalHeels.Find(FIntPoint(I,J)))
+                        for(const auto& Root:*Roots)
+                            if(FVector::DistSquared2D(Root,Local)<Gap*Gap){Blocked=true;break;}
+            }
+            if(Blocked){LastReject=Reject::Rock;++TryRock;continue;}
+            const FVector World=Frame.TransformPosition(Local);
+            FHitResult Hit;
+            if(!Surface->LineTraceComponent(Hit,World+FVector(0,0,450.),World-FVector(0,0,450.),FCollisionQueryParams::DefaultQueryParam) ||
+               !Hit.ImpactNormal.IsNormalized() || Hit.ImpactNormal.Z<.89)
+            {LastReject=Reject::Ground;++TryGround;continue;}
+            const double Ang=6.283185307179586*R::Unit(Seed^0x81ull);
+            const FVector Normal=Frame.InverseTransformVectorNoScale(Hit.ImpactNormal).GetSafeNormal();
+            const auto Rot=FRotationMatrix::MakeFromZX(Normal,FVector(FMath::Cos(Ang),FMath::Sin(Ang),0.)).ToQuat();
+            FTransform Pose(Rot,Frame.InverseTransformPosition(Hit.ImpactPoint-FVector(0,0,1.)),FVector(Size));
+            Pose.AddToTranslation(-Pose.TransformVector(FVector(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z)));
+            if(!Pose.IsValid()){LastReject=Reject::Ground;++TryGround;continue;}
+            Poses[Slot].Add(Pose);++Accepted;RetryAccepted+=Attempt>0?1:0;Placed=true;break;
+        }
+        if(Missing)break;
+        if(!Placed)
+        {
+            if(LastReject==Reject::Root)++RootOrLane;
+            else if(LastReject==Reject::Rock)++RockOrGrass;
+            else ++GroundRejected;
+        }
     }
     if(Missing)
     {
@@ -967,35 +1034,38 @@ void AIsland::AddLanternCoverTile(FIntPoint Key,const TArray<FTransform>& Canoni
         return;
     }
     TArray<TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent>> Parts;
-    for(int CoverRoleIndex=0;CoverRoleIndex<3;++CoverRoleIndex)
+    for(unsigned Slot=0;Slot<E::BatchLimit;++Slot)
     {
-        if(Poses[CoverRoleIndex].IsEmpty())continue;
+        if(Poses[Slot].IsEmpty())continue;
+        const bool Alive=E::Living(Roles[Slot]);
+        const unsigned Variant=Slot<4?Slot%2:0;
         auto* Batch=NewObject<UHierarchicalInstancedStaticMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
         Generated.Add(Batch);Parts.Add(Batch);
         Batch->SetupAttachment(Land);
         Batch->ComponentTags.Add(TEXT("LanternVisual"));
-        Batch->ComponentTags.Add(TEXT("GroundContactRooted"));
+        if(Alive)Batch->ComponentTags.Add(TEXT("GroundContactRooted"));
+        else Batch->ComponentTags.Add(TEXT("LanternMossDetail"));
         Batch->ComponentTags.Add(TEXT("LanternStreamCover"));
-        ConfigureStaticRendering(*Batch,Meshes[CoverRoleIndex]);Batch->SetStaticMesh(Meshes[CoverRoleIndex]);
-        const bool Valid=BindStaticSourceMaterials(*Batch) && LivingGroundWind(*Batch);
+        ConfigureStaticRendering(*Batch,Meshes[Slot]);Batch->SetStaticMesh(Meshes[Slot]);
+        const bool Valid=BindStaticSourceMaterials(*Batch) && LivingGroundWind(*Batch)==Alive;
         if(Valid)
         {
             Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);Batch->SetCanEverAffectNavigation(false);
             Batch->SetGenerateOverlapEvents(false);Batch->SetCastShadow(true);
-            Batch->SetEvaluateWorldPositionOffset(true);Batch->SetBoundsScale(1.55f);
-            const int32 End=FMath::Min(4800,int32(FMath::Clamp(MeadowRange,20.f,62.f)*100.));
+            Batch->SetEvaluateWorldPositionOffset(Alive);Batch->SetBoundsScale(Alive?1.55f:1.1f);
+            const int32 End=FMath::Min(Alive?4800:2600,int32(FMath::Clamp(MeadowRange,20.f,62.f)*100.));
             Batch->SetCullDistances(End*4/5,End);Batch->SetWorldPositionOffsetDisableDistance(End);
-            Batch->InstancingRandomSeed=int32(R::Mix(R::CoverKey(Key.X,Key.Y,uint32(Recipe.Seed))^CoverRoleIndex)&0x7ffffffeull)+1;
-            Batch->AddInstances(Poses[CoverRoleIndex],false,false,false);Batch->RegisterComponent();
+            Batch->InstancingRandomSeed=int32(R::Mix(TileSeed^Slot)&0x7ffffffeull)+1;
+            Batch->AddInstances(Poses[Slot],false,false,false);Batch->RegisterComponent();
         }
-        bool Registered=Valid && Batch->IsRegistered() && Batch->GetInstanceCount()==Poses[CoverRoleIndex].Num() &&
-            Batch->GetCollisionEnabled()==ECollisionEnabled::NoCollision && Batch->bEvaluateWorldPositionOffset &&
-            Batch->ComponentHasTag(TEXT("GroundContactRooted")) && StaticSourceMaterialsMatch(*Batch);
+        bool Registered=Valid && Batch->IsRegistered() && Batch->GetInstanceCount()==Poses[Slot].Num() &&
+            Batch->GetCollisionEnabled()==ECollisionEnabled::NoCollision && Batch->bEvaluateWorldPositionOffset==Alive &&
+            Batch->ComponentHasTag(TEXT("GroundContactRooted"))==Alive && StaticSourceMaterialsMatch(*Batch);
         uint32 Signature=0;
-        for(int32 I=0;Registered && I<Poses[CoverRoleIndex].Num();++I)
+        for(int32 I=0;Registered && I<Poses[Slot].Num();++I)
         {
             FTransform Actual;
-            Registered=Batch->GetInstanceTransform(I,Actual,false) && Actual.Equals(Poses[CoverRoleIndex][I],.005);
+            Registered=Batch->GetInstanceTransform(I,Actual,false) && Actual.Equals(Poses[Slot][I],.005);
             if(Registered)
             {
                 const FMatrix44f Matrix(Actual.ToMatrixWithScale());
@@ -1004,18 +1074,19 @@ void AIsland::AddLanternCoverTile(FIntPoint Key,const TArray<FTransform>& Canoni
         }
         if(!Registered)
         {
-            UE_LOG(LogTemp,Warning,TEXT("LANTERN_COVER_GAP tile=%d,%d role=%d"),Key.X,Key.Y,CoverRoleIndex);
+            UE_LOG(LogTemp,Warning,TEXT("LANTERN_COVER_GAP tile=%d,%d role=%u variant=%u"),Key.X,Key.Y,unsigned(Roles[Slot]),Variant);
             LanternCoverTiles.Add(Key,MoveTemp(Parts));RetireLanternCoverTile(Key);return;
         }
         if(FParse::Param(FCommandLine::Get(),TEXT("LanternTwinSmoke")))
-            UE_LOG(LogTemp,Display,TEXT("LANTERN_COVER_BATCH tile=%d,%d role=%d source=%s material=%s count=%d pose=%08x collision=%d rooted=%d"),
-                Key.X,Key.Y,CoverRoleIndex,*Meshes[CoverRoleIndex]->GetPathName(),*GetPathNameSafe(Batch->GetMaterial(0)),Poses[CoverRoleIndex].Num(),Signature,
+            UE_LOG(LogTemp,Display,TEXT("LANTERN_COVER_BATCH tile=%d,%d role=%u variant=%u source=%s material=%s count=%d pose=%08x collision=%d rooted=%d"),
+                Key.X,Key.Y,unsigned(Roles[Slot]),Variant,*Meshes[Slot]->GetPathName(),*GetPathNameSafe(Batch->GetMaterial(0)),Poses[Slot].Num(),Signature,
                 int32(Batch->GetCollisionEnabled()!=ECollisionEnabled::NoCollision),int32(Batch->bEvaluateWorldPositionOffset && LivingGroundWind(*Batch)));
     }
     if(!Parts.IsEmpty())LanternCoverTiles.Add(Key,MoveTemp(Parts));
     if(FParse::Param(FCommandLine::Get(),TEXT("LanternTwinSmoke")))
-        UE_LOG(LogTemp,Display,TEXT("LANTERN_COVER_TILE tile=%d,%d canonical=%d offers=%d added=%d budget=%u root_or_lane=%d rock_or_grass=%d ground_rejected=%d"),
-            Key.X,Key.Y,CanonicalPlants.Num(),Offers.Num(),Accepted,R::CoverTileBudget,RootOrLane,RockOrGrass,GroundRejected);
+        UE_LOG(LogTemp,Display,TEXT("LANTERN_COVER_TILE tile=%d,%d canonical=%d offers=%d added=%d budget=%u root_or_lane=%d rock_or_grass=%d ground_rejected=%d attempts=%d retry_added=%d root_attempts=%d rock_attempts=%d ground_attempts=%d"),
+            Key.X,Key.Y,CanonicalPlants.Num(),Offers.Num(),Accepted,R::CoverTileBudget,RootOrLane,RockOrGrass,GroundRejected,
+            Attempts,RetryAccepted,TryRoots,TryRock,TryGround);
 }
 
 void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)

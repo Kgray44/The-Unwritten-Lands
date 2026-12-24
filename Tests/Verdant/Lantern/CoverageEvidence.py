@@ -4,38 +4,50 @@ A successful capture does not establish a beautiful forest or final performance.
 from collections import defaultdict, Counter
 import re
 
-ROLES={0:("Grass","MI_LivingGrass"),1:("Fern","MI_LivingFern"),2:("Flower","MI_LivingFlower")}
-TILES=r"LANTERN_COVER_TILE tile=(-?\d+),(-?\d+) canonical=(\d+) offers=(\d+) added=(\d+) budget=(\d+) root_or_lane=(\d+) rock_or_grass=(\d+) ground_rejected=(\d+)"
-BATCH=r"LANTERN_COVER_BATCH tile=(-?\d+),(-?\d+) role=(\d+) source=(\S+) material=(\S+) count=(\d+) pose=([0-9a-f]+) collision=(\d+) rooted=(\d+)"
+ROLES={0:("Grass","MI_LivingGrass"),1:("Fern","MI_LivingFern"),2:("Flower","MI_LivingFlower"),3:("Moss","rock_moss_set_01")}
+TILES=r"LANTERN_COVER_TILE tile=(-?\d+),(-?\d+) canonical=(\d+) offers=(\d+) added=(\d+) budget=(\d+) root_or_lane=(\d+) rock_or_grass=(\d+) ground_rejected=(\d+)(?: attempts=(\d+) retry_added=(\d+) root_attempts=(\d+) rock_attempts=(\d+) ground_attempts=(\d+))?"
+BATCH=r"LANTERN_COVER_BATCH tile=(-?\d+),(-?\d+) role=(\d+)(?: variant=(\d+))? source=(\S+) material=(\S+) count=(\d+) pose=([0-9a-f]+) collision=(\d+) rooted=(\d+)"
 RETIRE=r"LANTERN_COVER_RETIRE tile=(-?\d+),(-?\d+) batches=(\d+) remaining=(\d+)"
 
-def inspect_coverage(text):
+def inspect_coverage(text,*,include_cells=False):
     if "LANTERN_COVER_GAP " in text:raise ValueError("Missing source or invalid registered overlay")
     active_batches=defaultdict(dict); prior={}; retired=0; restored=0; counts=Counter()
-    active_tiles=set()
+    active_tiles=set();resident_peak=0;instance_peak=0;batch_peak=0;
+    tile_visits=0; repeated_admissions=0; total_admissions=0
     for line in text.splitlines():
         b=re.search(BATCH,line)
         t=re.search(TILES,line)
         r=re.search(RETIRE,line)
         if b:
-            x,y,role,source,material,count,pose,collision,rooted=b.groups()
-            k=(int(x),int(y)); role=int(role); count=int(count)
-            if role not in ROLES or not 0<count<=72 or collision!="0" or rooted!="1":raise ValueError("Invalid role, physics, or rooted-wind receipt")
+            x,y,role,variant,source,material,count,pose,collision,rooted=b.groups()
+            k=(int(x),int(y)); role=int(role); count=int(count);slot=(role,int(variant or 0))
+            if role not in ROLES or not 0<count<=72 or collision!="0" or rooted!=("0" if role==3 else "1"):
+                raise ValueError("Invalid role, physics, or native motion receipt")
+            if slot[1] not in (0,1) or (role>=2 and slot[1]!=0) or (role==3 and variant is None):raise ValueError("Invalid variant")
             source_class,derivative=ROLES[role]
-            if f"/Game/Foundry/Scans/{source_class}/" not in source or f"/LivingGround/{derivative}.{derivative}" not in material:
+            expected=(f"/Game/Foundry/Scans/Moss/rock_moss_set_01_2k/Materials/{derivative}.{derivative}" if role==3 else f"/Game/Foundry/RuntimeFoliage/LivingGround/{derivative}.{derivative}")
+            if not source.startswith(f"/Game/Foundry/Scans/{source_class}/") or material!=expected:
                 raise ValueError("Wrong exact scan/derived material")
-            if k in active_tiles or role in active_batches[k]:raise ValueError("Duplicate resident cover role")
-            active_batches[k][role]=(source,material,count,pose)
+            if k in active_tiles or slot in active_batches[k] or any(v[0]==source for v in active_batches[k].values()):raise ValueError("Duplicate resident cover variant")
+            active_batches[k][slot]=(source,material,count,pose)
         elif t:
-            x,y,canonical,offers,added,budget,roots,rocks,ground=map(int,t.groups()); k=x,y
+            x,y,canonical,offers,added,budget,roots,rocks,ground=map(int,t.groups()[:9]); k=x,y
+            retry_stats=tuple(map(int,t.groups()[9:])) if t.group(10) is not None else None
             if k in active_tiles or not (budget==72 and 0<=added<=min(offers,budget) and offers<=144):
                 raise ValueError("Invalid tile count or duplicate admission")
             if added+roots+rocks+ground>offers or (added<budget and added+roots+rocks+ground!=offers):
                 raise ValueError("Incomplete placement accounting")
+            if retry_stats is not None:
+                attempts,retry_added,root_tries,rock_tries,ground_tries=retry_stats
+                processed=added+roots+rocks+ground
+                if not processed<=attempts<=3*processed or attempts!=added+root_tries+rock_tries+ground_tries or not 0<=retry_added<=added:
+                    raise ValueError("Invalid bounded retry accounting")
             byrole=active_batches.pop(k,{})
-            if sum(v[2] for v in byrole.values())!=added:raise ValueError("Missing registered native batch records")
-            identity=(canonical,offers,added,roots,rocks,ground,byrole)
+            if len(byrole)>6 or sum(v[2] for v in byrole.values())!=added:raise ValueError("Missing registered native batch records")
+            identity=(canonical,offers,added,roots,rocks,ground,retry_stats,byrole)
+            tile_visits+=1; total_admissions+=added
             if k in prior:
+                repeated_admissions+=added
                 if prior[k]!=identity:raise ValueError("Re-entry changed decorative identities")
                 restored+=1
             else:
@@ -43,17 +55,63 @@ def inspect_coverage(text):
                 counts["added"]+=added
                 if canonical==0 and added:counts["filled_bare_tiles"]+=1
                 if added:counts["inhabited_tiles"]+=1
-                for role,v in byrole.items():counts[ROLES[role][0]]+=v[2]
+                if retry_stats is not None:
+                    counts["attempts"]+=retry_stats[0];counts["retry_added"]+=retry_stats[1]
+                for slot,v in byrole.items():counts[ROLES[slot[0]][0]]+=v[2]
             if added:active_tiles.add(k)
+            resident_peak=max(resident_peak,len(active_tiles))
+            instance_peak=max(instance_peak,sum(prior[t][2] for t in active_tiles))
+            batch_peak=max(batch_peak,sum(len(prior[t][-1]) for t in active_tiles))
+            if resident_peak>225 or instance_peak>16200 or batch_peak>1350:raise ValueError("Resident cover budget exceeded")
         elif r:
             x,y,n,remaining=map(int,r.groups()); k=x,y
             if k not in active_tiles or remaining!=0 or n!=len(prior[k][-1]):
                 raise ValueError("Cover retirement missing/retained or wrong count")
             active_tiles.remove(k);retired+=1
     if active_batches or not prior:raise ValueError("Incomplete tile coverage witness")
-    return {"unique_tiles":len(prior),"retired":retired,"restored":restored,
+    result={"unique_tiles":len(prior),"tile_visits":tile_visits,"repeated_tile_visits":tile_visits-len(prior),
+            "repeated_instance_admissions":repeated_admissions,"total_instance_admissions":total_admissions,
+            "retired":retired,"restored":restored,
             "counts":dict(counts),"resident_tiles_at_log_end":len(active_tiles),
+            "resident_tile_peak":resident_peak,"resident_instance_peak":instance_peak,"resident_batch_peak":batch_peak,
             "native_captured":True,"visual_review_required":True,"release_eligible":False}
+    if include_cells:
+        cells={}
+        for (x,y),v in prior.items():
+            roles=Counter()
+            for slot,item in v[-1].items():roles[ROLES[slot[0]][0]]+=item[2]
+            cells[f"{x},{y}"]={"canonical":v[0],"added":v[2],"roles":dict(roles)}
+        result["cells"]=cells
+    return result
+
+
+def compare_routes(baseline,candidate):
+    """Same ordered native route, exact matched-cell canonical count at minimum.
+    Does not prove canonical pose/physics, visual quality or rendered wind.
+    Require those independent native gates plus actual performance receipts.
+    """
+    import statistics
+    def route(text):
+        rows=re.findall(r"LANTERN_ROUTE command=(\S+) ok=(\d+)",text)
+        if not rows or any(ok!="1" for _,ok in rows):raise ValueError("Missing or failed actual native route")
+        return [command for command,_ in rows]
+    if route(baseline)!=route(candidate):raise ValueError("Native route commands do not match")
+    a=inspect_coverage(baseline,include_cells=True);b=inspect_coverage(candidate,include_cells=True)
+    ac=a.pop("cells");bc=b.pop("cells");common=sorted(set(ac)&set(bc))
+    if not common or any(ac[k]["canonical"]!=bc[k]["canonical"] for k in common):
+        raise ValueError("Missing matching cells or canonical plant counts differ")
+    delta=[bc[k]["added"]-ac[k]["added"] for k in common]
+    def totals(cells):
+        role=Counter()
+        for k in common:role.update(cells[k]["roles"])
+        return {"instances":sum(cells[k]["added"] for k in common),"roles":dict(role),
+                "bare_cells":sum(cells[k]["added"]==0 for k in common)}
+    return {"status":"MATCHED_DENSITY_PENDING_VISUAL_REVIEW" if set(ac)==set(bc) else "PARTIAL_MATCH_PENDING_REVIEW",
+            "baseline":a,"candidate":b,"matched_unique_cells":len(common),"baseline_only":len(set(ac)-set(bc)),
+            "candidate_only":len(set(bc)-set(ac)),"matched_baseline":totals(ac),"matched_candidate":totals(bc),
+            "changed_cells":{"more":sum(v>0 for v in delta),"less":sum(v<0 for v in delta),"same":sum(v==0 for v in delta),
+                             "median_delta":statistics.median(delta)},"visual_review_required":True,"release_eligible":False}
+
 
 MATURE_FORMS=frozenset((101,102,103,202,203,302))
 YOUNG_OR_NON_TREE_FORMS=frozenset((0,201,301))
