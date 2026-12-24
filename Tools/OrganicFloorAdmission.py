@@ -37,3 +37,20 @@ def validate(ground,rows,expected):
         found[n]="/Game/"+str(PurePosixPath(f).relative_to("Content").with_suffix(""))
     assert p.get("fresh_texture_bindings")==found
     return True
+
+FINISH_SHA="8e15006bcad1b24509a47869c8697a0900775ae466c180c4a79378351312f005"
+FINISH_POLICY="habitat_organic_duff_finish_v5"
+FINISH_BINDINGS={**BINDINGS,"LanternOrganicFinish":SCALAR_CLASS}
+def validate_finish(ground,rows,expected):
+    assert ground.get("runtime_code_sha256")==FINISH_SHA and ground.get("prior_runtime_code_sha256")==SHA
+    assert ground.get("ecology_policy")==FINISH_POLICY
+    prior={**ground,"runtime_code_sha256":SHA,"prior_runtime_code_sha256":PRIOR,"ecology_policy":POLICY}
+    assert validate(prior,rows,expected)
+    p=ground.get("organic_finish")
+    assert isinstance(p,dict) and hexsha(p.get("prior_receipt_sha256")) and p.get("prior_v4_shader_sha256")==SHA
+    assert p.get("late_coverage_cap")==.88 and p.get("default")==1. and p.get("native_compile_errors")==[]
+    assert p.get("fresh_verified") is True and p.get("fresh_shader_sha256")==FINISH_SHA
+    assert p.get("fresh_original_wires_preserved") is True and p.get("fresh_semantics_preserved") is True and p.get("fresh_default")==1.
+    assert p.get("fresh_texture_bindings")==ground["organic_study"]["fresh_texture_bindings"]
+    assert type(p.get("fresh_dependency_count")) is int and p["fresh_dependency_count"]>=9
+    return True

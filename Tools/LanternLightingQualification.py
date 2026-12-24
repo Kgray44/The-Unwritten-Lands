@@ -121,6 +121,8 @@ def attest_scene(text,job,engine,commands,twin,hardware,shade):
     organic_names={n for n,p in re.findall(r"LANTERN_ORGANIC_TEXTURE name=(\S+) actual=(\S+)",text) if p==f"/Game/Foundry/OrganicStudy/T_{n}.T_{n}"}
     expected_names={"Lh"+t+k for t in ("Moss","Leaf","Needle") for k in ("Base","Normal","ORH")}
     if (organic in text)!=expected_organic or organic_names!=(expected_names if expected_organic else set()):return None
+    finish="LANTERN_GROUND_ORGANIC_FINISH policy=habitat_organic_duff_finish_v5 control=1 late_coverage_cap=.88"
+    if (finish in text)!=(twin and job.get("lantern_private",{}).get("ground_organic_finish") is True):return None
     opaque_grass=set(re.findall(r"LANTERN_GRASS_OPAQUE_SLOT mesh=(\S+) slot=\d+ original=\S+ runtime=/Game/Foundry/RuntimeFoliage/MI_LanternGrassOpaque\.MI_LanternGrassOpaque source_alpha=1 actual_blend=0 two_sided=1",text))
     if job.get("lantern_private",{}).get("grass_opaque_derived") and twin:
         if len(opaque_grass)!=17 or not meadow_materials_attested(text):return None

@@ -59,7 +59,7 @@ def aspen_draws(log):
     assert aspen==set("ABCD") and actual_fallback==fallback,(aspen,actual_fallback,fallback)
     return draws,fallback
 
-def inspect(control,twin,*,aspen_trial=False,ground_ecology=False,grass_opaque=False,ground_organic=False):
+def inspect(control,twin,*,aspen_trial=False,ground_ecology=False,grass_opaque=False,ground_organic=False,ground_finish=False):
     c,full=control.read_text(errors='replace'),twin.read_text(errors='replace')
     marker='LANTERN_ROUTE command=LanternLeave ok=1'
     assert marker in full
@@ -146,6 +146,9 @@ def inspect(control,twin,*,aspen_trial=False,ground_ecology=False,grass_opaque=F
         actual={n for n,p in re.findall(r"LANTERN_ORGANIC_TEXTURE name=(\S+) actual=(\S+)",log) if p==f"/Game/Foundry/OrganicStudy/T_{n}.T_{n}"}
         assert actual==(expected if ground_organic and log!=c else set())
     evidence["ground_organic_v4"]=ground_organic
+    finish="LANTERN_GROUND_ORGANIC_FINISH policy=habitat_organic_duff_finish_v5 control=1 late_coverage_cap=.88"
+    assert (finish in t)==ground_finish and (finish in reentry)==ground_finish and finish not in c
+    evidence["ground_organic_v5"]=ground_finish
     pbr=r"LANTERN_PBR floor_albedo_srgb=1 floor_normal_srgb=0 floor_orh_srgb=0 cliff_albedo_srgb=1 cliff_normal_srgb=0 cliff_orh_srgb=0 normal_compression=\d+ cliff_normal_compression=\d+ orh_compression=\d+ cliff_orh_compression=\d+ encoding=1 channels=1"
     assert re.search(pbr,t) and re.search(pbr,reentry) and "LANTERN_PBR" not in c
     evidence["source_color_data_contract"]="PASS native texture SRGB/data/compression checks; actual display pixels independently reviewed"

@@ -472,6 +472,12 @@ bool ConfigureFloor(UMaterialInstanceDynamic* Ground)
             UE_LOG(LogTemp,Display,TEXT("LANTERN_ORGANIC_TEXTURE name=%s actual=%s"),Name,*Expected);
         }
         UE_LOG(LogTemp,Display,TEXT("LANTERN_GROUND_ORGANIC policy=habitat_organic_scan_composite_v4 control=1 textures=9 min_scan_share=.42"));
+        float Finish=0.f;
+        if (Ground->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("LanternOrganicFinish")),Finish))
+        {
+            if (!FMath::IsNearlyEqual(Finish,1.f)) return false;
+            UE_LOG(LogTemp,Display,TEXT("LANTERN_GROUND_ORGANIC_FINISH policy=habitat_organic_duff_finish_v5 control=1 late_coverage_cap=.88"));
+        }
     }
     UTexture *B=Asset<UTexture>(Paths::Base),*N=Asset<UTexture>(Paths::Normal),*P=Asset<UTexture>(Paths::Pack),*Old=nullptr;
     if (!B || !N || !P || !Ground->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("VaBaseMap")),Old) ||
