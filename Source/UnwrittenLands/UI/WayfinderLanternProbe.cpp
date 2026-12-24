@@ -7,6 +7,10 @@
 #include "../Verdant/Zephyr/GroundContactWitness.h"
 #include "Components/InstancedSkinnedMeshComponent.h"
 #include "PrimitiveSceneProxy.h"
+#if WITH_EDITOR
+#include "MeshCardBuild.h"
+#include "RenderingThread.h"
+#endif
 #include "Animation/TransformProviderData.h"
 #include "Engine/SkeletalMesh.h"
 #include "DynamicWindSkeletalData.h"
@@ -41,12 +45,13 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
     if (Command==TEXT("LanternOpen")) { if (!Menu) OpenFieldMenu(); return Menu.IsValid(); }
     const bool Motion=Command.StartsWith(TEXT("LanternMotion"));
     const bool WindProbe=Command.StartsWith(TEXT("LanternWind"));
+    const bool SkyProbe=Command.StartsWith(TEXT("LanternSkyCapture"));
     const bool GroundWeather=Command==TEXT("LanternGroundDry") || Command==TEXT("LanternGroundWet");
     const bool GroundStart=Command==TEXT("LanternGroundStartLeaf") || Command==TEXT("LanternGroundStartTwig") ||
         Command==TEXT("LanternGroundStartLeafNear") || Command==TEXT("LanternGroundStartTwigNear") || Command==TEXT("LanternGroundStartTwigFar");
     const bool GroundAim=GroundStart || Command==TEXT("LanternGroundAimLeaf") || Command==TEXT("LanternGroundAimTwig");
     const bool GroundInventory=Command==TEXT("LanternGroundInventory");
-    if (!Command.StartsWith(TEXT("LanternSite")) && !Motion && !WindProbe && !GroundWeather && !GroundAim && !GroundInventory)
+    if (!Command.StartsWith(TEXT("LanternSite")) && !Motion && !WindProbe && !GroundWeather && !GroundAim && !GroundInventory && !SkyProbe)
     {
         const TCHAR* Label=Command==TEXT("LanternValleys") ? TEXT("Explore Verdant Valleys") :
             Command==TEXT("LanternTwin") ? TEXT("Wildwood \u2014 Lantern Hollow") : Command==TEXT("LanternControl") ? TEXT("Wildwood") :
@@ -61,6 +66,46 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
     if (!Island || !Walker || Menu || !Island->Ready || !Verdant::Lantern::Rules::Control(Island->Recipe.Seed,Island->Digest,Island->Recipe.ForestVersion,Island->Recipe.BankEdition)) return false;
     const auto* Grid=Island->ReadyValley(); const auto* Stand=Island->ReadyCanopy();
     if (!Grid || !Stand || !Verdant::Lantern::Rules::Control(Island->Recipe.Seed,Island->Digest,Island->Recipe.ForestVersion,Island->Recipe.BankEdition,Grid->Producer)) return false;
+#if WITH_EDITOR
+    if(SkyProbe)
+    {
+        if(!Island->LanternComparison || !FParse::Param(Cmd,TEXT("LanternCacheVisualiser")) ||
+            !FParse::Param(Cmd,TEXT("LanternLightingReadback")) || !FParse::Param(Cmd,TEXT("LanternSkySnapshotTrial")))return false;
+        TArray<USkyLightComponent*> Skies;
+        for(TActorIterator<ASkyLight> It(Island->GetWorld());It;++It)
+            if(auto* Sky=It->FindComponentByClass<USkyLightComponent>();Sky && Sky->IsRegistered() && Sky->IsVisible())Skies.Add(Sky);
+        if(Skies.Num()!=1)return false;
+        auto* Sky=Skies[0];
+        if(Command==TEXT("LanternSkyCaptureStart"))
+        {
+            if(!Sky->IsRealTimeCaptureEnabled())return false;
+            Sky->SetRealTimeCapture(false);Sky->RecaptureSky();
+            UE_LOG(LogTemp,Display,TEXT("LANTERN_SKY_SNAPSHOT start realtime=%d source=%d"),int32(Sky->IsRealTimeCaptureEnabled()),int32(Sky->SourceType));
+            return !Sky->IsRealTimeCaptureEnabled();
+        }
+        if(Command==TEXT("LanternSkyCaptureRead"))
+        {
+            if(Sky->IsRealTimeCaptureEnabled() || !Sky->GetProcessedSkyTexture())return false;
+            // Native non-realtime capture coefficients belong to the render
+            // thread. Read the engine's actual completed CPU-synchronized SH
+            // there, never confuse this with real-time GPU irradiance data.
+            ENQUEUE_RENDER_COMMAND(LanternReadSkySnapshot)([Sky](FRHICommandListImmediate&)
+            {
+                const auto SH=Sky->GetIrradianceEnvironmentMap();
+                UE_LOG(LogTemp,Display,TEXT("LANTERN_SKY_SNAPSHOT sampled_dc=%.8g,%.8g,%.8g processed=1"),SH.R.V[0],SH.G.V[0],SH.B.V[0]);
+            });
+            FlushRenderingCommands();
+            return true;
+        }
+        if(Command==TEXT("LanternSkyCaptureRestore"))
+        {
+            Sky->SetRealTimeCapture(true);
+            UE_LOG(LogTemp,Display,TEXT("LANTERN_SKY_SNAPSHOT restored=%d"),int32(Sky->IsRealTimeCaptureEnabled()));
+            return Sky->IsRealTimeCaptureEnabled();
+        }
+        return false;
+    }
+#endif
     if (GroundWeather)
     {
         if (!Verdant::Zephyr::Witness::Enabled(GetWorld())) return false;
@@ -782,7 +827,8 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
             if(Proxy->IsVisibleInRayTracing())VisualRT+=Count;
         }
         TInlineComponentArray<UHierarchicalInstancedStaticMeshComponent*> Batches(Island);
-        int32 Exact=0,ExactDF=0,ExactLumen=0,ExactHidden=0,ExactNoDepth=0,ExactNoRT=0,ExactCard=0,ExactHiddenIndirect=0,ExactNoHiddenShadow=0,ExactNoCollision=0;
+        int32 Exact=0,ExactDF=0,ExactLumen=0,ExactHidden=0,ExactNoDepth=0,ExactNoRT=0,ExactCard=0,ExactHiddenIndirect=0,ExactNoHiddenShadow=0,ExactNoCollision=0,ExactDepthCapability=0,ExactExplicitDepthOff=0,ExactNoCustomDepth=0,ExactActualCards=0;
+        int64 CardInstances=0;
         for(const auto* Group:Batches)
         {
             if(!Group || !Group->ComponentHasTag(TEXT("LanternSWIndirectCarrier")))continue;
@@ -792,7 +838,19 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
             if(Proxy->SupportsDistanceFieldRepresentation() && Proxy->HasDistanceFieldRepresentation())ExactDF+=Count;
             if(Proxy->IsVisibleInLumenScene())ExactLumen+=Count;
             if(!Proxy->IsDrawnInGame())ExactHidden+=Count;
-            if(!Proxy->ShouldRenderInDepthPass())ExactNoDepth+=Count;
+            // UE5.9 ShouldRenderInDepthPass is main-pass capability OR
+            // explicit depth-only pass. Lumen card capture needs main-pass
+            // capability; actual game draw relevance still rejects hidden.
+            if(!Proxy->IsDrawnInGame() && Group->bHiddenInGame && !Group->bRenderInDepthPass &&
+                !Proxy->ShouldRenderCustomDepth())ExactNoDepth+=Count;
+            if(Proxy->ShouldRenderInDepthPass())ExactDepthCapability+=Count;
+            if(!Group->bRenderInDepthPass)ExactExplicitDepthOff+=Count;
+            if(!Proxy->ShouldRenderCustomDepth())ExactNoCustomDepth+=Count;
+            if(const auto* Cards=Proxy->GetMeshCardRepresentation();Cards && Cards->MeshCardsBuildData.CardBuildData.Num()>0)
+            {
+                ExactActualCards+=Count;
+                CardInstances+=int64(Count)*Cards->MeshCardsBuildData.CardBuildData.Num();
+            }
             if(!Proxy->IsVisibleInRayTracing())ExactNoRT+=Count;
             if(Proxy->ShouldRenderInMainPass())ExactCard+=Count;
             if(Proxy->AffectsDynamicIndirectLighting() && Proxy->AffectsIndirectLightingWhileHidden())ExactHiddenIndirect+=Count;
@@ -802,6 +860,8 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
         UE_LOG(LogTemp,Display,TEXT("LANTERN_CACHE_SITE name=%s master=%d hw=%d visible=%d visible_df=%d visible_lumen=%d visible_direct=%d visible_rt=%d exact=%d exact_df=%d exact_lumen=%d exact_hidden=%d exact_no_depth=%d exact_no_rt=%d exact_card=%d exact_indirect_hidden=%d exact_no_hidden_shadow=%d exact_no_collision=%d missing=%d"),
             *Name,Read(TEXT("r.RayTracing.Enable")),Read(TEXT("r.Lumen.HardwareRayTracing")),Visual,VisualDF,VisualLumen,VisualDirect,VisualRT,
             Exact,ExactDF,ExactLumen,ExactHidden,ExactNoDepth,ExactNoRT,ExactCard,ExactHiddenIndirect,ExactNoHiddenShadow,ExactNoCollision,Missing);
+        UE_LOG(LogTemp,Display,TEXT("LANTERN_CACHE_EXPLICIT name=%s depth_capability=%d explicit_depth_off=%d no_custom_depth=%d actual_cards=%d card_instances=%lld"),
+            *Name,ExactDepthCapability,ExactExplicitDepthOff,ExactNoCustomDepth,ExactActualCards,CardInstances);
         // Actual game-world lighting continuously driven by climate. Observe
         // without imposing a new exposure, palette, key, cloud or fog setting.
         for(TActorIterator<ADirectionalLight> It(Island->GetWorld());It;++It)
@@ -810,8 +870,8 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
                     *Name,Light->Intensity,Light->Temperature,Light->GetComponentRotation().Pitch,Light->GetComponentRotation().Yaw,int32(Light->CastDynamicShadows),Light->VolumetricScatteringIntensity);
         for(TActorIterator<ASkyLight> It(Island->GetWorld());It;++It)
             if(auto* Sky=It->FindComponentByClass<USkyLightComponent>())
-                UE_LOG(LogTemp,Display,TEXT("LANTERN_CACHE_SKY name=%s intensity=%.6f indirect=%.5f realtime=%d shadow=%d"),
-                    *Name,Sky->Intensity,Sky->IndirectLightingIntensity,int32(Sky->bRealTimeCapture),int32(Sky->CastShadows));
+                UE_LOG(LogTemp,Display,TEXT("LANTERN_CACHE_SKY name=%s intensity=%.6f indirect=%.5f realtime=%d shadow=%d effective_realtime=%d processed_texture=%d"),
+                    *Name,Sky->Intensity,Sky->IndirectLightingIntensity,int32(Sky->bRealTimeCapture),int32(Sky->CastShadows),int32(Sky->IsRealTimeCaptureEnabled()),int32(Sky->GetProcessedSkyTexture()!=nullptr));
     }
 #endif
     UE_LOG(LogTemp,Display,TEXT("LANTERN_SITE name=%s twin=%d xyz=%.3f,%.3f,%.3f camera=%.3f,%.3f FOV=%.3f"),*Name,int(Island->LanternComparison),Best.X,Best.Y,Best.Z,Pitch,Yaw,PC->PlayerCameraManager ? PC->PlayerCameraManager->GetFOVAngle() : 0.f);

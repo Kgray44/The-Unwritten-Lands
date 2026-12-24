@@ -1027,7 +1027,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
                 // Lumen's material card pass requires main-pass *capability*;
                 // actually hidden in game, no depth/raster draw. Do not turn
                 // the capability off, which prevents legitimate GI capture.
-                Carrier->SetRenderInMainPass(true);Carrier->SetRenderInDepthPass(false);
+                Carrier->SetRenderInMainPass(true);Carrier->SetRenderInDepthPass(false);Carrier->SetRenderCustomDepth(false);
                 Carrier->SetHiddenInGame(true);Carrier->bCastHiddenShadow=false;
                 Carrier->SetVisibleInRayTracing(false);Carrier->SetAffectDynamicIndirectLighting(true);
                 Carrier->SetAffectIndirectLightingWhileHidden(true);Carrier->SetAffectDistanceFieldLighting(true);

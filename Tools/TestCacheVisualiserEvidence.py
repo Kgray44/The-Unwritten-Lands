@@ -25,4 +25,35 @@ class NativeState(unittest.TestCase):
             with self.assertRaises(ValueError):C.actual_rows(bad,0,True)
         for a,b in (("hit=0","hit=1"),("viz_hit=0","viz_hit=1"),("override=0","override=3"),("visualizer=12","visualizer=9")):
             with self.assertRaises(ValueError):C.actual_rows(fixture(1,False).replace(a,b,1),1,False)
+    def test_transport_explicit_visibility_and_sky(self):
+        raw=fixture(0,True)
+        for site in C.SITES:
+            # Main pass capability implies depth capability; explicit depth
+            # disabled and hidden actual draw is the required combination.
+            a=f"LANTERN_SITE name={site}"
+            i=raw.index(a)
+            raw=raw[:i]+f"LANTERN_CACHE_EXPLICIT name={site} depth_capability=8922 explicit_depth_off=8922 no_custom_depth=8922 actual_cards=8922 card_instances=107064\n"+raw[i:]
+            i=raw.index(a); raw=raw[:i]+f"LANTERN_CACHE_SKY name={site} intensity=1.0 indirect=1.0 realtime=0 shadow=1 effective_realtime=0 processed_texture=1\n"+raw[i:]
+            i=raw.index("\n",raw.index(a))
+            raw=raw[:i]+ "\nLANTERN_CACHE_EXPOSURE frame=100 visualizer=0 fog=0 quality=0 pre=43.75 last_exposure=1 adaptive_shadow=1\nLANTERN_CACHE_EXPOSURE frame=124 visualizer=0 fog=0 quality=0 pre=43.75 last_exposure=1 adaptive_shadow=1"+raw[i:]
+        raw+="\nLANTERN_SKY_SNAPSHOT start realtime=0 source=0\nLANTERN_SKY_SNAPSHOT sampled_dc=1.1,0.9,0.8 processed=1\nLANTERN_SKY_SNAPSHOT restored=1"
+        r=C.actual_rows(raw,0,True,transport=True,snapshot=True)
+        self.assertTrue(r["sky_snapshot"]["nonzero"])
+        self.assertEqual(r["actual_explicit_visibility_and_cards"]["Dense"]["depth_capability"],8922)
+        self.assertTrue(r["exposure"]["Dense"]["stable"])
+        for wrong in ("explicit_depth_off=0","no_custom_depth=0","effective_realtime=1","quality=2"):
+            key=wrong.split("=")[0]
+            import re
+            with self.assertRaises(ValueError): C.actual_rows(re.sub(r"\b"+key+r"=\d+",wrong,raw,count=1),0,True,transport=True,snapshot=True)
+        # Missing card representation is reported, not quietly treated as
+        # full coverage; retain actual SDF+visibility enrollment evidence.
+        import re
+        r=C.actual_rows(re.sub(r"actual_cards=\d+","actual_cards=0",raw),0,True,transport=True,snapshot=True)
+        self.assertEqual(r["actual_explicit_visibility_and_cards"]["Dense"]["actual_cards"],0)
+    def test_snapshot_route_has_distinct_restore(self):
+        route,end=C.route(True);f=[int(r.split(":")[0]) for r in route.split(",")]
+        self.assertEqual(f,sorted(set(f)));self.assertEqual(end,f[-1])
+        self.assertEqual(route.count("LanternSkyCaptureStart"),1)
+        self.assertEqual(route.count("LanternSkyCaptureRead"),1)
+        self.assertEqual(route.count("LanternSkyCaptureRestore"),1)
 if __name__=="__main__":unittest.main()

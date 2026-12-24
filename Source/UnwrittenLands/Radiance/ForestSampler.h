@@ -136,6 +136,9 @@ public:
                 Frame,Read(TEXT("r.Lumen.Visualize")),Read(TEXT("r.Lumen.HardwareRayTracing")),Read(TEXT("r.Lumen.HardwareRayTracing.LightingMode")),
                 Read(TEXT("r.Lumen.Visualize.HardwareRayTracing.HitLighting")),int(V.FinalPostProcessSettings.LumenRayLightingMode),
                 int(V.FinalPostProcessSettings.DynamicGlobalIlluminationMethod),Read(TEXT("r.Fog")),Read(TEXT("r.VolumetricFog")));
+            if(FParse::Param(FCommandLine::Get(),TEXT("LanternTransportLockedExposure")) && V.State)
+                UE_LOG(LogTemp,Display,TEXT("LANTERN_CACHE_EXPOSURE frame=%llu visualizer=%d fog=%d quality=%d pre=%.8g last_exposure=%.8g adaptive_shadow=%d"),
+                    Frame,Read(TEXT("r.Lumen.Visualize")),Read(TEXT("r.Fog")),Read(TEXT("r.EyeAdaptationQuality")),V.State->GetPreExposure(),V.GetLastEyeAdaptationExposure(),Read(TEXT("r.LumenScene.DirectLighting.HardwareRayTracing.AdaptiveShadowTracing")));
         }
 #endif
         const auto Rect=UE::FXRenderingUtils::GetRawViewRectUnsafe(V);

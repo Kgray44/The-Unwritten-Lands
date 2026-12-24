@@ -12,6 +12,9 @@ public class UnwrittenLands : ModuleRules
         if (Target.bBuildEditor)
         {
             PrivateDependencyModuleNames.AddRange(new[] { "AudioMixer", "CanopyReview" });
+            // Native card diagnostics read public Engine build-data structs;
+            // their editor-only declaration includes MeshUtilities headers.
+            PrivateIncludePathModuleNames.Add("MeshUtilities");
             PrivateDefinitions.Add("VERDANT_RELICS_RIB_3303=1");
         }
         PrivateDependencyModuleNames.AddRange(new[] { "Slate", "SlateCore", "PhysicsCore", "DynamicWind" });
