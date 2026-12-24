@@ -13,6 +13,9 @@ namespace WildwoodStudio
 namespace
 {
 constexpr TCHAR Reference[]=TEXT("/Game/Foundry/Scans/Floor/wjvpaff_tier_1/Materials/MI_wjvpaff.MI_wjvpaff");
+constexpr TCHAR EcologyV3[]=TEXT("/Game/Foundry/StudioTerrain/EcologyV3/MI_WildwoodStudioGroundEcologyV3.MI_WildwoodStudioGroundEcologyV3");
+constexpr TCHAR EcologyV3WeightsA[]=TEXT("/Game/Foundry/StudioTerrain/EcologyV3/MI_WildwoodStudioGroundEcologyV3WeightsA.MI_WildwoodStudioGroundEcologyV3WeightsA");
+constexpr TCHAR EcologyV3WeightsB[]=TEXT("/Game/Foundry/StudioTerrain/EcologyV3/MI_WildwoodStudioGroundEcologyV3WeightsB.MI_WildwoodStudioGroundEcologyV3WeightsB");
 constexpr TCHAR Ecology[]=TEXT("/Game/Foundry/StudioTerrain/EcologyV2/MI_WildwoodStudioGroundEcologyV2.MI_WildwoodStudioGroundEcologyV2");
 constexpr TCHAR Trial[]=TEXT("/Game/Foundry/StudioTerrain/MI_WildwoodStudioGround.MI_WildwoodStudioGround");
 constexpr TCHAR SoilBase[]=TEXT("/Game/Foundry/Scans/Floor/wjvpaff_tier_1/Textures/T_wjvpaff_4K_B.T_wjvpaff_4K_B");
@@ -51,7 +54,7 @@ bool ReferenceMatches(UMaterialInterface* Material)
         ScalarIs(Material,TEXT("RoughnessFactor"),1.f);
 }
 
-bool TrialMatches(UMaterialInterface* Material,bool bEcology=false)
+bool TrialMatches(UMaterialInterface* Material,bool bEcology=false,bool bV3=false,int32 Debug=0)
 {
     if (!Material || Material->GetBlendMode()!=BLEND_Opaque ||
         !ScalarIs(Material,TEXT("StudioBlendStrength"),1.f) ||
@@ -63,7 +66,9 @@ bool TrialMatches(UMaterialInterface* Material,bool bEcology=false)
         !TextureMatches(Material,TEXT("RockBase"),RockBase,true,false,false) ||
         !TextureMatches(Material,TEXT("RockNormal"),RockNormal,false,true,false) ||
         !TextureMatches(Material,TEXT("RockORH"),RockORH,false,false,true)) return false;
-    if(bEcology&&(!ScalarIs(Material,TEXT("StudioGreenMossMax"),.60f)||!ScalarIs(Material,TEXT("StudioMixedLitterMax"),.18f)||
+    if(bV3&&(!ScalarIs(Material,TEXT("StudioGreenMossMax"),.94f)||!ScalarIs(Material,TEXT("StudioRockPatchMax"),.30f)||!ScalarIs(Material,TEXT("StudioWeightDebug"),float(Debug))))return false;
+    if(bEcology&&!bV3&&(!ScalarIs(Material,TEXT("StudioGreenMossMax"),.60f)||!ScalarIs(Material,TEXT("StudioMixedLitterMax"),.18f)))return false;
+    if(bEcology&&(
         !TextureMatches(Material,TEXT("GreenMossBase"),TEXT("/Game/Foundry/StudioTerrain/EcologyV2/T_Moss001Base.T_Moss001Base"),true,false,false)||
         !TextureMatches(Material,TEXT("GreenMossNormal"),TEXT("/Game/Foundry/StudioTerrain/EcologyV2/T_Moss001Normal.T_Moss001Normal"),false,true,false)||
         !TextureMatches(Material,TEXT("GreenMossORH"),TEXT("/Game/Foundry/StudioTerrain/EcologyV2/T_Moss001ORH.T_Moss001ORH"),false,false,true)))return false;
@@ -87,21 +92,26 @@ UMaterialInterface* GroundMaterial()
 {
     const auto* Args=FCommandLine::Get();
     const bool bTrial=FParse::Param(Args,TEXT("WildwoodStudioGroundTrial"));
-    const bool bEcology=FParse::Param(Args,TEXT("StudioGroundEcologyV2"));
+    const bool bV2=FParse::Param(Args,TEXT("StudioGroundEcologyV2"));
+    const bool bV3=FParse::Param(Args,TEXT("StudioGroundEcologyV3"));
+    const bool bEcology=bV2||bV3;
+    const bool bWeightA=FParse::Param(Args,TEXT("StudioGroundWeightsA")), bWeightB=FParse::Param(Args,TEXT("StudioGroundWeightsB"));
+    if((bV2&&bV3)||(bWeightA&&bWeightB)||((bWeightA||bWeightB)&&(!bV3||!FParse::Param(Args,TEXT("WildwoodStudioCoverage")))))return nullptr;
+    const int32 Debug=bWeightA?1:bWeightB?2:0;
     FString Dir;
     const bool HasDir=FParse::Value(Args,TEXT("UserDir="),Dir);
     FPaths::NormalizeDirectoryName(Dir);
     if(bEcology&&(!bTrial||!FApp::IsUnattended()||!FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Param(Args,TEXT("WildwoodStudioProject"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||!FParse::Param(Args,TEXT("WaymarkTest"))||
         !(FParse::Param(Args,TEXT("WildwoodStudioReview"))||FParse::Param(Args,TEXT("WildwoodStudioCoverage")))||
         !HasDir||!FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-"))||!FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))))return nullptr;
-    UMaterialInterface* Material=LoadObject<UMaterialInterface>(nullptr,bEcology?Ecology:bTrial?Trial:Reference);
-    const bool bValid=bTrial?TrialMatches(Material,bEcology):ReferenceMatches(Material);
+    UMaterialInterface* Material=LoadObject<UMaterialInterface>(nullptr,bV3?(Debug==1?EcologyV3WeightsA:Debug==2?EcologyV3WeightsB:EcologyV3):bEcology?Ecology:bTrial?Trial:Reference);
+    const bool bValid=bTrial?TrialMatches(Material,bEcology,bV3,Debug):ReferenceMatches(Material);
     UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND mode=%s admitted=%d actual=%s uv_tile_cm=200 channels=moisture_canopy_rock_exposure geometry=unchanged"),
-        bEcology?TEXT("private_ecology_v2_trial"):bTrial?TEXT("private_height_blend_trial"):TEXT("exact_reference"),int(bValid),*GetNameSafe(Material));
+        bV3?(Debug==1?TEXT("private_ecology_v3_weight_A"):Debug==2?TEXT("private_ecology_v3_weight_B"):TEXT("private_ecology_v3_trial")):bEcology?TEXT("private_ecology_v2_trial"):bTrial?TEXT("private_height_blend_trial"):TEXT("exact_reference"),int(bValid),*GetNameSafe(Material));
     return bValid?Material:nullptr; // Explicit trial never silently falls back.
 }
 bool GroundTextureReadback(UMaterialInterface* Current,const FString& Stage,bool Log)
 {
-    return ObserveGroundTextures(Current,FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioGroundTrial")),*Stage,Log,FParse::Param(FCommandLine::Get(),TEXT("StudioGroundEcologyV2"))).Ready();
+    return ObserveGroundTextures(Current,FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioGroundTrial")),*Stage,Log,(FParse::Param(FCommandLine::Get(),TEXT("StudioGroundEcologyV2"))||FParse::Param(FCommandLine::Get(),TEXT("StudioGroundEcologyV3")))).Ready();
 }
 }
