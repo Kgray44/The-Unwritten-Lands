@@ -4,7 +4,7 @@
 
 Start playing with the defaults. Later, open the chart and choose to take a sextant sight by hand. Leave sail trim assisted. Turn on a large, high-contrast heading without changing either activity. Invite a friend who uses different units. Both should reach the same harbor.
 
-Compass gives every setting one definition and every player one place to find it. [World Rules](../World-Rules/README.md) is the part that governs shared consequences. The original World Rules guides keep their addresses. This design expands that project. The playable Settings, Keybinds and Help entry retains its own evidence. No phase below claims a working build.
+Compass gives every setting one definition and every player one place to find it. [World Rules](../World-Rules/README.md) is the part that governs shared consequences. The original World Rules guides keep their addresses. This design expands that project. The playable Settings, Keybinds and Help entry retains its own evidence. No phase below claims a working build. The first [source candidate](../returns/Compass/Implementation-20261224.md) is under active development in [draft PR #135](https://github.com/Kgray44/The-Unwritten-Lands/pull/135). Portable tests and source owner integration are not native or owner-visual acceptance. See the ledger for exact phase evidence and the explicit Gaming Mode validation queue.
 
 ## Find the decision
 
