@@ -222,7 +222,7 @@ struct FPracticeFlightProbe
     uint32 NaturalRecoverySerial=0;
     int32 SoarArm=0;double SoarEpoch=0.;bool SoarExitCommand=false;int32 SoarExitBank=0;
     bool StallTrial=false,StallTurn=false,StallWReleased=false,StallBankStarted=false,StallBankReleased=false; double StallAfterRelease=0.,StallZero=0.,StallWorstAlpha=0.,StallBankPeak=0.,StallRecoveryPeak=0.;
-    bool CircleInput=false,CircleReleased=false;double CircleYaw=0.,CircleLastYaw=0.,CircleLostSeconds=0.,CircleTargetRadius=0.,CircleGuideAt=0.;
+    bool CircleInput=false,CircleReleased=false,CircleSpeedInput=false,ExpeditionLandingInput=false;double CircleYaw=0.,CircleLastYaw=0.,CircleLostSeconds=0.,CircleTargetRadius=0.,CircleGuideAt=0.;
     uint64 CircleCoreId=0;int32 CircleDirection=1,CircleBankInput=0;FVector CircleCenter{};
     struct SoarMetrics {double HeightAt6=-1e6,Time=0.,Loaded=0.,Range=0.,MaxLiftAir=0.,MinLiftAir=0.,LoadedStartHeight=0.,LoadedStartSpeed=0.,HeightAfter10=-1e6,SpeedAfter10=0.,ThermalSeconds=0.,PeakThermal=0.,CircleDegrees=0.,CircleCoreSeconds=0.;uint64 ThermalId=0;bool SawLoaded=false,LeftThermal=false;};
     std::array<SoarMetrics,4> Soar{};
@@ -436,7 +436,7 @@ struct FPracticeFlightProbe
             M->SetMovementMode(MOVE_Walking);
             ++NaturalTrials;NaturalTime=C->GetWorld()->GetTimeSeconds();Stage=40;
             NaturalRecoverySerial=PC->ShoreRecoverySerial;
-            if(LivingSoar){Soar={};SoarArm=OrbitTrial?2:(SustainTrial||StallTrial)?1:0;StallWReleased=StallBankStarted=StallBankReleased=false;StallAfterRelease=StallZero=StallWorstAlpha=StallBankPeak=StallRecoveryPeak=0.;SoarExitCommand=false;SoarExitBank=0;SoarEpoch=ThermalTrial?ThermalEpoch:NaturalTime;CircleInput=CircleReleased=false;CircleYaw=CircleLastYaw=CircleLostSeconds=CircleGuideAt=0.;CircleBankInput=0;CircleCoreId=0;}
+            ExpeditionLandingInput=false;SoarExitBank=0;if(LivingSoar){Soar={};SoarArm=OrbitTrial?2:(SustainTrial||StallTrial)?1:0;StallWReleased=StallBankStarted=StallBankReleased=false;StallAfterRelease=StallZero=StallWorstAlpha=StallBankPeak=StallRecoveryPeak=0.;SoarExitCommand=false;SoarExitBank=0;SoarEpoch=ThermalTrial?ThermalEpoch:NaturalTime;CircleInput=CircleReleased=CircleSpeedInput=false;CircleYaw=CircleLastYaw=CircleLostSeconds=CircleGuideAt=0.;CircleBankInput=0;CircleCoreId=0;}
 
             UE_LOG(LogTemp,Display,TEXT("KESTREL_NATURAL candidate=%d start_local_m=(%.1f,%.1f,%.1f) yaw=%.1f drop10=%.2f drop25=%.2f"),NaturalIndex,R.Start.x,R.Start.y,R.Start.z,CourseHeading.Rotation().Yaw,R.Drop10,R.Drop25);
             return true;
@@ -451,7 +451,7 @@ struct FPracticeFlightProbe
     FString NaturalShot()const{return FPaths::ProjectSavedDir()/(LivingSoar?FString::Printf(TEXT("LivingSoar-%02d-arm%d.png"),NaturalIndex,SoarArm):FString::Printf(TEXT("KestrelNaturalTerrain-%02d.png"),NaturalIndex));}
     bool RestartSoar(ACharacter* C){
         auto* M=C->GetCharacterMovement();if(!M||SoarArm<0||SoarArm>3)return false;
-        ReleaseKey(PC->BoundKey(EKeys::D));ReleaseKey(PC->BoundKey(EKeys::A));ReleaseKey(PC->BoundKey(EKeys::W));SoarExitCommand=false;SoarExitBank=0;CircleInput=CircleReleased=false;CircleYaw=CircleLastYaw=CircleLostSeconds=CircleGuideAt=0.;CircleBankInput=0;CircleCoreId=0;
+        ReleaseKey(PC->BoundKey(EKeys::D));ReleaseKey(PC->BoundKey(EKeys::A));ReleaseKey(PC->BoundKey(EKeys::W));SoarExitCommand=false;SoarExitBank=0;CircleInput=CircleReleased=CircleSpeedInput=false;CircleYaw=CircleLastYaw=CircleLostSeconds=CircleGuideAt=0.;CircleBankInput=0;CircleCoreId=0;
         if(Practice->Armed())Practice->Stop();M->StopMovementImmediately();PC->SetControlRotation(CourseHeading.Rotation());
         if(!C->SetActorLocationAndRotation(NaturalStart,CourseHeading.Rotation(),false,nullptr,ETeleportType::TeleportPhysics))return false;
         M->SetMovementMode(MOVE_Walking);NaturalRecoverySerial=PC->ShoreRecoverySerial;NaturalTime=C->GetWorld()->GetTimeSeconds();Stage=40;
@@ -577,10 +577,20 @@ struct FPracticeFlightProbe
                             const auto Radial=(Pos-CircleCenter).GetSafeNormal2D();CircleLastYaw=Radial.Rotation().Yaw;
                             const double Yaw=Practice->FlightHeadingDegrees();CircleDirection=FMath::Abs(FMath::FindDeltaAngleDegrees(Yaw,CircleLastYaw+90.))<FMath::Abs(FMath::FindDeltaAngleDegrees(Yaw,CircleLastYaw-90.))?1:-1;
                             CircleYaw=CircleLostSeconds=0.;Obs.LeftThermal=false;
-                            ReleaseKey(PC->BoundKey(EKeys::W));
+                            ReleaseKey(PC->BoundKey(EKeys::W));CircleSpeedInput=false;
                             UE_LOG(LogTemp,Display,TEXT("LIVING_THERMAL_ORBIT start id=%llu radius_m=%.2f direction=%d"),static_cast<unsigned long long>(CircleCoreId),CircleTargetRadius,CircleDirection);
                         }
                         if(CircleInput&&!CircleReleased){
+                            // Real flight was leaving the thermal with zero
+                            // bank under stall protection. Respect that guard:
+                            // use ordinary pitch input to regain safe airspeed.
+                            const bool SpeedInput=CircleSpeedInput?display.AirspeedMs<13.5:display.AirspeedMs<10.8;
+                            if(SpeedInput!=CircleSpeedInput){
+                                if(SpeedInput)PressThroughViewport(PC->BoundKey(EKeys::W),false);
+                                else ReleaseKey(PC->BoundKey(EKeys::W));
+                                CircleSpeedInput=SpeedInput;
+                                UE_LOG(LogTemp,Display,TEXT("LIVING_THERMAL_SPEED ordinary_w=%d airspeed_ms=%.3f"),int(SpeedInput),display.AirspeedMs);
+                            }
                             const bool Same=display.ThermalId==CircleCoreId&&display.ThermalContributionMs>.15;
                             if(Same){CircleCenter=FVector(display.ThermalCenterM.x,display.ThermalCenterM.y,display.ThermalCenterM.z);CircleLostSeconds=0.;}else CircleLostSeconds+=Dt;
                             const auto Displacement=Pos-CircleCenter;const auto Radial=Displacement.GetSafeNormal2D();const double Angle=Radial.Rotation().Yaw;
@@ -644,6 +654,18 @@ struct FPracticeFlightProbe
                     ReleaseKey(PC->BoundKey(EKeys::A));ExpeditionTurnDone=true;
                     UE_LOG(LogTemp,Display,TEXT("LIVING_EXPEDITION_TURN observed_yaw=%.2f"),Practice->FlightHeadingDegrees());
                 }
+                if(Expedition && NaturalLoaded>10. && (!ExpeditionTurn || ExpeditionTurnDone) && !ExpeditionLandingInput){
+                    ExpeditionLandingInput=true;
+                    PressThroughViewport(PC->BoundKey(EKeys::W),false);
+                    UE_LOG(LogTemp,Display,TEXT("LIVING_EXPEDITION_LANDING approach=ordinary_w loaded_seconds=%.3f"),NaturalLoaded);
+                }
+                if(ExpeditionLandingInput){
+                    const auto Inland=CourseIsland->GetActorLocation()-C->GetActorLocation();
+                    const double Heading=M->Velocity.Size2D()>100.?M->Velocity.Rotation().Yaw:Practice->FlightHeadingDegrees();
+                    const double Error=FMath::FindDeltaAngleDegrees(Heading,Inland.Rotation().Yaw);
+                    const int32 Input=Inland.Size2D()>8000.?(Error>15.?1:Error< -15.?-1:0):0;
+                    if(Input!=SoarExitBank){ReleaseKey(PC->BoundKey(EKeys::A));ReleaseKey(PC->BoundKey(EKeys::D));if(Input)PressThroughViewport(PC->BoundKey(Input>0?EKeys::D:EKeys::A),false);SoarExitBank=Input;}
+                }
                 const bool Aligned=CarrierAligned();const double RearGap=Practice->RearLinkGapCm();
                 if(!Aligned||RearGap>3.){
                     UE_LOG(LogTemp,Error,TEXT("KESTREL_NATURAL_ATTACHMENT aligned=%d rear_cm=%.6f location=%s bank=%.3f open=%.3f"),int(Aligned),RearGap,*C->GetActorLocation().ToCompactString(),Practice->WingBankDegrees(),Practice->OpenFraction());
@@ -659,14 +681,14 @@ struct FPracticeFlightProbe
                     UE_LOG(LogTemp,Display,TEXT("KESTREL_NATURAL rejected landing range_m=%.2f seconds=%.2f loaded_seconds=%.2f dry=%d terrain_contact=%d"),Range,T-NaturalTime,NaturalLoaded,int(Dry),int(M->CurrentFloor.HitResult.GetActor()==CourseIsland.Get()));
                     return RetryNatural(C,TEXT("insufficient natural glide or dry terrain contact"));
                 }
-                ReleaseKey(PC->BoundKey(EKeys::A));
+                ReleaseKey(PC->BoundKey(EKeys::A));ReleaseKey(PC->BoundKey(EKeys::D));
                 if(Expedition){const auto P=CourseIsland->GetActorTransform().InverseTransformPosition(C->GetActorLocation())*.01;
                     UE_LOG(LogTemp,Display,TEXT("LIVING_EXPEDITION_DESTINATION local_m=(%.3f,%.3f,%.3f) branch=%d turn_completed=%d"),P.X,P.Y,P.Z,int(ExpeditionTurn),int(ExpeditionTurnDone));}
                 ReleaseKey(PC->BoundKey(EKeys::W));UE_LOG(LogTemp,Display,TEXT("KESTREL_NATURAL landing range_m=%.2f seconds=%.2f loaded_seconds=%.2f"),Range,T-NaturalTime,NaturalLoaded);
                 if(LivingSoar){auto& O=Soar[SoarArm];O.Time=T-NaturalTime;O.Loaded=NaturalLoaded;O.Range=Range;UE_LOG(LogTemp,Display,TEXT("LIVING_SOAR_ARM arm=%d time=%.3f loaded=%.3f range=%.3f altitude6=%.3f air_max=%.3f"),SoarArm,O.Time,O.Loaded,O.Range,O.HeightAt6,O.MaxLiftAir);}
                 Stage=44;NaturalTime=T;return true;
             }
-            if(T-NaturalTime>(LivingSoar?40.:25.)||C->GetActorLocation().Z<CourseIsland->GetActorLocation().Z)return RetryNatural(C,TEXT("no valid terrain landing"));
+            if(T-NaturalTime>(Expedition?55.:LivingSoar?40.:25.)||C->GetActorLocation().Z<CourseIsland->GetActorLocation().Z)return RetryNatural(C,TEXT("no valid terrain landing"));
             return true;
         }
         if(Stage==44){
@@ -1183,12 +1205,12 @@ struct FPracticeFlightProbe
             if(Manager){const FVector Offset=Manager->GetCameraLocation()-C->GetActorLocation();
                 const double Half=C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight(),Radius=C->GetCapsuleComponent()->GetScaledCapsuleRadius();
                 const FCollisionQueryParams Params(SCENE_QUERY_STAT(KestrelCueSite),false,C);double Best=-1.;FVector Here=C->GetActorLocation();
-                for(int Y=-6;Y<=6;++Y)for(int X=-6;X<=6;++X){
-                    FVector P=C->GetActorLocation()+FVector(X*1600.,Y*1600.,0.);FVector Normal;const auto Ground=Land->SampleContact(P,&Normal);
+                for(int Y=-16;Y<=16;++Y)for(int X=-16;X<=16;++X){
+                    FVector P=C->GetActorLocation()+FVector(X*1200.,Y*1200.,0.);FVector Normal;const auto Ground=Land->SampleContact(P,&Normal);
                     if(!Ground.bValid||Normal.Z<.8||(Ground.Water.Valid&&Ground.Water.SurfaceZ>Ground.FloorZ+10.))continue;
                     P.Z=Ground.FloorZ+Half+6.;if(C->GetWorld()->OverlapBlockingTestByChannel(P,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeCapsule(Radius,Half),Params))continue;
                     const auto Eye=P+Offset;const auto Snapshot=Land->SampleEnvironment(Eye);if(!Snapshot.bValid)continue;
-                    for(double Epoch:{120.,240.,360.,480.,600.}){auto H=Snapshot;H.ServerSeconds+=Epoch;H.Wind=Land->WindAt(H.ServerSeconds);H.Gust=Land->GustAt(Eye,H.ServerSeconds);H.Climate=Land->ClimateAt(H.ServerSeconds);H.Climate.Elevation=70.f;H.Climate.CloudCover=-1.f;H.Wetness=0.;const auto Warm=Land->SampleAtmosphere(Eye,H);
+                    for(double Epoch:{60.,120.,180.,240.,300.,360.,420.,480.,540.,600.,720.}){auto H=Snapshot;H.ServerSeconds+=Epoch;H.Wind=Land->WindAt(H.ServerSeconds);H.Gust=Land->GustAt(Eye,H.ServerSeconds);H.Climate=Land->ClimateAt(H.ServerSeconds);H.Climate.Elevation=70.f;H.Climate.CloudCover=-1.f;H.Wetness=0.;const auto Warm=Land->SampleAtmosphere(Eye,H);
                         if(!Warm.Valid||!Warm.CanopyAvailable||Warm.CanopyExposure<.75||Warm.ThermalMs<.2||Warm.ThermalMs>1.||Warm.Wind.z<=.1)continue;
                         const double Rank=Warm.CanopyExposure*3.+Warm.ThermalMs-.00001*FVector::Dist2D(P,C->GetActorLocation());if(Rank>Best){Best=Rank;Here=P;}}
                 }
