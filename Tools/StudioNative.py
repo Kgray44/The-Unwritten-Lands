@@ -54,6 +54,70 @@ def inspect(log,profile,commit,attempt,exit_code):
             "walk_cm":float(walks[0]),"actual_tile_records":len(tiles),"wind_owner":[{"phase":int(p),"amplitude":float(a),"wind_mps":float(w)} for p,a,w in wind],"native_art":art,"images":images,
             "saved_journey_authority":False,"package_built":False}
 
+REGIONS=("Forest","Bank","Raised","Slope","Offtrail","ForestReturn")
+COVERAGE_IMAGES=tuple("StudioCoverage"+scene+suffix for scene in REGIONS for suffix in ("Wide","Ground","GroundShifted","Walked"))+tuple("StudioCoverageForestWind"+suffix for suffix in ("A","B","C"))
+
+def inspect_coverage(log,profile,commit,attempt,exit_code):
+    if exit_code!=0:raise RuntimeError("Actual coverage runtime exit failed")
+    data=log.read_text(encoding="utf8",errors="replace")
+    if re.findall(r"GENESIS_BUILD ([^\r\n]*)",data)!=[f"Studio {attempt} revision={commit[:8]}"] or "LogExit: Exiting." not in data or re.search(r"STUDIO_(?:COVERAGE FAIL|ART failed|WORLD refused)|Fatal error|Ensure condition|Failed to compile Material",data):
+        raise RuntimeError("Exact coverage native stamp/terminal log failed")
+    if data.count("STUDIO_COVERAGE_LOCAL PASS regions=6 diagnostic_relocations=1 local_walks=6 close_ground=6")!=1:
+        raise RuntimeError("All coverage scopes were not actually completed")
+    regions={}
+    for scene in REGIONS:
+        patterns={
+            "anchor":r"STUDIO_COVERAGE_ANCHOR scene="+scene+r" (.+)",
+            "lighting":r"STUDIO_COVERAGE_LIGHT scene="+scene+r" (.+)",
+            "performance":r"STUDIO_COVERAGE_PERF scene="+scene+r" (.+)",
+            "ground":r"STUDIO_COVERAGE_GROUND scene="+scene+r" (.+)",
+            "ground_move":r"STUDIO_COVERAGE_GROUND_MOVE scene="+scene+r" (.+)",
+            "seat":r"STUDIO_COVERAGE_SEAT scene="+scene+r" (.+)",
+            "walk":r"STUDIO_COVERAGE_WALK scene="+scene+r" (.+)",
+        }
+        row={}
+        for key,pattern in patterns.items():
+            values=re.findall(pattern,data)
+            if len(values)!=1:raise RuntimeError("Missing unique actual "+scene+" "+key)
+            row[key]=values[0]
+        if "frames=180" not in row["performance"] or "crouch=1" not in row["ground"] or "diagnostic=1" not in row["anchor"]:
+            raise RuntimeError("Coverage measurement did not witness expected actual scope")
+        if float(re.search(r"actual_cm=([.\d]+)",row["walk"])[1])<100:raise RuntimeError("Local real movement missing")
+        if float(re.search(r"actual_cm=([.\d]+)",row["ground_move"])[1])<25:raise RuntimeError("Actual low lateral movement absent")
+        regions[scene]=row
+    def identity(value):
+        return tuple(re.search(r"(?:^| )"+field+r"=([^ ]+)",value)[1] for field in ("planned_role","planned_id","xy_m","pose","ids"))
+    first=identity(regions["Forest"]["seat"])
+    if first!=identity(regions["ForestReturn"]["seat"]) or first[0]!="4" or first[1]=="0000000000000000":
+        raise RuntimeError("Same real fern anchor and tile identity not witnessed on return")
+    x,y=map(float,first[2].split(",")); tile=f"{math.floor(x/16)},{math.floor(y/16)}"
+    if f"STUDIO_ART_RETIRE tile={tile} canopy=0 pose={first[3]} ids={first[4]}" not in data:
+        raise RuntimeError("Exact first forest detail tile not actually retired")
+    world_timing=re.findall(r"STUDIO_WORLD_TIMING (.+)",data)
+    stream_timing=[float(m) for m in re.findall(r"STUDIO_ART_TIME tile=-?\d+,-?\d+ canopy=[01] build_ms=([.\d]+)",data)]
+    if len(world_timing)!=1 or not stream_timing or not all(math.isfinite(v) and v>=0 for v in stream_timing):
+        raise RuntimeError("Missing actual cold entry and streaming timing scopes")
+    wind=re.findall(r"STUDIO_COVERAGE_WIND scene=Forest (.+)",data)
+    if len(wind)!=3 or [int(re.search(r"seq=(\d+)",v)[1]) for v in wind]!=[0,1,2]:
+        raise RuntimeError("Temporal native wind frame sequence absent")
+    if list((profile/"Saved/SaveGames").glob("*.sav")):raise RuntimeError("Studio coverage unexpectedly saved")
+    images={}
+    for name in COVERAGE_IMAGES:
+        path=regular(profile,profile/"Saved/Screenshots"/(name+".png"))
+        with path.open("rb") as f:header=f.read(24)
+        if header[:8]!=b"\x89PNG\r\n\x1a\n" or header[12:16]!=b"IHDR":raise RuntimeError("Invalid actual coverage PNG")
+        w,h=struct.unpack(">II",header[16:24])
+        if (w,h)!=(1280,720) or path.stat().st_size<8192:raise RuntimeError("Wrong actual coverage frame dimensions")
+        images[name]={"width":w,"height":h,"sha256":sha(path),"file":str(path)}
+    if len({v["sha256"] for v in images.values()})!=len(images):raise RuntimeError("Duplicate coverage capture")
+    sys.path.insert(0,str(REPO/"Tests/WildwoodStudio"))
+    from ArtEvidence import inspect_art
+    art=inspect_art(data)
+    if art["repeat_visits"]<1 or "STUDIO_ART_RETIRE" not in data:raise RuntimeError("Actual terrain tile retirement/re-admission not witnessed")
+    return {"status":"LOCAL_EDITOR_COVERAGE_PASS_PENDING_VISUAL_REVIEW","source":commit,"regions":regions,
+            "cold_world_entry_timing":world_timing[0],"tile_build_ms":{"count":len(stream_timing),"max":max(stream_timing),"median":sorted(stream_timing)[len(stream_timing)//2]},"temporal_wind":wind,"native_art":art,"images":images,"diagnostic_relocations":True,
+            "continuous_world_walk_claim":False,"branch_motion_acceptance":False,"package_built":False}
+
 def foreign_native(owned=None):
     for p in psutil.process_iter(["name"]):
         name=(p.info["name"] or "").lower()
@@ -95,7 +159,7 @@ def monitored(P,args,log,timeout):
             stop_owned(child,owner);raise
         return child.returncode,round(time.monotonic()-start,3)
 
-def qualify(commit,attempt,copy_root=None):
+def qualify(commit,attempt,copy_root=None,coverage=False):
     if git("rev-parse","HEAD").strip()!=commit or git("status","--porcelain"):raise RuntimeError("Clean exact source required")
     copy=Path(copy_root) if copy_root else PROJECT_ROOT/commit[:12]
     if not copy.is_absolute() or copy.parent!=PROJECT_ROOT or copy.resolve()!=copy:raise RuntimeError("Exact isolated Studio copy root required")
@@ -117,7 +181,7 @@ def qualify(commit,attempt,copy_root=None):
     compile_log=ROOT/"Evidence"/f"studio-native-{tag}-Editor.log"
     game_log=ROOT/"Evidence"/f"studio-native-{tag}-Game.log"
     process_log=ROOT/"Evidence"/f"studio-native-{tag}-Game.process.log"
-    profile=ROOT/"Tests"/f"WayfinderTest-Studio-{tag}"
+    profile=ROOT/"Tests"/(f"WayfinderTest-Studio-Coverage-{tag}" if coverage else f"WayfinderTest-Studio-{tag}")
     if any(p.exists() for p in (result,compile_log,game_log,process_log,profile)):raise RuntimeError("Fresh proof identity required")
     os.environ["UNWRITTEN_D_BUILD"]="1"
     import Package as P
@@ -144,14 +208,14 @@ def qualify(commit,attempt,copy_root=None):
             out["editor_dll_sha256"]=sha(dll)
             profile.mkdir()
             args=[P.UE/"Engine/Binaries/Win64/UnrealEditor.exe",work/"UnwrittenLands.uproject",
-                  "/Game/UnwrittenLands/Worlds/Maps/L_Windward?game=/Script/UnwrittenLands.HorizonMode",
+                  "/Game/UnwrittenLands/Worlds/Maps/L_Windward?game=/Script/UnwrittenLands.HorizonMode"+("?WildwoodStudio01" if coverage else ""),
                   "-game","-unattended","-RenderOffscreen","-WaymarkTest","-WayfinderReview",
-                  "-WildwoodStudioProject","-WildwoodStudioReview","-SaveToUserDir",f"-UserDir={profile}",
+                  "-WildwoodStudioProject","-WildwoodStudioCoverage" if coverage else "-WildwoodStudioReview","-SaveToUserDir",f"-UserDir={profile}",
                   "-ForceRes","-ResX=1280","-ResY=720","-Windowed","-NoSplash","-NoSound",f"-ABSLOG={game_log}"]
             ec,gtime=monitored(P,args,process_log,900)
             out.update(game_exit=ec,game_seconds=gtime);P.write(result,out)
             if sha(dll)!=out["editor_dll_sha256"]:raise RuntimeError("Editor artifact changed")
-            out.update(inspect(game_log,profile,commit,attempt,ec));P.write(result,out)
+            out.update((inspect_coverage if coverage else inspect)(game_log,profile,commit,attempt,ec));P.write(result,out)
         except BaseException as exc:
             out.update(status="FAIL",error=str(exc));P.write(result,out);raise
     return out
@@ -161,7 +225,8 @@ def main():
     parser.add_argument("--sha",required=True);parser.add_argument("--attempt",required=True)
     parser.add_argument("--owner-native-slot-reviewed",action="store_true",required=True)
     parser.add_argument("--copy-root",help="Explicit retained Studio project after verified narrow source repair")
+    parser.add_argument("--coverage",action="store_true",help="Separate deterministic coverage/measurement after basic real menu route")
     a=parser.parse_args()
     if not re.fullmatch("[a-f0-9]{40}",a.sha) or not re.fullmatch("[a-z0-9-]{1,24}",a.attempt):raise ValueError("Exact source and bounded attempt required")
-    print(json.dumps(qualify(a.sha,a.attempt,a.copy_root),indent=2))
+    print(json.dumps(qualify(a.sha,a.attempt,a.copy_root,a.coverage),indent=2))
 if __name__=="__main__":main()
