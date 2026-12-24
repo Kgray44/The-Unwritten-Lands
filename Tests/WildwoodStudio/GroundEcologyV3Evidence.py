@@ -47,7 +47,8 @@ def verify_shot(data,scene,shot,mode,ev):
     row=one(data,r"STUDIO_MATERIAL_SHOT scene="+scene+r" shot="+shot+r" frame=(\d+) visual=(\d) buffer=(\S+) eye=(\S+) rotation=(\S+) fov=(\S+) pawn_local_cm=(\S+)")
     frame=int(row[0]);debug=ARMS[mode][2];eye,rotation,pawn=vec(row[3]),vec(row[4]),vec(row[6]);fov=float(row[5])
     req(row[1]==str(int(debug)) and row[2]==("BaseColor" if debug else "Lit") and math.isfinite(fov) and 1<fov<179,"Actual viewport mode/pose mismatch")
-    readiness=re.findall(r"STUDIO_CAPTURE_READY stage="+scene+shot+r" frame=(\d+) shaders=0 assets=0 compiling=0 editor_manager=1 streak=(\d+)",data)
+    ready_stage=scene+("WidePostDiagnostic" if shot=="Wide" else shot)
+    readiness=re.findall(r"STUDIO_CAPTURE_READY stage="+ready_stage+r" frame=(\d+) shaders=0 assets=0 compiling=0 editor_manager=1 streak=(\d+)",data)
     req(any(0<=frame-int(f)<=2 and int(n)>=8 for f,n in readiness),"Actual shader/asset readiness not associated with shot")
     native=re.findall(r"STUDIO_MATERIAL_RENDER_FAMILY frame=(\d+) visual=(\d) buffer=(\S+) fixed=(\d) ev=(\S+) eye=(\S+) aim=(\S+)",data)
     matched=[]
@@ -72,7 +73,9 @@ def parse_arm(data,profile,mode,source,stamp,ev):
         x["physical_light"]={k:one(data,r"STUDIO_LIGHT_"+k+r" stage=Coverage"+scene+r" frame=\d+ (.+)") for k in ("KEY","SKY","FOG")}
         if mode in ("V1","V3"):x["grade"]=one(data,r"STUDIO_LIGHT_GRADE stage=Coverage"+scene+r" frame=\d+ (.+)")
         req(float(one(data,r"STUDIO_COVERAGE_GROUND_MOVE scene="+scene+r" actual_cm=([.\d]+)"))>=25.,"Actual lateral walk missing")
-        x["neighbor"]=vec(one(data,r"STUDIO_MATERIAL_NEIGHBOR scene="+scene+r" local_cm=(\S+) diagnostic_reseat=1"))
+        neighbor=one(data,r"STUDIO_MATERIAL_NEIGHBOR scene="+scene+r" local_cm=(\S+) diagnostic_reseat=1 crouch=1 grounded=1 half_cm=(\S+) initial_half_cm=(\S+)")
+        req(abs(float(neighbor[1])-float(neighbor[2]))<=.2 and float(neighbor[1])>0.,"Actual matched low capsule differs")
+        x["neighbor"]=vec(neighbor[0])
         for shot in SHOTS:
             q=verify_shot(data,scene,shot,mode,ev)
             q["image"]=image(profile/"Saved/Screenshots"/("StudioCoverage"+scene+shot+".png"));x["shots"][shot]=q

@@ -36,7 +36,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     const bool WeightDebug=FParse::Param(Args,TEXT("StudioGroundWeightsA"))||FParse::Param(Args,TEXT("StudioGroundWeightsB"));
     FPaths::NormalizeDirectoryName(Dir);
     if((MatchedMaterial||WeightDebug)&&(!MatchedMaterial||!FParse::Param(Args,TEXT("WildwoodStudioProject"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||!FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))))return false;
-    static WildwoodStudio::FStudioCaptureReadiness CaptureReady;static bool WideDiagnosticsDone=false,ResidentReseated=false,MatchedNeighborSeated=false;static int32 Region=0;static AIsland::FStudioCoveragePoint Anchor,FirstAnchor;
+    static WildwoodStudio::FStudioCaptureReadiness CaptureReady;static bool WideDiagnosticsDone=false,ResidentReseated=false;static int32 MatchedNeighborStage=0;static double MatchedLowHalf=0.;static FVector2D MatchedNeighborM;static int32 Region=0;static AIsland::FStudioCoveragePoint Anchor,FirstAnchor;
     static TArray<FVector2D> Chosen;static TArray<double> Wall,Gpu,Game;
     static uint64 PriorFrame=0,ResidentFrame=0;static double PriorWall=0.,StageDeadline=0.;
     static FVector LocalWalkStart=FVector::ZeroVector,GroundWalkStart=FVector::ZeroVector,WindCamera=FVector::ZeroVector;
@@ -271,7 +271,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     {
     case 0:
     {
-        WideDiagnosticsDone=false;ResidentReseated=false;MatchedNeighborSeated=false;
+        WideDiagnosticsDone=false;ResidentReseated=false;MatchedNeighborStage=0;MatchedLowHalf=0.;
         if(Region==5)Anchor=FirstAnchor;
         else if(!Site->StudioCoverageProbe(Region,TArrayView<const FVector2D>(Chosen),Anchor))return Fail(TEXT("actual habitat anchor absent"));
         if(Region==0)FirstAnchor=Anchor;
@@ -345,6 +345,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         if(!ExplorerCrouch::Lowered(Walker)||!IsCaptureReady(TEXT("Ground")))return true;
         if(!Site->SampleEnvironment(Walker->GetActorLocation()).bValid)return Fail(TEXT("close ground contact unavailable"));
         UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_GROUND scene=%s crouch=1 camera_world_cm=%s"),Names[Region],*CameraPose().ToCompactString());
+        if(MatchedMaterial)MatchedLowHalf=Walker->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
         Shot(TEXT("Ground"));Next(.7);break;
     case 5:
     {
@@ -356,10 +357,31 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     case 6:
     {
         GameKey(SideKey,false);if(!IsCaptureReady(TEXT("GroundShifted")))return true;
-        if(MatchedMaterial&&MatchedNeighborSeated){
-            if(!Grounded()||!ExplorerCrouch::Lowered(Walker))return Fail(TEXT("actual matched neighboring floor contact"));
+        if(MatchedMaterial&&MatchedNeighborStage>0){
+            auto* Move=Walker->GetCharacterMovement();const auto* Capsule=Walker->GetCapsuleComponent();
             const FVector Local=Site->GetActorTransform().InverseTransformPosition(Walker->GetActorLocation());
-            UE_LOG(LogTemp,Display,TEXT("STUDIO_MATERIAL_NEIGHBOR scene=%s local_cm=%.4f,%.4f,%.4f diagnostic_reseat=1"),Names[Region],Local.X,Local.Y,Local.Z);
+            const bool ExactXY=FVector2D::DistSquared(FVector2D(Local.X,Local.Y),MatchedNeighborM*100.)<=4.;
+            // StudioCoverageSeat uses the standing 44/100 clearance and a
+            // 112cm floor offset. Never teleport an already lowered capsule
+            // to that standing seat (the first native comparison failed here).
+            if(MatchedNeighborStage==1){
+                if(ExplorerCrouch::Lowered(Walker)||Move->IsCrouching()||!Grounded())return true;
+                FVector Seat;if(!Site->StudioCoverageSeat(MatchedNeighborM,Walker,Seat))return Fail(TEXT("matched neighbor actual standing seat refused"));
+                const FVector TargetLocal=Site->GetActorTransform().InverseTransformPosition(Seat);
+                if(FVector2D::DistSquared(FVector2D(TargetLocal.X,TargetLocal.Y),MatchedNeighborM*100.)>4.)return Fail(TEXT("matched exact neighbor not available"));
+                Move->StopMovementImmediately();
+                if(!Walker->TeleportTo(Seat,FRotator(0,Anchor.LookYaw,0),false,false))return Fail(TEXT("matched neighbor standing relocation refused"));
+                PC->SetControlRotation(FRotator(-58,Anchor.LookYaw,0));MatchedNeighborStage=2;ReviewAt=Now+.5;return true;
+            }
+            if(MatchedNeighborStage==2){
+                if(!ExactXY)return Fail(TEXT("matched neighbor actual standing position changed"));
+                if(!Grounded()||ExplorerCrouch::Lowered(Walker)||Move->IsCrouching())return true;
+                // Supported game input, not forced capsule or presentation.
+                Tap(EKeys::C);MatchedNeighborStage=3;ReviewAt=Now+.8;return true;
+            }
+            if(!ExactXY)return Fail(TEXT("matched neighbor actual low position changed"));
+            if(!Grounded()||!ExplorerCrouch::Lowered(Walker)||!Move->IsCrouching()||FMath::Abs(Capsule->GetScaledCapsuleHalfHeight()-MatchedLowHalf)>.2)return true;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_MATERIAL_NEIGHBOR scene=%s local_cm=%.4f,%.4f,%.4f diagnostic_reseat=1 crouch=1 grounded=1 half_cm=%.3f initial_half_cm=%.3f"),Names[Region],Local.X,Local.Y,Local.Z,Capsule->GetScaledCapsuleHalfHeight(),MatchedLowHalf);
             Shot(TEXT("GroundShifted"));Next(.7);break;
         }
         const double Moved=FVector::Dist2D(GroundWalkStart,Walker->GetActorLocation());
@@ -371,11 +393,10 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             // in all arms, within the already admitted dry corridor.
             const FVector Side=FRotator(0,Anchor.LookYaw+(SideKey==EKeys::D?90.:-90.),0).Vector();
             const FVector LocalDir=Site->GetActorTransform().InverseTransformVectorNoScale(Side);
-            const FVector2D Neighbor=Anchor.LocalM+FVector2D(LocalDir.X,LocalDir.Y)*1.2;
-            FVector Seat;if(!Site->StudioCoverageSeat(Neighbor,Walker,Seat))return Fail(TEXT("matched neighbor actual terrain seat refused"));
-            Walker->GetCharacterMovement()->StopMovementImmediately();
-            if(!Walker->TeleportTo(Seat,FRotator(0,Anchor.LookYaw,0),false,false))return Fail(TEXT("matched neighbor relocation refused"));
-            PC->SetControlRotation(FRotator(-58,Anchor.LookYaw,0));MatchedNeighborSeated=true;ReviewAt=Now+.7;return true;
+            const FVector StartLocal=Site->GetActorTransform().InverseTransformPosition(GroundWalkStart)*.01;
+            MatchedNeighborM=FVector2D(StartLocal.X,StartLocal.Y)+FVector2D(LocalDir.X,LocalDir.Y)*1.2;
+            // Stand via the normal input before the actual standing seat.
+            Tap(EKeys::C);MatchedNeighborStage=1;ReviewAt=Now+.3;return true;
         }
         if(HydraulicClose&&Region==1&&!LogLow(TEXT("Bank"),Moved))return Fail(TEXT("actual matched Bank low camera"));
         Shot(TEXT("GroundShifted"));Next(.7);break;
