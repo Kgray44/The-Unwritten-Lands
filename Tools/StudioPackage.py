@@ -10,10 +10,11 @@ from __future__ import annotations
 import argparse,hashlib,json,os,re,shutil,sys
 from pathlib import Path
 import StudioProject as S
-from StudioNative import inspect,monitored,foreign_native
+from StudioNative import inspect,inspect_ecology,monitored,foreign_native
 import Retention
 
 ROOT=S.ROOT
+LIFE_PACKAGES={"/Game/UnwrittenLands/Verdant/Arbor/SM_Litter_"+name for name in ("BirchTorn","NeedleCast","ForkedTwig","StormStick","BarkScroll")}
 PACKAGES=ROOT/'StudioPackages'
 
 def read(path):return json.loads(path.read_text(encoding='utf-8-sig'))
@@ -49,6 +50,7 @@ def exact_receipt(commit,copy,route,coverage,approval):
         require(q.get('source')==commit and q.get('status')==expected and q.get('editor_exit')==0 and q.get('game_exit')==0 and q.get('copy_receipt_sha256')==digest(copy/'studio-copy.json'),'Same-source actual rendered editor route/coverage required')
         require(q.get('editor_dll_sha256')==digest(S.regular(work,work/'Binaries/Win64/UnrealEditor-UnwrittenLands.dll')),'Qualified editor binary changed')
     reviewed=read(S.regular(ROOT,approval)); first=read(route); wide=read(coverage)
+    require(not first.get('reference_key') and not wide.get('reference_key'),'Private key/sky diagnostic is not a production package profile')
     images={name:row['sha256'] for proof in (first,wide) for name,row in proof['images'].items()}
     require(reviewed.get('source')==commit and reviewed.get('scope')=='STUDIO_PRIVATE_LOCAL_PACKAGE_ONLY' and reviewed.get('private_local_package_allowed') is True and reviewed.get('ground_profile') in ('exact_reference','height_blend') and first.get('ground_profile')==wide.get('ground_profile')==reviewed.get('ground_profile') and reviewed.get('editor_route_sha256')==digest(route) and reviewed.get('editor_coverage_sha256')==digest(coverage) and reviewed.get('reviewed_images')==images and reviewed.get('visual_status')=='ACCEPTED_LOCAL_PREVIEW','Actual exact owner-reviewed Studio-specific art/geometry evidence required; ordinary Lantern gate not modified')
     for q in (first,wide):
@@ -79,6 +81,7 @@ def licensed_sources(record,work,commit,ground_profile):
             p=S.regular(work,work/row['relative_path']);require(p.stat().st_size==row['bytes'] and digest(p)==row['sha256'],'Verified layered private ground source changed')
         require(len(author.get('verified_packages',[]))==2,'Exact two verified ground packages required')
         required.extend(['/Game/Foundry/StudioTerrain/M_WildwoodStudioGround','/Game/Foundry/StudioTerrain/MI_WildwoodStudioGround'])
+    required.extend(sorted(LIFE_PACKAGES))
     require(len(set(required))==len(required),'Duplicate required native source')
     folders=set()
     for package in required:
@@ -93,12 +96,15 @@ def cooked_palette(data,required,ground_profile):
     from collections import Counter
     loaded=re.findall(r'STUDIO_COOKED_ASSET role=\d+ variant=\d+ source=(\S+) admitted=(\d+)',data)
     deps=re.findall(r'STUDIO_COOKED_DEPENDENCY source=(\S+) admitted=(\d+)',data)
-    expected=set(required)-{'/Game/Foundry/Scans/Floor/wjvpaff_tier_1/Materials/MI_wjvpaff','/Game/Foundry/StudioTerrain/M_WildwoodStudioGround','/Game/Foundry/StudioTerrain/MI_WildwoodStudioGround'}
+    expected=set(required)-{'/Game/Foundry/Scans/Floor/wjvpaff_tier_1/Materials/MI_wjvpaff','/Game/Foundry/StudioTerrain/M_WildwoodStudioGround','/Game/Foundry/StudioTerrain/MI_WildwoodStudioGround'}-LIFE_PACKAGES
     actual=Counter(path for path,admitted in loaded+deps if admitted=='1')
     require(all(admitted=='1' for path,admitted in loaded+deps) and set(actual)==expected and all(n==2 for n in actual.values()),'Every exact cooked art/material package must resolve in both actual visits')
     mode='private_height_blend_trial admitted=1 actual=MI_WildwoodStudioGround' if ground_profile=='height_blend' else 'exact_reference admitted=1 actual=MI_wjvpaff'
     require(data.count('STUDIO_GROUND mode='+mode)==2,'Exact cooked selected ground source missing on actual re-entry')
-    return {'verified_source_packages':sorted(actual),'visits_each':2,'ground_profile':ground_profile}
+    life=re.findall(r'STUDIO_LIFE_SOURCE code=\d+ path=(\S+) material=(\S+) exact=1',data)
+    life_counts=Counter(path.rsplit('.',1)[0] for path,mat in life if mat.startswith('/Game/'))
+    require(set(life_counts)==LIFE_PACKAGES and all(n==2 for n in life_counts.values()),'Exact cooked loose ground contact source missing on first/re-entry')
+    return {'verified_source_packages':sorted(actual),'verified_ground_life_packages':sorted(life_counts),'visits_each':2,'ground_profile':ground_profile}
 def package(commit,tag,copy,route,coverage,approval):
     require(os.name=='nt' and ROOT.drive.casefold()=='d:' and not S.git('status','--porcelain'),'D-only clean package driver branch required')
     driver_sha=S.git('rev-parse','HEAD').strip();require(identity(driver_sha),'Exact driver identity required')
@@ -143,9 +149,16 @@ def package(commit,tag,copy,route,coverage,approval):
             profile=ROOT/'Tests'/f'WayfinderTest-Studio-Package-{commit[:8]}-{tag}'
             require(not profile.exists(),'Fresh actual packaged diagnostic profile required');profile.mkdir()
             log=slot/'PackagedGame.log'
-            ec,sec=monitored(P,[exe,'/Game/UnwrittenLands/Worlds/Maps/L_Windward?game=/Script/UnwrittenLands.HorizonMode','-unattended','-RenderOffscreen','-WaymarkTest','-WildwoodStudioProject','-WildwoodStudioReview','-WildwoodStudioCookProof',*(['-WildwoodStudioGroundTrial'] if ground_profile=='height_blend' else []),'-SaveToUserDir',f'-UserDir={profile}','-ForceRes','-ResX=1280','-ResY=720','-Windowed','-NoSplash','-NoSound',f'-ABSLOG={log}'],slot/'PackagedGame.process.log',900)
-            proof=inspect(log,profile,commit,editor_stamp,ec,ground_profile=='height_blend')
-            proof['cooked_palette']=cooked_palette(log.read_text(errors='replace'),required,ground_profile)
+            ec,sec=monitored(P,[exe,'/Game/UnwrittenLands/Worlds/Maps/L_Windward?game=/Script/UnwrittenLands.HorizonMode','-unattended','-RenderOffscreen','-WaymarkTest','-WildwoodStudioProject','-WildwoodStudioReview','-WildwoodStudioCookProof','-WildwoodStudioCurtainReview','-StudioGroundLifeWitness',*(['-WildwoodStudioGroundTrial','-StudioGroundFootprintWitness'] if ground_profile=='height_blend' else []),'-SaveToUserDir',f'-UserDir={profile}','-ForceRes','-ResX=1280','-ResY=720','-Windowed','-NoSplash','-NoSound',f'-ABSLOG={log}'],slot/'PackagedGame.process.log',900)
+            proof=inspect(log,profile,commit,editor_stamp,ec,ground_profile=='height_blend',curtain_review=True)
+            native_text=log.read_text(errors='replace')
+            proof['cooked_palette']=cooked_palette(native_text,required,ground_profile)
+            proof['native_ecology']=inspect_ecology(native_text)
+            from StudioLifeEvidence import inspect as inspect_life
+            try:
+                observed=inspect_life(native_text)
+                proof['ground_life']={'status':'MEASURED_ACTUAL_GROUND_LIFE' if observed['all_categories_qualified'] else 'PARTIAL_ACTUAL_GROUND_LIFE',**observed}
+            except ValueError as exc:proof['ground_life']={'status':'NOT_QUALIFIED','reason':str(exc)}
             proof.update(runtime='packaged_development',status='LOCAL_PACKAGED_ROUTE_PASS_PENDING_VISUAL_REVIEW',package_built=True)
             require(proof['terrain_digest']==editor['terrain_digest'],'Cooked world identity differs from editor proof')
             require(Retention.manifest(stage)==manifest,'Private packaged stage changed during smoke')
