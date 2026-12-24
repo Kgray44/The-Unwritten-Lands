@@ -31,7 +31,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
        !FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Value(Args,TEXT("UserDir="),Dir)||
        !FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-")))return false;
     if(FParse::Param(Args,TEXT("StudioTransportSequence")))return StudioLightTransportStep(0.f);
-    static WildwoodStudio::FStudioCaptureReadiness CaptureReady;static bool WideDiagnosticsDone=false;static int32 Region=0;static AIsland::FStudioCoveragePoint Anchor,FirstAnchor;
+    static WildwoodStudio::FStudioCaptureReadiness CaptureReady;static bool WideDiagnosticsDone=false,ResidentReseated=false;static int32 Region=0;static AIsland::FStudioCoveragePoint Anchor,FirstAnchor;
     static TArray<FVector2D> Chosen;static TArray<double> Wall,Gpu,Game;
     static uint64 PriorFrame=0,ResidentFrame=0;static double PriorWall=0.,StageDeadline=0.;
     static FVector LocalWalkStart=FVector::ZeroVector,GroundWalkStart=FVector::ZeroVector,WindCamera=FVector::ZeroVector;
@@ -110,7 +110,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     {
     case 0:
     {
-        WideDiagnosticsDone=false;
+        WideDiagnosticsDone=false;ResidentReseated=false;
         if(Region==5)Anchor=FirstAnchor;
         else if(!Site->StudioCoverageProbe(Region,TArrayView<const FVector2D>(Chosen),Anchor))return Fail(TEXT("actual habitat anchor absent"));
         if(Region==0)FirstAnchor=Anchor;
@@ -119,14 +119,24 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         // never pretending to have walked between distant sites.
         if(!Walker->TeleportTo(Seat,FRotator(0,Anchor.LookYaw,0),false,false))return Fail(TEXT("diagnostic seat refused"));
         PC->SetControlRotation(FRotator(0,Anchor.LookYaw,0));
+        const FVector ActualLocal=Site->GetActorTransform().InverseTransformPosition(Walker->GetActorLocation())*.01;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_REQUEST scene=%s nominal_m=%.3f,%.3f actual_seat_m=%.3f,%.3f"),Names[Region],Anchor.LocalM.X,Anchor.LocalM.Y,ActualLocal.X,ActualLocal.Y);
         if(Region<5)Chosen.Add(Anchor.LocalM);Next(1.);break;
     }
     case 1:
     {
-        int32 Near=0,Canopy=0;if(!Site->StudioCoverageResident(Anchor.LocalM,Near,Canopy))return true;
-        FVector Seat;if(!Site->StudioCoverageSeat(Anchor.LocalM,Walker,Seat))return Fail(TEXT("actual collision after resident art"));
-        if(!Walker->TeleportTo(Seat,FRotator(0,Anchor.LookYaw,0),false,false))return Fail(TEXT("resident seat refused"));
-        PC->SetControlRotation(FRotator(-4,Anchor.LookYaw,0));
+        const FVector ActualLocal=Site->GetActorTransform().InverseTransformPosition(Walker->GetActorLocation())*.01;
+        int32 Near=0,Canopy=0;
+        // Full 4/8-radius gate around actual player/camera seat, not the
+        // nearby nominal probe which may cross a signed tile boundary.
+        if(!Site->StudioCoverageResident(FVector2D(ActualLocal.X,ActualLocal.Y),Near,Canopy))return true;
+        if(!ResidentReseated){
+            FVector Seat;if(!Site->StudioCoverageSeat(Anchor.LocalM,Walker,Seat))return Fail(TEXT("actual collision after resident art"));
+            if(!Walker->TeleportTo(Seat,FRotator(0,Anchor.LookYaw,0),false,false))return Fail(TEXT("resident seat refused"));
+            PC->SetControlRotation(FRotator(-4,Anchor.LookYaw,0));ResidentReseated=true;
+            return true; // Re-check full actual final seat residency before screenshot.
+        }
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_SEAT_RESIDENCY scene=%s nominal_m=%.3f,%.3f actual_seat_m=%.3f,%.3f near=%d canopy=%d required_near_radius=4 required_canopy_radius=8"),Names[Region],Anchor.LocalM.X,Anchor.LocalM.Y,ActualLocal.X,ActualLocal.Y,Near,Canopy);
         UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_ANCHOR scene=%s xy_m=%.3f,%.3f height_m=%.3f slope=%.4f wet_distance_m=%.2f canopy=%.3f fern=%.3f rock=%.3f moisture=%.3f exposure=%.3f near_tiles=%d canopy_tiles=%d diagnostic=1"),
             Names[Region],Anchor.LocalM.X,Anchor.LocalM.Y,Anchor.HeightM,Anchor.Slope,Anchor.WetDistanceM,Anchor.Canopy,Anchor.Fern,Anchor.Rock,Anchor.Moisture,Anchor.Exposure,Near,Canopy);
         ResidentFrame=GFrameCounter;Next(2.);break;

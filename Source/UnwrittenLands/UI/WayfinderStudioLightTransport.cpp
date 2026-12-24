@@ -52,7 +52,8 @@ bool AWayfinderHUD::StudioLightTransportStep(float)
                 FVector Seat;if(!Site->StudioCoverageSeat(Anchor.LocalM,Walker,Seat)||!Walker->TeleportTo(Seat,FRotator(0,Anchor.LookYaw,0),false,false))return Fail(TEXT("transport geographic seat refused"));
                 PC->SetControlRotation(FRotator(0,Anchor.LookYaw,0));AnchorStep=1;return true;
             }
-            if(!Site->StudioCoverageResident(Anchor.LocalM,Near,Canopy))return Now<ReviewAt+180.?true:Fail(TEXT("actual transport habitat residency"));
+            const FVector ActualLocal=Site->GetActorTransform().InverseTransformPosition(Walker->GetActorLocation())*.01;
+            if(!Site->StudioCoverageResident(FVector2D(ActualLocal.X,ActualLocal.Y),Near,Canopy))return Now<ReviewAt+180.?true:Fail(TEXT("actual transport habitat residency"));
             if(AnchorStep==1){
                 FVector Seat;if(!Site->StudioCoverageSeat(Anchor.LocalM,Walker,Seat)||!Walker->TeleportTo(Seat,FRotator(0,Anchor.LookYaw,0),false,false))return Fail(TEXT("transport resident seat refused"));
                 const bool GroundView=FParse::Param(FCommandLine::Get(),TEXT("StudioTransportGroundView"));PC->SetControlRotation(FRotator(GroundView?-48:-4,Anchor.LookYaw,0));AnchorStep=2;AnchorFrame=GFrameCounter;return true;
@@ -63,6 +64,7 @@ bool AWayfinderHUD::StudioLightTransportStep(float)
             if(!WildwoodStudio::MeasureStudioSkyVisibility(*Site,*Walker,*Region))return Fail(TEXT("actual sky visibility measurement"));
             WildwoodStudio::ReadStudioWoodRepresentation(*Site,Region);
             UE_LOG(LogTemp,Display,TEXT("STUDIO_TRANSPORT_REGION name=%s xy_m=%.3f,%.3f canopy=%.4f exposure=%.4f diagnostic=1"),*Region,Anchor.LocalM.X,Anchor.LocalM.Y,Anchor.Canopy,Anchor.Exposure);
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_TRANSPORT_SEAT_RESIDENCY region=%s nominal_m=%.3f,%.3f actual_seat_m=%.3f,%.3f near=%d canopy=%d required_near_radius=4 required_canopy_radius=8"),*Region,Anchor.LocalM.X,Anchor.LocalM.Y,ActualLocal.X,ActualLocal.Y,Near,Canopy);
             Site->StudioGroundTextureReadback(Region,true);
         }else if(!Walker->GetCharacterMovement()->IsMovingOnGround()||!Site->StudioArrivalResident(Near,Canopy))
             return Now<ReviewAt+180.?true:Fail(TEXT("actual arrival art not resident"));

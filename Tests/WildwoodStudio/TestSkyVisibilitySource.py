@@ -36,4 +36,8 @@ class SkyVisibility(unittest.TestCase):
         self.assertIn("WidePostDiagnostic",route)
         self.assertIn("StageDeadline",route)
         self.assertNotIn("FinishAllCompilation",ready)
+        self.assertIn("StudioCoverageResident(FVector2D(ActualLocal.X,ActualLocal.Y)",route)
+        self.assertIn("ResidentReseated=true",route)
+        self.assertIn("required_near_radius=4 required_canopy_radius=8",route)
+        self.assertNotIn("StudioCoverageResident(Anchor.LocalM",route)
 if __name__=="__main__":unittest.main()
