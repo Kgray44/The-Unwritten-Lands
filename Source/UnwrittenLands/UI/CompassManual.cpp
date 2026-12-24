@@ -91,14 +91,17 @@ Compass::Value Quantized(const Compass::Definition& D,double X)
 
 // Paper opening is paint-only. The interactive folio is available at
 // full size on the first frame; moving roll edges never move hit targets.
+// UE5.9 Slate RequiredArgs supports at most five arguments. Pack the
+// complete appearance by value as one required argument.
+struct FCompassPaperAppearance {FLinearColor Page,Shade,Ink,Brass;bool High,Animate;};
 class SCompassPaper final:public SLeafWidget
 {
     FLinearColor Page,Shade,Ink,Brass;bool High=false,Opening=false;
     double Started=0.,Elapsed=.28;
 public:
     SLATE_BEGIN_ARGS(SCompassPaper){} SLATE_END_ARGS()
-    void Construct(const FArguments&,FLinearColor P,FLinearColor S,FLinearColor I,FLinearColor B,bool H,bool Animate){
-        Page=P;Shade=S;Ink=I;Brass=B;High=H;Opening=Animate&&!H;Elapsed=Opening?0.:.28;
+    void Construct(const FArguments&,FCompassPaperAppearance A){
+        Page=A.Page;Shade=A.Shade;Ink=A.Ink;Brass=A.Brass;High=A.High;Opening=A.Animate&&!A.High;Elapsed=Opening?0.:.28;
         if(Opening){Started=FPlatformTime::Seconds();RegisterActiveTimer(0,FWidgetActiveTimerDelegate::CreateSP(this,&SCompassPaper::RollTick));}
     }
     EActiveTimerReturnType RollTick(double,float){
@@ -238,13 +241,14 @@ public:
 };
 // Real Slate buttons own activation; this passive backing merely follows
 // hover/press in time and settles, even if the cursor stops moving.
+struct FCompassActionAppearance {FLinearColor Pine,Ink,Paper,Brass;bool Primary,High,Reduced;};
 class SCompassActionInk final:public SLeafWidget
 {
     FLinearColor Pine,Ink,Paper,Brass;bool Primary=false,High=false,Reduced=false,Hovered=false,Pressed=false,Animating=false;
     Compass::Folio::Envelope Motion;TWeakPtr<SButton> Owner;
 public:
     SLATE_BEGIN_ARGS(SCompassActionInk){} SLATE_END_ARGS()
-    void Construct(const FArguments&,FLinearColor P,FLinearColor I,FLinearColor S,FLinearColor B,bool A,bool H,bool R){Pine=P;Ink=I;Paper=S;Brass=B;Primary=A;High=H;Reduced=R;}
+    void Construct(const FArguments&,FCompassActionAppearance A){Pine=A.Pine;Ink=A.Ink;Paper=A.Paper;Brass=A.Brass;Primary=A.Primary;High=A.High;Reduced=A.Reduced;}
     FVector2D ComputeDesiredSize(float)const override{return FVector2D::ZeroVector;}
     void Observe(const TSharedRef<SButton>& Button){Owner=Button;}
     void Hover(bool In){Hovered=In;Retarget();}
@@ -428,7 +432,7 @@ TSharedRef<SWidget> SCompassManual::Rule()const
 {return SNew(SBox).HeightOverride(1.0f)[SNew(SBorder).BorderImage(White()).BorderBackgroundColor(Muted.CopyWithNewOpacity(HighContrast?.85f:.27f)).Padding(0)];}
 TSharedRef<SWidget> SCompassManual::Action(FString T,TFunction<void()> Callback,bool Primary,bool Enabled)
 {
-    const auto Brush=SNew(SCompassActionInk,Pine,Ink,PaperShade,Brass,Primary,HighContrast,ReduceMotion);
+    const auto Brush=SNew(SCompassActionInk,(FCompassActionAppearance{Pine,Ink,PaperShade,Brass,Primary,HighContrast,ReduceMotion}));
     const auto AccessibleLabel=T;Brush->SetVisibility(EVisibility::HitTestInvisible);
     TSharedPtr<SButton> Button;
     SAssignNew(Button,SButton).ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder")).IsEnabled(Enabled).IsFocusable(true).ContentPadding(0)
@@ -515,7 +519,7 @@ void SCompassManual::Build()
         +SOverlay::Slot()[SNew(SBorder).BorderImage(White()).BorderBackgroundColor(FLinearColor(0.015f,0.02f,0.018f,.68f)).Padding(0)]
         +SOverlay::Slot().Padding(FMargin(Compact?12:34,Compact?12:27))
         [SNew(SOverlay)
-            +SOverlay::Slot()[SNew(SCompassPaper,Paper,PaperShade,Muted,Brass,HighContrast,AnimateOpening).Visibility(EVisibility::HitTestInvisible)]
+            +SOverlay::Slot()[SNew(SCompassPaper,(FCompassPaperAppearance{Paper,PaperShade,Muted,Brass,HighContrast,AnimateOpening})).Visibility(EVisibility::HitTestInvisible)]
             +SOverlay::Slot().Padding(Gutter)[Root.ToSharedRef()]]
         +SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
             [SNew(SBox).MaxDesiredWidth(560).Visibility_Lambda([this]{return ExitPending?EVisibility::Visible:EVisibility::Collapsed;})[ExitPanel]]];
