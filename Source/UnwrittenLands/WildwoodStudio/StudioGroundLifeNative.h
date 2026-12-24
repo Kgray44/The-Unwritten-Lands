@@ -116,6 +116,8 @@ struct FStudioGroundLife
     {
         for(const auto& Component:Tile.Components)if(auto* G=Cast<Group>(Component.Get());G&&G->ComponentHasTag(TEXT("GroundContactRooted")))Out.Add(G);
     }
+    void ReleaseArt(const ForestArt::FNativeTile& Art)
+    {TArray<Group*> Groups;RootedGroups(Art,Groups);Contact.ReleaseGroups(Groups);}
     void RetireTile(FIntPoint Key,const ForestArt::FNativeTile& Art)
     {
         TArray<Group*> Groups;RootedGroups(Art,Groups);
@@ -133,7 +135,7 @@ struct FStudioGroundLife
     }
 
     template<class Sample>
-    void Tick(AIsland& Island,UPrimitiveComponent& Surface,const TileMap& Near,ACharacter& Walker,const Sample& Query,float Delta,double Now,double Wet,double Rain,const TArray<Group*>* TrialGroups=nullptr)
+    void Tick(AIsland& Island,UPrimitiveComponent& Surface,const TileMap& Near,ACharacter& Walker,const Sample& Query,float Delta,double Now,double Wet,double Rain,const TArray<Group*>* TrialGroups=nullptr,const TileMap* Structural=nullptr)
     {
         Contact.Tick(Delta,Walker.GetActorLocation());
         UExplorerMotion* Motion=Walker.FindComponentByClass<UExplorerMotion>();
@@ -159,6 +161,7 @@ struct FStudioGroundLife
         for(int Y=-1;Y<=1;++Y)for(int X=-1;X<=1;++X){
             const FIntPoint Key=Focus+FIntPoint(X,Y);
             if(const auto* Art=Near.Find(Key);Art&&Art->IsValid())RootedGroups(**Art,Groups);
+            if(Structural)if(const auto* Art=Structural->Find(Key);Art&&Art->IsValid())RootedGroups(**Art,Groups);
             if(const auto* Loose=LitterGroups.Find(Key))for(const auto& E:*Loose)if(auto* G=E.Get())Groups.Add(G);
         }
         if(TrialGroups)Groups.Append(*TrialGroups);

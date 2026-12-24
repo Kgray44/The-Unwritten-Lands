@@ -11,7 +11,7 @@ class GroundMass(unittest.TestCase):
             self.assertIn(witness,p)
     def test_far_canonical_and_witness_only(self):
         p=(R/"StudioWorld.cpp").read_text();a=(R/"StudioArrivalPlan.h").read_text()
-        self.assertIn('Sample,Clear,&Run.Crowns,!Canopy)',p)
+        self.assertIn('Sample,Clear,&Run.Crowns,!Canopy,true,Canopy)',p)
         self.assertIn('sample,Clear,&crowns,false)',a)
         self.assertIn('FApp::IsUnattended()&&FParse::Param(FCommandLine::Get(),TEXT("StudioGroundFootprintWitness"))',p)
         self.assertIn('owned_only=1',p)
