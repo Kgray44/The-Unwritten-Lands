@@ -1,4 +1,5 @@
 #include "ForestArtNative.h"
+#include "StudioRoute.h"
 #include "StudioWoodOcclusion.h"
 #include "CC0ProductionSources.h"
 #include "GroundArtTrialSources.h"
@@ -52,6 +53,7 @@ inline constexpr const TCHAR* AspenYoung[]={TEXT("/Game/Megaplant_Library/Tree_E
 static_assert(UE_ARRAY_COUNT(CC0ShrubMiddle)==Variants(Role::ShrubMiddle)&&UE_ARRAY_COUNT(CC0ShrubFringe)==Variants(Role::ShrubFringe)&&UE_ARRAY_COUNT(CC0Nettle)==Variants(Role::Nettle)&&UE_ARRAY_COUNT(CC0LivingMoss)==Variants(Role::LivingMoss)&&UE_ARRAY_COUNT(CC0ScanDeadfall)==Variants(Role::ScanDeadfall)&&UE_ARRAY_COUNT(CC0ScanRoot)==Variants(Role::ScanRoot));
 static bool CC0Enabled()
 {
+    if(WildwoodStudio::LocalPreviewCommandScope())return true;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     const TCHAR* Args=FCommandLine::Get();FString Dir;
     return FApp::IsUnattended()&&FParse::Param(Args,TEXT("StudioCC0Production"))&&FParse::Param(Args,TEXT("WildwoodStudioProject"))&&

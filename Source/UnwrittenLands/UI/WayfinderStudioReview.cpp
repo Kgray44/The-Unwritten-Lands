@@ -3,6 +3,7 @@
 #include "WayfinderMenu.h"
 #include "Containers/Ticker.h"
 #include "../WildwoodStudio/StudioRoute.h"
+#include "../WildwoodStudio/StudioCaptureReadiness.h"
 #include "../WildwoodStudio/ForestArtNative.h"
 #include "../Verdant/LanternPalette.h"
 #include "Engine/World.h"
@@ -112,6 +113,10 @@ bool AWayfinderHUD::StudioReviewStep(float)
             if(FParse::Param(Args,TEXT("WildwoodStudioCurtainReview"))&&StudioCurtainActive)return Now<StudioReviewAt+180.?true:Fail(TEXT("actual player loading curtain did not release"));
             const FString GroundStage=Phase==1?TEXT("ArrivalSettled"):TEXT("ReentrySettled");
             if(!Site->StudioGroundTextureReadback(GroundStage,false))return Now<StudioReviewAt+180.?true:Fail(TEXT("actual ground textures remain unresolved"));
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            static WildwoodStudio::FStudioCaptureReadiness LocalCapture;
+            if(WildwoodStudio::LocalPreviewEnabled(GetWorld())&&!LocalCapture.Poll(GroundStage))return Now<StudioReviewAt+180.?true:Fail(TEXT("actual local preview shader/asset settle deadline"));
+#endif
             Site->StudioGroundTextureReadback(GroundStage,true);
             const auto CVar=[](const TCHAR* Name){const auto* C=IConsoleManager::Get().FindConsoleVariable(Name);return C?C->GetFloat():-999.;};
             const double Yaw=PC->GetControlRotation().Yaw,Camera=PC->PlayerCameraManager?PC->PlayerCameraManager->GetCameraRotation().Yaw:Yaw;

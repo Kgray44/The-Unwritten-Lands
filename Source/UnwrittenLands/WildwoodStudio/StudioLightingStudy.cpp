@@ -169,15 +169,20 @@ bool FStudioReferenceKey::Begin(UWorld& World,UDirectionalLightComponent* Sun,US
     UExponentialHeightFogComponent* Fog,FStudioLightBaseline B)
 {
     if(Active||VolumeActive||!IsInGameThread())return false;
-    Diagnostic=PrivateReadback(World);
+    Diagnostic=PrivateReadback(World);LocalPlayable=LocalPreviewEnabled(&World);
     // Ordinary play and old destinations are unchanged even with stray flags.
-    if(!Diagnostic)return true;
+    if(!Diagnostic&&!LocalPlayable)return true;
     WorldOwner=&World;SunOwner=Sun;SkyOwner=Sky;FogOwner=Fog;
     UE_LOG(LogTemp,Display,TEXT("STUDIO_LIGHT_BASE owner_angle=%.4f,%.4f kelvin=%.2f use_temperature=%d key=%.5f sky=%.5f"),
         B.Angle.Pitch,B.Angle.Yaw,B.Kelvin,int32(B.UsesTemperature),B.Intensity,B.SkyIntensity);
-    if(FParse::Param(FCommandLine::Get(),TEXT("StudioReferenceVolume")))
+    if(LocalPlayable||FParse::Param(FCommandLine::Get(),TEXT("StudioReferenceVolume")))
     {
         const auto* Args=FCommandLine::Get();
+        // The local player's quality setting remains theirs to edit; do not
+        // force a global renderer override or refuse ordinary lower quality.
+        if(LocalPlayable&&(CVar(TEXT("r.Fog"))<=0.f||CVar(TEXT("r.VolumetricFog"))<=0.f)){
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_LOCAL_PREVIEW_VOLUME skipped=1 quality_disabled=1"));return true;
+        }
         // Do not compete with existing Radiance shaft ownership or bypass
         // live renderer quality. Re-enable only the authored component bit.
         if(FParse::Param(Args,TEXT("RadianceForest"))||FParse::Param(Args,TEXT("RadianceShafts"))||
@@ -230,7 +235,13 @@ bool FStudioReferenceKey::Begin(UWorld& World,UDirectionalLightComponent* Sun,US
 }
 void FStudioReferenceKey::Read(const AActor& Owner,const FString& Stage)const
 {
-    if(!Diagnostic||!IsInGameThread()||!Owner.GetWorld()||Owner.GetWorld()!=WorldOwner.Get()||Stage.IsEmpty()||!PrivateReadback(*Owner.GetWorld()))return;
+    if(!IsInGameThread()||!Owner.GetWorld()||Owner.GetWorld()!=WorldOwner.Get()||Stage.IsEmpty())return;
+    if(LocalPlayable&&LocalPreviewEnabled(Owner.GetWorld())){
+        const auto* LocalFog=FogOwner.Get();const auto* LocalSun=SunOwner.Get();
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_LOCAL_PREVIEW_RENDERER stage=%s rt=%.0f rt_enabled=%.0f hwgi=%.0f gi=%.0f vsm=%.0f rt_sun=%d volume=%.0f component_volume=%d"),
+            *Stage,CVar(TEXT("r.RayTracing")),CVar(TEXT("r.RayTracing.Enable")),CVar(TEXT("r.Lumen.HardwareRayTracing")),CVar(TEXT("r.DynamicGlobalIlluminationMethod")),CVar(TEXT("r.Shadow.Virtual.Enable")),LocalSun?int32(LocalSun->GetCastRaytracedShadow()==ECastRayTracedShadow::Enabled):-1,CVar(TEXT("r.VolumetricFog")),int32(LocalFog&&LocalFog->bEnableVolumetricFog));
+    }
+    if(!Diagnostic||!PrivateReadback(*Owner.GetWorld()))return;
     const auto* Sun=SunOwner.Get();const auto* Sky=SkyOwner.Get();const auto* Fog=FogOwner.Get();
     const uint64 Frame=GFrameCounter;
     UE_LOG(LogTemp,Display,TEXT("STUDIO_LIGHT_STAGE stage=%s frame=%llu profile=%s gi_method=%.0f lumen_diffuse=%.0f hardware_lumen=%.0f vsm=%.0f volumetric=%.0f fog=%.0f"),
@@ -310,6 +321,6 @@ void FStudioReferenceKey::End(FStudioLightBaseline B)
         UE_LOG(LogTemp,Display,TEXT("STUDIO_REFERENCE_VOLUME released=%d"),int32(Fog&&!Fog->bEnableVolumetricFog));
     }
     VolumeActive=false;
-    Active=Diagnostic=false;WorldOwner.Reset();SunOwner.Reset();SkyOwner.Reset();FogOwner.Reset();
+    Active=Diagnostic=LocalPlayable=false;WorldOwner.Reset();SunOwner.Reset();SkyOwner.Reset();FogOwner.Reset();
 }
 }

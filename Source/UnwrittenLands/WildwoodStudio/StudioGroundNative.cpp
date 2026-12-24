@@ -1,4 +1,5 @@
 #include "StudioGroundNative.h"
+#include "StudioRoute.h"
 #include "CoreMinimal.h"
 #include "Engine/Texture.h"
 #include "StudioGroundTextureWitness.h"
@@ -91,7 +92,7 @@ bool TrialMatches(UMaterialInterface* Material,bool bEcology=false,bool bV3=fals
 UMaterialInterface* GroundMaterial()
 {
     const auto* Args=FCommandLine::Get();
-    const bool bTrial=FParse::Param(Args,TEXT("WildwoodStudioGroundTrial"));
+    const bool bTrial=LocalPreviewCommandScope()||FParse::Param(Args,TEXT("WildwoodStudioGroundTrial"));
     const bool bV2=FParse::Param(Args,TEXT("StudioGroundEcologyV2"));
     const bool bV3=FParse::Param(Args,TEXT("StudioGroundEcologyV3"));
     const bool bEcology=bV2||bV3;
@@ -112,6 +113,6 @@ UMaterialInterface* GroundMaterial()
 }
 bool GroundTextureReadback(UMaterialInterface* Current,const FString& Stage,bool Log)
 {
-    return ObserveGroundTextures(Current,FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioGroundTrial")),*Stage,Log,(FParse::Param(FCommandLine::Get(),TEXT("StudioGroundEcologyV2"))||FParse::Param(FCommandLine::Get(),TEXT("StudioGroundEcologyV3")))).Ready();
+    return ObserveGroundTextures(Current,LocalPreviewCommandScope()||FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioGroundTrial")),*Stage,Log,(FParse::Param(FCommandLine::Get(),TEXT("StudioGroundEcologyV2"))||FParse::Param(FCommandLine::Get(),TEXT("StudioGroundEcologyV3")))).Ready();
 }
 }

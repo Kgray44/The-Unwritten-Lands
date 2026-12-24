@@ -31,7 +31,7 @@ class StudioPackage(unittest.TestCase):
             self.assertEqual(ns['capacity'](root,packages,own=a)['studio'],[a.name])
     def test_exact_private_acceptance_and_actual_packaged_game(self):
         s=(R/'Tools/StudioPackage.py').read_text(encoding='utf-8-sig')
-        for token in ('STUDIO_PRIVATE_LOCAL_PACKAGE_ONLY','editor_route_sha256','editor_coverage_sha256','reviewed_images','licensed_sources','with P.lock(\'worker\')','with P.lock(\'registry\')','Retention.manifest(stage)','proof=inspect(log,profile,commit,editor_stamp,ec,ground_profile==\'height_blend\',curtain_review=True)','Cooked world identity differs','LOCAL_PRIVATE_PACKAGE_PASS_PENDING_VISUAL_REVIEW','normal_pointers_unchanged'):
+        for token in ('STUDIO_PRIVATE_LOCAL_PACKAGE_ONLY','editor_route_sha256','editor_coverage_sha256','reviewed_images','licensed_sources','with P.lock(\'worker\')','with P.lock(\'registry\')','Retention.manifest(stage)','proof=inspect(log,profile,commit,editor_stamp,ec,ground_profile==\'height_blend\',curtain_review=True,production=True,spatial_layers=True,geology_layers=True)','Cooked world identity differs','LOCAL_PRIVATE_PACKAGE_PASS_PENDING_VISUAL_REVIEW','normal_pointers_unchanged'):
             self.assertIn(token,s)
         self.assertIn('driver_only_delta',s)
         self.assertIn('Exact cooked loose ground contact source missing',s)
