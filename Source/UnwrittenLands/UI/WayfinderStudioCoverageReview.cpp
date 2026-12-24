@@ -4,6 +4,8 @@
 #include "../WildwoodStudio/StudioRoute.h"
 #include "../WildwoodStudio/ForestArtNative.h"
 #include "../WildwoodStudio/StudioLumenGeometryWitness.h"
+#include "../WildwoodStudio/StudioSkeletalRTGeometryWitness.h"
+#include "Components/InstancedSkinnedMeshComponent.h"
 #include "../Character/ExplorerCrouch.h"
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/Character.h"
@@ -97,6 +99,22 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         const auto Hit=HitWitness.Tick(Names[Region],PC->PlayerCameraManager,FPaths::ProjectSavedDir());
         if(Hit==WildwoodStudio::FStudioLumenGeometryWitness::EResult::Waiting)return true;
         if(Hit==WildwoodStudio::FStudioLumenGeometryWitness::EResult::Failed)return Fail(TEXT("hardware geometry witness"));
+#if RHI_RAYTRACING
+        if(Hit==WildwoodStudio::FStudioLumenGeometryWitness::EResult::Complete)
+        {
+            TInlineComponentArray<UInstancedSkinnedMeshComponent*> TreeBatches(Site);
+            UInstancedSkinnedMeshComponent* Closest=nullptr;double Distance=TNumericLimits<double>::Max();
+            for(auto* Batch:TreeBatches)
+            {
+                if(!IsValid(Batch)||!Batch->IsRegistered()||!Batch->ComponentHasTag(TEXT("StudioNativeTree"))||
+                    !GetPathNameSafe(Batch->GetSkinnedAsset()).EndsWith(TEXT("Tree_Norway_Spruce_01_C.Tree_Norway_Spruce_01_C")))continue;
+                const double D=FVector::DistSquared(Batch->Bounds.Origin,CameraPose());
+                if(D<Distance){Closest=Batch;Distance=D;}
+            }
+            if(Closest)WildwoodStudio::QueueSkeletalRTGeometryWitness(*Closest,Names[Region]);
+            else UE_LOG(LogTemp,Display,TEXT("STUDIO_SKELETAL_RT scene=%s actual_component=0 observed=0 reason=representative_absent"),Names[Region]);
+        }
+#endif
         if(!Site->StudioCoverageArtWitness(Anchor,Names[Region]))return Fail(TEXT("actual resident terrain/asset seat witness missing"));
         Site->StudioGroundTextureReadback(Stage,true);
         WildwoodStudio::ForestArt::LogNativeResidency(*Site,Stage);}

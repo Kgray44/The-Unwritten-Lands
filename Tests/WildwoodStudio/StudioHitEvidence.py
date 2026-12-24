@@ -18,7 +18,7 @@ def actual_profile(data,hardware):
     rows=re.findall(r"STUDIO_COVERAGE_LIGHT scene=(\w+) rt=(-?\d+) rt_enable=(-?\d+) lumen_hw=(-?\d+) gi_method=(-?\d+) vsm=(-?\d+) volumetric=(-?\d+) adaptation=(-?\d+)",data)
     if [r[0] for r in rows]!=["Forest","Bank","Raised","Slope","Offtrail","ForestReturn"]:
         raise ValueError("Actual matched route lighting rows missing")
-    if any(int(r[3])!=int(hardware) or (hardware and int(r[1])!=1) for r in rows):
+    if any(int(r[3])!=int(hardware) or int(r[4])!=1 or int(r[5])!=1 or (hardware and int(r[1])!=1) for r in rows):
         raise ValueError("Actual hardware selection differs from generated profile")
     return dict(profile="hardware" if hardware else "software",rows=rows,normal_surface_cache_claim=False)
 
@@ -46,6 +46,15 @@ def inspect(data,profile):
         result[scene]=images
     # Identical dark diagnostic images may be real evidence, not a reason
     # to select different pixels or silently retry. No photometric claim.
-    return dict(status="MEASURED_HARDWARE_GEOMETRY_DIAGNOSTIC_PENDING_VISUAL_REVIEW",scenes=result,
-                actual_render_readback=True,hit_lighting_mode1=False,output_restored=True,
+    skinned={}
+    for scene in SCENES:
+        native=re.findall(r"STUDIO_SKELETAL_RT scene="+scene+r" ([^\r\n]+)",data)
+        if len(native)!=1:raise ValueError("Actual representative instanced skinned readback missing")
+        fields=dict(piece.split("=",1) for piece in native[0].split(" ") if "=" in piece)
+        if fields.get("observed")=="1":
+            if fields.get("nanite_mesh")!="1" or fields.get("mode")!="0" or fields.get("submission_claim")!="0":
+                raise ValueError("Unexpected actual skinned proxy state")
+        skinned[scene]=fields
+    return dict(status="MEASURED_HARDWARE_GEOMETRY_DIAGNOSTIC_PENDING_VISUAL_REVIEW",scenes=result,actual_instanced_skinned_readback=skinned,
+                actual_render_readback=True,hit_lighting_mode1=False,output_restored=True,actual_ray_submission_claim=False,
                 exposure_locked_claim=False,physical_illumination_qualified=False)
