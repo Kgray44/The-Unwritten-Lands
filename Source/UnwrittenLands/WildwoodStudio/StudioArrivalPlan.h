@@ -43,7 +43,9 @@ ArrivalPlan RankStudioArrival(std::uint64_t seed,const Sampler& sample,const For
         std::vector<Placement> all;
         const int tx=int(std::floor(p.X/TileM)),ty=int(std::floor(p.Y/TileM));
         for(int dy=-2;dy<=2;++dy)for(int dx=-2;dx<=2;++dx){
-            const auto plan=PlanTile(seed,tx+dx,ty+dy,sample,Clear,&crowns);
+            // Preserve scenic launch ranking from the canonical macro art; the
+            // new nonblocking low layer must not relocate an existing arrival.
+            const auto plan=PlanTile(seed,tx+dx,ty+dy,sample,Clear,&crowns,false);
             for(const auto& a:plan.Items)if(std::hypot(a.X-p.X,a.Y-p.Y)<36.)all.push_back(a);
         }
         for(int h=0;h<16;++h){

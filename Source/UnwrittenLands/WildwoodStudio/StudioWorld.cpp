@@ -10,6 +10,8 @@
 #include "Materials/MaterialInterface.h"
 #include "Misc/SecureHash.h"
 #include "Misc/App.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Kismet/GameplayStatics.h"
 #include "GameFramework/Character.h"
 
@@ -120,10 +122,20 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
         return FVector2D::DistSquared(FVector2D(P.X,P.Y),Run.SpawnM)>FMath::Square(2.+P.HeelRadiusM);
     };
     const double TileStarted=FPlatformTime::Seconds();
-    auto Plan=WildwoodStudio::ForestArt::PlanTile(StudioSeed,Key.X,Key.Y,Sample,Clear,&Run.Crowns);
+    // Far canopy never pays for the dense visual-only low layer; its
+    // mature deterministic plan is independent of this optional detail.
+    auto Plan=WildwoodStudio::ForestArt::PlanTile(StudioSeed,Key.X,Key.Y,Sample,Clear,&Run.Crowns,!Canopy);
     // Two disjoint residency layers share one deterministic complete plan.
     // Never reselect a variant or duplicate physical stems in the foreground.
     std::erase_if(Plan.Items,[Canopy](const auto& P){return WildwoodStudio::ForestArt::Mature(P.Kind)!=Canopy;});
+    // Optional bounded private observation: source-bound projected geometric
+    // coverage of owned items, not an opaque-pixel or shadow claim. Native
+    // renderer/plant motion still requires matched visual review.
+    if(!Canopy&&FApp::IsUnattended()&&FParse::Param(FCommandLine::Get(),TEXT("StudioGroundFootprintWitness")))
+    {
+        const auto Coverage=WildwoodStudio::ForestArt::MeasureGroundCoverage(Key.X*16.,Key.Y*16.,16.,Plan.Items,Run.Crowns,Sample,1.);
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_FOOTPRINT tile=%d,%d dry=%u rooted=%u any=%u overlap=%u unknown=%u owned_only=1 step_m=1"),Key.X,Key.Y,Coverage.Dry,Coverage.Rooted,Coverage.Any,Coverage.Overlap,Coverage.Unknown);
+    }
     auto Tile=MakeUnique<WildwoodStudio::ForestArt::FNativeTile>();FString Error;
     if(!WildwoodStudio::ForestArt::BuildTile(Owner,Parent,Plan,*Tile,Error)){
         Failed.Add(Key);
