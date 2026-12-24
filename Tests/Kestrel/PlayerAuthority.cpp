@@ -23,8 +23,8 @@ int main(){
    const auto view=FlightControls(true,0.,0.,-.24,0.,0.);
    mouse.Step(view.Pitch,45.,13.,-2.,1./60,i>=27,&r,1.2,0.,65,false,true,true);
  }
- Check(keys.Command>-.05&&keys.Command<0.,"launch sprint W retains efficient explicit cruise trim");
- Check(mouse.Command>-.05&&mouse.Command<0.,"stationary down-facing launch view retains cruise trim");
+ Check(std::abs(keys.Command)<1.e-9,"launch sprint W retains efficient explicit cruise trim");
+ Check(std::abs(mouse.Command)<1.e-9,"stationary down-facing launch view retains cruise trim");
  keys.Step(0.,40.,13.,-2.,1./60,true,&r,1.2,0.,65,false,true,false);
  for(int i=0;i<120;++i){
    keys.Step(-1.,40.,13.,-2.,1./60,true,&r,1.2,0.,65,false,true,false);
@@ -49,6 +49,25 @@ int main(){
    const auto old=Fly(launchRig,launch,hz,60,NoTrace{},ConstantAir{},[](double,Vec,Vec,Controls){return Manual(-.28,0.);});
    std::printf("held-W launch %dHz range %.1fm loaded %.2fs stable %.2fs max dive %.1fdeg prior-half-dive range %.1fm\n",hz,std::hypot(f.Position.x,f.Position.y),f.LoadedSeconds,stable,maxDown*180./Pi,std::hypot(old.Position.x,old.Position.y));
    Check(f.Valid&&f.Landed&&f.LoadedSeconds>5.&&stable>3.&&std::hypot(f.Position.x,f.Position.y)>1.2*std::hypot(old.Position.x,old.Position.y),"matched launch must sustain useful glide, not inherit a half dive");
+ }
+ // Inherited W must not hide even a slight nose-down load. A real calm
+ // glide retains velocity and altitude much longer than the prior -.04.
+ for(int scenarioMode:{0,2}){
+   struct CruiseMetric{double Range=0.,Stable=0.,MaxSink=0.;};
+   const auto compare=[&](double trim){
+     Scenario s{45,{-5.374,-5.374,3.8},scenarioMode?Vec{6,2,.5}:Vec{},0,0,true};
+     s.InitialWing={-3.*Pi/4.,0.,0.};
+     CruiseMetric m;
+     const auto f=Fly(launchRig,s,120,60,[&](const FlightPoint& p){
+       if(p.Open>=.99&&p.Velocity.z<1.&&p.Velocity.z>-6.5&&std::hypot(p.Velocity.x,p.Velocity.y)>3.)m.Stable+=1./120.;
+       m.MaxSink=std::max(m.MaxSink,-p.Velocity.z);
+     },[&](Vec,double t,Vec w){if(scenarioMode){const double a=std::clamp(t/15.,0.,1.);w={6.-2.6*a,2.-.9*a,.5-2.2*a};}return w;},
+       [&](double,Vec,Vec,Controls){return Manual(trim,0.);});
+     Check(f.Valid&&f.Landed,"real neutral-cruise physical fixture");m.Range=std::hypot(f.Position.x,f.Position.y);return m;
+   };
+   const auto biased=compare(-.04),neutral=compare(0.);
+   std::printf("neutral versus inherited downward trim mode%d range %.2f->%.2fm, stable %.2f->%.2fs, max sink %.2f->%.2fm/s\n",scenarioMode,biased.Range,neutral.Range,biased.Stable,neutral.Stable,biased.MaxSink,neutral.MaxSink);
+   Check(neutral.Range>biased.Range&&neutral.Stable>biased.Stable+3.&&neutral.MaxSink<biased.MaxSink*.65,"true inherited neutral improves calm and adverse glide without fake thrust");
  }
  // Explicit S flare pulse is not a whole-flight takeover. Real post-pulse
  // terrain-relative closure reduces load when the player has arrested sink.

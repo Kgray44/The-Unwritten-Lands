@@ -2,7 +2,7 @@ import sys
 import unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"Tools/Kestrel"))
-from PlayerAuthorityEvidence import bank_witness,swoop_witness
+from PlayerAuthorityEvidence import bank_witness,swoop_witness,cruise_dive_witness,wall_scope_hitch
 
 
 def bank_trace(dip=False,drift=False):
@@ -51,6 +51,21 @@ class AuthorityEvidence(unittest.TestCase):
         self.assertIsNone(swoop_witness(exact.replace("LIVING_SWOOP_SAMPLE","KESTREL_PRACTICE")))
         self.assertIsNone(swoop_witness(exact.replace("airspeed_ms=17.00000","airspeed_ms=25.00000")))
         self.assertIsNone(swoop_witness(exact.replace("held=1","held=0")))
+    def test_fresh_deliberate_dive_required(self):
+        text="KESTREL_CRUISE_DIVE release_launch_W=1 stable_s=3.05 height_m=45.0\nKESTREL_CRUISE_DIVE_INPUT fresh_W=1 pitch_deg=-2.0 airspeed_ms=16.0\nKESTREL_CRUISE_DIVE_WITNESS flap_deg=-13.2 pitch_deg=-6.2 airspeed_ms=17.4\nKESTREL_CRUISE_DIVE_RECOVERY pilot_released=1 pitch_deg=-5.9"
+        self.assertIsNotNone(cruise_dive_witness(text))
+        self.assertIsNone(cruise_dive_witness(text.replace("fresh_W=1","fresh_W=0")))
+        self.assertIsNone(cruise_dive_witness(text.replace("flap_deg=-13.2","flap_deg=-2.6")))
+    def test_wall_scope_does_not_claim_uncapped_component(self):
+        actual=dict(status="unqualified",exit=0,wall_hitch_verified=True,native_hitch_seconds=None,
+                    wall_hitch_evidence=dict(wall_s=.500753,component_s=.400,accepted_s=.125,world_cap_s=.400,engine_capped=True))
+        text="LIVING_HITCH_PASS requested=0.500 landed_and_restored=1"
+        self.assertTrue(wall_scope_hitch(actual,text,.5))
+        self.assertEqual(actual["status"],"unqualified")
+        self.assertIsNone(actual["native_hitch_seconds"])
+        self.assertFalse(wall_scope_hitch(actual,text.replace("landed_and_restored=1","landed_and_restored=0"),.5))
+        actual["wall_hitch_evidence"]["wall_s"]=.450
+        self.assertFalse(wall_scope_hitch(actual,text,.5))
     def test_high_dive_has_distinct_speed_and_rise_floor(self):
         self.assertIsNone(swoop_witness(dive_trace([(10,26,100,-6),(20,24,98,-2),(30,20,99,2),(40,17,102,3)]),high_dive=True))
         self.assertIsNotNone(swoop_witness(dive_trace([(10,42,100,-10),(20,39,95,-4),(30,32,97,4),(40,25,104,5)]),high_dive=True))
