@@ -49,7 +49,7 @@ def compare(a,b):
         frame=[]
         for source in (a,b):
             image=source["images"][capture];p=regular(ROOT,Path(image["file"]));require(sha(p)==image["sha256"],"Actual rendered frame changed");frame.append(metrics(p))
-        result[stage]={"camera_distance_cm":delta,"camera_angle_degrees":angle,"baseline":frame[0],"reference_key":frame[1],"baseline_climate":x["climate"],"reference_climate":y["climate"],"baseline_key":x["actual"]["key"],"reference_key":y["actual"]["key"],"baseline_sky":x["actual"]["sky"],"reference_sky":y["actual"]["sky"]}
+        result[stage]={"camera_distance_cm":delta,"camera_angle_degrees":angle,"baseline":frame[0],"reference_key":frame[1],"baseline_climate":x["climate"],"reference_climate":y["climate"],"baseline_key_light":x["actual"]["key"],"reference_key_light":y["actual"]["key"],"baseline_sky":x["actual"]["sky"],"reference_sky":y["actual"]["sky"]}
     return {"source":a["source"],"same_actual_dll":True,"status":"MATCHED_NATIVE_RGB_MEASUREMENT_PENDING_VISUAL_REVIEW","scenes":result,"physical_luminance_claim":False,"art_accepted":False}
 def main():
     p=argparse.ArgumentParser(description=__doc__);p.add_argument("--baseline",type=Path,required=True);p.add_argument("--reference",type=Path,required=True);p.add_argument("--result",type=Path,required=True);a=p.parse_args()
