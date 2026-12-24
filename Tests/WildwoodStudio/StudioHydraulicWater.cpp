@@ -33,7 +33,7 @@ int main(){
             const auto [it,added]=basinStages.emplace(n.PondBasin,n.MeshPondStageM);assert(added||it->second==n.MeshPondStageM);
             if(n.Channel)assert(n.MeshPondStageM==n.MeshWaterStageM);
             const double pd=n.FilledHeightM-n.MeshPondStageM;if(pd>1.e-9){++loweredPonds;maxPondDrop=std::max(maxPondDrop,pd);}
-            if(n.Receiver!=NoReceiver){const auto& b=f.Nodes()[n.Receiver];if(b.Channel)assert(b.MeshWaterStageM<=n.MeshPondStageM+1.e-9);if(b.PondBasin!=NoReceiver)assert(b.MeshPondStageM<=n.MeshPondStageM+1.e-9);}
+            if(n.Receiver!=NoReceiver){const auto& b=f.Nodes()[n.Receiver];if(b.Channel)assert(b.MeshWaterStageM==n.MeshPondStageM);if(b.PondBasin!=NoReceiver)assert(b.MeshPondStageM<=n.MeshPondStageM+1.e-9);}
         }
         const double drop=n.WaterSurfaceM-n.MeshWaterStageM;if(drop>1.e-9){++lowered;maxDrop=std::max(maxDrop,drop);}
     }
@@ -93,7 +93,7 @@ int main(){
         for(std::size_t j=0;j<std::min<std::size_t>(3,severe.size());++j){
             const auto i=severe[j].second;std::printf("  grade %.3f ",severe[j].first);
             for(std::size_t n=0;n<3;++n){const auto& v=next.Vertices[next.Indices[i+n]];const auto q=f.SurfaceSample(v.X+center.first,v.Y+center.second),legacySample=legacy.SurfaceSample(v.X+center.first,v.Y+center.second);
-                std::printf("xy %.2f,%.2f z %.2f d %.2f old %.2f source %.2f ground %.2f channel %d pond %d tangent %.2f,%.2f clamped %d;",v.X+center.first,v.Y+center.second,v.Z,v.Depth,legacySample.WaterSurfaceM,q.MeshWaterSurfaceM,q.HeightM,int(q.Channel),int(q.Pond),q.MeshWaterStageDX,q.MeshWaterStageDY,int(q.MeshWaterConstrained));}
+                std::printf("xy %.2f,%.2f z %.2f d %.2f old %.2f source %.2f ground %.2f channel %d pond %d tangent %.2f,%.2f clamped %d node %zu basin %zu;",v.X+center.first,v.Y+center.second,v.Z,v.Depth,legacySample.WaterSurfaceM,q.MeshWaterSurfaceM,q.HeightM,int(q.Channel),int(q.Pond),q.MeshWaterStageDX,q.MeshWaterStageDY,int(q.MeshWaterConstrained),q.MeshWaterSourceNode,q.MeshWaterSourceBasin);}
             std::puts("");
         }
         // This actual Bank transition had a false 0.94m pond-to-stream
