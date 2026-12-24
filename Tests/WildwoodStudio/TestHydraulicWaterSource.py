@@ -28,7 +28,7 @@ class HydraulicWaterSource(unittest.TestCase):
         for x in ("double(v.WaterM)-double(v.HeightM)", "a.P.Depth/(a.P.Depth-b.P.Depth)", "key(indices[i+n],indices[i+(n+1)%3])", "v.NX+=nx;v.NY+=ny;v.NZ+=nz"):
             self.assertIn(x,m)
         w=(S/"StudioWorld.cpp").read_text()
-        for x in ("BuildWaterMesh(Run.Mesh,true)", "P.W>P.H+.025", "BindHydraulicSections(*Sea", "STUDIO_HYDRAULIC_MESH", "STUDIO_HYDRAULIC_RAPIDS", "Sea->SetMaterial(Role,StreamWater)"):
+        for x in ("BuildWaterMesh(Run.Mesh,true)", "P.W>P.H+.025", "BindHydraulicSections(*Sea", "STUDIO_HYDRAULIC_MESH", "STUDIO_HYDRAULIC_RAPIDS", "Sea->SetMaterial(HydraulicRoleIndex,StreamWater)"):
             self.assertIn(x,w)
         native=(S/"StudioWaterNative.h").read_text()
         for x in ("UV.Emplace(-2.,0.)","Coast::WetAreaGain(P.Depth)","DepthRole.Emplace(P.Depth,0.)", "Tints.Emplace(.5f,.5f,float(FMath::Clamp(P.Depth/.11,0.,1.)),0.f)", "Geometry.UnsupportedFaceCount!=0", "VerifyHydraulicSectionSource", "Actual->ProcIndexBuffer[I]!=uint32(Expected.LocalIndices[I])"):
