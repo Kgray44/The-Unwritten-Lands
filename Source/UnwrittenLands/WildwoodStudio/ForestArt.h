@@ -21,6 +21,7 @@ enum class Role:unsigned char { Spruce,Aspen,SpruceYoung,AspenYoung,Fern,Grass,F
 enum class Assembly:unsigned char { Canopy,FernBed,Deadfall,Regrowth,RockRidge,EdgeMeadow,GroundMass,TrunkGrove,GapSuccession,LargeDeadfall,RiverShelf,RockCompanion,CC0Visual,Midstory,Bedrock,Scree,GroundAccent };
 enum class Contact:unsigned char { None,Rooted,Trunk,Obstacle };
 enum class GeologyBand:unsigned char { None,Outcrop,SteepOutcrop,Shoulder,Companion,Scree };
+enum class MossNiche:unsigned char { None,Bank,RootEdge,DeadfallEdge,RockEdge };
 struct Site
 {
     bool Valid=false;double HeightM=0.,WaterDepthM=0.,NormalX=0.,NormalY=0.,NormalZ=1.,Slope=0.;
@@ -41,6 +42,7 @@ struct Placement
     double HalfLengthM=0.,HalfWidthM=0.,FootprintYaw=0.; // fitted actual long geological obstacle
     GeologyBand Geology=GeologyBand::None;
     bool SlopePocket=false; // optional physically supported rooted vegetation
+    MossNiche MossColony=MossNiche::None; // append-only true native micro-geometry
     bool operator==(const Placement&)const=default;
 };
 // Measured native horizontal source extents (geometric mean of X/Y, metres).
@@ -60,6 +62,7 @@ struct CrownMetrics
     bool SlopePockets=false; // private opt-in until matched actual render
     bool GroundArtTrial=false; // private author and fresh receipt only
     std::array<std::array<ScanDimensions,17>,unsigned(Role::Count)> Scans{};
+    bool MossColonies=false; // isolated source-approved native display trial
     const ScanDimensions* Scan(Role kind,unsigned variant)const
     {
         const unsigned k=unsigned(kind);
@@ -95,6 +98,7 @@ struct TilePlan
     unsigned SlopePocketRequested=0,SlopePocketAccepted=0;
     unsigned GroundAccents=0,GroundAccentRejected=0;
     unsigned GeologySampled=0,GeologyHabitat=0,GeologyRollRejected=0,GeologyFitRejected=0,GeologyClearanceRejected=0;
+    unsigned MossColonyRequested=0,MossColonyAccepted=0,MossColonyRejected=0;
 };
 struct NoExtraClearance {bool operator()(const Placement&)const{return true;}};
 constexpr std::uint64_t Key(int x,int y,std::uint64_t seed,std::uint64_t salt)
@@ -233,6 +237,114 @@ inline bool PhysicalConflict(const Placement& a,const Placement& b)
 }
 inline bool Owns(const Placement& a,int tx,int ty)
 {return int(std::floor(a.X/TileM))==tx&&int(std::floor(a.Y/TileM))==ty;}
+inline constexpr unsigned MossColonyTileBudget=24,MossColonyMembers=12;
+inline MossNiche MossShelter(Role k)
+{
+    if(Mature(k)||Young(k)||k==Role::Root||k==Role::ScanRoot||k==Role::Stump)return MossNiche::RootEdge;
+    if(k==Role::Deadwood||k==Role::ScanDeadfall)return MossNiche::DeadfallEdge;
+    if(k==Role::Moss||k==Role::Stone||k==Role::Cliff)return MossNiche::RockEdge;
+    return MossNiche::None;
+}
+inline bool MossMicroHabitat(const Site& h)
+{
+    // Dry soil immediately above a real damp bank or sheltered parent;
+    // no inundated/channel surfaces, sunbaked slopes or invented roots.
+    return Safe(h,.36,.35)&&!h.Wet&&h.WaterDepthM<=.001&&h.Moisture>=.59&&
+        h.Exposure<=.68&&h.CanopyPotential>=.23&&h.RockPotential<=.72;
+}
+template<class Sampler> bool MossMicroSupport(const Placement& p,const ScanDimensions& d,const Site& h,const Sampler& sample)
+{
+    // Measured source bounding heel footprint, tilted to actual surface.
+    // Native instance seating separately traces actual world collision.
+    const double co=std::cos(p.Yaw),si=std::sin(p.Yaw),dot=co*h.NormalX+si*h.NormalY;
+    const double ax=co-dot*h.NormalX,ay=si-dot*h.NormalY,az=-dot*h.NormalZ;
+    const double len=std::sqrt(ax*ax+ay*ay+az*az);if(len<1.e-8)return false;
+    const double ux=ax/len,uy=ay/len,uz=az/len;
+    const double vx=h.NormalY*uz-h.NormalZ*uy,vy=h.NormalZ*ux-h.NormalX*uz,vz=h.NormalX*uy-h.NormalY*ux;
+    for(double a:{-1.,1.})for(double b:{-1.,1.}){
+        const double xx=a*.5*d.WidthM*p.Scale,yy=b*.5*d.DepthM*p.Scale;
+        const auto q=sample(p.X+ux*xx+vx*yy,p.Y+uy*xx+vy*yy);
+        if(!MossMicroHabitat(q)||std::abs(q.HeightM-(h.HeightM+uz*xx+vz*yy))>.007)return false;
+    }
+    return true;
+}
+template<class Sampler,class Clear> void AppendMossColonies(TilePlan& plan,std::uint64_t seed,const Sampler& sample,const Clear& clear,
+    const CrownMetrics& metrics,const std::vector<Placement>& crowns)
+{
+    if(!metrics.CC0Production||!metrics.MossColonies)return;
+    struct Center {double X,Y,Priority;std::uint64_t Id,Parent;MossNiche Niche;};
+    const double minX=plan.X*TileM,maxX=minX+TileM,minY=plan.Y*TileM,maxY=minY+TileM;
+    constexpr double Step=1.4,Margin=1.0;
+    std::vector<Center> centers;
+    for(int j=int(std::floor(minY/Step));j<=int(std::floor(maxY/Step));++j)
+    for(int i=int(std::floor(minX/Step));i<=int(std::floor(maxX/Step));++i)
+    {
+        const auto k=Key(i,j,seed,0xb4c0101ull);
+        const double x=(i+.5)*Step+.48*(Unit(k^1ull)-.5),y=(j+.5)*Step+.48*(Unit(k^2ull)-.5);
+        if(x<minX+Margin||x>maxX-Margin||y<minY+Margin||y>maxY-Margin)continue;
+        const auto h=sample(x,y);if(!MossMicroHabitat(h))continue;
+        const double patch=Region(x,y,3.6,seed,0xb4c0102ull);
+        if(patch<.47||Unit(k^3ull)>.18+.48*patch)continue;
+        MossNiche niche=MossNiche::None;std::uint64_t parent=0;
+        double closest=1.1;
+        // Only already accepted physical local art or actual mature halo
+        // can provide a sheltered parent; no fake wood or rock support.
+        const auto check=[&](const Placement& p){
+            const auto kind=MossShelter(p.Kind);if(kind==MossNiche::None)return;
+            const double dst=std::hypot(x-p.X,y-p.Y);
+            if(dst>p.HeelRadiusM+1.5)return;
+            Placement probe;probe.Kind=Role::LivingMoss;probe.Interaction=Contact::Rooted;probe.X=x;probe.Y=y;probe.HeelRadiusM=.09;
+            if(PhysicalConflict(probe,p))return;
+            const double edge=FittedLong(p)?std::max(0.,dst-std::max(p.HalfLengthM,p.HalfWidthM)):std::max(0.,dst-p.HeelRadiusM);
+            if(edge<closest){closest=edge;niche=kind;parent=p.Id;}
+        };
+        for(const auto& p:plan.Items)check(p);
+        for(const auto& p:crowns)check(p);
+        if(niche==MossNiche::None){
+            // Moist bank shelves without nearby wood can host small
+            // discontinuous colonies, never the water or open dry ground.
+            if(h.DrainageDistanceM>5.5||h.Moisture<.72||h.Exposure>.56)continue;
+            niche=MossNiche::Bank;
+        }
+        centers.push_back({x,y,h.Moisture+.25*patch+.18*(1.-h.Exposure)+.10*(parent!=0),k,parent,niche});
+    }
+    std::sort(centers.begin(),centers.end(),[](const Center& a,const Center& b){return a.Priority!=b.Priority?a.Priority>b.Priority:a.Id<b.Id;});
+    // Actual moss scan plants are 1-4 cm, not a large carpet mesh.
+    // A few clustered members make their scale read naturally near feet.
+    // Reserve old art before new moss; no replacement or capacity increase.
+    unsigned colonies=0;
+    for(const auto& c:centers)
+    {
+        if(colonies>=3||plan.MossColonyAccepted>=MossColonyTileBudget||plan.Items.size()>=TileBudget)break;
+        unsigned members=0;
+        for(unsigned n=0;n<MossColonyMembers;++n)
+        {
+            const auto key=Mix(c.Id^Mix(0xb4c0103ull+n));
+            const double angle=2.*Pi*Unit(key^1ull),radius=.075*std::sqrt(Unit(key^2ull));
+            const double x=c.X+radius*std::cos(angle),y=c.Y+radius*std::sin(angle);
+            const auto h=sample(x,y);if(!MossMicroHabitat(h))continue;
+            const unsigned variant=unsigned(key%Variants(Role::LivingMoss));const auto* d=metrics.Scan(Role::LivingMoss,variant);if(!d)continue;
+            const double scale=.89+.23*Unit(key^3ull),heel=.5*std::hypot(d->WidthM,d->DepthM)*scale;
+            if(heel>.022||d->HeightM*scale>.045)continue; // never inflate a single sprig
+            Placement p{Mix(key^0xb4c0104ull),Mix(c.Id^0xb4c0105ull),Assembly::CC0Visual,Role::LivingMoss,variant,x,y,h.HeightM-.001,
+                h.NormalX,h.NormalY,h.NormalZ,2.*Pi*Unit(key^4ull),scale,0.,heel,.001,Contact::Rooted,c.Parent};
+            p.MossColony=c.Niche;
+            ++plan.MossColonyRequested;
+            bool blocked=!clear(p)||!MossMicroSupport(p,*d,h,sample)||!Owns(p,plan.X,plan.Y);
+            for(const auto& prior:plan.Items){
+                if(PhysicalConflict(p,prior)){blocked=true;break;}
+                if(prior.Kind==Role::LivingMoss&&std::hypot(p.X-prior.X,p.Y-prior.Y)<p.HeelRadiusM+prior.HeelRadiusM){blocked=true;break;}
+            }
+            for(const auto& prior:crowns)if(PhysicalConflict(p,prior)){blocked=true;break;}
+            if(blocked||plan.MossColonyAccepted>=MossColonyTileBudget||plan.Items.size()>=TileBudget){++plan.MossColonyRejected;continue;}
+            plan.Items.push_back(p);++plan.MossColonyAccepted;++members;
+        }
+        if(members)++colonies;
+    }
+    // Preserve generic CC0 accounting, separately log exact extra niche IDs.
+    plan.CC0Requested+=plan.MossColonyRequested;
+    plan.CC0BudgetRejected+=plan.MossColonyRejected;
+}
 inline constexpr double GroundMassStepM=1.05;
 inline double MassHabitat(const Site& s,double patch,double local,bool layered=false)
 {
@@ -1060,6 +1172,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             plan.Items.push_back(p);++plan.GroundAccents;
         }
     }
+    if(denseGround&&ecology&&metrics&&metrics->MossColonies&&!farOnly)AppendMossColonies(plan,seed,sample,clear,*metrics,crowns);
     std::sort(plan.Items.begin(),plan.Items.end(),[](const Placement& a,const Placement& b){return a.Id<b.Id;});
     return plan;
 }

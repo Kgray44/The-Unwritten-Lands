@@ -303,6 +303,7 @@ bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error,FStudioWindModeLease& 
         }
     }
     Measured.CC0Production=CC0Enabled();Measured.GroundArtTrial=GroundArtRequested();Measured.SpatialLayers=true;Measured.GeologicalLayers=true;
+    Measured.MossColonies=Measured.CC0Production&&FParse::Param(FCommandLine::Get(),TEXT("StudioMossColonies"));
     Measured.SlopePockets=Measured.CC0Production&&FParse::Param(FCommandLine::Get(),TEXT("StudioSlopePockets"));Out=Measured;return true;
 }
 #if UE_BUILD_DEVELOPMENT
@@ -604,6 +605,25 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
             for(int32 I=0;I<Poses.Num();++I)
             {
                 FTransform Actual;if(!Batch->GetInstanceTransform(I,Actual,false)||!SamePose(Actual,Poses[I]))return Fail(TEXT("Native scan pose readback failed"));
+                if(Group.Items[I].MossColony!=MossNiche::None)
+                {
+                    const auto& MossItem=Group.Items[I];const FVector Heel(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z);
+                    const FVector LocalHeel=Actual.TransformPosition(Heel),Expected(MossItem.X*100.,MossItem.Y*100.,MossItem.Z*100.);
+                    const double HeelDelta=FVector::Dist(LocalHeel,Expected);
+                    if(Group.Kind!=Role::LivingMoss||MossItem.Interaction!=Contact::Rooted||Batch->GetCollisionEnabled()!=ECollisionEnabled::NoCollision||HeelDelta>.05||MossItem.Scale<.89||MossItem.Scale>1.12)
+                        return Fail(TEXT("Actual native rooted moss colony pose or collision invalid"));
+                    double CornerDelta=0.;
+                    for(double U:{-1.,1.})for(double V:{-1.,1.}){
+                        const FVector Corner=Frame.TransformPosition(Actual.TransformPosition(Heel+FVector(U*Bounds.GetExtent().X,V*Bounds.GetExtent().Y,0.)));
+                        FHitResult MossHit;
+                        if(!TerrainSurface->LineTraceComponent(MossHit,Corner+FVector(0,0,20.),Corner-FVector(0,0,20.),FCollisionQueryParams::DefaultQueryParam)||!MossHit.ImpactNormal.IsNormalized()||MossHit.ImpactNormal.Z<.82)
+                            return Fail(TEXT("Actual moss colony source footprint has no dry terrain support"));
+                        CornerDelta=FMath::Max(CornerDelta,FMath::Abs(MossHit.ImpactPoint.Z-Corner.Z-MossItem.EmbedM*100.));
+                    }
+                    if(CornerDelta>.9)return Fail(TEXT("Actual moss colony source footprint deviates from terrain"));
+                    UE_LOG(LogTemp,Display,TEXT("STUDIO_MOSS_COLONY_INSTANCE tile=%d,%d id=%016llx colony=%016llx parent=%016llx niche=%u variant=%u source=%s scale=%.6f heel_delta_cm=%.6f corner_delta_cm=%.6f native_collision=0 rooted=1 actual_instance=1"),Plan.X,Plan.Y,
+                        static_cast<unsigned long long>(MossItem.Id),static_cast<unsigned long long>(MossItem.AssemblyId),static_cast<unsigned long long>(MossItem.ParentId),unsigned(MossItem.MossColony),Group.Variant,Package,MossItem.Scale,HeelDelta,CornerDelta);
+                }
                 if(SeatWitness)
                 {
                     const auto& P=Group.Items[I];FSeatedItem Item;Item.Id=P.Id;Item.AssemblyId=P.AssemblyId;Item.Kind=P.Kind;Item.Variant=P.Variant;Item.Component=Batch;Item.StaticIndex=I;Item.PhysicalCollider=Colliders[I];
