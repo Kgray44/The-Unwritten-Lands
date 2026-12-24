@@ -1,0 +1,226 @@
+#pragma once
+// Independent new forest terrain/habitat model. All positions, elevation and
+// distances in SI metres. No UE, asset, old Wildwood recipe or global RNG dependency.
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <limits>
+#include <functional>
+#include <queue>
+#include <utility>
+#include <vector>
+
+namespace WildwoodStudio {
+inline constexpr std::uint32_t TerrainVersion=1;
+inline constexpr std::size_t NoReceiver=std::numeric_limits<std::size_t>::max();
+inline double Sat(double x){return std::clamp(x,0.,1.);}
+inline double Smooth(double a,double b,double x){const double t=Sat((x-a)/(b-a));return t*t*(3.-2.*t);}
+inline double Lerp(double a,double b,double t){return a+(b-a)*t;}
+inline std::uint64_t Mix64(std::uint64_t x){x^=x>>30;x*=UINT64_C(0xbf58476d1ce4e5b9);x^=x>>27;x*=UINT64_C(0x94d049bb133111eb);return x^(x>>31);}
+inline double Hash(std::uint64_t seed,std::int64_t x,std::int64_t y,std::uint64_t stream){
+    const auto h=Mix64(seed^Mix64(static_cast<std::uint64_t>(x)+UINT64_C(0x9e3779b97f4a7c15))^Mix64(static_cast<std::uint64_t>(y)+stream));
+    return double(h>>11)*(1./9007199254740992.);
+}
+inline double Noise(std::uint64_t seed,double x,double y,double scale,std::uint64_t stream){
+    x/=scale;y/=scale;const auto i=static_cast<std::int64_t>(std::floor(x)),j=static_cast<std::int64_t>(std::floor(y));
+    const double tx=Smooth(0.,1.,x-double(i)),ty=Smooth(0.,1.,y-double(j));
+    return 2.*Lerp(Lerp(Hash(seed,i,j,stream),Hash(seed,i+1,j,stream),tx),Lerp(Hash(seed,i,j+1,stream),Hash(seed,i+1,j+1,stream),tx),ty)-1.;
+}
+struct TerrainRecipe {
+    std::uint64_t Seed=UINT64_C(0x57494c44574f4f44);
+    double HalfExtentM=512.,CellM=4.,SeaLevelM=0.,ReliefM=84.;
+    double ChannelThresholdM2=2400.,MicroReliefM=.42;
+    std::uint32_t Version=TerrainVersion;
+    bool Valid()const{
+        if(Version!=TerrainVersion||!std::isfinite(HalfExtentM)||!std::isfinite(CellM)||!std::isfinite(SeaLevelM)||!std::isfinite(ReliefM)||!std::isfinite(ChannelThresholdM2)||!std::isfinite(MicroReliefM))return false;
+        if(HalfExtentM<96.||HalfExtentM>2048.||CellM<1.||CellM>16.||std::abs(SeaLevelM)>1000.||ReliefM<20.||ReliefM>180.||ChannelThresholdM2<CellM*CellM*4.||ChannelThresholdM2>HalfExtentM*HalfExtentM*.2||MicroReliefM<0.||MicroReliefM>1.)return false;
+        const double cells=2.*HalfExtentM/CellM;
+        return cells>=24.&&cells<=512.&&std::abs(cells-std::round(cells))<1.e-8;
+    }
+};
+struct TerrainNode {
+    double RawHeightM=0.,FilledHeightM=0.,FlowAreaM2=0.,DrainageDistanceM=0.;
+    double ChannelWidthM=0.,ChannelDepthM=0.,WaterSurfaceM=0.,PondDepthM=0.;
+    std::size_t Receiver=NoReceiver,DrainRank=0;
+    bool Channel=false,Pond=false;
+};
+struct TerrainSample {
+    bool Valid=false,Channel=false,Pond=false,Wet=false;
+    double HeightM=0.,MacroHeightM=0.,MicroHeightM=0.,WaterSurfaceM=0.,WaterDepthM=0.;
+    double NormalX=0.,NormalY=0.,NormalZ=1.,Slope=0.;
+    double Moisture=0.,Exposure=0.,CanopyPotential=0.,FernPotential=0.,RockPotential=0.;
+    double DrainageDistanceM=0.,FlowAreaM2=0.;
+};
+// A root shoulder is a physical terrain contribution only when the caller
+// owns the corresponding rooted tree placement; do not apply it to water.
+inline double RootShoulderM(double distanceM,double radiusM,double heightM){
+    if(!std::isfinite(distanceM)||!std::isfinite(radiusM)||!std::isfinite(heightM)||distanceM<0.||radiusM<=0.||heightM<0.)return 0.;
+    return std::min(heightM,.65)*(1.-Smooth(0.,radiusM,distanceM));
+}
+class TerrainField {
+    TerrainRecipe R{};std::size_t N=0;std::vector<TerrainNode> G;
+    static constexpr std::array<int,8> DX{{-1,0,1,-1,1,-1,0,1}},DY{{-1,-1,-1,0,0,1,1,1}};
+    std::size_t Id(std::size_t x,std::size_t y)const{return y*N+x;}
+    double X(std::size_t i)const{return double(i%N)*R.CellM-R.HalfExtentM;}
+    double Y(std::size_t i)const{return double(i/N)*R.CellM-R.HalfExtentM;}
+    bool Boundary(std::size_t i)const{return i%N==0||i%N==N-1||i/N==0||i/N==N-1;}
+    template<class Fn> void Neighbors(std::size_t i,Fn fn)const{
+        const int x=static_cast<int>(i%N),y=static_cast<int>(i/N);
+        for(std::size_t d=0;d<DX.size();++d){const int a=x+DX[d],b=y+DY[d];if(a>=0&&b>=0&&a<static_cast<int>(N)&&b<static_cast<int>(N))fn(Id(static_cast<std::size_t>(a),static_cast<std::size_t>(b)),R.CellM*((DX[d]&&DY[d])?1.414213562373095:1.));}
+    }
+    double Macro(double x,double y)const{
+        // Coherent, warped ridges and a winding broad valley; no independent
+        // per-vertex random noise. The finite outer shelf meets a single datum.
+        const double u=x/R.HalfExtentM,v=y/R.HalfExtentM;
+        const double edge=1.-Smooth(.75,1.,std::max(std::abs(u),std::abs(v)));
+        const double warpX=x+34.*Noise(R.Seed,x,y,180.,11),warpY=y+26.*Noise(R.Seed,x,y,210.,17);
+        const double valleyX=R.HalfExtentM*(.15*std::sin(v*4.3+Hash(R.Seed,0,0,31)*4.)+.065*Noise(R.Seed,0,y,180.,37));
+        const double valley=Smooth(.075*R.HalfExtentM,.48*R.HalfExtentM,std::abs(x-valleyX));
+        const double ridge=1.-std::abs(Noise(R.Seed,warpX,warpY,230.,43));
+        const double broad=Noise(R.Seed,warpX,warpY,310.,47),rolling=Noise(R.Seed,warpX,warpY,76.,53);
+        const double bench=.57*rolling+.28*Noise(R.Seed,warpX,warpY,35.,59)+.15*Noise(R.Seed,warpX,warpY,17.,61);
+        const double valleyGrade=.13+.105*v;
+        const double hillside=valley*(.34+.31*ridge+.15*broad+.065*bench);
+        const double floor=.048*rolling+.025*bench;
+        return R.SeaLevelM-3.+edge*(5.+R.ReliefM*(valleyGrade+hillside+floor));
+    }
+    template<class F> double Blend(double x,double y,F fn)const{
+        const double a=std::clamp((x+R.HalfExtentM)/R.CellM,0.,double(N-1)),b=std::clamp((y+R.HalfExtentM)/R.CellM,0.,double(N-1));
+        const auto i=std::min(N-2,static_cast<std::size_t>(std::floor(a))),j=std::min(N-2,static_cast<std::size_t>(std::floor(b)));
+        return Lerp(Lerp(fn(G[Id(i,j)]),fn(G[Id(i+1,j)]),a-double(i)),Lerp(fn(G[Id(i,j+1)]),fn(G[Id(i+1,j+1)]),a-double(i)),b-double(j));
+    }
+    bool InBounds(double x,double y)const{return N>1&&std::isfinite(x)&&std::isfinite(y)&&std::abs(x)<=R.HalfExtentM&&std::abs(y)<=R.HalfExtentM;}
+    struct Surface {double Macro=0.,Height=0.,Water=0.,Micro=0.;bool Channel=false,Pond=false;};
+    Surface SurfaceAt(double x,double y)const{
+        Surface out;const double raw=Blend(x,y,[](const TerrainNode& n){return n.RawHeightM;});out.Macro=raw;out.Height=raw;out.Water=R.SeaLevelM;
+        // Project onto shared continuous creek segments. Only a narrow bed is
+        // carved, rather than depressing every four-metre cell uniformly.
+        const int xi=static_cast<int>(std::floor((x+R.HalfExtentM)/R.CellM)),yi=static_cast<int>(std::floor((y+R.HalfExtentM)/R.CellM));
+        double nearest=1.e9;
+        const int search=std::max(2,static_cast<int>(std::ceil((4.9+1.414213562373095*R.CellM)/R.CellM)));
+        for(int j=std::max(0,yi-search);j<=std::min(static_cast<int>(N)-1,yi+search);++j)for(int i=std::max(0,xi-search);i<=std::min(static_cast<int>(N)-1,xi+search);++i){
+            const auto idx=Id(static_cast<std::size_t>(i),static_cast<std::size_t>(j));const auto& a=G[idx];
+            if(!a.Channel||a.Receiver==NoReceiver)continue;
+            const auto next=a.Receiver;const auto& b=G[next];const double dx=X(next)-X(idx),dy=Y(next)-Y(idx),den=dx*dx+dy*dy;
+            if(den<=0.)continue;
+            const double t=Sat(((x-X(idx))*dx+(y-Y(idx))*dy)/den),dist=std::hypot(x-X(idx)-t*dx,y-Y(idx)-t*dy);
+            const double width=Lerp(a.ChannelWidthM,b.Channel?b.ChannelWidthM:a.ChannelWidthM,t);
+            const double depth=Lerp(a.ChannelDepthM,b.Channel?b.ChannelDepthM:a.ChannelDepthM,t);
+            const double surface=Lerp(a.WaterSurfaceM,b.Channel?b.WaterSurfaceM:std::max(R.SeaLevelM,b.FilledHeightM-.2*depth),t);
+            const double blend=1.-Smooth(width*.40,width+1.3,dist);
+            nearest=std::min(nearest,dist);
+            const double bed=std::min(raw,surface-depth);
+            out.Height=std::min(out.Height,Lerp(raw,bed,blend));
+            if(dist<width&&out.Height<surface){out.Water=std::max(out.Water,surface);out.Channel=true;}
+        }
+        const double pond=Blend(x,y,[](const TerrainNode& n){return n.PondDepthM;});
+        if(pond>.06){out.Pond=true;out.Water=std::max(out.Water,raw+pond);}
+        // Biological microtopography: coarse hummocks, smaller relief and
+        // damp shallow fern hollows. The same height must feed collision and
+        // render vertices; do not substitute shader-only displacement.
+        const double drain=Blend(x,y,[](const TerrainNode& n){return n.DrainageDistanceM;});
+        const double scale=Smooth(1.5,8.,std::min(drain,nearest))*Smooth(.25,2.,out.Height-out.Water);
+        const double m=Noise(R.Seed,x,y,5.3,101),detail=Noise(R.Seed,x,y,2.1,103),patch=Noise(R.Seed,x,y,15.,107);
+        const double hollow=-.30*Smooth(.1,.8,-patch)*(1.-Smooth(12.,70.,drain));
+        const double hummock=.53*Smooth(-.15,.85,m)+.24*detail+hollow-.19;
+        out.Micro=R.MicroReliefM*hummock*scale;out.Height+=out.Micro;
+        return out;
+    }
+    void ApplyHabitat(TerrainSample& q,double x,double y)const{
+        const double elev=Sat((q.HeightM-R.SeaLevelM)/R.ReliefM),waterNear=1.-Smooth(4.,95.,q.DrainageDistanceM);
+        const double wetPatch=.5+.5*Noise(R.Seed,x,y,34.,131),lightGap=.5+.5*Noise(R.Seed,x,y,56.,137);
+        // Windward aspects and exposed ridge tops dry faster; valleys and
+        // concavities retain moisture. These are habitat probabilities, not
+        // live weather state or a forced single species per cell.
+        q.Exposure=Sat(.19+.43*elev+.30*Smooth(.04,.72,q.Slope)+.12*Sat((-q.NormalX+q.NormalY*.35)*1.2)-.20*waterNear);
+        q.Moisture=q.Wet?1.:Sat(.20+.53*waterNear+.20*wetPatch+.12*(1.-Smooth(.08,.55,q.Slope))-.23*q.Exposure);
+        const double dryGround=q.Wet?0.:Smooth(.08,1.5,q.HeightM-R.SeaLevelM);
+        q.CanopyPotential=dryGround*Sat(.73+.18*q.Moisture-.25*q.Exposure-.62*Smooth(.34,1.1,q.Slope)-.39*Smooth(.62,.93,lightGap));
+        q.FernPotential=dryGround*Sat(.12+.77*q.Moisture+.20*q.CanopyPotential-.33*q.Exposure-.48*Smooth(.24,.85,q.Slope));
+        q.RockPotential=dryGround*Sat(.1+.58*Smooth(.21,.90,q.Slope)+.22*q.Exposure-.23*q.Moisture+.14*(.5+.5*Noise(R.Seed,x,y,17.,139)));
+    }
+public:
+    // New fields are built once from an immutable recipe; a rejected build
+    // preserves the previous valid field. No runtime cache or mutation.
+    bool Build(const TerrainRecipe& recipe){
+        if(!recipe.Valid())return false;
+        TerrainField next;next.R=recipe;next.N=static_cast<std::size_t>(std::llround(2.*recipe.HalfExtentM/recipe.CellM))+1;
+        const auto count=next.N*next.N;next.G.resize(count);
+        using Q=std::pair<double,std::size_t>;std::priority_queue<Q,std::vector<Q>,std::greater<Q>> flood;
+        std::vector<unsigned char> seen(count,0);std::vector<std::size_t> order;order.reserve(count);
+        for(std::size_t i=0;i<count;++i){auto& n=next.G[i];n.RawHeightM=n.FilledHeightM=next.Macro(next.X(i),next.Y(i));n.WaterSurfaceM=recipe.SeaLevelM;n.FlowAreaM2=n.RawHeightM>recipe.SeaLevelM?recipe.CellM*recipe.CellM:0.;
+            if(next.Boundary(i)){seen[i]=1;flood.emplace(n.FilledHeightM,i);}}
+        // Priority flood ranks flat/depression cells before their upstream
+        // children. Receiver never points to a later rank: no cyclic streams.
+        while(!flood.empty()){
+            const auto i=flood.top().second;flood.pop();auto& n=next.G[i];n.DrainRank=order.size();order.push_back(i);
+            next.Neighbors(i,[&](std::size_t j,double){if(seen[j])return;seen[j]=1;auto& m=next.G[j];m.FilledHeightM=std::max(m.RawHeightM,n.FilledHeightM);m.Receiver=i;flood.emplace(m.FilledHeightM,j);});
+        }
+        if(order.size()!=count)return false;
+        // Refine downhill routing using the steepest already ranked neighbor;
+        // retain the flood predecessor for equal elevations in flat basins.
+        for(auto i:order){auto& n=next.G[i];if(next.Boundary(i))continue;double best=0.;
+            next.Neighbors(i,[&](std::size_t j,double d){const auto& m=next.G[j];if(m.DrainRank>=n.DrainRank)return;const double slope=(n.FilledHeightM-m.FilledHeightM)/d;if(slope>best+1.e-12){best=slope;n.Receiver=j;}});
+        }
+        for(auto it=order.rbegin();it!=order.rend();++it){auto& n=next.G[*it];if(n.Receiver!=NoReceiver)next.G[n.Receiver].FlowAreaM2+=n.FlowAreaM2;}
+        std::priority_queue<Q,std::vector<Q>,std::greater<Q>> distance;
+        const double far=4.*recipe.HalfExtentM;
+        for(std::size_t i=0;i<count;++i){auto& n=next.G[i];n.DrainageDistanceM=far;
+            if(n.RawHeightM>recipe.SeaLevelM){
+                n.PondDepthM=std::max(0.,n.FilledHeightM-n.RawHeightM);n.Pond=n.PondDepthM>.18;
+                n.Channel=n.Receiver!=NoReceiver&&n.FlowAreaM2>=recipe.ChannelThresholdM2;
+                if(n.Channel){const double size=Sat(std::log2(n.FlowAreaM2/recipe.ChannelThresholdM2)/6.);
+                    n.ChannelWidthM=Lerp(.65,3.6,size);n.ChannelDepthM=Lerp(.38,2.2,size);n.WaterSurfaceM=std::max(recipe.SeaLevelM,n.FilledHeightM-.2*n.ChannelDepthM);}
+                if(n.Pond)n.WaterSurfaceM=std::max(n.WaterSurfaceM,n.FilledHeightM);
+                if(n.Channel||n.Pond){n.DrainageDistanceM=0.;distance.emplace(0.,i);}
+            }
+        }
+        // Ensure channel water surface has no upstream-to-downstream rise.
+        // Flow ranks follow filled-height drainage; backwater pond surface
+        // remains the retained depression level, not a second simulator.
+        for(auto it=order.rbegin();it!=order.rend();++it){auto& a=next.G[*it];if(!a.Channel||a.Receiver==NoReceiver)continue;auto& b=next.G[a.Receiver];if(b.Channel&&!b.Pond)b.WaterSurfaceM=std::min(b.WaterSurfaceM,a.WaterSurfaceM);}
+        // Deterministic multi-source distance to real water features. Distances
+        // represent a habitat proxy, not an authored uniform grass mask.
+        while(!distance.empty()){
+            const auto [d,i]=distance.top();distance.pop();if(d>next.G[i].DrainageDistanceM)continue;
+            next.Neighbors(i,[&](std::size_t j,double step){auto& n=next.G[j];if(d+step<n.DrainageDistanceM){n.DrainageDistanceM=d+step;distance.emplace(d+step,j);}});
+        }
+        *this=std::move(next);return true;
+    }
+    const TerrainRecipe& GetRecipe()const{return R;}
+    std::size_t Width()const{return N;}
+    const std::vector<TerrainNode>& Nodes()const{return G;}
+    double Height(double x,double y)const{return InBounds(x,y)?SurfaceAt(x,y).Height:0.;}
+    TerrainSample Sample(double x,double y)const{
+        TerrainSample q;if(!InBounds(x,y))return q;q.Valid=true;
+        const auto surf=SurfaceAt(x,y);q.HeightM=surf.Height;q.MacroHeightM=surf.Macro;q.MicroHeightM=surf.Micro;q.WaterSurfaceM=surf.Water;q.WaterDepthM=std::max(0.,surf.Water-surf.Height);q.Channel=surf.Channel&&q.WaterDepthM>.025;q.Pond=surf.Pond&&q.WaterDepthM>.025;q.Wet=q.WaterDepthM>.025;
+        const double h=.20,x0=std::max(-R.HalfExtentM,x-h),x1=std::min(R.HalfExtentM,x+h),y0=std::max(-R.HalfExtentM,y-h),y1=std::min(R.HalfExtentM,y+h);
+        const double dx=(Height(x1,y)-Height(x0,y))/(x1-x0),dy=(Height(x,y1)-Height(x,y0))/(y1-y0);
+        q.Slope=std::hypot(dx,dy);const double len=std::sqrt(1.+dx*dx+dy*dy);q.NormalX=-dx/len;q.NormalY=-dy/len;q.NormalZ=1./len;
+        q.FlowAreaM2=Blend(x,y,[](const TerrainNode& n){return n.FlowAreaM2;});q.DrainageDistanceM=Blend(x,y,[](const TerrainNode& n){return n.DrainageDistanceM;});
+        ApplyHabitat(q,x,y);
+        return q;
+    }
+    // Match a native regular mesh's exact triangles, using the same global
+    // lower-left to upper-right diagonal in every quad. Place physics/art on
+    // this surface, and use Height at every actual mesh vertex.
+    TerrainSample SampleMesh(double x,double y,double meshCellM)const{
+        TerrainSample q;if(!InBounds(x,y)||!std::isfinite(meshCellM)||meshCellM<.25||meshCellM>16.)return q;
+        const double cells=2.*R.HalfExtentM/meshCellM;
+        if(cells<12.||cells>4096.||std::abs(cells-std::round(cells))>1.e-8)return q;
+        const auto n=static_cast<std::size_t>(std::llround(cells));
+        const double gx=std::clamp((x+R.HalfExtentM)/meshCellM,0.,cells),gy=std::clamp((y+R.HalfExtentM)/meshCellM,0.,cells);
+        const auto i=std::min(n-1,static_cast<std::size_t>(std::floor(gx))),j=std::min(n-1,static_cast<std::size_t>(std::floor(gy)));
+        const double fx=gx-double(i),fy=gy-double(j),x0=double(i)*meshCellM-R.HalfExtentM,y0=double(j)*meshCellM-R.HalfExtentM;
+        const double x1=std::min(R.HalfExtentM,x0+meshCellM),y1=std::min(R.HalfExtentM,y0+meshCellM);
+        const double h00=Height(x0,y0),h10=Height(x1,y0),h01=Height(x0,y1),h11=Height(x1,y1);
+        q=Sample(x,y);double dx=0.,dy=0.;
+        if(fy<=fx){dx=h10-h00;dy=h11-h10;}else{dx=h11-h01;dy=h01-h00;}
+        q.HeightM=h00+dx*fx+dy*fy;dx/=meshCellM;dy/=meshCellM;
+        q.Slope=std::hypot(dx,dy);const double length=std::sqrt(1.+dx*dx+dy*dy);q.NormalX=-dx/length;q.NormalY=-dy/length;q.NormalZ=1./length;
+        q.WaterDepthM=std::max(0.,q.WaterSurfaceM-q.HeightM);q.Wet=q.WaterDepthM>.025;q.Channel=q.Channel&&q.Wet;q.Pond=q.Pond&&q.Wet;
+        ApplyHabitat(q,x,y);return q;
+    }
+};
+} // namespace WildwoodStudio
