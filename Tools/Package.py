@@ -107,6 +107,10 @@ def playing(*, review_pid=None):
         pass
     for p in psutil.process_iter(["name"]):
         name = (p.info["name"] or "").lower()
+        # The owner explicitly plays Battlefield 6 while development runs.
+        # Exact observed game executable; never inspect or control its UI.
+        if name=="bf6.exe":
+            return True
         if re.fullmatch(r"(unwrittenlands|unrealgame)(-win64-\w+)?\.exe", name):
             if review_pid is not None and name == "unwrittenlands.exe":
                 try:
@@ -145,6 +149,18 @@ def playing(*, review_pid=None):
     return False
 
 
+def editor_yield_env(args,env):
+    """Private editor game uses a distinct cooperative-yield environment key."""
+    flags={str(x).lower() for x in args[1:]}
+    if Path(args[0]).name.lower()!="unrealeditor.exe" or not {"-game","-unattended","-renderoffscreen","-waymarktest"}<=flags or not env:
+        return env
+    signal=env.get("UNWRITTEN_SMOKE_SIGNAL")
+    if not signal:return env
+    path=Path(signal).resolve()
+    if path.parent!=(ROOT/"Evidence").resolve() or path.suffix!=".yield":
+        raise RuntimeError("Unexpected private editor yield location")
+    return {**env,"UNWRITTEN_REVIEW_YIELD":str(path)}
+
 def start_phase(args, out, *, env=None):
     # Hashing the stage and checking storage can take seconds. The launcher
     # may have acquired a lease in that gap. Check again under its lock,
@@ -152,6 +168,7 @@ def start_phase(args, out, *, env=None):
     if D_ONLY:
         args=DStorageProfile.force_local(args)
         env=dict(os.environ if env is None else env,**D_ENV)
+    env=editor_yield_env(args,env)
     while True:
         player_window()
         preflight()
