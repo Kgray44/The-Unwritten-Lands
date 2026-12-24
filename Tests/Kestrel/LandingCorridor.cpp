@@ -16,6 +16,11 @@ static_assert(Kestrel::SwoopCorridor(false).DryShoulderCm>=600.);
 static_assert(Kestrel::SwoopCorridor(true).Checkpoints>40);
 static_assert(Kestrel::SwoopCorridor(true).PostRecoveryTrimDeg<-10.);
 static_assert(Kestrel::SwoopCorridor(true).LandingLast<=Kestrel::SwoopCorridor(true).Checkpoints);
+static_assert(CalmFlareLattices==4);
+static_assert(CalmFlareOffset(0).X==0.&&CalmFlareOffset(0).Y==0.);
+static_assert(CalmFlareOffset(1).X==.5&&CalmFlareOffset(1).Y==0.);
+static_assert(CalmFlareOffset(2).X==0.&&CalmFlareOffset(2).Y==.5);
+static_assert(CalmFlareOffset(3).X==.5&&CalmFlareOffset(3).Y==.5);
 int main(){
  LandingScreen a; a.HeadwindMs=4.;a.CrosswindMs=1.;a.ClearanceM=12.;a.MeanSinkMs=.3;a.Dry=true;a.RisingCount=20;a.MeanRisingMs=.25;a.PeakRisingMs=.7;a.LandingCount=30;a.GentleSites=22;a.PeakUphill=.15;a.PeakSideSlope=.18;a.MeanUphill=.04;
  auto good=ScreenFlare(a);Check(good==FlareReject::None,"qualified dry aligned terrain");

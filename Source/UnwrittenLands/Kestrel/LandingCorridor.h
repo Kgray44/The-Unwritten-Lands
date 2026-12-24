@@ -5,6 +5,14 @@ namespace Kestrel {
 // Diagnostic landing-site screen, not a release/aircraft flight solver.
 // Units: m/s, m, dimensionless ground slopes. Native movement remains owner.
 enum class FlareReject {None,Invalid,Headwind,Crosswind,DryRunout,Clearance,Sink,RisingAir,LandingCoverage,Uphill,SideSlope,Obstacles,Count};
+// Canonical island-local lattice; three half-cell refinements are visited
+// only if a preceding lattice had no admitted calm landing candidate.
+// Fixed complete search order makes selection independent of pawn spawn drift.
+struct FlareGridOffset {double X,Y;};
+inline constexpr int CalmFlareLattices=4;
+inline constexpr FlareGridOffset CalmFlareOffset(int phase){
+    return {(phase&1)!=0?.5:0.,(phase&2)!=0?.5:0.};
+}
 struct LandingScreen {double HeadwindMs=0.,CrosswindMs=0.,ClearanceM=0.,MeanSinkMs=0.,MeanRisingMs=0.,PeakRisingMs=0.,PeakUphill=0.,PeakSideSlope=0.,MeanUphill=0.;bool Dry=false;int RisingCount=0,LandingCount=0,GentleSites=0;bool Calm=false;};
 struct SwoopRunway {int Checkpoints,LandingFirst,LandingLast;double PostRecoveryTrimDeg,LaunchDeckCm,DryShoulderCm,PreTriggerRiseMaxCm;};
 inline constexpr SwoopRunway SwoopCorridor(bool high){

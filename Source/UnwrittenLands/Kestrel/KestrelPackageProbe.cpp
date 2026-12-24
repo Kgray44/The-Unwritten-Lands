@@ -718,8 +718,23 @@ struct FPracticeFlightProbe
         int32 BestObstacles=0,BestLandingObstacles=0;
         struct FRoute {double Score;FVector Base,Heading;int32 Obstacles,LandingObstacles;};TArray<FRoute> QualifiedFlareRoutes;
         const FCollisionQueryParams RunoutParams(SCENE_QUERY_STAT(KestrelFlareRunout),false,C);
+        // 337 had the same terrain/physical grove in editor and package, but
+        // the pawn-relative lattice screened 40544 versus 40256 headings.
+        // In editor just one was accepted. Anchor the calm fixture in the
+        // canonical island frame; refine only when no complete preflight
+        // lane qualifies. Neither real weather nor any flight/collision gate
+        // changes, and the live flight must still land on actual terrain.
+        const auto SurveyTransform=Island->GetActorTransform();
+        const FVector SurveyAnchor=CalmLanding?SurveyTransform.GetLocation():Spawn;
+        const int Lattices=CalmLanding?Kestrel::CalmFlareLattices:1;
+        if(CalmLanding)UE_LOG(LogTemp,Display,TEXT("KESTREL_FLARE canonical_survey anchor=%s pawn=%s grid_cm=%.1f extent=%d directions=%d max_lattices=%d"),
+            *SurveyAnchor.ToCompactString(),*Spawn.ToCompactString(),Grid,Extent,Directions,Lattices);
+        for(int Lattice=0;Lattice<Lattices;++Lattice){
+        const int ScreenedBefore=Screened,QualifiedBefore=Qualified;
+        const auto GridOffset=Kestrel::CalmFlareOffset(Lattice);
         for(int Y=-Extent;Y<=Extent;++Y)for(int X=-Extent;X<=Extent;++X){
-            FVector Base=Spawn+FVector(X*Grid,Y*Grid,0.);
+            const FVector Local((X+GridOffset.X)*Grid,(Y+GridOffset.Y)*Grid,0.);
+            FVector Base=CalmLanding?SurveyTransform.TransformPosition(Local):Spawn+Local;
             const auto Ground=Island->SampleEnvironment(Base);
             if(!Ground.bValid||(Ground.Water.Valid&&Ground.Water.SurfaceZ>Ground.FloorZ+10.))continue;
             Base.Z=Ground.FloorZ+C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()+2.;
@@ -848,11 +863,19 @@ struct FPracticeFlightProbe
                         for(double H:{350.,650.,950.}){P.Z=G.FloorZ+H;if(C->GetWorld()->OverlapBlockingTestByChannel(P,Heading.Rotation().Quaternion(),ECC_Visibility,FCollisionShape::MakeBox(FVector(230.,360.,115.)),RunoutParams))++RunoutObstacles;}}
                     LandingPenalty+=110.*RunoutObstacles;
                 }
-                ++Qualified;const double Score=FMath::Min(Headwind,5.)*4.+FMath::Min(MinClearance,50.)-30.*Sink/Known-.015*FVector::Dist2D(Base,Spawn)*.01-LandingPenalty;
+                ++Qualified;const double Score=FMath::Min(Headwind,5.)*4.+FMath::Min(MinClearance,50.)-30.*Sink/Known-.015*FVector::Dist2D(Base,SurveyAnchor)*.01-LandingPenalty;
                 if(FlareProbe)QualifiedFlareRoutes.Add({Score,Base,Heading,RunoutObstacles,LandingObstacles});
                 if(Score>Best){Best=Score;Here=Base;CourseHeading=Heading;BestObstacles=RunoutObstacles;BestLandingObstacles=LandingObstacles;
                     if(AlignedCruise)UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE_ALIGNED_BEST headwind_ms=%.3f crosswind_ms=%.3f rising_mean_ms=%.3f rising_peak_ms=%.3f score=%.3f"),Headwind,Crosswind,Rising/RisingKnown,PeakRising,Score);}
             }
+        }
+        if(CalmLanding){
+            UE_LOG(LogTemp,Display,TEXT("KESTREL_FLARE canonical_lattice phase=%d offset=(%.2f,%.2f) screened=%d qualified=%d cumulative_qualified=%d"),
+                Lattice,GridOffset.X,GridOffset.Y,Screened-ScreenedBefore,Qualified-QualifiedBefore,Qualified);
+            // Complete each admitted lattice before ranking. Ordinary
+            // FlareCalm is ordinal zero; no mid-flight lane retries.
+            if(Qualified>0)break;
+        }
         }
         if(FlareProbe){
             QualifiedFlareRoutes.StableSort([](const FRoute& A,const FRoute& B){return A.Score>B.Score;});
