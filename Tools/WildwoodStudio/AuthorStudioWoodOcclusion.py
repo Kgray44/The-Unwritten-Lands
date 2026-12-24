@@ -96,11 +96,11 @@ for species in ("Norway_Spruce","European_Aspen"):
         _,outcome=u.GeometryScript_AssetUtils.copy_mesh_to_static_mesh(dm,sm,opts,u.GeometryScriptMeshWriteLOD(lod_index=0),False)
         assert outcome==u.GeometryScriptOutcomePins.SUCCESS
         sm.set_editor_property("generate_mesh_distance_field",True)
-        editor=u.get_editor_subsystem(u.StaticMeshEditorSubsystem)
-        build=editor.get_lod_build_settings(sm,0)
-        build.set_editor_property("distance_field_resolution_scale",1.)
-        build.set_editor_property("generate_distance_field_as_if_two_sided",False)
-        editor.set_lod_build_settings(sm,0,build)
+        # StaticMeshEditorSubsystem is unavailable in a commandlet. Use
+        # dedicated native source-model readback; do not guess defaults or
+        # override an unsupported source configuration.
+        assert sm.get_editor_property("generate_mesh_distance_field")
+        assert u.StudioWoodReadback.verify_wood_source_build_settings(sm)
         assert not sm.get_editor_property("nanite_settings").get_editor_property("enabled")
         assert [x.material_interface.get_path_name() for x in sm.get_editor_property("static_materials")]==[chosen.get_path_name()]
         assert u.EditorAssetLibrary.save_loaded_asset(sm,False)
