@@ -457,6 +457,22 @@ bool ConfigureFloor(UMaterialInstanceDynamic* Ground)
         if (!FMath::IsNearlyEqual(Ecology,1.f)) return false;
         UE_LOG(LogTemp,Display,TEXT("LANTERN_GROUND_ECOLOGY policy=habitat_litter_scan_composite_v3 control=1 min_scan_share=.42 source_pbr=1"));
     }
+    float Organic=0.f;
+    if (Ground->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("LanternOrganicStudy")),Organic))
+    {
+        if (!FMath::IsNearlyEqual(Organic,1.f)) return false;
+        const TCHAR* Names[]={TEXT("LhMossBase"),TEXT("LhMossNormal"),TEXT("LhMossORH"),
+            TEXT("LhLeafBase"),TEXT("LhLeafNormal"),TEXT("LhLeafORH"),TEXT("LhNeedleBase"),TEXT("LhNeedleNormal"),TEXT("LhNeedleORH")};
+        for(const TCHAR* Name:Names)
+        {
+            FString Expected=FString::Printf(TEXT("/Game/Foundry/OrganicStudy/T_%s.T_%s"),Name,Name);
+            UTexture* Actual=nullptr;
+            if (!Ground->GetTextureParameterValue(FHashedMaterialParameterInfo(FName(Name)),Actual) ||
+                !Actual || Actual->GetPathName()!=Expected) return false;
+            UE_LOG(LogTemp,Display,TEXT("LANTERN_ORGANIC_TEXTURE name=%s actual=%s"),Name,*Expected);
+        }
+        UE_LOG(LogTemp,Display,TEXT("LANTERN_GROUND_ORGANIC policy=habitat_organic_scan_composite_v4 control=1 textures=9 min_scan_share=.42"));
+    }
     UTexture *B=Asset<UTexture>(Paths::Base),*N=Asset<UTexture>(Paths::Normal),*P=Asset<UTexture>(Paths::Pack),*Old=nullptr;
     if (!B || !N || !P || !Ground->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("VaBaseMap")),Old) ||
         !Ground->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("VaNormalMap")),Old) ||

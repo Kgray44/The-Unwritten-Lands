@@ -59,7 +59,7 @@ def aspen_draws(log):
     assert aspen==set("ABCD") and actual_fallback==fallback,(aspen,actual_fallback,fallback)
     return draws,fallback
 
-def inspect(control,twin,*,aspen_trial=False,ground_ecology=False,grass_opaque=False):
+def inspect(control,twin,*,aspen_trial=False,ground_ecology=False,grass_opaque=False,ground_organic=False):
     c,full=control.read_text(errors='replace'),twin.read_text(errors='replace')
     marker='LANTERN_ROUTE command=LanternLeave ok=1'
     assert marker in full
@@ -139,6 +139,13 @@ def inspect(control,twin,*,aspen_trial=False,ground_ecology=False,grass_opaque=F
     ecology="LANTERN_GROUND_ECOLOGY policy=habitat_litter_scan_composite_v3 control=1 min_scan_share=.42 source_pbr=1"
     assert (ecology in t)==ground_ecology and (ecology in reentry)==ground_ecology and ecology not in c
     evidence["ground_ecology_v3"]=ground_ecology
+    organic="LANTERN_GROUND_ORGANIC policy=habitat_organic_scan_composite_v4 control=1 textures=9 min_scan_share=.42"
+    assert (organic in t)==ground_organic and (organic in reentry)==ground_organic and organic not in c
+    expected={"Lh"+tag+kind for tag in ("Moss","Leaf","Needle") for kind in ("Base","Normal","ORH")}
+    for log in (t,reentry,c):
+        actual={n for n,p in re.findall(r"LANTERN_ORGANIC_TEXTURE name=(\S+) actual=(\S+)",log) if p==f"/Game/Foundry/OrganicStudy/T_{n}.T_{n}"}
+        assert actual==(expected if ground_organic and log!=c else set())
+    evidence["ground_organic_v4"]=ground_organic
     pbr=r"LANTERN_PBR floor_albedo_srgb=1 floor_normal_srgb=0 floor_orh_srgb=0 cliff_albedo_srgb=1 cliff_normal_srgb=0 cliff_orh_srgb=0 normal_compression=\d+ cliff_normal_compression=\d+ orh_compression=\d+ cliff_orh_compression=\d+ encoding=1 channels=1"
     assert re.search(pbr,t) and re.search(pbr,reentry) and "LANTERN_PBR" not in c
     evidence["source_color_data_contract"]="PASS native texture SRGB/data/compression checks; actual display pixels independently reviewed"

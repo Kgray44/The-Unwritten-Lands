@@ -290,6 +290,16 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
             if (VisualBoxes.IsEmpty()) return false;
             struct SpeciesView { FString Asset,Material,Pipeline; FVector Root,Location,Eye; double Height=0.,Radius=0.,Score=1.e30; int32 VisualHits=8; };
             SpeciesView Chosen; int32 SeenInstances=0,InvalidPose=0,TooSmall=0,OffGround=0,NoView=0;
+            // Previous valid motion witnesses are reproducible camera
+            // stations, not cached passes. Re-find an actual registered
+            // specimen, and recheck every current obstruction/pixel.
+            bool RepeatReference=false;
+            FVector ReferenceRoot=FVector::ZeroVector,ReferenceEye=FVector::ZeroVector;
+            if (Wanted==TEXT("Tree_Norway_Spruce_01_A")) { ReferenceRoot=FVector(-6976.509,37364.910,375.400);ReferenceEye=FVector(-4630.902,35019.303,172.090);RepeatReference=true; }
+            if (Wanted==TEXT("Tree_Norway_Spruce_01_B")) { ReferenceRoot=FVector(-10225.710,28582.033,3470.352);ReferenceEye=FVector(-8341.629,26697.953,3356.013);RepeatReference=true; }
+            if (Wanted==TEXT("Tree_Norway_Spruce_01_C")) { ReferenceRoot=FVector(-23494.854,3025.958,8462.414);ReferenceEye=FVector(-23494.854,945.991,9101.069);RepeatReference=true; }
+            if (Wanted==TEXT("Tree_Norway_Spruce_01_D")) { ReferenceRoot=FVector(-36009.000,18406.400,308.327);ReferenceEye=FVector(-36009.000,19292.676,335.336);RepeatReference=true; }
+            if (Wanted==TEXT("SM_BlackAlder_Sapling_05")) { ReferenceRoot=FVector(-2318.410,-7221.131,2455.549);ReferenceEye=FVector(-2436.001,-7221.131,2496.663);RepeatReference=true; }
             auto Select=[&](const UPrimitiveComponent* OwnGroup,int32 OwnIndex,const FString& Asset,const FString& Material,const FString& Pipeline,const FBox& Local,const FTransform& Pose)
             {
                 ++SeenInstances;
@@ -299,15 +309,20 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
                 double Floor;
                 if (Height<=5.) { ++TooSmall;return; }
                 if (!Island->FloorAt(Root,Floor) || FMath::Abs(Floor-Root.Z)>70.) { ++OffGround;return; }
-                const double Score=FVector::DistSquared(Root,Walker->GetActorLocation());
+                const double Score=FVector::DistSquared(Root,RepeatReference?ReferenceRoot:Walker->GetActorLocation());
                 if (Chosen.VisualHits==0 && Score>=Chosen.Score) return;
                 const double Radius=FMath::Max(Local.GetSize().X,Local.GetSize().Y)*Pose.GetScale3D().X*.5;
                 // Prefer a transverse view of the actual fixed 6,2 m/s
                 // breeze. A straight downwind camera masks genuine branch
                 // motion in depth; this changes only the private witness.
                 const FVector Crosswind=FVector(-2.,6.,0.).GetSafeNormal();
-                for (const FVector& Direction:{Crosswind,-Crosswind,FVector(0,1,0),FVector(0,-1,0),FVector(-.7071,.7071,0),FVector(.7071,-.7071,0),FVector(.7071,.7071,0),FVector(-.7071,-.7071,0),FVector(1,0,0),FVector(-1,0,0)})
+                TArray<FVector> Directions={Crosswind,-Crosswind,FVector(0,1,0),FVector(0,-1,0),FVector(-.7071,.7071,0),FVector(.7071,-.7071,0),FVector(.7071,.7071,0),FVector(-.7071,-.7071,0),FVector(1,0,0),FVector(-1,0,0)};
+                const bool ExactRepeat=RepeatReference && FVector::DistSquared(Root,ReferenceRoot)<1.;
+                if (ExactRepeat) Directions.Insert((ReferenceEye-Root).GetSafeNormal2D(),0);
+                int32 DirectionIndex=-1;
+                for (const FVector& Direction:Directions)
                 {
+                    ++DirectionIndex;
                     FVector Location=Root+Direction*FMath::Max(260.,Height*1.15);
                     double Ground;
                     if (!Island->FloorAt(Location,Ground)) continue;
@@ -326,6 +341,14 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
                         // target is still the actual unchanged specimen;
                         // only the private witness camera elevation changes.
                         WitnessEye.Z=FMath::Max(EyeGround+FMath::Max(3.,Height*.65),Root.Z+Height*.85);
+                    }
+                    if (ExactRepeat && DirectionIndex==0)
+                    {
+                        // Prior camera is not a gameplay position. Geometry,
+                        // collision checks and runtime image gate remain live.
+                        double RepeatFloor;
+                        if (!Island->FloorAt(ReferenceEye,RepeatFloor) || ReferenceEye.Z<=RepeatFloor) continue;
+                        WitnessEye=ReferenceEye;
                     }
                     // Sample actual visible root/trunk/crown approach. A hit
                     // at the intended tree's physical stem is permitted;

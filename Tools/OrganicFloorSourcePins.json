@@ -1,0 +1,38 @@
+{
+  "LhMossBase": [
+    "5f572a23d6e4a7c7ea132272945f7dabb301101641083f9f490e89b1f65be4e7",
+    9748582
+  ],
+  "LhMossNormal": [
+    "d1cc3491948446214bcd0b742a5bf5a8cdebc10036ec37da8f3f5c8e6c45eb86",
+    10707841
+  ],
+  "LhMossORH": [
+    "d6cb2b6046d8d7cf4ef1362a3955b7580351550861f3654ec4afe742f7179b3b",
+    7168045
+  ],
+  "LhLeafBase": [
+    "207090957011b9b35e7e1a7540255ab05f83faeb9530a3c7297826844fb2e5de",
+    23181097
+  ],
+  "LhLeafNormal": [
+    "c02208b5fb4259d6e57a75fe3a4360c00347202047291e4a796c86a43320fbaf",
+    9970550
+  ],
+  "LhLeafORH": [
+    "064901a3d564c2277947e812c40218285e0e689812bc60a85f2b85d019ba209a",
+    6896686
+  ],
+  "LhNeedleBase": [
+    "b2da848aaa6aa27068fd8a068613d3e3f9d968e75c0a64f3e9bbf94693642d74",
+    10569671
+  ],
+  "LhNeedleNormal": [
+    "be304d451a5a7b4ad160f7b43a85b55a4d414a039b01546075b7d2836d861aea",
+    11121467
+  ],
+  "LhNeedleORH": [
+    "b3767d6e13ebf1746fc13707a4b4a0da9b80a8cf6cd7e9bd70970a4cf53774a7",
+    8944584
+  ]
+}

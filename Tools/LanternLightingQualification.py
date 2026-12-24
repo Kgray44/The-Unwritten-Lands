@@ -116,6 +116,11 @@ def attest_scene(text,job,engine,commands,twin,hardware,shade):
     ecology="LANTERN_GROUND_ECOLOGY policy=habitat_litter_scan_composite_v3 control=1 min_scan_share=.42 source_pbr=1"
     if job.get("lantern_private",{}).get("ground_ecology_derived") and ((ecology in text)!=twin):return None
     if not twin and ecology in text:return None
+    organic="LANTERN_GROUND_ORGANIC policy=habitat_organic_scan_composite_v4 control=1 textures=9 min_scan_share=.42"
+    expected_organic=twin and job.get("lantern_private",{}).get("ground_organic_derived") is True
+    organic_names={n for n,p in re.findall(r"LANTERN_ORGANIC_TEXTURE name=(\S+) actual=(\S+)",text) if p==f"/Game/Foundry/OrganicStudy/T_{n}.T_{n}"}
+    expected_names={"Lh"+t+k for t in ("Moss","Leaf","Needle") for k in ("Base","Normal","ORH")}
+    if (organic in text)!=expected_organic or organic_names!=(expected_names if expected_organic else set()):return None
     opaque_grass=set(re.findall(r"LANTERN_GRASS_OPAQUE_SLOT mesh=(\S+) slot=\d+ original=\S+ runtime=/Game/Foundry/RuntimeFoliage/MI_LanternGrassOpaque\.MI_LanternGrassOpaque source_alpha=1 actual_blend=0 two_sided=1",text))
     if job.get("lantern_private",{}).get("grass_opaque_derived") and twin:
         if len(opaque_grass)!=17 or not meadow_materials_attested(text):return None
