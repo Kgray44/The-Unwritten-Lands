@@ -1,0 +1,40 @@
+#pragma once
+#include "CoreMinimal.h"
+class AActor;
+class UWorld;
+class UDirectionalLightComponent;
+class USkyLightComponent;
+class UExponentialHeightFogComponent;
+namespace WildwoodStudio
+{
+// References to the existing Genesis light clock owner, not another clock.
+struct FStudioLightBaseline
+{
+    FRotator& Angle;
+    float& Kelvin;
+    bool& UsesTemperature;
+    float& Intensity;
+    float& SkyIntensity;
+};
+class FStudioReferenceKey
+{
+public:
+    // Default path is a no-op. The optional reference profile is admitted
+    // exclusively in a D: unattended offscreen Studio review, never a player
+    // profile. Keep this object with FWildwoodStudioRun.
+    bool Begin(UWorld& World,UDirectionalLightComponent* Sun,USkyLightComponent* Sky,
+        UExponentialHeightFogComponent* Fog,FStudioLightBaseline Baseline);
+    void Read(AActor& Owner,const FString& Stage)const;
+    void End(FStudioLightBaseline Baseline);
+private:
+    TWeakObjectPtr<UWorld> WorldOwner;
+    TWeakObjectPtr<UDirectionalLightComponent> SunOwner;
+    TWeakObjectPtr<USkyLightComponent> SkyOwner;
+    TWeakObjectPtr<UExponentialHeightFogComponent> FogOwner;
+    FRotator OriginalAngle,OriginalActualAngle;
+    float OriginalKelvin=0.,OriginalIntensity=0.,OriginalSky=0.;
+    float OriginalActualKelvin=0.,OriginalActualIntensity=0.,OriginalActualSky=0.;
+    bool OriginalUsesTemperature=false,OriginalActualUsesTemperature=false,OriginalRealtime=false;
+    bool Active=false,Diagnostic=false;
+};
+}
