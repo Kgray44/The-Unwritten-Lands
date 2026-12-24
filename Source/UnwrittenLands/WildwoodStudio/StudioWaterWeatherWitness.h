@@ -19,7 +19,7 @@ inline TOptional<FVector2D> FixedWind(const UWorld* World,bool Authority){
         FString Directory,Mode;
         if(!FParse::Value(Args,TEXT("-UserDir="),Directory)||!FParse::Value(Args,TEXT("StudioWaterWeather="),Mode)||Directory.IsEmpty()||FPaths::IsRelative(Directory))return {};
         FPaths::NormalizeDirectoryName(Directory);
-        if(!FPaths::IsUnderDirectory(Directory,TEXT("D:/UnwrittenLands/Tests"))||!FPaths::GetCleanFilename(Directory).StartsWith(TEXT("WayfinderTest-Studio-WaterAB-")))return {};
+        if(!FPaths::IsSamePath(FPaths::GetPath(Directory),TEXT("D:/UnwrittenLands/Tests"))||!FPaths::GetCleanFilename(Directory).StartsWith(TEXT("WayfinderTest-Studio-Coverage-WaterAB-")))return {};
         if(Mode==TEXT("calm"))return FVector2D::ZeroVector;
         if(Mode==TEXT("breeze"))return FVector2D(3.,1.);
         return {};
