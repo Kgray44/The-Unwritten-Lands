@@ -16,7 +16,7 @@ PINS={
 "baseline-result.json":"06150c863af620c4978fbc8e67fc7f5f25a4cb5cb1b92e536b184906c7a654b3",
 "baseline-Game.log":"78d694b71903db9f4f8e649ef02f234cabc86567bd3fb4c2a06cf388b3603c56",
 "key-result.json":"839bad3ba8851794e45045d433b587999e454dfbadbc1a2b8e0c763557fe83e4",
-"key-Game.log":"8348b3584b990f3a503a062d5b671acbc21b710063cef59803382b53411e6ab",
+"key-Game.log":"8348b3584b990f3a503a062d5b671acbcb21b710063cef59803382b53411e6ab",
 "matched-replay.json":"3fad1ab105ddad46b126c0f684eca8f5d26ac1820a20c95b4ddb2c3cd2ab3a2d"}
 EXPECTED={
 "Source/UnwrittenLands/UI/WayfinderLens.cpp",
