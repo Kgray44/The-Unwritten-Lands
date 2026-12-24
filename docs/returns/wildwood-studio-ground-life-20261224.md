@@ -67,3 +67,12 @@ Do not claim newly acquired CC0 scans have been imported by this source.
 Ambient airborne Zephyr Drift currently derives real parent/branch seating
 from legacy ReadyCanopy/ReadyValley. Studio requires a separate actual parent
 geometry supplier to qualify that system, rather than emit arbitrary toy motes.
+
+Actual serial portable verification after normal Build339 terminal:
+strict MSVC C++20 /O2 /W4 /WX /EHsc compiled and actual executable exit
+0; stdout SHA256 64c0b8ea2ab5575d26a863385b49db721be24775a8797d45886846d6f61700d1,
+stderr SHA256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+(empty), exact test executable SHA256
+80ccc0ee1e011c9ef73f782d0c1b8b085749917a9604d24fa3c13f91210e0e14.
+Native/rendered qualification still pending. The separate ecological hierarchy
+assertion failure is not a GroundLife test failure or a claimed pass.
