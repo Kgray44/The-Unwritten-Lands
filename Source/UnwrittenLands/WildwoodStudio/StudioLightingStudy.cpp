@@ -7,6 +7,8 @@
 #include "GameFramework/Actor.h"
 #include "Engine/World.h"
 #include "Camera/PlayerCameraManager.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/Pawn.h"
 #include "Kismet/GameplayStatics.h"
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInterface.h"
@@ -46,6 +48,30 @@ bool ReferenceStillOwned(FStudioLightBaseline B)
     return B.Angle.Equals(ReferenceAngle,.001)&&B.Kelvin==ReferenceKelvin&&B.UsesTemperature&&
         B.Intensity==ReferenceIntensity&&B.SkyIntensity==ReferenceSky;
 }
+}
+bool PreserveReferenceGrade(const APlayerController& PC,const FMinimalViewInfo& View,bool WalkingLens)
+{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    static const bool Requested=FParse::Param(FCommandLine::Get(),TEXT("StudioReferenceGrade"));
+    if(!Requested||!WalkingLens||!IsInGameThread()||!PC.IsLocalController()||!PC.GetWorld()||
+        !PC.GetPawn()||PC.GetViewTarget()!=PC.GetPawn()||!PrivateReadback(*PC.GetWorld()))return false;
+    // Foundry's authored level has no AIsland, so its walking lens receives
+    // no procedural daylight augmentation. Retain the actual incoming POV,
+    // not a guessed film curve or fixed exposure. User FieldVideo/optics work
+    // remains independent and is applied by their existing owners afterward.
+    if(GFrameCounter%60==0)
+    {
+        const auto& P=View.PostProcessSettings;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_REFERENCE_GRADE frame=%llu preserved_incoming=1 blend=%.4f bias=%.5f bias_override=%d highlight=%.5f highlight_override=%d shadow=%.5f shadow_override=%d bloom=%.5f bloom_override=%d"),
+            GFrameCounter,View.PostProcessBlendWeight,P.AutoExposureBias,int32(P.bOverride_AutoExposureBias),
+            P.LocalExposureHighlightContrastScale,int32(P.bOverride_LocalExposureHighlightContrastScale),
+            P.LocalExposureShadowContrastScale,int32(P.bOverride_LocalExposureShadowContrastScale),P.BloomIntensity,int32(P.bOverride_BloomIntensity));
+    }
+    return true;
+#else
+    (void)PC;(void)View;(void)WalkingLens;
+    return false;
+#endif
 }
 bool FStudioReferenceKey::Begin(UWorld& World,UDirectionalLightComponent* Sun,USkyLightComponent* Sky,
     UExponentialHeightFogComponent* Fog,FStudioLightBaseline B)
@@ -114,6 +140,9 @@ void FStudioReferenceKey::Read(const AActor& Owner,const FString& Stage)const
         UE_LOG(LogTemp,Display,TEXT("STUDIO_LIGHT_CAMERA stage=%s frame=%llu eye=%.4f,%.4f,%.4f aim=%.5f,%.5f,%.5f fov=%.4f blend=%.4f bias=%.5f min=%.5f max=%.5f highlight=%.5f shadow=%.5f indirect=%.5f leak=%.5f"),
             *Stage,Frame,View.Location.X,View.Location.Y,View.Location.Z,View.Rotation.Pitch,View.Rotation.Yaw,View.Rotation.Roll,View.FOV,View.PostProcessBlendWeight,
             P.AutoExposureBias,P.AutoExposureMinBrightness,P.AutoExposureMaxBrightness,P.LocalExposureHighlightContrastScale,P.LocalExposureShadowContrastScale,P.IndirectLightingIntensity,P.LumenSkylightLeaking);
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_LIGHT_GRADE stage=%s frame=%llu reference_requested=%d bias_override=%d highlight_override=%d shadow_override=%d bloom=%.5f bloom_override=%d"),
+            *Stage,Frame,int32(FParse::Param(FCommandLine::Get(),TEXT("StudioReferenceGrade"))),int32(P.bOverride_AutoExposureBias),
+            int32(P.bOverride_LocalExposureHighlightContrastScale),int32(P.bOverride_LocalExposureShadowContrastScale),P.BloomIntensity,int32(P.bOverride_BloomIntensity));
     }
     // Actual registered material interfaces; named authored SSS parameters
     // are logged only if they exist. A slot/model is not a GBuffer pixel.
