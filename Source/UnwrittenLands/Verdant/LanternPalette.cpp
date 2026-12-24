@@ -965,7 +965,13 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
                     const bool StaticVisual=FParse::Param(FCommandLine::Get(),TEXT("LanternRTStaticVisualDiagnostic"));
                     // Alternate offscreen-only arm exposes static cards to
                     // Lumen while hiding skeletal raster; not a game mode.
-                    LightMesh->SetRenderInMainPass(StaticVisual);LightMesh->SetRenderInDepthPass(StaticVisual);
+                    // Supported hidden-indirect representation: UE retains this
+                    // primitive in the hardware Lumen scene and captures cards
+                    // while the ordinary game view does not draw it.
+                    LightMesh->SetRenderInMainPass(true);LightMesh->SetRenderInDepthPass(true);
+                    LightMesh->SetHiddenInGame(!StaticVisual);
+                    LightMesh->SetAffectIndirectLightingWhileHidden(!StaticVisual);
+                    LightMesh->bCastHiddenShadow=false;
                     if(StaticVisual){Batch->SetRenderInMainPass(false);Batch->SetRenderInDepthPass(false);Batch->SetCastShadow(false);}
                     LightMesh->SetVisibleInRayTracing(true);LightMesh->SetAffectDynamicIndirectLighting(true);
                     LightMesh->SetAffectDistanceFieldLighting(false);LightMesh->SetEvaluateWorldPositionOffset(false);

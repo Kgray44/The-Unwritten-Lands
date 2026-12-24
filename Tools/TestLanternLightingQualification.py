@@ -20,7 +20,7 @@ class LightingTest(unittest.TestCase):
         self.assertEqual(Q.exact_proxy_args(job,arm,True,1),["-LanternRTExactStaticProxy"])
         with self.assertRaises(ValueError):Q.exact_proxy_args(job,"TwinYoungRayIsolation",True,1)
         with self.assertRaises(ValueError):Q.exact_proxy_args({"ray_exact_proxy_diagnostic":True},arm,True,1)
-        rows="\n".join(f"LANTERN_RT_EXACT_PROXY_SITE name={n} count=8922 ray=8922 no_raster=8922 indirect=8922 missing=0 lumen_scene=8922 representation=8922 hidden_mature=0" for n in Q.SITES)
+        rows="\n".join(f"LANTERN_RT_EXACT_PROXY_SITE name={n} count=8922 ray=8922 no_raster=8922 indirect=8922 missing=0 lumen_scene=8922 representation=8922 hidden_mature=0 card_main=8922 hidden_indirect=8922" for n in Q.SITES)
         self.assertTrue(Q.exact_proxy_attested(rows,True))
         self.assertFalse(Q.exact_proxy_attested(rows.replace("no_raster=8922","no_raster=0"),True))
         self.assertFalse(Q.exact_proxy_attested(rows.replace("ray=8922","ray=8921"),True))

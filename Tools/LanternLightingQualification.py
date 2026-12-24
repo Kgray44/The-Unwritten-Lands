@@ -170,7 +170,7 @@ def exact_proxy_attested(text,expected,arm="TwinMatureRayIsolation"):
     prefix="LANTERN_RT_EXACT_PROXY_SITE "
     if not expected:return prefix not in text
     visual=arm=="TwinStaticAssemblyVisual"
-    pattern=prefix+rf"name=(\w+) count=8922 ray=8922 no_raster={0 if visual else 8922} indirect=8922 missing=0 lumen_scene=\d+ representation=8922 hidden_mature={8922 if visual else 0}"
+    pattern=prefix+rf"name=(\w+) count=8922 ray=8922 no_raster={0 if visual else 8922} indirect=8922 missing=0 lumen_scene=8922 representation=8922 hidden_mature={8922 if visual else 0} card_main=8922 hidden_indirect={0 if visual else 8922}"
     return re.findall(pattern,text)==list(SITES) and text.count(prefix)==len(SITES)
 
 def cohort_attested(text,arm):
