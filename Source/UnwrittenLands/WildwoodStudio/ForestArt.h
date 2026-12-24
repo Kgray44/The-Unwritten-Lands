@@ -17,8 +17,9 @@ using Verdant::Lantern::Rules::Unit;
 inline constexpr double TileM=16., PatchStepM=4.5, CanopyStepM=6.2, Pi=3.141592653589793;
 inline constexpr unsigned TileBudget=320, CanopyBudget=12;
 enum class Role:unsigned char { Spruce,Aspen,SpruceYoung,AspenYoung,Fern,Grass,Flower,Moss,Stone,Root,Deadwood,Stump,Cliff,AlderYoung,ShrubMiddle,ShrubFringe,Nettle,LivingMoss,ScanDeadfall,ScanRoot,Count };
-enum class Assembly:unsigned char { Canopy,FernBed,Deadfall,Regrowth,RockRidge,EdgeMeadow,GroundMass,TrunkGrove,GapSuccession,LargeDeadfall,RiverShelf,RockCompanion,CC0Visual,Midstory };
+enum class Assembly:unsigned char { Canopy,FernBed,Deadfall,Regrowth,RockRidge,EdgeMeadow,GroundMass,TrunkGrove,GapSuccession,LargeDeadfall,RiverShelf,RockCompanion,CC0Visual,Midstory,Bedrock,Scree };
 enum class Contact:unsigned char { None,Rooted,Trunk,Obstacle };
+enum class GeologyBand:unsigned char { None,Outcrop,SteepOutcrop,Shoulder,Companion,Scree };
 struct Site
 {
     bool Valid=false;double HeightM=0.,WaterDepthM=0.,NormalX=0.,NormalY=0.,NormalZ=1.,Slope=0.;
@@ -37,6 +38,7 @@ struct Placement
     std::uint64_t ParentId=0; // actual admitted root/trunk, zero for stand-alone legacy or ecology parent
     double HabitatPriority=0.; // deterministic local ecological quality, only mass detail
     double HalfLengthM=0.,HalfWidthM=0.,FootprintYaw=0.; // fitted actual long geological obstacle
+    GeologyBand Geology=GeologyBand::None;
     bool operator==(const Placement&)const=default;
 };
 // Measured native horizontal source extents (geometric mean of X/Y, metres).
@@ -52,6 +54,7 @@ struct CrownMetrics
     std::array<double,3> SpruceWidthM{},AspenWidthM{};
     bool CC0Production=false; // only after the exact private source palette is admitted
     bool SpatialLayers=false; // independent Studio native art owner only
+    bool GeologicalLayers=false; // same isolated native asset/terrain owner
     std::array<std::array<ScanDimensions,17>,unsigned(Role::Count)> Scans{};
     const ScanDimensions* Scan(Role kind,unsigned variant)const
     {
@@ -84,7 +87,8 @@ inline unsigned CrownVariant(Role role,std::uint64_t key,const Site& site,double
 }
 struct TilePlan
 {
-    int X=0,Y=0;std::vector<Placement> Items;unsigned RootCells=0,AcceptedAssemblies=0,RejectedHabitat=0,RejectedClearance=0,RejectedSuperseded=0,Truncated=0,GroundMassRequested=0,GroundMassBudgetRejected=0,CC0Requested=0,CC0BudgetRejected=0;
+    int X=0,Y=0;std::vector<Placement> Items;unsigned RootCells=0,AcceptedAssemblies=0,RejectedHabitat=0,RejectedClearance=0,RejectedSuperseded=0,Truncated=0,GroundMassRequested=0,GroundMassBudgetRejected=0,CC0Requested=0,CC0BudgetRejected=0,ScreeRequested=0,ScreeBudgetRejected=0;
+    unsigned GeologySampled=0,GeologyHabitat=0,GeologyRollRejected=0,GeologyFitRejected=0,GeologyClearanceRejected=0;
 };
 struct NoExtraClearance {bool operator()(const Placement&)const{return true;}};
 constexpr std::uint64_t Key(int x,int y,std::uint64_t seed,std::uint64_t salt)
@@ -103,14 +107,14 @@ inline bool Safe(const Site& s,double slope,double channelGap)
         s.Moisture>=0.&&s.Moisture<=1.&&s.Exposure>=0.&&s.Exposure<=1.&&s.CanopyPotential>=0.&&s.CanopyPotential<=1.&&s.FernPotential>=0.&&s.FernPotential<=1.&&s.RockPotential>=0.&&s.RockPotential<=1.;
 }
 constexpr bool Mature(Role k){return k==Role::Spruce||k==Role::Aspen;}
-inline bool FarLayer(const Placement& p){return Mature(p.Kind)||p.Group==Assembly::Midstory;}
+inline bool FarLayer(const Placement& p){return Mature(p.Kind)||p.Group==Assembly::Midstory||p.Group==Assembly::Bedrock;}
 constexpr bool StaticYoung(Role k){return k==Role::AlderYoung;}
 constexpr bool Young(Role k){return k==Role::SpruceYoung||k==Role::AspenYoung||StaticYoung(k);}
 constexpr bool CC0(Role k){return k>=Role::ShrubMiddle&&k<Role::Count;}
 constexpr bool CC0Living(Role k){return k>=Role::ShrubMiddle&&k<=Role::LivingMoss;}
 constexpr bool DeadfallRole(Role k){return k==Role::Deadwood||k==Role::ScanDeadfall||k==Role::ScanRoot;}
 constexpr bool Rooted(Role k){return k==Role::Fern||k==Role::Grass||k==Role::Flower||CC0Living(k);}
-constexpr bool Ecological(Assembly a){return a==Assembly::Midstory||a==Assembly::TrunkGrove||a==Assembly::GapSuccession||a==Assembly::LargeDeadfall||a==Assembly::RiverShelf||a==Assembly::RockCompanion;}
+constexpr bool Ecological(Assembly a){return a==Assembly::Bedrock||a==Assembly::Scree||a==Assembly::Midstory||a==Assembly::TrunkGrove||a==Assembly::GapSuccession||a==Assembly::LargeDeadfall||a==Assembly::RiverShelf||a==Assembly::RockCompanion;}
 constexpr unsigned Variants(Role k){switch(k){case Role::Spruce:case Role::Aspen:return 3;case Role::SpruceYoung:case Role::AspenYoung:return 1;case Role::AlderYoung:return 3;case Role::ShrubMiddle:case Role::ShrubFringe:return 4;case Role::Nettle:return 6;case Role::LivingMoss:return 12;case Role::ScanDeadfall:case Role::ScanRoot:return 1;case Role::Fern:return 4;case Role::Grass:return 17;case Role::Flower:return 5;case Role::Moss:return 6;case Role::Root:return 2;case Role::Stone:case Role::Deadwood:case Role::Stump:case Role::Cliff:return 1;default:return 0;}}
 constexpr unsigned Variant(Role k,std::uint64_t seed,bool interior)
 {
@@ -193,10 +197,27 @@ inline bool PhysicalConflict(const Placement& a,const Placement& b)
     // axis vs a shorter object/trunk; use its measured width and length plus
     // conservative heel clearance. Long-vs-long keeps prior circle exclusion.
     if(aLong!=bLong){const auto& longArt=aLong?a:b;const auto& other=aLong?b:a;
-        const double dx=other.X-longArt.X,dy=other.Y-longArt.Y,co=std::cos(longArt.FootprintYaw),si=std::sin(longArt.FootprintYaw);
+        const double dx=other.X-longArt.X,dy=other.Y-longArt.Y;
+        const double reach=std::hypot(longArt.HalfLengthM,longArt.HalfWidthM)+other.HeelRadiusM+.15;
+        if(std::abs(dx)>=reach||std::abs(dy)>=reach)return false;
+        const double co=std::cos(longArt.FootprintYaw),si=std::sin(longArt.FootprintYaw);
         const double along=std::max(0.,std::abs(dx*co+dy*si)-longArt.HalfLengthM),across=std::max(0.,std::abs(-dx*si+dy*co)-longArt.HalfWidthM);
         const double clearance=other.HeelRadiusM+(Mature(other.Kind)?.15:.10);
         return along*along+across*across<clearance*clearance;
+    }
+    if(aLong&&bLong&&(a.Group==Assembly::Bedrock||b.Group==Assembly::Bedrock))
+    {
+        // Separating-axis test on conservative fitted world XY rectangles.
+        // Additional small clearance avoids overlapping physical scan owners.
+        const double dx=b.X-a.X,dy=b.Y-a.Y;
+        const double reach=std::hypot(a.HalfLengthM,a.HalfWidthM)+std::hypot(b.HalfLengthM,b.HalfWidthM)+.10;
+        if(std::abs(dx)>reach||std::abs(dy)>reach)return false;
+        for(double axis:{a.FootprintYaw,a.FootprintYaw+Pi*.5,b.FootprintYaw,b.FootprintYaw+Pi*.5}){
+            const double ra=a.HalfLengthM*std::abs(std::cos(axis-a.FootprintYaw))+a.HalfWidthM*std::abs(std::sin(axis-a.FootprintYaw));
+            const double rb=b.HalfLengthM*std::abs(std::cos(axis-b.FootprintYaw))+b.HalfWidthM*std::abs(std::sin(axis-b.FootprintYaw));
+            if(std::abs(dx*std::cos(axis)+dy*std::sin(axis))>=ra+rb+.10)return false;
+        }
+        return true;
     }
     const double gap=Gap(a.Kind,b.Kind,a.Interaction,b.Interaction,a.HeelRadiusM,b.HeelRadiusM);
     const double dx=a.X-b.X,dy=a.Y-b.Y;
@@ -337,6 +358,25 @@ inline std::vector<Placement> AdmitGroundMass(std::uint64_t seed,int tx,int ty,s
     }
     return accepted;
 }
+// Draw rocks only from the exact measured scan set. The geological role
+// controls scale/burial, never substitutes a plant for a boulder.
+inline bool GeologicalRock(Role k){return k==Role::Cliff||k==Role::Stone||k==Role::Moss;}
+template<class Sampler>
+bool MakeRock(Placement& p,const Sampler& sample,const Site& h,const CrownMetrics& metrics,Role role,unsigned variant,std::uint64_t id,std::uint64_t group,double x,double y,double yaw,double target,Assembly assembly,double minBurial,double maxBurial,double gap,Contact contact,double maxGrade=.65,double minCenterNormal=.78,double minSupportNormal=.76)
+{
+    const auto* d=metrics.Scan(role,variant);
+    if(!d||!GeologicalRock(role)||!Safe(h,maxGrade,gap)||h.Wet||h.WaterDepthM>.001)return false;
+    const double scale=std::min(2.,target/std::max({d->WidthM,d->DepthM,d->HeightM}));
+    const auto fit=Ecology::FitEmbeddedRock(sample,h,x,y,yaw,*d,scale,minBurial,maxBurial,gap,minCenterNormal,minSupportNormal);
+    if(!fit.Valid)return false;
+    // Only very low, deeply embedded chips are collision-free. Larger rocks
+    // must retain the native obstacle/collider owner.
+    if(contact==Contact::None&&fit.ExposedM>.12)return false;
+    p={id,group,assembly,role,variant,x,y,h.HeightM-fit.EmbedM,h.NormalX,h.NormalY,h.NormalZ,yaw,1.,target,
+        std::hypot(fit.HalfLengthM,fit.HalfWidthM),fit.EmbedM,contact};
+    p.HalfLengthM=fit.HalfLengthM;p.HalfWidthM=fit.HalfWidthM;p.FootprintYaw=fit.Axis;
+    return true;
+}
 template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint64_t seed,int tx,int ty,const Sampler& sample,const Clear& clear={},const CrownMetrics* metrics=nullptr,bool denseGround=true,bool ecology=true,bool farOnly=false)
 {
     TilePlan plan;plan.X=tx;plan.Y=ty;
@@ -347,8 +387,9 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
     // Widen only the near ecology halo so signed tile edges see same root
     // competitors and canopy context; the inexpensive old far plan is intact.
     const bool layered=metrics&&metrics->SpatialLayers;
+    const bool geological=layered&&metrics->GeologicalLayers;
     const double canopyStep=layered?5.30:CanopyStepM;
-    const double canopyHalo=layered?26.:((denseGround&&ecology)?19.:6.);
+    const double canopyHalo=geological?40.:layered?26.:((denseGround&&ecology)?19.:6.);
     const double patchHalo=denseGround&&ecology?10.:5.5;
     // Large-scale coherent species drift, not the original tree positions.
     // Mature source heights stay native with only occasional taller specimens.
@@ -389,17 +430,17 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
     std::vector<Placement> midstory;
     if(layered)
     {
-        constexpr double Step=4.20;
-        for(int j=int(std::floor((minY-9.)/Step));j<=int(std::floor((maxY+9.)/Step));++j)
-          for(int i=int(std::floor((minX-9.)/Step));i<=int(std::floor((maxX+9.)/Step));++i)
+        constexpr double Step=4.20;const double halo=geological?24.:8.;
+        for(int j=int(std::floor((minY-halo-1.)/Step));j<=int(std::floor((maxY+halo+1.)/Step));++j)
+          for(int i=int(std::floor((minX-halo-1.)/Step));i<=int(std::floor((maxX+halo+1.)/Step));++i)
           {
             const auto k=Key(i,j,seed,0x993e1ull);
             const double x=(i+.5)*Step+1.05*(Unit(k^1ull)-.5),y=(j+.5)*Step+1.05*(Unit(k^2ull)-.5);
-            if(x<minX-8.||x>maxX+8.||y<minY-8.||y>maxY+8.)continue;
+            if(x<minX-halo||x>maxX+halo||y<minY-halo||y>maxY+halo)continue;
             const Site h=sample(x,y);
             if(!Safe(h,.57,1.8)||h.Wet||h.WaterDepthM>.001)continue;
             Ecology::CanopyContext c;
-            for(const auto& t:crowns){const double d=std::hypot(x-t.X,y-t.Y);if(d>10.)continue;
+            for(const auto& t:crowns){const double dx=x-t.X,dy=y-t.Y;if(std::abs(dx)>10.||std::abs(dy)>10.)continue;const double d=std::hypot(dx,dy);if(d>10.)continue;
                 const double w=metrics->Valid()?(t.Kind==Role::Aspen?metrics->AspenWidthM[t.Variant]:metrics->SpruceWidthM[t.Variant])*t.Scale:5.*t.Scale;
                 c.Add(d,w,t.Kind==Role::Aspen);}
             const double colony=Region(x,y,15.,seed,0x993e2ull),edge=Ecology::Curve((h.CanopyPotential-.10)/.42);
@@ -421,6 +462,107 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             if(!blocked)midstory.push_back(p);
           }
         for(const auto& m:midstory)if(Owns(m,tx,ty))plan.Items.push_back(m);
+    }
+    std::vector<Placement> bedrock;
+    if(geological)
+    {
+        // Ridge bands nominate a connected geological population, not random
+        // exposed-face decorations. Mature stems and established underwood
+        // keep their clearance, and only truly dry physical support qualifies.
+        std::vector<Placement> parents;
+        const auto nominate=[&](double step,bool shoulder){
+        for(int j=int(std::floor((minY-22.)/step));j<=int(std::floor((maxY+22.)/step));++j)
+          for(int i=int(std::floor((minX-22.)/step));i<=int(std::floor((maxX+22.)/step));++i)
+          {
+            const auto k=Key(i,j,seed,shoulder?0x67e11ull:0x67e01ull);
+            const double cx=(i+.5)*step+2.45*(Unit(k^1ull)-.5),cy=(j+.5)*step+2.45*(Unit(k^2ull)-.5);
+            if(cx<minX-20.||cx>maxX+20.||cy<minY-20.||cy>maxY+20.)continue;
+            // Terrain-first search of nine sites inside each signed parent
+            // cell. A narrow real rock shelf must not disappear merely
+            // because the random center landed in an adjacent wet glade.
+            struct SeatCandidate {Site H;double X,Y,Weight,Order;bool Steep,Local;unsigned Index;};
+            std::vector<SeatCandidate> sites;unsigned index=0;
+            for(double sy:{0.,-.24,.24})for(double sx:{0.,-.24,.24})
+            {
+                ++index;
+                const double x=cx+sx*step,y=cy+sy*step;
+                const bool local=x>=minX&&x<maxX&&y>=minY&&y<maxY;
+                if(local)++plan.GeologySampled;
+                const Site h=sample(x,y);
+                // The steep class is an actual exposed cliff, never a
+                // shoulder stone. Native terrain seat requires normalZ>.55;
+                // the steep analytic fit retains >=.70 center, >=.68 support
+                // and the full measured thickness/dry support envelope.
+                const bool steep=!shoulder&&h.Slope>.65&&h.Slope<=.98&&h.RockPotential>=.60&&h.Exposure>=.25;
+                const bool habitat=shoulder?
+                    h.RockPotential>=.24&&h.RockPotential<.46&&h.Slope>=.18&&h.Slope<=.49&&h.Exposure>=.30:
+                    h.RockPotential>=.46;
+                if(!Safe(h,steep?.98:.65,2.)||h.Wet||h.WaterDepthM>.001||!habitat)continue;
+                if(local)++plan.GeologyHabitat;
+                const double slope=Ecology::Curve((h.Slope-.10)/.31),rock=Ecology::Curve((h.RockPotential-.40)/.40);
+                const double band=Region(x,y,22.,seed,0x67e02ull);
+                const double weight=shoulder?
+                    (.32+.68*Ecology::Curve((h.RockPotential-.24)/.22))*(.35+.65*slope)*(.40+.60*Ecology::Curve((band-.15)/.60))*(.62+.38*h.Exposure):
+                    rock*(.23+.77*slope)*(.34+.66*Ecology::Curve((band-.15)/.60))*(.62+.38*h.Exposure);
+                sites.push_back({h,x,y,weight,weight*(.90+.20*Unit(k^Mix(index))),steep,local,index});
+            }
+            std::sort(sites.begin(),sites.end(),[](const auto&a,const auto&b){return a.Order!=b.Order?a.Order>b.Order:a.Index<b.Index;});
+            for(const auto& hit:sites)
+            {
+                const auto& h=hit.H;
+                const double x=hit.X,y=hit.Y;
+                if(Unit(k^3ull)>.92*hit.Weight){if(hit.Local)++plan.GeologyRollRejected;continue;}
+                const double axis=h.Slope>.10?std::atan2(h.NormalY,h.NormalX)+Pi*.5:2.*Pi*Unit(k^4ull);
+                const bool cliff=hit.Steep||(!shoulder&&h.Slope>.27&&h.RockPotential>.66&&Unit(k^5ull)<.50);
+                const bool moss=!cliff&&Unit(k^6ull)<(.22+.66*h.Moisture);
+                const Role role=cliff?Role::Cliff:moss?Role::Moss:Role::Stone;
+                const unsigned v=Variant(role,k,true);const auto* d=metrics->Scan(role,v);if(!d)continue;
+                const double target=shoulder?.90+.70*Unit(k^7ull):hit.Steep?3.7+1.7*Unit(k^7ull):cliff?5.6+2.2*Unit(k^7ull):1.65+1.10*Unit(k^7ull);
+                const double yaw=axis+(d->DepthM>d->WidthM?-Pi*.5:0.)+.34*(Unit(k^8ull)-.5);
+                Placement p;
+                if(!MakeRock(p,sample,h,*metrics,role,v,Mix(k),k,x,y,yaw,target,Assembly::Bedrock,shoulder?.32:.22,shoulder?.76:.70,2.,Contact::Obstacle,hit.Steep?.98:.65,hit.Steep?.70:.78,hit.Steep?.68:.76)){
+                    if(hit.Local)++plan.GeologyFitRejected;continue;}
+                p.Geology=shoulder?GeologyBand::Shoulder:hit.Steep?GeologyBand::SteepOutcrop:GeologyBand::Outcrop;
+                bool blocked=!clear(p);
+                for(const auto& c:crowns)if(PhysicalConflict(p,c)){blocked=true;break;}
+                for(const auto& m:midstory)if(PhysicalConflict(p,m)){blocked=true;break;}
+                if(!blocked){parents.push_back(p);break;}else if(hit.Local)++plan.GeologyClearanceRejected;
+            }
+          }
+        };
+        nominate(7.2,false);nominate(5.3,true);
+        // Immutable pairwise reservation prevents seam-specific placement.
+        for(const auto& p:parents){bool blocked=false;for(const auto& q:parents)if(q.Id<p.Id&&PhysicalConflict(p,q)){blocked=true;break;}if(!blocked)bedrock.push_back(p);}
+        const auto accepted=bedrock;
+        std::vector<Placement> satellites;
+        for(const auto& p:accepted)
+        {
+            const double co=std::cos(p.FootprintYaw),si=std::sin(p.FootprintYaw);
+            // Single weathered boulder continuing the same bedding axis,
+            // never an overlapping pile. Smaller chips are generated below.
+            for(unsigned branch=0;branch<2;++branch)
+            {
+                const auto k=Mix(p.Id^Mix(0x67e03ull+branch));
+                if(Unit(k^1ull)>.68)continue;
+                const double along=(branch?1.:-1.)*(p.HalfLengthM+.90+.48*Unit(k^2ull));
+                const double side=(Unit(k^3ull)-.5)*(.5+p.HalfWidthM);
+                const double x=p.X+along*co-side*si,y=p.Y+along*si+side*co;
+                if(x<minX-6.||x>maxX+6.||y<minY-6.||y>maxY+6.)continue;
+                const auto h=sample(x,y);if(!h.Valid||h.RockPotential<.40)continue;
+                const Role role=Unit(k^4ull)<.25+.64*h.Moisture?Role::Moss:Role::Stone;
+                const unsigned v=Variant(role,k,true);const auto* d=metrics->Scan(role,v);if(!d)continue;
+                const double yaw=p.FootprintYaw+(d->DepthM>d->WidthM?-Pi*.5:0.)+.38*(Unit(k^5ull)-.5);
+                Placement a;
+                if(!MakeRock(a,sample,h,*metrics,role,v,Mix(k),p.AssemblyId,x,y,yaw,.95+.55*Unit(k^6ull),Assembly::Bedrock,.28,.75,1.8,Contact::Obstacle))continue;
+                a.ParentId=p.Id;a.Geology=GeologyBand::Companion;bool blocked=!clear(a);
+                for(const auto& c:crowns)if(PhysicalConflict(a,c)){blocked=true;break;}
+                for(const auto& m:midstory)if(PhysicalConflict(a,m)){blocked=true;break;}
+                for(const auto& b:bedrock)if(PhysicalConflict(a,b)){blocked=true;break;}
+                if(!blocked)satellites.push_back(a);
+            }
+        }
+        for(const auto& p:satellites){bool blocked=false;for(const auto& q:satellites)if(q.Id<p.Id&&PhysicalConflict(p,q)){blocked=true;break;}if(!blocked)bedrock.push_back(p);}
+        for(const auto& b:bedrock)if(Owns(b,tx,ty))plan.Items.push_back(b);
     }
     if(layered&&farOnly){std::sort(plan.Items.begin(),plan.Items.end(),[](const Placement&a,const Placement&b){return a.Id<b.Id;});return plan;}
     // A root collar is an authored child of its actual tree, not a second
@@ -473,8 +615,8 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
       }
     // A second composition level built from actual local crown spacing and
     // admitted physical parent assets, not a pile of unrelated colored points.
-    const auto rank=[](const Placement& p){return std::pair<unsigned,std::uint64_t>{p.Group==Assembly::CC0Visual?6u:p.Group==Assembly::GroundMass?5u:Ecological(p.Group)?((p.ParentId||p.Group==Assembly::RiverShelf)?4u:3u):p.Interaction==Contact::Obstacle?0u:Young(p.Kind)?1u:2u,p.Id};};
-    const auto overlapMid=[&](const Placement& p){for(const auto& m:midstory)if(PhysicalConflict(p,m))return true;return false;};
+    const auto rank=[](const Placement& p){return std::pair<unsigned,std::uint64_t>{p.Group==Assembly::CC0Visual?6u:p.Group==Assembly::GroundMass?5u:p.Group==Assembly::Scree?7u:Ecological(p.Group)?((p.ParentId||p.Group==Assembly::RiverShelf)?4u:3u):p.Interaction==Contact::Obstacle?0u:Young(p.Kind)?1u:2u,p.Id};};
+    const auto overlapMid=[&](const Placement& p){for(const auto& m:midstory)if(PhysicalConflict(p,m))return true;for(const auto& r:bedrock)if(PhysicalConflict(p,r))return true;return false;};
     const auto overlaps=[&](const Placement& p,const Placement& higher){
         if(p.ParentId==higher.Id&&p.Interaction==Contact::None)return false;
         if(p.AssemblyId==higher.AssemblyId&&p.Interaction==Contact::None&&higher.Interaction==Contact::Obstacle)return false;
@@ -485,7 +627,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
     {
         const auto context=[&](double x,double y){
             Ecology::CanopyContext c;
-            for(const auto& tree:crowns){const double d=std::hypot(tree.X-x,tree.Y-y);if(d>10.)continue;
+            for(const auto& tree:crowns){const double dx=tree.X-x,dy=tree.Y-y;if(std::abs(dx)>10.||std::abs(dy)>10.)continue;const double d=std::hypot(dx,dy);if(d>10.)continue;
                 const double w=metrics&&metrics->Valid()?(tree.Kind==Role::Aspen?metrics->AspenWidthM[tree.Variant]:metrics->SpruceWidthM[tree.Variant])*tree.Scale:5.*tree.Scale;
                 c.Add(d,w,tree.Kind==Role::Aspen);}
             return c;
@@ -650,6 +792,34 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             if(eligible(p,h,.55,1.7))candidates.push_back(p);
         }
     }
+    if(geological&&denseGround)
+    {
+        for(const auto& parent:bedrock)
+        {
+            if(parent.ParentId||parent.X<minX-8.||parent.X>maxX+8.||parent.Y<minY-8.||parent.Y>maxY+8.)continue;
+            const double co=std::cos(parent.FootprintYaw),si=std::sin(parent.FootprintYaw);
+            // Loose nested chips follow the exposed downhill toe and fade
+            // toward neighbouring soil; not large smooth balls on top of rock.
+            for(unsigned i=0;i<8;++i)
+            {
+                const auto k=Mix(parent.Id^Mix(0x67e04ull+i));
+                const double along=(2.*Unit(k^1ull)-1.)*(parent.HalfLengthM+.45);
+                const double downslope=(-si*parent.NX+co*parent.NY)>=0.?1.:-1.;
+                const double downhill=(i<6?downslope:-downslope)*(parent.HalfWidthM+.22+.85*Unit(k^2ull));
+                const double x=parent.X+along*co-downhill*si,y=parent.Y+along*si+downhill*co;
+                const auto h=sample(x,y);if(!h.Valid||h.RockPotential<.30)continue;
+                const Role role=Unit(k^3ull)<.20+.65*h.Moisture?Role::Moss:Role::Stone;
+                const unsigned v=Variant(role,k,false);
+                Placement q;
+                if(!MakeRock(q,sample,h,*metrics,role,v,Mix(k),parent.AssemblyId,x,y,parent.FootprintYaw+2.*Pi*Unit(k^4ull),
+                    .17+.26*Unit(k^5ull),Assembly::Scree,.47,.85,1.55,Contact::None))continue;
+                q.ParentId=parent.Id;q.Geology=GeologyBand::Scree;q.HabitatPriority=h.RockPotential;
+                bool blocked=!clear(q)||overlapMid(q);
+                for(const auto& t:crowns)if(PhysicalConflict(q,t)){blocked=true;break;}
+                if(!blocked)candidates.push_back(q);
+            }
+        }
+    }
     // A distinct, lower-priority ecologically coherent near-ground layer
     // fills the empty spaces around the original authored macro-assemblies.
     // No new collision obstacle; mature and original assembly IDs unchanged.
@@ -725,7 +895,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
     // dependent. A neighbour with a higher immutable key reserves its heel.
     // This guarantees seam agreement even when tiles stream out of order.
     std::sort(candidates.begin(),candidates.end(),[&](const Placement& a,const Placement& b){return rank(a)<rank(b);});
-    std::vector<Placement> optionalMass,optionalCC0;
+    std::vector<Placement> optionalMass,optionalCC0,optionalScree;
     for(const auto& p:candidates)
     {
         if(!Owns(p,tx,ty))continue;bool blocked=overlapMid(p);
@@ -736,6 +906,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
         }
         if(blocked){++plan.RejectedSuperseded;continue;}
         if(p.Group==Assembly::GroundMass){optionalMass.push_back(p);continue;}
+        if(p.Group==Assembly::Scree){optionalScree.push_back(p);continue;}
         if(p.Group==Assembly::CC0Visual){optionalCC0.push_back(p);continue;}
         if(plan.Items.size()>=TileBudget){++plan.Truncated;continue;}
         plan.Items.push_back(p);
@@ -749,9 +920,16 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
     auto acceptedCC0=AdmitGroundMass(seed^0xcc027ull,tx,ty,std::move(optionalCC0),cc0Capacity);
     plan.CC0BudgetRejected=plan.CC0Requested-unsigned(acceptedCC0.size());
     auto acceptedMass=AdmitGroundMass(seed,tx,ty,std::move(optionalMass),available-acceptedCC0.size());
+    // Never trade away a rooted plant for a decorative chip. Fill only
+    // spare low-layer capacity, no more than 24 chips per tile.
+    plan.ScreeRequested=unsigned(optionalScree.size());
+    const auto screeCapacity=std::min<std::size_t>(24,available-acceptedCC0.size()-acceptedMass.size());
+    auto acceptedScree=AdmitGroundMass(seed^0x67e05ull,tx,ty,std::move(optionalScree),screeCapacity);
+    plan.ScreeBudgetRejected=plan.ScreeRequested-unsigned(acceptedScree.size());
     plan.Items.insert(plan.Items.end(),acceptedCC0.begin(),acceptedCC0.end());
     plan.GroundMassBudgetRejected=plan.GroundMassRequested-unsigned(acceptedMass.size());
     plan.Items.insert(plan.Items.end(),acceptedMass.begin(),acceptedMass.end());
+    plan.Items.insert(plan.Items.end(),acceptedScree.begin(),acceptedScree.end());
     std::sort(plan.Items.begin(),plan.Items.end(),[](const Placement& a,const Placement& b){return a.Id<b.Id;});
     return plan;
 }

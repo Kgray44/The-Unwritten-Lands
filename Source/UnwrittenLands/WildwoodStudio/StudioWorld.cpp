@@ -156,6 +156,11 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
     if(Plan.Truncated){Failed.Add(Key);UE_LOG(LogTemp,Error,TEXT("STUDIO_ECOLOGY mandatory tile budget overflow tile=%d,%d count=%u"),Key.X,Key.Y,Plan.Truncated);return false;}
     // Two disjoint residency layers share one deterministic complete plan.
     // Never reselect a variant or duplicate physical stems in the foreground.
+    // The near ground-litter owner must still know solid structural bedrock
+    // after the far/near instance split. Otherwise loose litter could be
+    // hidden inside real rocks or create false footstep contact.
+    std::vector<WildwoodStudio::ForestArt::Placement> StructuralRock;
+    if(!Canopy)for(const auto& P:Plan.Items)if(P.Group==WildwoodStudio::ForestArt::Assembly::Bedrock)StructuralRock.push_back(P);
     std::erase_if(Plan.Items,[Canopy](const auto& P){return WildwoodStudio::ForestArt::FarLayer(P)!=Canopy;});
     // Optional bounded private observation: source-bound projected geometric
     // coverage of owned items, not an opaque-pixel or shadow claim. Native
@@ -179,6 +184,8 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
     if(!Canopy){
         const auto ClearLitter=[&](double X,double Y,double Radius){
             for(const auto& Art:Plan.Items)if(Art.Interaction==WildwoodStudio::ForestArt::Contact::Obstacle&&FVector2D::DistSquared(FVector2D(X,Y),FVector2D(Art.X,Art.Y))<FMath::Square(Radius+Art.HeelRadiusM))return false;
+            WildwoodStudio::ForestArt::Placement Loose;Loose.X=X;Loose.Y=Y;Loose.HeelRadiusM=Radius;
+            for(const auto& Rock:StructuralRock)if(WildwoodStudio::ForestArt::PhysicalConflict(Loose,Rock))return false;
             return true;
         };
         if(auto* Physical=Cast<UPrimitiveComponent>(&Parent))Run.GroundLife.BuildTile(Owner,*Physical,Key,StudioSeed,Sample,ClearLitter);
@@ -202,6 +209,16 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
         unsigned MatureCount=0,YoungCount=0,ShrubCount=0;
         for(const auto& P:Plan.Items){MatureCount+=unsigned(Mature(P.Kind));YoungCount+=unsigned(P.Group==Assembly::Midstory&&Young(P.Kind));ShrubCount+=unsigned(P.Group==Assembly::Midstory&&P.Kind==Role::ShrubMiddle);}
         UE_LOG(LogTemp,Display,TEXT("STUDIO_SPATIAL_MIDSTORY tile=%d,%d mature=%u sapling=%u shrub=%u"),Key.X,Key.Y,MatureCount,YoungCount,ShrubCount);
+    }
+    {
+        using namespace WildwoodStudio::ForestArt;
+        unsigned BedrockCount=0,ScreeCount=0,CliffCount=0,MossCount=0,Shoulders=0,Outcrops=0,SteepOutcrops=0;double BurialMax=0.;
+        for(const auto& P:Plan.Items)if(P.Group==Assembly::Bedrock||P.Group==Assembly::Scree){
+            BedrockCount+=unsigned(P.Group==Assembly::Bedrock);ScreeCount+=unsigned(P.Group==Assembly::Scree);
+            Shoulders+=unsigned(P.Geology==GeologyBand::Shoulder);Outcrops+=unsigned(P.Geology==GeologyBand::Outcrop);SteepOutcrops+=unsigned(P.Geology==GeologyBand::SteepOutcrop);
+            CliffCount+=unsigned(P.Kind==Role::Cliff);MossCount+=unsigned(P.Kind==Role::Moss);BurialMax=FMath::Max(BurialMax,P.EmbedM);}
+        if(BedrockCount||ScreeCount||Plan.ScreeRequested)UE_LOG(LogTemp,Display,TEXT("STUDIO_GEOLOGY_TILE tile=%d,%d structural=%u scree=%u cliff=%u moss_rock=%u shoulders=%u outcrops=%u steep_outcrops=%u burial_max_m=%.4f scree_requested=%u scree_budget_rejected=%u"),Key.X,Key.Y,BedrockCount,ScreeCount,CliffCount,MossCount,Shoulders,Outcrops,SteepOutcrops,BurialMax,Plan.ScreeRequested,Plan.ScreeBudgetRejected);
+        if(Canopy&&Run.Crowns.GeologicalLayers)UE_LOG(LogTemp,Display,TEXT("STUDIO_GEOLOGY_ADMISSION tile=%d,%d sampled=%u habitat=%u roll_rejected=%u fit_rejected=%u clearance_rejected=%u"),Key.X,Key.Y,Plan.GeologySampled,Plan.GeologyHabitat,Plan.GeologyRollRejected,Plan.GeologyFitRejected,Plan.GeologyClearanceRejected);
     }
     Tiles.Add(Key,MoveTemp(Tile));
     UE_LOG(LogTemp,Display,TEXT("STUDIO_ART tile=%d,%d canopy=%d placements=%d assemblies=%u max_seat_delta_cm=%.6f"),Key.X,Key.Y,int32(Canopy),int32(Plan.Items.size()),Plan.AcceptedAssemblies,MaxSeat);
