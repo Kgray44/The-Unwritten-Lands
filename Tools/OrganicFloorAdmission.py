@@ -54,3 +54,19 @@ def validate_finish(ground,rows,expected):
     assert p.get("fresh_texture_bindings")==ground["organic_study"]["fresh_texture_bindings"]
     assert type(p.get("fresh_dependency_count")) is int and p["fresh_dependency_count"]>=9
     return True
+
+GLADE_SHA="7e31d2605696f28ba63f1d574e4af325f1932e546537cef1913cd96971cb9a92"
+GLADE_POLICY="habitat_organic_glade_finish_v6"
+GLADE_BINDINGS={**FINISH_BINDINGS,"LanternOrganicGlade":SCALAR_CLASS}
+def validate_glade(ground,rows,expected):
+    assert ground.get("runtime_code_sha256")==GLADE_SHA and ground.get("prior_runtime_code_sha256")==FINISH_SHA and ground.get("ecology_policy")==GLADE_POLICY
+    prior={**ground,"runtime_code_sha256":FINISH_SHA,"prior_runtime_code_sha256":SHA,"ecology_policy":FINISH_POLICY}
+    assert validate_finish(prior,rows,expected)
+    p=ground.get("organic_glade")
+    assert isinstance(p,dict) and p.get("prior_receipt_sha256")=="80a74031770d4958788b7d70aca3f664e979e63ff81997b5a0754c3f7b4cf9ba" and p.get("prior_v5_shader_sha256")==FINISH_SHA
+    assert p.get("late_coverage_cap")==.94 and p.get("default")==1. and p.get("native_compile_errors")==[]
+    assert p.get("fresh_verified") is True and p.get("fresh_shader_sha256")==GLADE_SHA
+    assert p.get("fresh_original_wires_preserved") is True and p.get("fresh_semantics_preserved") is True and p.get("fresh_default")==1.
+    assert p.get("fresh_texture_bindings")==ground["organic_study"]["fresh_texture_bindings"]
+    assert type(p.get("fresh_dependency_count")) is int and p["fresh_dependency_count"]>=9
+    return True

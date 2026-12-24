@@ -491,6 +491,12 @@ bool ConfigureFloor(UMaterialInstanceDynamic* Ground)
         {
             if (!FMath::IsNearlyEqual(Finish,1.f)) return false;
             UE_LOG(LogTemp,Display,TEXT("LANTERN_GROUND_ORGANIC_FINISH policy=habitat_organic_duff_finish_v5 control=1 late_coverage_cap=.88"));
+            float Glade=0.f;
+            if (Ground->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("LanternOrganicGlade")),Glade))
+            {
+                if (!FMath::IsNearlyEqual(Glade,1.f)) return false;
+                UE_LOG(LogTemp,Display,TEXT("LANTERN_GROUND_ORGANIC_GLADE policy=habitat_organic_glade_finish_v6 control=1 late_coverage_cap=.94"));
+            }
         }
     }
     UTexture *B=Asset<UTexture>(Paths::Base),*N=Asset<UTexture>(Paths::Normal),*P=Asset<UTexture>(Paths::Pack),*Old=nullptr;

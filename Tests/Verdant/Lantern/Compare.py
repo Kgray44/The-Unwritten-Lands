@@ -59,7 +59,7 @@ def aspen_draws(log):
     assert aspen==set("ABCD") and actual_fallback==fallback,(aspen,actual_fallback,fallback)
     return draws,fallback
 
-def inspect(control,twin,*,aspen_trial=False,ground_ecology=False,grass_opaque=False,ground_organic=False,ground_finish=False):
+def inspect(control,twin,*,aspen_trial=False,ground_ecology=False,grass_opaque=False,ground_organic=False,ground_finish=False,ground_glade=False):
     c,full=control.read_text(errors='replace'),twin.read_text(errors='replace')
     marker='LANTERN_ROUTE command=LanternLeave ok=1'
     assert marker in full
@@ -149,6 +149,9 @@ def inspect(control,twin,*,aspen_trial=False,ground_ecology=False,grass_opaque=F
     finish="LANTERN_GROUND_ORGANIC_FINISH policy=habitat_organic_duff_finish_v5 control=1 late_coverage_cap=.88"
     assert (finish in t)==ground_finish and (finish in reentry)==ground_finish and finish not in c
     evidence["ground_organic_v5"]=ground_finish
+    glade="LANTERN_GROUND_ORGANIC_GLADE policy=habitat_organic_glade_finish_v6 control=1 late_coverage_cap=.94"
+    assert (glade in t)==ground_glade and (glade in reentry)==ground_glade and glade not in c
+    evidence["ground_organic_v6"]=ground_glade
     def bound_litter(log):
         rows=re.findall(r"LANTERN_LITTER_BOUND native=(\d+) digest=([0-9a-f]+) snapshot=([0-9a-f]+)",log)
         return bool(rows) and all(n=="1" and d.lower()=="845b1ddb" and int(a,16)!=0 for n,d,a in rows)

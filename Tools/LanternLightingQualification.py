@@ -130,6 +130,8 @@ def attest_scene(text,job,engine,commands,twin,hardware,shade):
     if (organic in text)!=expected_organic or organic_names!=(expected_names if expected_organic else set()):return None
     finish="LANTERN_GROUND_ORGANIC_FINISH policy=habitat_organic_duff_finish_v5 control=1 late_coverage_cap=.88"
     if (finish in text)!=(twin and job.get("lantern_private",{}).get("ground_organic_finish") is True):return None
+    glade="LANTERN_GROUND_ORGANIC_GLADE policy=habitat_organic_glade_finish_v6 control=1 late_coverage_cap=.94"
+    if (glade in text)!=(twin and job.get("lantern_private",{}).get("ground_organic_glade") is True):return None
     if not native_litter_binding_attested(text,twin,job.get("lantern_private",{}).get("ground_organic_finish") is True):return None
     opaque_grass=set(re.findall(r"LANTERN_GRASS_OPAQUE_SLOT mesh=(\S+) slot=\d+ original=\S+ runtime=/Game/Foundry/RuntimeFoliage/MI_LanternGrassOpaque\.MI_LanternGrassOpaque source_alpha=1 actual_blend=0 two_sided=1",text))
     if job.get("lantern_private",{}).get("grass_opaque_derived") and twin:

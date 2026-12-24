@@ -130,7 +130,7 @@ def qualify_staged(job, engine, *, resume_control=False):
         elif saves!=seed:
             raise RuntimeError("Twin comparison mutated the copied disposable save")
         outputs[name]={"profile":profile,"log":log,"log_sha256":sha(log),"captures":captures,"save_sha256":saves}
-    evidence=mod.inspect(outputs["Control"]["log"],outputs["Twin"]["log"],aspen_trial=trial,ground_ecology=ticket.get("ground_ecology_derived") is True,grass_opaque=ticket.get("grass_opaque_derived") is True,ground_organic=ticket.get("ground_organic_derived") is True,ground_finish=ticket.get("ground_organic_finish") is True)
+    evidence=mod.inspect(outputs["Control"]["log"],outputs["Twin"]["log"],aspen_trial=trial,ground_ecology=ticket.get("ground_ecology_derived") is True,grass_opaque=ticket.get("grass_opaque_derived") is True,ground_organic=ticket.get("ground_organic_derived") is True,ground_finish=ticket.get("ground_organic_finish") is True,ground_glade=ticket.get("ground_organic_glade") is True)
     if not evidence or not evidence.get("regions") or not evidence.get("draws") or evidence.get("reentry")!="PASS":
         raise RuntimeError("Lantern identity and region proof incomplete")
     if {x["sha256"] for x in outputs["Control"]["captures"]}=={x["sha256"] for x in outputs["Twin"]["captures"]}:
