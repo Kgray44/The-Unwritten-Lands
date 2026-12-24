@@ -1,0 +1,391 @@
+{
+  "report_sha256": "7869384bc5843130bafd6c58f1c292bbc429ff90b37d9220d9accf61046faed8",
+  "source_files": 149,
+  "bones": 198,
+  "chains": 185,
+  "triangles": 114873,
+  "slots": 5,
+  "closure": [
+    {
+      "package": "Content/BlackAlder/Textures/Decoration/T_BlackAlder_Decoration_Albedo.uasset",
+      "bytes": 132870944,
+      "sha256": "c4a5b44b39535b7f5622c72f76bfa98cfa9fb5a8914bc600fd50e57fef782563"
+    },
+    {
+      "package": "Content/BlackAlder/Textures/Decoration/T_BlackAlder_Decoration_Mask.uasset",
+      "bytes": 134351324,
+      "sha256": "a8d2778ae4faa01548915006f6a4f4f6631e4c4a5d5e2fb1699ac88a4f12e05b"
+    },
+    {
+      "package": "Content/BlackAlder/Textures/Decoration/T_BlackAlder_Decoration_Normal.uasset",
+      "bytes": 154779440,
+      "sha256": "26a64c2482e83a72d89813c89568bc96e203e32fc678da0b6002fd9730f94094"
+    },
+    {
+      "package": "Content/BlackAlder/Textures/Impostor/Forest/Forest_04/T_Impostor_BaseColor_Forest_04_Summer.uasset",
+      "bytes": 112265665,
+      "sha256": "dae3d0e7e196a2dff22242b79b5d16972c92e8da299278e6ad2258504623483a"
+    },
+    {
+      "package": "Content/BlackAlder/Textures/Impostor/Forest/Forest_04/T_Impostor_BaseColor_Forest_04_Winter.uasset",
+      "bytes": 98972124,
+      "sha256": "fa413a9b2c5304c2b04a104f4399932b9a2e2b4d998681d60323f14c23aa1269"
+    },
+    {
+      "package": "Content/BlackAlder/Textures/Impostor/Forest/Forest_04/T_Impostor_Normal_Forest_04_Summer.uasset",
+      "bytes": 109157100,
+      "sha256": "ca9ca172c31ac5d4fe6b6c75ab7b57c2d68866e7f658e473e36373e589a9ce93"
+    },
+    {
+      "package": "Content/BlackAlder/Textures/Impostor/Forest/Forest_04/T_Impostor_Normal_Forest_04_Winter.uasset",
+      "bytes": 106062000,
+      "sha256": "bca317c255ef82e4a4b726252086f1faf4d827587eca8261a56da3bfc91da5aa"
+    },
+    {
+      "package": "Content/BlackAlder/Textures/PivotPainter/Forest/T_BlackAlder_Forest_04_PivotPos.uasset",
+      "bytes": 5289,
+      "sha256": "1c79a4cca1049551ccc64d2bde590fe45809150a27e6715f112c88bf38aef62b"
+    },
+    {
+      "package": "Content/BlackAlder/Textures/PivotPainter/Forest/T_BlackAlder_Forest_04_XVector.uasset",
+      "bytes": 5060,
+      "sha256": "97f73198553bc0f1d65d6f5248a056452726d47a88647cbfabcd3b51f12e08e7"
+    },
+    {
+      "package": "Content/BlackAlder/Textures/Tileable/T_BlackAlder_Tileable_Albedo.uasset",
+      "bytes": 136370766,
+      "sha256": "729f024a9c6b112c1d8eee3d4128052388c1895fb123d7841c8ee68a5e1dd03a"
+    },
+    {
+      "package": "Content/BlackAlder/Textures/Tileable/T_BlackAlder_Tileable_Mask.uasset",
+      "bytes": 150938746,
+      "sha256": "5c947b7708256a576ed58b684f60edafe15cc5a66f2fe26c10460e837d3f323b"
+    },
+    {
+      "package": "Content/BlackAlder/Textures/Tileable/T_BlackAlder_Tileable_Normal.uasset",
+      "bytes": 159838568,
+      "sha256": "f766bd79e5655007ddf25a3b3d6b0d5485f86bb1aba3b8161cfff177b3fd16dd"
+    },
+    {
+      "package": "Content/BlackAlder/Textures/Trunk/Trunk_02/T_BlackAlder_Trunk_02_Albedo.uasset",
+      "bytes": 135073154,
+      "sha256": "8d9e3f55b0406f954c5d26efc36c6a3b702f19dc06bbf23af566d3a3c12cf7e2"
+    },
+    {
+      "package": "Content/BlackAlder/Textures/Trunk/Trunk_02/T_BlackAlder_Trunk_02_Mask.uasset",
+      "bytes": 171927686,
+      "sha256": "2372b121ae3d85c4d22e297699131f2b9d53083d8f526be6dbbf7afec64e1a30"
+    },
+    {
+      "package": "Content/BlackAlder/Textures/Trunk/Trunk_02/T_BlackAlder_Trunk_02_Normal.uasset",
+      "bytes": 191670319,
+      "sha256": "cd6845e96aff3c4c2ef7cdfbfff899848a1ef41c3ed1eaf66a1f956c056f7d1b"
+    },
+    {
+      "package": "Content/BlackAlder/Textures/TwoSided/Summer/T_BlackAlder_TwoSided_Summer_Albedo.uasset",
+      "bytes": 75615581,
+      "sha256": "967ff44c590907337572f1c3942e23bd4d84139068a4ff888b3a05cf52f3a4e8"
+    },
+    {
+      "package": "Content/BlackAlder/Textures/TwoSided/Summer/T_BlackAlder_TwoSided_Summer_Mask.uasset",
+      "bytes": 89149402,
+      "sha256": "8ca8a4979fda79c8aace6fcefdd4dfc6af3c7562a926f9d0ff0ff320f8a77756"
+    },
+    {
+      "package": "Content/BlackAlder/Textures/TwoSided/Summer/T_BlackAlder_TwoSided_Summer_Normal.uasset",
+      "bytes": 93412941,
+      "sha256": "ec842b8185e87035b7a906b53c50950b259a70888d0c353fa5f7eb6f6c72e98e"
+    },
+    {
+      "package": "Content/BlackAlder/Textures/TwoSided/Winter/T_BlackAlder_TwoSided_Winter_Albedo.uasset",
+      "bytes": 69679093,
+      "sha256": "f19a04230c35515c93ba763b9d591bfee7b02c1c1eec4ad58ce6bf8657620f14"
+    },
+    {
+      "package": "Content/BlackAlder/Textures/TwoSided/Winter/T_BlackAlder_TwoSided_Winter_Mask.uasset",
+      "bytes": 75020633,
+      "sha256": "b4a783ae74ea8b34c949e37042796ef41cdf82242a6b6df3d22eef2ed8213d5b"
+    },
+    {
+      "package": "Content/BlackAlder/Textures/TwoSided/Winter/T_BlackAlder_TwoSided_Winter_Normal.uasset",
+      "bytes": 84114405,
+      "sha256": "e5ab525f2adcee89ed2c00fe745b54b2829253506430f8d355302bab899250d4"
+    },
+    {
+      "package": "Content/Foundry/NativeWindStudy/Materials/Wind_MA_Foliage.uasset",
+      "bytes": 39110,
+      "sha256": "18302371058f12979630671927c2f893034f25ca6c4fd66a7e99ada562986025"
+    },
+    {
+      "package": "Content/Foundry/NativeWindStudy/Materials/Wind_MA_Impostor_SimpleOffset_MS.uasset",
+      "bytes": 31970,
+      "sha256": "742b5958133e9b3e11f95d56cd489300d7d160975e07ea2afb70d0fcf59f013d"
+    },
+    {
+      "package": "Content/Foundry/NativeWindStudy/Materials/Wind_MAI_BlackAlder_Forest_04.uasset",
+      "bytes": 10370,
+      "sha256": "0c8e66a883b4e571c7130d666b6ef58ae01e0af7eb4889524711952a12fc4c94"
+    },
+    {
+      "package": "Content/Foundry/NativeWindStudy/Materials/Wind_MAI_Impostor_BlackAlder.uasset",
+      "bytes": 8421,
+      "sha256": "ddda219274cf6c1f69473f49b402b4f11828cf822721aaa643edeaa3bd5b79a6"
+    },
+    {
+      "package": "Content/Foundry/NativeWindStudy/Materials/Wind_MI_BlackAlder_Forest_04_Decoration.uasset",
+      "bytes": 11993,
+      "sha256": "1d6ba8142a46f98e25636d1ad0384f523d33768d8bf15a170b9ab82c0aef3233"
+    },
+    {
+      "package": "Content/Foundry/NativeWindStudy/Materials/Wind_MI_BlackAlder_Forest_04_Tileable.uasset",
+      "bytes": 11639,
+      "sha256": "5834f15f49283a34ea26aa34803ea06a3cac129d95b6476ed47e95d3d1e2938c"
+    },
+    {
+      "package": "Content/Foundry/NativeWindStudy/Materials/Wind_MI_BlackAlder_Forest_04_Trunk.uasset",
+      "bytes": 11633,
+      "sha256": "8c178b68e355661e0720166b3c62d0bac6c397985b0610479a6969e01e4fc956"
+    },
+    {
+      "package": "Content/Foundry/NativeWindStudy/Materials/Wind_MI_BlackAlder_Forest_04_TwoSided.uasset",
+      "bytes": 15991,
+      "sha256": "76cf457fa7745843dbaa4f5d558ca962df72593774d91faf716c8f8d32c4f8d6"
+    },
+    {
+      "package": "Content/Foundry/NativeWindStudy/Materials/Wind_MI_Impostor_Forest_04.uasset",
+      "bytes": 9140,
+      "sha256": "dbfa8de81e8079d0515fbe8835d9292b2f95b66b4bd647e96e27e0ac16d9e8a0"
+    },
+    {
+      "package": "Content/Foundry/NativeWindStudy/SK_Forest04.uasset",
+      "bytes": 63355675,
+      "sha256": "693b4fa9e6786e3148851905692d7fab11a2bcfabadfd7b55420437d7825a58d"
+    },
+    {
+      "package": "Content/Foundry/NativeWindStudy/SKEL_Forest04.uasset",
+      "bytes": 38119,
+      "sha256": "90cc890f1a2c4a4187f38126f49750211615caeed27237210c9692cc5dbd29e7"
+    },
+    {
+      "package": "Content/MSPresets/MS_Foliage_Material/MaterialFunctions/Foliage/MF_adjustBaseColor.uasset",
+      "bytes": 112545,
+      "sha256": "71b0075bfc643426f29dbad498a93737983d2d5fd774e9aafd800f7719c0a9f6"
+    },
+    {
+      "package": "Content/MSPresets/MS_Foliage_Material/MaterialFunctions/Foliage/MF_adjustNormal.uasset",
+      "bytes": 104567,
+      "sha256": "063eb2f22c248036cbd67032e048bf79b2edbcdc43ef10b1dcc5f4c2e9bc95d4"
+    },
+    {
+      "package": "Content/MSPresets/MS_Foliage_Material/MaterialFunctions/Foliage/MF_adjustTwoSidedBaseColor.uasset",
+      "bytes": 134960,
+      "sha256": "dfe8ffa3ee555a87a857c54655d3d302039986ef34dfd269597789013b494ae6"
+    },
+    {
+      "package": "Content/MSPresets/MS_Foliage_Material/MaterialFunctions/Foliage/MF_adjustTwoSidedNormal.uasset",
+      "bytes": 105805,
+      "sha256": "839b612e8f4ca66cf9922f3c227a972e6c79218a4b8b771e3d6b04bd02390eb5"
+    },
+    {
+      "package": "Content/MSPresets/MS_Foliage_Material/MaterialFunctions/Foliage/MF_AdvancedWind.uasset",
+      "bytes": 125801,
+      "sha256": "954f159c8dc17d3391d78281a92128d2103b3071a1a1750432f2f195e2e42258"
+    },
+    {
+      "package": "Content/MSPresets/MS_Foliage_Material/MaterialFunctions/Foliage/MF_AdvancedWind_Level.uasset",
+      "bytes": 80385,
+      "sha256": "aab9591fa3a3519ee15f0ca80c3653b8a9d8c2308b0cc1e8ea6effa381f12c9c"
+    },
+    {
+      "package": "Content/MSPresets/MS_Foliage_Material/MaterialFunctions/Foliage/MF_BarkDetailer.uasset",
+      "bytes": 108559,
+      "sha256": "485551befa7759cc7c89c3cad0ff778b1a4bee3020bea599778822e16d9dac65"
+    },
+    {
+      "package": "Content/MSPresets/MS_Foliage_Material/MaterialFunctions/Foliage/MF_BranchBlending.uasset",
+      "bytes": 112614,
+      "sha256": "9757f7aa8a797066fbbfb1a309e85125e4dce5a33b31475c95fb0a762fb80819"
+    },
+    {
+      "package": "Content/MSPresets/MS_Foliage_Material/MaterialFunctions/Foliage/MF_DecorationBlending.uasset",
+      "bytes": 109728,
+      "sha256": "257642b58f68688b17447740c86634238379858fbbd5a8ed93d20cedfe09111c"
+    },
+    {
+      "package": "Content/MSPresets/MS_Foliage_Material/MaterialFunctions/Foliage/MF_DefaultLit_Trunk.uasset",
+      "bytes": 124509,
+      "sha256": "e55c88f430e5802603a0744634dd6d5ec32d2527748c0bd23ca67a365df7c6d7"
+    },
+    {
+      "package": "Content/MSPresets/MS_Foliage_Material/MaterialFunctions/Foliage/MF_GenerateBranchMask.uasset",
+      "bytes": 104149,
+      "sha256": "5ff5f71dedcca387e16dc580fbd6101e100061f8e28aaae0926c7b33b9769b90"
+    },
+    {
+      "package": "Content/MSPresets/MS_Foliage_Material/MaterialFunctions/Foliage/MF_generateSpecular.uasset",
+      "bytes": 108778,
+      "sha256": "5ef004ffd97dd4371c1c72315e6171ad792bda7b535839156cce970232b5f013"
+    },
+    {
+      "package": "Content/MSPresets/MS_Foliage_Material/MaterialFunctions/Foliage/MF_generateTranslucency.uasset",
+      "bytes": 112649,
+      "sha256": "5c3df3199aa127f2eb3e31ae81ad7e92285aeb2fd84462ee075bf8bf6f57b117"
+    },
+    {
+      "package": "Content/MSPresets/MS_Foliage_Material/MaterialFunctions/Foliage/MF_generateTwoSidedSpecular.uasset",
+      "bytes": 121837,
+      "sha256": "7eeefae45be685a230fcb458737b2f06ea64f80132511b9104a465d0df193f1e"
+    },
+    {
+      "package": "Content/MSPresets/MS_Foliage_Material/MaterialFunctions/Foliage/MF_HealthSeason.uasset",
+      "bytes": 148749,
+      "sha256": "7c5ae214466c4433eea0be537119c1b3ba4b19bb609701bf8d09916e2de0509d"
+    },
+    {
+      "package": "Content/MSPresets/MS_Foliage_Material/MaterialFunctions/Foliage/MF_LightInfluenceColorVariation.uasset",
+      "bytes": 126727,
+      "sha256": "8b19523e62bca604b4cb9eede548d6bbd2e8a87914fb19c7dfce297b4e873aae"
+    },
+    {
+      "package": "Content/MSPresets/MS_Foliage_Material/MaterialFunctions/Foliage/MF_Opacity.uasset",
+      "bytes": 14956,
+      "sha256": "d0c22512dbb6628f15bae56f95978f90a161899f607130b5e104347bb5ccf91f"
+    },
+    {
+      "package": "Content/MSPresets/MS_Foliage_Material/MaterialFunctions/Foliage/MF_Roughness.uasset",
+      "bytes": 111219,
+      "sha256": "a21028238480921d91ef5e22959cf5f5d1df7e247093091841779657ef7355f7"
+    },
+    {
+      "package": "Content/MSPresets/MS_Foliage_Material/MaterialFunctions/Foliage/MF_SimpleWind.uasset",
+      "bytes": 137030,
+      "sha256": "79fa936c40176ea65e81cc8d64d0b1196d3bbdbadc9dd08d81f52febf896793f"
+    },
+    {
+      "package": "Content/MSPresets/MS_Foliage_Material/MaterialFunctions/Foliage/MF_TwoSided_Decoration.uasset",
+      "bytes": 123736,
+      "sha256": "4b936709fc78a6e184f186ccc94017eadc36e4d20615dab7449339590e800501"
+    },
+    {
+      "package": "Content/MSPresets/MS_Foliage_Material/MaterialFunctions/Foliage/MF_TwoSided_Leaves.uasset",
+      "bytes": 44651,
+      "sha256": "e6b84477ec6165e6ea083d9e464d1a37481d77dcd188a3faa7239b2306695d44"
+    },
+    {
+      "package": "Content/MSPresets/MS_Foliage_Material/MaterialFunctions/Foliage/MF_TwoSidedRoughness.uasset",
+      "bytes": 128388,
+      "sha256": "2dc54ddb87803fb04f4298be192a5f5f212ed4fa8d18fcf2a82487809aa0004e"
+    },
+    {
+      "package": "Content/MSPresets/MS_Foliage_Material/MaterialFunctions/Foliage/MF_WindGust.uasset",
+      "bytes": 126140,
+      "sha256": "04ffa47d12f73ab13114245a2d2df5b87d846beb955c3ca8ced72863c476b537"
+    },
+    {
+      "package": "Content/MSPresets/MS_Foliage_Material/MaterialFunctions/Foliage/MF_WorldspaceColorVariation.uasset",
+      "bytes": 125625,
+      "sha256": "43d63588bf3724e6ac28d83b760468ba63acd820acd72b9cbec446f267b4dd9a"
+    },
+    {
+      "package": "Content/MSPresets/MS_Foliage_Material/MaterialFunctions/Impostor/FrameBlendWeights.uasset",
+      "bytes": 13895,
+      "sha256": "127a67e0b314d8bb3ccb0381756861b87467dfa16f7a8ec7255d80bf822c96a6"
+    },
+    {
+      "package": "Content/MSPresets/MS_Foliage_Material/MaterialFunctions/Impostor/FrameBlendWeights_TextureObject.uasset",
+      "bytes": 19073,
+      "sha256": "b7d2d632e202c400a5422aa777477faf7fdfee16e508c539a8d98d9792806e8f"
+    },
+    {
+      "package": "Content/MSPresets/MS_Foliage_Material/MaterialFunctions/Impostor/GenerateTreeMask.uasset",
+      "bytes": 18254,
+      "sha256": "5bc9524eac7e0c2cb4ea28a2f8eaebb08c96d15aa10ed054836114b93f87f45b"
+    },
+    {
+      "package": "Content/MSPresets/MS_Foliage_Material/MaterialFunctions/Impostor/HemiOctahedronToUnitVector.uasset",
+      "bytes": 8330,
+      "sha256": "4eefe13bde8b30ee83cc8807b0475fc98b81449899972b96004465b1d34a9fdc"
+    },
+    {
+      "package": "Content/MSPresets/MS_Foliage_Material/MaterialFunctions/Impostor/ImposterFrameTransform.uasset",
+      "bytes": 22381,
+      "sha256": "aba6eb5a180d6c99dfec92f20df77ac03a9a5b96e6705f97606439a1774ce452"
+    },
+    {
+      "package": "Content/MSPresets/MS_Foliage_Material/MaterialFunctions/Impostor/ImposterFrameTransform_Setup.uasset",
+      "bytes": 13234,
+      "sha256": "85388a344beaa5c1763313a9c71824d6093677974c35859cfaf098100337f70c"
+    },
+    {
+      "package": "Content/MSPresets/MS_Foliage_Material/MaterialFunctions/Impostor/Impostor_MS.uasset",
+      "bytes": 232740,
+      "sha256": "96b51962a6b808664a3406c3746f27dbad31a83cf3fc1a7016f595eee5839bcb"
+    },
+    {
+      "package": "Content/MSPresets/MS_Foliage_Material/MaterialFunctions/Impostor/Impostor_SingleFrameVersion.uasset",
+      "bytes": 70729,
+      "sha256": "2e9331020ae632c4bdc1b7bcc6c9dbdbd18e9f501ade76540a23c5b516a350d0"
+    },
+    {
+      "package": "Content/MSPresets/MS_Foliage_Material/MaterialFunctions/Impostor/ImpostorInfo.uasset",
+      "bytes": 20540,
+      "sha256": "b02a6ea3d3f25c368ffdc0ae4adbed1b54f2637d592e2e20cf5bc0efba4047bc"
+    },
+    {
+      "package": "Content/MSPresets/MS_Foliage_Material/MaterialFunctions/Impostor/OverrideMobile.uasset",
+      "bytes": 7156,
+      "sha256": "33b078107beaa09b5f57e0fac2ee3dd41e6453152aa4cbeb622cb99c88397c90"
+    },
+    {
+      "package": "Content/MSPresets/MS_Foliage_Material/MaterialFunctions/Impostor/Sprite_PositionBased.uasset",
+      "bytes": 32796,
+      "sha256": "246a0d7b382eeeccd127bfb40e43f8f097ffc16aa147a10703ab995190359dfb"
+    },
+    {
+      "package": "Content/MSPresets/MS_Foliage_Material/MaterialFunctions/Impostor/TriangleInterpolator.uasset",
+      "bytes": 19811,
+      "sha256": "3049871da4bedf0143c3f2f82a8c58a6661342841ad9c253ad1e806b17a58fed"
+    },
+    {
+      "package": "Content/MSPresets/MS_Foliage_Material/MaterialFunctions/Impostor/TriangulatedWireframe.uasset",
+      "bytes": 20790,
+      "sha256": "6e183ccee12bceca51d8e998bc28956c62e9f999a1ee8a7fd06143ce5ddf1b43"
+    },
+    {
+      "package": "Content/MSPresets/MS_Foliage_Material/MaterialFunctions/Impostor/UnitVectorToHemiOctahedra.uasset",
+      "bytes": 6898,
+      "sha256": "4b0ce748b548af4924c3e747238cbc049f930032caf8b864cb3f923d757a6251"
+    },
+    {
+      "package": "Content/MSPresets/MS_Foliage_Material/MaterialFunctions/Impostor/VirtualPlaneCoordinates_Imposter.uasset",
+      "bytes": 33361,
+      "sha256": "48f6cf4de6c569c4a67b7a24f0b79d74d4617949d3764385e8eddb9729acb50c"
+    },
+    {
+      "package": "Content/MSPresets/MS_Foliage_Material/MaterialFunctions/Textures/T_WindNoise.uasset",
+      "bytes": 6977634,
+      "sha256": "e8cd972a89e86e00c23fa69b9acd3e5daff92742bb16158878f4a861eae0577a"
+    },
+    {
+      "package": "Content/MSPresets/MS_Foliage_Material/MaterialParameterCollection/MPC_GlobalFoliageActor.uasset",
+      "bytes": 4024,
+      "sha256": "a48e44322a80e03bd366a51f3985dccc44b6f048fe625c9bb3c8c9b9a743fb8c"
+    }
+  ],
+  "optional_packages": [
+    "Content/BlackAlder/Textures/PivotPainter/Forest/T_BlackAlder_Forest_04_PivotPos.uasset",
+    "Content/BlackAlder/Textures/PivotPainter/Forest/T_BlackAlder_Forest_04_XVector.uasset",
+    "Content/Foundry/NativeWindStudy/Materials/Wind_MAI_BlackAlder_Forest_04.uasset",
+    "Content/Foundry/NativeWindStudy/Materials/Wind_MAI_Impostor_BlackAlder.uasset",
+    "Content/Foundry/NativeWindStudy/Materials/Wind_MA_Foliage.uasset",
+    "Content/Foundry/NativeWindStudy/Materials/Wind_MA_Impostor_SimpleOffset_MS.uasset",
+    "Content/Foundry/NativeWindStudy/Materials/Wind_MI_BlackAlder_Forest_04_Decoration.uasset",
+    "Content/Foundry/NativeWindStudy/Materials/Wind_MI_BlackAlder_Forest_04_Tileable.uasset",
+    "Content/Foundry/NativeWindStudy/Materials/Wind_MI_BlackAlder_Forest_04_Trunk.uasset",
+    "Content/Foundry/NativeWindStudy/Materials/Wind_MI_BlackAlder_Forest_04_TwoSided.uasset",
+    "Content/Foundry/NativeWindStudy/Materials/Wind_MI_Impostor_Forest_04.uasset",
+    "Content/Foundry/NativeWindStudy/SKEL_Forest04.uasset",
+    "Content/Foundry/NativeWindStudy/SK_Forest04.uasset"
+  ],
+  "material_wpo": false
+}

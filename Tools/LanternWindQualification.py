@@ -143,10 +143,11 @@ def trial_solver_evidence(text):
     return {"previous":int(selected[0][0]),"active":0,"restored":int(restored[0][1])}
 
 
-def qualify_editor(job,engine,*,entry_only=False):
+def qualify_editor(job,engine,*,entry_only=False,native_alder_only=False):
     if not job.get("editor_flight_gate") or not job.get("lantern_private"):raise RuntimeError("Exact private editor candidate required")
     require_job(job,engine,True);source=exact_source(job);project,identity=editor_identity(job,engine)
     trial=job["lantern_private"].get("aspen_trial") is True
+    if bool(job["lantern_private"].get("native_alder_trial"))!=native_alder_only or (native_alder_only and (entry_only or not trial)):raise RuntimeError("Explicit focused native Alder diagnostic only")
     if entry_only and not trial:raise RuntimeError("Explicit Aspen trial entry admission only")
     attempt=str(time.time_ns());tag=f"{job['id']:03}-Editor{'Entry' if entry_only else 'Wind'}-{attempt}"
     report=engine.LOG/(tag+".json")
@@ -160,12 +161,13 @@ def qualify_editor(job,engine,*,entry_only=False):
         engine.player_window();engine.preflight();require_job(job,engine,True)
         profile.mkdir(parents=True)
         palette=REPO/"Tools/Verdant/Lantern/Palette.json"
-        commands=(entry_route() if entry_only else AspenTrialWind.route() if trial else WindSpecies.route(palette));frame=int(commands.split(",")[-1].split(":")[0])
+        commands=(AspenTrialWind.route(["SK_Forest04"]) if native_alder_only else entry_route() if entry_only else AspenTrialWind.route() if trial else WindSpecies.route(palette));frame=int(commands.split(",")[-1].split(":")[0])
         args=[engine.UE/"Engine/Binaries/Win64/UnrealEditor.exe",project,job["map"],"-game","-NoLiveCoding","-NoAutoRecompile","-NoP4","-NoRestoreOpenAssets",
               "-GenesisPackageSmoke","-LanternTwinSmoke","-WaymarkTest","-BookRoute","-CoveMenuReview","-unattended","-RenderOffscreen","-NoSound","-SaveToUserDir",
               f"-UserDir={profile}",f"-abslog={log}","-NoSplash","-Windowed","-ForceRes","-ResX=1600","-ResY=900","-Deterministic","-fps=24",
               f"-seconds={frame//24+18}",f"-ExecCmds=DisableAllScreenMessages,CsvProfile FRAMES={frame+10}","-csvExecCmds="+commands]
         if trial:args.append("-LanternAspenTrial")
+        if native_alder_only:args.append("-LanternNativeAlderTrial")
         env={**os.environ,"UNWRITTEN_REVIEW_ROOT":str(engine.ROOT),"UNWRITTEN_SMOKE_SIGNAL":str(signal)}
         started=time.monotonic()
         with process.open("xb") as out:
@@ -197,7 +199,15 @@ def qualify_editor(job,engine,*,entry_only=False):
         rejected=re.search(r"LANTERN_VALIDATE_REJECT[^\r\n]*|GENESIS_NOTICE No safe landing[^\r\n]*|LANTERN_ROUTE command=\S+ ok=0",text)
         if rejected:proof.update(status="FAIL",error="Actual native wind route rejected: "+rejected.group(0));return proof
         if re.search(r"Invalid material .* used on Nanite static mesh|Default Material will be used in game|missing usage flag|WILDWOOD_REGROWTH fallback|LANDSCAPE stock fallback",text):raise RuntimeError("Actual native art fallback invalidates wind witness")
-        native=AspenTrialWind.inspect(log) if trial else WindSpecies.inspect(log,palette,require_visual_bounds=True)
+        native=AspenTrialWind.inspect(log,species=["SK_Forest04"] if native_alder_only else None) if trial else WindSpecies.inspect(log,palette,require_visual_bounds=True)
+        if native_alder_only:
+            assert "LANTERN_NATIVE_ALDER_TRIAL explicit=1 bones=198 slots=5" in text
+            assert re.search(r"LANTERN_NATIVE_ALDER_BATCH count=[1-9][0-9]* material_wpo=0",text)
+            asset=native["source_species"][0]
+            assert asset[0]=="/Game/Foundry/NativeWindStudy/SK_Forest04.SK_Forest04" and "/Game/Foundry/NativeWindStudy/Materials/" in asset[1]
+            data=native["native_skeletal_data"][0]
+            assert data["ref_bones"]==198 and data["chains"]==185 and data["groups"]==3
+            proof["native_alder_diagnostic_only"]=True
         native["young_source_adoption"]=YoungAdoption.inspect(text.split("LANTERN_ROUTE command=LanternTwin ok=1",1)[1],aspen_trial=trial)
         if any(r["checked"]!=7 for r in native["visual_bounds"]):
             raise RuntimeError("Current meadow-aware seven-ray wind camera evidence required")
@@ -208,7 +218,7 @@ def qualify_editor(job,engine,*,entry_only=False):
         # only appear in source logs. Spruce must retain GPU-only provider.
         if not trial and any("/Game/BlackAlder/RuntimeWind/" not in row[1] for row in native["source_species"][:17]):
             raise RuntimeError("Actual near Alder material did not select rooted derivative")
-        if trial and any("/Game/Megaplant_Library/Tree_European_Aspen/Materials/" not in r[1] for r in native["source_species"][:4]):raise RuntimeError("Actual Aspen source materials missing")
+        if trial and not native_alder_only and any("/Game/Megaplant_Library/Tree_European_Aspen/Materials/" not in r[1] for r in native["source_species"][:4]):raise RuntimeError("Actual Aspen source materials missing")
         images=sorted((profile/"Saved"/"Screenshots").rglob("*.png"),key=lambda x:x.stat().st_mtime_ns)
         if len(images)!=len(native["source_species"])*6:raise RuntimeError("Wrong exact source-species screenshot frame count")
         for img in images:
@@ -223,7 +233,7 @@ def qualify_editor(job,engine,*,entry_only=False):
             proof["results"].append(result);engine.write(report,proof)
         if editor_identity(job,engine)!=(project,identity):raise RuntimeError("Native editor identity changed")
         proof["status"]="PASS" if all(row["status"]=="RENDERED_MOTION_OBSERVED" for row in proof["results"]) else "FAIL"
-        if trial:
+        if trial and not native_alder_only:
             # Keep separate verdicts even if first skeletal arm fails: this
             # can reveal the actual retained static motion in the same worker.
             proof["skeletal_status"]=proof["status"]

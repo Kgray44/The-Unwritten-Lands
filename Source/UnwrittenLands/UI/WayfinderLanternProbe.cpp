@@ -268,7 +268,7 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
             {
                 if (!Group || !Group->IsRegistered() || !Group->IsVisible() || Group->bHiddenInGame) continue;
                 const auto* Mesh=Group->GetSkinnedAsset();
-                if (!Mesh || !Mesh->GetPathName().StartsWith(TEXT("/Game/Megaplant_Library/"))) continue;
+                if (!Mesh || (!Mesh->GetPathName().StartsWith(TEXT("/Game/Megaplant_Library/")) && Mesh->GetPathName()!=TEXT("/Game/Foundry/NativeWindStudy/SK_Forest04.SK_Forest04"))) continue;
                 for (int32 Index=0;Index<Group->GetInstanceCount();++Index)
                 {
                     FTransform Pose;if (Group->GetInstanceTransform(Group->GetInstanceId(Index),Pose,true)) AddVisual(Group,Index,Mesh->GetBounds().GetBox(),Pose);
@@ -391,7 +391,7 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
             {
                 if (!Group || !Group->IsRegistered() || !Group->IsVisible() || Group->bHiddenInGame) continue;
                 const auto* Mesh=Group->GetSkinnedAsset(); const auto* Provider=Group->GetTransformProvider();
-                if (!Mesh || Mesh->GetName()!=Wanted || !Mesh->GetPathName().StartsWith(TEXT("/Game/Megaplant_Library/")) ||
+                if (!Mesh || Mesh->GetName()!=Wanted || (!Mesh->GetPathName().StartsWith(TEXT("/Game/Megaplant_Library/")) && Mesh->GetPathName()!=TEXT("/Game/Foundry/NativeWindStudy/SK_Forest04.SK_Forest04")) ||
                     !Provider || Provider->GetClass()->GetPathName()!=TEXT("/Script/DynamicWind.DynamicWindData") || !Provider->IsGpuOnly()) continue;
                 const auto* Material=Group->GetMaterial(0);
                 if (!Material) continue;

@@ -28,6 +28,7 @@ namespace Verdant::Lantern
 namespace Paths {
 inline constexpr TCHAR FoliageCollection[]=TEXT("/Game/MSPresets/MS_Foliage_Material/MaterialParameterCollection/MPC_GlobalFoliageActor");
 #include "LanternAssets.inl"
+inline constexpr TCHAR NativeAlder[]=TEXT("/Game/Foundry/NativeWindStudy/SK_Forest04");
 inline constexpr const TCHAR* Aspen[]={TEXT("/Game/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/Tree_European_Aspen_01_A"),TEXT("/Game/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/Tree_European_Aspen_01_B"),TEXT("/Game/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/Tree_European_Aspen_01_C")};
 inline constexpr const TCHAR* AspenSapling[]={TEXT("/Game/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/Tree_European_Aspen_01_D")};
 inline constexpr TCHAR GroundVariant[]=TEXT("/Game/Foundry/RuntimeTerrain/MI_LanternWildwoodGround");
@@ -208,6 +209,10 @@ bool AspenTrialRequested()
 {
     return FParse::Param(FCommandLine::Get(),TEXT("LanternAspenTrial"));
 }
+bool NativeAlderTrialRequested()
+{
+    return AspenTrialRequested() && FParse::Param(FCommandLine::Get(),TEXT("LanternNativeAlderTrial")) && FParse::Param(FCommandLine::Get(),TEXT("LanternTwinSmoke"));
+}
 bool CanUseAspenYoung(double StockHeightCm)
 {
     if (!AspenTrialRequested() || StockHeightCm<=0.) return false;
@@ -225,6 +230,7 @@ bool Available()
     if (AspenTrialRequested())
         for (const auto Role:{Kind::Aspen,Kind::AspenSapling})
             for (const TCHAR* Path:Palette(Role)) if (!FPackageName::DoesPackageExist(Path)) return false;
+    if (NativeAlderTrialRequested() && !FPackageName::DoesPackageExist(Paths::NativeAlder)) return false;
     return FPackageName::DoesPackageExist(Paths::GroundVariant) && FPackageName::DoesPackageExist(Paths::Floor) && FPackageName::DoesPackageExist(Paths::Base) &&
         FPackageName::DoesPackageExist(Paths::Normal) && FPackageName::DoesPackageExist(Paths::Pack) &&
         FPackageName::DoesPackageExist(Paths::CliffBase) && FPackageName::DoesPackageExist(Paths::CliffNormal) && FPackageName::DoesPackageExist(Paths::CliffPack) &&
@@ -276,6 +282,7 @@ bool Validate()
                 {
                     UE_LOG(LogTemp,Warning,TEXT("LANTERN_VALIDATE_REJECT reason=aspen_load package=%s"),Path); return false;
                 }
+    if (NativeAlderTrialRequested() && !Asset<USkeletalMesh>(Paths::NativeAlder)) return false;
 #if WITH_EDITOR
     // All required meshes must finish before replacing any stock artwork.
     FAssetCompilingManager::Get().FinishAllCompilation();
@@ -299,6 +306,13 @@ bool Validate()
                     }
             }
         UE_LOG(LogTemp,Display,TEXT("LANTERN_ASPEN_TRIAL explicit=1 native_meshes=4"));
+    }
+    if (NativeAlderTrialRequested())
+    {
+        const auto* Mesh=Asset<USkeletalMesh>(Paths::NativeAlder);
+        if (!Mesh || Mesh->IsCompiling() || !Mesh->GetResourceForRendering() || !Mesh->GetResourceForRendering()->HasValidNaniteData() || Mesh->GetMaterials().Num()!=5 || Mesh->GetRefSkeleton().GetRawBoneNum()!=198) return false;
+        for (const auto& Mat:Mesh->GetMaterials()) if (!Mat.MaterialInterface) return false;
+        UE_LOG(LogTemp,Display,TEXT("LANTERN_NATIVE_ALDER_TRIAL explicit=1 bones=198 slots=5"));
     }
     const bool bReady=Asset<UMaterialInterface>(Paths::GroundVariant) && Asset<UMaterialInterface>(Paths::Floor) && Asset<UTexture>(Paths::Base) &&
         Asset<UTexture>(Paths::Normal) && Asset<UTexture>(Paths::Pack) &&
@@ -596,6 +610,17 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
         if (ArtRole==Kind::Spruce || ArtRole==Kind::SpruceSapling || ArtRole==Kind::Aspen || ArtRole==Kind::AspenSapling)
         {
             auto* Mesh=Asset<USkeletalMesh>(Package(ArtRole,Key));
+            // Diagnostic only: a deterministic subset of non-giant mature
+            // Alder sites, never the saplings or designated Highwood giants.
+            // Same canonical ID, transform, collision and base location.
+            if (NativeAlderTrialRequested() && ArtRole==Kind::Aspen && Height<=0. && Rules::Mix(Key^0x18ade12ull)%3==0)
+            {
+                auto* Native=Asset<USkeletalMesh>(Paths::NativeAlder);
+                if (!Native) return false;
+                const double NativeHeight=Native->GetBounds().GetBox().GetSize().Z;
+                const double StockHeight=Old.GetSize().Z*Original.GetScale3D().Z;
+                if (NativeHeight>=StockHeight*.60 && NativeHeight<=StockHeight*2.4) Mesh=Native;
+            }
             if (Height>0.)
             {
                 TArray<USkeletalMesh*> Options;
@@ -846,7 +871,9 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
             auto* Batch=NewObject<UInstancedSkinnedMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
             Generated.Add(Batch); Batch->ComponentTags.Add(TEXT("LanternVisual")); Batch->SetupAttachment(Land); Batch->SetSkinnedAssetAndUpdate(SkinMesh);
             Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision); Batch->SetCanEverAffectNavigation(false);
-            Batch->SetGenerateOverlapEvents(false); Batch->SetCastShadow(true); Batch->SetEvaluateWorldPositionOffset(true);
+            const bool NativeAlder=NativeAlderTrialRequested() && SkinMesh==Asset<USkeletalMesh>(Paths::NativeAlder);
+            Batch->SetGenerateOverlapEvents(false); Batch->SetCastShadow(true); Batch->SetEvaluateWorldPositionOffset(!NativeAlder);
+            if (NativeAlder) UE_LOG(LogTemp,Display,TEXT("LANTERN_NATIVE_ALDER_BATCH count=%d material_wpo=0"),Entry.Value.Num());
             Batch->SetCullDistances(TallMeshes.Contains(Entry.Key)?FMath::Max(StartCull,33000):StartCull,TallMeshes.Contains(Entry.Key)?FMath::Max(EndCull,41000):EndCull);
             auto* Provider=WindProvider(Batch);
             if (!Provider) return false;
