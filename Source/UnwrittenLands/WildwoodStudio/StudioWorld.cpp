@@ -217,10 +217,19 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
     {
         using namespace WildwoodStudio::ForestArt;
         unsigned BedrockCount=0,ScreeCount=0,CliffCount=0,MossCount=0,Shoulders=0,Outcrops=0,SteepOutcrops=0;double BurialMax=0.;
+        // Actual native BuildTile has accepted all these instances and poses.
+        // The group/role/contact split makes the shared visual asset batches
+        // auditable without guessing which decorative stones belong to scree.
+        unsigned GeologyRoles[2][unsigned(Role::Count)][17][4]={};
         for(const auto& P:Plan.Items)if(P.Group==Assembly::Bedrock||P.Group==Assembly::Scree){
             BedrockCount+=unsigned(P.Group==Assembly::Bedrock);ScreeCount+=unsigned(P.Group==Assembly::Scree);
+            if(P.Variant>=17||unsigned(P.Kind)>=unsigned(Role::Count)||unsigned(P.Interaction)>=4){WildwoodStudio::ForestArt::RetireTile(Owner,*Tile);return false;}
+            ++GeologyRoles[P.Group==Assembly::Bedrock?0:1][unsigned(P.Kind)][P.Variant][unsigned(P.Interaction)];
             Shoulders+=unsigned(P.Geology==GeologyBand::Shoulder);Outcrops+=unsigned(P.Geology==GeologyBand::Outcrop);SteepOutcrops+=unsigned(P.Geology==GeologyBand::SteepOutcrop);
             CliffCount+=unsigned(P.Kind==Role::Cliff);MossCount+=unsigned(P.Kind==Role::Moss);BurialMax=FMath::Max(BurialMax,P.EmbedM);}
+        for(unsigned G=0;G<2;++G)for(unsigned R=0;R<unsigned(Role::Count);++R)for(unsigned V=0;V<17;++V)for(unsigned C=0;C<4;++C)
+            if(const unsigned N=GeologyRoles[G][R][V][C])
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_GEOLOGY_ROLE tile=%d,%d canopy=%d group=%s role=%u variant=%u contact=%u count=%u"),Key.X,Key.Y,int32(Canopy),G==0?TEXT("bedrock"):TEXT("scree"),R,V,C,N);
         if(BedrockCount||ScreeCount||Plan.ScreeRequested)UE_LOG(LogTemp,Display,TEXT("STUDIO_GEOLOGY_TILE tile=%d,%d structural=%u scree=%u cliff=%u moss_rock=%u shoulders=%u outcrops=%u steep_outcrops=%u burial_max_m=%.4f scree_requested=%u scree_budget_rejected=%u"),Key.X,Key.Y,BedrockCount,ScreeCount,CliffCount,MossCount,Shoulders,Outcrops,SteepOutcrops,BurialMax,Plan.ScreeRequested,Plan.ScreeBudgetRejected);
         if(Canopy&&Run.Crowns.GeologicalLayers)UE_LOG(LogTemp,Display,TEXT("STUDIO_GEOLOGY_ADMISSION tile=%d,%d sampled=%u habitat=%u roll_rejected=%u fit_rejected=%u clearance_rejected=%u"),Key.X,Key.Y,Plan.GeologySampled,Plan.GeologyHabitat,Plan.GeologyRollRejected,Plan.GeologyFitRejected,Plan.GeologyClearanceRejected);
     }
