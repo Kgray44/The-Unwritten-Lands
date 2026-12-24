@@ -5,7 +5,7 @@ import unreal as u
 ROOT=Path(r"D:\UnwrittenLands")
 root=Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())).resolve()
 assert root==ROOT/"LanternRayProxyStudy"
-out=root/"Saved/LanternNeedleRepresentation"
+out=root/"Saved/LanternNeedleRepresentationReasons"
 assert not out.exists()
 def sha(p):
     with p.open("rb") as f:return hashlib.file_digest(f,"sha256").hexdigest()
@@ -98,19 +98,42 @@ for branch,function in branches.items():
     summary["original_graph"]=original_summary
     summary["identical_attribute_links"]=bool(original_summary and original_summary["attribute_inputs"]==summary["attribute_inputs"])
     graphs[branch]=summary
+# Preserve independently proven actual material graph before requesting
+# geometry; a later geometry reject must not discard real parent-chain evidence.
+for p,digest in checked.items():assert sha(Path(p))==digest
+out.mkdir()
+material={"status":"MEASURED_MATERIAL_PROVENANCE","release_eligible":False,"publication_authority":False,
+          "exact_prior_rejection_sha256":sha(prior),"original_instance_bytes_verified":True,"original_instance_loaded":False,
+          "original_master_loaded":bool(original_master),"derived_parent_chain":raw,"selected_defaultlit_trunk":switch,
+          "graphs":graphs,"checked_packages":checked}
+material_file=out/"material-provenance.json"
+with material_file.open("x",encoding="utf8") as f:json.dump(material,f,indent=2)
+material_sha=sha(material_file)
+u.log("LANTERN_NEEDLE_MATERIAL COMPLETE independent=1 no_save=1")
 mesh=u.load_asset("/Game/Foundry/LanternRTProxy/SM_RT_SKM_Branch_Norway_Spruce_04")
 assert isinstance(mesh,u.StaticMesh)
 native=u.LanternOpacityReadback.inspect_branch_representation(mesh)
-assert native,"actual source/representation readback rejected"
-geometry=json.loads(native)
-assert geometry["foliage_effective_blend"]==0,"Different actual blend, reevaluate"
+geometry=json.loads(native) if native else {"reason":"native_json_unavailable","source_geometry_verified":False,"representation_complete":False}
+# Explicitly separate successful measured representation, partial actual
+# geometry/source, and material-only scope. No missing buffer substitution.
+if geometry.get("foliage_effective_blend") not in (None,0):
+    status="MEASURED_SCOPE_REJECTION"
+elif geometry.get("representation_complete") is True:
+    assert geometry.get("source_geometry_verified") is True and geometry["foliage_effective_blend"]==0
+    assert geometry["source_foliage_triangles"]==113911 and geometry["source_bark_triangles"]==130071
+    assert geometry.get("render_fallback_measured") is True and geometry.get("actual_rt_proxy_buffer_measured") is True
+    status="MEASURED_READ_ONLY_REPRESENTATION"
+elif geometry.get("source_geometry_verified") is True:
+    assert geometry["source_foliage_triangles"]==113911 and geometry["source_bark_triangles"]==130071
+    status="MEASURED_SOURCE_GEOMETRY_PARTIAL"
+else:status="MEASURED_MATERIAL_ONLY"
 for p,digest in checked.items():assert sha(Path(p))==digest
 assert sha(source)=="940ca75001a0d5ac97783656ba76d471551c5fff26a9cb223e40d693f28fcf57"
 assert sha(receipt)=="865dead3ec846b692ea805510d7ea131fa294e75fc11a71ce1b8c69ec3c9e756"
-out.mkdir()
+assert sha(material_file)==material_sha
 with (out/"representation.json").open("x",encoding="utf8") as f:
-    json.dump({"status":"MEASURED_READ_ONLY_REPRESENTATION","release_eligible":False,"publication_authority":False,
-               "exact_prior_rejection_sha256":sha(prior),"original_instance_bytes_verified":True,"original_instance_loaded":False,
-               "original_master_loaded":bool(original_master),"derived_parent_chain":raw,"selected_defaultlit_trunk":switch,
-               "graphs":graphs,"geometry":geometry,"checked_packages":checked},f,indent=2)
-u.log("LANTERN_NEEDLE_READONLY COMPLETE no_save=1 no_mask=1")
+    json.dump({"status":status,"release_eligible":False,"publication_authority":False,
+               "material_provenance_sha256":material_sha,"exact_prior_rejection_sha256":sha(prior),
+               "original_instance_loaded":False,"original_master_loaded":bool(original_master),
+               "selected_defaultlit_trunk":switch,"geometry":geometry},f,indent=2)
+u.log(f"LANTERN_NEEDLE_READONLY COMPLETE status={status} reason={geometry['reason']} no_save=1 no_mask=1")

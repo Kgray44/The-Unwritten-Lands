@@ -4,6 +4,7 @@
 #include "MeshDescription.h"
 #include "StaticMeshAttributes.h"
 #include "StaticMeshResources.h"
+#include "StaticMeshCompiler.h"
 #include "HAL/IConsoleManager.h"
 #include "Dom/JsonObject.h"
 #include "Serialization/JsonSerializer.h"
@@ -149,30 +150,30 @@ TSharedPtr<FJsonObject> Buffers(const FStaticMeshVertexBuffers* VB,const FRawSta
 
 FString ULanternOpacityReadback::InspectBranchRepresentation(UStaticMesh* Mesh)
 {
-    if(!Mesh||Mesh->GetPathName()!=TEXT("/Game/Foundry/LanternRTProxy/SM_RT_SKM_Branch_Norway_Spruce_04.SM_RT_SKM_Branch_Norway_Spruce_04")||
-        Mesh->IsCompiling()||Mesh->GetStaticMaterials().Num()!=2)return FString();
-    auto* Foliage=Mesh->GetMaterial(0);auto* Bark=Mesh->GetMaterial(1);
-    if(!Foliage||!Bark||Foliage->GetName()!=TEXT("MI_Norway_Spruce_Foliage_01")||Bark->GetName()!=TEXT("MI_Norway_Spruce_Bark_01"))return FString();
-    const auto* Desc=Mesh->GetMeshDescription(0);
-    const auto* Data=Mesh->GetRenderData();
-    if(!Desc||!Data||Data->LODResources.Num()==0)return FString();
-    const FStaticMeshConstAttributes Attr(*Desc);
-    const auto Positions=Attr.GetVertexPositions();
-    const auto SlotNames=Attr.GetPolygonGroupMaterialSlotNames();
-    const FBox Bounds=Mesh->GetBoundingBox();
-    FCoverage Source[2];
-    for(const FTriangleID Tri:Desc->Triangles().GetElementIDs())
-    {
-        const FName Slot=SlotNames[Desc->GetTrianglePolygonGroup(Tri)];
-        const int32 Role=Slot==Mesh->GetStaticMaterials()[0].MaterialSlotName?0:
-            Slot==Mesh->GetStaticMaterials()[1].MaterialSlotName?1:INDEX_NONE;
-        const auto V=Desc->GetTriangleVertexInstances(Tri);
-        if(Role==INDEX_NONE||V.Num()!=3||!Source[Role].Add(Positions[Desc->GetVertexInstanceVertex(V[0])],
-            Positions[Desc->GetVertexInstanceVertex(V[1])],Positions[Desc->GetVertexInstanceVertex(V[2])],Bounds))return FString();
-    }
-    if(Source[0].Triangles!=113911||Source[1].Triangles!=130071)return FString();
     auto Out=MakeShared<FJsonObject>();
-    Out->SetStringField(TEXT("asset"),Mesh->GetPathName());
+    Out->SetBoolField(TEXT("source_geometry_verified"),false);
+    Out->SetBoolField(TEXT("representation_complete"),false);
+    auto Report=[&](const TCHAR* Reason)
+    {
+        Out->SetStringField(TEXT("reason"),Reason);
+        UE_LOG(LogTemp,Display,TEXT("LANTERN_NEEDLE_RESULT reason=%s source_geometry=%d complete=%d"),
+            Reason,int32(Out->GetBoolField(TEXT("source_geometry_verified"))),int32(Out->GetBoolField(TEXT("representation_complete"))));
+        FString Json;const auto Writer=TJsonWriterFactory<>::Create(&Json);
+        if(!FJsonSerializer::Serialize(Out,Writer))return FString();
+        return Json;
+    };
+    Out->SetStringField(TEXT("asset"),Mesh?Mesh->GetPathName():TEXT("null"));
+    if(!Mesh)return Report(TEXT("null_mesh"));
+    const FString Expected=TEXT("/Game/Foundry/LanternRTProxy/SM_RT_SKM_Branch_Norway_Spruce_04.SM_RT_SKM_Branch_Norway_Spruce_04");
+    if(Mesh->GetPathName()!=Expected)return Report(TEXT("asset_path_mismatch"));
+    Out->SetBoolField(TEXT("mesh_compiling_on_entry"),Mesh->IsCompiling());
+    Out->SetNumberField(TEXT("material_slots"),Mesh->GetStaticMaterials().Num());
+    if(Mesh->GetStaticMaterials().Num()!=2)return Report(TEXT("material_slot_count"));
+    auto* Foliage=Mesh->GetMaterial(0);auto* Bark=Mesh->GetMaterial(1);
+    Out->SetStringField(TEXT("foliage"),GetNameSafe(Foliage));
+    Out->SetStringField(TEXT("bark"),GetNameSafe(Bark));
+    if(!Foliage||!Bark||Foliage->GetName()!=TEXT("MI_Norway_Spruce_Foliage_01")||Bark->GetName()!=TEXT("MI_Norway_Spruce_Bark_01"))return Report(TEXT("material_identity"));
+    Out->SetBoolField(TEXT("material_verified"),true);
     Out->SetNumberField(TEXT("foliage_effective_blend"),int32(Foliage->GetBlendMode()));
     Out->SetNumberField(TEXT("bark_effective_blend"),int32(Bark->GetBlendMode()));
     Out->SetBoolField(TEXT("foliage_two_sided"),Foliage->IsTwoSided());
@@ -197,6 +198,57 @@ FString ULanternOpacityReadback::InspectBranchRepresentation(UStaticMesh* Mesh)
     Out->SetNumberField(TEXT("rt_proxy_foliage_bias"),R.FoliageOverOcclusionBias);
     const auto* Mode=IConsoleManager::Get().FindConsoleVariable(TEXT("r.RayTracing.Nanite.Mode"));
     Out->SetNumberField(TEXT("rt_nanite_mode"),Mode?Mode->GetInt():-1);
+    const auto* Desc=Mesh->GetMeshDescription(0);
+    Out->SetBoolField(TEXT("mesh_description_exists"),Desc!=nullptr);
+    if(!Desc)return Report(TEXT("mesh_description_missing"));
+    const FStaticMeshConstAttributes Attr(*Desc);
+    const auto Positions=Attr.GetVertexPositions();
+    const auto SlotNames=Attr.GetPolygonGroupMaterialSlotNames();
+    FBox Bounds(ForceInit);
+    for(const FVertexID V:Desc->Vertices().GetElementIDs())
+    {
+        const FVector3f P=Positions[V];
+        if(P.ContainsNaN())return Report(TEXT("source_vertex_nonfinite"));
+        Bounds+=FVector(P);
+    }
+    if(!Bounds.IsValid)return Report(TEXT("source_bounds_invalid"));
+    FCoverage Source[2];
+    for(const FTriangleID Tri:Desc->Triangles().GetElementIDs())
+    {
+        const FName Slot=SlotNames[Desc->GetTrianglePolygonGroup(Tri)];
+        const int32 Role=Slot==Mesh->GetStaticMaterials()[0].MaterialSlotName?0:
+            Slot==Mesh->GetStaticMaterials()[1].MaterialSlotName?1:INDEX_NONE;
+        const auto V=Desc->GetTriangleVertexInstances(Tri);
+        if(Role==INDEX_NONE){Out->SetStringField(TEXT("unknown_slot"),Slot.ToString());return Report(TEXT("source_polygon_slot_unknown"));}
+        if(V.Num()!=3)return Report(TEXT("source_triangle_arity"));
+        if(!Source[Role].Add(Positions[Desc->GetVertexInstanceVertex(V[0])],
+            Positions[Desc->GetVertexInstanceVertex(V[1])],Positions[Desc->GetVertexInstanceVertex(V[2])],Bounds))
+            return Report(TEXT("source_triangle_invalid"));
+    }
+    Out->SetNumberField(TEXT("source_foliage_triangles"),Source[0].Triangles);
+    Out->SetNumberField(TEXT("source_bark_triangles"),Source[1].Triangles);
+    if(Source[0].Triangles!=113911||Source[1].Triangles!=130071)return Report(TEXT("source_triangle_counts"));
+    Out->SetBoolField(TEXT("source_geometry_verified"),true);
+    Out->SetObjectField(TEXT("source_foliage_projection"),Compare(Source[0],Source[0]));
+    Out->SetObjectField(TEXT("source_bark_projection"),Compare(Source[1],Source[1]));
+    UE_LOG(LogTemp,Display,TEXT("LANTERN_NEEDLE_STAGE source_geometry=1 foliage=%lld bark=%lld"),Source[0].Triangles,Source[1].Triangles);
+
+    // Finish only this exact already-requested mesh's asynchronous build.
+    // Never start a new asset build or wait on the global compiler.
+    const bool bAlreadyCompiling=Mesh->IsCompiling();
+    Out->SetBoolField(TEXT("mesh_compiling_before_scoped_wait"),bAlreadyCompiling);
+    if(bAlreadyCompiling)
+    {
+        UE_LOG(LogTemp,Display,TEXT("LANTERN_NEEDLE_STAGE waiting_existing_exact_mesh_only=1"));
+        UStaticMesh* ExactMeshes[]={Mesh};
+        FStaticMeshCompilingManager::Get().FinishCompilation(ExactMeshes);
+    }
+    Out->SetBoolField(TEXT("mesh_compiling_after_scoped_wait"),Mesh->IsCompiling());
+    if(Mesh->IsCompiling())return Report(TEXT("exact_mesh_compilation_unfinished"));
+    const auto* Data=Mesh->GetRenderData();
+    Out->SetBoolField(TEXT("render_data_exists"),Data!=nullptr);
+    Out->SetNumberField(TEXT("render_lod_count"),Data?Data->LODResources.Num():0);
+    if(!Data||Data->LODResources.Num()==0)return Report(TEXT("render_data_or_lods_missing"));
     const auto& L=Data->LODResources[0];
     Out->SetObjectField(TEXT("render_fallback"),Buffers(&L.VertexBuffers,&L.IndexBuffer,&L.Sections,Bounds,Source));
     const auto* Proxy=Data->RayTracingProxy;
@@ -205,13 +257,24 @@ FString ULanternOpacityReadback::InspectBranchRepresentation(UStaticMesh* Mesh)
     {
         Out->SetBoolField(TEXT("rt_proxy_uses_render_lods"),Proxy->bUsingRenderingLODs);
         TArray<TSharedPtr<FJsonValue>> Lods;
-        if(Proxy->LODs.Num()>8)return FString();
+        if(Proxy->LODs.Num()>8)return Report(TEXT("proxy_lod_count_exceeds_bound"));
         for(const auto& P:Proxy->LODs)
             Lods.Add(MakeShared<FJsonValueObject>(Buffers(P.VertexBuffers,P.IndexBuffer,P.Sections,Bounds,Source)));
         Out->SetArrayField(TEXT("rt_proxy_lods"),Lods);
     }
-    FString Json;const auto Writer=TJsonWriterFactory<>::Create(&Json);
-    if(!FJsonSerializer::Serialize(Out,Writer))return FString();
+    bool bMeasured=false;
+    const auto Fallback=Out->GetObjectField(TEXT("render_fallback"));
+    if(Fallback)bMeasured=Fallback->GetBoolField(TEXT("measured"));
+    bool bActualProxyMeasured=false;
+    if(Proxy)
+        for(const auto& Row:Out->GetArrayField(TEXT("rt_proxy_lods")))
+            bActualProxyMeasured|=Row->AsObject()->GetBoolField(TEXT("measured"));
+    Out->SetBoolField(TEXT("render_fallback_measured"),bMeasured);
+    Out->SetBoolField(TEXT("actual_rt_proxy_buffer_measured"),bActualProxyMeasured);
+    Out->SetBoolField(TEXT("representation_complete"),bMeasured&&bActualProxyMeasured);
+    if(!bMeasured&&!bActualProxyMeasured)return Report(TEXT("all_geometry_buffers_unmeasured"));
+    if(!bActualProxyMeasured)return Report(TEXT("actual_rt_proxy_buffers_unmeasured"));
+    if(!bMeasured)return Report(TEXT("render_fallback_unmeasured"));
     UE_LOG(LogTemp,Display,TEXT("LANTERN_NEEDLE_REPRESENTATION actual_mesh=1 read_only=1 projected_grid=%d"),Grid);
-    return Json;
+    return Report(TEXT("none"));
 }
