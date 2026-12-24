@@ -32,7 +32,8 @@ custom=lib.get_material_property_input_node(master,props.MP_BASE_COLOR)
 assert isinstance(custom,u.MaterialExpressionCustom) and custom.get_editor_property("code")==HLSL
 assert all(lib.get_material_property_input_node(master,p)==custom for p in (props.MP_NORMAL,props.MP_ROUGHNESS,props.MP_AMBIENT_OCCLUSION))
 assert not any(lib.get_material_property_input_node(master,p) for p in (props.MP_WORLD_POSITION_OFFSET,props.MP_PIXEL_DEPTH_OFFSET,props.MP_EMISSIVE_COLOR))
-assert set(lib.get_material_expression_input_names(custom))=={"UV0","Moisture","Canopy","Rock","Exposure",*PARAMS,*expected}
+pins=list(lib.get_material_expression_input_names(custom));expected_pins={"UV0","Moisture","Canopy","Rock","Exposure",*PARAMS,*expected}
+assert len(pins)==len(expected_pins)==28 and set(pins)==expected_pins,pins
 for name,value in PARAMS.items():assert abs(lib.get_material_instance_scalar_parameter_value(mi,name)-value)<1e-5
 for name,path in expected.items():
     tex=u.load_asset(path);assert isinstance(tex,u.Texture2D) and lib.get_material_instance_texture_parameter_value(mi,name)==tex,name
