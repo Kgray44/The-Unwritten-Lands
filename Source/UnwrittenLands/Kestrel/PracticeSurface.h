@@ -45,7 +45,7 @@ struct PracticeSurface
         if(!Loaded){DiveReady=false;LaunchMousePitch=Input;}
         else if(Input>=-.08||(PlayerAuthority&&Mouse&&std::abs(Input-LaunchMousePitch)>.07))DiveReady=true;
         const double ManualPitch=Input<0.&&DiveReady?std::clamp(Input,-1.,0.)*.52:
-            PlayerAuthority&&Input<0.?std::clamp(Input,-1.,0.)*.04:PracticePitch(Input);
+            PlayerAuthority&&Input<0.?0.:PracticePitch(Input);
         const bool Held=Input>.5,Near=Loaded&&HeightM>0&&(HeightM<5.||FlareApproachReady(HeightM,AirspeedMs,SinkMs));
         if(!Held||!Loaded){Spent=LandingArmed=AdaptiveApproach=RecoveryActive=false;FlareRemaining=RecoveryRemaining=0;}
         // The first version immediately changed W trim to neutral when S

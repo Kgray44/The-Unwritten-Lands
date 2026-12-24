@@ -49,6 +49,7 @@ struct FPracticeFlightProbe
     bool CalmCruise=false,NeutralCruise=false,Cruise=false,CruiseWing=false,CruiseAir=false,FlareProbe=false,FlareRequested=false,FlareSeen=false,BankProbe=false;
     double CalmPeakVertical=0.;int32 CalmSamples=0,FlareOrdinal=0;
     double HitchRequest=0.;bool HitchInjected=false,HitchRecovered=false;
+    int CruiseDivePhase=0;double CruiseDiveAt=0.,CruiseDivePitch=0.;
     bool PlayerBankProbe=false;double PlayerRiskSeconds=0.,PlayerBankWitnessLast=0.,PlayerBankMinSpeed=1.e9;int BankPhase=0;bool CenterChecked=false,HandlingMenuDone=false;double ReleaseBank=0.;double BankStart=0,InitialBankYaw=0,MaxYawChange=0,MaxHeadingError=0,MaxNormalError=0,MaxAnchorGap=0;
     double RightBank=0,LeftBank=0,ProbeWarmAt=0,DeckWarmAt=0,LeftStartYaw=0,RightYawChange=0,LeftYawChange=0;
     bool Wearable=false,WearSample=false,MouseProbe=false,Natural=false,AirSurvey=false,CanopySurvey=false,CanopyRequested=false,CanopyReturned=false,CueSurvey=false,LivingSoar=false,ThermalTrial=false,SustainTrial=false,OrbitTrial=false;
@@ -709,7 +710,7 @@ struct FPracticeFlightProbe
         const auto SwoopRunway=Kestrel::SwoopCorridor(HighDiveTrial);
         const double LaunchHeight=SwoopTrial?SwoopRunway.LaunchDeckCm:FlareProbe?(CalmLanding?1800.:3200.):CalmCruise?6500.:4500.;
         const double RunoutStep=CalmLanding?500.:1000., HeightLoss=CalmLanding?100.:220.;
-        const int Extent=(FlareProbe||SwoopTrial)?26:CalmCruise?6:2;
+        const int Extent=(FlareProbe||SwoopTrial)?26:CalmCruise?6:5;
         const double Grid=(FlareProbe||SwoopTrial)?1900.:CalmCruise?1500.:3000.;
         const int Directions=(FlareProbe||SwoopTrial)?32:16;
         int32 BestObstacles=0,BestLandingObstacles=0;
@@ -730,7 +731,7 @@ struct FPracticeFlightProbe
                 if(FlareProbe&&FMath::Abs(Crosswind)>2.5){Reject(Kestrel::FlareReject::Crosswind);continue;}
                 const auto Along=[&](int J){return Base+Heading*(J*RunoutStep)+(FlareProbe?Across*Kestrel::DriftPredictionCm(J*RunoutStep*.01,Crosswind):FVector::ZeroVector);};
                 bool Dry=true;double Sink=0.,MinClearance=1e9,Rising=0.,PeakRising=0.;int Known=0,RisingKnown=0;
-                for(int J=1;J<=(FlareProbe?20:SwoopTrial?SwoopRunway.Checkpoints:10);++J){
+                for(int J=1;J<=(FlareProbe?(CalmLanding?40:20):SwoopTrial?SwoopRunway.Checkpoints:CalmCruise?10:25);++J){
                     auto Pos=Along(J);const auto S=Island->SampleEnvironment(Pos);
                     if(!S.bValid||(S.Water.Valid&&S.Water.SurfaceZ>S.FloorZ+10.)){Dry=false;break;}
                     // Native 262 reached 40m/s over rising terrain below the unchanged 80m pull-up floor.
@@ -743,7 +744,7 @@ struct FPracticeFlightProbe
                     if(J<=7){Pos.Z=Base.Z+LaunchHeight-J*(FlareProbe?HeightLoss:350.);const auto Forecast=Island->SampleAtmosphere(Pos);
                         if(!Forecast.Valid||!Forecast.TerrainAvailable){Dry=false;break;}
                         Sink+=CalmCruise?0.:FMath::Max(0.,-Forecast.Wind.z);MinClearance=FMath::Min(MinClearance,(Pos.Z-S.FloorZ)*.01);++Known;}
-                    if(FlareProbe){Pos.Z=FMath::Max(S.FloorZ+300.,Base.Z+LaunchHeight-J*HeightLoss);const auto Forecast=Island->SampleAtmosphere(Pos);
+                    if(FlareProbe&&J<=20){Pos.Z=FMath::Max(S.FloorZ+300.,Base.Z+LaunchHeight-J*HeightLoss);const auto Forecast=Island->SampleAtmosphere(Pos);
                         if(!Forecast.Valid||!Forecast.TerrainAvailable){Dry=false;break;}const double LiftAir=CalmCruise?0.:FMath::Max(0.,Forecast.Wind.z);
                         Rising+=LiftAir;PeakRising=FMath::Max(PeakRising,LiftAir);++RisingKnown;}
                 }
@@ -765,7 +766,7 @@ struct FPracticeFlightProbe
                     // plus eight metres either side (wider than the sail).
                     bool LaneValid=true;
                     const double LaneHalf=CalmLanding?500.:800.;
-                    for(int J=7;J<=16&&LaneValid;++J)for(double offset:{-LaneHalf,0.,LaneHalf}){
+                    for(int J=CalmLanding?16:7;J<=(CalmLanding?34:16)&&LaneValid;J+=(CalmLanding?2:1))for(double offset:{-LaneHalf,0.,LaneHalf}){
                         FVector Normal;const auto F=Island->SampleContact(Along(J)+Across*offset,&Normal);
                         if(!F.bValid||(F.Water.Valid&&F.Water.SurfaceZ>F.FloorZ+10.)||Normal.Z<.89){LaneValid=false;break;}
                         Normal=Island->GetActorTransform().TransformVectorNoScale(Normal);
@@ -783,14 +784,14 @@ struct FPracticeFlightProbe
                     // Overlap adjacent 5m longitudinal and 3m vertical samples;
                     // width includes Sparrow's wider 7.6m wings and drift.
                     // This ranks risk; the live swept panel remains mandatory.
-                    for(int J=CalmLanding?3:6;J<=(CalmLanding?20:40);++J){
+                    for(int J=CalmLanding?3:6;J<=40;++J){
                         FVector P=Base+Heading*(J*500.)+Across*Kestrel::DriftPredictionCm(J*5.,Crosswind);
                         const auto GroundAt=Island->SampleEnvironment(P);if(!GroundAt.bValid){RunoutObstacles+=3;continue;}
                         for(double Height:{300.,600.,900.,1200.}){
                             if(CalmLanding&&Height>900.)continue;
                             P.Z=GroundAt.FloorZ+Height;
                             if(C->GetWorld()->OverlapBlockingTestByChannel(P,Heading.Rotation().Quaternion(),ECC_Visibility,FCollisionShape::MakeBox(FVector(275.,500.,185.)),RunoutParams)){
-                                ++RunoutObstacles;if(J>=(CalmLanding?6:8)&&J<=(CalmLanding?18:34))++LandingObstacles;}
+                                ++RunoutObstacles;if(J>=(CalmLanding?12:8)&&J<=34)++LandingObstacles;}
 
                         }
                     }
@@ -872,7 +873,7 @@ struct FPracticeFlightProbe
         M->StopMovementImmediately();PC->SetControlRotation(CourseHeading.Rotation());
         if(!C->SetActorLocationAndRotation(CourseStart,CourseHeading.Rotation(),false,nullptr,ETeleportType::TeleportPhysics))return false;
         M->SetMovementMode(MOVE_Walking);CruiseRecoverySerial=PC->ShoreRecoverySerial;CruiseAir=false;StableSeconds=LoadedSeconds=0;CourseMaxPitch=CourseMaxLift=0;
-        FlareRequested=FlareSeen=false;MaxVisibleFlap=MinVisibleFlap=MaxSpinePitch=MaxFlareRise=0;MinSignedPitch=9.;MaxSignedPitch=-9.;MinFlareSpeed=1e9;LastAirVelocity=FVector::ZeroVector;TouchdownVz=TouchdownNormal=0;
+        CruiseDivePhase=0;CruiseDiveAt=CruiseDivePitch=0.;FlareRequested=FlareSeen=false;MaxVisibleFlap=MinVisibleFlap=MaxSpinePitch=MaxFlareRise=0;MinSignedPitch=9.;MaxSignedPitch=-9.;MinFlareSpeed=1e9;LastAirVelocity=FVector::ZeroVector;TouchdownVz=TouchdownNormal=0;
         CruiseStart=C->GetWorld()->GetTimeSeconds();DeckWarmAt=0;Stage=20;return true;
     }
     bool TickCruise(ACharacter* C){
@@ -982,6 +983,36 @@ struct FPracticeFlightProbe
                     UE_LOG(LogTemp,Display,TEXT("KESTREL_FLARE active seconds=%.3f visible flap=%.2f spine=%.2f vertical=%.2f"),T-FlareInputAt,Practice->FlapDegrees(),Practice->SpinePitchDegrees(),V.Z*.01);
                 }
                 LoadedSeconds+=Dt;
+                // The launch-hold W is now true neutral. Do not manufacture a
+                // negative flap witness from that input: explicitly release
+                // and re-press W after establishing ordinary sustained glide.
+                // This is a real test-pilot maneuver, not a game control assist.
+                if(!NeutralCruise&&!SwoopTrial&&!FlareProbe){
+                    if(CruiseDivePhase==0&&StableSeconds>=3.&&Practice->HeightAboveTerrainM()>18.&&CaptureIdle()&&(!HitchRequest||HitchRecovered)){
+                        ReleaseKey(PC->BoundKey(EKeys::W));CruiseDivePhase=1;CruiseDiveAt=T;
+                        UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE_DIVE release_launch_W=1 stable_s=%.3f height_m=%.3f"),StableSeconds,Practice->HeightAboveTerrainM());
+                    }else if(CruiseDivePhase==1&&T-CruiseDiveAt>.15){
+                        if(!PressThroughViewport(PC->BoundKey(EKeys::W),false))return End(false,TEXT("intentional fresh W not consumed"));
+                        CruiseDivePhase=2;CruiseDiveAt=T;CruiseDivePitch=Practice->WingPitchDegrees();
+                        UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE_DIVE_INPUT fresh_W=1 pitch_deg=%.3f airspeed_ms=%.3f"),CruiseDivePitch,Practice->FieldReadout().AirspeedMs);
+                    }else if(CruiseDivePhase==2){
+                        if(Practice->FlapDegrees()< -12.&&T-CruiseDiveAt>.20&&CaptureIdle()){
+                            UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE_DIVE_WITNESS flap_deg=%.3f pitch_deg=%.3f airspeed_ms=%.3f"),Practice->FlapDegrees(),Practice->WingPitchDegrees(),Practice->FieldReadout().AirspeedMs);
+                            if(!RequestCruiseCapture(FPaths::ProjectSavedDir()/TEXT("KestrelNativeExplicitDive.png")))return End(false,TEXT("actual intentional-dive capture unavailable"));
+                            ReleaseKey(PC->BoundKey(EKeys::W));
+                            CruiseDiveAt=T;
+                            if(Practice->WingPitchDegrees()< -6.){
+                                if(!PressThroughViewport(PC->BoundKey(EKeys::S),false))return End(false,TEXT("test pilot recovery input not consumed"));
+                                CruiseDivePhase=3;
+                            }else{CruiseDivePhase=4;UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE_DIVE_RECOVERY pilot_released=1 pitch_deg=%.3f"),Practice->WingPitchDegrees());}
+                        }else if(T-CruiseDiveAt>1.5)return End(false,TEXT("fresh W did not move actual trailing edge"));
+                    }else if(CruiseDivePhase==3){
+                        if(Practice->WingPitchDegrees()>=-6.){
+                            ReleaseKey(PC->BoundKey(EKeys::S));CruiseDivePhase=4;
+                            UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE_DIVE_RECOVERY pilot_released=1 pitch_deg=%.3f"),Practice->WingPitchDegrees());
+                        }else if(T-CruiseDiveAt>1.5)return End(false,TEXT("manual W-to-S pitch recovery not witnessed"));
+                    }
+                }
                 if(SwoopTrial){
                     const double AirSpeed=Practice->FieldReadout().AirspeedMs;
                                         if(!SwoopDiveReleased&&LoadedSeconds>.35){ReleaseKey(PC->BoundKey(EKeys::W));SwoopDiveReleased=true;SwoopDiveReleaseAt=T;}
@@ -1089,7 +1120,8 @@ struct FPracticeFlightProbe
                 if(!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/TEXT("KestrelNativeCruise.png"))))return End(false,TEXT("cruise screenshot missing"));
                 if(!FMath::IsNearlyEqual(M->AirControl,NormalAirControl)||!FMath::IsNearlyEqual(M->BrakingDecelerationFalling,NormalFallBrake)||!FMath::IsNearlyEqual(M->FallingLateralFriction,NormalFallFriction))
                     return End(false,TEXT("native walking/ordinary falling response not restored"));
-                if(!NeutralCruise&&(MinVisibleFlap>-10.||MaxSpinePitch>22.05||MaxSignedPitch-MinSignedPitch<1.))return End(false,TEXT("native trailing edge or gentle carrier pitch not witnessed"));
+                if(!NeutralCruise&&((!FlareProbe&&MinVisibleFlap>-10.)||MaxSpinePitch>22.05||MaxSignedPitch-MinSignedPitch<1.))return End(false,TEXT("native commanded trailing edge or gentle carrier pitch not witnessed"));
+                if(!NeutralCruise&&!SwoopTrial&&!FlareProbe&&(CruiseDivePhase!=4||!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/TEXT("KestrelNativeExplicitDive.png")))))return End(false,TEXT("deliberate fresh-W trailing edge demonstration missing"));
                 if(!NeutralCruise){UE_LOG(LogTemp,Display,TEXT("KESTREL_PITCH PASS rendered degrees min=%.2f max=%.2f with preserved carrier and independent flaps"),MinSignedPitch,MaxSignedPitch);}
                 if(!Restored(C))return End(false,TEXT("ordinary pilot transform or rotation settings not restored at touchdown"));
                 UE_LOG(LogTemp,Display,TEXT("KESTREL_CARRIER heading_error=%.3f normal_error=%.3f anchor_gap_cm=%.3f"),MaxHeadingError,MaxNormalError,MaxAnchorGap);

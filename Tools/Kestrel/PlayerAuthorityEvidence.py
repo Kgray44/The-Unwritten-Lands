@@ -57,3 +57,38 @@ def swoop_witness(text,*,high_dive=False):
         if best is None or rise>best["rise_with_speed_m"]:
             best={"rise_with_speed_m":rise,"retained_air_speed_ms":row[5],"kinetic_loss_j_kg":lost,"potential_gain_j_kg":9.81*rise,"energy_conversion_ratio":9.81*rise/lost,"low_time_s":low[0],"high_time_s":row[0]}
     return best
+
+def cruise_dive_witness(text):
+    """Require a deliberate post-launch W transition to the actual negative
+    flap excursion. A held launch sprint may be true neutral."""
+    if "KESTREL_NATIVE_PROBE FAIL" in text:return None
+    release=re.search(r"KESTREL_CRUISE_DIVE release_launch_W=1 stable_s=("+NUM+r") height_m=("+NUM+r")",text)
+    if not release:return None
+    fresh=re.search(r"KESTREL_CRUISE_DIVE_INPUT fresh_W=1 pitch_deg=("+NUM+r") airspeed_ms=("+NUM+r")",text[release.end():])
+    if not fresh:return None
+    start=release.end()+fresh.end()
+    witness=re.search(r"KESTREL_CRUISE_DIVE_WITNESS flap_deg=("+NUM+r") pitch_deg=("+NUM+r") airspeed_ms=("+NUM+r")",text[start:])
+    if not witness:return None
+    recovery=re.search(r"KESTREL_CRUISE_DIVE_RECOVERY pilot_released=1 pitch_deg=("+NUM+r")",text[start+witness.end():])
+    if not recovery:return None
+    stable,height=map(float,release.groups())
+    flap,pitch,speed=map(float,witness.groups())
+    if stable<3. or height<=18. or flap>=-12. or not 0<speed<100.:return None
+    return {"stable_before_s":stable,"height_before_m":height,"flap_deg":flap,"wing_pitch_deg":pitch,"actual_airspeed_ms":speed,"released_pitch_deg":float(recovery[1])}
+
+
+def wall_scope_hitch(row,text,requested):
+    """The historical raw-component-band status is preserved. An explicit
+    wall-clock scope can separately pass the engine-capped .5s case."""
+    proof=row.get("wall_hitch_evidence")
+    if not row.get("wall_hitch_verified") or not proof or row.get("exit")!=0 or "KESTREL_NATIVE_PROBE FAIL" in text:
+        return False
+    if f"LIVING_HITCH_PASS requested={requested:.3f} landed_and_restored=1" not in text:
+        return False
+    if proof["wall_s"]<requested or not .124<=proof["accepted_s"]<=.1251:
+        return False
+    if requested==.5:
+        if proof["engine_capped"]:
+            return abs(proof["world_cap_s"]-.4)<.005 and abs(proof["component_s"]-proof["world_cap_s"])<.005
+        return row.get("native_hitch_seconds") is not None
+    return requested==.25 and row.get("native_hitch_seconds") is not None
