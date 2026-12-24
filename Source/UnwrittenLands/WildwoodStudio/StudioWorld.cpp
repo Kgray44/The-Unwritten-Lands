@@ -624,6 +624,17 @@ bool AIsland::StudioCoverageResident(const FVector2D& LocalM,int32& Near,int32& 
     }
     return Missing==0;
 }
+bool AIsland::StudioNativeArtLayer(const UPrimitiveComponent* Art,FIntPoint& Tile,bool& FarLayer) const
+{
+    if(!StudioRun||!Art||!Art->IsRegistered())return false;
+    int32 Matches=0;
+    const auto Read=[&](const FWildwoodStudioRun::FTileMap& Tiles,bool bFar){
+        for(const auto& Pair:Tiles)if(Pair.Value)
+            for(const auto& Component:Pair.Value->Components)if(Component.Get()==Art){Tile=Pair.Key;FarLayer=bFar;++Matches;}
+    };
+    Read(StudioRun->NearTiles,false);Read(StudioRun->CanopyTiles,true);
+    return Matches==1;
+}
 bool AIsland::StudioCoverageArtWitness(const FStudioCoveragePoint& Point,const TCHAR* Scene) const
 {
     if(!StudioRun||!Ready)return false;

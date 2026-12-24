@@ -32,6 +32,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
        !FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Value(Args,TEXT("UserDir="),Dir)||
        !FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-")))return false;
     if(FParse::Param(Args,TEXT("StudioTransportSequence")))return StudioLightTransportStep(0.f);
+    if(FParse::Param(Args,TEXT("StudioWindOptical")))return StudioWindOpticalStep(0.f);
     const bool MatchedMaterial=FParse::Param(Args,TEXT("StudioMaterialMatched"));
     const bool WeightDebug=FParse::Param(Args,TEXT("StudioGroundWeightsA"))||FParse::Param(Args,TEXT("StudioGroundWeightsB"));
     FPaths::NormalizeDirectoryName(Dir);

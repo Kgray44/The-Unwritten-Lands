@@ -541,6 +541,7 @@ public:
     };
     bool StudioCoverageProbe(int32 Kind,TArrayView<const FVector2D> Avoid,FStudioCoveragePoint& Out) const;
     bool StudioCoverageResident(const FVector2D& LocalM,int32& Near,int32& Canopy,bool LogMissing=false) const;
+    bool StudioNativeArtLayer(const UPrimitiveComponent* Art,FIntPoint& Tile,bool& FarLayer) const;
     bool StudioCoverageSeat(const FVector2D& LocalM,const AActor* Ignore,FVector& Location) const;
     bool StudioCoverageArtWitness(const FStudioCoveragePoint& Point,const TCHAR* Scene) const;
     bool StudioHydraulicWaterWitness(const FStudioCoveragePoint& Point,const TCHAR* Scene) const;
