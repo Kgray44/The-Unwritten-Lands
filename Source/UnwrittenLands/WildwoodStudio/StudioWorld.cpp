@@ -6,6 +6,7 @@
 #include "StudioGroundNative.h"
 #include "ForestArtNative.h"
 #include "ForestArt.h"
+#include "StudioGroundLifeNative.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/SecureHash.h"
@@ -28,6 +29,7 @@ struct FWildwoodStudioRun
     WildwoodStudio::AdaptiveMesh Mesh;
     WildwoodStudio::ForestArt::CrownMetrics Crowns;
     WildwoodStudio::ForestArt::FStudioWindModeLease WindMode;
+    WildwoodStudio::FStudioGroundLife GroundLife;
     using FTileMap=TMap<FIntPoint,TUniquePtr<WildwoodStudio::ForestArt::FNativeTile>>;
     FTileMap NearTiles,CanopyTiles;
     TSet<FIntPoint> FailedNear,FailedCanopy;
@@ -147,6 +149,13 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
         WildwoodStudio::ForestArt::RetireTile(Owner,*Tile);Failed.Add(Key);return false;
     }
     const double MaxSeat=Tile->MaxSeatDeltaCm;
+    if(!Canopy){
+        const auto ClearLitter=[&](double X,double Y,double Radius){
+            for(const auto& Art:Plan.Items)if(Art.Interaction==WildwoodStudio::ForestArt::Contact::Obstacle&&FVector2D::DistSquared(FVector2D(X,Y),FVector2D(Art.X,Art.Y))<FMath::Square(Radius+Art.HeelRadiusM))return false;
+            return true;
+        };
+        if(auto* Physical=Cast<UPrimitiveComponent>(&Parent))Run.GroundLife.BuildTile(Owner,*Physical,Key,StudioSeed,Sample,ClearLitter);
+    }
     Tiles.Add(Key,MoveTemp(Tile));
     UE_LOG(LogTemp,Display,TEXT("STUDIO_ART tile=%d,%d canopy=%d placements=%d assemblies=%u max_seat_delta_cm=%.6f"),Key.X,Key.Y,int32(Canopy),int32(Plan.Items.size()),Plan.AcceptedAssemblies,MaxSeat);
     UE_LOG(LogTemp,Display,TEXT("STUDIO_ART_TIME tile=%d,%d canopy=%d build_ms=%.3f"),Key.X,Key.Y,int32(Canopy),1000.*(FPlatformTime::Seconds()-TileStarted));
@@ -253,6 +262,7 @@ bool AIsland::BuildStudio()
     Sea->CreateMeshSection_LinearColor(0,WPos,WF,WNorm,WUV,WTints,WAxis,false);
     Sea->SetMaterial(0,CreekMaterial);StreamWater=Sea->CreateDynamicMaterialInstance(0,CreekMaterial);
     const FIntPoint Key=TileAt(Run.SpawnM);
+    if(Surface)Run.GroundLife.Begin(*this,SprayMaterial,*Surface);
     const double ArtStarted=FPlatformTime::Seconds();
     // Native assets in the arrival's nearest tiles must all be admitted. No
     // old procedural tree appears if the private palette failed.
@@ -309,12 +319,17 @@ bool AIsland::StudioLanding(FVector& Location,int32 Offset) const
     Location=Hit.ImpactPoint+FVector(0,0,112);
     return !GetWorld()->OverlapBlockingTestByChannel(Location,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeCapsule(44.f,100.f));
 }
-void AIsland::AdvanceStudio(float)
+void AIsland::AdvanceStudio(float Delta)
 {
     if(!StudioRun||!Ready)return;
     auto& Run=*StudioRun;APlayerController* PC=UGameplayStatics::GetPlayerController(this,0);
     APawn* Walker=PC?PC->GetPawn().Get():nullptr;if(!Walker)return;
-    const double Now=GetWorld()->GetTimeSeconds();if(Now<Run.NextTile)return;
+    const double Now=GetWorld()->GetTimeSeconds();
+    if(auto* Character=Cast<ACharacter>(Walker);Character&&Surface){
+        const auto Sample=[&](double X,double Y){return ArtSite(Run,X,Y);};
+        Run.GroundLife.Tick(*this,*Surface,Run.NearTiles,*Character,Sample,Delta,Now,GroundWetness(Now),RainAt(Walker->GetActorLocation(),Now));
+    }
+    if(Now<Run.NextTile)return;
     Run.NextTile=Now+.025;
     WildwoodStudio::ForestArt::SetStudioWind(*GetWorld(),WindAt(Now));
     const FVector Local=GetActorTransform().InverseTransformPosition(Walker->GetActorLocation());
@@ -338,6 +353,7 @@ void AIsland::AdvanceStudio(float)
         {
             const auto D=It.Key()-Focus;if(FMath::Max(FMath::Abs(D.X),FMath::Abs(D.Y))<=Radius)continue;
             UE_LOG(LogTemp,Display,TEXT("STUDIO_ART_RETIRE tile=%d,%d canopy=%d pose=%08x ids=%016llx"),It.Key().X,It.Key().Y,int32(&Tiles==&Run.CanopyTiles),It.Value()->PoseDigest,It.Value()->IdDigest);
+            if(&Tiles==&Run.NearTiles)Run.GroundLife.RetireTile(It.Key(),*It.Value());
             WildwoodStudio::ForestArt::RetireTile(*this,*It.Value());It.RemoveCurrent();return true;
         }
         return false;
@@ -352,6 +368,7 @@ void AIsland::AdvanceStudio(float)
 void AIsland::EndStudio()
 {
     if(!StudioRun)return;
+    StudioRun->GroundLife.End();
     for(auto* Tiles:{&StudioRun->NearTiles,&StudioRun->CanopyTiles})
         for(auto& Pair:*Tiles)if(Pair.Value)WildwoodStudio::ForestArt::RetireTile(*this,*Pair.Value);
     StudioRun->WindMode.End();

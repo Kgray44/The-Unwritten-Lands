@@ -29,11 +29,17 @@ struct FGroundContact
     TArray<Entry> Active,Resting;
     static constexpr int MaxResting=4;
     unsigned Serial{};
-    bool Audit{};
+    bool Audit{},Studio{};
     void Finish(Entry& E,bool Settle)
     {
-        if (auto* G=E.Group.Get())
-            G->UpdateInstanceTransform(E.Index,Settle ? E.End : E.Start,true,true,true);
+        if (auto* G=E.Group.Get()){
+            const auto& Expected=Settle?E.End:E.Start;
+            const bool Updated=G->UpdateInstanceTransform(E.Index,Expected,true,true,true);
+            if(Studio&&Audit){
+                FTransform Actual;const bool Read=Updated&&G->GetInstanceTransform(E.Index,Actual,true)&&Actual.Equals(Expected,.02);
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_LIFE_RESTORE index=%d settled=%d actual=%d rooted=%d"),E.Index,int32(Settle),int32(Read),int32(E.Rooted));
+            }
+        }
         if (auto* P=E.Proxy.Get()) P->DestroyComponent();
         if (auto* P=E.Left.Get()) P->DestroyComponent();
         if (auto* P=E.Right.Get()) P->DestroyComponent();
@@ -44,6 +50,13 @@ struct FGroundContact
         for (auto& E:Resting) Finish(E,true);
         Resting.Reset();
         Active.Reset();
+    }
+    // Streaming owner retires these exact groups after canceling live
+    // proxies; do not retain a weak source while its instance IDs disappear.
+    void ReleaseGroups(const TArray<UHierarchicalInstancedStaticMeshComponent*>& Groups)
+    {
+        for(int I=Active.Num()-1;I>=0;--I)if(Groups.Contains(Active[I].Group.Get())){Finish(Active[I],false);Active.RemoveAtSwap(I);}
+        for(int I=Resting.Num()-1;I>=0;--I)if(Groups.Contains(Resting[I].Group.Get())){Finish(Resting[I],false);Resting.RemoveAtSwap(I);}
     }
     template<size_t N,size_t M>
     static UProceduralMeshComponent* Piece(AIsland& Island,UMaterialInterface* Mat,
@@ -132,7 +145,7 @@ struct FGroundContact
                 FTransform Flex(Bend,E.Start.GetLocation(),E.Start.GetScale3D());
                 Flex.AddToTranslation(E.Start.TransformPosition(E.Heel)-Flex.TransformPosition(E.Heel));
                 P->SetWorldTransform(Flex);
-                E.PeakHeelError=FMath::Max(E.PeakHeelError,FVector::Dist(Flex.TransformPosition(E.Heel),E.Start.TransformPosition(E.Heel)));
+                E.PeakHeelError=FMath::Max(E.PeakHeelError,FVector::Dist(P->GetComponentTransform().TransformPosition(E.Heel),E.Start.TransformPosition(E.Heel)));
                 E.PeakBend=FMath::Max(E.PeakBend,Angle);
                 if (Audit && T>=1.) UE_LOG(LogTemp,Display,TEXT("GROUND_WITNESS_ROOT_RECOVER index=%d heel_error_cm=%.8f peak_bend_rad=%.6f end_bend_rad=%.6f"),E.Index,E.PeakHeelError,E.PeakBend,Angle);
             }
@@ -151,6 +164,10 @@ struct FGroundContact
             else P->SetWorldLocationAndRotation(Position,Q);
             if (T>=1.)
             {
+                if(Studio&&Audit){
+                    const double DeltaActual=E.Broken()?FVector::Dist(E.Left->GetComponentLocation(),E.Right->GetComponentLocation()):FVector::Dist(P->GetComponentLocation(),E.Start.GetLocation());
+                    UE_LOG(LogTemp,Display,TEXT("STUDIO_LIFE_SETTLE index=%d rooted=%d broken=%d actual_delta_or_gap_cm=%.6f"),E.Index,int32(E.Rooted),int32(E.Broken()),DeltaActual);
+                }
                 if (Audit) UE_LOG(LogTemp,Display,TEXT("GROUND_WITNESS_SETTLE index=%d displacement=%.3f broken=%d active=%d resting=%d"),E.Index,FVector::Dist(E.Start.GetLocation(),E.End.GetLocation()),int(E.Broken()),Active.Num(),Resting.Num());
                 if (E.Broken() && Resting.Num()<MaxResting) Resting.Add(MoveTemp(E));
                 else Finish(E,true);
@@ -159,11 +176,13 @@ struct FGroundContact
         }
     }
     unsigned Plant(AIsland& Island,const FVector& Point,const FVector& Heading,double Speed,double Landing,
-                    double Wet,double Rain,double Depth,double Time)
+                    double Wet,double Rain,double Depth,double Time,
+                    const TArray<UHierarchicalInstancedStaticMeshComponent*>* CandidateGroups=nullptr,bool StudioAudit=false)
     {
         if (Active.Num()>=GroundContact::MaxMoving || Depth>0. || (Speed<65. && Landing<140.) || Island.GetNetMode()!=NM_Standalone) return 0;
-        Audit=Witness::Enabled(Island.GetWorld());
-        TInlineComponentArray<UHierarchicalInstancedStaticMeshComponent*> Groups(&Island);
+        Studio=CandidateGroups!=nullptr;Audit=StudioAudit||Witness::Enabled(Island.GetWorld());
+        TInlineComponentArray<UHierarchicalInstancedStaticMeshComponent*> Groups;
+        if(CandidateGroups)Groups.Append(*CandidateGroups);else Island.GetComponents(Groups);
         struct Choice {UHierarchicalInstancedStaticMeshComponent* G; int32 Index; unsigned Code; FTransform Pose; double D2; bool Rooted; FVector Heel;};
         TArray<Choice,TInlineAllocator<2>> Best;
         for (auto* G:Groups)
@@ -184,7 +203,8 @@ struct FGroundContact
             const auto Indices=G->GetInstancesOverlappingSphere(Point,Rooted ? 75. : 27.,true);
             for (const int32 Index:Indices)
             {
-                if (Active.ContainsByPredicate([&](const Entry& E){return E.Group.Get()==G && E.Index==Index;})) continue;
+                if (Active.ContainsByPredicate([&](const Entry& E){return E.Group.Get()==G && E.Index==Index;}) ||
+                    Resting.ContainsByPredicate([&](const Entry& E){return E.Group.Get()==G && E.Index==Index;})) continue;
                 FTransform T;
                 if (!G->GetInstanceTransform(Index,T,true) || T.GetScale3D().IsNearlyZero()) continue;
                 const FVector D=T.TransformPosition(Heel)-Point;
