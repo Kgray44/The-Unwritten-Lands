@@ -30,7 +30,7 @@
 #include "PrimitiveSceneProxy.h"
 #include "RenderingThread.h"
 #include "UnrealClient.h"
-IMPLEMENT_MODULE(FDefaultModuleImpl,HornbeamViewportProof)
+IMPLEMENT_PRIMARY_GAME_MODULE(FDefaultGameModuleImpl,HornbeamViewportProof,"HornbeamViewportProof");
 namespace {
 constexpr const TCHAR* HornbeamViewportPackages[]={TEXT("/Game/EuropeanHornbeam/Geometry/PivotPainter/SM_EuropeanHornbeam_Forest_02_PP"),TEXT("/Game/EuropeanHornbeam/Geometry/PivotPainter/SM_EuropeanHornbeam_Field_02_PP"),TEXT("/Game/EuropeanHornbeam/Geometry/PivotPainter/SM_EuropeanHornbeam_Field_01_PP")};
 constexpr const TCHAR* HornbeamViewportCollection=TEXT("/Game/MSPresets/MS_Foliage_Material/MaterialParameterCollection/MPC_GlobalFoliageActor");
