@@ -262,8 +262,16 @@ def monitored(P,args,log,timeout):
             stop_owned(child,owner);raise
         return child.returncode,round(time.monotonic()-start,3)
 
-def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,ground_trial_receipt=None,curtain_review=False):
-    if git("rev-parse","HEAD").strip()!=commit or git("status","--porcelain"):raise RuntimeError("Clean exact source required")
+def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,ground_trial_receipt=None,curtain_review=False,reviewed_replay=False):
+    head=git("rev-parse","HEAD").strip()
+    if git("status","--porcelain"):raise RuntimeError("Clean exact source required")
+    if reviewed_replay:
+        if commit!="c5bb4106e2ad13906735a786fa6acb811e032d4c" or reuse_attempt!="dense-layered2" or not coverage or curtain_review:
+            raise RuntimeError("Offline-admitted exact prior curtain route only permits separate geographic coverage")
+        changed=set(git("diff","--name-only",commit,head).splitlines())
+        if changed!={"Tools/StudioNative.py","Tools/StudioCurtainEvidenceReplay.py"}:
+            raise RuntimeError("Native source must remain unchanged; only reviewed evidence parser/driver changed")
+    elif head!=commit:raise RuntimeError("Clean exact source required")
     copy=Path(copy_root) if copy_root else PROJECT_ROOT/commit[:12]
     if not copy.is_absolute() or copy.parent!=PROJECT_ROOT or copy.resolve()!=copy:raise RuntimeError("Exact isolated Studio copy root required")
     receipt=regular(copy,copy/"studio-copy.json");record=json.loads(receipt.read_text())
@@ -321,7 +329,13 @@ def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,grou
             dll=regular(work,work/"Binaries/Win64/UnrealEditor-UnwrittenLands.dll",present=bool(reuse_attempt)) if reuse_attempt else None
             if reuse_attempt:
                 if reuse_attempt==attempt:raise RuntimeError("Reused build must have a distinct proof attempt")
-                predecessor=regular(ROOT,ROOT/"Evidence"/f"studio-native-{commit[:8]}-{reuse_attempt}-result.json")
+                predecessor=regular(ROOT,ROOT/"Evidence"/f"studio-native-{commit[:8]}-{reuse_attempt}{'-replay' if reviewed_replay else ''}-result.json")
+                if reviewed_replay:
+                    if sha(predecessor)!="20bcd0dcedf8f9d391a66f3b97246bdac1565d005a3c1da8d5acb03977ccc4af":
+                        raise RuntimeError("Exact offline evidence replay receipt changed")
+                    failed=regular(ROOT,ROOT/"Evidence"/f"studio-native-{commit[:8]}-{reuse_attempt}-result.json")
+                    if sha(failed)!="d7fb3663a35c03f7f55f9b84a6589988efd96376deeeb13bd3c9bbffcca5712a":
+                        raise RuntimeError("Original wrapper failure receipt changed")
                 prior=json.loads(predecessor.read_text())
                 if prior.get("source")!=commit or prior.get("status") not in ("LOCAL_EDITOR_ROUTE_PASS_PENDING_VISUAL_REVIEW","LOCAL_EDITOR_COVERAGE_PASS_PENDING_VISUAL_REVIEW") or prior.get("editor_exit")!=0 or prior.get("game_exit")!=0 or prior.get("copy_receipt_sha256")!=sha(receipt) or prior.get("editor_dll_sha256")!=sha(dll):
                     raise RuntimeError("Exact retired editor proof/unchanged DLL required to reuse native build")
@@ -356,8 +370,9 @@ def main():
     parser.add_argument("--reuse-native-attempt",help="Exact retired passing same-source DLL/stamp, separate new route evidence")
     parser.add_argument("--ground-trial-receipt",type=Path,help="Exact additive ground author/fresh verification receipt; opt-in trial only")
     parser.add_argument("--curtain-review",action="store_true",help="Actual player entrance curtain, separate from raw cold diagnostic")
+    parser.add_argument("--reviewed-replay",action="store_true",help="Exact c5bb retired technical route reaudited from immutable logs; coverage only")
     a=parser.parse_args()
     if not re.fullmatch("[a-f0-9]{40}",a.sha) or not re.fullmatch("[a-z0-9-]{1,24}",a.attempt):raise ValueError("Exact source and bounded attempt required")
     if a.reuse_native_attempt and not re.fullmatch("[a-z0-9-]{1,24}",a.reuse_native_attempt):raise ValueError("Bounded prior proof attempt required")
-    print(json.dumps(qualify(a.sha,a.attempt,a.copy_root,a.coverage,a.reuse_native_attempt,a.ground_trial_receipt,a.curtain_review),indent=2))
+    print(json.dumps(qualify(a.sha,a.attempt,a.copy_root,a.coverage,a.reuse_native_attempt,a.ground_trial_receipt,a.curtain_review,a.reviewed_replay),indent=2))
 if __name__=="__main__":main()
