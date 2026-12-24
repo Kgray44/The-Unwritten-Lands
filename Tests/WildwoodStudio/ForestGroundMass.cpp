@@ -35,15 +35,15 @@ int main()
     std::array<unsigned,unsigned(Role::Count)> counts{};
     for(int j=-3;j<=2;++j)for(int i=-3;i<=2;++i)
     {
-        const auto a=A::PlanTile(seed,i,j,SiteAt,clear,&metrics,false),b=A::PlanTile(seed,i,j,SiteAt,clear,&metrics,true);
+        const auto a=A::PlanTile(seed,i,j,SiteAt,clear,&metrics,false),b=A::PlanTile(seed,i,j,SiteAt,clear,&metrics,true,false);
         baseline.insert(baseline.end(),a.Items.begin(),a.Items.end());dense.insert(dense.end(),b.Items.begin(),b.Items.end());
         nearPeak=std::max(nearPeak,unsigned(b.Items.size()));basePeak=std::max(basePeak,unsigned(a.Items.size()));truncated+=b.Truncated;
         for(const auto& old:a.Items){const auto it=std::find_if(b.Items.begin(),b.Items.end(),[&](const auto& p){return p.Id==old.Id;});assert(it!=b.Items.end()&&*it==old);}
         for(const auto& p:b.Items){assert(ids.insert(p.Id).second&&A::Owns(p,i,j)&&clear(p));assert(std::abs(p.Z+p.EmbedM-SiteAt(p.X,p.Y).HeightM)<1.e-9);
             if(p.Group==A::Assembly::GroundMass){++mass;++counts[unsigned(p.Kind)];assert(!SiteAt(p.X,p.Y).Wet&&SiteAt(p.X,p.Y).DrainageDistanceM>=1.4);
-                assert(p.Scale>=.76&&p.Scale<=1.65&&p.TargetLengthM==0.&&p.Interaction!=A::Contact::Obstacle&&p.Interaction!=A::Contact::Trunk);}}
+                assert(p.Scale>=.76&&p.Scale<=1.65&&p.TargetLengthM==0.&&p.Kind!=Role::Moss&&p.Interaction!=A::Contact::Obstacle&&p.Interaction!=A::Contact::Trunk);}}
         assert(b.Items.size()<=A::TileBudget);
-        assert(A::PlanTile(seed,i,j,SiteAt,clear,&metrics,true).Items==b.Items);
+        assert(A::PlanTile(seed,i,j,SiteAt,clear,&metrics,true,false).Items==b.Items);
     }
     assert(truncated==0&&mass>1000&&counts[unsigned(Role::Fern)]>300&&counts[unsigned(Role::Grass)]>300);
     double fracA=0.,fracB=0.,minB=1.,maxB=0.;unsigned regions=0;
@@ -63,7 +63,7 @@ int main()
     unsigned oldTotal=0,newTotal=0,actualMass=0,actualRegions=0;double oldCover=0.,newCover=0.;
     for(const auto tile: {std::pair{-3,-6},std::pair{-2,-6},std::pair{-4,-5},std::pair{-3,-5},std::pair{2,2},std::pair{5,1},std::pair{-7,4},std::pair{8,-4}})
     {
-        const auto a=A::PlanTile(seed,tile.first,tile.second,actual,A::NoExtraClearance{},&metrics,false),b=A::PlanTile(seed,tile.first,tile.second,actual,A::NoExtraClearance{},&metrics,true);
+        const auto a=A::PlanTile(seed,tile.first,tile.second,actual,A::NoExtraClearance{},&metrics,false),b=A::PlanTile(seed,tile.first,tile.second,actual,A::NoExtraClearance{},&metrics,true,false);
         oldTotal+=unsigned(a.Items.size());newTotal+=unsigned(b.Items.size());assert(b.Truncated==0);
         for(const auto&p:b.Items)if(p.Group==A::Assembly::GroundMass){++actualMass;assert(!actual(p.X,p.Y).Wet&&actual(p.X,p.Y).WaterDepthM<=.001);}
         const auto ca=A::MeasureGroundCoverage(tile.first*16.,tile.second*16.,16.,a.Items,metrics,actual,1.),cb=A::MeasureGroundCoverage(tile.first*16.,tile.second*16.,16.,b.Items,metrics,actual,1.);
