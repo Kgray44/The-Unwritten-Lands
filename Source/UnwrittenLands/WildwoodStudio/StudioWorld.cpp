@@ -150,13 +150,13 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
     const double TileStarted=FPlatformTime::Seconds();
     // Far canopy never pays for the dense visual-only low layer; its
     // mature deterministic plan is independent of this optional detail.
-    auto Plan=WildwoodStudio::ForestArt::PlanTile(StudioSeed,Key.X,Key.Y,Sample,Clear,&Run.Crowns,!Canopy);
+    auto Plan=WildwoodStudio::ForestArt::PlanTile(StudioSeed,Key.X,Key.Y,Sample,Clear,&Run.Crowns,!Canopy,true,Canopy);
     // Mandatory parent/child overflow is not a successful partial tile.
     // Optional mass reduction is planned and separately counted.
     if(Plan.Truncated){Failed.Add(Key);UE_LOG(LogTemp,Error,TEXT("STUDIO_ECOLOGY mandatory tile budget overflow tile=%d,%d count=%u"),Key.X,Key.Y,Plan.Truncated);return false;}
     // Two disjoint residency layers share one deterministic complete plan.
     // Never reselect a variant or duplicate physical stems in the foreground.
-    std::erase_if(Plan.Items,[Canopy](const auto& P){return WildwoodStudio::ForestArt::Mature(P.Kind)!=Canopy;});
+    std::erase_if(Plan.Items,[Canopy](const auto& P){return WildwoodStudio::ForestArt::FarLayer(P)!=Canopy;});
     // Optional bounded private observation: source-bound projected geometric
     // coverage of owned items, not an opaque-pixel or shadow claim. Native
     // renderer/plant motion still requires matched visual review.
@@ -196,6 +196,12 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
                 Counts[unsigned(Role::ShrubMiddle)],Counts[unsigned(Role::ShrubFringe)],Counts[unsigned(Role::Nettle)],Counts[unsigned(Role::LivingMoss)],Counts[unsigned(Role::ScanDeadfall)],Counts[unsigned(Role::ScanRoot)],Plan.CC0Requested,Plan.CC0BudgetRejected);
         }
         UE_LOG(LogTemp,Display,TEXT("STUDIO_ECOLOGY_TILE tile=%d,%d parents=%u companions=%u young=%u deadfall=%u ledges=%u bank=%u mass_requested=%u mass_budget_rejected=%u mandatory_overflow=%u"),Key.X,Key.Y,Parents,Children,Trunks,Logs,Rocks,Bank,Plan.GroundMassRequested,Plan.GroundMassBudgetRejected,Plan.Truncated);
+    }
+    if(Canopy){
+        using namespace WildwoodStudio::ForestArt;
+        unsigned MatureCount=0,YoungCount=0,ShrubCount=0;
+        for(const auto& P:Plan.Items){MatureCount+=unsigned(Mature(P.Kind));YoungCount+=unsigned(P.Group==Assembly::Midstory&&Young(P.Kind));ShrubCount+=unsigned(P.Group==Assembly::Midstory&&P.Kind==Role::ShrubMiddle);}
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_SPATIAL_MIDSTORY tile=%d,%d mature=%u sapling=%u shrub=%u"),Key.X,Key.Y,MatureCount,YoungCount,ShrubCount);
     }
     Tiles.Add(Key,MoveTemp(Tile));
     UE_LOG(LogTemp,Display,TEXT("STUDIO_ART tile=%d,%d canopy=%d placements=%d assemblies=%u max_seat_delta_cm=%.6f"),Key.X,Key.Y,int32(Canopy),int32(Plan.Items.size()),Plan.AcceptedAssemblies,MaxSeat);
@@ -392,7 +398,7 @@ void AIsland::AdvanceStudio(float Delta)
     const double Now=GetWorld()->GetTimeSeconds();
     if(auto* Character=Cast<ACharacter>(Walker);Character&&Surface){
         const auto Sample=[&](double X,double Y){return ArtSite(Run,X,Y);};
-        Run.GroundLife.Tick(*this,*Surface,Run.NearTiles,*Character,Sample,Delta,Now,GroundWetness(Now),RainAt(Walker->GetActorLocation(),Now),Run.CC0Trial.Active?&Run.CC0Trial.ContactGroups:nullptr);
+        Run.GroundLife.Tick(*this,*Surface,Run.NearTiles,*Character,Sample,Delta,Now,GroundWetness(Now),RainAt(Walker->GetActorLocation(),Now),Run.CC0Trial.Active?&Run.CC0Trial.ContactGroups:nullptr,&Run.CanopyTiles);
     }
     if(Now<Run.NextTile)return;
     Run.NextTile=Now+.025;
@@ -419,6 +425,7 @@ void AIsland::AdvanceStudio(float Delta)
             const auto D=It.Key()-Focus;if(FMath::Max(FMath::Abs(D.X),FMath::Abs(D.Y))<=Radius)continue;
             UE_LOG(LogTemp,Display,TEXT("STUDIO_ART_RETIRE tile=%d,%d canopy=%d pose=%08x ids=%016llx"),It.Key().X,It.Key().Y,int32(&Tiles==&Run.CanopyTiles),It.Value()->PoseDigest,It.Value()->IdDigest);
             if(&Tiles==&Run.NearTiles)Run.GroundLife.RetireTile(It.Key(),*It.Value());
+            else Run.GroundLife.ReleaseArt(*It.Value());
             WildwoodStudio::ForestArt::RetireTile(*this,*It.Value());It.RemoveCurrent();return true;
         }
         return false;

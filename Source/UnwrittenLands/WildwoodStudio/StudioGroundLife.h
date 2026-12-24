@@ -23,9 +23,20 @@ std::vector<Litter> Plan(std::uint64_t seed,int tx,int ty,const Sampler& sample,
         const auto s=sample(px,py);
         if(!s.Valid||s.Wet||s.Channel||s.WaterDepthM>.001||s.NormalZ<.90||s.Slope>.44)continue;
         const double shelter=Sat(s.CanopyPotential), moisture=Sat(s.Moisture);
-        if(random(2)>.18+.39*shelter+.18*moisture)continue;
+        // Drifted leaf/needle beds, with isolated twigs and bark rather
+        // than a uniformly salted floor. Same actual existing five meshes.
+        // The coherent signed-cell field does not depend on tile residency.
+        const auto cx=std::int64_t(std::floor(px/5.)),cy=std::int64_t(std::floor(py/5.));
+        const double u=px/5.-double(cx),v=py/5.-double(cy),blendX=u*u*(3.-2.*u),blendY=v*v*(3.-2.*v);
+        const auto patch=[&](std::int64_t x,std::int64_t y){return Hash(seed^UINT64_C(0x214ea011abc11983),x,y,219u);};
+        const double drift=std::lerp(std::lerp(patch(cx,cy),patch(cx+1,cy),blendX),std::lerp(patch(cx,cy+1),patch(cx+1,cy+1),blendX),blendY);
+        const double bed=Sat((drift-.25)/.50);
+        if(random(2)>Sat((.10+.44*shelter+.17*moisture)*(.32+.98*bed)))continue;
         const double kind=random(3);
-        const unsigned code=kind<.20?407u:kind<.27?408u:kind<.56?405u:kind<.82?404u:409u;
+        const double twig=.12+.13*(1.-bed),stick=twig+.06;
+        const double needle=stick+.27+.14*(1.-moisture);
+        const double leaf=needle+.25+.08*moisture;
+        const unsigned code=kind<twig?407u:kind<stick?408u:kind<needle?405u:kind<leaf?404u:409u;
         const auto* form=Verdant::Arbor::Litter::Find(code);
         if(!form||s.Slope>form->MaxGrade)continue;
         const double scale=std::lerp(form->MinScale,form->MaxScale,random(4));

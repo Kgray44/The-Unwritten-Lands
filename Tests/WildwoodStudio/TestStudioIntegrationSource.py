@@ -28,7 +28,7 @@ class StudioIntegration(unittest.TestCase):
                   'Surface->SetCollisionProfileName(TEXT("BlockAll"))',
                   'Contact->MeanDepth=(P.W-P.H)*100.',
                   'Sea->CreateMeshSection_LinearColor','Query(*StudioRun',
-                  'SetStudioWind','std::erase_if(Plan.Items','Mature(P.Kind)!=Canopy',
+                  'SetStudioWind','std::erase_if(Plan.Items','FarLayer(P)!=Canopy',
                   'RetireTile(*this','WildwoodStudio::GroundMaterial()'):
             self.assertIn(x,build)
         self.assertNotIn('PlantWildwood()',build)

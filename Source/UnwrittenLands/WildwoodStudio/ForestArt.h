@@ -17,7 +17,7 @@ using Verdant::Lantern::Rules::Unit;
 inline constexpr double TileM=16., PatchStepM=4.5, CanopyStepM=6.2, Pi=3.141592653589793;
 inline constexpr unsigned TileBudget=320, CanopyBudget=12;
 enum class Role:unsigned char { Spruce,Aspen,SpruceYoung,AspenYoung,Fern,Grass,Flower,Moss,Stone,Root,Deadwood,Stump,Cliff,AlderYoung,ShrubMiddle,ShrubFringe,Nettle,LivingMoss,ScanDeadfall,ScanRoot,Count };
-enum class Assembly:unsigned char { Canopy,FernBed,Deadfall,Regrowth,RockRidge,EdgeMeadow,GroundMass,TrunkGrove,GapSuccession,LargeDeadfall,RiverShelf,RockCompanion,CC0Visual };
+enum class Assembly:unsigned char { Canopy,FernBed,Deadfall,Regrowth,RockRidge,EdgeMeadow,GroundMass,TrunkGrove,GapSuccession,LargeDeadfall,RiverShelf,RockCompanion,CC0Visual,Midstory };
 enum class Contact:unsigned char { None,Rooted,Trunk,Obstacle };
 struct Site
 {
@@ -51,6 +51,7 @@ struct CrownMetrics
 {
     std::array<double,3> SpruceWidthM{},AspenWidthM{};
     bool CC0Production=false; // only after the exact private source palette is admitted
+    bool SpatialLayers=false; // independent Studio native art owner only
     std::array<std::array<ScanDimensions,17>,unsigned(Role::Count)> Scans{};
     const ScanDimensions* Scan(Role kind,unsigned variant)const
     {
@@ -102,13 +103,14 @@ inline bool Safe(const Site& s,double slope,double channelGap)
         s.Moisture>=0.&&s.Moisture<=1.&&s.Exposure>=0.&&s.Exposure<=1.&&s.CanopyPotential>=0.&&s.CanopyPotential<=1.&&s.FernPotential>=0.&&s.FernPotential<=1.&&s.RockPotential>=0.&&s.RockPotential<=1.;
 }
 constexpr bool Mature(Role k){return k==Role::Spruce||k==Role::Aspen;}
+inline bool FarLayer(const Placement& p){return Mature(p.Kind)||p.Group==Assembly::Midstory;}
 constexpr bool StaticYoung(Role k){return k==Role::AlderYoung;}
 constexpr bool Young(Role k){return k==Role::SpruceYoung||k==Role::AspenYoung||StaticYoung(k);}
 constexpr bool CC0(Role k){return k>=Role::ShrubMiddle&&k<Role::Count;}
 constexpr bool CC0Living(Role k){return k>=Role::ShrubMiddle&&k<=Role::LivingMoss;}
 constexpr bool DeadfallRole(Role k){return k==Role::Deadwood||k==Role::ScanDeadfall||k==Role::ScanRoot;}
 constexpr bool Rooted(Role k){return k==Role::Fern||k==Role::Grass||k==Role::Flower||CC0Living(k);}
-constexpr bool Ecological(Assembly a){return a==Assembly::TrunkGrove||a==Assembly::GapSuccession||a==Assembly::LargeDeadfall||a==Assembly::RiverShelf||a==Assembly::RockCompanion;}
+constexpr bool Ecological(Assembly a){return a==Assembly::Midstory||a==Assembly::TrunkGrove||a==Assembly::GapSuccession||a==Assembly::LargeDeadfall||a==Assembly::RiverShelf||a==Assembly::RockCompanion;}
 constexpr unsigned Variants(Role k){switch(k){case Role::Spruce:case Role::Aspen:return 3;case Role::SpruceYoung:case Role::AspenYoung:return 1;case Role::AlderYoung:return 3;case Role::ShrubMiddle:case Role::ShrubFringe:return 4;case Role::Nettle:return 6;case Role::LivingMoss:return 12;case Role::ScanDeadfall:case Role::ScanRoot:return 1;case Role::Fern:return 4;case Role::Grass:return 17;case Role::Flower:return 5;case Role::Moss:return 6;case Role::Root:return 2;case Role::Stone:case Role::Deadwood:case Role::Stump:case Role::Cliff:return 1;default:return 0;}}
 constexpr unsigned Variant(Role k,std::uint64_t seed,bool interior)
 {
@@ -203,19 +205,26 @@ inline bool PhysicalConflict(const Placement& a,const Placement& b)
 inline bool Owns(const Placement& a,int tx,int ty)
 {return int(std::floor(a.X/TileM))==tx&&int(std::floor(a.Y/TileM))==ty;}
 inline constexpr double GroundMassStepM=1.05;
-inline double MassHabitat(const Site& s,double patch,double local)
+inline double MassHabitat(const Site& s,double patch,double local,bool layered=false)
 {
     // Regionally continuous colonies, broken by natural exposure/rock or dry
     // areas. A low broad field controls bed size; fine detail controls edges.
     const double shade=s.CanopyPotential*(1.-.45*s.Exposure);
     const double fertility=std::clamp(.24+.50*s.Moisture+.22*s.FernPotential+.20*shade-.20*s.RockPotential,0.,1.);
     const double edge=std::clamp((patch-.19+.24*(fertility-.5))/.45,0.,1.);
+    if(layered){
+        const double forest=Smooth(std::clamp((s.CanopyPotential-.18)/.54,0.,1.));
+        const double sheltered=forest*(1.-.68*s.RockPotential);
+        // Retain genuine open soil, but connect moist forest colonies across tile edges.
+        return std::clamp((.20+.70*Smooth(edge)+.16*sheltered)*(.55+.45*fertility)*(.86+.14*local),0.,.97);
+    }
     return std::clamp((.10+.88*Smooth(edge))*(.48+.52*fertility)*(.78+.22*local),0.,.95);
 }
 inline Placement MassPlant(std::uint64_t key,std::uint64_t parent,double x,double y,const Site& h,double local,const CrownMetrics* metrics)
 {
     const double shade=h.CanopyPotential*(1.-.45*h.Exposure);
-    const double fern=std::clamp(.18+.49*h.FernPotential+.33*h.Moisture+.20*shade-.22*h.Exposure,.08,.84);
+    const bool layered=metrics&&metrics->SpatialLayers;
+    const double fern=layered?std::clamp(.08+.31*h.FernPotential+.13*h.Moisture+.14*shade-.20*h.Exposure+.28*(local-.5),.10,.62):std::clamp(.18+.49*h.FernPotential+.33*h.Moisture+.20*shade-.22*h.Exposure,.08,.84);
     const double choose=Unit(key^0x5a21ull);
     // The existing Moss palette is actually large moss-covered geology,
     // never a living moss plant. Reserve those scans for authored parent
@@ -226,7 +235,7 @@ inline Placement MassPlant(std::uint64_t key,std::uint64_t parent,double x,doubl
     // Authored scans remain uniformly scaled; tiny variants stay tiny and
     // larger native fronds can overlap optically while heel spacing remains safe.
     const double size=Unit(key^0x7b1ull);
-    const double target=role==Role::Fern?(interior?1.0+.42*size:.54+.29*size):role==Role::Grass?(interior?.60+.35*size:.32+.23*size):.26+.16*size;
+    const double target=role==Role::Fern?(layered?(interior?1.16+.39*size:.58+.33*size):(interior?1.0+.42*size:.54+.29*size)):role==Role::Grass?(interior?.60+.35*size:.32+.23*size):.26+.16*size;
     // Within the appropriate authored large/small family, favour variants
     // closest to the physical target at native size. Unlike a silhouette
     // substitution, all eligible parents remain in the weighted choice.
@@ -328,7 +337,7 @@ inline std::vector<Placement> AdmitGroundMass(std::uint64_t seed,int tx,int ty,s
     }
     return accepted;
 }
-template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint64_t seed,int tx,int ty,const Sampler& sample,const Clear& clear={},const CrownMetrics* metrics=nullptr,bool denseGround=true,bool ecology=true)
+template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint64_t seed,int tx,int ty,const Sampler& sample,const Clear& clear={},const CrownMetrics* metrics=nullptr,bool denseGround=true,bool ecology=true,bool farOnly=false)
 {
     TilePlan plan;plan.X=tx;plan.Y=ty;
     std::vector<Placement> crowns,candidates;
@@ -337,16 +346,28 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
     // Companion admission queries actual neighboring crowns and anchors.
     // Widen only the near ecology halo so signed tile edges see same root
     // competitors and canopy context; the inexpensive old far plan is intact.
-    const double canopyHalo=denseGround&&ecology?19.:6.;
+    const bool layered=metrics&&metrics->SpatialLayers;
+    const double canopyStep=layered?5.30:CanopyStepM;
+    const double canopyHalo=layered?26.:((denseGround&&ecology)?19.:6.);
     const double patchHalo=denseGround&&ecology?10.:5.5;
     // Large-scale coherent species drift, not the original tree positions.
     // Mature source heights stay native with only occasional taller specimens.
-    for(int j=int(std::floor((minY-canopyHalo-1.)/CanopyStepM))-1;j<=int(std::floor((maxY+canopyHalo+1.)/CanopyStepM))+1;++j)
-      for(int i=int(std::floor((minX-canopyHalo-1.)/CanopyStepM))-1;i<=int(std::floor((maxX+canopyHalo+1.)/CanopyStepM))+1;++i)
+    for(int j=int(std::floor((minY-canopyHalo-1.)/canopyStep))-1;j<=int(std::floor((maxY+canopyHalo+1.)/canopyStep))+1;++j)
+      for(int i=int(std::floor((minX-canopyHalo-1.)/canopyStep))-1;i<=int(std::floor((maxX+canopyHalo+1.)/canopyStep))+1;++i)
       {
-        const auto k=Key(i,j,seed,0xF023ull);const double x=(i+.5)*CanopyStepM+1.8*(Unit(k^0x1ull)-.5),y=(j+.5)*CanopyStepM+1.8*(Unit(k^0x2ull)-.5);
+        const auto k=Key(i,j,seed,0xF023ull);
+        const double gx=(i+.5)*canopyStep+(layered&&j%2!=0?.5*canopyStep:0.),gy=(j+.5)*canopyStep;
+        const double x=gx+1.8*(Unit(k^0x1ull)-.5)+(layered?2.6*(Region(gx,gy,19.,seed,0x7a3aull)-.5):0.);
+        const double y=gy+1.8*(Unit(k^0x2ull)-.5)+(layered?2.6*(Region(gx,gy,19.,seed,0x7a3bull)-.5):0.);
         if(x<minX-canopyHalo||x>maxX+canopyHalo||y<minY-canopyHalo||y>maxY+canopyHalo)continue;
-        const Site s=sample(x,y);if(!Safe(s,.60,1.9)||Unit(k^0x3ull)>CanopyAdmission(s))continue;
+        const Site s=sample(x,y);
+        double admission=CanopyAdmission(s);
+        if(layered){
+            const double grove=Region(x,y,27.,seed,0x733a1ull);
+            const double clearing=Ecology::Curve((s.CanopyPotential-.12)/.47);
+            admission=std::clamp(admission*(.84+.36*grove)+.13*clearing*(1.-s.Exposure)*(1.-s.RockPotential),0.,.98);
+        }
+        if(!Safe(s,.60,1.9)||(layered&&(s.Wet||s.WaterDepthM>.001))||Unit(k^0x3ull)>admission)continue;
         const double river=1.-std::clamp((s.DrainageDistanceM-2.)/10.,0.,1.);
         const double broad=std::clamp(.16+.44*s.Moisture+.30*Region(x,y,32.,seed,0xe28bull)-.20*s.Exposure+.18*river,.18,.84);
         const Role role=Unit(k^0x4ull)<broad?Role::Aspen:Role::Spruce;
@@ -354,7 +375,54 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
         Placement p{Mix(k),k,Assembly::Canopy,role,CrownVariant(role,k,s,factor,metrics),x,y,0.,0.,0.,1.,2.*Pi*Unit(k^0x8ull),factor,0.,.60,.035,Contact::Trunk};
         apply(p,s);if(clear(p))crowns.push_back(p);
       }
-    for(const auto& c:crowns)if(Owns(c,tx,ty)&&plan.Items.size()<CanopyBudget)plan.Items.push_back(c);
+    // Staggered, smoothly warped anchors break obvious straight rows. A
+    // deterministic immutable-key reservation restores exact heel clearance;
+    // use the unthinned complete halo for the suppression so seams agree.
+    if(layered){
+        const auto all=crowns;
+        std::erase_if(crowns,[&](const Placement&p){for(const auto& other:all)if(other.Id<p.Id&&PhysicalConflict(p,other))return true;return false;});
+    }
+    for(const auto& c:crowns)if(Owns(c,tx,ty)&&plan.Items.size()<(layered?20u:CanopyBudget))plan.Items.push_back(c);
+    // Stable midstory scaffold belongs to BOTH the distant silhouette and
+    // near physical scene, exactly once. No per-camera duplicate generation.
+    // Coherent colony gradients retain genuine glades, with edge regrowth.
+    std::vector<Placement> midstory;
+    if(layered)
+    {
+        constexpr double Step=4.20;
+        for(int j=int(std::floor((minY-9.)/Step));j<=int(std::floor((maxY+9.)/Step));++j)
+          for(int i=int(std::floor((minX-9.)/Step));i<=int(std::floor((maxX+9.)/Step));++i)
+          {
+            const auto k=Key(i,j,seed,0x993e1ull);
+            const double x=(i+.5)*Step+1.05*(Unit(k^1ull)-.5),y=(j+.5)*Step+1.05*(Unit(k^2ull)-.5);
+            if(x<minX-8.||x>maxX+8.||y<minY-8.||y>maxY+8.)continue;
+            const Site h=sample(x,y);
+            if(!Safe(h,.57,1.8)||h.Wet||h.WaterDepthM>.001)continue;
+            Ecology::CanopyContext c;
+            for(const auto& t:crowns){const double d=std::hypot(x-t.X,y-t.Y);if(d>10.)continue;
+                const double w=metrics->Valid()?(t.Kind==Role::Aspen?metrics->AspenWidthM[t.Variant]:metrics->SpruceWidthM[t.Variant])*t.Scale:5.*t.Scale;
+                c.Add(d,w,t.Kind==Role::Aspen);}
+            const double colony=Region(x,y,15.,seed,0x993e2ull),edge=Ecology::Curve((h.CanopyPotential-.10)/.42);
+            const double light=.42+.58*c.Light();
+            const double weight=edge*(.28+.72*Ecology::Curve((colony-.15)/.62))*(.38+.62*h.Moisture)*light*(1.-.62*h.RockPotential);
+            if(Unit(k^3ull)>.95*weight)continue;
+            const double broad=std::clamp(.28+.48*c.BroadleafShare()+.15*h.Moisture-.12*h.Exposure,.18,.88);
+            Role role=Unit(k^4ull)<broad?Role::AspenYoung:Role::SpruceYoung;unsigned v=0;
+            const bool shrub=metrics->CC0Production&&Unit(k^5ull)<.64;
+            if(shrub){const unsigned q=unsigned(k%Variants(Role::ShrubMiddle));if(metrics->Scan(Role::ShrubMiddle,q)){role=Role::ShrubMiddle;v=q;}}
+            else if(role==Role::AspenYoung&&AlderHabitat(h,colony,metrics,unsigned(k%2u))&&Unit(k^6ull)<.60){role=Role::AlderYoung;v=unsigned(k%2u);}
+            const auto* d=metrics->Scan(role,v);if(!d)continue;
+            const bool bush=role==Role::ShrubMiddle;
+            const double scale=bush?.93+.14*Unit(k^7ull):StaticYoung(role)?AlderNativeScale(k):std::clamp((1.9+1.8*Unit(k^8ull))/d->HeightM,.82,1.20);
+            Placement p{Mix(k),k,Assembly::Midstory,role,v,x,y,0.,0.,0.,1.,2.*Pi*Unit(k^9ull),scale,0.,bush?.33*std::max(d->WidthM,d->DepthM)*scale:.30,bush?.015:.025,bush?Contact::Rooted:Contact::Trunk};
+            p.HabitatPriority=weight;apply(p,h);if(!clear(p))continue;
+            bool blocked=false;for(const auto& t:crowns)if(PhysicalConflict(p,t)){blocked=true;break;}
+            // Stable lattice separation exceeds true heel dimensions.
+            if(!blocked)midstory.push_back(p);
+          }
+        for(const auto& m:midstory)if(Owns(m,tx,ty))plan.Items.push_back(m);
+    }
+    if(layered&&farOnly){std::sort(plan.Items.begin(),plan.Items.end(),[](const Placement&a,const Placement&b){return a.Id<b.Id;});return plan;}
     // A root collar is an authored child of its actual tree, not a second
     // unrelated scatter point nor a collision envelope around the crown.
     for(const auto& c:crowns)
@@ -406,11 +474,13 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
     // A second composition level built from actual local crown spacing and
     // admitted physical parent assets, not a pile of unrelated colored points.
     const auto rank=[](const Placement& p){return std::pair<unsigned,std::uint64_t>{p.Group==Assembly::CC0Visual?6u:p.Group==Assembly::GroundMass?5u:Ecological(p.Group)?((p.ParentId||p.Group==Assembly::RiverShelf)?4u:3u):p.Interaction==Contact::Obstacle?0u:Young(p.Kind)?1u:2u,p.Id};};
+    const auto overlapMid=[&](const Placement& p){for(const auto& m:midstory)if(PhysicalConflict(p,m))return true;return false;};
     const auto overlaps=[&](const Placement& p,const Placement& higher){
         if(p.ParentId==higher.Id&&p.Interaction==Contact::None)return false;
         if(p.AssemblyId==higher.AssemblyId&&p.Interaction==Contact::None&&higher.Interaction==Contact::Obstacle)return false;
         return PhysicalConflict(p,higher);
     };
+    if(layered)std::erase_if(candidates,overlapMid);
     if(denseGround&&ecology)
     {
         const auto context=[&](double x,double y){
@@ -421,7 +491,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             return c;
         };
         const auto eligible=[&](const Placement& p,const Site& h,double slope,double gap){
-            if(!Safe(h,slope,gap)||h.Wet||h.WaterDepthM>.001||!clear(p))return false;
+            if(!Safe(h,slope,gap)||h.Wet||h.WaterDepthM>.001||!clear(p)||overlapMid(p))return false;
             for(const auto& t:crowns){if(p.ParentId==t.Id&&p.Interaction==Contact::None)continue;
                 if(PhysicalConflict(p,t))return false;}
             return true;
@@ -583,20 +653,21 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
     // A distinct, lower-priority ecologically coherent near-ground layer
     // fills the empty spaces around the original authored macro-assemblies.
     // No new collision obstacle; mature and original assembly IDs unchanged.
-    if(denseGround)for(int j=int(std::floor((minY-2.)/GroundMassStepM));j<=int(std::floor((maxY+2.)/GroundMassStepM));++j)
-      for(int i=int(std::floor((minX-2.)/GroundMassStepM));i<=int(std::floor((maxX+2.)/GroundMassStepM));++i)
+    const double massStep=layered?.86:GroundMassStepM;
+    if(denseGround)for(int j=int(std::floor((minY-2.)/massStep));j<=int(std::floor((maxY+2.)/massStep));++j)
+      for(int i=int(std::floor((minX-2.)/massStep));i<=int(std::floor((maxX+2.)/massStep));++i)
       {
         const auto k=Key(i,j,seed,0x613abull);
-        const double x=(i+.5)*GroundMassStepM+.54*(Unit(k^0x179ull)-.5),y=(j+.5)*GroundMassStepM+.54*(Unit(k^0x42ull)-.5);
+        const double x=(i+.5)*massStep+(layered?.42:.54)*(Unit(k^0x179ull)-.5),y=(j+.5)*massStep+(layered?.42:.54)*(Unit(k^0x42ull)-.5);
         if(x<minX-1.8||x>maxX+1.8||y<minY-1.8||y>maxY+1.8)continue;
         const double warpX=2.1*(Region(x,y,15.,seed,0xb23aull)-.5),warpY=2.1*(Region(x,y,15.,seed,0x21a3ull)-.5);
         const double region=Region(x+warpX,y+warpY,8.5,seed,0x9231ull),local=Region(x,y,2.8,seed,0x18f7ull);
         const double roll=Unit(k^0x22b1ull);if(roll>.90)continue;
         const Site h=sample(x,y);
-        if(!Safe(h,.57,1.4)||h.Wet||h.WaterDepthM>.001||roll>MassHabitat(h,region,local))continue;
+        if(!Safe(h,.57,1.4)||h.Wet||h.WaterDepthM>.001||roll>MassHabitat(h,region,local,layered))continue;
         const auto parent=Key(int(std::floor((x+warpX)/4.5)),int(std::floor((y+warpY)/4.5)),seed,0x16dfull);
         Placement p=MassPlant(k,parent,x,y,h,local,metrics);
-        p.HabitatPriority=MassHabitat(h,region,local)+.10*Unit(k^0x8c11ull);
+        p.HabitatPriority=MassHabitat(h,region,local,layered)+.10*Unit(k^0x8c11ull);
         if(!clear(p))continue;
         bool blocked=false;
         for(const auto& t:crowns)if(std::hypot(p.X-t.X,p.Y-t.Y)<Gap(p.Kind,t.Kind,p.Interaction,t.Interaction,p.HeelRadiusM,t.HeelRadiusM)){blocked=true;break;}
@@ -657,7 +728,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
     std::vector<Placement> optionalMass,optionalCC0;
     for(const auto& p:candidates)
     {
-        if(!Owns(p,tx,ty))continue;bool blocked=false;
+        if(!Owns(p,tx,ty))continue;bool blocked=overlapMid(p);
         for(const auto& higher:candidates)
         {
             if(rank(higher)>=rank(p))break;
