@@ -43,6 +43,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     const bool Hydraulic=FParse::Param(Args,TEXT("StudioHydraulicWitness"));
     const bool HydraulicClose=Hydraulic&&FParse::Param(Args,TEXT("StudioHydraulicCloseWitness"));
     static AIsland::FStudioHydraulicOutlet Outlet;
+    const TCHAR* SceneName=Region<int32(UE_ARRAY_COUNT(Names))?Names[Region]:ReviewIndex<6?TEXT("Shore"):TEXT("PondOutlet");
     const auto Fail=[&](const TCHAR* Why){
         UE_LOG(LogTemp,Error,TEXT("STUDIO_COVERAGE FAIL region=%d step=%d reason=%s"),Region,ReviewIndex,Why);
         FPlatformMisc::RequestExitWithStatus(false,1);return false;
@@ -60,13 +61,13 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     if(StageDeadline>0.&&Now>StageDeadline){
         const FVector Local=Site->GetActorTransform().InverseTransformPosition(Walker->GetActorLocation())*.01;
         int32 Near=0,Canopy=0;Site->StudioCoverageResident(FVector2D(Local.X,Local.Y),Near,Canopy,true);
-        UE_LOG(LogTemp,Warning,TEXT("STUDIO_COVERAGE_TIMEOUT scene=%s nominal_m=%.3f,%.3f actual_seat_m=%.3f,%.3f near=%d canopy=%d"),Names[Region],Anchor.LocalM.X,Anchor.LocalM.Y,Local.X,Local.Y,Near,Canopy);
+        UE_LOG(LogTemp,Warning,TEXT("STUDIO_COVERAGE_TIMEOUT scene=%s nominal_m=%.3f,%.3f actual_seat_m=%.3f,%.3f near=%d canopy=%d"),SceneName,Anchor.LocalM.X,Anchor.LocalM.Y,Local.X,Local.Y,Near,Canopy);
         return Fail(TEXT("bounded scene admission/frame deadline"));
     }
     const auto Next=[&](double Wait=.5,double Limit=150.){++ReviewIndex;ReviewAt=Now+Wait;StageDeadline=Now+Limit;};
     const auto GameKey=[&](FKey K,bool Down){PC->InputKey(FInputKeyEventArgs::CreateSimulated(PC->BoundKey(K),Down?IE_Pressed:IE_Released,Down?1.f:0.f));};
     const auto Tap=[&](FKey K){GameKey(K,true);GameKey(K,false);};
-    const auto IsCaptureReady=[&](const TCHAR* Suffix){return CaptureReady.Poll(FString(Names[Region])+Suffix);};
+    const auto IsCaptureReady=[&](const TCHAR* Suffix){return CaptureReady.Poll(FString(SceneName)+Suffix);};
     const auto Shot=[&](const TCHAR* Suffix){
         FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Screenshots")/(FString(TEXT("StudioCoverage"))+Names[Region]+Suffix+TEXT(".png")),true,false);
     };
@@ -148,20 +149,38 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     if(Region>=int32(UE_ARRAY_COUNT(Names))){
         // The six original scope gates complete first. This additional shore
         // is independent evidence, not a replacement for geographic review.
+        const auto LogHydraulicSeatRequest=[&](){
+            const FVector ActualLocal=Site->GetActorTransform().InverseTransformPosition(Walker->GetActorLocation())*.01;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_REQUEST scene=%s nominal_m=%.3f,%.3f actual_seat_m=%.3f,%.3f"),SceneName,Anchor.LocalM.X,Anchor.LocalM.Y,ActualLocal.X,ActualLocal.Y);
+        };
+        const auto HydraulicResidentSeat=[&](double Pitch){
+            const FVector ActualLocal=Site->GetActorTransform().InverseTransformPosition(Walker->GetActorLocation())*.01;
+            int32 Near=0,Canopy=0;
+            if(!Site->StudioCoverageResident(FVector2D(ActualLocal.X,ActualLocal.Y),Near,Canopy))return 0;
+            if(!ResidentReseated){
+                FVector Seat;if(!Site->StudioCoverageSeat(Anchor.LocalM,Walker,Seat)||!Walker->TeleportTo(Seat,FRotator(0,Anchor.LookYaw,0),false,false))return -1;
+                PC->SetControlRotation(FRotator(Pitch,Anchor.LookYaw,0));ResidentReseated=true;
+                return 0; // Actual final seat may cross a tile boundary: recheck full radius.
+            }
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_SEAT_RESIDENCY scene=%s nominal_m=%.3f,%.3f actual_seat_m=%.3f,%.3f near=%d canopy=%d required_near_radius=4 required_canopy_radius=8"),SceneName,Anchor.LocalM.X,Anchor.LocalM.Y,ActualLocal.X,ActualLocal.Y,Near,Canopy);
+            return 1;
+        };
         const auto ShoreShot=[](const TCHAR* Name){
             FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Screenshots")/Name,true,false);
         };
         switch(ReviewIndex){
         case 0:{
+            ResidentReseated=false;
             if(!Site->StudioHydraulicShoreProbe(Anchor))return Fail(TEXT("actual dry shore anchor absent"));
             FVector Seat;if(!Site->StudioCoverageSeat(Anchor.LocalM,Walker,Seat)||!Walker->TeleportTo(Seat,FRotator(0,Anchor.LookYaw,0),false,false))return Fail(TEXT("actual shore seat refused"));
-            PC->SetControlRotation(FRotator(0,Anchor.LookYaw,0));Next(1.);return true;}
+            PC->SetControlRotation(FRotator(0,Anchor.LookYaw,0));LogHydraulicSeatRequest();Next(1.);return true;}
         case 1:{
-            int32 Near=0,Canopy=0;if(!Site->StudioCoverageResident(Anchor.LocalM,Near,Canopy))return true;
-            FVector Seat;if(!Site->StudioCoverageSeat(Anchor.LocalM,Walker,Seat)||!Walker->TeleportTo(Seat,FRotator(0,Anchor.LookYaw,0),false,false))return Fail(TEXT("actual shore collision after stream"));
-            PC->SetControlRotation(FRotator(-4,Anchor.LookYaw,0));ResidentFrame=GFrameCounter;Next(2.);return true;}
+            const int32 Seated=HydraulicResidentSeat(-4.);
+            if(Seated<0)return Fail(TEXT("actual shore collision after stream"));
+            if(Seated==0)return true;
+            ResidentFrame=GFrameCounter;Next(2.);return true;}
         case 2:
-            if(!Grounded()||GFrameCounter<ResidentFrame+180)return true;
+            if(!Grounded()||GFrameCounter<ResidentFrame+180||!Site->StudioGroundTextureReadback(TEXT("HydraulicShore"),false)||!IsCaptureReady(TEXT("Wide")))return true;
             if(!Site->StudioHydraulicWaterWitness(Anchor,TEXT("Shore"))||!HydraulicView(TEXT("Shore")))return Fail(TEXT("actual shore section/contact witness"));
             ShoreShot(TEXT("StudioHydraulicShoreWide.png"));Next(.7);return true;
         case 3:{
@@ -176,6 +195,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             GameKey(EKeys::W,true);Next(1.3);return true;}
         case 4:{
             GameKey(EKeys::W,false);
+            if(!IsCaptureReady(TEXT("Walked")))return true;
             const double Actual=FVector::Dist2D(LocalWalkStart,Walker->GetActorLocation());
             if(Actual<100.||!Grounded())return Fail(TEXT("actual shore walk obstructed or wet"));
             UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_SHORE_PASS actual_walk_cm=%.3f dry=1 actual_input=1"),Actual);
@@ -185,16 +205,18 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_LOCAL PASS regions=6 diagnostic_relocations=1 local_walks=6 close_ground=6"));
             FPlatformMisc::RequestExit(false);return false;
         case 6:{
+            ResidentReseated=false;
             if(!Site->StudioHydraulicOutletProbe(Outlet))return Fail(TEXT("actual connected pond outlet dry anchor absent"));
             Anchor=Outlet.View;FVector Seat;
             if(!Site->StudioCoverageSeat(Anchor.LocalM,Walker,Seat)||!Walker->TeleportTo(Seat,FRotator(0,Anchor.LookYaw,0),false,false))return Fail(TEXT("actual outlet seat refused"));
-            PC->SetControlRotation(FRotator(-35,Anchor.LookYaw,0));Next(1.);return true;}
+            PC->SetControlRotation(FRotator(-35,Anchor.LookYaw,0));LogHydraulicSeatRequest();Next(1.);return true;}
         case 7:{
-            int32 Near=0,Canopy=0;if(!Site->StudioCoverageResident(Anchor.LocalM,Near,Canopy))return true;
-            FVector Seat;if(!Site->StudioCoverageSeat(Anchor.LocalM,Walker,Seat)||!Walker->TeleportTo(Seat,FRotator(0,Anchor.LookYaw,0),false,false))return Fail(TEXT("actual outlet post-residency seating"));
-            PC->SetControlRotation(FRotator(-35,Anchor.LookYaw,0));Tap(EKeys::C);ResidentFrame=GFrameCounter;Next(2.);return true;}
+            const int32 Seated=HydraulicResidentSeat(-35.);
+            if(Seated<0)return Fail(TEXT("actual outlet post-residency seating"));
+            if(Seated==0)return true;
+            Tap(EKeys::C);ResidentFrame=GFrameCounter;Next(2.);return true;}
         case 8:
-            if(!Grounded()||!ExplorerCrouch::Lowered(Walker)||GFrameCounter<ResidentFrame+180)return true;
+            if(!Grounded()||!ExplorerCrouch::Lowered(Walker)||GFrameCounter<ResidentFrame+180||!Site->StudioGroundTextureReadback(TEXT("HydraulicPondOutlet"),false)||!IsCaptureReady(TEXT("Low")))return true;
             if(!Site->StudioHydraulicOutletContact(Outlet)||!LogLow(TEXT("PondOutletBefore"),0.))return Fail(TEXT("actual connected pond outlet contact"));
             ShoreShot(TEXT("StudioHydraulicPondOutletLow.png"));Next(.7);return true;
         case 9:
@@ -203,7 +225,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             if(!ChooseLow(TEXT("PondOutlet"),GroundWalkStart,Anchor.LookYaw,true))return Fail(TEXT("actual outlet low dry corridor absent"));
             GameKey(SideKey,true);Next(1.);return true;
         case 10:{
-            GameKey(SideKey,false);const double Moved=FVector::Dist2D(GroundWalkStart,Walker->GetActorLocation());
+            GameKey(SideKey,false);if(!IsCaptureReady(TEXT("Shifted")))return true;const double Moved=FVector::Dist2D(GroundWalkStart,Walker->GetActorLocation());
             if(Moved<25.||!Grounded()||!ExplorerCrouch::Lowered(Walker)||!LogLow(TEXT("PondOutlet"),Moved))return Fail(TEXT("actual outlet low lateral motion"));
             ShoreShot(TEXT("StudioHydraulicPondOutletShifted.png"));Next(1.);return true;}
         case 11:

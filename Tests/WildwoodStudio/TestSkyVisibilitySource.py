@@ -40,6 +40,9 @@ class SkyVisibility(unittest.TestCase):
         self.assertIn("ResidentReseated=true",route)
         self.assertIn("required_near_radius=4 required_canopy_radius=8",route)
         self.assertNotIn("StudioCoverageResident(Anchor.LocalM",route)
+        hyd=route[route.index("const auto HydraulicResidentSeat="):route.index("const auto ReadLighting=")]
+        for token in ("StudioCoverageResident(FVector2D(ActualLocal.X,ActualLocal.Y)", "ResidentReseated=true", "HydraulicResidentSeat(-4.)", "HydraulicResidentSeat(-35.)", "STUDIO_HYDRAULIC_SEAT_RESIDENCY", 'IsCaptureReady(TEXT("Wide"))', 'IsCaptureReady(TEXT("Walked"))', 'IsCaptureReady(TEXT("Low"))', 'IsCaptureReady(TEXT("Shifted"))'):
+            self.assertIn(token,hyd)
         world=(root/"WildwoodStudio/StudioWorld.cpp").read_text()
         self.assertIn("STUDIO_COVERAGE_MISSING_TILE",world)
         self.assertIn("required_canopy_radius=8",route)
