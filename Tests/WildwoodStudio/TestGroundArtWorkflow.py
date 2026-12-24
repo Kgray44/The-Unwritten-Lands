@@ -21,7 +21,7 @@ class GroundArtWorkflowTest(unittest.TestCase):
             lines=[f"STUDIO_GROUND_ART_TRIAL admitted=13 fresh_receipt_sha256={digest}"]
             roles=[(20,i) for i in range(3)]+[(21,i) for i in range(5)]+[(22,i) for i in range(5)]
             for i,(r,v) in enumerate(roles):
-                lines.append(f"STUDIO_GROUND_ACCENT_SOURCE role={r} variant={v} mesh={records[i][0]} triangles={11+i} opaque=1 rooted={int(i>=3)}")
+                lines.append(f"STUDIO_GROUND_ACCENT_SOURCE role={r} variant={v} mesh={records[i][0]} material={records[i][1]} triangles={11+i} opaque=1 rooted={int(i>=3)}")
             lines.extend(["STUDIO_GROUND_ACCENT_TILE tile=-1,0 branch=0 tuft=4 broadleaf=3 admitted=7 rejected=2 pending_visual=1",
                 "STUDIO_GROUND_ACCENT_ROOTED_BATCH role=21 variant=0 count=4 heel_z=0 height=12 heel_x=0 heel_y=0 wpo=1",
                 "STUDIO_GROUND_ACCENT_ROOTED_BATCH role=22 variant=0 count=3 heel_z=0 height=12 heel_x=0 heel_y=0 wpo=1"])

@@ -161,7 +161,7 @@ def inspect(log,profile,commit,attempt,exit_code,ground_trial=False,curtain_revi
 REGIONS=("Forest","Bank","Raised","Slope","Offtrail","ForestReturn")
 COVERAGE_IMAGES=tuple("StudioCoverage"+scene+suffix for scene in REGIONS for suffix in ("Wide","Ground","GroundShifted","Walked"))+tuple("StudioCoverageForestWind"+suffix for suffix in ("A","B","C"))
 
-def inspect_coverage(log,profile,commit,attempt,exit_code,ground_trial=False,production=False,spatial_layers=False,geology_layers=False,ground_ecology=False):
+def inspect_coverage(log,profile,commit,attempt,exit_code,ground_trial=False,production=False,spatial_layers=False,geology_layers=False,ground_ecology=False,ground_art_receipt=None):
     if exit_code!=0:raise RuntimeError("Actual coverage runtime exit failed")
     data=log.read_text(encoding="utf8",errors="replace")
     if re.findall(r"GENESIS_BUILD ([^\r\n]*)",data)!=[f"Studio {attempt} revision={commit[:8]}"] or "LogExit: Exiting." not in data or re.search(r"STUDIO_(?:COVERAGE FAIL|ART failed|WORLD refused)|Fatal error|Ensure condition|Failed to compile Material",data):
@@ -229,7 +229,7 @@ def inspect_coverage(log,profile,commit,attempt,exit_code,ground_trial=False,pro
     if len({v["sha256"] for v in images.values()})!=len(images):raise RuntimeError("Duplicate coverage capture")
     sys.path.insert(0,str(REPO/"Tests/WildwoodStudio"))
     from ArtEvidence import inspect_art
-    art=inspect_art(data,tile_budget=320,production=production,spatial_layers=spatial_layers,geology_layers=geology_layers)
+    art=inspect_art(data,tile_budget=320,production=production,spatial_layers=spatial_layers,geology_layers=geology_layers,ground_art_receipt=ground_art_receipt)
     if ground_trial:
         footprints=re.findall(r"STUDIO_GROUND_FOOTPRINT tile=(-?\d+),(-?\d+) dry=(\d+) rooted=(\d+) any=(\d+) overlap=(\d+) unknown=(\d+) owned_only=1 step_m=1",data)
         if not footprints:raise RuntimeError("Actual ground footprint witness missing")
@@ -478,7 +478,7 @@ def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,grou
             ec,gtime=monitored(P,args,process_log,900)
             out.update(game_exit=ec,game_seconds=gtime);P.write(result,out)
             if sha(dll)!=out["editor_dll_sha256"]:raise RuntimeError("Editor artifact changed")
-            out.update(inspect_coverage(game_log,profile,commit,stamp_attempt,ec,trial,cc0_production) if coverage else inspect(game_log,profile,commit,stamp_attempt,ec,trial,curtain_review,cc0_production))
+            out.update(inspect_coverage(game_log,profile,commit,stamp_attempt,ec,trial,cc0_production,ground_art_receipt=ground_art_trial[2] if ground_art else None) if coverage else inspect(game_log,profile,commit,stamp_attempt,ec,trial,curtain_review,cc0_production))
             raw=game_log.read_text(errors="replace")
             if ground_art:
                 out["actual_ground_art"]=observe(raw,ground_art["trial_receipt_sha256"],ground_art_trial[2])

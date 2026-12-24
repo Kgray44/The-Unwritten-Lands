@@ -294,7 +294,7 @@ bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error,FStudioWindModeLease& 
                     const auto* M=Mesh->GetMaterial(I);if(!M||M->GetPathName()!=S->Material||M->GetBlendMode()!=BLEND_Opaque||!M->IsTwoSided())
                     {Error=TEXT("Ground art original opaque material mismatch");return false;}
                 }
-                UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_ACCENT_SOURCE role=%u variant=%u mesh=%s triangles=%u opaque=1 rooted=%d"),R,V,S->Package,S->Triangles,int32(GroundAccentLiving(K)));
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_ACCENT_SOURCE role=%u variant=%u mesh=%s material=%s triangles=%u opaque=1 rooted=%d"),R,V,S->Package,S->Material,S->Triangles,int32(GroundAccentLiving(K)));
             }
             Measured.Scans[R][V]=Size;
             if(StaticYoung(K)){

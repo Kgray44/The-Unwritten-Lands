@@ -39,13 +39,13 @@ def observe(raw,receipt_sha,receipt_path):
     # Count real source admission, not fabricated rendered motion. Generic
     # CC0 witness stays independent; these are exact real near owner events.
     expect(f"STUDIO_GROUND_ART_TRIAL admitted=13 fresh_receipt_sha256={receipt_sha}" in raw,"Missing actual ground-art private admission")
-    source=re.findall(r"STUDIO_GROUND_ACCENT_SOURCE role=(\d+) variant=(\d+) mesh=(\S+) triangles=(\d+) opaque=1 rooted=(\d+)",raw)
+    source=re.findall(r"STUDIO_GROUND_ACCENT_SOURCE role=(\d+) variant=(\d+) mesh=(\S+) material=(\S+) triangles=(\d+) opaque=1 rooted=(\d+)",raw)
     exact_hash(receipt_path,receipt_sha)
     approved=load(receipt_path)
-    expected={row[0]:(int(row[6]),int(i>=3)) for i,row in enumerate(approved["records"])}
+    expected={row[0]:(row[1],int(row[6]),int(i>=3)) for i,row in enumerate(approved["records"])}
     sources={}
-    for r,v,path,tris,rooted in source:
-        item=(path,int(tris),int(rooted))
+    for r,v,path,material,tris,rooted in source:
+        item=(path,material,int(tris),int(rooted))
         expect(path in expected and expected[path]==item[1:],"Actual source path/triangle/root identity differs")
         expect((r,v) not in sources or sources[(r,v)]==item,"Actual source changed between visits")
         sources[(r,v)]=item
@@ -53,7 +53,7 @@ def observe(raw,receipt_sha,receipt_path):
     tile=re.findall(r"STUDIO_GROUND_ACCENT_TILE tile=(-?\d+),(-?\d+) branch=(\d+) tuft=(\d+) broadleaf=(\d+) admitted=(\d+) rejected=(\d+) pending_visual=1",raw)
     expect(tile and all(int(b)+int(g)+int(c)==int(n)<=12 for _,_,b,g,c,n,_ in tile),"Invalid actual bounded native placement counts")
     rooted=re.findall(r"STUDIO_GROUND_ACCENT_ROOTED_BATCH role=(\d+) variant=(\d+) count=(\d+) heel_z=\S+ height=\S+ heel_x=\S+ heel_y=\S+ wpo=1",raw)
-    expect(rooted and all((r,v) in sources and sources[(r,v)][2]==1 and int(n)>0 for r,v,n in rooted),"No actual native rooted custom-primitive data readback")
+    expect(rooted and all((r,v) in sources and sources[(r,v)][3]==1 and int(n)>0 for r,v,n in rooted),"No actual native rooted custom-primitive data readback")
     totals=[sum(int(t[i]) for t in tile) for i in (2,3,4)]
     expect(totals[1]>0 and totals[2]>0,"Both genuine living roles not observed in actual streamed route")
     return {"status":"ACTUAL_NATIVE_GROUND_ART_GEOMETRY_PENDING_VISUAL_MOTION_CONTACT","native_sources":len(sources),"actual_tile_events":len(tile),"actual_draw_event_sums":dict(zip(("branch","tuft","broadleaf"),totals)),"rooted_batch_events":len(rooted),"branch_visibility_observed":totals[0]>0,"actual_motion_contact":"NOT_RUN","release_eligible":False}
