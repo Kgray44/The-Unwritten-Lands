@@ -1,5 +1,6 @@
 #include "CompassManual.h"
 #include "CompassManualPages.h"
+#include "WayfinderManuscriptFont.h"
 #include "WayfinderMenu.h"
 #include "../Compass/Units.h"
 #include "../Compass/FolioMotion.h"
@@ -28,10 +29,11 @@ FString Str(const std::string& S){return FString(UTF8_TO_TCHAR(S.c_str()));}
 std::string Utf8(const FString& S){return std::string(TCHAR_TO_UTF8(*S));}
 FLinearColor Tone(uint8 R,uint8 G,uint8 B){return FLinearColor::FromSRGBColor(FColor(R,G,B));}
 const FSlateBrush* White(){return FCoreStyle::Get().GetBrush("WhiteBrush");}
-FSlateFontInfo Type(int32 Size,bool Bold,float Scale=1.f,int32 Tracking=0)
+using EFace=Wayfinder::ManuscriptFont::EFace;
+FSlateFontInfo Type(int32 Size,bool Bold,float Scale=1.f,int32 Tracking=0,bool Contrast=false,EFace Role=EFace::Utility)
 {
-    auto F=FCoreStyle::GetDefaultFontStyle(Bold?TEXT("Bold"):TEXT("Regular"),FMath::RoundToInt(Size*Scale));
-    F.LetterSpacing=Tracking;return F;
+    return Wayfinder::ManuscriptFont::Make(Role,Compass::Folio::ScaledPoints(Size,Scale),
+        Bold?TEXT("Bold"):TEXT("Regular"),Tracking,Contrast);
 }
 FString DepthName(Compass::Depth D)
 {
@@ -110,7 +112,15 @@ public:
         FSlateDrawElement::MakeBox(E,Layer,PG,White(),ESlateDrawEffect::None,Page*Tint);
         if(High||V.X<30.f||V.Y<30.f)return Layer;
         auto Stroke=[&](TArray<FVector2f> P,FLinearColor Color,float W=1.f,int32 Offset=2){FSlateDrawElement::MakeLines(E,Layer+Offset,PG,MoveTemp(P),ESlateDrawEffect::None,Color*Tint,true,W);};
-        TArray<FSlateGradientStop> Stops;Stops.Emplace(FVector2f(0,0),Shade*Tint);Stops.Emplace(FVector2f(V.X*.08f,0),Page*Tint);Stops.Emplace(FVector2f(V.X*.92f,0),Page*Tint);Stops.Emplace(FVector2f(V.X,0),Shade*Tint);
+        const auto EdgeShade=(Shade*.82f).CopyWithNewOpacity(1.f);
+        TArray<FSlateGradientStop> Stops;
+        Stops.Emplace(FVector2f(0,0),EdgeShade*Tint);
+        Stops.Emplace(FVector2f(V.X*.014f,0),Shade*Tint);
+        Stops.Emplace(FVector2f(V.X*.06f,0),Page*Tint);
+        Stops.Emplace(FVector2f(V.X*.48f,0),Page*Tint);
+        Stops.Emplace(FVector2f(V.X*.93f,0),Page*Tint);
+        Stops.Emplace(FVector2f(V.X*.985f,0),Shade*Tint);
+        Stops.Emplace(FVector2f(V.X,0),EdgeShade*Tint);
         FSlateDrawElement::MakeGradient(E,Layer+1,PG,MoveTemp(Stops),Orient_Vertical);
         // Fibres are deliberately quiet and deterministic; keep writing area readable.
         auto Fibre=Ink.CopyWithNewOpacity(.026f);
@@ -121,6 +131,19 @@ public:
         Stroke({{9,17},{9,9},{V.X-9,9},{V.X-9,17}},Edge,.9f);
         Stroke({{9,V.Y-17},{9,V.Y-9},{V.X-9,V.Y-9},{V.X-9,V.Y-17}},Edge,.9f);
         Stroke({{16,14},{V.X-16,14}},Gold,.8f);Stroke({{16,V.Y-14},{V.X-16,V.Y-14}},Gold,.8f);
+        // Stitch and stacked edge details stay entirely in the outer 9px
+        // margin. They never create hit targets or affect layout under motion.
+        Stroke({{3,11},{3,V.Y-11}},Ink.CopyWithNewOpacity(.36f),1.35f);
+        Stroke({{6,11},{6,V.Y-11}},Brass.CopyWithNewOpacity(.34f),.85f);
+        Stroke({{V.X-4,11},{V.X-4,V.Y-11}},Ink.CopyWithNewOpacity(.21f),.85f);
+        for(float Y0=35.f;Y0<V.Y-30.f;Y0+=23.f)
+            Stroke({{3,Y0-3},{7,Y0},{3,Y0+3}},Ink.CopyWithNewOpacity(.35f),1.f);
+        for(int32 I=0;I<4;++I){
+            const float X=I%2?V.X-12.f:12.f,Y0=I/2?V.Y-12.f:12.f;
+            const float DX=I%2?-1.f:1.f,DY=I/2?-1.f:1.f;
+            Stroke({{X+DX*13,Y0},{X,Y0},{X,Y0+DY*13}},Gold,.95f);
+            Stroke({{X+DX*5,Y0},{X+DX*9,Y0+DY*5},{X+DX*5,Y0+DY*9},{X,Y0+DY*5}},Edge,.75f);
+        }
         // A tiny abstract pen-line flows across the bottom margin; not a
         // fictitious map or world representation.
         const float X0=V.X*.42f,X1=V.X*.58f,Y=V.Y-8.f;
@@ -139,19 +162,39 @@ public:
         return Layer+4;
     }
 };
+// Vertical binding folds between leaves, not another interactive panel.
+class SCompassLeafGutter final:public SLeafWidget
+{
+    FLinearColor Shade,Ink,Paper;bool High=false;
+public:
+    SLATE_BEGIN_ARGS(SCompassLeafGutter){} SLATE_END_ARGS()
+    void Construct(const FArguments&,FLinearColor S,FLinearColor I,FLinearColor P,bool H){Shade=S;Ink=I;Paper=P;High=H;}
+    FVector2D ComputeDesiredSize(float)const override{return FVector2D(1.,0.);}
+    int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& E,int32 L,const FWidgetStyle& Style,bool)const override{
+        const FVector2f V(G.GetLocalSize());const auto PG=G.ToPaintGeometry();const auto Tint=Style.GetColorAndOpacityTint();
+        if(V.X<2.f||V.Y<12.f)return L;
+        auto Line=[&](TArray<FVector2f> Path,FLinearColor C,float W){FSlateDrawElement::MakeLines(E,L,PG,MoveTemp(Path),ESlateDrawEffect::None,C*Tint,true,W);};
+        const float X=V.X*.5f;
+        if(High){Line({{X,0},{X,V.Y}},Ink,1.f);return L;}
+        Line({{X-2,3},{X-2,V.Y-3}},Shade.CopyWithNewOpacity(.65f),2.8f);
+        Line({{X,1},{X,V.Y-1}},Ink.CopyWithNewOpacity(.32f),1.1f);
+        Line({{X+2,3},{X+2,V.Y-3}},Paper,1.1f);
+        return L;
+    }
+};
 // Consistent original engraved icon library, drawn at actual viewport resolution.
 class SCompassSign final:public SLeafWidget
 {
-    FString Group;FLinearColor Ink;bool Animated=false;double Start=0.;float Progress=1.f;
+    FString Group;FLinearColor Ink;TFunction<FLinearColor()> ReadInk;bool Animated=false;double Start=0.;float Progress=1.f;
 public:
     SLATE_BEGIN_ARGS(SCompassSign){} SLATE_END_ARGS()
-    void Construct(const FArguments&,FString InGroup,FLinearColor InInk,bool Animate=false)
-    {Group=MoveTemp(InGroup);Ink=InInk;Animated=Animate;Progress=Animate?0.f:1.f;if(Animate)RegisterActiveTimer(0,FWidgetActiveTimerDelegate::CreateSP(this,&SCompassSign::DrawTick));}
+    void Construct(const FArguments&,FString InGroup,FLinearColor InInk,bool Animate=false,TFunction<FLinearColor()> InReadInk={})
+    {Group=MoveTemp(InGroup);Ink=InInk;ReadInk=MoveTemp(InReadInk);Animated=Animate;Progress=Animate?0.f:1.f;if(Animate)RegisterActiveTimer(0,FWidgetActiveTimerDelegate::CreateSP(this,&SCompassSign::DrawTick));}
     FVector2D ComputeDesiredSize(float)const override{return FVector2D(34,34);}
     EActiveTimerReturnType DrawTick(double Now,float){if(!Start)Start=Now;Progress=FMath::Clamp(float((Now-Start)/.18),0.f,1.f);Invalidate(EInvalidateWidgetReason::Paint);return Progress<1?EActiveTimerReturnType::Continue:EActiveTimerReturnType::Stop;}
     int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,int32 Layer,const FWidgetStyle& Style,bool)const override
     {
-        const FVector2f Size(G.GetLocalSize());const float S=FMath::Min(Size.X,Size.Y)/32.f;const auto O=Size*.5f-FVector2f(16,16)*S;const auto T=Ink*Style.GetColorAndOpacityTint();
+        const FVector2f Size(G.GetLocalSize());const float S=FMath::Min(Size.X,Size.Y)/32.f;const auto O=Size*.5f-FVector2f(16,16)*S;const auto T=(ReadInk?ReadInk():Ink)*Style.GetColorAndOpacityTint();
         Compass::Folio::Drawing Lines;
         auto Line=[&](const TArray<FVector2f>& P){Compass::Folio::Stroke Path;for(const auto& V:P)Path.push_back({V.X,V.Y});Lines.push_back(std::move(Path));};
         auto Ring=[&](float X,float Y,float R){TArray<FVector2f>P;P.Reserve(25);for(int I=0;I<=24;++I){float A=2*PI*I/24.f;P.Add({X+R*FMath::Cos(A),Y+R*FMath::Sin(A)});}Line(MoveTemp(P));};
@@ -198,11 +241,12 @@ public:
 class SCompassActionInk final:public SLeafWidget
 {
     FLinearColor Pine,Ink,Paper,Brass;bool Primary=false,High=false,Reduced=false,Hovered=false,Pressed=false,Animating=false;
-    Compass::Folio::Envelope Motion;
+    Compass::Folio::Envelope Motion;TWeakPtr<SButton> Owner;
 public:
     SLATE_BEGIN_ARGS(SCompassActionInk){} SLATE_END_ARGS()
     void Construct(const FArguments&,FLinearColor P,FLinearColor I,FLinearColor S,FLinearColor B,bool A,bool H,bool R){Pine=P;Ink=I;Paper=S;Brass=B;Primary=A;High=H;Reduced=R;}
     FVector2D ComputeDesiredSize(float)const override{return FVector2D::ZeroVector;}
+    void Observe(const TSharedRef<SButton>& Button){Owner=Button;}
     void Hover(bool In){Hovered=In;Retarget();}
     void Press(bool In){Pressed=In;Retarget();}
     void Retarget(){
@@ -214,14 +258,16 @@ public:
     int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,int32 L,const FWidgetStyle& Style,bool)const override{
         const FVector2f V(G.GetLocalSize());if(V.X<3.f||V.Y<3.f)return L;
         const auto PG=G.ToPaintGeometry();const auto Tint=Style.GetColorAndOpacityTint();const float A=float(Motion.Value(FPlatformTime::Seconds()));
+        const auto Button=Owner.Pin();const bool Focused=Button&&Button->HasKeyboardFocus();
         auto Line=[&](TArray<FVector2f> Path,FLinearColor Color,float Width){FSlateDrawElement::MakeLines(Out,L+1,PG,MoveTemp(Path),ESlateDrawEffect::None,Color*Tint,true,Width);};
         // Primary actions have a broad pine ink field. Neutral actions are
         // paper with a short feather/nib, not boxes fighting the content.
         const auto Fill=Primary?(High?Brass:FMath::Lerp(Pine,Pine*.78f,A)):Paper.CopyWithNewOpacity(High?.8f:.14f+.40f*A);
         FSlateDrawElement::MakeBox(Out,L,PG,White(),ESlateDrawEffect::None,Fill*Tint);
-        if(High){Line({{1,1},{V.X-1,1},{V.X-1,V.Y-1},{1,V.Y-1},{1,1}},Ink.CopyWithNewOpacity(.9f),Hovered||Pressed?2.f:1.f);return L+1;}
+        if(High){Line({{1,1},{V.X-1,1},{V.X-1,V.Y-1},{1,V.Y-1},{1,1}},(Primary?FLinearColor::Black:Ink).CopyWithNewOpacity(.9f),Hovered||Pressed||Focused?2.f:1.f);return L+1;}
         const float Y=V.Y-3.f;
         const auto Brush=Primary?Brass:Ink;
+        if(Focused){const float X=3.f,Y0=3.f;Line({{X,Y0+8},{X,Y0},{X+8,Y0}},Primary?Brass:Pine,1.7f);Line({{V.X-X-8,V.Y-Y0},{V.X-X,V.Y-Y0},{V.X-X,V.Y-Y0-8}},Primary?Brass:Pine,1.7f);}
         Line({{3,Y},{V.X*.42f,Y-1.f},{V.X-4.f,Y}},Brush.CopyWithNewOpacity(Primary?.68f:.19f+.45f*A),1.2f);
         if(A>.02f){const float Nib=3.f+FMath::Max(0.f,V.X-9.f)*A;
             Line({{Nib,Y},{Nib-3.f,Y-3.f},{Nib-5.f,Y}},Brush.CopyWithNewOpacity(.6f*A),1.1f);}
@@ -305,9 +351,9 @@ void SCompassManual::Construct(const FArguments&,TSharedRef<FCompassManualServic
 SCompassManual::~SCompassManual(){EndCompare();}
 
 void SCompassManual::SetPalette(){
-    Paper=HighContrast?FLinearColor::Black:Tone(239,226,197);PaperShade=HighContrast?Paper:Tone(228,211,177);
-    Ink=HighContrast?FLinearColor::White:Tone(32,36,31);Muted=HighContrast?Ink:Tone(82,88,83);
-    Pine=HighContrast?Tone(255,219,119):Tone(24,63,53);Brass=HighContrast?Pine:Tone(197,150,78);Warning=HighContrast?Tone(255,190,112):Tone(161,61,46);
+    Paper=HighContrast?FLinearColor::Black:Tone(244,227,188);PaperShade=HighContrast?Paper:Tone(225,199,153);
+    Ink=HighContrast?FLinearColor::White:Tone(42,37,28);Muted=HighContrast?Ink:Tone(92,73,49);
+    Pine=HighContrast?Tone(255,219,119):Tone(24,63,53);Brass=HighContrast?Pine:Tone(173,117,51);Warning=HighContrast?Tone(255,190,112):Tone(161,61,46);
 }
 
 bool SCompassManual::RefreshPresentation(){
@@ -377,14 +423,15 @@ void SCompassManual::FocusManual(){
     FSlateApplication::Get().SetKeyboardFocus(SharedThis(this),EFocusCause::SetDirectly);
 }
 TSharedRef<SWidget> SCompassManual::Label(FString T,int32 Size,FLinearColor Color,bool Bold)const
-{return SNew(STextBlock).Text(FText::FromString(MoveTemp(T))).Font(Type(Size,Bold,TextScale)).ColorAndOpacity(Color==FLinearColor::Transparent?Ink:Color).AutoWrapText(true).LineHeightPercentage(1.15f);}
+{return SNew(STextBlock).Text(FText::FromString(MoveTemp(T))).Font(Type(Size,Bold,TextScale,0,HighContrast,Compass::Folio::ReadingRole(Size,true))).ColorAndOpacity(Color==FLinearColor::Transparent?Ink:Color).AutoWrapText(true).LineHeightPercentage(1.15f);}
 TSharedRef<SWidget> SCompassManual::Rule()const
 {return SNew(SBox).HeightOverride(1.0f)[SNew(SBorder).BorderImage(White()).BorderBackgroundColor(Muted.CopyWithNewOpacity(HighContrast?.85f:.27f)).Padding(0)];}
 TSharedRef<SWidget> SCompassManual::Action(FString T,TFunction<void()> Callback,bool Primary,bool Enabled)
 {
     const auto Brush=SNew(SCompassActionInk,Pine,Ink,PaperShade,Brass,Primary,HighContrast,ReduceMotion);
     const auto AccessibleLabel=T;Brush->SetVisibility(EVisibility::HitTestInvisible);
-    return SNew(SButton).ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder")).IsEnabled(Enabled).IsFocusable(true).ContentPadding(0)
+    TSharedPtr<SButton> Button;
+    SAssignNew(Button,SButton).ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder")).IsEnabled(Enabled).IsFocusable(true).ContentPadding(0)
         .ToolTipText(FText::FromString(AccessibleLabel))
         .AccessibleParams(FAccessibleWidgetData(EAccessibleBehavior::Custom,EAccessibleBehavior::Auto,false)).AccessibleText(FText::FromString(AccessibleLabel))
         .OnHovered_Lambda([Brush]{Brush->Hover(true);}).OnUnhovered_Lambda([Brush]{Brush->Hover(false);Brush->Press(false);})
@@ -393,17 +440,19 @@ TSharedRef<SWidget> SCompassManual::Action(FString T,TFunction<void()> Callback,
         [SNew(SOverlay)
             +SOverlay::Slot()[Brush]
             +SOverlay::Slot().Padding(FMargin(10,7))[Label(MoveTemp(T),12,Primary?(HighContrast?FLinearColor::Black:Tone(251,244,224)):Ink,true)]];
+    Brush->Observe(Button.ToSharedRef());return Button.ToSharedRef();
 }
 void SCompassManual::Build()
 {
     // Only opening, or a real wide/compact layout boundary, rebuilds the shell.
     const float Gutter=Compact?10.f:24.f;
+    const auto Binding=Compass::Folio::BindingGutter(Gutter*.5f);
     SAssignNew(Root,SVerticalBox);SAssignNew(Index,SVerticalBox);SAssignNew(Rows,SVerticalBox);SAssignNew(Notes,SVerticalBox);SAssignNew(Header,SVerticalBox);
     auto HeadLine=SNew(SHorizontalBox)
         + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SBox).WidthOverride(50).HeightOverride(50)[SNew(SCompassSign,TEXT("Compass"),Pine,!ReduceMotion)]]
         + SHorizontalBox::Slot().FillWidth(1).Padding(12,0).VAlign(VAlign_Center)
         [SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text(FText::FromString(TEXT("THE UNWRITTEN LANDS  /  COMPASS"))).Font(Type(10,true,TextScale,158)).ColorAndOpacity(Muted)]
-            +SVerticalBox::Slot().AutoHeight()[Label(TEXT("The Field Manual"),28,Ink,true)]]
+            +SVerticalBox::Slot().AutoHeight()[Label(TEXT("The Field Manual"),32,Ink,true)]]
         + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Label(FrontDoor?TEXT("Title • local preferences"):Solo?TEXT("Solo visit • paused"):TEXT("Shared world • time continues"),11,Muted)];
     Header->AddSlot().AutoHeight()[HeadLine];
     Header->AddSlot().AutoHeight().Padding(0,4,0,8)[SNew(SCompassStroke,Pine.CopyWithNewOpacity(.78f),!ReduceMotion)];
@@ -438,9 +487,9 @@ void SCompassManual::Build()
         Root->AddSlot().FillHeight(1)
         [SNew(SHorizontalBox)
             +SHorizontalBox::Slot().AutoWidth()[SNew(SBox).WidthOverride(218*TextScale)[IndexScroll]]
-            +SHorizontalBox::Slot().AutoWidth().Padding(Gutter*.5f,0)[SNew(SBox).WidthOverride(1)[SNew(SBorder).BorderImage(White()).BorderBackgroundColor(Muted.CopyWithNewOpacity(.30f)).Padding(0)]]
+            +SHorizontalBox::Slot().AutoWidth().Padding(float(Binding.EachSide),0)[SNew(SBox).WidthOverride(float(Binding.Art))[SNew(SCompassLeafGutter,PaperShade,Muted,Paper,HighContrast).Visibility(EVisibility::HitTestInvisible)]]
             +SHorizontalBox::Slot().FillWidth(1.24f)[BodyScroll.ToSharedRef()]
-            +SHorizontalBox::Slot().AutoWidth().Padding(Gutter*.5f,0)[SNew(SBox).WidthOverride(1)[SNew(SBorder).BorderImage(White()).BorderBackgroundColor(Muted.CopyWithNewOpacity(.30f)).Padding(0)]]
+            +SHorizontalBox::Slot().AutoWidth().Padding(float(Binding.EachSide),0)[SNew(SBox).WidthOverride(float(Binding.Art))[SNew(SCompassLeafGutter,PaperShade,Muted,Paper,HighContrast).Visibility(EVisibility::HitTestInvisible)]]
             +SHorizontalBox::Slot().FillWidth(.87f)[NotesScroll.ToSharedRef()]];
     }
     Root->AddSlot().AutoHeight().Padding(0,6,0,4)[Rule()];
@@ -493,15 +542,15 @@ void SCompassManual::BuildIndex()
             +SHorizontalBox::Slot().Padding(1)[Action(TEXT("Owner pages"),[this]{OpenOwner(TEXT("Settings"));})]];
         return;
     }
-    Index->AddSlot().AutoHeight().Padding(0,0,0,11)[SNew(STextBlock).Text(FText::FromString(TEXT("I N D E X"))).Font(Type(11,true,TextScale,140)).ColorAndOpacity(Muted)];
+    Index->AddSlot().AutoHeight().Padding(0,0,0,11)[SNew(STextBlock).Text(FText::FromString(TEXT("Index"))).Font(Type(21,true,TextScale,0,HighContrast,EFace::Script)).ColorAndOpacity(Muted)];
     for(const FString& C:Categories)
     {
         Index->AddSlot().AutoHeight().Padding(0,1)
         [SNew(SButton).ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder")).ContentPadding(0).OnClicked_Lambda([this,C]{SelectCategory(C);return FReply::Handled();})
             [SNew(SBorder).BorderImage(White()).Padding(FMargin(6,5)).BorderBackgroundColor_Lambda([this,C]{return Filter==EFilter::Category&&C==Category&&Search.IsEmpty()?Pine:PaperShade.CopyWithNewOpacity(.25f);})
                 [SNew(SHorizontalBox)
-                 +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SBox).WidthOverride(25*TextScale).HeightOverride(25*TextScale)[SNew(SCompassSign,C,Muted,false)]]
-                 +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).Padding(8,0)[SNew(STextBlock).Text(FText::FromString(C)).Font(Type(13,true,TextScale)).AutoWrapText(true).ColorAndOpacity_Lambda([this,C]{return FSlateColor(Filter==EFilter::Category&&C==Category&&Search.IsEmpty()?(HighContrast?FLinearColor::Black:Paper):Ink);})]
+                 +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SBox).WidthOverride(25*TextScale).HeightOverride(25*TextScale)[SNew(SCompassSign,C,Muted,false,TFunction<FLinearColor()>([this,C]{return Filter==EFilter::Category&&C==Category&&Search.IsEmpty()?(HighContrast?FLinearColor::Black:Paper):Muted;})).Visibility(EVisibility::HitTestInvisible)]]
+                 +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).Padding(8,0)[SNew(STextBlock).Text(FText::FromString(C)).Font(Type(14,true,TextScale,0,HighContrast,EFace::Book)).AutoWrapText(true).ColorAndOpacity_Lambda([this,C]{return FSlateColor(Filter==EFilter::Category&&C==Category&&Search.IsEmpty()?(HighContrast?FLinearColor::Black:Paper):Ink);})]
                  +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(STextBlock).Font(Type(15,true,TextScale)).ColorAndOpacity(Brass).Text_Lambda([this,C]{return Filter==EFilter::Category&&C==Category&&Search.IsEmpty()?FText::FromString(TEXT("›")):FText::GetEmpty();})]]]];
     }
     Index->AddSlot().AutoHeight().Padding(0,9)[Rule()];
@@ -575,7 +624,7 @@ void SCompassManual::BuildRows()
     Rows->ClearChildren();RowWidgets.Reset();
     FString Heading=Search.IsEmpty()?Category:TEXT("Search results");
     if(Filter==EFilter::Pinned)Heading=TEXT("Bookmarks / quick settings");if(Filter==EFilter::Recent)Heading=TEXT("Recently viewed");if(Filter==EFilter::Modified)Heading=TEXT("Modified values");if(Filter==EFilter::Pending)Heading=TEXT("Pending edits");
-    Rows->AddSlot().AutoHeight().Padding(4,0,4,4)[Label(Heading,22,Ink,true)];
+    Rows->AddSlot().AutoHeight().Padding(4,0,4,4)[Label(Heading,25,Ink,true)];
     const bool InstrumentPage=Search.IsEmpty()&&Filter==EFilter::Category&&
         (Category==TEXT("Profiles")||Category==TEXT("Presets")||Category==TEXT("Change journal")||Category==TEXT("Laboratory")||Category==TEXT("Performance advisor")||Category==TEXT("World Creation")||Category==TEXT("World Rules")||Category==TEXT("Developer"));
     Rows->AddSlot().AutoHeight().Padding(4,0,4,8)[Label(InstrumentPage?TEXT("Field Manual / dedicated instrument"):FString::Printf(TEXT("%d entries / %s detail"),Visible.Num(),*DepthName(Depth)),11,Muted)];
@@ -636,7 +685,10 @@ void SCompassManual::BuildRows()
         if(Group!=PreviousGroup)
         {
             PreviousGroup=Group;
-            if(!Group.IsEmpty())Rows->AddSlot().AutoHeight().Padding(5,10,4,3)[Label(Group.ToUpper(),10,Pine,true)];
+            if(!Group.IsEmpty())Rows->AddSlot().AutoHeight().Padding(5,10,4,3)
+                [SNew(SHorizontalBox)
+                 +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Label(Group,15,Pine,true)]
+                 +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).Padding(10,4,0,0)[Rule()]];
         }
         auto W=Row(E);RowWidgets.Add(Str(E.Id),W);Rows->AddSlot().AutoHeight().Padding(3,1)[W];
     }
@@ -739,7 +791,7 @@ TSharedRef<SWidget> SCompassManual::Control(const Compass::Definition& D)
 void SCompassManual::BuildNotes()
 {
     Notes->ClearChildren();
-    Notes->AddSlot().AutoHeight().Padding(4,0,4,7)[SNew(STextBlock).Text(FText::FromString(TEXT("F I E L D   N O T E S"))).Font(Type(10,true,TextScale,115)).ColorAndOpacity(Muted)];
+    Notes->AddSlot().AutoHeight().Padding(4,0,4,7)[SNew(STextBlock).Text(FText::FromString(TEXT("Field notes"))).Font(Type(21,true,TextScale,0,HighContrast,EFace::Script)).ColorAndOpacity(Muted)];
     if(!Selected.IsSet()){
         FString Text=TEXT("Choose a setting to read its field note.");
         if(Search.IsEmpty()&&Filter==EFilter::Category){
