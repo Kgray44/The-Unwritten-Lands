@@ -9,9 +9,16 @@ class HydraulicWaterSource(unittest.TestCase):
         self.assertIn("V.HeightM=float(Q.HeightM);V.WaterM=float(Q.MeshWaterSurfaceM)",a)
         t=(S/"StudioTerrain.h").read_text()
         self.assertLess(t.index("out.Micro+=out.Fine;out.Height+=out.Micro"),t.index("out.MeshWater=R.SeaLevelM"))
-        self.assertIn("out.Water>out.Height&&out.Channel",t)
+        self.assertIn("stageDistance<stageWidth+1.3&&stage>out.Height",t)
+        self.assertIn("out.MeshWaterSpill=wet&&stageDistance>=stageWidth",t)
+        self.assertIn("surface=HydraulicTerrainReady?hydraulicSurface:originalSurface",t)
+        self.assertIn("v.A!=nearestA&&v.A!=nearestB&&v.B!=nearestA&&v.B!=nearestB",t)
+        self.assertIn("offset=width+1.3+.001",t)
         self.assertIn("out.Water>out.Height&&out.Pond",t)
         self.assertIn("std::min(stage,out.Height-.025)",t)
+        self.assertIn("edge=next.SurfaceAt(px,py,false)",t)
+        self.assertIn("design-bankTerrain+.035",t)
+        self.assertIn("b.MeshWaterStageM=std::min(b.MeshWaterStageM,a.MeshWaterStageM)",t)
     def test_actual_mesh_clipping_and_material(self):
         m=(S/"StudioWaterMesh.h").read_text()
         for x in ("double(v.WaterM)-double(v.HeightM)", "a.P.Depth/(a.P.Depth-b.P.Depth)", "key(indices[i+n],indices[i+(n+1)%3])", "v.NX+=nx;v.NY+=ny;v.NZ+=nz"):
