@@ -1,4 +1,5 @@
 #include "KestrelPractice.h"
+#include "NativeCourseTransport.h"
 #include "PrivateAirProbe.h"
 #include "WingClearance.h"
 #include "Engine/OverlapResult.h"
@@ -156,6 +157,8 @@ bool UKestrelPractice::Start(AIsland* Land)
     Movement->AddTickPrerequisiteComponent(this);
     C->LandedDelegate.AddUniqueDynamic(this,&UKestrelPractice::OnGliderLanded);
     C->OnCharacterMovementUpdated.AddUniqueDynamic(this,&UKestrelPractice::OnGliderMovementUpdated);
+    if(auto* Capsule=C->GetCapsuleComponent())Capsule->OnComponentHit.AddUniqueDynamic(this,&UKestrelPractice::OnGliderBodyHit);
+    bGliderBodyHit=false;bCourseTransportBlocked=false;GliderBodyHitActor.Reset();GliderBodyHitNormal=FVector::ZeroVector;
     SetComponentTickEnabled(true);
     ShowWing();
     if(GEngine)GEngine->AddOnScreenDebugMessage(-1,6.f,FColor(226,193,130),FString::Printf(TEXT("Glider equipped. %s or LMB arms, deploys or folds. Choose keyboard or mouse steering in Settings. Stow on ground."),*PC->KeyLabel(EKeys::F4)));
@@ -238,6 +241,7 @@ bool UKestrelPractice::ToggleWing()
     if(State.Equipment.Mode==Kestrel::Phase::Folded){
         const auto Speed=Movement->Velocity;const double Heading=Speed.Size2D()>100.?Speed.Rotation().Yaw:Walker->GetActorRotation().Yaw;
         State.Wing={Kestrel::Wrap(FMath::DegreesToRadians(Heading)),0,0};LaunchYaw=State.Wing.Yaw;FlightAge=0.;State.RecoveryRemaining=0.;FlightWork={};LandingContact={};
+        bCourseTransportBlocked=false;bGliderBodyHit=false;GliderBodyHitActor.Reset();GliderBodyHitNormal=FVector::ZeroVector;
     }
     const Kestrel::Access Facts{true,true,Movement->IsFalling(),Open||ClearWing(),true,PC->GrappleInHand()};
     const auto Result=Kestrel::Apply(State.Equipment,{State.Equipment.World,State.Equipment.RigId,State.Equipment.RigRevision,++Sequence,
@@ -313,6 +317,13 @@ bool UKestrelPractice::ProbeWornMount(FTransform& Out) const
 {
     if(!bArmed||bPilotOverride||!HarnessMesh||!Walker.IsValid())return false;
     Out=HarnessMesh->GetRelativeTransform();return Out.IsValid();
+}
+bool UKestrelPractice::ReadRenderedFlightHeadingDegrees(double& Out) const
+{
+    if(!bPilotOverride||!WingMesh||!Walker.IsValid())return false;
+    const auto Forward=WingMesh->GetForwardVector();
+    if(Forward.ContainsNaN()||Forward.SizeSquared2D()<.0001)return false;
+    Out=Forward.Rotation().Yaw;return FMath::IsFinite(Out);
 }
 double UKestrelPractice::PilotHeadingErrorDegrees() const
 {
@@ -403,16 +414,59 @@ void UKestrelPractice::EndFlightVolume()
     }
     ScopedVolumeComponent.Reset();PriorVolume.Reset();
 }
-void UKestrelPractice::OnGliderMovementUpdated(float,FVector,FVector)
+void UKestrelPractice::OnGliderBodyHit(UPrimitiveComponent* HitComponent,AActor* OtherActor,UPrimitiveComponent*,FVector,const FHitResult& Hit)
+{
+    // Observation only. Do not enable hit notifications or change native
+    // collision settings. A missing notification never becomes a fabricated hit.
+    if(!Walker.IsValid()||HitComponent!=Walker->GetCapsuleComponent()||OtherActor==Walker.Get()||
+       !Movement.IsValid()||!Movement->IsFalling()||!bArmed||State.Equipment.Mode==Kestrel::Phase::Folded||
+       !Hit.bBlockingHit||Hit.ImpactNormal.ContainsNaN())return;
+    if(!bGliderBodyHit)UE_LOG(LogTemp,Display,TEXT("KESTREL_NATIVE_BODY_HIT actor=%s component=%s normal=%s point=%s penetration=%d"),
+        *GetNameSafe(OtherActor),*GetNameSafe(Hit.GetComponent()),*Hit.ImpactNormal.ToCompactString(),
+        *Hit.ImpactPoint.ToCompactString(),int(Hit.bStartPenetrating));
+    bGliderBodyHit=true;GliderBodyHitActor=OtherActor;GliderBodyHitNormal=Hit.ImpactNormal;
+}
+void UKestrelPractice::OnGliderMovementUpdated(float DeltaSeconds,FVector,FVector OldVelocity)
 {
     EndFlightVolume();
-    // Movement is scheduled after the aerodynamic component. Reconcile
-    // the *same* pilot/wing/harness pose after native movement, so the
-    // character's movement update cannot leave their attached frames
-    // one tick apart during a rapid bank. No added force or velocity.
+    const bool NativeHit=bGliderBodyHit;bGliderBodyHit=false;
+    const auto NativeHitActor=GliderBodyHitActor;GliderBodyHitActor.Reset();
+    const FVector NativeHitNormal=GliderBodyHitNormal;GliderBodyHitNormal=FVector::ZeroVector;
+    // Movement is scheduled after the aerodynamic component. An accepted
+    // native sweep/slide can redirect the ground trajectory after forces and
+    // yaw have been proposed. Carry the existing yaw relation over a genuine
+    // abrupt native velocity discontinuity; keep ordinary player turns under
+    // the existing bounded aerodynamic alignment. Never rotate the velocity.
     if(bPilotOverride&&bArmed&&Movement.IsValid()&&Movement->IsFalling()&&State.Equipment.Mode!=Kestrel::Phase::Folded&&State.Equipment.Open>0.){
+        const FVector AcceptedVelocity=Movement->Velocity;bool Transported=false;
+        if(State.Equipment.Mode==Kestrel::Phase::Loaded&&State.Equipment.Open>=.99){
+            const auto Transport=Kestrel::TransportNativeCourse(State.Wing,P(OldVelocity*.01),P(AcceptedVelocity*.01),DeltaSeconds,FlightAge,NativeHit);
+            if(Transport.Applied){
+                const bool Clear=ClearWing(&Transport.Wing,State.Equipment.Open,0.);
+                UE_LOG(LogTemp,Display,TEXT("KESTREL_NATIVE_COURSE_TRANSPORT clear=%d body_hit=%d actor=%s normal=%s old_ms=%s new_ms=%s delta_deg=%.3f prior_error_deg=%.3f carried_error_deg=%.3f"),
+                    int(Clear),int(NativeHit),*GetNameSafe(NativeHitActor.Get()),*NativeHitNormal.ToCompactString(),
+                    *(OldVelocity*.01).ToCompactString(),*(AcceptedVelocity*.01).ToCompactString(),
+                    FMath::RadiansToDegrees(Transport.DeltaYaw),FMath::RadiansToDegrees(Transport.PriorError),FMath::RadiansToDegrees(Transport.ResultError));
+                // A transported wing cannot sweep through an obstacle: take
+                // the normal clearance-safe fold, not an unchecked visual snap.
+                // The native cruise gate treats this as an explicit blocker,
+                // never a pass from skipping the failing loaded yaw sample.
+                if(!Clear){
+                    bCourseTransportBlocked=true;State.Equipment.Mode=Kestrel::Phase::Folded;State.Equipment.Open=0;Fold(0);return;
+                }
+                State.Wing=Transport.Wing;Transported=true;
+            }
+        }
+        // The same pilot, wing and harness rotate as one physical carrier.
+        // Do not reapply aerodynamic force or touch CharacterMovement velocity.
         const auto Pose=Kestrel::Mechanical::Pose(Rig,VisualOpen,VisualLoad);
         if(Pose.Valid)PosePilot(Kestrel::Carrier(State.Wing,Pose.Openness,Pose.Lift));
+        if(Transported){
+            double ActualHeading=0.;const bool Read=ReadRenderedFlightHeadingDegrees(ActualHeading);
+            UE_LOG(LogTemp,Display,TEXT("KESTREL_NATIVE_COURSE_RENDER measured=%d state_yaw=%.3f rendered_yaw=%.3f course_yaw=%.3f carrier_error_deg=%.6f velocity_unchanged=%d"),
+                int(Read),FlightHeadingDegrees(),ActualHeading,AcceptedVelocity.Rotation().Yaw,PilotHeadingErrorDegrees(),
+                int(Movement->Velocity.Equals(AcceptedVelocity,.001)));
+        }
     }
 }
 void UKestrelPractice::Fold(float Dt)
@@ -429,7 +483,11 @@ void UKestrelPractice::Stop()
 #endif
 
     bArmed=false;LaunchIntent.Cancel();Fold();
-    if(Walker.IsValid()){Walker->LandedDelegate.RemoveDynamic(this,&UKestrelPractice::OnGliderLanded);Walker->OnCharacterMovementUpdated.RemoveDynamic(this,&UKestrelPractice::OnGliderMovementUpdated);}
+    if(Walker.IsValid()){
+        Walker->LandedDelegate.RemoveDynamic(this,&UKestrelPractice::OnGliderLanded);
+        Walker->OnCharacterMovementUpdated.RemoveDynamic(this,&UKestrelPractice::OnGliderMovementUpdated);
+        if(auto* Capsule=Walker->GetCapsuleComponent())Capsule->OnComponentHit.RemoveDynamic(this,&UKestrelPractice::OnGliderBodyHit);
+    }
     if(FlightVolume){FlightVolume->Destroy();FlightVolume=nullptr;}bVolumeWitness=false;
     if(Movement.IsValid())Movement->RemoveTickPrerequisiteComponent(this);
     SetComponentTickEnabled(false);
@@ -597,7 +655,7 @@ void UKestrelPractice::TickComponent(float Dt,ELevelTick Tick,FActorComponentTic
     const auto Input=Kestrel::FlightControls(Pref&&Pref->GliderMouseSteering,Key(EKeys::S)-Key(EKeys::W),Key(EKeys::D)-Key(EKeys::A),FMath::DegreesToRadians(View.Pitch),FMath::DegreesToRadians(View.Yaw),State.Wing.Yaw);
     const bool Folding=State.Equipment.Mode==Kestrel::Phase::Folding;
     const int Strength=Pref?Pref->GliderSmoothing:65;
-    const auto Hold=HoldInput.Resolve(Pref&&Pref->GliderMouseSteering,Pref&&Pref->GliderAutoCenter,Folding,Input);
+    const auto Hold=HoldInput.Resolve(Pref&&Pref->GliderMouseSteering,Pref&&Pref->GliderAutoCenter,Folding,{SurfaceControl.PitchInputForHold(Input.Pitch),Input.Bank});
     const double Bank=BankResponse.Step(Folding?0.:Input.Bank,Dt,Strength,Hold.Bank,State.Wing.Bank);
     const double Trim=SurfaceControl.Step(Folding?0.:Input.Pitch,LastHeightM,Speed,LastClosingMs,Dt,State.Equipment.Mode==Kestrel::Phase::Loaded,&Rig,Density,Bank,Strength,Hold.Pitch,true,Pref&&Pref->GliderMouseSteering);
 #if UE_BUILD_DEVELOPMENT
@@ -642,6 +700,7 @@ void UKestrelPractice::TickComponent(float Dt,ELevelTick Tick,FActorComponentTic
     if(!AcquirePilotOrientation()){
         State.Equipment.Mode=Kestrel::Phase::Folded;State.Equipment.Open=0;Fold(Dt);return;
     }
+    bGliderBodyHit=false;GliderBodyHitActor.Reset();GliderBodyHitNormal=FVector::ZeroVector;
     BeginFlightVolume();
     const auto A=Proposal.AccelerationCmS2;
     Movement->AddForce(FVector(A.x,A.y,A.z)*(Movement->Mass*Budget.ForceScale));

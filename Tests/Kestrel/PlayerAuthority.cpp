@@ -33,6 +33,49 @@ int main(){
  }
  Check(keys.Command<-.50&&mouse.Command<-.50,"new keyboard or intentional mouse dive retains full down input");
 
+ // Native 328 release of the inherited sprint key latched the actual
+ // launch attitude (+6.7 to +22.5 degrees) despite the zero trim command.
+ // Opening W must never arm hold; deliberate fresh W/S and bank still do.
+ for(int hz:{60,120,240}){
+   PracticeSurface launchSurface;PilotHold latch;
+   const auto step=[&](double raw,bool loaded,double bank=0.){
+     const auto hold=latch.Resolve(false,false,false,{launchSurface.PitchInputForHold(raw),bank});
+     launchSurface.Step(raw,50.,9.8,0.,1./hz,loaded,&r,1.2,bank,65,hold.Pitch,true);
+     return hold;
+   };
+   for(int i=0;i<hz;++i)Check(!step(-1.,i>=hz/2).Pitch,"inherited sprint must not arm attitude hold");
+   Check(!step(0.,true).Pitch&&!latch.PitchUsed,"release of inherited W must preserve neutral aerodynamic trim");
+   Check(!step(-1.,true).Pitch&&latch.PitchUsed,"fresh W deliberately arms the pitch hold only on release");
+   Check(step(0.,true).Pitch,"fresh W release retains requested attitude");
+   Check(!step(1.,true,1.).Pitch,"fresh S overrides deliberate pitch hold");
+   const auto both=step(0.,true);Check(both.Pitch&&both.Bank,"deliberate pitch and bank releases still hold actual attitudes");
+ }
+ // Reproduce recorded crosswind/rising-air launch and release at one second
+ // with production force and hold functions. Old capture is an explicit
+ // negative control, not a weaker native qualification substitute.
+ for(int hz:{60,120,240}){
+   struct LaunchMetric{double PeakAlpha=0.,ZeroLift=0.,Range=0.,PitchAt3=0.;bool HoldAfterLaunch=false;};
+   const auto compare=[&](bool corrected){
+     auto rig=r;rig.OpenSeconds=.45;
+     Scenario s{45.,{-2.91,7.02,3.8},{6.7,2.23,2.67},0,0,true};s.InitialWing={112.5*Pi/180.,0.,0.};
+     PracticeSurface surface;PilotHold hold;LaunchMetric metric;
+     const auto atmosphere=[](Vec,double t,Vec){return Vec{6.7-.5*std::clamp(t/2.2,0.,1.),2.23-.17*std::clamp(t/2.2,0.,1.),(2.67-.97*std::clamp(t/2.2,0.,1.))*std::clamp(1.-(t-4.5)/4.,0.,1.)};};
+     const auto result=Fly(rig,s,hz,60,[&](const FlightPoint& p){
+       if(p.Seconds>1.&&p.Seconds<4.5){metric.PeakAlpha=std::max(metric.PeakAlpha,std::abs(p.Aero.AlphaRad)*180./Pi);if(p.Aero.LiftN<1.)metric.ZeroLift+=1./hz;}
+       if(p.Seconds>2.9&&p.Seconds<3.1)metric.PitchAt3=p.Wing.Pitch*180./Pi;
+     },atmosphere,[&](double t,Vec x,Vec v,Controls){
+       const double raw=t<1.?-1.:0.;const auto h=hold.Resolve(false,false,false,{corrected?surface.PitchInputForHold(raw):raw,0.});
+       if(t>1.)metric.HoldAfterLaunch|=h.Pitch;
+       const auto wind=atmosphere(x,t,s.Wind);
+       auto c=Manual(surface.Step(raw,x.z,(v-wind).Length(),v.z,1./hz,t>=.45,&rig,1.2,0.,65,h.Pitch,true),0.);c.HoldPitch=h.Pitch;c.YawFollow=LaunchYawFollow(t);return c;
+     });
+     Check(result.Valid&&result.Landed,"real force launch-release fixture must land");metric.Range=std::hypot(result.Position.x,result.Position.y);return metric;
+   };
+   const auto old=compare(false),fixed=compare(true);
+   std::printf("launch-release %dHz alpha %.2f->%.2f deg, zero lift %.3f->%.3fs, range %.1f->%.1fm, pitch at3 %.2f->%.2fdeg\n",hz,old.PeakAlpha,fixed.PeakAlpha,old.ZeroLift,fixed.ZeroLift,old.Range,fixed.Range,old.PitchAt3,fixed.PitchAt3);
+   Check(old.HoldAfterLaunch&&!fixed.HoldAfterLaunch,"only intentional pitch may latch actual attitude");
+   Check(fixed.PeakAlpha<55.&&fixed.PeakAlpha+10.<old.PeakAlpha&&fixed.ZeroLift<=old.ZeroLift,"neutral release must avoid pathological angle and lift loss");
+ }
  // Exact native launch conditions reproduced without inventing any force:
  // 7.6m/s sprint into the logged 6,2m/s wind, initial jump rise, and direct
  // input surface. The prior half-dive command is retained as a negative arm.

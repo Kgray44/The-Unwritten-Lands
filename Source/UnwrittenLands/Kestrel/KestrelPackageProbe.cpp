@@ -711,14 +711,30 @@ struct FPracticeFlightProbe
         const double LaunchHeight=SwoopTrial?SwoopRunway.LaunchDeckCm:FlareProbe?(CalmLanding?1800.:3200.):CalmCruise?6500.:4500.;
         const double RunoutStep=CalmLanding?500.:1000., HeightLoss=CalmLanding?100.:220.;
         const bool OrdinaryWeather=!FlareProbe&&!SwoopTrial&&!CalmCruise&&!CollisionProbe;
+        const bool AlignedCruise=OrdinaryWeather&&HitchRequest==0.;
         const int Extent=(FlareProbe||SwoopTrial)?26:CalmCruise?6:OrdinaryWeather?10:5;
         const double Grid=(FlareProbe||SwoopTrial)?1900.:CalmCruise?1500.:3000.;
         const int Directions=(FlareProbe||SwoopTrial)?32:16;
         int32 BestObstacles=0,BestLandingObstacles=0;
         struct FRoute {double Score;FVector Base,Heading;int32 Obstacles,LandingObstacles;};TArray<FRoute> QualifiedFlareRoutes;
         const FCollisionQueryParams RunoutParams(SCENE_QUERY_STAT(KestrelFlareRunout),false,C);
+        // 337 had the same terrain/physical grove in editor and package, but
+        // the pawn-relative lattice screened 40544 versus 40256 headings.
+        // In editor just one was accepted. Anchor the calm fixture in the
+        // canonical island frame; refine only when no complete preflight
+        // lane qualifies. Neither real weather nor any flight/collision gate
+        // changes, and the live flight must still land on actual terrain.
+        const auto SurveyTransform=Island->GetActorTransform();
+        const FVector SurveyAnchor=CalmLanding?SurveyTransform.GetLocation():Spawn;
+        const int Lattices=CalmLanding?Kestrel::CalmFlareLattices:1;
+        if(CalmLanding)UE_LOG(LogTemp,Display,TEXT("KESTREL_FLARE canonical_survey anchor=%s pawn=%s grid_cm=%.1f extent=%d directions=%d max_lattices=%d"),
+            *SurveyAnchor.ToCompactString(),*Spawn.ToCompactString(),Grid,Extent,Directions,Lattices);
+        for(int Lattice=0;Lattice<Lattices;++Lattice){
+        const int ScreenedBefore=Screened,QualifiedBefore=Qualified;
+        const auto GridOffset=Kestrel::CalmFlareOffset(Lattice);
         for(int Y=-Extent;Y<=Extent;++Y)for(int X=-Extent;X<=Extent;++X){
-            FVector Base=Spawn+FVector(X*Grid,Y*Grid,0.);
+            const FVector Local((X+GridOffset.X)*Grid,(Y+GridOffset.Y)*Grid,0.);
+            FVector Base=CalmLanding?SurveyTransform.TransformPosition(Local):Spawn+Local;
             const auto Ground=Island->SampleEnvironment(Base);
             if(!Ground.bValid||(Ground.Water.Valid&&Ground.Water.SurfaceZ>Ground.FloorZ+10.))continue;
             Base.Z=Ground.FloorZ+C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()+2.;
@@ -726,10 +742,11 @@ struct FPracticeFlightProbe
             for(int I=0;I<Directions;++I){
                 const auto Heading=FRotator(0,I*360./Directions,0).Vector();
                 const double Headwind=CalmCruise?0.:-FVector::DotProduct(Heading,FVector(DeckAir.Wind.x,DeckAir.Wind.y,0.));
-                if(!CalmCruise&&(Headwind<.5||(OrdinaryWeather&&Headwind>4.5))){Reject(Kestrel::FlareReject::Headwind);continue;} // avoid launching into a tailwind at sprint speed
+                if(!CalmCruise&&(Headwind<.5||(OrdinaryWeather&&!AlignedCruise&&Headwind>4.5))){Reject(Kestrel::FlareReject::Headwind);continue;} // avoid launching into a tailwind at sprint speed
                 const FVector Across(-Heading.Y,Heading.X,0.);
                 const double Crosswind=CalmCruise?0.:FVector::DotProduct(Across,FVector(DeckAir.Wind.x,DeckAir.Wind.y,0.));
                 if(FlareProbe&&FMath::Abs(Crosswind)>2.5){Reject(Kestrel::FlareReject::Crosswind);continue;}
+                if(AlignedCruise){const auto Reason=Kestrel::ScreenCruiseAlignment(Headwind,Crosswind);if(Reason!=Kestrel::FlareReject::None){Reject(Reason);continue;}}
                 const auto Along=[&](int J){return Base+Heading*(J*RunoutStep)+(FlareProbe?Across*Kestrel::DriftPredictionCm(J*RunoutStep*.01,Crosswind):FVector::ZeroVector);};
                 bool Dry=true;double Sink=0.,MinClearance=1e9,Rising=0.,PeakRising=0.;int Known=0,RisingKnown=0;
                 for(int J=1;J<=(FlareProbe?(CalmLanding?40:20):SwoopTrial?SwoopRunway.Checkpoints:CalmCruise?10:25);++J){
@@ -737,6 +754,12 @@ struct FPracticeFlightProbe
                     if(!S.bValid||(S.Water.Valid&&S.Water.SurfaceZ>S.FloorZ+10.)){Dry=false;break;}
                     // Native 262 reached 40m/s over rising terrain below the unchanged 80m pull-up floor.
                     // Screen the full measured acceleration corridor before selecting the actual launch.
+                    if(AlignedCruise){
+                        const double Drift=Kestrel::DriftPredictionCm(J*RunoutStep*.01,Crosswind);
+                        for(double Offset:{Drift-300.,Drift+300.}){const auto Shoulder=Island->SampleEnvironment(Pos+Across*Offset);
+                            if(!Shoulder.bValid||(Shoulder.Water.Valid&&Shoulder.Water.SurfaceZ>Shoulder.FloorZ+10.)){Dry=false;break;}}
+                        if(!Dry)break;
+                    }
                     if(HighDiveTrial && J<=12 && S.FloorZ-Ground.FloorZ>SwoopRunway.PreTriggerRiseMaxCm){Dry=false;break;}
                     if(SwoopTrial){for(double Offset:{-SwoopRunway.DryShoulderCm,SwoopRunway.DryShoulderCm}){
                         const auto Shoulder=Island->SampleEnvironment(Pos+Across*Offset);
@@ -758,7 +781,7 @@ struct FPracticeFlightProbe
                 if(Sink/Known>.7){Reject(Kestrel::FlareReject::Sink);continue;}
                 double LandingPenalty=0.;int32 RunoutObstacles=0,LandingObstacles=0;
                 // 320 chose a ridge with +1.38m/s climb and 6m/s opposed air, leaving all ordinary runs airborne after 45s. Screen vertical weather as well as sink for the matched dry landing test.
-                if(OrdinaryWeather){if(RisingKnown!=7||Rising/RisingKnown>.60||PeakRising>1.0){Reject(Kestrel::FlareReject::RisingAir);continue;}LandingPenalty+=40.*Rising/RisingKnown+3.*FMath::Abs(Crosswind);}
+                if(OrdinaryWeather){if(RisingKnown!=7||Rising/RisingKnown>.60||PeakRising>1.0){Reject(Kestrel::FlareReject::RisingAir);continue;}LandingPenalty+=40.*Rising/RisingKnown+(AlignedCruise?Kestrel::CruiseAlignmentPenalty(Headwind,Crosswind):3.*FMath::Abs(Crosswind));}
                 if(FlareProbe){
                     // Build 235's favorable ridge carried the wing >440 m
                     // beyond the nominal landing band into coastal recovery.
@@ -840,10 +863,19 @@ struct FPracticeFlightProbe
                         for(double H:{350.,650.,950.}){P.Z=G.FloorZ+H;if(C->GetWorld()->OverlapBlockingTestByChannel(P,Heading.Rotation().Quaternion(),ECC_Visibility,FCollisionShape::MakeBox(FVector(230.,360.,115.)),RunoutParams))++RunoutObstacles;}}
                     LandingPenalty+=110.*RunoutObstacles;
                 }
-                ++Qualified;const double Score=FMath::Min(Headwind,5.)*4.+FMath::Min(MinClearance,50.)-30.*Sink/Known-.015*FVector::Dist2D(Base,Spawn)*.01-LandingPenalty;
+                ++Qualified;const double Score=FMath::Min(Headwind,5.)*4.+FMath::Min(MinClearance,50.)-30.*Sink/Known-.015*FVector::Dist2D(Base,SurveyAnchor)*.01-LandingPenalty;
                 if(FlareProbe)QualifiedFlareRoutes.Add({Score,Base,Heading,RunoutObstacles,LandingObstacles});
-                if(Score>Best){Best=Score;Here=Base;CourseHeading=Heading;BestObstacles=RunoutObstacles;BestLandingObstacles=LandingObstacles;}
+                if(Score>Best){Best=Score;Here=Base;CourseHeading=Heading;BestObstacles=RunoutObstacles;BestLandingObstacles=LandingObstacles;
+                    if(AlignedCruise)UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE_ALIGNED_BEST headwind_ms=%.3f crosswind_ms=%.3f rising_mean_ms=%.3f rising_peak_ms=%.3f score=%.3f"),Headwind,Crosswind,Rising/RisingKnown,PeakRising,Score);}
             }
+        }
+        if(CalmLanding){
+            UE_LOG(LogTemp,Display,TEXT("KESTREL_FLARE canonical_lattice phase=%d offset=(%.2f,%.2f) screened=%d qualified=%d cumulative_qualified=%d"),
+                Lattice,GridOffset.X,GridOffset.Y,Screened-ScreenedBefore,Qualified-QualifiedBefore,Qualified);
+            // Complete each admitted lattice before ranking. Ordinary
+            // FlareCalm is ordinal zero; no mid-flight lane retries.
+            if(Qualified>0)break;
+        }
         }
         if(FlareProbe){
             QualifiedFlareRoutes.StableSort([](const FRoute& A,const FRoute& B){return A.Score>B.Score;});
@@ -946,6 +978,7 @@ struct FPracticeFlightProbe
             if(M->IsFalling())LastAirVelocity=V;
             const double Dist=FVector::Dist2D(CourseTakeoff,C->GetActorLocation());
             const double Drop=CourseTakeoff.Z-C->GetActorLocation().Z;
+            if(!CollisionProbe&&Practice->CourseTransportBlocked())return End(false,TEXT("post-contact course transport obstructed; no aligned continued flight witness"));
             if(CollisionPlaced){
                 if(Practice->OpenFraction()==0.){
                     if(ThinObstacle.IsValid())ThinObstacle->Destroy();
@@ -1071,8 +1104,13 @@ struct FPracticeFlightProbe
                     UE_LOG(LogTemp,Display,TEXT("LIVING_HITCH_WALL actual=%.6f world_cap=%.6f dilation=%.6f"),FPlatformTime::Seconds()-WallStart,WS?double(WS->MaxUndilatedFrameTime):0.,WS?double(WS->GetEffectiveTimeDilation()):0.);return true;
                 }
                 if(LoadedSeconds>1.4&&V.Size2D()>300.){
-                    const double Error=FMath::Abs(FMath::FindDeltaAngleDegrees(Practice->FlightHeadingDegrees(),V.Rotation().Yaw));
-                    if(Error>MaxGroundYawError){MaxGroundYawError=Error;UE_LOG(LogTemp,Display,TEXT("KESTREL_COURSE_PEAK yaw_error_deg=%.3f yaw_deg=%.3f velocity_yaw_deg=%.3f speed_ms=%.3f bank_deg=%.3f height_m=%.3f"),Error,Practice->FlightHeadingDegrees(),V.Rotation().Yaw,V.Size()*.01,Practice->WingBankDegrees(),Practice->HeightAboveTerrainM());}
+                    double RenderedYaw=0.;
+                    if(!Practice->ReadRenderedFlightHeadingDegrees(RenderedYaw))
+                        return End(false,TEXT("actual rendered wing/pilot heading missing or misaligned"));
+                    const double StateError=FMath::Abs(FMath::FindDeltaAngleDegrees(Practice->FlightHeadingDegrees(),V.Rotation().Yaw));
+                    const double RenderedError=FMath::Abs(FMath::FindDeltaAngleDegrees(RenderedYaw,V.Rotation().Yaw));
+                    const double Error=FMath::Max(StateError,RenderedError);
+                    if(Error>MaxGroundYawError){MaxGroundYawError=Error;UE_LOG(LogTemp,Display,TEXT("KESTREL_COURSE_PEAK yaw_error_deg=%.3f yaw_deg=%.3f velocity_yaw_deg=%.3f speed_ms=%.3f bank_deg=%.3f height_m=%.3f rendered_yaw_deg=%.3f state_error_deg=%.3f rendered_error_deg=%.3f"),Error,Practice->FlightHeadingDegrees(),V.Rotation().Yaw,V.Size()*.01,Practice->WingBankDegrees(),Practice->HeightAboveTerrainM(),RenderedYaw,StateError,RenderedError);}
                     ++GroundYawSamples;
                 }
                 const double Pitch=FMath::Abs(Practice->WingPitchDegrees());
