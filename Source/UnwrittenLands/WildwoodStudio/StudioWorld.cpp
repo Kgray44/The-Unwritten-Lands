@@ -162,7 +162,7 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
         UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_FOOTPRINT tile=%d,%d dry=%u rooted=%u any=%u overlap=%u unknown=%u owned_only=1 step_m=1"),Key.X,Key.Y,Coverage.Dry,Coverage.Rooted,Coverage.Any,Coverage.Overlap,Coverage.Unknown);
     }
     auto Tile=MakeUnique<WildwoodStudio::ForestArt::FNativeTile>();FString Error;
-    if(!WildwoodStudio::ForestArt::BuildTile(Owner,Parent,Plan,*Tile,Error)){
+    if(!WildwoodStudio::ForestArt::BuildTile(Owner,Parent,Plan,*Tile,Error,Run.WindMode)){
         Failed.Add(Key);
         UE_LOG(LogTemp,Error,TEXT("STUDIO_ART failed tile=%d,%d reason=%s"),Key.X,Key.Y,*Error);
         return false;
@@ -214,7 +214,7 @@ bool AIsland::BuildStudio()
     if(!ForestSoil||!CreekMaterial)return false;
     if(!Run.WindMode.Begin(*GetWorld()))return false;
     FString CrownError;
-    if(!WildwoodStudio::ForestArt::MeasureNativeCrowns(Run.Crowns,CrownError)){UE_LOG(LogTemp,Error,TEXT("STUDIO_ART crown admission failed: %s"),*CrownError);return false;}
+    if(!WildwoodStudio::ForestArt::MeasureNativeCrowns(Run.Crowns,CrownError,Run.WindMode)){UE_LOG(LogTemp,Error,TEXT("STUDIO_ART crown admission failed: %s"),*CrownError);Run.WindMode.End();return false;}
 #if UE_BUILD_DEVELOPMENT && !WITH_EDITOR
     if(FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioCookProof"))&&FApp::IsUnattended()){
         FString PaletteError;

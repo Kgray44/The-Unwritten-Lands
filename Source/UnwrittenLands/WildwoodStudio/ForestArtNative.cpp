@@ -16,6 +16,8 @@
 #include "Components/PrimitiveComponent.h"
 #include "CollisionQueryParams.h"
 #include "Animation/TransformProviderData.h"
+#include "SkinningDefinitions.h"
+#include "DynamicWindSkeletalData.h"
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialParameterCollection.h"
 #include "Materials/MaterialParameterCollectionInstance.h"
@@ -129,7 +131,7 @@ bool EnsureScanReady(UStaticMesh* Mesh,Role K,unsigned V,FString& Error)
     Error=FString::Printf(TEXT("Studio scan rejected: %s loaded=%d compiling=%d render_data=%d"),SourcePackage(K,V),int32(Mesh!=nullptr),int32(Compiling),int32(Data));return false;
 }
 }
-bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error)
+bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error,FStudioWindModeLease& Wind)
 {
     Out=CrownMetrics{};
     if(!IsInGameThread()){Error=TEXT("Native crown admission requires the game thread.");return false;}
@@ -163,6 +165,8 @@ bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error)
         if(!State.Ready()){if(Eligible)Error=SkinFailure(State,Source.Kind,Source.Variant);Eligible=false;}
     }
     if(!Eligible)return false;
+    // Admit the eight exact stable mesh identities before any tile registers.
+    for(const auto& Source:Loaded)if(!Wind.AdmitAsset(*Source.Asset.Get(),Error))return false;
     CrownMetrics Measured;
     for(const auto& Source:Loaded)
     {
@@ -296,7 +300,7 @@ static bool BindMaterial(UHierarchicalInstancedStaticMeshComponent& Batch,UStati
     }
     return !Alive||Matched;
 }
-bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeTile& Out,FString& Error,UPrimitiveComponent* TerrainSurface)
+bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeTile& Out,FString& Error,FStudioWindModeLease& Wind,UPrimitiveComponent* TerrainSurface)
 {
     if(!Out.Components.IsEmpty()||!Root.IsRegistered()||Root.GetOwner()!=&Owner||Plan.Items.size()>TileBudget)
     {Error=TEXT("Invalid isolated Studio tile owner or budget");return false;}
@@ -354,13 +358,16 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
             Batch->ComponentTags.Add(TEXT("StudioNativeTree"));Batch->SetSkinnedAssetAndUpdate(Art);Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);Batch->SetCanEverAffectNavigation(false);
             Batch->SetGenerateOverlapEvents(false);Batch->SetCastShadow(true);Batch->SetEvaluateWorldPositionOffset(true);
             Batch->SetCullDistances(17000,23000);
-            auto* Type=LoadClass<UTransformProviderData>(nullptr,TEXT("/Script/DynamicWind.DynamicWindData"));
-            if(!Type)return Fail(TEXT("Native branch wind provider unavailable"));
-            auto* Provider=NewObject<UTransformProviderData>(Batch,Type);if(!Provider)return Fail(TEXT("Native branch wind provider creation failed"));
+            // The renderer batches by (asset unique ID, provider unique ID),
+            // not provider class. Creating a UObject per tile duplicates the
+            // full raw skeleton * eight poses * current/previous allocation.
+            auto* Provider=Wind.ProviderFor(*Owner.GetWorld(),*Art);
+            if(!Provider)return Fail(TEXT("Shared Studio wind asset/provider admission failed"));
             Batch->SetTransformProvider(Provider);
+            if(Batch->GetTransformProvider()!=Provider)return Fail(TEXT("Studio wind provider identity mismatch"));
             for(const auto& P:Group.Items){const FTransform Pose=Transform(P,Bounds,true);if(!Pose.IsValid()||Pose.GetScale3D().GetMin()<=0.)return Fail(TEXT("Invalid tree pose"));Poses.Add(Pose);}
             TArray<int32> Anim;Anim.Init(0,Poses.Num());const auto Ids=Batch->AddInstances(Poses,Anim,true,false);Batch->RegisterComponent();
-            if(!Batch->IsRegistered()||Batch->GetInstanceCount()!=Poses.Num()||Ids.Num()!=Poses.Num())return Fail(TEXT("Skeletal instance registration mismatch"));
+            if(!Batch->IsRegistered()||Batch->GetInstanceCount()!=Poses.Num()||Ids.Num()!=Poses.Num()||Batch->GetTransformProvider()!=Provider)return Fail(TEXT("Skeletal instance/provider registration mismatch"));
             for(int32 I=0;I<Poses.Num();++I)
             {
                 FTransform Actual;if(!Batch->GetInstanceTransform(Ids[I],Actual,false)||!SamePose(Actual,Poses[I]))return Fail(TEXT("Native tree pose readback failed"));
@@ -509,7 +516,8 @@ void LogNativeResidency(AActor& Owner,const FString& Stage)
     {
         FString Source;
         const Nanite::FResources* Resource=nullptr;
-        int32 Batches=0,Instances=0;
+        int32 Batches=0,Instances=0,RawBones=0,Poses=0,MissingProvider=0;
+        TSet<uint32> Providers;
     };
     TArray<FObserved> Rows;
     TInlineComponentArray<UInstancedSkinnedMeshComponent*> Batches(&Owner);
@@ -526,8 +534,20 @@ void LogNativeResidency(AActor& Owner,const FString& Stage)
         auto* Match=Rows.FindByPredicate([&](const FObserved& R){return R.Resource==Resource;});
         if(!Match){FObserved New;New.Source=Source;New.Resource=Resource;Rows.Add(MoveTemp(New));Match=&Rows.Last();}
         ++Match->Batches;Match->Instances+=Batch->GetInstanceCount();
+        Match->RawBones=Skin->GetRefSkeleton().GetRawBoneNum();
+        if(auto* Provider=Batch->GetTransformProvider()){
+            Match->Providers.Add(Provider->GetUniqueID());Match->Poses=int32(Provider->GetUniqueAnimationCount(Skin));
+            if(!Provider->UsesSkeletonBatching()||!Provider->IsEnabled())++Match->MissingProvider;
+        }else ++Match->MissingProvider;
     }
     Rows.Sort([](const FObserved& A,const FObserved& B){return A.Source<B.Source;});
+    // Read actual registered component provider identities, not a synthetic
+    // allocation estimate. Renderer capacity errors remain an independent gate.
+    for(const auto& Row:Rows){
+        const uint32 ProviderId=Row.Providers.Num()==1?*Row.Providers.CreateConstIterator():0u;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_WIND_BATCH stage=%s path=%s batches=%d instances=%d provider_count=%d provider_id=%u raw_bones=%d poses=%d missing=%d"),
+            *Stage,*Row.Source,Row.Batches,Row.Instances,Row.Providers.Num(),ProviderId,Row.RawBones,Row.Poses,Row.MissingProvider);
+    }
     const uint64 Requested=GFrameCounter;
     const auto* Mode=IConsoleManager::Get().FindConsoleVariable(TEXT("DynamicWind.Mode"));
     const int32 WindMode=Mode?Mode->GetInt():-1;
@@ -592,7 +612,46 @@ bool FStudioWindModeLease::Begin(UWorld& World)
     if(Mode->GetInt()!=0)Mode->SetWithCurrentPriority(0);
     UE_LOG(LogTemp,Display,TEXT("STUDIO_WIND_MODE acquired previous=%d active=%d"),Prior.GetValue(),Mode->GetInt());
     if(Mode->GetInt()!=0){End();return false;}
+    auto* Type=LoadClass<UTransformProviderData>(nullptr,TEXT("/Script/DynamicWind.DynamicWindData"));
+    if(!Type){End();return false;}
+    auto* Provider=NewObject<UTransformProviderData>(&World,Type,NAME_None,RF_Transient|RF_DuplicateTransient);
+    if(!Provider||!Provider->IsEnabled()||!Provider->IsGpuOnly()||!Provider->UsesSkeletonBatching()){End();return false;}
+    SharedProvider.Reset(Provider);OwnerWorld=&World;
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_WIND_SHARED_PROVIDER begin provider_id=%u world=%s"),Provider->GetUniqueID(),*World.GetName());
     return true;
+}
+bool FStudioWindModeLease::AdmitAsset(USkeletalMesh& Mesh,FString& Error)
+{
+    static_assert(WildwoodStudio::WindBudget::PackedOffsetMax==SKINNING_BUFFER_TRANSFORM_OFFSET_MAX);
+    auto* Provider=Cast<UTransformProviderData>(SharedProvider.Get());
+    if(!IsInGameThread()||!OwnerWorld.IsValid()||!Provider||!Provider->UsesSkeletonBatching()||!Provider->IsEnabled()||Assets.Contains(Mesh.GetUniqueID()))
+    {Error=TEXT("Invalid or duplicate shared native wind asset admission");return false;}
+    // Match actual plugin render-proxy admission: exact wind metadata and
+    // a skeleton are required; a still compiling metadata object would silently
+    // choose a ref-pose renderer even with an otherwise valid mesh pointer.
+    const auto* WindData=Mesh.GetAssetUserData<UDynamicWindSkeletalData>();
+    if(!WindData||!Mesh.GetSkeleton()){Error=FString::Printf(TEXT("Studio wind metadata missing: %s"),*Mesh.GetPathName());return false;}
+#if WITH_EDITOR
+    if(WindData->IsCompiling()){Error=FString::Printf(TEXT("Studio wind metadata still compiling: %s"),*Mesh.GetPathName());return false;}
+#endif
+    const int32 Bones=Mesh.GetRefSkeleton().GetRawBoneNum();const uint32 Poses=Provider->GetUniqueAnimationCount(&Mesh);
+    if(Bones<=0||!Budget.Add(uint32(Bones),Poses)){
+        Error=FString::Printf(TEXT("Studio wind asset exceeds shared transform admission: %s bones=%d poses=%u"),*Mesh.GetPathName(),Bones,Poses);return false;}
+    Assets.Add(Mesh.GetUniqueID(),TStrongObjectPtr<UObject>(&Mesh));
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_WIND_ADMISSION path=%s asset_id=%u provider_id=%u raw_bones=%d poses=%u transforms=%llu total_transforms=%llu total_hierarchy=%llu total_object_space=%llu limit=%llu sources=%u metadata_bones=%d"),
+        *Mesh.GetPathName(),Mesh.GetUniqueID(),Provider->GetUniqueID(),Bones,Poses,static_cast<unsigned long long>(2ull*uint32(Bones)*Poses),
+        static_cast<unsigned long long>(Budget.Transforms),static_cast<unsigned long long>(Budget.Hierarchy),static_cast<unsigned long long>(Budget.ObjectSpace),
+        static_cast<unsigned long long>(WildwoodStudio::WindBudget::StudioLimit),Budget.Sources,WindData->MeshBoneData.Num());
+    return true;
+}
+UTransformProviderData* FStudioWindModeLease::ProviderFor(UWorld& World,const USkeletalMesh& Mesh) const
+{
+    if(!IsInGameThread()||OwnerWorld.Get()!=&World||!Prior.IsSet()||Assets.Num()!=8)return nullptr;
+    const auto* Exact=Assets.Find(Mesh.GetUniqueID());auto* Provider=Cast<UTransformProviderData>(SharedProvider.Get());
+    const auto* Mode=IConsoleManager::Get().FindConsoleVariable(TEXT("DynamicWind.Mode"));
+    if(!Exact||Exact->Get()!=&Mesh||!Provider||!Mode||Mode->GetInt()!=0||!Provider->UsesSkeletonBatching()||!Provider->IsEnabled()||
+        Provider->GetUniqueAnimationCount(&Mesh)!=WildwoodStudio::WindBudget::CardinalPoses)return nullptr;
+    return Provider;
 }
 void FStudioWindModeLease::End()
 {
@@ -603,7 +662,10 @@ void FStudioWindModeLease::End()
     if(Mode&&Before==0&&Prior.GetValue()!=0)Mode->SetWithCurrentPriority(Prior.GetValue());
     UE_LOG(LogTemp,Display,TEXT("STUDIO_WIND_MODE released prior=%d before=%d active=%d outside_change=%d"),
         Prior.GetValue(),Before,Mode?Mode->GetInt():-1,int32(Before!=0));
-    Prior.Reset();
+    // EndStudio retired every tile before dropping the shared provider and
+    // exact asset references; no active primitive loses its provider owner.
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_WIND_SHARED_PROVIDER end provider_id=%u sources=%u transforms=%llu"),SharedProvider.Get()?SharedProvider.Get()->GetUniqueID():0u,Budget.Sources,static_cast<unsigned long long>(Budget.Transforms));
+    Assets.Empty();SharedProvider.Reset();OwnerWorld.Reset();Budget={};Prior.Reset();
 }
 void SetStudioWind(UWorld& World,const FVector2D& WindMps)
 {
