@@ -33,7 +33,7 @@ def inspect_result(result,result_sha,author_log,fresh_log,author_source):
         expect(actual[key]["exit"]==0,"Native process failed")
         exact_hash(log,actual[key]["log_sha256"])
         text=log.read_text(encoding="utf-8-sig",errors="replace")
-        expect(token in text and not any(bad in text for bad in ("Fatal error","Traceback (most recent call last)")),"Actual native log failed")
+        expect(token in text and f"STUDIO_GROUND_ART_FULL_EDITOR_SUBSYSTEM_ADMITTED {key}" in text and text.count("STUDIO_GROUND_ART_MESH_READ ")==13 and not any(bad in text for bad in ("Fatal error","Traceback (most recent call last)")),"Actual full-editor native log failed")
     stage=Path(actual["stage"])
     expect(stage.parent==ROOT and stage.name.startswith("StudioGroundArtNativeAuthor-") and stage.resolve()==stage and stage.is_dir(),"Foreign source stage")
     author=stage/"Saved/GroundArtAuthor.json";fresh=stage/"Saved/GroundArtFresh.json"
@@ -45,6 +45,13 @@ def inspect_result(result,result_sha,author_log,fresh_log,author_source):
     expect(a["files"]==f["files"]==actual["files"] and f["rows"]==actual["native_rows"],"Different native closure")
     expect(len(a["rows"])==len(f["rows"])==13 and set(f["materials"])==set(ROLES),"Missing real source variants")
     expect(f["MPC_sha256"]==MPC_SHA,"Different existing root wind owner")
+    prior={(q["id"],q["source"]["node"]):q for q in a["rows"]}
+    expect(len(prior)==13,"Duplicate authored source identity")
+    for row in f["rows"]:
+        old=prior.pop((row["id"],row["source"]["node"]))
+        sections=row["lod0_sections"]
+        expect(sections and sections==old["lod0_sections"] and all(q["section"]==i and 0<=q["material_slot"]<row["material_slots"] for i,q in enumerate(sections)),"Actual LOD section/material readback mismatch")
+    expect(not prior,"Missing fresh source section proof")
     rows={}
     for row in actual["files"]:
         rel=local_package(row["package"]);name=rel.as_posix()

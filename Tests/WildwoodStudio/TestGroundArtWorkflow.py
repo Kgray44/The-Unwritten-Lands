@@ -41,5 +41,7 @@ class GroundArtWorkflowTest(unittest.TestCase):
         self.assertIn("approved_trial_attempt",receipt)
         self.assertIn('with P.lock("worker")',transfer)
         self.assertIn("pending.rename(dest)",transfer)
+        self.assertIn("STUDIO_GROUND_ART_FULL_EDITOR_SUBSYSTEM_ADMITTED",transfer)
+        self.assertIn('sections==old["lod0_sections"]',transfer)
         self.assertIn("all(after[k]==v for k,v in old.items())",transfer)
 if __name__=="__main__":unittest.main()
