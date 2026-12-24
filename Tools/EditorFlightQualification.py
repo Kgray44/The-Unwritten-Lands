@@ -119,8 +119,9 @@ def genuine_native_failure(data,code,exact):
 
 def flight_metrics(mode,data):
     if mode.startswith("LivingStall"):
-        m=re.search(r"LIVING_STALL_WITNESS turn=(\d+) release=(\d+) bank_release=(\d+) after_s=([\d.]+) zero_s=([\d.]+) alpha_max=([\d.]+) bank_max=([\d.]+) recovery_s=([\d.]+) vertical_air=([-\d.]+) range_m=([\d.]+)",data)
-        if not m:return None
+        matches=list(re.finditer(r"LIVING_STALL_WITNESS turn=(\d+) release=(\d+) bank_release=(\d+) after_s=([\d.]+) zero_s=([\d.]+) alpha_max=([\d.]+) bank_max=([\d.]+) recovery_s=([\d.]+) vertical_air=([-\d.]+) range_m=([\d.]+)",data))
+        if not matches:return None
+        m=matches[-1]
         turn,released,banked=map(int,m.groups()[:3])
         after,zero,alpha,bank,recovery,air,distance=map(float,m.groups()[3:])
         if not (turn==int(mode.endswith("Bank")) and released==1 and (not turn or banked==1 and bank>12) and after>=3 and zero<=.55 and alpha<55 and air>.2 and distance>25):return None

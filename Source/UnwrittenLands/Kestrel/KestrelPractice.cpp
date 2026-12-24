@@ -389,7 +389,18 @@ void UKestrelPractice::EndFlightVolume()
     }
     ScopedVolumeComponent.Reset();PriorVolume.Reset();
 }
-void UKestrelPractice::OnGliderMovementUpdated(float,FVector,FVector){EndFlightVolume();}
+void UKestrelPractice::OnGliderMovementUpdated(float,FVector,FVector)
+{
+    EndFlightVolume();
+    // Movement is scheduled after the aerodynamic component. Reconcile
+    // the *same* pilot/wing/harness pose after native movement, so the
+    // character's movement update cannot leave their attached frames
+    // one tick apart during a rapid bank. No added force or velocity.
+    if(bPilotOverride&&bArmed&&Movement.IsValid()&&Movement->IsFalling()&&State.Equipment.Mode!=Kestrel::Phase::Folded&&State.Equipment.Open>0.){
+        const auto Pose=Kestrel::Mechanical::Pose(Rig,VisualOpen,VisualLoad);
+        if(Pose.Valid)PosePilot(Kestrel::Carrier(State.Wing,Pose.Openness,Pose.Lift));
+    }
+}
 void UKestrelPractice::Fold(float Dt)
 {
     EndFlightVolume();ReleaseFlightMovement();
