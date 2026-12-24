@@ -295,6 +295,9 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
             // specimen, and recheck every current obstruction/pixel.
             bool RepeatReference=false;
             FVector ReferenceRoot=FVector::ZeroVector,ReferenceEye=FVector::ZeroVector;
+            if (Wanted==TEXT("Tree_European_Aspen_01_D")) { ReferenceRoot=FVector(8909.800,-3287.000,309.760);ReferenceEye=FVector(9316.284,-3693.484,412.565);RepeatReference=true; }
+            if (Wanted==TEXT("SM_BlackAlder_Sapling_01")) { ReferenceRoot=FVector(9752.121,-2526.065,308.026);ReferenceEye=FVector(9639.490,-2526.065,391.276);RepeatReference=true; }
+            if (Wanted==TEXT("SM_BlackAlder_Sapling_04")) { ReferenceRoot=FVector(19183.292,1568.498,506.952);ReferenceEye=FVector(19242.450,1391.026,645.222);RepeatReference=true; }
             if (Wanted==TEXT("Tree_Norway_Spruce_01_A")) { ReferenceRoot=FVector(-6976.509,37364.910,375.400);ReferenceEye=FVector(-4630.902,35019.303,172.090);RepeatReference=true; }
             if (Wanted==TEXT("Tree_Norway_Spruce_01_B")) { ReferenceRoot=FVector(-10225.710,28582.033,3470.352);ReferenceEye=FVector(-8341.629,26697.953,3356.013);RepeatReference=true; }
             if (Wanted==TEXT("Tree_Norway_Spruce_01_C")) { ReferenceRoot=FVector(-23494.854,3025.958,8462.414);ReferenceEye=FVector(-23494.854,945.991,9101.069);RepeatReference=true; }
@@ -319,6 +322,20 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
                 TArray<FVector> Directions={Crosswind,-Crosswind,FVector(0,1,0),FVector(0,-1,0),FVector(-.7071,.7071,0),FVector(.7071,-.7071,0),FVector(.7071,.7071,0),FVector(-.7071,-.7071,0),FVector(1,0,0),FVector(-1,0,0)};
                 const bool ExactRepeat=RepeatReference && FVector::DistSquared(Root,ReferenceRoot)<1.;
                 if (ExactRepeat) Directions.Insert((ReferenceEye-Root).GetSafeNormal2D(),0);
+                // Dense native replacement canopy can occlude most old
+                // walking viewpoints even when branches really move. Keep
+                // the exact seven conservative visibility rays, and extend
+                // camera candidates only in this private roster witness.
+                const bool Extended=FParse::Param(FCommandLine::Get(),TEXT("LanternQualifiedWindTrial"));
+                if (Extended)
+                    for (int32 I=0;I<12;++I)
+                    {
+                        const double Angle=FMath::DegreesToRadians(15.+30.*I);
+                        Directions.Add(FVector(FMath::Cos(Angle),FMath::Sin(Angle),0.));
+                    }
+                const TArray<double> Elevations=Extended?TArray<double>{0.,.18,.36}:TArray<double>{0.};
+                for (const double Elevation:Elevations)
+                {
                 int32 DirectionIndex=-1;
                 for (const FVector& Direction:Directions)
                 {
@@ -342,7 +359,8 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
                         // only the private witness camera elevation changes.
                         WitnessEye.Z=FMath::Max(EyeGround+FMath::Max(3.,Height*.65),Root.Z+Height*.85);
                     }
-                    if (ExactRepeat && DirectionIndex==0)
+                    if (Elevation>0.) WitnessEye.Z=FMath::Max(WitnessEye.Z,Root.Z+Height*Elevation);
+                    if (ExactRepeat && DirectionIndex==0 && Elevation==0.)
                     {
                         // Prior camera is not a gameplay position. Geometry,
                         // collision checks and runtime image gate remain live.
@@ -372,6 +390,7 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
                         Chosen={Asset,Material,Pipeline,Root,Location,WitnessEye,Height,Radius,Score,Hits};
                     if (Hits==0) return;
                 }
+                } // alternative private witness elevations
                 ++NoView;
             };
             for (auto* Group:StaticGroups)
