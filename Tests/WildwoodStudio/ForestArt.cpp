@@ -42,7 +42,10 @@ int main()
     {
         if(id>=other||std::abs(p.X-q.X)>4.5||std::abs(p.Y-q.Y)>4.5)continue;
         if(p.AssemblyId==q.AssemblyId&&(p.Interaction==A::Contact::None||q.Interaction==A::Contact::None))continue;
-        assert(std::hypot(p.X-q.X,p.Y-q.Y)+1.e-8>=A::Gap(p.Kind,q.Kind,p.Interaction,q.Interaction,p.HeelRadiusM,q.HeelRadiusM));
+        // Fitted long real geometry uses measured oriented rectangular
+        // clearance, not a radius equal to half its entire length.
+        if(A::FittedLong(p)||A::FittedLong(q))assert(!A::PhysicalConflict(p,q));
+        else assert(std::hypot(p.X-q.X,p.Y-q.Y)+1.e-8>=A::Gap(p.Kind,q.Kind,p.Interaction,q.Interaction,p.HeelRadiusM,q.HeelRadiusM));
     }
     assert(roles[unsigned(Role::Spruce)]>0&&roles[unsigned(Role::Aspen)]>0&&roles[unsigned(Role::Fern)]>100&&roles[unsigned(Role::Grass)]>100&&roles[unsigned(Role::Moss)]>10&&roles[unsigned(Role::Root)]>10&&roles[unsigned(Role::Deadwood)]>0&&roles[unsigned(Role::Stone)]>0);
     assert(patches>100&&children>1000);assert(roles[unsigned(Role::Aspen)]+roles[unsigned(Role::Spruce)]>=205);

@@ -36,6 +36,7 @@ struct Placement
     Contact Interaction=Contact::None;
     std::uint64_t ParentId=0; // actual admitted root/trunk, zero for stand-alone legacy or ecology parent
     double HabitatPriority=0.; // deterministic local ecological quality, only mass detail
+    double HalfLengthM=0.,HalfWidthM=0.,FootprintYaw=0.; // fitted actual long geological obstacle
     bool operator==(const Placement&)const=default;
 };
 // Measured native horizontal source extents (geometric mean of X/Y, metres).
@@ -166,6 +167,23 @@ inline double Gap(Role a,Role b,Contact ca,Contact cb,double ra,double rb)
     if(ca==Contact::Obstacle&&cb==Contact::Obstacle)return .85*(ra+rb);
     if(ca==Contact::Obstacle||cb==Contact::Obstacle)return .65*(ra+rb);
     return .68*(ra+rb);
+}
+inline bool FittedLong(const Placement& p){return p.Interaction==Contact::Obstacle&&p.HalfLengthM>0.&&p.HalfWidthM>0.;}
+inline bool PhysicalConflict(const Placement& a,const Placement& b)
+{
+    const bool aLong=FittedLong(a),bLong=FittedLong(b);
+    // Replace over-conservative disc clearance only for the actual fitted
+    // axis vs a shorter object/trunk; use its measured width and length plus
+    // conservative heel clearance. Long-vs-long keeps prior circle exclusion.
+    if(aLong!=bLong){const auto& longArt=aLong?a:b;const auto& other=aLong?b:a;
+        const double dx=other.X-longArt.X,dy=other.Y-longArt.Y,co=std::cos(longArt.FootprintYaw),si=std::sin(longArt.FootprintYaw);
+        const double along=std::max(0.,std::abs(dx*co+dy*si)-longArt.HalfLengthM),across=std::max(0.,std::abs(-dx*si+dy*co)-longArt.HalfWidthM);
+        const double clearance=other.HeelRadiusM+(Mature(other.Kind)?.15:.10);
+        return along*along+across*across<clearance*clearance;
+    }
+    const double gap=Gap(a.Kind,b.Kind,a.Interaction,b.Interaction,a.HeelRadiusM,b.HeelRadiusM);
+    const double dx=a.X-b.X,dy=a.Y-b.Y;
+    return std::abs(dx)<gap&&std::abs(dy)<gap&&dx*dx+dy*dy<gap*gap;
 }
 inline bool Owns(const Placement& a,int tx,int ty)
 {return int(std::floor(a.X/TileM))==tx&&int(std::floor(a.Y/TileM))==ty;}
@@ -376,8 +394,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
     const auto overlaps=[&](const Placement& p,const Placement& higher){
         if(p.ParentId==higher.Id&&p.Interaction==Contact::None)return false;
         if(p.AssemblyId==higher.AssemblyId&&p.Interaction==Contact::None&&higher.Interaction==Contact::Obstacle)return false;
-        const double gap=Gap(p.Kind,higher.Kind,p.Interaction,higher.Interaction,p.HeelRadiusM,higher.HeelRadiusM);
-        const double dx=p.X-higher.X,dy=p.Y-higher.Y;return std::abs(dx)<gap&&std::abs(dy)<gap&&dx*dx+dy*dy<gap*gap;
+        return PhysicalConflict(p,higher);
     };
     if(denseGround&&ecology)
     {
@@ -391,7 +408,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
         const auto eligible=[&](const Placement& p,const Site& h,double slope,double gap){
             if(!Safe(h,slope,gap)||h.Wet||h.WaterDepthM>.001||!clear(p))return false;
             for(const auto& t:crowns){if(p.ParentId==t.Id&&p.Interaction==Contact::None)continue;
-                if(std::hypot(p.X-t.X,p.Y-t.Y)<Gap(p.Kind,t.Kind,p.Interaction,t.Interaction,p.HeelRadiusM,t.HeelRadiusM))return false;}
+                if(PhysicalConflict(p,t))return false;}
             return true;
         };
         // Parent candidates occupy the same global signed lattice regardless
@@ -426,6 +443,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
                 const double axis=yaw+(d&&d->DepthM>d->WidthM?Pi*.5:0.);
                 if(!Ecology::FitsAxis(sample,h,x,y,axis,.5*length,.5*width,.22))continue;
                 p={Mix(k),k,Assembly::LargeDeadfall,Role::Deadwood,0,x,y,0.,0.,0.,1.,yaw,1.,target,.52*length,.17,Contact::Obstacle};
+                p.HalfLengthM=.5*length;p.HalfWidthM=.5*width;p.FootprintYaw=axis;
             }
             else if(h.RockPotential>.65&&h.Slope>.18&&Unit(k^0x8a1ull)<.44*h.RockPotential)
             {
@@ -436,8 +454,30 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
                 const double axis=yaw+(d&&d->DepthM>d->WidthM?Pi*.5:0.);
                 if(!Ecology::FitsAxis(sample,h,x,y,axis,extent*.50,width*.50,.30))continue;
                 p={Mix(k),k,Assembly::RockCompanion,Role::Cliff,0,x,y,0.,0.,0.,1.,yaw,1.,target,.51*extent,.22,Contact::Obstacle};
+                p.HalfLengthM=.5*extent;p.HalfWidthM=.5*width;p.FootprintYaw=axis;
             }
             else continue;
+            apply(p,h);if(eligible(p,h,.49,1.7))candidates.push_back(p);
+          }
+        // Distinct geological nomination: rocky terrain can host a fitted
+        // ledge even when the separate succession generator selected a tree.
+        // Physical precedence and measured shape clearance resolve overlap;
+        // terrain dry/slope/15-sample fit requirements remain identical.
+        constexpr double GeologyStep=9.4;
+        for(int j=int(std::floor((minY-8.5)/GeologyStep));j<=int(std::floor((maxY+8.5)/GeologyStep));++j)
+          for(int i=int(std::floor((minX-8.5)/GeologyStep));i<=int(std::floor((maxX+8.5)/GeologyStep));++i)
+          {
+            const auto k=Key(i,j,seed,0xb313full);const double x=(i+.5)*GeologyStep+3.0*(Unit(k^0x14ull)-.5),y=(j+.5)*GeologyStep+3.0*(Unit(k^0x26ull)-.5);
+            if(x<minX-8.2||x>maxX+8.2||y<minY-8.2||y>maxY+8.2)continue;
+            const Site h=sample(x,y);if(!Safe(h,.49,1.7)||h.Wet||h.WaterDepthM>.001||h.RockPotential<=.65||h.Slope<=.18||Unit(k^0xa13bull)>.65*h.RockPotential)continue;
+            const double yaw=std::atan2(h.NormalY,h.NormalX)+Pi*.5;
+            const double target=4.8+2.3*Unit(k^0x11full);const auto* d=metrics?metrics->Scan(Role::Cliff,0):nullptr;
+            const double scale=d?std::min(2.,target/std::max({d->WidthM,d->DepthM,d->HeightM})):1.;
+            const double length=d?scale*std::max(d->WidthM,d->DepthM):target,width=d?scale*std::min(d->WidthM,d->DepthM):1.1;
+            const double axis=yaw+(d&&d->DepthM>d->WidthM?Pi*.5:0.);
+            if(!Ecology::FitsAxis(sample,h,x,y,axis,.5*length,.5*width,.30))continue;
+            Placement p{Mix(k),k,Assembly::RockCompanion,Role::Cliff,0,x,y,0.,0.,0.,1.,yaw,1.,target,.51*length,.22,Contact::Obstacle};
+            p.HalfLengthM=.5*length;p.HalfWidthM=.5*width;p.FootprintYaw=axis;
             apply(p,h);if(eligible(p,h,.49,1.7))candidates.push_back(p);
           }
         // Freeze candidate root admission before any companions. Distinct

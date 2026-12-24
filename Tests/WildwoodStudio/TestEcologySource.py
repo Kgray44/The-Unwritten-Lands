@@ -6,7 +6,7 @@ class Ecology(unittest.TestCase):
         e=(R/"ForestEcology.h").read_text();p=(R/"ForestArt.h").read_text()
         for token in ("SuccessionWeight","DeadfallWeight","TrunkBedWeight","RiverShelfWeight","FitsAxis","h.Wet||h.Channel","center.NormalX*dx+center.NormalY*dy"):
             self.assertIn(token,e)
-        for token in ("Ecology::CanopyContext","ParentId","Ecology::FitsAxis","p.ParentId||p.Group==Assembly::RiverShelf)?4u:3u","admitted.push_back(p)","parent.AssemblyId","parent.Id","denseGround&&ecology","TileBudget=320","AdmitGroundMass","GroundMassBudgetRejected","HabitatPriority","demand/total","plan.GroundMassRequested"):
+        for token in ("Ecology::CanopyContext","ParentId","Ecology::FitsAxis","p.ParentId||p.Group==Assembly::RiverShelf)?4u:3u","admitted.push_back(p)","parent.AssemblyId","parent.Id","denseGround&&ecology","TileBudget=320","AdmitGroundMass","GroundMassBudgetRejected","HabitatPriority","demand/total","plan.GroundMassRequested","PhysicalConflict","HalfLengthM","HalfWidthM","GeologyStep=9.4"):
             self.assertIn(token,p)
     def test_real_dimensions_and_clear_path(self):
         n=(R/"ForestArtNative.cpp").read_text();w=(R/"StudioWorld.cpp").read_text()

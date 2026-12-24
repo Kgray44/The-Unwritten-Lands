@@ -39,6 +39,11 @@ int main()
     for(unsigned b=0;b<16;++b){assert(taken[b]>=(b+1)/2&&taken[b]<=(b+2)/2);for(const auto& p:admitted)if(unsigned((p.Id-1000)/100)==b)assert(p.HabitatPriority>=double(b+1-taken[b]));}
     std::reverse(demand.begin(),demand.end());assert(A::AdmitGroundMass(5,-2,1,demand,68)==admitted);
     assert(A::AdmitGroundMass(5,-2,1,demand,0).empty());
+    A::Placement ledge;ledge.Kind=Role::Cliff;ledge.Interaction=A::Contact::Obstacle;ledge.HeelRadiusM=3.;ledge.HalfLengthM=3.;ledge.HalfWidthM=.6;
+    A::Placement tree;tree.Kind=Role::Spruce;tree.Interaction=A::Contact::Trunk;tree.HeelRadiusM=.6;
+    tree.X=0.;tree.Y=1.5;assert(!A::PhysicalConflict(ledge,tree));tree.Y=.8;assert(A::PhysicalConflict(ledge,tree));
+    tree.X=3.3;tree.Y=0.;assert(A::PhysicalConflict(ledge,tree));
+    ledge.FootprintYaw=A::Pi*.5;tree.X=1.6;tree.Y=0.;assert(!A::PhysicalConflict(ledge,tree));
     const auto metrics=NativeGroundReadbackFixture();constexpr std::uint64_t seed=0x57494c44574f4f44ull;
     const auto clear=[](const A::Placement&p){if(std::hypot(p.X+20.,p.Y-12.)<=2.+p.HeelRadiusM)return false;
         return !(A::Ecological(p.Group)&&(p.Interaction==A::Contact::Obstacle||p.Interaction==A::Contact::Trunk)&&p.X>-20.-p.HeelRadiusM&&p.X<-8.+p.HeelRadiusM&&std::abs(p.Y-12.)<.80+p.HeelRadiusM);};
@@ -57,16 +62,17 @@ int main()
             if(!A::Ecological(n.Group))continue;const auto h=Terrain(n.X,n.Y);assert(!h.Wet&&h.WaterDepthM<=.001&&h.DrainageDistanceM>=1.55);
             assert(std::abs(n.Z+n.EmbedM-h.HeightM)<1.e-8);children+=unsigned(n.ParentId!=0);bankRoots+=unsigned(n.Group==A::Assembly::RiverShelf);rootGrove+=unsigned(n.Group==A::Assembly::TrunkGrove);
             if(!n.ParentId&&n.Kind==Role::Deadwood){++logs;assert(n.TargetLengthM>=4.&&n.TargetLengthM<=5.45);const auto d=metrics.Scan(n.Kind,n.Variant);const double scale=std::min(2.,n.TargetLengthM/std::max({d->WidthM,d->DepthM,d->HeightM}));const double axis=n.Yaw+(d->DepthM>d->WidthM?A::Pi*.5:0.);assert(E::FitsAxis(Terrain,h,n.X,n.Y,axis,.5*std::max(d->WidthM,d->DepthM)*scale,.5*std::min(d->WidthM,d->DepthM)*scale,.22));}
-            if(!n.ParentId&&n.Kind==Role::Cliff)++ledges;
+            if(!n.ParentId&&n.Kind==Role::Cliff){++ledges;assert(n.TargetLengthM>=4.8&&n.TargetLengthM<=7.1&&A::FittedLong(n)&&E::FitsAxis(Terrain,h,n.X,n.Y,n.FootprintYaw,n.HalfLengthM,n.HalfWidthM,.30));}
         }
         assert(A::PlanTile(seed,i,j,Terrain,clear,&metrics,true,true).Items==p.Items);
     }
     unsigned interiorChildren=0,orphans=0;
-    for(const auto& [id,p]:all){if(p.ParentId&&std::abs(p.X)<40.&&std::abs(p.Y)<40.){++interiorChildren;const auto it=all.find(p.ParentId);if(it==all.end()){++orphans;continue;}
+    for(const auto& [id,p]:all){if(p.ParentId&&std::abs(p.X)<40.&&std::abs(p.Y)<40.){++interiorChildren;const auto it=all.find(p.ParentId);if(it==all.end()){++orphans;std::fprintf(stderr,"orphan child %llu parent %llu group %u role %u at %.2f,%.2f\n",static_cast<unsigned long long>(p.Id),static_cast<unsigned long long>(p.ParentId),unsigned(p.Group),unsigned(p.Kind),p.X,p.Y);continue;}
         assert(it->second.AssemblyId==p.AssemblyId&&std::hypot(p.X-it->second.X,p.Y-it->second.Y)<4.6);}
     }
     assert(saturated>0&&budgetRejected>0&&massRequested>budgetRejected);
     std::printf("planned nonblocking mass admission requested=%u budget rejected=%u saturated tiles=%u, no mandatory overflow\n",massRequested,budgetRejected,saturated);
+    std::fprintf(stderr,"ecology observed: macro=%u young=%u->%u logs=%u ledges=%u trunk-grove=%u bank=%u children=%u checked interior=%u orphans=%u mass_requested=%u budget_rejected=%u saturated=%u\n",macro,oldYoung,young,logs,ledges,rootGrove,bankRoots,children,interiorChildren,orphans,massRequested,budgetRejected,saturated);
     assert(orphans==0&&interiorChildren>40&&macro>1000&&children>100&&rootGrove>100&&bankRoots>0&&young>oldYoung&&logs>0&&ledges>0);
     std::printf("ecology 64 tiles total %u -> %u, preserved macro=%u peak=%u young=%u -> %u large logs=%u ledges=%u trunk-grove companions=%u bank=%u children=%u interior parent links=%u orphans=%u\n",dense,advanced,macro,peak,oldYoung,young,logs,ledges,rootGrove,bankRoots,children,interiorChildren,orphans);
     WildwoodStudio::TerrainRecipe spec;spec.Seed=seed;spec.HalfExtentM=256.;spec.CellM=4.;spec.ReliefM=84.;spec.MicroReliefM=.42;spec.FineReliefM=.055;
