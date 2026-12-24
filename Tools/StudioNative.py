@@ -177,7 +177,7 @@ def monitored(P,args,log,timeout):
             stop_owned(child,owner);raise
         return child.returncode,round(time.monotonic()-start,3)
 
-def qualify(commit,attempt,copy_root=None,coverage=False):
+def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None):
     if git("rev-parse","HEAD").strip()!=commit or git("status","--porcelain"):raise RuntimeError("Clean exact source required")
     copy=Path(copy_root) if copy_root else PROJECT_ROOT/commit[:12]
     if not copy.is_absolute() or copy.parent!=PROJECT_ROOT or copy.resolve()!=copy:raise RuntimeError("Exact isolated Studio copy root required")
@@ -215,15 +215,27 @@ def qualify(commit,attempt,copy_root=None,coverage=False):
         try:
             stamp=work/"Intermediate/GenesisBuild.h"
             stamp.parent.mkdir(exist_ok=True)
-            material=f'#pragma once\nnamespace Genesis::RunningBuild {{ inline constexpr auto Title=TEXT("Studio {attempt}"); inline constexpr auto Revision=TEXT("{commit[:8]}"); }}\n'
+            stamp_attempt=reuse_attempt or attempt
+            material=f'#pragma once\nnamespace Genesis::RunningBuild {{ inline constexpr auto Title=TEXT("Studio {stamp_attempt}"); inline constexpr auto Revision=TEXT("{commit[:8]}"); }}\n'
             if stamp.exists() and stamp.read_text()!=material:raise RuntimeError("Prior build stamp belongs to a different proof")
+            if not stamp.exists() and reuse_attempt:raise RuntimeError("Prior native stamp absent")
             if not stamp.exists():stamp.write_text(material,encoding="ascii",newline="\n")
             out.update(status="RUNNING");P.write(result,out)
-            ec,etime=monitored(P,[P.UE/"Engine/Build/BatchFiles/Build.bat","UnwrittenLandsEditor","Win64","Development",f"-Project={work/'UnwrittenLands.uproject'}","-MaxParallelActions=2","-NoHotReloadFromIDE"],compile_log,2700)
-            out.update(editor_exit=ec,editor_seconds=etime);P.write(result,out)
-            if ec!=0 or "Result: Succeeded" not in compile_log.read_text(errors="replace"):raise RuntimeError("Actual native compile failed")
-            dll=regular(work,work/"Binaries/Win64/UnrealEditor-UnwrittenLands.dll")
-            out["editor_dll_sha256"]=sha(dll)
+            dll=regular(work,work/"Binaries/Win64/UnrealEditor-UnwrittenLands.dll",present=bool(reuse_attempt)) if reuse_attempt else None
+            if reuse_attempt:
+                if reuse_attempt==attempt:raise RuntimeError("Reused build must have a distinct proof attempt")
+                predecessor=regular(ROOT,ROOT/"Evidence"/f"studio-native-{commit[:8]}-{reuse_attempt}-result.json")
+                prior=json.loads(predecessor.read_text())
+                if prior.get("source")!=commit or prior.get("status") not in ("LOCAL_EDITOR_ROUTE_PASS_PENDING_VISUAL_REVIEW","LOCAL_EDITOR_COVERAGE_PASS_PENDING_VISUAL_REVIEW") or prior.get("editor_exit")!=0 or prior.get("game_exit")!=0 or prior.get("copy_receipt_sha256")!=sha(receipt) or prior.get("editor_dll_sha256")!=sha(dll):
+                    raise RuntimeError("Exact retired editor proof/unchanged DLL required to reuse native build")
+                if not stamp.exists() or stamp.read_text()!=material:raise RuntimeError("Exact prior native build stamp missing")
+                out.update(editor_exit=0,editor_seconds=0,editor_dll_sha256=sha(dll),reused_editor=True,prior_qualification=str(predecessor),prior_qualification_sha256=sha(predecessor),executable_stamp_attempt=reuse_attempt);P.write(result,out)
+            else:
+                ec,etime=monitored(P,[P.UE/"Engine/Build/BatchFiles/Build.bat","UnwrittenLandsEditor","Win64","Development",f"-Project={work/'UnwrittenLands.uproject'}","-MaxParallelActions=2","-NoHotReloadFromIDE"],compile_log,2700)
+                out.update(editor_exit=ec,editor_seconds=etime);P.write(result,out)
+                if ec!=0 or "Result: Succeeded" not in compile_log.read_text(errors="replace"):raise RuntimeError("Actual native compile failed")
+                dll=regular(work,work/"Binaries/Win64/UnrealEditor-UnwrittenLands.dll")
+                out["editor_dll_sha256"]=sha(dll)
             profile.mkdir()
             args=[P.UE/"Engine/Binaries/Win64/UnrealEditor.exe",work/"UnwrittenLands.uproject",
                   "/Game/UnwrittenLands/Worlds/Maps/L_Windward?game=/Script/UnwrittenLands.HorizonMode"+("?WildwoodStudio01" if coverage else ""),
@@ -233,7 +245,7 @@ def qualify(commit,attempt,copy_root=None,coverage=False):
             ec,gtime=monitored(P,args,process_log,900)
             out.update(game_exit=ec,game_seconds=gtime);P.write(result,out)
             if sha(dll)!=out["editor_dll_sha256"]:raise RuntimeError("Editor artifact changed")
-            out.update((inspect_coverage if coverage else inspect)(game_log,profile,commit,attempt,ec));P.write(result,out)
+            out.update((inspect_coverage if coverage else inspect)(game_log,profile,commit,stamp_attempt,ec));P.write(result,out)
         except BaseException as exc:
             out.update(status="FAIL",error=str(exc));P.write(result,out);raise
     return out
@@ -244,7 +256,9 @@ def main():
     parser.add_argument("--owner-native-slot-reviewed",action="store_true",required=True)
     parser.add_argument("--copy-root",help="Explicit retained Studio project after verified narrow source repair")
     parser.add_argument("--coverage",action="store_true",help="Separate deterministic coverage/measurement after basic real menu route")
+    parser.add_argument("--reuse-native-attempt",help="Exact retired passing same-source DLL/stamp, separate new route evidence")
     a=parser.parse_args()
     if not re.fullmatch("[a-f0-9]{40}",a.sha) or not re.fullmatch("[a-z0-9-]{1,24}",a.attempt):raise ValueError("Exact source and bounded attempt required")
-    print(json.dumps(qualify(a.sha,a.attempt,a.copy_root,a.coverage),indent=2))
+    if a.reuse_native_attempt and not re.fullmatch("[a-z0-9-]{1,24}",a.reuse_native_attempt):raise ValueError("Bounded prior proof attempt required")
+    print(json.dumps(qualify(a.sha,a.attempt,a.copy_root,a.coverage,a.reuse_native_attempt),indent=2))
 if __name__=="__main__":main()
