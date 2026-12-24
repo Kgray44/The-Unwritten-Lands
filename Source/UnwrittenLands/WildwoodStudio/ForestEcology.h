@@ -60,4 +60,45 @@ template<class Sampler,class H> bool FitsAxis(const Sampler& sample,const H& cen
     }
     return true;
 }
+
+// Exact native MakeFromZX tangent basis and 15 support samples. A rock's
+// bounding-box heel sits below the local physical terrain across its footprint,
+// not simply at the central point. This is a conservative support envelope, not
+// a claim that every actual mesh vertex or authored collision is covered.
+struct RockSeat {bool Valid=false;double EmbedM=0.,ExposedM=0.,HalfLengthM=0.,HalfWidthM=0.,Axis=0.;};
+template<class Sampler,class H,class Dimensions>
+RockSeat FitEmbeddedRock(const Sampler& sample,const H& c,double x,double y,double yaw,const Dimensions& d,double scale,double minBurial=.22,double maxBurial=.70,double gap=1.7,double minCenterNormal=.78,double minSupportNormal=.76)
+{
+    RockSeat result;
+    if(!d.Valid()||!std::isfinite(scale+yaw+minBurial+maxBurial+gap+minCenterNormal+minSupportNormal)||scale<=0.||minBurial<0.||maxBurial<=minBurial||minCenterNormal<.70||minSupportNormal<.68||
+       c.NormalZ<minCenterNormal||!c.Valid||c.Wet||c.Channel||c.WaterDepthM>.001||c.DrainageDistanceM<gap)return result;
+    const double co=std::cos(yaw),si=std::sin(yaw),dot=co*c.NormalX+si*c.NormalY;
+    const double ax=co-dot*c.NormalX,ay=si-dot*c.NormalY,az=-dot*c.NormalZ;
+    const double n=std::sqrt(ax*ax+ay*ay+az*az);if(n<1.e-8)return result;
+    const double ux=ax/n,uy=ay/n,uz=az/n;
+    const double vx=c.NormalY*uz-c.NormalZ*uy,vy=c.NormalZ*ux-c.NormalX*uz,vz=c.NormalX*uy-c.NormalY*ux;
+    const double rx=.5*d.WidthM*scale,ry=.5*d.DepthM*scale,vertical=d.HeightM*scale*c.NormalZ;
+    if(!(vertical>.025))return result;
+    double drop=0.;
+    for(double a:{-1.,-.5,0.,.5,1.})for(double b:{-1.,0.,1.})
+    {
+        const double dx=a*rx*ux+b*ry*vx,dy=a*rx*uy+b*ry*vy,dz=a*rx*uz+b*ry*vz;
+        const H h=sample(x+dx,y+dy);
+        if(!h.Valid||!std::isfinite(h.HeightM+h.NormalZ+h.WaterDepthM+h.DrainageDistanceM)||h.Wet||h.Channel||h.WaterDepthM<0.||h.WaterDepthM>.001||h.DrainageDistanceM<gap||h.NormalZ<minSupportNormal)return result;
+        // Highest actual ground is allowed to bury a corner naturally. Only
+        // lower ground creates a suspended edge; reject excessive uplift.
+        drop=std::max(drop,c.HeightM+dz-h.HeightM);
+    }
+    const double embed=std::max(vertical*minBurial,drop+.018);
+    if(embed>vertical*maxBurial)return result;
+    result.Valid=true;result.EmbedM=embed;result.ExposedM=vertical-embed+drop;
+    // Native sloped rock OBB projects as a skew quadrilateral; reserve a
+    // conservative horizontal oriented rectangle around the actual base and
+    // top excursion, not merely the unprojected source XY dimensions.
+    result.Axis=ry>rx?std::atan2(vy,vx):std::atan2(uy,ux);
+    const double ac=std::cos(result.Axis),as=std::sin(result.Axis),height=d.HeightM*scale;
+    result.HalfLengthM=rx*std::abs(ux*ac+uy*as)+ry*std::abs(vx*ac+vy*as)+height*std::abs(c.NormalX*ac+c.NormalY*as);
+    result.HalfWidthM=rx*std::abs(-ux*as+uy*ac)+ry*std::abs(-vx*as+vy*ac)+height*std::abs(-c.NormalX*as+c.NormalY*ac);
+    return result;
+}
 }
