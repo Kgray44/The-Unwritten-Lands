@@ -956,12 +956,12 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
                     // Diagnostic only: actual source-render geometry, not a
                     // visually substituted tree. Native skeletal raster remains.
                     const FString ProxyPath=TEXT("/Game/Foundry/LanternRTProxy/SM_RT_")+SkinMesh->GetName();
-                    auto* Mesh=LoadObject<UStaticMesh>(nullptr,*ProxyPath);
-                    if (Mesh && Mesh->IsCompiling()) FAssetCompilingManager::Get().FinishAllCompilation();
-                    if (!Mesh || Mesh->IsCompiling() || !Mesh->IsNaniteAssembly()) return false;
+                    auto* RayMesh=LoadObject<UStaticMesh>(nullptr,*ProxyPath);
+                    if (RayMesh && RayMesh->IsCompiling()) FAssetCompilingManager::Get().FinishAllCompilation();
+                    if (!RayMesh || RayMesh->IsCompiling() || !RayMesh->IsNaniteAssembly()) return false;
                     auto* LightMesh=NewObject<UHierarchicalInstancedStaticMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
                     Generated.Add(LightMesh);LightMesh->ComponentTags.Add(TEXT("LanternRTExactStaticProxy"));
-                    LightMesh->SetupAttachment(Land);LightMesh->SetStaticMesh(Mesh);
+                    LightMesh->SetupAttachment(Land);LightMesh->SetStaticMesh(RayMesh);
                     const bool StaticVisual=FParse::Param(FCommandLine::Get(),TEXT("LanternRTStaticVisualDiagnostic"));
                     // Alternate offscreen-only arm exposes static cards to
                     // Lumen while hiding skeletal raster; not a game mode.
@@ -980,7 +980,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
                     LightMesh->SetCullDistances(TallMeshes.Contains(Entry.Key)?FMath::Max(StartCull,33000):StartCull,TallMeshes.Contains(Entry.Key)?FMath::Max(EndCull,41000):EndCull);
                     LightMesh->AddInstances(Entry.Value,Tree,false,false);LightMesh->RegisterComponent();
                     if (!LightMesh->IsRegistered() || LightMesh->GetInstanceCount()!=Entry.Value.Num()) return false;
-                    UE_LOG(LogTemp,Display,TEXT("LANTERN_RT_EXACT_PROXY source=%s mesh=%s count=%d"),*SkinMesh->GetPathName(),*Mesh->GetPathName(),LightMesh->GetInstanceCount());
+                    UE_LOG(LogTemp,Display,TEXT("LANTERN_RT_EXACT_PROXY source=%s mesh=%s count=%d"),*SkinMesh->GetPathName(),*RayMesh->GetPathName(),LightMesh->GetInstanceCount());
                 }
             }
 #endif
