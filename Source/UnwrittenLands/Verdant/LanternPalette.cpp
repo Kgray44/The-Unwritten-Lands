@@ -92,9 +92,36 @@ UDynamicWindSubsystem* DynamicWind(UWorld* World)
     auto* Type=LoadClass<UWorldSubsystem>(nullptr,TEXT("/Script/DynamicWind.DynamicWindSubsystem"));
     return Type && World ? static_cast<UDynamicWindSubsystem*>(World->GetSubsystemBase(Type)) : nullptr;
 }
+bool LivingGroundRequested()
+{
+    return FParse::Param(FCommandLine::Get(),TEXT("LanternLivingGroundTrial")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("LanternAspenTrial"));
+}
+const TCHAR* LivingGroundPath(const FString& Path)
+{
+    if(Path==Paths::GrassSourceMaterial)return TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MI_LivingGrass");
+    if(Path==TEXT("/Game/Foundry/Scans/Fern/fern_02_2k/Materials/fern_02.fern_02"))return TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MI_LivingFern");
+    if(Path==TEXT("/Game/Foundry/Scans/Flower/dandelion_01_2k/Materials/dandelion_01.dandelion_01"))return TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MI_LivingFlower");
+    return nullptr;
+}
+bool LivingGroundWind(const UStaticMeshComponent& Component)
+{
+    if(!LivingGroundRequested())return false;
+    for(int32 I=0;I<Component.GetNumMaterials();++I)
+        if(auto* M=Component.GetMaterial(I); M && M->GetPathName().StartsWith(TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MI_Living"))) return true;
+    return false;
+}
 UMaterialInterface* StaticSourceMaterial(UMaterialInterface* Original)
 {
     if (!Original) return nullptr;
+    if(LivingGroundRequested())
+        if(const TCHAR* Path=LivingGroundPath(Original->GetPathName()))
+        {
+            auto* Derived=Asset<UMaterialInterface>(Path);
+            // The grass source was already independently admitted as opaque.
+            const EBlendMode Expected=Original->GetPathName()==Paths::GrassSourceMaterial?BLEND_Opaque:Original->GetBlendMode();
+            return Derived && Derived->GetBlendMode()==Expected && Derived->IsTwoSided() ? Derived : nullptr;
+        }
     // Exact source glTF uses BLEND but its base image is RGB-only JPEG,
     // factor alpha is 1, and all 17 native polygon meshes lack vertex alpha.
     // Its admitted derivative only corrects blend mode. Keep the original
@@ -181,6 +208,16 @@ bool BindStaticSourceMaterials(UStaticMeshComponent& Component)
             }
         }
     }
+    if(LivingGroundWind(Component))
+    {
+        const auto Bounds=Mesh->GetBoundingBox();
+        if(!Bounds.IsValid || Bounds.GetSize().Z<=1.)return false;
+        Component.SetCustomPrimitiveDataFloat(20,Bounds.Min.Z);
+        Component.SetCustomPrimitiveDataFloat(21,Bounds.GetSize().Z);
+        Component.SetEvaluateWorldPositionOffset(true);
+        Component.SetWorldPositionOffsetDisableDistance(0);
+        UE_LOG(LogTemp,Display,TEXT("LANTERN_LIVING_GROUND_BIND mesh=%s min_z=%.3f height=%.3f"),*Mesh->GetPathName(),Bounds.Min.Z,Bounds.GetSize().Z);
+    }
     return StaticSourceMaterialsMatch(Component);
 }
 void ConfigureStaticRendering(UStaticMeshComponent& Component,UStaticMesh* Mesh)
@@ -244,6 +281,9 @@ bool Available()
     if (AspenTrialRequested())
         for (const auto Role:{Kind::Aspen,Kind::AspenSapling})
             for (const TCHAR* Path:Palette(Role)) if (!FPackageName::DoesPackageExist(Path)) return false;
+    if(LivingGroundRequested())
+        for(const TCHAR* Path:{TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MI_LivingGrass"),TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MI_LivingFern"),TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MI_LivingFlower"),TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MPC_LivingGroundWind")})
+            if(!FPackageName::DoesPackageExist(Path))return false;
     if (NativeAlderTrialRequested() && !FPackageName::DoesPackageExist(Paths::NativeAlder)) return false;
     if (OriginalPivotTrialRequested() && !FPackageName::DoesPackageExist(Paths::OriginalPivot)) return false;
     return FPackageName::DoesPackageExist(Paths::GroundVariant) && FPackageName::DoesPackageExist(Paths::Floor) && FPackageName::DoesPackageExist(Paths::Base) &&
@@ -445,6 +485,10 @@ void ApplyWind(UWorld* World,const FVector2D& Wind,double ReferenceSpeed)
     // The actual BlackAlder SimpleWind material reads this source collection.
     // Retain authored parameter defaults at nominal site wind speed; scale
     // only the wind controls, never health, season, light or coloration.
+    if(LivingGroundRequested() && World)
+        if(auto* Growth=Asset<UMaterialParameterCollection>(TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MPC_LivingGroundWind")))
+            if(auto* Live=World->GetParameterCollectionInstance(Growth))
+                Live->SetVectorParameterValue(TEXT("WindVelocity"),FLinearColor(Wind.X,Wind.Y,0.f,0.f));
     auto* Collection=Asset<UMaterialParameterCollection>(Paths::FoliageCollection);
     auto* Runtime=World && Collection ? World->GetParameterCollectionInstance(Collection) : nullptr;
     if (!Runtime) return;
@@ -618,7 +662,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
     // Preserve physical species, IDs, root placement, giant targets and RNG.
     // Only visual selection changes in this independent native trial. Mature
     // spruce A/B/C have authored branch dynamics; young Aspen D is not a giant.
-    const Kind ArtRole=QualifiedWindTrialRequested() && BaseRole==Kind::Alder ? Kind::Spruce :
+    const Kind ArtRole=QualifiedWindTrialRequested() && !LivingGroundRequested() && BaseRole==Kind::Alder ? Kind::Spruce :
         AspenTrialRequested() && BaseRole==Kind::Alder ? Kind::Aspen :
         AspenTrialRequested() && BaseRole==Kind::Sapling ? Kind::AspenSapling : BaseRole;
     const bool YoungTree=BaseRole==Kind::Sapling;
@@ -640,7 +684,8 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
     TSet<UObject*> TallMeshes;
     TMap<UObject*,int32> AspenGiantSourceCounts;
     int32 TallCount=0,NativeCount=0; double TallTotal=0.,TallMax=0.,NativeMin=1.e30,NativeMax=0.,NativeTotal=0.;
-    TMap<UStaticMesh*,TArray<FTransform>> RootLists,FernLists,PebbleLists;
+    TMap<UStaticMesh*,TArray<FTransform>> RootLists,FernLists,FlowerLists,PebbleLists;
+    TSet<FIntPoint> GroundCoverCells;
     for (int I=0;I<Stock.GetInstanceCount();++I)
     {
         FTransform Original;
@@ -765,23 +810,27 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
         {
             const uint64 Seed=StemIds[I]^0x1f057aa25bb3ull;
             const auto Habitat=ValleyWorld->At(P.X*.01,P.Y*.01);
-            if (Habitat && Rules::Unit(Seed)<Rules::FernChance(Habitat->Moisture,Habitat->Exposure,Habitat->Bedrock,Habitat->SlopeRad,Habitat->ChannelM,Habitat->WaterM))
+            auto FernAdmission=[&](const auto& H){return LivingGroundRequested()?Rules::LivingFernChance(H.Moisture,H.Exposure,H.Bedrock,H.SlopeRad,H.ChannelM,H.WaterM):Rules::FernChance(H.Moisture,H.Exposure,H.Bedrock,H.SlopeRad,H.ChannelM,H.WaterM);};
+            if (Habitat && Rules::Unit(Seed)<FernAdmission(*Habitat))
             {
                 const double Heading=6.283185307179586*Rules::Unit(Seed^0x38b8ull);
                 const auto Frame=Land->GetComponentTransform();
-                for (unsigned J=0;J<Rules::FernPatchSize(Seed^0xf0b1ull);++J)
+                for (unsigned J=0;J<(LivingGroundRequested()?Rules::LivingFernPatchSize(Seed^0xf0b1ull):Rules::FernPatchSize(Seed^0xf0b1ull));++J)
                 {
                     const uint64 Patch=Rules::Mix(Seed+J*0x9e3779b97f4a7c15ull);
-                    const double Angle=Heading+(Rules::Unit(Patch)-.5)*1.5;
-                    const double Radius=105.+135.*Rules::Unit(Patch^0xb3c7ull);
+                    const double Angle=Heading+(Rules::Unit(Patch)-.5)*(LivingGroundRequested()?2.2:1.5);
+                    const double Radius=105.+(LivingGroundRequested()?245.:135.)*Rules::Unit(Patch^0xb3c7ull);
                     const FVector Candidate=P+FVector(FMath::Cos(Angle)*Radius,FMath::Sin(Angle)*Radius,0.);
                     const auto LocalHabitat=ValleyWorld->At(Candidate.X*.01,Candidate.Y*.01);
-                    if (!LocalHabitat || Rules::FernChance(LocalHabitat->Moisture,LocalHabitat->Exposure,LocalHabitat->Bedrock,LocalHabitat->SlopeRad,LocalHabitat->ChannelM,LocalHabitat->WaterM)<=0.) continue;
+                    if (!LocalHabitat || FernAdmission(*LocalHabitat)<=0.) continue;
+                    const FIntPoint CoverCell(FMath::FloorToInt(Candidate.X/42.),FMath::FloorToInt(Candidate.Y/42.));
+                    if(LivingGroundRequested() && GroundCoverCells.Contains(CoverCell))continue;
                     const FVector World=Frame.TransformPosition(Candidate);
                     FHitResult Hit;
                     if (!Surface || !Surface->LineTraceComponent(Hit,World+FVector(0,0,450.),World-FVector(0,0,450.),FCollisionQueryParams::DefaultQueryParam)) continue;
-                    if (!Hit.ImpactNormal.IsNormalized() || Hit.ImpactNormal.Z<.92) continue;
-                    auto* Fern=Static(Kind::Fern,Patch^0x81baull);
+                    if (!Hit.ImpactNormal.IsNormalized() || Hit.ImpactNormal.Z<(LivingGroundRequested()?.86:.92)) continue;
+                    const bool Flower=LivingGroundRequested() && Rules::Unit(Patch^0x392fcbull)<Rules::BloomChance(LocalHabitat->Moisture,LocalHabitat->Exposure,LocalHabitat->Bedrock,LocalHabitat->SlopeRad,LocalHabitat->ChannelM,LocalHabitat->WaterM);
+                    auto* Fern=Static(Flower?Kind::Flower:Kind::Fern,Patch^0x81baull);
                     if (!Fern || !Fern->GetBoundingBox().IsValid) return false;
                     const auto FB=Fern->GetBoundingBox();
                     const FVector N=Frame.InverseTransformVectorNoScale(Hit.ImpactNormal).GetSafeNormal();
@@ -790,7 +839,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
                     const double Scale=.78+.42*Rules::Unit(Patch^0xa00cull);
                     FTransform Frond(Rot,Frame.InverseTransformPosition(Hit.ImpactPoint-FVector(0,0,1.)),FVector(Scale));
                     Frond.AddToTranslation(-Frond.TransformVector(FVector(FB.GetCenter().X,FB.GetCenter().Y,FB.Min.Z)));
-                    if (Frond.IsValid()) FernLists.FindOrAdd(Fern).Add(Frond);
+                    if (Frond.IsValid()) {if(Flower)FlowerLists.FindOrAdd(Fern).Add(Frond);else FernLists.FindOrAdd(Fern).Add(Frond);if(LivingGroundRequested())GroundCoverCells.Add(CoverCell);}
                 }
             }
         }
@@ -943,6 +992,8 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
             Count+=Batch->GetInstanceCount();
         }
         UE_LOG(LogTemp,Display,TEXT("LANTERN_DRAW form=%u mesh=%s count=%d"),TreeForm,*Entry.Key->GetPathName(),Entry.Value.Num());
+        if(LivingGroundRequested() && Tree && !YoungTree)
+            UE_LOG(LogTemp,Display,TEXT("LANTERN_MIXED_MATURE form=%u native_source=%s count=%d"),TreeForm,*Entry.Key->GetPathName(),Entry.Value.Num());
         Record(FString::Printf(TEXT("form%u"),TreeForm),Entry.Key->GetPathName(),CanonicalSites.FindChecked(Entry.Key));
     }
     if (Count!=Stock.GetInstanceCount()) return false;
@@ -965,6 +1016,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
     {
         auto* Batch=NewObject<UHierarchicalInstancedStaticMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
         Generated.Add(Batch); Batch->ComponentTags.Add(TEXT("LanternVisual")); Batch->SetupAttachment(Land); Verdant::Lantern::ConfigureStaticRendering(*Batch,Entry.Key); Batch->SetStaticMesh(Entry.Key);
+        if(LivingGroundRequested() && !BindStaticSourceMaterials(*Batch))return false;
         Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision); Batch->SetCanEverAffectNavigation(false);
         Batch->SetGenerateOverlapEvents(false); Batch->SetCastShadow(true); Batch->SetEvaluateWorldPositionOffset(true);
         Batch->SetCullDistances(2200,3400); Batch->SetWorldPositionOffsetDisableDistance(3400);
@@ -973,6 +1025,20 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
         Batch->ComponentTags.Add(TEXT("GroundContactRooted"));
         UE_LOG(LogTemp,Display,TEXT("LANTERN_FERN_PATCH mesh=%s count=%d"),*Entry.Key->GetPathName(),Entry.Value.Num());
         Record(TEXT("forest_fern_patch"),Entry.Key->GetPathName(),Entry.Value);
+    }
+    for(const auto& Entry:FlowerLists)
+    {
+        auto* Batch=NewObject<UHierarchicalInstancedStaticMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
+        Generated.Add(Batch);Batch->ComponentTags.Add(TEXT("LanternVisual"));Batch->SetupAttachment(Land);
+        ConfigureStaticRendering(*Batch,Entry.Key);Batch->SetStaticMesh(Entry.Key);
+        if(!BindStaticSourceMaterials(*Batch))return false;
+        Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);Batch->SetCanEverAffectNavigation(false);
+        Batch->SetGenerateOverlapEvents(false);Batch->SetCastShadow(true);Batch->SetEvaluateWorldPositionOffset(true);
+        Batch->SetCullDistances(2200,3400);Batch->SetWorldPositionOffsetDisableDistance(3400);
+        Batch->AddInstances(Entry.Value,false,false,false);Batch->RegisterComponent();
+        if(!Batch->IsRegistered() || Batch->GetInstanceCount()!=Entry.Value.Num())return false;
+        UE_LOG(LogTemp,Display,TEXT("LANTERN_BLOOM_PATCH mesh=%s count=%d"),*Entry.Key->GetPathName(),Entry.Value.Num());
+        Record(TEXT("forest_bloom_patch"),Entry.Key->GetPathName(),Entry.Value);
     }
     for (const auto& Entry:PebbleLists)
     {

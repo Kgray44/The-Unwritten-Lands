@@ -27,6 +27,19 @@ constexpr double FernChance(double Moisture,double Exposure,double Bedrock,doubl
     return std::clamp(.023+.28*Moisture*(1.-.66*Exposure)*(1.-Bedrock),0.,.24);
 }
 constexpr unsigned FernPatchSize(std::uint64_t Key) { return 3u+unsigned(Mix(Key)%4ull); }
+// Dense but habitat-limited living understory. Preserve clearings and water
+// channels, use a second presentation-only probability, never world RNG.
+constexpr double LivingFernChance(double Moisture,double Exposure,double Bedrock,double Slope,double Channel,double Water)
+{
+    if(Slope>.52 || Channel<2. || Water<2. || Bedrock>.75)return 0.;
+    return std::clamp(.06+.58*Moisture*(1.-.80*Exposure)*(1.-Bedrock),0.,.48);
+}
+constexpr unsigned LivingFernPatchSize(std::uint64_t Key){return 6u+unsigned(Mix(Key)%5ull);}
+constexpr double BloomChance(double Moisture,double Exposure,double Bedrock,double Slope,double Channel,double Water)
+{
+    if(Slope>.42 || Channel<2. || Water<2. || Bedrock>.6 || Exposure<.25)return 0.;
+    return std::clamp(.22*Exposure*(1.-Bedrock)*(.3+.7*Moisture),0.,.2);
+}
 constexpr double PebbleChance(double Bedrock,double Slope,double Channel,double Water)
 {
     if (Slope>.48 || Channel<1.5 || Water<1.5) return 0.;

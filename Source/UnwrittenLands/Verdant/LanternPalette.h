@@ -20,6 +20,7 @@ UStaticMesh* Static(Kind Role,uint64 Key);
 void ConfigureStaticRendering(UStaticMeshComponent& Component,UStaticMesh* Mesh);
 // Exact private derived material mapping only; original reference untouched.
 bool BindStaticSourceMaterials(UStaticMeshComponent& Component);
+bool LivingGroundWind(const UStaticMeshComponent& Component);
 bool StaticSourceMaterialsMatch(const UStaticMeshComponent& Component);
 UStaticMesh* StaticYoung(double StockHeightCm,uint64 Key);
 FTransform Fit(const FTransform& Original,const FBox& OriginalBounds,const FBox& ArtworkBounds,bool Tree);
