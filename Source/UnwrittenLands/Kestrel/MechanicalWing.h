@@ -203,9 +203,12 @@ inline std::array<LoadStay,3> Supports(const WingPose& P){
     S[2]=FoldStay({-32,0,10},SupportCollar(P)+SpineHinge(P),RearLength,{-1,0,-.18});
     return S;
 }
+// Bone-derived visual contact envelope (centimetres); never participates in flight forces.
+struct LegRing {bool Valid=false;Vec Center{},Axis{},Front{},Outer{};double FrontRadius=0.,OuterRadius=0.;};
 struct HarnessBody{
     std::array<std::array<Vec,8>,2> Shoulder{},ShoulderOut{};
     std::array<std::array<Vec,9>,2> Leg{},LegOut{};
+    std::array<LegRing,2> LegFit{};
     HarnessBody(){for(std::size_t I=0;I<2;++I){const double S=I?1.:-1.;
         // Side return paths follow the worn body rather than drawing a straight
         // segment through ribs or pelvis on the way back to the board.
@@ -215,10 +218,61 @@ struct HarnessBody{
         LegOut[I]={{{-1,0,0},{-1,0,-.2},{-.5,0,-1},{0,0,-1},{.7,0,-1},{1,0,0},{.4,S,0},{-.4,S,0},{-1,0,0}}};
     }}
 };
+// Derive the actual upper-thigh pose rather than rotating a long rest-pose
+// loop around an internal bone. Length-scaled envelope is deliberately an
+// approximation of clothed body thickness; no claim of per-vertex skin fit.
+inline bool FitLegRing(HarnessBody& Fit,std::size_t I,Vec Hip,Vec Knee,Vec FrontHint,Vec OuterHint){
+    if(I>=2||!Hip.Finite(500)||!Knee.Finite(500)||!FrontHint.Finite(2)||!OuterHint.Finite(2))return false;
+    const Vec Segment=Knee-Hip;const double Length=Segment.Length();
+    if(Length<22.||Length>65.)return false;
+    const Vec Axis=Segment*(1./Length);
+    Vec Front=FrontHint-Axis*FrontHint.Dot(Axis);
+    if(Front.Length()<.15)return false;
+    Front=Unit(Front);
+    Vec Outer=Unit(Axis.Cross(Front));
+    if(Outer.Dot(OuterHint)<0.)Outer=Outer*(-1.);
+    if(std::abs(Outer.Dot(OuterHint))<.2)return false;
+    // A loaded loop sits at the upper third of the thigh, not near the knee.
+    // Padding covers the trousers and web thickness without huge loose arcs.
+    const double RF=std::clamp(Length*.225+.7,7.5,12.);
+    const double RO=std::clamp(Length*.190+.7,6.5,11.);
+    const Vec Center=Hip+Axis*(.29*Length);
+    Fit.LegFit[I]={true,Center,Axis,Front,Outer,RF,RO};
+    auto& Path=Fit.Leg[I];auto& Out=Fit.LegOut[I];
+    // Transition from the mounted board over the posterior upper thigh.
+    // Board endpoints remain exact and cannot be detached by bone motion.
+    Path[1]=Hip+Axis*(.13*Length)-Front*RF+Outer*(.15*RO);
+    Out[1]=Unit(Front*(-1.)+Outer*.15);
+    for(std::size_t J=2;J<=7;++J){
+        const double Angle=(195.+60.*double(J-2))*Pi/180.;
+        const double C=std::cos(Angle),S=std::sin(Angle);
+        Path[J]=Center+Front*(RF*C)+Outer*(RO*S);
+        Out[J]=Unit(Front*(C/RF)+Outer*(S/RO));
+    }
+    return true;
+}
+// Clavicle/torso reference bones are internal, not surface samples. Preserve
+// the existing tested wrap and shorten only a bounded obvious front stand-off
+// using the live shoulder span as a dressed-torso depth estimate.
+inline bool SnugFrontGuide(Vec& Point,Vec Center,Vec FrontHint,Vec OuterHint,double HalfWidth){
+    if(!Point.Finite(500)||!Center.Finite(500)||!FrontHint.Finite(2)||!OuterHint.Finite(2)||!std::isfinite(HalfWidth)||HalfWidth<12.||HalfWidth>27.)return false;
+    if(FrontHint.Length()<.5||OuterHint.Length()<.5)return false;
+    const Vec Front=Unit(FrontHint);
+    const Vec Side=OuterHint-Front*OuterHint.Dot(Front);
+    if(Side.Length()<.2)return false;
+    const Vec Outer=Unit(Side),D=Point-Center;
+    const double Current=D.Dot(Front);
+    const double Lateral=std::clamp(std::abs(D.Dot(Outer))/HalfWidth,0.,.80);
+    const double Contact=(.66*HalfWidth+1.5)*std::sqrt(1.-Lateral*Lateral)+.8;
+    // At most 4cm on an already tested strap; no unsupported wholesale
+    // fitting to a guessed naked-body mesh or movement of board endpoints.
+    Point=Point-Front*std::clamp(Current-Contact,0.,4.);
+    return true;
+}
 struct RibbonSample{Vec Center,Side,Normal;};
 // Cubic curve with bounded corner rounding and a transported surface frame.
 // Width lies against the fitted body, not along a fixed global Y direction.
-template<std::size_t N>inline auto RibbonSamples(const std::array<Vec,N>& Path,const std::array<Vec,N>& Out){
+template<std::size_t N>inline auto RibbonSamples(const std::array<Vec,N>& Path,const std::array<Vec,N>& Out,const LegRing* Ring=nullptr){
     constexpr std::size_t Sub=4,Count=(N-1)*Sub+1;
     std::array<RibbonSample,Count> R{};
     std::array<Vec,Count> Centers{},Guides{};
@@ -231,25 +285,51 @@ template<std::size_t N>inline auto RibbonSamples(const std::array<Vec,N>& Path,c
         const Vec Linear=Mix(A,B,T),Offset=Curve-Linear;
         Centers[I]=Linear+Offset*std::min(1.,2.5/std::max(1.e-8,Offset.Length()));
         Guides[I]=Unit(Mix(Out[J],Out[J+1],T));
+        if(Ring&&Ring->Valid&&I>=2*Sub&&I<=7*Sub){
+            // Project the rounded interpolant onto the actual fitted ellipse.
+            // A straight chord through the ring would enter the thigh.
+            const Vec D=Centers[I]-Ring->Center;
+            const double X=D.Dot(Ring->Front)/Ring->FrontRadius,Y=D.Dot(Ring->Outer)/Ring->OuterRadius;
+            const double Azimuth=std::atan2(Y,X),C=std::cos(Azimuth),S=std::sin(Azimuth);
+            Centers[I]=Ring->Center+Ring->Front*(Ring->FrontRadius*C)+Ring->Outer*(Ring->OuterRadius*S);
+            Guides[I]=Unit(Ring->Front*(C/Ring->FrontRadius)+Ring->Outer*(S/Ring->OuterRadius));
+        }
     }
     for(std::size_t I=0;I<Count;++I){
-        const Vec Tangent=Unit(Centers[std::min(I+1,Count-1)]-Centers[I?I-1:0]);
+        Vec Tangent=Unit(Centers[std::min(I+1,Count-1)]-Centers[I?I-1:0]);
+        const bool Fitted=Ring&&Ring->Valid&&I>=2*Sub&&I<=7*Sub;
+        if(Fitted){const Vec D=Centers[I]-Ring->Center;
+            const double C=D.Dot(Ring->Front)/Ring->FrontRadius,S=D.Dot(Ring->Outer)/Ring->OuterRadius;
+            Tangent=Unit(Ring->Front*(-Ring->FrontRadius*S)+Ring->Outer*(Ring->OuterRadius*C));}
         Vec Side=Tangent.Cross(Guides[I]);
         if(Side.Length()<1.e-5)Side=I?R[I-1].Side-Tangent*R[I-1].Side.Dot(Tangent):Tangent.Cross(std::abs(Tangent.z)<.9?Vec{0,0,1}:Vec{0,1,0});
         if(Side.Length()<1.e-5)Side=Tangent.Cross(std::abs(Tangent.z)<.9?Vec{0,0,1}:Vec{0,1,0});
-        Side=Unit(Side);if(I&&Side.Dot(R[I-1].Side)<0)Side=Side*(-1.);
+        Side=Unit(Side);if(!Fitted&&I&&Side.Dot(R[I-1].Side)<0)Side=Side*(-1.);
         R[I]={Centers[I],Side,Unit(Side.Cross(Tangent))};
     }
+    if(Ring&&Ring->Valid&&R[2*Sub-1].Side.Dot(R[2*Sub].Side)<0.)
+        for(std::size_t I=0;I<2*Sub;++I){R[I].Side=R[I].Side*(-1.);R[I].Normal=R[I].Normal*(-1.);}
     return R;
 }
-template<std::size_t N>inline void Webbing(Mesh& M,const std::array<Vec,N>& Path,const std::array<Vec,N>& Out,double Width){
-    const auto Samples=RibbonSamples(Path,Out);
+template<std::size_t N>inline void Webbing(Mesh& M,const std::array<Vec,N>& Path,const std::array<Vec,N>& Out,double Width,const LegRing* Ring=nullptr){
+    const auto Samples=RibbonSamples(Path,Out,Ring);
     const auto Corners=[&](const RibbonSample& S){const Vec W=S.Side*(Width*.5),H=S.Normal*.16;
         return std::array<Vec,4>{S.Center-W+H,S.Center+W+H,S.Center+W-H,S.Center-W-H};};
     for(std::size_t I=0;I+1<Samples.size();++I){
         const auto A=Corners(Samples[I]),B=Corners(Samples[I+1]);
         for(std::size_t J=0;J<4;++J)Quad(M,A[J],B[J],B[(J+1)%4],A[(J+1)%4],true);
     }
+}
+// Mount a small buckle on the transported ribbon frame, not an actor-axis
+// box that can swivel through a strap when a thigh or shoulder rotates.
+inline void StrapBuckle(Mesh& M,const RibbonSample& Sample,double HalfWidth,double HalfLength,Vec Outward={}){
+    Vec N=Sample.Normal,S=Sample.Side;
+    if(Outward.Length()>.1&&N.Dot(Outward)<0.){N=N*(-1.);S=S*(-1.);}
+    const Vec T=Unit(N.Cross(S));
+    const Vec Center=Sample.Center+N*.70;
+    std::array<Vec,8> V{};
+    for(unsigned I=0;I<8;++I)V[I]=Center+N*((I&1)?.54:-.54)+S*((I&2)?HalfWidth:-HalfWidth)+T*((I&4)?HalfLength:-HalfLength);
+    for(auto F:std::array<std::array<int,4>,6>{{{{0,4,6,2}},{{1,3,7,5}},{{0,1,5,4}},{{2,6,7,3}},{{0,2,3,1}},{{4,5,7,6}}}})Quad(M,V[F[0]],V[F[1]],V[F[2]],V[F[3]]);
 }
 inline MeshSet Harness(const WingPose& P,const HarnessBody& Fit={}){
     MeshSet M{};if(!P.Valid)return M;
@@ -258,8 +338,10 @@ inline MeshSet Harness(const WingPose& P,const HarnessBody& Fit={}){
     for(double Y:{-12.,0.,12.})Box(Wood,{-29,Y,12},{3.,5.8,34.});
     Box(Wood,{-33,0,38},{2.5,19,4});Box(Wood,{-33,0,-15},{2.5,19,4});
     for(std::size_t I=0;I<2;++I){
-        Webbing(Leather,Fit.Shoulder[I],Fit.ShoulderOut[I],5.4);Webbing(Leather,Fit.Leg[I],Fit.LegOut[I],4.8);
-        Box(Brass,Fit.Shoulder[I][4],{1.3,3.4,2.6});Box(Brass,Fit.Leg[I][5],{1.3,3.,2.1});
+        Webbing(Leather,Fit.Shoulder[I],Fit.ShoulderOut[I],5.4);Webbing(Leather,Fit.Leg[I],Fit.LegOut[I],4.8,&Fit.LegFit[I]);
+        const auto Shoulder=RibbonSamples(Fit.Shoulder[I],Fit.ShoulderOut[I]);
+        const auto Leg=RibbonSamples(Fit.Leg[I],Fit.LegOut[I],&Fit.LegFit[I]);
+        StrapBuckle(Brass,Shoulder[4*4],3.1,2.4,Fit.ShoulderOut[I][4]);StrapBuckle(Brass,Leg[5*4],2.8,2.0);
     }
     for(const auto& S:Supports(P)){
         // Two rigid links meet at precisely one folding hinge.
