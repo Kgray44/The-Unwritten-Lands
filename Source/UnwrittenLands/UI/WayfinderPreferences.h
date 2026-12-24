@@ -57,6 +57,10 @@ public:
     bool SetGliderHandling(bool AutoCenter,int32 Smoothing);
     bool SetGliderMouseSteering(bool Enabled);
     bool ToggleFPS();
+    // Read-only owner protection status for alternate native settings routes.
+    bool CanStoreGliderSteering() const { return CanWriteGlider; }
+    bool CanStoreGliderHandling() const { return CanWriteGliderHandling; }
+    bool CanStoreFPS() const { return CanWriteFPS; }
 private:
     bool CanWriteFPS = false;
     bool CanWriteGlider = false;

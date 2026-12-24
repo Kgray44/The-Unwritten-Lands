@@ -185,7 +185,9 @@ void UWayfinderPreferences::ApplyAudio()
     // exclude editor worlds and never write into a shared sound asset.
     auto* World = GetWorld();
     if (!World || World->WorldType != EWorldType::Game || !World->GetAudioDevice()) return;
-    if (Options.Master >= 0) World->GetAudioDevice()->SetTransientPrimaryVolume(Options.Master * .01f);
+    // -1 means the engine's neutral transient gain, not the last value from
+    // a cancelled or previous local preference. Restore 1 on reset/rollback.
+    World->GetAudioDevice()->SetTransientPrimaryVolume(Options.Master>=0 ? Options.Master*.01f : 1.f);
     auto* Manager = FAudioDeviceManager::Get();
     TActorIterator<AIsland> Island(World);
     if (!Manager || !Island) return;

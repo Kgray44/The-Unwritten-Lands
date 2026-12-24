@@ -1,0 +1,78 @@
+"""Small source-contract tests only; no UE startup, graphics, disk migration or hardware claim."""
+import re
+import unittest
+from pathlib import Path
+
+ROOT=Path(__file__).resolve().parents[2]
+SRC=ROOT/'Source/UnwrittenLands'
+BRIDGE=(SRC/'CompassNative/NativeSettings.cpp').read_text(encoding='utf8')
+PREF=(SRC/'UI/WayfinderPreferences.cpp').read_text(encoding='utf8')
+PREF_HEADER=(SRC/'UI/WayfinderPreferences.h').read_text(encoding='utf8')
+FIELD=(SRC/'UI/FieldVideo.h').read_text(encoding='utf8')
+VIDEO=(SRC/'UI/WayfinderVideo.cpp').read_text(encoding='utf8')
+BINDINGS=(SRC/'Keybinds.cpp').read_text(encoding='utf8')
+
+class NativeAdapterSource(unittest.TestCase):
+    def test_fixed_ids_and_real_owner_keymap(self):
+        ids=re.findall(r'Def\("([A-Za-z0-9_.-]+)"',BRIDGE)
+        self.assertEqual(len(ids),len(set(ids)))
+        self.assertGreaterEqual(len(ids),85)
+        self.assertIn('AHorizonController::Bindings()',BRIDGE)
+        self.assertIn('Narrow(R.Original.ToString())',BRIDGE)
+        self.assertIn('PC->BoundKey(Entry->LogicalKey)',BRIDGE)
+        self.assertIn('PC->BindLocalKey(First->LogicalKey,Target,Reason)',BRIDGE)
+        stock=BINDINGS.split('static const TArray<FExplorerKey>& StockBindings()')[1].split('return Keys;')[0]
+        self.assertEqual(len(re.findall(r'\{EKeys::',stock)),42)
+        self.assertIn('FlushPressedKeys()',BINDINGS)
+    def test_actual_profile_and_glider_owner_fields(self):
+        profile=PREF_HEADER.split('struct FWayfinderOptions')[1].split('// Read on local HUD')[0]
+        for name in ('Scale','HighContrast','ReducedMotion','Grid','Master','FieldOfView','Blur','DaylightTenths','Wind','Surf','Rain','Steps','Mouse','Stick','DeadZone','InvertMouse','InvertStick','Distance','Gaze'):
+            self.assertRegex(profile,r'\b'+name+r'\b')
+            if name!='Gaze':self.assertRegex(BRIDGE,r'(?:&FWayfinderOptions::|S\.Profile\.)'+name+r'\b')
+        self.assertIn('Pref->Apply(Next.Profile)',BRIDGE)
+        self.assertIn('Pref->SetGliderMouseSteering(Next.MouseSteering)',BRIDGE)
+        self.assertIn('Pref->SetGliderHandling(Next.Center,Next.Smoothing)',BRIDGE)
+        self.assertIn('Pref->CanStoreGliderSteering()',BRIDGE)
+        self.assertIn('Pref->CanStoreGliderHandling()',BRIDGE)
+        self.assertIn('return CanWriteGlider;',PREF_HEADER)
+        self.assertIn('return CanWriteGliderHandling;',PREF_HEADER)
+        self.assertIn('return CanWriteFPS;',PREF_HEADER)
+    def test_audio_neutral_reset_owner(self):
+        self.assertIn('SetTransientPrimaryVolume(Options.Master>=0 ? Options.Master*.01f : 1.f)',PREF)
+        self.assertIn('if (Changed) ApplyAudio();',PREF)
+        self.assertNotIn('if (Options.Master >= 0) World->GetAudioDevice()->SetTransientPrimaryVolume',PREF)
+    def test_every_radiance_option_mapped_and_actual_readbacks(self):
+        fields=FIELD.split('struct FQuality')[1].split('bool operator==')[0]
+        for name in ('Hardware','Sun','Lumen','Fog','Reflections','Samples','Shelter','Grid','Clouds','Contact','Distance','AO','Indirect','AA','Sharp','Dynamic','Focus','Bloom','Flare','Grain','Fringe'):
+            self.assertRegex(fields,r'\b'+name+r'\b')
+            self.assertIn('&FieldVideo::FQuality::'+name,BRIDGE)
+        for name in ('FieldVideo::Running()', 'FieldVideo::Quality()', 'FieldVideo::Save(Next.Quality)', 'r.Lumen.DiffuseIndirect.Allow','r.Lumen.Reflections.Allow','GetCastRaytracedShadow()', 'r.VolumetricFog','Radiance::LastRaster'):
+            self.assertIn(name,BRIDGE)
+        self.assertIn('Timing::Restart',BRIDGE)
+    def test_risky_display_does_not_invent_direct_commit(self):
+        self.assertIn('Timing::ConfirmedPreview',BRIDGE)
+        self.assertIn('if(G==Group::DisplayRisk)return Result::Reject',BRIDGE)
+        self.assertNotIn('RequestResolutionChange(',BRIDGE)
+        self.assertNotIn('FieldVideo::Present(',BRIDGE)
+        self.assertNotIn('FieldVideo::Confirm(',BRIDGE)
+        self.assertIn('PreviewEnds = FPlatformTime::Seconds() + 15.',VIDEO)
+        self.assertIn('FinishPreview(false)',VIDEO)
+        self.assertIn('FieldVideo::Good(Now,HDRDraft)',VIDEO)
+        self.assertIn('NeedsConfirmedDisplayRoute',BRIDGE)
+    def test_shared_native_render_scale_and_safe_group_transaction(self):
+        self.assertIn('WayfinderII::RenderScale::Apply(Prior.Levels->ResolutionQuality,*Next.Levels,Driver)',BRIDGE)
+        self.assertIn('Scalability::IsTemporaryQualityLevelActive()',BRIDGE)
+        self.assertIn('U->ScalabilityQuality=Scalability::GetQualityLevels()',BRIDGE)
+        self.assertIn('V.Rollback=',BRIDGE)
+        self.assertIn('Native owner requested readback disagrees:',BRIDGE)
+        policy=(SRC/'CompassNative/BindingPlan.h').read_text(encoding='utf8')
+        self.assertIn('PrimaryBinding::Make(Current,Desired)',BRIDGE)
+        self.assertIn('Two actions would use the same physical key.',policy)
+        self.assertIn('Use native capture to confirm a swap.',policy)
+    def test_no_fake_world_physics_or_private_consent(self):
+        self.assertNotIn('SetGravityZ(',BRIDGE)
+        self.assertNotIn('GravityScale=',BRIDGE)
+        self.assertNotIn('Scope::World',BRIDGE)
+        self.assertNotRegex(BRIDGE,r'Def\("(?:World|Physics|Consent)\.')
+
+if __name__=='__main__':unittest.main()
