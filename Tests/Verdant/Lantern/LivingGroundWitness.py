@@ -24,12 +24,54 @@ def mixed_roster(text):
     total=broad+conifer
     assert total>1000 and len(variants)>=2 and min(broad,conifer)>=.25*total,"Mixed mature forest coverage failed"
     return {'broadleaf':broad,'conifer':conifer,'broadleaf_variants':len(variants),'broadleaf_fraction':broad/total}
+def paired_context(text,rows,proj,wind):
+    """Every specimen, including native trees, needs an exact paired view.
+
+    Weather, camera isolation and restoration are measured separately from
+    optical motion. Reject unrelated frames even if they look animated.
+    """
+    n=len(rows)
+    weather=re.findall(r'LANTERN_WIND state=(\w+) speed=([.\d]+) amplitude=([.\d]+) camera=([-.,\d]+)',text)
+    visible=re.findall(r'LANTERN_WIND_CAMERA_VISIBILITY pawn_hidden=(\d+) attached=(\d+) newly_hidden=(\d+) sightline=(\d+)',text)
+    restored=re.findall(r'LANTERN_WIND_CAMERA_RESTORE restored=(\d+) remaining=(\d+)',text)
+    assert len(visible)==len(restored)==n and len(weather)==len(proj)==len(wind)==2*n
+    assert 'LANTERN_ROUTE command=LanternLeave ok=1' in text
+    assert not re.search(r'LANTERN_ROUTE command=\S+ ok=0|Fatal error|Ensure condition failed|LANDSCAPE stock fallback|WILDWOOD_REGROWTH fallback',text)
+    def close(x,y,tol):
+        a=list(map(float,x.split(',')));b=list(map(float,y.split(',')))
+        return len(a)==len(b) and all(math.isfinite(u) and math.isfinite(v) and abs(u-v)<tol for u,v in zip(a,b))
+    for i,row in enumerate(rows):
+        a,b=proj[2*i:2*i+2];c,d=weather[2*i:2*i+2];e,f=wind[2*i:2*i+2]
+        assert a[0]==b[0]==row[0] and a[1]==c[0]==e[0]=='calm' and b[1]==d[0]==f[0]=='breeze'
+        assert a[6]==b[6]=='1600,900' and close(a[8],b[8],.01)
+        assert all(close(a[j],b[j],.1) for j in (2,3,4,5)) and close(a[7],b[7],.05) and close(c[3],d[3],.05)
+        assert float(c[1])<.01 and float(d[1])>5. and float(c[2])<.01 and float(d[2])>.1
+        assert math.hypot(*map(float,e[1:]))<.01 and math.hypot(*map(float,f[1:]))>5.
+        assert visible[i][0]=='1' and visible[i][3]=='3' and restored[i][0]==visible[i][2] and restored[i][1]=='0'
+    return True
+
+
+def measured_status(result):
+    """Separate the completion of capture from the passing of motion/lighting.
+
+    Even qualified numeric evidence still requires human visual review.
+    """
+    if len(result.get('lighting',[]))!=4 or not result.get('matched'):return 'FAIL'
+    if any(row.get('status')!='PASS' for row in result['lighting']):return 'FAIL'
+    wind=result.get('wind') or {}
+    if wind.get('status')!='MEASURED':return 'FAIL'
+    if not wind.get('all_motion_observed') or not wind.get('all_tree_motion_observed'):return 'FAIL'
+    if not result.get('shadow_regressions') or any(result['shadow_regressions'].values()):return 'FAIL'
+    return 'MEASURED_PENDING_VISUAL_REVIEW'
+
+
 def ground_witness(text,images):
     rows=re.findall(r'LANTERN_WIND_SPECIES asset=(\S+) material=(\S+) pipeline=(\S+) root=([-.,\d]+) height_cm=([.\d]+) camera=([-.,\d]+) rotation=([-.,\d]+)',text)
     wind=re.findall(r'LANTERN_LIVING_WIND_FIELD state=(\w+) x=([-\.\d]+) y=([-\.\d]+)',text)
     proj=re.findall(r'LANTERN_WIND_PROJECT asset=(\S+) state=(\w+) root=([-.,\d]+) top=([-.,\d]+) left=([-.,\d]+) right=([-.,\d]+) viewport=(\d+,\d+) camera=([-.,\d]+) fov=([.\d]+)',text)
     assert len(rows)==len(names()) and len(wind)==len(proj)==2*len(rows) and len(images)==6*len(rows)
     assert [r[0].split('.')[-1] for r in rows]==names()
+    assert paired_context(text,rows,proj,wind)
     result=[];trees=[]
     tree_rows=[r for r in rows if r[0].split(".")[-1] not in SOURCES]
     native_tree_data=A.native_data(text,tree_rows)
@@ -49,7 +91,7 @@ def ground_witness(text,images):
         assert f'LANTERN_LIVING_WIND_PROXY asset={asset} actual_wpo=1 material_wpo=1' in text
         calm,breeze=wind[2*i:2*i+2];a,b=proj[2*i:2*i+2]
         assert calm[0]=='calm' and breeze[0]=='breeze' and math.hypot(*map(float,calm[1:]))<.01 and math.hypot(*map(float,breeze[1:]))>5.
-        assert a[0]==b[0]==asset and a[1]=='calm' and b[1]=='breeze' and a[2:]==b[2:]
+        assert a[0]==b[0]==asset and a[1]=='calm' and b[1]=='breeze' # matched within native precision above
         # Existing source-specific fixed camera and optical witness, not
         # arbitrary full-frame movement from weather or moving sunlight.
         crops=W.native_regions(a)
@@ -64,4 +106,4 @@ def ground_witness(text,images):
         result.append({'asset':asset,'native_material':row[1],'calm_crown_px':calm_px,'breeze_crown_px':gust_px,'breeze_root_px':root_px,'observed':observed,
                        'caution':'Rendered motion evidence only; roots, actual tip flex and visual quality require inspection.'})
     assert len(result)==len(SOURCES)
-    return {'mixed':mixed_roster(text),'ground':result,'trees':trees,'native_tree_data':native_tree_data,'all_tree_motion_observed':all(t['status']=='DIFFERENTIAL_CROWN_MOTION_OBSERVED' for t in trees),'all_motion_observed':all(x['observed'] for x in result),'visual_review_required':True,'publication_authority':False}
+    return {'mixed':mixed_roster(text),'visual_bounds':bounds,'paired_context_verified':True,'ground':result,'trees':trees,'native_tree_data':native_tree_data,'all_tree_motion_observed':all(t['status']=='DIFFERENTIAL_CROWN_MOTION_OBSERVED' for t in trees),'all_motion_observed':all(x['observed'] for x in result),'visual_review_required':True,'publication_authority':False}
