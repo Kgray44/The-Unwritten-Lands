@@ -262,7 +262,32 @@ def monitored(P,args,log,timeout):
             stop_owned(child,owner);raise
         return child.returncode,round(time.monotonic()-start,3)
 
-def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,ground_trial_receipt=None,curtain_review=False,reviewed_replay=False):
+def inspect_light(data,coverage,reference):
+    stages=tuple("Coverage"+name for name in REGIONS) if coverage else ("ArrivalCold","ArrivalSettled","ReentryCold","ReentrySettled")
+    profile="reference_key" if reference else "baseline"
+    result={}
+    for stage in stages:
+        row=re.findall(r"STUDIO_LIGHT_STAGE stage="+stage+r" frame=(\d+) profile=(\S+) gi_method=(-?[.\d]+) lumen_diffuse=(-?[.\d]+) hardware_lumen=(-?[.\d]+) vsm=(-?[.\d]+) volumetric=(-?[.\d]+) fog=(-?[.\d]+)",data)
+        if len(row)!=1 or row[0][1]!=profile:raise RuntimeError("Actual native lighting profile missing: "+stage)
+        frame=row[0][0]
+        evidence={}
+        for kind in ("KEY","SKY","FOG","CAMERA","MAT"):
+            actual=re.findall(r"STUDIO_LIGHT_"+kind+r" stage="+stage+r" frame="+frame+r" (.+)",data)
+            if not actual or (kind!="MAT" and len(actual)!=1):raise RuntimeError("Actual lighting readback missing: "+stage+" "+kind)
+            evidence[kind.lower()]=actual
+        result[stage]={"frame":int(frame),"owner_profile":profile,"native_settings":row[0][2:],"actual":evidence}
+    visits=1 if coverage else 2
+    base=re.findall(r"STUDIO_LIGHT_BASE owner_angle=([^\r\n]+)",data)
+    admitted=re.findall(r"STUDIO_REFERENCE_KEY admitted=([01]) key=([.\d]+) kelvin=([.\d]+) pitch=(-?[.\d]+) yaw=(-?[.\d]+) sky=([.\d]+) capture=([01])",data)
+    released=re.findall(r"STUDIO_REFERENCE_KEY released owned=([01]) key=(-?[.\d]+) sky=(-?[.\d]+)",data)
+    if len(base)!=visits:raise RuntimeError("Exact existing climate owner baseline missing")
+    if reference:
+        if len(admitted)!=visits or len(released)!=visits or any(a[0]!="1" or a[-1]!="1" or abs(float(a[1])-9.6)>.001 or abs(float(a[2])-4750.)>.01 or abs(float(a[3])+31.)>.001 or abs(float(a[4])-142.)>.001 or abs(float(a[5])-1.15)>.001 for a in admitted) or any(r[0]!="1" for r in released):
+            raise RuntimeError("Actual reference key/sky acquisition or owned restoration missing")
+    elif admitted or released:raise RuntimeError("Baseline unexpectedly acquired reference key")
+    return {"profile":profile,"existing_baselines":base,"admitted":admitted,"released":released,"stages":result,"visual_review_required":True,"camera_cache_not_final_gbuffer":True}
+
+def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,ground_trial_receipt=None,curtain_review=False,reviewed_replay=False,ground_life_review=False,lighting_readback=False,reference_key=False):
     head=git("rev-parse","HEAD").strip()
     if git("status","--porcelain"):raise RuntimeError("Clean exact source required")
     if reviewed_replay:
@@ -288,6 +313,7 @@ def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,grou
         if sha(regular(work,work/rel))!=record[field]:raise RuntimeError("Project copy changed")
     if source_identity(commit,work)!=record["source_tree_sha256"]:raise RuntimeError("Exact copied source tree changed")
     if coverage and curtain_review:raise ValueError("Player curtain and direct geographic review are distinct routes")
+    if reference_key and not lighting_readback:raise ValueError("Private reference key requires actual lighting readback")
     trial=bool(ground_trial_receipt)
     if trial:
         author=record.get("repair",{}).get("ground_author") or {}
@@ -312,7 +338,7 @@ def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,grou
         if P.playing() or foreign_native():raise RuntimeError("Owner or native worker active")
     P.player_window=player_window
     out={"status":"BLOCKED","source":commit,"project":str(work),"profile":str(profile),
-         "runtime":"editor_game","publication_authority":False,"copy_receipt_sha256":sha(receipt),"ground_profile":"height_blend" if trial else "exact_reference","ground_author_sha256":author["receipt_sha256"] if trial else None,"curtain_review":bool(curtain_review)}
+         "runtime":"editor_game","publication_authority":False,"copy_receipt_sha256":sha(receipt),"ground_profile":"height_blend" if trial else "exact_reference","ground_author_sha256":author["receipt_sha256"] if trial else None,"curtain_review":bool(curtain_review),"ground_life_review":bool(ground_life_review),"lighting_readback":bool(lighting_readback),"reference_key":bool(reference_key)}
     with P.lock("worker"):
         player_window();P.preflight()
         if P.ACTIVE.exists() or P.PENDING.exists():raise RuntimeError("Canonical worker receipt active")
@@ -351,12 +377,23 @@ def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,grou
             args=[P.UE/"Engine/Binaries/Win64/UnrealEditor.exe",work/"UnwrittenLands.uproject",
                   "/Game/UnwrittenLands/Worlds/Maps/L_Windward?game=/Script/UnwrittenLands.HorizonMode"+("?WildwoodStudio01" if coverage else ""),
                   "-game","-unattended","-RenderOffscreen","-WaymarkTest","-WayfinderReview",
-                  "-WildwoodStudioProject","-WildwoodStudioCoverage" if coverage else "-WildwoodStudioReview",*(["-StudioSeatWitness"] if coverage else []),*(["-WildwoodStudioGroundTrial","-StudioGroundFootprintWitness"] if trial else []),*(["-WildwoodStudioCurtainReview"] if curtain_review else []),"-SaveToUserDir",f"-UserDir={profile}",
+                  "-WildwoodStudioProject","-WildwoodStudioCoverage" if coverage else "-WildwoodStudioReview",*(["-StudioSeatWitness"] if coverage else []),*(["-WildwoodStudioGroundTrial","-StudioGroundFootprintWitness"] if trial else []),*(["-WildwoodStudioCurtainReview"] if curtain_review else []),*(["-StudioGroundLifeWitness"] if ground_life_review else []),*(["-StudioLightingReadback"] if lighting_readback else []),*(["-StudioReferenceKey"] if reference_key else []),"-SaveToUserDir",f"-UserDir={profile}",
                   "-ForceRes","-ResX=1280","-ResY=720","-Windowed","-NoSplash","-NoSound",f"-ABSLOG={game_log}"]
             ec,gtime=monitored(P,args,process_log,900)
             out.update(game_exit=ec,game_seconds=gtime);P.write(result,out)
             if sha(dll)!=out["editor_dll_sha256"]:raise RuntimeError("Editor artifact changed")
-            out.update(inspect_coverage(game_log,profile,commit,stamp_attempt,ec,trial) if coverage else inspect(game_log,profile,commit,stamp_attempt,ec,trial,curtain_review));P.write(result,out)
+            out.update(inspect_coverage(game_log,profile,commit,stamp_attempt,ec,trial) if coverage else inspect(game_log,profile,commit,stamp_attempt,ec,trial,curtain_review))
+            raw=game_log.read_text(errors="replace")
+            if ground_life_review:
+                sys.path.insert(0,str(REPO/"Tests/WildwoodStudio"))
+                from StudioLifeEvidence import inspect as inspect_life
+                try:
+                    observed=inspect_life(raw)
+                    out["ground_life"]={"status":"MEASURED_ACTUAL_GROUND_LIFE" if observed["all_categories_qualified"] else "PARTIAL_ACTUAL_GROUND_LIFE",**observed}
+                except ValueError as exc:
+                    out["ground_life"]={"status":"NOT_QUALIFIED","reason":str(exc),"native_visual_review_required":True}
+            if lighting_readback:out["actual_lighting"]=inspect_light(raw,coverage,reference_key)
+            P.write(result,out)
         except BaseException as exc:
             out.update(status="FAIL",error=str(exc));P.write(result,out);raise
     return out
@@ -371,8 +408,11 @@ def main():
     parser.add_argument("--ground-trial-receipt",type=Path,help="Exact additive ground author/fresh verification receipt; opt-in trial only")
     parser.add_argument("--curtain-review",action="store_true",help="Actual player entrance curtain, separate from raw cold diagnostic")
     parser.add_argument("--reviewed-replay",action="store_true",help="Exact c5bb retired technical route reaudited from immutable logs; coverage only")
+    parser.add_argument("--ground-life-review",action="store_true",help="Actual sole and ground response witness; separate completeness scope")
+    parser.add_argument("--lighting-readback",action="store_true",help="Actual existing map key/sky/fog/renderer/material witness")
+    parser.add_argument("--reference-key",action="store_true",help="Private exact reference key/sky profile, only with native readback")
     a=parser.parse_args()
     if not re.fullmatch("[a-f0-9]{40}",a.sha) or not re.fullmatch("[a-z0-9-]{1,24}",a.attempt):raise ValueError("Exact source and bounded attempt required")
     if a.reuse_native_attempt and not re.fullmatch("[a-z0-9-]{1,24}",a.reuse_native_attempt):raise ValueError("Bounded prior proof attempt required")
-    print(json.dumps(qualify(a.sha,a.attempt,a.copy_root,a.coverage,a.reuse_native_attempt,a.ground_trial_receipt,a.curtain_review,a.reviewed_replay),indent=2))
+    print(json.dumps(qualify(a.sha,a.attempt,a.copy_root,a.coverage,a.reuse_native_attempt,a.ground_trial_receipt,a.curtain_review,a.reviewed_replay,a.ground_life_review,a.lighting_readback,a.reference_key),indent=2))
 if __name__=="__main__":main()
