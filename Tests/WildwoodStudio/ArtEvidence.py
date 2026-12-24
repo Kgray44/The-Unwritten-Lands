@@ -26,7 +26,7 @@ CROWN=r'STUDIO_CROWN_SOURCE role=(\d+) variant=(\d+) source=(\S+) width_m=([.\d]
 BATCH=r'STUDIO_ART_BATCH tile=(-?\d+),(-?\d+) role=(\d+) variant=(\d+) source=(\S+) count=(\d+) interaction=(\d+)'
 TILE=r'STUDIO_ART_TILE tile=(-?\d+),(-?\d+) instances=(\d+) assemblies=(\d+) tree_collision=(\d+) physical_scans=(\d+) fallback_scan_collision=(\d+) rooted=(\d+) pose=([0-9a-fA-F]+) ids=([0-9a-fA-F]+) max_seat_delta_cm=([.\d]+)'
 ROUTE=r'STUDIO_ART tile=(-?\d+),(-?\d+) canopy=(\d+) placements=(\d+) assemblies=(\d+)'
-def inspect_art(text):
+def inspect_art(text, tile_budget=232):
     if 'STUDIO_ART failed' in text:raise ValueError('Native Studio admission failed')
     crowns={};visits=0;repeat=0;prior={};rows={};pending=None;roles=Counter();variants={i:set() for i in range(len(NAMES))}
     total=Counter();peak=0
@@ -40,7 +40,7 @@ def inspect_art(text):
             crowns[k]=value
         if b:
             x,y,role,variant=map(int,b.groups()[:4]);path=b.group(5);count,contact=map(int,b.groups()[5:]);k=(x,y);slot=(role,variant,contact)
-            if pending is not None or not 0<=role<len(LIMITS) or not 0<=variant<LIMITS[role] or path!=source(role,variant) or not 0<count<=232 or contact not in range(4):raise ValueError('Invalid actual art source or pending tile')
+            if pending is not None or not 0<=role<len(LIMITS) or not 0<=variant<LIMITS[role] or path!=source(role,variant) or not 0<count<=tile_budget or contact not in range(4):raise ValueError('Invalid actual art source or pending tile')
             if rows and k!=next(iter(rows)):raise ValueError('Interleaved tile batch')
             if (role<=3 and contact!=2) or (role in (4,5,6) and contact!=1) or (role in (7,9) and contact!=0) or (role in (8,10,11,12) and contact not in (0,3)):raise ValueError('Wrong exact role contact')
             slots=rows.setdefault(k,{})
@@ -48,7 +48,7 @@ def inspect_art(text):
             slots[slot]=count
         if t:
             x,y,count,assemblies,tree,solid,fallback,rooted=map(int,t.groups()[:8]);pose,ids=t.groups()[8:10];seat=float(t.group(11));k=(x,y);slots=rows.pop(k,{})
-            if pending is not None or rows or count>232 or count!=sum(slots.values()) or tree!=sum(n for (r,v,c),n in slots.items() if c==2) or solid+fallback!=sum(n for (r,v,c),n in slots.items() if c==3) or rooted!=sum(n for (r,v,c),n in slots.items() if c==1) or not 0<=seat<=60:raise ValueError('Native tile accounting/seat or collision mismatch')
+            if pending is not None or rows or count>tile_budget or count!=sum(slots.values()) or tree!=sum(n for (r,v,c),n in slots.items() if c==2) or solid+fallback!=sum(n for (r,v,c),n in slots.items() if c==3) or rooted!=sum(n for (r,v,c),n in slots.items() if c==1) or not 0<=seat<=60:raise ValueError('Native tile accounting/seat or collision mismatch')
             pending=(k,count,assemblies,tree,solid,fallback,rooted,pose,ids,seat,slots)
         if route:
             x,y,canopy,count,assemblies=map(int,route.groups())

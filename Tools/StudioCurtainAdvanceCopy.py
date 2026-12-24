@@ -14,7 +14,7 @@ ORIGIN='5289585ea13dda83181c92876362dd8b35e5a473'
 BASE='7f36d9ff9df1cbffb9ed6f156e1619602af09fbb'
 PRIOR='scenic-ref2'
 RECEIPTS={PRIOR:'e7089506fea8056d2cd5f0dc60ba422e2c42976ec9a91cfeba267c8f7d81d51f','scenic-layered':'41dd2ea6c1ddcefc5cf38ccb505992360f019b6eda6a30345e262c1a73f8797c'}
-EXPECTED_NATIVE={'Source/UnwrittenLands/Keybinds.cpp','Source/UnwrittenLands/UI/WayfinderHUD.cpp','Source/UnwrittenLands/UI/WayfinderHUD.h','Source/UnwrittenLands/UI/WayfinderStudioCurtain.cpp','Source/UnwrittenLands/UI/WayfinderStudioReview.cpp','Source/UnwrittenLands/WildwoodStudio/ForestArtNative.cpp','Source/UnwrittenLands/WildwoodStudio/ForestArtNative.h'}
+EXPECTED_NATIVE={'Source/UnwrittenLands/Keybinds.cpp','Source/UnwrittenLands/UI/WayfinderHUD.cpp','Source/UnwrittenLands/UI/WayfinderHUD.h','Source/UnwrittenLands/UI/WayfinderStudioCurtain.cpp','Source/UnwrittenLands/UI/WayfinderStudioReview.cpp','Source/UnwrittenLands/WildwoodStudio/ForestArtNative.cpp','Source/UnwrittenLands/WildwoodStudio/ForestArtNative.h','Source/UnwrittenLands/WildwoodStudio/ForestArt.h','Source/UnwrittenLands/WildwoodStudio/StudioWorld.cpp','Source/UnwrittenLands/WildwoodStudio/StudioArrivalPlan.h'}
 EXPECTED_TOOLS={'Tools/StudioNative.py','Tools/StudioCurtainAdvanceCopy.py'}
 def require(ok,why):
     if not ok:raise RuntimeError(why)

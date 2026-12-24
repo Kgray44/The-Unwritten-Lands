@@ -93,7 +93,18 @@ def inspect(log,profile,commit,attempt,exit_code,ground_trial=False,curtain_revi
     if "STUDIO_ART_TILE" not in data:raise RuntimeError("Missing native art owner receipt")
     sys.path.insert(0,str(REPO/"Tests/WildwoodStudio"))
     from ArtEvidence import inspect_art
-    art=inspect_art(data)
+    art=inspect_art(data,tile_budget=320)
+    if ground_trial:
+        footprints=re.findall(r"STUDIO_GROUND_FOOTPRINT tile=(-?\d+),(-?\d+) dry=(\d+) rooted=(\d+) any=(\d+) overlap=(\d+) unknown=(\d+) owned_only=1 step_m=1",data)
+        if not footprints:raise RuntimeError("Actual ground footprint witness missing")
+        unique={}
+        for x,y,d,r,a,o,u in footprints:
+            key=(int(x),int(y));row=tuple(map(int,(d,r,a,o,u)))
+            if key in unique and unique[key]!=row:raise RuntimeError("Actual ground footprint changed on reentry")
+            unique[key]=row
+        d,r,a,o,u=(sum(row[i] for row in unique.values()) for i in range(5))
+        if not d or not 0<r<=a<=d or u:raise RuntimeError("Invalid actual measured ground footprint")
+        art["ground_projected_envelope"]={"unique_tiles":len(unique),"dry_samples":d,"rooted_samples":r,"any_samples":a,"overlap_samples":o,"unknown_samples":u,"rooted_fraction":r/d,"optical_coverage_claim":False}
     if art["repeat_visits"]<1:raise RuntimeError("Native art re-entry identity was not witnessed")
     images={}
     for name in IMAGES:
@@ -179,7 +190,18 @@ def inspect_coverage(log,profile,commit,attempt,exit_code,ground_trial=False):
     if len({v["sha256"] for v in images.values()})!=len(images):raise RuntimeError("Duplicate coverage capture")
     sys.path.insert(0,str(REPO/"Tests/WildwoodStudio"))
     from ArtEvidence import inspect_art
-    art=inspect_art(data)
+    art=inspect_art(data,tile_budget=320)
+    if ground_trial:
+        footprints=re.findall(r"STUDIO_GROUND_FOOTPRINT tile=(-?\d+),(-?\d+) dry=(\d+) rooted=(\d+) any=(\d+) overlap=(\d+) unknown=(\d+) owned_only=1 step_m=1",data)
+        if not footprints:raise RuntimeError("Actual ground footprint witness missing")
+        unique={}
+        for x,y,d,r,a,o,u in footprints:
+            key=(int(x),int(y));row=tuple(map(int,(d,r,a,o,u)))
+            if key in unique and unique[key]!=row:raise RuntimeError("Actual ground footprint changed on reentry")
+            unique[key]=row
+        d,r,a,o,u=(sum(row[i] for row in unique.values()) for i in range(5))
+        if not d or not 0<r<=a<=d or u:raise RuntimeError("Invalid actual measured ground footprint")
+        art["ground_projected_envelope"]={"unique_tiles":len(unique),"dry_samples":d,"rooted_samples":r,"any_samples":a,"overlap_samples":o,"unknown_samples":u,"rooted_fraction":r/d,"optical_coverage_claim":False}
     if art["repeat_visits"]<1 or "STUDIO_ART_RETIRE" not in data:raise RuntimeError("Actual terrain tile retirement/re-admission not witnessed")
     return {"status":"LOCAL_EDITOR_COVERAGE_PASS_PENDING_VISUAL_REVIEW","source":commit,"regions":regions,"adaptive_terrain":adaptive,"scenic_arrival":scenic,"nanite_residency":residency,"ground_texture_readback":textures,
             "cold_world_entry_timing":world_timing[0],"tile_build_ms":{"count":len(stream_timing),"max":max(stream_timing),"median":sorted(stream_timing)[len(stream_timing)//2]},"temporal_wind":wind,"native_art":art,"images":images,"diagnostic_relocations":True,
@@ -301,7 +323,7 @@ def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,grou
             args=[P.UE/"Engine/Binaries/Win64/UnrealEditor.exe",work/"UnwrittenLands.uproject",
                   "/Game/UnwrittenLands/Worlds/Maps/L_Windward?game=/Script/UnwrittenLands.HorizonMode"+("?WildwoodStudio01" if coverage else ""),
                   "-game","-unattended","-RenderOffscreen","-WaymarkTest","-WayfinderReview",
-                  "-WildwoodStudioProject","-WildwoodStudioCoverage" if coverage else "-WildwoodStudioReview",*(["-StudioSeatWitness"] if coverage else []),*(["-WildwoodStudioGroundTrial"] if trial else []),*(["-WildwoodStudioCurtainReview"] if curtain_review else []),"-SaveToUserDir",f"-UserDir={profile}",
+                  "-WildwoodStudioProject","-WildwoodStudioCoverage" if coverage else "-WildwoodStudioReview",*(["-StudioSeatWitness"] if coverage else []),*(["-WildwoodStudioGroundTrial","-StudioGroundFootprintWitness"] if trial else []),*(["-WildwoodStudioCurtainReview"] if curtain_review else []),"-SaveToUserDir",f"-UserDir={profile}",
                   "-ForceRes","-ResX=1280","-ResY=720","-Windowed","-NoSplash","-NoSound",f"-ABSLOG={game_log}"]
             ec,gtime=monitored(P,args,process_log,900)
             out.update(game_exit=ec,game_seconds=gtime);P.write(result,out)
