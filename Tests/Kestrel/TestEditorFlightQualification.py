@@ -12,7 +12,7 @@ import EditorFlightQualification as E
 class EarlyFlightGateTest(unittest.TestCase):
     def test_stall_straight_bank_witnesses(self):
         template="LIVING_STALL_WITNESS turn={} release=1 bank_release={} after_s=3.4 zero_s=.2 alpha_max=40.1 bank_max={} recovery_s=.01 vertical_air=.4 range_m=30"
-        # Exact production logs include leading zeros. 
+        # Exact production logs include leading zeros.
         self.assertTrue(E.flight_metrics("LivingStallStraight",template.format(0,0,1)))
         self.assertTrue(E.flight_metrics("LivingStallBank",template.format(1,1,20)))
         self.assertIsNone(E.flight_metrics("LivingStallBank",template.format(1,0,20)))
