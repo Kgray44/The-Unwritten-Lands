@@ -1,6 +1,8 @@
 #include "../Horizon.h"
+#include "../CoastRunoff.h"
 #include "StudioTerrain.h"
 #include "StudioAdaptiveField.h"
+#include "StudioWaterMesh.h"
 #include "StudioArrivalPlan.h"
 #include "StudioRoute.h"
 #include "StudioGroundNative.h"
@@ -280,31 +282,32 @@ bool AIsland::BuildStudio()
     Soil=Surface->CreateDynamicMaterialInstance(0,ForestSoil);
     const double CollisionFinished=FPlatformTime::Seconds();
 
-    // Water mesh and physical contact share one per-vertex signed depth:
-    // clip each triangle to wet ground; no invisible infinite plane.
-    TArray<FVector> WPos,WNorm;TArray<FVector2D> WUV;TArray<FLinearColor> WTints;
+    // Exact shared hydraulic mesh, clipped at native terrain depth zero.
+    // Shared vertices remove faceted lighting without flattening real grade.
+    const auto Water=WildwoodStudio::BuildWaterMesh(Run.Mesh);
+    TArray<FVector> WPos,WNorm;TArray<FVector2D> WUV,WArea,WBed;TArray<FLinearColor> WTints;
     TArray<int32> WF;TArray<FProcMeshTangent> WAxis;
-    struct FWaterPoint{FVector Point;double Depth;};
-    for(int32 I=0;I<Triangles.Num();I+=3)
-    {
-        FWaterPoint Input[3];bool Wet=false;
-        for(int32 J=0;J<3;++J){const int32 K=Triangles[I+J];const auto& V=MeshVertices[std::size_t(K)];Input[J]={{Pos[K].X,Pos[K].Y,double(V.WaterM)*100.},double(V.WaterM)-double(V.HeightM)};Wet|=Input[J].Depth>0.;}
-        if(!Wet)continue;
-        TArray<FWaterPoint,TInlineAllocator<4>> Clip;
-        for(int32 J=0;J<3;++J){const auto A=Input[J],B=Input[(J+1)%3];
-            if(A.Depth>=0.)Clip.Add(A);
-            if((A.Depth<0.)!=(B.Depth<0.)){const double T=A.Depth/(A.Depth-B.Depth);Clip.Add({FMath::Lerp(A.Point,B.Point,T),0.});}
-        }
-        if(Clip.Num()<3)continue;
-        const FVector N=FVector::CrossProduct(Clip[2].Point-Clip[0].Point,Clip[1].Point-Clip[0].Point).GetSafeNormal();
-        if(N.Z<=0.)continue;
-        const int32 Base=WPos.Num();
-        for(const auto& P:Clip){WPos.Add(P.Point);WNorm.Add(N);WUV.Emplace(P.Point.X/400.,P.Point.Y/400.);WTints.Emplace(float(FMath::Clamp(P.Depth/2.,0.,1.)),.4f,0.f,1.f);WAxis.Emplace(FVector::ForwardVector,false);}
-        for(int32 J=1;J+1<Clip.Num();++J)WF.Append({Base,Base+J,Base+J+1});
+    if(Water.Faces==0||Water.Vertices.size()>std::size_t(MAX_int32)||Water.Indices.size()>std::size_t(MAX_int32))return false;
+    for(const auto& P:Water.Vertices){
+        const FVector N(P.NX,P.NY,P.NZ);
+        WPos.Emplace(P.X*100.,P.Y*100.,P.Z*100.);WNorm.Add(N);
+        // The inherited creek film expects inland UV.x<=-.69, vertex
+        // RG signed flow (0.5 is neutral), B depth/0.11, A eddy/impact.
+        // Studio does not claim solved transport; no invented velocity/boil.
+        WUV.Emplace(-2.,0.);WArea.Emplace(Coast::WetAreaGain(P.Depth),1.);
+        WBed.Emplace(P.Depth,0.);WTints.Emplace(.5f,.5f,float(FMath::Clamp(P.Depth/.11,0.,1.)),0.f);
+        const auto Axis=FVector::VectorPlaneProject(FVector::ForwardVector,N).GetSafeNormal();
+        WAxis.Emplace(Axis.IsNearlyZero()?FVector::RightVector:Axis,false);
     }
-    if(WF.IsEmpty())return false;
-    Sea->CreateMeshSection_LinearColor(0,WPos,WF,WNorm,WUV,WTints,WAxis,false);
+    for(const auto I:Water.Indices)WF.Add(int32(I));
+    Sea->CreateMeshSection_LinearColor(0,WPos,WF,WNorm,WUV,WArea,WBed,{},WTints,WAxis,false);
     Sea->SetMaterial(0,CreekMaterial);StreamWater=Sea->CreateDynamicMaterialInstance(0,CreekMaterial);
+    if(!StreamWater)return false;
+    // No coastal tidal or runoff WPO on this shared physical inland surface.
+    StreamWater->SetScalarParameterValue(TEXT("Runoff"),0.f);
+    StreamWater->SetScalarParameterValue(TEXT("SwellGain"),0.f);
+    StreamWater->SetVectorParameterValue(TEXT("RiverJet"),FLinearColor(0.f,0.f,0.f,0.f));
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_MESH vertices=%d faces=%d wet_area_m2=%.3f steep_area_m2=%.3f max_grade=%.6f material=%s inland_uv=1 flow_solved=0"),WPos.Num(),WF.Num()/3,Water.AreaM2,Water.SteepAreaM2,Water.MaximumGrade,*CreekMaterial->GetPathName());
     const FIntPoint Key=TileAt(Run.SpawnM);
     if(Surface)Run.GroundLife.Begin(*this,SprayMaterial,*Surface);
     const double ArtStarted=FPlatformTime::Seconds();
