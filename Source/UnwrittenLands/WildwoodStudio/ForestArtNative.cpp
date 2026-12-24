@@ -17,6 +17,12 @@
 #include "Materials/MaterialParameterCollectionInstance.h"
 #include "PhysicsEngine/BodySetup.h"
 #include "Misc/Crc.h"
+#include "HAL/PlatformTime.h"
+#include "UObject/StrongObjectPtr.h"
+#if WITH_EDITOR
+#include "SkinnedAssetCompiler.h"
+#include "StaticMeshCompiler.h"
+#endif
 namespace WildwoodStudio::ForestArt
 {
 namespace Sources
@@ -35,27 +41,126 @@ const TCHAR* SourcePackage(Role K,unsigned VariantIndex)
     case Role::Moss:return Sources::Moss[VariantIndex];case Role::Stone:return Sources::Stone[VariantIndex];case Role::Root:return Sources::Roots[VariantIndex];
     case Role::Deadwood:return Sources::Log[VariantIndex];case Role::Stump:return Sources::Stump[VariantIndex];case Role::Cliff:return Sources::Cliff[VariantIndex];default:return nullptr;}
 }
+FString ExactObjectPath(const TCHAR* Package)
+{
+    if(!Package)return {};
+    const FString Path=Package;FString Name;
+    if(!Path.Split(TEXT("/"),nullptr,&Name,ESearchCase::CaseSensitive,ESearchDir::FromEnd))return {};
+    return Path+TEXT(".")+Name;
+}
 template<class T>T* Resolve(const TCHAR* Package)
 {
-    if(!Package)return nullptr;
-    const FString Path=Package;FString Name;
-    if(!Path.Split(TEXT("/"),nullptr,&Name,ESearchCase::CaseSensitive,ESearchDir::FromEnd))return nullptr;
-    return LoadObject<T>(nullptr,*(Path+TEXT(".")+Name));
+    const FString Path=ExactObjectPath(Package);return Path.IsEmpty()?nullptr:LoadObject<T>(nullptr,*Path);
+}
+namespace
+{
+// The studio art path is independent of Lantern's full palette validation.
+// Unlike that legacy path, it formerly read asynchronous render data just
+// after LoadObject. Wait only on the exact eight required skinned objects,
+// never substitute a regular tree or relax the actual Nanite-data gate.
+struct FSkinReadiness
+{
+    bool Loaded=false,ExactSource=false,Compiling=false,RenderData=false,NaniteData=false,Materials=false,Bounds=false;
+    int32 AssetNanite=-1;
+    bool Ready()const{return Loaded&&ExactSource&&!Compiling&&AssetNanite!=0&&RenderData&&NaniteData&&Materials&&Bounds;}
+};
+FSkinReadiness InspectSkin(USkeletalMesh* Mesh,Role K,unsigned VariantIndex,const TCHAR* Stage)
+{
+    FSkinReadiness Out;Out.Loaded=Mesh!=nullptr;Out.ExactSource=Mesh&&Mesh->GetPathName()==ExactObjectPath(SourcePackage(K,VariantIndex));Out.Compiling=Mesh&&Mesh->IsCompiling();
+    // Query renderer/asset data only after async ownership has completed.
+    if(Mesh&&!Out.Compiling)
+    {
+#if WITH_EDITORONLY_DATA
+        Out.AssetNanite=int32(Mesh->IsNaniteEnabled());
+#endif
+        const auto* Data=Mesh->GetResourceForRendering();Out.RenderData=Data!=nullptr;Out.NaniteData=Data&&Data->HasValidNaniteData();
+        Out.Materials=!Mesh->GetMaterials().IsEmpty();for(const auto& Mat:Mesh->GetMaterials())if(!Mat.MaterialInterface)Out.Materials=false;
+        const FBox Bounds=Mesh->GetBounds().GetBox();const FVector D=Bounds.GetSize();Out.Bounds=Bounds.IsValid&&D.GetMin()>0.&&!D.ContainsNaN();
+    }
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_SKIN_ADMISSION stage=%s role=%u variant=%u requested=%s actual=%s loaded=%d exact_source=%d compiling=%d asset_nanite=%d render_data=%d nanite_data=%d materials=%d bounds=%d ready=%d"),Stage,unsigned(K),VariantIndex,SourcePackage(K,VariantIndex),*GetPathNameSafe(Mesh),int32(Out.Loaded),int32(Out.ExactSource),int32(Out.Compiling),Out.AssetNanite,int32(Out.RenderData),int32(Out.NaniteData),int32(Out.Materials),int32(Out.Bounds),int32(Out.Ready()));
+    return Out;
+}
+FString SkinFailure(const FSkinReadiness& State,Role K,unsigned V)
+{
+    const TCHAR* Reason=!State.Loaded?TEXT("object load"):!State.ExactSource?TEXT("source redirect or mismatch"):State.Compiling?TEXT("async compilation still active"):
+        State.AssetNanite==0?TEXT("authored Nanite disabled"):!State.RenderData?TEXT("missing render resource"):!State.NaniteData?TEXT("required valid Nanite render data absent"):
+        !State.Materials?TEXT("material slots missing"):TEXT("native bounds invalid");
+    return FString::Printf(TEXT("Studio skeletal source rejected (%s): %s asset_nanite=%d"),Reason,SourcePackage(K,V),State.AssetNanite);
+}
+bool EnsureSkinReady(USkeletalMesh* Mesh,Role K,unsigned V,FString& Error)
+{
+#if WITH_EDITOR
+    if(Mesh&&Mesh->IsCompiling())
+    {
+        InspectSkin(Mesh,K,V,TEXT("tile_before_finish"));
+        TStrongObjectPtr<USkeletalMesh> Keep(Mesh);TArray<USkinnedAsset*> Pending={Mesh};
+        const double Start=FPlatformTime::Seconds();
+        FSkinnedAssetCompilingManager::Get().FinishCompilation(Pending);
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_SKIN_FINISH scope=tile objects=1 seconds=%.3f"),FPlatformTime::Seconds()-Start);
+    }
+#endif
+    // Only log a tile failure here; the complete measured palette has its own
+    // exact per-source logs. Subsequent resident tiles still fail closed.
+    if(Mesh&&Mesh->GetPathName()==ExactObjectPath(SourcePackage(K,V))&&!Mesh->IsCompiling()&&Mesh->GetResourceForRendering()&&Mesh->GetResourceForRendering()->HasValidNaniteData()&&!Mesh->GetMaterials().IsEmpty()&&Mesh->GetBounds().GetBox().IsValid)
+        return true;
+    const auto State=InspectSkin(Mesh,K,V,TEXT("tile_reject"));Error=SkinFailure(State,K,V);return false;
+}
+bool EnsureScanReady(UStaticMesh* Mesh,Role K,unsigned V,FString& Error)
+{
+#if WITH_EDITOR
+    if(Mesh&&Mesh->IsCompiling())
+    {
+        TStrongObjectPtr<UStaticMesh> Keep(Mesh);TArray<UStaticMesh*> Pending={Mesh};const double Start=FPlatformTime::Seconds();
+        FStaticMeshCompilingManager::Get().FinishCompilation(Pending);
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_SCAN_FINISH role=%u variant=%u source=%s objects=1 seconds=%.3f"),unsigned(K),V,SourcePackage(K,V),FPlatformTime::Seconds()-Start);
+    }
+#endif
+    if(Mesh&&Mesh->GetPathName()==ExactObjectPath(SourcePackage(K,V))&&!Mesh->IsCompiling()&&Mesh->HasValidRenderData(true))return true;
+    const bool Compiling=Mesh&&Mesh->IsCompiling();const bool Data=Mesh&&!Compiling&&Mesh->HasValidRenderData(true);
+    Error=FString::Printf(TEXT("Studio scan rejected: %s loaded=%d compiling=%d render_data=%d"),SourcePackage(K,V),int32(Mesh!=nullptr),int32(Compiling),int32(Data));return false;
+}
 }
 bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error)
 {
-    CrownMetrics Measured;
-    for(Role K:{Role::Spruce,Role::Aspen})for(unsigned V=0;V<3u;++V)
+    Out=CrownMetrics{};
+    if(!IsInGameThread()){Error=TEXT("Native crown admission requires the game thread.");return false;}
+    struct FSource{Role Kind;unsigned Variant;TStrongObjectPtr<USkeletalMesh> Asset;};
+    TArray<FSource> Loaded;Loaded.Reserve(8);
+#if WITH_EDITOR
+    TArray<USkinnedAsset*> Pending;Pending.Reserve(8);
+#endif
+    for(Role K:{Role::Spruce,Role::Aspen,Role::SpruceYoung,Role::AspenYoung})for(unsigned V=0;V<Variants(K);++V)
     {
-        auto* Asset=Resolve<USkeletalMesh>(SourcePackage(K,V));
-        if(!Asset||Asset->IsCompiling()||!Asset->GetResourceForRendering()||!Asset->GetResourceForRendering()->HasValidNaniteData())
-        {Error=TEXT("Missing measured Studio native crown source");return false;}
-        const FVector Dimensions=Asset->GetBounds().GetBox().GetSize();
-        if(Dimensions.GetMin()<=0.||Dimensions.ContainsNaN())
-        {Error=TEXT("Invalid native crown dimensions");return false;}
-        const double Width=.01*FMath::Sqrt(Dimensions.X*Dimensions.Y);
+        auto* Mesh=Resolve<USkeletalMesh>(SourcePackage(K,V));
+        InspectSkin(Mesh,K,V,TEXT("loaded"));
+        Loaded.Add(FSource{K,V,TStrongObjectPtr<USkeletalMesh>(Mesh)});
+#if WITH_EDITOR
+        if(Mesh&&Mesh->IsCompiling())Pending.Add(Mesh);
+#endif
+    }
+    if(Loaded.Num()!=8){Error=TEXT("Studio skeletal palette size mismatch");return false;}
+#if WITH_EDITOR
+    if(!Pending.IsEmpty())
+    {
+        const double Start=FPlatformTime::Seconds();
+        FSkinnedAssetCompilingManager::Get().FinishCompilation(Pending);
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_SKIN_FINISH scope=palette objects=%d seconds=%.3f"),Pending.Num(),FPlatformTime::Seconds()-Start);
+    }
+#endif
+    bool Eligible=true;
+    for(const auto& Source:Loaded)
+    {
+        const auto State=InspectSkin(Source.Asset.Get(),Source.Kind,Source.Variant,TEXT("finished"));
+        if(!State.Ready()){if(Eligible)Error=SkinFailure(State,Source.Kind,Source.Variant);Eligible=false;}
+    }
+    if(!Eligible)return false;
+    CrownMetrics Measured;
+    for(const auto& Source:Loaded)
+    {
+        const Role K=Source.Kind;const unsigned V=Source.Variant;if(!Mature(K))continue;
+        const FVector Dimensions=Source.Asset->GetBounds().GetBox().GetSize();const double Width=.01*FMath::Sqrt(Dimensions.X*Dimensions.Y);
         auto& Widths=K==Role::Spruce?Measured.SpruceWidthM:Measured.AspenWidthM;Widths[V]=Width;
-        UE_LOG(LogTemp,Display,TEXT("STUDIO_CROWN_SOURCE role=%u variant=%u source=%s width_m=%.3f depth_m=%.3f height_m=%.3f mean_footprint_m=%.3f"),unsigned(K),V,*Asset->GetPathName(),.01*Dimensions.X,.01*Dimensions.Y,.01*Dimensions.Z,Width);
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_CROWN_SOURCE role=%u variant=%u source=%s width_m=%.3f depth_m=%.3f height_m=%.3f mean_footprint_m=%.3f"),unsigned(K),V,*Source.Asset->GetPathName(),.01*Dimensions.X,.01*Dimensions.Y,.01*Dimensions.Z,Width);
     }
     if(!Measured.Valid()){Error=TEXT("Invalid measured crown palette");return false;}
     Out=Measured;return true;
@@ -155,8 +260,9 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
         if(Tree)
         {
             auto* Art=Resolve<USkeletalMesh>(Package);
-            if(!Art||Art->IsCompiling()||!Art->GetResourceForRendering()||!Art->GetResourceForRendering()->HasValidNaniteData()||Verdant::Lantern::DynamicWindAmplitude(Owner.GetWorld())<0.)
-                return Fail(FString::Printf(TEXT("Missing native skeletal tree/wind: %s"),Package));
+            FString Readiness;
+            if(!EnsureSkinReady(Art,Group.Kind,Group.Variant,Readiness))return Fail(Readiness);
+            if(Verdant::Lantern::DynamicWindAmplitude(Owner.GetWorld())<0.)return Fail(TEXT("Native Studio DynamicWind subsystem unavailable"));
             const FBox Bounds=Art->GetBounds().GetBox();if(!Bounds.IsValid||Bounds.GetSize().Z<=0.)return Fail(TEXT("Invalid tree bounds"));
             auto* Batch=NewObject<UInstancedSkinnedMeshComponent>(&Owner,NAME_None,RF_Transient|RF_DuplicateTransient);Attach(Batch);
             Batch->SetSkinnedAssetAndUpdate(Art);Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);Batch->SetCanEverAffectNavigation(false);
@@ -188,7 +294,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
         }
         else
         {
-            auto* Art=Resolve<UStaticMesh>(Package);if(!Art||Art->IsCompiling()||!Art->HasValidRenderData(true))return Fail(FString::Printf(TEXT("Missing actual Studio scan: %s"),Package));
+            auto* Art=Resolve<UStaticMesh>(Package);FString Readiness;if(!EnsureScanReady(Art,Group.Kind,Group.Variant,Readiness))return Fail(Readiness);
             const FBox Bounds=Art->GetBoundingBox();if(!Bounds.IsValid||Bounds.GetSize().GetMin()<=0.)return Fail(TEXT("Invalid scanned bounds"));
             const bool Alive=Rooted(Group.Kind),Solid=Group.How==Contact::Obstacle;
             const auto* Body=Art->GetBodySetup();
