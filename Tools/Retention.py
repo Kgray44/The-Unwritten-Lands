@@ -101,9 +101,12 @@ def inventory(root):
             "slot identity",
         )
         is_preview = job.get("lantern_test_preview") is True
-        is_trial = (job.get("lantern_private") or {}).get("aspen_trial") is True
-        check(not (is_preview and is_trial), "conflicting private package modes")
-        marker_kind = "aspen-trial-qualified" if is_trial else "preview" if is_preview else "verified"
+        private = job.get("lantern_private") or {}
+        is_trial = private.get("aspen_trial") is True
+        owner_preview = job.get("owner_v7_roster_preview") is True
+        check(not owner_preview or (is_preview and is_trial and private.get("ground_sm5_sampler") is True), "invalid owner roster preview mode")
+        check(not (is_preview and is_trial) or owner_preview, "conflicting private package modes")
+        marker_kind = "preview" if is_preview else "aspen-trial-qualified" if is_trial else "verified"
         verified = root / "Evidence" / f"{seq:03}-{marker_kind}.json"
         check(verified.is_file(), "unverified or orphaned slot")
         regular(verified)
@@ -113,7 +116,10 @@ def inventory(root):
             regular(gate)
             proof=read(gate)
             check(proof.get("status")=="PASS" and proof.get("id")==seq and proof.get("sha")==job.get("sha"), "invalid private environment preview")
-            if is_trial:
+            if owner_preview:
+                roster = (proof.get("evidence") or {}).get("aspen_trial") or {}
+                check(proof.get("receipt_sha256")==private.get("receipt_sha256") and roster.get("explicit") is True and roster.get("owner_v7_roster_preview") is True and roster.get("promotion_ready") is False,"invalid owner preview roster proof")
+            if is_trial and not owner_preview:
                 wind = root / "Evidence" / f"{seq:03}-editor-wind-gate.json"
                 regular(wind)
                 proof=read(wind)
