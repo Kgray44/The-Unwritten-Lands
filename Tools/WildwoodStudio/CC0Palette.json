@@ -1,0 +1,1123 @@
+{
+  "license": "CC0 1.0 Universal",
+  "license_source": "https://polyhaven.com/license",
+  "acquisition_manifest_sha256": "f3d03235c588487f194292dfaf79a89472fb15e7efa2fc88a19701770a6a7a50",
+  "total_bytes": 148875272,
+  "geometry_rows": [
+    {
+      "id": "nettle_plant",
+      "provider": "https://polyhaven.com/a/nettle_plant",
+      "authors": {
+        "Rob Tuytel": "Photography",
+        "Rico Cilliers": "modeling"
+      },
+      "meshes": [
+        {
+          "node": "nettle_plant_medium_a_LOD0",
+          "triangles": 5896,
+          "source_dimensions_cm": [
+            7.7286601066589355,
+            8.906330168247223,
+            13.14907829510048
+          ],
+          "source_root_z_cm": -0.1564473961479962,
+          "source_node_translation_m": [
+            0.4000000059604645,
+            0,
+            0
+          ],
+          "source_node_rotation_xyzw": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "source_authored_rotation_required": false,
+          "source_local_dimensions_cm": [
+            7.7286601066589355,
+            8.906330168247223,
+            13.14907829510048
+          ],
+          "admission": "native_qualification_pending"
+        },
+        {
+          "node": "nettle_plant_medium_b_LOD0",
+          "triangles": 5664,
+          "source_dimensions_cm": [
+            6.548278592526913,
+            6.616484001278877,
+            10.457506333477795
+          ],
+          "source_root_z_cm": -0.16869709361344576,
+          "source_node_translation_m": [
+            0.6000000238418579,
+            0,
+            0
+          ],
+          "source_node_rotation_xyzw": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "source_authored_rotation_required": false,
+          "source_local_dimensions_cm": [
+            6.548278592526913,
+            6.616484001278877,
+            10.457506333477795
+          ],
+          "admission": "native_qualification_pending"
+        },
+        {
+          "node": "nettle_plant_small_a_LOD0",
+          "triangles": 3592,
+          "source_dimensions_cm": [
+            6.419258937239647,
+            4.345795884728432,
+            6.256603205110878
+          ],
+          "source_root_z_cm": -0.12624202063307166,
+          "source_node_translation_m": [
+            0.8000000715255737,
+            0,
+            0
+          ],
+          "source_node_rotation_xyzw": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "source_authored_rotation_required": false,
+          "source_local_dimensions_cm": [
+            6.419258937239647,
+            4.345795884728432,
+            6.256603205110878
+          ],
+          "admission": "native_qualification_pending"
+        },
+        {
+          "node": "nettle_plant_small_b_LOD0",
+          "triangles": 1088,
+          "source_dimensions_cm": [
+            5.9725770726799965,
+            3.85090708732605,
+            2.1721858356613666
+          ],
+          "source_root_z_cm": -0.07196160149760544,
+          "source_node_translation_m": [
+            1.0000001192092896,
+            0,
+            0
+          ],
+          "source_node_rotation_xyzw": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "source_authored_rotation_required": false,
+          "source_local_dimensions_cm": [
+            5.9725770726799965,
+            3.85090708732605,
+            2.1721858356613666
+          ],
+          "admission": "native_qualification_pending"
+        },
+        {
+          "node": "nettle_plant_tall_a_LOD0",
+          "triangles": 6984,
+          "source_dimensions_cm": [
+            10.359125211834908,
+            9.005751088261604,
+            21.67749283835292
+          ],
+          "source_root_z_cm": -0.3934997133910656,
+          "source_node_translation_m": [
+            0,
+            0,
+            0
+          ],
+          "source_node_rotation_xyzw": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "source_authored_rotation_required": false,
+          "source_local_dimensions_cm": [
+            10.359125211834908,
+            9.005751088261604,
+            21.67749283835292
+          ],
+          "admission": "native_qualification_pending"
+        },
+        {
+          "node": "nettle_plant_tall_b_LOD0",
+          "triangles": 8080,
+          "source_dimensions_cm": [
+            8.232342451810837,
+            9.468341991305351,
+            19.27281990647316
+          ],
+          "source_root_z_cm": -0.5581729114055634,
+          "source_node_translation_m": [
+            0.20000000298023224,
+            0,
+            0
+          ],
+          "source_node_rotation_xyzw": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "source_authored_rotation_required": false,
+          "source_local_dimensions_cm": [
+            8.232342451810837,
+            9.468341991305351,
+            19.27281990647316
+          ],
+          "admission": "native_qualification_pending"
+        }
+      ]
+    },
+    {
+      "id": "shrub_04",
+      "provider": "https://polyhaven.com/a/shrub_04",
+      "authors": {
+        "Rico Cilliers": "All"
+      },
+      "meshes": [
+        {
+          "node": "shrub_04",
+          "triangles": 27327,
+          "source_dimensions_cm": [
+            58.369018882513046,
+            14.609728753566742,
+            21.919968025758862
+          ],
+          "source_root_z_cm": -0.5937241483479738,
+          "source_node_translation_m": [
+            0.5103073120117188,
+            0,
+            0
+          ],
+          "source_node_rotation_xyzw": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "source_authored_rotation_required": false,
+          "source_local_dimensions_cm": [
+            58.369018882513046,
+            14.609728753566742,
+            21.919968025758862
+          ],
+          "admission": "catalogue_only_grouped"
+        }
+      ]
+    },
+    {
+      "id": "moss_01",
+      "provider": "https://polyhaven.com/a/moss_01",
+      "authors": {
+        "Rob Tuytel": "All"
+      },
+      "meshes": [
+        {
+          "node": "moss_01_c_LOD0",
+          "triangles": 24,
+          "source_dimensions_cm": [
+            1.8179972190409899,
+            1.4003116637468338,
+            2.774728268684612
+          ],
+          "source_root_z_cm": 8.761583103478188e-06,
+          "source_node_translation_m": [
+            0.03950319066643715,
+            -7.909760461188853e-05,
+            0.00013212340127211064
+          ],
+          "source_node_rotation_xyzw": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "source_authored_rotation_required": false,
+          "source_local_dimensions_cm": [
+            1.8179972190409899,
+            1.4003116637468338,
+            2.774728268684612
+          ],
+          "admission": "native_qualification_pending"
+        },
+        {
+          "node": "moss_01_d_LOD0",
+          "triangles": 16,
+          "source_dimensions_cm": [
+            1.3557795900851488,
+            1.5636819880455732,
+            2.671990473754704
+          ],
+          "source_root_z_cm": -0.3464906709268689,
+          "source_node_translation_m": [
+            0.05397823825478554,
+            -7.909760461188853e-05,
+            0.00013212340127211064
+          ],
+          "source_node_rotation_xyzw": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "source_authored_rotation_required": false,
+          "source_local_dimensions_cm": [
+            1.3557795900851488,
+            1.5636819880455732,
+            2.671990473754704
+          ],
+          "admission": "native_qualification_pending"
+        },
+        {
+          "node": "moss_01_e_LOD0",
+          "triangles": 20,
+          "source_dimensions_cm": [
+            1.1156477499753237,
+            1.2706980109214783,
+            2.159985899925232
+          ],
+          "source_root_z_cm": 0,
+          "source_node_translation_m": [
+            0.08029040694236755,
+            0,
+            0
+          ],
+          "source_node_rotation_xyzw": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "source_authored_rotation_required": false,
+          "source_local_dimensions_cm": [
+            1.1156477499753237,
+            1.2706980109214783,
+            2.159985899925232
+          ],
+          "admission": "native_qualification_pending"
+        },
+        {
+          "node": "moss_01_f_LOD0",
+          "triangles": 20,
+          "source_dimensions_cm": [
+            1.2769360560923815,
+            1.301279291510582,
+            3.005094639956951
+          ],
+          "source_root_z_cm": 0,
+          "source_node_translation_m": [
+            0.09703865647315979,
+            0,
+            0
+          ],
+          "source_node_rotation_xyzw": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "source_authored_rotation_required": false,
+          "source_local_dimensions_cm": [
+            1.2769360560923815,
+            1.301279291510582,
+            3.005094639956951
+          ],
+          "admission": "native_qualification_pending"
+        },
+        {
+          "node": "moss_01_b_LOD0",
+          "triangles": 16,
+          "source_dimensions_cm": [
+            0.9499134495854378,
+            0.9515436366200447,
+            1.476532220840454
+          ],
+          "source_root_z_cm": 0,
+          "source_node_translation_m": [
+            0.01784023828804493,
+            0,
+            0
+          ],
+          "source_node_rotation_xyzw": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "source_authored_rotation_required": false,
+          "source_local_dimensions_cm": [
+            0.9499134495854378,
+            0.9515436366200447,
+            1.476532220840454
+          ],
+          "admission": "native_qualification_pending"
+        },
+        {
+          "node": "moss_01_g_LOD0",
+          "triangles": 16,
+          "source_dimensions_cm": [
+            1.2888193596154451,
+            0.9475123137235641,
+            2.1551840814797885
+          ],
+          "source_root_z_cm": -4.737362147011481e-06,
+          "source_node_translation_m": [
+            0.11098906397819519,
+            0,
+            0
+          ],
+          "source_node_rotation_xyzw": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "source_authored_rotation_required": false,
+          "source_local_dimensions_cm": [
+            1.2888193596154451,
+            0.9475123137235641,
+            2.1551840814797885
+          ],
+          "admission": "native_qualification_pending"
+        },
+        {
+          "node": "moss_01_a_LOD0",
+          "triangles": 24,
+          "source_dimensions_cm": [
+            1.4207107480615377,
+            1.5942691825330257,
+            2.5953780859708786
+          ],
+          "source_root_z_cm": 0,
+          "source_node_translation_m": [
+            -1.3512879377231002e-05,
+            0,
+            0
+          ],
+          "source_node_rotation_xyzw": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "source_authored_rotation_required": false,
+          "source_local_dimensions_cm": [
+            1.4207107480615377,
+            1.5942691825330257,
+            2.5953780859708786
+          ],
+          "admission": "native_qualification_pending"
+        },
+        {
+          "node": "moss_01_h_LOD0",
+          "triangles": 6,
+          "source_dimensions_cm": [
+            1.0677596554160118,
+            0.5749505750573675,
+            1.7582479476406176
+          ],
+          "source_root_z_cm": 3.879527255001847e-08,
+          "source_node_translation_m": [
+            0.1563161313533783,
+            0,
+            0
+          ],
+          "source_node_rotation_xyzw": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "source_authored_rotation_required": false,
+          "source_local_dimensions_cm": [
+            1.0677596554160118,
+            0.5749505750573675,
+            1.7582479476406176
+          ],
+          "admission": "native_qualification_pending"
+        },
+        {
+          "node": "moss_01_i_LOD0",
+          "triangles": 6,
+          "source_dimensions_cm": [
+            1.6483158804476261,
+            1.2749313842505217,
+            1.472811544852226
+          ],
+          "source_root_z_cm": 4.2302639169378153e-08,
+          "source_node_translation_m": [
+            0.17438122630119324,
+            0,
+            0
+          ],
+          "source_node_rotation_xyzw": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "source_authored_rotation_required": false,
+          "source_local_dimensions_cm": [
+            1.6483158804476261,
+            1.2749313842505217,
+            1.472811544852226
+          ],
+          "admission": "native_qualification_pending"
+        },
+        {
+          "node": "moss_01_j_LOD0",
+          "triangles": 8,
+          "source_dimensions_cm": [
+            1.6607136465609074,
+            1.8792049115290865,
+            0.900580664165318
+          ],
+          "source_root_z_cm": -0.2142798388376832,
+          "source_node_translation_m": [
+            0.20222729444503784,
+            -7.900998753029853e-05,
+            0.00013214698992669582
+          ],
+          "source_node_rotation_xyzw": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "source_authored_rotation_required": false,
+          "source_local_dimensions_cm": [
+            1.6607136465609074,
+            1.8792049115290865,
+            0.900580664165318
+          ],
+          "admission": "native_qualification_pending"
+        },
+        {
+          "node": "moss_01_tall_a_LOD0",
+          "triangles": 24,
+          "source_dimensions_cm": [
+            2.1422861609607935,
+            1.1309957364574075,
+            3.3593838394153863
+          ],
+          "source_root_z_cm": -0.04045230452902615,
+          "source_node_translation_m": [
+            0.12331497669219971,
+            0,
+            0
+          ],
+          "source_node_rotation_xyzw": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "source_authored_rotation_required": false,
+          "source_local_dimensions_cm": [
+            2.1422861609607935,
+            1.1309957364574075,
+            3.3593838394153863
+          ],
+          "admission": "native_qualification_pending"
+        },
+        {
+          "node": "moss_01_tall_b_LOD0",
+          "triangles": 24,
+          "source_dimensions_cm": [
+            1.7697287257760763,
+            1.1767045129090548,
+            3.7228496104944497
+          ],
+          "source_root_z_cm": -0.04045230452902615,
+          "source_node_translation_m": [
+            0.14413690567016602,
+            0,
+            0
+          ],
+          "source_node_rotation_xyzw": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "source_authored_rotation_required": false,
+          "source_local_dimensions_cm": [
+            1.7697287257760763,
+            1.1767045129090548,
+            3.7228496104944497
+          ],
+          "admission": "native_qualification_pending"
+        }
+      ]
+    },
+    {
+      "id": "dead_tree_trunk_02",
+      "provider": "https://polyhaven.com/a/dead_tree_trunk_02",
+      "authors": {
+        "Jenelle van Heerden": "Photography",
+        "Rico Cilliers": "processing"
+      },
+      "meshes": [
+        {
+          "node": "dead_tree_trunk_02",
+          "triangles": 83128,
+          "source_dimensions_cm": [
+            405.13635873794556,
+            105.61286807060242,
+            105.50733506679535
+          ],
+          "source_root_z_cm": -32.83522427082062,
+          "source_node_translation_m": [
+            0,
+            0,
+            0
+          ],
+          "source_node_rotation_xyzw": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "source_authored_rotation_required": false,
+          "source_local_dimensions_cm": [
+            405.13635873794556,
+            105.61286807060242,
+            105.50733506679535
+          ],
+          "admission": "native_qualification_pending"
+        }
+      ]
+    },
+    {
+      "id": "root_cluster_01",
+      "provider": "https://polyhaven.com/a/root_cluster_01",
+      "authors": {
+        "Jenelle van Heerden": "Photography",
+        "Rico Cilliers": "photography, processing"
+      },
+      "meshes": [
+        {
+          "node": "root_cluster_01",
+          "triangles": 225261,
+          "source_dimensions_cm": [
+            412.2708559036255,
+            268.2776689529419,
+            150.92801377177238
+          ],
+          "source_root_z_cm": -4.539387673139572,
+          "source_node_translation_m": [
+            0,
+            0,
+            0
+          ],
+          "source_node_rotation_xyzw": [
+            0,
+            0,
+            0,
+            1
+          ],
+          "source_authored_rotation_required": false,
+          "source_local_dimensions_cm": [
+            412.2708559036255,
+            268.2776689529419,
+            150.92801377177238
+          ],
+          "admission": "native_qualification_pending"
+        }
+      ]
+    },
+    {
+      "id": "shrub_02",
+      "provider": "https://polyhaven.com/a/shrub_02",
+      "authors": {
+        "Rico Cilliers": "All"
+      },
+      "meshes": [
+        {
+          "node": "shrub_02_a",
+          "triangles": 7590,
+          "source_dimensions_cm": [
+            131.2005430825253,
+            164.10069502735865,
+            168.89772733376958
+          ],
+          "source_root_z_cm": -0.6377073262451209,
+          "source_node_translation_m": [
+            -1.5478131771087646,
+            -0.005240630358457565,
+            -0.02073405683040619
+          ],
+          "source_node_rotation_xyzw": [
+            0.12589912116527557,
+            -0.6947680711746216,
+            0.006097283214330673,
+            0.708102822303772
+          ],
+          "source_authored_rotation_required": true,
+          "source_local_dimensions_cm": [
+            155.96547722816467,
+            129.0088027715683,
+            171.23067695647478
+          ],
+          "admission": "native_qualification_pending"
+        },
+        {
+          "node": "shrub_02_b",
+          "triangles": 5242,
+          "source_dimensions_cm": [
+            111.02343950703006,
+            127.99167856814569,
+            150.6312655167515
+          ],
+          "source_root_z_cm": -0.17192616525931195,
+          "source_node_translation_m": [
+            0.0007123738760128617,
+            -0.006340932101011276,
+            -0.01680799387395382
+          ],
+          "source_node_rotation_xyzw": [
+            0.08358937501907349,
+            -0.746630847454071,
+            0.26227879524230957,
+            0.6056113243103027
+          ],
+          "source_authored_rotation_required": true,
+          "source_local_dimensions_cm": [
+            136.85639798641205,
+            138.58661949634552,
+            118.67382526397705
+          ],
+          "admission": "native_qualification_pending"
+        },
+        {
+          "node": "shrub_02_c",
+          "triangles": 9234,
+          "source_dimensions_cm": [
+            176.6778760161069,
+            228.5062478932092,
+            131.47666689065076
+          ],
+          "source_root_z_cm": -1.6779677787290144,
+          "source_node_translation_m": [
+            1.5559492111206055,
+            -0.005484403111040592,
+            -0.006101916544139385
+          ],
+          "source_node_rotation_xyzw": [
+            0.12648986279964447,
+            -0.7129753232002258,
+            0.3943961560726166,
+            0.5657898783683777
+          ],
+          "source_authored_rotation_required": true,
+          "source_local_dimensions_cm": [
+            217.90008544921875,
+            146.79274260997772,
+            116.67068302631378
+          ],
+          "admission": "native_qualification_pending"
+        },
+        {
+          "node": "shrub_02_d",
+          "triangles": 5188,
+          "source_dimensions_cm": [
+            108.0237795914132,
+            109.80038653004,
+            122.92378661981229
+          ],
+          "source_root_z_cm": -2.0419864496118096,
+          "source_node_translation_m": [
+            3.258664131164551,
+            -0.004767145495861769,
+            -0.005447957664728165
+          ],
+          "source_node_rotation_xyzw": [
+            0.047377295792102814,
+            -0.7383221983909607,
+            -0.300414502620697,
+            0.60198575258255
+          ],
+          "source_authored_rotation_required": true,
+          "source_local_dimensions_cm": [
+            128.02586257457733,
+            98.51106703281403,
+            124.32328835129738
+          ],
+          "admission": "native_qualification_pending"
+        }
+      ]
+    }
+  ],
+  "files": {
+    "nettle_plant": [
+      {
+        "path": "nettle_plant_2k.fbx",
+        "size": 1014364,
+        "md5": "ef9597e8273bd87b57dee1160e8545dc",
+        "sha256": "c89cfc7d292b5176fd266266b376b743e61b1a3ac5e2c4d76bfaa2c7986a1e8c",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/fbx/2k/nettle_plant/nettle_plant_2k.fbx"
+      },
+      {
+        "path": "textures/nettle_plant_rough_2k.exr",
+        "size": 1459528,
+        "md5": "532fe6ca1945c46ddfc1247d2509faef",
+        "sha256": "f662d74222338320c6863b04e54b3e808bf367cb837c9b94594f8cff57e78409",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/exr/2k/nettle_plant/nettle_plant_rough_2k.exr"
+      },
+      {
+        "path": "textures/nettle_plant_nor_gl_2k.exr",
+        "size": 4967934,
+        "md5": "eb14bc3f0de33e5806ebe7604dd385dd",
+        "sha256": "20495585a0b8d6a0f55f74398718b0ede72fbbd670cd30c78a3e9f95820b7985",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/exr/2k/nettle_plant/nettle_plant_nor_gl_2k.exr"
+      },
+      {
+        "path": "textures/nettle_plant_diff_2k.jpg",
+        "size": 1197929,
+        "md5": "bd08db8a634d02c12a0cf4f4daac8937",
+        "sha256": "7baf0c5bf0695ddbba590baba686e284803244703959092526eb2bc226724351",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/nettle_plant/nettle_plant_diff_2k.jpg"
+      },
+      {
+        "path": "textures/nettle_plant_alpha_2k.png",
+        "size": 421402,
+        "md5": "e41081a23ef3480364649e152b0a09b3",
+        "sha256": "0efece04fcc2780e7a13cd92ad3acd8eb7ad5f84fc4b66beb4402af06b229434",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/png/2k/nettle_plant/nettle_plant_alpha_2k.png"
+      },
+      {
+        "path": "textures/nettle_plant_dry_diff_2k.png",
+        "size": 11624694,
+        "md5": "3756bcf7e2cd8b0c0f1acab1d8c0b066",
+        "sha256": "2c8152959e4a843d4104c7e26e4aa0db8e2939f5ac03ddf7823abe52d477fe66",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/png/2k/nettle_plant/nettle_plant_dry_diff_2k.png"
+      },
+      {
+        "path": "nettle_plant_2k.gltf",
+        "size": 10450,
+        "md5": "b684bcbe68aa98aa7988e3fa3b40ffd1",
+        "sha256": "75e1debf2fce510fb119847ec4a427d6dea4de33a1aac3e6484d880845e4047b",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/2k/nettle_plant/nettle_plant_2k.gltf"
+      },
+      {
+        "path": "nettle_plant.bin",
+        "size": 956560,
+        "md5": "975cb59d9f42871bb448de70aeecbc01",
+        "sha256": "24810f9d80b5fafdd71e1599b0cc81afa3eb9b744cfa8bf388c5e9f30271ba46",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/nettle_plant/nettle_plant.bin"
+      },
+      {
+        "path": "textures/nettle_plant_arm_2k.png",
+        "size": 8196083,
+        "md5": "8000ab6b5acea578d23bcb967abd2152",
+        "sha256": "5fbe14642b32f189e129ee78c54fef30f8fec60619848c34bb1c22632f727fb8",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/png/2k/nettle_plant/nettle_plant_arm_2k.png"
+      }
+    ],
+    "shrub_04": [
+      {
+        "path": "shrub_04_2k.fbx",
+        "size": 852556,
+        "md5": "c7e7a0255c7632ecfaa1c2e662ec71c6",
+        "sha256": "bb07591834364e3de8898c4dee76b77ca5c45916d497f2e1fa146a5f9ce22d1b",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/fbx/2k/shrub_04/shrub_04_2k.fbx"
+      },
+      {
+        "path": "textures/shrub_04_nor_gl_2k.exr",
+        "size": 2998775,
+        "md5": "cf460b780cc1180f9a4b4e5922833a5c",
+        "sha256": "84234b8e698a4f355877722c755adaa4d53f37b5f7be81d2bd2d8d38fa657adb",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/exr/2k/shrub_04/shrub_04_nor_gl_2k.exr"
+      },
+      {
+        "path": "textures/shrub_04_alpha_2k.png",
+        "size": 91048,
+        "md5": "c580b41967ed8e43358c2b8621fd07b1",
+        "sha256": "6c30e2ffb781b3d54b246a2b1f9bf128e0c814fa9314b8d842e253f4914ac4de",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/png/2k/shrub_04/shrub_04_alpha_2k.png"
+      },
+      {
+        "path": "textures/shrub_04_mask_2k.png",
+        "size": 19483,
+        "md5": "b7dc8b263db86377d5c426dbf93578cb",
+        "sha256": "1dab74521b98685653257259897d0ea2062a2f9f34f493b23300537d5ccced64",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/png/2k/shrub_04/shrub_04_mask_2k.png"
+      },
+      {
+        "path": "textures/shrub_04_diff_2k.jpg",
+        "size": 1202317,
+        "md5": "76f10cb443bc5964ec9484cfea474196",
+        "sha256": "a45e95f3c78c31a1d411c58232089bd472bb31ebe146ba4237c3f1a930f49fc9",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/shrub_04/shrub_04_diff_2k.jpg"
+      },
+      {
+        "path": "textures/shrub_04_rough_2k.exr",
+        "size": 841015,
+        "md5": "764de351a494d04d552592bf078aedc4",
+        "sha256": "7926caa1d9b61ac8ac9ad4a6561684f9ddb29b081f2dcd7b0bd3defb106b481a",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/exr/2k/shrub_04/shrub_04_rough_2k.exr"
+      },
+      {
+        "path": "shrub_04_2k.gltf",
+        "size": 2882,
+        "md5": "7a6f451aea5cc9bae36ce9b027dc25cf",
+        "sha256": "4dee67a480bdcf0f63f3144aea4de00943833e18c576086ffc4ee7b9f82017ed",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/2k/shrub_04/shrub_04_2k.gltf"
+      },
+      {
+        "path": "shrub_04.bin",
+        "size": 749084,
+        "md5": "987a672e598f9dc04b6d23cb8f36d697",
+        "sha256": "cb442c39682e54cc63f912aa78ab17a03566f947a61adbbbaaa6473166744f01",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/shrub_04/shrub_04.bin"
+      },
+      {
+        "path": "textures/shrub_04_arm_2k.png",
+        "size": 2948660,
+        "md5": "b50b259a16597876e3d592ee4f014f58",
+        "sha256": "861583cd80bd95a3e63bb09c30a5e174d3680a92771ca6b6082422c37c049cd0",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/png/2k/shrub_04/shrub_04_arm_2k.png"
+      }
+    ],
+    "moss_01": [
+      {
+        "path": "moss_01_2k.fbx",
+        "size": 51484,
+        "md5": "b9492d141f84483fa8060839f1be6768",
+        "sha256": "8557968c4cd581591d2a081fc9cd5d11872a22aff7f60bdf06de1c9a62f3279b",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/fbx/2k/moss_01/moss_01_2k.fbx"
+      },
+      {
+        "path": "textures/moss_01_alpha_2k.png",
+        "size": 167941,
+        "md5": "838476c334c1c70807d9c3b999b81186",
+        "sha256": "43b8d86ec306f39bc9c896906d16aadfb20d00c1c773c9bcdc3122b6eff8a6d0",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/png/2k/moss_01/moss_01_alpha_2k.png"
+      },
+      {
+        "path": "textures/moss_01_diff_2k.jpg",
+        "size": 511727,
+        "md5": "268c4ea561fa189fead481250ab5835c",
+        "sha256": "75acf965b37418e1f35401a307d759bb2f7171f231e88e0c327f94d142d2499a",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/moss_01/moss_01_diff_2k.jpg"
+      },
+      {
+        "path": "textures/moss_01_nor_gl_2k.exr",
+        "size": 3625820,
+        "md5": "aef74c116e76f721c9fd06cb71110f6f",
+        "sha256": "13792b9699824eb86188deabb6d71df99721c699eef478cec473ff33ae20b253",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/exr/2k/moss_01/moss_01_nor_gl_2k.exr"
+      },
+      {
+        "path": "textures/moss_01_rough_2k.exr",
+        "size": 1621872,
+        "md5": "1e72de94bdcb8e7bce964b5c12de749d",
+        "sha256": "8a89a210140aeeddd71d25646f09fdb7e96566a5cc14dd959c7abd1d54c7dc6a",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/exr/2k/moss_01/moss_01_rough_2k.exr"
+      },
+      {
+        "path": "moss_01_2k.gltf",
+        "size": 18481,
+        "md5": "2a4fd6d96cbe0bbc3f65a657df64ad94",
+        "sha256": "16c490f2d8c932d85455a6943b0a45283fb867669d6139054b2b7951d66fe13a",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/2k/moss_01/moss_01_2k.gltf"
+      },
+      {
+        "path": "moss_01.bin",
+        "size": 7260,
+        "md5": "cdb092878a81b3208a162d79546892fe",
+        "sha256": "440e3cadbd93ad383cdbb9b4c17c3236774924c33ff62ac409ab00b8ed622861",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/moss_01/moss_01.bin"
+      },
+      {
+        "path": "textures/moss_01_arm_2k.png",
+        "size": 3888344,
+        "md5": "1a7f33fada6b5ab3beb9ba9d57c93e28",
+        "sha256": "8ad449037dce2d18d71c78cf18abdcf227c7a69dc9e2667ba4c3ad509e31de8a",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/png/2k/moss_01/moss_01_arm_2k.png"
+      }
+    ],
+    "dead_tree_trunk_02": [
+      {
+        "path": "dead_tree_trunk_02_2k.fbx",
+        "size": 6606124,
+        "md5": "92925d8aebfcd1c8531c06e7c5ed6aa0",
+        "sha256": "ad7c39dee0157626351174237e1af4a42e55227fcf554c69ae365d391b343a1d",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/fbx/2k/dead_tree_trunk_02/dead_tree_trunk_02_2k.fbx"
+      },
+      {
+        "path": "textures/dead_tree_trunk_02_rough_2k.exr",
+        "size": 1671348,
+        "md5": "a3736ba5f4cac32c5f9d191c1c80445a",
+        "sha256": "f26ea9ee02227c0c58c0508979554d245d9a0503e185cc42a2e8b97c40ee3451",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/exr/2k/dead_tree_trunk_02/dead_tree_trunk_02_rough_2k.exr"
+      },
+      {
+        "path": "textures/dead_tree_trunk_02_nor_gl_2k.exr",
+        "size": 9841126,
+        "md5": "b50d1aa8ccff0cb9acd5a45d5a69ac8d",
+        "sha256": "3ed2e850c1ef0ad7130c96c004a605097a97575cd928d23ed214d0fc26c4de24",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/exr/2k/dead_tree_trunk_02/dead_tree_trunk_02_nor_gl_2k.exr"
+      },
+      {
+        "path": "textures/dead_tree_trunk_02_diff_2k.jpg",
+        "size": 3484654,
+        "md5": "016bd2d6b12a49c130ffd1a34c0e50e9",
+        "sha256": "d5b928c12885249e5a5fbe13619ac9693a67f6196137cc9eadedd5a6b90a87de",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/dead_tree_trunk_02/dead_tree_trunk_02_diff_2k.jpg"
+      },
+      {
+        "path": "dead_tree_trunk_02_2k.gltf",
+        "size": 2849,
+        "md5": "7f970c5713209f3babce57a9d1a07e83",
+        "sha256": "47699d11f00d22d5f87f8776f94c9f2516f839a0de9c5da80126b355200edd42",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/2k/dead_tree_trunk_02/dead_tree_trunk_02_2k.gltf"
+      },
+      {
+        "path": "dead_tree_trunk_02.bin",
+        "size": 1974352,
+        "md5": "7848170c88b67d9e1d5e7d111db7b7ff",
+        "sha256": "2b1b7ca07d98396ddc1987e367dcff9734df16b62e997c14837512d134687ded",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/dead_tree_trunk_02/dead_tree_trunk_02.bin"
+      },
+      {
+        "path": "textures/dead_tree_trunk_02_arm_2k.png",
+        "size": 15020837,
+        "md5": "0b21066060d6abc4741d9cc3e77b4bb4",
+        "sha256": "388b43dbf72e7cda17e5237e7a58c235ce557e755085bdeba734966e7707cd8a",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/png/2k/dead_tree_trunk_02/dead_tree_trunk_02_arm_2k.png"
+      }
+    ],
+    "root_cluster_01": [
+      {
+        "path": "root_cluster_01_2k.fbx",
+        "size": 12078796,
+        "md5": "9da3199b6276412e8e6ab3e9d60bf7b8",
+        "sha256": "31177da1fcfbe764933cee28e2ee6b7607a8104dff2d361877964bb651d489a3",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/fbx/2k/root_cluster_01/root_cluster_01_2k.fbx"
+      },
+      {
+        "path": "textures/root_cluster_01_nor_gl_2k.exr",
+        "size": 10448705,
+        "md5": "3f40bda177602f4a516e6fdd1728b98c",
+        "sha256": "4591b60b0e430ef8a54663a15300f400cc61f2628e32f631aef637e0e1ffd7dc",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/exr/2k/root_cluster_01/root_cluster_01_nor_gl_2k.exr"
+      },
+      {
+        "path": "textures/root_cluster_01_rough_2k.exr",
+        "size": 2301443,
+        "md5": "9496f3ab919e02e288a3a3ec524bd250",
+        "sha256": "017e5af09cf18be4171e1ee2e5d362f6c8bcdf1d28d8787ceed0ab8194776629",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/exr/2k/root_cluster_01/root_cluster_01_rough_2k.exr"
+      },
+      {
+        "path": "textures/root_cluster_01_diff_2k.jpg",
+        "size": 3014259,
+        "md5": "6115a68677c10ee6867f85f60f69b009",
+        "sha256": "c507a97e770a69023cc8f73faada0ca40c69c4be23b96e91f2aca198de79186f",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/root_cluster_01/root_cluster_01_diff_2k.jpg"
+      },
+      {
+        "path": "root_cluster_01_2k.gltf",
+        "size": 2827,
+        "md5": "cfed27a4c46c61ebd124494fe4eaede1",
+        "sha256": "717260412178f3f6acf35807aee807d9eafc24334dbf50a0bedbaee3edf6c473",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/2k/root_cluster_01/root_cluster_01_2k.gltf"
+      },
+      {
+        "path": "root_cluster_01.bin",
+        "size": 6464764,
+        "md5": "0e64cb42ea471829b95151e08888d8e1",
+        "sha256": "8f91654c0b72edf978082e8edf97bf3f0cde72027a8a4d8d5e6c1b84231b5f93",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/root_cluster_01/root_cluster_01.bin"
+      },
+      {
+        "path": "textures/root_cluster_01_arm_2k.png",
+        "size": 15650612,
+        "md5": "993b2794e4fdced20f756756106fde15",
+        "sha256": "feade418eb8fae9db06f206a14e586ca43825de4e46f3bd3fe6c241e4cfea571",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/png/2k/root_cluster_01/root_cluster_01_arm_2k.png"
+      }
+    ],
+    "shrub_02": [
+      {
+        "path": "shrub_02_2k.fbx",
+        "size": 832300,
+        "md5": "df6d1a758a5968e5b424237b2741d8a6",
+        "sha256": "3199734fcfdc382cc4cedbf17f8a95490993e9b9de9f8f63f57174e5068c288e",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/fbx/2k/shrub_02/shrub_02_2k.fbx"
+      },
+      {
+        "path": "textures/shrub_02_rough_2k.exr",
+        "size": 975541,
+        "md5": "343430e4f6ce3fa2c3c38351530b8125",
+        "sha256": "3d063014b5b52fb242bb55bc5f3521e3f36a0cadb7b887d24c9f596dcdfb5eef",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/exr/2k/shrub_02/shrub_02_rough_2k.exr"
+      },
+      {
+        "path": "textures/shrub_02_nor_gl_2k.exr",
+        "size": 3565485,
+        "md5": "0ae68a49ad5fc62fc0cc38cc2502695b",
+        "sha256": "2700ab1641f18605eabd04b69335560d7a6241916b63e6601577ef1802b8c5c6",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/exr/2k/shrub_02/shrub_02_nor_gl_2k.exr"
+      },
+      {
+        "path": "textures/shrub_02_mask_2k.png",
+        "size": 33820,
+        "md5": "db8c5ccd2a531afb1facb26184f67fe9",
+        "sha256": "981e6acf153cc1732751b0742ab372f8c1f77e72f386033b66f44eef4b024c11",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/png/2k/shrub_02/shrub_02_mask_2k.png"
+      },
+      {
+        "path": "textures/shrub_02_diff_2k.jpg",
+        "size": 1319985,
+        "md5": "c236bcd930367aa3a96efa01e0e503be",
+        "sha256": "ac1f0a16eef67a6e4884f3a5e913d7562f310c7a7a73d1f6039fbcd120445ca5",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/2k/shrub_02/shrub_02_diff_2k.jpg"
+      },
+      {
+        "path": "textures/shrub_02_alpha_2k.png",
+        "size": 198771,
+        "md5": "315b0231f87e4f3aad07f1493a79bcb9",
+        "sha256": "e4b3970611262ab4869794bba127067774d0cdc4b7b6beb3293153f9eeeff72c",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/png/2k/shrub_02/shrub_02_alpha_2k.png"
+      },
+      {
+        "path": "shrub_02_2k.gltf",
+        "size": 8083,
+        "md5": "bbfba4bf08416fe5f61b827be9474cd6",
+        "sha256": "9ce5762223498bfbaf33d03ef6cf4fdaeeb449cf4745d551e012e7d622a5367e",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/2k/shrub_02/shrub_02_2k.gltf"
+      },
+      {
+        "path": "shrub_02.bin",
+        "size": 758692,
+        "md5": "683b5475238310899eac1458520903e6",
+        "sha256": "5c1b79da1cfdbac90599542ccd1f75ba433a3a4d356b1ea03655adb39b0e2c96",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/shrub_02/shrub_02.bin"
+      },
+      {
+        "path": "textures/shrub_02_arm_2k.png",
+        "size": 3172206,
+        "md5": "853f4681c3538b6a63702d54711a53ac",
+        "sha256": "b7973aad995f0f7b04fe935de900cee1e9bc49aa05aac8b4769dc0400a76e9e9",
+        "url": "https://dl.polyhaven.org/file/ph-assets/Models/png/2k/shrub_02/shrub_02_arm_2k.png"
+      }
+    ]
+  },
+  "native_status": "NOT_IMPORTED_NOT_QUALIFIED"
+}
