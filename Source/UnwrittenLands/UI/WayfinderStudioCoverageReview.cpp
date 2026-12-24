@@ -40,11 +40,12 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     static int32 Drop=0;
     const TCHAR* Names[]={TEXT("Forest"),TEXT("Bank"),TEXT("Raised"),TEXT("Slope"),TEXT("Offtrail"),TEXT("ForestReturn")};
     const double Now=FPlatformTime::Seconds();
+    const bool Hydraulic=FParse::Param(Args,TEXT("StudioHydraulicWitness"));
     const auto Fail=[&](const TCHAR* Why){
         UE_LOG(LogTemp,Error,TEXT("STUDIO_COVERAGE FAIL region=%d step=%d reason=%s"),Region,ReviewIndex,Why);
         FPlatformMisc::RequestExitWithStatus(false,1);return false;
     };
-    if(Region>=int32(UE_ARRAY_COUNT(Names))){
+    if(Region>=int32(UE_ARRAY_COUNT(Names))&&!Hydraulic){
         UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_LOCAL PASS regions=6 diagnostic_relocations=1 local_walks=6 close_ground=6"));
         FPlatformMisc::RequestExit(false);return false;
     }
@@ -104,6 +105,57 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         }
         return true;
     };
+    const auto HydraulicView=[&](const TCHAR* Scene){
+        if(!PC->PlayerCameraManager)return false;
+        const FVector Player=Site->GetActorTransform().InverseTransformPosition(Walker->GetActorLocation());
+        const FVector Camera=PC->PlayerCameraManager->GetCameraLocation();
+        const FRotator Facing=PC->PlayerCameraManager->GetCameraRotation();
+        const bool MatchedBank=FCString::Strcmp(Scene,TEXT("Bank"))==0&&FVector2D::DistSquared(FVector2D(Player.X*.01,Player.Y*.01),FVector2D(32.,24.))<.01;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_VIEW scene=%s requested_xy_m=%.3f,%.3f actual_xy_m=%.3f,%.3f camera_world_cm=%.3f,%.3f,%.3f yaw=%.3f pitch=%.3f fov=%.3f matched_bank_position=%d"),
+            Scene,Anchor.LocalM.X,Anchor.LocalM.Y,Player.X*.01,Player.Y*.01,Camera.X,Camera.Y,Camera.Z,Facing.Yaw,Facing.Pitch,PC->PlayerCameraManager->GetFOVAngle(),int32(MatchedBank));
+        return true;
+    };
+    if(Region>=int32(UE_ARRAY_COUNT(Names))){
+        // The six original scope gates complete first. This additional shore
+        // is independent evidence, not a replacement for geographic review.
+        const auto ShoreShot=[](const TCHAR* Name){
+            FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Screenshots")/Name,true,false);
+        };
+        switch(ReviewIndex){
+        case 0:{
+            if(!Site->StudioHydraulicShoreProbe(Anchor))return Fail(TEXT("actual dry shore anchor absent"));
+            FVector Seat;if(!Site->StudioCoverageSeat(Anchor.LocalM,Walker,Seat)||!Walker->TeleportTo(Seat,FRotator(0,Anchor.LookYaw,0),false,false))return Fail(TEXT("actual shore seat refused"));
+            PC->SetControlRotation(FRotator(0,Anchor.LookYaw,0));Next(1.);return true;}
+        case 1:{
+            int32 Near=0,Canopy=0;if(!Site->StudioCoverageResident(Anchor.LocalM,Near,Canopy))return true;
+            FVector Seat;if(!Site->StudioCoverageSeat(Anchor.LocalM,Walker,Seat)||!Walker->TeleportTo(Seat,FRotator(0,Anchor.LookYaw,0),false,false))return Fail(TEXT("actual shore collision after stream"));
+            PC->SetControlRotation(FRotator(-4,Anchor.LookYaw,0));ResidentFrame=GFrameCounter;Next(2.);return true;}
+        case 2:
+            if(!Grounded()||GFrameCounter<ResidentFrame+180)return true;
+            if(!Site->StudioHydraulicWaterWitness(Anchor,TEXT("Shore"))||!HydraulicView(TEXT("Shore")))return Fail(TEXT("actual shore section/contact witness"));
+            ShoreShot(TEXT("StudioHydraulicShoreWide.png"));Next(.7);return true;
+        case 3:{
+            LocalWalkStart=Walker->GetActorLocation();bool Found=false;double Required=0.;int32 Samples=0;
+            for(double Offset:{90.,-90.,135.,-135.,180.}){
+                const FRotator Heading(0,Anchor.LookYaw+Offset,0);
+                if(!DryCorridor(LocalWalkStart,Heading.Vector(),1.3,Required,Samples))continue;
+                PC->SetControlRotation(Heading);Found=true;break;
+            }
+            if(!Found)return Fail(TEXT("actual complete dry shore walking corridor absent"));
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_SHORE_CORRIDOR required_cm=%.3f physical_samples=%d"),Required,Samples);
+            GameKey(EKeys::W,true);Next(1.3);return true;}
+        case 4:{
+            GameKey(EKeys::W,false);
+            const double Actual=FVector::Dist2D(LocalWalkStart,Walker->GetActorLocation());
+            if(Actual<100.||!Grounded())return Fail(TEXT("actual shore walk obstructed or wet"));
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_SHORE_PASS actual_walk_cm=%.3f dry=1 actual_input=1"),Actual);
+            ShoreShot(TEXT("StudioHydraulicShoreWalked.png"));Next(.7);return true;}
+        case 5:
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_LOCAL PASS regions=6 diagnostic_relocations=1 local_walks=6 close_ground=6"));
+            FPlatformMisc::RequestExit(false);return false;
+        default:return Fail(TEXT("unexpected hydraulic shore state"));
+        }
+    }
     const auto CameraPose=[&](){return PC->PlayerCameraManager?PC->PlayerCameraManager->GetCameraLocation():Walker->GetActorLocation();};
     const auto GetCVar=[](const TCHAR* Name){const auto* V=IConsoleManager::Get().FindConsoleVariable(Name);return V?V->GetInt():-999;};
     const auto ReadLighting=[&](){
@@ -151,6 +203,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         if(!WideDiagnosticsDone){const FString Stage=FString(TEXT("Coverage"))+Names[Region];
         if(!Site->StudioGroundTextureReadback(Stage,false)||!IsCaptureReady(TEXT("Wide")))return true;
         if(!Site->StudioCoverageArtWitness(Anchor,Names[Region]))return Fail(TEXT("actual resident terrain/asset seat witness missing"));
+        if(Hydraulic&&!HydraulicView(Names[Region]))return Fail(TEXT("actual hydraulic camera readback"));
         Site->StudioGroundTextureReadback(Stage,true);
         WildwoodStudio::ForestArt::LogNativeResidency(*Site,Stage);WildwoodStudio::ReadStudioWoodRepresentation(*Site,Stage);
         if((Region==0||Region==3)&&!WildwoodStudio::MeasureStudioSkyVisibility(*Site,*Walker,Names[Region]))return Fail(TEXT("actual sky depth calibration/hemisphere"));

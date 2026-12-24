@@ -3,6 +3,7 @@
 #include "StudioTerrain.h"
 #include "StudioAdaptiveField.h"
 #include "StudioWaterMesh.h"
+#include "StudioHydraulicWitness.h"
 #include "StudioArrivalPlan.h"
 #include "StudioRoute.h"
 #include "StudioGroundNative.h"
@@ -552,6 +553,13 @@ bool AIsland::StudioCoverageProbe(int32 Kind,TArrayView<const FVector2D> Avoid,F
                 if(W.Valid&&W.Channel&&W.WaterDepthM>.1&&D<Wet){Wet=D;LookYaw=FMath::RadiansToDegrees(FMath::Atan2(V.Y,V.X));}
             }
             if(Wet>12.)continue;Rank=1.-Wet/12.+.2*Q.Moisture;
+            if(FParse::Param(FCommandLine::Get(),TEXT("StudioHydraulicWitness"))&&X==32&&Y==24){
+                // Actual prior 59c Bank anchor; only the ordinary dry/wet
+                // habitat candidate path above can admit it. Previous view
+                // was toward negative Y; retain that heading if wet remains.
+                Rank+=100.;
+                for(double D:{2.,4.,6.,8.,12.}){const auto W=ArtSite(Run,X,Y-D);if(W.Valid&&W.Channel&&W.WaterDepthM>.1){LookYaw=-90.;break;}}
+            }
         }
         if(Kind==2){if(Q.Moisture>.60||Q.Slope<.05||Q.Slope>.60||Q.CanopyPotential<.35)continue;Rank=Q.CanopyPotential+.5*(1.-Q.Moisture)+.2*Q.Slope;}
         if(Kind==3){if(Q.Slope<.16||Q.Slope>.65||Q.Exposure<.5||Q.CanopyPotential>.52)continue;Rank=Q.Exposure+.5*Q.Slope-.35*Q.CanopyPotential;}
@@ -639,7 +647,97 @@ bool AIsland::StudioCoverageArtWitness(const FStudioCoveragePoint& Point,const T
             Scene,int32(Actual.Kind),Actual.Variant,Actual.Id,*Actual.Source,*Actual.ActualHeelWorld.ToCompactString(),*Actual.TerrainWorld.ToCompactString(),Actual.BurialCm,Actual.SeatErrorCm,
             int32(Actual.MeshQueryCollision),int32(Actual.ProxyQueryCollision),int32(Actual.RootedContact),int32(Actual.WPOEnabled));
     }
+    if(FParse::Param(FCommandLine::Get(),TEXT("StudioHydraulicWitness"))&&!StudioHydraulicWaterWitness(Point,Scene))return false;
     return true;
+}
+bool AIsland::StudioHydraulicWaterWitness(const FStudioCoveragePoint& Point,const TCHAR* Scene) const
+{
+    if(!StudioRun||!Surface||!Sea||!Ready||!FApp::IsUnattended()||
+       !FParse::Param(FCommandLine::Get(),TEXT("StudioHydraulicWitness")))return false;
+    const auto& Run=*StudioRun;
+    const auto ReadContact=[&](const FVector& World,const WildwoodStudio::AdaptiveQuery& Q,double& MaxError){
+        FCoastalWater Actual{};double TerrainCm=0.;
+        if(!StudioGround(World,TerrainCm,&Actual,nullptr))return false;
+        const double HeightError=FMath::Abs(TerrainCm-Q.HeightM*100.);MaxError=FMath::Max(MaxError,HeightError);
+        if(HeightError>1.5)return false;
+        if(Q.DepthM<=.025)return !Actual.Valid;
+        const double Error=FMath::Max(FMath::Abs(Actual.SurfaceZ-World.Z),FMath::Abs(Actual.MeanDepth-Q.DepthM*100.));
+        MaxError=FMath::Max(MaxError,Error);
+        return Actual.Valid&&Actual.IsCreek&&!Actual.HasSwell&&Error<=1.5;
+    };
+    const auto Read=[&](const TCHAR* Label,const FVector2D& Center,bool Full){
+        const auto Anchor=Run.Mesh.Query(Center.X,Center.Y);
+        if(!Anchor.Valid)return false;
+        WildwoodStudio::FHydraulicReadback Result;
+        if(!WildwoodStudio::ReadHydraulicSection(*Sea,*Surface,GetActorTransform(),Run.Mesh,Run.Field,Center,Full,ReadContact,Result)){
+            UE_LOG(LogTemp,Error,TEXT("STUDIO_HYDRAULIC_WITNESS FAIL scene=%s actual_section_or_contact=0"),Label);return false;
+        }
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_REGION scene=%s xy_m=%.3f,%.3f dry=%d depth_m=%.6f faces=%d probes=%d wet_contacts=%d shallow=%d area_m2=%.6f steep_area_m2=%.6f wet_steep_m2=%.6f cross_steep_m2=%.6f max_grade=%.6f max_water_error_cm=%.6f max_ground_error_cm=%.6f max_contact_error_cm=%.6f material_abi=%d actual_section=1"),
+            Label,Center.X,Center.Y,int32(!Anchor.Wet),Anchor.DepthM,Result.RegionFaces,Result.ProbeCount,Result.ContactWet,Result.Shallow,
+            Result.LocalAreaM2,Result.LocalSteepM2,Result.LocalWetSteepM2,Result.LocalCrossSteepM2,Result.LocalGrade,Result.WaterErrorCm,Result.GroundErrorCm,Result.ContactErrorCm,int32(Result.FilmABI));
+        if(Full)UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_SECTION vertices=%d faces=%d wet_area_m2=%.6f steep_area_m2=%.6f max_grade=%.6f max_water_error_cm=%.6f actual_section=1 material_abi=1"),
+            Result.Vertices,Result.Faces,Result.GlobalAreaM2,Result.GlobalSteepM2,Result.GlobalGrade,Result.WaterErrorCm);
+        const bool RequiredWet=FCString::Strcmp(Label,TEXT("Bank"))==0||FCString::Strcmp(Label,TEXT("BankReference"))==0||FCString::Strcmp(Label,TEXT("Shore"))==0;
+        if(RequiredWet&&(Anchor.Wet||Result.RegionFaces<10||Result.ContactWet<4))return false;
+        // The prior pathological Bank surface was not a genuine waterfall.
+        // Keep an explicit physical cross-grade gate for the matched anchor.
+        if(FCString::Strcmp(Label,TEXT("BankReference"))==0&&
+           (Result.LocalWetSteepM2>.01||Result.LocalCrossSteepM2>.10||Result.LocalGrade>1.0))return false;
+        return true;
+    };
+    const bool First=FCString::Strcmp(Scene,TEXT("Forest"))==0;
+    if(!Read(Scene,Point.LocalM,First))return false;
+    if(FCString::Strcmp(Scene,TEXT("Shore"))==0){
+        bool SeaWet=false;const FVector2D Dir(FMath::Cos(FMath::DegreesToRadians(Point.LookYaw)),FMath::Sin(FMath::DegreesToRadians(Point.LookYaw)));
+        for(double D:{2.,4.,6.,8.}){
+            const auto XY=Point.LocalM+Dir*D;const auto Q=Run.Mesh.Query(XY.X,XY.Y);
+            if(!Q.Valid||Q.DepthM<=.10||Q.WaterM>=.05)continue;
+            const FVector World=GetActorTransform().TransformPosition(FVector(XY.X*100.,XY.Y*100.,Q.WaterM*100.));
+            double Error=0.;if(!ReadContact(World,Q,Error))return false;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_SHORE_WET xy_m=%.3f,%.3f depth_m=%.6f surface_m=%.6f error_cm=%.6f actual_contact=1"),XY.X,XY.Y,Q.DepthM,Q.WaterM,Error);
+            SeaWet=true;break;
+        }
+        if(!SeaWet)return false;
+    }
+    if(First){
+        if(!Read(TEXT("BankReference"),FVector2D(32.,24.),false))return false;
+        if(!Read(TEXT("ArrivalReference"),FVector2D(-36.,-92.),false))return false;
+    }
+    return true;
+}
+bool AIsland::StudioHydraulicShoreProbe(FStudioCoveragePoint& Out) const
+{
+    if(!StudioRun||!Ready||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("StudioHydraulicWitness")))return false;
+    const auto& Run=*StudioRun;
+    double Best=-1.e9;
+    for(int32 Y=-248;Y<=248;Y+=4)for(int32 X=-248;X<=248;X+=4){
+        if(FMath::Max(FMath::Abs(X),FMath::Abs(Y))<200)continue;
+        const auto Q=ArtSite(Run,X,Y);
+        if(!Q.Valid||Q.Wet||Q.HeightM<.25||Q.HeightM>6.||Q.NormalZ<.90)continue;
+        double Wet=99.,Yaw=0.;
+        for(double D:{2.,4.,6.,8.})for(const FVector2D V:{FVector2D(1,0),FVector2D(-1,0),FVector2D(0,1),FVector2D(0,-1),FVector2D(.707,.707),FVector2D(-.707,.707),FVector2D(.707,-.707),FVector2D(-.707,-.707)}){
+            FStudioPlane W;if(Query(Run,X+V.X*D,Y+V.Y*D,W)&&W.W-W.H>.10&&W.W<.05&&D<Wet){Wet=D;Yaw=FMath::RadiansToDegrees(FMath::Atan2(V.Y,V.X));}
+        }
+        if(Wet>8.)continue;
+        // Prefer a genuinely navigable shore tangent in the physical
+        // terrain query before waiting for all authored art. The actual
+        // walking capsule is independently checked after native residency.
+        bool DryTangent=false;
+        for(double Offset:{90.,-90.,135.,-135.}){
+            const FVector2D Direction(FMath::Cos(FMath::DegreesToRadians(Yaw+Offset)),FMath::Sin(FMath::DegreesToRadians(Yaw+Offset)));
+            const FVector2D Side(-Direction.Y,Direction.X);bool Safe=true;
+            for(double D=0.;D<=8.&&Safe;D+=.5)for(double Edge:{-.5,0.,.5}){
+                const FVector2D M=FVector2D(X,Y)+Direction*D+Side*Edge;const auto Probe=ArtSite(Run,M.X,M.Y);
+                if(!Probe.Valid||Probe.Wet||Probe.NormalZ<.85){Safe=false;break;}
+            }
+            if(Safe){DryTangent=true;break;}
+        }
+        if(!DryTangent)continue;
+        const double Score=Q.NormalZ-.05*Wet-.02*Q.HeightM;if(Score<=Best)continue;
+        Best=Score;Out=FStudioCoveragePoint{};Out.LocalM=FVector2D(X,Y);Out.HeightM=Q.HeightM;Out.Slope=Q.Slope;Out.WetDistanceM=Wet;Out.LookYaw=Yaw;
+        Out.World=GetActorTransform().TransformPosition(FVector(X*100.,Y*100.,Q.HeightM*100.+112.));
+    }
+    return Best>-1.e8;
 }
 bool AIsland::StudioCoverageSeat(const FVector2D& LocalM,const AActor* Ignore,FVector& Location) const
 {
