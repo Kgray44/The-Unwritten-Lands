@@ -142,6 +142,8 @@ public:
     FVector2D BootWaterlineCm = FVector2D::ZeroVector;
     UPROPERTY(BlueprintReadOnly, Category="Fabric")
     FVector StrapOffset = FVector::ZeroVector;
+    FVector StrapAirTarget=FVector::ZeroVector;
+    double LastStrapAirTime=-1.;
     UPROPERTY(BlueprintReadOnly, Category="Fabric")
     bool bWaterContact = false;
     UPROPERTY(BlueprintReadOnly, Category="Fabric")

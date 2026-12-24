@@ -43,6 +43,14 @@ int main(){
     Check(std::abs(GroundAligned.Yaw)<1.e-10,"crosswind cannot crab the visible wing off the actual ground course");
     const auto DriftAligned=Control(Rig,Straight,{12,3,-2},{0,8,0},Track,1./30.);
     Check(DriftAligned.Yaw>0.,"ground-course changes steer the visible nose in actual travel direction");
+    Controls RecoveryTrack;RecoveryTrack.GroundCourseYaw=true;RecoveryTrack.RecoverStall=true;
+    Attitude CourseLag{.236,0.,-.08}; // measured 254 peak heading lag, calm air
+    const auto StartYaw=CourseLag.Yaw;
+    for(int step=0;step<12;++step){
+        const auto Prior=CourseLag;CourseLag=Control(Rig,CourseLag,{18,0,-2},{0,0,0},RecoveryTrack,1./60.);
+        Check(std::abs(Wrap(CourseLag.Yaw-Prior.Yaw))<.045,"bounded non-snapping course correction");
+    }
+    Check(std::abs(CourseLag.Yaw)<.025&&std::abs(CourseLag.Yaw)<StartYaw*.15,"recover measured heading lag within .2s");
     const Attitude Nose{.3,0.,0.};Controls Locked;Locked.YawFollow=LaunchYawFollow(.4);
     Check(Control(Rig,Nose,{12,0,-2},{0,8,0},Locked,1./60.).Yaw==Nose.Yaw,"crosswind cannot turn nose during launch hold");
     Scenario S{150,{14,0,-1.5},{},0,0,true};S.InitiallyLoaded=true;

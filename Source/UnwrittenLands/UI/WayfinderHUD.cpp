@@ -298,6 +298,26 @@ bool AWayfinderHUD::ProbeResumeDeliveryReceipt(bool Oldest)
     if(Resume==INDEX_NONE)return false;
     Menu->Choose(Resume);return !Menu;
 }
+bool AWayfinderHUD::ProbeLivingAirWildwood()
+{
+    FString Mode;if(!Session||!Session->Solo()||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("GenesisPackageSmoke"))||!FParse::Value(FCommandLine::Get(),TEXT("GenesisKestrelProbe="),Mode)||(Mode!=TEXT("AtmosphereCanopy")&&Mode!=TEXT("LivingThermalCues")))return false;
+    if(!Menu)OpenFieldMenu();if(!Menu)return false;
+    const auto ChooseLabel=[this](const TCHAR* Label){
+        if(!Menu)return false;const int32 I=Menu->Rows.IndexOfByPredicate([Label](const FFieldRow& R){return R.Label==Label&&bool(R.Execute);});
+        if(I==INDEX_NONE)return false;Menu->Choose(I);return true;
+    };
+    return ChooseLabel(TEXT("Explore Verdant Valleys"))&&ChooseLabel(TEXT("Wildwood"));
+}
+bool AWayfinderHUD::ProbeLivingAirWildwoodReturn()
+{
+    FString Mode;if(!Session||!Session->Solo()||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("GenesisPackageSmoke"))||!FParse::Value(FCommandLine::Get(),TEXT("GenesisKestrelProbe="),Mode)||(Mode!=TEXT("AtmosphereCanopy")&&Mode!=TEXT("LivingThermalCues")))return false;
+    // The woodland preparation is asynchronous and belongs to the menu.
+    // Closing while it is still preparing cancels its ticket. Wait for the
+    // actual journey receipt and use its ordinary Return to the world action.
+    if(!Menu||Menu->Page!=EFieldPage::Receipt)return false;
+    const int32 I=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("Return to the world")&&bool(R.Execute);});
+    if(I==INDEX_NONE)return false;Menu->Choose(I);return true;
+}
 bool AWayfinderHUD::ProbeGliderSettings()
 {
     if(!Session||!Session->Solo()||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("GenesisPackageSmoke")))return false;
@@ -311,6 +331,12 @@ bool AWayfinderHUD::ProbeGliderSettings()
     auto* P=Session->Preferences.Get();if(!P||P->GliderMouseSteering||P->GliderAutoCenter||P->GliderSmoothing!=65)return false;
     if(!ChooseLabel(TEXT("Steering"))||!P->GliderMouseSteering||Menu->Page!=EFieldPage::Glider)return false;
     if(!ChooseLabel(TEXT("Steering"))||P->GliderMouseSteering||!ChooseLabel(TEXT("Auto-centering"))||!P->GliderAutoCenter||!ChooseLabel(TEXT("Auto-centering"))||P->GliderAutoCenter)return false;
+    if(P->ShowGliderVario||!ChooseLabel(TEXT("Variometer"))||!P->ShowGliderVario)return false;
+    P->ReadProfile();if(!P->ShowGliderVario||!ChooseLabel(TEXT("Variometer"))||P->ShowGliderVario)return false;
+    P->ReadProfile();if(P->ShowGliderVario)return false;
+    if(P->GliderVarioAudio!=0||!P->SetGliderVarioAudio(40))return false;
+    P->ReadProfile();if(P->GliderVarioAudio!=40||!P->SetGliderVarioAudio(0))return false;
+    P->ReadProfile();if(P->GliderVarioAudio!=0)return false;
     const auto Adjust=[this](int32 D){
         const int32 I=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("Steering smoothing")&&R.Percent&&bool(R.Change);});
         if(I==INDEX_NONE)return false;

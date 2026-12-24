@@ -99,6 +99,17 @@ void SWayfinderMenu::OptionsPage()
             Show(Page,Focus);
         },Pref->GliderAutoCenter?TEXT("On"):TEXT("Off"));
         Rows.Last().Hint=TEXT("Keyboard only: off holds the bank and pitch where you release the key. On returns to neutral trim.");
+        Add(TEXT("Variometer"),[this]{
+            auto* P=Session->Preferences.Get();
+            SaveError=P&&P->ToggleGliderVario()?FString():FString(TEXT("Could not save variometer preference; previous choice preserved."));
+            Show(Page,Focus);
+        },Pref->ShowGliderVario?TEXT("On"):TEXT("Off"));
+        Rows.Last().Hint=TEXT("Optional climb, total-energy estimate and modeled rising-air readout; never required to fly.");
+        Choice(TEXT("Variometer audio"),[this](int32 Direction){
+            auto* P=Session->Preferences.Get();const int32 Strength=FMath::Clamp(P->GliderVarioAudio+10*(Direction<0?-1:1),0,100);
+            SaveError=P->SetGliderVarioAudio(Strength)?FString():FString(TEXT("Could not save tone volume."));Show(Page,Focus);
+        },Pref->GliderVarioAudio?FString::Printf(TEXT("%d%%"),Pref->GliderVarioAudio):FString(TEXT("Off")));
+        Rows.Last().Hint=TEXT("Optional quiet rising and sinking tones: strength 0 disables, saved immediately.");
         Percent(TEXT("Steering smoothing"),GliderSmoothingDraft);
         Rows.Last().Hint=TEXT("0% direct input, 100% very gradual. Mechanical and aerodynamic rate limits always apply.");
         Add(TEXT("Apply"),[this]{

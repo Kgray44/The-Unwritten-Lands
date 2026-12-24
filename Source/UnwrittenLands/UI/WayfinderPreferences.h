@@ -53,6 +53,10 @@ public:
     bool ShowFPS = false;
     bool GliderMouseSteering = false;
     bool GliderAutoCenter = false;
+    bool ShowGliderVario = false;
+    bool ToggleGliderVario();
+    int32 GliderVarioAudio=0;
+    bool SetGliderVarioAudio(int32 Strength);
     int32 GliderSmoothing = 65;
     bool SetGliderHandling(bool AutoCenter,int32 Smoothing);
     bool SetGliderMouseSteering(bool Enabled);
@@ -61,5 +65,7 @@ private:
     bool CanWriteFPS = false;
     bool CanWriteGlider = false;
     bool CanWriteGliderHandling = false;
+    bool CanWriteGliderVario = false;
+    bool CanWriteGliderVarioAudio = false;
     FString Path;
 };
