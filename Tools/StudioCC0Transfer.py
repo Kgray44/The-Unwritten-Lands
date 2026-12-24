@@ -9,8 +9,14 @@ import StudioProject as S
 from StudioNative import foreign_native
 ORIGIN="5289585ea13dda83181c92876362dd8b35e5a473"
 MANIFEST="f3d03235c588487f194292dfaf79a89472fb15e7efa2fc88a19701770a6a7a50"
-AUTHOR_SOURCE="762dc9958077e1f96720d27e1a102e45442fdbb5"
-FBX_CATALOG_SHA="c9c3506a57481a9980562b2149da3a18edb9f7cbc81d63a7d3c3ca2f25faf9b9"
+AUTHOR_SOURCE="8fe47887e2ab2814d987b0323fcd6e16bc60e33f"
+HELD_AUTHOR="9119df9e31151a5c8de69a0ac5450ca857400e9c8f056e9cc862bb37a46b9f14"
+HELD_AUTHOR_LOG="9af11e6c9da40730d9044946984c8827446bb23e481259e45395c0c87ad847ce"
+HELD_AUTHOR_RECEIPT="ec2ce7d515ee1f3bfbaeaea2ef56df1cc8e32538b5e13a505c87f7ccddc14ff1"
+FRESH_RESULT="621791662ac9a977a9e17da0acc360dd6b073dd17e8a037cc948850de8abaf55"
+FRESH_LOG="304455733a77579d0275f89a8f0822a4e3848a53061141ab3bf49585c1e4e419"
+FRESH_RECEIPT="c1362534edbee0bed23a3eb72486791fca8e23c92b0c52d5eec7b0449eb5fbec"
+FBX_CATALOG_SHA="2846714d375eb2ebf7522b4b0267f520b73eaa982b191c1cf8380d25ba11f4ef"
 MPC="/Game/Foundry/RuntimeFoliage/LivingGround/MPC_LivingGroundWind"
 MPC_SHA="743ead334fb1d0061f27ceca8042bd0a0b976e28cb9fa227a28fb3f82ff92555"
 IDS={"nettle_plant","shrub_04","moss_01","dead_tree_trunk_02","root_cluster_01","shrub_02"}
@@ -26,18 +32,23 @@ def load_receipts(author_path,fresh_path,author_hash,fresh_hash):
         require(S.sha(S.regular(S.ROOT,p))==h,"Exact reviewed actual native result changed")
     author=json.loads(author_path.read_text());fresh=json.loads(fresh_path.read_text())
     source=author.get("source","")
-    require(source==AUTHOR_SOURCE and source==fresh.get("source") and author["identity"]==fresh["identity"] and author["identity"]["mpc_sha256"]==MPC_SHA,"Actual author/fresh project identity differs")
-    require(author["status"]=="NATIVE_AUTHOR_PASS" and fresh["status"]=="NATIVE_FRESH_PASS_RUNTIME_UNQUALIFIED" and author["exit"]==fresh["exit"]==0 and author["publication_authority"] is fresh["publication_authority"] is False and author["manifest_sha256"]==fresh["manifest_sha256"]==MANIFEST,"Actual native author and fresh verification must both pass")
-    root=S.ROOT/("StudioCC0Author-"+source[:8])/"Project"
-    require(Path(author["project"])==Path(fresh["project"])==root,"Exact private source author project required")
-    for record,kind,token in ((author,"Author","STUDIO_CC0_NATIVE_IMPORT_COMPLETE 31"),(fresh,"Fresh","STUDIO_CC0_FRESH_COMPLETE meshes=31 materials=6")):
-        receipt=S.regular(root,root/"Saved"/f"StudioCC0{kind}.json")
-        require(Path(record["receipt"])==receipt and S.sha(receipt)==record["receipt_sha256"],"Actual native receipt changed")
+    require(author_hash==HELD_AUTHOR and fresh_hash==FRESH_RESULT and source==AUTHOR_SOURCE==fresh.get("source"),"Exact actual held author/audited fresh source identity required")
+    require(author["status"]=="BLOCKED" and fresh["status"]=="NATIVE_FRESH_PASS_RUNTIME_UNQUALIFIED" and author["exit"]==fresh["exit"]==0 and author["publication_authority"] is fresh["publication_authority"] is False and author["manifest_sha256"]==fresh["source_manifest_sha256"]==MANIFEST,"Original held wrapper and independently successful audited fresh required")
+    original=S.ROOT/("StudioCC0Author-"+source[:8])/"Project"
+    root=S.ROOT/("StudioCC0Author-"+source[:8]+"-fresh-audited")/"Project"
+    require(Path(author["project"])==original and Path(fresh["project"])==root and fresh["author_wrapper_retained"]=="BLOCKED" and fresh["held_author_wrapper_sha256"]==HELD_AUTHOR and fresh["held_author_native_log_sha256"]==HELD_AUTHOR_LOG and fresh["held_author_receipt_sha256"]==HELD_AUTHOR_RECEIPT,"Exact separately audited fresh input required")
+    audit=fresh["audited_renderer_config"]
+    require(audit["pre_sha256"]==author["identity"]["renderer_config_sha256"] and audit["post_sha256"]=="5773133a8f38de92ff34bd3bd726992ecca192141b420cd5e72234919cb82b6d" and audit["only_change"]=="generated Android file server editor USB-only config section; no renderer/importer changes","Exact audited editor-only config change required")
+    for owner in (original,root):
+        require(S.sha(S.regular(owner,owner/"Saved/StudioCC0Author.json"))==HELD_AUTHOR_RECEIPT and S.sha(S.regular(owner,owner/"Config/DefaultEngine.ini"))==audit["post_sha256"] and S.sha(S.regular(owner,owner/"StudioCC0Author.uproject"))==author["identity"]["descriptor_sha256"],"Actual audited source descriptor/config/author receipt differs")
+    for record,expected,token in ((author,HELD_AUTHOR_LOG,"STUDIO_CC0_NATIVE_IMPORT_COMPLETE 31"),(fresh,FRESH_LOG,"STUDIO_CC0_FRESH_COMPLETE meshes=31 materials=6")):
         log=S.regular(S.ROOT,Path(record["native_log"]))
-        require(S.sha(log)==record["native_log_sha256"] and token in log.read_text(errors="replace"),"Actual native commandlet terminal proof missing")
-    initial=json.loads((root/"Saved/StudioCC0Author.json").read_text());final=json.loads((root/"Saved/StudioCC0Fresh.json").read_text())
-    require(final["status"]=="FRESH_NATIVE_ASSET_GRAPH_AND_PACKAGE_SEAL_PASS_RUNTIME_UNQUALIFIED" and final["source_manifest_sha256"]==MANIFEST and final["author_sha256"]==author["receipt_sha256"] and final["publication_authority"] is False and final["runtime_motion_contact_opacity_rendered"]=="NOT_RUN" and final["new_runtime_registered"] is False,"Fresh receipt must retain honest runtime gap")
-    require(initial["private_files"]==final["private_files"] and len(final["native_rows"])==31 and len(final["materials"])==6,"Fresh readback closure differs")
+        require(S.sha(log)==record["native_log_sha256"]==expected and token in log.read_text(errors="replace"),"Actual native terminal proof missing")
+    receipt=S.regular(root,root/"Saved/StudioCC0Fresh.json")
+    require(Path(fresh["receipt"])==receipt and S.sha(receipt)==fresh["receipt_sha256"]==FRESH_RECEIPT,"Fresh receipt bytes changed")
+    initial=json.loads((original/"Saved/StudioCC0Author.json").read_text());final=json.loads(receipt.read_text())
+    require(final["status"]=="FRESH_NATIVE_ASSET_GRAPH_AND_PACKAGE_SEAL_PASS_RUNTIME_UNQUALIFIED" and final["source_manifest_sha256"]==MANIFEST and final["author_sha256"]==HELD_AUTHOR_RECEIPT and final["publication_authority"] is False and final["runtime_motion_contact_opacity_rendered"]=="NOT_RUN" and final["new_runtime_registered"] is False,"Fresh receipt must retain honest runtime gap")
+    require(initial["private_files"]==final["private_files"] and len(final["native_rows"])==31 and len(final["materials"])==6 and len(final["private_files"])==59 and not final["installed_engine_dependency_seals"],"Fresh readback closure differs")
     return root,source,author,fresh,final
 def validate_closure(final):
     files={}

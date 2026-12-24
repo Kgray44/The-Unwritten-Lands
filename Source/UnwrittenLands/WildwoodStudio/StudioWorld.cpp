@@ -8,6 +8,7 @@
 #include "ForestArt.h"
 #include "StudioGroundLifeNative.h"
 #include "StudioLightingStudy.h"
+#include "StudioCC0TrialNative.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -36,6 +37,7 @@ struct FWildwoodStudioRun
     WildwoodStudio::ForestArt::FStudioWindModeLease WindMode;
     WildwoodStudio::FStudioGroundLife GroundLife;
     WildwoodStudio::FStudioReferenceKey Lighting;
+    WildwoodStudio::FStudioCC0Trial CC0Trial;
     using FTileMap=TMap<FIntPoint,TUniquePtr<WildwoodStudio::ForestArt::FNativeTile>>;
     FTileMap NearTiles,CanopyTiles;
     TSet<FIntPoint> FailedNear,FailedCanopy;
@@ -302,6 +304,8 @@ bool AIsland::BuildStudio()
     // old procedural tree appears if the private palette failed.
     for(int32 DY=-1;DY<=1;++DY)for(int32 DX=-1;DX<=1;++DX)
         if(!BuildArt(*this,*Surface,Run,Key+FIntPoint(DX,DY),true)||!BuildArt(*this,*Surface,Run,Key+FIntPoint(DX,DY),false))return false;
+    const auto TrialSample=[&](double X,double Y){return ArtSite(Run,X,Y);};
+    if(!Run.CC0Trial.Begin(*this,*Surface,Run.SpawnM,Run.SpawnYaw,TrialSample,Run.NearTiles))return false;
     Ready=true;
     UE_LOG(LogTemp,Display,TEXT("STUDIO_WORLD_TIMING prepare_ms=%.3f physical_mesh_cook_register_ms=%.3f initial_art_ms=%.3f total_ms=%.3f"),1000.*(CollisionStarted-EntryStarted),1000.*(CollisionFinished-CollisionStarted),1000.*(FPlatformTime::Seconds()-ArtStarted),1000.*(FPlatformTime::Seconds()-EntryStarted));
     UE_LOG(LogTemp,Display,TEXT("STUDIO_WORLD ready=1 version=2 seed=%016llx digest=%08x mesh_vertices=%d triangles=%d water_triangles=%d arrival_m=%.1f,%.1f exact_scan=1"),
@@ -331,8 +335,10 @@ bool AIsland::StudioGroundTextureReadback(const FString& Stage,bool Log) const
 {
     if(!StudioWorld||!Surface||!StudioRun)return false;
     const bool ReadyGround=WildwoodStudio::GroundTextureReadback(Surface->GetMaterial(0),Stage,Log);
+    const bool CC0Ready=StudioRun->CC0Trial.TextureReady(Stage,Log);
     if(Log){
         StudioRun->Lighting.Read(*this,Stage);
+        StudioRun->CC0Trial.Read(*Surface,Stage);
         if(StudioRun->Lighting.IsDiagnostic()){
             const double Now=GetWorld()->GetTimeSeconds();
             const auto* View=UGameplayStatics::GetPlayerCameraManager(this,0);
@@ -342,7 +348,7 @@ bool AIsland::StudioGroundTextureReadback(const FString& Stage,bool Log) const
                 *Stage,Now,RainAt(Where,Now),GroundWetness(Now),Wind.X,Wind.Y);
         }
     }
-    return ReadyGround;
+    return ReadyGround&&CC0Ready;
 }
 double AIsland::StudioArrivalYaw() const{return StudioRun?StudioRun->SpawnYaw:0.;}
 bool AIsland::StudioArrivalResident(int32& Near,int32& Canopy) const
@@ -377,7 +383,7 @@ void AIsland::AdvanceStudio(float Delta)
     const double Now=GetWorld()->GetTimeSeconds();
     if(auto* Character=Cast<ACharacter>(Walker);Character&&Surface){
         const auto Sample=[&](double X,double Y){return ArtSite(Run,X,Y);};
-        Run.GroundLife.Tick(*this,*Surface,Run.NearTiles,*Character,Sample,Delta,Now,GroundWetness(Now),RainAt(Walker->GetActorLocation(),Now));
+        Run.GroundLife.Tick(*this,*Surface,Run.NearTiles,*Character,Sample,Delta,Now,GroundWetness(Now),RainAt(Walker->GetActorLocation(),Now),Run.CC0Trial.Active?&Run.CC0Trial.ContactGroups:nullptr);
     }
     if(Now<Run.NextTile)return;
     Run.NextTile=Now+.025;
@@ -419,6 +425,7 @@ void AIsland::EndStudio()
 {
     if(!StudioRun)return;
     StudioRun->GroundLife.End();
+    StudioRun->CC0Trial.End();
     for(auto* Tiles:{&StudioRun->NearTiles,&StudioRun->CanopyTiles})
         for(auto& Pair:*Tiles)if(Pair.Value)WildwoodStudio::ForestArt::RetireTile(*this,*Pair.Value);
     StudioRun->WindMode.End();

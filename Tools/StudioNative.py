@@ -310,7 +310,7 @@ def inspect_light(data,coverage,reference,grade=False):
     if (grade and not preserved) or (not grade and preserved):raise RuntimeError("Actual walking lens grade ownership mismatch")
     return {"profile":profile,"reference_grade":bool(grade),"preserved_incoming":preserved,"existing_baselines":base,"admitted":admitted,"released":released,"stages":result,"visual_review_required":True,"camera_cache_not_final_gbuffer":True}
 
-def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,ground_trial_receipt=None,curtain_review=False,reviewed_replay=False,ground_life_review=False,lighting_readback=False,reference_key=False,reference_grade=False,reviewed_professional_replay=False):
+def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,ground_trial_receipt=None,curtain_review=False,reviewed_replay=False,ground_life_review=False,lighting_readback=False,reference_key=False,reference_grade=False,reviewed_professional_replay=False,cc0_trial_receipt=None):
     head=git("rev-parse","HEAD").strip()
     if git("status","--porcelain"):raise RuntimeError("Clean exact source required")
     if reviewed_replay:
@@ -354,6 +354,18 @@ def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,grou
         for row in rows:
             asset=regular(work,work/row["relative_path"])
             if asset.stat().st_size!=row["bytes"] or sha(asset)!=row["sha256"]:raise RuntimeError("Verified authored ground package changed")
+    cc0=bool(cc0_trial_receipt)
+    if cc0:
+        if not trial or not curtain_review or coverage:raise ValueError("Private CC0 appearance requires layered ground and actual curtain route")
+        sealed=record.get("repair",{}).get("cc0_transfer",{})
+        if Path(sealed.get("receipt",""))!=Path(cc0_trial_receipt) or sha(regular(ROOT,Path(cc0_trial_receipt)))!=sealed.get("sha256"):
+            raise RuntimeError("Exact actual transferred private CC0 package seal required")
+        imported=json.loads(Path(cc0_trial_receipt).read_text())
+        if imported["status"]!="PRIVATE_CC0_ASSET_COPY_PASS_RUNTIME_UNQUALIFIED" or imported["runtime_registered"] is not False or imported["candidate_lod0_count"]!=28 or len(imported["private_files"])!=59:
+            raise RuntimeError("Actual transferred CC0 assets retain native motion/contact qualification gap")
+        for row in imported["private_files"]:
+            asset=regular(work,work/row["package"])
+            if asset.stat().st_size!=row["bytes"] or sha(asset)!=row["sha256"]:raise RuntimeError("Private CC0 package changed")
     tag=f"{commit[:8]}-{attempt}"
     result=ROOT/"Evidence"/f"studio-native-{tag}-result.json"
     compile_log=ROOT/"Evidence"/f"studio-native-{tag}-Editor.log"
@@ -367,7 +379,7 @@ def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,grou
         if P.playing() or foreign_native():raise RuntimeError("Owner or native worker active")
     P.player_window=player_window
     out={"status":"BLOCKED","source":commit,"project":str(work),"profile":str(profile),
-         "runtime":"editor_game","publication_authority":False,"copy_receipt_sha256":sha(receipt),"ground_profile":"height_blend" if trial else "exact_reference","ground_author_sha256":author["receipt_sha256"] if trial else None,"curtain_review":bool(curtain_review),"ground_life_review":bool(ground_life_review),"lighting_readback":bool(lighting_readback),"reference_key":bool(reference_key),"reference_grade":bool(reference_grade)}
+         "runtime":"editor_game","publication_authority":False,"copy_receipt_sha256":sha(receipt),"ground_profile":"height_blend" if trial else "exact_reference","ground_author_sha256":author["receipt_sha256"] if trial else None,"curtain_review":bool(curtain_review),"ground_life_review":bool(ground_life_review),"lighting_readback":bool(lighting_readback),"reference_key":bool(reference_key),"reference_grade":bool(reference_grade),"cc0_trial":cc0,"cc0_transfer_sha256":sealed["sha256"] if cc0 else None}
     with P.lock("worker"):
         player_window();P.preflight()
         if P.ACTIVE.exists() or P.PENDING.exists():raise RuntimeError("Canonical worker receipt active")
@@ -413,7 +425,7 @@ def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,grou
             args=[P.UE/"Engine/Binaries/Win64/UnrealEditor.exe",work/"UnwrittenLands.uproject",
                   "/Game/UnwrittenLands/Worlds/Maps/L_Windward?game=/Script/UnwrittenLands.HorizonMode"+("?WildwoodStudio01" if coverage else ""),
                   "-game","-unattended","-RenderOffscreen","-WaymarkTest","-WayfinderReview",
-                  "-WildwoodStudioProject","-WildwoodStudioCoverage" if coverage else "-WildwoodStudioReview",*(["-StudioSeatWitness"] if coverage else []),*(["-WildwoodStudioGroundTrial","-StudioGroundFootprintWitness"] if trial else []),*(["-WildwoodStudioCurtainReview"] if curtain_review else []),*(["-StudioGroundLifeWitness"] if ground_life_review else []),*(["-StudioLightingReadback"] if lighting_readback else []),*(["-StudioReferenceKey"] if reference_key else []),*(["-StudioReferenceGrade"] if reference_grade else []),"-SaveToUserDir",f"-UserDir={profile}",
+                  "-WildwoodStudioProject","-WildwoodStudioCoverage" if coverage else "-WildwoodStudioReview",*(["-StudioSeatWitness"] if coverage or cc0 else []),*(["-StudioCC0AssetsReview"] if cc0 else []),*(["-WildwoodStudioGroundTrial","-StudioGroundFootprintWitness"] if trial else []),*(["-WildwoodStudioCurtainReview"] if curtain_review else []),*(["-StudioGroundLifeWitness"] if ground_life_review else []),*(["-StudioLightingReadback"] if lighting_readback else []),*(["-StudioReferenceKey"] if reference_key else []),*(["-StudioReferenceGrade"] if reference_grade else []),"-SaveToUserDir",f"-UserDir={profile}",
                   "-ForceRes","-ResX=1280","-ResY=720","-Windowed","-NoSplash","-NoSound",f"-ABSLOG={game_log}"]
             ec,gtime=monitored(P,args,process_log,900)
             out.update(game_exit=ec,game_seconds=gtime);P.write(result,out)
@@ -435,6 +447,10 @@ def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,grou
                 from WindBatchEvidence import inspect as inspect_wind_batches
                 stages=tuple("Coverage"+name for name in REGIONS) if coverage else ("ArrivalCold","ArrivalSettled","ReentryCold","ReentrySettled")
                 out["actual_shared_wind"]=inspect_wind_batches(raw,stages,1 if coverage else 2)
+            if cc0:
+                sys.path.insert(0,str(REPO/"Tests/WildwoodStudio"))
+                from CC0TrialEvidence import inspect as inspect_cc0
+                out["actual_cc0_trial"]=inspect_cc0(raw,sealed["sha256"])
             if lighting_readback:out["actual_lighting"]=inspect_light(raw,coverage,reference_key,reference_grade)
             P.write(result,out)
         except BaseException as exc:
@@ -456,8 +472,9 @@ def main():
     parser.add_argument("--reference-key",action="store_true",help="Private exact reference key/sky profile, only with native readback")
     parser.add_argument("--reference-grade",action="store_true",help="Private exact authored-style walking lens, only with native readback")
     parser.add_argument("--reviewed-professional-replay",action="store_true",help="Exact retired professional baseline re-audit, only same-DLL grade-only review")
+    parser.add_argument("--cc0-trial-receipt",type=Path,help="Exact actual private fresh package transfer, appearance only")
     a=parser.parse_args()
     if not re.fullmatch("[a-f0-9]{40}",a.sha) or not re.fullmatch("[a-z0-9-]{1,24}",a.attempt):raise ValueError("Exact source and bounded attempt required")
     if a.reuse_native_attempt and not re.fullmatch("[a-z0-9-]{1,24}",a.reuse_native_attempt):raise ValueError("Bounded prior proof attempt required")
-    print(json.dumps(qualify(a.sha,a.attempt,a.copy_root,a.coverage,a.reuse_native_attempt,a.ground_trial_receipt,a.curtain_review,a.reviewed_replay,a.ground_life_review,a.lighting_readback,a.reference_key,a.reference_grade,a.reviewed_professional_replay),indent=2))
+    print(json.dumps(qualify(a.sha,a.attempt,a.copy_root,a.coverage,a.reuse_native_attempt,a.ground_trial_receipt,a.curtain_review,a.reviewed_replay,a.ground_life_review,a.lighting_readback,a.reference_key,a.reference_grade,a.reviewed_professional_replay,a.cc0_trial_receipt),indent=2))
 if __name__=="__main__":main()

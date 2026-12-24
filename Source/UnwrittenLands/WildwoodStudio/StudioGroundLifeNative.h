@@ -133,7 +133,7 @@ struct FStudioGroundLife
     }
 
     template<class Sample>
-    void Tick(AIsland& Island,UPrimitiveComponent& Surface,const TileMap& Near,ACharacter& Walker,const Sample& Query,float Delta,double Now,double Wet,double Rain)
+    void Tick(AIsland& Island,UPrimitiveComponent& Surface,const TileMap& Near,ACharacter& Walker,const Sample& Query,float Delta,double Now,double Wet,double Rain,const TArray<Group*>* TrialGroups=nullptr)
     {
         Contact.Tick(Delta,Walker.GetActorLocation());
         UExplorerMotion* Motion=Walker.FindComponentByClass<UExplorerMotion>();
@@ -161,6 +161,7 @@ struct FStudioGroundLife
             if(const auto* Art=Near.Find(Key);Art&&Art->IsValid())RootedGroups(**Art,Groups);
             if(const auto* Loose=LitterGroups.Find(Key))for(const auto& E:*Loose)if(auto* G=E.Get())Groups.Add(G);
         }
+        if(TrialGroups)Groups.Append(*TrialGroups);
         const int32 Before=Contact.Active.Num();
         const double RootDamp=FMath::Max(Wet,Site.Moisture*.35);
         Rain=Island.RainAt(Hit.ImpactPoint,Now);
