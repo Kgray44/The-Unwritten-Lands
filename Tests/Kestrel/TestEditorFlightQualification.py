@@ -17,6 +17,12 @@ class EarlyFlightGateTest(unittest.TestCase):
         self.assertTrue(E.flight_metrics("LivingStallBank",template.format(1,1,20)))
         self.assertIsNone(E.flight_metrics("LivingStallBank",template.format(1,0,20)))
         self.assertIsNone(E.flight_metrics("LivingStallStraight",template.format(0,0,1).replace("zero_s=.2","zero_s=.7")))
+    def test_rejected_bank_trial_does_not_shadow_final_witness(self):
+        good="LIVING_STALL_WITNESS turn=1 release=1 bank_release=1 after_s=4.6 zero_s=0.0 alpha_max=15.2 bank_max=42.3 recovery_s=3.5 vertical_air=.37 range_m=61.9"
+        short=good.replace("after_s=4.6","after_s=2.7")
+        self.assertIsNone(E.flight_metrics("LivingStallBank",short))
+        self.assertTrue(E.flight_metrics("LivingStallBank",short+"\nKESTREL_NATURAL rejected\n"+good+"\nLIVING_STALL_RECOVERY PASS"))
+        self.assertIsNone(E.flight_metrics("LivingStallBank",good+"\n"+short))
     def test_swoop_and_high_dive_requires_actual_climb_speed_and_contact(self):
         row="LIVING_SWOOP PASS rise_m=1.3 climb_ms=2.1 speed_before=25.0 speed_min=22.5 dry_landing=1"
         self.assertTrue(E.flight_metrics("LivingSwoop",row))

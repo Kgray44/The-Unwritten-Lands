@@ -150,7 +150,9 @@ struct FPracticeFlightProbe
     bool CarrierAligned(){
         const double Heading=Practice->PilotHeadingErrorDegrees(),Normal=Practice->PilotNormalErrorDegrees(),Anchor=Practice->PilotAnchorGapCm();
         MaxHeadingError=FMath::Max(MaxHeadingError,Heading);MaxNormalError=FMath::Max(MaxNormalError,Normal);MaxAnchorGap=FMath::Max(MaxAnchorGap,Anchor);
-        return Heading<=.5&&Normal<=.5&&Anchor<=1.;
+        const bool Aligned=Heading<=.5&&Normal<=.5&&Anchor<=1.;
+        if(!Aligned)UE_LOG(LogTemp,Error,TEXT("KESTREL_CARRIER_GAP heading_deg=%.6f normal_deg=%.6f anchor_cm=%.6f rear_cm=%.6f open=%.3f"),Heading,Normal,Anchor,Practice->RearLinkGapCm(),Practice->OpenFraction());
+        return Aligned;
     }
     bool Restored(ACharacter* C){
         const auto* M=C->GetCharacterMovement();
@@ -335,6 +337,35 @@ struct FPracticeFlightProbe
                 if(ThermalTrial){double Epoch=0.;R.Score+=100.*ThermalOpportunity(R,Island,Epoch);}
             }
             NaturalSites.Sort([](const auto& A,const auto& B){return A.Score>B.Score;});
+            if(StallTurn){
+                // Actual packaged 269 struck a tree during the bank even
+                // though its initial six-metre approach was clear. Rank
+                // real landing sites by a broad rightward flight corridor.
+                // This is a survey, never a forced trajectory or permission
+                // to touch obstacles. All actual native flight gates remain.
+                FCollisionQueryParams Query(SCENE_QUERY_STAT(KestrelBankSurvey),false,C);
+                for(auto& R:NaturalSites){
+                    const Kestrel::Vec Across{-R.Heading.y,R.Heading.x,0.};
+                    int Blocked=0,Valid=0;double MinClearance=1.e6;
+                    for(double D:{4.,8.,12.,18.,24.,30.,36.,42.,48.}){
+                        const double Turn=FMath::Max(0.,D-16.);
+                        const double Side=.018*Turn*Turn;
+                        auto P=R.Jump+R.Heading*D+Across*Side;
+                        FVector World=Local(P);World.Z=From.Z+(R.Jump.z+2.7-.12*D)*100.;
+                        const auto Tangent=R.Heading+Across*(.036*Turn);
+                        const auto Direction=Island->GetActorTransform().TransformVectorNoScale(FVector(Tangent.x,Tangent.y,0.)).GetSafeNormal2D();
+                        double Ground=0.;
+                        if(!Island->FloorAt(World,Ground)){++Blocked;continue;}
+                        ++Valid;MinClearance=FMath::Min(MinClearance,(World.Z-Ground)*.01);
+                        // Actual scene geometry; a conservative survey-box hit
+                        // penalises this lane but never changes the world.
+                        if(World.Z-Ground<170.||C->GetWorld()->OverlapBlockingTestByChannel(World,Direction.Rotation().Quaternion(),ECC_Visibility,FCollisionShape::MakeBox(FVector(125.,380.,105.)),Query))++Blocked;
+                    }
+                    R.Score+=35.*FMath::Clamp(MinClearance,0.,10.)-350.*Blocked-100.*(9-Valid);
+                    UE_LOG(LogTemp,Display,TEXT("LIVING_STALL_BANK_LANE start=(%.1f,%.1f) samples=%d blocked=%d clearance_m=%.2f"),R.Start.x,R.Start.y,Valid,Blocked,MinClearance);
+                }
+                NaturalSites.Sort([](const auto& A,const auto& B){return A.Score>B.Score;});
+            }
         }
 
         UE_LOG(LogTemp,Display,TEXT("KESTREL_NATURAL survey candidates=%d"),NaturalSites.Num());
@@ -613,7 +644,11 @@ struct FPracticeFlightProbe
                     ReleaseKey(PC->BoundKey(EKeys::A));ExpeditionTurnDone=true;
                     UE_LOG(LogTemp,Display,TEXT("LIVING_EXPEDITION_TURN observed_yaw=%.2f"),Practice->FlightHeadingDegrees());
                 }
-                if(!CarrierAligned()||Practice->RearLinkGapCm()>3.)return End(false,TEXT("natural flight attachment separated"));
+                const bool Aligned=CarrierAligned();const double RearGap=Practice->RearLinkGapCm();
+                if(!Aligned||RearGap>3.){
+                    UE_LOG(LogTemp,Error,TEXT("KESTREL_NATURAL_ATTACHMENT aligned=%d rear_cm=%.6f location=%s bank=%.3f open=%.3f"),int(Aligned),RearGap,*C->GetActorLocation().ToCompactString(),Practice->WingBankDegrees(),Practice->OpenFraction());
+                    return End(false,TEXT("natural flight attachment separated"));
+                }
                 if(NaturalLoaded>.8){const auto Shot=NaturalShot();if(!IFileManager::Get().FileExists(*Shot)&&!FScreenshotRequest::IsScreenshotRequested())FScreenshotRequest::RequestScreenshot(Shot,false,false,false);}
             }
             if(M->IsMovingOnGround()){
