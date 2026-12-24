@@ -9,7 +9,7 @@ class Scenic(unittest.TestCase):
         self.assertIn('FLinearColor(V.Moisture,V.Canopy,V.Rock,V.Exposure):FLinearColor::White',w)
         self.assertIn('Island->StudioWorld?Island->StudioArrivalYaw():0.',h)
         self.assertIn('Player->SetControlRotation(LandingFacing)',h)
-        self.assertIn('PlanTile(seed,tx+dx,ty+dy,sample,Clear,&crowns)',p)
+        self.assertIn('PlanTile(seed,tx+dx,ty+dy,sample,Clear,&crowns,false)',p)
         self.assertIn('scenic=near>=5&&ahead>=5&&rooted>=6&&species==2',p)
     def test_actual_settled_frames_and_color_mode(self):
         u=(R/'Source/UnwrittenLands/UI/WayfinderStudioReview.cpp').read_text()

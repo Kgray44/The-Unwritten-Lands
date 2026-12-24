@@ -169,6 +169,23 @@ bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error)
         UE_LOG(LogTemp,Display,TEXT("STUDIO_CROWN_SOURCE role=%u variant=%u source=%s width_m=%.3f depth_m=%.3f height_m=%.3f mean_footprint_m=%.3f"),unsigned(K),V,*Source.Asset->GetPathName(),.01*Dimensions.X,.01*Dimensions.Y,.01*Dimensions.Z,Width);
     }
     if(!Measured.Valid()){Error=TEXT("Invalid measured crown palette");return false;}
+    // Read the exact already-licensed static scan dimensions, not generic
+    // invented foliage radii. Uniform source-scale bounds drive mass placement
+    // and projected coverage. Existing material/Nanite admission unchanged.
+    for(unsigned R=0;R<unsigned(Role::Count);++R)
+    {
+        const Role K=Role(R);if(Mature(K)||Young(K))continue;
+        for(unsigned V=0;V<Variants(K);++V)
+        {
+            auto* Mesh=Resolve<UStaticMesh>(SourcePackage(K,V));
+            if(!EnsureScanReady(Mesh,K,V,Error))return false;
+            const FBox Box=Mesh->GetBoundingBox();const FVector D=Box.GetSize();
+            ScanDimensions Size{.01*D.X,.01*D.Y,.01*D.Z};
+            if(!Box.IsValid||!Size.Valid()){Error=FString::Printf(TEXT("Invalid Studio ground scan bounds: %s"),SourcePackage(K,V));return false;}
+            Measured.Scans[R][V]=Size;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_SOURCE role=%u variant=%u source=%s width_m=%.5f depth_m=%.5f height_m=%.5f"),R,V,*Mesh->GetPathName(),Size.WidthM,Size.DepthM,Size.HeightM);
+        }
+    }
     Out=Measured;return true;
 }
 #if UE_BUILD_DEVELOPMENT
