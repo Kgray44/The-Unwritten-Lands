@@ -6,6 +6,7 @@
 #include "../WildwoodStudio/StudioSkyVisibility.h"
 #include "../WildwoodStudio/StudioWoodOcclusion.h"
 #include "../WildwoodStudio/StudioCaptureReadiness.h"
+#include "../WildwoodStudio/StudioTemporalMotion.h"
 #include "../Character/ExplorerCrouch.h"
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/Character.h"
@@ -36,6 +37,10 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     const bool WeightDebug=FParse::Param(Args,TEXT("StudioGroundWeightsA"))||FParse::Param(Args,TEXT("StudioGroundWeightsB"));
     FPaths::NormalizeDirectoryName(Dir);
     if((MatchedMaterial||WeightDebug)&&(!MatchedMaterial||!FParse::Param(Args,TEXT("WildwoodStudioProject"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||!FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))))return false;
+    const bool Temporal1600=FParse::Param(Args,TEXT("StudioTemporal1600"));
+    if(Temporal1600&&(!MatchedMaterial||WeightDebug||FParse::Param(Args,TEXT("StudioHydraulicWitness"))||!FParse::Param(Args,TEXT("StudioLightingReadback"))||!FParse::Param(Args,TEXT("WildwoodStudioProject"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||!FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))))return false;
+    static WildwoodStudio::FStudioTemporalMotionWindow MotionWindow;
+    static FVector MotionSeat=FVector::ZeroVector;
     static WildwoodStudio::FStudioCaptureReadiness CaptureReady;static bool WideDiagnosticsDone=false,ResidentReseated=false;static int32 MatchedNeighborStage=0;static double MatchedLowHalf=0.;static FVector2D MatchedNeighborM;static int32 Region=0;static AIsland::FStudioCoveragePoint Anchor,FirstAnchor;
     static TArray<FVector2D> Chosen;static TArray<double> Wall,Gpu,Game;
     static uint64 PriorFrame=0,ResidentFrame=0;static double PriorWall=0.,StageDeadline=0.;
@@ -354,7 +359,78 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         if((Region==0||Region==3)&&FParse::Param(Args,TEXT("StudioGroundSkyReceiver"))){auto* Terrain=Site->FindComponentByClass<UGenesisTerrain>();if(!Terrain||!WildwoodStudio::MeasureStudioGroundSkyReceiver(*Site,*Walker,*Terrain,Names[Region]))return Fail(TEXT("actual physical ground-normal sky receiver"));}
         WideDiagnosticsDone=true;return true;}
         if(!IsCaptureReady(TEXT("WidePostDiagnostic")))return true;
-        ReadLighting();Shot(TEXT("Wide"));Next(.7);break;
+        ReadLighting();
+        if(Temporal1600){
+            auto* MotionVP=GetWorld()->GetGameViewport();
+            if(Region!=0||!MotionVP||!MotionVP->Viewport||MotionVP->Viewport->GetSizeXY()!=FIntPoint(2560,1600)||!PC->PlayerCameraManager)return Fail(TEXT("actual temporal viewport admission"));
+            const auto& MotionLens=PC->PlayerCameraManager->GetCameraCacheView().PostProcessSettings;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_TEMPORAL_CAMERA_CACHE phase=Pan frame=%llu blur=%.6f max=%.6f override=%d"),GFrameCounter,MotionLens.MotionBlurAmount,MotionLens.MotionBlurMax,int32(MotionLens.bOverride_MotionBlurAmount));
+            MotionSeat=Walker->GetActorLocation();MotionWindow.Begin(TEXT("Pan"),Now);
+            ReviewIndex=100;ReviewAt=0.;StageDeadline=Now+20.;return true;
+        }
+        Shot(TEXT("Wide"));Next(.7);break;
+    case 100:
+    {
+        if(!Temporal1600||!PC->PlayerCameraManager||!Grounded()||FScreenshotRequest::IsScreenshotRequested())return Fail(TEXT("actual pan interval unavailable"));
+        const double Elapsed=Now-MotionWindow.Started,T=GetWorld()->GetTimeSeconds();const auto ActualWind=Site->WindAt(T);
+        const double ActualYaw=FMath::FindDeltaAngleDegrees(Anchor.LookYaw,PC->PlayerCameraManager->GetCameraRotation().Yaw);
+        if(!MotionWindow.Observe(Now,Site->GustAt(Walker->GetActorLocation(),T),ActualWind.Size(),ActualYaw))return Fail(TEXT("actual pan raster/timing refused"));
+        if(Elapsed<6.){PC->SetControlRotation(FRotator(-4,Anchor.LookYaw+32.*FMath::Sin(Elapsed*2.*PI/6.),0));return true;}
+        if(MotionWindow.MaxYaw<20.||FVector::Dist2D(MotionSeat,Walker->GetActorLocation())>20.||!MotionWindow.End(Now,90,FVector::Dist2D(MotionSeat,Walker->GetActorLocation())))return Fail(TEXT("actual pan evidence insufficient"));
+        PC->SetControlRotation(FRotator(0,Anchor.LookYaw,0));Next(.8);break;
+    }
+    case 101:
+    {
+        if(!Temporal1600||!Grounded())return Fail(TEXT("actual walking interval unavailable"));
+        bool SafeHeading=false;MotionSeat=Walker->GetActorLocation();
+        for(double Offset:{0.,22.5,-22.5,45.,-45.,67.5,-67.5,90.,-90.,112.5,-112.5,135.,-135.,157.5,-157.5,180.}){
+            const FRotator Direction(0,Anchor.LookYaw+Offset,0);double Required=0.;int32 Samples=0;
+            if(!DryCorridor(MotionSeat,Direction.Vector(),1.6,Required,Samples))continue;
+            PC->SetControlRotation(Direction);SafeHeading=true;break;
+        }
+        if(!SafeHeading)return Fail(TEXT("actual temporal dry walk corridor refused"));
+        MotionWindow.Begin(TEXT("Walk"),Now);GameKey(EKeys::W,true);Next(0.,20.);break;
+    }
+    case 102:
+    {
+        if(!Temporal1600||!PC->PlayerCameraManager||!Grounded()||FScreenshotRequest::IsScreenshotRequested()){
+            GameKey(EKeys::W,false);return Fail(TEXT("actual walk interval interrupted"));}
+        const double T=GetWorld()->GetTimeSeconds();const auto ActualWind=Site->WindAt(T);
+        const double ActualYaw=FMath::FindDeltaAngleDegrees(Anchor.LookYaw,PC->PlayerCameraManager->GetCameraRotation().Yaw);
+        if(!MotionWindow.Observe(Now,Site->GustAt(Walker->GetActorLocation(),T),ActualWind.Size(),ActualYaw)){GameKey(EKeys::W,false);return Fail(TEXT("actual walk raster/timing refused"));}
+        if(Now-MotionWindow.Started<1.6)return true;
+        GameKey(EKeys::W,false);const double Distance=FVector::Dist2D(MotionSeat,Walker->GetActorLocation());
+        if(Distance<100.||!MotionWindow.End(Now,20,Distance))return Fail(TEXT("actual walk evidence insufficient"));
+        PC->SetControlRotation(FRotator(-4,Anchor.LookYaw,0));Next(1.);break;
+    }
+    case 106:
+        if(!Temporal1600)return Fail(TEXT("unexpected temporal capture transition"));
+        Tap(EKeys::C);PC->SetControlRotation(FRotator(-58,Anchor.LookYaw,0));Next(1.);break;
+    case 103:case 104:case 105:case 107:case 108:case 109:
+    {
+        if(!Temporal1600||!PC->PlayerCameraManager||!Grounded())return Fail(TEXT("actual temporal capture unavailable"));
+        const bool CloseGround=ReviewIndex>=107;const int32 Index=ReviewIndex-(CloseGround?107:103);
+        const TCHAR* CaptureNames[]={TEXT("TemporalCanopyA"),TEXT("TemporalCanopyB"),TEXT("TemporalCanopyC"),TEXT("TemporalGroundA"),TEXT("TemporalGroundB"),TEXT("TemporalGroundC")};
+        const TCHAR* CaptureName=CaptureNames[Index+(CloseGround?3:0)];
+        if(CloseGround&&!ExplorerCrouch::Lowered(Walker))return true;
+        if(!IsCaptureReady(CaptureName))return true;
+        const FVector View=PC->PlayerCameraManager->GetCameraLocation();const FRotator Rotation=PC->PlayerCameraManager->GetCameraRotation();
+        if(Index==0){WindCamera=View;WindRotation=Rotation;}
+        const double Drift=FVector::Dist(WindCamera,View),Angle=FMath::RadiansToDegrees(Rotation.Quaternion().AngularDistance(WindRotation.Quaternion()));
+        if(Drift>2.||Angle>.1)return Fail(TEXT("actual temporal fixed camera drift"));
+        const double T=GetWorld()->GetTimeSeconds();const auto ActualWind=Site->WindAt(T);const float Gust=Site->GustAt(Walker->GetActorLocation(),T);
+        const auto& MotionLens=PC->PlayerCameraManager->GetCameraCacheView().PostProcessSettings;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_TEMPORAL_CAMERA_CACHE phase=%s frame=%llu blur=%.6f max=%.6f override=%d"),CaptureName,GFrameCounter,MotionLens.MotionBlurAmount,MotionLens.MotionBlurMax,int32(MotionLens.bOverride_MotionBlurAmount));
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_TEMPORAL_CAPTURE role=%s frame=%llu sample=%d time=%.6f wind_mps=%.6f,%.6f gust=%.6f camera_drift_cm=%.6f angle_deg=%.6f screenshot=1"),
+            CloseGround?TEXT("Ground"):TEXT("Canopy"),GFrameCounter,Index,T,ActualWind.X,ActualWind.Y,Gust,Drift,Angle);
+        Shot(CaptureName);
+        Next(.6);
+        break;
+    }
+    case 110:
+        if(!Temporal1600)return Fail(TEXT("unexpected temporal terminal"));
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_TEMPORAL_1600 COMPLETE performance_windows=2 fixed_pose_frames=6 native_output=2560,1600 visual_review_required=1"));
+        FPlatformMisc::RequestExit(false);return false;
     case 3:
     {
         // Sample actual engine-frame cadence, not display refresh or timer

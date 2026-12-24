@@ -6,6 +6,8 @@
 #include "Engine/World.h"
 #include "FXRenderingUtils.h"
 #include "HAL/CriticalSection.h"
+#include "HAL/IConsoleManager.h"
+#include "TemporalUpscaler.h"
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -151,6 +153,21 @@ public:
                     UE_LOG(LogTemp,Display,TEXT("STUDIO_MATERIAL_RENDER_FAMILY frame=%llu visual=%d buffer=%s fixed=%d ev=%.6f eye=%.4f,%.4f,%.4f aim=%.7f,%.7f,%.7f"),
                         Family.FrameCounter,int32(Family.EngineShowFlags.VisualizeBuffer),*View->CurrentBufferVisualizationMode.ToString(),int32(Family.ExposureSettings.bFixed),Family.ExposureSettings.FixedEV100,Eye.X,Eye.Y,Eye.Z,Aim.X,Aim.Y,Aim.Z);
                 }
+#endif
+#if WITH_EDITOR
+        if(View&&MatchesTransport(Family)&&View->bIsGameView&&!View->bIsSceneCapture&&!View->bIsReflectionCapture&&
+           FParse::Param(FCommandLine::Get(),TEXT("StudioTemporal1600"))&&Family.FrameCounter%12==1){
+            const auto Primary=UE::FXRenderingUtils::GetRawViewRectUnsafe(*View).Size();const auto Output=View->UnscaledViewRect.Size();
+            const auto Target=Family.RenderTarget?Family.RenderTarget->GetSizeXY():FIntPoint::ZeroValue;
+            const auto* Upscaler=Family.GetTemporalUpscalerInterface();const auto& P=View->FinalPostProcessSettings;const auto& Flags=Family.EngineShowFlags;
+            const auto ReadCVar=[](const TCHAR* Key){const auto* V=IConsoleManager::Get().FindConsoleVariable(Key);return V?V->GetFloat():-1.f;};
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_TEMPORAL_RENDER frame=%llu primary=%d,%d output=%d,%d target=%d,%d secondary=%.6f aa=%d method=%d upscaler=%s history_pct=%.4f blur=%.6f blur_max=%.6f blur_show=%d blur_quality=%.0f dof_show=%d dof_quality=%.0f cut=%d gi=%d diffuse=%d direct=%d sky=%d fog=%d fixed=%d ev=%.6f hdr=%d hdr_target=%d format=%d gamut=%d"),
+                Family.FrameCounter,Primary.X,Primary.Y,Output.X,Output.Y,Target.X,Target.Y,Family.SecondaryViewFraction,int32(View->AntiAliasingMethod),int32(View->PrimaryScreenPercentageMethod),
+                Upscaler?Upscaler->GetDebugName():TEXT("none"),ReadCVar(TEXT("r.TSR.History.ScreenPercentage")),P.MotionBlurAmount,P.MotionBlurMax,int32(Flags.MotionBlur),ReadCVar(TEXT("r.MotionBlurQuality")),
+                int32(Flags.DepthOfField),ReadCVar(TEXT("r.DepthOfFieldQuality")),int32(View->bCameraCut),int32(Flags.GlobalIllumination),int32(Flags.LumenGlobalIllumination),int32(Flags.DirectLighting),int32(Flags.SkyLighting),int32(Flags.Fog),
+                int32(Family.ExposureSettings.bFixed),Family.ExposureSettings.FixedEV100,int32(Family.bIsHDR),Family.RenderTarget?int32(Family.RenderTarget->GetSceneHDREnabled()):-1,
+                Family.RenderTarget?int32(Family.RenderTarget->GetDisplayOutputFormat()):-1,Family.RenderTarget?int32(Family.RenderTarget->GetDisplayColorGamut()):-1);
+        }
 #endif
         if (View && View->Family==&Family && Family.EngineShowFlags.Rendering &&
             !Family.EngineShowFlags.HitProxies && View->bIsViewInfo && View->bIsGameView &&
