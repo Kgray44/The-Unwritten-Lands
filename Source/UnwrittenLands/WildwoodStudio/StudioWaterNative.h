@@ -36,7 +36,7 @@ inline bool VerifyHydraulicSectionSource(UProceduralMeshComponent& Component,int
     for(int32 I=0;I<Actual->ProcIndexBuffer.Num();++I)if(Actual->ProcIndexBuffer[I]!=uint32(Expected.LocalIndices[I]))return false;
     for(int32 I=0;I<Actual->ProcVertexBuffer.Num();++I){
         const auto& A=Actual->ProcVertexBuffer[I];const auto& P=Source.Vertices[Expected.SourceVertices[I]];
-        if(FVector::Dist(A.Position,FVector(P.X*100.,P.Y*100.,P.Z*100.))>.0001||FMath::Abs(A.UV2.X-P.Depth)>.0001||FMath::Abs(A.UV2.Y-double(Role))>1.e-6)return false;
+        if(FVector::Dist(A.Position,FVector(P.X*100.,P.Y*100.,P.Z*100.))>.0001||FMath::Abs(A.UV2.X-P.Depth)>.0001||FMath::Abs(A.UV2.Y)>1.e-6)return false;
     }
     return true;
 }
@@ -54,10 +54,10 @@ inline bool BindHydraulicSections(UProceduralMeshComponent& Component,const Wate
         for(const uint32 Index:Expected.SourceVertices){
             const auto& P=Source.Vertices[Index];const FVector N(P.NX,P.NY,P.NZ);
             Pos.Emplace(P.X*100.,P.Y*100.,P.Z*100.);Normals.Add(N);
-            // UV2.y is a geometric role only (0 ordinary/1 rapid/2 shallow
-            // film). Neutral RG, true depth, A=0, and measured weather wind
-            // remain the legitimate material ABI. No transport is solved.
-            UV.Emplace(-2.,0.);Area.Emplace(Coast::WetAreaGain(P.Depth),1.);DepthRole.Emplace(P.Depth,double(Role));
+            // Native section ID supplies geometric role. Preserve every
+            // existing material channel, including UV2.y=0; neutral RG, true
+            // depth and A=0. No transport or shader role effect is solved.
+            UV.Emplace(-2.,0.);Area.Emplace(Coast::WetAreaGain(P.Depth),1.);DepthRole.Emplace(P.Depth,0.);
             Tints.Emplace(.5f,.5f,float(FMath::Clamp(P.Depth/.11,0.,1.)),0.f);
             const auto Axis=FVector::VectorPlaneProject(FVector::ForwardVector,N).GetSafeNormal();
             Axes.Emplace(Axis.IsNearlyZero()?FVector::RightVector:Axis,false);
