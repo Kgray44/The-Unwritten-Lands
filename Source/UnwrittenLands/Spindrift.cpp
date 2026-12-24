@@ -473,7 +473,7 @@ void USpindrift::TickComponent(float Delta,ELevelTick Kind,FActorComponentTickFu
         if(StudioFootOnly&&D.Dust){
             double Floor=0.;
             const auto Frame=Coast->GetActorTransform();const FVector Local=Frame.InverseTransformPosition(D.P);
-            if(!Coast->SampleGround(D.P,Floor,Now)||D.P.Z<Frame.TransformPosition(FVector(Local.X,Local.Y,Floor)).Z){
+            if(!Coast->SampleGround(D.P,Floor,Now,nullptr)||D.P.Z<Frame.TransformPosition(FVector(Local.X,Local.Y,Floor)).Z){
                 Drops.RemoveAtSwap(i,1,EAllowShrinking::No);continue;
             }
         }

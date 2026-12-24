@@ -190,9 +190,9 @@ bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error)
             ScanDimensions Size{.01*D.X,.01*D.Y,.01*D.Z};
             if(!Box.IsValid||!Size.Valid()){Error=FString::Printf(TEXT("Invalid Studio ground scan bounds: %s"),SourcePackage(K,V));return false;}
             Measured.Scans[R][V]=Size;
-            if(StaticYoung(K))
+            if(StaticYoung(K)){
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_ALDER_SOURCE role=%u variant=%u source=%s width_m=%.5f depth_m=%.5f height_m=%.5f"),R,V,*Mesh->GetPathName(),Size.WidthM,Size.DepthM,Size.HeightM);
-            else UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_SOURCE role=%u variant=%u source=%s width_m=%.5f depth_m=%.5f height_m=%.5f"),R,V,*Mesh->GetPathName(),Size.WidthM,Size.DepthM,Size.HeightM);
+            }else{ UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_SOURCE role=%u variant=%u source=%s width_m=%.5f depth_m=%.5f height_m=%.5f"),R,V,*Mesh->GetPathName(),Size.WidthM,Size.DepthM,Size.HeightM);}
         }
     }
     Out=Measured;return true;

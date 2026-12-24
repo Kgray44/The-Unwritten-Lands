@@ -19,7 +19,7 @@ class GroundLifeSource(unittest.TestCase):
         self.assertLess(n.index('StudioRun->GroundLife.End()'),n.index('for(auto* Tiles:{&StudioRun'))
     def test_dust_only_local_existing_owner_and_no_coast(self):
         n=(ROOT/'Spindrift.cpp').read_text()
-        for item in ('if(!StudioFootOnly)Coast->UpdateWakes','if(!StudioFootOnly)BreakOnRock','if(!StudioFootOnly)CarryFoam','!StudioFootOnly&&Strength','Drops.Num()>=48','Coast->SampleGround(D.P,Floor,Now)'):
+        for item in ('if(!StudioFootOnly)Coast->UpdateWakes','if(!StudioFootOnly)BreakOnRock','if(!StudioFootOnly)CarryFoam','!StudioFootOnly&&Strength','Drops.Num()>=48','Coast->SampleGround(D.P,Floor,Now,nullptr)'):
             self.assertIn(item,n)
         life=(ROOT/'WildwoodStudio/StudioGroundLife.h').read_text()
         for item in ('depth>0.','wet>=.16','rain>=.025','TileCap=96','form->ReliefM','scale','std::sort'):
