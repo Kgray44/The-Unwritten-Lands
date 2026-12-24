@@ -10,6 +10,7 @@ import tempfile
 import AspenAdmission
 import AlderNativeAdmission
 import OrganicFloorAdmission as Organic
+import LivingGroundAdmission
 
 ROOTS = ("Foundry", "BlackAlder", "MSPresets", "Megaplant_Library")
 REFERENCE_MAP = "/Game/Foundry/L_LanternHollow"
@@ -403,6 +404,11 @@ def requested(root: Path, env=os.environ) -> dict | None:
     pivot=AlderNativeAdmission.validate_original_pivot(raw,rows)
     explicit_pivot=env.get("UNWRITTEN_LANTERN_ORIGINAL_PIVOT_TRIAL")=="1"
     if pivot!=explicit_pivot or (pivot and not alder_trial):raise RuntimeError("Explicit non-release original pivot diagnostic required")
+    living=None
+    if env.get("UNWRITTEN_LANTERN_LIVING_GROUND_TRIAL")=="1":
+        if not trial or version!=8 or env.get("UNWRITTEN_LANTERN_TEST_PREVIEW")=="1":
+            raise RuntimeError("Independent nonpublishing living-ground source trial required")
+        living,extra=LivingGroundAdmission.inspect(stage,rows,sha(receipt));rows=rows+extra
     total = sum(x["bytes"] for x in rows)
     if shutil.disk_usage(root).free < FLOOR + 3*total:
         raise RuntimeError("Private Lantern copy/cook estimate would breach 30 GiB D: reserve")
@@ -414,6 +420,7 @@ def requested(root: Path, env=os.environ) -> dict | None:
             **({"ground_organic_glade":True} if version in (6,7,8) else {}),
             **({"ground_organic_upland":True} if version in (7,8) else {}),
             **({"ground_sm5_sampler":True} if version==8 else {}),
+            **({"living_ground_trial":living} if living else {}),
             **({"alder_wind_bounded":True} if bounded_alder_wind(raw.get("runtime_alder_wind")) else {}),
             **({"aspen_derived":True} if aspen else {}),**({"aspen_trial":True} if trial else {}),**({"native_alder_trial":True} if alder_trial else {}),**({"original_pivot_trial":True} if pivot else {})}
 
@@ -475,6 +482,7 @@ def install(root: Path, dest: Path, ticket: dict) -> list[str]:
     opaque=verify_grass_opaque(raw,{r["package"]:r for r in rows})
     if bool(ticket.get("ground_ecology_derived",False))!=ecology or bool(ticket.get("grass_opaque_derived",False))!=opaque:
         raise RuntimeError("Private ground/grass material ticket differs from exact receipt")
+    rows=LivingGroundAdmission.augment(stage,rows,sha(receipt),ticket.get("living_ground_trial"))
     if len(rows) != ticket["files"] or sum(x["bytes"] for x in rows) != ticket["bytes"]:
         raise RuntimeError("Private Lantern request differs from receipt")
     verify_aspen_ticket(ticket,rows)
@@ -526,6 +534,7 @@ def install(root: Path, dest: Path, ticket: dict) -> list[str]:
 
 def cook_args(job: dict, src: Path) -> list[str]:
     ticket=job.get("lantern_private") or {}
+    if ticket.get("living_ground_trial"):raise RuntimeError("Living-ground artist diagnostic has no package authority")
     if ticket.get("ground_organic_upland") and not (job.get("lantern_test_preview") is True and job.get("owner_v7_roster_preview") is True and ticket.get("ground_sm5_sampler") is True and ticket.get("receipt_sha256")==Organic.preview_receipt_sha() and ticket.get("aspen_trial") is True and not ticket.get("native_alder_trial")):
         raise RuntimeError("V7 is a native diagnostic only; no package authority except exact owner preview")
     if not job.get("lantern_private"):
@@ -546,6 +555,7 @@ def ensure(root: Path, dest: Path, ticket: dict) -> None:
     if bool(ticket.get('ground_organic_derived'))!=(version in (4,5,6,7,8)) or bool(ticket.get('ground_organic_finish'))!=(version in (5,6,7,8)) or bool(ticket.get('ground_organic_glade'))!=(version in (6,7,8)) or bool(ticket.get('ground_organic_upland'))!=(version in (7,8)) or bool(ticket.get('ground_sm5_sampler'))!=(version==8):raise RuntimeError('Private organic ground ticket mismatch')
     verify_aspen_ticket(ticket,rows)
     if bool(ticket.get("alder_wind_bounded"))!=bounded_alder_wind(json.loads(receipt.read_text(encoding="utf8")).get("runtime_alder_wind")):raise RuntimeError("Bounded Alder receipt ticket mismatch")
+    rows=LivingGroundAdmission.augment(stage,rows,sha(receipt),ticket.get("living_ground_trial"))
     if len(rows)!=ticket["files"] or sum(r["bytes"] for r in rows)!=ticket["bytes"]:raise RuntimeError("Private Lantern receipt totals differ")
     if not all(_matches(beneath(dest,dest.joinpath(*entry_name(r["package"]).parts)),r) for r in rows):install(root,dest,ticket)
 

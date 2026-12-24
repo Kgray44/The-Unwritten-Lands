@@ -116,12 +116,13 @@ def severe_shadow_regressions(control,twin):
     return rows
 
 
-def meadow_materials_attested(text):
+def meadow_materials_attested(text,living=False):
     # A general source-slot receipt can come from Underwood rather than a
     # live streamed Meadow component. Require every actual tile admission
     # in this arm to have the corresponding registered material witness.
     draws=Counter(re.findall(r"LANTERN_MEADOW tile=(-?\d+,-?\d+) mesh=(\S+) count=[1-9]\d*",text))
-    bound=Counter(re.findall(r"LANTERN_MEADOW_MATERIAL tile=(-?\d+,-?\d+) mesh=(\S+) correct=1 material=/Game/Foundry/RuntimeFoliage/MI_LanternGrassOpaque\.MI_LanternGrassOpaque actual_blend=0 two_sided=1",text))
+    material="LivingGround/MI_LivingGrass.MI_LivingGrass" if living else "MI_LanternGrassOpaque.MI_LanternGrassOpaque"
+    bound=Counter(re.findall(r"LANTERN_MEADOW_MATERIAL tile=(-?\d+,-?\d+) mesh=(\S+) correct=1 material=/Game/Foundry/RuntimeFoliage/"+re.escape(material)+r" actual_blend=0 two_sided=1",text))
     all_bindings=len(re.findall(r"LANTERN_MEADOW_MATERIAL tile=",text))
     return bool(draws) and draws==bound and all_bindings==sum(bound.values()) and len({mesh for _,mesh in draws})==17 and "LANTERN_GAP meadow" not in text
 
@@ -156,9 +157,11 @@ def attest_scene(text,job,engine,commands,twin,hardware,shade):
     upland="LANTERN_GROUND_ORGANIC_UPLAND policy=habitat_organic_upland_finish_v7 control=1 late_coverage_cap=.94"
     if (upland in text)!=(twin and job.get("lantern_private",{}).get("ground_organic_upland") is True):return None
     if not native_litter_binding_attested(text,twin,job.get("lantern_private",{}).get("ground_organic_finish") is True):return None
-    opaque_grass=set(re.findall(r"LANTERN_GRASS_OPAQUE_SLOT mesh=(\S+) slot=\d+ original=\S+ runtime=/Game/Foundry/RuntimeFoliage/MI_LanternGrassOpaque\.MI_LanternGrassOpaque source_alpha=1 actual_blend=0 two_sided=1",text))
+    living=bool(twin and job.get("lantern_private",{}).get("living_ground_trial"))
+    material="LivingGround/MI_LivingGrass.MI_LivingGrass" if living else "MI_LanternGrassOpaque.MI_LanternGrassOpaque"
+    opaque_grass=set(re.findall(r"LANTERN_GRASS_OPAQUE_SLOT mesh=(\S+) slot=\d+ original=\S+ runtime=/Game/Foundry/RuntimeFoliage/"+re.escape(material)+r" source_alpha=1 actual_blend=0 two_sided=1",text))
     if job.get("lantern_private",{}).get("grass_opaque_derived") and twin:
-        if len(opaque_grass)!=17 or not meadow_materials_attested(text):return None
+        if len(opaque_grass)!=17 or not meadow_materials_attested(text,living):return None
     if not twin and opaque_grass:return None
     sites=re.findall(r"LANTERN_SITE name=(\w+) twin=([01]) xyz=([-.,\d]+) camera=([-.,\d]+) FOV=([.\d]+)",text)
     if [s[0] for s in sites]!=list(SITES) or any(int(s[1])!=int(twin) for s in sites):return None
@@ -194,6 +197,7 @@ def phase(job,engine,project,arm,attempt):
     commands,frame=route(twin)
     args=[engine.UE/"Engine/Binaries/Win64/UnrealEditor.exe",project,job["map"],"-game","-NoLiveCoding","-NoAutoRecompile","-NoP4","-NoRestoreOpenAssets",
           *(["-LanternAspenTrial"] if twin and (job.get("lantern_private") or {}).get("aspen_trial") else []),
+          *(["-LanternLivingGroundTrial"] if twin and (job.get("lantern_private") or {}).get("living_ground_trial") else []),
           "-GenesisPackageSmoke","-LanternTwinSmoke","-LanternLightingReadback","-WaymarkTest","-BookRoute","-CoveMenuReview","-unattended","-RenderOffscreen","-NoSound","-SaveToUserDir",
           f"-UserDir={profile}",f"-abslog={log}","-NoSplash","-Windowed","-ForceRes","-ResX=1600","-ResY=900","-Deterministic","-fps=24",
           f"-seconds={frame//24+12}",f"-ExecCmds=DisableAllScreenMessages,CsvProfile FRAMES={frame+10}","-csvExecCmds="+commands]
