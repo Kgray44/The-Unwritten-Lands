@@ -1,4 +1,5 @@
 #include "CompassManualPages.h"
+#include "CompassEditableInk.h"
 #include "WayfinderManuscriptFont.h"
 #include "CompassMotorSpecimen.h"
 #include "../Compass/Laboratory.h"
@@ -142,7 +143,7 @@ public:
         Refresh();
     }
     TSharedRef<SWidget> NameField(FString Hint)
-    {return SNew(SEditableTextBox).HintText(FText::FromString(MoveTemp(Hint))).Text(FText::FromString(Name)).OnTextChanged_Lambda([this](const FText& T){Name=T.ToString().Left(128);}).Font(Type(13,false,P.Scale));}
+    {return SNew(SEditableTextBox).Style(&CompassEditableInk::Style(P.Contrast())).HintText(FText::FromString(MoveTemp(Hint))).Text(FText::FromString(Name)).OnTextChanged_Lambda([this](const FText& T){Name=T.ToString().Left(128);}).Font(Type(13,false,P.Scale));}
     void FieldRow(const FCompassPresetRow& R,bool Capture)
     {
         const bool Picked=Selected.Contains(R.Id);
@@ -186,7 +187,7 @@ public:
             +SHorizontalBox::Slot().Padding(2)[P.Button(TEXT("Duplicate"),[this]{if(Services->RenameDuplicatePreset)FeedbackFor(Services->RenameDuplicatePreset(Current,Name,true),TEXT("Independent local module saved."));})]];
         Body->AddSlot().AutoHeight().Padding(0,3)[P.Button(RetireConfirm?TEXT("Confirm unlist (history stays)"):TEXT("Unlist from library"),[this]{if(!RetireConfirm){RetireConfirm=true;Refresh();return;}RetireConfirm=false;if(Services->RetirePreset){const auto R=Services->RetirePreset(Current);if(R){Current.Reset();Selected.Reset();}FeedbackFor(R,TEXT("Module unlisted; referenced revisions retained."));}})];
         Body->AddSlot().AutoHeight().Padding(0,6)[P.Button(TEXT("Review portable export"),[this]{if(!Services->ExportPreset)return;ExportText=Services->ExportPreset(Current);Feedback=ExportText.IsEmpty()?TEXT("This module includes private or device-only values and cannot be exported. Create a portable-only module instead."):TEXT("Review and copy the portable manifest below. No transfer is automatic.");Refresh();})];
-        if(!ExportText.IsEmpty())Body->AddSlot().AutoHeight().Padding(0,4)[SNew(SBox).HeightOverride(104)[SNew(SMultiLineEditableTextBox).Text(FText::FromString(ExportText)).IsReadOnly(true)]];
+        if(!ExportText.IsEmpty())Body->AddSlot().AutoHeight().Padding(0,4)[SNew(SBox).HeightOverride(104)[SNew(SMultiLineEditableTextBox).Style(&CompassEditableInk::Style(P.Contrast())).Text(FText::FromString(ExportText)).IsReadOnly(true)]];
     }
     void CreatePage()
     {
@@ -204,7 +205,7 @@ public:
     {
         Body->AddSlot().AutoHeight()[P.Line(TEXT("PORTABLE MANIFEST / PASTE, REVIEW, SAVE AS NEW"),11,true)];
         Body->AddSlot().AutoHeight().Padding(0,7)[P.Line(TEXT("Paste a module you intend to import. Unrecognized or disallowed fields are excluded; privacy-restricted payloads are rejected. Existing settings are never applied automatically."))];
-        Body->AddSlot().AutoHeight()[SNew(SBox).HeightOverride(132)[SNew(SMultiLineEditableTextBox).Text(FText::FromString(Manifest)).OnTextChanged_Lambda([this](const FText& T){Manifest=T.ToString().Left(128*1024+1);ImportReview={};})]];
+        Body->AddSlot().AutoHeight()[SNew(SBox).HeightOverride(132)[SNew(SMultiLineEditableTextBox).Style(&CompassEditableInk::Style(P.Contrast())).Text(FText::FromString(Manifest)).OnTextChanged_Lambda([this](const FText& T){Manifest=T.ToString().Left(128*1024+1);ImportReview={};})]];
         Body->AddSlot().AutoHeight().Padding(0,5)[P.Button(TEXT("Validate and review manifest"),[this]{if(Services->ReviewImport){ImportReview=Services->ReviewImport(Manifest);Refresh();}})];
         if(!ImportReview.Message.IsEmpty())Body->AddSlot().AutoHeight().Padding(0,5)[SNew(STextBlock).Text_Lambda([this]{return FText::FromString(ImportReview.Message.IsEmpty()?TEXT("Manifest changed; revalidate before saving."):ImportReview.Message);}).AutoWrapText(true).Font(Type(12,true,P.Scale)).ColorAndOpacity(P.Ink)];
         for(const auto& R:ImportReview.Rows)Body->AddSlot().AutoHeight().Padding(0,2)[P.Line(R)];
@@ -245,7 +246,7 @@ public:
         Mode=Next;Name.Reset();Feedback.Reset();Manifest.Reset();ExportText.Reset();ImportReview={};Comparison.Reset();ResetSelection();
     }
     TSharedRef<SWidget> NameField(FString Hint)
-    {return SNew(SEditableTextBox).HintText(FText::FromString(MoveTemp(Hint))).Text(FText::FromString(Name)).OnTextChanged_Lambda([this](const FText& T){Name=T.ToString().Left(128);}).Font(Type(13,false,P.Scale));}
+    {return SNew(SEditableTextBox).Style(&CompassEditableInk::Style(P.Contrast())).HintText(FText::FromString(MoveTemp(Hint))).Text(FText::FromString(Name)).OnTextChanged_Lambda([this](const FText& T){Name=T.ToString().Left(128);}).Font(Type(13,false,P.Scale));}
     void Row(const FCompassPresetRow& R)
     {
         Body->AddSlot().AutoHeight().Padding(0,5)[SNew(SHorizontalBox)+SHorizontalBox::Slot().FillWidth(1)[P.Line(R.Label,12,true)]
@@ -277,12 +278,12 @@ public:
                 if(!Services->ExportProfile)return;FString Text;const auto R=Services->ExportProfile(Current,Selected.Array(),Text);
                 ExportText=R?MoveTemp(Text):FString();
                 Done(R,TEXT("Portable personal data ready. Copy the text yourself if you wish to share it."));})];
-            if(!ExportText.IsEmpty())Body->AddSlot().AutoHeight().Padding(0,5)[SNew(SBox).HeightOverride(132)[SNew(SMultiLineEditableTextBox).Text(FText::FromString(ExportText)).IsReadOnly(true)]];
+            if(!ExportText.IsEmpty())Body->AddSlot().AutoHeight().Padding(0,5)[SNew(SBox).HeightOverride(132)[SNew(SMultiLineEditableTextBox).Style(&CompassEditableInk::Style(P.Contrast())).Text(FText::FromString(ExportText)).IsReadOnly(true)]];
             Body->AddSlot().AutoHeight().Padding(0,5)[P.Button(TEXT("Back to archive"),[this]{SetMode(EMode::Archive);})];
         }else if(Mode==EMode::Import){
             Body->AddSlot().AutoHeight().Padding(0,7)[P.Line(TEXT("Import a personal data copy"),17,true)];
             Body->AddSlot().AutoHeight()[P.Line(TEXT("Import creates a new named archive only. Paste the personal manifest into the text box. Existing native settings and older archives are not touched. Unknown entries remain excluded; forbidden scopes, types and invalid units are rejected."))];
-            Body->AddSlot().AutoHeight().Padding(0,5)[SNew(SBox).HeightOverride(132)[SNew(SMultiLineEditableTextBox).Text(FText::FromString(Manifest))
+            Body->AddSlot().AutoHeight().Padding(0,5)[SNew(SBox).HeightOverride(132)[SNew(SMultiLineEditableTextBox).Style(&CompassEditableInk::Style(P.Contrast())).Text(FText::FromString(Manifest))
                 .OnTextChanged_Lambda([this](const FText& T){Manifest=T.ToString().Left(int32(Compass::PersonalExchange::MaxInputBytes)+1);ImportReview={};ReviewedRows.Reset();Selected.Reset();})]];
             Body->AddSlot().AutoHeight()[P.Button(TEXT("Review pasted data"),[this]{if(Services->ReviewProfileImport){ImportReview=Services->ReviewProfileImport(Manifest);ResetSelection();}})];
             if(!ImportReview.Message.IsEmpty())Body->AddSlot().AutoHeight().Padding(0,5)[P.Line(ImportReview.Message,12,true)];

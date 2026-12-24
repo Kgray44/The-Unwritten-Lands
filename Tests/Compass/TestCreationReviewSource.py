@@ -9,7 +9,7 @@ root=Path(__file__).resolve().parents[2]
 source=root/"Source"/"UnwrittenLands"
 route=(source/"UI"/"WayfinderCompassCreationReview.cpp").read_text()
 assert [int(i) for i in re.findall(r"(?m)^    case (\d+):",route)]==list(range(30))
-for part in ("WayfinderTest-Compass-Creation-","FPaths::IsUnderDirectory","FPaths::IsSamePath","GetNetMode()!=NM_Standalone","FApp::IsUnattended","RoutePointerDownEvent","RoutePointerUpEvent","UGameplayStatics::LoadGameFromMemory","TwoSaves()","OriginalIntact()","Create reviewed arrival","Create new island","Try earlier waymark","View journal"):
+for part in ("WayfinderTest-Compass-Creation-","FPaths::IsUnderDirectory","FPaths::IsSamePath","GetNetMode()!=NM_Standalone","FApp::IsUnattended","CompassReviewInput::Click","UGameplayStatics::LoadGameFromMemory","TwoSaves()","OriginalIntact()","Create reviewed arrival","Create new island","Try earlier waymark","View journal"):
     assert part in route,part
 for direct in ("->CreateCompassIsland(", "->SetPreset(", "->NewIsland(", "->SaveWaymark(", "SaveGameToSlot(", "->Rebuild(", "->Recipe="):
     assert direct not in route,direct

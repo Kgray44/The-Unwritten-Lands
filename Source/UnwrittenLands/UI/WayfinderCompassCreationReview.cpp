@@ -2,6 +2,7 @@
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "WayfinderMenu.h"
 #include "CompassManual.h"
+#include "CompassReviewPointer.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Input/HittestGrid.h"
 #include "Layout/Children.h"
@@ -26,13 +27,15 @@ bool AWayfinderHUD::CompassCreationReviewStep(float)
 {
     const TCHAR* Args=FCommandLine::Get();FString Dir;
     const FString Root=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_ROOT"));
-    const auto Fail=[&](const TCHAR* Why){UE_LOG(LogTemp,Error,TEXT("COMPASS_CREATION_REVIEW FAIL step=%d reason=%s"),ReviewIndex,Why);FPlatformMisc::RequestExitWithStatus(false,1);return false;};
+    bool Admitted=false;
+    const auto Fail=[&](const TCHAR* Why){UE_LOG(LogTemp,Error,TEXT("COMPASS_CREATION_REVIEW FAIL step=%d reason=%s"),ReviewIndex,Why);if(!Admitted){FPlatformMisc::RequestExitWithStatus(false,1);return false;}FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Screenshots/CompassCreationFailure.png"),true,false);ReviewIndex=-1;ReviewAt=FPlatformTime::Seconds()+.35;return true;};
     if(!GetWorld()||GetWorld()->WorldType!=EWorldType::Game||GetNetMode()!=NM_Standalone||Root.IsEmpty()||FPaths::IsRelative(Root)||!FApp::IsUnattended()||
        !FParse::Param(Args,TEXT("CompassCreationReview"))||!FParse::Param(Args,TEXT("WayfinderReview"))||!FParse::Param(Args,TEXT("WaymarkTest"))||
        !FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||FParse::Param(Args,TEXT("LegacySettings"))||FParse::Param(Args,TEXT("CompassReview"))||
        !FParse::Value(Args,TEXT("UserDir="),Dir)||FPaths::IsRelative(Dir)||!FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Compass-Creation-"))||
        !FPaths::IsSamePath(FPaths::GetPath(Dir),Root/TEXT("Tests"))||!FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),Dir))return Fail(TEXT("unsafe disposable route"));
-    const double Now=FPlatformTime::Seconds();
+    Admitted=true;const double Now=FPlatformTime::Seconds();
+    if(ReviewIndex<0){if(Now<ReviewAt||(FScreenshotRequest::IsScreenshotRequested()&&Now<ReviewAt+5.))return true;FPlatformMisc::RequestExitWithStatus(false,1);return false;}
     if(Now<ReviewAt||FScreenshotRequest::IsScreenshotRequested())return true;
     ReviewAt=Now+.70;
     const auto Wait=[&](const TCHAR* Why){return ++FileWaits<150?true:Fail(Why);};
@@ -50,7 +53,7 @@ bool AWayfinderHUD::CompassCreationReviewStep(float)
     const auto Key=[&](FKey K){const FKeyEvent Event(K,FModifierKeysState(),0,false,0,0);Slate.ProcessKeyDownEvent(Event);Slate.ProcessKeyUpEvent(Event);};
     const auto Bound=[&](FKey K){PC->InputKey(FInputKeyEventArgs::CreateSimulated(PC->BoundKey(K),IE_Pressed,1.f));PC->InputKey(FInputKeyEventArgs::CreateSimulated(PC->BoundKey(K),IE_Released,0.f));};
     const auto Focus=[&](const FString& Name){
-        if(!Menu)return false;const int32 I=Menu->Rows.IndexOfByPredicate([&](const FFieldRow& R){return R.Label==Name&&!!R.Execute;});
+        if(!Menu)return false;Slate.SetKeyboardFocus(Menu.ToSharedRef(),EFocusCause::SetDirectly);if(!Menu->HasKeyboardFocus())return false;const int32 I=Menu->Rows.IndexOfByPredicate([&](const FFieldRow& R){return R.Label==Name&&!!R.Execute;});
         if(I<0)return false;for(int32 N=0;Menu&&Menu->Focus!=I&&N<Menu->Rows.Num();++N)Key(EKeys::Down);
         return Menu&&Menu->Focus==I;};
     const auto Choose=[&](const FString& Name){if(!Focus(Name))return false;Key(EKeys::Enter);return true;};
@@ -59,22 +62,8 @@ bool AWayfinderHUD::CompassCreationReviewStep(float)
     const auto Panel=[&](){return Menu?Menu->ReviewCompassPanel():TSharedPtr<SCompassManual>{};};
     const auto ManualCategory=[&](const FString& Name){const auto P=Panel();if(!P)return false;for(int32 I=0;I<P->Categories.Num()&&P->Category!=Name;++I)Key(EKeys::PageDown);return P->Category==Name;};
     const auto ManualClick=[&](const TCHAR* Text){
-        const auto P=Panel();if(!P)return false;
-        const auto Contains=[&](auto&& Self,SWidget& W)->bool{
-            if(W.GetType()==FName(TEXT("STextBlock"))&&static_cast<STextBlock&>(W).GetText().ToString()==Text)return true;
-            if(auto* Children=W.GetChildren())for(int32 I=0;I<Children->Num();++I)if(Self(Self,Children->GetChildAt(I).Get()))return true;
-            return false;};
-        const auto Find=[&](auto&& Self,SWidget& W)->SWidget*{
-            if(W.GetType()==FName(TEXT("SButton"))&&Contains(Contains,W)&&W.IsEnabled())return &W;
-            if(auto* Children=W.GetChildren())for(int32 I=0;I<Children->Num();++I)if(auto* Hit=Self(Self,Children->GetChildAt(I).Get()))return Hit;
-            return nullptr;};
-        auto* Button=Find(Find,*P);if(!Button)return false;
-        const auto Keep=Button->AsShared();const auto G=Button->GetCachedGeometry();if(G.GetLocalSize().X<5.||G.GetLocalSize().Y<5.)return false;
-        const auto Position=G.GetAbsolutePositionAtCoordinates(FVector2D(.5,.5));const TSet<FKey> Left={EKeys::LeftMouseButton},None;
-        const FPointerEvent Press(0,Position,Position,Left,EKeys::LeftMouseButton,0.f,FModifierKeysState());const auto Window=Slate.FindWidgetWindow(Keep);if(!Window)return false;
-        auto Hits=Window->GetHittestGrid().GetBubblePath(Position,0.f,false,Press.GetUserIndex());if(!Hits.ContainsByPredicate([&](const FWidgetAndPointer& Hit){return Hit.Widget==Keep;}))return false;
-        const FWidgetPath Path(MakeArrayView(Hits));const FPointerEvent Release(0,Position,Position,None,EKeys::LeftMouseButton,0.f,FModifierKeysState());
-        const bool Down=Slate.RoutePointerDownEvent(Path,Press).IsEventHandled();const bool Up=Slate.RoutePointerUpEvent(Path,Release).IsEventHandled();return Down&&Up;};
+        const auto P=Panel();return P&&CompassReviewInput::Click(Slate,P.ToSharedRef(),Text);
+    };
     AIsland* Land=Session->Island();
     switch(ReviewIndex){
     case 0:
@@ -99,7 +88,8 @@ bool AWayfinderHUD::CompassCreationReviewStep(float)
     case 5:if(!ManualCategory(TEXT("World Creation")))return Fail(TEXT("actual creation category"));break;
     case 6:if(!Panel()||!ManualClick(TEXT("Open island creation")))return Fail(TEXT("native creation owner shortcut"));break;
     case 7:
-        if(!Menu||Menu->Page!=EFieldPage::Creation||!Choose(TEXT("Generate terrain preview")))return Fail(TEXT("actual preview request"));
+        if(!Menu||Menu->Page!=EFieldPage::Creation)return Fail(TEXT("creation owner page did not open"));
+        if(!Choose(TEXT("Generate terrain preview")))return Fail(TEXT("actual preview request"));
         break;
     case 8:
         if(!Enabled(TEXT("Create reviewed arrival")))return Wait(TEXT("actual initial preview did not complete"));

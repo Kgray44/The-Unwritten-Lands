@@ -2,6 +2,7 @@
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "WayfinderMenu.h"
 #include "CompassManual.h"
+#include "CompassReviewPointer.h"
 #include "../Compass/Settings.h"
 #include "FieldVideo.h"
 #include "Framework/Application/SlateApplication.h"
@@ -35,37 +36,20 @@ bool AWayfinderHUD::CompassReviewStep(float)
        !FParse::Value(Args,TEXT("UserDir="),Dir)||FPaths::IsRelative(Dir)||!FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Compass-"))||
        !FPaths::IsSamePath(FPaths::GetPath(Dir),Root/TEXT("Tests"))||!FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),Dir))return Refused();
     const double Now=FPlatformTime::Seconds();
+    if(ReviewIndex<0){if(Now<ReviewAt||(FScreenshotRequest::IsScreenshotRequested()&&Now<ReviewAt+5.))return true;FPlatformMisc::RequestExitWithStatus(false,1);return false;}
     if(!Session||!Session->IsReady()||!Session->PC.IsValid())return ReviewIndex==0&&Now<ReviewAt+120. ? true:Refused();
     if(Now<ReviewAt||FScreenshotRequest::IsScreenshotRequested())return true;
     ReviewAt=Now+.85;
-    const auto Fail=[&](const TCHAR* Why){UE_LOG(LogTemp,Error,TEXT("COMPASS_REVIEW FAIL step=%d reason=%s"),ReviewIndex,Why);FPlatformMisc::RequestExit(false);return false;};
+    const auto Fail=[&](const TCHAR* Why){UE_LOG(LogTemp,Error,TEXT("COMPASS_REVIEW FAIL step=%d reason=%s"),ReviewIndex,Why);FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Screenshots/CompassRouteFailure.png"),true,false);ReviewIndex=-1;ReviewAt=Now+.35;return true;};
+    const auto Wait=[&](const TCHAR* Why){return ++FileWaits<100?true:Fail(Why);};
     auto& Slate=FSlateApplication::Get();auto* PC=Session->PC.Get();
     const FModifierKeysState Ctrl(false,false,true,false,false,false,false,false,false);
     const auto Key=[&](FKey K,bool Control=false){const FKeyEvent E(K,Control?Ctrl:FModifierKeysState(),0,false,0,0);Slate.ProcessKeyDownEvent(E);Slate.ProcessKeyUpEvent(E);};
-    const auto Go=[&](const FString& Label){if(!Menu)return false;const int32 I=Menu->Rows.IndexOfByPredicate([&](const FFieldRow& Row){return Row.Label==Label&&!!Row.Execute;});if(I<0)return false;for(int32 N=0;Menu&&Menu->Focus!=I&&N<Menu->Rows.Num();++N)Key(EKeys::Down);if(!Menu||Menu->Focus!=I)return false;Key(EKeys::Enter);return true;};
+    const auto Go=[&](const FString& Label){if(!Menu)return false;Slate.SetKeyboardFocus(Menu.ToSharedRef(),EFocusCause::SetDirectly);if(!Menu->HasKeyboardFocus())return false;const int32 I=Menu->Rows.IndexOfByPredicate([&](const FFieldRow& Row){return Row.Label==Label&&!!Row.Execute;});if(I<0)return false;for(int32 N=0;Menu&&Menu->Focus!=I&&N<Menu->Rows.Num();++N)Key(EKeys::Down);if(!Menu||Menu->Focus!=I)return false;Key(EKeys::Enter);return true;};
     const auto Panel=[&](){return Menu?Menu->ReviewCompassPanel():TSharedPtr<SCompassManual>{};};
     const auto Shot=[&](const TCHAR* Name){FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Screenshots")/(FString(Name)+TEXT(".png")),true,false);};
     const auto Click=[&](const TCHAR* Text)->bool{
-        const auto P=Panel();if(!P)return false;
-        const auto ContainsText=[&](auto&& Self,SWidget& W)->bool{
-            if(W.GetType()==FName(TEXT("STextBlock"))&&static_cast<STextBlock&>(W).GetText().ToString()==Text)return true;
-            if(auto* Children=W.GetChildren())for(int32 I=0;I<Children->Num();++I)if(Self(Self,Children->GetChildAt(I).Get()))return true;
-            return false;};
-        const auto Find=[&](auto&& Self,SWidget& W)->SWidget*{
-            if(W.GetType()==FName(TEXT("SButton"))&&ContainsText(ContainsText,W)&&W.IsEnabled())return &W;
-            if(auto* Children=W.GetChildren())for(int32 I=0;I<Children->Num();++I)if(auto* Hit=Self(Self,Children->GetChildAt(I).Get()))return Hit;
-            return nullptr;};
-        auto* Button=Find(Find,*P);if(!Button)return false;
-        const auto Keep=Button->AsShared();const auto G=Button->GetCachedGeometry();if(G.GetLocalSize().X<5.||G.GetLocalSize().Y<5.)return false;
-        const auto Position=G.GetAbsolutePositionAtCoordinates(FVector2D(.5,.5));const TSet<FKey> Left={EKeys::LeftMouseButton},None;
-        const FPointerEvent Press(0,Position,Position,Left,EKeys::LeftMouseButton,0.f,FModifierKeysState());
-        const auto Window=Slate.FindWidgetWindow(Keep);if(!Window)return false;
-        auto Hits=Window->GetHittestGrid().GetBubblePath(Position,0.f,false,Press.GetUserIndex());
-        if(!Hits.ContainsByPredicate([&](const FWidgetAndPointer& Hit){return Hit.Widget==Keep;}))return false;
-        const FWidgetPath Path(MakeArrayView(Hits));
-        const FPointerEvent Release(0,Position,Position,None,EKeys::LeftMouseButton,0.f,FModifierKeysState());
-        const bool HandledDown=Slate.RoutePointerDownEvent(Path,Press).IsEventHandled();const bool HandledUp=Slate.RoutePointerUpEvent(Path,Release).IsEventHandled();
-        return HandledDown&&HandledUp;
+        const auto P=Panel();return P&&CompassReviewInput::Click(Slate,P.ToSharedRef(),Text);
     };
     const auto FindText=[&](const TCHAR* Query)->bool{
         auto P=Panel();if(!P||!P->SearchBox)return false;Key(EKeys::F,true);if(!P->SearchBox->HasKeyboardFocus())return false;
@@ -122,8 +106,9 @@ bool AWayfinderHUD::CompassReviewStep(float)
     switch(ReviewIndex){
     case 0:
         ReviewCompassBloomBaseline=ActualBloom();if(ReviewCompassBloomBaseline<0||ReviewCompassBloomBaseline>2)return Fail(TEXT("native bloom baseline"));
-        if(!Menu){Session->FrontDoor=true;OpenFieldMenu();}if(!Menu||!Session->FrontDoor||!Go(TEXT("Settings")))return Fail(TEXT("title settings real row"));break;
-    case 1:if(!Panel()||!Click(TEXT("Simple")))return Fail(TEXT("simple depth control"));break;
+        if(!Menu||!Session->FrontDoor)return Wait(TEXT("actual title not ready"));
+        if(!Go(TEXT("Settings")))return Fail(TEXT("title settings real row"));break;
+    case 1:if(!Panel())return Wait(TEXT("actual manual not attached"));if(!Click(TEXT("Simple")))return Fail(TEXT("simple depth control"));break;
     case 2:if(!Panel()||Panel()->Depth!=Compass::Depth::Simple||ActualBloom()!=ReviewCompassBloomBaseline)return Fail(TEXT("simple depth readback"));Shot(TEXT("CompassSimple"));break;
     case 3:if(!Click(TEXT("Advanced")))return Fail(TEXT("advanced depth control"));break;
     case 4:if(!Panel()||Panel()->Depth!=Compass::Depth::Advanced||ActualBloom()!=ReviewCompassBloomBaseline)return Fail(TEXT("advanced depth readback"));Shot(TEXT("CompassAdvanced"));break;
@@ -199,7 +184,7 @@ bool AWayfinderHUD::CompassReviewStep(float)
         UE_LOG(LogTemp,Display,TEXT("COMPASS_MOTOR_REVIEW PASS actual_focus_steps_reset_discard_restore=1"));FPlatformMisc::RequestExit(false);return false;
     default:return Fail(TEXT("unexpected private step"));
     }
-    UE_LOG(LogTemp,Display,TEXT("COMPASS_REVIEW step=%d ok=1"),ReviewIndex++);return true;
+    FileWaits=0;UE_LOG(LogTemp,Display,TEXT("COMPASS_REVIEW step=%d ok=1"),ReviewIndex++);return true;
 }
 #elif WITH_EDITOR
 bool AWayfinderHUD::CompassReviewStep(float){return false;}

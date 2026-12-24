@@ -1,5 +1,6 @@
 #include "CompassManual.h"
 #include "CompassManualPages.h"
+#include "CompassEditableInk.h"
 #include "WayfinderManuscriptFont.h"
 #include "WayfinderMenu.h"
 #include "../Compass/Units.h"
@@ -460,10 +461,15 @@ void SCompassManual::Build()
         + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Label(FrontDoor?TEXT("Title • local preferences"):Solo?TEXT("Solo visit • paused"):TEXT("Shared world • time continues"),11,Muted)];
     Header->AddSlot().AutoHeight()[HeadLine];
     Header->AddSlot().AutoHeight().Padding(0,4,0,8)[SNew(SCompassStroke,Pine.CopyWithNewOpacity(.78f),!ReduceMotion)];
-    SAssignNew(SearchBox,SEditableTextBox).Text(FText::FromString(Search)).HintText(FText::FromString(TEXT("Find a setting, symptom or instrument…")))
+    SAssignNew(SearchBox,SEditableTextBox).Style(&CompassEditableInk::Style(HighContrast)).Text(FText::FromString(Search)).ToolTipText(FText::FromString(TEXT("Find a setting, symptom or instrument")))
         .Font(Type(13,false,TextScale)).SelectAllTextWhenFocused(true).RevertTextOnEscape(true).OnTextChanged(this,&SCompassManual::OnSearchChanged).OnTextCommitted_Lambda([this](const FText& T,ETextCommit::Type C){if(C==ETextCommit::OnEnter&&Services->RememberSearch&&Category!=TEXT("Developer"))Services->RememberSearch(T.ToString());});
     auto Tools=SNew(SHorizontalBox)
-        +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).Padding(0,0,8,0)[SearchBox.ToSharedRef()];
+        +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).Padding(0,0,8,0)
+        [SNew(SOverlay)
+         +SOverlay::Slot()[SearchBox.ToSharedRef()]
+         +SOverlay::Slot().VAlign(VAlign_Center).Padding(FMargin(8,2))
+            [SNew(STextBlock).Text(FText::FromString(TEXT("Find a setting, symptom or instrument..."))).Font(Type(13,false,TextScale)).ColorAndOpacity(Muted)
+             .Visibility_Lambda([this]{return Search.IsEmpty()&&SearchBox&&!SearchBox->HasKeyboardFocus()&&!SearchBox->HasFocusedDescendants()?EVisibility::HitTestInvisible:EVisibility::Collapsed;})]];
     for(auto D:{Compass::Depth::Simple,Compass::Depth::Advanced,Compass::Depth::Expert})
     {
         Tools->AddSlot().AutoWidth().Padding(2,0).VAlign(VAlign_Center)
@@ -764,7 +770,7 @@ TSharedRef<SWidget> SCompassManual::Control(const Compass::Definition& D)
         auto Box=SNew(SHorizontalBox)
             +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Action(TEXT("−"),[this,Id]{Select(Id);Adjust(-1);})]
             +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(3,0)
-              [SNew(SBox).WidthOverride(55*TextScale)[SNew(SEditableTextBox).Font(Type(12,true,TextScale)).Text_Lambda(NumberText).SelectAllTextWhenFocused(true).RevertTextOnEscape(true)
+              [SNew(SBox).WidthOverride(55*TextScale)[SNew(SEditableTextBox).Style(&CompassEditableInk::Style(HighContrast)).Font(Type(12,true,TextScale)).Text_Lambda(NumberText).SelectAllTextWhenFocused(true).RevertTextOnEscape(true)
                 .AccessibleText(FText::FromString(Str(D.Label)+TEXT(" / ")+Str(Unit)))
                 .OnTextCommitted_Lambda([this,Id](const FText& Text,ETextCommit::Type Commit){EnterNumeric(Id,Text,Commit);})]]
             +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Label(Str(Unit),10,Muted)]
@@ -786,7 +792,7 @@ TSharedRef<SWidget> SCompassManual::Control(const Compass::Definition& D)
               .OnValueChanged_Lambda([this,Id,L,Gauge](float F){if(!SliderDragId.IsSet()||SliderDragId.GetValue()!=Id)return;const auto* Def=Definition(Id);if(Def){SliderDragValue=Quantized(*Def,L.Minimum+F*(L.Maximum-L.Minimum));Gauge->Invalidate(EInvalidateWidgetReason::Paint);}})]]];
     }
     if(D.Type==Compass::Kind::Text)
-        return SNew(SBox).WidthOverride(165*TextScale)[SNew(SEditableTextBox).Text_Lambda([this,Id]{return ValueText(Id);}).RevertTextOnEscape(true).OnTextCommitted_Lambda([this,Id](const FText& T,ETextCommit::Type C){if(C!=ETextCommit::OnCleared)SetValue(Id,Utf8(T.ToString()));})];
+        return SNew(SBox).WidthOverride(165*TextScale)[SNew(SEditableTextBox).Style(&CompassEditableInk::Style(HighContrast)).Text_Lambda([this,Id]{return ValueText(Id);}).RevertTextOnEscape(true).OnTextCommitted_Lambda([this,Id](const FText& T,ETextCommit::Type C){if(C!=ETextCommit::OnCleared)SetValue(Id,Utf8(T.ToString()));})];
     // Structured owner paths may have additional validation and permission
     // checks. Do not manufacture a lossy generic JSON editor.
     return Action(TEXT("Inspect value ›"),[this,Id]{Select(Id);Technical=true;BuildNotes();},false,true);
