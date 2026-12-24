@@ -12,5 +12,5 @@ class Ecology(unittest.TestCase):
         n=(R/"ForestArtNative.cpp").read_text();w=(R/"StudioWorld.cpp").read_text()
         self.assertIn("STUDIO_YOUNG_SOURCE",n);self.assertIn("Measured.Scans[unsigned(K)][V]",n)
         self.assertIn("ClearStudioArt(Run,P)",w);self.assertIn("Across<.80+P.HeelRadiusM",w);self.assertIn("Along<12.+P.HeelRadiusM",w)
-        self.assertIn("STUDIO_ECOLOGY_TILE",w)
+        self.assertIn("STUDIO_ECOLOGY_TILE",w);self.assertIn("if(Plan.Truncated){Failed.Add(Key)",w)
 if __name__=="__main__":unittest.main()

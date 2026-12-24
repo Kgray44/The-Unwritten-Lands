@@ -139,6 +139,9 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
     // Far canopy never pays for the dense visual-only low layer; its
     // mature deterministic plan is independent of this optional detail.
     auto Plan=WildwoodStudio::ForestArt::PlanTile(StudioSeed,Key.X,Key.Y,Sample,Clear,&Run.Crowns,!Canopy);
+    // Mandatory parent/child overflow is not a successful partial tile.
+    // Optional mass reduction is planned and separately counted.
+    if(Plan.Truncated){Failed.Add(Key);UE_LOG(LogTemp,Error,TEXT("STUDIO_ECOLOGY mandatory tile budget overflow tile=%d,%d count=%u"),Key.X,Key.Y,Plan.Truncated);return false;}
     // Two disjoint residency layers share one deterministic complete plan.
     // Never reselect a variant or duplicate physical stems in the foreground.
     std::erase_if(Plan.Items,[Canopy](const auto& P){return WildwoodStudio::ForestArt::Mature(P.Kind)!=Canopy;});
