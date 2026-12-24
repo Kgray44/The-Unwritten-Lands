@@ -48,5 +48,17 @@ bool VerifyPrivateCookedPalette(FString& Error);
 #endif
 // Only actual registered Studio tree batches; no asset loading or prefetch.
 void LogNativeResidency(AActor& Owner,const FString& Stage);
-
+// Existing qualified Lantern spruce/aspen solver uses Mode=0; lease only for
+// the independent standalone Studio destination, acquired before tree build.
+struct FStudioWindModeLease
+{
+    FStudioWindModeLease()=default;
+    ~FStudioWindModeLease();
+    FStudioWindModeLease(const FStudioWindModeLease&)=delete;
+    FStudioWindModeLease& operator=(const FStudioWindModeLease&)=delete;
+    bool Begin(UWorld& World);
+    void End();
+private:
+    TOptional<int32> Prior;
+};
 }
