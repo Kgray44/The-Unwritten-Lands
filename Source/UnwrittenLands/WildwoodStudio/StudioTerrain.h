@@ -30,11 +30,11 @@ inline double Noise(std::uint64_t seed,double x,double y,double scale,std::uint6
 struct TerrainRecipe {
     std::uint64_t Seed=UINT64_C(0x57494c44574f4f44);
     double HalfExtentM=512.,CellM=4.,SeaLevelM=0.,ReliefM=84.;
-    double ChannelThresholdM2=2400.,MicroReliefM=.42;
+    double ChannelThresholdM2=2400.,MicroReliefM=.42,FineReliefM=0.;
     std::uint32_t Version=TerrainVersion;
     bool Valid()const{
-        if(Version!=TerrainVersion||!std::isfinite(HalfExtentM)||!std::isfinite(CellM)||!std::isfinite(SeaLevelM)||!std::isfinite(ReliefM)||!std::isfinite(ChannelThresholdM2)||!std::isfinite(MicroReliefM))return false;
-        if(HalfExtentM<96.||HalfExtentM>2048.||CellM<1.||CellM>16.||std::abs(SeaLevelM)>1000.||ReliefM<20.||ReliefM>180.||ChannelThresholdM2<CellM*CellM*4.||ChannelThresholdM2>HalfExtentM*HalfExtentM*.2||MicroReliefM<0.||MicroReliefM>1.)return false;
+        if(Version!=TerrainVersion||!std::isfinite(HalfExtentM)||!std::isfinite(CellM)||!std::isfinite(SeaLevelM)||!std::isfinite(ReliefM)||!std::isfinite(ChannelThresholdM2)||!std::isfinite(MicroReliefM)||!std::isfinite(FineReliefM))return false;
+        if(HalfExtentM<96.||HalfExtentM>2048.||CellM<1.||CellM>16.||std::abs(SeaLevelM)>1000.||ReliefM<20.||ReliefM>180.||ChannelThresholdM2<CellM*CellM*4.||ChannelThresholdM2>HalfExtentM*HalfExtentM*.2||MicroReliefM<0.||MicroReliefM>1.||FineReliefM<0.||FineReliefM>.08)return false;
         const double cells=2.*HalfExtentM/CellM;
         return cells>=24.&&cells<=512.&&std::abs(cells-std::round(cells))<1.e-8;
     }
@@ -47,7 +47,7 @@ struct TerrainNode {
 };
 struct TerrainSample {
     bool Valid=false,Channel=false,Pond=false,Wet=false;
-    double HeightM=0.,MacroHeightM=0.,MicroHeightM=0.,WaterSurfaceM=0.,WaterDepthM=0.;
+    double HeightM=0.,MacroHeightM=0.,MicroHeightM=0.,FineHeightM=0.,WaterSurfaceM=0.,WaterDepthM=0.;
     double NormalX=0.,NormalY=0.,NormalZ=1.,Slope=0.;
     double Moisture=0.,Exposure=0.,CanopyPotential=0.,FernPotential=0.,RockPotential=0.;
     double DrainageDistanceM=0.,FlowAreaM2=0.;
@@ -91,7 +91,7 @@ class TerrainField {
         return Lerp(Lerp(fn(G[Id(i,j)]),fn(G[Id(i+1,j)]),a-double(i)),Lerp(fn(G[Id(i,j+1)]),fn(G[Id(i+1,j+1)]),a-double(i)),b-double(j));
     }
     bool InBounds(double x,double y)const{return N>1&&std::isfinite(x)&&std::isfinite(y)&&std::abs(x)<=R.HalfExtentM&&std::abs(y)<=R.HalfExtentM;}
-    struct Surface {double Macro=0.,Height=0.,Water=0.,Micro=0.;bool Channel=false,Pond=false;};
+    struct Surface {double Macro=0.,Height=0.,Water=0.,Micro=0.,Fine=0.;bool Channel=false,Pond=false;};
     Surface SurfaceAt(double x,double y)const{
         Surface out;const double raw=Blend(x,y,[](const TerrainNode& n){return n.RawHeightM;});out.Macro=raw;out.Height=raw;out.Water=R.SeaLevelM;
         // Project onto shared continuous creek segments. Only a narrow bed is
@@ -124,7 +124,15 @@ class TerrainField {
         const double m=Noise(R.Seed,x,y,5.3,101),detail=Noise(R.Seed,x,y,2.1,103),patch=Noise(R.Seed,x,y,15.,107);
         const double hollow=-.30*Smooth(.1,.8,-patch)*(1.-Smooth(12.,70.,drain));
         const double hummock=.53*Smooth(-.15,.85,m)+.24*detail+hollow-.19;
-        out.Micro=R.MicroReliefM*hummock*scale;out.Height+=out.Micro;
+        out.Micro=R.MicroReliefM*hummock*scale;
+        // Independent bounded sub-metre physical detail, suppressed by the
+        // same actual creek/pond buffers. Zero by default preserves the
+        // first Studio recipe. No scan-height calibration is implied.
+        if(R.FineReliefM>0.&&scale>0.){
+            const double fine=.68*Noise(R.Seed,x,y,.82,109)+.32*Noise(R.Seed,x,y,.43,113);
+            out.Fine=R.FineReliefM*fine*scale;
+        }
+        out.Micro+=out.Fine;out.Height+=out.Micro;
         return out;
     }
     void ApplyHabitat(TerrainSample& q,double x,double y)const{
@@ -192,13 +200,25 @@ public:
     std::size_t Width()const{return N;}
     const std::vector<TerrainNode>& Nodes()const{return G;}
     double Height(double x,double y)const{return InBounds(x,y)?SurfaceAt(x,y).Height:0.;}
-    TerrainSample Sample(double x,double y)const{
+    // Expensive water/terrain authority sampled once per adaptive vertex.
+    // The actual triangle mesh supplies vertex normals before classification.
+    TerrainSample SurfaceSample(double x,double y)const{
         TerrainSample q;if(!InBounds(x,y))return q;q.Valid=true;
-        const auto surf=SurfaceAt(x,y);q.HeightM=surf.Height;q.MacroHeightM=surf.Macro;q.MicroHeightM=surf.Micro;q.WaterSurfaceM=surf.Water;q.WaterDepthM=std::max(0.,surf.Water-surf.Height);q.Channel=surf.Channel&&q.WaterDepthM>.025;q.Pond=surf.Pond&&q.WaterDepthM>.025;q.Wet=q.WaterDepthM>.025;
+        const auto surf=SurfaceAt(x,y);q.HeightM=surf.Height;q.MacroHeightM=surf.Macro;q.MicroHeightM=surf.Micro;q.FineHeightM=surf.Fine;q.WaterSurfaceM=surf.Water;q.WaterDepthM=std::max(0.,surf.Water-surf.Height);q.Channel=surf.Channel&&q.WaterDepthM>.025;q.Pond=surf.Pond&&q.WaterDepthM>.025;q.Wet=q.WaterDepthM>.025;
+        q.FlowAreaM2=Blend(x,y,[](const TerrainNode& n){return n.FlowAreaM2;});q.DrainageDistanceM=Blend(x,y,[](const TerrainNode& n){return n.DrainageDistanceM;});
+        return q;
+    }
+    bool ClassifySurface(TerrainSample& q,double x,double y)const{
+        if(!q.Valid||!InBounds(x,y)||!std::isfinite(q.HeightM)||!std::isfinite(q.DrainageDistanceM)||
+           !std::isfinite(q.NormalX)||!std::isfinite(q.NormalY)||!std::isfinite(q.NormalZ)||q.NormalZ<=0.)return false;
+        q.Slope=std::hypot(q.NormalX,q.NormalY)/q.NormalZ;
+        ApplyHabitat(q,x,y);return true;
+    }
+    TerrainSample Sample(double x,double y)const{
+        auto q=SurfaceSample(x,y);if(!q.Valid)return q;
         const double h=.20,x0=std::max(-R.HalfExtentM,x-h),x1=std::min(R.HalfExtentM,x+h),y0=std::max(-R.HalfExtentM,y-h),y1=std::min(R.HalfExtentM,y+h);
         const double dx=(Height(x1,y)-Height(x0,y))/(x1-x0),dy=(Height(x,y1)-Height(x,y0))/(y1-y0);
         q.Slope=std::hypot(dx,dy);const double len=std::sqrt(1.+dx*dx+dy*dy);q.NormalX=-dx/len;q.NormalY=-dy/len;q.NormalZ=1./len;
-        q.FlowAreaM2=Blend(x,y,[](const TerrainNode& n){return n.FlowAreaM2;});q.DrainageDistanceM=Blend(x,y,[](const TerrainNode& n){return n.DrainageDistanceM;});
         ApplyHabitat(q,x,y);
         return q;
     }
