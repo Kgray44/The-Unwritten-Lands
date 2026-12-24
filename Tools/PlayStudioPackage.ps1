@@ -22,4 +22,6 @@ $profile=Join-Path $Root 'StudioPlayerProfile'
 if((Test-Path -LiteralPath $profile) -and ((Get-Item -LiteralPath $profile).Attributes -band [IO.FileAttributes]::ReparsePoint)){throw 'Redirected Studio profile rejected'}
 if(!(Test-Path -LiteralPath $profile)){[void][IO.Directory]::CreateDirectory($profile)}
 # Separate package and owner profile; no ordinary latest/preview pointer updates.
-Start-Process -FilePath $exe -ArgumentList @('/Game/UnwrittenLands/Worlds/Maps/L_Windward?game=/Script/UnwrittenLands.HorizonMode','-WildwoodStudioProject','-SaveToUserDir',('"-UserDir='+$profile+'"')) -WorkingDirectory (Split-Path $exe)
+$launch=@('/Game/UnwrittenLands/Worlds/Maps/L_Windward?game=/Script/UnwrittenLands.HorizonMode','-WildwoodStudioProject','-SaveToUserDir',('"-UserDir='+$profile+'"'))
+if($proof.ground_profile -eq 'height_blend'){$launch += '-WildwoodStudioGroundTrial'}elseif($proof.ground_profile -ne 'exact_reference'){throw 'Unknown qualified ground profile'}
+Start-Process -FilePath $exe -ArgumentList $launch -WorkingDirectory (Split-Path $exe)
