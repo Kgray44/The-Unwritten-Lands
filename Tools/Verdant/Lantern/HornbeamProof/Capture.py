@@ -63,6 +63,7 @@ def close(status,reason=""):
         except Exception as e:report["status"]="FAILED_SOURCE_INTEGRITY";report["reason"]=str(e)
     save_report();u.log("HORNBEAM_RENDER_"+report["status"])
     # Do not save populated level or authored packages or touch existing assets.
+    u.EditorPythonScripting.set_keep_python_script_alive(False)
     u.SystemLibrary.quit_editor()
 def asset_bindings(mesh,expected):
     actual=[]
@@ -99,6 +100,7 @@ def select(index):
     report["results"].append(row)
     angle=state=shot=0;view();wind();clock=time.monotonic()+2
 def vec(v):return [v.x,v.y,v.z]
+def rot(r):return [r.pitch,r.yaw,r.roll]
 def view():
     spec=DATA["specimens"][idx];h=spec["height_m"]*100;theta=math.radians(ANGLES[angle])
     # Root is mesh origin projected at z=0 and ground has actual native root-min.
@@ -117,7 +119,7 @@ def view():
     crown_y=cy+(h*.5-h*.72)*px;side=meshw*.375*px
     left=[cx-side,crown_y];right=[cx+side,crown_y]
     p=[spec["asset"],"fixed",",".join(map(str,root)),",".join(map(str,top)),",".join(map(str,left)),",".join(map(str,right)),f"{WIDTH},{HEIGHT}"]
-    row["views"].append({"yaw":ANGLES[angle],"camera":vec(location),"center":vec(center),"ortho_width_cm":ow,"projection":p,"frames":{k:[] for k,_,_ in STATES}})
+    row["views"].append({"yaw":ANGLES[angle],"camera":vec(camera.get_actor_location()),"rotation":rot(camera.get_actor_rotation()),"center":vec(center),"ortho_width_cm":ow,"projection":p,"frames":{k:[] for k,_,_ in STATES}})
 def wind():
     name,amp,noise=STATES[state]
     for k,v in zip(PARAMS,(amp,noise)):ml.set_scalar_parameter_value(world,mpc,k,v)
@@ -127,6 +129,10 @@ def wind():
     # These are actual artist material coefficients, NOT calibrated m/s.
 def snapshot():
     spec=DATA["specimens"][idx];name=STATES[state][0]
+    fixed=row["views"][-1]
+    assert all(abs(a-b)<.001 for a,b in zip(vec(camera.get_actor_location()),fixed["camera"]))
+    assert all(abs(a-b)<.001 for a,b in zip(rot(camera.get_actor_rotation()),fixed["rotation"]))
+    assert abs(camera.get_editor_property("capture_component2d").get_editor_property("ortho_width")-fixed["ortho_width_cm"])<.01
     assert all(abs(a-b)<.0001 for a,b in zip(vec(tree.get_actor_scale3d()),[1.,1.,1.]))
     assert all(abs(a-b)<.001 for a,b in zip(vec(tree.get_actor_location()),[0.,0.,-spec["root_min_cm"]]))
     r=tree.get_actor_rotation();assert max(abs(r.pitch),abs(r.yaw),abs(r.roll))<.0001,"No whole-object animation permitted"
@@ -167,9 +173,9 @@ def tick(delta):
 try:
     # Fixed illumination, transparent/black scene background without moving water,
     # haze or extra trees. Deliberately not the final forest lighting qualification.
-    sun=spawn(u.DirectionalLight,u.Vector(0,0,0),u.Rotator(-42,35,0))
+    sun=spawn(u.DirectionalLight,u.Vector(0,0,0),u.Rotator(pitch=-42,yaw=35,roll=0))
     sun.get_component_by_class(u.DirectionalLightComponent).set_intensity(50000.)
-    fill=spawn(u.DirectionalLight,u.Vector(0,0,0),u.Rotator(-30,215,0))
+    fill=spawn(u.DirectionalLight,u.Vector(0,0,0),u.Rotator(pitch=-30,yaw=215,roll=0))
     fill.get_component_by_class(u.DirectionalLightComponent).set_intensity(8000.)
     camera=spawn(u.SceneCapture2D,u.Vector(0,0,0));cc=camera.get_editor_property("capture_component2d")
     cc.set_editor_property("projection_type",u.CameraProjectionMode.ORTHOGRAPHIC)
@@ -187,6 +193,7 @@ try:
     report["fixed_artist_wind_speed"]=1.
     report["original_artist_wind_tiling"]=original["Wind Tiling"]
     idx=0;pending=None;started=time.monotonic();select(idx)
+    u.EditorPythonScripting.set_keep_python_script_alive(True)
     handle=u.register_slate_post_tick_callback(tick)
 except Exception:
     close("FAILED",traceback.format_exc())
