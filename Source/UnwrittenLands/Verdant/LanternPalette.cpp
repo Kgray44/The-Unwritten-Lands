@@ -944,6 +944,14 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
                 FParse::Param(FCommandLine::Get(),TEXT("LanternTwinSmoke")) &&
                 FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen"));
             if (RegularSkin) Batch->SetForceDisableNanite(true);
+            const bool IsolateYoung=FParse::Param(FCommandLine::Get(),TEXT("LanternRTIsolateYoung"));
+            const bool IsolateMature=FParse::Param(FCommandLine::Get(),TEXT("LanternRTIsolateMature"));
+            if (IsolateYoung!=IsolateMature && FParse::Param(FCommandLine::Get(),TEXT("LanternLightingReadback")) &&
+                FParse::Param(FCommandLine::Get(),TEXT("LanternQualifiedWindPreview")) && FParse::Param(FCommandLine::Get(),TEXT("LanternTwinSmoke")) && FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")))
+            {
+                Batch->ComponentTags.Add(TEXT("LanternRTCohortMature"));
+                if (IsolateMature) Batch->SetVisibleInRayTracing(false);
+            }
 #endif
             TArray<int32> Anim; Anim.Init(0,Entry.Value.Num());
             const auto Ids=Batch->AddInstances(Entry.Value,Anim,Tree,false); Batch->RegisterComponent();
@@ -1083,6 +1091,14 @@ UPrimitiveComponent* AIsland::LanternYoungBatch(UHierarchicalInstancedStaticMesh
         FParse::Param(FCommandLine::Get(),TEXT("LanternTwinSmoke")) &&
         FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen"));
     if (RegularYoung) Batch->SetForceDisableNanite(true);
+    const bool IsolateYoung=FParse::Param(FCommandLine::Get(),TEXT("LanternRTIsolateYoung"));
+    const bool IsolateMature=FParse::Param(FCommandLine::Get(),TEXT("LanternRTIsolateMature"));
+    if (IsolateYoung!=IsolateMature && FParse::Param(FCommandLine::Get(),TEXT("LanternLightingReadback")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("LanternQualifiedWindPreview")) && FParse::Param(FCommandLine::Get(),TEXT("LanternTwinSmoke")) && FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")))
+    {
+        Batch->ComponentTags.Add(TEXT("LanternRTCohortYoung"));
+        if (IsolateYoung) Batch->SetVisibleInRayTracing(false);
+    }
 #endif
     Batch->SetVisibility(false);
     TArray<int32> Anim; Anim.Init(0,Poses.Num()); Batch->AddInstances(Poses,Anim,false,false);

@@ -695,6 +695,27 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
         UE_LOG(LogTemp,Display,TEXT("LANTERN_RT_REGULAR_SITE name=%s total=%d regular=%d nanite=%d missing=%d"),*Name,Total,Regular,Nanite,Missing);
     }
 #endif
+#if WITH_EDITOR
+    if (Island->LanternComparison && FParse::Param(Cmd,TEXT("LanternLightingReadback")) &&
+        (FParse::Param(Cmd,TEXT("LanternRTIsolateYoung"))!=FParse::Param(Cmd,TEXT("LanternRTIsolateMature"))))
+    {
+        TArray<UInstancedSkinnedMeshComponent*> Groups;Island->GetComponents(Groups);
+        int32 Mature=0,Young=0,Nanite=0,Missing=0,RTMature=0,RTYoung=0;
+        for (auto* Group:Groups)
+        {
+            if (!Group || !Group->ComponentHasTag(TEXT("LanternVisual")) || !Group->IsRegistered() || !Group->IsVisible()) continue;
+            const bool IsMature=Group->ComponentHasTag(TEXT("LanternRTCohortMature"));
+            const bool IsYoung=Group->ComponentHasTag(TEXT("LanternRTCohortYoung"));
+            if (IsMature==IsYoung) continue;
+            const int32 N=Group->GetInstanceCount();if (IsMature) Mature+=N;else Young+=N;
+            const auto* Proxy=Group->GetSceneProxy();if (!Proxy) { Missing+=N;continue; }
+            if (Proxy->IsNaniteMesh()) Nanite+=N;
+            if (Proxy->IsVisibleInRayTracing()) {if (IsMature) RTMature+=N;else RTYoung+=N;}
+        }
+        const auto* GlobalRT=IConsoleManager::Get().FindConsoleVariable(TEXT("r.RayTracing.Geometry.InstancedSkeletalMeshes"));
+        UE_LOG(LogTemp,Display,TEXT("LANTERN_RT_COHORT_SITE name=%s mature=%d young=%d nanite=%d missing=%d rt_mature=%d rt_young=%d global_rt=%d"),*Name,Mature,Young,Nanite,Missing,RTMature,RTYoung,GlobalRT?GlobalRT->GetInt():-1);
+    }
+#endif
     UE_LOG(LogTemp,Display,TEXT("LANTERN_SITE name=%s twin=%d xyz=%.3f,%.3f,%.3f camera=%.3f,%.3f FOV=%.3f"),*Name,int(Island->LanternComparison),Best.X,Best.Y,Best.Z,Pitch,Yaw,PC->PlayerCameraManager ? PC->PlayerCameraManager->GetFOVAngle() : 0.f);
     return true;
 }

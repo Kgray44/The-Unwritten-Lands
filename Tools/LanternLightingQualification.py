@@ -152,6 +152,22 @@ def regular_proxy_sites_attested(text,expected):
     return (rows==list(SITES) and n==len(SITES)) if expected else n==0
 
 
+def cohort_args(job,arm,twin,hardware):
+    flags={"TwinYoungRayIsolation":"-LanternRTIsolateYoung","TwinMatureRayIsolation":"-LanternRTIsolateMature"}
+    if arm not in flags:return []
+    if not (job.get("ray_roster_matched_diagnostic") and job.get("ray_cohort_diagnostic") and twin and hardware==1):
+        raise ValueError("Explicit nonpublishing cohort isolation required")
+    return [flags[arm]]
+
+
+def cohort_attested(text,arm):
+    prefix="LANTERN_RT_COHORT_SITE "
+    if arm not in ("TwinYoungRayIsolation","TwinMatureRayIsolation"):return prefix not in text
+    counts="8922 rt_young=0" if arm=="TwinYoungRayIsolation" else "0 rt_young=3929"
+    rows=re.findall(prefix+r"name=(\w+) mature=8922 young=3929 nanite=12851 missing=0 rt_mature="+counts+r"(?: global_rt=1)?",text)
+    return rows==list(SITES) and text.count(prefix)==len(SITES)
+
+
 def attest_scene(text,job,engine,commands,twin,hardware,shade):
     if not native_integrity(text,job,engine,commands) or re.search(r"LANTERN_ROUTE command=\S+ ok=0",text):return None
     if re.search(r"Invalid material .* used on Nanite static mesh|Default Material will be used in game|missing usage flag",text):return None
@@ -222,6 +238,7 @@ def phase(job,engine,project,arm,attempt):
           *(["-LanternAspenTrial"] if twin and (job.get("lantern_private") or {}).get("aspen_trial") else []),
           *(["-LanternQualifiedWindPreview"] if twin and job.get("ray_roster_matched_diagnostic") else []),
           *regular_skin_args(job,name,twin,hardware),
+          *cohort_args(job,name,twin,hardware),
           "-GenesisPackageSmoke","-LanternTwinSmoke","-LanternLightingReadback","-WaymarkTest","-BookRoute","-CoveMenuReview","-unattended","-RenderOffscreen","-NoSound","-SaveToUserDir",
           f"-UserDir={profile}",f"-abslog={log}","-NoSplash","-Windowed","-ForceRes","-ResX=1600","-ResY=900","-Deterministic","-fps=24",
           f"-seconds={frame//24+12}",f"-ExecCmds=DisableAllScreenMessages,CsvProfile FRAMES={frame+10}","-csvExecCmds="+commands]
@@ -244,7 +261,7 @@ def phase(job,engine,project,arm,attempt):
     if code!=0 or not log.is_file():return row
     text=log.read_text(encoding="utf-8",errors="replace")
     sites=attest_scene(text,job,engine,commands,twin,hardware,shade)
-    if sites is None or not regular_skin_attested(text,name=="TwinRegularSkinHardware") or not regular_proxy_sites_attested(text,name=="TwinRegularSkinHardware"):return row
+    if sites is None or not regular_skin_attested(text,name=="TwinRegularSkinHardware") or not regular_proxy_sites_attested(text,name=="TwinRegularSkinHardware") or not cohort_attested(text,name):return row
     images=sorted((profile/"Saved"/"Screenshots").rglob("*.png"),key=lambda f:f.stat().st_mtime_ns)
     if len(images)!=len(SITES):raise RuntimeError("Expected exact seven real scene captures")
     row["sites"]=sites;row["log_sha256"]=digest(log)
