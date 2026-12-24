@@ -2,10 +2,14 @@
 #include "CoreMinimal.h"
 #include "InstanceDataTypes.h"
 #include "ForestArt.h"
+#include "StudioWindBudget.h"
+#include "UObject/StrongObjectPtr.h"
 class AActor;
 class USceneComponent;
 class UPrimitiveComponent;
 class UWorld;
+class UTransformProviderData;
+class USkeletalMesh;
 namespace WildwoodStudio::ForestArt
 {
 // Optional native diagnostic handles. These are weak local instance references,
@@ -37,12 +41,13 @@ struct FNativeTile
     unsigned Instances=0,TreeColliders=0,PhysicalScanInstances=0,FallbackScanColliders=0,RootedGroundInstances=0;
     uint32 PoseDigest=0;uint64 IdDigest=0;double MaxSeatDeltaCm=0.;
 };
-bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeTile& Out,FString& Error,UPrimitiveComponent* TerrainSurface=nullptr);
+struct FStudioWindModeLease;
+bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeTile& Out,FString& Error,FStudioWindModeLease& Wind,UPrimitiveComponent* TerrainSurface=nullptr);
 void RetireTile(AActor& Owner,FNativeTile& Tile);
 bool ReadNearestSeat(const FNativeTile& Tile,UPrimitiveComponent& Surface,const FVector& WorldProbe,Role Filter,FSeatProof& Out,double MaxDistanceCm=400.);
 void SetStudioWind(UWorld& World,const FVector2D& WindMps);
 const TCHAR* SourcePackage(Role Kind,unsigned Variant);
-bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error);
+bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error,FStudioWindModeLease& Wind);
 #if UE_BUILD_DEVELOPMENT
 bool VerifyPrivateCookedPalette(FString& Error);
 #endif
@@ -67,8 +72,16 @@ struct FStudioWindModeLease
     FStudioWindModeLease(const FStudioWindModeLease&)=delete;
     FStudioWindModeLease& operator=(const FStudioWindModeLease&)=delete;
     bool Begin(UWorld& World);
+    bool AdmitAsset(USkeletalMesh& Mesh,FString& Error);
+    UTransformProviderData* ProviderFor(UWorld& World,const USkeletalMesh& Mesh) const;
     void End();
 private:
     TOptional<int32> Prior;
+    TWeakObjectPtr<UWorld> OwnerWorld;
+    // Strong references persist until all terrain tiles retire. Pointer
+    // identity matters: UE batching key includes Provider->GetUniqueID().
+    TStrongObjectPtr<UObject> SharedProvider;
+    TMap<uint32,TStrongObjectPtr<UObject>> Assets;
+    WildwoodStudio::WindBudget::Cost Budget;
 };
 }
