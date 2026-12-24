@@ -9,6 +9,9 @@
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
+#include "Engine/GameViewportClient.h"
+#include "SceneView.h"
+#include "UnrealClient.h"
 #include "Kismet/GameplayStatics.h"
 #include "HAL/IConsoleManager.h"
 #include "Materials/MaterialInterface.h"
@@ -73,16 +76,69 @@ bool PreserveReferenceGrade(const APlayerController& PC,const FMinimalViewInfo& 
     return false;
 #endif
 }
+bool ConfigureLightTransport(UWorld& World,FSceneViewFamily& Family)
+{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    static const FString Mode=[](){FString Value;FParse::Value(FCommandLine::Get(),TEXT("StudioLightTransport="),Value);return Value;}();
+    if(Mode.IsEmpty()||!IsInGameThread()||!PrivateReadback(World)||!Family.bIsMainViewFamily||Family.Views.Num()!=1||
+        Family.Scene!=World.Scene||!World.GetGameViewport()||Family.RenderTarget!=World.GetGameViewport()->Viewport||
+        !Family.Views[0]||!Family.Views[0]->bIsGameView||Family.Views[0]->bIsSceneCapture||Family.bIsHDR)return false;
+    if(Mode!=TEXT("baseline")&&Mode!=TEXT("no-direct")&&Mode!=TEXT("no-diffuse")&&Mode!=TEXT("no-sky")&&Mode!=TEXT("no-fog"))return false;
+    const auto* PC=World.GetFirstPlayerController();
+    if(!PC||!PC->IsLocalController()||!PC->GetPawn()||PC->GetViewTarget()!=PC->GetPawn())return false;
+    float FixedEV=0.f;
+    FString FixedText;
+    const bool HasFixed=FParse::Value(FCommandLine::Get(),TEXT("StudioFixedEV="),FixedText);
+    // No silent inferred exposure. Use actual measured baseline history to
+    // choose a documented calibrated fixed EV, or retain auto exposure.
+    if(HasFixed&&(!LexTryParseString(FixedEV,*FixedText)||!FMath::IsFinite(FixedEV)||FixedEV< -10.f||FixedEV>16.f))return false;
+    if(Family.ExposureSettings.bFixed)return false; // another owner owns it
+    auto& Flags=Family.EngineShowFlags;
+    if(!Flags.DirectLighting||!Flags.GlobalIllumination||!Flags.LumenGlobalIllumination||!Flags.SkyLighting||!Flags.Fog)return false;
+    if(Mode==TEXT("no-direct"))Flags.SetDirectLighting(false);
+    if(Mode==TEXT("no-diffuse"))Flags.SetLumenGlobalIllumination(false);
+    if(Mode==TEXT("no-sky"))Flags.SetSkyLighting(false);
+    if(Mode==TEXT("no-fog"))Flags.SetFog(false);
+    if(HasFixed){Family.ExposureSettings.FixedEV100=FixedEV;Family.ExposureSettings.bFixed=true;}
+    if(Family.FrameCounter%24==1)
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_TRANSPORT_FAMILY frame=%llu mode=%s fixed=%d fixed_ev=%.6f direct=%d gi=%d lumen_diffuse=%d sky=%d fog=%d"),
+            Family.FrameCounter,*Mode,int32(Family.ExposureSettings.bFixed),Family.ExposureSettings.FixedEV100,int32(Flags.DirectLighting),
+            int32(Flags.GlobalIllumination),int32(Flags.LumenGlobalIllumination),int32(Flags.SkyLighting),int32(Flags.Fog));
+    return true;
+#else
+    (void)World;(void)Family;return false;
+#endif
+}
 bool FStudioReferenceKey::Begin(UWorld& World,UDirectionalLightComponent* Sun,USkyLightComponent* Sky,
     UExponentialHeightFogComponent* Fog,FStudioLightBaseline B)
 {
-    if(Active||!IsInGameThread())return false;
+    if(Active||VolumeActive||!IsInGameThread())return false;
     Diagnostic=PrivateReadback(World);
     // Ordinary play and old destinations are unchanged even with stray flags.
     if(!Diagnostic)return true;
     WorldOwner=&World;SunOwner=Sun;SkyOwner=Sky;FogOwner=Fog;
     UE_LOG(LogTemp,Display,TEXT("STUDIO_LIGHT_BASE owner_angle=%.4f,%.4f kelvin=%.2f use_temperature=%d key=%.5f sky=%.5f"),
         B.Angle.Pitch,B.Angle.Yaw,B.Kelvin,int32(B.UsesTemperature),B.Intensity,B.SkyIntensity);
+    if(FParse::Param(FCommandLine::Get(),TEXT("StudioReferenceVolume")))
+    {
+        const auto* Args=FCommandLine::Get();
+        // Do not compete with existing Radiance shaft ownership or bypass
+        // live renderer quality. Re-enable only the authored component bit.
+        if(FParse::Param(Args,TEXT("RadianceForest"))||FParse::Param(Args,TEXT("RadianceShafts"))||
+            FParse::Param(Args,TEXT("RadianceCloudShadow"))||FParse::Param(Args,TEXT("NoRadianceForest"))||
+            CVar(TEXT("r.Fog"))<=0.f||CVar(TEXT("r.VolumetricFog"))<=0.f||
+            !Fog||!Sun||!Fog->IsRegistered()||!Sun->IsRegistered()||Fog->GetWorld()!=&World||Sun->GetWorld()!=&World||
+            !Fog->ShouldRender()||!Fog->ShouldComponentAddToScene()||!Fog->bRenderInMainPass||Fog->bHoldout||
+            !(Fog->FogDensity>0.f&&Fog->FogMaxOpacity>0.f&&Fog->VolumetricFogDistance>0.f&&Fog->VolumetricFogExtinctionScale>0.f)||
+            !Sun->CastShadows||!Sun->CastDynamicShadows||!Sun->bCastVolumetricShadow)
+        {UE_LOG(LogTemp,Error,TEXT("STUDIO_REFERENCE_VOLUME rejected owner_or_quality"));return false;}
+        const bool WasEnabled=Fog->bEnableVolumetricFog;
+        if(!WasEnabled)Fog->SetVolumetricFog(true);
+        VolumeActive=!WasEnabled&&Fog->bEnableVolumetricFog;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_REFERENCE_VOLUME admitted=%d changed=%d before=%d after=%d"),
+            int32(Fog->bEnableVolumetricFog),int32(VolumeActive),int32(WasEnabled),int32(Fog->bEnableVolumetricFog));
+        if(!Fog->bEnableVolumetricFog)return false;
+    }
     if(!FParse::Param(FCommandLine::Get(),TEXT("StudioReferenceKey")))return true;
     if(!Sun||!Sky||!Sun->IsRegistered()||!Sky->IsRegistered()||
         Sun->GetWorld()!=&World||Sky->GetWorld()!=&World||
@@ -90,7 +146,7 @@ bool FStudioReferenceKey::Begin(UWorld& World,UDirectionalLightComponent* Sun,US
         !Sun->IsUsedAsAtmosphereSunLight()||Sun->GetAtmosphereSunLightIndex()!=0||
         Sky->SourceType!=SLS_CapturedScene||!FMath::IsFinite(B.Kelvin)||!FMath::IsFinite(B.Intensity)||!FMath::IsFinite(B.SkyIntensity))
     {
-        UE_LOG(LogTemp,Error,TEXT("STUDIO_REFERENCE_KEY rejected existing source owners unavailable"));return false;
+        UE_LOG(LogTemp,Error,TEXT("STUDIO_REFERENCE_KEY rejected existing source owners unavailable"));End(B);return false;
     }
     OriginalAngle=B.Angle;OriginalKelvin=B.Kelvin;OriginalUsesTemperature=B.UsesTemperature;
     OriginalIntensity=B.Intensity;OriginalSky=B.SkyIntensity;
@@ -124,6 +180,7 @@ void FStudioReferenceKey::Read(const AActor& Owner,const FString& Stage)const
     UE_LOG(LogTemp,Display,TEXT("STUDIO_LIGHT_STAGE stage=%s frame=%llu profile=%s gi_method=%.0f lumen_diffuse=%.0f hardware_lumen=%.0f vsm=%.0f volumetric=%.0f fog=%.0f"),
         *Stage,Frame,Active?TEXT("reference_key"):TEXT("baseline"),CVar(TEXT("r.DynamicGlobalIlluminationMethod")),CVar(TEXT("r.Lumen.DiffuseIndirect.Allow")),
         CVar(TEXT("r.Lumen.HardwareRayTracing")),CVar(TEXT("r.Shadow.Virtual.Enable")),CVar(TEXT("r.VolumetricFog")),CVar(TEXT("r.Fog")));
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_LIGHT_LENS_CALIBRATION stage=%s frame=%llu attenuation=%.8g extended=%.0f"),*Stage,Frame,CVar(TEXT("r.EyeAdaptation.LensAttenuation")),CVar(TEXT("r.DefaultFeature.AutoExposure.ExtendDefaultLuminanceRange")));
     if(Sun)UE_LOG(LogTemp,Display,TEXT("STUDIO_LIGHT_KEY stage=%s frame=%llu component=%s pitch=%.5f yaw=%.5f lux=%.6f kelvin=%.2f use_temperature=%d cast_shadow=%d dynamic=%d volumetric_shadow=%d scatter=%.4f disk=%.4f"),
         *Stage,Frame,*Sun->GetPathName(),Sun->GetComponentRotation().Pitch,Sun->GetComponentRotation().Yaw,Sun->Intensity,Sun->Temperature,int32(Sun->bUseTemperature),
         int32(Sun->CastShadows),int32(Sun->CastDynamicShadows),int32(Sun->bCastVolumetricShadow),Sun->VolumetricScatteringIntensity,Sun->LightSourceAngle);
@@ -190,6 +247,13 @@ void FStudioReferenceKey::End(FStudioLightBaseline B)
         }
         UE_LOG(LogTemp,Display,TEXT("STUDIO_REFERENCE_KEY released owned=%d key=%.6f sky=%.6f"),int32(Owned),Sun?Sun->Intensity:-1.f,Sky?Sky->Intensity:-1.f);
     }
+    if(VolumeActive&&IsInGameThread())
+    {
+        auto* Fog=FogOwner.Get();
+        if(Fog&&Fog->GetWorld()==WorldOwner.Get()&&Fog->bEnableVolumetricFog)Fog->SetVolumetricFog(false);
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_REFERENCE_VOLUME released=%d"),int32(Fog&&!Fog->bEnableVolumetricFog));
+    }
+    VolumeActive=false;
     Active=Diagnostic=false;WorldOwner.Reset();SunOwner.Reset();SkyOwner.Reset();FogOwner.Reset();
 }
 }

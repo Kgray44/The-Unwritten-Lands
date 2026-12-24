@@ -6,7 +6,7 @@ class ReferenceGrade(unittest.TestCase):
   self.lens=(ROOT/"UI/WayfinderLens.cpp").read_text(encoding="utf8")
   self.study=(ROOT/"WildwoodStudio/StudioLightingStudy.cpp").read_text(encoding="utf8")
  def test_guarded_read_only_and_separate_key(self):
-  bypass=self.study.split("bool PreserveReferenceGrade",1)[1].split("bool FStudioReferenceKey::Begin",1)[0]
+  bypass=self.study.split("bool PreserveReferenceGrade",1)[1].split("bool ConfigureLightTransport",1)[0]
   for token in ("#if WITH_EDITOR && UE_BUILD_DEVELOPMENT","StudioReferenceGrade","!WalkingLens","!IsInGameThread()","!PC.IsLocalController()","PC.GetViewTarget()!=PC.GetPawn()","!PrivateReadback(*PC.GetWorld())","preserved_incoming=1","return false;"):
    self.assertIn(token,bypass)
   self.assertNotIn("StudioReferenceKey",bypass)

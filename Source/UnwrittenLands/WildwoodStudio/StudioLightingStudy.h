@@ -3,6 +3,7 @@
 class AActor;
 class APlayerController;
 struct FMinimalViewInfo;
+class FSceneViewFamily;
 class UWorld;
 class UDirectionalLightComponent;
 class USkyLightComponent;
@@ -12,6 +13,9 @@ namespace WildwoodStudio
 // Private walking-camera A/B: preserve the incoming lens rather than adding
 // procedural AIsland daylight grade. No setting or shared camera is changed.
 bool PreserveReferenceGrade(const APlayerController& PC,const FMinimalViewInfo& View,bool WalkingLens);
+// Dedicated private view-family perturbation, independent of grade/key/fog.
+// Returns true only for an actually admitted single local game view.
+bool ConfigureLightTransport(UWorld& World,FSceneViewFamily& Family);
 // References to the existing Genesis light clock owner, not another clock.
 struct FStudioLightBaseline
 {
@@ -41,6 +45,6 @@ private:
     float OriginalKelvin=0.,OriginalIntensity=0.,OriginalSky=0.;
     float OriginalActualKelvin=0.,OriginalActualIntensity=0.,OriginalActualSky=0.;
     bool OriginalUsesTemperature=false,OriginalActualUsesTemperature=false,OriginalRealtime=false;
-    bool Active=false,Diagnostic=false;
+    bool Active=false,Diagnostic=false,VolumeActive=false;
 };
 }
