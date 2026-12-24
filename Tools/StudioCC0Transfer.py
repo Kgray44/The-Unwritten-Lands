@@ -17,7 +17,7 @@ def require(ok,msg):
     if not ok:raise RuntimeError(msg)
 def checked_path(name):
     p=PurePosixPath(name)
-    require(name==p.as_posix() and p.is_relative_to(PREFIX) and ".." not in p.parts and len(p.parts)>=5 and p.parts[3] in IDS and p.suffix in (".uasset",".uexp",".ubulk") and not any(":" in part or "\\" in part for part in p.parts),"Private package escaped reviewed StudioCC0 namespace")
+    require(name==p.as_posix() and p.is_relative_to(PREFIX) and ".." not in p.parts and len(p.parts)>=5 and p.parts[3] in IDS and p.suffix in (".uasset",".uexp",".ubulk",".uptnl") and not any(":" in part or "\\" in part for part in p.parts),"Private package escaped reviewed StudioCC0 namespace")
     return p
 def load_receipts(author_path,fresh_path,author_hash,fresh_hash):
     for p,h in ((author_path,author_hash),(fresh_path,fresh_hash)):
@@ -55,6 +55,7 @@ def validate_closure(final):
         for field in ("native_package","native_material"):
             package,sep,obj=row[field].rpartition(".")
             require(sep and package in packages and package.startswith("/Game/Foundry/StudioCC0/"+key[0]+"/") and obj==package.rsplit("/",1)[-1],"Actual mesh/material outside sealed package closure")
+        require(row["admission"]==("catalogue_only_grouped" if key[0]=="shrub_04" else "native_qualification_pending"),"Grouped shrub quarantine or source eligibility changed")
         require(row["runtime_visual_contact_motion"]=="NOT_TESTED" and row["fresh_simple_collision_count"]==row["fresh_convex_collision_count"]==0 and all(v>0 for v in row["fresh_bounds_cm"]),"Unqualified native geometry/collision metadata")
     require(len(rows)==25 and asset_ids==IDS,"Fresh actual source role coverage incomplete")
     return files
