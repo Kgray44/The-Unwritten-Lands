@@ -95,7 +95,7 @@ def validate_distinct_route_images(images,curtain_review,ready):
         raise RuntimeError("Duplicate native frames")
     return bool(duplicates)
 
-def inspect(log,profile,commit,attempt,exit_code,ground_trial=False,curtain_review=False,production=False):
+def inspect(log,profile,commit,attempt,exit_code,ground_trial=False,curtain_review=False,production=False,spatial_layers=False,geology_layers=False):
     if exit_code!=0:raise RuntimeError("Actual Studio game exit failed")
     data=log.read_text(encoding="utf8",errors="replace")
     stamps=re.findall(r"GENESIS_BUILD ([^\r\n]*)",data)
@@ -132,7 +132,7 @@ def inspect(log,profile,commit,attempt,exit_code,ground_trial=False,curtain_revi
     if "STUDIO_ART_TILE" not in data:raise RuntimeError("Missing native art owner receipt")
     sys.path.insert(0,str(REPO/"Tests/WildwoodStudio"))
     from ArtEvidence import inspect_art
-    art=inspect_art(data,tile_budget=320,production=production)
+    art=inspect_art(data,tile_budget=320,production=production,spatial_layers=spatial_layers,geology_layers=geology_layers)
     if ground_trial:
         footprints=re.findall(r"STUDIO_GROUND_FOOTPRINT tile=(-?\d+),(-?\d+) dry=(\d+) rooted=(\d+) any=(\d+) overlap=(\d+) unknown=(\d+) owned_only=1 step_m=1",data)
         if not footprints:raise RuntimeError("Actual ground footprint witness missing")
@@ -335,7 +335,9 @@ def inspect_light(data,coverage,reference,grade=False):
     if (grade and not preserved) or (not grade and preserved):raise RuntimeError("Actual walking lens grade ownership mismatch")
     return {"profile":profile,"reference_grade":bool(grade),"preserved_incoming":preserved,"existing_baselines":base,"admitted":admitted,"released":released,"stages":result,"visual_review_required":True,"camera_cache_not_final_gbuffer":True}
 
-def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,ground_trial_receipt=None,curtain_review=False,reviewed_replay=False,ground_life_review=False,lighting_readback=False,reference_key=False,reference_grade=False,reviewed_professional_replay=False,cc0_trial_receipt=None,cc0_production=False,reference_volume=False,hydraulic_witness=False,hydraulic_close_witness=False,ground_art_trial=None):
+def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,ground_trial_receipt=None,curtain_review=False,reviewed_replay=False,ground_life_review=False,lighting_readback=False,reference_key=False,reference_grade=False,reviewed_professional_replay=False,cc0_trial_receipt=None,cc0_production=False,reference_volume=False,hydraulic_witness=False,hydraulic_close_witness=False,ground_art_trial=None,local_preview=False):
+    if local_preview and (not ground_trial_receipt or not cc0_trial_receipt or not cc0_production or not ground_life_review or ground_art_trial or reference_key or reference_grade or reference_volume or reviewed_replay or reviewed_professional_replay or (coverage and not hydraulic_close_witness) or (not coverage and not curtain_review)):
+        raise ValueError("Named local preview requires exact V1/CC0 and real menu+curtain or full geographic close/contact scopes, no experiments")
     if hydraulic_close_witness and not hydraulic_witness:raise ValueError("Actual hydraulic close witness requires hydraulic coverage")
     if hydraulic_witness and (not coverage or reviewed_replay or reviewed_professional_replay):raise ValueError("Actual hydraulic witness requires fresh exact geographic coverage")
     head=git("rev-parse","HEAD").strip()
@@ -459,6 +461,9 @@ def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,grou
                 dll=regular(work,work/"Binaries/Win64/UnrealEditor-UnwrittenLands.dll")
                 out["editor_dll_sha256"]=sha(dll)
             profile.mkdir()
+            if local_preview:
+                import StudioLocalPreview as Local
+                Local.seed_settings(profile,"Windows",1280,720);Local.seed_settings(profile,"WindowsEditor",1280,720)
             if ground_art:
                 # Profile is still empty and exact native worker lease is held.
                 install_private_receipt(profile,ground_art_trial[2],ground_art_trial[3])
@@ -468,8 +473,9 @@ def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,grou
             args=[P.UE/"Engine/Binaries/Win64/UnrealEditor.exe",work/"UnwrittenLands.uproject",
                   "/Game/UnwrittenLands/Worlds/Maps/L_Windward?game=/Script/UnwrittenLands.HorizonMode"+("?WildwoodStudio01" if coverage else ""),
                   "-game","-unattended","-RenderOffscreen","-WaymarkTest","-WayfinderReview",
-                  "-WildwoodStudioProject","-WildwoodStudioCoverage" if coverage else "-WildwoodStudioReview",*(["-StudioSeatWitness"] if coverage or cc0 else []),*(["-StudioCC0AssetsReview"] if cc0 and not cc0_production else []),*(["-StudioCC0Production"] if cc0_production else []),*(["-WildwoodStudioGroundTrial","-StudioGroundFootprintWitness"] if trial else []),*(["-WildwoodStudioCurtainReview"] if curtain_review else []),*(["-StudioGroundLifeWitness"] if ground_life_review else []),*(["-StudioLightingReadback"] if lighting_readback else []),*(["-StudioReferenceKey"] if reference_key else []),*(["-StudioReferenceGrade"] if reference_grade else []),*(["-StudioReferenceVolume"] if reference_volume else []),"-SaveToUserDir",f"-UserDir={profile}",
+                  "-WildwoodStudioProject","-WildwoodStudioCoverage" if coverage else "-WildwoodStudioReview",*(["-StudioSeatWitness"] if coverage or cc0 else []),*(["-StudioCC0AssetsReview"] if cc0 and not cc0_production else []),*(["-StudioCC0Production"] if cc0_production and not local_preview else []),*(["-WildwoodStudioGroundTrial","-StudioGroundFootprintWitness"] if trial and not local_preview else []),*(["-WildwoodStudioCurtainReview"] if curtain_review else []),*(["-StudioGroundLifeWitness"] if ground_life_review else []),*(["-StudioLightingReadback"] if lighting_readback else []),*(["-StudioReferenceKey"] if reference_key else []),*(["-StudioReferenceGrade"] if reference_grade else []),*(["-StudioReferenceVolume"] if reference_volume else []),"-SaveToUserDir",f"-UserDir={profile}",
                   "-ForceRes","-ResX=1280","-ResY=720","-Windowed","-NoSplash","-NoSound",f"-ABSLOG={game_log}"]
+            if local_preview:args.extend((Local.FLAG,"-StudioGroundFootprintWitness"))
             if ground_art:args.append("-StudioGroundArtTrial")
             if hydraulic_witness:args.append("-StudioHydraulicWitness")
             if hydraulic_close_witness:
@@ -478,8 +484,23 @@ def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,grou
             ec,gtime=monitored(P,args,process_log,900)
             out.update(game_exit=ec,game_seconds=gtime);P.write(result,out)
             if sha(dll)!=out["editor_dll_sha256"]:raise RuntimeError("Editor artifact changed")
-            out.update(inspect_coverage(game_log,profile,commit,stamp_attempt,ec,trial,cc0_production,ground_art_receipt=ground_art_trial[2] if ground_art else None) if coverage else inspect(game_log,profile,commit,stamp_attempt,ec,trial,curtain_review,cc0_production))
+            out.update(inspect_coverage(game_log,profile,commit,stamp_attempt,ec,trial,cc0_production,spatial_layers=local_preview,geology_layers=local_preview,ground_art_receipt=ground_art_trial[2] if ground_art else None) if coverage else inspect(game_log,profile,commit,stamp_attempt,ec,trial,curtain_review,cc0_production,spatial_layers=local_preview,geology_layers=local_preview))
             raw=game_log.read_text(errors="replace")
+            if local_preview:
+                stages=tuple("Coverage"+name for name in REGIONS) if coverage else ("ArrivalSettled","ReentrySettled")
+                out["local_preview_runtime"]=Local.inspect_runtime(raw,stages,1 if coverage else 2)
+                if coverage:
+                    seats=re.findall(r"STUDIO_(?:COVERAGE|HYDRAULIC)_SEAT_RESIDENCY scene=(\w+) nominal_m=([-\d.]+),([-\d.]+) actual_seat_m=([-\d.]+),([-\d.]+) near=\d+ canopy=\d+ required_near_radius=4 required_canopy_radius=8",raw)
+                    expected=list(REGIONS)+["Shore","PondOutlet"]
+                    if [row[0] for row in seats]!=expected or any((float(x)-float(a))**2+(float(y)-float(b))**2>3.3**2 for _,x,y,a,b in seats):raise RuntimeError("Actual local preview eight physically seated regions required")
+                    out["actual_seated_geographic_regions"]=expected
+                    ready=re.findall(r"STUDIO_CAPTURE_READY stage=(\S+) frame=(\d+) shaders=0 assets=0 compiling=0 editor_manager=([01]) streak=(\d+)",raw)
+                    required={name+suffix for name in REGIONS for suffix in ("Wide","WidePostDiagnostic","Ground","GroundShifted","Walked")}|{"ForestWindA","ForestWindB","ForestWindC","ShoreWide","ShoreWalked","PondOutletLow","PondOutletShifted"}
+                    if not required<={row[0] for row in ready}:raise RuntimeError("Actual local preview capture readiness missing")
+                    out["actual_capture_readiness"]=ready
+                else:
+                    for stage in stages:
+                        if not re.search(r"STUDIO_CAPTURE_READY stage="+stage+r" frame=\d+ shaders=0 assets=0 compiling=0 editor_manager=1 streak=\d+",raw):raise RuntimeError("Actual local preview entry/reentry shader readiness missing")
             if ground_art:
                 out["actual_ground_art"]=observe(raw,ground_art["trial_receipt_sha256"],ground_art_trial[2])
 
@@ -487,6 +508,7 @@ def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,grou
                 sys.path.insert(0,str(REPO/"Tests/WildwoodStudio"))
                 from HydraulicEvidence import inspect as inspect_hydraulic
                 out["actual_hydraulic"]=inspect_hydraulic(raw,profile,hydraulic_close_witness)
+                if local_preview:out["actual_hydraulic_geometry"]=out["actual_hydraulic"]
             if git("ls-tree",commit,"Source/UnwrittenLands/WildwoodStudio/ForestEcology.h").strip():
                 out["native_ecology"]=inspect_ecology(raw)
             if ground_life_review:
@@ -526,6 +548,7 @@ def main():
     parser.add_argument("--sha",required=True);parser.add_argument("--attempt",required=True)
     parser.add_argument("--owner-native-slot-reviewed",action="store_true",required=True)
     parser.add_argument("--copy-root",help="Explicit retained Studio project after verified narrow source repair")
+    parser.add_argument("--local-preview",action="store_true",help="Exact named V1/CC0 isolated local playable settings, no experimental flags")
     parser.add_argument("--coverage",action="store_true",help="Separate deterministic coverage/measurement after basic real menu route")
     parser.add_argument("--reuse-native-attempt",help="Exact retired passing same-source DLL/stamp, separate new route evidence")
     parser.add_argument("--ground-trial-receipt",type=Path,help="Exact additive ground author/fresh verification receipt; opt-in trial only")
@@ -550,5 +573,5 @@ def main():
     if a.reuse_native_attempt and not re.fullmatch("[a-z0-9-]{1,24}",a.reuse_native_attempt):raise ValueError("Bounded prior proof attempt required")
     fields=(a.ground_art_transfer,a.ground_art_transfer_sha,a.ground_art_trial_receipt,a.ground_art_trial_receipt_sha)
     if any(fields) and not all(fields):raise ValueError("Exact complete private ground-art inputs required")
-    print(json.dumps(qualify(a.sha,a.attempt,a.copy_root,a.coverage,a.reuse_native_attempt,a.ground_trial_receipt,a.curtain_review,a.reviewed_replay,a.ground_life_review,a.lighting_readback,a.reference_key,a.reference_grade,a.reviewed_professional_replay,a.cc0_trial_receipt,a.cc0_production,a.reference_volume,a.hydraulic_witness,a.hydraulic_close_witness,fields if all(fields) else None),indent=2))
+    print(json.dumps(qualify(a.sha,a.attempt,a.copy_root,a.coverage,a.reuse_native_attempt,a.ground_trial_receipt,a.curtain_review,a.reviewed_replay,a.ground_life_review,a.lighting_readback,a.reference_key,a.reference_grade,a.reviewed_professional_replay,a.cc0_trial_receipt,a.cc0_production,a.reference_volume,a.hydraulic_witness,a.hydraulic_close_witness,fields if all(fields) else None,a.local_preview),indent=2))
 if __name__=="__main__":main()

@@ -261,6 +261,8 @@ FIntPoint TileAt(const FVector2D& P){return FIntPoint(FMath::FloorToInt(P.X/16.)
 bool AIsland::BuildStudio()
 {
     if(!StudioWorld||!WildwoodStudio::Visiting(GetWorld())||!HasAuthority()||!WorldId.IsValid())return false;
+    if(WildwoodStudio::LocalPreviewRequested()&&!WildwoodStudio::LocalPreviewEnabled(GetWorld()))return false;
+    if(WildwoodStudio::LocalPreviewEnabled(GetWorld()))UE_LOG(LogTemp,Display,TEXT("STUDIO_LOCAL_PREVIEW policy=V1 cc0=1 ground_art=0 experimental_ground=0 private_journey=1"));
     const double EntryStarted=FPlatformTime::Seconds();
     Ready=false;
     ClearGenerated();Land->ClearAllMeshSections();Sea->ClearAllMeshSections();Surface=nullptr;
@@ -295,6 +297,7 @@ bool AIsland::BuildStudio()
 #endif
     Recipe.Seed=int32(StudioSeed&0x7fffffffu);Recipe.Radius=float(StudioExtent);Recipe.Relief=float(Spec.ReliefM);Recipe.ForestVersion=0;Recipe.BankEdition=0;
     TArray<FVector> Pos,Normals;TArray<FVector2D> UV,Metres;
+    const bool LayeredGround=WildwoodStudio::LocalPreviewEnabled(GetWorld())||FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioGroundTrial"));
     TArray<FLinearColor> Colors;TArray<int32> Triangles;TArray<FProcMeshTangent> Tangents;
     WildwoodStudio::AdaptivePlan Plan;
     if(!WildwoodStudio::BuildStudioAdaptive(Run.Field,Run.Mesh,Plan)||Plan.Levels[1]==0||Plan.Levels[2]==0){
@@ -311,12 +314,12 @@ bool AIsland::BuildStudio()
         Pos.Emplace(MX*100.,MY*100.,double(V.HeightM)*100.);
         UV.Emplace(MX*.5,MY*.5);Metres.Emplace(MX,MY);
         // Original scan material receives authored neutral vertex color; only our explicit layered trial consumes ecology RGBA.
-        Colors.Add(FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioGroundTrial"))?FLinearColor(V.Moisture,V.Canopy,V.Rock,V.Exposure):FLinearColor::White);
+        Colors.Add(LayeredGround?FLinearColor(V.Moisture,V.Canopy,V.Rock,V.Exposure):FLinearColor::White);
         Normals.Emplace(V.NX,V.NY,V.NZ);
         Tangents.Emplace(FVector(1.,0.,-double(V.NX)/V.NZ).GetSafeNormal(),false);
     }
     for(const auto Index:MeshIndices)Triangles.Add(int32(Index));
-    UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_VERTEX_COLOR ecological=%d neutral_reference=%d"),int32(FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioGroundTrial"))),int32(!FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioGroundTrial"))));
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_VERTEX_COLOR ecological=%d neutral_reference=%d"),int32(LayeredGround),int32(!LayeredGround));
     UE_LOG(LogTemp,Display,TEXT("STUDIO_ADAPTIVE_TERRAIN coarse=%llu half=%llu quarter=%llu vertices=%d triangles=%d budget=%llu fine_relief_m=%.3f"),
         uint64(Plan.Levels[0]),uint64(Plan.Levels[1]),uint64(Plan.Levels[2]),Pos.Num(),Triangles.Num()/3,uint64(Plan.Budget),Spec.FineReliefM);
     // Scenic but physically conservative arrival: same actual terrain/forest

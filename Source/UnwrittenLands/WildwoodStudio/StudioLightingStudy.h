@@ -50,6 +50,6 @@ private:
     float OriginalKelvin=0.,OriginalIntensity=0.,OriginalSky=0.;
     float OriginalActualKelvin=0.,OriginalActualIntensity=0.,OriginalActualSky=0.;
     bool OriginalUsesTemperature=false,OriginalActualUsesTemperature=false,OriginalRealtime=false;
-    bool Active=false,Diagnostic=false,VolumeActive=false;
+    bool Active=false,Diagnostic=false,VolumeActive=false,LocalPlayable=false;
 };
 }
