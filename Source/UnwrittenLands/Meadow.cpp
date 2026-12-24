@@ -3,14 +3,15 @@
 #include "Wildlife/MarramCuts.h"
 #include "Verdant/Wildwood.h"
 #include "Verdant/LanternPalette.h"
+#include "Verdant/LanternRules.h"
+#include "Landscape/BankTuft.h"
+#include "Misc/Crc.h"
 #include "Verdant/WoodlandGrass.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "Verdant/Terra/CorriesFloor.h"
 #include "Verdant/Biosphere/Sward.h"
-#include "Landscape/BankTuft.h"
 #include "StaticMeshCompiler.h"
 #include "Engine/StaticMeshSourceData.h"
-#include "Misc/Crc.h"
 #endif
 #include "Verdant/WoodlandDisplay.h"
 #include "CoastLandform.h"
@@ -283,6 +284,7 @@ void AIsland::UpdateMeadow(const FProcMeshSection& Grid,FVector Eye,FVector Look
             DestroyedBatch=true;
 #endif
         }
+        RetireLanternCoverTile(It.Key());
         if (MeadowResidency) MeadowResidency->Retire(It.Key());
         It.RemoveCurrent();
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
@@ -857,6 +859,165 @@ void AIsland::BrowseMeadow(const FTransform& Rabbit,FMarramBite& Result) const
     }
 }
 
+void AIsland::ClearLanternCoverTiles()
+{
+    TArray<FIntPoint> Keys;
+    LanternCoverTiles.GetKeys(Keys);
+    for(const auto& Key:Keys)RetireLanternCoverTile(Key);
+}
+
+void AIsland::RetireLanternCoverTile(FIntPoint Key)
+{
+    if(auto* Parts=LanternCoverTiles.Find(Key))
+    {
+        for(const auto& Part:*Parts)
+            if(auto* Old=Part.Get())
+            {
+                Generated.RemoveSingleSwap(Old);
+                Old->DestroyComponent();
+            }
+        const int32 Removed=Parts->Num();
+        LanternCoverTiles.Remove(Key);
+        if(FParse::Param(FCommandLine::Get(),TEXT("LanternTwinSmoke")))
+            UE_LOG(LogTemp,Display,TEXT("LANTERN_COVER_RETIRE tile=%d,%d batches=%d remaining=%d"),Key.X,Key.Y,Removed,int32(LanternCoverTiles.Contains(Key)));
+    }
+}
+
+void AIsland::AddLanternCoverTile(FIntPoint Key,const TArray<FTransform>& CanonicalPlants)
+{
+    using namespace Verdant::Lantern;
+    namespace R=Rules;
+    namespace BT=Living::BankTuft;
+    // Explicit independent qualification candidate. No fallback assets and
+    // no change to the normal Wildwood or earlier comparison revisions.
+    if(!LanternComparison || !AspenTrialRequested() ||
+       !FParse::Param(FCommandLine::Get(),TEXT("LanternLivingGroundTrial")) ||
+       !FParse::Param(FCommandLine::Get(),TEXT("LanternCoverageRefinement"))) return;
+    const auto* Terrain=ReadyValley();
+    const auto* Trees=ReadyCanopy();
+    if(!Terrain || !Trees || !Surface || !Land || LanternCoverTiles.Contains(Key)) return;
+    static_assert(TileMetres==R::CoverTileSide);
+    struct FPlacement { uint64 Seed; double X,Y,Z; R::CoverRole Role; };
+    TArray<FPlacement,TInlineAllocator<TileMetres*TileMetres>> Offers;
+    const auto Frame=Land->GetComponentTransform();
+    for(int Y=0;Y<TileMetres;++Y)for(int X=0;X<TileMetres;++X)
+    {
+        const int U=Key.X*TileMetres+X,V=Key.Y*TileMetres+Y;
+        const uint64 Seed=R::CoverKey(U,V,uint32(Recipe.Seed));
+        const double PX=U+R::CoverJitter(Seed^0x231ull),PY=V+R::CoverJitter(Seed^0x47full);
+        const auto Site=Terrain->At(PX,PY);
+        const auto Floor=Trees->At(*Terrain,PX,PY);
+        if(!Site || !Floor || Site->ElevationM<1.5)continue;
+        const double Pocket=FMath::Clamp(.5+.7*Terrain->Field.Noise(PX,PY,5.6,31921),0.,1.);
+        if(R::Unit(Seed^0xa1full)>=R::CoverChance(Site->Moisture,Site->Exposure,Site->Bedrock,Site->SlopeRad,
+                                               Site->ChannelM,Site->WaterM,Floor->Shade,Pocket))continue;
+        Offers.Add({Seed,PX,PY,Site->ElevationM,R::CoverSpecies(Site->Moisture,Site->Exposure,Floor->Shade,R::Unit(Seed^0xd351ull))});
+    }
+    // Highest deterministic priority wins the bounded budget rather than
+    // systematically filling one side of the tile first.
+    Offers.Sort([](const FPlacement& A,const FPlacement& B){return A.Seed<B.Seed;});
+    TArray<FTransform> Poses[3];
+    UStaticMesh* Meshes[3]={nullptr,nullptr,nullptr};
+    int32 Accepted=0,Missing=0,RootOrLane=0,RockOrGrass=0,GroundRejected=0;
+    for(const auto& Offer:Offers)
+    {
+        if(Accepted>=int32(R::CoverTileBudget))break;
+        const int Role=int(Offer.Role);
+        if(!Meshes[Role])
+            Meshes[Role]=Static(Role==0?Kind::Grass:Role==1?Kind::Fern:Kind::Flower,R::CoverKey(Key.X,Key.Y,uint32(Recipe.Seed))^uint64(0x823+Role));
+        auto* Mesh=Meshes[Role];
+        if(!Mesh || Mesh->IsCompiling() || !Mesh->HasValidRenderData(true)){++Missing;continue;}
+        const FBox Bounds=Mesh->GetBoundingBox();
+        if(!Bounds.IsValid || Bounds.GetSize().GetMin()<=1.) {++Missing;continue;}
+        // Preserve source proportions, cap decoration width, permit small
+        // intermingled plants without a solid wall of shrub-sized ferns.
+        const double Size=FMath::Min(.66+.56*R::Unit(Offer.Seed^0x67eull),
+            122./FMath::Max(Bounds.GetSize().X,Bounds.GetSize().Y));
+        const double Radius=.005*Size*FMath::Max(Bounds.GetSize().X,Bounds.GetSize().Y)+.45;
+        if(BT::Lane(Offer.X,Offer.Y,Radius) || !BT::RootFree(*Trees,*Terrain,Offer.X,Offer.Y,Radius)){++RootOrLane;continue;}
+        const FVector Local(100.*Offer.X,100.*Offer.Y,100.*Offer.Z);
+        bool Blocked=false;
+        // The same fitted stone and river-bank outlines used by canonical
+        // Meadow; the overlay keeps an independent, conservative envelope.
+        const double Reach=StoneRadius+100.*Radius;
+        const auto Lo=StoneCell(Local.X-Reach,Local.Y-Reach),Hi=StoneCell(Local.X+Reach,Local.Y+Reach);
+        for(int32 J=Lo.Y;!Blocked && J<=Hi.Y;++J)for(int32 I=Lo.X;!Blocked && I<=Hi.X;++I)
+            if(const auto* Shapes=StoneTiles.Find(FIntPoint(I,J)))
+                for(const auto& Shape:*Shapes)
+                    if(Shape.EdgeGap(Local.X,Local.Y)<Radius*100.){Blocked=true;break;}
+        if(Blocked){++RockOrGrass;continue;}
+        for(const auto& Plant:CanonicalPlants)
+            if(FVector::DistSquared2D(Plant.GetLocation(),Local)<45.*45.){Blocked=true;break;}
+        if(Blocked){++RockOrGrass;continue;}
+        const FVector World=Frame.TransformPosition(Local);
+        FHitResult Hit;
+        if(!Surface->LineTraceComponent(Hit,World+FVector(0,0,450.),World-FVector(0,0,450.),FCollisionQueryParams::DefaultQueryParam) ||
+           !Hit.ImpactNormal.IsNormalized() || Hit.ImpactNormal.Z<.89){++GroundRejected;continue;}
+        const double Ang=6.283185307179586*R::Unit(Offer.Seed^0x81ull);
+        const FVector Normal=Frame.InverseTransformVectorNoScale(Hit.ImpactNormal).GetSafeNormal();
+        const auto Rot=FRotationMatrix::MakeFromZX(Normal,FVector(FMath::Cos(Ang),FMath::Sin(Ang),0.)).ToQuat();
+        FTransform Pose(Rot,Frame.InverseTransformPosition(Hit.ImpactPoint-FVector(0,0,1.)),FVector(Size));
+        Pose.AddToTranslation(-Pose.TransformVector(FVector(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z)));
+        if(!Pose.IsValid()){++GroundRejected;continue;}
+        Poses[Role].Add(Pose);++Accepted;
+    }
+    if(Missing)
+    {
+        UE_LOG(LogTemp,Warning,TEXT("LANTERN_COVER_GAP tile=%d,%d missing_source=%d"),Key.X,Key.Y,Missing);
+        return;
+    }
+    TArray<TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent>> Parts;
+    for(int Role=0;Role<3;++Role)
+    {
+        if(Poses[Role].IsEmpty())continue;
+        auto* Batch=NewObject<UHierarchicalInstancedStaticMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
+        Generated.Add(Batch);Parts.Add(Batch);
+        Batch->SetupAttachment(Land);
+        Batch->ComponentTags.Add(TEXT("LanternVisual"));
+        Batch->ComponentTags.Add(TEXT("GroundContactRooted"));
+        Batch->ComponentTags.Add(TEXT("LanternStreamCover"));
+        ConfigureStaticRendering(*Batch,Meshes[Role]);Batch->SetStaticMesh(Meshes[Role]);
+        const bool Valid=BindStaticSourceMaterials(*Batch) && LivingGroundWind(*Batch);
+        if(Valid)
+        {
+            Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);Batch->SetCanEverAffectNavigation(false);
+            Batch->SetGenerateOverlapEvents(false);Batch->SetCastShadow(true);
+            Batch->SetEvaluateWorldPositionOffset(true);Batch->SetBoundsScale(1.55f);
+            const int32 End=FMath::Min(4800,int32(FMath::Clamp(MeadowRange,20.f,62.f)*100.));
+            Batch->SetCullDistances(End*4/5,End);Batch->SetWorldPositionOffsetDisableDistance(End);
+            Batch->InstancingRandomSeed=int32(R::Mix(R::CoverKey(Key.X,Key.Y,uint32(Recipe.Seed))^Role)&0x7ffffffeull)+1;
+            Batch->AddInstances(Poses[Role],false,false,false);Batch->RegisterComponent();
+        }
+        bool Registered=Valid && Batch->IsRegistered() && Batch->GetInstanceCount()==Poses[Role].Num() &&
+            Batch->GetCollisionEnabled()==ECollisionEnabled::NoCollision && Batch->bEvaluateWorldPositionOffset &&
+            Batch->ComponentHasTag(TEXT("GroundContactRooted")) && StaticSourceMaterialsMatch(*Batch);
+        uint32 Signature=0;
+        for(int32 I=0;Registered && I<Poses[Role].Num();++I)
+        {
+            FTransform Actual;
+            Registered=Batch->GetInstanceTransform(I,Actual,false) && Actual.Equals(Poses[Role][I],.005);
+            if(Registered)
+            {
+                const FMatrix44f Matrix(Actual.ToMatrixWithScale());
+                Signature=FCrc::MemCrc32(&Matrix,sizeof(Matrix),Signature);
+            }
+        }
+        if(!Registered)
+        {
+            UE_LOG(LogTemp,Warning,TEXT("LANTERN_COVER_GAP tile=%d,%d role=%d"),Key.X,Key.Y,Role);
+            LanternCoverTiles.Add(Key,MoveTemp(Parts));RetireLanternCoverTile(Key);return;
+        }
+        if(FParse::Param(FCommandLine::Get(),TEXT("LanternTwinSmoke")))
+            UE_LOG(LogTemp,Display,TEXT("LANTERN_COVER_BATCH tile=%d,%d role=%d source=%s material=%s count=%d pose=%08x collision=%d rooted=%d"),
+                Key.X,Key.Y,Role,*Meshes[Role]->GetPathName(),*GetPathNameSafe(Batch->GetMaterial(0)),Poses[Role].Num(),Signature,
+                int32(Batch->GetCollisionEnabled()!=ECollisionEnabled::NoCollision),int32(Batch->bEvaluateWorldPositionOffset && LivingGroundWind(*Batch)));
+    }
+    if(!Parts.IsEmpty())LanternCoverTiles.Add(Key,MoveTemp(Parts));
+    if(FParse::Param(FCommandLine::Get(),TEXT("LanternTwinSmoke")))
+        UE_LOG(LogTemp,Display,TEXT("LANTERN_COVER_TILE tile=%d,%d canonical=%d offers=%d added=%d budget=%u root_or_lane=%d rock_or_grass=%d ground_rejected=%d"),
+            Key.X,Key.Y,CanonicalPlants.Num(),Offers.Num(),Accepted,R::CoverTileBudget,RootOrLane,RockOrGrass,GroundRejected);
+}
+
 void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
 {
     // Remember water and bare tiles too, until they leave the active area.
@@ -873,6 +1034,7 @@ void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
         if (Plants.IsEmpty()) Unwritten::Perception::FTurnScope::Observe(Plants,0);
     }
 #endif
+    AddLanternCoverTile(Key,Plants);
     if (Plants.IsEmpty()) return;
     if (IsWildwood() && FParse::Param(FCommandLine::Get(),TEXT("LanternTwinSmoke")))
         UE_LOG(LogTemp,Display,TEXT("LANTERN_MEADOW_CANONICAL tile=%d,%d count=%d"),Key.X,Key.Y,Plants.Num());

@@ -27,11 +27,17 @@ class Context(unittest.TestCase):
         t,r,p,w=fixture();w[1]=('breeze','0','0')
         with self.assertRaises(AssertionError):paired_context(t,r,p,w)
     def test_capture_is_not_qualification(self):
-        result={'lighting':[{'status':'PASS'} for _ in range(4)],'matched':True,'wind':{'status':'MEASURED','all_motion_observed':True,'all_tree_motion_observed':True},'shadow_regressions':{'software':[],'hardware':[]}}
+        result={'identity':{'example':'synthetic test'},'source':'synthetic source','lighting':[{'status':'PASS'} for _ in range(4)],'matched':True,'wind':{'status':'MEASURED','all_motion_observed':True,'all_tree_motion_observed':True,'sampled_skeletal_motion_observed':True,'young_roster':{'residual_motion_required':False}},'shadow_regressions':{'software':[],'hardware':[]}}
         self.assertEqual(measured_status(result),'MEASURED_PENDING_VISUAL_REVIEW')
-        for change in ({'all_motion_observed':False},{'all_tree_motion_observed':False}):
+        for change in ({'all_motion_observed':False},{'all_tree_motion_observed':False},{'sampled_skeletal_motion_observed':False},{'young_roster':None}):
             self.assertEqual(measured_status({**result,'wind':{**result['wind'],**change}}),'FAIL')
         self.assertEqual(measured_status({**result,'wind':None}),'FAIL')
+        young={'residual_motion_required':True,'static_count':3215}
+        pending={**result,'wind':{**result['wind'],'young_roster':young,'all_tree_motion_observed':False}}
+        self.assertEqual(measured_status(pending),'FAIL')
+        self.assertEqual(measured_status({**pending,'residual_wind':{'status':'PASS','roster':{**young,'static_count':1},'identity':result['identity'],'source':result['source']}}),'FAIL')
+        self.assertEqual(measured_status({**pending,'residual_wind':{'status':'PASS','roster':young,'identity':{'other':'revision'},'source':result['source']}}),'FAIL')
+        self.assertEqual(measured_status({**pending,'residual_wind':{'status':'PASS','roster':young,'identity':result['identity'],'source':result['source']}}),'MEASURED_PENDING_VISUAL_REVIEW')
         self.assertEqual(measured_status({**result,'shadow_regressions':{'hardware':[{'site':'Clearing'}]}}),'FAIL')
         self.assertEqual(measured_status({**result,'lighting':[{'status':'FAIL'}]*4}),'FAIL')
 

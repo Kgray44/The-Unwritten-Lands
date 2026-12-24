@@ -647,6 +647,12 @@ private:
     UPROPERTY(Transient)
     TObjectPtr<UMaterialInstanceDynamic> WetShingle;
     TMap<FIntPoint,TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent>> MeadowTiles;
+    // Decorative, independently streamed scan plants never join canonical
+    // MeadowTiles, which is also consumed by wildlife forage.
+    TMap<FIntPoint,TArray<TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent>>> LanternCoverTiles;
+    void AddLanternCoverTile(FIntPoint Key,const TArray<FTransform>& CanonicalPlants);
+    void RetireLanternCoverTile(FIntPoint Key);
+    void ClearLanternCoverTiles();
     TSharedPtr<struct FMeadowResidency> MeadowResidency;
     TMap<FIntPoint,TArray<Coast::StoneOutline>> StoneTiles;
     double StoneRadius=0.;
