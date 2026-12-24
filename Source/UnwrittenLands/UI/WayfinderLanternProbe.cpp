@@ -751,6 +751,11 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
             }
         auto Read=[](const TCHAR* Key){const auto* V=IConsoleManager::Get().FindConsoleVariable(Key);return V?V->GetInt():-1;};
         UE_LOG(LogTemp,Display,TEXT("LANTERN_RT_SPLIT_SITE name=%s master=%d lumen=%d sun=%d lights=%d fog=%d"),*Name,Read(TEXT("r.RayTracing.Enable")),Read(TEXT("r.Lumen.HardwareRayTracing")),RaySun,Lights,Read(TEXT("r.VolumetricFog.InjectRaytracedLights")));
+        // Read only in the isolated developer-editor diagnostic; actual
+        // player fog and all four independently selectable modes are untouched.
+        if (FParse::Param(Cmd,TEXT("LanternSurfaceDiagnostic")))
+            UE_LOG(LogTemp,Display,TEXT("LANTERN_RT_SURFACE_SITE name=%s fog=%d volume=%d injection=%d"),*Name,
+                Read(TEXT("r.Fog")),Read(TEXT("r.VolumetricFog")),Read(TEXT("r.VolumetricFog.InjectRaytracedLights")));
     }
 #endif
     UE_LOG(LogTemp,Display,TEXT("LANTERN_SITE name=%s twin=%d xyz=%.3f,%.3f,%.3f camera=%.3f,%.3f FOV=%.3f"),*Name,int(Island->LanternComparison),Best.X,Best.Y,Best.Z,Pitch,Yaw,PC->PlayerCameraManager ? PC->PlayerCameraManager->GetFOVAngle() : 0.f);
