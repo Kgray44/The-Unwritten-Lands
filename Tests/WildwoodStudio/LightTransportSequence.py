@@ -30,7 +30,7 @@ def compare(rows):
  stable=all(x is not None and .85<=x<=1.15 for x in r.values())
  comparisons={rows[i]["name"]:{k:ratio(rows[i]["scene_medians"][k],base[k]) for k in ("p10","p50","p90","ground75","centre75")} for i in range(2,6)}
  return {"status":"MEASURED_PERTURBATIONS" if stable else "RESTORE_UNRESOLVED","restored_fixed_ratio":r,"relative_to_fixed_baseline":comparisons,"not_additive_light_channels":True}
-def inspect(log,profile,commit,attempt,exit_code):
+def inspect(log,profile,commit,attempt,exit_code,expected_matched_ev=None):
  data=log.read_text(encoding="utf8",errors="replace");profile=profile.resolve()
  require(exit_code==0 and "LogExit: Exiting." in data and not re.search(r"STUDIO_TRANSPORT_SEQUENCE_FAIL|Fatal error|STUDIO_ART failed|STUDIO_WORLD refused",data),"actual native terminal failure")
  require(re.findall(r"GENESIS_BUILD ([^\r\n]*)",data)==[f"Studio {attempt} revision={commit[:8]}"],"missing exact source stamp")
@@ -39,6 +39,11 @@ def inspect(log,profile,commit,attempt,exit_code):
  require(len(arms)==len(caps)==8 and len(samples)==96 and len(cal)==1,"native route evidence incomplete")
  e,q,extended,lmax,ev,lo,hi=map(float,cal[0]);require(all(map(math.isfinite,(e,q,extended,lmax,ev,lo,hi))) and e>0 and q>0 and lo>0 and hi<=lo*1.20,"unstable actual auto exposure")
  require(close(lmax,.78/max(q,.01) if extended>0 else 1.) and close(ev,math.log2(1/(e*lmax))) and -10<=ev<=16,"fixed EV not derived from actual baseline")
+ matched=re.findall(r"STUDIO_TRANSPORT_MATCHED_EV measured=([-+.0-9eE]+) baseline=([-+.0-9eE]+)",data)
+ if expected_matched_ev is not None:
+  require(len(matched)==1 and close(float(matched[0][0]),ev) and close(float(matched[0][1]),expected_matched_ev) and -10<=expected_matched_ev<=16,"external measured baseline EV mismatch")
+  ev=expected_matched_ev
+ else: require(not matched,"unexpected external matched EV")
  results=[];previous_eye=previous_scene=previous_start=previous_epoch=0;dimensions=None;names=set()
  for i,name in enumerate(NAMES):
   arm,epoch,start,mask=tuple(map(int,(arms[i][0],arms[i][1],arms[i][2],caps[i][3])));fixed=i>0 and i<7;require(arm==i and epoch>previous_epoch and start>previous_start and mask==MASKS[i] and arms[i][3]==MODES[i] and int(arms[i][4])==fixed,"actual arm identity mismatch")
