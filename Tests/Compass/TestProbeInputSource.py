@@ -32,6 +32,22 @@ class ReviewRepair(unittest.TestCase):
         self.assertIn("if(!Admitted)",creation)
         self.assertIn("creation owner page did not open",creation)
 
+    def test_selected_field_actions_precede_long_expert_notes(self):
+        manual=(UI/"CompassManual.cpp").read_text(encoding="utf-8")
+        notes=manual.split("void SCompassManual::BuildNotes()",1)[1].split("void SCompassManual::SelectCategory",1)[0]
+        self.assertIn("if(NewNote&&NotesScroll)NotesScroll->SetScrollOffset(0.f)",notes)
+        for control in ('TEXT("Pin")','TEXT("Protect")','TEXT("Reset field")','TEXT("Hold to compare the actual scene")'):
+            self.assertLess(notes.index(control),notes.index('Paragraph(TEXT("Increase")'))
+            self.assertEqual(notes.count(control),1)
+        self.assertIn("D->QuickAccess&&!!Services->TogglePin",notes)
+        self.assertIn("D->LockEligible&&!!Services->ToggleProtect",notes)
+        self.assertIn("D->Previewable&&R.Pending.IsSet()&&!!Services->Compare",notes)
+        self.assertIn("button not in visible hit path",(UI/"CompassReviewPointer.h").read_text())
+        probe=(UI/"WayfinderCompassReview.cpp").read_text()
+        self.assertIn('!Click(TEXT("Pin"))',probe)
+        self.assertIn('Services->Read(Bloom).Pinned',probe)
+
+
     def test_ink_fields_preserve_editing(self):
         style=(UI/"CompassEditableInk.h").read_text()
         for action in ("SetBackgroundImageNormal","SetBackgroundImageHovered","SetBackgroundImageFocused","SetBackgroundImageReadOnly",

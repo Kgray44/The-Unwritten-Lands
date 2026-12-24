@@ -814,11 +814,25 @@ void SCompassManual::BuildNotes()
         }
         Notes->AddSlot().AutoHeight().Padding(4,10)[Label(Text,15,Ink,true)];return;}
     const auto Id=Selected.GetValue();const auto* D=Definition(Id);if(!D)return;const auto R=Value(Id);
-    const bool DrawNote=!ReduceMotion&&(!LastNotesArt.IsSet()||LastNotesArt.GetValue()!=Id);LastNotesArt=Id;
+    const bool NewNote=!LastNotesArt.IsSet()||LastNotesArt.GetValue()!=Id;
+    if(NewNote&&NotesScroll)NotesScroll->SetScrollOffset(0.f);
+    const bool DrawNote=!ReduceMotion&&NewNote;LastNotesArt=Id;
     Notes->AddSlot().AutoHeight().Padding(4,0,4,7)[SNew(SHorizontalBox)
         +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SBox).WidthOverride(49*TextScale).HeightOverride(49*TextScale)[SNew(SCompassSign,Str(D->Category),Pine,DrawNote)]]
         +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).Padding(9,0)[Label(Str(D->Label),19,Ink,true)]];
     Notes->AddSlot().AutoHeight().Padding(4,0,4,9)[SNew(SCompassStroke,Brass,DrawNote)];
+    // Keep the commonly used field actions ahead of long Expert notes.
+    Notes->AddSlot().AutoHeight().Padding(4,8)[Rule()];
+    auto Actions=SNew(SHorizontalBox)
+        + SHorizontalBox::Slot().Padding(2)[Action(R.Pinned?TEXT("Unpin"):TEXT("Pin"),[this,Id]{if(Services->TogglePin){const auto Result=Services->TogglePin(Id);SetStatus(Result?TEXT("Bookmark updated."):Str(Result.Reason));RefreshValues();BuildNotes();}},false,D->QuickAccess&&!!Services->TogglePin)]
+        + SHorizontalBox::Slot().Padding(2)[Action(R.Protected?TEXT("Unprotect"):TEXT("Protect"),[this,Id]{if(Services->ToggleProtect){const auto Result=Services->ToggleProtect(Id);SetStatus(Result?TEXT("Preset protection updated."):Str(Result.Reason));RefreshValues();BuildNotes();}},false,D->LockEligible&&!!Services->ToggleProtect)]
+        + SHorizontalBox::Slot().Padding(2)[Action(TEXT("Reset field"),[this,Id]{if(Services->Reset){const auto Result=Services->Reset(Id);SetStatus(Result?TEXT("Factory value in draft."):Str(Result.Reason));RefreshValues();BuildNotes();}},false,R.Available&&!!Services->Reset)];
+    Notes->AddSlot().AutoHeight().Padding(4,0,4,5)[Actions];
+    if(R.HasInherited&&Services->ResetInherited)Notes->AddSlot().AutoHeight().Padding(4,1)[Action(TEXT("Restore inherited preset value"),[this,Id]{const auto Result=Services->ResetInherited(Id);SetStatus(Result?TEXT("Inherited preset value in draft."):Str(Result.Reason));RefreshValues();BuildNotes();},false,R.Available)];
+    Notes->AddSlot().AutoHeight().Padding(4,1)
+        [SNew(SButton).ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder")).ContentPadding(0)
+         .OnPressed_Lambda([this]{BeginCompare();}).OnReleased_Lambda([this]{EndCompare();}).IsEnabled(D->Previewable&&R.Pending.IsSet()&&!!Services->Compare)
+            [SNew(SBorder).BorderImage(White()).BorderBackgroundColor(PaperShade).Padding(FMargin(9,7))[Label(TEXT("Hold to compare the actual scene"),12,Ink,true)]]];
     Notes->AddSlot().AutoHeight().Padding(4,0,4,11)[Label(Str(D->Description),14,Ink)];
     auto Paragraph=[this](FString Heading,FString Text,FLinearColor Color=FLinearColor::Transparent){if(Text.IsEmpty())return;Notes->AddSlot().AutoHeight().Padding(4,7,4,2)[Label(Heading.ToUpper(),10,Pine,true)];Notes->AddSlot().AutoHeight().Padding(4,0,4,7)[Label(MoveTemp(Text),12,Color)];};
     auto Pair=[&](FString Name,const TOptional<Compass::Value>& V){if(!V.IsSet())return;Paragraph(MoveTemp(Name),FormatValue(V.GetValue(),*D),Ink);};
@@ -849,17 +863,6 @@ void SCompassManual::BuildNotes()
         if(!D->Dependencies.empty()){TArray<FString>A;for(const auto& E:D->Dependencies)A.Add(Str(E.Setting));Paragraph(TEXT("Dependencies"),FString::Join(A,TEXT(" · ")));}
         for(const auto& Related:D->Related)if(const auto* Other=Definition(Related))Notes->AddSlot().AutoHeight().Padding(4,1)[Action(TEXT("Related › ")+Str(Other->Label),[this,Related]{const auto* RDef=Definition(Related);if(!RDef)return;RevealId=Related;SelectCategory(Str(RDef->Category));Select(Related,true);})];
     }
-    Notes->AddSlot().AutoHeight().Padding(4,8)[Rule()];
-    auto Actions=SNew(SHorizontalBox)
-        + SHorizontalBox::Slot().Padding(2)[Action(R.Pinned?TEXT("Unpin"):TEXT("Pin"),[this,Id]{if(Services->TogglePin){const auto Result=Services->TogglePin(Id);SetStatus(Result?TEXT("Bookmark updated."):Str(Result.Reason));RefreshValues();BuildNotes();}},false,D->QuickAccess&&!!Services->TogglePin)]
-        + SHorizontalBox::Slot().Padding(2)[Action(R.Protected?TEXT("Unprotect"):TEXT("Protect"),[this,Id]{if(Services->ToggleProtect){const auto Result=Services->ToggleProtect(Id);SetStatus(Result?TEXT("Preset protection updated."):Str(Result.Reason));RefreshValues();BuildNotes();}},false,D->LockEligible&&!!Services->ToggleProtect)]
-        + SHorizontalBox::Slot().Padding(2)[Action(TEXT("Reset field"),[this,Id]{if(Services->Reset){const auto Result=Services->Reset(Id);SetStatus(Result?TEXT("Factory value in draft."):Str(Result.Reason));RefreshValues();BuildNotes();}},false,R.Available&&!!Services->Reset)];
-    Notes->AddSlot().AutoHeight().Padding(4,0,4,5)[Actions];
-    if(R.HasInherited&&Services->ResetInherited)Notes->AddSlot().AutoHeight().Padding(4,1)[Action(TEXT("Restore inherited preset value"),[this,Id]{const auto Result=Services->ResetInherited(Id);SetStatus(Result?TEXT("Inherited preset value in draft."):Str(Result.Reason));RefreshValues();BuildNotes();},false,R.Available)];
-    Notes->AddSlot().AutoHeight().Padding(4,1)
-        [SNew(SButton).ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder")).ContentPadding(0)
-         .OnPressed_Lambda([this]{BeginCompare();}).OnReleased_Lambda([this]{EndCompare();}).IsEnabled(D->Previewable&&R.Pending.IsSet()&&!!Services->Compare)
-            [SNew(SBorder).BorderImage(White()).BorderBackgroundColor(PaperShade).Padding(FMargin(9,7))[Label(TEXT("Hold to compare the actual scene"),12,Ink,true)]]];
     if(D->Experimental&&Services->RestoreRealistic)Notes->AddSlot().AutoHeight().Padding(4,5)[Action(TEXT("Restore realistic physics"),[this]{Run(Services->RestoreRealistic,TEXT("Realistic values proposed; review and Apply."));},false,R.Available)];
 }
 

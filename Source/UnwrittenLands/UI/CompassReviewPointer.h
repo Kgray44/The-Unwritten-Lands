@@ -21,7 +21,7 @@ inline bool Click(FSlateApplication& Slate,const TSharedRef<SWidget>& Root,const
         if(W.GetType()==FName(TEXT("SButton"))&&W.IsEnabled()&&W.GetVisibility().IsVisible()&&Contains(Contains,W))return &static_cast<SButton&>(W);
         if(auto* Children=W.GetChildren())for(int32 I=0;I<Children->Num();++I)if(auto* Found=Self(Self,Children->GetChildAt(I).Get()))return Found;
         return nullptr;};
-    auto* Target=Find(Find,Root.Get());if(!Target)return false;
+    auto* Target=Find(Find,Root.Get());if(!Target){UE_LOG(LogTemp,Error,TEXT("COMPASS_INPUT no enabled visible button=%s"),Text);return false;}
     const auto Keep=Target->AsShared();const auto G=Target->GetCachedGeometry();
     if(G.GetLocalSize().X<5.||G.GetLocalSize().Y<5.)return false;
     const FVector2D Position=G.GetAbsolutePositionAtCoordinates(FVector2D(.5,.5));
@@ -29,7 +29,9 @@ inline bool Click(FSlateApplication& Slate,const TSharedRef<SWidget>& Root,const
     const FPointerEvent Move(0,Position,Position,Empty,EKeys::Invalid,0.f,FModifierKeysState());
     const auto Window=Slate.FindWidgetWindow(Keep);if(!Window)return false;
     auto Hits=Window->GetHittestGrid().GetBubblePath(Position,0.f,false,Move.GetUserIndex());
-    if(!Hits.ContainsByPredicate([&](const FWidgetAndPointer& Hit){return Hit.Widget==Keep;}))return false;
+    if(!Hits.ContainsByPredicate([&](const FWidgetAndPointer& Hit){return Hit.Widget==Keep;})){
+        UE_LOG(LogTemp,Error,TEXT("COMPASS_INPUT button not in visible hit path=%s at %.1f,%.1f size=%.1f,%.1f"),Text,Position.X,Position.Y,G.GetLocalSize().X,G.GetLocalSize().Y);return false;
+    }
     const FWidgetPath Path(MakeArrayView(Hits));
     Slate.RoutePointerMoveEvent(Path,Move,false);
     if(!Target->IsHovered()){
