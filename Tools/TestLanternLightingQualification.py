@@ -6,6 +6,17 @@ from PIL import Image
 import LanternLightingQualification as Q
 
 class LightingTest(unittest.TestCase):
+    def test_exact_proxy_requires_cohort_and_fresh_receipt(self):
+        arm="TwinMatureRayIsolation"
+        job={"ray_exact_proxy_diagnostic":True,"ray_cohort_diagnostic":True,"lantern_private":{"exact_proxy_trial":{"nodes":5712}}}
+        self.assertEqual(Q.exact_proxy_args(job,arm,True,1),["-LanternRTExactStaticProxy"])
+        with self.assertRaises(ValueError):Q.exact_proxy_args(job,"TwinYoungRayIsolation",True,1)
+        with self.assertRaises(ValueError):Q.exact_proxy_args({"ray_exact_proxy_diagnostic":True},arm,True,1)
+        rows="\n".join(f"LANTERN_RT_EXACT_PROXY_SITE name={n} count=8922 ray=8922 no_raster=8922 indirect=8922 missing=0" for n in Q.SITES)
+        self.assertTrue(Q.exact_proxy_attested(rows,True))
+        self.assertFalse(Q.exact_proxy_attested(rows.replace("no_raster=8922","no_raster=0"),True))
+        self.assertFalse(Q.exact_proxy_attested(rows.replace("ray=8922","ray=8921"),True))
+        self.assertFalse(Q.exact_proxy_attested(rows,False))
     def test_regular_skin_trial_is_scope_bound_and_counts_actual_registered_stems(self):
         scope={"ray_roster_matched_diagnostic":True,"ray_regular_skin_diagnostic":True}
         self.assertEqual(Q.regular_skin_args(scope,"TwinRegularSkinHardware",True,1),["-LanternRTRegularSkinTrial"])

@@ -160,6 +160,18 @@ def cohort_args(job,arm,twin,hardware):
     return [flags[arm]]
 
 
+def exact_proxy_args(job,arm,twin,hardware):
+    if not job.get("ray_exact_proxy_diagnostic"):return []
+    if not (job.get("ray_cohort_diagnostic") and job.get("lantern_private",{}).get("exact_proxy_trial") and arm=="TwinMatureRayIsolation" and twin and hardware==1):
+        raise ValueError("Explicit isolated exact static ray proxy diagnostic required")
+    return ["-LanternRTExactStaticProxy"]
+
+def exact_proxy_attested(text,expected):
+    prefix="LANTERN_RT_EXACT_PROXY_SITE "
+    if not expected:return prefix not in text
+    pattern=prefix+r"name=(\w+) count=8922 ray=8922 no_raster=8922 indirect=8922 missing=0"
+    return re.findall(pattern,text)==list(SITES) and text.count(prefix)==len(SITES)
+
 def cohort_attested(text,arm):
     prefix="LANTERN_RT_COHORT_SITE "
     if arm not in ("TwinYoungRayIsolation","TwinMatureRayIsolation"):return prefix not in text
@@ -239,6 +251,7 @@ def phase(job,engine,project,arm,attempt):
           *(["-LanternQualifiedWindPreview"] if twin and job.get("ray_roster_matched_diagnostic") else []),
           *regular_skin_args(job,name,twin,hardware),
           *cohort_args(job,name,twin,hardware),
+          *exact_proxy_args(job,name,twin,hardware),
           "-GenesisPackageSmoke","-LanternTwinSmoke","-LanternLightingReadback","-WaymarkTest","-BookRoute","-CoveMenuReview","-unattended","-RenderOffscreen","-NoSound","-SaveToUserDir",
           f"-UserDir={profile}",f"-abslog={log}","-NoSplash","-Windowed","-ForceRes","-ResX=1600","-ResY=900","-Deterministic","-fps=24",
           f"-seconds={frame//24+12}",f"-ExecCmds=DisableAllScreenMessages,CsvProfile FRAMES={frame+10}","-csvExecCmds="+commands]
@@ -261,7 +274,7 @@ def phase(job,engine,project,arm,attempt):
     if code!=0 or not log.is_file():return row
     text=log.read_text(encoding="utf-8",errors="replace")
     sites=attest_scene(text,job,engine,commands,twin,hardware,shade)
-    if sites is None or not regular_skin_attested(text,name=="TwinRegularSkinHardware") or not regular_proxy_sites_attested(text,name=="TwinRegularSkinHardware") or not cohort_attested(text,name):return row
+    if sites is None or not regular_skin_attested(text,name=="TwinRegularSkinHardware") or not regular_proxy_sites_attested(text,name=="TwinRegularSkinHardware") or not cohort_attested(text,name) or not exact_proxy_attested(text,bool(job.get("ray_exact_proxy_diagnostic"))):return row
     images=sorted((profile/"Saved"/"Screenshots").rglob("*.png"),key=lambda f:f.stat().st_mtime_ns)
     if len(images)!=len(SITES):raise RuntimeError("Expected exact seven real scene captures")
     row["sites"]=sites;row["log_sha256"]=digest(log)

@@ -506,6 +506,10 @@ def enqueue(summary, level, limitations, *, checkpoint=None):
                     if not private_lantern.get("instanced_material_trial"):
                         raise RuntimeError("Cohort isolation requires the exact corrected material stage")
                     job["ray_cohort_diagnostic"]=True
+                if os.environ.get("UNWRITTEN_LANTERN_RT_EXACT_PROXY_TRIAL")=="1":
+                    if not job.get("ray_cohort_diagnostic") or not private_lantern.get("exact_proxy_trial"):
+                        raise RuntimeError("Exact ray proxy requires source/fresh cohort admission")
+                    job["ray_exact_proxy_diagnostic"]=True
 
                 if os.environ.get("UNWRITTEN_LANTERN_RT_REGULAR_SKIN_TRIAL")=="1":
                     if private_lantern.get("ray_fallback_trial") or not private_lantern.get("ground_sm5_sampler"):

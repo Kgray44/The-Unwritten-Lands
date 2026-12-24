@@ -951,6 +951,27 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
             {
                 Batch->ComponentTags.Add(TEXT("LanternRTCohortMature"));
                 if (IsolateMature) Batch->SetVisibleInRayTracing(false);
+                if (IsolateMature && FParse::Param(FCommandLine::Get(),TEXT("LanternRTExactStaticProxy")))
+                {
+                    // Diagnostic only: actual source-render geometry, not a
+                    // visually substituted tree. Native skeletal raster remains.
+                    const FString ProxyPath=TEXT("/Game/Foundry/LanternRTProxy/SM_RT_")+SkinMesh->GetName();
+                    auto* Mesh=LoadObject<UStaticMesh>(nullptr,*ProxyPath);
+                    if (Mesh && Mesh->IsCompiling()) FAssetCompilingManager::Get().FinishAllCompilation();
+                    if (!Mesh || Mesh->IsCompiling() || !Mesh->IsNaniteAssembly()) return false;
+                    auto* LightMesh=NewObject<UHierarchicalInstancedStaticMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
+                    Generated.Add(LightMesh);LightMesh->ComponentTags.Add(TEXT("LanternRTExactStaticProxy"));
+                    LightMesh->SetupAttachment(Land);LightMesh->SetStaticMesh(Mesh);
+                    LightMesh->SetRenderInMainPass(false);LightMesh->SetRenderInDepthPass(false);
+                    LightMesh->SetVisibleInRayTracing(true);LightMesh->SetAffectDynamicIndirectLighting(true);
+                    LightMesh->SetAffectDistanceFieldLighting(false);LightMesh->SetEvaluateWorldPositionOffset(false);
+                    LightMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);LightMesh->SetCanEverAffectNavigation(false);
+                    LightMesh->SetGenerateOverlapEvents(false);LightMesh->SetCastShadow(true);
+                    LightMesh->SetCullDistances(TallMeshes.Contains(Entry.Key)?FMath::Max(StartCull,33000):StartCull,TallMeshes.Contains(Entry.Key)?FMath::Max(EndCull,41000):EndCull);
+                    LightMesh->AddInstances(Entry.Value,Tree,false,false);LightMesh->RegisterComponent();
+                    if (!LightMesh->IsRegistered() || LightMesh->GetInstanceCount()!=Entry.Value.Num()) return false;
+                    UE_LOG(LogTemp,Display,TEXT("LANTERN_RT_EXACT_PROXY source=%s mesh=%s count=%d"),*SkinMesh->GetPathName(),*Mesh->GetPathName(),LightMesh->GetInstanceCount());
+                }
             }
 #endif
             TArray<int32> Anim; Anim.Init(0,Entry.Value.Num());
