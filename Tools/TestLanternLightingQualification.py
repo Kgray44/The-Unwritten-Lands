@@ -29,7 +29,11 @@ class LightingTest(unittest.TestCase):
         self.assertFalse(Q.surface_sites_attested(rows,"TwinSplitHWSunRayFog"))
         hit="TwinSplitHWVSMHitNoFog"
         self.assertFalse(Q.surface_sites_attested(rows,hit))
-        self.assertTrue(Q.surface_sites_attested(rows.replace("hit=0","hit=1"),hit))
+        actual="\n".join(line.replace("hit=0","hit=1")+f"\nLANTERN_SITE name={n} twin=1\nLANTERN_RT_SURFACE_VIEW frame=999 mode=1 override=0 raygen=1 gi=1" for n,line in zip(Q.SITES,rows.splitlines()))
+        self.assertTrue(Q.surface_sites_attested(actual,hit))
+        self.assertFalse(Q.surface_sites_attested(actual.replace("override=0","override=1",1),hit))
+        self.assertFalse(Q.surface_sites_attested(actual.replace("raygen=1","raygen=0",1),hit))
+        self.assertFalse(Q.surface_sites_attested(actual.replace("gi=1","gi=0",1),hit))
         self.assertFalse(Q.surface_sites_attested(rows.replace("hit=0","hit=1").replace("force_opaque=0","force_opaque=1"),hit))
         self.assertIn("LightingMode 1",Q.surface_console(hit))
         self.assertIn("ForceOpaque 0",Q.surface_console(hit))

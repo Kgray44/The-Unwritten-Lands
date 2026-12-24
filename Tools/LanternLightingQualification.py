@@ -214,7 +214,17 @@ def surface_sites_attested(text,arm):
     if arm not in SURFACE_MODES:return prefix not in text
     injection,fog=fog_state(arm)
     pattern=prefix+rf"name=(\w+) fog={fog} volume={fog} injection={injection} hit={hit_lighting(arm)} allowed=1 force_opaque=0"
-    return re.findall(pattern,text)==list(SITES) and text.count(prefix)==len(SITES)
+    if re.findall(pattern,text)!=list(SITES) or text.count(prefix)!=len(SITES):return False
+    # Actual rendered view can override the global CVar; exact site witness
+    # from render thread confirms the engine's mode selection conditions.
+    if not hit_lighting(arm):return True
+    current=None;observations={}
+    for line in text.splitlines():
+        site=re.search(r"LANTERN_SITE name=(\w+) twin=",line)
+        if site:current=site[1] if site[1] in SITES else None
+        view=re.search(r"LANTERN_RT_SURFACE_VIEW frame=(\d+) mode=(\d+) override=(\d+) raygen=(\d+) gi=(\d+)",line)
+        if current and view:observations[current]=tuple(map(int,view.groups()[1:]))
+    return set(observations)==set(SITES) and all(v[0]==1 and v[1] in (0,3) and v[2:]==(1,1) for v in observations.values())
 
 def render_mode(job,arm,hardware,twin):
     if arm not in SPLIT_MODES:return hardware,hardware,0

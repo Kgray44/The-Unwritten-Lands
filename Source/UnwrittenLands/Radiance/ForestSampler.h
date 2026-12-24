@@ -7,6 +7,11 @@
 #include "SceneManagement.h"
 #include "SceneTexturesConfig.h"
 #include "ScreenPass.h"
+#if WITH_EDITOR
+#include "RenderUtils.h"
+#include "HAL/IConsoleManager.h"
+#include "RHI.h"
+#endif
 
 namespace Radiance
 {
@@ -110,6 +115,19 @@ public:
     {
         const auto& F=*V.Family;
         const auto Frame=F.FrameCounter;
+#if WITH_EDITOR
+        if (Requested && FParse::Param(FCommandLine::Get(),TEXT("LanternSurfaceDiagnostic")) && Frame%24==0)
+        {
+            // Per-view override can force Surface Cache even if the console
+            // says mode 1. Require the actual default/hit-lit view and supported
+            // RayGen dispatch rather than mistaking a saved CVar for operation.
+            const auto* Mode=IConsoleManager::Get().FindTConsoleVariableDataInt(TEXT("r.Lumen.HardwareRayTracing.LightingMode"));
+            UE_LOG(LogTemp,Display,TEXT("LANTERN_RT_SURFACE_VIEW frame=%llu mode=%d override=%d raygen=%d gi=%d"),Frame,
+                Mode?Mode->GetValueOnRenderThread():-1,int(V.FinalPostProcessSettings.LumenRayLightingMode),
+                int(CanUseRayTracingShaders(V.GetShaderPlatform()) && GRHISupportsRayTracingDispatchIndirect),
+                int(V.FinalPostProcessSettings.DynamicGlobalIlluminationMethod));
+        }
+#endif
         const auto Rect=UE::FXRenderingUtils::GetRawViewRectUnsafe(V);
         if (!Requested || V.bCameraCut || !V.State || Key!=V.GetViewKey() ||
             Scene!=F.Scene || Target!=F.RenderTarget || Size!=V.UnscaledViewRect.Size() ||
