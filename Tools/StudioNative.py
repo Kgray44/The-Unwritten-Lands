@@ -4,7 +4,7 @@ Never runs on import or changes the normal package registry. Full native work
 requires the global worker lease, real owner idle state, and exact copy receipt.
 """
 from __future__ import annotations
-import argparse,hashlib,json,os,re,struct,subprocess as sp,time
+import argparse,hashlib,json,os,re,struct,subprocess as sp,time,sys
 from pathlib import Path
 import psutil
 from StudioProject import ROOT,REPO,PROJECT_ROOT,regular,git,sha,source_identity
@@ -34,6 +34,10 @@ def inspect(log,profile,commit,attempt,exit_code):
     for layer in ("0","1"):
         if not any(t[2]==layer and int(t[3])>0 for t in tiles):raise RuntimeError("Actual forest layer was not rendered")
     if "STUDIO_ART_TILE" not in data:raise RuntimeError("Missing native art owner receipt")
+    sys.path.insert(0,str(REPO/"Tests/WildwoodStudio"))
+    from ArtEvidence import inspect_art
+    art=inspect_art(data)
+    if art["repeat_visits"]<1:raise RuntimeError("Native art re-entry identity was not witnessed")
     images={}
     for name in IMAGES:
         path=regular(profile,profile/"Saved/Screenshots"/(name+".png"))
@@ -44,7 +48,7 @@ def inspect(log,profile,commit,attempt,exit_code):
         images[name]={"width":w,"height":h,"sha256":sha(path),"file":str(path)}
     if len({x["sha256"] for x in images.values()})!=len(images):raise RuntimeError("Duplicate native frames")
     return {"status":"LOCAL_EDITOR_ROUTE_PASS_PENDING_VISUAL_REVIEW","source":commit,"terrain_digest":worlds[0][1],
-            "walk_cm":float(walks[0]),"actual_tile_records":len(tiles),"images":images,
+            "walk_cm":float(walks[0]),"actual_tile_records":len(tiles),"native_art":art,"images":images,
             "saved_journey_authority":False,"package_built":False}
 
 def foreign_native(owned=None):
