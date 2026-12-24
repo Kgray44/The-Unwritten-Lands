@@ -1,0 +1,132 @@
+{
+  "source_receipt_sha256": "002a28766da8cb875a6144054f5359fd85c38e5b30142c769339f4514925e11e",
+  "organic_manifest_sha256": "cd057c9e6c04b091ea9812322d78ebe6d0172d0c1e72fd2236bb3655d2c654f1",
+  "organic_orh_proof_sha256": "6279d202d195168479e37525cbb884258e0c584719e397501132519a14ef29f9",
+  "texture_bindings": {
+    "SoilBase": "/Game/Foundry/Scans/Floor/wjvpaff_tier_1/Textures/T_wjvpaff_4K_B",
+    "SoilNormal": "/Game/Foundry/Scans/Floor/wjvpaff_tier_1/Textures/T_wjvpaff_4K_N",
+    "SoilORH": "/Game/Foundry/Scans/Floor/wjvpaff_tier_1/Textures/T_WildwoodLantern_ORH",
+    "RockBase": "/Game/Foundry/Scans/Cliff/xibjbg3_tier_1/Textures/T_xibjbg3_4K_B",
+    "RockNormal": "/Game/Foundry/Scans/Cliff/xibjbg3_tier_1/Textures/T_xibjbg3_4K_N",
+    "RockORH": "/Game/Foundry/Scans/Cliff/xibjbg3_tier_1/Textures/T_WildwoodLantern_CliffORH",
+    "MossBase": "/Game/Foundry/OrganicStudy/T_LhMossBase",
+    "MossNormal": "/Game/Foundry/OrganicStudy/T_LhMossNormal",
+    "MossORH": "/Game/Foundry/OrganicStudy/T_LhMossORH",
+    "LeafBase": "/Game/Foundry/OrganicStudy/T_LhLeafBase",
+    "LeafNormal": "/Game/Foundry/OrganicStudy/T_LhLeafNormal",
+    "LeafORH": "/Game/Foundry/OrganicStudy/T_LhLeafORH",
+    "NeedleBase": "/Game/Foundry/OrganicStudy/T_LhNeedleBase",
+    "NeedleNormal": "/Game/Foundry/OrganicStudy/T_LhNeedleNormal",
+    "NeedleORH": "/Game/Foundry/OrganicStudy/T_LhNeedleORH"
+  },
+  "files": [
+    {
+      "package": "Content/Foundry/Scans/Floor/wjvpaff_tier_1/Textures/T_wjvpaff_4K_B.uasset",
+      "bytes": 32492392,
+      "sha256": "7ab29cae46645329dfec3c52addfcd507612cbbed4f6c0482977304d17050189"
+    },
+    {
+      "package": "Content/Foundry/Scans/Floor/wjvpaff_tier_1/Textures/T_wjvpaff_4K_N.uasset",
+      "bytes": 45179997,
+      "sha256": "ae4b2ec5080df7f66140c32049e637ee69627f6ca85b97e4a848dee93e928047"
+    },
+    {
+      "package": "Content/Foundry/Scans/Floor/wjvpaff_tier_1/Textures/T_WildwoodLantern_ORH.uasset",
+      "bytes": 32660597,
+      "sha256": "7d5058a96130c1db0dc812aebe8f5dde32c16975037f018d21cb185aa4f9194e"
+    },
+    {
+      "package": "Content/Foundry/Scans/Cliff/xibjbg3_tier_1/Textures/T_xibjbg3_4K_B.uasset",
+      "bytes": 35753170,
+      "sha256": "248957c75143e45fcf689663ce02543f970fd74dd085de74fc344eebdea7e070"
+    },
+    {
+      "package": "Content/Foundry/Scans/Cliff/xibjbg3_tier_1/Textures/T_xibjbg3_4K_N.uasset",
+      "bytes": 40691649,
+      "sha256": "7a8e45512f4dd278376558d7380a6f47cfab36591422d727b1c8a98bdb15ec0a"
+    },
+    {
+      "package": "Content/Foundry/Scans/Cliff/xibjbg3_tier_1/Textures/T_WildwoodLantern_CliffORH.uasset",
+      "bytes": 28467347,
+      "sha256": "6ee6202f59a3b9ebaaba3299a077d26da53cbba2b9da99d5519bdda68dc25f61"
+    },
+    {
+      "package": "Content/Foundry/OrganicStudy/T_LhMossBase.uasset",
+      "bytes": 11160614,
+      "sha256": "648658f82e87d521dc3e34b674d5c5a3d24f79b8f496360dbaa3fafac2f2b091"
+    },
+    {
+      "package": "Content/Foundry/OrganicStudy/T_LhMossNormal.uasset",
+      "bytes": 12769776,
+      "sha256": "99ed6736a890b7feb7f6d0d481a5f08ab970db0b6ce20aa5f0bf626338d33da8"
+    },
+    {
+      "package": "Content/Foundry/OrganicStudy/T_LhMossORH.uasset",
+      "bytes": 9154434,
+      "sha256": "a2da447b27e3cb12659c5fd6749de11993cf4940a7691efce4e9c5fe92bdb451"
+    },
+    {
+      "package": "Content/Foundry/OrganicStudy/T_LhLeafBase.uasset",
+      "bytes": 24741384,
+      "sha256": "28775463993644d83f20d19d16051ce86df983f22cbc32341b7117ad811945e3"
+    },
+    {
+      "package": "Content/Foundry/OrganicStudy/T_LhLeafNormal.uasset",
+      "bytes": 11825646,
+      "sha256": "ef09817f7aebc99ceea3712566ffcd5a15a0683c19d48bd13e92268c212121d4"
+    },
+    {
+      "package": "Content/Foundry/OrganicStudy/T_LhLeafORH.uasset",
+      "bytes": 8595598,
+      "sha256": "567e50a53911d8b728f8a705d7fc130885115609458ab213a3a8b581a520eca4"
+    },
+    {
+      "package": "Content/Foundry/OrganicStudy/T_LhNeedleBase.uasset",
+      "bytes": 10691419,
+      "sha256": "fa184c4174032f00cd74ec7daff42efd5b3a10af49b134fad1a506af9b466239"
+    },
+    {
+      "package": "Content/Foundry/OrganicStudy/T_LhNeedleNormal.uasset",
+      "bytes": 13135067,
+      "sha256": "2e559e0dcbeef2785e57514c4af7901a31c01a3a0a4362ea80eff80afc7b8919"
+    },
+    {
+      "package": "Content/Foundry/OrganicStudy/T_LhNeedleORH.uasset",
+      "bytes": 11014494,
+      "sha256": "47ee25e764805863b13d66081d184eae00dea1180fb20ed98511f216d91acd92"
+    },
+    {
+      "package": "Content/Foundry/Scans/Floor/wjvpaff_tier_1/Textures/T_wjvpaff_4K_H.uasset",
+      "bytes": 8284732,
+      "sha256": "02e0fc721d8a6dc1ecc49b5c097e97725a89127e7a9cda780136d20955f13772"
+    },
+    {
+      "package": "Content/Foundry/Scans/Floor/wjvpaff_tier_1/Textures/T_wjvpaff_4K_ORM.uasset",
+      "bytes": 27224477,
+      "sha256": "62722acd7164f6b47652bf2aca95436ddc2a6c31ca7a60d6658c1e2f6f332da2"
+    },
+    {
+      "package": "Content/Foundry/Scans/Cliff/xibjbg3_tier_1/Textures/T_xibjbg3_4K_H.uasset",
+      "bytes": 6102510,
+      "sha256": "b9e1bbc8e5946fa1b514ecef0a482bb9b3d3c7ed6b8ac3a95d3b74bde7d0e5ec"
+    },
+    {
+      "package": "Content/Foundry/Scans/Cliff/xibjbg3_tier_1/Textures/T_xibjbg3_4K_ORM.uasset",
+      "bytes": 23376884,
+      "sha256": "2ae6f38a31f741d583b75877ffa89d136ed1d0f893a208bac6dba791e2e7ae56"
+    },
+    {
+      "package": "Content/Foundry/Scans/Floor/wjvpaff_tier_1/Materials/MI_wjvpaff.uasset",
+      "bytes": 71532,
+      "sha256": "f09ad94fdfe2d6adbade778f7a566baa0197ba9ac0d961cf278f3a293fbe1a28"
+    }
+  ],
+  "height_provenance": {
+    "Soil": "actual source T_wjvpaff_4K_H repacked ORH B",
+    "Rock": "actual source T_xibjbg3_4K_H repacked ORH B",
+    "Moss": "forest_leaves_02 official displacement, ORH B",
+    "Leaf": "leaves_forest_ground official displacement, ORH B",
+    "Needle": "forrest_ground_03 official displacement, ORH B"
+  },
+  "scope": "private source package identities only; no licensed binaries"
+}
