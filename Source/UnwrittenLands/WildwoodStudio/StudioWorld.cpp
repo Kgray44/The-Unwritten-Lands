@@ -677,7 +677,7 @@ bool AIsland::StudioHydraulicWaterWitness(const FStudioCoveragePoint& Point,cons
             Result.LocalAreaM2,Result.LocalSteepM2,Result.LocalWetSteepM2,Result.LocalCrossSteepM2,Result.LocalGrade,Result.WaterErrorCm,Result.GroundErrorCm,Result.ContactErrorCm,int32(Result.FilmABI));
         if(Full)UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_SECTION vertices=%d faces=%d wet_area_m2=%.6f steep_area_m2=%.6f max_grade=%.6f max_water_error_cm=%.6f actual_section=1 material_abi=1"),
             Result.Vertices,Result.Faces,Result.GlobalAreaM2,Result.GlobalSteepM2,Result.GlobalGrade,Result.WaterErrorCm);
-        const bool RequiredWet=FCString::Strcmp(Label,TEXT("Bank"))==0||FCString::Strcmp(Label,TEXT("BankReference"))==0||FCString::Strcmp(Label,TEXT("Shore"))==0;
+        const bool RequiredWet=FCString::Strcmp(Label,TEXT("Bank"))==0||FCString::Strcmp(Label,TEXT("BankReference"))==0||FCString::Strcmp(Label,TEXT("Shore"))==0||FCString::Strcmp(Label,TEXT("PondOutlet"))==0;
         if(RequiredWet&&(Anchor.Wet||Result.RegionFaces<10||Result.ContactWet<4))return false;
         // The prior pathological Bank surface was not a genuine waterfall.
         // Keep an explicit physical cross-grade gate for the matched anchor.
@@ -738,6 +738,92 @@ bool AIsland::StudioHydraulicShoreProbe(FStudioCoveragePoint& Out) const
         Out.World=GetActorTransform().TransformPosition(FVector(X*100.,Y*100.,Q.HeightM*100.+112.));
     }
     return Best>-1.e8;
+}
+bool AIsland::StudioHydraulicOutletProbe(FStudioHydraulicOutlet& Out) const
+{
+    if(!StudioRun||!Ready||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("StudioHydraulicCloseWitness")))return false;
+    const auto& Run=*StudioRun;const auto& Nodes=Run.Field.Nodes();const auto& Spec=Run.Field.GetRecipe();
+    const auto N=Run.Field.Width();double Best=-1.e9;
+    for(std::size_t Index=0;Index<Nodes.size();++Index){
+        const auto& From=Nodes[Index];if(From.PondBasin==WildwoodStudio::NoReceiver||From.Receiver==WildwoodStudio::NoReceiver)continue;
+        const auto& To=Nodes[From.Receiver];if(!To.Channel||To.PondBasin==From.PondBasin||To.MeshWaterStageM!=From.MeshPondStageM)continue;
+        const auto XY=[&](std::size_t I){return FVector2D(double(I%N)*Spec.CellM-Spec.HalfExtentM,double(I/N)*Spec.CellM-Spec.HalfExtentM);};
+        FVector2D Spill=XY(From.Receiver);auto Wet=ArtSite(Run,Spill.X,Spill.Y);
+        if(!Wet.Valid||Wet.WaterDepthM<.10)continue;
+        for(double Radius:{2.,3.,4.,5.,6.,8.})for(unsigned D=0;D<16;++D){
+            const double Angle=double(D)*UE_PI/8.;const FVector2D M=Spill+FVector2D(FMath::Cos(Angle),FMath::Sin(Angle))*Radius;
+            const auto Q=ArtSite(Run,M.X,M.Y);if(!Q.Valid||Q.Wet||Q.NormalZ<.88||Q.HeightM<.25)continue;
+            const FVector2D Tangent(-FMath::Sin(Angle),FMath::Cos(Angle));bool Clear=false;
+            for(double Sign:{-1.,1.}){bool Dry=true;for(double S=0.;S<=3.5;S+=.5){const auto P=M+Tangent*(S*Sign);const auto T=ArtSite(Run,P.X,P.Y);if(!T.Valid||T.Wet||T.NormalZ<.85){Dry=false;break;}}Clear|=Dry;}
+            if(!Clear)continue;
+            const double Score=Q.NormalZ+.22*Q.FernPotential-.04*Radius-.08*Q.Moisture;if(Score<=Best)continue;
+            Best=Score;Out=FStudioHydraulicOutlet{};Out.OutletM=Spill;Out.Basin=From.PondBasin;Out.StageM=From.MeshPondStageM;
+            Out.View.LocalM=M;Out.View.HeightM=Q.HeightM;Out.View.Slope=Q.Slope;Out.View.WetDistanceM=Radius;
+            Out.View.LookYaw=FMath::RadiansToDegrees(FMath::Atan2(Spill.Y-M.Y,Spill.X-M.X));
+            Out.View.World=GetActorTransform().TransformPosition(FVector(M.X*100.,M.Y*100.,Q.HeightM*100.+112.));
+        }
+    }
+    return Best>-1.e8;
+}
+bool AIsland::StudioHydraulicOutletContact(const FStudioHydraulicOutlet& Point) const
+{
+    if(!StudioRun||!Ready)return false;
+    const auto Q=StudioRun->Mesh.Query(Point.OutletM.X,Point.OutletM.Y);
+    if(!Q.Valid||Q.DepthM<.10)return false;
+    const FVector Actual=GetActorTransform().TransformPosition(FVector(Point.OutletM.X*100.,Point.OutletM.Y*100.,Q.WaterM*100.));
+    FCoastalWater Contact{};double Height=0.;
+    if(!StudioGround(Actual,Height,&Contact,nullptr)||!Contact.Valid||!Contact.IsCreek||Contact.HasSwell)return false;
+    const double Error=FMath::Max(FMath::Abs(Contact.SurfaceZ-Actual.Z),FMath::Abs(Contact.MeanDepth-Q.DepthM*100.));
+    if(Error>1.5)return false;
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_OUTLET basin=%llu shared_stage_m=%.6f xy_m=%.3f,%.3f actual_surface_m=%.6f actual_depth_m=%.6f contact_error_cm=%.6f connected_spill=1 flow_solved=0"),static_cast<unsigned long long>(Point.Basin),Point.StageM,Point.OutletM.X,Point.OutletM.Y,Q.WaterM,Q.DepthM,Error);
+    // Signed transect from actual dry shore to the actual wet spill. No
+    // visual depth inference and no fabricated current.
+    for(unsigned I=0;I<=8;++I){
+        const FVector2D P=FMath::Lerp(Point.View.LocalM,Point.OutletM,double(I)/8.);
+        const auto V=StudioRun->Mesh.Query(P.X,P.Y);if(!V.Valid)return false;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_DEPTH_PROFILE index=%u xy_m=%.3f,%.3f terrain_m=%.6f stage_m=%.6f depth_m=%.6f wet=%d"),I,P.X,P.Y,V.HeightM,V.WaterM,V.DepthM,int32(V.Wet));
+    }
+    return StudioHydraulicWaterWitness(Point.View,TEXT("PondOutlet"));
+}
+bool AIsland::StudioHydraulicContactSettled() const
+{
+    return StudioRun&&StudioRun->GroundLife.Contact.Active.IsEmpty();
+}
+bool AIsland::StudioHydraulicContactOpportunity(const FVector& Start,const FVector& Direction,double Required,FStudioHydraulicOpportunity& Out) const
+{
+    Out=FStudioHydraulicOpportunity{};if(!StudioRun||!Ready||Required<=0.||Direction.IsNearlyZero())return false;
+    const auto& Run=*StudioRun;const double Now=GetWorld()->GetTimeSeconds();Out.Wet=GroundWetness(Now);Out.Rain=RainAt(Start,Now);
+    const FVector Flat=Direction.GetSafeNormal2D();
+    const auto Inspect=[&](UHierarchicalInstancedStaticMeshComponent* Group,bool Rooted){
+        if(!Group||!Group->IsRegistered()||!Group->GetStaticMesh())return;
+        const FString MeshName=Group->GetStaticMesh()->GetName();
+        const bool Leaf=MeshName==TEXT("SM_Litter_BirchTorn")||MeshName==TEXT("SM_Litter_NeedleCast");
+        const bool Twig=MeshName==TEXT("SM_Litter_ForkedTwig")||MeshName==TEXT("SM_Litter_StormStick");
+        if(!Rooted&&!Leaf&&!Twig)return;
+        for(int32 I=0;I<Group->GetInstanceCount();++I){FTransform Actual;if(!Group->GetInstanceTransform(I,Actual,true))continue;
+            const FVector Delta=Actual.GetLocation()-Start;const double Along=FVector::DotProduct(Delta,Flat);
+            if(Along<0.||Along>Required||(Delta-Flat*Along).Size2D()>(Rooted?53.:27.))continue;
+            const FVector Local=GetActorTransform().InverseTransformPosition(Actual.GetLocation());const auto Q=ArtSite(Run,Local.X*.01,Local.Y*.01);
+            if(!Q.Valid||Q.Wet||Q.WaterDepthM>.001)continue;
+            if(Rooted){++Out.Roots;continue;}
+            const double Rain=RainAt(Actual.GetLocation(),Now),Damp=WildwoodStudio::GroundLife::LitterDamp(Q.Moisture,Out.Wet,Rain);
+            if(Leaf){++Out.Leaves;if(Damp<.22&&Rain<.22)++Out.DryLeaves;}
+            if(Twig){++Out.Twigs;if(Damp<.22&&Rain<.22)++Out.DryTwigs;}
+        }
+    };
+    // Read only the exact registered local tile ownership, not spawned
+    // substitute clutter or manipulated contact inputs.
+    const FVector Local=GetActorTransform().InverseTransformPosition(Start);
+    const FIntPoint Focus(FMath::FloorToInt(Local.X/1600.),FMath::FloorToInt(Local.Y/1600.));
+    for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X){
+        const FIntPoint Key=Focus+FIntPoint(X,Y);
+        if(const auto* Loose=Run.GroundLife.LitterGroups.Find(Key))for(const auto& Entry:*Loose)Inspect(Entry.Get(),false);
+        for(const auto* Map:{&Run.NearTiles,&Run.CanopyTiles})if(const auto* Tile=Map->Find(Key);Tile&&Tile->IsValid()){
+            TArray<WildwoodStudio::FStudioGroundLife::Group*> Roots;WildwoodStudio::FStudioGroundLife::RootedGroups(**Tile,Roots);
+            for(auto* Group:Roots)Inspect(Group,true);
+        }
+    }
+    return true;
 }
 bool AIsland::StudioCoverageSeat(const FVector2D& LocalM,const AActor* Ignore,FVector& Location) const
 {

@@ -545,6 +545,12 @@ public:
     bool StudioCoverageArtWitness(const FStudioCoveragePoint& Point,const TCHAR* Scene) const;
     bool StudioHydraulicWaterWitness(const FStudioCoveragePoint& Point,const TCHAR* Scene) const;
     bool StudioHydraulicShoreProbe(FStudioCoveragePoint& Out) const;
+    struct FStudioHydraulicOutlet {FStudioCoveragePoint View;FVector2D OutletM=FVector2D::ZeroVector;uint64 Basin=0;double StageM=0.;};
+    struct FStudioHydraulicOpportunity {int32 Leaves=0,Twigs=0,Roots=0,DryLeaves=0,DryTwigs=0;double Wet=0.,Rain=0.;};
+    bool StudioHydraulicOutletProbe(FStudioHydraulicOutlet& Out) const;
+    bool StudioHydraulicOutletContact(const FStudioHydraulicOutlet& Point) const;
+    bool StudioHydraulicContactOpportunity(const FVector& Start,const FVector& Direction,double Required,FStudioHydraulicOpportunity& Out) const;
+    bool StudioHydraulicContactSettled() const;
 #endif
     // Presentation witness only: no authority to grant a physically calibrated clamp.
     struct FLanternStemVisual
