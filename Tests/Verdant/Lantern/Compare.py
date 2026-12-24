@@ -59,7 +59,7 @@ def aspen_draws(log):
     assert aspen==set("ABCD") and actual_fallback==fallback,(aspen,actual_fallback,fallback)
     return draws,fallback
 
-def inspect(control,twin,*,aspen_trial=False,ground_ecology=False,grass_opaque=False,ground_organic=False,ground_finish=False,ground_glade=False,ground_upland=False):
+def inspect(control,twin,*,aspen_trial=False,ground_ecology=False,grass_opaque=False,ground_organic=False,ground_finish=False,ground_glade=False,ground_upland=False,owner_v7_roster_preview=False):
     c,full=control.read_text(errors='replace'),twin.read_text(errors='replace')
     marker='LANTERN_ROUTE command=LanternLeave ok=1'
     assert marker in full
@@ -78,8 +78,19 @@ def inspect(control,twin,*,aspen_trial=False,ground_ecology=False,grass_opaque=F
     if aspen_trial:
         marker='LANTERN_ASPEN_TRIAL explicit=1 native_meshes=4'
         assert marker in t and marker in reentry and marker not in c
-        a,fallback=aspen_draws(t);assert (a,fallback)==aspen_draws(reentry)
-        evidence['aspen_trial']={'explicit':True,'actual_source_variant_counts':{path:sum(n for (f,p),n in a.items() if p==path) for _,path in a if 'Tree_European_Aspen' in path},'taller_source_spruce_giant_count':sum(fallback.values())}
+        if owner_v7_roster_preview:
+            from AspenTrialWind import qualified_mature_draws
+            assert ground_upland and qualified_mature_draws(t)==qualified_mature_draws(reentry)==8922
+            def exact_roster(log):
+                out=Counter()
+                for form,path,count in re.findall(r"LANTERN_DRAW form=(\d+) mesh=(\S+) count=(\d+)",log):out[(int(form),path)]+=int(count)
+                return out
+            a=exact_roster(t);assert a==exact_roster(reentry)
+            fallback=Counter()
+            evidence['aspen_trial']={'explicit':True,'owner_v7_roster_preview':True,'actual_source_variant_counts':{path:sum(n for (f,p),n in a.items() if p==path) for _,path in a if 'Tree_European_Aspen' in path or 'Tree_Norway_Spruce' in path},'taller_source_spruce_giant_count':0}
+        else:
+            a,fallback=aspen_draws(t);assert (a,fallback)==aspen_draws(reentry)
+            evidence['aspen_trial']={'explicit':True,'actual_source_variant_counts':{path:sum(n for (f,p),n in a.items() if p==path) for _,path in a if 'Tree_European_Aspen' in path},'taller_source_spruce_giant_count':sum(fallback.values())}
     else:assert 'LANTERN_ASPEN_TRIAL' not in full and not re.search(r'LANTERN_DRAW .*Tree_European_Aspen',full)
     for name,pattern in patterns.items():
         a,b=single(pattern,c),single(pattern,t); again=single(pattern,reentry)

@@ -152,7 +152,7 @@ def phase(job,engine,blob,weather,attempt,staged,*,editor_project=None,inventory
         if not staged or editor_project!=engine.SRC/"UnwrittenLands.uproject":raise RuntimeError("Exact staged editor project required")
         launch=[engine.UE/"Engine/Binaries/Win64/UnrealEditor.exe",editor_project,"/Game/UnwrittenLands/Worlds/Maps/L_Windward","-game","-NoLiveCoding","-NoP4","-NoRestoreOpenAssets","-NoAutoRecompile"]
     else:launch=[private_path(engine.SLOTS/str(job["id"])/"Windows",engine.SLOTS/str(job["id"])/"Windows"/"UnwrittenLands.exe")]
-    args=[*launch,*(["-LanternAspenTrial"] if (job.get("lantern_private") or {}).get("aspen_trial") else []),"-GenesisPackageSmoke","-LanternTwinSmoke","-GroundContactWitness",
+    args=[*launch,*(["-LanternAspenTrial"] if (job.get("lantern_private") or {}).get("aspen_trial") else []),*(["-LanternQualifiedWindPreview"] if job.get("owner_v7_roster_preview") else []),"-GenesisPackageSmoke","-LanternTwinSmoke","-GroundContactWitness",
           "-WaymarkTest","-BookRoute","-CoveMenuReview","-unattended","-RenderOffscreen","-SaveToUserDir",
           f"-UserDir={p['profile']}",f"-abslog={p['log']}","-NoSplash","-Windowed","-ForceRes",
           "-ResX=1600","-ResY=900","-Deterministic","-fps=24","-NoIni",f"-seconds={frames//24+12}",

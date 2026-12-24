@@ -108,6 +108,7 @@ def qualify_staged(job, engine, *, resume_control=False):
               "-Deterministic","-fps=24",f"-seconds={frames//24+12}","-NoIni",f"-abslog={log}",
               "-csvGpuStats","-csvCategories=GPUMem",f"-ExecCmds=CsvProfile FRAMES={frames+120}","-csvExecCmds="+commands]
         if twin and trial:args.append("-LanternAspenTrial")
+        if twin and job.get("owner_v7_roster_preview"):args.append("-LanternQualifiedWindPreview")
         engine.player_window()
         engine.preflight()
         if twin:
@@ -130,7 +131,7 @@ def qualify_staged(job, engine, *, resume_control=False):
         elif saves!=seed:
             raise RuntimeError("Twin comparison mutated the copied disposable save")
         outputs[name]={"profile":profile,"log":log,"log_sha256":sha(log),"captures":captures,"save_sha256":saves}
-    evidence=mod.inspect(outputs["Control"]["log"],outputs["Twin"]["log"],aspen_trial=trial,ground_ecology=ticket.get("ground_ecology_derived") is True,grass_opaque=ticket.get("grass_opaque_derived") is True,ground_organic=ticket.get("ground_organic_derived") is True,ground_finish=ticket.get("ground_organic_finish") is True,ground_glade=ticket.get("ground_organic_glade") is True,ground_upland=ticket.get("ground_organic_upland") is True)
+    evidence=mod.inspect(outputs["Control"]["log"],outputs["Twin"]["log"],aspen_trial=trial,ground_ecology=ticket.get("ground_ecology_derived") is True,grass_opaque=ticket.get("grass_opaque_derived") is True,ground_organic=ticket.get("ground_organic_derived") is True,ground_finish=ticket.get("ground_organic_finish") is True,ground_glade=ticket.get("ground_organic_glade") is True,ground_upland=ticket.get("ground_organic_upland") is True,owner_v7_roster_preview=job.get("owner_v7_roster_preview") is True)
     if not evidence or not evidence.get("regions") or not evidence.get("draws") or evidence.get("reentry")!="PASS":
         raise RuntimeError("Lantern identity and region proof incomplete")
     if {x["sha256"] for x in outputs["Control"]["captures"]}=={x["sha256"] for x in outputs["Twin"]["captures"]}:
@@ -153,6 +154,7 @@ def proof_passed(job,result,engine):
             return False
         if bool(result.get("aspen_trial")) != bool(job["lantern_private"].get("aspen_trial")):return False
         if result.get("aspen_trial") and not result["evidence"].get("aspen_trial",{}).get("explicit"):return False
+        if bool(result["evidence"].get("aspen_trial",{}).get("owner_v7_roster_preview"))!=bool(job.get("owner_v7_roster_preview")):return False
         key=f"{job['id']:03}"
         outputs=result["outputs"]
         for name in ("Control","Twin"):

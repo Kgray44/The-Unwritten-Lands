@@ -221,8 +221,11 @@ bool OriginalPivotTrialRequested()
 bool QualifiedWindTrialRequested()
 {
     // Private editor qualification only: all three explicit switches.
-    return AspenTrialRequested() && FParse::Param(FCommandLine::Get(),TEXT("LanternTwinSmoke")) &&
-        FParse::Param(FCommandLine::Get(),TEXT("LanternQualifiedWindTrial")) && !NativeAlderTrialRequested();
+    const bool Diagnostic=FParse::Param(FCommandLine::Get(),TEXT("LanternTwinSmoke")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("LanternQualifiedWindTrial"));
+    // Explicit separate owner preview launcher, not ordinary production.
+    const bool Preview=FParse::Param(FCommandLine::Get(),TEXT("LanternQualifiedWindPreview"));
+    return AspenTrialRequested() && (Diagnostic || Preview) && !NativeAlderTrialRequested();
 }
 bool CanUseAspenYoung(double StockHeightCm)
 {

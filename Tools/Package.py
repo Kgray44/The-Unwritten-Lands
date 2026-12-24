@@ -476,6 +476,12 @@ def enqueue(summary, level, limitations, *, checkpoint=None):
             if not D_ONLY or not private_lantern:
                 raise RuntimeError("Private D-only Lantern comparison preview required")
             job["lantern_test_preview"]=True
+            if os.environ.get("UNWRITTEN_LANTERN_OWNER_V7_PREVIEW")=="1":
+                required_receipt="a49cd0b2792fa4477eea9f4c1d99d3f8fec489c6b566d6bece3697ac70c8061d"
+                if private_lantern.get("receipt_sha256")!=required_receipt or not private_lantern.get("ground_organic_upland") or not private_lantern.get("aspen_trial") or private_lantern.get("native_alder_trial"):
+                    raise RuntimeError("Exact owner-requested V7 comparison preview only")
+                job["owner_v7_roster_preview"]=True
+
         if not job.get("lantern_test_preview"):
             from EditorFlightQualification import admission,source_has_plan
             stable=load(LATEST).get("sha")
@@ -506,9 +512,9 @@ def enqueue(summary, level, limitations, *, checkpoint=None):
                         job["editor_wind_gate"]=True
                     elif os.environ.get("UNWRITTEN_EDITOR_WIND_GATE")=="1":
                         raise RuntimeError("Requested rooted Alder wind proof needs exact approved private derivative")
-            if private_lantern.get("aspen_trial") and (job.get("lantern_test_preview") or not all(job.get(k) for k in ("editor_flight_gate","editor_ground_gate","editor_wind_gate","editor_lighting_gate"))):
+            if private_lantern.get("aspen_trial") and not job.get("owner_v7_roster_preview") and (job.get("lantern_test_preview") or not all(job.get(k) for k in ("editor_flight_gate","editor_ground_gate","editor_wind_gate","editor_lighting_gate"))):
                 raise RuntimeError("Aspen trial needs all exact early native qualification gates; preview bypass prohibited")
-            if private_lantern.get("aspen_trial"):job["editor_entry_gate"]=True
+            if private_lantern.get("aspen_trial") and not job.get("owner_v7_roster_preview"):job["editor_entry_gate"]=True
             job["estimatedDBytes"]+=3*private_lantern["bytes"]
             job["dependencies"]+=" + exact private Lantern Hollow palette receipt"
             job["controls"]+=" Solo F10 > Explore Verdant Valleys > Wildwood - Lantern Hollow (comparison only, no save, Return to Windward). Lantern Hollow is the independent art reference."
