@@ -6,6 +6,6 @@ public class CanopyReview : ModuleRules
     {
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PublicDependencyModuleNames.AddRange(new[] { "Core", "Engine" });
-        PrivateDependencyModuleNames.AddRange(new[] { "CoreUObject", "Json", "RenderCore", "Renderer", "RHI" });
+        PrivateDependencyModuleNames.AddRange(new[] { "CoreUObject", "Json", "RenderCore", "Renderer", "RHI", "MaterialBaking", "MeshDescription", "StaticMeshDescription" });
     }
 }
