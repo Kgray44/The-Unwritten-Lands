@@ -56,6 +56,7 @@ struct TerrainSample {
     // Local hydraulic stage support for exact adaptive water clipping; old terrain/habitat recipe remains unchanged.
     double MeshWaterSurfaceM=0.,MeshWaterStageDX=0.,MeshWaterStageDY=0.;
     bool MeshWaterConstrained=false,MeshWaterChannel=false,MeshWaterSpill=false;
+    std::size_t MeshWaterSourceNode=NoReceiver,MeshWaterSourceBasin=NoReceiver;
 };
 // A root shoulder is a physical terrain contribution only when the caller
 // owns the corresponding rooted tree placement; do not apply it to water.
@@ -97,7 +98,7 @@ class TerrainField {
         return Lerp(Lerp(fn(G[Id(i,j)]),fn(G[Id(i+1,j)]),a-double(i)),Lerp(fn(G[Id(i,j+1)]),fn(G[Id(i+1,j+1)]),a-double(i)),b-double(j));
     }
     bool InBounds(double x,double y)const{return N>1&&std::isfinite(x)&&std::isfinite(y)&&std::abs(x)<=R.HalfExtentM&&std::abs(y)<=R.HalfExtentM;}
-    struct Surface {double Macro=0.,Height=0.,CarvedHeight=0.,Water=0.,Micro=0.,Fine=0.,MeshWater=0.,MeshWaterDX=0.,MeshWaterDY=0.;bool Channel=false,Pond=false,MeshWaterConstrained=false,MeshWaterChannel=false,MeshWaterSpill=false;};
+    struct Surface {double Macro=0.,Height=0.,CarvedHeight=0.,Water=0.,Micro=0.,Fine=0.,MeshWater=0.,MeshWaterDX=0.,MeshWaterDY=0.;bool Channel=false,Pond=false,MeshWaterConstrained=false,MeshWaterChannel=false,MeshWaterSpill=false;std::size_t MeshWaterSourceNode=NoReceiver,MeshWaterSourceBasin=NoReceiver;};
     Surface SurfaceAt(double x,double y,bool meshHydraulics=true)const{
         Surface out;const double raw=Blend(x,y,[](const TerrainNode& n){return n.RawHeightM;});out.Macro=raw;out.Height=raw;out.Water=R.SeaLevelM;
         // Project onto shared continuous creek segments. Only a narrow bed is
@@ -111,10 +112,11 @@ class TerrainField {
         std::size_t nearestA=NoReceiver,nearestB=NoReceiver;
         const bool wantsStage=HydraulicTerrainReady;
         double pondDistance=1.e9,pondStage=R.SeaLevelM,pondDesignStage=R.SeaLevelM;
+        std::size_t nearestPondNode=NoReceiver;
         const int search=std::max(2,static_cast<int>(std::ceil((4.9+1.414213562373095*R.CellM)/R.CellM)));
         for(int j=std::max(0,yi-search);j<=std::min(static_cast<int>(N)-1,yi+search);++j)for(int i=std::max(0,xi-search);i<=std::min(static_cast<int>(N)-1,xi+search);++i){
             const auto idx=Id(static_cast<std::size_t>(i),static_cast<std::size_t>(j));const auto& a=G[idx];
-            if(wantsStage&&a.Pond){const double d=std::hypot(x-X(idx),y-Y(idx));if(d<pondDistance){pondDistance=d;pondDesignStage=a.FilledHeightM;pondStage=a.MeshPondStageM;}}
+            if(wantsStage&&a.Pond){const double d=std::hypot(x-X(idx),y-Y(idx));if(d<pondDistance){pondDistance=d;pondDesignStage=a.FilledHeightM;pondStage=a.MeshPondStageM;nearestPondNode=idx;}}
             if(!a.Channel||a.Receiver==NoReceiver)continue;
             const auto next=a.Receiver;const auto& b=G[next];const double dx=X(next)-X(idx),dy=Y(next)-Y(idx),den=dx*dx+dy*dy;
             if(den<=0.)continue;
@@ -205,7 +207,7 @@ class TerrainField {
             const double level=wet?stage:std::min(stage,out.Height-.025);
             if(level>out.MeshWater){
                 out.MeshWater=level;out.MeshWaterDX=stageDX;out.MeshWaterDY=stageDY;out.MeshWaterConstrained=level!=stage;
-                out.MeshWaterChannel=wet;out.MeshWaterSpill=wet&&stageDistance>=stageWidth;
+                out.MeshWaterChannel=wet;out.MeshWaterSpill=wet&&stageDistance>=stageWidth;out.MeshWaterSourceNode=nearestA;out.MeshWaterSourceBasin=nearestA==NoReceiver?NoReceiver:G[nearestA].PondBasin;
             }
         }
         if(pondDistance<=1.414213562373095*R.CellM+2.){
@@ -214,7 +216,7 @@ class TerrainField {
             // produces a fictitious inclined reservoir.
             const bool wet=out.Water>out.Height&&out.Pond&&pondStage>out.Height;
             const double level=wet?pondStage:std::min(pondStage,out.Height-.025);
-            if(level>out.MeshWater){out.MeshWater=level;out.MeshWaterDX=0.;out.MeshWaterDY=0.;out.MeshWaterConstrained=level!=pondStage;out.MeshWaterChannel=false;out.MeshWaterSpill=false;}
+            if(level>out.MeshWater){out.MeshWater=level;out.MeshWaterDX=0.;out.MeshWaterDY=0.;out.MeshWaterConstrained=level!=pondStage;out.MeshWaterChannel=false;out.MeshWaterSpill=false;out.MeshWaterSourceNode=nearestPondNode;out.MeshWaterSourceBasin=nearestPondNode==NoReceiver?NoReceiver:G[nearestPondNode].PondBasin;}
         }
         return out;
     }
@@ -349,6 +351,15 @@ public:
         // fixed iteration count or a visual smoothing shortcut. Pond members
         // share equality; channels transmit only downstream.
         std::priority_queue<Q,std::vector<Q>,std::greater<Q>> levels;
+        // An immediate routed outlet is the same physical spill interface.
+        // It also transmits a lower bankfull stage back into the basin; do not
+        // let a lower receiving section create a wedge against the pond.
+        std::vector<std::vector<std::size_t>> outletBasins(count);
+        for(std::size_t id=0;id<basins.size();++id)for(const auto v:basins[id].Members){
+            const auto receiver=next.G[v].Receiver;
+            if(receiver!=NoReceiver&&next.G[receiver].Channel&&next.G[receiver].PondBasin!=id)
+                outletBasins[receiver].push_back(id);
+        }
         for(std::size_t i=0;i<count;++i)if(next.G[i].Channel)levels.emplace(next.G[i].MeshWaterStageM,i);
         for(std::size_t id=0;id<basins.size();++id)levels.emplace(basins[id].Stage,count+id);
         const auto lowerNode=[&](std::size_t i,double stage){
@@ -362,6 +373,7 @@ public:
             if(u<count){
                 const auto& n=next.G[u];if(stage!=n.MeshWaterStageM)continue;
                 lowerBasin(n.PondBasin,stage);
+                for(const auto id:outletBasins[u])lowerBasin(id,stage);
                 if(n.Receiver!=NoReceiver){lowerNode(n.Receiver,stage);lowerBasin(next.G[n.Receiver].PondBasin,stage);}
             }else{
                 const auto id=u-count;const auto& basin=basins[id];if(stage!=basin.Stage)continue;
@@ -384,7 +396,7 @@ public:
     // The actual triangle mesh supplies vertex normals before classification.
     TerrainSample SurfaceSample(double x,double y)const{
         TerrainSample q;if(!InBounds(x,y))return q;q.Valid=true;
-        const auto surf=SurfaceAt(x,y);q.HeightM=surf.Height;q.MacroHeightM=surf.Macro;q.MicroHeightM=surf.Micro;q.FineHeightM=surf.Fine;q.WaterSurfaceM=surf.Water;q.MeshWaterSurfaceM=surf.MeshWater;q.MeshWaterStageDX=surf.MeshWaterDX;q.MeshWaterStageDY=surf.MeshWaterDY;q.MeshWaterConstrained=surf.MeshWaterConstrained;q.MeshWaterChannel=surf.MeshWaterChannel;q.MeshWaterSpill=surf.MeshWaterSpill;q.WaterDepthM=std::max(0.,surf.Water-surf.Height);q.Channel=surf.Channel&&q.WaterDepthM>.025;q.Pond=surf.Pond&&q.WaterDepthM>.025;q.Wet=q.WaterDepthM>.025;
+        const auto surf=SurfaceAt(x,y);q.HeightM=surf.Height;q.MacroHeightM=surf.Macro;q.MicroHeightM=surf.Micro;q.FineHeightM=surf.Fine;q.WaterSurfaceM=surf.Water;q.MeshWaterSurfaceM=surf.MeshWater;q.MeshWaterStageDX=surf.MeshWaterDX;q.MeshWaterStageDY=surf.MeshWaterDY;q.MeshWaterConstrained=surf.MeshWaterConstrained;q.MeshWaterChannel=surf.MeshWaterChannel;q.MeshWaterSpill=surf.MeshWaterSpill;q.MeshWaterSourceNode=surf.MeshWaterSourceNode;q.MeshWaterSourceBasin=surf.MeshWaterSourceBasin;q.WaterDepthM=std::max(0.,surf.Water-surf.Height);q.Channel=surf.Channel&&q.WaterDepthM>.025;q.Pond=surf.Pond&&q.WaterDepthM>.025;q.Wet=q.WaterDepthM>.025;
         q.FlowAreaM2=Blend(x,y,[](const TerrainNode& n){return n.FlowAreaM2;});q.DrainageDistanceM=Blend(x,y,[](const TerrainNode& n){return n.DrainageDistanceM;});
         return q;
     }

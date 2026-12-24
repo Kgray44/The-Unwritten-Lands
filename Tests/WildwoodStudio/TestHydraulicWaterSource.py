@@ -20,6 +20,7 @@ class HydraulicWaterSource(unittest.TestCase):
         self.assertIn("design-bankTerrain+.035",t)
         self.assertIn("b.MeshWaterStageM=std::min(b.MeshWaterStageM,a.MeshWaterStageM)",t)
         self.assertIn("lowerBasin(n.PondBasin,stage)",t)
+        self.assertIn("for(const auto id:outletBasins[u])lowerBasin(id,stage)",t)
         self.assertIn("next.G[v].MeshPondStageM=basins[id].Stage",t)
         self.assertIn("raw-drop*Smooth(.06,.45,pond)",t)
     def test_actual_mesh_clipping_and_material(self):
