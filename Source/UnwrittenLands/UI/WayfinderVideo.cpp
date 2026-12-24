@@ -246,6 +246,11 @@ bool SWayfinderMenu::RevertTimer(float)
     const auto O=ObserveDisplayPreview();const auto DecisionNow=Check(O);
     if(DecisionNow==Decision::Revert)
     {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if(FParse::Param(FCommandLine::Get(),TEXT("CompassWindowedPreviewReview")))
+            UE_LOG(LogTemp,Display,TEXT("COMPASS_WINDOWED_WATCHDOG actual_expired=%d focused=%d applied=%d active=%d owner=%d surface=%d monitor=%d"),
+                O.Now>=O.Deadline,O.Focused,O.Applied,O.Active,O.Owner,O.SameSurface,O.KnownMonitor&&O.SameMonitor);
+#endif
         Countdown.Reset();FinishPreview(false);
         Applied=TEXT("Display preview expired, lost focus or could not be verified. Previous display requested; nothing was saved.");
         Show(EFieldPage::Settings,Category);return false;

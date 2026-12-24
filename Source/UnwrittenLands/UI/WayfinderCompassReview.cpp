@@ -20,7 +20,7 @@
 #include "Misc/App.h"
 #include "UnrealClient.h"
 #include "Engine/Engine.h"
-#include "Engine/GameUserSettings.h"
+#include "GameFramework/GameUserSettings.h"
 #include "Engine/GameViewportClient.h"
 #include "InputKeyEventArgs.h"
 

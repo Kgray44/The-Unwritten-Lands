@@ -27,7 +27,7 @@ def inspect(log,profile,*,expected_revision,expected_resolution,exit_code):
     refused="COMPASS_WINDOWED NOT_RUN foreground_or_monitor_lease_unavailable=1 actual_windowed_unchanged=1"
     early="COMPASS_WINDOWED NOT_RUN early_watchdog_revert=1 actual_windowed_unchanged=1"
     tail=steps[49:]
-    if raw.count(full)==1 and tail==list(range(118,130)) and all(raw.count(s)==1 for s in ("COMPASS_WINDOWED stage=draft","COMPASS_WINDOWED stage=lease","COMPASS_WINDOWED stage=timeout restored=1280x720 saved_unchanged=1 elapsed_deadline=1","COMPASS_WINDOWED stage=keep")):
+    if raw.count(full)==1 and raw.count("COMPASS_WINDOWED_WATCHDOG actual_expired=1 focused=1 applied=1 active=1 owner=1 surface=1 monitor=1")==1 and tail==list(range(118,130)) and all(raw.count(s)==1 for s in ("COMPASS_WINDOWED stage=draft","COMPASS_WINDOWED stage=lease","COMPASS_WINDOWED stage=timeout restored=1280x720 saved_unchanged=1 elapsed_deadline=1","COMPASS_WINDOWED stage=keep")):
         display="LOCAL_WINDOWED_TIMEOUT_KEEP_RESTORE_PASS"
     elif raw.count(refused)==1 and tail==list(range(118,122)):
         display="NOT_RUN_FOREGROUND_OR_MONITOR_UNAVAILABLE"
