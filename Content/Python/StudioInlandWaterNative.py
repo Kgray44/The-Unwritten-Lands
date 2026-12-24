@@ -73,7 +73,7 @@ def author():
 
 def fresh():
     author_file=out/'author.json';a=json.loads(author_file.read_text());assert a['status']=='AUTHORED_PENDING_FRESH';assert sha(file(DERIVATIVE_PACKAGE))==a['derivative_asset_sha256']
-    src,g=verify_source();dst=lib.load_asset(DERIVATIVE_PACKAGE);assert isinstance(dst,u.Material);q=qualify(src,g,dst)
+    src,g=verify_source();dst=lib.load_asset(DERIVATIVE_PACKAGE);assert isinstance(dst,u.Material);assert not MEL.recompile_material(dst);q=qualify(src,g,dst)
     assert g==a['source_graph'] and q==a['derivative_graph'] and sha(file(DERIVATIVE_PACKAGE))==a['derivative_asset_sha256']
     write('fresh',{'status':'FRESH_GRAPH_VERIFIED_PENDING_RENDER','author_sha256':sha(author_file),'original_asset_sha256':ORIGINAL_ASSET_SHA,'derivative_asset_sha256':a['derivative_asset_sha256'],'derivative_graph':q,'release_eligible':False})
     u.log('STUDIO_INLAND_WATER_FRESH COMPLETE graph_verified=1 native_render_required=1')
