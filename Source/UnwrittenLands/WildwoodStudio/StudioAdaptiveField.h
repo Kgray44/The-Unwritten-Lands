@@ -1,0 +1,57 @@
+#pragma once
+#include "StudioAdaptiveMesh.h"
+#include "StudioTerrain.h"
+namespace WildwoodStudio {
+inline constexpr std::size_t StudioAdaptiveTriangleBudget=1'500'000;
+
+// One coarse habitat observation per four-metre block. Priorities are
+// quantized, stable and independent of player position. The exact planner
+// accounts for all transition triangles before admission.
+inline std::vector<AdaptiveIntent> StudioAdaptiveIntents(const TerrainField& Field,int Width)
+{
+    std::vector<AdaptiveIntent> Intent(std::size_t(Width)*std::size_t(Width));
+    const auto& R=Field.GetRecipe();
+    for(int Y=0;Y<Width;Y+=4)for(int X=0;X<Width;X+=4){
+        const int EndX=std::min(X+4,Width),EndY=std::min(Y+4,Width);
+        const double MX=.5*double(X+EndX)-R.HalfExtentM,MY=.5*double(Y+EndY)-R.HalfExtentM;
+        const auto Q=Field.Sample(MX,MY);
+        if(!Q.Valid||Q.Wet||Q.Channel||Q.NormalZ<.60||Q.HeightM-Q.WaterSurfaceM<.25)continue;
+        for(int J=Y;J<EndY;++J)for(int I=X;I<EndX;++I){
+            const double PX=double(I)+.5-R.HalfExtentM,PY=double(J)+.5-R.HalfExtentM;
+            const double Patch=.5+.5*Noise(R.Seed,PX,PY,9.3,151);
+            const double Score=.35*Q.CanopyPotential+.24*Q.FernPotential+.18*Q.RockPotential+.13*Q.Moisture+.10*Patch;
+            auto& A=Intent[std::size_t(J)*std::size_t(Width)+std::size_t(I)];
+            A.Priority=int(std::lround(10000.*Score));
+            if(Q.CanopyPotential>.28||Q.RockPotential>.29||Q.Moisture>.44)
+                A.FinePriority=int(std::lround(10000.*(.60*Score+.40*Patch)));
+        }
+    }
+    return Intent;
+}
+
+inline bool BuildStudioAdaptive(const TerrainField& Field,AdaptiveMesh& Mesh,AdaptivePlan& Plan,
+                                std::size_t Budget=StudioAdaptiveTriangleBudget)
+{
+    const double Size=2.*Field.GetRecipe().HalfExtentM;
+    if(!std::isfinite(Size)||Size<1.||Size>512.||std::abs(Size-std::round(Size))>1.e-8)return false;
+    const int Width=int(std::lround(Size));
+    const auto Intent=StudioAdaptiveIntents(Field,Width);
+    auto Chosen=MakeAdaptivePlan(Width,Intent,Budget);
+    if(!Chosen.Valid())return false;
+    AdaptiveMesh New;
+    if(!New.Build(Chosen,[&](double X,double Y,AdaptiveVertex& V){
+        const auto Q=Field.SurfaceSample(X,Y);if(!Q.Valid)return false;
+        V.HeightM=float(Q.HeightM);V.WaterM=float(Q.WaterSurfaceM);
+        V.DrainageM=float(Q.DrainageDistanceM);V.Channel=Q.Channel;return true;
+    }))return false;
+    for(auto& V:New.VertexFields()){
+        TerrainSample Q;Q.Valid=true;Q.HeightM=V.HeightM;Q.WaterSurfaceM=V.WaterM;
+        Q.WaterDepthM=std::max(0.,Q.WaterSurfaceM-Q.HeightM);Q.Wet=Q.WaterDepthM>.025;
+        Q.DrainageDistanceM=V.DrainageM;Q.NormalX=V.NX;Q.NormalY=V.NY;Q.NormalZ=V.NZ;
+        if(!Field.ClassifySurface(Q,New.X(V),New.Y(V)))return false;
+        V.Moisture=float(Q.Moisture);V.Canopy=float(Q.CanopyPotential);V.Fern=float(Q.FernPotential);
+        V.Rock=float(Q.RockPotential);V.Exposure=float(Q.Exposure);
+    }
+    Mesh=std::move(New);Plan=std::move(Chosen);return true;
+}
+} // namespace WildwoodStudio
