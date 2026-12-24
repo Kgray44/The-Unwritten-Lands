@@ -84,6 +84,31 @@ class Retention(unittest.TestCase):
         self.assertEqual(set(inventory(self.root)), {8, 9, 10})
         self.assertEqual(self.save.read_text(), "keep")
 
+    def test_owner_roster_preview_is_not_a_promoted_aspen_trial(self):
+        self.release()
+        self.reserve(11,False)
+        slot=self.slots/'11'
+        receipt="a"*64
+        job={"id":11,"sha":"preview","lantern_test_preview":True,
+             "owner_v7_roster_preview":True,
+             "lantern_private":{"aspen_trial":True,"ground_sm5_sampler":True,"receipt_sha256":receipt}}
+        gate={"id":11,"sha":"preview","status":"PASS","receipt_sha256":receipt,
+              "evidence":{"aspen_trial":{"explicit":True,"owner_v7_roster_preview":True,"promotion_ready":False}}}
+        (slot/'receipt.json').write_text(json.dumps(job))
+        (self.root/'active.json').unlink()
+        (self.evidence/'011-preview.json').write_text(json.dumps(job))
+        (self.evidence/'011-lantern-gate.json').write_text(json.dumps(gate))
+        (self.evidence/'011-files.json').write_text(json.dumps(manifest(slot)))
+        self.assertEqual(set(inventory(self.root)),{8,9,10,11})
+        self.assertEqual(json.loads((self.root/'latest.json').read_text())["id"],10)
+        for patch in ({"owner_v7_roster_preview":False},{"receipt_sha256":"b"*64}):
+            bad=dict(gate)
+            if "owner_v7_roster_preview" in patch:
+                bad["evidence"]={"aspen_trial":dict(gate["evidence"]["aspen_trial"],**patch)}
+            else:bad.update(patch)
+            (self.evidence/'011-lantern-gate.json').write_text(json.dumps(bad))
+            with self.assertRaises(RuntimeError):inventory(self.root)
+
     def test_private_preview_counts_as_slot_not_stable_latest(self):
         self.release()
         self.reserve(11,False)
