@@ -9,6 +9,48 @@ TILES=r"LANTERN_COVER_TILE tile=(-?\d+),(-?\d+) canonical=(\d+) offers=(\d+) add
 BATCH=r"LANTERN_COVER_BATCH tile=(-?\d+),(-?\d+) role=(\d+)(?: variant=(\d+))? source=(\S+) material=(\S+) count=(\d+) pose=([0-9a-f]+) collision=(\d+) rooted=(\d+)"
 RETIRE=r"LANTERN_COVER_RETIRE tile=(-?\d+),(-?\d+) batches=(\d+) remaining=(\d+)"
 
+RELIEF_ROLES={0:("Fern",16),1:("Moss",12),2:("Stone",12),3:("Roots",3),4:("Log",2)}
+RELIEF_BATCH=r"LANTERN_RELIEF_BATCH tile=(-?\d+),(-?\d+) role=(\d+) source=(\S+) material=(\S+) count=(\d+) pose=([0-9a-f]+) collision=(\d+) rooted=(\d+)"
+RELIEF_TILE=r"LANTERN_RELIEF_TILE tile=(-?\d+),(-?\d+) offers=(\d+) added=(\d+) budget=(\d+)"
+RELIEF_RETIRE=r"LANTERN_RELIEF_RETIRE tile=(-?\d+),(-?\d+) batches=(\d+) remaining=(\d+)"
+
+def inspect_relief(text):
+    if "LANTERN_RELIEF_GAP " in text:raise ValueError("Missing actual relief source/registration")
+    pending=defaultdict(dict); prior={}; active=set(); roles=Counter(); peak=0; batches=0; retired=0; visits=0
+    for line in text.splitlines():
+        b=re.search(RELIEF_BATCH,line); t=re.search(RELIEF_TILE,line); r=re.search(RELIEF_RETIRE,line)
+        if b:
+            x,y,role,source,material,count,pose,collision,rooted=b.groups(); k=int(x),int(y); role=int(role); count=int(count)
+            if role not in RELIEF_ROLES or k in active or role in pending[k]:raise ValueError("Duplicate/bad relief role")
+            name,limit=RELIEF_ROLES[role]
+            if not 0<count<=limit or collision!="0" or rooted!=("1" if role==0 else "0") or not source.startswith(f"/Game/Foundry/Scans/{name}/"):
+                raise ValueError("Unapproved relief source, count, or physics")
+            if role==0:
+                if not (source.endswith("fern_02_b.fern_02_b") or source.endswith("fern_02_c.fern_02_c")) or material!="/Game/Foundry/RuntimeFoliage/LivingGround/MI_LivingFern.MI_LivingFern":raise ValueError("Wrong living fern")
+            else:
+                suffix=source.rsplit('/',1)[-1].split('.',1)[0]
+                allowed={1:{f"rock_moss_set_01_rock0{i}":"rock_moss_set_01" for i in range(1,7)},2:{"SM_xlnkecr_tier_2":"MI_xlnkecr"},3:{"pine_roots_a":"pine_roots_a","pine_roots_b":"pine_roots_b"},4:{"dead_tree_trunk_2k":"dead_tree_trunk"}}[role]
+                if suffix not in allowed or not source.endswith(f"/{suffix}.{suffix}") or not material.startswith(f"/Game/Foundry/Scans/{name}/") or not material.endswith(f"/{allowed[suffix]}.{allowed[suffix]}"):raise ValueError("Wrong original relief mesh/material")
+            pending[k][role]=(source,material,count,pose)
+        elif t:
+            x,y,offers,added,budget=map(int,t.groups());k=x,y; byrole=pending.pop(k,{})
+            if k in active or budget!=36 or not 0<=added<=min(offers,budget) or offers>144 or sum(v[2] for v in byrole.values())!=added:raise ValueError("Invalid relief tile accounting")
+            identity=(offers,added,byrole);visits+=1
+            if k in prior:
+                if identity!=prior[k]:raise ValueError("Relief re-entry changed identities")
+            else:
+                prior[k]=identity
+                for role,v in byrole.items():roles[RELIEF_ROLES[role][0]]+=v[2]
+            if added:active.add(k)
+            peak=max(peak,sum(prior[t][1] for t in active));batches=max(batches,sum(len(prior[t][2]) for t in active))
+            if len(active)>225 or peak>8100 or batches>1125:raise ValueError("Relief residency cap exceeded")
+        elif r:
+            x,y,count,remaining=map(int,r.groups());k=x,y
+            if k not in active or remaining or count!=len(prior[k][2]):raise ValueError("Relief retirement mismatch")
+            active.remove(k);retired+=1
+    if pending or not prior:raise ValueError("Incomplete relief witness")
+    return {"unique_tiles":len(prior),"visits":visits,"unique_roles":dict(roles),"resident_instance_peak":peak,"resident_batch_peak":batches,"retired":retired,"resident_tiles_at_log_end":len(active),"visual_review_required":True,"release_eligible":False}
+
 def inspect_coverage(text,*,include_cells=False):
     if "LANTERN_COVER_GAP " in text:raise ValueError("Missing source or invalid registered overlay")
     active_batches=defaultdict(dict); prior={}; retired=0; restored=0; counts=Counter()
@@ -94,6 +136,7 @@ def inspect_coverage(text,*,include_cells=False):
             "counts":dict(counts),"resident_tiles_at_log_end":len(active_tiles),
             "resident_tile_peak":resident_peak,"resident_instance_peak":instance_peak,"resident_batch_peak":batch_peak,
             "native_captured":True,"visual_review_required":True,"release_eligible":False}
+    if "LANTERN_RELIEF_" in text:result["relief"]=inspect_relief(text)
     if include_cells:
         cells={}
         for (x,y),v in prior.items():

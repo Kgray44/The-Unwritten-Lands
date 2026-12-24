@@ -5,6 +5,7 @@
 #include "Verdant/LanternPalette.h"
 #include "Verdant/LanternRules.h"
 #include "Verdant/LanternEcology.h"
+#include "Verdant/LanternFloorRelief.h"
 #include "Landscape/BankTuft.h"
 #include "Misc/Crc.h"
 #include "Verdant/WoodlandGrass.h"
@@ -871,16 +872,21 @@ void AIsland::RetireLanternCoverTile(FIntPoint Key)
 {
     if(auto* Parts=LanternCoverTiles.Find(Key))
     {
+        int32 ReliefRemoved=0;
         for(const auto& Part:*Parts)
             if(auto* Old=Part.Get())
             {
+                if(Old->ComponentHasTag(TEXT("LanternFloorRelief")))++ReliefRemoved;
                 Generated.RemoveSingleSwap(Old);
                 Old->DestroyComponent();
             }
-        const int32 Removed=Parts->Num();
+        const int32 Removed=Parts->Num()-ReliefRemoved;
         LanternCoverTiles.Remove(Key);
         if(FParse::Param(FCommandLine::Get(),TEXT("LanternTwinSmoke")))
-            UE_LOG(LogTemp,Display,TEXT("LANTERN_COVER_RETIRE tile=%d,%d batches=%d remaining=%d"),Key.X,Key.Y,Removed,int32(LanternCoverTiles.Contains(Key)));
+        {
+            if(Removed)UE_LOG(LogTemp,Display,TEXT("LANTERN_COVER_RETIRE tile=%d,%d batches=%d remaining=%d"),Key.X,Key.Y,Removed,int32(LanternCoverTiles.Contains(Key)));
+            if(ReliefRemoved)UE_LOG(LogTemp,Display,TEXT("LANTERN_RELIEF_RETIRE tile=%d,%d batches=%d remaining=%d"),Key.X,Key.Y,ReliefRemoved,int32(LanternCoverTiles.Contains(Key)));
+        }
     }
 }
 
@@ -921,18 +927,23 @@ void AIsland::AddLanternCoverTile(FIntPoint Key,const TArray<FTransform>& Canoni
         Z=Site->ElevationM;
         return E::Safe(H);
     };
+    namespace FR=FloorRelief;
+    TArray<FCell,TInlineAllocator<TileMetres*TileMetres>> ReliefOffers;
     unsigned CoreOffers=0;
     for(int Y=0;Y<TileMetres;++Y)for(int X=0;X<TileMetres;++X)
     {
         const int U=Key.X*TileMetres+X,V=Key.Y*TileMetres+Y;
         const uint64 Seed=R::CoverKey(U,V,uint32(Recipe.Seed));
         E::Site H{};double Z=0.;
-        if(!Habitat(U+.5,V+.5,H,Z) || R::Unit(Seed^0xa1full)>=E::Chance(H))continue;
+        if(!Habitat(U+.5,V+.5,H,Z))continue;
+        if(R::Unit(Seed^0x871eull)<FR::Chance(H))ReliefOffers.Add({R::Mix(Seed^0x83d9ull),U,V});
+        if(R::Unit(Seed^0xa1full)>=E::Chance(H))continue;
         Offers.Add({Seed,U,V});
         if(E::Core(H))++CoreOffers;
     }
     const bool PreferredCore=E::PreferCore(CoreOffers,unsigned(Offers.Num()));
     Offers.Sort([](const FCell& A,const FCell& B){return A.Seed<B.Seed;});
+    ReliefOffers.Sort([](const FCell& A,const FCell& B){return A.Seed<B.Seed;});
 
     // Canonical plants can have an offset authored pivot. Preserve their exact
     // ownership/poses and query the actual heel, not a guessed actor origin.
@@ -954,6 +965,7 @@ void AIsland::AddLanternCoverTile(FIntPoint Key,const TArray<FTransform>& Canoni
     TArray<FTransform> Poses[E::BatchLimit];
     UStaticMesh* Meshes[E::BatchLimit]={};
     E::Role Roles[E::BatchLimit]={E::Role::Grass,E::Role::Grass,E::Role::Fern,E::Role::Fern,E::Role::Bloom,E::Role::Moss};
+    TMap<FIntPoint,FVector> LiveHeels;
     int32 Accepted=0,Missing=0,RootOrLane=0,RockOrGrass=0,GroundRejected=0,Attempts=0,RetryAccepted=0;
     int32 TryRoots=0,TryRock=0,TryGround=0,CoreAccepted=0,FringeAccepted=0;
     const uint64 TileSeed=R::CoverKey(Key.X,Key.Y,uint32(Recipe.Seed));
@@ -1023,7 +1035,7 @@ void AIsland::AddLanternCoverTile(FIntPoint Key,const TArray<FTransform>& Canoni
             FTransform Pose(Rot,Frame.InverseTransformPosition(Hit.ImpactPoint-FVector(0,0,1.)),FVector(Size));
             Pose.AddToTranslation(-Pose.TransformVector(FVector(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z)));
             if(!Pose.IsValid()){LastReject=Reject::Ground;++TryGround;continue;}
-            Poses[Slot].Add(Pose);++Accepted;RetryAccepted+=Attempt>0?1:0;
+            Poses[Slot].Add(Pose);LiveHeels.Add(FIntPoint(Offer.U,Offer.V),Local);++Accepted;RetryAccepted+=Attempt>0?1:0;
             if(CoverSpeciesRole==E::Role::Grass||CoverSpeciesRole==E::Role::Fern)
             {if(CoreVariant)++CoreAccepted;else ++FringeAccepted;}
             Placed=true;break;
@@ -1090,6 +1102,116 @@ void AIsland::AddLanternCoverTile(FIntPoint Key,const TArray<FTransform>& Canoni
                 Key.X,Key.Y,unsigned(Roles[Slot]),Variant,*Meshes[Slot]->GetPathName(),*GetPathNameSafe(Batch->GetMaterial(0)),Poses[Slot].Num(),Signature,
                 int32(Batch->GetCollisionEnabled()!=ECollisionEnabled::NoCollision),int32(Batch->bEvaluateWorldPositionOffset && LivingGroundWind(*Batch)));
     }
+    // Independent low-profile 3D scan layer. A second salt/stratum fills the
+    // sheltered ground between living plants without changing physical IDs.
+    TArray<FTransform> ReliefPoses[FR::Roles];
+    UStaticMesh* ReliefMeshes[FR::Roles]={};
+    TMap<FIntPoint,FVector> ReliefHeels;
+    unsigned ReliefAccepted=0;
+    for(const auto& O:ReliefOffers)
+    {
+        if(ReliefAccepted>=FR::TileBudget)break;
+        const auto Offset=E::RootSample(O.Seed,1);
+        const double X=O.U+Offset.X,Y=O.V+Offset.Y;
+        E::Site H{};double Z=0.;
+        if(!Habitat(X,Y,H,Z)||FR::Chance(H)<=0.)continue;
+        const auto Art=FR::Species(H,R::Unit(O.Seed^0xf646ull));
+        const unsigned Index=unsigned(Art);
+        if(ReliefPoses[Index].Num()>=int32(FR::Limit(Art)))continue;
+        const bool ReliefLiving=FR::Living(Art);
+        const Kind ArtKind=Art==FR::Kind::Fern?Kind::Fern:Art==FR::Kind::Moss?Kind::Moss:
+                           Art==FR::Kind::Stone?Kind::Stone:Art==FR::Kind::Root?Kind::Roots:Kind::Log;
+        if(!ReliefMeshes[Index])ReliefMeshes[Index]=ReliefLiving?CoverVariant(ArtKind,TileSeed^0x671bull,0,true):Static(ArtKind,TileSeed^uint64(0xab00u+Index));
+        auto* Mesh=ReliefMeshes[Index];
+        if(!Mesh||Mesh->IsCompiling()||!Mesh->HasValidRenderData(true))
+        {++Missing;break;}
+        const FBox Bounds=Mesh->GetBoundingBox();
+        if(!Bounds.IsValid){++Missing;break;}
+        const FVector Dim=Bounds.GetSize();
+        const double Size=FR::Scale(Art,Dim.X,Dim.Y,Dim.Z,O.Seed);
+        const double ReliefRadius=FR::Radius(Art,Dim.X,Dim.Y,Dim.Z,Size);
+        if(!(Size>0.)||ReliefRadius>BT::RadiusLimit||BT::Lane(X,Y,ReliefRadius)||!BT::RootFree(*Trees,*Terrain,X,Y,ReliefRadius))continue;
+        const FVector Local(100.*X,100.*Y,100.*Z);
+        bool Blocked=false;
+        const double Reach=StoneRadius+100.*ReliefRadius;
+        const auto Lo=StoneCell(Local.X-Reach,Local.Y-Reach),Hi=StoneCell(Local.X+Reach,Local.Y+Reach);
+        for(int J=Lo.Y;!Blocked&&J<=Hi.Y;++J)for(int I=Lo.X;!Blocked&&I<=Hi.X;++I)
+            if(const auto* Shapes=StoneTiles.Find(FIntPoint(I,J)))
+                for(const auto& Shape:*Shapes)if(Shape.EdgeGap(Local.X,Local.Y)<100.*ReliefRadius){Blocked=true;break;}
+        for(int J=O.V-1;!Blocked&&J<=O.V+1;++J)for(int I=O.U-1;!Blocked&&I<=O.U+1;++I)
+        {
+            const FIntPoint Cell(I,J);
+            const double Gap=ReliefLiving?35.:24.;
+            if(const auto* Heels=CanonicalHeels.Find(Cell))
+                for(const auto& Heel:*Heels)if(FVector::DistSquared2D(Heel,Local)<Gap*Gap){Blocked=true;break;}
+            if(const auto* Heel=LiveHeels.Find(Cell))if(FVector::DistSquared2D(*Heel,Local)<Gap*Gap)Blocked=true;
+            if(const auto* Heel=ReliefHeels.Find(Cell))if(FVector::DistSquared2D(*Heel,Local)<Gap*Gap)Blocked=true;
+        }
+        if(Blocked)continue;
+        const FVector World=Frame.TransformPosition(Local);
+        FHitResult Hit;
+        if(!Surface->LineTraceComponent(Hit,World+FVector(0,0,450.),World-FVector(0,0,450.),FCollisionQueryParams::DefaultQueryParam)||
+           !Hit.ImpactNormal.IsNormalized()||Hit.ImpactNormal.Z<.94)continue;
+        const double Angle=6.283185307179586*R::Unit(O.Seed^0xf281ull);
+        const FVector Normal=Frame.InverseTransformVectorNoScale(Hit.ImpactNormal).GetSafeNormal();
+        const auto Rot=FRotationMatrix::MakeFromZX(Normal,FVector(FMath::Cos(Angle),FMath::Sin(Angle),0.)).ToQuat();
+        // Small rigid debris must hug actual terrain, not hang off a planar
+        // tangent on uneven slopes. Check four footprint corners as well.
+        if(!ReliefLiving)
+        {
+            for(int SX:{-1,1})for(int SY:{-1,1})
+            {
+                const FVector Delta=Rot.RotateVector(FVector(.43*Dim.X*Size*SX,.43*Dim.Y*Size*SY,0.));
+                const FVector Probe=Hit.ImpactPoint+Frame.TransformVectorNoScale(Delta);
+                FHitResult Seat;
+                if(!Surface->LineTraceComponent(Seat,Probe+FVector(0,0,40.),Probe-FVector(0,0,40.),FCollisionQueryParams::DefaultQueryParam)||
+                   FMath::Abs(Seat.ImpactPoint.Z-Probe.Z)>FR::SeatToleranceCm){Blocked=true;}
+            }
+        }
+        if(Blocked)continue;
+        const double Burial=ReliefLiving?1.:FMath::Min(2.,Dim.Z*Size*.15);
+        FTransform Pose(Rot,Frame.InverseTransformPosition(Hit.ImpactPoint-FVector(0,0,Burial)),FVector(Size));
+        Pose.AddToTranslation(-Pose.TransformVector(FVector(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z)));
+        if(!Pose.IsValid())continue;
+        ReliefPoses[Index].Add(Pose);ReliefHeels.Add(FIntPoint(O.U,O.V),Local);++ReliefAccepted;
+    }
+    if(Missing)
+    {UE_LOG(LogTemp,Warning,TEXT("LANTERN_RELIEF_GAP tile=%d,%d missing_source=%d"),Key.X,Key.Y,Missing);LanternCoverTiles.Add(Key,MoveTemp(Parts));RetireLanternCoverTile(Key);return;}
+    for(unsigned Index=0;Index<FR::Roles;++Index)
+    {
+        if(ReliefPoses[Index].IsEmpty())continue;
+        const bool Rooted=FR::Living(FR::Kind(Index));
+        auto* ReliefBatch=NewObject<UHierarchicalInstancedStaticMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
+        Generated.Add(ReliefBatch);Parts.Add(ReliefBatch);ReliefBatch->SetupAttachment(Land);
+        ReliefBatch->ComponentTags.Add(TEXT("LanternVisual"));ReliefBatch->ComponentTags.Add(TEXT("LanternFloorRelief"));
+        if(Rooted)ReliefBatch->ComponentTags.Add(TEXT("GroundContactRooted"));
+        ConfigureStaticRendering(*ReliefBatch,ReliefMeshes[Index]);ReliefBatch->SetStaticMesh(ReliefMeshes[Index]);
+        const bool Valid=BindStaticSourceMaterials(*ReliefBatch)&&LivingGroundWind(*ReliefBatch)==Rooted;
+        if(Valid)
+        {
+            ReliefBatch->SetCollisionEnabled(ECollisionEnabled::NoCollision);ReliefBatch->SetCanEverAffectNavigation(false);
+            ReliefBatch->SetGenerateOverlapEvents(false);ReliefBatch->SetCastShadow(true);ReliefBatch->SetEvaluateWorldPositionOffset(Rooted);
+            ReliefBatch->SetBoundsScale(Rooted?1.55f:1.1f);
+            const int32 End=Rooted?4200:2400;
+            ReliefBatch->SetCullDistances(End*4/5,End);ReliefBatch->SetWorldPositionOffsetDisableDistance(End);
+            ReliefBatch->InstancingRandomSeed=int32(R::Mix(TileSeed^uint64(Index+0xdb00u))&0x7ffffffeull)+1;
+            ReliefBatch->AddInstances(ReliefPoses[Index],false,false,false);ReliefBatch->RegisterComponent();
+        }
+        bool Registered=Valid&&ReliefBatch->IsRegistered()&&ReliefBatch->GetInstanceCount()==ReliefPoses[Index].Num()&&
+            ReliefBatch->GetCollisionEnabled()==ECollisionEnabled::NoCollision&&ReliefBatch->bEvaluateWorldPositionOffset==Rooted&&StaticSourceMaterialsMatch(*ReliefBatch);
+        uint32 Signature=0;
+        for(int I=0;Registered&&I<ReliefPoses[Index].Num();++I)
+        {
+            FTransform Actual;
+            Registered=ReliefBatch->GetInstanceTransform(I,Actual,false)&&Actual.Equals(ReliefPoses[Index][I],.005);
+            if(Registered){const FMatrix44f Matrix(Actual.ToMatrixWithScale());Signature=FCrc::MemCrc32(&Matrix,sizeof(Matrix),Signature);}
+        }
+        if(!Registered){UE_LOG(LogTemp,Warning,TEXT("LANTERN_RELIEF_GAP tile=%d,%d role=%u"),Key.X,Key.Y,Index);LanternCoverTiles.Add(Key,MoveTemp(Parts));RetireLanternCoverTile(Key);return;}
+        if(FParse::Param(FCommandLine::Get(),TEXT("LanternTwinSmoke")))
+            UE_LOG(LogTemp,Display,TEXT("LANTERN_RELIEF_BATCH tile=%d,%d role=%u source=%s material=%s count=%d pose=%08x collision=0 rooted=%d"),Key.X,Key.Y,Index,*ReliefMeshes[Index]->GetPathName(),*GetPathNameSafe(ReliefBatch->GetMaterial(0)),ReliefPoses[Index].Num(),Signature,int32(Rooted));
+    }
+    if(FParse::Param(FCommandLine::Get(),TEXT("LanternTwinSmoke")))
+        UE_LOG(LogTemp,Display,TEXT("LANTERN_RELIEF_TILE tile=%d,%d offers=%d added=%u budget=%u"),Key.X,Key.Y,ReliefOffers.Num(),ReliefAccepted,FR::TileBudget);
     if(!Parts.IsEmpty())LanternCoverTiles.Add(Key,MoveTemp(Parts));
     if(FParse::Param(FCommandLine::Get(),TEXT("LanternTwinSmoke")))
         UE_LOG(LogTemp,Display,TEXT("LANTERN_COVER_TILE tile=%d,%d canonical=%d offers=%d added=%d budget=%u root_or_lane=%d rock_or_grass=%d ground_rejected=%d attempts=%d retry_added=%d root_attempts=%d rock_attempts=%d ground_attempts=%d core_offers=%u dominant_core=%d core_accepted=%d fringe_accepted=%d"),
