@@ -186,7 +186,7 @@ struct FStudioCC0Trial
             // Read the exact same live geometry used at assignment. The
             // source catalog remains a separate approved bounds check, not a
             // second rounded representation of the assigned float CPD value.
-            const auto* Mesh=Batch->GetStaticMesh();
+            const UStaticMesh* Mesh=Batch->GetStaticMesh().Get();
             const FBox Bounds=Mesh?Mesh->GetBoundingBox():FBox(ForceInit);
             const FVector Size=Bounds.IsValid?Bounds.GetSize():FVector::ZeroVector;
             const FVector GeometryHeel=Bounds.IsValid?FVector(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z):FVector::ZeroVector;
