@@ -1,12 +1,17 @@
 #pragma once
 #include "CoreMinimal.h"
 class AActor;
+class APlayerController;
+struct FMinimalViewInfo;
 class UWorld;
 class UDirectionalLightComponent;
 class USkyLightComponent;
 class UExponentialHeightFogComponent;
 namespace WildwoodStudio
 {
+// Private walking-camera A/B: preserve the incoming lens rather than adding
+// procedural AIsland daylight grade. No setting or shared camera is changed.
+bool PreserveReferenceGrade(const APlayerController& PC,const FMinimalViewInfo& View,bool WalkingLens);
 // References to the existing Genesis light clock owner, not another clock.
 struct FStudioLightBaseline
 {
