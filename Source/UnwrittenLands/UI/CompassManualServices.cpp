@@ -66,6 +66,10 @@ struct FCompassOwnerSession
     FString ReviewedProfileExport,ReviewedProfileImport;
     std::uint64_t ReviewedExportGeneration=0,ReviewedExportRevision=0;
     std::optional<Compass::PersonalExchange::Imported> ImportedProfile;
+    std::optional<CompassNative::FBindingProposal> ReviewedBinding;
+    Compass::Id ReviewedBindingId;FKey ReviewedPhysical;
+    std::uint64_t ReviewedBindingRevision=0;
+    std::string ReviewedBindingProfile,ReviewedBindingWorld;
     bool RestoreOption=false;
     std::optional<Compass::Session::RestorePlan> RestorePlan;
 
@@ -244,6 +248,34 @@ TSharedRef<FCompassManualServices> CreateCompassManualServices(TSharedRef<FWayfi
         return Out;
     };
     Services->Edit=[State](const Compass::Id& Id,Compass::Value Value){if(!State->Editing)return Compass::Result::Reject("Registry unavailable");State->Context();State->StagedModules.clear();return State->Editing->Edit(Id,MoveTemp(Value));};
+    // Binding capture is a read-only owner review until the player explicitly
+    // stages the described one-key change or reciprocal two-key swap.
+    Services->CancelBinding=[State]{State->ReviewedBinding.reset();State->ReviewedBindingId.clear();State->ReviewedPhysical=FKey();};
+    Services->ReviewBinding=[State](const Compass::Id& Id,FKey Physical){
+        FCompassBindingView View;State->ReviewedBinding.reset();State->ReviewedBindingId.clear();State->ReviewedPhysical=FKey();
+        if(!State->Editing||!State->CurrentProfile()){View.Message=TEXT("No active local settings session.");return View;}
+        State->Context();
+        for(const auto& P:State->Editing->Pending())if(const auto* D=State->Registry.Find(P.first);D&&D->Type==Compass::Kind::Binding){View.Message=TEXT("Apply or discard the existing keybinding draft first.");return View;}
+        CompassNative::FBindingProposal Proposal;
+        const auto Result=State->Native.ReviewBinding(Id,Physical,Proposal);
+        if(!Result){View.Message=Wide(Result.Reason);return View;}
+        if(Proposal.After.empty()){View.NoChange=true;View.Message=Proposal.Summary;return View;}
+        for(const auto& P:Proposal.After){const auto Reading=State->Editing->Current(P.first);if(!Reading.Available||Reading.Locked){View.Message=TEXT("A reviewed action is protected or unavailable.");return View;}}
+        State->ReviewedBinding.emplace(MoveTemp(Proposal));State->ReviewedBindingId=Id;State->ReviewedPhysical=Physical;State->ReviewedBindingRevision=State->Profile.Revision;
+        State->ReviewedBindingProfile=State->Editing->CurrentContext().ProfileId;State->ReviewedBindingWorld=State->Editing->CurrentContext().WorldId;
+        View.Ready=true;View.Summary=State->ReviewedBinding->Summary;View.Message=State->ReviewedBinding->After.size()==2?TEXT("This key belongs to another action. Both changes are listed below; neither has been written."):TEXT("Review the exact action and key. Nothing has been written.");return View;
+    };
+    Services->StageBinding=[State]{
+        if(!State->Editing||!State->CurrentProfile()||!State->ReviewedBinding)return Compass::Result::Reject("Capture a key again before staging.");
+        State->Context();auto Prior=MoveTemp(*State->ReviewedBinding);State->ReviewedBinding.reset();
+        if(State->Profile.Revision!=State->ReviewedBindingRevision||State->Editing->CurrentContext().ProfileId!=State->ReviewedBindingProfile||State->Editing->CurrentContext().WorldId!=State->ReviewedBindingWorld)return Compass::Result::Reject("The local settings owner changed. Capture again.");
+        for(const auto& P:State->Editing->Pending())if(const auto* D=State->Registry.Find(P.first);D&&D->Type==Compass::Kind::Binding)return Compass::Result::Reject("Another keybinding draft appeared. Capture again.");
+        CompassNative::FBindingProposal Fresh;const auto Reviewed=State->Native.ReviewBinding(State->ReviewedBindingId,State->ReviewedPhysical,Fresh);
+        const auto Same=[](const Compass::Values& A,const Compass::Values& B){if(A.size()!=B.size())return false;for(const auto& P:A){const auto I=B.find(P.first);if(I==B.end()||!Compass::SameValue(P.second,I->second))return false;}return true;};
+        if(!Reviewed||!Prior.Controller.IsValid()||!Prior.World.IsValid()||Fresh.Controller.Get()!=Prior.Controller.Get()||Fresh.World.Get()!=Prior.World.Get()||!Same(Prior.Before,Fresh.Before)||!Same(Prior.After,Fresh.After))return Compass::Result::Reject("The live keymap changed after review. Nothing was staged; capture again.");
+        for(const auto& P:Fresh.After){const auto Reading=State->Editing->Current(P.first);if(!Reading.Available||Reading.Locked)return Compass::Result::Reject("A reviewed binding became protected or unavailable.");}
+        State->StagedModules.clear();return State->Editing->EditMany(Fresh.After);
+    };
     Services->Apply=[State]{return State->Apply();};
     Services->PendingGroups=[State]{TArray<FCompassPendingGroup> Out;if(State->Editing)for(const auto& G:State->Editing->PendingGroups())Out.Add({G.Activation,G.Permission,List(G.Fields)});return Out;};
     Services->ApplyGroup=[State](const TArray<FString>& Fields){std::vector<Compass::Id> Ids;for(const auto& F:Fields)Ids.emplace_back(Narrow(F));return State->Apply(&Ids);};

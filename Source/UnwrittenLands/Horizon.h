@@ -846,6 +846,7 @@ public:
                    double Film,double DepthCm,double VelocityCmS,double FallCmS,double Time,int32 Side,bool ContactSnap=false);
     FKey BoundKey(FKey Original) const;
     FString KeyLabel(FKey Original) const;
+    bool CanBindLocalKey(FKey Original, FKey Physical, FString& Reason) const;
     bool BindLocalKey(FKey Original, FKey Physical, FString& Reason);
     bool ResetLocalKeys(FString& Reason);
     virtual void SetupInputComponent() override;

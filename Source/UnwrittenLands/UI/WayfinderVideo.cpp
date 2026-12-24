@@ -10,10 +10,10 @@
 #include "GameFramework/GameUserSettings.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "UnrealClient.h"
+#include "Misc/App.h"
 #if UE_BUILD_DEVELOPMENT
 #include "Framework/Application/SlateApplication.h"
 #include "Misc/Paths.h"
-#include "Misc/App.h"
 #include "Camera/PlayerCameraManager.h"
 #endif
 #include "Widgets/Text/STextBlock.h"
@@ -87,7 +87,9 @@ void SWayfinderMenu::Video()
         Title = TEXT("Keep this display?");
         Detail = FString::Printf(TEXT("Reverting automatically in %d seconds."), FMath::Max(0,FMath::CeilToInt32(PreviewEnds-FPlatformTime::Seconds())));
         Add(TEXT("Revert"), [this]{ Back(); });
-        Add(TEXT("Keep changes"), [this]{ Applied=TEXT("Display changes kept."); FinishPreview(true); Show(EFieldPage::Settings, Category); });
+        PreviewReady=CompassNative::DisplayPreview::CanKeep(ObserveDisplayPreview());
+        if(PreviewReady)Add(TEXT("Keep changes"),[this]{FinishPreview(true);Show(EFieldPage::Settings,Category);});
+        else Add(TEXT("Keep changes"),nullptr,TEXT("Waiting for actual output"));
         return;
     }
     if (Calibration)
@@ -195,95 +197,99 @@ void SWayfinderMenu::Video()
 
 void SWayfinderMenu::Preview()
 {
+    if(PreviewDisplay||FieldVideo::Previewing()){Applied=TEXT("Finish the existing display preview first.");Show(Page);return;}
     PreviewHDR=Calibration;
-    if (Calibration)
+    if(!PreviewHDR && PendingMode==CurrentMode && PendingSize==CurrentSize)
     {
-        const auto Now=FieldVideo::Panel();
-        if (Screen.Key!=Now.Key || (HDRDraft.HDR && !Now.Available))
-        {
-            PreviewHDR=false;
-            ReadVideo();
-            Show(Page);
-            return;
-        }
-        FieldVideo::Preview(true);
-        FieldVideo::Present(HDRDraft);
+        FinishPreview(true); // non-risky VSync/frame cap; no display mode preview.
+        SavedSettings();return;
     }
-    else if (PendingMode == CurrentMode && PendingSize == CurrentSize)
+    auto* PC=Session&&Session->PC.IsValid()?Session->PC.Get():nullptr;
+    auto* World=PC?PC->GetWorld():nullptr;
+    auto* Client=World?World->GetGameViewport():nullptr;
+    const auto Now=FieldVideo::Panel(true);
+    if(!PC||!PC->IsLocalController()||!Client||!Client->Viewport||!FApp::HasFocus()||Now.Key.IsEmpty()||Screen.Key!=Now.Key||
+       (PreviewHDR&&HDRDraft.HDR&&!Now.Available))
     {
-        FinishPreview(true);
-        SavedSettings();
-        return;
+        PreviewHDR=false;if(PC&&GEngine&&GEngine->GetGameUserSettings())ReadVideo();Applied=TEXT("No confirmed foreground display; no risky output change was made.");Show(Page);return;
     }
-    PreviewDisplay = true;
-    PreviewEnds = FPlatformTime::Seconds() + 15.;
-    if (!PreviewHDR) UGameUserSettings::RequestResolutionChange(PendingSize.X, PendingSize.Y, PendingMode, false);
+    PreviewWorld=World;PreviewSurface=Client->Viewport;PreviewMonitorKey=Now.Key;
+    PreviewDisplay=true;PreviewReady=false;PreviewEnds=FPlatformTime::Seconds()+15.;
+    FieldVideo::Preview(true); // revoke lens comparison and block competing native edits for every risky display preview.
+    if(PreviewHDR)FieldVideo::Present(HDRDraft);
+    else UGameUserSettings::RequestResolutionChange(PendingSize.X, PendingSize.Y, PendingMode, false);
     Show(EFieldPage::KeepDisplay);
-    Countdown = FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateSP(this, &SWayfinderMenu::RevertTimer),.25f);
+    Countdown=FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateSP(this,&SWayfinderMenu::RevertTimer),.25f);
+}
+
+CompassNative::DisplayPreview::Observation SWayfinderMenu::ObserveDisplayPreview()const
+{
+    CompassNative::DisplayPreview::Observation O;
+    O.Active=PreviewDisplay&&FieldVideo::Previewing();O.Now=FPlatformTime::Seconds();O.Deadline=PreviewEnds;O.Focused=FApp::HasFocus();
+    auto* PC=Session&&Session->PC.IsValid()?Session->PC.Get():nullptr;
+    auto* World=PC?PC->GetWorld():nullptr;auto* Client=World?World->GetGameViewport():nullptr;
+    auto* Surface=Client?Client->Viewport:nullptr;
+    O.Owner=Session&&Session->HUD.IsValid()&&PC&&PC->IsLocalController()&&PreviewWorld.IsValid()&&World==PreviewWorld.Get();
+    O.SameSurface=Surface&&Surface==PreviewSurface;
+    if(O.Owner&&O.SameSurface)
+    {
+        const auto Now=FieldVideo::Panel();O.KnownMonitor=!Now.Key.IsEmpty()&&!PreviewMonitorKey.IsEmpty();O.SameMonitor=Now.Key==PreviewMonitorKey;
+        O.Applied=PreviewHDR?FieldVideo::Good(Now,HDRDraft):(Surface->GetSizeXY()==PendingSize&&Surface->GetWindowMode()==PendingMode);
+    }
+    return O;
 }
 
 bool SWayfinderMenu::RevertTimer(float)
 {
-    if (!PreviewDisplay) return false;
-    const auto Now=PreviewHDR ? FieldVideo::Panel() : FieldVideo::FPanel{};
-    if (PreviewHDR && HDRDraft.HDR && FieldVideo::Good(Now,HDRDraft))
-        Radiance::SetSteps(HDRDraft.Peak,HDRDraft.White);
-    if (FPlatformTime::Seconds() >= PreviewEnds || !Session->HUD.IsValid() ||
-        (PreviewHDR && (Now.Key!=Screen.Key || !FApp::HasFocus() ||
-            (FPlatformTime::Seconds()>PreviewEnds-11. && !FieldVideo::Good(Now,HDRDraft)))))
+    if(!PreviewDisplay)return false;
+    using namespace CompassNative::DisplayPreview;
+    const auto O=ObserveDisplayPreview();const auto DecisionNow=Check(O);
+    if(DecisionNow==Decision::Revert)
     {
-        Countdown.Reset();
-        FinishPreview(false);
-        Applied=TEXT("Time expired. Your previous display has been restored.");
-        Show(EFieldPage::Settings, Category);
-        return false;
+        Countdown.Reset();FinishPreview(false);
+        Applied=TEXT("Display preview expired, lost focus or could not be verified. Previous display requested; nothing was saved.");
+        Show(EFieldPage::Settings,Category);return false;
     }
-    if (Description && Page == EFieldPage::KeepDisplay)
-        Description->SetText(FText::FromString(FString::Printf(TEXT("Reverting automatically in %d seconds."),
-            FMath::Max(0,FMath::CeilToInt32(PreviewEnds-FPlatformTime::Seconds())))));
+    if(Page==EFieldPage::KeepDisplay&&PreviewReady!=(DecisionNow==Decision::KeepAvailable))Show(EFieldPage::KeepDisplay,0);
+    if(PreviewHDR&&HDRDraft.HDR&&DecisionNow==Decision::KeepAvailable)Radiance::SetSteps(HDRDraft.Peak,HDRDraft.White);
+    if(Description&&Page==EFieldPage::KeepDisplay)
+        Description->SetText(FText::FromString(FString::Printf(TEXT("%s Reverting automatically in %d seconds."),
+            DecisionNow==Decision::Wait?TEXT("Waiting for actual output."):TEXT("Actual output verified."),FMath::Max(0,FMath::CeilToInt32(PreviewEnds-FPlatformTime::Seconds())))));
     return true;
 }
 
 void SWayfinderMenu::FinishPreview(bool Keep)
 {
-    FTSTicker::RemoveTicker(Countdown);
-    Countdown.Reset();
-    if (!GEngine) return;
-    auto* Settings = GEngine->GetGameUserSettings();
-    if (!Settings) return;
-    if (PreviewHDR)
+    FTSTicker::RemoveTicker(Countdown);Countdown.Reset();
+    const bool HadPreview=PreviewDisplay;
+    // Confirm is not an exemption from the watchdog: re-read actual owner,
+    // mode, monitor, focus and wall-clock deadline inside the commit action.
+    if(HadPreview)Keep=Keep&&CompassNative::DisplayPreview::CanKeep(ObserveDisplayPreview());
+    const auto ClearLease=[&]{if(HadPreview)FieldVideo::Preview(false);PreviewDisplay=PreviewHDR=Calibration=PreviewReady=false;PreviewWorld.Reset();PreviewSurface=nullptr;PreviewMonitorKey.Reset();PreviewEnds=0.;};
+    auto* Settings=GEngine?GEngine->GetGameUserSettings():nullptr;
+    if(!Settings){ClearLease();return;}
+    if(PreviewHDR)
     {
         const auto Now=FieldVideo::Panel(true);
-        Keep=Keep && Now.Key==Screen.Key && FieldVideo::Good(Now,HDRDraft) &&
-            FPlatformTime::Seconds()<PreviewEnds && FApp::HasFocus();
-        if (Keep) FieldVideo::Confirm(HDRDraft,Now.Key);
-        else FieldVideo::Present(Now.Key==Screen.Key && (!OriginalHDR.HDR || Now.Available) ? OriginalHDR : FieldVideo::FOutput{});
-        Applied=Keep ? TEXT("Display calibration kept.") : TEXT("Calibration cancelled or unsupported. Display restored.");
-        Radiance::SetSteps(0,0);
-        FieldVideo::Preview(false);
-        PreviewDisplay=PreviewHDR=Calibration=false;
-        return;
+        Keep=Keep&&!Now.Key.IsEmpty()&&Now.Key==PreviewMonitorKey&&FieldVideo::Good(Now,HDRDraft)&&FApp::HasFocus()&&FPlatformTime::Seconds()<PreviewEnds;
+        if(Keep)FieldVideo::Confirm(HDRDraft,Now.Key);
+        else FieldVideo::Present(Now.Key==Screen.Key&&(!OriginalHDR.HDR||Now.Available)?OriginalHDR:FieldVideo::FOutput{});
+        Applied=Keep?TEXT("Display calibration kept."):TEXT("Calibration cancelled or unsupported. Display restored.");
+        Radiance::SetSteps(0,0);ClearLease();return;
     }
-    if (Keep)
+    if(Keep)
     {
-        if (PreviewDisplay)
-        {
-            Settings->SetFullscreenMode(PendingMode);
-            Settings->SetScreenResolution(PendingSize);
-            Settings->ConfirmVideoMode();
-        }
-        Settings->SetFrameRateLimit(PendingCap);
-        Settings->SetVSyncEnabled(PendingSync);
-        // Keep the actual scene groups, including any Core preset, unchanged.
-        Settings->ScalabilityQuality = Scalability::GetQualityLevels();
-        Settings->ApplyNonResolutionSettings();
-        // Save only display properties if SaveSettings would persist a forced scale.
-        if (FWayfinderScaleDriver{}.CanSaveGroups()) Settings->SaveSettings();
-        else Settings->SaveConfig(CPF_Config,*GGameUserSettingsIni);
+        if(HadPreview){Settings->SetFullscreenMode(PendingMode);Settings->SetScreenResolution(PendingSize);Settings->ConfirmVideoMode();Applied=TEXT("Display changes kept.");}
+        Settings->SetFrameRateLimit(PendingCap);Settings->SetVSyncEnabled(PendingSync);
+        Settings->ScalabilityQuality=Scalability::GetQualityLevels();Settings->ApplyNonResolutionSettings();
+        if(FWayfinderScaleDriver{}.CanSaveGroups())Settings->SaveSettings();else Settings->SaveConfig(CPF_Config,*GGameUserSettingsIni);
     }
-    else if (PreviewDisplay)
-        UGameUserSettings::RequestResolutionChange(CurrentSize.X, CurrentSize.Y, CurrentMode, false);
-    PreviewDisplay = false;
+    else if(HadPreview)
+    {
+        UGameUserSettings::RequestResolutionChange(CurrentSize.X,CurrentSize.Y,CurrentMode,false);
+        Applied=TEXT("Display change not confirmed. Previous display requested; nothing saved.");
+    }
+    ClearLease();
 }
 
 void SWayfinderMenu::Cleanup()

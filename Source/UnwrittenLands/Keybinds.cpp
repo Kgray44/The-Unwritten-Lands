@@ -352,11 +352,18 @@ bool AHorizonController::StoreKeys(const TMap<FKey,FKey>& Keys, FString& Reason)
     return true;
 }
 
-bool AHorizonController::BindLocalKey(FKey Original, FKey Physical, FString& Reason)
+bool AHorizonController::CanBindLocalKey(FKey Original,FKey Physical,FString& Reason) const
 {
+    if(!IsLocalController()||!GetLocalPlayer()){Reason=TEXT("No local player.");return false;}
     if (!AllowedBinding(Physical) ||
         !Bindings().ContainsByPredicate([&](const FExplorerKey& Row){return Row.Original==Original;}))
     { Reason=TEXT("Reserved key. Choose a letter, number, arrow or mouse button."); return false; }
+    Reason.Reset();return true;
+}
+
+bool AHorizonController::BindLocalKey(FKey Original, FKey Physical, FString& Reason)
+{
+    if(!CanBindLocalKey(Original,Physical,Reason))return false;
     auto Next=PhysicalToOriginal;
     const FKey Previous=BoundKey(Original);
     Next.Remove(Previous);

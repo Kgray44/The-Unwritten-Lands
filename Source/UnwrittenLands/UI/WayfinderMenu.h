@@ -5,10 +5,14 @@
 #include "Hash/Blake3.h"
 #include "WayfinderPreferences.h"
 #include "FieldVideo.h"
+#include "../CompassNative/DisplayPreviewPolicy.h"
 #include "WayfinderII/GestureInput.h"
 #include "WayfinderII/WorldPreview.h"
 #include "Widgets/SCompoundWidget.h"
 #include <atomic>
+
+class FViewport;
+class UWorld;
 
 enum class EFieldPage : uint8
 {
@@ -274,8 +278,12 @@ private:
     EWindowMode::Type PendingMode = EWindowMode::Windowed;
     bool PendingSync = false;
     float PendingCap = 0.f;
-    bool PreviewDisplay = false;
+    bool PreviewDisplay = false, PreviewReady=false;
     double PreviewEnds = 0.;
+    TWeakObjectPtr<UWorld> PreviewWorld;
+    FViewport* PreviewSurface=nullptr; // compare identity only; resolve actual current viewport before readback
+    FString PreviewMonitorKey;
+    CompassNative::DisplayPreview::Observation ObserveDisplayPreview() const;
     void Video();
     void Graphics();
     void FinishPreview(bool Keep);

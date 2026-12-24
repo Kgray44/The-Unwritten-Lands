@@ -487,6 +487,7 @@ struct FNativeSettings::FImpl
             if(B.Device!=Default.Device||B.Context!=Default.Context||B.Primary.empty()||!B.Secondary.empty())
                 return Result::Reject("The native keymap supports only one primary keyboard/mouse key in this context.");
             const FKey K(FName(*Wide(B.Primary)));if(!K.IsValid()||K.IsGamepadKey())return Result::Reject("Unsupported physical key.");
+            FString Reason;if(!PC->CanBindLocalKey(E->LogicalKey,K,Reason))return Result::Reject(Narrow(Reason));
             Desired.push_back({Narrow(E->LogicalKey.ToString()),Narrow(K.ToString())});
         }
         const auto Plan=PrimaryBinding::Make(Current,Desired);
@@ -599,6 +600,34 @@ struct FNativeSettings::FImpl
 
 FNativeSettings::FNativeSettings(AHorizonController* C,UWayfinderPreferences* P):Impl(std::make_unique<FImpl>(C,P)){}
 FNativeSettings::~FNativeSettings(){EndCompare();}
+Result FNativeSettings::ReviewBinding(const Id& Setting,FKey Physical,FBindingProposal& Out)const
+{
+    Out=FBindingProposal{};
+    if(!Impl->LocalOwner()||!Impl->PC->GetWorld())return Result::Reject("No local game controller.");
+    Out.Controller=Impl->PC.Get();Out.World=Impl->PC->GetWorld();
+    const auto* Entry=Impl->Find(Setting);
+    if(!Entry||Entry->G!=Group::Input)return Result::Reject("This is not a supported local primary binding.");
+    if(auto R=Impl->CheckContext(*Entry);!R)return R;
+    FString Reason;if(!Impl->PC->CanBindLocalKey(Entry->LogicalKey,Physical,Reason))return Result::Reject(Narrow(Reason));
+    std::vector<PrimaryBinding::Mapping> Current;
+    for(const auto& Row:AHorizonController::Bindings())Current.push_back({Narrow(Row.Original.ToString()),Narrow(Impl->PC->BoundKey(Row.Original).ToString())});
+    const auto Plan=PrimaryBinding::Review(Current,Narrow(Entry->LogicalKey.ToString()),Narrow(Physical.ToString()));
+    if(!Plan.Valid)return Result::Reject(Plan.Reason);
+    if(Plan.After.empty()){Out.Summary=TEXT("Already assigned. No change.");return Result::Success();}
+    for(std::size_t I=0;I<Plan.After.size();++I)
+    {
+        const Id Key="Input.Binding."+Plan.After[I].Action;
+        const auto* A=Impl->Find(Key);if(!A||A->G!=Group::Input)return Result::Reject("Binding owner changed.");
+        const auto Before=Impl->Read(Key,true);if(!Before||!std::holds_alternative<Binding>(*Before))return Result::Reject("Cannot read the active key assignment.");
+        auto Next=std::get<Binding>(*Before);
+        if(Next.Primary!=Plan.Before[I].Physical)return Result::Reject("Binding changed during capture; try again.");
+        Next.Primary=Plan.After[I].Physical;Out.Before.emplace(Key,*Before);Out.After.emplace(Key,Value(Next));
+        const FKey NewKey(FName(*Wide(Next.Primary)));
+        if(!Out.Summary.IsEmpty())Out.Summary+=TEXT("\n");
+        Out.Summary+=Wide(A->D.Label)+TEXT(": ")+Impl->PC->KeyLabel(A->LogicalKey)+TEXT(" -> ")+NewKey.GetDisplayName(false).ToString();
+    }
+    return Impl->Prepare(Group::Input,Out.After);
+}
 Result FNativeSettings::BeginCompare(const Id& Setting,const Value& Pending)
 {
     if(!Impl->LocalOwner())return Result::Reject("No local game controller.");

@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Widgets/SCompoundWidget.h"
+#include "InputCoreTypes.h"
 #include "../Compass/Registry.h"
 
 class SScrollBox;
@@ -18,6 +19,7 @@ struct FCompassFieldValue
     FString Source,Restriction,Help;
     bool Available=false,Modified=false,Pinned=false,Protected=false,HasInherited=false;
 };
+struct FCompassBindingView { bool Ready=false,NoChange=false;FString Message,Summary; };
 struct FCompassPendingGroup { Compass::Timing Activation;Compass::Authority Permission;TArray<FString> Ids; };
 struct FCompassPresetChoice { FString Key,Label,Detail;bool Custom=false; };
 struct FCompassPresetTransfer { bool Ready=false;FString Message;TArray<FString> Rows; };
@@ -31,6 +33,9 @@ struct FCompassManualServices
     TFunction<void(Compass::Depth)> SetDepth;
     Compass::Depth InitialDepth=Compass::Depth::Simple;
     TFunction<Compass::Result(const Compass::Id&,Compass::Value)> Edit;
+    TFunction<FCompassBindingView(const Compass::Id&,FKey)> ReviewBinding;
+    TFunction<Compass::Result()> StageBinding;
+    TFunction<void()> CancelBinding;
     TFunction<Compass::Result(const Compass::Id&)> Reset,ResetInherited,TogglePin,ToggleProtect;
     TFunction<Compass::Result()> Apply,Undo,Redo,Discard,RestoreRealistic;
     TFunction<Compass::Result(const Compass::Id&,bool)> Compare;
@@ -90,6 +95,7 @@ public:
     void ResumeFromOwner();
     bool SupportsKeyboardFocus() const override { return true; }
     FReply OnPreviewKeyDown(const FGeometry&,const FKeyEvent&) override;
+    FReply OnPreviewMouseButtonDown(const FGeometry&,const FPointerEvent&) override;
     FReply OnKeyDown(const FGeometry&,const FKeyEvent&) override;
     FReply OnKeyUp(const FGeometry&,const FKeyEvent&) override;
     FReply OnAnalogValueChanged(const FGeometry&,const FAnalogInputEvent&) override;
@@ -121,6 +127,10 @@ private:
     bool ReduceMotion=false,HighContrast=false,Solo=false,FrontDoor=false,CanSurvey=false,CanCreateIsland=false,CanFieldPerformance=false;
     FString WorldRuleStatus;
     bool SearchEditing=false;
+    TOptional<Compass::Id> BindingCaptureId;
+    bool BindingListening=false;
+    double BindingDeadline=0.;
+    FCompassBindingView BindingReview;
     float TextScale=1.f;
     FLinearColor Paper,PaperShade,Ink,Muted,Pine,Brass,Warning;
     FVector2D LastSize=FVector2D::ZeroVector;
@@ -146,6 +156,10 @@ private:
     void RequestBack();
     void ConfirmExit(bool Apply);
     void OpenOwner(FString Name);
+    void BeginBindingCapture(const Compass::Id&);
+    void CaptureBindingKey(FKey);
+    void CancelBindingCapture(bool RestoreFocus=true);
+    void StageCapturedBinding();
     void BeginCompare();
     void EndCompare();
     void SetStatus(FString Message);

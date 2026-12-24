@@ -62,6 +62,23 @@ bool AWayfinderHUD::CompassReviewStep(float)
     // Additional qualified route uses actual focusable buttons and native
     // key dispatch; never invokes a solver or owner setter from the probe.
     const bool MotorRoute=FParse::Param(Args,TEXT("CompassMotorReview"));
+    const bool BindingRoute=FParse::Param(Args,TEXT("CompassBindingCaptureReview"));
+    const Compass::Id ForwardBinding="Input.Binding.W",LeftBinding="Input.Binding.A";
+    const auto DefaultKeys=[&]{return PC->BoundKey(EKeys::W)==EKeys::W&&PC->BoundKey(EKeys::A)==EKeys::A;};
+    const auto FocusForward=[&](){auto P=Panel();if(!P)return false;for(int32 I=0;I<P->Visible.Num()&&(!P->Selected.IsSet()||P->Selected.GetValue()!=ForwardBinding);++I)Key(EKeys::Down);return P->Selected.IsSet()&&P->Selected.GetValue()==ForwardBinding;};
+    const auto DraftKey=[&](const Compass::Id& Id,const char* expected){auto P=Panel();if(!P)return false;const auto R=P->Services->Read(Id);if(!R.Pending.IsSet())return false;const auto* B=std::get_if<Compass::Binding>(&R.Pending.GetValue());return B&&B->Primary==expected;};
+    const auto OpenBindingReview=[&](){PC->InputKey(FInputKeyEventArgs::CreateSimulated(PC->BoundKey(EKeys::F10),IE_Pressed,1.f));PC->InputKey(FInputKeyEventArgs::CreateSimulated(PC->BoundKey(EKeys::F10),IE_Released,0.f));ReviewIndex=100;return true;};
+    const auto CaptureMouse=[&](){
+        const auto P=Panel();if(!P)return false;const TSharedRef<SWidget> RootWidget=P.ToSharedRef();const auto Window=Slate.FindWidgetWindow(RootWidget);if(!Window)return false;
+        const FVector2D Position=P->GetCachedGeometry().GetAbsolutePositionAtCoordinates(FVector2D(.5,.5));
+        const TSet<FKey> Empty,Pressed={EKeys::RightMouseButton};
+        const FPointerEvent Move(0,Position,Position,Empty,EKeys::Invalid,0.f,FModifierKeysState());
+        auto Hits=Window->GetHittestGrid().GetBubblePath(Position,0.f,false,Move.GetUserIndex());
+        if(!Hits.ContainsByPredicate([&](const FWidgetAndPointer& H){return H.Widget==RootWidget;}))return false;
+        const FWidgetPath Path(MakeArrayView(Hits));Slate.RoutePointerMoveEvent(Path,Move,false);
+        const FPointerEvent Down(0,Position,Position,Pressed,EKeys::RightMouseButton,0.f,FModifierKeysState()),Up(0,Position,Position,Empty,EKeys::RightMouseButton,0.f,FModifierKeysState());
+        const bool Handled=Slate.RoutePointerDownEvent(Path,Down).IsEventHandled();Slate.RoutePointerUpEvent(Path,Up);return Handled;
+    };
     const auto Activate=[&](const TCHAR* Text)->bool {
         const auto P=Panel();if(!P)return false;
         const auto Contains=[&](auto&& Self,SWidget& W)->bool{
@@ -145,7 +162,7 @@ bool AWayfinderHUD::CompassReviewStep(float)
     case 31:
         if(Menu||PC->IsPaused()||ActualBloom()!=ReviewCompassBloomBaseline)return Fail(TEXT("ordinary play owner stable"));
         UE_LOG(LogTemp,Display,TEXT("COMPASS_REVIEW_LOCAL PASS scopes=title_pause_depth_search_pin_draft_apply_discard_reopen native_owner=bloom restored=%d"),ReviewCompassBloomBaseline);
-        if(!MotorRoute){FPlatformMisc::RequestExit(false);return false;}
+        if(!MotorRoute){if(BindingRoute)return OpenBindingReview();FPlatformMisc::RequestExit(false);return false;}
         PC->InputKey(FInputKeyEventArgs::CreateSimulated(PC->BoundKey(EKeys::F10),IE_Pressed,1.f));PC->InputKey(FInputKeyEventArgs::CreateSimulated(PC->BoundKey(EKeys::F10),IE_Released,0.f));break;
     case 32:if(!Menu||!Go(TEXT("Settings")))return Fail(TEXT("motor pause route"));break;
     case 33:
@@ -181,7 +198,26 @@ bool AWayfinderHUD::CompassReviewStep(float)
     case 61:if(Panel())Key(EKeys::Escape);break;
     case 62:if(Panel()||!Go(TEXT("Return to the world")))return Fail(TEXT("return from actual specimen"));break;
     case 63:if(Menu||PC->IsPaused()||ActualBloom()!=ReviewCompassBloomBaseline)return Fail(TEXT("world owner not preserved"));
-        UE_LOG(LogTemp,Display,TEXT("COMPASS_MOTOR_REVIEW PASS actual_focus_steps_reset_discard_restore=1"));FPlatformMisc::RequestExit(false);return false;
+        UE_LOG(LogTemp,Display,TEXT("COMPASS_MOTOR_REVIEW PASS actual_focus_steps_reset_discard_restore=1"));if(BindingRoute)return OpenBindingReview();FPlatformMisc::RequestExit(false);return false;
+    case 100:if(!Menu)return Wait(TEXT("binding pause owner not ready"));if(!DefaultKeys()||!Go(TEXT("Settings")))return Fail(TEXT("private keymap baseline or actual pause settings route"));break;
+    case 101:if(!Panel()||!FindText(TEXT("Forward"))||!FocusForward())return Fail(TEXT("native binding search and focus"));Key(EKeys::Enter);break;
+    case 102:if(!Panel()||!Panel()->BindingListening||!Panel()->BindingCaptureId.IsSet()||Panel()->BindingCaptureId.GetValue()!=ForwardBinding||!DefaultKeys())return Fail(TEXT("actual native listening field"));Key(EKeys::F11);break;
+    case 103:if(!Panel()||!Panel()->BindingListening||Panel()->BindingReview.Ready||!DefaultKeys())return Fail(TEXT("reserved key accepted or listening lost"));Key(EKeys::A);break;
+    case 104:if(!Panel()||Panel()->BindingListening||!Panel()->BindingReview.Ready||Panel()->Pending()!=0||!DefaultKeys())return Fail(TEXT("conflict review wrote early or missing swap"));Shot(TEXT("CompassBindingConflict"));Key(EKeys::Enter);break;
+    case 105:if(!Panel()||Panel()->BindingCaptureId.IsSet()||Panel()->Pending()!=2||!DraftKey(ForwardBinding,"A")||!DraftKey(LeftBinding,"W")||!DefaultKeys()||!Click(TEXT("Apply")))return Fail(TEXT("reviewed reciprocal draft not atomic"));break;
+    case 106:if(!Panel()||Panel()->Pending()!=0||PC->BoundKey(EKeys::W)!=EKeys::A||PC->BoundKey(EKeys::A)!=EKeys::W||!FocusForward())return Fail(TEXT("actual native swapped owner readback"));Key(EKeys::Enter);break;
+    case 107:if(!Panel()||!Panel()->BindingListening)return Fail(TEXT("restore capture listening"));Key(EKeys::W);break;
+    case 108:if(!Panel()||!Panel()->BindingReview.Ready||DefaultKeys())return Fail(TEXT("restore review changed live owner"));Key(EKeys::Enter);break;
+    case 109:if(!Panel()||!DraftKey(ForwardBinding,"W")||!DraftKey(LeftBinding,"A")||!Click(TEXT("Apply")))return Fail(TEXT("restore exact reciprocal binding"));break;
+    case 110:if(!Panel()||Panel()->Pending()!=0||!DefaultKeys()||!FocusForward())return Fail(TEXT("native keymap baseline restored"));Key(EKeys::Enter);break;
+    case 111:if(!Panel()||!Panel()->BindingListening||!CaptureMouse())return Fail(TEXT("actual Slate mouse capture press"));break;
+    case 112:if(!Panel()||Panel()->BindingListening||!Panel()->BindingReview.Ready||!DefaultKeys()||Panel()->Pending()!=0)return Fail(TEXT("mouse review must not write"));Shot(TEXT("CompassBindingMouse"));Key(EKeys::Escape);break;
+    case 113:if(!Panel()||Panel()->BindingCaptureId.IsSet()||Panel()->Pending()!=0||!DefaultKeys()||!FocusForward())return Fail(TEXT("cancel left native owner changed"));Key(EKeys::Enter);break;
+    case 114:if(!Panel()||!Panel()->BindingListening||!Menu)return Fail(TEXT("focus loss capture setup"));Slate.SetKeyboardFocus(Menu.ToSharedRef(),EFocusCause::Navigation);break;
+    case 115:if(!Panel()||Panel()->BindingCaptureId.IsSet()||Panel()->Pending()!=0||!DefaultKeys())return Fail(TEXT("focus loss did not cancel capture"));Slate.SetKeyboardFocus(Panel().ToSharedRef(),EFocusCause::SetDirectly);Key(EKeys::Escape);break;
+    case 116:if(Panel())Key(EKeys::Escape);break;
+    case 117:if(Panel()||!Go(TEXT("Return to the world")))return Fail(TEXT("binding route return"));break;
+    case 118:if(Menu||PC->IsPaused()||!DefaultKeys())return Fail(TEXT("binding owner final recovery"));UE_LOG(LogTemp,Display,TEXT("COMPASS_BINDING_CAPTURE_REVIEW PASS actual_slate_keyboard_mouse_conflict_stage_apply_restore_focus_loss=1"));FPlatformMisc::RequestExit(false);return false;
     default:return Fail(TEXT("unexpected private step"));
     }
     FileWaits=0;UE_LOG(LogTemp,Display,TEXT("COMPASS_REVIEW step=%d ok=1"),ReviewIndex++);return true;

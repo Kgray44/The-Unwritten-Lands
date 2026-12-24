@@ -7,6 +7,7 @@
 #include "../Compass/FolioMotion.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "HAL/PlatformTime.h"
+#include "Misc/App.h"
 #include "Templates/UnrealTemplate.h"
 #include "Framework/Application/SlateApplication.h"
 #include "InputCoreTypes.h"
@@ -353,7 +354,7 @@ void SCompassManual::Construct(const FArguments&,TSharedRef<FCompassManualServic
     ActiveCategory=FMath::Max(0,Categories.IndexOfByKey(Category));
     Build();
 }
-SCompassManual::~SCompassManual(){EndCompare();}
+SCompassManual::~SCompassManual(){EndCompare();CancelBindingCapture(false);}
 
 void SCompassManual::SetPalette(){
     Paper=HighContrast?FLinearColor::Black:Tone(244,227,188);PaperShade=HighContrast?Paper:Tone(225,199,153);
@@ -416,6 +417,7 @@ bool SCompassManual::HasFocusedTextEditor()const{
 }
 void SCompassManual::FocusManual(){
     if(!FSlateApplication::IsInitialized())return;
+    if(BindingCaptureId.IsSet()){FSlateApplication::Get().SetKeyboardFocus(SharedThis(this),EFocusCause::SetDirectly);return;}
     if(IsInstrumentView()&&Rows){
         const auto Find=[](auto&& Self,const TSharedRef<SWidget>& W)->TSharedPtr<SWidget>{
             if(!W->GetVisibility().IsVisible()||!W->IsEnabled())return {};
@@ -452,7 +454,7 @@ void SCompassManual::Build()
     // Only opening, or a real wide/compact layout boundary, rebuilds the shell.
     const float Gutter=Compact?10.f:24.f;
     const auto Binding=Compass::Folio::BindingGutter(Gutter*.5f);
-    SAssignNew(Root,SVerticalBox);SAssignNew(Index,SVerticalBox);SAssignNew(Rows,SVerticalBox);SAssignNew(Notes,SVerticalBox);SAssignNew(Header,SVerticalBox);
+    SAssignNew(Root,SVerticalBox);Root->SetEnabled(TAttribute<bool>::CreateLambda([this]{return !BindingCaptureId.IsSet();}));SAssignNew(Index,SVerticalBox);SAssignNew(Rows,SVerticalBox);SAssignNew(Notes,SVerticalBox);SAssignNew(Header,SVerticalBox);
     auto HeadLine=SNew(SHorizontalBox)
         + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SBox).WidthOverride(50).HeightOverride(50)[SNew(SCompassSign,TEXT("Compass"),Pine,!ReduceMotion)]]
         + SHorizontalBox::Slot().FillWidth(1).Padding(12,0).VAlign(VAlign_Center)
@@ -520,6 +522,16 @@ void SCompassManual::Build()
             +SHorizontalBox::Slot().Padding(2)[Action(TEXT("Stay"),[this]{ExitPending=false;OwnerTarget.Reset();FocusManual();})]
             +SHorizontalBox::Slot().Padding(2)[Action(TEXT("Discard"),[this]{ConfirmExit(false);})]
             +SHorizontalBox::Slot().Padding(2)[Action(TEXT("Apply"),[this]{ConfirmExit(true);},true)]]];
+    const auto BindingPanel=SNew(SBorder).BorderImage(White()).BorderBackgroundColor(Paper).Padding(FMargin(24,18))
+        [SNew(SVerticalBox)
+         +SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text_Lambda([this]{const auto* D=BindingCaptureId.IsSet()?Definition(BindingCaptureId.GetValue()):nullptr;return FText::FromString(D?Str(D->Label):FString(TEXT("Primary key")));}).Font(Type(20,true,TextScale)).ColorAndOpacity(Ink)]
+         +SVerticalBox::Slot().AutoHeight().Padding(0,8)[SNew(STextBlock).Text_Lambda([this]{return FText::FromString(BindingReview.Message);}).AutoWrapText(true).Font(Type(13,false,TextScale)).ColorAndOpacity(Ink)]
+         +SVerticalBox::Slot().AutoHeight()[SNew(STextBlock).Text_Lambda([this]{return FText::FromString(BindingReview.Summary);}).AutoWrapText(true).Font(Type(15,true,TextScale)).ColorAndOpacity(Pine)]
+         +SVerticalBox::Slot().AutoHeight().Padding(0,8)[SNew(STextBlock).Text_Lambda([this]{return FText::FromString(BindingListening?TEXT("Press a physical key, or click here with the mouse button. Esc / F10 / controller B cancels."):TEXT("Stage the reviewed key(s), then use Apply to save. Cancel keeps the live keymap."));}).AutoWrapText(true).Font(Type(12,false,TextScale)).ColorAndOpacity(Muted)]
+         +SVerticalBox::Slot().AutoHeight()[SNew(SBox).Visibility_Lambda([this]{return !BindingListening&&BindingReview.Ready?EVisibility::Visible:EVisibility::Collapsed;})
+            [SNew(SHorizontalBox)
+             +SHorizontalBox::Slot().Padding(2)[Action(TEXT("Cancel"),[this]{CancelBindingCapture();})]
+             +SHorizontalBox::Slot().Padding(2)[Action(TEXT("Stage reviewed keys"),[this]{StageCapturedBinding();},true)]]]];
     const bool AnimateOpening=!PaperOpened&&!ReduceMotion;PaperOpened=true;
     ChildSlot[SNew(SOverlay)
         +SOverlay::Slot()[SNew(SBorder).BorderImage(White()).BorderBackgroundColor(FLinearColor(0.015f,0.02f,0.018f,.68f)).Padding(0)]
@@ -528,7 +540,9 @@ void SCompassManual::Build()
             +SOverlay::Slot()[SNew(SCompassPaper,(FCompassPaperAppearance{Paper,PaperShade,Muted,Brass,HighContrast,AnimateOpening})).Visibility(EVisibility::HitTestInvisible)]
             +SOverlay::Slot().Padding(Gutter)[Root.ToSharedRef()]]
         +SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
-            [SNew(SBox).MaxDesiredWidth(560).Visibility_Lambda([this]{return ExitPending?EVisibility::Visible:EVisibility::Collapsed;})[ExitPanel]]];
+            [SNew(SBox).MaxDesiredWidth(560).Visibility_Lambda([this]{return ExitPending?EVisibility::Visible:EVisibility::Collapsed;})[ExitPanel]]
+        +SOverlay::Slot()[SNew(SBorder).BorderImage(White()).BorderBackgroundColor(FLinearColor(.02f,.03f,.02f,.66f)).Visibility_Lambda([this]{return BindingCaptureId.IsSet()?EVisibility::Visible:EVisibility::Collapsed;})
+            .HAlign(HAlign_Center).VAlign(VAlign_Center)[SNew(SBox).MaxDesiredWidth(530)[BindingPanel]]]];
     BuildIndex();RefreshVisible(true);
 }
 
@@ -728,10 +742,12 @@ TSharedRef<SWidget> SCompassManual::Row(const FVisible& Entry)
 TSharedRef<SWidget> SCompassManual::Control(const Compass::Definition& D)
 {
     const auto Id=D.Id;const auto& R=Value(Id);
-    if(D.Activation==Compass::Timing::ConfirmedPreview||D.Type==Compass::Kind::Binding)
+    if(D.Type==Compass::Kind::Binding)
+        return Action(TEXT("Capture binding"),[this,Id]{Select(Id);BeginBindingCapture(Id);},false,R.Available&&!!Services->ReviewBinding);
+    if(D.Activation==Compass::Timing::ConfirmedPreview)
     {
-        const FString Owner=D.Type==Compass::Kind::Binding?TEXT("Controls"):Str(D.Category);
-        return Action(D.Type==Compass::Kind::Binding?TEXT("Capture binding ›"):TEXT("Preview safely ›"),[this,Owner,Id]{Select(Id);OpenOwner(Owner);},false,!!Services->OpenOwnerPage);
+        const FString Owner=Str(D.Category);
+        return Action(TEXT("Preview safely ›"),[this,Owner,Id]{Select(Id);OpenOwner(Owner);},false,!!Services->OpenOwnerPage);
     }
     if(!R.Available||!Shown(Id).IsSet())return Label(TEXT("—"),13,Muted,true);
     if(D.Type==Compass::Kind::Boolean)
@@ -895,7 +911,8 @@ void SCompassManual::Adjust(int32 Direction,bool Coarse)
 {
     if(!Selected.IsSet()||ExitPending)return;const auto Id=Selected.GetValue();const auto* D=Definition(Id);const auto V=Shown(Id);
     if(!D||!V.IsSet())return;if(!Value(Id).Available){SetStatus(Value(Id).Restriction);return;}
-    if(D->Activation==Compass::Timing::ConfirmedPreview||D->Type==Compass::Kind::Binding){OpenOwner(D->Type==Compass::Kind::Binding?TEXT("Controls"):Str(D->Category));return;}
+    if(D->Type==Compass::Kind::Binding){BeginBindingCapture(Id);return;}
+    if(D->Activation==Compass::Timing::ConfirmedPreview){OpenOwner(Str(D->Category));return;}
     if(const auto* B=std::get_if<bool>(&V.GetValue())){SetValue(Id,!*B);return;}
     if(D->Type==Compass::Kind::Enumeration&&!D->Choices.empty())
     {
@@ -957,11 +974,47 @@ void SCompassManual::EndCompare()
     if(!CompareId.IsSet())return;const auto Id=CompareId.GetValue();CompareId.Reset();CompareKey=false;SetRenderOpacity(1.f);
     if(Services&&Services->Compare){const auto R=Services->Compare(Id,false);SetStatus(R?TEXT("Comparison restored."):Str(R.Reason));}
 }
+void SCompassManual::BeginBindingCapture(const Compass::Id& Id)
+{
+    if(ExitPending||BindingCaptureId.IsSet()||!Services->ReviewBinding||!Services->StageBinding)return;
+    const auto* D=Definition(Id);if(!D||D->Type!=Compass::Kind::Binding||!Value(Id).Available){SetStatus(TEXT("This local binding is unavailable."));return;}
+    EndCompare();if(Services->CancelBinding)Services->CancelBinding();
+    BindingCaptureId=Id;BindingListening=true;BindingDeadline=FPlatformTime::Seconds()+20.;BindingReview={};BindingReview.Message=TEXT("Listening for one keyboard or mouse key. No change has been written.");FocusManual();
+}
+void SCompassManual::CaptureBindingKey(FKey Key)
+{
+    if(!BindingCaptureId.IsSet()||!BindingListening||!Services->ReviewBinding)return;
+    if(FPlatformTime::Seconds()>=BindingDeadline||!FSlateApplication::Get().IsActive()||!FApp::HasFocus()){CancelBindingCapture(false);return;}
+    if(Key==EKeys::Escape||Key==EKeys::F10||Key==EKeys::Gamepad_FaceButton_Right||Key==EKeys::Gamepad_Special_Right){CancelBindingCapture();return;}
+    BindingReview=Services->ReviewBinding(BindingCaptureId.GetValue(),Key);
+    if(BindingReview.NoChange){const auto Message=BindingReview.Message;CancelBindingCapture();SetStatus(Message);return;}
+    if(BindingReview.Ready){BindingListening=false;BindingDeadline=FPlatformTime::Seconds()+30.;}
+}
+void SCompassManual::CancelBindingCapture(bool RestoreFocus)
+{
+    if(Services&&Services->CancelBinding)Services->CancelBinding();
+    BindingCaptureId.Reset();BindingListening=false;BindingDeadline=0.;BindingReview={};
+    if(RestoreFocus){SetStatus(TEXT("Binding capture canceled; live keymap unchanged."));FocusManual();}
+}
+void SCompassManual::StageCapturedBinding()
+{
+    if(!BindingCaptureId.IsSet()||BindingListening||!BindingReview.Ready||!Services->StageBinding)return;
+    if(FPlatformTime::Seconds()>=BindingDeadline||!FSlateApplication::Get().IsActive()||!FApp::HasFocus()){CancelBindingCapture(false);return;}
+    const auto Result=Services->StageBinding();CancelBindingCapture(false);
+    SetStatus(Result?TEXT("Reviewed key(s) staged. Apply to save through the native owner."):Str(Result.Reason));RefreshVisible(true);FocusManual();
+}
+FReply SCompassManual::OnPreviewMouseButtonDown(const FGeometry& G,const FPointerEvent& E)
+{
+    if(BindingCaptureId.IsSet()&&BindingListening){CaptureBindingKey(E.GetEffectingButton());return FReply::Handled();}
+    return SCompoundWidget::OnPreviewMouseButtonDown(G,E);
+}
 void SCompassManual::OnFocusLost(const FFocusEvent& Event)
-{EndCompare();SCompoundWidget::OnFocusLost(Event);}
+{EndCompare();if(BindingListening)CancelBindingCapture(false);SCompoundWidget::OnFocusLost(Event);}
 void SCompassManual::Tick(const FGeometry& G,double Now,float Dt)
 {
-    SCompoundWidget::Tick(G,Now,Dt);if(CompareId.IsSet()&&Services->CompareActive&&!Services->CompareActive()){EndCompare();SetStatus(TEXT("Comparison ended by the native owner; previous view restored."));}const auto Size=G.GetLocalSize();if(Size.X<=0||Size.Y<=0)return;
+    SCompoundWidget::Tick(G,Now,Dt);
+    if(BindingCaptureId.IsSet()&&(FPlatformTime::Seconds()>BindingDeadline||!FSlateApplication::Get().IsActive()||!FApp::HasFocus()||(!HasKeyboardFocus()&&!HasFocusedDescendants()))){CancelBindingCapture(false);SetStatus(TEXT("Binding capture ended; live keymap unchanged."));}
+    if(CompareId.IsSet()&&Services->CompareActive&&!Services->CompareActive()){EndCompare();SetStatus(TEXT("Comparison ended by the native owner; previous view restored."));}const auto Size=G.GetLocalSize();if(Size.X<=0||Size.Y<=0)return;
     // Logical pixels: do not shrink type to squeeze three pages into a
     // narrow viewport. Move contextual notes below the body instead.
     const bool Narrow=Size.X<1100*TextScale||Size.Y<560*TextScale;
@@ -971,7 +1024,14 @@ void SCompassManual::Tick(const FGeometry& G,double Now,float Dt)
 }
 FReply SCompassManual::OnPreviewKeyDown(const FGeometry&,const FKeyEvent& E)
 {
-    const FKey K=E.GetKey();const bool Typing=SearchBox&&(SearchBox->HasKeyboardFocus()||SearchBox->HasFocusedDescendants());const bool EditingText=HasFocusedTextEditor()&&!Typing;
+    const FKey K=E.GetKey();
+    if(BindingCaptureId.IsSet()){
+        if(BindingListening){if(!E.IsRepeat())CaptureBindingKey(K);return FReply::Handled();}
+        if(K==EKeys::Escape||K==EKeys::F10||K==EKeys::Gamepad_FaceButton_Right||K==EKeys::Gamepad_Special_Right){if(!E.IsRepeat())CancelBindingCapture();return FReply::Handled();}
+        if(K==EKeys::Enter&&HasKeyboardFocus()){if(!E.IsRepeat())StageCapturedBinding();return FReply::Handled();}
+        return FReply::Unhandled();
+    }
+    const bool Typing=SearchBox&&(SearchBox->HasKeyboardFocus()||SearchBox->HasFocusedDescendants());const bool EditingText=HasFocusedTextEditor()&&!Typing;
     if(K==EKeys::Escape&&EditingText)return FReply::Unhandled(); // let the focused native editor cancel its own buffer
     if(K==EKeys::Escape||K==EKeys::F10||K==EKeys::Gamepad_FaceButton_Right||K==EKeys::Gamepad_Special_Right)
     {if(!E.IsRepeat()){if(Typing&&!Search.IsEmpty()){SearchBox->SetText(FText::GetEmpty());FocusManual();}else RequestBack();}return FReply::Handled();}
@@ -994,6 +1054,7 @@ FReply SCompassManual::OnPreviewKeyDown(const FGeometry&,const FKeyEvent& E)
 }
 FReply SCompassManual::OnKeyDown(const FGeometry&,const FKeyEvent& E)
 {
+    if(BindingCaptureId.IsSet())return FReply::Handled();
     if(ExitPending)return FReply::Unhandled();const auto K=E.GetKey();
     if(HasFocusedTextEditor())return K==EKeys::Escape?FReply::Handled():FReply::Unhandled();
     if(K==EKeys::Tab)return FReply::Unhandled();
@@ -1012,6 +1073,7 @@ FReply SCompassManual::OnKeyUp(const FGeometry&,const FKeyEvent& E)
 {if(E.GetKey()==EKeys::C){EndCompare();CompareKey=false;}return FReply::Handled();}
 FReply SCompassManual::OnAnalogValueChanged(const FGeometry&,const FAnalogInputEvent& E)
 {
+    if(BindingCaptureId.IsSet())return FReply::Handled();
     if(ExitPending)return FReply::Handled();if(IsInstrumentView()||!HasKeyboardFocus())return FReply::Unhandled();const float V=E.GetAnalogValue();const auto K=E.GetKey();
     if(K==EKeys::Gamepad_LeftY){if(FMath::Abs(V)<.30f)AnalogY=false;if(!AnalogY&&FMath::Abs(V)>.67f){MoveRow(V>0?-1:1);AnalogY=true;}}
     if(K==EKeys::Gamepad_LeftX||K==EKeys::Gamepad_RightX){if(FMath::Abs(V)<.30f)AnalogX=false;if(!AnalogX&&FMath::Abs(V)>.67f){Adjust(V>0?1:-1);AnalogX=true;}}
