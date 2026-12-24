@@ -1,0 +1,53 @@
+import sys
+import unittest
+from pathlib import Path
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"Tools/Kestrel"))
+from PlayerAuthorityEvidence import bank_witness,swoop_witness
+
+
+def bank_trace(dip=False,drift=False):
+    rows=[]
+    for i in range(51):
+        bank=min(43.,i*4.3)
+        if dip and i==30:bank=14.
+        rows.append(f"KESTREL_PLAYER_BANK_SAMPLE phase=hold time={i*.05:.3f} bank={bank:.2f} risk=.8 stall=1 speed=9.5 risk_seconds={max(0,i-8)*.05:.3f}")
+    for i in range(1,21):
+        rows.append(f"KESTREL_PLAYER_BANK_SAMPLE phase=reverse time={2.5+i*.05:.3f} bank={43-i*3.8:.2f} risk=.8 stall=1 speed=9.5 risk_seconds=2.1")
+    for i in range(1,14):
+        b=-33. if not drift or i<9 else -19.
+        rows.append(f"KESTREL_PLAYER_BANK_SAMPLE phase=release time={3.5+i*.05:.3f} bank={b:.2f} risk=.8 stall=1 speed=9.5 risk_seconds=2.1")
+    return "\n".join(rows)+"\nKESTREL_PLAYER_BANK PASS"
+
+
+def step(i,s,z,vz):
+    vx=(s*s-vz*vz)**.5
+    return f"KESTREL_PRACTICE step={i} open=1 speed={s} lift=500 ground=({vx:.2f},0,{vz}) trim=0 spine=0 flap=0 bank=0 alpha=0 stall=0 flare=0 recovery_s=0 pilot_pitch=1 pilot_bank=0 command_trim=1 command_bank=0 hold_pitch=0 hold_bank=0 altitude_m={z}"
+
+
+def dive_trace(rows):
+    return "LIVING_SWOOP_INPUT airspeed=25 sink=-6 height=100\n"+"\n".join(step(*r) for r in rows)+"\nLIVING_SWOOP_RECOVERY rise_m=4\nLIVING_SWOOP PASS\nLIVING_CALM PASS"
+
+
+class AuthorityEvidence(unittest.TestCase):
+    def test_real_shape_held_reversed_released(self):
+        self.assertIsNotNone(bank_witness(bank_trace()))
+    def test_historical_mid_command_override_despite_recovered_peak(self):
+        self.assertIsNone(bank_witness(bank_trace(dip=True)))
+    def test_release_drift(self):
+        self.assertIsNone(bank_witness(bank_trace(drift=True)))
+    def test_pass_marker_alone_and_missing_samples(self):
+        self.assertIsNone(bank_witness("KESTREL_PLAYER_BANK PASS"))
+        self.assertIsNone(bank_witness(bank_trace().replace("phase=release","phase=reverse")))
+    def test_same_sample_climb_and_retained_speed(self):
+        self.assertIsNotNone(swoop_witness(dive_trace([(10,26,100,-6),(20,24,98,-2),(30,20,99,2),(40,17,102,3)])))
+    def test_tiny_swoop_is_not_pass(self):
+        self.assertIsNone(swoop_witness(dive_trace([(10,26,100,-6),(20,24,98,-2),(30,20,98.2,2),(40,17,98.8,3)])))
+    def test_speed_and_altitude_cannot_be_from_separate_samples(self):
+        self.assertIsNone(swoop_witness(dive_trace([(10,26,100,-6),(20,24,98,-2),(30,20,99,2),(40,9,102,3)])))
+    def test_no_free_energy(self):
+        self.assertIsNone(swoop_witness(dive_trace([(10,26,100,-6),(20,24,98,-2),(30,23,99,2),(40,24,103,3)])))
+    def test_high_dive_has_distinct_speed_and_rise_floor(self):
+        self.assertIsNone(swoop_witness(dive_trace([(10,26,100,-6),(20,24,98,-2),(30,20,99,2),(40,17,102,3)]),high_dive=True))
+        self.assertIsNotNone(swoop_witness(dive_trace([(10,42,100,-10),(20,39,95,-4),(30,32,97,4),(40,25,104,5)]),high_dive=True))
+
+if __name__=="__main__":unittest.main()
