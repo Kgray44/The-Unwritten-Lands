@@ -136,7 +136,7 @@ def inspect(log,profile,commit,attempt,exit_code,ground_trial=False,curtain_revi
 REGIONS=("Forest","Bank","Raised","Slope","Offtrail","ForestReturn")
 COVERAGE_IMAGES=tuple("StudioCoverage"+scene+suffix for scene in REGIONS for suffix in ("Wide","Ground","GroundShifted","Walked"))+tuple("StudioCoverageForestWind"+suffix for suffix in ("A","B","C"))
 
-def inspect_coverage(log,profile,commit,attempt,exit_code,ground_trial=False,production=False):
+def inspect_coverage(log,profile,commit,attempt,exit_code,ground_trial=False,production=False,spatial_layers=False):
     if exit_code!=0:raise RuntimeError("Actual coverage runtime exit failed")
     data=log.read_text(encoding="utf8",errors="replace")
     if re.findall(r"GENESIS_BUILD ([^\r\n]*)",data)!=[f"Studio {attempt} revision={commit[:8]}"] or "LogExit: Exiting." not in data or re.search(r"STUDIO_(?:COVERAGE FAIL|ART failed|WORLD refused)|Fatal error|Ensure condition|Failed to compile Material",data):
@@ -204,7 +204,7 @@ def inspect_coverage(log,profile,commit,attempt,exit_code,ground_trial=False,pro
     if len({v["sha256"] for v in images.values()})!=len(images):raise RuntimeError("Duplicate coverage capture")
     sys.path.insert(0,str(REPO/"Tests/WildwoodStudio"))
     from ArtEvidence import inspect_art
-    art=inspect_art(data,tile_budget=320,production=production)
+    art=inspect_art(data,tile_budget=320,production=production,spatial_layers=spatial_layers)
     if ground_trial:
         footprints=re.findall(r"STUDIO_GROUND_FOOTPRINT tile=(-?\d+),(-?\d+) dry=(\d+) rooted=(\d+) any=(\d+) overlap=(\d+) unknown=(\d+) owned_only=1 step_m=1",data)
         if not footprints:raise RuntimeError("Actual ground footprint witness missing")

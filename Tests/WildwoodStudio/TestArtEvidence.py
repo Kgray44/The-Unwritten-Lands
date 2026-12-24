@@ -9,4 +9,12 @@ class TestArtEvidence(unittest.TestCase):
     def test_reject_false_source_collision_seat_and_receipt(self):
         for t in (CROWNS+TREE.replace('interaction=2','interaction=0'),CROWNS+TREE.replace('tree_collision=2','tree_collision=1'),CROWNS+FERN.replace('max_seat_delta_cm=0.200','max_seat_delta_cm=60.100'),CROWNS+TREE+TREE.replace('ids=1234','ids=abcd'),CROWNS+FERN.replace('canopy=0','canopy=1'),CROWNS+TREE.replace(source(0,1),source(0,2)),CROWNS+TREE.split('STUDIO_ART tile')[0],TREE):
             with self.assertRaises(ValueError):inspect_art(t)
+    def test_spatial_midstory_exact_receipt(self):
+        far=TREE.replace('STUDIO_ART_TILE','STUDIO_ART_BATCH tile=-1,2 role=2 variant=0 source='+source(2,0)+' count=1 interaction=2\nSTUDIO_ART_TILE').replace('instances=2','instances=3').replace('tree_collision=2','tree_collision=3').replace('STUDIO_ART tile','STUDIO_SPATIAL_MIDSTORY tile=-1,2 mature=2 sapling=1 shrub=0\nSTUDIO_ART tile').replace('placements=2','placements=3')
+        out=inspect_art(CROWNS+far+FERN+far,spatial_layers=True)
+        self.assertEqual(out['unique_roles'],{'Spruce':2,'SpruceYoung':1,'Fern':6})
+        self.assertEqual(out['repeat_visits'],1)
+        for invalid in (far.replace('sapling=1','sapling=0'),far.replace('tile=-1,2 mature','tile=-2,2 mature'),far.replace('STUDIO_SPATIAL_MIDSTORY','UNRELATED')):
+            with self.assertRaises(ValueError):inspect_art(CROWNS+invalid,spatial_layers=True)
+        with self.assertRaises(ValueError):inspect_art(CROWNS+far)
 if __name__=='__main__':unittest.main()

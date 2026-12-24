@@ -37,10 +37,10 @@ ALDER_MATERIAL='/Game/BlackAlder/RuntimeWind/MI_BlackAlder_Sapling_TwoSided'
 BATCH=r'STUDIO_ART_BATCH tile=(-?\d+),(-?\d+) role=(\d+) variant=(\d+) source=(\S+) count=(\d+) interaction=(\d+)'
 TILE=r'STUDIO_ART_TILE tile=(-?\d+),(-?\d+) instances=(\d+) assemblies=(\d+) tree_collision=(\d+) physical_scans=(\d+) fallback_scan_collision=(\d+) rooted=(\d+) pose=([0-9a-fA-F]+) ids=([0-9a-fA-F]+) max_seat_delta_cm=([.\d]+)'
 ROUTE=r'STUDIO_ART tile=(-?\d+),(-?\d+) canopy=(\d+) placements=(\d+) assemblies=(\d+)'
-def inspect_art(text, tile_budget=232, production=False):
+def inspect_art(text, tile_budget=232, production=False,spatial_layers=False):
     if 'STUDIO_ART failed' in text:raise ValueError('Native Studio admission failed')
     crowns={};visits=0;repeat=0;prior={};rows={};pending=None;roles=Counter();variants={i:set() for i in range(len(NAMES))}
-    total=Counter();peak=0;alder_sources={};alder_pending=None
+    total=Counter();peak=0;alder_sources={};alder_pending=None;midstory_pending=None
     for line in text.splitlines():
         m=re.search(CROWN,line);b=re.search(BATCH,line);t=re.search(TILE,line);route=re.search(ROUTE,line)
         a=re.search(ALDER_SOURCE,line);ab=re.search(ALDER_BATCH,line)
@@ -75,11 +75,21 @@ def inspect_art(text, tile_budget=232, production=False):
             x,y,count,assemblies,tree,solid,fallback,rooted=map(int,t.groups()[:8]);pose,ids=t.groups()[8:10];seat=float(t.group(11));k=(x,y);slots=rows.pop(k,{})
             if pending is not None or rows or count>tile_budget or count!=sum(slots.values()) or tree!=sum(n for (r,v,c),n in slots.items() if c==2) or solid+fallback!=sum(n for (r,v,c),n in slots.items() if c==3) or rooted!=sum(n for (r,v,c),n in slots.items() if c==1) or not 0<=seat<=60:raise ValueError('Native tile accounting/seat or collision mismatch')
             pending=(k,count,assemblies,tree,solid,fallback,rooted,pose,ids,seat,slots)
+        mid=re.search(r"STUDIO_SPATIAL_MIDSTORY tile=(-?\d+),(-?\d+) mature=(\d+) sapling=(\d+) shrub=(\d+)",line)
+        if mid:
+            if not spatial_layers or midstory_pending is not None:raise ValueError("Unexpected/duplicate actual midstory receipt")
+            midstory_pending=tuple(map(int,mid.groups()))
         if route:
             x,y,canopy,count,assemblies=map(int,route.groups())
             if pending is None or (x,y)!=pending[0] or (count,assemblies)!=pending[1:3] or canopy not in (0,1):raise ValueError('Missing actual native tile readback')
             slots=pending[-1]
-            if any((r in (0,1))!=bool(canopy) for r,v,c in slots):raise ValueError('Canopy/ground overlap')
+            if spatial_layers and canopy:
+                mature=sum(n for (r,v,c),n in slots.items() if r in (0,1))
+                sapling=sum(n for (r,v,c),n in slots.items() if r in (2,3,13))
+                shrub=sum(n for (r,v,c),n in slots.items() if r==14)
+                if mature+sapling+shrub!=count or midstory_pending!=(x,y,mature,sapling,shrub):raise ValueError("Actual far midstory role/count mismatch")
+                midstory_pending=None
+            elif midstory_pending is not None or any((r in (0,1))!=bool(canopy) for r,v,c in slots):raise ValueError('Canopy/ground overlap')
             k=(x,y,canopy);visits+=1
             if k in prior:
                 if prior[k]!=pending:raise ValueError('Native tile reentry changed actual art identity')
@@ -89,5 +99,5 @@ def inspect_art(text, tile_budget=232, production=False):
                 for (r,v,c),n in slots.items():roles[NAMES[r]]+=n;variants[r].add(v)
                 total.update(tree_collision=pending[3],physical_scans=pending[4],fallback_scan_collision=pending[5],rooted=pending[6])
             pending=None
-    if rows or pending is not None or alder_pending is not None or (roles.get('AlderYoung',0)>0 and set(alder_sources)!={0,1,2}) or len(crowns)!=6 or not prior:raise ValueError('Incomplete native art/crown evidence')
+    if rows or pending is not None or alder_pending is not None or midstory_pending is not None or (roles.get('AlderYoung',0)>0 and set(alder_sources)!={0,1,2}) or len(crowns)!=6 or not prior:raise ValueError('Incomplete native art/crown evidence')
     return {'status':'MEASURED_NATIVE_ART_ONLY','unique_layer_tiles':len(prior),'visits':visits,'repeat_visits':repeat,'peak_unique_tile_instances':peak,'unique_roles':dict(roles),'unique_variants':{NAMES[r]:sorted(v) for r,v in variants.items() if v},'crown_measurements':[crowns[k] for k in sorted(crowns)],'native_contact_counts':dict(total),'visual_review_required':True,'wind_review_required':True,'performance_review_required':True,'release_eligible':False}
