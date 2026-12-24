@@ -18,11 +18,27 @@ def read(p):return json.loads(p.read_text(encoding="utf-8-sig"))
 def sha(p):
     with p.open("rb") as stream:return hashlib.file_digest(stream,"sha256").hexdigest()
 def stage_ok(stage):
+    # The runtime copy is nested and has a separately reviewed owner receipt.
+    # Never accept arbitrary siblings, source worktrees, or the reference.
+    absolute=stage.absolute()
     stage=stage.resolve(strict=True)
-    if (stage.parent!=ROOT.resolve() or not stage.name.startswith("WildwoodStudio") or
-        stage.name in ("WildwoodStudio","WildwoodStudioGround") or
+    scope=ROOT.resolve()/"WildwoodStudioRuntime"
+    if (stage!=absolute or stage.name!="Project" or stage.parent.parent!=scope or
+        len(stage.parent.name)!=12 or any(c not in "0123456789abcdef" for c in stage.parent.name) or
         not (stage/"UnwrittenLands.uproject").is_file() or not (stage/"Content").is_dir()):
-        raise ValueError("Studio author requires an independently owned D private project copy")
+        raise ValueError("Studio author requires exact nested D private runtime project")
+    copy=stage.parent/"studio-copy.json"
+    ticket=stage.parent/"studio-ground-owner-release.json"
+    if not copy.is_file() or not ticket.is_file():raise ValueError("Studio owner release absent")
+    c,t=read(copy),read(ticket)
+    if (t.get("status")!="EXACT_NATIVE_OWNER_RELEASE" or t.get("copy_receipt_sha256")!=sha(copy) or
+        t.get("source")!=c.get("source") or Path(c.get("project",""))!=stage or
+        c.get("package_built") is not False or c.get("saved_journey_authority") is not False):
+        raise ValueError("Studio owner release does not prove this copy")
+    prior=Path(t.get("prior_receipt",""))
+    if (prior.parent!=ROOT/"Evidence" or prior.resolve()!=prior or not prior.is_file() or
+        sha(prior)!=t.get("prior_receipt_sha256")):
+        raise ValueError("Studio exact prior native evidence changed")
     return stage
 def path_for(base,row):
     p=base/row["package"]
@@ -60,7 +76,7 @@ def verify_stage(stage):
     proofdir=stage/"Saved/StudioGroundSource"
     proof_hashes=source_proofs(proofdir,plan)
     receipt=read(proofdir/"admitted.json")
-    assert receipt["plan_sha256"]==sha(PLAN) and receipt["source_proofs"]==proof_hashes
+    assert receipt["plan_sha256"]==sha(PLAN) and receipt["source_proofs"]==proof_hashes and receipt["files"]==len(plan["files"])
     for row in plan["files"]:exact(path_for(stage,row),row)
     return {"plan_sha256":sha(PLAN),"source_proofs":proof_hashes,"files":plan["files"],
             "texture_bindings":plan["texture_bindings"],"height_provenance":plan["height_provenance"]}
