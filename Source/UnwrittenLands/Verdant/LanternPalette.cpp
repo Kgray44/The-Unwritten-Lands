@@ -289,6 +289,7 @@ bool Validate()
                     UE_LOG(LogTemp,Warning,TEXT("LANTERN_VALIDATE_REJECT reason=aspen_load package=%s"),Path); return false;
                 }
     if (NativeAlderTrialRequested() && !Asset<USkeletalMesh>(Paths::NativeAlder)) return false;
+    if (OriginalPivotTrialRequested() && !Asset<UStaticMesh>(Paths::OriginalPivot)) { UE_LOG(LogTemp,Warning,TEXT("LANTERN_VALIDATE_REJECT reason=original_pivot_load")); return false; }
 #if WITH_EDITOR
     // All required meshes must finish before replacing any stock artwork.
     FAssetCompilingManager::Get().FinishAllCompilation();
@@ -323,8 +324,15 @@ bool Validate()
     if (OriginalPivotTrialRequested())
     {
         const auto* Mesh=Asset<UStaticMesh>(Paths::OriginalPivot);
-        if (!Mesh || Mesh->IsCompiling() || !Mesh->HasValidRenderData(true) || Mesh->GetStaticMaterials().Num()!=5) return false;
-        for (int32 Slot=0; Slot<5; ++Slot) if (!Mesh->GetMaterial(Slot) || StaticSourceMaterial(Mesh->GetMaterial(Slot))!=Mesh->GetMaterial(Slot)) return false;
+        if (!Mesh || Mesh->IsCompiling() || !Mesh->HasValidRenderData(true) || Mesh->GetStaticMaterials().Num()!=5)
+        {
+            UE_LOG(LogTemp,Warning,TEXT("LANTERN_VALIDATE_REJECT reason=original_pivot_readiness mesh=%d compiling=%d render_data=%d slots=%d"),int32(Mesh!=nullptr),int32(Mesh&&Mesh->IsCompiling()),int32(Mesh&&Mesh->HasValidRenderData(true)),Mesh?Mesh->GetStaticMaterials().Num():0);
+            return false;
+        }
+        for (int32 Slot=0; Slot<5; ++Slot) if (!Mesh->GetMaterial(Slot) || StaticSourceMaterial(Mesh->GetMaterial(Slot))!=Mesh->GetMaterial(Slot))
+        {
+            UE_LOG(LogTemp,Warning,TEXT("LANTERN_VALIDATE_REJECT reason=original_pivot_material slot=%d"),Slot); return false;
+        }
         UE_LOG(LogTemp,Display,TEXT("LANTERN_ORIGINAL_PIVOT_TRIAL explicit=1 slots=5 source_material=1"));
     }
     const bool bReady=Asset<UMaterialInterface>(Paths::GroundVariant) && Asset<UMaterialInterface>(Paths::Floor) && Asset<UTexture>(Paths::Base) &&
