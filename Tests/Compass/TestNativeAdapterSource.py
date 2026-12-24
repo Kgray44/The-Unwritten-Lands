@@ -75,4 +75,38 @@ class NativeAdapterSource(unittest.TestCase):
         self.assertNotIn('Scope::World',BRIDGE)
         self.assertNotRegex(BRIDGE,r'Def\("(?:World|Physics|Consent)\.')
 
+    def test_only_real_walk_lens_effects_preview(self):
+        rows=re.findall(r'Def\("(Graphics\.Image\.[A-Za-z]+)"[^\n]+\n    E\.back\(\)\.D\.Previewable=true;',BRIDGE)
+        self.assertEqual(set(rows),{'Graphics.Image.DepthOfField','Graphics.Image.Bloom','Graphics.Image.LensFlare','Graphics.Image.FilmGrain','Graphics.Image.ColorFringe'})
+        self.assertEqual(BRIDGE.count('D.Previewable=true;'),5)
+        self.assertIn('Impl->CheckContext(*E)',BRIDGE)
+        self.assertIn('FieldVideo::BeginLensComparison(Impl->PC.Get(),Effect,Selected)',BRIDGE)
+        self.assertIn('FNativeSettings::~FNativeSettings(){EndCompare();}',BRIDGE)
+        self.assertIn('EndCompare();return Impl->Write(G,Changes,false)',BRIDGE)
+        self.assertIn('EndCompare();return Impl->Write(G,Changes,true)',BRIDGE)
+    def test_lens_preview_scoped_nonpersistent_and_cancellable(self):
+        owner=(SRC/'UI/FieldVideo.cpp').read_text(encoding='utf8')
+        lens=(SRC/'UI/WayfinderLens.cpp').read_text(encoding='utf8')
+        transient=owner.split('uint64 BeginLensComparison(')[1].split('bool Good(')[0]
+        self.assertIn('PC->PlayerCameraManager->UpdateCamera(0.f)',transient)
+        self.assertIn('LensLease.Sampled',transient)
+        self.assertIn('FQuality Lens=Live;',transient)
+        self.assertIn('LensLease.Token!=Token',transient)
+        self.assertIn('LensLease.Deadline=FPlatformTime::Seconds()+8.',transient)
+        self.assertIn('Screen.Key!=LensLease.Display',transient)
+        self.assertIn('Screen.Active!=LensLease.DisplayHDRActive',transient)
+        self.assertIn('LensLease.Viewer.Get()==Viewer',transient)
+        self.assertEqual(set(re.findall(r'Lens\.([A-Za-z]+)=LensLease\.Pending',transient)),{'Focus','Bloom','Flare','Grain','Fringe'})
+        for forbidden in ('GConfig','Store(', 'Save(', 'SetPause(', 'Present(', 'Override(TEXT(', 'Live='):
+            self.assertNotIn(forbidden,transient)
+        guards=owner.split('struct FLensLease')[1].split('const FName Tag')[0]
+        for guard in ('GetNumLocalPlayers()!=1','NM_Standalone','GetViewTarget()!=PC->GetPawn()','PC->GetWorld()==LensLease.World.Get()', 'PC->GetPawn()==LensLease.Pawn.Get()', 'FApp::HasFocus()', 'IsForegroundWindow()', 'GetSizeXY()==LensLease.Size','GetWindowMode()==LensLease.Mode','IsHDRViewport()==LensLease.HDR'):
+            self.assertIn(guard,guards)
+        for handler in ('void Save(const FQuality& Q)','void Present(const FOutput& V)','void Confirm(const FOutput& V,const FString& Key)'):
+            self.assertIn(handler+'\n{\n    if (LensLease.Token) ClearLensComparison(true);',owner)
+        self.assertIn('if (ActiveNow && LensLease.Token) ClearLensComparison(true)',owner)
+        self.assertIn('FieldVideo::Camera(Grade,Surface && Surface->IsHDRViewport(),PC,View.PostProcessBlendWeight);',lens)
+        self.assertIn('BlendWeight<=0.f',transient)
+        self.assertIn('else FieldVideo::NonWalkingCamera(PC);',lens)
+
 if __name__=='__main__':unittest.main()

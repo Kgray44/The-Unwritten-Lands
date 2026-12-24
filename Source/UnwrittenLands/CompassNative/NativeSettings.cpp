@@ -129,7 +129,7 @@ Definition Def(const char* Id,Group G,const char* Category,const char* Section,c
     D.Portable=G==Group::Profile||G==Group::Steering||G==Group::Handling;
     D.Classification=D.Portable?Privacy::Ordinary:Privacy::LocalOnly;
     D.ApplyEffect="Applied through "+D.Owner+"; no independent Compass copy of this value.";
-    if(G==Group::DisplayRisk){D.Activation=Timing::ConfirmedPreview;D.Previewable=true;D.PresetEligible=false;D.LockEligible=false;
+    if(G==Group::DisplayRisk){D.Activation=Timing::ConfirmedPreview;D.Previewable=false;D.PresetEligible=false;D.LockEligible=false;
         D.Failure="Use the real Display/HDR owner page: confirm within 15 seconds; focus loss, device change or timeout restores the previous output.";}
     if(G==Group::Diagnostic){D.Storage=Scope::Developer;D.Permission=Authority::Developer;D.PresetEligible=false;D.LockEligible=false;D.QuickAccess=false;}
     return D;
@@ -259,11 +259,16 @@ std::vector<FEntry> Entries()
     qualityChoice(Def("Graphics.Image.DynamicResolution",Group::Quality,"Graphics","Image","Dynamic resolution","Chooses engine dynamic-resolution operation on supported devices.","On lets engine frame budget set internal scale.","Off permits fixed internal resolution.","Off for reproducible fixed scale.","Can trade image detail for GPU frame time.",Depth::Advanced),&FieldVideo::FQuality::Dynamic,{"default","off","on"},TEXT("r.DynamicRes.OperationMode"));
     E.back().D.Aliases={"grass looks blurry","trees smear when moving","crisp motion","image quality"}; E.back().D.RequiredCapability="radiance.dynamic-resolution";
     qualityChoice(Def("Graphics.Image.DepthOfField",Group::Quality,"Graphics","Image","Walking depth of field","Controls walking camera depth-of-field override, not photography focus.","On allows blur around focus distance.","Off avoids depth blur.","Default or off for sharper scene motion.","Additional post-process cost.",Depth::Advanced),&FieldVideo::FQuality::Focus,{"default","off","on"});
+    E.back().D.Previewable=true;
     E.back().D.Aliases={"grass looks blurry","trees smear when moving","crisp motion","image quality"};
     qualityChoice(Def("Graphics.Image.Bloom",Group::Quality,"Graphics","Image","Bloom","Controls existing subtle walking-lens bloom.","On adds a small glow around bright light.","Off removes the override bloom effect.","Default follows daylight.","Small post-process work.",Depth::Advanced),&FieldVideo::FQuality::Bloom,{"default","off","on"});
+    E.back().D.Previewable=true;
     qualityChoice(Def("Graphics.Image.LensFlare",Group::Quality,"Graphics","Image","Lens flare","Controls existing walking-lens flare override.","On allows flare dependent on view.","Off removes flare.","Default; off for clarity.","Post-process cost varies.",Depth::Advanced),&FieldVideo::FQuality::Flare,{"default","off","on"});
+    E.back().D.Previewable=true;
     qualityChoice(Def("Graphics.Image.FilmGrain",Group::Quality,"Graphics","Image","Film grain","Controls walking-lens film grain override.","On adds subtle grain.","Off removes grain.","Off for sharp clean views.","Small post-process work.",Depth::Advanced),&FieldVideo::FQuality::Grain,{"default","off","on"});
+    E.back().D.Previewable=true;
     qualityChoice(Def("Graphics.Image.ColorFringe",Group::Quality,"Graphics","Image","Chromatic fringe","Controls existing lens chromatic fringe override.","On adds edge color separation.","Off maintains clean edges.","Default or off for clarity.","Small post-process work.",Depth::Advanced),&FieldVideo::FQuality::Fringe,{"default","off","on"});
+    E.back().D.Previewable=true;
     scaleChoice(Def("Graphics.Detail.ViewDistance",Group::Scalability,"Graphics","Scene detail","View distance","Controls view-distance scalability, not shared obstacle existence.","Higher native group quality.","Lower native group quality.","Engine default; choose High or Epic as supported.","Potential CPU/GPU/VRAM tradeoff; measure on a repeatable route.",Depth::Advanced),&Scalability::FQualityLevels::ViewDistanceQuality,TEXT("sg.ViewDistanceQuality"));
     scaleChoice(Def("Graphics.Detail.AntiAliasing",Group::Scalability,"Graphics","Scene detail","Anti-aliasing quality","Controls anti-aliasing quality for the selected method.","Higher native group quality.","Lower native group quality.","Engine default; choose High or Epic as supported.","Potential CPU/GPU/VRAM tradeoff; measure on a repeatable route.",Depth::Advanced),&Scalability::FQualityLevels::AntiAliasingQuality,TEXT("sg.AntiAliasingQuality"));
     E.back().D.Aliases={"grass looks blurry","trees smear when moving","performance"};
@@ -327,6 +332,7 @@ struct FNativeSettings::FImpl
     TWeakObjectPtr<UWayfinderPreferences> Pref;
     std::vector<FEntry> Fields;
     std::map<Id,std::size_t> Index;
+    uint64 CompareToken=0;
     FImpl(AHorizonController* C,UWayfinderPreferences* P):PC(C),Pref(P),Fields(Entries())
     {
         // one ID per actual supported owner binding, not one per widget route.
@@ -585,7 +591,37 @@ struct FNativeSettings::FImpl
 };
 
 FNativeSettings::FNativeSettings(AHorizonController* C,UWayfinderPreferences* P):Impl(std::make_unique<FImpl>(C,P)){}
-FNativeSettings::~FNativeSettings()=default;
+FNativeSettings::~FNativeSettings(){EndCompare();}
+Result FNativeSettings::BeginCompare(const Id& Setting,const Value& Pending)
+{
+    if(!Impl->LocalOwner())return Result::Reject("No local game controller.");
+    const auto* E=Impl->Find(Setting);
+    if(!E||!E->D.Previewable)return Result::Reject("This setting has no safe live comparison path.");
+    if(auto R=CheckValue(E->D,Pending);!R)return R;
+    if(auto R=Impl->CheckContext(*E);!R)return R;
+    if(const auto Current=Impl->Read(Setting,false);!Current||SameValue(*Current,Pending))
+        return Result::Reject("Change the setting first to compare its pending value with the actual scene.");
+    FieldVideo::ELensEffect Effect;
+    if(Setting=="Graphics.Image.DepthOfField")Effect=FieldVideo::ELensEffect::Focus;
+    else if(Setting=="Graphics.Image.Bloom")Effect=FieldVideo::ELensEffect::Bloom;
+    else if(Setting=="Graphics.Image.LensFlare")Effect=FieldVideo::ELensEffect::Flare;
+    else if(Setting=="Graphics.Image.FilmGrain")Effect=FieldVideo::ELensEffect::Grain;
+    else if(Setting=="Graphics.Image.ColorFringe")Effect=FieldVideo::ELensEffect::Fringe;
+    else return Result::Reject("This setting has no safe live comparison path.");
+    const auto* Choice=std::get_if<std::string>(&Pending);
+    if(!Choice)return Result::Reject("Invalid comparison choice.");
+    const int32 Selected=*Choice=="default"?0:*Choice=="off"?1:*Choice=="on"?2:-1;
+    if(Selected<0)return Result::Reject("Invalid comparison choice.");
+    EndCompare();
+    Impl->CompareToken=FieldVideo::BeginLensComparison(Impl->PC.Get(),Effect,Selected);
+    return Impl->CompareToken?Result::Success():Result::Reject("Comparison needs a foreground standalone walking view, one local viewer, known display and no competing preview. Return to the field and try again.");
+}
+Result FNativeSettings::EndCompare()
+{
+    if(!IsInGameThread())return Result::Reject("Comparison must end on the game thread.");
+    FieldVideo::EndLensComparison(Impl->CompareToken);Impl->CompareToken=0;return Result::Success();
+}
+bool FNativeSettings::IsComparing()const{return FieldVideo::LensComparisonActive(Impl->CompareToken);}
 Result FNativeSettings::Register(Registry& Registry)const
 {
     for(const auto& E:Impl->Fields)if(auto R=Registry.Add(E.D);!R)return R;
@@ -600,8 +636,8 @@ Adapters FNativeSettings::MakeAdapters()
         V.Read=[this,G](const Id& Key)->std::optional<Value>{const auto* E=Impl->Find(Key);return E&&E->G==G?Impl->Read(Key,false):std::nullopt;};
         V.Requested=[this,G](const Id& Key)->std::optional<Value>{const auto* E=Impl->Find(Key);return E&&E->G==G?Impl->Read(Key,true):std::nullopt;};
         V.Prepare=[this,G](const Values& Changes){return Impl->Prepare(G,Changes);};
-        V.Commit=[this,G](const Values& Changes){return Impl->Write(G,Changes,false);};
-        V.Rollback=[this,G](const Values& Changes){return Impl->Write(G,Changes,true);};
+        V.Commit=[this,G](const Values& Changes){EndCompare();return Impl->Write(G,Changes,false);};
+        V.Rollback=[this,G](const Values& Changes){EndCompare();return Impl->Write(G,Changes,true);};
         A.emplace(Owner(G),std::move(V));
     }
     return A;

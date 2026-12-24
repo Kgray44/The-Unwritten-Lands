@@ -26,6 +26,10 @@ public:
     // The Field Manual routes there rather than silently applying a risky mode.
     bool NeedsConfirmedDisplayRoute(const Compass::Id& Setting) const;
     FString ActualTracingStatus() const;
+    // The actual transient walking-lens lease only; no persistent setting edit.
+    Compass::Result BeginCompare(const Compass::Id& Setting,const Compass::Value& Pending);
+    Compass::Result EndCompare();
+    bool IsComparing() const;
 private:
     struct FImpl;
     std::unique_ptr<FImpl> Impl;
