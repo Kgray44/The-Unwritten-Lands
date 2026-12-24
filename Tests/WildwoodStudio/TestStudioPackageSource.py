@@ -31,10 +31,12 @@ class StudioPackage(unittest.TestCase):
             self.assertEqual(ns['capacity'](root,packages,own=a)['studio'],[a.name])
     def test_exact_private_acceptance_and_actual_packaged_game(self):
         s=(R/'Tools/StudioPackage.py').read_text(encoding='utf-8-sig')
-        for token in ('STUDIO_PRIVATE_LOCAL_PACKAGE_ONLY','editor_route_sha256','editor_coverage_sha256','reviewed_images','licensed_sources','with P.lock(\'worker\')','with P.lock(\'registry\')','Retention.manifest(stage)','proof=inspect(log,profile,commit,editor_stamp,ec,ground_profile==\'height_blend\')','Cooked world identity differs','LOCAL_PRIVATE_PACKAGE_PASS_PENDING_VISUAL_REVIEW','normal_pointers_unchanged'):
+        for token in ('STUDIO_PRIVATE_LOCAL_PACKAGE_ONLY','editor_route_sha256','editor_coverage_sha256','reviewed_images','licensed_sources','with P.lock(\'worker\')','with P.lock(\'registry\')','Retention.manifest(stage)','proof=inspect(log,profile,commit,editor_stamp,ec,ground_profile==\'height_blend\',curtain_review=True)','Cooked world identity differs','LOCAL_PRIVATE_PACKAGE_PASS_PENDING_VISUAL_REVIEW','normal_pointers_unchanged'):
             self.assertIn(token,s)
         self.assertIn('driver_only_delta',s)
-        self.assertIn('cooked_palette(log.read_text',s)
+        self.assertIn('Exact cooked loose ground contact source missing',s)
+        self.assertIn('Private key/sky diagnostic is not a production package profile',s)
+        self.assertIn('cooked_palette(native_text',s)
         self.assertIn('Every exact cooked art/material package must resolve in both actual visits',s)
         self.assertIn('STUDIO_COOKED_ASSET',(R/'Source/UnwrittenLands/WildwoodStudio/ForestArtNative.cpp').read_text())
         self.assertNotIn('shutil.rmtree(',s)
