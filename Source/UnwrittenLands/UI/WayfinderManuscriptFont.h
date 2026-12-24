@@ -26,13 +26,16 @@ inline FSlateFontInfo Make(EFace Role,int32 Points,FName Weight,int32 Tracking,b
     struct FSource {
         FString Path;
         bool Available;
-        explicit FSource(const TCHAR* Name):Path(FPaths::ProjectContentDir()/TEXT("WayfinderFonts")/Name),Available(IFileManager::Get().FileExists(*Path)){}
+        TSharedPtr<const FCompositeFont> Composite;
+        explicit FSource(const TCHAR* Name):Path(FPaths::ProjectContentDir()/TEXT("WayfinderFonts")/Name),Available(IFileManager::Get().FileExists(*Path)){
+            if(Available)Composite=MakeShared<FCompositeFont>(NAME_None,Path,EFontHinting::Default,EFontLoadingPolicy::LazyLoad);
+        }
     };
     static const FSource Book(TEXT("IMFellEnglish.ttf"));
     static const FSource Script(TEXT("Caveat.ttf"));
     const auto& Source=Role==EFace::Script?Script:Book;
     if(Compass::Folio::AdmittedFace(Role,Contrast,Book.Available,Script.Available)==EFace::Utility)return Fallback();
-    FSlateFontInfo Font(Source.Path,Points);
+    FSlateFontInfo Font(Source.Composite,Points);
     Font.LetterSpacing=Role==EFace::Script?0:Tracking;
     return Font;
 }

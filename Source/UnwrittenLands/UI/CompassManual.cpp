@@ -796,7 +796,7 @@ void SCompassManual::BuildNotes()
         FString Text=TEXT("Choose a setting to read its field note.");
         if(Search.IsEmpty()&&Filter==EFilter::Category){
             if(Category==TEXT("World Creation"))Text=TEXT("The native island creation owner supports signed seed, radius, relief, presets, review and unique saved arrival. Province survey remains a separate temporary exploration.");
-            if(Category==TEXT("Laboratory"))Text=TEXT("Theory desk: calculations are isolated, do not modify the world, and are not evidence of a live simulation. Physical experiment admission is not yet connected.");
+            if(Category==TEXT("Laboratory"))Text=TEXT("Theory studies are separate from the private Workshop specimen, which executes the production Ingenuity solver in memory only. No live world or saved rule is changed. Copied-world experiments are not yet admitted.");
             if(Category==TEXT("Performance advisor"))Text=TEXT("Observatory evidence belongs to the recorded scene. Engine and display frame rates differ. Suggestions are staged only; protect lighting and review the real result.");
             if(Category==TEXT("Change journal"))Text=TEXT("Review earlier transactions and category defaults. Every reversal is a proposed change applied only after review through native owners.");
             if(Category==TEXT("Profiles"))Text=TEXT("Archive personal settings locally, compare exact recorded values, or stage reviewed differences. Independent native profile activation requires a future owner contract.");

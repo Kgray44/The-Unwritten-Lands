@@ -5,6 +5,8 @@
 #include "../Compass/Settings.h"
 #include "FieldVideo.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Rendering/SlateRenderer.h"
+#include "Fonts/FontMeasure.h"
 #include "Input/HittestGrid.h"
 #include "Layout/Children.h"
 #include "Layout/WidgetPath.h"
@@ -73,6 +75,50 @@ bool AWayfinderHUD::CompassReviewStep(float)
     const auto FocusBloom=[&](){auto P=Panel();if(!P)return false;for(int32 I=0;I<P->Visible.Num()&&(!P->Selected.IsSet()||P->Selected.GetValue()!=Bloom);++I)Key(EKeys::Down);return P->Selected.IsSet()&&P->Selected.GetValue()==Bloom;};
     const auto DraftBloom=[&](int32 expected){auto P=Panel();if(!P||!P->Services||!P->Services->Read)return false;const auto R=P->Services->Read(Bloom);if(!R.Pending.IsSet())return false;const auto* v=std::get_if<std::string>(&R.Pending.GetValue());static constexpr const char* Names[]={"default","off","on"};return expected>=0&&expected<=2&&v&&*v==Names[expected];};
     const auto ActualBloom=[&](){return FieldVideo::Quality().Bloom;};
+    // Additional qualified route uses actual focusable buttons and native
+    // key dispatch; never invokes a solver or owner setter from the probe.
+    const bool MotorRoute=FParse::Param(Args,TEXT("CompassMotorReview"));
+    const auto Activate=[&](const TCHAR* Text)->bool {
+        const auto P=Panel();if(!P)return false;
+        const auto Contains=[&](auto&& Self,SWidget& W)->bool{
+            if(W.GetType()==FName(TEXT("STextBlock"))&&static_cast<STextBlock&>(W).GetText().ToString()==Text)return true;
+            if(auto* Children=W.GetChildren())for(int32 I=0;I<Children->Num();++I)if(Self(Self,Children->GetChildAt(I).Get()))return true;
+            return false;};
+        const auto Find=[&](auto&& Self,SWidget& W)->SWidget*{
+            if(W.GetType()==FName(TEXT("SButton"))&&W.IsEnabled()&&Contains(Contains,W))return &W;
+            if(auto* Children=W.GetChildren())for(int32 I=0;I<Children->Num();++I)if(auto* Hit=Self(Self,Children->GetChildAt(I).Get()))return Hit;
+            return nullptr;};
+        auto* Target=Find(Find,*P);if(!Target||!Target->SupportsKeyboardFocus())return false;
+        const auto Keep=Target->AsShared();Slate.SetKeyboardFocus(Keep,EFocusCause::Navigation);
+        if(!Target->HasKeyboardFocus())return false;
+        Key(EKeys::Enter);return true;
+    };
+    const auto TextBlock=[&](const TCHAR* Prefix)->STextBlock* {
+        const auto P=Panel();if(!P)return nullptr;
+        const auto Find=[&](auto&& Self,SWidget& W)->STextBlock*{
+            if(W.GetType()==FName(TEXT("STextBlock"))&&static_cast<STextBlock&>(W).GetText().ToString().StartsWith(Prefix))return &static_cast<STextBlock&>(W);
+            if(auto* Children=W.GetChildren())for(int32 I=0;I<Children->Num();++I)if(auto* Hit=Self(Self,Children->GetChildAt(I).Get()))return Hit;
+            return nullptr;};return Find(Find,*P);
+    };
+    const auto FontWitness=[&](const TCHAR* Label,const TCHAR* File)->bool{
+        const auto* Block=TextBlock(Label);if(!Block||!Block->GetVisibility().IsVisible()||Block->GetCachedGeometry().GetLocalSize().X<=0.f)return false;
+        const auto Font=Block->GetFont();const auto* Composite=Font.GetCompositeFont();
+        if(!Composite||Composite->DefaultTypeface.Fonts.IsEmpty())return false;
+        const FString Name=FPaths::GetCleanFilename(Composite->DefaultTypeface.Fonts[0].Font.GetFontFilename());
+        if(Name!=File||!Slate.GetRenderer())return false;
+        const FVector2f Extent(Slate.GetRenderer()->GetFontMeasureService()->Measure(Block->GetText(),Font));
+        if(Extent.X<=0.f||Extent.Y<=0.f)return false;
+        UE_LOG(LogTemp,Display,TEXT("COMPASS_MOTOR_FONT text=%s face=%s width=%.1f glyph_width=%.1f"),Label,*Name,Block->GetCachedGeometry().GetLocalSize().X,Extent.X);
+        return true;
+    };
+    const auto Reading=[&](int32 Tick,const TCHAR* Name)->bool{
+        const auto* Block=TextBlock(TEXT("Tick "));if(!Block)return false;
+        FString Text=Block->GetText().ToString();
+        if(!Text.StartsWith(FString::Printf(TEXT("Tick %d |"),Tick)))return false;
+        Text.ReplaceInline(TEXT("\n"),TEXT(" / "));
+        UE_LOG(LogTemp,Display,TEXT("COMPASS_MOTOR_READING stage=%s %s"),Name,*Text);return true;
+    };
+    const auto ThreeSteps=[&](){return Activate(TEXT("Step 1 s"))&&Activate(TEXT("Step 1 s"))&&Activate(TEXT("Step 1 s"));};
     switch(ReviewIndex){
     case 0:
         ReviewCompassBloomBaseline=ActualBloom();if(ReviewCompassBloomBaseline<0||ReviewCompassBloomBaseline>2)return Fail(TEXT("native bloom baseline"));
@@ -113,7 +159,44 @@ bool AWayfinderHUD::CompassReviewStep(float)
     case 30:if(Panel()||!Go(TEXT("Return to the world")))return Fail(TEXT("return from pause"));break;
     case 31:
         if(Menu||PC->IsPaused()||ActualBloom()!=ReviewCompassBloomBaseline)return Fail(TEXT("ordinary play owner stable"));
-        UE_LOG(LogTemp,Display,TEXT("COMPASS_REVIEW_LOCAL PASS scopes=title_pause_depth_search_pin_draft_apply_discard_reopen native_owner=bloom restored=%d"),ReviewCompassBloomBaseline);FPlatformMisc::RequestExit(false);return false;
+        UE_LOG(LogTemp,Display,TEXT("COMPASS_REVIEW_LOCAL PASS scopes=title_pause_depth_search_pin_draft_apply_discard_reopen native_owner=bloom restored=%d"),ReviewCompassBloomBaseline);
+        if(!MotorRoute){FPlatformMisc::RequestExit(false);return false;}
+        PC->InputKey(FInputKeyEventArgs::CreateSimulated(PC->BoundKey(EKeys::F10),IE_Pressed,1.f));PC->InputKey(FInputKeyEventArgs::CreateSimulated(PC->BoundKey(EKeys::F10),IE_Released,0.f));break;
+    case 32:if(!Menu||!Go(TEXT("Settings")))return Fail(TEXT("motor pause route"));break;
+    case 33:
+        if(!Panel()||!FontWitness(TEXT("The Field Manual"),TEXT("IMFellEnglish.ttf"))||!FontWitness(TEXT("Index"),TEXT("Caveat.ttf")))return Fail(TEXT("real manuscript typeface path"));
+        Shot(TEXT("CompassManuscriptFaces"));break;
+    case 34:if(!Activate(TEXT("Laboratory")))return Fail(TEXT("laboratory actual focus control"));break;
+    case 35:if(!Panel()||Panel()->Category!=TEXT("Laboratory")||!Activate(TEXT("Workshop specimen")))return Fail(TEXT("motor specimen tab"));break;
+    case 36:if(!TextBlock(TEXT("No specimen."))||!Activate(TEXT("Open free")))return Fail(TEXT("private free specimen"));break;
+    case 37:if(!Reading(0,TEXT("free_open"))||!Activate(TEXT("Toggle crank")))return Fail(TEXT("free crank"));break;
+    case 38:if(!ThreeSteps())return Fail(TEXT("free spin steps"));break;
+    case 39:if(!Reading(360,TEXT("free_spin"))||!Activate(TEXT("Toggle contact")))return Fail(TEXT("free contact"));break;
+    case 40:if(!ThreeSteps())return Fail(TEXT("free load steps"));break;
+    case 41:if(!Reading(720,TEXT("free_loaded")))return Fail(TEXT("free solver output"));Shot(TEXT("CompassMotorFree"));break;
+    case 42:if(!Activate(TEXT("Discard & reset specimen")))return Fail(TEXT("actual reset control"));break;
+    case 43:if(!Reading(0,TEXT("reset"))||!Activate(TEXT("Discard & close specimen")))return Fail(TEXT("reset readback"));break;
+    case 44:if(!TextBlock(TEXT("No specimen."))||!Activate(TEXT("Open brake")))return Fail(TEXT("brake specimen"));break;
+    case 45:if(!Activate(TEXT("Toggle crank")))return Fail(TEXT("brake crank"));break;
+    case 46:if(!ThreeSteps())return Fail(TEXT("brake spin steps"));break;
+    case 47:if(!Activate(TEXT("Toggle contact")))return Fail(TEXT("brake contact"));break;
+    case 48:if(!ThreeSteps())return Fail(TEXT("brake load steps"));break;
+    case 49:if(!Reading(720,TEXT("brake_loaded")))return Fail(TEXT("brake solver output"));Shot(TEXT("CompassMotorBrake"));break;
+    case 50:if(!Activate(TEXT("Discard & close specimen")))return Fail(TEXT("close brake"));break;
+    case 51:if(!Activate(TEXT("Open reversed")))return Fail(TEXT("reverse specimen"));break;
+    case 52:if(!Activate(TEXT("Toggle crank")))return Fail(TEXT("reverse crank"));break;
+    case 53:if(!ThreeSteps())return Fail(TEXT("reverse spin steps"));break;
+    case 54:if(!Activate(TEXT("Toggle contact")))return Fail(TEXT("reverse contact"));break;
+    case 55:if(!ThreeSteps())return Fail(TEXT("reverse load steps"));break;
+    case 56:if(!Reading(720,TEXT("reverse_loaded")))return Fail(TEXT("reverse solver output"));Shot(TEXT("CompassMotorReversed"));break;
+    case 57:if(!Activate(TEXT("Gravity")))return Fail(TEXT("leave specimen without writing world"));break;
+    case 58:if(!Activate(TEXT("Workshop specimen")))return Fail(TEXT("reopen fresh specimen tab"));break;
+    case 59:if(!TextBlock(TEXT("No specimen."))||ActualBloom()!=ReviewCompassBloomBaseline)return Fail(TEXT("specimen disposal and owner preserved"));Shot(TEXT("CompassMotorDiscarded"));break;
+    case 60:Key(EKeys::Escape);break;
+    case 61:if(Panel())Key(EKeys::Escape);break;
+    case 62:if(Panel()||!Go(TEXT("Return to the world")))return Fail(TEXT("return from actual specimen"));break;
+    case 63:if(Menu||PC->IsPaused()||ActualBloom()!=ReviewCompassBloomBaseline)return Fail(TEXT("world owner not preserved"));
+        UE_LOG(LogTemp,Display,TEXT("COMPASS_MOTOR_REVIEW PASS actual_focus_steps_reset_discard_restore=1"));FPlatformMisc::RequestExit(false);return false;
     default:return Fail(TEXT("unexpected private step"));
     }
     UE_LOG(LogTemp,Display,TEXT("COMPASS_REVIEW step=%d ok=1"),ReviewIndex++);return true;

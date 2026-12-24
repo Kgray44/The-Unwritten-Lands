@@ -1,4 +1,5 @@
 #include "CompassMotorSpecimen.h"
+#include "WayfinderManuscriptFont.h"
 #include "../Compass/MotorFixture.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/SCompoundWidget.h"
@@ -20,7 +21,7 @@ class SMotorSpecimen final:public SCompoundWidget {
     }
     TSharedRef<SWidget> Line(const TCHAR* Label,bool Bold=false){
         return SNew(STextBlock).Text(FText::FromString(Label)).AutoWrapText(true).ColorAndOpacity(Bold?Ink:Muted)
-            .Font(FCoreStyle::GetDefaultFontStyle(Bold?TEXT("Bold"):TEXT("Regular"),FMath::RoundToInt(12*Scale)));
+            .Font(Wayfinder::ManuscriptFont::Make(Bold?Wayfinder::ManuscriptFont::EFace::Book:Wayfinder::ManuscriptFont::EFace::Utility,Compass::Folio::ScaledPoints(Bold?16:12,Scale),Bold?TEXT("Bold"):TEXT("Regular"),0,Ink==FLinearColor::White));
     }
     void Open(Compass::Laboratory::MotorSpecimen Mode){
         Feedback=Fixture.Open(Mode,true)?TEXT("Private specimen prepared through actual workshop placement and circuit validation."):TEXT("Close the current specimen first, or the workshop rejected construction.");
