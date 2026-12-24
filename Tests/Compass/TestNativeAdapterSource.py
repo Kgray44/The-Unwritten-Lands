@@ -109,4 +109,32 @@ class NativeAdapterSource(unittest.TestCase):
         self.assertIn('BlendWeight<=0.f',transient)
         self.assertIn('else FieldVideo::NonWalkingCamera(PC);',lens)
 
+    def test_measurement_profile_uses_canonical_owner_and_atomic_file(self):
+        for field in ('Altitude','FieldDistance','FieldSpeed','FlightSpeed','VerticalSpeed','LiftForce'):
+            self.assertIn('Def("Units.'+field+'",Group::Measurement',BRIDGE)
+        self.assertIn('Pref->CanStoreMeasurements()',BRIDGE)
+        self.assertIn('S.Measurements=Pref->Measurements()',BRIDGE)
+        self.assertIn('Pref->SetMeasurements(Next.Measurements)',BRIDGE)
+        self.assertIn('MeasurementPath=Directory()/TEXT("Measurements.v1.txt")',PREF)
+        self.assertIn('CanWriteMeasurements=LoadMeasurement(MeasurementPath,MeasurementOptions,MeasurementOriginal)',PREF)
+        loader=PREF.split('bool LoadMeasurement(')[1].split('void UWayfinderPreferences::ReadProfile()')[0]
+        self.assertIn('MeasurementProfile::Decode(Bytes)',loader)
+        self.assertIn('Size>64',loader)
+        store=PREF.split('bool UWayfinderPreferences::SetMeasurements(')[1].split('bool UWayfinderPreferences::SetGliderMouseSteering(')[0]
+        for proof in ('Prior!=MeasurementOriginal','FILEWRITE_NoReplaceExisting','Stage->Flush(true)','MOVEFILE_WRITE_THROUGH','MOVEFILE_REPLACE_EXISTING','Check!=Draft','Readback!=Next','MeasurementOptions=Draft'):
+            self.assertIn(proof,store)
+        self.assertNotIn('Files.Move(*MeasurementPath,*Temp,true',store)
+    def test_measurement_formatting_at_actual_player_display_only(self):
+        fields=(SRC/'UI/WayfinderInstruments.cpp').read_text(encoding='utf8')
+        flight=(SRC/'FieldGuide.cpp').read_text(encoding='utf8')
+        presentation=(SRC/'CompassNative/Measurements.h').read_text(encoding='utf8')
+        self.assertIn('Compass::Units::Convert(Value,Source,Destination)',presentation)
+        for name in ('DistanceText(Floor,1,true)','FieldSpeedText(Speed,1)','FieldSpeedText(Sample.Water.ParticleVelocity.Size2D()*.01,2)','SmallDepthText(Sample.Water.MeanDepth)','DistanceText((Sample.Water.SurfaceZ-SeaZ)*.01,2,true)','DistanceText(Sample.Water.MeanDepth*.01,2)','AltitudeText(Metres)','DistanceText(15.,0)'):
+            self.assertIn(name,fields)
+        self.assertIn('LastAltitudeM=Metres;',fields)
+        self.assertIn('const FVector Step = FVector(Toward, 0.) * 1500.;',fields)
+        for name in ('FlightSpeedText(Flight.AirspeedMs)','VerticalText(Flight.VerticalMs)','LiftText(Flight.LiftN)'):
+            self.assertIn(name,flight)
+        self.assertIn('Flight=Rig->FieldReadout()',flight)
+
 if __name__=='__main__':unittest.main()

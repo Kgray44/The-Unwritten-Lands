@@ -23,11 +23,12 @@ namespace CompassNative
 using namespace Compass;
 namespace
 {
-enum class Group { Profile, Steering, Handling, Diagnostic, Quality, Scalability, DisplaySafe, DisplayRisk, Input };
+enum class Group { Profile, Measurement, Steering, Handling, Diagnostic, Quality, Scalability, DisplaySafe, DisplayRisk, Input };
 const char* Owner(Group G)
 {
     switch(G){
     case Group::Profile:return "Wayfinder.Profile";
+    case Group::Measurement:return "Wayfinder.Measurements";
     case Group::Steering:return "Kestrel.Steering";
     case Group::Handling:return "Kestrel.Handling";
     case Group::Diagnostic:return "Wayfinder.Diagnostics";
@@ -43,6 +44,7 @@ const char* Capability(Group G)
 {
     switch(G){
     case Group::Profile:return "wayfinder.profile";
+    case Group::Measurement:return "wayfinder.measurements";
     case Group::Steering:return "kestrel.steering";
     case Group::Handling:return "kestrel.handling";
     case Group::Diagnostic:return "wayfinder.diagnostics";
@@ -97,6 +99,7 @@ struct FScaleDriver
 struct FStage
 {
     FWayfinderOptions Profile;
+    Measurement::Profile Measurements;
     FieldVideo::FQuality Quality;
     FieldVideo::FOutput Output;
     std::optional<Scalability::FQualityLevels> Levels;
@@ -126,7 +129,7 @@ Definition Def(const char* Id,Group G,const char* Category,const char* Section,c
     D.LocalizationKey=std::string("Compass.")+Id;D.RequiredCapability=Capability(G);D.Visibility=View;
     D.Storage=(G==Group::Quality||G==Group::Scalability||G==Group::DisplaySafe)?Scope::Device:
         G==Group::DisplayRisk?Scope::Display:G==Group::Input?Scope::InputDevice:Scope::LocalPlayer;
-    D.Portable=G==Group::Profile||G==Group::Steering||G==Group::Handling;
+    D.Portable=G==Group::Profile||G==Group::Measurement||G==Group::Steering||G==Group::Handling;
     D.Classification=D.Portable?Privacy::Ordinary:Privacy::LocalOnly;
     D.ApplyEffect="Applied through "+D.Owner+"; no independent Compass copy of this value.";
     if(G==Group::DisplayRisk){D.Activation=Timing::ConfirmedPreview;D.Previewable=false;D.PresetEligible=false;D.LockEligible=false;
@@ -171,11 +174,21 @@ std::vector<FEntry> Entries()
 {
     std::vector<FEntry> E;
     const FWayfinderOptions P{};
+    const Measurement::Profile M{};
     const FieldVideo::FQuality Q{};
     const FieldVideo::FOutput O{};
     const Scalability::FQualityLevels DefaultLevels;
     const auto profileBool=[&](Definition D,bool FWayfinderOptions::*M){E.push_back(Bool(std::move(D),Group::Profile,[M](const FStage& S){return S.Profile.*M;},[M](FStage& S,bool V){S.Profile.*M=V;},P.*M));};
     const auto profileInt=[&](Definition D,int32 FWayfinderOptions::*M,int32 A,int32 B,int32 Step,const char* Unit){E.push_back(Integer(std::move(D),Group::Profile,[M](const FStage& S){return S.Profile.*M;},[M](FStage& S,int32 V){S.Profile.*M=V;},P.*M,A,B,Step,Unit));};
+    const auto unitChoice=[&]<typename Field>(Definition D,Field Measurement::Profile::*Member,std::vector<std::string> Names){
+        E.push_back(Choice(std::move(D),Group::Measurement,[Member](const FStage& S){return int32(S.Measurements.*Member);},
+            [Member](FStage& S,int32 V){S.Measurements.*Member=Field(V);},int32(M.*Member),std::move(Names)));};
+    unitChoice(Def("Units.Altitude",Group::Measurement,"Units","Field instruments","Altitude display","Changes the standing and flying altitude label without moving the sea level datum, walker or camera.","Choose metres and feet together, metric, or feet for aviation.","Choose a single unit for less text.","Dual: retains the original metres and feet altitude display.","Presentation only; no physics or simulation change.",Depth::Simple),&Measurement::Profile::Alt,{"Dual (m + ft)","Metres (m)","Feet (ft)"});
+    unitChoice(Def("Units.FieldDistance",Group::Measurement,"Units","Field instruments","Survey distance and depth","Changes field ground altitude, water level/depth and gust station distances.","Imperial uses feet and inches; US and UK length units match here.","Metric retains metres and centimetres.","Metric: original field survey labels.","Presentation only.",Depth::Simple),&Measurement::Profile::FieldLength,{"Metric (m / cm)","Imperial (ft / in)"});
+    unitChoice(Def("Units.FieldSpeed",Group::Measurement,"Units","Field instruments","Wind and stream speed","Controls mean wind and creek particle speed labels in the field instruments.","Select kilometres per hour, miles per hour or maritime knots.","Select metres per second for SI.","Metres per second is the original field survey choice.","Presentation only; weather and water retain canonical SI.",Depth::Simple),&Measurement::Profile::FieldSpeed,{"m/s","km/h","mph","knots (kn)"});
+    unitChoice(Def("Units.FlightSpeed",Group::Measurement,"Units","Flight instruments","Glider airspeed","Changes the real glider airspeed readout unit, not the stall speed or flight law.","Choose knots for aviation, or km/h / mph.","Choose the original metres per second.","For aviation choose knots, altitude in feet and vertical speed in feet per minute.","Presentation only; canonical flight data is unchanged.",Depth::Simple),&Measurement::Profile::FlightSpeed,{"m/s","km/h","mph","knots (kn)"});
+    unitChoice(Def("Units.VerticalSpeed",Group::Measurement,"Units","Flight instruments","Glider vertical speed","Changes the signed real glider climb and sink readout.","Feet per minute is conventional aviation presentation.","Metres per second is SI.","Use a consistent climb and sink convention.","Presentation only.",Depth::Advanced),&Measurement::Profile::FlightVertical,{"m/s","ft/min"});
+    unitChoice(Def("Units.LiftForce",Group::Measurement,"Units","Flight instruments","Glider lift force","Changes the glider measured lift display between newtons and pounds-force, never mass.","Pounds-force is the imperial force quantity, not pounds of mass.","Newtons retain SI.","Newtons by default.","Presentation only; no change to aerodynamic loads.",Depth::Advanced),&Measurement::Profile::FlightForce,{"Newtons (N)","Pounds-force (lbf)"});
     const auto gazeInt=[&](Definition D,int FreeGaze::FCameraOptions::*M,int A,int B,int Step,const char* Unit){
         D.RequiredCapability="camera.free-gaze";E.push_back(Integer(std::move(D),Group::Profile,[M](const FStage& S){return S.Profile.Gaze.*M;},[M](FStage& S,int32 V){S.Profile.Gaze.*M=V;},P.Gaze.*M,A,B,Step,Unit));};
     const auto gazeChoice=[&](Definition D,int FreeGaze::FCameraOptions::*M,std::vector<std::string> Names){
@@ -363,6 +376,7 @@ struct FNativeSettings::FImpl
         C.insert("horizon.keyboard-bindings");
         if(ProfileOwner())
         {
+            if(Pref->CanStoreMeasurements())C.insert("wayfinder.measurements");
             if(Pref->CanStoreGliderSteering())C.insert("kestrel.steering");
             if(Pref->CanStoreGliderHandling())C.insert("kestrel.handling");
             if(Pref->CanWrite)
@@ -397,6 +411,8 @@ struct FNativeSettings::FImpl
             if(!ProfileOwner())return false;
             S.Profile=Pref->Options;S.MouseSteering=Pref->GliderMouseSteering;S.Center=Pref->GliderAutoCenter;
             S.Smoothing=Pref->GliderSmoothing;S.FPS=Pref->ShowFPS;return true;
+        case Group::Measurement:
+            if(!ProfileOwner())return false;S.Measurements=Pref->Measurements();return true;
         case Group::Quality:
             if(!UserSettings()||!GConfig)return false;S.Quality=FieldVideo::Quality();return true;
         case Group::Scalability:
@@ -509,6 +525,8 @@ struct FNativeSettings::FImpl
             if(!Pref->CanWrite||!FWayfinderOptions::Decode(Next.Profile.Encode(),Checked)||Checked.Encode()!=Next.Profile.Encode())
                 return Result::Reject("Invalid Wayfinder profile or protected existing configuration.");
         }
+        if(G==Group::Measurement&&(!Pref->CanStoreMeasurements()||!Next.Measurements.Valid()))
+            return Result::Reject("Measurements record is invalid or protected; original is retained.");
         if(G==Group::Scalability)
         {
             FScaleDriver Driver;if(!Driver.CanSaveGroups())return Result::Reject("Scalability is temporarily overridden.");
@@ -555,6 +573,8 @@ struct FNativeSettings::FImpl
             {
             case Group::Profile:
                 if(!Pref->Apply(Next.Profile))return Result::Reject("Owner could not save Wayfinder profile; previous file protected.");break;
+            case Group::Measurement:
+                if(!Pref->SetMeasurements(Next.Measurements))return Result::Reject("Measurement preference could not be saved; original protected.");break;
             case Group::Steering:
                 if(!Pref->SetGliderMouseSteering(Next.MouseSteering))return Result::Reject("Glider steering file is protected or write failed.");break;
             case Group::Handling:
@@ -630,7 +650,7 @@ Result FNativeSettings::Register(Registry& Registry)const
 Adapters FNativeSettings::MakeAdapters()
 {
     Adapters A;
-    for(Group G:{Group::Profile,Group::Steering,Group::Handling,Group::Diagnostic,Group::Quality,Group::Scalability,Group::DisplaySafe,Group::DisplayRisk,Group::Input})
+    for(Group G:{Group::Profile,Group::Measurement,Group::Steering,Group::Handling,Group::Diagnostic,Group::Quality,Group::Scalability,Group::DisplaySafe,Group::DisplayRisk,Group::Input})
     {
         Adapter V;
         V.Read=[this,G](const Id& Key)->std::optional<Value>{const auto* E=Impl->Find(Key);return E&&E->G==G?Impl->Read(Key,false):std::nullopt;};
