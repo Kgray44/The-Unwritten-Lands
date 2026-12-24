@@ -40,7 +40,7 @@ Kestrel::Vec P(FVector V){return {V.X,V.Y,V.Z};}
 Kestrel::Mechanical::HarnessBody FitWebbing(const ACharacter& Walker,const FTransform& Mount)
 {
     Kestrel::Mechanical::HarnessBody F;
-    const FName Clavicle[]={TEXT("clavicle_l"),TEXT("clavicle_r")},Thigh[]={TEXT("thigh_l"),TEXT("thigh_r")};
+    const FName Clavicle[]={TEXT("clavicle_l"),TEXT("clavicle_r")},UpperArm[]={TEXT("upperarm_l"),TEXT("upperarm_r")},Thigh[]={TEXT("thigh_l"),TEXT("thigh_r")},Calf[]={TEXT("calf_l"),TEXT("calf_r")};
     const auto Map=[&](Kestrel::Vec& Point,Kestrel::Vec& Out,FName Bone){
         FTransform Shift;if(!BodyMount::Delta(Walker,Bone,Shift))return;
         Point=P(Mount.InverseTransformPosition(Shift.TransformPosition(V(Point))));
@@ -54,6 +54,20 @@ Kestrel::Mechanical::HarnessBody FitWebbing(const ACharacter& Walker,const FTran
         Map(F.Leg[I][1],F.LegOut[I][1],TEXT("pelvis"));
         for(std::size_t J=2;J<=5;++J)Map(F.Leg[I][J],F.LegOut[I][J],Thigh[I]);
         for(std::size_t J=6;J<=7;++J)Map(F.Leg[I][J],F.LegOut[I][J],TEXT("pelvis"));
+        const auto* Body=Walker.GetMesh();FTransform Shift;
+        if(Body&&Body->GetBoneIndex(UpperArm[I])!=INDEX_NONE&&Body->GetBoneIndex(TEXT("spine_03"))!=INDEX_NONE&&Body->GetBoneIndex(TEXT("spine_02"))!=INDEX_NONE&&BodyMount::Delta(Walker,TEXT("spine_03"),Shift)){
+            const auto Local=[&](FName Bone){return Mount.InverseTransformPosition(Walker.GetActorTransform().InverseTransformPosition(Body->GetSocketLocation(Bone)));};
+            const auto Direction=[&](FVector V){return Mount.InverseTransformVectorNoScale(Shift.TransformVectorNoScale(V));};
+            const FVector Front=Direction(FVector::ForwardVector),Outer=Direction(FVector::RightVector*(I?1.:-1.)),Chest=Local(TEXT("spine_03"));
+            const double Width=FMath::Abs(FVector::DotProduct(Local(UpperArm[I])-Chest,Outer.GetSafeNormal()));
+            Kestrel::Mechanical::SnugFrontGuide(F.Shoulder[I][3],P(Chest),P(Front),P(Outer),Width);
+            Kestrel::Mechanical::SnugFrontGuide(F.Shoulder[I][4],P(Local(TEXT("spine_02"))),P(Front),P(Outer),Width*.90);
+        }
+        if(Body&&Body->GetBoneIndex(Thigh[I])!=INDEX_NONE&&Body->GetBoneIndex(Calf[I])!=INDEX_NONE&&BodyMount::Delta(Walker,Thigh[I],Shift)){
+            const auto Local=[&](FName Bone){return Mount.InverseTransformPosition(Walker.GetActorTransform().InverseTransformPosition(Body->GetSocketLocation(Bone)));};
+            const auto Direction=[&](FVector V){return Mount.InverseTransformVectorNoScale(Shift.TransformVectorNoScale(V));};
+            Kestrel::Mechanical::FitLegRing(F,I,P(Local(Thigh[I])),P(Local(Calf[I])),P(Direction(FVector::ForwardVector)),P(Direction(FVector::RightVector*(I?1.:-1.))));
+        }
     }
     return F;
 }
