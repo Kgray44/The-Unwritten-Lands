@@ -72,7 +72,7 @@ static void Synthetic()
 }
 static void FineAuthority()
 {
-    TerrainRecipe R;R.HalfExtentM=96.;R.CellM=4.;
+    TerrainRecipe R;R.HalfExtentM=96.;R.CellM=4.;R.ChannelThresholdM2=1200.;
     TerrainField A,B;assert(A.Build(R));R.FineReliefM=.055;assert(B.Build(R));
     unsigned Dry=0,Wet=0;double Maximum=0.;
     for(int Y=-92;Y<=92;Y+=4)for(int X=-92;X<=92;X+=4){
@@ -88,7 +88,7 @@ static void FineAuthority()
 }
 static void ActualSmallField()
 {
-    TerrainRecipe R;R.HalfExtentM=96.;R.CellM=4.;R.FineReliefM=.055;
+    TerrainRecipe R;R.HalfExtentM=96.;R.CellM=4.;R.ChannelThresholdM2=1200.;R.FineReliefM=.055;
     TerrainField F;assert(F.Build(R));AdaptiveMesh M;AdaptivePlan P;
     assert(BuildStudioAdaptive(F,M,P,150'000));
     assert(P.Levels[1]>0&&P.Levels[2]>0);
