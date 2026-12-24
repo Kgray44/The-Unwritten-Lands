@@ -70,8 +70,14 @@ def node(cls,x,y,**props):
     return expr
 custom=node(u.MaterialExpressionCustom,1500,0,code=HLSL,description="Studio six authentic habitat surface roles")
 custom.set_editor_property("output_type",u.CustomMaterialOutputType.CMOT_FLOAT3)
+# Native UE creates an anonymous starter FCustomInput; remove it before adding actual named links.
+initial=list(lib.get_material_expression_input_names(custom));assert len(initial)<=1,initial
+custom.set_editor_property("inputs",[])
+assert not list(lib.get_material_expression_input_names(custom))
 def link(expr,out,name):
-    lib.add_custom_input(custom,name);assert lib.connect_material_expressions(expr,out,custom,name),name
+    before=len(lib.get_material_expression_input_names(custom))
+    assert lib.add_custom_input(custom,name)==before,name
+    assert lib.connect_material_expressions(expr,out,custom,name),name
 uv=node(u.MaterialExpressionTextureCoordinate,0,0,coordinate_index=0)
 vertex=node(u.MaterialExpressionVertexColor,0,180)
 link(uv,"","UV0")
@@ -99,8 +105,8 @@ for prop,value in ((props.MP_METALLIC,0.),(props.MP_SPECULAR,.5)):
 assert not lib.get_material_property_input_node(master,props.MP_WORLD_POSITION_OFFSET)
 assert not lib.get_material_property_input_node(master,props.MP_PIXEL_DEPTH_OFFSET)
 assert not lib.get_material_property_input_node(master,props.MP_EMISSIVE_COLOR)
-assert len(lib.get_material_expression_input_names(custom))==28
-assert set(lib.get_material_expression_input_names(custom))=={"UV0","Moisture","Canopy","Rock","Exposure",*PARAMS,*actual}
+pins=list(lib.get_material_expression_input_names(custom));expected_pins={"UV0","Moisture","Canopy","Rock","Exposure",*PARAMS,*actual}
+assert len(pins)==len(expected_pins)==28 and set(pins)==expected_pins,pins
 lib.layout_material_expressions(master)
 errors=list(lib.recompile_material(master));assert not errors,errors
 mi=tools.create_asset("MI_WildwoodStudioGroundEcologyV2",folder,u.MaterialInstanceConstant,u.MaterialInstanceConstantFactoryNew())
