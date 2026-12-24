@@ -275,7 +275,9 @@ def inspect_light(data,coverage,reference):
             actual=re.findall(r"STUDIO_LIGHT_"+kind+r" stage="+stage+r" frame="+frame+r" (.+)",data)
             if not actual or (kind!="MAT" and len(actual)!=1):raise RuntimeError("Actual lighting readback missing: "+stage+" "+kind)
             evidence[kind.lower()]=actual
-        result[stage]={"frame":int(frame),"owner_profile":profile,"native_settings":row[0][2:],"actual":evidence}
+        climate=re.findall(r"STUDIO_LIGHT_CLIMATE stage="+stage+r" time=([.\d]+) rain=([.\d]+) wet=([.\d]+) wind=(-?[.\d]+),(-?[.\d]+)",data)
+        if len(climate)!=1:raise RuntimeError("Actual local climate readback missing: "+stage)
+        result[stage]={"frame":int(frame),"owner_profile":profile,"native_settings":row[0][2:],"actual":evidence,"climate":climate[0]}
     visits=1 if coverage else 2
     base=re.findall(r"STUDIO_LIGHT_BASE owner_angle=([^\r\n]+)",data)
     admitted=re.findall(r"STUDIO_REFERENCE_KEY admitted=([01]) key=([.\d]+) kelvin=([.\d]+) pitch=(-?[.\d]+) yaw=(-?[.\d]+) sky=([.\d]+) capture=([01])",data)

@@ -21,7 +21,7 @@ SOURCE={
 "Source/UnwrittenLands/WildwoodStudio/StudioWorld.cpp","Source/UnwrittenLands/WildwoodStudio/StudioGroundLife.h","Source/UnwrittenLands/WildwoodStudio/StudioGroundLifeNative.h",
 "Source/UnwrittenLands/WildwoodStudio/StudioLightingStudy.h","Source/UnwrittenLands/WildwoodStudio/StudioLightingStudy.cpp"}
 TESTS={"Tests/WildwoodStudio/StudioGroundLife.cpp","Tests/WildwoodStudio/StudioLifeEvidence.py","Tests/WildwoodStudio/TestStudioGroundLifeSource.py","Tests/WildwoodStudio/TestStudioLifeEvidence.py","Tests/WildwoodStudio/TestStudioLightingStudy.py"}
-TOOLS={"Tools/StudioNative.py","Tools/StudioCurtainEvidenceReplay.py","Tools/StudioLivingAdvanceCopy.py"}
+TOOLS={"Tools/StudioNative.py","Tools/StudioCurtainEvidenceReplay.py","Tools/StudioLivingAdvanceCopy.py","Tools/StudioLightingCompare.py"}
 DOCS={"docs/returns/wildwood-studio-ground-life-20261224.md","docs/returns/studio-lighting-reference-key-20261224.md"}
 def require(ok,why):
     if not ok:raise RuntimeError(why)

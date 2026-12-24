@@ -11,6 +11,7 @@
 #include "Components/DirectionalLightComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/SecureHash.h"
@@ -305,7 +306,17 @@ bool AIsland::StudioGroundTextureReadback(const FString& Stage,bool Log) const
 {
     if(!StudioWorld||!Surface||!StudioRun)return false;
     const bool ReadyGround=WildwoodStudio::GroundTextureReadback(Surface->GetMaterial(0),Stage,Log);
-    if(Log)StudioRun->Lighting.Read(*this,Stage);
+    if(Log){
+        StudioRun->Lighting.Read(*this,Stage);
+        if(StudioRun->Lighting.IsDiagnostic()){
+            const double Now=GetWorld()->GetTimeSeconds();
+            const auto* View=UGameplayStatics::GetPlayerCameraManager(this,0);
+            const FVector Where=View?View->GetCameraLocation():GetActorLocation();
+            const auto Wind=WindAt(Now);
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_LIGHT_CLIMATE stage=%s time=%.4f rain=%.6f wet=%.6f wind=%.6f,%.6f"),
+                *Stage,Now,RainAt(Where,Now),GroundWetness(Now),Wind.X,Wind.Y);
+        }
+    }
     return ReadyGround;
 }
 double AIsland::StudioArrivalYaw() const{return StudioRun?StudioRun->SpawnYaw:0.;}

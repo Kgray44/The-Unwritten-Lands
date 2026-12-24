@@ -25,6 +25,7 @@ public:
     bool Begin(UWorld& World,UDirectionalLightComponent* Sun,USkyLightComponent* Sky,
         UExponentialHeightFogComponent* Fog,FStudioLightBaseline Baseline);
     void Read(const AActor& Owner,const FString& Stage)const;
+    bool IsDiagnostic()const{return Diagnostic;}
     void End(FStudioLightBaseline Baseline);
 private:
     TWeakObjectPtr<UWorld> WorldOwner;
