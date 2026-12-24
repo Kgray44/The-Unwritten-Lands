@@ -262,6 +262,23 @@ def monitored(P,args,log,timeout):
             stop_owned(child,owner);raise
         return child.returncode,round(time.monotonic()-start,3)
 
+def inspect_ecology(data):
+    if "STUDIO_ECOLOGY mandatory tile budget overflow" in data:raise RuntimeError("Actual mandatory ecological hierarchy overflow")
+    entries=re.findall(r"STUDIO_ECOLOGY_TILE tile=(-?\d+),(-?\d+) parents=(\d+) companions=(\d+) young=(\d+) deadfall=(\d+) ledges=(\d+) bank=(\d+) mass_requested=(\d+) mass_budget_rejected=(\d+) mandatory_overflow=(\d+)",data)
+    near=re.findall(r"STUDIO_ART tile=(-?\d+),(-?\d+) canopy=0 placements=(\d+)",data)
+    if not entries or len(entries)!=len(near):raise RuntimeError("Actual ecological near tile receipts missing")
+    unique={}
+    for entry,tile in zip(entries,near):
+        key=tuple(map(int,entry[:2]));values=tuple(map(int,entry[2:]));count=int(tile[2])
+        if key!=tuple(map(int,tile[:2])) or values[-1]!=0 or values[-2]>values[-3] or values[0]+values[1]>count or any(v>count for v in values[:6]):
+            raise RuntimeError("Actual ecological tile role/budget accounting mismatch")
+        if key in unique and unique[key]!=values:raise RuntimeError("Actual ecological tile re-admission differed")
+        unique[key]=values
+    names=("parents","companions","young","deadfall","ledges","bank","mass_requested","mass_budget_rejected","mandatory_overflow")
+    total={name:sum(row[i] for row in unique.values()) for i,name in enumerate(names)}
+    if not total["parents"] or not total["companions"] or not total["young"]:raise RuntimeError("Native ecological hierarchy or medium growth absent")
+    return {"unique_near_tiles":len(unique),"actual_unique_counts":total,"explicit_optional_budget_only":True,"visual_review_required":True,"all_rock_log_bank_categories_witnessed":all(total[k]>0 for k in ("deadfall","ledges","bank"))}
+
 def inspect_light(data,coverage,reference):
     stages=tuple("Coverage"+name for name in REGIONS) if coverage else ("ArrivalCold","ArrivalSettled","ReentryCold","ReentrySettled")
     profile="reference_key" if reference else "baseline"
@@ -386,6 +403,8 @@ def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,grou
             if sha(dll)!=out["editor_dll_sha256"]:raise RuntimeError("Editor artifact changed")
             out.update(inspect_coverage(game_log,profile,commit,stamp_attempt,ec,trial) if coverage else inspect(game_log,profile,commit,stamp_attempt,ec,trial,curtain_review))
             raw=game_log.read_text(errors="replace")
+            if git("ls-tree",commit,"Source/UnwrittenLands/WildwoodStudio/ForestEcology.h").strip():
+                out["native_ecology"]=inspect_ecology(raw)
             if ground_life_review:
                 sys.path.insert(0,str(REPO/"Tests/WildwoodStudio"))
                 from StudioLifeEvidence import inspect as inspect_life

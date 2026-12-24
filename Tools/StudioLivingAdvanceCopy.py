@@ -19,10 +19,10 @@ PINS={"result.json":"d7fb3663a35c03f7f55f9b84a6589988efd96376deeeb13bd3c9bbffcca
 SOURCE={
 "Source/UnwrittenLands/Spindrift.cpp","Source/UnwrittenLands/Spindrift.h","Source/UnwrittenLands/Verdant/Zephyr/GroundContactUE.h",
 "Source/UnwrittenLands/WildwoodStudio/StudioWorld.cpp","Source/UnwrittenLands/WildwoodStudio/StudioGroundLife.h","Source/UnwrittenLands/WildwoodStudio/StudioGroundLifeNative.h",
-"Source/UnwrittenLands/WildwoodStudio/StudioLightingStudy.h","Source/UnwrittenLands/WildwoodStudio/StudioLightingStudy.cpp"}
-TESTS={"Tests/WildwoodStudio/StudioGroundLife.cpp","Tests/WildwoodStudio/StudioLifeEvidence.py","Tests/WildwoodStudio/TestStudioGroundLifeSource.py","Tests/WildwoodStudio/TestStudioLifeEvidence.py","Tests/WildwoodStudio/TestStudioLightingStudy.py"}
+"Source/UnwrittenLands/WildwoodStudio/StudioLightingStudy.h","Source/UnwrittenLands/WildwoodStudio/StudioLightingStudy.cpp","Source/UnwrittenLands/WildwoodStudio/ForestArt.h","Source/UnwrittenLands/WildwoodStudio/ForestArtNative.cpp","Source/UnwrittenLands/WildwoodStudio/ForestEcology.h"}
+TESTS={"Tests/WildwoodStudio/StudioGroundLife.cpp","Tests/WildwoodStudio/StudioLifeEvidence.py","Tests/WildwoodStudio/TestStudioGroundLifeSource.py","Tests/WildwoodStudio/TestStudioLifeEvidence.py","Tests/WildwoodStudio/TestStudioLightingStudy.py","Tests/WildwoodStudio/ForestArt.cpp","Tests/WildwoodStudio/ForestEcology.cpp","Tests/WildwoodStudio/ForestGroundMass.cpp","Tests/WildwoodStudio/ScannedBounds20261224.h","Tests/WildwoodStudio/TestEcologySource.py","Tests/WildwoodStudio/TestGroundMassSource.py"}
 TOOLS={"Tools/StudioNative.py","Tools/StudioCurtainEvidenceReplay.py","Tools/StudioLivingAdvanceCopy.py","Tools/StudioLightingCompare.py","Tools/StudioCC0Transfer.py"}
-DOCS={"docs/returns/wildwood-studio-ground-life-20261224.md","docs/returns/studio-lighting-reference-key-20261224.md"}
+DOCS={"docs/returns/wildwood-studio-ground-life-20261224.md","docs/returns/studio-lighting-reference-key-20261224.md","docs/returns/wildwood-studio-ecological-hierarchy-20261224.md"}
 def require(ok,why):
     if not ok:raise RuntimeError(why)
 def advance(commit,attempt):
