@@ -616,8 +616,13 @@ struct FPracticeFlightProbe
                                 if(T-CircleGuideAt>=.5){CircleGuideAt=T;UE_LOG(LogTemp,Display,TEXT("LIVING_THERMAL_GUIDE radius_m=%.2f target_m=%.2f angle=%.2f bank=%.2f heading=%.2f desired=%.2f error=%.2f input=%d speed=%.2f"),Displacement.Size2D(),CircleTargetRadius,CircleYaw,Practice->WingBankDegrees(),GroundHeading,Desired,Error,Input,M->Velocity.Size2D()*.01);}
                                 const bool Held=Input>0?PC->IsInputKeyDown(PC->BoundKey(EKeys::D)):Input<0?PC->IsInputKeyDown(PC->BoundKey(EKeys::A)):false;
                                 if(Input!=CircleBankInput || (Input && !Held && T-CircleInputRetryAt>.25)){
-                                    ReleaseKey(PC->BoundKey(EKeys::A));ReleaseKey(PC->BoundKey(EKeys::D));
-                                    if(Input)PressThroughViewport(PC->BoundKey(Input>0?EKeys::D:EKeys::A),false);
+                                    // UE UPlayerInput::ProcessNonAxesKeys counts press minus release per frame.
+                                    // Releasing the desired key before pressing it yields zero net edges,
+                                    // preserving the former (up) state. Release only a held opposite key.
+                                    const auto LeftKey=PC->BoundKey(EKeys::A),RightKey=PC->BoundKey(EKeys::D);
+                                    if(Input>=0 && PC->IsInputKeyDown(LeftKey))ReleaseKey(LeftKey);
+                                    if(Input<=0 && PC->IsInputKeyDown(RightKey))ReleaseKey(RightKey);
+                                    if(Input && !Held)PressThroughViewport(Input>0?RightKey:LeftKey,false);
                                     CircleBankInput=Input;CircleInputRetryAt=T;
                                     UE_LOG(LogTemp,Display,TEXT("LIVING_THERMAL_BANK_KEY demand=%d prior_held=%d raw_a=%d raw_d=%d"),Input,int(Held),int(PC->IsInputKeyDown(PC->BoundKey(EKeys::A))),int(PC->IsInputKeyDown(PC->BoundKey(EKeys::D))));
                                 }
