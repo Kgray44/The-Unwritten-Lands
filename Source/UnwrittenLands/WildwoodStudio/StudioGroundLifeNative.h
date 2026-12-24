@@ -1,0 +1,178 @@
+#pragma once
+#include "../Horizon.h"
+#include "../CoastField.h"
+#include "Engine/World.h"
+#include "StudioGroundLife.h"
+#include "ForestArtNative.h"
+#include "../Verdant/Zephyr/GroundContactUE.h"
+#include "../Character/ExplorerMotion.h"
+#include "../Spindrift.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "UObject/StrongObjectPtr.h"
+#include "Misc/App.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Kismet/GameplayStatics.h"
+#include "Sound/SoundBase.h"
+#include "Misc/Paths.h"
+#if WITH_EDITOR
+#include "StaticMeshCompiler.h"
+#endif
+
+namespace WildwoodStudio
+{
+// A standalone transient owner, isolated from old Zephyr canopy and world
+// authority, but sharing its actual proven ground response and fracture code.
+struct FStudioGroundLife
+{
+    using Group=UHierarchicalInstancedStaticMeshComponent;
+    using TileMap=TMap<FIntPoint,TUniquePtr<ForestArt::FNativeTile>>;
+    Verdant::Zephyr::FGroundContact Contact;
+    TMap<FIntPoint,TArray<TWeakObjectPtr<Group>>> LitterGroups;
+    TMap<unsigned,TStrongObjectPtr<UStaticMesh>> Palette;
+    TWeakObjectPtr<UExplorerMotion> Observer;
+    TWeakObjectPtr<USpindrift> Dust;
+    FVector LastPosition=FVector::ZeroVector;
+    double LastTime=-1.,FallSpeed=0.;
+    int32 LastSerial=0;
+    bool Audit=false;
+    static constexpr unsigned Codes[]={404,405,407,408,409};
+
+    static void Destroy(UActorComponent* Component){if(Component){if(auto* Owner=Component->GetOwner())Owner->RemoveInstanceComponent(Component);Component->DestroyComponent();}}
+
+    bool Begin(AIsland& Island,UMaterialInterface* Spray,USceneComponent& Surface)
+    {
+        const TCHAR* Line=FCommandLine::Get();
+        Audit=FApp::IsUnattended()&&FParse::Param(Line,TEXT("StudioGroundLifeWitness"))&&FParse::Param(Line,TEXT("WildwoodStudioProject"))&&FParse::Param(Line,TEXT("WaymarkTest"))&&FParse::Param(Line,TEXT("SaveToUserDir"))&&FParse::Param(Line,TEXT("RenderOffscreen"));
+        FString UserDir;
+        Audit=Audit&&FParse::Value(Line,TEXT("UserDir="),UserDir)&&FPaths::IsSamePath(FPaths::GetPath(UserDir),TEXT("D:/UnwrittenLands/Tests"))&&FPaths::GetCleanFilename(UserDir).StartsWith(TEXT("WayfinderTest-Studio-"));
+        for(unsigned Code:Codes){
+            const auto* Form=Verdant::Arbor::Litter::Find(Code);
+            const FString Name=FString::Printf(TEXT("SM_Litter_%s"),UTF8_TO_TCHAR(Form->Name));
+            const FString Path=TEXT("/Game/UnwrittenLands/Verdant/Arbor/")+Name+TEXT(".")+Name;
+            auto* Mesh=LoadObject<UStaticMesh>(nullptr,*Path);
+#if WITH_EDITOR
+            if(Mesh&&Mesh->IsCompiling()){
+                TStrongObjectPtr<UStaticMesh> Keep(Mesh);TArray<UStaticMesh*> Pending={Mesh};FStaticMeshCompilingManager::Get().FinishCompilation(Pending);
+            }
+#endif
+            if(!Mesh||Mesh->GetPathName()!=Path||Mesh->IsCompiling()||!Mesh->HasValidRenderData(true)||!Mesh->GetMaterial(0)||!Mesh->GetBoundingBox().IsValid){
+                UE_LOG(LogTemp,Warning,TEXT("STUDIO_LIFE_SOURCE unavailable code=%u path=%s"),Code,*Path);
+                continue; // no invented substitute and no failure of the scanned forest
+            }
+            Palette.Add(Code,TStrongObjectPtr<UStaticMesh>(Mesh));
+            if(Audit)UE_LOG(LogTemp,Display,TEXT("STUDIO_LIFE_SOURCE code=%u path=%s material=%s exact=1"),Code,*Path,*Mesh->GetMaterial(0)->GetPathName());
+        }
+        if(Spray){
+            auto* Source=NewObject<USpindrift>(&Island,NAME_None,RF_Transient|RF_DuplicateTransient);
+            Source->SetupAttachment(&Surface);Island.AddInstanceComponent(Source);Source->ConfigureStudioFootOnly();Source->SetMaterial(0,Spray);Source->RegisterComponent();
+            if(Source->IsRegistered())Dust=Source;else Destroy(Source);
+        }
+        if(Audit)UE_LOG(LogTemp,Display,TEXT("STUDIO_LIFE_BEGIN exact_sources=%d dust_owner=%d"),Palette.Num(),int32(Dust.IsValid()));
+        return Palette.Num()==int32(UE_ARRAY_COUNT(Codes));
+    }
+
+    template<class Sample,class Clear>
+    void BuildTile(AIsland& Island,UPrimitiveComponent& Surface,FIntPoint Key,uint64 Seed,const Sample& Query,const Clear& ClearFootprint)
+    {
+        if(LitterGroups.Contains(Key))return;
+        auto& Registered=LitterGroups.Add(Key);
+        const auto Items=GroundLife::Plan(Seed,Key.X,Key.Y,Query,ClearFootprint);
+        TMap<unsigned,TArray<FTransform>> ByCode;
+        const auto Frame=Surface.GetComponentTransform();
+        for(const auto& Item:Items){
+            const auto* Source=Palette.Find(Item.Code);if(!Source||!Source->Get())continue;
+            const FVector Point(Item.X*100.,Item.Y*100.,Item.Z*100.);
+            const FVector World=Frame.TransformPosition(Point);
+            FHitResult Hit;FCollisionQueryParams Params(SCENE_QUERY_STAT(StudioLitterSeat),false);
+            if(!Surface.LineTraceComponent(Hit,World+FVector(0,0,12),World-FVector(0,0,12),Params)||FMath::Abs(Hit.ImpactPoint.Z-World.Z)>1.5)continue;
+            const FVector Aim(FMath::Cos(Item.Yaw),FMath::Sin(Item.Yaw),0);
+            const auto Q=FRotationMatrix::MakeFromZX(FVector(Item.NX,Item.NY,Item.NZ),Aim).ToQuat();
+            ByCode.FindOrAdd(Item.Code).Emplace(Q,Frame.InverseTransformPosition(Hit.ImpactPoint),FVector(Item.Scale));
+        }
+        unsigned Total=0;
+        for(auto& Pair:ByCode){
+            const auto* Entry=Palette.Find(Pair.Key);if(!Entry||!Entry->Get())continue;
+            auto* Mesh=Entry->Get();auto* Batch=NewObject<Group>(&Island,NAME_None,RF_Transient|RF_DuplicateTransient);
+            Batch->SetupAttachment(&Surface);Island.AddInstanceComponent(Batch);Batch->SetMobility(EComponentMobility::Movable);Batch->SetStaticMesh(Mesh);
+            Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);Batch->SetGenerateOverlapEvents(false);Batch->SetCanEverAffectNavigation(false);
+            Batch->SetEvaluateWorldPositionOffset(false);Batch->SetCastShadow(false);Batch->SetCullDistances(1800,2200);
+            Batch->ComponentTags.Add(TEXT("GroundContactLitter"));Batch->ComponentTags.Add(TEXT("StudioGroundLife"));
+            Batch->ComponentTags.Add(FName(*FString::Printf(TEXT("GroundContactCode%u"),Pair.Key)));
+            Batch->AddInstances(Pair.Value,false,false,false);Batch->RegisterComponent();
+            if(!Batch->IsRegistered()||Batch->GetInstanceCount()!=Pair.Value.Num()){Destroy(Batch);continue;}
+            bool Matches=true;for(int32 I=0;I<Pair.Value.Num();++I){FTransform Actual;if(!Batch->GetInstanceTransform(I,Actual,false)||!Actual.Equals(Pair.Value[I],.02)){Matches=false;break;}}
+            if(!Matches){Destroy(Batch);continue;}
+            Total+=unsigned(Pair.Value.Num());Registered.Add(Batch);
+            if(Audit)UE_LOG(LogTemp,Display,TEXT("STUDIO_LIFE_LITTER tile=%d,%d code=%u count=%d source=%s actual_pose=1"),Key.X,Key.Y,Pair.Key,Pair.Value.Num(),*Mesh->GetPathName());
+        }
+        if(Audit)UE_LOG(LogTemp,Display,TEXT("STUDIO_LIFE_TILE tile=%d,%d count=%u planned=%llu"),Key.X,Key.Y,Total,uint64(Items.size()));
+    }
+
+    static void RootedGroups(const ForestArt::FNativeTile& Tile,TArray<Group*>& Out)
+    {
+        for(const auto& Component:Tile.Components)if(auto* G=Cast<Group>(Component.Get());G&&G->ComponentHasTag(TEXT("GroundContactRooted")))Out.Add(G);
+    }
+    void RetireTile(FIntPoint Key,const ForestArt::FNativeTile& Art)
+    {
+        TArray<Group*> Groups;RootedGroups(Art,Groups);
+        if(auto* Owned=LitterGroups.Find(Key))for(auto& Entry:*Owned)if(auto* G=Entry.Get())Groups.Add(G);
+        Contact.ReleaseGroups(Groups);
+        if(auto* Owned=LitterGroups.Find(Key))for(auto& Entry:*Owned)if(auto* G=Entry.Get())Destroy(G);
+        LitterGroups.Remove(Key);
+    }
+    void End()
+    {
+        Contact.Release();
+        for(auto& Pair:LitterGroups)for(auto& Entry:Pair.Value)if(auto* G=Entry.Get())Destroy(G);
+        LitterGroups.Reset();Palette.Reset();if(auto* P=Dust.Get())Destroy(P);Dust.Reset();Observer.Reset();
+        if(Audit)UE_LOG(LogTemp,Display,TEXT("STUDIO_LIFE_END active=%d resting=%d tiles=%d dust_owner=%d"),Contact.Active.Num(),Contact.Resting.Num(),LitterGroups.Num(),int32(Dust.IsValid()));
+    }
+
+    template<class Sample>
+    void Tick(AIsland& Island,UPrimitiveComponent& Surface,const TileMap& Near,ACharacter& Walker,const Sample& Query,float Delta,double Now,double Wet,double Rain)
+    {
+        Contact.Tick(Delta,Walker.GetActorLocation());
+        UExplorerMotion* Motion=Walker.FindComponentByClass<UExplorerMotion>();
+        auto* Movement=Walker.GetCharacterMovement();
+        if(!Motion||!Movement||!Walker.IsLocallyControlled()||Island.GetNetMode()!=NM_Standalone)return;
+        const FVector P=Walker.GetActorLocation();
+        const double Speed=Walker.GetVelocity().Size2D(),PreviousFall=FallSpeed;
+        FallSpeed=Movement->IsMovingOnGround()?0.:FMath::Max(0.,-Walker.GetVelocity().Z);
+        const bool Continuous=Observer.Get()==Motion&&LastTime>=0.&&Now-LastTime>0.&&Now-LastTime<.25&&FVector::DistSquared(P,LastPosition)<FMath::Square(150.);
+        const bool NewPlant=Continuous&&Motion->Contacts>LastSerial;
+        Observer=Motion;LastSerial=Motion->Contacts;LastPosition=P;LastTime=Now;
+        if(!NewPlant||!Movement->IsMovingOnGround()||Movement->CurrentFloor.HitResult.GetComponent()!=&Surface||Walker.GetAttachParentActor()!=nullptr)return;
+        if(Motion->LastSupport.ContainsNaN()||FVector::DistSquared2D(Motion->LastSupport,P)>FMath::Square(85.))return;
+        const FVector Heading=Walker.GetVelocity().GetSafeNormal2D().IsNearlyZero()?Walker.GetActorForwardVector().GetSafeNormal2D():Walker.GetVelocity().GetSafeNormal2D();
+        const FVector Sole=Motion->LastSupport-Heading*7.;
+        FHitResult Hit;FCollisionQueryParams Params(SCENE_QUERY_STAT(StudioLifeSupport),false,&Walker);
+        if(!Surface.LineTraceComponent(Hit,Sole+FVector(0,0,22),Sole-FVector(0,0,22),Params)||Hit.ImpactNormal.Z<.4)return;
+        const FVector Local=Surface.GetComponentTransform().InverseTransformPosition(Hit.ImpactPoint);
+        const auto Site=Query(Local.X*.01,Local.Y*.01);
+        if(!Site.Valid||Site.Wet||Site.Channel||Site.WaterDepthM>.001)return;
+        const FIntPoint Focus(FMath::FloorToInt(Local.X/1600.),FMath::FloorToInt(Local.Y/1600.));
+        TArray<Group*> Groups;
+        for(int Y=-1;Y<=1;++Y)for(int X=-1;X<=1;++X){
+            const FIntPoint Key=Focus+FIntPoint(X,Y);
+            if(const auto* Art=Near.Find(Key);Art&&Art->IsValid())RootedGroups(**Art,Groups);
+            if(const auto* Loose=LitterGroups.Find(Key))for(const auto& E:*Loose)if(auto* G=E.Get())Groups.Add(G);
+        }
+        const int32 Before=Contact.Active.Num();
+        const double Damp=FMath::Max(Wet,Site.Moisture*.35);
+        Rain=Island.RainAt(Hit.ImpactPoint,Now);
+        const unsigned Snaps=Contact.Plant(Island,Hit.ImpactPoint,Heading,Speed,PreviousFall,Damp,Rain,0.,Now,&Groups,Audit);
+        bool SnapSound=false;
+        if(Snaps&&Island.WoodlandSteps.IsValidIndex(3)&&Island.WoodlandSteps[3]&&Island.GetWorld()->AllowAudioPlayback()&&Island.Ambience>0.f){
+            UGameplayStatics::PlaySoundAtLocation(&Island,Island.WoodlandSteps[3],Hit.ImpactPoint,Island.Ambience*.45f,.95f);
+            SnapSound=true;
+        }
+        int32 DustCount=0;
+        if(auto* Spray=Dust.Get())DustCount=Spray->StudioDust(Hit.ImpactPoint,Heading,GroundLife::Dust(Speed,PreviousFall,Site.Moisture,Wet,Rain,0.,Site.Exposure));
+        if(Audit)UE_LOG(LogTemp,Display,TEXT("STUDIO_LIFE_SOLE serial=%d side=%d physical=1 speed=%.3f landing=%.3f wet=%.3f rain=%.3f groups=%d moved=%d snaps=%u snap_sound=%d dust=%d active=%d"),Motion->Contacts,int32(Motion->LastPlantLeft),Speed,PreviousFall,Damp,Rain,Groups.Num(),Contact.Active.Num()-Before,Snaps,int32(SnapSound),DustCount,Contact.Active.Num());
+    }
+};
+}

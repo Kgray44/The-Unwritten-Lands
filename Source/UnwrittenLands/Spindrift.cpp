@@ -237,6 +237,14 @@ void USpindrift::ScatterFoot(const FVector& Point,const FVector& Travel,double D
     }
 }
 
+int32 USpindrift::StudioDust(const FVector& Point,const FVector& Travel,double Dust)
+{
+    if(!StudioFootOnly||Dust<=0.||Drops.Num()>=48)return 0;
+    const int32 Before=Drops.Num();
+    ScatterFoot(Point,Travel,FMath::Min(Dust,double(48-Before)/9.),0.);
+    return Drops.Num()-Before;
+}
+
 void USpindrift::Prepare()
 {
     TArray<int32> Indices;
@@ -267,7 +275,7 @@ void USpindrift::TickComponent(float Delta,ELevelTick Kind,FActorComponentTickFu
     const double Now=State ? State->GetServerWorldTimeSeconds() : GetWorld()->GetTimeSeconds();
     // The walker mesh and ExplorerMotion have evaluated this frame's pose.
     // Place the ring before emitting the first sheet of droplets.
-    Coast->UpdateWakes(Now,this);
+    if(!StudioFootOnly)Coast->UpdateWakes(Now,this);
     const FVector Wind(Coast->WindAt(Now),0.);
     const FVector Axis=Wind.GetSafeNormal2D();
     const FVector Crosswind=FVector::UpVector ^ Axis;
@@ -275,15 +283,15 @@ void USpindrift::TickComponent(float Delta,ELevelTick Kind,FActorComponentTickFu
     const FVector Eye=Camera->GetCameraLocation();
     const FVector Forward=Camera->GetCameraRotation().Vector();
     const FVector Right=FRotationMatrix(Camera->GetCameraRotation()).GetUnitAxis(EAxis::Y);
-    BreakOnRock(*Coast,Eye,Forward,Now);
+    if(!StudioFootOnly)BreakOnRock(*Coast,Eye,Forward,Now);
     const float Shower=Coast->RainAt(Eye,Now);
     const float Light=Coast->HasFace() && (Shower>0.f || Wash.Active() || Drops.Num() || Strength>.005f || Flecks.Num() || Sources.Num())
         ? FMath::Clamp(Coast->ClimateAt(Now).Light/8.f,.04f,1.f) : 1.f;
-    CarryFoam(*Coast,Eye,Forward,Delta,Now,Light);
-    if (Shower>0.f || Raining)
+    if(!StudioFootOnly)CarryFoam(*Coast,Eye,Forward,Delta,Now,Light);
+    if (!StudioFootOnly&&(Shower>0.f || Raining))
         Rainfall(Eye,Forward,Wind,Shower,Coast->GustAt(Eye,Now,.15f),Light,Delta,Now);
     auto Rand=[&](float A,float B){return float(Stream.FRandRange(A,B));};
-    if (Strength>.005f && Coast->SprayDensity>0 && Now>=NextEmit)
+    if (!StudioFootOnly&&Strength>.005f && Coast->SprayDensity>0 && Now>=NextEmit)
     {
         const float Local=Coast->GustAt(Eye,Now,.35f);
         NextEmit=Now+Rand(.046f,.128f)*(1.26f-.54f*Local);
@@ -462,6 +470,13 @@ void USpindrift::TickComponent(float Delta,ELevelTick Kind,FActorComponentTickFu
         D.P.Z+=RestZ*Flight+Vertical*((1.-Lift)/(D.Mist?1.8:1.45));
         D.V=Drift+Relative*Retain;
         D.V.Z=RestZ+Vertical*Lift;
+        if(StudioFootOnly&&D.Dust){
+            double Floor=0.;
+            const auto Frame=Coast->GetActorTransform();const FVector Local=Frame.InverseTransformPosition(D.P);
+            if(!Coast->SampleGround(D.P,Floor,Now)||D.P.Z<Frame.TransformPosition(FVector(Local.X,Local.Y,Floor)).Z){
+                Drops.RemoveAtSwap(i,1,EAllowShrinking::No);continue;
+            }
+        }
 #if WITH_EDITOR
         if (HideMouth && D.MouthStrike) continue;
         if (HideSteps && D.CreekStrike) continue;

@@ -24,6 +24,8 @@ public:
     virtual void TickComponent(float Delta, ELevelTick Kind, FActorComponentTickFunction* Task) override;
     void CancelFootfall(const AActor& Walker);
     void Footfall(AActor& Walker,FVector Contact,FVector Velocity,const FCoastalWater& Water,double Immersion);
+    void ConfigureStudioFootOnly(){StudioFootOnly=true;}
+    int32 StudioDust(const FVector& Point,const FVector& Travel,double Dust);
     void ScatterFoot(const FVector& Point,const FVector& Travel,double Dust,double Droplets,bool Waterline=false);
 private:
     Verdant::Zephyr::Plunge::Source FallSource;
@@ -91,7 +93,7 @@ private:
     double NextRock=-1.;
     void BreakOnRock(class AIsland& Island,const FVector& Eye,const FVector& Forward,double Now);
     double NextEmit=-1., LastLog=-1.;
-    bool Active=false;
+    bool Active=false,StudioFootOnly=false;
     static constexpr int32 Budget=640;
     void Prepare();
     struct FRaindrop
