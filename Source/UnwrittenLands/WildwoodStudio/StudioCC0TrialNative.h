@@ -23,7 +23,7 @@ namespace WildwoodStudio
 struct FStudioCC0Trial
 {
     using Group=UHierarchicalInstancedStaticMeshComponent;
-    struct Item {TWeakObjectPtr<Group> Batch;FCC0TrialSource Source;FVector Heel;int32 Repeat=0;};
+    struct Item {TWeakObjectPtr<Group> Batch;FCC0TrialSource Source;FVector Heel,ActualSize;int32 Repeat=0;};
     TArray<Item> Items;
     TArray<Group*> ContactGroups;
     TMap<FString,TWeakObjectPtr<UTexture2D>> Textures;
@@ -123,7 +123,7 @@ struct FStudioCC0Trial
             const FVector Local=Frame.InverseTransformPosition(Hit.ImpactPoint);
             const FTransform Pose(R,Local-R.RotateVector(Heel),FVector::OneVector);
             auto* Batch=NewObject<Group>(&Owner,NAME_None,RF_Transient|RF_DuplicateTransient);
-            Batch->SetupAttachment(&Terrain);Owner.AddInstanceComponent(Batch);Items.Add({Batch,Spec,Heel,Repeat});
+            Batch->SetupAttachment(&Terrain);Owner.AddInstanceComponent(Batch);Items.Add({Batch,Spec,Heel,Size,Repeat});
             Batch->SetMobility(EComponentMobility::Movable);Batch->SetStaticMesh(Mesh);
             for(int32 M=0;M<Mesh->GetStaticMaterials().Num();++M)Batch->SetMaterial(M,Material);
             Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);Batch->SetCanEverAffectNavigation(false);Batch->SetGenerateOverlapEvents(false);
@@ -183,7 +183,20 @@ struct FStudioCC0Trial
             const FVector Heel=T.TransformPosition(Item.Heel);FHitResult Hit;
             const bool Trace=Terrain.LineTraceComponent(Hit,Heel+FVector(0,0,10),Heel-FVector(0,0,10),FCollisionQueryParams::DefaultQueryParam);
             const auto& Data=Batch->GetCustomPrimitiveData().Data;
-            const bool Root=Item.Source.Living&&Data.IsValidIndex(23)&&FMath::IsNearlyEqual(Data[20],float(Item.Heel.Z))&&FMath::IsNearlyEqual(Data[21],float(Item.Source.Z))&&FMath::IsNearlyEqual(Data[22],float(Item.Heel.X))&&FMath::IsNearlyEqual(Data[23],float(Item.Heel.Y));
+            // Read the exact same live geometry used at assignment. The
+            // source catalog remains a separate approved bounds check, not a
+            // second rounded representation of the assigned float CPD value.
+            const auto* Mesh=Batch->GetStaticMesh();
+            const FBox Bounds=Mesh?Mesh->GetBoundingBox():FBox(ForceInit);
+            const FVector Size=Bounds.IsValid?Bounds.GetSize():FVector::ZeroVector;
+            const FVector GeometryHeel=Bounds.IsValid?FVector(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z):FVector::ZeroVector;
+            const bool Live=Bounds.IsValid&&Size.Equals(Item.ActualSize,UE_SMALL_NUMBER)&&GeometryHeel.Equals(Item.Heel,UE_SMALL_NUMBER);
+            const bool Has=Data.IsValidIndex(23);
+            const float C0=Has?Data[20]:0.f,C1=Has?Data[21]:0.f,C2=Has?Data[22]:0.f,C3=Has?Data[23]:0.f;
+            const float E0=float(Item.Heel.Z),E1=float(Item.ActualSize.Z),E2=float(Item.Heel.X),E3=float(Item.Heel.Y);
+            const bool Root=Item.Source.Living&&Live&&Has&&FMath::IsNearlyEqual(C0,E0)&&FMath::IsNearlyEqual(C1,E1)&&FMath::IsNearlyEqual(C2,E2)&&FMath::IsNearlyEqual(C3,E3);
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_CC0_TRIAL_CPD stage=%s node=%s repeat=%d live=%d has=%d actual=%.9g,%.9g,%.9g,%.9g expected=%.9g,%.9g,%.9g,%.9g catalog_z=%.9g live_z=%.9g root=%d"),
+                *Stage,Item.Source.Node,Item.Repeat,int32(Live),int32(Has),C0,C1,C2,C3,E0,E1,E2,E3,Item.Source.Z,Size.Z,int32(Root));
             UE_LOG(LogTemp,Display,TEXT("STUDIO_CC0_TRIAL_SEAT stage=%s node=%s repeat=%d physical=%d heel_error_cm=%.6f rooted_cpd=%d wpo=%d query_collision=%d"),*Stage,Item.Source.Node,Item.Repeat,int32(Trace),Trace?FVector::Dist(Heel,Hit.ImpactPoint):-1.,int32(Root),int32(Batch->bEvaluateWorldPositionOffset),int32(Batch->IsQueryCollisionEnabled()));
         }
     }
