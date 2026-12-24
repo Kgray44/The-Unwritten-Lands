@@ -55,18 +55,61 @@ def inspect_coverage(text):
             "counts":dict(counts),"resident_tiles_at_log_end":len(active_tiles),
             "native_captured":True,"visual_review_required":True,"release_eligible":False}
 
-def mature_region_mix(single_generation):
-    """Exact source variants per 128m region, without forcing uniform species."""
-    regions=defaultdict(Counter); variants=defaultdict(set)
+MATURE_FORMS=frozenset((101,102,103,202,203,302))
+YOUNG_OR_NON_TREE_FORMS=frozenset((0,201,301))
+CONIFER_FORMS=frozenset((101,102,103))
+BROADLEAF_FORMS=frozenset((202,203,302))
+
+def mature_path(species,variant):
+    name=f"Tree_{species}_01_{variant}"
+    return f"/Game/Megaplant_Library/Tree_{species}/Tree_{species}_01/{name}.{name}"
+
+DEFAULT_ADMISSION={
+    **{mature_path("Norway_Spruce",v):("conifer",MATURE_FORMS) for v in "ABC"},
+    **{mature_path("European_Aspen",v):("broadleaf",BROADLEAF_FORMS) for v in "ABC"},
+}
+def mature_region_mix(single_generation,additional_admission=None):
+    """Actual mature source counts, reconciled against immutable native draw receipts.
+    Future species require an explicit exact package/form admission from qualified
+    native asset evidence; a name that looks like a Hornbeam is not an admission.
+    Unknown rows remain visible in every accounting layer, and block qualification.
+    """
+    admission=dict(DEFAULT_ADMISSION)
+    for path,(kind,forms) in (additional_admission or {}).items():
+        forms=frozenset(forms)
+        if path in admission or kind not in ("broadleaf","conifer") or not forms or not forms<=MATURE_FORMS:
+            raise ValueError("Invalid additional source/form admission")
+        if kind=="broadleaf" and not forms<=BROADLEAF_FORMS:
+            raise ValueError("Additional broadleaf cannot replace canonical conifers")
+        if not re.fullmatch(r"/Game/[A-Za-z0-9_/]+\.[A-Za-z0-9_]+",path):
+            raise ValueError("Additional source must be an exact object path")
+        admission[path]=(kind,forms)
+    regions=defaultdict(Counter);variants=defaultdict(set);native=Counter();regional=Counter();unknown=Counter()
+    def kind(form,asset):
+        record=admission.get(asset)
+        return record[0] if record and form in record[1] else "unknown"
+    for form,asset,count in re.findall(r"LANTERN_MIXED_MATURE form=(\d+) native_source=(\S+) count=(\d+)",single_generation):
+        f,n=int(form),int(count)
+        if f in YOUNG_OR_NON_TREE_FORMS or n<=0:raise ValueError("Invalid native mature roster count/form")
+        native[(f,asset)]+=n
     for form,asset,x,y,count in re.findall(r"LANTERN_REGION role=form(\d+) asset=(\S+) cell=(-?\d+),(-?\d+) count=(\d+)",single_generation):
-        if int(form) in (201,301):continue
-        species=re.search(r"/Tree_(European_Aspen|Norway_Spruce)/[^/]+/Tree_(?:European_Aspen|Norway_Spruce)_01_[ABC]\.",asset)
-        if not species:continue
-        k=(int(x),int(y)); label="broadleaf" if species[1]=="European_Aspen" else "conifer"
-        assert int(count)>0
-        regions[k][label]+=int(count);variants[k].add(asset)
-    if not regions:raise ValueError("Missing actual mature region counts")
-    rows=[{"region":list(k),"broadleaf":c["broadleaf"],"conifer":c["conifer"],"variants":len(variants[k])} for k,c in sorted(regions.items())]
-    return {"regions":rows,"mixed":sum(bool(r["broadleaf"] and r["conifer"]) for r in rows),
-            "broadleaf_only":sum(bool(r["broadleaf"] and not r["conifer"]) for r in rows),
-            "conifer_only":sum(bool(r["conifer"] and not r["broadleaf"]) for r in rows)}
+        f,n=int(form),int(count)
+        if f in YOUNG_OR_NON_TREE_FORMS:continue
+        if n<=0:raise ValueError("Invalid mature region count")
+        k=int(x),int(y);label=kind(f,asset)
+        regions[k][label]+=n;variants[k].add(asset);regional[(f,asset)]+=n
+        if label=="unknown":unknown[(f,asset)]+=n
+    if not regions or not native:raise ValueError("Missing actual mature region or draw counts")
+    reconciled=native==regional
+    unmatched=[{"form":f,"asset":asset,"native":native[f,asset],"regional":regional[f,asset]}
+               for f,asset in sorted(set(native)|set(regional)) if native[f,asset]!=regional[f,asset]]
+    rows=[{"region":list(k),"broadleaf":c["broadleaf"],"conifer":c["conifer"],"unknown":c["unknown"],
+           "total":sum(c.values()),"variants":len(variants[k])} for k,c in sorted(regions.items())]
+    return {"regions":rows,"mixed":sum(bool(r["broadleaf"] and r["conifer"] and not r["unknown"]) for r in rows),
+            "broadleaf_only":sum(bool(r["broadleaf"] and not r["conifer"] and not r["unknown"]) for r in rows),
+            "conifer_only":sum(bool(r["conifer"] and not r["broadleaf"] and not r["unknown"]) for r in rows),
+            "unknown_regions":sum(bool(r["unknown"]) for r in rows),"unknown_count":sum(unknown.values()),
+            "unknown_sources":[{"form":f,"asset":asset,"count":n} for (f,asset),n in sorted(unknown.items())],
+            "native_mature_total":sum(native.values()),"regional_mature_total":sum(regional.values()),
+            "reconciled":reconciled,"unmatched":unmatched,
+            "complete":reconciled and not unknown}

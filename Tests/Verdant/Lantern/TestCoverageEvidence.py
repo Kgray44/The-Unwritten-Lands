@@ -18,11 +18,40 @@ class CoverageEvidence(unittest.TestCase):
                           pair.replace("ground_rejected=1","ground_rejected=0"),pair+"\nLANTERN_COVER_GAP tile=1,0",
                           log.replace("remaining=0","remaining=1"),log.replace("pose=12345678","pose=11111111",1)):
             with self.assertRaises(ValueError):C.inspect_coverage(malformed)
+    @staticmethod
+    def roster(rows):
+        return "\n".join(
+            f"LANTERN_MIXED_MATURE form={f} native_source={a} count={n}\n"
+            f"LANTERN_REGION role=form{f} asset={a} cell={k} count={n}"
+            for f,a,k,n in rows)
     def test_region_mix_does_not_hide_monoculture(self):
-        path=lambda s:f"/Game/Megaplant_Library/Tree_{s}/Tree_{s}_01/Tree_{s}_01_A.Tree_{s}_01_A"
-        rows=[f"LANTERN_REGION role=form101 asset={path('Norway_Spruce')} cell=0,0 count=10",
-              f"LANTERN_REGION role=form102 asset={path('European_Aspen')} cell=0,0 count=4",
-              f"LANTERN_REGION role=form101 asset={path('Norway_Spruce')} cell=-1,0 count=9"]
-        r=C.mature_region_mix("\n".join(rows))
+        spruce=C.mature_path("Norway_Spruce","A"); aspen=C.mature_path("European_Aspen","B")
+        rows=[(101,spruce,"0,0",10),(202,aspen,"0,0",4),(101,spruce,"-1,0",9)]
+        r=C.mature_region_mix(self.roster(rows))
         self.assertEqual((r["mixed"],r["conifer_only"],r["broadleaf_only"]),(1,1,0))
+        self.assertTrue(r["complete"]); self.assertEqual(r["native_mature_total"],23)
+    def test_future_hornbeam_requires_exact_admission(self):
+        spruce=C.mature_path("Norway_Spruce","A")
+        hornbeam="/Game/EuropeanHornbeam/Geometry/PivotPainter/SM_EuropeanHornbeam_Forest_03_PP.SM_EuropeanHornbeam_Forest_03_PP"
+        rows=[(101,spruce,"0,0",10),(202,hornbeam,"0,0",4)]
+        raw=self.roster(rows)
+        r=C.mature_region_mix(raw)
+        self.assertEqual((r["mixed"],r["unknown_count"],r["native_mature_total"]),(0,4,14))
+        self.assertTrue(r["reconciled"]); self.assertFalse(r["complete"])
+        admitted={hornbeam:("broadleaf",{202,203})}
+        r=C.mature_region_mix(raw,admitted)
+        self.assertTrue(r["complete"]);self.assertEqual((r["mixed"],r["unknown_count"]),(1,0))
+        wrong=self.roster([(101,hornbeam,"0,0",4)])
+        self.assertFalse(C.mature_region_mix(wrong,admitted)["complete"])
+        with self.assertRaises(ValueError):C.mature_region_mix(raw,{hornbeam:("broadleaf",{101})})
+    def test_region_counts_reconcile_exact_source(self):
+        s=C.mature_path("Norway_Spruce","A")
+        raw=self.roster([(101,s,"0,0",10)])
+        r=C.mature_region_mix(raw.replace("cell=0,0 count=10","cell=0,0 count=9"))
+        self.assertFalse(r["complete"]);self.assertEqual(r["unmatched"][0]["regional"],9)
+        with self.assertRaises(ValueError):C.mature_region_mix(raw.splitlines()[1])
+    def test_unknown_form_and_wrong_species_are_not_dropped(self):
+        s=C.mature_path("Norway_Spruce","A");a=C.mature_path("European_Aspen","B")
+        r=C.mature_region_mix(self.roster([(999,s,"0,0",2),(101,a,"1,0",3)]))
+        self.assertFalse(r["complete"]);self.assertEqual(r["unknown_count"],5)
 if __name__=="__main__":unittest.main()

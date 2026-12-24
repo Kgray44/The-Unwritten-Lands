@@ -922,10 +922,10 @@ void AIsland::AddLanternCoverTile(FIntPoint Key,const TArray<FTransform>& Canoni
     for(const auto& Offer:Offers)
     {
         if(Accepted>=int32(R::CoverTileBudget))break;
-        const int Role=int(Offer.Role);
-        if(!Meshes[Role])
-            Meshes[Role]=Static(Role==0?Kind::Grass:Role==1?Kind::Fern:Kind::Flower,R::CoverKey(Key.X,Key.Y,uint32(Recipe.Seed))^uint64(0x823+Role));
-        auto* Mesh=Meshes[Role];
+        const int CoverRoleIndex=int(Offer.Role);
+        if(!Meshes[CoverRoleIndex])
+            Meshes[CoverRoleIndex]=Static(CoverRoleIndex==0?Kind::Grass:CoverRoleIndex==1?Kind::Fern:Kind::Flower,R::CoverKey(Key.X,Key.Y,uint32(Recipe.Seed))^uint64(0x823+CoverRoleIndex));
+        auto* Mesh=Meshes[CoverRoleIndex];
         if(!Mesh || Mesh->IsCompiling() || !Mesh->HasValidRenderData(true)){++Missing;continue;}
         const FBox Bounds=Mesh->GetBoundingBox();
         if(!Bounds.IsValid || Bounds.GetSize().GetMin()<=1.) {++Missing;continue;}
@@ -959,7 +959,7 @@ void AIsland::AddLanternCoverTile(FIntPoint Key,const TArray<FTransform>& Canoni
         FTransform Pose(Rot,Frame.InverseTransformPosition(Hit.ImpactPoint-FVector(0,0,1.)),FVector(Size));
         Pose.AddToTranslation(-Pose.TransformVector(FVector(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z)));
         if(!Pose.IsValid()){++GroundRejected;continue;}
-        Poses[Role].Add(Pose);++Accepted;
+        Poses[CoverRoleIndex].Add(Pose);++Accepted;
     }
     if(Missing)
     {
@@ -967,16 +967,16 @@ void AIsland::AddLanternCoverTile(FIntPoint Key,const TArray<FTransform>& Canoni
         return;
     }
     TArray<TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent>> Parts;
-    for(int Role=0;Role<3;++Role)
+    for(int CoverRoleIndex=0;CoverRoleIndex<3;++CoverRoleIndex)
     {
-        if(Poses[Role].IsEmpty())continue;
+        if(Poses[CoverRoleIndex].IsEmpty())continue;
         auto* Batch=NewObject<UHierarchicalInstancedStaticMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
         Generated.Add(Batch);Parts.Add(Batch);
         Batch->SetupAttachment(Land);
         Batch->ComponentTags.Add(TEXT("LanternVisual"));
         Batch->ComponentTags.Add(TEXT("GroundContactRooted"));
         Batch->ComponentTags.Add(TEXT("LanternStreamCover"));
-        ConfigureStaticRendering(*Batch,Meshes[Role]);Batch->SetStaticMesh(Meshes[Role]);
+        ConfigureStaticRendering(*Batch,Meshes[CoverRoleIndex]);Batch->SetStaticMesh(Meshes[CoverRoleIndex]);
         const bool Valid=BindStaticSourceMaterials(*Batch) && LivingGroundWind(*Batch);
         if(Valid)
         {
@@ -985,17 +985,17 @@ void AIsland::AddLanternCoverTile(FIntPoint Key,const TArray<FTransform>& Canoni
             Batch->SetEvaluateWorldPositionOffset(true);Batch->SetBoundsScale(1.55f);
             const int32 End=FMath::Min(4800,int32(FMath::Clamp(MeadowRange,20.f,62.f)*100.));
             Batch->SetCullDistances(End*4/5,End);Batch->SetWorldPositionOffsetDisableDistance(End);
-            Batch->InstancingRandomSeed=int32(R::Mix(R::CoverKey(Key.X,Key.Y,uint32(Recipe.Seed))^Role)&0x7ffffffeull)+1;
-            Batch->AddInstances(Poses[Role],false,false,false);Batch->RegisterComponent();
+            Batch->InstancingRandomSeed=int32(R::Mix(R::CoverKey(Key.X,Key.Y,uint32(Recipe.Seed))^CoverRoleIndex)&0x7ffffffeull)+1;
+            Batch->AddInstances(Poses[CoverRoleIndex],false,false,false);Batch->RegisterComponent();
         }
-        bool Registered=Valid && Batch->IsRegistered() && Batch->GetInstanceCount()==Poses[Role].Num() &&
+        bool Registered=Valid && Batch->IsRegistered() && Batch->GetInstanceCount()==Poses[CoverRoleIndex].Num() &&
             Batch->GetCollisionEnabled()==ECollisionEnabled::NoCollision && Batch->bEvaluateWorldPositionOffset &&
             Batch->ComponentHasTag(TEXT("GroundContactRooted")) && StaticSourceMaterialsMatch(*Batch);
         uint32 Signature=0;
-        for(int32 I=0;Registered && I<Poses[Role].Num();++I)
+        for(int32 I=0;Registered && I<Poses[CoverRoleIndex].Num();++I)
         {
             FTransform Actual;
-            Registered=Batch->GetInstanceTransform(I,Actual,false) && Actual.Equals(Poses[Role][I],.005);
+            Registered=Batch->GetInstanceTransform(I,Actual,false) && Actual.Equals(Poses[CoverRoleIndex][I],.005);
             if(Registered)
             {
                 const FMatrix44f Matrix(Actual.ToMatrixWithScale());
@@ -1004,12 +1004,12 @@ void AIsland::AddLanternCoverTile(FIntPoint Key,const TArray<FTransform>& Canoni
         }
         if(!Registered)
         {
-            UE_LOG(LogTemp,Warning,TEXT("LANTERN_COVER_GAP tile=%d,%d role=%d"),Key.X,Key.Y,Role);
+            UE_LOG(LogTemp,Warning,TEXT("LANTERN_COVER_GAP tile=%d,%d role=%d"),Key.X,Key.Y,CoverRoleIndex);
             LanternCoverTiles.Add(Key,MoveTemp(Parts));RetireLanternCoverTile(Key);return;
         }
         if(FParse::Param(FCommandLine::Get(),TEXT("LanternTwinSmoke")))
             UE_LOG(LogTemp,Display,TEXT("LANTERN_COVER_BATCH tile=%d,%d role=%d source=%s material=%s count=%d pose=%08x collision=%d rooted=%d"),
-                Key.X,Key.Y,Role,*Meshes[Role]->GetPathName(),*GetPathNameSafe(Batch->GetMaterial(0)),Poses[Role].Num(),Signature,
+                Key.X,Key.Y,CoverRoleIndex,*Meshes[CoverRoleIndex]->GetPathName(),*GetPathNameSafe(Batch->GetMaterial(0)),Poses[CoverRoleIndex].Num(),Signature,
                 int32(Batch->GetCollisionEnabled()!=ECollisionEnabled::NoCollision),int32(Batch->bEvaluateWorldPositionOffset && LivingGroundWind(*Batch)));
     }
     if(!Parts.IsEmpty())LanternCoverTiles.Add(Key,MoveTemp(Parts));
