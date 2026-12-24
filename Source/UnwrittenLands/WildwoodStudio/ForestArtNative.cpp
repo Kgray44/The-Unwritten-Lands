@@ -1,5 +1,7 @@
 #include "ForestArtNative.h"
 #include "CC0ProductionSources.h"
+#include "Misc/App.h"
+#include "Misc/Paths.h"
 #include "../Verdant/LanternPalette.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/SkeletalMesh.h"
@@ -44,7 +46,18 @@ inline constexpr const TCHAR* AlderWindLeaf=TEXT("/Game/BlackAlder/RuntimeWind/M
 inline constexpr const TCHAR* AspenYoung[]={TEXT("/Game/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/Tree_European_Aspen_01_D")};
 }
 static_assert(UE_ARRAY_COUNT(CC0ShrubMiddle)==Variants(Role::ShrubMiddle)&&UE_ARRAY_COUNT(CC0ShrubFringe)==Variants(Role::ShrubFringe)&&UE_ARRAY_COUNT(CC0Nettle)==Variants(Role::Nettle)&&UE_ARRAY_COUNT(CC0LivingMoss)==Variants(Role::LivingMoss)&&UE_ARRAY_COUNT(CC0ScanDeadfall)==Variants(Role::ScanDeadfall)&&UE_ARRAY_COUNT(CC0ScanRoot)==Variants(Role::ScanRoot));
-static bool CC0Enabled(){return FParse::Param(FCommandLine::Get(),TEXT("StudioCC0Production"));}
+static bool CC0Enabled()
+{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    const TCHAR* Args=FCommandLine::Get();FString Dir;
+    return FApp::IsUnattended()&&FParse::Param(Args,TEXT("StudioCC0Production"))&&FParse::Param(Args,TEXT("WildwoodStudioProject"))&&
+        (FParse::Param(Args,TEXT("WildwoodStudioReview"))||FParse::Param(Args,TEXT("WildwoodStudioCoverage")))&&
+        FParse::Param(Args,TEXT("WaymarkTest"))&&FParse::Param(Args,TEXT("RenderOffscreen"))&&FParse::Param(Args,TEXT("SaveToUserDir"))&&FParse::Value(Args,TEXT("UserDir="),Dir)&&
+        FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))&&FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-"));
+#else
+    return false; // Until a separately qualified release admission exists.
+#endif
+}
 static const CC0Source* CC0Spec(Role K,unsigned V)
 {
     if(V>=Variants(K))return nullptr;

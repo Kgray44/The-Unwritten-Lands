@@ -20,9 +20,16 @@ def source(role,variant):
     if role==11:return BASE+'Stump/tree_stump_01_2k/StaticMeshes/tree_stump_01_2k'
     if role==12:return BASE+'Cliff/xibjbg3_tier_1/StaticMeshes/xibjbg3_tier_1'
     if role==13:return '/Game/BlackAlder/Geometry/SimpleWind/SM_BlackAlder_'+('Sapling_01','Sapling_05','Seedling_01')[variant]
+    if role in (14,15,16,17,18,19):
+        asset={14:'shrub_02',15:'shrub_04',16:'nettle_plant',17:'moss_01',18:'dead_tree_trunk_02',19:'root_cluster_01'}[role]
+        names={14:['a','b','c','d'],15:['a','b','c','d'],16:['medium_a','medium_b','small_a','small_b','tall_a','tall_b'],17:['a','b','c','d','e','f','g','h','i','j','tall_a','tall_b']}
+        prefix=f'/Game/Foundry/StudioCC0/{asset}/StaticMeshes/'
+        if role==18:return prefix+asset+'_2k_'+asset+'_LOD0'
+        if role==19:return prefix+asset+'_2k'
+        return prefix+asset+'_2k_'+asset+'_'+names[role][variant]+'_LOD0'
     raise ValueError('Unknown role')
-LIMITS=(3,3,1,1,4,17,5,6,1,2,1,1,1,3)
-NAMES=('Spruce','Aspen','SpruceYoung','AspenYoung','Fern','Grass','Flower','Moss','Stone','Root','Deadwood','Stump','Cliff','AlderYoung')
+LIMITS=(3,3,1,1,4,17,5,6,1,2,1,1,1,3,4,4,6,12,1,1)
+NAMES=('Spruce','Aspen','SpruceYoung','AspenYoung','Fern','Grass','Flower','Moss','Stone','Root','Deadwood','Stump','Cliff','AlderYoung','ShrubMiddle','ShrubFringe','Nettle','LivingMoss','ScanDeadfall','ScanRoot')
 CROWN=r'STUDIO_CROWN_SOURCE role=(\d+) variant=(\d+) source=(\S+) width_m=([.\d]+) depth_m=([.\d]+) height_m=([.\d]+) mean_footprint_m=([.\d]+)'
 ALDER_SOURCE=r'STUDIO_ALDER_SOURCE role=13 variant=(\d+) source=(\S+) width_m=([.\d]+) depth_m=([.\d]+) height_m=([.\d]+)'
 ALDER_BATCH=r'STUDIO_ALDER_BATCH variant=(\d+) source=(\S+) material=(\S+) wpo=(\d+) actual_native_scale=(\d+) count=(\d+)'
@@ -30,7 +37,7 @@ ALDER_MATERIAL='/Game/BlackAlder/RuntimeWind/MI_BlackAlder_Sapling_TwoSided'
 BATCH=r'STUDIO_ART_BATCH tile=(-?\d+),(-?\d+) role=(\d+) variant=(\d+) source=(\S+) count=(\d+) interaction=(\d+)'
 TILE=r'STUDIO_ART_TILE tile=(-?\d+),(-?\d+) instances=(\d+) assemblies=(\d+) tree_collision=(\d+) physical_scans=(\d+) fallback_scan_collision=(\d+) rooted=(\d+) pose=([0-9a-fA-F]+) ids=([0-9a-fA-F]+) max_seat_delta_cm=([.\d]+)'
 ROUTE=r'STUDIO_ART tile=(-?\d+),(-?\d+) canopy=(\d+) placements=(\d+) assemblies=(\d+)'
-def inspect_art(text, tile_budget=232):
+def inspect_art(text, tile_budget=232, production=False):
     if 'STUDIO_ART failed' in text:raise ValueError('Native Studio admission failed')
     crowns={};visits=0;repeat=0;prior={};rows={};pending=None;roles=Counter();variants={i:set() for i in range(len(NAMES))}
     total=Counter();peak=0;alder_sources={};alder_pending=None
@@ -54,9 +61,9 @@ def inspect_art(text, tile_budget=232):
             crowns[k]=value
         if b:
             x,y,role,variant=map(int,b.groups()[:4]);path=b.group(5);count,contact=map(int,b.groups()[5:]);k=(x,y);slot=(role,variant,contact)
-            if pending is not None or not 0<=role<len(LIMITS) or not 0<=variant<LIMITS[role] or path!=source(role,variant) or not 0<count<=tile_budget or contact not in range(4):raise ValueError('Invalid actual art source or pending tile')
+            if pending is not None or not 0<=role<(len(LIMITS) if production else 14) or not 0<=variant<LIMITS[role] or path!=source(role,variant) or not 0<count<=tile_budget or contact not in range(4):raise ValueError('Invalid actual art source or pending tile')
             if rows and k!=next(iter(rows)):raise ValueError('Interleaved tile batch')
-            if (role<=3 and contact!=2) or (role in (4,5,6) and contact!=1) or (role in (7,9) and contact!=0) or (role in (8,10,11,12) and contact not in (0,3)) or (role==13 and contact!=(2 if variant<2 else 0)):raise ValueError('Wrong exact role contact')
+            if (role<=3 and contact!=2) or (role in (4,5,6) and contact!=1) or (role in (7,9) and contact!=0) or (role in (8,10,11,12) and contact not in (0,3)) or (role==13 and contact!=(2 if variant<2 else 0)) or (role in (14,15,16,17) and contact!=1) or (role in (18,19) and contact!=3):raise ValueError('Wrong exact role contact')
             if role==13:
                 if alder_pending!=(variant,count):raise ValueError('Actual Alder WPO binding missing')
                 alder_pending=None

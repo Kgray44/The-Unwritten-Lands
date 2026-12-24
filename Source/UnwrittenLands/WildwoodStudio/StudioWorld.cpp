@@ -9,6 +9,7 @@
 #include "StudioGroundLifeNative.h"
 #include "StudioLightingStudy.h"
 #include "StudioCC0TrialNative.h"
+#include "StudioCC0ProductionTextures.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -38,6 +39,7 @@ struct FWildwoodStudioRun
     WildwoodStudio::FStudioGroundLife GroundLife;
     WildwoodStudio::FStudioReferenceKey Lighting;
     WildwoodStudio::FStudioCC0Trial CC0Trial;
+    WildwoodStudio::FStudioCC0ProductionTextures CC0Textures;
     using FTileMap=TMap<FIntPoint,TUniquePtr<WildwoodStudio::ForestArt::FNativeTile>>;
     FTileMap NearTiles,CanopyTiles;
     TSet<FIntPoint> FailedNear,FailedCanopy;
@@ -310,6 +312,7 @@ bool AIsland::BuildStudio()
     // old procedural tree appears if the private palette failed.
     for(int32 DY=-1;DY<=1;++DY)for(int32 DX=-1;DX<=1;++DX)
         if(!BuildArt(*this,*Surface,Run,Key+FIntPoint(DX,DY),true)||!BuildArt(*this,*Surface,Run,Key+FIntPoint(DX,DY),false))return false;
+    if(!Run.CC0Textures.Begin(Run.Crowns.CC0Production))return false;
     const auto TrialSample=[&](double X,double Y){return ArtSite(Run,X,Y);};
     if(!Run.CC0Trial.Begin(*this,*Surface,Run.SpawnM,Run.SpawnYaw,TrialSample,Run.NearTiles))return false;
     Ready=true;
@@ -341,7 +344,7 @@ bool AIsland::StudioGroundTextureReadback(const FString& Stage,bool Log) const
 {
     if(!StudioWorld||!Surface||!StudioRun)return false;
     const bool ReadyGround=WildwoodStudio::GroundTextureReadback(Surface->GetMaterial(0),Stage,Log);
-    const bool CC0Ready=StudioRun->CC0Trial.TextureReady(Stage,Log);
+    const bool CC0Ready=StudioRun->CC0Trial.TextureReady(Stage,Log)&&StudioRun->CC0Textures.Ready(Stage,Log);
     if(Log){
         StudioRun->Lighting.Read(*this,Stage);
         StudioRun->CC0Trial.Read(*Surface,Stage);
@@ -432,6 +435,7 @@ void AIsland::EndStudio()
     if(!StudioRun)return;
     StudioRun->GroundLife.End();
     StudioRun->CC0Trial.End();
+    StudioRun->CC0Textures.End();
     for(auto* Tiles:{&StudioRun->NearTiles,&StudioRun->CanopyTiles})
         for(auto& Pair:*Tiles)if(Pair.Value)WildwoodStudio::ForestArt::RetireTile(*this,*Pair.Value);
     StudioRun->WindMode.End();
