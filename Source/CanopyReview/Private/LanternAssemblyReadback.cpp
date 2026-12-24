@@ -145,7 +145,18 @@ bool ULanternAssemblyReadback::ConfigureStaticAssembly(USkeletalMesh* Source,USt
 {
     FMeshNaniteSettings Settings;
     if (!MakeStaticSettings(Source,Target,Parts,Settings))return false;
+    auto& Sections=Target->GetSectionInfoMap();
+    const int32 Previous=Sections.GetSectionNumber(0);
+    int32 Next=Previous;
+    for(int32 Slot=0;Slot<Target->GetStaticMaterials().Num();++Slot)
+    {
+        bool Present=false;
+        for(int32 I=0;I<Previous;++I)Present|=Sections.Get(0,I).MaterialIndex==Slot;
+        if(!Present)Sections.Set(0,Next++,FMeshSectionInfo(Slot));
+    }
     Target->SetNaniteSettings(Settings);
+    Target->RecacheNaniteAssemblyReferences(true);
+    if(!Target->HasCachedNaniteAssemblyReferences())return false;
     Target->PostEditChange();Target->MarkPackageDirty();
     return VerifyStaticAssembly(Source,Target,Parts);
 }
