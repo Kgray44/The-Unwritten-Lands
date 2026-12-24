@@ -84,4 +84,18 @@ class TestSource(unittest.TestCase):
         self.assertIn('assert not prior and len(receipt["rows"])==26',CODE)
         self.assertIn('fresh_native_graph_geometry_readback":True',CODE)
         self.assertIn('if resume and aid in resume["roles"]:continue',CODE)
+    def test_source_dimensions_not_async_platform(self):
+        from TextureSourceHeader import registry_dimensions
+        self.assertEqual(registry_dimensions({"Dimensions":"2048x2048"}),[2048,2048])
+        for value in ("32x32","1024x1024","2048x1024","",None):
+            with self.assertRaises(ValueError):registry_dimensions({"Dimensions":value})
+        verify=(TOOLS/"VerifyPrivateCC0.py").read_text()
+        self.assertIn("get_tag_values(tex.get_path_name())",verify)
+        self.assertIn("provider_texture(source_root,asset_id,name)",verify)
+        self.assertIn("actual_filename==source_file",verify)
+        self.assertIn("dimensions==source_dimensions==[2048,2048]",verify)
+        self.assertIn("platform_size_before",verify)
+        self.assertIn("platform_size_after",verify)
+        self.assertIn('"runtime_full_resolution_residency":"NOT_MEASURED"',verify)
+        self.assertNotIn("(tex.blueprint_get_size_x(),tex.blueprint_get_size_y())==(2048,2048)",verify)
 if __name__=="__main__":unittest.main()

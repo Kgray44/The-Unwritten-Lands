@@ -4,9 +4,18 @@ import math,os,sys,json
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from CC0Source import validate,sha,EXPECTED_MANIFEST,NATIVE_ROOT,IDS
 from FBXSourceTransform import native_specs
+from TextureSourceHeader import provider_texture,registry_dimensions
 MPC="/Game/Foundry/RuntimeFoliage/LivingGround/MPC_LivingGroundWind"
 MPC_SHA="743ead334fb1d0061f27ceca8042bd0a0b976e28cb9fa227a28fb3f82ff92555"
 def verify_material_graph(u,lib,mpc,w,mat,expected_folder,living):
+    source_root=Path(os.environ["UNWRITTEN_STUDIO_CC0_SOURCE"])
+    asset_id=expected_folder.rsplit("/",1)[-1]
+    assert asset_id in IDS
+    # Explicit fresh registry scan reads persisted native package tags.
+    # UE Texture2D's Dimensions tag is derived directly from GetImportedSize,
+    # which returns FTextureSource::GetLogicalSize for uncooked editor assets.
+    registry=u.AssetRegistryHelpers.get_asset_registry()
+    registry.scan_paths_synchronous([expected_folder+"/Textures"],True)
     assert isinstance(mat,u.Material)
     assert mat.get_path_name().startswith(expected_folder+"/Materials/")
     assert mat.get_editor_property("two_sided")==living
@@ -26,11 +35,29 @@ def verify_material_graph(u,lib,mpc,w,mat,expected_folder,living):
         assert str(lib.get_material_property_input_node_output_name(mat,k)).upper()==output,(k,name)
         tex=n.get_editor_property("texture");assert isinstance(tex,u.Texture2D) and tex.get_name()==name
         assert tex.get_path_name().startswith(expected_folder+"/Textures/")
-        assert (tex.blueprint_get_size_x(),tex.blueprint_get_size_y())==(2048,2048)
+        # Blueprint platform size may be the default texture while UE async
+        # compilation is pending. Source resolution is an independent native
+        # asset-registry field, not a currently resident mip or placeholder.
+        platform_before=[tex.blueprint_get_size_x(),tex.blueprint_get_size_y()]
+        source_file,source_dimensions=provider_texture(source_root,asset_id,name)
+        import_data=tex.get_editor_property("asset_import_data")
+        assert import_data is not None
+        actual_filename=Path(import_data.get_first_filename()).resolve()
+        assert actual_filename==source_file,("native texture source file mismatch",tex.get_path_name(),str(actual_filename),str(source_file))
+        tags=u.EditorAssetLibrary.get_tag_values(tex.get_path_name())
+        dimensions=registry_dimensions(tags)
+        assert dimensions==source_dimensions==[2048,2048]
+        platform_after=[tex.blueprint_get_size_x(),tex.blueprint_get_size_y()]
+        u.log("STUDIO_CC0_TEXTURE_SOURCE "+json.dumps({"texture":tex.get_path_name(),"provider_dimensions":source_dimensions,
+              "native_imported_dimensions":dimensions,"platform_size_before":platform_before,"platform_size_after":platform_after,
+              "runtime_full_resolution_residency":"NOT_MEASURED"}))
         assert tex.get_editor_property("srgb")==srgb and tex.get_editor_property("compression_settings")==compress
         assert n.get_editor_property("sampler_type")==sample
         if name=="T_Normal":assert tex.get_editor_property("flip_green_channel")
-        checked[name]=tex.get_path_name()
+        checked[name]={"native_texture":tex.get_path_name(),"actual_source_name":source_file.name,
+                       "provider_dimensions":source_dimensions,"native_imported_dimensions":dimensions,
+                       "platform_size_before":platform_before,"platform_size_after":platform_after,
+                       "runtime_full_resolution_residency":"NOT_MEASURED"}
     motion=lib.get_material_property_input_node(mat,p.MP_WORLD_POSITION_OFFSET)
     if living:
         assert abs(mat.get_editor_property("opacity_mask_clip_value")-.3333)<.001
