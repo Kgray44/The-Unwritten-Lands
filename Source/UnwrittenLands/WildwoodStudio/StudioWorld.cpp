@@ -214,6 +214,15 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
             UE_LOG(LogTemp,Display,TEXT("STUDIO_CC0_TILE tile=%d,%d shrub_middle=%u shrub_fringe=%u nettle=%u moss=%u deadfall=%u root=%u requested=%u budget_rejected=%u"),Key.X,Key.Y,
                 Counts[unsigned(Role::ShrubMiddle)],Counts[unsigned(Role::ShrubFringe)],Counts[unsigned(Role::Nettle)],Counts[unsigned(Role::LivingMoss)],Counts[unsigned(Role::ScanDeadfall)],Counts[unsigned(Role::ScanRoot)],Plan.CC0Requested,Plan.CC0BudgetRejected);
         }
+        if(Run.Crowns.MossColonies){
+            unsigned Count=0,ByNiche[5]={};std::uint64_t ColonyIds=0;
+            for(const auto& MossItem:Plan.Items)if(MossItem.MossColony!=MossNiche::None){
+                ++Count;++ByNiche[unsigned(MossItem.MossColony)];ColonyIds=Mix(ColonyIds^MossItem.Id);
+            }
+            if(Count!=Plan.MossColonyAccepted||Count>MossColonyTileBudget||Count+Plan.MossColonyRejected!=Plan.MossColonyRequested){WildwoodStudio::ForestArt::RetireTile(Owner,*Tile);Failed.Add(Key);return false;}
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_MOSS_COLONY_TILE tile=%d,%d requested=%u accepted=%u rejected=%u bank=%u root=%u deadfall=%u rock=%u ids=%016llx max_seat_cm=%.6f actual_tile_build=1"),Key.X,Key.Y,
+                Plan.MossColonyRequested,Count,Plan.MossColonyRejected,ByNiche[1],ByNiche[2],ByNiche[3],ByNiche[4],static_cast<unsigned long long>(ColonyIds),MaxSeat);
+        }
         if(Run.Crowns.SlopePockets){
             unsigned Pockets=0,Grasses=0,Ferns=0;double MinGrade=1.,MaxGrade=0.;std::uint64_t PocketIds=0;
             for(const auto& P:Plan.Items)if(P.SlopePocket){
