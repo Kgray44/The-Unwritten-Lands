@@ -290,11 +290,11 @@ bool AIsland::BuildStudio()
 
     // Exact shared hydraulic mesh, clipped at native terrain depth zero.
     // Shared vertices remove faceted lighting without flattening real grade.
-    const auto Water=WildwoodStudio::BuildWaterMesh(Run.Mesh);
+    const auto HydraulicMesh=WildwoodStudio::BuildWaterMesh(Run.Mesh);
     TArray<FVector> WPos,WNorm;TArray<FVector2D> WUV,WArea,WBed;TArray<FLinearColor> WTints;
     TArray<int32> WF;TArray<FProcMeshTangent> WAxis;
-    if(Water.Faces==0||Water.Vertices.size()>std::size_t(MAX_int32)||Water.Indices.size()>std::size_t(MAX_int32))return false;
-    for(const auto& P:Water.Vertices){
+    if(HydraulicMesh.Faces==0||HydraulicMesh.Vertices.size()>std::size_t(MAX_int32)||HydraulicMesh.Indices.size()>std::size_t(MAX_int32))return false;
+    for(const auto& P:HydraulicMesh.Vertices){
         const FVector N(P.NX,P.NY,P.NZ);
         WPos.Emplace(P.X*100.,P.Y*100.,P.Z*100.);WNorm.Add(N);
         // The inherited creek film expects inland UV.x<=-.69, vertex
@@ -305,7 +305,7 @@ bool AIsland::BuildStudio()
         const auto Axis=FVector::VectorPlaneProject(FVector::ForwardVector,N).GetSafeNormal();
         WAxis.Emplace(Axis.IsNearlyZero()?FVector::RightVector:Axis,false);
     }
-    for(const auto I:Water.Indices)WF.Add(int32(I));
+    for(const auto I:HydraulicMesh.Indices)WF.Add(int32(I));
     Sea->CreateMeshSection_LinearColor(0,WPos,WF,WNorm,WUV,WArea,WBed,{},WTints,WAxis,false);
     Sea->SetMaterial(0,CreekMaterial);StreamWater=Sea->CreateDynamicMaterialInstance(0,CreekMaterial);
     if(!StreamWater)return false;
@@ -322,7 +322,7 @@ bool AIsland::BuildStudio()
     }
     UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_STAGE revision=1 design_channel_nodes=%u bankfull_lowered=%u max_drop_m=%.4f new_terrain_digest=%08x"),ChannelNodes,LoweredNodes,MaximumDrop,Digest);
     UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_PONDS basins=%d lowered_nodes=%u max_drop_m=%.4f connected_spill=1"),PondBasins.Num(),LoweredPondNodes,MaximumPondDrop);
-    UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_MESH vertices=%d faces=%d wet_area_m2=%.3f steep_area_m2=%.3f max_grade=%.6f material=%s inland_uv=1 flow_solved=0"),WPos.Num(),WF.Num()/3,Water.AreaM2,Water.SteepAreaM2,Water.MaximumGrade,*CreekMaterial->GetPathName());
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_MESH vertices=%d faces=%d wet_area_m2=%.3f steep_area_m2=%.3f max_grade=%.6f material=%s inland_uv=1 flow_solved=0"),WPos.Num(),WF.Num()/3,HydraulicMesh.AreaM2,HydraulicMesh.SteepAreaM2,HydraulicMesh.MaximumGrade,*CreekMaterial->GetPathName());
     const FIntPoint Key=TileAt(Run.SpawnM);
     if(Surface)Run.GroundLife.Begin(*this,SprayMaterial,*Surface);
     const double ArtStarted=FPlatformTime::Seconds();
