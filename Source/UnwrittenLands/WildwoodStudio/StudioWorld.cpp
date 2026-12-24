@@ -200,7 +200,7 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
         if(Run.Crowns.GroundArtTrial){
             unsigned Branch=0,Tuft=0,Broad=0;
             for(const auto& P:Plan.Items){Branch+=unsigned(P.Kind==Role::GroundBranch);Tuft+=unsigned(P.Kind==Role::GroundTuft);Broad+=unsigned(P.Kind==Role::GroundCelandine);}
-            UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_ACCENT_TILE tile=%d,%d branch=%u tuft=%u broadleaf=%u admitted=%u rejected=%u pending_visual=1"),Key.X,Key.Y,Branch,Tuft,Broad,Plan.GroundAccents,Plan.GroundAccentRejected);
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_ACCENT_TILE tile=%d,%d branch=%u tuft=%u broadleaf=%u admitted=%u rejected=%u pending_visual=1 added=%u replacements=%u"),Key.X,Key.Y,Branch,Tuft,Broad,Plan.GroundAccents+Plan.GroundVariantReplaced,Plan.GroundAccentRejected,Plan.GroundAccents,Plan.GroundVariantReplaced);
         }
         unsigned Parents=0,Children=0,Trunks=0,Logs=0,Rocks=0,Bank=0;
         for(const auto& P:Plan.Items)if(Ecological(P.Group)){

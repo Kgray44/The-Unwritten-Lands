@@ -42,13 +42,14 @@ GROUND_ROLES=(("dry_branches_medium_01",("a","b","c")),("grass_medium_02",("a","
 GROUND_ADMISSION=r"STUDIO_GROUND_ART_TRIAL admitted=13 fresh_receipt_sha256=([a-f0-9]{64}) actual_visual_pending=1"
 GROUND_SOURCE=r"STUDIO_GROUND_ACCENT_SOURCE role=(\d+) variant=(\d+) mesh=(\S+) material=(\S+) triangles=(\d+) opaque=1 rooted=([01])"
 GROUND_BATCH=r"STUDIO_GROUND_ACCENT_ROOTED_BATCH role=(\d+) variant=(\d+) count=(\d+) heel_z=([+-]?[.\d]+) height=([.\d]+) heel_x=([+-]?[.\d]+) heel_y=([+-]?[.\d]+) wpo=1"
-GROUND_TILE=r"STUDIO_GROUND_ACCENT_TILE tile=(-?\d+),(-?\d+) branch=(\d+) tuft=(\d+) broadleaf=(\d+) admitted=(\d+) rejected=(\d+) pending_visual=1"
+GROUND_TILE=r"STUDIO_GROUND_ACCENT_TILE tile=(-?\d+),(-?\d+) branch=(\d+) tuft=(\d+) broadleaf=(\d+) admitted=(\d+) rejected=(\d+) pending_visual=1(?: added=(\d+) replacements=(\d+))?"
+GROUND_REPLACEMENT=r"STUDIO_GROUND_ACCENT_REPLACEMENT tile=(-?\d+),(-?\d+) id=([a-f0-9]{16}) old_role=(5|6) old_variant=(\d+) new_role=(21|22) new_variant=(\d+) xy_m=([+-]?[.\d]+),([+-]?[.\d]+) old_scale=([.\d]+) new_scale=([.\d]+) same_root=1 native=1"
 class GroundProof:
     """Track approved new roles within the existing real native tile accounting.
     No path wildcard, no role bypass, no assertion of rendered WPO/motion."""
     def __init__(self,receipt):
         self.expected={}; self.seen=set(); self.admissions=0
-        self.pending=None; self.summary=None; self.prior={};self.events=0
+        self.pending=None; self.summary=None; self.prior={};self.events=0;self.replacements={};self.replacement_history={}
         self.sha=None
         if receipt is None:return
         try:
@@ -66,9 +67,12 @@ class GroundProof:
         except (KeyError,TypeError,AttributeError,StopIteration,OSError,json.JSONDecodeError) as exc:raise ValueError("Invalid exact private ground-art receipt") from exc
     def line(self,line):
         if "STUDIO_GROUND_ART_TRIAL" not in line and "STUDIO_GROUND_ACCENT_" not in line:return
+        if "STUDIO_GROUND_ACCENT_POSITION " in line or "STUDIO_GROUND_ACCENT_CONTACT " in line:
+            if not self.sha:raise ValueError("Unexpected private ground-art position witness")
+            return # exact per-position parser independently required by its explicit diagnostic route
         if not self.sha:raise ValueError("Private ground-art proof unexpectedly active")
-        a=re.search(GROUND_ADMISSION,line);s=re.search(GROUND_SOURCE,line);b=re.search(GROUND_BATCH,line);t=re.search(GROUND_TILE,line)
-        if sum(bool(x) for x in (a,s,b,t))!=1:raise ValueError("Malformed actual ground-art receipt")
+        a=re.search(GROUND_ADMISSION,line);s=re.search(GROUND_SOURCE,line);b=re.search(GROUND_BATCH,line);t=re.search(GROUND_TILE,line);replacement=re.search(GROUND_REPLACEMENT,line)
+        if sum(bool(x) for x in (a,s,b,t,replacement))!=1:raise ValueError("Malformed actual ground-art receipt")
         if a:
             if a[1]!=self.sha or (self.admissions and self.seen!=set(self.expected)) or self.pending is not None or self.summary is not None:raise ValueError("Ground-art admission hash or previous source scope")
             self.seen=set();self.admissions+=1
@@ -78,16 +82,23 @@ class GroundProof:
             self.seen.add(k)
         if b:
             r,v,n=map(int,b.groups()[:3]);coords=tuple(map(float,b.groups()[3:]))
-            if self.pending is not None or self.seen!=set(self.expected) or (r,v) not in self.expected or r not in (21,22) or not 0<n<=12 or not all(math.isfinite(x) for x in coords) or coords[1]<=0:raise ValueError("Wrong actual rooted ground-art batch")
+            if self.pending is not None or self.seen!=set(self.expected) or (r,v) not in self.expected or r not in (21,22) or not 0<n<=36 or not all(math.isfinite(x) for x in coords) or coords[1]<=0:raise ValueError("Wrong actual rooted ground-art batch")
             self.pending=(r,v,n)
+        if replacement:
+            tx,ty=int(replacement[1]),int(replacement[2]);identity=replacement[3];old,oldv,new,newv=map(int,replacement.groups()[3:7]);x,y,oldscale,newscale=map(float,replacement.groups()[7:])
+            if identity in self.replacements or not self.sha or self.seen!=set(self.expected) or (new,newv) not in self.expected or new!=(21 if old==5 else 22) or not 0<=oldv<LIMITS[old] or not .82-1.e-6<=newscale<=1.18+1.e-6 or oldscale<=0 or (math.floor(x/16),math.floor(y/16))!=(tx,ty):
+                raise ValueError("Invalid actual compatible ground-art substitution provenance")
+            row=(tx,ty,old,oldv,new,newv,x,y,oldscale,newscale)
+            if identity in self.replacement_history and self.replacement_history[identity]!=row:raise ValueError("Actual replaced stable ID changed")
+            self.replacements[identity]=row;self.replacement_history[identity]=row
         if t:
             if self.summary is not None or self.pending is not None:raise ValueError("Duplicate/interleaved ground-art tile")
-            self.summary=tuple(map(int,t.groups()))
+            self.summary=tuple(map(int,t.groups()[:7]))+(tuple(map(int,t.groups()[7:])) if t[8] is not None else (int(t[6]),0))
     def batch(self,r,v,path,n,contact):
         if r<20:
             if self.pending is not None:raise ValueError("Unmatched rooted ground-art batch")
             return
-        if self.seen!=set(self.expected) or (r,v) not in self.expected or path!=self.expected[(r,v)][0] or not 0<n<=12 or contact!=(0 if r==20 else 1):raise ValueError("Wrong private ground-art source/contact")
+        if self.seen!=set(self.expected) or (r,v) not in self.expected or path!=self.expected[(r,v)][0] or not 0<n<=36 or contact!=(0 if r==20 else 1):raise ValueError("Wrong private ground-art source/contact")
         if r==20:
             if self.pending is not None:raise ValueError("Static branch cannot claim rooted WPO")
         elif self.pending!=(r,v,n):raise ValueError("Missing exact rooted ground-art native WPO batch readback")
@@ -95,17 +106,21 @@ class GroundProof:
     def tile(self,x,y,canopy,slots):
         counts=tuple(sum(n for (r,v,c),n in slots.items() if r==role) for role in (20,21,22))
         if canopy:
-            if self.summary is not None or any(counts):raise ValueError("Ground-art leaked into far ownership")
+            if self.summary is not None or any(counts) or self.replacements:raise ValueError("Ground-art leaked into far ownership")
         elif self.sha:
-            if self.summary is None or self.summary[:5]!=(x,y,*counts) or self.summary[5]!=sum(counts) or sum(counts)>12:raise ValueError("Ground-art actual tile/role budget mismatch")
-            k=(x,y);state=self.summary[2:]
+            if self.summary is None or self.summary[:5]!=(x,y,*counts) or self.summary[5]!=sum(counts) or self.summary[7]+self.summary[8]!=sum(counts) or self.summary[7]>12 or self.summary[8]>24 or self.summary[8]!=len(self.replacements):
+                raise ValueError("Ground-art actual tile/role budget mismatch")
+            byrole=Counter((q[4],q[5],1) for q in self.replacements.values())
+            if any(q[:2]!=(x,y) for q in self.replacements.values()) or any(n>slots.get(k,0) for k,n in byrole.items()):
+                raise ValueError("Substituted actual stable IDs outside their registered native batches")
+            k=(x,y);state=(self.summary[2:],tuple(sorted(self.replacements)))
             if k in self.prior and self.prior[k]!=state:raise ValueError("Ground-art tile reentry changed actual summary")
             self.prior[k]=state;self.events+=1
-        self.summary=None
+        self.summary=None;self.replacements={}
     def finish(self):
-        if self.pending is not None or self.summary is not None or (self.sha and (not self.admissions or self.seen!=set(self.expected) or not self.prior)):raise ValueError("Incomplete private ground-art native evidence")
+        if self.pending is not None or self.summary is not None or self.replacements or (self.sha and (not self.admissions or self.seen!=set(self.expected) or not self.prior)):raise ValueError("Incomplete private ground-art native evidence")
         if not self.sha:return {}
-        return {"actual_ground_art_tiles":{"unique_near_tiles":len(self.prior),"actual_tile_events":self.events,"actual_sources":len(self.expected),"native_admissions":self.admissions,"receipt_sha256":self.sha,"rendered_motion_contact":"NOT_RUN","release_eligible":False}}
+        return {"actual_ground_art_tiles":{"unique_near_tiles":len(self.prior),"actual_tile_events":self.events,"actual_sources":len(self.expected),"native_admissions":self.admissions,"actual_unique_visual_substitutions":len(self.replacement_history),"receipt_sha256":self.sha,"rendered_motion_contact":"NOT_RUN","release_eligible":False}}
 def inspect_art(text, tile_budget=232, production=False,spatial_layers=False,geology_layers=False,ground_art_receipt=None):
     if ground_art_receipt is not None and not production:raise ValueError('Private ground-art requires full admitted production palette')
     ground=GroundProof(ground_art_receipt);names=NAMES+GROUND_NAMES if ground.sha else NAMES
@@ -222,4 +237,10 @@ def inspect_art(text, tile_budget=232, production=False,spatial_layers=False,geo
             pending=None
     if geology_roles or geology_summary is not None or geology_admission is not None or rows or pending is not None or alder_pending is not None or midstory_pending is not None or (roles.get('AlderYoung',0)>0 and set(alder_sources)!={0,1,2}) or len(crowns)!=6 or not prior:raise ValueError('Incomplete native art/crown evidence')
     ground_summary=ground.finish()
+    if "STUDIO_GROUND_ACCENT_POSITION " in text:
+        # This additional explicit witness is never discarded by generic
+        # accounting. Its dedicated parser proves every actual new stable ID.
+        from GroundArtPositionEvidence import inspect_positions
+        ground_summary["actual_ground_art_positions"]=inspect_positions(text,json.loads(ground_art_receipt.read_bytes()))
+
     return {'status':'MEASURED_NATIVE_ART_ONLY','unique_layer_tiles':len(prior),'visits':visits,'repeat_visits':repeat,'peak_unique_tile_instances':peak,'unique_roles':dict(roles),'unique_variants':{names[r]:sorted(v) for r,v in variants.items() if v},'crown_measurements':[crowns[k] for k in sorted(crowns)],'native_contact_counts':dict(total),**ground_summary,**({'actual_geology':dict(geology_total)} if geology_layers else {}),'visual_review_required':True,'wind_review_required':True,'performance_review_required':True,'release_eligible':False}

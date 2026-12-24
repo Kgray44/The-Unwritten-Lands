@@ -40,6 +40,7 @@ struct Placement
     double HabitatPriority=0.; // deterministic local ecological quality, only mass detail
     double HalfLengthM=0.,HalfWidthM=0.,FootprintYaw=0.; // fitted actual long geological obstacle
     GeologyBand Geology=GeologyBand::None;
+    Role OriginalVisualRole=Role::Count;unsigned OriginalVisualVariant=0;double OriginalVisualScale=0.;
     bool SlopePocket=false; // optional physically supported rooted vegetation
     bool operator==(const Placement&)const=default;
 };
@@ -59,6 +60,7 @@ struct CrownMetrics
     bool GeologicalLayers=false; // same isolated native asset/terrain owner
     bool SlopePockets=false; // private opt-in until matched actual render
     bool GroundArtTrial=false; // private author and fresh receipt only
+    bool GroundArtVariations=false; // separate private opt-in; default artwork unchanged
     std::array<std::array<ScanDimensions,17>,unsigned(Role::Count)> Scans{};
     const ScanDimensions* Scan(Role kind,unsigned variant)const
     {
@@ -93,7 +95,7 @@ struct TilePlan
 {
     int X=0,Y=0;std::vector<Placement> Items;unsigned RootCells=0,AcceptedAssemblies=0,RejectedHabitat=0,RejectedClearance=0,RejectedSuperseded=0,Truncated=0,GroundMassRequested=0,GroundMassBudgetRejected=0,CC0Requested=0,CC0BudgetRejected=0,ScreeRequested=0,ScreeBudgetRejected=0;
     unsigned SlopePocketRequested=0,SlopePocketAccepted=0;
-    unsigned GroundAccents=0,GroundAccentRejected=0;
+    unsigned GroundAccents=0,GroundAccentRejected=0,GroundVariantReplaced=0;
     unsigned GeologySampled=0,GeologyHabitat=0,GeologyRollRejected=0,GeologyFitRejected=0,GeologyClearanceRejected=0;
 };
 struct NoExtraClearance {bool operator()(const Placement&)const{return true;}};
@@ -233,6 +235,41 @@ inline bool PhysicalConflict(const Placement& a,const Placement& b)
 }
 inline bool Owns(const Placement& a,int tx,int ty)
 {return int(std::floor(a.X/TileM))==tx&&int(std::floor(a.Y/TileM))==ty;}
+inline constexpr unsigned GroundVariantBudget=24;
+inline bool SelectGroundVisual(Placement& p,const Site& h,const CrownMetrics& m,std::uint64_t seed)
+{
+    if(!m.GroundArtTrial||!m.GroundArtVariations||(p.Kind!=Role::Grass&&p.Kind!=Role::Flower)||
+       p.Interaction!=Contact::Rooted||h.Wet||h.Channel||h.WaterDepthM>.001||!Safe(h,.46,2.))return false;
+    const bool grass=p.Kind==Role::Grass;
+    // Distinct physical habitat: meadow light grass, moist bright leafy
+    // flowers. Preserve existing species/gameplay class via original role.
+    if(grass?h.Exposure<.14:(h.Moisture<.32||h.Exposure>.90))return false;
+    const double patch=Region(p.X,p.Y,5.4,seed,0xadce701ull);
+    const double probability=grass?.12+.25*patch:.16+.26*patch;
+    if(Unit(p.Id^seed^0xadce702ull)>probability)return false;
+    const auto* old=m.Scan(p.Kind,p.Variant);if(!old)return false;
+    const double oldScale=p.TargetLengthM>0.?std::min(2.,p.TargetLengthM/std::max({old->WidthM,old->DepthM,old->HeightM})):p.Scale;
+    const double wx=old->WidthM*oldScale,wy=old->DepthM*oldScale,hz=old->HeightM*oldScale;
+    const Role role=grass?Role::GroundTuft:Role::GroundCelandine;
+    double best=std::numeric_limits<double>::infinity(),factor=0.;unsigned variant=0;
+    for(unsigned v=0;v<Variants(role);++v){
+        const auto* d=m.Scan(role,v);if(!d)continue;
+        // Match the old physical visual envelope at existing orientation;
+        // never enlarge horizontal footprint or plant top beyond 4%,
+        // nor shrink any axis below 58%. Uniform near-native scale only.
+        const double maxScale=std::min({1.18,wx/d->WidthM,wy/d->DepthM,1.04*hz/d->HeightM});
+        const double minScale=std::max({.82,.58*wx/d->WidthM,.58*wy/d->DepthM,.58*hz/d->HeightM});
+        if(maxScale<minScale)continue;
+        const double f=std::clamp(std::cbrt(wx*wy*hz/(d->WidthM*d->DepthM*d->HeightM)),minScale,maxScale);
+        const double score=std::abs(std::log(f*d->WidthM/wx))+std::abs(std::log(f*d->DepthM/wy))+
+            std::abs(std::log(f*d->HeightM/hz))+.13*Unit(p.Id^Mix(v)^0xadce703ull);
+        if(score<best){best=score;factor=f;variant=v;}
+    }
+    if(!std::isfinite(best))return false;
+    p.OriginalVisualRole=p.Kind;p.OriginalVisualVariant=p.Variant;p.OriginalVisualScale=oldScale;
+    p.Kind=role;p.Variant=variant;p.Scale=factor;p.TargetLengthM=0.;
+    return true;
+}
 inline constexpr double GroundMassStepM=1.05;
 inline double MassHabitat(const Site& s,double patch,double local,bool layered=false)
 {
@@ -1058,6 +1095,16 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             bool blocked=false;for(const auto& prior:plan.Items)if(PhysicalConflict(p,prior)){blocked=true;break;}
             if(blocked){++plan.GroundAccentRejected;continue;}
             plan.Items.push_back(p);++plan.GroundAccents;
+        }
+    }
+    if(denseGround&&ecology&&metrics&&metrics->GroundArtTrial&&metrics->GroundArtVariations&&!farOnly)
+    {
+        std::vector<std::size_t> order;order.reserve(plan.Items.size());
+        for(std::size_t i=0;i<plan.Items.size();++i)order.push_back(i);
+        std::sort(order.begin(),order.end(),[&](std::size_t a,std::size_t b){return Mix(plan.Items[a].Id^0xadce704ull)<Mix(plan.Items[b].Id^0xadce704ull);});
+        for(auto index:order){
+            if(plan.GroundVariantReplaced>=GroundVariantBudget)break;
+            auto& p=plan.Items[index];if(SelectGroundVisual(p,sample(p.X,p.Y),*metrics,seed))++plan.GroundVariantReplaced;
         }
     }
     std::sort(plan.Items.begin(),plan.Items.end(),[](const Placement& a,const Placement& b){return a.Id<b.Id;});

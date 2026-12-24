@@ -50,8 +50,8 @@ def observe(raw,receipt_sha,receipt_path):
         expect((r,v) not in sources or sources[(r,v)]==item,"Actual source changed between visits")
         sources[(r,v)]=item
     expect(len(sources)==13 and {x[0] for x in sources.values()}==set(expected),"Incomplete actual native source readback")
-    tile=re.findall(r"STUDIO_GROUND_ACCENT_TILE tile=(-?\d+),(-?\d+) branch=(\d+) tuft=(\d+) broadleaf=(\d+) admitted=(\d+) rejected=(\d+) pending_visual=1",raw)
-    expect(tile and all(int(b)+int(g)+int(c)==int(n)<=12 for _,_,b,g,c,n,_ in tile),"Invalid actual bounded native placement counts")
+    tile=re.findall(r"STUDIO_GROUND_ACCENT_TILE tile=(-?\d+),(-?\d+) branch=(\d+) tuft=(\d+) broadleaf=(\d+) admitted=(\d+) rejected=(\d+) pending_visual=1(?: added=(\d+) replacements=(\d+))?",raw)
+    expect(tile and all(int(b)+int(g)+int(c)==int(n) and int(n)==(int(a)+int(v) if a else int(n)) and int(a or n)<=12 and int(v or 0)<=24 for _,_,b,g,c,n,_,a,v in tile),"Invalid actual bounded native placement counts")
     rooted=re.findall(r"STUDIO_GROUND_ACCENT_ROOTED_BATCH role=(\d+) variant=(\d+) count=(\d+) heel_z=\S+ height=\S+ heel_x=\S+ heel_y=\S+ wpo=1",raw)
     expect(rooted and all((r,v) in sources and sources[(r,v)][3]==1 and int(n)>0 for r,v,n in rooted),"No actual native rooted custom-primitive data readback")
     totals=[sum(int(t[i]) for t in tile) for i in (2,3,4)]

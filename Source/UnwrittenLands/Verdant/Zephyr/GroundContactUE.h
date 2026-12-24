@@ -6,6 +6,8 @@
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 namespace Verdant::Zephyr
 {
 // A transient movable mesh borrows the exact artwork and material from one
@@ -284,6 +286,14 @@ struct FGroundContact
             if (!C.G->UpdateInstanceTransform(C.Index,Hidden,true,true,true)) {Finish(Move,false); continue;}
             Active.Add(MoveTemp(Move));
             Snaps+=unsigned(Broken);
+            if(Audit&&C.Rooted&&Proxy&&Proxy->IsRegistered()&&FParse::Param(FCommandLine::Get(),TEXT("StudioGroundAccentPositions"))&&
+               C.G->GetStaticMesh()->GetPathName().StartsWith(TEXT("/Game/Foundry/StudioGroundArtCC0/")))
+            {
+                const auto& From=C.G->GetCustomPrimitiveData().Data;const auto& To=Proxy->GetCustomPrimitiveData().Data;
+                const bool Inputs=From.IsValidIndex(23)&&To.IsValidIndex(23)&&From[20]==To[20]&&From[21]==To[21]&&From[22]==To[22]&&From[23]==To[23];
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_ACCENT_CONTACT group_id=%u index=%d source=%s sole_cm=%.4f,%.4f,%.4f rooted=1 proxy=1 root_inputs=%d optical_motion=0"),
+                    C.G->GetUniqueID(),C.Index,*C.G->GetStaticMesh()->GetPathName(),Point.X,Point.Y,Point.Z,int32(Inputs));
+            }
             if (Audit) UE_LOG(LogTemp,Display,TEXT("GROUND_WITNESS_MOVE index=%d code=%u mesh=%s speed=%.3f landing=%.3f wet=%.3f rain=%.3f distance=%.3f lift=%.3f broken=%d pieces=%d active=%d resting=%d rooted=%d"),C.Index,C.Code,*C.G->GetStaticMesh()->GetPathName(),Speed,Landing,EffectiveWet,Rain,Motion.Distance,Motion.Height,int(Broken),Broken?2:1,Active.Num(),Resting.Num(),int(C.Rooted));
         }
         return Snaps;

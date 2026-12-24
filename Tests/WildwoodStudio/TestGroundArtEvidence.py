@@ -42,4 +42,12 @@ class GroundArtEvidence(unittest.TestCase):
             with self.assertRaises(ValueError):inspect_art(raw,ground_art_receipt=receipt)
             with self.assertRaises(ValueError):inspect_art(CROWNS+TREE+near,production=True)
             self.assertEqual(inspect_art(CROWNS+TREE+FERN)["unique_roles"],{"Spruce":2,"Fern":6})
+            # Real-owner conversion metadata is bound to generic registered
+            # new batch counts, separate from spare capacity; no fake extra IDs.
+            replacement="STUDIO_GROUND_ACCENT_REPLACEMENT tile=-1,2 id=123456789abcdef0 old_role=5 old_variant=2 new_role=21 new_variant=0 xy_m=-2.00000,34.00000 old_scale=1.000000 new_scale=1.020000 same_root=1 native=1"
+            varied=raw.replace("STUDIO_ART_BATCH tile=-1,2 role=21",replacement+"\nSTUDIO_ART_BATCH tile=-1,2 role=21").replace("admitted=6 rejected=1 pending_visual=1","admitted=6 rejected=1 pending_visual=1 added=5 replacements=1")
+            self.assertEqual(checked(varied)["actual_ground_art_tiles"]["actual_unique_visual_substitutions"],1)
+            for invalid in (varied.replace("old_role=5","old_role=6"),varied.replace("new_scale=1.020000","new_scale=2.0"),varied.replace("replacements=1","replacements=2"),varied.replace("same_root=1","same_root=0"),varied.replace(replacement,replacement+"\n"+replacement)):
+                with self.assertRaises(ValueError):checked(invalid)
+
 if __name__=="__main__":unittest.main()

@@ -216,6 +216,7 @@ bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error,FStudioWindModeLease& 
 {
     Out=CrownMetrics{};
     if(GroundArtRequested()&&!GroundArtExactAdmission(Error))return false;
+    if(FParse::Param(FCommandLine::Get(),TEXT("StudioGroundArtVariations"))&&!GroundArtRequested()){Error=TEXT("Ground art visual variations require exact private asset admission");return false;}
     if(!IsInGameThread()){Error=TEXT("Native crown admission requires the game thread.");return false;}
     struct FSource{Role Kind;unsigned Variant;TStrongObjectPtr<USkeletalMesh> Asset;};
     TArray<FSource> Loaded;Loaded.Reserve(8);
@@ -302,7 +303,7 @@ bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error,FStudioWindModeLease& 
             }else if(!CC0(K)){ UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_SOURCE role=%u variant=%u source=%s width_m=%.5f depth_m=%.5f height_m=%.5f"),R,V,*Mesh->GetPathName(),Size.WidthM,Size.DepthM,Size.HeightM);}
         }
     }
-    Measured.CC0Production=CC0Enabled();Measured.GroundArtTrial=GroundArtRequested();Measured.SpatialLayers=true;Measured.GeologicalLayers=true;
+    Measured.CC0Production=CC0Enabled();Measured.GroundArtTrial=GroundArtRequested();Measured.GroundArtVariations=Measured.GroundArtTrial&&FParse::Param(FCommandLine::Get(),TEXT("StudioGroundArtVariations"));Measured.SpatialLayers=true;Measured.GeologicalLayers=true;
     Measured.SlopePockets=Measured.CC0Production&&FParse::Param(FCommandLine::Get(),TEXT("StudioSlopePockets"));Out=Measured;return true;
 }
 #if UE_BUILD_DEVELOPMENT
@@ -604,9 +605,22 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
             for(int32 I=0;I<Poses.Num();++I)
             {
                 FTransform Actual;if(!Batch->GetInstanceTransform(I,Actual,false)||!SamePose(Actual,Poses[I]))return Fail(TEXT("Native scan pose readback failed"));
+                const auto& P=Group.Items[I];
+                if(P.OriginalVisualRole!=Role::Count)
+                {
+                    // Actual registered replacement only; preserve physical root/ID,
+                    // no new gameplay authority or invented placement.
+                    if(!GroundArtRequested()||!FParse::Param(FCommandLine::Get(),TEXT("StudioGroundArtVariations"))||
+                        !GroundAccentLiving(P.Kind)||P.Interaction!=Contact::Rooted||
+                        (P.OriginalVisualRole!=Role::Grass&&P.OriginalVisualRole!=Role::Flower)||
+                        P.OriginalVisualVariant>=Variants(P.OriginalVisualRole)||P.OriginalVisualScale<=0.)
+                        return Fail(TEXT("Invalid grounded visual substitution"));
+                    UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_ACCENT_REPLACEMENT tile=%d,%d id=%016llx old_role=%u old_variant=%u new_role=%u new_variant=%u xy_m=%.5f,%.5f old_scale=%.6f new_scale=%.6f same_root=1 native=1"),
+                        Plan.X,Plan.Y,P.Id,unsigned(P.OriginalVisualRole),P.OriginalVisualVariant,unsigned(P.Kind),P.Variant,P.X,P.Y,P.OriginalVisualScale,P.Scale);
+                }
                 if(SeatWitness)
                 {
-                    const auto& P=Group.Items[I];FSeatedItem Item;Item.Id=P.Id;Item.AssemblyId=P.AssemblyId;Item.Kind=P.Kind;Item.Variant=P.Variant;Item.Component=Batch;Item.StaticIndex=I;Item.PhysicalCollider=Colliders[I];
+                    FSeatedItem Item;Item.Id=P.Id;Item.AssemblyId=P.AssemblyId;Item.Kind=P.Kind;Item.Variant=P.Variant;Item.Component=Batch;Item.StaticIndex=I;Item.PhysicalCollider=Colliders[I];
                     Item.SourceHeel=Alder?FVector(0,0,Bounds.Min.Z):FVector(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z);Item.InitialHeelWorld=Batch->GetComponentTransform().TransformPosition(Actual.TransformPosition(Item.SourceHeel));Item.EmbedCm=P.EmbedM*100.;
                     Out.SeatedItems.Add(MoveTemp(Item));
                 }
@@ -617,6 +631,38 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
         UE_LOG(LogTemp,Display,TEXT("STUDIO_ART_BATCH tile=%d,%d role=%u variant=%u source=%s count=%d interaction=%u"),Plan.X,Plan.Y,unsigned(Group.Kind),Group.Variant,Package,Poses.Num(),unsigned(Group.How));
     }
     if(std::size_t(Out.Instances)!=Plan.Items.size())return Fail(TEXT("Studio placement total mismatch"));
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if(FParse::Param(FCommandLine::Get(),TEXT("StudioGroundAccentPositions")))
+    {
+        // Explicit read-only private witness; no new actor, transform, material
+        // or biome selection. Keep exact accepted ID and ownership, not a
+        // guessed candidate tile center or procedural bounds-only position.
+        if(!SeatWitness||!GroundArtRequested()||!FApp::IsUnattended()||
+           !FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioCoverage")))
+            return Fail(TEXT("Ground accent position witness needs exact private admitted coverage"));
+        unsigned Count=0;
+        for(const auto& Item:Out.SeatedItems)if(GroundAccent(Item.Kind))
+        {
+            FSeatProof Actual;
+            if(!ReadNearestSeat(Out,*TerrainSurface,Item.InitialHeelWorld,Item.Kind,Actual,2.)||
+               Actual.Id!=Item.Id||Actual.Variant!=Item.Variant||!Actual.NativeInstance||
+               !Actual.SurfaceReadback||!Actual.Seated||Actual.MeshQueryCollision||Actual.ProxyQueryCollision||
+               Actual.RootedContact!=GroundAccentLiving(Item.Kind)||Actual.WPOEnabled!=GroundAccentLiving(Item.Kind))
+                return Fail(TEXT("Ground accent exact native instance/seat readback failed"));
+            const FVector Local=Frame.InverseTransformPosition(Actual.TerrainWorld)*.01;
+            if(Local.ContainsNaN()||FMath::FloorToInt(Local.X/TileM)!=Plan.X||FMath::FloorToInt(Local.Y/TileM)!=Plan.Y)
+                return Fail(TEXT("Ground accent actual signed tile differs"));
+            ++Count;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_ACCENT_POSITION tile=%d,%d role=%u variant=%u id=%016llx source=%s group_id=%u index=%d xy_m=%.5f,%.5f heel_cm=%.4f,%.4f,%.4f floor_cm=%.4f,%.4f,%.4f embed_cm=%.4f error_cm=%.4f rooted=%d wpo=%d query=0 native=1 optical_motion=0"),
+                Plan.X,Plan.Y,unsigned(Actual.Kind),Actual.Variant,Actual.Id,*Actual.Source,Item.Component.IsValid()?Item.Component->GetUniqueID():0u,Item.StaticIndex,Local.X,Local.Y,
+                Actual.ActualHeelWorld.X,Actual.ActualHeelWorld.Y,Actual.ActualHeelWorld.Z,Actual.TerrainWorld.X,Actual.TerrainWorld.Y,Actual.TerrainWorld.Z,
+                Actual.BurialCm,Actual.SeatErrorCm,int32(Actual.RootedContact),int32(Actual.WPOEnabled));
+        }
+        if(Count!=unsigned(std::count_if(Plan.Items.begin(),Plan.Items.end(),[](const Placement& P){return GroundAccent(P.Kind);})))
+            return Fail(TEXT("Ground accent actual position count mismatch"));
+    }
+#endif
+
     UE_LOG(LogTemp,Display,TEXT("STUDIO_ART_TILE tile=%d,%d instances=%u assemblies=%u tree_collision=%u physical_scans=%u fallback_scan_collision=%u rooted=%u pose=%08x ids=%016llx max_seat_delta_cm=%.3f"),Plan.X,Plan.Y,Out.Instances,Plan.AcceptedAssemblies,Out.TreeColliders,Out.PhysicalScanInstances,Out.FallbackScanColliders,Out.RootedGroundInstances,Out.PoseDigest,static_cast<unsigned long long>(Out.IdDigest),Out.MaxSeatDeltaCm);
     return true;
 }
