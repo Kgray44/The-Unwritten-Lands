@@ -22,6 +22,13 @@ ARMS=(("ControlSoftware",False,0,0),("TwinSoftware",True,0,0),
 SITES=("Ground","Dense","Edge","Clearing","Bend","Bank","High")
 
 
+def native_litter_binding_attested(text,twin,required):
+    bound=re.findall(r"LANTERN_LITTER_BOUND native=(\d+) digest=([0-9a-f]+) snapshot=([0-9a-f]+)",text)
+    if not twin:return not bound and "LANTERN_LITTER_BOUND" not in text
+    if not bound:return not required and "LANTERN_LITTER_BOUND" not in text
+    return all(n=="1" and d.lower()=="845b1ddb" and int(a,16)!=0 for n,d,a in bound)
+
+
 def route(twin):
     commands=["205:Genesis.BookRoute LanternValleys","410:Genesis.BookRoute "+("LanternTwin" if twin else "LanternControl"),
               "528:Genesis.BookRoute LanternResume"]
@@ -123,6 +130,7 @@ def attest_scene(text,job,engine,commands,twin,hardware,shade):
     if (organic in text)!=expected_organic or organic_names!=(expected_names if expected_organic else set()):return None
     finish="LANTERN_GROUND_ORGANIC_FINISH policy=habitat_organic_duff_finish_v5 control=1 late_coverage_cap=.88"
     if (finish in text)!=(twin and job.get("lantern_private",{}).get("ground_organic_finish") is True):return None
+    if not native_litter_binding_attested(text,twin,job.get("lantern_private",{}).get("ground_organic_finish") is True):return None
     opaque_grass=set(re.findall(r"LANTERN_GRASS_OPAQUE_SLOT mesh=(\S+) slot=\d+ original=\S+ runtime=/Game/Foundry/RuntimeFoliage/MI_LanternGrassOpaque\.MI_LanternGrassOpaque source_alpha=1 actual_blend=0 two_sided=1",text))
     if job.get("lantern_private",{}).get("grass_opaque_derived") and twin:
         if len(opaque_grass)!=17 or not meadow_materials_attested(text):return None

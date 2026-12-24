@@ -1744,10 +1744,7 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley,
     }
 #endif
     if (IsWildwood() && Soil && Soil->Parent &&
-        (Soil->Parent->GetPathName()==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Litter/MI_Litter.MI_Litter")
-         || Soil->Parent->GetPathName()==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Drift/MI_Drift.MI_Drift")
-         || Verdant::Aesthetica::Study::Extra(Soil->Parent->GetPathName())
-        ))
+        Verdant::Aesthetica::Study::LitterParent(Soil->Parent->GetPathName(),LanternComparison))
     {
         LitterFrames=0;
         LitterTotalMs=LitterPeakMs=0.;
@@ -2102,6 +2099,17 @@ void AIsland::Tick(float DeltaSeconds)
             BuildingLitter=false;
             UE_LOG(LogTemp,Display,TEXT("WILDWOOD_LITTER bound=%d frames=%d total_ms=%.4f peak_ms=%.4f"),
                 int(LitterStep==EStage::Bound),LitterFrames,LitterTotalMs,LitterPeakMs);
+            if (LanternComparison)
+            {
+                const auto* Frozen=ReadyCanopy();
+                const auto* Canopy=Soil ? Cast<UTexture2D>(Soil->K2_GetTextureParameterValue(TEXT("VlCanopy"))) : nullptr;
+                const bool Valid=LitterStep==EStage::Bound && Soil &&
+                    Soil->K2_GetScalarParameterValue(TEXT("CanopyValid"))==1.f && Canopy &&
+                    Canopy->GetSizeX()==513 && Canopy->GetSizeY()==513 && !Canopy->SRGB &&
+                    Frozen && Frozen->Snapshot();
+                UE_LOG(LogTemp,Display,TEXT("LANTERN_LITTER_BOUND native=%d digest=%08x snapshot=%016llx"),int32(Valid),
+                    ReadyValley()?ReadyValley()->Digest:0u,Frozen?uint64(Frozen->Snapshot()):uint64(0));
+            }
         }
     }
     UpdateShore(Time);

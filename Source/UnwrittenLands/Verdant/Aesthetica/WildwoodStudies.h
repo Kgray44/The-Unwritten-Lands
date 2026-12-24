@@ -31,6 +31,27 @@ inline bool Extra(const FString& Parent)
         || Parent==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Berm/MI_Berm.MI_Berm");
 }
 
+// The private Lantern floor is a reviewed derivative of canonical Mulch.
+// It must receive the same frozen-canopy material data, but only on the
+// comparison destination. An arbitrary parent or ordinary Wildwood may not
+// opt into this asset path.
+inline bool LanternMulch(const FString& Parent)
+{
+    return Parent==TEXT("/Game/Foundry/RuntimeTerrain/MI_LanternWildwoodGround.MI_LanternWildwoodGround");
+}
+inline bool LitterParent(const FString& Parent,bool LanternComparison)
+{
+    if (LanternComparison) return LanternMulch(Parent);
+    return Parent==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Litter/MI_Litter.MI_Litter")
+        || Parent==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Drift/MI_Drift.MI_Drift")
+        || Extra(Parent);
+}
+inline const TCHAR* LitterFieldPath(const FString& Parent,bool LanternComparison)
+{
+    return LanternComparison && LanternMulch(Parent) ?
+        FieldPath(TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Mulch/MI_Mulch.MI_Mulch")) : FieldPath(Parent);
+}
+
 // Only called after Core's existing Drift material, field and parent checks.
 // A failed or ambiguous review selection always leaves this control intact.
 inline UMaterialInterface* FromDrift(UMaterialInterface* Drift,bool bWood,bool bBeach,bool bSwale,bool bMulch=false)

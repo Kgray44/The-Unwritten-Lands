@@ -43,6 +43,16 @@ LANTERN_SITE name=Dense twin=1
         self.assertEqual(samples["Ground"]["pre_exposure"],2.)
         self.assertEqual(samples["Ground"]["left_scene_rgb"],(.1,.2,.3))
         self.assertEqual(samples["Ground"]["frame"],2)
+    def test_live_litter_binding_required_for_organic_finish(self):
+        valid="LANTERN_LITTER_BOUND native=1 digest=845b1ddb snapshot=7a44f0a524e30890"
+        self.assertTrue(Q.native_litter_binding_attested(valid,True,True))
+        self.assertFalse(Q.native_litter_binding_attested("",True,True))
+        self.assertFalse(Q.native_litter_binding_attested(valid.replace("native=1","native=0"),True,True))
+        self.assertFalse(Q.native_litter_binding_attested(valid.replace("845b1ddb","deadbeef"),True,True))
+        self.assertFalse(Q.native_litter_binding_attested(valid.replace("7a44f0a524e30890","0"),True,True))
+        self.assertFalse(Q.native_litter_binding_attested(valid,False,False))
+        self.assertTrue(Q.native_litter_binding_attested("",False,False))
+        self.assertTrue(Q.native_litter_binding_attested("",True,False))
     def test_camera_and_ground_location_match(self):
         site={x:("1,2,3","0,0","83") for x in Q.SITES}
         self.assertTrue(Q.same_sites(site,site))

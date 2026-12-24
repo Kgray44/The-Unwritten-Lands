@@ -70,14 +70,15 @@ public:
         // Selection remains with the owner of the ground component. The
         // distance layer reuses the same canopy with no extra state.
         const FString Parent=Mid->Parent->GetPathName();
-        if (Parent==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Drift/MI_Drift.MI_Drift") ||
+        if (!Verdant::Aesthetica::Study::LitterParent(Parent,Land.LanternComparison)) return Stage;
+        if (Land.LanternComparison || Parent==TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Drift/MI_Drift.MI_Drift") ||
             Verdant::Aesthetica::Study::Extra(Parent))
         {
             auto* Field=Mid->K2_GetTextureParameterValue(TEXT("VrField"));
             const float Mix=Mid->K2_GetScalarParameterValue(TEXT("DriftMix"));
             const float Relief=Mid->K2_GetScalarParameterValue(TEXT("DriftRelief"));
             const float Bank=Mid->K2_GetScalarParameterValue(TEXT("BankBlend"));
-            if (!IsValid(Field) || Field->GetPathName()!=Verdant::Aesthetica::Study::FieldPath(Parent) ||
+            if (!IsValid(Field) || Field->GetPathName()!=Verdant::Aesthetica::Study::LitterFieldPath(Parent,Land.LanternComparison) ||
                 Mix!=1.f || Relief!=1.f || Bank!=1.f) return Stage;
         }
         else if (Parent!=TEXT("/Game/UnwrittenLands/Verdant/Aesthetica/Litter/MI_Litter.MI_Litter"))
