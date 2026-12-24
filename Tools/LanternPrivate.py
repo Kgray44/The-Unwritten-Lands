@@ -528,7 +528,7 @@ def install(root: Path, dest: Path, ticket: dict) -> list[str]:
 
 def cook_args(job: dict, src: Path) -> list[str]:
     ticket=job.get("lantern_private") or {}
-    if ticket.get("ray_fallback_trial"):raise RuntimeError("Ray fallback derivative is diagnostic only")
+    if ticket.get("ray_fallback_trial") or job.get("ray_roster_matched_diagnostic"):raise RuntimeError("Ray fallback/roster diagnostic has no package authority")
     if ticket.get("ground_organic_upland") and not (job.get("lantern_test_preview") is True and job.get("owner_v7_roster_preview") is True and ticket.get("receipt_sha256")=="a49cd0b2792fa4477eea9f4c1d99d3f8fec489c6b566d6bece3697ac70c8061d" and ticket.get("aspen_trial") is True and not ticket.get("native_alder_trial")):
         raise RuntimeError("V7 is a native diagnostic only; no package authority except exact owner preview")
     if not job.get("lantern_private"):

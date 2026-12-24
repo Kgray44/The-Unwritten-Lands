@@ -497,6 +497,11 @@ def enqueue(summary, level, limitations, *, checkpoint=None):
                 job["editor_flight_changed_paths"]=list(changed)
         if private_lantern:
             job["lantern_private"]=private_lantern
+            if os.environ.get("UNWRITTEN_LANTERN_RT_ROSTER_DIAGNOSTIC")=="1":
+                if job.get("lantern_test_preview") or not private_lantern.get("ground_organic_upland") or not private_lantern.get("aspen_trial"):
+                    raise RuntimeError("Exact native V7 non-publishing ray roster diagnostic required")
+                job["ray_roster_matched_diagnostic"]=True
+
             if sp.run(["git","cat-file","-e",revision+":Tools/GroundContactQualification.py"]).returncode==0:
                 if os.environ.get("UNWRITTEN_GROUND_CONTACT_WITNESS")=="1" or not job.get("lantern_test_preview"):
                     job["ground_contact_witness"]=True
