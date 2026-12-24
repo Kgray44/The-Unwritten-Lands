@@ -310,7 +310,7 @@ def inspect_light(data,coverage,reference,grade=False):
     if (grade and not preserved) or (not grade and preserved):raise RuntimeError("Actual walking lens grade ownership mismatch")
     return {"profile":profile,"reference_grade":bool(grade),"preserved_incoming":preserved,"existing_baselines":base,"admitted":admitted,"released":released,"stages":result,"visual_review_required":True,"camera_cache_not_final_gbuffer":True}
 
-def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,ground_trial_receipt=None,curtain_review=False,reviewed_replay=False,ground_life_review=False,lighting_readback=False,reference_key=False,reference_grade=False):
+def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,ground_trial_receipt=None,curtain_review=False,reviewed_replay=False,ground_life_review=False,lighting_readback=False,reference_key=False,reference_grade=False,radiance_profile="default",hardware_hit_diagnostic=False):
     head=git("rev-parse","HEAD").strip()
     if git("status","--porcelain"):raise RuntimeError("Clean exact source required")
     if reviewed_replay:
@@ -336,6 +336,10 @@ def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,grou
         if sha(regular(work,work/rel))!=record[field]:raise RuntimeError("Project copy changed")
     if source_identity(commit,work)!=record["source_tree_sha256"]:raise RuntimeError("Exact copied source tree changed")
     if coverage and curtain_review:raise ValueError("Player curtain and direct geographic review are distinct routes")
+    if radiance_profile!="default" and (not coverage or radiance_profile not in ("hardware","software")):
+        raise ValueError("Explicit disposable radiance profile is coverage-only")
+    if hardware_hit_diagnostic and radiance_profile!="hardware":
+        raise ValueError("Mode6/14 witness requires actual explicit hardware coverage profile")
     if (reference_key or reference_grade) and not lighting_readback:raise ValueError("Private reference profile requires actual lighting readback")
     trial=bool(ground_trial_receipt)
     if trial:
@@ -361,7 +365,7 @@ def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,grou
         if P.playing() or foreign_native():raise RuntimeError("Owner or native worker active")
     P.player_window=player_window
     out={"status":"BLOCKED","source":commit,"project":str(work),"profile":str(profile),
-         "runtime":"editor_game","publication_authority":False,"copy_receipt_sha256":sha(receipt),"ground_profile":"height_blend" if trial else "exact_reference","ground_author_sha256":author["receipt_sha256"] if trial else None,"curtain_review":bool(curtain_review),"ground_life_review":bool(ground_life_review),"lighting_readback":bool(lighting_readback),"reference_key":bool(reference_key),"reference_grade":bool(reference_grade)}
+         "runtime":"editor_game","publication_authority":False,"copy_receipt_sha256":sha(receipt),"ground_profile":"height_blend" if trial else "exact_reference","ground_author_sha256":author["receipt_sha256"] if trial else None,"curtain_review":bool(curtain_review),"ground_life_review":bool(ground_life_review),"lighting_readback":bool(lighting_readback),"reference_key":bool(reference_key),"reference_grade":bool(reference_grade),"radiance_profile":radiance_profile,"hardware_hit_diagnostic":bool(hardware_hit_diagnostic)}
     with P.lock("worker"):
         player_window();P.preflight()
         if P.ACTIVE.exists() or P.PENDING.exists():raise RuntimeError("Canonical worker receipt active")
@@ -397,10 +401,18 @@ def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,grou
                 dll=regular(work,work/"Binaries/Win64/UnrealEditor-UnwrittenLands.dll")
                 out["editor_dll_sha256"]=sha(dll)
             profile.mkdir()
+            if radiance_profile!="default":
+                sys.path.insert(0,str(REPO/"Tests/WildwoodStudio"))
+                from StudioHitEvidence import profile_ini
+                ini=profile_ini(radiance_profile=="hardware")
+                for platform in ("WindowsEditor","Windows"):
+                    folder=profile/"Saved/Config"/platform;folder.mkdir(parents=True)
+                    (folder/"GameUserSettings.ini").write_text(ini,encoding="utf8")
+                out["disposable_radiance_ini_sha256"]=hashlib.sha256(ini.encode()).hexdigest();P.write(result,out)
             args=[P.UE/"Engine/Binaries/Win64/UnrealEditor.exe",work/"UnwrittenLands.uproject",
                   "/Game/UnwrittenLands/Worlds/Maps/L_Windward?game=/Script/UnwrittenLands.HorizonMode"+("?WildwoodStudio01" if coverage else ""),
                   "-game","-unattended","-RenderOffscreen","-WaymarkTest","-WayfinderReview",
-                  "-WildwoodStudioProject","-WildwoodStudioCoverage" if coverage else "-WildwoodStudioReview",*(["-StudioSeatWitness"] if coverage else []),*(["-WildwoodStudioGroundTrial","-StudioGroundFootprintWitness"] if trial else []),*(["-WildwoodStudioCurtainReview"] if curtain_review else []),*(["-StudioGroundLifeWitness"] if ground_life_review else []),*(["-StudioLightingReadback"] if lighting_readback else []),*(["-StudioReferenceKey"] if reference_key else []),*(["-StudioReferenceGrade"] if reference_grade else []),"-SaveToUserDir",f"-UserDir={profile}",
+                  "-WildwoodStudioProject","-WildwoodStudioCoverage" if coverage else "-WildwoodStudioReview",*(["-StudioSeatWitness"] if coverage else []),*(["-WildwoodStudioGroundTrial","-StudioGroundFootprintWitness"] if trial else []),*(["-WildwoodStudioCurtainReview"] if curtain_review else []),*(["-StudioGroundLifeWitness"] if ground_life_review else []),*(["-StudioLightingReadback"] if lighting_readback else []),*(["-StudioReferenceKey"] if reference_key else []),*(["-StudioReferenceGrade"] if reference_grade else []),*(["-StudioLumenGeometryDiagnostics"] if hardware_hit_diagnostic else []),"-SaveToUserDir",f"-UserDir={profile}",
                   "-ForceRes","-ResX=1280","-ResY=720","-Windowed","-NoSplash","-NoSound",f"-ABSLOG={game_log}"]
             ec,gtime=monitored(P,args,process_log,900)
             out.update(game_exit=ec,game_seconds=gtime);P.write(result,out)
@@ -423,6 +435,11 @@ def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,grou
                 stages=tuple("Coverage"+name for name in REGIONS) if coverage else ("ArrivalCold","ArrivalSettled","ReentryCold","ReentrySettled")
                 out["actual_shared_wind"]=inspect_wind_batches(raw,stages,1 if coverage else 2)
             if lighting_readback:out["actual_lighting"]=inspect_light(raw,coverage,reference_key,reference_grade)
+            if radiance_profile!="default":
+                sys.path.insert(0,str(REPO/"Tests/WildwoodStudio"))
+                from StudioHitEvidence import actual_profile,inspect as inspect_hit
+                out["actual_radiance_profile"]=actual_profile(raw,radiance_profile=="hardware")
+                if hardware_hit_diagnostic:out["hardware_geometry_witness"]=inspect_hit(raw,profile)
             P.write(result,out)
         except BaseException as exc:
             out.update(status="FAIL",error=str(exc));P.write(result,out);raise
@@ -442,8 +459,10 @@ def main():
     parser.add_argument("--lighting-readback",action="store_true",help="Actual existing map key/sky/fog/renderer/material witness")
     parser.add_argument("--reference-key",action="store_true",help="Private exact reference key/sky profile, only with native readback")
     parser.add_argument("--reference-grade",action="store_true",help="Private exact authored-style walking lens, only with native readback")
+    parser.add_argument("--radiance-profile",choices=("default","hardware","software"),default="default")
+    parser.add_argument("--hardware-hit-diagnostic",action="store_true",help="Explicit actual mode0 hardware surface proxy/cache views")
     a=parser.parse_args()
     if not re.fullmatch("[a-f0-9]{40}",a.sha) or not re.fullmatch("[a-z0-9-]{1,24}",a.attempt):raise ValueError("Exact source and bounded attempt required")
     if a.reuse_native_attempt and not re.fullmatch("[a-z0-9-]{1,24}",a.reuse_native_attempt):raise ValueError("Bounded prior proof attempt required")
-    print(json.dumps(qualify(a.sha,a.attempt,a.copy_root,a.coverage,a.reuse_native_attempt,a.ground_trial_receipt,a.curtain_review,a.reviewed_replay,a.ground_life_review,a.lighting_readback,a.reference_key,a.reference_grade),indent=2))
+    print(json.dumps(qualify(a.sha,a.attempt,a.copy_root,a.coverage,a.reuse_native_attempt,a.ground_trial_receipt,a.curtain_review,a.reviewed_replay,a.ground_life_review,a.lighting_readback,a.reference_key,a.reference_grade,a.radiance_profile,a.hardware_hit_diagnostic),indent=2))
 if __name__=="__main__":main()

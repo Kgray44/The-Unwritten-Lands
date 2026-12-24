@@ -18,12 +18,16 @@ class WindBatchEvidence(unittest.TestCase):
         result=inspect(fixture(),["Arrival","Return"],2)
         self.assertEqual(result["lifetimes"][0]["transforms"],12800)
         self.assertFalse(result["optical_branch_motion_claim"])
+    def test_mode0_mesh_bake_not_required(self):
+        result=inspect(fixture().replace("metadata_bones=100","metadata_bones=0"),["Arrival","Return"],2)
+        self.assertFalse(result["force_solver_qualified"])
+        self.assertFalse(result["lifetimes"][0]["mesh_baked_metadata"]["/Game/Tree1"]["force_bake_count_matches"])
     def test_reject_real_renderer_overflow(self):
         for kind in ("Transform","Object-space","Bone hierarchy"):
             with self.assertRaises(ValueError):
                 inspect(fixture()+f"\nLogSkinningSceneExtension: Error: {kind} skinning buffer reached max capacity; ref pose",["Arrival","Return"],2)
     def test_reject_duplicate_provider_or_wrong_gpu_count(self):
-        for before,after in (("provider_count=1 provider_id=51","provider_count=2 provider_id=0"),("metadata_bones=100","metadata_bones=0"),("poses=8","poses=7"),("STUDIO_NANITE_SOURCE stage=Arrival path=/Game/Tree1 batches=4 instances=9","STUDIO_NANITE_SOURCE stage=Arrival path=/Game/Tree1 batches=4 instances=8")):
+        for before,after in (("provider_count=1 provider_id=51","provider_count=2 provider_id=0"),("metadata_bones=100","metadata_bones=101"),("poses=8","poses=7"),("STUDIO_NANITE_SOURCE stage=Arrival path=/Game/Tree1 batches=4 instances=9","STUDIO_NANITE_SOURCE stage=Arrival path=/Game/Tree1 batches=4 instances=8")):
             with self.assertRaises(ValueError):
                 inspect(fixture().replace(before,after,1),["Arrival","Return"],2)
 

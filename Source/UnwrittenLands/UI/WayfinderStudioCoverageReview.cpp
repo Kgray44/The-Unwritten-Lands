@@ -3,6 +3,7 @@
 #include "WayfinderMenu.h"
 #include "../WildwoodStudio/StudioRoute.h"
 #include "../WildwoodStudio/ForestArtNative.h"
+#include "../WildwoodStudio/StudioLumenGeometryWitness.h"
 #include "../Character/ExplorerCrouch.h"
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/Character.h"
@@ -33,6 +34,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     static FKey SideKey=EKeys::D;
     static FRotator WindRotation=FRotator::ZeroRotator;
     static int32 Drop=0;
+    static WildwoodStudio::FStudioLumenGeometryWitness HitWitness;
     const TCHAR* Names[]={TEXT("Forest"),TEXT("Bank"),TEXT("Raised"),TEXT("Slope"),TEXT("Offtrail"),TEXT("ForestReturn")};
     const double Now=FPlatformTime::Seconds();
     const auto Fail=[&](const TCHAR* Why){
@@ -92,6 +94,9 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         if(!Grounded()||GFrameCounter<ResidentFrame+180)return true;
         {const FString Stage=FString(TEXT("Coverage"))+Names[Region];
         if(!Site->StudioGroundTextureReadback(Stage,false))return true;
+        const auto Hit=HitWitness.Tick(Names[Region],PC->PlayerCameraManager,FPaths::ProjectSavedDir());
+        if(Hit==WildwoodStudio::FStudioLumenGeometryWitness::EResult::Waiting)return true;
+        if(Hit==WildwoodStudio::FStudioLumenGeometryWitness::EResult::Failed)return Fail(TEXT("hardware geometry witness"));
         if(!Site->StudioCoverageArtWitness(Anchor,Names[Region]))return Fail(TEXT("actual resident terrain/asset seat witness missing"));
         Site->StudioGroundTextureReadback(Stage,true);
         WildwoodStudio::ForestArt::LogNativeResidency(*Site,Stage);}
