@@ -13,7 +13,7 @@ namespace WildwoodStudio::ForestArt
 // The query is in metres and returns the actual new physical terrain fields.
 using Verdant::Lantern::Rules::Mix;
 using Verdant::Lantern::Rules::Unit;
-inline constexpr double TileM=16., PatchStepM=4.5, CanopyStepM=8.5, Pi=3.141592653589793;
+inline constexpr double TileM=16., PatchStepM=4.5, CanopyStepM=6.2, Pi=3.141592653589793;
 inline constexpr unsigned TileBudget=232, CanopyBudget=12;
 enum class Role:unsigned char { Spruce,Aspen,SpruceYoung,AspenYoung,Fern,Grass,Flower,Moss,Stone,Root,Deadwood,Stump,Cliff,Count };
 enum class Assembly:unsigned char { Canopy,FernBed,Deadfall,Regrowth,RockRidge,EdgeMeadow };
@@ -35,6 +35,35 @@ struct Placement
     Contact Interaction=Contact::None;
     bool operator==(const Placement&)const=default;
 };
+// Measured native horizontal source extents (geometric mean of X/Y, metres).
+// It is not a guessed foliage-area measurement; natural crown intergrowth is
+// expected. No metrics means the portable plan selects unweighted variants.
+struct CrownMetrics
+{
+    std::array<double,3> SpruceWidthM{},AspenWidthM{};
+    bool Valid()const
+    {
+        for(double w:SpruceWidthM)if(!std::isfinite(w)||w<=0.)return false;
+        for(double w:AspenWidthM)if(!std::isfinite(w)||w<=0.)return false;
+        return true;
+    }
+};
+inline double CanopyAdmission(const Site& s)
+{
+    const double river=std::clamp((s.DrainageDistanceM-1.9)/4.5,0.,1.);
+    const double t=std::clamp((s.CanopyPotential-.10)/.58,0.,1.);
+    const double closed=t*t*(3.-2.*t);
+    return (.025+.95*closed)*(.42+.58*river);
+}
+inline unsigned CrownVariant(Role role,std::uint64_t key,const Site& site,double scale,const CrownMetrics* metrics)
+{
+    if(!metrics||!metrics->Valid()||(role!=Role::Spruce&&role!=Role::Aspen))return unsigned(key%3u);
+    const auto& widths=role==Role::Spruce?metrics->SpruceWidthM:metrics->AspenWidthM;
+    const double target=4.4+2.7*site.CanopyPotential;
+    std::array<double,3> weight{};double sum=0.;
+    for(unsigned i=0;i<3u;++i){const double d=(widths[i]*scale-target)/std::max(1.,target);weight[i]=.24+1./(.35+4.*d*d);sum+=weight[i];}
+    double choice=Unit(key^0x875bull)*sum;for(unsigned i=0;i<3u;++i){choice-=weight[i];if(choice<=0.)return i;}return 2u;
+}
 struct TilePlan
 {
     int X=0,Y=0;std::vector<Placement> Items;unsigned RootCells=0,AcceptedAssemblies=0,RejectedHabitat=0,RejectedClearance=0,RejectedSuperseded=0,Truncated=0;
@@ -117,14 +146,14 @@ inline Choice Choose(const Site& s,double patch,double roll)
 }
 inline double Gap(Role a,Role b,Contact ca,Contact cb,double ra,double rb)
 {
-    if(Mature(a)||Mature(b))return (Mature(a)&&Mature(b))?std::max(3.2,ra+rb):.46+(Mature(a)?rb:ra);
+    if(Mature(a)||Mature(b))return (Mature(a)&&Mature(b))?std::max(4.4,ra+rb):.46+(Mature(a)?rb:ra);
     if(ca==Contact::Obstacle&&cb==Contact::Obstacle)return .85*(ra+rb);
     if(ca==Contact::Obstacle||cb==Contact::Obstacle)return .65*(ra+rb);
     return .68*(ra+rb);
 }
 inline bool Owns(const Placement& a,int tx,int ty)
 {return int(std::floor(a.X/TileM))==tx&&int(std::floor(a.Y/TileM))==ty;}
-template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint64_t seed,int tx,int ty,const Sampler& sample,const Clear& clear={})
+template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint64_t seed,int tx,int ty,const Sampler& sample,const Clear& clear={},const CrownMetrics* metrics=nullptr)
 {
     TilePlan plan;plan.X=tx;plan.Y=ty;
     std::vector<Placement> crowns,candidates;
@@ -135,12 +164,14 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
     for(int j=int(std::floor((minY-7.)/CanopyStepM))-1;j<=int(std::floor((maxY+7.)/CanopyStepM))+1;++j)
       for(int i=int(std::floor((minX-7.)/CanopyStepM))-1;i<=int(std::floor((maxX+7.)/CanopyStepM))+1;++i)
       {
-        const auto k=Key(i,j,seed,0xF023ull);const double x=(i+.5)*CanopyStepM+2.2*(Unit(k^0x1ull)-.5),y=(j+.5)*CanopyStepM+2.2*(Unit(k^0x2ull)-.5);
-        const Site s=sample(x,y);if(!Safe(s,.60,1.9)||Unit(k^0x3ull)>.20+.79*s.CanopyPotential)continue;
-        const double broad=std::clamp(.18+.49*s.Moisture+.30*Region(x,y,32.,seed,0xe28bull)-.20*s.Exposure,.20,.79);
+        const auto k=Key(i,j,seed,0xF023ull);const double x=(i+.5)*CanopyStepM+1.8*(Unit(k^0x1ull)-.5),y=(j+.5)*CanopyStepM+1.8*(Unit(k^0x2ull)-.5);
+        if(x<minX-6.||x>maxX+6.||y<minY-6.||y>maxY+6.)continue;
+        const Site s=sample(x,y);if(!Safe(s,.60,1.9)||Unit(k^0x3ull)>CanopyAdmission(s))continue;
+        const double river=1.-std::clamp((s.DrainageDistanceM-2.)/10.,0.,1.);
+        const double broad=std::clamp(.16+.44*s.Moisture+.30*Region(x,y,32.,seed,0xe28bull)-.20*s.Exposure+.18*river,.18,.84);
         const Role role=Unit(k^0x4ull)<broad?Role::Aspen:Role::Spruce;
         const double factor=Unit(k^0x5ull)>.95?1.12+.24*Unit(k^0x6ull):.90+.18*Unit(k^0x7ull);
-        Placement p{Mix(k),k,Assembly::Canopy,role,Variant(role,k,true),x,y,0.,0.,0.,1.,2.*Pi*Unit(k^0x8ull),factor,0.,.60,.035,Contact::Trunk};
+        Placement p{Mix(k),k,Assembly::Canopy,role,CrownVariant(role,k,s,factor,metrics),x,y,0.,0.,0.,1.,2.*Pi*Unit(k^0x8ull),factor,0.,.60,.035,Contact::Trunk};
         apply(p,s);if(clear(p))crowns.push_back(p);
       }
     for(const auto& c:crowns)if(Owns(c,tx,ty)&&plan.Items.size()<CanopyBudget)plan.Items.push_back(c);
@@ -161,6 +192,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
       for(int i=int(std::floor((minX-7.)/PatchStepM))-1;i<=int(std::floor((maxX+7.)/PatchStepM))+1;++i)
       {
         const auto k=Key(i,j,seed,0xa774ull);const double x=(i+.5)*PatchStepM+1.4*(Unit(k^0x1ull)-.5),y=(j+.5)*PatchStepM+1.4*(Unit(k^0x2ull)-.5);
+        if(x<minX-5.5||x>maxX+5.5||y<minY-5.5||y>maxY+5.5)continue;
         const Site s=sample(x,y);const double authoredYaw=2.*Pi*Unit(k^0x3ull),spread=.92+.30*Unit(k^0x4ull);
         const bool local=std::floor(x/TileM)==tx&&std::floor(y/TileM)==ty;if(local)++plan.RootCells;
         if(!Safe(s,.72,1.2)){if(local)++plan.RejectedHabitat;continue;}

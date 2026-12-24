@@ -19,4 +19,5 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
 void RetireTile(AActor& Owner,FNativeTile& Tile);
 void SetStudioWind(UWorld& World,const FVector2D& WindMps);
 const TCHAR* SourcePackage(Role Kind,unsigned Variant);
+bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error);
 }
