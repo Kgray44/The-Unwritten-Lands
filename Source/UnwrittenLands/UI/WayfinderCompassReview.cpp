@@ -19,6 +19,9 @@
 #include "Misc/CommandLine.h"
 #include "Misc/App.h"
 #include "UnrealClient.h"
+#include "Engine/Engine.h"
+#include "Engine/GameUserSettings.h"
+#include "Engine/GameViewportClient.h"
 #include "InputKeyEventArgs.h"
 
 // This private native qualification does not invoke setting setters or
@@ -63,6 +66,22 @@ bool AWayfinderHUD::CompassReviewStep(float)
     // key dispatch; never invokes a solver or owner setter from the probe.
     const bool MotorRoute=FParse::Param(Args,TEXT("CompassMotorReview"));
     const bool BindingRoute=FParse::Param(Args,TEXT("CompassBindingCaptureReview"));
+    const bool DisplayRoute=FParse::Param(Args,TEXT("CompassWindowedPreviewReview"));
+    if(DisplayRoute&&(!BindingRoute||MotorRoute||!FParse::Param(Args,TEXT("Windowed"))))return Refused();
+    const auto DisplaySurface=[&](){auto* Client=GetWorld()->GetGameViewport();return Client?Client->Viewport:nullptr;};
+    const auto DisplaySettings=[&](){return GEngine?GEngine->GetGameUserSettings():nullptr;};
+    const auto DisplayOpen=[&](){return Menu&&Menu->Page==EFieldPage::Display;};
+    const auto DisplayPick=[&](FIntPoint Need,bool Smaller){
+        if(!DisplayOpen()||Menu->ReviewDisplayMode()!=EWindowMode::Windowed)return false;
+        Slate.SetKeyboardFocus(Menu.ToSharedRef(),EFocusCause::SetDirectly);
+        const int32 I=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label==TEXT("Resolution")&&!!R.Change;});
+        if(I<0)return false;
+        for(int32 N=0;Menu->Focus!=I&&N<Menu->Rows.Num();++N)Key(EKeys::Down);
+        if(Menu->Focus!=I)return false;
+        for(int32 N=0;N<40;++N){Key(Smaller?EKeys::Left:EKeys::Right);const FIntPoint Size=Menu->ReviewDisplayPending();
+            if((Smaller&&Size.X>=960&&Size.Y>=540&&Size.X<1280&&Size.Y<720)||(!Smaller&&Size==Need))return true;}
+        return false;
+    };
     const Compass::Id ForwardBinding="Input.Binding.W",LeftBinding="Input.Binding.A";
     const auto DefaultKeys=[&]{return PC->BoundKey(EKeys::W)==EKeys::W&&PC->BoundKey(EKeys::A)==EKeys::A;};
     const auto FocusForward=[&](){auto P=Panel();if(!P)return false;for(int32 I=0;I<P->Visible.Num()&&(!P->Selected.IsSet()||P->Selected.GetValue()!=ForwardBinding);++I)Key(EKeys::Down);return P->Selected.IsSet()&&P->Selected.GetValue()==ForwardBinding;};
@@ -217,7 +236,59 @@ bool AWayfinderHUD::CompassReviewStep(float)
     case 115:if(!Panel()||Panel()->BindingCaptureId.IsSet()||Panel()->Pending()!=0||!DefaultKeys())return Fail(TEXT("focus loss did not cancel capture"));Slate.SetKeyboardFocus(Panel().ToSharedRef(),EFocusCause::SetDirectly);Key(EKeys::Escape);break;
     case 116:if(Panel())Key(EKeys::Escape);break;
     case 117:if(Panel()||!Go(TEXT("Return to the world")))return Fail(TEXT("binding route return"));break;
-    case 118:if(Menu||PC->IsPaused()||!DefaultKeys())return Fail(TEXT("binding owner final recovery"));UE_LOG(LogTemp,Display,TEXT("COMPASS_BINDING_CAPTURE_REVIEW PASS actual_slate_keyboard_mouse_conflict_stage_apply_restore_focus_loss=1"));FPlatformMisc::RequestExit(false);return false;
+    case 118:if(Menu||PC->IsPaused()||!DefaultKeys())return Fail(TEXT("binding owner final recovery"));UE_LOG(LogTemp,Display,TEXT("COMPASS_BINDING_CAPTURE_REVIEW PASS actual_slate_keyboard_mouse_conflict_stage_apply_restore_focus_loss=1"));
+        if(!DisplayRoute){FPlatformMisc::RequestExit(false);return false;}
+        PC->InputKey(FInputKeyEventArgs::CreateSimulated(PC->BoundKey(EKeys::F10),IE_Pressed,1.f));PC->InputKey(FInputKeyEventArgs::CreateSimulated(PC->BoundKey(EKeys::F10),IE_Released,0.f));break;
+    case 119:if(!Menu||!Go(TEXT("Settings")))return Fail(TEXT("windowed review reopen settings"));break;
+    case 120:if(!Panel()||!Activate(TEXT("Display calibration / recovery")))return Fail(TEXT("real display owner shortcut"));break;
+    case 121:{
+        const auto* S=DisplaySettings();const auto* V=DisplaySurface();
+        if(!DisplayOpen()||!S||!V||V->GetWindowMode()!=EWindowMode::Windowed||V->GetSizeXY()!=FIntPoint(1280,720)||Menu->ReviewDisplayMode()!=EWindowMode::Windowed||FieldVideo::Previewing())return Fail(TEXT("safe windowed baseline unavailable"));
+        ReviewDisplaySaved=S->GetScreenResolution();ReviewDisplayConfirmed=S->GetLastConfirmedScreenResolution();
+        if(!DisplayPick({},true))return Fail(TEXT("actual smaller windowed option"));
+        ReviewDisplayTarget=Menu->ReviewDisplayPending();
+        UE_LOG(LogTemp,Display,TEXT("COMPASS_WINDOWED stage=draft baseline=1280x720 target=%dx%d saved=%dx%d confirmed=%dx%d"),ReviewDisplayTarget.X,ReviewDisplayTarget.Y,ReviewDisplaySaved.X,ReviewDisplaySaved.Y,ReviewDisplayConfirmed.X,ReviewDisplayConfirmed.Y);
+        if(!Go(TEXT("Apply")))return Fail(TEXT("display owner Apply"));break;}
+    case 122:{
+        const auto* S=DisplaySettings();const auto* V=DisplaySurface();
+        if(!S||!V||V->GetWindowMode()!=EWindowMode::Windowed||S->GetScreenResolution()!=ReviewDisplaySaved||S->GetLastConfirmedScreenResolution()!=ReviewDisplayConfirmed)return Fail(TEXT("preview prematurely saved or changed mode"));
+        if(!Menu->ReviewDisplayLease()){
+            if(V->GetSizeXY()!=FIntPoint(1280,720)||FieldVideo::Previewing())return Fail(TEXT("unadmitted display changed output"));
+            UE_LOG(LogTemp,Display,TEXT("COMPASS_WINDOWED NOT_RUN foreground_or_monitor_lease_unavailable=1 actual_windowed_unchanged=1"));
+            FPlatformMisc::RequestExit(false);return false;}
+        ReviewDisplayDeadline=Menu->ReviewDisplayEnds();
+        if(ReviewDisplayDeadline<=Now||ReviewDisplayDeadline>Now+15.||!FieldVideo::Previewing())return Fail(TEXT("actual display deadline missing"));
+        UE_LOG(LogTemp,Display,TEXT("COMPASS_WINDOWED stage=lease expiry=%.6f"),ReviewDisplayDeadline);break;}
+    case 123:{
+        const auto* S=DisplaySettings();const auto* V=DisplaySurface();
+        if(!S||!V||S->GetScreenResolution()!=ReviewDisplaySaved||S->GetLastConfirmedScreenResolution()!=ReviewDisplayConfirmed||V->GetWindowMode()!=EWindowMode::Windowed)return Fail(TEXT("timeout preview committed unexpectedly"));
+        if(Menu->ReviewDisplayLease()){
+            if(Now>ReviewDisplayDeadline+2.)return Fail(TEXT("windowed timeout watchdog did not release"));
+            return true;}
+        if(FieldVideo::Previewing()||V->GetSizeXY()!=FIntPoint(1280,720)){if(Now<ReviewDisplayDeadline+5.)return true;return Fail(TEXT("windowed rollback actual readback"));}
+        if(Now<ReviewDisplayDeadline){
+            UE_LOG(LogTemp,Display,TEXT("COMPASS_WINDOWED NOT_RUN early_watchdog_revert=1 actual_windowed_unchanged=1"));
+            FPlatformMisc::RequestExit(false);return false;}
+        UE_LOG(LogTemp,Display,TEXT("COMPASS_WINDOWED stage=timeout restored=1280x720 saved_unchanged=1 elapsed_deadline=1"));break;}
+    case 124:if(!Menu||!Go(TEXT("Display")))return Fail(TEXT("reopen actual display after timeout"));break;
+    case 125:if(!DisplayPick({},true)||Menu->ReviewDisplayPending()!=ReviewDisplayTarget||!Go(TEXT("Apply")))return Fail(TEXT("second reviewed windowed draft"));break;
+    case 126:{
+        if(!Menu->ReviewDisplayLease())return Fail(TEXT("second windowed lease lost"));
+        if(!CompassNative::DisplayPreview::CanKeep(Menu->ReviewDisplayObservation()))return Wait(TEXT("actual output Keep unavailable"));
+        const auto* V=DisplaySurface();if(!V||V->GetSizeXY()!=ReviewDisplayTarget||V->GetWindowMode()!=EWindowMode::Windowed)return Fail(TEXT("actual windowed changed readback"));
+        if(!Go(TEXT("Keep changes")))return Fail(TEXT("actual Keep changes button"));break;}
+    case 127:{
+        const auto* S=DisplaySettings();const auto* V=DisplaySurface();
+        if(!S||!V||FieldVideo::Previewing()||Menu->ReviewDisplayLease()||S->GetScreenResolution()!=ReviewDisplayTarget||S->GetLastConfirmedScreenResolution()!=ReviewDisplayTarget||V->GetSizeXY()!=ReviewDisplayTarget||V->GetWindowMode()!=EWindowMode::Windowed)return Fail(TEXT("keep confirmed native windowed readback"));
+        UE_LOG(LogTemp,Display,TEXT("COMPASS_WINDOWED stage=keep confirmed=%dx%d"),ReviewDisplayTarget.X,ReviewDisplayTarget.Y);
+        if(!Go(TEXT("Display")))return Fail(TEXT("reopen for restore"));break;}
+    case 128:if(!DisplayPick(FIntPoint(1280,720),false)||!Go(TEXT("Apply")))return Fail(TEXT("windowed restoration draft"));break;
+    case 129:if(!Menu->ReviewDisplayLease())return Fail(TEXT("restoration lease lost"));if(!CompassNative::DisplayPreview::CanKeep(Menu->ReviewDisplayObservation()))return Wait(TEXT("restoration actual Keep unavailable"));if(!Go(TEXT("Keep changes")))return Fail(TEXT("restore via real Keep"));break;
+    case 130:{
+        const auto* S=DisplaySettings();const auto* V=DisplaySurface();
+        if(!S||!V||FieldVideo::Previewing()||Menu->ReviewDisplayLease()||V->GetWindowMode()!=EWindowMode::Windowed||V->GetSizeXY()!=FIntPoint(1280,720)||S->GetLastConfirmedScreenResolution()!=FIntPoint(1280,720)||S->GetScreenResolution()!=FIntPoint(1280,720)||!DefaultKeys())return Fail(TEXT("final private windowed owner restoration"));
+        UE_LOG(LogTemp,Display,TEXT("COMPASS_WINDOWED PASS actual_timeout_keep_restore=1 physical_focus_loss=NOT_RUN hdr=NOT_RUN"));
+        FPlatformMisc::RequestExit(false);return false;}
     default:return Fail(TEXT("unexpected private step"));
     }
     FileWaits=0;UE_LOG(LogTemp,Display,TEXT("COMPASS_REVIEW step=%d ok=1"),ReviewIndex++);return true;

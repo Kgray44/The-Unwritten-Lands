@@ -192,6 +192,8 @@ private:
     FGuid ReviewCreationOrigin,ReviewCreationNewWorld;
     uint32 ReviewCreationDigest=0;
     int32 ReviewCompassBloomBaseline=INDEX_NONE;
+    FIntPoint ReviewDisplaySaved=FIntPoint::ZeroValue, ReviewDisplayConfirmed=FIntPoint::ZeroValue, ReviewDisplayTarget=FIntPoint::ZeroValue;
+    double ReviewDisplayDeadline=0.;
     int32 ReviewIndex = 0;
     int32 FileWaits = 0;
     FVector WalkStart = FVector::ZeroVector;

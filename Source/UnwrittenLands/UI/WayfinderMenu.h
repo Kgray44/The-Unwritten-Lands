@@ -102,6 +102,11 @@ public:
     bool HasReviewFocus(int32 Index) const;
     uint32 ReviewGeneration() const { return Generation; }
     TSharedPtr<SCompassManual> ReviewCompassPanel() const { return CompassOpen?CompassPanel:TSharedPtr<SCompassManual>{}; }
+    FIntPoint ReviewDisplayPending() const { return PendingSize; }
+    EWindowMode::Type ReviewDisplayMode() const { return PendingMode; }
+    bool ReviewDisplayLease() const { return PreviewDisplay; }
+    double ReviewDisplayEnds() const { return PreviewEnds; }
+    CompassNative::DisplayPreview::Observation ReviewDisplayObservation() const { return ObserveDisplayPreview(); }
     const FString& ReviewPrintName() const { return SelectedPrint; }
     TFunction<void(SWayfinderMenu&)> ReviewBeforeUpload;
     FIntPoint ReviewUploadedSize=FIntPoint::ZeroValue;
