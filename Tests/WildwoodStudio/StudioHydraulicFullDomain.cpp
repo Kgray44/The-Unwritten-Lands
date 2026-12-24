@@ -130,9 +130,21 @@ int main(int argc,char** argv){
     }
     std::fflush(stdout);
     const auto sections=SeparateRapids(field,mesh,water);
-    std::printf("FULL RAPID CLASS ordinary_faces=%zu genuine_rapid_faces=%u area=%.6f max_width=%.3fm max_cross=%.6f max_grade=%.6f unsupported_faces=%u unsupported_steep_area=%.6f\n",sections.OrdinaryIndices.size()/3,sections.RapidFaceCount,sections.RapidAreaM2,sections.MaxRapidWidthM,sections.MaxRapidCrossGrade,sections.MaxRapidGrade,sections.UnsupportedFaceCount,sections.UnsupportedSteepAreaM2);std::fflush(stdout);
-    assert(sections.Faces.size()==water.Faces&&sections.OrdinaryIndices.size()+sections.RapidIndices.size()+sections.UnsupportedIndices.size()==water.Indices.size());
+    std::printf("FULL RAPID CLASS ordinary_faces=%zu genuine_rapid_faces=%u area=%.6f thin_edge_faces=%u thin_area=%.6f design_max_width=%.3fm actual_max_width=%.3fm edge_overshoot=%.6fm max_cross=%.6f max_grade=%.6f unsupported_faces=%u unsupported_steep_area=%.6f\n",sections.OrdinaryIndices.size()/3,sections.RapidFaceCount,sections.RapidAreaM2,sections.RapidEdgeFaceCount,sections.RapidEdgeAreaM2,sections.MaxRapidWidthM,sections.MaxRapidActualWidthM,sections.MaxRapidEdgeOvershootM,sections.MaxRapidCrossGrade,sections.MaxRapidGrade,sections.UnsupportedFaceCount,sections.UnsupportedSteepAreaM2);std::fflush(stdout);
+    assert(sections.Faces.size()==water.Faces&&sections.OrdinaryIndices.size()+sections.RapidIndices.size()+sections.RapidEdgeIndices.size()+sections.UnsupportedIndices.size()==water.Indices.size());
+    std::map<unsigned,Count> rejectedByReason;unsigned examples=0;
+    for(std::size_t i=0;i<sections.Faces.size();++i){const auto& f=sections.Faces[i];if(f.Type!=RapidGeometry::Kind::Unsupported)continue;
+        const auto& a=water.Vertices[water.Indices[3*i]];const auto& b=water.Vertices[water.Indices[3*i+1]];const auto& c=water.Vertices[water.Indices[3*i+2]];
+        const double area=.5*((c.X-a.X)*(b.Y-a.Y)-(c.Y-a.Y)*(b.X-a.X));
+        rejectedByReason[f.FailureMask].add(std::hypot(f.Longitudinal,f.Cross),area);
+        if(examples++<30){const double x=(a.X+b.X+c.X)/3.,y=(a.Y+b.Y+c.Y)/3.;const auto q=field.SurfaceSample(x,y);
+            std::printf("UNQUALIFIED mask=%u face=%zu xy=%.4f,%.4f area=%.6f depth=%.5f source_grade=%.5f long=%.5f cross=%.5f source_dist=%.5f width=%.5f source=%zu\n",f.FailureMask,i,x,y,area,f.Depth,f.SourceGrade,f.Longitudinal,f.Cross,q.MeshWaterSourceDistanceM,q.MeshWaterSourceWidthM,q.MeshWaterSourceNode);
+            const auto parent=water.SourceFaces[i];for(unsigned k=0;k<3;++k){const auto& v=mesh.Vertices()[mesh.Indices()[parent*3+k]];const auto z=field.SurfaceSample(mesh.X(v),mesh.Y(v));
+                std::printf("  actual source corner %.3f,%.3f depth=%.5f stage=%.5f source=%zu dist=%.5f width=%.5f tangent=%.5f,%.5f channel=%d pond=%d\n",mesh.X(v),mesh.Y(v),double(v.WaterM)-double(v.HeightM),double(v.WaterM),z.MeshWaterSourceNode,z.MeshWaterSourceDistanceM,z.MeshWaterSourceWidthM,z.MeshWaterStageDX,z.MeshWaterStageDY,int(z.MeshWaterChannel),int(z.Pond));}}
+    }
+    for(const auto& [reason,c]:rejectedByReason)std::printf("UNQUALIFIED_REASON mask=%u faces=%u area=%.6f\n",reason,c.Faces,c.Area);
+    std::fflush(stdout);
     // The whole independent Studio footprint. Any steep face not proven to
     // be a physically wet, narrow, descending channel remains a failure.
-    assert(!reproduce&&sections.RapidFaceCount>0&&sections.UnsupportedSteepAreaM2<=.1&&water.MaximumGrade<=2.&&sections.MaxRapidWidthM<=9.8&&sections.MaxRapidCrossGrade<=1.);
+    assert(!reproduce&&sections.RapidFaceCount>0&&sections.UnsupportedSteepAreaM2<=.1&&water.MaximumGrade<=2.&&sections.MaxRapidWidthM<=9.8&&sections.MaxRapidActualWidthM<=9.8&&sections.MaxRapidCrossGrade<=1.);
 }
