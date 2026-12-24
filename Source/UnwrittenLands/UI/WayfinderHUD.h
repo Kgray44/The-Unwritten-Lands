@@ -79,6 +79,8 @@ public:
     FBox LanternWindSourceBounds{ForceInit};
     FVector LanternWindSourceRootLocal=FVector::ZeroVector;
     TArray<FVector> LanternWindContactWorld;
+    TArray<FVector> LanternWindFernFrondWorld;
+    int32 LanternWindFernTriangles=0;
     double LanternWindSpeciesHeight=0.,LanternWindSpeciesRadius=0.;
     FString LanternWindSpeciesAsset;
     TWeakObjectPtr<class ACameraActor> LanternWindSpeciesCamera;

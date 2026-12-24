@@ -5,6 +5,7 @@ import AspenTrialWind as A
 import WindRendered as W
 import WindRenderedRigid as R
 import WindPyramid as Pyramid
+import FernFrondWitness as Fern
 from WindSpecies import visual_bounds
 from YoungAdoption import residual_roster
 SOURCES={
@@ -153,6 +154,19 @@ def ground_witness(text,images,*,pose_witness=True):
         calm,breeze=wind[2*i:2*i+2];a,b=proj[2*i:2*i+2]
         assert calm[0]=='calm' and breeze[0]=='breeze' and math.hypot(*map(float,calm[1:]))<.01 and math.hypot(*map(float,breeze[1:]))>5.
         assert a[0]==b[0]==asset and a[1]=='calm' and b[1]=='breeze' # matched within native precision above
+        if name=="fern_02_a":
+            geometry=Fern.projection(text,asset,contacts.get(asset) if pose_witness else None)
+            measured=Fern.measure(frames,geometry)
+            # The historical 333 ground/crown box must not be promoted by
+            # the morphology-specific route. No actual visible root/leaf
+            # correspondence means unqualified, independent of shader WPO.
+            observed=bool(pose_witness and not bounds[i]["blocked"] and measured["observed"])
+            result.append({"asset":asset,"native_material":row[1],"calm_crown_px":measured["calm"],"breeze_crown_px":measured["breeze"],
+                "breeze_root_px":measured["root"],"root_measurement":measured["root_status"],"frond_measurement":measured["frond_status"],
+                "contact_points":len(contacts.get(asset,[])),"frond_points":len(geometry["fronds"]) if geometry else 0,
+                "source_lod_triangles":geometry["source_triangles"] if geometry else 0,"measurement_pairs":measured["pairs"],"observed":observed,
+                "caution":"Real source LOD surface and scene-color support; source visibility is conservative and image patches still require human visual review. Not GPU vertex deformation proof."})
+            continue
         # Existing source-specific fixed camera and optical witness, not
         # arbitrary full-frame movement from weather or moving sunlight.
         crops=W.native_regions(a)
@@ -198,6 +212,11 @@ def matching_normal_companion(isolated_text,normal_text,normal_images,expected_n
     isolated_contacts=framed_contacts(isolated_text,views,shadow_isolated=True)
     normal_contacts=framed_contacts(normal_text,normal,shadow_isolated=False)
     assert isolated_contacts==normal_contacts
+    # The normal companion must retain the same actual fern source surface
+    # positions. It does not need to qualify motion under dynamic shadows.
+    for asset,*_ in views:
+        if asset.split(".")[-1]=="fern_02_a":
+            assert Fern.projection(isolated_text,asset,isolated_contacts[asset])==Fern.projection(normal_text,asset,normal_contacts[asset])
     def context(t):
         return re.findall(r"LANTERN_WIND state=(\w+) speed=([.\d]+) amplitude=([.\d]+) camera=([-.,\d]+)",t)
     # Exact comparable native wind field and actual camera; not a mere
