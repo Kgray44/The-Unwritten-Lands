@@ -13,6 +13,7 @@ import unreal as u
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from StudioGroundInputs import verify_stage,sha
 from StudioGroundMaterial import HLSL,PARAMS,LAYERS,TILE_METRES
+from StudioGroundGraph import verify_wires
 root=Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())).resolve()
 inputs=verify_stage(root)
 folder="/Game/Foundry/StudioTerrain"
@@ -49,8 +50,16 @@ def node(cls,x,y,**props):
     return expr
 custom=node(u.MaterialExpressionCustom,1500,0,code=HLSL,description="Studio normalized height-aware PBR")
 custom.set_editor_property("output_type",u.CustomMaterialOutputType.CMOT_FLOAT3)
+# UE5.9 constructor adds one unnamed default pin; AddCustomInput always appends.
+# Remove *only* that virgin constructor placeholder; preserve exactly all 23
+# actual named inputs rather than counting or allowing arbitrary blank pins.
+initial=list(custom.get_editor_property("inputs"))
+assert len(initial)==1 and str(initial[0].get_editor_property("input_name")).casefold() in ("none",""),initial
+custom.set_editor_property("inputs",[])
+assert len(custom.get_editor_property("inputs"))==0
 def link(expr,out,name):
-    lib.add_custom_input(custom,name);assert lib.connect_material_expressions(expr,out,custom,name),name
+    assert lib.add_custom_input(custom,name)>=0,name
+    assert lib.connect_material_expressions(expr,out,custom,name),name
 uv=node(u.MaterialExpressionTextureCoordinate,0,0,coordinate_index=0)
 vertex=node(u.MaterialExpressionVertexColor,0,180)
 link(uv,"","UV0")
@@ -78,8 +87,7 @@ for prop,value in ((props.MP_METALLIC,0.),(props.MP_SPECULAR,.5)):
 assert not lib.get_material_property_input_node(master,props.MP_WORLD_POSITION_OFFSET)
 assert not lib.get_material_property_input_node(master,props.MP_PIXEL_DEPTH_OFFSET)
 assert not lib.get_material_property_input_node(master,props.MP_EMISSIVE_COLOR)
-assert len(lib.get_material_expression_input_names(custom))==23
-assert set(lib.get_material_expression_input_names(custom))=={"UV0","Moisture","Canopy","Rock","Exposure",*PARAMS,*actual}
+wire_receipt=verify_wires(u,lib,master,custom,PARAMS,actual)
 lib.layout_material_expressions(master)
 errors=list(lib.recompile_material(master));assert not errors,errors
 mi=tools.create_asset("MI_WildwoodStudioGround",folder,u.MaterialInstanceConstant,u.MaterialInstanceConstantFactoryNew())
@@ -98,7 +106,7 @@ def row(path):
 result={"status":"AUTHORED_PENDING_FRESH_NATIVE","publication_authority":False,"release_eligible":False,
         "source_plan_sha256":inputs["plan_sha256"],"shader_sha256":hashlib.sha256(HLSL.encode()).hexdigest(),
         "texture_bindings":inputs["texture_bindings"],"source_height_provenance":inputs["height_provenance"],
-        "actual_inputs_before_after_equal":True,"texture_count":len(actual),"parameters":PARAMS,"tile_metres":TILE_METRES,
+        "native_wires":wire_receipt,"actual_inputs_before_after_equal":True,"texture_count":len(actual),"parameters":PARAMS,"tile_metres":TILE_METRES,
         "files":[row(master_path),row(instance_path)],"cook_roots":[folder],
         "native_compile_errors":errors,"geometry_displacement":False,"raw_scans_untinted":True}
 with evidence.open("x",encoding="utf8") as stream:json.dump(result,stream,indent=2)

@@ -1,8 +1,10 @@
-import sys,unittest
+import sys,unittest,types
 from pathlib import Path
 TOOL=Path(__file__).resolve().parents[3]/"Tools/Verdant/Studio"
 sys.path.insert(0,str(TOOL))
-from StudioGroundNativeWorkflow import bind_prior,unchanged_content,hash_ok,NEW_PACKAGES
+from StudioGroundNativeWorkflow import bind_prior,unchanged_content,hash_ok,NEW_PACKAGES,RETIRED
+from StudioGroundGraph import verify_wires
+from StudioGroundMaterial import PARAMS,LAYERS
 
 class StudioGroundWorkflowTest(unittest.TestCase):
     def setUp(self):
@@ -31,6 +33,29 @@ class StudioGroundWorkflowTest(unittest.TestCase):
         self.assertFalse(hash_ok("ab"*32+"0"))
         self.assertFalse(hash_ok("g"*64))
         self.assertFalse(hash_ok(None))
+    def test_exact_native_wiring_contract(self):
+        class Node:
+            def __init__(self,**props):self.props=props
+            def get_editor_property(self,name):return self.props[name]
+            def get_class(self):return types.SimpleNamespace(get_name=lambda:type(self).__name__)
+        names=("MaterialExpressionTextureCoordinate","MaterialExpressionVertexColor",
+               "MaterialExpressionScalarParameter","MaterialExpressionTextureObjectParameter")
+        u=types.SimpleNamespace(**{name:type(name,(Node,),{}) for name in names})
+        sources={layer+kind:object() for layer in LAYERS for kind in ("Base","Normal","ORH")}
+        rows=[("UV0",u.MaterialExpressionTextureCoordinate(coordinate_index=0),"")]
+        rows += [(name,u.MaterialExpressionVertexColor(),pin) for name,pin in zip(("Moisture","Canopy","Rock","Exposure"),"RGBA")]
+        rows += [(name,u.MaterialExpressionScalarParameter(parameter_name=name,default_value=value),"") for name,value in PARAMS.items()]
+        rows += [(name,u.MaterialExpressionTextureObjectParameter(parameter_name=name,texture=value),"") for name,value in sources.items()]
+        def witness(data):
+            lib=types.SimpleNamespace(get_material_expression_input_names=lambda *_:[r[0] for r in data],
+                get_inputs_for_material_expression=lambda *_:[r[1] for r in data],
+                get_input_node_output_names_for_material_expression=lambda *_:[r[2] for r in data])
+            return verify_wires(u,lib,None,None,PARAMS,sources)
+        self.assertEqual(len(witness(rows)),23)
+        for broken in (rows+[("None",None,"")],rows[:-1],rows[:1]+[("Moisture",rows[1][1],"B")]+rows[2:],
+                       rows[:-1]+[(rows[-1][0],rows[-2][1],"")]):
+            with self.assertRaises(AssertionError):witness(broken)
+        self.assertTrue(all(hash_ok(h) for h in RETIRED.values()))
     def test_workflow_source_contract(self):
         source=(TOOL/"StudioGroundNativeWorkflow.py").read_text()
         for token in ('P.lock("worker")','source_identity(commit,work)','-AllowCommandletRendering',
