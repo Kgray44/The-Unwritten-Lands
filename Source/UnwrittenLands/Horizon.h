@@ -540,7 +540,7 @@ public:
         FVector2D PlannedArtM=FVector2D::ZeroVector;uint64 PlannedArtId=0;int32 PlannedRole=-1;
     };
     bool StudioCoverageProbe(int32 Kind,TArrayView<const FVector2D> Avoid,FStudioCoveragePoint& Out) const;
-    bool StudioCoverageResident(const FVector2D& LocalM,int32& Near,int32& Canopy) const;
+    bool StudioCoverageResident(const FVector2D& LocalM,int32& Near,int32& Canopy,bool LogMissing=false) const;
     bool StudioCoverageSeat(const FVector2D& LocalM,const AActor* Ignore,FVector& Location) const;
     bool StudioCoverageArtWitness(const FStudioCoveragePoint& Point,const TCHAR* Scene) const;
 #endif

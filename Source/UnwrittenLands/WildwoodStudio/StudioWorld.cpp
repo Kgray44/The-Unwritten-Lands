@@ -385,10 +385,16 @@ bool AIsland::StudioArrivalResident(int32& Near,int32& Canopy) const
     const FIntPoint K=TileAt(Run.SpawnM);constexpr int32 Bound=int32(StudioExtent/16.);
     for(int32 Y=-8;Y<=8;++Y)for(int32 X=-8;X<=8;++X){
         const auto N=K+FIntPoint(X,Y);if(N.X< -Bound||N.X>=Bound||N.Y< -Bound||N.Y>=Bound)continue;
-        if(!Run.CanopyTiles.Contains(N))return false;
-        if(FMath::Max(FMath::Abs(X),FMath::Abs(Y))<=4&&!Run.NearTiles.Contains(N))return false;
+        if(!Run.CanopyTiles.Contains(N)){
+            if(!LogMissing)return false;
+            ++Missing;UE_LOG(LogTemp,Warning,TEXT("STUDIO_COVERAGE_MISSING_TILE focus=%d,%d tile=%d,%d canopy=1 failed=%d"),K.X,K.Y,N.X,N.Y,int32(Run.FailedCanopy.Contains(N)));
+        }
+        if(FMath::Max(FMath::Abs(X),FMath::Abs(Y))<=4&&!Run.NearTiles.Contains(N)){
+            if(!LogMissing)return false;
+            ++Missing;UE_LOG(LogTemp,Warning,TEXT("STUDIO_COVERAGE_MISSING_TILE focus=%d,%d tile=%d,%d canopy=0 failed=%d"),K.X,K.Y,N.X,N.Y,int32(Run.FailedNear.Contains(N)));
+        }
     }
-    return true;
+    return Missing==0;
 }
 bool AIsland::StudioLanding(FVector& Location,int32 Offset) const
 {
@@ -529,21 +535,28 @@ bool AIsland::StudioCoverageProbe(int32 Kind,TArrayView<const FVector2D> Avoid,F
     }
     return false;
 }
-bool AIsland::StudioCoverageResident(const FVector2D& LocalM,int32& Near,int32& Canopy) const
+bool AIsland::StudioCoverageResident(const FVector2D& LocalM,int32& Near,int32& Canopy,bool LogMissing) const
 {
     if(!StudioRun||!Ready)return false;
     const auto& Run=*StudioRun;Near=Run.NearTiles.Num();Canopy=Run.CanopyTiles.Num();
     const FIntPoint K=TileAt(LocalM);
     constexpr int32 Bound=int32(StudioExtent/16.);
+    int32 Missing=0;
     // A meaningful wide capture must not be the first sparse streaming frame.
     // Require all foreground tiles in the playable region plus the actual
     // mature canopy out to at least 128m before sampling the scene.
     for(int32 Y=-8;Y<=8;++Y)for(int32 X=-8;X<=8;++X){
         const auto N=K+FIntPoint(X,Y);if(N.X< -Bound||N.X>=Bound||N.Y< -Bound||N.Y>=Bound)continue;
-        if(!Run.CanopyTiles.Contains(N))return false;
-        if(FMath::Max(FMath::Abs(X),FMath::Abs(Y))<=4&&!Run.NearTiles.Contains(N))return false;
+        if(!Run.CanopyTiles.Contains(N)){
+            if(!LogMissing)return false;
+            ++Missing;UE_LOG(LogTemp,Warning,TEXT("STUDIO_COVERAGE_MISSING_TILE focus=%d,%d tile=%d,%d canopy=1 failed=%d"),K.X,K.Y,N.X,N.Y,int32(Run.FailedCanopy.Contains(N)));
+        }
+        if(FMath::Max(FMath::Abs(X),FMath::Abs(Y))<=4&&!Run.NearTiles.Contains(N)){
+            if(!LogMissing)return false;
+            ++Missing;UE_LOG(LogTemp,Warning,TEXT("STUDIO_COVERAGE_MISSING_TILE focus=%d,%d tile=%d,%d canopy=0 failed=%d"),K.X,K.Y,N.X,N.Y,int32(Run.FailedNear.Contains(N)));
+        }
     }
-    return true;
+    return Missing==0;
 }
 bool AIsland::StudioCoverageArtWitness(const FStudioCoveragePoint& Point,const TCHAR* Scene) const
 {

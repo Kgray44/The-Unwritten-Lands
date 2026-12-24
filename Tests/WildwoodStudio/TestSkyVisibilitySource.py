@@ -40,4 +40,8 @@ class SkyVisibility(unittest.TestCase):
         self.assertIn("ResidentReseated=true",route)
         self.assertIn("required_near_radius=4 required_canopy_radius=8",route)
         self.assertNotIn("StudioCoverageResident(Anchor.LocalM",route)
+        world=(root/"WildwoodStudio/StudioWorld.cpp").read_text()
+        self.assertIn("STUDIO_COVERAGE_MISSING_TILE",world)
+        self.assertIn("required_canopy_radius=8",route)
+        self.assertIn("STUDIO_COVERAGE_TIMEOUT",route)
 if __name__=="__main__":unittest.main()

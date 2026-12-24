@@ -53,7 +53,11 @@ bool AWayfinderHUD::StudioLightTransportStep(float)
                 PC->SetControlRotation(FRotator(0,Anchor.LookYaw,0));AnchorStep=1;return true;
             }
             const FVector ActualLocal=Site->GetActorTransform().InverseTransformPosition(Walker->GetActorLocation())*.01;
-            if(!Site->StudioCoverageResident(FVector2D(ActualLocal.X,ActualLocal.Y),Near,Canopy))return Now<ReviewAt+180.?true:Fail(TEXT("actual transport habitat residency"));
+            if(!Site->StudioCoverageResident(FVector2D(ActualLocal.X,ActualLocal.Y),Near,Canopy)){
+                if(Now<ReviewAt+180.)return true;
+                Site->StudioCoverageResident(FVector2D(ActualLocal.X,ActualLocal.Y),Near,Canopy,true);
+                return Fail(TEXT("actual transport habitat residency"));
+            }
             if(AnchorStep==1){
                 FVector Seat;if(!Site->StudioCoverageSeat(Anchor.LocalM,Walker,Seat)||!Walker->TeleportTo(Seat,FRotator(0,Anchor.LookYaw,0),false,false))return Fail(TEXT("transport resident seat refused"));
                 const bool GroundView=FParse::Param(FCommandLine::Get(),TEXT("StudioTransportGroundView"));PC->SetControlRotation(FRotator(GroundView?-48:-4,Anchor.LookYaw,0));AnchorStep=2;AnchorFrame=GFrameCounter;return true;

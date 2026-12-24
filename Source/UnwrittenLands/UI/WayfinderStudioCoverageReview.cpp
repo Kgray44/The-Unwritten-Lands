@@ -54,7 +54,12 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     auto* PC=Session->PC.Get();auto* Walker=PC->GetCharacter();auto* Site=Session->Island();
     if(!Walker||!Site||!Site->StudioWorld||PC->LocalWalkState().bWaymarks||Menu)return Fail(TEXT("incorrect private studio owner"));
     if(Now<ReviewAt||FScreenshotRequest::IsScreenshotRequested())return true;
-    if(StageDeadline>0.&&Now>StageDeadline)return Fail(TEXT("bounded scene admission/frame deadline"));
+    if(StageDeadline>0.&&Now>StageDeadline){
+        const FVector Local=Site->GetActorTransform().InverseTransformPosition(Walker->GetActorLocation())*.01;
+        int32 Near=0,Canopy=0;Site->StudioCoverageResident(FVector2D(Local.X,Local.Y),Near,Canopy,true);
+        UE_LOG(LogTemp,Warning,TEXT("STUDIO_COVERAGE_TIMEOUT scene=%s nominal_m=%.3f,%.3f actual_seat_m=%.3f,%.3f near=%d canopy=%d"),Names[Region],Anchor.LocalM.X,Anchor.LocalM.Y,Local.X,Local.Y,Near,Canopy);
+        return Fail(TEXT("bounded scene admission/frame deadline"));
+    }
     const auto Next=[&](double Wait=.5,double Limit=150.){++ReviewIndex;ReviewAt=Now+Wait;StageDeadline=Now+Limit;};
     const auto GameKey=[&](FKey K,bool Down){PC->InputKey(FInputKeyEventArgs::CreateSimulated(PC->BoundKey(K),Down?IE_Pressed:IE_Released,Down?1.f:0.f));};
     const auto Tap=[&](FKey K){GameKey(K,true);GameKey(K,false);};
