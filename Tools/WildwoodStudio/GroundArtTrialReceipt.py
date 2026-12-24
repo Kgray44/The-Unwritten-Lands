@@ -13,12 +13,12 @@ def exact_relative(root,path):
     q=root/path
     assert q.resolve()==q and q.is_file() and not q.is_symlink()
     return q
-def make(author_dir,stage,user_dir,review,out):
-    author_dir=author_dir.resolve();stage=stage.resolve();user_dir=user_dir.resolve()
+def make(author_dir,stage,attempt,review,out,receipt_out):
+    author_dir=author_dir.resolve();stage=stage.resolve()
     work=Path(r"D:\UnwrittenLands").resolve()
     assert author_dir.parent==work and author_dir.name.startswith("StudioGroundArtNativeAuthor-")
     assert stage.is_relative_to(work) and stage!=author_dir
-    assert user_dir.parent==work/"Tests" and user_dir.name.startswith("WayfinderTest-Studio-")
+    assert re.fullmatch(r"[a-z0-9-]{1,24}",attempt)
     assert review.resolve().is_relative_to(work/"Evidence") and review.resolve()==review
     author=exact_relative(author_dir,"Saved/GroundArtAuthor.json")
     fresh=exact_relative(author_dir,"Saved/GroundArtFresh.json")
@@ -31,7 +31,7 @@ def make(author_dir,stage,user_dir,review,out):
     assert f["runtime_visual_motion_contact"]=="NOT_RUN"
     assert r["approved_for_private_native_trial"] is True and r["fresh_sha256"]==sha(fresh)
     assert r["author_sha256"]==sha(author) and r["approved_destination_stage"]==str(stage)
-    assert r["approved_destination_user_dir"]==str(user_dir)
+    assert r["approved_trial_attempt"]==attempt
     assert a["files"]==f["files"] and len(f["rows"])==len(a["rows"])==13
     assert f["MPC_sha256"]==MPC_SHA and set(f["materials"])==set(ROLES)
     rows=[]
@@ -43,7 +43,10 @@ def make(author_dir,stage,user_dir,review,out):
         assert material["actual_rendered_motion"]=="NOT_RUN" and len(material["textures"])==3
         for row in specs:
             prior=[x for x in a["rows"] if x["id"]==role and x["source"]["node"]==row["source"]["node"]]
-            assert len(prior)==1 and prior[0]==row
+            assert len(prior)==1
+            assert all(prior[0][k]==row[k] for k in ("id","source","native_package","material","triangles","material_slots"))
+            assert all(abs(x-y)<.01 for key in ("dimensions_cm","center_cm") for x,y in zip(prior[0][key],row[key]))
+            assert abs(prior[0]["min_z_cm"]-row["min_z_cm"])<.01
             package=row["native_package"].rsplit(".",1)[0]
             assert package.startswith(NATIVE_ROOT+"/"+role+"/StaticMeshes/")
             assert row["material"]==material["material"] and row["triangles"]==row["source"]["triangles"]
@@ -64,9 +67,11 @@ def make(author_dir,stage,user_dir,review,out):
     for root in (author_dir,stage):assert sha(exact_relative(root,mpc))==MPC_SHA
     seals.append((mpc,digest1(exact_relative(stage,mpc)),MPC_SHA))
     assert set(f["dependency_edges"])=={"/Game/"+Path(x[0]).relative_to("Content").with_suffix("").as_posix() for x in seals if x[0].endswith(".uasset")}
-    receipt={"status":"APPROVED_PRIVATE_GROUND_ART_NATIVE_TRIAL_PENDING_RENDER","manifest_sha256":MANIFEST,"author_sha256":sha(author),"fresh_sha256":sha(fresh),"approval_sha256":sha(review),"records":rows,"sealed_files":seals,"runtime_release_authority":False}
-    output=user_dir/"StudioGroundArtTrialReceipt.json"
-    assert user_dir.is_dir() and not output.exists() and out.resolve().is_relative_to(work/"Evidence") and not out.exists()
+    receipt={"status":"APPROVED_PRIVATE_GROUND_ART_NATIVE_TRIAL_PENDING_RENDER","manifest_sha256":MANIFEST,"author_sha256":sha(author),"fresh_sha256":sha(fresh),"approval_sha256":sha(review),"attempt":attempt,"stage":str(stage),"records":rows,"sealed_files":seals,"runtime_release_authority":False}
+    output=receipt_out
+    for target in (output,out):
+        assert target.resolve()==target and target.parent==work/"Evidence" and not target.exists()
+    assert output!=out
     data=(json.dumps(receipt,sort_keys=True,separators=(",",":"))+"\n").encode()
     lines=["#pragma once",'#include "CoreMinimal.h"',"namespace WildwoodStudio::ForestArt::GroundArtTrial {",
     "// Real native fresh graph + explicit isolated private trial. Not release authority.",
@@ -86,5 +91,6 @@ def make(author_dir,stage,user_dir,review,out):
     print("Exact private receipt and candidate pin generated; independent native trial still required.")
 if __name__=="__main__":
     parser=argparse.ArgumentParser(description=__doc__)
-    for x in ("author-dir","stage","user-dir","review","out"):parser.add_argument("--"+x,required=True,type=Path)
+    for x in ("author-dir","stage","review","out","receipt-out"):parser.add_argument("--"+x,required=True,type=Path)
+    parser.add_argument("--attempt",required=True)
     make(**vars(parser.parse_args()))

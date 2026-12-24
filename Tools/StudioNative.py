@@ -335,7 +335,7 @@ def inspect_light(data,coverage,reference,grade=False):
     if (grade and not preserved) or (not grade and preserved):raise RuntimeError("Actual walking lens grade ownership mismatch")
     return {"profile":profile,"reference_grade":bool(grade),"preserved_incoming":preserved,"existing_baselines":base,"admitted":admitted,"released":released,"stages":result,"visual_review_required":True,"camera_cache_not_final_gbuffer":True}
 
-def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,ground_trial_receipt=None,curtain_review=False,reviewed_replay=False,ground_life_review=False,lighting_readback=False,reference_key=False,reference_grade=False,reviewed_professional_replay=False,cc0_trial_receipt=None,cc0_production=False,reference_volume=False,hydraulic_witness=False,hydraulic_close_witness=False):
+def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,ground_trial_receipt=None,curtain_review=False,reviewed_replay=False,ground_life_review=False,lighting_readback=False,reference_key=False,reference_grade=False,reviewed_professional_replay=False,cc0_trial_receipt=None,cc0_production=False,reference_volume=False,hydraulic_witness=False,hydraulic_close_witness=False,ground_art_trial=None):
     if hydraulic_close_witness and not hydraulic_witness:raise ValueError("Actual hydraulic close witness requires hydraulic coverage")
     if hydraulic_witness and (not coverage or reviewed_replay or reviewed_professional_replay):raise ValueError("Actual hydraulic witness requires fresh exact geographic coverage")
     head=git("rev-parse","HEAD").strip()
@@ -402,6 +402,14 @@ def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,grou
     process_log=ROOT/"Evidence"/f"studio-native-{tag}-Game.process.log"
     profile=ROOT/"Tests"/(f"WayfinderTest-Studio-Coverage-{tag}" if coverage else f"WayfinderTest-Studio-{tag}")
     if any(p.exists() for p in (result,compile_log,game_log,process_log,profile)):raise RuntimeError("Fresh proof identity required")
+    ground_art=None
+    if ground_art_trial:
+        if not coverage or not trial or not cc0_production or reviewed_replay or reviewed_professional_replay:
+            raise RuntimeError("Ground art requires fresh private full geographic + prior rooted palette")
+        sys.path.insert(0,str(REPO/"Tools/WildwoodStudio"))
+        from GroundArtTrialNativeAdmission import trial_inputs,install_private_receipt,observe
+        ground_art=trial_inputs(work,attempt,*ground_art_trial)
+
     os.environ["UNWRITTEN_D_BUILD"]="1"
     import Package as P
     def player_window():
@@ -451,11 +459,18 @@ def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,grou
                 dll=regular(work,work/"Binaries/Win64/UnrealEditor-UnwrittenLands.dll")
                 out["editor_dll_sha256"]=sha(dll)
             profile.mkdir()
+            if ground_art:
+                # Profile is still empty and exact native worker lease is held.
+                install_private_receipt(profile,ground_art_trial[2],ground_art_trial[3])
+                out["ground_art_trial"]=ground_art
+                P.write(result,out)
+
             args=[P.UE/"Engine/Binaries/Win64/UnrealEditor.exe",work/"UnwrittenLands.uproject",
                   "/Game/UnwrittenLands/Worlds/Maps/L_Windward?game=/Script/UnwrittenLands.HorizonMode"+("?WildwoodStudio01" if coverage else ""),
                   "-game","-unattended","-RenderOffscreen","-WaymarkTest","-WayfinderReview",
                   "-WildwoodStudioProject","-WildwoodStudioCoverage" if coverage else "-WildwoodStudioReview",*(["-StudioSeatWitness"] if coverage or cc0 else []),*(["-StudioCC0AssetsReview"] if cc0 and not cc0_production else []),*(["-StudioCC0Production"] if cc0_production else []),*(["-WildwoodStudioGroundTrial","-StudioGroundFootprintWitness"] if trial else []),*(["-WildwoodStudioCurtainReview"] if curtain_review else []),*(["-StudioGroundLifeWitness"] if ground_life_review else []),*(["-StudioLightingReadback"] if lighting_readback else []),*(["-StudioReferenceKey"] if reference_key else []),*(["-StudioReferenceGrade"] if reference_grade else []),*(["-StudioReferenceVolume"] if reference_volume else []),"-SaveToUserDir",f"-UserDir={profile}",
                   "-ForceRes","-ResX=1280","-ResY=720","-Windowed","-NoSplash","-NoSound",f"-ABSLOG={game_log}"]
+            if ground_art:args.append("-StudioGroundArtTrial")
             if hydraulic_witness:args.append("-StudioHydraulicWitness")
             if hydraulic_close_witness:
                 args.append("-StudioHydraulicCloseWitness")
@@ -465,6 +480,9 @@ def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,grou
             if sha(dll)!=out["editor_dll_sha256"]:raise RuntimeError("Editor artifact changed")
             out.update(inspect_coverage(game_log,profile,commit,stamp_attempt,ec,trial,cc0_production) if coverage else inspect(game_log,profile,commit,stamp_attempt,ec,trial,curtain_review,cc0_production))
             raw=game_log.read_text(errors="replace")
+            if ground_art:
+                out["actual_ground_art"]=observe(raw,ground_art["trial_receipt_sha256"],ground_art_trial[2])
+
             if hydraulic_witness:
                 sys.path.insert(0,str(REPO/"Tests/WildwoodStudio"))
                 from HydraulicEvidence import inspect as inspect_hydraulic
@@ -523,8 +541,14 @@ def main():
     parser.add_argument("--reference-volume",action="store_true",help="Private volumetric component-only reference comparison")
     parser.add_argument("--hydraulic-witness",action="store_true",help="Exact native shared water section/contact, matched Bank and additional actual shore coverage")
     parser.add_argument("--hydraulic-close-witness",action="store_true",help="Actual low Bank/pond outlet terrain depth, dry lateral contact and authored ground response")
+    parser.add_argument("--ground-art-transfer",type=Path)
+    parser.add_argument("--ground-art-transfer-sha")
+    parser.add_argument("--ground-art-trial-receipt",type=Path)
+    parser.add_argument("--ground-art-trial-receipt-sha")
     a=parser.parse_args()
     if not re.fullmatch("[a-f0-9]{40}",a.sha) or not re.fullmatch("[a-z0-9-]{1,24}",a.attempt):raise ValueError("Exact source and bounded attempt required")
     if a.reuse_native_attempt and not re.fullmatch("[a-z0-9-]{1,24}",a.reuse_native_attempt):raise ValueError("Bounded prior proof attempt required")
-    print(json.dumps(qualify(a.sha,a.attempt,a.copy_root,a.coverage,a.reuse_native_attempt,a.ground_trial_receipt,a.curtain_review,a.reviewed_replay,a.ground_life_review,a.lighting_readback,a.reference_key,a.reference_grade,a.reviewed_professional_replay,a.cc0_trial_receipt,a.cc0_production,a.reference_volume,a.hydraulic_witness,a.hydraulic_close_witness),indent=2))
+    fields=(a.ground_art_transfer,a.ground_art_transfer_sha,a.ground_art_trial_receipt,a.ground_art_trial_receipt_sha)
+    if any(fields) and not all(fields):raise ValueError("Exact complete private ground-art inputs required")
+    print(json.dumps(qualify(a.sha,a.attempt,a.copy_root,a.coverage,a.reuse_native_attempt,a.ground_trial_receipt,a.curtain_review,a.reviewed_replay,a.ground_life_review,a.lighting_readback,a.reference_key,a.reference_grade,a.reviewed_professional_replay,a.cc0_trial_receipt,a.cc0_production,a.reference_volume,a.hydraulic_witness,a.hydraulic_close_witness,fields if all(fields) else None),indent=2))
 if __name__=="__main__":main()
