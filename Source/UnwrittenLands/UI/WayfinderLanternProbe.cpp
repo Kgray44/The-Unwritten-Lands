@@ -13,6 +13,9 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/DirectionalLight.h"
+#include "Components/DirectionalLightComponent.h"
+#include "EngineUtils.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Camera/PlayerCameraManager.h"
@@ -730,6 +733,19 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
         }
         const auto* GlobalRT=IConsoleManager::Get().FindConsoleVariable(TEXT("r.RayTracing.Geometry.InstancedSkeletalMeshes"));
         UE_LOG(LogTemp,Display,TEXT("LANTERN_RT_COHORT_SITE name=%s mature=%d young=%d nanite=%d missing=%d rt_mature=%d rt_young=%d global_rt=%d"),*Name,Mature,Young,Nanite,Missing,RTMature,RTYoung,GlobalRT?GlobalRT->GetInt():-1);
+    }
+#endif
+#if WITH_EDITOR
+    if (Island->LanternComparison && FParse::Param(Cmd,TEXT("LanternLightingReadback")) && FParse::Param(Cmd,TEXT("LanternRTSplitModes")))
+    {
+        int32 Lights=0,RaySun=0;
+        for(TActorIterator<ADirectionalLight> It(Island->GetWorld());It;++It)
+            if(auto* Light=It->FindComponentByClass<UDirectionalLightComponent>();Light && Light->IsUsedAsAtmosphereSunLight() && Light->Mobility==EComponentMobility::Movable && Light->CastShadows && Light->CastDynamicShadows)
+            {
+                ++Lights;RaySun|=int32(Light->GetCastRaytracedShadow()==ECastRayTracedShadow::Enabled);
+            }
+        auto Read=[](const TCHAR* Key){const auto* V=IConsoleManager::Get().FindConsoleVariable(Key);return V?V->GetInt():-1;};
+        UE_LOG(LogTemp,Display,TEXT("LANTERN_RT_SPLIT_SITE name=%s master=%d lumen=%d sun=%d lights=%d fog=%d"),*Name,Read(TEXT("r.RayTracing.Enable")),Read(TEXT("r.Lumen.HardwareRayTracing")),RaySun,Lights,Read(TEXT("r.VolumetricFog.InjectRaytracedLights")));
     }
 #endif
     UE_LOG(LogTemp,Display,TEXT("LANTERN_SITE name=%s twin=%d xyz=%.3f,%.3f,%.3f camera=%.3f,%.3f FOV=%.3f"),*Name,int(Island->LanternComparison),Best.X,Best.Y,Best.Z,Pitch,Yaw,PC->PlayerCameraManager ? PC->PlayerCameraManager->GetFOVAngle() : 0.f);

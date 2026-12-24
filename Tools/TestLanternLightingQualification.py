@@ -6,6 +6,14 @@ from PIL import Image
 import LanternLightingQualification as Q
 
 class LightingTest(unittest.TestCase):
+    def test_independent_ray_sun_and_indirect_modes(self):
+        job={"ray_split_diagnostic":True,"ray_roster_matched_diagnostic":True}
+        self.assertEqual(Q.render_mode(job,"TwinSplitSWSun",1,True),(1,0,1))
+        self.assertEqual(Q.render_mode(job,"TwinSplitHWVSM",1,True),(1,1,0))
+        with self.assertRaises(ValueError):Q.render_mode({},"TwinSplitHWVSM",1,True)
+        rows="\n".join(f"LANTERN_RT_SPLIT_SITE name={n} master=1 lumen=0 sun=1 lights=1 fog=0" for n in Q.SITES)
+        self.assertTrue(Q.mode_sites_attested(rows,"TwinSplitSWSun",(1,0,1)))
+        self.assertFalse(Q.mode_sites_attested(rows,"TwinSplitHWVSM",(1,1,0)))
     def test_exact_proxy_requires_cohort_and_fresh_receipt(self):
         arm="TwinMatureRayIsolation"
         job={"ray_exact_proxy_diagnostic":True,"ray_cohort_diagnostic":True,"lantern_private":{"exact_proxy_trial":{"nodes":5712}}}

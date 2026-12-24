@@ -180,14 +180,31 @@ def cohort_attested(text,arm):
     return rows==list(SITES) and text.count(prefix)==len(SITES)
 
 
-def attest_scene(text,job,engine,commands,twin,hardware,shade):
+SPLIT_MODES={"TwinSplitSWVSM":(1,0,0),"TwinSplitSWSun":(1,0,1),
+             "TwinSplitHWVSM":(1,1,0),"TwinSplitHWSun":(1,1,1)}
+
+def render_mode(job,arm,hardware,twin):
+    if arm not in SPLIT_MODES:return hardware,hardware,0
+    if not (job.get("ray_split_diagnostic") and job.get("ray_roster_matched_diagnostic") and twin and hardware==1):
+        raise ValueError("Explicit split sun/indirect hardware diagnostic required")
+    return SPLIT_MODES[arm]
+
+def mode_sites_attested(text,arm,mode):
+    prefix="LANTERN_RT_SPLIT_SITE "
+    if arm not in SPLIT_MODES:return prefix not in text
+    master,lumen,sun=mode
+    pattern=prefix+rf"name=(\w+) master={master} lumen={lumen} sun={sun} lights=[1-9]\d* fog=0"
+    return re.findall(pattern,text)==list(SITES) and text.count(prefix)==len(SITES)
+
+def attest_scene(text,job,engine,commands,twin,hardware,shade,mode=None):
+    master,lumen,sun=mode or (hardware,hardware,0)
     if not native_integrity(text,job,engine,commands) or re.search(r"LANTERN_ROUTE command=\S+ ok=0",text):return None
     if re.search(r"Invalid material .* used on Nanite static mesh|Default Material will be used in game|missing usage flag",text):return None
-    pattern=r"RADIANCE_STATE phase=startup capable=1 saved_hw=(\d) active_hw=(\d) master_cvar=(\d) saved_lumen=(\d) lumen_cvar=(\d) gi=(\d) reflections=(\d) gi_quality=(\d+) reflection_quality=(\d+) saved_sun=0 sun=0"
+    pattern=r"RADIANCE_STATE phase=startup capable=1 saved_hw=(\d) active_hw=(\d) master_cvar=(\d) saved_lumen=(\d) lumen_cvar=(\d) gi=(\d) reflections=(\d) gi_quality=(\d+) reflection_quality=(\d+) saved_sun=(\d) sun=(\d)"
     read=re.findall(pattern,text)
-    if len(read)!=1 or tuple(map(int,read[0][:7]))!=(hardware,)*7 or min(map(int,read[0][7:]))<2:return None
+    if len(read)!=1 or tuple(map(int,read[0][:7]))!=(master,master,master,lumen,lumen,lumen,lumen) or min(map(int,read[0][7:9]))<2 or tuple(map(int,read[0][9:]))!=(sun,sun):return None
     # Both arms preserve virtual sunlight and the original atmospheric rays.
-    if not re.search(r"RADIANCE_DEVICE allowed=1 requested=\d enabled=\d sun=0 lumen=\d lighting=0 fog=0 safe=0",text):return None
+    if not re.search(rf"RADIANCE_DEVICE allowed=1 requested={master} enabled={master} sun={sun} lumen={lumen} lighting=0 fog=0 safe=0",text):return None
     pbr=r"LANTERN_PBR floor_albedo_srgb=1 floor_normal_srgb=0 floor_orh_srgb=0 cliff_albedo_srgb=1 cliff_normal_srgb=0 cliff_orh_srgb=0 .* encoding=1 channels=1"
     if bool(re.search(pbr,text))!=twin:return None
     if twin and shade==23:
@@ -240,11 +257,12 @@ def phase(job,engine,project,arm,attempt):
     signal=private_path(engine.LOG,engine.LOG/(tag+".yield"))
     if any(x.exists() for x in (profile,log,process,signal)):raise RuntimeError("Fresh private lighting evidence required")
     engine.player_window();engine.preflight();require_job(job,engine,True)
+    mode=render_mode(job,name,hardware,twin)
     # Use only a generated disposable profile. Unreal standalone editor builds
     # may resolve either WindowsEditor or Windows platform config.
     for platform in ("WindowsEditor","Windows"):
         folder=profile/"Saved"/"Config"/platform;folder.mkdir(parents=True)
-        (folder/"GameUserSettings.ini").write_text(config(hardware,shade),encoding="utf-8")
+        (folder/"GameUserSettings.ini").write_text(config(hardware,shade).replace(f"Lumen={hardware}\n",f"Lumen={mode[1]}\n").replace("Sun=0\n",f"Sun={mode[2]}\n"),encoding="utf-8")
     commands,frame=route(twin)
     args=[engine.UE/"Engine/Binaries/Win64/UnrealEditor.exe",project,job["map"],"-game","-NoLiveCoding","-NoAutoRecompile","-NoP4","-NoRestoreOpenAssets",
           *(["-LanternAspenTrial"] if twin and (job.get("lantern_private") or {}).get("aspen_trial") else []),
@@ -252,6 +270,7 @@ def phase(job,engine,project,arm,attempt):
           *regular_skin_args(job,name,twin,hardware),
           *cohort_args(job,name,twin,hardware),
           *exact_proxy_args(job,name,twin,hardware),
+          *(["-LanternRTSplitModes"] if name in SPLIT_MODES else []),
           "-GenesisPackageSmoke","-LanternTwinSmoke","-LanternLightingReadback","-WaymarkTest","-BookRoute","-CoveMenuReview","-unattended","-RenderOffscreen","-NoSound","-SaveToUserDir",
           f"-UserDir={profile}",f"-abslog={log}","-NoSplash","-Windowed","-ForceRes","-ResX=1600","-ResY=900","-Deterministic","-fps=24",
           f"-seconds={frame//24+12}",f"-ExecCmds=DisableAllScreenMessages,CsvProfile FRAMES={frame+10}","-csvExecCmds="+commands]
@@ -273,8 +292,8 @@ def phase(job,engine,project,arm,attempt):
     if code==75 or overlap:row["status"]="YIELDED";return row
     if code!=0 or not log.is_file():return row
     text=log.read_text(encoding="utf-8",errors="replace")
-    sites=attest_scene(text,job,engine,commands,twin,hardware,shade)
-    if sites is None or not regular_skin_attested(text,name=="TwinRegularSkinHardware") or not regular_proxy_sites_attested(text,name=="TwinRegularSkinHardware") or not cohort_attested(text,name) or not exact_proxy_attested(text,bool(job.get("ray_exact_proxy_diagnostic"))):return row
+    sites=attest_scene(text,job,engine,commands,twin,hardware,shade,mode)
+    if sites is None or not regular_skin_attested(text,name=="TwinRegularSkinHardware") or not regular_proxy_sites_attested(text,name=="TwinRegularSkinHardware") or not cohort_attested(text,name) or not exact_proxy_attested(text,bool(job.get("ray_exact_proxy_diagnostic"))) or not mode_sites_attested(text,name,mode):return row
     images=sorted((profile/"Saved"/"Screenshots").rglob("*.png"),key=lambda f:f.stat().st_mtime_ns)
     if len(images)!=len(SITES):raise RuntimeError("Expected exact seven real scene captures")
     row["sites"]=sites;row["log_sha256"]=digest(log)

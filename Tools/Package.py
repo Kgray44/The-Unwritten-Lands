@@ -511,6 +511,11 @@ def enqueue(summary, level, limitations, *, checkpoint=None):
                         raise RuntimeError("Exact ray proxy requires source/fresh cohort admission")
                     job["ray_exact_proxy_diagnostic"]=True
 
+                if os.environ.get("UNWRITTEN_LANTERN_RT_SPLIT_TRIAL")=="1":
+                    if not private_lantern.get("instanced_material_trial") or private_lantern.get("exact_proxy_trial"):
+                        raise RuntimeError("Split sun/indirect diagnostic requires corrected unmodified raster palette")
+                    job["ray_split_diagnostic"]=True
+
                 if os.environ.get("UNWRITTEN_LANTERN_RT_REGULAR_SKIN_TRIAL")=="1":
                     if private_lantern.get("ray_fallback_trial") or not private_lantern.get("ground_sm5_sampler"):
                         raise RuntimeError("Regular skin diagnostic must use the unchanged owner preview palette")
