@@ -61,6 +61,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/Material.h"
 #include "CoreGlobals.h"
+#include "HAL/IConsoleManager.h"
 #include "Net/UnrealNetwork.h"
 #include "ProceduralMeshComponent.h"
 #include "PhysicsEngine/BodySetup.h"
@@ -461,6 +462,7 @@ void ExplorerArrival::Fit(APawn* Pawn)
 
 void AIsland::EndPlay(const EEndPlayReason::Type Reason)
 {
+    UpdateLanternTrialWindMode(false);
     EndFirstValley();
     LightResponse.Reset();
     ForestGold.Reset();
@@ -756,6 +758,31 @@ static bool ForestGroundFields(const Terra::Valley::World& World,const TArray<FV
     return true;
 }
 
+void AIsland::UpdateLanternTrialWindMode(bool Enabled)
+{
+    if (GetNetMode()!=NM_Standalone || !GetWorld() || !GetWorld()->IsGameWorld()) return;
+    auto* Mode=IConsoleManager::Get().FindConsoleVariable(TEXT("DynamicWind.Mode"));
+    if (!Mode) return;
+    if (Enabled)
+    {
+        if (LanternTrialPriorWindMode.IsSet()) return;
+        LanternTrialPriorWindMode=Mode->GetInt();
+        // In exact 266 native A/B, the force solver gave zero matched
+        // crown movement while the native parametric path visibly moved
+        // spruce branches. This is a trial, not a claim of full qualification.
+        if (Mode->GetInt()!=0) Mode->SetWithCurrentPriority(0);
+        UE_LOG(LogTemp,Display,TEXT("LANTERN_WIND_SOLVER trial=1 previous=%d active=%d"),LanternTrialPriorWindMode.GetValue(),Mode->GetInt());
+    }
+    else if (LanternTrialPriorWindMode.IsSet())
+    {
+        // Do not overwrite an outside change made while the trial was active.
+        if (Mode->GetInt()==0 && LanternTrialPriorWindMode.GetValue()!=0)
+            Mode->SetWithCurrentPriority(LanternTrialPriorWindMode.GetValue());
+        UE_LOG(LogTemp,Display,TEXT("LANTERN_WIND_SOLVER trial=0 previous=%d restored=%d"),LanternTrialPriorWindMode.GetValue(),Mode->GetInt());
+        LanternTrialPriorWindMode.Reset();
+    }
+}
+
 void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley,uint32 ExpectedTerrain)
 {
     (void)FirstSurvey;
@@ -773,6 +800,7 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley,
     const bool Valley=Cove || (Recipe.Version==Terra::Valley::Recipe && ValleyTrial(*this));
     if (Recipe.Version<1 || (Recipe.Version>Coast::LatestRecipe && !Valley)) return;
     ClearGenerated();
+    UpdateLanternTrialWindMode(LanternComparison && Verdant::Lantern::AspenTrialRequested());
     const double Start = FPlatformTime::Seconds();
     const Coast::Field Field = FieldFor(Recipe);
     TSharedPtr<FStreamableHandle> ForestLoad;

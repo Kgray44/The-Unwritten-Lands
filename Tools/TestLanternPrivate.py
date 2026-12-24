@@ -166,4 +166,15 @@ class BoundedSourceReceipt(unittest.TestCase):
         for key,val in (("exact_topology_unchanged",False),("native_compile_errors",["err"]),("only_changed_runtime_packages",[])):
             bad=dict(ticket, bounded_source_v2=dict(ticket["bounded_source_v2"],**{key:val}))
             with self.assertRaises(ValueError):bounded_alder_wind(bad)
+    def test_fresh_juvenile_flutter_receipt(self):
+        from LanternPrivate import bounded_alder_wind,ALDER_WIND_SHADER_SHA,ALDER_BOUNDED_SHADER_SHA,ALDER_FLUTTER_SHADER_SHA,ALDER_WIND_ROOT
+        base=dict(prior_receipt_sha256="1"*64,only_changed_runtime_packages=[ALDER_WIND_ROOT+x+".uasset" for x in ("MF_SimpleWind","MA_Foliage")],exact_topology_unchanged=True,native_compile_errors=[],original_author_and_masks_preserved=True)
+        ticket={"shader_sha256":ALDER_FLUTTER_SHADER_SHA,"bounded_source_v2":dict(base,previous_shader_sha256=ALDER_WIND_SHADER_SHA),
+                "young_flutter_v3":dict(base,previous_shader_sha256=ALDER_BOUNDED_SHADER_SHA,fresh_saved_node_verified=True,fresh_saved_shader_sha256=ALDER_FLUTTER_SHADER_SHA)}
+        self.assertTrue(bounded_alder_wind(ticket))
+        for key,val in (("fresh_saved_node_verified",False),("fresh_saved_shader_sha256",ALDER_BOUNDED_SHADER_SHA),("previous_shader_sha256",ALDER_WIND_SHADER_SHA),("only_changed_runtime_packages",[])):
+            with self.assertRaises(ValueError):
+                bounded_alder_wind(dict(ticket,young_flutter_v3=dict(ticket["young_flutter_v3"],**{key:val})))
+        with self.assertRaises(ValueError):
+            bounded_alder_wind(dict(ticket,shader_sha256=ALDER_BOUNDED_SHADER_SHA))
 if __name__=="__main__":unittest.main()

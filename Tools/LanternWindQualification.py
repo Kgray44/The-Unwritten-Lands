@@ -100,6 +100,7 @@ def qualify_residual(job,engine,project,identity,roster):
         text=log.read_text(errors="replace")
         if code!=0 or not native_integrity(text,job,engine,commands):raise RuntimeError("Native residual exact identity/exit failed")
         result["log_sha256"]=digest(log)
+        result["wind_solver_trial"]=trial_solver_evidence(text)
         rejected=re.search(r"LANTERN_VALIDATE_REJECT[^\r\n]*|GENESIS_NOTICE No safe landing[^\r\n]*|LANTERN_ROUTE command=\S+ ok=0",text)
         if rejected:result.update(status="FAIL",error="Actual residual route rejected: "+rejected.group(0));return result
         if re.search(r"Invalid material .* used on Nanite static mesh|Default Material will be used in game|missing usage flag|WILDWOOD_REGROWTH fallback|LANDSCAPE stock fallback",text):raise RuntimeError("Actual native art fallback invalidates residual witness")
@@ -131,6 +132,14 @@ def entry_evidence(text):
     assert sum(n for (form,p),n in draws.items() if form)==8922,"Exact native source tree count missing"
     assert sum(fallback.values())==254,"Designated broader giant source count mismatch"
     return {"tree_draws":sum(n for (f,p),n in draws.items() if f),"alternate_giants":sum(fallback.values()),"young_roster":YoungAdoption.residual_roster(visit,aspen_trial=True)}
+
+def trial_solver_evidence(text):
+    selected=re.findall(r"LANTERN_WIND_SOLVER trial=1 previous=(\d+) active=(\d+)",text)
+    restored=re.findall(r"LANTERN_WIND_SOLVER trial=0 previous=(\d+) restored=(\d+)",text)
+    if len(selected)!=1 or selected[0][1]!="0" or restored!=[(selected[0][0],selected[0][0])]:
+        raise RuntimeError("Exact scoped native trial wind-driver selection/restoration missing")
+    return {"previous":int(selected[0][0]),"active":0,"restored":int(restored[0][1])}
+
 
 def qualify_editor(job,engine,*,entry_only=False):
     if not job.get("editor_flight_gate") or not job.get("lantern_private"):raise RuntimeError("Exact private editor candidate required")
@@ -174,6 +183,8 @@ def qualify_editor(job,engine,*,entry_only=False):
         if code!=0 or not log.is_file():raise RuntimeError("Actual native wind route did not exit cleanly")
         text=log.read_text(encoding="utf-8",errors="replace")
         if not native_integrity(text,job,engine,commands):raise RuntimeError("Native exact wind route integrity failure")
+        if trial:
+            proof["wind_solver_trial"]=trial_solver_evidence(text)
         if entry_only:
             proof["log_sha256"]=digest(log)
             if editor_identity(job,engine)!=(project,identity):raise RuntimeError("Native entry identity changed")

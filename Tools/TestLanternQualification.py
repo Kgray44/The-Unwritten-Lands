@@ -57,4 +57,12 @@ class GateTests(unittest.TestCase):
         self.assertEqual(p.read_text(),first)
         actual=json.loads(project.read_text());self.assertTrue(actual["Plugins"][0]["Enabled"]);self.assertFalse(actual["Plugins"][1]["Enabled"])
         self.assertIn("r.Nanite.AllowVoxels=1",first);self.assertIn("r.Nanite.AllowAssemblies=1",first);self.assertIn("[Other]\nA=1",first)
+class WindDriverScope(unittest.TestCase):
+    def test_actual_mode_and_exit_restoration_required(self):
+        from LanternWindQualification import trial_solver_evidence
+        start="LANTERN_WIND_SOLVER trial=1 previous=1 active=0"
+        end="LANTERN_WIND_SOLVER trial=0 previous=1 restored=1"
+        self.assertEqual(trial_solver_evidence(start+"\n"+end),{"previous":1,"active":0,"restored":1})
+        for bad in (start,end,start+"\n"+end.replace("restored=1","restored=0"),start.replace("active=0","active=1")+"\n"+end):
+            with self.assertRaises(RuntimeError):trial_solver_evidence(bad)
 if __name__=="__main__":unittest.main()

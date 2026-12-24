@@ -72,6 +72,7 @@ ALDER_WIND_GRAPH_SHA="79fa936c40176ea65e81cc8d64d0b1196d3bbdbadc9dd08d81f52febf8
 ALDER_WIND_MASTER_SHA="b2f3de5a8b230b1ec5dc829242d62aa350785a2e73cb9e503e070d93ded7213f"
 ALDER_WIND_SHADER_SHA="0ba30485f4693fa106d630b66a980db7bf0ccdbed1591fa31660adf5b0606fdb"
 ALDER_BOUNDED_SHADER_SHA="57903d0479f38810e1f070a1ee6a0fc22807cc0b49b979ea59642e952c683a10"
+ALDER_FLUTTER_SHADER_SHA="5874e9033ebdef0a75c1a58c78f786b757f827a309d0c792c9e8f1ec1116032f"
 ALDER_WIND_MIS={"/Game/BlackAlder/Materials/SimpleWind/MI_BlackAlder_"+n for n in
     ("Decoration","Sapling_TwoSided","Tileable","Trunk_01","Trunk_02","TwoSided")}
 ALDER_WIND_PARENT="/Game/BlackAlder/Materials/SimpleWind/MAI_BlackAlder"
@@ -126,15 +127,27 @@ def bounded_alder_wind(wind):
     if not isinstance(wind,dict):return False
     proof=wind.get("bounded_source_v2")
     if wind.get("shader_sha256")==ALDER_WIND_SHADER_SHA:
-        if proof is not None:raise ValueError("Private Alder unexpected bounded receipt on original shader")
+        if proof is not None or wind.get("young_flutter_v3") is not None:raise ValueError("Private Alder unexpected bounded receipt on original shader")
         return False
-    if (wind.get("shader_sha256")!=ALDER_BOUNDED_SHADER_SHA or not isinstance(proof,dict)
+    if (wind.get("shader_sha256") not in (ALDER_BOUNDED_SHADER_SHA,ALDER_FLUTTER_SHADER_SHA) or not isinstance(proof,dict)
         or proof.get("previous_shader_sha256")!=ALDER_WIND_SHADER_SHA
         or not re.fullmatch(r"[0-9a-f]{64}",proof.get("prior_receipt_sha256",""))
         or sorted(proof.get("only_changed_runtime_packages",[]))!=sorted(ALDER_WIND_ROOT+x+".uasset" for x in ("MF_SimpleWind","MA_Foliage"))
         or proof.get("exact_topology_unchanged") is not True or proof.get("native_compile_errors")!=[]
         or proof.get("original_author_and_masks_preserved") is not True):
         raise ValueError("Private exact bounded Alder native source proof missing")
+    flutter=wind.get("young_flutter_v3")
+    if wind["shader_sha256"]==ALDER_FLUTTER_SHADER_SHA:
+        if (not isinstance(flutter,dict) or flutter.get("previous_shader_sha256")!=ALDER_BOUNDED_SHADER_SHA
+            or not re.fullmatch(r"[0-9a-f]{64}",flutter.get("prior_receipt_sha256",""))
+            or sorted(flutter.get("only_changed_runtime_packages",[]))!=sorted(ALDER_WIND_ROOT+x+".uasset" for x in ("MF_SimpleWind","MA_Foliage"))
+            or flutter.get("exact_topology_unchanged") is not True or flutter.get("native_compile_errors")!=[]
+            or flutter.get("original_author_and_masks_preserved") is not True
+            or flutter.get("fresh_saved_node_verified") is not True
+            or flutter.get("fresh_saved_shader_sha256")!=ALDER_FLUTTER_SHADER_SHA):
+            raise ValueError("Private exact juvenile flutter native source proof missing")
+    elif flutter is not None:
+        raise ValueError("Unexpected juvenile flutter receipt on earlier shader")
     return True
 
 def verify_alder_wind(raw,filemap):
@@ -144,7 +157,7 @@ def verify_alder_wind(raw,filemap):
     wind=raw.get("runtime_alder_wind")
     if not present and wind is None:return
     if (not isinstance(wind,dict) or wind.get("source_graph_sha256")!=ALDER_WIND_GRAPH_SHA
-            or wind.get("shader_sha256") not in (ALDER_WIND_SHADER_SHA,ALDER_BOUNDED_SHADER_SHA)
+            or wind.get("shader_sha256") not in (ALDER_WIND_SHADER_SHA,ALDER_BOUNDED_SHADER_SHA,ALDER_FLUTTER_SHADER_SHA)
             or wind.get("direction_units") not in ("turns","radians","degrees")
             or wind.get("source_unchanged") is not True or wind.get("author_parameter_overrides_preserved") is not True
             or wind.get("native_compile_errors")!=[] or set(wind.get("actual_source_materials",[]))!=ALDER_WIND_MIS

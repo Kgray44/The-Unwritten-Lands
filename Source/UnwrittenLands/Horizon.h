@@ -795,6 +795,10 @@ private:
     TArray<TWeakObjectPtr<UMaterialInstanceDynamic>> WoodlandWind;
     void Populate(const TArray<FVector>& Points);
     void ClearGenerated();
+    // The experimental skeletal-wind driver remains private to this
+    // comparison visit. Restore the pre-existing global renderer on exit.
+    TOptional<int32> LanternTrialPriorWindMode;
+    void UpdateLanternTrialWindMode(bool Enabled);
 
     UFUNCTION()
     void OnRep_Recipe();
