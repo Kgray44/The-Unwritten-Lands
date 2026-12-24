@@ -519,6 +519,15 @@ public:
     void EndFirstValley();
     bool LanternComparison = false;
     bool LanternVisualFailed = false;
+    // Studio is a separate procedural visit. No legacy forest or journey is mutated.
+    bool StudioWorld=false;
+    TSharedPtr<struct FWildwoodStudioRun> StudioRun;
+    bool BuildStudio();
+    void AdvanceStudio(float Delta);
+    void EndStudio();
+    bool StudioLanding(FVector& Location,int32 Offset) const;
+    bool StudioGround(const FVector& WorldPosition,double& Height,FCoastalWater* Water,FVector* Normal) const;
+    float StudioElevation(FVector2D Metres) const;
     // Presentation witness only: no authority to grant a physically calibrated clamp.
     struct FLanternStemVisual
     {

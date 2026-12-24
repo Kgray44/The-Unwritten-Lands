@@ -1,5 +1,6 @@
 #include "WayfinderMenu.h"
 #include "../LanternHollow.h"
+#include "../WildwoodStudio/StudioRoute.h"
 #include "../Verdant/LanternPalette.h"
 #include "WayfinderLens.h"
 #include "Framework/Application/SlateApplication.h"
@@ -279,6 +280,18 @@ void SWayfinderMenu::BuildPage()
         break;
     case EFieldPage::Home:
     {
+        if(WildwoodStudio::Visiting(Session->PC->GetWorld()))
+        {
+            const auto* Site=Session->Island();
+            Title=TEXT("Wildwood Studio");
+            Detail=Site&&Site->Ready?TEXT("Independent procedural woodland. This studio visit never writes a journey."):TEXT("Studio terrain or artwork could not be admitted. Return safely to Windward.");
+            if(Site&&Site->Ready&&Session->IsReady())Add(TEXT("Resume"),[this]{Session->HUD->CloseFieldMenu();});
+            Add(TEXT("Return to Windward"),[this]{Ask(TEXT("Leave this independent studio visit? Earlier journeys stay intact."),
+                TEXT("Leave Wildwood Studio"),[this]{auto* PC=Session->PC.Get();if(!PC||!WildwoodStudio::Visiting(PC->GetWorld()))return;
+                    Session->HUD->CloseFieldMenu();UGameplayStatics::OpenLevel(PC,WildwoodStudio::Level,true);});});
+            Add(TEXT("Settings"),[this]{Show(EFieldPage::Settings);});
+            break;
+        }
         if (LanternHollow::Visiting(Session->PC->GetWorld()))
         {
             Title=TEXT("Lantern Hollow");
@@ -586,6 +599,11 @@ void SWayfinderMenu::BuildPage()
         Add(TEXT("River Gorge"), [this]{ RunVisit(EWayfinderVisit::Gorge); }, TEXT("Wooded valley"));
         WoodlandRow=Rows.Num();
         Add(TEXT("Wildwood"), [this]{ RunVisit(EWayfinderVisit::Wildwood); }, TEXT("Mixed forest"));
+        if(WildwoodStudio::ProjectEnabled(Session->PC->GetWorld()))
+            Add(TEXT("Wildwood Studio"),[this]{Ask(TEXT("Enter the independent studio forest? This is new procedural geography, not the original Wildwood. The visit is not saved."),
+                TEXT("Enter Wildwood Studio"),[this]{auto* PC=Session->PC.Get();if(!PC||!WildwoodStudio::ProjectEnabled(PC->GetWorld())||!PC->CanExploreCove())return;
+                    Session->HUD->CloseFieldMenu();UGameplayStatics::OpenLevel(PC,WildwoodStudio::Level,true,WildwoodStudio::Option);});},
+                TEXT("Independent forest / no save"));
         Add(TEXT("High Corrie"), [this]{ RunVisit(EWayfinderVisit::Corrie); }, TEXT("Glacial bowl"));
         Add(TEXT("Wildwood Ridge"), [this]{ RunVisit(EWayfinderVisit::Ridge); }, TEXT("Glacial spurs"));
         if (Session->Solo() && Verdant::Lantern::Available())

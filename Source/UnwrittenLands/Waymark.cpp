@@ -91,7 +91,7 @@ AIsland* SoloIsland(AHorizonController* PC)
     if (PC->IsProvinceVisit(PC->GetCharacter())) return nullptr;
     if (!PC->IsLocalController() || !PC->GetLocalPlayer() || PC->GetNetMode()!=NM_Standalone || !IsValid(PC->GetCharacter())) return nullptr;
     TActorIterator<AIsland> It(PC->GetWorld());
-    return It && It->Ready && It->WorldId.IsValid() && !It->IsShowcase() &&
+    return It && It->Ready && It->WorldId.IsValid() && !It->IsShowcase() && !It->StudioWorld &&
         (It->Recipe.Version<=Coast::LatestRecipe || CoveReady(**It)) ? *It : nullptr;
 }
 
@@ -439,7 +439,7 @@ FLocalWalkState AHorizonController::LocalWalkState() const
     if (!Result.bReady) return Result;
     Result.bSprinting=Sprinting;
     Result.bFirstPerson=FirstPerson && Current.Get()==Walker && GetViewTarget()==Walker;
-    Result.bWaymarks=Result.bSolo && !Result.bShowcase && !IsProvinceVisit(Walker);
+    Result.bWaymarks=Result.bSolo && !Result.bShowcase && !It->StudioWorld && !IsProvinceVisit(Walker);
     Result.bCanSave=!(*It)->LanternComparison && !CoveDestination && Result.bWaymarks && Result.CooldownSeconds<=0.f && DryFooting(*Walker,**It);
     return Result;
 }
@@ -506,7 +506,7 @@ bool AHorizonController::CanExploreCove() const
 {
     TActorIterator<AIsland> It(GetWorld());
     const auto* Island=It ? *It : nullptr;
-    return Island && !Island->LanternComparison && Island->Ready && Island->AuthoredRevision==1 && Island->NewWorldVersion==7 &&
+    return Island && !Island->LanternComparison && !Island->StudioWorld && Island->Ready && Island->AuthoredRevision==1 && Island->NewWorldVersion==7 &&
         !Island->IsShowcase() && GetNetMode()==NM_Standalone && IsLocalController() &&
         RegionName(GetWorld())==FName(TEXT("L_Windward")) && !CoveDestination &&
         !FParse::Param(FCommandLine::Get(),TEXT("VerdantGenesis")) &&

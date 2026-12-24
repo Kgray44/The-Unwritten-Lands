@@ -1,5 +1,6 @@
 #include "Horizon.h"
 #include "LanternHollow.h"
+#include "WildwoodStudio/StudioRoute.h"
 #include "Homestead/Homestead.h"
 #include "Verdant/Zephyr/Zephyr.h"
 #include "Verdant/CanopyWind.h"
@@ -388,6 +389,12 @@ void AIsland::BeginPlay()
         BeginFirstValley();
         return;
     }
+    if(!Showcase&&HasAuthority()&&WildwoodStudio::Visiting(GetWorld()))
+    {
+        StudioWorld=true;
+        if(!BuildStudio()){EndStudio();ClearGenerated();Land->ClearAllMeshSections();Sea->ClearAllMeshSections();Surface=nullptr;Ready=false;UE_LOG(LogTemp,Error,TEXT("STUDIO_WORLD refused; return to Windward"));}
+        return;
+    }
     if (!Ready && WorldId.IsValid()) Build(true);
     if (Ready && HasAuthority() && GetNetMode()==NM_Standalone)
         if (auto* Homes=FindComponentByClass<UHomestead>(); Homes && !Homes->State().World.IsValid())
@@ -465,6 +472,7 @@ void AIsland::EndPlay(const EEndPlayReason::Type Reason)
     ClearLanternCoverTiles();
     UpdateLanternTrialWindMode(false);
     EndFirstValley();
+    EndStudio();
     LightResponse.Reset();
     ForestGold.Reset();
     Verdant::Zephyr::Release(ZephyrLocal);
@@ -649,6 +657,7 @@ void AIsland::ClearPreview()
 
 float AIsland::ElevationMetres(FVector2D Metres) const
 {
+    if(StudioWorld)return StudioElevation(Metres);
     if (Recipe.Version==Terra::Valley::Recipe)
     {
         if (ValleyWorld)
@@ -1985,6 +1994,7 @@ bool AIsland::AddMissingGroveCollision()
 bool AIsland::Landing(FVector& Location, int32 Offset) const
 {
     if (!Ready) return false;
+    if(StudioWorld)return StudioLanding(Location,Offset);
     const FVector Center=GetActorLocation()+FVector(-250.*(Offset/3),250.*((Offset+1)%3-1),0.);
     FHitResult Hit;
     if (!GetWorld()->LineTraceSingleByChannel(Hit,Center+FVector(0,0,2000),Center,ECC_Visibility)
@@ -1997,6 +2007,7 @@ void AIsland::AdvanceWoodland(UWorld* World,ELevelTick TickMode,float DeltaSecon
 {
     if (World!=GetWorld() || TickMode==LEVELTICK_PauseTick || !(DeltaSeconds>0.f) || World->IsPaused()) return;
     if (FirstValley) { AdvanceFirstValley(DeltaSeconds); return; }
+    if(StudioWorld){AdvanceStudio(DeltaSeconds);return;}
     if (Ready && Recipe.ForestVersion==2 && IsWildwood())
     {
         const AGameStateBase* Clock=World->GetGameState();

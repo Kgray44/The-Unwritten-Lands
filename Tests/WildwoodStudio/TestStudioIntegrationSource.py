@@ -1,0 +1,47 @@
+"""Source-only native integration guard. Not evidence of an actual Unreal playtest."""
+import ast
+from pathlib import Path
+import unittest
+ROOT=Path(__file__).resolve().parents[2]
+SRC=ROOT/"Source/UnwrittenLands"
+def read(path):return (SRC/path).read_text(encoding="utf8")
+class StudioIntegration(unittest.TestCase):
+    def test_route_isolated_from_ordinary_and_saved_world(self):
+        route=read("WildwoodStudio/StudioRoute.h")
+        for x in ("WildwoodStudioProject","SaveToUserDir","StudioPlayerProfile","WayfinderTest-Studio-","IsUnderDirectory","NM_Standalone","URL.HasOption"):
+            self.assertIn(x,route)
+        menu=read("UI/WayfinderMenu.cpp")
+        self.assertIn('Add(TEXT("Wildwood"),',menu)
+        self.assertIn('TEXT("Wildwood \\u2014 Lantern Hollow")',menu)
+        self.assertIn('Add(TEXT("Wildwood Studio")',menu)
+        self.assertIn('OpenLevel(PC,WildwoodStudio::Level,true,WildwoodStudio::Option)',menu)
+        self.assertIn('Return to Windward',menu)
+        self.assertIn('!It->StudioWorld',read("Waymark.cpp"))
+        self.assertIn('!Island->StudioWorld',read("Waymark.cpp"))
+        self.assertIn('if(StudioWorld)return StudioLanding',read("Island.cpp"))
+    def test_collision_water_and_mesh_are_same_surface(self):
+        build=read("WildwoodStudio/StudioWorld.cpp")
+        for x in ('Run.Field.Build(Spec)','StudioN=512','StudioCell=1.',
+                  'Run.Field.Sample(MX,MY)','Run.Heights.Add(H)','Run.WaterLevels.Add(W)',
+                  'K,K+StudioWidth,K+StudioWidth+1,K,K+StudioWidth+1,K+1',
+                  'CreateMeshSection_LinearColor(0,Pos,Faces,Normals',
+                  'Surface->SetCollisionProfileName(TEXT("BlockAll"))',
+                  'Contact->MeanDepth=(P.W-P.H)*100.',
+                  'Sea->CreateMeshSection_LinearColor','Query(*StudioRun',
+                  'SetStudioWind','std::erase_if(Plan.Items','Mature(P.Kind)!=Canopy',
+                  'RetireTile(*this','WildwoodStudio::GroundMaterial()'):
+            self.assertIn(x,build)
+        self.assertNotIn('PlantWildwood()',build)
+        self.assertNotIn('ComparisonFloor(',build)
+        self.assertIn('if(StudioWorld)return StudioGround',read("Water.cpp"))
+    def test_copy_is_local_and_distinct(self):
+        p=ROOT/"Tools/StudioProject.py"
+        s=p.read_text(encoding="utf8");ast.parse(s)
+        for x in ('WildwoodStudioRuntime','StudioPlayerProfile','30*1024**3',
+                  'GIT_LFS_SKIP_SMUDGE="1"','GIT_INDEX_FILE','LP.requested(ROOT,env)',
+                  '333-request.json','ticket!=expected','LP.verify_aspen_ticket',
+                  'with Package.lock("studio-copy")','target.open("xb")',
+                  'if target.exists():raise RuntimeError','LP.configure_renderer',
+                  '"package_built":False'):
+            self.assertIn(x,s)
+if __name__=="__main__":unittest.main()

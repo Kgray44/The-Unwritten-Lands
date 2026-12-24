@@ -1,5 +1,6 @@
 #include "WayfinderMenu.h"
 #include "../LanternHollow.h"
+#include "../WildwoodStudio/StudioRoute.h"
 #include "../RunningBuild.h"
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
@@ -514,7 +515,7 @@ void SWayfinderMenu::Compose()
     SettingsKeys.Reset();
     if (Page==EFieldPage::FieldInventory||Page==EFieldPage::FieldCrafting){ComposeGameplayMaterials();return;}
     if (InSettings()) { ComposeSettings(); return; }
-    if (Page==EFieldPage::Home && !LanternHollow::Visiting(Session->PC->GetWorld()) && (!Session->Island() || (!Session->Island()->FirstValley && !Session->Island()->LanternComparison)) && !FParse::Param(FCommandLine::Get(),TEXT("LegacyLanding")))
+    if (Page==EFieldPage::Home && !WildwoodStudio::Visiting(Session->PC->GetWorld()) && !LanternHollow::Visiting(Session->PC->GetWorld()) && (!Session->Island() || (!Session->Island()->FirstValley && !Session->Island()->LanternComparison)) && !FParse::Param(FCommandLine::Get(),TEXT("LegacyLanding")))
     {
         if (Session->FrontDoor) ComposeLanding();
         else

@@ -99,6 +99,7 @@ bool AIsland::SampleGround(const FVector& WorldPosition,double& Height,double Se
     if (CoastalDriftMps) *CoastalDriftMps=FVector2D::ZeroVector;
     if (Contact) *Contact=FCoastalWater{};
     if (!Ready || !Surface || WorldPosition.ContainsNaN()) return false;
+    if(StudioWorld)return StudioGround(WorldPosition,Height,Contact,FloorNormal);
     // The gameplay domain ends before the horizon skirt. Interpolate the same
     // triangle as the walker to distinguish shallow wet points from dry sand.
     const FProcMeshSection* Section=Surface->GetProcMeshSection(0);

@@ -1,0 +1,107 @@
+#include "WayfinderHUD.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "WayfinderMenu.h"
+#include "../WildwoodStudio/StudioRoute.h"
+#include "Engine/World.h"
+#include "Framework/Application/SlateApplication.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "HAL/FileManager.h"
+#include "InputKeyEventArgs.h"
+#include "Misc/Paths.h"
+#include "Misc/App.h"
+#include "UnrealClient.h"
+
+// Native disposable profile route. Use actual menu key handling, gameplay
+// movement and return/re-entry. No direct owner setters or fake captures.
+bool AWayfinderHUD::StudioReviewStep(float)
+{
+    static int32 Phase=0;static uint32 FirstDigest=0;static FGuid FirstWorldId;
+    const TCHAR* Args=FCommandLine::Get();FString Dir;
+    if(!WildwoodStudio::ProjectEnabled(GetWorld())||!FApp::IsUnattended()||
+       !FParse::Param(Args,TEXT("WildwoodStudioReview"))||!FParse::Param(Args,TEXT("WaymarkTest"))||
+       !FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Value(Args,TEXT("UserDir="),Dir)||
+       !FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-")))return false;
+    const double Now=FPlatformTime::Seconds();
+    const auto Fail=[&](const TCHAR* Why){UE_LOG(LogTemp,Error,TEXT("STUDIO_REVIEW FAIL phase=%d step=%d reason=%s"),Phase,ReviewIndex,Why);FPlatformMisc::RequestExitWithStatus(false,1);return false;};
+    if(Now<ReviewAt||FScreenshotRequest::IsScreenshotRequested())return true;
+    if(!Session||!Session->IsReady()||!Session->PC.IsValid())return Now<ReviewAt+180.?true:Fail(TEXT("actual player not admitted"));
+    auto* PC=Session->PC.Get();auto* Walker=PC->GetCharacter();auto* Site=Session->Island();
+    if(!Walker||!Site)return Fail(TEXT("world owner or player missing"));
+    auto& Slate=FSlateApplication::Get();
+    const auto Key=[&](FKey K){const FKeyEvent E(K,FModifierKeysState(),0,false,0,0);Slate.ProcessKeyDownEvent(E);Slate.ProcessKeyUpEvent(E);};
+    const auto Go=[&](const TCHAR* Label){
+        if(!Menu)return false;
+        Slate.SetKeyboardFocus(Menu.ToSharedRef(),EFocusCause::SetDirectly);
+        if(!Menu->HasKeyboardFocus())return false;
+        const int32 Target=Menu->Rows.IndexOfByPredicate([&](const FFieldRow& R){return R.Label==Label&&!!R.Execute;});
+        if(Target<0)return false;
+        for(int32 I=0;Menu&&Menu->Focus!=Target&&I<Menu->Rows.Num();++I)Key(EKeys::Down);
+        if(!Menu||Menu->Focus!=Target)return false;Key(EKeys::Enter);return true;
+    };
+    const auto GameKey=[&](FKey K,bool Down){PC->InputKey(FInputKeyEventArgs::CreateSimulated(PC->BoundKey(K),Down?IE_Pressed:IE_Released,Down?1.f:0.f));};
+    const auto Tap=[&](FKey K){GameKey(K,true);GameKey(K,false);};
+    const auto Shot=[&](const TCHAR* Name){FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Screenshots")/(FString(Name)+TEXT(".png")),true,false);};
+    const auto NoSaves=[&](){TArray<FString> Files;IFileManager::Get().FindFiles(Files,*(FPaths::ProjectSavedDir()/TEXT("SaveGames/*.sav")),true,false);return Files.IsEmpty();};
+    const bool Studio=WildwoodStudio::Visiting(GetWorld());
+    if((Phase==0||Phase==2)&&!Studio)
+    {
+        switch(ReviewIndex){
+        case 0:
+            if(!Menu||!Session->FrontDoor)return Now<ReviewAt+60.?true:Fail(TEXT("real Windward front door"));
+            if(!NoSaves()||Site->StudioWorld||!PC->LocalWalkState().bWaymarks)return Fail(TEXT("separate initial profile"));
+            if(Phase==0)Shot(TEXT("StudioBeforeSelection"));
+            if(!Go(TEXT("Explore Verdant Valleys")))return Fail(TEXT("valley menu"));
+            break;
+        case 1:if(!Go(TEXT("Wildwood Studio")))return Fail(TEXT("studio destination row"));break;
+        case 2:
+            if(!Menu||Menu->Page!=EFieldPage::Confirm)return Fail(TEXT("no-save confirmation"));
+            Shot(Phase==0?TEXT("StudioConfirm"):TEXT("StudioReturnConfirm"));
+            break;
+        case 3:
+            ++Phase;
+            if(!Go(TEXT("Enter Wildwood Studio")))return Fail(TEXT("real studio travel"));
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_REVIEW travel phase=%d"),Phase);return false;
+        default:return Fail(TEXT("unexpected title step"));
+        }
+    }
+    else if((Phase==1||Phase==3)&&Studio)
+    {
+        if(!Site->StudioWorld||PC->LocalWalkState().bWaymarks||!NoSaves())return Fail(TEXT("studio save authority leaked"));
+        switch(ReviewIndex){
+        case 0:
+        {
+            if(Menu||!Walker->GetCharacterMovement()->IsMovingOnGround())return Now<ReviewAt+40.?true:Fail(TEXT("actual dry ground arrival"));
+            const auto R=Site->SampleEnvironment(Walker->GetActorLocation());double Floor=0.;
+            if(!R.bValid||R.Water.Valid||!Site->FloorAt(Walker->GetActorLocation(),Floor))return Fail(TEXT("authoritative floor readback"));
+            if(Phase==3){
+                if(Site->Digest!=FirstDigest||Site->WorldId==FirstWorldId)return Fail(TEXT("deterministic terrain/new visit identity"));
+                Shot(TEXT("StudioReentered"));UE_LOG(LogTemp,Display,TEXT("STUDIO_REVIEW reentry digest=%08x new_world=1 saves=0"),Site->Digest);
+                break;
+            }
+            FirstDigest=Site->Digest;FirstWorldId=Site->WorldId;WalkStart=Walker->GetActorLocation();
+            Shot(TEXT("StudioArrival"));UE_LOG(LogTemp,Display,TEXT("STUDIO_REVIEW arrived digest=%08x floor=%.2f"),Site->Digest,Floor);break;
+        }
+        case 1:
+            if(Phase==3){UE_LOG(LogTemp,Display,TEXT("STUDIO_REVIEW_LOCAL PASS menu_travel=1 real_walk=1 no_saves=1 return=1 reentry=1"));FPlatformMisc::RequestExit(false);return false;}
+            GameKey(EKeys::W,true);ReviewAt=Now+3.;++ReviewIndex;return true;
+        case 2:
+            GameKey(EKeys::W,false);WalkDistance=FVector::Dist2D(WalkStart,Walker->GetActorLocation());
+            if(WalkDistance<200.||!Walker->GetCharacterMovement()->IsMovingOnGround())return Fail(TEXT("real movement"));
+            Shot(TEXT("StudioWalked"));UE_LOG(LogTemp,Display,TEXT("STUDIO_REVIEW walked_cm=%.1f"),WalkDistance);break;
+        case 3:Tap(EKeys::K);break;
+        case 4:if(!NoSaves())return Fail(TEXT("save attempted in isolated visit"));Tap(EKeys::F10);break;
+        case 5:if(!Menu||!Go(TEXT("Return to Windward")))return Fail(TEXT("real studio return menu"));break;
+        case 6:Shot(TEXT("StudioLeaveConfirm"));break;
+        case 7:
+            Phase=2;if(!Go(TEXT("Leave Wildwood Studio")))return Fail(TEXT("real return travel"));return false;
+        default:return Fail(TEXT("unexpected studio step"));
+        }
+    }
+    else return Fail(TEXT("unexpected map and phase"));
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_REVIEW phase=%d step=%d ok=1"),Phase,ReviewIndex++);
+    ReviewAt=Now+.9;return true;
+}
+#elif WITH_EDITOR
+bool AWayfinderHUD::StudioReviewStep(float){return false;}
+#endif

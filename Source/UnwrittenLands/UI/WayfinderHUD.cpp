@@ -1,5 +1,6 @@
 #include "WayfinderHUD.h"
 #include "../LanternHollow.h"
+#include "../WildwoodStudio/StudioRoute.h"
 #include "WayfinderMenu.h"
 #if UE_BUILD_DEVELOPMENT
 #include "../Integration/MaterialPractice.h"
@@ -262,6 +263,12 @@ void AWayfinderHUD::BeginPlay()
 
 void AWayfinderHUD::TryFrontDoor()
 {
+    if(WildwoodStudio::Visiting(GetWorld()))
+    {
+        GetWorldTimerManager().ClearTimer(ArrivalTimer);
+        if(Session&&!Session->IsReady())OpenFieldMenu();
+        return;
+    }
     if (LanternHollow::Visiting(GetWorld()) || (Session && Session->Island() && Session->Island()->FirstValley))
     {
         GetWorldTimerManager().ClearTimer(ArrivalTimer);
