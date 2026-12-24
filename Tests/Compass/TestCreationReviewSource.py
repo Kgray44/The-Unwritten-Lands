@@ -14,7 +14,7 @@ for part in ("WayfinderTest-Compass-Creation-","FPaths::IsUnderDirectory","FPath
 for direct in ("->CreateCompassIsland(", "->SetPreset(", "->NewIsland(", "->SaveWaymark(", "SaveGameToSlot(", "->Rebuild(", "->Recipe="):
     assert direct not in route,direct
 menu=(source/"UI"/"WayfinderCreation.cpp").read_text()
-for part in ("ConfirmIslandCreation","Draft->HasPreview()","Draft->Create(Note,Entered)","OpenIslandCreation","Generate terrain preview"):
+for part in ("ConfirmIslandCreation","ReviewedDraft->HasPreview()","ReviewedDraft->Create(Note,Entered)","OpenIslandCreation","Generate terrain preview"):
     assert part in menu,part
 owner=(source/"Waymark.cpp").read_text()
 if a.require_combined_lantern:

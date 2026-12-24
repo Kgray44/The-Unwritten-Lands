@@ -18,7 +18,7 @@ class IslandCreationSource(unittest.TestCase):
         for check in ('DoesSaveGameExist(Slot,0)','SaveGameToMemory(Mark,Data)','Data.Num()>65536','SaveDataToSlot(Data,Slot,0)','LoadDataFromSlot(Check,Slot,0)','Check!=Data'):
             self.assertIn(check,store)
         create=owner.split('bool AHorizonController::CreateCompassIsland')[1].split('void AHorizonController::ContinueWalk')[0]
-        for check in ('Current!=Source','Arrival==Source','Data.Version!=Version','CompassArrivalSlot(Arrival,Stamp)','DoesSaveGameExist(Expected,0)','AIsland::RecipeDigest(Data)!=Terrain','Mark->WorldId=Arrival','Mark->Recipe=Data','StoreSlot(Mark,Expected,Written)','CompassIslandReceipt(Arrival,Stamp,Data,Terrain,Slot)','Island->Visit(*Mark,GetCharacter(),Fallback)'):
+        for check in ('CurrentSource!=Source','Arrival==Source','Data.Version!=Version','CompassArrivalSlot(Arrival,Stamp)','DoesSaveGameExist(Expected,0)','AIsland::RecipeDigest(Data)!=Terrain','Mark->WorldId=Arrival','Mark->Recipe=Data','StoreSlot(Mark,Expected,Written)','CompassIslandReceipt(Arrival,Stamp,Data,Terrain,Slot)','Island->Visit(*Mark,GetCharacter(),Fallback)'):
             self.assertIn(check,create)
         self.assertLess(create.index('StoreSlot(Mark,Expected,Written)'),create.index('Island->Visit(*Mark,GetCharacter(),Fallback)'))
         self.assertNotIn('DeleteGameInSlot',create)
@@ -42,7 +42,9 @@ class IslandCreationSource(unittest.TestCase):
         self.assertIn('Flow->Create(Operation)',flow)
         self.assertIn('HasPreview()',ui)
         self.assertIn('Ask(TEXT("Create exactly the reviewed',ui)
-        self.assertIn('Draft->Create(Note,Entered)',ui)
+        self.assertIn('ReviewedDraft->Create(Note,Entered)',ui)
+        self.assertIn('const TArray<FString> PresetNames',ui)
+        self.assertIn('const auto ReviewedDraft=IslandDraft',ui)
         self.assertIn('OpenOwner(TEXT("Island creation"))',read('UI/CompassManual.cpp'))
         self.assertIn('Self->OpenIslandCreation()',read('UI/CompassManualRoute.cpp'))
         self.assertNotIn('SetGravityZ',flow)

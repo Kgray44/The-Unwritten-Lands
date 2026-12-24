@@ -783,9 +783,9 @@ bool AHorizonController::CreateCompassIsland(const FGuid& Source,const FGuid& Ar
     uint32 Terrain,FString& Slot,FString& Note,bool& Entered)
 {
     Slot.Reset();Entered=false;Note=TEXT("No world created. Original journey unchanged.");
-    FGuid Current;int32 Version=0;
+    FGuid CurrentSource;int32 Version=0;
     // Admission is repeated at the save boundary, not just when opening the page.
-    if(!CompassIslandSource(Current,Version)||Current!=Source||!Arrival.IsValid()||Arrival==Source||
+    if(!CompassIslandSource(CurrentSource,Version)||CurrentSource!=Source||!Arrival.IsValid()||Arrival==Source||
         Stamp<=0||Stamp>FDateTime::UtcNow().GetTicks()||Data.Version!=Version||
         !CompassNative::IslandCreation::Valid(CompassRecipe(Data))||!Terrain||
         GetWorld()->GetRealTimeSeconds()<NextVisit)

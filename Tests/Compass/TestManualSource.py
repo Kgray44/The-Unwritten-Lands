@@ -7,6 +7,8 @@ menu=read("WayfinderMenu.cpp")
 route=read("CompassManualRoute.cpp")
 bridge=read("CompassManualServices.cpp")
 pages=read("CompassManualPages.cpp")
+assert '#include "String/LexFromString.h"' in manual and 'Misc/LexFromString.h' not in manual
+assert 'OpenCompassManual(FString InitialCategory)' in route
 assert menu.count('OpenCompassManual();')==4
 # Native art comparison destinations must enter the same Settings owner.
 for marker in ('LanternHollow::Visiting(Session->PC->GetWorld())','Site->LanternComparison'):
@@ -16,7 +18,7 @@ assert menu.count('CompassOpen) return FReply::Unhandled()')>=4
 assert 'if(CompassOwnerPage&&Next==EFieldPage::Home){ResumeCompassManual();return;}' in menu
 assert 'if(!Saved){Menu->ResumeCompassManual();return;}' in menu
 assert 'Self->Show(EFieldPage::Settings);' in route
-assert 'Page==EFieldPage::Developer&&Category==TEXT("Developer")' in route
+assert 'Page==EFieldPage::Developer&&InitialCategory==TEXT("Developer")' in route
 assert 'OpenCompassManual(TEXT("Flight"))' in read("WayfinderActions.cpp")
 assert 'OpenCompassManual(TEXT("Developer"))' in read("WayfinderDeveloper.cpp")
 assert 'Compass::Storage::Save(Slots,&Registry,Profile,MetadataGeneration)' in bridge

@@ -177,7 +177,7 @@ private:
     void WardrobeBack();
     void CloseWardrobe();
     void Settings();
-    void OpenCompassManual(FString Category={});
+    void OpenCompassManual(FString InitialCategory={});
     void ResumeCompassManual();
     void LeaveCompassManual();
     bool CompassOpen=false,CompassOwnerPage=false;

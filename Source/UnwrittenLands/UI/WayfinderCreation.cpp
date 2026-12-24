@@ -29,11 +29,11 @@ void SWayfinderMenu::IslandCreationPage()
     },TEXT("Existing route"));
     Rows.Last().Hint=TEXT("Exit this draft and use the unchanged native random arrival route.");
     const auto PresetAt=[&](){for(int32 I=0;I<3;++I)if(CompassNative::IslandCreation::Preset(I,R)==R)return I;return -1;}();
-    const TArray<FString> Names={TEXT("Small & gentle"),TEXT("Classic"),TEXT("Broad & rugged")};
+    const TArray<FString> PresetNames={TEXT("Small & gentle"),TEXT("Classic"),TEXT("Broad & rugged")};
     Choice(TEXT("Landscape preset"),[this,PresetAt](int32 D){
         const int32 Next=PresetAt<0?(D<0?2:0):(PresetAt+D+3)%3;
         IslandDraft->SetPreset(Next,CreationMessage);Show(Page,Focus);
-    },PresetAt<0?TEXT("Custom"):Names[PresetAt]);
+    },PresetAt<0?TEXT("Custom"):PresetNames[PresetAt]);
     Add(TEXT("Island seed"),[this]{CreationSeed=FString::Printf(TEXT("%d"),IslandDraft->Draft().Recipe.Seed);CreationMessage.Reset();Show(EFieldPage::CreationSeed);},
         FString::Printf(TEXT("%d"),R.Seed));
     Add(TEXT("Draw a random seed"),[this]{IslandDraft->RandomSeed(CreationMessage);Show(Page,Focus);});
@@ -83,16 +83,16 @@ void SWayfinderMenu::IslandSeedPage()
 void SWayfinderMenu::ConfirmIslandCreation()
 {
     if(!IslandDraft||!IslandDraft->HasPreview())return;
-    const auto Draft=IslandDraft;
-    Ask(TEXT("Create exactly the reviewed new island and save its unique arrival? This ends the current visit only after saving. Your earlier waymarks are not overwritten. Physics and shared rules stay unchanged."),TEXT("Create new island"),[this,Draft]{
-        if(IslandDraft!=Draft||!Draft->HasPreview())return;
+    const auto ReviewedDraft=IslandDraft;
+    Ask(TEXT("Create exactly the reviewed new island and save its unique arrival? This ends the current visit only after saving. Your earlier waymarks are not overwritten. Physics and shared rules stay unchanged."),TEXT("Create new island"),[this,ReviewedDraft]{
+        if(IslandDraft!=ReviewedDraft||!ReviewedDraft->HasPreview())return;
         Show(EFieldPage::Working);
         const auto Weak=SharedThis(this).ToWeakPtr();
-        RequestTimer=FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Weak,Draft](float){
+        RequestTimer=FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Weak,ReviewedDraft](float){
             const auto Menu=Weak.Pin();if(!Menu)return false;
             Menu->RequestTimer.Reset();
-            if(Menu->Page!=EFieldPage::Working||Menu->IslandDraft!=Draft||!Menu->Session->HUD.IsValid()||!Menu->Session->HUD->IsFieldMenuOpen())return false;
-            FString Note;bool Entered=false;const bool Saved=Draft->Create(Note,Entered);
+            if(Menu->Page!=EFieldPage::Working||Menu->IslandDraft!=ReviewedDraft||!Menu->Session->HUD.IsValid()||!Menu->Session->HUD->IsFieldMenuOpen())return false;
+            FString Note;bool Entered=false;const bool Saved=ReviewedDraft->Create(Note,Entered);
             if(Saved){Menu->IslandDraft.Reset();Menu->CompassOwnerPage=false;Menu->CompassPanel.Reset();if(Entered)Menu->Offset=0;Menu->Result(Note);}
             else{Menu->CreationMessage=MoveTemp(Note);Menu->Show(EFieldPage::Creation);}
             return false;

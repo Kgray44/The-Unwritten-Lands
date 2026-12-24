@@ -21,7 +21,7 @@
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Text/STextBlock.h"
-#include "Misc/LexFromString.h"
+#include "String/LexFromString.h"
 
 namespace {
 FString Str(const std::string& S){return FString(UTF8_TO_TCHAR(S.c_str()));}
@@ -68,8 +68,8 @@ FString FormatValue(const Compass::Value& V,const Compass::Definition& D)
     if(const auto* I=std::get_if<std::int64_t>(&V))Out=FString::Printf(TEXT("%.*f"),D.Limits?int32(D.Limits->Precision):0,DisplayNumber(double(*I),D));
     else if(const auto* N=std::get_if<double>(&V))Out=FString::Printf(TEXT("%.*f"),D.Limits?int32(D.Limits->Precision):2,DisplayNumber(*N,D));
     else if(const auto* S=std::get_if<std::string>(&V))return Str(*S);
-    else if(const auto* B=std::get_if<Compass::Binding>(&V))return Str(B->Primary.empty()?std::string("Unbound"):B->Primary)+(B->Secondary.empty()?FString():TEXT(" / ")+Str(B->Secondary));
-    else if(const auto* B=std::get_if<Compass::Bounds>(&V))Out=FString::Printf(TEXT("%.*f – %.*f"),D.Limits?int32(D.Limits->Precision):2,DisplayNumber(B->Lower,D),D.Limits?int32(D.Limits->Precision):2,DisplayNumber(B->Upper,D));
+    else if(const auto* BindingValue=std::get_if<Compass::Binding>(&V))return Str(BindingValue->Primary.empty()?std::string("Unbound"):BindingValue->Primary)+(BindingValue->Secondary.empty()?FString():TEXT(" / ")+Str(BindingValue->Secondary));
+    else if(const auto* BoundsValue=std::get_if<Compass::Bounds>(&V))Out=FString::Printf(TEXT("%.*f – %.*f"),D.Limits?int32(D.Limits->Precision):2,DisplayNumber(BoundsValue->Lower,D),D.Limits?int32(D.Limits->Precision):2,DisplayNumber(BoundsValue->Upper,D));
     else if(const auto* C=std::get_if<Compass::Color>(&V))return FString::Printf(TEXT("R %.2f  G %.2f  B %.2f"),C->Channels[0],C->Channels[1],C->Channels[2]);
     else if(const auto* L=std::get_if<Compass::TextList>(&V)){TArray<FString> Parts;for(const auto& E:*L)Parts.Add(Str(E));return FString::Join(Parts,TEXT(", "));}
     const auto Unit=DisplayUnit(D);return Out+(Unit.empty()?FString():TEXT(" ")+Str(Unit));
@@ -231,8 +231,8 @@ public:
 const FSliderStyle& InstrumentSliderStyle(){
     static const FSliderStyle Style=[]{
         FSliderStyle Result=FCoreStyle::Get().GetWidgetStyle<FSliderStyle>("Slider");
-        const FSlateRoundedBoxBrush Thumb(FLinearColor::White,FVector2D(14.,14.));
-        const FSlateRoundedBoxBrush Hover(FLinearColor::White,FVector2D(14.,19.));
+        const FSlateRoundedBoxBrush Thumb(FLinearColor::White,FVector2f(14.f,14.f));
+        const FSlateRoundedBoxBrush Hover(FLinearColor::White,FVector2f(14.f,19.f));
         Result.SetNormalThumbImage(Thumb).SetHoveredThumbImage(Hover);return Result;
     }();return Style;
 }
