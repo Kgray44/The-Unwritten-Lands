@@ -17,6 +17,8 @@
 #include "Materials/MaterialParameterCollectionInstance.h"
 #include "PhysicsEngine/BodySetup.h"
 #include "Misc/Crc.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "HAL/PlatformTime.h"
 #include "UObject/StrongObjectPtr.h"
 #if WITH_EDITOR
@@ -218,6 +220,8 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
     if(!Out.Components.IsEmpty()||!Root.IsRegistered()||Root.GetOwner()!=&Owner||Plan.Items.size()>TileBudget)
     {Error=TEXT("Invalid isolated Studio tile owner or budget");return false;}
     Out=FNativeTile{};
+    const bool SeatWitness=FParse::Param(FCommandLine::Get(),TEXT("StudioSeatWitness"));
+    if(SeatWitness)Out.SeatedItems.Reserve(int32(Plan.Items.size()));
     if(!TerrainSurface)TerrainSurface=Cast<UPrimitiveComponent>(&Root);
     if(!TerrainSurface||!TerrainSurface->IsRegistered()||TerrainSurface->GetOwner()!=&Owner)
     {Error=TEXT("Studio art requires registered actual terrain collision surface");return false;}
@@ -283,7 +287,14 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                 // Native skeletal geometry uses a separate trunk-only query
                 // capsule; never collide with the entire crown. Measured scale
                 // is explicit, art must still be visually qualified for fit.
-                const auto& P=Group.Items[I];if(P.Interaction!=Contact::Trunk)continue;
+                const auto& P=Group.Items[I];
+                if(SeatWitness&&!Mature(P.Kind))
+                {
+                    FSeatedItem Item;Item.Id=P.Id;Item.AssemblyId=P.AssemblyId;Item.Kind=P.Kind;Item.Variant=P.Variant;Item.Component=Batch;Item.SkinId=Ids[I];
+                    Item.SourceHeel=FVector(0,0,Bounds.Min.Z);Item.InitialHeelWorld=Batch->GetComponentTransform().TransformPosition(Actual.TransformPosition(Item.SourceHeel));Item.EmbedCm=P.EmbedM*100.;
+                    Out.SeatedItems.Add(MoveTemp(Item));
+                }
+                if(P.Interaction!=Contact::Trunk)continue;
                 const double Height=Bounds.GetSize().Z*Poses[I].GetScale3D().Z;
                 const float RadiusCm=float(FMath::Clamp(Height*(Mature(P.Kind)?.014:.012),4.,Mature(P.Kind)?48.:17.));
                 const float HalfHeight=float(FMath::Clamp(Height*.15,25.,200.));
@@ -291,6 +302,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                 Trunk->SetCapsuleSize(RadiusCm,FMath::Max(RadiusCm,HalfHeight));Trunk->SetRelativeLocation(FVector(P.X*100.,P.Y*100.,(P.Z+P.EmbedM)*100.+HalfHeight));
                 Trunk->SetCollisionEnabled(ECollisionEnabled::QueryOnly);Trunk->SetCollisionObjectType(ECC_WorldStatic);Trunk->SetCollisionResponseToAllChannels(ECR_Block);Trunk->SetGenerateOverlapEvents(false);Trunk->SetCanEverAffectNavigation(false);Trunk->SetHiddenInGame(true);Trunk->RegisterComponent();
                 if(!Trunk->IsRegistered())return Fail(TEXT("Tree trunk collider failed"));++Out.TreeColliders;
+                if(SeatWitness&&!Mature(P.Kind))Out.SeatedItems.Last().PhysicalCollider=Trunk;
             }
         }
         else
@@ -313,8 +325,10 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
             if(Alive){Batch->ComponentTags.Add(TEXT("GroundContactRooted"));Batch->SetBoundsScale(1.55f);Out.RootedGroundInstances+=unsigned(Group.Items.Num());}
             if(AuthoredSolid)Out.PhysicalScanInstances+=unsigned(Group.Items.Num());
             const int32 End=Solid?13000:Alive?5300:3300;Batch->SetCullDistances(End*4/5,End);Batch->SetWorldPositionOffsetDisableDistance(End);
+            TArray<TWeakObjectPtr<UPrimitiveComponent>> Colliders;if(SeatWitness)Colliders.Reserve(Group.Items.Num());
             for(const auto& P:Group.Items)
             {
+                if(SeatWitness)Colliders.AddDefaulted();
                 const FTransform Pose=Transform(P,Bounds,false);if(!Pose.IsValid()||Pose.GetScale3D().GetMin()<=0.)return Fail(TEXT("Invalid scan pose"));Poses.Add(Pose);
                 if(Solid&&!AuthoredSolid)
                 {
@@ -324,6 +338,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                     Shape->SetRelativeLocation(Pose.TransformPosition(Bounds.GetCenter()-FVector(0.,0.,.15*Bounds.GetExtent().Z)));Shape->SetRelativeRotation(Pose.GetRotation());
                     Shape->SetCollisionEnabled(ECollisionEnabled::QueryOnly);Shape->SetCollisionObjectType(ECC_WorldStatic);Shape->SetCollisionResponseToAllChannels(ECR_Block);Shape->SetGenerateOverlapEvents(false);Shape->SetCanEverAffectNavigation(false);Shape->SetHiddenInGame(true);Shape->RegisterComponent();
                     if(!Shape->IsRegistered())return Fail(TEXT("Scanned obstacle fit collider failed"));++Out.FallbackScanColliders;
+                    if(SeatWitness)Colliders.Last()=Shape;
                 }
             }
             Batch->InstancingRandomSeed=int32(Mix(uint64(uint32(Plan.X))<<32^uint32(Plan.Y)^Key)&0x7ffffffeull)+1;
@@ -332,6 +347,12 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
             for(int32 I=0;I<Poses.Num();++I)
             {
                 FTransform Actual;if(!Batch->GetInstanceTransform(I,Actual,false)||!SamePose(Actual,Poses[I]))return Fail(TEXT("Native scan pose readback failed"));
+                if(SeatWitness)
+                {
+                    const auto& P=Group.Items[I];FSeatedItem Item;Item.Id=P.Id;Item.AssemblyId=P.AssemblyId;Item.Kind=P.Kind;Item.Variant=P.Variant;Item.Component=Batch;Item.StaticIndex=I;Item.PhysicalCollider=Colliders[I];
+                    Item.SourceHeel=FVector(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z);Item.InitialHeelWorld=Batch->GetComponentTransform().TransformPosition(Actual.TransformPosition(Item.SourceHeel));Item.EmbedCm=P.EmbedM*100.;
+                    Out.SeatedItems.Add(MoveTemp(Item));
+                }
                 const FMatrix44f Matrix(Actual.ToMatrixWithScale());Out.PoseDigest=FCrc::MemCrc32(&Matrix,sizeof(Matrix),Out.PoseDigest);
             }
         }
@@ -341,6 +362,44 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
     if(std::size_t(Out.Instances)!=Plan.Items.size())return Fail(TEXT("Studio placement total mismatch"));
     UE_LOG(LogTemp,Display,TEXT("STUDIO_ART_TILE tile=%d,%d instances=%u assemblies=%u tree_collision=%u physical_scans=%u fallback_scan_collision=%u rooted=%u pose=%08x ids=%016llx max_seat_delta_cm=%.3f"),Plan.X,Plan.Y,Out.Instances,Plan.AcceptedAssemblies,Out.TreeColliders,Out.PhysicalScanInstances,Out.FallbackScanColliders,Out.RootedGroundInstances,Out.PoseDigest,static_cast<unsigned long long>(Out.IdDigest),Out.MaxSeatDeltaCm);
     return true;
+}
+bool ReadNearestSeat(const FNativeTile& Tile,UPrimitiveComponent& Surface,const FVector& WorldProbe,Role Filter,FSeatProof& Out,double MaxDistanceCm)
+{
+    Out=FSeatProof{};
+    if(!Surface.IsRegistered()||WorldProbe.ContainsNaN()||!FMath::IsFinite(MaxDistanceCm)||MaxDistanceCm<=0.)return false;
+    double Best=MaxDistanceCm;
+    for(const auto& Item:Tile.SeatedItems)
+    {
+        if(Filter!=Role::Count&&Filter!=Item.Kind)continue;
+        // Cheap admission based on original native heel. The selected proof
+        // itself uses current native transform, not cached procedural data.
+        if(FVector::DistSquared2D(Item.InitialHeelWorld,WorldProbe)>FMath::Square(MaxDistanceCm+100.))continue;
+        auto* Owner=Item.Component.Get();if(!Owner||!Owner->IsRegistered()||Owner->GetOwner()!=Surface.GetOwner())continue;
+        FTransform Actual;FString Source;bool Query=false,RootedTag=false,WPO=false;
+        if(auto* Skin=Cast<UInstancedSkinnedMeshComponent>(Owner))
+        {
+            if(!Item.SkinId.IsValid()||!Skin->GetInstanceTransform(Item.SkinId,Actual,true)||!Skin->GetSkinnedAsset())continue;
+            Source=Skin->GetSkinnedAsset()->GetPathName();Query=Skin->IsQueryCollisionEnabled();WPO=Skin->bEvaluateWorldPositionOffset;
+        }
+        else if(auto* HISM=Cast<UHierarchicalInstancedStaticMeshComponent>(Owner))
+        {
+            if(Item.StaticIndex<0||!HISM->GetInstanceTransform(Item.StaticIndex,Actual,true)||!HISM->GetStaticMesh())continue;
+            Source=HISM->GetStaticMesh()->GetPathName();Query=HISM->IsQueryCollisionEnabled();RootedTag=HISM->ComponentHasTag(TEXT("GroundContactRooted"));WPO=HISM->bEvaluateWorldPositionOffset;
+        }
+        else continue;
+        if(Source!=ExactObjectPath(SourcePackage(Item.Kind,Item.Variant)))continue;
+        const FVector Heel=Actual.TransformPosition(Item.SourceHeel);const double Distance=FVector::Dist2D(Heel,WorldProbe);
+        if(Heel.ContainsNaN()||Distance>=Best)continue;
+        FSeatProof Candidate;Candidate.Id=Item.Id;Candidate.AssemblyId=Item.AssemblyId;Candidate.Kind=Item.Kind;Candidate.Variant=Item.Variant;Candidate.Source=Source;
+        Candidate.DistanceCm=Distance;Candidate.ActualHeelWorld=Heel;Candidate.NativeInstance=true;Candidate.MeshQueryCollision=Query;Candidate.RootedContact=RootedTag;Candidate.WPOEnabled=WPO;
+        if(auto* Proxy=Item.PhysicalCollider.Get();Proxy&&Proxy->IsRegistered())Candidate.ProxyQueryCollision=Proxy->IsQueryCollisionEnabled();
+        Candidate.BurialCm=Owner->GetComponentTransform().TransformVector(FVector(0,0,Item.EmbedCm)).Z;
+        FHitResult Hit;
+        Candidate.SurfaceReadback=Surface.LineTraceComponent(Hit,Heel+FVector(0,0,200.),Heel-FVector(0,0,200.),FCollisionQueryParams::DefaultQueryParam);
+        if(Candidate.SurfaceReadback){Candidate.TerrainWorld=Hit.ImpactPoint;Candidate.SeatErrorCm=FMath::Abs(Heel.Z-Hit.ImpactPoint.Z+Candidate.BurialCm);Candidate.Seated=Candidate.SeatErrorCm<=1.;}
+        Best=Distance;Out=MoveTemp(Candidate);
+    }
+    return Out.NativeInstance;
 }
 void SetStudioWind(UWorld& World,const FVector2D& WindMps)
 {
