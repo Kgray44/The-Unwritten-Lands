@@ -398,6 +398,31 @@ void LogNativeResidency(AActor& Owner,const FString& Stage)
         });
 #endif
 }
+FStudioWindModeLease::~FStudioWindModeLease(){End();}
+bool FStudioWindModeLease::Begin(UWorld& World)
+{
+    if(!IsInGameThread()||!World.IsGameWorld()||World.GetNetMode()!=NM_Standalone)return false;
+    auto* Mode=IConsoleManager::Get().FindConsoleVariable(TEXT("DynamicWind.Mode"));
+    if(!Mode||Prior.IsSet())return false;
+    Prior=Mode->GetInt();
+    // Exact previous native Lantern spruce/aspen motion path. UE5.9 mode=0
+    // is the authored stateless parametric branch animation, not actor sway.
+    if(Mode->GetInt()!=0)Mode->SetWithCurrentPriority(0);
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_WIND_MODE acquired previous=%d active=%d"),Prior.GetValue(),Mode->GetInt());
+    if(Mode->GetInt()!=0){End();return false;}
+    return true;
+}
+void FStudioWindModeLease::End()
+{
+    if(!Prior.IsSet())return;
+    if(!IsInGameThread()){ensureMsgf(false,TEXT("Studio wind mode lease must end on game thread"));return;}
+    auto* Mode=IConsoleManager::Get().FindConsoleVariable(TEXT("DynamicWind.Mode"));
+    const int32 Before=Mode?Mode->GetInt():-1;
+    if(Mode&&Before==0&&Prior.GetValue()!=0)Mode->SetWithCurrentPriority(Prior.GetValue());
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_WIND_MODE released prior=%d before=%d active=%d outside_change=%d"),
+        Prior.GetValue(),Before,Mode?Mode->GetInt():-1,int32(Before!=0));
+    Prior.Reset();
+}
 void SetStudioWind(UWorld& World,const FVector2D& WindMps)
 {
     // Real DynamicWind skeletal provider and real derived ground MPC; neither
