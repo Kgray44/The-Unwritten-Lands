@@ -326,7 +326,7 @@ template<class Sampler,class Clear> void AppendMossColonies(TilePlan& plan,std::
         double closest=1.1;
         // Only already accepted physical local art or actual mature halo
         // can provide a sheltered parent; no fake wood or rock support.
-        const auto check=[&](const Placement& p){
+        const auto CheckMossShelter=[&](const Placement& p){
             const auto kind=MossShelter(p.Kind);if(kind==MossNiche::None)return;
             const double dst=std::hypot(x-p.X,y-p.Y);
             if(dst>p.HeelRadiusM+1.5)return;
@@ -335,8 +335,8 @@ template<class Sampler,class Clear> void AppendMossColonies(TilePlan& plan,std::
             const double edge=FittedLong(p)?std::max(0.,dst-std::max(p.HalfLengthM,p.HalfWidthM)):std::max(0.,dst-p.HeelRadiusM);
             if(edge<closest){closest=edge;niche=kind;parent=p.Id;}
         };
-        for(const auto& p:plan.Items)check(p);
-        for(const auto& p:crowns)check(p);
+        for(const auto& p:plan.Items)CheckMossShelter(p);
+        for(const auto& p:crowns)CheckMossShelter(p);
         if(niche==MossNiche::None){
             // Moist bank shelves without nearby wood can host small
             // discontinuous colonies, never the water or open dry ground.

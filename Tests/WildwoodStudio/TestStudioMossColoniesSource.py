@@ -8,6 +8,10 @@ class Source(unittest.TestCase):
     self.assertLess(h.index("plan.Items.push_back(p);++plan.GroundAccents"),h.index("AppendMossColonies(plan,seed"))
     self.assertIn("p.MossColony=c.Niche",h);self.assertIn("heel>.022",h);self.assertIn("MossMicroSupport",h)
     self.assertIn("plan.CC0Requested+=plan.MossColonyRequested",h)
+    # UE expands check(...) as an assertion macro in native translation units.
+    self.assertIn("const auto CheckMossShelter=",h)
+    self.assertEqual(h.count("CheckMossShelter(p);"),2)
+    self.assertNotRegex(h,r"\bcheck\s*\(")
  def test_exact_native_source_seating_and_no_collision(self):
     n=(ROOT/"ForestArtNative.cpp").read_text()
     self.assertIn('Measured.MossColonies=Measured.CC0Production&&FParse::Param(FCommandLine::Get(),TEXT("StudioMossColonies"))',n)
