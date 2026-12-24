@@ -1,4 +1,5 @@
 #include "WayfinderMenu.h"
+#include "WayfinderManuscriptFont.h"
 #include "../LanternHollow.h"
 #include "../CompassNative/IslandCreation.h"
 #include "../RunningBuild.h"
@@ -216,10 +217,8 @@ private: double Start=0.;bool Opening=false,FromRight=false;
 };
 
 FSlateFontInfo MaterialFont(FName Face,int32 Points,int32 Tracking,bool Contrast){
-    if(Contrast)return Wayfinder::Type(Face,Points,Tracking);
-    const FString Path=FPaths::ProjectContentDir()/TEXT("WayfinderFonts")/(Tracking>50?TEXT("Caveat.ttf"):TEXT("IMFellEnglish.ttf"));
-    if(!IFileManager::Get().FileExists(*Path))return Wayfinder::Type(Face,Points,Tracking);
-    FSlateFontInfo Font(Path,Points);Font.LetterSpacing=Tracking>50?0:Tracking;return Font;
+    using namespace Wayfinder::ManuscriptFont;
+    return Make(Tracking>50?EFace::Script:EFace::Book,Points,Face,Tracking,Contrast);
 }
 
 class SFieldMaterialIcon final : public SLeafWidget

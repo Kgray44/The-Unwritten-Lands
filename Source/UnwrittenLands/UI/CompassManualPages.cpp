@@ -1,4 +1,5 @@
 #include "CompassManualPages.h"
+#include "WayfinderManuscriptFont.h"
 #include "../Compass/Laboratory.h"
 #include "../Compass/Advisor.h"
 #include "../Compass/PersonalExchange.h"
@@ -21,12 +22,18 @@
 namespace CompassManualPages {
 namespace {
 const FSlateBrush* White(){return FCoreStyle::Get().GetBrush("WhiteBrush");}
-FSlateFontInfo Type(int32 P,bool B,float S){return FCoreStyle::GetDefaultFontStyle(B?TEXT("Bold"):TEXT("Regular"),FMath::RoundToInt(P*S));}
+using EFace=Wayfinder::ManuscriptFont::EFace;
+FSlateFontInfo Type(int32 P,bool B,float S,bool Contrast=false,EFace Role=EFace::Utility){
+    return Wayfinder::ManuscriptFont::Make(Role,Compass::Folio::ScaledPoints(P,S),B?TEXT("Bold"):TEXT("Regular"),0,Contrast);
+}
 FString Wide(const std::string& V){return UTF8_TO_TCHAR(V.c_str());}
 struct FPalette {
     FLinearColor Ink,Muted,Paper,Pine;float Scale=1.f;
-    TSharedRef<SWidget> Line(FString T,int32 Size=12,bool Bold=false)const{return SNew(STextBlock).Text(FText::FromString(MoveTemp(T))).AutoWrapText(true).ColorAndOpacity(Bold?Ink:Muted).Font(Type(Size,Bold,Scale));}
-    TSharedRef<SWidget> Button(FString T,TFunction<void()> C)const{return SNew(SButton).ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder")).ContentPadding(0).OnClicked_Lambda([C=MoveTemp(C)]{C();return FReply::Handled();})
+    // The manual supplies exact white ink only in its owner-backed high contrast mode.
+    bool Contrast()const{return Ink==FLinearColor::White;}
+    TSharedRef<SWidget> Line(FString T,int32 Size=12,bool Bold=false)const{return SNew(STextBlock).Text(FText::FromString(MoveTemp(T))).AutoWrapText(true).ColorAndOpacity(Bold?Ink:Muted).Font(Type(Size,Bold,Scale,Contrast(),Compass::Folio::ReadingRole(Size,true)));}
+    TSharedRef<SWidget> Button(FString T,TFunction<void()> C)const{const auto Name=T;return SNew(SButton).ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder")).ContentPadding(0).IsFocusable(true).ToolTipText(FText::FromString(Name))
+        .AccessibleParams(FAccessibleWidgetData(EAccessibleBehavior::Custom,EAccessibleBehavior::Auto,false)).AccessibleText(FText::FromString(Name)).OnClicked_Lambda([C=MoveTemp(C)]{C();return FReply::Handled();})
         [SNew(SBorder).BorderImage(White()).BorderBackgroundColor(Paper).Padding(FMargin(8,6))[Line(MoveTemp(T),12,true)]];}
 };
 // True analytic curve plotted only from the current theoretical inputs. No
