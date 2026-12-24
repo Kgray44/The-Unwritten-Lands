@@ -57,11 +57,44 @@ def inspect(data,profile,close=False):
     ponds=one(data,"STUDIO_HYDRAULIC_PONDS")
     mesh=one(data,"STUDIO_HYDRAULIC_MESH")
     section=one(data,"STUDIO_HYDRAULIC_SECTION")
+    rapid=one(data,"STUDIO_HYDRAULIC_RAPIDS")
     digest=stage.get("new_terrain_digest")
     require(re.fullmatch(r"[0-9a-f]{8}",digest or "") and digest==world.get("digest") and digest!=BASELINE["terrain_digest"],"new full native terrain digest not observed")
     require(integer(stage,"revision")==1 and integer(stage,"design_channel_nodes")>=300 and integer(stage,"bankfull_lowered")>0 and num(stage,"max_drop_m")>0,"actual bankfull stage missing")
     require(integer(ponds,"basins")>0 and integer(ponds,"lowered_nodes")>0 and num(ponds,"max_drop_m")>0 and integer(ponds,"connected_spill")==1,"actual connected pond spill missing")
-    require(integer(mesh,"vertices")==integer(section,"vertices")>0 and integer(mesh,"faces")==integer(section,"faces")==integer(world,"water_triangles")>0,"native section topology mismatch")
+    require(digest=="eb983d61" and integer(mesh,"source_unique_vertices")==51548 and
+            integer(mesh,"vertices")==integer(section,"vertices")>=integer(mesh,"source_unique_vertices") and
+            integer(mesh,"faces")==integer(section,"faces")==integer(world,"water_triangles")==87131,
+            "exact native hydraulic source/section topology mismatch")
+    require(integer(section,"sections")==3 and integer(section,"source_indices")==1,"registered exact role sections missing")
+    require(integer(rapid,"ordinary_faces")==83450 and integer(rapid,"rapid_faces")==3623 and integer(rapid,"shallow_edge_faces")==58 and
+            integer(rapid,"unsupported_faces")==0 and num(rapid,"unsupported_steep_m2")==0 and integer(rapid,"flow_solved")==0,
+            "actual geometric rapid ownership or unsupported steep faces differ")
+    require(0<num(rapid,"actual_width_m")<=9.8 and 0<num(rapid,"design_width_m")<=9.8 and 0<=num(rapid,"edge_overshoot_m")<=1.415 and
+            0<=num(rapid,"max_cross")<=1. and 1.<num(rapid,"max_grade")<=2. and 0<num(rapid,"shallow_area_m2")<1.,
+            "actual narrow rapid geometry/cross/edge proof missing")
+    expected_roles=("ordinary","rapid","shallow_edge")
+    submitted=rows(data,"STUDIO_HYDRAULIC_ROLE")
+    native_roles=rows(data,"STUDIO_HYDRAULIC_ACTUAL_ROLE")
+    require(len(submitted)==len(native_roles)==3,"three independent native water roles required")
+    for i,(a,b) in enumerate(zip(submitted,native_roles)):
+        require(integer(a,"section")==integer(b,"section")==i and a.get("role")==b.get("role")==expected_roles[i] and
+                integer(a,"vertices")==integer(b,"vertices")>0 and integer(a,"faces")==integer(b,"faces")==integer(rapid,expected_roles[i]+"_faces"),
+                "native role topology or ownership mismatch")
+        require(integer(a,"source_indices")==1 and integer(a,"collision")==0 and integer(b,"exact_source")==1 and
+                integer(b,"material_abi")==1 and integer(a,"actual_section")==integer(b,"actual_section")==1 and
+                integer(a,"flow_solved")==integer(b,"flow_solved")==0 and num(b,"area_m2")>0,
+                "native role source, material, collision or flow scope differs")
+        require(integer(b,"probes")==min(16,integer(b,"faces")) and integer(b,"wet_contacts")>=0 and integer(b,"shallow")>=0 and
+                integer(b,"wet_contacts")+integer(b,"shallow")==integer(b,"probes") and
+                (i!=1 or integer(b,"wet_contacts")>0) and (i!=2 or integer(b,"wet_contacts")==0),
+                "independent actual terrain collision/public contact for hydraulic role missing")
+    require(sum(integer(x,"vertices") for x in native_roles)==integer(section,"vertices") and
+            sum(integer(x,"faces") for x in native_roles)==integer(section,"faces") and
+            abs(sum(num(x,"area_m2") for x in native_roles)-num(section,"wet_area_m2"))<=.001 and
+            abs(num(native_roles[1],"area_m2")-num(rapid,"rapid_area_m2"))<=.001 and
+            abs(num(native_roles[2],"area_m2")-num(rapid,"shallow_area_m2"))<=.001,
+            "native role aggregate geometry mismatch")
     for key in ("wet_area_m2","steep_area_m2","max_grade"):
         require(num(mesh,key)>=0 and num(section,key)>=0 and abs(num(mesh,key)-num(section,key))<=.02,"actual water section "+key+" differs")
     require(integer(mesh,"inland_uv")==1 and integer(mesh,"flow_solved")==0 and mesh.get("material","").startswith("/Game/"),"water material or unsolved flow scope invalid")
@@ -99,7 +132,7 @@ def inspect(data,profile,close=False):
     close_receipt=inspect_close(data,folder) if close else None
     return {"status":"ACTUAL_HYDRAULIC_GEOMETRY_CONTACT_PASS_PENDING_VISUAL_REVIEW",
             "old_reference":BASELINE,"new_full_native_terrain_digest":digest,"stage":stage,"ponds":ponds,"source_mesh":mesh,
-            "actual_native_section":section,"regions":regions,"views":views,"shore_contact":sw,"shore_corridor":corridor,"shore_walk":walk,
+            "actual_native_section":section,"actual_native_roles":native_roles,"rapid_geometry":rapid,"regions":regions,"views":views,"shore_contact":sw,"shore_corridor":corridor,"shore_walk":walk,
             "images":images,"ground_scale_outlet_close":close_receipt,"renderer_visual_review_required":True,"matched_position_not_claimed_identical_camera":True,
             "flow_solved":False,"actual_player_water_crossing_claim":False,"release_eligible":False}
 
