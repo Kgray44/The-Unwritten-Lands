@@ -194,6 +194,7 @@ def phase(job,engine,project,arm,attempt):
     commands,frame=route(twin)
     args=[engine.UE/"Engine/Binaries/Win64/UnrealEditor.exe",project,job["map"],"-game","-NoLiveCoding","-NoAutoRecompile","-NoP4","-NoRestoreOpenAssets",
           *(["-LanternAspenTrial"] if twin and (job.get("lantern_private") or {}).get("aspen_trial") else []),
+          *(["-LanternQualifiedWindPreview"] if twin and job.get("ray_roster_matched_diagnostic") else []),
           "-GenesisPackageSmoke","-LanternTwinSmoke","-LanternLightingReadback","-WaymarkTest","-BookRoute","-CoveMenuReview","-unattended","-RenderOffscreen","-NoSound","-SaveToUserDir",
           f"-UserDir={profile}",f"-abslog={log}","-NoSplash","-Windowed","-ForceRes","-ResX=1600","-ResY=900","-Deterministic","-fps=24",
           f"-seconds={frame//24+12}",f"-ExecCmds=DisableAllScreenMessages,CsvProfile FRAMES={frame+10}","-csvExecCmds="+commands]
