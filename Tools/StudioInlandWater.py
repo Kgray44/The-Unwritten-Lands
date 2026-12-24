@@ -59,3 +59,14 @@ def witness(wind,time,p=(0.,0.),footprint=.001):
         k=2*math.pi/lam;omega=math.sqrt(9.80665*k+.000072*k**3);d=tuple(axis[j]*math.cos(angle)+cross[j]*math.sin(angle) for j in range(2));phase=k*sum(p[j]*d[j] for j in range(2))-omega*time+i*1.73
         a=.105*response*weight; q=1.-smoothstep(.24,.68,footprint/lam);sx+=d[0]*a*q*math.cos(phase);sy+=d[1]*a*q*math.cos(phase);var+=.5*a*a*(1-q*q);total+=a/k
     return dict(slope=(sx,sy),unresolved_variance=var,roughness=math.sqrt(.115**2+var),maximum_wave_amplitude_m=total,transport=0.,foam=0.)
+
+def graph_differences(original,duplicate,allow_surface_patch=True):
+    """Compare graph structure, including source pin indices and output names.
+    UObject spelling can change on duplicate or reload; raw names remain evidence.
+    Excluding code hash is allowed only after the exact bound shader patch check.
+    """
+    ignored={'raw_expression_names'}
+    if allow_surface_patch:ignored.add('source_code_sha256')
+    return {k:{'original':original.get(k),'duplicate':duplicate.get(k)}
+            for k in sorted((original.keys()|duplicate.keys())-ignored)
+            if k not in original or k not in duplicate or original[k]!=duplicate[k]}

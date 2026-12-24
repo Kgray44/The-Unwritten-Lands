@@ -1,7 +1,7 @@
 import math,sys,unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[3]/'Tools'))
-from StudioInlandWater import witness,patch,CAPILLARY
+from StudioInlandWater import witness,patch,CAPILLARY,graph_differences
 class TestInlandWater(unittest.TestCase):
     def test_true_calm_and_low_wind(self):
         for speed in (0.,.1,.2):
@@ -19,6 +19,22 @@ class TestInlandWater(unittest.TestCase):
     def test_shader_source_bound(self):
         with self.assertRaises(ValueError):patch('fake')
         self.assertIn('sigma/rho',CAPILLARY);self.assertNotIn('flow=',CAPILLARY);self.assertNotIn('foam',CAPILLARY)
+    def test_graph_identity_not_volatile_names(self):
+        from copy import deepcopy
+        original={'raw_expression_names':['Custom_0','Scalar_0'],'source_code_sha256':'before',
+                  'all_connection_rows':[[0,'Custom',{},[['X',1,'R']],['normal','roughness']]],
+                  'parameter_defaults':{'1:rough':.115},'slots':{'Roughness':[0,'roughness']}}
+        changed=deepcopy(original);changed['raw_expression_names']=['Custom_17','Scalar_6'];changed['source_code_sha256']='after'
+        self.assertEqual(graph_differences(original,changed),{})
+        self.assertIn('source_code_sha256',graph_differences(original,changed,False))
+        changed['all_connection_rows'][0][3][0][2]='G'
+        self.assertIn('all_connection_rows',graph_differences(original,changed))
+        changed['slots']['Roughness'][1]='normal'
+        self.assertIn('slots',graph_differences(original,changed))
+        changed['parameter_defaults']['1:rough']=.01
+        self.assertIn('parameter_defaults',graph_differences(original,changed))
+        del changed['parameter_defaults']
+        self.assertIn('parameter_defaults',graph_differences(original,changed))
     def test_actual_binary_source_if_supplied(self):
         # Optional read-only real asset test, never reconstruct a missing asset.
         import os,hashlib
