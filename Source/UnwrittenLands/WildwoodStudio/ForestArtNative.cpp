@@ -42,6 +42,24 @@ template<class T>T* Resolve(const TCHAR* Package)
     if(!Path.Split(TEXT("/"),nullptr,&Name,ESearchCase::CaseSensitive,ESearchDir::FromEnd))return nullptr;
     return LoadObject<T>(nullptr,*(Path+TEXT(".")+Name));
 }
+bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error)
+{
+    CrownMetrics Measured;
+    for(Role K:{Role::Spruce,Role::Aspen})for(unsigned V=0;V<3u;++V)
+    {
+        auto* Asset=Resolve<USkeletalMesh>(SourcePackage(K,V));
+        if(!Asset||Asset->IsCompiling()||!Asset->GetResourceForRendering()||!Asset->GetResourceForRendering()->HasValidNaniteData())
+        {Error=TEXT("Missing measured Studio native crown source");return false;}
+        const FVector Dimensions=Asset->GetBounds().GetBox().GetSize();
+        if(Dimensions.GetMin()<=0.||Dimensions.ContainsNaN())
+        {Error=TEXT("Invalid native crown dimensions");return false;}
+        const double Width=.01*FMath::Sqrt(Dimensions.X*Dimensions.Y);
+        auto& Widths=K==Role::Spruce?Measured.SpruceWidthM:Measured.AspenWidthM;Widths[V]=Width;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_CROWN_SOURCE role=%u variant=%u source=%s width_m=%.3f depth_m=%.3f height_m=%.3f mean_footprint_m=%.3f"),unsigned(K),V,*Asset->GetPathName(),.01*Dimensions.X,.01*Dimensions.Y,.01*Dimensions.Z,Width);
+    }
+    if(!Measured.Valid()){Error=TEXT("Invalid measured crown palette");return false;}
+    Out=Measured;return true;
+}
 void RetireTile(AActor& Owner,FNativeTile& Tile)
 {
     for(int32 I=Tile.Components.Num()-1;I>=0;--I)
@@ -149,7 +167,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
             auto* Provider=NewObject<UTransformProviderData>(Batch,Type);if(!Provider)return Fail(TEXT("Native branch wind provider creation failed"));
             Batch->SetTransformProvider(Provider);
             for(const auto& P:Group.Items){const FTransform Pose=Transform(P,Bounds,true);if(!Pose.IsValid()||Pose.GetScale3D().GetMin()<=0.)return Fail(TEXT("Invalid tree pose"));Poses.Add(Pose);}
-            TArray<int32> Anim;Anim.Init(0,Poses.Num());const auto Ids=Batch->AddInstances(Poses,Anim,false,false);Batch->RegisterComponent();
+            TArray<int32> Anim;Anim.Init(0,Poses.Num());const auto Ids=Batch->AddInstances(Poses,Anim,true,false);Batch->RegisterComponent();
             if(!Batch->IsRegistered()||Batch->GetInstanceCount()!=Poses.Num()||Ids.Num()!=Poses.Num())return Fail(TEXT("Skeletal instance registration mismatch"));
             for(int32 I=0;I<Poses.Num();++I)
             {
@@ -174,7 +192,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
             const FBox Bounds=Art->GetBoundingBox();if(!Bounds.IsValid||Bounds.GetSize().GetMin()<=0.)return Fail(TEXT("Invalid scanned bounds"));
             const bool Alive=Rooted(Group.Kind),Solid=Group.How==Contact::Obstacle;
             const auto* Body=Art->GetBodySetup();
-            const bool AuthoredSolid=Solid&&Body&&(Body->AggGeom.GetElementCount()>0||Body->CollisionTraceFlag==CTF_UseComplexAsSimple);
+            const bool AuthoredSolid=Solid&&Body&&(Body->AggGeom.GetElementCount()>0||Body->GetCollisionTraceFlag()==CTF_UseComplexAsSimple);
             // A private import may omit authored simple collision. Keep the
             // source mesh untouched and create a conservative interior box
             // from its actual transformed bounds, explicitly counted as a
