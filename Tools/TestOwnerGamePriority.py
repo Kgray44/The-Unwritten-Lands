@@ -3,6 +3,12 @@ from pathlib import Path
 from unittest.mock import patch,Mock
 import Package as P
 class GamePriority(unittest.TestCase):
+ def test_owner_gaming_mode_is_sticky_even_without_a_game_process(self):
+  with tempfile.TemporaryDirectory() as d,patch.object(P,'ROOT',Path(d)),patch.object(P.psutil,'process_iter',return_value=[]) as processes:
+   marker=Path(d)/'gaming-mode.gate';marker.write_text('owner mode')
+   self.assertTrue(P.playing());processes.assert_not_called()
+   marker.unlink()
+   self.assertFalse(P.playing());processes.assert_called_once()
  def test_bf6_is_a_real_player_session(self):
   with tempfile.TemporaryDirectory() as d,patch.object(P,'ROOT',Path(d)),patch.object(P.psutil,'process_iter',return_value=[Mock(info={'name':'bf6.exe'})]):
    self.assertTrue(P.playing())
