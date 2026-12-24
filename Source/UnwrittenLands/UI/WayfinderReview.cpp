@@ -68,7 +68,9 @@ void AWayfinderHUD::StartReview()
         !FParse::Value(FCommandLine::Get(), TEXT("UserDir="), Dir) ||
         !FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-"))) return;
     ReviewAt = FPlatformTime::Seconds() + 3.;
-    if (FParse::Param(FCommandLine::Get(), TEXT("CompassReview")))
+    if (FParse::Param(FCommandLine::Get(), TEXT("CompassCreationReview")))
+        FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &AWayfinderHUD::CompassCreationReviewStep), .1f);
+    else if (FParse::Param(FCommandLine::Get(), TEXT("CompassReview")))
         FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &AWayfinderHUD::CompassReviewStep), .1f);
     else if (FParse::Param(FCommandLine::Get(), TEXT("WayfinderProfile")))
         FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &AWayfinderHUD::ProfileStep));

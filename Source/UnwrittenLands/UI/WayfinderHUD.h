@@ -186,6 +186,11 @@ private:
     void StartReview();
     bool ReviewStep(float Dt);
     bool CompassReviewStep(float Dt);
+    bool CompassCreationReviewStep(float Dt);
+    FString ReviewCreationBaselineFile,ReviewCreationArrivalFile;
+    TArray<uint8> ReviewCreationBaseline,ReviewCreationArrival;
+    FGuid ReviewCreationOrigin,ReviewCreationNewWorld;
+    uint32 ReviewCreationDigest=0;
     int32 ReviewCompassBloomBaseline=INDEX_NONE;
     int32 ReviewIndex = 0;
     int32 FileWaits = 0;
