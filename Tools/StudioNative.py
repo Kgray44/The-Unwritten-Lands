@@ -23,15 +23,16 @@ def inspect_adaptive(data,visits):
         if world[0]!="57494c44574f4f44" or int(world[4])<=0 or coarse+half+quarter!=512*512 or min(coarse,half,quarter)<=0 or budget!=1500000 or not 524288<faces<=budget or vertices!=int(world[2]) or faces!=int(world[3]) or float(plan[6])<=0 or n<36 or seams<=0 or float(trace[2])>1.5 or float(trace[3])<.95:
             raise RuntimeError("Adaptive topology, budget or real collision readback invalid")
     return worlds,{"plans":plans,"collision_traces":traces}
-def inspect_scenic(data,visits,ground_trial=False):
+def inspect_scenic(data,visits,ground_trial=False,ground_ecology=False):
+    if ground_ecology and not ground_trial:raise ValueError('EcologyV2 requires the explicit private ground trial')
     plans=re.findall(r"STUDIO_ARRIVAL_PLAN scenic=(\d+) xy_m=([^ ]+) height_m=([^ ]+) heading=([^ ]+) mature_near=(\d+) mature_ahead=(\d+) rooted_ahead=(\d+) species_ahead=(\d+) score=([^\r\n]+)",data)
-    mode="private_height_blend_trial admitted=1 actual=MI_WildwoodStudioGround" if ground_trial else "exact_reference admitted=1 actual=MI_wjvpaff"
+    mode="private_ecology_v2_trial admitted=1 actual=MI_WildwoodStudioGroundEcologyV2" if ground_ecology else "private_height_blend_trial admitted=1 actual=MI_WildwoodStudioGround" if ground_trial else "exact_reference admitted=1 actual=MI_wjvpaff"
     colors="ecological=1 neutral_reference=0" if ground_trial else "ecological=0 neutral_reference=1"
     if len(plans)!=visits or len(set(plans))!=1 or any(p[0]!="1" or int(p[4])<5 or int(p[5])<5 or int(p[6])<6 or int(p[7])!=2 for p in plans):
         raise RuntimeError("Actual safe mixed-forest scenic arrival plan missing")
-    if data.count("STUDIO_GROUND mode="+mode)!=visits or data.count("STUDIO_GROUND_VERTEX_COLOR "+colors)!=visits:
+    if len(re.findall(r"STUDIO_GROUND mode="+re.escape(mode)+r" uv_tile_cm=",data))!=visits or data.count("STUDIO_GROUND_VERTEX_COLOR "+colors)!=visits:
         raise RuntimeError("Exact intended ground material and vertex-color mode absent")
-    return {"plan":plans[0],"ground_profile":"height_blend" if ground_trial else "exact_reference","geometry_parity_independent_of_material":True}
+    return {"plan":plans[0],"ground_profile":"ecology_v2" if ground_ecology else "height_blend" if ground_trial else "exact_reference","geometry_parity_independent_of_material":True}
 def nanite_residency(data,stages):
     result={}
     for stage in stages:
@@ -43,8 +44,27 @@ def nanite_residency(data,stages):
         if any(int(r[1])<=0 or int(r[2])<=0 or int(r[4])<=0 or int(r[5])<int(r[4]) or int(r[7])<=0 or int(r[6])>int(r[7]) for r in sources):raise RuntimeError("Invalid actual Nanite resource counters")
         result[stage]={"game_frame":int(game),"render_frame":int(render),"quality":float(quality),"max_streaming_pages":int(max_pages),"max_root_pages":int(max_root),"actual_sources":sources,"wind_mode":int(mode)}
     return result
-def ground_texture_readback(data,stages,ground_trial):
+def ecology_v2_texture_sources():
+    def obj(path):return path+"."+path.rsplit("/",1)[-1]
+    root="/Game/Foundry/"
+    mapping={}
+    for layer,relative,base,normal,orh in (
+        ("Soil","Scans/Floor/wjvpaff_tier_1/Textures/","T_wjvpaff_4K_B","T_wjvpaff_4K_N","T_WildwoodLantern_ORH"),
+        ("Rock","Scans/Cliff/xibjbg3_tier_1/Textures/","T_xibjbg3_4K_B","T_xibjbg3_4K_N","T_WildwoodLantern_CliffORH")):
+        for channel,name in zip(("Base","Normal","ORH"),(base,normal,orh)):
+            mapping[layer+channel]=(obj(root+relative+name),4096)
+    for layer,source in (("MossLitter","Moss"),("Leaf","Leaf"),("Needle","Needle")):
+        for channel in ("Base","Normal","ORH"):
+            mapping[layer+channel]=(obj(root+"OrganicStudy/T_Lh"+source+channel),2048)
+    for channel in ("Base","Normal","ORH"):
+        mapping["GreenMoss"+channel]=(obj(root+"StudioTerrain/EcologyV2/T_Moss001"+channel),2048)
+    return mapping
+
+def ground_texture_readback(data,stages,ground_trial,ground_ecology=False):
+    if ground_ecology and not ground_trial:raise ValueError('EcologyV2 requires the explicit private ground trial')
     result={};expected={layer+channel for layer in ('Soil','Rock','Moss','Leaf','Needle') for channel in ('Base','Normal','ORH')} if ground_trial else {'BaseColorTexture','NormalTexture','MetallicRoughnessTexture','OcclusionTexture'}
+    sources=ecology_v2_texture_sources() if ground_ecology else {}
+    if ground_ecology:expected=set(sources)
     for stage in stages:
         rows=re.findall(r'STUDIO_GROUND_TEXTURE scene='+stage+r' parameter=(\S+) (.+)',data)
         summaries=re.findall(r'STUDIO_GROUND_TEXTURES scene='+stage+r' trial=(\d) bindings=(\d+) source_exact=(\d+) non_default=(\d+) resident=(\d+) unexpected_virtual=(\d) ready=(\d)',data)
@@ -53,6 +73,11 @@ def ground_texture_readback(data,stages,ground_trial):
         if mode!=int(ground_trial) or bindings!=len(expected):raise RuntimeError('Ground texture readback wrong actual profile')
         if 'Cold' not in stage and (source!=bindings or nondefault!=bindings or resident!=bindings or virtual or not ready or any('bound=1' not in r[1] or 'source_exact=1' not in r[1] or 'default=0' not in r[1] or 'resource=1' not in r[1] for r in rows)):
             raise RuntimeError('Settled ground texture actual imported/resource/readback unresolved: '+stage)
+        if ground_ecology and "Cold" not in stage:
+            for parameter,line in rows:
+                asset,size=sources[parameter]
+                if not re.search(r"(?:^| )asset="+re.escape(asset)+r"(?: |$)",line) or not re.search(r"(?:^| )source="+str(size)+"x"+str(size)+r"(?: |$)",line):
+                    raise RuntimeError("Actual EcologyV2 bound scan path/size mismatch: "+stage+" "+parameter)
         result[stage]={"parameters":rows,"summary":summaries[0]}
     return result
 
@@ -136,7 +161,7 @@ def inspect(log,profile,commit,attempt,exit_code,ground_trial=False,curtain_revi
 REGIONS=("Forest","Bank","Raised","Slope","Offtrail","ForestReturn")
 COVERAGE_IMAGES=tuple("StudioCoverage"+scene+suffix for scene in REGIONS for suffix in ("Wide","Ground","GroundShifted","Walked"))+tuple("StudioCoverageForestWind"+suffix for suffix in ("A","B","C"))
 
-def inspect_coverage(log,profile,commit,attempt,exit_code,ground_trial=False,production=False,spatial_layers=False,geology_layers=False):
+def inspect_coverage(log,profile,commit,attempt,exit_code,ground_trial=False,production=False,spatial_layers=False,geology_layers=False,ground_ecology=False):
     if exit_code!=0:raise RuntimeError("Actual coverage runtime exit failed")
     data=log.read_text(encoding="utf8",errors="replace")
     if re.findall(r"GENESIS_BUILD ([^\r\n]*)",data)!=[f"Studio {attempt} revision={commit[:8]}"] or "LogExit: Exiting." not in data or re.search(r"STUDIO_(?:COVERAGE FAIL|ART failed|WORLD refused)|Fatal error|Ensure condition|Failed to compile Material",data):
@@ -144,7 +169,7 @@ def inspect_coverage(log,profile,commit,attempt,exit_code,ground_trial=False,pro
     if data.count("STUDIO_COVERAGE_LOCAL PASS regions=6 diagnostic_relocations=1 local_walks=6 close_ground=6")!=1:
         raise RuntimeError("All coverage scopes were not actually completed")
     _,adaptive=inspect_adaptive(data,1)
-    scenic=inspect_scenic(data,1,ground_trial)
+    scenic=inspect_scenic(data,1,ground_trial,ground_ecology)
     regions={}
     for scene in REGIONS:
         patterns={
@@ -188,7 +213,7 @@ def inspect_coverage(log,profile,commit,attempt,exit_code,ground_trial=False,pro
         raise RuntimeError("Missing actual cold entry and streaming timing scopes")
     stages=tuple("Coverage"+scene for scene in REGIONS)
     residency=nanite_residency(data,stages)
-    textures=ground_texture_readback(data,stages,ground_trial)
+    textures=ground_texture_readback(data,stages,ground_trial,ground_ecology)
     wind=re.findall(r"STUDIO_COVERAGE_WIND scene=Forest (.+)",data)
     if len(wind)!=3 or [int(re.search(r"seq=(\d+)",v)[1]) for v in wind]!=[0,1,2]:
         raise RuntimeError("Temporal native wind frame sequence absent")
