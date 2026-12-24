@@ -71,7 +71,7 @@ def repair(commit,attempt):
     if changed & {name for name in changed if name.startswith("Source/")}!=EXPECTED_NATIVE or not EXPECTED_TOOLS<=changed:
         raise RuntimeError("Narrow native repair exact paths changed")
     for mode,name in mode_rows:
-        if mode not in ("M","A") or name not in EXPECTED_NATIVE|EXPECTED_TOOLS and not (name.startswith("Tests/WildwoodStudio/") or name.startswith("docs/returns/wildwood-studio-")):
+        if mode not in ("M","A") or name not in EXPECTED_NATIVE|EXPECTED_TOOLS and not (name.startswith("Tests/WildwoodStudio/") or name.startswith("docs/returns/wildwood-studio-") or name=="docs/returns/studio-crown-admission-repair-20261224.md"):
             raise RuntimeError("Unexpected non-source repair path: "+name)
     if S.source_identity(BASE,work)!=old["source_tree_sha256"]:raise RuntimeError("Original source tree changed")
     for rel,field in (("UnwrittenLands.uproject","project_sha256"),("Config/DefaultEngine.ini","private_renderer_sha256")):
