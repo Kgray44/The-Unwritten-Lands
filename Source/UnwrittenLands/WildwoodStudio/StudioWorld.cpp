@@ -7,6 +7,10 @@
 #include "ForestArtNative.h"
 #include "ForestArt.h"
 #include "StudioGroundLifeNative.h"
+#include "StudioLightingStudy.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Components/SkyLightComponent.h"
+#include "Components/ExponentialHeightFogComponent.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/SecureHash.h"
@@ -30,6 +34,7 @@ struct FWildwoodStudioRun
     WildwoodStudio::ForestArt::CrownMetrics Crowns;
     WildwoodStudio::ForestArt::FStudioWindModeLease WindMode;
     WildwoodStudio::FStudioGroundLife GroundLife;
+    WildwoodStudio::FStudioReferenceKey Lighting;
     using FTileMap=TMap<FIntPoint,TUniquePtr<WildwoodStudio::ForestArt::FNativeTile>>;
     FTileMap NearTiles,CanopyTiles;
     TSet<FIntPoint> FailedNear,FailedCanopy;
@@ -171,6 +176,9 @@ bool AIsland::BuildStudio()
     ClearGenerated();Land->ClearAllMeshSections();Sea->ClearAllMeshSections();Surface=nullptr;
     StudioRun=MakeShared<FWildwoodStudioRun>();
     auto& Run=*StudioRun;
+    // FindSun already bound the existing map owner in AIsland::BeginPlay;
+    // AIsland::Tick retains ordinary clock/rain updates. No new light owner.
+    if(!Run.Lighting.Begin(*GetWorld(),Sun.Get(),Fill.Get(),Mist.Get(),{DayAngle,DayTemperature,DayUsesTemperature,DayIntensity,DayFill}))return false;
     WildwoodStudio::TerrainRecipe Spec;Spec.Seed=StudioSeed;Spec.HalfExtentM=StudioExtent;Spec.CellM=4.;
     Spec.ReliefM=84.;Spec.MicroReliefM=.42;Spec.FineReliefM=.055;
     if(!Run.Field.Build(Spec))return false;
@@ -293,7 +301,13 @@ float AIsland::StudioElevation(FVector2D M) const
 {
     FStudioPlane P;return StudioRun&&Query(*StudioRun,M.X,M.Y,P)?float(P.H):-24.f;
 }
-bool AIsland::StudioGroundTextureReadback(const FString& Stage,bool Log) const{return StudioWorld&&Surface&&WildwoodStudio::GroundTextureReadback(Surface->GetMaterial(0),Stage,Log);}
+bool AIsland::StudioGroundTextureReadback(const FString& Stage,bool Log) const
+{
+    if(!StudioWorld||!Surface||!StudioRun)return false;
+    const bool ReadyGround=WildwoodStudio::GroundTextureReadback(Surface->GetMaterial(0),Stage,Log);
+    if(Log)StudioRun->Lighting.Read(*this,Stage);
+    return ReadyGround;
+}
 double AIsland::StudioArrivalYaw() const{return StudioRun?StudioRun->SpawnYaw:0.;}
 bool AIsland::StudioArrivalResident(int32& Near,int32& Canopy) const
 {
@@ -372,6 +386,7 @@ void AIsland::EndStudio()
     for(auto* Tiles:{&StudioRun->NearTiles,&StudioRun->CanopyTiles})
         for(auto& Pair:*Tiles)if(Pair.Value)WildwoodStudio::ForestArt::RetireTile(*this,*Pair.Value);
     StudioRun->WindMode.End();
+    StudioRun->Lighting.End({DayAngle,DayTemperature,DayUsesTemperature,DayIntensity,DayFill});
     StudioRun.Reset();
 }
 

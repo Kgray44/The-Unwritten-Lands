@@ -24,7 +24,7 @@ public:
     // profile. Keep this object with FWildwoodStudioRun.
     bool Begin(UWorld& World,UDirectionalLightComponent* Sun,USkyLightComponent* Sky,
         UExponentialHeightFogComponent* Fog,FStudioLightBaseline Baseline);
-    void Read(AActor& Owner,const FString& Stage)const;
+    void Read(const AActor& Owner,const FString& Stage)const;
     void End(FStudioLightBaseline Baseline);
 private:
     TWeakObjectPtr<UWorld> WorldOwner;

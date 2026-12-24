@@ -27,7 +27,7 @@ bool PrivateReadback(UWorld& World)
 {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     const TCHAR* Args=FCommandLine::Get();FString Dir;
-    if(!Visiting(&World)||!FApp::IsUnattended()||!FParse::Param(Args,TEXT("WildwoodStudioReview"))||
+    if(!Visiting(&World)||!FApp::IsUnattended()||!(FParse::Param(Args,TEXT("WildwoodStudioReview"))||FParse::Param(Args,TEXT("WildwoodStudioCoverage")))||
         !FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Param(Args,TEXT("WaymarkTest"))||
         !FParse::Param(Args,TEXT("StudioLightingReadback"))||!FParse::Value(Args,TEXT("UserDir="),Dir))return false;
     FPaths::NormalizeDirectoryName(Dir);
@@ -90,7 +90,7 @@ bool FStudioReferenceKey::Begin(UWorld& World,UDirectionalLightComponent* Sun,US
     if(!Exact){End(B);return false;}
     return true;
 }
-void FStudioReferenceKey::Read(AActor& Owner,const FString& Stage)const
+void FStudioReferenceKey::Read(const AActor& Owner,const FString& Stage)const
 {
     if(!Diagnostic||!IsInGameThread()||!Owner.GetWorld()||Owner.GetWorld()!=WorldOwner.Get()||Stage.IsEmpty()||!PrivateReadback(*Owner.GetWorld()))return;
     const auto* Sun=SunOwner.Get();const auto* Sky=SkyOwner.Get();const auto* Fog=FogOwner.Get();
