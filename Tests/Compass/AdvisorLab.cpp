@@ -1,5 +1,6 @@
 #include "../../Source/UnwrittenLands/Compass/Advisor.h"
 #include "../../Source/UnwrittenLands/Compass/Laboratory.h"
+#include "../../Source/UnwrittenLands/Compass/DiagnosticReport.h"
 #include <cassert>
 #include <cmath>
 #include <limits>
@@ -47,6 +48,16 @@ int main(){
     mismatch=passes;mismatch[0].Warm=false;assert(A::Compare(mismatch,{60.,A::Rate::Engine,.95}).Result==A::Comparison::Invalid);
     passes[1].Readings=Snap(22.,8.,9.,20.);passes[2].Readings=Snap(23.,8.,9.,20.);assert(A::Compare(passes,{60.,A::Rate::Engine,.95}).Result==A::Comparison::Inconclusive);
     A::BoundedTuning tune;assert(!tune.Enable(false,3));assert(tune.Enable(true,3));assert(tune.Begin(5.,20.));assert(tune.Observe(6.,18.,false,16.)==A::Next::Wait);assert(tune.Observe(11.,24.,false,16.)==A::Next::Rollback);assert(tune.Observe(12.,16.,false,16.)==A::Next::Stop);
+    Compass::Registry registry;
+    auto descriptor=[](std::string id){Compass::Definition d;d.Id=std::move(id);d.Owner="Video";d.Category="Graphics";d.Label="Option";d.Description="Actual registered option";d.Increase="On";d.Decrease="Off";d.Recommendation="Original";d.Cost="Unknown";return d;};
+    auto rays=descriptor("Graphics.Hardware.RayTracing");assert(registry.Add(rays));
+    auto secret=descriptor("Graphics.Hardware.Mist");secret.Classification=Compass::Privacy::Consent;secret.Portable=false;secret.PresetEligible=false;secret.LockEligible=false;assert(registry.Add(secret));
+    auto arbitrary=descriptor("Profile.SecretName");assert(registry.Add(arbitrary));assert(registry.Seal());
+    A::DiagnosticInput info;info.BuildRevision=std::string(40,'a');info.Measurements=gpu;
+    info.Settings={{rays.Id,Compass::Value(true),Compass::Value(false),A::SettingSource::Saved,true,true},{secret.Id,Compass::Value(true),{},A::SettingSource::Saved,true,false},{arbitrary.Id,Compass::Value(true),{},A::SettingSource::Saved,true,false}};
+    assert(!A::RedactedReport(registry,info,false));auto report=A::RedactedReport(registry,info,true);
+    assert(report&&report->find(rays.Id)!=std::string::npos&&report->find("\"requested\":true,\"effective\":false")!=std::string::npos&&report->find(secret.Id)==std::string::npos&&report->find(arbitrary.Id)==std::string::npos&&report->find("\"display\":null")!=std::string::npos);
+    info.BuildRevision="D:/secret/world";assert(!A::RedactedReport(registry,info,true));
     // Reference calculations honor mass, gravity, density and units.
     const double g=Compass::Units::StandardGravity;const double v=std::sqrt(2.*g*1.28);
     auto earth=L::Jump(v,g,100.,100.);auto lunar=L::Jump(v,g/4.,100.,100.);assert(earth&&lunar&&std::abs(lunar->HeightM-5.12)<1e-9&&earth->HorizontalAcceleration==lunar->HorizontalAcceleration);assert(!L::Jump(v,0.,100.,100.));
