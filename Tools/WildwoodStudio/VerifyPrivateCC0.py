@@ -3,6 +3,7 @@ from pathlib import Path
 import math,os,sys,json
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from CC0Source import validate,sha,EXPECTED_MANIFEST,NATIVE_ROOT,IDS
+from FBXSourceTransform import native_specs
 MPC="/Game/Foundry/RuntimeFoliage/LivingGround/MPC_LivingGroundWind"
 MPC_SHA="743ead334fb1d0061f27ceca8042bd0a0b976e28cb9fa227a28fb3f82ff92555"
 def main():
@@ -18,9 +19,9 @@ def main():
     data=json.loads(original.read_text())
     assert data["status"]=="NATIVE_IMPORT_COMPLETE_REQUIRES_FRESH_VISUAL_MOTION_COLLISION_REVIEW" and data["source_manifest_sha256"]==EXPECTED_MANIFEST
     source=Path(os.environ["UNWRITTEN_STUDIO_CC0_SOURCE"])
-    source_rows=validate(source)
+    source_rows=native_specs(source,validate(source))
     specs={(r["id"],q["node"]):q for r in source_rows for q in r["meshes"]}
-    assert len(data["rows"])==len(specs)==25
+    assert len(data["rows"])==len(specs)==31
     files={q["package"]:q for q in data["private_files"]}
     assert len(files)==len(data["private_files"])
     sink=root/"Content/Foundry/StudioCC0"
@@ -33,6 +34,7 @@ def main():
     mpc_file=root/"Content/Foundry/RuntimeFoliage/LivingGround/MPC_LivingGroundWind.uasset"
     assert mpc_file.resolve()==mpc_file and sha(mpc_file)==MPC_SHA
     lib=u.MaterialEditingLibrary;editor=u.get_editor_subsystem(u.StaticMeshEditorSubsystem)
+    assert editor is not None
     from importlib.util import spec_from_file_location,module_from_spec
     helper=Path(__file__).resolve().parents[1]/"Verdant"/"Lantern"/"LivingGroundWind.py"
     spec=spec_from_file_location("StudioCC0FreshWind",helper);w=module_from_spec(spec);spec.loader.exec_module(w)

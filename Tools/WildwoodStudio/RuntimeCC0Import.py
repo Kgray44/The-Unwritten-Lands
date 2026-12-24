@@ -9,6 +9,7 @@ from pathlib import Path
 import os,sys,math,json
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from CC0Source import validate,sha,EXPECTED_MANIFEST,NATIVE_ROOT
+from FBXSourceTransform import native_specs
 def main():
     import unreal as u
     root=Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())).resolve()
@@ -18,7 +19,7 @@ def main():
     assert os.environ["UNWRITTEN_STUDIO_CC0_AUTHOR"]==EXPECTED_MANIFEST
     source=Path(os.environ["UNWRITTEN_STUDIO_CC0_SOURCE"])
     assert source.parent==work and source.name=="ForestArtCC0Candidates-20261224"
-    rows=validate(source)
+    rows=native_specs(source,validate(source))
     boundary=lambda: not (work/"gaming-mode.gate").exists() and not Path(os.environ["UNWRITTEN_STUDIO_CC0_YIELD"]).exists()
     assert boundary(),"Native author yield requested"
     sink=root/"Content/Foundry/StudioCC0"
@@ -28,6 +29,8 @@ def main():
     helper=Path(__file__).resolve().parents[1]/"Verdant"/"Lantern"/"LivingGroundWind.py"
     spec=spec_from_file_location("StudioCC0LivingGround",helper);w=module_from_spec(spec);spec.loader.exec_module(w)
     library=u.EditorAssetLibrary;tools=u.AssetToolsHelpers.get_asset_tools();lib=u.MaterialEditingLibrary
+    editor=u.get_editor_subsystem(u.StaticMeshEditorSubsystem)
+    assert editor is not None,"Full private editor required for native mesh inspection"
     mpc=u.load_asset("/Game/Foundry/RuntimeFoliage/LivingGround/MPC_LivingGroundWind")
     assert isinstance(mpc,u.MaterialParameterCollection),"Actual world wind collection missing; do not author motion stand-in"
     def task(file,folder,name=None,options=None):
@@ -103,13 +106,13 @@ def main():
                 "center_cm":[o.x,o.y,o.z],"extent_cm":[e.x,e.y,e.z]}
     receipt={"status":"NATIVE_IMPORT_ONLY_NOT_QUALIFIED","source_manifest_sha256":EXPECTED_MANIFEST,"publication_authority":False,"rows":[]}
     receipt_path=root/"Saved/StudioCC0Author.json"
-    editor=u.get_editor_subsystem(u.StaticMeshEditorSubsystem)
     for row in rows:
         assert boundary(),"Native author yield requested before asset group"
         aid=row["id"];provider=source/aid
         folder=NATIVE_ROOT+"/"+aid
         living=aid in ("nettle_plant","moss_01","shrub_04","shrub_02")
-        # Grouped shrub is intentionally quarantined until source degrouping.
+        # FBX has four independent shrub04 pieces (unlike grouped glTF).
+        # Alternate log LOD sources are recorded but never active scene variants.
         tex={k:texture(provider/"textures"/(aid+"_"+suffix),folder+"/Textures","T_"+name,usage)
             for k,suffix,name,usage in [("diffuse","diff_2k.jpg","Diffuse","color"),
              ("normal","nor_gl_2k.exr","Normal","normal"),("arm","arm_2k.png","ARM","mask")]}
@@ -120,17 +123,19 @@ def main():
                     "import_mesh":True,"import_as_skeletal":False,"import_materials":False,"import_textures":False}.items():ui.set_editor_property(k,v)
         cfg=ui.get_editor_property("static_mesh_import_data")
         for k,v in {"combine_meshes":False,"auto_generate_collision":False,"build_nanite":False,
-                    "normal_import_method":u.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS,"convert_scene":True,
+                    "normal_import_method":u.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS,"remove_degenerates":False,"convert_scene":True,
                     "convert_scene_unit":True,"import_uniform_scale":1.,
-                    # Preserve actual shrub node rotations; the translation of
-                    # an isolated catalogue piece is removed by seating later.
-                    "transform_vertex_to_absolute":any(q["source_authored_rotation_required"] for q in row["meshes"])}.items():cfg.set_editor_property(k,v)
+                    # Actual provider nodes contain scale 100 even though the
+                    # FBX header is centimeters. Baking native author transforms
+                    # applies the source scale and rotation exactly once; the
+                    # layout translation is removed only by ordinary seating.
+                    "transform_vertex_to_absolute":True}.items():cfg.set_editor_property(k,v)
         meshes=task(provider/(aid+"_2k.fbx"),folder+"/StaticMeshes",options=ui)
         assert len(meshes)==len(row["meshes"]) and all(isinstance(x,u.StaticMesh) for x in meshes),(aid,[str(x) for x in meshes])
         matched=[]
         for spec in row["meshes"]:
             candidates=[a for a in meshes if a.get_name().casefold().endswith(spec["node"].casefold())]
-            if len(candidates)!=1:raise ValueError("FBX/glTF mesh name mismatch "+spec["node"])
+            if len(candidates)!=1:raise ValueError("FBX source mesh name mismatch "+spec["node"])
             a=candidates[0];assert a not in matched;matched.append(a)
             assert boundary(),"Native author yield requested before saving mesh"
             assert editor.get_simple_collision_count(a)==0 and editor.get_convex_collision_count(a)==0

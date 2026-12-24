@@ -36,7 +36,7 @@ class TestSource(unittest.TestCase):
                       'prop(arm,"R",p.MP_AMBIENT_OCCLUSION)','prop(arm,"G",p.MP_ROUGHNESS)',
                       'prop(arm,"B",p.MP_METALLIC)',"native dimensions disagree","MP_WORLD_POSITION_OFFSET",
                       'LivingGroundRootZ",20','LivingGroundHeight",21',
-                      'auto_generate_collision":False','source_authored_rotation_required',
+                      'auto_generate_collision":False','"transform_vertex_to_absolute":True',
                       "NATIVE_IMPORT_COMPLETE_REQUIRES_FRESH_VISUAL_MOTION_COLLISION_REVIEW"]:
             self.assertIn(token,CODE)
         self.assertNotIn("replace_existing\":True",CODE)
@@ -59,4 +59,18 @@ class TestSource(unittest.TestCase):
                       "FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS"]:
             self.assertIn(token,CODE)
         self.assertNotIn("add_instances",CODE)
+    def test_actual_fbx_author_transforms_and_variants(self):
+        native=json.loads((TOOLS/"CC0FBXNativePalette.json").read_text())
+        self.assertEqual(native["source_manifest_sha256"],EXPECTED_MANIFEST)
+        self.assertEqual(native["source_fbx_model_count"],31)
+        self.assertEqual(native["source_candidate_lod0_count"],28)
+        rows={r["id"]:r for r in native["rows"]}
+        self.assertEqual({k:len(v["meshes"]) for k,v in rows.items()},{
+            "nettle_plant":6,"shrub_04":4,"moss_01":12,"dead_tree_trunk_02":4,"root_cluster_01":1,"shrub_02":4})
+        self.assertTrue(all(r["source_unit_scale_cm"]==1 for r in rows.values()))
+        self.assertTrue(all(all(abs(s-100)<.001 for s in m["source_model_scale"]) for r in rows.values() for m in r["meshes"]))
+        self.assertEqual(sum(m["triangles"] for m in rows["shrub_04"]["meshes"]),27327)
+        self.assertEqual(sorted(m["triangles"] for m in rows["dead_tree_trunk_02"]["meshes"]),[10390,20782,41564,83128])
+        self.assertEqual(sum(m["admission"]=="catalogue_only_alternate_lod" for m in rows["dead_tree_trunk_02"]["meshes"]),3)
+        self.assertEqual(sum(m["admission"]=="native_qualification_pending" for r in rows.values() for m in r["meshes"]),28)
 if __name__=="__main__":unittest.main()
