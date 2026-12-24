@@ -70,3 +70,19 @@ def validate_glade(ground,rows,expected):
     assert p.get("fresh_texture_bindings")==ground["organic_study"]["fresh_texture_bindings"]
     assert type(p.get("fresh_dependency_count")) is int and p["fresh_dependency_count"]>=9
     return True
+
+UPLAND_SHA="52deb14a48b441f9a755ea028084a805e59f0d2f8ccd941fd9ce3480a86153d9"
+UPLAND_POLICY="habitat_organic_upland_finish_v7"
+UPLAND_BINDINGS={**GLADE_BINDINGS,"LanternOrganicUpland":SCALAR_CLASS}
+def validate_upland(ground,rows,expected):
+    assert ground.get("runtime_code_sha256")==UPLAND_SHA and ground.get("prior_runtime_code_sha256")==GLADE_SHA and ground.get("ecology_policy")==UPLAND_POLICY
+    prior={**ground,"runtime_code_sha256":GLADE_SHA,"prior_runtime_code_sha256":FINISH_SHA,"ecology_policy":GLADE_POLICY}
+    assert validate_glade(prior,rows,expected)
+    p=ground.get("organic_upland")
+    assert isinstance(p,dict) and p.get("prior_receipt_sha256")=="3cb5d0e593a80ebba7e27cc848b2fd706e42a0e2cf48f8aa8cd512bd3f72a668" and p.get("prior_v6_shader_sha256")==GLADE_SHA
+    assert p.get("late_coverage_cap")==.94 and p.get("default")==1. and p.get("native_compile_errors")==[]
+    assert p.get("fresh_verified") is True and p.get("fresh_shader_sha256")==UPLAND_SHA
+    assert p.get("fresh_original_wires_preserved") is True and p.get("fresh_semantics_preserved") is True and p.get("fresh_default")==1.
+    assert p.get("fresh_texture_bindings")==ground["organic_study"]["fresh_texture_bindings"]
+    assert type(p.get("fresh_dependency_count")) is int and p["fresh_dependency_count"]>=9
+    return True

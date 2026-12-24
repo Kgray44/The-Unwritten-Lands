@@ -95,6 +95,11 @@ def ground_ecology_version(ground):
             and ground.get("prior_runtime_code_sha256")==GROUND_RUNTIME_CODE_SHA
             and ground.get("minimum_scan_share")==.42
             and ground.get("actual_source_channels")==["color","normal","roughness","occlusion"]):return 3
+    if (ground.get("runtime_code_sha256")==Organic.UPLAND_SHA
+            and ground.get("new_input_bindings")=={**GROUND_V3_BINDINGS,**Organic.UPLAND_BINDINGS}
+            and ground.get("ecology_policy")==Organic.UPLAND_POLICY and ground.get("prior_runtime_code_sha256")==Organic.GLADE_SHA
+            and ground.get("minimum_scan_share")==.42 and ground.get("ecology_default")==1.
+            and ground.get("actual_source_channels")==["color","normal","roughness","occlusion"]):return 7
     if (ground.get("runtime_code_sha256")==Organic.GLADE_SHA
             and ground.get("new_input_bindings")=={**GROUND_V3_BINDINGS,**Organic.GLADE_BINDINGS}
             and ground.get("ecology_policy")==Organic.GLADE_POLICY and ground.get("prior_runtime_code_sha256")==Organic.FINISH_SHA
@@ -330,7 +335,7 @@ def manifest(receipt: Path) -> list[dict]:
             or ground.get("microrelief_cm")!=2.8 or type(ground.get("parallax_steps")) is not int or ground["parallax_steps"]!=6
             or ground.get("height_channel")!="VaORHMap.B" or ground.get("actual_normal")!="VaNormalMap"
             or ground.get("original_custom_wires_preserved") is not True
-            or ground_ecology_version(ground) not in (2,3,4,5,6)
+            or ground_ecology_version(ground) not in (2,3,4,5,6,7)
             or ground["source_code_sha256"]==ground["runtime_code_sha256"]
             or ground.get("semantic_overrides_preserved") is not True or ground.get("source_packages_unchanged") is not True
             or type(ground.get("dependency_packages_checked")) is not int or ground["dependency_packages_checked"]<=0
@@ -344,8 +349,8 @@ def manifest(receipt: Path) -> list[dict]:
                 or row.get("source_sha256")!=source_hash or row.get("source_bytes")!=source_bytes
                 or row["sha256"]==source_hash):
             raise ValueError("Private Lantern exact source ground package provenance mismatch")
-    if ground_ecology_version(ground) in (4,5,6):
-        validate=Organic.validate_glade if ground_ecology_version(ground)==6 else Organic.validate_finish if ground_ecology_version(ground)==5 else Organic.validate
+    if ground_ecology_version(ground) in (4,5,6,7):
+        validate=Organic.validate_upland if ground_ecology_version(ground)==7 else Organic.validate_glade if ground_ecology_version(ground)==6 else Organic.validate_finish if ground_ecology_version(ground)==5 else Organic.validate
         try: validate(ground,filemap,json.loads(Path(__file__).with_name('OrganicFloorSourcePins.json').read_text(encoding='utf8')))
         except (AssertionError,KeyError,TypeError,ValueError) as exc:raise ValueError('Organic floor exact source or fresh native proof mismatch') from exc
     elif any(k.startswith(Organic.ROOT) for k in filemap):raise ValueError('Unqualified organic floor packages')
@@ -377,7 +382,9 @@ def requested(root: Path, env=os.environ) -> dict | None:
     rows = manifest(receipt)
     raw=json.loads(receipt.read_text(encoding="utf-8"))
     version=ground_ecology_version(raw["runtime_ground_derivation"])
-    ecology=version in (3,4,5,6)
+    if (version==7)!=(env.get("UNWRITTEN_LANTERN_UPLAND_TRIAL")=="1"):
+        raise RuntimeError("Explicit non-publishing V7 upland diagnostic required")
+    ecology=version in (3,4,5,6,7)
     opaque=verify_grass_opaque(raw,{r["package"]:r for r in rows})
     if env.get("UNWRITTEN_LANTERN_ECOLOGY")=="1" and not ecology:
         raise RuntimeError("Explicit Lantern V3 ground ecology author receipt required")
@@ -397,9 +404,10 @@ def requested(root: Path, env=os.environ) -> dict | None:
     return {"stage_relative": stage.relative_to(root).as_posix(), "receipt_sha256": sha(receipt), "files": len(rows), "bytes": total,
             "alder_wind_derived":any(row["package"].startswith(ALDER_WIND_ROOT) for row in rows),
             "ground_ecology_derived":ecology,"grass_opaque_derived":opaque,
-            **({"ground_organic_derived":True} if version in (4,5,6) else {}),
-            **({"ground_organic_finish":True} if version in (5,6) else {}),
-            **({"ground_organic_glade":True} if version==6 else {}),
+            **({"ground_organic_derived":True} if version in (4,5,6,7) else {}),
+            **({"ground_organic_finish":True} if version in (5,6,7) else {}),
+            **({"ground_organic_glade":True} if version in (6,7) else {}),
+            **({"ground_organic_upland":True} if version==7 else {}),
             **({"alder_wind_bounded":True} if bounded_alder_wind(raw.get("runtime_alder_wind")) else {}),
             **({"aspen_derived":True} if aspen else {}),**({"aspen_trial":True} if trial else {}),**({"native_alder_trial":True} if alder_trial else {}),**({"original_pivot_trial":True} if pivot else {})}
 
@@ -456,8 +464,8 @@ def install(root: Path, dest: Path, ticket: dict) -> list[str]:
     rows = manifest(receipt)
     raw=json.loads(receipt.read_text(encoding="utf-8"))
     version=ground_ecology_version(raw["runtime_ground_derivation"])
-    ecology=version in (3,4,5,6)
-    if bool(ticket.get('ground_organic_derived'))!=(version in (4,5,6)) or bool(ticket.get('ground_organic_finish'))!=(version in (5,6)) or bool(ticket.get('ground_organic_glade'))!=(version==6):raise RuntimeError('Private organic ground ticket mismatch')
+    ecology=version in (3,4,5,6,7)
+    if bool(ticket.get('ground_organic_derived'))!=(version in (4,5,6,7)) or bool(ticket.get('ground_organic_finish'))!=(version in (5,6,7)) or bool(ticket.get('ground_organic_glade'))!=(version in (6,7)) or bool(ticket.get('ground_organic_upland'))!=(version==7):raise RuntimeError('Private organic ground ticket mismatch')
     opaque=verify_grass_opaque(raw,{r["package"]:r for r in rows})
     if bool(ticket.get("ground_ecology_derived",False))!=ecology or bool(ticket.get("grass_opaque_derived",False))!=opaque:
         raise RuntimeError("Private ground/grass material ticket differs from exact receipt")
@@ -511,6 +519,7 @@ def install(root: Path, dest: Path, ticket: dict) -> list[str]:
 
 
 def cook_args(job: dict, src: Path) -> list[str]:
+    if (job.get("lantern_private") or {}).get("ground_organic_upland"):raise RuntimeError("V7 is a native diagnostic only; no package authority")
     if not job.get("lantern_private"):
         return []
     # UAT BuildCookRun parses one + separated cookdir argument (verified
@@ -526,7 +535,7 @@ def ensure(root: Path, dest: Path, ticket: dict) -> None:
     if sha(receipt)!=ticket["receipt_sha256"]:raise RuntimeError("Private Lantern receipt changed")
     rows=manifest(receipt)
     version=ground_ecology_version(json.loads(receipt.read_text(encoding='utf8'))['runtime_ground_derivation'])
-    if bool(ticket.get('ground_organic_derived'))!=(version in (4,5,6)) or bool(ticket.get('ground_organic_finish'))!=(version in (5,6)) or bool(ticket.get('ground_organic_glade'))!=(version==6):raise RuntimeError('Private organic ground ticket mismatch')
+    if bool(ticket.get('ground_organic_derived'))!=(version in (4,5,6,7)) or bool(ticket.get('ground_organic_finish'))!=(version in (5,6,7)) or bool(ticket.get('ground_organic_glade'))!=(version in (6,7)) or bool(ticket.get('ground_organic_upland'))!=(version==7):raise RuntimeError('Private organic ground ticket mismatch')
     verify_aspen_ticket(ticket,rows)
     if bool(ticket.get("alder_wind_bounded"))!=bounded_alder_wind(json.loads(receipt.read_text(encoding="utf8")).get("runtime_alder_wind")):raise RuntimeError("Bounded Alder receipt ticket mismatch")
     if len(rows)!=ticket["files"] or sum(r["bytes"] for r in rows)!=ticket["bytes"]:raise RuntimeError("Private Lantern receipt totals differ")

@@ -29,4 +29,18 @@ class Admission(unittest.TestCase):
             bad=copy.deepcopy(g);bad["organic_finish"][key]=value
             with self.assertRaises(AssertionError):validate_finish(bad,self.rows,self.pins)
         self.assertTrue(validate(self.g,self.rows,self.pins))
+    def test_v7_exact_new_control_and_prior_source_chain(self):
+        g=copy.deepcopy(self.g)
+        def proof(previous,prior_hash,sha,cap):
+            return {**g["organic_study"],previous:prior_hash,"late_coverage_cap":cap,"default":1.,"fresh_shader_sha256":sha}
+        g["organic_finish"]=proof("prior_v4_shader_sha256",SHA,FINISH_SHA,.88)
+        g["organic_glade"]={**proof("prior_v5_shader_sha256",FINISH_SHA,GLADE_SHA,.94),
+            "prior_receipt_sha256":"80a74031770d4958788b7d70aca3f664e979e63ff81997b5a0754c3f7b4cf9ba"}
+        g.update(runtime_code_sha256=UPLAND_SHA,prior_runtime_code_sha256=GLADE_SHA,ecology_policy=UPLAND_POLICY)
+        g["organic_upland"]={**proof("prior_v6_shader_sha256",GLADE_SHA,UPLAND_SHA,.94),
+            "prior_receipt_sha256":"3cb5d0e593a80ebba7e27cc848b2fd706e42a0e2cf48f8aa8cd512bd3f72a668"}
+        self.assertTrue(validate_upland(g,self.rows,self.pins))
+        for field,value in (("fresh_verified",False),("prior_receipt_sha256","b"*64),("fresh_texture_bindings",{}),("default",0.)):
+            bad=copy.deepcopy(g);bad["organic_upland"][field]=value
+            with self.assertRaises(AssertionError):validate_upland(bad,self.rows,self.pins)
 if __name__=="__main__":unittest.main()
