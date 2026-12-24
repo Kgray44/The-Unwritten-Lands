@@ -279,7 +279,7 @@ bool AIsland::BuildStudio()
     Generated.Add(Surface);
     FSHA1 Hash;Hash.Update(reinterpret_cast<const uint8*>(Pos.GetData()),Pos.Num()*sizeof(FVector));
     Hash.Update(reinterpret_cast<const uint8*>(Triangles.GetData()),Triangles.Num()*sizeof(int32));Hash.Final();
-    uint8 Bytes[20];Hash.GetHash(Bytes);Surface->GeometryKey=TEXT("Studio02_")+BytesToHex(Bytes,20);
+    uint8 Bytes[20];Hash.GetHash(Bytes);Surface->GeometryKey=TEXT("Studio03Hydraulic_")+BytesToHex(Bytes,20);
     Digest=(uint32(Bytes[0])<<24)|(uint32(Bytes[1])<<16)|(uint32(Bytes[2])<<8)|uint32(Bytes[3]);
     const double CollisionStarted=FPlatformTime::Seconds();
     Surface->CreateMeshSection_LinearColor(0,Pos,Triangles,Normals,UV,Metres,{},{},Colors,Tangents,true);
@@ -312,7 +312,13 @@ bool AIsland::BuildStudio()
     // No coastal tidal or runoff WPO on this shared physical inland surface.
     StreamWater->SetScalarParameterValue(TEXT("Runoff"),0.f);
     StreamWater->SetScalarParameterValue(TEXT("SwellGain"),0.f);
+    StreamWater->SetScalarParameterValue(TEXT("SwashReach"),0.f);
     StreamWater->SetVectorParameterValue(TEXT("RiverJet"),FLinearColor(0.f,0.f,0.f,0.f));
+    unsigned LoweredNodes=0,ChannelNodes=0;double MaximumDrop=0.;
+    for(const auto& N:Run.Field.Nodes())if(N.Channel){
+        ++ChannelNodes;const double Drop=N.WaterSurfaceM-N.MeshWaterStageM;if(Drop>1.e-9)++LoweredNodes;MaximumDrop=FMath::Max(MaximumDrop,Drop);
+    }
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_STAGE revision=1 design_channel_nodes=%u bankfull_lowered=%u max_drop_m=%.4f new_terrain_digest=%08x"),ChannelNodes,LoweredNodes,MaximumDrop,Digest);
     UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_MESH vertices=%d faces=%d wet_area_m2=%.3f steep_area_m2=%.3f max_grade=%.6f material=%s inland_uv=1 flow_solved=0"),WPos.Num(),WF.Num()/3,Water.AreaM2,Water.SteepAreaM2,Water.MaximumGrade,*CreekMaterial->GetPathName());
     const FIntPoint Key=TileAt(Run.SpawnM);
     if(Surface)Run.GroundLife.Begin(*this,SprayMaterial,*Surface);

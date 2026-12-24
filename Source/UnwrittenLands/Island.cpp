@@ -2165,7 +2165,7 @@ void AIsland::ApplyWeather(double Time, double Now, float Elapsed)
             // Studio has no dynamic runoff-height authority yet. Keep the exact
             // shared mesh water stage; rain ripples still update below.
             if (StreamWater&&!StudioRun) StreamWater->SetScalarParameterValue(TEXT("Runoff"),LastWetness);
-            if (Outflow.Rate>0.)
+            if (Outflow.Rate>0.&&!StudioRun)
             {
                 const FLinearColor Jet(Outflow.U,Outflow.V,Outflow.WithRunoff(LastWetness).Rate);
                 if (Water)
@@ -2219,7 +2219,7 @@ void AIsland::ApplyWeather(double Time, double Now, float Elapsed)
         if (!WeatherApplied || AppliedSwell!=Gain) Water->SetScalarParameterValue(TEXT("SwellGain"),Gain);
         if (!WeatherApplied || AppliedChop!=Chop) Water->SetScalarParameterValue(TEXT("Choppiness"),Chop);
     }
-    if (StreamWater && !MouthDepth.IsEmpty())
+    if (StreamWater && !StudioRun && !MouthDepth.IsEmpty())
     {
         if (!WeatherApplied || AppliedSwell!=Gain)
             StreamWater->SetScalarParameterValue(TEXT("SwellGain"),HasSwell ? Gain : 0.f);

@@ -42,7 +42,7 @@ inline bool BuildStudioAdaptive(const TerrainField& Field,AdaptiveMesh& Mesh,Ada
     if(!New.Build(Chosen,[&](double X,double Y,AdaptiveVertex& V){
         const auto Q=Field.SurfaceSample(X,Y);if(!Q.Valid)return false;
         V.HeightM=float(Q.HeightM);V.WaterM=float(Q.MeshWaterSurfaceM);
-        V.DrainageM=float(Q.DrainageDistanceM);V.Channel=Q.Channel&&Q.MeshWaterSurfaceM>Q.HeightM+.025;return true;
+        V.DrainageM=float(Q.DrainageDistanceM);V.Channel=Q.MeshWaterChannel&&Q.MeshWaterSurfaceM>Q.HeightM+.025;return true;
     }))return false;
     if(!New.ClassifyHabitat([&](const AdaptiveVertex& V,AdaptiveHabitat& H){
         TerrainSample Q;Q.Valid=true;Q.HeightM=V.HeightM;Q.WaterSurfaceM=V.WaterM;
