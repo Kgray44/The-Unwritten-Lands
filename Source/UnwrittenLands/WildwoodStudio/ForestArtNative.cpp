@@ -1,6 +1,13 @@
 #include "ForestArtNative.h"
 #include "StudioWoodOcclusion.h"
 #include "CC0ProductionSources.h"
+#include "HornbeamTrialSources.h"
+#include "Misc/FileHelper.h"
+#include "Misc/SecureHash.h"
+#include "HAL/FileManager.h"
+#include "Components/InstancedStaticMeshComponent.h"
+#include "StaticMeshResources.h"
+#include "Engine/Texture2D.h"
 #include "Misc/App.h"
 #include "Misc/Paths.h"
 #include "../Verdant/LanternPalette.h"
@@ -59,6 +66,47 @@ static bool CC0Enabled()
     return false; // Until a separately qualified release admission exists.
 #endif
 }
+static bool HornbeamRequested()
+{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    return FParse::Param(FCommandLine::Get(),TEXT("StudioHornbeamTrial"));
+#else
+    return false;
+#endif
+}
+static unsigned HornbeamMask()
+{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    // Receipt is an exact reviewed local artifact, not a launch flag that
+    // creates approval. Empty source pins deliberately deny entry.
+    if(!HornbeamRequested())return 0;
+    static const unsigned Admitted=[]()->unsigned{
+        using namespace HornbeamTrial;
+        FString Dir;const TCHAR* Args=FCommandLine::Get();
+        if(!ApprovedMask||(ApprovedMask&~7u)||FCString::Strlen(ApprovedReceiptSHA1)!=40||FCString::Strlen(ApprovedReceiptSHA256)!=64)return 0;
+        if(!FApp::IsUnattended()||!FParse::Param(Args,TEXT("WildwoodStudioProject"))||
+           !(FParse::Param(Args,TEXT("WildwoodStudioReview"))||FParse::Param(Args,TEXT("WildwoodStudioCoverage")))||
+           !FParse::Param(Args,TEXT("WaymarkTest"))||!FParse::Param(Args,TEXT("RenderOffscreen"))||
+           !FParse::Param(Args,TEXT("SaveToUserDir"))||!FParse::Value(Args,TEXT("UserDir="),Dir)||
+           !FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))||
+           !FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-")))return 0;
+        const FString Path=FPaths::Combine(Dir,TEXT("StudioHornbeamTrialReceipt.json"));
+        const int64 Size=IFileManager::Get().FileSize(*Path);
+        if(Size<=0||Size>256*1024)return 0;
+        TArray<uint8> Bytes;
+        if(!FFileHelper::LoadFileToArray(Bytes,*Path)||Bytes.Num()!=Size)return 0;
+        uint8 Hash[20];FSHA1::HashBuffer(Bytes.GetData(),uint64(Bytes.Num()),Hash);
+        if(!BytesToHex(Hash,20).Equals(ApprovedReceiptSHA1,ESearchCase::IgnoreCase))return 0;
+        // Offline driver independently verifies SHA256 and all package seals
+        // before/after the native trial. Runtime additionally checks real
+        // loaded source, material slots, native bounds and actual Nanite data.
+        return ApprovedMask;
+    }();
+    return Admitted;
+#else
+    return 0;
+#endif
+}
 static const CC0Source* CC0Spec(Role K,unsigned V)
 {
     if(V>=Variants(K))return nullptr;
@@ -71,7 +119,7 @@ const TCHAR* SourcePackage(Role K,unsigned VariantIndex)
     if(VariantIndex>=Variants(K))return nullptr;
     if(const auto* S=CC0Spec(K,VariantIndex))return S->Package;
     switch(K){
-    case Role::Spruce:return Sources::Spruce[VariantIndex];case Role::Aspen:return Sources::Aspen[VariantIndex];
+    case Role::Spruce:return Sources::Spruce[VariantIndex];case Role::Aspen:return Sources::Aspen[VariantIndex];case Role::Hornbeam:return HornbeamTrial::Candidates[VariantIndex].Mesh;
     case Role::SpruceYoung:return Sources::SpruceSapling[VariantIndex];case Role::AspenYoung:return Sources::AspenYoung[VariantIndex];case Role::AlderYoung:return Sources::AlderYoung[VariantIndex];
     case Role::Fern:return Sources::Fern[VariantIndex];case Role::Grass:return Sources::Grass[VariantIndex];case Role::Flower:return Sources::Flower[VariantIndex];
     case Role::Moss:return Sources::Moss[VariantIndex];case Role::Stone:return Sources::Stone[VariantIndex];case Role::Root:return Sources::Roots[VariantIndex];
@@ -87,6 +135,24 @@ FString ExactObjectPath(const TCHAR* Package)
 template<class T>T* Resolve(const TCHAR* Package)
 {
     const FString Path=ExactObjectPath(Package);return Path.IsEmpty()?nullptr:LoadObject<T>(nullptr,*Path);
+}
+static bool ExactHornbeam(UStaticMesh* Mesh,unsigned V,FString& Error)
+{
+    using namespace HornbeamTrial;
+    if(V>=UE_ARRAY_COUNT(Candidates)||!(HornbeamMask()&(1u<<V))||!Mesh||Mesh->GetPathName()!=ExactObjectPath(Candidates[V].Mesh)||
+       Mesh->IsCompiling()||!Mesh->HasValidNaniteData()||!Mesh->HasValidRenderData(true)){
+        Error=TEXT("Hornbeam exact private source/receipt/Nanite admission rejected");return false;}
+    const auto& S=Candidates[V];const FBox B=Mesh->GetBoundingBox();const FVector D=B.GetSize();
+    if(!B.IsValid||FMath::Abs(.01*D.X-S.WidthM)>.002||FMath::Abs(.01*D.Y-S.DepthM)>.002||FMath::Abs(.01*D.Z-S.HeightM)>.002||
+       FMath::Abs(B.Min.Z-S.RootMinCm)>.25||Mesh->GetStaticMaterials().Num()!=S.MaterialCount){
+        Error=TEXT("Hornbeam exact authored native bounds/root/slot count changed");return false;}
+    for(int32 I=0;I<S.MaterialCount;++I){auto* Mat=Mesh->GetMaterial(I);
+        if(!Mat||Mat->GetPathName()!=S.Materials[I]||Mat->GetBlendMode()!=BLEND_Masked){Error=TEXT("Hornbeam exact original masked material slot changed");return false;}}
+    for(const TCHAR* Texture:S.PivotTextures){
+        auto* T=Resolve<UTexture2D>(Texture);
+        if(!T||T->GetPathName()!=ExactObjectPath(Texture)){Error=TEXT("Hornbeam exact PP texture load failed");return false;}
+    }
+    return true;
 }
 namespace
 {
@@ -160,6 +226,8 @@ bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error,FStudioWindModeLease& 
 {
     Out=CrownMetrics{};
     if(!IsInGameThread()){Error=TEXT("Native crown admission requires the game thread.");return false;}
+    const unsigned PrivateHornbeam=HornbeamMask();
+    if(HornbeamRequested()&&!PrivateHornbeam){Error=TEXT("Hornbeam private trial has no exact independently reviewed motion and asset receipt");return false;}
     struct FSource{Role Kind;unsigned Variant;TStrongObjectPtr<USkeletalMesh> Asset;};
     TArray<FSource> Loaded;Loaded.Reserve(8);
 #if WITH_EDITOR
@@ -210,9 +278,10 @@ bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error,FStudioWindModeLease& 
     // and projected coverage. Existing material/Nanite admission unchanged.
     for(unsigned R=0;R<unsigned(Role::Count);++R)
     {
-        const Role K=Role(R);if(Mature(K)||(Young(K)&&!StaticYoung(K))||(CC0(K)&&!CC0Enabled()))continue;
+        const Role K=Role(R);if((Mature(K)&&!StaticMature(K))||(Young(K)&&!StaticYoung(K))||(CC0(K)&&!CC0Enabled())||(StaticMature(K)&&!PrivateHornbeam))continue;
         for(unsigned V=0;V<Variants(K);++V)
         {
+            if(StaticMature(K)&&!(PrivateHornbeam&(1u<<V)))continue;
             auto* Mesh=Resolve<UStaticMesh>(SourcePackage(K,V));
             if(!EnsureScanReady(Mesh,K,V,Error))return false;
             const FBox Box=Mesh->GetBoundingBox();const FVector D=Box.GetSize();
@@ -225,12 +294,16 @@ bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error,FStudioWindModeLease& 
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_CC0_SOURCE role=%u variant=%u source=%s width_m=%.7f depth_m=%.7f height_m=%.7f"),R,V,S->Package,Size.WidthM,Size.DepthM,Size.HeightM);
             }
             Measured.Scans[R][V]=Size;
-            if(StaticYoung(K)){
+            if(StaticMature(K)){
+                if(!ExactHornbeam(Mesh,V,Error))return false;
+                Measured.HornbeamWidthM[V]=FMath::Sqrt(Size.WidthM*Size.DepthM);
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_HORNBEAM_SOURCE variant=%u exact_native_scale=1 width_m=%.5f depth_m=%.5f height_m=%.5f"),V,Size.WidthM,Size.DepthM,Size.HeightM);
+            }else if(StaticYoung(K)){
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_ALDER_SOURCE role=%u variant=%u source=%s width_m=%.5f depth_m=%.5f height_m=%.5f"),R,V,*Mesh->GetPathName(),Size.WidthM,Size.DepthM,Size.HeightM);
             }else if(!CC0(K)){ UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_SOURCE role=%u variant=%u source=%s width_m=%.5f depth_m=%.5f height_m=%.5f"),R,V,*Mesh->GetPathName(),Size.WidthM,Size.DepthM,Size.HeightM);}
         }
     }
-    Measured.CC0Production=CC0Enabled();Measured.SpatialLayers=true;Measured.GeologicalLayers=true;Out=Measured;return true;
+    Measured.CC0Production=CC0Enabled();Measured.HornbeamMask=PrivateHornbeam;Measured.SpatialLayers=true;Measured.GeologicalLayers=true;Out=Measured;return true;
 }
 #if UE_BUILD_DEVELOPMENT
 bool VerifyPrivateCookedPalette(FString& Error)
@@ -238,7 +311,7 @@ bool VerifyPrivateCookedPalette(FString& Error)
     // Explicit disposable packaged route, not ordinary gameplay or editor authoring.
     // Every advertised source must be independently loadable from the cooked game.
     for(unsigned R=0;R<unsigned(Role::Count);++R){
-        const auto K=Role(R);if(CC0(K)&&!CC0Enabled())continue;
+        const auto K=Role(R);if((CC0(K)&&!CC0Enabled())||StaticMature(K))continue; // private Hornbeam editor-only
         for(unsigned V=0;V<Variants(K);++V){
             const TCHAR* Path=SourcePackage(K,V);bool Valid=false;
             if(Mature(K)||(Young(K)&&!StaticYoung(K)))Valid=EnsureSkinReady(Resolve<USkeletalMesh>(Path),K,V,Error);
@@ -382,7 +455,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
     };
     for(uint32 Key:Keys)
     {
-        const auto& Group=Groups.FindChecked(Key);const bool Alder=StaticYoung(Group.Kind);const bool Tree=Mature(Group.Kind)||(Young(Group.Kind)&&!Alder);
+        const auto& Group=Groups.FindChecked(Key);const bool Alder=StaticYoung(Group.Kind);const bool Hornbeam=StaticMature(Group.Kind);const bool Tree=(Mature(Group.Kind)&&!Hornbeam)||(Young(Group.Kind)&&!Alder);
         const TCHAR* Package=SourcePackage(Group.Kind,Group.Variant);TArray<FTransform> Poses;Poses.Reserve(Group.Items.Num());
         if(Tree)
         {
@@ -438,6 +511,47 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                 if(!Trunk->IsRegistered())return Fail(TEXT("Tree trunk collider failed"));++Out.TreeColliders;
                 if(SeatWitness&&!Mature(P.Kind))Out.SeatedItems.Last().PhysicalCollider=Trunk;
             }
+        }
+        else if(Hornbeam)
+        {
+            auto* Art=Resolve<UStaticMesh>(Package);FString Readiness;
+            if(!EnsureScanReady(Art,Group.Kind,Group.Variant,Readiness)||!ExactHornbeam(Art,Group.Variant,Readiness))return Fail(Readiness);
+            const FBox Bounds=Art->GetBoundingBox();
+            auto* Batch=NewObject<UInstancedStaticMeshComponent>(&Owner,NAME_None,RF_Transient|RF_DuplicateTransient);Attach(Batch);
+            Batch->ComponentTags.Add(TEXT("StudioHornbeamNative"));Batch->SetStaticMesh(Art);
+            // Exact proof used native ISM, original material slots, WPO and
+            // native Nanite. No HISM substitution, procedural mesh or wobble.
+            Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);Batch->SetCanEverAffectNavigation(false);
+            Batch->SetGenerateOverlapEvents(false);Batch->SetCastShadow(true);Batch->SetEvaluateWorldPositionOffset(true);
+            Batch->SetCullDistances(17000,23000);Batch->SetWorldPositionOffsetDisableDistance(17000);
+            Batch->SetBoundsScale(1.25f);
+            for(const auto& P:Group.Items){
+                if(P.Interaction!=Contact::Trunk||P.Scale<.92||P.Scale>1.08||P.TargetLengthM!=0.)return Fail(TEXT("Hornbeam native-scale trunk policy rejected"));
+                const FTransform Pose=Transform(P,Bounds,true);if(!Pose.IsValid())return Fail(TEXT("Hornbeam upright root pose rejected"));
+                Poses.Add(Pose);
+            }
+            Batch->AddInstances(Poses,false,false,false);Batch->RegisterComponent();
+            if(!Batch->IsRegistered()||Batch->GetInstanceCount()!=Poses.Num()||!Batch->bEvaluateWorldPositionOffset)return Fail(TEXT("Hornbeam native ISM registration failed"));
+            for(int32 I=0;I<Poses.Num();++I){
+                const auto& P=Group.Items[I];FTransform Actual;
+                if(!Batch->GetInstanceTransform(I,Actual,false)||!SamePose(Actual,Poses[I]))return Fail(TEXT("Hornbeam native pose readback failed"));
+                const FMatrix44f Matrix(Actual.ToMatrixWithScale());Out.PoseDigest=FCrc::MemCrc32(&Matrix,sizeof(Matrix),Out.PoseDigest);
+                // Existing mature trunk-only conservative query proxy; no
+                // crown collision or fake physical mesh. Actual radius fit
+                // remains an integrated native visual/contact gate.
+                const double Height=Bounds.GetSize().Z*Actual.GetScale3D().Z;
+                const float RadiusCm=float(FMath::Clamp(Height*.014,4.,48.));
+                const float HalfHeight=float(FMath::Clamp(Height*.15,25.,200.));
+                auto* Trunk=NewObject<UCapsuleComponent>(&Owner,NAME_None,RF_Transient|RF_DuplicateTransient);Attach(Trunk);
+                Trunk->SetCapsuleSize(RadiusCm,FMath::Max(RadiusCm,HalfHeight));Trunk->SetRelativeLocation(FVector(P.X*100.,P.Y*100.,(P.Z+P.EmbedM)*100.+HalfHeight));
+                Trunk->SetCollisionEnabled(ECollisionEnabled::QueryOnly);Trunk->SetCollisionObjectType(ECC_WorldStatic);Trunk->SetCollisionResponseToAllChannels(ECR_Block);
+                Trunk->SetGenerateOverlapEvents(false);Trunk->SetCanEverAffectNavigation(false);Trunk->SetHiddenInGame(true);Trunk->RegisterComponent();
+                if(!Trunk->IsRegistered())return Fail(TEXT("Hornbeam trunk proxy failed"));++Out.TreeColliders;
+                if(SeatWitness){FSeatedItem Item;Item.Id=P.Id;Item.AssemblyId=P.AssemblyId;Item.Kind=P.Kind;Item.Variant=P.Variant;Item.Component=Batch;Item.StaticIndex=I;Item.PhysicalCollider=Trunk;
+                    Item.SourceHeel=FVector(0,0,Bounds.Min.Z);Item.InitialHeelWorld=Batch->GetComponentTransform().TransformPosition(Actual.TransformPosition(Item.SourceHeel));Item.EmbedCm=P.EmbedM*100.;
+                    Out.SeatedItems.Add(MoveTemp(Item));}
+            }
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HORNBEAM_BATCH tile=%d,%d variant=%u source=%s instances=%d wpo=1 trunk_proxy=1 native_scale=1 asset_nanite=1"),Plan.X,Plan.Y,Group.Variant,Package,Poses.Num());
         }
         else
         {
@@ -548,7 +662,7 @@ bool ReadNearestSeat(const FNativeTile& Tile,UPrimitiveComponent& Surface,const 
             if(!Item.SkinId.IsValid()||!Skin->GetInstanceTransform(Item.SkinId,Actual,true)||!Skin->GetSkinnedAsset())continue;
             Source=Skin->GetSkinnedAsset()->GetPathName();Query=Skin->IsQueryCollisionEnabled();WPO=Skin->bEvaluateWorldPositionOffset;
         }
-        else if(auto* HISM=Cast<UHierarchicalInstancedStaticMeshComponent>(Owner))
+        else if(auto* HISM=Cast<UInstancedStaticMeshComponent>(Owner))
         {
             if(Item.StaticIndex<0||!HISM->GetInstanceTransform(Item.StaticIndex,Actual,true)||!HISM->GetStaticMesh())continue;
             Source=HISM->GetStaticMesh()->GetPathName();Query=HISM->IsQueryCollisionEnabled();RootedTag=HISM->ComponentHasTag(TEXT("GroundContactRooted"));WPO=HISM->bEvaluateWorldPositionOffset;
@@ -646,6 +760,14 @@ void RequestStudioVisualReadiness(AActor& Owner,const FVector& Eye,const FVector
         auto* Skin=Cast<USkeletalMesh>(Batch->GetSkinnedAsset());const auto* Data=Skin&&!Skin->IsCompiling()?Skin->GetResourceForRendering():nullptr;
         if(Data&&Data->HasValidNaniteData()&&Data->NaniteResourcesPtr)Sources.AddUnique(Data->NaniteResourcesPtr.Get());
     }
+    TInlineComponentArray<UInstancedStaticMeshComponent*> Static(&Owner);
+    for(auto* Batch:Static){
+        if(!IsValid(Batch)||!Batch->IsRegistered()||!Batch->ComponentHasTag(TEXT("StudioHornbeamNative")))continue;
+        const FVector Offset=Batch->Bounds.Origin-Eye;const double Distance=Offset.Size();
+        if(Distance>7200.||(Distance>800.&&FVector::DotProduct(Offset.GetSafeNormal(),Forward)<.05))continue;
+        auto* Mesh=Batch->GetStaticMesh();const auto* Data=Mesh&&!Mesh->IsCompiling()?Mesh->GetRenderData():nullptr;
+        if(Data&&Mesh->HasValidNaniteData()&&Data->NaniteResourcesPtr)Sources.AddUnique(Data->NaniteResourcesPtr.Get());
+    }
     ENQUEUE_RENDER_COMMAND(StudioPlayerReadiness)([Sources=MoveTemp(Sources),State](FRHICommandListImmediate&){
         int32 Count=0;
         const bool Manager=Nanite::GStreamingManager.IsInitialized()&&!Nanite::GStreamingManager.IsAsyncUpdateInProgress();
@@ -727,11 +849,21 @@ void FStudioWindModeLease::End()
     UE_LOG(LogTemp,Display,TEXT("STUDIO_WIND_SHARED_PROVIDER end provider_id=%u sources=%u transforms=%llu"),SharedProvider.Get()?SharedProvider.Get()->GetUniqueID():0u,Budget.Sources,static_cast<unsigned long long>(Budget.Transforms));
     Assets.Empty();SharedProvider.Reset();OwnerWorld.Reset();Budget={};Prior.Reset();
 }
-void SetStudioWind(UWorld& World,const FVector2D& WindMps)
+void SetStudioWind(UWorld& World,const FVector2D& WindMps,unsigned PrivateHornbeam)
 {
     // Real DynamicWind skeletal provider and real derived ground MPC; neither
     // set actor rotation nor implement a whole-tree wind wobble.
     Verdant::Lantern::ApplyWind(&World,WindMps,4.);
+    if(PrivateHornbeam&&PrivateHornbeam==HornbeamMask())
+        if(auto* Source=Resolve<UMaterialParameterCollection>(HornbeamTrial::WindMPC))
+            if(auto* Live=World.GetParameterCollectionInstance(Source)){
+                const float Ratio=float(FMath::Clamp(WindMps.Size()/4.,0.,3.));
+                bool Found=false;const float Noise=Source->GetScalarParameterDefaultValue(TEXT("Wind Noise"),Found);
+                if(Found)Live->SetScalarParameterValue(TEXT("Wind Noise"),Noise*Ratio);
+                // Actual source MPC Wind Direction is scalar periodic turns,
+                // not a vector. Existing ApplyWind is sole Speed/Strength/
+                // Direction owner, and the PP-specific scalar Noise is bounded.
+            }
     if(auto* MPC=Resolve<UMaterialParameterCollection>(TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MPC_LivingGroundWind")))
         if(auto* Live=World.GetParameterCollectionInstance(MPC))Live->SetVectorParameterValue(TEXT("WindVelocity"),FLinearColor(WindMps.X,WindMps.Y,0.f,0.f));
 }

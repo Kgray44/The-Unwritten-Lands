@@ -59,7 +59,7 @@ ArrivalPlan RankStudioArrival(std::uint64_t seed,const Sampler& sample,const For
                 if(d<.001)continue;
                 if((a.Interaction==Contact::Trunk||a.Interaction==Contact::Obstacle)&&forward>0.&&forward<8.&&lateral<a.HeelRadiusM+.55){safe=false;break;}
                 if(Mature(a.Kind)&&d<18.)++near;
-                if(Mature(a.Kind)&&d<32.&&forward/d>.58){++ahead;spruce|=a.Kind==Role::Spruce;aspen|=a.Kind==Role::Aspen;}
+                if(Mature(a.Kind)&&d<32.&&forward/d>.58){++ahead;spruce|=a.Kind==Role::Spruce;aspen|=Broadleaf(a.Kind);}
                 if(Rooted(a.Kind)&&d<12.&&forward/d>.35)++rooted;
             }
             if(!safe)continue;

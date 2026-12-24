@@ -45,7 +45,7 @@ struct FStudioWindModeLease;
 bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeTile& Out,FString& Error,FStudioWindModeLease& Wind,UPrimitiveComponent* TerrainSurface=nullptr);
 void RetireTile(AActor& Owner,FNativeTile& Tile);
 bool ReadNearestSeat(const FNativeTile& Tile,UPrimitiveComponent& Surface,const FVector& WorldProbe,Role Filter,FSeatProof& Out,double MaxDistanceCm=400.);
-void SetStudioWind(UWorld& World,const FVector2D& WindMps);
+void SetStudioWind(UWorld& World,const FVector2D& WindMps,unsigned PrivateHornbeam=0);
 const TCHAR* SourcePackage(Role Kind,unsigned Variant);
 bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error,FStudioWindModeLease& Wind);
 #if UE_BUILD_DEVELOPMENT

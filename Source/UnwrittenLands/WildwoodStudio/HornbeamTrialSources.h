@@ -1,0 +1,18 @@
+#pragma once
+#include "CoreMinimal.h"
+namespace WildwoodStudio::ForestArt::HornbeamTrial
+{
+// Actual private native inventory SHA256 8dd7829f3ae107591e9aab99a82315184ed8bcd745d69ec04336dfcfc5963377.
+// No binaries. Empty approval deliberately fails closed until reviewed actual motion.
+inline constexpr uint8 ApprovedMask=0;
+inline constexpr TCHAR ApprovedReceiptSHA1[]=TEXT("");
+inline constexpr TCHAR ApprovedReceiptSHA256[]=TEXT("");
+inline constexpr TCHAR InputManifestSHA256[]=TEXT("d8dfde5e76f75182887534f0582ddcbba15c0ecf597caeaafd139dc247234fcb");
+struct Spec {const TCHAR* Mesh;double WidthM,DepthM,HeightM,RootMinCm;int32 MaterialCount;const TCHAR* Materials[5];const TCHAR* PivotTextures[2];};
+inline constexpr Spec Candidates[]={
+    {TEXT("/Game/EuropeanHornbeam/Geometry/PivotPainter/SM_EuropeanHornbeam_Forest_02_PP"),14.801641846,12.115783691,15.205216064,-2.541748047,4,{TEXT("/Game/EuropeanHornbeam/Materials/PivotPainter/Forest/Forest_02/MI_EuropeanHornbeam_Forest_02_TwoSided.MI_EuropeanHornbeam_Forest_02_TwoSided"),TEXT("/Game/EuropeanHornbeam/Materials/PivotPainter/Forest/Forest_02/MI_EuropeanHornbeam_Forest_02_Tileable.MI_EuropeanHornbeam_Forest_02_Tileable"),TEXT("/Game/EuropeanHornbeam/Materials/PivotPainter/Forest/Forest_02/MI_EuropeanHornbeam_Forest_02_Decoration.MI_EuropeanHornbeam_Forest_02_Decoration"),TEXT("/Game/EuropeanHornbeam/Materials/Impostor/MI_Impostor_Forest_02.MI_Impostor_Forest_02"),nullptr},{TEXT("/Game/EuropeanHornbeam/Textures/PivotPainter/Forest/T_EuropeanHornbeam_Forest_02_DirLen"),TEXT("/Game/EuropeanHornbeam/Textures/PivotPainter/Forest/T_EuropeanHornbeam_Forest_02_PosParent")}},
+    {TEXT("/Game/EuropeanHornbeam/Geometry/PivotPainter/SM_EuropeanHornbeam_Field_02_PP"),13.586214294,16.376265869,15.898356934,-3.565917969,4,{TEXT("/Game/EuropeanHornbeam/Materials/PivotPainter/Field/Field_02/MI_EuropeanHornbeam_Field_02_TwoSided.MI_EuropeanHornbeam_Field_02_TwoSided"),TEXT("/Game/EuropeanHornbeam/Materials/PivotPainter/Field/Field_02/MI_EuropeanHornbeam_Field_02_Tileable.MI_EuropeanHornbeam_Field_02_Tileable"),TEXT("/Game/EuropeanHornbeam/Materials/PivotPainter/Field/Field_02/MI_EuropeanHornbeam_Field_02_Decoration.MI_EuropeanHornbeam_Field_02_Decoration"),TEXT("/Game/EuropeanHornbeam/Materials/Impostor/MI_Impostor_Field_02.MI_Impostor_Field_02"),nullptr},{TEXT("/Game/EuropeanHornbeam/Textures/PivotPainter/Field/T_EuropeanHornbeam_Field_02_DirLen"),TEXT("/Game/EuropeanHornbeam/Textures/PivotPainter/Field/T_EuropeanHornbeam_Field_02_PosParent")}},
+    {TEXT("/Game/EuropeanHornbeam/Geometry/PivotPainter/SM_EuropeanHornbeam_Field_01_PP"),12.547397156,12.925178223,16.655458984,-2.634277344,5,{TEXT("/Game/EuropeanHornbeam/Materials/PivotPainter/Field/Field_01/MI_EuropeanHornbeam_Field_01_TwoSided.MI_EuropeanHornbeam_Field_01_TwoSided"),TEXT("/Game/EuropeanHornbeam/Materials/PivotPainter/Field/Field_01/MI_EuropeanHornbeam_Field_01_Tileable.MI_EuropeanHornbeam_Field_01_Tileable"),TEXT("/Game/EuropeanHornbeam/Materials/SimpleWind/MI_EuropeanHornbeam_Trunk_01.MI_EuropeanHornbeam_Trunk_01"),TEXT("/Game/EuropeanHornbeam/Materials/PivotPainter/Field/Field_01/MI_EuropeanHornbeam_Field_01_Decoration.MI_EuropeanHornbeam_Field_01_Decoration"),TEXT("/Game/EuropeanHornbeam/Materials/Impostor/MI_Impostor_Field_01.MI_Impostor_Field_01")},{TEXT("/Game/EuropeanHornbeam/Textures/PivotPainter/Field/T_EuropeanHornbeam_Field_01_DirLen"),TEXT("/Game/EuropeanHornbeam/Textures/PivotPainter/Field/T_EuropeanHornbeam_Field_01_PosParent")}},
+};
+inline constexpr TCHAR WindMPC[]=TEXT("/Game/MSPresets/MS_Foliage_Material/MaterialParameterCollection/MPC_GlobalFoliageActor");
+}

@@ -16,7 +16,7 @@ using Verdant::Lantern::Rules::Mix;
 using Verdant::Lantern::Rules::Unit;
 inline constexpr double TileM=16., PatchStepM=4.5, CanopyStepM=6.2, Pi=3.141592653589793;
 inline constexpr unsigned TileBudget=320, CanopyBudget=12;
-enum class Role:unsigned char { Spruce,Aspen,SpruceYoung,AspenYoung,Fern,Grass,Flower,Moss,Stone,Root,Deadwood,Stump,Cliff,AlderYoung,ShrubMiddle,ShrubFringe,Nettle,LivingMoss,ScanDeadfall,ScanRoot,Count };
+enum class Role:unsigned char { Spruce,Aspen,SpruceYoung,AspenYoung,Fern,Grass,Flower,Moss,Stone,Root,Deadwood,Stump,Cliff,AlderYoung,ShrubMiddle,ShrubFringe,Nettle,LivingMoss,ScanDeadfall,ScanRoot,Hornbeam,Count };
 enum class Assembly:unsigned char { Canopy,FernBed,Deadfall,Regrowth,RockRidge,EdgeMeadow,GroundMass,TrunkGrove,GapSuccession,LargeDeadfall,RiverShelf,RockCompanion,CC0Visual,Midstory,Bedrock,Scree };
 enum class Contact:unsigned char { None,Rooted,Trunk,Obstacle };
 enum class GeologyBand:unsigned char { None,Outcrop,SteepOutcrop,Shoulder,Companion,Scree };
@@ -54,6 +54,8 @@ struct CrownMetrics
     std::array<double,3> SpruceWidthM{},AspenWidthM{};
     bool CC0Production=false; // only after the exact private source palette is admitted
     bool SpatialLayers=false; // independent Studio native art owner only
+    unsigned HornbeamMask=0; // exact reviewed private variants, default off
+    std::array<double,3> HornbeamWidthM{};
     bool GeologicalLayers=false; // same isolated native asset/terrain owner
     std::array<std::array<ScanDimensions,17>,unsigned(Role::Count)> Scans{};
     const ScanDimensions* Scan(Role kind,unsigned variant)const
@@ -106,16 +108,34 @@ inline bool Safe(const Site& s,double slope,double channelGap)
         s.WaterDepthM>=0.&&s.WaterDepthM<.05&&!s.Channel&&s.DrainageDistanceM>=channelGap&&s.Slope>=0.&&s.Slope<=slope&&n>.98&&n<1.02&&s.NormalZ>.5&&
         s.Moisture>=0.&&s.Moisture<=1.&&s.Exposure>=0.&&s.Exposure<=1.&&s.CanopyPotential>=0.&&s.CanopyPotential<=1.&&s.FernPotential>=0.&&s.FernPotential<=1.&&s.RockPotential>=0.&&s.RockPotential<=1.;
 }
-constexpr bool Mature(Role k){return k==Role::Spruce||k==Role::Aspen;}
+constexpr bool Mature(Role k){return k==Role::Spruce||k==Role::Aspen||k==Role::Hornbeam;}
+constexpr bool StaticMature(Role k){return k==Role::Hornbeam;}
+constexpr bool Broadleaf(Role k){return k==Role::Aspen||k==Role::Hornbeam;}
 inline bool FarLayer(const Placement& p){return Mature(p.Kind)||p.Group==Assembly::Midstory||p.Group==Assembly::Bedrock;}
 constexpr bool StaticYoung(Role k){return k==Role::AlderYoung;}
 constexpr bool Young(Role k){return k==Role::SpruceYoung||k==Role::AspenYoung||StaticYoung(k);}
-constexpr bool CC0(Role k){return k>=Role::ShrubMiddle&&k<Role::Count;}
+constexpr bool CC0(Role k){return k>=Role::ShrubMiddle&&k<=Role::ScanRoot;}
 constexpr bool CC0Living(Role k){return k>=Role::ShrubMiddle&&k<=Role::LivingMoss;}
 constexpr bool DeadfallRole(Role k){return k==Role::Deadwood||k==Role::ScanDeadfall||k==Role::ScanRoot;}
 constexpr bool Rooted(Role k){return k==Role::Fern||k==Role::Grass||k==Role::Flower||CC0Living(k);}
 constexpr bool Ecological(Assembly a){return a==Assembly::Bedrock||a==Assembly::Scree||a==Assembly::Midstory||a==Assembly::TrunkGrove||a==Assembly::GapSuccession||a==Assembly::LargeDeadfall||a==Assembly::RiverShelf||a==Assembly::RockCompanion;}
-constexpr unsigned Variants(Role k){switch(k){case Role::Spruce:case Role::Aspen:return 3;case Role::SpruceYoung:case Role::AspenYoung:return 1;case Role::AlderYoung:return 3;case Role::ShrubMiddle:case Role::ShrubFringe:return 4;case Role::Nettle:return 6;case Role::LivingMoss:return 12;case Role::ScanDeadfall:case Role::ScanRoot:return 1;case Role::Fern:return 4;case Role::Grass:return 17;case Role::Flower:return 5;case Role::Moss:return 6;case Role::Root:return 2;case Role::Stone:case Role::Deadwood:case Role::Stump:case Role::Cliff:return 1;default:return 0;}}
+constexpr unsigned Variants(Role k){switch(k){case Role::Spruce:case Role::Aspen:case Role::Hornbeam:return 3;case Role::SpruceYoung:case Role::AspenYoung:return 1;case Role::AlderYoung:return 3;case Role::ShrubMiddle:case Role::ShrubFringe:return 4;case Role::Nettle:return 6;case Role::LivingMoss:return 12;case Role::ScanDeadfall:case Role::ScanRoot:return 1;case Role::Fern:return 4;case Role::Grass:return 17;case Role::Flower:return 5;case Role::Moss:return 6;case Role::Root:return 2;case Role::Stone:case Role::Deadwood:case Role::Stump:case Role::Cliff:return 1;default:return 0;}}
+inline double CrownWidth(const CrownMetrics* m,const Placement& p)
+{
+    if(!m||!m->Valid())return 5.*p.Scale;
+    if(p.Kind==Role::Hornbeam)return m->HornbeamWidthM[p.Variant]*p.Scale;
+    return (p.Kind==Role::Aspen?m->AspenWidthM[p.Variant]:m->SpruceWidthM[p.Variant])*p.Scale;
+}
+inline unsigned HornbeamVariant(const CrownMetrics& m,const Site& h,std::uint64_t key)
+{
+    const double forest=std::clamp(.18+.65*h.CanopyPotential-.32*h.Exposure,.12,.82);
+    const std::array<double,3> weight{forest,.55*(1.-forest),.45*(1.-forest)};
+    double total=0.;for(unsigned v=0;v<3;++v)if((m.HornbeamMask&(1u<<v))&&m.Scan(Role::Hornbeam,v)&&m.HornbeamWidthM[v]>0.)total+=weight[v];
+    if(total<=0.)return 3u;
+    double roll=Unit(key^0xface21ull)*total;
+    for(unsigned v=0;v<3;++v)if((m.HornbeamMask&(1u<<v))&&m.Scan(Role::Hornbeam,v)&&m.HornbeamWidthM[v]>0.){roll-=weight[v];if(roll<=0.)return v;}
+    return 3u;
+}
 constexpr unsigned Variant(Role k,std::uint64_t seed,bool interior)
 {
     if(k==Role::Fern){constexpr unsigned large[]={1,2},small[]={0,3};return interior?large[seed%2]:small[seed%2];}
@@ -389,7 +409,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
     const bool layered=metrics&&metrics->SpatialLayers;
     const bool geological=layered&&metrics->GeologicalLayers;
     const double canopyStep=layered?5.30:CanopyStepM;
-    const double canopyHalo=geological?40.:layered?26.:((denseGround&&ecology)?19.:6.);
+    const double canopyHalo=metrics&&metrics->HornbeamMask?52.:geological?40.:layered?26.:((denseGround&&ecology)?19.:6.);
     const double patchHalo=denseGround&&ecology?10.:5.5;
     // Large-scale coherent species drift, not the original tree positions.
     // Mature source heights stay native with only occasional taller specimens.
@@ -423,6 +443,24 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
         const auto all=crowns;
         std::erase_if(crowns,[&](const Placement&p){for(const auto& other:all)if(other.Id<p.Id&&PhysicalConflict(p,other))return true;return false;});
     }
+    // Sparse native-scale broadleaf grove; replace only an eligible Aspen at
+    // its existing stable stem ID and position. No extra trunks or changes to
+    // spruce. Wide native crowns reserve >=10m between selected Hornbeams.
+    if(metrics&&metrics->HornbeamMask){
+        struct Pick {std::size_t Index;unsigned Variant;};std::vector<Pick> choices;
+        for(std::size_t i=0;i<crowns.size();++i){const auto& p=crowns[i];if(p.Kind!=Role::Aspen)continue;
+            const auto h=sample(p.X,p.Y);const double grove=Region(p.X,p.Y,34.,seed,0xface22ull);
+            const double chance=Ecology::Curve((grove-.36)/.52)*(.30+.45*h.Moisture)*(1.-.62*h.RockPotential);
+            if(h.Wet||h.WaterDepthM>.001||h.Slope>.42||h.DrainageDistanceM<2.5||Unit(p.Id^0xface23ull)>chance)continue;
+            const unsigned v=HornbeamVariant(*metrics,h,p.Id);if(v>=3u)continue;
+            choices.push_back({i,v});
+        }
+        for(const auto& pick:choices){auto& p=crowns[pick.Index];bool blocked=false;
+            for(const auto& other:choices){const auto& q=crowns[other.Index];if(q.Id<p.Id&&std::hypot(p.X-q.X,p.Y-q.Y)<10.){blocked=true;break;}}
+            if(blocked)continue;
+            p.Kind=Role::Hornbeam;p.Variant=pick.Variant;p.Scale=.92+.16*Unit(p.Id^0xface24ull);
+        }
+    }
     for(const auto& c:crowns)if(Owns(c,tx,ty)&&plan.Items.size()<(layered?20u:CanopyBudget))plan.Items.push_back(c);
     // Stable midstory scaffold belongs to BOTH the distant silhouette and
     // near physical scene, exactly once. No per-camera duplicate generation.
@@ -441,8 +479,8 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             if(!Safe(h,.57,1.8)||h.Wet||h.WaterDepthM>.001)continue;
             Ecology::CanopyContext c;
             for(const auto& t:crowns){const double dx=x-t.X,dy=y-t.Y;if(std::abs(dx)>10.||std::abs(dy)>10.)continue;const double d=std::hypot(dx,dy);if(d>10.)continue;
-                const double w=metrics->Valid()?(t.Kind==Role::Aspen?metrics->AspenWidthM[t.Variant]:metrics->SpruceWidthM[t.Variant])*t.Scale:5.*t.Scale;
-                c.Add(d,w,t.Kind==Role::Aspen);}
+                const double w=CrownWidth(metrics,t);
+                c.Add(d,w,Broadleaf(t.Kind));}
             const double colony=Region(x,y,15.,seed,0x993e2ull),edge=Ecology::Curve((h.CanopyPotential-.10)/.42);
             const double light=.42+.58*c.Light();
             const double weight=edge*(.28+.72*Ecology::Curve((colony-.15)/.62))*(.38+.62*h.Moisture)*light*(1.-.62*h.RockPotential);
@@ -628,8 +666,8 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
         const auto context=[&](double x,double y){
             Ecology::CanopyContext c;
             for(const auto& tree:crowns){const double dx=tree.X-x,dy=tree.Y-y;if(std::abs(dx)>10.||std::abs(dy)>10.)continue;const double d=std::hypot(dx,dy);if(d>10.)continue;
-                const double w=metrics&&metrics->Valid()?(tree.Kind==Role::Aspen?metrics->AspenWidthM[tree.Variant]:metrics->SpruceWidthM[tree.Variant])*tree.Scale:5.*tree.Scale;
-                c.Add(d,w,tree.Kind==Role::Aspen);}
+                const double w=CrownWidth(metrics,tree);
+                c.Add(d,w,Broadleaf(tree.Kind));}
             return c;
         };
         const auto eligible=[&](const Placement& p,const Site& h,double slope,double gap){
@@ -753,9 +791,9 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
         };
         for(const auto& parent:crowns)
         {
-            const Site h=sample(parent.X,parent.Y);if(Unit(parent.Id^0x314eull)>Ecology::TrunkBedWeight(h,parent.Kind==Role::Aspen))continue;
+            const Site h=sample(parent.X,parent.Y);if(Unit(parent.Id^0x314eull)>Ecology::TrunkBedWeight(h,Broadleaf(parent.Kind)))continue;
             const double angle=parent.Yaw+Pi*.6*Unit(parent.Id^0xa1ull),co=std::cos(angle),si=std::sin(angle);
-            const double growth=parent.Kind==Role::Aspen?1.16:.95;
+            const double growth=Broadleaf(parent.Kind)?1.16:.95;
             // Actual parent trunk -> exposed root spur + fungal/moist stone
             // at collar + grouped living leaves under its canopy fringe.
             attach(parent,Assembly::TrunkGrove,Role::Root,1,parent.X+.91*co,parent.Y+.91*si,1.15*growth,1.,.27,.075,Contact::None,true);
