@@ -7,9 +7,13 @@ class WoodOcclusionSource(unittest.TestCase):
         src=(ROOT/"Tools/WildwoodStudio/AuthorStudioWoodOcclusion.py").read_text()
         fresh=(ROOT/"Tools/WildwoodStudio/VerifyStudioWoodOcclusion.py").read_text()
         ast.parse(src);ast.parse(fresh)
-        for token in ("SOURCE_MODEL","delete_triangles_by_material_id","removed==n","compact_mesh(dm)","sparse.get(-1,0)==excluded","histogram(dm)=={0:original[0]}","generate_distance_field_as_if_two_sided","PRIVATE_EXACT_TREE_SOURCE_COPY","publication_authority"):
+        for token in ("SOURCE_MODEL","delete_triangles_by_material_id","removed==n","compact_mesh(dm)","sparse.get(-1,0)==excluded","histogram(dm)=={0:original[0]}","verify_wood_source_build_settings","PRIVATE_EXACT_TREE_SOURCE_COPY","publication_authority"):
             self.assertIn(token,src)
         self.assertIn("verify_wood_distance_field",fresh)
+        native=(ROOT/"Source/CanopyReview/Private/StudioWoodReadback.cpp").read_text()
+        for token in ("VerifyWoodSourceBuildSettings","GetSourceModel(0).BuildSettings","DistanceFieldResolutionScale","bGenerateDistanceFieldAsIfTwoSided","STUDIO_WOOD_SOURCE_BUILD"):
+            self.assertIn(token,native)
+        self.assertNotIn("u.get_editor_subsystem",src)
         self.assertIn("proof is True",fresh)
     def test_runtime_scoped_no_visible_or_collision(self):
         src=(ROOT/"Source/UnwrittenLands/WildwoodStudio/StudioWoodOcclusion.h").read_text()
