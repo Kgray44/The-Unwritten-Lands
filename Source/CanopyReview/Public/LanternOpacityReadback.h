@@ -14,4 +14,7 @@ class CANOPYREVIEW_API ULanternOpacityReadback : public UBlueprintFunctionLibrar
 public:
     UFUNCTION(BlueprintCallable, Category="Private Lantern diagnostics")
     static FString InspectBranchMask(UStaticMesh* Mesh, int32 Resolution);
+    // Distinct opaque-geometry proof; never relaxes the old mask gate.
+    UFUNCTION(BlueprintCallable, Category="Private Lantern diagnostics")
+    static FString InspectBranchRepresentation(UStaticMesh* Mesh);
 };
