@@ -4,6 +4,8 @@
 namespace Compass::LocalProfiles {
 constexpr std::size_t MaxProfiles=64,MaxMetadataBytes=512*1024;
 struct Record {
+    // LocalPlayer records archive current native preferences; only Profile
+    // records may participate in active owner-admission selection.
     Profile Personal;
     // Private local device/display/input-device annotation snapshots. These
     // are never exported or activated merely by loading a profile manifest.
@@ -69,7 +71,7 @@ class Library {
         return bool(Storage::EncodeProfile(p,1,Catalog));
     }
     bool ValidRecord(const Record& record)const{
-        if(record.Personal.Storage!=Scope::Profile||record.Personal.Label.empty()||!BoundedText(record.Personal.Label,128)||
+        if((record.Personal.Storage!=Scope::Profile&&record.Personal.Storage!=Scope::LocalPlayer)||record.Personal.Label.empty()||!BoundedText(record.Personal.Label,128)||
             !ProfileValues(record.Personal)||record.Calibration.size()>32)return false;
         for(const auto& c:record.Calibration){
             const auto scope=c.second.Storage;
@@ -80,7 +82,8 @@ class Library {
     }
     bool CanRevise()const{return Revision<std::numeric_limits<std::uint64_t>::max();}
     Result RecordSelection(std::string operation,const Id& profile){
-        if(!Records.count(profile)||!CanRevise())return Result::Reject("Selection metadata cannot be written");
+        const auto record=Records.find(profile);
+        if(record==Records.end()||record->second.Personal.Storage!=Scope::Profile||!CanRevise())return Result::Reject("Selection metadata cannot be written");
         Last=profile;LastOperation=std::move(operation);++Revision;return Result::Success();
     }
 public:
@@ -98,8 +101,8 @@ public:
             return Result::Reject("Invalid, oversized, duplicate or nonlocal profile record");
         const auto key=p.Key;Records.emplace(key,std::move(record));++Revision;return Result::Success();
     }
-    Result Create(Id key,std::string label){
-        Record record;record.Personal.Key=std::move(key);record.Personal.Label=std::move(label);
+    Result Create(Id key,std::string label,Scope archiveScope=Scope::Profile){
+        Record record;record.Personal.Key=std::move(key);record.Personal.Label=std::move(label);record.Personal.Storage=archiveScope;
         return AddExisting(std::move(record));
     }
     Result Rename(const Id& key,std::string label,std::uint64_t expected){
@@ -109,13 +112,13 @@ public:
     }
     Result Duplicate(const Id& source,Id target,std::string label,DuplicateOptions options={}){
         const auto* existing=Find(source);if(!existing)return Result::Reject("Source profile not found");
-        Record copy;copy.Personal.Key=std::move(target);copy.Personal.Label=std::move(label);copy.Personal.View=existing->Personal.View;
+        Record copy;copy.Personal.Key=std::move(target);copy.Personal.Label=std::move(label);copy.Personal.View=existing->Personal.View;copy.Personal.Storage=existing->Personal.Storage;
         auto copyEligible=[&](const Values& from,Values& to,Scope scope){
             for(const auto& p:from){const auto* d=Catalog->Find(p.first);
                 if(d&&d->Storage==scope&&!Storage::PrivateField(Catalog,p.first)&&Catalog->ValidateValue(p.first,p.second))to.emplace(p);}
         };
-        copyEligible(existing->Personal.Overrides,copy.Personal.Overrides,Scope::Profile);
-        copyEligible(existing->Personal.InheritedBaseline,copy.Personal.InheritedBaseline,Scope::Profile);
+        copyEligible(existing->Personal.Overrides,copy.Personal.Overrides,copy.Personal.Storage);
+        copyEligible(existing->Personal.InheritedBaseline,copy.Personal.InheritedBaseline,copy.Personal.Storage);
         if(options.CopyQuarantine)copy.Personal.Unknown=existing->Personal.Unknown;
         copy.Personal.BasePresets=existing->Personal.BasePresets;
         for(const auto& pin:existing->Personal.Pins){const auto* d=Catalog->Find(pin);if(d&&!Storage::PrivateField(Catalog,pin)&&d->QuickAccess)copy.Personal.Pins.push_back(pin);}
@@ -139,12 +142,12 @@ public:
     Result UpdateMetadata(Record after,std::uint64_t expectedLibrary,std::uint64_t expectedProfile){
         auto i=Records.find(after.Personal.Key);
         if(!CanRevise()||expectedLibrary!=Revision||i==Records.end()||i->second.Personal.Revision!=expectedProfile||
-            after.Personal.Revision<expectedProfile||!NameAvailable(after.Personal.Label,after.Personal.Key)||!ValidRecord(after))
+            after.Personal.Storage!=i->second.Personal.Storage||after.Personal.Revision<expectedProfile||!NameAvailable(after.Personal.Label,after.Personal.Key)||!ValidRecord(after))
             return Result::Reject("Profile identity, permissions, scope or revision changed");
         i->second=std::move(after);++Revision;return Result::Success();
     }
     std::optional<CompareResult> Compare(const Id& left,const Id& right)const{
-        const auto* a=Find(left);const auto* b=Find(right);if(!a||!b)return std::nullopt;
+        const auto* a=Find(left);const auto* b=Find(right);if(!a||!b||a->Personal.Storage!=b->Personal.Storage)return std::nullopt;
         CompareResult out;
         auto scan=[&](const Profile& x,const Profile& y,const Id& key){
             out.UnknownLeft+=x.Unknown.size();out.UnknownRight+=y.Unknown.size();
@@ -214,14 +217,14 @@ public:
         auto actual=Owner.ReadActive();
         if(!actual||!ValidBinding(*actual)){Active.reset();return Result::Reject("Owner identity not admitted");}
         const auto* found=Repository.Find(actual->ProfileKey);
-        if(!found||found->Personal.Revision!=actual->ProfileRevision){Active.reset();return Result::Reject("Actual owner profile requires explicit migration or selection");}
+        if(!found||found->Personal.Storage!=Scope::Profile||found->Personal.Revision!=actual->ProfileRevision){Active.reset();return Result::Reject("Actual owner profile requires explicit migration or selection");}
         if(Recovery&&Repository.LastConfirmed()!=actual->ProfileKey){Active.reset();return Result::Reject("Durable metadata and actual owner need recovery reconciliation");}
         Active=*actual;Recovery=false;return Result::Success();
     }
     std::optional<Ticket> Preview(const Id& target,std::string operation){
         if(Recovery||!Repository.Ready()||!Owner.ReadActive||operation.empty()||!BoundedText(operation,128))return std::nullopt;
         const auto* record=Repository.Find(target);auto current=Owner.ReadActive();
-        if(!record||!current||!ValidBinding(*current))return std::nullopt;
+        if(!record||record->Personal.Storage!=Scope::Profile||!current||!ValidBinding(*current))return std::nullopt;
         Offered=Ticket{std::move(operation),Repository.OwnerScope(),target,Repository.GenerationRevision(),record->Personal.Revision,*current};
         return Offered;
     }
@@ -230,6 +233,8 @@ public:
         if(!explicitlyApproved)return Result::Reject("Selection preview is not an activation");
         if(Recovery)return Result::Reject("Earlier selection needs recovery");
         if(!Owner.ReadActive||!Owner.Prepare||!Owner.Select||!Owner.Rollback||!Owner.Persist)return Result::Reject("Actual owner selection contract unavailable");
+        const auto* selected=Repository.Find(ticket.Target);
+        if(!selected||selected->Personal.Storage!=Scope::Profile)return Result::Reject("Local-player archive is not an activatable owner profile");
         if(ticket.Operation==Repository.LastSelectionOperation()&&ticket.Target==Repository.LastConfirmed()){
             auto read=Owner.ReadActive();if(read&&ValidBinding(*read)&&read->ProfileKey==ticket.Target&&read->ProfileRevision==ticket.ExpectedProfileRevision){Active=*read;return Result::Success();}
             Recovery=true;return Result::Reject("Repeated selection receipt no longer matches owner");
@@ -310,7 +315,7 @@ struct Manifest {
             }else return std::nullopt;
         }
         if(!flush()||fields!=std::set<char>{'G','O','R','S','T'}||generation==0||revision<library.Revision||
-           (!selected.empty()&&!library.Find(selected))||selected.empty()!=operation.empty()||!BoundedText(operation,128))return std::nullopt;
+           (!selected.empty()&&(!library.Find(selected)||library.Find(selected)->Personal.Storage!=Scope::Profile))||selected.empty()!=operation.empty()||!BoundedText(operation,128))return std::nullopt;
         library.Revision=revision;library.Last=std::move(selected);library.LastOperation=std::move(operation);
         return Decoded{std::move(library),generation};
     }
