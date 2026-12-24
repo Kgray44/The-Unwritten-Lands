@@ -807,6 +807,14 @@ struct FPracticeFlightProbe
                     // Rank actual dry and collision-screened terrain in the
                     // recovered-flight landing band, not the old first 80m.
                     // Physical wing sweeps and dry touchdown remain required.
+                    bool TerminalDry=true;
+                    for(int J=2*SwoopRunway.LandingFirst;J<=2*SwoopRunway.LandingLast&&TerminalDry;++J){
+                        for(double Offset:{-SwoopRunway.DryShoulderCm,0.,SwoopRunway.DryShoulderCm}){
+                            const auto G=Island->SampleEnvironment(Base+Heading*(J*500.)+Across*Offset);
+                            if(!G.bValid||(G.Water.Valid&&G.Water.SurfaceZ>G.FloorZ+10.)){TerminalDry=false;break;}
+                        }
+                    }
+                    if(!TerminalDry){Reject(Kestrel::FlareReject::DryRunout);continue;}
                     for(int J=SwoopRunway.LandingFirst;J<=SwoopRunway.LandingLast;++J){
                         auto P=Base+Heading*(J*1000.);
                         const auto G=Island->SampleEnvironment(P);
@@ -852,6 +860,7 @@ struct FPracticeFlightProbe
         Box->SetBoxExtent(FVector(600.,300.,20.));Box->SetCollisionProfileName(TEXT("BlockAll"));
         Box->RegisterComponent();
         const double Half=C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+        if(SwoopTrial)UE_LOG(LogTemp,Display,TEXT("LIVING_SWOOP_CORRIDOR dry_runout_m=%d landing_band_m=%d-%d shoulder_cm=%.1f screened=%d qualified=%d ranked_obstacles=%d"),SwoopRunway.Checkpoints*10,SwoopRunway.LandingFirst*10,SwoopRunway.LandingLast*10,SwoopRunway.DryShoulderCm,Screened,Qualified,BestObstacles);
         const FVector Deck=Here+FVector(0,0,LaunchHeight-Half-20.);
         Platform->SetActorLocationAndRotation(Deck,CourseHeading.Rotation());CourseDeckCenter=Deck;
         CourseStart=Deck+FVector(0,0,20.+Half+2.)-CourseHeading*450.;
@@ -988,8 +997,14 @@ struct FPracticeFlightProbe
                         SwoopRise=FMath::Max(SwoopRise,(C->GetActorLocation().Z-SwoopLowZ)*.01);
                         SwoopClimb=FMath::Max(SwoopClimb,V.Z*.01);
                         SwoopMinSpeed=FMath::Min(SwoopMinSpeed,AirSpeed);
+                        // Timestamp, world elevation, velocity and airspeed are the same actual probe tick.
+                        // Include the exact final pull sample before controls change; the ordinary component
+                        // ten-frame telemetry can miss a useful climb by up to a sixth of a second.
+                        UE_LOG(LogTemp,Display,TEXT("LIVING_SWOOP_SAMPLE time=%.6f altitude_m=%.5f velocity_ms=(%.5f,%.5f,%.5f) airspeed_ms=%.5f held=%d"),T-SwoopStart,C->GetActorLocation().Z*.01,V.X*.01,V.Y*.01,V.Z*.01,V.Size()*.01,int(PC->IsInputKeyDown(PC->BoundKey(EKeys::S))));
                         const double Rise=(C->GetActorLocation().Z-SwoopLowZ)*.01;
-                        if(AirSpeed>=12.&&Rise>SwoopRetainedRise){SwoopRetainedRise=Rise;SwoopRetainedSpeed=AirSpeed;}
+                        // The private calm arm proves zero wind, so the live current velocity is
+                        // the exact airspeed at this native sample, rather than the previous physics readout.
+                        if(V.Size()*.01>=12.&&Rise>SwoopRetainedRise){SwoopRetainedRise=Rise;SwoopRetainedSpeed=V.Size()*.01;}
                         const double TargetRise=HighDiveTrial?5.:3.;
                         if(SwoopClimb>.6&&SwoopRetainedRise>=TargetRise&&CaptureIdle()&&!IFileManager::Get().FileExists(*(FPaths::ProjectSavedDir()/TEXT("KestrelNativeSwoop.png"))))RequestCruiseCapture(FPaths::ProjectSavedDir()/TEXT("KestrelNativeSwoop.png"));
                         if((SwoopClimb>.6&&SwoopRetainedRise>=TargetRise&&SwoopStartSpeed-SwoopMinSpeed>1.&&T-SwoopStart>2.5)||T-SwoopStart>(HighDiveTrial?6.5:5.)||AirSpeed<9.2){ReleaseKey(PC->BoundKey(EKeys::S));PressThroughViewport(PC->BoundKey(EKeys::W),false);SwoopReleased=true;
