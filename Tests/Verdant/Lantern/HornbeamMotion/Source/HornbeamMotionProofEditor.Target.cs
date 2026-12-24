@@ -4,7 +4,7 @@ public class HornbeamMotionProofEditorTarget : TargetRules
     public HornbeamMotionProofEditorTarget(TargetInfo Target) : base(Target)
     {
         Type=TargetType.Editor;
-        DefaultBuildSettings=BuildSettingsVersion.V6;
+        DefaultBuildSettings=BuildSettingsVersion.V8;
         IncludeOrderVersion=EngineIncludeOrderVersion.Latest;
         ExtraModuleNames.Add("HornbeamMotionProof");
     }
