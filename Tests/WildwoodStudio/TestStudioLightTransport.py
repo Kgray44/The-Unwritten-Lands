@@ -12,7 +12,7 @@ class LightTransport(unittest.TestCase):
   for t in ("SetIntensity(","SetFogDensity(","SetCVar", "SaveConfig(","ColorSaturation", "AutoExposureBias="):
    self.assertNotIn(t,body)
  def test_independent_volume_and_existing_policy(self):
-  b=self.s.split('if(FParse::Param(FCommandLine::Get(),TEXT("StudioReferenceVolume")))',1)[1].split('if(!FParse::Param(FCommandLine::Get(),TEXT("StudioReferenceKey")))',1)[0]
+  b=self.s.split('if(LocalPlayable||FParse::Param(FCommandLine::Get(),TEXT("StudioReferenceVolume")))',1)[1].split('if(!FParse::Param(FCommandLine::Get(),TEXT("StudioReferenceKey")))',1)[0]
   for t in ('CVar(TEXT("r.Fog"))<=0.f','CVar(TEXT("r.VolumetricFog"))<=0.f','RadianceShafts','NoRadianceForest','Fog->GetWorld()!=&World','!Fog->ShouldRender()','!Sun->bCastVolumetricShadow','if(!WasEnabled)Fog->SetVolumetricFog(true)','VolumeActive=!WasEnabled&&Fog->bEnableVolumetricFog'):
    self.assertIn(t,b)
   self.assertNotIn('SetFogDensity',b); self.assertNotIn('SetVolumetricFogExtinctionScale',b)

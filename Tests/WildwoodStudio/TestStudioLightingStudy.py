@@ -7,7 +7,8 @@ class LightingStudy(unittest.TestCase):
   for t in ("Visiting(&World)","WildwoodStudioReview","RenderOffscreen","WaymarkTest","StudioLightingReadback","WayfinderTest-Studio-","D:/UnwrittenLands/Tests","StudioReferenceKey","ReferenceKelvin=4750.f","ReferenceIntensity=9.6f","ReferenceSky=1.15f","ReferenceAngle(-31.,142.,0.)","SLS_CapturedScene"):
    self.assertIn(t,self.s)
   begin=self.s.split("bool FStudioReferenceKey::Begin",1)[1].split("void FStudioReferenceKey::Read",1)[0]
-  self.assertLess(begin.index("if(!Diagnostic)return true;"),begin.index("Sun->SetWorldRotation"))
+  self.assertLess(begin.index("if(!Diagnostic&&!LocalPlayable)return true;"),begin.index("Sun->SetWorldRotation"))
+  self.assertLess(begin.index('if(!FParse::Param(FCommandLine::Get(),TEXT("StudioReferenceKey")))return true;'),begin.index("Sun->SetWorldRotation"))
   self.assertIn("B.Angle=ReferenceAngle",begin)
   self.assertIn("B.SkyIntensity=ReferenceSky",begin)
   for forbidden in ("SetFogDensity","SetVolumetricScatteringIntensity","AutoExposureBias=","ColorSaturation","SetIndirectLightingIntensity","SetCastShadow","SetWithCurrentPriority","NewObject","SpawnActor"):
