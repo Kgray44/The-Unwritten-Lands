@@ -27,10 +27,13 @@ class StudioIntegration(unittest.TestCase):
                   'CreateMeshSection_LinearColor(0,Pos,Triangles,Normals',
                   'Surface->SetCollisionProfileName(TEXT("BlockAll"))',
                   'Contact->MeanDepth=(P.W-P.H)*100.',
-                  'Sea->CreateMeshSection_LinearColor','Query(*StudioRun',
+                  'BuildWaterMesh(Run.Mesh,true)','BindHydraulicSections(*Sea,HydraulicMesh,HydraulicRoles','Query(*StudioRun',
                   'SetStudioWind','std::erase_if(Plan.Items','FarLayer(P)!=Canopy',
                   'RetireTile(*this','WildwoodStudio::GroundMaterial()'):
             self.assertIn(x,build)
+        water_native=read('WildwoodStudio/StudioWaterNative.h')
+        for token in ('Component.CreateMeshSection_LinearColor(Role,Pos,Expected.LocalIndices','VerifyHydraulicSectionSource(Component,Role,Source,Expected)','Geometry.UnsupportedFaceCount!=0','SubmittedFaces==int32(Source.Faces)','Actual->ProcIndexBuffer[I]!=uint32(Expected.LocalIndices[I])','FMath::Abs(A.UV2.Y)>1.e-6'):
+            self.assertIn(token,water_native)
         self.assertNotIn('PlantWildwood()',build)
         self.assertNotIn('ComparisonFloor(',build)
         self.assertIn('if(StudioWorld)return StudioGround',read("Water.cpp"))
