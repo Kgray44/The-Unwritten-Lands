@@ -1,0 +1,1257 @@
+{
+  "receipt_sha256": "865dead3ec846b692ea805510d7ea131fa294e75fc11a71ce1b8c69ec3c9e756",
+  "witness": {
+    "before_receipt_sha256": "002a28766da8cb875a6144054f5359fd85c38e5b30142c769339f4514925e11e",
+    "author_sha256": "7ad1333d737bd17ecd12444bc8ee3e9c88ec1298287d582d036fc8114bc0422e",
+    "fresh_verified": true,
+    "usage": "InstancedSkinnedMesh",
+    "fresh_usage_and_parameter_signatures": true
+  },
+  "rows": [
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Materials/MI_European_Aspen_Bark_01.uasset",
+      "old_sha256": "8c2163c9bf57f407ca1e09b3b4230963b8c120db947a59e66cb2cc5c40a86fb9",
+      "new_sha256": "76bdf35cc8452ff4b161cfaf996bbf97e77404578f0ed4f7a13963ba72e191ce",
+      "before_usage": false,
+      "before_override": false,
+      "after_usage": true,
+      "after_override": true,
+      "before": {
+        "parent": "<Object '/Game/Megaplant_Library/RuntimeMaterials/SampleAssets/Materials/MasterMaterials/MA_Foliage_Trees.MA_Foliage_Trees' (0xADDR) Class 'Material'>",
+        "scalar_parameter_values": "[{parameter_info: {name: \"Specular\", association: GlobalParameter, index: -1}, parameter_value: 2.400000}, {parameter_info: {name: \"Specular AO\", association: GlobalParameter, index: -1}, parameter_value: 0.500000}, {parameter_info: {name: \"Roughness AO\", association: GlobalParameter, index: -1}, parameter_value: 0.600000}, {parameter_info: {name: \"Roughness Contrast\", association: GlobalParameter, index: -1}, parameter_value: 2.000000}, {parameter_info: {name: \"Roughness Max\", association: GlobalParameter, index: -1}, parameter_value: 0.200000}, {parameter_info: {name: \"Roughness Min\", association: GlobalParameter, index: -1}, parameter_value: 1.200000}, {parameter_info: {name: \"Roughness Strength\", association: GlobalParameter, index: -1}, parameter_value: 1.000000}, {parameter_info: {name: \"Normal Strength\", association: GlobalParameter, index: -1}, parameter_value: 2.000000}, {parameter_info: {name: \"RefractionDepthBias\", association: GlobalParameter, index: -1}, parameter_value: 0.000000}]",
+        "vector_parameter_values": "[{parameter_info: {name: \"BaseColor Controls\", association: GlobalParameter, index: -1}, parameter_value: {r: 1.000000, g: 1.400000, b: 1.400000, a: 0.000000}}, {parameter_info: {name: \"BaseColor Tint\", association: GlobalParameter, index: -1}, parameter_value: {r: 0.500000, g: 0.490598, b: 0.481771, a: 1.000000}}]",
+        "texture_parameter_values": "[{parameter_info: {name: \"Base Color\", association: GlobalParameter, index: -1}, parameter_value: \"/Script/Engine.Texture2D'/Game/Megaplant_Library/Tree_European_Aspen/Textures/T_European_Aspen_Bark_01_C.T_European_Aspen_Bark_01_C'\"}, {parameter_info: {name: \"Normal\", association: GlobalParameter, index: -1}, parameter_value: \"/Script/Engine.Texture2D'/Game/Megaplant_Library/Tree_European_Aspen/Textures/T_European_Aspen_Bark_01_NAH.T_European_Aspen_Bark_01_NAH'\"}]",
+        "other_usage": {
+          "MATUSAGE_BEAM_TRAILS": [
+            false,
+            false
+          ],
+          "MATUSAGE_CLOTHING": [
+            false,
+            false
+          ],
+          "MATUSAGE_CURVES": [
+            false,
+            false
+          ],
+          "MATUSAGE_EDITOR_COMPOSITING": [
+            false,
+            false
+          ],
+          "MATUSAGE_GEOMETRY_CACHE": [
+            false,
+            false
+          ],
+          "MATUSAGE_GEOMETRY_COLLECTIONS": [
+            false,
+            false
+          ],
+          "MATUSAGE_HAIR_STRANDS": [
+            false,
+            false
+          ],
+          "MATUSAGE_HETEROGENEOUS_VOLUMES": [
+            false,
+            false
+          ],
+          "MATUSAGE_INSTANCED_STATIC_MESHES": [
+            true,
+            false
+          ],
+          "MATUSAGE_LIDAR_POINT_CLOUD": [
+            false,
+            false
+          ],
+          "MATUSAGE_MESH_DEFORMER": [
+            true,
+            false
+          ],
+          "MATUSAGE_MESH_PARTICLES": [
+            false,
+            false
+          ],
+          "MATUSAGE_MORPH_TARGETS": [
+            false,
+            false
+          ],
+          "MATUSAGE_NANITE": [
+            true,
+            false
+          ],
+          "MATUSAGE_NANITE_ASSEMBLIES": [
+            true,
+            false
+          ],
+          "MATUSAGE_NEURAL_NETWORKS": [
+            false,
+            false
+          ],
+          "MATUSAGE_NIAGARA_MESH_PARTICLES": [
+            true,
+            false
+          ],
+          "MATUSAGE_NIAGARA_RIBBONS": [
+            false,
+            false
+          ],
+          "MATUSAGE_NIAGARA_SPRITES": [
+            false,
+            false
+          ],
+          "MATUSAGE_PARTICLE_SPRITES": [
+            false,
+            false
+          ],
+          "MATUSAGE_SKELETAL_MESH": [
+            true,
+            false
+          ],
+          "MATUSAGE_SPLINE_MESH": [
+            false,
+            false
+          ],
+          "MATUSAGE_STATIC_LIGHTING": [
+            false,
+            false
+          ],
+          "MATUSAGE_STATIC_MESH": [
+            true,
+            false
+          ],
+          "MATUSAGE_VIRTUAL_HEIGHTFIELD_MESH": [
+            false,
+            false
+          ],
+          "MATUSAGE_VOLUMETRIC_CLOUD": [
+            false,
+            false
+          ],
+          "MATUSAGE_VOXELS": [
+            true,
+            false
+          ],
+          "MATUSAGE_WATER": [
+            false,
+            false
+          ]
+        }
+      },
+      "after": {
+        "parent": "<Object '/Game/Megaplant_Library/RuntimeMaterials/SampleAssets/Materials/MasterMaterials/MA_Foliage_Trees.MA_Foliage_Trees' (0xADDR) Class 'Material'>",
+        "scalar_parameter_values": "[{parameter_info: {name: \"Specular\", association: GlobalParameter, index: -1}, parameter_value: 2.400000}, {parameter_info: {name: \"Specular AO\", association: GlobalParameter, index: -1}, parameter_value: 0.500000}, {parameter_info: {name: \"Roughness AO\", association: GlobalParameter, index: -1}, parameter_value: 0.600000}, {parameter_info: {name: \"Roughness Contrast\", association: GlobalParameter, index: -1}, parameter_value: 2.000000}, {parameter_info: {name: \"Roughness Max\", association: GlobalParameter, index: -1}, parameter_value: 0.200000}, {parameter_info: {name: \"Roughness Min\", association: GlobalParameter, index: -1}, parameter_value: 1.200000}, {parameter_info: {name: \"Roughness Strength\", association: GlobalParameter, index: -1}, parameter_value: 1.000000}, {parameter_info: {name: \"Normal Strength\", association: GlobalParameter, index: -1}, parameter_value: 2.000000}, {parameter_info: {name: \"RefractionDepthBias\", association: GlobalParameter, index: -1}, parameter_value: 0.000000}]",
+        "vector_parameter_values": "[{parameter_info: {name: \"BaseColor Controls\", association: GlobalParameter, index: -1}, parameter_value: {r: 1.000000, g: 1.400000, b: 1.400000, a: 0.000000}}, {parameter_info: {name: \"BaseColor Tint\", association: GlobalParameter, index: -1}, parameter_value: {r: 0.500000, g: 0.490598, b: 0.481771, a: 1.000000}}]",
+        "texture_parameter_values": "[{parameter_info: {name: \"Base Color\", association: GlobalParameter, index: -1}, parameter_value: \"/Script/Engine.Texture2D'/Game/Megaplant_Library/Tree_European_Aspen/Textures/T_European_Aspen_Bark_01_C.T_European_Aspen_Bark_01_C'\"}, {parameter_info: {name: \"Normal\", association: GlobalParameter, index: -1}, parameter_value: \"/Script/Engine.Texture2D'/Game/Megaplant_Library/Tree_European_Aspen/Textures/T_European_Aspen_Bark_01_NAH.T_European_Aspen_Bark_01_NAH'\"}]",
+        "other_usage": {
+          "MATUSAGE_BEAM_TRAILS": [
+            false,
+            false
+          ],
+          "MATUSAGE_CLOTHING": [
+            false,
+            false
+          ],
+          "MATUSAGE_CURVES": [
+            false,
+            false
+          ],
+          "MATUSAGE_EDITOR_COMPOSITING": [
+            false,
+            false
+          ],
+          "MATUSAGE_GEOMETRY_CACHE": [
+            false,
+            false
+          ],
+          "MATUSAGE_GEOMETRY_COLLECTIONS": [
+            false,
+            false
+          ],
+          "MATUSAGE_HAIR_STRANDS": [
+            false,
+            false
+          ],
+          "MATUSAGE_HETEROGENEOUS_VOLUMES": [
+            false,
+            false
+          ],
+          "MATUSAGE_INSTANCED_STATIC_MESHES": [
+            true,
+            false
+          ],
+          "MATUSAGE_LIDAR_POINT_CLOUD": [
+            false,
+            false
+          ],
+          "MATUSAGE_MESH_DEFORMER": [
+            true,
+            false
+          ],
+          "MATUSAGE_MESH_PARTICLES": [
+            false,
+            false
+          ],
+          "MATUSAGE_MORPH_TARGETS": [
+            false,
+            false
+          ],
+          "MATUSAGE_NANITE": [
+            true,
+            false
+          ],
+          "MATUSAGE_NANITE_ASSEMBLIES": [
+            true,
+            false
+          ],
+          "MATUSAGE_NEURAL_NETWORKS": [
+            false,
+            false
+          ],
+          "MATUSAGE_NIAGARA_MESH_PARTICLES": [
+            true,
+            false
+          ],
+          "MATUSAGE_NIAGARA_RIBBONS": [
+            false,
+            false
+          ],
+          "MATUSAGE_NIAGARA_SPRITES": [
+            false,
+            false
+          ],
+          "MATUSAGE_PARTICLE_SPRITES": [
+            false,
+            false
+          ],
+          "MATUSAGE_SKELETAL_MESH": [
+            true,
+            false
+          ],
+          "MATUSAGE_SPLINE_MESH": [
+            false,
+            false
+          ],
+          "MATUSAGE_STATIC_LIGHTING": [
+            false,
+            false
+          ],
+          "MATUSAGE_STATIC_MESH": [
+            true,
+            false
+          ],
+          "MATUSAGE_VIRTUAL_HEIGHTFIELD_MESH": [
+            false,
+            false
+          ],
+          "MATUSAGE_VOLUMETRIC_CLOUD": [
+            false,
+            false
+          ],
+          "MATUSAGE_VOXELS": [
+            true,
+            false
+          ],
+          "MATUSAGE_WATER": [
+            false,
+            false
+          ]
+        }
+      }
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Materials/MI_European_Aspen_Foliage_01.uasset",
+      "old_sha256": "5aa7f4b43db85d77c3374e001db95e2a802d37fda8bfd370040a8c5fadd50249",
+      "new_sha256": "5317593083ca4309f5d5e64e9eb1cff386565a2b3f1288fe00f04d55ea808929",
+      "before_usage": false,
+      "before_override": false,
+      "after_usage": true,
+      "after_override": true,
+      "before": {
+        "parent": "<Object '/Game/Megaplant_Library/RuntimeMaterials/SampleAssets/Materials/MasterMaterials/MA_Foliage_Trees.MA_Foliage_Trees' (0xADDR) Class 'Material'>",
+        "scalar_parameter_values": "[{parameter_info: {name: \"Specular Leaves\", association: GlobalParameter, index: -1}, parameter_value: 0.250000}, {parameter_info: {name: \"Roughness Contrast\", association: GlobalParameter, index: -1}, parameter_value: 0.500000}, {parameter_info: {name: \"Roughness Health Mask\", association: GlobalParameter, index: -1}, parameter_value: 1.000000}, {parameter_info: {name: \"Roughness Leaves Strength\", association: GlobalParameter, index: -1}, parameter_value: 2.500000}, {parameter_info: {name: \"Health Offset\", association: GlobalParameter, index: -1}, parameter_value: 7.000000}, {parameter_info: {name: \"RefractionDepthBias\", association: GlobalParameter, index: -1}, parameter_value: 0.000000}]",
+        "vector_parameter_values": "[{parameter_info: {name: \"BaseColor Controls\", association: GlobalParameter, index: -1}, parameter_value: {r: 1.000000, g: 1.000000, b: 1.000000, a: 0.000000}}, {parameter_info: {name: \"BaseColor Tint\", association: GlobalParameter, index: -1}, parameter_value: {r: 0.515625, g: 0.448750, b: 0.315058, a: 1.000000}}, {parameter_info: {name: \"Translucency Tint\", association: GlobalParameter, index: -1}, parameter_value: {r: 0.628125, g: 0.572829, b: 0.298226, a: 1.000000}}, {parameter_info: {name: \"Season Color 1\", association: GlobalParameter, index: -1}, parameter_value: {r: 1.000000, g: 0.678163, b: 0.000000, a: 1.000000}}, {parameter_info: {name: \"Season Color 2\", association: GlobalParameter, index: -1}, parameter_value: {r: 5.000000, g: 2.052971, b: 0.000001, a: 1.000000}}]",
+        "texture_parameter_values": "[{parameter_info: {name: \"Base Color\", association: GlobalParameter, index: -1}, parameter_value: \"/Script/Engine.Texture2D'/Game/Megaplant_Library/Tree_European_Aspen/Textures/T_European_Aspen_Foliage_01_CA.T_European_Aspen_Foliage_01_CA'\"}, {parameter_info: {name: \"Normal\", association: GlobalParameter, index: -1}, parameter_value: \"/Script/Engine.Texture2D'/Game/Megaplant_Library/Tree_European_Aspen/Textures/T_European_Aspen_Foliage_01_NT.T_European_Aspen_Foliage_01_NT'\"}]",
+        "other_usage": {
+          "MATUSAGE_BEAM_TRAILS": [
+            false,
+            false
+          ],
+          "MATUSAGE_CLOTHING": [
+            false,
+            false
+          ],
+          "MATUSAGE_CURVES": [
+            false,
+            false
+          ],
+          "MATUSAGE_EDITOR_COMPOSITING": [
+            false,
+            false
+          ],
+          "MATUSAGE_GEOMETRY_CACHE": [
+            false,
+            false
+          ],
+          "MATUSAGE_GEOMETRY_COLLECTIONS": [
+            false,
+            false
+          ],
+          "MATUSAGE_HAIR_STRANDS": [
+            false,
+            false
+          ],
+          "MATUSAGE_HETEROGENEOUS_VOLUMES": [
+            false,
+            false
+          ],
+          "MATUSAGE_INSTANCED_STATIC_MESHES": [
+            true,
+            false
+          ],
+          "MATUSAGE_LIDAR_POINT_CLOUD": [
+            false,
+            false
+          ],
+          "MATUSAGE_MESH_DEFORMER": [
+            true,
+            false
+          ],
+          "MATUSAGE_MESH_PARTICLES": [
+            false,
+            false
+          ],
+          "MATUSAGE_MORPH_TARGETS": [
+            false,
+            false
+          ],
+          "MATUSAGE_NANITE": [
+            true,
+            false
+          ],
+          "MATUSAGE_NANITE_ASSEMBLIES": [
+            true,
+            false
+          ],
+          "MATUSAGE_NEURAL_NETWORKS": [
+            false,
+            false
+          ],
+          "MATUSAGE_NIAGARA_MESH_PARTICLES": [
+            true,
+            false
+          ],
+          "MATUSAGE_NIAGARA_RIBBONS": [
+            false,
+            false
+          ],
+          "MATUSAGE_NIAGARA_SPRITES": [
+            false,
+            false
+          ],
+          "MATUSAGE_PARTICLE_SPRITES": [
+            false,
+            false
+          ],
+          "MATUSAGE_SKELETAL_MESH": [
+            true,
+            false
+          ],
+          "MATUSAGE_SPLINE_MESH": [
+            false,
+            false
+          ],
+          "MATUSAGE_STATIC_LIGHTING": [
+            false,
+            false
+          ],
+          "MATUSAGE_STATIC_MESH": [
+            true,
+            false
+          ],
+          "MATUSAGE_VIRTUAL_HEIGHTFIELD_MESH": [
+            false,
+            false
+          ],
+          "MATUSAGE_VOLUMETRIC_CLOUD": [
+            false,
+            false
+          ],
+          "MATUSAGE_VOXELS": [
+            true,
+            false
+          ],
+          "MATUSAGE_WATER": [
+            false,
+            false
+          ]
+        }
+      },
+      "after": {
+        "parent": "<Object '/Game/Megaplant_Library/RuntimeMaterials/SampleAssets/Materials/MasterMaterials/MA_Foliage_Trees.MA_Foliage_Trees' (0xADDR) Class 'Material'>",
+        "scalar_parameter_values": "[{parameter_info: {name: \"Specular Leaves\", association: GlobalParameter, index: -1}, parameter_value: 0.250000}, {parameter_info: {name: \"Roughness Contrast\", association: GlobalParameter, index: -1}, parameter_value: 0.500000}, {parameter_info: {name: \"Roughness Health Mask\", association: GlobalParameter, index: -1}, parameter_value: 1.000000}, {parameter_info: {name: \"Roughness Leaves Strength\", association: GlobalParameter, index: -1}, parameter_value: 2.500000}, {parameter_info: {name: \"Health Offset\", association: GlobalParameter, index: -1}, parameter_value: 7.000000}, {parameter_info: {name: \"RefractionDepthBias\", association: GlobalParameter, index: -1}, parameter_value: 0.000000}]",
+        "vector_parameter_values": "[{parameter_info: {name: \"BaseColor Controls\", association: GlobalParameter, index: -1}, parameter_value: {r: 1.000000, g: 1.000000, b: 1.000000, a: 0.000000}}, {parameter_info: {name: \"BaseColor Tint\", association: GlobalParameter, index: -1}, parameter_value: {r: 0.515625, g: 0.448750, b: 0.315058, a: 1.000000}}, {parameter_info: {name: \"Translucency Tint\", association: GlobalParameter, index: -1}, parameter_value: {r: 0.628125, g: 0.572829, b: 0.298226, a: 1.000000}}, {parameter_info: {name: \"Season Color 1\", association: GlobalParameter, index: -1}, parameter_value: {r: 1.000000, g: 0.678163, b: 0.000000, a: 1.000000}}, {parameter_info: {name: \"Season Color 2\", association: GlobalParameter, index: -1}, parameter_value: {r: 5.000000, g: 2.052971, b: 0.000001, a: 1.000000}}]",
+        "texture_parameter_values": "[{parameter_info: {name: \"Base Color\", association: GlobalParameter, index: -1}, parameter_value: \"/Script/Engine.Texture2D'/Game/Megaplant_Library/Tree_European_Aspen/Textures/T_European_Aspen_Foliage_01_CA.T_European_Aspen_Foliage_01_CA'\"}, {parameter_info: {name: \"Normal\", association: GlobalParameter, index: -1}, parameter_value: \"/Script/Engine.Texture2D'/Game/Megaplant_Library/Tree_European_Aspen/Textures/T_European_Aspen_Foliage_01_NT.T_European_Aspen_Foliage_01_NT'\"}]",
+        "other_usage": {
+          "MATUSAGE_BEAM_TRAILS": [
+            false,
+            false
+          ],
+          "MATUSAGE_CLOTHING": [
+            false,
+            false
+          ],
+          "MATUSAGE_CURVES": [
+            false,
+            false
+          ],
+          "MATUSAGE_EDITOR_COMPOSITING": [
+            false,
+            false
+          ],
+          "MATUSAGE_GEOMETRY_CACHE": [
+            false,
+            false
+          ],
+          "MATUSAGE_GEOMETRY_COLLECTIONS": [
+            false,
+            false
+          ],
+          "MATUSAGE_HAIR_STRANDS": [
+            false,
+            false
+          ],
+          "MATUSAGE_HETEROGENEOUS_VOLUMES": [
+            false,
+            false
+          ],
+          "MATUSAGE_INSTANCED_STATIC_MESHES": [
+            true,
+            false
+          ],
+          "MATUSAGE_LIDAR_POINT_CLOUD": [
+            false,
+            false
+          ],
+          "MATUSAGE_MESH_DEFORMER": [
+            true,
+            false
+          ],
+          "MATUSAGE_MESH_PARTICLES": [
+            false,
+            false
+          ],
+          "MATUSAGE_MORPH_TARGETS": [
+            false,
+            false
+          ],
+          "MATUSAGE_NANITE": [
+            true,
+            false
+          ],
+          "MATUSAGE_NANITE_ASSEMBLIES": [
+            true,
+            false
+          ],
+          "MATUSAGE_NEURAL_NETWORKS": [
+            false,
+            false
+          ],
+          "MATUSAGE_NIAGARA_MESH_PARTICLES": [
+            true,
+            false
+          ],
+          "MATUSAGE_NIAGARA_RIBBONS": [
+            false,
+            false
+          ],
+          "MATUSAGE_NIAGARA_SPRITES": [
+            false,
+            false
+          ],
+          "MATUSAGE_PARTICLE_SPRITES": [
+            false,
+            false
+          ],
+          "MATUSAGE_SKELETAL_MESH": [
+            true,
+            false
+          ],
+          "MATUSAGE_SPLINE_MESH": [
+            false,
+            false
+          ],
+          "MATUSAGE_STATIC_LIGHTING": [
+            false,
+            false
+          ],
+          "MATUSAGE_STATIC_MESH": [
+            true,
+            false
+          ],
+          "MATUSAGE_VIRTUAL_HEIGHTFIELD_MESH": [
+            false,
+            false
+          ],
+          "MATUSAGE_VOLUMETRIC_CLOUD": [
+            false,
+            false
+          ],
+          "MATUSAGE_VOXELS": [
+            true,
+            false
+          ],
+          "MATUSAGE_WATER": [
+            false,
+            false
+          ]
+        }
+      }
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Bark_01.uasset",
+      "old_sha256": "29158c856a4792d4385d2de237972fb57bdf99c74788a252d8c7a731f4391d87",
+      "new_sha256": "be1909492a4fcf56ddfa01522d11fd2c557905f85901d752a55ef4283cfb3a8a",
+      "before_usage": false,
+      "before_override": false,
+      "after_usage": true,
+      "after_override": true,
+      "before": {
+        "parent": "<Object '/Game/Megaplant_Library/RuntimeMaterials/SampleAssets/Materials/MasterMaterials/MA_Foliage_Trees.MA_Foliage_Trees' (0xADDR) Class 'Material'>",
+        "scalar_parameter_values": "[{parameter_info: {name: \"Specular\", association: GlobalParameter, index: -1}, parameter_value: 1.078242}, {parameter_info: {name: \"Specular AO\", association: GlobalParameter, index: -1}, parameter_value: 0.800000}, {parameter_info: {name: \"Specular Desaturation\", association: GlobalParameter, index: -1}, parameter_value: 1.000000}, {parameter_info: {name: \"Roughness AO\", association: GlobalParameter, index: -1}, parameter_value: 5.000000}, {parameter_info: {name: \"Roughness Contrast\", association: GlobalParameter, index: -1}, parameter_value: 1.000000}, {parameter_info: {name: \"Roughness Max\", association: GlobalParameter, index: -1}, parameter_value: 1.000000}, {parameter_info: {name: \"Roughness Min\", association: GlobalParameter, index: -1}, parameter_value: 0.500000}, {parameter_info: {name: \"Roughness Strength\", association: GlobalParameter, index: -1}, parameter_value: 1.000000}, {parameter_info: {name: \"Normal Strength\", association: GlobalParameter, index: -1}, parameter_value: 1.500000}, {parameter_info: {name: \"RefractionDepthBias\", association: GlobalParameter, index: -1}, parameter_value: 0.000000}]",
+        "vector_parameter_values": "[{parameter_info: {name: \"BaseColor Controls\", association: GlobalParameter, index: -1}, parameter_value: {r: 1.000000, g: 1.000000, b: 1.000000, a: 0.000000}}, {parameter_info: {name: \"BaseColor Tint\", association: GlobalParameter, index: -1}, parameter_value: {r: 0.500000, g: 0.500000, b: 0.500000, a: 0.000000}}]",
+        "texture_parameter_values": "[{parameter_info: {name: \"Base Color\", association: GlobalParameter, index: -1}, parameter_value: \"/Script/Engine.Texture2D'/Game/Megaplant_Library/Tree_Norway_Spruce/Textures/T_Norway_Spruce_Bark_01_C.T_Norway_Spruce_Bark_01_C'\"}, {parameter_info: {name: \"Normal\", association: GlobalParameter, index: -1}, parameter_value: \"/Script/Engine.Texture2D'/Game/Megaplant_Library/Tree_Norway_Spruce/Textures/T_Norway_Spruce_Bark_01_NAH.T_Norway_Spruce_Bark_01_NAH'\"}]",
+        "other_usage": {
+          "MATUSAGE_BEAM_TRAILS": [
+            false,
+            false
+          ],
+          "MATUSAGE_CLOTHING": [
+            false,
+            false
+          ],
+          "MATUSAGE_CURVES": [
+            false,
+            false
+          ],
+          "MATUSAGE_EDITOR_COMPOSITING": [
+            false,
+            false
+          ],
+          "MATUSAGE_GEOMETRY_CACHE": [
+            false,
+            false
+          ],
+          "MATUSAGE_GEOMETRY_COLLECTIONS": [
+            false,
+            false
+          ],
+          "MATUSAGE_HAIR_STRANDS": [
+            false,
+            false
+          ],
+          "MATUSAGE_HETEROGENEOUS_VOLUMES": [
+            false,
+            false
+          ],
+          "MATUSAGE_INSTANCED_STATIC_MESHES": [
+            true,
+            false
+          ],
+          "MATUSAGE_LIDAR_POINT_CLOUD": [
+            false,
+            false
+          ],
+          "MATUSAGE_MESH_DEFORMER": [
+            true,
+            false
+          ],
+          "MATUSAGE_MESH_PARTICLES": [
+            false,
+            false
+          ],
+          "MATUSAGE_MORPH_TARGETS": [
+            false,
+            false
+          ],
+          "MATUSAGE_NANITE": [
+            true,
+            false
+          ],
+          "MATUSAGE_NANITE_ASSEMBLIES": [
+            true,
+            false
+          ],
+          "MATUSAGE_NEURAL_NETWORKS": [
+            false,
+            false
+          ],
+          "MATUSAGE_NIAGARA_MESH_PARTICLES": [
+            true,
+            false
+          ],
+          "MATUSAGE_NIAGARA_RIBBONS": [
+            false,
+            false
+          ],
+          "MATUSAGE_NIAGARA_SPRITES": [
+            false,
+            false
+          ],
+          "MATUSAGE_PARTICLE_SPRITES": [
+            false,
+            false
+          ],
+          "MATUSAGE_SKELETAL_MESH": [
+            true,
+            false
+          ],
+          "MATUSAGE_SPLINE_MESH": [
+            false,
+            false
+          ],
+          "MATUSAGE_STATIC_LIGHTING": [
+            false,
+            false
+          ],
+          "MATUSAGE_STATIC_MESH": [
+            true,
+            false
+          ],
+          "MATUSAGE_VIRTUAL_HEIGHTFIELD_MESH": [
+            false,
+            false
+          ],
+          "MATUSAGE_VOLUMETRIC_CLOUD": [
+            false,
+            false
+          ],
+          "MATUSAGE_VOXELS": [
+            true,
+            false
+          ],
+          "MATUSAGE_WATER": [
+            false,
+            false
+          ]
+        }
+      },
+      "after": {
+        "parent": "<Object '/Game/Megaplant_Library/RuntimeMaterials/SampleAssets/Materials/MasterMaterials/MA_Foliage_Trees.MA_Foliage_Trees' (0xADDR) Class 'Material'>",
+        "scalar_parameter_values": "[{parameter_info: {name: \"Specular\", association: GlobalParameter, index: -1}, parameter_value: 1.078242}, {parameter_info: {name: \"Specular AO\", association: GlobalParameter, index: -1}, parameter_value: 0.800000}, {parameter_info: {name: \"Specular Desaturation\", association: GlobalParameter, index: -1}, parameter_value: 1.000000}, {parameter_info: {name: \"Roughness AO\", association: GlobalParameter, index: -1}, parameter_value: 5.000000}, {parameter_info: {name: \"Roughness Contrast\", association: GlobalParameter, index: -1}, parameter_value: 1.000000}, {parameter_info: {name: \"Roughness Max\", association: GlobalParameter, index: -1}, parameter_value: 1.000000}, {parameter_info: {name: \"Roughness Min\", association: GlobalParameter, index: -1}, parameter_value: 0.500000}, {parameter_info: {name: \"Roughness Strength\", association: GlobalParameter, index: -1}, parameter_value: 1.000000}, {parameter_info: {name: \"Normal Strength\", association: GlobalParameter, index: -1}, parameter_value: 1.500000}, {parameter_info: {name: \"RefractionDepthBias\", association: GlobalParameter, index: -1}, parameter_value: 0.000000}]",
+        "vector_parameter_values": "[{parameter_info: {name: \"BaseColor Controls\", association: GlobalParameter, index: -1}, parameter_value: {r: 1.000000, g: 1.000000, b: 1.000000, a: 0.000000}}, {parameter_info: {name: \"BaseColor Tint\", association: GlobalParameter, index: -1}, parameter_value: {r: 0.500000, g: 0.500000, b: 0.500000, a: 0.000000}}]",
+        "texture_parameter_values": "[{parameter_info: {name: \"Base Color\", association: GlobalParameter, index: -1}, parameter_value: \"/Script/Engine.Texture2D'/Game/Megaplant_Library/Tree_Norway_Spruce/Textures/T_Norway_Spruce_Bark_01_C.T_Norway_Spruce_Bark_01_C'\"}, {parameter_info: {name: \"Normal\", association: GlobalParameter, index: -1}, parameter_value: \"/Script/Engine.Texture2D'/Game/Megaplant_Library/Tree_Norway_Spruce/Textures/T_Norway_Spruce_Bark_01_NAH.T_Norway_Spruce_Bark_01_NAH'\"}]",
+        "other_usage": {
+          "MATUSAGE_BEAM_TRAILS": [
+            false,
+            false
+          ],
+          "MATUSAGE_CLOTHING": [
+            false,
+            false
+          ],
+          "MATUSAGE_CURVES": [
+            false,
+            false
+          ],
+          "MATUSAGE_EDITOR_COMPOSITING": [
+            false,
+            false
+          ],
+          "MATUSAGE_GEOMETRY_CACHE": [
+            false,
+            false
+          ],
+          "MATUSAGE_GEOMETRY_COLLECTIONS": [
+            false,
+            false
+          ],
+          "MATUSAGE_HAIR_STRANDS": [
+            false,
+            false
+          ],
+          "MATUSAGE_HETEROGENEOUS_VOLUMES": [
+            false,
+            false
+          ],
+          "MATUSAGE_INSTANCED_STATIC_MESHES": [
+            true,
+            false
+          ],
+          "MATUSAGE_LIDAR_POINT_CLOUD": [
+            false,
+            false
+          ],
+          "MATUSAGE_MESH_DEFORMER": [
+            true,
+            false
+          ],
+          "MATUSAGE_MESH_PARTICLES": [
+            false,
+            false
+          ],
+          "MATUSAGE_MORPH_TARGETS": [
+            false,
+            false
+          ],
+          "MATUSAGE_NANITE": [
+            true,
+            false
+          ],
+          "MATUSAGE_NANITE_ASSEMBLIES": [
+            true,
+            false
+          ],
+          "MATUSAGE_NEURAL_NETWORKS": [
+            false,
+            false
+          ],
+          "MATUSAGE_NIAGARA_MESH_PARTICLES": [
+            true,
+            false
+          ],
+          "MATUSAGE_NIAGARA_RIBBONS": [
+            false,
+            false
+          ],
+          "MATUSAGE_NIAGARA_SPRITES": [
+            false,
+            false
+          ],
+          "MATUSAGE_PARTICLE_SPRITES": [
+            false,
+            false
+          ],
+          "MATUSAGE_SKELETAL_MESH": [
+            true,
+            false
+          ],
+          "MATUSAGE_SPLINE_MESH": [
+            false,
+            false
+          ],
+          "MATUSAGE_STATIC_LIGHTING": [
+            false,
+            false
+          ],
+          "MATUSAGE_STATIC_MESH": [
+            true,
+            false
+          ],
+          "MATUSAGE_VIRTUAL_HEIGHTFIELD_MESH": [
+            false,
+            false
+          ],
+          "MATUSAGE_VOLUMETRIC_CLOUD": [
+            false,
+            false
+          ],
+          "MATUSAGE_VOXELS": [
+            true,
+            false
+          ],
+          "MATUSAGE_WATER": [
+            false,
+            false
+          ]
+        }
+      }
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Decorations_01.uasset",
+      "old_sha256": "b6219fc5c30798b5cfda1200c9d17ce0dd7fa75088733ea2a0b1c3b9715d171d",
+      "new_sha256": "3e8b08a5f5a858a4d4cc3b0241d19e1792313d45cceba32a6552ec38d343b994",
+      "before_usage": true,
+      "before_override": false,
+      "after_usage": true,
+      "after_override": true,
+      "before": {
+        "parent": "<Object '/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Bark_01.MI_Norway_Spruce_Bark_01' (0xADDR) Class 'MaterialInstanceConstant'>",
+        "scalar_parameter_values": "[{parameter_info: {name: \"Roughness Max\", association: GlobalParameter, index: -1}, parameter_value: 0.900000}, {parameter_info: {name: \"Roughness Strength\", association: GlobalParameter, index: -1}, parameter_value: 2.000000}, {parameter_info: {name: \"RefractionDepthBias\", association: GlobalParameter, index: -1}, parameter_value: 0.000000}]",
+        "vector_parameter_values": "[{parameter_info: {name: \"BaseColor Tint\", association: GlobalParameter, index: -1}, parameter_value: {r: 0.500000, g: 0.500000, b: 0.500000, a: 0.000000}}]",
+        "texture_parameter_values": "[{parameter_info: {name: \"Base Color\", association: GlobalParameter, index: -1}, parameter_value: \"/Script/Engine.Texture2D'/Game/Megaplant_Library/Tree_Norway_Spruce/Textures/T_Norway_Spruce_Decorations_01_C.T_Norway_Spruce_Decorations_01_C'\"}, {parameter_info: {name: \"Normal\", association: GlobalParameter, index: -1}, parameter_value: \"/Script/Engine.Texture2D'/Game/Megaplant_Library/Tree_Norway_Spruce/Textures/T_Norway_Spruce_Decorations_01_NAH.T_Norway_Spruce_Decorations_01_NAH'\"}]",
+        "other_usage": {
+          "MATUSAGE_BEAM_TRAILS": [
+            false,
+            false
+          ],
+          "MATUSAGE_CLOTHING": [
+            false,
+            false
+          ],
+          "MATUSAGE_CURVES": [
+            false,
+            false
+          ],
+          "MATUSAGE_EDITOR_COMPOSITING": [
+            false,
+            false
+          ],
+          "MATUSAGE_GEOMETRY_CACHE": [
+            false,
+            false
+          ],
+          "MATUSAGE_GEOMETRY_COLLECTIONS": [
+            false,
+            false
+          ],
+          "MATUSAGE_HAIR_STRANDS": [
+            false,
+            false
+          ],
+          "MATUSAGE_HETEROGENEOUS_VOLUMES": [
+            false,
+            false
+          ],
+          "MATUSAGE_INSTANCED_STATIC_MESHES": [
+            true,
+            false
+          ],
+          "MATUSAGE_LIDAR_POINT_CLOUD": [
+            false,
+            false
+          ],
+          "MATUSAGE_MESH_DEFORMER": [
+            true,
+            false
+          ],
+          "MATUSAGE_MESH_PARTICLES": [
+            false,
+            false
+          ],
+          "MATUSAGE_MORPH_TARGETS": [
+            false,
+            false
+          ],
+          "MATUSAGE_NANITE": [
+            true,
+            false
+          ],
+          "MATUSAGE_NANITE_ASSEMBLIES": [
+            true,
+            false
+          ],
+          "MATUSAGE_NEURAL_NETWORKS": [
+            false,
+            false
+          ],
+          "MATUSAGE_NIAGARA_MESH_PARTICLES": [
+            true,
+            false
+          ],
+          "MATUSAGE_NIAGARA_RIBBONS": [
+            false,
+            false
+          ],
+          "MATUSAGE_NIAGARA_SPRITES": [
+            false,
+            false
+          ],
+          "MATUSAGE_PARTICLE_SPRITES": [
+            false,
+            false
+          ],
+          "MATUSAGE_SKELETAL_MESH": [
+            true,
+            false
+          ],
+          "MATUSAGE_SPLINE_MESH": [
+            false,
+            false
+          ],
+          "MATUSAGE_STATIC_LIGHTING": [
+            false,
+            false
+          ],
+          "MATUSAGE_STATIC_MESH": [
+            true,
+            false
+          ],
+          "MATUSAGE_VIRTUAL_HEIGHTFIELD_MESH": [
+            false,
+            false
+          ],
+          "MATUSAGE_VOLUMETRIC_CLOUD": [
+            false,
+            false
+          ],
+          "MATUSAGE_VOXELS": [
+            true,
+            false
+          ],
+          "MATUSAGE_WATER": [
+            false,
+            false
+          ]
+        }
+      },
+      "after": {
+        "parent": "<Object '/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Bark_01.MI_Norway_Spruce_Bark_01' (0xADDR) Class 'MaterialInstanceConstant'>",
+        "scalar_parameter_values": "[{parameter_info: {name: \"Roughness Max\", association: GlobalParameter, index: -1}, parameter_value: 0.900000}, {parameter_info: {name: \"Roughness Strength\", association: GlobalParameter, index: -1}, parameter_value: 2.000000}, {parameter_info: {name: \"RefractionDepthBias\", association: GlobalParameter, index: -1}, parameter_value: 0.000000}]",
+        "vector_parameter_values": "[{parameter_info: {name: \"BaseColor Tint\", association: GlobalParameter, index: -1}, parameter_value: {r: 0.500000, g: 0.500000, b: 0.500000, a: 0.000000}}]",
+        "texture_parameter_values": "[{parameter_info: {name: \"Base Color\", association: GlobalParameter, index: -1}, parameter_value: \"/Script/Engine.Texture2D'/Game/Megaplant_Library/Tree_Norway_Spruce/Textures/T_Norway_Spruce_Decorations_01_C.T_Norway_Spruce_Decorations_01_C'\"}, {parameter_info: {name: \"Normal\", association: GlobalParameter, index: -1}, parameter_value: \"/Script/Engine.Texture2D'/Game/Megaplant_Library/Tree_Norway_Spruce/Textures/T_Norway_Spruce_Decorations_01_NAH.T_Norway_Spruce_Decorations_01_NAH'\"}]",
+        "other_usage": {
+          "MATUSAGE_BEAM_TRAILS": [
+            false,
+            false
+          ],
+          "MATUSAGE_CLOTHING": [
+            false,
+            false
+          ],
+          "MATUSAGE_CURVES": [
+            false,
+            false
+          ],
+          "MATUSAGE_EDITOR_COMPOSITING": [
+            false,
+            false
+          ],
+          "MATUSAGE_GEOMETRY_CACHE": [
+            false,
+            false
+          ],
+          "MATUSAGE_GEOMETRY_COLLECTIONS": [
+            false,
+            false
+          ],
+          "MATUSAGE_HAIR_STRANDS": [
+            false,
+            false
+          ],
+          "MATUSAGE_HETEROGENEOUS_VOLUMES": [
+            false,
+            false
+          ],
+          "MATUSAGE_INSTANCED_STATIC_MESHES": [
+            true,
+            false
+          ],
+          "MATUSAGE_LIDAR_POINT_CLOUD": [
+            false,
+            false
+          ],
+          "MATUSAGE_MESH_DEFORMER": [
+            true,
+            false
+          ],
+          "MATUSAGE_MESH_PARTICLES": [
+            false,
+            false
+          ],
+          "MATUSAGE_MORPH_TARGETS": [
+            false,
+            false
+          ],
+          "MATUSAGE_NANITE": [
+            true,
+            false
+          ],
+          "MATUSAGE_NANITE_ASSEMBLIES": [
+            true,
+            false
+          ],
+          "MATUSAGE_NEURAL_NETWORKS": [
+            false,
+            false
+          ],
+          "MATUSAGE_NIAGARA_MESH_PARTICLES": [
+            true,
+            false
+          ],
+          "MATUSAGE_NIAGARA_RIBBONS": [
+            false,
+            false
+          ],
+          "MATUSAGE_NIAGARA_SPRITES": [
+            false,
+            false
+          ],
+          "MATUSAGE_PARTICLE_SPRITES": [
+            false,
+            false
+          ],
+          "MATUSAGE_SKELETAL_MESH": [
+            true,
+            false
+          ],
+          "MATUSAGE_SPLINE_MESH": [
+            false,
+            false
+          ],
+          "MATUSAGE_STATIC_LIGHTING": [
+            false,
+            false
+          ],
+          "MATUSAGE_STATIC_MESH": [
+            true,
+            false
+          ],
+          "MATUSAGE_VIRTUAL_HEIGHTFIELD_MESH": [
+            false,
+            false
+          ],
+          "MATUSAGE_VOLUMETRIC_CLOUD": [
+            false,
+            false
+          ],
+          "MATUSAGE_VOXELS": [
+            true,
+            false
+          ],
+          "MATUSAGE_WATER": [
+            false,
+            false
+          ]
+        }
+      }
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Foliage_01.uasset",
+      "old_sha256": "f45c127ca1c8a43e523868f36034bac0a62528e5bec661f56876758dc561e4e2",
+      "new_sha256": "1828da2f0fabb71941e6f33238b12ad2d6a300302c5c8a53702b4420add82162",
+      "before_usage": false,
+      "before_override": false,
+      "after_usage": true,
+      "after_override": true,
+      "before": {
+        "parent": "<Object '/Game/Megaplant_Library/RuntimeMaterials/SampleAssets/Materials/MasterMaterials/MA_Foliage_Trees.MA_Foliage_Trees' (0xADDR) Class 'Material'>",
+        "scalar_parameter_values": "[{parameter_info: {name: \"Translucency Mask Threshold\", association: GlobalParameter, index: -1}, parameter_value: 2.000000}, {parameter_info: {name: \"Noise Tint Tiling\", association: GlobalParameter, index: -1}, parameter_value: 0.400000}, {parameter_info: {name: \"Roughness Contrast\", association: GlobalParameter, index: -1}, parameter_value: 1.400000}, {parameter_info: {name: \"Roughness Health Mask\", association: GlobalParameter, index: -1}, parameter_value: 1.000000}, {parameter_info: {name: \"Roughness Leaf Backside\", association: GlobalParameter, index: -1}, parameter_value: 1.100000}, {parameter_info: {name: \"Roughness Leaves Strength\", association: GlobalParameter, index: -1}, parameter_value: 6.000000}, {parameter_info: {name: \"Roughness Min\", association: GlobalParameter, index: -1}, parameter_value: 0.250000}, {parameter_info: {name: \"Roughness Seeds Strength\", association: GlobalParameter, index: -1}, parameter_value: 0.500000}, {parameter_info: {name: \"Normal Strength\", association: GlobalParameter, index: -1}, parameter_value: 1.000000}, {parameter_info: {name: \"Health Offset\", association: GlobalParameter, index: -1}, parameter_value: 5.000000}, {parameter_info: {name: \"RefractionDepthBias\", association: GlobalParameter, index: -1}, parameter_value: 0.000000}]",
+        "vector_parameter_values": "[{parameter_info: {name: \"BaseColor Controls\", association: GlobalParameter, index: -1}, parameter_value: {r: 1.000000, g: 1.000000, b: 1.000000, a: 0.000000}}, {parameter_info: {name: \"BaseColor Controls Leaf Backside\", association: GlobalParameter, index: -1}, parameter_value: {r: 1.000000, g: 1.000000, b: 1.000000, a: 0.000000}}, {parameter_info: {name: \"BaseColor Controls Leaves\", association: GlobalParameter, index: -1}, parameter_value: {r: 1.000000, g: 1.000000, b: 1.000000, a: 0.000000}}, {parameter_info: {name: \"BaseColor Noise Tint\", association: GlobalParameter, index: -1}, parameter_value: {r: 0.482292, g: 0.411617, b: 0.304217, a: 1.000000}}, {parameter_info: {name: \"BaseColor Seeds\", association: GlobalParameter, index: -1}, parameter_value: {r: 1.000000, g: 1.000000, b: 1.000000, a: 0.000000}}, {parameter_info: {name: \"BaseColor Tint\", association: GlobalParameter, index: -1}, parameter_value: {r: 0.350521, g: 0.436014, b: 0.500000, a: 1.000000}}, {parameter_info: {name: \"BaseColor Tint Leaf Backside\", association: GlobalParameter, index: -1}, parameter_value: {r: 1.000000, g: 1.000000, b: 1.000000, a: 0.000000}}, {parameter_info: {name: \"BaseColor Tint Leaves\", association: GlobalParameter, index: -1}, parameter_value: {r: 0.500000, g: 0.500000, b: 0.500000, a: 0.000000}}, {parameter_info: {name: \"Translucency Controls\", association: GlobalParameter, index: -1}, parameter_value: {r: 0.700000, g: 4.000000, b: 1.500000, a: 0.000000}}, {parameter_info: {name: \"Translucency Tint\", association: GlobalParameter, index: -1}, parameter_value: {r: 0.510417, g: 0.494667, b: 0.258716, a: 1.000000}}, {parameter_info: {name: \"Season Color 1\", association: GlobalParameter, index: -1}, parameter_value: {r: 0.341176, g: 0.231373, b: 0.000000, a: 1.000000}}, {parameter_info: {name: \"Season Color 2\", association: GlobalParameter, index: -1}, parameter_value: {r: 2.000000, g: 0.591740, b: 0.000000, a: 1.000000}}]",
+        "texture_parameter_values": "[{parameter_info: {name: \"Base Color\", association: GlobalParameter, index: -1}, parameter_value: \"/Script/Engine.Texture2D'/Game/Megaplant_Library/Tree_Norway_Spruce/Textures/T_Norway_Spruce_Foliage_01_CA.T_Norway_Spruce_Foliage_01_CA'\"}, {parameter_info: {name: \"Normal\", association: GlobalParameter, index: -1}, parameter_value: \"/Script/Engine.Texture2D'/Game/Megaplant_Library/Tree_Norway_Spruce/Textures/T_Norway_Spruce_Foliage_01_NT.T_Norway_Spruce_Foliage_01_NT'\"}]",
+        "other_usage": {
+          "MATUSAGE_BEAM_TRAILS": [
+            false,
+            false
+          ],
+          "MATUSAGE_CLOTHING": [
+            false,
+            false
+          ],
+          "MATUSAGE_CURVES": [
+            false,
+            false
+          ],
+          "MATUSAGE_EDITOR_COMPOSITING": [
+            false,
+            false
+          ],
+          "MATUSAGE_GEOMETRY_CACHE": [
+            false,
+            false
+          ],
+          "MATUSAGE_GEOMETRY_COLLECTIONS": [
+            false,
+            false
+          ],
+          "MATUSAGE_HAIR_STRANDS": [
+            false,
+            false
+          ],
+          "MATUSAGE_HETEROGENEOUS_VOLUMES": [
+            false,
+            false
+          ],
+          "MATUSAGE_INSTANCED_STATIC_MESHES": [
+            true,
+            false
+          ],
+          "MATUSAGE_LIDAR_POINT_CLOUD": [
+            false,
+            false
+          ],
+          "MATUSAGE_MESH_DEFORMER": [
+            true,
+            false
+          ],
+          "MATUSAGE_MESH_PARTICLES": [
+            false,
+            false
+          ],
+          "MATUSAGE_MORPH_TARGETS": [
+            false,
+            false
+          ],
+          "MATUSAGE_NANITE": [
+            true,
+            false
+          ],
+          "MATUSAGE_NANITE_ASSEMBLIES": [
+            true,
+            false
+          ],
+          "MATUSAGE_NEURAL_NETWORKS": [
+            false,
+            false
+          ],
+          "MATUSAGE_NIAGARA_MESH_PARTICLES": [
+            true,
+            false
+          ],
+          "MATUSAGE_NIAGARA_RIBBONS": [
+            false,
+            false
+          ],
+          "MATUSAGE_NIAGARA_SPRITES": [
+            false,
+            false
+          ],
+          "MATUSAGE_PARTICLE_SPRITES": [
+            false,
+            false
+          ],
+          "MATUSAGE_SKELETAL_MESH": [
+            true,
+            false
+          ],
+          "MATUSAGE_SPLINE_MESH": [
+            false,
+            false
+          ],
+          "MATUSAGE_STATIC_LIGHTING": [
+            false,
+            false
+          ],
+          "MATUSAGE_STATIC_MESH": [
+            true,
+            false
+          ],
+          "MATUSAGE_VIRTUAL_HEIGHTFIELD_MESH": [
+            false,
+            false
+          ],
+          "MATUSAGE_VOLUMETRIC_CLOUD": [
+            false,
+            false
+          ],
+          "MATUSAGE_VOXELS": [
+            true,
+            false
+          ],
+          "MATUSAGE_WATER": [
+            false,
+            false
+          ]
+        }
+      },
+      "after": {
+        "parent": "<Object '/Game/Megaplant_Library/RuntimeMaterials/SampleAssets/Materials/MasterMaterials/MA_Foliage_Trees.MA_Foliage_Trees' (0xADDR) Class 'Material'>",
+        "scalar_parameter_values": "[{parameter_info: {name: \"Translucency Mask Threshold\", association: GlobalParameter, index: -1}, parameter_value: 2.000000}, {parameter_info: {name: \"Noise Tint Tiling\", association: GlobalParameter, index: -1}, parameter_value: 0.400000}, {parameter_info: {name: \"Roughness Contrast\", association: GlobalParameter, index: -1}, parameter_value: 1.400000}, {parameter_info: {name: \"Roughness Health Mask\", association: GlobalParameter, index: -1}, parameter_value: 1.000000}, {parameter_info: {name: \"Roughness Leaf Backside\", association: GlobalParameter, index: -1}, parameter_value: 1.100000}, {parameter_info: {name: \"Roughness Leaves Strength\", association: GlobalParameter, index: -1}, parameter_value: 6.000000}, {parameter_info: {name: \"Roughness Min\", association: GlobalParameter, index: -1}, parameter_value: 0.250000}, {parameter_info: {name: \"Roughness Seeds Strength\", association: GlobalParameter, index: -1}, parameter_value: 0.500000}, {parameter_info: {name: \"Normal Strength\", association: GlobalParameter, index: -1}, parameter_value: 1.000000}, {parameter_info: {name: \"Health Offset\", association: GlobalParameter, index: -1}, parameter_value: 5.000000}, {parameter_info: {name: \"RefractionDepthBias\", association: GlobalParameter, index: -1}, parameter_value: 0.000000}]",
+        "vector_parameter_values": "[{parameter_info: {name: \"BaseColor Controls\", association: GlobalParameter, index: -1}, parameter_value: {r: 1.000000, g: 1.000000, b: 1.000000, a: 0.000000}}, {parameter_info: {name: \"BaseColor Controls Leaf Backside\", association: GlobalParameter, index: -1}, parameter_value: {r: 1.000000, g: 1.000000, b: 1.000000, a: 0.000000}}, {parameter_info: {name: \"BaseColor Controls Leaves\", association: GlobalParameter, index: -1}, parameter_value: {r: 1.000000, g: 1.000000, b: 1.000000, a: 0.000000}}, {parameter_info: {name: \"BaseColor Noise Tint\", association: GlobalParameter, index: -1}, parameter_value: {r: 0.482292, g: 0.411617, b: 0.304217, a: 1.000000}}, {parameter_info: {name: \"BaseColor Seeds\", association: GlobalParameter, index: -1}, parameter_value: {r: 1.000000, g: 1.000000, b: 1.000000, a: 0.000000}}, {parameter_info: {name: \"BaseColor Tint\", association: GlobalParameter, index: -1}, parameter_value: {r: 0.350521, g: 0.436014, b: 0.500000, a: 1.000000}}, {parameter_info: {name: \"BaseColor Tint Leaf Backside\", association: GlobalParameter, index: -1}, parameter_value: {r: 1.000000, g: 1.000000, b: 1.000000, a: 0.000000}}, {parameter_info: {name: \"BaseColor Tint Leaves\", association: GlobalParameter, index: -1}, parameter_value: {r: 0.500000, g: 0.500000, b: 0.500000, a: 0.000000}}, {parameter_info: {name: \"Translucency Controls\", association: GlobalParameter, index: -1}, parameter_value: {r: 0.700000, g: 4.000000, b: 1.500000, a: 0.000000}}, {parameter_info: {name: \"Translucency Tint\", association: GlobalParameter, index: -1}, parameter_value: {r: 0.510417, g: 0.494667, b: 0.258716, a: 1.000000}}, {parameter_info: {name: \"Season Color 1\", association: GlobalParameter, index: -1}, parameter_value: {r: 0.341176, g: 0.231373, b: 0.000000, a: 1.000000}}, {parameter_info: {name: \"Season Color 2\", association: GlobalParameter, index: -1}, parameter_value: {r: 2.000000, g: 0.591740, b: 0.000000, a: 1.000000}}]",
+        "texture_parameter_values": "[{parameter_info: {name: \"Base Color\", association: GlobalParameter, index: -1}, parameter_value: \"/Script/Engine.Texture2D'/Game/Megaplant_Library/Tree_Norway_Spruce/Textures/T_Norway_Spruce_Foliage_01_CA.T_Norway_Spruce_Foliage_01_CA'\"}, {parameter_info: {name: \"Normal\", association: GlobalParameter, index: -1}, parameter_value: \"/Script/Engine.Texture2D'/Game/Megaplant_Library/Tree_Norway_Spruce/Textures/T_Norway_Spruce_Foliage_01_NT.T_Norway_Spruce_Foliage_01_NT'\"}]",
+        "other_usage": {
+          "MATUSAGE_BEAM_TRAILS": [
+            false,
+            false
+          ],
+          "MATUSAGE_CLOTHING": [
+            false,
+            false
+          ],
+          "MATUSAGE_CURVES": [
+            false,
+            false
+          ],
+          "MATUSAGE_EDITOR_COMPOSITING": [
+            false,
+            false
+          ],
+          "MATUSAGE_GEOMETRY_CACHE": [
+            false,
+            false
+          ],
+          "MATUSAGE_GEOMETRY_COLLECTIONS": [
+            false,
+            false
+          ],
+          "MATUSAGE_HAIR_STRANDS": [
+            false,
+            false
+          ],
+          "MATUSAGE_HETEROGENEOUS_VOLUMES": [
+            false,
+            false
+          ],
+          "MATUSAGE_INSTANCED_STATIC_MESHES": [
+            true,
+            false
+          ],
+          "MATUSAGE_LIDAR_POINT_CLOUD": [
+            false,
+            false
+          ],
+          "MATUSAGE_MESH_DEFORMER": [
+            true,
+            false
+          ],
+          "MATUSAGE_MESH_PARTICLES": [
+            false,
+            false
+          ],
+          "MATUSAGE_MORPH_TARGETS": [
+            false,
+            false
+          ],
+          "MATUSAGE_NANITE": [
+            true,
+            false
+          ],
+          "MATUSAGE_NANITE_ASSEMBLIES": [
+            true,
+            false
+          ],
+          "MATUSAGE_NEURAL_NETWORKS": [
+            false,
+            false
+          ],
+          "MATUSAGE_NIAGARA_MESH_PARTICLES": [
+            true,
+            false
+          ],
+          "MATUSAGE_NIAGARA_RIBBONS": [
+            false,
+            false
+          ],
+          "MATUSAGE_NIAGARA_SPRITES": [
+            false,
+            false
+          ],
+          "MATUSAGE_PARTICLE_SPRITES": [
+            false,
+            false
+          ],
+          "MATUSAGE_SKELETAL_MESH": [
+            true,
+            false
+          ],
+          "MATUSAGE_SPLINE_MESH": [
+            false,
+            false
+          ],
+          "MATUSAGE_STATIC_LIGHTING": [
+            false,
+            false
+          ],
+          "MATUSAGE_STATIC_MESH": [
+            true,
+            false
+          ],
+          "MATUSAGE_VIRTUAL_HEIGHTFIELD_MESH": [
+            false,
+            false
+          ],
+          "MATUSAGE_VOLUMETRIC_CLOUD": [
+            false,
+            false
+          ],
+          "MATUSAGE_VOXELS": [
+            true,
+            false
+          ],
+          "MATUSAGE_WATER": [
+            false,
+            false
+          ]
+        }
+      }
+    }
+  ]
+}
