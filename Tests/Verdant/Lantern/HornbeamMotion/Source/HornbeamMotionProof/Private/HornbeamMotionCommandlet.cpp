@@ -25,22 +25,22 @@
 IMPLEMENT_MODULE(FDefaultModuleImpl,HornbeamMotionProof)
 UHornbeamMotionCommandlet::UHornbeamMotionCommandlet(){IsClient=true;IsEditor=true;IsServer=false;LogToConsole=true;}
 namespace {
-constexpr const TCHAR* Paths[]={TEXT("/Game/EuropeanHornbeam/Geometry/PivotPainter/SM_EuropeanHornbeam_Forest_02_PP"),TEXT("/Game/EuropeanHornbeam/Geometry/PivotPainter/SM_EuropeanHornbeam_Field_02_PP"),TEXT("/Game/EuropeanHornbeam/Geometry/PivotPainter/SM_EuropeanHornbeam_Field_01_PP")};
-constexpr const TCHAR* Collection=TEXT("/Game/MSPresets/MS_Foliage_Material/MaterialParameterCollection/MPC_GlobalFoliageActor");
-constexpr int32 Size=1536;
-bool Save(USceneCaptureComponent2D* Cap,const FString& Path){Cap->CaptureScene();FlushRenderingCommands();FImage Img;return FImageUtils::GetRenderTargetImage(Cap->TextureTarget,Img)&&FImageUtils::SaveImageByExtension(*Path,Img);}
+constexpr const TCHAR* HornbeamMeshPackages[]={TEXT("/Game/EuropeanHornbeam/Geometry/PivotPainter/SM_EuropeanHornbeam_Forest_02_PP"),TEXT("/Game/EuropeanHornbeam/Geometry/PivotPainter/SM_EuropeanHornbeam_Field_02_PP"),TEXT("/Game/EuropeanHornbeam/Geometry/PivotPainter/SM_EuropeanHornbeam_Field_01_PP")};
+constexpr const TCHAR* HornbeamWindCollection=TEXT("/Game/MSPresets/MS_Foliage_Material/MaterialParameterCollection/MPC_GlobalFoliageActor");
+constexpr int32 HornbeamCaptureSize=1536;
+bool SaveHornbeamCapture(USceneCaptureComponent2D* Cap,const FString& Path){Cap->CaptureScene();FlushRenderingCommands();FImage Img;return FImageUtils::GetRenderTargetImage(Cap->TextureTarget,Img)&&FImageUtils::SaveImageByExtension(*Path,Img);}
 }
 int32 UHornbeamMotionCommandlet::Main(const FString& Params){
     if(!Params.Contains(TEXT("HornbeamReadOnly"))||IsRunningCommandlet()==false)return 2;
     const FString Out=FPaths::Combine(FPaths::ProjectSavedDir(),TEXT("HornbeamMotionProof"));
     if(IFileManager::Get().DirectoryExists(*Out))return 3;
     IFileManager::Get().MakeDirectory(*Out,true);
-    UMaterialParameterCollection* MPC=LoadObject<UMaterialParameterCollection>(nullptr,Collection);
+    UMaterialParameterCollection* MPC=LoadObject<UMaterialParameterCollection>(nullptr,HornbeamWindCollection);
     if(!MPC)return 4;
     const IConsoleVariable* Nanite=IConsoleManager::Get().FindConsoleVariable(TEXT("r.Nanite"));
     if(!Nanite||Nanite->GetInt()!=1)return 5;
-    for(int32 Index=0;Index<UE_ARRAY_COUNT(Paths);++Index){
-        UStaticMesh* Mesh=LoadObject<UStaticMesh>(nullptr,Paths[Index]);
+    for(int32 Index=0;Index<UE_ARRAY_COUNT(HornbeamMeshPackages);++Index){
+        UStaticMesh* Mesh=LoadObject<UStaticMesh>(nullptr,HornbeamMeshPackages[Index]);
         if(!Mesh)return 6;
         FAssetCompilingManager::Get().FinishAllCompilation();
         if(Mesh->IsCompiling()||!Mesh->HasValidNaniteData())return 7;
@@ -79,17 +79,17 @@ int32 UHornbeamMotionCommandlet::Main(const FString& Params){
         if(!Light){Finish();return 22;}Light->GetComponent()->SetMobility(EComponentMobility::Movable);Light->GetComponent()->SetIntensity(6.0f);
         auto* Camera=World->SpawnActor<ASceneCapture2D>(FVector(4500,B.Origin.Y,Height*.5),FRotator(0,180,0));
         if(!Light||!Camera){Finish();return 22;}auto* Cap=Camera->GetCaptureComponent2D();Cap->ProjectionType=ECameraProjectionMode::Orthographic;Cap->OrthoWidth=float(FMath::Max(Height,Width)*1.18);Cap->bCaptureEveryFrame=false;Cap->bCaptureOnMovement=false;Cap->bAlwaysPersistRenderingState=true;
-        Cap->CaptureSource=ESceneCaptureSource::SCS_FinalColorLDR;Cap->TextureTarget=NewObject<UTextureRenderTarget2D>(Camera);Cap->TextureTarget->InitAutoFormat(Size,Size);Cap->TextureTarget->UpdateResourceImmediate(true);
+        Cap->CaptureSource=ESceneCaptureSource::SCS_FinalColorLDR;Cap->TextureTarget=NewObject<UTextureRenderTarget2D>(Camera);Cap->TextureTarget->InitAutoFormat(HornbeamCaptureSize,HornbeamCaptureSize);Cap->TextureTarget->UpdateResourceImmediate(true);
         Cap->PostProcessSettings.bOverride_AutoExposureMethod=true;Cap->PostProcessSettings.AutoExposureMethod=EAutoExposureMethod::AEM_Manual;Cap->PostProcessSettings.bOverride_AutoExposureBias=true;Cap->PostProcessSettings.AutoExposureBias=0;Cap->PostProcessSettings.bOverride_MotionBlurAmount=true;Cap->PostProcessSettings.MotionBlurAmount=0;
         auto* Wind=World->GetParameterCollectionInstance(MPC);if(!Wind){Finish();return 15;}
         // Paired normal and shadow-isolated diagnostic frames, same actual pose; no production show flag changes.
         Tree->UpdateBounds();const double Bottom=Tree->Bounds.Origin.Z-Tree->Bounds.BoxExtent.Z;
-        UE_LOG(LogTemp,Display,TEXT("HORNBEAM_GEOMETRY specimen=%d path=%s height_cm=%f width_cm=%f root_min_cm=%f seated_bounds_cm=%f ortho_cm=%f center_y_cm=%f size=%d nanite=1 instances=1 wpo=%d wpo_disable_cm=%d cull_end=%d"),Index,Paths[Index],Height,Width,RootMin,Bottom,Cap->OrthoWidth,B.Origin.Y,Size,int32(Tree->bEvaluateWorldPositionOffset),Tree->WorldPositionOffsetDisableDistance,Tree->InstanceEndCullDistance);
+        UE_LOG(LogTemp,Display,TEXT("HORNBEAM_GEOMETRY specimen=%d path=%s height_cm=%f width_cm=%f root_min_cm=%f seated_bounds_cm=%f ortho_cm=%f center_y_cm=%f size=%d nanite=1 instances=1 wpo=%d wpo_disable_cm=%d cull_end=%d"),Index,HornbeamMeshPackages[Index],Height,Width,RootMin,Bottom,Cap->OrthoWidth,B.Origin.Y,HornbeamCaptureSize,int32(Tree->bEvaluateWorldPositionOffset),Tree->WorldPositionOffsetDisableDistance,Tree->InstanceEndCullDistance);
         if(FMath::Abs(Bottom)>1.){Finish();return 16;}
         for(int32 State=0;State<2;++State){const float Strength=State?1.f:0.f;const float Speed=State?1.f:0.f;const float Noise=State?1.f:0.f;float Read=0,ReadSpeed=0,ReadNoise=0;FLinearColor Direction;
             if(!Wind->SetScalarParameterValue(TEXT("Wind Strength"),Strength)||!Wind->SetScalarParameterValue(TEXT("Wind Speed"),Speed)||!Wind->SetScalarParameterValue(TEXT("Wind Noise"),Noise)||!Wind->SetVectorParameterValue(TEXT("Wind Direction"),FLinearColor(0,1,0,1))||!Wind->GetScalarParameterValue(TEXT("Wind Strength"),Read)||Read!=Strength||!Wind->GetScalarParameterValue(TEXT("Wind Speed"),ReadSpeed)||ReadSpeed!=Speed||!Wind->GetScalarParameterValue(TEXT("Wind Noise"),ReadNoise)||ReadNoise!=Noise||!Wind->GetVectorParameterValue(TEXT("Wind Direction"),Direction)||Direction!=FLinearColor(0,1,0,1)){Finish();return 17;}
             UE_LOG(LogTemp,Display,TEXT("HORNBEAM_WIND specimen=%d state=%d strength=%f speed=%f noise=%f"),Index,State,Read,ReadSpeed,ReadNoise);
-            for(int32 Frame=0;Frame<4;++Frame){for(int32 Step=0;Step<18;++Step)World->Tick(LEVELTICK_All,1.f/30.f);World->SendAllEndOfFrameUpdates();for(int32 Shadow=0;Shadow<2;++Shadow){Cap->ShowFlags.SetDynamicShadows(Shadow==0);Cap->ShowFlags.SetAntiAliasing(Shadow==0);const FString File=FPaths::Combine(Out,FString::Printf(TEXT("tree%d-state%d-frame%d-shadow%d.png"),Index,State,Frame,Shadow));if(!Save(Cap,File)){Finish();return 18;}}}
+            for(int32 Frame=0;Frame<4;++Frame){for(int32 Step=0;Step<18;++Step)World->Tick(LEVELTICK_All,1.f/30.f);World->SendAllEndOfFrameUpdates();for(int32 Shadow=0;Shadow<2;++Shadow){Cap->ShowFlags.SetDynamicShadows(Shadow==0);Cap->ShowFlags.SetAntiAliasing(Shadow==0);const FString File=FPaths::Combine(Out,FString::Printf(TEXT("tree%d-state%d-frame%d-shadow%d.png"),Index,State,Frame,Shadow));if(!SaveHornbeamCapture(Cap,File)){Finish();return 18;}}}
         }
         Finish();
     }
