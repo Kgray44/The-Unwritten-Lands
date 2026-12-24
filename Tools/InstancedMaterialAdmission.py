@@ -20,5 +20,5 @@ def validate(raw,rows,receipt_sha,*,pins=None):
     actual={r['package']:r for r in rows};assert len(actual)==501
     for p in proofs:
         assert p['old_sha256']==PRIOR_MATERIALS[p['package']] and valid_sha(p['new_sha256']) and p['new_sha256']!=p['old_sha256'] and actual[p['package']]['sha256']==p['new_sha256']
-        assert p['before_usage'] is False and p['after_usage'] is True and p['before']==p['after'] and {'parent','scalar_parameter_values','vector_parameter_values','texture_parameter_values','other_usage'}<=set(p['before']) and len(p['before']['other_usage'])>=10
+        assert type(p['before_usage']) is bool and type(p['before_override']) is bool and not (p['before_usage'] and p['before_override']) and p['after_usage'] is True and p['after_override'] is True and p['before']==p['after'] and {'parent','scalar_parameter_values','vector_parameter_values','texture_parameter_values','other_usage'}<=set(p['before']) and len(p['before']['other_usage'])>=10
     return True
