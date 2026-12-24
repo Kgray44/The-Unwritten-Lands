@@ -2,7 +2,7 @@
 from pathlib import Path
 import json,math,re
 PINS=Path(__file__).with_name("RayFallbackPins.json")
-PRIOR="a49cd0b2792fa4477eea9f4c1d99d3f8fec489c6b566d6bece3697ac70c8061d"
+PRIOR="002a28766da8cb875a6144054f5359fd85c38e5b30142c769339f4514925e11e"
 MESHES={f"Content/Megaplant_Library/Tree_{s}/Tree_{s}_01/Tree_{s}_01_{v}.uasset" for s,vs in (("Norway_Spruce","ABCD"),("European_Aspen","D")) for v in vs}
 def valid_sha(s):return isinstance(s,str) and re.fullmatch("[0-9a-f]{64}",s) is not None
 def verify_author_rows(rows):
@@ -30,3 +30,4 @@ def validate(raw,rows,receipt_sha,*,pins=None):
     assert len(actual)==501
     assert all(actual[r["package"]]["sha256"]==r["new_sha256"] for r in pins["rows"])
     return True
+
