@@ -1,6 +1,9 @@
 #include "ForestArtNative.h"
 #include "StudioWoodOcclusion.h"
 #include "CC0ProductionSources.h"
+#include "GroundArtTrialSources.h"
+#include "Misc/SecureHash.h"
+#include "Misc/FileHelper.h"
 #include "Misc/App.h"
 #include "Misc/Paths.h"
 #include "../Verdant/LanternPalette.h"
@@ -59,6 +62,58 @@ static bool CC0Enabled()
     return false; // Until a separately qualified release admission exists.
 #endif
 }
+static const GroundArtTrial::Source* GroundSpec(Role K,unsigned V)
+{
+    if(!GroundAccent(K)||V>=Variants(K)||GroundArtTrial::ApprovedCount!=13)return nullptr;
+    const unsigned Index=K==Role::GroundBranch?V:K==Role::GroundTuft?3+V:8+V;
+    return &GroundArtTrial::Sources[Index];
+}
+static bool GroundArtRequested()
+{
+    return FParse::Param(FCommandLine::Get(),TEXT("StudioGroundArtTrial"));
+}
+static bool GroundArtExactAdmission(FString& Error)
+{
+    if(!GroundArtRequested())return false;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    const TCHAR* Args=FCommandLine::Get();FString Dir;
+    if(!FApp::IsUnattended()||!FParse::Param(Args,TEXT("WildwoodStudioProject"))||
+       !(FParse::Param(Args,TEXT("WildwoodStudioReview"))||FParse::Param(Args,TEXT("WildwoodStudioCoverage")))||
+       !FParse::Param(Args,TEXT("WaymarkTest"))||!FParse::Param(Args,TEXT("RenderOffscreen"))||
+       !FParse::Param(Args,TEXT("SaveToUserDir"))||!FParse::Value(Args,TEXT("UserDir="),Dir)||
+       !FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))||
+       !FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-"))||
+       GroundArtTrial::ApprovedCount!=13||GroundArtTrial::SealCount<26||
+       FCString::Strlen(GroundArtTrial::ReceiptSHA1)!=40||FCString::Strlen(GroundArtTrial::ReceiptSHA256)!=64)
+    {Error=TEXT("Ground art trial exact private approval missing");return false;}
+    const auto Match=[](const FString& Path,const TCHAR* Expected)
+    {
+        TArray<uint8> Bytes;if(!Expected||FCString::Strlen(Expected)!=40||!FFileHelper::LoadFileToArray(Bytes,*Path)||Bytes.IsEmpty())return false;
+        uint8 Digest[20];FSHA1::HashBuffer(Bytes.GetData(),Bytes.Num(),Digest);
+        return BytesToHex(Digest,20).Equals(Expected,ESearchCase::IgnoreCase);
+    };
+    if(!Match(FPaths::Combine(Dir,TEXT("StudioGroundArtTrialReceipt.json")),GroundArtTrial::ReceiptSHA1))
+    {Error=TEXT("Ground art trial receipt differs from approved native fresh source");return false;}
+    for(unsigned I=0;I<GroundArtTrial::SealCount;++I)
+    {
+        const auto& S=GroundArtTrial::Seals[I];const FString File=S.File;
+        if((!File.StartsWith(TEXT("Content/Foundry/StudioGroundArtCC0/"))&&
+            File!=TEXT("Content/Foundry/RuntimeFoliage/LivingGround/MPC_LivingGroundWind.uasset"))||
+            File.Contains(TEXT(".."))||!Match(FPaths::Combine(FPaths::ProjectDir(),File),S.SHA1))
+        {Error=TEXT("Ground art trial exact native package seal differs");return false;}
+    }
+    for(unsigned I=0;I<GroundArtTrial::ApprovedCount;++I)
+    {
+        const auto& S=GroundArtTrial::Sources[I];
+        if(!S.Package||!S.Material||!S.Triangles||!S.Slots||S.WidthM<=0.||S.DepthM<=0.||S.HeightM<=0.)
+        {Error=TEXT("Ground art exact approved source table invalid");return false;}
+    }
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_ART_TRIAL admitted=13 fresh_receipt_sha256=%s actual_visual_pending=1"),GroundArtTrial::ReceiptSHA256);
+    return true;
+#else
+    Error=TEXT("Ground art trial cannot run in ordinary gameplay or shipping");return false;
+#endif
+}
 static const CC0Source* CC0Spec(Role K,unsigned V)
 {
     if(V>=Variants(K))return nullptr;
@@ -70,6 +125,7 @@ const TCHAR* SourcePackage(Role K,unsigned VariantIndex)
 {
     if(VariantIndex>=Variants(K))return nullptr;
     if(const auto* S=CC0Spec(K,VariantIndex))return S->Package;
+    if(const auto* S=GroundSpec(K,VariantIndex))return S->Package;
     switch(K){
     case Role::Spruce:return Sources::Spruce[VariantIndex];case Role::Aspen:return Sources::Aspen[VariantIndex];
     case Role::SpruceYoung:return Sources::SpruceSapling[VariantIndex];case Role::AspenYoung:return Sources::AspenYoung[VariantIndex];case Role::AlderYoung:return Sources::AlderYoung[VariantIndex];
@@ -159,6 +215,7 @@ bool EnsureScanReady(UStaticMesh* Mesh,Role K,unsigned V,FString& Error)
 bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error,FStudioWindModeLease& Wind)
 {
     Out=CrownMetrics{};
+    if(GroundArtRequested()&&!GroundArtExactAdmission(Error))return false;
     if(!IsInGameThread()){Error=TEXT("Native crown admission requires the game thread.");return false;}
     struct FSource{Role Kind;unsigned Variant;TStrongObjectPtr<USkeletalMesh> Asset;};
     TArray<FSource> Loaded;Loaded.Reserve(8);
@@ -210,7 +267,7 @@ bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error,FStudioWindModeLease& 
     // and projected coverage. Existing material/Nanite admission unchanged.
     for(unsigned R=0;R<unsigned(Role::Count);++R)
     {
-        const Role K=Role(R);if(Mature(K)||(Young(K)&&!StaticYoung(K))||(CC0(K)&&!CC0Enabled()))continue;
+        const Role K=Role(R);if(Mature(K)||(Young(K)&&!StaticYoung(K))||(CC0(K)&&!CC0Enabled())||(GroundAccent(K)&&!GroundArtRequested()))continue;
         for(unsigned V=0;V<Variants(K);++V)
         {
             auto* Mesh=Resolve<UStaticMesh>(SourcePackage(K,V));
@@ -224,13 +281,28 @@ bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error,FStudioWindModeLease& 
                 {Error=FString::Printf(TEXT("Studio CC0 exact native source bounds/material changed: %s"),S->Package);return false;}
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_CC0_SOURCE role=%u variant=%u source=%s width_m=%.7f depth_m=%.7f height_m=%.7f"),R,V,S->Package,Size.WidthM,Size.DepthM,Size.HeightM);
             }
+            if(const auto* S=GroundSpec(K,V))
+            {
+                if(FMath::Abs(Size.WidthM-S->WidthM)>.0002||FMath::Abs(Size.DepthM-S->DepthM)>.0002||
+                    FMath::Abs(Size.HeightM-S->HeightM)>.0002||FMath::Abs(Box.Min.Z-S->RootZCm)>.02||
+                    Mesh->GetNumLODs()<1||uint32(Mesh->GetNumTriangles(0))!=S->Triangles||uint32(Mesh->GetStaticMaterials().Num())!=S->Slots)
+                {Error=TEXT("Ground art actual source shape or triangle count mismatch");return false;}
+                const auto* Body=Mesh->GetBodySetup();if(Body&&(Body->AggGeom.GetElementCount()>0||Body->GetCollisionTraceFlag()==CTF_UseComplexAsSimple))
+                {Error=TEXT("Ground art unexpected source collision");return false;}
+                for(int32 I=0;I<Mesh->GetStaticMaterials().Num();++I)
+                {
+                    const auto* M=Mesh->GetMaterial(I);if(!M||M->GetPathName()!=S->Material||M->GetBlendMode()!=BLEND_Opaque||!M->IsTwoSided())
+                    {Error=TEXT("Ground art original opaque material mismatch");return false;}
+                }
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_ACCENT_SOURCE role=%u variant=%u mesh=%s triangles=%u opaque=1 rooted=%d"),R,V,S->Package,S->Triangles,int32(GroundAccentLiving(K)));
+            }
             Measured.Scans[R][V]=Size;
             if(StaticYoung(K)){
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_ALDER_SOURCE role=%u variant=%u source=%s width_m=%.5f depth_m=%.5f height_m=%.5f"),R,V,*Mesh->GetPathName(),Size.WidthM,Size.DepthM,Size.HeightM);
             }else if(!CC0(K)){ UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_SOURCE role=%u variant=%u source=%s width_m=%.5f depth_m=%.5f height_m=%.5f"),R,V,*Mesh->GetPathName(),Size.WidthM,Size.DepthM,Size.HeightM);}
         }
     }
-    Measured.CC0Production=CC0Enabled();Measured.SpatialLayers=true;Measured.GeologicalLayers=true;Out=Measured;return true;
+    Measured.CC0Production=CC0Enabled();Measured.GroundArtTrial=GroundArtRequested();Measured.SpatialLayers=true;Measured.GeologicalLayers=true;Out=Measured;return true;
 }
 #if UE_BUILD_DEVELOPMENT
 bool VerifyPrivateCookedPalette(FString& Error)
@@ -238,7 +310,7 @@ bool VerifyPrivateCookedPalette(FString& Error)
     // Explicit disposable packaged route, not ordinary gameplay or editor authoring.
     // Every advertised source must be independently loadable from the cooked game.
     for(unsigned R=0;R<unsigned(Role::Count);++R){
-        const auto K=Role(R);if(CC0(K)&&!CC0Enabled())continue;
+        const auto K=Role(R);if((CC0(K)&&!CC0Enabled())||GroundAccent(K))continue;
         for(unsigned V=0;V<Variants(K);++V){
             const TCHAR* Path=SourcePackage(K,V);bool Valid=false;
             if(Mature(K)||(Young(K)&&!StaticYoung(K)))Valid=EnsureSkinReady(Resolve<USkeletalMesh>(Path),K,V,Error);
@@ -296,6 +368,16 @@ static bool BindMaterial(UHierarchicalInstancedStaticMeshComponent& Batch,UStati
         const auto* M=Mesh.GetMaterial(0);
         return M&&Batch.GetMaterial(0)==M&&M->GetPathName()==S->Material&&
             (CC0Living(K)?M->GetBlendMode()==BLEND_Masked&&M->IsTwoSided():M->GetBlendMode()==BLEND_Opaque);
+    }
+    if(const auto* S=GroundSpec(K,V))
+    {
+        if(!GroundArtRequested()||uint32(Mesh.GetStaticMaterials().Num())!=S->Slots)return false;
+        for(int32 I=0;I<Mesh.GetStaticMaterials().Num();++I)
+        {
+            const auto* M=Mesh.GetMaterial(I);
+            if(!M||Batch.GetMaterial(I)!=M||M->GetPathName()!=S->Material||M->GetBlendMode()!=BLEND_Opaque||!M->IsTwoSided())return false;
+        }
+        return true;
     }
     if(StaticYoung(K))
     {
@@ -459,12 +541,12 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
             if(Alder){Batch->ComponentTags.Add(TEXT("StudioAlderUnderwood"));Batch->SetBoundsScale(1.35f);}
             if(Alive){Batch->ComponentTags.Add(TEXT("GroundContactRooted"));Batch->SetBoundsScale(1.55f);Out.RootedGroundInstances+=unsigned(Group.Items.Num());}
             if(AuthoredSolid)Out.PhysicalScanInstances+=unsigned(Group.Items.Num());
-            if(CC0Living(Group.Kind)){
+            if(CC0Living(Group.Kind)||GroundAccentLiving(Group.Kind)){
                 const FVector Heel(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z),Size=Bounds.GetSize();
                 Batch->SetCustomPrimitiveDataFloat(20,float(Heel.Z));Batch->SetCustomPrimitiveDataFloat(21,float(Size.Z));
                 Batch->SetCustomPrimitiveDataFloat(22,float(Heel.X));Batch->SetCustomPrimitiveDataFloat(23,float(Heel.Y));
             }
-            const int32 End=Alder||Group.Kind==Role::ShrubMiddle?14500:Solid?(GeologicalRock(Group.Kind)?17200:13000):Group.Kind==Role::LivingMoss?1100:CC0Living(Group.Kind)?2400:Alive?5300:3300;Batch->SetCullDistances(End*4/5,End);Batch->SetWorldPositionOffsetDisableDistance(End);
+            const int32 End=Alder||Group.Kind==Role::ShrubMiddle?14500:Solid?(GeologicalRock(Group.Kind)?17200:13000):Group.Kind==Role::LivingMoss?1100:(CC0Living(Group.Kind)||GroundAccentLiving(Group.Kind))?2400:Alive?5300:3300;Batch->SetCullDistances(End*4/5,End);Batch->SetWorldPositionOffsetDisableDistance(End);
             TArray<TWeakObjectPtr<UPrimitiveComponent>> Colliders;if(SeatWitness)Colliders.Reserve(Group.Items.Num());
             for(const auto& P:Group.Items)
             {
@@ -502,7 +584,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
             Batch->InstancingRandomSeed=int32(Mix(uint64(uint32(Plan.X))<<32^uint32(Plan.Y)^Key)&0x7ffffffeull)+1;
             Batch->AddInstances(Poses,false,false,false);Batch->RegisterComponent();
             if(!Batch->IsRegistered()||Batch->GetInstanceCount()!=Poses.Num())return Fail(TEXT("Scanned assembly registration mismatch"));
-            if(CC0Living(Group.Kind)){
+            if(CC0Living(Group.Kind)||GroundAccentLiving(Group.Kind)){
                 const auto& D=Batch->GetCustomPrimitiveData().Data;
                 const FVector Heel(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z);
                 const bool Correct=D.IsValidIndex(23)&&D[20]==float(Heel.Z)&&D[21]==float(Bounds.GetSize().Z)&&D[22]==float(Heel.X)&&D[23]==float(Heel.Y)&&Batch->bEvaluateWorldPositionOffset;
