@@ -4,6 +4,7 @@
 #include "StudioAdaptiveField.h"
 #include "StudioWaterMesh.h"
 #include "StudioWaterNative.h"
+#include "StudioWaterWeatherWitness.h"
 #include "StudioHydraulicWitness.h"
 #include "StudioArrivalPlan.h"
 #include "StudioRoute.h"
@@ -443,6 +444,12 @@ bool AIsland::StudioGroundTextureReadback(const FString& Stage,bool Log) const
             const auto* View=UGameplayStatics::GetPlayerCameraManager(this,0);
             const FVector Where=View?View->GetCameraLocation():GetActorLocation();
             const auto Wind=WindAt(Now);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if(const auto Fixed=WildwoodStudio::WaterWeatherWitness::FixedWind(GetWorld(),HasAuthority());Fixed.IsSet()){
+                if(!Wind.Equals(Fixed.GetValue(),1.e-6))return false;
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_WATER_WEATHER_WITNESS stage=%s requested=%s wind_owner=%.6f,%.6f actual_owner=1"),*Stage,Fixed.GetValue().IsNearlyZero()?TEXT("calm"):TEXT("breeze"),Wind.X,Wind.Y);
+            }
+#endif
             UE_LOG(LogTemp,Display,TEXT("STUDIO_LIGHT_CLIMATE stage=%s time=%.4f rain=%.6f wet=%.6f wind=%.6f,%.6f"),
                 *Stage,Now,RainAt(Where,Now),GroundWetness(Now),Wind.X,Wind.Y);
         }
