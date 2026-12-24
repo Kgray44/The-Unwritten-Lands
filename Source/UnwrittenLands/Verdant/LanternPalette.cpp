@@ -214,6 +214,8 @@ bool BindStaticSourceMaterials(UStaticMeshComponent& Component)
         if(!Bounds.IsValid || Bounds.GetSize().Z<=1.)return false;
         Component.SetCustomPrimitiveDataFloat(20,Bounds.Min.Z);
         Component.SetCustomPrimitiveDataFloat(21,Bounds.GetSize().Z);
+        Component.SetCustomPrimitiveDataFloat(22,Bounds.GetCenter().X);
+        Component.SetCustomPrimitiveDataFloat(23,Bounds.GetCenter().Y);
         Component.SetEvaluateWorldPositionOffset(true);
         Component.SetWorldPositionOffsetDisableDistance(0);
         UE_LOG(LogTemp,Display,TEXT("LANTERN_LIVING_GROUND_BIND mesh=%s min_z=%.3f height=%.3f"),*Mesh->GetPathName(),Bounds.Min.Z,Bounds.GetSize().Z);
@@ -1038,6 +1040,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
         Batch->SetCullDistances(2200,3400);Batch->SetWorldPositionOffsetDisableDistance(3400);
         Batch->AddInstances(Entry.Value,false,false,false);Batch->RegisterComponent();
         if(!Batch->IsRegistered() || Batch->GetInstanceCount()!=Entry.Value.Num())return false;
+        Batch->ComponentTags.Add(TEXT("GroundContactRooted"));
         UE_LOG(LogTemp,Display,TEXT("LANTERN_GRASS_PATCH mesh=%s count=%d"),*Entry.Key->GetPathName(),Entry.Value.Num());
         Record(TEXT("forest_grass_patch"),Entry.Key->GetPathName(),Entry.Value);
     }
@@ -1052,6 +1055,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
         Batch->SetCullDistances(2200,3400);Batch->SetWorldPositionOffsetDisableDistance(3400);
         Batch->AddInstances(Entry.Value,false,false,false);Batch->RegisterComponent();
         if(!Batch->IsRegistered() || Batch->GetInstanceCount()!=Entry.Value.Num())return false;
+        Batch->ComponentTags.Add(TEXT("GroundContactRooted"));
         UE_LOG(LogTemp,Display,TEXT("LANTERN_BLOOM_PATCH mesh=%s count=%d"),*Entry.Key->GetPathName(),Entry.Value.Num());
         Record(TEXT("forest_bloom_patch"),Entry.Key->GetPathName(),Entry.Value);
     }

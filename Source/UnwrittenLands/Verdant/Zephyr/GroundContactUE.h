@@ -241,6 +241,19 @@ struct FGroundContact
             Proxy->SetCanEverAffectNavigation(false);
             Proxy->SetCastShadow(C.G->CastShadow);
             Proxy->SetEvaluateWorldPositionOffset(C.Rooted);
+            // Transfer the exact living material root/height inputs before
+            // registration. Otherwise the temporary contact proxy loses its
+            // shader animation while touched and snaps back on restoration.
+            if(C.Rooted){
+                const auto& Data=C.G->GetCustomPrimitiveData().Data;
+                if(Data.IsValidIndex(23)&&Data[21]>1.f){
+                    for(int32 Slot=20;Slot<=23;++Slot)Proxy->SetCustomPrimitiveDataFloat(Slot,Data[Slot]);
+                    Proxy->SetWorldPositionOffsetDisableDistance(0);
+                    const auto& Copied=Proxy->GetCustomPrimitiveData().Data;
+                    if(!Copied.IsValidIndex(23)||Copied[20]!=Data[20]||Copied[21]!=Data[21]||Copied[22]!=Data[22]||Copied[23]!=Data[23]){Finish(Move,false);continue;}
+                    if(Audit)UE_LOG(LogTemp,Display,TEXT("GROUND_WITNESS_ROOT_WIND index=%d root_inputs_preserved=1"),C.Index);
+                }
+            }
             Proxy->SetWorldTransform(C.Pose);
             Proxy->RegisterComponent();
             }

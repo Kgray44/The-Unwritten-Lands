@@ -51,7 +51,7 @@ def scalar_cpd(mat,name,index):
 def source_graph(mat,sp,role):
  guide=[('LocalCm',node(mat,u.MaterialExpressionLocalPosition),'XYZ'),('RootZ',scalar_cpd(mat,'LivingGroundRootZ',20),''),
         ('PlantHeight',scalar_cpd(mat,'LivingGroundHeight',21),''),('Clock',node(mat,u.MaterialExpressionTime),''),
-        ('Seed',node(mat,u.MaterialExpressionPerInstanceRandom),''),
+        ('RootX',scalar_cpd(mat,'LivingGroundRootX',22),''),('RootY',scalar_cpd(mat,'LivingGroundRootY',23),''),
         ('StemKind',const(mat,role),'')]
  wind=node(mat,u.MaterialExpressionCollectionParameter,collection=mcp,parameter_name='WindVelocity')
  guide.append(('WindVelocity',wind,''))
