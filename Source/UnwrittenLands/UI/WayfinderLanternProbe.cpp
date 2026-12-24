@@ -14,6 +14,8 @@
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/DirectionalLight.h"
+#include "Engine/SkyLight.h"
+#include "Components/SkyLightComponent.h"
 #include "Components/DirectionalLightComponent.h"
 #include "EngineUtils.h"
 #include "GameFramework/Character.h"
@@ -757,6 +759,59 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
             UE_LOG(LogTemp,Display,TEXT("LANTERN_RT_SURFACE_SITE name=%s fog=%d volume=%d injection=%d hit=%d allowed=%d force_opaque=%d"),*Name,
                 Read(TEXT("r.Fog")),Read(TEXT("r.VolumetricFog")),Read(TEXT("r.VolumetricFog.InjectRaytracedLights")),
                 Read(TEXT("r.Lumen.HardwareRayTracing.LightingMode")),Read(TEXT("r.Lumen.HardwareRayTracing.HitLighting.Allowed")),Read(TEXT("r.Lumen.HardwareRayTracing.HitLighting.ForceOpaque")));
+    }
+#endif
+#if WITH_EDITOR
+    if(Island->LanternComparison && FParse::Param(Cmd,TEXT("LanternCacheVisualiser")) &&
+       FParse::Param(Cmd,TEXT("LanternLightingReadback")))
+    {
+        auto Read=[](const TCHAR* Key){const auto* V=IConsoleManager::Get().FindConsoleVariable(Key);return V?V->GetInt():-1;};
+        int32 Visual=0,VisualDF=0,VisualLumen=0,VisualDirect=0,VisualRT=0,Missing=0;
+        TInlineComponentArray<UInstancedSkinnedMeshComponent*> Moving(Island);
+        for(const auto* Group:Moving)
+        {
+            if(!Group || !Group->ComponentHasTag(TEXT("LanternVisual")) || !Group->IsRegistered() ||
+               !Group->IsVisible() || Group->bHiddenInGame)continue;
+            const int32 Count=Group->GetInstanceCount();
+            Visual+=Count;
+            const auto* Proxy=Group->GetSceneProxy();
+            if(!Proxy){Missing+=Count;continue;}
+            if(Proxy->SupportsDistanceFieldRepresentation() && Proxy->HasDistanceFieldRepresentation())VisualDF+=Count;
+            if(Proxy->IsVisibleInLumenScene())VisualLumen+=Count;
+            if(Proxy->IsDrawnInGame() && Proxy->CastsDynamicShadow())VisualDirect+=Count;
+            if(Proxy->IsVisibleInRayTracing())VisualRT+=Count;
+        }
+        TInlineComponentArray<UHierarchicalInstancedStaticMeshComponent*> Batches(Island);
+        int32 Exact=0,ExactDF=0,ExactLumen=0,ExactHidden=0,ExactNoDepth=0,ExactNoRT=0,ExactCard=0,ExactHiddenIndirect=0,ExactNoHiddenShadow=0,ExactNoCollision=0;
+        for(const auto* Group:Batches)
+        {
+            if(!Group || !Group->ComponentHasTag(TEXT("LanternSWIndirectCarrier")))continue;
+            const int32 Count=Group->GetInstanceCount();Exact+=Count;
+            const auto* Proxy=Group->GetSceneProxy();
+            if(!Proxy){Missing+=Count;continue;}
+            if(Proxy->SupportsDistanceFieldRepresentation() && Proxy->HasDistanceFieldRepresentation())ExactDF+=Count;
+            if(Proxy->IsVisibleInLumenScene())ExactLumen+=Count;
+            if(!Proxy->IsDrawnInGame())ExactHidden+=Count;
+            if(!Proxy->ShouldRenderInDepthPass())ExactNoDepth+=Count;
+            if(!Proxy->IsVisibleInRayTracing())ExactNoRT+=Count;
+            if(Proxy->ShouldRenderInMainPass())ExactCard+=Count;
+            if(Proxy->AffectsDynamicIndirectLighting() && Proxy->AffectsIndirectLightingWhileHidden())ExactHiddenIndirect+=Count;
+            if(!Proxy->CastsHiddenShadow())ExactNoHiddenShadow+=Count;
+            if(Group->GetCollisionEnabled()==ECollisionEnabled::NoCollision)ExactNoCollision+=Count;
+        }
+        UE_LOG(LogTemp,Display,TEXT("LANTERN_CACHE_SITE name=%s master=%d hw=%d visible=%d visible_df=%d visible_lumen=%d visible_direct=%d visible_rt=%d exact=%d exact_df=%d exact_lumen=%d exact_hidden=%d exact_no_depth=%d exact_no_rt=%d exact_card=%d exact_indirect_hidden=%d exact_no_hidden_shadow=%d exact_no_collision=%d missing=%d"),
+            *Name,Read(TEXT("r.RayTracing.Enable")),Read(TEXT("r.Lumen.HardwareRayTracing")),Visual,VisualDF,VisualLumen,VisualDirect,VisualRT,
+            Exact,ExactDF,ExactLumen,ExactHidden,ExactNoDepth,ExactNoRT,ExactCard,ExactHiddenIndirect,ExactNoHiddenShadow,ExactNoCollision,Missing);
+        // Actual game-world lighting continuously driven by climate. Observe
+        // without imposing a new exposure, palette, key, cloud or fog setting.
+        for(TActorIterator<ADirectionalLight> It(Island->GetWorld());It;++It)
+            if(auto* Light=It->FindComponentByClass<UDirectionalLightComponent>();Light && Light->IsUsedAsAtmosphereSunLight())
+                UE_LOG(LogTemp,Display,TEXT("LANTERN_CACHE_KEY name=%s lux=%.6f kelvin=%.2f pitch=%.4f yaw=%.4f dynamic_shadow=%d scattering=%.4f"),
+                    *Name,Light->Intensity,Light->Temperature,Light->GetComponentRotation().Pitch,Light->GetComponentRotation().Yaw,int32(Light->CastDynamicShadows),Light->VolumetricScatteringIntensity);
+        for(TActorIterator<ASkyLight> It(Island->GetWorld());It;++It)
+            if(auto* Sky=It->FindComponentByClass<USkyLightComponent>())
+                UE_LOG(LogTemp,Display,TEXT("LANTERN_CACHE_SKY name=%s intensity=%.6f indirect=%.5f realtime=%d shadow=%d"),
+                    *Name,Sky->Intensity,Sky->IndirectLightingIntensity,int32(Sky->bRealTimeCapture),int32(Sky->CastShadows));
     }
 #endif
     UE_LOG(LogTemp,Display,TEXT("LANTERN_SITE name=%s twin=%d xyz=%.3f,%.3f,%.3f camera=%.3f,%.3f FOV=%.3f"),*Name,int(Island->LanternComparison),Best.X,Best.Y,Best.Z,Pitch,Yaw,PC->PlayerCameraManager ? PC->PlayerCameraManager->GetFOVAngle() : 0.f);

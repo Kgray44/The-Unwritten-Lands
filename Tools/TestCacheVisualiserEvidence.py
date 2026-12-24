@@ -1,0 +1,28 @@
+import unittest
+import CacheVisualiserEvidence as C
+def fixture(hw,carrier):
+    rows=[]
+    for site in C.SITES:
+        v=12851;z=8922 if carrier else 0
+        counts=(1,hw,v,0,v if hw else 0,v,v,z,z,z,z,z,z,z,z,z,z,0)
+        rows.append("LANTERN_CACHE_SITE name="+site+" "+" ".join(f"{k}={n}" for k,n in zip(C.COUNTS,counts)))
+        rows.append(f"LANTERN_SITE name={site} twin=1 xyz=1.0,2.0,3.0 camera=0.0,1.0 FOV=90.0")
+        rows.extend(f"LANTERN_CACHE_VIEW frame={100+i*24} visualizer={m} hw={hw} hit=0 viz_hit=0 override=0 gi=1 fog={f} volume={f}" for i,(m,f) in enumerate(C.STATES))
+    if carrier:rows.append("LANTERN_SW_DF_CARRIER source=/Game/Tree.Tree asset=/Game/Foundry/LanternRTProxy/SM_RT_Tree.SM_RT_Tree count=8922 poses=12345678 valid_df=1 source_bounds=correct")
+    return "\n".join(rows)
+class NativeState(unittest.TestCase):
+    def test_route_is_strictly_ordered(self):
+        route,end=C.route();f=[int(r.split(":")[0]) for r in route.split(",")]
+        self.assertEqual(f,sorted(set(f)));self.assertEqual(end,f[-1]);self.assertEqual(route.count(":Shot"),12)
+    def test_actual_modes_and_carrier(self):
+        for hw,carrier in ((0,False),(1,False),(0,True)):
+            self.assertEqual(set(C.actual_rows(fixture(hw,carrier),hw,carrier)["sites"]),set(C.SITES))
+        for invalid in ("exact_no_rt=8921","exact_df=0","exact_hidden=0","exact_no_hidden_shadow=0","visible_direct=0"):
+            good=fixture(0,True)
+            key=invalid.split("=")[0]
+            import re
+            bad=re.sub(r"\b"+key+r"=\d+",invalid,good,count=1)
+            with self.assertRaises(ValueError):C.actual_rows(bad,0,True)
+        for a,b in (("hit=0","hit=1"),("viz_hit=0","viz_hit=1"),("override=0","override=3"),("visualizer=12","visualizer=9")):
+            with self.assertRaises(ValueError):C.actual_rows(fixture(1,False).replace(a,b,1),1,False)
+if __name__=="__main__":unittest.main()

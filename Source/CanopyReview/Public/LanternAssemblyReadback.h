@@ -16,6 +16,8 @@ public:
     UFUNCTION(BlueprintCallable,Category="Private Lantern diagnostics")
     static FString Inspect(USkeletalMesh* Mesh);
     UFUNCTION(BlueprintCallable,Category="Private Lantern diagnostics")
+    static FString InspectStaticDistanceField(UStaticMesh* Mesh);
+    UFUNCTION(BlueprintCallable,Category="Private Lantern diagnostics")
     static bool ConfigureStaticAssembly(USkeletalMesh* Source,UStaticMesh* Target,const TArray<UStaticMesh*>& Parts);
     UFUNCTION(BlueprintCallable,Category="Private Lantern diagnostics")
     static bool VerifyStaticAssembly(USkeletalMesh* Source,UStaticMesh* Target,const TArray<UStaticMesh*>& Parts);

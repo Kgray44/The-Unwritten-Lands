@@ -128,6 +128,16 @@ public:
                 int(V.FinalPostProcessSettings.DynamicGlobalIlluminationMethod));
         }
 #endif
+#if WITH_EDITOR
+        if(Requested && FParse::Param(FCommandLine::Get(),TEXT("LanternCacheVisualiser")) && Frame%24==0)
+        {
+            const auto Read=[](const TCHAR* Key){const auto* C=IConsoleManager::Get().FindConsoleVariable(Key);return C?C->GetInt():-1;};
+            UE_LOG(LogTemp,Display,TEXT("LANTERN_CACHE_VIEW frame=%llu visualizer=%d hw=%d hit=%d viz_hit=%d override=%d gi=%d fog=%d volume=%d"),
+                Frame,Read(TEXT("r.Lumen.Visualize")),Read(TEXT("r.Lumen.HardwareRayTracing")),Read(TEXT("r.Lumen.HardwareRayTracing.LightingMode")),
+                Read(TEXT("r.Lumen.Visualize.HardwareRayTracing.HitLighting")),int(V.FinalPostProcessSettings.LumenRayLightingMode),
+                int(V.FinalPostProcessSettings.DynamicGlobalIlluminationMethod),Read(TEXT("r.Fog")),Read(TEXT("r.VolumetricFog")));
+        }
+#endif
         const auto Rect=UE::FXRenderingUtils::GetRawViewRectUnsafe(V);
         if (!Requested || V.bCameraCut || !V.State || Key!=V.GetViewKey() ||
             Scene!=F.Scene || Target!=F.RenderTarget || Size!=V.UnscaledViewRect.Size() ||

@@ -5,6 +5,8 @@
 #include "Dom/JsonObject.h"
 #include "Serialization/JsonSerializer.h"
 #include "Rendering/SkeletalMeshRenderData.h"
+#include "StaticMeshResources.h"
+#include "DistanceFieldAtlas.h"
 
 namespace
 {
@@ -168,4 +170,33 @@ bool ULanternAssemblyReadback::VerifyStaticAssembly(USkeletalMesh* Source,UStati
     const bool Match=Target->GetNaniteSettings().NaniteAssemblyData==Settings.NaniteAssemblyData;
     UE_LOG(LogTemp,Display,TEXT("LANTERN_PROXY_ASSEMBLY_VERIFY asset=%s active=%d match=%d actual_parts=%d actual_nodes=%d"),*Target->GetName(),int(Target->IsNaniteAssembly()),int(Match),Target->GetNaniteSettings().NaniteAssemblyData.Parts.Num(),Target->GetNaniteSettings().NaniteAssemblyData.Nodes.Num());
     return Target->IsNaniteAssembly() && Match;
+}
+FString ULanternAssemblyReadback::InspectStaticDistanceField(UStaticMesh* Mesh)
+{
+    if(!Mesh || !Mesh->GetPathName().StartsWith(TEXT("/Game/Foundry/LanternRTProxy/")) || !Mesh->IsNaniteAssembly())return {};
+    const auto* Resource=Mesh->GetRenderData();
+    const auto* D=Resource && Resource->LODResources.Num()>0 ? Resource->LODResources[0].DistanceFieldData : nullptr;
+    auto Data=MakeShared<FJsonObject>();
+    Data->SetStringField(TEXT("asset"),Mesh->GetPathName());
+    Data->SetBoolField(TEXT("valid"),D && !D->bAsyncBuilding && D->IsValid());
+    Data->SetBoolField(TEXT("compiling"),Mesh->IsCompiling() || (D && D->bAsyncBuilding));
+    Data->SetBoolField(TEXT("assembly"),Mesh->IsNaniteAssembly());
+    Data->SetNumberField(TEXT("nodes"),Mesh->GetNaniteSettings().NaniteAssemblyData.Nodes.Num());
+    const auto B=Mesh->GetBoundingBox();
+    Data->SetArrayField(TEXT("mesh_min"),{Num(B.Min.X),Num(B.Min.Y),Num(B.Min.Z)});
+    Data->SetArrayField(TEXT("mesh_max"),{Num(B.Max.X),Num(B.Max.Y),Num(B.Max.Z)});
+    if(D && D->IsValid())
+    {
+        const auto S=D->LocalSpaceMeshBounds;
+        Data->SetArrayField(TEXT("distance_min"),{Num(S.Min.X),Num(S.Min.Y),Num(S.Min.Z)});
+        Data->SetArrayField(TEXT("distance_max"),{Num(S.Max.X),Num(S.Max.Y),Num(S.Max.Z)});
+        const auto V=D->Mips[0].IndirectionDimensions;
+        Data->SetArrayField(TEXT("indirection_dimensions"),{Num(V.X),Num(V.Y),Num(V.Z)});
+        Data->SetBoolField(TEXT("mostly_two_sided"),D->bMostlyTwoSided);
+        Data->SetNumberField(TEXT("always_loaded_bytes"),D->AlwaysLoadedMip.Num());
+    }
+    FString Output;
+    const auto Writer=TJsonWriterFactory<>::Create(&Output);
+    if(!FJsonSerializer::Serialize(Data,Writer))return {};
+    return Output;
 }

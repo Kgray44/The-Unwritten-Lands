@@ -21,6 +21,12 @@
 #include "Animation/TransformProviderData.h"
 #include "DynamicWindSubsystem.h"
 #if WITH_EDITOR
+#include "HAL/IConsoleManager.h"
+#include "StaticMeshResources.h"
+#include "DistanceFieldAtlas.h"
+#include "Misc/Crc.h"
+#endif
+#if WITH_EDITOR
 #include "AssetCompilingManager.h"
 #endif
 namespace Verdant::Lantern
@@ -982,6 +988,65 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
                     if (!LightMesh->IsRegistered() || LightMesh->GetInstanceCount()!=Entry.Value.Num()) return false;
                     UE_LOG(LogTemp,Display,TEXT("LANTERN_RT_EXACT_PROXY source=%s mesh=%s count=%d"),*SkinMesh->GetPathName(),*RayMesh->GetPathName(),LightMesh->GetInstanceCount());
                 }
+            }
+            // Separate software-Lumen lighting transport carrier from the
+            // actual moving visible skeletal source. Never add this to a
+            // hardware Lumen run: no double RT occlusion or raster shadows.
+            if (FParse::Param(FCommandLine::Get(),TEXT("LanternSoftwareIndirectProxy")))
+            {
+                const auto* HW=IConsoleManager::Get().FindConsoleVariable(TEXT("r.Lumen.HardwareRayTracing"));
+                if (!HW || HW->GetInt()!=0 || IsolateMature || IsolateYoung ||
+                    !FParse::Param(FCommandLine::Get(),TEXT("LanternCacheVisualiser")) ||
+                    !FParse::Param(FCommandLine::Get(),TEXT("LanternLightingReadback")) ||
+                    !FParse::Param(FCommandLine::Get(),TEXT("LanternTwinSmoke")) ||
+                    !FParse::Param(FCommandLine::Get(),TEXT("LanternQualifiedWindPreview")) ||
+                    !FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")) ||
+                    GetNetMode()!=NM_Standalone) return false;
+                const FString ProxyPath=TEXT("/Game/Foundry/LanternRTProxy/SM_RT_")+SkinMesh->GetName();
+                auto* Exact=LoadObject<UStaticMesh>(nullptr,*ProxyPath);
+                if (Exact && Exact->IsCompiling())FAssetCompilingManager::Get().FinishAllCompilation();
+                const auto* Render=Exact?Exact->GetRenderData():nullptr;
+                const auto* DF=Render && Render->LODResources.Num()>0 ? Render->LODResources[0].DistanceFieldData : nullptr;
+                if (!Exact || Exact->IsCompiling() || !Exact->IsNaniteAssembly() || !DF || !DF->IsValid())
+                {
+                    UE_LOG(LogTemp,Warning,TEXT("LANTERN_SW_DF_BLOCKED source=%s valid_df=0"),*SkinMesh->GetPathName());
+                    return false; // exact asset requires real SDF authoring; never use a dummy
+                }
+                const FBox SourceBox=SkinMesh->GetBounds().GetBox(), StaticBox=Exact->GetBoundingBox();
+                const auto SrcSize=SourceBox.GetSize(), DstSize=StaticBox.GetSize();
+                if(!SourceBox.IsValid || !StaticBox.IsValid || SrcSize.GetMin()<=1. ||
+                    !(DstSize/SrcSize).Equals(FVector::OneVector,.12) ||
+                    FVector::Dist(SourceBox.GetCenter(),StaticBox.GetCenter())>.08*SrcSize.GetMax())
+                {
+                    UE_LOG(LogTemp,Warning,TEXT("LANTERN_SW_DF_BLOCKED source=%s bounds=0"),*SkinMesh->GetPathName());
+                    return false;
+                }
+                auto* Carrier=NewObject<UHierarchicalInstancedStaticMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
+                Generated.Add(Carrier);Carrier->ComponentTags.Add(TEXT("LanternSWIndirectCarrier"));Carrier->SetupAttachment(Land);
+                Carrier->SetStaticMesh(Exact);
+                // Lumen's material card pass requires main-pass *capability*;
+                // actually hidden in game, no depth/raster draw. Do not turn
+                // the capability off, which prevents legitimate GI capture.
+                Carrier->SetRenderInMainPass(true);Carrier->SetRenderInDepthPass(false);
+                Carrier->SetHiddenInGame(true);Carrier->bCastHiddenShadow=false;
+                Carrier->SetVisibleInRayTracing(false);Carrier->SetAffectDynamicIndirectLighting(true);
+                Carrier->SetAffectIndirectLightingWhileHidden(true);Carrier->SetAffectDistanceFieldLighting(true);
+                Carrier->SetCollisionEnabled(ECollisionEnabled::NoCollision);Carrier->SetCanEverAffectNavigation(false);
+                Carrier->SetGenerateOverlapEvents(false);Carrier->SetCastShadow(true);
+                Carrier->SetEvaluateWorldPositionOffset(false);
+                Carrier->SetCullDistances(TallMeshes.Contains(Entry.Key)?FMath::Max(StartCull,33000):StartCull,TallMeshes.Contains(Entry.Key)?FMath::Max(EndCull,41000):EndCull);
+                Carrier->AddInstances(Entry.Value,false,false,false);Carrier->RegisterComponent();
+                if(!Carrier->IsRegistered() || Carrier->GetInstanceCount()!=Entry.Value.Num())return false;
+                uint32 PoseCrc=0;
+                for(int32 I=0;I<Entry.Value.Num();++I)
+                {
+                    FTransform Actual;
+                    if(!Carrier->GetInstanceTransform(I,Actual,false) || !Actual.Equals(Entry.Value[I],.005))return false;
+                    const FMatrix44f Matrix(Actual.ToMatrixWithScale());
+                    PoseCrc=FCrc::MemCrc32(&Matrix,sizeof(Matrix),PoseCrc);
+                }
+                UE_LOG(LogTemp,Display,TEXT("LANTERN_SW_DF_CARRIER source=%s asset=%s count=%d poses=%08x valid_df=1 source_bounds=%s carrier_bounds=%s"),
+                    *SkinMesh->GetPathName(),*Exact->GetPathName(),Carrier->GetInstanceCount(),PoseCrc,*SrcSize.ToString(),*DstSize.ToString());
             }
 #endif
             TArray<int32> Anim; Anim.Init(0,Entry.Value.Num());
