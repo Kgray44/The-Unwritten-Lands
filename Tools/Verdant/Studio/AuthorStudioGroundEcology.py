@@ -55,7 +55,7 @@ for name,path in bindings.items():
     actual[name]=tex
 assert len(actual)==18
 assert ea.make_directory(folder) or ea.does_directory_exist(folder)
-master=tools.create_asset("M_WildwoodStudioGround",folder,u.Material,u.MaterialFactoryNew())
+master=tools.create_asset("M_WildwoodStudioGroundEcologyV2",folder,u.Material,u.MaterialFactoryNew())
 assert isinstance(master,u.Material)
 master.set_editor_property("material_domain",u.MaterialDomain.MD_SURFACE)
 master.set_editor_property("blend_mode",u.BlendMode.BLEND_OPAQUE)
@@ -103,7 +103,7 @@ assert len(lib.get_material_expression_input_names(custom))==28
 assert set(lib.get_material_expression_input_names(custom))=={"UV0","Moisture","Canopy","Rock","Exposure",*PARAMS,*actual}
 lib.layout_material_expressions(master)
 errors=list(lib.recompile_material(master));assert not errors,errors
-mi=tools.create_asset("MI_WildwoodStudioGround",folder,u.MaterialInstanceConstant,u.MaterialInstanceConstantFactoryNew())
+mi=tools.create_asset("MI_WildwoodStudioGroundEcologyV2",folder,u.MaterialInstanceConstant,u.MaterialInstanceConstantFactoryNew())
 assert isinstance(mi,u.MaterialInstanceConstant)
 lib.set_material_instance_parent(mi,master)
 lib.update_material_instance(mi)
