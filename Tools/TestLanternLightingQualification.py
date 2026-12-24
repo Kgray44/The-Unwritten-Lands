@@ -16,6 +16,21 @@ class LightingTest(unittest.TestCase):
         # UE5.9 wipes custom user config on missing serialized Version.
         self.assertIn("[/Script/Engine.GameUserSettings]\nVersion=5\n",Q.config(1,23))
         self.assertIn("LastUserConfirmedResolutionSizeX=1600",Q.config(1,23))
+    def test_streamed_meadow_must_attest_every_draw(self):
+        base="/Game/Foundry/Scans/Grass/Variant"
+        material="/Game/Foundry/RuntimeFoliage/MI_LanternGrassOpaque.MI_LanternGrassOpaque"
+        lines=[]
+        for i in range(17):
+            mesh=f"{base}{i}.Variant{i}"
+            lines.extend((f"LANTERN_MEADOW tile={i},0 mesh={mesh} count=5",
+                          f"LANTERN_MEADOW_MATERIAL tile={i},0 mesh={mesh} correct=1 material={material} actual_blend=0 two_sided=1"))
+        log="\n".join(lines)
+        self.assertTrue(Q.meadow_materials_attested(log))
+        self.assertFalse(Q.meadow_materials_attested("\n".join(lines[:-1])))
+        self.assertFalse(Q.meadow_materials_attested(log.replace("actual_blend=0","actual_blend=2",1)))
+        self.assertFalse(Q.meadow_materials_attested(log+"\n"+lines[0]))
+        self.assertFalse(Q.meadow_materials_attested(log+"\nLANTERN_GAP meadow_material tile=0,0"))
+        self.assertFalse(Q.meadow_materials_attested("\n".join(lines[:-2])))
     def test_actual_scene_samples_preserve_source_frame(self):
         log="""LANTERN_SCENE_LINEAR frame=1 pre=1 eye=0,0,0 aim=0,0,1 left=1,2,3 right=2,3,4
 LANTERN_SITE name=Ground twin=1

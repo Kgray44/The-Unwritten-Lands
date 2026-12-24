@@ -2,6 +2,7 @@
 No owner profile, private asset edit, publication authority or native launch on import.
 """
 import hashlib
+from collections import Counter
 import json
 import math
 import os
@@ -87,6 +88,16 @@ def actual_pixels_supported(rows):
     return True
 
 
+def meadow_materials_attested(text):
+    # A general source-slot receipt can come from Underwood rather than a
+    # live streamed Meadow component. Require every actual tile admission
+    # in this arm to have the corresponding registered material witness.
+    draws=Counter(re.findall(r"LANTERN_MEADOW tile=(-?\d+,-?\d+) mesh=(\S+) count=[1-9]\d*",text))
+    bound=Counter(re.findall(r"LANTERN_MEADOW_MATERIAL tile=(-?\d+,-?\d+) mesh=(\S+) correct=1 material=/Game/Foundry/RuntimeFoliage/MI_LanternGrassOpaque\.MI_LanternGrassOpaque actual_blend=0 two_sided=1",text))
+    all_bindings=len(re.findall(r"LANTERN_MEADOW_MATERIAL tile=",text))
+    return bool(draws) and draws==bound and all_bindings==sum(bound.values()) and len({mesh for _,mesh in draws})==17 and "LANTERN_GAP meadow" not in text
+
+
 def attest_scene(text,job,engine,commands,twin,hardware,shade):
     if not native_integrity(text,job,engine,commands) or re.search(r"LANTERN_ROUTE command=\S+ ok=0",text):return None
     if re.search(r"Invalid material .* used on Nanite static mesh|Default Material will be used in game|missing usage flag",text):return None
@@ -106,7 +117,8 @@ def attest_scene(text,job,engine,commands,twin,hardware,shade):
     if job.get("lantern_private",{}).get("ground_ecology_derived") and ((ecology in text)!=twin):return None
     if not twin and ecology in text:return None
     opaque_grass=set(re.findall(r"LANTERN_GRASS_OPAQUE_SLOT mesh=(\S+) slot=\d+ original=\S+ runtime=/Game/Foundry/RuntimeFoliage/MI_LanternGrassOpaque\.MI_LanternGrassOpaque source_alpha=1 actual_blend=0 two_sided=1",text))
-    if job.get("lantern_private",{}).get("grass_opaque_derived") and twin and len(opaque_grass)!=17:return None
+    if job.get("lantern_private",{}).get("grass_opaque_derived") and twin:
+        if len(opaque_grass)!=17 or not meadow_materials_attested(text):return None
     if not twin and opaque_grass:return None
     sites=re.findall(r"LANTERN_SITE name=(\w+) twin=([01]) xyz=([-.,\d]+) camera=([-.,\d]+) FOV=([.\d]+)",text)
     if [s[0] for s in sites]!=list(SITES) or any(int(s[1])!=int(twin) for s in sites):return None

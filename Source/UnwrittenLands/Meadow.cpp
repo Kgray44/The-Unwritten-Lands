@@ -887,6 +887,18 @@ void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
     UStaticMesh* LanternGrass=LanternComparison ? Verdant::Lantern::Static(Verdant::Lantern::Kind::Grass,(uint64(uint32(Key.X))<<32)^uint32(Key.Y)) : nullptr;
     if (LanternGrass) Verdant::Lantern::ConfigureStaticRendering(*Batch,LanternGrass);
     Batch->SetStaticMesh(LanternGrass ? LanternGrass : DisplayGrass);
+    // Streamed meadow batches were bypassing the same reviewed material
+    // mapping used by the near-ground/underwood paths. Bind before the
+    // primitive can enter rendering, so every grass tile uses the real
+    // persisted opaque derivative rather than the original translucent slot.
+    if (LanternGrass && !Verdant::Lantern::BindStaticSourceMaterials(*Batch))
+    {
+        UE_LOG(LogTemp,Warning,TEXT("LANTERN_GAP meadow_material tile=%d,%d mesh=%s"),Key.X,Key.Y,*LanternGrass->GetPathName());
+        LanternGrass=nullptr;
+        Batch->SetStaticMesh(DisplayGrass);
+        Batch->SetMaterial(0,nullptr);
+        Batch->SetForceDisableNanite(false);
+    }
     Batch->SetLODDistanceScale(MeadowLODScale(Grass.Get()));
     if (!LanternGrass)
     {
@@ -964,7 +976,14 @@ void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
         for (const auto& Pose:*Display) LanternPoses.Add(Verdant::Lantern::Fit(Pose,DisplayGrass->GetBoundingBox(),LanternGrass->GetBoundingBox(),false));
         Display=&LanternPoses;
         if (FParse::Param(FCommandLine::Get(),TEXT("LanternTwinSmoke")))
+        {
+            const auto* Material=Batch->GetMaterial(0);
+            const bool Correct=Batch->IsRegistered() && Batch->GetStaticMesh()==LanternGrass &&
+                Verdant::Lantern::StaticSourceMaterialsMatch(*Batch);
+            UE_LOG(LogTemp,Display,TEXT("LANTERN_MEADOW_MATERIAL tile=%d,%d mesh=%s correct=%d material=%s actual_blend=%d two_sided=%d"),
+                Key.X,Key.Y,*LanternGrass->GetPathName(),int32(Correct),*GetPathNameSafe(Material),Material?int32(Material->GetBlendMode()):-1,int32(Material && Material->IsTwoSided()));
             UE_LOG(LogTemp,Display,TEXT("LANTERN_MEADOW tile=%d,%d mesh=%s count=%d"),Key.X,Key.Y,*LanternGrass->GetPathName(),Display->Num());
+        }
     }
     Batch->AddInstances(*Display,false,false,false);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
