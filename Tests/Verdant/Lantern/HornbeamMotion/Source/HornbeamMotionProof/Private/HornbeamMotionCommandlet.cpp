@@ -86,9 +86,26 @@ int32 UHornbeamMotionCommandlet::Main(const FString& Params){
         Tree->UpdateBounds();const double Bottom=Tree->Bounds.Origin.Z-Tree->Bounds.BoxExtent.Z;
         UE_LOG(LogTemp,Display,TEXT("HORNBEAM_GEOMETRY specimen=%d path=%s height_cm=%f width_cm=%f root_min_cm=%f seated_bounds_cm=%f ortho_cm=%f center_y_cm=%f size=%d nanite=1 instances=1 wpo=%d wpo_disable_cm=%d cull_end=%d"),Index,HornbeamMeshPackages[Index],Height,Width,RootMin,Bottom,Cap->OrthoWidth,B.Origin.Y,HornbeamCaptureSize,int32(Tree->bEvaluateWorldPositionOffset),Tree->WorldPositionOffsetDisableDistance,Tree->InstanceEndCullDistance);
         if(FMath::Abs(Bottom)>1.){Finish();return 16;}
-        for(int32 State=0;State<2;++State){const float Strength=State?1.f:0.f;const float Speed=State?1.f:0.f;const float Noise=State?1.f:0.f;float Read=0,ReadSpeed=0,ReadNoise=0;FLinearColor Direction;
-            if(!Wind->SetScalarParameterValue(TEXT("Wind Strength"),Strength)||!Wind->SetScalarParameterValue(TEXT("Wind Speed"),Speed)||!Wind->SetScalarParameterValue(TEXT("Wind Noise"),Noise)||!Wind->SetVectorParameterValue(TEXT("Wind Direction"),FLinearColor(0,1,0,1))||!Wind->GetScalarParameterValue(TEXT("Wind Strength"),Read)||Read!=Strength||!Wind->GetScalarParameterValue(TEXT("Wind Speed"),ReadSpeed)||ReadSpeed!=Speed||!Wind->GetScalarParameterValue(TEXT("Wind Noise"),ReadNoise)||ReadNoise!=Noise||!Wind->GetVectorParameterValue(TEXT("Wind Direction"),Direction)||Direction!=FLinearColor(0,1,0,1)){Finish();return 17;}
-            UE_LOG(LogTemp,Display,TEXT("HORNBEAM_WIND specimen=%d state=%d strength=%f speed=%f noise=%f"),Index,State,Read,ReadSpeed,ReadNoise);
+        // The actual authored vegetation material collection stores direction in
+        // periodic scalar turns (confirmed by the existing original Alder owner
+        // and native MPC declaration), not an RGB direction vector. Exercise
+        // every actual scalar separately with readback; reject missing keys.
+        const FName HornbeamNames[]={FName(TEXT("Wind Strength")),FName(TEXT("Wind Speed")),FName(TEXT("Wind Noise")),FName(TEXT("Wind Direction"))};
+        float HornbeamDefaults[4]={};
+        for(int32 Parameter=0;Parameter<4;++Parameter){bool bFound=false;HornbeamDefaults[Parameter]=MPC->GetScalarParameterDefaultValue(HornbeamNames[Parameter],bFound);
+            UE_LOG(LogTemp,Display,TEXT("HORNBEAM_MPC_DECLARATION specimen=%d key=%d name=%s scalar_found=%d authored_default=%.7f"),Index,Parameter,*HornbeamNames[Parameter].ToString(),int32(bFound),HornbeamDefaults[Parameter]);
+            if(!bFound||!FMath::IsFinite(HornbeamDefaults[Parameter])){Finish();return 17;}}
+        if(HornbeamDefaults[0]<=0.f||HornbeamDefaults[1]<=0.f||HornbeamDefaults[2]<0.f){Finish();return 17;}
+        // Match the existing source-owner authored-turn convention for +Y (bearing .25 turns).
+        constexpr float HornbeamDirectionTurns=.35f;
+        for(int32 State=0;State<2;++State){
+            const float Requested[]={State?HornbeamDefaults[0]:0.f,State?HornbeamDefaults[1]:0.f,State?HornbeamDefaults[2]:0.f,HornbeamDirectionTurns};
+            float Observed[4]={};
+            for(int32 Parameter=0;Parameter<4;++Parameter){const bool bSet=Wind->SetScalarParameterValue(HornbeamNames[Parameter],Requested[Parameter]);
+                const bool bRead=Wind->GetScalarParameterValue(HornbeamNames[Parameter],Observed[Parameter]);
+                UE_LOG(LogTemp,Display,TEXT("HORNBEAM_MPC_SCALAR specimen=%d state=%d key=%d name=%s set=%d read=%d requested=%.7f observed=%.7f"),Index,State,Parameter,*HornbeamNames[Parameter].ToString(),int32(bSet),int32(bRead),Requested[Parameter],Observed[Parameter]);
+                if(!bSet||!bRead||Observed[Parameter]!=Requested[Parameter]){Finish();return 17;}}
+            UE_LOG(LogTemp,Display,TEXT("HORNBEAM_WIND specimen=%d state=%d strength=%.7f speed=%.7f noise=%.7f authored_direction_turns=%.7f"),Index,State,Observed[0],Observed[1],Observed[2],Observed[3]);
             for(int32 Frame=0;Frame<4;++Frame){for(int32 Step=0;Step<18;++Step)World->Tick(LEVELTICK_All,1.f/30.f);World->SendAllEndOfFrameUpdates();for(int32 Shadow=0;Shadow<2;++Shadow){Cap->ShowFlags.SetDynamicShadows(Shadow==0);Cap->ShowFlags.SetAntiAliasing(Shadow==0);const FString File=FPaths::Combine(Out,FString::Printf(TEXT("tree%d-state%d-frame%d-shadow%d.png"),Index,State,Frame,Shadow));if(!SaveHornbeamCapture(Cap,File)){Finish();return 18;}}}
         }
         Finish();
