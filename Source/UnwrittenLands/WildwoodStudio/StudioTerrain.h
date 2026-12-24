@@ -42,7 +42,8 @@ struct TerrainRecipe {
 struct TerrainNode {
     double RawHeightM=0.,FilledHeightM=0.,FlowAreaM2=0.,DrainageDistanceM=0.;
     double ChannelWidthM=0.,ChannelDepthM=0.,WaterSurfaceM=0.,PondDepthM=0.;
-    double MeshWaterStageM=0.; // shared, bankfull-limited hydraulic node; never terrain carving
+    double MeshWaterStageM=0.,MeshPondStageM=0.; // shared, bankfull-limited hydraulic stages
+    std::size_t PondBasin=NoReceiver;
     std::size_t Receiver=NoReceiver,DrainRank=0;
     bool Channel=false,Pond=false;
 };
@@ -109,11 +110,11 @@ class TerrainField {
         std::array<StageSupport,256> supports;unsigned supportCount=0;
         std::size_t nearestA=NoReceiver,nearestB=NoReceiver;
         const bool wantsStage=HydraulicTerrainReady;
-        double pondDistance=1.e9,pondStage=R.SeaLevelM;
+        double pondDistance=1.e9,pondStage=R.SeaLevelM,pondDesignStage=R.SeaLevelM;
         const int search=std::max(2,static_cast<int>(std::ceil((4.9+1.414213562373095*R.CellM)/R.CellM)));
         for(int j=std::max(0,yi-search);j<=std::min(static_cast<int>(N)-1,yi+search);++j)for(int i=std::max(0,xi-search);i<=std::min(static_cast<int>(N)-1,xi+search);++i){
             const auto idx=Id(static_cast<std::size_t>(i),static_cast<std::size_t>(j));const auto& a=G[idx];
-            if(wantsStage&&a.Pond){const double d=std::hypot(x-X(idx),y-Y(idx));if(d<pondDistance){pondDistance=d;pondStage=a.FilledHeightM;}}
+            if(wantsStage&&a.Pond){const double d=std::hypot(x-X(idx),y-Y(idx));if(d<pondDistance){pondDistance=d;pondDesignStage=a.FilledHeightM;pondStage=a.MeshPondStageM;}}
             if(!a.Channel||a.Receiver==NoReceiver)continue;
             const auto next=a.Receiver;const auto& b=G[next];const double dx=X(next)-X(idx),dy=Y(next)-Y(idx),den=dx*dx+dy*dy;
             if(den<=0.)continue;
@@ -162,6 +163,14 @@ class TerrainField {
                 stageWeight+=v.Weight;stageSum+=v.Weight*v.Level;
             }
             if(stageWeight>0.&&stageDistance>.001)stage=stageSum/stageWeight;
+            // Lowered overflow levels regrade the actual depression bowl,
+            // rather than leaving the old perched lake above the newly
+            // carved outlet. Preserve its natural shoreline and only lower
+            // its own depression floor; a deeper stream bed stays deeper.
+            if(pond>.06&&pondDistance<=1.414213562373095*R.CellM+2.){
+                const double drop=std::max(0.,pondDesignStage-pondStage);
+                out.Height=std::min(out.Height,raw-drop*Smooth(.06,.45,pond));
+            }
             if(stageDistance<stageWidth+1.3&&stage>out.Height){out.Water=std::max(out.Water,stage);out.Channel=true;}
             if(pond>.06&&pondDistance<=1.414213562373095*R.CellM+2.&&pondStage>out.Height){out.Pond=true;out.Water=std::max(out.Water,pondStage);}
         }
@@ -277,7 +286,7 @@ public:
         // inherit the lower node before interpolation. Re-carve the true
         // connected bed from those same stages, so channel continuity is not
         // sacrificed just to keep obsolete physical terrain heights.
-        for(auto& n:next.G)n.MeshWaterStageM=n.WaterSurfaceM;
+        for(auto& n:next.G){n.MeshWaterStageM=n.WaterSurfaceM;n.MeshPondStageM=n.FilledHeightM;}
         if(correctedHydraulics){
         for(std::size_t i=0;i<count;++i){
             auto& a=next.G[i];if(!a.Channel||a.Receiver==NoReceiver)continue;
@@ -314,6 +323,55 @@ public:
             const auto& a=next.G[*it];if(!a.Channel||a.Receiver==NoReceiver)continue;
             auto& b=next.G[a.Receiver];if(b.Channel&&!b.Pond)b.MeshWaterStageM=std::min(b.MeshWaterStageM,a.MeshWaterStageM);
         }
+        // A priority-flood depression is a connected level basin, not an
+        // independent water height at every coarse cell. Collapse equal
+        // filled-height depression cells, including shallow wet boundary
+        // cells, into true pond basins. Transmit the actual lowered channel
+        // bankfull stage through the basin and its connected outlet, keeping
+        // a single water stage inside the basin and an acyclic downstream
+        // non-rise relation. This prevents the generic mesh from bridging
+        // a perched pond to the lower stream with a near-vertical wedge.
+        struct Basin {double Stage=0.;std::vector<std::size_t> Members;};
+        std::vector<Basin> basins;
+        for(std::size_t root=0;root<count;++root){
+            auto& first=next.G[root];if(first.PondDepthM<=1.e-6||first.PondBasin!=NoReceiver)continue;
+            const std::size_t id=basins.size();basins.push_back({first.FilledHeightM,{root}});first.PondBasin=id;
+            auto& basin=basins.back();
+            for(std::size_t at=0;at<basin.Members.size();++at){
+                const auto v=basin.Members[at];
+                next.Neighbors(v,[&](std::size_t j,double){auto& n=next.G[j];
+                    if(n.PondBasin!=NoReceiver||n.PondDepthM<=1.e-6||std::abs(n.FilledHeightM-first.FilledHeightM)>1.e-7)return;
+                    n.PondBasin=id;basin.Members.push_back(j);});
+            }
+        }
+        // Each stage only decreases to a finite source stage. Processing the
+        // minimum stage first is a deterministic graph propagation, not a
+        // fixed iteration count or a visual smoothing shortcut. Pond members
+        // share equality; channels transmit only downstream.
+        std::priority_queue<Q,std::vector<Q>,std::greater<Q>> levels;
+        for(std::size_t i=0;i<count;++i)if(next.G[i].Channel)levels.emplace(next.G[i].MeshWaterStageM,i);
+        for(std::size_t id=0;id<basins.size();++id)levels.emplace(basins[id].Stage,count+id);
+        const auto lowerNode=[&](std::size_t i,double stage){
+            auto& n=next.G[i];if(n.Channel&&stage<n.MeshWaterStageM){n.MeshWaterStageM=stage;levels.emplace(stage,i);}
+        };
+        const auto lowerBasin=[&](std::size_t id,double stage){
+            if(id!=NoReceiver&&stage<basins[id].Stage){basins[id].Stage=stage;levels.emplace(stage,count+id);}
+        };
+        while(!levels.empty()){
+            const auto [stage,u]=levels.top();levels.pop();
+            if(u<count){
+                const auto& n=next.G[u];if(stage!=n.MeshWaterStageM)continue;
+                lowerBasin(n.PondBasin,stage);
+                if(n.Receiver!=NoReceiver){lowerNode(n.Receiver,stage);lowerBasin(next.G[n.Receiver].PondBasin,stage);}
+            }else{
+                const auto id=u-count;const auto& basin=basins[id];if(stage!=basin.Stage)continue;
+                for(const auto v:basin.Members){
+                    const auto& n=next.G[v];lowerNode(v,stage);
+                    if(n.Receiver!=NoReceiver){lowerNode(n.Receiver,stage);lowerBasin(next.G[n.Receiver].PondBasin,stage);}
+                }
+            }
+        }
+        for(std::size_t id=0;id<basins.size();++id)for(const auto v:basins[id].Members)next.G[v].MeshPondStageM=basins[id].Stage;
         next.HydraulicTerrainReady=true;
         }
         *this=std::move(next);return true;
