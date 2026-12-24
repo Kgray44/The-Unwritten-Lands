@@ -75,6 +75,7 @@ def source_has_plan(sha):
 
 
 def verify_active(job,engine,already_qualified=False):
+    if hasattr(engine,"validate_snapshot_owner"):engine.validate_snapshot_owner(job)
     seq=job["id"];key=f"{seq:03}";slot=engine.SLOTS/str(seq)
     if not engine.D_ONLY or job.get("editor_flight_gate") is not True or not job.get("build_identity"):
         raise RuntimeError("Exact opted-in D-only editor flight gate required")

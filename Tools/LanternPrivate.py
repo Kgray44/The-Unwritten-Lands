@@ -435,10 +435,24 @@ def _matches(path: Path, row: dict) -> bool:
     return path.is_file() and path.stat().st_size == row["bytes"] and sha(path) == row["sha256"]
 
 
-def cleanup(root: Path, dest: Path) -> None:
+def _asset_ledger(root: Path,dest: Path,ledger: Path|None):
+    # Default remains the exact canonical owner. An explicit diagnostic ledger
+    # must be in the dedicated snapshot namespace beside its own Source.
+    if dest==root/"Source":
+        if ledger is not None:raise RuntimeError("Canonical source requires its canonical ledger")
+        return beneath(root,root/"lantern-private-installed.json")
+    if ledger is None:ledger=dest.parent/"lantern-private-installed.json"
+    ledger=beneath(root,ledger)
+    if (dest.name!="Source" or dest.parent.parent!=root/"DiagSnap" or
+            ledger!=dest.parent/"lantern-private-installed.json"):
+        raise RuntimeError("Private install ledger does not belong to diagnostic source")
+    return ledger
+
+
+def cleanup(root: Path, dest: Path, *, ledger: Path|None=None) -> None:
     """Remove only reviewed temporary canonical copies, never the private stage."""
     root = root.resolve(); dest = beneath(root, dest)
-    ledger = beneath(root, root / "lantern-private-installed.json")
+    ledger = _asset_ledger(root,dest,ledger)
     if not ledger.exists():
         return
     rows = json.loads(ledger.read_text(encoding="utf-8"))["files"]
@@ -463,7 +477,7 @@ def verify_aspen_ticket(ticket,rows):
     if bool(ticket.get("native_alder_trial"))!=alder or (alder and not ticket.get("aspen_trial")):
         raise RuntimeError("Private native Alder trial ticket differs from exact receipt")
 
-def install(root: Path, dest: Path, ticket: dict) -> list[str]:
+def install(root: Path, dest: Path, ticket: dict, *, ledger: Path|None=None) -> list[str]:
     root = root.resolve(); dest = beneath(root, dest)
     rel = PurePosixPath(ticket["stage_relative"])
     if rel.is_absolute() or ".." in rel.parts:
@@ -487,7 +501,12 @@ def install(root: Path, dest: Path, ticket: dict) -> list[str]:
         raise RuntimeError("Private Lantern request differs from receipt")
     verify_aspen_ticket(ticket,rows)
     if bool(ticket.get("alder_wind_bounded"))!=bounded_alder_wind(raw.get("runtime_alder_wind")):raise RuntimeError("Bounded Alder receipt ticket mismatch")
-    cleanup(root, dest)
+    install_ledger=_asset_ledger(root,dest,ledger)
+    diagnostic=dest!=root/"Source"
+    if diagnostic:
+        if install_ledger.exists() or install_ledger.with_suffix(".tmp").exists():
+            raise RuntimeError("Existing diagnostic private ledger preserved")
+    else:cleanup(root,dest)
     expected = {r["package"].casefold() for r in rows}
     for name in ROOTS:
         directory = beneath(dest, dest / "Content" / name)
@@ -506,7 +525,7 @@ def install(root: Path, dest: Path, ticket: dict) -> list[str]:
     # Record ownership before copying. Existing byte-identical files may be
     # borrowed but never deleted by this installer.
     owned = [r for r in rows if not dest.joinpath(*entry_name(r["package"]).parts).exists()]
-    ledger = beneath(root, root / "lantern-private-installed.json")
+    ledger=install_ledger
     _write_ledger(ledger, owned)
     try:
         for row in owned:
@@ -526,7 +545,8 @@ def install(root: Path, dest: Path, ticket: dict) -> list[str]:
             finally:
                 if temp.exists(): temp.unlink()
     except BaseException:
-        cleanup(root, dest)
+        if not diagnostic:cleanup(root,dest)
+        # Keep the isolated partial copy and ledger as exact recovery evidence.
         raise
     print(f"Private Lantern stage verified: {len(rows)} files / {ticket['bytes']} bytes", flush=True)
     return [row["package"] for row in rows]
@@ -557,7 +577,9 @@ def ensure(root: Path, dest: Path, ticket: dict) -> None:
     if bool(ticket.get("alder_wind_bounded"))!=bounded_alder_wind(json.loads(receipt.read_text(encoding="utf8")).get("runtime_alder_wind")):raise RuntimeError("Bounded Alder receipt ticket mismatch")
     rows=LivingGroundAdmission.augment(stage,rows,sha(receipt),ticket.get("living_ground_trial"))
     if len(rows)!=ticket["files"] or sum(r["bytes"] for r in rows)!=ticket["bytes"]:raise RuntimeError("Private Lantern receipt totals differ")
-    if not all(_matches(beneath(dest,dest.joinpath(*entry_name(r["package"]).parts)),r) for r in rows):install(root,dest,ticket)
+    if not all(_matches(beneath(dest,dest.joinpath(*entry_name(r["package"]).parts)),r) for r in rows):
+        if dest!=root/"Source":raise RuntimeError("Diagnostic private asset changed; preserve and allocate a fresh workspace")
+        install(root,dest,ticket)
 
 def configure_renderer(job: dict, src: Path) -> None:
     """Private source-scan spruce requires the reference project's voxel path.

@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import subprocess as sp
 import time
+import threading
 import sys
 import Retention
 
@@ -27,6 +28,8 @@ GUARD = Path.home() / "AppData/Local/AeroStorageWatch/ReserveGuard.ps1"
 D_ONLY = os.environ.get("UNWRITTEN_D_BUILD") == "1"
 D_ENV = {}
 D_START_C = None
+_HELD_LOCKS=set()
+_DIAGNOSTIC_WORKSPACE=None
 if D_ONLY:
     D_ENV = DStorageProfile.environment()
     os.environ.update(D_ENV)
@@ -60,9 +63,12 @@ def lock(name):
     with (ROOT / (name + ".lock")).open("a+b") as handle:
         handle.seek(0)
         msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        key=(name,threading.get_ident())
+        _HELD_LOCKS.add(key)
         try:
             yield
         finally:
+            _HELD_LOCKS.remove(key)
             handle.seek(0)
             msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
 
@@ -328,15 +334,88 @@ def matches_build(data, job):
     return stamps == [f"Build {job['id']} revision={job['sha'][:8]}"]
 
 
+def worker_owned():
+    return ("worker",threading.get_ident()) in _HELD_LOCKS
+
+
+def verify_diagnostic_job(job):
+    """Existing active/slot/request identity; never reserves or retires a job."""
+    if not D_ONLY or not worker_owned():raise RuntimeError("Diagnostic requires the canonical D-only worker lock")
+    build_header(job) # validate full SHA and positive integer identity before constructing paths
+    seq=job["id"];slot=SLOTS/str(seq);request=LOG/f"{seq:03}-request.json"
+    for path in (ROOT,ACTIVE,slot,slot/"receipt.json",request):
+        Retention.regular(path)
+    if load(ACTIVE)!=job or load(slot/"receipt.json")!=job or load(request)!=job or load(LATEST)["id"]>=seq:
+        raise RuntimeError("Diagnostic active/request/slot identity changed")
+
+
+@contextlib.contextmanager
+def diagnostic_workspace(job,purpose,*,reuse=None):
+    """Native study wrapper scope; source, index and private ledger are isolated.
+
+    The caller must already hold the existing worker lock, reserve the exact
+    job under the registry lock and independently attest terminal state. This
+    helper does not launch an editor, stage a package or change latest.json.
+    """
+    global SRC,_DIAGNOSTIC_WORKSPACE
+    import DiagnosticSnapshot
+    verify_diagnostic_job(job)
+    if SRC!=ROOT/"Source" or _DIAGNOSTIC_WORKSPACE is not None:
+        raise RuntimeError("Nested or manually redirected diagnostic source refused")
+    player_window();preflight()
+    workspace=DiagnosticSnapshot.allocate(ROOT,job,purpose,worker_owned=worker_owned(),d_only=D_ONLY,reuse=reuse)
+    original=SRC;SRC=workspace.source;_DIAGNOSTIC_WORKSPACE=workspace
+    try:
+        yield workspace
+    finally:
+        # Do not retire or delete on exceptions, cancellation, active native
+        # processes or uncertain termination. The exact reservation survives.
+        _DIAGNOSTIC_WORKSPACE=None;SRC=original
+
+
+def validate_snapshot_owner(job):
+    if _DIAGNOSTIC_WORKSPACE is None:
+        if SRC!=ROOT/"Source":raise RuntimeError("Unknown noncanonical snapshot")
+        return
+    verify_diagnostic_job(job);_DIAGNOSTIC_WORKSPACE.validate(job)
+    if SRC!=_DIAGNOSTIC_WORKSPACE.source:raise RuntimeError("Diagnostic source changed")
+
+
+def retire_diagnostic_workspace(workspace,job,*,terminal_verified):
+    import DiagnosticSnapshot
+    if workspace is not _DIAGNOSTIC_WORKSPACE or SRC!=workspace.source:
+        raise RuntimeError("Diagnostic retirement requires its active local workspace")
+    verify_diagnostic_job(job)
+    key=f"{job['id']:03}";slot=SLOTS/str(job["id"])
+    if ({x.name for x in slot.iterdir()}!={"receipt.json"} or
+            any((LOG/f"{key}-{tag}.log").exists() for tag in ("Game","UAT")) or
+            (LOG/f"{key}-verified.json").exists()):
+        raise RuntimeError("Diagnostic retirement requires a nonpublishing exact terminal slot")
+    native={"unrealeditor.exe","unrealeditor-cmd.exe","unwrittenlands.exe","unwrittenlands-win64-shipping.exe"}
+    if any((proc.info["name"] or "").lower() in native for proc in psutil.process_iter(["name"])):
+        raise RuntimeError("Native process still present; diagnostic reservation preserved")
+    DiagnosticSnapshot.retire(workspace,job,worker_owned=worker_owned(),terminal_verified=terminal_verified)
+
+
 def snapshot(job):
     sha = job["sha"]
     import LanternPrivate
-    LanternPrivate.cleanup(ROOT, SRC)
+    workspace=_DIAGNOSTIC_WORKSPACE
+    if workspace is not None:
+        verify_diagnostic_job(job);workspace.validate(job)
+        if SRC!=workspace.source:raise RuntimeError("Diagnostic snapshot source changed")
+    elif SRC!=ROOT/"Source":
+        raise RuntimeError("Use diagnostic_workspace for a noncanonical native snapshot")
+    if workspace is None:LanternPrivate.cleanup(ROOT,SRC)
+    elif workspace.ledger.exists() or workspace.index.exists():
+        # A fresh allocation must not have an old private asset ledger. An
+        # interrupted native attempt is retained for explicit reconciliation.
+        raise RuntimeError("Existing diagnostic snapshot index/private ledger preserved")
     if not re.fullmatch("[a-f0-9]{40}", sha):
         raise ValueError("Bad revision")
     if SRC.resolve() != SRC or SRC.is_junction():
         raise ValueError("Unsafe snapshot")
-    env = dict(os.environ, GIT_INDEX_FILE=str(ROOT / "snapshot.index"))
+    env = dict(os.environ, GIT_INDEX_FILE=str(workspace.index if workspace else ROOT / "snapshot.index"))
     sp.run(["git", "read-tree", sha], env=env, check=True)
     # checkout-index replaces tracked files but does not remove retired inputs.
     # Stop before building with any unexpected project code or native assets.
@@ -394,7 +473,8 @@ def snapshot(job):
         manifest = sp.check_output(["git", "show", sha + ":Tools/LanternPrivate.py"])
         if Path(LanternPrivate.__file__).read_bytes().replace(b"\r\n", b"\n") != manifest:
             raise RuntimeError("Private Lantern staging module differs from queued revision")
-        LanternPrivate.install(ROOT, SRC, job["lantern_private"])
+        if workspace is None:LanternPrivate.install(ROOT,SRC,job["lantern_private"])
+        else:LanternPrivate.install(ROOT,SRC,job["lantern_private"],ledger=workspace.ledger)
         LanternPrivate.configure_renderer(job, SRC)
 
 
