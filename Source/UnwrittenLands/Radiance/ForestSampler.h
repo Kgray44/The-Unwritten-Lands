@@ -137,8 +137,9 @@ public:
                 Read(TEXT("r.Lumen.Visualize.HardwareRayTracing.HitLighting")),int(V.FinalPostProcessSettings.LumenRayLightingMode),
                 int(V.FinalPostProcessSettings.DynamicGlobalIlluminationMethod),Read(TEXT("r.Fog")),Read(TEXT("r.VolumetricFog")));
             if(FParse::Param(FCommandLine::Get(),TEXT("LanternTransportLockedExposure")) && V.State)
-                UE_LOG(LogTemp,Display,TEXT("LANTERN_CACHE_EXPOSURE frame=%llu visualizer=%d fog=%d quality=%d pre=%.8g last_exposure=%.8g adaptive_shadow=%d"),
-                    Frame,Read(TEXT("r.Lumen.Visualize")),Read(TEXT("r.Fog")),Read(TEXT("r.EyeAdaptationQuality")),V.State->GetPreExposure(),V.GetLastEyeAdaptationExposure(),Read(TEXT("r.LumenScene.DirectLighting.HardwareRayTracing.AdaptiveShadowTracing")));
+                UE_LOG(LogTemp,Display,TEXT("LANTERN_CACHE_EXPOSURE frame=%llu visualizer=%d fog=%d quality=%d pre=%.8g last_exposure=%.8g adaptive_shadow=%d show_eye=%d bias=%.8g physical=%d aperture=%.8g shutter=%.8g iso=%.8g"),
+                    Frame,Read(TEXT("r.Lumen.Visualize")),Read(TEXT("r.Fog")),Read(TEXT("r.EyeAdaptationQuality")),V.State->GetPreExposure(),V.GetLastEyeAdaptationExposure(),Read(TEXT("r.LumenScene.DirectLighting.HardwareRayTracing.AdaptiveShadowTracing")),int32(F.EngineShowFlags.EyeAdaptation),V.FinalPostProcessSettings.AutoExposureBias,
+                    int32(V.FinalPostProcessSettings.AutoExposureApplyPhysicalCameraExposure),V.FinalPostProcessSettings.DepthOfFieldFstop,V.FinalPostProcessSettings.CameraShutterSpeed,V.FinalPostProcessSettings.CameraISO);
         }
 #endif
         const auto Rect=UE::FXRenderingUtils::GetRawViewRectUnsafe(V);

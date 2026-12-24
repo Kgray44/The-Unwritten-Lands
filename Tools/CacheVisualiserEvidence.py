@@ -123,12 +123,14 @@ def exposure_readback(text,adaptive):
     for line in text.splitlines():
         s=re.search(r"LANTERN_SITE name=(\w+)",line)
         if s:current=s[1]
-        m=re.search(r"LANTERN_CACHE_EXPOSURE frame=(\d+) visualizer=(\d+) fog=(\d+) quality=(\d+) pre=([-.\deE+]+) last_exposure=([-.\deE+]+) adaptive_shadow=(\d+)",line)
+        m=re.search(r"LANTERN_CACHE_EXPOSURE frame=(\d+) visualizer=(\d+) fog=(\d+) quality=(\d+) pre=([-.\deE+]+) last_exposure=([-.\deE+]+) adaptive_shadow=(\d+) show_eye=(\d+) bias=([-.\deE+]+) physical=(\d+) aperture=([-.\deE+]+) shutter=([-.\deE+]+) iso=([-.\deE+]+)",line)
         if m and current in rows and m[2]=="0" and m[3]=="0":
             p,v=float(m[5]),float(m[6])
-            if m[4]!="0" or int(m[7])!=adaptive or not math.isfinite(p) or not math.isfinite(v) or p<=0 or v<=0:
-                raise ValueError("Actual locked exposure or adaptive shadow readback invalid")
-            rows[current].append((p,v))
+            manual=tuple(float(m[i]) for i in (9,10,11,12,13))
+            if m[4]!="0" or m[8]!="0" or int(m[7])!=adaptive or not all(math.isfinite(x) for x in (p,v,*manual)) or p<=0 or v<0:
+                raise ValueError("Actual manual exposure or adaptive shadow readback invalid")
+            rows[current].append((p,v,manual))
     if any(len(v)<2 for v in rows.values()):raise ValueError("Missing settled no-fog exposure samples")
-    return {s:{"pre":v[-1][0],"last_exposure":v[-1][1],"samples":len(v),
-               "stable":all(abs(p-v[-1][0])<max(.001,v[-1][0]*.01) and abs(e-v[-1][1])<max(.001,v[-1][1]*.01) for p,e in v[-2:])} for s,v in rows.items()}
+    return {s:{"pre":v[-1][0],"last_exposure":v[-1][1],"last_exposure_available":v[-1][1]>0,
+               "manual_settings":v[-1][2],"show_eye":False,"samples":len(v),
+               "stable":all(abs(p-v[-1][0])<max(.001,v[-1][0]*.01) and abs(e-v[-1][1])<max(.001,v[-1][1]*.01) and manual==v[-1][2] for p,e,manual in v[-2:])} for s,v in rows.items()}

@@ -35,7 +35,7 @@ class NativeState(unittest.TestCase):
             raw=raw[:i]+f"LANTERN_CACHE_EXPLICIT name={site} depth_capability=8922 explicit_depth_off=8922 no_custom_depth=8922 actual_cards=8922 card_instances=107064\n"+raw[i:]
             i=raw.index(a); raw=raw[:i]+f"LANTERN_CACHE_SKY name={site} intensity=1.0 indirect=1.0 realtime=0 shadow=1 effective_realtime=0 processed_texture=1\n"+raw[i:]
             i=raw.index("\n",raw.index(a))
-            raw=raw[:i]+ "\nLANTERN_CACHE_EXPOSURE frame=100 visualizer=0 fog=0 quality=0 pre=43.75 last_exposure=1 adaptive_shadow=1\nLANTERN_CACHE_EXPOSURE frame=124 visualizer=0 fog=0 quality=0 pre=43.75 last_exposure=1 adaptive_shadow=1"+raw[i:]
+            raw=raw[:i]+ "\nLANTERN_CACHE_EXPOSURE frame=100 visualizer=0 fog=0 quality=0 pre=43.75 last_exposure=1 adaptive_shadow=1 show_eye=0 bias=0 physical=0 aperture=2.8 shutter=60 iso=100\nLANTERN_CACHE_EXPOSURE frame=124 visualizer=0 fog=0 quality=0 pre=43.75 last_exposure=1 adaptive_shadow=1 show_eye=0 bias=0 physical=0 aperture=2.8 shutter=60 iso=100"+raw[i:]
         raw+="\nLANTERN_SKY_SNAPSHOT start realtime=0 source=0\nLANTERN_SKY_SNAPSHOT sampled_dc=1.1,0.9,0.8 processed=1\nLANTERN_SKY_SNAPSHOT restored=1"
         r=C.actual_rows(raw,0,True,transport=True,snapshot=True)
         self.assertTrue(r["sky_snapshot"]["nonzero"])
