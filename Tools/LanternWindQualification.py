@@ -169,7 +169,7 @@ def qualify_editor(job,engine,*,entry_only=False,native_alder_only=False,origina
               f"-seconds={frame//24+18}",f"-ExecCmds=DisableAllScreenMessages,CsvProfile FRAMES={frame+10}","-csvExecCmds="+commands]
         if trial:args.append("-LanternAspenTrial")
         if native_alder_only:args.append("-LanternNativeAlderTrial")
-        if original_pivot_only:args.append("-LanternOriginalPivotTrial")
+        if original_pivot_only:args.extend(("-LanternOriginalPivotTrial","-LanternOriginalPivotRegular"))
         env={**os.environ,"UNWRITTEN_REVIEW_ROOT":str(engine.ROOT),"UNWRITTEN_SMOKE_SIGNAL":str(signal)}
         started=time.monotonic()
         with process.open("xb") as out:
@@ -204,7 +204,7 @@ def qualify_editor(job,engine,*,entry_only=False,native_alder_only=False,origina
         native=AspenTrialWind.inspect(log,species=["SM_BlackAlder_Forest_04_PP"] if original_pivot_only else ["SK_Forest04"] if native_alder_only else None,static=original_pivot_only) if trial else WindSpecies.inspect(log,palette,require_visual_bounds=True)
         if original_pivot_only:
             assert "LANTERN_ORIGINAL_PIVOT_TRIAL explicit=1 slots=5 source_material=1" in text
-            assert re.search(r"LANTERN_ORIGINAL_PIVOT_BATCH count=[1-9][0-9]* material_wpo=1",text)
+            assert re.search(r"LANTERN_ORIGINAL_PIVOT_BATCH count=[1-9][0-9]* material_wpo=1 regular=1",text)
             asset=native["source_species"][0]
             assert asset[0]=="/Game/BlackAlder/Geometry/PivotPainter/SM_BlackAlder_Forest_04_PP.SM_BlackAlder_Forest_04_PP" and "/Game/BlackAlder/Materials/PivotPainter/" in asset[1]
             proof["original_pivot_diagnostic_only"]=True

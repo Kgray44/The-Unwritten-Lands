@@ -887,7 +887,14 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
             if (Mesh!=Stock.GetStaticMesh() && !Verdant::Lantern::BindStaticSourceMaterials(*Batch)) return false;
             Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision); Batch->SetCanEverAffectNavigation(false);
             Batch->SetGenerateOverlapEvents(false); Batch->SetCastShadow(true); Batch->SetEvaluateWorldPositionOffset(Tree);
-            if (OriginalPivotTrialRequested() && Mesh==Asset<UStaticMesh>(Paths::OriginalPivot)) UE_LOG(LogTemp,Display,TEXT("LANTERN_ORIGINAL_PIVOT_BATCH count=%d material_wpo=1"),Entry.Value.Num());
+            if (OriginalPivotTrialRequested() && Mesh==Asset<UStaticMesh>(Paths::OriginalPivot))
+            {
+                // Exact source LOD, not a replacement mesh. Isolate Nanite WPO
+                // from the authored Pivot Painter material in this diagnostic.
+                const bool Regular=FParse::Param(FCommandLine::Get(),TEXT("LanternOriginalPivotRegular"));
+                if (Regular) Batch->SetForceDisableNanite(true);
+                UE_LOG(LogTemp,Display,TEXT("LANTERN_ORIGINAL_PIVOT_BATCH count=%d material_wpo=1 regular=%d"),Entry.Value.Num(),int32(Batch->IsForceDisableNanite()));
+            }
             Batch->SetCullDistances(TallMeshes.Contains(Entry.Key)?FMath::Max(StartCull,33000):StartCull,TallMeshes.Contains(Entry.Key)?FMath::Max(EndCull,41000):EndCull);
             if (Tree) Batch->SetWorldPositionOffsetDisableDistance(FMath::RoundToInt(100.f*FMath::Clamp(CanopyMotionDistance,0.f,350.f)));
             if (Mesh==Stock.GetStaticMesh())
