@@ -4,6 +4,7 @@
 #include "Assembly.h"
 #include "MovementBoundary.h"
 #include "MechanicalWing.h"
+#include "PresentationCadence.h"
 #include "FlightReadout.h"
 #include "FlightReliability.h"
 #include "../Atmosphere/AirEnergy.h"
@@ -98,7 +99,8 @@ private:
     UPROPERTY(Transient) TObjectPtr<USoundWaveProcedural> VarioWave;
     double CueWait=0.,CueLeft=0.;
     Kestrel::Mechanical::VisualLoad VisualLoad{};
-    double VisualOpen=0,LastVisualAt=-1,LastHarnessAt=-1,LastRenderedOpen=-1,LastHarnessOpen=-1;
+    Kestrel::Mechanical::PresentationCadence WingCadence{},HarnessCadence{};
+    double VisualOpen=0,LastRenderedOpen=-1,LastHarnessOpen=-1;
     double LastPressure=0,LastLift=0,LastSpeed=0,LastAlphaDegrees=0,LastDensity=1.2,VisualWetness=0;
     bool LastStalled=false;
     FVector PreviousWind=FVector::ZeroVector,LastRearAnchor=FVector::ZeroVector;

@@ -3,7 +3,8 @@
 #include <cstdlib>
 using namespace Kestrel;
 void Check(bool c,const char* s){if(!c){std::fprintf(stderr,"FAIL %s\n",s);std::exit(1);}}
-static_assert(Kestrel::SwoopCorridor(false).Checkpoints>=35);
+static_assert(Kestrel::SwoopCorridor(false).Checkpoints>=55);
+static_assert(Kestrel::SwoopCorridor(false).LandingFirst<=48&&Kestrel::SwoopCorridor(false).LandingLast>=50);
 static_assert(Kestrel::SwoopCorridor(false).LaunchDeckCm==8000.);
 static_assert(Kestrel::SwoopCorridor(true).LaunchDeckCm==25500.);
 static_assert(Kestrel::SwoopCorridor(true).Checkpoints>=60);

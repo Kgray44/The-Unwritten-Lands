@@ -21,7 +21,7 @@ inline Readout FlightReadout(bool Armed,const Session& S,double Visible,bool Air
         if(Visible>0)return {ReadoutMode::Folding,static_cast<int>(std::lround(Visible*100))};
         return {Air?ReadoutMode::Ready:LaunchArmed?ReadoutMode::GroundArmed:ReadoutMode::Ground};
     }
-    if(!Air||!std::isfinite(Speed)||!std::isfinite(Vertical)||!std::isfinite(Lift)||Speed<0||Lift<0)return {};
+    if(!Air||!std::isfinite(Speed)||!std::isfinite(Vertical)||!std::isfinite(Lift)||Speed<0)return {};
     const auto Mode=S.Mode==Phase::Opening?ReadoutMode::Opening:S.Mode==Phase::Loaded?ReadoutMode::Flying:ReadoutMode::Folding;
     return {Mode,static_cast<int>(std::lround(Visible*100)),Speed,Vertical,Lift};
 }
