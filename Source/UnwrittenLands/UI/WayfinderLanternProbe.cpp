@@ -6,6 +6,7 @@
 #include "../Verdant/LanternPalette.h"
 #include "../Verdant/Zephyr/GroundContactWitness.h"
 #include "Components/InstancedSkinnedMeshComponent.h"
+#include "PrimitiveSceneProxy.h"
 #include "Animation/TransformProviderData.h"
 #include "Engine/SkeletalMesh.h"
 #include "DynamicWindSkeletalData.h"
@@ -673,6 +674,27 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
     const auto* MaxFPS=IConsoleManager::Get().FindConsoleVariable(TEXT("t.MaxFPS"));
     const auto* VSync=IConsoleManager::Get().FindConsoleVariable(TEXT("r.VSync"));
     UE_LOG(LogTemp,Display,TEXT("LANTERN_CLOCK name=%s cap=%.4f vsync=%d fixed=%d benchmark=%d"),*Name,MaxFPS?MaxFPS->GetFloat():-1.f,VSync?VSync->GetInt():-1,int(FApp::UseFixedTimeStep()),int(FApp::IsBenchmarking()));
+#if WITH_EDITOR
+    if (Island->LanternComparison && FParse::Param(Cmd,TEXT("LanternRTRegularSkinTrial")) && FParse::Param(Cmd,TEXT("LanternLightingReadback")))
+    {
+        TArray<UInstancedSkinnedMeshComponent*> Groups; Island->GetComponents(Groups);
+        int32 Total=0,Regular=0,Nanite=0,Missing=0;
+        for (auto* Group:Groups)
+        {
+            if (!Group || !Group->ComponentHasTag(TEXT("LanternVisual")) || !Group->IsRegistered() || !Group->IsVisible()) continue;
+            const auto* Mesh=Group->GetSkinnedAsset();
+            if (!Mesh) continue;
+            const FString Path=Mesh->GetPathName();
+            if (!Path.StartsWith(TEXT("/Game/Megaplant_Library/Tree_Norway_Spruce/")) && !Path.StartsWith(TEXT("/Game/Megaplant_Library/Tree_European_Aspen/"))) continue;
+            const int32 N=Group->GetInstanceCount();Total+=N;
+            const auto* Proxy=Group->GetSceneProxy();
+            if (!Proxy) Missing+=N;
+            else if (Proxy->IsNaniteMesh()) Nanite+=N;
+            else Regular+=N;
+        }
+        UE_LOG(LogTemp,Display,TEXT("LANTERN_RT_REGULAR_SITE name=%s total=%d regular=%d nanite=%d missing=%d"),*Name,Total,Regular,Nanite,Missing);
+    }
+#endif
     UE_LOG(LogTemp,Display,TEXT("LANTERN_SITE name=%s twin=%d xyz=%.3f,%.3f,%.3f camera=%.3f,%.3f FOV=%.3f"),*Name,int(Island->LanternComparison),Best.X,Best.Y,Best.Z,Pitch,Yaw,PC->PlayerCameraManager ? PC->PlayerCameraManager->GetFOVAngle() : 0.f);
     return true;
 }

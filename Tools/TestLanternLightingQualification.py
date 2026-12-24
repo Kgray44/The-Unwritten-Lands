@@ -21,6 +21,13 @@ class LightingTest(unittest.TestCase):
         self.assertFalse(Q.regular_skin_attested(draw+"\n"+witness.replace("count=8922","count=8921"),True))
         self.assertFalse(Q.regular_skin_attested(draw+"\n"+witness,False))
         self.assertTrue(Q.regular_skin_attested(draw,False))
+    def test_regular_skin_trial_reads_actual_proxy_at_every_site(self):
+        lines=[f"LANTERN_RT_REGULAR_SITE name={x} total=8922 regular=8922 nanite=0 missing=0" for x in Q.SITES]
+        self.assertTrue(Q.regular_proxy_sites_attested("\n".join(lines),True))
+        self.assertFalse(Q.regular_proxy_sites_attested("\n".join(lines[:-1]),True))
+        self.assertFalse(Q.regular_proxy_sites_attested("\n".join(lines).replace("regular=8922 nanite=0","regular=8921 nanite=1",1),True))
+        self.assertFalse(Q.regular_proxy_sites_attested("\n".join(lines),False))
+        self.assertTrue(Q.regular_proxy_sites_attested("",False))
     def test_routes_and_private_config(self):
         a,end=Q.route(False);b,again=Q.route(True)
         self.assertEqual(end,again)

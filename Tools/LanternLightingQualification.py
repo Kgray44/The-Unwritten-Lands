@@ -142,6 +142,12 @@ def regular_skin_attested(text,expected):
     return bool(draws) and actual==draws and count==sum(actual.values()) and sum(int(row[2])*n for row,n in actual.items())==8922
 
 
+def regular_proxy_sites_attested(text,expected):
+    rows=re.findall(r"LANTERN_RT_REGULAR_SITE name=(\w+) total=8922 regular=8922 nanite=0 missing=0",text)
+    n=text.count("LANTERN_RT_REGULAR_SITE ")
+    return (rows==list(SITES) and n==len(SITES)) if expected else n==0
+
+
 def attest_scene(text,job,engine,commands,twin,hardware,shade):
     if not native_integrity(text,job,engine,commands) or re.search(r"LANTERN_ROUTE command=\S+ ok=0",text):return None
     if re.search(r"Invalid material .* used on Nanite static mesh|Default Material will be used in game|missing usage flag",text):return None
@@ -234,7 +240,7 @@ def phase(job,engine,project,arm,attempt):
     if code!=0 or not log.is_file():return row
     text=log.read_text(encoding="utf-8",errors="replace")
     sites=attest_scene(text,job,engine,commands,twin,hardware,shade)
-    if sites is None or not regular_skin_attested(text,name=="TwinRegularSkinHardware"):return row
+    if sites is None or not regular_skin_attested(text,name=="TwinRegularSkinHardware") or not regular_proxy_sites_attested(text,name=="TwinRegularSkinHardware"):return row
     images=sorted((profile/"Saved"/"Screenshots").rglob("*.png"),key=lambda f:f.stat().st_mtime_ns)
     if len(images)!=len(SITES):raise RuntimeError("Expected exact seven real scene captures")
     row["sites"]=sites;row["log_sha256"]=digest(log)
