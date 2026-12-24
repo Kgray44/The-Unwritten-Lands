@@ -69,7 +69,9 @@ def licensed_sources(record,work,commit):
     from ArtEvidence import source,LIMITS
     required=[source(role,v) for role,count in enumerate(LIMITS) for v in range(count)]
     required.extend(['/Game/Foundry/Scans/Floor/wjvpaff_tier_1/Materials/MI_wjvpaff',
-                     *['/Game/Foundry/RuntimeFoliage/LivingGround/'+n for n in ('MI_LivingGrass','MI_LivingFern','MI_LivingFlower','MPC_LivingGroundWind')]])
+                     *['/Game/Foundry/RuntimeFoliage/LivingGround/'+n for n in ('MI_LivingGrass','MI_LivingFern','MI_LivingFlower','MPC_LivingGroundWind')],
+                     '/Game/BlackAlder/RuntimeWind/MI_BlackAlder_Sapling_TwoSided',
+                     '/Game/MSPresets/MS_Foliage_Material/MaterialParameterCollection/MPC_GlobalFoliageActor'])
     require(len(set(required))==len(required),'Duplicate required native source')
     folders=set()
     for package in required:
