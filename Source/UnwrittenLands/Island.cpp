@@ -2162,7 +2162,9 @@ void AIsland::ApplyWeather(double Time, double Now, float Elapsed)
             if (WetStone) WetStone->SetScalarParameterValue(TEXT("GroundWetness"),LastWetness);
             if (WetShingle) WetShingle->SetScalarParameterValue(TEXT("GroundWetness"),
                 FMath::Lerp(.28f*FMath::Clamp(ShingleWear,0.f,1.f),1.f,LastWetness));
-            if (StreamWater) StreamWater->SetScalarParameterValue(TEXT("Runoff"),LastWetness);
+            // Studio has no dynamic runoff-height authority yet. Keep the exact
+            // shared mesh water stage; rain ripples still update below.
+            if (StreamWater&&!StudioRun) StreamWater->SetScalarParameterValue(TEXT("Runoff"),LastWetness);
             if (Outflow.Rate>0.)
             {
                 const FLinearColor Jet(Outflow.U,Outflow.V,Outflow.WithRunoff(LastWetness).Rate);

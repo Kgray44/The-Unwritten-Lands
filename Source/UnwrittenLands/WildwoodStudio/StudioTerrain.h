@@ -51,6 +51,8 @@ struct TerrainSample {
     double NormalX=0.,NormalY=0.,NormalZ=1.,Slope=0.;
     double Moisture=0.,Exposure=0.,CanopyPotential=0.,FernPotential=0.,RockPotential=0.;
     double DrainageDistanceM=0.,FlowAreaM2=0.;
+    // Local hydraulic stage support for exact adaptive water clipping; old terrain/habitat recipe remains unchanged.
+    double MeshWaterSurfaceM=0.;
 };
 // A root shoulder is a physical terrain contribution only when the caller
 // owns the corresponding rooted tree placement; do not apply it to water.
@@ -91,16 +93,19 @@ class TerrainField {
         return Lerp(Lerp(fn(G[Id(i,j)]),fn(G[Id(i+1,j)]),a-double(i)),Lerp(fn(G[Id(i,j+1)]),fn(G[Id(i+1,j+1)]),a-double(i)),b-double(j));
     }
     bool InBounds(double x,double y)const{return N>1&&std::isfinite(x)&&std::isfinite(y)&&std::abs(x)<=R.HalfExtentM&&std::abs(y)<=R.HalfExtentM;}
-    struct Surface {double Macro=0.,Height=0.,Water=0.,Micro=0.,Fine=0.;bool Channel=false,Pond=false;};
+    struct Surface {double Macro=0.,Height=0.,Water=0.,Micro=0.,Fine=0.,MeshWater=0.;bool Channel=false,Pond=false;};
     Surface SurfaceAt(double x,double y)const{
         Surface out;const double raw=Blend(x,y,[](const TerrainNode& n){return n.RawHeightM;});out.Macro=raw;out.Height=raw;out.Water=R.SeaLevelM;
         // Project onto shared continuous creek segments. Only a narrow bed is
         // carved, rather than depressing every four-metre cell uniformly.
         const int xi=static_cast<int>(std::floor((x+R.HalfExtentM)/R.CellM)),yi=static_cast<int>(std::floor((y+R.HalfExtentM)/R.CellM));
         double nearest=1.e9;
+        double stageRank=1.e9,stage=R.SeaLevelM,stageDistance=1.e9,stageWidth=0.;
+        double pondDistance=1.e9,pondStage=R.SeaLevelM;
         const int search=std::max(2,static_cast<int>(std::ceil((4.9+1.414213562373095*R.CellM)/R.CellM)));
         for(int j=std::max(0,yi-search);j<=std::min(static_cast<int>(N)-1,yi+search);++j)for(int i=std::max(0,xi-search);i<=std::min(static_cast<int>(N)-1,xi+search);++i){
             const auto idx=Id(static_cast<std::size_t>(i),static_cast<std::size_t>(j));const auto& a=G[idx];
+            if(a.Pond){const double d=std::hypot(x-X(idx),y-Y(idx));if(d<pondDistance){pondDistance=d;pondStage=a.FilledHeightM;}}
             if(!a.Channel||a.Receiver==NoReceiver)continue;
             const auto next=a.Receiver;const auto& b=G[next];const double dx=X(next)-X(idx),dy=Y(next)-Y(idx),den=dx*dx+dy*dy;
             if(den<=0.)continue;
@@ -109,6 +114,12 @@ class TerrainField {
             const double depth=Lerp(a.ChannelDepthM,b.Channel?b.ChannelDepthM:a.ChannelDepthM,t);
             const double surface=Lerp(a.WaterSurfaceM,b.Channel?b.WaterSurfaceM:std::max(R.SeaLevelM,b.FilledHeightM-.2*depth),t);
             const double blend=1.-Smooth(width*.40,width+1.3,dist);
+            // A channel cross-section shares one longitudinal grade (stage).
+            // Extend support to immediate dry mesh vertices instead of
+            // substituting sea level there. Nearest relative stream segment
+            // wins, rather than the tallest unrelated nearby branch.
+            const double rank=dist/std::max(.1,width);
+            if(dist<=width+2.0&&rank<stageRank){stageRank=rank;stage=surface;stageDistance=dist;stageWidth=width;}
             nearest=std::min(nearest,dist);
             const double bed=std::min(raw,surface-depth);
             out.Height=std::min(out.Height,Lerp(raw,bed,blend));
@@ -133,6 +144,22 @@ class TerrainField {
             out.Fine=R.FineReliefM*fine*scale;
         }
         out.Micro+=out.Fine;out.Height+=out.Micro;
+        // IMPORTANT: evaluate this after the original physical height recipe.
+        // Legacy out.Water/height/habitat remain bit-identical for adaptive
+        // terrain topology. Only the new mesh water's shared authority is
+        // corrected; its wet and dry clipping depths still use actual terrain.
+        out.MeshWater=R.SeaLevelM;
+        if(stageRank<1.e9){
+            const bool wet=out.Water>out.Height&&out.Channel&&stageDistance<stageWidth&&stage>out.Height;
+            out.MeshWater=std::max(out.MeshWater,wet?stage:std::min(stage,out.Height-.025));
+        }
+        if(pondDistance<=1.414213562373095*R.CellM+2.){
+            // Use the actual priority-flood spill level of the nearest pond
+            // node. Interpolating raw+pond across a dry uphill neighbor
+            // produces a fictitious inclined reservoir.
+            const bool wet=out.Water>out.Height&&out.Pond&&pondStage>out.Height;
+            out.MeshWater=std::max(out.MeshWater,wet?pondStage:std::min(pondStage,out.Height-.025));
+        }
         return out;
     }
     void ApplyHabitat(TerrainSample& q,double x,double y)const{
@@ -204,7 +231,7 @@ public:
     // The actual triangle mesh supplies vertex normals before classification.
     TerrainSample SurfaceSample(double x,double y)const{
         TerrainSample q;if(!InBounds(x,y))return q;q.Valid=true;
-        const auto surf=SurfaceAt(x,y);q.HeightM=surf.Height;q.MacroHeightM=surf.Macro;q.MicroHeightM=surf.Micro;q.FineHeightM=surf.Fine;q.WaterSurfaceM=surf.Water;q.WaterDepthM=std::max(0.,surf.Water-surf.Height);q.Channel=surf.Channel&&q.WaterDepthM>.025;q.Pond=surf.Pond&&q.WaterDepthM>.025;q.Wet=q.WaterDepthM>.025;
+        const auto surf=SurfaceAt(x,y);q.HeightM=surf.Height;q.MacroHeightM=surf.Macro;q.MicroHeightM=surf.Micro;q.FineHeightM=surf.Fine;q.WaterSurfaceM=surf.Water;q.MeshWaterSurfaceM=surf.MeshWater;q.WaterDepthM=std::max(0.,surf.Water-surf.Height);q.Channel=surf.Channel&&q.WaterDepthM>.025;q.Pond=surf.Pond&&q.WaterDepthM>.025;q.Wet=q.WaterDepthM>.025;
         q.FlowAreaM2=Blend(x,y,[](const TerrainNode& n){return n.FlowAreaM2;});q.DrainageDistanceM=Blend(x,y,[](const TerrainNode& n){return n.DrainageDistanceM;});
         return q;
     }

@@ -1,0 +1,25 @@
+from pathlib import Path
+import unittest
+R=Path(__file__).resolve().parents[2]/"Source/UnwrittenLands"
+S=R/"WildwoodStudio"
+class HydraulicWaterSource(unittest.TestCase):
+    def test_terrain_intents_and_stage_authority_separate(self):
+        a=(S/"StudioAdaptiveField.h").read_text()
+        self.assertIn("Q.HeightM-Q.WaterSurfaceM<.25",a)
+        self.assertIn("V.HeightM=float(Q.HeightM);V.WaterM=float(Q.MeshWaterSurfaceM)",a)
+        t=(S/"StudioTerrain.h").read_text()
+        self.assertLess(t.index("out.Micro+=out.Fine;out.Height+=out.Micro"),t.index("out.MeshWater=R.SeaLevelM"))
+        self.assertIn("out.Water>out.Height&&out.Channel",t)
+        self.assertIn("out.Water>out.Height&&out.Pond",t)
+        self.assertIn("std::min(stage,out.Height-.025)",t)
+    def test_actual_mesh_clipping_and_material(self):
+        m=(S/"StudioWaterMesh.h").read_text()
+        for x in ("double(v.WaterM)-double(v.HeightM)", "a.P.Depth/(a.P.Depth-b.P.Depth)", "key(indices[i+n],indices[i+(n+1)%3])", "v.NX+=nx;v.NY+=ny;v.NZ+=nz"):
+            self.assertIn(x,m)
+        w=(S/"StudioWorld.cpp").read_text()
+        for x in ("BuildWaterMesh(Run.Mesh)", "P.W>P.H+.025", "WUV.Emplace(-2.,0.)","Coast::WetAreaGain(P.Depth)", "WTints.Emplace(.5f,.5f,float(FMath::Clamp(P.Depth/.11,0.,1.)),0.f)","STUDIO_HYDRAULIC_MESH"):
+            self.assertIn(x,w)
+        i=(R/"Island.cpp").read_text(encoding="utf8")
+        self.assertIn('if (StreamWater&&!StudioRun) StreamWater->SetScalarParameterValue(TEXT("Runoff"),LastWetness)',i)
+        self.assertIn('if (StreamWater) StreamWater->SetScalarParameterValue(TEXT("RainIntensity"),Rain)',i)
+if __name__=="__main__":unittest.main()
