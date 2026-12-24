@@ -19,7 +19,18 @@ def mesh_check(u,editor,a,spec,material):
     assert all(math.isfinite(x) and x>0 for x in d)
     assert all(abs(x-y)<=max(.15,.05*y) for x,y in zip(sorted(d[:2])+d[2:],sorted(e[:2])+e[2:])),(a.get_path_name(),d,e)
     slots=a.get_editor_property("static_materials");assert len(slots)>0 and all(a.get_material(i)==material for i in range(len(slots)))
-    return {**b,"source":spec,"native_package":a.get_path_name(),"material":material.get_path_name(),"triangles":a.get_num_triangles(0),"material_slots":len(slots)}
+    # Actual UE5.9 Blueprint-exposed render section mapping, not only slot
+    # array size. Read each section of highest-detail LOD from the full editor.
+    sections=a.get_num_sections(0);assert sections>0
+    section_rows=[]
+    for i in range(sections):
+        slot=editor.get_lod_material_slot(a,0,i)
+        assert 0<=slot<len(slots) and a.get_material(slot)==material,(a.get_path_name(),i,slot)
+        section_rows.append({"section":i,"material_slot":slot,
+                             "casts_shadow":bool(editor.is_section_cast_shadow_enabled(a,0,i)),
+                             "collision_section_flag":bool(editor.is_section_collision_enabled(a,0,i))})
+    u.log("STUDIO_GROUND_ART_MESH_READ "+json.dumps({"mesh":a.get_path_name(),"triangles":a.get_num_triangles(0),"dimensions_cm":d,"sections":section_rows}))
+    return {**b,"source":spec,"native_package":a.get_path_name(),"material":material.get_path_name(),"triangles":a.get_num_triangles(0),"material_slots":len(slots),"lod0_sections":section_rows}
 def seal(root,sink):
     out=[]
     for path in sorted(p for p in sink.rglob("*") if p.is_file()):
@@ -56,7 +67,14 @@ def main():
     assert boundary();rows=validate(source)
     mpc_file=root/"Content/Foundry/RuntimeFoliage/LivingGround/MPC_LivingGroundWind.uasset";assert sha(mpc_file)==MPC_SHA
     mpc=u.load_asset(MPC);assert isinstance(mpc,u.MaterialParameterCollection) and "WindVelocity" in [str(x) for x in mpc.get_vector_parameter_names()]
-    editor=u.get_editor_subsystem(u.StaticMeshEditorSubsystem);assert editor is not None
+    editor=u.get_editor_subsystem(u.StaticMeshEditorSubsystem)
+    assert editor is not None,"Full private offscreen -ExecutePythonScript editor is required; commandlet subsystem is absent"
+    # Preflight methods against the actual reflected API before any import.
+    for method in ("get_simple_collision_count","get_convex_collision_count","get_collision_complexity","get_nanite_settings",
+                   "get_lod_count","get_num_uv_channels","get_lod_material_slot","is_section_cast_shadow_enabled","is_section_collision_enabled"):
+        assert callable(getattr(editor,method,None)),("Missing actual StaticMeshEditorSubsystem API",method)
+    assert callable(getattr(u.StaticMesh,"get_num_sections",None))
+    u.log("STUDIO_GROUND_ART_FULL_EDITOR_SUBSYSTEM_ADMITTED "+mode)
     lib=u.MaterialEditingLibrary;tools=u.AssetToolsHelpers.get_asset_tools();ea=u.EditorAssetLibrary
     sink=root/"Content/Foundry/StudioGroundArtCC0";author=root/"Saved/GroundArtAuthor.json";fresh=root/"Saved/GroundArtFresh.json"
     assert not fresh.exists()
@@ -113,6 +131,7 @@ def main():
                 for key in ("dimensions_cm","center_cm"):
                     assert all(abs(x-y)<.01 for x,y in zip(actual[key],q[key]))
                 assert actual["source"]==q["source"] and actual["triangles"]==q["triangles"] and actual["native_package"]==q["native_package"]
+                assert actual["lod0_sections"]==q["lod0_sections"] and actual["material_slots"]==q["material_slots"]
                 verified.append({"id":aid,**actual})
         assert not prior and len(verified)==13 and sum(len(v["textures"]) for v in read.values())==9
         edges=deps(u,root,a["files"])

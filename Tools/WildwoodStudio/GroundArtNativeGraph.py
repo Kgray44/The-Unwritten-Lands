@@ -68,6 +68,13 @@ def verify(u,lib,root,aid,mpc,mat,living,stem):
         assert isinstance(motion,u.MaterialExpressionCustom) and motion.get_editor_property("code").replace("\r","")==WIND
         assert list(lib.get_material_expression_input_names(motion))==["LocalCm","RootZ","PlantHeight","RootX","RootY","Clock","StemKind","WindVelocity"]
         inp=list(lib.get_inputs_for_material_expression(mat,motion))
+        names=list(lib.get_material_expression_input_names(motion))
+        assert len(names)==len(inp)==8 and all(inp)
+        wired=dict(zip(names,inp))
+        assert isinstance(wired["LocalCm"],u.MaterialExpressionLocalPosition) and isinstance(wired["Clock"],u.MaterialExpressionTime)
+        assert [str(wired[k].get_editor_property("parameter_name")) for k in ("RootZ","PlantHeight","RootX","RootY")]==["LivingGroundRootZ","LivingGroundHeight","LivingGroundRootX","LivingGroundRootY"]
+        assert isinstance(wired["StemKind"],u.MaterialExpressionConstant) and wired["StemKind"].get_editor_property("r")==stem
+        assert isinstance(wired["WindVelocity"],u.MaterialExpressionCollectionParameter)
         params={str(x.get_editor_property("parameter_name")):x for x in inp if isinstance(x,u.MaterialExpressionScalarParameter)}
         for name,i in (("LivingGroundRootZ",20),("LivingGroundHeight",21),("LivingGroundRootX",22),("LivingGroundRootY",23)):
             assert params[name].get_editor_property("use_custom_primitive_data") and params[name].get_editor_property("primitive_data_index")==i
