@@ -29,8 +29,15 @@ class EcologySource(unittest.TestCase):
             self.assertIn(term,self.cover)
         self.assertNotIn('SetMaterial(',self.cover)
         self.assertNotIn('GroundContactLitter',self.cover)
-        self.assertIn('Ecology::VariantIndex',self.palette)
+        self.assertIn('Ecology::PaletteVariantIndex',self.palette)
         self.assertIn('Asset<UStaticMesh>(Options[int32(Index)])',self.palette)
+        self.assertIn('Floor->Regrowth,Floor->Moss,Floor->Duff,Floor->Leaves,Floor->Needles,Floor->Disturbance',self.cover)
+        self.assertIn('CoreAccepted,FringeAccepted',self.cover)
+        assets=(SRC/'Verdant/LanternAssets.inl').read_text()
+        grass=assets.split('const TCHAR* Grass[]={',1)[1].split('};',1)[0]
+        self.assertEqual(grass.count('grass_medium_01_large_'),3)
+        self.assertEqual(grass.count('grass_medium_01_tall_'),3)
+        self.assertEqual(grass.count('grass_medium_01_tiny_'),6)
     def test_same_existing_trial_route_and_exact_receipts(self):
         for term in ('LanternComparison','AspenTrialRequested()','LanternLivingGroundTrial','LanternCoverageRefinement'):
             self.assertIn(term,self.cover)

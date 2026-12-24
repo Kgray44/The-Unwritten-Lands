@@ -916,10 +916,12 @@ void AIsland::AddLanternCoverTile(FIntPoint Key,const TArray<FTransform>& Canoni
         const double Coarse=FMath::Clamp(.5+.93*Terrain->Field.Noise(PX,PY,8.2,31921),0.,1.);
         const double Fine=FMath::Clamp(.5+.93*Terrain->Field.Noise(PX,PY,2.9,31877),0.,1.);
         H={Site->Moisture,Site->Exposure,Site->Bedrock,Site->SlopeRad,
-           Site->ChannelM,Site->WaterM,Floor->Shade,E::Pocket(Coarse,Fine)};
+           Site->ChannelM,Site->WaterM,Floor->Shade,E::Pocket(Coarse,Fine),
+           Floor->Regrowth,Floor->Moss,Floor->Duff,Floor->Leaves,Floor->Needles,Floor->Disturbance};
         Z=Site->ElevationM;
         return E::Safe(H);
     };
+    unsigned CoreOffers=0;
     for(int Y=0;Y<TileMetres;++Y)for(int X=0;X<TileMetres;++X)
     {
         const int U=Key.X*TileMetres+X,V=Key.Y*TileMetres+Y;
@@ -927,7 +929,9 @@ void AIsland::AddLanternCoverTile(FIntPoint Key,const TArray<FTransform>& Canoni
         E::Site H{};double Z=0.;
         if(!Habitat(U+.5,V+.5,H,Z) || R::Unit(Seed^0xa1full)>=E::Chance(H))continue;
         Offers.Add({Seed,U,V});
+        if(E::Core(H))++CoreOffers;
     }
+    const bool PreferredCore=E::PreferCore(CoreOffers,unsigned(Offers.Num()));
     Offers.Sort([](const FCell& A,const FCell& B){return A.Seed<B.Seed;});
 
     // Canonical plants can have an offset authored pivot. Preserve their exact
@@ -951,7 +955,7 @@ void AIsland::AddLanternCoverTile(FIntPoint Key,const TArray<FTransform>& Canoni
     UStaticMesh* Meshes[E::BatchLimit]={};
     E::Role Roles[E::BatchLimit]={E::Role::Grass,E::Role::Grass,E::Role::Fern,E::Role::Fern,E::Role::Bloom,E::Role::Moss};
     int32 Accepted=0,Missing=0,RootOrLane=0,RockOrGrass=0,GroundRejected=0,Attempts=0,RetryAccepted=0;
-    int32 TryRoots=0,TryRock=0,TryGround=0;
+    int32 TryRoots=0,TryRock=0,TryGround=0,CoreAccepted=0,FringeAccepted=0;
     const uint64 TileSeed=R::CoverKey(Key.X,Key.Y,uint32(Recipe.Seed));
     for(const auto& Offer:Offers)
     {
@@ -971,11 +975,11 @@ void AIsland::AddLanternCoverTile(FIntPoint Key,const TArray<FTransform>& Canoni
             {LastReject=Reject::Ground;++TryGround;continue;}
             const uint64 Seed=R::Mix(Offer.Seed+uint64(Attempt)*0x9e3779b97f4a7c15ull);
             const auto CoverSpeciesRole=E::Species(H,R::Unit(Seed^0xd351ull));
-            const auto Variant=E::Variant(CoverSpeciesRole,Seed,unsigned(Offers.Num()),H.Pocket);
+            const auto Variant=E::Variant(CoverSpeciesRole,unsigned(Offers.Num()),PreferredCore,E::Core(H));
             const unsigned Slot=E::Batch(CoverSpeciesRole,Variant);
             const auto KindOf=CoverSpeciesRole==E::Role::Grass?Kind::Grass:CoverSpeciesRole==E::Role::Fern?Kind::Fern:
                               CoverSpeciesRole==E::Role::Bloom?Kind::Flower:Kind::Moss;
-            if(!Meshes[Slot])Meshes[Slot]=CoverVariant(KindOf,TileSeed^uint64(0x823+unsigned(CoverSpeciesRole)),Variant);
+            if(!Meshes[Slot])Meshes[Slot]=CoverVariant(KindOf,TileSeed^uint64(0x823+unsigned(CoverSpeciesRole)),Variant,PreferredCore);
             auto* Mesh=Meshes[Slot];
             if(!Mesh || Mesh->IsCompiling() || !Mesh->HasValidRenderData(true))
             {++Missing;break;}
@@ -983,7 +987,8 @@ void AIsland::AddLanternCoverTile(FIntPoint Key,const TArray<FTransform>& Canoni
             if(!Bounds.IsValid || Bounds.GetSize().GetMin()<=1.)
             {++Missing;break;}
             const FVector Dim=Bounds.GetSize();
-            const double Size=E::Scale(CoverSpeciesRole,Dim.X,Dim.Y,Dim.Z,Seed^0x67eull,H.Pocket);
+            const bool CoreVariant=E::VariantCore(CoverSpeciesRole,Variant,PreferredCore);
+            const double Size=E::Scale(CoverSpeciesRole,Dim.X,Dim.Y,Dim.Z,Seed^0x67eull,H.Pocket,CoreVariant);
             const double Radius=E::ClearanceM(CoverSpeciesRole,Dim.X,Dim.Y,Dim.Z,Size);
             if(!(Size>0.) || Radius>BT::RadiusLimit || BT::Lane(X,Y,Radius) || !BT::RootFree(*Trees,*Terrain,X,Y,Radius))
             {LastReject=Reject::Root;++TryRoots;continue;}
@@ -1018,7 +1023,10 @@ void AIsland::AddLanternCoverTile(FIntPoint Key,const TArray<FTransform>& Canoni
             FTransform Pose(Rot,Frame.InverseTransformPosition(Hit.ImpactPoint-FVector(0,0,1.)),FVector(Size));
             Pose.AddToTranslation(-Pose.TransformVector(FVector(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z)));
             if(!Pose.IsValid()){LastReject=Reject::Ground;++TryGround;continue;}
-            Poses[Slot].Add(Pose);++Accepted;RetryAccepted+=Attempt>0?1:0;Placed=true;break;
+            Poses[Slot].Add(Pose);++Accepted;RetryAccepted+=Attempt>0?1:0;
+            if(CoverSpeciesRole==E::Role::Grass||CoverSpeciesRole==E::Role::Fern)
+            {if(CoreVariant)++CoreAccepted;else ++FringeAccepted;}
+            Placed=true;break;
         }
         if(Missing)break;
         if(!Placed)
@@ -1084,9 +1092,9 @@ void AIsland::AddLanternCoverTile(FIntPoint Key,const TArray<FTransform>& Canoni
     }
     if(!Parts.IsEmpty())LanternCoverTiles.Add(Key,MoveTemp(Parts));
     if(FParse::Param(FCommandLine::Get(),TEXT("LanternTwinSmoke")))
-        UE_LOG(LogTemp,Display,TEXT("LANTERN_COVER_TILE tile=%d,%d canonical=%d offers=%d added=%d budget=%u root_or_lane=%d rock_or_grass=%d ground_rejected=%d attempts=%d retry_added=%d root_attempts=%d rock_attempts=%d ground_attempts=%d"),
+        UE_LOG(LogTemp,Display,TEXT("LANTERN_COVER_TILE tile=%d,%d canonical=%d offers=%d added=%d budget=%u root_or_lane=%d rock_or_grass=%d ground_rejected=%d attempts=%d retry_added=%d root_attempts=%d rock_attempts=%d ground_attempts=%d core_offers=%u dominant_core=%d core_accepted=%d fringe_accepted=%d"),
             Key.X,Key.Y,CanonicalPlants.Num(),Offers.Num(),Accepted,R::CoverTileBudget,RootOrLane,RockOrGrass,GroundRejected,
-            Attempts,RetryAccepted,TryRoots,TryRock,TryGround);
+            Attempts,RetryAccepted,TryRoots,TryRock,TryGround,CoreOffers,int32(PreferredCore),CoreAccepted,FringeAccepted);
 }
 
 void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)

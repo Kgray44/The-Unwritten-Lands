@@ -40,12 +40,13 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
     if (Command==TEXT("LanternOpen")) { if (!Menu) OpenFieldMenu(); return Menu.IsValid(); }
     const bool Motion=Command.StartsWith(TEXT("LanternMotion"));
     const bool WindProbe=Command.StartsWith(TEXT("LanternWind"));
+    const bool BufferProbe=Command.StartsWith(TEXT("LanternBufferRead_"));
     const bool GroundWeather=Command==TEXT("LanternGroundDry") || Command==TEXT("LanternGroundWet");
     const bool GroundStart=Command==TEXT("LanternGroundStartLeaf") || Command==TEXT("LanternGroundStartTwig") ||
         Command==TEXT("LanternGroundStartLeafNear") || Command==TEXT("LanternGroundStartTwigNear") || Command==TEXT("LanternGroundStartTwigFar");
     const bool GroundAim=GroundStart || Command==TEXT("LanternGroundAimLeaf") || Command==TEXT("LanternGroundAimTwig");
     const bool GroundInventory=Command==TEXT("LanternGroundInventory");
-    if (!Command.StartsWith(TEXT("LanternSite")) && !Motion && !WindProbe && !GroundWeather && !GroundAim && !GroundInventory)
+    if (!Command.StartsWith(TEXT("LanternSite")) && !Motion && !WindProbe && !BufferProbe && !GroundWeather && !GroundAim && !GroundInventory)
     {
         const TCHAR* Label=Command==TEXT("LanternValleys") ? TEXT("Explore Verdant Valleys") :
             Command==TEXT("LanternTwin") ? TEXT("Wildwood \u2014 Lantern Hollow") : Command==TEXT("LanternControl") ? TEXT("Wildwood") :
@@ -64,6 +65,31 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
     if (!Island || !Walker || Menu || !Island->Ready || !Verdant::Lantern::Rules::Control(Island->Recipe.Seed,Island->Digest,Island->Recipe.ForestVersion,Island->Recipe.BankEdition)) return false;
     const auto* Grid=Island->ReadyValley(); const auto* Stand=Island->ReadyCanopy();
     if (!Grid || !Stand || !Verdant::Lantern::Rules::Control(Island->Recipe.Seed,Island->Digest,Island->Recipe.ForestVersion,Island->Recipe.BankEdition,Grid->Producer)) return false;
+    if (BufferProbe)
+    {
+        // Read the actual native GameViewportClient after a separate private
+        // renderer mode command; this probe does not mutate view flags or CVars.
+        if(!FParse::Param(Cmd,TEXT("LanternSurfaceBufferWitness")))return false;
+        const FString Requested=Command.RightChop(18);
+        const bool Lit=Requested==TEXT("Lit");
+        if(!Lit && Requested!=TEXT("BaseColor") && Requested!=TEXT("Roughness") &&
+           Requested!=TEXT("WorldNormal") && Requested!=TEXT("MaterialAO"))return false;
+        auto* LocalPlayer=PC->GetLocalPlayer();
+        auto* MaterialViewportClient=LocalPlayer?LocalPlayer->ViewportClient.Get():nullptr;
+        auto* ViewCamera=PC->PlayerCameraManager;
+        if(!MaterialViewportClient || !ViewCamera)return false;
+        const bool Visualize=MaterialViewportClient->EngineShowFlags.VisualizeBuffer;
+        const auto MaterialMode=MaterialViewportClient->GetCurrentBufferVisualizationMode();
+        const int32 ActualViewMode=MaterialViewportClient->ViewModeIndex;
+        const bool Exact=Lit?(!Visualize && ActualViewMode==int32(VMI_Lit)):
+            (Visualize && ActualViewMode==int32(VMI_VisualizeBuffer) && MaterialMode==FName(*Requested));
+        const FVector Eye=ViewCamera->GetCameraLocation(),Pawn=Walker->GetActorLocation();
+        const FRotator Aim=ViewCamera->GetCameraRotation();
+        UE_LOG(LogTemp,Display,TEXT("LANTERN_BUFFER_READ requested=%s actual=%s visualize=%d viewmode=%d complete=%d twin=%d digest=%08x pawn=%.3f,%.3f,%.3f camera=%.3f,%.3f,%.3f rotation=%.3f,%.3f,%.3f fov=%.3f"),
+            *Requested,*MaterialMode.ToString(),int32(Visualize),ActualViewMode,int32(Exact),int32(Island->LanternComparison),Island->Digest,
+            Pawn.X,Pawn.Y,Pawn.Z,Eye.X,Eye.Y,Eye.Z,Aim.Pitch,Aim.Yaw,Aim.Roll,ViewCamera->GetFOVAngle());
+        return Exact;
+    }
     if (GroundWeather)
     {
         if (!Verdant::Zephyr::Witness::Enabled(GetWorld())) return false;

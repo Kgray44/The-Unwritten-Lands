@@ -35,6 +35,15 @@ class CoverageEvidence(unittest.TestCase):
             pair.replace("attempts=13","attempts=28"),pair.replace("retry_added=2","retry_added=7"),
             pair.replace("ground_attempts=1","ground_attempts=0"),pair.replace("collision=0 rooted=0","collision=1 rooted=0")):
             with self.assertRaises(ValueError):C.inspect_coverage(invalid)
+    def test_core_fringe_actual_source_receipt(self):
+        g0=batch(count=2).replace("role=0 source=","role=0 variant=0 source=").replace("source.mesh","grass_medium_01_tall_a_LOD0.grass_medium_01_tall_a_LOD0")
+        g1=batch(count=1).replace("role=0 source=","role=0 variant=1 source=").replace("source.mesh","grass_medium_01_tiny_b_LOD0.grass_medium_01_tiny_b_LOD0")
+        fern=batch(role=1,count=2).replace("role=1 source=","role=1 variant=0 source=").replace("source.mesh","fern_02_b.fern_02_b")
+        summary=tile(offers=9,added=5,roots=2,rocks=1,ground=1)+" attempts=13 retry_added=2 root_attempts=4 rock_attempts=3 ground_attempts=1 core_offers=4 dominant_core=1 core_accepted=4 fringe_accepted=1"
+        pair="\n".join((g0,g1,fern,summary));r=C.inspect_coverage(pair)
+        self.assertEqual((r["counts"]["core_grass_fern"],r["counts"]["fringe_grass_fern"],r["counts"]["core_offers"]),(4,1,4))
+        for invalid in (pair.replace("fern_02_b","fern_02_d"),pair.replace("tiny_b","tall_b"),pair.replace("tall_a","tiny_a"),pair.replace("dominant_core=1","dominant_core=0"),pair.replace("core_accepted=4","core_accepted=3"),pair.replace("core_offers=4","core_offers=10")):
+            with self.assertRaises(ValueError):C.inspect_coverage(invalid)
     def test_matched_route_counts_are_not_visual_release(self):
         route="LANTERN_ROUTE command=LanternSiteGround ok=1\n"
         baseline=route+batch()+"\n"+tile()

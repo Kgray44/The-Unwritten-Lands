@@ -5,7 +5,7 @@ from collections import defaultdict, Counter
 import re
 
 ROLES={0:("Grass","MI_LivingGrass"),1:("Fern","MI_LivingFern"),2:("Flower","MI_LivingFlower"),3:("Moss","rock_moss_set_01")}
-TILES=r"LANTERN_COVER_TILE tile=(-?\d+),(-?\d+) canonical=(\d+) offers=(\d+) added=(\d+) budget=(\d+) root_or_lane=(\d+) rock_or_grass=(\d+) ground_rejected=(\d+)(?: attempts=(\d+) retry_added=(\d+) root_attempts=(\d+) rock_attempts=(\d+) ground_attempts=(\d+))?"
+TILES=r"LANTERN_COVER_TILE tile=(-?\d+),(-?\d+) canonical=(\d+) offers=(\d+) added=(\d+) budget=(\d+) root_or_lane=(\d+) rock_or_grass=(\d+) ground_rejected=(\d+)(?: attempts=(\d+) retry_added=(\d+) root_attempts=(\d+) rock_attempts=(\d+) ground_attempts=(\d+))?(?: core_offers=(\d+) dominant_core=(\d+) core_accepted=(\d+) fringe_accepted=(\d+))?"
 BATCH=r"LANTERN_COVER_BATCH tile=(-?\d+),(-?\d+) role=(\d+)(?: variant=(\d+))? source=(\S+) material=(\S+) count=(\d+) pose=([0-9a-f]+) collision=(\d+) rooted=(\d+)"
 RETIRE=r"LANTERN_COVER_RETIRE tile=(-?\d+),(-?\d+) batches=(\d+) remaining=(\d+)"
 
@@ -32,7 +32,8 @@ def inspect_coverage(text,*,include_cells=False):
             active_batches[k][slot]=(source,material,count,pose)
         elif t:
             x,y,canonical,offers,added,budget,roots,rocks,ground=map(int,t.groups()[:9]); k=x,y
-            retry_stats=tuple(map(int,t.groups()[9:])) if t.group(10) is not None else None
+            retry_stats=tuple(map(int,t.groups()[9:14])) if t.group(10) is not None else None
+            habitat_stats=tuple(map(int,t.groups()[14:18])) if t.group(15) is not None else None
             if k in active_tiles or not (budget==72 and 0<=added<=min(offers,budget) and offers<=144):
                 raise ValueError("Invalid tile count or duplicate admission")
             if added+roots+rocks+ground>offers or (added<budget and added+roots+rocks+ground!=offers):
@@ -44,7 +45,23 @@ def inspect_coverage(text,*,include_cells=False):
                     raise ValueError("Invalid bounded retry accounting")
             byrole=active_batches.pop(k,{})
             if len(byrole)>6 or sum(v[2] for v in byrole.values())!=added:raise ValueError("Missing registered native batch records")
-            identity=(canonical,offers,added,roots,rocks,ground,retry_stats,byrole)
+            if habitat_stats is not None:
+                core_offers,dominant,core_count,fringe_count=habitat_stats
+                if retry_stats is None or not 0<=core_offers<=offers or dominant!=int(offers>0 and core_offers*5>=offers*2):
+                    raise ValueError("Invalid actual core habitat accounting")
+                measured_core=measured_fringe=0
+                for (role,variant),v in byrole.items():
+                    if role not in (0,1):continue
+                    main=bool(dominant) if variant==0 else not bool(dominant)
+                    leaf=v[0].rsplit('/',1)[-1].split('.',1)[0]
+                    expected=(re.fullmatch(r"grass_medium_01_(large|tall)_[a-c]_LOD0",leaf) if main else
+                              re.fullmatch(r"grass_medium_01_(?:mid_[a-c]|small_[a-b]|tiny_[a-f])_LOD0",leaf)) if role==0 else (
+                              leaf in ("fern_02_b","fern_02_c") if main else leaf in ("fern_02_a","fern_02_d"))
+                    if not expected:raise ValueError("Wrong actual core/fringe scan source")
+                    if main:measured_core+=v[2]
+                    else:measured_fringe+=v[2]
+                if (core_count,fringe_count)!=(measured_core,measured_fringe):raise ValueError("Core/fringe source count mismatch")
+            identity=(canonical,offers,added,roots,rocks,ground,retry_stats,habitat_stats,byrole)
             tile_visits+=1; total_admissions+=added
             if k in prior:
                 repeated_admissions+=added
@@ -57,6 +74,8 @@ def inspect_coverage(text,*,include_cells=False):
                 if added:counts["inhabited_tiles"]+=1
                 if retry_stats is not None:
                     counts["attempts"]+=retry_stats[0];counts["retry_added"]+=retry_stats[1]
+                if habitat_stats is not None:
+                    counts["core_offers"]+=habitat_stats[0];counts["core_grass_fern"]+=habitat_stats[2];counts["fringe_grass_fern"]+=habitat_stats[3]
                 for slot,v in byrole.items():counts[ROLES[slot[0]][0]]+=v[2]
             if added:active_tiles.add(k)
             resident_peak=max(resident_peak,len(active_tiles))

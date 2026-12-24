@@ -430,10 +430,13 @@ Kind ForUnderwood(unsigned Code)
     default:return Kind::Unsupported;
     }
 }
-UStaticMesh* CoverVariant(Kind Role,uint64 Key,unsigned Variant)
+UStaticMesh* CoverVariant(Kind Role,uint64 Key,unsigned Variant,bool PreferredCore)
 {
+    if(Role!=Kind::Grass && Role!=Kind::Fern && Role!=Kind::Flower && Role!=Kind::Moss)return nullptr;
     const auto Options=Palette(Role);
-    const unsigned Index=Ecology::VariantIndex(unsigned(Options.Num()),Key,Variant);
+    const auto HabitatRole=Role==Kind::Grass?Ecology::Role::Grass:Role==Kind::Fern?Ecology::Role::Fern:
+        Role==Kind::Flower?Ecology::Role::Bloom:Ecology::Role::Moss;
+    const unsigned Index=Ecology::PaletteVariantIndex(HabitatRole,unsigned(Options.Num()),Key,Variant,PreferredCore);
     return Index<unsigned(Options.Num())?Asset<UStaticMesh>(Options[int32(Index)]):nullptr;
 }
 UStaticMesh* Static(Kind Role,uint64 Key)

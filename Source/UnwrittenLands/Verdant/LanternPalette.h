@@ -17,7 +17,7 @@ Kind ForName(const FString& Name);
 Kind ForUnderwood(unsigned Code);
 UStaticMesh* Static(Kind Role,uint64 Key);
 // Distinct authored variants for the bounded personal-view ecology overlay.
-UStaticMesh* CoverVariant(Kind Role,uint64 Key,unsigned Variant);
+UStaticMesh* CoverVariant(Kind Role,uint64 Key,unsigned Variant,bool PreferredCore);
 // Select the native regular renderer before registering unsupported Nanite blends.
 void ConfigureStaticRendering(UStaticMeshComponent& Component,UStaticMesh* Mesh);
 // Exact private derived material mapping only; original reference untouched.
