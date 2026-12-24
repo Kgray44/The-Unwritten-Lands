@@ -992,9 +992,9 @@ struct FPracticeFlightProbe
                 // and re-press W after establishing ordinary sustained glide.
                 // This is a real test-pilot maneuver, not a game control assist.
                 if(!NeutralCruise&&!SwoopTrial&&!FlareProbe){
-                    if(CruiseDivePhase==0&&StableSeconds>=3.&&Practice->HeightAboveTerrainM()>18.&&CaptureIdle()&&(!HitchRequest||HitchRecovered)){
+                    if(CruiseDivePhase==0&&(StableSeconds>=3.||(HitchRequest>0.&&HitchRecovered&&LoadedSeconds>=3.))&&Practice->HeightAboveTerrainM()>18.&&CaptureIdle()&&(!HitchRequest||HitchRecovered)){
                         ReleaseKey(PC->BoundKey(EKeys::W));CruiseDivePhase=1;CruiseDiveAt=T;
-                        UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE_DIVE release_launch_W=1 stable_s=%.3f height_m=%.3f"),StableSeconds,Practice->HeightAboveTerrainM());
+                        UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE_DIVE release_launch_W=1 stable_s=%.3f height_m=%.3f loaded_s=%.3f"),StableSeconds,Practice->HeightAboveTerrainM(),LoadedSeconds);
                     }else if(CruiseDivePhase==1&&T-CruiseDiveAt>.15){
                         if(!PressThroughViewport(PC->BoundKey(EKeys::W),false))return End(false,TEXT("intentional fresh W not consumed"));
                         CruiseDivePhase=2;CruiseDiveAt=T;CruiseDivePitch=Practice->WingPitchDegrees();

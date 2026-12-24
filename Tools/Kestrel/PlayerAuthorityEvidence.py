@@ -62,7 +62,7 @@ def cruise_dive_witness(text):
     """Require a deliberate post-launch W transition to the actual negative
     flap excursion. A held launch sprint may be true neutral."""
     if "KESTREL_NATIVE_PROBE FAIL" in text:return None
-    release=re.search(r"KESTREL_CRUISE_DIVE release_launch_W=1 stable_s=("+NUM+r") height_m=("+NUM+r")",text)
+    release=re.search(r"KESTREL_CRUISE_DIVE release_launch_W=1 stable_s=("+NUM+r") height_m=("+NUM+r")(?: loaded_s=("+NUM+r"))?",text)
     if not release:return None
     fresh=re.search(r"KESTREL_CRUISE_DIVE_INPUT fresh_W=1 pitch_deg=("+NUM+r") airspeed_ms=("+NUM+r")",text[release.end():])
     if not fresh:return None
@@ -71,9 +71,16 @@ def cruise_dive_witness(text):
     if not witness:return None
     recovery=re.search(r"KESTREL_CRUISE_DIVE_RECOVERY pilot_released=1 pitch_deg=("+NUM+r")",text[start+witness.end():])
     if not recovery:return None
-    stable,height=map(float,release.groups())
+    stable,height=map(float,release.groups()[:2])
+    if stable<3.:
+        # A real hitch may interrupt stable time before the witness; the final
+        # native matched landing must still establish the original >=3s gate.
+        landing=re.search(r"KESTREL_CRUISE landing [^\n]* stable=("+NUM+r")",text[release.end():])
+        if (release[3] is None or float(release[3])<3. or not landing
+            or float(landing[1])<3. or not re.search(r"LIVING_HITCH_RECOVERED requested=(?:0\.250|0\.500) open=("+NUM+r")",text[:release.start()])
+            or not re.search(r"LIVING_HITCH_PASS requested=(?:0\.250|0\.500) landed_and_restored=1",text[release.end():])):return None
     flap,pitch,speed=map(float,witness.groups())
-    if stable<3. or height<=18. or flap>=-12. or not 0<speed<100.:return None
+    if height<=18. or flap>=-12. or not 0<speed<100.:return None
     return {"stable_before_s":stable,"height_before_m":height,"flap_deg":flap,"wing_pitch_deg":pitch,"actual_airspeed_ms":speed,"released_pitch_deg":float(recovery[1])}
 
 
