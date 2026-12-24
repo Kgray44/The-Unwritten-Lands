@@ -334,7 +334,7 @@ bool AIsland::BuildStudio()
     if(!WildwoodStudio::BindHydraulicSections(*Sea,HydraulicMesh,HydraulicRoles,HydraulicSubmittedVertices,HydraulicSubmittedFaces))return false;
     Sea->SetMaterial(0,StudioWaterMaterial);StreamWater=Sea->CreateDynamicMaterialInstance(0,StudioWaterMaterial);
     if(!StreamWater)return false;
-    for(int32 Role=1;Role<WildwoodStudio::HydraulicSectionCount;++Role)Sea->SetMaterial(Role,StreamWater);
+    for(int32 HydraulicRoleIndex=1;HydraulicRoleIndex<WildwoodStudio::HydraulicSectionCount;++HydraulicRoleIndex)Sea->SetMaterial(HydraulicRoleIndex,StreamWater);
     // No coastal tidal or runoff WPO on this shared physical inland surface.
     StreamWater->SetScalarParameterValue(TEXT("Runoff"),0.f);
     StreamWater->SetScalarParameterValue(TEXT("SwellGain"),0.f);
@@ -670,8 +670,8 @@ bool AIsland::StudioHydraulicWaterWitness(const FStudioCoveragePoint& Point,cons
         if(Full){
             UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_SECTION vertices=%d faces=%d wet_area_m2=%.6f steep_area_m2=%.6f max_grade=%.6f max_water_error_cm=%.6f actual_section=1 material_abi=1 sections=%d source_indices=%d"),
                 Result.Vertices,Result.Faces,Result.GlobalAreaM2,Result.GlobalSteepM2,Result.GlobalGrade,Result.WaterErrorCm,WildwoodStudio::HydraulicSectionCount,int32(Result.SourceVerified));
-            for(int32 Role=0;Role<WildwoodStudio::HydraulicSectionCount;++Role)UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_ACTUAL_ROLE section=%d role=%s vertices=%d faces=%d area_m2=%.6f probes=%d wet_contacts=%d shallow=%d exact_source=1 actual_section=1 material_abi=1 flow_solved=0"),
-                Role,WildwoodStudio::HydraulicSectionRole(Role),Result.RoleVertices[Role],Result.RoleFaces[Role],Result.RoleAreaM2[Role],Result.RoleProbes[Role],Result.RoleWet[Role],Result.RoleShallow[Role]);
+            for(int32 HydraulicRoleIndex=0;HydraulicRoleIndex<WildwoodStudio::HydraulicSectionCount;++HydraulicRoleIndex)UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_ACTUAL_ROLE section=%d role=%s vertices=%d faces=%d area_m2=%.6f probes=%d wet_contacts=%d shallow=%d exact_source=1 actual_section=1 material_abi=1 flow_solved=0"),
+                HydraulicRoleIndex,WildwoodStudio::HydraulicSectionRole(HydraulicRoleIndex),Result.RoleVertices[HydraulicRoleIndex],Result.RoleFaces[HydraulicRoleIndex],Result.RoleAreaM2[HydraulicRoleIndex],Result.RoleProbes[HydraulicRoleIndex],Result.RoleWet[HydraulicRoleIndex],Result.RoleShallow[HydraulicRoleIndex]);
         }
         const bool RequiredWet=FCString::Strcmp(Label,TEXT("Bank"))==0||FCString::Strcmp(Label,TEXT("BankReference"))==0||FCString::Strcmp(Label,TEXT("Shore"))==0||FCString::Strcmp(Label,TEXT("PondOutlet"))==0;
         if(RequiredWet&&(Anchor.Wet||Result.RegionFaces<10||Result.ContactWet<4))return false;

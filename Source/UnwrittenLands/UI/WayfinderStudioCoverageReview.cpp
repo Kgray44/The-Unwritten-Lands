@@ -131,7 +131,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         return true;
     };
     const auto LogLow=[&](const TCHAR* Scene,double Distance){
-        const auto* Camera=PC->PlayerCameraManager;if(!Camera)return false;
+        const APlayerCameraManager* Camera=PC->PlayerCameraManager.Get();if(!Camera)return false;
         const FVector Eye=Camera->GetCameraLocation();const auto Rotation=Camera->GetCameraRotation();
         const FVector Player=Site->GetActorTransform().InverseTransformPosition(Walker->GetActorLocation());
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_LOW scene=%s actual_cm=%.3f crouched=%d grounded=%d actual_xy_m=%.3f,%.3f camera_world_cm=%.3f,%.3f,%.3f yaw=%.3f pitch=%.3f"),
@@ -152,8 +152,8 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             if(!Audit)break;
         }
         if(!Found)return false;
-        if(FCString::Strcmp(Scene,TEXT("PondOutlet"))!=0)UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_CORRIDOR scene=%s kind=low required_cm=%.2f samples=%d dry_capsule=1"),Scene,ChosenRequired,ChosenSamples);
-        else UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_OUTLET_CORRIDOR required_cm=%.3f physical_samples=%d dry_capsule=1"),ChosenRequired,ChosenSamples);
+        if(FCString::Strcmp(Scene,TEXT("PondOutlet"))!=0){UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_CORRIDOR scene=%s kind=low required_cm=%.2f samples=%d dry_capsule=1"),Scene,ChosenRequired,ChosenSamples);}
+        else {UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_OUTLET_CORRIDOR required_cm=%.3f physical_samples=%d dry_capsule=1"),ChosenRequired,ChosenSamples);}
         if(Audit)UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_CONTACT_BEGIN scene=%s leaves=%d twigs=%d roots=%d dry_leaves=%d dry_twigs=%d weather_wet=%.6f rain=%.6f actual_opportunity=1"),
             Scene,ChosenOpportunity.Leaves,ChosenOpportunity.Twigs,ChosenOpportunity.Roots,ChosenOpportunity.DryLeaves,ChosenOpportunity.DryTwigs,ChosenOpportunity.Wet,ChosenOpportunity.Rain);
         return true;
