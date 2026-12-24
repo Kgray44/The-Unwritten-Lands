@@ -44,7 +44,7 @@ def make(author_dir,stage,attempt,review,out,receipt_out):
         for row in specs:
             prior=[x for x in a["rows"] if x["id"]==role and x["source"]["node"]==row["source"]["node"]]
             assert len(prior)==1
-            assert all(prior[0][k]==row[k] for k in ("id","source","native_package","material","triangles","material_slots"))
+            assert all(prior[0][k]==row[k] for k in ("id","source","native_package","material","triangles","material_slots","lod0_sections"))
             assert all(abs(x-y)<.01 for key in ("dimensions_cm","center_cm") for x,y in zip(prior[0][key],row[key]))
             assert abs(prior[0]["min_z_cm"]-row["min_z_cm"])<.01
             package=row["native_package"].rsplit(".",1)[0]
@@ -52,7 +52,8 @@ def make(author_dir,stage,attempt,review,out,receipt_out):
             assert row["material"]==material["material"] and row["triangles"]==row["source"]["triangles"]
             dims=[float(v)*.01 for v in row["dimensions_cm"]]
             assert all(0.<v<2. for v in dims)
-            assert row["material_slots"]>0
+            assert row["material_slots"]>0 and row["lod0_sections"]
+            assert all(q["section"]==i and 0<=q["material_slot"]<row["material_slots"] for i,q in enumerate(row["lod0_sections"]))
             rows.append((package,row["material"],*dims,row["min_z_cm"],row["triangles"],row["material_slots"]))
     seals=[]
     for row in f["files"]:
