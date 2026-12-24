@@ -22,7 +22,7 @@ float Setting(const TCHAR* Name){const auto* C=IConsoleManager::Get().FindConsol
 }
 bool AWayfinderHUD::StudioLightTransportStep(float)
 {
-    static TWeakObjectPtr<UWorld> Owner;static FVector Eye=FVector::ZeroVector,WalkerAt=FVector::ZeroVector;
+    static TWeakObjectPtr<UWorld> WorldOwner;static FVector Eye=FVector::ZeroVector,WalkerAt=FVector::ZeroVector;
     static FRotator Aim=FRotator::ZeroRotator;static float FOV=0.f;
     static int32 Arm=0;static uint32 Epoch=0;static bool Captured=false;
     static uint64 Earliest=0,LastEye=0,LastScene=0;
@@ -38,16 +38,16 @@ bool AWayfinderHUD::StudioLightTransportStep(float)
     const auto Fail=[&](const TCHAR* Why){if(GetWorld())WildwoodStudio::EndTransportSequence(*GetWorld());UE_LOG(LogTemp,Error,TEXT("STUDIO_TRANSPORT_SEQUENCE_FAIL arm=%d reason=%s"),Arm,Why);FPlatformMisc::RequestExitWithStatus(false,1);return false;};
     if(!Walker||!Site||!Site->StudioWorld||!Site->HasAuthority()||!WildwoodStudio::Visiting(GetWorld())||Menu||PC->GetViewTarget()!=Walker||!PC->PlayerCameraManager)return Fail(TEXT("invalid actual private stationary walker owner"));
     const auto* Camera=PC->PlayerCameraManager.Get();
-    if(!Owner.IsValid()){
+    if(!WorldOwner.IsValid()){
         int32 Near=0,Canopy=0;if(!Walker->GetCharacterMovement()->IsMovingOnGround()||!Site->StudioArrivalResident(Near,Canopy))
             return Now<ReviewAt+180.?true:Fail(TEXT("actual arrival art not resident"));
-        Walker->GetCharacterMovement()->StopMovementImmediately();Owner=GetWorld();Eye=Camera->GetCameraLocation();Aim=Camera->GetCameraRotation();FOV=Camera->GetFOVAngle();WalkerAt=Walker->GetActorLocation();
+        Walker->GetCharacterMovement()->StopMovementImmediately();WorldOwner=GetWorld();Eye=Camera->GetCameraLocation();Aim=Camera->GetCameraRotation();FOV=Camera->GetFOVAngle();WalkerAt=Walker->GetActorLocation();
         if(!WildwoodStudio::SetTransportSequence(*GetWorld(),0,{},Epoch))return Fail(TEXT("automatic baseline arm admission"));
         Earliest=GFrameCounter+240;Deadline=Now+150.;
         UE_LOG(LogTemp,Display,TEXT("STUDIO_TRANSPORT_SEQUENCE_CAMERA eye=%.4f,%.4f,%.4f aim=%.6f,%.6f,%.6f fov=%.5f near=%d canopy=%d"),Eye.X,Eye.Y,Eye.Z,Aim.Pitch,Aim.Yaw,Aim.Roll,FOV,Near,Canopy);
         return true;
     }
-    if(Owner.Get()!=GetWorld())return Fail(TEXT("world owner changed"));
+    if(WorldOwner.Get()!=GetWorld())return Fail(TEXT("world owner changed"));
     if(Now>Deadline)return Fail(TEXT("actual renderer sample or capture timeout"));
     if(FVector::Dist(Eye,Camera->GetCameraLocation())>1.||FMath::RadiansToDegrees(Aim.Quaternion().AngularDistance(Camera->GetCameraRotation().Quaternion()))>.05||
         FMath::Abs(FOV-Camera->GetFOVAngle())>.01f||FVector::Dist(WalkerAt,Walker->GetActorLocation())>1.)return Fail(TEXT("stationary native camera changed"));
