@@ -24,7 +24,7 @@ class StudioIntegration(unittest.TestCase):
         for x in ('Run.Field.Build(Spec)','StudioN=512','StudioCell=1.',
                   'Run.Field.Sample(MX,MY)','Run.Heights.Add(H)','Run.WaterLevels.Add(W)',
                   'K,K+StudioWidth,K+StudioWidth+1,K,K+StudioWidth+1,K+1',
-                  'CreateMeshSection_LinearColor(0,Pos,Faces,Normals',
+                  'CreateMeshSection_LinearColor(0,Pos,Triangles,Normals',
                   'Surface->SetCollisionProfileName(TEXT("BlockAll"))',
                   'Contact->MeanDepth=(P.W-P.H)*100.',
                   'Sea->CreateMeshSection_LinearColor','Query(*StudioRun',
@@ -44,4 +44,20 @@ class StudioIntegration(unittest.TestCase):
                   'if target.exists():raise RuntimeError','LP.configure_renderer',
                   '"package_built":False'):
             self.assertIn(x,s)
+    def test_native_route_proof_not_replaced_by_source(self):
+        probe=read("UI/WayfinderStudioReview.cpp")
+        for x in ("Slate.ProcessKeyDownEvent", "PC->InputKey", "GetCharacterMovement()->IsMovingOnGround()",
+                  'Go(TEXT("Explore Verdant Valleys"))','Go(TEXT("Wildwood Studio"))',
+                  'Go(TEXT("Enter Wildwood Studio"))','Go(TEXT("Leave Wildwood Studio"))',
+                  "Site->Digest!=FirstDigest","Site->WorldId==FirstWorldId","!NoSaves()",
+                  "FScreenshotRequest::RequestScreenshot"):
+            self.assertIn(x,probe)
+        self.assertNotIn("Menu->Choose",probe)
+        native=(ROOT/"Tools/StudioNative.py").read_text(encoding="utf8")
+        ast.parse(native)
+        for x in ('with P.lock("worker")',"P.ACTIVE.exists() or P.PENDING.exists()",
+                  "foreign_native(owner)",'STUDIO_REVIEW_LOCAL PASS','LOCAL_EDITOR_ROUTE_PASS_PENDING_VISUAL_REVIEW',
+                  '"263169"','"524288"','Duplicate native frames',"studio-copy.json"):
+            self.assertIn(x,native)
+
 if __name__=="__main__":unittest.main()

@@ -57,6 +57,29 @@ def regular(root,path,*,present=True):
     if present and not path.is_file():raise RuntimeError("Missing studio input: "+str(path))
     return path
 
+def source_identity(commit,work):
+    """Hash the actual native input tree against Git blob identities."""
+    rows=git("ls-tree","-r","-z",commit,"--","Source","Config","Shaders",raw=True).split(b"\0")
+    expected={}
+    for row in rows:
+        if not row:continue
+        info,name=row.split(b"\t",1);mode,kind,blob=info.split()
+        key=name.decode("utf8")
+        if mode not in (b"100644",b"100755") or kind!=b"blob":raise RuntimeError("Nonregular source input")
+        if key=="Config/DefaultEngine.ini":continue # intentional private renderer admission, separate exact hash
+        target=regular(work,work.joinpath(*PurePosixPath(key).parts))
+        data=target.read_bytes()
+        h=hashlib.sha1(f"blob {len(data)}\0".encode()+data).hexdigest()
+        if h!=blob.decode("ascii"):raise RuntimeError("Native source input differs from Git: "+key)
+        expected[key]=h
+    allowed=set(expected)|{"Config/DefaultEngine.ini"}
+    for folder in ("Source","Config","Shaders"):
+        for path in (work/folder).rglob("*"):
+            if path.is_file() and path.relative_to(work).as_posix() not in allowed:
+                raise RuntimeError("Untracked native source input: "+str(path))
+    if not expected:raise RuntimeError("Empty Studio source tree")
+    return hashlib.sha256(json.dumps(expected,sort_keys=True,separators=(",",":")).encode()).hexdigest()
+
 def local_lfs(commit):
     media=next((Path(x.split("=",1)[1]) for x in git("lfs","env").splitlines() if x.startswith("LocalMediaDir=")),None)
     if media is None or media.drive.casefold()!="d:":raise RuntimeError("D-only local LFS media required")
@@ -115,13 +138,15 @@ def prepare(commit):
     else:PROJECT_ROOT.mkdir()
     target=PROJECT_ROOT/commit[:12]
     if target.exists():raise RuntimeError("Exact copy already reserved; preserve it")
-    objects=local_lfs(commit);ticket,rows=private_ticket()
+    print("Verifying local Git LFS object closure",flush=True)
+    objects=local_lfs(commit);print("Verifying exact private stage closure",flush=True);ticket,rows=private_ticket()
     # Explicit upper d reserve bound: assets + tracked data + verified native
     # qualification space. No existing project or intermediate is copied.
     tracked_bytes=sum(int(l.split(None,4)[3]) for l in git("ls-tree","-rl",commit).splitlines() if len(l.split(None,4))==5 and l.split(None,4)[3].isdigit())
     projected=tracked_bytes+sum(o[3] for o in objects)+ticket["bytes"]+5*1024**3
     if shutil.disk_usage(ROOT).free<FLOOR+projected:raise RuntimeError("Studio copy would breach D: reserve")
     target.mkdir();work=target/"Project";work.mkdir()
+    print("Fresh isolated Studio copy reserved",target,flush=True)
     index=target/"snapshot.index"
     env=dict(os.environ,GIT_INDEX_FILE=str(index),GIT_LFS_SKIP_SMUDGE="1",GIT_TERMINAL_PROMPT="0")
     sp.run(["git","-C",str(REPO),"read-tree",commit],env=env,check=True)
@@ -133,14 +158,17 @@ def prepare(commit):
         rel=PurePosixPath(name.decode("utf8"))
         if mode not in (b"100644",b"100755") or stage!=b"0" or rel.is_absolute() or ".." in rel.parts or ".git" in rel.parts:raise RuntimeError("Unexpected tracked Studio input")
     sp.run(["git","-C",str(REPO),"checkout-index","-af","--ignore-skip-worktree-bits","--prefix="+work.as_posix()+"/"],env=env,check=True)
+    print("Tracked tree copied; hydrating local verified source assets",flush=True)
     for path,obj,digest,n in objects:
         dst=regular(work,work.joinpath(*path.parts))
+        if dst.stat().st_size>2048:raise RuntimeError("Unexpected non-pointer checkout: "+str(path))
         pointer=dst.read_bytes()
         expected=(f"oid sha256:{digest}\n").encode()
         if len(pointer)>2048 or expected not in pointer.replace(b"\r\n",b"\n") or b"version https://git-lfs.github.com/spec/v1" not in pointer:raise RuntimeError("Expected exact local LFS pointer: "+str(path))
         part=dst.with_name(dst.name+".studio-lfs-part")
         copy_exact(obj,part,digest,n,work);os.replace(part,dst)
     LocalOutfit.install(OUTFIT,work)
+    print("Copying exact licensed manifest into Studio only",flush=True)
     for row in rows:
         src=regular(STAGE,STAGE.joinpath(*LP.entry_name(row["package"]).parts))
         dst=work.joinpath(*LP.entry_name(row["package"]).parts)
@@ -151,9 +179,14 @@ def prepare(commit):
     # assets. No editor, shader, native compile or package is started.
     sp.run(["pwsh.exe","-NoProfile","-File",str(work/"Tools/Setup.ps1")],check=True)
     LP.configure_renderer({"lantern_private":ticket},work)
+    descriptor=work/"UnwrittenLands.uproject"
+    data=json.loads(descriptor.read_text(encoding="utf8"))
+    data["Description"]="Wildwood Studio | Independent Unwritten Lands forest project"
+    descriptor.write_text(json.dumps(data,indent=2)+"\n",encoding="utf8")
     record={"source":commit,"project":str(work),"lfs_objects":len(objects),"private_ticket":ticket,
             "profile":str(ROOT/"StudioPlayerProfile"),"saved_journey_authority":False,
             "editor_launched":False,"package_built":False,
+            "source_tree_sha256":source_identity(commit,work),
             "project_sha256":sha(work/"UnwrittenLands.uproject"),"private_renderer_sha256":sha(work/"Config/DefaultEngine.ini"),
             "concurrent_native_at_admission":active.get("id") if active else None}
     with (target/"studio-copy.json").open("x",encoding="utf8") as f:json.dump(record,f,indent=2,sort_keys=True)

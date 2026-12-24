@@ -20,6 +20,7 @@ static_assert(StudioN*StudioCell==2.*StudioExtent);
 struct FWildwoodStudioRun
 {
     WildwoodStudio::TerrainField Field;
+    WildwoodStudio::ForestArt::CrownMetrics Crowns;
     TArray<float> Heights,WaterLevels;
     using FTileMap=TMap<FIntPoint,TUniquePtr<WildwoodStudio::ForestArt::FNativeTile>>;
     FTileMap NearTiles,CanopyTiles;
@@ -71,7 +72,7 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
         // Keep an actual unobstructed arrival pocket (not a broad clear-cut).
         return FVector2D::DistSquared(FVector2D(P.X,P.Y),Run.SpawnM)>FMath::Square(2.+P.HeelRadiusM);
     };
-    auto Plan=WildwoodStudio::ForestArt::PlanTile(StudioSeed,Key.X,Key.Y,Sample,Clear);
+    auto Plan=WildwoodStudio::ForestArt::PlanTile(StudioSeed,Key.X,Key.Y,Sample,Clear,&Run.Crowns);
     // Two disjoint residency layers share one deterministic complete plan.
     // Never reselect a variant or duplicate physical stems in the foreground.
     std::erase_if(Plan.Items,[Canopy](const auto& P){return WildwoodStudio::ForestArt::Mature(P.Kind)!=Canopy;});
@@ -101,12 +102,14 @@ bool AIsland::BuildStudio()
     // floor, vertex tint or a placeholder when the private package is absent.
     auto* ForestSoil=WildwoodStudio::GroundMaterial();
     if(!ForestSoil||!CreekMaterial)return false;
+    FString CrownError;
+    if(!WildwoodStudio::ForestArt::MeasureNativeCrowns(Run.Crowns,CrownError)){UE_LOG(LogTemp,Error,TEXT("STUDIO_ART crown admission failed: %s"),*CrownError);return false;}
     Recipe.Seed=int32(StudioSeed&0x7fffffffu);Recipe.Radius=float(StudioExtent);Recipe.Relief=float(Spec.ReliefM);Recipe.ForestVersion=0;Recipe.BankEdition=0;
     TArray<FVector> Pos,Normals;TArray<FVector2D> UV,Metres;
-    TArray<FLinearColor> Colors;TArray<int32> Faces;TArray<FProcMeshTangent> Tangents;
+    TArray<FLinearColor> Colors;TArray<int32> Triangles;TArray<FProcMeshTangent> Tangents;
     constexpr int32 Count=StudioWidth*StudioWidth;
     Pos.Reserve(Count);Normals.Reserve(Count);UV.Reserve(Count);Metres.Reserve(Count);Colors.Reserve(Count);Tangents.Reserve(Count);
-    Run.Heights.Reserve(Count);Run.WaterLevels.Reserve(Count);Faces.Reserve(StudioN*StudioN*6);
+    Run.Heights.Reserve(Count);Run.WaterLevels.Reserve(Count);Triangles.Reserve(StudioN*StudioN*6);
     for(int32 Y=0;Y<StudioWidth;++Y)for(int32 X=0;X<StudioWidth;++X)
     {
         const double MX=X*StudioCell-StudioExtent,MY=Y*StudioCell-StudioExtent;
@@ -120,7 +123,7 @@ bool AIsland::BuildStudio()
         Normals.Emplace(Q.NormalX,Q.NormalY,Q.NormalZ);
         Tangents.Emplace(FVector(1.,0.,-Q.NormalX/Q.NormalZ).GetSafeNormal(),false);
         const int32 K=Y*StudioWidth+X;
-        if(X<StudioN&&Y<StudioN)Faces.Append({K,K+StudioWidth,K+StudioWidth+1,K,K+StudioWidth+1,K+1});
+        if(X<StudioN&&Y<StudioN)Triangles.Append({K,K+StudioWidth,K+StudioWidth+1,K,K+StudioWidth+1,K+1});
     }
     // Choose a real, gentle and dry arrival before vegetation is admitted.
     bool Found=false;
@@ -141,10 +144,10 @@ bool AIsland::BuildStudio()
     Surface->SetupAttachment(Land);Surface->SetCollisionProfileName(TEXT("BlockAll"));Surface->bUseAsyncCooking=false;
     Generated.Add(Surface);
     FSHA1 Hash;Hash.Update(reinterpret_cast<const uint8*>(Pos.GetData()),Pos.Num()*sizeof(FVector));
-    Hash.Update(reinterpret_cast<const uint8*>(Faces.GetData()),Faces.Num()*sizeof(int32));Hash.Final();
+    Hash.Update(reinterpret_cast<const uint8*>(Triangles.GetData()),Triangles.Num()*sizeof(int32));Hash.Final();
     uint8 Bytes[20];Hash.GetHash(Bytes);Surface->GeometryKey=TEXT("Studio01_")+BytesToHex(Bytes,20);
     Digest=(uint32(Bytes[0])<<24)|(uint32(Bytes[1])<<16)|(uint32(Bytes[2])<<8)|uint32(Bytes[3]);
-    Surface->CreateMeshSection_LinearColor(0,Pos,Faces,Normals,UV,Metres,{},{},Colors,Tangents,true);
+    Surface->CreateMeshSection_LinearColor(0,Pos,Triangles,Normals,UV,Metres,{},{},Colors,Tangents,true);
     Surface->SetMaterial(0,ForestSoil);Surface->RegisterComponent();
     Soil=Surface->CreateDynamicMaterialInstance(0,ForestSoil);
 
@@ -153,10 +156,10 @@ bool AIsland::BuildStudio()
     TArray<FVector> WPos,WNorm;TArray<FVector2D> WUV;TArray<FLinearColor> WTints;
     TArray<int32> WF;TArray<FProcMeshTangent> WAxis;
     struct FWaterPoint{FVector Point;double Depth;};
-    for(int32 I=0;I<Faces.Num();I+=3)
+    for(int32 I=0;I<Triangles.Num();I+=3)
     {
         FWaterPoint Input[3];bool Wet=false;
-        for(int32 J=0;J<3;++J){const int32 K=Faces[I+J];Input[J]={{Pos[K].X,Pos[K].Y,double(Run.WaterLevels[K])*100.},double(Run.WaterLevels[K])-double(Run.Heights[K])};Wet|=Input[J].Depth>0.;}
+        for(int32 J=0;J<3;++J){const int32 K=Triangles[I+J];Input[J]={{Pos[K].X,Pos[K].Y,double(Run.WaterLevels[K])*100.},double(Run.WaterLevels[K])-double(Run.Heights[K])};Wet|=Input[J].Depth>0.;}
         if(!Wet)continue;
         TArray<FWaterPoint,TInlineAllocator<4>> Clip;
         for(int32 J=0;J<3;++J){const auto A=Input[J],B=Input[(J+1)%3];
@@ -180,7 +183,7 @@ bool AIsland::BuildStudio()
         if(!BuildArt(*this,*Surface,Run,Key+FIntPoint(DX,DY),true)||!BuildArt(*this,*Surface,Run,Key+FIntPoint(DX,DY),false))return false;
     Ready=true;
     UE_LOG(LogTemp,Display,TEXT("STUDIO_WORLD ready=1 version=1 seed=%016llx digest=%08x mesh_vertices=%d triangles=%d water_triangles=%d arrival_m=%.1f,%.1f exact_scan=1"),
-        StudioSeed,Digest,Pos.Num(),Faces.Num()/3,WF.Num()/3,Run.SpawnM.X,Run.SpawnM.Y);
+        StudioSeed,Digest,Pos.Num(),Triangles.Num()/3,WF.Num()/3,Run.SpawnM.X,Run.SpawnM.Y);
     return true;
 }
 bool AIsland::StudioGround(const FVector& WorldPosition,double& Height,FCoastalWater* Contact,FVector* Normal) const
