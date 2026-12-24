@@ -48,6 +48,16 @@ bool VerifyPrivateCookedPalette(FString& Error);
 #endif
 // Only actual registered Studio tree batches; no asset loading or prefetch.
 void LogNativeResidency(AActor& Owner,const FString& Stage);
+// Async, read-only near-facing native resource witness for the actual player
+// loading curtain. The thresholds are a conservative readiness policy, not a
+// claim that every cluster/page or all distant scenery is resident.
+struct FStudioVisualReadiness
+{
+    TAtomic<bool> Pending{false};
+    TAtomic<int32> Completed{0},Sources{0},ReadySources{0};
+};
+void RequestStudioVisualReadiness(AActor& Owner,const FVector& Eye,const FVector& Forward,
+                                  TSharedRef<FStudioVisualReadiness,ESPMode::ThreadSafe> State);
 // Existing qualified Lantern spruce/aspen solver uses Mode=0; lease only for
 // the independent standalone Studio destination, acquired before tree build.
 struct FStudioWindModeLease

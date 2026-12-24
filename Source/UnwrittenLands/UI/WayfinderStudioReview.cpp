@@ -109,6 +109,7 @@ bool AWayfinderHUD::StudioReviewStep(float)
             if(!Site->StudioArrivalResident(Near,Canopy))return Now<StudioReviewAt+180.?true:Fail(TEXT("actual surrounding forest residency did not settle"));
             if(!StudioResidentFrame){StudioResidentFrame=GFrameCounter;return true;}
             if(GFrameCounter<StudioResidentFrame+180)return Now<StudioReviewAt+180.?true:Fail(TEXT("actual rendered forest settle deadline"));
+            if(FParse::Param(Args,TEXT("WildwoodStudioCurtainReview"))&&StudioCurtainActive)return Now<StudioReviewAt+180.?true:Fail(TEXT("actual player loading curtain did not release"));
             const FString GroundStage=Phase==1?TEXT("ArrivalSettled"):TEXT("ReentrySettled");
             if(!Site->StudioGroundTextureReadback(GroundStage,false))return Now<StudioReviewAt+180.?true:Fail(TEXT("actual ground textures remain unresolved"));
             Site->StudioGroundTextureReadback(GroundStage,true);

@@ -465,6 +465,8 @@ void AHorizonController::PostProcessInput(const float DeltaTime,const bool bGame
 
 bool AHorizonController::InputKey(const FInputKeyEventArgs& Params)
 {
+    if(const auto* FieldHUD=Cast<AWayfinderHUD>(GetHUD());FieldHUD&&FieldHUD->StudioEntryBlocked())
+        if(Params.Key!=EKeys::Escape&&Params.Key!=BoundKey(EKeys::F10)&&Params.Key!=EKeys::Gamepad_Special_Right)return true;
     if (Params.Key==BoundKey(EKeys::E) && Params.Event==IE_Pressed && !Params.bIsTouchEvent && !Params.IsGamepad())
         if (auto* Walker=GetCharacter())
             if (auto* Bank=AQuartermasterPracticeBank::Find(*Walker); Bank && Bank->Interact(*Walker)) return true;

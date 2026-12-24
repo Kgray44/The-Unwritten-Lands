@@ -489,6 +489,33 @@ void LogNativeResidency(AActor& Owner,const FString& Stage)
         });
 #endif
 }
+void RequestStudioVisualReadiness(AActor& Owner,const FVector& Eye,const FVector& Forward,
+                                  TSharedRef<FStudioVisualReadiness,ESPMode::ThreadSafe> State)
+{
+    if(!IsInGameThread()||State->Pending.Exchange(true))return;
+    TArray<const Nanite::FResources*> Sources;
+    TInlineComponentArray<UInstancedSkinnedMeshComponent*> Batches(&Owner);
+    for(auto* Batch:Batches){
+        if(!IsValid(Batch)||!Batch->IsRegistered()||!Batch->ComponentHasTag(TEXT("StudioNativeTree")))continue;
+        const FVector Offset=Batch->Bounds.Origin-Eye;const double Distance=Offset.Size();
+        if(Distance>7200.|| (Distance>800.&&FVector::DotProduct(Offset.GetSafeNormal(),Forward)<.05))continue;
+        auto* Skin=Cast<USkeletalMesh>(Batch->GetSkinnedAsset());const auto* Data=Skin&&!Skin->IsCompiling()?Skin->GetResourceForRendering():nullptr;
+        if(Data&&Data->HasValidNaniteData()&&Data->NaniteResourcesPtr)Sources.AddUnique(Data->NaniteResourcesPtr.Get());
+    }
+    ENQUEUE_RENDER_COMMAND(StudioPlayerReadiness)([Sources=MoveTemp(Sources),State](FRHICommandListImmediate&){
+        int32 Count=0;
+        const bool Manager=Nanite::GStreamingManager.IsInitialized()&&!Nanite::GStreamingManager.IsAsyncUpdateInProgress();
+        if(Manager)for(const auto* Resource:Sources){
+            const auto& R=*Resource;
+            // Cold actual inherited root pages had five/six clusters; actual
+            // settled foliage had hundreds/thousands. Never require all pages.
+            const uint32 Threshold=FMath::Min(R.NumClusters,FMath::Max(32u,R.NumRootPages*16u));
+            if(R.NumClusters>0&&R.NumResidentClusters>=Threshold)++Count;
+        }
+        State->Sources.Store(Sources.Num());State->ReadySources.Store(Manager?Count:-1);
+        ++State->Completed;State->Pending.Store(false);
+    });
+}
 FStudioWindModeLease::~FStudioWindModeLease(){End();}
 bool FStudioWindModeLease::Begin(UWorld& World)
 {

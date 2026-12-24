@@ -8,6 +8,7 @@ class SWayfinderMenu;
 namespace WayfinderII { struct FSubmittedGesture; class SWheel; class SWorkshop; class FOverlayAccess; class FPlacement; class FDevicePrompt; enum class EDeviceInput : uint8; }
 enum class EExplorerGesture : uint8;
 class FWayfinderSession;
+namespace WildwoodStudio::ForestArt { struct FStudioVisualReadiness; }
 
 // Selected explicitly by the test URL. Windward's normal mode remains Core's.
 UCLASS()
@@ -35,6 +36,7 @@ public:
     UFUNCTION(BlueprintCallable, Category="Wayfinder")
     void OpenFieldMenu();
     void OpenFieldActions();
+    bool StudioEntryBlocked() const{return StudioCurtainActive&&!IsFieldMenuOpen();}
     bool WorkshopOffer(FString& Hint) const;
     void EnterWorkshop();
     bool IsGestureWheelOpen() const { return Wheel.IsValid(); }
@@ -168,6 +170,15 @@ private:
     void PossessionChanged(APawn*);
     void ReleaseMenu(bool RestoreFocus);
     FTimerHandle ArrivalTimer;
+    void StartStudioArrivalCurtain();
+    void ReleaseStudioArrivalCurtain();
+    bool DrawStudioArrivalCurtain();
+    bool StudioCurtainActive=false,StudioCurtainOwnInput=false;
+    double StudioCurtainStarted=0.,StudioCurtainLastProbe=0.,StudioCurtainReveal=0.;
+    uint64 StudioCurtainResidentFrame=0;
+    int32 StudioCurtainCompleted=0,StudioCurtainReadyStreak=0;
+    bool StudioCurtainTexturesReady=false;
+    TSharedPtr<WildwoodStudio::ForestArt::FStudioVisualReadiness,ESPMode::ThreadSafe> StudioCurtainWitness;
     void DrawInstruments();
     void DrawAltitude(const AIsland& Land);
 #if UE_BUILD_DEVELOPMENT

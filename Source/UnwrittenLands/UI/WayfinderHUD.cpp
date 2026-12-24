@@ -238,6 +238,7 @@ void AWayfinderHUD::BeginPlay()
 
     OwnerPC->GetOnNewPawnNotifier().AddUObject(this, &AWayfinderHUD::PossessionChanged);
     WatchPrints();
+    StartStudioArrivalCurtain();
 #if WITH_EDITOR
     StartReview();
     StartWheelReview();
@@ -599,6 +600,7 @@ void AWayfinderHUD::ReleaseMenu(bool RestoreFocus)
 
 void AWayfinderHUD::EndPlay(const EEndPlayReason::Type Reason)
 {
+    ReleaseStudioArrivalCurtain();
     CancelDevice();
     if (WatchedCamera.IsValid()) WatchedCamera->OnFieldPrint.RemoveAll(this);
     GetWorldTimerManager().ClearTimer(GestureTimer);
@@ -626,6 +628,7 @@ void AWayfinderHUD::PossessionChanged(APawn*)
 
 void AWayfinderHUD::DrawHUD()
 {
+    if(DrawStudioArrivalCurtain())return;
     if (Session && !Menu && !Workshop && !Wheel)
     {
         const auto* Land=Session->Island();

@@ -56,13 +56,18 @@ def ground_texture_readback(data,stages,ground_trial):
         result[stage]={"parameters":rows,"summary":summaries[0]}
     return result
 
-def inspect(log,profile,commit,attempt,exit_code,ground_trial=False):
+def inspect(log,profile,commit,attempt,exit_code,ground_trial=False,curtain_review=False):
     if exit_code!=0:raise RuntimeError("Actual Studio game exit failed")
     data=log.read_text(encoding="utf8",errors="replace")
     stamps=re.findall(r"GENESIS_BUILD ([^\r\n]*)",data)
     if stamps!=[f"Studio {attempt} revision={commit[:8]}"]:raise RuntimeError("Actual executable source stamp mismatch")
     if "LogExit: Exiting." not in data or re.search(r"STUDIO_(?:REVIEW FAIL|WORLD refused|ART failed)|Fatal error|Ensure condition|Failed to compile Material",data):
         raise RuntimeError("Studio actual route failed or lacks terminal log")
+    if curtain_review:
+        ready=re.findall(r"STUDIO_CURTAIN_READY resident_frame=(\d+) frame=(\d+) near=(\d+) canopy=(\d+) native_sources=(\d+) native_ready=(\d+) ground_ready=1 streak=(\d+) seconds=([.\d]+)",data)
+        if data.count("STUDIO_CURTAIN started frame=")!=2 or data.count("STUDIO_CURTAIN_RELEASED frame=")!=2 or len(ready)!=2 or any(int(row[1])-int(row[0])<180 or int(row[4])<=0 or int(row[4])!=int(row[5]) or int(row[6])<2 for row in ready):
+            raise RuntimeError("Actual player curtain did not witness both settled native releases")
+    else:ready=[]
     worlds,adaptive=inspect_adaptive(data,2)
     scenic=inspect_scenic(data,2,ground_trial)
     rendered=re.findall(r"STUDIO_RENDER_SETTLED phase=(\d+) cold_frame=(\d+) resident_frame=(\d+) frame=(\d+) (.+)",data)
@@ -100,7 +105,7 @@ def inspect(log,profile,commit,attempt,exit_code,ground_trial=False):
         images[name]={"width":w,"height":h,"sha256":sha(path),"file":str(path)}
     if len({x["sha256"] for x in images.values()})!=len(images):raise RuntimeError("Duplicate native frames")
     return {"status":"LOCAL_EDITOR_ROUTE_PASS_PENDING_VISUAL_REVIEW","source":commit,"terrain_digest":worlds[0][1],
-            "walk_cm":float(walks[0]),"actual_tile_records":len(tiles),"adaptive_terrain":adaptive,"scenic_arrival":scenic,"settled_render":rendered,"nanite_residency":residency,"ground_texture_readback":textures,"wind_owner":[{"phase":int(p),"amplitude":float(a),"wind_mps":float(w)} for p,a,w in wind],"native_art":art,"images":images,
+            "walk_cm":float(walks[0]),"actual_tile_records":len(tiles),"adaptive_terrain":adaptive,"scenic_arrival":scenic,"settled_render":rendered,"curtain_reviews":ready,"nanite_residency":residency,"ground_texture_readback":textures,"wind_owner":[{"phase":int(p),"amplitude":float(a),"wind_mps":float(w)} for p,a,w in wind],"native_art":art,"images":images,
             "saved_journey_authority":False,"package_built":False}
 
 REGIONS=("Forest","Bank","Raised","Slope","Offtrail","ForestReturn")
@@ -221,7 +226,7 @@ def monitored(P,args,log,timeout):
             stop_owned(child,owner);raise
         return child.returncode,round(time.monotonic()-start,3)
 
-def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,ground_trial_receipt=None):
+def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,ground_trial_receipt=None,curtain_review=False):
     if git("rev-parse","HEAD").strip()!=commit or git("status","--porcelain"):raise RuntimeError("Clean exact source required")
     copy=Path(copy_root) if copy_root else PROJECT_ROOT/commit[:12]
     if not copy.is_absolute() or copy.parent!=PROJECT_ROOT or copy.resolve()!=copy:raise RuntimeError("Exact isolated Studio copy root required")
@@ -238,6 +243,7 @@ def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,grou
     for rel,field in (("UnwrittenLands.uproject","project_sha256"),("Config/DefaultEngine.ini","private_renderer_sha256")):
         if sha(regular(work,work/rel))!=record[field]:raise RuntimeError("Project copy changed")
     if source_identity(commit,work)!=record["source_tree_sha256"]:raise RuntimeError("Exact copied source tree changed")
+    if coverage and curtain_review:raise ValueError("Player curtain and direct geographic review are distinct routes")
     trial=bool(ground_trial_receipt)
     if trial:
         author=record.get("repair",{}).get("ground_author") or {}
@@ -262,7 +268,7 @@ def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,grou
         if P.playing() or foreign_native():raise RuntimeError("Owner or native worker active")
     P.player_window=player_window
     out={"status":"BLOCKED","source":commit,"project":str(work),"profile":str(profile),
-         "runtime":"editor_game","publication_authority":False,"copy_receipt_sha256":sha(receipt),"ground_profile":"height_blend" if trial else "exact_reference","ground_author_sha256":author["receipt_sha256"] if trial else None}
+         "runtime":"editor_game","publication_authority":False,"copy_receipt_sha256":sha(receipt),"ground_profile":"height_blend" if trial else "exact_reference","ground_author_sha256":author["receipt_sha256"] if trial else None,"curtain_review":bool(curtain_review)}
     with P.lock("worker"):
         player_window();P.preflight()
         if P.ACTIVE.exists() or P.PENDING.exists():raise RuntimeError("Canonical worker receipt active")
@@ -295,12 +301,12 @@ def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,grou
             args=[P.UE/"Engine/Binaries/Win64/UnrealEditor.exe",work/"UnwrittenLands.uproject",
                   "/Game/UnwrittenLands/Worlds/Maps/L_Windward?game=/Script/UnwrittenLands.HorizonMode"+("?WildwoodStudio01" if coverage else ""),
                   "-game","-unattended","-RenderOffscreen","-WaymarkTest","-WayfinderReview",
-                  "-WildwoodStudioProject","-WildwoodStudioCoverage" if coverage else "-WildwoodStudioReview",*(["-StudioSeatWitness"] if coverage else []),*(["-WildwoodStudioGroundTrial"] if trial else []),"-SaveToUserDir",f"-UserDir={profile}",
+                  "-WildwoodStudioProject","-WildwoodStudioCoverage" if coverage else "-WildwoodStudioReview",*(["-StudioSeatWitness"] if coverage else []),*(["-WildwoodStudioGroundTrial"] if trial else []),*(["-WildwoodStudioCurtainReview"] if curtain_review else []),"-SaveToUserDir",f"-UserDir={profile}",
                   "-ForceRes","-ResX=1280","-ResY=720","-Windowed","-NoSplash","-NoSound",f"-ABSLOG={game_log}"]
             ec,gtime=monitored(P,args,process_log,900)
             out.update(game_exit=ec,game_seconds=gtime);P.write(result,out)
             if sha(dll)!=out["editor_dll_sha256"]:raise RuntimeError("Editor artifact changed")
-            out.update((inspect_coverage if coverage else inspect)(game_log,profile,commit,stamp_attempt,ec,trial));P.write(result,out)
+            out.update(inspect_coverage(game_log,profile,commit,stamp_attempt,ec,trial) if coverage else inspect(game_log,profile,commit,stamp_attempt,ec,trial,curtain_review));P.write(result,out)
         except BaseException as exc:
             out.update(status="FAIL",error=str(exc));P.write(result,out);raise
     return out
@@ -313,8 +319,9 @@ def main():
     parser.add_argument("--coverage",action="store_true",help="Separate deterministic coverage/measurement after basic real menu route")
     parser.add_argument("--reuse-native-attempt",help="Exact retired passing same-source DLL/stamp, separate new route evidence")
     parser.add_argument("--ground-trial-receipt",type=Path,help="Exact additive ground author/fresh verification receipt; opt-in trial only")
+    parser.add_argument("--curtain-review",action="store_true",help="Actual player entrance curtain, separate from raw cold diagnostic")
     a=parser.parse_args()
     if not re.fullmatch("[a-f0-9]{40}",a.sha) or not re.fullmatch("[a-z0-9-]{1,24}",a.attempt):raise ValueError("Exact source and bounded attempt required")
     if a.reuse_native_attempt and not re.fullmatch("[a-z0-9-]{1,24}",a.reuse_native_attempt):raise ValueError("Bounded prior proof attempt required")
-    print(json.dumps(qualify(a.sha,a.attempt,a.copy_root,a.coverage,a.reuse_native_attempt,a.ground_trial_receipt),indent=2))
+    print(json.dumps(qualify(a.sha,a.attempt,a.copy_root,a.coverage,a.reuse_native_attempt,a.ground_trial_receipt,a.curtain_review),indent=2))
 if __name__=="__main__":main()
