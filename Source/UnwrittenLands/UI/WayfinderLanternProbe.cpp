@@ -12,6 +12,8 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Materials/MaterialParameterCollection.h"
+#include "Materials/MaterialParameterCollectionInstance.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Camera/PlayerCameraManager.h"
@@ -397,13 +399,21 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
             {
                 if (!Group || !Group->IsRegistered() || !Group->IsVisible() || Group->bHiddenInGame || !Group->GetStaticMesh()) continue;
                 const auto* Mesh=Group->GetStaticMesh().Get();
-                if (Mesh->GetName()!=Wanted || !Mesh->GetPathName().StartsWith(TEXT("/Game/BlackAlder/"))) continue;
+                                if (Mesh->GetName()!=Wanted)continue;
+                const bool Living=FParse::Param(Cmd,TEXT("LanternLivingGroundTrial")) && Verdant::Lantern::LivingGroundWind(*Group);
+                if (!Mesh->GetPathName().StartsWith(TEXT("/Game/BlackAlder/")) && !Living)continue;
+                if(Living)
+                {
+                    const auto* Scene=Group->GetSceneProxy();
+                    if(!Scene || !Scene->EvaluateWorldPositionOffset() || !Scene->AnyMaterialHasWorldPositionOffset())continue;
+                    UE_LOG(LogTemp,Display,TEXT("LANTERN_LIVING_WIND_PROXY asset=%s actual_wpo=1 material_wpo=1"),*Mesh->GetPathName());
+                }
                 const auto* Material=Group->GetMaterial(0);
                 if (!Material) continue;
                 for (int32 Index=0;Index<Group->GetInstanceCount();++Index)
                 {
                     FTransform Pose; if (Group->GetInstanceTransform(Index,Pose,true))
-                        Select(Group,Index,Mesh->GetPathName(),Material->GetPathName(),TEXT("actual_static_material"),Mesh->GetBoundingBox(),Pose);
+                        Select(Group,Index,Mesh->GetPathName(),Material->GetPathName(),Living?TEXT("actual_living_ground_wpo"):TEXT("actual_static_material"),Mesh->GetBoundingBox(),Pose);
                 }
             }
             for (auto* Group:SkinnedGroups)
@@ -562,6 +572,14 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
         const double Speed=Island->WindAt(GetWorld()->GetTimeSeconds()).Size(), Amp=Verdant::Lantern::DynamicWindAmplitude(GetWorld());
         const FVector P=Walker->GetActorLocation(); const FRotator R=PC->GetControlRotation();
         UE_LOG(LogTemp,Display,TEXT("LANTERN_WIND state=%s speed=%.5f amplitude=%.5f camera=%.3f,%.3f,%.3f,%.3f,%.3f"),Calm?TEXT("calm"):TEXT("breeze"),Speed,Amp,P.X,P.Y,P.Z,R.Pitch,R.Yaw);
+        if(FParse::Param(Cmd,TEXT("LanternLivingGroundTrial")))
+        {
+            auto* Collection=LoadObject<UMaterialParameterCollection>(nullptr,TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MPC_LivingGroundWind.MPC_LivingGroundWind"));
+            auto* Runtime=Collection?GetWorld()->GetParameterCollectionInstance(Collection):nullptr;
+            FLinearColor Value;
+            if(!Runtime || !Runtime->GetVectorParameterValue(TEXT("WindVelocity"),Value))return false;
+            UE_LOG(LogTemp,Display,TEXT("LANTERN_LIVING_WIND_FIELD state=%s x=%.5f y=%.5f"),Calm?TEXT("calm"):TEXT("breeze"),Value.R,Value.G);
+        }
         if (LanternWindSpeciesRoot.IsSet())
         {
             const auto* Camera=PC->PlayerCameraManager.Get();
