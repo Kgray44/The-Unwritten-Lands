@@ -1,4 +1,5 @@
 #include "ForestArtNative.h"
+#include "CC0ProductionSources.h"
 #include "../Verdant/LanternPalette.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/SkeletalMesh.h"
@@ -42,9 +43,19 @@ inline constexpr const TCHAR* AlderWindMPC=TEXT("/Game/MSPresets/MS_Foliage_Mate
 inline constexpr const TCHAR* AlderWindLeaf=TEXT("/Game/BlackAlder/RuntimeWind/MI_BlackAlder_Sapling_TwoSided");
 inline constexpr const TCHAR* AspenYoung[]={TEXT("/Game/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/Tree_European_Aspen_01_D")};
 }
+static_assert(UE_ARRAY_COUNT(CC0ShrubMiddle)==Variants(Role::ShrubMiddle)&&UE_ARRAY_COUNT(CC0ShrubFringe)==Variants(Role::ShrubFringe)&&UE_ARRAY_COUNT(CC0Nettle)==Variants(Role::Nettle)&&UE_ARRAY_COUNT(CC0LivingMoss)==Variants(Role::LivingMoss)&&UE_ARRAY_COUNT(CC0ScanDeadfall)==Variants(Role::ScanDeadfall)&&UE_ARRAY_COUNT(CC0ScanRoot)==Variants(Role::ScanRoot));
+static bool CC0Enabled(){return FParse::Param(FCommandLine::Get(),TEXT("StudioCC0Production"));}
+static const CC0Source* CC0Spec(Role K,unsigned V)
+{
+    if(V>=Variants(K))return nullptr;
+    switch(K){case Role::ShrubMiddle:return &CC0ShrubMiddle[V];case Role::ShrubFringe:return &CC0ShrubFringe[V];
+    case Role::Nettle:return &CC0Nettle[V];case Role::LivingMoss:return &CC0LivingMoss[V];
+    case Role::ScanDeadfall:return &CC0ScanDeadfall[V];case Role::ScanRoot:return &CC0ScanRoot[V];default:return nullptr;}
+}
 const TCHAR* SourcePackage(Role K,unsigned VariantIndex)
 {
     if(VariantIndex>=Variants(K))return nullptr;
+    if(const auto* S=CC0Spec(K,VariantIndex))return S->Package;
     switch(K){
     case Role::Spruce:return Sources::Spruce[VariantIndex];case Role::Aspen:return Sources::Aspen[VariantIndex];
     case Role::SpruceYoung:return Sources::SpruceSapling[VariantIndex];case Role::AspenYoung:return Sources::AspenYoung[VariantIndex];case Role::AlderYoung:return Sources::AlderYoung[VariantIndex];
@@ -185,7 +196,7 @@ bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error,FStudioWindModeLease& 
     // and projected coverage. Existing material/Nanite admission unchanged.
     for(unsigned R=0;R<unsigned(Role::Count);++R)
     {
-        const Role K=Role(R);if(Mature(K)||(Young(K)&&!StaticYoung(K)))continue;
+        const Role K=Role(R);if(Mature(K)||(Young(K)&&!StaticYoung(K))||(CC0(K)&&!CC0Enabled()))continue;
         for(unsigned V=0;V<Variants(K);++V)
         {
             auto* Mesh=Resolve<UStaticMesh>(SourcePackage(K,V));
@@ -193,13 +204,19 @@ bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error,FStudioWindModeLease& 
             const FBox Box=Mesh->GetBoundingBox();const FVector D=Box.GetSize();
             ScanDimensions Size{.01*D.X,.01*D.Y,.01*D.Z};
             if(!Box.IsValid||!Size.Valid()){Error=FString::Printf(TEXT("Invalid Studio ground scan bounds: %s"),SourcePackage(K,V));return false;}
+            if(const auto* S=CC0Spec(K,V)){
+                if(FMath::Abs(Size.WidthM-S->WidthM)>.002||FMath::Abs(Size.DepthM-S->DepthM)>.002||FMath::Abs(Size.HeightM-S->HeightM)>.002||
+                    Mesh->GetStaticMaterials().Num()!=1||!Mesh->GetMaterial(0)||Mesh->GetMaterial(0)->GetPathName()!=S->Material)
+                {Error=FString::Printf(TEXT("Studio CC0 exact native source bounds/material changed: %s"),S->Package);return false;}
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_CC0_SOURCE role=%u variant=%u source=%s width_m=%.7f depth_m=%.7f height_m=%.7f"),R,V,S->Package,Size.WidthM,Size.DepthM,Size.HeightM);
+            }
             Measured.Scans[R][V]=Size;
             if(StaticYoung(K)){
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_ALDER_SOURCE role=%u variant=%u source=%s width_m=%.5f depth_m=%.5f height_m=%.5f"),R,V,*Mesh->GetPathName(),Size.WidthM,Size.DepthM,Size.HeightM);
-            }else{ UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_SOURCE role=%u variant=%u source=%s width_m=%.5f depth_m=%.5f height_m=%.5f"),R,V,*Mesh->GetPathName(),Size.WidthM,Size.DepthM,Size.HeightM);}
+            }else if(!CC0(K)){ UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_SOURCE role=%u variant=%u source=%s width_m=%.5f depth_m=%.5f height_m=%.5f"),R,V,*Mesh->GetPathName(),Size.WidthM,Size.DepthM,Size.HeightM);}
         }
     }
-    Out=Measured;return true;
+    Measured.CC0Production=CC0Enabled();Out=Measured;return true;
 }
 #if UE_BUILD_DEVELOPMENT
 bool VerifyPrivateCookedPalette(FString& Error)
@@ -207,7 +224,7 @@ bool VerifyPrivateCookedPalette(FString& Error)
     // Explicit disposable packaged route, not ordinary gameplay or editor authoring.
     // Every advertised source must be independently loadable from the cooked game.
     for(unsigned R=0;R<unsigned(Role::Count);++R){
-        const auto K=Role(R);
+        const auto K=Role(R);if(CC0(K)&&!CC0Enabled())continue;
         for(unsigned V=0;V<Variants(K);++V){
             const TCHAR* Path=SourcePackage(K,V);bool Valid=false;
             if(Mature(K)||(Young(K)&&!StaticYoung(K)))Valid=EnsureSkinReady(Resolve<USkeletalMesh>(Path),K,V,Error);
@@ -257,8 +274,15 @@ static FTransform Transform(const Placement& P,const FBox& Bounds,bool Tree)
     const FVector Heel=Tree?FVector(0.,0.,Bounds.Min.Z):FVector(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z);
     Pose.AddToTranslation(-Pose.TransformVector(Heel));return Pose;
 }
-static bool BindMaterial(UHierarchicalInstancedStaticMeshComponent& Batch,UStaticMesh& Mesh,Role K)
+static bool BindMaterial(UHierarchicalInstancedStaticMeshComponent& Batch,UStaticMesh& Mesh,Role K,unsigned V)
 {
+    if(const auto* S=CC0Spec(K,V))
+    {
+        if(!CC0Enabled()||Mesh.GetStaticMaterials().Num()!=1)return false;
+        const auto* M=Mesh.GetMaterial(0);
+        return M&&Batch.GetMaterial(0)==M&&M->GetPathName()==S->Material&&
+            (CC0Living(K)?M->GetBlendMode()==BLEND_Masked&&M->IsTwoSided():M->GetBlendMode()==BLEND_Opaque);
+    }
     if(StaticYoung(K))
     {
         // Exact prior actual333 static derivative, not a generic material or
@@ -406,14 +430,19 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
             // fit requiring rendered/physical review, not source collision.
             auto* Batch=NewObject<UHierarchicalInstancedStaticMeshComponent>(&Owner,NAME_None,RF_Transient|RF_DuplicateTransient);Attach(Batch);
             Verdant::Lantern::ConfigureStaticRendering(*Batch,Art);Batch->SetStaticMesh(Art);
-            if(!BindMaterial(*Batch,*Art,Group.Kind))return Fail(FString::Printf(TEXT("Source scan material mapping failed: %s"),Package));
+            if(!BindMaterial(*Batch,*Art,Group.Kind,Group.Variant))return Fail(FString::Printf(TEXT("Source scan material mapping failed: %s"),Package));
             Batch->SetCollisionEnabled(AuthoredSolid?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);
             if(AuthoredSolid){Batch->SetCollisionObjectType(ECC_WorldStatic);Batch->SetCollisionResponseToAllChannels(ECR_Block);}
             Batch->SetCanEverAffectNavigation(false);Batch->SetGenerateOverlapEvents(false);Batch->SetCastShadow(true);Batch->SetEvaluateWorldPositionOffset(Alive||Alder);
             if(Alder){Batch->ComponentTags.Add(TEXT("StudioAlderUnderwood"));Batch->SetBoundsScale(1.35f);}
             if(Alive){Batch->ComponentTags.Add(TEXT("GroundContactRooted"));Batch->SetBoundsScale(1.55f);Out.RootedGroundInstances+=unsigned(Group.Items.Num());}
             if(AuthoredSolid)Out.PhysicalScanInstances+=unsigned(Group.Items.Num());
-            const int32 End=Alder?9000:Solid?13000:Alive?5300:3300;Batch->SetCullDistances(End*4/5,End);Batch->SetWorldPositionOffsetDisableDistance(End);
+            if(CC0Living(Group.Kind)){
+                const FVector Heel(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z),Size=Bounds.GetSize();
+                Batch->SetCustomPrimitiveDataFloat(20,float(Heel.Z));Batch->SetCustomPrimitiveDataFloat(21,float(Size.Z));
+                Batch->SetCustomPrimitiveDataFloat(22,float(Heel.X));Batch->SetCustomPrimitiveDataFloat(23,float(Heel.Y));
+            }
+            const int32 End=Alder||Group.Kind==Role::ShrubMiddle?9000:Solid?13000:Group.Kind==Role::LivingMoss?1100:CC0Living(Group.Kind)?2400:Alive?5300:3300;Batch->SetCullDistances(End*4/5,End);Batch->SetWorldPositionOffsetDisableDistance(End);
             TArray<TWeakObjectPtr<UPrimitiveComponent>> Colliders;if(SeatWitness)Colliders.Reserve(Group.Items.Num());
             for(const auto& P:Group.Items)
             {
@@ -439,7 +468,8 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                 {
                     auto* Shape=NewObject<UBoxComponent>(&Owner,NAME_None,RF_Transient|RF_DuplicateTransient);Attach(Shape);
                     const FVector E=Bounds.GetExtent()*Pose.GetScale3D();
-                    Shape->SetBoxExtent(FVector(FMath::Max(1.,.82*E.X),FMath::Max(1.,.82*E.Y),FMath::Max(1.,.72*E.Z)));
+                    const FVector Fit=Group.Kind==Role::ScanRoot?FVector(.40,.40,.68):FVector(.82,.82,.72);
+                    Shape->SetBoxExtent(FVector(FMath::Max(1.,Fit.X*E.X),FMath::Max(1.,Fit.Y*E.Y),FMath::Max(1.,Fit.Z*E.Z)));
                     Shape->SetRelativeLocation(Pose.TransformPosition(Bounds.GetCenter()-FVector(0.,0.,.15*Bounds.GetExtent().Z)));Shape->SetRelativeRotation(Pose.GetRotation());
                     Shape->SetCollisionEnabled(ECollisionEnabled::QueryOnly);Shape->SetCollisionObjectType(ECC_WorldStatic);Shape->SetCollisionResponseToAllChannels(ECR_Block);Shape->SetGenerateOverlapEvents(false);Shape->SetCanEverAffectNavigation(false);Shape->SetHiddenInGame(true);Shape->RegisterComponent();
                     if(!Shape->IsRegistered())return Fail(TEXT("Scanned obstacle fit collider failed"));++Out.FallbackScanColliders;
