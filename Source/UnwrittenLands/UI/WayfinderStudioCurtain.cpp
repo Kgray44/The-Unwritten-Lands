@@ -1,4 +1,5 @@
 #include "WayfinderHUD.h"
+#include "WayfinderMenu.h"
 #include "../WildwoodStudio/StudioRoute.h"
 #include "../WildwoodStudio/ForestArtNative.h"
 #include "Camera/PlayerCameraManager.h"
