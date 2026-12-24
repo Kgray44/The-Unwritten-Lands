@@ -3,6 +3,7 @@
 #include "StudioTerrain.h"
 #include "StudioAdaptiveField.h"
 #include "StudioWaterMesh.h"
+#include "StudioWaterNative.h"
 #include "StudioHydraulicWitness.h"
 #include "StudioArrivalPlan.h"
 #include "StudioRoute.h"
@@ -327,25 +328,13 @@ bool AIsland::BuildStudio()
 
     // Exact shared hydraulic mesh, clipped at native terrain depth zero.
     // Shared vertices remove faceted lighting without flattening real grade.
-    const auto HydraulicMesh=WildwoodStudio::BuildWaterMesh(Run.Mesh);
-    TArray<FVector> WPos,WNorm;TArray<FVector2D> WUV,WArea,WBed;TArray<FLinearColor> WTints;
-    TArray<int32> WF;TArray<FProcMeshTangent> WAxis;
-    if(HydraulicMesh.Faces==0||HydraulicMesh.Vertices.size()>std::size_t(MAX_int32)||HydraulicMesh.Indices.size()>std::size_t(MAX_int32))return false;
-    for(const auto& P:HydraulicMesh.Vertices){
-        const FVector N(P.NX,P.NY,P.NZ);
-        WPos.Emplace(P.X*100.,P.Y*100.,P.Z*100.);WNorm.Add(N);
-        // The inherited creek film expects inland UV.x<=-.69, vertex
-        // RG signed flow (0.5 is neutral), B depth/0.11, A eddy/impact.
-        // Studio does not claim solved transport; no invented velocity/boil.
-        WUV.Emplace(-2.,0.);WArea.Emplace(Coast::WetAreaGain(P.Depth),1.);
-        WBed.Emplace(P.Depth,0.);WTints.Emplace(.5f,.5f,float(FMath::Clamp(P.Depth/.11,0.,1.)),0.f);
-        const auto Axis=FVector::VectorPlaneProject(FVector::ForwardVector,N).GetSafeNormal();
-        WAxis.Emplace(Axis.IsNearlyZero()?FVector::RightVector:Axis,false);
-    }
-    for(const auto I:HydraulicMesh.Indices)WF.Add(int32(I));
-    Sea->CreateMeshSection_LinearColor(0,WPos,WF,WNorm,WUV,WArea,WBed,{},WTints,WAxis,false);
+    const auto HydraulicMesh=WildwoodStudio::BuildWaterMesh(Run.Mesh,true);
+    const auto HydraulicRoles=WildwoodStudio::SeparateRapids(Run.Field,Run.Mesh,HydraulicMesh);
+    int32 HydraulicSubmittedVertices=0,HydraulicSubmittedFaces=0;
+    if(!WildwoodStudio::BindHydraulicSections(*Sea,HydraulicMesh,HydraulicRoles,HydraulicSubmittedVertices,HydraulicSubmittedFaces))return false;
     Sea->SetMaterial(0,StudioWaterMaterial);StreamWater=Sea->CreateDynamicMaterialInstance(0,StudioWaterMaterial);
     if(!StreamWater)return false;
+    for(int32 Role=1;Role<WildwoodStudio::HydraulicSectionCount;++Role)Sea->SetMaterial(Role,StreamWater);
     // No coastal tidal or runoff WPO on this shared physical inland surface.
     StreamWater->SetScalarParameterValue(TEXT("Runoff"),0.f);
     StreamWater->SetScalarParameterValue(TEXT("SwellGain"),0.f);
@@ -373,7 +362,10 @@ bool AIsland::BuildStudio()
     }
     UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_STAGE revision=1 design_channel_nodes=%u bankfull_lowered=%u max_drop_m=%.4f new_terrain_digest=%08x"),ChannelNodes,LoweredNodes,MaximumDrop,Digest);
     UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_PONDS basins=%d lowered_nodes=%u max_drop_m=%.4f connected_spill=1"),PondBasins.Num(),LoweredPondNodes,MaximumPondDrop);
-    UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_MESH vertices=%d faces=%d wet_area_m2=%.3f steep_area_m2=%.3f max_grade=%.6f material=%s inland_uv=1 flow_solved=0"),WPos.Num(),WF.Num()/3,HydraulicMesh.AreaM2,HydraulicMesh.SteepAreaM2,HydraulicMesh.MaximumGrade,*StudioWaterMaterial->GetPathName());
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_MESH vertices=%d source_unique_vertices=%d faces=%d wet_area_m2=%.3f steep_area_m2=%.3f max_grade=%.6f material=%s inland_uv=1 flow_solved=0"),HydraulicSubmittedVertices,int32(HydraulicMesh.Vertices.size()),HydraulicSubmittedFaces,HydraulicMesh.AreaM2,HydraulicMesh.SteepAreaM2,HydraulicMesh.MaximumGrade,*StudioWaterMaterial->GetPathName());
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_RAPIDS ordinary_faces=%d rapid_faces=%u shallow_edge_faces=%u rapid_area_m2=%.6f shallow_area_m2=%.6f unsupported_faces=%u unsupported_steep_m2=%.6f design_width_m=%.6f actual_width_m=%.6f edge_overshoot_m=%.6f max_cross=%.6f max_grade=%.6f flow_solved=0"),
+        int32(HydraulicRoles.OrdinaryIndices.size()/3),HydraulicRoles.RapidFaceCount,HydraulicRoles.RapidEdgeFaceCount,HydraulicRoles.RapidAreaM2,HydraulicRoles.RapidEdgeAreaM2,
+        HydraulicRoles.UnsupportedFaceCount,HydraulicRoles.UnsupportedSteepAreaM2,HydraulicRoles.MaxRapidWidthM,HydraulicRoles.MaxRapidActualWidthM,HydraulicRoles.MaxRapidEdgeOvershootM,HydraulicRoles.MaxRapidCrossGrade,HydraulicRoles.MaxRapidGrade);
     const FIntPoint Key=TileAt(Run.SpawnM);
     if(Surface)Run.GroundLife.Begin(*this,SprayMaterial,*Surface);
     const double ArtStarted=FPlatformTime::Seconds();
@@ -387,7 +379,7 @@ bool AIsland::BuildStudio()
     Ready=true;
     UE_LOG(LogTemp,Display,TEXT("STUDIO_WORLD_TIMING prepare_ms=%.3f physical_mesh_cook_register_ms=%.3f initial_art_ms=%.3f total_ms=%.3f"),1000.*(CollisionStarted-EntryStarted),1000.*(CollisionFinished-CollisionStarted),1000.*(FPlatformTime::Seconds()-ArtStarted),1000.*(FPlatformTime::Seconds()-EntryStarted));
     UE_LOG(LogTemp,Display,TEXT("STUDIO_WORLD ready=1 version=2 seed=%016llx digest=%08x mesh_vertices=%d triangles=%d water_triangles=%d arrival_m=%.1f,%.1f exact_scan=1"),
-        StudioSeed,Digest,Pos.Num(),Triangles.Num()/3,WF.Num()/3,Run.SpawnM.X,Run.SpawnM.Y);
+        StudioSeed,Digest,Pos.Num(),Triangles.Num()/3,HydraulicSubmittedFaces,Run.SpawnM.X,Run.SpawnM.Y);
     return true;
 }
 bool AIsland::StudioGround(const FVector& WorldPosition,double& Height,FCoastalWater* Contact,FVector* Normal) const
@@ -675,8 +667,12 @@ bool AIsland::StudioHydraulicWaterWitness(const FStudioCoveragePoint& Point,cons
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_REGION scene=%s xy_m=%.3f,%.3f dry=%d depth_m=%.6f faces=%d probes=%d wet_contacts=%d shallow=%d area_m2=%.6f steep_area_m2=%.6f wet_steep_m2=%.6f cross_steep_m2=%.6f max_grade=%.6f max_water_error_cm=%.6f max_ground_error_cm=%.6f max_contact_error_cm=%.6f material_abi=%d actual_section=1"),
             Label,Center.X,Center.Y,int32(!Anchor.Wet),Anchor.DepthM,Result.RegionFaces,Result.ProbeCount,Result.ContactWet,Result.Shallow,
             Result.LocalAreaM2,Result.LocalSteepM2,Result.LocalWetSteepM2,Result.LocalCrossSteepM2,Result.LocalGrade,Result.WaterErrorCm,Result.GroundErrorCm,Result.ContactErrorCm,int32(Result.FilmABI));
-        if(Full)UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_SECTION vertices=%d faces=%d wet_area_m2=%.6f steep_area_m2=%.6f max_grade=%.6f max_water_error_cm=%.6f actual_section=1 material_abi=1"),
-            Result.Vertices,Result.Faces,Result.GlobalAreaM2,Result.GlobalSteepM2,Result.GlobalGrade,Result.WaterErrorCm);
+        if(Full){
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_SECTION vertices=%d faces=%d wet_area_m2=%.6f steep_area_m2=%.6f max_grade=%.6f max_water_error_cm=%.6f actual_section=1 material_abi=1 sections=%d source_indices=%d"),
+                Result.Vertices,Result.Faces,Result.GlobalAreaM2,Result.GlobalSteepM2,Result.GlobalGrade,Result.WaterErrorCm,WildwoodStudio::HydraulicSectionCount,int32(Result.SourceVerified));
+            for(int32 Role=0;Role<WildwoodStudio::HydraulicSectionCount;++Role)UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_ACTUAL_ROLE section=%d role=%s vertices=%d faces=%d area_m2=%.6f probes=%d wet_contacts=%d shallow=%d exact_source=1 actual_section=1 material_abi=1 flow_solved=0"),
+                Role,WildwoodStudio::HydraulicSectionRole(Role),Result.RoleVertices[Role],Result.RoleFaces[Role],Result.RoleAreaM2[Role],Result.RoleProbes[Role],Result.RoleWet[Role],Result.RoleShallow[Role]);
+        }
         const bool RequiredWet=FCString::Strcmp(Label,TEXT("Bank"))==0||FCString::Strcmp(Label,TEXT("BankReference"))==0||FCString::Strcmp(Label,TEXT("Shore"))==0||FCString::Strcmp(Label,TEXT("PondOutlet"))==0;
         if(RequiredWet&&(Anchor.Wet||Result.RegionFaces<10||Result.ContactWet<4))return false;
         // The prior pathological Bank surface was not a genuine waterfall.

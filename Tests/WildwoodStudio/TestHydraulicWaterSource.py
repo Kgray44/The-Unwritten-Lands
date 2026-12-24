@@ -28,8 +28,14 @@ class HydraulicWaterSource(unittest.TestCase):
         for x in ("double(v.WaterM)-double(v.HeightM)", "a.P.Depth/(a.P.Depth-b.P.Depth)", "key(indices[i+n],indices[i+(n+1)%3])", "v.NX+=nx;v.NY+=ny;v.NZ+=nz"):
             self.assertIn(x,m)
         w=(S/"StudioWorld.cpp").read_text()
-        for x in ("BuildWaterMesh(Run.Mesh)", "P.W>P.H+.025", "WUV.Emplace(-2.,0.)","Coast::WetAreaGain(P.Depth)", "WTints.Emplace(.5f,.5f,float(FMath::Clamp(P.Depth/.11,0.,1.)),0.f)","STUDIO_HYDRAULIC_MESH"):
+        for x in ("BuildWaterMesh(Run.Mesh,true)", "P.W>P.H+.025", "BindHydraulicSections(*Sea", "STUDIO_HYDRAULIC_MESH", "STUDIO_HYDRAULIC_RAPIDS", "Sea->SetMaterial(Role,StreamWater)"):
             self.assertIn(x,w)
+        native=(S/"StudioWaterNative.h").read_text()
+        for x in ("UV.Emplace(-2.,0.)","Coast::WetAreaGain(P.Depth)","DepthRole.Emplace(P.Depth,double(Role))", "Tints.Emplace(.5f,.5f,float(FMath::Clamp(P.Depth/.11,0.,1.)),0.f)", "Geometry.UnsupportedFaceCount!=0", "VerifyHydraulicSectionSource", "Actual->ProcIndexBuffer[I]!=uint32(Expected.LocalIndices[I])"):
+            self.assertIn(x,native)
+        witness=(S/"StudioHydraulicWitness.h").read_text()
+        for x in ("Sea.GetNumSections()!=HydraulicSectionCount", "VerifyHydraulicSectionSource(Sea,Role", "Actual.UV2.Y-double(Role)", "RoleWitnesses[Role]", "Terrain.LineTraceComponent", "CheckContact(ActorFrame.TransformPosition(P.Local)"):
+            self.assertIn(x,witness)
         i=(R/"Island.cpp").read_text(encoding="utf8")
         self.assertIn('if (StreamWater&&!StudioRun) StreamWater->SetScalarParameterValue(TEXT("Runoff"),LastWetness)',i)
         self.assertIn('if (StreamWater) StreamWater->SetScalarParameterValue(TEXT("RainIntensity"),Rain)',i)

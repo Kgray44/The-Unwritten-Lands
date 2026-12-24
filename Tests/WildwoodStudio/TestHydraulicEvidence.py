@@ -10,12 +10,16 @@ def png_fixture(path,seed):
 def fixture():
     lines=[
         "STUDIO_COVERAGE_LOCAL PASS regions=6 diagnostic_relocations=1 local_walks=6 close_ground=6",
-        "STUDIO_WORLD ready=1 version=2 seed=57494c44574f4f44 digest=1234abcd mesh_vertices=750000 triangles=1500000 water_triangles=1000",
-        "STUDIO_HYDRAULIC_STAGE revision=1 design_channel_nodes=300 bankfull_lowered=233 max_drop_m=1.197 new_terrain_digest=1234abcd",
+        "STUDIO_WORLD ready=1 version=2 seed=57494c44574f4f44 digest=eb983d61 mesh_vertices=751025 triangles=1500000 water_triangles=87131",
+        "STUDIO_HYDRAULIC_STAGE revision=1 design_channel_nodes=300 bankfull_lowered=233 max_drop_m=1.197 new_terrain_digest=eb983d61",
         "STUDIO_HYDRAULIC_PONDS basins=10 lowered_nodes=235 max_drop_m=1.028 connected_spill=1",
-        "STUDIO_HYDRAULIC_MESH vertices=700 faces=1000 wet_area_m2=1368.690 steep_area_m2=0.001 max_grade=1.129 material=/Game/UnwrittenLands/Environment/M_RiverOutlet.M_RiverOutlet inland_uv=1 flow_solved=0",
-        "STUDIO_HYDRAULIC_SECTION vertices=700 faces=1000 wet_area_m2=1368.690000 steep_area_m2=0.001000 max_grade=1.129000 max_water_error_cm=0.001 actual_section=1 material_abi=1",
+        "STUDIO_HYDRAULIC_MESH vertices=52000 source_unique_vertices=51548 faces=87131 wet_area_m2=28446.851 steep_area_m2=260.097 max_grade=1.878017 material=/Game/UnwrittenLands/Environment/M_RiverOutlet.M_RiverOutlet inland_uv=1 flow_solved=0",
+        "STUDIO_HYDRAULIC_SECTION vertices=52000 faces=87131 wet_area_m2=28446.851071 steep_area_m2=260.097248 max_grade=1.878017 max_water_error_cm=0.001 actual_section=1 material_abi=1 sections=3 source_indices=1",
+        "STUDIO_HYDRAULIC_RAPIDS ordinary_faces=83450 rapid_faces=3623 shallow_edge_faces=58 rapid_area_m2=613.164671 shallow_area_m2=.177546 unsupported_faces=0 unsupported_steep_m2=0 design_width_m=5.682 actual_width_m=6.296 edge_overshoot_m=.935542 max_cross=.476952 max_grade=1.878017 flow_solved=0",
     ]
+    for i,(role,verts,faces,area) in enumerate((("ordinary",49000,83450,27833.508854),("rapid",2800,3623,613.164671),("shallow_edge",200,58,.177546))):
+        lines.append(f"STUDIO_HYDRAULIC_ROLE section={i} role={role} vertices={verts} faces={faces} source_indices=1 collision=0 actual_section=1 flow_solved=0")
+        lines.append(f"STUDIO_HYDRAULIC_ACTUAL_ROLE section={i} role={role} vertices={verts} faces={faces} area_m2={area} probes=16 wet_contacts={0 if i==2 else 12} shallow={16 if i==2 else 4} exact_source=1 actual_section=1 material_abi=1 flow_solved=0")
     coords={"Forest":"-72,-96","Bank":"32,24","Raised":"-40,80","Slope":"124,-58","Offtrail":"-80,64","ForestReturn":"-72,-96","BankReference":"32,24","ArrivalReference":"-36,-92","Shore":"-232,84"}
     for name,xy in coords.items():
         lines.append(f"STUDIO_HYDRAULIC_REGION scene={name} xy_m={xy} dry=1 depth_m=0 faces=100 probes=32 wet_contacts=30 shallow=2 area_m2=50 steep_area_m2=0 wet_steep_m2=0 cross_steep_m2=0 max_grade=.342 max_water_error_cm=.001 max_ground_error_cm=.01 max_contact_error_cm=.001 material_abi=1 actual_section=1")
@@ -36,7 +40,14 @@ class HydraulicEvidenceTest(unittest.TestCase):
     def test_complete_native_shape_keeps_visual_pending(self):
         x=inspect(fixture(),self.root);self.assertFalse(x["release_eligible"]);self.assertFalse(x["flow_solved"]);self.assertTrue(x["renderer_visual_review_required"])
     def test_reject_missing_geometry_or_old_digest(self):
-        s=fixture();bad=(s.replace("faces=1000 wet_area","faces=999 wet_area",1),s.replace("1234abcd","19500586"))
+        s=fixture();bad=(s.replace("faces=87131 wet_area","faces=87130 wet_area",1),s.replace("eb983d61","19500586"))
+        for b in bad:
+            with self.assertRaises(ValueError):inspect(b,self.root)
+    def test_reject_duplicate_missing_or_unsupported_registered_rapid(self):
+        s=fixture();bad=(s.replace("role=rapid vertices=2800 faces=3623","role=rapid vertices=2800 faces=3624",1),
+                       s.replace("unsupported_faces=0","unsupported_faces=1"),s.replace("actual_width_m=6.296","actual_width_m=10.0"),
+                       s.replace("shallow_area_m2=.177546","shallow_area_m2=10.0"),s.replace("exact_source=1","exact_source=0",1),s.replace("wet_contacts=0 shallow=16","wet_contacts=1 shallow=15"),
+                       "\n".join(x for x in s.splitlines() if not x.startswith("STUDIO_HYDRAULIC_ACTUAL_ROLE section=2")))
         for b in bad:
             with self.assertRaises(ValueError):inspect(b,self.root)
     def test_reject_numerical_cross_sheet_or_bad_match(self):
