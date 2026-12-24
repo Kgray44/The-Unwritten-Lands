@@ -184,8 +184,14 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
         unsigned Parents=0,Children=0,Trunks=0,Logs=0,Rocks=0,Bank=0;
         for(const auto& P:Plan.Items)if(Ecological(P.Group)){
             Parents+=unsigned(P.ParentId==0);Children+=unsigned(P.ParentId!=0);
-            Trunks+=unsigned(Young(P.Kind));Logs+=unsigned(P.Kind==Role::Deadwood);
+            Trunks+=unsigned(Young(P.Kind));Logs+=unsigned(DeadfallRole(P.Kind));
             Rocks+=unsigned(P.Kind==Role::Cliff);Bank+=unsigned(P.Group==Assembly::RiverShelf);
+        }
+        if(Run.Crowns.CC0Production){
+            unsigned Counts[unsigned(Role::Count)]={};
+            for(const auto& P:Plan.Items)++Counts[unsigned(P.Kind)];
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_CC0_TILE tile=%d,%d shrub_middle=%u shrub_fringe=%u nettle=%u moss=%u deadfall=%u root=%u requested=%u budget_rejected=%u"),Key.X,Key.Y,
+                Counts[unsigned(Role::ShrubMiddle)],Counts[unsigned(Role::ShrubFringe)],Counts[unsigned(Role::Nettle)],Counts[unsigned(Role::LivingMoss)],Counts[unsigned(Role::ScanDeadfall)],Counts[unsigned(Role::ScanRoot)],Plan.CC0Requested,Plan.CC0BudgetRejected);
         }
         UE_LOG(LogTemp,Display,TEXT("STUDIO_ECOLOGY_TILE tile=%d,%d parents=%u companions=%u young=%u deadfall=%u ledges=%u bank=%u mass_requested=%u mass_budget_rejected=%u mandatory_overflow=%u"),Key.X,Key.Y,Parents,Children,Trunks,Logs,Rocks,Bank,Plan.GroundMassRequested,Plan.GroundMassBudgetRejected,Plan.Truncated);
     }
