@@ -25,6 +25,14 @@ class TestGroundArtTrial(unittest.TestCase):
         self.assertIn("M->GetBlendMode()!=BLEND_Opaque",s)
         self.assertIn("Ground art unexpected source collision",s)
         self.assertIn("D[20]==float(Heel.Z)",s)
+    def test_rooted_native_log_macro_braced(self):
+        s=(SRC/"ForestArtNative.cpp").read_text(encoding="utf-8-sig")
+        # UE_LOG expands to a braced macro body; loose semicolon before else
+        # was the actual MSVC C2181 failure. Both readbacks must stay intact.
+        import re
+        pattern=r"if\(GroundAccentLiving\(Group.Kind\)\)\s*\{\s*UE_LOG\([^\n]+STUDIO_GROUND_ACCENT_ROOTED_BATCH[^\n]+D\[20\],D\[21\],D\[22\],D\[23\]\);\s*\}\s*else\s*\{\s*UE_LOG\([^\n]+STUDIO_CC0_ROOTED_BATCH[^\n]+D\[20\],D\[21\],D\[22\],D\[23\]\);\s*\}"
+        self.assertIsNotNone(re.search(pattern,s))
+        self.assertNotRegex(s,r'else\s+UE_LOG')
     def test_exact_receipt_generation_no_release(self):
         s=(ROOT/"Tools/WildwoodStudio/GroundArtTrialReceipt.py").read_text(encoding="utf-8-sig")
         compile(s,"receipt","exec")
