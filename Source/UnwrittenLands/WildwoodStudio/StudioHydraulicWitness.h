@@ -74,7 +74,7 @@ template<class Contact> bool ReadHydraulicSection(UProceduralMeshComponent& Sea,
         const double Error=FMath::Abs(Local.Z-Query.WaterM*100.);
         Out.WaterErrorCm=FMath::Max(Out.WaterErrorCm,Error);
         if(Error>1.5||Query.WaterM<Query.HeightM-.0002||FMath::Abs(Actual.UV0.X+2.)>1.e-6||FMath::Abs(Actual.UV0.Y)>1.e-6||FMath::Abs(Actual.UV1.Y-1.)>1.e-6||
-            FMath::Abs(Actual.UV1.X-Coast::WetAreaGain(Query.DepthM))>.0002||FMath::Abs(Actual.UV2.X-Query.DepthM)>.001||FMath::Abs(Actual.UV2.Y-double(Role))>1.e-6||
+            FMath::Abs(Actual.UV1.X-Coast::WetAreaGain(Query.DepthM))>.0002||FMath::Abs(Actual.UV2.X-Query.DepthM)>.001||FMath::Abs(Actual.UV2.Y)>1.e-6||
             (Role==2&&Actual.UV2.X>.025001)||
             FMath::Abs(int32(Actual.Color.R)-128)>1||FMath::Abs(int32(Actual.Color.G)-128)>1||
             FMath::Abs(int32(Actual.Color.B)-FMath::RoundToInt(FMath::Clamp(Query.DepthM/.11,0.,1.)*255.))>2||Actual.Color.A!=0)return false;
