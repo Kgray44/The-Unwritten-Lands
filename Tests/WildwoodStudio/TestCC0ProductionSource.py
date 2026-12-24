@@ -16,7 +16,10 @@ class CC0ProductionSource(unittest.TestCase):
         self.assertIn('CC0(K)&&!CC0Enabled()',n)
     def test_stratified_and_fitted_role_source(self):
         s=(R/"ForestArt.h").read_text()
-        for t in ('AlderYoung,ShrubMiddle,ShrubFringe,Nettle,LivingMoss,ScanDeadfall,ScanRoot,Count',
+        roles=re.search(r'enum class Role:unsigned char \{\s*([^}]+)\}',s).group(1).strip().split(',')
+        self.assertEqual(roles[:20],['Spruce','Aspen','SpruceYoung','AspenYoung','Fern','Grass','Flower','Moss','Stone','Root','Deadwood','Stump','Cliff','AlderYoung','ShrubMiddle','ShrubFringe','Nettle','LivingMoss','ScanDeadfall','ScanRoot'])
+        self.assertEqual(roles[20:],['GroundBranch','GroundTuft','GroundCelandine','Count'])
+        for t in (
                   'metrics&&metrics->CC0Production','RootStep=10.5','Ecology::FitsAxis(sample,h,x,y,axis,.5*length,.5*width,.22)',
                   'std::max(available/5','AdmitGroundMass(seed^0xcc027ull','TileBudget-plan.Items.size()',
                   'q.HalfLengthM=.5*length','q.HalfWidthM=.5*width','Contact::Rooted,t.Id'):
