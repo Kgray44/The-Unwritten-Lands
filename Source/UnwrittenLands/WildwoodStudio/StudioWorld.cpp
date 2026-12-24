@@ -447,7 +447,7 @@ bool AIsland::StudioCoverageArtWitness(const FStudioCoveragePoint& Point,const T
         using namespace WildwoodStudio::ForestArt;
         const FVector Probe=GetActorTransform().TransformPosition(FVector(Point.PlannedArtM.X*100.,Point.PlannedArtM.Y*100.,Q.HeightM*100.));
         FSeatProof Actual;
-        if(!Surface||!ReadNearestSeat(Tile,*Surface,Probe,Role(Point.PlannedRole),Actual,20.)||Actual.Id!=Point.PlannedArtId||!Actual.SurfaceReadback||!Actual.Seated)return false;
+        if(!Surface||!ReadNearestSeat(Tile,*Surface,Probe,WildwoodStudio::ForestArt::Role(Point.PlannedRole),Actual,20.)||Actual.Id!=Point.PlannedArtId||!Actual.SurfaceReadback||!Actual.Seated)return false;
         UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_ITEM scene=%s role=%d variant=%u id=%016llx source=%s heel_cm=%s floor_cm=%s burial_cm=%.4f error_cm=%.4f mesh_collision=%d proxy_collision=%d rooted=%d wpo=%d native=1"),
             Scene,int32(Actual.Kind),Actual.Variant,Actual.Id,*Actual.Source,*Actual.ActualHeelWorld.ToCompactString(),*Actual.TerrainWorld.ToCompactString(),Actual.BurialCm,Actual.SeatErrorCm,
             int32(Actual.MeshQueryCollision),int32(Actual.ProxyQueryCollision),int32(Actual.RootedContact),int32(Actual.WPOEnabled));

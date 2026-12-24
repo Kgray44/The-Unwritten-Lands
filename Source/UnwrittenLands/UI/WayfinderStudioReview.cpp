@@ -134,9 +134,11 @@ bool AWayfinderHUD::StudioReviewStep(float)
             if(Phase==3){UE_LOG(LogTemp,Display,TEXT("STUDIO_REVIEW_LOCAL PASS menu_travel=1 real_walk=1 no_saves=1 return=1 reentry=1"));FPlatformMisc::RequestExit(false);return false;}
             GameKey(EKeys::W,true);StudioReviewAt=Now+3.;++StudioReviewIndex;return true;
         case 2:
-            GameKey(EKeys::W,false);const double WalkDistance=FVector::Dist2D(StudioWalkStart,Walker->GetActorLocation());
-            if(WalkDistance<200.||!Walker->GetCharacterMovement()->IsMovingOnGround())return Fail(TEXT("real movement"));
-            Shot(TEXT("StudioWalked"));UE_LOG(LogTemp,Display,TEXT("STUDIO_REVIEW walked_cm=%.1f"),WalkDistance);break;
+        {
+            GameKey(EKeys::W,false);const double ActualWalkDistance=FVector::Dist2D(StudioWalkStart,Walker->GetActorLocation());
+            if(ActualWalkDistance<200.||!Walker->GetCharacterMovement()->IsMovingOnGround())return Fail(TEXT("real movement"));
+            Shot(TEXT("StudioWalked"));UE_LOG(LogTemp,Display,TEXT("STUDIO_REVIEW walked_cm=%.1f"),ActualWalkDistance);break;
+        }
         case 3:Tap(EKeys::K);break;
         case 4:if(!NoSaves())return Fail(TEXT("save attempted in isolated visit"));Tap(EKeys::F10);break;
         case 5:if(!Menu||!Go(TEXT("Return to Windward")))return Fail(TEXT("real studio return menu"));break;
