@@ -279,7 +279,7 @@ def inspect_ecology(data):
     if not total["parents"] or not total["companions"] or not total["young"]:raise RuntimeError("Native ecological hierarchy or medium growth absent")
     return {"unique_near_tiles":len(unique),"actual_unique_counts":total,"explicit_optional_budget_only":True,"visual_review_required":True,"all_rock_log_bank_categories_witnessed":all(total[k]>0 for k in ("deadfall","ledges","bank"))}
 
-def inspect_light(data,coverage,reference):
+def inspect_light(data,coverage,reference,grade=False):
     stages=tuple("Coverage"+name for name in REGIONS) if coverage else ("ArrivalCold","ArrivalSettled","ReentryCold","ReentrySettled")
     profile="reference_key" if reference else "baseline"
     result={}
@@ -294,7 +294,9 @@ def inspect_light(data,coverage,reference):
             evidence[kind.lower()]=actual
         climate=re.findall(r"STUDIO_LIGHT_CLIMATE stage="+stage+r" time=([.\d]+) rain=([.\d]+) wet=([.\d]+) wind=(-?[.\d]+),(-?[.\d]+)",data)
         if len(climate)!=1:raise RuntimeError("Actual local climate readback missing: "+stage)
-        result[stage]={"frame":int(frame),"owner_profile":profile,"native_settings":row[0][2:],"actual":evidence,"climate":climate[0]}
+        grade_row=re.findall(r"STUDIO_LIGHT_GRADE stage="+stage+r" frame="+frame+r" reference_requested=([01]) (.+)",data)
+        if len(grade_row)!=1 or grade_row[0][0]!=str(int(grade)):raise RuntimeError("Actual native grade profile missing: "+stage)
+        result[stage]={"frame":int(frame),"owner_profile":profile,"native_settings":row[0][2:],"actual":evidence,"climate":climate[0],"grade":grade_row[0]}
     visits=1 if coverage else 2
     base=re.findall(r"STUDIO_LIGHT_BASE owner_angle=([^\r\n]+)",data)
     admitted=re.findall(r"STUDIO_REFERENCE_KEY admitted=([01]) key=([.\d]+) kelvin=([.\d]+) pitch=(-?[.\d]+) yaw=(-?[.\d]+) sky=([.\d]+) capture=([01])",data)
@@ -304,9 +306,11 @@ def inspect_light(data,coverage,reference):
         if len(admitted)!=visits or len(released)!=visits or any(a[0]!="1" or a[-1]!="1" or abs(float(a[1])-9.6)>.001 or abs(float(a[2])-4750.)>.01 or abs(float(a[3])+31.)>.001 or abs(float(a[4])-142.)>.001 or abs(float(a[5])-1.15)>.001 for a in admitted) or any(r[0]!="1" for r in released):
             raise RuntimeError("Actual reference key/sky acquisition or owned restoration missing")
     elif admitted or released:raise RuntimeError("Baseline unexpectedly acquired reference key")
-    return {"profile":profile,"existing_baselines":base,"admitted":admitted,"released":released,"stages":result,"visual_review_required":True,"camera_cache_not_final_gbuffer":True}
+    preserved=re.findall(r"STUDIO_REFERENCE_GRADE frame=(\d+) preserved_incoming=1 (.+)",data)
+    if (grade and not preserved) or (not grade and preserved):raise RuntimeError("Actual walking lens grade ownership mismatch")
+    return {"profile":profile,"reference_grade":bool(grade),"preserved_incoming":preserved,"existing_baselines":base,"admitted":admitted,"released":released,"stages":result,"visual_review_required":True,"camera_cache_not_final_gbuffer":True}
 
-def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,ground_trial_receipt=None,curtain_review=False,reviewed_replay=False,ground_life_review=False,lighting_readback=False,reference_key=False):
+def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,ground_trial_receipt=None,curtain_review=False,reviewed_replay=False,ground_life_review=False,lighting_readback=False,reference_key=False,reference_grade=False):
     head=git("rev-parse","HEAD").strip()
     if git("status","--porcelain"):raise RuntimeError("Clean exact source required")
     if reviewed_replay:
@@ -332,7 +336,7 @@ def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,grou
         if sha(regular(work,work/rel))!=record[field]:raise RuntimeError("Project copy changed")
     if source_identity(commit,work)!=record["source_tree_sha256"]:raise RuntimeError("Exact copied source tree changed")
     if coverage and curtain_review:raise ValueError("Player curtain and direct geographic review are distinct routes")
-    if reference_key and not lighting_readback:raise ValueError("Private reference key requires actual lighting readback")
+    if (reference_key or reference_grade) and not lighting_readback:raise ValueError("Private reference profile requires actual lighting readback")
     trial=bool(ground_trial_receipt)
     if trial:
         author=record.get("repair",{}).get("ground_author") or {}
@@ -357,7 +361,7 @@ def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,grou
         if P.playing() or foreign_native():raise RuntimeError("Owner or native worker active")
     P.player_window=player_window
     out={"status":"BLOCKED","source":commit,"project":str(work),"profile":str(profile),
-         "runtime":"editor_game","publication_authority":False,"copy_receipt_sha256":sha(receipt),"ground_profile":"height_blend" if trial else "exact_reference","ground_author_sha256":author["receipt_sha256"] if trial else None,"curtain_review":bool(curtain_review),"ground_life_review":bool(ground_life_review),"lighting_readback":bool(lighting_readback),"reference_key":bool(reference_key)}
+         "runtime":"editor_game","publication_authority":False,"copy_receipt_sha256":sha(receipt),"ground_profile":"height_blend" if trial else "exact_reference","ground_author_sha256":author["receipt_sha256"] if trial else None,"curtain_review":bool(curtain_review),"ground_life_review":bool(ground_life_review),"lighting_readback":bool(lighting_readback),"reference_key":bool(reference_key),"reference_grade":bool(reference_grade)}
     with P.lock("worker"):
         player_window();P.preflight()
         if P.ACTIVE.exists() or P.PENDING.exists():raise RuntimeError("Canonical worker receipt active")
@@ -396,7 +400,7 @@ def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,grou
             args=[P.UE/"Engine/Binaries/Win64/UnrealEditor.exe",work/"UnwrittenLands.uproject",
                   "/Game/UnwrittenLands/Worlds/Maps/L_Windward?game=/Script/UnwrittenLands.HorizonMode"+("?WildwoodStudio01" if coverage else ""),
                   "-game","-unattended","-RenderOffscreen","-WaymarkTest","-WayfinderReview",
-                  "-WildwoodStudioProject","-WildwoodStudioCoverage" if coverage else "-WildwoodStudioReview",*(["-StudioSeatWitness"] if coverage else []),*(["-WildwoodStudioGroundTrial","-StudioGroundFootprintWitness"] if trial else []),*(["-WildwoodStudioCurtainReview"] if curtain_review else []),*(["-StudioGroundLifeWitness"] if ground_life_review else []),*(["-StudioLightingReadback"] if lighting_readback else []),*(["-StudioReferenceKey"] if reference_key else []),"-SaveToUserDir",f"-UserDir={profile}",
+                  "-WildwoodStudioProject","-WildwoodStudioCoverage" if coverage else "-WildwoodStudioReview",*(["-StudioSeatWitness"] if coverage else []),*(["-WildwoodStudioGroundTrial","-StudioGroundFootprintWitness"] if trial else []),*(["-WildwoodStudioCurtainReview"] if curtain_review else []),*(["-StudioGroundLifeWitness"] if ground_life_review else []),*(["-StudioLightingReadback"] if lighting_readback else []),*(["-StudioReferenceKey"] if reference_key else []),*(["-StudioReferenceGrade"] if reference_grade else []),"-SaveToUserDir",f"-UserDir={profile}",
                   "-ForceRes","-ResX=1280","-ResY=720","-Windowed","-NoSplash","-NoSound",f"-ABSLOG={game_log}"]
             ec,gtime=monitored(P,args,process_log,900)
             out.update(game_exit=ec,game_seconds=gtime);P.write(result,out)
@@ -413,7 +417,12 @@ def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,grou
                     out["ground_life"]={"status":"MEASURED_ACTUAL_GROUND_LIFE" if observed["all_categories_qualified"] else "PARTIAL_ACTUAL_GROUND_LIFE",**observed}
                 except ValueError as exc:
                     out["ground_life"]={"status":"NOT_QUALIFIED","reason":str(exc),"native_visual_review_required":True}
-            if lighting_readback:out["actual_lighting"]=inspect_light(raw,coverage,reference_key)
+            if git("ls-tree",commit,"Source/UnwrittenLands/WildwoodStudio/StudioWindBudget.h").strip():
+                sys.path.insert(0,str(REPO/"Tests/WildwoodStudio"))
+                from WindBatchEvidence import inspect as inspect_wind_batches
+                stages=tuple("Coverage"+name for name in REGIONS) if coverage else ("ArrivalCold","ArrivalSettled","ReentryCold","ReentrySettled")
+                out["actual_shared_wind"]=inspect_wind_batches(raw,stages,1 if coverage else 2)
+            if lighting_readback:out["actual_lighting"]=inspect_light(raw,coverage,reference_key,reference_grade)
             P.write(result,out)
         except BaseException as exc:
             out.update(status="FAIL",error=str(exc));P.write(result,out);raise
@@ -432,8 +441,9 @@ def main():
     parser.add_argument("--ground-life-review",action="store_true",help="Actual sole and ground response witness; separate completeness scope")
     parser.add_argument("--lighting-readback",action="store_true",help="Actual existing map key/sky/fog/renderer/material witness")
     parser.add_argument("--reference-key",action="store_true",help="Private exact reference key/sky profile, only with native readback")
+    parser.add_argument("--reference-grade",action="store_true",help="Private exact authored-style walking lens, only with native readback")
     a=parser.parse_args()
     if not re.fullmatch("[a-f0-9]{40}",a.sha) or not re.fullmatch("[a-z0-9-]{1,24}",a.attempt):raise ValueError("Exact source and bounded attempt required")
     if a.reuse_native_attempt and not re.fullmatch("[a-z0-9-]{1,24}",a.reuse_native_attempt):raise ValueError("Bounded prior proof attempt required")
-    print(json.dumps(qualify(a.sha,a.attempt,a.copy_root,a.coverage,a.reuse_native_attempt,a.ground_trial_receipt,a.curtain_review,a.reviewed_replay,a.ground_life_review,a.lighting_readback,a.reference_key),indent=2))
+    print(json.dumps(qualify(a.sha,a.attempt,a.copy_root,a.coverage,a.reuse_native_attempt,a.ground_trial_receipt,a.curtain_review,a.reviewed_replay,a.ground_life_review,a.lighting_readback,a.reference_key,a.reference_grade),indent=2))
 if __name__=="__main__":main()
