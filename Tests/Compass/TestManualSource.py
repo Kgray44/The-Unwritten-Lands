@@ -35,7 +35,9 @@ assert 'Presets::SaveJournal(' in bridge and 'ReadLibrarySlot' in bridge and 'Pr
 assert 'Services->ConfirmImport' in bridge and 'ReviewedImport!=Text' in bridge
 assert 'Services->RenameDuplicatePreset' in bridge and 'Services->SavePreset' in bridge
 assert 'LocalProfiles::Save(ProfileSlots' in bridge and 'Services->SaveProfileSnapshot' in bridge
-assert 'Activate named profile / native owner switching unavailable' in pages
+assert 'Apply reviewed fields to current player' in pages and 'This does not switch identity' in pages
+assert 'Services->ApplyProfileFields' in bridge and 'ReviewedProfileChanges' in bridge
+assert 'Review portable export' in pages and 'Import a personal data copy' in pages
 assert 'Services->CompareProfiles' in bridge and 'StageProfileFields' in bridge
 assert 'Services->SaveCategoryPins' in bridge and 'Services->StageRestore' in bridge
 assert 'Session->Visit(' not in route
