@@ -763,6 +763,11 @@ void AIsland::UpdateLanternTrialWindMode(bool Enabled)
     if (GetNetMode()!=NM_Standalone || !GetWorld() || !GetWorld()->IsGameWorld()) return;
     auto* Mode=IConsoleManager::Get().FindConsoleVariable(TEXT("DynamicWind.Mode"));
     if (!Mode) return;
+    // This converted Pivot Painter tree carries real authored aerodynamic
+    // bone data, unlike the prior cardinal-wind spruce/Aspen comparison.
+    // Force solver is exclusively selected for the explicit diagnostic.
+    const bool NativeAlder=FParse::Param(FCommandLine::Get(),TEXT("LanternNativeAlderTrial")) && FParse::Param(FCommandLine::Get(),TEXT("LanternTwinSmoke"));
+    const int32 TrialMode=NativeAlder?1:0;
     if (Enabled)
     {
         if (LanternTrialPriorWindMode.IsSet()) return;
@@ -770,13 +775,13 @@ void AIsland::UpdateLanternTrialWindMode(bool Enabled)
         // In exact 266 native A/B, the force solver gave zero matched
         // crown movement while the native parametric path visibly moved
         // spruce branches. This is a trial, not a claim of full qualification.
-        if (Mode->GetInt()!=0) Mode->SetWithCurrentPriority(0);
+        if (Mode->GetInt()!=TrialMode) Mode->SetWithCurrentPriority(TrialMode);
         UE_LOG(LogTemp,Display,TEXT("LANTERN_WIND_SOLVER trial=1 previous=%d active=%d"),LanternTrialPriorWindMode.GetValue(),Mode->GetInt());
     }
     else if (LanternTrialPriorWindMode.IsSet())
     {
         // Do not overwrite an outside change made while the trial was active.
-        if (Mode->GetInt()==0 && LanternTrialPriorWindMode.GetValue()!=0)
+        if (Mode->GetInt()==TrialMode && LanternTrialPriorWindMode.GetValue()!=TrialMode)
             Mode->SetWithCurrentPriority(LanternTrialPriorWindMode.GetValue());
         UE_LOG(LogTemp,Display,TEXT("LANTERN_WIND_SOLVER trial=0 previous=%d restored=%d"),LanternTrialPriorWindMode.GetValue(),Mode->GetInt());
         LanternTrialPriorWindMode.Reset();

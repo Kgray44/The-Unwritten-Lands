@@ -135,12 +135,12 @@ def entry_evidence(text):
     assert sum(fallback.values())==254,"Designated broader giant source count mismatch"
     return {"tree_draws":sum(n for (f,p),n in draws.items() if f),"alternate_giants":sum(fallback.values()),"young_roster":YoungAdoption.residual_roster(visit,aspen_trial=True)}
 
-def trial_solver_evidence(text):
+def trial_solver_evidence(text,expected_mode=0):
     selected=re.findall(r"LANTERN_WIND_SOLVER trial=1 previous=(\d+) active=(\d+)",text)
     restored=re.findall(r"LANTERN_WIND_SOLVER trial=0 previous=(\d+) restored=(\d+)",text)
-    if len(selected)!=1 or selected[0][1]!="0" or restored!=[(selected[0][0],selected[0][0])]:
+    if len(selected)!=1 or selected[0][1]!=str(expected_mode) or restored!=[(selected[0][0],selected[0][0])]:
         raise RuntimeError("Exact scoped native trial wind-driver selection/restoration missing")
-    return {"previous":int(selected[0][0]),"active":0,"restored":int(restored[0][1])}
+    return {"previous":int(selected[0][0]),"active":expected_mode,"restored":int(restored[0][1])}
 
 
 def qualify_editor(job,engine,*,entry_only=False,native_alder_only=False):
@@ -188,7 +188,7 @@ def qualify_editor(job,engine,*,entry_only=False,native_alder_only=False):
         text=log.read_text(encoding="utf-8",errors="replace")
         if not native_integrity(text,job,engine,commands):raise RuntimeError("Native exact wind route integrity failure")
         if trial:
-            proof["wind_solver_trial"]=trial_solver_evidence(text)
+            proof["wind_solver_trial"]=trial_solver_evidence(text,1 if native_alder_only else 0)
         if entry_only:
             proof["log_sha256"]=digest(log)
             if editor_identity(job,engine)!=(project,identity):raise RuntimeError("Native entry identity changed")
