@@ -87,6 +87,14 @@ def inspect_coverage(log,profile,commit,attempt,exit_code):
         regions[scene]=row
     def identity(value):
         return tuple(re.search(r"(?:^| )"+field+r"=([^ ]+)",value)[1] for field in ("planned_role","planned_id","xy_m","pose","ids"))
+    for scene in ("Forest","Raised","ForestReturn"):
+        actual=re.findall(r"STUDIO_COVERAGE_ITEM scene="+scene+r" (.+)",data)
+        if len(actual)!=1:raise RuntimeError("Actual per-item surface/instance evidence absent: "+scene)
+        item=actual[0]
+        if re.search(r" id=([^ ]+)",item)[1]!=identity(regions[scene]["seat"])[1] or float(re.search(r" error_cm=([.\d]+)",item)[1])>1 or " native=1" not in item:
+            raise RuntimeError("Actual stable seated instance mismatch "+scene)
+        if scene in ("Forest","ForestReturn") and (" rooted=1" not in item or " wpo=1" not in item):raise RuntimeError("Actual fern root/WPO owner absent")
+        regions[scene]["actual_item"]=item
     first=identity(regions["Forest"]["seat"])
     if first!=identity(regions["ForestReturn"]["seat"]) or first[0]!="4" or first[1]=="0000000000000000":
         raise RuntimeError("Same real fern anchor and tile identity not witnessed on return")
@@ -210,7 +218,7 @@ def qualify(commit,attempt,copy_root=None,coverage=False):
             args=[P.UE/"Engine/Binaries/Win64/UnrealEditor.exe",work/"UnwrittenLands.uproject",
                   "/Game/UnwrittenLands/Worlds/Maps/L_Windward?game=/Script/UnwrittenLands.HorizonMode"+("?WildwoodStudio01" if coverage else ""),
                   "-game","-unattended","-RenderOffscreen","-WaymarkTest","-WayfinderReview",
-                  "-WildwoodStudioProject","-WildwoodStudioCoverage" if coverage else "-WildwoodStudioReview","-SaveToUserDir",f"-UserDir={profile}",
+                  "-WildwoodStudioProject","-WildwoodStudioCoverage" if coverage else "-WildwoodStudioReview",*(["-StudioSeatWitness"] if coverage else []),"-SaveToUserDir",f"-UserDir={profile}",
                   "-ForceRes","-ResX=1280","-ResY=720","-Windowed","-NoSplash","-NoSound",f"-ABSLOG={game_log}"]
             ec,gtime=monitored(P,args,process_log,900)
             out.update(game_exit=ec,game_seconds=gtime);P.write(result,out)

@@ -361,7 +361,7 @@ bool AIsland::StudioCoverageArtWitness(const FStudioCoveragePoint& Point,const T
     const auto& Run=*StudioRun;
     const auto Q=ArtSite(Run,Point.PlannedArtM.X,Point.PlannedArtM.Y);
     const auto Raw=Run.Field.Sample(Point.PlannedArtM.X,Point.PlannedArtM.Y);
-    const auto* Entry=Run.NearTiles.Find(TileAt(Point.PlannedArtM));if(!Q.Valid||!Raw.Valid||!Entry||!Entry->IsValid())return false;
+    const auto* Entry=Run.NearTiles.Find(TileAt(Point.PlannedArtM));if(!Q.Valid||!Raw.Valid||!Entry||!Entry->Get())return false;
     const auto& Tile=**Entry;
     // The source point is a planned stable ID. Native batch pose/ID and
     // maximum per-instance actual collision seating delta are exact tile-level
@@ -369,7 +369,16 @@ bool AIsland::StudioCoverageArtWitness(const FStudioCoveragePoint& Point,const T
     UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_SEAT scene=%s planned_role=%d planned_id=%016llx xy_m=%.4f,%.4f actual_floor_m=%.4f macro_m=%.4f mesh_relief_m=%.4f actual_tile_rooted=%u solid_scans=%u fallback_scans=%u seat_max_cm=%.4f pose=%08x ids=%016llx"),
         Scene,Point.PlannedRole,Point.PlannedArtId,Point.PlannedArtM.X,Point.PlannedArtM.Y,Q.HeightM,Raw.MacroHeightM,Q.HeightM-Raw.MacroHeightM,
         Tile.RootedGroundInstances,Tile.PhysicalScanInstances,Tile.FallbackScanColliders,Tile.MaxSeatDeltaCm,Tile.PoseDigest,Tile.IdDigest);
-    return Point.PlannedRole<0||Tile.Instances>0;
+    if(Point.PlannedRole>=0){
+        using namespace WildwoodStudio::ForestArt;
+        const FVector Probe=GetActorTransform().TransformPosition(FVector(Point.PlannedArtM.X*100.,Point.PlannedArtM.Y*100.,Q.HeightM*100.));
+        FSeatProof Actual;
+        if(!Surface||!ReadNearestSeat(Tile,*Surface,Probe,Role(Point.PlannedRole),Actual,20.)||Actual.Id!=Point.PlannedArtId||!Actual.SurfaceReadback||!Actual.Seated)return false;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_ITEM scene=%s role=%d variant=%u id=%016llx source=%s heel_cm=%s floor_cm=%s burial_cm=%.4f error_cm=%.4f mesh_collision=%d proxy_collision=%d rooted=%d wpo=%d native=1"),
+            Scene,int32(Actual.Kind),Actual.Variant,Actual.Id,*Actual.Source,*Actual.ActualHeelWorld.ToCompactString(),*Actual.TerrainWorld.ToCompactString(),Actual.BurialCm,Actual.SeatErrorCm,
+            int32(Actual.MeshQueryCollision),int32(Actual.ProxyQueryCollision),int32(Actual.RootedContact),int32(Actual.WPOEnabled));
+    }
+    return true;
 }
 bool AIsland::StudioCoverageSeat(const FVector2D& LocalM,const AActor* Ignore,FVector& Location) const
 {
