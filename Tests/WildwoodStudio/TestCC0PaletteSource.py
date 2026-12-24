@@ -30,7 +30,7 @@ class TestSource(unittest.TestCase):
         self.assertGreater(roles["root_cluster_01"][0]["source_dimensions_cm"][0],400)
     def test_private_native_guards_and_pbr(self):
         ast.parse(CODE)
-        for token in ["UNWRITTEN_STUDIO_CC0_AUTHOR","StudioCC0Author-","assert not sink.exists()",
+        for token in ["UNWRITTEN_STUDIO_CC0_AUTHOR","StudioCC0Author-","Unsealed existing namespace",
                       "assert not (work/\"gaming-mode.gate\").exists()","validate(source)",
                       "flip_green_channel","BLEND_MASKED","MSM_TWO_SIDED_FOLIAGE","MP_OPACITY_MASK",
                       'prop(arm,"R",p.MP_AMBIENT_OCCLUSION)','prop(arm,"G",p.MP_ROUGHNESS)',
@@ -73,4 +73,15 @@ class TestSource(unittest.TestCase):
         self.assertEqual(sorted(m["triangles"] for m in rows["dead_tree_trunk_02"]["meshes"]),[10390,20782,41564,83128])
         self.assertEqual(sum(m["admission"]=="catalogue_only_alternate_lod" for m in rows["dead_tree_trunk_02"]["meshes"]),3)
         self.assertEqual(sum(m["admission"]=="native_qualification_pending" for r in rows.values() for m in r["meshes"]),28)
+    def test_native_single_mesh_identity_and_fresh_reuse(self):
+        self.assertIn('len(row["meshes"])==len(meshes)==1',CODE)
+        self.assertIn('expected=folder+"/StaticMeshes/"+aid+"_2k."+aid+"_2k"',CODE)
+        self.assertIn('a.get_path_name()==expected',CODE)
+        self.assertIn('a.get_num_triangles(0)==spec["triangles"]',CODE)
+        self.assertIn('native dimensions disagree with actual source',CODE)
+        self.assertIn('sha(reuse_path)==os.environ.get("UNWRITTEN_STUDIO_CC0_REUSE_SHA")',CODE)
+        self.assertIn('verify_material_graph(u,lib,mpc,w,material',CODE)
+        self.assertIn('assert not prior and len(receipt["rows"])==26',CODE)
+        self.assertIn('fresh_native_graph_geometry_readback":True',CODE)
+        self.assertIn('if resume and aid in resume["roles"]:continue',CODE)
 if __name__=="__main__":unittest.main()

@@ -6,6 +6,48 @@ from CC0Source import validate,sha,EXPECTED_MANIFEST,NATIVE_ROOT,IDS
 from FBXSourceTransform import native_specs
 MPC="/Game/Foundry/RuntimeFoliage/LivingGround/MPC_LivingGroundWind"
 MPC_SHA="743ead334fb1d0061f27ceca8042bd0a0b976e28cb9fa227a28fb3f82ff92555"
+def verify_material_graph(u,lib,mpc,w,mat,expected_folder,living):
+    assert isinstance(mat,u.Material)
+    assert mat.get_path_name().startswith(expected_folder+"/Materials/")
+    assert mat.get_editor_property("two_sided")==living
+    assert mat.get_editor_property("blend_mode")== (u.BlendMode.BLEND_MASKED if living else u.BlendMode.BLEND_OPAQUE)
+    assert mat.get_editor_property("shading_model")== (u.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE if living else u.MaterialShadingModel.MSM_DEFAULT_LIT)
+    assert lib.has_material_usage(mat,u.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
+    p=u.MaterialProperty;checked={}
+    sampler=u.MaterialSamplerType;compression=u.TextureCompressionSettings
+    props=[(p.MP_BASE_COLOR,"RGB","T_Diffuse",True,compression.TC_DEFAULT,sampler.SAMPLERTYPE_COLOR),
+           (p.MP_NORMAL,"RGB","T_Normal",False,compression.TC_NORMALMAP,sampler.SAMPLERTYPE_NORMAL),
+           (p.MP_AMBIENT_OCCLUSION,"R","T_ARM",False,compression.TC_MASKS,sampler.SAMPLERTYPE_MASKS),
+           (p.MP_ROUGHNESS,"G","T_ARM",False,compression.TC_MASKS,sampler.SAMPLERTYPE_MASKS),
+           (p.MP_METALLIC,"B","T_ARM",False,compression.TC_MASKS,sampler.SAMPLERTYPE_MASKS)]
+    if living:props.append((p.MP_OPACITY_MASK,"R","T_Alpha",False,compression.TC_MASKS,sampler.SAMPLERTYPE_MASKS))
+    for k,output,name,srgb,compress,sample in props:
+        n=lib.get_material_property_input_node(mat,k);assert isinstance(n,u.MaterialExpressionTextureSample)
+        assert str(lib.get_material_property_input_node_output_name(mat,k)).upper()==output,(k,name)
+        tex=n.get_editor_property("texture");assert isinstance(tex,u.Texture2D) and tex.get_name()==name
+        assert tex.get_path_name().startswith(expected_folder+"/Textures/")
+        assert (tex.blueprint_get_size_x(),tex.blueprint_get_size_y())==(2048,2048)
+        assert tex.get_editor_property("srgb")==srgb and tex.get_editor_property("compression_settings")==compress
+        assert n.get_editor_property("sampler_type")==sample
+        if name=="T_Normal":assert tex.get_editor_property("flip_green_channel")
+        checked[name]=tex.get_path_name()
+    motion=lib.get_material_property_input_node(mat,p.MP_WORLD_POSITION_OFFSET)
+    if living:
+        assert abs(mat.get_editor_property("opacity_mask_clip_value")-.3333)<.001
+        assert isinstance(motion,u.MaterialExpressionCustom) and w.WIND==motion.get_editor_property("code").replace("\r","")
+        assert abs(mat.get_editor_property("max_world_position_offset_displacement")-45.)<.01
+        inputs=list(lib.get_inputs_for_material_expression(mat,motion))
+        params={str(n.get_editor_property("parameter_name")):n for n in inputs if isinstance(n,u.MaterialExpressionScalarParameter)}
+        for key,index in (("LivingGroundRootZ",20),("LivingGroundHeight",21),("LivingGroundRootX",22),("LivingGroundRootY",23)):
+            assert params[key].get_editor_property("use_custom_primitive_data") and params[key].get_editor_property("primitive_data_index")==index
+        collections=[n for n in inputs if isinstance(n,u.MaterialExpressionCollectionParameter)]
+        assert len(collections)==1 and collections[0].get_editor_property("collection")==mpc
+        assert str(collections[0].get_editor_property("parameter_name"))=="WindVelocity"
+        assert lib.get_material_property_input_node(mat,p.MP_SUBSURFACE_COLOR)
+    else:
+        assert motion is None
+    return {"material":mat.get_path_name(),"textures":checked,"masked_foliage":living,"rooted_WPO_connections_verified":living}
+
 def main():
     import unreal as u
     work=Path(r"D:\UnwrittenLands")
@@ -40,47 +82,6 @@ def main():
     spec=spec_from_file_location("StudioCC0FreshWind",helper);w=module_from_spec(spec);spec.loader.exec_module(w)
     mpc=u.load_asset(MPC);assert isinstance(mpc,u.MaterialParameterCollection)
     assert "WindVelocity" in [str(x) for x in mpc.get_vector_parameter_names()]
-    def check_material(mat,expected_folder,living):
-        assert isinstance(mat,u.Material)
-        assert mat.get_path_name().startswith(expected_folder+"/Materials/")
-        assert mat.get_editor_property("two_sided")==living
-        assert mat.get_editor_property("blend_mode")== (u.BlendMode.BLEND_MASKED if living else u.BlendMode.BLEND_OPAQUE)
-        assert mat.get_editor_property("shading_model")== (u.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE if living else u.MaterialShadingModel.MSM_DEFAULT_LIT)
-        assert lib.has_material_usage(mat,u.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
-        p=u.MaterialProperty;checked={}
-        sampler=u.MaterialSamplerType;compression=u.TextureCompressionSettings
-        props=[(p.MP_BASE_COLOR,"RGB","T_Diffuse",True,compression.TC_DEFAULT,sampler.SAMPLERTYPE_COLOR),
-               (p.MP_NORMAL,"RGB","T_Normal",False,compression.TC_NORMALMAP,sampler.SAMPLERTYPE_NORMAL),
-               (p.MP_AMBIENT_OCCLUSION,"R","T_ARM",False,compression.TC_MASKS,sampler.SAMPLERTYPE_MASKS),
-               (p.MP_ROUGHNESS,"G","T_ARM",False,compression.TC_MASKS,sampler.SAMPLERTYPE_MASKS),
-               (p.MP_METALLIC,"B","T_ARM",False,compression.TC_MASKS,sampler.SAMPLERTYPE_MASKS)]
-        if living:props.append((p.MP_OPACITY_MASK,"R","T_Alpha",False,compression.TC_MASKS,sampler.SAMPLERTYPE_MASKS))
-        for k,output,name,srgb,compress,sample in props:
-            n=lib.get_material_property_input_node(mat,k);assert isinstance(n,u.MaterialExpressionTextureSample)
-            assert str(lib.get_material_property_input_node_output_name(mat,k)).upper()==output,(k,name)
-            tex=n.get_editor_property("texture");assert isinstance(tex,u.Texture2D) and tex.get_name()==name
-            assert tex.get_path_name().startswith(expected_folder+"/Textures/")
-            assert (tex.blueprint_get_size_x(),tex.blueprint_get_size_y())==(2048,2048)
-            assert tex.get_editor_property("srgb")==srgb and tex.get_editor_property("compression_settings")==compress
-            assert n.get_editor_property("sampler_type")==sample
-            if name=="T_Normal":assert tex.get_editor_property("flip_green_channel")
-            checked[name]=tex.get_path_name()
-        motion=lib.get_material_property_input_node(mat,p.MP_WORLD_POSITION_OFFSET)
-        if living:
-            assert abs(mat.get_editor_property("opacity_mask_clip_value")-.3333)<.001
-            assert isinstance(motion,u.MaterialExpressionCustom) and w.WIND==motion.get_editor_property("code").replace("\r","")
-            assert abs(mat.get_editor_property("max_world_position_offset_displacement")-45.)<.01
-            inputs=list(lib.get_inputs_for_material_expression(mat,motion))
-            params={str(n.get_editor_property("parameter_name")):n for n in inputs if isinstance(n,u.MaterialExpressionScalarParameter)}
-            for key,index in (("LivingGroundRootZ",20),("LivingGroundHeight",21),("LivingGroundRootX",22),("LivingGroundRootY",23)):
-                assert params[key].get_editor_property("use_custom_primitive_data") and params[key].get_editor_property("primitive_data_index")==index
-            collections=[n for n in inputs if isinstance(n,u.MaterialExpressionCollectionParameter)]
-            assert len(collections)==1 and collections[0].get_editor_property("collection")==mpc
-            assert str(collections[0].get_editor_property("parameter_name"))=="WindVelocity"
-            assert lib.get_material_property_input_node(mat,p.MP_SUBSURFACE_COLOR)
-        else:
-            assert motion is None
-        return {"material":mat.get_path_name(),"textures":checked,"masked_foliage":living,"rooted_WPO_connections_verified":living}
     material_read={};verified=[];seen=set()
     for row in data["rows"]:
         assert not Path(os.environ["UNWRITTEN_STUDIO_CC0_YIELD"]).exists()
@@ -100,7 +101,7 @@ def main():
         assert all(a.get_material(i)==mat for i in range(len(slots)))
         living=row["id"] in ("nettle_plant","moss_01","shrub_04","shrub_02")
         path=mat.get_path_name()
-        if path not in material_read:material_read[path]=check_material(mat,NATIVE_ROOT+"/"+row["id"],living)
+        if path not in material_read:material_read[path]=verify_material_graph(u,lib,mpc,w,mat,NATIVE_ROOT+"/"+row["id"],living)
         verified.append({**row,"fresh_bounds_cm":native,"fresh_lod0_triangles":a.get_num_triangles(0),
                          "fresh_simple_collision_count":sc,"fresh_convex_collision_count":cc,
                          "fresh_collision_complexity":str(editor.get_collision_complexity(a)),
