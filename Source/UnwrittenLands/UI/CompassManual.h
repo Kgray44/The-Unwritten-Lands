@@ -22,6 +22,7 @@ struct FCompassPendingGroup { Compass::Timing Activation;Compass::Authority Perm
 struct FCompassPresetChoice { FString Key,Label,Detail;bool Custom=false; };
 struct FCompassPresetTransfer { bool Ready=false;FString Message;TArray<FString> Rows; };
 struct FCompassPresetRow { FString Id,Label,Before,After,Reason;bool Eligible=false; };
+struct FCompassProfileTransfer { bool Ready=false;FString Message;TArray<FCompassPresetRow> Fields;TArray<FString> Notices; };
 struct FCompassManualServices
 {
     const Compass::Registry* Registry=nullptr;
@@ -56,6 +57,11 @@ struct FCompassManualServices
     TFunction<Compass::Result(const FString&,const FString&,bool)> RenameDuplicateProfile;
     TFunction<TArray<FCompassPresetRow>(const FString&,const FString&)> CompareProfiles;
     TFunction<Compass::Result(const FString&,const TArray<FString>&)> StageProfileFields;
+    TFunction<Compass::Result(const FString&,const TArray<FString>&)> ApplyProfileFields;
+    TFunction<TArray<FCompassPresetRow>(const FString&)> ReviewProfileExport;
+    TFunction<Compass::Result(const FString&,const TArray<FString>&,FString&)> ExportProfile;
+    TFunction<FCompassProfileTransfer(const FString&)> ReviewProfileImport;
+    TFunction<Compass::Result(const FString&,const FString&,const TArray<FString>&)> ConfirmProfileImport;
     TFunction<FString()> ProfileNotice;
     TFunction<TArray<FString>()> PinGroupNames;
     TFunction<TArray<FString>(const FString&)> PinGroupFields;

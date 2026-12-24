@@ -1,6 +1,7 @@
 #include "CompassManualPages.h"
 #include "../Compass/Laboratory.h"
 #include "../Compass/Advisor.h"
+#include "../Compass/PersonalExchange.h"
 #include "../CompassNative/AdvisorAccess.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/GameUserSettings.h"
@@ -204,7 +205,12 @@ public:
 class SCompassProfiles final:public SCompoundWidget
 {
     FPalette P;TSharedPtr<FCompassManualServices> Services;TSharedPtr<SVerticalBox> Body;
-    FString Current,Comparison,Name,Feedback;bool Creating=false,Draft=false;
+    FString Current,Comparison,Name,Feedback,Manifest,ExportText;
+    enum class EMode { Archive,Capture,Export,Import };
+    EMode Mode=EMode::Archive;
+    bool Draft=false,ConfirmApply=false;
+    TArray<FCompassPresetRow> ReviewedRows;
+    FCompassProfileTransfer ImportReview;
     TSet<FString> Selected;
 public:
     SLATE_BEGIN_ARGS(SCompassProfiles){}SLATE_END_ARGS()
@@ -215,34 +221,69 @@ public:
     }
     void ResetSelection()
     {
-        Selected.Reset();
-        if(Creating&&Services->ProfileCaptureFields){for(const auto& R:Services->ProfileCaptureFields(Draft))if(R.Eligible)Selected.Add(R.Id);}
-        else if(Services->CompareProfiles){for(const auto& R:Services->CompareProfiles(Current,Comparison))if(R.Eligible)Selected.Add(R.Id);}
+        Selected.Reset();ReviewedRows.Reset();ConfirmApply=false;ExportText.Reset();
+        if(Mode==EMode::Capture&&Services->ProfileCaptureFields)ReviewedRows=Services->ProfileCaptureFields(Draft);
+        else if(Mode==EMode::Export&&Services->ReviewProfileExport)ReviewedRows=Services->ReviewProfileExport(Current);
+        else if(Mode==EMode::Import)ReviewedRows=ImportReview.Fields;
+        else if(Services->CompareProfiles)ReviewedRows=Services->CompareProfiles(Current,Comparison);
+        for(const auto& R:ReviewedRows)if(R.Eligible)Selected.Add(R.Id);
         Refresh();
+    }
+    void SetMode(EMode Next)
+    {
+        Mode=Next;Name.Reset();Feedback.Reset();Manifest.Reset();ExportText.Reset();ImportReview={};Comparison.Reset();ResetSelection();
     }
     TSharedRef<SWidget> NameField(FString Hint)
     {return SNew(SEditableTextBox).HintText(FText::FromString(MoveTemp(Hint))).Text(FText::FromString(Name)).OnTextChanged_Lambda([this](const FText& T){Name=T.ToString().Left(128);}).Font(Type(13,false,P.Scale));}
     void Row(const FCompassPresetRow& R)
     {
         Body->AddSlot().AutoHeight().Padding(0,5)[SNew(SHorizontalBox)+SHorizontalBox::Slot().FillWidth(1)[P.Line(R.Label,12,true)]
-            +SHorizontalBox::Slot().AutoWidth()[P.Line(Creating?R.After:R.Before+TEXT("  >  ")+R.After,12,true)]];
+            +SHorizontalBox::Slot().AutoWidth()[P.Line(Mode==EMode::Archive?R.Before+TEXT("  >  ")+R.After:R.After,12,true)]];
         if(!R.Reason.IsEmpty())Body->AddSlot().AutoHeight()[P.Line(R.Reason,11)];
-        if(R.Eligible)Body->AddSlot().AutoHeight()[P.Button(Selected.Contains(R.Id)?TEXT("INCLUDED / exclude"):TEXT("EXCLUDED / include"),[this,Id=R.Id]{if(Selected.Contains(Id))Selected.Remove(Id);else Selected.Add(Id);Refresh();})];
+        if(R.Eligible)Body->AddSlot().AutoHeight()[P.Button(Selected.Contains(R.Id)?TEXT("INCLUDED / exclude"):TEXT("EXCLUDED / include"),[this,Id=R.Id]{ConfirmApply=false;ExportText.Reset();if(Selected.Contains(Id))Selected.Remove(Id);else Selected.Add(Id);Refresh();})];
     }
-    void Done(const Compass::Result& R,FString Message){Feedback=R?MoveTemp(Message):Wide(R.Reason);Refresh();}
+    void Done(const Compass::Result& R,FString Message){Feedback=R&&R.Reason.empty()?MoveTemp(Message):Wide(R.Reason);Refresh();}
     void Refresh()
     {
         SAssignNew(Body,SVerticalBox);
-        Body->AddSlot().AutoHeight().Padding(0,5)[P.Line(TEXT("PERSONAL PROFILE ARCHIVE / LOCAL ONLY"),13,true)];
-        Body->AddSlot().AutoHeight().Padding(0,8)[P.Line(TEXT("Saved snapshots are not independently active profiles. This game currently owns one Wayfinder settings directory per local player. You may archive, compare, or stage selected values through that owner; selecting a different live profile requires a future native owner migration."))];
-        Body->AddSlot().AutoHeight()[SNew(SHorizontalBox)+SHorizontalBox::Slot().Padding(2)[P.Button(TEXT("Archive"),[this]{Creating=false;Selected.Reset();ResetSelection();})]
-            +SHorizontalBox::Slot().Padding(2)[P.Button(TEXT("Capture personal snapshot"),[this]{Creating=true;Name.Reset();ResetSelection();})]];
+        Body->AddSlot().AutoHeight().Padding(0,5)[P.Line(TEXT("PERSONAL PROFILE ARCHIVE / LOCAL PLAYER"),13,true)];
+        Body->AddSlot().AutoHeight().Padding(0,8)[P.Line(TEXT("Named snapshots retain chosen personal values. Restore them through the actual current Wayfinder owner, or exchange portable selections. This does not switch identity, device calibration or world rules."))];
+        Body->AddSlot().AutoHeight()[SNew(SHorizontalBox)+SHorizontalBox::Slot().Padding(2)[P.Button(TEXT("Archive"),[this]{SetMode(EMode::Archive);})]
+            +SHorizontalBox::Slot().Padding(2)[P.Button(TEXT("Capture snapshot"),[this]{SetMode(EMode::Capture);})]
+            +SHorizontalBox::Slot().Padding(2)[P.Button(TEXT("Import copy"),[this]{SetMode(EMode::Import);})]];
         if(Services->ProfileNotice){const auto Notice=Services->ProfileNotice();if(!Notice.IsEmpty())Body->AddSlot().AutoHeight().Padding(0,5)[P.Line(Notice,12,true)];}
-        if(Creating){
+        if(Mode==EMode::Capture){
             Body->AddSlot().AutoHeight().Padding(0,5)[NameField(TEXT("Profile archive name"))];
             Body->AddSlot().AutoHeight().Padding(0,5)[P.Button(Draft?TEXT("Pending draft where present"):TEXT("Saved personal requests"),[this]{Draft=!Draft;ResetSelection();})];
-            if(Services->ProfileCaptureFields)for(const auto& R:Services->ProfileCaptureFields(Draft))Row(R);
-            Body->AddSlot().AutoHeight().Padding(0,7)[P.Button(FString::Printf(TEXT("Save %d chosen fields"),Selected.Num()),[this]{if(!Services->SaveProfileSnapshot)return;const auto R=Services->SaveProfileSnapshot(Name,Draft,Selected.Array());if(R){Creating=false;Name.Reset();Selected.Reset();}Done(R,TEXT("Personal snapshot saved and reread. No active profile changed."));})];
+            Body->AddSlot().AutoHeight().Padding(0,5)[P.Button(TEXT("Refresh capture review"),[this]{ResetSelection();})];
+            for(const auto& R:ReviewedRows)Row(R);
+            Body->AddSlot().AutoHeight().Padding(0,7)[P.Button(FString::Printf(TEXT("Save %d chosen fields"),Selected.Num()),[this]{if(!Services->SaveProfileSnapshot)return;const auto R=Services->SaveProfileSnapshot(Name,Draft,Selected.Array());if(R){const auto SavedName=Name.TrimStartAndEnd();Mode=EMode::Archive;Name.Reset();if(Services->ProfileChoices)for(const auto& E:Services->ProfileChoices())if(E.Label==SavedName){Current=E.Key;break;}ResetSelection();}Done(R,TEXT("Personal snapshot saved and reread. Native owner unchanged."));})];
+        }else if(Mode==EMode::Export){
+            Body->AddSlot().AutoHeight().Padding(0,7)[P.Line(TEXT("Export reviewed personal fields only"),17,true)];
+            Body->AddSlot().AutoHeight()[P.Line(TEXT("The plain data copy excludes original archive name, local player identity, device/display and controller mappings, calibration, world settings, unknowns, consent, locks and history. Nothing is produced until you review the selected values and confirm below."))];
+            for(const auto& R:ReviewedRows)Row(R);
+            if(Selected.Num())Body->AddSlot().AutoHeight().Padding(0,7)[P.Button(FString::Printf(TEXT("Show %d reviewed fields for copying"),Selected.Num()),[this]{
+                if(!Services->ExportProfile)return;FString Text;const auto R=Services->ExportProfile(Current,Selected.Array(),Text);
+                ExportText=R?MoveTemp(Text):FString();
+                Done(R,TEXT("Portable personal data ready. Copy the text yourself if you wish to share it."));})];
+            if(!ExportText.IsEmpty())Body->AddSlot().AutoHeight().Padding(0,5)[SNew(SBox).HeightOverride(132)[SNew(SMultiLineEditableTextBox).Text(FText::FromString(ExportText)).IsReadOnly(true)]];
+            Body->AddSlot().AutoHeight().Padding(0,5)[P.Button(TEXT("Back to archive"),[this]{SetMode(EMode::Archive);})];
+        }else if(Mode==EMode::Import){
+            Body->AddSlot().AutoHeight().Padding(0,7)[P.Line(TEXT("Import a personal data copy"),17,true)];
+            Body->AddSlot().AutoHeight()[P.Line(TEXT("Import creates a new named archive only. Paste the personal manifest into the text box. Existing native settings and older archives are not touched. Unknown entries remain excluded; forbidden scopes, types and invalid units are rejected."))];
+            Body->AddSlot().AutoHeight().Padding(0,5)[SNew(SBox).HeightOverride(132)[SNew(SMultiLineEditableTextBox).Text(FText::FromString(Manifest))
+                .OnTextChanged_Lambda([this](const FText& T){Manifest=T.ToString().Left(int32(Compass::PersonalExchange::MaxInputBytes)+1);ImportReview={};ReviewedRows.Reset();Selected.Reset();})]];
+            Body->AddSlot().AutoHeight()[P.Button(TEXT("Review pasted data"),[this]{if(Services->ReviewProfileImport){ImportReview=Services->ReviewProfileImport(Manifest);ResetSelection();}})];
+            if(!ImportReview.Message.IsEmpty())Body->AddSlot().AutoHeight().Padding(0,5)[P.Line(ImportReview.Message,12,true)];
+            for(const auto& Notice:ImportReview.Notices)Body->AddSlot().AutoHeight()[P.Line(Notice,11)];
+            for(const auto& R:ReviewedRows)Row(R);
+            if(ImportReview.Ready){
+                Body->AddSlot().AutoHeight().Padding(0,8)[NameField(TEXT("New local archive name"))];
+                Body->AddSlot().AutoHeight().Padding(0,7)[P.Button(TEXT("Save reviewed selection as new archive"),[this]{
+                    if(!Services->ConfirmProfileImport||!ImportReview.Ready||!Selected.Num())return;
+                    const auto R=Services->ConfirmProfileImport(Manifest,Name,Selected.Array());
+                    if(R){const auto SavedName=Name.TrimStartAndEnd();if(Services->ProfileChoices)for(const auto& E:Services->ProfileChoices())if(E.Label==SavedName){Current=E.Key;break;}SetMode(EMode::Archive);}Done(R,TEXT("New local archive saved and reread. No native setting was changed."));})];
+            }
         }else{
             const auto Records=Services->ProfileChoices?Services->ProfileChoices():TArray<FCompassPresetChoice>{};
             for(const auto& Entry:Records)Body->AddSlot().AutoHeight().Padding(0,3)[P.Button((Current==Entry.Key?TEXT("> "):TEXT("  "))+Entry.Label+TEXT(" / ")+Entry.Detail,[this,Entry]{Current=Entry.Key;Comparison.Reset();Name.Reset();Feedback.Reset();ResetSelection();})];
@@ -251,12 +292,22 @@ public:
                 Body->AddSlot().AutoHeight().Padding(0,7)[P.Line(TEXT("Compare to"),13,true)];
                 Body->AddSlot().AutoHeight()[P.Button(Comparison.IsEmpty()?TEXT("> Current native owner"):TEXT("Current native owner"),[this]{Comparison.Reset();ResetSelection();})];
                 for(const auto& Entry:Records)if(Entry.Key!=Current)Body->AddSlot().AutoHeight().Padding(0,2)[P.Button((Comparison==Entry.Key?TEXT("> "):TEXT("  "))+Entry.Label,[this,Entry]{Comparison=Entry.Key;ResetSelection();})];
-                if(Services->CompareProfiles)for(const auto& R:Services->CompareProfiles(Current,Comparison))Row(R);
-                if(Comparison.IsEmpty()&&Selected.Num())Body->AddSlot().AutoHeight().Padding(0,7)[P.Button(FString::Printf(TEXT("Stage %d selected values (not a profile switch)"),Selected.Num()),[this]{if(Services->StageProfileFields)Done(Services->StageProfileFields(Current,Selected.Array()),TEXT("Selected archive values staged. Review and Apply; active owner stays unchanged."));})];
-                Body->AddSlot().AutoHeight().Padding(0,7)[SNew(SButton).IsEnabled(false)[P.Line(TEXT("Activate named profile / native owner switching unavailable"),11,true)]];
+                Body->AddSlot().AutoHeight().Padding(0,5)[P.Button(TEXT("Refresh comparison"),[this]{ResetSelection();})];
+                for(const auto& R:ReviewedRows)Row(R);
+                if(Comparison.IsEmpty()&&Selected.Num()){
+                    Body->AddSlot().AutoHeight().Padding(0,7)[P.Button(FString::Printf(TEXT("Stage %d selected values"),Selected.Num()),[this]{if(Services->StageProfileFields){ConfirmApply=false;Done(Services->StageProfileFields(Current,Selected.Array()),TEXT("Selected values staged. Review and Apply; actual owner remains unchanged."));}})];
+                    if(!ConfirmApply)Body->AddSlot().AutoHeight().Padding(0,5)[P.Button(TEXT("Apply reviewed fields to current player"),[this]{ConfirmApply=true;Refresh();})];
+                    else{
+                        Body->AddSlot().AutoHeight().Padding(0,7)[P.Line(FString::Printf(TEXT("Confirm restore of %d selected values through the real current player owner? Other profiles, bindings, devices and worlds stay untouched. Failed owner writes use the existing transaction rollback."),Selected.Num()),12,true)];
+                        Body->AddSlot().AutoHeight()[SNew(SHorizontalBox)+SHorizontalBox::Slot().Padding(2)[P.Button(TEXT("Cancel"),[this]{ConfirmApply=false;Refresh();})]
+                            +SHorizontalBox::Slot().Padding(2)[P.Button(TEXT("Confirm apply"),[this]{if(!ConfirmApply||!Services->ApplyProfileFields)return;ConfirmApply=false;
+                                const auto R=Services->ApplyProfileFields(Current,Selected.Array());if(R)ResetSelection();Done(R,TEXT("Reviewed values applied to the current native owner."));})]];
+                    }
+                }
+                Body->AddSlot().AutoHeight().Padding(0,7)[P.Button(TEXT("Review portable export"),[this]{SetMode(EMode::Export);})];
                 Body->AddSlot().AutoHeight().Padding(0,8)[NameField(TEXT("New archive name"))];
-                Body->AddSlot().AutoHeight()[SNew(SHorizontalBox)+SHorizontalBox::Slot().Padding(2)[P.Button(TEXT("Rename archive"),[this]{if(Services->RenameDuplicateProfile)Done(Services->RenameDuplicateProfile(Current,Name,false),TEXT("Archive renamed and reread."));})]
-                    +SHorizontalBox::Slot().Padding(2)[P.Button(TEXT("Duplicate archive"),[this]{if(Services->RenameDuplicateProfile)Done(Services->RenameDuplicateProfile(Current,Name,true),TEXT("Independent archive saved."));})]];
+                Body->AddSlot().AutoHeight()[SNew(SHorizontalBox)+SHorizontalBox::Slot().Padding(2)[P.Button(TEXT("Rename archive"),[this]{if(Services->RenameDuplicateProfile){const auto R=Services->RenameDuplicateProfile(Current,Name,false);if(R)ResetSelection();Done(R,TEXT("Archive renamed and reread."));}})]
+                    +SHorizontalBox::Slot().Padding(2)[P.Button(TEXT("Duplicate archive"),[this]{if(Services->RenameDuplicateProfile){const auto R=Services->RenameDuplicateProfile(Current,Name,true);if(R)ResetSelection();Done(R,TEXT("Independent archive saved."));}})]];
             }else if(!Records.Num())Body->AddSlot().AutoHeight().Padding(0,7)[P.Line(TEXT("No named snapshots yet. Capture personal settings to start."))];
         }
         if(!Feedback.IsEmpty())Body->AddSlot().AutoHeight().Padding(0,7)[P.Line(Feedback,13,true)];

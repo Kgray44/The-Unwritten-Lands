@@ -4,6 +4,7 @@
 #include "../Compass/Presets.h"
 #include "../Compass/PresetJournal.h"
 #include "../Compass/ProfileLibrary.h"
+#include "../Compass/PersonalExchange.h"
 #include "../Compass/Inspector.h"
 #include "../CompassNative/NativeSettings.h"
 #include "Engine/LocalPlayer.h"
@@ -56,7 +57,14 @@ struct FCompassOwnerSession
     Compass::Presets::Comparison StagedComparison;
     std::optional<Compass::Presets::Imported> Imported;
     FString ReviewedImport,ReviewedRestore,ReviewedProfile;
-    std::map<Compass::Id,std::pair<Compass::Value,Compass::Value>> ComparedProfileValues;
+    struct FProfileDifference { Compass::Value Requested,Effective,Target; };
+    std::map<Compass::Id,FProfileDifference> ComparedProfileValues;
+    std::uint64_t ReviewedProfileGeneration=0,ReviewedProfileRevision=0;
+    Compass::Values ReviewedCaptureValues,ReviewedExportValues;
+    bool ReviewedCaptureDraft=false;
+    FString ReviewedProfileExport,ReviewedProfileImport;
+    std::uint64_t ReviewedExportGeneration=0,ReviewedExportRevision=0;
+    std::optional<Compass::PersonalExchange::Imported> ImportedProfile;
     bool RestoreOption=false;
     std::optional<Compass::Session::RestorePlan> RestorePlan;
 
@@ -168,6 +176,22 @@ struct FCompassOwnerSession
         ProfileLibrary.emplace(MoveTemp(Candidate));++ProfileGeneration;ProfileNote.Reset();return R;
     }
     static bool CanArchive(const Compass::Definition& D){return D.Storage==Compass::Scope::LocalPlayer&&D.Permission==Compass::Authority::Personal&&D.Classification==Compass::Privacy::Ordinary&&!D.Experimental&&D.Type!=Compass::Kind::Binding&&D.Activation==Compass::Timing::Immediate;}
+    Compass::Result ReviewedProfileChanges(const FString& Key,const TArray<FString>& Fields,Compass::Values& Changes){
+        if(!ProfileLibrary||!Editing||!CurrentProfile()||Fields.Num()==0||ReviewedProfile!=Key||ReviewedProfileGeneration!=ProfileGeneration)
+            return Compass::Result::Reject("Choose fresh reviewed changes from this local archive");
+        const auto* A=ProfileLibrary->Find(Narrow(Key));if(!A||A->Personal.Storage!=Compass::Scope::LocalPlayer||A->Personal.Revision!=ReviewedProfileRevision)
+            return Compass::Result::Reject("Archive revision changed; refresh comparison");
+        Context();std::set<Compass::Id> Selected;
+        for(const auto& F:Fields){const auto Id=Narrow(F);const auto* D=Registry.Find(Id);const auto I=A->Personal.Overrides.find(Id);
+            if(!Selected.insert(Id).second||!D||!CanArchive(*D)||I==A->Personal.Overrides.end())return Compass::Result::Reject("Archive field unavailable or repeated");
+            const auto V=Editing->Current(Id);const auto Compared=ComparedProfileValues.find(Id);
+            if(!V.Available||!V.Effective||V.Locked||V.Pending||Compared==ComparedProfileValues.end()||
+                !Compass::SameValue(Compared->second.Requested,V.Requested)||!Compass::SameValue(Compared->second.Effective,*V.Effective)||
+                !Compass::SameValue(Compared->second.Target,I->second))return Compass::Result::Reject("Reviewed owner readback changed or field protected; refresh comparison");
+            if(!Compass::SameValue(V.Requested,I->second))Changes.emplace(Id,I->second);
+        }
+        return Changes.empty()?Compass::Result::Reject("No reviewed changes remain"):Compass::Result::Success();
+    }
     static Compass::Id NewProfileKey(){return "Snapshot_"+Narrow(FGuid::NewGuid().ToString(EGuidFormats::Digits));}
     std::vector<Compass::Presets::Module> Modules(const FString& Key)const{
         if(LocalLibrary)if(const auto* Custom=LocalLibrary->Find(Narrow(Key)))return {*Custom};
@@ -181,10 +205,10 @@ struct FCompassOwnerSession
         if(Result){++MetadataGeneration;DirtyMetadata=false;MetadataNote.Reset();}else MetadataNote=Wide(Result.Reason);return Result;
     }
     void Context(){if(!Editing)return;auto C=Editing->CurrentContext();C.Capabilities=CurrentProfile()?Native.Capabilities():std::set<std::string>{};if(!CurrentProfile())C.ProfileId.clear();Editing->UpdateContext(MoveTemp(C));}
-    Compass::Result Apply(const std::vector<Compass::Id>* Fields=nullptr){
+    Compass::Result Apply(const std::vector<Compass::Id>* Fields=nullptr,const std::string& Source="Field Manual"){
         if(!Editing||!CurrentProfile())return Compass::Result::Reject("Local player changed; reopen settings");
-        Context();auto Result=Fields?Editing->ApplySelected(Narrow(FGuid::NewGuid().ToString()),*Fields,"Field Manual"):Editing->Apply(Narrow(FGuid::NewGuid().ToString()),"Field Manual");
-        if(!Result)return Compass::Result::Reject(Result.Reason);
+        Context();auto Result=Fields?Editing->ApplySelected(Narrow(FGuid::NewGuid().ToString()),*Fields,Source):Editing->Apply(Narrow(FGuid::NewGuid().ToString()),Source);
+        if(!Result)return Compass::Result::Reject(Result.Reason+(Result.RecoveryRequired?" Native owner rollback needs recovery; further edits are blocked.":""));
         if(!StagedModules.empty()){
             auto Confirmed=StagedComparison;
             for(auto& Row:Confirmed.Rows)if(!Result.Effective.count(Row.Key))Row.Selected=false;
@@ -343,22 +367,26 @@ TSharedRef<FCompassManualServices> CreateCompassManualServices(TSharedRef<FWayfi
         return Out;
     };
     Services->ProfileCaptureFields=[State](bool Draft){
-        TArray<FCompassPresetRow> Out;if(!State->Editing)return Out;State->Context();
+        TArray<FCompassPresetRow> Out;State->ReviewedCaptureValues.clear();State->ReviewedCaptureDraft=Draft;
+        if(!State->Editing||!State->CurrentProfile())return Out;State->Context();
         for(const auto& P:State->Registry.All()){
             const auto& D=P.second;if(!State->CanArchive(D))continue;const auto C=State->Editing->Current(D.Id);
             const auto Chosen=Draft?C.Pending.value_or(C.Requested):C.Requested;
             const bool Allowed=C.Available&&C.Effective.has_value()&&bool(State->Registry.ValidateValue(D.Id,Chosen));
+            if(Allowed)State->ReviewedCaptureValues.emplace(D.Id,Chosen);
             Out.Add({Wide(D.Id),Wide(D.Label),ValueText(C.Requested),ValueText(Chosen),Allowed?TEXT("Personal snapshot only"):Wide(C.Reason),Allowed});
         }return Out;
     };
     Services->SaveProfileSnapshot=[State](const FString& Name,bool Draft,const TArray<FString>& Fields){
-        if(!State->ProfileLibrary||!State->Editing||Fields.Num()==0)return Compass::Result::Reject("Choose personal fields to archive");
+        if(!State->ProfileLibrary||!State->Editing||!State->CurrentProfile()||Fields.Num()==0||State->ReviewedCaptureDraft!=Draft)return Compass::Result::Reject("Choose freshly reviewed personal fields to archive");
         Compass::LocalProfiles::Record Record;auto& P=Record.Personal;
         P.Key=State->NewProfileKey();P.Label=Narrow(Name.TrimStartAndEnd());P.Storage=Compass::Scope::LocalPlayer;P.View=State->Profile.View;
         State->Context();
         for(const auto& F:Fields){const auto Id=Narrow(F);const auto* D=State->Registry.Find(Id);if(!D||!State->CanArchive(*D))return Compass::Result::Reject("Field is not eligible for a personal archive");
             const auto V=State->Editing->Current(Id);if(!V.Available||!V.Effective)return Compass::Result::Reject("Field readback is unavailable; review again");
-            P.Overrides.emplace(Id,Draft?V.Pending.value_or(V.Requested):V.Requested);}
+            const auto Chosen=Draft?V.Pending.value_or(V.Requested):V.Requested;const auto Reviewed=State->ReviewedCaptureValues.find(Id);
+            if(Reviewed==State->ReviewedCaptureValues.end()||!Compass::SameValue(Reviewed->second,Chosen)||!P.Overrides.emplace(Id,Chosen).second)
+                return Compass::Result::Reject("Capture values changed or repeated; review again");}
         // Captured settings are an exact reviewed snapshot. Exclude consent,
         // device/display/input-device calibration, private history and unknowns.
         auto Candidate=*State->ProfileLibrary;const auto R=Candidate.AddExisting(MoveTemp(Record));return R?State->StoreProfiles(MoveTemp(Candidate)):R;
@@ -371,7 +399,7 @@ TSharedRef<FCompassManualServices> CreateCompassManualServices(TSharedRef<FWayfi
         return R?State->StoreProfiles(MoveTemp(Candidate)):R;
     };
     Services->CompareProfiles=[State](const FString& Key,const FString& Other){
-        TArray<FCompassPresetRow> Out;State->ComparedProfileValues.clear();State->ReviewedProfile.Reset();if(!State->ProfileLibrary||!State->Editing)return Out;
+        TArray<FCompassPresetRow> Out;State->ComparedProfileValues.clear();State->ReviewedProfile.Reset();if(!State->ProfileLibrary||!State->Editing||!State->CurrentProfile())return Out;
         const auto* A=State->ProfileLibrary->Find(Narrow(Key));if(!A||A->Personal.Storage!=Compass::Scope::LocalPlayer)return Out;
         const bool Live=Other.IsEmpty();const auto* B=Live?nullptr:State->ProfileLibrary->Find(Narrow(Other));if(!Live&&(!B||B->Personal.Storage!=Compass::Scope::LocalPlayer))return Out;State->Context();
         // Archive values are observations, not default-filled active profiles.
@@ -379,30 +407,81 @@ TSharedRef<FCompassManualServices> CreateCompassManualServices(TSharedRef<FWayfi
         std::set<Compass::Id> Ids;for(const auto& P:A->Personal.Overrides)Ids.insert(P.first);if(B)for(const auto& P:B->Personal.Overrides)Ids.insert(P.first);
         for(const auto& Id:Ids){const auto* D=State->Registry.Find(Id);if(!D||!State->CanArchive(*D))continue;
             const auto i=A->Personal.Overrides.find(Id);const auto Target=i==A->Personal.Overrides.end()?std::optional<Compass::Value>{}:std::optional<Compass::Value>{i->second};
-            std::optional<Compass::Value> Current;bool CanStage=false;FString Reason;
-            if(Live){const auto C=State->Editing->Current(Id);if(C.Available&&C.Effective)Current=C.Requested;
+            std::optional<Compass::Value> Current,Effective;bool CanStage=false;FString Reason;
+            if(Live){const auto C=State->Editing->Current(Id);if(C.Available&&C.Effective){Current=C.Requested;Effective=C.Effective;}
                 CanStage=Current&&Target&&!C.Locked&&!C.Pending&&!Compass::SameValue(*Current,*Target);
                 if(C.Locked)Reason=TEXT("Protected");else if(C.Pending)Reason=TEXT("Existing draft; review it first");else if(!Current)Reason=TEXT("Actual owner readback unavailable");}
             else{const auto j=B->Personal.Overrides.find(Id);if(j!=B->Personal.Overrides.end())Current=j->second;}
             if(Current&&Target&&Compass::SameValue(*Current,*Target))Reason=TEXT("Matches");
             if(!Target||!Current)Reason=TEXT("Not recorded on one side");
-            if(CanStage)State->ComparedProfileValues.emplace(Id,std::make_pair(*Current,*Target));
+            if(CanStage)State->ComparedProfileValues.emplace(Id,FCompassOwnerSession::FProfileDifference{*Current,*Effective,*Target});
             Out.Add({Wide(Id),Wide(D->Label),Current?ValueText(*Current):TEXT("Not recorded"),Target?ValueText(*Target):TEXT("Not recorded"),Reason,CanStage});
-        }if(Live)State->ReviewedProfile=Key;return Out;
+        }if(Live){State->ReviewedProfile=Key;State->ReviewedProfileGeneration=State->ProfileGeneration;State->ReviewedProfileRevision=A->Personal.Revision;}return Out;
     };
     Services->StageProfileFields=[State](const FString& Key,const TArray<FString>& Fields){
-        if(!State->ProfileLibrary||!State->Editing||Fields.Num()==0||State->ReviewedProfile!=Key)return Compass::Result::Reject("Choose reviewed changes");
-        const auto* A=State->ProfileLibrary->Find(Narrow(Key));if(!A||A->Personal.Storage!=Compass::Scope::LocalPlayer)return Compass::Result::Reject("Unknown archived profile");State->Context();
-        Compass::Values Changes;
-        for(const auto& F:Fields){const auto Id=Narrow(F);const auto* D=State->Registry.Find(Id);const auto I=A->Personal.Overrides.find(Id);
-            if(!D||!State->CanArchive(*D)||I==A->Personal.Overrides.end())return Compass::Result::Reject("Archive field unavailable");
-            const auto V=State->Editing->Current(Id);const auto Compared=State->ComparedProfileValues.find(Id);
-            if(!V.Available||!V.Effective||V.Locked||V.Pending||Compared==State->ComparedProfileValues.end()||
-                !Compass::SameValue(Compared->second.first,V.Requested)||!Compass::SameValue(Compared->second.second,I->second))
-                return Compass::Result::Reject("A reviewed field changed or is protected; refresh comparison");
-            if(!Compass::SameValue(V.Requested,I->second))Changes.emplace(Id,I->second);}
-        if(Changes.empty())return Compass::Result::Reject("No changes remain");
-        State->StagedModules.clear();return State->Editing->EditMany(Changes);
+        Compass::Values Changes;const auto Checked=State->ReviewedProfileChanges(Key,Fields,Changes);if(!Checked)return Checked;
+        const auto R=State->Editing->EditMany(Changes);if(R){State->StagedModules.clear();State->StagedComparison={};}return R;
+    };
+    Services->ApplyProfileFields=[State](const FString& Key,const TArray<FString>& Fields){
+        if(!State->Editing||State->Editing->Dirty())return Compass::Result::Reject("Finish or discard the other pending edits before a reviewed personal restore");
+        if(!State->MetadataWritable)return Compass::Result::Reject("Personal change journal is protected; direct archive restore unavailable");
+        Compass::Values Changes;const auto Checked=State->ReviewedProfileChanges(Key,Fields,Changes);if(!Checked)return Checked;
+        const auto* Archive=State->ProfileLibrary->Find(Narrow(Key));
+        const auto Staged=State->Editing->EditMany(Changes);if(!Staged)return Staged;
+        State->StagedModules.clear();State->StagedComparison={};
+        // Existing multi-owner transaction supplies atomic validation, readback,
+        // reverse rollback and journal history; this does NOT change owner identity.
+        const auto Source=Archive->Personal.Label.size()<=96?"Personal archive: "+Archive->Personal.Label:"Personal archive restore";
+        const auto R=State->Apply(nullptr,Source);
+        if(!R)return Compass::Result::Reject(R.Reason+" Reviewed draft remains; inspect before retry.");State->ReviewedProfile.Reset();State->ComparedProfileValues.clear();
+        return R.Reason.empty()?Compass::Result{true,"Reviewed values applied to the current local player. Archive stays a snapshot; prior values are in the change journal."}:R;
+    };
+    Services->ReviewProfileExport=[State](const FString& Key){
+        TArray<FCompassPresetRow> Out;State->ReviewedExportValues.clear();State->ReviewedProfileExport.Reset();
+        if(!State->CurrentProfile()||!State->ProfileLibrary)return Out;
+        const auto* Record=State->ProfileLibrary->Find(Narrow(Key));if(!Record||Record->Personal.Storage!=Compass::Scope::LocalPlayer)return Out;
+        for(const auto& V:Record->Personal.Overrides){const auto* D=State->Registry.Find(V.first);
+            const bool Allowed=D&&Compass::PersonalExchange::Eligible(*D)&&bool(State->Registry.ValidateValue(V.first,V.second));
+            if(Allowed)State->ReviewedExportValues.emplace(V.first,V.second);
+            Out.Add({Wide(V.first),D?Wide(D->Label):Wide(V.first),TEXT("Recorded"),Allowed?ValueText(V.second):TEXT("Excluded"),
+                Allowed?TEXT("Portable personal value only"):TEXT("Not eligible for personal exchange"),Allowed});}
+        State->ReviewedProfileExport=Key;State->ReviewedExportGeneration=State->ProfileGeneration;State->ReviewedExportRevision=Record->Personal.Revision;
+        return Out;
+    };
+    Services->ExportProfile=[State](const FString& Key,const TArray<FString>& Fields,FString& Text){
+        Text.Reset();if(!State->CurrentProfile()||!State->ProfileLibrary||Key!=State->ReviewedProfileExport||State->ProfileGeneration!=State->ReviewedExportGeneration)
+            return Compass::Result::Reject("Review the same archive before export");
+        const auto* Record=State->ProfileLibrary->Find(Narrow(Key));if(!Record||Record->Personal.Revision!=State->ReviewedExportRevision)return Compass::Result::Reject("Archive revision changed");
+        std::vector<Compass::Id> Selected;
+        for(const auto& F:Fields){const auto Id=Narrow(F);const auto Before=State->ReviewedExportValues.find(Id);const auto Now=Record->Personal.Overrides.find(Id);
+            if(Before==State->ReviewedExportValues.end()||Now==Record->Personal.Overrides.end()||!Compass::SameValue(Before->second,Now->second))return Compass::Result::Reject("Export selection changed; review again");
+            Selected.push_back(Id);}
+        const auto Encoded=Compass::PersonalExchange::Export(State->Registry,*Record,Selected);if(!Encoded)return Compass::Result::Reject("No valid portable personal fields selected");
+        Text=Wide(*Encoded);return Compass::Result::Success();
+    };
+    Services->ReviewProfileImport=[State](const FString& Text){
+        FCompassProfileTransfer Out;State->ImportedProfile.reset();State->ReviewedProfileImport.Reset();
+        if(!State->CurrentProfile()||!State->ProfileLibrary||!State->ProfileWritable||Text.Len()>int32(Compass::PersonalExchange::MaxInputBytes)){
+            Out.Message=TEXT("Archive protected or manifest exceeds the bounded size.");return Out;}
+        auto Parsed=Compass::PersonalExchange::Import(State->Registry,Narrow(Text));if(!Parsed){Out.Message=TEXT("Invalid personal manifest, scope, value, unit, version or checksum. Nothing imported.");return Out;}
+        for(const auto& V:Parsed->Fields){const auto* D=State->Registry.Find(V.first);
+            Out.Fields.Add({Wide(V.first),Wide(D->Label),TEXT("New local archive"),ValueText(V.second),TEXT("Not applied; review and choose"),true});}
+        for(const auto& Id:Parsed->Quarantined)Out.Notices.Add(TEXT("Unknown field excluded: ")+Wide(Id));
+        Out.Ready=!Parsed->Fields.empty();Out.Message=Out.Ready?TEXT("Choose supported values and name a new local archive. Unknown values are not retained; the actual owner is unchanged."):TEXT("No supported personal fields found. Nothing imported.");
+        State->ImportedProfile=MoveTemp(Parsed);State->ReviewedProfileImport=Text;return Out;
+    };
+    Services->ConfirmProfileImport=[State](const FString& Text,const FString& Name,const TArray<FString>& Fields){
+        if(!State->ProfileLibrary||!State->ImportedProfile||Text!=State->ReviewedProfileImport||!State->CurrentProfile()||!State->ProfileWritable)
+            return Compass::Result::Reject("Review this exact personal manifest again");
+        std::vector<Compass::Id> Selected;for(const auto& F:Fields)Selected.push_back(Narrow(F));
+        const auto Parsed=Compass::PersonalExchange::Import(State->Registry,Narrow(Text));
+        if(!Parsed||Parsed->Fields!=State->ImportedProfile->Fields||Parsed->Quarantined!=State->ImportedProfile->Quarantined)
+            return Compass::Result::Reject("Manifest review changed; nothing imported");
+        auto Record=Compass::PersonalExchange::ArchiveCopy(State->Registry,*Parsed,State->NewProfileKey(),Narrow(Name.TrimStartAndEnd()),Selected);
+        if(!Record)return Compass::Result::Reject("Choose eligible fields and a new archive name");
+        auto Candidate=*State->ProfileLibrary;const auto Added=Candidate.AddExisting(MoveTemp(*Record));
+        const auto R=Added?State->StoreProfiles(MoveTemp(Candidate)):Added;
+        if(R){State->ImportedProfile.reset();State->ReviewedProfileImport.Reset();}return R;
     };
     Services->PinGroupNames=[State]{TArray<FString> Out;for(const auto& G:State->Profile.PinGroups)Out.Add(Wide(G.first));return Out;};
     Services->PinGroupFields=[State](const FString& Name){const auto I=State->Profile.PinGroups.find(Narrow(Name));return I==State->Profile.PinGroups.end()?TArray<FString>{}:List(I->second);};
