@@ -72,7 +72,25 @@ int main(){
     // falls below the maximum channel width. No hidden tile ownership change.
     TerrainRecipe fine=r;fine.HalfExtentM=128.;fine.CellM=1.;fine.ChannelThresholdM2=500.;TerrainField fineField;Check(fineField.Build(fine),"fine drainage grid supported");
     for(int x=-100;x<=100;x+=5)for(int y=-100;y<=100;y+=5){const auto l=fineField.Sample(double(x)-1.e-5,double(y)),rr=fineField.Sample(double(x)+1.e-5,double(y));Check(std::abs(l.HeightM-rr.HeightM)<.001,"fine-grid shared creek segment seam");}
-    Check(!a.Sample(std::numeric_limits<double>::quiet_NaN(),0.).Valid&&!a.Sample(300.,0.).Valid&&!a.SampleMesh(0.,0.,.9).Valid,"reject invalid sample or mesh recipe");
+    // Exact independent native Studio default seed and recipe. Require a real
+    // dry, gentle, contiguous collision-triangle spawn near the region center.
+    TerrainRecipe studio;studio.HalfExtentM=256.;studio.CellM=4.;TerrainField native;
+    Check(native.Build(studio),"exact native Studio generation");
+    for(double meshCell:{1.,2.}){
+        std::size_t suitable=0;double bestDistance=1.e9,bestX=0.,bestY=0.;TerrainSample best;
+        for(int x=-96;x<=96;x+=4)for(int y=-96;y<=96;y+=4){
+            const double radius=std::hypot(double(x),double(y));if(radius>96.)continue;
+            const auto q=native.SampleMesh(double(x),double(y),meshCell);
+            if(!q.Valid||q.Wet||q.HeightM<=2.||q.DrainageDistanceM<5.||q.NormalZ<.92)continue;
+            bool adjacent=true;for(const auto delta:std::array<std::array<int,2>,4>{{{{1,0}},{{-1,0}},{{0,1}},{{0,-1}}}}){
+                const auto n=native.SampleMesh(double(x+delta[0]),double(y+delta[1]),meshCell);
+                if(!n.Valid||n.Wet||n.NormalZ<.90||std::abs(n.HeightM-q.HeightM)>.45){adjacent=false;break;}}
+            if(!adjacent)continue;++suitable;
+            if(radius<bestDistance){bestDistance=radius;bestX=double(x);bestY=double(y);best=q;}
+        }
+        Check(suitable>20&&bestDistance<=96.,"exact native seed has robust dry gentle spawn candidates within radius 96");
+        std::printf("Native Studio default seed mesh %.1fm: %zu safe spawn candidates, nearest %.1fm at (%.1f,%.1f), height %.2fm normalZ %.3f drainage %.2fm\n",meshCell,suitable,bestDistance,bestX,bestY,best.HeightM,best.NormalZ,best.DrainageDistanceM);
+    }    Check(!a.Sample(std::numeric_limits<double>::quiet_NaN(),0.).Valid&&!a.Sample(300.,0.).Valid&&!a.SampleMesh(0.,0.,.9).Valid,"reject invalid sample or mesh recipe");
     auto invalid=r;invalid.CellM=0.;Check(!a.Build(invalid)&&a.Width()==w&&a.Sample(0.,0.).HeightM==b.Sample(0.,0.).HeightM,"invalid recipe preserves good field");
     Check(near(RootShoulderM(0.,2.,.4),.4)&&RootShoulderM(1.,2.,.4)>0.&&RootShoulderM(2.,2.,.4)==0.&&RootShoulderM(0.,-1.,.4)==0.,"bounded local root contact shoulder");
     std::puts("PASS independent deterministic terrain, directed drainage, habitat and exact native triangle-sample model");
