@@ -67,7 +67,7 @@ int main(){
        const double raw=t<1.?-1.:0.;const auto h=hold.Resolve(false,false,false,{corrected?surface.PitchInputForHold(raw):raw,0.});
        if(t>1.)metric.HoldAfterLaunch|=h.Pitch;
        const auto wind=atmosphere(x,t,s.Wind);
-       auto c=Manual(surface.Step(raw,x.z,(v-wind).Length(),v.z,1./hz,t>=.45,&rig,1.2,0.,65,h.Pitch,true),0.);c.HoldPitch=h.Pitch;return c;
+       auto c=Manual(surface.Step(raw,x.z,(v-wind).Length(),v.z,1./hz,t>=.45,&rig,1.2,0.,65,h.Pitch,true),0.);c.HoldPitch=h.Pitch;c.YawFollow=LaunchYawFollow(t);return c;
      });
      Check(result.Valid&&result.Landed,"real force launch-release fixture must land");metric.Range=std::hypot(result.Position.x,result.Position.y);return metric;
    };
