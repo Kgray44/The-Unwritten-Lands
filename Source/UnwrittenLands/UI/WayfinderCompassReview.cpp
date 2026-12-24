@@ -2,6 +2,7 @@
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "WayfinderMenu.h"
 #include "CompassManual.h"
+#include "CompassMotionEvidence.h"
 #include "../Compass/Settings.h"
 #include "FieldVideo.h"
 #include "Framework/Application/SlateApplication.h"
@@ -36,6 +37,8 @@ bool AWayfinderHUD::CompassReviewStep(float)
        !FPaths::IsSamePath(FPaths::GetPath(Dir),Root/TEXT("Tests"))||!FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),Dir))return Refused();
     const double Now=FPlatformTime::Seconds();
     if(!Session||!Session->IsReady()||!Session->PC.IsValid())return ReviewIndex==0&&Now<ReviewAt+120. ? true:Refused();
+    const bool MotionRoute=FParse::Param(Args,TEXT("CompassMotionReview"));
+    if(MotionRoute&&ReviewIndex==1&&Compass::MotionReview::Session().Service())return true;
     if(Now<ReviewAt||FScreenshotRequest::IsScreenshotRequested())return true;
     ReviewAt=Now+.85;
     const auto Fail=[&](const TCHAR* Why){UE_LOG(LogTemp,Error,TEXT("COMPASS_REVIEW FAIL step=%d reason=%s"),ReviewIndex,Why);FPlatformMisc::RequestExit(false);return false;};
@@ -122,7 +125,12 @@ bool AWayfinderHUD::CompassReviewStep(float)
     switch(ReviewIndex){
     case 0:
         ReviewCompassBloomBaseline=ActualBloom();if(ReviewCompassBloomBaseline<0||ReviewCompassBloomBaseline>2)return Fail(TEXT("native bloom baseline"));
-        if(!Menu){Session->FrontDoor=true;OpenFieldMenu();}if(!Menu||!Session->FrontDoor||!Go(TEXT("Settings")))return Fail(TEXT("title settings real row"));break;
+        if(!Menu){Session->FrontDoor=true;OpenFieldMenu();}if(!Menu||!Session->FrontDoor)return Fail(TEXT("title settings real row"));
+        if(MotionRoute&&Compass::MotionReview::Session().Before()){ReviewAt=Now+.01;return true;}
+        if(MotionRoute)Compass::MotionReview::Session().BeginOpening();
+        if(!Go(TEXT("Settings")))return Fail(TEXT("title settings real row"));
+        if(MotionRoute)Compass::MotionReview::Session().Early();
+        break;
     case 1:if(!Panel()||!Click(TEXT("Simple")))return Fail(TEXT("simple depth control"));break;
     case 2:if(!Panel()||Panel()->Depth!=Compass::Depth::Simple||ActualBloom()!=ReviewCompassBloomBaseline)return Fail(TEXT("simple depth readback"));Shot(TEXT("CompassSimple"));break;
     case 3:if(!Click(TEXT("Advanced")))return Fail(TEXT("advanced depth control"));break;

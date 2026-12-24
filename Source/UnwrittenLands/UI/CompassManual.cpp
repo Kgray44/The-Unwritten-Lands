@@ -1,4 +1,5 @@
 #include "CompassManual.h"
+#include "CompassMotionEvidence.h"
 #include "CompassManualPages.h"
 #include "WayfinderManuscriptFont.h"
 #include "WayfinderMenu.h"
@@ -112,6 +113,15 @@ public:
     int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& E,int32 Layer,const FWidgetStyle& Style,bool)const override
     {
         const FVector2f V(G.GetLocalSize());const auto PG=G.ToPaintGeometry();const auto Tint=Style.GetColorAndOpacityTint();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if(auto& Review=Compass::MotionReview::Session();Review.IsObserving()){
+            const auto Witness=Compass::Folio::Opening(V.X,Elapsed,false);
+            const bool Suppressed=High||V.X<30.f||V.Y<30.f;
+            const bool PaintedRoll=Opening&&!Suppressed;
+            Review.PaperPaint(this,Elapsed,PaintedRoll,Suppressed,V.X,
+                PaintedRoll?float(Witness.Left):0.f,PaintedRoll?float(Witness.Right):V.X,PaintedRoll?float(Witness.Opacity):0.f);
+        }
+#endif
         FSlateDrawElement::MakeBox(E,Layer,PG,White(),ESlateDrawEffect::None,Page*Tint);
         if(High||V.X<30.f||V.Y<30.f)return Layer;
         auto Stroke=[&](TArray<FVector2f> P,FLinearColor Color,float W=1.f,int32 Offset=2){FSlateDrawElement::MakeLines(E,Layer+Offset,PG,MoveTemp(P),ESlateDrawEffect::None,Color*Tint,true,W);};
@@ -198,6 +208,9 @@ public:
     int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,int32 Layer,const FWidgetStyle& Style,bool)const override
     {
         const FVector2f Size(G.GetLocalSize());const float S=FMath::Min(Size.X,Size.Y)/32.f;const auto O=Size*.5f-FVector2f(16,16)*S;const auto T=(ReadInk?ReadInk():Ink)*Style.GetColorAndOpacityTint();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if(Group==TEXT("Compass"))Compass::MotionReview::Session().EmblemPaint(Progress);
+#endif
         Compass::Folio::Drawing Lines;
         auto Line=[&](const TArray<FVector2f>& P){Compass::Folio::Stroke Path;for(const auto& V:P)Path.push_back({V.X,V.Y});Lines.push_back(std::move(Path));};
         auto Ring=[&](float X,float Y,float R){TArray<FVector2f>P;P.Reserve(25);for(int I=0;I<=24;++I){float A=2*PI*I/24.f;P.Add({X+R*FMath::Cos(A),Y+R*FMath::Sin(A)});}Line(MoveTemp(P));};
