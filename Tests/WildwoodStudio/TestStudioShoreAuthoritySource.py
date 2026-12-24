@@ -18,4 +18,11 @@ class StudioShoreSource(unittest.TestCase):
         self.assertIn('Dry.Safe()&&!Dry.Wet&&FMath::Abs(Hit.ImpactPoint.Z-Dry.FloorZ)<=3.',shore)
         self.assertIn('if (Landing(Safe,i)) Restored=Walker->TeleportTo(Safe,Walker->GetActorRotation());',shore)
         self.assertIn('STUDIO_SHORE_RETURN',shore)
+    def test_diagnostic_seat_neighborhood(self):
+        ui=(ROOT/'Source/UnwrittenLands/UI/WayfinderStudioCoverageReview.cpp').read_text(encoding='utf-8-sig')
+        self.assertIn('actual seat left requested terrain neighborhood',ui)
+        self.assertIn('settled seat left requested terrain neighborhood',ui)
+        self.assertGreaterEqual(ui.count('Anchor.LocalM)>3.3*3.3'),3)
+        self.assertEqual(ui.count('!HydraulicSeatStillNearby()'),2)
+        self.assertIn('return FVector2D::DistSquared(FVector2D(ActualLocal.X,ActualLocal.Y),Anchor.LocalM)<=3.3*3.3;',ui)
 if __name__=='__main__': unittest.main()

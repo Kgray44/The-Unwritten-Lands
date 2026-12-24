@@ -178,6 +178,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         const auto HydraulicResidentSeat=[&](double Pitch){
             const FVector ActualLocal=Site->GetActorTransform().InverseTransformPosition(Walker->GetActorLocation())*.01;
             int32 Near=0,Canopy=0;
+            if(FVector2D::DistSquared(FVector2D(ActualLocal.X,ActualLocal.Y),Anchor.LocalM)>3.3*3.3)return -1;
             if(!Site->StudioCoverageResident(FVector2D(ActualLocal.X,ActualLocal.Y),Near,Canopy))return 0;
             if(!ResidentReseated){
                 FVector Seat;if(!Site->StudioCoverageSeat(Anchor.LocalM,Walker,Seat)||!Walker->TeleportTo(Seat,FRotator(0,Anchor.LookYaw,0),false,false))return -1;
@@ -186,6 +187,10 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             }
             UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_SEAT_RESIDENCY scene=%s nominal_m=%.3f,%.3f actual_seat_m=%.3f,%.3f near=%d canopy=%d required_near_radius=4 required_canopy_radius=8"),SceneName,Anchor.LocalM.X,Anchor.LocalM.Y,ActualLocal.X,ActualLocal.Y,Near,Canopy);
             return 1;
+        };
+        const auto HydraulicSeatStillNearby=[&](){
+            const FVector ActualLocal=Site->GetActorTransform().InverseTransformPosition(Walker->GetActorLocation())*.01;
+            return FVector2D::DistSquared(FVector2D(ActualLocal.X,ActualLocal.Y),Anchor.LocalM)<=3.3*3.3;
         };
         const auto ShoreShot=[](const TCHAR* Name){
             FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Screenshots")/Name,true,false);
@@ -203,7 +208,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             ResidentFrame=GFrameCounter;Next(2.);return true;}
         case 2:
             if(!Grounded()||GFrameCounter<ResidentFrame+180||!Site->StudioGroundTextureReadback(TEXT("HydraulicShore"),false)||!IsCaptureReady(TEXT("Wide")))return true;
-            if(!Site->StudioHydraulicWaterWitness(Anchor,TEXT("Shore"))||!HydraulicView(TEXT("Shore")))return Fail(TEXT("actual shore section/contact witness"));
+            if(!HydraulicSeatStillNearby()||!Site->StudioHydraulicWaterWitness(Anchor,TEXT("Shore"))||!HydraulicView(TEXT("Shore")))return Fail(TEXT("actual shore section/contact witness"));
             ShoreShot(TEXT("StudioHydraulicShoreWide.png"));Next(.7);return true;
         case 3:{
             LocalWalkStart=Walker->GetActorLocation();bool Found=false;double Required=0.;int32 Samples=0;
@@ -239,7 +244,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             Tap(EKeys::C);ResidentFrame=GFrameCounter;Next(2.);return true;}
         case 8:
             if(!Grounded()||!ExplorerCrouch::Lowered(Walker)||GFrameCounter<ResidentFrame+180||!Site->StudioGroundTextureReadback(TEXT("HydraulicPondOutlet"),false)||!IsCaptureReady(TEXT("Low")))return true;
-            if(!Site->StudioHydraulicOutletContact(Outlet)||!LogLow(TEXT("PondOutletBefore"),0.))return Fail(TEXT("actual connected pond outlet contact"));
+            if(!HydraulicSeatStillNearby()||!Site->StudioHydraulicOutletContact(Outlet)||!LogLow(TEXT("PondOutletBefore"),0.))return Fail(TEXT("actual connected pond outlet contact"));
             ShoreShot(TEXT("StudioHydraulicPondOutletLow.png"));Next(.7);return true;
         case 9:
             if(!Site->StudioHydraulicContactSettled())return true;
@@ -290,6 +295,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         int32 Near=0,Canopy=0;
         // Full 4/8-radius gate around actual player/camera seat, not the
         // nearby nominal probe which may cross a signed tile boundary.
+        if(FVector2D::DistSquared(FVector2D(ActualLocal.X,ActualLocal.Y),Anchor.LocalM)>3.3*3.3)return Fail(TEXT("actual seat left requested terrain neighborhood"));
         if(!Site->StudioCoverageResident(FVector2D(ActualLocal.X,ActualLocal.Y),Near,Canopy))return true;
         if(!ResidentReseated){
             FVector Seat;if(!Site->StudioCoverageSeat(Anchor.LocalM,Walker,Seat))return Fail(TEXT("actual collision after resident art"));
@@ -304,6 +310,8 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     }
     case 2:
         if(!Grounded()||GFrameCounter<ResidentFrame+180)return true;
+        {const FVector ActualLocal=Site->GetActorTransform().InverseTransformPosition(Walker->GetActorLocation())*.01;
+         if(FVector2D::DistSquared(FVector2D(ActualLocal.X,ActualLocal.Y),Anchor.LocalM)>3.3*3.3)return Fail(TEXT("settled seat left requested terrain neighborhood"));}
         if(!WideDiagnosticsDone){const FString Stage=FString(TEXT("Coverage"))+Names[Region];
         if(!Site->StudioGroundTextureReadback(Stage,false)||!IsCaptureReady(TEXT("Wide")))return true;
         if(!Site->StudioCoverageArtWitness(Anchor,Names[Region]))return Fail(TEXT("actual resident terrain/asset seat witness missing"));
