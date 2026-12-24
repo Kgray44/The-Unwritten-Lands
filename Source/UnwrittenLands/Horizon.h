@@ -543,6 +543,8 @@ public:
     bool StudioCoverageResident(const FVector2D& LocalM,int32& Near,int32& Canopy) const;
     bool StudioCoverageSeat(const FVector2D& LocalM,const AActor* Ignore,FVector& Location) const;
     bool StudioCoverageArtWitness(const FStudioCoveragePoint& Point,const TCHAR* Scene) const;
+    bool StudioHydraulicWaterWitness(const FStudioCoveragePoint& Point,const TCHAR* Scene) const;
+    bool StudioHydraulicShoreProbe(FStudioCoveragePoint& Out) const;
 #endif
     // Presentation witness only: no authority to grant a physically calibrated clamp.
     struct FLanternStemVisual
