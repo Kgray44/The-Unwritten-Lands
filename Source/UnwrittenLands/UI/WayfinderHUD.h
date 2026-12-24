@@ -69,6 +69,16 @@ public:
     bool ProbeLanternCommand(const FString& Command);
     TOptional<FVector2D> LanternProbePreviousWind;
     TOptional<FVector> LanternWindSpeciesRoot;
+    // Private native witness state, not a gameplay bookmark.
+    TOptional<FVector> LanternCoverageGroundAnchor;
+    TWeakObjectPtr<class AIsland> LanternCoverageGroundIsland;
+    TOptional<FTransform> LanternWindSourcePose;
+    TWeakObjectPtr<UPrimitiveComponent> LanternWindSourceGroup;
+    int32 LanternWindSourceIndex=INDEX_NONE;
+    TOptional<bool> LanternWindPreviousDynamicShadows;
+    FBox LanternWindSourceBounds{ForceInit};
+    FVector LanternWindSourceRootLocal=FVector::ZeroVector;
+    TArray<FVector> LanternWindContactWorld;
     double LanternWindSpeciesHeight=0.,LanternWindSpeciesRadius=0.;
     FString LanternWindSpeciesAsset;
     TWeakObjectPtr<class ACameraActor> LanternWindSpeciesCamera;

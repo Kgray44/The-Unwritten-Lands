@@ -1,6 +1,6 @@
 """Fast source-only negative tests of the real capture admission logic."""
 import unittest
-from LivingGroundWitness import paired_context,measured_status
+from LivingGroundWitness import paired_context,measured_status,ground_return,framed_contacts
 
 
 def fixture():
@@ -41,4 +41,14 @@ class Context(unittest.TestCase):
         self.assertEqual(measured_status({**result,'shadow_regressions':{'hardware':[{'site':'Clearing'}]}}),'FAIL')
         self.assertEqual(measured_status({**result,'lighting':[{'status':'FAIL'}]*4}),'FAIL')
 
+    def test_actual_ground_return_not_current_camera(self):
+        raw="LANTERN_GROUND_ANCHOR state=record xyz=0.000,0.000,1275.315\nLANTERN_GROUND_ANCHOR state=return xyz=0.000,0.000,1275.315 delta_cm=0.000000"
+        self.assertTrue(ground_return(raw)["same_world_anchor"])
+        with self.assertRaises(AssertionError):ground_return(raw.replace("return xyz=0.000,0.000,1275.315","return xyz=-23200.000,0.000,9171.150"))
+    def test_full_framed_actual_contact_and_shadow_isolation(self):
+        src="asset.Tree"
+        raw="\n".join(f"LANTERN_WIND_FRAME_BOUNDS asset={src} state={s} box=100,100,1500,800 full=1\nLANTERN_WIND_CONTACT_POINTS asset={src} state={s} points=500,700;520,700\nLANTERN_WIND_SHADOW_ISOLATION asset={src} state={s} dynamic=0 same_source_pose=1" for s in ("calm","breeze"))+"\nLANTERN_WIND_SHADOW_RESTORE dynamic=1"
+        self.assertEqual(len(framed_contacts(raw,[(src,)])[src]),2)
+        for damaged in (raw.replace("full=1","full=0",1),raw.replace("dynamic=0","dynamic=1",1),raw.replace("same_source_pose=1","same_source_pose=0",1),raw.replace("points=500,700;520,700","points=500,701;520,700",1),raw.replace("RESTORE dynamic=1","RESTORE dynamic=0")):
+            with self.assertRaises(AssertionError):framed_contacts(damaged,[(src,)])
 if __name__=='__main__':unittest.main()
