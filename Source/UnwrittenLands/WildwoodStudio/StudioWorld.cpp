@@ -182,7 +182,7 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
             Trunks+=unsigned(Young(P.Kind));Logs+=unsigned(P.Kind==Role::Deadwood);
             Rocks+=unsigned(P.Kind==Role::Cliff);Bank+=unsigned(P.Group==Assembly::RiverShelf);
         }
-        UE_LOG(LogTemp,Display,TEXT("STUDIO_ECOLOGY_TILE tile=%d,%d parents=%u companions=%u young=%u deadfall=%u ledges=%u bank=%u"),Key.X,Key.Y,Parents,Children,Trunks,Logs,Rocks,Bank);
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_ECOLOGY_TILE tile=%d,%d parents=%u companions=%u young=%u deadfall=%u ledges=%u bank=%u mass_requested=%u mass_budget_rejected=%u mandatory_overflow=%u"),Key.X,Key.Y,Parents,Children,Trunks,Logs,Rocks,Bank,Plan.GroundMassRequested,Plan.GroundMassBudgetRejected,Plan.Truncated);
     }
     Tiles.Add(Key,MoveTemp(Tile));
     UE_LOG(LogTemp,Display,TEXT("STUDIO_ART tile=%d,%d canopy=%d placements=%d assemblies=%u max_seat_delta_cm=%.6f"),Key.X,Key.Y,int32(Canopy),int32(Plan.Items.size()),Plan.AcceptedAssemblies,MaxSeat);
