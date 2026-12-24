@@ -11,6 +11,7 @@ import AspenAdmission
 import AlderNativeAdmission
 import OrganicFloorAdmission as Organic
 import RayFallbackAdmission
+import InstancedMaterialAdmission
 
 ROOTS = ("Foundry", "BlackAlder", "MSPresets", "Megaplant_Library")
 REFERENCE_MAP = "/Game/Foundry/L_LanternHollow"
@@ -369,6 +370,8 @@ def manifest(receipt: Path) -> list[dict]:
     except (AssertionError,KeyError,TypeError,ValueError) as exc:raise ValueError('Native Alder exact private trial closure mismatch') from exc
     try: RayFallbackAdmission.validate(raw,files,sha(receipt))
     except (AssertionError,KeyError,TypeError,ValueError,OSError) as exc:raise ValueError("Exact native ray fallback trial receipt not admitted") from exc
+    try: InstancedMaterialAdmission.validate(raw,files,sha(receipt))
+    except (AssertionError,KeyError,TypeError,ValueError,OSError) as exc:raise ValueError("Exact native instanced material trial receipt not admitted") from exc
     return files
 
 
@@ -391,6 +394,9 @@ def requested(root: Path, env=os.environ) -> dict | None:
     raw=json.loads(receipt.read_text(encoding="utf-8"))
     version=ground_ecology_version(raw["runtime_ground_derivation"])
     ray_fallback=RayFallbackAdmission.validate(raw,rows,sha(receipt))
+    material_usage=InstancedMaterialAdmission.validate(raw,rows,sha(receipt))
+    if material_usage!=(env.get("UNWRITTEN_LANTERN_RT_INSTANCED_MATERIAL_TRIAL")=="1") or (material_usage and ray_fallback):
+        raise RuntimeError("Explicit independent non-publishing instanced material diagnostic required")
     if ray_fallback!=(env.get("UNWRITTEN_LANTERN_RT_FALLBACK_TRIAL")=="1"):
         raise RuntimeError("Explicit non-publishing ray fallback diagnostic required")
     if (version in (7,8))!=(env.get("UNWRITTEN_LANTERN_UPLAND_TRIAL")=="1"):
@@ -420,7 +426,7 @@ def requested(root: Path, env=os.environ) -> dict | None:
             **({"ground_organic_glade":True} if version in (6,7,8) else {}),
             **({"ground_organic_upland":True} if version in (7,8) else {}),
             **({"ground_sm5_sampler":True} if version==8 else {}),
-            **({"ray_fallback_trial":True} if ray_fallback else {}),
+            **({"ray_fallback_trial":True} if ray_fallback else {}), **({"instanced_material_trial":True} if material_usage else {}),
             **({"alder_wind_bounded":True} if bounded_alder_wind(raw.get("runtime_alder_wind")) else {}),
             **({"aspen_derived":True} if aspen else {}),**({"aspen_trial":True} if trial else {}),**({"native_alder_trial":True} if alder_trial else {}),**({"original_pivot_trial":True} if pivot else {})}
 
@@ -478,6 +484,7 @@ def install(root: Path, dest: Path, ticket: dict) -> list[str]:
     raw=json.loads(receipt.read_text(encoding="utf-8"))
     version=ground_ecology_version(raw["runtime_ground_derivation"])
     if bool(ticket.get("ray_fallback_trial"))!=RayFallbackAdmission.validate(raw,rows,sha(receipt)):raise RuntimeError("Ray fallback diagnostic ticket mismatch")
+    if bool(ticket.get("instanced_material_trial"))!=InstancedMaterialAdmission.validate(raw,rows,sha(receipt)):raise RuntimeError("Instanced material diagnostic ticket mismatch")
     ecology=version in (3,4,5,6,7,8)
     if bool(ticket.get('ground_organic_derived'))!=(version in (4,5,6,7,8)) or bool(ticket.get('ground_organic_finish'))!=(version in (5,6,7,8)) or bool(ticket.get('ground_organic_glade'))!=(version in (6,7,8)) or bool(ticket.get('ground_organic_upland'))!=(version in (7,8)) or bool(ticket.get('ground_sm5_sampler'))!=(version==8):raise RuntimeError('Private organic ground ticket mismatch')
     opaque=verify_grass_opaque(raw,{r["package"]:r for r in rows})
@@ -534,7 +541,7 @@ def install(root: Path, dest: Path, ticket: dict) -> list[str]:
 
 def cook_args(job: dict, src: Path) -> list[str]:
     ticket=job.get("lantern_private") or {}
-    if ticket.get("ray_fallback_trial") or job.get("ray_roster_matched_diagnostic"):raise RuntimeError("Ray fallback/roster diagnostic has no package authority")
+    if ticket.get("ray_fallback_trial") or ticket.get("instanced_material_trial") or job.get("ray_roster_matched_diagnostic"):raise RuntimeError("Ray fallback/roster diagnostic has no package authority")
     if ticket.get("ground_organic_upland") and not (job.get("lantern_test_preview") is True and job.get("owner_v7_roster_preview") is True and ticket.get("ground_sm5_sampler") is True and ticket.get("receipt_sha256")==Organic.preview_receipt_sha() and ticket.get("aspen_trial") is True and not ticket.get("native_alder_trial")):
         raise RuntimeError("V7 is a native diagnostic only; no package authority except exact owner preview")
     if not job.get("lantern_private"):
@@ -553,6 +560,7 @@ def ensure(root: Path, dest: Path, ticket: dict) -> None:
     rows=manifest(receipt)
     version=ground_ecology_version(json.loads(receipt.read_text(encoding='utf8'))['runtime_ground_derivation'])
     if bool(ticket.get("ray_fallback_trial"))!=RayFallbackAdmission.validate(json.loads(receipt.read_text(encoding="utf8")),rows,sha(receipt)):raise RuntimeError("Ray fallback diagnostic ticket mismatch")
+    if bool(ticket.get("instanced_material_trial"))!=InstancedMaterialAdmission.validate(json.loads(receipt.read_text(encoding="utf8")),rows,sha(receipt)):raise RuntimeError("Instanced material diagnostic ticket mismatch")
     if bool(ticket.get('ground_organic_derived'))!=(version in (4,5,6,7,8)) or bool(ticket.get('ground_organic_finish'))!=(version in (5,6,7,8)) or bool(ticket.get('ground_organic_glade'))!=(version in (6,7,8)) or bool(ticket.get('ground_organic_upland'))!=(version in (7,8)) or bool(ticket.get('ground_sm5_sampler'))!=(version==8):raise RuntimeError('Private organic ground ticket mismatch')
     verify_aspen_ticket(ticket,rows)
     if bool(ticket.get("alder_wind_bounded"))!=bounded_alder_wind(json.loads(receipt.read_text(encoding="utf8")).get("runtime_alder_wind")):raise RuntimeError("Bounded Alder receipt ticket mismatch")
