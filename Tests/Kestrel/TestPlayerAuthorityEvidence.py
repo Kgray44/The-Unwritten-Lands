@@ -56,6 +56,11 @@ class AuthorityEvidence(unittest.TestCase):
         self.assertIsNotNone(cruise_dive_witness(text))
         self.assertIsNone(cruise_dive_witness(text.replace("fresh_W=1","fresh_W=0")))
         self.assertIsNone(cruise_dive_witness(text.replace("flap_deg=-13.2","flap_deg=-2.6")))
+    def test_post_hitch_dive_requires_final_stable_landing(self):
+        text="LIVING_HITCH_RECOVERED requested=0.250 open=1.000 speed=4.0\nKESTREL_CRUISE_DIVE release_launch_W=1 stable_s=2.78 height_m=45.0 loaded_s=3.05\nKESTREL_CRUISE_DIVE_INPUT fresh_W=1 pitch_deg=-2.0 airspeed_ms=16.0\nKESTREL_CRUISE_DIVE_WITNESS flap_deg=-13.2 pitch_deg=-6.2 airspeed_ms=17.4\nKESTREL_CRUISE_DIVE_RECOVERY pilot_released=1 pitch_deg=-5.9\nKESTREL_CRUISE landing seconds=19.45 loaded=18.98 stable=10.0\nLIVING_HITCH_PASS requested=0.250 landed_and_restored=1"
+        self.assertIsNotNone(cruise_dive_witness(text))
+        for old,new in (("loaded_s=3.05","loaded_s=2.05"),("stable=10.0","stable=2.99"),("LIVING_HITCH_RECOVERED","LIVING_HITCH_MISSING"),("landed_and_restored=1","landed_and_restored=0")):
+            self.assertIsNone(cruise_dive_witness(text.replace(old,new)))
     def test_wall_scope_does_not_claim_uncapped_component(self):
         actual=dict(status="unqualified",exit=0,wall_hitch_verified=True,native_hitch_seconds=None,
                     wall_hitch_evidence=dict(wall_s=.500753,component_s=.400,accepted_s=.125,world_cap_s=.400,engine_capped=True))
