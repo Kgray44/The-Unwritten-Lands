@@ -34,6 +34,7 @@ int main(){
     for(const auto& pair:all){const auto& p=pair.second;if(A::CC0Living(p.Kind)&&p.ParentId&&std::abs(p.X)<40.&&std::abs(p.Y)<40.){auto parent=all.find(p.ParentId);assert(parent!=all.end()&&A::Mature(parent->second.Kind)&&parent->second.AssemblyId==p.AssemblyId);}}
     std::printf("64 signed tiles: new roles regions=%u nominations=%u rejected=%u broad mass=%u to %u; medium=%u fringe=%u nettle=%u moss=%u log=%u root=%u\n",regions,attempts,rejected,massBase,massNew,count[unsigned(Role::ShrubMiddle)],count[unsigned(Role::ShrubFringe)],count[unsigned(Role::Nettle)],count[unsigned(Role::LivingMoss)],count[unsigned(Role::ScanDeadfall)],count[unsigned(Role::ScanRoot)]);
     assert(regions>=32&&attempts>100&&massNew>=massBase*8/10);
+    assert(count[unsigned(Role::ScanDeadfall)]>0&&count[unsigned(Role::ScanRoot)]>0);
     assert(count[unsigned(Role::ShrubMiddle)]>0&&count[unsigned(Role::ShrubFringe)]>0&&count[unsigned(Role::Nettle)]>0&&count[unsigned(Role::LivingMoss)]>0);
     WildwoodStudio::TerrainRecipe recipe;recipe.Seed=seed;recipe.HalfExtentM=256.;recipe.CellM=4.;recipe.ReliefM=84.;recipe.MicroReliefM=.42;recipe.FineReliefM=.055;
     WildwoodStudio::TerrainField field;assert(field.Build(recipe));

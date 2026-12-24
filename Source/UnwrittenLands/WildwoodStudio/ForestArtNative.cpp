@@ -479,6 +479,13 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
             Batch->InstancingRandomSeed=int32(Mix(uint64(uint32(Plan.X))<<32^uint32(Plan.Y)^Key)&0x7ffffffeull)+1;
             Batch->AddInstances(Poses,false,false,false);Batch->RegisterComponent();
             if(!Batch->IsRegistered()||Batch->GetInstanceCount()!=Poses.Num())return Fail(TEXT("Scanned assembly registration mismatch"));
+            if(CC0Living(Group.Kind)){
+                const auto& D=Batch->GetCustomPrimitiveData().Data;
+                const FVector Heel(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z);
+                const bool Correct=D.IsValidIndex(23)&&D[20]==float(Heel.Z)&&D[21]==float(Bounds.GetSize().Z)&&D[22]==float(Heel.X)&&D[23]==float(Heel.Y)&&Batch->bEvaluateWorldPositionOffset;
+                if(!Correct)return Fail(TEXT("Studio CC0 actual rooted WPO data readback failed"));
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_CC0_ROOTED_BATCH role=%u variant=%u count=%d heel_z=%.6f height=%.6f heel_x=%.6f heel_y=%.6f wpo=1"),unsigned(Group.Kind),Group.Variant,Batch->GetInstanceCount(),D[20],D[21],D[22],D[23]);
+            }
             if(Alder)UE_LOG(LogTemp,Display,TEXT("STUDIO_ALDER_BATCH variant=%u source=%s material=%s wpo=%d actual_native_scale=1 count=%d"),
                 Group.Variant,Package,Sources::AlderWindLeaf,int32(Batch->bEvaluateWorldPositionOffset),Batch->GetInstanceCount());
             for(int32 I=0;I<Poses.Num();++I)
