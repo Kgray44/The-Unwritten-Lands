@@ -23,4 +23,8 @@ public:
     static bool VerifyStaticAssembly(USkeletalMesh* Source,UStaticMesh* Target,const TArray<UStaticMesh*>& Parts);
     UFUNCTION(BlueprintCallable,Category="Private Lantern diagnostics")
     static FString InspectMatureTreeRepresentation(USkeletalMesh* Source,UStaticMesh* Target,const TArray<UStaticMesh*>& Parts);
+    UFUNCTION(BlueprintCallable,Category="Private Lantern diagnostics")
+    static FString ConfigureMatureQualityProxy(UStaticMesh* Original,UStaticMesh* Candidate);
+    UFUNCTION(BlueprintCallable,Category="Private Lantern diagnostics")
+    static FString InspectMatureQualityProxy(USkeletalMesh* Source,UStaticMesh* Target,const TArray<UStaticMesh*>& Parts,UStaticMesh* Candidate);
 };

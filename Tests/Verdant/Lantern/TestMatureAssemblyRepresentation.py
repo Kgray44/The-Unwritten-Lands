@@ -9,8 +9,12 @@ class MatureAuditTest(unittest.TestCase):
                      "MeshTrees[Node.Part]->Trace","Node.Remap[Role]","RayTracingProxy","rt_and_raster_same_cpu_buffers",
                      "extra_occluding_samples","missing_source_samples","mean_bidirectional_first_hit_delta_cm"):
             self.assertIn(word,s)
+        # One separately named exact private author is now adjacent to the
+        # original audit. InspectMatureTreeCore/read-only entry still cannot
+        # mutate any geometry or start a global compilation.
+        start=s.index("static FString InspectMatureTreeCore")
         for word in ("SetRayTracingProxySettings","MarkPackageDirty","PostEditChange","FinishAllCompilation"):
-            self.assertNotIn(word,s)
+            self.assertNotIn(word,s[start:])
     def test_cpu_bvh_no_silent_missing_geometry(self):
         s=(ROOT/"Source/CanopyReview/Private/LanternCoverageBVH.h").read_text()
         for word in ("Input.size()>2'000'000","T.Role>=3","std::nth_element","if(Count+2>64)return false",

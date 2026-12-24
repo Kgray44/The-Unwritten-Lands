@@ -7,6 +7,7 @@
 #include "StaticMeshAttributes.h"
 #include "StaticMeshCompiler.h"
 #include "StaticMeshResources.h"
+#include "Rendering/NaniteResources.h"
 #include "Dom/JsonObject.h"
 #include "Serialization/JsonSerializer.h"
 #include "HAL/IConsoleManager.h"
@@ -17,6 +18,10 @@ namespace Ray=LanternRayWitness;
 constexpr int32 Grid=32;
 constexpr int64 ExpectedUnique=885116,ExpectedExpanded=34705751;
 constexpr int64 MaxTriangles=2000000;
+constexpr uint32 QualityTarget=20000;
+constexpr uint32 QualityHardCap=40000;
+constexpr TCHAR QualityPath[]=TEXT("/Game/Foundry/LanternRTQuality/SM_RT_Tree_Norway_Spruce_01_C_Quality20K.SM_RT_Tree_Norway_Spruce_01_C_Quality20K");
+constexpr TCHAR OriginalPath[]=TEXT("/Game/Foundry/LanternRTProxy/SM_RT_Tree_Norway_Spruce_01_C.SM_RT_Tree_Norway_Spruce_01_C");
 Ray::Vec Vec(const FVector& V){return {{V.X,V.Y,V.Z}};}
 Ray::Vec Vec(const FVector3f& V){return {{V.X,V.Y,V.Z}};}
 FVector UEVec(Ray::Vec V){return FVector(V[0],V[1],V[2]);}
@@ -82,6 +87,8 @@ TSharedPtr<FJsonObject> Candidate(const FStaticMeshVertexBuffers* VB,const FRawS
     if(IB)Out->SetNumberField(TEXT("indices"),IB->GetNumIndices());
     if(!BufferTree(VB,IB,Sections,BVH,Reason)){Out->SetStringField(TEXT("reason"),Reason);return Out;}
     Out->SetNumberField(TEXT("triangles"),BVH.Count());
+    Out->SetNumberField(TEXT("cpu_position_buffer_bytes"),double(VB->PositionVertexBuffer.GetAllocatedSize()));
+    Out->SetNumberField(TEXT("cpu_index_buffer_bytes"),IB->GetIndexDataSize());
     bool bOutside=false;
     TArray<TSharedPtr<FJsonValue>> BoundsDelta;
     for(int32 A=0;A<3;++A)
@@ -93,7 +100,7 @@ TSharedPtr<FJsonObject> Candidate(const FStaticMeshVertexBuffers* VB,const FRawS
     }
     Out->SetBoolField(TEXT("outside_source_bounds"),bOutside);Out->SetArrayField(TEXT("bounds_delta"),BoundsDelta);
     struct FMetrics{int32 Source=0,Actual=0,Extra=0,Missing=0,Shared=0;double DepthSum=0,DepthMax=0;};
-    FMetrics Metrics[3][4]; // bark, foliage, decoration and distinct total union
+    FMetrics Metrics[5][4]; // bark, foliage, decoration and distinct total union
     for(const auto& R:Rays)
     {
         Ray::Spans C;
@@ -115,7 +122,7 @@ TSharedPtr<FJsonObject> Candidate(const FStaticMeshVertexBuffers* VB,const FRawS
     }
     TArray<TSharedPtr<FJsonValue>> Rows;
     const TCHAR* const Names[]={TEXT("bark"),TEXT("foliage"),TEXT("decoration"),TEXT("union")};
-    for(int32 Axis=0;Axis<3;++Axis)for(int32 Role=0;Role<4;++Role)
+    for(int32 Axis=0;Axis<(Rays.Num()>Grid*Grid*3?5:3);++Axis)for(int32 Role=0;Role<4;++Role)
     {
         const auto& M=Metrics[Axis][Role];auto Row=MakeShared<FJsonObject>();
         Row->SetNumberField(TEXT("axis"),Axis);Row->SetStringField(TEXT("role"),Names[Role]);
@@ -130,7 +137,97 @@ TSharedPtr<FJsonObject> Candidate(const FStaticMeshVertexBuffers* VB,const FRawS
 }
 }
 
-FString ULanternAssemblyReadback::InspectMatureTreeRepresentation(USkeletalMesh* Source,UStaticMesh* Target,const TArray<UStaticMesh*>& Parts)
+static bool ExactPrivateRoot(UStaticMesh* Original,UStaticMesh* Candidate)
+{
+    if(!Original||!Candidate||Original->GetPathName()!=OriginalPath||Candidate->GetPathName()!=QualityPath||
+        !(Original->GetNaniteSettings()==Candidate->GetNaniteSettings())||
+        Original->GetStaticMaterials().Num()!=Candidate->GetStaticMaterials().Num())return false;
+    for(int32 I=0;I<Original->GetStaticMaterials().Num();++I)
+        if(Original->GetMaterial(I)!=Candidate->GetMaterial(I)||
+            Original->GetStaticMaterials()[I].MaterialSlotName!=Candidate->GetStaticMaterials()[I].MaterialSlotName)return false;
+    const auto* A=Original->GetMeshDescription(0);const auto* B=Candidate->GetMeshDescription(0);
+    if(!A||!B||A->Vertices().Num()!=B->Vertices().Num()||A->Triangles().Num()!=B->Triangles().Num()||
+        A->VertexInstances().Num()!=B->VertexInstances().Num()||A->PolygonGroups().Num()!=B->PolygonGroups().Num())return false;
+    const FStaticMeshConstAttributes AA(*A),BB(*B);
+    const auto AP=AA.GetVertexPositions(),BP=BB.GetVertexPositions();
+    const auto AS=AA.GetPolygonGroupMaterialSlotNames(),BS=BB.GetPolygonGroupMaterialSlotNames();
+    const auto AU=AA.GetVertexInstanceUVs(),BU=BB.GetVertexInstanceUVs();
+    if(AU.GetNumChannels()!=BU.GetNumChannels())return false;
+    for(const FVertexID V:A->Vertices().GetElementIDs())
+        if(!B->Vertices().IsValid(V)||AP[V]!=BP[V])return false;
+    for(const FVertexInstanceID V:A->VertexInstances().GetElementIDs())
+    {
+        if(!B->VertexInstances().IsValid(V)||A->GetVertexInstanceVertex(V)!=B->GetVertexInstanceVertex(V))return false;
+        for(int32 I=0;I<AU.GetNumChannels();++I)if(AU.Get(V,I)!=BU.Get(V,I))return false;
+    }
+    for(const FTriangleID T:A->Triangles().GetElementIDs())
+    {
+        if(!B->Triangles().IsValid(T)||AS[A->GetTrianglePolygonGroup(T)]!=BS[B->GetTrianglePolygonGroup(T)])return false;
+        const auto AV=A->GetTriangleVertexInstances(T),BV=B->GetTriangleVertexInstances(T);
+        for(int32 I=0;I<3;++I)if(AV[I]!=BV[I])return false;
+    }
+    return true;
+}
+static bool SameRasterFallback(const FStaticMeshLODResources& A,const FStaticMeshLODResources& B)
+{
+    const auto& AP=A.VertexBuffers.PositionVertexBuffer;const auto& BP=B.VertexBuffers.PositionVertexBuffer;
+    if(!AP.GetVertexData()||!BP.GetVertexData()||A.IndexBuffer.GetIndexDataSize()<=0||B.IndexBuffer.GetIndexDataSize()<=0||
+        AP.GetNumVertices()!=BP.GetNumVertices()||A.IndexBuffer.GetNumIndices()!=B.IndexBuffer.GetNumIndices()||A.Sections.Num()!=B.Sections.Num())return false;
+    for(uint32 I=0;I<AP.GetNumVertices();++I)if(AP.VertexPosition(I)!=BP.VertexPosition(I))return false;
+    const auto AI=A.IndexBuffer.GetArrayView(),BI=B.IndexBuffer.GetArrayView();
+    if(AI.Num()!=BI.Num())return false;
+    for(int32 I=0;I<AI.Num();++I)if(AI[I]!=BI[I])return false;
+    for(int32 I=0;I<A.Sections.Num();++I)
+        if(A.Sections[I].FirstIndex!=B.Sections[I].FirstIndex||A.Sections[I].NumTriangles!=B.Sections[I].NumTriangles||
+            A.Sections[I].MaterialIndex!=B.Sections[I].MaterialIndex)return false;
+    return true;
+}
+FString ULanternAssemblyReadback::ConfigureMatureQualityProxy(UStaticMesh* Original,UStaticMesh* Candidate)
+{
+    auto Out=MakeShared<FJsonObject>();
+    auto Status=[&](const TCHAR* State,const TCHAR* Reason)
+    {
+        Out->SetStringField(TEXT("status"),State);Out->SetStringField(TEXT("reason"),Reason);
+        UE_LOG(LogTemp,Display,TEXT("LANTERN_MATURE_QUALITY_CONFIG state=%s reason=%s"),State,Reason);
+        FString Json;const auto Writer=TJsonWriterFactory<>::Create(&Json);
+        if(!FJsonSerializer::Serialize(Out,Writer))return FString();
+        return Json;
+    };
+    if(!ExactPrivateRoot(Original,Candidate))return Status(TEXT("REJECTED"),TEXT("exact_private_root_mismatch"));
+    if(Original->IsCompiling()||Candidate->IsCompiling())
+    {
+        TArray<UStaticMesh*> Pending;
+        if(Original->IsCompiling())Pending.Add(Original);
+        if(Candidate->IsCompiling())Pending.Add(Candidate);
+        FStaticMeshCompilingManager::Get().FinishCompilation(Pending);
+    }
+    const auto* Data=Original->GetRenderData();
+    const auto* Enabled=IConsoleManager::Get().FindConsoleVariable(TEXT("r.StaticMesh.RayTracingProxies"));
+    const auto* Mode=IConsoleManager::Get().FindConsoleVariable(TEXT("r.RayTracing.Nanite.Mode"));
+    if(!Data||!Data->NaniteResourcesPtr.IsValid()||!Enabled||Enabled->GetInt()!=1||!Mode||Mode->GetInt()!=0||
+        !Original->bSupportRayTracing||!Candidate->bSupportRayTracing||Original->GetRayTracingProxySettings().bEnabled||
+        !(Original->GetRayTracingProxySettings()==Candidate->GetRayTracingProxySettings()))return Status(TEXT("REJECTED"),TEXT("rt_proxy_capability_or_original_settings_mismatch"));
+    // Builder uses Intermediate.NumInputTriangles as denominator, not the
+    // expanded assembly count by assumption. Actual serialized Nanite resource
+    // exposes that count. Request a 20k target (not a guaranteed exact cap).
+    const uint32 Denominator=Data->NaniteResourcesPtr.Get()->NumInputTriangles;
+    Out->SetNumberField(TEXT("actual_builder_input_triangles"),Denominator);
+    if(Denominator<QualityTarget||Denominator>uint32(ExpectedExpanded))return Status(TEXT("REJECTED"),TEXT("builder_input_count_outside_bound"));
+    auto Settings=Candidate->GetRayTracingProxySettings();
+    Settings.bEnabled=true;Settings.FallbackTarget=ENaniteFallbackTarget::PercentTriangles;
+    Settings.FallbackPercentTriangles=float(QualityTarget)/float(Denominator);
+    Settings.FallbackRelativeError=0.f;Settings.FoliageOverOcclusionBias=0.f;
+    Candidate->SetRayTracingProxySettings(Settings);
+    Candidate->NotifyRayTracingProxySettingsChanged(); // one fresh duplicate only
+    Candidate->MarkPackageDirty();
+
+    Out->SetNumberField(TEXT("requested_target_triangles"),QualityTarget);
+    Out->SetNumberField(TEXT("hard_review_cap_triangles"),QualityHardCap);
+    Out->SetNumberField(TEXT("requested_fraction"),Settings.FallbackPercentTriangles);
+    Out->SetNumberField(TEXT("foliage_bias"),Settings.FoliageOverOcclusionBias);
+    return Status(TEXT("CONFIGURED"),TEXT("none"));
+}
+static FString InspectMatureTreeCore(USkeletalMesh* Source,UStaticMesh* Target,const TArray<UStaticMesh*>& Parts,UStaticMesh* Quality)
 {
     auto Out=MakeShared<FJsonObject>();Out->SetBoolField(TEXT("source_geometry_verified"),false);Out->SetBoolField(TEXT("representation_complete"),false);
     auto Report=[&](const TCHAR* Reason)
@@ -145,7 +242,7 @@ FString ULanternAssemblyReadback::InspectMatureTreeRepresentation(USkeletalMesh*
         Target->GetPathName()!=TEXT("/Game/Foundry/LanternRTProxy/SM_RT_Tree_Norway_Spruce_01_C.SM_RT_Tree_Norway_Spruce_01_C")||Parts.Num()!=18)
         return Report(TEXT("exact_single_mature_tree_required"));
     Out->SetStringField(TEXT("source_asset"),Source->GetPathName());Out->SetStringField(TEXT("static_asset"),Target->GetPathName());
-    if(!VerifyStaticAssembly(Source,Target,Parts))return Report(TEXT("assembly_transform_provenance_mismatch"));
+    if(!ULanternAssemblyReadback::VerifyStaticAssembly(Source,Target,Parts))return Report(TEXT("assembly_transform_provenance_mismatch"));
     const auto& Assembly=Target->GetNaniteSettings().NaniteAssemblyData;
     if(Assembly.Nodes.Num()!=906||Assembly.Parts.Num()!=18||Target->GetStaticMaterials().Num()!=3)
         return Report(TEXT("assembly_count_mismatch"));
@@ -153,10 +250,12 @@ FString ULanternAssemblyReadback::InspectMatureTreeRepresentation(USkeletalMesh*
     for(int32 I=0;I<3;++I)if(GetNameSafe(Target->GetMaterial(I))!=RoleNames[I])return Report(TEXT("root_material_roles_mismatch"));
     TArray<UStaticMesh*> Compiling;
     if(Target->IsCompiling())Compiling.Add(Target);
+    if(Quality&&Quality->IsCompiling())Compiling.Add(Quality);
     for(auto* Part:Parts)if(Part&&Part->IsCompiling())Compiling.Add(Part);
     Out->SetNumberField(TEXT("already_compiling_meshes"),Compiling.Num());
     if(Compiling.Num())FStaticMeshCompilingManager::Get().FinishCompilation(Compiling);
-    if(Target->IsCompiling())return Report(TEXT("root_compilation_unfinished"));
+    if(Target->IsCompiling()||(Quality&&Quality->IsCompiling()))return Report(TEXT("root_compilation_unfinished"));
+    if(Quality&&!ExactPrivateRoot(Target,Quality))return Report(TEXT("quality_root_source_mismatch"));
     for(auto* Part:Parts)if(!Part||Part->IsCompiling())return Report(TEXT("part_missing_or_compilation_unfinished"));
     Ray::Tree Root;
     if(!SourceTree(Target,Root)||Root.Count()!=71915)return Report(TEXT("exact_root_source_unavailable"));
@@ -189,15 +288,22 @@ FString ULanternAssemblyReadback::InspectMatureTreeRepresentation(USkeletalMesh*
     Out->SetNumberField(TEXT("actual_instances"),Instances.Num());
     if(Unique!=ExpectedUnique||Expanded!=ExpectedExpanded||!Bounds.Valid())return Report(TEXT("expanded_exact_count_or_bounds_mismatch"));
     Out->SetBoolField(TEXT("source_geometry_verified"),true);Out->SetNumberField(TEXT("ray_grid"),Grid);
-    TArray<FSampleRay> Rays;Rays.Reserve(Grid*Grid*3);
-    for(int32 A=0;A<3;++A)
+    TArray<FSampleRay> Rays;Rays.Reserve(Grid*Grid*(Quality?5:3));
+    for(int32 Axis=0;Axis<(Quality?5:3);++Axis)
     {
+        const int32 A=Axis>=3?Axis-3:Axis;
         const int32 X=(A+1)%3,Y=(A+2)%3;
+        Ray::Box Sampling=Bounds;
+        if(Axis>=3)
+        {
+            Sampling=Root.Bounds();
+            Sampling.Max[2]=FMath::Min(Sampling.Max[2],Sampling.Min[2]+300.);
+        }
         for(int32 J=0;J<Grid;++J)for(int32 I=0;I<Grid;++I)
         {
-            FSampleRay R;R.Axis=A;R.O[A]=Bounds.Min[A]-1.;R.D[A]=1.;R.MaxT=Bounds.Max[A]-Bounds.Min[A]+2.;
-            R.O[X]=Bounds.Min[X]+(I+.5)/Grid*(Bounds.Max[X]-Bounds.Min[X]);
-            R.O[Y]=Bounds.Min[Y]+(J+.5)/Grid*(Bounds.Max[Y]-Bounds.Min[Y]);
+            FSampleRay R;R.Axis=Axis;R.O[A]=Bounds.Min[A]-1.;R.D[A]=1.;R.MaxT=Bounds.Max[A]-Bounds.Min[A]+2.;
+            R.O[X]=Sampling.Min[X]+(I+.5)/Grid*(Sampling.Max[X]-Sampling.Min[X]);
+            R.O[Y]=Sampling.Min[Y]+(J+.5)/Grid*(Sampling.Max[Y]-Sampling.Min[Y]);
             if(!Root.Trace(R.O,R.D,R.MaxT,R.Source))return Report(TEXT("root_ray_invalid"));
             // Preserve global ray parameter under exact inverse affine transform;
             // no local direction normalization, no expansion of repeated triangles.
@@ -217,6 +323,7 @@ FString ULanternAssemblyReadback::InspectMatureTreeRepresentation(USkeletalMesh*
         }
     }
     Out->SetNumberField(TEXT("actual_source_ray_count"),Rays.Num());
+    if(Quality)Out->SetStringField(TEXT("root_stem_axes"),TEXT("3,4 lower 300cm original root bounds"));
     const auto* Data=Target->GetRenderData();
     if(!Data||Data->LODResources.Num()==0)return Report(TEXT("root_render_data_missing"));
     const auto& L=Data->LODResources[0];
@@ -244,5 +351,51 @@ FString ULanternAssemblyReadback::InspectMatureTreeRepresentation(USkeletalMesh*
     }
     const bool bFull=Fallback->GetBoolField(TEXT("measured"))&&bRTMeasured;
     Out->SetBoolField(TEXT("representation_complete"),bFull);
-    return Report(bFull?TEXT("none"):TEXT("actual_representation_partial"));
+    if(!Quality)return Report(bFull?TEXT("none"):TEXT("actual_representation_partial"));
+    if(!bFull)return Report(TEXT("original_representation_unmeasured"));
+    Out->SetBoolField(TEXT("representation_complete"),false);
+    const auto* Q=Quality->GetRenderData();
+    if(!Q||Q->LODResources.Num()==0||!Q->RayTracingProxy)return Report(TEXT("quality_rt_proxy_missing"));
+    const auto& Settings=Quality->GetRayTracingProxySettings();
+    Out->SetBoolField(TEXT("quality_exact_root_and_nanite_settings"),ExactPrivateRoot(Target,Quality));
+    Out->SetBoolField(TEXT("quality_same_raster_fallback"),SameRasterFallback(L,Q->LODResources[0]));
+    Out->SetBoolField(TEXT("quality_dedicated_proxy"),!Q->RayTracingProxy->bUsingRenderingLODs);
+    Out->SetBoolField(TEXT("quality_requested"),Settings.bEnabled);
+    Out->SetNumberField(TEXT("quality_bias"),Settings.FoliageOverOcclusionBias);
+    Out->SetNumberField(TEXT("quality_fraction"),Settings.FallbackPercentTriangles);
+    if(Data->NaniteResourcesPtr.IsValid())
+        Out->SetNumberField(TEXT("quality_builder_input_triangles"),Data->NaniteResourcesPtr.Get()->NumInputTriangles);
+    Out->SetNumberField(TEXT("quality_target_mode"),int32(Settings.FallbackTarget));
+    if(!Settings.bEnabled||Settings.FoliageOverOcclusionBias!=0.f||
+        Settings.FallbackTarget!=ENaniteFallbackTarget::PercentTriangles||Q->RayTracingProxy->bUsingRenderingLODs)
+        return Report(TEXT("quality_settings_or_dedicated_buffer_mismatch"));
+    if(Q->RayTracingProxy->LODs.Num()==0||Q->RayTracingProxy->LODs.Num()>8)return Report(TEXT("quality_lod_count"));
+    TArray<TSharedPtr<FJsonValue>> QualityLODs;
+    bool bQuality0=false;
+    for(int32 I=0;I<Q->RayTracingProxy->LODs.Num();++I)
+    {
+        const auto& P=Q->RayTracingProxy->LODs[I];
+        auto Row=MakeShared<FJsonObject>();Row->SetBoolField(TEXT("measured"),false);
+        // Bound candidate count before building BVH; do not spend resources
+        // measuring a wildly oversized asset.
+        if(P.IndexBuffer&&P.IndexBuffer->GetNumIndices()/3<=int32(QualityHardCap))
+            Row=Candidate(P.VertexBuffers,P.IndexBuffer,P.Sections,Rays,Bounds);
+        else Row->SetStringField(TEXT("reason"),TEXT("quality_proxy_over_hard_cap_or_missing"));
+        Row->SetNumberField(TEXT("serialized_buffer_bytes"),P.BuffersSize);
+        Row->SetNumberField(TEXT("serialized_offline_bvh_bytes"),P.OfflineBVHSize);
+        if(I==0)bQuality0=Row->GetBoolField(TEXT("measured"));
+        QualityLODs.Add(MakeShared<FJsonValueObject>(Row));
+    }
+    Out->SetArrayField(TEXT("quality_rt_proxy_lods"),QualityLODs);
+    Out->SetBoolField(TEXT("representation_complete"),bQuality0);
+    return Report(bQuality0?TEXT("none"):TEXT("quality_lod0_unmeasured"));
+}
+FString ULanternAssemblyReadback::InspectMatureTreeRepresentation(USkeletalMesh* Source,UStaticMesh* Target,const TArray<UStaticMesh*>& Parts)
+{
+    return InspectMatureTreeCore(Source,Target,Parts,nullptr);
+}
+FString ULanternAssemblyReadback::InspectMatureQualityProxy(USkeletalMesh* Source,UStaticMesh* Target,const TArray<UStaticMesh*>& Parts,UStaticMesh* Candidate)
+{
+    if(!Candidate)return FString();
+    return InspectMatureTreeCore(Source,Target,Parts,Candidate);
 }
