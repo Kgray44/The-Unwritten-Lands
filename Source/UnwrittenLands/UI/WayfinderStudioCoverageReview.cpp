@@ -5,6 +5,7 @@
 #include "../WildwoodStudio/ForestArtNative.h"
 #include "../WildwoodStudio/StudioSkyVisibility.h"
 #include "../WildwoodStudio/StudioWoodOcclusion.h"
+#include "../WildwoodStudio/StudioCaptureReadiness.h"
 #include "../Character/ExplorerCrouch.h"
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/Character.h"
@@ -30,7 +31,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
        !FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Value(Args,TEXT("UserDir="),Dir)||
        !FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-")))return false;
     if(FParse::Param(Args,TEXT("StudioTransportSequence")))return StudioLightTransportStep(0.f);
-    static int32 Region=0;static AIsland::FStudioCoveragePoint Anchor,FirstAnchor;
+    static WildwoodStudio::FStudioCaptureReadiness CaptureReady;static bool WideDiagnosticsDone=false;static int32 Region=0;static AIsland::FStudioCoveragePoint Anchor,FirstAnchor;
     static TArray<FVector2D> Chosen;static TArray<double> Wall,Gpu,Game;
     static uint64 PriorFrame=0,ResidentFrame=0;static double PriorWall=0.,StageDeadline=0.;
     static FVector LocalWalkStart=FVector::ZeroVector,GroundWalkStart=FVector::ZeroVector,WindCamera=FVector::ZeroVector;
@@ -57,6 +58,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     const auto Next=[&](double Wait=.5,double Limit=150.){++ReviewIndex;ReviewAt=Now+Wait;StageDeadline=Now+Limit;};
     const auto GameKey=[&](FKey K,bool Down){PC->InputKey(FInputKeyEventArgs::CreateSimulated(PC->BoundKey(K),Down?IE_Pressed:IE_Released,Down?1.f:0.f));};
     const auto Tap=[&](FKey K){GameKey(K,true);GameKey(K,false);};
+    const auto IsCaptureReady=[&](const TCHAR* Suffix){return CaptureReady.Poll(FString(Names[Region])+Suffix);};
     const auto Shot=[&](const TCHAR* Suffix){
         FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Screenshots")/(FString(TEXT("StudioCoverage"))+Names[Region]+Suffix+TEXT(".png")),true,false);
     };
@@ -108,6 +110,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     {
     case 0:
     {
+        WideDiagnosticsDone=false;
         if(Region==5)Anchor=FirstAnchor;
         else if(!Site->StudioCoverageProbe(Region,TArrayView<const FVector2D>(Chosen),Anchor))return Fail(TEXT("actual habitat anchor absent"));
         if(Region==0)FirstAnchor=Anchor;
@@ -130,12 +133,15 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     }
     case 2:
         if(!Grounded()||GFrameCounter<ResidentFrame+180)return true;
-        {const FString Stage=FString(TEXT("Coverage"))+Names[Region];
-        if(!Site->StudioGroundTextureReadback(Stage,false))return true;
+        if(!WideDiagnosticsDone){const FString Stage=FString(TEXT("Coverage"))+Names[Region];
+        if(!Site->StudioGroundTextureReadback(Stage,false)||!IsCaptureReady(TEXT("Wide")))return true;
         if(!Site->StudioCoverageArtWitness(Anchor,Names[Region]))return Fail(TEXT("actual resident terrain/asset seat witness missing"));
         Site->StudioGroundTextureReadback(Stage,true);
-        WildwoodStudio::ForestArt::LogNativeResidency(*Site,Stage);WildwoodStudio::ReadStudioWoodRepresentation(*Site,Stage);}
-        if((Region==0||Region==3)&&!WildwoodStudio::MeasureStudioSkyVisibility(*Site,*Walker,Names[Region]))return Fail(TEXT("actual sky depth calibration/hemisphere")) ;
+        WildwoodStudio::ForestArt::LogNativeResidency(*Site,Stage);WildwoodStudio::ReadStudioWoodRepresentation(*Site,Stage);
+        if((Region==0||Region==3)&&!WildwoodStudio::MeasureStudioSkyVisibility(*Site,*Walker,Names[Region]))return Fail(TEXT("actual sky depth calibration/hemisphere"));
+        if((Region==0||Region==3)&&FParse::Param(Args,TEXT("StudioGroundSkyReceiver"))){auto* Terrain=Site->FindComponentByClass<UGenesisTerrain>();if(!Terrain||!WildwoodStudio::MeasureStudioGroundSkyReceiver(*Site,*Walker,*Terrain,Names[Region]))return Fail(TEXT("actual physical ground-normal sky receiver"));}
+        WideDiagnosticsDone=true;return true;}
+        if(!IsCaptureReady(TEXT("WidePostDiagnostic")))return true;
         ReadLighting();Shot(TEXT("Wide"));Next(.7);break;
     case 3:
     {
@@ -164,7 +170,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         Tap(EKeys::C);PC->SetControlRotation(FRotator(-58,Anchor.LookYaw,0));Next(1.);break;
     }
     case 4:
-        if(!ExplorerCrouch::Lowered(Walker))return true;
+        if(!ExplorerCrouch::Lowered(Walker)||!IsCaptureReady(TEXT("Ground")))return true;
         if(!Site->SampleEnvironment(Walker->GetActorLocation()).bValid)return Fail(TEXT("close ground contact unavailable"));
         UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_GROUND scene=%s crouch=1 camera_world_cm=%s"),Names[Region],*CameraPose().ToCompactString());
         Shot(TEXT("Ground"));Next(.7);break;
@@ -183,7 +189,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     }
     case 6:
     {
-        GameKey(SideKey,false);const double Moved=FVector::Dist2D(GroundWalkStart,Walker->GetActorLocation());
+        GameKey(SideKey,false);if(!IsCaptureReady(TEXT("GroundShifted")))return true;const double Moved=FVector::Dist2D(GroundWalkStart,Walker->GetActorLocation());
         if(Moved<25.||!Grounded()||!ExplorerCrouch::Lowered(Walker))return Fail(TEXT("actual low lateral motion"));
         UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_GROUND_MOVE scene=%s actual_cm=%.2f camera_world_cm=%s"),Names[Region],Moved,*CameraPose().ToCompactString());
         Shot(TEXT("GroundShifted"));Next(.7);break;
@@ -207,7 +213,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     }
     case 9:
     {
-        GameKey(EKeys::W,false);const double Distance=FVector::Dist2D(LocalWalkStart,Walker->GetActorLocation());
+        GameKey(EKeys::W,false);if(!IsCaptureReady(TEXT("Walked")))return true;const double Distance=FVector::Dist2D(LocalWalkStart,Walker->GetActorLocation());
         if(Distance<100.||!Grounded()){
             const auto End=Site->SampleEnvironment(Walker->GetActorLocation());
             UE_LOG(LogTemp,Warning,TEXT("STUDIO_COVERAGE_WALK_FAILED scene=%s actual_cm=%.3f moving_ground=%d water=%d valid=%d end=%s"),Names[Region],Distance,int32(Walker->GetCharacterMovement()->IsMovingOnGround()),int32(End.Water.Valid),int32(End.bValid),*Walker->GetActorLocation().ToCompactString());
@@ -224,6 +230,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     case 11:case 12:case 13:
     {
         if(!PC->PlayerCameraManager)return Fail(TEXT("actual wind camera missing"));
+        if(!IsCaptureReady(ReviewIndex==11?TEXT("WindA"):ReviewIndex==12?TEXT("WindB"):TEXT("WindC")))return true;
         const FVector View=PC->PlayerCameraManager->GetCameraLocation();const FRotator Rotation=PC->PlayerCameraManager->GetCameraRotation();
         if(ReviewIndex==11){WindCamera=View;WindRotation=Rotation;}
         const double Drift=FVector::Dist(WindCamera,View);if(Drift>8.||FMath::RadiansToDegrees(Rotation.Quaternion().AngularDistance(WindRotation.Quaternion()))>1.5)return Fail(TEXT("wind camera not stable"));
