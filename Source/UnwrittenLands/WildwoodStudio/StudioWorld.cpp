@@ -196,6 +196,11 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
         };
         if(auto* Physical=Cast<UPrimitiveComponent>(&Parent))Run.GroundLife.BuildTile(Owner,*Physical,Key,StudioSeed,Sample,ClearLitter);
         using namespace WildwoodStudio::ForestArt;
+        if(Run.Crowns.GroundArtTrial){
+            unsigned Branch=0,Tuft=0,Broad=0;
+            for(const auto& P:Plan.Items){Branch+=unsigned(P.Kind==Role::GroundBranch);Tuft+=unsigned(P.Kind==Role::GroundTuft);Broad+=unsigned(P.Kind==Role::GroundCelandine);}
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_ACCENT_TILE tile=%d,%d branch=%u tuft=%u broadleaf=%u admitted=%u rejected=%u pending_visual=1"),Key.X,Key.Y,Branch,Tuft,Broad,Plan.GroundAccents,Plan.GroundAccentRejected);
+        }
         unsigned Parents=0,Children=0,Trunks=0,Logs=0,Rocks=0,Bank=0;
         for(const auto& P:Plan.Items)if(Ecological(P.Group)){
             Parents+=unsigned(P.ParentId==0);Children+=unsigned(P.ParentId!=0);

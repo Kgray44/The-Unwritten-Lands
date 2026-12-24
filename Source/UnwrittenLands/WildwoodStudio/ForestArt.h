@@ -8,6 +8,7 @@
 #include <utility>
 #include "../Verdant/LanternRules.h"
 #include "ForestEcology.h"
+#include "GroundArtCandidate.h"
 namespace WildwoodStudio::ForestArt
 {
 // Authored assembly grammar, separate from the original Wildwood generation.
@@ -16,8 +17,8 @@ using Verdant::Lantern::Rules::Mix;
 using Verdant::Lantern::Rules::Unit;
 inline constexpr double TileM=16., PatchStepM=4.5, CanopyStepM=6.2, Pi=3.141592653589793;
 inline constexpr unsigned TileBudget=320, CanopyBudget=12;
-enum class Role:unsigned char { Spruce,Aspen,SpruceYoung,AspenYoung,Fern,Grass,Flower,Moss,Stone,Root,Deadwood,Stump,Cliff,AlderYoung,ShrubMiddle,ShrubFringe,Nettle,LivingMoss,ScanDeadfall,ScanRoot,Count };
-enum class Assembly:unsigned char { Canopy,FernBed,Deadfall,Regrowth,RockRidge,EdgeMeadow,GroundMass,TrunkGrove,GapSuccession,LargeDeadfall,RiverShelf,RockCompanion,CC0Visual,Midstory,Bedrock,Scree };
+enum class Role:unsigned char { Spruce,Aspen,SpruceYoung,AspenYoung,Fern,Grass,Flower,Moss,Stone,Root,Deadwood,Stump,Cliff,AlderYoung,ShrubMiddle,ShrubFringe,Nettle,LivingMoss,ScanDeadfall,ScanRoot,GroundBranch,GroundTuft,GroundCelandine,Count };
+enum class Assembly:unsigned char { Canopy,FernBed,Deadfall,Regrowth,RockRidge,EdgeMeadow,GroundMass,TrunkGrove,GapSuccession,LargeDeadfall,RiverShelf,RockCompanion,CC0Visual,Midstory,Bedrock,Scree,GroundAccent };
 enum class Contact:unsigned char { None,Rooted,Trunk,Obstacle };
 enum class GeologyBand:unsigned char { None,Outcrop,SteepOutcrop,Shoulder,Companion,Scree };
 struct Site
@@ -57,6 +58,7 @@ struct CrownMetrics
     bool SpatialLayers=false; // independent Studio native art owner only
     bool GeologicalLayers=false; // same isolated native asset/terrain owner
     bool SlopePockets=false; // private opt-in until matched actual render
+    bool GroundArtTrial=false; // private author and fresh receipt only
     std::array<std::array<ScanDimensions,17>,unsigned(Role::Count)> Scans{};
     const ScanDimensions* Scan(Role kind,unsigned variant)const
     {
@@ -91,6 +93,7 @@ struct TilePlan
 {
     int X=0,Y=0;std::vector<Placement> Items;unsigned RootCells=0,AcceptedAssemblies=0,RejectedHabitat=0,RejectedClearance=0,RejectedSuperseded=0,Truncated=0,GroundMassRequested=0,GroundMassBudgetRejected=0,CC0Requested=0,CC0BudgetRejected=0,ScreeRequested=0,ScreeBudgetRejected=0;
     unsigned SlopePocketRequested=0,SlopePocketAccepted=0;
+    unsigned GroundAccents=0,GroundAccentRejected=0;
     unsigned GeologySampled=0,GeologyHabitat=0,GeologyRollRejected=0,GeologyFitRejected=0,GeologyClearanceRejected=0;
 };
 struct NoExtraClearance {bool operator()(const Placement&)const{return true;}};
@@ -113,12 +116,14 @@ constexpr bool Mature(Role k){return k==Role::Spruce||k==Role::Aspen;}
 inline bool FarLayer(const Placement& p){return Mature(p.Kind)||p.Group==Assembly::Midstory||p.Group==Assembly::Bedrock;}
 constexpr bool StaticYoung(Role k){return k==Role::AlderYoung;}
 constexpr bool Young(Role k){return k==Role::SpruceYoung||k==Role::AspenYoung||StaticYoung(k);}
-constexpr bool CC0(Role k){return k>=Role::ShrubMiddle&&k<Role::Count;}
+constexpr bool CC0(Role k){return k>=Role::ShrubMiddle&&k<=Role::ScanRoot;}
 constexpr bool CC0Living(Role k){return k>=Role::ShrubMiddle&&k<=Role::LivingMoss;}
 constexpr bool DeadfallRole(Role k){return k==Role::Deadwood||k==Role::ScanDeadfall||k==Role::ScanRoot;}
-constexpr bool Rooted(Role k){return k==Role::Fern||k==Role::Grass||k==Role::Flower||CC0Living(k);}
+constexpr bool GroundAccent(Role k){return k>=Role::GroundBranch&&k<=Role::GroundCelandine;}
+constexpr bool GroundAccentLiving(Role k){return k==Role::GroundTuft||k==Role::GroundCelandine;}
+constexpr bool Rooted(Role k){return GroundAccentLiving(k)|| k==Role::Fern||k==Role::Grass||k==Role::Flower||CC0Living(k);}
 constexpr bool Ecological(Assembly a){return a==Assembly::Bedrock||a==Assembly::Scree||a==Assembly::Midstory||a==Assembly::TrunkGrove||a==Assembly::GapSuccession||a==Assembly::LargeDeadfall||a==Assembly::RiverShelf||a==Assembly::RockCompanion;}
-constexpr unsigned Variants(Role k){switch(k){case Role::Spruce:case Role::Aspen:return 3;case Role::SpruceYoung:case Role::AspenYoung:return 1;case Role::AlderYoung:return 3;case Role::ShrubMiddle:case Role::ShrubFringe:return 4;case Role::Nettle:return 6;case Role::LivingMoss:return 12;case Role::ScanDeadfall:case Role::ScanRoot:return 1;case Role::Fern:return 4;case Role::Grass:return 17;case Role::Flower:return 5;case Role::Moss:return 6;case Role::Root:return 2;case Role::Stone:case Role::Deadwood:case Role::Stump:case Role::Cliff:return 1;default:return 0;}}
+constexpr unsigned Variants(Role k){switch(k){case Role::Spruce:case Role::Aspen:return 3;case Role::SpruceYoung:case Role::AspenYoung:return 1;case Role::AlderYoung:return 3;case Role::ShrubMiddle:case Role::ShrubFringe:return 4;case Role::GroundBranch:return 3;case Role::GroundTuft:case Role::GroundCelandine:return 5;case Role::Nettle:return 6;case Role::LivingMoss:return 12;case Role::ScanDeadfall:case Role::ScanRoot:return 1;case Role::Fern:return 4;case Role::Grass:return 17;case Role::Flower:return 5;case Role::Moss:return 6;case Role::Root:return 2;case Role::Stone:case Role::Deadwood:case Role::Stump:case Role::Cliff:return 1;default:return 0;}}
 constexpr unsigned Variant(Role k,std::uint64_t seed,bool interior)
 {
     if(k==Role::Fern){constexpr unsigned large[]={1,2},small[]={0,3};return interior?large[seed%2]:small[seed%2];}
@@ -993,6 +998,68 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
     auto acceptedSlope=AdmitGroundMass(seed^0x1c42ull,tx,ty,std::move(optionalSlope),slopeCapacity);
     plan.SlopePocketAccepted=unsigned(acceptedSlope.size());
     plan.Items.insert(plan.Items.end(),acceptedSlope.begin(),acceptedSlope.end());
+    // New actual geometry is append-only, filling spare capacity after every
+    // existing root, parent, scan, and scree admission is complete. Keep a
+    // conservative seam margin so no adjacent tile can claim the same heel.
+    if(denseGround&&ecology&&metrics&&metrics->GroundArtTrial&&!farOnly)
+    {
+        const GroundArtCandidate::Admission admission{true,true,true}; // from native exact gate
+        constexpr double Step=1.8;
+        std::vector<Placement> accents;
+        for(int j=int(std::floor(minY/Step));j<=int(std::floor(maxY/Step));++j)
+        for(int i=int(std::floor(minX/Step));i<=int(std::floor(maxX/Step));++i)
+        {
+            const auto k=Key(i,j,seed,0x6a0761ull);
+            const double x=(i+.5)*Step+.55*(ForestArt::Unit(k^1ull)-.5),y=(j+.5)*Step+.55*(ForestArt::Unit(k^2ull)-.5);
+            if(x<minX+1.2||x>maxX-1.2||y<minY+1.2||y>maxY-1.2)continue;
+            const auto h=sample(x,y);if(!Safe(h,.46,2.)||h.Wet||h.WaterDepthM>.001)continue;
+            const auto choice=GroundArtCandidate::Pick(admission,{h.Moisture,h.CanopyPotential,h.Exposure,h.Slope,h.WaterDepthM,true,false,true},
+                static_cast<std::uint32_t>(k),static_cast<std::uint32_t>(Key(int(std::floor(x/5.)),int(std::floor(y/5.)),seed,0x6a0762ull)),0);
+            if(choice.Kind==GroundArtCandidate::Role::None)continue;
+            const Role role=choice.Kind==GroundArtCandidate::Role::Branch?Role::GroundBranch:
+                choice.Kind==GroundArtCandidate::Role::Tuft?Role::GroundTuft:Role::GroundCelandine;
+            const auto* d=metrics->Scan(role,choice.Variant);if(!d){++plan.GroundAccentRejected;continue;}
+            const double scale=.92+.16*ForestArt::Unit(k^3ull),radius=.5*std::hypot(d->WidthM,d->DepthM)*scale;
+            if(radius>.78){++plan.GroundAccentRejected;continue;}
+            const bool branch=role==Role::GroundBranch;
+            // No invisible obstacle: only genuinely low seated branches.
+            // Larger forked specimen remains unplaced until a real body/contact
+            // owner is qualified. No synthetic fracture or pretend collision.
+            const double embed=branch?std::max(.012,d->HeightM*scale-.08):.002;
+            if(branch&&(h.Slope>.24||embed>.065)){++plan.GroundAccentRejected;continue;}
+            Placement p{Mix(k^0x6a0763ull),k,Assembly::GroundAccent,role,choice.Variant,x,y,0.,0.,0.,1.,2.*Pi*ForestArt::Unit(k^4ull),
+                scale,0.,radius,embed,branch?Contact::None:Contact::Rooted};
+            apply(p,h);
+            bool blocked=!clear(p);
+            // Existing accepted geometry plus the complete cross-seam halo
+            // reserve the actual footprint. New candidates cannot displace it.
+            for(const auto& prior:crowns)if(PhysicalConflict(p,prior)){blocked=true;break;}
+            for(const auto& prior:candidates)if(PhysicalConflict(p,prior)){blocked=true;break;}
+            for(const auto& prior:plan.Items)if(PhysicalConflict(p,prior)){blocked=true;break;}
+            // The physical support plane is evaluated at the actual rotated
+            // bounding rectangle corners before admitting a shallow scan.
+            const double co=std::cos(p.Yaw),si=std::sin(p.Yaw),dot=co*h.NormalX+si*h.NormalY;
+            const double ax=co-dot*h.NormalX,ay=si-dot*h.NormalY,az=-dot*h.NormalZ;
+            const double len=std::sqrt(ax*ax+ay*ay+az*az);if(len<1.e-8){++plan.GroundAccentRejected;continue;}
+            const double ux=ax/len,uy=ay/len,uz=az/len;
+            const double vx=h.NormalY*uz-h.NormalZ*uy,vy=h.NormalZ*ux-h.NormalX*uz,vz=h.NormalX*uy-h.NormalY*ux;
+            for(double a:{-1.,1.})for(double b:{-1.,1.}){
+                const double xx=a*.5*d->WidthM*scale,yy=b*.5*d->DepthM*scale;
+                const auto q=sample(x+ux*xx+vx*yy,y+uy*xx+vy*yy);
+                const double expected=h.HeightM+uz*xx+vz*yy;
+                if(!Safe(q,.46,2.)||q.Wet||q.WaterDepthM>.001||std::abs(q.HeightM-expected)>(branch?.022:.055))blocked=true;
+            }
+            if(blocked){++plan.GroundAccentRejected;continue;}
+            accents.push_back(p);
+        }
+        std::sort(accents.begin(),accents.end(),[](const Placement&a,const Placement&b){return a.Id<b.Id;});
+        for(const auto& p:accents){
+            if(plan.GroundAccents>=GroundArtCandidate::PerNearTileBudget||plan.Items.size()>=TileBudget){++plan.GroundAccentRejected;continue;}
+            bool blocked=false;for(const auto& prior:plan.Items)if(PhysicalConflict(p,prior)){blocked=true;break;}
+            if(blocked){++plan.GroundAccentRejected;continue;}
+            plan.Items.push_back(p);++plan.GroundAccents;
+        }
+    }
     std::sort(plan.Items.begin(),plan.Items.end(),[](const Placement& a,const Placement& b){return a.Id<b.Id;});
     return plan;
 }
