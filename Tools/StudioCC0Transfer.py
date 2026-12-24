@@ -9,6 +9,8 @@ import StudioProject as S
 from StudioNative import foreign_native
 ORIGIN="5289585ea13dda83181c92876362dd8b35e5a473"
 MANIFEST="f3d03235c588487f194292dfaf79a89472fb15e7efa2fc88a19701770a6a7a50"
+AUTHOR_SOURCE="762dc9958077e1f96720d27e1a102e45442fdbb5"
+FBX_CATALOG_SHA="c9c3506a57481a9980562b2149da3a18edb9f7cbc81d63a7d3c3ca2f25faf9b9"
 MPC="/Game/Foundry/RuntimeFoliage/LivingGround/MPC_LivingGroundWind"
 MPC_SHA="743ead334fb1d0061f27ceca8042bd0a0b976e28cb9fa227a28fb3f82ff92555"
 IDS={"nettle_plant","shrub_04","moss_01","dead_tree_trunk_02","root_cluster_01","shrub_02"}
@@ -24,18 +26,18 @@ def load_receipts(author_path,fresh_path,author_hash,fresh_hash):
         require(S.sha(S.regular(S.ROOT,p))==h,"Exact reviewed actual native result changed")
     author=json.loads(author_path.read_text());fresh=json.loads(fresh_path.read_text())
     source=author.get("source","")
-    require(re.fullmatch("[a-f0-9]{40}",source) and source==fresh.get("source") and author["identity"]==fresh["identity"] and author["identity"]["mpc_sha256"]==MPC_SHA,"Actual author/fresh project identity differs")
+    require(source==AUTHOR_SOURCE and source==fresh.get("source") and author["identity"]==fresh["identity"] and author["identity"]["mpc_sha256"]==MPC_SHA,"Actual author/fresh project identity differs")
     require(author["status"]=="NATIVE_AUTHOR_PASS" and fresh["status"]=="NATIVE_FRESH_PASS_RUNTIME_UNQUALIFIED" and author["exit"]==fresh["exit"]==0 and author["publication_authority"] is fresh["publication_authority"] is False and author["manifest_sha256"]==fresh["manifest_sha256"]==MANIFEST,"Actual native author and fresh verification must both pass")
     root=S.ROOT/("StudioCC0Author-"+source[:8])/"Project"
     require(Path(author["project"])==Path(fresh["project"])==root,"Exact private source author project required")
-    for record,kind,token in ((author,"Author","STUDIO_CC0_NATIVE_IMPORT_COMPLETE 25"),(fresh,"Fresh","STUDIO_CC0_FRESH_COMPLETE meshes=25 materials=6")):
+    for record,kind,token in ((author,"Author","STUDIO_CC0_NATIVE_IMPORT_COMPLETE 31"),(fresh,"Fresh","STUDIO_CC0_FRESH_COMPLETE meshes=31 materials=6")):
         receipt=S.regular(root,root/"Saved"/f"StudioCC0{kind}.json")
         require(Path(record["receipt"])==receipt and S.sha(receipt)==record["receipt_sha256"],"Actual native receipt changed")
         log=S.regular(S.ROOT,Path(record["native_log"]))
         require(S.sha(log)==record["native_log_sha256"] and token in log.read_text(errors="replace"),"Actual native commandlet terminal proof missing")
     initial=json.loads((root/"Saved/StudioCC0Author.json").read_text());final=json.loads((root/"Saved/StudioCC0Fresh.json").read_text())
     require(final["status"]=="FRESH_NATIVE_ASSET_GRAPH_AND_PACKAGE_SEAL_PASS_RUNTIME_UNQUALIFIED" and final["source_manifest_sha256"]==MANIFEST and final["author_sha256"]==author["receipt_sha256"] and final["publication_authority"] is False and final["runtime_motion_contact_opacity_rendered"]=="NOT_RUN" and final["new_runtime_registered"] is False,"Fresh receipt must retain honest runtime gap")
-    require(initial["private_files"]==final["private_files"] and len(final["native_rows"])==25 and len(final["materials"])==6,"Fresh readback closure differs")
+    require(initial["private_files"]==final["private_files"] and len(final["native_rows"])==31 and len(final["materials"])==6,"Fresh readback closure differs")
     return root,source,author,fresh,final
 def validate_closure(final):
     files={}
@@ -48,16 +50,26 @@ def validate_closure(final):
     require(set(final["dependency_edges"])==packages|{MPC},"Fresh inspected dependency closure incomplete")
     for refs in final["dependency_edges"].values():
         require(all(dep in packages|{MPC} or dep.startswith(("/Script/","/Engine/")) for dep in refs),"Fresh closure references unknown external game content")
-    rows=set();asset_ids=set()
+    catalog=S.regular(S.REPO,S.REPO/"Tools/WildwoodStudio/CC0FBXNativePalette.json")
+    require(S.sha(catalog)==FBX_CATALOG_SHA,"Exact independent actual FBX transform catalog changed")
+    native=json.loads(catalog.read_text())
+    specs={(a["id"],m["node"]):m for a in native["rows"] for m in a["meshes"]}
+    require(len(specs)==31 and native["source_candidate_lod0_count"]==28,"Actual FBX candidate catalog shape mismatch")
+    rows=set();asset_ids=set();admitted=0;alternates=0
     for row in final["native_rows"]:
         key=(row["id"],row["source"]["node"]);require(key not in rows and key[0] in IDS,"Unknown native mesh source")
+        require(row["source"]==specs.get(key),"Native fresh source differs from independent actual FBX transform")
         rows.add(key);asset_ids.add(key[0])
         for field in ("native_package","native_material"):
             package,sep,obj=row[field].rpartition(".")
             require(sep and package in packages and package.startswith("/Game/Foundry/StudioCC0/"+key[0]+"/") and obj==package.rsplit("/",1)[-1],"Actual mesh/material outside sealed package closure")
-        require(row["admission"]==("catalogue_only_grouped" if key[0]=="shrub_04" else "native_qualification_pending"),"Grouped shrub quarantine or source eligibility changed")
+        eligibility=specs[key]["admission"];require(row["admission"]==eligibility,"Actual source eligibility changed")
+        if eligibility=="catalogue_only_alternate_lod":
+            require(key[0]=="dead_tree_trunk_02","Unexpected alternate LOD role");alternates+=1
+        elif eligibility=="native_qualification_pending":admitted+=1
+        else:raise RuntimeError("Unexpected source admission classification")
         require(row["runtime_visual_contact_motion"]=="NOT_TESTED" and row["fresh_simple_collision_count"]==row["fresh_convex_collision_count"]==0 and all(v>0 for v in row["fresh_bounds_cm"]),"Unqualified native geometry/collision metadata")
-    require(len(rows)==25 and asset_ids==IDS,"Fresh actual source role coverage incomplete")
+    require(rows==set(specs) and asset_ids==IDS and admitted==28 and alternates==3,"Fresh actual source role/candidate coverage incomplete")
     return files
 def transfer(author_path,fresh_path,author_hash,fresh_hash,target_source):
     root,source,author,fresh,final=load_receipts(author_path,fresh_path,author_hash,fresh_hash)
@@ -79,7 +91,7 @@ def transfer(author_path,fresh_path,author_hash,fresh_hash,target_source):
     for name,row in files.items():
         part=checked_path(name);S.copy_exact(root.joinpath(*part.parts),target.joinpath(*part.parts),row["sha256"],row["bytes"],target)
     require({p.relative_to(target).as_posix() for p in dst.rglob("*") if p.is_file()}==set(files),"Copied package closure mismatch")
-    out={"status":"PRIVATE_CC0_ASSET_COPY_PASS_RUNTIME_UNQUALIFIED","source":source,"target_source":target_source,"target_copy_receipt_sha256":S.sha(receipt),"target_project":str(target),"manifest_sha256":MANIFEST,"actual_author_result":str(author_path),"actual_author_result_sha256":author_hash,"actual_fresh_result":str(fresh_path),"actual_fresh_result_sha256":fresh_hash,"fresh_receipt":fresh["receipt"],"fresh_receipt_sha256":fresh["receipt_sha256"],"mesh_count":25,"source_ids":sorted(IDS),"private_files":list(files.values()),"byte_count":total,"existing_external_game_dependency":{"package":MPC,"sha256":MPC_SHA},"runtime_registered":False,"runtime_render_contact_motion":"NOT_RUN","publication_authority":False}
+    out={"status":"PRIVATE_CC0_ASSET_COPY_PASS_RUNTIME_UNQUALIFIED","source":source,"target_source":target_source,"target_copy_receipt_sha256":S.sha(receipt),"target_project":str(target),"manifest_sha256":MANIFEST,"actual_author_result":str(author_path),"actual_author_result_sha256":author_hash,"actual_fresh_result":str(fresh_path),"actual_fresh_result_sha256":fresh_hash,"fresh_receipt":fresh["receipt"],"fresh_receipt_sha256":fresh["receipt_sha256"],"mesh_count":31,"candidate_lod0_count":28,"catalogue_alternate_lod_count":3,"source_ids":sorted(IDS),"private_files":list(files.values()),"byte_count":total,"existing_external_game_dependency":{"package":MPC,"sha256":MPC_SHA},"runtime_registered":False,"runtime_render_contact_motion":"NOT_RUN","publication_authority":False}
     with result.open("x",encoding="utf8",newline="\n") as f:json.dump(out,f,indent=2)
     return {"receipt":str(result),"sha256":S.sha(result),"result":out}
 def main():
