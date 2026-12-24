@@ -35,6 +35,9 @@ namespace Sources
 {
 #include "../Verdant/LanternAssets.inl"
 inline constexpr const TCHAR* Aspen[]={TEXT("/Game/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/Tree_European_Aspen_01_A"),TEXT("/Game/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/Tree_European_Aspen_01_B"),TEXT("/Game/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/Tree_European_Aspen_01_C")};
+inline constexpr const TCHAR* AlderYoung[]={TEXT("/Game/BlackAlder/Geometry/SimpleWind/SM_BlackAlder_Sapling_01"),TEXT("/Game/BlackAlder/Geometry/SimpleWind/SM_BlackAlder_Sapling_05"),TEXT("/Game/BlackAlder/Geometry/SimpleWind/SM_BlackAlder_Seedling_01")};
+inline constexpr const TCHAR* AlderWindMPC=TEXT("/Game/MSPresets/MS_Foliage_Material/MaterialParameterCollection/MPC_GlobalFoliageActor");
+inline constexpr const TCHAR* AlderWindLeaf=TEXT("/Game/BlackAlder/RuntimeWind/MI_BlackAlder_Sapling_TwoSided");
 inline constexpr const TCHAR* AspenYoung[]={TEXT("/Game/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/Tree_European_Aspen_01_D")};
 }
 const TCHAR* SourcePackage(Role K,unsigned VariantIndex)
@@ -42,7 +45,7 @@ const TCHAR* SourcePackage(Role K,unsigned VariantIndex)
     if(VariantIndex>=Variants(K))return nullptr;
     switch(K){
     case Role::Spruce:return Sources::Spruce[VariantIndex];case Role::Aspen:return Sources::Aspen[VariantIndex];
-    case Role::SpruceYoung:return Sources::SpruceSapling[VariantIndex];case Role::AspenYoung:return Sources::AspenYoung[VariantIndex];
+    case Role::SpruceYoung:return Sources::SpruceSapling[VariantIndex];case Role::AspenYoung:return Sources::AspenYoung[VariantIndex];case Role::AlderYoung:return Sources::AlderYoung[VariantIndex];
     case Role::Fern:return Sources::Fern[VariantIndex];case Role::Grass:return Sources::Grass[VariantIndex];case Role::Flower:return Sources::Flower[VariantIndex];
     case Role::Moss:return Sources::Moss[VariantIndex];case Role::Stone:return Sources::Stone[VariantIndex];case Role::Root:return Sources::Roots[VariantIndex];
     case Role::Deadwood:return Sources::Log[VariantIndex];case Role::Stump:return Sources::Stump[VariantIndex];case Role::Cliff:return Sources::Cliff[VariantIndex];default:return nullptr;}
@@ -178,7 +181,7 @@ bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error)
     // and projected coverage. Existing material/Nanite admission unchanged.
     for(unsigned R=0;R<unsigned(Role::Count);++R)
     {
-        const Role K=Role(R);if(Mature(K)||Young(K))continue;
+        const Role K=Role(R);if(Mature(K)||(Young(K)&&!StaticYoung(K)))continue;
         for(unsigned V=0;V<Variants(K);++V)
         {
             auto* Mesh=Resolve<UStaticMesh>(SourcePackage(K,V));
@@ -187,7 +190,9 @@ bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error)
             ScanDimensions Size{.01*D.X,.01*D.Y,.01*D.Z};
             if(!Box.IsValid||!Size.Valid()){Error=FString::Printf(TEXT("Invalid Studio ground scan bounds: %s"),SourcePackage(K,V));return false;}
             Measured.Scans[R][V]=Size;
-            UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_SOURCE role=%u variant=%u source=%s width_m=%.5f depth_m=%.5f height_m=%.5f"),R,V,*Mesh->GetPathName(),Size.WidthM,Size.DepthM,Size.HeightM);
+            if(StaticYoung(K))
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_ALDER_SOURCE role=%u variant=%u source=%s width_m=%.5f depth_m=%.5f height_m=%.5f"),R,V,*Mesh->GetPathName(),Size.WidthM,Size.DepthM,Size.HeightM);
+            else UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_SOURCE role=%u variant=%u source=%s width_m=%.5f depth_m=%.5f height_m=%.5f"),R,V,*Mesh->GetPathName(),Size.WidthM,Size.DepthM,Size.HeightM);
         }
     }
     Out=Measured;return true;
@@ -201,7 +206,7 @@ bool VerifyPrivateCookedPalette(FString& Error)
         const auto K=Role(R);
         for(unsigned V=0;V<Variants(K);++V){
             const TCHAR* Path=SourcePackage(K,V);bool Valid=false;
-            if(Mature(K)||Young(K))Valid=EnsureSkinReady(Resolve<USkeletalMesh>(Path),K,V,Error);
+            if(Mature(K)||(Young(K)&&!StaticYoung(K)))Valid=EnsureSkinReady(Resolve<USkeletalMesh>(Path),K,V,Error);
             else{
                 auto* Mesh=Resolve<UStaticMesh>(Path);
                 Valid=EnsureScanReady(Mesh,K,V,Error)&&!Mesh->GetStaticMaterials().IsEmpty();
@@ -211,16 +216,18 @@ bool VerifyPrivateCookedPalette(FString& Error)
             if(!Valid){if(Error.IsEmpty())Error=FString::Printf(TEXT("Studio cooked source failed: %s"),Path);return false;}
         }
     }
-    for(const TCHAR* Path:{TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MI_LivingGrass"),TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MI_LivingFern"),TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MI_LivingFlower")}){
+    for(const TCHAR* Path:{TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MI_LivingGrass"),TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MI_LivingFern"),TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MI_LivingFlower"),Sources::AlderWindLeaf}){
         const auto* M=Resolve<UMaterialInterface>(Path);
         const bool Valid=M&&M->GetPathName()==ExactObjectPath(Path)&&M->IsTwoSided();
         UE_LOG(LogTemp,Display,TEXT("STUDIO_COOKED_DEPENDENCY source=%s admitted=%d"),Path,int32(Valid));
         if(!Valid){Error=FString::Printf(TEXT("Studio cooked living ground failed: %s"),Path);return false;}
     }
-    const TCHAR* Path=TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MPC_LivingGroundWind");
-    const auto* MPC=Resolve<UMaterialParameterCollection>(Path);const bool Valid=MPC&&MPC->GetPathName()==ExactObjectPath(Path);
-    UE_LOG(LogTemp,Display,TEXT("STUDIO_COOKED_DEPENDENCY source=%s admitted=%d"),Path,int32(Valid));
-    if(!Valid){Error=TEXT("Studio cooked wind collection missing");return false;}
+    for(const TCHAR* Path:{TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MPC_LivingGroundWind"),Sources::AlderWindMPC})
+    {
+        const auto* MPC=Resolve<UMaterialParameterCollection>(Path);const bool Valid=MPC&&MPC->GetPathName()==ExactObjectPath(Path);
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_COOKED_DEPENDENCY source=%s admitted=%d"),Path,int32(Valid));
+        if(!Valid){Error=TEXT("Studio cooked wind collection missing");return false;}
+    }
     return true;
 }
 #endif
@@ -248,6 +255,23 @@ static FTransform Transform(const Placement& P,const FBox& Bounds,bool Tree)
 }
 static bool BindMaterial(UHierarchicalInstancedStaticMeshComponent& Batch,UStaticMesh& Mesh,Role K)
 {
+    if(StaticYoung(K))
+    {
+        // Exact prior actual333 static derivative, not a generic material or
+        // transform sway. No fallback to unbound source or failed variants.
+        auto* Leaf=Resolve<UMaterialInterface>(Sources::AlderWindLeaf);
+        auto* MPC=Resolve<UMaterialParameterCollection>(Sources::AlderWindMPC);
+        if(!MPC||MPC->GetPathName()!=ExactObjectPath(Sources::AlderWindMPC)||!Leaf||Leaf->GetPathName()!=ExactObjectPath(Sources::AlderWindLeaf)||!Leaf->IsTwoSided()||
+            !Verdant::Lantern::BindStaticSourceMaterials(Batch)||!Verdant::Lantern::StaticSourceMaterialsMatch(Batch))return false;
+        bool Found=false;
+        for(int32 I=0;I<Mesh.GetStaticMaterials().Num();++I)
+        {
+            const auto* Mat=Batch.GetMaterial(I);
+            if(!Mat)return false;
+            if(Mat==Leaf)Found=true;
+        }
+        return Found;
+    }
     const bool Alive=Rooted(K);
     const TCHAR* ExpectedSource=K==Role::Grass?TEXT("/Game/Foundry/Scans/Grass/grass_medium_01_2k/Materials/grass_medium_01.grass_medium_01"):
         K==Role::Fern?TEXT("/Game/Foundry/Scans/Fern/fern_02_2k/Materials/fern_02.fern_02"):
@@ -316,7 +340,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
     };
     for(uint32 Key:Keys)
     {
-        const auto& Group=Groups.FindChecked(Key);const bool Tree=Mature(Group.Kind)||Young(Group.Kind);
+        const auto& Group=Groups.FindChecked(Key);const bool Alder=StaticYoung(Group.Kind);const bool Tree=Mature(Group.Kind)||(Young(Group.Kind)&&!Alder);
         const TCHAR* Package=SourcePackage(Group.Kind,Group.Variant);TArray<FTransform> Poses;Poses.Reserve(Group.Items.Num());
         if(Tree)
         {
@@ -378,15 +402,32 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
             if(!BindMaterial(*Batch,*Art,Group.Kind))return Fail(FString::Printf(TEXT("Source scan material mapping failed: %s"),Package));
             Batch->SetCollisionEnabled(AuthoredSolid?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);
             if(AuthoredSolid){Batch->SetCollisionObjectType(ECC_WorldStatic);Batch->SetCollisionResponseToAllChannels(ECR_Block);}
-            Batch->SetCanEverAffectNavigation(false);Batch->SetGenerateOverlapEvents(false);Batch->SetCastShadow(true);Batch->SetEvaluateWorldPositionOffset(Alive);
+            Batch->SetCanEverAffectNavigation(false);Batch->SetGenerateOverlapEvents(false);Batch->SetCastShadow(true);Batch->SetEvaluateWorldPositionOffset(Alive||Alder);
+            if(Alder){Batch->ComponentTags.Add(TEXT("StudioAlderUnderwood"));Batch->SetBoundsScale(1.35f);}
             if(Alive){Batch->ComponentTags.Add(TEXT("GroundContactRooted"));Batch->SetBoundsScale(1.55f);Out.RootedGroundInstances+=unsigned(Group.Items.Num());}
             if(AuthoredSolid)Out.PhysicalScanInstances+=unsigned(Group.Items.Num());
-            const int32 End=Solid?13000:Alive?5300:3300;Batch->SetCullDistances(End*4/5,End);Batch->SetWorldPositionOffsetDisableDistance(End);
+            const int32 End=Alder?9000:Solid?13000:Alive?5300:3300;Batch->SetCullDistances(End*4/5,End);Batch->SetWorldPositionOffsetDisableDistance(End);
             TArray<TWeakObjectPtr<UPrimitiveComponent>> Colliders;if(SeatWitness)Colliders.Reserve(Group.Items.Num());
             for(const auto& P:Group.Items)
             {
                 if(SeatWitness)Colliders.AddDefaulted();
-                const FTransform Pose=Transform(P,Bounds,false);if(!Pose.IsValid()||Pose.GetScale3D().GetMin()<=0.)return Fail(TEXT("Invalid scan pose"));Poses.Add(Pose);
+                const FTransform Pose=Transform(P,Bounds,Alder);if(!Pose.IsValid()||Pose.GetScale3D().GetMin()<=0.)return Fail(TEXT("Invalid scan pose"));Poses.Add(Pose);
+                if(Alder&&P.Interaction==Contact::Trunk)
+                {
+                    // Same conservative young trunk-only proxy as native
+                    // skeletal saplings, based on actual source dimensions.
+                    if(P.Variant>=2||P.Scale<.93||P.Scale>1.07||P.TargetLengthM!=0.)return Fail(TEXT("Invalid native-scale Alder trunk placement"));
+                    const double Height=Bounds.GetSize().Z*Pose.GetScale3D().Z;
+                    const float RadiusCm=float(FMath::Clamp(Height*.012,4.,17.));
+                    const float HalfHeight=float(FMath::Clamp(Height*.15,25.,200.));
+                    auto* Trunk=NewObject<UCapsuleComponent>(&Owner,NAME_None,RF_Transient|RF_DuplicateTransient);Attach(Trunk);
+                    Trunk->SetCapsuleSize(RadiusCm,FMath::Max(RadiusCm,HalfHeight));Trunk->SetRelativeLocation(FVector(P.X*100.,P.Y*100.,(P.Z+P.EmbedM)*100.+HalfHeight));
+                    Trunk->SetCollisionEnabled(ECollisionEnabled::QueryOnly);Trunk->SetCollisionObjectType(ECC_WorldStatic);Trunk->SetCollisionResponseToAllChannels(ECR_Block);Trunk->SetGenerateOverlapEvents(false);Trunk->SetCanEverAffectNavigation(false);Trunk->SetHiddenInGame(true);Trunk->RegisterComponent();
+                    if(!Trunk->IsRegistered())return Fail(TEXT("Alder trunk collider failed"));++Out.TreeColliders;
+                    if(SeatWitness)Colliders.Last()=Trunk;
+                }
+                else if(Alder&&(P.Variant!=2||P.Interaction!=Contact::None||P.Scale<.93||P.Scale>1.07||P.TargetLengthM!=0.))
+                    return Fail(TEXT("Invalid visual-only Alder seedling placement"));
                 if(Solid&&!AuthoredSolid)
                 {
                     auto* Shape=NewObject<UBoxComponent>(&Owner,NAME_None,RF_Transient|RF_DuplicateTransient);Attach(Shape);
@@ -401,13 +442,15 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
             Batch->InstancingRandomSeed=int32(Mix(uint64(uint32(Plan.X))<<32^uint32(Plan.Y)^Key)&0x7ffffffeull)+1;
             Batch->AddInstances(Poses,false,false,false);Batch->RegisterComponent();
             if(!Batch->IsRegistered()||Batch->GetInstanceCount()!=Poses.Num())return Fail(TEXT("Scanned assembly registration mismatch"));
+            if(Alder)UE_LOG(LogTemp,Display,TEXT("STUDIO_ALDER_BATCH variant=%u source=%s material=%s wpo=%d actual_native_scale=1 count=%d"),
+                Group.Variant,Package,Sources::AlderWindLeaf,int32(Batch->bEvaluateWorldPositionOffset),Batch->GetInstanceCount());
             for(int32 I=0;I<Poses.Num();++I)
             {
                 FTransform Actual;if(!Batch->GetInstanceTransform(I,Actual,false)||!SamePose(Actual,Poses[I]))return Fail(TEXT("Native scan pose readback failed"));
                 if(SeatWitness)
                 {
                     const auto& P=Group.Items[I];FSeatedItem Item;Item.Id=P.Id;Item.AssemblyId=P.AssemblyId;Item.Kind=P.Kind;Item.Variant=P.Variant;Item.Component=Batch;Item.StaticIndex=I;Item.PhysicalCollider=Colliders[I];
-                    Item.SourceHeel=FVector(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z);Item.InitialHeelWorld=Batch->GetComponentTransform().TransformPosition(Actual.TransformPosition(Item.SourceHeel));Item.EmbedCm=P.EmbedM*100.;
+                    Item.SourceHeel=Alder?FVector(0,0,Bounds.Min.Z):FVector(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z);Item.InitialHeelWorld=Batch->GetComponentTransform().TransformPosition(Actual.TransformPosition(Item.SourceHeel));Item.EmbedCm=P.EmbedM*100.;
                     Out.SeatedItems.Add(MoveTemp(Item));
                 }
                 const FMatrix44f Matrix(Actual.ToMatrixWithScale());Out.PoseDigest=FCrc::MemCrc32(&Matrix,sizeof(Matrix),Out.PoseDigest);

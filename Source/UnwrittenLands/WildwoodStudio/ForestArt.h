@@ -16,7 +16,7 @@ using Verdant::Lantern::Rules::Mix;
 using Verdant::Lantern::Rules::Unit;
 inline constexpr double TileM=16., PatchStepM=4.5, CanopyStepM=6.2, Pi=3.141592653589793;
 inline constexpr unsigned TileBudget=320, CanopyBudget=12;
-enum class Role:unsigned char { Spruce,Aspen,SpruceYoung,AspenYoung,Fern,Grass,Flower,Moss,Stone,Root,Deadwood,Stump,Cliff,Count };
+enum class Role:unsigned char { Spruce,Aspen,SpruceYoung,AspenYoung,Fern,Grass,Flower,Moss,Stone,Root,Deadwood,Stump,Cliff,AlderYoung,Count };
 enum class Assembly:unsigned char { Canopy,FernBed,Deadfall,Regrowth,RockRidge,EdgeMeadow,GroundMass,TrunkGrove,GapSuccession,LargeDeadfall,RiverShelf,RockCompanion };
 enum class Contact:unsigned char { None,Rooted,Trunk,Obstacle };
 struct Site
@@ -101,16 +101,27 @@ inline bool Safe(const Site& s,double slope,double channelGap)
         s.Moisture>=0.&&s.Moisture<=1.&&s.Exposure>=0.&&s.Exposure<=1.&&s.CanopyPotential>=0.&&s.CanopyPotential<=1.&&s.FernPotential>=0.&&s.FernPotential<=1.&&s.RockPotential>=0.&&s.RockPotential<=1.;
 }
 constexpr bool Mature(Role k){return k==Role::Spruce||k==Role::Aspen;}
-constexpr bool Young(Role k){return k==Role::SpruceYoung||k==Role::AspenYoung;}
+constexpr bool StaticYoung(Role k){return k==Role::AlderYoung;}
+constexpr bool Young(Role k){return k==Role::SpruceYoung||k==Role::AspenYoung||StaticYoung(k);}
 constexpr bool Rooted(Role k){return k==Role::Fern||k==Role::Grass||k==Role::Flower;}
 constexpr bool Ecological(Assembly a){return a==Assembly::TrunkGrove||a==Assembly::GapSuccession||a==Assembly::LargeDeadfall||a==Assembly::RiverShelf||a==Assembly::RockCompanion;}
-constexpr unsigned Variants(Role k){switch(k){case Role::Spruce:case Role::Aspen:return 3;case Role::SpruceYoung:case Role::AspenYoung:return 1;case Role::Fern:return 4;case Role::Grass:return 17;case Role::Flower:return 5;case Role::Moss:return 6;case Role::Root:return 2;case Role::Stone:case Role::Deadwood:case Role::Stump:case Role::Cliff:return 1;default:return 0;}}
+constexpr unsigned Variants(Role k){switch(k){case Role::Spruce:case Role::Aspen:return 3;case Role::SpruceYoung:case Role::AspenYoung:return 1;case Role::AlderYoung:return 3;case Role::Fern:return 4;case Role::Grass:return 17;case Role::Flower:return 5;case Role::Moss:return 6;case Role::Root:return 2;case Role::Stone:case Role::Deadwood:case Role::Stump:case Role::Cliff:return 1;default:return 0;}}
 constexpr unsigned Variant(Role k,std::uint64_t seed,bool interior)
 {
     if(k==Role::Fern){constexpr unsigned large[]={1,2},small[]={0,3};return interior?large[seed%2]:small[seed%2];}
     if(k==Role::Grass){constexpr unsigned tall[]={0,1,2,8,9,10};constexpr unsigned fringe[]={3,4,5,6,7,11,12,13,14,15,16};return interior?tall[seed%6]:fringe[seed%11];}
     return unsigned(seed%std::max(1u,Variants(k)));
 }
+// Source eligibility is actual measured dimensions; portable callers without
+// them leave old plans unchanged. Alder only occupies new, humid dry-bank and
+// gap succession—not mature canopy or old canonical Wildwood.
+inline bool AlderHabitat(const Site& h,double regional,const CrownMetrics* metrics,unsigned variant)
+{
+    return metrics&&metrics->Scan(Role::AlderYoung,variant)&&!h.Wet&&!h.Channel&&h.WaterDepthM<=.001&&
+        h.DrainageDistanceM>=1.7&&h.DrainageDistanceM<=12.&&h.Moisture>=.48&&h.RockPotential<.58&&
+        regional<(.21+.48*h.Moisture);
+}
+inline double AlderNativeScale(std::uint64_t key){return .93+.14*Unit(key^0x448bu);}
 struct Child {Role Kind;double X,Y,Scale,Target,Heel,Embed;Contact How;bool Interior;};
 // Hand-composed relative relationships, not a randomized independent asset list.
 // A deadfall has a long log axis, moss near its damp edge, roots, and smaller
@@ -425,11 +436,15 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             if(roll<.80*Ecology::SuccessionWeight(h,c))
             {
                 const double broad=std::clamp(.22+.52*c.BroadleafShare()+.17*h.Moisture-.13*h.Exposure,.24,.86);
-                const Role role=Unit(k^0x118bull)<broad?Role::AspenYoung:Role::SpruceYoung;
-                const auto* dim=metrics?metrics->Scan(role,0):nullptr;const double height=dim?dim->HeightM:2.5;
+                Role role=Unit(k^0x118bull)<broad?Role::AspenYoung:Role::SpruceYoung;
+                unsigned variant=0;
+                const unsigned alder=unsigned(k%2u); // only the two actual observed saplings
+                if(role==Role::AspenYoung&&AlderHabitat(h,Region(x,y,21.,seed,0xa17eull),metrics,alder)&&Unit(k^0x8d1bull)<.58)
+                {role=Role::AlderYoung;variant=alder;}
+                const auto* dim=metrics?metrics->Scan(role,variant):nullptr;const double height=dim?dim->HeightM:2.5;
                 const double target=1.4+1.9*Unit(k^0x13full);
-                const double scale=std::clamp(target/height,.72,1.35);
-                p={Mix(k),k,Assembly::GapSuccession,role,0,x,y,0.,0.,0.,1.,2.*Pi*Unit(k^0x444ull),scale,0.,.30,.025,Contact::Trunk};
+                const double scale=StaticYoung(role)?AlderNativeScale(k):std::clamp(target/height,.72,1.35);
+                p={Mix(k),k,Assembly::GapSuccession,role,variant,x,y,0.,0.,0.,1.,2.*Pi*Unit(k^0x444ull),scale,0.,.30,.025,Contact::Trunk};
             }
             else if(roll>.80&&Unit(k^0x70ull)<.83*Ecology::DeadfallWeight(h,c))
             {
@@ -527,6 +542,10 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             if(x<minX-1.8||x>maxX+1.8||y<minY-1.8||y>maxY+1.8)continue;
             const auto h=sample(x,y);if(!Safe(h,.55,1.7)||h.Wet||h.WaterDepthM>.001||Unit(k^0x3ull)>.75*Ecology::RiverShelfWeight(h))continue;
             Placement p=MassPlant(k,k,x,y,h,.62,metrics);p.Group=Assembly::RiverShelf;p.Id=Mix(k^0x914ull);p.Yaw=std::atan2(h.NormalY,h.NormalX)+Pi*.5;
+            // Small actual observed alder seedling replaces only a non-solid
+            // visual bank choice; never its own false trunk blocker.
+            if(AlderHabitat(h,Region(x,y,15.,seed,0x191aull),metrics,2)&&Unit(k^0x87ull)<.34)
+            {p.Kind=Role::AlderYoung;p.Variant=2;p.Scale=AlderNativeScale(k);p.TargetLengthM=0.;p.HeelRadiusM=.16;p.EmbedM=.012;p.Z=h.HeightM-p.EmbedM;p.Interaction=Contact::None;p.Yaw=2.*Pi*Unit(k^0x78ull);}
             if(eligible(p,h,.55,1.7))candidates.push_back(p);
         }
     }
