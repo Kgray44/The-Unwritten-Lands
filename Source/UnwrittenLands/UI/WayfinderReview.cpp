@@ -71,7 +71,11 @@ void AWayfinderHUD::StartReview()
     if (FParse::Param(FCommandLine::Get(), TEXT("WildwoodStudioCoverage")))
         FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this,&AWayfinderHUD::StudioCoverageStep));
     else if (FParse::Param(FCommandLine::Get(), TEXT("WildwoodStudioReview")))
-        FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this,&AWayfinderHUD::StudioReviewStep),.1f);
+        {
+#if UE_BUILD_DEVELOPMENT
+        StartStudioReview();
+#endif
+    }
     else if (FParse::Param(FCommandLine::Get(), TEXT("WayfinderProfile")))
         FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this, &AWayfinderHUD::ProfileStep));
     else

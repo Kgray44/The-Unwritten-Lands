@@ -241,6 +241,8 @@ void AWayfinderHUD::BeginPlay()
 #if WITH_EDITOR
     StartReview();
     StartWheelReview();
+#elif UE_BUILD_DEVELOPMENT
+    StartStudioReview();
 #endif
     EnableInput(OwnerPC);
     if (InputComponent)

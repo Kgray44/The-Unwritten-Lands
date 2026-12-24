@@ -1,0 +1,143 @@
+"""Private isolated Studio Development package; never publishes or mutates ordinary launch pointers.
+
+A normal package and this separate private package both occupy the same four-slot
+retention ceiling. No deletion is authorized by this driver. A staged failure
+continues occupying a slot until explicitly reconciled. The original Lantern
+private package restrictions remain unchanged; this separately reviewed Studio
+scope admits only required owned sources after real native and visual evidence.
+"""
+from __future__ import annotations
+import argparse,hashlib,json,os,re,shutil,sys
+from pathlib import Path
+import StudioProject as S
+from StudioNative import inspect,monitored,foreign_native
+import Retention
+
+ROOT=S.ROOT
+PACKAGES=ROOT/'StudioPackages'
+
+def read(path):return json.loads(path.read_text(encoding='utf-8-sig'))
+def digest(path):
+    with path.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
+def require(ok,why):
+    if not ok:raise RuntimeError(why)
+def identity(value):return bool(re.fullmatch('[0-9a-f]{40}',value))
+def attempt_id(value):return bool(re.fullmatch('[a-z0-9-]{1,24}',value))
+
+def capacity(root,packages,own=None):
+    """Read-only admission. Called under sole native worker and registry locks."""
+    known=Retention.inventory(root)
+    occupied=[]
+    if packages.exists():
+        Retention.regular(packages)
+        require(packages.is_dir(),'Studio package directory invalid')
+        for slot in packages.iterdir():
+            Retention.regular(slot)
+            require(slot.is_dir() and re.fullmatch('[a-f0-9]{12}-[a-z0-9-]{1,24}',slot.name),'Unknown private package preserved; resolve occupancy')
+            occupied.append(slot)
+    require(len(known)+len(occupied)+(0 if own in occupied else 1)<=4,'Four total retained/staged packages already occupied; no deletion authorized')
+    return {'normal':sorted(known),'studio':[p.name for p in occupied]}
+
+def exact_receipt(commit,copy,route,coverage,approval):
+    record=read(S.regular(copy,copy/'studio-copy.json'));work=copy/'Project'
+    require(record.get('source')==commit and Path(record.get('project',''))==work and record.get('saved_journey_authority') is False,'Exact independent project source required')
+    require(S.source_identity(commit,work)==record['source_tree_sha256'],'Native source differs from approved copy')
+    for rel,name in (('UnwrittenLands.uproject','project_sha256'),('Config/DefaultEngine.ini','private_renderer_sha256')):
+        require(digest(S.regular(work,work/rel))==record[name],'Private project descriptor/renderer changed')
+    for path,expected in ((route,'LOCAL_EDITOR_ROUTE_PASS_PENDING_VISUAL_REVIEW'),(coverage,'LOCAL_EDITOR_COVERAGE_PASS_PENDING_VISUAL_REVIEW')):
+        q=read(S.regular(ROOT,path))
+        require(q.get('source')==commit and q.get('status')==expected and q.get('editor_exit')==0 and q.get('game_exit')==0 and q.get('copy_receipt_sha256')==digest(copy/'studio-copy.json'),'Same-source actual rendered editor route/coverage required')
+        require(q.get('editor_dll_sha256')==digest(S.regular(work,work/'Binaries/Win64/UnrealEditor-UnwrittenLands.dll')),'Qualified editor binary changed')
+    reviewed=read(S.regular(ROOT,approval)); first=read(route); wide=read(coverage)
+    images={name:row['sha256'] for proof in (first,wide) for name,row in proof['images'].items()}
+    require(reviewed.get('source')==commit and reviewed.get('scope')=='STUDIO_PRIVATE_LOCAL_PACKAGE_ONLY' and reviewed.get('private_local_package_allowed') is True and reviewed.get('ground_profile')=='exact_reference' and reviewed.get('editor_route_sha256')==digest(route) and reviewed.get('editor_coverage_sha256')==digest(coverage) and reviewed.get('reviewed_images')==images and reviewed.get('visual_status')=='ACCEPTED_LOCAL_PREVIEW','Actual exact owner-reviewed Studio-specific art/geometry evidence required; ordinary Lantern gate not modified')
+    for q in (first,wide):
+        for row in q['images'].values():require(digest(S.regular(ROOT,Path(row['file'])))==row['sha256'],'Reviewed image changed')
+    return record,work,first
+
+def licensed_sources(record,work,commit):
+    ticket,rows=S.private_ticket()
+    require(ticket==record['private_ticket'],'Exact approved private ticket changed')
+    for row in rows:
+        p=S.regular(work,work.joinpath(*S.LP.entry_name(row['package']).parts))
+        require(p.stat().st_size==row['bytes'] and digest(p)==row['sha256'],'Retained private input changed: '+row['package'])
+    # Existing tracked LFS and the independently verified local outfit remain exact.
+    for line in S.git('lfs','ls-files','-l',commit).splitlines():
+        h,_,name=line.split(' ',2);require(digest(S.regular(work,work/name))==h,'Tracked LFS input changed: '+name)
+    for name,h in S.LocalOutfit.BOUND.items():require(digest(S.regular(work,work/S.LocalOutfit.TAILOR/name))==h,'Private outfit changed')
+    sys.path.insert(0,str(S.REPO/'Tests/WildwoodStudio'))
+    from ArtEvidence import source,LIMITS
+    required=[source(role,v) for role,count in enumerate(LIMITS) for v in range(count)]
+    required.extend(['/Game/Foundry/Scans/Floor/wjvpaff_tier_1/Materials/MI_wjvpaff',
+                     *['/Game/Foundry/RuntimeFoliage/LivingGround/'+n for n in ('MI_LivingGrass','MI_LivingFern','MI_LivingFlower','MPC_LivingGroundWind')]])
+    require(len(set(required))==len(required),'Duplicate required native source')
+    folders=set()
+    for package in required:
+        require(package.startswith('/Game/'),'Unexpected private source path')
+        src=S.regular(work,work/'Content'/(package[6:]+'.uasset'))
+        # UAT cooks admitted source folders plus real dependency closure; do not
+        # transplant or cook the separate authored Lantern reference map by fiat.
+        folders.add(src.parent.as_posix())
+    return sorted(folders),required
+
+def package(commit,tag,copy,route,coverage,approval):
+    require(os.name=='nt' and ROOT.drive.casefold()=='d:' and S.git('rev-parse','HEAD').strip()==commit and not S.git('status','--porcelain'),'D-only clean exact project branch required')
+    require(copy.parent==S.PROJECT_ROOT and copy.resolve()==copy,'Exact isolated copy path required')
+    slot=PACKAGES/(commit[:12]+'-'+tag)
+    result=ROOT/'Evidence'/f'studio-package-{commit[:8]}-{tag}-result.json'
+    require(not slot.exists() and not result.exists(),'Fresh package identity required; preserve old stage')
+    os.environ['UNWRITTEN_D_BUILD']='1'
+    import Package as P
+    def player_window():
+        require(not P.playing() and not foreign_native(),'Owner or native worker active')
+    P.player_window=player_window
+    with P.lock('worker'):
+        player_window();P.preflight()
+        require(not P.ACTIVE.exists() and not P.PENDING.exists(),'Canonical worker active/pending')
+        with P.lock('registry'):
+            initial=capacity(ROOT,PACKAGES)
+            normal_pointers={name:digest(ROOT/name) for name in ('latest.json','lantern-preview.json') if (ROOT/name).is_file()}
+        record,work,editor=exact_receipt(commit,copy,route,coverage,approval)
+        folders,required=licensed_sources(record,work,commit)
+        require(shutil.disk_usage(ROOT).free>=S.FLOOR+30*1024**3,'D reserve plus private packaging margin required')
+        editor_stamp=editor.get('executable_stamp_attempt') or route.name.removeprefix('studio-native-'+commit[:8]+'-').removesuffix('-result.json')
+        require(attempt_id(editor_stamp),'Qualified native build stamp identity missing')
+        stamp=S.regular(work,work/'Intermediate/GenesisBuild.h')
+        require(stamp.read_text()==f'#pragma once\nnamespace Genesis::RunningBuild {{ inline constexpr auto Title=TEXT("Studio {editor_stamp}"); inline constexpr auto Revision=TEXT("{commit[:8]}"); }}\n','Qualified source stamp changed')
+        with P.lock('registry'):
+            capacity(ROOT,PACKAGES);PACKAGES.mkdir(exist_ok=True);slot.mkdir()
+        out={'status':'RUNNING','source':commit,'project':str(work),'package':str(slot),'private_only':True,'publication_authority':False,'normal_pointers_unchanged':False,'saved_journey_authority':False,'copy_sha256':digest(copy/'studio-copy.json'),'editor_route_sha256':digest(route),'coverage_sha256':digest(coverage),'visual_review_sha256':digest(approval),'required_sources':required,'initial_capacity':initial}
+        P.write(result,out)
+        try:
+            build=P.UE/'Engine/Build/BatchFiles';project=work/'UnwrittenLands.uproject';stage=slot/'Stage'
+            ec,sec=monitored(P,[build/'Build.bat','UnwrittenLands','Win64','Development',f'-Project={project}','-MaxParallelActions=2','-NoHotReloadFromIDE'],slot/'NativeGameBuild.log',2700)
+            out.update(game_build_exit=ec,game_build_seconds=sec);P.write(result,out);require(ec==0 and 'Result: Succeeded' in (slot/'NativeGameBuild.log').read_text(errors='replace'),'Actual Development target failed')
+            player_window();ec,sec=monitored(P,[build/'RunUAT.bat','BuildCookRun',f'-project={project}','-noP4','-unattended','-platform=Win64','-clientconfig=Development','-skipbuildeditor','-skipbuild','-cook','-map=/Game/UnwrittenLands/Worlds/Maps/L_Windward+/Game/ThirdPerson/Lvl_ThirdPerson','-cookdir='+'+'.join(folders),'-stage','-pak',f'-stagingdirectory={stage}','-utf8output','-nocompileuat','-UbtArgs=-MaxParallelActions=2'],slot/'CookStage.log',5400)
+            out.update(cook_exit=ec,cook_seconds=sec);P.write(result,out)
+            cook=(slot/'CookStage.log').read_text(errors='replace')
+            require(ec==0 and not re.search(r'Failed to compile Material .*Default Material will be used in game|Cooking a material resource .*doesn.t have a valid ShaderMap|maximum ps_5_0 sampler register index',cook),'Actual private cook failed or invalid material shader')
+            exe=S.regular(stage,stage/'Windows/UnwrittenLands/Binaries/Win64/UnwrittenLands.exe')
+            manifest=Retention.manifest(stage);P.write(slot/'stage-files.json',manifest)
+            profile=ROOT/'Tests'/f'WayfinderTest-Studio-Package-{commit[:8]}-{tag}'
+            require(not profile.exists(),'Fresh actual packaged diagnostic profile required');profile.mkdir()
+            log=slot/'PackagedGame.log'
+            ec,sec=monitored(P,[exe,'/Game/UnwrittenLands/Worlds/Maps/L_Windward?game=/Script/UnwrittenLands.HorizonMode','-unattended','-RenderOffscreen','-WaymarkTest','-WildwoodStudioProject','-WildwoodStudioReview','-SaveToUserDir',f'-UserDir={profile}','-ForceRes','-ResX=1280','-ResY=720','-Windowed','-NoSplash','-NoSound',f'-ABSLOG={log}'],slot/'PackagedGame.process.log',900)
+            proof=inspect(log,profile,commit,editor_stamp,ec)
+            proof.update(runtime='packaged_development',status='LOCAL_PACKAGED_ROUTE_PASS_PENDING_VISUAL_REVIEW',package_built=True)
+            require(proof['terrain_digest']==editor['terrain_digest'],'Cooked world identity differs from editor proof')
+            require(Retention.manifest(stage)==manifest,'Private packaged stage changed during smoke')
+            out.update(packaged_game_exit=ec,packaged_game_seconds=sec,package_built=True,package_native_proof=proof,manifest_sha256=digest(slot/'stage-files.json'),exe=str(exe),exe_sha256=digest(exe),normal_pointers_unchanged=all(digest(ROOT/n)==h for n,h in normal_pointers.items()))
+            require(out['normal_pointers_unchanged'],'Ordinary release pointer changed')
+            with P.lock('registry'):out['final_capacity']=capacity(ROOT,PACKAGES,own=slot)
+            out.update(status='LOCAL_PRIVATE_PACKAGE_PASS_PENDING_VISUAL_REVIEW');P.write(result,out);P.write(slot/'receipt.json',out)
+        except BaseException as exc:
+            out.update(status='FAIL',error=str(exc));P.write(result,out);raise
+    return out
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__);p.add_argument('--sha',required=True);p.add_argument('--attempt',required=True);p.add_argument('--copy-root',required=True,type=Path)
+    p.add_argument('--editor-route',required=True,type=Path);p.add_argument('--editor-coverage',required=True,type=Path);p.add_argument('--visual-approval',required=True,type=Path)
+    p.add_argument('--owner-private-studio-package-reviewed',required=True,action='store_true')
+    a=p.parse_args();require(identity(a.sha) and attempt_id(a.attempt),'Exact candidate identity required')
+    print(json.dumps(package(a.sha,a.attempt,a.copy_root,a.editor_route,a.editor_coverage,a.visual_approval),indent=2))
+if __name__=='__main__':main()

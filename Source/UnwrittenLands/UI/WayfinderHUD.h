@@ -192,10 +192,16 @@ private:
     FVector GustLevels = FVector::ZeroVector;
     float WindAngle = 0.f;
     bool HasWind = false;
+#if UE_BUILD_DEVELOPMENT
+    void StartStudioReview();
+    bool StudioReviewStep(float Dt);
+    int32 StudioReviewIndex=0;
+    double StudioReviewAt=0.;
+    FVector StudioWalkStart=FVector::ZeroVector;
+#endif
 #if WITH_EDITOR
     void StartReview();
     bool ReviewStep(float Dt);
-    bool StudioReviewStep(float Dt);
     bool StudioCoverageStep(float Dt);
     int32 ReviewIndex = 0;
     int32 FileWaits = 0;
