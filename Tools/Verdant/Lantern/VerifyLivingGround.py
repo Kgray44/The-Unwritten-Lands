@@ -6,7 +6,7 @@ root=Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())).resolve(
 assert root==Path(r'D:\UnwrittenLands\LanternLivingGroundStudy')
 sys.path.insert(0,str(Path(r'D:\UnwrittenLands\LanternLivingGround\Tools\Verdant\Lantern')))
 from LivingGroundWind import WIND,COLOR
-from GrassDurable import effective_surface
+from GrassDurable import effective_surface,effective_base
 def sha(p):
  with p.open('rb') as f:return hashlib.file_digest(f,'sha256').hexdigest()
 receipt=root/'Saved/LanternPrivate/receipt.json'
@@ -34,6 +34,7 @@ for r in data['rows']:
  if root_pin==u.MaterialProperty.MP_WORLD_POSITION_OFFSET:walk(lib.get_material_property_input_node(master,u.MaterialProperty.MP_BASE_COLOR))
  assert WIND in codes and COLOR in codes and master.get_editor_property('max_world_position_offset_displacement')==45.
  assert lib.has_material_usage(derived,u.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
+ assert effective_base(derived,'shading_model',u)==u.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE
  proof.append({'source':r['source'],'derived':r['derived'],'actual_connected_wind':True,'actual_connected_color':True,'source_texture_parameters_preserved':True})
  u.log('LANTERN_LIVING_GROUND_FRESH '+r['derived'])
 (root/'Saved/LivingGroundFresh.json').write_text(json.dumps({'author_sha256':sha(author),'rows':proof},indent=2))

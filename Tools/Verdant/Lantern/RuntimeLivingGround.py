@@ -66,25 +66,31 @@ def source_graph(mat,sp,role):
   gu=lambda x:u.Guid(a=x[0],b=x[1],c=x[2],d=x[3])
   base=gu((0x69B8D336,0x16ED4D49,0x9AA49729,0x2F050F7A))
   wpo=gu((0xF905F895,0xD5814314,0x916D2434,0x8C40CE9E))
+  subsurface=gu((0x5B8FC679,0x51CE4082,0x9D777BEE,0xF4F72C44))
   # Native GUIDs from installed FMaterialAttributeDefinitionMap.
   get=node(mat,u.MaterialExpressionGetMaterialAttributes,attribute_get_types=[base,wpo])
   connect(old,old_out,get,input_pin(get,'MaterialAttributes'))
   pigment=custom(mat,COLOR,[('Pigment',get,output(get,'BaseColor'))])
   add=node(mat,u.MaterialExpressionAdd)
   connect(get,output(get,'WorldPositionOffset'),add,'A');connect(motion,'',add,'B')
-  setnode=node(mat,u.MaterialExpressionSetMaterialAttributes,attribute_set_types=[base,wpo])
+  transmission=custom(mat,'return saturate(Pigment*.65);',[('Pigment',pigment,'')])
+  setnode=node(mat,u.MaterialExpressionSetMaterialAttributes,attribute_set_types=[base,wpo,subsurface])
   connect(old,old_out,setnode,input_pin(setnode,'MaterialAttributes'))
-  connect(pigment,'',setnode,input_pin(setnode,'BaseColor'));connect(add,'',setnode,input_pin(setnode,'WorldPositionOffset'))
+  connect(pigment,'',setnode,input_pin(setnode,'BaseColor'));connect(add,'',setnode,input_pin(setnode,'WorldPositionOffset'));connect(transmission,'',setnode,input_pin(setnode,'SubsurfaceColor'))
   assert lib.connect_material_property(setnode,'',attrs)
  else:
   old=lib.get_material_property_input_node(mat,prop.MP_BASE_COLOR);assert old
   pigment=custom(mat,COLOR,[('Pigment',old,lib.get_material_property_input_node_output_name(mat,prop.MP_BASE_COLOR))])
   assert lib.connect_material_property(pigment,'',prop.MP_BASE_COLOR)
+  transmission=custom(mat,'return saturate(Pigment*.65);',[('Pigment',pigment,'')])
+  assert lib.connect_material_property(transmission,'',prop.MP_SUBSURFACE_COLOR)
   oldmotion=lib.get_material_property_input_node(mat,prop.MP_WORLD_POSITION_OFFSET)
   if oldmotion:
    add=node(mat,u.MaterialExpressionAdd)
    connect(oldmotion,lib.get_material_property_input_node_output_name(mat,prop.MP_WORLD_POSITION_OFFSET),add,'A');connect(motion,'',add,'B');motion=add
   assert lib.connect_material_property(motion,'',prop.MP_WORLD_POSITION_OFFSET)
+ mat.set_editor_property('two_sided',True)
+ mat.set_editor_property('shading_model',u.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
  mat.set_editor_property('max_world_position_offset_displacement',45.)
  errors=lib.recompile_material(mat);assert not errors,errors
  assert assets.save_loaded_asset(mat,False)
@@ -104,12 +110,13 @@ for name,source,kind in [
  for i,item in enumerate(reversed(chain)):
   target='MI_Living'+name if i==len(chain)-1 else 'MI_Living'+name+'_Parent'+str(i)
   derived=tools.duplicate_asset(target,folder,item);assert derived and derived!=item
-  lib.set_material_instance_parent(derived,parent);lib.update_material_instance(derived)
+  lib.set_material_instance_parent(derived,parent)
+  props=derived.get_editor_property('base_property_overrides');props.set_editor_property('override_shading_model',True);props.set_editor_property('shading_model',u.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE);derived.set_editor_property('base_property_overrides',props);lib.update_material_instance(derived)
   assert assets.save_loaded_asset(derived,False);parent=derived
  after=effective_surface(parent,lib)
  assert all(after[k][n]==v for k,params in before.items() for n,v in params.items()),source
  assert parent.get_editor_property('parent') and lib.has_material_usage(parent,u.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES)
- rows.append({'source':source,'derived':parent.get_path_name(),'source_master':base.get_path_name(),'derived_master':master.get_path_name(),'effective_source_surface_preserved':True,'wind_bound_cm':45.,'pigment_response':'source-linear restrained chroma and leaf response'})
+ rows.append({'source':source,'derived':parent.get_path_name(),'source_master':base.get_path_name(),'derived_master':master.get_path_name(),'effective_source_surface_preserved':True,'wind_bound_cm':45.,'pigment_response':'source-linear restrained chroma and leaf response','transmission':'two-sided foliage from real source pigment'})
  u.log('LANTERN_LIVING_GROUND_AUTHOR role='+name+' source_graph_retained=1 wind_connected=1')
 intact()
 files=[{'package':p.relative_to(root).as_posix(),'bytes':p.stat().st_size,'sha256':sha(p)} for p in sorted((root/'Content/Foundry/RuntimeFoliage/LivingGround').glob('*.uasset'))]
