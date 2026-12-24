@@ -1,0 +1,396 @@
+{
+  "source_study": "FoundryTrees",
+  "source_master": "/ProceduralVegetationEditor/SampleAssets/Materials/MasterMaterials/MA_Foliage_Trees",
+  "source_files": [
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/Leaf_European_Aspen_01.uasset",
+      "source_sha256": "c7874c0f66c5ffc2c91ae8e277262abf325e20a626fcf9cdd8bd2bd91996da05",
+      "source_bytes": 81605
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/Leaf_European_Aspen_02.uasset",
+      "source_sha256": "5de0ca964f99c4889796e1f442ba39503ce70754ac7871648aed28554a9af27d",
+      "source_bytes": 82048
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/Leaf_European_Aspen_03.uasset",
+      "source_sha256": "08ab00c6cf2486090abead9fbabeee92de1a502af8b73df498c7d2dddabaab11",
+      "source_bytes": 82458
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/Leaf_European_Aspen_04.uasset",
+      "source_sha256": "c3a9c4630c0849e240176fa430f86c6bf053715bb0fb36196cca9db1e4990892",
+      "source_bytes": 84007
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/Leaf_European_Aspen_05.uasset",
+      "source_sha256": "e44052de3531ac9d7850ac4315ec2bc6743483124a6f3764669d1ffd8d004c55",
+      "source_bytes": 83839
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/Leaf_European_Aspen_06.uasset",
+      "source_sha256": "ccb6b19b5b9f47300696aefd6ec612eeb291237eca5a1f3ec82b9f821879b455",
+      "source_bytes": 83246
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/Leaf_European_Aspen_07.uasset",
+      "source_sha256": "e989b1d97d0a86ea2d86546c1d3120c607e4c122bcb7f7c77af4e8826be10017",
+      "source_bytes": 84879
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/Leaf_European_Aspen_11.uasset",
+      "source_sha256": "70dc8561a0ca2cd7a07928255a9e8775ca2d723d6ff5f5826ba03848921a6566",
+      "source_bytes": 104734
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/Leaf_European_Aspen_12.uasset",
+      "source_sha256": "a55aeeeab0351dc882e4efc274d0d2ba0bb4fae195b5b3393383072eb1c85903",
+      "source_bytes": 105473
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/Leaf_European_Aspen_13.uasset",
+      "source_sha256": "88535aaaebc755d16c0ae539acb5eb30097e2bf228b2d1486632550075bb501e",
+      "source_bytes": 106180
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/Leaf_European_Aspen_14.uasset",
+      "source_sha256": "ef659708a669cbac3c9e791fe19fb92dc95a7a1b2801a2d81c9e68945c0c21c2",
+      "source_bytes": 102969
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/Leaf_European_Aspen_15.uasset",
+      "source_sha256": "64e10a3fb5dfa201e5fb1dfececc1fd1efce5837521fac162894597df0fc3841",
+      "source_bytes": 106910
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/Leaf_European_Aspen_16.uasset",
+      "source_sha256": "938bcbb6defc9f2c63f64d23d4608fe8741fdb1290975e5ba2c8ab3ba0de13a2",
+      "source_bytes": 100905
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/Leaf_European_Aspen_17.uasset",
+      "source_sha256": "37a88f2b3808201e15a4d7335737b804ff59c4e8f5bd132c9101146efbf6116b",
+      "source_bytes": 102980
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/Leaf_European_Aspen_Bend_02.uasset",
+      "source_sha256": "7d8c058301f3618f6dbf4ce6b4c1a8f375963e2b1fd934cd7ea04c613b297186",
+      "source_bytes": 102344
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/Leaf_European_Aspen_Bend_03.uasset",
+      "source_sha256": "db3c21a7457df00e648b41f1beb744cce2bf3c7768ff78dca53a20fed0d5066f",
+      "source_bytes": 104301
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/Leaf_European_Aspen_Bend_04.uasset",
+      "source_sha256": "a2799188add2b9b585e2f7d65a205cab6525187232e38c13c042fc991cb79524",
+      "source_bytes": 105864
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/Leaf_European_Aspen_Bend_05.uasset",
+      "source_sha256": "492b28a361bc13091008c029edce50065fda403bff38ef1f7689bb62f66a5cab",
+      "source_bytes": 106583
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/Leaf_European_Aspen_Bend_06.uasset",
+      "source_sha256": "7dd0aaae82440518cc101835bb63dec3fc05f8d4d8fd8f84987e33679b79a563",
+      "source_bytes": 108549
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/Leaf_European_Aspen_Bend_07.uasset",
+      "source_sha256": "0e1088f414f935a1fe5951a405eb2019939c9ff6a40ee52fd72f8054441f45a5",
+      "source_bytes": 104373
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/Leaf_European_Aspen_Cluster_01.uasset",
+      "source_sha256": "299c4ff305a4387d13966291568681b478612313355e8a52fe2ffa5430689838",
+      "source_bytes": 179703
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/Leaf_European_Aspen_Cluster_02.uasset",
+      "source_sha256": "866eb300356276d90686c615420fe8047d994825296691f704c79debcbbdd6d4",
+      "source_bytes": 166397
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/Leaf_European_Aspen_Cluster_03.uasset",
+      "source_sha256": "0d00c8520e395f3a769daffe1c3a3740892d4e1abe087f41f6645431d22d2f04",
+      "source_bytes": 164451
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/Leaf_European_Aspen_Cluster_04.uasset",
+      "source_sha256": "e6d2431ad1cbbb1c0a867703b7a992817f444dff65de18a38694d2319398ca0f",
+      "source_bytes": 188877
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/Leaf_European_Aspen_Cluster_05.uasset",
+      "source_sha256": "7342e5c2cd7042d1afd34bd57623b595d5d2306005a1b95f23129d086ab11647",
+      "source_bytes": 170895
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/SK_Leaf_European_Aspen_11.uasset",
+      "source_sha256": "437a583aa9db593e8dc6162b6589dfba88277a43f9d82e489ae5e1945492d0ce",
+      "source_bytes": 2284
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/SK_Leaf_European_Aspen_12.uasset",
+      "source_sha256": "55b051ba4f1c1ba36e23e030f77db489779a523d8b99016e598a4362b97feb19",
+      "source_bytes": 2284
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/SK_Leaf_European_Aspen_13.uasset",
+      "source_sha256": "ae45562b587332bf33253f016d6c8a66206d3582b6be334bd386ca08527782a6",
+      "source_bytes": 2284
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/SK_Leaf_European_Aspen_14.uasset",
+      "source_sha256": "7e8cecdf53729a064f9e115356540fd017098a3c1e661dea618ba005bff3db67",
+      "source_bytes": 2284
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/SK_Leaf_European_Aspen_15.uasset",
+      "source_sha256": "1c586aaa454aee0ea56b2e9107b88a824b567aa672cb06c5f95afc860fa52976",
+      "source_bytes": 2284
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/SK_Leaf_European_Aspen_16.uasset",
+      "source_sha256": "270250284a64330f5388f2ddb57f9edb9dedc4aad08e5a3521c3b37e8a54393d",
+      "source_bytes": 2284
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/SK_Leaf_European_Aspen_17.uasset",
+      "source_sha256": "81670ea52615463f2d7b1e5fe32d152e13b5d6a35ff199580ddaf1268493bcb2",
+      "source_bytes": 2284
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/SK_Leaf_European_Aspen_Cluster_02.uasset",
+      "source_sha256": "c7ee46bd4f3104f86f0e436ccb22e91a1fa9a8b89c9e7f6cebc562d594eee49a",
+      "source_bytes": 2368
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/SK_Twig_European_Aspen_01.uasset",
+      "source_sha256": "676e23a4be74e4a36b30755f4f7829fd1a36fbf89a5284b052a17d5f05b4db1b",
+      "source_bytes": 7258
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/SK_Twig_European_Aspen_02.uasset",
+      "source_sha256": "53f2df21f0d93600acdec710501688cb33795c78ad3d523cdbd448585324cb04",
+      "source_bytes": 7692
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/SK_Twig_European_Aspen_03.uasset",
+      "source_sha256": "db69175a763c0edf1b8cc4e89d4ee7f9a1564e9d10faae2e046a3bc16149359e",
+      "source_bytes": 7699
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/SK_Twig_European_Aspen_Dead_01.uasset",
+      "source_sha256": "566e915aae2583a6564f5963f0ed1971c6c2eff4ef2495b7da35936459fdb20e",
+      "source_bytes": 6532
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/SK_Twig_European_Aspen_Dead_02.uasset",
+      "source_sha256": "045132c2a55bb8f410956e933f0778b380b58be19a86c9de3b1b9d1a09ea8a0d",
+      "source_bytes": 6709
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/SK_Twig_European_Aspen_Dead_03.uasset",
+      "source_sha256": "cd93ca177dda63d568d6dc7fba919e277de7c18488a30fde5c4e132be7c40947",
+      "source_bytes": 6611
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/SKM_Leaf_European_Aspen_11.uasset",
+      "source_sha256": "d92c6a0419e37fb98dd735b8ae9dedb7be9f7f4e5a736d921bdb9927dd928ae6",
+      "source_bytes": 194245
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/SKM_Leaf_European_Aspen_12.uasset",
+      "source_sha256": "614af2aec72f7f96dcfbd335dc183faded93a687e2724f56764dcab02a9bafcf",
+      "source_bytes": 197979
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/SKM_Leaf_European_Aspen_13.uasset",
+      "source_sha256": "410dfb6647bc70514af9ccc2a1f72780e6d1f19a677c572a0f625eb4dfad9da7",
+      "source_bytes": 197784
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/SKM_Leaf_European_Aspen_14.uasset",
+      "source_sha256": "e74b0d86231eb78e5129566e4b29cc6f1b27e9c1efdc24da87a7268552207957",
+      "source_bytes": 179105
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/SKM_Leaf_European_Aspen_15.uasset",
+      "source_sha256": "6f0a464464d729a964e8b49dd804a96596cda288885e614df701fe857ff19d7f",
+      "source_bytes": 185199
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/SKM_Leaf_European_Aspen_16.uasset",
+      "source_sha256": "ed55683c6dc8271a45fe52113abffc4b25ffa0925d96400f8b6d43c7f854dd81",
+      "source_bytes": 173938
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/SKM_Leaf_European_Aspen_17.uasset",
+      "source_sha256": "9725ca6384fcbc9544b23837ff9c176e2c0bbf573bca9c6af7498ba76a4d2d17",
+      "source_bytes": 179361
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/SKM_Leaf_European_Aspen_Cluster_02.uasset",
+      "source_sha256": "c687a88309b5efee2a8fab51734f2553de022bf34d146f27628450818c3d57f7",
+      "source_bytes": 494656
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/SKM_Twig_European_Aspen_01.uasset",
+      "source_sha256": "65144448a3192d4b18aebb292a490553b90206f98e191d840628f11f42e38e78",
+      "source_bytes": 2745062
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/SKM_Twig_European_Aspen_02.uasset",
+      "source_sha256": "bc7cbf9271ffcd89acc3f208fe9da1acd2e9a1e6412900d81539156b2f47e27e",
+      "source_bytes": 3879115
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/SKM_Twig_European_Aspen_03.uasset",
+      "source_sha256": "eb8b2d6649d5046e5fa39d4ba3445a1abd10b581c9afe24dc84afa886481e093",
+      "source_bytes": 1959228
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/SKM_Twig_European_Aspen_Dead_01.uasset",
+      "source_sha256": "b6b3bc67d6baab78b88896f5623235c227a31fdcdbe1e499bd0bdaec22b03c44",
+      "source_bytes": 1105520
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/SKM_Twig_European_Aspen_Dead_02.uasset",
+      "source_sha256": "356d609622c82502f920b7f18940f9772bc3394612de9313a7109fa6b3576061",
+      "source_bytes": 621971
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/SKM_Twig_European_Aspen_Dead_03.uasset",
+      "source_sha256": "edbe986b62a891bbfb8a45c3e9c7cbade8352dc9b964f739988c5507ef4073bb",
+      "source_bytes": 1212553
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/Twig_European_Aspen_01.uasset",
+      "source_sha256": "9665ca778e2ee7dc498a807578a02e14380f414fd0562c507f188f38754511c5",
+      "source_bytes": 556077
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/Twig_European_Aspen_02.uasset",
+      "source_sha256": "93a0db7eabb0ad6fae66fe78a87c4d0d5385c8771f08b8a66970e39bdfcafdd5",
+      "source_bytes": 674595
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/Twig_European_Aspen_03.uasset",
+      "source_sha256": "1cccfa2ae0e4db2ad8f15af3a71cbd55d25cec0bacb2b9a1ff31d8774ec7df54",
+      "source_bytes": 442546
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/Twig_European_Aspen_Dead_01.uasset",
+      "source_sha256": "9af5fa556198c242a10eb9697673837961ce1eaca4c0babd05cd0dd6957f7c67",
+      "source_bytes": 361114
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/Twig_European_Aspen_Dead_02.uasset",
+      "source_sha256": "39f62efd5c27f908c7efb559e7399bc4a49d3f8a848c19b29e64a815c867276c",
+      "source_bytes": 251756
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Instances/Twig_European_Aspen_Dead_03.uasset",
+      "source_sha256": "610755e5d6de51f00f63c7bde0cf544d476ae2cebabebfe2b45fc85e619a0ed4",
+      "source_bytes": 340946
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Materials/MI_European_Aspen_Bark_01.uasset",
+      "source_sha256": "e367da6c184d8c2318cce764c005fb5b0ac7ba677e8ac38b555cbcd66da84232",
+      "source_bytes": 18236
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Materials/MI_European_Aspen_Foliage_01.uasset",
+      "source_sha256": "4a77348dbd4c0d6e721dce5d1785f058b86497cbf80daed207794867bebc87dc",
+      "source_bytes": 18196
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Materials/MI_European_Aspen_Sapling_Foliage.uasset",
+      "source_sha256": "71e56470a26cb8a60cab5ccef4bbe35949303f6334e9a027879feb3da3d3b950",
+      "source_bytes": 20473
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Textures/T_European_Aspen_Bark_01_C.uasset",
+      "source_sha256": "4095eb77f26e498bce372ea2959af1d409fa3e078ab14f58aa43efdd66f293d4",
+      "source_bytes": 29250823
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Textures/T_European_Aspen_Bark_01_NAH.uasset",
+      "source_sha256": "422871e666cbbcaa817290ffee069652b807ff0a889cc5620b190d7756fe5974",
+      "source_bytes": 41333704
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Textures/T_European_Aspen_Foliage_01_CA.uasset",
+      "source_sha256": "c027f9376dbed02419c9e87959a7116a7cfa8cf0cd0eb53d9b352c594935d329",
+      "source_bytes": 21850324
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Textures/T_European_Aspen_Foliage_01_NT.uasset",
+      "source_sha256": "9dbdb00668166f1cbec98a9973bb6e65ffb164ead3bad802796a155d2740e3de",
+      "source_bytes": 20632193
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Textures/T_PVE_MeshDisplacement_01.uasset",
+      "source_sha256": "732ebb734893f023732e2cb4fcd394d01fbf8ad40933145df94ee2eeb06bcbcb",
+      "source_bytes": 991067
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/PVE_European_Aspen_01.uasset",
+      "source_sha256": "85a0e32adfec8ebda391593637f1ac588c106f3cc137f89cd11c8f6918d2adee",
+      "source_bytes": 396987
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/PVE_European_Aspen_01_Data.uasset",
+      "source_sha256": "a84976f05a51b4161a34816feee4012078273ed2abc6f5f85ed962ce61f06aec",
+      "source_bytes": 526630
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/PVE_Preset_European_Aspen_01.uasset",
+      "source_sha256": "5aea6a71ff0013caf8e65f1a6bebcd4c6cc9276c3de70accc57a118f2384ec3f",
+      "source_bytes": 6417
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/Tree_European_Aspen_01_A.uasset",
+      "source_sha256": "d114d178db27812e2f410d8ff24679436c00859e611e795d60870480795ce56d",
+      "source_bytes": 3529870
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/Tree_European_Aspen_01_A_Skeleton.uasset",
+      "source_sha256": "5f44a81585b0d47b1f311cdd357d42e519ce23baf1de6b8c3d872ba2b547c3cc",
+      "source_bytes": 184583
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/Tree_European_Aspen_01_B.uasset",
+      "source_sha256": "2ffd6cebafd40d4f0dbbd3191e47bc66049f67e5080fdcf753229bbb66d07ee4",
+      "source_bytes": 2434252
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/Tree_European_Aspen_01_B_Skeleton.uasset",
+      "source_sha256": "434701d5951d791dba10f34db584cca88e2fdc6360758c9f827f3dfb5f451e70",
+      "source_bytes": 104664
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/Tree_European_Aspen_01_C.uasset",
+      "source_sha256": "d7808e08d03ef0def1feb16d98ef412b2a4b547498d563e61a9ca8e29aa730b2",
+      "source_bytes": 3503380
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/Tree_European_Aspen_01_C_Skeleton.uasset",
+      "source_sha256": "71662a2940665358a8ca32f4d98d85d06533dd1c21bf90aadd736c126c56fba0",
+      "source_bytes": 135676
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/Tree_European_Aspen_01_D.uasset",
+      "source_sha256": "9878cfd5b86c5bd7db3d724074056af1b41bb16a6ed4325908d1229e0c6070bb",
+      "source_bytes": 2508715
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/Tree_European_Aspen_01_D_Skeleton.uasset",
+      "source_sha256": "67c3bfdafbde250e9b19b63a5cb6d4a8321037a4e8d0c4fb14b51fa366ebb04b",
+      "source_bytes": 71542
+    }
+  ]
+}

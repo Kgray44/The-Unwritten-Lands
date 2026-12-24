@@ -1,0 +1,51 @@
+{
+  "source_study": "Owner FoundryTrees exact BlackAlder Forest04 source variant",
+  "actual_native_reference": "Existing private Aspen A authored simulation groups, not PP-authored radii",
+  "source_files": [
+    {
+      "package": "Content/BlackAlder/Geometry/SimpleWind/SM_BlackAlder_Forest_04.uasset",
+      "source_bytes": 9695549,
+      "source_sha256": "19def20a6cba4325b374b416a965c7e4a3a5fd220611207b94bf82fecbfb5cc4"
+    },
+    {
+      "package": "Content/BlackAlder/Geometry/PivotPainter/SM_BlackAlder_Forest_04_PP.uasset",
+      "source_bytes": 9696137,
+      "source_sha256": "d06c2354e5d221dc1e891da5b51159d130fb147c9f8ac9d299d6cedf36dac3d8"
+    },
+    {
+      "package": "Content/BlackAlder/Materials/PivotPainter/Forest/Forest_04/MAI_BlackAlder_Forest_04.uasset",
+      "source_bytes": 124309,
+      "source_sha256": "b459196bdc7152b5dab98fe00be7b9a5b3eabf4b0a0a839d6e87bc8c2d9355b0"
+    },
+    {
+      "package": "Content/BlackAlder/Materials/PivotPainter/Forest/Forest_04/MI_BlackAlder_Forest_04_Decoration.uasset",
+      "source_bytes": 154121,
+      "source_sha256": "ff771438f4b828f52fb02a33eed46627d515d631721b8ef7e8802a033225c309"
+    },
+    {
+      "package": "Content/BlackAlder/Materials/PivotPainter/Forest/Forest_04/MI_BlackAlder_Forest_04_Tileable.uasset",
+      "source_bytes": 162288,
+      "source_sha256": "becf31fa20f3bc673ab8b6dbb40ec7c8963c2e50b52a86e5e0e9bfcf99ced338"
+    },
+    {
+      "package": "Content/BlackAlder/Materials/PivotPainter/Forest/Forest_04/MI_BlackAlder_Forest_04_Trunk.uasset",
+      "source_bytes": 150229,
+      "source_sha256": "9c6f6a06dbde94c42d257ba63fab14d2b25fa61e15578eba16b5f7566793e155"
+    },
+    {
+      "package": "Content/BlackAlder/Materials/PivotPainter/Forest/Forest_04/MI_BlackAlder_Forest_04_TwoSided.uasset",
+      "source_bytes": 153917,
+      "source_sha256": "c06450084bfacdd9232596ec18e79349fd92d8706c1a73c3834892d66ce06d28"
+    },
+    {
+      "package": "Content/BlackAlder/Textures/PivotPainter/Forest/T_BlackAlder_Forest_04_PivotPos.uasset",
+      "source_bytes": 5289,
+      "source_sha256": "1c79a4cca1049551ccc64d2bde590fe45809150a27e6715f112c88bf38aef62b"
+    },
+    {
+      "package": "Content/BlackAlder/Textures/PivotPainter/Forest/T_BlackAlder_Forest_04_XVector.uasset",
+      "source_bytes": 5060,
+      "source_sha256": "97f73198553bc0f1d65d6f5248a056452726d47a88647cbfabcd3b51f12e08e7"
+    }
+  ]
+}

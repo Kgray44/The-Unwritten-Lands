@@ -5,6 +5,7 @@
 #include "CoastTread.h"
 #include "Verdant/Biosphere/Woodland.h"
 #include "Verdant/WoodlandSound.h"
+#include "Verdant/Zephyr/GroundContactWitness.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "Verdant/Ecoregions/Presentation.h"
 #endif
@@ -254,7 +255,7 @@ bool DistanceTreads()
 
 void AHorizonController::PlayPlant(AIsland& Island,const FVector& LocalM,const Coast::FootSurface& Site,
     const Coast::FootResponse& Response,double Film,double DepthCm,double VelocityCmS,
-    double FallCmS,double Time,int32 Side)
+    double FallCmS,double Time,int32 Side,bool ContactSnap)
 {
     if (DistanceTreads() || !IsLocalController() || !GetPawn() || Soundscape.Get()!=&Island || ReferenceIndex!=INDEX_NONE ||
         Island.Ambience<=0.f || !GetWorld()->AllowAudioPlayback()) return;
@@ -285,9 +286,10 @@ void AHorizonController::PlayPlant(AIsland& Island,const FVector& LocalM,const C
             {
                 const double Moisture=FMath::Max(Film,double(Island.GroundWetness(Time)));
                 const uint32 Variation=Coast::Scramble(uint32(Footfall)+Island.Digest);
-                const auto Detail=Verdant::Sound::Sole(Mat->Leaves,Mat->Needles,Mat->Breakage,
+                auto Detail=Verdant::Sound::Sole(Mat->Leaves,Mat->Needles,0.,
                     Mat->Moss,Moisture,FMath::Min(1.,Site.Grass+Site.Soil),DepthCm,
                     double(Variation & 65535u)/65536.,double(Variation>>16)/65536.);
+                if (ContactSnap && Moisture<.22) Detail={3,.45f,.95f};
                 if (Detail.Clip>=0)
                 {
                     auto* Layer=Island.WoodlandSteps[Detail.Clip].Get();
@@ -295,6 +297,8 @@ void AHorizonController::PlayPlant(AIsland& Island,const FVector& LocalM,const C
                     {
                         const float Level=Island.Ambience*float(BodyGain)*Detail.Gain;
                         UGameplayStatics::PlaySound2D(this,Layer,Level,Detail.Pitch,0.f,nullptr,this,false);
+                        if (ContactSnap && Detail.Clip==3 && Verdant::Zephyr::Witness::Enabled(GetWorld()))
+                            UE_LOG(LogTemp,Display,TEXT("GROUND_WITNESS_SNAP_SOUND clip=%d gain=%.5f asset=%s"),Detail.Clip,Level,*Layer->GetPathName());
                         if (FParse::Param(FCommandLine::Get(),TEXT("CoastAudio")))
                             UE_LOG(LogTemp,Display,TEXT("WOODLAND_SOLE foot=%d clip=%d level=%.5f pitch=%.3f wet=%.3f leaves=%.3f needles=%.3f"),
                                 Footfall,Detail.Clip,Level,Detail.Pitch,Moisture,Mat->Leaves,Mat->Needles);

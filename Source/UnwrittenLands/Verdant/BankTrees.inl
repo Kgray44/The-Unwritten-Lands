@@ -7,6 +7,7 @@ struct FBankTrees
     TArray<Tree> Candidates;
     TArray<FTransform> Poses[2];
     TWeakObjectPtr<Batch> Groups[2];
+    TWeakObjectPtr<UPrimitiveComponent> LanternArt[2];
     TArray<Wilds::Warren::Mouth> Lanes;
     int32 Station=0,Checked=0,Next=0,Frames=0,Sides[2]={},Vetoes=0;
     uint64 Stamp=14695981039346656037ull;
@@ -32,6 +33,8 @@ struct FBankTrees
     void Retire()
     {
         for (auto& Ref:Groups)
+            if (auto* B=Ref.Get()) B->DestroyComponent();
+        for (auto& Ref:LanternArt)
             if (auto* B=Ref.Get()) B->DestroyComponent();
     }
 
@@ -172,6 +175,11 @@ struct FBankTrees
             B->AddInstances(Poses[I],false,false,false);
             B->RegisterComponent();
             if (!B->IsRegistered()) return Result::Failed;
+            if (A->LanternComparison)
+            {
+                LanternArt[I]=A->LanternYoungBatch(*B,uint64(S.Digest)^P.Code,false);
+                if (!LanternArt[I].IsValid()) UE_LOG(LogTemp,Warning,TEXT("LANTERN_GAP riparian=%u count=%d"),P.Code,Poses[I].Num());
+            }
             A->TrackYoungWind(Mat);
             return Result::Pending;
         }
@@ -187,8 +195,9 @@ struct FBankTrees
         for (int I=0;I<Current.Num();++I)
             if (Current[I].Id!=Lanes[I].Id || Current[I].X!=Lanes[I].X || Current[I].Y!=Lanes[I].Y ||
                 Current[I].OutX!=Lanes[I].OutX || Current[I].OutY!=Lanes[I].OutY) return Result::Failed;
-        for (auto& Ref:Groups)
-            if (auto* B=Ref.Get()) {B->SetVisibility(true); S.YoungBatches.Add(Ref); Ref.Reset();}
+        for (int I=0;I<2;++I)
+            if (auto& Ref=Groups[I]; auto* B=Ref.Get())
+            { B->SetVisibility(true); if (auto* Art=LanternArt[I].Get()) Art->SetVisibility(true); LanternArt[I].Reset(); S.YoungBatches.Add(Ref); Ref.Reset(); }
         return Result::Done;
     }
 };

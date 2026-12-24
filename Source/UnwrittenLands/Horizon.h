@@ -6,6 +6,7 @@
 #include "GameFramework/SaveGame.h"
 #include "GameFramework/HUD.h"
 #include "ProceduralMeshComponent.h"
+#include "InstanceDataTypes.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Scalability.h"
 #include "CoastClimate.h"
@@ -34,16 +35,17 @@ namespace Verdant::Wildwood { struct FUpperInputs; }
 class USoundBase;
 class UAudioComponent;
 class UHierarchicalInstancedStaticMeshComponent;
+class UInstancedSkinnedMeshComponent;
 namespace Terra::Valley { struct World; }
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 namespace Terra::Valley::Terrain { template<class> struct CorriesJob; }
 #endif
 namespace Verdant::Biosphere::Woodland { class Canopy; class BeltMix; }
-namespace Verdant::Zephyr { struct FLocal; }
+namespace Verdant::Zephyr { struct FLocal; struct FGroundContact; }
 namespace Verdant::Underwood { struct FLayer; }
 namespace Verdant::Aesthetica::Litter { class FBinding; }
 
-enum class ECoveRoute : uint8 { Cove, Birch, Bluff, Shelf, Sound, Gorge, Wildwood, Corrie, Ridge, Riverbank };
+enum class ECoveRoute : uint8 { Cove, Birch, Bluff, Shelf, Sound, Gorge, Wildwood, Corrie, Ridge, Riverbank, WildwoodLantern };
 
 struct FExplorerKey
 {
@@ -196,6 +198,8 @@ class UWaymark : public USaveGame
 public:
     UPROPERTY()
     int32 Schema = 0;
+    // Ephemeral art comparison, never part of the saved world schema.
+    bool LanternComparison = false;
     UPROPERTY()
     FReelRecord Reel;
     UPROPERTY()
@@ -509,6 +513,24 @@ public:
     void BeginFirstValley();
     void AdvanceFirstValley(float Delta);
     void EndFirstValley();
+    bool LanternComparison = false;
+    bool LanternVisualFailed = false;
+    // Presentation witness only: no authority to grant a physically calibrated clamp.
+    struct FLanternStemVisual
+    {
+        TWeakObjectPtr<UPrimitiveComponent> Component;
+        TWeakObjectPtr<UObject> Asset;
+        FPrimitiveInstanceId Slot;
+        FTransform Canonical,Shown;
+        FGuid World;
+        unsigned Form=0;
+        bool Skinned=false;
+    };
+    TMap<uint64,FLanternStemVisual> LanternStemVisuals;
+    // Canonical and Shown are island-local; caller must supply authoritative parent pose.
+    bool ReadLanternStemVisual(uint64 StemId,unsigned Form,const FTransform& Canonical,FLanternStemVisual& Out) const;
+    bool ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Stock,unsigned TreeForm=0,TArrayView<const double> HeightsCm={},TArrayView<const uint64> StemIds={});
+    UPrimitiveComponent* LanternYoungBatch(UHierarchicalInstancedStaticMeshComponent& Stock,uint64 Key,bool Conifer=true);
     bool Ready = false;
     uint32 Digest = 0;
     static uint32 RecipeDigest(const FIslandRecipe& Data);
@@ -546,6 +568,7 @@ private:
     FDelegateHandle WoodlandFrame;
     void AdvanceWoodland(UWorld* World,ELevelTick TickMode,float DeltaSeconds);
     friend struct Verdant::Zephyr::FLocal;
+    friend struct Verdant::Zephyr::FGroundContact;
     friend struct Verdant::Underwood::FLayer;
     void AttachExplorer(APawn* Pawn);
     UPROPERTY(VisibleAnywhere, Category="Island")
@@ -806,7 +829,7 @@ public:
     bool IsProvinceVisit(const ACharacter* Pawn) const;
     bool FirstPersonWalk() const { return FirstPerson && GetViewTarget()==GetPawn(); }
     void PlayPlant(AIsland& Island,const FVector& LocalM,const Coast::FootSurface& Site,const Coast::FootResponse& Response,
-                   double Film,double DepthCm,double VelocityCmS,double FallCmS,double Time,int32 Side);
+                   double Film,double DepthCm,double VelocityCmS,double FallCmS,double Time,int32 Side,bool ContactSnap=false);
     FKey BoundKey(FKey Original) const;
     FString KeyLabel(FKey Original) const;
     bool BindLocalKey(FKey Original, FKey Physical, FString& Reason);

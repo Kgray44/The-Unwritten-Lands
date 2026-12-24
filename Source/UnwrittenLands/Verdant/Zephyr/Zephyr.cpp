@@ -10,6 +10,7 @@
 #include "../../Radiance/ForestSun.h"
 #include "Underlight.h"
 #include "../../Horizon.h"
+#include "GroundContactUE.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Engine/World.h"
@@ -108,6 +109,7 @@ struct FLocal
     }
 #endif
 
+    FGroundContact Ground;
     Pool Drift;
     Underlight Ambient;
     FGuid World;
@@ -324,6 +326,7 @@ void Bloom(AIsland& Island,UProceduralMeshComponent* Mesh,FVector BudLocalCm)
 void Release(TSharedPtr<FLocal>& Local)
 {
     if (!Local) return;
+    Local->Ground.Release();
     if (auto* Batch=Local->Batch.Get()) Batch->DestroyComponent();
     Local.Reset();
 }
@@ -335,20 +338,23 @@ void Brush(const TSharedPtr<FLocal>& Local,FVector PointCm,FVector Heading,doubl
                        LocalVector(Local->Pose.InverseTransformVectorNoScale(Heading)),Pressure);
 }
 
-void Plant(const TSharedPtr<FLocal>& Local,FVector PointCm,FVector Heading,double SpeedCmS,double DepthCm,double SoleWetness)
+unsigned Plant(AIsland& Island,const TSharedPtr<FLocal>& Local,FVector PointCm,FVector Heading,double SpeedCmS,double Landing,double DepthCm,double SoleWetness,double Time)
 {
     if (!Local || PointCm.ContainsNaN() || Heading.ContainsNaN() || !FMath::IsFinite(SpeedCmS) ||
-        !(SpeedCmS>460. && DepthCm<=0. && SoleWetness>=0.)) return;
+        !(DepthCm<=0. && SoleWetness>=0.)) return 0;
     const auto Point=LocalVector(Local->Pose.InverseTransformPosition(PointCm))*.01;
     const auto Axis=LocalVector(Local->Pose.InverseTransformVectorNoScale(Heading).GetSafeNormal2D());
-    if (Axis.Squared()<.99 || std::abs(Point.X)>=512. || std::abs(Point.Y)>=512.) return;
+    if (Axis.Squared()<.99 || std::abs(Point.X)>=512. || std::abs(Point.Y)>=512.) return 0;
+    const int32 Before=Local->Ground.Active.Num();
+    const unsigned Snaps=Local->Ground.Plant(Island,PointCm,Heading,SpeedCmS,Landing,FMath::Max(SoleWetness,double(Island.GroundWetness(Time))),Island.RainAt(PointCm,Time),DepthCm,Time);
     const auto Moved=Local->Drift.Plant(Point,Axis,.01*SpeedCmS,DepthCm,SoleWetness);
-    if (!Moved.Leaves && SoleWetness<.48) Local->Ambient.Queue({Point,Axis,.01*SpeedCmS});
+    if (Before==Local->Ground.Active.Num() && !Moved.Leaves && SoleWetness<.48) Local->Ambient.Queue({Point,Axis,.01*SpeedCmS});
 #if WITH_EDITOR
     static const bool AuditPlant=FParse::Param(FCommandLine::Get(),TEXT("ZephyrAudit"));
-    if (AuditPlant) UE_LOG(LogTemp,Display,TEXT("ZEPHYR_PLANT speed=%.2f leaves=%u scatter=%u"),
-        SpeedCmS,Moved.Leaves,Moved.Insects);
+    if (AuditPlant) UE_LOG(LogTemp,Display,TEXT("ZEPHYR_PLANT speed=%.2f leaves=%u scatter=%u ground=%d brittle=%u"),
+        SpeedCmS,Moved.Leaves,Moved.Insects,Local->Ground.Active.Num()-Before,Snaps);
 #endif
+    return Snaps;
 }
 
 FStats Update(TSharedPtr<FLocal>& Local,AIsland& Island,double Time,float DeltaSeconds,
@@ -373,6 +379,7 @@ FStats Update(TSharedPtr<FLocal>& Local,AIsland& Island,double Time,float DeltaS
         Local->Signature=Stand->Snapshot();
     }
     if (!(DeltaSeconds>0.f)) return Stats;
+    Local->Ground.Tick(DeltaSeconds,View->GetCameraLocation());
     const FTransform& Pose=Island.GetActorTransform();
     Local->Pose=Pose;
     const FVector Camera=View->GetCameraLocation();

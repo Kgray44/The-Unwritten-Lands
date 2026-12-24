@@ -870,6 +870,12 @@ void ReviewOpenBook(const TArray<FString>& Args,UWorld* World)
         !FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),Dir)) return;
     auto* PC=World->GetFirstPlayerController();
     auto* HUD=PC && PC->IsLocalController() ? Cast<AWayfinderHUD>(PC->GetHUD()) : nullptr;
+    if (Args[0].StartsWith(TEXT("Lantern")) && HUD && FParse::Param(Cmd,TEXT("LanternTwinSmoke")))
+    {
+        const bool Ok=HUD->ProbeLanternCommand(Args[0]);
+        UE_LOG(LogTemp,Display,TEXT("LANTERN_ROUTE command=%s ok=%d"),*Args[0],int(Ok));
+        return;
+    }
 #if WITH_EDITOR
     if (Args[0].StartsWith(TEXT("ForestFace")) && Args[0].Len()==11 &&
         FChar::IsDigit(Args[0][10]) && HUD && !HUD->IsFieldMenuOpen() && PC->GetCharacter() &&
