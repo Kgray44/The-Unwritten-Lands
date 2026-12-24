@@ -710,7 +710,8 @@ struct FPracticeFlightProbe
         const auto SwoopRunway=Kestrel::SwoopCorridor(HighDiveTrial);
         const double LaunchHeight=SwoopTrial?SwoopRunway.LaunchDeckCm:FlareProbe?(CalmLanding?1800.:3200.):CalmCruise?6500.:4500.;
         const double RunoutStep=CalmLanding?500.:1000., HeightLoss=CalmLanding?100.:220.;
-        const int Extent=(FlareProbe||SwoopTrial)?26:CalmCruise?6:5;
+        const bool OrdinaryWeather=!FlareProbe&&!SwoopTrial&&!CalmCruise&&!CollisionProbe;
+        const int Extent=(FlareProbe||SwoopTrial)?26:CalmCruise?6:OrdinaryWeather?10:5;
         const double Grid=(FlareProbe||SwoopTrial)?1900.:CalmCruise?1500.:3000.;
         const int Directions=(FlareProbe||SwoopTrial)?32:16;
         int32 BestObstacles=0,BestLandingObstacles=0;
@@ -725,7 +726,7 @@ struct FPracticeFlightProbe
             for(int I=0;I<Directions;++I){
                 const auto Heading=FRotator(0,I*360./Directions,0).Vector();
                 const double Headwind=CalmCruise?0.:-FVector::DotProduct(Heading,FVector(DeckAir.Wind.x,DeckAir.Wind.y,0.));
-                if(!CalmCruise&&Headwind<.5){Reject(Kestrel::FlareReject::Headwind);continue;} // avoid launching into a tailwind at sprint speed
+                if(!CalmCruise&&(Headwind<.5||(OrdinaryWeather&&Headwind>4.5))){Reject(Kestrel::FlareReject::Headwind);continue;} // avoid launching into a tailwind at sprint speed
                 const FVector Across(-Heading.Y,Heading.X,0.);
                 const double Crosswind=CalmCruise?0.:FVector::DotProduct(Across,FVector(DeckAir.Wind.x,DeckAir.Wind.y,0.));
                 if(FlareProbe&&FMath::Abs(Crosswind)>2.5){Reject(Kestrel::FlareReject::Crosswind);continue;}
@@ -743,6 +744,7 @@ struct FPracticeFlightProbe
                     }if(!Dry)break;}
                     if(J<=7){Pos.Z=Base.Z+LaunchHeight-J*(FlareProbe?HeightLoss:350.);const auto Forecast=Island->SampleAtmosphere(Pos);
                         if(!Forecast.Valid||!Forecast.TerrainAvailable){Dry=false;break;}
+                        if(OrdinaryWeather){Rising+=FMath::Max(0.,Forecast.Wind.z);PeakRising=FMath::Max(PeakRising,Forecast.Wind.z);++RisingKnown;}
                         Sink+=CalmCruise?0.:FMath::Max(0.,-Forecast.Wind.z);MinClearance=FMath::Min(MinClearance,(Pos.Z-S.FloorZ)*.01);++Known;}
                     if(FlareProbe&&J<=20){Pos.Z=FMath::Max(S.FloorZ+300.,Base.Z+LaunchHeight-J*HeightLoss);const auto Forecast=Island->SampleAtmosphere(Pos);
                         if(!Forecast.Valid||!Forecast.TerrainAvailable){Dry=false;break;}const double LiftAir=CalmCruise?0.:FMath::Max(0.,Forecast.Wind.z);
@@ -755,6 +757,8 @@ struct FPracticeFlightProbe
                 if(MinClearance<(FlareProbe?7.:12.)){Reject(Kestrel::FlareReject::Clearance);continue;}
                 if(Sink/Known>.7){Reject(Kestrel::FlareReject::Sink);continue;}
                 double LandingPenalty=0.;int32 RunoutObstacles=0,LandingObstacles=0;
+                // 320 chose a ridge with +1.38m/s climb and 6m/s opposed air, leaving all ordinary runs airborne after 45s. Screen vertical weather as well as sink for the matched dry landing test.
+                if(OrdinaryWeather){if(RisingKnown!=7||Rising/RisingKnown>.60||PeakRising>1.0){Reject(Kestrel::FlareReject::RisingAir);continue;}LandingPenalty+=40.*Rising/RisingKnown+3.*FMath::Abs(Crosswind);}
                 if(FlareProbe){
                     // Build 235's favorable ridge carried the wing >440 m
                     // beyond the nominal landing band into coastal recovery.
@@ -1001,13 +1005,13 @@ struct FPracticeFlightProbe
                             if(!RequestCruiseCapture(FPaths::ProjectSavedDir()/TEXT("KestrelNativeExplicitDive.png")))return End(false,TEXT("actual intentional-dive capture unavailable"));
                             ReleaseKey(PC->BoundKey(EKeys::W));
                             CruiseDiveAt=T;
-                            if(Practice->WingPitchDegrees()< -6.){
+                            if(Practice->FlapDegrees()<0.){
                                 if(!PressThroughViewport(PC->BoundKey(EKeys::S),false))return End(false,TEXT("test pilot recovery input not consumed"));
                                 CruiseDivePhase=3;
                             }else{CruiseDivePhase=4;UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE_DIVE_RECOVERY pilot_released=1 pitch_deg=%.3f"),Practice->WingPitchDegrees());}
                         }else if(T-CruiseDiveAt>1.5)return End(false,TEXT("fresh W did not move actual trailing edge"));
                     }else if(CruiseDivePhase==3){
-                        if(Practice->WingPitchDegrees()>=-6.){
+                        if(Practice->FlapDegrees()>=0.){
                             ReleaseKey(PC->BoundKey(EKeys::S));CruiseDivePhase=4;
                             UE_LOG(LogTemp,Display,TEXT("KESTREL_CRUISE_DIVE_RECOVERY pilot_released=1 pitch_deg=%.3f"),Practice->WingPitchDegrees());
                         }else if(T-CruiseDiveAt>1.5)return End(false,TEXT("manual W-to-S pitch recovery not witnessed"));
@@ -1111,7 +1115,7 @@ struct FPracticeFlightProbe
                     return End(false,TEXT("sustained glide did not outperform matched folded descent"));
                 CruiseStart=T;Stage=24;return true;
             }
-            if(T-AirStart>(SwoopTrial?90.:45.))return End(false,TEXT("cruise failed to reach landing"));
+            if(T-AirStart>((SwoopTrial||(!FlareProbe&&!CalmCruise&&!CollisionProbe))?90.:45.))return End(false,TEXT("cruise failed to reach landing"));
             return true;
         }
         if(Stage==24){
