@@ -3,6 +3,8 @@
 #include "WayfinderMenu.h"
 #include "../WildwoodStudio/StudioRoute.h"
 #include "../WildwoodStudio/StudioLightingStudy.h"
+#include "../WildwoodStudio/StudioSkyVisibility.h"
+#include "../WildwoodStudio/StudioWoodOcclusion.h"
 #include "../Radiance/Raster.h"
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/Character.h"
@@ -22,11 +24,11 @@ float Setting(const TCHAR* Name){const auto* C=IConsoleManager::Get().FindConsol
 }
 bool AWayfinderHUD::StudioLightTransportStep(float)
 {
-    static TWeakObjectPtr<UWorld> Owner;static FVector Eye=FVector::ZeroVector,WalkerAt=FVector::ZeroVector;
+    static TWeakObjectPtr<UWorld> WorldOwner;static FVector Eye=FVector::ZeroVector,WalkerAt=FVector::ZeroVector;
     static FRotator Aim=FRotator::ZeroRotator;static float FOV=0.f;
     static int32 Arm=0;static uint32 Epoch=0;static bool Captured=false;
     static uint64 Earliest=0,LastEye=0,LastScene=0;
-    static TOptional<float> CalibratedEV;
+    static TOptional<float> CalibratedEV; static AIsland::FStudioCoveragePoint Anchor; static int32 AnchorStep=0; static uint64 AnchorFrame=0;
     static TArray<float> Exposure,Pre,RawMid;
     static double Deadline=0.,AfterCapture=0.;
     const double Now=FPlatformTime::Seconds();
@@ -38,16 +40,36 @@ bool AWayfinderHUD::StudioLightTransportStep(float)
     const auto Fail=[&](const TCHAR* Why){if(GetWorld())WildwoodStudio::EndTransportSequence(*GetWorld());UE_LOG(LogTemp,Error,TEXT("STUDIO_TRANSPORT_SEQUENCE_FAIL arm=%d reason=%s"),Arm,Why);FPlatformMisc::RequestExitWithStatus(false,1);return false;};
     if(!Walker||!Site||!Site->StudioWorld||!Site->HasAuthority()||!WildwoodStudio::Visiting(GetWorld())||Menu||PC->GetViewTarget()!=Walker||!PC->PlayerCameraManager)return Fail(TEXT("invalid actual private stationary walker owner"));
     const auto* Camera=PC->PlayerCameraManager.Get();
-    if(!Owner.IsValid()){
-        int32 Near=0,Canopy=0;if(!Walker->GetCharacterMovement()->IsMovingOnGround()||!Site->StudioArrivalResident(Near,Canopy))
+    if(!WorldOwner.IsValid()){
+        int32 Near=0,Canopy=0;
+        FString Region;
+        if(FParse::Value(FCommandLine::Get(),TEXT("StudioTransportRegion="),Region)){
+            const int32 Kind=Region==TEXT("Forest")?0:Region==TEXT("Slope")?3:-1;
+            if(Kind<0)return Fail(TEXT("unsupported transport region"));
+            if(AnchorStep==0){
+                if(!Site->StudioCoverageProbe(Kind,TArrayView<const FVector2D>(),Anchor))return Fail(TEXT("actual transport habitat anchor absent"));
+                FVector Seat;if(!Site->StudioCoverageSeat(Anchor.LocalM,Walker,Seat)||!Walker->TeleportTo(Seat,FRotator(0,Anchor.LookYaw,0),false,false))return Fail(TEXT("transport geographic seat refused"));
+                PC->SetControlRotation(FRotator(0,Anchor.LookYaw,0));AnchorStep=1;return true;
+            }
+            if(!Site->StudioCoverageResident(Anchor.LocalM,Near,Canopy))return Now<ReviewAt+180.?true:Fail(TEXT("actual transport habitat residency"));
+            if(AnchorStep==1){
+                FVector Seat;if(!Site->StudioCoverageSeat(Anchor.LocalM,Walker,Seat)||!Walker->TeleportTo(Seat,FRotator(0,Anchor.LookYaw,0),false,false))return Fail(TEXT("transport resident seat refused"));
+                PC->SetControlRotation(FRotator(-4,Anchor.LookYaw,0));AnchorStep=2;AnchorFrame=GFrameCounter;return true;
+            }
+            if(!Walker->GetCharacterMovement()->IsMovingOnGround()||GFrameCounter<AnchorFrame+180||!Site->StudioGroundTextureReadback(Region,false))return Now<ReviewAt+180.?true:Fail(TEXT("actual transport terrain and material not resident"));
+            if(!WildwoodStudio::MeasureStudioSkyVisibility(*Site,*Walker,*Region))return Fail(TEXT("actual sky visibility measurement"));
+            WildwoodStudio::ReadStudioWoodRepresentation(*Site,Region);
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_TRANSPORT_REGION name=%s xy_m=%.3f,%.3f canopy=%.4f exposure=%.4f diagnostic=1"),*Region,Anchor.LocalM.X,Anchor.LocalM.Y,Anchor.Canopy,Anchor.Exposure);
+            Site->StudioGroundTextureReadback(Region,true);
+        }else if(!Walker->GetCharacterMovement()->IsMovingOnGround()||!Site->StudioArrivalResident(Near,Canopy))
             return Now<ReviewAt+180.?true:Fail(TEXT("actual arrival art not resident"));
-        Walker->GetCharacterMovement()->StopMovementImmediately();Owner=GetWorld();Eye=Camera->GetCameraLocation();Aim=Camera->GetCameraRotation();FOV=Camera->GetFOVAngle();WalkerAt=Walker->GetActorLocation();
+        Walker->GetCharacterMovement()->StopMovementImmediately();WorldOwner=GetWorld();Eye=Camera->GetCameraLocation();Aim=Camera->GetCameraRotation();FOV=Camera->GetFOVAngle();WalkerAt=Walker->GetActorLocation();
         if(!WildwoodStudio::SetTransportSequence(*GetWorld(),0,{},Epoch))return Fail(TEXT("automatic baseline arm admission"));
         Earliest=GFrameCounter+240;Deadline=Now+150.;
         UE_LOG(LogTemp,Display,TEXT("STUDIO_TRANSPORT_SEQUENCE_CAMERA eye=%.4f,%.4f,%.4f aim=%.6f,%.6f,%.6f fov=%.5f near=%d canopy=%d"),Eye.X,Eye.Y,Eye.Z,Aim.Pitch,Aim.Yaw,Aim.Roll,FOV,Near,Canopy);
         return true;
     }
-    if(Owner.Get()!=GetWorld())return Fail(TEXT("world owner changed"));
+    if(WorldOwner.Get()!=GetWorld())return Fail(TEXT("world owner changed"));
     if(Now>Deadline)return Fail(TEXT("actual renderer sample or capture timeout"));
     if(FVector::Dist(Eye,Camera->GetCameraLocation())>1.||FMath::RadiansToDegrees(Aim.Quaternion().AngularDistance(Camera->GetCameraRotation().Quaternion()))>.05||
         FMath::Abs(FOV-Camera->GetFOVAngle())>.01f||FVector::Dist(WalkerAt,Walker->GetActorLocation())>1.)return Fail(TEXT("stationary native camera changed"));
@@ -77,6 +99,12 @@ bool AWayfinderHUD::StudioLightTransportStep(float)
         const float EV=FMath::Log2(1.f/(E*Lmax));
         if(!FMath::IsFinite(EV)||EV< -10.f||EV>16.f)return Fail(TEXT("measured fixed EV outside supported private range"));
         CalibratedEV=EV;
+        float MatchedEV=0.f;
+        if(FParse::Value(FCommandLine::Get(),TEXT("StudioTransportMatchedEV="),MatchedEV)){
+            if(!WildwoodStudio::WoodOcclusionRequested()||!FMath::IsFinite(MatchedEV)||MatchedEV< -10.f||MatchedEV>16.f)return Fail(TEXT("invalid private matched baseline EV"));
+            CalibratedEV=MatchedEV;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_TRANSPORT_MATCHED_EV measured=%.7g baseline=%.7g"),EV,MatchedEV);
+        }
         UE_LOG(LogTemp,Display,TEXT("STUDIO_TRANSPORT_SEQUENCE_CALIBRATION measured_exposure=%.9g q=%.8g extended=%.0f lmax=%.8g ev=%.7g exposure_p10=%.9g exposure_p90=%.9g"),E,Q,Extended,Lmax,EV,Ordered[1],Ordered[10]);
     }
     const FString File=FString::Printf(TEXT("StudioLightTransport%02d_%s.png"),Arm,ArmNames[Arm]);
