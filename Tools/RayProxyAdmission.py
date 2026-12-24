@@ -18,7 +18,8 @@ def inspect(stage,base_rows,base):
         return json.loads(p.read_text(encoding="utf8")),sha(p)
     author,ah=load("ExactAssemblyAuthor.json");fresh,fh=load("ExactAssemblyFresh.json")
     native,nh=load("NativeAssemblyReadback.json")
-    require(author["source_receipt"]==base and author["native_sha256"]==nh and fresh["author_sha256"]==ah,"Proxy evidence identity mismatch")
+    probe,ph=load("ExactMeshProbe.json");root_source={r["path"]:r["copies"][1] for r in probe["rows"]}
+    require(author["source_receipt"]==base and author["native_sha256"]==nh and author["source_probe_sha256"]==ph and fresh["author_sha256"]==ah,"Proxy evidence identity mismatch")
     sources={v["source"]:v for v in author["rows"]};views={v["asset"]:v for v in fresh["rows"]}
     require(len(sources)==len(views)==len(native)==33 and set(sources)==set(native),"Proxy asset coverage mismatch")
     base_names={r["package"] for r in base_rows}
@@ -30,7 +31,9 @@ def inspect(stage,base_rows,base):
         require(src.startswith("/Game/Megaplant_Library/") and package(src) in base_names and row["asset"]==path,"Unattested source/target")
         nodes=len(native[src]["nodes"]);parts=len(native[src]["parts"])
         require(row["nodes"]==nodes and row["parts"]==parts and all("translation" in n for n in native[src]["nodes"]),"Incomplete native assembly transform proof")
-        if nodes:root_nodes[original]=nodes
+        if nodes:
+            require(row.get("source_model_base") is True and row["triangles"]==root_source[src.split(".")[0]]["triangles"],"Proxy root must be exact raw source base, not collapsed assembly fallback")
+            root_nodes[original]=nodes
         require(v.get("nodes")==nodes and v.get("source_triangles")==v.get("actual_triangles")==row["triangles"]>0 and v.get("histogram")==row["histogram"] and sum(row["histogram"].values())==row["triangles"],"Proxy geometry/material proof mismatch")
     require(root_nodes==ROOTS,"Whole mature-assembly coverage required")
     rows=author["files"];names={r["package"] for r in rows}

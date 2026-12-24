@@ -962,7 +962,11 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
                     auto* LightMesh=NewObject<UHierarchicalInstancedStaticMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
                     Generated.Add(LightMesh);LightMesh->ComponentTags.Add(TEXT("LanternRTExactStaticProxy"));
                     LightMesh->SetupAttachment(Land);LightMesh->SetStaticMesh(Mesh);
-                    LightMesh->SetRenderInMainPass(false);LightMesh->SetRenderInDepthPass(false);
+                    const bool StaticVisual=FParse::Param(FCommandLine::Get(),TEXT("LanternRTStaticVisualDiagnostic"));
+                    // Alternate offscreen-only arm exposes static cards to
+                    // Lumen while hiding skeletal raster; not a game mode.
+                    LightMesh->SetRenderInMainPass(StaticVisual);LightMesh->SetRenderInDepthPass(StaticVisual);
+                    if(StaticVisual){Batch->SetRenderInMainPass(false);Batch->SetRenderInDepthPass(false);Batch->SetCastShadow(false);}
                     LightMesh->SetVisibleInRayTracing(true);LightMesh->SetAffectDynamicIndirectLighting(true);
                     LightMesh->SetAffectDistanceFieldLighting(false);LightMesh->SetEvaluateWorldPositionOffset(false);
                     LightMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);LightMesh->SetCanEverAffectNavigation(false);

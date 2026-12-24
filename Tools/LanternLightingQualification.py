@@ -153,7 +153,7 @@ def regular_proxy_sites_attested(text,expected):
 
 
 def cohort_args(job,arm,twin,hardware):
-    flags={"TwinYoungRayIsolation":"-LanternRTIsolateYoung","TwinMatureRayIsolation":"-LanternRTIsolateMature"}
+    flags={"TwinYoungRayIsolation":"-LanternRTIsolateYoung","TwinMatureRayIsolation":"-LanternRTIsolateMature","TwinStaticAssemblyVisual":"-LanternRTIsolateMature"}
     if arm not in flags:return []
     if not (job.get("ray_roster_matched_diagnostic") and job.get("ray_cohort_diagnostic") and twin and hardware==1):
         raise ValueError("Explicit nonpublishing cohort isolation required")
@@ -162,19 +162,20 @@ def cohort_args(job,arm,twin,hardware):
 
 def exact_proxy_args(job,arm,twin,hardware):
     if not job.get("ray_exact_proxy_diagnostic"):return []
-    if not (job.get("ray_cohort_diagnostic") and job.get("lantern_private",{}).get("exact_proxy_trial") and arm=="TwinMatureRayIsolation" and twin and hardware==1):
+    if not (job.get("ray_cohort_diagnostic") and job.get("lantern_private",{}).get("exact_proxy_trial") and arm in ("TwinMatureRayIsolation","TwinStaticAssemblyVisual") and twin and hardware==1):
         raise ValueError("Explicit isolated exact static ray proxy diagnostic required")
-    return ["-LanternRTExactStaticProxy"]
+    return ["-LanternRTExactStaticProxy"]+(["-LanternRTStaticVisualDiagnostic"] if arm=="TwinStaticAssemblyVisual" else [])
 
-def exact_proxy_attested(text,expected):
+def exact_proxy_attested(text,expected,arm="TwinMatureRayIsolation"):
     prefix="LANTERN_RT_EXACT_PROXY_SITE "
     if not expected:return prefix not in text
-    pattern=prefix+r"name=(\w+) count=8922 ray=8922 no_raster=8922 indirect=8922 missing=0"
+    visual=arm=="TwinStaticAssemblyVisual"
+    pattern=prefix+rf"name=(\w+) count=8922 ray=8922 no_raster={0 if visual else 8922} indirect=8922 missing=0 lumen_scene=\d+ representation=8922 hidden_mature={8922 if visual else 0}"
     return re.findall(pattern,text)==list(SITES) and text.count(prefix)==len(SITES)
 
 def cohort_attested(text,arm):
     prefix="LANTERN_RT_COHORT_SITE "
-    if arm not in ("TwinYoungRayIsolation","TwinMatureRayIsolation"):return prefix not in text
+    if arm not in ("TwinYoungRayIsolation","TwinMatureRayIsolation","TwinStaticAssemblyVisual"):return prefix not in text
     counts="8922 rt_young=0" if arm=="TwinYoungRayIsolation" else "0 rt_young=3929"
     rows=re.findall(prefix+r"name=(\w+) mature=8922 young=3929 nanite=12851 missing=0 rt_mature="+counts+r" global_rt=1",text)
     return rows==list(SITES) and text.count(prefix)==len(SITES)
@@ -293,7 +294,7 @@ def phase(job,engine,project,arm,attempt):
     if code!=0 or not log.is_file():return row
     text=log.read_text(encoding="utf-8",errors="replace")
     sites=attest_scene(text,job,engine,commands,twin,hardware,shade,mode)
-    if sites is None or not regular_skin_attested(text,name=="TwinRegularSkinHardware") or not regular_proxy_sites_attested(text,name=="TwinRegularSkinHardware") or not cohort_attested(text,name) or not exact_proxy_attested(text,bool(job.get("ray_exact_proxy_diagnostic"))) or not mode_sites_attested(text,name,mode):return row
+    if sites is None or not regular_skin_attested(text,name=="TwinRegularSkinHardware") or not regular_proxy_sites_attested(text,name=="TwinRegularSkinHardware") or not cohort_attested(text,name) or not exact_proxy_attested(text,bool(job.get("ray_exact_proxy_diagnostic")),name) or not mode_sites_attested(text,name,mode):return row
     images=sorted((profile/"Saved"/"Screenshots").rglob("*.png"),key=lambda f:f.stat().st_mtime_ns)
     if len(images)!=len(SITES):raise RuntimeError("Expected exact seven real scene captures")
     row["sites"]=sites;row["log_sha256"]=digest(log)

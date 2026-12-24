@@ -703,7 +703,7 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
         (FParse::Param(Cmd,TEXT("LanternRTIsolateYoung"))!=FParse::Param(Cmd,TEXT("LanternRTIsolateMature"))))
     {
         TArray<UInstancedSkinnedMeshComponent*> Groups;Island->GetComponents(Groups);
-        int32 Mature=0,Young=0,Nanite=0,Missing=0,RTMature=0,RTYoung=0;
+        int32 Mature=0,Young=0,Nanite=0,Missing=0,RTMature=0,RTYoung=0,HiddenMature=0;
         for (auto* Group:Groups)
         {
             if (!Group || !Group->ComponentHasTag(TEXT("LanternVisual")) || !Group->IsRegistered() || !Group->IsVisible()) continue;
@@ -713,12 +713,13 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
             const int32 N=Group->GetInstanceCount();if (IsMature) Mature+=N;else Young+=N;
             const auto* Proxy=Group->GetSceneProxy();if (!Proxy) { Missing+=N;continue; }
             if (Proxy->IsNaniteMesh()) Nanite+=N;
+            if (IsMature && !Proxy->ShouldRenderInMainPass() && !Proxy->ShouldRenderInDepthPass())HiddenMature+=N;
             if (Proxy->IsVisibleInRayTracing()) {if (IsMature) RTMature+=N;else RTYoung+=N;}
         }
         if (FParse::Param(Cmd,TEXT("LanternRTExactStaticProxy")))
         {
             TArray<UHierarchicalInstancedStaticMeshComponent*> Statics;Island->GetComponents(Statics);
-            int32 Total=0,Ray=0,HiddenRaster=0,Indirect=0,MissingStatics=0;
+            int32 Total=0,Ray=0,HiddenRaster=0,Indirect=0,MissingStatics=0,LumenScene=0,Representation=0;
             for (auto* Group:Statics)
             {
                 if (!Group || !Group->ComponentHasTag(TEXT("LanternRTExactStaticProxy"))) continue;
@@ -728,8 +729,10 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
                 if (Proxy->IsVisibleInRayTracing()) Ray+=N;
                 if (!Proxy->ShouldRenderInMainPass() && !Proxy->ShouldRenderInDepthPass()) HiddenRaster+=N;
                 if (Proxy->AffectsDynamicIndirectLighting()) Indirect+=N;
+                if (Proxy->IsVisibleInLumenScene()) LumenScene+=N;
+                if (Proxy->HasRayTracingRepresentation())Representation+=N;
             }
-            UE_LOG(LogTemp,Display,TEXT("LANTERN_RT_EXACT_PROXY_SITE name=%s count=%d ray=%d no_raster=%d indirect=%d missing=%d"),*Name,Total,Ray,HiddenRaster,Indirect,MissingStatics);
+            UE_LOG(LogTemp,Display,TEXT("LANTERN_RT_EXACT_PROXY_SITE name=%s count=%d ray=%d no_raster=%d indirect=%d missing=%d lumen_scene=%d representation=%d hidden_mature=%d"),*Name,Total,Ray,HiddenRaster,Indirect,MissingStatics,LumenScene,Representation,HiddenMature);
         }
         const auto* GlobalRT=IConsoleManager::Get().FindConsoleVariable(TEXT("r.RayTracing.Geometry.InstancedSkeletalMeshes"));
         UE_LOG(LogTemp,Display,TEXT("LANTERN_RT_COHORT_SITE name=%s mature=%d young=%d nanite=%d missing=%d rt_mature=%d rt_young=%d global_rt=%d"),*Name,Mature,Young,Nanite,Missing,RTMature,RTYoung,GlobalRT?GlobalRT->GetInt():-1);
