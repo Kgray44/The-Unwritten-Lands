@@ -46,6 +46,9 @@ def residual_roster(log,*,aspen_trial):
     for code,path,n in re.findall(STATIC_YOUNG,log):count(int(code),path,int(n))
     assert canonical==actual and actual,"Retained static + skeletal young source population differs from canonical"
     convert=lambda rows:[{"code":code,"asset":asset,"count":n} for (code,asset),n in sorted(rows.items())]
-    return {"canonical":dict(canonical),"static":convert(static),"skeletal":convert(skeletal),
+    # Receipt object keys are deliberately strings (JSON object schema). A
+    # saved/reloaded exact roster must compare equal to the live native roster.
+    # Population reconciliation above remains strict integer-keyed arithmetic.
+    return {"canonical":{str(code):n for code,n in sorted(canonical.items())},"static":convert(static),"skeletal":convert(skeletal),
             "static_count":sum(static.values()),"skeletal_count":sum(skeletal.values()),
             "residual_motion_required":bool(static)}

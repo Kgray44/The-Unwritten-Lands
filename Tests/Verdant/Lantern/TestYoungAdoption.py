@@ -1,4 +1,4 @@
-import unittest
+import unittest,json
 from YoungAdoption import inspect,residual_roster,ASPEN
 GOOD="""WILDWOOD_YOUNG code=414 form=Nursery_SpruceSeedling total=3 class=3
 LANTERN_YOUNG_ADOPT code=414 carrier=/Game/UnwrittenLands/Nursery.Spruce source=/Game/BlackAlder/Geometry/Source.Source count=3 roots=0123456789abcdef visible=1 registered=1
@@ -22,6 +22,12 @@ class NativeYoungAdoption(unittest.TestCase):
         native+="WILDWOOD_YOUNG code=412 form=Nursery_MapleSeedling total=2 class=1\nLANTERN_UNDERWOOD_LIVE code=412 mesh=/Game/BlackAlder/Geometry/SimpleWind/SM_BlackAlder_Seedling_02.SM_BlackAlder_Seedling_02 count=2 visible=1 registered=1\n"
         actual=residual_roster(native,aspen_trial=True)
         self.assertEqual((actual["static_count"],actual["skeletal_count"],actual["residual_motion_required"]),(2,3,True))
+        self.assertEqual(actual["canonical"],{"412":2,"414":3})
+        self.assertEqual(actual,json.loads(json.dumps(actual)))
+        changed=json.loads(json.dumps(actual));changed["canonical"]["412"]=3
+        self.assertNotEqual(actual,changed)
+        changed=json.loads(json.dumps(actual));changed["static"][0]["asset"]="/Game/Other"
+        self.assertNotEqual(actual,changed)
         for bad in (native.replace("count=2 visible=1","count=1 visible=1"),native.replace("registered=1\n","registered=0\n"),native.replace("SM_BlackAlder_Seedling_02","SM_BlackAlder_Forest_01")):
             with self.assertRaises(AssertionError):residual_roster(bad,aspen_trial=True)
         with self.assertRaises(AssertionError):residual_roster(native,aspen_trial=False)
