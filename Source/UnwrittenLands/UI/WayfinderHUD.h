@@ -185,6 +185,8 @@ private:
 #if WITH_EDITOR
     void StartReview();
     bool ReviewStep(float Dt);
+    bool CompassReviewStep(float Dt);
+    int32 ReviewCompassBloomBaseline=INDEX_NONE;
     int32 ReviewIndex = 0;
     int32 FileWaits = 0;
     FVector WalkStart = FVector::ZeroVector;

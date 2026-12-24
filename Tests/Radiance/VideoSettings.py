@@ -24,7 +24,7 @@ def check(key,traced,eye,forest=False,roundtrip=False):
             raise FileExistsError(log)
         command = [Package.UE / "Engine/Binaries/Win64/UnrealEditor.exe", Path("UnwrittenLands.uproject").resolve(),
                    "/Game/UnwrittenLands/Worlds/Maps/L_Windward", "-game", "-unattended", "-RenderOffscreen",
-                   "-NoSplash", "-NoSound", "-WaymarkTest", "-WayfinderReview", "-RadianceSettings",
+                   "-NoSplash", "-NoSound", "-WaymarkTest", "-WayfinderReview", "-RadianceSettings", "-LegacySettings",
                    "-NoLiveCoding", "-NoP4", "-NoAutoRecompile", "-Windowed", "-ForceRes",
                    "-ResX=1600", "-ResY=900", "-SaveToUserDir", "-UserDir=" + folder.as_posix(),
                    "-abslog=" + log.as_posix(), "-NoThrottle", "-ExecCmds=DisableAllScreenMessages"]

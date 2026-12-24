@@ -4,6 +4,7 @@
 #include "Scalability.h"
 
 class UGameViewportClient;
+class APlayerController;
 class UDirectionalLightComponent;
 struct FPostProcessSettings;
 
@@ -38,7 +39,14 @@ bool Capable();
 bool Running();
 void Save(const FQuality& Q);
 void KeyLight(UDirectionalLightComponent* Light);
-void Camera(FPostProcessSettings& Post,bool HDR);
+// Transient, single-viewer, walking-lens comparisons never change Quality,
+// renderer console overrides or output settings. Tokens cannot end another lease.
+enum class ELensEffect : uint8 { Focus, Bloom, Flare, Grain, Fringe };
+uint64 BeginLensComparison(APlayerController* Viewer,ELensEffect Effect,int32 Pending);
+void EndLensComparison(uint64 Token);
+bool LensComparisonActive(uint64 Token);
+void Camera(FPostProcessSettings& Post,bool HDR,APlayerController* Viewer,float BlendWeight);
+void NonWalkingCamera(APlayerController* Viewer);
 FPanel Panel(bool Log=false);
 FOutput Output();
 void Present(const FOutput& V);
@@ -49,6 +57,7 @@ int32 PresetIndex(const FQuality& Q,const Scalability::FQualityLevels& L);
 struct FTracingState
 {
     bool Capable=false, Master=false, GI=false, Reflections=false, Sun=false, Mist=false;
+    bool MasterControlBlocked=false; // absent, readonly or externally held at command-line-or-higher priority
     int32 MasterCVar=-1, LumenCVar=-1, GIQuality=-1, ReflectionQuality=-1, SunLights=0;
 };
 FTracingState TracingState();
