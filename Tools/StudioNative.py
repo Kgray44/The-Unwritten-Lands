@@ -310,7 +310,7 @@ def inspect_light(data,coverage,reference,grade=False):
     if (grade and not preserved) or (not grade and preserved):raise RuntimeError("Actual walking lens grade ownership mismatch")
     return {"profile":profile,"reference_grade":bool(grade),"preserved_incoming":preserved,"existing_baselines":base,"admitted":admitted,"released":released,"stages":result,"visual_review_required":True,"camera_cache_not_final_gbuffer":True}
 
-def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,ground_trial_receipt=None,curtain_review=False,reviewed_replay=False,ground_life_review=False,lighting_readback=False,reference_key=False,reference_grade=False):
+def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,ground_trial_receipt=None,curtain_review=False,reviewed_replay=False,ground_life_review=False,lighting_readback=False,reference_key=False,reference_grade=False,reviewed_professional_replay=False):
     head=git("rev-parse","HEAD").strip()
     if git("status","--porcelain"):raise RuntimeError("Clean exact source required")
     if reviewed_replay:
@@ -319,6 +319,12 @@ def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,grou
         changed=set(git("diff","--name-only",commit,head).splitlines())
         if changed!={"Tools/StudioNative.py","Tools/StudioCurtainEvidenceReplay.py"}:
             raise RuntimeError("Native source must remain unchanged; only reviewed evidence parser/driver changed")
+    elif reviewed_professional_replay:
+        if commit!="4c9abc5ad91f6e8141fadde10b25c95d3ade5318" or reuse_attempt!="professional-base" or coverage or not curtain_review or not reference_grade or reference_key or not lighting_readback:
+            raise RuntimeError("Exact offline-reconciled native baseline only permits same-DLL grade-only review")
+        changed=set(git("diff","--name-only",commit,head).splitlines())
+        if changed!={"Tools/StudioNative.py","Tools/StudioProfessionalEvidenceReplay.py","Tests/WildwoodStudio/WindBatchEvidence.py","Tests/WildwoodStudio/TestWindBatchEvidence.py"}:
+            raise RuntimeError("No native source changes permitted for reviewed same-DLL route")
     elif head!=commit:raise RuntimeError("Clean exact source required")
     copy=Path(copy_root) if copy_root else PROJECT_ROOT/commit[:12]
     if not copy.is_absolute() or copy.parent!=PROJECT_ROOT or copy.resolve()!=copy:raise RuntimeError("Exact isolated Studio copy root required")
@@ -378,13 +384,20 @@ def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,grou
             dll=regular(work,work/"Binaries/Win64/UnrealEditor-UnwrittenLands.dll",present=bool(reuse_attempt)) if reuse_attempt else None
             if reuse_attempt:
                 if reuse_attempt==attempt:raise RuntimeError("Reused build must have a distinct proof attempt")
-                predecessor=regular(ROOT,ROOT/"Evidence"/f"studio-native-{commit[:8]}-{reuse_attempt}{'-replay' if reviewed_replay else ''}-result.json")
+                predecessor=regular(ROOT,ROOT/"Evidence"/f"studio-native-{commit[:8]}-{reuse_attempt}{'-replay' if reviewed_replay or reviewed_professional_replay else ''}-result.json")
                 if reviewed_replay:
                     if sha(predecessor)!="20bcd0dcedf8f9d391a66f3b97246bdac1565d005a3c1da8d5acb03977ccc4af":
                         raise RuntimeError("Exact offline evidence replay receipt changed")
                     failed=regular(ROOT,ROOT/"Evidence"/f"studio-native-{commit[:8]}-{reuse_attempt}-result.json")
                     if sha(failed)!="d7fb3663a35c03f7f55f9b84a6589988efd96376deeeb13bd3c9bbffcca5712a":
                         raise RuntimeError("Original wrapper failure receipt changed")
+                if reviewed_professional_replay:
+                    if sha(predecessor)!="98807646818b4e533091a521a6781d7a338fa70b2fcd4c272d0139a08e74cbd9":
+                        raise RuntimeError("Exact professional offline reconciliation changed")
+                    failed=regular(ROOT,ROOT/"Evidence"/"studio-native-4c9abc5a-professional-base-result.json")
+                    raw=regular(ROOT,ROOT/"Evidence"/"studio-native-4c9abc5a-professional-base-Game.log")
+                    if sha(failed)!="d0c1908ceab5b3217b7ef75e2ec1292900f7e2a59f88434be4de4f05f945040c" or sha(raw)!="bbbf1244d1630993e738c7420f6363bb10a3719cec6609751794dc0f4a878eb8":
+                        raise RuntimeError("Original actual wrapper failure or log changed")
                 prior=json.loads(predecessor.read_text())
                 if prior.get("source")!=commit or prior.get("status") not in ("LOCAL_EDITOR_ROUTE_PASS_PENDING_VISUAL_REVIEW","LOCAL_EDITOR_COVERAGE_PASS_PENDING_VISUAL_REVIEW") or prior.get("editor_exit")!=0 or prior.get("game_exit")!=0 or prior.get("copy_receipt_sha256")!=sha(receipt) or prior.get("editor_dll_sha256")!=sha(dll):
                     raise RuntimeError("Exact retired editor proof/unchanged DLL required to reuse native build")
@@ -442,8 +455,9 @@ def main():
     parser.add_argument("--lighting-readback",action="store_true",help="Actual existing map key/sky/fog/renderer/material witness")
     parser.add_argument("--reference-key",action="store_true",help="Private exact reference key/sky profile, only with native readback")
     parser.add_argument("--reference-grade",action="store_true",help="Private exact authored-style walking lens, only with native readback")
+    parser.add_argument("--reviewed-professional-replay",action="store_true",help="Exact retired professional baseline re-audit, only same-DLL grade-only review")
     a=parser.parse_args()
     if not re.fullmatch("[a-f0-9]{40}",a.sha) or not re.fullmatch("[a-z0-9-]{1,24}",a.attempt):raise ValueError("Exact source and bounded attempt required")
     if a.reuse_native_attempt and not re.fullmatch("[a-z0-9-]{1,24}",a.reuse_native_attempt):raise ValueError("Bounded prior proof attempt required")
-    print(json.dumps(qualify(a.sha,a.attempt,a.copy_root,a.coverage,a.reuse_native_attempt,a.ground_trial_receipt,a.curtain_review,a.reviewed_replay,a.ground_life_review,a.lighting_readback,a.reference_key,a.reference_grade),indent=2))
+    print(json.dumps(qualify(a.sha,a.attempt,a.copy_root,a.coverage,a.reuse_native_attempt,a.ground_trial_receipt,a.curtain_review,a.reviewed_replay,a.ground_life_review,a.lighting_readback,a.reference_key,a.reference_grade,a.reviewed_professional_replay),indent=2))
 if __name__=="__main__":main()

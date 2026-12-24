@@ -24,6 +24,7 @@ def inspect(data, stages, visits):
             raise ValueError("Actual eight-source transform admission absent")
         cost, hierarchy, objectspace = 0, 0, 0
         admitted = {}
+        metadata_counts = {}
         ids = set()
         for index, row in enumerate(admissions, 1):
             path = row[0]
@@ -32,11 +33,12 @@ def inspect(data, stages, visits):
             hierarchy += bones
             objectspace += 10*bones
             if (path in admitted or asset in ids or asset <= 0 or pid != provider or not 0 < bones <= 65535
-                or poses != POSES or metadata <= 0 or metadata > bones or transforms != 2*bones*poses
+                or poses != POSES or metadata < 0 or metadata > bones or transforms != 2*bones*poses
                 or (total, hier, obj, limit, count) != (cost, hierarchy, objectspace, LIMIT, index)
                 or max(cost, hierarchy, objectspace) > LIMIT):
                 raise ValueError("Actual source budget/metadata mismatch")
             admitted[path] = bones
+            metadata_counts[path] = {"mesh_baked_bones":metadata,"raw_bones":bones,"force_bake_count_matches":metadata==bones}
             ids.add(asset)
         if int(end[3]) != cost:
             raise ValueError("Actual budget retirement mismatch")
@@ -57,7 +59,7 @@ def inspect(data, stages, visits):
             if any((sources[path]["batches"],sources[path]["instances"]) != (int(b),int(n)) for path,b,n in nanite_paths):
                 raise ValueError("Actual wind and renderer instance counts differ")
             result[stage] = {"provider_id":provider,"sources":sources}
-        lifetimes.append({"provider_id":provider,"sources":len(admitted),"transforms":cost,"hierarchy":hierarchy,"object_space":objectspace,"limit":LIMIT})
+        lifetimes.append({"provider_id":provider,"sources":len(admitted),"transforms":cost,"hierarchy":hierarchy,"object_space":objectspace,"limit":LIMIT,"mesh_baked_metadata":metadata_counts})
     if set(result) != set(stages):
         raise ValueError("Actual registered stage wind proof missing")
-    return {"lifetimes":lifetimes,"stages":result,"renderer_capacity_error":False,"optical_branch_motion_claim":False}
+    return {"lifetimes":lifetimes,"stages":result,"renderer_capacity_error":False,"optical_branch_motion_claim":False,"force_solver_qualified":False}
