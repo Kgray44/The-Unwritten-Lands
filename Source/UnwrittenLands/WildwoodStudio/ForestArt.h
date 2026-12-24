@@ -372,7 +372,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
       }
     // A second composition level built from actual local crown spacing and
     // admitted physical parent assets, not a pile of unrelated colored points.
-    const auto rank=[](const Placement& p){return std::pair<unsigned,std::uint64_t>{p.Group==Assembly::GroundMass?5u:Ecological(p.Group)?(p.ParentId?4u:3u):p.Interaction==Contact::Obstacle?0u:Young(p.Kind)?1u:2u,p.Id};};
+    const auto rank=[](const Placement& p){return std::pair<unsigned,std::uint64_t>{p.Group==Assembly::GroundMass?5u:Ecological(p.Group)?((p.ParentId||p.Group==Assembly::RiverShelf)?4u:3u):p.Interaction==Contact::Obstacle?0u:Young(p.Kind)?1u:2u,p.Id};};
     const auto overlaps=[&](const Placement& p,const Placement& higher){
         if(p.ParentId==higher.Id&&p.Interaction==Contact::None)return false;
         if(p.AssemblyId==higher.AssemblyId&&p.Interaction==Contact::None&&higher.Interaction==Contact::Obstacle)return false;
