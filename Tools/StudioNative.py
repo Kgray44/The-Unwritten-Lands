@@ -32,6 +32,17 @@ def inspect_scenic(data,visits,ground_trial=False):
     if data.count("STUDIO_GROUND mode="+mode)!=visits or data.count("STUDIO_GROUND_VERTEX_COLOR "+colors)!=visits:
         raise RuntimeError("Exact intended ground material and vertex-color mode absent")
     return {"plan":plans[0],"ground_profile":"height_blend" if ground_trial else "exact_reference","geometry_parity_independent_of_material":True}
+def nanite_residency(data,stages):
+    result={}
+    for stage in stages:
+        rows=re.findall(r"STUDIO_NANITE_RESIDENCY stage="+stage+r" game_frame=(\d+) render_frame=(\d+) sources=(\d+) manager_ready=(\d+) quality=([.\d]+) max_streaming_pages=(\d+) max_root_pages=(\d+) wind_mode=(-?\d+)",data)
+        if len(rows)!=1:raise RuntimeError("Actual render-thread Nanite residency missing: "+stage)
+        game,render,count,ready,quality,max_pages,max_root,mode=rows[0]
+        sources=re.findall(r"STUDIO_NANITE_SOURCE stage="+stage+r" path=(\S+) batches=(\d+) instances=(\d+) resource_id=(\d+) root_pages=(\d+) all_pages=(\d+) resident_clusters=(\d+) total_clusters=(\d+) voxel_materials=([a-fA-F0-9]+)",data)
+        if int(count)<=0 or ready!="1" or mode!="0" or len(sources)!=int(count) or len({r[0] for r in sources})!=len(sources):raise RuntimeError("Actual native tree residency/motion owner unavailable: "+stage)
+        if any(int(r[1])<=0 or int(r[2])<=0 or int(r[4])<=0 or int(r[5])<int(r[4]) or int(r[7])<=0 or int(r[6])>int(r[7]) for r in sources):raise RuntimeError("Invalid actual Nanite resource counters")
+        result[stage]={"game_frame":int(game),"render_frame":int(render),"quality":float(quality),"max_streaming_pages":int(max_pages),"max_root_pages":int(max_root),"actual_sources":sources,"wind_mode":int(mode)}
+    return result
 def inspect(log,profile,commit,attempt,exit_code,ground_trial=False):
     if exit_code!=0:raise RuntimeError("Actual Studio game exit failed")
     data=log.read_text(encoding="utf8",errors="replace")
@@ -43,6 +54,8 @@ def inspect(log,profile,commit,attempt,exit_code,ground_trial=False):
     scenic=inspect_scenic(data,2,ground_trial)
     rendered=re.findall(r"STUDIO_RENDER_SETTLED phase=(\d+) cold_frame=(\d+) resident_frame=(\d+) frame=(\d+) (.+)",data)
     if [r[0] for r in rendered]!=["1","3"] or any(int(r[2])<int(r[1]) or int(r[3])-int(r[2])<180 for r in rendered):raise RuntimeError("Actual cold and settled forest frame proof absent")
+    residency=nanite_residency(data,("ArrivalCold","ArrivalSettled","ReentryCold","ReentrySettled"))
+    if data.count("STUDIO_WIND_MODE acquired previous=")!=2 or data.count("STUDIO_WIND_MODE released prior=")!=2:raise RuntimeError("Real Studio wind mode lease/release not witnessed")
     wind=re.findall(r"STUDIO_WIND_OWNER phase=(\d+) actual_subsystem=1 amplitude=([.\d]+) wind_mps=([.\d]+)",data)
     if [phase for phase,amp,speed in wind]!=["1","3"] or any(not math.isfinite(float(amp)) or not math.isfinite(float(speed)) or float(amp)<0 or (float(speed)>.05 and float(amp)<=0) for phase,amp,speed in wind):
         raise RuntimeError("Native wind provider must resolve after rendering each real visit")
@@ -72,7 +85,7 @@ def inspect(log,profile,commit,attempt,exit_code,ground_trial=False):
         images[name]={"width":w,"height":h,"sha256":sha(path),"file":str(path)}
     if len({x["sha256"] for x in images.values()})!=len(images):raise RuntimeError("Duplicate native frames")
     return {"status":"LOCAL_EDITOR_ROUTE_PASS_PENDING_VISUAL_REVIEW","source":commit,"terrain_digest":worlds[0][1],
-            "walk_cm":float(walks[0]),"actual_tile_records":len(tiles),"adaptive_terrain":adaptive,"scenic_arrival":scenic,"settled_render":rendered,"wind_owner":[{"phase":int(p),"amplitude":float(a),"wind_mps":float(w)} for p,a,w in wind],"native_art":art,"images":images,
+            "walk_cm":float(walks[0]),"actual_tile_records":len(tiles),"adaptive_terrain":adaptive,"scenic_arrival":scenic,"settled_render":rendered,"nanite_residency":residency,"wind_owner":[{"phase":int(p),"amplitude":float(a),"wind_mps":float(w)} for p,a,w in wind],"native_art":art,"images":images,
             "saved_journey_authority":False,"package_built":False}
 
 REGIONS=("Forest","Bank","Raised","Slope","Offtrail","ForestReturn")
@@ -128,6 +141,7 @@ def inspect_coverage(log,profile,commit,attempt,exit_code,ground_trial=False):
     stream_timing=[float(m) for m in re.findall(r"STUDIO_ART_TIME tile=-?\d+,-?\d+ canopy=[01] build_ms=([.\d]+)",data)]
     if len(world_timing)!=1 or not stream_timing or not all(math.isfinite(v) and v>=0 for v in stream_timing):
         raise RuntimeError("Missing actual cold entry and streaming timing scopes")
+    residency=nanite_residency(data,tuple("Coverage"+scene for scene in REGIONS))
     wind=re.findall(r"STUDIO_COVERAGE_WIND scene=Forest (.+)",data)
     if len(wind)!=3 or [int(re.search(r"seq=(\d+)",v)[1]) for v in wind]!=[0,1,2]:
         raise RuntimeError("Temporal native wind frame sequence absent")
@@ -145,7 +159,7 @@ def inspect_coverage(log,profile,commit,attempt,exit_code,ground_trial=False):
     from ArtEvidence import inspect_art
     art=inspect_art(data)
     if art["repeat_visits"]<1 or "STUDIO_ART_RETIRE" not in data:raise RuntimeError("Actual terrain tile retirement/re-admission not witnessed")
-    return {"status":"LOCAL_EDITOR_COVERAGE_PASS_PENDING_VISUAL_REVIEW","source":commit,"regions":regions,"adaptive_terrain":adaptive,"scenic_arrival":scenic,
+    return {"status":"LOCAL_EDITOR_COVERAGE_PASS_PENDING_VISUAL_REVIEW","source":commit,"regions":regions,"adaptive_terrain":adaptive,"scenic_arrival":scenic,"nanite_residency":residency,
             "cold_world_entry_timing":world_timing[0],"tile_build_ms":{"count":len(stream_timing),"max":max(stream_timing),"median":sorted(stream_timing)[len(stream_timing)//2]},"temporal_wind":wind,"native_art":art,"images":images,"diagnostic_relocations":True,
             "continuous_world_walk_claim":False,"branch_motion_acceptance":False,"package_built":False}
 

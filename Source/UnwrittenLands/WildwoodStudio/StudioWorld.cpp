@@ -25,6 +25,7 @@ struct FWildwoodStudioRun
     WildwoodStudio::TerrainField Field;
     WildwoodStudio::AdaptiveMesh Mesh;
     WildwoodStudio::ForestArt::CrownMetrics Crowns;
+    WildwoodStudio::ForestArt::FStudioWindModeLease WindMode;
     using FTileMap=TMap<FIntPoint,TUniquePtr<WildwoodStudio::ForestArt::FNativeTile>>;
     FTileMap NearTiles,CanopyTiles;
     TSet<FIntPoint> FailedNear,FailedCanopy;
@@ -156,6 +157,7 @@ bool AIsland::BuildStudio()
     // floor, vertex tint or a placeholder when the private package is absent.
     auto* ForestSoil=WildwoodStudio::GroundMaterial();
     if(!ForestSoil||!CreekMaterial)return false;
+    if(!Run.WindMode.Begin(*GetWorld()))return false;
     FString CrownError;
     if(!WildwoodStudio::ForestArt::MeasureNativeCrowns(Run.Crowns,CrownError)){UE_LOG(LogTemp,Error,TEXT("STUDIO_ART crown admission failed: %s"),*CrownError);return false;}
 #if UE_BUILD_DEVELOPMENT && !WITH_EDITOR
@@ -339,6 +341,7 @@ void AIsland::EndStudio()
     if(!StudioRun)return;
     for(auto* Tiles:{&StudioRun->NearTiles,&StudioRun->CanopyTiles})
         for(auto& Pair:*Tiles)if(Pair.Value)WildwoodStudio::ForestArt::RetireTile(*this,*Pair.Value);
+    StudioRun->WindMode.End();
     StudioRun.Reset();
 }
 

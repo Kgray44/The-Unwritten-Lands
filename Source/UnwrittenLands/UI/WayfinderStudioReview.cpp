@@ -3,6 +3,7 @@
 #include "WayfinderMenu.h"
 #include "Containers/Ticker.h"
 #include "../WildwoodStudio/StudioRoute.h"
+#include "../WildwoodStudio/ForestArtNative.h"
 #include "../Verdant/LanternPalette.h"
 #include "Engine/World.h"
 #include "Framework/Application/SlateApplication.h"
@@ -98,6 +99,7 @@ bool AWayfinderHUD::StudioReviewStep(float)
             if(Wind>.05&&Amp<=0.)return Now<StudioReviewAt+40.?true:Fail(TEXT("nonzero live wind not resolved"));
             if(!StudioColdFrame){
                 StudioColdFrame=GFrameCounter;
+                WildwoodStudio::ForestArt::LogNativeResidency(*Site,Phase==1?TEXT("ArrivalCold"):TEXT("ReentryCold"));
                 Shot(Phase==1?TEXT("StudioArrivalCold"):TEXT("StudioReenteredCold"));
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_RENDER_COLD phase=%d frame=%llu"),Phase,static_cast<unsigned long long>(StudioColdFrame));
                 return true;
@@ -112,6 +114,7 @@ bool AWayfinderHUD::StudioReviewStep(float)
             UE_LOG(LogTemp,Display,TEXT("STUDIO_RENDER_SETTLED phase=%d cold_frame=%llu resident_frame=%llu frame=%llu near=%d canopy=%d requested_yaw=%.3f control_yaw=%.3f camera_yaw=%.3f nanite=%.3f foliage=%.3f screen_pct=%.3f pixels_edge=%.3f"),
                 Phase,static_cast<unsigned long long>(StudioColdFrame),static_cast<unsigned long long>(StudioResidentFrame),static_cast<unsigned long long>(GFrameCounter),Near,Canopy,Site->StudioArrivalYaw(),Yaw,Camera,
                 CVar(TEXT("r.Nanite")),CVar(TEXT("r.Nanite.Foliage")),CVar(TEXT("r.ScreenPercentage")),CVar(TEXT("r.Nanite.MaxPixelsPerEdge")));
+            WildwoodStudio::ForestArt::LogNativeResidency(*Site,Phase==1?TEXT("ArrivalSettled"):TEXT("ReentrySettled"));
             UE_LOG(LogTemp,Display,TEXT("STUDIO_WIND_OWNER phase=%d actual_subsystem=1 amplitude=%.6f wind_mps=%.6f"),Phase,Amp,Wind);
             const auto R=Site->SampleEnvironment(Walker->GetActorLocation());double Floor=0.;
             if(!R.bValid||R.Water.Valid||!Site->FloorAt(Walker->GetActorLocation(),Floor))return Fail(TEXT("authoritative floor readback"));

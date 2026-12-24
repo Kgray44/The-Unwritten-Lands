@@ -2,6 +2,7 @@
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "WayfinderMenu.h"
 #include "../WildwoodStudio/StudioRoute.h"
+#include "../WildwoodStudio/ForestArtNative.h"
 #include "../Character/ExplorerCrouch.h"
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/Character.h"
@@ -90,6 +91,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     case 2:
         if(!Grounded()||GFrameCounter<ResidentFrame+180)return true;
         if(!Site->StudioCoverageArtWitness(Anchor,Names[Region]))return Fail(TEXT("actual resident terrain/asset seat witness missing"));
+        WildwoodStudio::ForestArt::LogNativeResidency(*Site,FString(TEXT("Coverage"))+Names[Region]);
         ReadLighting();Shot(TEXT("Wide"));Next(.7);break;
     case 3:
     {
