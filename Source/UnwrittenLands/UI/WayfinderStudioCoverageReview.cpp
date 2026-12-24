@@ -40,6 +40,8 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     const TCHAR* Names[]={TEXT("Forest"),TEXT("Bank"),TEXT("Raised"),TEXT("Slope"),TEXT("Offtrail"),TEXT("ForestReturn")};
     const double Now=FPlatformTime::Seconds();
     const bool Hydraulic=FParse::Param(Args,TEXT("StudioHydraulicWitness"));
+    const bool HydraulicClose=Hydraulic&&FParse::Param(Args,TEXT("StudioHydraulicCloseWitness"));
+    static AIsland::FStudioHydraulicOutlet Outlet;
     const auto Fail=[&](const TCHAR* Why){
         UE_LOG(LogTemp,Error,TEXT("STUDIO_COVERAGE FAIL region=%d step=%d reason=%s"),Region,ReviewIndex,Why);
         FPlatformMisc::RequestExitWithStatus(false,1);return false;
@@ -98,6 +100,34 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         }
         return true;
     };
+    const auto LogLow=[&](const TCHAR* Scene,double Distance){
+        const auto* Camera=PC->PlayerCameraManager;if(!Camera)return false;
+        const FVector Eye=Camera->GetCameraLocation();const auto Rotation=Camera->GetCameraRotation();
+        const FVector Player=Site->GetActorTransform().InverseTransformPosition(Walker->GetActorLocation());
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_LOW scene=%s actual_cm=%.3f crouched=%d grounded=%d actual_xy_m=%.3f,%.3f camera_world_cm=%.3f,%.3f,%.3f yaw=%.3f pitch=%.3f"),
+            Scene,Distance,int32(ExplorerCrouch::Lowered(Walker)),int32(Grounded()),Player.X*.01,Player.Y*.01,Eye.X,Eye.Y,Eye.Z,Rotation.Yaw,Rotation.Pitch);
+        return true;
+    };
+    const auto ChooseLow=[&](const TCHAR* Scene,const FVector& Start,double Yaw,bool Audit){
+        if(Audit&&!Site->StudioHydraulicContactSettled())return false;
+        bool Found=false;double Best=-1.,ChosenRequired=0.;int32 ChosenSamples=0;
+        AIsland::FStudioHydraulicOpportunity ChosenOpportunity;
+        for(bool Right:{true,false}){
+            const FVector Side=FRotator(0,Yaw+(Right?90.:-90.),0).Vector();
+            double Required=0.;int32 Samples=0;if(!DryCorridor(Start,Side,1.,Required,Samples))continue;
+            AIsland::FStudioHydraulicOpportunity Opportunity;
+            if(Audit&&!Site->StudioHydraulicContactOpportunity(Start,Side,Required,Opportunity))continue;
+            const double Score=Audit?2.*Opportunity.DryLeaves+3.*Opportunity.DryTwigs+Opportunity.Roots:0.;
+            if(!Found||Score>Best){Found=true;Best=Score;ChosenRequired=Required;ChosenSamples=Samples;ChosenOpportunity=Opportunity;SideKey=Right?EKeys::D:EKeys::A;}
+            if(!Audit)break;
+        }
+        if(!Found)return false;
+        if(FCString::Strcmp(Scene,TEXT("PondOutlet"))!=0)UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_CORRIDOR scene=%s kind=low required_cm=%.2f samples=%d dry_capsule=1"),Scene,ChosenRequired,ChosenSamples);
+        else UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_OUTLET_CORRIDOR required_cm=%.3f physical_samples=%d dry_capsule=1"),ChosenRequired,ChosenSamples);
+        if(Audit)UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_CONTACT_BEGIN scene=%s leaves=%d twigs=%d roots=%d dry_leaves=%d dry_twigs=%d weather_wet=%.6f rain=%.6f actual_opportunity=1"),
+            Scene,ChosenOpportunity.Leaves,ChosenOpportunity.Twigs,ChosenOpportunity.Roots,ChosenOpportunity.DryLeaves,ChosenOpportunity.DryTwigs,ChosenOpportunity.Wet,ChosenOpportunity.Rain);
+        return true;
+    };
     const auto HydraulicView=[&](const TCHAR* Scene){
         if(!PC->PlayerCameraManager)return false;
         const FVector Player=Site->GetActorTransform().InverseTransformPosition(Walker->GetActorLocation());
@@ -144,6 +174,36 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_SHORE_PASS actual_walk_cm=%.3f dry=1 actual_input=1"),Actual);
             ShoreShot(TEXT("StudioHydraulicShoreWalked.png"));Next(.7);return true;}
         case 5:
+            if(HydraulicClose){Next(.1);return true;}
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_LOCAL PASS regions=6 diagnostic_relocations=1 local_walks=6 close_ground=6"));
+            FPlatformMisc::RequestExit(false);return false;
+        case 6:{
+            if(!Site->StudioHydraulicOutletProbe(Outlet))return Fail(TEXT("actual connected pond outlet dry anchor absent"));
+            Anchor=Outlet.View;FVector Seat;
+            if(!Site->StudioCoverageSeat(Anchor.LocalM,Walker,Seat)||!Walker->TeleportTo(Seat,FRotator(0,Anchor.LookYaw,0),false,false))return Fail(TEXT("actual outlet seat refused"));
+            PC->SetControlRotation(FRotator(-35,Anchor.LookYaw,0));Next(1.);return true;}
+        case 7:{
+            int32 Near=0,Canopy=0;if(!Site->StudioCoverageResident(Anchor.LocalM,Near,Canopy))return true;
+            FVector Seat;if(!Site->StudioCoverageSeat(Anchor.LocalM,Walker,Seat)||!Walker->TeleportTo(Seat,FRotator(0,Anchor.LookYaw,0),false,false))return Fail(TEXT("actual outlet post-residency seating"));
+            PC->SetControlRotation(FRotator(-35,Anchor.LookYaw,0));Tap(EKeys::C);ResidentFrame=GFrameCounter;Next(2.);return true;}
+        case 8:
+            if(!Grounded()||!ExplorerCrouch::Lowered(Walker)||GFrameCounter<ResidentFrame+180)return true;
+            if(!Site->StudioHydraulicOutletContact(Outlet)||!LogLow(TEXT("PondOutletBefore"),0.))return Fail(TEXT("actual connected pond outlet contact"));
+            ShoreShot(TEXT("StudioHydraulicPondOutletLow.png"));Next(.7);return true;
+        case 9:
+            if(!Site->StudioHydraulicContactSettled())return true;
+            GroundWalkStart=Walker->GetActorLocation();
+            if(!ChooseLow(TEXT("PondOutlet"),GroundWalkStart,Anchor.LookYaw,true))return Fail(TEXT("actual outlet low dry corridor absent"));
+            GameKey(SideKey,true);Next(1.);return true;
+        case 10:{
+            GameKey(SideKey,false);const double Moved=FVector::Dist2D(GroundWalkStart,Walker->GetActorLocation());
+            if(Moved<25.||!Grounded()||!ExplorerCrouch::Lowered(Walker)||!LogLow(TEXT("PondOutlet"),Moved))return Fail(TEXT("actual outlet low lateral motion"));
+            ShoreShot(TEXT("StudioHydraulicPondOutletShifted.png"));Next(1.);return true;}
+        case 11:
+            if(!Site->StudioHydraulicContactSettled())return true;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_CONTACT_END scene=PondOutlet settled=1"));
+            Tap(EKeys::C);Next(.7);return true;
+        case 12:
             UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_LOCAL PASS regions=6 diagnostic_relocations=1 local_walks=6 close_ground=6"));
             FPlatformMisc::RequestExit(false);return false;
         default:return Fail(TEXT("unexpected hydraulic shore state"));
@@ -223,15 +283,9 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         Shot(TEXT("Ground"));Next(.7);break;
     case 5:
     {
-        GroundWalkStart=Walker->GetActorLocation();bool FoundSide=false;
-        for(bool Right:{true,false}){
-            const FVector Side=FRotator(0,Anchor.LookYaw+(Right?90.:-90.),0).Vector();
-            double Required=0.;int32 Samples=0;
-            if(!DryCorridor(GroundWalkStart,Side,1.,Required,Samples))continue;
-            UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_CORRIDOR scene=%s kind=low required_cm=%.2f samples=%d dry_capsule=1"),Names[Region],Required,Samples);
-            SideKey=Right?EKeys::D:EKeys::A;FoundSide=true;break;
-        }
-        if(!FoundSide)return Fail(TEXT("no dry low lateral step"));
+        if(HydraulicClose&&Region==1&&!Site->StudioHydraulicContactSettled())return true;
+        GroundWalkStart=Walker->GetActorLocation();
+        if(!ChooseLow(Names[Region],GroundWalkStart,Anchor.LookYaw,HydraulicClose&&Region==1))return Fail(TEXT("no dry low lateral step"));
         GameKey(SideKey,true);Next(1.);break;
     }
     case 6:
@@ -239,9 +293,11 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         GameKey(SideKey,false);const double Moved=FVector::Dist2D(GroundWalkStart,Walker->GetActorLocation());
         if(Moved<25.||!Grounded()||!ExplorerCrouch::Lowered(Walker))return Fail(TEXT("actual low lateral motion"));
         UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_GROUND_MOVE scene=%s actual_cm=%.2f camera_world_cm=%s"),Names[Region],Moved,*CameraPose().ToCompactString());
+        if(HydraulicClose&&Region==1&&!LogLow(TEXT("Bank"),Moved))return Fail(TEXT("actual matched Bank low camera"));
         Shot(TEXT("GroundShifted"));Next(.7);break;
     }
     case 7:
+        if(HydraulicClose&&Region==1){if(!Site->StudioHydraulicContactSettled())return true;UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_CONTACT_END scene=Bank settled=1"));}
         Tap(EKeys::C);PC->SetControlRotation(FRotator(0,Anchor.LookYaw,0));
         Next(1.);break;
     case 8:

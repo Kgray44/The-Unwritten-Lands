@@ -48,7 +48,7 @@ def image(path):
     require(struct.unpack(">II",b[16:24])==(1280,720),"wrong actual screenshot dimensions")
     return {"path":str(path),"sha256":hashlib.sha256(b).hexdigest(),"bytes":len(b)}
 
-def inspect(data,profile):
+def inspect(data,profile,close=False):
     require(data.count("STUDIO_COVERAGE_LOCAL PASS regions=6 diagnostic_relocations=1 local_walks=6 close_ground=6")==1,
             "existing six actual geographic corridors are required")
     require("STUDIO_HYDRAULIC_WITNESS FAIL" not in data and "STUDIO_COVERAGE FAIL" not in data,"native hydraulic/coverage failure")
@@ -68,14 +68,14 @@ def inspect(data,profile):
     require(integer(section,"actual_section")==1 and integer(section,"material_abi")==1 and 0<=num(section,"max_water_error_cm")<=1.5,"actual water vertices/material readback missing")
     region_rows=rows(data,"STUDIO_HYDRAULIC_REGION")
     regions={r.get("scene"):r for r in region_rows}
-    require(len(region_rows)==9 and set(regions)==set(REGIONS)|{"BankReference","ArrivalReference","Shore"},"signed actual hydraulic regions incomplete")
+    require(len(region_rows)==9+int(close) and set(regions)==set(REGIONS)|{"BankReference","ArrivalReference","Shore"}|({"PondOutlet"} if close else set()),"signed actual hydraulic regions incomplete")
     for name,row in regions.items():
         require(integer(row,"actual_section")==1 and integer(row,"material_abi")==1 and integer(row,"dry")==1 and 0<=num(row,"depth_m")<=.025,"actual safe dry anchor "+name)
         faces,probes,wet,shallow=(integer(row,k) for k in ("faces","probes","wet_contacts","shallow"))
         require(faces>=0 and probes==min(32,faces) and wet+shallow==probes and wet>=0 and shallow>=0,"actual contact count "+name)
         require(all(0<=num(row,k)<=num(row,"area_m2")+.00001 for k in ("steep_area_m2","wet_steep_m2","cross_steep_m2")) and num(row,"max_grade")>=0,"invalid actual region surface metrics "+name)
         require(all(0<=num(row,k)<=1.5 for k in ("max_water_error_cm","max_ground_error_cm","max_contact_error_cm")),"actual water/contact agreement "+name)
-        if name in ("Bank","BankReference","Shore"):require(faces>=10 and wet>=4,"actual wet physical samples absent "+name)
+        if name in ("Bank","BankReference","Shore","PondOutlet"):require(faces>=10 and wet>=4,"actual wet physical samples absent "+name)
     bank=regions["BankReference"];arrival=regions["ArrivalReference"]
     require(xy(bank,"xy_m")==tuple(BASELINE["bank_xy_m"]) and xy(arrival,"xy_m")==tuple(BASELINE["arrival_xy_m"]),"actual historical dry anchors absent")
     require(num(bank,"wet_steep_m2")<=.01 and num(bank,"cross_steep_m2")<=.10 and num(bank,"max_grade")<=1.0,"false steep Bank water surface remains")
@@ -96,8 +96,68 @@ def inspect(data,profile):
     folder=Path(profile)/"Saved"/"Screenshots"
     images={n:image(folder/(n+".png")) for n in ("StudioCoverageBankWide","StudioCoverageSlopeWide","StudioHydraulicShoreWide","StudioHydraulicShoreWalked")}
     require(len({v["sha256"] for v in images.values()})==len(images),"duplicate actual water comparison screenshot")
+    close_receipt=inspect_close(data,folder) if close else None
     return {"status":"ACTUAL_HYDRAULIC_GEOMETRY_CONTACT_PASS_PENDING_VISUAL_REVIEW",
             "old_reference":BASELINE,"new_full_native_terrain_digest":digest,"stage":stage,"ponds":ponds,"source_mesh":mesh,
             "actual_native_section":section,"regions":regions,"views":views,"shore_contact":sw,"shore_corridor":corridor,"shore_walk":walk,
-            "images":images,"renderer_visual_review_required":True,"matched_position_not_claimed_identical_camera":True,
+            "images":images,"ground_scale_outlet_close":close_receipt,"renderer_visual_review_required":True,"matched_position_not_claimed_identical_camera":True,
             "flow_solved":False,"actual_player_water_crossing_claim":False,"release_eligible":False}
+
+
+def inspect_close(data,folder):
+    outlet=one(data,"STUDIO_HYDRAULIC_OUTLET")
+    require(integer(outlet,"connected_spill")==1 and integer(outlet,"flow_solved")==0 and num(outlet,"actual_depth_m")>=.10 and num(outlet,"contact_error_cm")<=1.5,"actual connected outlet contact absent")
+    depth=rows(data,"STUDIO_HYDRAULIC_DEPTH_PROFILE")
+    require(len(depth)==9 and [integer(x,"index") for x in depth]==list(range(9)),"exact outlet dry-to-wet terrain transect absent")
+    require(integer(depth[0],"wet")==0 and integer(depth[-1],"wet")==1 and num(depth[-1],"depth_m")>=.10,"outlet dry/wet physical endpoints absent")
+    for row in depth:
+        require(abs(num(row,"depth_m")-max(0.,num(row,"stage_m")-num(row,"terrain_m")))<.00001,"outlet exact depth mismatch")
+    low_rows=rows(data,"STUDIO_HYDRAULIC_LOW");low={x.get("scene"):x for x in low_rows}
+    require(len(low_rows)==3 and set(low)=={"Bank","PondOutletBefore","PondOutlet"},"actual low Bank/outlet camera evidence absent")
+    for name,row in low.items():
+        require(integer(row,"crouched")==1 and integer(row,"grounded")==1 and abs(num(row,"pitch"))<=90,"actual low crouched dry geometry "+name)
+        if name!="PondOutletBefore":require(num(row,"actual_cm")>=25,"actual low lateral motion absent "+name)
+    corridor=one(data,"STUDIO_HYDRAULIC_OUTLET_CORRIDOR")
+    require(integer(corridor,"dry_capsule")==1 and integer(corridor,"physical_samples")>=math.ceil(num(corridor,"required_cm")/25.),"actual low outlet dry capsule corridor absent")
+    contacts={}
+    for scene in ("Bank","PondOutlet"):
+        begins=[x for x in rows(data,"STUDIO_HYDRAULIC_CONTACT_BEGIN") if x.get("scene")==scene]
+        ends=[x for x in rows(data,"STUDIO_HYDRAULIC_CONTACT_END") if x.get("scene")==scene]
+        require(len(begins)==1 and len(ends)==1 and integer(begins[0],"actual_opportunity")==1 and integer(ends[0],"settled")==1,"actual ground contact scope absent "+scene)
+        a=data.index("STUDIO_HYDRAULIC_CONTACT_BEGIN scene="+scene);b=data.index("STUDIO_HYDRAULIC_CONTACT_END scene="+scene)
+        require(b>a,"ground contact markers reordered")
+        scope=data[a:b]
+        soles=re.findall(r"STUDIO_LIFE_SOLE serial=(\d+) side=[01] physical=1 speed=([.\d]+) landing=([.\d]+) wet=([.\d]+) rain=([.\d]+) groups=(\d+) moved=(\d+) snaps=(\d+) snap_sound=([01]) dust=(\d+) active=(\d+)",scope)
+        moved=re.findall(r"GROUND_WITNESS_MOVE index=(\d+) code=(\d+) mesh=(\S+) speed=([.\d]+) landing=([.\d]+) wet=([.\d]+) rain=([.\d]+) distance=([.\d]+) lift=([.\d]+) broken=([01]) pieces=(\d+) active=(\d+) resting=(\d+) rooted=([01])",scope)
+        recover=re.findall(r"GROUND_WITNESS_ROOT_RECOVER index=\d+ heel_error_cm=([.\d]+) peak_bend_rad=([.\d]+) end_bend_rad=([.\d]+)",scope)
+        settle=re.findall(r"STUDIO_LIFE_SETTLE index=\d+ rooted=([01]) broken=([01]) actual_delta_or_gap_cm=([.\d]+)",scope)
+        restores=re.findall(r"STUDIO_LIFE_RESTORE index=\d+ settled=[01] actual=([01]) rooted=[01]",scope)
+        names={404:"BirchTorn",405:"NeedleCast",407:"ForkedTwig",408:"StormStick",409:"BarkScroll"}
+        leaf=twig=dry_leaf=dry_twig=rooted=snap=0;valid=True
+        for m in moved:
+            index,code,mesh,speed,landing,wet,rain,distance,lift,broken,pieces,active,resting,root=m
+            c=int(code)
+            if root=="1":
+                rooted+=1;continue
+            valid&=c in names and mesh==f"/Game/UnwrittenLands/Verdant/Arbor/SM_Litter_{names.get(c,'')}.SM_Litter_{names.get(c,'')}"
+            if c in (404,405) and float(distance)>0:
+                leaf+=1;dry_leaf+=int(max(float(wet),float(rain))<.22)
+            if c in (407,408) and float(distance)>0:
+                twig+=1;dry_twig+=int(max(float(wet),float(rain))<.22)
+            if broken=="1":
+                snap+=1;valid&=c in (407,408) and int(pieces)==2 and max(float(wet),float(rain))<.22 and (float(speed)+.35*float(landing))/650.>.44
+        displaced=sum(1 for r,br,v in settle if r=="0" and br=="0" and float(v)>.02)
+        fractured=sum(1 for r,br,v in settle if r=="0" and br=="1" and float(v)>1.)
+        valid&=all(float(e)<=.02 and float(p)>0 and float(f)<=.001 for e,p,f in recover)
+        valid&=all(x=="1" for x in restores) and (not snap or fractured>0)
+        actual_snap=sum(int(x[7]) for x in soles);dust=sum(int(x[9]) for x in soles)
+        valid&=actual_snap==snap and all(0<=int(x[7])<=int(x[6])<=2 and int(x[6])<=int(x[10]) and (not int(x[6]) or int(x[5])>0) and (not int(x[7]) or max(float(x[3]),float(x[4]))<.22) and int(x[8])<=int(x[7]) and int(x[9])<=5 and int(x[10])<=8 for x in soles)
+        qualified=bool(valid and soles and dry_leaf and dry_twig and rooted and recover and restores and displaced)
+        contacts[scene]={"status":"MEASURED_ACTUAL_LEAF_TWIG_ROOT_CONTACT" if qualified else "NOT_QUALIFIED_ACTUAL_CONDITIONS_OR_CONTACT",
+                         "opportunity":begins[0],"actual_sole_events":len(soles),"leaf_moves":leaf,"twig_moves":twig,"dry_leaf_moves":dry_leaf,"dry_twig_moves":dry_twig,"rooted_moves":rooted,
+                         "stationary_root_recoveries":len(recover),"loose_displacements":displaced,"actual_snaps":snap,"dust_emitted":dust,
+                         "input_forced":False,"visual_review_required":True}
+    images={n:image(folder/(n+".png")) for n in ("StudioCoverageBankGround","StudioCoverageBankGroundShifted","StudioHydraulicPondOutletLow","StudioHydraulicPondOutletShifted")}
+    require(len({v["sha256"] for v in images.values()})==len(images),"duplicate actual low Bank/outlet screenshot")
+    return {"outlet":outlet,"depth_profile":depth,"low_cameras":low,"dry_corridor":corridor,"ground_contact":contacts,"images":images,
+            "physical_depth_profile_not_wireframe_claim":True,"actual_player_water_crossing_claim":False,"visual_review_required":True}

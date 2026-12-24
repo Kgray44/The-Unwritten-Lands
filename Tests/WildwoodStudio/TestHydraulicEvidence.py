@@ -1,6 +1,6 @@
 import math,struct,tempfile,unittest,zlib
 from pathlib import Path
-from HydraulicEvidence import inspect,REGIONS
+from HydraulicEvidence import inspect,inspect_close,REGIONS
 def png_fixture(path,seed):
     # Synthetic parser fixture, never native or visual evidence.
     h=struct.pack(">IIBBBBB",1280,720,8,2,0,0,0)
@@ -30,7 +30,7 @@ class HydraulicEvidenceTest(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp=tempfile.TemporaryDirectory();cls.root=Path(cls.tmp.name)
         folder=cls.root/"Saved"/"Screenshots";folder.mkdir(parents=True)
-        for i,n in enumerate(("StudioCoverageBankWide","StudioCoverageSlopeWide","StudioHydraulicShoreWide","StudioHydraulicShoreWalked"),1):png_fixture(folder/(n+".png"),i)
+        for i,n in enumerate(("StudioCoverageBankWide","StudioCoverageSlopeWide","StudioHydraulicShoreWide","StudioHydraulicShoreWalked","StudioCoverageBankGround","StudioCoverageBankGroundShifted","StudioHydraulicPondOutletLow","StudioHydraulicPondOutletShifted"),1):png_fixture(folder/(n+".png"),i)
     @classmethod
     def tearDownClass(cls):cls.tmp.cleanup()
     def test_complete_native_shape_keeps_visual_pending(self):
@@ -48,4 +48,32 @@ class HydraulicEvidenceTest(unittest.TestCase):
         s=fixture()
         for prefix in ("STUDIO_COVERAGE_LOCAL PASS","STUDIO_HYDRAULIC_SHORE_PASS","STUDIO_HYDRAULIC_SHORE_WET"):
             with self.assertRaises(ValueError):inspect("\n".join(x for x in s.splitlines() if not x.startswith(prefix)),self.root)
+
+    def close_fixture(self,contact=True,damp=.1):
+        lines=["STUDIO_HYDRAULIC_OUTLET basin=1 shared_stage_m=10 xy_m=30,20 actual_surface_m=10 actual_depth_m=.5 contact_error_cm=.001 connected_spill=1 flow_solved=0",
+               "STUDIO_HYDRAULIC_OUTLET_CORRIDOR required_cm=100 physical_samples=4 dry_capsule=1"]
+        for i in range(9):
+            depth=.5 if i>=4 else 0
+            lines.append(f"STUDIO_HYDRAULIC_DEPTH_PROFILE index={i} xy_m=30,{i} terrain_m={10-depth} stage_m=10 depth_m={depth} wet={int(depth>.025)}")
+        for scene in ("Bank","PondOutletBefore","PondOutlet"):
+            lines.append(f"STUDIO_HYDRAULIC_LOW scene={scene} actual_cm={0 if scene.endswith('Before') else 50} crouched=1 grounded=1 actual_xy_m=30,20 camera_world_cm=100,200,300 yaw=0 pitch=-35")
+        for scene in ("Bank","PondOutlet"):
+            lines.append(f"STUDIO_HYDRAULIC_CONTACT_BEGIN scene={scene} leaves=2 twigs=2 roots=2 dry_leaves=2 dry_twigs=2 weather_wet=0 rain=0 actual_opportunity=1")
+            if contact:
+                for i,code,name,root in [(1,404,"BirchTorn",0),(2,407,"ForkedTwig",0),(3,503,"Living",1)]:
+                    mesh=f"/Game/UnwrittenLands/Verdant/Arbor/SM_Litter_{name}.SM_Litter_{name}" if not root else "/Game/Foundry/SM_Living.SM_Living"
+                    lines.append(f"GROUND_WITNESS_MOVE index={i} code={code} mesh={mesh} speed=120 landing=0 wet={damp} rain=0 distance=3 lift=1 broken=0 pieces=1 active=1 resting=0 rooted={root}")
+                    lines.append(f"STUDIO_LIFE_SOLE serial={i} side=0 physical=1 speed=120 landing=0 wet={damp} rain=0 groups=2 moved=1 snaps=0 snap_sound=0 dust=0 active=1")
+                    lines.append(f"STUDIO_LIFE_RESTORE index={i} settled=1 actual=1 rooted={root}")
+                    if not root:lines.append(f"STUDIO_LIFE_SETTLE index={i} rooted=0 broken=0 actual_delta_or_gap_cm=3")
+                lines.append("GROUND_WITNESS_ROOT_RECOVER index=3 heel_error_cm=.01 peak_bend_rad=.1 end_bend_rad=0")
+            lines.append(f"STUDIO_HYDRAULIC_CONTACT_END scene={scene} settled=1")
+        return "\n".join(lines)
+    def test_close_actual_scope_qualifies_only_measured_dry_contact(self):
+        folder=self.root/"Saved"/"Screenshots"
+        good=inspect_close(self.close_fixture(),folder)
+        self.assertEqual(good["ground_contact"]["Bank"]["status"],"MEASURED_ACTUAL_LEAF_TWIG_ROOT_CONTACT")
+        for missing in (self.close_fixture(False),self.close_fixture(True,.3)):
+            bad=inspect_close(missing,folder);self.assertEqual(bad["ground_contact"]["Bank"]["status"],"NOT_QUALIFIED_ACTUAL_CONDITIONS_OR_CONTACT")
+
 if __name__=="__main__":unittest.main()

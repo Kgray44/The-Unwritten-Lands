@@ -310,7 +310,8 @@ def inspect_light(data,coverage,reference,grade=False):
     if (grade and not preserved) or (not grade and preserved):raise RuntimeError("Actual walking lens grade ownership mismatch")
     return {"profile":profile,"reference_grade":bool(grade),"preserved_incoming":preserved,"existing_baselines":base,"admitted":admitted,"released":released,"stages":result,"visual_review_required":True,"camera_cache_not_final_gbuffer":True}
 
-def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,ground_trial_receipt=None,curtain_review=False,reviewed_replay=False,ground_life_review=False,lighting_readback=False,reference_key=False,reference_grade=False,reviewed_professional_replay=False,cc0_trial_receipt=None,cc0_production=False,reference_volume=False,hydraulic_witness=False):
+def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,ground_trial_receipt=None,curtain_review=False,reviewed_replay=False,ground_life_review=False,lighting_readback=False,reference_key=False,reference_grade=False,reviewed_professional_replay=False,cc0_trial_receipt=None,cc0_production=False,reference_volume=False,hydraulic_witness=False,hydraulic_close_witness=False):
+    if hydraulic_close_witness and not hydraulic_witness:raise ValueError("Actual hydraulic close witness requires hydraulic coverage")
     if hydraulic_witness and (not coverage or reviewed_replay or reviewed_professional_replay):raise ValueError("Actual hydraulic witness requires fresh exact geographic coverage")
     head=git("rev-parse","HEAD").strip()
     if git("status","--porcelain"):raise RuntimeError("Clean exact source required")
@@ -431,6 +432,9 @@ def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,grou
                   "-WildwoodStudioProject","-WildwoodStudioCoverage" if coverage else "-WildwoodStudioReview",*(["-StudioSeatWitness"] if coverage or cc0 else []),*(["-StudioCC0AssetsReview"] if cc0 and not cc0_production else []),*(["-StudioCC0Production"] if cc0_production else []),*(["-WildwoodStudioGroundTrial","-StudioGroundFootprintWitness"] if trial else []),*(["-WildwoodStudioCurtainReview"] if curtain_review else []),*(["-StudioGroundLifeWitness"] if ground_life_review else []),*(["-StudioLightingReadback"] if lighting_readback else []),*(["-StudioReferenceKey"] if reference_key else []),*(["-StudioReferenceGrade"] if reference_grade else []),*(["-StudioReferenceVolume"] if reference_volume else []),"-SaveToUserDir",f"-UserDir={profile}",
                   "-ForceRes","-ResX=1280","-ResY=720","-Windowed","-NoSplash","-NoSound",f"-ABSLOG={game_log}"]
             if hydraulic_witness:args.append("-StudioHydraulicWitness")
+            if hydraulic_close_witness:
+                args.append("-StudioHydraulicCloseWitness")
+                if "-StudioGroundLifeWitness" not in args:args.append("-StudioGroundLifeWitness")
             ec,gtime=monitored(P,args,process_log,900)
             out.update(game_exit=ec,game_seconds=gtime);P.write(result,out)
             if sha(dll)!=out["editor_dll_sha256"]:raise RuntimeError("Editor artifact changed")
@@ -439,7 +443,7 @@ def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,grou
             if hydraulic_witness:
                 sys.path.insert(0,str(REPO/"Tests/WildwoodStudio"))
                 from HydraulicEvidence import inspect as inspect_hydraulic
-                out["actual_hydraulic"]=inspect_hydraulic(raw,profile)
+                out["actual_hydraulic"]=inspect_hydraulic(raw,profile,hydraulic_close_witness)
             if git("ls-tree",commit,"Source/UnwrittenLands/WildwoodStudio/ForestEcology.h").strip():
                 out["native_ecology"]=inspect_ecology(raw)
             if ground_life_review:
@@ -493,8 +497,9 @@ def main():
     parser.add_argument("--cc0-production",action="store_true",help="Private dynamic all-tile CC0 production review")
     parser.add_argument("--reference-volume",action="store_true",help="Private volumetric component-only reference comparison")
     parser.add_argument("--hydraulic-witness",action="store_true",help="Exact native shared water section/contact, matched Bank and additional actual shore coverage")
+    parser.add_argument("--hydraulic-close-witness",action="store_true",help="Actual low Bank/pond outlet terrain depth, dry lateral contact and authored ground response")
     a=parser.parse_args()
     if not re.fullmatch("[a-f0-9]{40}",a.sha) or not re.fullmatch("[a-z0-9-]{1,24}",a.attempt):raise ValueError("Exact source and bounded attempt required")
     if a.reuse_native_attempt and not re.fullmatch("[a-z0-9-]{1,24}",a.reuse_native_attempt):raise ValueError("Bounded prior proof attempt required")
-    print(json.dumps(qualify(a.sha,a.attempt,a.copy_root,a.coverage,a.reuse_native_attempt,a.ground_trial_receipt,a.curtain_review,a.reviewed_replay,a.ground_life_review,a.lighting_readback,a.reference_key,a.reference_grade,a.reviewed_professional_replay,a.cc0_trial_receipt,a.cc0_production,a.reference_volume,a.hydraulic_witness),indent=2))
+    print(json.dumps(qualify(a.sha,a.attempt,a.copy_root,a.coverage,a.reuse_native_attempt,a.ground_trial_receipt,a.curtain_review,a.reviewed_replay,a.ground_life_review,a.lighting_readback,a.reference_key,a.reference_grade,a.reviewed_professional_replay,a.cc0_trial_receipt,a.cc0_production,a.reference_volume,a.hydraulic_witness,a.hydraulic_close_witness),indent=2))
 if __name__=="__main__":main()
