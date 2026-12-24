@@ -2227,6 +2227,13 @@ void AIsland::ApplyWeather(double Time, double Now, float Elapsed)
     }
     const FVector2D Wind=WindAt(Time);
     const FLinearColor Vector(Wind.X,Wind.Y,0);
+    // Studio's zero-flow inland derivative consumes actual atmospheric wind
+    // directly, not the legacy ocean surface list (which also owns swell/gust).
+    if (StudioRun && StreamWater && FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterOpticsTrial")))
+    {
+        if (!WeatherApplied || AppliedWind!=Vector) StreamWater->SetVectorParameterValue(TEXT("WindVelocity"),Vector);
+        if (!WeatherApplied || AppliedTimeOffset!=Offset) StreamWater->SetScalarParameterValue(TEXT("TimeOffset"),Offset);
+    }
     if (LanternComparison && (!WeatherApplied || AppliedWind!=Vector))
         Verdant::Lantern::ApplyWind(GetWorld(),Wind,WindVelocity.Size());
     for (int32 Index=0; Index<WindSurfaces.Num(); ++Index)

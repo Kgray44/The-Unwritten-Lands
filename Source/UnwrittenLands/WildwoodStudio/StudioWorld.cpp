@@ -18,6 +18,8 @@
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInterface.h"
+#include "Materials/Material.h"
+#include "GameFramework/GameStateBase.h"
 #include "Misc/SecureHash.h"
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
@@ -230,6 +232,14 @@ bool AIsland::BuildStudio()
     // floor, vertex tint or a placeholder when the private package is absent.
     auto* ForestSoil=WildwoodStudio::GroundMaterial();
     if(!ForestSoil||!CreekMaterial)return false;
+    // This opt-in is only admitted after fresh native authoring of the exact
+    // original Single Layer Water graph. Existing Wildwood remains unchanged.
+    const bool WaterOpticsTrial=FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterOpticsTrial"));
+    UMaterialInterface* StudioWaterMaterial=CreekMaterial;
+    if(WaterOpticsTrial){
+        StudioWaterMaterial=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWater.M_WildwoodStudioInlandWater"));
+        if(!StudioWaterMaterial||!StudioWaterMaterial->GetShadingModels().HasShadingModel(MSM_SingleLayerWater))return false;
+    }
     if(!Run.WindMode.Begin(*GetWorld()))return false;
     FString CrownError;
     if(!WildwoodStudio::ForestArt::MeasureNativeCrowns(Run.Crowns,CrownError,Run.WindMode)){UE_LOG(LogTemp,Error,TEXT("STUDIO_ART crown admission failed: %s"),*CrownError);Run.WindMode.End();return false;}
@@ -307,13 +317,27 @@ bool AIsland::BuildStudio()
     }
     for(const auto I:HydraulicMesh.Indices)WF.Add(int32(I));
     Sea->CreateMeshSection_LinearColor(0,WPos,WF,WNorm,WUV,WArea,WBed,{},WTints,WAxis,false);
-    Sea->SetMaterial(0,CreekMaterial);StreamWater=Sea->CreateDynamicMaterialInstance(0,CreekMaterial);
+    Sea->SetMaterial(0,StudioWaterMaterial);StreamWater=Sea->CreateDynamicMaterialInstance(0,StudioWaterMaterial);
     if(!StreamWater)return false;
     // No coastal tidal or runoff WPO on this shared physical inland surface.
     StreamWater->SetScalarParameterValue(TEXT("Runoff"),0.f);
     StreamWater->SetScalarParameterValue(TEXT("SwellGain"),0.f);
     StreamWater->SetScalarParameterValue(TEXT("SwashReach"),0.f);
     StreamWater->SetVectorParameterValue(TEXT("RiverJet"),FLinearColor(0.f,0.f,0.f,0.f));
+    if(WaterOpticsTrial){
+        const double LocalTime=GetWorld()->GetTimeSeconds();const auto* ClockState=GetWorld()->GetGameState();
+        const double ServerTime=ClockState?ClockState->GetServerWorldTimeSeconds():LocalTime;
+        const auto InitialWind=WindAt(ServerTime);
+        const FLinearColor WindVector(InitialWind.X,InitialWind.Y,0.f);
+        const float InitialOffset=float(ServerTime-LocalTime);
+        StreamWater->SetVectorParameterValue(TEXT("WindVelocity"),WindVector);
+        StreamWater->SetScalarParameterValue(TEXT("TimeOffset"),InitialOffset);
+        FLinearColor ReadWind;float ReadOffset=0.f;
+        if(!StreamWater->GetVectorParameterValue(FHashedMaterialParameterInfo(FName(TEXT("WindVelocity"))),ReadWind)||
+           !StreamWater->GetScalarParameterValue(FHashedMaterialParameterInfo(FName(TEXT("TimeOffset"))),ReadOffset)||
+           ReadWind!=WindVector||ReadOffset!=InitialOffset)return false;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_WATER_OPTICS_BIND material=%s abi=neutral_rg_depth_b_a0 wind_mps=%.5f,%.5f time_offset=%.5f water_model=single_layer flow_solved=0"),*StudioWaterMaterial->GetPathName(),ReadWind.R,ReadWind.G,ReadOffset);
+    }
     unsigned LoweredNodes=0,ChannelNodes=0,LoweredPondNodes=0;double MaximumDrop=0.,MaximumPondDrop=0.;
     TSet<uint64> PondBasins;
     for(const auto& N:Run.Field.Nodes()){
@@ -322,7 +346,7 @@ bool AIsland::BuildStudio()
     }
     UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_STAGE revision=1 design_channel_nodes=%u bankfull_lowered=%u max_drop_m=%.4f new_terrain_digest=%08x"),ChannelNodes,LoweredNodes,MaximumDrop,Digest);
     UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_PONDS basins=%d lowered_nodes=%u max_drop_m=%.4f connected_spill=1"),PondBasins.Num(),LoweredPondNodes,MaximumPondDrop);
-    UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_MESH vertices=%d faces=%d wet_area_m2=%.3f steep_area_m2=%.3f max_grade=%.6f material=%s inland_uv=1 flow_solved=0"),WPos.Num(),WF.Num()/3,HydraulicMesh.AreaM2,HydraulicMesh.SteepAreaM2,HydraulicMesh.MaximumGrade,*CreekMaterial->GetPathName());
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_MESH vertices=%d faces=%d wet_area_m2=%.3f steep_area_m2=%.3f max_grade=%.6f material=%s inland_uv=1 flow_solved=0"),WPos.Num(),WF.Num()/3,HydraulicMesh.AreaM2,HydraulicMesh.SteepAreaM2,HydraulicMesh.MaximumGrade,*StudioWaterMaterial->GetPathName());
     const FIntPoint Key=TileAt(Run.SpawnM);
     if(Surface)Run.GroundLife.Begin(*this,SprayMaterial,*Surface);
     const double ArtStarted=FPlatformTime::Seconds();
@@ -363,6 +387,20 @@ bool AIsland::StudioGroundTextureReadback(const FString& Stage,bool Log) const
     if(!StudioWorld||!Surface||!StudioRun)return false;
     const bool ReadyGround=WildwoodStudio::GroundTextureReadback(Surface->GetMaterial(0),Stage,Log);
     const bool CC0Ready=StudioRun->CC0Trial.TextureReady(Stage,Log)&&StudioRun->CC0Textures.Ready(Stage,Log);
+    bool ReadyWater=true;
+    if(FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterOpticsTrial"))){
+        FLinearColor WindRead=FLinearColor::Black,Jet=FLinearColor::Black;float TimeRead=0.f,RunoffRead=0.f,SwellRead=0.f,SwashRead=0.f;
+        const auto VectorRead=[&](const TCHAR* Key,FLinearColor& V){return StreamWater&&StreamWater->GetVectorParameterValue(FHashedMaterialParameterInfo(FName(Key)),V);};
+        const auto ScalarRead=[&](const TCHAR* Key,float& V){return StreamWater&&StreamWater->GetScalarParameterValue(FHashedMaterialParameterInfo(FName(Key)),V);};
+        const double LocalClock=GetWorld()->GetTimeSeconds();const auto* ClockState=GetWorld()->GetGameState();
+        const double ServerClock=ClockState?ClockState->GetServerWorldTimeSeconds():LocalClock;const auto OwnerWind=WindAt(ServerClock);
+        ReadyWater=StreamWater&&Sea->GetMaterial(0)==StreamWater&&StreamWater->GetMaterial()&&StreamWater->GetMaterial()->GetPathName()==TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWater.M_WildwoodStudioInlandWater")&&
+            VectorRead(TEXT("WindVelocity"),WindRead)&&ScalarRead(TEXT("TimeOffset"),TimeRead)&&VectorRead(TEXT("RiverJet"),Jet)&&
+            ScalarRead(TEXT("Runoff"),RunoffRead)&&ScalarRead(TEXT("SwellGain"),SwellRead)&&ScalarRead(TEXT("SwashReach"),SwashRead)&&
+            WindRead.Equals(FLinearColor(OwnerWind.X,OwnerWind.Y,0.f),.005f)&&FMath::IsNearlyEqual(TimeRead,float(ServerClock-LocalClock),.005f)&&
+            Jet==FLinearColor(0.f,0.f,0.f,0.f)&&RunoffRead==0.f&&SwellRead==0.f&&SwashRead==0.f;
+        if(Log)UE_LOG(LogTemp,Display,TEXT("STUDIO_WATER_OPTICS_READ stage=%s ready=%d wind_read=%.5f,%.5f wind_owner=%.5f,%.5f offset=%.5f runoff=%.5f swell=%.5f swash=%.5f jet=%.5f,%.5f,%.5f,%.5f flow_solved=0"),*Stage,int32(ReadyWater),WindRead.R,WindRead.G,OwnerWind.X,OwnerWind.Y,TimeRead,RunoffRead,SwellRead,SwashRead,Jet.R,Jet.G,Jet.B,Jet.A);
+    }
     if(Log){
         StudioRun->Lighting.Read(*this,Stage);
         StudioRun->CC0Trial.Read(*Surface,Stage);
@@ -375,7 +413,7 @@ bool AIsland::StudioGroundTextureReadback(const FString& Stage,bool Log) const
                 *Stage,Now,RainAt(Where,Now),GroundWetness(Now),Wind.X,Wind.Y);
         }
     }
-    return ReadyGround&&CC0Ready;
+    return ReadyGround&&CC0Ready&&ReadyWater;
 }
 double AIsland::StudioArrivalYaw() const{return StudioRun?StudioRun->SpawnYaw:0.;}
 bool AIsland::StudioArrivalResident(int32& Near,int32& Canopy) const
