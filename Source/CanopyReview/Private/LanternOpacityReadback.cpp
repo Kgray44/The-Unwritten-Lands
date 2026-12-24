@@ -106,5 +106,5 @@ FString ULanternOpacityReadback::InspectBranchMask(UStaticMesh* Mesh, int32 Reso
     Out->SetArrayField(TEXT("triangles_uv0_xyz"), Samples);
     FString Json;
     const auto Writer = TJsonWriterFactory<>::Create(&Json);
-    return FJsonSerializer::Serialize(Out.ToSharedRef(), Writer) ? Json : FString();
+    return FJsonSerializer::Serialize(Out, Writer) ? Json : FString();
 }
