@@ -58,6 +58,21 @@ LANTERN_SITE name=Dense twin=1
         self.assertTrue(Q.same_sites(site,site))
         bad=dict(site);bad["Dense"]=("3,5,8","0,0","83")
         self.assertFalse(Q.same_sites(site,bad))
+    def test_material_lighting_regression_across_all_sites(self):
+        self.assertIn(("ControlHardware",False,1,0),Q.ARMS)
+        def rows(black,median):
+            return {s:{"stats":{"black_fraction":black,"luma_p50":median}} for s in Q.SITES}
+        control=rows(.087,.172);healthy=rows(.034,.302);broken=rows(.034,.302)
+        broken["Clearing"]={"stats":{"black_fraction":.774,"luma_p50":.004}}
+        self.assertEqual(Q.severe_shadow_regressions(control,healthy),[])
+        failures=Q.severe_shadow_regressions(control,broken)
+        self.assertEqual([r["site"] for r in failures],["Clearing"])
+        self.assertAlmostEqual(failures[0]["black_fraction_delta"],.687)
+        # Ordinary dark forest remains allowed, severe EXTRA clipping does not.
+        self.assertEqual(Q.severe_shadow_regressions(rows(.80,.01),rows(.81,.01)),[])
+        with self.assertRaises(ValueError):Q.severe_shadow_regressions(control,{"Ground":healthy["Ground"]})
+        with self.assertRaises(ValueError):Q.severe_shadow_regressions(control,rows(float("nan"),.2))
+
     def test_severe_white_gray_black_rejected(self):
         with tempfile.TemporaryDirectory() as d:
             f=Path(d)/"test.png"

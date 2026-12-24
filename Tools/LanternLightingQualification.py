@@ -18,7 +18,7 @@ from GroundContactQualification import native_integrity,private_path,require_job
 from EditorFlightQualification import editor_identity
 
 ARMS=(("ControlSoftware",False,0,0),("TwinSoftware",True,0,0),
-      ("TwinHardware",True,1,0),("TwinHardwareEye4",True,1,23))
+      ("TwinHardware",True,1,0),("TwinHardwareEye4",True,1,23),("ControlHardware",False,1,0))
 SITES=("Ground","Dense","Edge","Clearing","Bend","Bank","High")
 
 
@@ -93,6 +93,27 @@ def actual_pixels_supported(rows):
     if ground["pale_neutral_fraction"]>.40 or ground["white_fraction"]>.40 or ground["black_fraction"]>.75:
         return False
     return True
+
+
+def severe_shadow_regressions(control,twin):
+    """Reject profound *added* clipping at any matched actual camera site.
+    A dark but consistent scene is not itself a failure; this test is not an
+    aesthetic grade or an instruction to brighten naturally shaded places.
+    """
+    if set(control)!=set(SITES) or set(twin)!=set(SITES):
+        raise ValueError("Exact matched seven-site lighting image set required")
+    rows=[]
+    for site in SITES:
+        a,b=control[site]["stats"],twin[site]["stats"]
+        values=[a["black_fraction"],a["luma_p50"],b["black_fraction"],b["luma_p50"]]
+        if not all(math.isfinite(v) and 0.<=v<=1. for v in values):
+            raise ValueError("Nonphysical matched lighting statistic")
+        delta=b["black_fraction"]-a["black_fraction"]
+        if b["black_fraction"]>=.50 and delta>=.30 and b["luma_p50"]<.05:
+            rows.append({"site":site,"control_black_fraction":a["black_fraction"],
+                "twin_black_fraction":b["black_fraction"],"black_fraction_delta":delta,
+                "control_median":a["luma_p50"],"twin_median":b["luma_p50"]})
+    return rows
 
 
 def meadow_materials_attested(text):
@@ -221,9 +242,14 @@ def qualify_editor(job,engine):
         rows=proof["results"]
         if not all(same_sites(rows[0]["sites"],row["sites"]) for row in rows):raise RuntimeError("Native camera/terrain match failed")
         if editor_identity(job,engine)!=(project,identity):raise RuntimeError("Editor identity changed after comparison")
-        before=rows[2]["images"];after=rows[3]["images"]
+        arms={row["arm"]:row["images"] for row in rows}
+        before=arms["TwinHardware"];after=arms["TwinHardwareEye4"]
         proof["hw_eye_difference"]={name:{field:after[name]["stats"][field]-before[name]["stats"][field] for field in ("luma_p50","black_fraction","white_fraction","pale_neutral_fraction")} for name in SITES}
-        proof["status"]="PASS" if all(row["status"]=="PASS" for row in rows) else "FAIL"
+        proof["severe_shadow_regressions"]={
+            "software":severe_shadow_regressions(arms["ControlSoftware"],arms["TwinSoftware"]),
+            "hardware":severe_shadow_regressions(arms["ControlHardware"],before),
+            "hardware_eye4":severe_shadow_regressions(arms["ControlHardware"],after)}
+        proof["status"]="PASS" if all(row["status"]=="PASS" for row in rows) and not any(proof["severe_shadow_regressions"].values()) else "FAIL"
         proof["visual_review_required"]=True
         proof["scope"]="Exact matched scene evidence and severe clipping red flag; not visual taste approval"
         return proof
