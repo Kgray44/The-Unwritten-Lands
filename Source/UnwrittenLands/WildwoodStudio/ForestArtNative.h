@@ -46,4 +46,7 @@ bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error);
 #if UE_BUILD_DEVELOPMENT
 bool VerifyPrivateCookedPalette(FString& Error);
 #endif
+// Only actual registered Studio tree batches; no asset loading or prefetch.
+void LogNativeResidency(AActor& Owner,const FString& Stage);
+
 }

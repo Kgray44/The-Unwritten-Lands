@@ -3,6 +3,10 @@
 #include "Engine/StaticMesh.h"
 #include "Engine/SkeletalMesh.h"
 #include "Rendering/SkeletalMeshRenderData.h"
+#include "Rendering/NaniteResources.h"
+#include "Rendering/NaniteStreamingManager.h"
+#include "RenderingThread.h"
+#include "HAL/IConsoleManager.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -302,7 +306,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
             if(!Verdant::Lantern::HasDynamicWind(Owner.GetWorld()))return Fail(TEXT("Native Studio DynamicWind subsystem unavailable"));
             const FBox Bounds=Art->GetBounds().GetBox();if(!Bounds.IsValid||Bounds.GetSize().Z<=0.)return Fail(TEXT("Invalid tree bounds"));
             auto* Batch=NewObject<UInstancedSkinnedMeshComponent>(&Owner,NAME_None,RF_Transient|RF_DuplicateTransient);Attach(Batch);
-            Batch->SetSkinnedAssetAndUpdate(Art);Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);Batch->SetCanEverAffectNavigation(false);
+            Batch->ComponentTags.Add(TEXT("StudioNativeTree"));Batch->SetSkinnedAssetAndUpdate(Art);Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);Batch->SetCanEverAffectNavigation(false);
             Batch->SetGenerateOverlapEvents(false);Batch->SetCastShadow(true);Batch->SetEvaluateWorldPositionOffset(true);
             Batch->SetCullDistances(17000,23000);
             auto* Type=LoadClass<UTransformProviderData>(nullptr,TEXT("/Script/DynamicWind.DynamicWindData"));
@@ -432,6 +436,58 @@ bool ReadNearestSeat(const FNativeTile& Tile,UPrimitiveComponent& Surface,const 
         Best=Distance;Out=MoveTemp(Candidate);
     }
     return Out.NativeInstance;
+}
+void LogNativeResidency(AActor& Owner,const FString& Stage)
+{
+#if !UE_BUILD_SHIPPING
+    if(!IsInGameThread()||Stage.IsEmpty()||!Owner.GetWorld()||!Owner.GetWorld()->IsGameWorld())return;
+    struct FObserved
+    {
+        FString Source;
+        const Nanite::FResources* Resource=nullptr;
+        int32 Batches=0,Instances=0;
+    };
+    TArray<FObserved> Rows;
+    TInlineComponentArray<UInstancedSkinnedMeshComponent*> Batches(&Owner);
+    for(auto* Batch:Batches)
+    {
+        if(!IsValid(Batch)||!Batch->IsRegistered()||!Batch->ComponentHasTag(TEXT("StudioNativeTree")))continue;
+        auto* Skin=Cast<USkeletalMesh>(Batch->GetSkinnedAsset());
+        if(!Skin||Skin->IsCompiling())continue;
+        const auto* Data=Skin->GetResourceForRendering();
+        if(!Data||!Data->HasValidNaniteData())continue;
+        const auto* Resource=Data->NaniteResourcesPtr.Get();
+        if(!Resource)continue;
+        const FString Source=Skin->GetPathName();
+        auto* Match=Rows.FindByPredicate([&](const FObserved& R){return R.Resource==Resource;});
+        if(!Match){FObserved New;New.Source=Source;New.Resource=Resource;Rows.Add(MoveTemp(New));Match=&Rows.Last();}
+        ++Match->Batches;Match->Instances+=Batch->GetInstanceCount();
+    }
+    Rows.Sort([](const FObserved& A,const FObserved& B){return A.Source<B.Source;});
+    const uint64 Requested=GFrameCounter;
+    const auto* Mode=IConsoleManager::Get().FindConsoleVariable(TEXT("DynamicWind.Mode"));
+    const int32 WindMode=Mode?Mode->GetInt():-1;
+    // FResources belongs to the registered mesh render data. The game-thread
+    // release path enqueues resource destruction after this command; no UObject
+    // is dereferenced on the rendering thread, no asset is loaded by the probe.
+    ENQUEUE_RENDER_COMMAND(StudioNativeNaniteReadback)(
+        [Rows=MoveTemp(Rows),Stage,Requested,WindMode](FRHICommandListImmediate&)
+        {
+            const bool Ready=Nanite::GStreamingManager.IsInitialized()&&!Nanite::GStreamingManager.IsAsyncUpdateInProgress();
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_NANITE_RESIDENCY stage=%s game_frame=%llu render_frame=%u sources=%d manager_ready=%d quality=%.4f max_streaming_pages=%u max_root_pages=%u wind_mode=%d"),
+                *Stage,Requested,GFrameNumberRenderThread,Rows.Num(),int32(Ready),
+                Ready?Nanite::GStreamingManager.GetQualityScaleFactor():-1.f,
+                Ready?Nanite::GStreamingManager.GetMaxStreamingPages():0u,Ready?Nanite::GStreamingManager.GetMaxRootPages():0u,WindMode);
+            if(!Ready)return;
+            for(const auto& Row:Rows)
+            {
+                const auto& R=*Row.Resource;
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_NANITE_SOURCE stage=%s path=%s batches=%d instances=%d resource_id=%u root_pages=%u all_pages=%d resident_clusters=%u total_clusters=%u voxel_materials=%016llx"),
+                    *Stage,*Row.Source,Row.Batches,Row.Instances,R.RuntimeResourceID,R.NumRootPages,R.PageStreamingStates.Num(),
+                    R.NumResidentClusters,R.NumClusters,static_cast<unsigned long long>(R.VoxelMaterialsMask));
+            }
+        });
+#endif
 }
 void SetStudioWind(UWorld& World,const FVector2D& WindMps)
 {
