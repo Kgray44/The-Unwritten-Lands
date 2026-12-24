@@ -19,6 +19,8 @@ def main():
     source=Path(os.environ["UNWRITTEN_STUDIO_CC0_SOURCE"])
     assert source.parent==work and source.name=="ForestArtCC0Candidates-20261224"
     rows=validate(source)
+    boundary=lambda: not (work/"gaming-mode.gate").exists() and not Path(os.environ["UNWRITTEN_STUDIO_CC0_YIELD"]).exists()
+    assert boundary(),"Native author yield requested"
     sink=root/"Content/Foundry/StudioCC0"
     assert not sink.exists(),"Exact fresh private author namespace required; partial import is held for inspection"
     assert not (work/"gaming-mode.gate").exists()
@@ -101,7 +103,9 @@ def main():
                 "center_cm":[o.x,o.y,o.z],"extent_cm":[e.x,e.y,e.z]}
     receipt={"status":"NATIVE_IMPORT_ONLY_NOT_QUALIFIED","source_manifest_sha256":EXPECTED_MANIFEST,"publication_authority":False,"rows":[]}
     receipt_path=root/"Saved/StudioCC0Author.json"
+    editor=u.get_editor_subsystem(u.StaticMeshEditorSubsystem)
     for row in rows:
+        assert boundary(),"Native author yield requested before asset group"
         aid=row["id"];provider=source/aid
         folder=NATIVE_ROOT+"/"+aid
         living=aid in ("nettle_plant","moss_01","shrub_04","shrub_02")
@@ -115,7 +119,8 @@ def main():
         for k,v in {"automated_import_should_detect_type":False,"mesh_type_to_import":u.FBXImportType.FBXIT_STATIC_MESH,
                     "import_mesh":True,"import_as_skeletal":False,"import_materials":False,"import_textures":False}.items():ui.set_editor_property(k,v)
         cfg=ui.get_editor_property("static_mesh_import_data")
-        for k,v in {"combine_meshes":False,"auto_generate_collision":False,"convert_scene":True,
+        for k,v in {"combine_meshes":False,"auto_generate_collision":False,"build_nanite":False,
+                    "normal_import_method":u.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS,"convert_scene":True,
                     "convert_scene_unit":True,"import_uniform_scale":1.,
                     # Preserve actual shrub node rotations; the translation of
                     # an isolated catalogue piece is removed by seating later.
@@ -127,6 +132,11 @@ def main():
             candidates=[a for a in meshes if a.get_name().casefold().endswith(spec["node"].casefold())]
             if len(candidates)!=1:raise ValueError("FBX/glTF mesh name mismatch "+spec["node"])
             a=candidates[0];assert a not in matched;matched.append(a)
+            assert boundary(),"Native author yield requested before saving mesh"
+            assert editor.get_simple_collision_count(a)==0 and editor.get_convex_collision_count(a)==0
+            assert editor.get_collision_complexity(a)!=u.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE
+            assert editor.get_lod_count(a)>=1 and editor.get_num_uv_channels(a,0)>=1
+            assert a.get_num_triangles(0)==spec["triangles"],(a.get_name(),a.get_num_triangles(0),spec["triangles"])
             b=bounds(a);measured=b["dimensions_cm"];expected=spec["source_dimensions_cm"]
             assert all(math.isfinite(x) and x>0 for x in measured),a.get_name()
             dim_a=sorted(measured[:2])+measured[2:];dim_b=sorted(expected[:2])+expected[2:]
@@ -138,15 +148,18 @@ def main():
             for index in range(len(slots)):a.set_material(index,m);assert a.get_material(index)==m
             assert library.save_loaded_asset(a,False)
             b.update({"source":spec,"native_package":a.get_path_name(),"native_material":m.get_path_name(),
-                      "native_material_slots":len(slots),"collision":"only separately qualified runtime geometry may create blocking bodies",
+                      "native_material_slots":len(slots),"native_lod0_triangles":a.get_num_triangles(0),
+                      "native_simple_collision_count":editor.get_simple_collision_count(a),"native_convex_collision_count":editor.get_convex_collision_count(a),
+                      "collision":"only separately qualified runtime geometry may create blocking bodies",
                       "wind":"existing world MPC + CPD slots 20..23; rendered root/frond proof required" if living else "stationary opaque scanned source"})
             receipt["rows"].append({"id":aid,**b})
         receipt_path.write_text(json.dumps(receipt,indent=2))
+    assert boundary(),"Native author yield requested before sealing"
     # Never upload binary packages. Receipt hashes allow a separate private
     # dependency-closed transfer and fresh native review before registration.
     files=[]
-    for path in sorted(sink.rglob("*.uasset")):
-        assert path.resolve()==path
+    for path in sorted(x for x in sink.rglob("*") if x.is_file()):
+        assert path.resolve()==path and path.suffix in (".uasset",".uexp",".ubulk",".uptnl"),path
         files.append({"package":path.relative_to(root).as_posix(),"bytes":path.stat().st_size,"sha256":sha(path)})
     assert files
     receipt["private_files"]=files;receipt["status"]="NATIVE_IMPORT_COMPLETE_REQUIRES_FRESH_VISUAL_MOTION_COLLISION_REVIEW"

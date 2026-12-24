@@ -40,4 +40,23 @@ class TestSource(unittest.TestCase):
                       "NATIVE_IMPORT_COMPLETE_REQUIRES_FRESH_VISUAL_MOTION_COLLISION_REVIEW"]:
             self.assertIn(token,CODE)
         self.assertNotIn("replace_existing\":True",CODE)
+    def test_fresh_native_package_seal(self):
+        verify=(TOOLS/"VerifyPrivateCC0.py").read_text()
+        ast.parse(verify)
+        for token in ["FRESH_NATIVE_ASSET_GRAPH_AND_PACKAGE_SEAL_PASS_RUNTIME_UNQUALIFIED",
+                      "native_lod0_triangles", "fresh_simple_collision_count", "fresh_convex_collision_count",
+                      "get_material_property_input_node_output_name","flip_green_channel",
+                      "get_inputs_for_material_expression","primitive_data_index","MPC_SHA",
+                      "include_hard_package_references=True","unsealed private dependency",
+                      "seal();assert sha(mpc_file)",'runtime_motion_contact_opacity_rendered":"NOT_RUN"',
+                      'new_runtime_registered":False']:
+            self.assertIn(token,verify)
+        self.assertNotIn("save_loaded_asset",verify)
+        self.assertNotIn("import_asset_tasks",verify)
+    def test_native_import_fails_closed_before_runtime(self):
+        for token in ["UNWRITTEN_STUDIO_CC0_YIELD","native_simple_collision_count","native_convex_collision_count",
+                      'a.get_num_triangles(0)==spec["triangles"]','"build_nanite":False',
+                      "FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS"]:
+            self.assertIn(token,CODE)
+        self.assertNotIn("add_instances",CODE)
 if __name__=="__main__":unittest.main()
