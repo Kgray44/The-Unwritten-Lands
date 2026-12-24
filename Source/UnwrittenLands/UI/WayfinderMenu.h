@@ -96,6 +96,7 @@ public:
 #if WITH_EDITOR
     bool HasReviewFocus(int32 Index) const;
     uint32 ReviewGeneration() const { return Generation; }
+    TSharedPtr<SCompassManual> ReviewCompassPanel() const { return CompassOpen?CompassPanel:TSharedPtr<SCompassManual>{}; }
     const FString& ReviewPrintName() const { return SelectedPrint; }
     TFunction<void(SWayfinderMenu&)> ReviewBeforeUpload;
     FIntPoint ReviewUploadedSize=FIntPoint::ZeroValue;

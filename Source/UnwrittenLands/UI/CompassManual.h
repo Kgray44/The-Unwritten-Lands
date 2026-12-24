@@ -50,6 +50,20 @@ struct FCompassManualServices
     TFunction<Compass::Result(const FString&)> ConfirmImport;
     TFunction<FString(const FString&)> ExportPreset;
     TFunction<FString()> PresetNotice;
+    TFunction<TArray<FCompassPresetChoice>()> ProfileChoices;
+    TFunction<TArray<FCompassPresetRow>(bool)> ProfileCaptureFields;
+    TFunction<Compass::Result(const FString&,bool,const TArray<FString>&)> SaveProfileSnapshot;
+    TFunction<Compass::Result(const FString&,const FString&,bool)> RenameDuplicateProfile;
+    TFunction<TArray<FCompassPresetRow>(const FString&,const FString&)> CompareProfiles;
+    TFunction<Compass::Result(const FString&,const TArray<FString>&)> StageProfileFields;
+    TFunction<FString()> ProfileNotice;
+    TFunction<TArray<FString>()> PinGroupNames;
+    TFunction<TArray<FString>(const FString&)> PinGroupFields;
+    TFunction<Compass::Result(const FString&,const FString&)> SaveCategoryPins;
+    TFunction<Compass::Result(const FString&)> RemovePinGroup;
+    TFunction<TArray<FCompassPresetChoice>()> RestoreChoices;
+    TFunction<TArray<FCompassPresetRow>(const FString&,bool)> PreviewRestore;
+    TFunction<Compass::Result(const FString&,bool,const TArray<FString>&)> StageRestore;
     TFunction<TArray<FCompassPresetRow>(const FString&,bool)> PreviewPreset;
     TFunction<Compass::Result(const FString&,bool,const TArray<FString>&)> StagePreset;
 
@@ -75,6 +89,7 @@ public:
     void OnFocusLost(const FFocusEvent&) override;
     void Tick(const FGeometry&,double,float) override;
 private:
+    friend class AWayfinderHUD; // native qualification uses read-only visual state.
     enum class EFilter : uint8 { Category, Pinned, Recent, Modified, Pending };
     struct FVisible { Compass::Id Id; FString SearchReason; bool Deeper=false; };
     TSharedPtr<FCompassManualServices> Services;
@@ -89,7 +104,7 @@ private:
     TOptional<Compass::Id> Selected,CompareId,RevealId;
     TOptional<Compass::Id> CaptureId,SliderDragId;
     TOptional<Compass::Value> SliderDragValue;
-    FString Category,Search,Status,OwnerTarget;
+    FString Category,Search,Status,OwnerTarget,ActivePinGroup;
     Compass::Depth Depth=Compass::Depth::Simple;
     EFilter Filter=EFilter::Category;
     int32 ActiveCategory=0;

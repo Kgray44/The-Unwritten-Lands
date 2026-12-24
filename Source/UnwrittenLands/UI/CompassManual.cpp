@@ -160,7 +160,7 @@ void SCompassManual::Construct(const FArguments&,TSharedRef<FCompassManualServic
     if(Services->Registry)for(const auto& Pair:Services->Registry->All())Found.Add(Str(Pair.second.Category));
     for(const auto& C:Preferred)if(Found.Remove(C))Categories.Add(C);
     TArray<FString> Other=Found.Array();Other.Sort();Categories.Append(Other);
-    Categories.AddUnique(TEXT("World Creation"));Categories.AddUnique(TEXT("Presets"));Categories.AddUnique(TEXT("Performance advisor"));Categories.AddUnique(TEXT("Laboratory"));if(Services->Inspect)Categories.AddUnique(TEXT("Developer"));
+    Categories.AddUnique(TEXT("World Creation"));Categories.AddUnique(TEXT("Profiles"));Categories.AddUnique(TEXT("Change journal"));Categories.AddUnique(TEXT("Presets"));Categories.AddUnique(TEXT("Performance advisor"));Categories.AddUnique(TEXT("Laboratory"));if(Services->Inspect)Categories.AddUnique(TEXT("Developer"));
     if(Categories.Num())Category=Categories.Contains(InitialCategory)?InitialCategory:Categories[0];
     ActiveCategory=FMath::Max(0,Categories.IndexOfByKey(Category));
     Build();
@@ -338,7 +338,7 @@ void SCompassManual::RefreshVisible(bool RestoreScroll)
     }
     else if(Filter==EFilter::Pinned||Filter==EFilter::Recent)
     {
-        const TArray<FString> Ids=Filter==EFilter::Pinned?(Services->Pins?Services->Pins():TArray<FString>()):(Services->Recent?Services->Recent():TArray<FString>());
+        const TArray<FString> Ids=Filter==EFilter::Pinned?(!ActivePinGroup.IsEmpty()&&Services->PinGroupFields?Services->PinGroupFields(ActivePinGroup):Services->Pins?Services->Pins():TArray<FString>()):(Services->Recent?Services->Recent():TArray<FString>());
         for(const auto& I:Ids)if(const auto* D=Definition(Utf8(I)))Visible.Add({D->Id,{},int32(D->Visibility)>int32(Depth)});
     }
     else
@@ -372,7 +372,9 @@ void SCompassManual::BuildRows()
     FString Heading=Search.IsEmpty()?Category:TEXT("Search results");
     if(Filter==EFilter::Pinned)Heading=TEXT("Bookmarks / quick settings");if(Filter==EFilter::Recent)Heading=TEXT("Recently viewed");if(Filter==EFilter::Modified)Heading=TEXT("Modified values");if(Filter==EFilter::Pending)Heading=TEXT("Pending edits");
     Rows->AddSlot().AutoHeight().Padding(4,0,4,4)[Label(Heading,22,Ink,true)];
-    Rows->AddSlot().AutoHeight().Padding(4,0,4,8)[Label(FString::Printf(TEXT("%d entries • %s detail"),Visible.Num(),*DepthName(Depth)),11,Muted)];
+    const bool InstrumentPage=Search.IsEmpty()&&Filter==EFilter::Category&&
+        (Category==TEXT("Profiles")||Category==TEXT("Presets")||Category==TEXT("Change journal")||Category==TEXT("Laboratory")||Category==TEXT("Performance advisor")||Category==TEXT("World Creation")||Category==TEXT("Developer"));
+    Rows->AddSlot().AutoHeight().Padding(4,0,4,8)[Label(InstrumentPage?TEXT("Field Manual / dedicated instrument"):FString::Printf(TEXT("%d entries / %s detail"),Visible.Num(),*DepthName(Depth)),11,Muted)];
     Rows->AddSlot().AutoHeight().Padding(4,0,4,7)[SNew(SCompassStroke,Brass,!ReduceMotion)];
     if(Filter==EFilter::Category&&Category==TEXT("Developer")&&Services->Inspect){Rows->AddSlot().AutoHeight().Padding(4)[Label(TEXT("DEVELOPMENT ONLY / private values excluded / read only"),11,Pine,true)];for(const auto& Line:Services->Inspect(Search))Rows->AddSlot().AutoHeight().Padding(4,6)[Label(Line,12,Ink)];return;}
     if(Search.IsEmpty()&&Filter==EFilter::Category&&Category==TEXT("World Creation")){
@@ -383,7 +385,18 @@ void SCompassManual::BuildRows()
     }
     if(Search.IsEmpty()&&Filter==EFilter::Category&&Category==TEXT("Laboratory")){Rows->AddSlot().AutoHeight().Padding(4)[CompassManualPages::Laboratory(Ink,Muted,PaperShade,Pine,TextScale)];return;}
     if(Search.IsEmpty()&&Filter==EFilter::Category&&Category==TEXT("Performance advisor")){if(CanFieldPerformance)Rows->AddSlot().AutoHeight().Padding(4)[Action(TEXT("Open field performance recorder"),[this]{OpenOwner(TEXT("Field performance"));})];Rows->AddSlot().AutoHeight().Padding(4)[CompassManualPages::Advisor(Services.ToSharedRef(),Ink,Muted,PaperShade,Pine,TextScale)];return;}
+    if(Search.IsEmpty()&&Filter==EFilter::Category&&Category==TEXT("Change journal")){Rows->AddSlot().AutoHeight().Padding(4)[CompassManualPages::Journal(Services.ToSharedRef(),Ink,Muted,PaperShade,Pine,TextScale)];return;}
+    if(Search.IsEmpty()&&Filter==EFilter::Category&&Category==TEXT("Profiles")){Rows->AddSlot().AutoHeight().Padding(4)[CompassManualPages::Profiles(Services.ToSharedRef(),Ink,Muted,PaperShade,Pine,TextScale)];return;}
     if(Search.IsEmpty()&&Filter==EFilter::Category&&Category==TEXT("Presets")){Rows->AddSlot().AutoHeight().Padding(4)[CompassManualPages::Presets(Services.ToSharedRef(),Ink,Muted,PaperShade,Pine,TextScale)];return;}
+    if(Filter==EFilter::Pinned&&Search.IsEmpty()&&Services->PinGroupNames){
+        Rows->AddSlot().AutoHeight().Padding(4,4)[Action(TEXT("All bookmarks"),[this]{ActivePinGroup.Reset();RefreshVisible(false);})];
+        for(const auto& Group:Services->PinGroupNames())Rows->AddSlot().AutoHeight().Padding(4,2)[Action((ActivePinGroup==Group?TEXT("> "):TEXT("  "))+Group,[this,Group]{ActivePinGroup=Group;RefreshVisible(false);})];
+        if(!ActivePinGroup.IsEmpty()&&Services->RemovePinGroup)Rows->AddSlot().AutoHeight().Padding(4,4)[Action(TEXT("Remove group (keep individual bookmarks)"),[this]{const auto R=Services->RemovePinGroup(ActivePinGroup);SetStatus(R?TEXT("Group removed."):Str(R.Reason));if(R)ActivePinGroup.Reset();RefreshVisible(false);})];
+    }
+    if(Filter==EFilter::Category&&Search.IsEmpty()&&Visible.Num()&&Services->SaveCategoryPins){
+        if(Services->Pins&&Services->Pins().ContainsByPredicate([this](const FString& Id){const auto* D=Definition(Utf8(Id));return D&&Str(D->Category)==Category;}))
+            Rows->AddSlot().AutoHeight().Padding(4,3)[Action(TEXT("Save category's bookmarks as group"),[this]{const auto R=Services->SaveCategoryPins(Category,Category);SetStatus(R?TEXT("Category bookmark group saved."):Str(R.Reason));})];
+    }
     if(Filter==EFilter::Pending&&Services->PendingGroups&&Services->ApplyGroup){
         const auto Groups=Services->PendingGroups();
         if(Groups.Num()>1)Rows->AddSlot().AutoHeight().Padding(4,5)[Label(TEXT("Review and apply separate activation groups. Other drafts remain intact."),13,Warning,true)];
@@ -498,6 +511,8 @@ void SCompassManual::BuildNotes()
             if(Category==TEXT("World Creation"))Text=TEXT("The existing survey owns creation, review and confirmation. Editable seed, relief and radius controls are not a native Compass adapter yet.");
             if(Category==TEXT("Laboratory"))Text=TEXT("Theory desk: calculations are isolated, do not modify the world, and are not evidence of a live simulation. Physical experiment admission is not yet connected.");
             if(Category==TEXT("Performance advisor"))Text=TEXT("Observatory evidence belongs to the recorded scene. Engine and display frame rates differ. Suggestions are staged only; protect lighting and review the real result.");
+            if(Category==TEXT("Change journal"))Text=TEXT("Review earlier transactions and category defaults. Every reversal is a proposed change applied only after review through native owners.");
+            if(Category==TEXT("Profiles"))Text=TEXT("Archive personal settings locally, compare exact recorded values, or stage reviewed differences. Independent native profile activation requires a future owner contract.");
             if(Category==TEXT("Presets"))Text=TEXT("Your local modules keep immutable revisions. Capture saved or staged values, compare fields, and choose what to apply. Protected fields remain intact; portable transfers require review.");
         }
         Notes->AddSlot().AutoHeight().Padding(4,10)[Label(Text,15,Ink,true)];return;}
@@ -607,7 +622,7 @@ void SCompassManual::OnSearchChanged(const FText& Query)
 void SCompassManual::SetDepth(Compass::Depth D)
 {if(Depth==D)return;EndCompare();Depth=D;RevealId.Reset();if(Services->SetDepth)Services->SetDepth(D);RefreshVisible(false);SetStatus(TEXT("Presentation depth changed · setting values unchanged."));FocusManual();}
 void SCompassManual::SetFilter(EFilter F)
-{EndCompare();Filter=F;RevealId.Reset();Search.Reset();if(SearchBox)SearchBox->SetText(FText::GetEmpty());Selected.Reset();BuildIndex();RefreshVisible(false);if(BodyScroll)BodyScroll->SetScrollOffset(0.f);FocusManual();}
+{EndCompare();ActivePinGroup.Reset();Filter=F;RevealId.Reset();Search.Reset();if(SearchBox)SearchBox->SetText(FText::GetEmpty());Selected.Reset();BuildIndex();RefreshVisible(false);if(BodyScroll)BodyScroll->SetScrollOffset(0.f);FocusManual();}
 void SCompassManual::SetStatus(FString Message){Status=MoveTemp(Message);Invalidate(EInvalidateWidgetReason::Paint);}
 void SCompassManual::Run(TFunction<Compass::Result()>& Action,const FString& Success)
 {EndCompare();if(!Action){SetStatus(TEXT("Not admitted in this session."));return;}const auto R=Action();SetStatus(R?(R.Reason.empty()?Success:Str(R.Reason)):Str(R.Reason));if(!R&&Services->PendingGroups&&Services->PendingGroups().Num()>1)SetFilter(EFilter::Pending);else RefreshVisible(true);FocusManual();}

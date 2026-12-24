@@ -201,6 +201,95 @@ public:
             FeedbackFor(R,TEXT("New local module saved. Nothing applied."));return FReply::Handled();})[P.Line(TEXT("Save reviewed copy to local library"),12,true)]];
     }
 };
+class SCompassProfiles final:public SCompoundWidget
+{
+    FPalette P;TSharedPtr<FCompassManualServices> Services;TSharedPtr<SVerticalBox> Body;
+    FString Current,Comparison,Name,Feedback;bool Creating=false,Draft=false;
+    TSet<FString> Selected;
+public:
+    SLATE_BEGIN_ARGS(SCompassProfiles){}SLATE_END_ARGS()
+    void Construct(const FArguments&,TSharedRef<FCompassManualServices> S,FPalette In)
+    {
+        Services=S;P=In;const auto Records=Services->ProfileChoices?Services->ProfileChoices():TArray<FCompassPresetChoice>{};
+        if(Records.Num())Current=Records[0].Key;ResetSelection();
+    }
+    void ResetSelection()
+    {
+        Selected.Reset();
+        if(Creating&&Services->ProfileCaptureFields){for(const auto& R:Services->ProfileCaptureFields(Draft))if(R.Eligible)Selected.Add(R.Id);}
+        else if(Services->CompareProfiles){for(const auto& R:Services->CompareProfiles(Current,Comparison))if(R.Eligible)Selected.Add(R.Id);}
+        Refresh();
+    }
+    TSharedRef<SWidget> NameField(FString Hint)
+    {return SNew(SEditableTextBox).HintText(FText::FromString(MoveTemp(Hint))).Text(FText::FromString(Name)).OnTextChanged_Lambda([this](const FText& T){Name=T.ToString().Left(128);}).Font(Type(13,false,P.Scale));}
+    void Row(const FCompassPresetRow& R)
+    {
+        Body->AddSlot().AutoHeight().Padding(0,5)[SNew(SHorizontalBox)+SHorizontalBox::Slot().FillWidth(1)[P.Line(R.Label,12,true)]
+            +SHorizontalBox::Slot().AutoWidth()[P.Line(Creating?R.After:R.Before+TEXT("  >  ")+R.After,12,true)]];
+        if(!R.Reason.IsEmpty())Body->AddSlot().AutoHeight()[P.Line(R.Reason,11)];
+        if(R.Eligible)Body->AddSlot().AutoHeight()[P.Button(Selected.Contains(R.Id)?TEXT("INCLUDED / exclude"):TEXT("EXCLUDED / include"),[this,Id=R.Id]{if(Selected.Contains(Id))Selected.Remove(Id);else Selected.Add(Id);Refresh();})];
+    }
+    void Done(const Compass::Result& R,FString Message){Feedback=R?MoveTemp(Message):Wide(R.Reason);Refresh();}
+    void Refresh()
+    {
+        SAssignNew(Body,SVerticalBox);
+        Body->AddSlot().AutoHeight().Padding(0,5)[P.Line(TEXT("PERSONAL PROFILE ARCHIVE / LOCAL ONLY"),13,true)];
+        Body->AddSlot().AutoHeight().Padding(0,8)[P.Line(TEXT("Saved snapshots are not independently active profiles. This game currently owns one Wayfinder settings directory per local player. You may archive, compare, or stage selected values through that owner; selecting a different live profile requires a future native owner migration."))];
+        Body->AddSlot().AutoHeight()[SNew(SHorizontalBox)+SHorizontalBox::Slot().Padding(2)[P.Button(TEXT("Archive"),[this]{Creating=false;Selected.Reset();ResetSelection();})]
+            +SHorizontalBox::Slot().Padding(2)[P.Button(TEXT("Capture personal snapshot"),[this]{Creating=true;Name.Reset();ResetSelection();})]];
+        if(Services->ProfileNotice){const auto Notice=Services->ProfileNotice();if(!Notice.IsEmpty())Body->AddSlot().AutoHeight().Padding(0,5)[P.Line(Notice,12,true)];}
+        if(Creating){
+            Body->AddSlot().AutoHeight().Padding(0,5)[NameField(TEXT("Profile archive name"))];
+            Body->AddSlot().AutoHeight().Padding(0,5)[P.Button(Draft?TEXT("Pending draft where present"):TEXT("Saved personal requests"),[this]{Draft=!Draft;ResetSelection();})];
+            if(Services->ProfileCaptureFields)for(const auto& R:Services->ProfileCaptureFields(Draft))Row(R);
+            Body->AddSlot().AutoHeight().Padding(0,7)[P.Button(FString::Printf(TEXT("Save %d chosen fields"),Selected.Num()),[this]{if(!Services->SaveProfileSnapshot)return;const auto R=Services->SaveProfileSnapshot(Name,Draft,Selected.Array());if(R){Creating=false;Name.Reset();Selected.Reset();}Done(R,TEXT("Personal snapshot saved and reread. No active profile changed."));})];
+        }else{
+            const auto Records=Services->ProfileChoices?Services->ProfileChoices():TArray<FCompassPresetChoice>{};
+            for(const auto& Entry:Records)Body->AddSlot().AutoHeight().Padding(0,3)[P.Button((Current==Entry.Key?TEXT("> "):TEXT("  "))+Entry.Label+TEXT(" / ")+Entry.Detail,[this,Entry]{Current=Entry.Key;Comparison.Reset();Name.Reset();Feedback.Reset();ResetSelection();})];
+            const auto* Active=Records.FindByPredicate([this](const FCompassPresetChoice& E){return E.Key==Current;});
+            if(Active){
+                Body->AddSlot().AutoHeight().Padding(0,7)[P.Line(TEXT("Compare to"),13,true)];
+                Body->AddSlot().AutoHeight()[P.Button(Comparison.IsEmpty()?TEXT("> Current native owner"):TEXT("Current native owner"),[this]{Comparison.Reset();ResetSelection();})];
+                for(const auto& Entry:Records)if(Entry.Key!=Current)Body->AddSlot().AutoHeight().Padding(0,2)[P.Button((Comparison==Entry.Key?TEXT("> "):TEXT("  "))+Entry.Label,[this,Entry]{Comparison=Entry.Key;ResetSelection();})];
+                if(Services->CompareProfiles)for(const auto& R:Services->CompareProfiles(Current,Comparison))Row(R);
+                if(Comparison.IsEmpty()&&Selected.Num())Body->AddSlot().AutoHeight().Padding(0,7)[P.Button(FString::Printf(TEXT("Stage %d selected values (not a profile switch)"),Selected.Num()),[this]{if(Services->StageProfileFields)Done(Services->StageProfileFields(Current,Selected.Array()),TEXT("Selected archive values staged. Review and Apply; active owner stays unchanged."));})];
+                Body->AddSlot().AutoHeight().Padding(0,7)[SNew(SButton).IsEnabled(false)[P.Line(TEXT("Activate named profile / native owner switching unavailable"),11,true)]];
+                Body->AddSlot().AutoHeight().Padding(0,8)[NameField(TEXT("New archive name"))];
+                Body->AddSlot().AutoHeight()[SNew(SHorizontalBox)+SHorizontalBox::Slot().Padding(2)[P.Button(TEXT("Rename archive"),[this]{if(Services->RenameDuplicateProfile)Done(Services->RenameDuplicateProfile(Current,Name,false),TEXT("Archive renamed and reread."));})]
+                    +SHorizontalBox::Slot().Padding(2)[P.Button(TEXT("Duplicate archive"),[this]{if(Services->RenameDuplicateProfile)Done(Services->RenameDuplicateProfile(Current,Name,true),TEXT("Independent archive saved."));})]];
+            }else if(!Records.Num())Body->AddSlot().AutoHeight().Padding(0,7)[P.Line(TEXT("No named snapshots yet. Capture personal settings to start."))];
+        }
+        if(!Feedback.IsEmpty())Body->AddSlot().AutoHeight().Padding(0,7)[P.Line(Feedback,13,true)];
+        ChildSlot[Body.ToSharedRef()];
+    }
+};
+class SCompassJournal final:public SCompoundWidget
+{
+    FPalette P;TSharedPtr<FCompassManualServices> Services;TSharedPtr<SVerticalBox> Body;
+    FString Current,Feedback;bool Option=false,History=false;
+    TArray<FCompassPresetRow> Review;TSet<FString> Selected;
+public:
+    SLATE_BEGIN_ARGS(SCompassJournal){}SLATE_END_ARGS()
+    void Construct(const FArguments&,TSharedRef<FCompassManualServices> S,FPalette In){Services=S;P=In;Refresh();}
+    void Preview(){Selected.Reset();Review=Services->PreviewRestore?Services->PreviewRestore(Current,Option):TArray<FCompassPresetRow>{};for(const auto& R:Review)if(R.Eligible)Selected.Add(R.Id);Refresh();}
+    void Refresh(){
+        SAssignNew(Body,SVerticalBox);Body->AddSlot().AutoHeight()[P.Line(TEXT("CHANGE JOURNAL / REVIEW REVERSALS"),12,true)];
+        Body->AddSlot().AutoHeight().Padding(0,5)[P.Line(TEXT("Choose a historical transaction or reset category. Existing drafts and protected values are excluded. Staging never bypasses the native Apply or display confirmation."))];
+        if(Services->RestoreChoices)for(const auto& C:Services->RestoreChoices())Body->AddSlot().AutoHeight().Padding(0,3)[P.Button((C.Key==Current?TEXT("> "):TEXT("  "))+C.Label+TEXT(" / ")+C.Detail,[this,C]{Current=C.Key;History=C.Custom;Option=History;Feedback.Reset();Preview();})];
+        if(!Current.IsEmpty()){
+            Body->AddSlot().AutoHeight().Padding(0,6)[P.Button(History?(Option?TEXT("Restore values before revision"):TEXT("Reapply values after revision")):(Option?TEXT("Restore inherited where available"):TEXT("Restore factory defaults")),[this]{Option=!Option;Preview();})];
+            if(Review.IsEmpty())Body->AddSlot().AutoHeight()[P.Line(TEXT("No relevant recorded changes."),12)];
+            for(const auto& R:Review){
+                Body->AddSlot().AutoHeight().Padding(0,4)[P.Line(R.Label+TEXT(" / ")+R.Before+TEXT(" > ")+R.After,12,true)];
+                if(R.Eligible)Body->AddSlot().AutoHeight()[P.Button(Selected.Contains(R.Id)?TEXT("INCLUDED"):TEXT("EXCLUDED"),[this,Id=R.Id]{if(Selected.Contains(Id))Selected.Remove(Id);else Selected.Add(Id);Refresh();})];
+                else Body->AddSlot().AutoHeight()[P.Line(R.Reason)];
+            }
+            Body->AddSlot().AutoHeight().Padding(0,7)[P.Button(FString::Printf(TEXT("Stage %d reviewed values"),Selected.Num()),[this]{if(Services->StageRestore){const auto R=Services->StageRestore(Current,Option,Selected.Array());Feedback=R?TEXT("Reviewed restore staged. Review and Apply."):Wide(R.Reason);Preview();}})];
+        }
+        if(!Feedback.IsEmpty())Body->AddSlot().AutoHeight().Padding(0,5)[P.Line(Feedback,12,true)];
+        ChildSlot[Body.ToSharedRef()];
+    }
+};
 class SCompassAdvisor final:public SCompoundWidget
 {
     FPalette P;TSharedPtr<FCompassManualServices> Services;
@@ -251,6 +340,10 @@ public:
 }
 TSharedRef<SWidget> Laboratory(FLinearColor Ink,FLinearColor Muted,FLinearColor Paper,FLinearColor Pine,float Scale)
 {const FPalette Palette{Ink,Muted,Paper,Pine,Scale};return SNew(SCompassLaboratory,Palette);}
+TSharedRef<SWidget> Journal(TSharedRef<FCompassManualServices> Services,FLinearColor Ink,FLinearColor Muted,FLinearColor Paper,FLinearColor Pine,float Scale)
+{const FPalette Palette{Ink,Muted,Paper,Pine,Scale};return SNew(SCompassJournal,Services,Palette);}
+TSharedRef<SWidget> Profiles(TSharedRef<FCompassManualServices> Services,FLinearColor Ink,FLinearColor Muted,FLinearColor Paper,FLinearColor Pine,float Scale)
+{const FPalette Palette{Ink,Muted,Paper,Pine,Scale};return SNew(SCompassProfiles,Services,Palette);}
 TSharedRef<SWidget> Presets(TSharedRef<FCompassManualServices> Services,FLinearColor Ink,FLinearColor Muted,FLinearColor Paper,FLinearColor Pine,float Scale)
 {const FPalette Palette{Ink,Muted,Paper,Pine,Scale};return SNew(SCompassPresets,Services,Palette);}
 TSharedRef<SWidget> Advisor(TSharedRef<FCompassManualServices> Services,FLinearColor Ink,FLinearColor Muted,FLinearColor Paper,FLinearColor Pine,float Scale)
