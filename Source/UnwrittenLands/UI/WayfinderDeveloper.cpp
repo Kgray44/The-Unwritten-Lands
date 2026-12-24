@@ -29,6 +29,8 @@ void SWayfinderMenu::Developer()
     if (Page == EFieldPage::Developer)
     {
         Title = Genesis::RunningBuild::Title;
+        Add(TEXT("Compass inspector"),[this]{OpenCompassManual(TEXT("Developer"));},TEXT("Read only"));
+        Rows.Last().Hint=TEXT("Review registered owner metadata and admitted readback; private values remain hidden.");
         Detail = Authority ? TEXT("Weather affects everyone here. Developer tools are hidden in Shipping builds.")
                            : TEXT("Only the host can change the environment. View tools stay local.");
         if (Authority)

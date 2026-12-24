@@ -4,6 +4,7 @@
 
 #if !UE_BUILD_SHIPPING
 #include "FrameWindow.h"
+#include "UnitObserver.h"
 #include "HAL/PlatformMemory.h"
 #include "HAL/PlatformTime.h"
 #include "Misc/CoreDelegates.h"
@@ -23,10 +24,12 @@ public:
     FEngineSession& operator=(const FEngineSession&) = delete;
     ~FEngineSession() { Stop(); }
 
-    bool Start(double TargetMs)
+    bool Start(double TargetMs,bool bCaptureUnitTimings=false)
     {
         check(IsInGameThread());
         if (!Window.Start(EClock::EngineEndFrame, TargetMs)) return false;
+        ++CaptureGeneration;
+        CaptureUnits=bCaptureUnitTimings;
         LastSeconds.Reset();
         EpochSeconds.Reset();
         Markers = 0;
@@ -43,6 +46,7 @@ public:
         FCoreDelegates::OnEndFrame.Remove(Handle);
         Handle.Reset();
         Window.Stop();
+        UnitObserver.Detach();CaptureUnits=false;
         TRACE_BOOKMARK(TEXT("Observatory.Stop"));
         // Drain the one possible platform query before module unload. It
         // captures neither this session nor a UObject and never calls back.
@@ -63,6 +67,8 @@ public:
         return Window.Observe(Key, Value);
     }
 
+    uint64 Generation() const {check(IsInGameThread());return CaptureGeneration;}
+
     const FFrameWindow& Read() const
     {
         check(IsInGameThread());
@@ -77,6 +83,9 @@ public:
     }
 
 private:
+    FUnitObserver UnitObserver;
+    uint64 CaptureGeneration=0;bool CaptureUnits=false;
+
     void EndFrame()
     {
         TRACE_CPUPROFILER_EVENT_SCOPE(Observatory_EndFrame);
@@ -86,6 +95,7 @@ private:
             FInterval Frame;
             Frame.Milliseconds = 1000.0 * (Now - LastSeconds.GetValue());
             Frame.Markers = Markers;
+            if(CaptureUnits)UnitObserver.Collect(Frame);
             if (Window.Push(Frame) && Frame.Milliseconds > 33.3)
             {
                 TRACE_BOOKMARK(TEXT("Observatory.Hitch %.3f ms events=%u"), Frame.Milliseconds, Markers);
