@@ -223,6 +223,7 @@ struct FPracticeFlightProbe
     int32 SoarArm=0;double SoarEpoch=0.;bool SoarExitCommand=false;int32 SoarExitBank=0;
     bool StallTrial=false,StallTurn=false,StallWReleased=false,StallBankStarted=false,StallBankReleased=false; double StallAfterRelease=0.,StallZero=0.,StallWorstAlpha=0.,StallBankPeak=0.,StallRecoveryPeak=0.;
     bool CircleInput=false,CircleReleased=false,CircleSpeedInput=false,ExpeditionLandingInput=false;double CircleYaw=0.,CircleLastYaw=0.,CircleLostSeconds=0.,CircleTargetRadius=0.,CircleGuideAt=0.,CircleInputRetryAt=0.;
+    double CirclePitchAt=0.;int32 CirclePitchKey=0;
     uint64 CircleCoreId=0;int32 CircleDirection=1,CircleBankInput=0;FVector CircleCenter{};
     struct SoarMetrics {double HeightAt6=-1e6,Time=0.,Loaded=0.,Range=0.,MaxLiftAir=0.,MinLiftAir=0.,LoadedStartHeight=0.,LoadedStartSpeed=0.,HeightAfter10=-1e6,SpeedAfter10=0.,ThermalSeconds=0.,PeakThermal=0.,CircleDegrees=0.,CircleCoreSeconds=0.;uint64 ThermalId=0;bool SawLoaded=false,LeftThermal=false;};
     std::array<SoarMetrics,4> Soar{};
@@ -396,12 +397,12 @@ struct FPracticeFlightProbe
     bool NextNatural(ACharacter* C){
         auto* Land=CourseIsland.Get();auto* M=C->GetCharacterMovement();
         if(!Land||!M)return false;
-        ReleaseKey(PC->BoundKey(EKeys::W));ReleaseKey(PC->BoundKey(EKeys::SpaceBar));ReleaseKey(PC->BoundKey(EKeys::LeftShift));ReleaseKey(PC->BoundKey(EKeys::D));ReleaseKey(PC->BoundKey(EKeys::A));
+        ReleaseKey(PC->BoundKey(EKeys::W));if(OrbitTrial)ReleaseKey(PC->BoundKey(EKeys::S));ReleaseKey(PC->BoundKey(EKeys::SpaceBar));ReleaseKey(PC->BoundKey(EKeys::LeftShift));ReleaseKey(PC->BoundKey(EKeys::D));ReleaseKey(PC->BoundKey(EKeys::A));
         if(Practice->Armed())Practice->Stop();
         const double Half=C->GetCapsuleComponent()->GetScaledCapsuleHalfHeight(),Radius=C->GetCapsuleComponent()->GetScaledCapsuleRadius();
         const FCollisionQueryParams Params(SCENE_QUERY_STAT(KestrelNaturalApproach),false,C);
         const auto& Transform=Land->GetActorTransform();
-        while(++NaturalIndex<NaturalSites.Num()&&NaturalIndex<40&&NaturalTrials<(StallTurn?4:LivingSoar?2:4)){
+        while(++NaturalIndex<NaturalSites.Num()&&NaturalIndex<40&&NaturalTrials<(StallTurn||OrbitTrial?4:LivingSoar?2:4)){
             const auto R=NaturalSites[NaturalIndex];
             double ThermalEpoch=0.;if(ThermalTrial&&ThermalOpportunity(R,Land,ThermalEpoch)<.30)continue;
             const auto StartPosition=Transform.TransformPosition(FVector(R.Start.x*100.,R.Start.y*100.,R.Start.z*100.));
@@ -436,7 +437,7 @@ struct FPracticeFlightProbe
             M->SetMovementMode(MOVE_Walking);
             ++NaturalTrials;NaturalTime=C->GetWorld()->GetTimeSeconds();Stage=40;
             NaturalRecoverySerial=PC->ShoreRecoverySerial;
-            ExpeditionLandingInput=false;SoarExitBank=0;if(LivingSoar){Soar={};SoarArm=OrbitTrial?2:(SustainTrial||StallTrial)?1:0;StallWReleased=StallBankStarted=StallBankReleased=false;StallAfterRelease=StallZero=StallWorstAlpha=StallBankPeak=StallRecoveryPeak=0.;SoarExitCommand=false;SoarExitBank=0;SoarEpoch=ThermalTrial?ThermalEpoch:NaturalTime;CircleInput=CircleReleased=CircleSpeedInput=false;CircleYaw=CircleLastYaw=CircleLostSeconds=CircleGuideAt=0.;CircleBankInput=0;CircleCoreId=0;CircleInputRetryAt=0.;}
+            ExpeditionLandingInput=false;SoarExitBank=0;if(LivingSoar){Soar={};SoarArm=OrbitTrial?2:(SustainTrial||StallTrial)?1:0;StallWReleased=StallBankStarted=StallBankReleased=false;StallAfterRelease=StallZero=StallWorstAlpha=StallBankPeak=StallRecoveryPeak=0.;SoarExitCommand=false;SoarExitBank=0;SoarEpoch=ThermalTrial?ThermalEpoch:NaturalTime;CircleInput=CircleReleased=CircleSpeedInput=false;CircleYaw=CircleLastYaw=CircleLostSeconds=CircleGuideAt=0.;CircleBankInput=0;CircleCoreId=0;CircleInputRetryAt=CirclePitchAt=0.;CirclePitchKey=0;}
 
             UE_LOG(LogTemp,Display,TEXT("KESTREL_NATURAL candidate=%d start_local_m=(%.1f,%.1f,%.1f) yaw=%.1f drop10=%.2f drop25=%.2f"),NaturalIndex,R.Start.x,R.Start.y,R.Start.z,CourseHeading.Rotation().Yaw,R.Drop10,R.Drop25);
             return true;
@@ -451,7 +452,7 @@ struct FPracticeFlightProbe
     FString NaturalShot()const{return FPaths::ProjectSavedDir()/(LivingSoar?FString::Printf(TEXT("LivingSoar-%02d-arm%d.png"),NaturalIndex,SoarArm):FString::Printf(TEXT("KestrelNaturalTerrain-%02d.png"),NaturalIndex));}
     bool RestartSoar(ACharacter* C){
         auto* M=C->GetCharacterMovement();if(!M||SoarArm<0||SoarArm>3)return false;
-        ReleaseKey(PC->BoundKey(EKeys::D));ReleaseKey(PC->BoundKey(EKeys::A));ReleaseKey(PC->BoundKey(EKeys::W));SoarExitCommand=false;SoarExitBank=0;CircleInput=CircleReleased=CircleSpeedInput=false;CircleYaw=CircleLastYaw=CircleLostSeconds=CircleGuideAt=0.;CircleBankInput=0;CircleCoreId=0;CircleInputRetryAt=0.;
+        ReleaseKey(PC->BoundKey(EKeys::D));ReleaseKey(PC->BoundKey(EKeys::A));ReleaseKey(PC->BoundKey(EKeys::W));SoarExitCommand=false;SoarExitBank=0;CircleInput=CircleReleased=CircleSpeedInput=false;CircleYaw=CircleLastYaw=CircleLostSeconds=CircleGuideAt=0.;CircleBankInput=0;CircleCoreId=0;CircleInputRetryAt=CirclePitchAt=0.;CirclePitchKey=0;
         if(Practice->Armed())Practice->Stop();M->StopMovementImmediately();PC->SetControlRotation(CourseHeading.Rotation());
         if(!C->SetActorLocationAndRotation(NaturalStart,CourseHeading.Rotation(),false,nullptr,ETeleportType::TeleportPhysics))return false;
         M->SetMovementMode(MOVE_Walking);NaturalRecoverySerial=PC->ShoreRecoverySerial;NaturalTime=C->GetWorld()->GetTimeSeconds();Stage=40;
@@ -573,7 +574,7 @@ struct FPracticeFlightProbe
                     if(SoarArm==2){
                         const auto Pos=C->GetActorLocation()*.01;
                         if(!CircleInput&&!CircleReleased&&display.ThermalId&&display.ThermalContributionMs>.12&&display.ThermalRadiusM>5.&&NaturalLoaded>.30){
-                            CircleInput=true;CircleCoreId=display.ThermalId;CircleCenter=FVector(display.ThermalCenterM.x,display.ThermalCenterM.y,display.ThermalCenterM.z);CircleTargetRadius=FMath::Clamp(display.ThermalRadiusM*(OrbitTrial?.56:.48),11.,OrbitTrial?20.:17.);
+                            CircleInput=true;CircleCoreId=display.ThermalId;CircleCenter=FVector(display.ThermalCenterM.x,display.ThermalCenterM.y,display.ThermalCenterM.z);CircleTargetRadius=FMath::Clamp(display.ThermalRadiusM*(OrbitTrial?.70:.48),11.,OrbitTrial?25.:17.);
                             const auto Radial=(Pos-CircleCenter).GetSafeNormal2D();CircleLastYaw=Radial.Rotation().Yaw;
                             const double Yaw=Practice->FlightHeadingDegrees();CircleDirection=FMath::Abs(FMath::FindDeltaAngleDegrees(Yaw,CircleLastYaw+90.))<FMath::Abs(FMath::FindDeltaAngleDegrees(Yaw,CircleLastYaw-90.))?1:-1;
                             CircleYaw=CircleLostSeconds=0.;Obs.LeftThermal=false;
@@ -584,12 +585,27 @@ struct FPracticeFlightProbe
                             // Real flight was leaving the thermal with zero
                             // bank under stall protection. Respect that guard:
                             // use ordinary pitch input to regain safe airspeed.
-                            const bool SpeedInput=CircleSpeedInput?display.AirspeedMs<13.5:display.AirspeedMs<10.8;
-                            if(SpeedInput!=CircleSpeedInput){
-                                if(SpeedInput)PressThroughViewport(PC->BoundKey(EKeys::W),false);
-                                else ReleaseKey(PC->BoundKey(EKeys::W));
-                                CircleSpeedInput=SpeedInput;
-                                UE_LOG(LogTemp,Display,TEXT("LIVING_THERMAL_SPEED ordinary_w=%d airspeed_ms=%.3f"),int(SpeedInput),display.AirspeedMs);
+                            // The full W hold overshot 10.7->18.1 m/s before the next
+                            // input tick, then inertia carried the wing past 25 m/s.
+                            // A human uses brief pitch corrections, not a 2-second dive.
+                            // Each command still passes through the actual viewport.
+                            if(OrbitTrial){
+                                if(CirclePitchKey && T-CirclePitchAt>.18){
+                                    ReleaseKey(PC->BoundKey(CirclePitchKey>0?EKeys::W:EKeys::S));
+                                    CirclePitchKey=0;CirclePitchAt=T;
+                                }else if(!CirclePitchKey && T-CirclePitchAt>.48){
+                                    const double Airspeed=display.AirspeedMs;
+                                    const int32 Input=Airspeed<11.5?1:Airspeed>15.0?-1:0;
+                                    if(Input){PressThroughViewport(PC->BoundKey(Input>0?EKeys::W:EKeys::S),false);CirclePitchKey=Input;CirclePitchAt=T;
+                                        UE_LOG(LogTemp,Display,TEXT("LIVING_THERMAL_PITCH pulse=%d airspeed_ms=%.3f"),Input,Airspeed);}
+                                }
+                            }else{
+                                const bool SpeedInput=CircleSpeedInput?display.AirspeedMs<13.5:display.AirspeedMs<10.8;
+                                if(SpeedInput!=CircleSpeedInput){
+                                    if(SpeedInput)PressThroughViewport(PC->BoundKey(EKeys::W),false);
+                                    else ReleaseKey(PC->BoundKey(EKeys::W));
+                                    CircleSpeedInput=SpeedInput;
+                                }
                             }
                             const bool Same=display.ThermalId==CircleCoreId&&display.ThermalContributionMs>.15;
                             if(Same){CircleCenter=FVector(display.ThermalCenterM.x,display.ThermalCenterM.y,display.ThermalCenterM.z);CircleLostSeconds=0.;}else CircleLostSeconds+=Dt;
@@ -597,7 +613,7 @@ struct FPracticeFlightProbe
                             if(Same&&Displacement.Size2D()<=display.ThermalRadiusM*1.1){CircleYaw=FMath::Max(0.,CircleYaw+CircleDirection*FMath::FindDeltaAngleDegrees(CircleLastYaw,Angle));Obs.CircleCoreSeconds+=Dt;}
                             CircleLastYaw=Angle;Obs.CircleDegrees=CircleYaw;
                             if(CircleYaw>=270.||CircleLostSeconds>1.){
-                                ReleaseKey(PC->BoundKey(EKeys::A));ReleaseKey(PC->BoundKey(EKeys::D));CircleBankInput=0;PressThroughViewport(PC->BoundKey(EKeys::W),false);CircleReleased=true;
+                                ReleaseKey(PC->BoundKey(EKeys::A));ReleaseKey(PC->BoundKey(EKeys::D));if(CirclePitchKey<0)ReleaseKey(PC->BoundKey(EKeys::S));CirclePitchKey=0;CircleBankInput=0;PressThroughViewport(PC->BoundKey(EKeys::W),false);CircleReleased=true;
                                 UE_LOG(LogTemp,Display,TEXT("LIVING_THERMAL_ORBIT exit degrees=%.2f core_s=%.3f"),CircleYaw,Obs.CircleCoreSeconds);
                             }else{
                                 // Use normal A/D bank input to track a tangent
@@ -609,7 +625,7 @@ struct FPracticeFlightProbe
                                 // Measured ground-course error, with a bounded anticipation
                                 // of the changing tangent, keeps the aircraft inside instead
                                 // of waiting until it has drifted outside the finite column.
-                                const double GroundHeading=M->Velocity.Size2D()>100.?M->Velocity.Rotation().Yaw:Practice->FlightHeadingDegrees();
+                                const double GroundHeading=M->Velocity.Size2D()>(OrbitTrial?400.:100.)?M->Velocity.Rotation().Yaw:Practice->FlightHeadingDegrees();
                                 const double Lead=OrbitTrial?FMath::Clamp(M->Velocity.Size2D()*.01*34.4/CircleTargetRadius,8.,27.):8.;
                                 const double Error=FMath::FindDeltaAngleDegrees(GroundHeading,Desired+CircleDirection*Lead);
                                 const int32 Input=Error>5.?1:Error< -5.?-1:0;
@@ -629,6 +645,19 @@ struct FPracticeFlightProbe
                             }
                         }
                         if(CircleReleased&&display.ThermalId!=CircleCoreId)Obs.LeftThermal=true;
+                        if(OrbitTrial&&CircleReleased&&Obs.LeftThermal){
+                            const auto Inland=CourseIsland->GetActorLocation()-C->GetActorLocation();
+                            const double Course=M->Velocity.Size2D()>400.?M->Velocity.Rotation().Yaw:Practice->FlightHeadingDegrees();
+                            const double Error=FMath::FindDeltaAngleDegrees(Course,Inland.Rotation().Yaw);
+                            const int32 Input=Inland.Size2D()>8000.?(Error>15.?1:Error< -15.?-1:0):0;
+                            if(Input!=CircleBankInput){
+                                const auto LeftKey=PC->BoundKey(EKeys::A),RightKey=PC->BoundKey(EKeys::D);
+                                if(Input>=0&&PC->IsInputKeyDown(LeftKey))ReleaseKey(LeftKey);
+                                if(Input<=0&&PC->IsInputKeyDown(RightKey))ReleaseKey(RightKey);
+                                if(Input && !PC->IsInputKeyDown(Input>0?RightKey:LeftKey))PressThroughViewport(Input>0?RightKey:LeftKey,false);
+                                CircleBankInput=Input;
+                            }
+                        }
                     }
                 }
 
