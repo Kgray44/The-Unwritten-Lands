@@ -1,0 +1,191 @@
+#include "CompassManualPages.h"
+#include "../Compass/Laboratory.h"
+#include "../Compass/Advisor.h"
+#include "../CompassNative/AdvisorAccess.h"
+#include "Framework/Application/SlateApplication.h"
+#include "GameFramework/GameUserSettings.h"
+#include "Engine/Engine.h"
+#include "Rendering/DrawElements.h"
+#include "Styling/CoreStyle.h"
+#include "Widgets/SLeafWidget.h"
+#include "Widgets/SBoxPanel.h"
+#include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SBox.h"
+#include "Widgets/Input/SButton.h"
+#include "Widgets/Input/SSlider.h"
+#include "Widgets/Text/STextBlock.h"
+
+namespace CompassManualPages {
+namespace {
+const FSlateBrush* White(){return FCoreStyle::Get().GetBrush("WhiteBrush");}
+FSlateFontInfo Type(int32 P,bool B,float S){return FCoreStyle::GetDefaultFontStyle(B?TEXT("Bold"):TEXT("Regular"),FMath::RoundToInt(P*S));}
+FString Wide(const std::string& V){return UTF8_TO_TCHAR(V.c_str());}
+struct FPalette {
+    FLinearColor Ink,Muted,Paper,Pine;float Scale=1.f;
+    TSharedRef<SWidget> Line(FString T,int32 Size=12,bool Bold=false)const{return SNew(STextBlock).Text(FText::FromString(MoveTemp(T))).AutoWrapText(true).ColorAndOpacity(Bold?Ink:Muted).Font(Type(Size,Bold,Scale));}
+    TSharedRef<SWidget> Button(FString T,TFunction<void()> C)const{return SNew(SButton).ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder")).ContentPadding(0).OnClicked_Lambda([C=MoveTemp(C)]{C();return FReply::Handled();})
+        [SNew(SBorder).BorderImage(White()).BorderBackgroundColor(Paper).Padding(FMargin(8,6))[Line(MoveTemp(T),12,true)]];}
+};
+// True analytic curve plotted only from the current theoretical inputs. No
+// world or actor is created; this is explicitly a calculation, not footage.
+class SStudyPlot final:public SLeafWidget
+{
+    TFunction<TArray<FVector2f>()> Samples;FLinearColor Ink,Muted;
+public:
+    SLATE_BEGIN_ARGS(SStudyPlot){}SLATE_END_ARGS()
+    void Construct(const FArguments&,TFunction<TArray<FVector2f>()> Data,FLinearColor I,FLinearColor M){Samples=MoveTemp(Data);Ink=I;Muted=M;SetCanTick(false);}
+    FVector2D ComputeDesiredSize(float)const override{return FVector2D(300,138);}
+    int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& E,int32 Layer,const FWidgetStyle&,bool)const override
+    {
+        const auto V=FVector2f(G.GetLocalSize());const auto PG=G.ToPaintGeometry();const FVector2f Origin(20,V.Y-18),Span(FMath::Max(1.f,V.X-36),FMath::Max(1.f,V.Y-38));
+        auto Stroke=[&](TArray<FVector2f> Points,FLinearColor C,float W=1.f){FSlateDrawElement::MakeLines(E,Layer,PG,MoveTemp(Points),ESlateDrawEffect::None,C,true,W);};
+        Stroke({{20,14},Origin,{V.X-12,Origin.Y}},Ink,1.3f);
+        for(int32 I=1;I<=4;++I){const float Y=Origin.Y-Span.Y*I/4.f;Stroke({{20,Y},{V.X-12,Y}},Muted.CopyWithNewOpacity(.24f));}
+        auto Data=Samples();if(Data.Num()>1){for(auto& P:Data)P=Origin+FVector2f(Span.X*P.X,-Span.Y*P.Y);Stroke(MoveTemp(Data),Ink,2.f);}
+        return Layer;
+    }
+};
+class SCompassLaboratory final:public SCompoundWidget
+{
+    struct Parameter{FString Label;double Value,Minimum,Maximum,Step;FString Unit;};
+    TArray<Parameter> Values;int32 Mode=0;FPalette P;TSharedPtr<SVerticalBox> Body;
+    TSharedPtr<SStudyPlot> Plot;
+public:
+    SLATE_BEGIN_ARGS(SCompassLaboratory){}SLATE_END_ARGS()
+    void Construct(const FArguments&,FPalette In){P=In;Select(0);}
+    void Select(int32 M)
+    {
+        Mode=M;
+        switch(M){case 0:Values={{TEXT("Gravity"),9.80665,1.6,20,.1,TEXT("m/s²")},{TEXT("Launch speed"),5,0,12,.1,TEXT("m/s")},{TEXT("Mass"),75,20,150,1,TEXT("kg")}};break;
+        case 1:Values={{TEXT("Mass"),85,20,200,1,TEXT("kg")},{TEXT("Gravity"),9.80665,1.6,20,.1,TEXT("m/s²")},{TEXT("Air density"),1.225,.3,2,.025,TEXT("kg/m³")},{TEXT("Wing area"),14,4,35,.5,TEXT("m²")},{TEXT("Airspeed"),13,0,40,.5,TEXT("m/s")},{TEXT("Lift coefficient"),.9,0,1.6,.05,TEXT("CL")}};break;
+        case 2:Values={{TEXT("Voltage"),24,0,120,1,TEXT("V")},{TEXT("Current"),10,0,40,.5,TEXT("A")},{TEXT("Shaft torque"),2,0,10,.1,TEXT("N·m")},{TEXT("Shaft speed"),900,0,3000,25,TEXT("rpm")}};break;
+        default:Values={{TEXT("Fluid density"),1000,600,1600,10,TEXT("kg/m³")},{TEXT("Gravity"),9.80665,1.6,20,.1,TEXT("m/s²")},{TEXT("Head"),5,0,20,.1,TEXT("m")},{TEXT("Flow"),.1,0,1,.01,TEXT("m³/s")},{TEXT("Duration"),30,1,120,1,TEXT("s")}};break;}
+        Build();
+    }
+    FText Result()const
+    {
+        using namespace Compass::Laboratory;
+        if(Mode==0){const auto R=Jump(Values[1].Value,Values[0].Value,Values[2].Value,0);if(R)return FText::FromString(FString::Printf(TEXT("Height %.2f m • airtime %.2f s • weight %.1f N\nNo drag or terrain; launch and landing at equal elevation."),R->HeightM,R->AirTimeS,R->WeightN));}
+        if(Mode==1){const auto R=Wing(Values[0].Value,Values[1].Value,Values[2].Value,Values[3].Value,1.65,Values[4].Value,Values[5].Value);if(R)return FText::FromString(FString::Printf(TEXT("Estimated stall %.2f m/s • lift %.1f N\nFixed steady coefficient; not the running Kestrel flight solver."),R->StallMs,R->LiftN));}
+        if(Mode==2){const auto R=Motor(Values[0].Value,Values[1].Value,Values[2].Value,Values[3].Value);if(R)return FText::FromString(FString::Printf(TEXT("Input %.1f W • shaft %.1f W • remaining %.1f W"),R->InputW,R->ShaftW,R->UnaccountedW));}
+        if(Mode==3){const auto R=Hydraulic(Values[0].Value,Values[1].Value,Values[2].Value,Values[3].Value,Values[4].Value,0);if(R)return FText::FromString(FString::Printf(TEXT("Available %.1f W • displaced %.3f m³\nUpper bound; no losses or resource debit."),R->AvailableW,R->DisplacedM3));}
+        return FText::FromString(TEXT("These inputs cannot form a valid physical comparison. No world values changed."));
+    }
+    TArray<FVector2f> Data()const
+    {
+        TArray<FVector2f> Out;Out.Reserve(33);
+        for(int32 I=0;I<=32;++I){const double X=I/32.;double Y=0.;
+            if(Mode==0){const double V=Values[1].Value,G=Values[0].Value,T=(2*V/G)*X;Y=FMath::Clamp((V*T-.5*G*T*T)/45.,0.,1.);}
+            else if(Mode==1){const double Speed=X*40;const auto R=Compass::Laboratory::Wing(Values[0].Value,Values[1].Value,Values[2].Value,Values[3].Value,1.65,Speed,Values[5].Value);Y=R?FMath::Clamp(R->LiftN/14000.,0.,1.):0.;}
+            else if(Mode==2){const auto R=Compass::Laboratory::Motor(Values[0].Value,Values[1].Value,Values[2].Value,X*3000);if(!R)break;Y=FMath::Clamp(R->ShaftW/3200.,0.,1.);}
+            else{const auto R=Compass::Laboratory::Hydraulic(Values[0].Value,Values[1].Value,X*20,Values[3].Value,Values[4].Value,0);Y=R?FMath::Clamp(R->AvailableW/640000.,0.,1.):0.;}
+            Out.Add({float(X),float(Y)});
+        }return Out;
+    }
+    void Build()
+    {
+        SAssignNew(Body,SVerticalBox);auto Tabs=SNew(SHorizontalBox);
+        const TCHAR* Names[]={TEXT("Gravity"),TEXT("Wing"),TEXT("Motor"),TEXT("Water")};for(int32 I=0;I<4;++I)Tabs->AddSlot().Padding(1)[P.Button(Names[I],[this,I]{Select(I);})];
+        Body->AddSlot().AutoHeight()[Tabs];Body->AddSlot().AutoHeight().Padding(0,7)[P.Line(TEXT("THEORETICAL STUDY  /  no changes to your world"),11,true)];
+        Body->AddSlot().AutoHeight().Padding(0,4)[P.Line(Mode==0?TEXT("h = v₀² / 2g    t = 2v₀ / g"):Mode==1?TEXT("L = ½ρv²SCₗ    vₛ = √(2mg / ρSCₗmax)"):Mode==2?TEXT("Pᵢₙ = VI    Pshaft = τω"):TEXT("Pwater = ρgQh"),15,true)];
+        for(int32 I=0;I<Values.Num();++I)
+        {
+            Body->AddSlot().AutoHeight().Padding(0,6,0,1)[SNew(SHorizontalBox)+SHorizontalBox::Slot().FillWidth(1)[P.Line(Values[I].Label,12,true)]
+              +SHorizontalBox::Slot().AutoWidth()[SNew(STextBlock).ColorAndOpacity(P.Ink).Font(Type(12,true,P.Scale)).Text_Lambda([this,I]{return FText::FromString(FString::Printf(TEXT("%.2f %s"),Values[I].Value,*Values[I].Unit));})]];
+            Body->AddSlot().AutoHeight()[SNew(SSlider).SliderBarColor(P.Muted).SliderHandleColor(P.Pine).Value_Lambda([this,I]{const auto& V=Values[I];return float((V.Value-V.Minimum)/(V.Maximum-V.Minimum));})
+                .OnValueChanged_Lambda([this,I](float X){auto& V=Values[I];V.Value=FMath::Clamp(V.Minimum+std::round(X*(V.Maximum-V.Minimum)/V.Step)*V.Step,V.Minimum,V.Maximum);if(Plot)Plot->Invalidate(EInvalidateWidgetReason::Paint);})];
+        }
+        Body->AddSlot().AutoHeight().Padding(0,12,0,3)[SAssignNew(Plot,SStudyPlot,[this]{return Data();},P.Pine,P.Muted)];
+        Body->AddSlot().AutoHeight()[P.Line(Mode==0?TEXT("Horizontal: fraction of airtime • vertical: 0–45 m"):Mode==1?TEXT("Horizontal: 0–40 m/s • vertical: 0–14 kN"):Mode==2?TEXT("Horizontal: 0–3,000 rpm • vertical: 0–3.2 kW"):TEXT("Horizontal: 0–20 m head • vertical: 0–640 kW"),10)];
+        Body->AddSlot().AutoHeight().Padding(0,10)[SNew(STextBlock).AutoWrapText(true).Font(Type(13,true,P.Scale)).ColorAndOpacity(P.Ink).Text_Lambda([this]{return Result();})];
+        Body->AddSlot().AutoHeight().Padding(0,4)[P.Button(TEXT("Restore study references"),[this]{Select(Mode);})];
+        ChildSlot[Body.ToSharedRef()];
+    }
+};
+class SCompassPresets final:public SCompoundWidget
+{
+    FPalette P;TSharedPtr<FCompassManualServices> Services;
+    TSharedPtr<SVerticalBox> Results;FString Current,Feedback;bool Keep=true;TSet<FString> Selected;
+public:
+    SLATE_BEGIN_ARGS(SCompassPresets){}SLATE_END_ARGS()
+    void Construct(const FArguments&,TSharedRef<FCompassManualServices> S,FPalette In)
+    {
+        Services=S;P=In;const auto Labels=Services->PresetLabels?Services->PresetLabels():TArray<FString>{};
+        auto Body=SNew(SVerticalBox);
+        Body->AddSlot().AutoHeight()[P.Line(TEXT("MODULAR DEFAULTS / selective application"),12,true)];
+        for(const auto& L:Labels)Body->AddSlot().AutoHeight().Padding(0,3)[P.Button(L,[this,L]{Current=L;SelectAll();})];
+        Body->AddSlot().AutoHeight()[SAssignNew(Results,SVerticalBox)];
+        ChildSlot[Body];if(Labels.Num()){Current=Labels[0];SelectAll();}
+    }
+    void SelectAll(){Selected.Reset();Feedback.Reset();if(Services->PreviewPreset)for(const auto& R:Services->PreviewPreset(Current,Keep))if(R.Eligible)Selected.Add(R.Id);Refresh();}
+    void Refresh()
+    {
+        if(!Results||!Services->PreviewPreset)return;Results->ClearChildren();
+        Results->AddSlot().AutoHeight().Padding(0,8)[P.Line(Current,17,true)];
+        Results->AddSlot().AutoHeight()[P.Button(Keep?TEXT("Keep explicit overrides: ON"):TEXT("Keep explicit overrides: OFF"),[this]{Keep=!Keep;SelectAll();})];
+        for(const auto& R:Services->PreviewPreset(Current,Keep))
+        {
+            const bool Picked=Selected.Contains(R.Id);
+            Results->AddSlot().AutoHeight().Padding(0,5)[P.Line(R.Label+TEXT(" / ")+R.Before+TEXT(" -> ")+R.After,12,true)];
+            if(R.Eligible)Results->AddSlot().AutoHeight()[P.Button(Picked?TEXT("INCLUDED / exclude"):TEXT("EXCLUDED / include"),[this,Id=R.Id]{if(Selected.Contains(Id))Selected.Remove(Id);else Selected.Add(Id);Refresh();})];
+            else Results->AddSlot().AutoHeight()[P.Line(R.Reason.IsEmpty()?TEXT("No change"):R.Reason,11)];
+        }
+        Results->AddSlot().AutoHeight().Padding(0,7)[P.Button(TEXT("Stage selected values"),[this]{if(!Services->StagePreset)return;const auto R=Services->StagePreset(Current,Keep,Selected.Array());Feedback=R?TEXT("Selected values are in your draft. Review then Apply."):Wide(R.Reason);Refresh();})];
+        if(!Feedback.IsEmpty())Results->AddSlot().AutoHeight()[P.Line(Feedback,12,true)];
+    }
+};
+class SCompassAdvisor final:public SCompoundWidget
+{
+    FPalette P;TSharedPtr<FCompassManualServices> Services;
+    Compass::Native::FAdvisorCapture Capture;
+    Compass::Advisor::FrameGoal Goal;TSharedPtr<SVerticalBox> Results;
+    FString Feedback;bool Timer=false,OwnedCapture=false;
+public:
+    SLATE_BEGIN_ARGS(SCompassAdvisor){}SLATE_END_ARGS()
+    void Construct(const FArguments&,TSharedRef<FCompassManualServices> S,FPalette In)
+    {
+        Services=S;P=In;auto Body=SNew(SVerticalBox);auto Goals=SNew(SHorizontalBox);
+        for(const int32 Hz:{60,90,120,165})Goals->AddSlot().Padding(2)[P.Button(FString::Printf(TEXT("%d Hz"),Hz),[this,Hz]{Goal.Hertz=Hz;Refresh();})];
+        Body->AddSlot().AutoHeight()[P.Line(TEXT("SETTINGS PAGE TIMINGS / NOT A GAMEPLAY BENCHMARK"),11,true)];
+        Body->AddSlot().AutoHeight().Padding(0,8)[Goals];
+        Body->AddSlot().AutoHeight().Padding(0,5)[SNew(SHorizontalBox)
+            +SHorizontalBox::Slot().Padding(2)[P.Button(TEXT("Record"),[this]{if(!Capture.Start(Goal,true)){Feedback=TEXT("Recorder unavailable or already owned by another session.");Refresh();return;}Feedback=TEXT("Recording settings page timing, not world traversal.");Refresh();if(!Timer){Timer=true;RegisterActiveTimer(.5f,FWidgetActiveTimerDelegate::CreateSP(this,&SCompassAdvisor::Update));}})]
+            +SHorizontalBox::Slot().Padding(2)[P.Button(TEXT("Stop"),[this]{Capture.Stop();Feedback=TEXT("Stopped this panel's recording.");Refresh();})]
+            +SHorizontalBox::Slot().Padding(2)[P.Button(TEXT("Refresh evidence"),[this]{Refresh();})]];
+        Body->AddSlot().AutoHeight()[SAssignNew(Results,SVerticalBox)];ChildSlot[Body];Refresh();
+    }
+    EActiveTimerReturnType Update(double,float){Refresh();if(OwnedCapture)return EActiveTimerReturnType::Continue;Timer=false;return EActiveTimerReturnType::Stop;}
+    void Metric(FString Label,const Compass::Advisor::Metric& M,const TCHAR* Unit,double Divisor=1.)
+    {
+        const FString Value=M.Value?FString::Printf(TEXT("%.2f %s"),*M.Value/Divisor,Unit):M.Status==Compass::Advisor::Quality::Stale?TEXT("stale"):TEXT("not measured");
+        Results->AddSlot().AutoHeight().Padding(0,3)[SNew(SHorizontalBox)+SHorizontalBox::Slot().FillWidth(1)[P.Line(MoveTemp(Label),12)]+SHorizontalBox::Slot().AutoWidth()[P.Line(Value,12,true)]];
+    }
+    void Refresh()
+    {
+        using namespace Compass::Advisor;
+        if(!Results)return;Results->ClearChildren();const auto State=Capture.Read();OwnedCapture=State.Owned;
+        Results->AddSlot().AutoHeight().Padding(0,6)[P.Line(FString::Printf(TEXT("Target %.0f Hz  /  p95 %.2f ms"),Goal.Hertz,Budget(Goal).value_or(0.)),15,true)];
+        if(!Feedback.IsEmpty())Results->AddSlot().AutoHeight().Padding(0,4)[P.Line(Feedback)];
+        if(!State.Available){Results->AddSlot().AutoHeight()[P.Line(TEXT("Native Observatory recording is not available in this build. No performance numbers are inferred."))];return;}
+        if(!State.Reading){Results->AddSlot().AutoHeight()[P.Line(TEXT("No recorded timing window. Record explicitly to use the existing Observatory."))];return;}
+        Results->AddSlot().AutoHeight().Padding(0,5)[P.Line(State.Historical?TEXT("LAST RECORDED WINDOW / historical"):State.Owned?TEXT("RECORDING / this panel"):TEXT("RECORDING / another owner"),11,true)];
+        const auto& S=*State.Reading;
+        Results->AddSlot().AutoHeight()[P.Line(FString::Printf(TEXT("%llu frames, %.2f s, %llu rejected"),static_cast<unsigned long long>(S.Samples),S.WindowMs/1000.,static_cast<unsigned long long>(S.Rejected)))];
+        Metric(TEXT("Engine frames"),S.EngineHz,TEXT("Hz"));Metric(TEXT("Rendered frames"),S.RenderedHz,TEXT("Hz"));Metric(TEXT("Presented / output"),S.PresentedHz,TEXT("Hz"));Metric(TEXT("Generated"),S.GeneratedHz,TEXT("Hz"));
+        Metric(TEXT("Mean frame time"),S.MeanMs,TEXT("ms"));Metric(TEXT("95th percentile"),S.P95Ms,TEXT("ms"));Metric(TEXT("99th percentile"),S.P99Ms,TEXT("ms"));Metric(TEXT("1% low"),S.LowOnePctHz,TEXT("Hz"));
+        Metric(TEXT("Game thread"),S.GameMs,TEXT("ms"));Metric(TEXT("Render thread"),S.RenderMs,TEXT("ms"));Metric(TEXT("RHI thread"),S.RhiMs,TEXT("ms"));Metric(TEXT("GPU"),S.GpuMs,TEXT("ms"));
+        Metric(TEXT("Local VRAM used"),S.LocalVramUsed,TEXT("MiB"),1048576.);Metric(TEXT("Local VRAM budget"),S.LocalVramBudget,TEXT("MiB"),1048576.);Metric(TEXT("Available system RAM"),S.AvailableRam,TEXT("MiB"),1048576.);
+        Context C;if(GEngine&&GEngine->GetGameUserSettings()){const auto Cap=GEngine->GetGameUserSettings()->GetFrameRateLimit();if(Cap>0)C.FrameCapHz=Cap;}
+        const auto Assessment=Evaluate(S,Goal,C);Results->AddSlot().AutoHeight().Padding(0,9)[P.Line(Wide(Assessment.Explanation)+TEXT(" This window cannot establish a traversal bottleneck."),13,true)];
+        Results->AddSlot().AutoHeight().Padding(0,7)[P.Line(TEXT("For gameplay qualification use the field recorder and matched world routes. Native route-bound recommendations are not yet active."),11)];
+
+    }
+};
+}
+TSharedRef<SWidget> Laboratory(FLinearColor Ink,FLinearColor Muted,FLinearColor Paper,FLinearColor Pine,float Scale)
+{const FPalette Palette{Ink,Muted,Paper,Pine,Scale};return SNew(SCompassLaboratory,Palette);}
+TSharedRef<SWidget> Presets(TSharedRef<FCompassManualServices> Services,FLinearColor Ink,FLinearColor Muted,FLinearColor Paper,FLinearColor Pine,float Scale)
+{const FPalette Palette{Ink,Muted,Paper,Pine,Scale};return SNew(SCompassPresets,Services,Palette);}
+TSharedRef<SWidget> Advisor(TSharedRef<FCompassManualServices> Services,FLinearColor Ink,FLinearColor Muted,FLinearColor Paper,FLinearColor Pine,float Scale)
+{const FPalette Palette{Ink,Muted,Paper,Pine,Scale};return SNew(SCompassAdvisor,Services,Palette);}
+}
