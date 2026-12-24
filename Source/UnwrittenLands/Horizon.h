@@ -846,6 +846,12 @@ public:
     void NextReferenceView();
     UFUNCTION(BlueprintCallable, Category="Discovery")
     void NewIsland();
+    // Local native recipe creation, never an RPC. Stable arrival identity and
+    // exact source/recipe receipt are required before any world transition.
+    bool CompassIslandSource(FGuid& Source,int32& Version,AIsland** SourceActor=nullptr);
+    bool CompassIslandReceipt(const FGuid& Arrival,int64 Stamp,const FIslandRecipe& Data,uint32 Terrain,FString& Slot);
+    bool CreateCompassIsland(const FGuid& Source,const FGuid& Arrival,int64 Stamp,const FIslandRecipe& Data,
+        uint32 Terrain,FString& Slot,FString& Note,bool& Entered);
     bool CanExploreCove() const;
     bool AwaitingMeadowView(const FGuid& Id) const;
     void ExploreCove(ECoveRoute Route,FWoodlandReturn* Draft=nullptr);

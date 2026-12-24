@@ -1,4 +1,5 @@
 #include "WayfinderMenu.h"
+#include "../CompassNative/IslandCreation.h"
 #include "WayfinderLens.h"
 #include "Framework/Application/SlateApplication.h"
 #include "../Homestead/Homestead.h"
@@ -13,6 +14,7 @@
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SScrollBox.h"
 #include "Widgets/Text/STextBlock.h"
+#include "Widgets/Text/SMultiLineEditableText.h"
 
 void SWayfinderMenu::Construct(const FArguments&, TSharedRef<FWayfinderSession> InSession, bool Direct)
 {
@@ -41,6 +43,7 @@ void SWayfinderMenu::Choice(FString Label, TFunction<void(int32)> Change, FStrin
 FReply SWayfinderMenu::OnPreviewKeyDown(const FGeometry&, const FKeyEvent& Event)
 {
     if (LiveFitting || ChartOpen || CompassOpen) return FReply::Unhandled();
+    if(Page==EFieldPage::CreationSeed&&Editor.IsValid()&&Editor->HasKeyboardFocus())return FReply::Unhandled();
     const FKey Key = Event.GetKey();
     if ((Page==EFieldPage::Notes || Page==EFieldPage::Album) && BrowseCount>0)
     {
@@ -610,6 +613,8 @@ void SWayfinderMenu::BuildPage()
             },TEXT("Preview"));
         }
         break;
+    case EFieldPage::Creation: IslandCreationPage();break;
+    case EFieldPage::CreationSeed: IslandSeedPage();break;
     case EFieldPage::Confirm:
         Title = Discarding ? TEXT("Discard changes?") : ReturnTo==EFieldPage::Controls ? TEXT("Keybinds") :
             ReturnTo==EFieldPage::Developer || ReturnTo==EFieldPage::Faces ? TEXT("World settings") : TEXT("Before you leave");
@@ -762,6 +767,8 @@ void SWayfinderMenu::Back()
         Show(Page,Nested ? ResponseRow : CameraRow);
         return;
     }
+    if(Page==EFieldPage::Creation){LeaveIslandCreation();return;}
+    if(Page==EFieldPage::CreationSeed){CreationMessage.Reset();Show(EFieldPage::Creation,2);return;}
     if (Page == EFieldPage::Home) Session->HUD->CloseFieldMenu();
     else if (Page == EFieldPage::Confirm || Page == EFieldPage::Valleys || Page == EFieldPage::Working) Show(ReturnTo, ReturnRow);
     else if (Page == EFieldPage::Write)

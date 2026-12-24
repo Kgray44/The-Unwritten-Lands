@@ -14,7 +14,7 @@ enum class EFieldPage : uint8
 {
     Home, Journal, Settings, Together, Confirm, Working, Receipt, Notes, Write, Read,
     Interface, Audio, Graphics, Display, KeepDisplay, Controls, Developer, Weather, Faces, Inspect, Camera, Lens, Look, Frame, Tuning, Album, Print, Performance,
-    Actions, Invite, Equipment, Wardrobe, OutfitName, Valleys, GestureInput, MaterialPractice, Glider, FieldInventory, FieldCrafting
+    Actions, Invite, Equipment, Wardrobe, OutfitName, Valleys, GestureInput, MaterialPractice, Glider, FieldInventory, FieldCrafting, Creation, CreationSeed
 };
 
 enum class EWayfinderVisit : uint8 { Save, New, Latest, Selected, Earlier, Cove, Birch, Bluff, Shelf, Sound, Gorge, Wildwood, Corrie, Ridge, Riverbank };
@@ -36,6 +36,7 @@ struct FFieldRow
 namespace WayfinderII { class FTide; }
 struct FMaterialPracticeState;
 class SCompassManual;
+namespace CompassNative { class FIslandCreation; }
 class FWayfinderSession
 {
 public:
@@ -146,6 +147,14 @@ private:
     int32 WaymarksBegin=INDEX_NONE;
     TSharedPtr<class SScrollBox> ChapterScroll;
     void RunVisit(EWayfinderVisit Operation, FString Slot = {});
+    void OpenIslandCreation();
+    void IslandCreationPage();
+    void IslandSeedPage();
+    void ConfirmIslandCreation();
+    void LeaveIslandCreation();
+    TSharedPtr<CompassNative::FIslandCreation> IslandDraft;
+    FString CreationMessage,CreationSeed;
+    int32 CreationStep=0,CreationSeedStep=0;
     int32 Offset = 0;
     EWayfinderVisit Travel = EWayfinderVisit::Latest;
     FTSTicker::FDelegateHandle RequestTimer;

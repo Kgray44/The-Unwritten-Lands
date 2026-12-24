@@ -110,7 +110,8 @@ private:
     int32 ActiveCategory=0;
     bool Compact=false,MeasuredLayout=false,Technical=false,ExitPending=false;
     bool NotesExpanded=false,CompareKey=false,AnalogX=false,AnalogY=false;
-    bool ReduceMotion=false,HighContrast=false,Solo=false,FrontDoor=false,CanSurvey=false,CanFieldPerformance=false;
+    bool ReduceMotion=false,HighContrast=false,Solo=false,FrontDoor=false,CanSurvey=false,CanCreateIsland=false,CanFieldPerformance=false;
+    FString WorldRuleStatus;
     bool SearchEditing=false;
     float TextScale=1.f;
     FLinearColor Paper,PaperShade,Ink,Muted,Pine,Brass,Warning;

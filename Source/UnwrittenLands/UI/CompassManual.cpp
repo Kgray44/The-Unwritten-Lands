@@ -152,6 +152,10 @@ void SCompassManual::Construct(const FArguments&,TSharedRef<FCompassManualServic
     Services=InServices;Depth=Services->InitialDepth;
     const auto& P=S.Preferences->Options;
     TextScale=FMath::Clamp(P.Scale*.01f,1.f,1.6f);HighContrast=P.HighContrast;ReduceMotion=P.ReducedMotion;Solo=S.Solo();FrontDoor=S.FrontDoor;CanFieldPerformance=S.OffersPerformance();CanSurvey=Solo&&S.IsReady()&&!!S.WorldProvider&&S.Island()&&!S.Island()->IsShowcase();
+    {FGuid Source;int32 Version=0;CanCreateIsland=S.PC.IsValid()&&S.PC->CompassIslandSource(Source,Version);}
+    WorldRuleStatus=TEXT("Authority: ")+S.SessionLabel()+TEXT(". Shared rule revision writes are not admitted by the existing native owners.");
+    if(const auto* Land=S.Island())WorldRuleStatus+=FString::Printf(TEXT("\nCurrent recipe (read-only): genesis v%d | seed %d | radius %.0f m | relief %.0f m | forest edition %d | bank edition %d."),
+        Land->Recipe.Version,Land->Recipe.Seed,Land->Recipe.Radius,Land->Recipe.Relief,Land->Recipe.ForestVersion,Land->Recipe.BankEdition);
     Paper=HighContrast?FLinearColor::Black:Tone(239,226,197);PaperShade=HighContrast?Paper:Tone(228,211,177);
     Ink=HighContrast?FLinearColor::White:Tone(32,36,31);Muted=HighContrast?Ink:Tone(82,88,83);
     Pine=HighContrast?Tone(255,219,119):Tone(24,63,53);Brass=HighContrast?Pine:Tone(197,150,78);Warning=HighContrast?Tone(255,190,112):Tone(161,61,46);
@@ -160,7 +164,7 @@ void SCompassManual::Construct(const FArguments&,TSharedRef<FCompassManualServic
     if(Services->Registry)for(const auto& Pair:Services->Registry->All())Found.Add(Str(Pair.second.Category));
     for(const auto& C:Preferred)if(Found.Remove(C))Categories.Add(C);
     TArray<FString> Other=Found.Array();Other.Sort();Categories.Append(Other);
-    Categories.AddUnique(TEXT("World Creation"));Categories.AddUnique(TEXT("Profiles"));Categories.AddUnique(TEXT("Change journal"));Categories.AddUnique(TEXT("Presets"));Categories.AddUnique(TEXT("Performance advisor"));Categories.AddUnique(TEXT("Laboratory"));if(Services->Inspect)Categories.AddUnique(TEXT("Developer"));
+    Categories.AddUnique(TEXT("World Creation"));Categories.AddUnique(TEXT("World Rules"));Categories.AddUnique(TEXT("Profiles"));Categories.AddUnique(TEXT("Change journal"));Categories.AddUnique(TEXT("Presets"));Categories.AddUnique(TEXT("Performance advisor"));Categories.AddUnique(TEXT("Laboratory"));if(Services->Inspect)Categories.AddUnique(TEXT("Developer"));
     if(Categories.Num())Category=Categories.Contains(InitialCategory)?InitialCategory:Categories[0];
     ActiveCategory=FMath::Max(0,Categories.IndexOfByKey(Category));
     Build();
@@ -373,11 +377,21 @@ void SCompassManual::BuildRows()
     if(Filter==EFilter::Pinned)Heading=TEXT("Bookmarks / quick settings");if(Filter==EFilter::Recent)Heading=TEXT("Recently viewed");if(Filter==EFilter::Modified)Heading=TEXT("Modified values");if(Filter==EFilter::Pending)Heading=TEXT("Pending edits");
     Rows->AddSlot().AutoHeight().Padding(4,0,4,4)[Label(Heading,22,Ink,true)];
     const bool InstrumentPage=Search.IsEmpty()&&Filter==EFilter::Category&&
-        (Category==TEXT("Profiles")||Category==TEXT("Presets")||Category==TEXT("Change journal")||Category==TEXT("Laboratory")||Category==TEXT("Performance advisor")||Category==TEXT("World Creation")||Category==TEXT("Developer"));
+        (Category==TEXT("Profiles")||Category==TEXT("Presets")||Category==TEXT("Change journal")||Category==TEXT("Laboratory")||Category==TEXT("Performance advisor")||Category==TEXT("World Creation")||Category==TEXT("World Rules")||Category==TEXT("Developer"));
     Rows->AddSlot().AutoHeight().Padding(4,0,4,8)[Label(InstrumentPage?TEXT("Field Manual / dedicated instrument"):FString::Printf(TEXT("%d entries / %s detail"),Visible.Num(),*DepthName(Depth)),11,Muted)];
     Rows->AddSlot().AutoHeight().Padding(4,0,4,7)[SNew(SCompassStroke,Brass,!ReduceMotion)];
     if(Filter==EFilter::Category&&Category==TEXT("Developer")&&Services->Inspect){Rows->AddSlot().AutoHeight().Padding(4)[Label(TEXT("DEVELOPMENT ONLY / private values excluded / read only"),11,Pine,true)];for(const auto& Line:Services->Inspect(Search))Rows->AddSlot().AutoHeight().Padding(4,6)[Label(Line,12,Ink)];return;}
+    if(Search.IsEmpty()&&Filter==EFilter::Category&&Category==TEXT("World Rules")){
+        Rows->AddSlot().AutoHeight().Padding(4,7)[Label(TEXT("Current journey and authority"),17,Ink,true)];
+        Rows->AddSlot().AutoHeight().Padding(4,7)[Label(WorldRuleStatus,14,Muted)];
+        Rows->AddSlot().AutoHeight().Padding(4,7)[Label(TEXT("The current generator recipe is not a mutable graphics preference. Separate creation is admitted only through the ready solo owner. Existing physics and world systems retain their own laws; coordinated live law edits need every native consumer and an authoritative durable revision."),14,Muted)];
+        Rows->AddSlot().AutoHeight().Padding(4,7)[Action(TEXT("Create a separate island"),[this]{OpenOwner(TEXT("Island creation"));},true,CanCreateIsland)];
+        return;
+    }
     if(Search.IsEmpty()&&Filter==EFilter::Category&&Category==TEXT("World Creation")){
+        Rows->AddSlot().AutoHeight().Padding(4,7)[Label(TEXT("Create a new island"),17,Ink,true)];
+        Rows->AddSlot().AutoHeight().Padding(4,7)[Label(TEXT("Choose a signed seed, radius, terrain relief and landscape preset. Review the actual generated sample before creating a separate saved arrival. Current journey, physics and prior waymarks are not edited."),14,Muted)];
+        Rows->AddSlot().AutoHeight().Padding(4,7)[Action(TEXT("Open island creation"),[this]{OpenOwner(TEXT("Island creation"));},true,CanCreateIsland)];
         Rows->AddSlot().AutoHeight().Padding(4,7)[Label(TEXT("Survey a separate province"),17,Ink,true)];
         Rows->AddSlot().AutoHeight().Padding(4,7)[Label(CanSurvey?TEXT("Open your existing native survey and inspect the map before creating a journey. Compass does not alter the visited world or implicitly save a new one."):TEXT("Survey is available in an eligible ready solo province. Shared worlds, front-door and showcase sessions do not admit this operation."),14,Muted)];
         Rows->AddSlot().AutoHeight().Padding(4,7)[Action(TEXT("Open world survey"),[this]{OpenOwner(TEXT("World Creation"));},true,CanSurvey)];
@@ -508,7 +522,7 @@ void SCompassManual::BuildNotes()
     if(!Selected.IsSet()){
         FString Text=TEXT("Choose a setting to read its field note.");
         if(Search.IsEmpty()&&Filter==EFilter::Category){
-            if(Category==TEXT("World Creation"))Text=TEXT("The existing survey owns creation, review and confirmation. Editable seed, relief and radius controls are not a native Compass adapter yet.");
+            if(Category==TEXT("World Creation"))Text=TEXT("The native island creation owner supports signed seed, radius, relief, presets, review and unique saved arrival. Province survey remains a separate temporary exploration.");
             if(Category==TEXT("Laboratory"))Text=TEXT("Theory desk: calculations are isolated, do not modify the world, and are not evidence of a live simulation. Physical experiment admission is not yet connected.");
             if(Category==TEXT("Performance advisor"))Text=TEXT("Observatory evidence belongs to the recorded scene. Engine and display frame rates differ. Suggestions are staged only; protect lighting and review the real result.");
             if(Category==TEXT("Change journal"))Text=TEXT("Review earlier transactions and category defaults. Every reversal is a proposed change applied only after review through native owners.");

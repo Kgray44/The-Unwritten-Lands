@@ -40,10 +40,10 @@ void SWayfinderMenu::ComposeEditor(const TSharedRef<SVerticalBox>& Book)
                     [
                         SAssignNew(Editor, SMultiLineEditableText)
                         .TextStyle(&Writing).Font(Font).WrapTextAt(422).AllowMultiLine(false)
-                        .Text(FText::FromString(Page == EFieldPage::OutfitName ? OutfitName : DraftNote)).ClearKeyboardFocusOnCommit(false)
+                        .Text(FText::FromString(Page == EFieldPage::CreationSeed ? CreationSeed : Page == EFieldPage::OutfitName ? OutfitName : DraftNote)).ClearKeyboardFocusOnCommit(false)
                         .OnTextChanged_Lambda([Weak](const FText& Text){
                             if (auto Self = Weak.Pin())
-                                (Self->Page == EFieldPage::OutfitName ? Self->OutfitName : Self->DraftNote) = Text.ToString();
+                                (Self->Page == EFieldPage::CreationSeed ? Self->CreationSeed : Self->Page == EFieldPage::OutfitName ? Self->OutfitName : Self->DraftNote) = Text.ToString();
                         })
                         .OnTextCommitted_Lambda([Weak](const FText&, ETextCommit::Type Commit){
                             if (auto Self = Weak.Pin(); Self && Commit == ETextCommit::OnEnter)
@@ -59,7 +59,7 @@ void SWayfinderMenu::ComposeEditor(const TSharedRef<SVerticalBox>& Book)
                         .Text(FText::FromString(Page == EFieldPage::OutfitName ? TEXT("Outfit name…") : TEXT("Write an observation…")))
                         .Visibility_Lambda([Weak]{
                             const auto Self = Weak.Pin();
-                            return Self && (Self->Page == EFieldPage::OutfitName ? Self->OutfitName : Self->DraftNote).IsEmpty() ? EVisibility::HitTestInvisible : EVisibility::Collapsed;
+                            return Self && (Self->Page == EFieldPage::CreationSeed ? Self->CreationSeed : Self->Page == EFieldPage::OutfitName ? Self->OutfitName : Self->DraftNote).IsEmpty() ? EVisibility::HitTestInvisible : EVisibility::Collapsed;
                         })
                     ]
                 ]
