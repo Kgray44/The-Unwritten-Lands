@@ -1,4 +1,5 @@
 #include "CompassManualPages.h"
+#include "CompassMotorSpecimen.h"
 #include "../Compass/Laboratory.h"
 #include "../Compass/Advisor.h"
 #include "../Compass/PersonalExchange.h"
@@ -61,6 +62,7 @@ public:
         Mode=M;
         switch(M){case 0:Values={{TEXT("Gravity"),9.80665,1.6,20,.1,TEXT("m/s²")},{TEXT("Launch speed"),5,0,12,.1,TEXT("m/s")},{TEXT("Mass"),75,20,150,1,TEXT("kg")}};break;
         case 1:Values={{TEXT("Mass"),85,20,200,1,TEXT("kg")},{TEXT("Gravity"),9.80665,1.6,20,.1,TEXT("m/s²")},{TEXT("Air density"),1.225,.3,2,.025,TEXT("kg/m³")},{TEXT("Wing area"),14,4,35,.5,TEXT("m²")},{TEXT("Airspeed"),13,0,40,.5,TEXT("m/s")},{TEXT("Lift coefficient"),.9,0,1.6,.05,TEXT("CL")}};break;
+        case 4:Values.Reset();break;
         case 2:Values={{TEXT("Voltage"),24,0,120,1,TEXT("V")},{TEXT("Current"),10,0,40,.5,TEXT("A")},{TEXT("Shaft torque"),2,0,10,.1,TEXT("N·m")},{TEXT("Shaft speed"),900,0,3000,25,TEXT("rpm")}};break;
         default:Values={{TEXT("Fluid density"),1000,600,1600,10,TEXT("kg/m³")},{TEXT("Gravity"),9.80665,1.6,20,.1,TEXT("m/s²")},{TEXT("Head"),5,0,20,.1,TEXT("m")},{TEXT("Flow"),.1,0,1,.01,TEXT("m³/s")},{TEXT("Duration"),30,1,120,1,TEXT("s")}};break;}
         Build();
@@ -88,8 +90,10 @@ public:
     void Build()
     {
         SAssignNew(Body,SVerticalBox);auto Tabs=SNew(SHorizontalBox);
-        const TCHAR* Names[]={TEXT("Gravity"),TEXT("Wing"),TEXT("Motor"),TEXT("Water")};for(int32 I=0;I<4;++I)Tabs->AddSlot().Padding(1)[P.Button(Names[I],[this,I]{Select(I);})];
-        Body->AddSlot().AutoHeight()[Tabs];Body->AddSlot().AutoHeight().Padding(0,7)[P.Line(TEXT("THEORETICAL STUDY  /  no changes to your world"),11,true)];
+        const TCHAR* Names[]={TEXT("Gravity"),TEXT("Wing"),TEXT("Motor"),TEXT("Water"),TEXT("Workshop specimen")};for(int32 I=0;I<5;++I)Tabs->AddSlot().Padding(1)[P.Button(Names[I],[this,I]{Select(I);})];
+        Body->AddSlot().AutoHeight()[Tabs];
+        if(Mode==4){Plot.Reset();Body->AddSlot().AutoHeight()[MotorSpecimen(P.Ink,P.Muted,P.Paper,P.Scale)];ChildSlot[Body.ToSharedRef()];return;}
+        Body->AddSlot().AutoHeight().Padding(0,7)[P.Line(TEXT("THEORETICAL STUDY  /  no changes to your world"),11,true)];
         Body->AddSlot().AutoHeight().Padding(0,4)[P.Line(Mode==0?TEXT("h = v₀² / 2g    t = 2v₀ / g"):Mode==1?TEXT("L = ½ρv²SCₗ    vₛ = √(2mg / ρSCₗmax)"):Mode==2?TEXT("Pᵢₙ = VI    Pshaft = τω"):TEXT("Pwater = ρgQh"),15,true)];
         for(int32 I=0;I<Values.Num();++I)
         {
