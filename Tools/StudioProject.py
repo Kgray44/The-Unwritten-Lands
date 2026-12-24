@@ -111,7 +111,10 @@ def private_ticket():
     if len(rows)!=ticket["files"] or sum(r["bytes"] for r in rows)!=ticket["bytes"]:raise RuntimeError("Private closure mismatch")
     for row in rows:
         src=regular(STAGE,STAGE.joinpath(*LP.entry_name(row["package"]).parts))
-        if src.stat().st_size!=row["bytes"] or sha(src)!=row["sha256"]:raise RuntimeError("Private asset differs: "+row["package"])
+        # Exact bytes are hashed on the exclusive destination immediately
+        # after copying, so a changed source cannot be admitted. Avoid a
+        # second full 6.6GB read before the same cryptographic check.
+        if src.stat().st_size!=row["bytes"]:raise RuntimeError("Private asset size differs: "+row["package"])
     return ticket,rows
 
 def copy_exact(src,target,digest,bytes_,root):
