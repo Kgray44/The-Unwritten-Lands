@@ -955,6 +955,7 @@ struct FPracticeFlightProbe
             if(M->IsFalling())LastAirVelocity=V;
             const double Dist=FVector::Dist2D(CourseTakeoff,C->GetActorLocation());
             const double Drop=CourseTakeoff.Z-C->GetActorLocation().Z;
+            if(!CollisionProbe&&Practice->CourseTransportBlocked())return End(false,TEXT("post-contact course transport obstructed; no aligned continued flight witness"));
             if(CollisionPlaced){
                 if(Practice->OpenFraction()==0.){
                     if(ThinObstacle.IsValid())ThinObstacle->Destroy();
@@ -1080,8 +1081,13 @@ struct FPracticeFlightProbe
                     UE_LOG(LogTemp,Display,TEXT("LIVING_HITCH_WALL actual=%.6f world_cap=%.6f dilation=%.6f"),FPlatformTime::Seconds()-WallStart,WS?double(WS->MaxUndilatedFrameTime):0.,WS?double(WS->GetEffectiveTimeDilation()):0.);return true;
                 }
                 if(LoadedSeconds>1.4&&V.Size2D()>300.){
-                    const double Error=FMath::Abs(FMath::FindDeltaAngleDegrees(Practice->FlightHeadingDegrees(),V.Rotation().Yaw));
-                    if(Error>MaxGroundYawError){MaxGroundYawError=Error;UE_LOG(LogTemp,Display,TEXT("KESTREL_COURSE_PEAK yaw_error_deg=%.3f yaw_deg=%.3f velocity_yaw_deg=%.3f speed_ms=%.3f bank_deg=%.3f height_m=%.3f"),Error,Practice->FlightHeadingDegrees(),V.Rotation().Yaw,V.Size()*.01,Practice->WingBankDegrees(),Practice->HeightAboveTerrainM());}
+                    double RenderedYaw=0.;
+                    if(!Practice->ReadRenderedFlightHeadingDegrees(RenderedYaw))
+                        return End(false,TEXT("actual rendered wing/pilot heading missing or misaligned"));
+                    const double StateError=FMath::Abs(FMath::FindDeltaAngleDegrees(Practice->FlightHeadingDegrees(),V.Rotation().Yaw));
+                    const double RenderedError=FMath::Abs(FMath::FindDeltaAngleDegrees(RenderedYaw,V.Rotation().Yaw));
+                    const double Error=FMath::Max(StateError,RenderedError);
+                    if(Error>MaxGroundYawError){MaxGroundYawError=Error;UE_LOG(LogTemp,Display,TEXT("KESTREL_COURSE_PEAK yaw_error_deg=%.3f yaw_deg=%.3f velocity_yaw_deg=%.3f speed_ms=%.3f bank_deg=%.3f height_m=%.3f rendered_yaw_deg=%.3f state_error_deg=%.3f rendered_error_deg=%.3f"),Error,Practice->FlightHeadingDegrees(),V.Rotation().Yaw,V.Size()*.01,Practice->WingBankDegrees(),Practice->HeightAboveTerrainM(),RenderedYaw,StateError,RenderedError);}
                     ++GroundYawSamples;
                 }
                 const double Pitch=FMath::Abs(Practice->WingPitchDegrees());

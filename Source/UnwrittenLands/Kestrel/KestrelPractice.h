@@ -20,6 +20,7 @@ class ACharacter;
 class UCharacterMovementComponent;
 class APhysicsVolume;
 class USceneComponent;
+class UPrimitiveComponent;
 class UProceduralMeshComponent;
 class UMaterialInterface;
 class UAudioComponent;
@@ -60,6 +61,8 @@ public:
     bool Flaring() const { return SurfaceControl.Flaring; }
     double WingPitchDegrees() const { return State.Wing.Pitch*180./Kestrel::Pi; }
     double FlightHeadingDegrees() const {return State.Wing.Yaw*180./Kestrel::Pi;}
+    bool ReadRenderedFlightHeadingDegrees(double& Out) const;
+    bool CourseTransportBlocked() const{return bCourseTransportBlocked;}
     double LaunchHeadingErrorDegrees() const {return std::abs(Kestrel::Wrap(State.Wing.Yaw-LaunchYaw))*180./Kestrel::Pi;}
     double WingBankDegrees() const { return State.Wing.Bank*180./Kestrel::Pi; }
     Kestrel::SuspendedLimbs SuspendedPose() const {return Kestrel::FlightLimbs(State.Wing.Bank,SurfaceControl.Deflection(),VisualLoad.Gust,VisualLoad.Seconds);}
@@ -76,6 +79,7 @@ private:
     bool ClearWing(const Kestrel::Attitude* Proposed=nullptr,double TargetOpen=1.,double TravelSeconds=0.) const;
     UFUNCTION() void OnGliderLanded(const FHitResult& Hit);
     UFUNCTION() void OnGliderMovementUpdated(float DeltaSeconds,FVector OldLocation,FVector OldVelocity);
+    UFUNCTION() void OnGliderBodyHit(UPrimitiveComponent* HitComponent,AActor* OtherActor,UPrimitiveComponent* OtherComponent,FVector NormalImpulse,const FHitResult& Hit);
     void BeginFlightVolume();
     void EndFlightVolume();
     void Fold(float Dt=0.f);
@@ -102,7 +106,9 @@ private:
     Kestrel::Mechanical::PresentationCadence WingCadence{},HarnessCadence{};
     double VisualOpen=0,LastRenderedOpen=-1,LastHarnessOpen=-1;
     double LastPressure=0,LastLift=0,LastSpeed=0,LastAlphaDegrees=0,LastDensity=1.2,VisualWetness=0;
-    bool LastStalled=false;
+    bool LastStalled=false,bGliderBodyHit=false,bCourseTransportBlocked=false;
+    TWeakObjectPtr<AActor> GliderBodyHitActor;
+    FVector GliderBodyHitNormal=FVector::ZeroVector;
     FVector PreviousWind=FVector::ZeroVector,LastRearAnchor=FVector::ZeroVector;
     Kestrel::MovementState State{};
     Kestrel::Rig Rig{};
