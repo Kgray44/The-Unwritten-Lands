@@ -24,10 +24,17 @@ static void VerifyGeometry(const AdaptiveMesh& m,const WaterMesh& w){
 }
 int main(){
     TerrainRecipe r;r.HalfExtentM=256.;r.CellM=4.;r.ReliefM=84.;r.MicroReliefM=.42;r.FineReliefM=.055;TerrainField f,legacy;assert(f.Build(r)&&legacy.Build(r,false));
-    unsigned lowered=0,oldWetNodes=0,newWetNodes=0;double maxDrop=0.;
+    unsigned lowered=0,oldWetNodes=0,newWetNodes=0,loweredPonds=0;double maxDrop=0.,maxPondDrop=0.;std::map<std::size_t,double> basinStages;
     for(const auto& n:f.Nodes()){
         assert(std::isfinite(n.MeshWaterStageM)&&n.MeshWaterStageM>=r.SeaLevelM&&n.MeshWaterStageM<=n.WaterSurfaceM+1.e-9);
         if(n.Channel&&n.Receiver!=NoReceiver){const auto& b=f.Nodes()[n.Receiver];if(b.Channel&&!b.Pond)assert(b.MeshWaterStageM<=n.MeshWaterStageM+1.e-9);}
+        if(n.PondBasin!=NoReceiver){
+            assert(n.MeshPondStageM<=n.FilledHeightM+1.e-9&&n.MeshPondStageM>=r.SeaLevelM);
+            const auto [it,added]=basinStages.emplace(n.PondBasin,n.MeshPondStageM);assert(added||it->second==n.MeshPondStageM);
+            if(n.Channel)assert(n.MeshPondStageM==n.MeshWaterStageM);
+            const double pd=n.FilledHeightM-n.MeshPondStageM;if(pd>1.e-9){++loweredPonds;maxPondDrop=std::max(maxPondDrop,pd);}
+            if(n.Receiver!=NoReceiver){const auto& b=f.Nodes()[n.Receiver];if(b.Channel)assert(b.MeshWaterStageM<=n.MeshPondStageM+1.e-9);if(b.PondBasin!=NoReceiver)assert(b.MeshPondStageM<=n.MeshPondStageM+1.e-9);}
+        }
         const double drop=n.WaterSurfaceM-n.MeshWaterStageM;if(drop>1.e-9){++lowered;maxDrop=std::max(maxDrop,drop);}
     }
     for(std::size_t i=0;i<f.Nodes().size();++i)if(f.Nodes()[i].Channel){
@@ -37,6 +44,8 @@ int main(){
         newWetNodes+=unsigned(q.MeshWaterSurfaceM>q.HeightM+.025);
     }
     std::printf("shared bankfull stage corrected nodes=%u max drop=%.3f m, routed centres wet %u -> %u\n",lowered,maxDrop,oldWetNodes,newWetNodes);std::fflush(stdout);
+    std::printf("actual connected pond basins=%zu lowered nodes=%u max drop=%.3fm\n",basinStages.size(),loweredPonds,maxPondDrop);std::fflush(stdout);
+    assert(!basinStages.empty()&&loweredPonds>0&&maxPondDrop>0.);
     assert(lowered>0&&maxDrop>0.&&oldWetNodes>0&&newWetNodes>=oldWetNodes*95/100);
     constexpr int width=48;std::vector<AdaptiveIntent> intents(width*width);
     for(int y=0;y<width;++y)for(int x=0;x<width;++x){auto& i=intents[std::size_t(y)*width+x];if((x+y)%3==0)i.Priority=8;if((x+y)%11==0)i.FinePriority=9;}
@@ -86,6 +95,13 @@ int main(){
             for(std::size_t n=0;n<3;++n){const auto& v=next.Vertices[next.Indices[i+n]];const auto q=f.SurfaceSample(v.X+center.first,v.Y+center.second),legacySample=legacy.SurfaceSample(v.X+center.first,v.Y+center.second);
                 std::printf("xy %.2f,%.2f z %.2f d %.2f old %.2f source %.2f ground %.2f channel %d pond %d tangent %.2f,%.2f clamped %d;",v.X+center.first,v.Y+center.second,v.Z,v.Depth,legacySample.WaterSurfaceM,q.MeshWaterSurfaceM,q.HeightM,int(q.Channel),int(q.Pond),q.MeshWaterStageDX,q.MeshWaterStageDY,int(q.MeshWaterConstrained));}
             std::puts("");
+        }
+        // This actual Bank transition had a false 0.94m pond-to-stream
+        // stage difference over 0.5m and 3.875m² of fully wet >45° wedges.
+        // Legitimate steep flows would need an explicit supported waterfall.
+        // Here measured source longitudinal grade is below 45° throughout.
+        if(center.first==32.&&center.second==24.){
+            std::fflush(stdout);assert(wetSteep<.01&&crossSteep<.10);
         }
         oldSteep+=old.SteepAreaM2;newSteep+=next.SteepAreaM2;oldArea+=old.AreaM2;newArea+=next.AreaM2;patches+=unsigned(next.Faces>0);
         std::printf("actual patch %.0f,%.0f: old faces=%u max grade=%.3f steep area=%.3f wet area=%.3f; new faces=%u max grade=%.3f steep area=%.3f wet area=%.3f\n",center.first,center.second,old.Faces,old.MaximumGrade,old.SteepAreaM2,old.AreaM2,next.Faces,next.MaximumGrade,next.SteepAreaM2,next.AreaM2);

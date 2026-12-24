@@ -314,11 +314,14 @@ bool AIsland::BuildStudio()
     StreamWater->SetScalarParameterValue(TEXT("SwellGain"),0.f);
     StreamWater->SetScalarParameterValue(TEXT("SwashReach"),0.f);
     StreamWater->SetVectorParameterValue(TEXT("RiverJet"),FLinearColor(0.f,0.f,0.f,0.f));
-    unsigned LoweredNodes=0,ChannelNodes=0;double MaximumDrop=0.;
-    for(const auto& N:Run.Field.Nodes())if(N.Channel){
-        ++ChannelNodes;const double Drop=N.WaterSurfaceM-N.MeshWaterStageM;if(Drop>1.e-9)++LoweredNodes;MaximumDrop=FMath::Max(MaximumDrop,Drop);
+    unsigned LoweredNodes=0,ChannelNodes=0,LoweredPondNodes=0;double MaximumDrop=0.,MaximumPondDrop=0.;
+    TSet<uint64> PondBasins;
+    for(const auto& N:Run.Field.Nodes()){
+        if(N.Channel){++ChannelNodes;const double Drop=N.WaterSurfaceM-N.MeshWaterStageM;if(Drop>1.e-9)++LoweredNodes;MaximumDrop=FMath::Max(MaximumDrop,Drop);}
+        if(N.PondBasin!=WildwoodStudio::NoReceiver){PondBasins.Add(uint64(N.PondBasin));const double Drop=N.FilledHeightM-N.MeshPondStageM;if(Drop>1.e-9)++LoweredPondNodes;MaximumPondDrop=FMath::Max(MaximumPondDrop,Drop);}
     }
     UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_STAGE revision=1 design_channel_nodes=%u bankfull_lowered=%u max_drop_m=%.4f new_terrain_digest=%08x"),ChannelNodes,LoweredNodes,MaximumDrop,Digest);
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_PONDS basins=%d lowered_nodes=%u max_drop_m=%.4f connected_spill=1"),PondBasins.Num(),LoweredPondNodes,MaximumPondDrop);
     UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_MESH vertices=%d faces=%d wet_area_m2=%.3f steep_area_m2=%.3f max_grade=%.6f material=%s inland_uv=1 flow_solved=0"),WPos.Num(),WF.Num()/3,Water.AreaM2,Water.SteepAreaM2,Water.MaximumGrade,*CreekMaterial->GetPathName());
     const FIntPoint Key=TileAt(Run.SpawnM);
     if(Surface)Run.GroundLife.Begin(*this,SprayMaterial,*Surface);
