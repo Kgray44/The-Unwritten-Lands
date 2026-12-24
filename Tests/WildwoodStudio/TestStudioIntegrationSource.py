@@ -22,8 +22,8 @@ class StudioIntegration(unittest.TestCase):
     def test_collision_water_and_mesh_are_same_surface(self):
         build=read("WildwoodStudio/StudioWorld.cpp")
         for x in ('Run.Field.Build(Spec)','StudioN=512','StudioCell=1.',
-                  'Run.Field.Sample(MX,MY)','Run.Heights.Add(H)','Run.WaterLevels.Add(W)',
-                  'K,K+StudioWidth,K+StudioWidth+1,K,K+StudioWidth+1,K+1',
+                  'BuildStudioAdaptive(Run.Field,Run.Mesh,Plan)','Run.Mesh.Query(X,Y)','Run.Mesh.Vertices()',
+                  'Run.Mesh.Indices()','ValidateAdaptiveCollision(Run,Plan,*Surface)',
                   'CreateMeshSection_LinearColor(0,Pos,Triangles,Normals',
                   'Surface->SetCollisionProfileName(TEXT("BlockAll"))',
                   'Contact->MeanDepth=(P.W-P.H)*100.',
@@ -57,7 +57,7 @@ class StudioIntegration(unittest.TestCase):
         ast.parse(native)
         for x in ('with P.lock("worker")',"P.ACTIVE.exists() or P.PENDING.exists()",
                   "foreign_native(owner)",'STUDIO_REVIEW_LOCAL PASS','LOCAL_EDITOR_ROUTE_PASS_PENDING_VISUAL_REVIEW',
-                  '"263169"','"524288"','Duplicate native frames',"studio-copy.json"):
+                  'inspect_adaptive(data,2)','524288<faces<=budget','Duplicate native frames',"studio-copy.json"):
             self.assertIn(x,native)
 
 if __name__=="__main__":unittest.main()

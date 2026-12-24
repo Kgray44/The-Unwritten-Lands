@@ -12,6 +12,17 @@ from StudioProject import ROOT,REPO,PROJECT_ROOT,regular,git,sha,source_identity
 IMAGES=("StudioBeforeSelection","StudioConfirm","StudioArrival","StudioWalked",
         "StudioLeaveConfirm","StudioReturnConfirm","StudioReentered")
 
+def inspect_adaptive(data,visits):
+    worlds=re.findall(r"STUDIO_WORLD ready=1 version=2 seed=([a-f0-9]+) digest=([a-f0-9]+) mesh_vertices=(\d+) triangles=(\d+) water_triangles=(\d+)",data)
+    plans=re.findall(r"STUDIO_ADAPTIVE_TERRAIN coarse=(\d+) half=(\d+) quarter=(\d+) vertices=(\d+) triangles=(\d+) budget=(\d+) fine_relief_m=([.\d]+)",data)
+    traces=re.findall(r"STUDIO_ADAPTIVE_COLLISION samples=(\d+) seams=(\d+) max_delta_cm=([.\d]+) min_normal_dot=([.\d]+)",data)
+    if len(worlds)!=visits or len(plans)!=visits or len(traces)!=visits or len(set(worlds))!=1 or len(set(plans))!=1:
+        raise RuntimeError("Exact adaptive world identity and physical proof missing")
+    for world,plan,trace in zip(worlds,plans,traces):
+        coarse,half,quarter,vertices,faces,budget=map(int,plan[:6]); n,seams=map(int,trace[:2])
+        if world[0]!="57494c44574f4f44" or int(world[4])<=0 or coarse+half+quarter!=512*512 or min(coarse,half,quarter)<=0 or budget!=1500000 or not 524288<faces<=budget or vertices!=int(world[2]) or faces!=int(world[3]) or float(plan[6])<=0 or n<36 or seams<=0 or float(trace[2])>1.5 or float(trace[3])<.95:
+            raise RuntimeError("Adaptive topology, budget or real collision readback invalid")
+    return worlds,{"plans":plans,"collision_traces":traces}
 def inspect(log,profile,commit,attempt,exit_code):
     if exit_code!=0:raise RuntimeError("Actual Studio game exit failed")
     data=log.read_text(encoding="utf8",errors="replace")
@@ -19,9 +30,7 @@ def inspect(log,profile,commit,attempt,exit_code):
     if stamps!=[f"Studio {attempt} revision={commit[:8]}"]:raise RuntimeError("Actual executable source stamp mismatch")
     if "LogExit: Exiting." not in data or re.search(r"STUDIO_(?:REVIEW FAIL|WORLD refused|ART failed)|Fatal error|Ensure condition|Failed to compile Material",data):
         raise RuntimeError("Studio actual route failed or lacks terminal log")
-    worlds=re.findall(r"STUDIO_WORLD ready=1 version=1 seed=([a-f0-9]+) digest=([a-f0-9]+) mesh_vertices=(\d+) triangles=(\d+) water_triangles=(\d+)",data)
-    if len(worlds)!=2 or worlds[0]!=worlds[1] or worlds[0][0]!="57494c44574f4f44" or worlds[0][2]!="263169" or worlds[0][3]!="524288" or int(worlds[0][4])<=0:
-        raise RuntimeError("Exact new terrain/collision/water receipt absent or differs on re-entry")
+    worlds,adaptive=inspect_adaptive(data,2)
     wind=re.findall(r"STUDIO_WIND_OWNER phase=(\d+) actual_subsystem=1 amplitude=([.\d]+) wind_mps=([.\d]+)",data)
     if [phase for phase,amp,speed in wind]!=["1","3"] or any(not math.isfinite(float(amp)) or not math.isfinite(float(speed)) or float(amp)<0 or (float(speed)>.05 and float(amp)<=0) for phase,amp,speed in wind):
         raise RuntimeError("Native wind provider must resolve after rendering each real visit")
@@ -51,7 +60,7 @@ def inspect(log,profile,commit,attempt,exit_code):
         images[name]={"width":w,"height":h,"sha256":sha(path),"file":str(path)}
     if len({x["sha256"] for x in images.values()})!=len(images):raise RuntimeError("Duplicate native frames")
     return {"status":"LOCAL_EDITOR_ROUTE_PASS_PENDING_VISUAL_REVIEW","source":commit,"terrain_digest":worlds[0][1],
-            "walk_cm":float(walks[0]),"actual_tile_records":len(tiles),"wind_owner":[{"phase":int(p),"amplitude":float(a),"wind_mps":float(w)} for p,a,w in wind],"native_art":art,"images":images,
+            "walk_cm":float(walks[0]),"actual_tile_records":len(tiles),"adaptive_terrain":adaptive,"wind_owner":[{"phase":int(p),"amplitude":float(a),"wind_mps":float(w)} for p,a,w in wind],"native_art":art,"images":images,
             "saved_journey_authority":False,"package_built":False}
 
 REGIONS=("Forest","Bank","Raised","Slope","Offtrail","ForestReturn")
@@ -64,6 +73,7 @@ def inspect_coverage(log,profile,commit,attempt,exit_code):
         raise RuntimeError("Exact coverage native stamp/terminal log failed")
     if data.count("STUDIO_COVERAGE_LOCAL PASS regions=6 diagnostic_relocations=1 local_walks=6 close_ground=6")!=1:
         raise RuntimeError("All coverage scopes were not actually completed")
+    _,adaptive=inspect_adaptive(data,1)
     regions={}
     for scene in REGIONS:
         patterns={
@@ -122,7 +132,7 @@ def inspect_coverage(log,profile,commit,attempt,exit_code):
     from ArtEvidence import inspect_art
     art=inspect_art(data)
     if art["repeat_visits"]<1 or "STUDIO_ART_RETIRE" not in data:raise RuntimeError("Actual terrain tile retirement/re-admission not witnessed")
-    return {"status":"LOCAL_EDITOR_COVERAGE_PASS_PENDING_VISUAL_REVIEW","source":commit,"regions":regions,
+    return {"status":"LOCAL_EDITOR_COVERAGE_PASS_PENDING_VISUAL_REVIEW","source":commit,"regions":regions,"adaptive_terrain":adaptive,
             "cold_world_entry_timing":world_timing[0],"tile_build_ms":{"count":len(stream_timing),"max":max(stream_timing),"median":sorted(stream_timing)[len(stream_timing)//2]},"temporal_wind":wind,"native_art":art,"images":images,"diagnostic_relocations":True,
             "continuous_world_walk_claim":False,"branch_motion_acceptance":False,"package_built":False}
 

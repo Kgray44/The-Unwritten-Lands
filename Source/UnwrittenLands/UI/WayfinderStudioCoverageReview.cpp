@@ -42,6 +42,8 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_LOCAL PASS regions=6 diagnostic_relocations=1 local_walks=6 close_ground=6"));
         FPlatformMisc::RequestExit(false);return false;
     }
+    if(GetWorld()->HasBegunPlay()&&Session)
+        if(const auto* Refused=Session->Island();Refused&&Refused->StudioWorld&&!Refused->Ready)return Fail(TEXT("actual Studio admission refused"));
     if(!Session||!Session->IsReady()||!Session->PC.IsValid())return Now<ReviewAt+180.?true:Fail(TEXT("real player unavailable"));
     auto* PC=Session->PC.Get();auto* Walker=PC->GetCharacter();auto* Site=Session->Island();
     if(!Walker||!Site||!Site->StudioWorld||PC->LocalWalkState().bWaymarks||Menu)return Fail(TEXT("incorrect private studio owner"));
@@ -98,7 +100,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         if(PriorFrame&&Frame==PriorFrame+1&&Now>PriorWall){
             Wall.Add((Now-PriorWall)*1000.);
             Game.Add(FApp::GetDeltaTime()*1000.);
-            const uint32 Cycle=RHIGetGPUFrameCycles(0);
+            const uint32 Cycle=GDynamicRHI?RHIGetGPUFrameCycles(0):0;
             if(Cycle)Gpu.Add(FPlatformTime::ToMilliseconds(Cycle));
         }else if(PriorFrame)++Drop;
         PriorFrame=Frame;PriorWall=Now;
