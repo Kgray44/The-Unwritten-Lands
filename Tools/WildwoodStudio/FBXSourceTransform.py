@@ -43,8 +43,11 @@ def inspect(path):
             if name in ("Vertices","PolygonVertexIndex") and scope and scope["type"]=="Geometry":scope[name]=values[0]
             if name=="P" and values:
                 if values[0] in ("UnitScaleFactor","OriginalUnitScaleFactor"):units[values[0]]=values[-1]
-                if scope and scope["type"]=="Model" and values[0] in ("Lcl Scaling","Lcl Rotation","Lcl Translation"):
-                    scope[values[0]]=values[-3:]
+                if scope and scope["type"]=="Model":
+                    if values[0] in ("Lcl Scaling","Lcl Rotation","Lcl Translation"):
+                        scope[values[0]]=values[-3:]
+                    elif values[0] in ("RotationOrder","PreRotation","PostRotation","RotationPivot","RotationOffset","GeometricRotation","GeometricScaling"):
+                        scope[values[0]]=values[4:]
             if name=="C" and values and values[0]=="OO":edges.append(values[1:3])
             visit(cursor,limit,scope);off=limit
     visit(27,len(data))
@@ -68,9 +71,29 @@ def inspect(path):
                 if n<3:raise ValueError("invalid source polygon")
                 triangles+=n-2;n=0
         if n:raise ValueError("unterminated source polygon")
-        rows.append({"node":m["name"],"triangles":triangles,"raw_dimensions_m":[max(vs[i::3])-min(vs[i::3]) for i in range(3)],
-                     "source_dimensions_cm":dims,"source_model_scale":scale,"source_rotation_deg":m["Lcl Rotation"],
-                     "source_translation_cm":m.get("Lcl Translation",[0,0,0])})
+        row={"node":m["name"],"triangles":triangles,"raw_dimensions_m":[max(vs[i::3])-min(vs[i::3]) for i in range(3)],
+             "source_dimensions_cm":dims,"source_model_scale":scale,"source_rotation_deg":m["Lcl Rotation"],
+             "source_translation_cm":m.get("Lcl Translation",[0,0,0])}
+        if path.stem=="shrub_02_2k":
+            # Actual FBX node rotation is default XYZ, no pre/post rotation
+            # or extra pivot. Apply authored scale, Euler then Y-up -> Z-up.
+            # Translation and handedness do not change bounding extents.
+            assert m.get("RotationOrder",[0])==[0]
+            for key in ("PreRotation","PostRotation","RotationPivot","RotationOffset","GeometricRotation"):
+                assert all(abs(x)<1e-6 for x in m.get(key,[0,0,0])),(key,m["node"] if "node" in m else m["name"])
+            assert all(abs(x-1)<1e-6 for x in m.get("GeometricScaling",[1,1,1]))
+            rx,ry,rz=map(math.radians,m["Lcl Rotation"])
+            sx,sy,sz=map(math.sin,(rx,ry,rz));cx,cy,cz=map(math.cos,(rx,ry,rz))
+            lo=[math.inf]*3;hi=[-math.inf]*3
+            for i in range(0,len(vs),3):
+                x,y,z=(vs[i+j]*scale[j] for j in range(3))
+                y,z=cx*y-sx*z,sx*y+cx*z
+                x,z=cy*x+sy*z,-sy*x+cy*z
+                x,y=cz*x-sz*y,sz*x+cz*y
+                for j,v in enumerate((x,z,y)):
+                    lo[j]=min(lo[j],v);hi[j]=max(hi[j],v)
+            row["source_fbx_authored_dimensions_cm"]=[b-a for a,b in zip(lo,hi)]
+        rows.append(row)
     if len({r["node"] for r in rows})!=len(rows) or not rows:raise ValueError("FBX mesh node identity mismatch")
     return {"fbx_version":version,"source_unit_scale_cm":units["UnitScaleFactor"],"models":rows}
 def native_specs(root,validated):
@@ -85,8 +108,20 @@ def native_specs(root,validated):
             source=dict(f);common=gltf.get(key(f["node"]))
             if common:
                 if common["triangles"]!=f["triangles"]:raise ValueError("FBX and glTF topology mismatch")
-                source.update(source_dimensions_cm=common["source_dimensions_cm"],independent_gltf_node=common["node"],
-                              admission="native_qualification_pending")
+                if aid=="shrub_02":
+                    # The official FBX and glTF formats have different actual
+                    # authored uniform size for these four nodes. Preserve the
+                    # one imported (FBX), and independently retain glTF evidence
+                    # of equal topology and distinct source size, not rescaling.
+                    fbx=f["source_fbx_authored_dimensions_cm"]
+                    independent=common["source_dimensions_cm"]
+                    ratios=[a/b for a,b in zip(fbx,independent)]
+                    if any(abs(x-.8125)>.02 for x in ratios):raise ValueError("Unexpected FBX/glTF authored size relationship")
+                    source.update(source_dimensions_cm=fbx,independent_gltf_dimensions_cm=independent,
+                                  fbx_to_gltf_dimension_ratio=ratios,independent_gltf_node=common["node"],admission="native_qualification_pending")
+                else:
+                    source.update(source_dimensions_cm=common["source_dimensions_cm"],independent_gltf_node=common["node"],
+                                  admission="native_qualification_pending")
             elif aid=="dead_tree_trunk_02" and f["node"] in (aid+"_LOD1",aid+"_LOD2",aid+"_LOD3"):
                 source["admission"]="catalogue_only_alternate_lod"
             elif aid=="shrub_04" and f["node"].endswith("_LOD0"):

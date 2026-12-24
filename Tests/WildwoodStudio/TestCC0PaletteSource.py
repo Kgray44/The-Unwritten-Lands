@@ -80,7 +80,7 @@ class TestSource(unittest.TestCase):
         self.assertIn('a.get_num_triangles(0)==spec["triangles"]',CODE)
         self.assertIn('native dimensions disagree with actual source',CODE)
         self.assertIn('sha(reuse_path)==os.environ.get("UNWRITTEN_STUDIO_CC0_REUSE_SHA")',CODE)
-        self.assertIn('verify_material_graph(u,lib,mpc,w,material',CODE)
+        self.assertIn('verify_material_graph(u,lib,mpc,w,existing_material',CODE)
         self.assertIn('assert not prior and len(receipt["rows"])==26',CODE)
         self.assertIn('fresh_native_graph_geometry_readback":True',CODE)
         self.assertIn('if resume and aid in resume["roles"]:continue',CODE)
@@ -98,4 +98,31 @@ class TestSource(unittest.TestCase):
         self.assertIn("platform_size_after",verify)
         self.assertIn('"runtime_full_resolution_residency":"NOT_MEASURED"',verify)
         self.assertNotIn("(tex.blueprint_get_size_x(),tex.blueprint_get_size_y())==(2048,2048)",verify)
+    def test_author_helpers_not_shadowed_in_resume_scope(self):
+        import ast
+        main=next(n for n in ast.parse(CODE).body if isinstance(n,ast.FunctionDef) and n.name=="main")
+        targets=[]
+        def visit(node):
+            if isinstance(node,(ast.FunctionDef,ast.Lambda,ast.AsyncFunctionDef,ast.ClassDef)):return
+            if isinstance(node,ast.Name) and isinstance(node.ctx,ast.Store):targets.append(node.id)
+            for c in ast.iter_child_nodes(node):visit(c)
+        helpers={n.name for n in main.body if isinstance(n,ast.FunctionDef)}
+        for node in main.body:visit(node)
+        self.assertFalse(helpers.intersection(targets),helpers.intersection(targets))
+        self.assertIn("m=create_material(folder",CODE)
+        self.assertIn("existing_material=u.load_asset",CODE)
+    def test_exact_fbx_shrub_size_and_builtin_dependency(self):
+        native=json.loads((TOOLS/"CC0FBXNativePalette.json").read_text())
+        shrubs=next(x["meshes"] for x in native["rows"] if x["id"]=="shrub_02")
+        self.assertEqual(len(shrubs),4)
+        for q in shrubs:
+            self.assertEqual(q["source_dimensions_cm"],q["source_fbx_authored_dimensions_cm"])
+            self.assertTrue(99.<q["source_dimensions_cm"][2]<138.)
+            self.assertTrue(all(abs(r-.8125837)<1e-5 for r in q["fbx_to_gltf_dimension_ratio"]))
+        verify=(TOOLS/"VerifyPrivateCC0.py").read_text()
+        self.assertIn('INTERCHANGE_PIPELINE="/Interchange/Pipelines/DefaultTexturePipeline"',verify)
+        self.assertIn('elif dep==INTERCHANGE_PIPELINE:',verify)
+        self.assertIn('sha(pipeline)==INTERCHANGE_PIPELINE_SHA and sha(descriptor)==INTERCHANGE_DESCRIPTOR_SHA',verify)
+        self.assertIn('engine_dependency_seal',verify)
+        self.assertNotIn('dep.startswith("/Interchange/")',verify)
 if __name__=="__main__":unittest.main()

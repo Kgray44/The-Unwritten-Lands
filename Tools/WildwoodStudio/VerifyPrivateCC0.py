@@ -7,6 +7,9 @@ from FBXSourceTransform import native_specs
 from TextureSourceHeader import provider_texture,registry_dimensions
 MPC="/Game/Foundry/RuntimeFoliage/LivingGround/MPC_LivingGroundWind"
 MPC_SHA="743ead334fb1d0061f27ceca8042bd0a0b976e28cb9fa227a28fb3f82ff92555"
+INTERCHANGE_PIPELINE="/Interchange/Pipelines/DefaultTexturePipeline"
+INTERCHANGE_PIPELINE_SHA="cec3eb347076a6e96d1b949ad2e3dbee7d8de4ed2b902d0bb84c112e9c2d63ed"
+INTERCHANGE_DESCRIPTOR_SHA="b3856516db690884f8025f3cfd116fd4dd6357b605dbd86fe138d0ed015c3115"
 def verify_material_graph(u,lib,mpc,w,mat,expected_folder,living):
     source_root=Path(os.environ["UNWRITTEN_STUDIO_CC0_SOURCE"])
     asset_id=expected_folder.rsplit("/",1)[-1]
@@ -135,10 +138,27 @@ def main():
                          "runtime_visual_contact_motion":"NOT_TESTED","admission":row["source"]["admission"]})
         u.log("STUDIO_CC0_FRESH_MESH "+a.get_path_name())
     assert seen==set(specs) and len(material_read)==6
-    registry=u.AssetRegistryHelpers.get_asset_registry();registry.scan_paths_synchronous([NATIVE_ROOT,MPC.rsplit("/",1)[0]],True)
+    registry=u.AssetRegistryHelpers.get_asset_registry();registry.scan_paths_synchronous([NATIVE_ROOT,MPC.rsplit("/",1)[0],INTERCHANGE_PIPELINE.rsplit("/",1)[0]],True)
     options=u.AssetRegistryDependencyOptions(include_hard_package_references=True,include_soft_package_references=True,include_searchable_names=False,include_soft_management_references=False,include_hard_management_references=False)
     private_packages={"/Game/"+Path(name).relative_to("Content").with_suffix("").as_posix() for name in files if name.endswith(".uasset")}
-    all_packages=private_packages|{MPC};dependency_edges={};visited=set()
+    all_packages=private_packages|{MPC};dependency_edges={};visited=set();engine_dependency_seal={}
+    def verify_builtin_interchange():
+        # Actual texture asset import metadata contains this exact built-in
+        # pipeline SoftObjectPath. Do not admit arbitrary plugin mounts.
+        engine_dir=Path(u.Paths.convert_relative_path_to_full(u.Paths.engine_dir())).resolve()
+        plugin=engine_dir/"Plugins/Interchange/Runtime"
+        pipeline=plugin/"Content/Pipelines/DefaultTexturePipeline.uasset"
+        descriptor=plugin/"Interchange.uplugin"
+        assert pipeline.resolve()==pipeline and descriptor.resolve()==descriptor
+        assert sha(pipeline)==INTERCHANGE_PIPELINE_SHA and sha(descriptor)==INTERCHANGE_DESCRIPTOR_SHA
+        obj=u.load_asset(INTERCHANGE_PIPELINE)
+        assert obj is not None and obj.get_path_name().split(".")[0]==INTERCHANGE_PIPELINE
+        deps=sorted(str(x) for x in registry.get_dependencies(u.Name(INTERCHANGE_PIPELINE),options) or [])
+        # Actual installed pipeline only refers to engine script classes.
+        assert all(x.startswith("/Script/") for x in deps),deps
+        engine_dependency_seal[INTERCHANGE_PIPELINE]={"sha256":INTERCHANGE_PIPELINE_SHA,
+             "plugin_descriptor_sha256":INTERCHANGE_DESCRIPTOR_SHA,"native_asset":obj.get_path_name(),
+             "dependencies":deps,"role":"existing engine Interchange texture import metadata"}
     for pack in sorted(all_packages):
         assert u.EditorAssetLibrary.does_asset_exist(pack),pack
         deps=sorted(str(x) for x in registry.get_dependencies(u.Name(pack),options) or [])
@@ -146,6 +166,8 @@ def main():
             if dep.startswith("/Game/"):assert dep in all_packages,("unsealed private dependency",pack,dep)
             elif dep.startswith("/Script/"):pass
             elif dep.startswith("/Engine/"):assert u.EditorAssetLibrary.does_asset_exist(dep) or u.load_asset(dep),dep
+            elif dep==INTERCHANGE_PIPELINE:
+                if dep not in engine_dependency_seal:verify_builtin_interchange()
             else:raise ValueError("Unexpected plugin or external dependency "+dep)
         dependency_edges[pack]=deps;visited.update(deps)
     # Full package seal must be unchanged across a genuinely fresh editor open.
@@ -153,7 +175,7 @@ def main():
     receipt={"status":"FRESH_NATIVE_ASSET_GRAPH_AND_PACKAGE_SEAL_PASS_RUNTIME_UNQUALIFIED","source_manifest_sha256":EXPECTED_MANIFEST,
              "author_sha256":sha(original),"publication_authority":False,"native_rows":verified,"materials":material_read,
              "private_files":list(files.values()),"existing_external_game_dependency":{"package":MPC,"sha256":MPC_SHA},
-             "dependency_edges":dependency_edges,"native_package_count":len(private_packages),
+             "dependency_edges":dependency_edges,"native_package_count":len(private_packages),"installed_engine_dependency_seals":engine_dependency_seal,
              "runtime_motion_contact_opacity_rendered":"NOT_RUN","new_runtime_registered":False}
     with fresh.open("x") as out:json.dump(receipt,out,indent=2)
     u.log("STUDIO_CC0_FRESH_COMPLETE meshes="+str(len(verified))+" materials="+str(len(material_read))+" packages="+str(len(private_packages)))

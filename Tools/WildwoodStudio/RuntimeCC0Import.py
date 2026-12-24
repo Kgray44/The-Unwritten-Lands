@@ -74,7 +74,7 @@ def main():
         assert lib.connect_material_property(a,out,k)
     def link(a,out,b,pin):
         assert lib.connect_material_expressions(a,out,b,pin)
-    def material(folder,name,tex,alive):
+    def create_material(folder,name,tex,alive):
         m=tools.create_asset("M_"+name,folder,u.Material,u.MaterialFactoryNew())
         assert isinstance(m,u.Material)
         m.set_editor_property("two_sided",alive)
@@ -128,9 +128,9 @@ def main():
         for plan in rows:
             aid=plan["id"]
             if aid not in resume["roles"]:continue
-            material=u.load_asset(NATIVE_ROOT+"/"+aid+"/Materials/M_"+aid)
-            assert isinstance(material,u.Material)
-            verify_material_graph(u,lib,mpc,w,material,NATIVE_ROOT+"/"+aid,aid in ("nettle_plant","moss_01","shrub_04","shrub_02"))
+            existing_material=u.load_asset(NATIVE_ROOT+"/"+aid+"/Materials/M_"+aid)
+            assert isinstance(existing_material,u.Material)
+            verify_material_graph(u,lib,mpc,w,existing_material,NATIVE_ROOT+"/"+aid,aid in ("nettle_plant","moss_01","shrub_04","shrub_02"))
             for spec in plan["meshes"]:
                 old=prior.pop((aid,spec["node"]));assert old["source"]==spec
                 a=u.load_asset(old["native_package"]);assert isinstance(a,u.StaticMesh) and a.get_path_name()==old["native_package"]
@@ -142,8 +142,8 @@ def main():
                 assert editor.get_lod_count(a)>=1 and editor.get_num_uv_channels(a,0)>=1
                 assert not editor.get_nanite_settings(a).get_editor_property("enabled")
                 assert len(a.get_editor_property("static_materials"))==old["native_material_slots"]
-                assert all(a.get_material(i)==material for i in range(old["native_material_slots"]))
-                assert material.get_path_name()==old["native_material"]
+                assert all(a.get_material(i)==existing_material for i in range(old["native_material_slots"]))
+                assert existing_material.get_path_name()==old["native_material"]
                 receipt["rows"].append(old)
         assert not prior and len(receipt["rows"])==26
         for q in resume["files"]:assert sha(root/q["package"])==q["sha256"]
@@ -163,7 +163,7 @@ def main():
             for k,suffix,name,usage in [("diffuse","diff_2k.jpg","Diffuse","color"),
              ("normal","nor_gl_2k.exr","Normal","normal"),("arm","arm_2k.png","ARM","mask")]}
         if living:tex["alpha"]=texture(provider/"textures"/(aid+"_alpha_2k.png"),folder+"/Textures","T_Alpha","mask")
-        m=material(folder+"/Materials",aid,tex,living)
+        m=create_material(folder+"/Materials",aid,tex,living)
         ui=u.FbxImportUI()
         for k,v in {"automated_import_should_detect_type":False,"mesh_type_to_import":u.FBXImportType.FBXIT_STATIC_MESH,
                     "import_mesh":True,"import_as_skeletal":False,"import_materials":False,"import_textures":False}.items():ui.set_editor_property(k,v)
