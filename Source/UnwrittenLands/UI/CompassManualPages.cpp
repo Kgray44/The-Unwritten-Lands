@@ -13,6 +13,8 @@
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Input/SSlider.h"
+#include "Widgets/Input/SEditableTextBox.h"
+#include "Widgets/Input/SMultiLineEditableTextBox.h"
 #include "Widgets/Text/STextBlock.h"
 
 namespace CompassManualPages {
@@ -104,34 +106,99 @@ public:
 };
 class SCompassPresets final:public SCompoundWidget
 {
-    FPalette P;TSharedPtr<FCompassManualServices> Services;
-    TSharedPtr<SVerticalBox> Results;FString Current,Feedback;bool Keep=true;TSet<FString> Selected;
+    FPalette P;TSharedPtr<FCompassManualServices> Services;TSharedPtr<SVerticalBox> Body;
+    enum class EMode:uint8 { Library,Create,Transfer };
+    EMode Mode=EMode::Library;
+    FString Current,CurrentSource,Feedback,Name,Manifest,ExportText;
+    bool Keep=true,Draft=false,RetireConfirm=false;
+    TSet<FString> Selected;FCompassPresetTransfer ImportReview;
 public:
     SLATE_BEGIN_ARGS(SCompassPresets){}SLATE_END_ARGS()
     void Construct(const FArguments&,TSharedRef<FCompassManualServices> S,FPalette In)
     {
-        Services=S;P=In;const auto Labels=Services->PresetLabels?Services->PresetLabels():TArray<FString>{};
-        auto Body=SNew(SVerticalBox);
-        Body->AddSlot().AutoHeight()[P.Line(TEXT("MODULAR DEFAULTS / selective application"),12,true)];
-        for(const auto& L:Labels)Body->AddSlot().AutoHeight().Padding(0,3)[P.Button(L,[this,L]{Current=L;SelectAll();})];
-        Body->AddSlot().AutoHeight()[SAssignNew(Results,SVerticalBox)];
-        ChildSlot[Body];if(Labels.Num()){Current=Labels[0];SelectAll();}
+        Services=S;P=In;const auto Labels=Services->PresetLabels?Services->PresetLabels():TArray<FCompassPresetChoice>{};
+        if(Labels.Num())Current=Labels[0].Key;SelectAll();
     }
-    void SelectAll(){Selected.Reset();Feedback.Reset();if(Services->PreviewPreset)for(const auto& R:Services->PreviewPreset(Current,Keep))if(R.Eligible)Selected.Add(R.Id);Refresh();}
+    void SetMode(EMode Next){Mode=Next;Feedback.Reset();RetireConfirm=false;Selected.Reset();
+        if(Mode==EMode::Create){const auto F=Services->CaptureSources?Services->CaptureSources():TArray<FCompassPresetChoice>{};if(F.Num())CurrentSource=F[0].Key;}
+        SelectAll();
+    }
+    void SelectAll(){
+        Selected.Reset();RetireConfirm=false;ExportText.Reset();
+        if(Mode==EMode::Library&&Services->PreviewPreset)for(const auto& R:Services->PreviewPreset(Current,Keep))if(R.Eligible)Selected.Add(R.Id);
+        if(Mode==EMode::Create&&Services->CaptureFields)for(const auto& R:Services->CaptureFields(CurrentSource,Draft))if(R.Eligible)Selected.Add(R.Id);
+        Refresh();
+    }
+    TSharedRef<SWidget> NameField(FString Hint)
+    {return SNew(SEditableTextBox).HintText(FText::FromString(MoveTemp(Hint))).Text(FText::FromString(Name)).OnTextChanged_Lambda([this](const FText& T){Name=T.ToString().Left(128);}).Font(Type(13,false,P.Scale));}
+    void FieldRow(const FCompassPresetRow& R,bool Capture)
+    {
+        const bool Picked=Selected.Contains(R.Id);
+        auto Row=SNew(SHorizontalBox)+SHorizontalBox::Slot().FillWidth(1)[P.Line(R.Label,12,true)]
+            +SHorizontalBox::Slot().AutoWidth().Padding(5,0)[P.Line(Capture?R.After:R.Before+TEXT("  >  ")+R.After,12,true)];
+        Body->AddSlot().AutoHeight().Padding(0,5)[Row];
+        if(R.Eligible&&Capture&&!R.Reason.IsEmpty())Body->AddSlot().AutoHeight()[P.Line(R.Reason,11)];
+        if(R.Eligible)Body->AddSlot().AutoHeight()[P.Button(Picked?TEXT("INCLUDED / exclude"):TEXT("EXCLUDED / include"),[this,Id=R.Id]{if(Selected.Contains(Id))Selected.Remove(Id);else Selected.Add(Id);Refresh();})];
+        else Body->AddSlot().AutoHeight()[P.Line(R.Reason.IsEmpty()?TEXT("No change"):R.Reason,11)];
+    }
+    void FeedbackFor(const Compass::Result& R,FString Success){Feedback=R?MoveTemp(Success):Wide(R.Reason);Refresh();}
     void Refresh()
     {
-        if(!Results||!Services->PreviewPreset)return;Results->ClearChildren();
-        Results->AddSlot().AutoHeight().Padding(0,8)[P.Line(Current,17,true)];
-        Results->AddSlot().AutoHeight()[P.Button(Keep?TEXT("Keep explicit overrides: ON"):TEXT("Keep explicit overrides: OFF"),[this]{Keep=!Keep;SelectAll();})];
-        for(const auto& R:Services->PreviewPreset(Current,Keep))
-        {
-            const bool Picked=Selected.Contains(R.Id);
-            Results->AddSlot().AutoHeight().Padding(0,5)[P.Line(R.Label+TEXT(" / ")+R.Before+TEXT(" -> ")+R.After,12,true)];
-            if(R.Eligible)Results->AddSlot().AutoHeight()[P.Button(Picked?TEXT("INCLUDED / exclude"):TEXT("EXCLUDED / include"),[this,Id=R.Id]{if(Selected.Contains(Id))Selected.Remove(Id);else Selected.Add(Id);Refresh();})];
-            else Results->AddSlot().AutoHeight()[P.Line(R.Reason.IsEmpty()?TEXT("No change"):R.Reason,11)];
-        }
-        Results->AddSlot().AutoHeight().Padding(0,7)[P.Button(TEXT("Stage selected values"),[this]{if(!Services->StagePreset)return;const auto R=Services->StagePreset(Current,Keep,Selected.Array());Feedback=R?TEXT("Selected values are in your draft. Review then Apply."):Wide(R.Reason);Refresh();})];
-        if(!Feedback.IsEmpty())Results->AddSlot().AutoHeight()[P.Line(Feedback,12,true)];
+        SAssignNew(Body,SVerticalBox);
+        Body->AddSlot().AutoHeight().Padding(0,5)[SNew(SHorizontalBox)
+            +SHorizontalBox::Slot().Padding(2)[P.Button(TEXT("Library"),[this]{SetMode(EMode::Library);})]
+            +SHorizontalBox::Slot().Padding(2)[P.Button(TEXT("New module"),[this]{Name.Reset();SetMode(EMode::Create);})]
+            +SHorizontalBox::Slot().Padding(2)[P.Button(TEXT("Transfer"),[this]{SetMode(EMode::Transfer);})]];
+        if(Services->PresetNotice){const FString Note=Services->PresetNotice();if(!Note.IsEmpty())Body->AddSlot().AutoHeight().Padding(0,6)[P.Line(Note,12,true)];}
+        if(Mode==EMode::Library)LibraryPage();else if(Mode==EMode::Create)CreatePage();else TransferPage();
+        if(!Feedback.IsEmpty())Body->AddSlot().AutoHeight().Padding(0,7)[P.Line(Feedback,13,true)];
+        ChildSlot[Body.ToSharedRef()];
+    }
+    void LibraryPage()
+    {
+        Body->AddSlot().AutoHeight()[P.Line(TEXT("CURATED DEFAULTS AND YOUR IMMUTABLE MODULES"),11,true)];
+        const auto Labels=Services->PresetLabels?Services->PresetLabels():TArray<FCompassPresetChoice>{};
+        const FCompassPresetChoice* Active=nullptr;
+        for(const auto& L:Labels){if(L.Key==Current)Active=&L;
+            Body->AddSlot().AutoHeight().Padding(0,2)[P.Button((L.Key==Current?TEXT("> "):TEXT("  "))+L.Label+TEXT(" / ")+L.Detail,[this,L]{Current=L.Key;Name.Reset();Feedback.Reset();SelectAll();})];}
+        if(!Active)return;
+        Body->AddSlot().AutoHeight().Padding(0,10)[P.Line(Active->Label,17,true)];
+        Body->AddSlot().AutoHeight()[P.Button(Keep?TEXT("Keep explicit overrides: ON"):TEXT("Keep explicit overrides: OFF"),[this]{Keep=!Keep;SelectAll();})];
+        for(const auto& R:Services->PreviewPreset(Current,Keep))FieldRow(R,false);
+        Body->AddSlot().AutoHeight().Padding(0,7)[P.Button(FString::Printf(TEXT("Stage %d selected values"),Selected.Num()),[this]{if(!Services->StagePreset)return;const auto R=Services->StagePreset(Current,Keep,Selected.Array());FeedbackFor(R,TEXT("Selected values are in your draft. Review then Apply."));})];
+        if(!Active->Custom)return;
+        Body->AddSlot().AutoHeight().Padding(0,9)[P.Line(TEXT("MANAGE LOCAL REVISIONS"),11,true)];
+        Body->AddSlot().AutoHeight()[NameField(TEXT("New module name"))];
+        Body->AddSlot().AutoHeight().Padding(0,4)[SNew(SHorizontalBox)
+            +SHorizontalBox::Slot().Padding(2)[P.Button(TEXT("Rename"),[this]{if(Services->RenameDuplicatePreset)FeedbackFor(Services->RenameDuplicatePreset(Current,Name,false),TEXT("New immutable revision saved."));})]
+            +SHorizontalBox::Slot().Padding(2)[P.Button(TEXT("Duplicate"),[this]{if(Services->RenameDuplicatePreset)FeedbackFor(Services->RenameDuplicatePreset(Current,Name,true),TEXT("Independent local module saved."));})]];
+        Body->AddSlot().AutoHeight().Padding(0,3)[P.Button(RetireConfirm?TEXT("Confirm unlist (history stays)"):TEXT("Unlist from library"),[this]{if(!RetireConfirm){RetireConfirm=true;Refresh();return;}RetireConfirm=false;if(Services->RetirePreset){const auto R=Services->RetirePreset(Current);if(R){Current.Reset();Selected.Reset();}FeedbackFor(R,TEXT("Module unlisted; referenced revisions retained."));}})];
+        Body->AddSlot().AutoHeight().Padding(0,6)[P.Button(TEXT("Review portable export"),[this]{if(!Services->ExportPreset)return;ExportText=Services->ExportPreset(Current);Feedback=ExportText.IsEmpty()?TEXT("This module includes private or device-only values and cannot be exported. Create a portable-only module instead."):TEXT("Review and copy the portable manifest below. No transfer is automatic.");Refresh();})];
+        if(!ExportText.IsEmpty())Body->AddSlot().AutoHeight().Padding(0,4)[SNew(SBox).HeightOverride(104)[SNew(SMultiLineEditableTextBox).Text(FText::FromString(ExportText)).IsReadOnly(true)]];
+    }
+    void CreatePage()
+    {
+        Body->AddSlot().AutoHeight()[P.Line(TEXT("CAPTURE SELECTED REQUESTS / NO SETTINGS CHANGE"),11,true)];
+        Body->AddSlot().AutoHeight().Padding(0,5)[NameField(TEXT("Name your module"))];
+        const auto Sources=Services->CaptureSources?Services->CaptureSources():TArray<FCompassPresetChoice>{};
+        for(const auto& C:Sources)Body->AddSlot().AutoHeight().Padding(0,2)[P.Button((C.Key==CurrentSource?TEXT("> "):TEXT("  "))+C.Label+TEXT(" / ")+C.Detail,[this,C]{CurrentSource=C.Key;SelectAll();})];
+        Body->AddSlot().AutoHeight().Padding(0,6)[P.Button(Draft?TEXT("Capture pending draft where present"):TEXT("Capture saved requests"),[this]{Draft=!Draft;SelectAll();})];
+        if(Services->CaptureFields)for(const auto& R:Services->CaptureFields(CurrentSource,Draft))FieldRow(R,true);
+        Body->AddSlot().AutoHeight().Padding(0,7)[P.Button(FString::Printf(TEXT("Save named module (%d fields)"),Selected.Num()),[this]{
+            if(!Services->SavePreset)return;const auto R=Services->SavePreset(CurrentSource,Name,Draft,Selected.Array());if(R){Mode=EMode::Library;Name.Reset();Selected.Reset();}
+            FeedbackFor(R,TEXT("Saved and reread exact local preset revision."));})];
+    }
+    void TransferPage()
+    {
+        Body->AddSlot().AutoHeight()[P.Line(TEXT("PORTABLE MANIFEST / PASTE, REVIEW, SAVE AS NEW"),11,true)];
+        Body->AddSlot().AutoHeight().Padding(0,7)[P.Line(TEXT("Paste a module you intend to import. Unrecognized or disallowed fields are excluded; privacy-restricted payloads are rejected. Existing settings are never applied automatically."))];
+        Body->AddSlot().AutoHeight()[SNew(SBox).HeightOverride(132)[SNew(SMultiLineEditableTextBox).Text(FText::FromString(Manifest)).OnTextChanged_Lambda([this](const FText& T){Manifest=T.ToString().Left(128*1024+1);ImportReview={};})]];
+        Body->AddSlot().AutoHeight().Padding(0,5)[P.Button(TEXT("Validate and review manifest"),[this]{if(Services->ReviewImport){ImportReview=Services->ReviewImport(Manifest);Refresh();}})];
+        if(!ImportReview.Message.IsEmpty())Body->AddSlot().AutoHeight().Padding(0,5)[SNew(STextBlock).Text_Lambda([this]{return FText::FromString(ImportReview.Message.IsEmpty()?TEXT("Manifest changed; revalidate before saving."):ImportReview.Message);}).AutoWrapText(true).Font(Type(12,true,P.Scale)).ColorAndOpacity(P.Ink)];
+        for(const auto& R:ImportReview.Rows)Body->AddSlot().AutoHeight().Padding(0,2)[P.Line(R)];
+        if(ImportReview.Ready)Body->AddSlot().AutoHeight().Padding(0,7)[SNew(SButton).IsEnabled_Lambda([this]{return ImportReview.Ready;}).OnClicked_Lambda([this]{
+            if(!ImportReview.Ready||!Services->ConfirmImport)return FReply::Handled();const auto R=Services->ConfirmImport(Manifest);if(R){Manifest.Reset();ImportReview={};Mode=EMode::Library;}
+            FeedbackFor(R,TEXT("New local module saved. Nothing applied."));return FReply::Handled();})[P.Line(TEXT("Save reviewed copy to local library"),12,true)]];
     }
 };
 class SCompassAdvisor final:public SCompoundWidget

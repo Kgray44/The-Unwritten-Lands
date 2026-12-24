@@ -16,9 +16,11 @@ struct FCompassFieldValue
 {
     TOptional<Compass::Value> Requested,Effective,Pending;
     FString Source,Restriction,Help;
-    bool Available=false,Modified=false,Pinned=false,Protected=false;
+    bool Available=false,Modified=false,Pinned=false,Protected=false,HasInherited=false;
 };
 struct FCompassPendingGroup { Compass::Timing Activation;Compass::Authority Permission;TArray<FString> Ids; };
+struct FCompassPresetChoice { FString Key,Label,Detail;bool Custom=false; };
+struct FCompassPresetTransfer { bool Ready=false;FString Message;TArray<FString> Rows; };
 struct FCompassPresetRow { FString Id,Label,Before,After,Reason;bool Eligible=false; };
 struct FCompassManualServices
 {
@@ -28,9 +30,10 @@ struct FCompassManualServices
     TFunction<void(Compass::Depth)> SetDepth;
     Compass::Depth InitialDepth=Compass::Depth::Simple;
     TFunction<Compass::Result(const Compass::Id&,Compass::Value)> Edit;
-    TFunction<Compass::Result(const Compass::Id&)> Reset,TogglePin,ToggleProtect;
+    TFunction<Compass::Result(const Compass::Id&)> Reset,ResetInherited,TogglePin,ToggleProtect;
     TFunction<Compass::Result()> Apply,Undo,Redo,Discard,RestoreRealistic;
     TFunction<Compass::Result(const Compass::Id&,bool)> Compare;
+    TFunction<bool()> CompareActive;
     TFunction<int32()> PendingCount;
     TFunction<TArray<FCompassPendingGroup>()> PendingGroups;
     TFunction<Compass::Result(const TArray<FString>&)> ApplyGroup;
@@ -38,7 +41,15 @@ struct FCompassManualServices
     TFunction<Compass::Result()> ClearLocalHistory;
     TFunction<void(const FString&)> RememberSearch;
     TFunction<TArray<FString>(const FString&)> Inspect;
-    TFunction<TArray<FString>()> PresetLabels;
+    TFunction<TArray<FCompassPresetChoice>()> PresetLabels,CaptureSources;
+    TFunction<TArray<FCompassPresetRow>(const FString&,bool)> CaptureFields;
+    TFunction<Compass::Result(const FString&,const FString&,bool,const TArray<FString>&)> SavePreset;
+    TFunction<Compass::Result(const FString&,const FString&,bool)> RenameDuplicatePreset;
+    TFunction<Compass::Result(const FString&)> RetirePreset;
+    TFunction<FCompassPresetTransfer(const FString&)> ReviewImport;
+    TFunction<Compass::Result(const FString&)> ConfirmImport;
+    TFunction<FString(const FString&)> ExportPreset;
+    TFunction<FString()> PresetNotice;
     TFunction<TArray<FCompassPresetRow>(const FString&,bool)> PreviewPreset;
     TFunction<Compass::Result(const FString&,bool,const TArray<FString>&)> StagePreset;
 

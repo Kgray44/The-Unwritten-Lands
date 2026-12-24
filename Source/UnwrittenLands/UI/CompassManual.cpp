@@ -498,7 +498,7 @@ void SCompassManual::BuildNotes()
             if(Category==TEXT("World Creation"))Text=TEXT("The existing survey owns creation, review and confirmation. Editable seed, relief and radius controls are not a native Compass adapter yet.");
             if(Category==TEXT("Laboratory"))Text=TEXT("Theory desk: calculations are isolated, do not modify the world, and are not evidence of a live simulation. Physical experiment admission is not yet connected.");
             if(Category==TEXT("Performance advisor"))Text=TEXT("Observatory evidence belongs to the recorded scene. Engine and display frame rates differ. Suggestions are staged only; protect lighting and review the real result.");
-            if(Category==TEXT("Presets"))Text=TEXT("Review every field before applying. Protected fields and retained explicit choices remain intact; modules are proposals, not automatic settings.");
+            if(Category==TEXT("Presets"))Text=TEXT("Your local modules keep immutable revisions. Capture saved or staged values, compare fields, and choose what to apply. Protected fields remain intact; portable transfers require review.");
         }
         Notes->AddSlot().AutoHeight().Padding(4,10)[Label(Text,15,Ink,true)];return;}
     const auto Id=Selected.GetValue();const auto* D=Definition(Id);if(!D)return;const auto R=Value(Id);
@@ -532,9 +532,10 @@ void SCompassManual::BuildNotes()
         + SHorizontalBox::Slot().Padding(2)[Action(R.Protected?TEXT("Unprotect"):TEXT("Protect"),[this,Id]{if(Services->ToggleProtect){const auto Result=Services->ToggleProtect(Id);SetStatus(Result?TEXT("Preset protection updated."):Str(Result.Reason));RefreshValues();BuildNotes();}},false,D->LockEligible&&!!Services->ToggleProtect)]
         + SHorizontalBox::Slot().Padding(2)[Action(TEXT("Reset field"),[this,Id]{if(Services->Reset){const auto Result=Services->Reset(Id);SetStatus(Result?TEXT("Factory value in draft."):Str(Result.Reason));RefreshValues();BuildNotes();}},false,R.Available&&!!Services->Reset)];
     Notes->AddSlot().AutoHeight().Padding(4,0,4,5)[Actions];
+    if(R.HasInherited&&Services->ResetInherited)Notes->AddSlot().AutoHeight().Padding(4,1)[Action(TEXT("Restore inherited preset value"),[this,Id]{const auto Result=Services->ResetInherited(Id);SetStatus(Result?TEXT("Inherited preset value in draft."):Str(Result.Reason));RefreshValues();BuildNotes();},false,R.Available)];
     Notes->AddSlot().AutoHeight().Padding(4,1)
         [SNew(SButton).ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder")).ContentPadding(0)
-         .OnPressed_Lambda([this]{BeginCompare();}).OnReleased_Lambda([this]{EndCompare();}).IsEnabled(D->Previewable&&!!Services->Compare)
+         .OnPressed_Lambda([this]{BeginCompare();}).OnReleased_Lambda([this]{EndCompare();}).IsEnabled(D->Previewable&&R.Pending.IsSet()&&!!Services->Compare)
             [SNew(SBorder).BorderImage(White()).BorderBackgroundColor(PaperShade).Padding(FMargin(9,7))[Label(TEXT("Hold to compare the actual scene"),12,Ink,true)]]];
     if(D->Experimental&&Services->RestoreRealistic)Notes->AddSlot().AutoHeight().Padding(4,5)[Action(TEXT("Restore realistic physics"),[this]{Run(Services->RestoreRealistic,TEXT("Realistic values proposed; review and Apply."));},false,R.Available)];
 }
@@ -623,18 +624,18 @@ void SCompassManual::ConfirmExit(bool Apply)
 void SCompassManual::BeginCompare()
 {
     if(CompareId.IsSet()||!Selected.IsSet()||!Services->Compare)return;const auto Id=Selected.GetValue();const auto* D=Definition(Id);if(!D||!D->Previewable)return;
-    const auto R=Services->Compare(Id,true);if(R){CompareId=Id;SetStatus(TEXT("Comparing · release to restore the prior actual value."));}else SetStatus(Str(R.Reason));
+    const auto R=Services->Compare(Id,true);if(R){CompareId=Id;SetRenderOpacity(0.f);SetStatus(TEXT("Comparing · release to restore the prior actual value."));}else SetStatus(Str(R.Reason));
 }
 void SCompassManual::EndCompare()
 {
-    if(!CompareId.IsSet())return;const auto Id=CompareId.GetValue();CompareId.Reset();CompareKey=false;
+    if(!CompareId.IsSet())return;const auto Id=CompareId.GetValue();CompareId.Reset();CompareKey=false;SetRenderOpacity(1.f);
     if(Services&&Services->Compare){const auto R=Services->Compare(Id,false);SetStatus(R?TEXT("Comparison restored."):Str(R.Reason));}
 }
 void SCompassManual::OnFocusLost(const FFocusEvent& Event)
 {EndCompare();SCompoundWidget::OnFocusLost(Event);}
 void SCompassManual::Tick(const FGeometry& G,double Now,float Dt)
 {
-    SCompoundWidget::Tick(G,Now,Dt);const auto Size=G.GetLocalSize();if(Size.X<=0||Size.Y<=0)return;
+    SCompoundWidget::Tick(G,Now,Dt);if(CompareId.IsSet()&&Services->CompareActive&&!Services->CompareActive()){EndCompare();SetStatus(TEXT("Comparison ended by the native owner; previous view restored."));}const auto Size=G.GetLocalSize();if(Size.X<=0||Size.Y<=0)return;
     // Logical pixels: do not shrink type to squeeze three pages into a
     // narrow viewport. Move contextual notes below the body instead.
     const bool Narrow=Size.X<1100*TextScale||Size.Y<560*TextScale;

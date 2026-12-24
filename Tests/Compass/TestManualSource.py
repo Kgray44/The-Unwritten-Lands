@@ -25,6 +25,10 @@ assert 'SETTINGS PAGE TIMINGS / NOT A GAMEPLAY BENCHMARK' in pages
 assert 'THEORETICAL STUDY' in pages
 assert 'Services->Inspect' in bridge and 'Compass::Inspection::Inspect' in bridge
 assert 'Compass::Laboratory::Wing' in pages
-assert 'Services->Compare=' not in bridge
+assert 'Services->Compare=' in bridge and 'Native.BeginCompare(Id,*Value.Pending)' in bridge and 'Native.EndCompare()' in bridge
+assert 'SetRenderOpacity(0.f)' in manual and 'SetRenderOpacity(1.f)' in manual
+assert 'Presets::SaveJournal(' in bridge and 'ReadLibrarySlot' in bridge and 'Presets::RecoverJournal' in bridge
+assert 'Services->ConfirmImport' in bridge and 'ReviewedImport!=Text' in bridge
+assert 'Services->RenameDuplicatePreset' in bridge and 'Services->SavePreset' in bridge
 assert 'Session->Visit(' not in route
 print("Compass manual structural checks passed; native build/render/input not run.")
