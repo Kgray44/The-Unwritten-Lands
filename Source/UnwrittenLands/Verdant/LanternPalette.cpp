@@ -684,7 +684,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
     TSet<UObject*> TallMeshes;
     TMap<UObject*,int32> AspenGiantSourceCounts;
     int32 TallCount=0,NativeCount=0; double TallTotal=0.,TallMax=0.,NativeMin=1.e30,NativeMax=0.,NativeTotal=0.;
-    TMap<UStaticMesh*,TArray<FTransform>> RootLists,FernLists,FlowerLists,PebbleLists;
+    TMap<UStaticMesh*,TArray<FTransform>> RootLists,FernLists,FlowerLists,GrassLists,PebbleLists;
     TSet<FIntPoint> GroundCoverCells;
     for (int I=0;I<Stock.GetInstanceCount();++I)
     {
@@ -829,8 +829,9 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
                     FHitResult Hit;
                     if (!Surface || !Surface->LineTraceComponent(Hit,World+FVector(0,0,450.),World-FVector(0,0,450.),FCollisionQueryParams::DefaultQueryParam)) continue;
                     if (!Hit.ImpactNormal.IsNormalized() || Hit.ImpactNormal.Z<(LivingGroundRequested()?.86:.92)) continue;
-                    const bool Flower=LivingGroundRequested() && Rules::Unit(Patch^0x392fcbull)<Rules::BloomChance(LocalHabitat->Moisture,LocalHabitat->Exposure,LocalHabitat->Bedrock,LocalHabitat->SlopeRad,LocalHabitat->ChannelM,LocalHabitat->WaterM);
-                    auto* Fern=Static(Flower?Kind::Flower:Kind::Fern,Patch^0x81baull);
+                    const bool bBloomPatch=LivingGroundRequested() && Rules::Unit(Patch^0x392fcbull)<Rules::BloomChance(LocalHabitat->Moisture,LocalHabitat->Exposure,LocalHabitat->Bedrock,LocalHabitat->SlopeRad,LocalHabitat->ChannelM,LocalHabitat->WaterM);
+                    const bool bGrassPatch=LivingGroundRequested() && !bBloomPatch && Rules::Unit(Patch^0x76b8ull)<(.18+.46*LocalHabitat->Exposure);
+                    auto* Fern=Static(bBloomPatch?Kind::Flower:(bGrassPatch?Kind::Grass:Kind::Fern),Patch^0x81baull);
                     if (!Fern || !Fern->GetBoundingBox().IsValid) return false;
                     const auto FB=Fern->GetBoundingBox();
                     const FVector N=Frame.InverseTransformVectorNoScale(Hit.ImpactNormal).GetSafeNormal();
@@ -839,7 +840,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
                     const double Scale=.78+.42*Rules::Unit(Patch^0xa00cull);
                     FTransform Frond(Rot,Frame.InverseTransformPosition(Hit.ImpactPoint-FVector(0,0,1.)),FVector(Scale));
                     Frond.AddToTranslation(-Frond.TransformVector(FVector(FB.GetCenter().X,FB.GetCenter().Y,FB.Min.Z)));
-                    if (Frond.IsValid()) {if(Flower)FlowerLists.FindOrAdd(Fern).Add(Frond);else FernLists.FindOrAdd(Fern).Add(Frond);if(LivingGroundRequested())GroundCoverCells.Add(CoverCell);}
+                    if (Frond.IsValid()) {if(bBloomPatch)FlowerLists.FindOrAdd(Fern).Add(Frond);else if(bGrassPatch)GrassLists.FindOrAdd(Fern).Add(Frond);else FernLists.FindOrAdd(Fern).Add(Frond);if(LivingGroundRequested())GroundCoverCells.Add(CoverCell);}
                 }
             }
         }
@@ -1025,6 +1026,20 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
         Batch->ComponentTags.Add(TEXT("GroundContactRooted"));
         UE_LOG(LogTemp,Display,TEXT("LANTERN_FERN_PATCH mesh=%s count=%d"),*Entry.Key->GetPathName(),Entry.Value.Num());
         Record(TEXT("forest_fern_patch"),Entry.Key->GetPathName(),Entry.Value);
+    }
+    for(const auto& Entry:GrassLists)
+    {
+        auto* Batch=NewObject<UHierarchicalInstancedStaticMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
+        Generated.Add(Batch);Batch->ComponentTags.Add(TEXT("LanternVisual"));Batch->SetupAttachment(Land);
+        ConfigureStaticRendering(*Batch,Entry.Key);Batch->SetStaticMesh(Entry.Key);
+        if(!BindStaticSourceMaterials(*Batch))return false;
+        Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);Batch->SetCanEverAffectNavigation(false);
+        Batch->SetGenerateOverlapEvents(false);Batch->SetCastShadow(true);Batch->SetEvaluateWorldPositionOffset(true);
+        Batch->SetCullDistances(2200,3400);Batch->SetWorldPositionOffsetDisableDistance(3400);
+        Batch->AddInstances(Entry.Value,false,false,false);Batch->RegisterComponent();
+        if(!Batch->IsRegistered() || Batch->GetInstanceCount()!=Entry.Value.Num())return false;
+        UE_LOG(LogTemp,Display,TEXT("LANTERN_GRASS_PATCH mesh=%s count=%d"),*Entry.Key->GetPathName(),Entry.Value.Num());
+        Record(TEXT("forest_grass_patch"),Entry.Key->GetPathName(),Entry.Value);
     }
     for(const auto& Entry:FlowerLists)
     {
