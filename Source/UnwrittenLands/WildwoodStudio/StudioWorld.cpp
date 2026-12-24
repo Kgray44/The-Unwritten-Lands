@@ -385,16 +385,10 @@ bool AIsland::StudioArrivalResident(int32& Near,int32& Canopy) const
     const FIntPoint K=TileAt(Run.SpawnM);constexpr int32 Bound=int32(StudioExtent/16.);
     for(int32 Y=-8;Y<=8;++Y)for(int32 X=-8;X<=8;++X){
         const auto N=K+FIntPoint(X,Y);if(N.X< -Bound||N.X>=Bound||N.Y< -Bound||N.Y>=Bound)continue;
-        if(!Run.CanopyTiles.Contains(N)){
-            if(!LogMissing)return false;
-            ++Missing;UE_LOG(LogTemp,Warning,TEXT("STUDIO_COVERAGE_MISSING_TILE focus=%d,%d tile=%d,%d canopy=1 failed=%d"),K.X,K.Y,N.X,N.Y,int32(Run.FailedCanopy.Contains(N)));
-        }
-        if(FMath::Max(FMath::Abs(X),FMath::Abs(Y))<=4&&!Run.NearTiles.Contains(N)){
-            if(!LogMissing)return false;
-            ++Missing;UE_LOG(LogTemp,Warning,TEXT("STUDIO_COVERAGE_MISSING_TILE focus=%d,%d tile=%d,%d canopy=0 failed=%d"),K.X,K.Y,N.X,N.Y,int32(Run.FailedNear.Contains(N)));
-        }
+        if(!Run.CanopyTiles.Contains(N))return false;
+        if(FMath::Max(FMath::Abs(X),FMath::Abs(Y))<=4&&!Run.NearTiles.Contains(N))return false;
     }
-    return Missing==0;
+    return true;
 }
 bool AIsland::StudioLanding(FVector& Location,int32 Offset) const
 {
