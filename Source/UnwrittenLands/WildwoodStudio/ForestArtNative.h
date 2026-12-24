@@ -20,4 +20,7 @@ void RetireTile(AActor& Owner,FNativeTile& Tile);
 void SetStudioWind(UWorld& World,const FVector2D& WindMps);
 const TCHAR* SourcePackage(Role Kind,unsigned Variant);
 bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error);
+// Only actual registered Studio tree batches; no asset loading or prefetch.
+void LogNativeResidency(AActor& Owner,const FString& Stage);
+
 }
