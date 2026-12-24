@@ -163,8 +163,12 @@ bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error)
     CrownMetrics Measured;
     for(const auto& Source:Loaded)
     {
-        const Role K=Source.Kind;const unsigned V=Source.Variant;if(!Mature(K))continue;
-        const FVector Dimensions=Source.Asset->GetBounds().GetBox().GetSize();const double Width=.01*FMath::Sqrt(Dimensions.X*Dimensions.Y);
+        const Role K=Source.Kind;const unsigned V=Source.Variant;
+        const FVector Dimensions=Source.Asset->GetBounds().GetBox().GetSize();
+        Measured.Scans[unsigned(K)][V]={.01*Dimensions.X,.01*Dimensions.Y,.01*Dimensions.Z};
+        if(!Measured.Scans[unsigned(K)][V].Valid()){Error=TEXT("Invalid native tree dimensions for ecology");return false;}
+        if(!Mature(K)){UE_LOG(LogTemp,Display,TEXT("STUDIO_YOUNG_SOURCE role=%u variant=%u source=%s height_m=%.5f width_m=%.5f depth_m=%.5f"),unsigned(K),V,*Source.Asset->GetPathName(),.01*Dimensions.Z,.01*Dimensions.X,.01*Dimensions.Y);continue;}
+        const double Width=.01*FMath::Sqrt(Dimensions.X*Dimensions.Y);
         auto& Widths=K==Role::Spruce?Measured.SpruceWidthM:Measured.AspenWidthM;Widths[V]=Width;
         UE_LOG(LogTemp,Display,TEXT("STUDIO_CROWN_SOURCE role=%u variant=%u source=%s width_m=%.3f depth_m=%.3f height_m=%.3f mean_footprint_m=%.3f"),unsigned(K),V,*Source.Asset->GetPathName(),.01*Dimensions.X,.01*Dimensions.Y,.01*Dimensions.Z,Width);
     }

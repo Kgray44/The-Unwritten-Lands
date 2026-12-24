@@ -118,6 +118,20 @@ bool ValidateAdaptiveCollision(const FWildwoodStudioRun& Run,const WildwoodStudi
         Samples,Seams,MaxDelta,MinDot);
     return true;
 }
+bool ClearStudioArt(const FWildwoodStudioRun& Run,const WildwoodStudio::ForestArt::Placement& P)
+{
+    using namespace WildwoodStudio::ForestArt;
+    const FVector2D Delta=FVector2D(P.X,P.Y)-Run.SpawnM;
+    if(Delta.SizeSquared()<=FMath::Square(2.+P.HeelRadiusM))return false;
+    // New physical ecology parents may not obstruct the already-qualified
+    // scenic arrival heading. Low rooted foliage remains freely walkable.
+    if(Ecological(P.Group)&&(P.Interaction==Contact::Trunk||P.Interaction==Contact::Obstacle)){
+        const double Yaw=FMath::DegreesToRadians(Run.SpawnYaw);const FVector2D Forward(FMath::Cos(Yaw),FMath::Sin(Yaw));
+        const double Along=FVector2D::DotProduct(Delta,Forward),Across=FMath::Abs(Forward.X*Delta.Y-Forward.Y*Delta.X);
+        if(Along>-P.HeelRadiusM&&Along<12.+P.HeelRadiusM&&Across<.80+P.HeelRadiusM)return false;
+    }
+    return true;
+}
 bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIntPoint Key,bool Canopy)
 {
     auto& Tiles=Canopy?Run.CanopyTiles:Run.NearTiles;
@@ -127,7 +141,7 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
     const auto Sample=[&](double X,double Y){return ArtSite(Run,X,Y);};
     const auto Clear=[&](const WildwoodStudio::ForestArt::Placement& P){
         // Keep an actual unobstructed arrival pocket (not a broad clear-cut).
-        return FVector2D::DistSquared(FVector2D(P.X,P.Y),Run.SpawnM)>FMath::Square(2.+P.HeelRadiusM);
+        return ClearStudioArt(Run,P);
     };
     const double TileStarted=FPlatformTime::Seconds();
     // Far canopy never pays for the dense visual-only low layer; its
@@ -161,6 +175,14 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
             return true;
         };
         if(auto* Physical=Cast<UPrimitiveComponent>(&Parent))Run.GroundLife.BuildTile(Owner,*Physical,Key,StudioSeed,Sample,ClearLitter);
+        using namespace WildwoodStudio::ForestArt;
+        unsigned Parents=0,Children=0,Trunks=0,Logs=0,Rocks=0,Bank=0;
+        for(const auto& P:Plan.Items)if(Ecological(P.Group)){
+            Parents+=unsigned(P.ParentId==0);Children+=unsigned(P.ParentId!=0);
+            Trunks+=unsigned(Young(P.Kind));Logs+=unsigned(P.Kind==Role::Deadwood);
+            Rocks+=unsigned(P.Kind==Role::Cliff);Bank+=unsigned(P.Group==Assembly::RiverShelf);
+        }
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_ECOLOGY_TILE tile=%d,%d parents=%u companions=%u young=%u deadfall=%u ledges=%u bank=%u"),Key.X,Key.Y,Parents,Children,Trunks,Logs,Rocks,Bank);
     }
     Tiles.Add(Key,MoveTemp(Tile));
     UE_LOG(LogTemp,Display,TEXT("STUDIO_ART tile=%d,%d canopy=%d placements=%d assemblies=%u max_seat_delta_cm=%.6f"),Key.X,Key.Y,int32(Canopy),int32(Plan.Items.size()),Plan.AcceptedAssemblies,MaxSeat);
@@ -445,7 +467,7 @@ bool AIsland::StudioCoverageProbe(int32 Kind,TArrayView<const FVector2D> Avoid,F
     Candidates.Sort([](const FScored& A,const FScored& B){return A.Rank>B.Rank;});
     const auto Sample=[&](double X,double Y){return ArtSite(Run,X,Y);};
     const auto Clear=[&](const WildwoodStudio::ForestArt::Placement& P){
-        return FVector2D::DistSquared(FVector2D(P.X,P.Y),Run.SpawnM)>FMath::Square(2.+P.HeelRadiusM);
+        return ClearStudioArt(Run,P);
     };
     for(int32 I=0;I<FMath::Min(48,Candidates.Num());++I){
         auto Candidate=Candidates[I].Point;
