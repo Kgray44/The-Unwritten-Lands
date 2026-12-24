@@ -197,6 +197,7 @@ private:
     bool StudioReviewStep(float Dt);
     int32 StudioReviewIndex=0;
     double StudioReviewAt=0.;
+    uint64 StudioColdFrame=0,StudioResidentFrame=0;
     FVector StudioWalkStart=FVector::ZeroVector;
 #endif
 #if WITH_EDITOR

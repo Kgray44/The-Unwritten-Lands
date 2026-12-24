@@ -9,8 +9,8 @@ from pathlib import Path
 import psutil
 from StudioProject import ROOT,REPO,PROJECT_ROOT,regular,git,sha,source_identity
 
-IMAGES=("StudioBeforeSelection","StudioConfirm","StudioArrival","StudioWalked",
-        "StudioLeaveConfirm","StudioReturnConfirm","StudioReentered")
+IMAGES=("StudioBeforeSelection","StudioConfirm","StudioArrivalCold","StudioArrival","StudioWalked",
+        "StudioLeaveConfirm","StudioReturnConfirm","StudioReenteredCold","StudioReentered")
 
 def inspect_adaptive(data,visits):
     worlds=re.findall(r"STUDIO_WORLD ready=1 version=2 seed=([a-f0-9]+) digest=([a-f0-9]+) mesh_vertices=(\d+) triangles=(\d+) water_triangles=(\d+)",data)
@@ -23,7 +23,16 @@ def inspect_adaptive(data,visits):
         if world[0]!="57494c44574f4f44" or int(world[4])<=0 or coarse+half+quarter!=512*512 or min(coarse,half,quarter)<=0 or budget!=1500000 or not 524288<faces<=budget or vertices!=int(world[2]) or faces!=int(world[3]) or float(plan[6])<=0 or n<36 or seams<=0 or float(trace[2])>1.5 or float(trace[3])<.95:
             raise RuntimeError("Adaptive topology, budget or real collision readback invalid")
     return worlds,{"plans":plans,"collision_traces":traces}
-def inspect(log,profile,commit,attempt,exit_code):
+def inspect_scenic(data,visits,ground_trial=False):
+    plans=re.findall(r"STUDIO_ARRIVAL_PLAN scenic=(\d+) xy_m=([^ ]+) height_m=([^ ]+) heading=([^ ]+) mature_near=(\d+) mature_ahead=(\d+) rooted_ahead=(\d+) species_ahead=(\d+) score=([^\r\n]+)",data)
+    mode="private_height_blend_trial admitted=1 actual=MI_WildwoodStudioGround" if ground_trial else "exact_reference admitted=1 actual=MI_wjvpaff"
+    colors="ecological=1 neutral_reference=0" if ground_trial else "ecological=0 neutral_reference=1"
+    if len(plans)!=visits or len(set(plans))!=1 or any(p[0]!="1" or int(p[4])<5 or int(p[5])<5 or int(p[6])<6 or int(p[7])!=2 for p in plans):
+        raise RuntimeError("Actual safe mixed-forest scenic arrival plan missing")
+    if data.count("STUDIO_GROUND mode="+mode)!=visits or data.count("STUDIO_GROUND_VERTEX_COLOR "+colors)!=visits:
+        raise RuntimeError("Exact intended ground material and vertex-color mode absent")
+    return {"plan":plans[0],"ground_profile":"height_blend" if ground_trial else "exact_reference","geometry_parity_independent_of_material":True}
+def inspect(log,profile,commit,attempt,exit_code,ground_trial=False):
     if exit_code!=0:raise RuntimeError("Actual Studio game exit failed")
     data=log.read_text(encoding="utf8",errors="replace")
     stamps=re.findall(r"GENESIS_BUILD ([^\r\n]*)",data)
@@ -31,6 +40,9 @@ def inspect(log,profile,commit,attempt,exit_code):
     if "LogExit: Exiting." not in data or re.search(r"STUDIO_(?:REVIEW FAIL|WORLD refused|ART failed)|Fatal error|Ensure condition|Failed to compile Material",data):
         raise RuntimeError("Studio actual route failed or lacks terminal log")
     worlds,adaptive=inspect_adaptive(data,2)
+    scenic=inspect_scenic(data,2,ground_trial)
+    rendered=re.findall(r"STUDIO_RENDER_SETTLED phase=(\d+) cold_frame=(\d+) resident_frame=(\d+) frame=(\d+) (.+)",data)
+    if [r[0] for r in rendered]!=["1","3"] or any(int(r[2])<int(r[1]) or int(r[3])-int(r[2])<180 for r in rendered):raise RuntimeError("Actual cold and settled forest frame proof absent")
     wind=re.findall(r"STUDIO_WIND_OWNER phase=(\d+) actual_subsystem=1 amplitude=([.\d]+) wind_mps=([.\d]+)",data)
     if [phase for phase,amp,speed in wind]!=["1","3"] or any(not math.isfinite(float(amp)) or not math.isfinite(float(speed)) or float(amp)<0 or (float(speed)>.05 and float(amp)<=0) for phase,amp,speed in wind):
         raise RuntimeError("Native wind provider must resolve after rendering each real visit")
@@ -60,13 +72,13 @@ def inspect(log,profile,commit,attempt,exit_code):
         images[name]={"width":w,"height":h,"sha256":sha(path),"file":str(path)}
     if len({x["sha256"] for x in images.values()})!=len(images):raise RuntimeError("Duplicate native frames")
     return {"status":"LOCAL_EDITOR_ROUTE_PASS_PENDING_VISUAL_REVIEW","source":commit,"terrain_digest":worlds[0][1],
-            "walk_cm":float(walks[0]),"actual_tile_records":len(tiles),"adaptive_terrain":adaptive,"wind_owner":[{"phase":int(p),"amplitude":float(a),"wind_mps":float(w)} for p,a,w in wind],"native_art":art,"images":images,
+            "walk_cm":float(walks[0]),"actual_tile_records":len(tiles),"adaptive_terrain":adaptive,"scenic_arrival":scenic,"settled_render":rendered,"wind_owner":[{"phase":int(p),"amplitude":float(a),"wind_mps":float(w)} for p,a,w in wind],"native_art":art,"images":images,
             "saved_journey_authority":False,"package_built":False}
 
 REGIONS=("Forest","Bank","Raised","Slope","Offtrail","ForestReturn")
 COVERAGE_IMAGES=tuple("StudioCoverage"+scene+suffix for scene in REGIONS for suffix in ("Wide","Ground","GroundShifted","Walked"))+tuple("StudioCoverageForestWind"+suffix for suffix in ("A","B","C"))
 
-def inspect_coverage(log,profile,commit,attempt,exit_code):
+def inspect_coverage(log,profile,commit,attempt,exit_code,ground_trial=False):
     if exit_code!=0:raise RuntimeError("Actual coverage runtime exit failed")
     data=log.read_text(encoding="utf8",errors="replace")
     if re.findall(r"GENESIS_BUILD ([^\r\n]*)",data)!=[f"Studio {attempt} revision={commit[:8]}"] or "LogExit: Exiting." not in data or re.search(r"STUDIO_(?:COVERAGE FAIL|ART failed|WORLD refused)|Fatal error|Ensure condition|Failed to compile Material",data):
@@ -74,6 +86,7 @@ def inspect_coverage(log,profile,commit,attempt,exit_code):
     if data.count("STUDIO_COVERAGE_LOCAL PASS regions=6 diagnostic_relocations=1 local_walks=6 close_ground=6")!=1:
         raise RuntimeError("All coverage scopes were not actually completed")
     _,adaptive=inspect_adaptive(data,1)
+    scenic=inspect_scenic(data,1,ground_trial)
     regions={}
     for scene in REGIONS:
         patterns={
@@ -132,7 +145,7 @@ def inspect_coverage(log,profile,commit,attempt,exit_code):
     from ArtEvidence import inspect_art
     art=inspect_art(data)
     if art["repeat_visits"]<1 or "STUDIO_ART_RETIRE" not in data:raise RuntimeError("Actual terrain tile retirement/re-admission not witnessed")
-    return {"status":"LOCAL_EDITOR_COVERAGE_PASS_PENDING_VISUAL_REVIEW","source":commit,"regions":regions,"adaptive_terrain":adaptive,
+    return {"status":"LOCAL_EDITOR_COVERAGE_PASS_PENDING_VISUAL_REVIEW","source":commit,"regions":regions,"adaptive_terrain":adaptive,"scenic_arrival":scenic,
             "cold_world_entry_timing":world_timing[0],"tile_build_ms":{"count":len(stream_timing),"max":max(stream_timing),"median":sorted(stream_timing)[len(stream_timing)//2]},"temporal_wind":wind,"native_art":art,"images":images,"diagnostic_relocations":True,
             "continuous_world_walk_claim":False,"branch_motion_acceptance":False,"package_built":False}
 

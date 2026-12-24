@@ -7,6 +7,8 @@
 #include "Engine/World.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/Character.h"
+#include "Camera/PlayerCameraManager.h"
+#include "HAL/IConsoleManager.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "HAL/FileManager.h"
 #include "InputKeyEventArgs.h"
@@ -94,6 +96,22 @@ bool AWayfinderHUD::StudioReviewStep(float)
             if(!FMath::IsFinite(Amp)||Amp<0.)return Now<StudioReviewAt+40.?true:Fail(TEXT("native wind still unresolved after rendering"));
             const double Wind=Site->WindAt(GetWorld()->GetTimeSeconds()).Size();
             if(Wind>.05&&Amp<=0.)return Now<StudioReviewAt+40.?true:Fail(TEXT("nonzero live wind not resolved"));
+            if(!StudioColdFrame){
+                StudioColdFrame=GFrameCounter;
+                Shot(Phase==1?TEXT("StudioArrivalCold"):TEXT("StudioReenteredCold"));
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_RENDER_COLD phase=%d frame=%llu"),Phase,static_cast<unsigned long long>(StudioColdFrame));
+                return true;
+            }
+            int32 Near=0,Canopy=0;
+            if(!Site->StudioArrivalResident(Near,Canopy))return Now<StudioReviewAt+180.?true:Fail(TEXT("actual surrounding forest residency did not settle"));
+            if(!StudioResidentFrame){StudioResidentFrame=GFrameCounter;return true;}
+            if(GFrameCounter<StudioResidentFrame+180)return Now<StudioReviewAt+180.?true:Fail(TEXT("actual rendered forest settle deadline"));
+            const auto CVar=[](const TCHAR* Name){const auto* C=IConsoleManager::Get().FindConsoleVariable(Name);return C?C->GetFloat():-999.;};
+            const double Yaw=PC->GetControlRotation().Yaw,Camera=PC->PlayerCameraManager?PC->PlayerCameraManager->GetCameraRotation().Yaw:Yaw;
+            if(FMath::Abs(FMath::FindDeltaAngleDegrees(Yaw,Site->StudioArrivalYaw()))>5.)return Fail(TEXT("actual scenic arrival facing mismatch"));
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_RENDER_SETTLED phase=%d cold_frame=%llu resident_frame=%llu frame=%llu near=%d canopy=%d requested_yaw=%.3f control_yaw=%.3f camera_yaw=%.3f nanite=%.3f foliage=%.3f screen_pct=%.3f pixels_edge=%.3f"),
+                Phase,static_cast<unsigned long long>(StudioColdFrame),static_cast<unsigned long long>(StudioResidentFrame),static_cast<unsigned long long>(GFrameCounter),Near,Canopy,Site->StudioArrivalYaw(),Yaw,Camera,
+                CVar(TEXT("r.Nanite")),CVar(TEXT("r.Nanite.Foliage")),CVar(TEXT("r.ScreenPercentage")),CVar(TEXT("r.Nanite.MaxPixelsPerEdge")));
             UE_LOG(LogTemp,Display,TEXT("STUDIO_WIND_OWNER phase=%d actual_subsystem=1 amplitude=%.6f wind_mps=%.6f"),Phase,Amp,Wind);
             const auto R=Site->SampleEnvironment(Walker->GetActorLocation());double Floor=0.;
             if(!R.bValid||R.Water.Valid||!Site->FloorAt(Walker->GetActorLocation(),Floor))return Fail(TEXT("authoritative floor readback"));

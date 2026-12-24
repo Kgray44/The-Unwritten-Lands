@@ -27,7 +27,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
        !FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-")))return false;
     static int32 Region=0;static AIsland::FStudioCoveragePoint Anchor,FirstAnchor;
     static TArray<FVector2D> Chosen;static TArray<double> Wall,Gpu,Game;
-    static uint64 PriorFrame=0;static double PriorWall=0.,StageDeadline=0.;
+    static uint64 PriorFrame=0,ResidentFrame=0;static double PriorWall=0.,StageDeadline=0.;
     static FVector LocalWalkStart=FVector::ZeroVector,GroundWalkStart=FVector::ZeroVector,WindCamera=FVector::ZeroVector;
     static FKey SideKey=EKeys::D;
     static FRotator WindRotation=FRotator::ZeroRotator;
@@ -85,10 +85,10 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         PC->SetControlRotation(FRotator(-4,Anchor.LookYaw,0));
         UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_ANCHOR scene=%s xy_m=%.3f,%.3f height_m=%.3f slope=%.4f wet_distance_m=%.2f canopy=%.3f fern=%.3f rock=%.3f moisture=%.3f exposure=%.3f near_tiles=%d canopy_tiles=%d diagnostic=1"),
             Names[Region],Anchor.LocalM.X,Anchor.LocalM.Y,Anchor.HeightM,Anchor.Slope,Anchor.WetDistanceM,Anchor.Canopy,Anchor.Fern,Anchor.Rock,Anchor.Moisture,Anchor.Exposure,Near,Canopy);
-        Next(2.);break;
+        ResidentFrame=GFrameCounter;Next(2.);break;
     }
     case 2:
-        if(!Grounded())return true;
+        if(!Grounded()||GFrameCounter<ResidentFrame+180)return true;
         if(!Site->StudioCoverageArtWitness(Anchor,Names[Region]))return Fail(TEXT("actual resident terrain/asset seat witness missing"));
         ReadLighting();Shot(TEXT("Wide"));Next(.7);break;
     case 3:

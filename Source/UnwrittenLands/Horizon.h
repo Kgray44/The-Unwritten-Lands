@@ -526,6 +526,8 @@ public:
     void AdvanceStudio(float Delta);
     void EndStudio();
     bool StudioLanding(FVector& Location,int32 Offset) const;
+    double StudioArrivalYaw() const;
+    bool StudioArrivalResident(int32& Near,int32& Canopy) const;
     bool StudioGround(const FVector& WorldPosition,double& Height,FCoastalWater* Water,FVector* Normal) const;
     float StudioElevation(FVector2D Metres) const;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT

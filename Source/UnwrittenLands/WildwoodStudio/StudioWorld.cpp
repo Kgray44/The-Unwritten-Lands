@@ -1,6 +1,7 @@
 #include "../Horizon.h"
 #include "StudioTerrain.h"
 #include "StudioAdaptiveField.h"
+#include "StudioArrivalPlan.h"
 #include "StudioRoute.h"
 #include "StudioGroundNative.h"
 #include "ForestArtNative.h"
@@ -28,6 +29,7 @@ struct FWildwoodStudioRun
     FTileMap NearTiles,CanopyTiles;
     TSet<FIntPoint> FailedNear,FailedCanopy;
     FVector2D SpawnM=FVector2D::ZeroVector;
+    double SpawnYaw=0.;
     double NextTile=0.;
 };
 namespace {
@@ -179,29 +181,24 @@ bool AIsland::BuildStudio()
         const double MX=Run.Mesh.X(V),MY=Run.Mesh.Y(V);
         Pos.Emplace(MX*100.,MY*100.,double(V.HeightM)*100.);
         UV.Emplace(MX*.5,MY*.5);Metres.Emplace(MX,MY);
-        Colors.Emplace(V.Moisture,V.Canopy,V.Rock,V.Exposure);
+        // Original scan material receives authored neutral vertex color; only our explicit layered trial consumes ecology RGBA.
+        Colors.Add(FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioGroundTrial"))?FLinearColor(V.Moisture,V.Canopy,V.Rock,V.Exposure):FLinearColor::White);
         Normals.Emplace(V.NX,V.NY,V.NZ);
         Tangents.Emplace(FVector(1.,0.,-double(V.NX)/V.NZ).GetSafeNormal(),false);
     }
     for(const auto Index:MeshIndices)Triangles.Add(int32(Index));
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_VERTEX_COLOR ecological=%d neutral_reference=%d"),int32(FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioGroundTrial"))),int32(!FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioGroundTrial"))));
     UE_LOG(LogTemp,Display,TEXT("STUDIO_ADAPTIVE_TERRAIN coarse=%llu half=%llu quarter=%llu vertices=%d triangles=%d budget=%llu fine_relief_m=%.3f"),
         uint64(Plan.Levels[0]),uint64(Plan.Levels[1]),uint64(Plan.Levels[2]),Pos.Num(),Triangles.Num()/3,uint64(Plan.Budget),Spec.FineReliefM);
-    // Choose a real, gentle and dry arrival before vegetation is admitted.
-    bool Found=false;
-    for(int32 Radius=0;Radius<=96&&!Found;Radius+=4)
-        for(int32 Y=-Radius;Y<=Radius&&!Found;Y+=4)for(int32 X=-Radius;X<=Radius&&!Found;X+=4)
-        {
-            if(FMath::Max(FMath::Abs(X),FMath::Abs(Y))!=Radius)continue;
-            FStudioPlane Arrival;if(!Query(Run,X,Y,Arrival))continue;
-            const auto& Q=Arrival.Site;
-            if(Q.Wet||Q.Channel||Q.NZ<.92||Q.HeightM<2.||Q.DrainageM<5.)continue;
-            bool Clear=true;
-            for(const FVector2D& D:{FVector2D(1,0),FVector2D(-1,0),FVector2D(0,1),FVector2D(0,-1)}){
-                FStudioPlane P;if(!Query(Run,X+D.X,Y+D.Y,P)||P.W>P.H||P.Normal.Z<.9||FMath::Abs(P.H-Q.HeightM)>.45)Clear=false;
-            }
-            if(Clear){Run.SpawnM=FVector2D(X,Y);Found=true;}
-        }
-    if(!Found)return false;
+    // Scenic but physically conservative arrival: same actual terrain/forest
+    // sample authority as rendering and collision; no authored clearing or
+    // changed geography selected just for favorable screenshots.
+    const auto ArrivalSample=[&](double X,double Y){return ArtSite(Run,X,Y);};
+    const auto Arrival=WildwoodStudio::RankStudioArrival(StudioSeed,ArrivalSample,Run.Crowns);
+    if(!Arrival.Valid)return false;
+    Run.SpawnM=FVector2D(Arrival.X,Arrival.Y);Run.SpawnYaw=Arrival.YawDegrees;
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_ARRIVAL_PLAN scenic=%d xy_m=%.2f,%.2f height_m=%.3f heading=%.2f mature_near=%d mature_ahead=%d rooted_ahead=%d species_ahead=%d score=%.4f"),
+        int32(Arrival.Scenic),Arrival.X,Arrival.Y,Arrival.Height,Arrival.YawDegrees,Arrival.MatureNear,Arrival.MatureAhead,Arrival.RootedAhead,Arrival.SpeciesAhead,Arrival.Score);
     Surface=NewObject<UGenesisTerrain>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
     Surface->SetupAttachment(Land);Surface->SetCollisionProfileName(TEXT("BlockAll"));Surface->bUseAsyncCooking=false;
     Generated.Add(Surface);
@@ -271,6 +268,19 @@ bool AIsland::StudioGround(const FVector& WorldPosition,double& Height,FCoastalW
 float AIsland::StudioElevation(FVector2D M) const
 {
     FStudioPlane P;return StudioRun&&Query(*StudioRun,M.X,M.Y,P)?float(P.H):-24.f;
+}
+double AIsland::StudioArrivalYaw() const{return StudioRun?StudioRun->SpawnYaw:0.;}
+bool AIsland::StudioArrivalResident(int32& Near,int32& Canopy) const
+{
+    if(!StudioRun||!Ready)return false;
+    const auto& Run=*StudioRun;Near=Run.NearTiles.Num();Canopy=Run.CanopyTiles.Num();
+    const FIntPoint K=TileAt(Run.SpawnM);constexpr int32 Bound=int32(StudioExtent/16.);
+    for(int32 Y=-8;Y<=8;++Y)for(int32 X=-8;X<=8;++X){
+        const auto N=K+FIntPoint(X,Y);if(N.X< -Bound||N.X>=Bound||N.Y< -Bound||N.Y>=Bound)continue;
+        if(!Run.CanopyTiles.Contains(N))return false;
+        if(FMath::Max(FMath::Abs(X),FMath::Abs(Y))<=4&&!Run.NearTiles.Contains(N))return false;
+    }
+    return true;
 }
 bool AIsland::StudioLanding(FVector& Location,int32 Offset) const
 {
