@@ -1,10 +1,13 @@
-param([Parameter(Mandatory=$true)][string]$Sha,[Parameter(Mandatory=$true)][string]$Attempt,[switch]$Direct)
+param([Parameter(Mandatory=$true)][string]$Sha,[Parameter(Mandatory=$true)][string]$Attempt,[string]$CopyRoot,[switch]$Direct)
 $ErrorActionPreference='Stop'
 if($Sha -cnotmatch '^[a-f0-9]{40}$' -or $Attempt -cnotmatch '^[a-z0-9-]{1,24}$'){throw 'Exact Studio qualification identity required'}
 $Root='D:\UnwrittenLands'
-$copy=Join-Path $Root ('WildwoodStudioRuntime\'+$Sha.Substring(0,12))
+$baseRoot=Join-Path $Root 'WildwoodStudioRuntime'
+$copy=if($CopyRoot){[IO.Path]::GetFullPath($CopyRoot)}else{Join-Path $baseRoot $Sha.Substring(0,12)}
+if((Split-Path $copy) -ne $baseRoot){throw 'Exact isolated Studio copy root required'}
 $project=Join-Path $copy 'Project'
 $receipt=Get-Content -LiteralPath (Join-Path $copy 'studio-copy.json') -Raw | ConvertFrom-Json
+if((Split-Path $copy -Leaf) -ne $Sha.Substring(0,12)){if(!$receipt.repair -or (Split-Path $copy -Leaf) -ne $receipt.repair.previous_source.Substring(0,12)){throw 'Exact repaired Studio lineage required'}}
 $result=Get-Content -LiteralPath (Join-Path $Root ('Evidence\studio-native-'+$Sha.Substring(0,8)+'-'+$Attempt+'-result.json')) -Raw | ConvertFrom-Json
 if($receipt.source -cne $Sha -or $receipt.project -ne $project -or $result.source -cne $Sha -or
    $result.status -ne 'LOCAL_EDITOR_ROUTE_PASS_PENDING_VISUAL_REVIEW' -or $result.project -ne $project -or

@@ -92,10 +92,17 @@ def monitored(P,args,log,timeout):
             stop_owned(child,owner);raise
         return child.returncode,round(time.monotonic()-start,3)
 
-def qualify(commit,attempt):
+def qualify(commit,attempt,copy_root=None):
     if git("rev-parse","HEAD").strip()!=commit or git("status","--porcelain"):raise RuntimeError("Clean exact source required")
-    copy=PROJECT_ROOT/commit[:12]
+    copy=Path(copy_root) if copy_root else PROJECT_ROOT/commit[:12]
+    if not copy.is_absolute() or copy.parent!=PROJECT_ROOT or copy.resolve()!=copy:raise RuntimeError("Exact isolated Studio copy root required")
     receipt=regular(copy,copy/"studio-copy.json");record=json.loads(receipt.read_text())
+    if copy.name!=commit[:12]:
+        repair=record.get("repair",{})
+        if copy.name!=repair.get("previous_source","")[:12] or not re.fullmatch("[a-f0-9]{40}",repair.get("previous_source","")):
+            raise RuntimeError("Exact repaired Studio lineage required")
+        archived=copy/"source-repair-history"/(repair["previous_source"][:12]+"--"+commit[:12])/"studio-copy.before.json"
+        if sha(regular(copy,archived))!=repair.get("previous_copy_receipt_sha256"):raise RuntimeError("Prior Studio receipt changed")
     work=copy/"Project"
     if record.get("source")!=commit or Path(record.get("project",""))!=work or record.get("package_built") is not False or record.get("saved_journey_authority") is not False:
         raise RuntimeError("Exact isolated project copy receipt mismatch")
@@ -150,7 +157,8 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument("--qualify",action="store_true",required=True)
     parser.add_argument("--sha",required=True);parser.add_argument("--attempt",required=True)
     parser.add_argument("--owner-native-slot-reviewed",action="store_true",required=True)
+    parser.add_argument("--copy-root",help="Explicit retained Studio project after verified narrow source repair")
     a=parser.parse_args()
     if not re.fullmatch("[a-f0-9]{40}",a.sha) or not re.fullmatch("[a-z0-9-]{1,24}",a.attempt):raise ValueError("Exact source and bounded attempt required")
-    print(json.dumps(qualify(a.sha,a.attempt),indent=2))
+    print(json.dumps(qualify(a.sha,a.attempt,a.copy_root),indent=2))
 if __name__=="__main__":main()

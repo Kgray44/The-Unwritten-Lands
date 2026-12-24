@@ -220,8 +220,8 @@ bool AIsland::StudioLanding(FVector& Location,int32 Offset) const
 void AIsland::AdvanceStudio(float)
 {
     if(!StudioRun||!Ready)return;
-    auto& Run=*StudioRun;const auto* PC=UGameplayStatics::GetPlayerController(this,0);
-    const auto* Walker=PC?PC->GetPawn():nullptr;if(!Walker)return;
+    auto& Run=*StudioRun;APlayerController* PC=UGameplayStatics::GetPlayerController(this,0);
+    APawn* Walker=PC?PC->GetPawn().Get():nullptr;if(!Walker)return;
     const double Now=GetWorld()->GetTimeSeconds();if(Now<Run.NextTile)return;
     Run.NextTile=Now+.025;
     WildwoodStudio::ForestArt::SetStudioWind(*GetWorld(),WindAt(Now));

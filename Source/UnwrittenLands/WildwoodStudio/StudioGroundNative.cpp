@@ -1,4 +1,4 @@
-#include "WildwoodStudio/StudioGroundNative.h"
+#include "StudioGroundNative.h"
 #include "CoreMinimal.h"
 #include "Engine/Texture.h"
 #include "Materials/MaterialInterface.h"

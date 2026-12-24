@@ -23,7 +23,7 @@ import LivingGroundAdmission
 import LocalOutfit
 
 ROOT=Path(r"D:\UnwrittenLands")
-REPO=ROOT/"WildwoodStudio"
+REPO=Path(__file__).resolve().parents[1]
 PROJECT_ROOT=ROOT/"WildwoodStudioRuntime"
 STAGE=ROOT/"LanternLivingGroundStudy"
 OUTFIT=ROOT/"Material-Practice-Resume"
