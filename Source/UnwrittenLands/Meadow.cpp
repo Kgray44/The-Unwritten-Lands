@@ -970,12 +970,12 @@ void AIsland::AddLanternCoverTile(FIntPoint Key,const TArray<FTransform>& Canoni
             if(!Habitat(X,Y,H,Z) || R::Unit(Offer.Seed^0xa1full)>=E::Chance(H))
             {LastReject=Reject::Ground;++TryGround;continue;}
             const uint64 Seed=R::Mix(Offer.Seed+uint64(Attempt)*0x9e3779b97f4a7c15ull);
-            const auto Role=E::Species(H,R::Unit(Seed^0xd351ull));
-            const auto Variant=E::Variant(Role,Seed,unsigned(Offers.Num()),H.Pocket);
-            const unsigned Slot=E::Batch(Role,Variant);
-            const auto KindOf=Role==E::Role::Grass?Kind::Grass:Role==E::Role::Fern?Kind::Fern:
-                              Role==E::Role::Bloom?Kind::Flower:Kind::Moss;
-            if(!Meshes[Slot])Meshes[Slot]=CoverVariant(KindOf,TileSeed^uint64(0x823+unsigned(Role)),Variant);
+            const auto CoverSpeciesRole=E::Species(H,R::Unit(Seed^0xd351ull));
+            const auto Variant=E::Variant(CoverSpeciesRole,Seed,unsigned(Offers.Num()),H.Pocket);
+            const unsigned Slot=E::Batch(CoverSpeciesRole,Variant);
+            const auto KindOf=CoverSpeciesRole==E::Role::Grass?Kind::Grass:CoverSpeciesRole==E::Role::Fern?Kind::Fern:
+                              CoverSpeciesRole==E::Role::Bloom?Kind::Flower:Kind::Moss;
+            if(!Meshes[Slot])Meshes[Slot]=CoverVariant(KindOf,TileSeed^uint64(0x823+unsigned(CoverSpeciesRole)),Variant);
             auto* Mesh=Meshes[Slot];
             if(!Mesh || Mesh->IsCompiling() || !Mesh->HasValidRenderData(true))
             {++Missing;break;}
@@ -983,8 +983,8 @@ void AIsland::AddLanternCoverTile(FIntPoint Key,const TArray<FTransform>& Canoni
             if(!Bounds.IsValid || Bounds.GetSize().GetMin()<=1.)
             {++Missing;break;}
             const FVector Dim=Bounds.GetSize();
-            const double Size=E::Scale(Role,Dim.X,Dim.Y,Dim.Z,Seed^0x67eull,H.Pocket);
-            const double Radius=E::ClearanceM(Role,Dim.X,Dim.Y,Dim.Z,Size);
+            const double Size=E::Scale(CoverSpeciesRole,Dim.X,Dim.Y,Dim.Z,Seed^0x67eull,H.Pocket);
+            const double Radius=E::ClearanceM(CoverSpeciesRole,Dim.X,Dim.Y,Dim.Z,Size);
             if(!(Size>0.) || Radius>BT::RadiusLimit || BT::Lane(X,Y,Radius) || !BT::RootFree(*Trees,*Terrain,X,Y,Radius))
             {LastReject=Reject::Root;++TryRoots;continue;}
             const FVector Local(100.*X,100.*Y,100.*Z);
@@ -1000,7 +1000,7 @@ void AIsland::AddLanternCoverTile(FIntPoint Key,const TArray<FTransform>& Canoni
             {
                 // Leaves can interweave but distinct roots must not overlap.
                 // This does not alter the physical canonical Meadow or forage.
-                const double Gap=E::CanonicalHeelGapCm(Role);
+                const double Gap=E::CanonicalHeelGapCm(CoverSpeciesRole);
                 for(int J=Offer.V-1;!Blocked && J<=Offer.V+1;++J)for(int I=Offer.U-1;!Blocked && I<=Offer.U+1;++I)
                     if(const auto* Roots=CanonicalHeels.Find(FIntPoint(I,J)))
                         for(const auto& Root:*Roots)

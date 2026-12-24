@@ -550,10 +550,10 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
             LanternWindSpeciesCamera=Fixed; PC->SetViewTarget(Fixed);
             if(Coverage && FParse::Param(Cmd,TEXT("LanternWindPoseWitness")))
             {
-                auto* Local=PC->GetLocalPlayer();auto* Viewport=Local?Local->ViewportClient.Get():nullptr;
-                if(!Viewport || LanternWindPreviousDynamicShadows.IsSet())return false;
-                LanternWindPreviousDynamicShadows=bool(Viewport->EngineShowFlags.DynamicShadows);
-                Viewport->EngineShowFlags.SetDynamicShadows(false);
+                auto* Local=PC->GetLocalPlayer();auto* WindViewportClient=Local?Local->ViewportClient.Get():nullptr;
+                if(!WindViewportClient || LanternWindPreviousDynamicShadows.IsSet())return false;
+                LanternWindPreviousDynamicShadows=bool(WindViewportClient->EngineShowFlags.DynamicShadows);
+                WindViewportClient->EngineShowFlags.SetDynamicShadows(false);
             }
             UE_LOG(LogTemp,Display,TEXT("LANTERN_WIND_CAMERA_VISIBILITY pawn_hidden=%d attached=%d newly_hidden=%d sightline=3"),
                 int(PC->HiddenActors.Contains(TObjectPtr<AActor>(Walker))),OwnActors.Num()-1,LanternWindCameraHiddenActors.Num());
@@ -638,10 +638,10 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
                 PC->SetViewTarget(Walker); Fixed->Destroy(); LanternWindSpeciesCamera.Reset(); LanternWindSpeciesRoot.Reset(); LanternWindSourcePose.Reset(); LanternWindContactWorld.Reset(); LanternWindSourceGroup.Reset(); LanternWindSourceIndex=INDEX_NONE;
                 if(LanternWindPreviousDynamicShadows.IsSet())
                 {
-                    auto* Local=PC->GetLocalPlayer();auto* Viewport=Local?Local->ViewportClient.Get():nullptr;
-                    if(!Viewport)return false;
-                    Viewport->EngineShowFlags.SetDynamicShadows(LanternWindPreviousDynamicShadows.GetValue());
-                    UE_LOG(LogTemp,Display,TEXT("LANTERN_WIND_SHADOW_RESTORE dynamic=%d"),int32(Viewport->EngineShowFlags.DynamicShadows));
+                    auto* Local=PC->GetLocalPlayer();auto* WindViewportClient=Local?Local->ViewportClient.Get():nullptr;
+                    if(!WindViewportClient)return false;
+                    WindViewportClient->EngineShowFlags.SetDynamicShadows(LanternWindPreviousDynamicShadows.GetValue());
+                    UE_LOG(LogTemp,Display,TEXT("LANTERN_WIND_SHADOW_RESTORE dynamic=%d"),int32(WindViewportClient->EngineShowFlags.DynamicShadows));
                     LanternWindPreviousDynamicShadows.Reset();
                 }
                 int32 Restored=0;
@@ -708,15 +708,15 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
                 if(!PoseRead || !ActualPose.Equals(Pose,.005))return false;
                 if(FParse::Param(Cmd,TEXT("LanternWindPoseWitness")))
                 {
-                    auto* Local=PC->GetLocalPlayer();auto* Viewport=Local?Local->ViewportClient.Get():nullptr;
-                    if(!Viewport || !LanternWindPreviousDynamicShadows.IsSet() || Viewport->EngineShowFlags.DynamicShadows)return false;
+                    auto* Local=PC->GetLocalPlayer();auto* WindViewportClient=Local?Local->ViewportClient.Get():nullptr;
+                    if(!WindViewportClient || !LanternWindPreviousDynamicShadows.IsSet() || WindViewportClient->EngineShowFlags.DynamicShadows)return false;
                     UE_LOG(LogTemp,Display,TEXT("LANTERN_WIND_SHADOW_ISOLATION asset=%s state=%s dynamic=0 same_source_pose=1"),
                         *LanternWindSpeciesAsset,Calm?TEXT("calm"):TEXT("breeze"));
                 }
                 else
                 {
-                    auto* Local=PC->GetLocalPlayer();auto* Viewport=Local?Local->ViewportClient.Get():nullptr;
-                    if(!Viewport || !Viewport->EngineShowFlags.DynamicShadows || LanternWindPreviousDynamicShadows.IsSet())return false;
+                    auto* Local=PC->GetLocalPlayer();auto* WindViewportClient=Local?Local->ViewportClient.Get():nullptr;
+                    if(!WindViewportClient || !WindViewportClient->EngineShowFlags.DynamicShadows || LanternWindPreviousDynamicShadows.IsSet())return false;
                     UE_LOG(LogTemp,Display,TEXT("LANTERN_WIND_NORMAL_CONTEXT asset=%s state=%s dynamic=1 same_source_pose=1"),
                         *LanternWindSpeciesAsset,Calm?TEXT("calm"):TEXT("breeze"));
                 }
@@ -732,9 +732,9 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
                 UE_LOG(LogTemp,Display,TEXT("LANTERN_WIND_FRAME_BOUNDS asset=%s state=%s box=%.2f,%.2f,%.2f,%.2f full=%d"),
                     *LanternWindSpeciesAsset,Calm?TEXT("calm"):TEXT("breeze"),MinX,MinY,MaxX,MaxY,int32(Full));
                 FString Contacts;
-                for(const auto& P:LanternWindContactWorld)
+                for(const auto& ContactPoint:LanternWindContactWorld)
                 {
-                    FVector2D Screen;if(!PC->ProjectWorldLocationToScreen(P,Screen))continue;
+                    FVector2D Screen;if(!PC->ProjectWorldLocationToScreen(ContactPoint,Screen))continue;
                     if(Screen.X<24. || Screen.Y<24. || Screen.X>Width-24. || Screen.Y>Height-24.)continue;
                     if(!Contacts.IsEmpty())Contacts+=TEXT(";");
                     Contacts+=FString::Printf(TEXT("%.2f,%.2f"),Screen.X,Screen.Y);
