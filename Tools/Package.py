@@ -477,8 +477,9 @@ def enqueue(summary, level, limitations, *, checkpoint=None):
                 raise RuntimeError("Private D-only Lantern comparison preview required")
             job["lantern_test_preview"]=True
             if os.environ.get("UNWRITTEN_LANTERN_OWNER_V7_PREVIEW")=="1":
-                required_receipt="a49cd0b2792fa4477eea9f4c1d99d3f8fec489c6b566d6bece3697ac70c8061d"
-                if private_lantern.get("receipt_sha256")!=required_receipt or not private_lantern.get("ground_organic_upland") or not private_lantern.get("aspen_trial") or private_lantern.get("native_alder_trial"):
+                from OrganicFloorAdmission import preview_receipt_sha
+                required_receipt=preview_receipt_sha()
+                if private_lantern.get("receipt_sha256")!=required_receipt or not private_lantern.get("ground_sm5_sampler") or not private_lantern.get("aspen_trial") or private_lantern.get("native_alder_trial"):
                     raise RuntimeError("Exact owner-requested V7 comparison preview only")
                 job["owner_v7_roster_preview"]=True
 
@@ -1051,6 +1052,10 @@ def _cook(job, *, serial=False):
     player_window()
     write(LOG / (key + "-files.json"), Retention.manifest(slot))
     try:
+        if job.get("owner_v7_roster_preview"):
+            cook_text=(LOG/(key+"-UAT.log")).read_text(errors="replace")
+            if re.search(r"Failed to compile Material .*Default Material will be used in game|Cooking a material resource .*doesn.t have a valid ShaderMap|maximum ps_5_0 sampler register index",cook_text):
+                raise SmokeFailed("Completed cook contains invalid material shader; rejected before gameplay")
         smoke(job)
     except SmokeFailed as error:
         # Only a completed test with a failed result permits cleanup. Preserve

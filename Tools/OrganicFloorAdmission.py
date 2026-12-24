@@ -86,3 +86,25 @@ def validate_upland(ground,rows,expected):
     assert p.get("fresh_texture_bindings")==ground["organic_study"]["fresh_texture_bindings"]
     assert type(p.get("fresh_dependency_count")) is int and p["fresh_dependency_count"]>=9
     return True
+
+UPLAND_SM5_SHA="c3ed43f832aea707d83f5159198ab193632246801eacf9b648ed1891f7db3f81"
+UPLAND_SM5_POLICY="habitat_organic_upland_shared_sampler_v8"
+def preview_receipt_sha():
+    import json
+    from pathlib import Path
+    pin=json.loads(Path(__file__).with_name("OrganicSM5ReceiptPin.json").read_text(encoding="utf8"))
+    assert pin["shader_sha256"]==UPLAND_SM5_SHA and hexsha(pin["receipt_sha256"]) and hexsha(pin["compiled_sm5_sha256"])
+    return pin["receipt_sha256"]
+def validate_upland_sm5(ground,rows,expected):
+    assert ground.get("runtime_code_sha256")==UPLAND_SM5_SHA and ground.get("prior_runtime_code_sha256")==UPLAND_SHA and ground.get("ecology_policy")==UPLAND_SM5_POLICY
+    prior={**ground,"runtime_code_sha256":UPLAND_SHA,"prior_runtime_code_sha256":GLADE_SHA,"ecology_policy":UPLAND_POLICY}
+    assert validate_upland(prior,rows,expected)
+    witness=ground["sampler_fix"]
+    assert witness["prior_receipt_sha256"]=="a49cd0b2792fa4477eea9f4c1d99d3f8fec489c6b566d6bece3697ac70c8061d" and witness["prior_shader_sha256"]==UPLAND_SHA
+    assert witness["fresh_verified"] is True and witness["fresh_shared_sampler_state_verified"] is True and witness["native_compile_errors"]==[] and witness["fxc_target"]=="ps_5_0"
+    samplers=witness["role_shared_samplers"]
+    assert set(samplers)=={"Lh"+name+role for name in ("Moss","Leaf","Needle") for role in ("Base","Normal","ORH")}
+    for role in ("Base","Normal","ORH"):
+        states=[samplers["Lh"+name+role] for name in ("Moss","Leaf","Needle")]
+        assert states[0]==states[1]==states[2] and set(states[0])=={"address_x","address_y","filter","lod_group"}
+    return True
