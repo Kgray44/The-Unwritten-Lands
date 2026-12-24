@@ -230,7 +230,8 @@ bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error,FStudioWindModeLease& 
             }else if(!CC0(K)){ UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_SOURCE role=%u variant=%u source=%s width_m=%.5f depth_m=%.5f height_m=%.5f"),R,V,*Mesh->GetPathName(),Size.WidthM,Size.DepthM,Size.HeightM);}
         }
     }
-    Measured.CC0Production=CC0Enabled();Measured.SpatialLayers=true;Measured.GeologicalLayers=true;Out=Measured;return true;
+    Measured.CC0Production=CC0Enabled();Measured.SpatialLayers=true;Measured.GeologicalLayers=true;
+    Measured.SlopePockets=Measured.CC0Production&&FParse::Param(FCommandLine::Get(),TEXT("StudioSlopePockets"));Out=Measured;return true;
 }
 #if UE_BUILD_DEVELOPMENT
 bool VerifyPrivateCookedPalette(FString& Error)

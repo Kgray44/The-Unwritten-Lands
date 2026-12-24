@@ -208,6 +208,16 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
             UE_LOG(LogTemp,Display,TEXT("STUDIO_CC0_TILE tile=%d,%d shrub_middle=%u shrub_fringe=%u nettle=%u moss=%u deadfall=%u root=%u requested=%u budget_rejected=%u"),Key.X,Key.Y,
                 Counts[unsigned(Role::ShrubMiddle)],Counts[unsigned(Role::ShrubFringe)],Counts[unsigned(Role::Nettle)],Counts[unsigned(Role::LivingMoss)],Counts[unsigned(Role::ScanDeadfall)],Counts[unsigned(Role::ScanRoot)],Plan.CC0Requested,Plan.CC0BudgetRejected);
         }
+        if(Run.Crowns.SlopePockets){
+            unsigned Pockets=0,Grasses=0,Ferns=0;double MinGrade=1.,MaxGrade=0.;std::uint64_t PocketIds=0;
+            for(const auto& P:Plan.Items)if(P.SlopePocket){
+                const auto H=Sample(P.X,P.Y);++Pockets;Grasses+=unsigned(P.Kind==Role::Grass);Ferns+=unsigned(P.Kind==Role::Fern);
+                MinGrade=FMath::Min(MinGrade,H.Slope);MaxGrade=FMath::Max(MaxGrade,H.Slope);PocketIds=Mix(PocketIds^P.Id);
+            }
+            if(Pockets!=Plan.SlopePocketAccepted||Grasses+Ferns!=Pockets||Pockets>24){WildwoodStudio::ForestArt::RetireTile(Owner,*Tile);Failed.Add(Key);return false;}
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_SLOPE_POCKETS tile=%d,%d requested=%u accepted=%u grasses=%u ferns=%u min_slope=%.6f max_slope=%.6f ids=%016llx max_tile_seat_cm=%.6f actual_tile_build=1"),
+                Key.X,Key.Y,Plan.SlopePocketRequested,Pockets,Grasses,Ferns,Pockets?MinGrade:0.,MaxGrade,static_cast<unsigned long long>(PocketIds),MaxSeat);
+        }
         UE_LOG(LogTemp,Display,TEXT("STUDIO_ECOLOGY_TILE tile=%d,%d parents=%u companions=%u young=%u deadfall=%u ledges=%u bank=%u mass_requested=%u mass_budget_rejected=%u mandatory_overflow=%u"),Key.X,Key.Y,Parents,Children,Trunks,Logs,Rocks,Bank,Plan.GroundMassRequested,Plan.GroundMassBudgetRejected,Plan.Truncated);
     }
     if(Canopy){
