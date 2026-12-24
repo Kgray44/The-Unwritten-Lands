@@ -56,6 +56,20 @@ def ground_texture_readback(data,stages,ground_trial):
         result[stage]={"parameters":rows,"summary":summaries[0]}
     return result
 
+def validate_distinct_route_images(images,curtain_review,ready):
+    groups={}
+    for name,row in images.items():groups.setdefault(row["sha256"],set()).add(name)
+    duplicates=[names for names in groups.values() if len(names)>1]
+    # Both cold captures show the same fully opaque player loading card,
+    # which can be byte identical at the same genuine phase. All seven
+    # scene/menu captures must remain distinct, including both settled worlds.
+    # Actual two separate curtain transition/readiness receipts are mandatory.
+    proper_curtains=(curtain_review and len(ready)==2 and
+                     int(ready[0][1])<int(ready[1][0]))
+    if duplicates and not (proper_curtains and duplicates==[{"StudioArrivalCold","StudioReenteredCold"}]):
+        raise RuntimeError("Duplicate native frames")
+    return bool(duplicates)
+
 def inspect(log,profile,commit,attempt,exit_code,ground_trial=False,curtain_review=False):
     if exit_code!=0:raise RuntimeError("Actual Studio game exit failed")
     data=log.read_text(encoding="utf8",errors="replace")
@@ -114,9 +128,9 @@ def inspect(log,profile,commit,attempt,exit_code,ground_trial=False,curtain_revi
         w,h=struct.unpack(">II",header[16:24])
         if (w,h)!=(1280,720) or path.stat().st_size<8192:raise RuntimeError("Incorrect actual frame dimensions")
         images[name]={"width":w,"height":h,"sha256":sha(path),"file":str(path)}
-    if len({x["sha256"] for x in images.values()})!=len(images):raise RuntimeError("Duplicate native frames")
+    identical_curtain=validate_distinct_route_images(images,curtain_review,ready)
     return {"status":"LOCAL_EDITOR_ROUTE_PASS_PENDING_VISUAL_REVIEW","source":commit,"terrain_digest":worlds[0][1],
-            "walk_cm":float(walks[0]),"actual_tile_records":len(tiles),"adaptive_terrain":adaptive,"scenic_arrival":scenic,"settled_render":rendered,"curtain_reviews":ready,"nanite_residency":residency,"ground_texture_readback":textures,"wind_owner":[{"phase":int(p),"amplitude":float(a),"wind_mps":float(w)} for p,a,w in wind],"native_art":art,"images":images,
+            "walk_cm":float(walks[0]),"actual_tile_records":len(tiles),"adaptive_terrain":adaptive,"scenic_arrival":scenic,"settled_render":rendered,"curtain_reviews":ready,"identical_opaque_cold_curtain":identical_curtain,"nanite_residency":residency,"ground_texture_readback":textures,"wind_owner":[{"phase":int(p),"amplitude":float(a),"wind_mps":float(w)} for p,a,w in wind],"native_art":art,"images":images,
             "saved_journey_authority":False,"package_built":False}
 
 REGIONS=("Forest","Bank","Raised","Slope","Offtrail","ForestReturn")
