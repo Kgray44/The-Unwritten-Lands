@@ -32,6 +32,9 @@ struct PracticeSurface
     bool Flaring=false,Spent=false,LandingArmed=false,AdaptiveApproach=false,RecoveryActive=false,DiveReady=false;
     void Reset(){Command=FlareRemaining=Approach=Angle=RecoveryRemaining=LaunchMousePitch=0;Flaring=Spent=LandingArmed=AdaptiveApproach=RecoveryActive=DiveReady=false;}
     double Deflection()const{return Angle;}
+    // Inherited sprint W does not command a pitch attitude. Its release
+    // must not arm the pilot hold latch at the launch nose-up angle.
+    double PitchInputForHold(double Input)const{return Input<0.&&!DiveReady?0.:Input;}
     // The direct-player Sparrow has lower attached-flow flap drag for a more
     // generous kinetic-to-potential exchange, while an explicit landing flare
     // retains its existing braking. Post-stall drag remains in the actual polar.

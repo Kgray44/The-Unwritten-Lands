@@ -16,7 +16,10 @@ inline constexpr SwoopRunway SwoopCorridor(bool high){
     // Native 312 travelled 482m before shore recovery on the new efficient wing;
     // its 350m screen was insufficient. Keep the demonstrated 600m high-dive
     // lane unchanged, and screen a 550m actual dry regular-swoop runout.
-    return high ? SwoopRunway{60,24,60,-17.,25500.,600.,2000.} : SwoopRunway{55,38,55,-3.,8000.,600.,0.};
+    // 328 physically recovered and landed, but its deliberate post-pull
+    // W hold at -17deg left only 2.97s of stable native descent. Trim to
+    // -14deg with the ordinary key release; retain the same 3s gate.
+    return high ? SwoopRunway{60,24,60,-14.,25500.,600.,2000.} : SwoopRunway{55,38,55,-3.,8000.,600.,0.};
 }
 inline double DriftPredictionCm(double distanceM,double crosswindMs){
     if(!std::isfinite(distanceM)||!std::isfinite(crosswindMs)||distanceM<0.)return 0.;
