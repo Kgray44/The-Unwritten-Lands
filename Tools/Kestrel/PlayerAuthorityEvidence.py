@@ -33,23 +33,27 @@ def bank_witness(text):
     return {"held_s":held[-1][1]-held[0][1],"min_achieved_bank_deg":min(x[2] for x in held[first:]),"risk_s_measured":high_risk,"reversed_deg":reverse[-1][2],"released_s":release[-1][1]-release[0][1],"released_drift_deg":max(abs(x[2]-anchor) for x in release),"samples":len(rows)}
 
 
+SWOOP_SAMPLE=re.compile(r"LIVING_SWOOP_SAMPLE time=("+NUM+r") altitude_m=("+NUM+r") velocity_ms=\(("+NUM+r"),("+NUM+r"),("+NUM+r")\) airspeed_ms=("+NUM+r") held=([01])(?=\s|$)")
+
 def swoop_witness(text,*,high_dive=False):
-    """Real calm-air energy exchange, measured at same samples, not separate maxima."""
+    """Real calm-air energy exchange from independently parsed, simultaneous
+    native position and velocity samples, including exact pull-release tick."""
     if text.count("LIVING_SWOOP PASS")!=1 or "LIVING_CALM PASS" not in text or "KESTREL_NATIVE_PROBE FAIL" in text:return None
     start=text.find("LIVING_SWOOP_INPUT ");end=text.find("LIVING_SWOOP_RECOVERY ",max(start,0))
     if start<0 or end<=start:return None
-    rows=[tuple(map(float,m.groups())) for m in STEP.finditer(text[start:end])]
+    rows=[tuple(map(float,m.groups())) for m in SWOOP_SAMPLE.finditer(text[start:end])]
     if len(rows)<3 or any(not all(math.isfinite(v) for v in x) for x in rows):return None
-    if any(b[0]<=a[0] for a,b in zip(rows,rows[1:])):return None
-    part=[x for x in rows if x[1]>=.99 and x[7]>.5]
-    if len(part)<3 or part[0][2]<(38. if high_dive else 18.):return None
+    if any(not 0<b[0]-a[0]<=.30 for a,b in zip(rows,rows[1:])):return None
+    if any(x[0]<0 or x[5]<0 or abs(x[5]-math.sqrt(sum(v*v for v in x[2:5])))>.002 for x in rows):return None
+    part=[x for x in rows if x[6]==1]
+    if len(part)<3 or rows[-1][6]!=1 or part[0][5]<(38. if high_dive else 18.):return None
     low=part[0];best=None;target=5. if high_dive else 3.
     for row in part[1:]:
-        if row[13]<low[13]:low=row
-        rise=row[13]-low[13]
-        if rise<target or row[2]<12. or row[6]<=0.:continue
-        lost=.5*(sum(v*v for v in low[4:7])-sum(v*v for v in row[4:7]))
+        if row[1]<low[1]:low=row
+        rise=row[1]-low[1]
+        if rise<target or row[5]<12. or row[4]<=0.:continue
+        lost=.5*(sum(v*v for v in low[2:5])-sum(v*v for v in row[2:5]))
         if lost<=0 or 9.81*rise-lost>10.:continue
         if best is None or rise>best["rise_with_speed_m"]:
-            best={"rise_with_speed_m":rise,"retained_air_speed_ms":row[2],"kinetic_loss_j_kg":lost,"potential_gain_j_kg":9.81*rise,"energy_conversion_ratio":9.81*rise/lost,"low_frame":int(low[0]),"high_frame":int(row[0])}
+            best={"rise_with_speed_m":rise,"retained_air_speed_ms":row[5],"kinetic_loss_j_kg":lost,"potential_gain_j_kg":9.81*rise,"energy_conversion_ratio":9.81*rise/lost,"low_time_s":low[0],"high_time_s":row[0]}
     return best

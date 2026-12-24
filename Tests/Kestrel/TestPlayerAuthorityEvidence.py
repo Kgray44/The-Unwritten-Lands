@@ -21,7 +21,7 @@ def bank_trace(dip=False,drift=False):
 
 def step(i,s,z,vz):
     vx=(s*s-vz*vz)**.5
-    return f"KESTREL_PRACTICE step={i} open=1 speed={s} lift=500 ground=({vx:.2f},0,{vz}) trim=0 spine=0 flap=0 bank=0 alpha=0 stall=0 flare=0 recovery_s=0 pilot_pitch=1 pilot_bank=0 command_trim=1 command_bank=0 hold_pitch=0 hold_bank=0 altitude_m={z}"
+    return f"LIVING_SWOOP_SAMPLE time={i*.01:.6f} altitude_m={z:.5f} velocity_ms=({vx:.5f},0.00000,{vz:.5f}) airspeed_ms={s:.5f} held=1"
 
 
 def dive_trace(rows):
@@ -46,6 +46,11 @@ class AuthorityEvidence(unittest.TestCase):
         self.assertIsNone(swoop_witness(dive_trace([(10,26,100,-6),(20,24,98,-2),(30,20,99,2),(40,9,102,3)])))
     def test_no_free_energy(self):
         self.assertIsNone(swoop_witness(dive_trace([(10,26,100,-6),(20,24,98,-2),(30,23,99,2),(40,24,103,3)])))
+    def test_sparse_or_nonmatching_sample_is_not_pass(self):
+        exact=dive_trace([(10,26,100,-6),(20,24,98,-2),(30,20,99,2),(40,17,102,3)])
+        self.assertIsNone(swoop_witness(exact.replace("LIVING_SWOOP_SAMPLE","KESTREL_PRACTICE")))
+        self.assertIsNone(swoop_witness(exact.replace("airspeed_ms=17.00000","airspeed_ms=25.00000")))
+        self.assertIsNone(swoop_witness(exact.replace("held=1","held=0")))
     def test_high_dive_has_distinct_speed_and_rise_floor(self):
         self.assertIsNone(swoop_witness(dive_trace([(10,26,100,-6),(20,24,98,-2),(30,20,99,2),(40,17,102,3)]),high_dive=True))
         self.assertIsNotNone(swoop_witness(dive_trace([(10,42,100,-10),(20,39,95,-4),(30,32,97,4),(40,25,104,5)]),high_dive=True))

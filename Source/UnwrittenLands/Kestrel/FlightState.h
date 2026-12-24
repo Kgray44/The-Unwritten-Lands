@@ -74,7 +74,7 @@ inline bool StepDeployment(Session& S,const Rig& R,double Dt,Access A)
     }
     return true;
 }
-struct Controls{double Pitch=0,Bank=0,Assist=1,FlapDrag=0,YawFollow=1;bool HoldPitch=false,GroundCourseYaw=false,RecoverStall=false;double RecoveryAssist=0.;bool ApproachFlare=false;bool PlayerAuthority=false;};
+struct Controls{double Pitch=0,Bank=0,Assist=1,FlapDrag=0,YawFollow=1;bool HoldPitch=false,GroundCourseYaw=false,RecoverStall=false;double RecoveryAssist=0.;bool ApproachFlare=false;bool PlayerAuthority=false;bool FlareRecovery=false;double FlareClosingMs=0.;};
 inline double Wrap(double a){return std::remainder(a,2*Pi);}
 inline double Toward(double From,double To,double Step){return From+std::clamp(To-From,-Step,Step);}
 inline double StallRecoveryMemory(const Rig& R,Attitude A,Vec U,double density,double previous,double dt)
@@ -121,7 +121,12 @@ inline Attitude PlayerControl(const Rig& R,Attitude A,Vec U,Vec Ground,Controls 
     const double Q=.5*Density*Speed*Speed*R.AreaM2;
     const double Pull=std::clamp(C.Pitch/.28,0.,1.);
     const double Dive=std::clamp(-C.Pitch/.52,0.,1.);
-    const double Load=C.ApproachFlare?1.42:1.02-.87*Dive+1.80*Pull;
+    // A held landing flare is explicitly commanded by the player. After
+    // its braking pulse, a terrain-relative descent target avoids a second
+    // upward load spike or an extended 1.42g balloon. Ordinary S remains
+    // unrestricted direct pull-up above the landing envelope.
+    const double FlareLoad=C.FlareRecovery?std::clamp(1.0+.14*(-C.FlareClosingMs-1.6),.62,1.25):1.42;
+    const double Load=C.ApproachFlare?FlareLoad:1.02-.87*Dive+1.80*Pull;
     const double DesiredCL=Load*R.MassKg*Gravity/std::max(1.,Q);
     const double MaxCL=Evaluate(R.Curve,R.Curve.StallRad).CL;
     double Lo=R.Curve.Points[0].AlphaRad<-.10?-.10:R.Curve.Points[0].AlphaRad;
@@ -150,7 +155,7 @@ inline Attitude PlayerControl(const Rig& R,Attitude A,Vec U,Vec Ground,Controls 
 inline Attitude Control(const Rig& R,Attitude A,Vec Ground,Vec Wind,Controls Input,double Dt,double Density=1.2)
 {
     if(!ValidRig(R)||!ValidAttitude(A)||!Ground.Finite(200)||!Wind.Finite(100)||
-        !std::isfinite(Input.RecoveryAssist)||Input.RecoveryAssist<0||!std::isfinite(Input.Pitch)||!std::isfinite(Input.Bank)||!std::isfinite(Input.Assist)||!std::isfinite(Input.YawFollow)||Input.YawFollow<0||Input.YawFollow>1||
+        !std::isfinite(Input.FlareClosingMs)||!std::isfinite(Input.RecoveryAssist)||Input.RecoveryAssist<0||!std::isfinite(Input.Pitch)||!std::isfinite(Input.Bank)||!std::isfinite(Input.Assist)||!std::isfinite(Input.YawFollow)||Input.YawFollow<0||Input.YawFollow>1||
         std::abs(Input.Pitch)>1||std::abs(Input.Bank)>1||Input.Assist<0||Input.Assist>1||
         !std::isfinite(Dt)||Dt<=0||Dt>.25||!std::isfinite(Density)||Density<.3||Density>1.6)return A;
     if(Input.PlayerAuthority)return PlayerControl(R,A,Ground-Wind,Ground,Input,Dt,Density);

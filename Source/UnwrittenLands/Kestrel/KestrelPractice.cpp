@@ -483,7 +483,7 @@ void UKestrelPractice::OnGliderLanded(const FHitResult& Hit)
     const FVector Ground=Hit.GetComponent()?Hit.GetComponent()->GetComponentVelocity():FVector::ZeroVector;
     LandingContact=Kestrel::LandingResponse(P(Movement->Velocity*.01),P(Ground*.01),P(Hit.ImpactNormal));const auto& Contact=LandingContact;
     UE_LOG(LogTemp,Display,TEXT("LIVING_AIR_ENERGY estimated_aero_work wind_j=%.3f relative_j=%.3f net_j=%.3f accepted_s=%.3f residual_j=%.6f"),FlightWork.WindJ,FlightWork.RelativeJ,FlightWork.NetJ,FlightWork.AcceptedSeconds,FlightWork.NetJ-FlightWork.WindJ-FlightWork.RelativeJ);
-    if(Contact.Valid)UE_LOG(LogTemp,Display,TEXT("LIVING_AIR_LANDING vertical_ms=%.3f normal_impact_ms=%.3f tangent_ms=%.3f slope_deg=%.2f gentle=%d flare=%d"),Movement->Velocity.Z*.01,Contact.NormalImpactMs,Contact.TangentialMs,Contact.SlopeDeg,int(Contact.Gentle),int(SurfaceControl.Flaring));
+    if(Contact.Valid)UE_LOG(LogTemp,Display,TEXT("LIVING_AIR_LANDING vertical_ms=%.3f normal_impact_ms=%.3f tangent_ms=%.3f slope_deg=%.2f gentle=%d flare=%d contact_airspeed_ms=%.3f"),Movement->Velocity.Z*.01,Contact.NormalImpactMs,Contact.TangentialMs,Contact.SlopeDeg,int(Contact.Gentle),int(SurfaceControl.Flaring),(Movement->Velocity*.01-PreviousWind).Size());
 }
 #if UE_BUILD_DEVELOPMENT
 bool UKestrelPractice::ProbeThinObstaclePlacement(FVector& Point,FQuat& Rotation) const
@@ -585,7 +585,7 @@ void UKestrelPractice::TickComponent(float Dt,ELevelTick Tick,FActorComponentTic
     const int Strength=Pref?Pref->GliderSmoothing:65;
     const auto Hold=HoldInput.Resolve(Pref&&Pref->GliderMouseSteering,Pref&&Pref->GliderAutoCenter,Folding,Input);
     const double Bank=BankResponse.Step(Folding?0.:Input.Bank,Dt,Strength,Hold.Bank,State.Wing.Bank);
-    const double Trim=SurfaceControl.Step(Folding?0.:Input.Pitch,LastHeightM,Speed,LastClosingMs,Dt,State.Equipment.Mode==Kestrel::Phase::Loaded,&Rig,Density,Bank,Strength,Hold.Pitch,true);
+    const double Trim=SurfaceControl.Step(Folding?0.:Input.Pitch,LastHeightM,Speed,LastClosingMs,Dt,State.Equipment.Mode==Kestrel::Phase::Loaded,&Rig,Density,Bank,Strength,Hold.Pitch,true,Pref&&Pref->GliderMouseSteering);
 #if UE_BUILD_DEVELOPMENT
     FString ProbeMode;
     if(Frame%10==0&&SurfaceControl.LandingArmed&&FParse::Value(FCommandLine::Get(),TEXT("GenesisKestrelProbe="),ProbeMode))
@@ -595,7 +595,7 @@ void UKestrelPractice::TickComponent(float Dt,ELevelTick Tick,FActorComponentTic
     VisualLoad.BankInput=Bank;
     Kestrel::FrameInput F{State.Equipment.World,State.Equipment.RigId,State.Equipment.RigRevision,++Frame,Atmos.Valid?Atmos.Id.WeatherRevision:1,
         State.NextSeconds,Dt,{V.X,V.Y,V.Z},{Wind.X,Wind.Y,Wind.Z},Density,Facts,
-        {Trim,Bank,1,SurfaceControl.ExtraDrag(),Kestrel::LaunchYawFollow(FlightAge),Hold.Pitch,true,false,0.,SurfaceControl.Flaring,true}};
+        {Trim,Bank,1,SurfaceControl.ExtraDrag(true),Kestrel::LaunchYawFollow(FlightAge),Hold.Pitch,true,false,0.,SurfaceControl.Flaring||(SurfaceControl.LandingArmed&&SurfaceControl.Spent),true,SurfaceControl.FlareRemaining<=0.,LastClosingMs}};
     FlightAge+=Dt;
     const auto Proposal=Kestrel::ProposeMovement(Rig,State,F);
     const bool bPoseClear=Proposal.Valid&&ClearWing(&Proposal.Next.Wing,Proposal.Next.Equipment.Open,Budget.SimulationSeconds/Budget.ForceScale);
