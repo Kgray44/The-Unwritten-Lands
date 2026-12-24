@@ -74,7 +74,7 @@ inline bool StepDeployment(Session& S,const Rig& R,double Dt,Access A)
     }
     return true;
 }
-struct Controls{double Pitch=0,Bank=0,Assist=1,FlapDrag=0,YawFollow=1;bool HoldPitch=false,GroundCourseYaw=false,RecoverStall=false;double RecoveryAssist=0.;bool ApproachFlare=false;};
+struct Controls{double Pitch=0,Bank=0,Assist=1,FlapDrag=0,YawFollow=1;bool HoldPitch=false,GroundCourseYaw=false,RecoverStall=false;double RecoveryAssist=0.;bool ApproachFlare=false;bool PlayerAuthority=false;};
 inline double Wrap(double a){return std::remainder(a,2*Pi);}
 inline double Toward(double From,double To,double Step){return From+std::clamp(To-From,-Step,Step);}
 inline double StallRecoveryMemory(const Rig& R,Attitude A,Vec U,double density,double previous,double dt)
@@ -91,12 +91,69 @@ inline double StallRecoveryMemory(const Rig& R,Attitude A,Vec U,double density,d
     // nose-down attitude the instant the angle comes inside the stall band.
     return endangered?3.5:std::max(0.,previous-dt);
 }
+// Direct player flight: input requests bank and aerodynamic loading, not
+// a speed-dependent bank permission. The optional old recovery path is kept
+// for historical laboratory comparisons, not ordinary player flight.
+// In attached flow, neutral trim balances approximately one g in level air.
+// Reduced pitch sheds load for a dive; positive pitch commands a real
+// kinetic-to-potential conversion. Full pull can still exceed critical alpha.
+inline Attitude PlayerControl(const Rig& R,Attitude A,Vec U,Vec Ground,Controls C,double Dt,double Density)
+{
+    const double Speed=U.Length(),Horizontal=std::hypot(U.x,U.y);
+    const double Authority=.20+.80*Smooth01(Speed/10.);
+    A.Bank=Toward(A.Bank,C.Bank*.75,1.4*Authority*R.RollResponse*Dt);
+    // Point into the actual flow with a bounded, continuous alignment rate.
+    // Bank determines lateral aerodynamic force; yaw follows the evolving
+    // course, rather than rotating velocity or applying an artificial turn.
+    if(Horizontal>.05){
+        const double AirYaw=std::atan2(U.y,U.x);
+        double Goal=AirYaw;
+        if(C.GroundCourseYaw&&std::hypot(Ground.x,Ground.y)>.05){
+            const double GroundYaw=std::atan2(Ground.y,Ground.x);
+            Goal=Wrap(AirYaw+std::clamp(Wrap(GroundYaw-AirYaw),-.70,.70));
+        }
+        const double Error=Wrap(Goal-A.Yaw);
+        const double Follow=(1.-std::exp(-5.0*Authority*Dt))*C.YawFollow;
+        A.Yaw=Wrap(A.Yaw+std::clamp(Error*Follow,-1.85*Dt,1.85*Dt));
+    }
+    if(C.HoldPitch)return A;
+    const double Path=std::atan2(U.z,std::max(.001,Horizontal));
+    const double Q=.5*Density*Speed*Speed*R.AreaM2;
+    const double Pull=std::clamp(C.Pitch/.28,0.,1.);
+    const double Dive=std::clamp(-C.Pitch/.52,0.,1.);
+    const double Load=C.ApproachFlare?1.42:1.02-.87*Dive+1.80*Pull;
+    const double DesiredCL=Load*R.MassKg*Gravity/std::max(1.,Q);
+    const double MaxCL=Evaluate(R.Curve,R.Curve.StallRad).CL;
+    double Lo=R.Curve.Points[0].AlphaRad<-.10?-.10:R.Curve.Points[0].AlphaRad;
+    double Hi=R.Curve.StallRad;
+    for(int I=0;I<22;++I){const double M=(Lo+Hi)*.5;if(Evaluate(R.Curve,M).CL<DesiredCL)Lo=M;else Hi=M;}
+    // Normal trim is just below the critical angle. An excessive explicit
+    // pull can go past it (real lift separation, with no input veto).
+    const double Excess=C.ApproachFlare?0.:Smooth01((Pull-.70)/.30)*Smooth01((DesiredCL/MaxCL-.85)/.40);
+    const double TargetAlpha=std::min((Lo+Hi)*.5,R.Curve.StallRad-.018)+.16*Excess;
+    // Compute actual incidence in the banked wing frame. Using path pitch
+    // plus alpha alone produces artificial incidence spikes in bank/crab.
+    double PLo=std::max(-1.43,Path-.55),PHi=std::min(.95,Path+.85);
+    if(PLo>PHi)PLo=PHi;
+    const Vec Dir=Speed>1.e-5?U*(1./Speed):Vec{};
+    for(int I=0;I<22;++I){
+        const double M=(PLo+PHi)*.5;
+        const auto B=Basis({A.Yaw,M,A.Bank});
+        const double Alpha=std::atan2(-Dir.Dot(B.Normal),Dir.Dot(B.Chord));
+        if(Alpha<TargetAlpha)PLo=M;else PHi=M;
+    }
+    const double PitchGoal=(PLo+PHi)*.5;
+    const double Blend=1.-std::exp(-28.*Authority*Dt);
+    A.Pitch=Toward(A.Pitch,A.Pitch+(PitchGoal-A.Pitch)*Blend,1.65*Authority*Dt);
+    return A;
+}
 inline Attitude Control(const Rig& R,Attitude A,Vec Ground,Vec Wind,Controls Input,double Dt,double Density=1.2)
 {
     if(!ValidRig(R)||!ValidAttitude(A)||!Ground.Finite(200)||!Wind.Finite(100)||
         !std::isfinite(Input.RecoveryAssist)||Input.RecoveryAssist<0||!std::isfinite(Input.Pitch)||!std::isfinite(Input.Bank)||!std::isfinite(Input.Assist)||!std::isfinite(Input.YawFollow)||Input.YawFollow<0||Input.YawFollow>1||
         std::abs(Input.Pitch)>1||std::abs(Input.Bank)>1||Input.Assist<0||Input.Assist>1||
         !std::isfinite(Dt)||Dt<=0||Dt>.25||!std::isfinite(Density)||Density<.3||Density>1.6)return A;
+    if(Input.PlayerAuthority)return PlayerControl(R,A,Ground-Wind,Ground,Input,Dt,Density);
     const Attitude Prior=A;const auto U=Ground-Wind;const auto Speed=U.Length();
     const auto Horizontal=std::hypot(U.x,U.y);
     const double Authority=.15+.85*Smooth01(Speed/10.);

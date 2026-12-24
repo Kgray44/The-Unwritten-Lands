@@ -33,7 +33,7 @@ struct PracticeSurface
     void Reset(){Command=FlareRemaining=Approach=Angle=RecoveryRemaining=0;Flaring=Spent=LandingArmed=AdaptiveApproach=RecoveryActive=DiveReady=false;}
     double Deflection()const{return Angle;}
     double ExtraDrag()const{return (Flaring?.16:.035)*Smooth01(std::max(0.,Angle)/(38.*Pi/180.));}
-    double Step(double Input,double HeightM,double AirspeedMs,double SinkMs,double Dt,bool Loaded,const Rig* R=nullptr,double Density=1.2,double Bank=0.,int Strength=50,bool Hold=false)
+    double Step(double Input,double HeightM,double AirspeedMs,double SinkMs,double Dt,bool Loaded,const Rig* R=nullptr,double Density=1.2,double Bank=0.,int Strength=50,bool Hold=false,bool PlayerAuthority=false)
     {
         if(!std::isfinite(Input)||!std::isfinite(HeightM)||!std::isfinite(AirspeedMs)||!std::isfinite(SinkMs)||!std::isfinite(Dt)||Dt<=0||Dt>.25){Reset();return 0;}
         // The sprint key held at liftoff retains ordinary cruise trim. Once
@@ -66,7 +66,7 @@ struct PracticeSurface
         // braking (seen in native 238). Follow with a finite, load-limited
         // approach trim based on terrain closure; never repeat the pulse.
         const double RecoveryTrim=std::min(Limit,std::clamp(.12+.10*(std::max(0.,-SinkMs)-1.),-.03,.36));
-        const double Target=Hold?Command:Pulse?std::min(.36,Limit):RecoveryActive?RecoveryTrim:LandingArmed?Approach:CoordinatedTurnTrim(ManualPitch,Bank);
+        const double Target=Hold?Command:Pulse?std::min(.36,Limit):RecoveryActive?RecoveryTrim:PlayerAuthority?ManualPitch:LandingArmed?Approach:CoordinatedTurnTrim(ManualPitch,Bank);
         const double Visual=Hold?Angle:Pulse?38.*Pi/180.:RecoveryActive?8.*Pi/180.:Target<0?Target/.28*(18.*Pi/180.):Target/.36*(38.*Pi/180.);
         const double Blend=(Flaring||LandingArmed)?1.-std::exp(-15.*Dt):SteeringBlend(15.,Strength,Dt);
         Command+=(Target-Command)*Blend;Angle+=(Visual-Angle)*Blend;

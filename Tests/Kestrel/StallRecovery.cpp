@@ -20,8 +20,10 @@ static Summary Run(const Rig& r,Scenario s,bool recover,bool hold,int hz,int mod
     return m;
 }
 int main(){
-        auto r=Derive(Example(Archetype::Sparrow)).R;r.OpenSeconds=.45;
-    auto prior=Example(Archetype::Sparrow);prior.Curve=StockRig().Curve;
+        // Historical assisted-controller qualification uses its original matched polar.
+    auto assisted=Example(Archetype::Sparrow);assisted.Efficiency=.72;assisted.Curve=StockRig().Curve;assisted.Curve.Points[4]={.20,1.26,.058};assisted.Curve.Points[5]={.26,1.53,.084};assisted.Curve.Points[6]={.45,.86,.25};
+    auto r=Derive(assisted).R;r.OpenSeconds=.45;
+    auto prior=assisted;prior.Curve=StockRig().Curve;
     prior.Parts[0].SpanM=prior.Parts[1].SpanM=3.6;prior.Parts[2].SpanM=7.2;prior.Parts[2].AreaM2=11.5;prior.Parts[2].Kg=.34*11.5;
     auto oldRig=Derive(prior).R;oldRig.OpenSeconds=.45;
     const auto before=ComparePolar(oldRig,1.2),after=ComparePolar(r,1.2);
