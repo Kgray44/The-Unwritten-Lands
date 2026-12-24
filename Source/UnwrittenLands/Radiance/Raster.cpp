@@ -63,6 +63,9 @@ void Reference(FRDGBuilder& Graph,const FRenderTarget& Target,uint32 Values)
 struct FRasterSample
 {
     FForestReading Forest;
+#if WITH_EDITOR
+    FStudioTransportSample Transport;
+#endif
     float Luminance=-1.f;
     uint64 Frame=0;
     const FRenderTarget* Target=nullptr; // compare identities only
@@ -86,7 +89,8 @@ class FDeviceRaster final : public FSceneViewExtensionBase
     FForestSampler Meter;
 #if WITH_EDITOR
     // Render-thread only, submitted by value before corresponding family.
-    uint64 TransportFrame=0,TransportLastSample=0;
+    uint64 TransportFrame=0,TransportLastSample=0,TransportStart=0;
+    uint32 TransportEpoch=0;bool TransportReset=false;
     const FSceneInterface* TransportScene=nullptr;
     const FRenderTarget* TransportTarget=nullptr;
     bool MatchesTransport(const FSceneViewFamily& Family)const
@@ -107,10 +111,12 @@ public:
     {
 #if WITH_EDITOR
         auto* Client=LocalViewport();
-        if(!Client||!Client->GetWorld()||!WildwoodStudio::ConfigureLightTransport(*Client->GetWorld(),Family))return;
+        WildwoodStudio::FStudioTransportIdentity Identity;
+        if(!Client||!Client->GetWorld()||!WildwoodStudio::ConfigureLightTransport(*Client->GetWorld(),Family,&Identity))return;
         // The main family retains this extension through its render commands.
-        ENQUEUE_RENDER_COMMAND(SubmitStudioTransport)([this,Frame=Family.FrameCounter,Scene=Family.Scene,Target=Family.RenderTarget](FRHICommandListImmediate&)
-        {TransportFrame=Frame;TransportScene=Scene;TransportTarget=Target;});
+        ENQUEUE_RENDER_COMMAND(SubmitStudioTransport)([this,Frame=Family.FrameCounter,Scene=Family.Scene,Target=Family.RenderTarget,Identity](FRHICommandListImmediate&)
+        {if(TransportEpoch!=Identity.Epoch||TransportScene!=Scene||TransportTarget!=Target){TransportReset=true;TransportLastSample=0;}
+            TransportFrame=Frame;TransportScene=Scene;TransportTarget=Target;TransportEpoch=Identity.Epoch;TransportStart=Identity.StartFrame;});
 #endif
     }
 
@@ -129,6 +135,7 @@ public:
         bool StudioTransport=false;
 #if WITH_EDITOR
         StudioTransport=MatchesTransport(*V.Family);
+        if(StudioTransport&&TransportReset){Meter.Observe(Graph,V,false);TransportReset=false;return;}
 #endif
         if (Request || LanternReadback || StudioTransport) Meter.Observe(Graph,V,LanternReadback || StudioTransport || (Request>=V.Family->FrameCounter && Request<=V.Family->FrameCounter+4));
     }
@@ -162,7 +169,14 @@ public:
                         P.AutoExposureMinBrightness,P.AutoExposureMaxBrightness,P.LocalExposureHighlightContrastScale,P.LocalExposureShadowContrastScale,P.BloomIntensity,
                         View->State->GetPreExposure(),View->GetLastEyeAdaptationExposure(),View->GetLastAverageSceneLuminance());
                 const auto& S=Next.Forest;
-                if(S.Frame&&S.Frame>TransportLastSample&&S.Frame<=Family.FrameCounter&&Family.FrameCounter-S.Frame<=10)
+                if(S.Frame&&S.Frame>=TransportStart&&S.Frame<=Family.FrameCounter&&Family.FrameCounter-S.Frame<=10)
+                {
+                    auto& A=Next.Transport;A.Epoch=TransportEpoch;A.EyeFrame=Family.FrameCounter;
+                    A.Mask=uint32(Flags.DirectLighting)|(uint32(Flags.GlobalIllumination)<<1)|(uint32(Flags.LumenGlobalIllumination)<<2)|(uint32(Flags.SkyLighting)<<3)|(uint32(Flags.Fog)<<4);
+                    A.Fixed=Family.ExposureSettings.bFixed;A.FixedEV=Family.ExposureSettings.FixedEV100;A.Pre=View->State->GetPreExposure();
+                    A.PreviousExposure=View->GetLastEyeAdaptationExposure();A.PreviousLuminance=View->GetLastAverageSceneLuminance();A.Scene=S;
+                }
+                if(S.Frame&&S.Frame>=TransportStart&&S.Frame>TransportLastSample&&S.Frame<=Family.FrameCounter&&Family.FrameCounter-S.Frame<=10)
                 {
                     TransportLastSample=S.Frame;
                     if(S.Frame%24<3)UE_LOG(LogTemp,Display,TEXT("STUDIO_TRANSPORT_SCENE frame=%llu observed=%llu pre=%.9g eye=%.4f,%.4f,%.4f aim=%.7f,%.7f,%.7f p10=%.9g p50=%.9g p90=%.9g ground75=%.9g centre75=%.9g dark=%.6f open=%.6f lit=%.6f"),
@@ -183,7 +197,11 @@ public:
         Gate.Unlock();
     }
 
-    bool Read(FIntPoint& Primary,FIntPoint& Output,float* Light=nullptr,FForestReading* Forest=nullptr)
+    bool Read(FIntPoint& Primary,FIntPoint& Output,float* Light=nullptr,FForestReading* Forest=nullptr
+#if WITH_EDITOR
+              ,FStudioTransportSample* Transport=nullptr
+#endif
+              )
     {
         const auto* Client=LocalViewport();
         if (!Client || !Gate.TryLock()) return false;
@@ -200,6 +218,9 @@ public:
         if (Light) *Light=Sample.Luminance;
         if (Forest && Sample.Forest.Frame && Sample.Forest.Frame<=Now && Now-Sample.Forest.Frame<=10)
             *Forest=Sample.Forest;
+#if WITH_EDITOR
+        if(Transport)*Transport=Sample.Transport;
+#endif
         Primary=Sample.Input;
         Output=Sample.Output;
         return true;
@@ -253,6 +274,13 @@ FForestReading SampleForest()
     return Result;
 }
 
+#if WITH_EDITOR
+bool ReadStudioTransport(uint32 ExpectedEpoch,FStudioTransportSample& Out)
+{
+    check(IsInGameThread());Out={};FIntPoint P,O;
+    return ExpectedEpoch&&DeviceRaster&&DeviceRaster->Read(P,O,nullptr,nullptr,&Out)&&Out.Epoch==ExpectedEpoch&&Out.Scene.Frame&&Out.EyeFrame>=Out.Scene.Frame;
+}
+#endif
 float LastLuminance()
 {
     check(IsInGameThread());

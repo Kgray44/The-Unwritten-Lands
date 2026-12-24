@@ -46,6 +46,23 @@ float CVar(const TCHAR* Name)
 {
     const auto* V=IConsoleManager::Get().FindConsoleVariable(Name);return V?V->GetFloat():-1.f;
 }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+struct FSequenceState
+{
+    TWeakObjectPtr<UWorld> World;
+    int32 Arm=INDEX_NONE;uint32 Epoch=0;uint64 Start=0;
+    TOptional<float> Fixed;
+};
+FSequenceState TransportSequence;
+const TCHAR* SequenceModes[]={TEXT("baseline"),TEXT("baseline"),TEXT("no-direct"),TEXT("no-diffuse"),TEXT("no-sky"),TEXT("no-fog"),TEXT("baseline"),TEXT("baseline")};
+bool SequenceEnabled(UWorld& World)
+{
+    const TCHAR* Args=FCommandLine::Get();
+    return IsInGameThread()&&PrivateReadback(World)&&FParse::Param(Args,TEXT("WildwoodStudioCoverage"))&&
+        FParse::Param(Args,TEXT("StudioTransportSequence"))&&!FParse::Param(Args,TEXT("StudioReferenceGrade"))&&
+        !FParse::Param(Args,TEXT("StudioReferenceKey"))&&!FParse::Param(Args,TEXT("StudioReferenceVolume"));
+}
+#endif
 bool ReferenceStillOwned(FStudioLightBaseline B)
 {
     return B.Angle.Equals(ReferenceAngle,.001)&&B.Kelvin==ReferenceKelvin&&B.UsesTemperature&&
@@ -76,10 +93,39 @@ bool PreserveReferenceGrade(const APlayerController& PC,const FMinimalViewInfo& 
     return false;
 #endif
 }
-bool ConfigureLightTransport(UWorld& World,FSceneViewFamily& Family)
+bool SetTransportSequence(UWorld& World,int32 Arm,TOptional<float> FixedEV,uint32& Epoch)
+{
+    Epoch=0;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if(!SequenceEnabled(World)||Arm<0||Arm>=int32(UE_ARRAY_COUNT(SequenceModes))||
+        (TransportSequence.World.IsValid()&&TransportSequence.World.Get()!=&World)||Arm!=TransportSequence.Arm+1||
+        (FixedEV.IsSet()!=(Arm>0&&Arm<7))||
+        (FixedEV.IsSet()&&(!FMath::IsFinite(FixedEV.GetValue())||FixedEV.GetValue()< -10.f||FixedEV.GetValue()>16.f))||
+        (Arm>1&&Arm<7&&TransportSequence.Fixed!=FixedEV))return false;
+    TransportSequence.World=&World;TransportSequence.Arm=Arm;TransportSequence.Fixed=FixedEV;
+    TransportSequence.Start=GFrameCounter+1;Epoch=++TransportSequence.Epoch;
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_TRANSPORT_SEQUENCE_ARM arm=%d epoch=%u start=%llu mode=%s fixed=%d ev=%.7g"),Arm,Epoch,TransportSequence.Start,SequenceModes[Arm],int32(FixedEV.IsSet()),FixedEV.Get(0.f));
+    return true;
+#else
+    (void)World;(void)Arm;(void)FixedEV;return false;
+#endif
+}
+void EndTransportSequence(UWorld& World)
 {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-    static const FString Mode=[](){FString Value;FParse::Value(FCommandLine::Get(),TEXT("StudioLightTransport="),Value);return Value;}();
+    if(IsInGameThread()&&TransportSequence.World.Get()==&World){TransportSequence.World.Reset();TransportSequence.Arm=INDEX_NONE;TransportSequence.Fixed.Reset();TransportSequence.Start=0;}
+#else
+    (void)World;
+#endif
+}
+bool ConfigureLightTransport(UWorld& World,FSceneViewFamily& Family,FStudioTransportIdentity* Identity)
+{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    static const FString CommandMode=[](){FString Value;FParse::Value(FCommandLine::Get(),TEXT("StudioLightTransport="),Value);return Value;}();
+    static const bool Sequential=FParse::Param(FCommandLine::Get(),TEXT("StudioTransportSequence"));
+    if(Sequential&&(!SequenceEnabled(World)||!CommandMode.IsEmpty()||TransportSequence.World.Get()!=&World||TransportSequence.Arm<0||Family.FrameCounter<TransportSequence.Start))return false;
+    const FString Mode=Sequential?FString(SequenceModes[TransportSequence.Arm]):CommandMode;
+    if(Identity)*Identity=Sequential?FStudioTransportIdentity{TransportSequence.Epoch,TransportSequence.Start}:FStudioTransportIdentity{1,0};
     if(Mode.IsEmpty()||!IsInGameThread()||!PrivateReadback(World)||!Family.bIsMainViewFamily||Family.Views.Num()!=1||
         Family.Scene!=World.Scene||!World.GetGameViewport()||Family.RenderTarget!=World.GetGameViewport()->Viewport||
         !Family.Views[0]||!Family.Views[0]->bIsGameView||Family.Views[0]->bIsSceneCapture||Family.bIsHDR)return false;
@@ -88,10 +134,13 @@ bool ConfigureLightTransport(UWorld& World,FSceneViewFamily& Family)
     if(!PC||!PC->IsLocalController()||!PC->GetPawn()||PC->GetViewTarget()!=PC->GetPawn())return false;
     float FixedEV=0.f;
     FString FixedText;
-    const bool HasFixed=FParse::Value(FCommandLine::Get(),TEXT("StudioFixedEV="),FixedText);
+    const bool CommandFixed=FParse::Value(FCommandLine::Get(),TEXT("StudioFixedEV="),FixedText);
+    if(Sequential&&CommandFixed)return false;
+    const bool HasFixed=Sequential?TransportSequence.Fixed.IsSet():CommandFixed;
+    if(Sequential&&HasFixed)FixedEV=TransportSequence.Fixed.GetValue();
     // No silent inferred exposure. Use actual measured baseline history to
     // choose a documented calibrated fixed EV, or retain auto exposure.
-    if(HasFixed&&(!LexTryParseString(FixedEV,*FixedText)||!FMath::IsFinite(FixedEV)||FixedEV< -10.f||FixedEV>16.f))return false;
+    if(HasFixed&&((!Sequential&&!LexTryParseString(FixedEV,*FixedText))||!FMath::IsFinite(FixedEV)||FixedEV< -10.f||FixedEV>16.f))return false;
     if(Family.ExposureSettings.bFixed)return false; // another owner owns it
     auto& Flags=Family.EngineShowFlags;
     if(!Flags.DirectLighting||!Flags.GlobalIllumination||!Flags.LumenGlobalIllumination||!Flags.SkyLighting||!Flags.Fog)return false;
@@ -106,7 +155,7 @@ bool ConfigureLightTransport(UWorld& World,FSceneViewFamily& Family)
             int32(Flags.GlobalIllumination),int32(Flags.LumenGlobalIllumination),int32(Flags.SkyLighting),int32(Flags.Fog));
     return true;
 #else
-    (void)World;(void)Family;return false;
+    (void)World;(void)Family;(void)Identity;return false;
 #endif
 }
 bool FStudioReferenceKey::Begin(UWorld& World,UDirectionalLightComponent* Sun,USkyLightComponent* Sky,

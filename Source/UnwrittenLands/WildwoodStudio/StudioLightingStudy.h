@@ -15,7 +15,12 @@ namespace WildwoodStudio
 bool PreserveReferenceGrade(const APlayerController& PC,const FMinimalViewInfo& View,bool WalkingLens);
 // Dedicated private view-family perturbation, independent of grade/key/fog.
 // Returns true only for an actually admitted single local game view.
-bool ConfigureLightTransport(UWorld& World,FSceneViewFamily& Family);
+struct FStudioTransportIdentity {uint32 Epoch=0;uint64 StartFrame=0;};
+bool ConfigureLightTransport(UWorld& World,FSceneViewFamily& Family,FStudioTransportIdentity* Identity=nullptr);
+// Only explicitly admitted private native sequence; monotonically advances
+// transient per-family arms. No persistent scene/user settings are touched.
+bool SetTransportSequence(UWorld& World,int32 Arm,TOptional<float> FixedEV,uint32& Epoch);
+void EndTransportSequence(UWorld& World);
 // References to the existing Genesis light clock owner, not another clock.
 struct FStudioLightBaseline
 {
