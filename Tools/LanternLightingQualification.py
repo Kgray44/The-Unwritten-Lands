@@ -188,7 +188,7 @@ SPLIT_MODES={"TwinSplitSWVSM":(1,0,0),"TwinSplitSWSun":(1,0,1),
 # surface irradiance from illuminated mist. Never ship these overrides.
 SURFACE_MODES={"TwinSplitSWVSMNoFog":(1,0,0),"TwinSplitSWSunNoFog":(1,0,1),
                "TwinSplitHWVSMNoFog":(1,1,0),"TwinSplitHWSunNoFog":(1,1,1),
-               "TwinSplitHWSunRayFog":(1,1,1)}
+               "TwinSplitHWSunRayFog":(1,1,1), "TwinSplitHWVSMHitNoFog":(1,1,0), "TwinSplitHWVSMHit":(1,1,0)}
 SPLIT_MODES.update(SURFACE_MODES)
 
 def fog_state(arm):
@@ -198,16 +198,22 @@ def surface_args(arm):
     if arm not in SURFACE_MODES:return []
     return ["-LanternSurfaceDiagnostic"]
 
+def hit_lighting(arm):
+    return int(arm in ("TwinSplitHWVSMHitNoFog","TwinSplitHWVSMHit"))
+
 def surface_console(arm):
+    commands=""
     if arm in SURFACE_MODES and arm.endswith("NoFog"):
-        return ",r.Fog 0,r.VolumetricFog 0"
-    return ""
+        commands+=",r.Fog 0,r.VolumetricFog 0"
+    if hit_lighting(arm):
+        commands+=",r.Lumen.HardwareRayTracing.LightingMode 1,r.Lumen.HardwareRayTracing.HitLighting.Allowed 1,r.Lumen.HardwareRayTracing.HitLighting.ForceOpaque 0"
+    return commands
 
 def surface_sites_attested(text,arm):
     prefix="LANTERN_RT_SURFACE_SITE "
     if arm not in SURFACE_MODES:return prefix not in text
     injection,fog=fog_state(arm)
-    pattern=prefix+rf"name=(\w+) fog={fog} volume={fog} injection={injection}"
+    pattern=prefix+rf"name=(\w+) fog={fog} volume={fog} injection={injection} hit={hit_lighting(arm)} allowed=1 force_opaque=0"
     return re.findall(pattern,text)==list(SITES) and text.count(prefix)==len(SITES)
 
 def render_mode(job,arm,hardware,twin):
@@ -232,7 +238,7 @@ def attest_scene(text,job,engine,commands,twin,hardware,shade,mode=None,arm=""):
     read=re.findall(pattern,text)
     if len(read)!=1 or tuple(map(int,read[0][:7]))!=(master,master,master,lumen,lumen,lumen,lumen) or min(map(int,read[0][7:9]))<2 or tuple(map(int,read[0][9:]))!=(sun,sun):return None
     # Both arms preserve virtual sunlight and the original atmospheric rays.
-    if not re.search(rf"RADIANCE_DEVICE allowed=1 requested={master} enabled={master} sun={sun} lumen={lumen} lighting=0 fog={injection} safe=0",text):return None
+    if not re.search(rf"RADIANCE_DEVICE allowed=1 requested={master} enabled={master} sun={sun} lumen={lumen} lighting={'[01]' if hit_lighting(arm) else '0'} fog={injection} safe=0",text):return None
     pbr=r"LANTERN_PBR floor_albedo_srgb=1 floor_normal_srgb=0 floor_orh_srgb=0 cliff_albedo_srgb=1 cliff_normal_srgb=0 cliff_orh_srgb=0 .* encoding=1 channels=1"
     if bool(re.search(pbr,text))!=twin:return None
     if twin and shade==23:
