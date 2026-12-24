@@ -17,6 +17,24 @@ assert manifest["status"]=="PRIVATE_EXACT_TREE_SOURCE_COPY" and manifest["public
 for row in manifest["private_files"]:
     p=(ROOT/row["package"]).resolve()
     assert p.is_relative_to(ROOT/"Content") and p.is_file() and p.stat().st_size==row["bytes"] and sha(p)==row["sha256"]
+# Independent native package dependency closure; no missing game assets.
+registry=u.AssetRegistryHelpers.get_asset_registry()
+registry.search_all_assets(True)
+options=u.AssetRegistryDependencyOptions(include_hard_package_references=True,include_soft_package_references=True,include_searchable_names=False,include_soft_management_references=False,include_hard_management_references=False)
+allowed={"/Game/"+row["package"].removeprefix("Content/").removesuffix(".uasset") for row in manifest["private_files"]}
+def dependency_closure(source):
+    pending=[source.split(".")[0]];seen=set()
+    while pending:
+        package=pending.pop()
+        if package in seen:continue
+        seen.add(package)
+        if package.startswith("/Game/"):
+            assert package in allowed, f"Unsealed native source dependency: {package}"
+            assert u.EditorAssetLibrary.does_asset_exist(package),f"Missing native source dependency: {package}"
+            pending.extend(str(x) for x in registry.get_dependencies(package,options) or [])
+        elif not package.startswith(("/Script/","/Engine/")):
+            assert u.EditorAssetLibrary.does_asset_exist(package),f"Unresolved installed dependency: {package}"
+    return sorted(seen)
 folder="/Game/Foundry/StudioWoodOcclusion"
 assert not (ROOT/"Content/Foundry/StudioWoodOcclusion").exists()
 u.EditorAssetLibrary.make_directory(folder)
@@ -37,6 +55,7 @@ for species in ("Norway_Spruce","European_Aspen"):
         name=f"Tree_{species}_01_{letter}";base=f"/Game/Megaplant_Library/Tree_{species}"
         source=f"{base}/Tree_{species}_01/{name}.{name}"
         bark=f"{base}/Materials/MI_{species}_Bark_01.MI_{species}_Bark_01"
+        dependencies=dependency_closure(source)
         asset=u.load_asset(source);assert isinstance(asset,u.SkeletalMesh) and asset.get_path_name()==source
         mat=[r.material_interface for r in asset.get_editor_property("materials")]
         # Exact bark role slot0; fail if source variant differs rather than
@@ -77,7 +96,7 @@ for species in ("Norway_Spruce","European_Aspen"):
         assert not sm.get_editor_property("nanite_settings").get_editor_property("enabled")
         assert [x.material_interface.get_path_name() for x in sm.get_editor_property("static_materials")]==[chosen.get_path_name()]
         assert u.EditorAssetLibrary.save_loaded_asset(sm,False)
-        out.append({"source":source,"asset":sm.get_path_name(),"source_material_ids":original,"wood_triangles":original[0],"excluded_triangles":sum(original.values())-original[0],"source_bark":bark,"actual_material":chosen.get_path_name(),"assembly_parts_included":False,"nanite":False,"distance_field_requested":True})
+        out.append({"source":source,"native_source_dependencies":dependencies,"asset":sm.get_path_name(),"source_material_ids":original,"wood_triangles":original[0],"excluded_triangles":sum(original.values())-original[0],"source_bark":bark,"actual_material":chosen.get_path_name(),"assembly_parts_included":False,"nanite":False,"distance_field_requested":True})
         u.log(f"STUDIO_WOOD_AUTHOR source={source} kept={original[0]} excluded={sum(original.values())-original[0]}")
 assert len(out)==6
 for row in manifest["private_files"]:
