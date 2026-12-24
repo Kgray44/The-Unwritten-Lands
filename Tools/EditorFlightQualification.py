@@ -222,3 +222,31 @@ def qualify(job,engine):
     if not proof_passed(job,proof,identity):raise RuntimeError("Early complete proof invalid")
     proof["status"]="pass";engine.write(report,proof);engine.write(gate,proof)
     return True
+
+def qualify_artisan(job,engine):
+    """Real pre-cook stock browser and crafting; preserve exact failed evidence."""
+    seq=job["id"]
+    gate=engine.LOG/f"{seq:03}-editor-artisan-gate.json"
+    prior=engine.load(gate) if gate.exists() else {}
+    project,identity=editor_identity(job,engine)
+    if prior and prior.get("status") in ("PASS","FAIL"):
+        if prior.get("id")!=seq or prior.get("sha")!=job["sha"] or prior.get("identity")!=identity:
+            raise RuntimeError("Mismatched editor Artisan receipt")
+        for row in prior["results"]:
+            if digest(Path(row["log"]))!=row["log_sha256"]:raise RuntimeError("Changed native Artisan log")
+        return prior["status"]
+    engine.player_window();engine.preflight();verify_active(job,engine)
+    attempt=f"{time.time_ns()}-editor-artisan"
+    profile=engine.ROOT/"Tests"/f"WayfinderTest-Artisan-{seq}-{attempt}"
+    if profile.exists():raise RuntimeError("Fresh private Artisan profile required")
+    result=Q.phase(job,profile,"ArtisanBasket","-GenesisArtisanBasketProbe","ARTISAN_BASKET_NATIVE_PROBE PASS",attempt,engine,editor_project=project)
+    if result["status"]=="yielded":return "YIELDED"
+    data=Path(result["log"]).read_text(errors="replace")
+    if not (engine.matches_build(data,job) and "LogExit: Exiting." in data and "Fatal error" not in data):
+        raise RuntimeError("Native Artisan exit or identity uncertain")
+    if result["status"]=="pass" and not all(token in data for token in ("ARTISAN_GAMEPLAY_PACK_CRAFT PASS","ARTISAN_NATIVE_STOCK PASS","ARTISAN_NATIVE_REVERSE PASS")):
+        result["status"]="fail"
+    result["log_sha256"]=digest(Path(result["log"]))
+    proof=dict(id=seq,sha=job["sha"],runtime="editor_game",identity=identity,results=[result],status=result["status"].upper())
+    engine.write(gate,proof);print(json.dumps(proof),flush=True)
+    return proof["status"]

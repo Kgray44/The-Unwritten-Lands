@@ -631,11 +631,29 @@ void SWayfinderMenu::Compose()
                     [ SNew(STextBlock).Font(Type("Regular",19)).ColorAndOpacity(Brass)
                         .Text(FText::FromString(Direction > 0 ? TEXT("›") : TEXT("‹"))) ] ];
         };
+        // The provenance browser contains long measured values. A natural-size
+        // AutoWidth value can consume the entire row and give SScaleBox a
+        // zero child scale (Slate text layout ensure). Reserve actual columns
+        // and keep provenance text readable without layout scaling.
+        const bool MaterialRow=Page==EFieldPage::MaterialPractice;
+        const TSharedRef<SWidget> Label=SAssignNew(Name, STextBlock).Font(Type("Regular",MaterialRow ? 15 : 18))
+            .Text(FText::FromString(Row.Label)).ColorAndOpacity(Row.Execute ? Ivory : Muted)
+            .WrapTextAt(MaterialRow ? 192.f : 0.f).ToolTipText(FText::FromString(Row.Label));
+        TSharedRef<SWidget> LabelCell=Label;
+        if (!MaterialRow)
+            LabelCell=SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
+                .HAlign(HAlign_Left)[Label];
+        const TSharedRef<SWidget> Value=SAssignNew(ValueWidget, STextBlock).Font(Type("Regular",MaterialRow ? 12 : 13))
+            .Text(FText::FromString(Row.Value)).ColorAndOpacity(Muted)
+            .WrapTextAt(MaterialRow ? 172.f : 0.f).ToolTipText(FText::FromString(Row.Value));
+        TSharedRef<SWidget> ValueCell=Value;
+        if (MaterialRow)
+            ValueCell=SNew(SBox).WidthOverride(178.f).VAlign(VAlign_Center)[Value];
         const bool Section=(Page==EFieldPage::Home && (Row.Label==TEXT("Settings") || Row.Label==TEXT("Journey Together"))) ||
             (Page==EFieldPage::Journal && Row.Label==TEXT("Save this spot"));
         Book->AddSlot().AutoHeight().Padding(0,Section ? 12.f : 0.f,0,0)
         [
-            SNew(SBox).HeightOverride(47.f)
+            SNew(SBox).HeightOverride(MaterialRow ? 57.f : 47.f)
             .Visibility(Page==EFieldPage::Home && !Row.Execute ? EVisibility::Collapsed : EVisibility::Visible)
             [
                 SNew(SButton).IsFocusable(false).ButtonStyle(&Flat).ContentPadding(0)
@@ -654,16 +672,13 @@ void SWayfinderMenu::Compose()
                         [ SNew(SBox).WidthOverride(25)
                             [ SAssignNew(Marker, STextBlock).Font(Type("Regular",12)).ColorAndOpacity(Brass) ] ]
                         + SHorizontalBox::Slot().VAlign(VAlign_Center)
-                        [ SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
-                            .HAlign(HAlign_Left)
-                            [ SAssignNew(Name, STextBlock).Font(Type("Regular",18))
-                                .Text(FText::FromString(Row.Label)).ColorAndOpacity(Row.Execute ? Ivory : Muted) ] ]
+                        [ LabelCell ]
                         + SHorizontalBox::Slot().AutoWidth().Padding(12,0,0,0).VAlign(VAlign_Center)
                         [ Arrow(-1) ]
                         + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
                         [ Page==EFieldPage::Wardrobe ? WardrobeSample(I) : SNullWidget::NullWidget ]
                         + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-                        [ SAssignNew(ValueWidget, STextBlock).Font(Type("Regular",13)).Text(FText::FromString(Row.Value)).ColorAndOpacity(Muted) ]
+                        [ ValueCell ]
                         + SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
                         [ Arrow(1) ]
                     ]

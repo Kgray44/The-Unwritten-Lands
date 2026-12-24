@@ -486,6 +486,7 @@ def enqueue(summary, level, limitations, *, checkpoint=None):
                 if not source_has_plan(revision):
                     raise RuntimeError("Exact revision lacks required native stall/swoop flight probes")
                 job["editor_flight_gate"]=True
+                job["editor_artisan_gate"]=True
                 job["editor_flight_baseline_sha"]=stable
                 job["editor_flight_changed_paths"]=list(changed)
         if private_lantern:
@@ -703,7 +704,7 @@ def retire_editor_flight_failure(job):
 
 
 def retire_editor_ground_failure(job, category="ground"):
-    if category not in ("ground","lighting","wind","entry"):return False
+    if category not in ("ground","lighting","wind","entry","artisan"):return False
     seq=job["id"];key=f"{seq:03}";slot=SLOTS/str(seq)
     gate=LOG/(key+f"-editor-{category}-gate.json")
     if not D_ONLY or job.get(f"editor_{category}_gate") is not True or not gate.is_file():return False
@@ -742,6 +743,10 @@ def retire_editor_ground_failure(job, category="ground"):
         os.replace(ACTIVE,LOG/(key+"-failed.json"))
     print(f"Failed early editor {category} candidate retired; no package cooked",key,flush=True)
     return True
+
+
+class EditorArtisanRejected(RuntimeError):
+    pass
 
 
 class EditorFlightRejected(RuntimeError):
@@ -846,6 +851,9 @@ def cook(job, *, serial=False):
         finally:
             if job.get("lantern_private"):
                 LanternPrivate.cleanup(ROOT,SRC)
+    except EditorArtisanRejected:
+        retire_editor_ground_failure(job,"artisan")
+        raise
     except EditorFlightRejected:
         retire_editor_flight_failure(job)
         raise
@@ -909,6 +917,16 @@ def _cook(job, *, serial=False):
                 write(LOG/(key+"-editor-dependent-skips.json"),{"id":job["id"],"sha":job["sha"],"reason":"Actual native trial entry failed; no candidate environment to qualify","not_run":["flight","wind","ground","lighting"],"publication_authority":False})
                 raise EditorEntryRejected("TERMINAL actual trial entry failure; no dependent native gates or UAT run")
             if entry.get("status")!="PASS":raise RuntimeError("Actual trial entry evidence blocked or uncertain; no dependent probes or UAT")
+            break
+    if job.get("editor_artisan_gate"):
+        import EditorFlightQualification
+        while True:
+            artisan=EditorFlightQualification.qualify_artisan(job,sys.modules[__name__])
+            if artisan=="YIELDED":
+                player_window()
+                continue
+            if artisan!="PASS":
+                raise EditorArtisanRejected("TERMINAL early editor Artisan qualification failed; UAT not started")
             break
     flight_passed=True
     if job.get("editor_flight_gate"):
