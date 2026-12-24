@@ -1,4 +1,5 @@
 #include "ForestArtNative.h"
+#include "StudioWoodOcclusion.h"
 #include "CC0ProductionSources.h"
 #include "Misc/App.h"
 #include "Misc/Paths.h"
@@ -405,6 +406,14 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
             for(const auto& P:Group.Items){const FTransform Pose=Transform(P,Bounds,true);if(!Pose.IsValid()||Pose.GetScale3D().GetMin()<=0.)return Fail(TEXT("Invalid tree pose"));Poses.Add(Pose);}
             TArray<int32> Anim;Anim.Init(0,Poses.Num());const auto Ids=Batch->AddInstances(Poses,Anim,true,false);Batch->RegisterComponent();
             if(!Batch->IsRegistered()||Batch->GetInstanceCount()!=Poses.Num()||Ids.Num()!=Poses.Num()||Batch->GetTransformProvider()!=Provider)return Fail(TEXT("Skeletal instance/provider registration mismatch"));
+            if(WildwoodStudio::WoodOcclusionRequested()&&Mature(Group.Kind)){
+                auto* Wood=WildwoodStudio::MakeStudioWoodCarrier(Owner,*Art);
+                if(!Wood)return Fail(TEXT("Actual bark-only wood SDF admission absent"));
+                Attach(Wood);Wood->AddInstances(Poses,false,false,false);Wood->RegisterComponent();
+                if(!Wood->IsRegistered()||Wood->GetInstanceCount()!=Poses.Num())return Fail(TEXT("Actual wood carrier registration differs"));
+                for(int32 J=0;J<Poses.Num();++J){FTransform Actual;if(!Wood->GetInstanceTransform(J,Actual,false)||!SamePose(Actual,Poses[J]))return Fail(TEXT("Actual wood carrier pose differs"));}
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_WOOD_CARRIER source=%s asset=%s count=%d exact_poses=1 wood_triangles=%d"),*Art->GetPathName(),*Wood->GetStaticMesh()->GetPathName(),Poses.Num(),Wood->GetStaticMesh()->GetNumTriangles(0));
+            }
             for(int32 I=0;I<Poses.Num();++I)
             {
                 FTransform Actual;if(!Batch->GetInstanceTransform(Ids[I],Actual,false)||!SamePose(Actual,Poses[I]))return Fail(TEXT("Native tree pose readback failed"));
