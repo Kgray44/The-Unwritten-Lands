@@ -1,0 +1,963 @@
+{
+  "receipt_sha256": "826dbfba9475641dda13ce09af119c07b9673a90491a44e51eb47e88b09cc243",
+  "witness": {
+    "before_receipt_sha256": "002a28766da8cb875a6144054f5359fd85c38e5b30142c769339f4514925e11e",
+    "author_sha256": "de5b6be18bf0b21e667113bb7de69472aa6154f6cb11a6a7806457ea488624f9",
+    "fresh_verified": true,
+    "target_relative_error": 0.25,
+    "fresh_settings_and_source_signatures": true
+  },
+  "rows": [
+    {
+      "package": "Content/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_A.uasset",
+      "old_sha256": "451c958272f46cf8185af025a9636708c1af0569b03def0b4240f0b904fbca6b",
+      "new_sha256": "2e1ad0a2b866293a1372577e6fe2e64be2a70bc1ec90441db6a5c9a5b8e61b22",
+      "before": {
+        "fallback_target": "<NaniteFallbackTarget.AUTO: 0>",
+        "fallback_relative_error": 1.0,
+        "fallback_percent_triangles": 1.0,
+        "shape": "<NaniteShapePreservation.VOXELIZE: 2>",
+        "voxel_opacity": false,
+        "voxel_ndf": true,
+        "enabled": true,
+        "lods": [
+          {
+            "vertices": 72223,
+            "sections": 1,
+            "materials": [
+              0
+            ]
+          }
+        ],
+        "materials": [
+          "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Bark_01.MI_Norway_Spruce_Bark_01",
+          "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Foliage_01.MI_Norway_Spruce_Foliage_01",
+          "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Decorations_01.MI_Norway_Spruce_Decorations_01"
+        ],
+        "source_signature": {
+          "class": "SkeletalMesh",
+          "object": "/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_A.Tree_Norway_Spruce_01_A",
+          "bounds": [
+            31.299118041992188,
+            -20.30194091796875,
+            1341.6303045153618,
+            331.6486053466797,
+            330.80865478515625,
+            1342.2095392346382
+          ],
+          "height_cm": 2684.4190784692764,
+          "root_z_cm": -0.5792347192764282,
+          "skeleton": "/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_A_Skeleton.Tree_Norway_Spruce_01_A_Skeleton",
+          "materials": [
+            "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Bark_01.MI_Norway_Spruce_Bark_01",
+            "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Foliage_01.MI_Norway_Spruce_Foliage_01",
+            "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Decorations_01.MI_Norway_Spruce_Decorations_01"
+          ],
+          "dynamic_wind_groups": [
+            {
+              "use_dual_influence": "False",
+              "influence": "0.6000000238418579",
+              "min_influence": "0.0",
+              "max_influence": "0.0",
+              "shift_top": "0.0",
+              "is_trunk_group": "True",
+              "base_frequency_scale": "1.0",
+              "tip_frequency_scale": "1.0",
+              "modal_frequency_scale": "1.0",
+              "tip_falloff_power": "1.0",
+              "flutter_frequency_scale": "1.0"
+            },
+            {
+              "use_dual_influence": "False",
+              "influence": "0.6000000238418579",
+              "min_influence": "0.0",
+              "max_influence": "0.0",
+              "shift_top": "0.0",
+              "is_trunk_group": "False",
+              "base_frequency_scale": "1.0",
+              "tip_frequency_scale": "1.0",
+              "modal_frequency_scale": "1.0",
+              "tip_falloff_power": "1.0",
+              "flutter_frequency_scale": "1.0"
+            },
+            {
+              "use_dual_influence": "False",
+              "influence": "0.6000000238418579",
+              "min_influence": "0.0",
+              "max_influence": "0.0",
+              "shift_top": "0.0",
+              "is_trunk_group": "False",
+              "base_frequency_scale": "1.0",
+              "tip_frequency_scale": "1.0",
+              "modal_frequency_scale": "1.0",
+              "tip_falloff_power": "1.0",
+              "flutter_frequency_scale": "1.0"
+            }
+          ],
+          "dynamic_wind_object": "/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_A.Tree_Norway_Spruce_01_A:DynamicWindSkeletalData_0",
+          "dynamic_wind_enabled": true,
+          "protected_native_fields_deferred": [
+            "SimulationGroupBones",
+            "BoneChains",
+            "AuthoredBoneStructure"
+          ]
+        },
+        "ray_min_lod": 0,
+        "support_ray_tracing": true
+      },
+      "after": {
+        "fallback_target": "<NaniteFallbackTarget.RELATIVE_ERROR: 2>",
+        "fallback_relative_error": 0.25,
+        "fallback_percent_triangles": 1.0,
+        "shape": "<NaniteShapePreservation.VOXELIZE: 2>",
+        "voxel_opacity": false,
+        "voxel_ndf": true,
+        "enabled": true,
+        "lods": [
+          {
+            "vertices": 72223,
+            "sections": 1,
+            "materials": [
+              0
+            ]
+          }
+        ],
+        "materials": [
+          "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Bark_01.MI_Norway_Spruce_Bark_01",
+          "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Foliage_01.MI_Norway_Spruce_Foliage_01",
+          "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Decorations_01.MI_Norway_Spruce_Decorations_01"
+        ],
+        "source_signature": {
+          "class": "SkeletalMesh",
+          "object": "/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_A.Tree_Norway_Spruce_01_A",
+          "bounds": [
+            31.299118041992188,
+            -20.30194091796875,
+            1341.6303045153618,
+            331.6486053466797,
+            330.80865478515625,
+            1342.2095392346382
+          ],
+          "height_cm": 2684.4190784692764,
+          "root_z_cm": -0.5792347192764282,
+          "skeleton": "/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_A_Skeleton.Tree_Norway_Spruce_01_A_Skeleton",
+          "materials": [
+            "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Bark_01.MI_Norway_Spruce_Bark_01",
+            "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Foliage_01.MI_Norway_Spruce_Foliage_01",
+            "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Decorations_01.MI_Norway_Spruce_Decorations_01"
+          ],
+          "dynamic_wind_groups": [
+            {
+              "use_dual_influence": "False",
+              "influence": "0.6000000238418579",
+              "min_influence": "0.0",
+              "max_influence": "0.0",
+              "shift_top": "0.0",
+              "is_trunk_group": "True",
+              "base_frequency_scale": "1.0",
+              "tip_frequency_scale": "1.0",
+              "modal_frequency_scale": "1.0",
+              "tip_falloff_power": "1.0",
+              "flutter_frequency_scale": "1.0"
+            },
+            {
+              "use_dual_influence": "False",
+              "influence": "0.6000000238418579",
+              "min_influence": "0.0",
+              "max_influence": "0.0",
+              "shift_top": "0.0",
+              "is_trunk_group": "False",
+              "base_frequency_scale": "1.0",
+              "tip_frequency_scale": "1.0",
+              "modal_frequency_scale": "1.0",
+              "tip_falloff_power": "1.0",
+              "flutter_frequency_scale": "1.0"
+            },
+            {
+              "use_dual_influence": "False",
+              "influence": "0.6000000238418579",
+              "min_influence": "0.0",
+              "max_influence": "0.0",
+              "shift_top": "0.0",
+              "is_trunk_group": "False",
+              "base_frequency_scale": "1.0",
+              "tip_frequency_scale": "1.0",
+              "modal_frequency_scale": "1.0",
+              "tip_falloff_power": "1.0",
+              "flutter_frequency_scale": "1.0"
+            }
+          ],
+          "dynamic_wind_object": "/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_A.Tree_Norway_Spruce_01_A:DynamicWindSkeletalData_0",
+          "dynamic_wind_enabled": true,
+          "protected_native_fields_deferred": [
+            "SimulationGroupBones",
+            "BoneChains",
+            "AuthoredBoneStructure"
+          ]
+        },
+        "ray_min_lod": 0,
+        "support_ray_tracing": true
+      }
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_B.uasset",
+      "old_sha256": "6b4cfdc6feb4937326a29aad0138c24416626580ffbed53db2f40a6d0eb4a9f3",
+      "new_sha256": "0f06bb0e67529ff6033388788306073d054a93039b43f4e522e48abebc7de282",
+      "before": {
+        "fallback_target": "<NaniteFallbackTarget.AUTO: 0>",
+        "fallback_relative_error": 1.0,
+        "fallback_percent_triangles": 1.0,
+        "shape": "<NaniteShapePreservation.VOXELIZE: 2>",
+        "voxel_opacity": false,
+        "voxel_ndf": true,
+        "enabled": true,
+        "lods": [
+          {
+            "vertices": 74952,
+            "sections": 1,
+            "materials": [
+              0
+            ]
+          }
+        ],
+        "materials": [
+          "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Bark_01.MI_Norway_Spruce_Bark_01",
+          "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Foliage_01.MI_Norway_Spruce_Foliage_01",
+          "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Decorations_01.MI_Norway_Spruce_Decorations_01"
+        ],
+        "source_signature": {
+          "class": "SkeletalMesh",
+          "object": "/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_B.Tree_Norway_Spruce_01_B",
+          "bounds": [
+            18.416839599609375,
+            -11.30548095703125,
+            1058.318660914898,
+            367.8555908203125,
+            333.73797607421875,
+            1058.852969944477
+          ],
+          "height_cm": 2117.705939888954,
+          "root_z_cm": -0.5343090295791626,
+          "skeleton": "/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_B_Skeleton.Tree_Norway_Spruce_01_B_Skeleton",
+          "materials": [
+            "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Bark_01.MI_Norway_Spruce_Bark_01",
+            "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Foliage_01.MI_Norway_Spruce_Foliage_01",
+            "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Decorations_01.MI_Norway_Spruce_Decorations_01"
+          ],
+          "dynamic_wind_groups": [
+            {
+              "use_dual_influence": "False",
+              "influence": "0.6000000238418579",
+              "min_influence": "0.0",
+              "max_influence": "0.0",
+              "shift_top": "0.0",
+              "is_trunk_group": "True",
+              "base_frequency_scale": "1.0",
+              "tip_frequency_scale": "1.0",
+              "modal_frequency_scale": "1.0",
+              "tip_falloff_power": "1.0",
+              "flutter_frequency_scale": "1.0"
+            },
+            {
+              "use_dual_influence": "False",
+              "influence": "0.6000000238418579",
+              "min_influence": "0.0",
+              "max_influence": "0.0",
+              "shift_top": "0.0",
+              "is_trunk_group": "False",
+              "base_frequency_scale": "1.0",
+              "tip_frequency_scale": "1.0",
+              "modal_frequency_scale": "1.0",
+              "tip_falloff_power": "1.0",
+              "flutter_frequency_scale": "1.0"
+            },
+            {
+              "use_dual_influence": "False",
+              "influence": "0.6000000238418579",
+              "min_influence": "0.0",
+              "max_influence": "0.0",
+              "shift_top": "0.0",
+              "is_trunk_group": "False",
+              "base_frequency_scale": "1.0",
+              "tip_frequency_scale": "1.0",
+              "modal_frequency_scale": "1.0",
+              "tip_falloff_power": "1.0",
+              "flutter_frequency_scale": "1.0"
+            }
+          ],
+          "dynamic_wind_object": "/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_B.Tree_Norway_Spruce_01_B:DynamicWindSkeletalData_0",
+          "dynamic_wind_enabled": true,
+          "protected_native_fields_deferred": [
+            "SimulationGroupBones",
+            "BoneChains",
+            "AuthoredBoneStructure"
+          ]
+        },
+        "ray_min_lod": 0,
+        "support_ray_tracing": true
+      },
+      "after": {
+        "fallback_target": "<NaniteFallbackTarget.RELATIVE_ERROR: 2>",
+        "fallback_relative_error": 0.25,
+        "fallback_percent_triangles": 1.0,
+        "shape": "<NaniteShapePreservation.VOXELIZE: 2>",
+        "voxel_opacity": false,
+        "voxel_ndf": true,
+        "enabled": true,
+        "lods": [
+          {
+            "vertices": 74952,
+            "sections": 1,
+            "materials": [
+              0
+            ]
+          }
+        ],
+        "materials": [
+          "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Bark_01.MI_Norway_Spruce_Bark_01",
+          "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Foliage_01.MI_Norway_Spruce_Foliage_01",
+          "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Decorations_01.MI_Norway_Spruce_Decorations_01"
+        ],
+        "source_signature": {
+          "class": "SkeletalMesh",
+          "object": "/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_B.Tree_Norway_Spruce_01_B",
+          "bounds": [
+            18.416839599609375,
+            -11.30548095703125,
+            1058.318660914898,
+            367.8555908203125,
+            333.73797607421875,
+            1058.852969944477
+          ],
+          "height_cm": 2117.705939888954,
+          "root_z_cm": -0.5343090295791626,
+          "skeleton": "/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_B_Skeleton.Tree_Norway_Spruce_01_B_Skeleton",
+          "materials": [
+            "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Bark_01.MI_Norway_Spruce_Bark_01",
+            "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Foliage_01.MI_Norway_Spruce_Foliage_01",
+            "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Decorations_01.MI_Norway_Spruce_Decorations_01"
+          ],
+          "dynamic_wind_groups": [
+            {
+              "use_dual_influence": "False",
+              "influence": "0.6000000238418579",
+              "min_influence": "0.0",
+              "max_influence": "0.0",
+              "shift_top": "0.0",
+              "is_trunk_group": "True",
+              "base_frequency_scale": "1.0",
+              "tip_frequency_scale": "1.0",
+              "modal_frequency_scale": "1.0",
+              "tip_falloff_power": "1.0",
+              "flutter_frequency_scale": "1.0"
+            },
+            {
+              "use_dual_influence": "False",
+              "influence": "0.6000000238418579",
+              "min_influence": "0.0",
+              "max_influence": "0.0",
+              "shift_top": "0.0",
+              "is_trunk_group": "False",
+              "base_frequency_scale": "1.0",
+              "tip_frequency_scale": "1.0",
+              "modal_frequency_scale": "1.0",
+              "tip_falloff_power": "1.0",
+              "flutter_frequency_scale": "1.0"
+            },
+            {
+              "use_dual_influence": "False",
+              "influence": "0.6000000238418579",
+              "min_influence": "0.0",
+              "max_influence": "0.0",
+              "shift_top": "0.0",
+              "is_trunk_group": "False",
+              "base_frequency_scale": "1.0",
+              "tip_frequency_scale": "1.0",
+              "modal_frequency_scale": "1.0",
+              "tip_falloff_power": "1.0",
+              "flutter_frequency_scale": "1.0"
+            }
+          ],
+          "dynamic_wind_object": "/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_B.Tree_Norway_Spruce_01_B:DynamicWindSkeletalData_0",
+          "dynamic_wind_enabled": true,
+          "protected_native_fields_deferred": [
+            "SimulationGroupBones",
+            "BoneChains",
+            "AuthoredBoneStructure"
+          ]
+        },
+        "ray_min_lod": 0,
+        "support_ray_tracing": true
+      }
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_C.uasset",
+      "old_sha256": "55106be4d30d65b9d7814fc08861d4579e693cc3b6a19f8af11a8aa2f8faacb3",
+      "new_sha256": "fbc5b41ca778ffdbeff0aef05ce8092b6f593150283d7d6137381583c6c8e96c",
+      "before": {
+        "fallback_target": "<NaniteFallbackTarget.AUTO: 0>",
+        "fallback_relative_error": 1.0,
+        "fallback_percent_triangles": 1.0,
+        "shape": "<NaniteShapePreservation.VOXELIZE: 2>",
+        "voxel_opacity": false,
+        "voxel_ndf": true,
+        "enabled": true,
+        "lods": [
+          {
+            "vertices": 37038,
+            "sections": 1,
+            "materials": [
+              0
+            ]
+          }
+        ],
+        "materials": [
+          "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Bark_01.MI_Norway_Spruce_Bark_01",
+          "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Foliage_01.MI_Norway_Spruce_Foliage_01",
+          "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Decorations_01.MI_Norway_Spruce_Decorations_01"
+        ],
+        "source_signature": {
+          "class": "SkeletalMesh",
+          "object": "/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_C.Tree_Norway_Spruce_01_C",
+          "bounds": [
+            -10.699249267578125,
+            -18.062049865722656,
+            804.0130071789026,
+            194.26463317871094,
+            172.18903350830078,
+            804.4386529773474
+          ],
+          "height_cm": 1608.8773059546947,
+          "root_z_cm": -0.4256457984447479,
+          "skeleton": "/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_C_Skeleton.Tree_Norway_Spruce_01_C_Skeleton",
+          "materials": [
+            "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Bark_01.MI_Norway_Spruce_Bark_01",
+            "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Foliage_01.MI_Norway_Spruce_Foliage_01",
+            "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Decorations_01.MI_Norway_Spruce_Decorations_01"
+          ],
+          "dynamic_wind_groups": [
+            {
+              "use_dual_influence": "False",
+              "influence": "0.6000000238418579",
+              "min_influence": "0.0",
+              "max_influence": "0.0",
+              "shift_top": "0.0",
+              "is_trunk_group": "True",
+              "base_frequency_scale": "1.0",
+              "tip_frequency_scale": "1.0",
+              "modal_frequency_scale": "1.0",
+              "tip_falloff_power": "1.0",
+              "flutter_frequency_scale": "1.0"
+            },
+            {
+              "use_dual_influence": "False",
+              "influence": "0.6000000238418579",
+              "min_influence": "0.0",
+              "max_influence": "0.0",
+              "shift_top": "0.0",
+              "is_trunk_group": "False",
+              "base_frequency_scale": "1.0",
+              "tip_frequency_scale": "1.0",
+              "modal_frequency_scale": "1.0",
+              "tip_falloff_power": "1.0",
+              "flutter_frequency_scale": "1.0"
+            },
+            {
+              "use_dual_influence": "False",
+              "influence": "0.6000000238418579",
+              "min_influence": "0.0",
+              "max_influence": "0.0",
+              "shift_top": "0.0",
+              "is_trunk_group": "False",
+              "base_frequency_scale": "1.0",
+              "tip_frequency_scale": "1.0",
+              "modal_frequency_scale": "1.0",
+              "tip_falloff_power": "1.0",
+              "flutter_frequency_scale": "1.0"
+            }
+          ],
+          "dynamic_wind_object": "/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_C.Tree_Norway_Spruce_01_C:DynamicWindSkeletalData_0",
+          "dynamic_wind_enabled": true,
+          "protected_native_fields_deferred": [
+            "SimulationGroupBones",
+            "BoneChains",
+            "AuthoredBoneStructure"
+          ]
+        },
+        "ray_min_lod": 0,
+        "support_ray_tracing": true
+      },
+      "after": {
+        "fallback_target": "<NaniteFallbackTarget.RELATIVE_ERROR: 2>",
+        "fallback_relative_error": 0.25,
+        "fallback_percent_triangles": 1.0,
+        "shape": "<NaniteShapePreservation.VOXELIZE: 2>",
+        "voxel_opacity": false,
+        "voxel_ndf": true,
+        "enabled": true,
+        "lods": [
+          {
+            "vertices": 37038,
+            "sections": 1,
+            "materials": [
+              0
+            ]
+          }
+        ],
+        "materials": [
+          "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Bark_01.MI_Norway_Spruce_Bark_01",
+          "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Foliage_01.MI_Norway_Spruce_Foliage_01",
+          "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Decorations_01.MI_Norway_Spruce_Decorations_01"
+        ],
+        "source_signature": {
+          "class": "SkeletalMesh",
+          "object": "/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_C.Tree_Norway_Spruce_01_C",
+          "bounds": [
+            -10.699249267578125,
+            -18.062049865722656,
+            804.0130071789026,
+            194.26463317871094,
+            172.18903350830078,
+            804.4386529773474
+          ],
+          "height_cm": 1608.8773059546947,
+          "root_z_cm": -0.4256457984447479,
+          "skeleton": "/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_C_Skeleton.Tree_Norway_Spruce_01_C_Skeleton",
+          "materials": [
+            "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Bark_01.MI_Norway_Spruce_Bark_01",
+            "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Foliage_01.MI_Norway_Spruce_Foliage_01",
+            "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Decorations_01.MI_Norway_Spruce_Decorations_01"
+          ],
+          "dynamic_wind_groups": [
+            {
+              "use_dual_influence": "False",
+              "influence": "0.6000000238418579",
+              "min_influence": "0.0",
+              "max_influence": "0.0",
+              "shift_top": "0.0",
+              "is_trunk_group": "True",
+              "base_frequency_scale": "1.0",
+              "tip_frequency_scale": "1.0",
+              "modal_frequency_scale": "1.0",
+              "tip_falloff_power": "1.0",
+              "flutter_frequency_scale": "1.0"
+            },
+            {
+              "use_dual_influence": "False",
+              "influence": "0.6000000238418579",
+              "min_influence": "0.0",
+              "max_influence": "0.0",
+              "shift_top": "0.0",
+              "is_trunk_group": "False",
+              "base_frequency_scale": "1.0",
+              "tip_frequency_scale": "1.0",
+              "modal_frequency_scale": "1.0",
+              "tip_falloff_power": "1.0",
+              "flutter_frequency_scale": "1.0"
+            },
+            {
+              "use_dual_influence": "False",
+              "influence": "0.6000000238418579",
+              "min_influence": "0.0",
+              "max_influence": "0.0",
+              "shift_top": "0.0",
+              "is_trunk_group": "False",
+              "base_frequency_scale": "1.0",
+              "tip_frequency_scale": "1.0",
+              "modal_frequency_scale": "1.0",
+              "tip_falloff_power": "1.0",
+              "flutter_frequency_scale": "1.0"
+            }
+          ],
+          "dynamic_wind_object": "/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_C.Tree_Norway_Spruce_01_C:DynamicWindSkeletalData_0",
+          "dynamic_wind_enabled": true,
+          "protected_native_fields_deferred": [
+            "SimulationGroupBones",
+            "BoneChains",
+            "AuthoredBoneStructure"
+          ]
+        },
+        "ray_min_lod": 0,
+        "support_ray_tracing": true
+      }
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_D.uasset",
+      "old_sha256": "5e0e991c8f45e8c228fcb3acd849aa4cabaef963dfd88b93c194fea1fa5a7dd8",
+      "new_sha256": "efff7063e0c291083a6f6fb02ba48135ac224bf9a3ccc44a9143818072545a97",
+      "before": {
+        "fallback_target": "<NaniteFallbackTarget.AUTO: 0>",
+        "fallback_relative_error": 1.0,
+        "fallback_percent_triangles": 1.0,
+        "shape": "<NaniteShapePreservation.VOXELIZE: 2>",
+        "voxel_opacity": false,
+        "voxel_ndf": true,
+        "enabled": true,
+        "lods": [
+          {
+            "vertices": 26568,
+            "sections": 1,
+            "materials": [
+              0
+            ]
+          }
+        ],
+        "materials": [
+          "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Bark_01.MI_Norway_Spruce_Bark_01",
+          "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Foliage_01.MI_Norway_Spruce_Foliage_01",
+          "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Decorations_01.MI_Norway_Spruce_Decorations_01"
+        ],
+        "source_signature": {
+          "class": "SkeletalMesh",
+          "object": "/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_D.Tree_Norway_Spruce_01_D",
+          "bounds": [
+            8.125713348388672,
+            -8.988388061523438,
+            323.066323697567,
+            124.16101455688477,
+            152.6941375732422,
+            323.62807327508926
+          ],
+          "height_cm": 647.2561465501785,
+          "root_z_cm": -0.5617495775222778,
+          "skeleton": "/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_D_Skeleton.Tree_Norway_Spruce_01_D_Skeleton",
+          "materials": [
+            "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Bark_01.MI_Norway_Spruce_Bark_01",
+            "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Foliage_01.MI_Norway_Spruce_Foliage_01",
+            "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Decorations_01.MI_Norway_Spruce_Decorations_01"
+          ],
+          "dynamic_wind_groups": [
+            {
+              "use_dual_influence": "False",
+              "influence": "0.6000000238418579",
+              "min_influence": "0.0",
+              "max_influence": "0.0",
+              "shift_top": "0.0",
+              "is_trunk_group": "True",
+              "base_frequency_scale": "1.0",
+              "tip_frequency_scale": "1.0",
+              "modal_frequency_scale": "1.0",
+              "tip_falloff_power": "1.0",
+              "flutter_frequency_scale": "1.0"
+            },
+            {
+              "use_dual_influence": "False",
+              "influence": "0.6000000238418579",
+              "min_influence": "0.0",
+              "max_influence": "0.0",
+              "shift_top": "0.0",
+              "is_trunk_group": "False",
+              "base_frequency_scale": "1.0",
+              "tip_frequency_scale": "1.0",
+              "modal_frequency_scale": "1.0",
+              "tip_falloff_power": "1.0",
+              "flutter_frequency_scale": "1.0"
+            },
+            {
+              "use_dual_influence": "False",
+              "influence": "0.6000000238418579",
+              "min_influence": "0.0",
+              "max_influence": "0.0",
+              "shift_top": "0.0",
+              "is_trunk_group": "False",
+              "base_frequency_scale": "1.0",
+              "tip_frequency_scale": "1.0",
+              "modal_frequency_scale": "1.0",
+              "tip_falloff_power": "1.0",
+              "flutter_frequency_scale": "1.0"
+            }
+          ],
+          "dynamic_wind_object": "/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_D.Tree_Norway_Spruce_01_D:DynamicWindSkeletalData_0",
+          "dynamic_wind_enabled": true,
+          "protected_native_fields_deferred": [
+            "SimulationGroupBones",
+            "BoneChains",
+            "AuthoredBoneStructure"
+          ]
+        },
+        "ray_min_lod": 0,
+        "support_ray_tracing": true
+      },
+      "after": {
+        "fallback_target": "<NaniteFallbackTarget.RELATIVE_ERROR: 2>",
+        "fallback_relative_error": 0.25,
+        "fallback_percent_triangles": 1.0,
+        "shape": "<NaniteShapePreservation.VOXELIZE: 2>",
+        "voxel_opacity": false,
+        "voxel_ndf": true,
+        "enabled": true,
+        "lods": [
+          {
+            "vertices": 26568,
+            "sections": 1,
+            "materials": [
+              0
+            ]
+          }
+        ],
+        "materials": [
+          "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Bark_01.MI_Norway_Spruce_Bark_01",
+          "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Foliage_01.MI_Norway_Spruce_Foliage_01",
+          "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Decorations_01.MI_Norway_Spruce_Decorations_01"
+        ],
+        "source_signature": {
+          "class": "SkeletalMesh",
+          "object": "/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_D.Tree_Norway_Spruce_01_D",
+          "bounds": [
+            8.125713348388672,
+            -8.988388061523438,
+            323.066323697567,
+            124.16101455688477,
+            152.6941375732422,
+            323.62807327508926
+          ],
+          "height_cm": 647.2561465501785,
+          "root_z_cm": -0.5617495775222778,
+          "skeleton": "/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_D_Skeleton.Tree_Norway_Spruce_01_D_Skeleton",
+          "materials": [
+            "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Bark_01.MI_Norway_Spruce_Bark_01",
+            "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Foliage_01.MI_Norway_Spruce_Foliage_01",
+            "/Game/Megaplant_Library/Tree_Norway_Spruce/Materials/MI_Norway_Spruce_Decorations_01.MI_Norway_Spruce_Decorations_01"
+          ],
+          "dynamic_wind_groups": [
+            {
+              "use_dual_influence": "False",
+              "influence": "0.6000000238418579",
+              "min_influence": "0.0",
+              "max_influence": "0.0",
+              "shift_top": "0.0",
+              "is_trunk_group": "True",
+              "base_frequency_scale": "1.0",
+              "tip_frequency_scale": "1.0",
+              "modal_frequency_scale": "1.0",
+              "tip_falloff_power": "1.0",
+              "flutter_frequency_scale": "1.0"
+            },
+            {
+              "use_dual_influence": "False",
+              "influence": "0.6000000238418579",
+              "min_influence": "0.0",
+              "max_influence": "0.0",
+              "shift_top": "0.0",
+              "is_trunk_group": "False",
+              "base_frequency_scale": "1.0",
+              "tip_frequency_scale": "1.0",
+              "modal_frequency_scale": "1.0",
+              "tip_falloff_power": "1.0",
+              "flutter_frequency_scale": "1.0"
+            },
+            {
+              "use_dual_influence": "False",
+              "influence": "0.6000000238418579",
+              "min_influence": "0.0",
+              "max_influence": "0.0",
+              "shift_top": "0.0",
+              "is_trunk_group": "False",
+              "base_frequency_scale": "1.0",
+              "tip_frequency_scale": "1.0",
+              "modal_frequency_scale": "1.0",
+              "tip_falloff_power": "1.0",
+              "flutter_frequency_scale": "1.0"
+            }
+          ],
+          "dynamic_wind_object": "/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_D.Tree_Norway_Spruce_01_D:DynamicWindSkeletalData_0",
+          "dynamic_wind_enabled": true,
+          "protected_native_fields_deferred": [
+            "SimulationGroupBones",
+            "BoneChains",
+            "AuthoredBoneStructure"
+          ]
+        },
+        "ray_min_lod": 0,
+        "support_ray_tracing": true
+      }
+    },
+    {
+      "package": "Content/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/Tree_European_Aspen_01_D.uasset",
+      "old_sha256": "4dadf99edddad5eb4da1b00c4d638cc9e7efc19c3689deb2bfbc7832eb3a0dc5",
+      "new_sha256": "6a6f4c1b86fa643a816e784069f5756fc92564c829813c530dc2b6c51c315f96",
+      "before": {
+        "fallback_target": "<NaniteFallbackTarget.AUTO: 0>",
+        "fallback_relative_error": 1.0,
+        "fallback_percent_triangles": 1.0,
+        "shape": "<NaniteShapePreservation.VOXELIZE: 2>",
+        "voxel_opacity": false,
+        "voxel_ndf": true,
+        "enabled": true,
+        "lods": [
+          {
+            "vertices": 31500,
+            "sections": 1,
+            "materials": [
+              0
+            ]
+          }
+        ],
+        "materials": [
+          "/Game/Megaplant_Library/Tree_European_Aspen/Materials/MI_European_Aspen_Bark_01.MI_European_Aspen_Bark_01",
+          "/Game/Megaplant_Library/Tree_European_Aspen/Materials/MI_European_Aspen_Foliage_01.MI_European_Aspen_Foliage_01"
+        ],
+        "source_signature": {
+          "class": "SkeletalMesh",
+          "object": "/Game/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/Tree_European_Aspen_01_D.Tree_European_Aspen_01_D",
+          "bounds": [
+            12.62013053894043,
+            8.829025268554688,
+            225.12170299887657,
+            49.16961860656738,
+            55.73670196533203,
+            225.51080432534218
+          ],
+          "height_cm": 451.02160865068436,
+          "root_z_cm": -0.3891013264656067,
+          "skeleton": "/Game/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/Tree_European_Aspen_01_D_Skeleton.Tree_European_Aspen_01_D_Skeleton",
+          "materials": [
+            "/Game/Megaplant_Library/Tree_European_Aspen/Materials/MI_European_Aspen_Bark_01.MI_European_Aspen_Bark_01",
+            "/Game/Megaplant_Library/Tree_European_Aspen/Materials/MI_European_Aspen_Foliage_01.MI_European_Aspen_Foliage_01"
+          ],
+          "dynamic_wind_groups": [
+            {
+              "use_dual_influence": "False",
+              "influence": "0.6000000238418579",
+              "min_influence": "0.0",
+              "max_influence": "0.0",
+              "shift_top": "0.0",
+              "is_trunk_group": "True",
+              "base_frequency_scale": "1.0",
+              "tip_frequency_scale": "1.0",
+              "modal_frequency_scale": "1.0",
+              "tip_falloff_power": "1.0",
+              "flutter_frequency_scale": "1.0"
+            },
+            {
+              "use_dual_influence": "False",
+              "influence": "0.6000000238418579",
+              "min_influence": "0.0",
+              "max_influence": "0.0",
+              "shift_top": "0.0",
+              "is_trunk_group": "False",
+              "base_frequency_scale": "1.0",
+              "tip_frequency_scale": "1.0",
+              "modal_frequency_scale": "1.0",
+              "tip_falloff_power": "1.0",
+              "flutter_frequency_scale": "1.0"
+            },
+            {
+              "use_dual_influence": "False",
+              "influence": "0.6000000238418579",
+              "min_influence": "0.0",
+              "max_influence": "0.0",
+              "shift_top": "0.0",
+              "is_trunk_group": "False",
+              "base_frequency_scale": "1.0",
+              "tip_frequency_scale": "1.0",
+              "modal_frequency_scale": "1.0",
+              "tip_falloff_power": "1.0",
+              "flutter_frequency_scale": "1.0"
+            }
+          ],
+          "dynamic_wind_object": "/Game/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/Tree_European_Aspen_01_D.Tree_European_Aspen_01_D:DynamicWindSkeletalData_0",
+          "dynamic_wind_enabled": true,
+          "protected_native_fields_deferred": [
+            "SimulationGroupBones",
+            "BoneChains",
+            "AuthoredBoneStructure"
+          ]
+        },
+        "ray_min_lod": 0,
+        "support_ray_tracing": true
+      },
+      "after": {
+        "fallback_target": "<NaniteFallbackTarget.RELATIVE_ERROR: 2>",
+        "fallback_relative_error": 0.25,
+        "fallback_percent_triangles": 1.0,
+        "shape": "<NaniteShapePreservation.VOXELIZE: 2>",
+        "voxel_opacity": false,
+        "voxel_ndf": true,
+        "enabled": true,
+        "lods": [
+          {
+            "vertices": 31500,
+            "sections": 1,
+            "materials": [
+              0
+            ]
+          }
+        ],
+        "materials": [
+          "/Game/Megaplant_Library/Tree_European_Aspen/Materials/MI_European_Aspen_Bark_01.MI_European_Aspen_Bark_01",
+          "/Game/Megaplant_Library/Tree_European_Aspen/Materials/MI_European_Aspen_Foliage_01.MI_European_Aspen_Foliage_01"
+        ],
+        "source_signature": {
+          "class": "SkeletalMesh",
+          "object": "/Game/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/Tree_European_Aspen_01_D.Tree_European_Aspen_01_D",
+          "bounds": [
+            12.62013053894043,
+            8.829025268554688,
+            225.12170299887657,
+            49.16961860656738,
+            55.73670196533203,
+            225.51080432534218
+          ],
+          "height_cm": 451.02160865068436,
+          "root_z_cm": -0.3891013264656067,
+          "skeleton": "/Game/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/Tree_European_Aspen_01_D_Skeleton.Tree_European_Aspen_01_D_Skeleton",
+          "materials": [
+            "/Game/Megaplant_Library/Tree_European_Aspen/Materials/MI_European_Aspen_Bark_01.MI_European_Aspen_Bark_01",
+            "/Game/Megaplant_Library/Tree_European_Aspen/Materials/MI_European_Aspen_Foliage_01.MI_European_Aspen_Foliage_01"
+          ],
+          "dynamic_wind_groups": [
+            {
+              "use_dual_influence": "False",
+              "influence": "0.6000000238418579",
+              "min_influence": "0.0",
+              "max_influence": "0.0",
+              "shift_top": "0.0",
+              "is_trunk_group": "True",
+              "base_frequency_scale": "1.0",
+              "tip_frequency_scale": "1.0",
+              "modal_frequency_scale": "1.0",
+              "tip_falloff_power": "1.0",
+              "flutter_frequency_scale": "1.0"
+            },
+            {
+              "use_dual_influence": "False",
+              "influence": "0.6000000238418579",
+              "min_influence": "0.0",
+              "max_influence": "0.0",
+              "shift_top": "0.0",
+              "is_trunk_group": "False",
+              "base_frequency_scale": "1.0",
+              "tip_frequency_scale": "1.0",
+              "modal_frequency_scale": "1.0",
+              "tip_falloff_power": "1.0",
+              "flutter_frequency_scale": "1.0"
+            },
+            {
+              "use_dual_influence": "False",
+              "influence": "0.6000000238418579",
+              "min_influence": "0.0",
+              "max_influence": "0.0",
+              "shift_top": "0.0",
+              "is_trunk_group": "False",
+              "base_frequency_scale": "1.0",
+              "tip_frequency_scale": "1.0",
+              "modal_frequency_scale": "1.0",
+              "tip_falloff_power": "1.0",
+              "flutter_frequency_scale": "1.0"
+            }
+          ],
+          "dynamic_wind_object": "/Game/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/Tree_European_Aspen_01_D.Tree_European_Aspen_01_D:DynamicWindSkeletalData_0",
+          "dynamic_wind_enabled": true,
+          "protected_native_fields_deferred": [
+            "SimulationGroupBones",
+            "BoneChains",
+            "AuthoredBoneStructure"
+          ]
+        },
+        "ray_min_lod": 0,
+        "support_ray_tracing": true
+      }
+    }
+  ]
+}
