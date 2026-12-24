@@ -7,6 +7,7 @@
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
 #include "InputKeyEventArgs.h"
 #include "Misc/Paths.h"
@@ -58,6 +59,42 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Screenshots")/(FString(TEXT("StudioCoverage"))+Names[Region]+Suffix+TEXT(".png")),true,false);
     };
     const auto Grounded=[&](){const auto Read=Site->SampleEnvironment(Walker->GetActorLocation());return Walker->GetCharacterMovement()->IsMovingOnGround()&&Read.bValid&&!Read.Water.Valid;};
+    // A coverage walk is not a teleport or a reduced threshold. Probe the
+    // full held-input travel envelope with the actual walking capsule and
+    // physical terrain/contact authority; water and blocking obstacles are
+    // rejected along the entire footprint, not merely at a short endpoint.
+    const auto DryCorridor=[&](const FVector& Start,const FVector& Direction,double HoldSeconds,double& Required,int32& Samples){
+        const auto* Move=Walker->GetCharacterMovement();const auto* Capsule=Walker->GetCapsuleComponent();
+        if(!Move||!Capsule)return false;
+        const double Radius=Capsule->GetScaledCapsuleRadius(),Half=Capsule->GetScaledCapsuleHalfHeight();
+        const double Speed=Move->GetMaxSpeed();
+        if(!FMath::IsFinite(Speed)||Speed<=0.||Radius<=0.||Half<=0.)return false;
+        // Two frame/input latencies plus physical braking/sampling margin.
+        Required=Speed*HoldSeconds+FMath::Max(50.,Radius*1.5);
+        Samples=FMath::Max(1,FMath::CeilToInt(Required/25.));
+        const FVector Side(-Direction.Y,Direction.X,0);
+        FCollisionQueryParams Params(SCENE_QUERY_STAT(StudioDryFullCorridor),true);Params.AddIgnoredActor(Walker);
+        const FCollisionShape Shape=FCollisionShape::MakeCapsule(float(Radius),float(Half));
+        FVector Previous=FVector::ZeroVector;double PreviousFloor=0.;
+        for(int32 I=0;I<=Samples;++I){
+            const FVector XY=Start+Direction*(Required*double(I)/double(Samples));
+            FVector N;const auto Contact=Site->SampleContact(XY,&N);
+            if(!Contact.bValid||Contact.Water.Valid||N.Z<Move->GetWalkableFloorZ())return false;
+            for(double Sign:{-1.,1.}){
+                const auto Edge=Site->SampleEnvironment(XY+Side*(Sign*Radius));
+                if(!Edge.bValid||Edge.Water.Valid||FMath::Abs(Edge.FloorZ-Contact.FloorZ)>Move->MaxStepHeight)return false;
+            }
+            if(I>0&&FMath::Abs(Contact.FloorZ-PreviousFloor)>Move->MaxStepHeight)return false;
+            const double Grade=FMath::Sqrt(N.X*N.X+N.Y*N.Y)/FMath::Max(.01,N.Z);
+            const double Lift=FMath::Min(double(Move->MaxStepHeight),FMath::Max(5.,Radius*Grade+2.));
+            const FVector Centre(XY.X,XY.Y,Contact.FloorZ+Half+Lift);
+            if(GetWorld()->OverlapBlockingTestByChannel(Centre,FQuat::Identity,ECC_Pawn,Shape,Params))return false;
+            FHitResult Hit;
+            if(I>0&&GetWorld()->SweepSingleByChannel(Hit,Previous,Centre,FQuat::Identity,ECC_Pawn,Shape,Params))return false;
+            Previous=Centre;PreviousFloor=Contact.FloorZ;
+        }
+        return true;
+    };
     const auto CameraPose=[&](){return PC->PlayerCameraManager?PC->PlayerCameraManager->GetCameraLocation():Walker->GetActorLocation();};
     const auto GetCVar=[](const TCHAR* Name){const auto* V=IConsoleManager::Get().FindConsoleVariable(Name);return V?V->GetInt():-999;};
     const auto ReadLighting=[&](){
@@ -131,11 +168,11 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     case 5:
     {
         GroundWalkStart=Walker->GetActorLocation();bool FoundSide=false;
-        FCollisionQueryParams Params(SCENE_QUERY_STAT(StudioCoverageGroundWalk),true);Params.AddIgnoredActor(Walker);
         for(bool Right:{true,false}){
             const FVector Side=FRotator(0,Anchor.LookYaw+(Right?90.:-90.),0).Vector();
-            const FVector To=GroundWalkStart+Side*100.;const auto Sample=Site->SampleEnvironment(To);FHitResult Hit;
-            if(!Sample.bValid||Sample.Water.Valid||GetWorld()->LineTraceSingleByChannel(Hit,GroundWalkStart,To,ECC_Visibility,Params))continue;
+            double Required=0.;int32 Samples=0;
+            if(!DryCorridor(GroundWalkStart,Side,1.,Required,Samples))continue;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_CORRIDOR scene=%s kind=low required_cm=%.2f samples=%d dry_capsule=1"),Names[Region],Required,Samples);
             SideKey=Right?EKeys::D:EKeys::A;FoundSide=true;break;
         }
         if(!FoundSide)return Fail(TEXT("no dry low lateral step"));
@@ -156,11 +193,10 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         if(!Grounded()||ExplorerCrouch::Lowered(Walker))return true;
         LocalWalkStart=Walker->GetActorLocation();bool HeadingFound=false;
         const double Base=Anchor.LookYaw+(Region==1?90.:0.);
-        FCollisionQueryParams Params(SCENE_QUERY_STAT(StudioCoverageWalk),true);Params.AddIgnoredActor(Walker);
-        for(double Offset:{0.,45.,-45.,90.,-90.,135.,-135.,180.}){
-            const FRotator Direction(0,Base+Offset,0);const FVector To=LocalWalkStart+Direction.Vector()*250.;
-            const auto Beyond=Site->SampleEnvironment(To);FHitResult Hit;
-            if(!Beyond.bValid||Beyond.Water.Valid||GetWorld()->LineTraceSingleByChannel(Hit,LocalWalkStart,To,ECC_Visibility,Params))continue;
+        for(double Offset:{0.,22.5,-22.5,45.,-45.,67.5,-67.5,90.,-90.,112.5,-112.5,135.,-135.,157.5,-157.5,180.}){
+            const FRotator Direction(0,Base+Offset,0);double Required=0.;int32 Samples=0;
+            if(!DryCorridor(LocalWalkStart,Direction.Vector(),1.6,Required,Samples))continue;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_CORRIDOR scene=%s kind=walk required_cm=%.2f samples=%d dry_capsule=1 yaw=%.3f"),Names[Region],Required,Samples,Direction.Yaw);
             PC->SetControlRotation(Direction);HeadingFound=true;break;
         }
         if(!HeadingFound)return Fail(TEXT("no dry local walking heading"));
@@ -169,7 +205,11 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     case 9:
     {
         GameKey(EKeys::W,false);const double Distance=FVector::Dist2D(LocalWalkStart,Walker->GetActorLocation());
-        if(Distance<100.||!Grounded())return Fail(TEXT("local real walk obstructed or not grounded"));
+        if(Distance<100.||!Grounded()){
+            const auto End=Site->SampleEnvironment(Walker->GetActorLocation());
+            UE_LOG(LogTemp,Warning,TEXT("STUDIO_COVERAGE_WALK_FAILED scene=%s actual_cm=%.3f moving_ground=%d water=%d valid=%d end=%s"),Names[Region],Distance,int32(Walker->GetCharacterMovement()->IsMovingOnGround()),int32(End.Water.Valid),int32(End.bValid),*Walker->GetActorLocation().ToCompactString());
+            return Fail(TEXT("local real walk obstructed or not grounded"));
+        }
         UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_WALK scene=%s actual_cm=%.2f"),Names[Region],Distance);
         Shot(TEXT("Walked"));Next(.7);break;
     }
