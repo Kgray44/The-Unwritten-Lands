@@ -35,6 +35,7 @@ struct Placement
     double X=0.,Y=0.,Z=0.,NX=0.,NY=0.,NZ=1.,Yaw=0.,Scale=1.,TargetLengthM=0.,HeelRadiusM=.12,EmbedM=0.;
     Contact Interaction=Contact::None;
     std::uint64_t ParentId=0; // actual admitted root/trunk, zero for stand-alone legacy or ecology parent
+    double HabitatPriority=0.; // deterministic local ecological quality, only mass detail
     bool operator==(const Placement&)const=default;
 };
 // Measured native horizontal source extents (geometric mean of X/Y, metres).
@@ -80,7 +81,7 @@ inline unsigned CrownVariant(Role role,std::uint64_t key,const Site& site,double
 }
 struct TilePlan
 {
-    int X=0,Y=0;std::vector<Placement> Items;unsigned RootCells=0,AcceptedAssemblies=0,RejectedHabitat=0,RejectedClearance=0,RejectedSuperseded=0,Truncated=0;
+    int X=0,Y=0;std::vector<Placement> Items;unsigned RootCells=0,AcceptedAssemblies=0,RejectedHabitat=0,RejectedClearance=0,RejectedSuperseded=0,Truncated=0,GroundMassRequested=0,GroundMassBudgetRejected=0;
 };
 struct NoExtraClearance {bool operator()(const Placement&)const{return true;}};
 constexpr std::uint64_t Key(int x,int y,std::uint64_t seed,std::uint64_t salt)
@@ -263,6 +264,36 @@ template<class Sampler> GroundCoverage MeasureGroundCoverage(double minX,double 
         out.Rooted+=unsigned(root);out.Any+=unsigned(hits>0);out.Overlap+=unsigned(hits>1);
     }
     return out;
+}
+// Deterministic budget admission for optional nonblocking mass, after all
+// canonical and ecological parent/companion placements reserve their slots.
+// Demand-proportional 4x4-m strata preserve patch density ratios and avoid
+// depriving a whole side of a signed tile to arbitrary global ID ordering.
+inline std::vector<Placement> AdmitGroundMass(std::uint64_t seed,int tx,int ty,std::vector<Placement> requested,std::size_t capacity)
+{
+    if(capacity>=requested.size())return requested;
+    if(!capacity)return {};
+    struct Bucket {std::vector<Placement> Items;std::size_t Quota=0,Remainder=0;std::uint64_t Tie=0;};
+    std::array<Bucket,16> buckets;
+    const std::size_t total=requested.size();
+    for(auto& p:requested){
+        const unsigned x=unsigned(std::clamp(int(std::floor((p.X-tx*TileM)/4.)),0,3));
+        const unsigned y=unsigned(std::clamp(int(std::floor((p.Y-ty*TileM)/4.)),0,3));
+        buckets[y*4+x].Items.push_back(std::move(p));
+    }
+    std::array<unsigned,16> order{};std::size_t assigned=0;
+    for(unsigned i=0;i<buckets.size();++i){auto& b=buckets[i];order[i]=i;
+        const std::size_t demand=capacity*b.Items.size();b.Quota=demand/total;b.Remainder=demand%total;
+        b.Tie=Key(tx*4+int(i%4),ty*4+int(i/4),seed,0x86cdaull);assigned+=b.Quota;
+    }
+    std::sort(order.begin(),order.end(),[&](unsigned a,unsigned b){return buckets[a].Remainder!=buckets[b].Remainder?buckets[a].Remainder>buckets[b].Remainder:buckets[a].Tie<buckets[b].Tie;});
+    for(unsigned i:order)if(assigned<capacity&&buckets[i].Quota<buckets[i].Items.size()){++buckets[i].Quota;++assigned;}
+    std::vector<Placement> accepted;accepted.reserve(capacity);
+    for(auto& b:buckets){
+        std::sort(b.Items.begin(),b.Items.end(),[](const Placement&a,const Placement&c){return a.HabitatPriority!=c.HabitatPriority?a.HabitatPriority>c.HabitatPriority:a.Id<c.Id;});
+        for(std::size_t j=0;j<b.Quota;++j)accepted.push_back(std::move(b.Items[j]));
+    }
+    return accepted;
 }
 template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint64_t seed,int tx,int ty,const Sampler& sample,const Clear& clear={},const CrownMetrics* metrics=nullptr,bool denseGround=true,bool ecology=true)
 {
@@ -475,6 +506,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
         if(!Safe(h,.57,1.4)||h.Wet||h.WaterDepthM>.001||roll>MassHabitat(h,region,local))continue;
         const auto parent=Key(int(std::floor((x+warpX)/4.5)),int(std::floor((y+warpY)/4.5)),seed,0x16dfull);
         Placement p=MassPlant(k,parent,x,y,h,local,metrics);
+        p.HabitatPriority=MassHabitat(h,region,local)+.10*Unit(k^0x8c11ull);
         if(!clear(p))continue;
         bool blocked=false;
         for(const auto& t:crowns)if(std::hypot(p.X-t.X,p.Y-t.Y)<Gap(p.Kind,t.Kind,p.Interaction,t.Interaction,p.HeelRadiusM,t.HeelRadiusM)){blocked=true;break;}
@@ -484,6 +516,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
     // dependent. A neighbour with a higher immutable key reserves its heel.
     // This guarantees seam agreement even when tiles stream out of order.
     std::sort(candidates.begin(),candidates.end(),[&](const Placement& a,const Placement& b){return rank(a)<rank(b);});
+    std::vector<Placement> optionalMass;
     for(const auto& p:candidates)
     {
         if(!Owns(p,tx,ty))continue;bool blocked=false;
@@ -493,9 +526,14 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             if(overlaps(p,higher)){blocked=true;break;}
         }
         if(blocked){++plan.RejectedSuperseded;continue;}
+        if(p.Group==Assembly::GroundMass){optionalMass.push_back(p);continue;}
         if(plan.Items.size()>=TileBudget){++plan.Truncated;continue;}
         plan.Items.push_back(p);
     }
+    plan.GroundMassRequested=unsigned(optionalMass.size());
+    auto acceptedMass=AdmitGroundMass(seed,tx,ty,std::move(optionalMass),TileBudget-plan.Items.size());
+    plan.GroundMassBudgetRejected=plan.GroundMassRequested-unsigned(acceptedMass.size());
+    plan.Items.insert(plan.Items.end(),acceptedMass.begin(),acceptedMass.end());
     std::sort(plan.Items.begin(),plan.Items.end(),[](const Placement& a,const Placement& b){return a.Id<b.Id;});
     return plan;
 }

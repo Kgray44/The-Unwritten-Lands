@@ -29,13 +29,27 @@ int main()
     const auto broken=[](double x,double y){auto h=Terrain(x,y);if(x>-18.5)h.HeightM+=1.;return h;};
     assert(!E::FitsAxis(broken,habitat,-20.,12.,.12,2.6,.5,.22));
     const auto bank=Terrain(-2.,0.);assert(!E::FitsAxis(Terrain,bank,-2.,0.,0.,2.6,.5,.22));
+    // Artificially oversubscribed signed tile with unequal local demand:
+    // exact quota distribution follows 4m patch shares and top habitat, not ID.
+    std::vector<A::Placement> demand;
+    for(unsigned b=0;b<16;++b)for(unsigned j=0;j<=b;++j){A::Placement p;p.Id=1000+b*100+j;p.X=-32.+4.*(b%4)+.2;p.Y=16.+4.*(b/4)+.2;p.HabitatPriority=double(j);demand.push_back(p);}
+    const auto admitted=A::AdmitGroundMass(5,-2,1,demand,68);assert(admitted.size()==68);
+    std::array<unsigned,16> taken{};
+    for(const auto& p:admitted)++taken[unsigned((p.Id-1000)/100)];
+    for(unsigned b=0;b<16;++b){assert(taken[b]>=(b+1)/2&&taken[b]<=(b+2)/2);for(const auto& p:admitted)if(unsigned((p.Id-1000)/100)==b)assert(p.HabitatPriority>=double(b+1-taken[b]));}
+    std::reverse(demand.begin(),demand.end());assert(A::AdmitGroundMass(5,-2,1,demand,68)==admitted);
+    assert(A::AdmitGroundMass(5,-2,1,demand,0).empty());
     const auto metrics=NativeGroundReadbackFixture();constexpr std::uint64_t seed=0x57494c44574f4f44ull;
     const auto clear=[](const A::Placement&p){if(std::hypot(p.X+20.,p.Y-12.)<=2.+p.HeelRadiusM)return false;
         return !(A::Ecological(p.Group)&&(p.Interaction==A::Contact::Obstacle||p.Interaction==A::Contact::Trunk)&&p.X>-20.-p.HeelRadiusM&&p.X<-8.+p.HeelRadiusM&&std::abs(p.Y-12.)<.80+p.HeelRadiusM);};
-    std::map<std::uint64_t,A::Placement> all;unsigned dense=0,advanced=0,macro=0,young=0,oldYoung=0,logs=0,ledges=0,bankRoots=0,rootGrove=0,children=0,peak=0;
+    std::map<std::uint64_t,A::Placement> all;unsigned dense=0,advanced=0,macro=0,young=0,oldYoung=0,logs=0,ledges=0,bankRoots=0,rootGrove=0,children=0,peak=0,massRequested=0,budgetRejected=0,saturated=0;
     for(int j=-4;j<=3;++j)for(int i=-4;i<=3;++i){
         const auto base=A::PlanTile(seed,i,j,Terrain,clear,&metrics,true,false),p=A::PlanTile(seed,i,j,Terrain,clear,&metrics,true,true);
-        dense+=unsigned(base.Items.size());advanced+=unsigned(p.Items.size());peak=std::max(peak,unsigned(p.Items.size()));assert(p.Items.size()<=A::TileBudget&&p.Truncated==0);
+        dense+=unsigned(base.Items.size());advanced+=unsigned(p.Items.size());peak=std::max(peak,unsigned(p.Items.size()));
+        if(p.Truncated)std::fprintf(stderr,"mandatory overflow tile %d,%d: %u items=%zu mass=%u rejected=%u\n",i,j,p.Truncated,p.Items.size(),p.GroundMassRequested,p.GroundMassBudgetRejected);
+        assert(p.Items.size()<=A::TileBudget&&p.Truncated==0);massRequested+=p.GroundMassRequested;budgetRejected+=p.GroundMassBudgetRejected;saturated+=unsigned(p.GroundMassBudgetRejected>0);
+        const auto committedMass=std::count_if(p.Items.begin(),p.Items.end(),[](const auto& n){return n.Group==A::Assembly::GroundMass;});
+        assert(std::size_t(committedMass)+p.GroundMassBudgetRejected==p.GroundMassRequested);
         for(const auto& old:base.Items){oldYoung+=unsigned(A::Young(old.Kind));if(old.Group==A::Assembly::GroundMass)continue;
             const auto it=std::find_if(p.Items.begin(),p.Items.end(),[&](const auto& n){return n.Id==old.Id;});assert(it!=p.Items.end()&&*it==old);++macro;}
         for(const auto& n:p.Items){assert(all.emplace(n.Id,n).second&&A::Owns(n,i,j)&&clear(n));young+=unsigned(A::Young(n.Kind));
@@ -51,6 +65,8 @@ int main()
     for(const auto& [id,p]:all){if(p.ParentId&&std::abs(p.X)<40.&&std::abs(p.Y)<40.){++interiorChildren;const auto it=all.find(p.ParentId);if(it==all.end()){++orphans;continue;}
         assert(it->second.AssemblyId==p.AssemblyId&&std::hypot(p.X-it->second.X,p.Y-it->second.Y)<4.6);}
     }
+    assert(saturated>0&&budgetRejected>0&&massRequested>budgetRejected);
+    std::printf("planned nonblocking mass admission requested=%u budget rejected=%u saturated tiles=%u, no mandatory overflow\n",massRequested,budgetRejected,saturated);
     assert(orphans==0&&interiorChildren>40&&macro>1000&&children>100&&rootGrove>100&&bankRoots>0&&young>oldYoung&&logs>0&&ledges>0);
     std::printf("ecology 64 tiles total %u -> %u, preserved macro=%u peak=%u young=%u -> %u large logs=%u ledges=%u trunk-grove companions=%u bank=%u children=%u interior parent links=%u orphans=%u\n",dense,advanced,macro,peak,oldYoung,young,logs,ledges,rootGrove,bankRoots,children,interiorChildren,orphans);
     WildwoodStudio::TerrainRecipe spec;spec.Seed=seed;spec.HalfExtentM=256.;spec.CellM=4.;spec.ReliefM=84.;spec.MicroReliefM=.42;spec.FineReliefM=.055;
