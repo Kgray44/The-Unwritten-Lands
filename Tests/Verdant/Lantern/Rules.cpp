@@ -24,7 +24,7 @@ static_assert(LivingFernChance(.8,.1,.1,.1,10.,10.)>FernChance(.8,.1,.1,.1,10.,1
 static_assert(LivingFernChance(.9,.1,.1,.53,10.,10.)==0.);
 static_assert(LivingFernChance(.9,.1,.1,.1,1.,10.)==0.);
 static_assert(LivingFernChance(.9,.1,.1,.1,10.,.1)==0.);
-static_assert(LivingFernPatchSize(22)>=6 && LivingFernPatchSize(22)<=10);
+static_assert(LivingFernPatchSize(22)>=9 && LivingFernPatchSize(22)<=16);
 static_assert(BloomChance(.8,.7,.1,.1,10.,10.)>BloomChance(.8,.1,.1,.1,10.,10.));
 static_assert(PebbleChance(.8,.3,10.,10.)>PebbleChance(.1,.3,10.,10.));
 static_assert(PebbleChance(.8,.6,10.,10.)==0. && PebbleChance(.8,.3,1.,10.)==0. && PebbleChance(.8,.3,10.,1.)==0.);

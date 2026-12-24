@@ -32,9 +32,9 @@ constexpr unsigned FernPatchSize(std::uint64_t Key) { return 3u+unsigned(Mix(Key
 constexpr double LivingFernChance(double Moisture,double Exposure,double Bedrock,double Slope,double Channel,double Water)
 {
     if(Slope>.52 || Channel<2. || Water<2. || Bedrock>.75)return 0.;
-    return std::clamp(.06+.58*Moisture*(1.-.80*Exposure)*(1.-Bedrock),0.,.48);
+    return std::clamp(.10+.82*Moisture*(1.-.75*Exposure)*(1.-Bedrock),0.,.66);
 }
-constexpr unsigned LivingFernPatchSize(std::uint64_t Key){return 6u+unsigned(Mix(Key)%5ull);}
+constexpr unsigned LivingFernPatchSize(std::uint64_t Key){return 9u+unsigned(Mix(Key)%8ull);}
 constexpr double BloomChance(double Moisture,double Exposure,double Bedrock,double Slope,double Channel,double Water)
 {
     if(Slope>.42 || Channel<2. || Water<2. || Bedrock>.6 || Exposure<.25)return 0.;

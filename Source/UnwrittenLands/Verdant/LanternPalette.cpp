@@ -819,7 +819,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
                 {
                     const uint64 Patch=Rules::Mix(Seed+J*0x9e3779b97f4a7c15ull);
                     const double Angle=Heading+(Rules::Unit(Patch)-.5)*(LivingGroundRequested()?2.2:1.5);
-                    const double Radius=105.+(LivingGroundRequested()?245.:135.)*Rules::Unit(Patch^0xb3c7ull);
+                    const double Radius=105.+(LivingGroundRequested()?315.:135.)*Rules::Unit(Patch^0xb3c7ull);
                     const FVector Candidate=P+FVector(FMath::Cos(Angle)*Radius,FMath::Sin(Angle)*Radius,0.);
                     const auto LocalHabitat=ValleyWorld->At(Candidate.X*.01,Candidate.Y*.01);
                     if (!LocalHabitat || FernAdmission(*LocalHabitat)<=0.) continue;
