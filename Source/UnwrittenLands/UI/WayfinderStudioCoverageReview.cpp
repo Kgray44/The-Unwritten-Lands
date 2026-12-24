@@ -3,6 +3,7 @@
 #include "WayfinderMenu.h"
 #include "../WildwoodStudio/StudioRoute.h"
 #include "../WildwoodStudio/ForestArtNative.h"
+#include "../WildwoodStudio/StudioSkyVisibility.h"
 #include "../Character/ExplorerCrouch.h"
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/Character.h"
@@ -133,6 +134,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         if(!Site->StudioCoverageArtWitness(Anchor,Names[Region]))return Fail(TEXT("actual resident terrain/asset seat witness missing"));
         Site->StudioGroundTextureReadback(Stage,true);
         WildwoodStudio::ForestArt::LogNativeResidency(*Site,Stage);}
+        if((Region==0||Region==3)&&!WildwoodStudio::MeasureStudioSkyVisibility(*Site,*Walker,Names[Region]))return Fail(TEXT("actual sky depth calibration/hemisphere")) ;
         ReadLighting();Shot(TEXT("Wide"));Next(.7);break;
     case 3:
     {
