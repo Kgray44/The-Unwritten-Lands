@@ -39,6 +39,7 @@ struct Placement
     double HabitatPriority=0.; // deterministic local ecological quality, only mass detail
     double HalfLengthM=0.,HalfWidthM=0.,FootprintYaw=0.; // fitted actual long geological obstacle
     GeologyBand Geology=GeologyBand::None;
+    bool SlopePocket=false; // optional physically supported rooted vegetation
     bool operator==(const Placement&)const=default;
 };
 // Measured native horizontal source extents (geometric mean of X/Y, metres).
@@ -55,6 +56,7 @@ struct CrownMetrics
     bool CC0Production=false; // only after the exact private source palette is admitted
     bool SpatialLayers=false; // independent Studio native art owner only
     bool GeologicalLayers=false; // same isolated native asset/terrain owner
+    bool SlopePockets=false; // private opt-in until matched actual render
     std::array<std::array<ScanDimensions,17>,unsigned(Role::Count)> Scans{};
     const ScanDimensions* Scan(Role kind,unsigned variant)const
     {
@@ -88,6 +90,7 @@ inline unsigned CrownVariant(Role role,std::uint64_t key,const Site& site,double
 struct TilePlan
 {
     int X=0,Y=0;std::vector<Placement> Items;unsigned RootCells=0,AcceptedAssemblies=0,RejectedHabitat=0,RejectedClearance=0,RejectedSuperseded=0,Truncated=0,GroundMassRequested=0,GroundMassBudgetRejected=0,CC0Requested=0,CC0BudgetRejected=0,ScreeRequested=0,ScreeBudgetRejected=0;
+    unsigned SlopePocketRequested=0,SlopePocketAccepted=0;
     unsigned GeologySampled=0,GeologyHabitat=0,GeologyRollRejected=0,GeologyFitRejected=0,GeologyClearanceRejected=0;
 };
 struct NoExtraClearance {bool operator()(const Placement&)const{return true;}};
@@ -285,6 +288,49 @@ inline Placement MassPlant(std::uint64_t key,std::uint64_t parent,double x,doubl
     // blocking collider. Conservative heel plus edge gap protects wet channels.
     return {Mix(key^0x629eull),parent,Assembly::GroundMass,role,variant,x,y,h.HeightM-.01,h.NormalX,h.NormalY,h.NormalZ,
         2.*Pi*Unit(key^0x1cd3ull),naturalScale,0.,std::max(heel,.25*footprint),.01,Rooted(role)?Contact::Rooted:Contact::None};
+}
+// A moderate rocky forest slope can carry patchy rooted tufts around actual
+// small soil benches. Sheer outcrop, uniformly steep faces, channels and
+// barren rock remain genuine open habitat. No terrain/physics changes.
+template<class Sampler> bool StableSlopePocket(const Site& h,double x,double y,const Sampler& sample)
+{
+    if(!Safe(h,.76,1.8)||h.Slope<=.57||h.Wet||h.WaterDepthM>.001||h.RockPotential>.78||h.Moisture<.14)return false;
+    unsigned Benches=0;
+    constexpr double R=.36;
+    for(unsigned n=0;n<8;++n){
+        const double a=2.*Pi*double(n)/8.,dx=R*std::cos(a),dy=R*std::sin(a);
+        const Site q=sample(x+dx,y+dy);
+        if(!Safe(q,.84,1.65)||q.Wet||q.WaterDepthM>.001||q.RockPotential>.84)return false;
+        const double plane=h.HeightM-(h.NormalX*dx+h.NormalY*dy)/h.NormalZ;
+        if(std::abs(q.HeightM-plane)>.12)return false;
+        if(q.Slope<=.64&&q.RockPotential<=.75)++Benches;
+    }
+    return Benches>=3;
+}
+inline bool SlopePocketPlant(Placement& out,std::uint64_t key,std::uint64_t parent,double x,double y,const Site& h,double patch,const CrownMetrics& metrics)
+{
+    if(!std::isfinite(patch)||patch<0.||patch>1.)return false;
+    // Low hardy grasses on exposed soil; ferns only where actual moisture
+    // and shelter justify them, not on sun-baked rock. Use measured native
+    // source bounds and restrained uniform scale; no fabricated species.
+    const bool fern=h.Moisture>=.40&&h.Exposure<.72&&h.FernPotential>.20&&Unit(key^0x1c45ull)<.55;
+    const Role role=fern?Role::Fern:Role::Grass;
+    const double target=.30+.30*Unit(key^0x1c46ull);
+    unsigned selected=0;double best=1.e9;const ScanDimensions* chosen=nullptr;
+    for(unsigned v=0;v<Variants(role);++v){
+        const auto* d=metrics.Scan(role,v);if(!d)continue;
+        const double width=std::max(d->WidthM,d->DepthM),span=std::max(width,d->HeightM);
+        if(width<.16||span>1.25)continue;
+        const double score=std::abs(std::log(span/target))+.1*Unit(key^Mix(v+0x1c47ull));
+        if(score<best){best=score;chosen=d;selected=v;}
+    }
+    if(!chosen)return false;
+    const double scale=std::clamp(target/std::max({chosen->WidthM,chosen->DepthM,chosen->HeightM}),.86,1.14);
+    const double heel=std::max(.05,.16*std::hypot(chosen->WidthM,chosen->DepthM)*scale);
+    out={Mix(key^0x1c48ull),parent,Assembly::GroundMass,role,selected,x,y,h.HeightM-.01,h.NormalX,h.NormalY,h.NormalZ,
+        2.*Pi*Unit(key^0x1c49ull),scale,0.,heel,.01,Contact::Rooted};
+    out.SlopePocket=true;out.HabitatPriority=.2+.35*h.Moisture+.2*patch;
+    return true;
 }
 struct GroundCoverage
 {
@@ -615,7 +661,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
       }
     // A second composition level built from actual local crown spacing and
     // admitted physical parent assets, not a pile of unrelated colored points.
-    const auto rank=[](const Placement& p){return std::pair<unsigned,std::uint64_t>{p.Group==Assembly::CC0Visual?6u:p.Group==Assembly::GroundMass?5u:p.Group==Assembly::Scree?7u:Ecological(p.Group)?((p.ParentId||p.Group==Assembly::RiverShelf)?4u:3u):p.Interaction==Contact::Obstacle?0u:Young(p.Kind)?1u:2u,p.Id};};
+    const auto rank=[](const Placement& p){return std::pair<unsigned,std::uint64_t>{p.SlopePocket?8u:p.Group==Assembly::CC0Visual?6u:p.Group==Assembly::GroundMass?5u:p.Group==Assembly::Scree?7u:Ecological(p.Group)?((p.ParentId||p.Group==Assembly::RiverShelf)?4u:3u):p.Interaction==Contact::Obstacle?0u:Young(p.Kind)?1u:2u,p.Id};};
     const auto overlapMid=[&](const Placement& p){for(const auto& m:midstory)if(PhysicalConflict(p,m))return true;for(const auto& r:bedrock)if(PhysicalConflict(p,r))return true;return false;};
     const auto overlaps=[&](const Placement& p,const Placement& higher){
         if(p.ParentId==higher.Id&&p.Interaction==Contact::None)return false;
@@ -834,10 +880,19 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
         const double region=Region(x+warpX,y+warpY,8.5,seed,0x9231ull),local=Region(x,y,2.8,seed,0x18f7ull);
         const double roll=Unit(k^0x22b1ull);if(roll>.90)continue;
         const Site h=sample(x,y);
-        if(!Safe(h,.57,1.4)||h.Wet||h.WaterDepthM>.001||roll>MassHabitat(h,region,local,layered))continue;
+        const bool standard=Safe(h,.57,1.4)&&!h.Wet&&h.WaterDepthM<=.001&&roll<=MassHabitat(h,region,local,layered);
         const auto parent=Key(int(std::floor((x+warpX)/4.5)),int(std::floor((y+warpY)/4.5)),seed,0x16dfull);
-        Placement p=MassPlant(k,parent,x,y,h,local,metrics);
-        p.HabitatPriority=MassHabitat(h,region,local,layered)+.10*Unit(k^0x8c11ull);
+        Placement p;
+        if(standard){
+            p=MassPlant(k,parent,x,y,h,local,metrics);
+            p.HabitatPriority=MassHabitat(h,region,local,layered)+.10*Unit(k^0x8c11ull);
+        }else{
+            if(!layered||!metrics->SlopePockets||h.Slope<=.57)continue;
+            const double patch=Region(x+warpX,y+warpY,4.8,seed,0x1c41ull);
+            const double fertility=std::clamp(.20+.65*h.Moisture+.20*h.FernPotential-.40*h.RockPotential,0.,1.);
+            const double admission=Smooth(std::clamp((patch-.31)/.50,0.,1.))*(.16+.40*fertility);
+            if(roll>admission||!StableSlopePocket(h,x,y,sample)||!SlopePocketPlant(p,k,parent,x,y,h,patch,*metrics))continue;
+        }
         if(!clear(p))continue;
         bool blocked=false;
         for(const auto& t:crowns)if(std::hypot(p.X-t.X,p.Y-t.Y)<Gap(p.Kind,t.Kind,p.Interaction,t.Interaction,p.HeelRadiusM,t.HeelRadiusM)){blocked=true;break;}
@@ -895,7 +950,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
     // dependent. A neighbour with a higher immutable key reserves its heel.
     // This guarantees seam agreement even when tiles stream out of order.
     std::sort(candidates.begin(),candidates.end(),[&](const Placement& a,const Placement& b){return rank(a)<rank(b);});
-    std::vector<Placement> optionalMass,optionalCC0,optionalScree;
+    std::vector<Placement> optionalMass,optionalCC0,optionalScree,optionalSlope;
     for(const auto& p:candidates)
     {
         if(!Owns(p,tx,ty))continue;bool blocked=overlapMid(p);
@@ -905,6 +960,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             if(overlaps(p,higher)){blocked=true;break;}
         }
         if(blocked){++plan.RejectedSuperseded;continue;}
+        if(p.SlopePocket){optionalSlope.push_back(p);continue;}
         if(p.Group==Assembly::GroundMass){optionalMass.push_back(p);continue;}
         if(p.Group==Assembly::Scree){optionalScree.push_back(p);continue;}
         if(p.Group==Assembly::CC0Visual){optionalCC0.push_back(p);continue;}
@@ -930,6 +986,13 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
     plan.GroundMassBudgetRejected=plan.GroundMassRequested-unsigned(acceptedMass.size());
     plan.Items.insert(plan.Items.end(),acceptedMass.begin(),acceptedMass.end());
     plan.Items.insert(plan.Items.end(),acceptedScree.begin(),acceptedScree.end());
+    // This transition layer consumes only room left after the existing rooted
+    // and geology admissions. It never displaces old cohorts or raises cap.
+    plan.SlopePocketRequested=unsigned(optionalSlope.size());
+    const auto slopeCapacity=std::min<std::size_t>(24,TileBudget-plan.Items.size());
+    auto acceptedSlope=AdmitGroundMass(seed^0x1c42ull,tx,ty,std::move(optionalSlope),slopeCapacity);
+    plan.SlopePocketAccepted=unsigned(acceptedSlope.size());
+    plan.Items.insert(plan.Items.end(),acceptedSlope.begin(),acceptedSlope.end());
     std::sort(plan.Items.begin(),plan.Items.end(),[](const Placement& a,const Placement& b){return a.Id<b.Id;});
     return plan;
 }
