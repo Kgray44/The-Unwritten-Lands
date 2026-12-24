@@ -455,7 +455,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
                 const double yaw=h.Slope>.08?std::atan2(h.NormalY,h.NormalX)+.48*(Unit(k^0x32ull)-.5):2.*Pi*Unit(k^0x3full);
                 const double target=4.0+1.45*Unit(k^0x51ull);
                 Role wood=Role::Deadwood;
-                if(metrics&&metrics->CC0Production){const auto chosen=Unit(k^0x4cc01ull)<.78?Role::ScanDeadfall:Role::ScanRoot;if(metrics->Scan(chosen,0))wood=chosen;}
+                if(metrics&&metrics->CC0Production){if(Unit(k^0x4cc01ull)<.78&&metrics->Scan(Role::ScanDeadfall,0))wood=Role::ScanDeadfall;}
                 const auto* d=metrics?metrics->Scan(wood,0):nullptr;
                 // Native target scaling caps at2; use that exact effective
                 // length when measuring endpoints and collision clearance.
@@ -501,6 +501,31 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             p.HalfLengthM=.5*length;p.HalfWidthM=.5*width;p.FootprintYaw=axis;
             apply(p,h);if(eligible(p,h,.49,1.7))candidates.push_back(p);
           }
+        // Root plates are exposed storm-fall structures, not interchangeable
+        // log shapes. Give their much wider native footprint a separate sparse
+        // nomination lattice, especially on damp, gentle, sheltered ground.
+        // Identical physical precedence, 15 terrain samples and dry clearance
+        // still decide admission. No change to terrain or canonical trunks.
+        if(metrics&&metrics->CC0Production)if(const auto* d=metrics->Scan(Role::ScanRoot,0))
+        {
+            constexpr double RootStep=10.5;
+            for(int j=int(std::floor((minY-8.5)/RootStep));j<=int(std::floor((maxY+8.5)/RootStep));++j)
+              for(int i=int(std::floor((minX-8.5)/RootStep));i<=int(std::floor((maxX+8.5)/RootStep));++i)
+              {
+                const auto k=Key(i,j,seed,0xcc028ull);
+                const double x=(i+.5)*RootStep+3.*(Unit(k^1ull)-.5),y=(j+.5)*RootStep+3.*(Unit(k^2ull)-.5);
+                if(x<minX-8.2||x>maxX+8.2||y<minY-8.2||y>maxY+8.2)continue;
+                const auto h=sample(x,y);
+                if(!Safe(h,.28,2.5)||h.Wet||h.WaterDepthM>.001||h.Moisture<.48||h.CanopyPotential<.25||Unit(k^3ull)>.25+.35*h.Moisture)continue;
+                const double scale=.90+.10*Unit(k^4ull);
+                const double length=std::max(d->WidthM,d->DepthM)*scale,width=std::min(d->WidthM,d->DepthM)*scale;
+                const double yaw=2.*Pi*Unit(k^5ull),axis=yaw+(d->DepthM>d->WidthM?Pi*.5:0.);
+                if(!Ecology::FitsAxis(sample,h,x,y,axis,.5*length,.5*width,.22))continue;
+                Placement q{Mix(k),k,Assembly::LargeDeadfall,Role::ScanRoot,0,x,y,0.,0.,0.,1.,yaw,scale,0.,.52*length,.17,Contact::Obstacle};
+                q.HalfLengthM=.5*length;q.HalfWidthM=.5*width;q.FootprintYaw=axis;
+                apply(q,h);if(eligible(q,h,.28,2.5))candidates.push_back(q);
+              }
+        }
         // Freeze candidate root admission before any companions. Distinct
         // children depend on a real admitted root, not merely a selected seed.
         auto roots=candidates;
@@ -616,7 +641,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
                 const double x=t.X+radius*std::cos(a),y=t.Y+radius*std::sin(a);
                 const auto qh=sample(x,y);if(!Safe(qh,.46,2.)||qh.Wet||qh.WaterDepthM>.001)continue;
                 const Role role=moss?Role::LivingMoss:(n%2?Role::Nettle:Role::ShrubFringe);
-                const unsigned v=unsigned(k%Variants(role));const auto* d=metrics->Scan(role,v);if(!d)continue;
+                const unsigned v=Variant(role,k,true);const auto* d=metrics->Scan(role,v);if(!d)continue;
                 const double scale=.92+.16*Unit(k^2ull);
                 Placement q{Mix(k^3ull),t.AssemblyId,Assembly::CC0Visual,role,v,x,y,0.,0.,0.,1.,2.*Pi*Unit(k^4ull),scale,0.,std::max(.012,.32*std::max(d->WidthM,d->DepthM)*scale),.002,Contact::Rooted,t.Id};
                 q.HabitatPriority=.2+qh.Moisture+.25*Unit(k^5ull);apply(q,qh);
