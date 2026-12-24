@@ -582,6 +582,8 @@ void UKestrelPractice::TickComponent(float Dt,ELevelTick Tick,FActorComponentTic
     const double Trim=SurfaceControl.Step(Folding?0.:Input.Pitch,LastHeightM,Speed,LastClosingMs,Dt,State.Equipment.Mode==Kestrel::Phase::Loaded,&Rig,Density,Bank,Strength,Hold.Pitch);
 #if UE_BUILD_DEVELOPMENT
     FString ProbeMode;
+    if(Frame%10==0 && FParse::Value(FCommandLine::Get(),TEXT("GenesisKestrelProbe="),ProbeMode) && ProbeMode==TEXT("LivingThermalOrbit"))
+        UE_LOG(LogTemp,Display,TEXT("LIVING_THERMAL_INPUT_WITNESS raw_a=%.0f raw_d=%.0f raw_w=%.0f mouse=%d hold=%d requested=%.3f filtered=%.3f actual=%.3f airspeed=%.3f density=%.3f relative_z=%.3f recovery=%.3f"),Key(EKeys::A),Key(EKeys::D),Key(EKeys::W),int(Pref&&Pref->GliderMouseSteering),int(Hold.Bank),Input.Bank,Bank,State.Wing.Bank,Speed,Density,(V.Z*.01-Wind.Z),State.RecoveryRemaining);
     if(Frame%10==0&&SurfaceControl.LandingArmed&&FParse::Value(FCommandLine::Get(),TEXT("GenesisKestrelProbe="),ProbeMode))
         UE_LOG(LogTemp,Display,TEXT("LIVING_FLARE_CONTROL armed=%d recovery=%d remaining=%.3f closure_ms=%.3f height_m=%.3f airspeed_ms=%.3f trim=%.3f flap_deg=%.2f"),int(SurfaceControl.LandingArmed),int(SurfaceControl.RecoveryActive),SurfaceControl.RecoveryRemaining,LastClosingMs,LastHeightM,Speed,Trim,SurfaceControl.Deflection()*180./Kestrel::Pi);
 #endif
