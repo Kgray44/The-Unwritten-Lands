@@ -61,7 +61,7 @@ def verified_frames(row,images,project,bounds,*,trial=False):
     return {"asset":row[0],"pipeline":row[2],"status":"RENDERED_MOTION_OBSERVED" if status=="DIFFERENTIAL_CROWN_MOTION_OBSERVED" else status,
             "visual_bounds":bounds,"rigid_metrics":metrics,"frames":[{"path":str(x),"sha256":digest(x)} for x in images]}
 
-def qualify_residual(job,engine,project,identity,roster):
+def qualify_residual(job,engine,project,identity,roster,*,qualified_roster=False):
     # Separate real native session. The first eight-skeletal witness must
     # never stand in for these independently retained static young plants.
     commands=ResidualYoungWind.commands(roster)
@@ -80,6 +80,7 @@ def qualify_residual(job,engine,project,identity,roster):
           "-GenesisPackageSmoke","-LanternTwinSmoke","-LanternAspenTrial","-WaymarkTest","-BookRoute","-CoveMenuReview","-unattended","-RenderOffscreen","-NoSound","-SaveToUserDir",
           f"-UserDir={profile}",f"-abslog={log}","-NoSplash","-Windowed","-ForceRes","-ResX=1600","-ResY=900","-Deterministic","-fps=24",
           f"-seconds={frame//24+18}",f"-ExecCmds=DisableAllScreenMessages,CsvProfile FRAMES={frame+10}","-csvExecCmds="+commands]
+    if qualified_roster:args.append("-LanternQualifiedWindTrial")
     env={**os.environ,"UNWRITTEN_REVIEW_ROOT":str(engine.ROOT),"UNWRITTEN_SMOKE_SIGNAL":str(signal)}
     started=time.monotonic()
     with process.open("xb") as out:
@@ -143,13 +144,14 @@ def trial_solver_evidence(text,expected_mode=0):
     return {"previous":int(selected[0][0]),"active":expected_mode,"restored":int(restored[0][1])}
 
 
-def qualify_editor(job,engine,*,entry_only=False,native_alder_only=False,original_pivot_only=False):
+def qualify_editor(job,engine,*,entry_only=False,native_alder_only=False,original_pivot_only=False,qualified_roster=False):
     if not job.get("editor_flight_gate") or not job.get("lantern_private"):raise RuntimeError("Exact private editor candidate required")
     require_job(job,engine,True);source=exact_source(job);project,identity=editor_identity(job,engine)
     trial=job["lantern_private"].get("aspen_trial") is True
     if bool(job["lantern_private"].get("native_alder_trial"))!=native_alder_only or (native_alder_only and (entry_only or not trial)):raise RuntimeError("Explicit focused native Alder diagnostic only")
     if bool(job["lantern_private"].get("original_pivot_trial"))!=original_pivot_only or (original_pivot_only and not native_alder_only):raise RuntimeError("Explicit original pivot diagnostic only")
     if entry_only and not trial:raise RuntimeError("Explicit Aspen trial entry admission only")
+    if qualified_roster and (not trial or native_alder_only or entry_only or original_pivot_only):raise RuntimeError("Explicit isolated qualified roster diagnostic only")
     attempt=str(time.time_ns());tag=f"{job['id']:03}-Editor{'Entry' if entry_only else 'Wind'}-{attempt}"
     report=engine.LOG/(tag+".json")
     proof={"status":"BLOCKED","id":job["id"],"sha":job["sha"],"identity":identity,"source":source,
@@ -162,12 +164,13 @@ def qualify_editor(job,engine,*,entry_only=False,native_alder_only=False,origina
         engine.player_window();engine.preflight();require_job(job,engine,True)
         profile.mkdir(parents=True)
         palette=REPO/"Tools/Verdant/Lantern/Palette.json"
-        commands=(AspenTrialWind.route(["SM_BlackAlder_Forest_04_PP"]) if original_pivot_only else AspenTrialWind.route(["SK_Forest04"]) if native_alder_only else entry_route() if entry_only else AspenTrialWind.route() if trial else WindSpecies.route(palette));frame=int(commands.split(",")[-1].split(":")[0])
+        commands=(AspenTrialWind.route(["SM_BlackAlder_Forest_04_PP"]) if original_pivot_only else AspenTrialWind.route(["SK_Forest04"]) if native_alder_only else AspenTrialWind.route(AspenTrialWind.qualified_names()) if qualified_roster else entry_route() if entry_only else AspenTrialWind.route() if trial else WindSpecies.route(palette));frame=int(commands.split(",")[-1].split(":")[0])
         args=[engine.UE/"Engine/Binaries/Win64/UnrealEditor.exe",project,job["map"],"-game","-NoLiveCoding","-NoAutoRecompile","-NoP4","-NoRestoreOpenAssets",
               "-GenesisPackageSmoke","-LanternTwinSmoke","-WaymarkTest","-BookRoute","-CoveMenuReview","-unattended","-RenderOffscreen","-NoSound","-SaveToUserDir",
               f"-UserDir={profile}",f"-abslog={log}","-NoSplash","-Windowed","-ForceRes","-ResX=1600","-ResY=900","-Deterministic","-fps=24",
               f"-seconds={frame//24+18}",f"-ExecCmds=DisableAllScreenMessages,CsvProfile FRAMES={frame+10}","-csvExecCmds="+commands]
         if trial:args.append("-LanternAspenTrial")
+        if qualified_roster:args.append("-LanternQualifiedWindTrial")
         if native_alder_only:args.append("-LanternNativeAlderTrial")
         if original_pivot_only:args.extend(("-LanternOriginalPivotTrial","-LanternOriginalPivotRegular"))
         env={**os.environ,"UNWRITTEN_REVIEW_ROOT":str(engine.ROOT),"UNWRITTEN_SMOKE_SIGNAL":str(signal)}
@@ -201,7 +204,7 @@ def qualify_editor(job,engine,*,entry_only=False,native_alder_only=False,origina
         rejected=re.search(r"LANTERN_VALIDATE_REJECT[^\r\n]*|GENESIS_NOTICE No safe landing[^\r\n]*|LANTERN_ROUTE command=\S+ ok=0",text)
         if rejected:proof.update(status="FAIL",error="Actual native wind route rejected: "+rejected.group(0));return proof
         if re.search(r"Invalid material .* used on Nanite static mesh|Default Material will be used in game|missing usage flag|WILDWOOD_REGROWTH fallback|LANDSCAPE stock fallback",text):raise RuntimeError("Actual native art fallback invalidates wind witness")
-        native=AspenTrialWind.inspect(log,species=["SM_BlackAlder_Forest_04_PP"] if original_pivot_only else ["SK_Forest04"] if native_alder_only else None,static=original_pivot_only) if trial else WindSpecies.inspect(log,palette,require_visual_bounds=True)
+        native=AspenTrialWind.inspect(log,species=["SM_BlackAlder_Forest_04_PP"] if original_pivot_only else ["SK_Forest04"] if native_alder_only else AspenTrialWind.qualified_names() if qualified_roster else None,static=original_pivot_only) if trial else WindSpecies.inspect(log,palette,require_visual_bounds=True)
         if original_pivot_only:
             assert "LANTERN_ORIGINAL_PIVOT_TRIAL explicit=1 slots=5 source_material=1" in text
             assert re.search(r"LANTERN_ORIGINAL_PIVOT_BATCH count=[1-9][0-9]* material_wpo=1 regular=1",text)
@@ -226,7 +229,13 @@ def qualify_editor(job,engine,*,entry_only=False,native_alder_only=False,origina
         # only appear in source logs. Spruce must retain GPU-only provider.
         if not trial and any("/Game/BlackAlder/RuntimeWind/" not in row[1] for row in native["source_species"][:17]):
             raise RuntimeError("Actual near Alder material did not select rooted derivative")
-        if trial and not native_alder_only and any("/Game/Megaplant_Library/Tree_European_Aspen/Materials/" not in r[1] for r in native["source_species"][:4]):raise RuntimeError("Actual Aspen source materials missing")
+        if qualified_roster:
+            proof["qualified_roster_diagnostic_only"]=True
+            proof["tree_draws"]=AspenTrialWind.qualified_mature_draws(text.split("LANTERN_ROUTE command=LanternTwin ok=1",1)[1])
+            for row,name in zip(native["source_species"],AspenTrialWind.qualified_names()):
+                species=name.removeprefix("Tree_").rsplit("_01_",1)[0]
+                assert f"/Game/Megaplant_Library/Tree_{species}/Materials/" in row[1],row
+        elif trial and not native_alder_only and any("/Game/Megaplant_Library/Tree_European_Aspen/Materials/" not in r[1] for r in native["source_species"][:4]):raise RuntimeError("Actual Aspen source materials missing")
         images=sorted((profile/"Saved"/"Screenshots").rglob("*.png"),key=lambda x:x.stat().st_mtime_ns)
         if len(images)!=len(native["source_species"])*6:raise RuntimeError("Wrong exact source-species screenshot frame count")
         for img in images:
@@ -245,7 +254,7 @@ def qualify_editor(job,engine,*,entry_only=False,native_alder_only=False,origina
             # Keep separate verdicts even if first skeletal arm fails: this
             # can reveal the actual retained static motion in the same worker.
             proof["skeletal_status"]=proof["status"]
-            residual=qualify_residual(job,engine,project,identity,native["retained_young_roster"])
+            residual=qualify_residual(job,engine,project,identity,native["retained_young_roster"],qualified_roster=qualified_roster)
             proof["residual"]=residual
             if residual["status"]=="YIELDED":proof["status"]="YIELDED"
             elif residual["status"] not in ("PASS","NO_RETAINED_STATIC_YOUNG"):proof["status"]="FAIL"

@@ -218,6 +218,12 @@ bool OriginalPivotTrialRequested()
 {
     return NativeAlderTrialRequested() && FParse::Param(FCommandLine::Get(),TEXT("LanternOriginalPivotTrial"));
 }
+bool QualifiedWindTrialRequested()
+{
+    // Private editor qualification only: all three explicit switches.
+    return AspenTrialRequested() && FParse::Param(FCommandLine::Get(),TEXT("LanternTwinSmoke")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("LanternQualifiedWindTrial")) && !NativeAlderTrialRequested();
+}
 bool CanUseAspenYoung(double StockHeightCm)
 {
     if (!AspenTrialRequested() || StockHeightCm<=0.) return false;
@@ -600,7 +606,11 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
     if (Tree ? StemIds.Num()!=Stock.GetInstanceCount() : !StemIds.IsEmpty()) return false;
     const Kind BaseRole=!Tree ? Kind::Stone : TreeForm<200 ? Kind::Spruce :
         TreeForm==201 || TreeForm==301 ? Kind::Sapling : Kind::Alder;
-    const Kind ArtRole=AspenTrialRequested() && BaseRole==Kind::Alder ? Kind::Aspen :
+    // Preserve physical species, IDs, root placement, giant targets and RNG.
+    // Only visual selection changes in this independent native trial. Mature
+    // spruce A/B/C have authored branch dynamics; young Aspen D is not a giant.
+    const Kind ArtRole=QualifiedWindTrialRequested() && BaseRole==Kind::Alder ? Kind::Spruce :
+        AspenTrialRequested() && BaseRole==Kind::Alder ? Kind::Aspen :
         AspenTrialRequested() && BaseRole==Kind::Sapling ? Kind::AspenSapling : BaseRole;
     const bool YoungTree=BaseRole==Kind::Sapling;
     const auto Old=Stock.GetStaticMesh()->GetBoundingBox();

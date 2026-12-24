@@ -11,6 +11,24 @@ from WindSpecies import visual_bounds
 def names():
     return [f"Tree_{species}_01_{variant}" for species in ("European_Aspen","Norway_Spruce") for variant in "ABCD"]
 
+def qualified_names():
+    return ["Tree_European_Aspen_01_D"]+[f"Tree_Norway_Spruce_01_{v}" for v in "ABCD"]
+
+def qualified_mature_draws(text):
+    # All canonical tree draws, including the young forms, must still exist.
+    rows=re.findall(r"LANTERN_DRAW form=(\d+) mesh=(\S+) count=(\d+)",text)
+    total=0
+    for form,path,count in rows:
+        form=int(form);count=int(count)
+        if not form:continue
+        role="European_Aspen" if form in (201,301) else "Norway_Spruce"
+        allowed="D" if role=="European_Aspen" else "ABC"
+        assert any(path==f"/Game/Megaplant_Library/Tree_{role}/Tree_{role}_01/Tree_{role}_01_{v}.Tree_{role}_01_{v}" for v in allowed),path
+        assert count>0
+        total+=count
+    assert total==8922, f"Expected canonical 8,922 tree draws, got {total}"
+    return total
+
 def route(species=None):
     species=names() if species is None else list(species)
     assert species and len(set(species))==len(species)
