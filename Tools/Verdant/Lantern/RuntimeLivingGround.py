@@ -69,13 +69,15 @@ def source_graph(mat,sp,role):
   subsurface=gu((0x5B8FC679,0x51CE4082,0x9D777BEE,0xF4F72C44))
   # Native GUIDs from installed FMaterialAttributeDefinitionMap.
   get=node(mat,u.MaterialExpressionGetMaterialAttributes,attribute_get_types=[base,wpo])
-  connect(old,old_out,get,input_pin(get,'MaterialAttributes'))
+  # UE5.9 GetMaterialAttributes::GetInputName is NAME_None; the
+  # documented empty input name selects its single attributes input.
+  connect(old,old_out,get,'')
   pigment=custom(mat,COLOR,[('Pigment',get,output(get,'BaseColor'))])
   add=node(mat,u.MaterialExpressionAdd)
   connect(get,output(get,'WorldPositionOffset'),add,'A');connect(motion,'',add,'B')
   transmission=custom(mat,'return saturate(Pigment*.65);',[('Pigment',pigment,'')])
   setnode=node(mat,u.MaterialExpressionSetMaterialAttributes,attribute_set_types=[base,wpo,subsurface])
-  connect(old,old_out,setnode,input_pin(setnode,'MaterialAttributes'))
+  connect(old,old_out,setnode,'')
   connect(pigment,'',setnode,input_pin(setnode,'BaseColor'));connect(add,'',setnode,input_pin(setnode,'WorldPositionOffset'));connect(transmission,'',setnode,input_pin(setnode,'SubsurfaceColor'))
   assert lib.connect_material_property(setnode,'',attrs)
  else:
@@ -92,6 +94,9 @@ def source_graph(mat,sp,role):
  mat.set_editor_property('two_sided',True)
  mat.set_editor_property('shading_model',u.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
  mat.set_editor_property('max_world_position_offset_displacement',45.)
+ usage=u.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES
+ if not lib.has_material_usage(mat,usage):lib.set_base_material_usage(mat,usage,True)
+ assert lib.has_material_usage(mat,usage)
  errors=lib.recompile_material(mat);assert not errors,errors
  assert assets.save_loaded_asset(mat,False)
 rows=[]
@@ -112,6 +117,9 @@ for name,source,kind in [
   derived=tools.duplicate_asset(target,folder,item);assert derived and derived!=item
   lib.set_material_instance_parent(derived,parent)
   props=derived.get_editor_property('base_property_overrides');props.set_editor_property('override_shading_model',True);props.set_editor_property('shading_model',u.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE);derived.set_editor_property('base_property_overrides',props);lib.update_material_instance(derived)
+  usage=u.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES
+  if not lib.has_material_usage(derived,usage):lib.set_material_usage_override(derived,usage,True,True)
+  assert lib.has_material_usage(derived,usage)
   assert assets.save_loaded_asset(derived,False);parent=derived
  after=effective_surface(parent,lib)
  assert all(after[k][n]==v for k,params in before.items() for n,v in params.items()),source
