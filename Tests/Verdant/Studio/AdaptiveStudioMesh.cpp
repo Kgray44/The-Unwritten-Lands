@@ -58,9 +58,15 @@ static void Synthetic()
         A.HeightM=float(.18*X+.11*Y+.08*std::sin(7.*X)*std::sin(5.*Y));
         A.WaterM=float(.02*Y);A.DrainageM=2.f;A.Moisture=float((X+2.)/4.);return true;
     }));
+    assert(M.ClassifyHabitat([&](const AdaptiveVertex& V,AdaptiveHabitat& H){H.Moisture=float((M.X(V)+2.)/4.);return true;}));
+    const auto Before=M.Query(.1,.2);
+    assert(!M.ClassifyHabitat([](const AdaptiveVertex&,AdaptiveHabitat& H){H.Moisture=2.f;return true;}));
+    const auto After=M.Query(.1,.2);assert(Before.HeightM==After.HeightM&&Before.Moisture==After.Moisture);
     CheckTopology(M,P);
     const auto Tight=MakeAdaptivePlan(4,Intent,44);assert(Tight.Valid()&&Tight.Triangles<=44);
     assert(!MakeAdaptivePlan(4,Intent,31).Valid());
+    auto Malformed=P;Malformed.Cell[0]=255;
+    assert(!Malformed.Valid());
     std::cout<<"ADAPTIVE SYNTHETIC vertices="<<M.Vertices().size()<<" triangles="<<P.Triangles
              <<" coarse="<<P.Levels[0]<<" half="<<P.Levels[1]<<" quarter="<<P.Levels[2]<<" topology=PASS\n";
 }

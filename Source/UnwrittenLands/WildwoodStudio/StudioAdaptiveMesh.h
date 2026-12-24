@@ -19,7 +19,7 @@ struct AdaptivePlan {
     std::size_t Budget=0,Triangles=0;
     std::array<std::size_t,3> Levels{};
     std::vector<std::uint8_t> Cell;
-    bool Valid() const {return Width>0&&Cell.size()==std::size_t(Width)*std::size_t(Width)&&Triangles>0&&Triangles<=Budget;}
+    bool Valid() const {return Width>0&&Width<=512&&Cell.size()==std::size_t(Width)*std::size_t(Width)&&Triangles>0&&Triangles<=Budget&&std::all_of(Cell.begin(),Cell.end(),[](std::uint8_t L){return L<=2;});}
 };
 inline int AdaptiveNeighborQ(const AdaptivePlan& P,int X,int Y,int OwnQ)
 {
@@ -85,6 +85,7 @@ struct AdaptiveVertex {
     float Moisture=0,Canopy=0,Fern=0,Rock=0,Exposure=0;
     bool Channel=false;
 };
+struct AdaptiveHabitat {float Moisture=0,Canopy=0,Fern=0,Rock=0,Exposure=0;};
 struct AdaptiveQuery {
     bool Valid=false,Channel=false,Wet=false;
     double HeightM=0,WaterM=0,DepthM=0,NX=0,NY=0,NZ=1;
@@ -103,7 +104,22 @@ public:
     double X(const AdaptiveVertex& A)const{return double(A.X8)/8.-Extent;}
     double Y(const AdaptiveVertex& A)const{return double(A.Y8)/8.-Extent;}
     const std::vector<AdaptiveVertex>& Vertices()const{return V;}
-    std::vector<AdaptiveVertex>& VertexFields(){return V;}
+    // The generated triangle positions, heights, water, and normals are
+    // immutable after Build. Only interpolated material/habitat fields may
+    // be classified against the final mesh's normals.
+    template<class Fn> bool ClassifyHabitat(Fn Classify){
+        if(V.empty())return false;
+        std::vector<AdaptiveHabitat> Fields;Fields.reserve(V.size());
+        const auto Valid=[](float X){return std::isfinite(X)&&X>=0.f&&X<=1.f;};
+        for(const auto& A:V){
+            AdaptiveHabitat H;if(!Classify(A,H)||!Valid(H.Moisture)||!Valid(H.Canopy)||!Valid(H.Fern)||!Valid(H.Rock)||!Valid(H.Exposure))return false;
+            Fields.push_back(H);
+        }
+        for(std::size_t K=0;K<V.size();++K){auto& A=V[K];const auto& H=Fields[K];
+            A.Moisture=H.Moisture;A.Canopy=H.Canopy;A.Fern=H.Fern;A.Rock=H.Rock;A.Exposure=H.Exposure;
+        }
+        return true;
+    }
     const std::vector<std::uint32_t>& Indices()const{return I;}
     const std::vector<std::size_t>& CellFaceOffsets()const{return Start;}
     template<class Fn> bool Build(const AdaptivePlan& Plan,Fn Sample)

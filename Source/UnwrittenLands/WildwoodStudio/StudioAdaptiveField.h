@@ -44,14 +44,15 @@ inline bool BuildStudioAdaptive(const TerrainField& Field,AdaptiveMesh& Mesh,Ada
         V.HeightM=float(Q.HeightM);V.WaterM=float(Q.WaterSurfaceM);
         V.DrainageM=float(Q.DrainageDistanceM);V.Channel=Q.Channel;return true;
     }))return false;
-    for(auto& V:New.VertexFields()){
+    if(!New.ClassifyHabitat([&](const AdaptiveVertex& V,AdaptiveHabitat& H){
         TerrainSample Q;Q.Valid=true;Q.HeightM=V.HeightM;Q.WaterSurfaceM=V.WaterM;
         Q.WaterDepthM=std::max(0.,Q.WaterSurfaceM-Q.HeightM);Q.Wet=Q.WaterDepthM>.025;
         Q.DrainageDistanceM=V.DrainageM;Q.NormalX=V.NX;Q.NormalY=V.NY;Q.NormalZ=V.NZ;
         if(!Field.ClassifySurface(Q,New.X(V),New.Y(V)))return false;
-        V.Moisture=float(Q.Moisture);V.Canopy=float(Q.CanopyPotential);V.Fern=float(Q.FernPotential);
-        V.Rock=float(Q.RockPotential);V.Exposure=float(Q.Exposure);
-    }
+        H.Moisture=float(Q.Moisture);H.Canopy=float(Q.CanopyPotential);H.Fern=float(Q.FernPotential);
+        H.Rock=float(Q.RockPotential);H.Exposure=float(Q.Exposure);
+        return true;
+    }))return false;
     Mesh=std::move(New);Plan=std::move(Chosen);return true;
 }
 } // namespace WildwoodStudio
