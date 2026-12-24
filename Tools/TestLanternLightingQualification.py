@@ -39,11 +39,12 @@ class LightingTest(unittest.TestCase):
         self.assertEqual(Q.cohort_args(scope,"TwinMatureRayIsolation",True,1),["-LanternRTIsolateMature"])
         self.assertEqual(Q.cohort_args(scope,"ControlHardware",False,1),[])
         with self.assertRaises(ValueError):Q.cohort_args({},"TwinYoungRayIsolation",True,1)
-        lines=[f"LANTERN_RT_COHORT_SITE name={x} mature=8922 young=3929 nanite=12851 missing=0 rt_mature=8922 rt_young=0" for x in Q.SITES]
+        lines=[f"LANTERN_RT_COHORT_SITE name={x} mature=8922 young=3929 nanite=12851 missing=0 rt_mature=8922 rt_young=0 global_rt=1" for x in Q.SITES]
         self.assertTrue(Q.cohort_attested("\n".join(lines),"TwinYoungRayIsolation"))
         self.assertFalse(Q.cohort_attested("\n".join(lines),"TwinMatureRayIsolation"))
         self.assertFalse(Q.cohort_attested("\n".join(lines[:-1]),"TwinYoungRayIsolation"))
         self.assertFalse(Q.cohort_attested("\n".join(lines).replace("nanite=12851","nanite=12850",1),"TwinYoungRayIsolation"))
+        self.assertFalse(Q.cohort_attested("\n".join(lines).replace(" global_rt=1"," global_rt=2",1),"TwinYoungRayIsolation"))
     def test_routes_and_private_config(self):
         a,end=Q.route(False);b,again=Q.route(True)
         self.assertEqual(end,again)

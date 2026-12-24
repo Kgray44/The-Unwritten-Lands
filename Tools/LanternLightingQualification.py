@@ -164,7 +164,7 @@ def cohort_attested(text,arm):
     prefix="LANTERN_RT_COHORT_SITE "
     if arm not in ("TwinYoungRayIsolation","TwinMatureRayIsolation"):return prefix not in text
     counts="8922 rt_young=0" if arm=="TwinYoungRayIsolation" else "0 rt_young=3929"
-    rows=re.findall(prefix+r"name=(\w+) mature=8922 young=3929 nanite=12851 missing=0 rt_mature="+counts+r"(?: global_rt=1)?",text)
+    rows=re.findall(prefix+r"name=(\w+) mature=8922 young=3929 nanite=12851 missing=0 rt_mature="+counts+r" global_rt=1",text)
     return rows==list(SITES) and text.count(prefix)==len(SITES)
 
 
