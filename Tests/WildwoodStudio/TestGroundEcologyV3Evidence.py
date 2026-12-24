@@ -17,6 +17,9 @@ class TestV3Evidence(unittest.TestCase):
 STUDIO_CAPTURE_READY stage=ForestGround frame=100 shaders=0 assets=0 compiling=0 editor_manager=1 streak=8
 STUDIO_MATERIAL_RENDER_FAMILY frame=101 visual=1 buffer=BaseColor fixed=1 ev=-4.6 eye=1,2,3 aim=1,0,0"""
     self.assertEqual(P.verify_shot(data,"Forest","Ground","WeightsA",-4.6)["frame"],100)
+    wide=data.replace("shot=Ground","shot=Wide").replace("stage=ForestGround","stage=ForestWidePostDiagnostic")
+    self.assertEqual(P.verify_shot(wide,"Forest","Wide","WeightsA",-4.6)["frame"],100)
+    with self.assertRaises(ValueError):P.verify_shot(wide.replace("WidePostDiagnostic","Wide"),"Forest","Wide","WeightsA",-4.6)
     for bad in (data.replace("buffer=BaseColor","buffer=Lit",1),data.replace("buffer=BaseColor fixed","buffer=None fixed"),data.replace("ev=-4.6","ev=-4.4"),data.replace("eye=1,2,3 aim","eye=100,2,3 aim"),data.replace("streak=8","streak=7")):
       with self.assertRaises(ValueError):P.verify_shot(bad,"Forest","Ground","WeightsA",-4.6)
  def test_arm_match_and_distinct_images(self):
