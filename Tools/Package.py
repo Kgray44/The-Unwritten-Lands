@@ -502,6 +502,11 @@ def enqueue(summary, level, limitations, *, checkpoint=None):
                 if job.get("lantern_test_preview") or not private_lantern.get("ground_organic_upland") or not private_lantern.get("aspen_trial"):
                     raise RuntimeError("Exact native V7 non-publishing ray roster diagnostic required")
                 job["ray_roster_matched_diagnostic"]=True
+                if os.environ.get("UNWRITTEN_LANTERN_RT_REGULAR_SKIN_TRIAL")=="1":
+                    if private_lantern.get("ray_fallback_trial") or not private_lantern.get("ground_sm5_sampler"):
+                        raise RuntimeError("Regular skin diagnostic must use the unchanged owner preview palette")
+                    job["ray_regular_skin_diagnostic"]=True
+
 
             if sp.run(["git","cat-file","-e",revision+":Tools/GroundContactQualification.py"]).returncode==0:
                 if os.environ.get("UNWRITTEN_GROUND_CONTACT_WITNESS")=="1" or not job.get("lantern_test_preview"):

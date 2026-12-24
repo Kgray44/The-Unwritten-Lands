@@ -937,9 +937,20 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
             auto* Provider=WindProvider(Batch);
             if (!Provider) return false;
             Batch->SetTransformProvider(Provider);
+#if WITH_EDITOR
+            const bool RegularSkin=FParse::Param(FCommandLine::Get(),TEXT("LanternRTRegularSkinTrial")) &&
+                FParse::Param(FCommandLine::Get(),TEXT("LanternLightingReadback")) &&
+                FParse::Param(FCommandLine::Get(),TEXT("LanternQualifiedWindPreview")) &&
+                FParse::Param(FCommandLine::Get(),TEXT("LanternTwinSmoke")) &&
+                FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen"));
+            if (RegularSkin) Batch->SetForceDisableNanite(true);
+#endif
             TArray<int32> Anim; Anim.Init(0,Entry.Value.Num());
             const auto Ids=Batch->AddInstances(Entry.Value,Anim,Tree,false); Batch->RegisterComponent();
             if (!Batch->IsRegistered() || Batch->GetInstanceCount()!=Entry.Value.Num() || !Bind(Batch,SkinMesh,true,Ids,Entry.Value)) return false;
+#if WITH_EDITOR
+            if (RegularSkin) UE_LOG(LogTemp,Display,TEXT("LANTERN_RT_REGULAR_SKIN form=%u mesh=%s count=%d registered=%d force_non_nanite=%d provider=%d"),TreeForm,*SkinMesh->GetPathName(),Batch->GetInstanceCount(),int32(Batch->IsRegistered()),int32(Batch->IsForceDisableNanite()),int32(Provider!=nullptr));
+#endif
             Count+=Batch->GetInstanceCount();
         }
         UE_LOG(LogTemp,Display,TEXT("LANTERN_DRAW form=%u mesh=%s count=%d"),TreeForm,*Entry.Key->GetPathName(),Entry.Value.Num());

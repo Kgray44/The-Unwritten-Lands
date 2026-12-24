@@ -126,6 +126,22 @@ def meadow_materials_attested(text):
     return bool(draws) and draws==bound and all_bindings==sum(bound.values()) and len({mesh for _,mesh in draws})==17 and "LANTERN_GAP meadow" not in text
 
 
+def regular_skin_args(job,arm,twin,hardware):
+    if arm!="TwinRegularSkinHardware":return []
+    if not (job.get("ray_roster_matched_diagnostic") and job.get("ray_regular_skin_diagnostic") and twin and hardware==1):
+        raise ValueError("Explicit nonpublishing hardware regular skin diagnostic required")
+    return ["-LanternRTRegularSkinTrial"]
+
+
+def regular_skin_attested(text,expected):
+    prefix=r"/Game/Megaplant_Library/Tree_(?:Norway_Spruce|European_Aspen)/\S+"
+    draws=Counter(re.findall(r"LANTERN_DRAW form=(\d+) mesh=("+prefix+r") count=([1-9]\d*)",text))
+    actual=Counter(re.findall(r"LANTERN_RT_REGULAR_SKIN form=(\d+) mesh=("+prefix+r") count=([1-9]\d*) registered=1 force_non_nanite=1 provider=1",text))
+    count=text.count("LANTERN_RT_REGULAR_SKIN ")
+    if not expected:return count==0
+    return bool(draws) and actual==draws and count==sum(actual.values()) and sum(int(row[2])*n for row,n in actual.items())==8922
+
+
 def attest_scene(text,job,engine,commands,twin,hardware,shade):
     if not native_integrity(text,job,engine,commands) or re.search(r"LANTERN_ROUTE command=\S+ ok=0",text):return None
     if re.search(r"Invalid material .* used on Nanite static mesh|Default Material will be used in game|missing usage flag",text):return None
@@ -195,6 +211,7 @@ def phase(job,engine,project,arm,attempt):
     args=[engine.UE/"Engine/Binaries/Win64/UnrealEditor.exe",project,job["map"],"-game","-NoLiveCoding","-NoAutoRecompile","-NoP4","-NoRestoreOpenAssets",
           *(["-LanternAspenTrial"] if twin and (job.get("lantern_private") or {}).get("aspen_trial") else []),
           *(["-LanternQualifiedWindPreview"] if twin and job.get("ray_roster_matched_diagnostic") else []),
+          *regular_skin_args(job,name,twin,hardware),
           "-GenesisPackageSmoke","-LanternTwinSmoke","-LanternLightingReadback","-WaymarkTest","-BookRoute","-CoveMenuReview","-unattended","-RenderOffscreen","-NoSound","-SaveToUserDir",
           f"-UserDir={profile}",f"-abslog={log}","-NoSplash","-Windowed","-ForceRes","-ResX=1600","-ResY=900","-Deterministic","-fps=24",
           f"-seconds={frame//24+12}",f"-ExecCmds=DisableAllScreenMessages,CsvProfile FRAMES={frame+10}","-csvExecCmds="+commands]
@@ -217,7 +234,7 @@ def phase(job,engine,project,arm,attempt):
     if code!=0 or not log.is_file():return row
     text=log.read_text(encoding="utf-8",errors="replace")
     sites=attest_scene(text,job,engine,commands,twin,hardware,shade)
-    if sites is None:return row
+    if sites is None or not regular_skin_attested(text,name=="TwinRegularSkinHardware"):return row
     images=sorted((profile/"Saved"/"Screenshots").rglob("*.png"),key=lambda f:f.stat().st_mtime_ns)
     if len(images)!=len(SITES):raise RuntimeError("Expected exact seven real scene captures")
     row["sites"]=sites;row["log_sha256"]=digest(log)

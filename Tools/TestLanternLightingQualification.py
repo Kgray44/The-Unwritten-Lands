@@ -6,6 +6,21 @@ from PIL import Image
 import LanternLightingQualification as Q
 
 class LightingTest(unittest.TestCase):
+    def test_regular_skin_trial_is_scope_bound_and_counts_actual_registered_stems(self):
+        scope={"ray_roster_matched_diagnostic":True,"ray_regular_skin_diagnostic":True}
+        self.assertEqual(Q.regular_skin_args(scope,"TwinRegularSkinHardware",True,1),["-LanternRTRegularSkinTrial"])
+        self.assertEqual(Q.regular_skin_args(scope,"ControlHardware",False,1),[])
+        with self.assertRaises(ValueError):Q.regular_skin_args({},"TwinRegularSkinHardware",True,1)
+        with self.assertRaises(ValueError):Q.regular_skin_args(scope,"TwinRegularSkinHardware",True,0)
+        leaf="/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_A.Tree_Norway_Spruce_01_A"
+        draw=f"LANTERN_DRAW form=101 mesh={leaf} count=8922"
+        witness=f"LANTERN_RT_REGULAR_SKIN form=101 mesh={leaf} count=8922 registered=1 force_non_nanite=1 provider=1"
+        self.assertTrue(Q.regular_skin_attested(draw+"\n"+witness,True))
+        self.assertFalse(Q.regular_skin_attested(draw,True))
+        self.assertFalse(Q.regular_skin_attested(draw+"\n"+witness.replace("force_non_nanite=1","force_non_nanite=0"),True))
+        self.assertFalse(Q.regular_skin_attested(draw+"\n"+witness.replace("count=8922","count=8921"),True))
+        self.assertFalse(Q.regular_skin_attested(draw+"\n"+witness,False))
+        self.assertTrue(Q.regular_skin_attested(draw,False))
     def test_routes_and_private_config(self):
         a,end=Q.route(False);b,again=Q.route(True)
         self.assertEqual(end,again)
