@@ -59,7 +59,7 @@ int main(){
      auto rig=r;rig.OpenSeconds=.45;
      Scenario s{45.,{-2.91,7.02,3.8},{6.7,2.23,2.67},0,0,true};s.InitialWing={112.5*Pi/180.,0.,0.};
      PracticeSurface surface;PilotHold hold;LaunchMetric metric;
-     const auto atmosphere=[](Vec,double t,Vec){return Vec{6.7-.5*std::clamp(t/2.2,0.,1.),2.23-.17*std::clamp(t/2.2,0.,1.),2.67-.97*std::clamp(t/2.2,0.,1.)};};
+     const auto atmosphere=[](Vec,double t,Vec){return Vec{6.7-.5*std::clamp(t/2.2,0.,1.),2.23-.17*std::clamp(t/2.2,0.,1.),(2.67-.97*std::clamp(t/2.2,0.,1.))*std::clamp(1.-(t-4.5)/4.,0.,1.)};};
      const auto result=Fly(rig,s,hz,60,[&](const FlightPoint& p){
        if(p.Seconds>1.&&p.Seconds<4.5){metric.PeakAlpha=std::max(metric.PeakAlpha,std::abs(p.Aero.AlphaRad)*180./Pi);if(p.Aero.LiftN<1.)metric.ZeroLift+=1./hz;}
        if(p.Seconds>2.9&&p.Seconds<3.1)metric.PitchAt3=p.Wing.Pitch*180./Pi;
