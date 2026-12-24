@@ -92,6 +92,10 @@ def preflight():
 
 
 def playing(*, review_pid=None):
+    # Explicit owner gaming mode persists across games and launchers.
+    # Do not admit a new native phase until the owner clears the marker.
+    if (ROOT / "gaming-mode.gate").exists():
+        return True
     if any(ROOT.glob("lease-*")):
         return True
     # Allow a switch between Play and Showcase before admitting more work.
