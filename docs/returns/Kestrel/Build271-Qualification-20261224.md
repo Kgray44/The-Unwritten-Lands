@@ -35,3 +35,18 @@ On December 24 at 03:06 ET, a fresh isolated Windows editor snapshot of exact PR
 | High-speed swoop | 40.071 m/s before pull-up, minimum 25.561 m/s, 2.234 m/s climb, 0.381 m rise, dry landing |
 
 This separate editor-only witness qualifies the exact PR source, not a second packaged release. Build 271 remains the qualified integrated Windows package. The independent native tests include genuine physical flight, and the diagnostic test reservation retired without cooking or replacing a playable build.
+
+## Independent Living Air field follow-up (December 24, 05:48 ET)
+
+Exact local game source `642abf0e832b34046a4bc2e8efcca8d0c7519cb3` passed all four focused native editor-game witnesses across two separately isolated sessions (287 and 289). The follow-up changes only Development-only test pilot guidance and readback; normal flight forces, wind model and player controls are unchanged.
+
+| Actual field witness | Measured result |
+|---|---|
+| Thermal circle | 271.24 degrees around one finite moving core; 13.727 s in rising core; real exit and dry landing |
+| Thermal cues | Three matched naturally emitted particles; +0.2703 m vertical difference after 1 s; cold 0.962 m/s vs warm 1.311 m/s total vertical air, warm thermal contribution 0.348 m/s |
+| Ordinary expedition | Walk 292.511 m from actual spawn to (21.05, 168.39) m, then flight and dry landing at (-36.622, 96.141, 35.057) m |
+| Alternate expedition | Same actual launch; walk 292.547 m; fly alternate branch and dry landing at (37.405, 284.583, 19.881) m |
+
+The input witness identified a real defect in the diagnostic pilot: a release and press of the same A/D key on one frame cancelled each other in Unreal's input aggregation. Only held opposite/neutral keys are released now. The ordinary W/S pulse and bank inputs produced actual sustained bank and a successful native circle; no direct velocity, lift injection or forced relocation during the flight. Two earlier partial circles (249.48 and 255.81 degrees) were correctly rejected.
+
+Scope: actual native editor-game tests, not a new packaged build or owner acceptance. Thermal particles physically respond to matched heat, but their visual readability remains a separate art review. All three repeat tests use the exact orbit-passing source, and the native sessions exited cleanly. No licensed binary assets or private screenshots are included. Normal Windows 271 remains unchanged; PR #130 and this follow-up remain separate pending integration approval.
