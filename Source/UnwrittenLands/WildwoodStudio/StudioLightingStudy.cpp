@@ -143,7 +143,14 @@ bool ConfigureLightTransport(UWorld& World,FSceneViewFamily& Family,FStudioTrans
     if(HasFixed&&((!Sequential&&!LexTryParseString(FixedEV,*FixedText))||!FMath::IsFinite(FixedEV)||FixedEV< -10.f||FixedEV>16.f))return false;
     if(Family.ExposureSettings.bFixed)return false; // another owner owns it
     auto& Flags=Family.EngineShowFlags;
-    if(!Flags.DirectLighting||!Flags.GlobalIllumination||!Flags.LumenGlobalIllumination||!Flags.SkyLighting||!Flags.Fog)return false;
+    // BaseColor visualization intentionally suppresses lighting. Only the
+    // explicit matched V3 debug arm may retain its measured fixed EV without
+    // requiring lit-family flags; never turn those flags back on.
+    const bool MaterialWeightView=FParse::Param(FCommandLine::Get(),TEXT("StudioMaterialMatched"))&&
+        FParse::Param(FCommandLine::Get(),TEXT("StudioGroundEcologyV3"))&&
+        (FParse::Param(FCommandLine::Get(),TEXT("StudioGroundWeightsA"))||FParse::Param(FCommandLine::Get(),TEXT("StudioGroundWeightsB")))&&
+        Flags.VisualizeBuffer&&Family.Views[0]->CurrentBufferVisualizationMode==FName(TEXT("BaseColor"))&&Mode==TEXT("baseline")&&HasFixed&&!Sequential;
+    if(!MaterialWeightView&&(!Flags.DirectLighting||!Flags.GlobalIllumination||!Flags.LumenGlobalIllumination||!Flags.SkyLighting||!Flags.Fog))return false;
     if(Mode==TEXT("no-direct"))Flags.SetDirectLighting(false);
     if(Mode==TEXT("no-diffuse"))Flags.SetLumenGlobalIllumination(false);
     if(Mode==TEXT("no-sky"))Flags.SetSkyLighting(false);

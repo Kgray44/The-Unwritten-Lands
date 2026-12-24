@@ -12,6 +12,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
+#include "Engine/GameViewportClient.h"
 #include "InputKeyEventArgs.h"
 #include "Misc/Paths.h"
 #include "Misc/App.h"
@@ -31,7 +32,11 @@ bool AWayfinderHUD::StudioCoverageStep(float)
        !FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Value(Args,TEXT("UserDir="),Dir)||
        !FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-")))return false;
     if(FParse::Param(Args,TEXT("StudioTransportSequence")))return StudioLightTransportStep(0.f);
-    static WildwoodStudio::FStudioCaptureReadiness CaptureReady;static bool WideDiagnosticsDone=false,ResidentReseated=false;static int32 Region=0;static AIsland::FStudioCoveragePoint Anchor,FirstAnchor;
+    const bool MatchedMaterial=FParse::Param(Args,TEXT("StudioMaterialMatched"));
+    const bool WeightDebug=FParse::Param(Args,TEXT("StudioGroundWeightsA"))||FParse::Param(Args,TEXT("StudioGroundWeightsB"));
+    FPaths::NormalizeDirectoryName(Dir);
+    if((MatchedMaterial||WeightDebug)&&(!MatchedMaterial||!FParse::Param(Args,TEXT("WildwoodStudioProject"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||!FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))))return false;
+    static WildwoodStudio::FStudioCaptureReadiness CaptureReady;static bool WideDiagnosticsDone=false,ResidentReseated=false,MatchedNeighborSeated=false;static int32 Region=0;static AIsland::FStudioCoveragePoint Anchor,FirstAnchor;
     static TArray<FVector2D> Chosen;static TArray<double> Wall,Gpu,Game;
     static uint64 PriorFrame=0,ResidentFrame=0;static double PriorWall=0.,StageDeadline=0.;
     static FVector LocalWalkStart=FVector::ZeroVector,GroundWalkStart=FVector::ZeroVector,WindCamera=FVector::ZeroVector;
@@ -57,6 +62,15 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     if(!Session||!Session->IsReady()||!Session->PC.IsValid())return Now<ReviewAt+180.?true:Fail(TEXT("real player unavailable"));
     auto* PC=Session->PC.Get();auto* Walker=PC->GetCharacter();auto* Site=Session->Island();
     if(!Walker||!Site||!Site->StudioWorld||PC->LocalWalkState().bWaymarks||Menu)return Fail(TEXT("incorrect private studio owner"));
+    // The actual isolated Development game viewport owns diagnostic display.
+    // No user settings, lighting controls or normal routes are modified.
+    static bool WeightViewportConfigured=false;
+    if(WeightDebug&&!WeightViewportConfigured){
+        auto* VP=GetWorld()->GetGameViewport();auto* Target=IConsoleManager::Get().FindConsoleVariable(TEXT("r.BufferVisualizationTarget"));
+        if(!VP||!Target)return Fail(TEXT("actual BaseColor debug viewport unavailable"));
+        Target->Set(TEXT("BaseColor"),ECVF_SetByCode);VP->SetViewMode(VMI_VisualizeBuffer);WeightViewportConfigured=true;
+        return true; // Wait for actual game viewport Draw to resolve BaseColor.
+    }
     if(Now<ReviewAt||FScreenshotRequest::IsScreenshotRequested())return true;
     if(StageDeadline>0.&&Now>StageDeadline){
         const FVector Local=Site->GetActorTransform().InverseTransformPosition(Walker->GetActorLocation())*.01;
@@ -69,7 +83,15 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     const auto Tap=[&](FKey K){GameKey(K,true);GameKey(K,false);};
     const auto IsCaptureReady=[&](const TCHAR* Suffix){return CaptureReady.Poll(FString(SceneName)+Suffix);};
     const auto Shot=[&](const TCHAR* Suffix){
-        FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Screenshots")/(FString(TEXT("StudioCoverage"))+Names[Region]+Suffix+TEXT(".png")),true,false);
+        if(MatchedMaterial){
+            auto* VP=GetWorld()->GetGameViewport();const auto* Flags=VP?VP->GetEngineShowFlags():nullptr;
+            if(!VP||!Flags||!PC->PlayerCameraManager||(WeightDebug&&(!Flags->VisualizeBuffer||VP->GetCurrentBufferVisualizationMode()!=FName(TEXT("BaseColor"))))||(!WeightDebug&&Flags->VisualizeBuffer)){
+                Fail(TEXT("actual matched material viewport failed"));return;}
+            const FVector Eye=PC->PlayerCameraManager->GetCameraLocation();const FRotator Aim=PC->PlayerCameraManager->GetCameraRotation();
+            const FVector Local=Site->GetActorTransform().InverseTransformPosition(Walker->GetActorLocation());
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_MATERIAL_SHOT scene=%s shot=%s frame=%llu visual=%d buffer=%s eye=%.4f,%.4f,%.4f rotation=%.5f,%.5f,%.5f fov=%.4f pawn_local_cm=%.4f,%.4f,%.4f"),Names[Region],Suffix,GFrameCounter,int32(Flags->VisualizeBuffer),WeightDebug?TEXT("BaseColor"):TEXT("Lit"),Eye.X,Eye.Y,Eye.Z,Aim.Pitch,Aim.Yaw,Aim.Roll,PC->PlayerCameraManager->GetFOVAngle(),Local.X,Local.Y,Local.Z);
+        }
+        FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Screenshots")/(FString(TEXT("StudioCoverage"))+Names[Region]+Suffix+TEXT(".png")),!WeightDebug,false);
     };
     const auto Grounded=[&](){const auto Read=Site->SampleEnvironment(Walker->GetActorLocation());return Walker->GetCharacterMovement()->IsMovingOnGround()&&Read.bValid&&!Read.Water.Valid;};
     // A coverage walk is not a teleport or a reduced threshold. Probe the
@@ -249,7 +271,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     {
     case 0:
     {
-        WideDiagnosticsDone=false;ResidentReseated=false;
+        WideDiagnosticsDone=false;ResidentReseated=false;MatchedNeighborSeated=false;
         if(Region==5)Anchor=FirstAnchor;
         else if(!Site->StudioCoverageProbe(Region,TArrayView<const FVector2D>(Chosen),Anchor))return Fail(TEXT("actual habitat anchor absent"));
         if(Region==0)FirstAnchor=Anchor;
@@ -333,9 +355,28 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     }
     case 6:
     {
-        GameKey(SideKey,false);if(!IsCaptureReady(TEXT("GroundShifted")))return true;const double Moved=FVector::Dist2D(GroundWalkStart,Walker->GetActorLocation());
+        GameKey(SideKey,false);if(!IsCaptureReady(TEXT("GroundShifted")))return true;
+        if(MatchedMaterial&&MatchedNeighborSeated){
+            if(!Grounded()||!ExplorerCrouch::Lowered(Walker))return Fail(TEXT("actual matched neighboring floor contact"));
+            const FVector Local=Site->GetActorTransform().InverseTransformPosition(Walker->GetActorLocation());
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_MATERIAL_NEIGHBOR scene=%s local_cm=%.4f,%.4f,%.4f diagnostic_reseat=1"),Names[Region],Local.X,Local.Y,Local.Z);
+            Shot(TEXT("GroundShifted"));Next(.7);break;
+        }
+        const double Moved=FVector::Dist2D(GroundWalkStart,Walker->GetActorLocation());
         if(Moved<25.||!Grounded()||!ExplorerCrouch::Lowered(Walker))return Fail(TEXT("actual low lateral motion"));
         UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_GROUND_MOVE scene=%s actual_cm=%.2f camera_world_cm=%s"),Names[Region],Moved,*CameraPose().ToCompactString());
+        if(MatchedMaterial){
+            // Preserve the real lateral walk receipt first. Reposition only
+            // this isolated comparison camera to the exact same neighbor
+            // in all arms, within the already admitted dry corridor.
+            const FVector Side=FRotator(0,Anchor.LookYaw+(SideKey==EKeys::D?90.:-90.),0).Vector();
+            const FVector LocalDir=Site->GetActorTransform().InverseTransformVectorNoScale(Side);
+            const FVector2D Neighbor=Anchor.LocalM+FVector2D(LocalDir.X,LocalDir.Y)*1.2;
+            FVector Seat;if(!Site->StudioCoverageSeat(Neighbor,Walker,Seat))return Fail(TEXT("matched neighbor actual terrain seat refused"));
+            Walker->GetCharacterMovement()->StopMovementImmediately();
+            if(!Walker->TeleportTo(Seat,FRotator(0,Anchor.LookYaw,0),false,false))return Fail(TEXT("matched neighbor relocation refused"));
+            PC->SetControlRotation(FRotator(-58,Anchor.LookYaw,0));MatchedNeighborSeated=true;ReviewAt=Now+.7;return true;
+        }
         if(HydraulicClose&&Region==1&&!LogLow(TEXT("Bank"),Moved))return Fail(TEXT("actual matched Bank low camera"));
         Shot(TEXT("GroundShifted"));Next(.7);break;
     }
