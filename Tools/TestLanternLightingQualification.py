@@ -15,17 +15,22 @@ class LightingTest(unittest.TestCase):
         leaf="/Game/Megaplant_Library/Tree_Norway_Spruce/Tree_Norway_Spruce_01/Tree_Norway_Spruce_01_A.Tree_Norway_Spruce_01_A"
         draw=f"LANTERN_DRAW form=101 mesh={leaf} count=8922"
         witness=f"LANTERN_RT_REGULAR_SKIN form=101 mesh={leaf} count=8922 registered=1 force_non_nanite=1 provider=1"
-        self.assertTrue(Q.regular_skin_attested(draw+"\n"+witness,True))
+        self.assertFalse(Q.regular_skin_attested(draw+"\n"+witness,True))
+        young=f"LANTERN_UNDERWOOD role=spruce_sapling mesh={leaf} count=3929 scale=1"
+        young_proxy=f"LANTERN_RT_REGULAR_YOUNG role=spruce_sapling mesh={leaf} count=3929 registered=1 force_non_nanite=1 provider=1"
+        full="\n".join((draw,witness,young,young_proxy))
+        self.assertTrue(Q.regular_skin_attested(full,True))
+        self.assertFalse(Q.regular_skin_attested(full.replace("count=3929 registered=1","count=3928 registered=1"),True))
         self.assertFalse(Q.regular_skin_attested(draw,True))
         self.assertFalse(Q.regular_skin_attested(draw+"\n"+witness.replace("force_non_nanite=1","force_non_nanite=0"),True))
         self.assertFalse(Q.regular_skin_attested(draw+"\n"+witness.replace("count=8922","count=8921"),True))
         self.assertFalse(Q.regular_skin_attested(draw+"\n"+witness,False))
         self.assertTrue(Q.regular_skin_attested(draw,False))
     def test_regular_skin_trial_reads_actual_proxy_at_every_site(self):
-        lines=[f"LANTERN_RT_REGULAR_SITE name={x} total=8922 regular=8922 nanite=0 missing=0" for x in Q.SITES]
+        lines=[f"LANTERN_RT_REGULAR_SITE name={x} total=12851 regular=12851 nanite=0 missing=0" for x in Q.SITES]
         self.assertTrue(Q.regular_proxy_sites_attested("\n".join(lines),True))
         self.assertFalse(Q.regular_proxy_sites_attested("\n".join(lines[:-1]),True))
-        self.assertFalse(Q.regular_proxy_sites_attested("\n".join(lines).replace("regular=8922 nanite=0","regular=8921 nanite=1",1),True))
+        self.assertFalse(Q.regular_proxy_sites_attested("\n".join(lines).replace("regular=12851 nanite=0","regular=8922 nanite=3929",1),True))
         self.assertFalse(Q.regular_proxy_sites_attested("\n".join(lines),False))
         self.assertTrue(Q.regular_proxy_sites_attested("",False))
     def test_routes_and_private_config(self):

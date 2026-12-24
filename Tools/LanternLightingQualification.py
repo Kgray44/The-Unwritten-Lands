@@ -138,12 +138,16 @@ def regular_skin_attested(text,expected):
     draws=Counter(re.findall(r"LANTERN_DRAW form=(\d+) mesh=("+prefix+r") count=([1-9]\d*)",text))
     actual=Counter(re.findall(r"LANTERN_RT_REGULAR_SKIN form=(\d+) mesh=("+prefix+r") count=([1-9]\d*) registered=1 force_non_nanite=1 provider=1",text))
     count=text.count("LANTERN_RT_REGULAR_SKIN ")
-    if not expected:return count==0
-    return bool(draws) and actual==draws and count==sum(actual.values()) and sum(int(row[2])*n for row,n in actual.items())==8922
+    young=Counter(re.findall(r"LANTERN_UNDERWOOD role=(?:aspen_sapling|spruce_sapling) mesh=("+prefix+r") count=([1-9]\d*) scale=1",text))
+    young_actual=Counter(re.findall(r"LANTERN_RT_REGULAR_YOUNG role=(?:aspen_sapling|spruce_sapling) mesh=("+prefix+r") count=([1-9]\d*) registered=1 force_non_nanite=1 provider=1",text))
+    young_count=text.count("LANTERN_RT_REGULAR_YOUNG ")
+    if not expected:return count==0 and young_count==0
+    return (bool(draws) and actual==draws and count==sum(actual.values()) and sum(int(row[2])*n for row,n in actual.items())==8922
+            and bool(young) and young_actual==young and young_count==sum(young_actual.values()) and sum(int(row[1])*n for row,n in young_actual.items())==3929)
 
 
 def regular_proxy_sites_attested(text,expected):
-    rows=re.findall(r"LANTERN_RT_REGULAR_SITE name=(\w+) total=8922 regular=8922 nanite=0 missing=0",text)
+    rows=re.findall(r"LANTERN_RT_REGULAR_SITE name=(\w+) total=12851 regular=12851 nanite=0 missing=0",text)
     n=text.count("LANTERN_RT_REGULAR_SITE ")
     return (rows==list(SITES) and n==len(SITES)) if expected else n==0
 

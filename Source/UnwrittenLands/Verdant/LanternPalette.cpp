@@ -1076,12 +1076,23 @@ UPrimitiveComponent* AIsland::LanternYoungBatch(UHierarchicalInstancedStaticMesh
     auto* Provider=WindProvider(Batch);
     if (!Provider) { Batch->DestroyComponent(); return nullptr; }
     Batch->SetTransformProvider(Provider);
+#if WITH_EDITOR
+    const bool RegularYoung=FParse::Param(FCommandLine::Get(),TEXT("LanternRTRegularSkinTrial")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("LanternLightingReadback")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("LanternQualifiedWindPreview")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("LanternTwinSmoke")) &&
+        FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen"));
+    if (RegularYoung) Batch->SetForceDisableNanite(true);
+#endif
     Batch->SetVisibility(false);
     TArray<int32> Anim; Anim.Init(0,Poses.Num()); Batch->AddInstances(Poses,Anim,false,false);
     Batch->RegisterComponent();
     if (!Batch->IsRegistered() || Batch->GetInstanceCount()!=Poses.Num()) { Batch->DestroyComponent(); return nullptr; }
     Stock.SetHiddenInGame(true); Stock.SetVisibleInRayTracing(false); Stock.SetCastShadow(false);
     const TCHAR* NativeRole=NativeAspen?TEXT("aspen_sapling"):TEXT("spruce_sapling");
+#if WITH_EDITOR
+    if (RegularYoung) UE_LOG(LogTemp,Display,TEXT("LANTERN_RT_REGULAR_YOUNG role=%s mesh=%s count=%d registered=%d force_non_nanite=%d provider=%d"),NativeRole,*Art->GetPathName(),Batch->GetInstanceCount(),int32(Batch->IsRegistered()),int32(Batch->IsForceDisableNanite()),int32(Provider!=nullptr));
+#endif
     UE_LOG(LogTemp,Display,TEXT("LANTERN_UNDERWOOD role=%s mesh=%s count=%d scale=1"),NativeRole,*Art->GetPathName(),Poses.Num());
     Record(NativeRole,Art->GetPathName(),Poses);
     return Batch;
