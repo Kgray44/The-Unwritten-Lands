@@ -48,6 +48,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     const bool Hydraulic=FParse::Param(Args,TEXT("StudioHydraulicWitness"));
     const bool HydraulicClose=Hydraulic&&FParse::Param(Args,TEXT("StudioHydraulicCloseWitness"));
     static AIsland::FStudioHydraulicOutlet Outlet;
+    static bool PondCrouchRequested=false;static double PondGateLogAt=0.,PondActualCrouchAt=0.;
     const TCHAR* SceneName=Region<int32(UE_ARRAY_COUNT(Names))?Names[Region]:ReviewIndex<6?TEXT("Shore"):TEXT("PondOutlet");
     const auto Fail=[&](const TCHAR* Why){
         UE_LOG(LogTemp,Error,TEXT("STUDIO_COVERAGE FAIL region=%d step=%d reason=%s"),Region,ReviewIndex,Why);
@@ -232,7 +233,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_LOCAL PASS regions=6 diagnostic_relocations=1 local_walks=6 close_ground=6"));
             FPlatformMisc::RequestExit(false);return false;
         case 6:{
-            ResidentReseated=false;
+            ResidentReseated=false;PondCrouchRequested=false;PondGateLogAt=0.;PondActualCrouchAt=0.;
             if(!Site->StudioHydraulicOutletProbe(Outlet))return Fail(TEXT("actual connected pond outlet dry anchor absent"));
             Anchor=Outlet.View;FVector Seat;
             if(!Site->StudioCoverageSeat(Anchor.LocalM,Walker,Seat)||!Walker->TeleportTo(Seat,FRotator(0,Anchor.LookYaw,0),false,false))return Fail(TEXT("actual outlet seat refused"));
@@ -241,11 +242,42 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             const int32 Seated=HydraulicResidentSeat(-35.);
             if(Seated<0)return Fail(TEXT("actual outlet post-residency seating"));
             if(Seated==0)return true;
-            Tap(EKeys::C);ResidentFrame=GFrameCounter;Next(2.);return true;}
-        case 8:
-            if(!Grounded()||!ExplorerCrouch::Lowered(Walker)||GFrameCounter<ResidentFrame+180||!Site->StudioGroundTextureReadback(TEXT("HydraulicPondOutlet"),false)||!IsCaptureReady(TEXT("Low")))return true;
+            // TeleportTo may leave the previous movement mode/floor cached.
+            // The ordinary crouch owner rejects input before real floor support.
+            ResidentFrame=GFrameCounter;Next(2.);return true;}
+        case 8:{
+            const auto* Move=Walker->GetCharacterMovement();
+            const auto Contact=Site->SampleEnvironment(Walker->GetActorLocation());
+            const bool Dry=Contact.bValid&&!Contact.Water.Valid;
+            const bool Walking=Move&&Move->IsMovingOnGround();
+            const bool Walkable=Move&&Move->CurrentFloor.IsWalkableFloor();
+            const bool Frames=GFrameCounter>=ResidentFrame+180;
+            const bool Crouched=Walker->bIsCrouched;
+            const bool Wants=Move&&Move->bWantsToCrouch;
+            const bool FloorReady=Dry&&Walking&&Walkable&&Frames;
+            if(!Crouched||!Wants)PondActualCrouchAt=0.;
+            else if(PondActualCrouchAt<=0.)PondActualCrouchAt=Now;
+            const bool StanceSettled=PondActualCrouchAt>0.&&Now>=PondActualCrouchAt+.35;
+            const bool TextureChecked=FloorReady&&PondCrouchRequested&&Crouched&&Wants&&StanceSettled;
+            const bool TextureReady=TextureChecked&&Site->StudioGroundTextureReadback(TEXT("HydraulicPondOutlet"),false);
+            const bool CaptureReadyNow=TextureReady&&IsCaptureReady(TEXT("Low"));
+            if(Now>=PondGateLogAt||CaptureReadyNow){
+                PondGateLogAt=Now+5.;
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_POND_GATE frame=%llu floor_valid=%d water=%d moving_ground=%d walkable_floor=%d resident_frames=%llu crouch_requested=%d crouched=%d wants=%d stance_settled=%d texture_checked=%d texture_ready=%d capture_ready=%d"),
+                    static_cast<unsigned long long>(GFrameCounter),int32(Contact.bValid),int32(Contact.Water.Valid),int32(Walking),int32(Walkable),static_cast<unsigned long long>(GFrameCounter-ResidentFrame),int32(PondCrouchRequested),int32(Crouched),int32(Wants),int32(StanceSettled),int32(TextureChecked),int32(TextureReady),int32(CaptureReadyNow));
+            }
+            if(!PondCrouchRequested){
+                if(!FloorReady)return true;
+                if(Crouched||Wants)return Fail(TEXT("actual outlet standing precondition absent"));
+                // Exactly one normal bound-key action after actual dry support;
+                // never force capsule size, movement mode or stance intent.
+                Tap(EKeys::C);PondCrouchRequested=true;
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_POND_CROUCH input=1 dry=1 grounded=1 walkable_floor=1 frame=%llu"),static_cast<unsigned long long>(GFrameCounter));
+                return true;
+            }
+            if(!CaptureReadyNow)return true;
             if(!HydraulicSeatStillNearby()||!Site->StudioHydraulicOutletContact(Outlet)||!LogLow(TEXT("PondOutletBefore"),0.))return Fail(TEXT("actual connected pond outlet contact"));
-            ShoreShot(TEXT("StudioHydraulicPondOutletLow.png"));Next(.7);return true;
+            ShoreShot(TEXT("StudioHydraulicPondOutletLow.png"));Next(.7);return true;}
         case 9:
             if(!Site->StudioHydraulicContactSettled())return true;
             GroundWalkStart=Walker->GetActorLocation();
