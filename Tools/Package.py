@@ -397,6 +397,35 @@ def retire_diagnostic_workspace(workspace,job,*,terminal_verified):
     DiagnosticSnapshot.retire(workspace,job,worker_owned=worker_owned(),terminal_verified=terminal_verified)
 
 
+def snapshot_admission(job, *, workspace=None):
+    """Read-only full source check; the report is durable even on failure."""
+    import SnapshotAdmission as A
+    import LanternPrivate
+    expected=A.tracked_inputs(job["sha"]);outfit_issues=[];ledger_issues=[];cleanup=[]
+    if sp.run(["git","cat-file","-e",job["sha"]+":Tools/LocalOutfit.py"]).returncode==0:
+        import LocalOutfit
+        manifest=sp.check_output(["git","show",job["sha"]+":Tools/LocalOutfit.py"])
+        if Path(LocalOutfit.__file__).read_bytes().replace(b"\r\n",b"\n")!=manifest:
+            outfit_issues.append({"path":str(LocalOutfit.__file__),"reason":"Local outfit manifest differs from the queued revision"})
+        else:
+            extra,issues=A.review_outfits(Path(__file__).resolve().parents[1],SRC,LocalOutfit.TAILOR,LocalOutfit.BOUND)
+            expected.update(extra);outfit_issues.extend(issues)
+    if workspace is None:
+        try:
+            _,paths=LanternPrivate.review_cleanup(ROOT,SRC)
+            cleanup=[p.relative_to(SRC).as_posix() for p in paths]
+        except (OSError,RuntimeError,ValueError,TypeError,KeyError) as exc:
+            ledger_issues.append({"path":str(ROOT/"lantern-private-installed.json"),"reason":str(exc)})
+    report=A.inspect(SRC,expected,cleanup)
+    report.update(id=job["id"],sha=job["sha"],outfit_issues=outfit_issues,ledger_issues=ledger_issues)
+    report["status"]="PASS" if A.admitted(report) else "BLOCKED"
+    proof=LOG/f"{job['id']:03}-snapshot-admission-{time.time_ns()}.json"
+    write(proof,report)
+    if report["status"]!="PASS":
+        prefix="Untracked snapshot input: "+report["unexpected"][0]["path"]+"; " if report["unexpected"] else ""
+        raise RuntimeError(prefix+f"Snapshot admission blocked before retention: {proof} (unexpected={len(report['unexpected'])}, unsafe={len(report['unsafe'])}, outfit={len(outfit_issues)}, ledger={len(ledger_issues)})")
+    return report
+
 def snapshot(job):
     sha = job["sha"]
     import LanternPrivate
@@ -404,10 +433,9 @@ def snapshot(job):
     if workspace is not None:
         verify_diagnostic_job(job);workspace.validate(job)
         if SRC!=workspace.source:raise RuntimeError("Diagnostic snapshot source changed")
-    elif SRC!=ROOT/"Source":
+    elif SRC!=ROOT/"Source" or job.get("normal_snapshot_relative","Source")!="Source":
         raise RuntimeError("Use diagnostic_workspace for a noncanonical native snapshot")
-    if workspace is None:LanternPrivate.cleanup(ROOT,SRC)
-    elif workspace.ledger.exists() or workspace.index.exists():
+    if workspace is not None and (workspace.ledger.exists() or workspace.index.exists()):
         # A fresh allocation must not have an old private asset ledger. An
         # interrupted native attempt is retained for explicit reconciliation.
         raise RuntimeError("Existing diagnostic snapshot index/private ledger preserved")
@@ -415,6 +443,8 @@ def snapshot(job):
         raise ValueError("Bad revision")
     if SRC.resolve() != SRC or SRC.is_junction():
         raise ValueError("Unsafe snapshot")
+    snapshot_admission(job,workspace=workspace)
+    if workspace is None:LanternPrivate.cleanup(ROOT,SRC)
     env = dict(os.environ, GIT_INDEX_FILE=str(workspace.index if workspace else ROOT / "snapshot.index"))
     sp.run(["git", "read-tree", sha], env=env, check=True)
     # checkout-index replaces tracked files but does not remove retired inputs.
@@ -509,6 +539,7 @@ def enqueue(summary, level, limitations, *, checkpoint=None):
             id=seq,
             sha=revision,
             build_identity=True,
+            normal_snapshot_relative="Source",
             summary=summary,
             map=level,
             limitations=limitations,
@@ -911,6 +942,24 @@ def worker(resume=False, *, interrupted_editor=None):
                     raise ValueError("Refusing invalid reservation")
                 if defer_protected(job, known):
                     return
+            # Prepare the complete exact source while the worker lock is held,
+            # before sacrificing an old verified build or reserving an active
+            # slot. No long filesystem work under the registry lock.
+            try:
+                snapshot(job)
+            except Exception as error:
+                write(LOG/f"{seq:03}-snapshot-blocked-{time.time_ns()}.json",dict(id=seq,sha=job["sha"],source=str(SRC),reason=str(error),retention_unchanged=True,reservation_created=False))
+                raise
+            preflight()
+            player_window()
+            with lock("registry"):
+                if not PENDING.exists() or load(PENDING)!=job or ACTIVE.exists():
+                    print("Prepared source request changed; preserving pending state",seq,flush=True)
+                    continue
+                known=Retention.inventory(ROOT)
+                if slot.exists() or seq<=load(LATEST)["id"]:
+                    raise ValueError("Reservation changed during source preparation")
+                if defer_protected(job,known):return
                 if len(known) == 4:
                     print(
                         "Oldest verified",
@@ -923,7 +972,6 @@ def worker(resume=False, *, interrupted_editor=None):
                 slot.mkdir()
                 write(slot / "receipt.json", job)
             key = f"{seq:03}"
-            snapshot(job)
             project = SRC / "UnwrittenLands.uproject"
             build = UE / "Engine/Build/BatchFiles"
             try:

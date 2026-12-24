@@ -449,23 +449,35 @@ def _asset_ledger(root: Path,dest: Path,ledger: Path|None):
     return ledger
 
 
+def review_cleanup(root: Path, dest: Path, *, ledger: Path|None=None) -> tuple[Path,list[Path]]:
+    """Read-only review of exact temporary copies; never remove any asset."""
+    import Retention
+    root=root.resolve();dest=beneath(root,dest)
+    ledger=_asset_ledger(root,dest,ledger)
+    if not ledger.exists() and not ledger.is_symlink():return ledger,[]
+    Retention.regular(ledger)
+    rows=json.loads(ledger.read_text(encoding="utf-8"))["files"]
+    if not isinstance(rows,list):raise RuntimeError("Malformed private install ledger")
+    found=[];seen=set()
+    for row in rows:
+        name=str(entry_name(row["package"]))
+        if name.casefold() in seen or type(row.get("bytes")) is not int or row["bytes"]<1 or not re.fullmatch(r"[0-9a-f]{64}",row.get("sha256","")):
+            raise RuntimeError("Invalid or duplicate private install ledger entry")
+        seen.add(name.casefold())
+        p=beneath(dest,dest.joinpath(*entry_name(name).parts))
+        if p.exists() or p.is_symlink():
+            Retention.regular(p)
+            if not _matches(p,row):raise RuntimeError(f"Modified canonical private asset preserved for review: {p}")
+            found.append(p)
+    return ledger,found
+
+
 def cleanup(root: Path, dest: Path, *, ledger: Path|None=None) -> None:
     """Remove only reviewed temporary canonical copies, never the private stage."""
-    root = root.resolve(); dest = beneath(root, dest)
-    ledger = _asset_ledger(root,dest,ledger)
-    if not ledger.exists():
-        return
-    rows = json.loads(ledger.read_text(encoding="utf-8"))["files"]
-    for row in rows:
-        p = beneath(dest, dest.joinpath(*entry_name(row["package"]).parts))
-        if p.exists() and not _matches(p, row):
-            raise RuntimeError(f"Modified canonical private asset preserved for review: {p}")
-    for row in rows:
-        p = beneath(dest, dest.joinpath(*entry_name(row["package"]).parts))
-        if p.exists():
-            p.unlink()
+    ledger,paths=review_cleanup(root,dest,ledger=ledger)
+    if not ledger.exists():return
+    for p in paths:p.unlink()
     ledger.unlink()
-
 
 def verify_aspen_ticket(ticket,rows):
     present=any(r["package"].startswith(AspenAdmission.ROOT) for r in rows)

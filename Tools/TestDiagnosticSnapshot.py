@@ -99,6 +99,7 @@ class DiagnosticTests(unittest.TestCase):
         for p,data in [(slot/"receipt.json",JOB),(evidence/"366-request.json",JOB),(active,JOB),(latest,{"id":271})]:
             p.write_text(json.dumps(data))
         def output(args,**_):
+            if args[1]=="ls-tree":return b"Source/Expected.cpp\0"
             if args[1]=="ls-files":return "Source/Expected.cpp\0"
             if args[1]=="lfs":return ""
             raise AssertionError(args)
@@ -109,6 +110,9 @@ class DiagnosticTests(unittest.TestCase):
                     ghost=w.source/"Source"/"Unexpected.cpp";ghost.write_text("preserve")
                     with self.assertRaisesRegex(RuntimeError,"Untracked snapshot input"):P.snapshot(JOB)
                     self.assertTrue(ghost.is_file());checkout.assert_not_called();cleanup.assert_not_called()
+                    self.assertFalse(any(call.args[0][:2]==["git","read-tree"] for call in git.call_args_list))
+                    proof=list(evidence.glob("366-snapshot-admission-*.json"));self.assertEqual(len(proof),1)
+                    self.assertEqual(json.loads(proof[0].read_text())["unexpected"][0]["path"],str(ghost))
                 with P.diagnostic_workspace(JOB,"fresh") as w:
                     P.snapshot(JOB)
                     args,kwargs=checkout.call_args
