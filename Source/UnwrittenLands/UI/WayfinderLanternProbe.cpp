@@ -713,6 +713,13 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
                     UE_LOG(LogTemp,Display,TEXT("LANTERN_WIND_SHADOW_ISOLATION asset=%s state=%s dynamic=0 same_source_pose=1"),
                         *LanternWindSpeciesAsset,Calm?TEXT("calm"):TEXT("breeze"));
                 }
+                else
+                {
+                    auto* Local=PC->GetLocalPlayer();auto* Viewport=Local?Local->ViewportClient.Get():nullptr;
+                    if(!Viewport || !Viewport->EngineShowFlags.DynamicShadows || LanternWindPreviousDynamicShadows.IsSet())return false;
+                    UE_LOG(LogTemp,Display,TEXT("LANTERN_WIND_NORMAL_CONTEXT asset=%s state=%s dynamic=1 same_source_pose=1"),
+                        *LanternWindSpeciesAsset,Calm?TEXT("calm"):TEXT("breeze"));
+                }
                 double MinX=Width,MinY=Height,MaxX=0.,MaxY=0.;
                 for(int32 Corner=0;Corner<8;++Corner)
                 {

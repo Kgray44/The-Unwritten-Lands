@@ -1,6 +1,6 @@
 """Fast source-only negative tests of the real capture admission logic."""
 import unittest
-from LivingGroundWitness import paired_context,measured_status,ground_return,framed_contacts
+from LivingGroundWitness import paired_context,measured_status,ground_return,framed_contacts,matching_normal_companion
 
 
 def fixture():
@@ -51,4 +51,19 @@ class Context(unittest.TestCase):
         self.assertEqual(len(framed_contacts(raw,[(src,)])[src]),2)
         for damaged in (raw.replace("full=1","full=0",1),raw.replace("dynamic=0","dynamic=1",1),raw.replace("same_source_pose=1","same_source_pose=0",1),raw.replace("points=500,700;520,700","points=500,701;520,700",1),raw.replace("RESTORE dynamic=1","RESTORE dynamic=0")):
             with self.assertRaises(AssertionError):framed_contacts(damaged,[(src,)])
+    def test_normal_companion_exact_source_and_projection(self):
+        src="asset.Tree"
+        rows=[f"LANTERN_WIND_SPECIES asset={src} material=mat pipeline=actual_gpu_dynamic_wind root=0,0,0 height_cm=100 camera=1,2,3 rotation=0,0"]
+        for state,speed,amplitude in (("calm",0,0),("breeze",6,1)):
+            rows.extend((f"LANTERN_WIND_PROJECT asset={src} state={state} root=800,700 top=800,300 left=600,400 right=1000,400 viewport=1600,900 camera=1,2,3,4,5 fov=90",
+                         f"LANTERN_WIND_FRAME_BOUNDS asset={src} state={state} box=100,100,1500,800 full=1",
+                         f"LANTERN_WIND_CONTACT_POINTS asset={src} state={state} points=none",
+                         f"LANTERN_WIND_SHADOW_ISOLATION asset={src} state={state} dynamic=0 same_source_pose=1",
+                         f"LANTERN_WIND state={state} speed={speed} amplitude={amplitude} camera=1,2,3,4,5"))
+        rows+=["LANTERN_WIND_SHADOW_RESTORE dynamic=1","LANTERN_ROUTE command=LanternLeave ok=1"]
+        isolated="\n".join(rows)
+        normal=isolated.replace("LANTERN_WIND_SHADOW_ISOLATION","LANTERN_WIND_NORMAL_CONTEXT").replace("dynamic=0","dynamic=1").replace("LANTERN_WIND_SHADOW_RESTORE dynamic=1\n","")
+        self.assertTrue(matching_normal_companion(isolated,normal,[None]*6,["Tree"])["normal_dynamic_shadows"])
+        with self.assertRaises(AssertionError):matching_normal_companion(isolated,normal.replace("camera=1,2,3,4,5 fov","camera=1,2,4,4,5 fov"),[None]*6,["Tree"])
+        with self.assertRaises(AssertionError):matching_normal_companion(isolated,normal.replace("dynamic=1","dynamic=0"),[None]*6,["Tree"])
 if __name__=='__main__':unittest.main()

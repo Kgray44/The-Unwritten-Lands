@@ -81,21 +81,23 @@ def ground_return(text):
     assert float(last[0][1])<=.05 and math.dist(a,b)<=.05
     return {"first":a,"return":b,"delta_cm":float(last[0][1]),"same_world_anchor":True}
 
-def framed_contacts(text,rows):
+def framed_contacts(text,rows,*,shadow_isolated=True):
     """Require paired actual source pose, complete frame and shadow isolation.
     Contact points are native LOD vertices close to actual ground, not a
     lower plant band that can move normally above the rooted stem.
     """
     frame=re.findall(r"LANTERN_WIND_FRAME_BOUNDS asset=(\S+) state=(\w+) box=([-.,\d]+) full=(\d+)",text)
     contact=re.findall(r"LANTERN_WIND_CONTACT_POINTS asset=(\S+) state=(\w+) points=(\S+)",text)
-    isolation=re.findall(r"LANTERN_WIND_SHADOW_ISOLATION asset=(\S+) state=(\w+) dynamic=(\d+) same_source_pose=(\d+)",text)
+    label="LANTERN_WIND_SHADOW_ISOLATION" if shadow_isolated else "LANTERN_WIND_NORMAL_CONTEXT"
+    isolation=re.findall(label+r" asset=(\S+) state=(\w+) dynamic=(\d+) same_source_pose=(\d+)",text)
     restored=re.findall(r"LANTERN_WIND_SHADOW_RESTORE dynamic=(\d+)",text)
-    assert len(frame)==len(contact)==len(isolation)==2*len(rows) and len(restored)==len(rows) and all(x=="1" for x in restored)
+    assert len(frame)==len(contact)==len(isolation)==2*len(rows)
+    assert (len(restored)==len(rows) and all(x=="1" for x in restored)) if shadow_isolated else not restored
     result={}
     for i,row in enumerate(rows):
         fs=frame[2*i:2*i+2];cs=contact[2*i:2*i+2];ss=isolation[2*i:2*i+2]
         for j,state in enumerate(("calm","breeze")):
-            assert fs[j][:2]==cs[j][:2]==ss[j][:2]==(row[0],state) and fs[j][3]=="1" and ss[j][2:]==("0","1")
+            assert fs[j][:2]==cs[j][:2]==ss[j][:2]==(row[0],state) and fs[j][3]=="1" and ss[j][2:]==(("0" if shadow_isolated else "1"),"1")
             x1,y1,x2,y2=map(float,fs[j][2].split(","))
             assert 24<=x1<x2<=1576 and 24<=y1<y2<=876
         assert all(abs(float(a)-float(b))<=.1 for a,b in zip(fs[0][2].split(","),fs[1][2].split(",")))
@@ -179,3 +181,29 @@ def ground_witness(text,images,*,pose_witness=True):
     young=residual_roster(visit[-1],aspen_trial=True)
     skeletal=all(t['status']=='DIFFERENTIAL_CROWN_MOTION_OBSERVED' for t in trees)
     return {'young_roster':young,'sampled_skeletal_motion_observed':skeletal,'mixed':mixed_roster(text),'visual_bounds':bounds,'paired_context_verified':True,'ground':result,'trees':trees,'native_tree_data':native_tree_data,'all_tree_motion_observed':skeletal and not young['residual_motion_required'],'all_motion_observed':all(x['observed'] for x in result),'visual_review_required':True,'publication_authority':False}
+
+
+def matching_normal_companion(isolated_text,normal_text,normal_images,expected_names):
+    """Normal gameplay shadows are intact. No numeric root/crown promotion
+    from these potentially shadow-confounded images; pair the exact same
+    source and camera as the isolated motion measurement for visual review.
+    """
+    ray=r"LANTERN_WIND_SPECIES asset=(\S+) material=(\S+) pipeline=(\S+) root=([-.,\d]+) height_cm=([.\d]+) camera=([-.,\d]+) rotation=([-.,\d]+)"
+    proj=r"LANTERN_WIND_PROJECT asset=(\S+) state=(\w+) root=([-.,\d]+) top=([-.,\d]+) left=([-.,\d]+) right=([-.,\d]+) viewport=(\d+,\d+) camera=([-.,\d]+) fov=([.\d]+)"
+    views=re.findall(ray,isolated_text);normal=re.findall(ray,normal_text)
+    assert [v[0].split(".")[-1] for v in views]==list(expected_names) and len(normal_images)==6*len(views)
+    assert views==normal,"Normal companion source/material/camera mismatch"
+    p0,p1=re.findall(proj,isolated_text),re.findall(proj,normal_text)
+    assert p0==p1,"Exact normal/isolated native source projection mismatch"
+    isolated_contacts=framed_contacts(isolated_text,views,shadow_isolated=True)
+    normal_contacts=framed_contacts(normal_text,normal,shadow_isolated=False)
+    assert isolated_contacts==normal_contacts
+    def context(t):
+        return re.findall(r"LANTERN_WIND state=(\w+) speed=([.\d]+) amplitude=([.\d]+) camera=([-.,\d]+)",t)
+    # Exact comparable native wind field and actual camera; not a mere
+    # screenshot count. Restore state remains mandatory on each route.
+    a,b=context(isolated_text),context(normal_text)
+    assert len(a)==len(b)==2*len(views) and all(x[0]==y[0] and abs(float(x[1])-float(y[1]))<=.01 and abs(float(x[2])-float(y[2]))<=.01 and x[3]==y[3] for x,y in zip(a,b))
+    assert all("LANTERN_ROUTE command=LanternLeave ok=1" in t for t in (isolated_text,normal_text))
+    return {"same_sources":len(views),"same_camera_projection":True,"normal_dynamic_shadows":True,
+            "normal_visual_review_required":True,"release_eligible":False}
