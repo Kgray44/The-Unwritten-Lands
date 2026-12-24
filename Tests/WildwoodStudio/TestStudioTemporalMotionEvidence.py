@@ -9,7 +9,7 @@ def fixture():
     lines += [render(f) for f in (12,24,36,48,60,72,84,96,108,120,132,144,156,168)]
     for n,role in enumerate(("Canopy","Ground")):
         for i in range(3):
-            f=200+n*40+i*10;lines += [f"STUDIO_TEMPORAL_CAMERA_CACHE phase=Temporal{role}{'ABC'[i]} frame={f} blur=.12 max=2 override=1",f"STUDIO_TEMPORAL_CAPTURE role={role} frame={f} sample={i} time={f} gust={i*.1} camera_drift_cm=0 angle_deg=0 screenshot=1",f"STUDIO_MATERIAL_SHOT shot=Temporal{role}{'ABC'[i]} frame={f} visual=0 buffer=Lit",render(f)]
+            f=200+n*40+i*10;lines += [f"STUDIO_TEMPORAL_CAMERA_CACHE phase=Temporal{role}{'ABC'[i]} frame={f} blur=.12 max=2 override=1",f"STUDIO_TEMPORAL_CAPTURE role={role} frame={f} sample={i} time={f} gust={i*.1} camera_drift_cm=0 angle_deg=0 screenshot=1",f"STUDIO_CAPTURE_READY stage=ForestTemporal{role}{'ABC'[i]} frame={f} shaders=0 assets=0 compiling=0 editor_manager=1 streak=8",f"STUDIO_MATERIAL_SHOT shot=Temporal{role}{'ABC'[i]} frame={f} visual=0 buffer=Lit",render(f)]
     return "\n".join(lines)
 class Test(unittest.TestCase):
     def test_valid(self):

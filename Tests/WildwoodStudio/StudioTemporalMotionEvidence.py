@@ -51,7 +51,7 @@ def inspect(data,profile,ev,read_images=True):
             req(x["hdr"]==x["hdr_target"]=="0","This route is SDR only")
             for k in ("blur","blur_max","blur_quality","dof_quality","history_pct"):finite(x[k])
         out[phase]={"timing":b,"render_readbacks":observed}
-    captures=rows(data,"STUDIO_TEMPORAL_CAPTURE");shots=rows(data,"STUDIO_MATERIAL_SHOT")
+    captures=rows(data,"STUDIO_TEMPORAL_CAPTURE");shots=rows(data,"STUDIO_MATERIAL_SHOT");readiness=rows(data,"STUDIO_CAPTURE_READY")
     req([(x["role"],x["sample"]) for x in captures]==[(k,str(i)) for k in ("Canopy","Ground") for i in range(3)],"Six separate actual pose samples")
     req(all(int(x["frame"])>int(ends[-1]["end_frame"]) for x in captures),"Screenshot contaminated performance interval")
     req(len(shots)==6,"Six actual native screenshots, no others")
@@ -64,6 +64,7 @@ def inspect(data,profile,ev,read_images=True):
             name="Temporal"+role+"ABC"[i];frame=int(row["frame"])
             corresponding=[q for q in shots if q["shot"]==name and int(q["frame"])==frame and q["visual"]=="0" and q["buffer"]=="Lit"]
             req(len(corresponding)==1,"Actual screenshot frame mismatch")
+            req(any(x["stage"]=="Forest"+name and 0<=frame-int(x["frame"])<=2 and x["shaders"]==x["assets"]==x["compiling"]=="0" and x["editor_manager"]=="1" and int(x["streak"])>=8 for x in readiness),"Actual final capture shader/asset readiness absent")
             related=[x for x in render if abs(int(x["frame"])-frame)<=12]
             req(related and all(x["output"]==x["target"]=="2560,1600" and x["fixed"]=="1" and abs(finite(x["ev"])-ev)<=.0001 and x["hdr"]==x["hdr_target"]=="0" for x in related),"Capture resolved view identity")
             views.append({"capture":row,"shot":corresponding[0],"render":related})
