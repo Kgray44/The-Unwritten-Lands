@@ -177,7 +177,7 @@ struct FGroundContact
     }
     unsigned Plant(AIsland& Island,const FVector& Point,const FVector& Heading,double Speed,double Landing,
                     double Wet,double Rain,double Depth,double Time,
-                    const TArray<UHierarchicalInstancedStaticMeshComponent*>* CandidateGroups=nullptr,bool StudioAudit=false)
+                    const TArray<UHierarchicalInstancedStaticMeshComponent*>* CandidateGroups=nullptr,bool StudioAudit=false,double LooseDamp=-1.)
     {
         if (Active.Num()>=GroundContact::MaxMoving || Depth>0. || (Speed<65. && Landing<140.) || Island.GetNetMode()!=NM_Standalone) return 0;
         Studio=CandidateGroups!=nullptr;Audit=StudioAudit||Witness::Enabled(Island.GetWorld());
@@ -222,8 +222,11 @@ struct FGroundContact
         {
             if (Active.Num()>=GroundContact::MaxMoving) break;
             const unsigned Key=Coast::Scramble(Island.Digest^unsigned(C.Index)^C.Code^(++Serial*0x91e10da5u));
+            // Optional separate exposed litter dampness; legacy callers and
+            // rooted plant bending retain exactly their existing wet input.
+            const double EffectiveWet=!C.Rooted&&LooseDamp>=0.?LooseDamp:Wet;
             const auto Motion=C.Rooted ? GroundContact::RootedPlan(Speed,Landing,Wet,Rain,Depth) :
-                GroundContact::Plan(C.Code,Speed,Landing,Wet,Rain,Depth,double(Key>>8)/16777216.);
+                GroundContact::Plan(C.Code,Speed,Landing,EffectiveWet,Rain,Depth,double(Key>>8)/16777216.);
             if (!(Motion.Duration>0.)) continue;
             auto Direction=(C.Pose.TransformPosition(C.Heel)-Point).GetSafeNormal2D()+Heading*.55;
             if (Direction.IsNearlyZero()) Direction=FVector::ForwardVector;
@@ -281,7 +284,7 @@ struct FGroundContact
             if (!C.G->UpdateInstanceTransform(C.Index,Hidden,true,true,true)) {Finish(Move,false); continue;}
             Active.Add(MoveTemp(Move));
             Snaps+=unsigned(Broken);
-            if (Audit) UE_LOG(LogTemp,Display,TEXT("GROUND_WITNESS_MOVE index=%d code=%u mesh=%s speed=%.3f landing=%.3f wet=%.3f rain=%.3f distance=%.3f lift=%.3f broken=%d pieces=%d active=%d resting=%d rooted=%d"),C.Index,C.Code,*C.G->GetStaticMesh()->GetPathName(),Speed,Landing,Wet,Rain,Motion.Distance,Motion.Height,int(Broken),Broken?2:1,Active.Num(),Resting.Num(),int(C.Rooted));
+            if (Audit) UE_LOG(LogTemp,Display,TEXT("GROUND_WITNESS_MOVE index=%d code=%u mesh=%s speed=%.3f landing=%.3f wet=%.3f rain=%.3f distance=%.3f lift=%.3f broken=%d pieces=%d active=%d resting=%d rooted=%d"),C.Index,C.Code,*C.G->GetStaticMesh()->GetPathName(),Speed,Landing,EffectiveWet,Rain,Motion.Distance,Motion.Height,int(Broken),Broken?2:1,Active.Num(),Resting.Num(),int(C.Rooted));
         }
         return Snaps;
     }

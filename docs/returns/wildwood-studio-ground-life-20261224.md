@@ -1,4 +1,4 @@
-# Wildwood Studio — ground life, first real local interaction source
+# Wildwood Studio ï¿½ ground life, first real local interaction source
 
 Independent Studio visit only. Main/ordinary Wildwood, the Lantern visual twin,
 existing recipes and journey saves are not altered.
@@ -76,3 +76,29 @@ stderr SHA256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
 80ccc0ee1e011c9ef73f782d0c1b8b085749917a9604d24fa3c13f91210e0e14.
 Native/rendered qualification still pending. The separate ecological hierarchy
 assertion failure is not a GroundLife test failure or a claimed pass.
+
+## Surface litter moisture refinement (separate source successor)
+
+Actual a5fbb237 native evidence (result SHA256
+06150c863af620c4978fbc8e67fc7f5f25a4cb5cb1b92e536b184906c7a654b3)
+recorded eight actual planted soles, three movements, one rooted recovery,
+and two loose displacements. The leaves displaced 10.42 cm and actual
+StormStick (407/408 family) moved 4.158 cm without snapping at a measured
+430 cm/s. The surface weather was dry (rain/wetness zero) but the old
+combined wet value was .292 because of deeper substrate moisture.
+
+Rooted vegetation retains its previous substrate-dependent damp value.
+Loose exposed litter now takes the maximum of actual wetness, rain and
+15% of substrate moisture; a dry exposed twig above moist soil can fracture
+when the existing physical eligibility gate permits. Rain and wet surfaces
+remain protected. Dust still uses the original substrate moisture and
+weather gating; no extra dust, snap force or synthetic planted sole was
+introduced. Existing non-Studio contact callers keep the old default.
+
+Portable fixture cases cover substrate-moist/dry-surface eligibility,
+wet/raining inhibition, insufficient load and unchanged dust rejection on
+moist soil. Native evidence parser requires an actual exact authored
+ForkedTwig or StormStick source, measured load/wetness and actual fracture
+gap, not a reported count alone. Source and parser Python tests passed.
+Strict C++ compiler slot remains pending during the active serial native
+diagnostic, and no actual fracture/dust render or sound acceptance is claimed.

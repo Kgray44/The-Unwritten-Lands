@@ -5,7 +5,7 @@ ROOT=Path(__file__).resolve().parents[2]/'Source/UnwrittenLands'
 class GroundLifeSource(unittest.TestCase):
     def test_actual_soles_and_physical_floor_only(self):
         s=(ROOT/'WildwoodStudio/StudioGroundLifeNative.h').read_text()
-        for term in ('Motion->Contacts>LastSerial','Motion->LastSupport','Surface.LineTraceComponent(Hit,Sole','Movement->CurrentFloor.HitResult.GetComponent()!=&Surface','Walker.IsLocallyControlled()','Island.GetNetMode()!=NM_Standalone','Contact.Plant(Island,Hit.ImpactPoint','Groups,Audit','Contact.Tick(Delta','Site.Channel','Contact.ReleaseGroups(Groups)','Island.RainAt(Hit.ImpactPoint','StudioDust(Hit.ImpactPoint'):
+        for term in ('Motion->Contacts>LastSerial','Motion->LastSupport','Surface.LineTraceComponent(Hit,Sole','Movement->CurrentFloor.HitResult.GetComponent()!=&Surface','Walker.IsLocallyControlled()','Island.GetNetMode()!=NM_Standalone','Contact.Plant(Island,Hit.ImpactPoint','Groups,Audit,LooseDamp','Contact.Tick(Delta','Site.Channel','Contact.ReleaseGroups(Groups)','Island.RainAt(Hit.ImpactPoint','StudioDust(Hit.ImpactPoint','GroundLife::LitterDamp','RootDamp,Rain','soil_moisture='):
             self.assertIn(term,s)
         self.assertNotIn('Motion->Contacts=',s)
     def test_own_real_assets_not_replace_scanned_forest(self):

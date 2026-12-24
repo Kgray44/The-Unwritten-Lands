@@ -37,4 +37,12 @@ def inspect(text):
     displaced=sum(1 for r,b,v in settle if r=='0' and b=='0' and float(v)>.02)
     fractured=sum(1 for r,b,v in settle if r=='0' and b=='1' and float(v)>1.)
     if not displaced or (snaps and not fractured):raise ValueError('No actual loose debris displacement or real fracture gap')
-    return {'actual_sole_events':len(soles),'actual_moves':moves,'root_recoveries':len(recovery),'loose_displacements':displaced,'fracture_events':snaps,'actual_fracture_gaps':fractured,'dust_emitted':dust,'visual_review_required':True,'all_categories_qualified':snaps>0 and dust>0}
+    # A count and a gap are insufficient: a snap must be the actual
+    # exact authored 407/408 source, from real measured speed/load/adhesion.
+    snap_sources=re.findall(r"GROUND_WITNESS_MOVE index=\d+ code=(407|408) mesh=(\S+) speed=([.\d]+) landing=([.\d]+) wet=([.\d]+) rain=([.\d]+) distance=[.\d]+ lift=[.\d]+ broken=1 pieces=2",text)
+    if len(snap_sources)!=snaps:raise ValueError("Actual exact fractured twig source count missing")
+    for code,path,speed,landing,wet,rain in snap_sources:
+        name="ForkedTwig" if code=="407" else "StormStick"
+        if path!=f"/Game/UnwrittenLands/Verdant/Arbor/SM_Litter_{name}.SM_Litter_{name}" or max(float(wet),float(rain))>=.22 or (float(speed)+.35*float(landing))/650.<=.44:
+            raise ValueError("Actual fracture source/load/adhesion invalid")
+    return {'actual_sole_events':len(soles),'actual_moves':moves,'root_recoveries':len(recovery),'loose_displacements':displaced,'fracture_events':snaps,'actual_fracture_gaps':fractured,'actual_fracture_sources':snap_sources,'dust_emitted':dust,'visual_review_required':True,'all_categories_qualified':snaps>0 and dust>0}

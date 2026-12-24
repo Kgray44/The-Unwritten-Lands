@@ -162,9 +162,10 @@ struct FStudioGroundLife
             if(const auto* Loose=LitterGroups.Find(Key))for(const auto& E:*Loose)if(auto* G=E.Get())Groups.Add(G);
         }
         const int32 Before=Contact.Active.Num();
-        const double Damp=FMath::Max(Wet,Site.Moisture*.35);
+        const double RootDamp=FMath::Max(Wet,Site.Moisture*.35);
         Rain=Island.RainAt(Hit.ImpactPoint,Now);
-        const unsigned Snaps=Contact.Plant(Island,Hit.ImpactPoint,Heading,Speed,PreviousFall,Damp,Rain,0.,Now,&Groups,Audit);
+        const double LooseDamp=GroundLife::LitterDamp(Site.Moisture,Wet,Rain);
+        const unsigned Snaps=Contact.Plant(Island,Hit.ImpactPoint,Heading,Speed,PreviousFall,RootDamp,Rain,0.,Now,&Groups,Audit,LooseDamp);
         bool SnapSound=false;
         if(Snaps&&Island.WoodlandSteps.IsValidIndex(3)&&Island.WoodlandSteps[3]&&Island.GetWorld()->AllowAudioPlayback()&&Island.Ambience>0.f){
             UGameplayStatics::PlaySoundAtLocation(&Island,Island.WoodlandSteps[3],Hit.ImpactPoint,Island.Ambience*.45f,.95f);
@@ -172,7 +173,7 @@ struct FStudioGroundLife
         }
         int32 DustCount=0;
         if(auto* Spray=Dust.Get())DustCount=Spray->StudioDust(Hit.ImpactPoint,Heading,GroundLife::Dust(Speed,PreviousFall,Site.Moisture,Wet,Rain,0.,Site.Exposure));
-        if(Audit)UE_LOG(LogTemp,Display,TEXT("STUDIO_LIFE_SOLE serial=%d side=%d physical=1 speed=%.3f landing=%.3f wet=%.3f rain=%.3f groups=%d moved=%d snaps=%u snap_sound=%d dust=%d active=%d"),Motion->Contacts,int32(Motion->LastPlantLeft),Speed,PreviousFall,Damp,Rain,Groups.Num(),Contact.Active.Num()-Before,Snaps,int32(SnapSound),DustCount,Contact.Active.Num());
+        if(Audit)UE_LOG(LogTemp,Display,TEXT("STUDIO_LIFE_SOLE serial=%d side=%d physical=1 speed=%.3f landing=%.3f wet=%.3f rain=%.3f groups=%d moved=%d snaps=%u snap_sound=%d dust=%d active=%d rooted_wet=%.3f soil_moisture=%.3f weather_wet=%.3f"),Motion->Contacts,int32(Motion->LastPlantLeft),Speed,PreviousFall,LooseDamp,Rain,Groups.Num(),Contact.Active.Num()-Before,Snaps,int32(SnapSound),DustCount,Contact.Active.Num(),RootDamp,Site.Moisture,Wet);
     }
 };
 }

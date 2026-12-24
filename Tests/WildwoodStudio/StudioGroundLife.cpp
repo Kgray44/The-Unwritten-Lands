@@ -32,6 +32,18 @@ int main(){
     assert(GroundLife::Dust(650,0,.18,.03,.025,0,.5)==0);
     assert(GroundLife::Dust(0,0,.18,.03,0,0,.5)==0);
     assert(GroundLife::Dust(std::numeric_limits<double>::infinity(),0,.18,.03,0,0,.5)==0);
+    const double DrySurfaceOnMoistSoil=GroundLife::LitterDamp(.9,0.,0.);
+    assert(DrySurfaceOnMoistSoil<.22&&DrySurfaceOnMoistSoil>0.);
+    assert(GroundLife::LitterDamp(.9,.30,0.)>=.30&&GroundLife::LitterDamp(.9,0.,.35)>=.35);
+    assert(GroundLife::LitterDamp(std::numeric_limits<double>::infinity(),0.,0.)==1.);
+    // The actual a5fbb native stride observed a genuine loose StormStick at
+    // 430cm/s, but old soil coupling marked it wet. Do not synthesize a sole;
+    // this only verifies eligibility and retains real fracture geometry gate.
+    assert(Verdant::Zephyr::GroundContact::Plan(408,430,0,DrySurfaceOnMoistSoil,0,0,.4).Brittle);
+    assert(!Verdant::Zephyr::GroundContact::Plan(408,430,0,GroundLife::LitterDamp(.9,.30,0.),0,0,.4).Brittle);
+    assert(!Verdant::Zephyr::GroundContact::Plan(408,430,0,GroundLife::LitterDamp(.9,0.,.35),.35,0,.4).Brittle);
+    assert(!Verdant::Zephyr::GroundContact::Plan(408,110,0,DrySurfaceOnMoistSoil,0,0,.4).Brittle);
+    assert(GroundLife::Dust(430,0,.9,0.,0.,0.,.6)==0.); // moist soil still no dust
     const auto twig=Verdant::Zephyr::GroundContact::Plan(407,650,0,.03,0,0,.4);
     assert(twig.Brittle&&twig.Distance>0&&twig.Height>0);
     assert(!Verdant::Zephyr::GroundContact::Plan(407,650,0,.6,0,0,.4).Brittle);

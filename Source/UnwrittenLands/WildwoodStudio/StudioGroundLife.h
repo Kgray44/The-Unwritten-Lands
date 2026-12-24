@@ -50,6 +50,16 @@ std::vector<Litter> Plan(std::uint64_t seed,int tx,int ty,const Sampler& sample,
     if(out.size()>TileCap)out.resize(TileCap);
     return out;
 }
+// Surface litter dries by direct exposure; underlying habitat moisture is
+// not the same quantity as water on a twig. Actual recent surface wetness and
+// rain remain the dominant adhesion/brittleness drivers; deeper moist soil
+// contributes a limited humidity coupling to exposed loose material.
+// This is a bounded game model, not a universal calibrated wood assay.
+inline double LitterDamp(double soil,double wet,double rain)
+{
+    if(!std::isfinite(soil)||!std::isfinite(wet)||!std::isfinite(rain))return 1.;
+    return std::max({Sat(wet),Sat(rain),.15*Sat(soil)});
+}
 inline double Dust(double speed,double landing,double moisture,double wet,double rain,double depth,double exposure)
 {
     for(const double v:{speed,landing,moisture,wet,rain,depth,exposure})if(!std::isfinite(v))return 0.;
