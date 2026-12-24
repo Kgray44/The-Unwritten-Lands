@@ -264,10 +264,12 @@ inline Recovery Recover(const Slots& store,const Registry* registry,std::string_
     if(r.Ambiguous)r.Data.reset();
     return r;
 }
-inline Result Save(const Slots& store,const Registry* catalog,const Profile& profile){
+inline Result Save(const Slots& store,const Registry* catalog,const Profile& profile,std::optional<std::uint64_t> expectedGeneration=std::nullopt){
     if(!store.Read||!store.WriteDurable)return Result::Reject("Storage adapter unavailable");
     const auto previous=Recover(store,catalog,profile.Key,profile.Storage);
-    if(previous.Ambiguous)return Result::Reject("Conflicting storage generations require recovery");
+    if(previous.Ambiguous||(!previous.Data&&previous.InvalidSlot))return Result::Reject("Invalid originals preserved; recover profile before saving");
+    const auto oldGeneration=previous.Data?previous.Data->Generation:0;
+    if(expectedGeneration&&*expectedGeneration!=oldGeneration)return Result::Reject("Stale storage generation");
     if(previous.Data&&previous.Data->Record.Revision>profile.Revision)return Result::Reject("Stored profile revision is newer");
     if(previous.Data&&previous.Data->Generation==std::numeric_limits<std::uint64_t>::max())return Result::Reject("Storage generation exhausted");
     auto generation=previous.Data?previous.Data->Generation+1:1;

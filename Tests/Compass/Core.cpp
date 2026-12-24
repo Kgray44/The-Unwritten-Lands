@@ -69,6 +69,15 @@ int main(){
     auto immediate=s.ApplySelected("only-motion",{motion.Id});assert(immediate&&s.Pending().size()==1&&s.Pending().count(restart.Id));
     assert(s.Apply("restart-next")&&s.Pending().empty());
 
+    // Explicit factory override and inherited reset are not synonymous.
+    assert(s.Reset(sail.Id,false)&&s.Dirty());assert(s.Apply("explicit-factory")&&!s.Current(sail.Id).Inherited);
+    assert(s.Reset(sail.Id,true)&&s.Dirty());assert(s.Apply("inherit-factory")&&s.Current(sail.Id).Inherited);
+    assert(s.SetPinGroup("Travel",{nav.Id,sail.Id}));assert(!s.SetPinGroup("Bad",{privateConsent.Id}));assert(!s.SetPinGroup("Bad",{nav.Id,nav.Id}));
+    assert(s.RemovePinGroup("Travel"));
+    const auto reset=s.PreviewReset("Gameplay");assert(std::any_of(reset.Rows.begin(),reset.Rows.end(),[&](const auto& row){return row.Field==nav.Id&&row.Eligible;}));
+    assert(s.StageRestore(reset,{nav.Id}));assert(s.Undo());assert(!s.Dirty());
+    assert(s.Edit(device.Id,true));assert(s.Apply("device-local"));assert(p.History.back().After.count(device.Id)&&!p.Overrides.count(device.Id));
+    const auto past=s.PreviewHistory(p.Revision);assert(!past.Rows.empty()&&!past.Rows.front().Eligible); // protected device
     assert(!s.EditMany({{privateConsent.Id,true}}));
     p.Overrides[measurement.Id]=1.25;
     auto record=Storage::EncodeProfile(p,1,&r);assert(record);
@@ -78,7 +87,7 @@ int main(){
     Storage::Slots store{[&](unsigned i){return slots[i];},[&](unsigned i,std::string_view data){
         if(interrupt){slots[i]=std::string(data.substr(0,data.size()/2));return false;}
         slots[i]=std::string(data);return true;}};
-    assert(Storage::Save(store,&r,p));interrupt=true;p.Revision++;assert(!Storage::Save(store,&r,p));
+    assert(Storage::Save(store,&r,p,0));assert(!Storage::Save(store,&r,p,0));interrupt=true;p.Revision++;assert(!Storage::Save(store,&r,p));
     auto recovered=Storage::Recover(store,&r,p.Key,Scope::Profile);assert(recovered.Data&&recovered.InvalidSlot&&recovered.Data->Record.Revision+1==p.Revision);
     auto old=p;old.Overrides.erase(measurement.Id);old.Overrides["Units.OldLength"]=2.;auto oldData=Storage::EncodeProfile(old,2);
     auto migration=Storage::DecodeProfile(*oldData,&r,p.Key,Scope::Profile);assert(migration&&migration->Record.Overrides.count(measurement.Id)&&!migration->Notices.empty());

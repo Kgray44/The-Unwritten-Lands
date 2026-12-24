@@ -217,14 +217,66 @@ public:
         Back.push_back(std::move(old));if(Back.size()>MaxHistory)Back.pop_front();Forward.clear();
         return Result::Success();
     }
+    struct RestoreRow {Id Field;Value Before,After;bool Eligible=false;std::string Reason;};
+    struct RestorePlan {std::uint64_t Revision=0;bool Inherited=false;std::vector<RestoreRow> Rows;Context OwnerContext;};
     Result Reset(const Id& id,bool inherit=false){
         const auto current=Current(id);if(!current.Available)return Result::Reject(current.Reason);
-        Value reset=current.DefinitionPtr->Default;
+        if(Personal.Revision!=ObservedRevision)return Result::Reject("Stale profile");
+        const auto& d=*current.DefinitionPtr;
+        if(d.Classification==Privacy::Consent||d.Classification==Privacy::Secret)return Result::Reject("Use the individual privacy control");
+        Value reset=d.Default;
         if(inherit){auto baseline=Personal.InheritedBaseline.find(id);
             if(baseline!=Personal.InheritedBaseline.end()&&Catalog.ValidateValue(id,baseline->second))reset=baseline->second;}
-        if(auto r=Edit(id,reset);!r)return r;
-        if(inherit){if(!Draft.count(id)){RememberEdit();Base[id]=current.Requested;Draft[id]=reset;}Inherit.insert(id);}
+        if(current.Pending&&SameValue(*current.Pending,reset)&&Inherit.count(id)==static_cast<std::size_t>(inherit))return Result::Success();
+        const bool tracksInheritance=d.Storage!=Scope::Device&&d.Storage!=Scope::Display&&d.Storage!=Scope::InputDevice&&d.Classification==Privacy::Ordinary;
+        if(!current.Pending&&SameValue(current.Requested,reset)&&(!tracksInheritance||current.Inherited==inherit))return Result::Success();
+        RememberEdit();if(!Base.count(id))Base[id]=current.Requested;Draft[id]=reset;
+        if(inherit)Inherit.insert(id);else Inherit.erase(id);
         return Result::Success();
+    }
+    RestorePlan PreviewReset(std::string_view category,bool inherit=false)const{
+        RestorePlan plan{Personal.Revision,inherit,{},State};
+        for(const auto& id:Catalog.Order()){
+            const auto* d=Catalog.Find(id);if(!d||(category.size()&&d->Category!=category))continue;
+            const auto current=Current(id);Value after=d->Default;
+            if(inherit){auto baseline=Personal.InheritedBaseline.find(id);if(baseline!=Personal.InheritedBaseline.end()&&Catalog.ValidateValue(id,baseline->second))after=baseline->second;}
+            if(SameValue(current.Requested,after)&&current.Inherited==inherit&&!current.Pending)continue;
+            auto reason=current.Reason;bool eligible=current.Available&&!current.Locked&&!IsWorld(d->Storage)&&!d->Experimental&&d->Classification!=Privacy::Consent&&d->Classification!=Privacy::Secret;
+            if(!eligible&&reason.empty())reason=current.Locked?"Protected value":"Excluded from bulk reset";
+            if(d->Classification==Privacy::Consent||d->Classification==Privacy::Secret)continue;
+            plan.Rows.push_back({id,current.Requested,after,eligible,std::move(reason)});
+        }
+        return plan;
+    }
+    RestorePlan PreviewHistory(std::uint64_t revision,bool prior=true)const{
+        RestorePlan plan{Personal.Revision,false,{},State};
+        auto entry=std::find_if(Personal.History.begin(),Personal.History.end(),[&](const auto& h){return h.Revision==revision;});
+        if(entry==Personal.History.end())return plan;
+        for(const auto& p:prior?entry->Before:entry->After){
+            const auto* d=Catalog.Find(p.first);if(!d||d->Classification==Privacy::Consent||d->Classification==Privacy::Secret)continue;
+            const auto current=Current(p.first);
+            const bool eligible=current.Available&&!current.Locked&&!IsWorld(d->Storage)&&!d->Experimental&&bool(Catalog.ValidateValue(p.first,p.second));
+            plan.Rows.push_back({p.first,current.Requested,p.second,eligible,eligible?"":(current.Reason.empty()?"Protected or incompatible historical value":current.Reason)});
+        }
+        return plan;
+    }
+    Result StageRestore(const RestorePlan& plan,const std::set<Id>& reviewed){
+        if(plan.Revision!=Personal.Revision||ObservedRevision!=Personal.Revision||plan.OwnerContext.ProfileId!=State.ProfileId||plan.OwnerContext.WorldId!=State.WorldId)return Result::Reject("Restore preview is stale");
+        if(reviewed.empty())return Result::Reject("Select reviewed fields");
+        const auto old=Snapshot();const auto back=Back;const auto forward=Forward;
+        std::set<Id> seen;
+        for(const auto& row:plan.Rows)if(reviewed.count(row.Field)){
+            const auto current=Current(row.Field);const auto* d=current.DefinitionPtr;
+            if(!row.Eligible||!d||!current.Available||current.Locked||IsWorld(d->Storage)||d->Experimental||
+                d->Classification==Privacy::Consent||d->Classification==Privacy::Secret||!SameValue(row.Before,current.Requested)||!Catalog.ValidateValue(row.Field,row.After)||!seen.insert(row.Field).second){
+                Restore(old);Back=back;Forward=forward;return Result::Reject("Restore field changed or is protected");
+            }
+            if(!Base.count(row.Field))Base[row.Field]=current.Requested;
+            Draft[row.Field]=row.After;if(plan.Inherited)Inherit.insert(row.Field);else Inherit.erase(row.Field);
+        }
+        if(seen!=reviewed){Restore(old);Back=back;Forward=forward;return Result::Reject("Field absent from review");}
+        for(const auto& id:seen)if(!Current(id).Available){Restore(old);Back=back;Forward=forward;return Result::Reject("Restoration conflicts with prerequisites");}
+        Back.push_back(old);if(Back.size()>MaxHistory)Back.pop_front();Forward.clear();return Result::Success();
     }
     bool Undo(){if(Back.empty())return false;Forward.push_back(Snapshot());Restore(std::move(Back.back()));Back.pop_back();return true;}
     bool Redo(){if(Forward.empty())return false;Back.push_back(Snapshot());Restore(std::move(Forward.back()));Forward.pop_back();return true;}
@@ -242,12 +294,21 @@ public:
             return Result::Reject("Ordered list must contain exactly current pins");
         Personal.Pins=order;return Result::Success();
     }
+    Result SetPinGroup(std::string name,const std::vector<Id>& fields){
+        if(name.empty()||!BoundedText(name,128)||fields.empty()||fields.size()>128||
+            (!Personal.PinGroups.count(name)&&Personal.PinGroups.size()>=64))return Result::Reject("Invalid or oversized pin group");
+        std::set<Id> seen;
+        for(const auto& id:fields){const auto* d=Catalog.Find(id);
+            if(!d||!d->QuickAccess||d->Classification==Privacy::Consent||d->Classification==Privacy::Secret||!seen.insert(id).second)return Result::Reject("Pin group contains an ineligible or repeated field");}
+        Personal.PinGroups[std::move(name)]=fields;return Result::Success();
+    }
+    Result RemovePinGroup(const std::string& name){return Personal.PinGroups.erase(name)?Result::Success():Result::Reject("Pin group not found");}
     Result Lock(const Id& id,bool value=true){
         auto* d=Catalog.Find(id);if(!d||!d->LockEligible||d->Experimental||d->Classification==Privacy::Consent||d->Classification==Privacy::Secret)
             return Result::Reject("Field cannot be protected from restoration/presets");
         if(value)Personal.Locks.insert(id);else Personal.Locks.erase(id);return Result::Success();
     }
-    void View(const Id& id){const auto* d=Catalog.Find(id);if(d&&d->Classification==Privacy::Ordinary)RememberFront(Personal.Viewed,id);}
+    void View(const Id& id){const auto* d=Catalog.Find(id);if(d&&(d->Classification==Privacy::Ordinary||d->Classification==Privacy::LocalOnly))RememberFront(Personal.Viewed,id);}
     std::vector<SearchHit> Search(std::string_view query,bool remember=true){
         if(remember&&!query.empty()&&BoundedText(query,256))RememberFront(Personal.SearchHistory,std::string(query),32);
         return Catalog.Search(query,Personal.View);
@@ -345,12 +406,12 @@ public:
             if(d->Classification==Privacy::Ordinary&&d->Storage!=Scope::Display&&d->Storage!=Scope::Device&&d->Storage!=Scope::InputDevice){
                 if(Inherit.count(p.first))Personal.Overrides.erase(p.first);
                 else Personal.Overrides[p.first]=p.second;
-                RememberFront(Personal.Changed,p.first);
             }
+            if(d->Classification==Privacy::Ordinary||d->Classification==Privacy::LocalOnly)RememberFront(Personal.Changed,p.first);
         }
         HistoryEntry history{operation,std::move(source),Personal.Revision,{},{}};
         for(const auto& p:Draft){
-            auto* d=Catalog.Find(p.first);if(d->Classification==Privacy::Ordinary){history.Before.emplace(p.first,before.at(p.first));history.After.emplace(p.first,p.second);}
+            auto* d=Catalog.Find(p.first);if(d->Classification==Privacy::Ordinary||d->Classification==Privacy::LocalOnly){history.Before.emplace(p.first,before.at(p.first));history.After.emplace(p.first,p.second);}
         }
         if(!history.After.empty()){Personal.History.push_back(std::move(history));if(Personal.History.size()>MaxHistory)Personal.History.pop_front();}
         result.Ok=true;Cache(std::move(operation),Draft,result);Discard();return result;
