@@ -19,6 +19,9 @@ void SWayfinderMenu::OpenCompassManual(FString Category)
     Services->OpenOwnerPage=[Weak](const FString& Owner){
         const auto Self=Weak.Pin();if(!Self||!Self->CompassOpen||!Self->Session->PC.IsValid())return;
         Self->CompassOpen=false;
+        if(Owner==TEXT("Island creation")){
+            Self->CompassOwnerPage=true;Self->OpenIslandCreation();return;
+        }
         if(Owner==TEXT("World Creation")){
             Self->CompassOwnerPage=false;Self->Show(EFieldPage::Home);
             const FString Label=TEXT("Survey a world");

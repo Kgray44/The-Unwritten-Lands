@@ -61,6 +61,7 @@ struct FCompassManualServices
     TFunction<TArray<FString>(const FString&)> PinGroupFields;
     TFunction<Compass::Result(const FString&,const FString&)> SaveCategoryPins;
     TFunction<Compass::Result(const FString&)> RemovePinGroup;
+    TFunction<Compass::Result(const Compass::Id&,int32)> MovePin;
     TFunction<TArray<FCompassPresetChoice>()> RestoreChoices;
     TFunction<TArray<FCompassPresetRow>(const FString&,bool)> PreviewRestore;
     TFunction<Compass::Result(const FString&,bool,const TArray<FString>&)> StageRestore;
@@ -104,18 +105,22 @@ private:
     TOptional<Compass::Id> Selected,CompareId,RevealId;
     TOptional<Compass::Id> CaptureId,SliderDragId;
     TOptional<Compass::Value> SliderDragValue;
-    FString Category,Search,Status,OwnerTarget,ActivePinGroup;
+    FString Category,Search,Status,OwnerTarget,ActivePinGroup,LastInkHeading;
+    TOptional<Compass::Id> LastNotesArt;
     Compass::Depth Depth=Compass::Depth::Simple;
     EFilter Filter=EFilter::Category;
     int32 ActiveCategory=0;
-    bool Compact=false,MeasuredLayout=false,Technical=false,ExitPending=false;
+    bool Compact=false,MeasuredLayout=false,Technical=false,ExitPending=false,PaperOpened=false,RebuildingPresentation=false;
     bool NotesExpanded=false,CompareKey=false,AnalogX=false,AnalogY=false;
-    bool ReduceMotion=false,HighContrast=false,Solo=false,FrontDoor=false,CanSurvey=false,CanFieldPerformance=false;
+    bool ReduceMotion=false,HighContrast=false,Solo=false,FrontDoor=false,CanSurvey=false,CanCreateIsland=false,CanFieldPerformance=false;
+    FString WorldRuleStatus;
     bool SearchEditing=false;
     float TextScale=1.f;
     FLinearColor Paper,PaperShade,Ink,Muted,Pine,Brass,Warning;
     FVector2D LastSize=FVector2D::ZeroVector;
     void Build();
+    void SetPalette();
+    bool RefreshPresentation();
     void RefreshVisible(bool RestoreScroll=true);
     void RefreshValues();
     void BuildIndex();
@@ -149,6 +154,8 @@ private:
     TSharedRef<SWidget> Rule() const;
     FText ValueText(const Compass::Id&) const;
     FText FieldState(const Compass::Id&) const;
+    bool IsInstrumentView() const;
+    bool HasFocusedTextEditor() const;
     void FocusManual();
 };
 

@@ -30,4 +30,18 @@ class CombinedSource(unittest.TestCase):
         self.assertIn('FlightSpeedText(Flight.AirspeedMs)',field)
         self.assertIn('Radiance::LanternExposure::Resolve',lens)
         self.assertIn('FieldVideo::Camera(Grade,Surface && Surface->IsHDRViewport(),PC,View.PostProcessBlendWeight)',lens)
+    def test_creation_does_not_save_either_lantern_comparison(self):
+        owner=(SRC/'Waymark.cpp').read_text(encoding='utf8')
+        gate=owner.split('bool AHorizonController::CompassIslandSource')[1].split('bool AHorizonController::CompassIslandReceipt')[0]
+        self.assertIn('Island->LanternComparison',gate)
+        receipt=owner.split('bool AHorizonController::CompassIslandReceipt')[1].split('bool AHorizonController::CreateCompassIsland')[0]
+        self.assertIn('Land->LanternComparison',receipt)
+        self.assertIn('Record->LanternComparison',receipt)
+        store=owner.split('bool StoreSlot(')[1].split('bool Store(')[0]
+        self.assertIn('CanSave(Mark->LanternComparison)',store)
+        self.assertNotIn('const FString Slot =',store)
+        manual=(SRC/'UI/CompassManual.cpp').read_text(encoding='utf8')
+        self.assertIn('!S.Island()->LanternComparison',manual)
+        self.assertIn('SetPalette();',manual)
+        self.assertIn('CompassIslandSource(Source,Version)',manual)
 if __name__=='__main__':unittest.main()

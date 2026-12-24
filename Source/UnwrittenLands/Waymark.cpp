@@ -11,6 +11,8 @@
 #include "Engineering/FieldDevices.h"
 #endif
 #include "CoastField.h"
+#include "CompassNative/IslandSketch.h"
+#include "Engine/GameInstance.h"
 #include "Landscape/LivingLandscape.h"
 #include "Verdant/CoveSelection.h"
 #include "Verdant/ForestAssets.h"
@@ -140,11 +142,11 @@ UWaymark* Capture(AIsland* Island)
     return Mark;
 }
 
-bool Store(UWaymark* Mark, FString& Last)
+bool StoreSlot(UWaymark* Mark,const FString& Slot,FString& Last)
 {
     if (!Mark || !Verdant::Lantern::Rules::CanSave(Mark->LanternComparison)) return false;
-    // Use a unique slot for every bookmark. A failed write cannot replace an earlier world.
-    const FString Slot = Prefix()+LexToString(FDateTime::UtcNow().GetTicks())+TEXT("_")+FGuid::NewGuid().ToString();
+    // Only fresh slots are admitted. The caller constructs names locally; no
+    // imported paths and no overwrite on an uncertain or failed readback.
     TArray<uint8> Data;
     if (UGameplayStatics::DoesSaveGameExist(Slot,0) ||
         !UGameplayStatics::SaveGameToMemory(Mark,Data) || Data.Num()>65536 ||
@@ -154,6 +156,18 @@ bool Store(UWaymark* Mark, FString& Last)
     TraceReturn(TEXT("saved"),*Mark);
     Last = Slot;
     return true;
+}
+bool Store(UWaymark* Mark,FString& Last)
+{
+    return StoreSlot(Mark,Prefix()+LexToString(FDateTime::UtcNow().GetTicks())+TEXT("_")+FGuid::NewGuid().ToString(),Last);
+}
+FString CompassArrivalSlot(const FGuid& Arrival,int64 Stamp)
+{
+    return Prefix()+LexToString(Stamp)+TEXT("_")+Arrival.ToString();
+}
+Compass::Creation::IslandRecipe CompassRecipe(const FIslandRecipe& Data)
+{
+    return {Data.Seed,Data.Radius,Data.Relief,Data.Version,Data.ForestVersion,Data.BankEdition};
 }
 }
 
@@ -735,6 +749,75 @@ void AHorizonController::NewIsland()
     if (!Island->Visit(*Mark,GetCharacter(),Fallback)) { JourneyResult(TEXT("No safe landing. Staying here.")); return; }
     SetControlRotation(FRotator(0.,0.,0.));
     JourneyResult(FString::Printf(TEXT("New island saved\n%s  Save here     %s  Earlier waymark"),*KeyLabel(EKeys::K),*KeyLabel(EKeys::F5)),true);
+}
+
+bool AHorizonController::CompassIslandSource(FGuid& Source,int32& Version,AIsland** SourceActor)
+{
+    if(!IsInGameThread()||!GetGameInstance()||GetGameInstance()->GetNumLocalPlayers()!=1||CoveDestination)return false;
+    auto* Island=SoloIsland(this);
+    if(!Island||Island->LanternComparison||!Island->HasAuthority()||!GetCharacter()||ExplorerCrouch::Lowered(GetCharacter())||
+        Cast<ADugout>(GetCharacter()->GetAttachParentActor()))return false;
+    const auto* Homes=Island->FindComponentByClass<UHomestead>();if(!Homes||Homes->NeedsSave())return false;
+    Source=Island->WorldId;Version=FMath::Clamp(Island->NewWorldVersion,1,Coast::LatestRecipe);
+    if(SourceActor)*SourceActor=Island;return true;
+}
+bool AHorizonController::CompassIslandReceipt(const FGuid& Arrival,int64 Stamp,const FIslandRecipe& Data,uint32 Terrain,FString& Slot)
+{
+    Slot.Reset();
+    if(!IsInGameThread()||!IsLocalController()||!GetLocalPlayer()||GetNetMode()!=NM_Standalone||
+        !GetGameInstance()||GetGameInstance()->GetNumLocalPlayers()!=1||!Arrival.IsValid()||Stamp<=0||!Terrain||
+        !CompassNative::IslandCreation::Valid(CompassRecipe(Data)))return false;
+    const FString Expected=CompassArrivalSlot(Arrival,Stamp);
+    const FString File=FPaths::ProjectSavedDir()/TEXT("SaveGames")/(Expected+TEXT(".sav"));
+    const int64 Size=IFileManager::Get().FileSize(*File);
+    TArray<uint8> Bytes;
+    if(Size<=0||Size>65536||!UGameplayStatics::LoadDataFromSlot(Bytes,Expected,0)||Bytes.Num()!=Size)return false;
+    const auto* Record=Cast<UWaymark>(UGameplayStatics::LoadGameFromMemory(Bytes));
+    const auto* Land=SoloIsland(this);
+    if(!Land||Land->LanternComparison||!Record||Record->LanternComparison||Record->AuthoredRevision!=Land->AuthoredRevision||Record->WorldId!=Arrival||Record->Schema!=1||Record->TerrainDigest!=Terrain||
+        Record->Region!=RegionName(GetWorld())||!Record->HomeData.IsEmpty()||!Record->LocalPosition.IsZero()||
+        !CompassNative::IslandCreation::ExactRecipe(CompassRecipe(Record->Recipe),CompassRecipe(Data)))return false;
+    Slot=Expected;return true;
+}
+bool AHorizonController::CreateCompassIsland(const FGuid& Source,const FGuid& Arrival,int64 Stamp,const FIslandRecipe& Data,
+    uint32 Terrain,FString& Slot,FString& Note,bool& Entered)
+{
+    Slot.Reset();Entered=false;Note=TEXT("No world created. Original journey unchanged.");
+    FGuid Current;int32 Version=0;
+    // Admission is repeated at the save boundary, not just when opening the page.
+    if(!CompassIslandSource(Current,Version)||Current!=Source||!Arrival.IsValid()||Arrival==Source||
+        Stamp<=0||Stamp>FDateTime::UtcNow().GetTicks()||Data.Version!=Version||
+        !CompassNative::IslandCreation::Valid(CompassRecipe(Data))||!Terrain||
+        GetWorld()->GetRealTimeSeconds()<NextVisit)
+    { Note=TEXT("The owner, journey, recipe or landing state changed. Reopen creation and try again.");return false; }
+    const FString Expected=CompassArrivalSlot(Arrival,Stamp);
+    if(UGameplayStatics::DoesSaveGameExist(Expected,0))
+    {
+        const bool Exact=CompassIslandReceipt(Arrival,Stamp,Data,Terrain,Slot);
+        Note=Exact?TEXT("That arrival is already saved. Open it from the Journal; no duplicate was made."):
+            TEXT("Arrival slot exists without an exact receipt. Original records preserved; no retry overwrite.");
+        return Exact;
+    }
+    AIsland* Island=SoloIsland(this);
+    if(!Island||AIsland::RecipeDigest(Data)!=Terrain){Note=TEXT("The generator no longer matches the reviewed terrain. Nothing saved.");return false;}
+    UWaymark* Mark=Capture(Island);
+    if(!BookmarkReel(*Mark)){Note=TEXT("Check your reel before starting a new journey.");return false;}
+    Mark->WorldId=Arrival;Mark->Recipe=Data;Mark->Schema=1;Mark->TerrainDigest=Terrain;
+    NextVisit=GetWorld()->GetRealTimeSeconds()+1.;
+    FString Written;
+    if(!StoreSlot(Mark,Expected,Written)||!CompassIslandReceipt(Arrival,Stamp,Data,Terrain,Slot))
+    {Note=TEXT("Arrival save not confirmed. Existing waymarks preserved; do not overwrite or repeat this operation.");return false;}
+    // Only after a durable unique arrival has been confirmed does the actual
+    // native world owner attempt collision-tested travel with its rollback path.
+    bool Fallback=false;
+    Entered=Island->Visit(*Mark,GetCharacter(),Fallback);
+    if(Entered)
+    {
+        LastSlot=Slot;SetControlRotation(FRotator(0.,0.,0.));
+        Note=TEXT("New island saved and entered. Earlier journeys remain in your Journal.");
+    }
+    else Note=TEXT("New arrival saved, but no safe landing was confirmed. The original journey was restored; the arrival can be reopened from the Journal.");
+    JourneyResult(Note,Entered);return true;
 }
 
 void AHorizonController::ContinueWalk() { ReadWaymark(false); }

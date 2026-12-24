@@ -2,11 +2,16 @@
 #include "CompassManualPages.h"
 #include "WayfinderMenu.h"
 #include "../Compass/Units.h"
+#include "../Compass/FolioMotion.h"
+#include "Brushes/SlateRoundedBoxBrush.h"
+#include "HAL/PlatformTime.h"
+#include "Templates/UnrealTemplate.h"
 #include "Framework/Application/SlateApplication.h"
 #include "InputCoreTypes.h"
 #include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/SLeafWidget.h"
+#include "Layout/Children.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Input/SButton.h"
@@ -82,27 +87,56 @@ Compass::Value Quantized(const Compass::Definition& D,double X)
     return D.Type==Compass::Kind::Integer?Compass::Value(static_cast<std::int64_t>(std::round(N))):Compass::Value(N);
 }
 
-// Fine static book stock: no image capture, external font, texture load or
-// persistent animation. The fibres and page fold live behind the content.
+// Paper opening is paint-only. The interactive folio is available at
+// full size on the first frame; moving roll edges never move hit targets.
 class SCompassPaper final:public SLeafWidget
 {
-    FLinearColor Page,Shade,Line;bool High=false;
+    FLinearColor Page,Shade,Ink,Brass;bool High=false,Opening=false;
+    double Started=0.,Elapsed=.28;
 public:
     SLATE_BEGIN_ARGS(SCompassPaper){} SLATE_END_ARGS()
-    void Construct(const FArguments&,FLinearColor P,FLinearColor S,FLinearColor L,bool H){Page=P;Shade=S;Line=L;High=H;SetCanTick(false);}
+    void Construct(const FArguments&,FLinearColor P,FLinearColor S,FLinearColor I,FLinearColor B,bool H,bool Animate){
+        Page=P;Shade=S;Ink=I;Brass=B;High=H;Opening=Animate&&!H;Elapsed=Opening?0.:.28;
+        if(Opening){Started=FPlatformTime::Seconds();RegisterActiveTimer(0,FWidgetActiveTimerDelegate::CreateSP(this,&SCompassPaper::RollTick));}
+    }
+    EActiveTimerReturnType RollTick(double,float){
+        Elapsed=FPlatformTime::Seconds()-Started;Invalidate(EInvalidateWidgetReason::Paint);
+        if(Elapsed>=.28){Opening=false;return EActiveTimerReturnType::Stop;}return EActiveTimerReturnType::Continue;
+    }
     FVector2D ComputeDesiredSize(float)const override{return FVector2D::ZeroVector;}
     int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& E,int32 Layer,const FWidgetStyle& Style,bool)const override
     {
-        const FVector2f V(G.GetLocalSize());const auto PG=G.ToPaintGeometry();
-        FSlateDrawElement::MakeBox(E,Layer,PG,White(),ESlateDrawEffect::None,Page*Style.GetColorAndOpacityTint());
-        if(High)return Layer;
-        TArray<FSlateGradientStop> Stops;Stops.Emplace(FVector2f(0,0),Shade);Stops.Emplace(FVector2f(V.X*.10f,0),Page);Stops.Emplace(FVector2f(V.X*.85f,0),Page);Stops.Emplace(FVector2f(V.X,0),Shade);
+        const FVector2f V(G.GetLocalSize());const auto PG=G.ToPaintGeometry();const auto Tint=Style.GetColorAndOpacityTint();
+        FSlateDrawElement::MakeBox(E,Layer,PG,White(),ESlateDrawEffect::None,Page*Tint);
+        if(High||V.X<30.f||V.Y<30.f)return Layer;
+        auto Stroke=[&](TArray<FVector2f> P,FLinearColor Color,float W=1.f,int32 Offset=2){FSlateDrawElement::MakeLines(E,Layer+Offset,PG,MoveTemp(P),ESlateDrawEffect::None,Color*Tint,true,W);};
+        TArray<FSlateGradientStop> Stops;Stops.Emplace(FVector2f(0,0),Shade*Tint);Stops.Emplace(FVector2f(V.X*.08f,0),Page*Tint);Stops.Emplace(FVector2f(V.X*.92f,0),Page*Tint);Stops.Emplace(FVector2f(V.X,0),Shade*Tint);
         FSlateDrawElement::MakeGradient(E,Layer+1,PG,MoveTemp(Stops),Orient_Vertical);
-        auto Fibre=Line;Fibre.A=.032f;
-        // Fixed sparse short fibres. No per-frame RNG and no tiling texture.
-        for(int32 I=0;I<60;++I){const uint32 H=uint32(I+1)*2654435761u;const float X=float(H&65535u)/65535.f*V.X;const float Y=float(H>>16)/65535.f*V.Y;
-            FSlateDrawElement::MakeLines(E,Layer+2,PG,{{X,Y},{X+6.f+float(I%8),Y+float(I%3-1)}},ESlateDrawEffect::None,Fibre,true,.7f);}
-        return Layer+2;
+        // Fibres are deliberately quiet and deterministic; keep writing area readable.
+        auto Fibre=Ink.CopyWithNewOpacity(.026f);
+        for(int32 I=0;I<60;++I){const uint32 H=uint32(I+1)*2654435761u;const float X=8.f+float(H&65535u)/65535.f*(V.X-16.f);const float Y=8.f+float(H>>16)/65535.f*(V.Y-16.f);
+            Stroke({{X,Y},{FMath::Min(X+6.f+float(I%8),V.X-4.f),Y+float(I%3-1)}},Fibre,.65f);}
+        // The physical leaf is ruled and bound, not a tiled card backdrop.
+        const auto Edge=Ink.CopyWithNewOpacity(.24f);const auto Gold=Brass.CopyWithNewOpacity(.47f);
+        Stroke({{9,17},{9,9},{V.X-9,9},{V.X-9,17}},Edge,.9f);
+        Stroke({{9,V.Y-17},{9,V.Y-9},{V.X-9,V.Y-9},{V.X-9,V.Y-17}},Edge,.9f);
+        Stroke({{16,14},{V.X-16,14}},Gold,.8f);Stroke({{16,V.Y-14},{V.X-16,V.Y-14}},Gold,.8f);
+        // A tiny abstract pen-line flows across the bottom margin; not a
+        // fictitious map or world representation.
+        const float X0=V.X*.42f,X1=V.X*.58f,Y=V.Y-8.f;
+        Stroke({{X0,Y},{V.X*.465f,Y-2},{V.X*.5f,Y},{V.X*.53f,Y-2},{X1,Y}},Ink.CopyWithNewOpacity(.35f),.8f);
+        if(Opening){
+            const auto R=Compass::Folio::Opening(V.X,Elapsed,false);
+            for(double X:{R.Left,R.Right}){
+                const float Local=float(X);if(Local<4.f||Local>V.X-4.f)continue;
+                // Moving highlight and shadow simulate a rolled vellum edge
+                // behind content; no clipping of controls, no blocking input.
+                Stroke({{Local,15},{Local,V.Y-15}},Shade.CopyWithNewOpacity(float(R.Opacity)),9.f,3);
+                Stroke({{Local-3.f,16},{Local-3.f,V.Y-16}},Page.CopyWithNewOpacity(float(R.Opacity)),2.f,4);
+                Stroke({{Local+4.f,17},{Local+4.f,V.Y-17}},Ink.CopyWithNewOpacity(float(R.Opacity)*.43f),1.f,4);
+            }
+        }
+        return Layer+4;
     }
 };
 // Consistent original engraved icon library, drawn at actual viewport resolution.
@@ -118,19 +152,27 @@ public:
     int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,int32 Layer,const FWidgetStyle& Style,bool)const override
     {
         const FVector2f Size(G.GetLocalSize());const float S=FMath::Min(Size.X,Size.Y)/32.f;const auto O=Size*.5f-FVector2f(16,16)*S;const auto T=Ink*Style.GetColorAndOpacityTint();
-        auto Line=[&](TArray<FVector2f> P,float W=1.45f){for(auto& V:P)V=O+V*S;FSlateDrawElement::MakeLines(Out,Layer,G.ToPaintGeometry(),MoveTemp(P),ESlateDrawEffect::None,T.CopyWithNewOpacity(T.A*Progress),true,W*S);};
+        Compass::Folio::Drawing Lines;
+        auto Line=[&](const TArray<FVector2f>& P){Compass::Folio::Stroke Path;for(const auto& V:P)Path.push_back({V.X,V.Y});Lines.push_back(std::move(Path));};
         auto Ring=[&](float X,float Y,float R){TArray<FVector2f>P;P.Reserve(25);for(int I=0;I<=24;++I){float A=2*PI*I/24.f;P.Add({X+R*FMath::Cos(A),Y+R*FMath::Sin(A)});}Line(MoveTemp(P));};
         if(Group.Contains(TEXT("Display"))||Group.Contains(TEXT("Graphics"))){Line({{4,6},{28,6},{28,23},{4,23},{4,6}});Line({{16,23},{16,28},{10,28},{22,28}});Ring(19,12,3);Line({{7,20},{13,13},{20,20},{25,16}});}
         else if(Group.Contains(TEXT("Audio"))){Line({{4,12},{10,12},{17,6},{17,26},{10,20},{4,20},{4,12}});Line({{22,11},{25,16},{22,21}});Line({{26,6},{29,10},{30,16},{29,22},{26,26}});}
         else if(Group.Contains(TEXT("Camera"))){Line({{4,10},{11,10},{13,6},{20,6},{23,10},{28,10},{28,25},{4,25},{4,10}});Ring(16,17,6);Ring(16,17,3);}
         else if(Group.Contains(TEXT("Control"))||Group.Contains(TEXT("Input"))){Line({{4,12},{8,7},{24,7},{28,12},{30,23},{26,26},{20,19},{12,19},{6,26},{2,23},{4,12}});Line({{7,12},{7,18}});Line({{4,15},{10,15}});Ring(24,13,1);Ring(21,16,1);}
         else if(Group.Contains(TEXT("Flight"))||Group.Contains(TEXT("Kestrel"))){Line({{2,18},{9,10},{16,4},{23,10},{30,18},{20,15},{16,23},{12,15},{2,18}});Line({{16,4},{16,23},{16,29}});Line({{9,10},{12,15},{16,18},{20,15},{23,10}});}
-        else if(Group.Contains(TEXT("Audio"))||Group.Contains(TEXT("Accessibility"))){Ring(16,16,12);Ring(16,9,2.5f);Line({{7,14},{25,14}});Line({{16,12},{16,23},{11,28}});Line({{16,23},{21,28}});}
+        else if(Group.Contains(TEXT("Accessibility"))){Ring(16,16,12);Ring(16,9,2.5f);Line({{7,14},{25,14}});Line({{16,12},{16,23},{11,28}});Line({{16,23},{21,28}});}
         else if(Group.Contains(TEXT("World"))||Group.Contains(TEXT("Creation"))||Group.Contains(TEXT("Land"))){Line({{1,24},{10,8},{17,19},{23,12},{31,24},{1,24}});Line({{6,15},{10,18},{14,15}});Line({{8,30},{14,26},{20,27},{24,25}});}
         else if(Group.Contains(TEXT("Physics"))||Group.Contains(TEXT("Lab"))){Line({{11,4},{21,4},{21,12},{28,25},{25,28},{7,28},{4,25},{11,12},{11,4}});Line({{8,20},{13,17},{20,21},{24,19}});Ring(17,23,2);}
         else if(Group.Contains(TEXT("Performance"))||Group.Contains(TEXT("Advisor"))){Line({{4,4},{4,28},{30,28}});Line({{7,23},{11,17},{15,20},{21,8},{28,12}});Ring(21,8,2);}
         else if(Group.Contains(TEXT("Preset"))||Group.Contains(TEXT("Pin"))||Group.Contains(TEXT("Bookmark"))){Line({{8,4},{24,4},{24,28},{16,22},{8,28},{8,4}});Line({{12,10},{20,10}});Line({{12,14},{20,14}});}
+        else if(Group.Contains(TEXT("Profile"))||Group.Contains(TEXT("Journal"))){Line({{6,3},{25,3},{25,29},{6,29},{6,3}});Line({{10,3},{10,29}});Ring(17,11,3);Line({{13,17},{17,15},{21,17},{21,21},{13,21},{13,17}});Line({{13,24},{21,24}});}
+        else if(Group.Contains(TEXT("Units"))){Line({{5,23},{23,5},{28,10},{10,28},{5,23}});Line({{9,19},{12,22}});Line({{13,15},{16,18}});Line({{17,11},{20,14}});}
         else {Ring(16,16,12);Ring(16,16,6);Line({{16,1},{19,13},{31,16},{19,19},{16,31},{13,19},{1,16},{13,13},{16,1}});}
+        for(const auto& Path:Compass::Folio::Trace(Lines,Progress)){
+            TArray<FVector2f> P;P.Reserve(int32(Path.size()));
+            for(const auto& V:Path)P.Add(O+FVector2f(float(V.X),float(V.Y))*S);
+            FSlateDrawElement::MakeLines(Out,Layer,G.ToPaintGeometry(),MoveTemp(P),ESlateDrawEffect::None,T,true,FMath::Max(.8f,1.45f*S));
+        }
         return Layer;
     }
 };
@@ -143,7 +185,100 @@ public:
     FVector2D ComputeDesiredSize(float)const override{return FVector2D(0,5);}
     EActiveTimerReturnType DrawTick(double Now,float){if(!Start)Start=Now;Progress=FMath::Clamp(float((Now-Start)/.21),0.f,1.f);Invalidate(EInvalidateWidgetReason::Paint);return Progress<1?EActiveTimerReturnType::Continue:EActiveTimerReturnType::Stop;}
     int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& E,int32 L,const FWidgetStyle&,bool)const override
-    {const auto V=FVector2f(G.GetLocalSize());const float X=V.X*Progress;FSlateDrawElement::MakeLines(E,L,G.ToPaintGeometry(),{{0,V.Y*.7f},{X*.39f,V.Y*.36f},{X*.81f,V.Y*.58f},{X,V.Y*.42f}},ESlateDrawEffect::None,Ink,true,1.3f);return L;}
+    {
+        const auto V=FVector2f(G.GetLocalSize());
+        const Compass::Folio::Drawing Full{{{0,V.Y*.7f},{V.X*.39f,V.Y*.36f},{V.X*.81f,V.Y*.58f},{V.X,V.Y*.42f}}};
+        for(const auto& Path:Compass::Folio::Trace(Full,Progress)){TArray<FVector2f> Points;for(const auto& P:Path)Points.Add(FVector2f(float(P.X),float(P.Y)));
+            FSlateDrawElement::MakeLines(E,L,G.ToPaintGeometry(),MoveTemp(Points),ESlateDrawEffect::None,Ink,true,1.3f);}
+        return L;
+    }
+};
+// Real Slate buttons own activation; this passive backing merely follows
+// hover/press in time and settles, even if the cursor stops moving.
+class SCompassActionInk final:public SLeafWidget
+{
+    FLinearColor Pine,Ink,Paper,Brass;bool Primary=false,High=false,Reduced=false,Hovered=false,Pressed=false,Animating=false;
+    Compass::Folio::Envelope Motion;
+public:
+    SLATE_BEGIN_ARGS(SCompassActionInk){} SLATE_END_ARGS()
+    void Construct(const FArguments&,FLinearColor P,FLinearColor I,FLinearColor S,FLinearColor B,bool A,bool H,bool R){Pine=P;Ink=I;Paper=S;Brass=B;Primary=A;High=H;Reduced=R;}
+    FVector2D ComputeDesiredSize(float)const override{return FVector2D::ZeroVector;}
+    void Hover(bool In){Hovered=In;Retarget();}
+    void Press(bool In){Pressed=In;Retarget();}
+    void Retarget(){
+        Motion.Retarget(Pressed?1.:Hovered?.68:0.,FPlatformTime::Seconds(),Pressed?.065:.11,Reduced);
+        Invalidate(EInvalidateWidgetReason::Paint);
+        if(!Animating&&!Motion.Settled(FPlatformTime::Seconds())){Animating=true;RegisterActiveTimer(0,FWidgetActiveTimerDelegate::CreateSP(this,&SCompassActionInk::Update));}
+    }
+    EActiveTimerReturnType Update(double,float){Invalidate(EInvalidateWidgetReason::Paint);if(Motion.Settled(FPlatformTime::Seconds())){Animating=false;return EActiveTimerReturnType::Stop;}return EActiveTimerReturnType::Continue;}
+    int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,int32 L,const FWidgetStyle& Style,bool)const override{
+        const FVector2f V(G.GetLocalSize());if(V.X<3.f||V.Y<3.f)return L;
+        const auto PG=G.ToPaintGeometry();const auto Tint=Style.GetColorAndOpacityTint();const float A=float(Motion.Value(FPlatformTime::Seconds()));
+        auto Line=[&](TArray<FVector2f> Path,FLinearColor Color,float Width){FSlateDrawElement::MakeLines(Out,L+1,PG,MoveTemp(Path),ESlateDrawEffect::None,Color*Tint,true,Width);};
+        // Primary actions have a broad pine ink field. Neutral actions are
+        // paper with a short feather/nib, not boxes fighting the content.
+        const auto Fill=Primary?(High?Brass:FMath::Lerp(Pine,Pine*.78f,A)):Paper.CopyWithNewOpacity(High?.8f:.14f+.40f*A);
+        FSlateDrawElement::MakeBox(Out,L,PG,White(),ESlateDrawEffect::None,Fill*Tint);
+        if(High){Line({{1,1},{V.X-1,1},{V.X-1,V.Y-1},{1,V.Y-1},{1,1}},Ink.CopyWithNewOpacity(.9f),Hovered||Pressed?2.f:1.f);return L+1;}
+        const float Y=V.Y-3.f;
+        const auto Brush=Primary?Brass:Ink;
+        Line({{3,Y},{V.X*.42f,Y-1.f},{V.X-4.f,Y}},Brush.CopyWithNewOpacity(Primary?.68f:.19f+.45f*A),1.2f);
+        if(A>.02f){const float Nib=3.f+FMath::Max(0.f,V.X-9.f)*A;
+            Line({{Nib,Y},{Nib-3.f,Y-3.f},{Nib-5.f,Y}},Brush.CopyWithNewOpacity(.6f*A),1.1f);}
+        return L+1;
+    }
+};
+const FSliderStyle& InstrumentSliderStyle(){
+    static const FSliderStyle Style=[]{
+        FSliderStyle Result=FCoreStyle::Get().GetWidgetStyle<FSliderStyle>("Slider");
+        const FSlateRoundedBoxBrush Thumb(FLinearColor::White,FVector2D(14.,14.));
+        const FSlateRoundedBoxBrush Hover(FLinearColor::White,FVector2D(14.,19.));
+        Result.SetNormalThumbImage(Thumb).SetHoveredThumbImage(Hover);return Result;
+    }();return Style;
+}
+class SCompassSliderInk final:public SLeafWidget
+{
+    TFunction<float()> Read;FLinearColor Pine,Muted;bool High=false;
+public:
+    SLATE_BEGIN_ARGS(SCompassSliderInk){} SLATE_END_ARGS()
+    void Construct(const FArguments&,TFunction<float()> In,FLinearColor P,FLinearColor M,bool H){Read=MoveTemp(In);Pine=P;Muted=M;High=H;}
+    FVector2D ComputeDesiredSize(float)const override{return FVector2D(0.,14.);}
+    int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,int32 L,const FWidgetStyle& Style,bool)const override{
+        const FVector2f V(G.GetLocalSize());const float X0=7.f,X1=FMath::Max(X0,V.X-7.f),Y=V.Y*.5f;
+        const float Current=X0+(X1-X0)*FMath::Clamp(Read?Read():0.f,0.f,1.f);const auto Tint=Style.GetColorAndOpacityTint();
+        auto Line=[&](TArray<FVector2f> P,FLinearColor Color,float W){FSlateDrawElement::MakeLines(Out,L,G.ToPaintGeometry(),MoveTemp(P),ESlateDrawEffect::None,Color*Tint,true,W);};
+        Line({{X0,Y},{X1,Y}},Muted.CopyWithNewOpacity(High?.9f:.35f),1.3f);
+        for(int32 I=0;I<=10;++I){const float X=FMath::Lerp(X0,X1,I*.1f);Line({{X,Y+3},{X,Y+(I%5?5.f:7.f)}},Muted.CopyWithNewOpacity(High?.95f:.42f),.8f);}
+        if(Current>X0)Line({{X0,Y},{Current,Y}},Pine,2.4f);return L;
+    }
+};
+// Measurement plate is an exact registry range illustration, not a
+// simulated frame-rate or invented before/after scene.
+struct FCompassMeasure {
+    TOptional<float> Effective,Requested,Pending,Factory;
+};
+class SCompassMeasurePlate final:public SLeafWidget
+{
+    FCompassMeasure Reading;FLinearColor Ink,Muted,Pine,Warning;
+public:
+    SLATE_BEGIN_ARGS(SCompassMeasurePlate){} SLATE_END_ARGS()
+    void Construct(const FArguments&,FCompassMeasure R,FLinearColor I,FLinearColor M,FLinearColor P,FLinearColor W){Reading=MoveTemp(R);Ink=I;Muted=M;Pine=P;Warning=W;SetCanTick(false);}
+    FVector2D ComputeDesiredSize(float)const override{return FVector2D(160.,68.);}
+    int32 OnPaint(const FPaintArgs&,const FGeometry& G,const FSlateRect&,FSlateWindowElementList& Out,int32 L,const FWidgetStyle& Style,bool)const override{
+        const FVector2f V(G.GetLocalSize());if(V.X<28.f||V.Y<45.f)return L;
+        const auto Tint=Style.GetColorAndOpacityTint();const float A=12.f,B=V.X-12.f;const auto PG=G.ToPaintGeometry();
+        auto Line=[&](TArray<FVector2f> P,FLinearColor Color,float W=1.f){FSlateDrawElement::MakeLines(Out,L,PG,MoveTemp(P),ESlateDrawEffect::None,Color*Tint,true,W);};
+        for(int32 I=0;I<=10;++I){const float X=FMath::Lerp(A,B,I*.1f);Line({{X,7},{X,12.f+(I%5?0.f:3.f)}},Muted.CopyWithNewOpacity(.55f),.8f);}
+        Line({{A,7},{B,7}},Ink,1.1f);
+        for(float Y:{22.f,35.f,48.f,60.f})Line({{A,Y},{B,Y}},Muted.CopyWithNewOpacity(.18f),.7f);
+        const auto At=[&](float F){return FMath::Lerp(A,B,FMath::Clamp(F,0.f,1.f));};
+        if(Reading.Effective){const float X=At(*Reading.Effective);TArray<FVector2f> Ring;
+            for(int32 I=0;I<=16;++I){const float Angle=2.f*PI*I/16.f;Ring.Add({X+4.f*FMath::Cos(Angle),22.f+4.f*FMath::Sin(Angle)});}Line(MoveTemp(Ring),Pine,1.6f);}
+        if(Reading.Requested){const float X=At(*Reading.Requested);Line({{X-3,32},{X+3,32},{X+3,38},{X-3,38},{X-3,32}},Ink,1.3f);}
+        if(Reading.Pending){const float X=At(*Reading.Pending);Line({{X,43},{X+4,51},{X-4,51},{X,43}},Warning,1.5f);}
+        if(Reading.Factory){const float X=At(*Reading.Factory);Line({{X,55},{X,65}},Muted,1.5f);}
+        return L;
+    }
 };
 }
 
@@ -151,21 +286,49 @@ void SCompassManual::Construct(const FArguments&,TSharedRef<FCompassManualServic
 {
     Services=InServices;Depth=Services->InitialDepth;
     const auto& P=S.Preferences->Options;
-    TextScale=FMath::Clamp(P.Scale*.01f,1.f,1.6f);HighContrast=P.HighContrast;ReduceMotion=P.ReducedMotion;Solo=S.Solo();FrontDoor=S.FrontDoor;CanFieldPerformance=S.OffersPerformance();CanSurvey=Solo&&S.IsReady()&&!!S.WorldProvider&&S.Island()&&!S.Island()->IsShowcase();
-    Paper=HighContrast?FLinearColor::Black:Tone(239,226,197);PaperShade=HighContrast?Paper:Tone(228,211,177);
-    Ink=HighContrast?FLinearColor::White:Tone(32,36,31);Muted=HighContrast?Ink:Tone(82,88,83);
-    Pine=HighContrast?Tone(255,219,119):Tone(24,63,53);Brass=HighContrast?Pine:Tone(197,150,78);Warning=HighContrast?Tone(255,190,112):Tone(161,61,46);
+    TextScale=FMath::Clamp(P.Scale*.01f,1.f,1.6f);HighContrast=P.HighContrast;ReduceMotion=P.ReducedMotion;Solo=S.Solo();FrontDoor=S.FrontDoor;CanFieldPerformance=S.OffersPerformance();CanSurvey=Solo&&S.IsReady()&&!!S.WorldProvider&&S.Island()&&!S.Island()->IsShowcase()&&!S.Island()->LanternComparison;
+    {FGuid Source;int32 Version=0;CanCreateIsland=S.PC.IsValid()&&S.PC->CompassIslandSource(Source,Version);}
+    WorldRuleStatus=TEXT("Authority: ")+S.SessionLabel()+TEXT(". Shared rule revision writes are not admitted by the existing native owners.");
+    if(const auto* Land=S.Island())WorldRuleStatus+=FString::Printf(TEXT("\nCurrent recipe (read-only): genesis v%d | seed %d | radius %.0f m | relief %.0f m | forest edition %d | bank edition %d."),
+        Land->Recipe.Version,Land->Recipe.Seed,Land->Recipe.Radius,Land->Recipe.Relief,Land->Recipe.ForestVersion,Land->Recipe.BankEdition);
+    SetPalette();
     const TArray<FString> Preferred={TEXT("Display"),TEXT("Graphics"),TEXT("Audio"),TEXT("Controls"),TEXT("Camera"),TEXT("Accessibility"),TEXT("Interface"),TEXT("Flight"),TEXT("Units"),TEXT("Navigation"),TEXT("Sailing"),TEXT("World Creation"),TEXT("World Rules"),TEXT("Physics"),TEXT("Presets"),TEXT("Performance"),TEXT("Laboratory")};
     TSet<FString> Found;
     if(Services->Registry)for(const auto& Pair:Services->Registry->All())Found.Add(Str(Pair.second.Category));
     for(const auto& C:Preferred)if(Found.Remove(C))Categories.Add(C);
     TArray<FString> Other=Found.Array();Other.Sort();Categories.Append(Other);
-    Categories.AddUnique(TEXT("World Creation"));Categories.AddUnique(TEXT("Profiles"));Categories.AddUnique(TEXT("Change journal"));Categories.AddUnique(TEXT("Presets"));Categories.AddUnique(TEXT("Performance advisor"));Categories.AddUnique(TEXT("Laboratory"));if(Services->Inspect)Categories.AddUnique(TEXT("Developer"));
+    Categories.AddUnique(TEXT("World Creation"));Categories.AddUnique(TEXT("World Rules"));Categories.AddUnique(TEXT("Profiles"));Categories.AddUnique(TEXT("Change journal"));Categories.AddUnique(TEXT("Presets"));Categories.AddUnique(TEXT("Performance advisor"));Categories.AddUnique(TEXT("Laboratory"));if(Services->Inspect)Categories.AddUnique(TEXT("Developer"));
     if(Categories.Num())Category=Categories.Contains(InitialCategory)?InitialCategory:Categories[0];
     ActiveCategory=FMath::Max(0,Categories.IndexOfByKey(Category));
     Build();
 }
 SCompassManual::~SCompassManual(){EndCompare();}
+
+void SCompassManual::SetPalette(){
+    Paper=HighContrast?FLinearColor::Black:Tone(239,226,197);PaperShade=HighContrast?Paper:Tone(228,211,177);
+    Ink=HighContrast?FLinearColor::White:Tone(32,36,31);Muted=HighContrast?Ink:Tone(82,88,83);
+    Pine=HighContrast?Tone(255,219,119):Tone(24,63,53);Brass=HighContrast?Pine:Tone(197,150,78);Warning=HighContrast?Tone(255,190,112):Tone(161,61,46);
+}
+
+bool SCompassManual::RefreshPresentation(){
+    if(RebuildingPresentation||!Services||!Services->Read||SliderDragId.IsSet())return false;
+    auto EffectiveBool=[this](const char* Id,bool Fallback){
+        const auto R=Services->Read(Id);if(R.Effective.IsSet())if(const auto* V=std::get_if<bool>(&R.Effective.GetValue()))return *V;return Fallback;};
+    const bool Contrast=EffectiveBool("Accessibility.HighContrast",HighContrast);
+    const bool Motion=EffectiveBool("Accessibility.ReducedMotion",ReduceMotion);
+    float Scale=TextScale;const auto R=Services->Read("Accessibility.InterfaceScale");
+    if(R.Effective.IsSet())if(const auto* V=std::get_if<std::string>(&R.Effective.GetValue())){
+        FString Percent=Str(*V);int32 Amount=0;
+        if(Percent.RemoveFromEnd(TEXT("%"))&&LexTryParseString(Amount,*Percent)&&Amount>=100&&Amount<=160)Scale=Amount*.01f;
+    }
+    if(Contrast==HighContrast&&Motion==ReduceMotion&&FMath::IsNearlyEqual(Scale,TextScale))return false;
+    EndCompare();const float Offset=BodyScroll?BodyScroll->GetScrollOffset():0.f;
+    HighContrast=Contrast;ReduceMotion=Motion;TextScale=Scale;SetPalette();
+    if(LastSize.X>0&&LastSize.Y>0)Compact=LastSize.X<1100*TextScale||LastSize.Y<560*TextScale;
+    // Rebuild with same category, search, selected field and draft. No
+    // motion after the actual owner changes Reduced Motion.
+    TGuardValue<bool> Guard(RebuildingPresentation,true);Build();if(BodyScroll)BodyScroll->SetScrollOffset(Offset);FocusManual();return true;
+}
 
 const Compass::Definition* SCompassManual::Definition(const Compass::Id& Id) const
 {return Services&&Services->Registry?Services->Registry->Find(Id):nullptr;}
@@ -187,17 +350,49 @@ FText SCompassManual::FieldState(const Compass::Id& Id)const
     return FText::FromString(S);
 }
 int32 SCompassManual::Pending()const{return Services&&Services->PendingCount?Services->PendingCount():0;}
-void SCompassManual::FocusManual(){if(FSlateApplication::IsInitialized())FSlateApplication::Get().SetKeyboardFocus(SharedThis(this),EFocusCause::SetDirectly);}
+bool SCompassManual::IsInstrumentView()const{
+    return Filter==EFilter::Category&&Search.IsEmpty()&&(Category==TEXT("Profiles")||Category==TEXT("Presets")||
+        Category==TEXT("Change journal")||Category==TEXT("Laboratory")||Category==TEXT("Performance advisor")||
+        Category==TEXT("World Creation")||Category==TEXT("Developer"));
+}
+bool SCompassManual::HasFocusedTextEditor()const{
+    if(!FSlateApplication::IsInitialized())return false;
+    const auto Focus=FSlateApplication::Get().GetKeyboardFocusedWidget();
+    if(!Focus)return false;const auto Type=Focus->GetType();
+    return Type==FName(TEXT("SEditableText"))||Type==FName(TEXT("SEditableTextBox"))||
+           Type==FName(TEXT("SMultiLineEditableText"))||Type==FName(TEXT("SMultiLineEditableTextBox"))||
+           Type==FName(TEXT("SInlineEditableTextBlock"));
+}
+void SCompassManual::FocusManual(){
+    if(!FSlateApplication::IsInitialized())return;
+    if(IsInstrumentView()&&Rows){
+        const auto Find=[](auto&& Self,const TSharedRef<SWidget>& W)->TSharedPtr<SWidget>{
+            if(!W->GetVisibility().IsVisible()||!W->IsEnabled())return {};
+            if(W->SupportsKeyboardFocus())return W;
+            if(auto* Children=W->GetChildren())for(int32 I=0;I<Children->Num();++I)if(const auto Child=Self(Self,Children->GetChildAt(I)))return Child;
+            return {};
+        };
+        if(const auto W=Find(Find,Rows.ToSharedRef())){FSlateApplication::Get().SetKeyboardFocus(W.ToSharedRef(),EFocusCause::SetDirectly);return;}
+    }
+    FSlateApplication::Get().SetKeyboardFocus(SharedThis(this),EFocusCause::SetDirectly);
+}
 TSharedRef<SWidget> SCompassManual::Label(FString T,int32 Size,FLinearColor Color,bool Bold)const
 {return SNew(STextBlock).Text(FText::FromString(MoveTemp(T))).Font(Type(Size,Bold,TextScale)).ColorAndOpacity(Color==FLinearColor::Transparent?Ink:Color).AutoWrapText(true).LineHeightPercentage(1.15f);}
 TSharedRef<SWidget> SCompassManual::Rule()const
 {return SNew(SBox).HeightOverride(1.0f)[SNew(SBorder).BorderImage(White()).BorderBackgroundColor(Muted.CopyWithNewOpacity(HighContrast?.85f:.27f)).Padding(0)];}
 TSharedRef<SWidget> SCompassManual::Action(FString T,TFunction<void()> Callback,bool Primary,bool Enabled)
 {
+    const auto Brush=SNew(SCompassActionInk,Pine,Ink,PaperShade,Brass,Primary,HighContrast,ReduceMotion);
+    const auto AccessibleLabel=T;Brush->SetVisibility(EVisibility::HitTestInvisible);
     return SNew(SButton).ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder")).IsEnabled(Enabled).IsFocusable(true).ContentPadding(0)
+        .ToolTipText(FText::FromString(AccessibleLabel))
+        .AccessibleParams(FAccessibleWidgetData(EAccessibleBehavior::Custom,EAccessibleBehavior::Auto,false)).AccessibleText(FText::FromString(AccessibleLabel))
+        .OnHovered_Lambda([Brush]{Brush->Hover(true);}).OnUnhovered_Lambda([Brush]{Brush->Hover(false);Brush->Press(false);})
+        .OnPressed_Lambda([Brush]{Brush->Press(true);}).OnReleased_Lambda([Brush]{Brush->Press(false);})
         .OnClicked_Lambda([Call=MoveTemp(Callback)]{if(Call)Call();return FReply::Handled();})
-        [SNew(SBorder).BorderImage(White()).BorderBackgroundColor(Primary?(HighContrast?Brass:Pine):PaperShade.CopyWithNewOpacity(HighContrast?1.f:.55f)).Padding(FMargin(11,7))
-            [Label(MoveTemp(T),12,Primary?(HighContrast?FLinearColor::Black:Tone(251,244,224)):Ink,true)]];
+        [SNew(SOverlay)
+            +SOverlay::Slot()[Brush]
+            +SOverlay::Slot().Padding(FMargin(10,7))[Label(MoveTemp(T),12,Primary?(HighContrast?FLinearColor::Black:Tone(251,244,224)):Ink,true)]];
 }
 void SCompassManual::Build()
 {
@@ -266,11 +461,12 @@ void SCompassManual::Build()
             +SHorizontalBox::Slot().Padding(2)[Action(TEXT("Stay"),[this]{ExitPending=false;OwnerTarget.Reset();FocusManual();})]
             +SHorizontalBox::Slot().Padding(2)[Action(TEXT("Discard"),[this]{ConfirmExit(false);})]
             +SHorizontalBox::Slot().Padding(2)[Action(TEXT("Apply"),[this]{ConfirmExit(true);},true)]]];
+    const bool AnimateOpening=!PaperOpened&&!ReduceMotion;PaperOpened=true;
     ChildSlot[SNew(SOverlay)
         +SOverlay::Slot()[SNew(SBorder).BorderImage(White()).BorderBackgroundColor(FLinearColor(0.015f,0.02f,0.018f,.68f)).Padding(0)]
         +SOverlay::Slot().Padding(FMargin(Compact?12:34,Compact?12:27))
         [SNew(SOverlay)
-            +SOverlay::Slot()[SNew(SCompassPaper,Paper,PaperShade,Muted,HighContrast).Visibility(EVisibility::HitTestInvisible)]
+            +SOverlay::Slot()[SNew(SCompassPaper,Paper,PaperShade,Muted,Brass,HighContrast,AnimateOpening).Visibility(EVisibility::HitTestInvisible)]
             +SOverlay::Slot().Padding(Gutter)[Root.ToSharedRef()]]
         +SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)
             [SNew(SBox).MaxDesiredWidth(560).Visibility_Lambda([this]{return ExitPending?EVisibility::Visible:EVisibility::Collapsed;})[ExitPanel]]];
@@ -283,11 +479,18 @@ void SCompassManual::BuildIndex()
     if(Compact)
     {
         Index->AddSlot().AutoHeight()[SNew(SHorizontalBox)
-            +SHorizontalBox::Slot().AutoWidth()[Action(TEXT("‹"),[this]{MoveCategory(-1);})]
+            +SHorizontalBox::Slot().AutoWidth()[Action(TEXT("<"),[this]{MoveCategory(-1);})]
             +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).Padding(8,0)[Label(Category.IsEmpty()?TEXT("Index"):Category,16,Ink,true)]
-            +SHorizontalBox::Slot().AutoWidth()[Action(TEXT("›"),[this]{MoveCategory(1);})]
-            +SHorizontalBox::Slot().AutoWidth().Padding(6,0)[Action(TEXT("Pins"),[this]{SetFilter(EFilter::Pinned);})]
-            +SHorizontalBox::Slot().AutoWidth()[Action(TEXT("Pending"),[this]{SetFilter(EFilter::Pending);})]];
+            +SHorizontalBox::Slot().AutoWidth()[Action(TEXT(">"),[this]{MoveCategory(1);})]];
+        Index->AddSlot().AutoHeight().Padding(0,3)[SNew(SHorizontalBox)
+            +SHorizontalBox::Slot().Padding(1)[Action(TEXT("Pins"),[this]{SetFilter(EFilter::Pinned);},Filter==EFilter::Pinned)]
+            +SHorizontalBox::Slot().Padding(1)[Action(TEXT("Recent"),[this]{SetFilter(EFilter::Recent);},Filter==EFilter::Recent)]
+            +SHorizontalBox::Slot().Padding(1)[Action(TEXT("Modified"),[this]{SetFilter(EFilter::Modified);},Filter==EFilter::Modified)]
+            +SHorizontalBox::Slot().Padding(1)[Action(TEXT("Pending"),[this]{SetFilter(EFilter::Pending);},Filter==EFilter::Pending)]];
+        Index->AddSlot().AutoHeight().Padding(0,3)[SNew(SHorizontalBox)
+            +SHorizontalBox::Slot().Padding(1)[Action(TEXT("Display recovery"),[this]{OpenOwner(TEXT("Display"));})]
+            +SHorizontalBox::Slot().Padding(1)[Action(TEXT("Key bindings"),[this]{OpenOwner(TEXT("Controls"));})]
+            +SHorizontalBox::Slot().Padding(1)[Action(TEXT("Owner pages"),[this]{OpenOwner(TEXT("Settings"));})]];
         return;
     }
     Index->AddSlot().AutoHeight().Padding(0,0,0,11)[SNew(STextBlock).Text(FText::FromString(TEXT("I N D E X"))).Font(Type(11,true,TextScale,140)).ColorAndOpacity(Muted)];
@@ -328,6 +531,7 @@ void SCompassManual::RefreshValues()
 }
 void SCompassManual::RefreshVisible(bool RestoreScroll)
 {
+    if(RestoreScroll&&RefreshPresentation())return;
     if(!Services||!Services->Registry||!Services->Registry->Ready()){Rows->ClearChildren();Rows->AddSlot().AutoHeight()[Label(TEXT("The settings registry could not be validated. Existing owner settings remain available through the Index."),14,Warning)];return;}
     const float CurrentOffset=BodyScroll?BodyScroll->GetScrollOffset():0.f;Visible.Reset();Cache.clear();
     if(Category==TEXT("Developer")&&Filter==EFilter::Category&&Services->Inspect){Selected.Reset();BuildRows();BuildNotes();return;}
@@ -373,11 +577,22 @@ void SCompassManual::BuildRows()
     if(Filter==EFilter::Pinned)Heading=TEXT("Bookmarks / quick settings");if(Filter==EFilter::Recent)Heading=TEXT("Recently viewed");if(Filter==EFilter::Modified)Heading=TEXT("Modified values");if(Filter==EFilter::Pending)Heading=TEXT("Pending edits");
     Rows->AddSlot().AutoHeight().Padding(4,0,4,4)[Label(Heading,22,Ink,true)];
     const bool InstrumentPage=Search.IsEmpty()&&Filter==EFilter::Category&&
-        (Category==TEXT("Profiles")||Category==TEXT("Presets")||Category==TEXT("Change journal")||Category==TEXT("Laboratory")||Category==TEXT("Performance advisor")||Category==TEXT("World Creation")||Category==TEXT("Developer"));
+        (Category==TEXT("Profiles")||Category==TEXT("Presets")||Category==TEXT("Change journal")||Category==TEXT("Laboratory")||Category==TEXT("Performance advisor")||Category==TEXT("World Creation")||Category==TEXT("World Rules")||Category==TEXT("Developer"));
     Rows->AddSlot().AutoHeight().Padding(4,0,4,8)[Label(InstrumentPage?TEXT("Field Manual / dedicated instrument"):FString::Printf(TEXT("%d entries / %s detail"),Visible.Num(),*DepthName(Depth)),11,Muted)];
-    Rows->AddSlot().AutoHeight().Padding(4,0,4,7)[SNew(SCompassStroke,Brass,!ReduceMotion)];
+    const bool DrawHeading=!ReduceMotion&&LastInkHeading!=Heading;LastInkHeading=Heading;
+    Rows->AddSlot().AutoHeight().Padding(4,0,4,7)[SNew(SCompassStroke,Brass,DrawHeading)];
     if(Filter==EFilter::Category&&Category==TEXT("Developer")&&Services->Inspect){Rows->AddSlot().AutoHeight().Padding(4)[Label(TEXT("DEVELOPMENT ONLY / private values excluded / read only"),11,Pine,true)];for(const auto& Line:Services->Inspect(Search))Rows->AddSlot().AutoHeight().Padding(4,6)[Label(Line,12,Ink)];return;}
+    if(Search.IsEmpty()&&Filter==EFilter::Category&&Category==TEXT("World Rules")){
+        Rows->AddSlot().AutoHeight().Padding(4,7)[Label(TEXT("Current journey and authority"),17,Ink,true)];
+        Rows->AddSlot().AutoHeight().Padding(4,7)[Label(WorldRuleStatus,14,Muted)];
+        Rows->AddSlot().AutoHeight().Padding(4,7)[Label(TEXT("The current generator recipe is not a mutable graphics preference. Separate creation is admitted only through the ready solo owner. Existing physics and world systems retain their own laws; coordinated live law edits need every native consumer and an authoritative durable revision."),14,Muted)];
+        Rows->AddSlot().AutoHeight().Padding(4,7)[Action(TEXT("Create a separate island"),[this]{OpenOwner(TEXT("Island creation"));},true,CanCreateIsland)];
+        return;
+    }
     if(Search.IsEmpty()&&Filter==EFilter::Category&&Category==TEXT("World Creation")){
+        Rows->AddSlot().AutoHeight().Padding(4,7)[Label(TEXT("Create a new island"),17,Ink,true)];
+        Rows->AddSlot().AutoHeight().Padding(4,7)[Label(TEXT("Choose a signed seed, radius, terrain relief and landscape preset. Review the actual generated sample before creating a separate saved arrival. Current journey, physics and prior waymarks are not edited."),14,Muted)];
+        Rows->AddSlot().AutoHeight().Padding(4,7)[Action(TEXT("Open island creation"),[this]{OpenOwner(TEXT("Island creation"));},true,CanCreateIsland)];
         Rows->AddSlot().AutoHeight().Padding(4,7)[Label(TEXT("Survey a separate province"),17,Ink,true)];
         Rows->AddSlot().AutoHeight().Padding(4,7)[Label(CanSurvey?TEXT("Open your existing native survey and inspect the map before creating a journey. Compass does not alter the visited world or implicitly save a new one."):TEXT("Survey is available in an eligible ready solo province. Shared worlds, front-door and showcase sessions do not admit this operation."),14,Muted)];
         Rows->AddSlot().AutoHeight().Padding(4,7)[Action(TEXT("Open world survey"),[this]{OpenOwner(TEXT("World Creation"));},true,CanSurvey)];
@@ -391,6 +606,11 @@ void SCompassManual::BuildRows()
     if(Filter==EFilter::Pinned&&Search.IsEmpty()&&Services->PinGroupNames){
         Rows->AddSlot().AutoHeight().Padding(4,4)[Action(TEXT("All bookmarks"),[this]{ActivePinGroup.Reset();RefreshVisible(false);})];
         for(const auto& Group:Services->PinGroupNames())Rows->AddSlot().AutoHeight().Padding(4,2)[Action((ActivePinGroup==Group?TEXT("> "):TEXT("  "))+Group,[this,Group]{ActivePinGroup=Group;RefreshVisible(false);})];
+        if(ActivePinGroup.IsEmpty()&&Selected.IsSet()&&Services->MovePin){
+            Rows->AddSlot().AutoHeight().Padding(4,3)[SNew(SHorizontalBox)
+                +SHorizontalBox::Slot().Padding(2)[Action(TEXT("Move selected earlier"),[this]{if(!Selected.IsSet())return;const auto R=Services->MovePin(Selected.GetValue(),-1);SetStatus(R?TEXT("Bookmark order saved."):Str(R.Reason));RefreshVisible(true);})]
+                +SHorizontalBox::Slot().Padding(2)[Action(TEXT("Move selected later"),[this]{if(!Selected.IsSet())return;const auto R=Services->MovePin(Selected.GetValue(),1);SetStatus(R?TEXT("Bookmark order saved."):Str(R.Reason));RefreshVisible(true);})]];
+        }
         if(!ActivePinGroup.IsEmpty()&&Services->RemovePinGroup)Rows->AddSlot().AutoHeight().Padding(4,4)[Action(TEXT("Remove group (keep individual bookmarks)"),[this]{const auto R=Services->RemovePinGroup(ActivePinGroup);SetStatus(R?TEXT("Group removed."):Str(R.Reason));if(R)ActivePinGroup.Reset();RefreshVisible(false);})];
     }
     if(Filter==EFilter::Category&&Search.IsEmpty()&&Visible.Num()&&Services->SaveCategoryPins){
@@ -431,7 +651,10 @@ TSharedRef<SWidget> SCompassManual::Row(const FVisible& Entry)
     if(!Entry.SearchReason.IsEmpty())Left->AddSlot().AutoHeight().Padding(0,2)[Label(Entry.SearchReason+TEXT(" · ")+Str(D->Category)+TEXT(" / ")+Str(D->Subcategory)+(Beyond?TEXT(" · deeper setting"):TEXT("")),10,Muted)];
     auto Contents=SNew(SHorizontalBox)
         +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)
-        [SNew(SButton).ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder")).ContentPadding(FMargin(7,4)).IsFocusable(true).OnClicked_Lambda([this,Id]{Select(Id);FocusManual();return FReply::Handled();})[Left]]
+        [SNew(SButton).ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder")).ContentPadding(FMargin(7,4)).IsFocusable(true)
+          .AccessibleParams(FAccessibleWidgetData(EAccessibleBehavior::Custom,EAccessibleBehavior::Auto,false))
+          .AccessibleText_Lambda([this,Id]{const auto* Def=Definition(Id);return FText::FromString((Def?Str(Def->Label):Str(Id))+TEXT(", ")+ValueText(Id).ToString()+TEXT(", ")+FieldState(Id).ToString());})
+          .OnClicked_Lambda([this,Id]{Select(Id);FocusManual();return FReply::Handled();})[Left]]
         +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(7,4)[Control(*D)];
     return SNew(SBorder).BorderImage(White()).Padding(FMargin(0,2)).BorderBackgroundColor_Lambda([this,Id]{return Selected.IsSet()&&Selected.GetValue()==Id?PaperShade.CopyWithNewOpacity(HighContrast?.75f:1.f):FLinearColor::Transparent;})
         [SNew(SHorizontalBox)
@@ -450,7 +673,10 @@ TSharedRef<SWidget> SCompassManual::Control(const Compass::Definition& D)
     }
     if(!R.Available||!Shown(Id).IsSet())return Label(TEXT("—"),13,Muted,true);
     if(D.Type==Compass::Kind::Boolean)
-        return SNew(SButton).ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder")).ContentPadding(0).OnClicked_Lambda([this,Id]{Select(Id);Adjust(1);return FReply::Handled();})
+        return SNew(SButton).ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder")).ContentPadding(0)
+            .AccessibleParams(FAccessibleWidgetData(EAccessibleBehavior::Custom,EAccessibleBehavior::Auto,false))
+            .AccessibleText_Lambda([this,Id]{const auto* Def=Definition(Id);return FText::FromString((Def?Str(Def->Label):Str(Id))+TEXT(", ")+ValueText(Id).ToString());})
+            .OnClicked_Lambda([this,Id]{Select(Id);Adjust(1);return FReply::Handled();})
             [SNew(SBorder).BorderImage(White()).Padding(FMargin(11,7)).BorderBackgroundColor_Lambda([this,Id]{const auto V=Shown(Id);return V.IsSet()&&std::get_if<bool>(&V.GetValue())&&std::get<bool>(V.GetValue())?Pine:PaperShade;})
              [SNew(STextBlock).Text_Lambda([this,Id]{const auto V=Shown(Id);return FText::FromString(V.IsSet()&&std::get_if<bool>(&V.GetValue())&&std::get<bool>(V.GetValue())?TEXT("✓  On"):TEXT("○  Off"));}).Font(Type(12,true,TextScale)).ColorAndOpacity_Lambda([this,Id]{const auto V=Shown(Id);return FSlateColor(V.IsSet()&&std::get_if<bool>(&V.GetValue())&&std::get<bool>(V.GetValue())?(HighContrast?FLinearColor::Black:Paper):Ink);})]];
     if(D.Type==Compass::Kind::Enumeration)
@@ -459,7 +685,10 @@ TSharedRef<SWidget> SCompassManual::Control(const Compass::Definition& D)
         {
             auto Group=SNew(SHorizontalBox);
             for(const auto& Choice:D.Choices)
-                Group->AddSlot().AutoWidth().Padding(1,0)[SNew(SButton).ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder")).ContentPadding(0).OnClicked_Lambda([this,Id,Choice]{Select(Id);SetValue(Id,Choice);return FReply::Handled();})
+                Group->AddSlot().AutoWidth().Padding(1,0)[SNew(SButton).ButtonStyle(&FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("NoBorder")).ContentPadding(0)
+                    .AccessibleParams(FAccessibleWidgetData(EAccessibleBehavior::Custom,EAccessibleBehavior::Auto,false))
+                    .AccessibleText_Lambda([this,Id,Choice]{const auto* Def=Definition(Id);const auto V=Shown(Id);return FText::FromString((Def?Str(Def->Label):Str(Id))+TEXT(", ")+Str(Choice)+(V.IsSet()&&V.GetValue()==Compass::Value(Choice)?TEXT(", selected"):TEXT("")));})
+                    .OnClicked_Lambda([this,Id,Choice]{Select(Id);SetValue(Id,Choice);return FReply::Handled();})
                     [SNew(SBorder).BorderImage(White()).Padding(FMargin(7,6)).BorderBackgroundColor_Lambda([this,Id,Choice]{const auto V=Shown(Id);return V.IsSet()&&V.GetValue()==Compass::Value(Choice)?Pine:PaperShade;})
                         [SNew(STextBlock).Text(FText::FromString(Str(Choice))).Font(Type(11,true,TextScale)).ColorAndOpacity_Lambda([this,Id,Choice]{const auto V=Shown(Id);return FSlateColor(V.IsSet()&&V.GetValue()==Compass::Value(Choice)?(HighContrast?FLinearColor::Black:Paper):Ink);})]]];
             return Group;
@@ -480,22 +709,28 @@ TSharedRef<SWidget> SCompassManual::Control(const Compass::Definition& D)
             +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Action(TEXT("−"),[this,Id]{Select(Id);Adjust(-1);})]
             +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(3,0)
               [SNew(SBox).WidthOverride(55*TextScale)[SNew(SEditableTextBox).Font(Type(12,true,TextScale)).Text_Lambda(NumberText).SelectAllTextWhenFocused(true).RevertTextOnEscape(true)
+                .AccessibleText(FText::FromString(Str(D.Label)+TEXT(" / ")+Str(Unit)))
                 .OnTextCommitted_Lambda([this,Id](const FText& Text,ETextCommit::Type Commit){EnterNumeric(Id,Text,Commit);})]]
             +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[Label(Str(Unit),10,Muted)]
             +SHorizontalBox::Slot().AutoWidth().Padding(3,0).VAlign(VAlign_Center)[Action(TEXT("+"),[this,Id]{Select(Id);Adjust(1);})];
         // Pointer drag is ephemeral until released, so an undo is one edit,
         // not an unbounded history of every intermediate cursor sample.
+        const auto Fraction=[this,Id,L]{const auto V=Shown(Id);return V.IsSet()&&L.Maximum>L.Minimum?float(FMath::Clamp((Numeric(V.GetValue())-L.Minimum)/(L.Maximum-L.Minimum),0.,1.)):0.f;};
+        const auto Gauge=SNew(SCompassSliderInk,Fraction,Pine,Muted,HighContrast);Gauge->SetVisibility(EVisibility::HitTestInvisible);
         return SNew(SVerticalBox)+SVerticalBox::Slot().AutoHeight()[Box]
             +SVerticalBox::Slot().AutoHeight().Padding(3,4,3,2)
-            [SNew(SBox).WidthOverride(Compact?124:170)[SNew(SSlider).IsFocusable(false).StepSize(float(L.Step/(L.Maximum-L.Minimum)))
-              .SliderBarColor(Muted).SliderHandleColor(Pine)
-              .Value_Lambda([this,Id,L]{const auto V=Shown(Id);return V.IsSet()?float(FMath::Clamp((Numeric(V.GetValue())-L.Minimum)/(L.Maximum-L.Minimum),0.,1.)):0.f;})
+            [SNew(SBox).WidthOverride(Compact?124:170)
+              [SNew(SOverlay)
+              +SOverlay::Slot()[Gauge]
+              +SOverlay::Slot()[SNew(SSlider).Style(&InstrumentSliderStyle()).IsFocusable(false).IndentHandle(false).StepSize(float(L.Step/FMath::Max(L.Maximum-L.Minimum,1.e-9)))
+              .SliderBarColor(FLinearColor::Transparent).SliderHandleColor(Pine)
+              .Value_Lambda(Fraction)
               .OnMouseCaptureBegin_Lambda([this,Id]{Select(Id);SliderDragId=Id;SliderDragValue=Shown(Id);})
-              .OnMouseCaptureEnd_Lambda([this,Id]{if(SliderDragId.IsSet()&&SliderDragId.GetValue()==Id){const auto V=SliderDragValue;SliderDragId.Reset();SliderDragValue.Reset();if(V.IsSet())SetValue(Id,V.GetValue());}})
-              .OnValueChanged_Lambda([this,Id,L](float Fraction){if(!SliderDragId.IsSet()||SliderDragId.GetValue()!=Id)return;const auto* Def=Definition(Id);if(Def)SliderDragValue=Quantized(*Def,L.Minimum+Fraction*(L.Maximum-L.Minimum));})]];
+              .OnMouseCaptureEnd_Lambda([this,Id,Gauge]{Gauge->Invalidate(EInvalidateWidgetReason::Paint);if(SliderDragId.IsSet()&&SliderDragId.GetValue()==Id){const auto V=SliderDragValue;SliderDragId.Reset();SliderDragValue.Reset();if(V.IsSet())SetValue(Id,V.GetValue());}})
+              .OnValueChanged_Lambda([this,Id,L,Gauge](float F){if(!SliderDragId.IsSet()||SliderDragId.GetValue()!=Id)return;const auto* Def=Definition(Id);if(Def){SliderDragValue=Quantized(*Def,L.Minimum+F*(L.Maximum-L.Minimum));Gauge->Invalidate(EInvalidateWidgetReason::Paint);}})]]];
     }
     if(D.Type==Compass::Kind::Text)
-        return SNew(SBox).WidthOverride(165*TextScale)[SNew(SEditableTextBox).Text_Lambda([this,Id]{return ValueText(Id);}).OnTextCommitted_Lambda([this,Id](const FText& T,ETextCommit::Type C){if(C!=ETextCommit::OnCleared)SetValue(Id,Utf8(T.ToString()));})];
+        return SNew(SBox).WidthOverride(165*TextScale)[SNew(SEditableTextBox).Text_Lambda([this,Id]{return ValueText(Id);}).RevertTextOnEscape(true).OnTextCommitted_Lambda([this,Id](const FText& T,ETextCommit::Type C){if(C!=ETextCommit::OnCleared)SetValue(Id,Utf8(T.ToString()));})];
     // Structured owner paths may have additional validation and permission
     // checks. Do not manufacture a lossy generic JSON editor.
     return Action(TEXT("Inspect value ›"),[this,Id]{Select(Id);Technical=true;BuildNotes();},false,true);
@@ -508,7 +743,7 @@ void SCompassManual::BuildNotes()
     if(!Selected.IsSet()){
         FString Text=TEXT("Choose a setting to read its field note.");
         if(Search.IsEmpty()&&Filter==EFilter::Category){
-            if(Category==TEXT("World Creation"))Text=TEXT("The existing survey owns creation, review and confirmation. Editable seed, relief and radius controls are not a native Compass adapter yet.");
+            if(Category==TEXT("World Creation"))Text=TEXT("The native island creation owner supports signed seed, radius, relief, presets, review and unique saved arrival. Province survey remains a separate temporary exploration.");
             if(Category==TEXT("Laboratory"))Text=TEXT("Theory desk: calculations are isolated, do not modify the world, and are not evidence of a live simulation. Physical experiment admission is not yet connected.");
             if(Category==TEXT("Performance advisor"))Text=TEXT("Observatory evidence belongs to the recorded scene. Engine and display frame rates differ. Suggestions are staged only; protect lighting and review the real result.");
             if(Category==TEXT("Change journal"))Text=TEXT("Review earlier transactions and category defaults. Every reversal is a proposed change applied only after review through native owners.");
@@ -517,14 +752,25 @@ void SCompassManual::BuildNotes()
         }
         Notes->AddSlot().AutoHeight().Padding(4,10)[Label(Text,15,Ink,true)];return;}
     const auto Id=Selected.GetValue();const auto* D=Definition(Id);if(!D)return;const auto R=Value(Id);
+    const bool DrawNote=!ReduceMotion&&(!LastNotesArt.IsSet()||LastNotesArt.GetValue()!=Id);LastNotesArt=Id;
     Notes->AddSlot().AutoHeight().Padding(4,0,4,7)[SNew(SHorizontalBox)
-        +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SBox).WidthOverride(49*TextScale).HeightOverride(49*TextScale)[SNew(SCompassSign,Str(D->Category),Pine,!ReduceMotion)]]
+        +SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[SNew(SBox).WidthOverride(49*TextScale).HeightOverride(49*TextScale)[SNew(SCompassSign,Str(D->Category),Pine,DrawNote)]]
         +SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center).Padding(9,0)[Label(Str(D->Label),19,Ink,true)]];
-    Notes->AddSlot().AutoHeight().Padding(4,0,4,9)[SNew(SCompassStroke,Brass,!ReduceMotion)];
+    Notes->AddSlot().AutoHeight().Padding(4,0,4,9)[SNew(SCompassStroke,Brass,DrawNote)];
     Notes->AddSlot().AutoHeight().Padding(4,0,4,11)[Label(Str(D->Description),14,Ink)];
     auto Paragraph=[this](FString Heading,FString Text,FLinearColor Color=FLinearColor::Transparent){if(Text.IsEmpty())return;Notes->AddSlot().AutoHeight().Padding(4,7,4,2)[Label(Heading.ToUpper(),10,Pine,true)];Notes->AddSlot().AutoHeight().Padding(4,0,4,7)[Label(MoveTemp(Text),12,Color)];};
     auto Pair=[&](FString Name,const TOptional<Compass::Value>& V){if(!V.IsSet())return;Paragraph(MoveTemp(Name),FormatValue(V.GetValue(),*D),Ink);};
     Pair(TEXT("Effective now"),R.Effective);Pair(TEXT("Saved request"),R.Requested);Pair(TEXT("Unapplied proposal"),R.Pending);
+    if(D->Limits&&(D->Type==Compass::Kind::Integer||D->Type==Compass::Kind::Number)&&D->Limits->Maximum>D->Limits->Minimum){
+        const auto Range=*D->Limits;
+        const auto Position=[&](const TOptional<Compass::Value>& V)->TOptional<float>{
+            if(!V.IsSet())return {};const double N=Numeric(V.GetValue());if(!std::isfinite(N))return {};
+            return float(FMath::Clamp((N-Range.Minimum)/(Range.Maximum-Range.Minimum),0.,1.));};
+        const FCompassMeasure Plate{Position(R.Effective),Position(R.Requested),Position(R.Pending),Position(TOptional<Compass::Value>(D->Default))};
+        Notes->AddSlot().AutoHeight().Padding(4,9,4,1)[Label(TEXT("MEASUREMENT PLATE / CANONICAL RANGE"),10,Pine,true)];
+        Notes->AddSlot().AutoHeight().Padding(4,0)[SNew(SCompassMeasurePlate,Plate,Ink,Muted,Pine,Warning)];
+        Notes->AddSlot().AutoHeight().Padding(4,1)[Label(TEXT("Circle: effective / square: saved / triangle: pending / tick: factory. Missing values leave their row blank."),10,Muted)];
+    }
     Paragraph(TEXT("Recommended"),D->Recommended?FormatValue(*D->Recommended,*D)+TEXT(" · ")+Str(D->Recommendation):Str(D->Recommendation));
     if(!R.Available||!R.Restriction.IsEmpty())Paragraph(TEXT("Availability"),R.Restriction.IsEmpty()?TEXT("The native owner has not admitted this setting in this session."):R.Restriction,Warning);
     Paragraph(TEXT("Application"),TimingName(D->Activation)+TEXT(" · ")+ScopeName(D->Storage)+TEXT(" · ")+Str(D->Owner));
@@ -618,7 +864,7 @@ void SCompassManual::EnterNumeric(const Compass::Id& Id,const FText& Text,ETextC
     Select(Id);SetValue(Id,Quantized(*D,Value));
 }
 void SCompassManual::OnSearchChanged(const FText& Query)
-{const FString New=Query.ToString().Left(256);if(New==Search)return;EndCompare();Search=New;RevealId.Reset();Selected.Reset();RefreshVisible(false);if(BodyScroll)BodyScroll->SetScrollOffset(0.f);}
+{const FString New=Query.ToString().Left(256);if(New==Search)return;EndCompare();Search=New;RevealId.Reset();RefreshVisible(false);if(BodyScroll)BodyScroll->SetScrollOffset(0.f);}
 void SCompassManual::SetDepth(Compass::Depth D)
 {if(Depth==D)return;EndCompare();Depth=D;RevealId.Reset();if(Services->SetDepth)Services->SetDepth(D);RefreshVisible(false);SetStatus(TEXT("Presentation depth changed · setting values unchanged."));FocusManual();}
 void SCompassManual::SetFilter(EFilter F)
@@ -660,15 +906,20 @@ void SCompassManual::Tick(const FGeometry& G,double Now,float Dt)
 }
 FReply SCompassManual::OnPreviewKeyDown(const FGeometry&,const FKeyEvent& E)
 {
-    const FKey K=E.GetKey();const bool Typing=SearchBox&&SearchBox->HasKeyboardFocus();
+    const FKey K=E.GetKey();const bool Typing=SearchBox&&(SearchBox->HasKeyboardFocus()||SearchBox->HasFocusedDescendants());const bool EditingText=HasFocusedTextEditor()&&!Typing;
+    if(K==EKeys::Escape&&EditingText)return FReply::Unhandled(); // let the focused native editor cancel its own buffer
     if(K==EKeys::Escape||K==EKeys::F10||K==EKeys::Gamepad_FaceButton_Right||K==EKeys::Gamepad_Special_Right)
     {if(!E.IsRepeat()){if(Typing&&!Search.IsEmpty()){SearchBox->SetText(FText::GetEmpty());FocusManual();}else RequestBack();}return FReply::Handled();}
     if(ExitPending)return FReply::Unhandled();
     if(E.IsControlDown()&&K==EKeys::F){FSlateApplication::Get().SetKeyboardFocus(SearchBox.ToSharedRef(),EFocusCause::SetDirectly);return FReply::Handled();}
+    if(EditingText)return FReply::Unhandled();
     if(Typing){if(K==EKeys::Enter){if(Services->RememberSearch&&!Search.IsEmpty()&&Category!=TEXT("Developer"))Services->RememberSearch(Search);FocusManual();return FReply::Handled();}return FReply::Unhandled();}
     // Shoulder navigation is explicit regardless of the active row.
     if(K==EKeys::PageUp||K==EKeys::Gamepad_LeftShoulder||K==EKeys::PageDown||K==EKeys::Gamepad_RightShoulder)
     {if(!E.IsRepeat())MoveCategory(K==EKeys::PageUp||K==EKeys::Gamepad_LeftShoulder?-1:1);return FReply::Handled();}
+    if(IsInstrumentView()&&HasKeyboardFocus()&&BodyScroll&&(K==EKeys::Gamepad_DPad_Up||K==EKeys::Gamepad_DPad_Down)){
+        BodyScroll->SetScrollOffset(FMath::Max(0.f,BodyScroll->GetScrollOffset()+(K==EKeys::Gamepad_DPad_Up?-60.f:60.f)*TextScale));return FReply::Handled();}
+    if(IsInstrumentView()||!HasKeyboardFocus())return FReply::Unhandled(); // native Slate navigates focused real controls.
     // Controller D-pad is always logical field navigation. Ordinary keyboard
     // editing and slider input remain with their own focused Slate widget.
     if(K==EKeys::Gamepad_DPad_Up||K==EKeys::Gamepad_DPad_Down){MoveRow(K==EKeys::Gamepad_DPad_Up?-1:1);return FReply::Handled();}
@@ -679,8 +930,13 @@ FReply SCompassManual::OnPreviewKeyDown(const FGeometry&,const FKeyEvent& E)
 FReply SCompassManual::OnKeyDown(const FGeometry&,const FKeyEvent& E)
 {
     if(ExitPending)return FReply::Unhandled();const auto K=E.GetKey();
+    if(HasFocusedTextEditor())return K==EKeys::Escape?FReply::Handled():FReply::Unhandled();
+    if(K==EKeys::Tab)return FReply::Unhandled();
     if(E.IsControlDown()&&K==EKeys::Z){Run(Services->Undo,TEXT("Undone."));return FReply::Handled();}
     if(E.IsControlDown()&&K==EKeys::Y){Run(Services->Redo,TEXT("Redone."));return FReply::Handled();}
+    if(IsInstrumentView()&&HasKeyboardFocus()&&BodyScroll&&(K==EKeys::Up||K==EKeys::Down)){
+        BodyScroll->SetScrollOffset(FMath::Max(0.f,BodyScroll->GetScrollOffset()+(K==EKeys::Up?-60.f:60.f)*TextScale));return FReply::Handled();}
+    if(IsInstrumentView()&&(K==EKeys::Up||K==EKeys::Down||K==EKeys::Left||K==EKeys::Right||K==EKeys::Tab||K==EKeys::Enter||K==EKeys::SpaceBar))return FReply::Unhandled();
     if(K==EKeys::Up||K==EKeys::Down){MoveRow(K==EKeys::Up?-1:1);return FReply::Handled();}
     if(K==EKeys::Left||K==EKeys::Right){Adjust(K==EKeys::Left?-1:1,E.IsShiftDown());return FReply::Handled();}
     if(K==EKeys::Enter||K==EKeys::SpaceBar){Adjust(1);return FReply::Handled();}
@@ -691,7 +947,7 @@ FReply SCompassManual::OnKeyUp(const FGeometry&,const FKeyEvent& E)
 {if(E.GetKey()==EKeys::C){EndCompare();CompareKey=false;}return FReply::Handled();}
 FReply SCompassManual::OnAnalogValueChanged(const FGeometry&,const FAnalogInputEvent& E)
 {
-    if(ExitPending)return FReply::Handled();const float V=E.GetAnalogValue();const auto K=E.GetKey();
+    if(ExitPending)return FReply::Handled();if(IsInstrumentView()||!HasKeyboardFocus())return FReply::Unhandled();const float V=E.GetAnalogValue();const auto K=E.GetKey();
     if(K==EKeys::Gamepad_LeftY){if(FMath::Abs(V)<.30f)AnalogY=false;if(!AnalogY&&FMath::Abs(V)>.67f){MoveRow(V>0?-1:1);AnalogY=true;}}
     if(K==EKeys::Gamepad_LeftX||K==EKeys::Gamepad_RightX){if(FMath::Abs(V)<.30f)AnalogX=false;if(!AnalogX&&FMath::Abs(V)>.67f){Adjust(V>0?1:-1);AnalogX=true;}}
     return FReply::Handled();

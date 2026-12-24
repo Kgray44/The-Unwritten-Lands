@@ -39,4 +39,19 @@ assert 'Activate named profile / native owner switching unavailable' in pages
 assert 'Services->CompareProfiles' in bridge and 'StageProfileFields' in bridge
 assert 'Services->SaveCategoryPins' in bridge and 'Services->StageRestore' in bridge
 assert 'Session->Visit(' not in route
+# Paint-only folio effects cannot alter the real button/slider ownership or
+# input position. Reduced motion is read from actual owner presentation.
+assert 'Compass::Folio::Trace(Lines,Progress)' in manual
+assert 'Compass::Folio::Opening(V.X,Elapsed,false)' in manual
+assert 'AnimateOpening=!PaperOpened&&!ReduceMotion' in manual
+assert 'OnHovered_Lambda([Brush]' in manual and 'OnPressed_Lambda([Brush]' in manual
+assert 'SNew(SSlider).Style(&InstrumentSliderStyle())' in manual
+assert 'Gauge->Invalidate(EInvalidateWidgetReason::Paint)' in manual
+assert 'SliderDragValue=Quantized' in manual and 'SetValue(Id,V.GetValue())' in manual
+assert 'MEASUREMENT PLATE / CANONICAL RANGE' in manual
+assert 'RefreshPresentation()' in manual and 'R.Effective.IsSet()' in manual
+assert 'HasFocusedDescendants()' in manual and 'HasFocusedTextEditor()' in manual
+assert 'AccessibleText_Lambda' in manual and 'EAccessibleBehavior::Custom' in manual
+assert 'native Slate navigates focused real controls' in manual
+assert 'Services->MovePin' in manual and 'Editing->OrderPins' in bridge
 print("Compass manual structural checks passed; native build/render/input not run.")

@@ -1,5 +1,6 @@
 #include "WayfinderMenu.h"
 #include "../LanternHollow.h"
+#include "../CompassNative/IslandCreation.h"
 #include "../RunningBuild.h"
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
@@ -601,7 +602,7 @@ void SWayfinderMenu::Compose()
                 TEXT("At upper right, check black to 1 nit, then white to %d and highlights to %d nits. The final two rows step from 75 to 100%%. Look for separate steps."),HDRDraft.White,HDRDraft.Peak)))
                 .ColorAndOpacity(Ivory).Font(Type("Regular",13))];
     }
-    if (Page == EFieldPage::Write || Page == EFieldPage::OutfitName) ComposeEditor(Book);
+    if (Page == EFieldPage::Write || Page == EFieldPage::OutfitName || Page==EFieldPage::CreationSeed) ComposeEditor(Book);
     Highlights.Reset();
     Markers.Reset();
     Names.Reset();
@@ -724,6 +725,16 @@ void SWayfinderMenu::Compose()
             [ SNew(SScaleBox).Stretch(EStretch::ScaleToFit)
                 [ SNew(SBorder).BorderImage(White).BorderBackgroundColor(HUD->SlateSea).Padding(10)
                     [ PrintImage.ToSharedRef() ] ] ];
+    }
+    if(Page==EFieldPage::Creation&&IslandDraft&&IslandDraft->HasPreview())
+    {
+        const auto Controls=Content;
+        Content=SNew(SHorizontalBox)
+            + SHorizontalBox::Slot().FillWidth(.48f)[Controls]
+            + SHorizontalBox::Slot().FillWidth(.52f).Padding(20,30,45,30)
+            [SNew(SScaleBox).Stretch(EStretch::ScaleToFit)
+                [SNew(SBorder).BorderImage(White).BorderBackgroundColor(HUD->SlateSea).Padding(18)
+                    [SNew(SBox).WidthOverride(380.f)[IslandDraft->SketchWidget()]]]];
     }
     ChildSlot
     [

@@ -12,6 +12,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
 #include <memory>
+#include <iterator>
 
 namespace {
 FString Wide(const std::string& V){return UTF8_TO_TCHAR(V.c_str());}
@@ -411,6 +412,15 @@ TSharedRef<FCompassManualServices> CreateCompassManualServices(TSharedRef<FWayfi
         std::vector<Compass::Id> Fields;for(const auto& Id:State->Profile.Pins){const auto* D=State->Registry.Find(Id);if(D&&Wide(D->Category)==Category)Fields.push_back(Id);}
         const auto Old=State->Profile.PinGroups;const auto R=State->Editing->SetPinGroup(Narrow(Name),Fields);if(!R)return R;
         State->DirtyMetadata=true;const auto Stored=State->Save();if(!Stored)State->Profile.PinGroups=Old;return Stored;
+    };
+    Services->MovePin=[State](const Compass::Id& Id,int32 Direction){
+        if(!State->Editing||!State->MetadataWritable||FMath::Abs(Direction)!=1)return Compass::Result::Reject("Bookmark order unavailable");
+        const auto Old=State->Profile.Pins;auto Order=Old;const auto I=std::find(Order.begin(),Order.end(),Id);
+        if(I==Order.end())return Compass::Result::Reject("Bookmark no longer exists");
+        const auto Offset=std::distance(Order.begin(),I),Target=Offset+Direction;
+        if(Target<0||Target>=static_cast<std::ptrdiff_t>(Order.size()))return Compass::Result::Reject("Bookmark already at the end");
+        std::iter_swap(I,Order.begin()+Target);const auto R=State->Editing->OrderPins(Order);if(!R)return R;
+        State->DirtyMetadata=true;const auto Stored=State->Save();if(!Stored)State->Profile.Pins=Old;return Stored;
     };
     Services->RemovePinGroup=[State](const FString& Name){
         if(!State->Editing||!State->MetadataWritable)return Compass::Result::Reject("Annotation storage protected");
