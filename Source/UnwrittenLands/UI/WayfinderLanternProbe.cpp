@@ -250,7 +250,14 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
             {
                 if (!Group || !Group->IsRegistered() || !Group->IsVisible() || Group->bHiddenInGame || !Group->GetStaticMesh()) continue;
                 const auto* Mesh=Group->GetStaticMesh().Get();
-                if (!Mesh->GetPathName().StartsWith(TEXT("/Game/BlackAlder/"))) continue;
+                const FString Path=Mesh->GetPathName();
+                // Native 267 seedling witness was visibly occluded by a
+                // foreground grass blade. Include actual noncollision
+                // source grass, rock, groundcover and litter silhouettes,
+                // not just the tree and shrub cohort.
+                if (!Path.StartsWith(TEXT("/Game/BlackAlder/")) &&
+                    !Path.StartsWith(TEXT("/Game/Foundry/Scans/")) &&
+                    !Path.StartsWith(TEXT("/Game/UnwrittenLands/Verdant/Arbor/SM_Litter_"))) continue;
                 for (int32 Index=0;Index<Group->GetInstanceCount();++Index)
                 {
                     FTransform Pose;if (Group->GetInstanceTransform(Index,Pose,true)) AddVisual(Group,Index,Mesh->GetBoundingBox(),Pose);
@@ -281,7 +288,7 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
                 return false;
             };
             if (VisualBoxes.IsEmpty()) return false;
-            struct SpeciesView { FString Asset,Material,Pipeline; FVector Root,Location,Eye; double Height=0.,Radius=0.,Score=1.e30; int32 VisualHits=6; };
+            struct SpeciesView { FString Asset,Material,Pipeline; FVector Root,Location,Eye; double Height=0.,Radius=0.,Score=1.e30; int32 VisualHits=8; };
             SpeciesView Chosen; int32 SeenInstances=0,InvalidPose=0,TooSmall=0,OffGround=0,NoView=0;
             auto Select=[&](const UPrimitiveComponent* OwnGroup,int32 OwnIndex,const FString& Asset,const FString& Material,const FString& Pipeline,const FBox& Local,const FTransform& Pose)
             {
@@ -295,7 +302,11 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
                 const double Score=FVector::DistSquared(Root,Walker->GetActorLocation());
                 if (Chosen.VisualHits==0 && Score>=Chosen.Score) return;
                 const double Radius=FMath::Max(Local.GetSize().X,Local.GetSize().Y)*Pose.GetScale3D().X*.5;
-                for (const FVector& Direction:{FVector(1,0,0),FVector(-1,0,0),FVector(0,1,0),FVector(0,-1,0),FVector(.7071,.7071,0),FVector(-.7071,.7071,0),FVector(.7071,-.7071,0),FVector(-.7071,-.7071,0)})
+                // Prefer a transverse view of the actual fixed 6,2 m/s
+                // breeze. A straight downwind camera masks genuine branch
+                // motion in depth; this changes only the private witness.
+                const FVector Crosswind=FVector(-2.,6.,0.).GetSafeNormal();
+                for (const FVector& Direction:{Crosswind,-Crosswind,FVector(0,1,0),FVector(0,-1,0),FVector(-.7071,.7071,0),FVector(.7071,-.7071,0),FVector(.7071,.7071,0),FVector(-.7071,-.7071,0),FVector(1,0,0),FVector(-1,0,0)})
                 {
                     FVector Location=Root+Direction*FMath::Max(260.,Height*1.15);
                     double Ground;
@@ -311,7 +322,10 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
                     {
                         WitnessEye=Root+Direction*FMath::Max(8.,Height*1.15);
                         double EyeGround; if (!Island->FloorAt(WitnessEye,EyeGround)) continue;
-                        WitnessEye.Z=FMath::Max(EyeGround+FMath::Max(3.,Height*.25),Root.Z+Height*.35);
+                        // Watch from above the moving meadow blades. The
+                        // target is still the actual unchanged specimen;
+                        // only the private witness camera elevation changes.
+                        WitnessEye.Z=FMath::Max(EyeGround+FMath::Max(3.,Height*.65),Root.Z+Height*.85);
                     }
                     // Sample actual visible root/trunk/crown approach. A hit
                     // at the intended tree's physical stem is permitted;
@@ -329,7 +343,7 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
                     const FVector Side=FVector(-Direction.Y,Direction.X,0)*Radius*.65;
                     const FVector Crown=Root+FVector(0,0,Height*.72);
                     int32 Hits=0;
-                    for (const FVector& Target:{Root+FVector(0,0,Height*.18),Root+FVector(0,0,Height*.48),Crown,Crown-Side,Crown+Side})
+                    for (const FVector& Target:{Root+FVector(0,0,Height*.03),Root+FVector(0,0,Height*.18),Root+FVector(0,0,Height*.48),Crown,Crown-Side,Crown+Side,Root+FVector(0,0,Height*.92)})
                         Hits+=int32(VisualBlocked(WitnessEye,Target,OwnGroup,OwnIndex));
                     if (Hits<Chosen.VisualHits || (Hits==Chosen.VisualHits && Score<Chosen.Score))
                         Chosen={Asset,Material,Pipeline,Root,Location,WitnessEye,Height,Radius,Score,Hits};
@@ -384,7 +398,7 @@ bool AWayfinderHUD::ProbeLanternCommand(const FString& Command)
             Walker->GetCharacterMovement()->StopMovementImmediately(); PC->SetControlRotation(View);
             UE_LOG(LogTemp,Display,TEXT("LANTERN_WIND_SPECIES asset=%s material=%s pipeline=%s root=%.3f,%.3f,%.3f height_cm=%.3f camera=%.3f,%.3f,%.3f rotation=%.3f,%.3f"),
                 *Chosen.Asset,*Chosen.Material,*Chosen.Pipeline,Chosen.Root.X,Chosen.Root.Y,Chosen.Root.Z,Chosen.Height,Chosen.Eye.X,Chosen.Eye.Y,Chosen.Eye.Z,View.Pitch,View.Yaw);
-            UE_LOG(LogTemp,Display,TEXT("LANTERN_WIND_VISUAL_BOUNDS asset=%s blocked=%d checks=5 occluders=%d"),*Chosen.Asset,Chosen.VisualHits,VisualBoxes.Num());
+            UE_LOG(LogTemp,Display,TEXT("LANTERN_WIND_VISUAL_BOUNDS asset=%s blocked=%d checks=7 occluders=%d"),*Chosen.Asset,Chosen.VisualHits,VisualBoxes.Num());
             LanternWindSpeciesRoot=Chosen.Root; LanternWindSpeciesHeight=Chosen.Height;
             LanternWindSpeciesRadius=Chosen.Radius; LanternWindSpeciesAsset=Chosen.Asset;
             // Exact fixed native camera, not idle pawn/boom motion. It views

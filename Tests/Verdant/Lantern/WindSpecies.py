@@ -27,7 +27,7 @@ def visual_bounds(text,source_rows,*,required=False):
     rows=re.findall(r"LANTERN_WIND_VISUAL_BOUNDS asset=(\S+) blocked=(\d+) checks=(\d+) occluders=(\d+)",text)
     if not rows and not required:return []
     assert len(rows)==len(source_rows),"Missing actual source visual-bounds sightline receipts"
-    assert all(r[0]==source[0] and 0<=int(r[1])<=5 and r[2]=="5" and int(r[3])>0 for r,source in zip(rows,source_rows)),"Invalid native visual-bounds source roster"
+    assert all(r[0]==source[0] and 0<=int(r[1])<=int(r[2]) and r[2] in ("5","7") and int(r[3])>0 for r,source in zip(rows,source_rows)),"Invalid native visual-bounds source roster"
     return [{"asset":r[0],"blocked":int(r[1]),"checked":int(r[2]),"actual_occluders":int(r[3])} for r in rows]
 
 def inspect(log,palette,*,require_visual_bounds=False):

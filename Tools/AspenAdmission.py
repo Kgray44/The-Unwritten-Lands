@@ -45,6 +45,24 @@ def validate(raw,files):
             check(isinstance(deferred,list) and len(set(deferred))==len(deferred) and set(deferred)<={"SimulationGroupBones","BoneChains","AuthoredBoneStructure"},"protected native field disclosure "+p)
             bounds=sig.get("bounds",[])
             check(len(bounds)==6 and all(isinstance(x,(float,int)) and math.isfinite(x) for x in bounds) and min(bounds[3:])>0 and sig.get("height_cm")==bounds[5]*2 and sig.get("skeleton") and sig.get("materials") and sig.get("dynamic_wind_groups"),"actual native model bounds/materials/simulation groups "+p)
+    trial=receipt.get("branch_influence_trial")
+    if trial is not None:
+        from Verdant.Lantern.AspenBranchInfluence import MATURE,consistent
+        targets={TREE+v+".uasset" for v in MATURE}
+        check(isinstance(trial,dict) and trial.get("source_unchanged") is True and trial.get("fresh_verified") is True
+              and re.fullmatch(r"[0-9a-f]{64}",trial.get("prior_receipt_sha256",""))
+              and set(trial.get("changed_packages",[]))==targets and len(trial.get("specimens",[]))==3
+              and {x["package"] for x in trial["specimens"]}==targets,"exact independently reopened branch-only trial")
+        for x in trial["specimens"]:
+            p=x["package"];row=rows[p];audit=next(r for r in assets if r["package"]==p);sig=audit["signature"]
+            witness=x.get("native_geometry_and_binding",{});geometry=witness.get("geometry",{})
+            check(x.get("before")==sig["dynamic_wind_groups"] and consistent(x["before"],x["after"])
+                  and x.get("runtime_sha256")==row["sha256"] and x["runtime_sha256"]!=x.get("previous_runtime_sha256")
+                  and re.fullmatch(r"[0-9a-f]{64}",x.get("previous_runtime_sha256",""))
+                  and witness.get("bounds")==sig["bounds"] and witness.get("skeleton")==sig["skeleton"] and witness.get("materials")==sig["materials"]
+                  and isinstance(geometry.get("vertices"),int) and geometry["vertices"]>0
+                  and isinstance(geometry.get("triangles"),int) and geometry["triangles"]>0
+                  and re.fullmatch(r"[0-9a-f]{64}",geometry.get("geometry_digest","")),"native three mature branch metadata-only proof "+p)
     mats=receipt.get("material_audit",[])
     check(len(mats)==3 and {r["package"] for r in mats}==MATERIALS,"three actual source material derivations")
     for r in mats:
