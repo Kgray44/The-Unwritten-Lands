@@ -196,7 +196,8 @@ struct FCompassOwnerSession
         // Owner commit may succeed even if annotation storage is protected.
         // Never claim that a failed metadata write rolled back owner values.
         if(!Meta)return {true,"Native owners applied; annotation history not saved: "+Meta.Reason};
-        if(!Result.Deferred.empty())return {true,"Saved request; restart or reload before effective readback changes."};
+        if(!Result.RestartRequired.empty())return {true,"Saved request; restart or reload before effective readback changes."};
+        if(!Result.Deferred.empty())return {true,"Saved request; inactive under current native owner conditions. Review actual status."};
         return Compass::Result::Success();
     }
 };
