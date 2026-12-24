@@ -99,6 +99,7 @@ bool AWayfinderHUD::StudioReviewStep(float)
             if(Wind>.05&&Amp<=0.)return Now<StudioReviewAt+40.?true:Fail(TEXT("nonzero live wind not resolved"));
             if(!StudioColdFrame){
                 StudioColdFrame=GFrameCounter;
+                Site->StudioGroundTextureReadback(Phase==1?TEXT("ArrivalCold"):TEXT("ReentryCold"),true);
                 WildwoodStudio::ForestArt::LogNativeResidency(*Site,Phase==1?TEXT("ArrivalCold"):TEXT("ReentryCold"));
                 Shot(Phase==1?TEXT("StudioArrivalCold"):TEXT("StudioReenteredCold"));
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_RENDER_COLD phase=%d frame=%llu"),Phase,static_cast<unsigned long long>(StudioColdFrame));
@@ -108,6 +109,9 @@ bool AWayfinderHUD::StudioReviewStep(float)
             if(!Site->StudioArrivalResident(Near,Canopy))return Now<StudioReviewAt+180.?true:Fail(TEXT("actual surrounding forest residency did not settle"));
             if(!StudioResidentFrame){StudioResidentFrame=GFrameCounter;return true;}
             if(GFrameCounter<StudioResidentFrame+180)return Now<StudioReviewAt+180.?true:Fail(TEXT("actual rendered forest settle deadline"));
+            const FString GroundStage=Phase==1?TEXT("ArrivalSettled"):TEXT("ReentrySettled");
+            if(!Site->StudioGroundTextureReadback(GroundStage,false))return Now<StudioReviewAt+180.?true:Fail(TEXT("actual ground textures remain unresolved"));
+            Site->StudioGroundTextureReadback(GroundStage,true);
             const auto CVar=[](const TCHAR* Name){const auto* C=IConsoleManager::Get().FindConsoleVariable(Name);return C?C->GetFloat():-999.;};
             const double Yaw=PC->GetControlRotation().Yaw,Camera=PC->PlayerCameraManager?PC->PlayerCameraManager->GetCameraRotation().Yaw:Yaw;
             if(FMath::Abs(FMath::FindDeltaAngleDegrees(Yaw,Site->StudioArrivalYaw()))>5.)return Fail(TEXT("actual scenic arrival facing mismatch"));

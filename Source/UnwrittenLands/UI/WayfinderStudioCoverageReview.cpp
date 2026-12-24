@@ -90,8 +90,11 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     }
     case 2:
         if(!Grounded()||GFrameCounter<ResidentFrame+180)return true;
+        {const FString Stage=FString(TEXT("Coverage"))+Names[Region];
+        if(!Site->StudioGroundTextureReadback(Stage,false))return true;
         if(!Site->StudioCoverageArtWitness(Anchor,Names[Region]))return Fail(TEXT("actual resident terrain/asset seat witness missing"));
-        WildwoodStudio::ForestArt::LogNativeResidency(*Site,FString(TEXT("Coverage"))+Names[Region]);
+        Site->StudioGroundTextureReadback(Stage,true);
+        WildwoodStudio::ForestArt::LogNativeResidency(*Site,Stage);}
         ReadLighting();Shot(TEXT("Wide"));Next(.7);break;
     case 3:
     {

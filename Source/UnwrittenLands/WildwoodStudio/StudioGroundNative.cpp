@@ -1,6 +1,7 @@
 #include "StudioGroundNative.h"
 #include "CoreMinimal.h"
 #include "Engine/Texture.h"
+#include "StudioGroundTextureWitness.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -82,5 +83,9 @@ UMaterialInterface* GroundMaterial()
     UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND mode=%s admitted=%d actual=%s uv_tile_cm=200 channels=moisture_canopy_rock_exposure geometry=unchanged"),
         bTrial?TEXT("private_height_blend_trial"):TEXT("exact_reference"),int(bValid),*GetNameSafe(Material));
     return bValid?Material:nullptr; // Explicit trial never silently falls back.
+}
+bool GroundTextureReadback(UMaterialInterface* Current,const FString& Stage,bool Log)
+{
+    return ObserveGroundTextures(Current,FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioGroundTrial")),*Stage,Log).Ready();
 }
 }

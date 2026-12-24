@@ -43,6 +43,19 @@ def nanite_residency(data,stages):
         if any(int(r[1])<=0 or int(r[2])<=0 or int(r[4])<=0 or int(r[5])<int(r[4]) or int(r[7])<=0 or int(r[6])>int(r[7]) for r in sources):raise RuntimeError("Invalid actual Nanite resource counters")
         result[stage]={"game_frame":int(game),"render_frame":int(render),"quality":float(quality),"max_streaming_pages":int(max_pages),"max_root_pages":int(max_root),"actual_sources":sources,"wind_mode":int(mode)}
     return result
+def ground_texture_readback(data,stages,ground_trial):
+    result={};expected={layer+channel for layer in ('Soil','Rock','Moss','Leaf','Needle') for channel in ('Base','Normal','ORH')} if ground_trial else {'BaseColorTexture','NormalTexture','MetallicRoughnessTexture','OcclusionTexture'}
+    for stage in stages:
+        rows=re.findall(r'STUDIO_GROUND_TEXTURE scene='+stage+r' parameter=(\S+) (.+)',data)
+        summaries=re.findall(r'STUDIO_GROUND_TEXTURES scene='+stage+r' trial=(\d) bindings=(\d+) source_exact=(\d+) non_default=(\d+) resident=(\d+) unexpected_virtual=(\d) ready=(\d)',data)
+        if len(rows)!=len(expected) or {r[0] for r in rows}!=expected or len(summaries)!=1:raise RuntimeError('Exact actual ground texture parameter readback missing: '+stage)
+        mode,bindings,source,nondefault,resident,virtual,ready=map(int,summaries[0])
+        if mode!=int(ground_trial) or bindings!=len(expected):raise RuntimeError('Ground texture readback wrong actual profile')
+        if 'Cold' not in stage and (source!=bindings or nondefault!=bindings or resident!=bindings or virtual or not ready or any('bound=1' not in r[1] or 'source_exact=1' not in r[1] or 'default=0' not in r[1] or 'resource=1' not in r[1] for r in rows)):
+            raise RuntimeError('Settled ground texture actual imported/resource/readback unresolved: '+stage)
+        result[stage]={"parameters":rows,"summary":summaries[0]}
+    return result
+
 def inspect(log,profile,commit,attempt,exit_code,ground_trial=False):
     if exit_code!=0:raise RuntimeError("Actual Studio game exit failed")
     data=log.read_text(encoding="utf8",errors="replace")
@@ -54,7 +67,9 @@ def inspect(log,profile,commit,attempt,exit_code,ground_trial=False):
     scenic=inspect_scenic(data,2,ground_trial)
     rendered=re.findall(r"STUDIO_RENDER_SETTLED phase=(\d+) cold_frame=(\d+) resident_frame=(\d+) frame=(\d+) (.+)",data)
     if [r[0] for r in rendered]!=["1","3"] or any(int(r[2])<int(r[1]) or int(r[3])-int(r[2])<180 for r in rendered):raise RuntimeError("Actual cold and settled forest frame proof absent")
-    residency=nanite_residency(data,("ArrivalCold","ArrivalSettled","ReentryCold","ReentrySettled"))
+    stages=("ArrivalCold","ArrivalSettled","ReentryCold","ReentrySettled")
+    residency=nanite_residency(data,stages)
+    textures=ground_texture_readback(data,stages,ground_trial)
     if data.count("STUDIO_WIND_MODE acquired previous=")!=2 or data.count("STUDIO_WIND_MODE released prior=")!=2:raise RuntimeError("Real Studio wind mode lease/release not witnessed")
     wind=re.findall(r"STUDIO_WIND_OWNER phase=(\d+) actual_subsystem=1 amplitude=([.\d]+) wind_mps=([.\d]+)",data)
     if [phase for phase,amp,speed in wind]!=["1","3"] or any(not math.isfinite(float(amp)) or not math.isfinite(float(speed)) or float(amp)<0 or (float(speed)>.05 and float(amp)<=0) for phase,amp,speed in wind):
@@ -85,7 +100,7 @@ def inspect(log,profile,commit,attempt,exit_code,ground_trial=False):
         images[name]={"width":w,"height":h,"sha256":sha(path),"file":str(path)}
     if len({x["sha256"] for x in images.values()})!=len(images):raise RuntimeError("Duplicate native frames")
     return {"status":"LOCAL_EDITOR_ROUTE_PASS_PENDING_VISUAL_REVIEW","source":commit,"terrain_digest":worlds[0][1],
-            "walk_cm":float(walks[0]),"actual_tile_records":len(tiles),"adaptive_terrain":adaptive,"scenic_arrival":scenic,"settled_render":rendered,"nanite_residency":residency,"wind_owner":[{"phase":int(p),"amplitude":float(a),"wind_mps":float(w)} for p,a,w in wind],"native_art":art,"images":images,
+            "walk_cm":float(walks[0]),"actual_tile_records":len(tiles),"adaptive_terrain":adaptive,"scenic_arrival":scenic,"settled_render":rendered,"nanite_residency":residency,"ground_texture_readback":textures,"wind_owner":[{"phase":int(p),"amplitude":float(a),"wind_mps":float(w)} for p,a,w in wind],"native_art":art,"images":images,
             "saved_journey_authority":False,"package_built":False}
 
 REGIONS=("Forest","Bank","Raised","Slope","Offtrail","ForestReturn")
@@ -141,7 +156,9 @@ def inspect_coverage(log,profile,commit,attempt,exit_code,ground_trial=False):
     stream_timing=[float(m) for m in re.findall(r"STUDIO_ART_TIME tile=-?\d+,-?\d+ canopy=[01] build_ms=([.\d]+)",data)]
     if len(world_timing)!=1 or not stream_timing or not all(math.isfinite(v) and v>=0 for v in stream_timing):
         raise RuntimeError("Missing actual cold entry and streaming timing scopes")
-    residency=nanite_residency(data,tuple("Coverage"+scene for scene in REGIONS))
+    stages=tuple("Coverage"+scene for scene in REGIONS)
+    residency=nanite_residency(data,stages)
+    textures=ground_texture_readback(data,stages,ground_trial)
     wind=re.findall(r"STUDIO_COVERAGE_WIND scene=Forest (.+)",data)
     if len(wind)!=3 or [int(re.search(r"seq=(\d+)",v)[1]) for v in wind]!=[0,1,2]:
         raise RuntimeError("Temporal native wind frame sequence absent")
@@ -159,7 +176,7 @@ def inspect_coverage(log,profile,commit,attempt,exit_code,ground_trial=False):
     from ArtEvidence import inspect_art
     art=inspect_art(data)
     if art["repeat_visits"]<1 or "STUDIO_ART_RETIRE" not in data:raise RuntimeError("Actual terrain tile retirement/re-admission not witnessed")
-    return {"status":"LOCAL_EDITOR_COVERAGE_PASS_PENDING_VISUAL_REVIEW","source":commit,"regions":regions,"adaptive_terrain":adaptive,"scenic_arrival":scenic,"nanite_residency":residency,
+    return {"status":"LOCAL_EDITOR_COVERAGE_PASS_PENDING_VISUAL_REVIEW","source":commit,"regions":regions,"adaptive_terrain":adaptive,"scenic_arrival":scenic,"nanite_residency":residency,"ground_texture_readback":textures,
             "cold_world_entry_timing":world_timing[0],"tile_build_ms":{"count":len(stream_timing),"max":max(stream_timing),"median":sorted(stream_timing)[len(stream_timing)//2]},"temporal_wind":wind,"native_art":art,"images":images,"diagnostic_relocations":True,
             "continuous_world_walk_claim":False,"branch_motion_acceptance":False,"package_built":False}
 
@@ -204,7 +221,7 @@ def monitored(P,args,log,timeout):
             stop_owned(child,owner);raise
         return child.returncode,round(time.monotonic()-start,3)
 
-def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None):
+def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None,ground_trial_receipt=None):
     if git("rev-parse","HEAD").strip()!=commit or git("status","--porcelain"):raise RuntimeError("Clean exact source required")
     copy=Path(copy_root) if copy_root else PROJECT_ROOT/commit[:12]
     if not copy.is_absolute() or copy.parent!=PROJECT_ROOT or copy.resolve()!=copy:raise RuntimeError("Exact isolated Studio copy root required")
@@ -221,6 +238,17 @@ def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None):
     for rel,field in (("UnwrittenLands.uproject","project_sha256"),("Config/DefaultEngine.ini","private_renderer_sha256")):
         if sha(regular(work,work/rel))!=record[field]:raise RuntimeError("Project copy changed")
     if source_identity(commit,work)!=record["source_tree_sha256"]:raise RuntimeError("Exact copied source tree changed")
+    trial=bool(ground_trial_receipt)
+    if trial:
+        author=record.get("repair",{}).get("ground_author") or {}
+        author_path=Path(ground_trial_receipt)
+        if Path(author.get("receipt",""))!=author_path or sha(regular(ROOT,author_path))!=author.get("receipt_sha256") or author.get("runtime_trial_flag")!="-WildwoodStudioGroundTrial":
+            raise RuntimeError("Exact approved additive ground-author receipt required for explicit trial")
+        rows=author.get("verified_packages",[])
+        if len(rows)!=2:raise RuntimeError("Exact authored two-package closure missing")
+        for row in rows:
+            asset=regular(work,work/row["relative_path"])
+            if asset.stat().st_size!=row["bytes"] or sha(asset)!=row["sha256"]:raise RuntimeError("Verified authored ground package changed")
     tag=f"{commit[:8]}-{attempt}"
     result=ROOT/"Evidence"/f"studio-native-{tag}-result.json"
     compile_log=ROOT/"Evidence"/f"studio-native-{tag}-Editor.log"
@@ -234,7 +262,7 @@ def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None):
         if P.playing() or foreign_native():raise RuntimeError("Owner or native worker active")
     P.player_window=player_window
     out={"status":"BLOCKED","source":commit,"project":str(work),"profile":str(profile),
-         "runtime":"editor_game","publication_authority":False,"copy_receipt_sha256":sha(receipt)}
+         "runtime":"editor_game","publication_authority":False,"copy_receipt_sha256":sha(receipt),"ground_profile":"height_blend" if trial else "exact_reference","ground_author_sha256":author["receipt_sha256"] if trial else None}
     with P.lock("worker"):
         player_window();P.preflight()
         if P.ACTIVE.exists() or P.PENDING.exists():raise RuntimeError("Canonical worker receipt active")
@@ -267,12 +295,12 @@ def qualify(commit,attempt,copy_root=None,coverage=False,reuse_attempt=None):
             args=[P.UE/"Engine/Binaries/Win64/UnrealEditor.exe",work/"UnwrittenLands.uproject",
                   "/Game/UnwrittenLands/Worlds/Maps/L_Windward?game=/Script/UnwrittenLands.HorizonMode"+("?WildwoodStudio01" if coverage else ""),
                   "-game","-unattended","-RenderOffscreen","-WaymarkTest","-WayfinderReview",
-                  "-WildwoodStudioProject","-WildwoodStudioCoverage" if coverage else "-WildwoodStudioReview",*(["-StudioSeatWitness"] if coverage else []),"-SaveToUserDir",f"-UserDir={profile}",
+                  "-WildwoodStudioProject","-WildwoodStudioCoverage" if coverage else "-WildwoodStudioReview",*(["-StudioSeatWitness"] if coverage else []),*(["-WildwoodStudioGroundTrial"] if trial else []),"-SaveToUserDir",f"-UserDir={profile}",
                   "-ForceRes","-ResX=1280","-ResY=720","-Windowed","-NoSplash","-NoSound",f"-ABSLOG={game_log}"]
             ec,gtime=monitored(P,args,process_log,900)
             out.update(game_exit=ec,game_seconds=gtime);P.write(result,out)
             if sha(dll)!=out["editor_dll_sha256"]:raise RuntimeError("Editor artifact changed")
-            out.update((inspect_coverage if coverage else inspect)(game_log,profile,commit,stamp_attempt,ec));P.write(result,out)
+            out.update((inspect_coverage if coverage else inspect)(game_log,profile,commit,stamp_attempt,ec,trial));P.write(result,out)
         except BaseException as exc:
             out.update(status="FAIL",error=str(exc));P.write(result,out);raise
     return out
@@ -284,8 +312,9 @@ def main():
     parser.add_argument("--copy-root",help="Explicit retained Studio project after verified narrow source repair")
     parser.add_argument("--coverage",action="store_true",help="Separate deterministic coverage/measurement after basic real menu route")
     parser.add_argument("--reuse-native-attempt",help="Exact retired passing same-source DLL/stamp, separate new route evidence")
+    parser.add_argument("--ground-trial-receipt",type=Path,help="Exact additive ground author/fresh verification receipt; opt-in trial only")
     a=parser.parse_args()
     if not re.fullmatch("[a-f0-9]{40}",a.sha) or not re.fullmatch("[a-z0-9-]{1,24}",a.attempt):raise ValueError("Exact source and bounded attempt required")
     if a.reuse_native_attempt and not re.fullmatch("[a-z0-9-]{1,24}",a.reuse_native_attempt):raise ValueError("Bounded prior proof attempt required")
-    print(json.dumps(qualify(a.sha,a.attempt,a.copy_root,a.coverage,a.reuse_native_attempt),indent=2))
+    print(json.dumps(qualify(a.sha,a.attempt,a.copy_root,a.coverage,a.reuse_native_attempt,a.ground_trial_receipt),indent=2))
 if __name__=="__main__":main()

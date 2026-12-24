@@ -21,7 +21,7 @@ struct FStudioGroundTextureWitness
 };
 
 inline FStudioGroundTextureWitness ObserveGroundTextures(
-    UMaterialInterface* AssignedMaterial, bool bTrial, const TCHAR* Scene)
+    UMaterialInterface* AssignedMaterial, bool bTrial, const TCHAR* Scene, bool Log=true)
 {
     FStudioGroundTextureWitness Witness;
     auto Record=[&](const TCHAR* Parameter, int32 ExpectedSource)
@@ -33,7 +33,7 @@ inline FStudioGroundTextureWitness ObserveGroundTextures(
         UTexture2D* Texture=bBound?Cast<UTexture2D>(Value):nullptr;
         if (!Texture)
         {
-            UE_LOG(LogTemp,Warning,TEXT("STUDIO_GROUND_TEXTURE scene=%s parameter=%s bound=0"),Scene,Parameter);
+            if(Log)UE_LOG(LogTemp,Warning,TEXT("STUDIO_GROUND_TEXTURE scene=%s parameter=%s bound=0"),Scene,Parameter);
             return;
         }
         const FIntPoint Imported=Texture->GetImportedSize();
@@ -58,7 +58,7 @@ inline FStudioGroundTextureWitness ObserveGroundTextures(
         // of full-res residency or adequate projected texel density on screen.
         const int32 ResidentX=bResident?FMath::Max(1,PlatformX>>Shift):0;
         const int32 ResidentY=bResident?FMath::Max(1,PlatformY>>Shift):0;
-        UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_TEXTURE scene=%s parameter=%s bound=1 source=%dx%d expected=%d source_exact=%d default=%d resource=%d virtual=%d platform=%dx%d available_mips=%d resident_mips=%d resident_extent_estimate=%dx%d asset=%s"),
+        if(Log)UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_TEXTURE scene=%s parameter=%s bound=1 source=%dx%d expected=%d source_exact=%d default=%d resource=%d virtual=%d platform=%dx%d available_mips=%d resident_mips=%d resident_extent_estimate=%dx%d asset=%s"),
             Scene,Parameter,Imported.X,Imported.Y,ExpectedSource,int32(bSourceExact),int32(bDefault),
             int32(Texture->GetResource()!=nullptr),int32(bVirtual),PlatformX,PlatformY,Available,Resident,
             ResidentX,ResidentY,*Texture->GetPathName());
@@ -80,7 +80,7 @@ inline FStudioGroundTextureWitness ObserveGroundTextures(
         for (const TCHAR* Parameter:{TEXT("BaseColorTexture"),TEXT("NormalTexture"),TEXT("MetallicRoughnessTexture"),TEXT("OcclusionTexture")})
             Record(Parameter,4096);
     }
-    UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_TEXTURES scene=%s trial=%d bindings=%d source_exact=%d non_default=%d resident=%d unexpected_virtual=%d ready=%d"),
+    if(Log)UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_TEXTURES scene=%s trial=%d bindings=%d source_exact=%d non_default=%d resident=%d unexpected_virtual=%d ready=%d"),
         Scene,int32(bTrial),Witness.Bindings,Witness.SourceExact,Witness.NonDefault,Witness.Resident,
         int32(Witness.bUnexpectedVirtual),int32(Witness.Ready()));
     return Witness;

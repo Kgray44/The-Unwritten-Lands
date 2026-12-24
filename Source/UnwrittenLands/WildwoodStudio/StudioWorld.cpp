@@ -271,6 +271,7 @@ float AIsland::StudioElevation(FVector2D M) const
 {
     FStudioPlane P;return StudioRun&&Query(*StudioRun,M.X,M.Y,P)?float(P.H):-24.f;
 }
+bool AIsland::StudioGroundTextureReadback(const FString& Stage,bool Log) const{return StudioWorld&&Surface&&WildwoodStudio::GroundTextureReadback(Surface->GetMaterial(0),Stage,Log);}
 double AIsland::StudioArrivalYaw() const{return StudioRun?StudioRun->SpawnYaw:0.;}
 bool AIsland::StudioArrivalResident(int32& Near,int32& Canopy) const
 {
