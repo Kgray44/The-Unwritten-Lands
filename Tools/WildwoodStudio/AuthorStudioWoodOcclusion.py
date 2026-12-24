@@ -36,7 +36,8 @@ def dependency_closure(source):
             assert u.EditorAssetLibrary.does_asset_exist(package),f"Unresolved installed dependency: {package}"
     return sorted(seen)
 folder="/Game/Foundry/StudioWoodOcclusion"
-assert not (ROOT/"Content/Foundry/StudioWoodOcclusion").exists()
+outdir=ROOT/"Content/Foundry/StudioWoodOcclusion"
+assert not outdir.exists() or (outdir.is_dir() and not any(outdir.iterdir()))
 u.EditorAssetLibrary.make_directory(folder)
 from collections import Counter
 def histogram(dm):
@@ -67,7 +68,14 @@ for species in ("Norway_Spruce","European_Aspen"):
             if material_id:
                 _,removed=u.GeometryScript_Materials.delete_triangles_by_material_id(dm,material_id)
                 assert removed==n
+        # UE's GetAllTriangleMaterialIDs includes -1 for deleted sparse
+        # triangle-ID slots, not real triangles. Verify exact invalid-slot
+        # count and real count, compact IDs natively, then re-prove histogram.
+        sparse=histogram(dm);excluded=sum(v for k,v in original.items() if k!=0)
+        assert sparse.get(0)==original[0] and sparse.get(-1,0)==excluded and set(sparse)<={0,-1} and dm.get_triangle_count()==original[0]
+        u.GeometryScript_MeshRepair.compact_mesh(dm)
         assert histogram(dm)=={0:original[0]} and dm.get_triangle_count()==original[0]
+        u.log(f"STUDIO_WOOD_COMPACT source={source} excluded={excluded} sparse_holes={sparse.get(-1,0)} actual_kept={dm.get_triangle_count()}")
         old=mat[0]
         if bark not in materials:
             lib=u.MaterialEditingLibrary;usage=u.MaterialUsage.MATUSAGE_INSTANCED_STATIC_MESHES

@@ -7,7 +7,7 @@ class WoodOcclusionSource(unittest.TestCase):
         src=(ROOT/"Tools/WildwoodStudio/AuthorStudioWoodOcclusion.py").read_text()
         fresh=(ROOT/"Tools/WildwoodStudio/VerifyStudioWoodOcclusion.py").read_text()
         ast.parse(src);ast.parse(fresh)
-        for token in ("SOURCE_MODEL","delete_triangles_by_material_id","removed==n","histogram(dm)=={0:original[0]}","generate_distance_field_as_if_two_sided","PRIVATE_EXACT_TREE_SOURCE_COPY","publication_authority"):
+        for token in ("SOURCE_MODEL","delete_triangles_by_material_id","removed==n","compact_mesh(dm)","sparse.get(-1,0)==excluded","histogram(dm)=={0:original[0]}","generate_distance_field_as_if_two_sided","PRIVATE_EXACT_TREE_SOURCE_COPY","publication_authority"):
             self.assertIn(token,src)
         self.assertIn("verify_wood_distance_field",fresh)
         self.assertIn("proof is True",fresh)
