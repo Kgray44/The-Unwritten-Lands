@@ -138,7 +138,7 @@ bool UKestrelPractice::Start(AIsland* Land)
     if(!Kestrel::ValidSession(State.Equipment))return false;
     bArmed=true;Sequence=0;Frame=0;PriorAirControl=Movement->AirControl;
     State.Wing.Yaw=Kestrel::Wrap(FMath::DegreesToRadians(C->GetActorRotation().Yaw));
-    VisualOpen=0;VisualLoad={};LastVisualAt=-1;LastHarnessAt=-1;LastRenderedOpen=-1;LastHarnessOpen=-1;LastPressure=0;LastLift=0;LastSpeed=0;VisualWetness=0;PreviousWind=FVector::ZeroVector;
+    VisualOpen=0;VisualLoad={};WingCadence.Reset();HarnessCadence.Reset();LastRenderedOpen=-1;LastHarnessOpen=-1;LastPressure=0;LastLift=0;LastSpeed=0;VisualWetness=0;PreviousWind=FVector::ZeroVector;
     Movement->AddTickPrerequisiteComponent(this);
     C->LandedDelegate.AddUniqueDynamic(this,&UKestrelPractice::OnGliderLanded);
     C->OnCharacterMovementUpdated.AddUniqueDynamic(this,&UKestrelPractice::OnGliderMovementUpdated);
@@ -458,15 +458,21 @@ void UKestrelPractice::ShowWing(float Dt)
         HarnessMesh->SetRelativeTransform(Mount);
         WingMesh->SetRelativeTransform(FTransform(Mount.GetRotation(),Mount.TransformPosition(FVector(-20,0,60+Pose.Lift)),Mount.GetScale3D()));
     }
-    const double Now=FPlatformTime::Seconds();
-    if(NewWing||((VisualOpen>0||LastRenderedOpen!=VisualOpen)&&Now-LastVisualAt>=1./30.)){
-        Draw(*WingMesh,Kestrel::Mechanical::Wing(Pose),FinishMaterial,CanvasMaterial,NewWing,VisualWetness);LastRenderedOpen=VisualOpen;LastVisualAt=Now;
+    const bool WingMotion=VisualOpen>0.||LastRenderedOpen!=VisualOpen;
+    const bool FoldedEndpoint=VisualOpen==0.&&LastRenderedOpen!=0.;
+    // Active sail and rig deformation update at the display's useful 60 Hz
+    // budget rather than wall-clock 30 Hz. Carrier transforms remain per tick.
+    // Do not redraw a completely folded static sail or burst after a hitch.
+    if(WingCadence.Due(Dt,60.,WingMotion,NewWing||FoldedEndpoint)){
+        Draw(*WingMesh,Kestrel::Mechanical::Wing(Pose),FinishMaterial,CanvasMaterial,NewWing,VisualWetness);LastRenderedOpen=VisualOpen;
         LastRearAnchor=V(Kestrel::Mechanical::RearAnchor(Pose));LastFlapDegrees=Pose.FlapRadians*180./Kestrel::Pi;
     }
-    // Deforming strap points sample actual clavicle/pelvis/thigh bones at
-    // a bounded 30 Hz even with the wing folded. No physics or owner state.
-    if(NewHarness||Now-LastHarnessAt>=1./30.||(LastHarnessOpen!=0&&VisualOpen==0)){
-        Draw(*HarnessMesh,Kestrel::Mechanical::Harness(Pose,FitWebbing(*Walker.Get(),HarnessMesh->GetRelativeTransform())),FinishMaterial,CanvasMaterial,NewHarness,VisualWetness);LastHarnessOpen=VisualOpen;LastHarnessAt=Now;
+    // The body-contact guides can move while the sail is folded. Use the
+    // same bounded active cadence for walking, crouching and flight, and a
+    // lower idle refresh for breathing. This only changes presentation.
+    const bool BodyMoving=WingMotion||(Movement.IsValid()&&Movement->Velocity.SizeSquared()>400.)||Walker->bIsCrouched;
+    if(HarnessCadence.Due(Dt,BodyMoving?60.:30.,true,NewHarness||(LastHarnessOpen!=0&&VisualOpen==0))){
+        Draw(*HarnessMesh,Kestrel::Mechanical::Harness(Pose,FitWebbing(*Walker.Get(),HarnessMesh->GetRelativeTransform())),FinishMaterial,CanvasMaterial,NewHarness,VisualWetness);LastHarnessOpen=VisualOpen;
     }
 }
 // ACharacter::Landed broadcasts while still falling; movement owns the actual

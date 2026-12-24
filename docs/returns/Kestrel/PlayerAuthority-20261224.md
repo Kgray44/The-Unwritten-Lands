@@ -1,4 +1,4 @@
-# Kestrel — player authority and efficient swoops
+# Kestrel â€” player authority and efficient swoops
 
 Source base: c51c254d (Lantern playable 297 source). Local isolated candidate, not packaged or accepted in native Unreal.
 
@@ -16,7 +16,7 @@ The previous controller capped bank by the currently estimated one-g lift budget
 
 ## Portable proof
 
-Strict MSVC C++20 /W4 /WX tests. New production-path regression: low-speed bank remains commanded beyond 40 degrees and can be reversed, held incidence does not get silently overridden, a bank command does not inject flap/pitch trim, 60/120/240 Hz scripted actual force flight lands and conserves mechanical energy within numerical integration tolerance, and 125 ms presentation hitches do not change fixed-step results. From 175 m fixture with bank then dive and explicit pull, peak pre-pull 23.63–23.73 m/s; gains 17.35–17.63 m altitude while retaining >=12 m/s, peak pull load 1.98–1.99g. This is not a full native replay.
+Strict MSVC C++20 /W4 /WX tests. New production-path regression: low-speed bank remains commanded beyond 40 degrees and can be reversed, held incidence does not get silently overridden, a bank command does not inject flap/pitch trim, 60/120/240 Hz scripted actual force flight lands and conserves mechanical energy within numerical integration tolerance, and 125 ms presentation hitches do not change fixed-step results. From 175 m fixture with bank then dive and explicit pull, peak pre-pull 23.63â€“23.73 m/s; gains 17.35â€“17.63 m altitude while retaining >=12 m/s, peak pull load 1.98â€“1.99g. This is not a full native replay.
 
 ## Native qualification before publication
 
@@ -27,3 +27,7 @@ Use exact integration snapshot, separate disposable D: profiles and an unoccupie
 A historical false-pass could accept 42 degrees of peak bank with a 3.5-second automatic recovery and a tiny 0.35 m pull-up. The new native probe checks every held bank sample after reaching 35 degrees, rejects an involuntary drop below 30 degrees, verifies opposite input reaches -30 degrees, and checks 0.60 seconds of angle retention after release with auto-center off. Separate timestamped hold, reversal and release rows are independently checked by a portable verifier against continuous sampling, actual stall risk and carrier evidence. The new swoop gate demands a same-sample climb of at least 3 m (ordinary) or 5 m (high-speed) with >=12 m/s retained airspeed and a positive vertical velocity, plus physically consistent kinetic-to-potential energy and the existing dry landing and rendered screenshot gates. These are minimum gameplay qualification targets, not measured native results. Nine synthetic positive and negative parser tests guard the old false-pass shapes.
 
 Owner gaming mode defers all native compile, rendering, shader, staging and packaged verification. The checks above are source-level and portable only until a real exact-head Unreal flight is available. The explicit persistent gaming-mode admission guard was also tested independently and must remain active until the owner ends gaming mode.
+
+## Visual articulation cadence (gaming-mode source iteration)
+
+The former wing and harness rebuilt their geometry on 30 Hz wall-clock timers while pilot/carrier transforms moved every frame. This could visibly step moving cloth, flap and strap geometry, and made accelerated fixed-time captures depend on host wall-clock timing. Active wing and moving harness now use a 60 Hz simulation-time phase accumulator (idle harness remains 30 Hz); the folded sail avoids periodic redraw, deployment/fold endpoints update immediately, and a hitch never queues multiple redraws in one frame. Carrier transforms remain per frame and all flight physics/collision authority remains unchanged. The strict standalone MSVC test passed at 30/60/120/165/240 FPS, inactive and forced endpoint cases, and a 500 ms hitch. Native rendering smoothness, wing mesh work, frame pacing and harness fit still require exact editor/playable verification after gaming mode ends. This is a source hypothesis to address geometry stepping, not a claim that the reported jitter is resolved.
