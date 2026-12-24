@@ -29,6 +29,7 @@ namespace Paths {
 inline constexpr TCHAR FoliageCollection[]=TEXT("/Game/MSPresets/MS_Foliage_Material/MaterialParameterCollection/MPC_GlobalFoliageActor");
 #include "LanternAssets.inl"
 inline constexpr TCHAR NativeAlder[]=TEXT("/Game/Foundry/NativeWindStudy/SK_Forest04");
+inline constexpr TCHAR OriginalPivot[]=TEXT("/Game/BlackAlder/Geometry/PivotPainter/SM_BlackAlder_Forest_04_PP");
 inline constexpr const TCHAR* Aspen[]={TEXT("/Game/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/Tree_European_Aspen_01_A"),TEXT("/Game/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/Tree_European_Aspen_01_B"),TEXT("/Game/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/Tree_European_Aspen_01_C")};
 inline constexpr const TCHAR* AspenSapling[]={TEXT("/Game/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/Tree_European_Aspen_01_D")};
 inline constexpr TCHAR GroundVariant[]=TEXT("/Game/Foundry/RuntimeTerrain/MI_LanternWildwoodGround");
@@ -213,6 +214,10 @@ bool NativeAlderTrialRequested()
 {
     return AspenTrialRequested() && FParse::Param(FCommandLine::Get(),TEXT("LanternNativeAlderTrial")) && FParse::Param(FCommandLine::Get(),TEXT("LanternTwinSmoke"));
 }
+bool OriginalPivotTrialRequested()
+{
+    return NativeAlderTrialRequested() && FParse::Param(FCommandLine::Get(),TEXT("LanternOriginalPivotTrial"));
+}
 bool CanUseAspenYoung(double StockHeightCm)
 {
     if (!AspenTrialRequested() || StockHeightCm<=0.) return false;
@@ -231,6 +236,7 @@ bool Available()
         for (const auto Role:{Kind::Aspen,Kind::AspenSapling})
             for (const TCHAR* Path:Palette(Role)) if (!FPackageName::DoesPackageExist(Path)) return false;
     if (NativeAlderTrialRequested() && !FPackageName::DoesPackageExist(Paths::NativeAlder)) return false;
+    if (OriginalPivotTrialRequested() && !FPackageName::DoesPackageExist(Paths::OriginalPivot)) return false;
     return FPackageName::DoesPackageExist(Paths::GroundVariant) && FPackageName::DoesPackageExist(Paths::Floor) && FPackageName::DoesPackageExist(Paths::Base) &&
         FPackageName::DoesPackageExist(Paths::Normal) && FPackageName::DoesPackageExist(Paths::Pack) &&
         FPackageName::DoesPackageExist(Paths::CliffBase) && FPackageName::DoesPackageExist(Paths::CliffNormal) && FPackageName::DoesPackageExist(Paths::CliffPack) &&
@@ -313,6 +319,13 @@ bool Validate()
         if (!Mesh || Mesh->IsCompiling() || !Mesh->GetResourceForRendering() || !Mesh->GetResourceForRendering()->HasValidNaniteData() || Mesh->GetMaterials().Num()!=5 || Mesh->GetRefSkeleton().GetRawBoneNum()!=198) return false;
         for (const auto& Mat:Mesh->GetMaterials()) if (!Mat.MaterialInterface) return false;
         UE_LOG(LogTemp,Display,TEXT("LANTERN_NATIVE_ALDER_TRIAL explicit=1 bones=198 slots=5"));
+    }
+    if (OriginalPivotTrialRequested())
+    {
+        const auto* Mesh=Asset<UStaticMesh>(Paths::OriginalPivot);
+        if (!Mesh || Mesh->IsCompiling() || !Mesh->HasValidRenderData(true) || Mesh->GetStaticMaterials().Num()!=5) return false;
+        for (int32 Slot=0; Slot<5; ++Slot) if (!Mesh->GetMaterial(Slot) || StaticSourceMaterial(Mesh->GetMaterial(Slot))!=Mesh->GetMaterial(Slot)) return false;
+        UE_LOG(LogTemp,Display,TEXT("LANTERN_ORIGINAL_PIVOT_TRIAL explicit=1 slots=5 source_material=1"));
     }
     const bool bReady=Asset<UMaterialInterface>(Paths::GroundVariant) && Asset<UMaterialInterface>(Paths::Floor) && Asset<UTexture>(Paths::Base) &&
         Asset<UTexture>(Paths::Normal) && Asset<UTexture>(Paths::Pack) &&
@@ -613,18 +626,23 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
         // large mature forms, not an enlarged juvenile. The same stable hash
         // still selects among equally suitable actual scanned/source meshes.
         const auto Suitable=[&](double NativeHeight){return Height<=0. || (NativeHeight>1. && Height/NativeHeight>=.72 && Height/NativeHeight<=1.65);};
-        if (ArtRole==Kind::Spruce || ArtRole==Kind::SpruceSapling || ArtRole==Kind::Aspen || ArtRole==Kind::AspenSapling)
+        UStaticMesh* OriginalPivot=OriginalPivotTrialRequested() && ArtRole==Kind::Aspen && Height<=0. && Rules::Mix(Key^0x18ade12ull)%3==0 ? Asset<UStaticMesh>(Paths::OriginalPivot) : nullptr;
+        const double StockHeight=Old.GetSize().Z*Original.GetScale3D().Z;
+        if (OriginalPivot && OriginalPivot->GetBoundingBox().GetSize().Z>=StockHeight*.60 && OriginalPivot->GetBoundingBox().GetSize().Z<=StockHeight*2.4)
+        {
+            Art=OriginalPivot; ArtBounds=OriginalPivot->GetBoundingBox();
+        }
+        else if (ArtRole==Kind::Spruce || ArtRole==Kind::SpruceSapling || ArtRole==Kind::Aspen || ArtRole==Kind::AspenSapling)
         {
             auto* Mesh=Asset<USkeletalMesh>(Package(ArtRole,Key));
             // Diagnostic only: a deterministic subset of non-giant mature
             // Alder sites, never the saplings or designated Highwood giants.
             // Same canonical ID, transform, collision and base location.
-            if (NativeAlderTrialRequested() && ArtRole==Kind::Aspen && Height<=0. && Rules::Mix(Key^0x18ade12ull)%3==0)
+            if (NativeAlderTrialRequested() && !OriginalPivotTrialRequested() && ArtRole==Kind::Aspen && Height<=0. && Rules::Mix(Key^0x18ade12ull)%3==0)
             {
                 auto* Native=Asset<USkeletalMesh>(Paths::NativeAlder);
                 if (!Native) return false;
                 const double NativeHeight=Native->GetBounds().GetBox().GetSize().Z;
-                const double StockHeight=Old.GetSize().Z*Original.GetScale3D().Z;
                 if (NativeHeight>=StockHeight*.60 && NativeHeight<=StockHeight*2.4) Mesh=Native;
             }
             if (Height>0.)
@@ -861,6 +879,7 @@ bool AIsland::ReplaceLanternBatch(UHierarchicalInstancedStaticMeshComponent& Sto
             if (Mesh!=Stock.GetStaticMesh() && !Verdant::Lantern::BindStaticSourceMaterials(*Batch)) return false;
             Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision); Batch->SetCanEverAffectNavigation(false);
             Batch->SetGenerateOverlapEvents(false); Batch->SetCastShadow(true); Batch->SetEvaluateWorldPositionOffset(Tree);
+            if (OriginalPivotTrialRequested() && Mesh==Asset<UStaticMesh>(Paths::OriginalPivot)) UE_LOG(LogTemp,Display,TEXT("LANTERN_ORIGINAL_PIVOT_BATCH count=%d material_wpo=1"),Entry.Value.Num());
             Batch->SetCullDistances(TallMeshes.Contains(Entry.Key)?FMath::Max(StartCull,33000):StartCull,TallMeshes.Contains(Entry.Key)?FMath::Max(EndCull,41000):EndCull);
             if (Tree) Batch->SetWorldPositionOffsetDisableDistance(FMath::RoundToInt(100.f*FMath::Clamp(CanopyMotionDistance,0.f,350.f)));
             if (Mesh==Stock.GetStaticMesh())

@@ -17,4 +17,17 @@ def validate(raw,rows):
     assert witness=={k:pins[k] for k in ("report_sha256","source_files","bones","chains","triangles","slots","material_wpo")}
     for n,r in expected.items():
         assert n in files and all(files[n].get(k)==v for k,v in r.items()),n
+    validate_original_pivot(raw,rows)
+    return True
+
+def validate_original_pivot(raw,rows):
+    pins=json.loads(Path(__file__).with_name("AlderOriginalPivotPins.json").read_text(encoding="utf8"))
+    files={x["package"]:x for x in rows}
+    extras=set(pins["additive"])
+    witness=raw.get("original_pivot_trial")
+    if not extras.intersection(files) and witness is None:return False
+    assert extras<=set(files) and witness=={"audit_sha256":pins["audit_sha256"],"author_static_material":True}
+    assert len(pins["closure"])==72 and len(extras)==6
+    for x in pins["closure"]:
+        assert files[x["package"]]==x,x["package"]
     return True

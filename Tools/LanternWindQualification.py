@@ -143,11 +143,12 @@ def trial_solver_evidence(text,expected_mode=0):
     return {"previous":int(selected[0][0]),"active":expected_mode,"restored":int(restored[0][1])}
 
 
-def qualify_editor(job,engine,*,entry_only=False,native_alder_only=False):
+def qualify_editor(job,engine,*,entry_only=False,native_alder_only=False,original_pivot_only=False):
     if not job.get("editor_flight_gate") or not job.get("lantern_private"):raise RuntimeError("Exact private editor candidate required")
     require_job(job,engine,True);source=exact_source(job);project,identity=editor_identity(job,engine)
     trial=job["lantern_private"].get("aspen_trial") is True
     if bool(job["lantern_private"].get("native_alder_trial"))!=native_alder_only or (native_alder_only and (entry_only or not trial)):raise RuntimeError("Explicit focused native Alder diagnostic only")
+    if bool(job["lantern_private"].get("original_pivot_trial"))!=original_pivot_only or (original_pivot_only and not native_alder_only):raise RuntimeError("Explicit original pivot diagnostic only")
     if entry_only and not trial:raise RuntimeError("Explicit Aspen trial entry admission only")
     attempt=str(time.time_ns());tag=f"{job['id']:03}-Editor{'Entry' if entry_only else 'Wind'}-{attempt}"
     report=engine.LOG/(tag+".json")
@@ -161,13 +162,14 @@ def qualify_editor(job,engine,*,entry_only=False,native_alder_only=False):
         engine.player_window();engine.preflight();require_job(job,engine,True)
         profile.mkdir(parents=True)
         palette=REPO/"Tools/Verdant/Lantern/Palette.json"
-        commands=(AspenTrialWind.route(["SK_Forest04"]) if native_alder_only else entry_route() if entry_only else AspenTrialWind.route() if trial else WindSpecies.route(palette));frame=int(commands.split(",")[-1].split(":")[0])
+        commands=(AspenTrialWind.route(["SM_BlackAlder_Forest_04_PP"]) if original_pivot_only else AspenTrialWind.route(["SK_Forest04"]) if native_alder_only else entry_route() if entry_only else AspenTrialWind.route() if trial else WindSpecies.route(palette));frame=int(commands.split(",")[-1].split(":")[0])
         args=[engine.UE/"Engine/Binaries/Win64/UnrealEditor.exe",project,job["map"],"-game","-NoLiveCoding","-NoAutoRecompile","-NoP4","-NoRestoreOpenAssets",
               "-GenesisPackageSmoke","-LanternTwinSmoke","-WaymarkTest","-BookRoute","-CoveMenuReview","-unattended","-RenderOffscreen","-NoSound","-SaveToUserDir",
               f"-UserDir={profile}",f"-abslog={log}","-NoSplash","-Windowed","-ForceRes","-ResX=1600","-ResY=900","-Deterministic","-fps=24",
               f"-seconds={frame//24+18}",f"-ExecCmds=DisableAllScreenMessages,CsvProfile FRAMES={frame+10}","-csvExecCmds="+commands]
         if trial:args.append("-LanternAspenTrial")
         if native_alder_only:args.append("-LanternNativeAlderTrial")
+        if original_pivot_only:args.append("-LanternOriginalPivotTrial")
         env={**os.environ,"UNWRITTEN_REVIEW_ROOT":str(engine.ROOT),"UNWRITTEN_SMOKE_SIGNAL":str(signal)}
         started=time.monotonic()
         with process.open("xb") as out:
@@ -199,8 +201,14 @@ def qualify_editor(job,engine,*,entry_only=False,native_alder_only=False):
         rejected=re.search(r"LANTERN_VALIDATE_REJECT[^\r\n]*|GENESIS_NOTICE No safe landing[^\r\n]*|LANTERN_ROUTE command=\S+ ok=0",text)
         if rejected:proof.update(status="FAIL",error="Actual native wind route rejected: "+rejected.group(0));return proof
         if re.search(r"Invalid material .* used on Nanite static mesh|Default Material will be used in game|missing usage flag|WILDWOOD_REGROWTH fallback|LANDSCAPE stock fallback",text):raise RuntimeError("Actual native art fallback invalidates wind witness")
-        native=AspenTrialWind.inspect(log,species=["SK_Forest04"] if native_alder_only else None) if trial else WindSpecies.inspect(log,palette,require_visual_bounds=True)
-        if native_alder_only:
+        native=AspenTrialWind.inspect(log,species=["SM_BlackAlder_Forest_04_PP"] if original_pivot_only else ["SK_Forest04"] if native_alder_only else None,static=original_pivot_only) if trial else WindSpecies.inspect(log,palette,require_visual_bounds=True)
+        if original_pivot_only:
+            assert "LANTERN_ORIGINAL_PIVOT_TRIAL explicit=1 slots=5 source_material=1" in text
+            assert re.search(r"LANTERN_ORIGINAL_PIVOT_BATCH count=[1-9][0-9]* material_wpo=1",text)
+            asset=native["source_species"][0]
+            assert asset[0]=="/Game/BlackAlder/Geometry/PivotPainter/SM_BlackAlder_Forest_04_PP.SM_BlackAlder_Forest_04_PP" and "/Game/BlackAlder/Materials/PivotPainter/" in asset[1]
+            proof["original_pivot_diagnostic_only"]=True
+        elif native_alder_only:
             assert "LANTERN_NATIVE_ALDER_TRIAL explicit=1 bones=198 slots=5" in text
             assert re.search(r"LANTERN_NATIVE_ALDER_BATCH count=[1-9][0-9]* material_wpo=0",text)
             asset=native["source_species"][0]

@@ -388,6 +388,9 @@ def requested(root: Path, env=os.environ) -> dict | None:
     alder=AlderNativeAdmission.validate(raw,rows)
     if alder_trial and not alder:raise RuntimeError("Native Alder trial requires fresh exact private closure")
     if alder and not alder_trial:raise RuntimeError("Native Alder study is not release-authorized")
+    pivot=AlderNativeAdmission.validate_original_pivot(raw,rows)
+    explicit_pivot=env.get("UNWRITTEN_LANTERN_ORIGINAL_PIVOT_TRIAL")=="1"
+    if pivot!=explicit_pivot or (pivot and not alder_trial):raise RuntimeError("Explicit non-release original pivot diagnostic required")
     total = sum(x["bytes"] for x in rows)
     if shutil.disk_usage(root).free < FLOOR + 3*total:
         raise RuntimeError("Private Lantern copy/cook estimate would breach 30 GiB D: reserve")
@@ -398,7 +401,7 @@ def requested(root: Path, env=os.environ) -> dict | None:
             **({"ground_organic_finish":True} if version in (5,6) else {}),
             **({"ground_organic_glade":True} if version==6 else {}),
             **({"alder_wind_bounded":True} if bounded_alder_wind(raw.get("runtime_alder_wind")) else {}),
-            **({"aspen_derived":True} if aspen else {}),**({"aspen_trial":True} if trial else {}),**({"native_alder_trial":True} if alder_trial else {})}
+            **({"aspen_derived":True} if aspen else {}),**({"aspen_trial":True} if trial else {}),**({"native_alder_trial":True} if alder_trial else {}),**({"original_pivot_trial":True} if pivot else {})}
 
 
 def _write_ledger(path: Path, rows: list[dict]) -> None:
@@ -433,6 +436,8 @@ def verify_aspen_ticket(ticket,rows):
     present=any(r["package"].startswith(AspenAdmission.ROOT) for r in rows)
     if bool(ticket.get("aspen_derived"))!=present or (ticket.get("aspen_trial") and not present):
         raise RuntimeError("Private Aspen ticket differs from exact receipt")
+    pivot=any(r["package"]=="Content/BlackAlder/Geometry/PivotPainter/SM_BlackAlder_Forest_04_PP.uasset" for r in rows)
+    if bool(ticket.get("original_pivot_trial"))!=pivot or (pivot and not ticket.get("native_alder_trial")):raise RuntimeError("Original pivot diagnostic ticket mismatch")
     alder=any(r["package"].startswith(AlderNativeAdmission.PREFIX) for r in rows)
     if bool(ticket.get("native_alder_trial"))!=alder or (alder and not ticket.get("aspen_trial")):
         raise RuntimeError("Private native Alder trial ticket differs from exact receipt")
