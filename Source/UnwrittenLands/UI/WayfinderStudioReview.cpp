@@ -2,6 +2,7 @@
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "WayfinderMenu.h"
 #include "../WildwoodStudio/StudioRoute.h"
+#include "../Verdant/LanternPalette.h"
 #include "Engine/World.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/Character.h"
@@ -77,6 +78,12 @@ bool AWayfinderHUD::StudioReviewStep(float)
         case 0:
         {
             if(Menu||!Walker->GetCharacterMovement()->IsMovingOnGround())return Now<ReviewAt+40.?true:Fail(TEXT("actual dry ground arrival"));
+            const double Amp=Verdant::Lantern::DynamicWindAmplitude(GetWorld());
+            if(!Verdant::Lantern::HasDynamicWind(GetWorld()))return Fail(TEXT("actual wind subsystem not admitted"));
+            if(!FMath::IsFinite(Amp)||Amp<0.)return Now<ReviewAt+40.?true:Fail(TEXT("native wind still unresolved after rendering"));
+            const double Wind=Site->WindAt(GetWorld()->GetTimeSeconds()).Size();
+            if(Wind>.05&&Amp<=0.)return Now<ReviewAt+40.?true:Fail(TEXT("nonzero live wind not resolved"));
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_WIND_OWNER phase=%d actual_subsystem=1 amplitude=%.6f wind_mps=%.6f"),Phase,Amp,Wind);
             const auto R=Site->SampleEnvironment(Walker->GetActorLocation());double Floor=0.;
             if(!R.bValid||R.Water.Valid||!Site->FloorAt(Walker->GetActorLocation(),Floor))return Fail(TEXT("authoritative floor readback"));
             if(Phase==3){

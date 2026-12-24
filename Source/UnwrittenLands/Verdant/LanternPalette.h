@@ -29,6 +29,7 @@ FTransform Fit(const FTransform& Original,const FBox& OriginalBounds,const FBox&
 void Record(const FString& Role,const FString& Asset,const TArray<FTransform>& Poses);
 UMaterialInterface* ComparisonFloor(UMaterialInterface* Canonical);
 bool ConfigureFloor(UMaterialInstanceDynamic* Ground);
+bool HasDynamicWind(UWorld* World);
 double DynamicWindAmplitude(UWorld* World);
 void ApplyWind(UWorld* World,const FVector2D& Wind,double ReferenceSpeed);
 }

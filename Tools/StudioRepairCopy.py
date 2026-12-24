@@ -13,13 +13,15 @@ import StudioProject as S
 from StudioNative import foreign_native
 
 ORIGIN="5289585ea13dda83181c92876362dd8b35e5a473"
-BASE="b166209836e4dcbf672db0e3760d248799df5fe2"
-PRIOR_ATTEMPT="retry1"
+BASE="1a979a83b0d72d258536d0bb697abb72832722d6"
+PRIOR_ATTEMPT="retry2"
 EXPECTED_NATIVE={
     "Source/UnwrittenLands/WildwoodStudio/ForestArtNative.cpp",
     "Source/UnwrittenLands/UI/WayfinderStudioReview.cpp",
+    "Source/UnwrittenLands/Verdant/LanternPalette.cpp",
+    "Source/UnwrittenLands/Verdant/LanternPalette.h",
 }
-EXPECTED_TOOLS={"Tools/StudioNative.py","Tools/StudioRepairCopy.py","Tools/PlayStudio.ps1"}
+EXPECTED_TOOLS={"Tools/StudioNative.py","Tools/StudioRepairCopy.py"}
 def sha(path):
     h=hashlib.sha256()
     with path.open("rb") as f:
@@ -64,7 +66,7 @@ def repair(commit,attempt):
     if failure.get("source")!=BASE or failure.get("status")!="FAIL" or failure.get("editor_exit")!=0 or failure.get("copy_receipt_sha256")!=sha(original) or old.get("source")!=BASE or Path(old.get("project",""))!=work or not isinstance(failure.get("game_exit"),int):
         raise RuntimeError("Actual failed native admission/receipt mismatch")
     raw=log.read_text(errors="replace")
-    for error in ("STUDIO_GROUND mode=exact_reference admitted=1","STUDIO_ART crown admission failed","STUDIO_WORLD refused"):
+    for error in ("STUDIO_GROUND mode=exact_reference admitted=1","Native Studio DynamicWind subsystem unavailable","STUDIO_WORLD refused"):
         if error not in raw:raise RuntimeError("Actual native admission failure not present")
     mode_rows=[line.split("\t",1) for line in S.git("diff","--name-status",BASE,commit).splitlines()]
     changed={name for _,name in mode_rows}

@@ -475,6 +475,8 @@ FTransform Fit(const FTransform& Original,const FBox& Old,const FBox& Art,bool T
     Result.SetLocation(Original.TransformPosition(SourceHeel)-Result.TransformVector(ArtHeel));
     return Result;
 }
+bool HasDynamicWind(UWorld* World)
+{ return DynamicWind(World)!=nullptr; }
 double DynamicWindAmplitude(UWorld* World)
 {
     if (auto* Dynamic=DynamicWind(World)) return Dynamic->GetBlendedWindAmplitude();

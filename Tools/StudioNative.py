@@ -4,7 +4,7 @@ Never runs on import or changes the normal package registry. Full native work
 requires the global worker lease, real owner idle state, and exact copy receipt.
 """
 from __future__ import annotations
-import argparse,hashlib,json,os,re,struct,subprocess as sp,time,sys
+import argparse,hashlib,json,math,os,re,struct,subprocess as sp,time,sys
 from pathlib import Path
 import psutil
 from StudioProject import ROOT,REPO,PROJECT_ROOT,regular,git,sha,source_identity
@@ -22,6 +22,9 @@ def inspect(log,profile,commit,attempt,exit_code):
     worlds=re.findall(r"STUDIO_WORLD ready=1 version=1 seed=([a-f0-9]+) digest=([a-f0-9]+) mesh_vertices=(\d+) triangles=(\d+) water_triangles=(\d+)",data)
     if len(worlds)!=2 or worlds[0]!=worlds[1] or worlds[0][0]!="57494c44574f4f44" or worlds[0][2]!="263169" or worlds[0][3]!="524288" or int(worlds[0][4])<=0:
         raise RuntimeError("Exact new terrain/collision/water receipt absent or differs on re-entry")
+    wind=re.findall(r"STUDIO_WIND_OWNER phase=(\d+) actual_subsystem=1 amplitude=([.\d]+) wind_mps=([.\d]+)",data)
+    if [phase for phase,amp,speed in wind]!=["1","3"] or any(not math.isfinite(float(amp)) or not math.isfinite(float(speed)) or float(amp)<0 or (float(speed)>.05 and float(amp)<=0) for phase,amp,speed in wind):
+        raise RuntimeError("Native wind provider must resolve after rendering each real visit")
     walks=re.findall(r"STUDIO_REVIEW walked_cm=([\d.]+)",data)
     if len(walks)!=1 or float(walks[0])<200 or data.count("STUDIO_REVIEW_LOCAL PASS menu_travel=1 real_walk=1 no_saves=1 return=1 reentry=1")!=1:
         raise RuntimeError("Actual walking and return verification absent")
@@ -48,7 +51,7 @@ def inspect(log,profile,commit,attempt,exit_code):
         images[name]={"width":w,"height":h,"sha256":sha(path),"file":str(path)}
     if len({x["sha256"] for x in images.values()})!=len(images):raise RuntimeError("Duplicate native frames")
     return {"status":"LOCAL_EDITOR_ROUTE_PASS_PENDING_VISUAL_REVIEW","source":commit,"terrain_digest":worlds[0][1],
-            "walk_cm":float(walks[0]),"actual_tile_records":len(tiles),"native_art":art,"images":images,
+            "walk_cm":float(walks[0]),"actual_tile_records":len(tiles),"wind_owner":[{"phase":int(p),"amplitude":float(a),"wind_mps":float(w)} for p,a,w in wind],"native_art":art,"images":images,
             "saved_journey_authority":False,"package_built":False}
 
 def foreign_native(owned=None):

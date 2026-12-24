@@ -262,7 +262,8 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
             auto* Art=Resolve<USkeletalMesh>(Package);
             FString Readiness;
             if(!EnsureSkinReady(Art,Group.Kind,Group.Variant,Readiness))return Fail(Readiness);
-            if(Verdant::Lantern::DynamicWindAmplitude(Owner.GetWorld())<0.)return Fail(TEXT("Native Studio DynamicWind subsystem unavailable"));
+            // The plugin blended amplitude is initially -1 before its first render resolve.
+            if(!Verdant::Lantern::HasDynamicWind(Owner.GetWorld()))return Fail(TEXT("Native Studio DynamicWind subsystem unavailable"));
             const FBox Bounds=Art->GetBounds().GetBox();if(!Bounds.IsValid||Bounds.GetSize().Z<=0.)return Fail(TEXT("Invalid tree bounds"));
             auto* Batch=NewObject<UInstancedSkinnedMeshComponent>(&Owner,NAME_None,RF_Transient|RF_DuplicateTransient);Attach(Batch);
             Batch->SetSkinnedAssetAndUpdate(Art);Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);Batch->SetCanEverAffectNavigation(false);
