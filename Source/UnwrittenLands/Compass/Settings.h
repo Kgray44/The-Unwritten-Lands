@@ -17,8 +17,17 @@ struct Adapter {
     std::function<Result(const Values&)> Commit;
     std::function<Result(const Values&)> Rollback;
     std::function<std::optional<Value>(const Id&)> Requested;
+    // Optional owner classification for deferred effective mismatches. A saved
+    // value may be inactive for a quality, method or capability prerequisite
+    // rather than needing a restart. A missing answer preserves old behavior.
+    std::function<std::optional<bool>(const Id&)> RestartPending;
 };
 using Adapters=std::map<std::string,Adapter>;
+inline bool OwnerRestartPending(const Definition& d,const Adapter* a,const Value& effective,const Value& requested){
+    if((d.Activation!=Timing::Restart&&d.Activation!=Timing::Reload)||SameValue(effective,requested))return false;
+    if(a&&a->RestartPending){if(const auto pending=a->RestartPending(d.Id))return *pending;}
+    return true;
+}
 struct Context {
     std::string ProfileId, WorldId;
     Scope ActiveScope=Scope::Profile;
@@ -60,6 +69,7 @@ struct ApplyResult {
     std::string Reason;
     std::uint64_t Revision=0;
     Values Effective, Deferred;
+    std::set<Id> RestartRequired; // subset of Deferred whose owner confirms restart/reload
     explicit operator bool()const{return Ok;}
 };
 
@@ -161,7 +171,7 @@ public:
 
         auto edit=Draft.find(d->Id);if(edit!=Draft.end())out.Pending=edit->second;
         out.Modified=!SameValue(out.Pending.value_or(out.Requested),d->Default);
-        out.RestartPending=(d->Activation==Timing::Restart||d->Activation==Timing::Reload)&&out.Effective&&!SameValue(*out.Effective,out.Requested);
+        out.RestartPending=out.Effective&&desired&&OwnerRestartPending(*d,a,*out.Effective,*desired);
         out.Locked=Personal.Locks.count(d->Id)>0;
         if(!Catalog.Ready()){out.Reason="Registry not sealed";return out;}
         if(RecoveryNeeded){out.Reason="Previous transaction needs recovery";return out;}
@@ -379,7 +389,7 @@ public:
                     if(!prior||!SameValue(*prior,p.second)||!effective||!SameValue(*effective,g.PriorEffective.at(p.first)))RecoveryNeeded=true;
                 }
             }
-            result.RecoveryRequired=RecoveryNeeded;result.Effective.clear();result.Deferred.clear();
+            result.RecoveryRequired=RecoveryNeeded;result.Effective.clear();result.Deferred.clear();result.RestartRequired.clear();
         };
         for(auto& g:groups){
             for(const auto& p:g.Next){const auto* d=Catalog.Find(p.first);if(auto r=Authorized(*d,State,true);!r){result.Reason=r.Reason;rollback();return result;}}
@@ -393,6 +403,7 @@ public:
                 if(!SameValue(*actual,p.second)){
                     if(d->Activation!=Timing::Restart&&d->Activation!=Timing::Reload){result.Reason="Effective value differs: "+p.first;rollback();return result;}
                     result.Deferred.emplace(p.first,p.second);
+                    if(OwnerRestartPending(*d,&a,*actual,*desired))result.RestartRequired.insert(p.first);
                 }
                 result.Effective.emplace(p.first,*actual);
             }

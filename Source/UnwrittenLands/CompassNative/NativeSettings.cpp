@@ -6,6 +6,7 @@
 #include "../UI/HighwoodSky.h"
 #include "../UI/WayfinderII/RenderScale.h"
 #include "../Radiance/Raster.h"
+#include "../Radiance/TracingPolicy.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Engine/DirectionalLight.h"
 #include "Engine/Engine.h"
@@ -62,24 +63,6 @@ Value Int(int32 V){return std::int64_t(V);}
 IConsoleVariable* Var(const TCHAR* Name){return IConsoleManager::Get().FindConsoleVariable(Name);}
 int32 NativeInt(const TCHAR* Name){auto* V=Var(Name);return V ? V->GetInt() : -1;}
 UGameUserSettings* UserSettings(){return GEngine ? GEngine->GetGameUserSettings() : nullptr;}
-struct FTraceState
-{
-    bool Capable=false, Master=false, GI=false, Reflections=false, Sun=false, Mist=false;
-};
-FTraceState TraceState(UWorld* World)
-{
-    FTraceState S;
-    S.Capable=FieldVideo::Capable(); S.Master=FieldVideo::Running();
-    const bool Lumen=S.Master&&NativeInt(TEXT("r.Lumen.HardwareRayTracing"))==1;
-    S.GI=Lumen&&NativeInt(TEXT("sg.GlobalIlluminationQuality"))>=2&&NativeInt(TEXT("r.DynamicGlobalIlluminationMethod"))==1&&NativeInt(TEXT("r.Lumen.DiffuseIndirect.Allow"))==1;
-    S.Reflections=Lumen&&NativeInt(TEXT("sg.ReflectionQuality"))>=2&&NativeInt(TEXT("r.ReflectionMethod"))==1&&NativeInt(TEXT("r.Lumen.Reflections.Allow"))==1;
-    if(World&&S.Master)for(TActorIterator<ADirectionalLight> It(World);It;++It)
-        if(const auto* L=It->FindComponentByClass<UDirectionalLightComponent>(); L&&L->IsUsedAsAtmosphereSunLight()&&
-            L->Mobility==EComponentMobility::Movable&&L->CastShadows&&L->CastDynamicShadows&&
-            L->GetCastRaytracedShadow()==ECastRayTracedShadow::Enabled) S.Sun=true;
-    S.Mist=S.Sun&&NativeInt(TEXT("r.VolumetricFog.InjectRaytracedLights"))==1&&NativeInt(TEXT("r.VolumetricFog"))==1;
-    return S;
-}
 struct FScaleDriver
 {
     IConsoleVariable* Screen=Var(TEXT("r.ScreenPercentage"));
@@ -249,7 +232,7 @@ std::vector<FEntry> Entries()
     E.push_back(Integer(Def("Flight.Steering.Smoothing",Group::Handling,"Flight","Handling","Glider smoothing","Controls existing glider command filter strength.","More gradual response, smoother adjustments.","Faster, more immediate steering.","65% default.","Local control response, not changed aerodynamic laws.",Depth::Simple),Group::Handling,[](const FStage& S){return S.Smoothing;},[](FStage& S,int32 V){S.Smoothing=V;},65,0,100,1,"%")); E.back().D.Aliases={"turning feels slow","mouse glider","jitter","flight smoothing"};
     E.push_back(Bool(Def("Developer.Performance.FPS",Group::Diagnostic,"Developer","Performance","Engine FPS counter","Shows the existing live engine frame-rate counter.","On displays the counter.","Off keeps the view clean.","Off for ordinary play.","Small HUD cost; no benchmark.",Depth::Expert),Group::Diagnostic,[](const FStage& S){return S.FPS;},[](FStage& S,bool V){S.FPS=V;},false));
     qualityBool(Def("Graphics.Hardware.RayTracing",Group::Quality,"Graphics","Hardware lighting","Hardware rays","Selects the saved hardware ray-tracing master preference. Actual active engine tracing is read separately.","On requests hardware ray tracing after full restart.","Off requests conventional tracing after restart.","Off unless hardware tracing is desired.","Extra acceleration structures and GPU memory.",Depth::Simple),&FieldVideo::FQuality::Hardware); E.back().D.Activation=Timing::Restart; E.back().D.RequiredCapability="radiance.hardware-rays";
-    qualityBool(Def("Graphics.Hardware.Lumen",Group::Quality,"Graphics","Hardware lighting","Hardware Lumen","Selects hardware acceleration for Lumen GI and reflections. Both groups need High or better.","Hardware world lighting and reflections when supported.","Software Lumen or existing renderer path.","Use Hardware GI only when actual renderer supports it.","Can increase GPU and VRAM cost.",Depth::Advanced),&FieldVideo::FQuality::Lumen,TEXT("r.Lumen.HardwareRayTracing")); E.back().D.Activation=Timing::Restart; E.back().D.RequiredCapability="radiance.hardware-rays";
+    qualityBool(Def("Graphics.Hardware.Lumen",Group::Quality,"Graphics","Hardware lighting","Hardware Lumen","Selects shared hardware Lumen acceleration. Both groups need High or better for combined coverage, but actual GI and reflections are independently active.","Hardware world lighting and reflections when supported.","Software Lumen or existing renderer path.","Use Hardware GI only when actual renderer supports it.","Can increase GPU and VRAM cost.",Depth::Advanced),&FieldVideo::FQuality::Lumen,TEXT("r.Lumen.HardwareRayTracing")); E.back().D.Activation=Timing::Restart; E.back().D.RequiredCapability="radiance.hardware-rays";
     E.back().D.Dependencies.push_back({"Graphics.Hardware.RayTracing",Value(true)});
     qualityBool(Def("Graphics.Hardware.Sun",Group::Quality,"Graphics","Hardware lighting","Ray-traced sunlight","Requests ray-traced directional shadows for the actual atmospheric movable sun.","Ray traced sun shadows when master active.","Virtual shadow maps or project shadow path.","Off retains conventional shadows; independent from hardware GI.","Extra GPU shadow cost.",Depth::Advanced),&FieldVideo::FQuality::Sun); E.back().D.Activation=Timing::Restart; E.back().D.RequiredCapability="radiance.hardware-rays";
     E.back().D.Dependencies.push_back({"Graphics.Hardware.RayTracing",Value(true)});
@@ -368,6 +351,7 @@ struct FNativeSettings::FImpl
     }
     bool LocalOwner() const{return IsInGameThread()&&PC.IsValid()&&PC->IsLocalController()&&PC->GetLocalPlayer()!=nullptr;}
     bool PrimaryDeviceOwner() const{return LocalOwner()&&PC->GetLocalPlayer()->GetLocalPlayerIndex()==0;}
+    bool RendererOwner()const{return PrimaryDeviceOwner()&&GEngine&&GEngine->GameViewport&&GEngine->GameViewport->GetWorld()==PC->GetWorld();}
     bool ProfileOwner()const{return LocalOwner()&&Pref.IsValid()&&Pref->GetLocalPlayer()==PC->GetLocalPlayer();}
     std::set<std::string> Capabilities()const
     {
@@ -389,7 +373,7 @@ struct FNativeSettings::FImpl
             if(Pref->CanStoreFPS())C.insert("wayfinder.diagnostics");
 #endif
         }
-        if(PrimaryDeviceOwner()&&UserSettings()&&GConfig&&!FieldVideo::Previewing())
+        if(RendererOwner()&&UserSettings()&&GConfig&&!FieldVideo::Previewing())
         {
             C.insert("radiance.settings");C.insert("engine.display");
             if(FieldVideo::Capable())C.insert("radiance.hardware-rays");
@@ -452,16 +436,19 @@ struct FNativeSettings::FImpl
         if(!Requested&&Key=="Display.HDR.Enabled")S.Output.HDR=FieldVideo::Panel().Active;
         if(!Requested&&Entry->G==Group::Quality)
         {
-            if(Key=="Graphics.Hardware.RayTracing")return Value(FieldVideo::Running());
+            if(Key=="Graphics.Hardware.RayTracing"){if(!RendererOwner())return std::nullopt;return Value(FieldVideo::TracingState().Master); }
             if(Key=="Graphics.Hardware.Lumen"||Key=="Graphics.Hardware.Sun"||Key=="Graphics.Hardware.Mist"||Key=="Graphics.Hardware.ReflectionHitLighting"||Key=="Graphics.Hardware.SunSamples")
             {
-                const auto Trace=TraceState(PC->GetWorld());
-                if(Key=="Graphics.Hardware.Lumen")return Value(Trace.GI&&Trace.Reflections);
+                if(!RendererOwner())return std::nullopt;
+                const auto Trace=FieldVideo::TracingState();
+                // One requested Lumen switch covers two independent render paths.
+                // Partial coverage is active, never falsely reported as all off.
+                if(Key=="Graphics.Hardware.Lumen")return Value(Radiance::Tracing::AnyLumen(Trace.GI,Trace.Reflections));
                 if(Key=="Graphics.Hardware.Sun")return Value(Trace.Sun);
                 if(Key=="Graphics.Hardware.Mist")return Value(Trace.Mist);
-                if(Key=="Graphics.Hardware.ReflectionHitLighting"&&Trace.Reflections)
+                if(Key=="Graphics.Hardware.ReflectionHitLighting")
                 { const auto V=NativeInt(TEXT("r.Lumen.HardwareRayTracing.LightingMode"));if(V<0)return std::nullopt;S.Quality.Reflections=(V==2); }
-                if(Key=="Graphics.Hardware.SunSamples"&&Trace.Sun)
+                if(Key=="Graphics.Hardware.SunSamples")
                 { const auto V=NativeInt(TEXT("r.RayTracing.Shadows.SamplesPerPixel"));if(V!=1&&V!=2)return std::nullopt;S.Quality.Samples=V; }
             }
             if(!ExplicitQualityAgrees(Key,S.Quality))return std::nullopt;
@@ -658,6 +645,12 @@ Adapters FNativeSettings::MakeAdapters()
         V.Prepare=[this,G](const Values& Changes){return Impl->Prepare(G,Changes);};
         V.Commit=[this,G](const Values& Changes){EndCompare();return Impl->Write(G,Changes,false);};
         V.Rollback=[this,G](const Values& Changes){EndCompare();return Impl->Write(G,Changes,true);};
+        V.RestartPending=[this,G](const Id& Key)->std::optional<bool>{
+            if(G!=Group::Quality||!Key.starts_with("Graphics.Hardware."))return std::nullopt;
+            if(!Impl->RendererOwner())return false;
+            const auto Saved=FieldVideo::Quality();const auto Actual=FieldVideo::TracingState();
+            return Radiance::Tracing::MasterRestartPending(Actual.Capable,Saved.Hardware,Actual.Master,Actual.MasterControlBlocked);
+        };
         A.emplace(Owner(G),std::move(V));
     }
     return A;
@@ -666,12 +659,24 @@ std::set<std::string> FNativeSettings::Capabilities()const{return Impl->Capabili
 bool FNativeSettings::NeedsConfirmedDisplayRoute(const Id& Setting)const{const auto* E=Impl->Find(Setting);return E&&E->G==Group::DisplayRisk;}
 FString FNativeSettings::ActualTracingStatus()const
 {
-    if(!Impl->LocalOwner())return TEXT("No local renderer readback available.");
-    const auto Q=FieldVideo::Quality();const auto S=TraceState(Impl->PC->GetWorld());
-    FString Status=FString::Printf(TEXT("Hardware rays: saved %s / active %s / supported %s. Hardware GI %s, reflections %s, traced sun %s, mist %s. %s"),
+    if(!Impl->RendererOwner())return TEXT("No actual local renderer owner readback available.");
+    const auto Q=FieldVideo::Quality();const auto S=FieldVideo::TracingState();
+    using namespace Radiance::Tracing;
+    const TCHAR* ActiveCoverage=TEXT("Neither GI nor reflections");
+    switch(Coverage(S.GI,S.Reflections)){
+    case ECoverage::Both:ActiveCoverage=TEXT("GI and reflections");break;
+    case ECoverage::GIOnly:ActiveCoverage=TEXT("GI only");break;
+    case ECoverage::ReflectionsOnly:ActiveCoverage=TEXT("Reflections only");break;
+    default:break;}
+    const TCHAR* Restart=TEXT("Current master matches the saved preference; Lumen coverage also depends on independent quality, methods and allow flags.");
+    if(!S.Capable)Restart=TEXT("Hardware tracing unavailable; no restart promise.");
+    else if(Q.Hardware!=S.Master&&S.MasterControlBlocked)Restart=TEXT("Master is held by an unavailable or external control; saved request differs and restart alone is not guaranteed.");
+    else if(MasterRestartPending(S.Capable,Q.Hardware,S.Master,S.MasterControlBlocked))Restart=TEXT("Full restart required for the saved hardware master preference.");
+    FString Status=FString::Printf(TEXT("Hardware rays: saved %s / active %s / supported %s. Hardware Lumen: saved %s / renderer gate %s. Active coverage: %s. Hardware GI %s (group %d), reflections %s (group %d), traced sun %s, mist %s. %s"),
         Q.Hardware?TEXT("On"):TEXT("Off"),S.Master?TEXT("On"):TEXT("Off"),S.Capable?TEXT("Yes"):TEXT("No"),
-        S.GI?TEXT("On"):TEXT("Off"),S.Reflections?TEXT("On"):TEXT("Off"),S.Sun?TEXT("On"):TEXT("Off"),S.Mist?TEXT("On"):TEXT("Off"),
-        Q.Hardware!=S.Master?TEXT("Restart required for the saved hardware preference."):TEXT("Current master state matches the saved preference."));
+        Q.Lumen?TEXT("On"):TEXT("Off"),S.LumenCVar<0?TEXT("Unknown"):S.LumenCVar==1?TEXT("On"):TEXT("Off"),ActiveCoverage,
+        S.GI?TEXT("On"):TEXT("Off"),S.GIQuality,S.Reflections?TEXT("On"):TEXT("Off"),S.ReflectionQuality,
+        S.Sun?TEXT("On"):TEXT("Off"),S.Mist?TEXT("On"):TEXT("Off"),Restart);
     FIntPoint Input,Output;
     if(Radiance::LastRaster(Input,Output))Status+=FString::Printf(TEXT(" Last rendered view %d x %d, output %d x %d."),Input.X,Input.Y,Output.X,Output.Y);
     return Status;

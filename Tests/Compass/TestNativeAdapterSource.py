@@ -46,8 +46,11 @@ class NativeAdapterSource(unittest.TestCase):
         for name in ('Hardware','Sun','Lumen','Fog','Reflections','Samples','Shelter','Grid','Clouds','Contact','Distance','AO','Indirect','AA','Sharp','Dynamic','Focus','Bloom','Flare','Grain','Fringe'):
             self.assertRegex(fields,r'\b'+name+r'\b')
             self.assertIn('&FieldVideo::FQuality::'+name,BRIDGE)
-        for name in ('FieldVideo::Running()', 'FieldVideo::Quality()', 'FieldVideo::Save(Next.Quality)', 'r.Lumen.DiffuseIndirect.Allow','r.Lumen.Reflections.Allow','GetCastRaytracedShadow()', 'r.VolumetricFog','Radiance::LastRaster'):
+        for name in ('FieldVideo::TracingState()', 'FieldVideo::Quality()', 'FieldVideo::Save(Next.Quality)', 'Radiance::LastRaster'):
             self.assertIn(name,BRIDGE)
+        owner=(SRC/'UI/FieldVideo.cpp').read_text(encoding='utf8')
+        for name in ('r.Lumen.DiffuseIndirect.Allow','r.Lumen.Reflections.Allow','GetCastRaytracedShadow()', 'r.VolumetricFog'):
+            self.assertIn(name,owner)
         self.assertIn('Timing::Restart',BRIDGE)
     def test_risky_display_does_not_invent_direct_commit(self):
         self.assertIn('Timing::ConfirmedPreview',BRIDGE)
@@ -136,5 +139,27 @@ class NativeAdapterSource(unittest.TestCase):
         for name in ('FlightSpeedText(Flight.AirspeedMs)','VerticalText(Flight.VerticalMs)','LiftText(Flight.LiftN)'):
             self.assertIn(name,flight)
         self.assertIn('Flight=Rig->FieldReadout()',flight)
+
+    def test_actual_tracing_partial_coverage_and_restart_classification(self):
+        owner=(SRC/'UI/FieldVideo.cpp').read_text(encoding='utf8')
+        policy=(SRC/'Radiance/TracingPolicy.h').read_text(encoding='utf8')
+        core=(SRC/'Compass/Settings.h').read_text(encoding='utf8')
+        self.assertIn('AnyLumen(Trace.GI,Trace.Reflections)',BRIDGE)
+        self.assertNotIn('Trace.GI&&Trace.Reflections',BRIDGE)
+        self.assertIn('Active coverage: %s',BRIDGE)
+        self.assertIn('Hardware Lumen: saved %s / renderer gate %s',BRIDGE)
+        self.assertIn('Actual.MasterControlBlocked',BRIDGE)
+        self.assertIn('V.RestartPending=',BRIDGE)
+        self.assertIn('RendererOwner()',BRIDGE)
+        self.assertIn('S.GI=Radiance::Tracing::EffectiveLumen',owner)
+        self.assertIn('S.Reflections=Radiance::Tracing::EffectiveLumen',owner)
+        self.assertIn('Master->TestFlags(ECVF_ReadOnly)',owner)
+        self.assertIn('>=ECVF_SetByCommandline',owner)
+        self.assertIn('return GI || Reflections;',policy)
+        self.assertIn('Capable && SavedMaster!=ActiveMaster && !ControlBlocked',policy)
+        self.assertIn('OwnerRestartPending(*d,a,*out.Effective,*desired)',core)
+        self.assertIn('result.Deferred.emplace(p.first,p.second)',core)
+        self.assertIn('result.RestartRequired.insert(p.first)',core)
+        self.assertIn('result.RestartRequired.clear()',core)
 
 if __name__=='__main__':unittest.main()

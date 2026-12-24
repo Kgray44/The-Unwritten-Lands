@@ -59,7 +59,21 @@ int main(){
     assert(s.Apply("nav1").Replayed);assert(local.Writes==1);
     assert(s.Edit(nav.Id,false));assert(!s.Apply("nav1"));s.Discard();
     assert(s.Edit(motion.Id,false));video.RejectCommit=true;auto failed=s.Apply("fail");assert(!failed&&!failed.RecoveryRequired&&std::get<bool>(video.Active.at(motion.Id)));video.RejectCommit=false;s.Discard();
-    assert(s.Edit(restart.Id,true));auto deferred=s.Apply("restart");assert(deferred&&deferred.Deferred.count(restart.Id)&&s.Current(restart.Id).RestartPending);
+    assert(s.Edit(restart.Id,true));auto deferred=s.Apply("restart");assert(deferred&&deferred.Deferred.count(restart.Id)&&deferred.RestartRequired.count(restart.Id)&&s.Current(restart.Id).RestartPending);
+    // An owner can admit a saved/effective mismatch without claiming that a restart
+    // will cure an inactive quality/method or externally held hardware master.
+    adapters.at("Restart").RestartPending=[](const Id&)->std::optional<bool>{return false;};
+    assert(!s.Current(restart.Id).RestartPending&&s.Current(restart.Id).Requested==Value(true)&&s.Current(restart.Id).Effective==Value(false));
+    assert(s.Edit(restart.Id,false)&&s.Apply("classify-match"));
+    assert(s.Edit(restart.Id,true));auto inactive=s.Apply("quality-inactive");
+    assert(inactive&&inactive.Deferred.count(restart.Id)&&inactive.RestartRequired.empty()&&!s.Current(restart.Id).RestartPending);
+    assert(s.Apply("quality-inactive").Replayed&&s.Apply("quality-inactive").RestartRequired.empty());
+    adapters.at("Restart").RestartPending=[](const Id&)->std::optional<bool>{return std::nullopt;};
+    assert(s.Current(restart.Id).RestartPending); // unspecified owner behavior retains legacy semantics
+    adapters.at("Restart").RestartPending=[](const Id&)->std::optional<bool>{return true;};
+    assert(s.Current(restart.Id).RestartPending);
+    assert(!OwnerRestartPending(motion,&adapters.at("Restart"),Value(false),Value(true)));
+    assert(!OwnerRestartPending(restart,&adapters.at("Restart"),Value(true),Value(true)));
     assert(s.Edit(motion.Id,false));video.Active[motion.Id]=false;video.Desired[motion.Id]=false;assert(!s.Apply("stale-owner"));s.Discard();
     video.Active[motion.Id]=true;video.Desired[motion.Id]=true;
     assert(s.Pin(motion.Id));assert(s.Lock(motion.Id,true));assert(!s.Pin(privateConsent.Id));
