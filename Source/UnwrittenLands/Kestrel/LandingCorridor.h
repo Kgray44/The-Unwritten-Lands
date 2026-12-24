@@ -25,6 +25,19 @@ inline double DriftPredictionCm(double distanceM,double crosswindMs){
     if(!std::isfinite(distanceM)||!std::isfinite(crosswindMs)||distanceM<0.)return 0.;
     return .5*crosswindMs*100.*distanceM/12.; // bounded survey assumption, not trajectory truth
 }
+// Matched ordinary cruise must advance down its dry selected lane, rather
+// than drift nearly perpendicular to it. Probe-only weather admission.
+inline FlareReject ScreenCruiseAlignment(double headwind,double crosswind){
+    if(!std::isfinite(headwind)||!std::isfinite(crosswind))return FlareReject::Invalid;
+    if(headwind<.5||headwind>6.75)return FlareReject::Headwind;
+    if(std::abs(crosswind)>3.)return FlareReject::Crosswind;
+    return FlareReject::None;
+}
+inline double CruiseAlignmentPenalty(double headwind,double crosswind){
+    // Prefer lower crosswind; avoid the strongest possible headwind where
+    // two otherwise comparable native terrain lanes qualify.
+    return 12.*std::abs(crosswind)+6.*std::max(0.,headwind-5.5);
+}
 inline FlareReject ScreenFlare(const LandingScreen& a){
     for(double n:{a.HeadwindMs,a.CrosswindMs,a.ClearanceM,a.MeanSinkMs,a.MeanRisingMs,a.PeakRisingMs,a.PeakUphill,a.PeakSideSlope,a.MeanUphill})if(!std::isfinite(n))return FlareReject::Invalid;
     if(a.Calm){if(std::abs(a.HeadwindMs)>.001||std::abs(a.CrosswindMs)>.001)return FlareReject::Invalid;}else if(a.HeadwindMs<.5)return FlareReject::Headwind;

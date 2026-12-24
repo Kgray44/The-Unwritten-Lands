@@ -24,6 +24,12 @@ int main(){
  bad=a;bad.Calm=true;bad.HeadwindMs=0;bad.CrosswindMs=0;Check(ScreenFlare(bad)==FlareReject::None,"measured calm dry terrain is a valid private landing fixture");
  bad.Calm=false;Check(ScreenFlare(bad)==FlareReject::Headwind,"natural headwind screening stays unchanged");
  bad.Calm=true;bad.CrosswindMs=1;Check(ScreenFlare(bad)==FlareReject::Invalid,"calm fixture cannot claim nonzero wind");
+ // Build331 selected almost perpendicular to wind and landed dry, but only
+ // 1.62m along the lane; its real geometry cannot certify a forward glide.
+ Check(ScreenCruiseAlignment(4.12,4.78)==FlareReject::Crosswind,"actual 331 crosswind route excluded");
+ Check(ScreenCruiseAlignment(5.8,2.2)==FlareReject::None,"moderate aligned actual weather allowed without calm override");
+ Check(ScreenCruiseAlignment(7.,0.)==FlareReject::Headwind,"excessive opposed wind excluded");
+ Check(CruiseAlignmentPenalty(5.8,2.2)>CruiseAlignmentPenalty(6.1,.7),"favor directional route margin over slight headwind preference");
  Check(DriftPredictionCm(120.,2.)==1000.,"expected half-crosswind displacement at 12 m/s");
  std::puts("PASS aligned physical landing corridor screen reasons and bounded drift prediction");
 }
