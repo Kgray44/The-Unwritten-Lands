@@ -4,6 +4,8 @@ Not a runtime launch, transfer, release approval or visual/motion qualification.
 import argparse,hashlib,json
 from pathlib import Path
 from BermudaNativeBottomFixture import exact
+EXACT_WIND_WRAPPER="1b95d5d406d1daf54f8b33543578152600b4c28ccf0695d4c1ae4d14ce2779e7"
+EXACT_WIND_FRESH="51bc2cf82d0c95d3b0e0a19725028d4ad1b3cd46931269ade47a6b97aa9b0b08"
 FILES=(
 'Content/Foundry/StudioMeadowPrototype/BermudaPatch/SM_BermudaPatchRootUV.uasset',
 'Content/Foundry/StudioMeadowPrototype/grass_bermuda_01/Materials/M_grass_bermuda_01.uasset',
@@ -16,7 +18,9 @@ FILES=(
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
 def main():
     a=argparse.ArgumentParser();a.add_argument('--raw',required=True,type=Path);a.add_argument('--root-wrapper',required=True,type=Path);a.add_argument('--root-fresh',required=True,type=Path);a.add_argument('--wind-wrapper',required=True,type=Path);a.add_argument('--wind-wrapper-sha',required=True);a.add_argument('--wind-fresh',required=True,type=Path);a.add_argument('--wind-fresh-sha',required=True);a.add_argument('--out',required=True,type=Path);a.add_argument('--owner-reviewed-private-trial',action='store_true');p=a.parse_args()
-    assert p.owner_reviewed_private_trial and not p.out.exists()
+    if not __debug__:raise RuntimeError("Do not optimize away diagnostic approval guards")
+    assert p.owner_reviewed_private_trial and not p.out.exists() and p.out.is_absolute() and p.out.drive.upper()=="D:"
+    assert p.wind_wrapper_sha==EXACT_WIND_WRAPPER and p.wind_fresh_sha==EXACT_WIND_FRESH
     roots=exact(p.raw,p.root_wrapper,p.root_fresh);assert sha(p.wind_wrapper)==p.wind_wrapper_sha and sha(p.wind_fresh)==p.wind_fresh_sha
     w=json.loads(p.wind_wrapper.read_bytes());f=json.loads(p.wind_fresh.read_bytes());status='FRESH_NATIVE_ROOTWIND_GRAPH_VERIFIED_PENDING_OPTICAL_MOTION'
     assert w['status']==f['status']==status and w['fresh']['exit']==0 and w['fresh_receipt_sha256']==p.wind_fresh_sha

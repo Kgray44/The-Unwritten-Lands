@@ -17,8 +17,8 @@ class BermudaNativeTrial(unittest.TestCase):
   self.assertLess(self.world.index('Tiles.Add(Key,MoveTemp(Tile))'),self.world.index('Run.BermudaTrial.Remember'))
   for token in ('Run.BermudaTrial.Begin','Run.BermudaTrial.Advance','Run.BermudaTrial.Forget','StudioRun->BermudaTrial.End','return ArtSite(Run,X,Y)'):
    self.assertIn(token,self.world)
-  for token in ('NearCanonical.Find(K)','CanopyCanonical.Find(K)','if(!Complete)continue','GroundLightAt(X,Y,H,Metrics,Crowns,Midstory)','GrassParents','NoCollision','ECR_Ignore','CanEverAffectNavigation()','OverlapMultiByChannel','GetInstanceTransform','SourceMesh','far_replacement=0'):
-   if token!='SourceMesh':self.assertIn(token,self.native)
+  for token in ('NearCanonical.Find(K)','CanopyCanonical.Find(K)','if(!Complete)continue','GroundLightAt(X,Y,H,Metrics,Crowns,Midstory)','GrassParents','NoCollision','ECR_Ignore','CanEverAffectNavigation()','OverlapMultiByChannel','GetInstanceTransform','far_replacement=0'):
+   self.assertIn(token,self.native)
   self.assertNotIn('Plan.Items.push_back',self.native);self.assertNotIn('GroundLife.BuildTile',self.native)
   self.assertIn('Probe(R.X,R.Y,true)',self.seat);self.assertIn('Probe(R.BottomX,R.BottomY,true)',self.seat)
 if __name__=='__main__':unittest.main()
