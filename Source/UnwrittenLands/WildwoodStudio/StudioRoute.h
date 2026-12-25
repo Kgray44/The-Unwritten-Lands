@@ -103,7 +103,7 @@ inline bool HanamiMeadowIrregularScope(){
 inline bool HanamiMeadowEcotoneScope(){
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     const TCHAR* Args=FCommandLine::Get();FString Invalid,Dir;
-    return !HanamiAttendedPreviewRequested()&&FApp::IsUnattended()&&FParse::Param(Args,TEXT("StudioHanamiMeadowEcotone"))&&!FParse::Value(Args,TEXT("StudioHanamiMeadowEcotone="),Invalid)&&HanamiMeadowIrregularScope()&&FParse::Value(Args,TEXT("UserDir="),Dir)&&FPaths::GetCleanFilename(Dir).Contains(TEXT("-EcotoneMeadow-"),ESearchCase::CaseSensitive);
+    return !HanamiAttendedPreviewRequested()&&FApp::IsUnattended()&&!FParse::Param(Args,TEXT("StudioAtmosphereAerosol"))&&!FParse::Value(Args,TEXT("StudioAtmosphereAerosol="),Invalid)&&FParse::Param(Args,TEXT("StudioHanamiMeadowEcotone"))&&!FParse::Value(Args,TEXT("StudioHanamiMeadowEcotone="),Invalid)&&HanamiMeadowIrregularScope()&&FParse::Value(Args,TEXT("UserDir="),Dir)&&FPaths::GetCleanFilename(Dir).Contains(TEXT("-EcotoneMeadow-"),ESearchCase::CaseSensitive);
 #else
     return false;
 #endif
