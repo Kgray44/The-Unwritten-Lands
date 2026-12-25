@@ -45,4 +45,16 @@ class Steep(unittest.TestCase):
             self.assertIn('root.name=="WildwoodStudioSteepSlopeAuthor"',code)
             self.assertIn('MP_WORLD_POSITION_OFFSET',code)
             self.assertIn('MI_WildwoodStudioGroundSteepSlope',code)
+    def test_native_proven_wiring(self):
+        tool=ROOT/'Tools/Verdant/Studio'
+        a=(tool/'AuthorStudioSteepSlope.py').read_text()
+        b=(tool/'VerifyStudioSteepSlope.py').read_text()
+        g=(tool/'StudioSteepSlopeGraph.py').read_text()
+        self.assertIn('initial=list(custom.get_editor_property("inputs"))',a)
+        self.assertIn('custom.set_editor_property("inputs",[])',a)
+        self.assertIn('assert lib.add_custom_input(custom,name)>=0',a)
+        self.assertIn('assert wires==r["native_wires"]',b)
+        self.assertIn('==25',g)
+        self.assertIn('u.MaterialExpressionVertexNormalWS',g)
+        self.assertIn('u.MaterialExpressionWorldPosition',g)
 if __name__=="__main__":unittest.main()
