@@ -47,6 +47,13 @@ class ReviewedOwner(unittest.TestCase):
     py=(R/"Tools/StudioReviewedPreview.py").read_text()
     for token in ("ACTUAL_EDITOR_COMPILE_REUSED_EXACT_RELOCATED_DLL","origin_compile_receipt_sha256","source_verified_before_after","original_assets_identical_to_relocated","RELOCATED_MODULES<=seen","origin_editor_exit","relocation is not an independent successful compilation","source_include_closure"):
         self.assertIn(token,py)
+ def test_native_scope_flags_and_receipt_names_have_distinct_types(self):
+    native=(R/"Source/UnwrittenLands/WildwoodStudio/StudioReviewedPreviewNative.cpp").read_text(encoding="utf8")
+    self.assertIn('Geo=FParse::Param(Args,TEXT("WildwoodStudioCoverage"))',native)
+    self.assertIn('GeographyReceipt=Narrow(Lines[9])',native)
+    self.assertIn('RouteReceipt=Narrow(Lines[8])',native)
+    self.assertIn('Qualification Q{Exact,Supported,RouteReceipt,GeographyReceipt,Approval',native)
+    self.assertNotIn('Geo=Narrow(',native)
  def test_native_scope_real_mask_and_launcher_interlock(self):
     s=(R/"Source/UnwrittenLands/WildwoodStudio/StudioReviewedPreviewNative.cpp").read_text()
     for t in ("Supported=Bit(Feature::MossColonies)","Genesis::RunningBuild::Revision","GetModuleFilename","DigestFile(ActualModule","AdmitFixture(C,R)","AdmitOwner(C,R,Q)","StudioPlayerProfileV2","WayfinderTest-Studio-V2-Coverage-","WildwoodStudioV2Runtime","SeenKeys.Contains(Lower)","WITH_EDITOR && UE_BUILD_DEVELOPMENT"):

@@ -105,9 +105,9 @@ Mask ReadScope()
     // row as "<visual digest>:<feature digest>".
     FString Visual,Proof;
     if(!Lines[10].Split(TEXT(":"),&Visual,&Proof))return PublicDefault;
-    const std::string Route=Narrow(Lines[8]),Geo=Narrow(Lines[9]),Approval=Narrow(Visual),FeatureDigest=Narrow(Proof);
+    const std::string RouteReceipt=Narrow(Lines[8]),GeographyReceipt=Narrow(Lines[9]),Approval=Narrow(Visual),FeatureDigest=Narrow(Proof);
     const std::array<FeatureReceipt,1> Receipts{{{Feature::MossColonies,Exact,FeatureDigest,true}}};
-    const Qualification Q{Exact,Supported,Route,Geo,Approval,true,true,true,true,8,std::span<const FeatureReceipt>(Receipts)};
+    const Qualification Q{Exact,Supported,RouteReceipt,GeographyReceipt,Approval,true,true,true,true,8,std::span<const FeatureReceipt>(Receipts)};
     return AdmitOwner(C,R,Q);
 }
 #endif
