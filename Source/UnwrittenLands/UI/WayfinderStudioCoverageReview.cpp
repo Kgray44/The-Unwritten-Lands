@@ -19,6 +19,9 @@
 #include "EngineUtils.h"
 #include "Engine/Texture2D.h"
 #include "Materials/MaterialInterface.h"
+#include "Materials/Material.h"
+#include "Engine/SkeletalMesh.h"
+#include "Components/InstancedSkinnedMeshComponent.h"
 #include "InputKeyEventArgs.h"
 #include "Misc/Paths.h"
 #include "Misc/App.h"
@@ -44,6 +47,24 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     if(GroundMotion&&(!GroundMacro||FParse::Param(Args,TEXT("StudioWaterWeatherWitness"))))return false;
     const bool WeightDebug=FParse::Param(Args,TEXT("StudioGroundWeightsA"))||FParse::Param(Args,TEXT("StudioGroundWeightsB"));
     FPaths::NormalizeDirectoryName(Dir);
+    const bool SurfaceReadback=FParse::Param(Args,TEXT("StudioSurfaceReadback"));
+    FString MaterialBuffer;const bool HasMaterialBuffer=FParse::Value(Args,TEXT("StudioMaterialBuffer="),MaterialBuffer);
+    if(SurfaceReadback||HasMaterialBuffer){
+        bool AllowedTarget=false;
+        for(const TCHAR* Target:{TEXT("Lit"),TEXT("BaseColor"),TEXT("Roughness"),TEXT("WorldNormal"),TEXT("ShadingModel"),TEXT("SubsurfaceColor")})if(MaterialBuffer==Target)AllowedTarget=true;
+        FString Transport,FixedEV;
+        const bool HasTransport=FParse::Value(Args,TEXT("StudioLightTransport="),Transport)&&Transport==TEXT("baseline");
+        const bool HasFixedEV=FParse::Value(Args,TEXT("StudioFixedEV="),FixedEV)&&!FixedEV.IsEmpty();
+        bool UnrelatedTrial=false;
+        for(const TCHAR* Flag:{TEXT("StudioGroundEcologyV2"),TEXT("StudioGroundEcologyV3"),TEXT("StudioDirectKeyWitness"),TEXT("StudioHighlightContrastWitness"),TEXT("StudioGroundAccentMacro"),TEXT("StudioTemporal1600"),TEXT("StudioHydraulicWitness"),TEXT("StudioCanopyTransect"),TEXT("StudioSteepSlopeMaterial"),TEXT("StudioSteepSlopeMaterialV2"),TEXT("StudioRockShelfReliefTrial"),TEXT("StudioSlopePockets"),TEXT("StudioGroundArtTrial")})UnrelatedTrial|=FParse::Param(Args,Flag);
+        if(!SurfaceReadback||!HasMaterialBuffer||!AllowedTarget||!MatchedMaterial||WeightDebug||UnrelatedTrial||WildwoodStudio::LocalPreviewRequested()||
+            !HasTransport||!HasFixedEV||!FParse::Param(Args,TEXT("WildwoodStudioGroundTrial"))||!FParse::Param(Args,TEXT("StudioLightingReadback"))||
+            !FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))||!FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-SurfaceReadback-"))){
+            UE_LOG(LogTemp,Error,TEXT("STUDIO_COVERAGE FAIL reason=invalid_surface_readback_scope"));FPlatformMisc::RequestExitWithStatus(false,1);return false;
+        }
+    }
+    const bool BufferDebug=WeightDebug||(SurfaceReadback&&MaterialBuffer!=TEXT("Lit"));
+    const FString ActualBuffer=WeightDebug?FString(TEXT("BaseColor")):SurfaceReadback?MaterialBuffer:FString(TEXT("Lit"));
     if((MatchedMaterial||WeightDebug)&&(!MatchedMaterial||!FParse::Param(Args,TEXT("WildwoodStudioProject"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||!FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))))return false;
     const bool Temporal1600=FParse::Param(Args,TEXT("StudioTemporal1600"));
     if(GroundMacro&&(MatchedMaterial||WeightDebug||Temporal1600||FParse::Param(Args,TEXT("StudioHydraulicWitness"))||
@@ -89,11 +110,11 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     // The actual isolated Development game viewport owns diagnostic display.
     // No user settings, lighting controls or normal routes are modified.
     static bool WeightViewportConfigured=false;
-    if(WeightDebug&&!WeightViewportConfigured){
+    if(BufferDebug&&!WeightViewportConfigured){
         auto* VP=GetWorld()->GetGameViewport();auto* Target=IConsoleManager::Get().FindConsoleVariable(TEXT("r.BufferVisualizationTarget"));
-        if(!VP||!Target)return Fail(TEXT("actual BaseColor debug viewport unavailable"));
-        Target->Set(TEXT("BaseColor"),ECVF_SetByCode);VP->SetViewMode(VMI_VisualizeBuffer);WeightViewportConfigured=true;
-        return true; // Wait for actual game viewport Draw to resolve BaseColor.
+        if(!VP||!Target)return Fail(TEXT("actual material debug viewport unavailable"));
+        Target->Set(*ActualBuffer,ECVF_SetByCode);VP->SetViewMode(VMI_VisualizeBuffer);WeightViewportConfigured=true;
+        return true; // Wait for actual game viewport Draw to resolve the selected buffer.
     }
     if(Now<ReviewAt||FScreenshotRequest::IsScreenshotRequested())return true;
     if(StageDeadline>0.&&Now>StageDeadline){
@@ -106,16 +127,42 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     const auto GameKey=[&](FKey K,bool Down){PC->InputKey(FInputKeyEventArgs::CreateSimulated(PC->BoundKey(K),Down?IE_Pressed:IE_Released,Down?1.f:0.f));};
     const auto Tap=[&](FKey K){GameKey(K,true);GameKey(K,false);};
     const auto IsCaptureReady=[&](const TCHAR* Suffix){return CaptureReady.Poll(FString(SceneName)+Suffix);};
+    const auto ReadSurfaceSlots=[&](const TCHAR* Suffix){
+        TInlineComponentArray<UInstancedSkinnedMeshComponent*> Batches(Site);
+        TSet<FString> Observed;int32 Registered=0;
+        for(auto* Batch:Batches){
+            if(!IsValid(Batch)||!Batch->IsRegistered()||!Batch->ComponentHasTag(TEXT("StudioNativeTree")))continue;
+            auto* Skin=Cast<USkeletalMesh>(Batch->GetSkinnedAsset());
+            if(!Skin||Skin->IsCompiling()||Skin->GetMaterials().IsEmpty()||Batch->GetInstanceCount()<=0)continue;
+            ++Registered;
+            for(int32 SlotIndex=0;SlotIndex<Skin->GetMaterials().Num();++SlotIndex){
+                const UMaterialInterface* SourceMaterial=Skin->GetMaterials()[SlotIndex].MaterialInterface;
+                const auto* EffectiveMaterial=Batch->GetMaterial(SlotIndex);
+                const auto* Master=EffectiveMaterial?EffectiveMaterial->GetMaterial():nullptr;
+                if(!SourceMaterial||!EffectiveMaterial||!Master)return false;
+                const FString Key=FString::Printf(TEXT("%s:%d:%s"),*Skin->GetPathName(),SlotIndex,*EffectiveMaterial->GetPathName());
+                if(Observed.Contains(Key))continue;Observed.Add(Key);
+                const auto Models=EffectiveMaterial->GetShadingModels();
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_SURFACE_SLOT scene=%s shot=%s source=%s slot=%d source_material=%s effective=%s master=%s same_source=%d blend=%d two_sided=%d default_lit=%d foliage=%d"),
+                    SceneName,Suffix,*Skin->GetPathName(),SlotIndex,*SourceMaterial->GetPathName(),*EffectiveMaterial->GetPathName(),*Master->GetPathName(),int32(SourceMaterial==EffectiveMaterial),int32(EffectiveMaterial->GetBlendMode()),int32(EffectiveMaterial->IsTwoSided()),int32(Models.HasShadingModel(MSM_DefaultLit)),int32(Models.HasShadingModel(MSM_TwoSidedFoliage)));
+            }
+        }
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_SURFACE_SLOT_SUMMARY scene=%s shot=%s actual_registered=%d unique_bindings=%d"),SceneName,Suffix,Registered,Observed.Num());
+        // Registered material fields are capabilities, not per-pixel proof;
+        // actual GBuffer ShadingModel/SSS views independently witness pixels.
+        return Registered>0&&Observed.Num()>0;
+    };
     const auto Shot=[&](const TCHAR* Suffix){
         if(MatchedMaterial){
             auto* VP=GetWorld()->GetGameViewport();const auto* Flags=VP?VP->GetEngineShowFlags():nullptr;
-            if(!VP||!Flags||!PC->PlayerCameraManager||(WeightDebug&&(!Flags->VisualizeBuffer||VP->GetCurrentBufferVisualizationMode()!=FName(TEXT("BaseColor"))))||(!WeightDebug&&Flags->VisualizeBuffer)){
+            if(!VP||!Flags||!PC->PlayerCameraManager||(BufferDebug&&(!Flags->VisualizeBuffer||VP->GetCurrentBufferVisualizationMode()!=FName(*ActualBuffer)))||(!BufferDebug&&Flags->VisualizeBuffer)){
                 Fail(TEXT("actual matched material viewport failed"));return;}
+            if(SurfaceReadback&&!ReadSurfaceSlots(Suffix)){Fail(TEXT("actual surface material slots unavailable"));return;}
             const FVector Eye=PC->PlayerCameraManager->GetCameraLocation();const FRotator Aim=PC->PlayerCameraManager->GetCameraRotation();
             const FVector Local=Site->GetActorTransform().InverseTransformPosition(Walker->GetActorLocation());
-            UE_LOG(LogTemp,Display,TEXT("STUDIO_MATERIAL_SHOT scene=%s shot=%s frame=%llu visual=%d buffer=%s eye=%.4f,%.4f,%.4f rotation=%.5f,%.5f,%.5f fov=%.4f pawn_local_cm=%.4f,%.4f,%.4f"),Names[Region],Suffix,GFrameCounter,int32(Flags->VisualizeBuffer),WeightDebug?TEXT("BaseColor"):TEXT("Lit"),Eye.X,Eye.Y,Eye.Z,Aim.Pitch,Aim.Yaw,Aim.Roll,PC->PlayerCameraManager->GetFOVAngle(),Local.X,Local.Y,Local.Z);
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_MATERIAL_SHOT scene=%s shot=%s frame=%llu visual=%d buffer=%s eye=%.4f,%.4f,%.4f rotation=%.5f,%.5f,%.5f fov=%.4f pawn_local_cm=%.4f,%.4f,%.4f"),Names[Region],Suffix,GFrameCounter,int32(Flags->VisualizeBuffer),*ActualBuffer,Eye.X,Eye.Y,Eye.Z,Aim.Pitch,Aim.Yaw,Aim.Roll,PC->PlayerCameraManager->GetFOVAngle(),Local.X,Local.Y,Local.Z);
         }
-        FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Screenshots")/(FString(TEXT("StudioCoverage"))+Names[Region]+Suffix+TEXT(".png")),!WeightDebug,false);
+        FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Screenshots")/(FString(TEXT("StudioCoverage"))+Names[Region]+Suffix+(SurfaceReadback?FString(TEXT("-Readback-"))+ActualBuffer:FString())+TEXT(".png")),!BufferDebug&&!SurfaceReadback,false);
     };
     const auto Grounded=[&](){const auto Read=Site->SampleEnvironment(Walker->GetActorLocation());return Walker->GetCharacterMovement()->IsMovingOnGround()&&Read.bValid&&!Read.Water.Valid;};
     // A coverage walk is not a teleport or a reduced threshold. Probe the
