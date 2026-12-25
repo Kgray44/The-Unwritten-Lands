@@ -11,9 +11,25 @@ inline constexpr TCHAR Level[]=TEXT("/Game/UnwrittenLands/Worlds/Maps/L_Windward
 inline constexpr TCHAR Option[]=TEXT("WildwoodStudio01");
 // This route is admitted only inside the dedicated D: project profile.
 // Never admit an ordinary player profile, network session or arbitrary UserDir.
+inline bool PveGapSurveyRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioPveGapSurvey"));}
+inline bool PveGapSurveyCommandScope()
+{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    const TCHAR* Args=FCommandLine::Get();FString Dir,Value;
+    if(!PveGapSurveyRequested()||!FApp::IsUnattended()||ReviewedV2Requested()||FParse::Param(Args,TEXT("StudioLocalPreviewV1"))||
+       FParse::Value(Args,TEXT("StudioPveGapSurvey="),Value)||!FParse::Value(Args,TEXT("UserDir="),Dir))return false;
+    for(const TCHAR* F:{TEXT("WildwoodStudioProject"),TEXT("WildwoodStudioCoverage"),TEXT("StudioSeatWitness"),TEXT("StudioCC0Production"),TEXT("WaymarkTest"),TEXT("WayfinderReview"),TEXT("RenderOffscreen"),TEXT("SaveToUserDir")})if(!FParse::Param(Args,F))return false;
+    for(const TCHAR* F:{TEXT("StudioPveMidstoryPilot"),TEXT("StudioShrub03OpticalWitness"),TEXT("StudioShrubPopulationTrial"),TEXT("StudioGroundArtTrial"),TEXT("StudioBermudaNearTrial"),TEXT("StudioGroundAccentMacro"),TEXT("StudioRockShelfReliefTrial"),TEXT("StudioRockShelfSiteWitness"),TEXT("StudioCanopyTransect"),TEXT("StudioBiomePopulationTrial"),TEXT("StudioTransportSequence"),TEXT("StudioWaterGustSeries"),TEXT("StudioHydraulicWitness"),TEXT("StudioGroundArtVariations"),TEXT("StudioBermudaOrganicBeds"),TEXT("StudioBermudaFeatheredBeds"),TEXT("StudioOpenBladeGap"),TEXT("StudioBermudaMeasuredPacking"),TEXT("StudioBermudaOpticalWitness"),TEXT("StudioSlopePockets"),TEXT("StudioMossColonies"),TEXT("StudioGrassSwardLush"),TEXT("StudioGrassSwardPilot"),TEXT("StudioCanopyGroundResponse"),TEXT("StudioFernNaturalScale"),TEXT("StudioGroundEcologyV2"),TEXT("StudioGroundEcologyV3"),TEXT("StudioGroundWeightsA"),TEXT("StudioGroundWeightsB"),TEXT("StudioGroundWetFilmTrial"),TEXT("StudioTileableRockTrial"),TEXT("StudioShelfTileableRockPair"),TEXT("StudioMaterialMatched"),TEXT("StudioGroundAccentMotion"),TEXT("StudioLeafTintWitness"),TEXT("StudioWaterWeatherWitness"),TEXT("StudioDuffHabitatOpticsWitness"),TEXT("StudioDuffHabitatOpticsTrial"),TEXT("StudioWaveActionPreview"),TEXT("StudioBermudaMediumSward"),TEXT("StudioPhotographicReliefTrial"),TEXT("StudioPhotographicReliefWitness"),TEXT("StudioDuffTileableRockTrial")})if(FParse::Param(Args,F))return false;
+    FPaths::NormalizeDirectoryName(Dir);
+    return !FPaths::IsRelative(Dir)&&FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))&&FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-PveGapSurvey-"));
+#else
+    return false;
+#endif
+}
 inline bool ProjectEnabled(const UWorld* World)
 {
     const TCHAR* Args=FCommandLine::Get();FString Dir;
+    FString SurveyValue;if((PveGapSurveyRequested()||FParse::Value(Args,TEXT("StudioPveGapSurvey="),SurveyValue))&&!PveGapSurveyCommandScope())return false;
     if(!World||World->GetNetMode()!=NM_Standalone||!World->IsGameWorld()||
        !World->GetMapName().EndsWith(TEXT("L_Windward"))||
        !FParse::Param(Args,TEXT("WildwoodStudioProject"))||
@@ -35,6 +51,7 @@ inline bool LocalPreviewRequested(){return FParse::Param(FCommandLine::Get(),TEX
 inline bool LocalPreviewCommandScope()
 {
 #if UE_BUILD_DEVELOPMENT
+    if(PveGapSurveyRequested())return false;
     if(ReviewedV2Requested())return ReviewedV2CommandMask()!=ReviewedPreview::PublicDefault;
     const TCHAR* Args=FCommandLine::Get();FString Dir;
     if(!LocalPreviewRequested()||!FParse::Param(Args,TEXT("WildwoodStudioProject"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||
