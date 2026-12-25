@@ -1012,13 +1012,13 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     {
         // Actual stationary Bank camera, fixed world stations, no following
         // controller and no weather or material modifications during series.
-        static double Start=-1.,NextSample=0.,NextShot=0.,RequestedAt=0.;
+        static double Start=-1.,GustNextSample=0.,NextShot=0.,RequestedAt=0.;
         static int32 Samples=0,Shots=0,Completed=0;
         static FString Pending;
         static FVector Eye,Pawn;static FRotator Aim;static float Fov=0.;
         const auto* State=GetWorld()->GetGameState();
         const double Clock=State?State->GetServerWorldTimeSeconds():GetWorld()->GetTimeSeconds();
-        auto* View=PC->PlayerCameraManager;
+        APlayerCameraManager* View=PC->PlayerCameraManager.Get();
         if(!View||!Grounded())return Fail(TEXT("gust series actual stationary camera or pawn absent"));
         if(Start<0.){
             if(!IsCaptureReady(TEXT("GustSeries")))return true;
@@ -1048,7 +1048,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
                     return Fail(TEXT("actual gust station patch outside viewport or too small"));
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_GUST_PATCH station=%d xy_m=%.3f,%.3f roi_bounds=%.3f,%.3f,%.3f,%.3f viewport=%d,%d projected_only=1"),I,Stations[I][0],Stations[I][1],Min.X,Min.Y,Max.X,Max.Y,Size.X,Size.Y);
             }
-            Start=Clock;NextSample=Clock;NextShot=Clock;
+            Start=Clock;GustNextSample=Clock;NextShot=Clock;
             UE_LOG(LogTemp,Display,TEXT("STUDIO_GUST_SERIES_BEGIN clock=%.6f eye=%.3f,%.3f,%.3f aim=%.5f,%.5f,%.5f fov=%.5f fixed_camera=1"),Clock,Eye.X,Eye.Y,Eye.Z,Aim.Pitch,Aim.Yaw,Aim.Roll,Fov);
         }
         if(FVector::Dist(Eye,View->GetCameraLocation())>1.||FVector::Dist(Pawn,Walker->GetActorLocation())>1.||
@@ -1062,9 +1062,9 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             UE_LOG(LogTemp,Display,TEXT("STUDIO_GUST_SERIES_END clock=%.6f samples=%d captures=%d completed=%d fixed_camera=1 visual_lead_qualified=0"),Clock,Samples,Shots,Completed);
             FPlatformMisc::RequestExit(false);return false;
         }
-        if(Clock>=NextSample){
+        if(Clock>=GustNextSample){
             if(!Site->StudioGroundTextureReadback(TEXT("WaterGustSeries"),true))return Fail(TEXT("actual gust station owner sample rejected"));
-            ++Samples;NextSample=Clock+.1;
+            ++Samples;GustNextSample=Clock+.1;
         }
         if(Clock>=NextShot&&Pending.IsEmpty()&&Shots<120){
             Pending=FPaths::ProjectSavedDir()/TEXT("Screenshots")/FString::Printf(TEXT("StudioGustSeries%03d.png"),Shots);
