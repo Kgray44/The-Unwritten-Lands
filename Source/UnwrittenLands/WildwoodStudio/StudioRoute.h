@@ -61,7 +61,8 @@ inline bool LocalPreviewRequested(){return FParse::Param(FCommandLine::Get(),TEX
 inline bool LocalPreviewCommandScope()
 {
 #if UE_BUILD_DEVELOPMENT
-    if(PveGapSurveyRequested()||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiSourceStudy")))return false;
+    if(PveGapSurveyRequested())return false;
+    if(FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiSourceStudy")))return false;
     if(ReviewedV2Requested())return ReviewedV2CommandMask()!=ReviewedPreview::PublicDefault;
     const TCHAR* Args=FCommandLine::Get();FString Dir;
     if(!LocalPreviewRequested()||!FParse::Param(Args,TEXT("WildwoodStudioProject"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||
