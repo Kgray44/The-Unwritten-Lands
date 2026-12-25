@@ -297,6 +297,7 @@ void FStudioBermudaTrial::Advance(AActor& Owner,UPrimitiveComponent& Surface,con
       const auto* Tried=MediumTried.Find(Key);double Limit=NearM;
       if(MediumResident.Num()>=int32(Ecology::BermudaMediumSwardPilot::NearUnits)){Limit=0.;for(const auto& Pair:MediumResident){const auto& P=Pair.Value.Seat.Pose;Limit=FMath::Max(Limit,std::hypot(P.X-WalkerM.X,P.Y-WalkerM.Y));}Limit=FMath::Min(Limit,NearM);}
       return std::any_of(List->begin(),List->end(),[&](const auto& C){return (!Tried||!Tried->Contains(C.Id))&&std::hypot(C.X-WalkerM.X,C.Y-WalkerM.Y)<=Limit;});};
+    unsigned MediumDiscoveries=0;
     for(const auto Key:Work){if(MediumSward?!MediumNeeds(Key):(MicroPacking?MicroPlanned.Contains(Key):Planned.Contains(Key)))continue;
       std::vector<Placement> Plants,Crowns,Midstory,GrassParents;bool Complete=true;
       for(int32 DY=-1;DY<=1;++DY)for(int32 DX=-1;DX<=1;++DX){const FIntPoint K=Key+FIntPoint(DX,DY);const auto* NearItems=NearCanonical.Find(K);const auto* CanopyItems=CanopyCanonical.Find(K);
@@ -338,17 +339,21 @@ void FStudioBermudaTrial::Advance(AActor& Owner,UPrimitiveComponent& Surface,con
       const double Begin=FPlatformTime::Seconds();
       if(MediumSward){
         namespace G=Ecology::BermudaMediumSwardPilot;namespace M=Ecology::BermudaMicroPatch;
-        if(!MediumCandidates.Contains(Key)){auto Candidates=G::Discover(Key.X,Key.Y,Seed,MediumData,true,Sample,Light,Patch,ClearPatch);
-          UE_LOG(LogTemp,Display,TEXT("STUDIO_MEDIUM_SWARD_DISCOVER tile=%d,%d candidates=%u canonical_neighbors=9 plan_ms=%.3f no_owner_mutation=1"),Key.X,Key.Y,unsigned(Candidates.size()),1000.*(FPlatformTime::Seconds()-Begin));MediumCandidates.Add(Key,MoveTemp(Candidates));}
+        if(!MediumCandidates.Contains(Key)){if(MediumDiscoveries>=G::MaxDiscoveryTilesPerRefresh)continue;++MediumDiscoveries;G::DiscoveryObservation Discovered;auto Candidates=G::Discover(Key.X,Key.Y,Seed,MediumData,true,Sample,Light,Patch,ClearPatch,&Discovered);
+          UE_LOG(LogTemp,Display,TEXT("STUDIO_MEDIUM_SWARD_DISCOVER tile=%d,%d candidates=%u canonical_neighbors=9 plan_ms=%.3f no_owner_mutation=1 centers=%u habitat_rejected=%u clearance_rejected=%u rim_rejected=%u"),Key.X,Key.Y,unsigned(Candidates.size()),1000.*(FPlatformTime::Seconds()-Begin),Discovered.Centers,Discovered.HabitatRejected,Discovered.ClearanceRejected,Discovered.RimRejected);MediumCandidates.Add(Key,MoveTemp(Candidates));}
         const auto* List=MediumCandidates.Find(Key);auto& Tried=MediumTried.FindOrAdd(Key);const G::Candidate* Pick=nullptr;double Best=NearM;
         if(List)for(const auto& C:*List){if(Tried.Contains(C.Id))continue;const double D=std::hypot(C.X-WalkerM.X,C.Y-WalkerM.Y);if(D<=NearM&&(!Pick||D<Best||(D==Best&&C.Id<Pick->Id))){Pick=&C;Best=D;}}
         if(Pick){Tried.Add(Pick->Id);const double FitStart=FPlatformTime::Seconds();const auto& Part=MediumData.Part[Pick->Variant];M::Seat Seat;
           const auto AlreadyVerified=[](const M::SourcePart&){return true;}; // source Valid + actual native CPU buffer at BeginMedium
-          const auto Fit=M::FitAtChecked(Part,Pick->Id,Pick->X,Pick->Y,Pick->Yaw,Pick->Weight,Sample,Light,Patch,ClearPatch,ClearRoot,Seat,AlreadyVerified);
+          M::FitObservation Observed;const auto Fit=M::FitAtChecked(Part,Pick->Id,Pick->X,Pick->Y,Pick->Yaw,Pick->Weight,Sample,Light,Patch,ClearPatch,ClearRoot,Seat,AlreadyVerified,&Observed);
           bool Projection=false;
           if(Fit==M::Disposition::Accepted){Projection=MediumProjectedRoots(Part,Pose(Seat.Pose));if(Projection)MediumSeats.FindOrAdd(Key).push_back(Seat);}
-          UE_LOG(LogTemp,Display,TEXT("STUDIO_MEDIUM_SWARD_FIT tile=%d,%d id=%016llx variant=%u habitat_rejected=%d fit_rejected=%d clearance_rejected=%d projected_spacing_rejected=%d accepted=%d actual_root_samples=%u fit_ms=%.3f native_scale=1"),Key.X,Key.Y,static_cast<uint64>(Pick->Id),Pick->Variant,int32(Fit==M::Disposition::Habitat),int32(Fit==M::Disposition::Fit),int32(Fit==M::Disposition::Clearance),int32(Fit==M::Disposition::Accepted&&!Projection),int32(Projection),Projection?2*Seat.Roots:0,1000.*(FPlatformTime::Seconds()-FitStart));}
-        break; // one complete new physical fit at most per .25s owner refresh
+          UE_LOG(LogTemp,Display,TEXT("STUDIO_MEDIUM_SWARD_FIT tile=%d,%d id=%016llx variant=%u habitat_rejected=%d fit_rejected=%d clearance_rejected=%d projected_spacing_rejected=%d accepted=%d actual_root_samples=%u fit_ms=%.3f native_scale=1 attempted_root_samples=%u attempted_rim_samples=%u fit_stage=%u residual_low_m=%.9f residual_high_m=%.9f"),Key.X,Key.Y,static_cast<uint64>(Pick->Id),Pick->Variant,int32(Fit==M::Disposition::Habitat),int32(Fit==M::Disposition::Fit),int32(Fit==M::Disposition::Clearance),int32(Fit==M::Disposition::Accepted&&!Projection),int32(Projection),Projection?2*Seat.Roots:0,1000.*(FPlatformTime::Seconds()-FitStart),Observed.RootSamples,Observed.RimSamples,unsigned(Observed.Stage),Observed.LowM,Observed.HighM);
+          break; // one complete new physical fit at most per .25s owner refresh
+        }
+        // Empty/temporarily distant new tiles must not consume the only real fit
+        // slot while a known nearer tile could be attempted this refresh.
+        continue;
       }
       if(MicroPacking){
         Ecology::BermudaMicroPatch::Plan MicroPlan;

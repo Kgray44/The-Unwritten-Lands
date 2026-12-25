@@ -41,3 +41,27 @@ def inspect(raw,route,approval,receipt_sha):
     def timing(values):
         s=sorted(values);return dict(samples=len(s),median_ms=(s[(len(s)-1)//2]+s[len(s)//2])/2,p95_ms=s[math.ceil(.95*len(s))-1],max_ms=s[-1]) if s else None
     return dict(actual_sources=buffers,actual_unique_cells=len(unique),actual_peak_units=max(x[0] for x in rows),actual_peak_roots=max(x[1] for x in rows),actual_peak_triangles=max(x[2] for x in rows),actual_projected_spacing_rejected=sum(x[2][3] for x in fits.values()),actual_fit_dispositions=[sum(x[2][i] for x in fits.values()) for i in range(5)],actual_root_index_points=sum(index_counts),station=stations,candidates=unique,timing=dict(fit=timing(fit_ms),registration=timing(register_ms),root_index=timing(index_ms)),optical_cover=False,frame_pacing_claim=False)
+
+
+def search_diagnostics(raw,approval):
+    """Actual per-attempt evidence after the reviewed seat-search revision.
+    Can describe a native HOLD without inferring positive instances or coverage."""
+    roots=[len(p['roots']) for p in approval['parts']]
+    discovery=[];attempts=[]
+    for line in raw.splitlines():
+        if 'STUDIO_MEDIUM_SWARD_DISCOVER ' in line:
+            m=re.search(r'candidates=(\d+) canonical_neighbors=9 plan_ms=('+D+r') no_owner_mutation=1 centers=(\d+) habitat_rejected=(\d+) clearance_rejected=(\d+) rim_rejected=(\d+)',line)
+            req(m is not None,'exact medium discovery counters missing')
+            c=int(m[1]);time=float(m[2]);n,h,b,r=map(int,m.groups()[2:])
+            req(n==c+h+b+r and 0<=n<=729 and math.isfinite(time) and time>=0.,'actual medium search partition')
+            discovery.append(dict(centers=n,habitat_rejected=h,clearance_rejected=b,rim_rejected=r,candidates=c,plan_ms=time))
+        if 'STUDIO_MEDIUM_SWARD_FIT ' in line:
+            m=re.search(r'variant=(\d+) habitat_rejected=(\d+) fit_rejected=(\d+) clearance_rejected=(\d+) projected_spacing_rejected=(\d+) accepted=(\d+) actual_root_samples=(\d+) fit_ms=('+D+r') native_scale=1 attempted_root_samples=(\d+) attempted_rim_samples=(\d+) fit_stage=(\d+) residual_low_m=('+D+r') residual_high_m=('+D+r')',line)
+            req(m is not None,'actual medium physical fit observations missing')
+            v,h,f,c,projection,a,accepted=map(int,m.groups()[:7]);time=float(m[8]);n,r,stage=map(int,m.groups()[8:11]);lo,hi=map(float,m.groups()[11:])
+            req(0<=v<len(roots) and sum((h,f,c,projection,a))==1 and all(x in (0,1) for x in (h,f,c,projection,a)) and n<=2*roots[v] and r<=8 and math.isfinite(lo+hi+time) and lo<=0<=hi and time>=0.,'actual attempted root/terrain bounds')
+            req((a or projection)==(stage==10) and (not a or accepted==n==2*roots[v]) and (not projection or accepted==0 and n==2*roots[v]) and (stage!=10 or r==8 and hi-lo<=.01600001) and (stage!=9 or hi-lo>.01599999),'actual exact stage and final fit thresholds')
+            req(stage in ((1,2) if h else (3,5,6,8,9) if f else (4,7) if c else (10,)),'actual medium disposition/stage')
+            attempts.append(dict(variant=v,stage=stage,attempted_root_samples=n,attempted_rim_samples=r,residual_low_m=lo,residual_high_m=hi,fit_ms=time,accepted=bool(a),projection_rejected=bool(projection)))
+    req(discovery,'actual medium search evidence incomplete')
+    return dict(discovery=discovery,attempts=attempts,totals={k:sum(x[k] for x in discovery) for k in ('centers','habitat_rejected','clearance_rejected','rim_rejected','candidates')},attempted_root_samples=sum(x['attempted_root_samples'] for x in attempts),stage_counts={str(i):sum(x['stage']==i for x in attempts) for i in range(1,11)},optical_cover=False)

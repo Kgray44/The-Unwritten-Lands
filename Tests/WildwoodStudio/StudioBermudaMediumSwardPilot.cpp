@@ -23,5 +23,16 @@ int main()
     auto Bowl=[&](double X,double Y){auto H=Flat(X,Y);H.HeightM+=.4*(X*X+Y*Y);return H;};
     auto Curved=G::Near(Data,true,{{1,0,0.,0.,0.,.9}},{},false,0.,0.,Bowl,Light,Patch,Clear,Clear);assert(Curved.Seats.empty()&&Curved.FitRejected==1);
     auto Wet=[&](double X,double Y){auto H=Flat(X,Y);H.Wet=true;return H;};auto Bad=G::Near(Data,true,Pool,{},false,0.,0.,Wet,Light,Patch,Clear,Clear);assert(Bad.Seats.empty()&&Bad.FitAttempts<=G::MaximumNewFitAttempts);
+    G::DiscoveryObservation Count,CurvedCount;const auto RimOk=G::Discover(0,0,204,Data,true,Flat,Light,Patch,Clear,&Count);const auto RimBad=G::Discover(0,0,204,Data,true,Bowl,Light,Patch,Clear,&CurvedCount);
+    assert(!RimOk.empty()&&Count.Centers==Count.HabitatRejected+Count.ClearanceRejected+Count.RimRejected+RimOk.size()&&Count.RimRejected==0);
+    assert(RimBad.empty()&&CurvedCount.RimRejected>0);
+    assert(G::SearchSpacingM==.625&&G::MaxDiscoveryTilesPerRefresh==2);
+    M::Seat Exact;M::FitObservation Obs;const auto Known=[](const M::SourcePart&){return true;};
+    assert(M::FitAtChecked(Data.Part[0],1,0.,0.,0.,.9,Flat,Light,Patch,Clear,Clear,Exact,Known,&Obs)==M::Disposition::Accepted);
+    assert(Obs.Stage==M::FitStage::Accepted&&Obs.RootSamples==4&&Obs.RimSamples==8);
+    assert(M::FitAtChecked(Data.Part[0],1,0.,0.,0.,.9,Bowl,Light,Patch,Clear,Clear,Exact,Known,&Obs)==M::Disposition::Fit);
+    assert(Obs.Stage==M::FitStage::Residual&&Obs.RootSamples==4&&Obs.RimSamples==8&&Obs.HighM-Obs.LowM>2*Ecology::BermudaSeat::RootResidualM);
+    assert(M::FitAtChecked(Data.Part[0],1,0.,0.,0.,.9,Flat,Light,Patch,Clear,RejectHeel,Exact,Known,&Obs)==M::Disposition::Clearance);
+    assert(Obs.Stage==M::FitStage::RootClearance&&Obs.RootSamples==1&&Obs.RimSamples==0);
     const auto A=G::Discover(-1,0,204,Data,true,Flat,Light,Patch,Clear);const auto B=G::Discover(0,0,204,Data,true,Flat,Light,Patch,Clear);assert(!A.empty()&&!B.empty());for(const auto& X:A)for(const auto& Y:B)assert(X.Id!=Y.Id&&X.X<0.&&Y.X>0.);
 }
