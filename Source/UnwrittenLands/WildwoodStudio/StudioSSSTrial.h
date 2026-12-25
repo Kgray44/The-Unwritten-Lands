@@ -21,7 +21,7 @@ inline Arm Selection(const UWorld* World)
     if((FParse::Param(Args,TEXT("StudioFernMotionBuffer"))&&!FernBufferRequested)||
         (FernBufferRequested&&(!FernTrial||!FernMotion||(FernMotionBuffer!=TEXT("BaseColor")&&FernMotionBuffer!=TEXT("ShadingModel")))))return Arm::Invalid;
     if(!FParse::Param(Args,TEXT("StudioGroundSSSControl")))return Clean||FernTrial||FernMotion?Arm::Invalid:Arm::Ordinary;
-    if(FParse::Param(Args,TEXT("StudioBermudaMicroPacking"))||FParse::Param(Args,TEXT("StudioBermudaOrganicBeds"))||FParse::Param(Args,TEXT("StudioShrubPopulationTrial")))return Arm::Invalid;
+    if(FParse::Param(Args,TEXT("StudioBermudaMicroPacking"))||FParse::Param(Args,TEXT("StudioBermudaOrganicBeds"))||FParse::Param(Args,TEXT("StudioShrubPopulationTrial"))||FParse::Param(Args,TEXT("StudioBermudaFeatheredBeds"))||FParse::Param(Args,TEXT("WildwoodStudioWaterPixelFootprintTrial")))return Arm::Invalid;
     FString ShrubBuffer;if(FParse::Param(Args,TEXT("StudioShrubMotionBuffer"))||FParse::Value(Args,TEXT("StudioShrubMotionBuffer="),ShrubBuffer)||FParse::Param(Args,TEXT("StudioShrubStemBearing"))||FParse::Value(Args,TEXT("StudioShrubStemBearing="),ShrubBuffer))return Arm::Invalid;
     FString Dir,Name;
     if(FernTrial){

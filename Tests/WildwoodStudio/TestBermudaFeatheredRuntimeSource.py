@@ -10,6 +10,12 @@ class FeatheredScope(unittest.TestCase):
   self.assertIn("original_micro_proved=4",q)
   self.assertIn("ReadNativeAlternativeBuffer(*Art,Part,Vertices,MaxUV,MaxBottom)",q)
   self.assertIn("SealCount=0",(S/"BermudaFeatheredSources.h").read_text())
+ def test_independent_scope_union(self):
+  for path in ("StudioRoute.h","StudioGroundNative.cpp","StudioShrubOpticalNative.cpp","StudioSSSTrial.h"):
+   self.assertIn('TEXT("StudioBermudaFeatheredBeds")',(S/path).read_text())
+  self.assertIn('TEXT("WildwoodStudioWaterPixelFootprintTrial")',(S/"StudioSSSTrial.h").read_text())
+  for flag in ("StudioBermudaFeatheredBeds","WildwoodStudioWaterPixelFootprintTrial"):
+   self.assertNotIn('TEXT("'+flag+'")',(S/"StudioReviewedPreviewNative.cpp").read_text())
  def test_exact_root_runtime_and_budget(self):
   q=(S/"StudioBermudaTrialNative.cpp").read_text();s=(S/"BermudaFeatheredBeds.h").read_text()
   for t in ("ActualRoots.Clears(Points)","ActualRootPoints!=2*Used.Roots","actual_instance_transform=1","actual_bottom_rays=%u","ActivePart(V).Roots"):
