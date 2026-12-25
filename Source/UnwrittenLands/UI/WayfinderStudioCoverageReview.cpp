@@ -1,6 +1,7 @@
 #include "WayfinderHUD.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "WayfinderMenu.h"
+#include "StudioClovirenLifecycleWitness.h"
 #include "../WildwoodStudio/StudioGustStreamline.h"
 #include "../WildwoodStudio/StudioControlledGustFrontNative.h"
 #include "../WildwoodStudio/StudioSSSTrial.h"
@@ -66,6 +67,15 @@ bool AWayfinderHUD::StudioCoverageStep(float)
        !(FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-"))||
          (WildwoodStudio::ReviewedV2Requested()&&WildwoodStudio::ReviewedV2CommandMask()==WildwoodStudio::ReviewedPreview::Bit(WildwoodStudio::ReviewedPreview::Feature::MossColonies)&&
           FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-V2-Coverage-")))))return false;
+    if(FParse::Param(Args,TEXT("StudioClovirenLifecycleWitness"))){
+        FPaths::NormalizeDirectoryName(Dir);
+        if(WildwoodStudio::LocalPreviewRequested()||WildwoodStudio::ReviewedV2Requested()||!FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))||!FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-Bermuda-VendorGrassDense-Interaction-"))||!FParse::Param(Args,TEXT("StudioVendorGrassTrial"))||!FParse::Param(Args,TEXT("StudioVendorGrassDenseTrial"))||!FParse::Param(Args,TEXT("StudioVendorGrassPlayerInteraction"))||!FParse::Param(Args,TEXT("WildwoodStudioProject"))||!FParse::Param(Args,TEXT("SaveToUserDir"))){UE_LOG(LogTemp,Error,TEXT("STUDIO_CLOVIREN_LIFECYCLE_END code=1 reason=invalid_isolated_scope frames=0 native_optical_qualified=0 release=0"));FPlatformMisc::RequestExitWithStatus(false,1);return false;}
+        // Before the normal mandatory-character route: a true unpossessed
+        // interval must not be mistaken for a missing game instance.
+        static WildwoodStudio::FStudioClovirenLifecycleWitness Witness;static const double LifecycleWait=FPlatformTime::Seconds();
+        if(!Session||!Session->PC.IsValid()||!Session->Island()||!Session->Island()->Ready){if(FPlatformTime::Seconds()-LifecycleWait<180.)return true;UE_LOG(LogTemp,Error,TEXT("STUDIO_CLOVIREN_LIFECYCLE_END code=1 reason=actual_studio_owner_timeout frames=0 native_optical_qualified=0 release=0"));FPlatformMisc::RequestExitWithStatus(false,1);return false;}
+        return Witness.Step(*Session->Island(),*Session->PC.Get());
+    }
     if(FParse::Param(Args,TEXT("StudioTransportSequence"))){
         TArray<int32> ConflictingSlopeModes;bool ConflictingSlopeSequence=false;
         if(!WildwoodStudio::SlopeSequence::Parse(Args,ConflictingSlopeModes,ConflictingSlopeSequence)||ConflictingSlopeSequence){

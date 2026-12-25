@@ -67,7 +67,6 @@ bool FStudioVendorGrassTrial::Begin(AActor& Owner,const FString& Dir,bool DenseR
 bool FStudioVendorGrassTrial::AdvanceWind(const FVector2D& WindOwner)
 {
     if(!Material.Get()||!FMath::IsFinite(WindOwner.X)||!FMath::IsFinite(WindOwner.Y))return false;
-    if(InteractionLease.Active()&&!InteractionLease.Advance())return false;
     const auto Control=G::ClovirenControl(WindOwner.X,WindOwner.Y);if(!Control.Valid)return false;const float Direction=float(Control.DirectionDegrees);
     // Dimensionless artist amplitude, not claim of calibrated physical velocity.
     // Preserve authored breeze pattern and non-wind parameters. One owner only.
@@ -76,8 +75,22 @@ bool FStudioVendorGrassTrial::AdvanceWind(const FVector2D& WindOwner)
     Material->SetScalarParameterValue(TEXT("03 - Wind Intensity"),Intensity);
     float D=0.f,I=0.f;
     if(!Material->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("02 - Wind Direction")),D)||!Material->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("03 - Wind Intensity")),I)||!FMath::IsNearlyEqual(D,Direction,.001f)||!FMath::IsNearlyEqual(I,Intensity,.001f))return false;
+    ActualOwnerWind=WindOwner;
     if(!WindBound||!LastOwner.Equals(WindOwner,.05)){UE_LOG(LogTemp,Display,TEXT("STUDIO_VENDOR_GRASS_WIND actual_owner_mps=%.6f,%.6f mid_direction_deg=%.6f mid_amplitude=%.6f authored_wpo=1 actual_mid_readback=1 optical_motion=0"),WindOwner.X,WindOwner.Y,D,I);LastOwner=WindOwner;WindBound=true;}
     return true;
+}
+bool FStudioVendorGrassTrial::InteractionPatch(const FVector2D& NearM,uint64 Wanted,FStudioVendorInteractionPatch& Out)const
+{
+    Out={};if(!Material.Get()||!WindBound||!InteractionLease.Read(Out.Player,Out.Grounded))return false;
+    if(!Material->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("02 - Wind Direction")),Out.Direction)||!Material->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("03 - Wind Intensity")),Out.Amplitude))return false;
+    Out.OwnerWind=ActualOwnerWind;double Best=9.;int32 ExactMatches=0;const FSeat* Chosen=nullptr;const FTile* ChosenTile=nullptr;
+    for(const auto& Item:Tiles)for(const auto& Seat:Item.Value.Seats){const double D=FVector2D::DistSquared(FVector2D(Seat.X,Seat.Y),NearM);if(Wanted&&Seat.Id==Wanted)++ExactMatches;if((Wanted&&Seat.Id==Wanted)||(!Wanted&&(D<Best||(D==Best&&Chosen&&Seat.Id<Chosen->Id)))){Chosen=&Seat;ChosenTile=&Item.Value;Best=D;}}
+    if(!Chosen||!Chosen->Id||!ChosenTile||(Wanted&&ExactMatches!=1))return false;
+    int32 SourceIndex=INDEX_NONE;for(int32 I=0;I<Meshes.Num();++I)if(Sources[std::size_t(I)].Id==Chosen->SourceId){SourceIndex=I;break;}
+    if(SourceIndex==INDEX_NONE)return false;int32 Ordinal=0;for(const auto& Seat:ChosenTile->Seats){if(Seat.Id==Chosen->Id)break;if(Seat.SourceId==Chosen->SourceId)++Ordinal;}
+    UInstancedStaticMeshComponent* Batch=nullptr;for(const auto& Weak:ChosenTile->Batches)if(auto* Candidate=Weak.Get();Candidate&&Candidate->GetStaticMesh()==Meshes[SourceIndex].Get()){if(Batch)return false;Batch=Candidate;}
+    FTransform Local;if(!Batch||!Batch->IsRegistered()||Batch->GetMaterial(0)!=Material.Get()||Batch->GetCollisionEnabled()!=ECollisionEnabled::NoCollision||!Batch->GetInstanceTransform(Ordinal,Local,false)||!Local.Equals(GrassPose(*Chosen),.001)||!Batch->GetInstanceTransform(Ordinal,Out.Actual,true))return false;
+    Out.Id=Chosen->Id;Out.Source=Chosen->SourceId;Out.LocalM=FVector2D(Chosen->X,Chosen->Y);Out.WorldCenter=Out.Actual.GetLocation();Out.Bounds=Meshes[SourceIndex]->GetBoundingBox().TransformBy(Out.Actual);return Out.Bounds.IsValid;
 }
 bool FStudioVendorGrassTrial::Needs(FIntPoint Key,const FVector2D& WalkerM)const
 {
