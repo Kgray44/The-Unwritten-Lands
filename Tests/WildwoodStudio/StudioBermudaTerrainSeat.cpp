@@ -1,5 +1,5 @@
 #include "WildwoodStudio/BermudaTerrainSeat.h"
-#include "BermudaPrivateRootFixture.h"
+#include "BermudaPrivateNativeBottomFixture.h"
 #include <cassert>
 #include <iostream>
 using namespace WildwoodStudio;
@@ -15,6 +15,11 @@ int main(){
   for(unsigned I=0;I<P.Seats.size();++I){assert(P.Seats[I].Id==Repeat.Seats[I].Id&&P.Seats[I].MaxResidualM==0.);for(unsigned J=0;J<I;++J)assert(std::hypot(P.Seats[I].X-P.Seats[J].X,P.Seats[I].Y-P.Seats[J].Y)>=2.*OuterRadiusM);}
   auto Disabled=Build(0,0,102,RootData,false,Flat,Light,Patch,Clear,Clear);assert(Disabled.Seats.empty());
   auto Unverified=RootData;Unverified.ReceiptVerified=false;assert(Build(0,0,102,Unverified,true,Flat,Light,Patch,Clear,Clear).Seats.empty());
+  auto MissingNative=RootData;MissingNative.NativeBottomVerified=false;assert(Build(0,0,102,MissingNative,true,Flat,Light,Patch,Clear,Clear).Seats.empty());
+  const auto One=P.Seats.front();const auto RR=RootData.Roots[0];assert(std::hypot(RR.X-RR.BottomX,RR.Y-RR.BottomY)>.00001);
+  const double BX=One.X+RR.BottomX*std::cos(One.Yaw)-RR.BottomY*std::sin(One.Yaw),BY=One.Y+RR.BottomX*std::sin(One.Yaw)+RR.BottomY*std::cos(One.Yaw);
+  auto BottomReject=[&](double X,double Y,double){return std::hypot(X-BX,Y-BY)>1.e-9;};
+  const auto NoBottom=Build(0,0,102,RootData,true,Flat,Light,Patch,Clear,BottomReject);for(const auto& V:NoBottom.Seats)assert(V.Id!=One.Id);
   auto Wet=[&](double X,double Y){auto H=Flat(X,Y);H.Wet=true;return H;};assert(Build(0,0,102,RootData,true,Wet,Light,Patch,Clear,Clear).Seats.empty());
   auto Shade=[](double,double,const ForestArt::Site&){return .4;};assert(Build(0,0,102,RootData,true,Flat,Shade,Patch,Clear,Clear).Seats.empty());
   auto Reject=[](double,double,double){return false;};assert(Build(0,0,102,RootData,true,Flat,Light,Patch,Reject,Clear).Seats.empty());assert(Build(0,0,102,RootData,true,Flat,Light,Patch,Clear,Reject).Seats.empty());
