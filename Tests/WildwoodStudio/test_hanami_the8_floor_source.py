@@ -22,5 +22,8 @@ class The8FloorSource(unittest.TestCase):
   for x in ('VerifyPrivateAssets','StudioCoverageResident','StudioHanamiThe8Placement','GetViewTarget()!=C','FScreenshotRequest::RequestScreenshot','cohort_stock=0','StudioHanamiThe8GrassACorrection'):
    self.assertIn(x,t)
   self.assertNotIn('ApplyLocalWindEdit',t)
+  # UE 5.9 UStreamableRenderAsset::IsFullyStreamedIn() is non-const.
+  self.assertIn('for(const auto& W:Textures){auto* T=W.Get();',t)
+  self.assertIn('!T->IsFullyStreamedIn()',t)
   self.assertIn('StudioHanamiThe8FloorWitness',(W/'StudioRoute.h').read_text())
 if __name__=='__main__':unittest.main()

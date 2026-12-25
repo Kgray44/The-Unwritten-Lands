@@ -847,7 +847,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             Stage=2;Arm=0;ReviewAt=Now+1.5;return true;
         }
         if(Stage!=2||!Camera.IsValid())return Abort(TEXT("invalid camera fixture state"));
-        for(const auto& W:Textures){const auto* T=W.Get();if(!T||T->IsCompiling()||T->IsDefaultTexture()||!T->IsFullyStreamedIn()||T->GetNumResidentMips()<=0)return true;}
+        for(const auto& W:Textures){auto* T=W.Get();if(!T||T->IsCompiling()||T->IsDefaultTexture()||!T->IsFullyStreamedIn()||T->GetNumResidentMips()<=0)return true;}
         if(!Site->StudioGroundTextureReadback(TEXT("HanamiThe8Floor"),false)||!CaptureReady.Poll(FString::Printf(TEXT("HanamiThe8Floor%dArm%d"),Variant,Arm)))return true;
         FVector Eye;FRotator View;PC->GetPlayerViewPoint(Eye,View);auto* C=Camera.Get();
         if(PC->GetViewTarget()!=C||!Eye.Equals(Placement.Eye,.1)||!View.Equals(C->GetActorRotation(),.02))return Abort(TEXT("actual same camera changed"));
