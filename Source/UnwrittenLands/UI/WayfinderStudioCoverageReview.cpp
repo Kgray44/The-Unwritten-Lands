@@ -772,6 +772,110 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         }
         return true;
     };
+    // A real open-world walk, separate from the 32m station transect. All
+    // post-commit movement is ordinary W input through the existing owner.
+    if(FParse::Param(Args,TEXT("StudioMixedForestWalk")))
+    {
+        if(!WildwoodStudio::OakCohortCommandScope()||MatchedMaterial||WeightDebug||GroundMacro||Temporal1600||FParse::Param(Args,TEXT("StudioCanopyTransect")))return Fail(TEXT("invalid mixed forest walk scope"));
+        static int32 Stage=0,Leg=0,Station=0,View=0;static uint64 RequestFrame=0,StableFrame=0;static int32 Stable=0;
+        static double Deadline=0.,NextStation=0.,SegmentLength=0.;static FVector2D SegmentStart,SegmentDir;static FVector StationPawn,ShotEye;static FRotator ShotAim;static double ShotFov=0.;
+        static bool Suppressed=false,Held=false,InitialFirstPerson=false,ViewChanged=false,BufferHeld=false;
+        static FString PreviousBuffer,Pending;static int64 PriorBytes=-1;
+        static AIsland::FStudioMixedWalkRoute Route;static TStrongObjectPtr<UStudioTransectMovementWitness> Motion;
+        static WildwoodStudio::FStudioCaptureReadiness Ready;
+        auto* VP=GetWorld()->GetGameViewport();auto* Buffer=IConsoleManager::Get().FindConsoleVariable(TEXT("r.BufferVisualizationTarget"));
+        const auto MoveLease=[&](bool Ignore){if(Suppressed!=Ignore){PC->SetIgnoreMoveInput(Ignore);Suppressed=Ignore;}};
+        const auto Release=[&](){for(const auto& Key:{EKeys::W,EKeys::A,EKeys::S,EKeys::D})GameKey(Key,false);Held=false;};
+        const auto RestoreBuffer=[&](){if(BufferHeld&&VP&&Buffer){Buffer->Set(*PreviousBuffer,ECVF_SetByCode);VP->SetViewMode(VMI_Lit);BufferHeld=false;}};
+        const auto Stop=[&](){RestoreBuffer();Release();MoveLease(false);if(Motion.IsValid()){Motion->End();Motion.Reset();}if(ViewChanged&&PC->FirstPersonWalk()!=InitialFirstPerson)PC->ToggleView();};
+        const auto Abort=[&](const TCHAR* Why){Stop();return Fail(Why);};
+        const auto Local=[&](){const auto P=Site->GetActorTransform().InverseTransformPosition(Walker->GetActorLocation())*.01;return FVector2D(P.X,P.Y);};
+        const auto SetStage=[&](int32 S,double Timeout=90.){Stage=S;Deadline=Now+Timeout;Stable=0;StableFrame=0;};
+        const auto Settled=[&](){if(StableFrame==GFrameCounter)return false;const bool Seq=StableFrame&&StableFrame+1==GFrameCounter;StableFrame=GFrameCounter;
+            if(Walker->GetVelocity().Size2D()>5.||GetWorld()->GetDeltaSeconds()>.08){Stable=0;return false;}Stable=Seq?Stable+1:1;return Stable>=3;};
+        if(Deadline>0.&&Now>Deadline)return Abort(TEXT("mixed forest walk stage timed out"));
+        if(Stage==0){
+            Release();MoveLease(true);TArray<AIsland::FStudioMixedWalkRoute> Plans;if(!Site->StudioMixedWalkPlans(Plans))return Abort(TEXT("no source planned dry mixed hardwood walk"));
+            Route=Plans[0];if(Route.Points.Num()<3||Route.Length<200.||Route.Length>300.)return Abort(TEXT("invalid actual planned walk length"));
+            FVector Seat;if(!Site->StudioCoverageSeat(Route.Points[0],Walker,Seat)||!Walker->TeleportTo(Seat,FRotator::ZeroRotator,false,false))return Abort(TEXT("initial mixed route physical seat failed"));
+            InitialFirstPerson=PC->FirstPersonWalk();if(!InitialFirstPerson){PC->ToggleView();ViewChanged=true;}
+            Walker->GetCharacterMovement()->StopMovementImmediately();SetStage(1,120.);return true;
+        }
+        const auto M=Local();int32 Near=0,Far=0;
+        if(Stage==1){
+            if(!Grounded()||!PC->FirstPersonWalk()||!Settled()||!Site->StudioCoverageResident(M,Near,Far))return true;
+            if(FVector2D::Distance(M,Route.Points[0])>.35)return Abort(TEXT("initial actual mixed walk drift"));
+            Motion.Reset(NewObject<UStudioTransectMovementWitness>(this));if(!Motion.IsValid()||!Motion->Begin(*Walker))return Abort(TEXT("actual movement witness unavailable"));
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_COMMIT planned_m=%.6f points=%d planned_oak_stations=%d initial_relocations=1 post_commit_relocations=0"),Route.Length,Route.Points.Num(),Route.OakStations);
+            for(int32 I=0;I<Route.Points.Num();++I)UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_POINT index=%d xy=%.6f,%.6f"),I,Route.Points[I].X,Route.Points[I].Y);
+            NextStation=0.;SetStage(2);return true;
+        }
+        FString Why;if(!Grounded()||!Motion.IsValid()||!Motion->ReadCurrent(Why))return Abort(TEXT("actual continuous mixed walk motion owner or ground lost"));
+        const double Walk=Motion->TravelM();
+        if(Stage==2){
+            if(!Suppressed||Held||!Settled()||!Site->StudioCoverageResident(M,Near,Far))return true;
+            if(Walk>=NextStation||Leg==Route.Points.Num()-1){
+                if(!Site->StudioMixedWalkWitness(M,Station))return Abort(TEXT("actual signed mixed habitat station unavailable"));
+                StationPawn=Walker->GetActorLocation();Motion->LockCapture();View=0;SetStage(4);return true;
+            }
+            if(Leg>=Route.Points.Num()-1)return Abort(TEXT("mixed route endpoint sequence"));
+            SegmentStart=M;const auto D=Route.Points[Leg+1]-M;SegmentLength=D.Size();SegmentDir=D.GetSafeNormal();
+            if(SegmentLength<1.||SegmentLength>25.5)return Abort(TEXT("actual segment path differs"));
+            const auto Direction=Site->GetActorTransform().TransformVectorNoScale(FVector(SegmentDir.X,SegmentDir.Y,0.));
+            const auto* Move=Walker->GetCharacterMovement();double Required=0.;int32 Samples=0;
+            if(!Move||Move->GetMaxSpeed()<=0.||!DryCorridor(Walker->GetActorLocation(),Direction,100.*SegmentLength/Move->GetMaxSpeed(),Required,Samples,&Why))return Abort(TEXT("actual resident dry capsule segment obstructed"));
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_SEGMENT index=%d from=%.6f,%.6f to=%.6f,%.6f actual_capsule_samples=%d required_cm=%.6f"),Leg,M.X,M.Y,Route.Points[Leg+1].X,Route.Points[Leg+1].Y,Samples,Required);
+            PC->SetControlRotation(FRotator(0,Direction.Rotation().Yaw,0));MoveLease(false);if(PC->IsMoveInputIgnored())return Abort(TEXT("actual player move input suppressed"));
+            GameKey(EKeys::W,true);Held=true;SetStage(3,45.);return true;
+        }
+        if(Stage==3){
+            const auto D=M-SegmentStart;const double Along=FVector2D::DotProduct(D,SegmentDir),Cross=FMath::Abs(D.X*SegmentDir.Y-D.Y*SegmentDir.X);
+            if(!Held||Suppressed||Cross>.65||Along<-.35||Along>SegmentLength+1.2)return Abort(TEXT("actual mixed walk corridor left"));
+            if(Along>=SegmentLength-.35){Release();MoveLease(true);++Leg;SetStage(2);}
+            return true;
+        }
+        if(Stage==4){
+            if(!Suppressed||Held||FVector::Dist(StationPawn,Walker->GetActorLocation())>8.)return Abort(TEXT("station player moved"));
+            const auto D=Route.Points[FMath::Min(Leg+1,Route.Points.Num()-1)]-Route.Points[FMath::Max(0,Leg==Route.Points.Num()-1?Leg-1:Leg)];
+            const auto Direction=Site->GetActorTransform().TransformVectorNoScale(FVector(D.X,D.Y,0.));
+            // Lit views 0..3, then matched native depth buffer at the same
+            // three eye-level orientations. Upward canopy is explicitly separate.
+            const int32 Bearing=View<4?View:View-4;const bool Depth=View>=4;
+            if(!VP||!Buffer)return Abort(TEXT("actual installed depth buffer target unavailable"));
+            if(Depth&&!BufferHeld){PreviousBuffer=Buffer->GetString();Buffer->Set(TEXT("SceneDepthWorldUnits"),ECVF_SetByCode);VP->SetViewMode(VMI_VisualizeBuffer);BufferHeld=true;}
+            if(!Depth){RestoreBuffer();if(VP->ViewModeIndex!=VMI_Lit)return Abort(TEXT("ordinary Lit view missing"));}
+            ShotAim=FRotator(Bearing==3?60.:0.,Direction.Rotation().Yaw+(Bearing==1?180.:Bearing==2?90.:0.),0.);
+            PC->SetControlRotation(ShotAim);SetStage(5,60.);return true;
+        }
+        if(Stage==5){
+            if(!Settled()||!PC->FirstPersonWalk()||!PC->PlayerCameraManager||FVector::Dist(StationPawn,Walker->GetActorLocation())>8.)return true;
+            const auto Eye=PC->PlayerCameraManager->GetCameraLocation();const auto Aim=PC->PlayerCameraManager->GetCameraRotation();
+            if(FMath::RadiansToDegrees(Aim.Quaternion().AngularDistance(ShotAim.Quaternion()))>.1)return true;
+            const auto Contact=Site->SampleEnvironment(Eye);const double EyeHeight=Eye.Z-Contact.FloorZ;
+            if(!Contact.bValid||EyeHeight<115.||EyeHeight>215.)return Abort(TEXT("actual eye-level first person camera not physical"));
+            const bool Depth=View>=4;if(Depth&&(!BufferHeld||Buffer->GetString()!=TEXT("SceneDepthWorldUnits")||VP->ViewModeIndex!=VMI_VisualizeBuffer))return Abort(TEXT("native depth buffer owner changed"));
+            const FString Label=FString::Printf(TEXT("MixedWalk%02dView%d"),Station,View);if(!Ready.Poll(Label))return true;
+            Pending=FPaths::ProjectSavedDir()/TEXT("Screenshots")/(Label+TEXT(".png"));if(FPaths::FileExists(Pending)||FScreenshotRequest::IsScreenshotRequested())return Abort(TEXT("fresh mixed forest raster required"));
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_SHOT station=%d view=%d leg=%d walked_m=%.6f first_person=1 eye_cm=%.5f,%.5f,%.5f eye_height_cm=%.5f aim=%.5f,%.5f,%.5f fov=%.5f buffer=%s frame=%llu"),Station,View,Leg,Walk,Eye.X,Eye.Y,Eye.Z,EyeHeight,Aim.Pitch,Aim.Yaw,Aim.Roll,PC->PlayerCameraManager->GetFOVAngle(),Depth?TEXT("SceneDepthWorldUnits"):TEXT("Lit"),GFrameCounter);
+            ShotEye=Eye;ShotFov=PC->PlayerCameraManager->GetFOVAngle();RequestFrame=GFrameCounter;PriorBytes=-1;FScreenshotRequest::RequestScreenshot(Pending,false,false);SetStage(6);return true;
+        }
+        if(Stage==6){
+            if(!Settled()||FVector::Dist(StationPawn,Walker->GetActorLocation())>8.)return true;
+            if(!PC->PlayerCameraManager||FVector::Dist(ShotEye,PC->PlayerCameraManager->GetCameraLocation())>.25||
+               FMath::Abs(ShotFov-PC->PlayerCameraManager->GetFOVAngle())>.03||FMath::RadiansToDegrees(ShotAim.Quaternion().AngularDistance(PC->PlayerCameraManager->GetCameraRotation().Quaternion()))>.1)return Abort(TEXT("actual mixed walk capture camera changed"));
+            const int64 Bytes=IFileManager::Get().FileSize(*Pending);
+            if(FScreenshotRequest::IsScreenshotRequested()||Bytes<=8192||Bytes!=PriorBytes||GFrameCounter<=RequestFrame){PriorBytes=Bytes;return true;}
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_IMAGE station=%d view=%d bytes=%lld completion_frame=%llu"),Station,View,Bytes,GFrameCounter);
+            if(++View<7){SetStage(4);return true;}
+            RestoreBuffer();Motion->UnlockCapture();
+            ++Station;NextStation=Station*28.;
+            if(Leg==Route.Points.Num()-1){
+                if(Walk<200.||Walk>300.||Station<7||Motion->Events()<100)return Abort(TEXT("actual mixed forest walk insufficient"));
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_PASS stations=%d walked_m=%.6f legs=%d owner_events=%llu post_commit_relocations=0 depth_visualization_only=1 release=0"),Station,Walk,Leg,Motion->Events());Stop();FPlatformMisc::RequestExit(false);return false;}
+            SetStage(2);return true;
+        }
+        return Abort(TEXT("unknown mixed walk state"));
+    }
     if(FParse::Param(Args,TEXT("StudioCanopyTransect")))
     {
         if(MatchedMaterial||WeightDebug||GroundMacro||Temporal1600||FParse::Param(Args,TEXT("StudioHydraulicWitness"))||FParse::Param(Args,TEXT("StudioHighlightContrastTrial"))||FParse::Param(Args,TEXT("StudioHighlightContrastWitness"))||

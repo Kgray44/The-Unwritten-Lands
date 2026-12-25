@@ -1,0 +1,12 @@
+import pathlib,unittest
+ROOT=pathlib.Path(__file__).resolve().parents[2]
+class Source(unittest.TestCase):
+ def test_route(self):
+  s=(ROOT/"Source/UnwrittenLands/UI/WayfinderStudioCoverageReview.cpp").read_text(encoding="utf8").split('if(FParse::Param(Args,TEXT("StudioMixedForestWalk")))',1)[1].split('if(FParse::Param(Args,TEXT("StudioCanopyTransect")))',1)[0]
+  self.assertEqual(s.count("TeleportTo("),1);self.assertIn("Motion->ReadCurrent",s);self.assertIn("DryCorridor(",s)
+  self.assertIn("SceneDepthWorldUnits",s);self.assertIn("Bearing==3?60.",s);self.assertIn("Walk<200.||Walk>300.",s)
+  self.assertIn("GameKey(EKeys::W,true)",s);self.assertIn("post_commit_relocations=0",s)
+ def test_planner(self):
+  s=(ROOT/"Source/UnwrittenLands/WildwoodStudio/StudioMixedForestWalk.h").read_text()
+  self.assertIn("KnownEdges",s);self.assertIn("popped++<1200",s);self.assertIn("Length>=200.",s)
+if __name__=="__main__":unittest.main()

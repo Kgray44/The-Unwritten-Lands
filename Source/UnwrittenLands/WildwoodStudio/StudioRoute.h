@@ -54,6 +54,7 @@ inline bool ProjectEnabled(const UWorld* World)
         return false;
 #endif
     }
+    if(FParse::Param(Args,TEXT("StudioMixedForestWalk"))&&!OakCohortCommandScope())return false;
     FString OakValue;if((OakCohortRequested()||FParse::Value(Args,TEXT("StudioOakCohort="),OakValue))&&!OakCohortCommandScope())return false;
     FString SurveyValue;if((PveGapSurveyRequested()||FParse::Value(Args,TEXT("StudioPveGapSurvey="),SurveyValue))&&!PveGapSurveyCommandScope())return false;
     if(!World||World->GetNetMode()!=NM_Standalone||!World->IsGameWorld()||
