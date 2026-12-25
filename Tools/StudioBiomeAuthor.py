@@ -61,11 +61,11 @@ def exact(obj, keys, where):
 
 
 def name(v, where):
-    require(isinstance(v, str) and re.fullmatch(r"[a-z0-9-]{1,48}", v), f"{where}: use 1–48 lower-case letters, digits or hyphens")
+    require(isinstance(v, str) and re.fullmatch(r"[a-z0-9-]{1,48}", v), f"{where}: use 1Ã¢â‚¬â€œ48 lower-case letters, digits or hyphens")
 
 
 def integer(v, lo, hi, where):
-    require(type(v) is int and lo <= v <= hi, f"{where}: integer {lo}–{hi} required")
+    require(type(v) is int and lo <= v <= hi, f"{where}: integer {lo}Ã¢â‚¬â€œ{hi} required")
 
 
 def number(v, where):
@@ -106,7 +106,7 @@ def validate(doc):
     require(type(doc["version"]) is int and doc["version"] == 1, "Only native recipe version 1")
     name(doc["name"], "recipe name")
     regions = doc["regions"]
-    require(isinstance(regions, list) and 1 <= len(regions) <= MAX_REGIONS, "Recipe needs 1–8 regions")
+    require(isinstance(regions, list) and 1 <= len(regions) <= MAX_REGIONS, "Recipe needs 1Ã¢â‚¬â€œ8 regions")
     ids, names, backgrounds = set(), set(), 0
     for r in regions:
         exact(r, ("id", "name", "mode", "geometry", "climate", "families", "accent"), "region")
@@ -279,6 +279,83 @@ def update_family(doc, region, family, edits):
     return validate(doc)
 
 
+def clone_region(doc, source, label, ident, geometry):
+    """Copy a palette/climate into a new zone without reusing stable identity."""
+    out = copy.deepcopy(validate(doc))
+    r = copy.deepcopy(find(out, source))
+    require(len(geometry) == len(GEOMETRY), "Exactly five local region geometry fields required")
+    r.update(id=ident, name=label, mode="local", geometry=dict(zip(GEOMETRY, geometry)))
+    out["regions"].append(r)
+    return validate(out)
+
+
+def remove_region(doc, label):
+    """Delete an authored local zone in a new recipe, never the fallback."""
+    out = copy.deepcopy(validate(doc))
+    r = find(out, label)
+    require(r["mode"] == "local", "Cannot remove the required background region")
+    out["regions"].remove(r)
+    return validate(out)
+
+
+def geometry_preflight(doc, half_extent_m):
+    """Conservative radial support bounds, not a second native sampling engine.
+
+    StudioBiomeField samples distance + EdgeJitterM * Noise, with native
+    Noise bounded [-1, 1]. A positive local influence is impossible outside
+    outer+jitter and guaranteed full at distance <= inner-jitter, if >=0.
+    Terrain contact, seed-dependent shape, climate and realized stand are NOT
+    evaluated here. Pairwise circle overlap is a warning, not coverage proof.
+    """
+    validate(doc)
+    h = number(half_extent_m, "terrain half extent")
+    require(96 <= h <= 2048, "Studio terrain half extent must be 96..2048 m")
+    local, possible = [], []
+    for r in sorted(doc["regions"], key=lambda item: item["id"]):
+        if r["mode"] == "background":
+            continue
+        x, y, inner, outer, j = [number(r["geometry"][k], k) for k in GEOMETRY]
+        support = outer + j
+        positive = outer - j
+        core = inner - j if inner >= j else None
+        nearest = math.hypot(max(0., abs(x)-h), max(0., abs(y)-h))
+        farthest = math.hypot(abs(x)+h, abs(y)+h)
+        require(all(math.isfinite(v) for v in (support, positive, nearest, farthest, abs(x)+support, abs(y)+support)),
+                f'{r["name"]}: geometry exceeds finite diagnostic arithmetic')
+        if nearest >= support:
+            relation = "NO_POSSIBLE_INFLUENCE"
+        elif abs(x)+support <= h and abs(y)+support <= h:
+            relation = "POSSIBLE_SUPPORT_INSIDE"
+        else:
+            relation = "MAY_CROSS_DOMAIN_EDGE"
+        covers = core is not None and farthest <= core
+        local.append({"id": r["id"], "name": r["name"], "domain_relation": relation,
+                      "blend_width_m": outer-inner, "possible_support_radius_m": support,
+                      "guaranteed_positive_influence_radius_m": positive,
+                      "guaranteed_full_core_radius_m": core,
+                      "guaranteed_full_core_covers_domain": covers,
+                      "nearest_domain_distance_m": nearest,
+                      "farthest_domain_distance_m": farthest})
+        if relation != "NO_POSSIBLE_INFLUENCE":
+            possible.append((r["id"], x, y, support))
+    overlap = []
+    for i, (aid, ax, ay, ar) in enumerate(possible):
+        for bid, bx, by, br in possible[i+1:]:
+            distance = math.hypot(ax-bx, ay-by)
+            summed = ar+br
+            require(math.isfinite(distance) and math.isfinite(summed),
+                    "Region pair geometry exceeds finite diagnostic arithmetic")
+            if distance < summed:
+                overlap.append([aid, bid])
+    return {"qualification": "AUTHOR_GEOMETRY_BOUNDS_ONLY",
+            "terrain_half_extent_m": h, "native_population_sampled": False,
+            "support_bound": "Outer+jitter; positive inside Outer-jitter; full core at Inner-jitter when nonnegative",
+            "local_regions": local, "possible_overlap_pairs": overlap,
+            "background_may_be_globally_suppressed": any(r["guaranteed_full_core_covers_domain"] for r in local),
+            "notes": ["Conservative circle overlap can occur outside the domain; inspect native weights for actual transitions.",
+                      "No ecology, occupancy, water, collision, habitat or asset admission is inferred."]}
+
+
 def overview(doc):
     raw = encode(doc)
     return {"name": doc["name"], "schema": 1, "canonical_manifest_sha256": hashlib.sha256(raw).hexdigest(),
@@ -299,7 +376,7 @@ def cli(argv=None):
     q = s.add_parser("export", help="Validate editable JSON and emit native ASCII TXT")
     q.add_argument("input", type=Path);q.add_argument("out", type=Path)
     q = s.add_parser("inspect", help="Validate JSON/TXT and inspect recipe/identity, not native population")
-    q.add_argument("input", type=Path)
+    q.add_argument("input", type=Path);q.add_argument("--half-extent-m", type=float, help="Conservative geometric preflight for explicit square Studio extent, not native sampling")
     s.add_parser("families", help="List real native default ecology family rows and field names")
     q = s.add_parser("region-add", help="Add local region with immutable explicit stable ID")
     q.add_argument("input", type=Path);q.add_argument("out", type=Path);q.add_argument("name");q.add_argument("id", type=int)
@@ -308,6 +385,11 @@ def cli(argv=None):
     q = s.add_parser("region-edit", help="Edit geometry/climate, preserving stable region ID")
     q.add_argument("input", type=Path);q.add_argument("out", type=Path);q.add_argument("name")
     q.add_argument("--geometry", type=float, nargs=5, metavar=GEOMETRY);q.add_argument("--climate", type=float, nargs=6, metavar=CLIMATE)
+    q = s.add_parser("region-clone", help="Copy climate/family/signature proposals to a fresh local region ID")
+    q.add_argument("input", type=Path);q.add_argument("out", type=Path);q.add_argument("source");q.add_argument("name");q.add_argument("id", type=int)
+    q.add_argument("--geometry", type=float, nargs=5, required=True, metavar=GEOMETRY)
+    q = s.add_parser("region-remove", help="Remove a local region in a fresh recipe; retain background")
+    q.add_argument("input", type=Path);q.add_argument("out", type=Path);q.add_argument("name")
     q = s.add_parser("family-set", help="Update named family fields, filling unchanged values from actual native defaults/current recipe")
     q.add_argument("input", type=Path);q.add_argument("out", type=Path);q.add_argument("region");q.add_argument("family");q.add_argument("edits", nargs="+")
     q = s.add_parser("family-reset", help="Remove override and use the existing native family")
@@ -325,7 +407,9 @@ def cli(argv=None):
         else:
             d = load(a.input)
         if a.cmd == "inspect":
-            print(json.dumps(overview(d), indent=2));return 0
+            result=overview(d)
+            if a.half_extent_m is not None:result["geometry_preflight"]=geometry_preflight(d,a.half_extent_m)
+            print(json.dumps(result, indent=2, allow_nan=False));return 0
         if a.cmd == "region-add":
             climate = a.climate or [catalogue()[2][k] for k in CLIMATE]
             d["regions"].append(new_region(a.id, a.name, "local", a.geometry, climate))
@@ -334,6 +418,10 @@ def cli(argv=None):
             require(a.geometry or a.climate, "Provide geometry and/or climate")
             if a.geometry is not None:r["geometry"] = dict(zip(GEOMETRY, a.geometry))
             if a.climate is not None:r["climate"] = dict(zip(CLIMATE, a.climate))
+        elif a.cmd == "region-clone":
+            d = clone_region(d,a.source,a.name,a.id,a.geometry)
+        elif a.cmd == "region-remove":
+            d = remove_region(d,a.name)
         elif a.cmd == "family-set":
             update_family(d, a.region, a.family, a.edits)
         elif a.cmd == "family-reset":
