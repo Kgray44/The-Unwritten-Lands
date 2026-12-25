@@ -6,6 +6,7 @@
 #include "Readback.h"
 #include "CrystalFrame.h"
 #include "CanopyDepth.h"
+#include "TemporalVelocityRender.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Framework/Application/SlateApplication.h"
@@ -83,6 +84,7 @@ struct FObservation
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     FLightQueue Light;
     Canopy::FQueue Crown;
+    TemporalVelocity::FQueue VelocityWitness;
 #endif
 
     void BackBuffer(SWindow& Window, ISlateViewportProvider& Provider)
@@ -110,6 +112,7 @@ struct FObservation
         ReportView(V, Data, Rect);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         Crown.Observe(Graph, V, Rect);
+        VelocityWitness.Observe(Graph,V,Rect,Data.VelocityPhase);
         CrystalFrame(Reads, Graph, V, Rect);
         // Keep submitted eye receipts only. Neither motion probes nor lighting
         // readbacks belong in the paired no-screenshot performance walk.
@@ -232,6 +235,9 @@ public:
     uint32 Serial = 0;
     // One longer editor-only light study includes a full transition to moonlight.
     int32 Remaining =
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        TemporalVelocity::Requested() ? 8000 :
+#endif
 #if WITH_EDITOR
         FParse::Param(FCommandLine::Get(),TEXT("ForestClimate")) &&
         FParse::Param(FCommandLine::Get(),TEXT("HeightStudy")) ? 4600 :
@@ -255,6 +261,7 @@ public:
         Next.Time = FPlatformTime::Seconds();
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         ReviewScale(GEngine->GameViewport->GetWorld(), Next.Frame);
+        Next.VelocityPhase=TemporalVelocity::Snapshot();
 #endif
         FDynamicResolutionStateInfos Info;
         GEngine->GetDynamicResolutionCurrentStateInfos(Info);
