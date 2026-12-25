@@ -7,6 +7,9 @@
 #include "../WildwoodStudio/StudioBermudaTrialNative.h"
 #include "../WildwoodStudio/StudioBermudaAlphaEdge.h"
 #include "../WildwoodStudio/StudioShrubOpticalNative.h"
+#include "../WildwoodStudio/StudioHanamiThe8FloorNative.h"
+#include "Camera/CameraActor.h"
+#include "Camera/CameraComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "../WildwoodStudio/StudioRoute.h"
 #include "../WildwoodStudio/StudioDuffBedsScope.h"
@@ -776,6 +779,88 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     };
     // A real open-world walk, separate from the 32m station transect. All
     // post-commit movement is ordinary W input through the existing owner.
+    if(WildwoodStudio::HanamiThe8FloorNative::Requested())
+    {
+        using namespace WildwoodStudio::HanamiThe8FloorNative;
+        // Disposable, explicit diagnostic camera and native ground seats. The
+        // real Hanami terrain, lighting, canopy and foliage remain untouched.
+        // No gameplay use, extra petal stock, population or wind changes.
+        static int32 Variant=INDEX_NONE,Stage=0,Arm=0,Committed=0,Qualified=0,Held=0;
+        static double FloorDeadline=0.,SeatDeadline=0.;
+        static FVector2D AnchorM;
+        static FPlacement Placement;
+        static TWeakObjectPtr<UStaticMeshComponent> Specimen;
+        static TWeakObjectPtr<ACameraActor> Camera;
+        static TArray<TWeakObjectPtr<UTexture2D>> Textures;
+        static FString Pending;
+        static int64 PreviousBytes=-1;
+        static uint64 RequestFrame=0;
+        static bool ExactOne=false;
+        static bool OwnMove=false;
+        const auto Clean=[&](){
+            Release(Specimen);
+            for(auto& W:Textures)if(auto* T=W.Get())T->SetForceMipLevelsToBeResident(0.f);Textures.Reset();
+            if(auto* C=Camera.Get()){PC->SetViewTarget(Walker);C->Destroy();}Camera.Reset();
+            if(OwnMove){PC->SetIgnoreMoveInput(false);OwnMove=false;}
+        };
+        const auto Abort=[&](const TCHAR* Why){Clean();UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_THE8_FLOOR_FAIL variant=%d stage=%d reason=%s"),Variant,Stage,Why);return Fail(Why);};
+        FString PrivateDir;
+        if(!Scope(*Site,PrivateDir)||!Session->Preferences.IsValid())return Abort(TEXT("exact private V7 ground fixture scope unavailable"));
+        if(!FloorDeadline){
+            int32 RequestedVariant=INDEX_NONE;
+            ExactOne=FParse::Value(Args,TEXT("StudioHanamiThe8FloorVariant="),RequestedVariant);
+            if((ExactOne&&!Source(RequestedVariant))||(!ExactOne&&FParse::Param(Args,TEXT("StudioHanamiThe8FloorVariant")))||
+                ((ExactOne&&RequestedVariant==0)!=FParse::Param(Args,TEXT("StudioHanamiThe8GrassACorrection")))||!VerifyPrivateAssets(*Site))return Abort(TEXT("exact donor closure/private variant admission failed"));
+            Variant=ExactOne?RequestedVariant:1;FloorDeadline=Now+780.;PC->SetIgnoreMoveInput(true);OwnMove=true;
+        }
+        if(Now>FloorDeadline)return Abort(TEXT("bounded V7 floor fixture deadline"));
+        if(!Pending.IsEmpty()){
+            const int64 Bytes=IFileManager::Get().FileSize(*Pending);
+            if(Bytes<=8192||Bytes!=PreviousBytes||GFrameCounter<=RequestFrame){PreviousBytes=Bytes;return true;}
+            ++Committed;UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_THE8_FLOOR_COMPLETE variant=%d arm=%d request_frame=%llu complete_frame=%llu bytes=%lld"),Variant,Arm,RequestFrame,uint64(GFrameCounter),Bytes);
+            Pending.Empty();PreviousBytes=-1;
+            if(Arm==0){
+                Specimen=Make(*Site,Placement);if(!Specimen.IsValid())return Abort(TEXT("actual registered native fixture source unavailable"));
+                Arm=1;ReviewAt=Now+1.;return true;
+            }
+            ++Qualified;Clean();if(ExactOne||Variant>=7){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_THE8_FLOOR_END qualified=%d held=%d frames=%d actual_world_geometry=1 static_only=1 wpo=0 cohort_stock=0 release=0"),Qualified,Held,Committed);FPlatformMisc::RequestExitWithStatus(false,Held?1:0);return false;}
+            ++Variant;Stage=0;Arm=0;PC->SetIgnoreMoveInput(true);OwnMove=true;ReviewAt=Now+.3;return true;
+        }
+        if(Stage==0){
+            FVector Seat;if(!Site->StudioHanamiThe8Anchor(Variant,AnchorM)||!Site->StudioCoverageSeat(AnchorM,Walker,Seat)||!Walker->TeleportTo(Seat,FRotator::ZeroRotator,false,false))return Abort(TEXT("actual mapped candidate region cannot seat observer"));
+            Walker->GetCharacterMovement()->StopMovementImmediately();
+            Stage=1;SeatDeadline=Now+85.;ReviewAt=Now+1.;return true;
+        }
+        if(Stage==1){
+            if(Now>SeatDeadline){
+                ++Held;UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_THE8_FLOOR_HELD variant=%d reason=no_actual_uneven_dry_clear_site"),Variant);
+                Clean();if(ExactOne||Variant>=7){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_THE8_FLOOR_END qualified=%d held=%d frames=%d actual_world_geometry=1 static_only=1 wpo=0 cohort_stock=0 release=0"),Qualified,Held,Committed);FPlatformMisc::RequestExitWithStatus(false,1);return false;}
+                ++Variant;Stage=0;Arm=0;PC->SetIgnoreMoveInput(true);OwnMove=true;ReviewAt=Now+.3;return true;
+            }
+            int32 Near=0,Canopy=0;if(!Site->StudioCoverageResident(AnchorM,Near,Canopy,false)||!Site->StudioHanamiThe8Placement(Variant,AnchorM,Walker,Placement)){ReviewAt=Now+1.;return true;}
+            const auto* S=Source(Variant);auto* Mesh=LoadObject<UStaticMesh>(nullptr,S->Mesh);auto* Mat=Mesh?Mesh->GetMaterial(0):nullptr;
+            if(!Mesh||!Mat||Mat->GetPathName()!=S->Material)return Abort(TEXT("actual source material residency unavailable"));
+            TArray<UTexture*> Used;Mat->GetUsedTextures(Used);for(auto* U:Used)if(auto* T=Cast<UTexture2D>(U)){T->SetForceMipLevelsToBeResident(300.f);Textures.AddUnique(T);}
+            if(Textures.IsEmpty())return Abort(TEXT("no actual native source textures"));
+            auto* C=GetWorld()->SpawnActor<ACameraActor>();if(!C)return Abort(TEXT("actual diagnostic camera unavailable"));Camera=C;
+            C->SetActorLocationAndRotation(Placement.Eye,(Placement.LookAt-Placement.Eye).Rotation());C->GetCameraComponent()->SetFieldOfView(45.f);PC->SetViewTarget(C);
+            Stage=2;Arm=0;ReviewAt=Now+1.5;return true;
+        }
+        if(Stage!=2||!Camera.IsValid())return Abort(TEXT("invalid camera fixture state"));
+        for(const auto& W:Textures){const auto* T=W.Get();if(!T||T->IsCompiling()||T->IsDefaultTexture()||!T->IsFullyStreamedIn()||T->GetNumResidentMips()<=0)return true;}
+        if(!Site->StudioGroundTextureReadback(TEXT("HanamiThe8Floor"),false)||!CaptureReady.Poll(FString::Printf(TEXT("HanamiThe8Floor%dArm%d"),Variant,Arm)))return true;
+        FVector Eye;FRotator View;PC->GetPlayerViewPoint(Eye,View);auto* C=Camera.Get();
+        if(PC->GetViewTarget()!=C||!Eye.Equals(Placement.Eye,.1)||!View.Equals(C->GetActorRotation(),.02))return Abort(TEXT("actual same camera changed"));
+        FVector2D Pixel;if(!PC->ProjectWorldLocationToScreen(Placement.LookAt,Pixel))return Abort(TEXT("native target projection unavailable"));
+        if(Arm==1&&(!Specimen.IsValid()||!Read(*Specimen.Get(),Placement)))return Abort(TEXT("native source transform/contact readback changed"));
+        TArray<double> Light;if(!Site->StudioMacroLighting(Light)||Light.Num()!=11)return Abort(TEXT("actual Hanami light readback unavailable"));
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_THE8_FLOOR_FRAME variant=%d arm=%d eye=%.6f,%.6f,%.6f aim=%.6f,%.6f,%.6f fov=45 root_pixel=%.4f,%.4f light=%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f textures=%d native_static=1"),Variant,Arm,Eye.X,Eye.Y,Eye.Z,View.Pitch,View.Yaw,View.Roll,Pixel.X,Pixel.Y,Light[0],Light[1],Light[2],Light[3],Light[4],Light[5],Light[6],Light[7],Light[8],Light[9],Light[10],Textures.Num());
+        Pending=FPaths::ProjectSavedDir()/TEXT("Screenshots")/FString::Printf(TEXT("StudioHanamiThe8Floor-%d-%d.png"),Variant,Arm);
+        if(IFileManager::Get().FileExists(*Pending))return Abort(TEXT("fresh native raster required"));
+        RequestFrame=GFrameCounter;PreviousBytes=-1;FScreenshotRequest::RequestScreenshot(Pending,false,false);
+        if(!FScreenshotRequest::IsScreenshotRequested())return Abort(TEXT("native screenshot request unavailable"));
+        ReviewAt=Now+.5;return true;
+    }
     if(FParse::Param(Args,TEXT("StudioMixedForestWalk"))||FParse::Param(Args,TEXT("StudioHanamiWalk")))
     {
         const bool Hanami=WildwoodStudio::HanamiYoshinoCommandScope();
