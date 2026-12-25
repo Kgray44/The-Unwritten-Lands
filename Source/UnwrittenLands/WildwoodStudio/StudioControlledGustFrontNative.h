@@ -9,8 +9,9 @@ inline bool Scope(UWorld* World,bool Authority){
     if(!Requested()||!World||!Authority||World->GetNetMode()!=NM_Standalone||!FApp::IsUnattended())return false;
     if(!WaterWeatherWitness::FixedWind(World,Authority).IsSet())return false;
     const TCHAR* Args=FCommandLine::Get();
-    for(const TCHAR* Flag:{TEXT("StudioWaterGustSeries"),TEXT("StudioGustStreamlineWitness"),TEXT("StudioWaterLocalAirWitness"),TEXT("WildwoodStudioWaterLocalAirSpectrumTrial")})
+    for(const TCHAR* Flag:{TEXT("StudioWaterGustSeries"),TEXT("StudioGustStreamlineWitness"),TEXT("StudioWaterLocalAirWitness")})
         if(!FParse::Param(Args,Flag))return false;
+    if(FParse::Param(Args,TEXT("WildwoodStudioWaterLocalAirSpectrumTrial"))==FParse::Param(Args,TEXT("WildwoodStudioWaterPixelFootprintTrial")))return false;
     FString Dir;if(!FParse::Value(Args,TEXT("UserDir="),Dir))return false;
     FPaths::NormalizeDirectoryName(Dir);
     return FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-WaterAB-GustSeries-"));

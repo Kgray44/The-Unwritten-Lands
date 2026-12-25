@@ -78,7 +78,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         FString WeatherMode;
         if(WildwoodStudio::LocalPreviewRequested()||!FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-WaterAB-GustSeries-"))||
             !FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))||
-            !FParse::Param(Args,TEXT("WildwoodStudioWaterLocalAirSpectrumTrial"))||!FParse::Param(Args,TEXT("StudioWaterLocalAirWitness"))||
+            (FParse::Param(Args,TEXT("WildwoodStudioWaterLocalAirSpectrumTrial"))==FParse::Param(Args,TEXT("WildwoodStudioWaterPixelFootprintTrial")))||!FParse::Param(Args,TEXT("StudioWaterLocalAirWitness"))||
             !FParse::Param(Args,TEXT("StudioWaterWeatherWitness"))||!FParse::Value(Args,TEXT("StudioWaterWeather="),WeatherMode)||
             (WeatherMode!=TEXT("breeze")&&WeatherMode!=TEXT("calm"))||
             !FParse::Param(Args,TEXT("StudioLightingReadback"))||!FParse::Param(Args,TEXT("StudioHydraulicWitness"))||
@@ -135,7 +135,10 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         const bool TileableRockWitness=FParse::Param(Args,TEXT("StudioTileableRockWitness"));
         const bool TileableRockTrial=FParse::Param(Args,TEXT("StudioTileableRockTrial"));
         const bool WaterSurface=ProfileName.StartsWith(TEXT("WayfinderTest-Studio-Coverage-WaterAB-SurfaceReadback-"));
-        const bool LocalSpectrum=FParse::Param(Args,TEXT("WildwoodStudioWaterLocalAirSpectrumTrial"));
+        const bool LocalV5=FParse::Param(Args,TEXT("WildwoodStudioWaterLocalAirSpectrumTrial"));
+        const bool LocalV6=FParse::Param(Args,TEXT("WildwoodStudioWaterPixelFootprintTrial"));
+        const bool LocalSpectrum=LocalV5||LocalV6;
+        if(LocalV5&&LocalV6)return false;
         const bool LocalAirWitness=FParse::Param(Args,TEXT("StudioWaterLocalAirWitness"));
         const bool FixedWaterWeather=FParse::Param(Args,TEXT("StudioWaterWeatherWitness"));
         FString WaterWeather;

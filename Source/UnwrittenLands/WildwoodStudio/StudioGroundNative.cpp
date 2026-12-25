@@ -157,7 +157,7 @@ UMaterialInterface* GroundMaterial()
             TEXT("StudioCanopyGroundResponse"),TEXT("StudioCanopyTransect"),TEXT("StudioGroundTransmissionWitness"),TEXT("StudioTemporal1600"),TEXT("StudioWaterWeatherWitness"),
             TEXT("StudioWaterGustSeries"),TEXT("StudioWaterLocalAirWitness"),TEXT("StudioControlledGustFront"),TEXT("StudioTransportSequence"),TEXT("StudioHighlightContrastWitness"),
             TEXT("StudioDirectKeyWitness"),TEXT("StudioLeafTintWitness"),TEXT("StudioBiomePopulationTrial"),TEXT("WildwoodStudioWaterOpticsTrial"),
-            TEXT("WildwoodStudioWaterOpticsV2Trial"),TEXT("WildwoodStudioWaterOpticsV3Trial"),TEXT("WildwoodStudioWaterLocalAirTrial"),TEXT("WildwoodStudioWaterLocalAirSpectrumTrial")})
+            TEXT("WildwoodStudioWaterOpticsV2Trial"),TEXT("WildwoodStudioWaterOpticsV3Trial"),TEXT("WildwoodStudioWaterLocalAirTrial"),TEXT("WildwoodStudioWaterLocalAirSpectrumTrial"),TEXT("WildwoodStudioWaterPixelFootprintTrial")})
             if(FParse::Param(Args,Flag))return nullptr;
     }
     else if(bTileable||bTileableWitness){
