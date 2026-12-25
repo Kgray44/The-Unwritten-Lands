@@ -4,7 +4,7 @@ R=Path(__file__).resolve().parents[2]/'Source/UnwrittenLands/WildwoodStudio'
 class TestPrior(unittest.TestCase):
  def test_native_preview_uses_actual_owner_not_material(self):
   p=(R/'StudioWaveActionPreviewNative.h').read_text(encoding='utf-8-sig');s=(R/'StudioSurfaceWindTextureNative.h').read_text()
-  for t in ('Isle.StudioGround(World,Floor,&Wet,nullptr)','SurfaceWind::DetailScope(Isle)','-WaveAction-','WaveAction::FromOwner','Study.Observe(*Snap)','measured_inland=0 renderer_bound=0','seed_source=0'):
+  for t in ('Isle.StudioGround(World,Floor,&Wet,nullptr)','SurfaceWind::DetailScope(Isle)','-WaveAction-','WaveAction::FromOwner','Study.Observe(*Snap)','measured_inland=0 renderer_bound=0','seed_source=%d'):
    self.assertIn(t,p)
   self.assertNotIn('SetScalarParameterValue',p)
   self.assertIn('if(WaveActionPreviewNative::Requested())WaveActionStudy.Observe(Isle,New)',s)

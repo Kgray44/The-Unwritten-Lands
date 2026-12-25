@@ -1,5 +1,6 @@
 #pragma once
 #include "StudioWaveAction.h"
+#include "StudioWaveActionLinearSeed.h"
 #include <utility>
 namespace WildwoodStudio::WaveActionPreview {
 using namespace WaveAction;
@@ -8,16 +9,28 @@ using namespace WaveAction;
 // Explicit theoretical initialization only; never a measured inland spectrum.
 inline constexpr double EquilibriumB=.052,SaturationB=.0046;
 inline constexpr std::uint64_t PriorsId=0x4857504831393835ull; // explicit model identity
-inline Calibration PriorCalibration(){return {PriorsId,CalibrationAuthority::ResearchPrior,.008,true};}
-inline std::optional<std::vector<Spectrum>> InitialPrior(const Domain& D,const Snapshot& W){
-    const auto C=PriorCalibration();
+enum class SeedMode {None,PublishedLinearPressurePrior};
+inline Calibration PriorCalibration(SeedMode M=SeedMode::None){
+    return {M==SeedMode::None?PriorsId:WaveActionLinearSeed::ResearchId,CalibrationAuthority::ResearchPrior,.008,M==SeedMode::None};
+}
+inline bool SeedMatches(const Domain& D,const Snapshot& W,SeedMode Mode){
+    if(W.Winds.size()!=D.Cells.size())return false;
+    for(std::size_t J=0;J<D.Cells.size();++J){
+        Spectrum Want{};
+        if(D.Cells[J].Wet&&Mode==SeedMode::PublishedLinearPressurePrior){const auto A=WaveActionLinearSeed::FromWind(W.Winds[J]);if(!A)return false;Want=*A;}
+        if(W.Winds[J].SeedEnergyRate!=Want)return false;
+    }
+    return true;
+}
+inline std::optional<std::vector<Spectrum>> InitialPrior(const Domain& D,const Snapshot& W,SeedMode Mode=SeedMode::None){
+    const auto C=PriorCalibration(Mode);
     if(!D.Valid()||!W.Owner.Valid()||W.Owner.World!=D.World||W.Owner.Terrain!=D.Terrain||
-       W.DomainId!=D.GeometryIdentity()||W.CalibrationId!=C.Identity()||W.Winds.size()!=D.Cells.size())return {};
+       W.DomainId!=D.GeometryIdentity()||W.CalibrationId!=C.Identity()||!SeedMatches(D,W,Mode))return {};
     std::vector<Spectrum> Out(D.Cells.size());
     for(std::size_t J=0;J<D.Cells.size();++J){
         if(!D.Cells[J].Wet)continue;
         const auto& Air=W.Winds[J];const double Speed=std::hypot(Air.WX,Air.WY);
-        if(!Air.Valid||!In(Speed,0.,10.)||!In(Air.FetchM,0.,24.)||std::any_of(Air.SeedEnergyRate.begin(),Air.SeedEnergyRate.end(),[](double V){return V!=0.;}))return {};
+        if(!Air.Valid||!In(Speed,0.,10.)||!In(Air.FetchM,0.,24.)||(C.ZeroSeedDeclared&&std::any_of(Air.SeedEnergyRate.begin(),Air.SeedEnergyRate.end(),[](double V){return V!=0.;})))return {};
         if(Speed<.01||Air.FetchM<.5)continue;
         const auto U=FrictionVelocity(Speed);if(!U)return {};
         std::array<double,Directions> weights{};double Sum=0.;
@@ -44,12 +57,12 @@ inline std::optional<std::vector<Spectrum>> InitialPrior(const Domain& D,const S
 }
 struct Output {
     int Side=0,Width=0,Height=0;double Seconds=0.,InitialJ=0.,CurrentJ=0.;
-    double WindJ=0.,ViscousJ=0.,SaturationJ=0.,ShoreJ=0.,BoundaryJ=0.;
+    double WindJ=0.,LinearSeedJ=0.,ExponentialWindJ=0.,ViscousJ=0.,SaturationJ=0.,ShoreJ=0.,BoundaryJ=0.;
     // 10 RGBA texels per cell, 40 directional peak slopes. Separate wet
     // mask provides the validity authority; not a fabricated shader output.
     std::vector<float> SpectralRGBA, WetMask;
     std::uint64_t DomainId=0,PriorId=0;
-    bool LiteraturePriorOnly=true,MeasuredInland=false,FlowSolved=false,VisualCueQualified=false;
+    bool LiteraturePriorOnly=true,MeasuredInland=false,FlowSolved=false,VisualCueQualified=false,LinearPressurePrior=false;
 };
 class Session {
     Domain Fixed;
@@ -58,18 +71,19 @@ class Session {
     Ledger Total;
     double LastForcingSeconds=0.;
     bool Started=false,Held=false;
+    SeedMode Mode=SeedMode::None;
 public:
-    bool Begin(const Domain& D,const Snapshot& At){
+    bool Begin(const Domain& D,const Snapshot& At,SeedMode Selection=SeedMode::None){
         if(Started||Held)return false;
-        const auto C=PriorCalibration();auto Prior=InitialPrior(D,At);if(!Prior)return false;
+        const auto C=PriorCalibration(Selection);auto Prior=InitialPrior(D,At,Selection);if(!Prior)return false;
         auto S=Initialize(D,C,At.Seconds,*Prior);if(!S||!Compatible(D,C,*S,At,.25))return false;
-        Fixed=D;Previous=At;Current=std::move(*S);Total.InitialJ=Total.FinalJ=TotalEnergy(Fixed,Current.Action);LastForcingSeconds=At.Seconds;Started=true;return true;
+        Fixed=D;Previous=At;Current=std::move(*S);Total.InitialJ=Total.FinalJ=TotalEnergy(Fixed,Current.Action);LastForcingSeconds=At.Seconds;Mode=Selection;Started=true;return true;
     }
     bool Observe(const Snapshot& At){
         if(!Started||Held)return false;
-        const auto C=PriorCalibration();const double Gap=At.Seconds-Current.Seconds;
+        const auto C=PriorCalibration(Mode);const double Gap=At.Seconds-Current.Seconds;
         auto Candidate=Current;Candidate.Seconds=At.Seconds;
-        if(!In(Gap,1.e-5,1.)||!Compatible(Fixed,C,Candidate,At,.25)){Held=true;return false;}
+        if(!In(Gap,1.e-5,1.)||!SeedMatches(Fixed,At,Mode)||!Compatible(Fixed,C,Candidate,At,.25)){Held=true;return false;}
         Candidate.Seconds=Current.Seconds;
         const int N=static_cast<int>(std::ceil(Gap/.25));const double Dt=Gap/double(N);
         auto Acc=Total;
@@ -79,7 +93,7 @@ public:
         for(int J=0;J<N;++J){
             auto Force=Previous;Force.Seconds=Candidate.Seconds;
             const auto L=Advance(Fixed,C,Candidate,Force,Dt);if(!L){Held=true;return false;}
-            Acc.WindJ+=L->WindJ;Acc.ViscousJ+=L->ViscousJ;Acc.SaturationJ+=L->SaturationJ;Acc.ShoreJ+=L->ShoreJ;Acc.BoundaryJ+=L->BoundaryJ;
+            Acc.WindJ+=L->WindJ;Acc.LinearSeedJ+=L->LinearSeedJ;Acc.ExponentialWindJ+=L->ExponentialWindJ;Acc.ViscousJ+=L->ViscousJ;Acc.SaturationJ+=L->SaturationJ;Acc.ShoreJ+=L->ShoreJ;Acc.BoundaryJ+=L->BoundaryJ;
             Acc.FinalJ=L->FinalJ;Acc.MaxStressWorkWm2=std::max(Acc.MaxStressWorkWm2,L->MaxStressWorkWm2);
         }
         const double Want=Acc.InitialJ+Acc.WindJ-Acc.ViscousJ-Acc.SaturationJ-Acc.ShoreJ-Acc.BoundaryJ;
@@ -93,7 +107,7 @@ public:
     std::optional<Output> Read()const{
         if(!Ready())return {};
         Output O;O.Side=Fixed.Side;O.Width=Fixed.Side*10;O.Height=Fixed.Side;O.Seconds=Current.Seconds;
-        O.DomainId=Current.DomainId;O.PriorId=PriorsId;O.InitialJ=Total.InitialJ;O.CurrentJ=Total.FinalJ;O.WindJ=Total.WindJ;O.ViscousJ=Total.ViscousJ;O.SaturationJ=Total.SaturationJ;O.ShoreJ=Total.ShoreJ;O.BoundaryJ=Total.BoundaryJ;
+        O.DomainId=Current.DomainId;O.PriorId=PriorCalibration(Mode).Id;O.LinearPressurePrior=Mode==SeedMode::PublishedLinearPressurePrior;O.InitialJ=Total.InitialJ;O.CurrentJ=Total.FinalJ;O.WindJ=Total.WindJ;O.LinearSeedJ=Total.LinearSeedJ;O.ExponentialWindJ=Total.ExponentialWindJ;O.ViscousJ=Total.ViscousJ;O.SaturationJ=Total.SaturationJ;O.ShoreJ=Total.ShoreJ;O.BoundaryJ=Total.BoundaryJ;
         O.WetMask.resize(Fixed.Cells.size());O.SpectralRGBA.resize(Fixed.Cells.size()*Bins);
         for(std::size_t J=0;J<Fixed.Cells.size();++J){
             if(!Fixed.Cells[J].Wet)continue;
