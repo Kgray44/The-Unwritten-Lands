@@ -10,6 +10,7 @@ class UPrimitiveComponent;
 class UWorld;
 class UTransformProviderData;
 class USkeletalMesh;
+class UInstancedSkinnedMeshComponent;
 namespace WildwoodStudio::ForestArt
 {
 // Optional native diagnostic handles. These are weak local instance references,
@@ -75,6 +76,7 @@ struct FStudioWindModeLease
     bool Begin(UWorld& World);
     bool AdmitAsset(USkeletalMesh& Mesh,FString& Error);
     UTransformProviderData* ProviderFor(UWorld& World,const USkeletalMesh& Mesh) const;
+    bool ApplyLeafTint(UWorld& World,const USkeletalMesh& Mesh,UInstancedSkinnedMeshComponent& Batch,FString& Error);
     void End();
 private:
     TOptional<int32> Prior;
@@ -83,6 +85,9 @@ private:
     // identity matters: UE batching key includes Provider->GetUniqueID().
     TStrongObjectPtr<UObject> SharedProvider;
     TMap<uint32,TStrongObjectPtr<UObject>> Assets;
+    // Shared per-species diagnostic MIDs; lifetime matches the world assembly
+    // owner and all registered tiles, never per-tree/per-tile creation.
+    TMap<int32,TStrongObjectPtr<UObject>> LeafTintMaterials;
     WildwoodStudio::WindBudget::Cost Budget;
 };
 }
