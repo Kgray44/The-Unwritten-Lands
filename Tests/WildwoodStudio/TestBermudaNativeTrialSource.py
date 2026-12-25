@@ -27,4 +27,13 @@ class BermudaNativeTrial(unittest.TestCase):
   self.assertIn('FMath::FloorToInt32(X/ForestArt::TileM)',self.native)
   self.assertIn('TX< -Bound||TX>=Bound||TY< -Bound||TY>=Bound',self.native)
   self.assertIn('!FocusTile.IsSet()',self.native);self.assertIn('!Key.IsSet()',self.native)
+ def test_ordinary_v1_scope_and_actual_optical_witness(self):
+  self.assertIn('!FParse::Param(Args,TEXT("WildwoodStudioGroundTrial"))',self.native)
+  self.assertIn('!FParse::Param(Args,TEXT("StudioReferenceVolume"))',self.native)
+  excluded=self.native.split('for(const TCHAR* Flag:',1)[1].split('})',1)[0]
+  self.assertNotIn('WildwoodStudioGroundTrial',excluded);self.assertNotIn('StudioReferenceVolume',excluded)
+  self.assertIn('ReadStudioBermudaOptical',self.native);self.assertIn('GetInstanceTransform(Instance,Out.Pose,true)',self.native);self.assertIn('GetVertexUV(I,2)',self.native)
+  hud=(ROOT.parent/'UI/WayfinderStudioCoverageReview.cpp').read_text(encoding='utf-8-sig')
+  for text in ('StudioBermudaTargetId=', 'Grounded()', 'ReadStudioBermudaOptical', 'actual three independent root/tip projections', 'GetVectorParameterValue(FName(TEXT("WindVelocity")),Provider)', 'STUDIO_BERMUDA_OPTICAL_MARK','STUDIO_BERMUDA_OPTICAL_CAPTURE PASS','optical_motion=0 release=0','STUDIO_BERMUDA_OPTICAL_RESTORE'):
+   self.assertIn(text,hud)
 if __name__=='__main__':unittest.main()

@@ -7,6 +7,11 @@
 class AActor;class UPrimitiveComponent;class UStaticMesh;class UMaterialInterface;class UInstancedStaticMeshComponent;
 namespace WildwoodStudio
 {
+struct FStudioBermudaBladeWitness {int32 Ordinal=INDEX_NONE;FVector Root=FVector::ZeroVector,Tip=FVector::ZeroVector;};
+struct FStudioBermudaOpticalWitness {uint64 Id=0;FTransform Pose=FTransform::Identity;FBox Bounds=FBox(ForceInit);TArray<FStudioBermudaBladeWitness> Blades;};
+// Actual registered instance render-buffer source geometry only, before WPO.
+// Native pixels are a separate witness, never inferred from static root geometry.
+bool ReadStudioBermudaOptical(AActor& Owner,uint64 Id,FStudioBermudaOpticalWitness& Out);
 // Purely visual extra private near field. Canonical ForestArt plans and existing
 // RootedContact remain untouched. World owner calls Remember only after actual
 // normal tile registration, and Forget on actual retirement.

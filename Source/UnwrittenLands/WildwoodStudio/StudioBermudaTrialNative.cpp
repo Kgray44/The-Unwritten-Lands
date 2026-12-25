@@ -38,11 +38,11 @@ bool Scope(AActor& Owner,FString& Dir)
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     const TCHAR* Args=FCommandLine::Get();
     if(!Owner.HasAuthority()||!Visiting(Owner.GetWorld())||LocalPreviewRequested()||!FApp::IsUnattended()||!FParse::Param(Args,TEXT("WildwoodStudioCoverage"))||
-       !FParse::Param(Args,TEXT("StudioCC0Production"))||!FParse::Param(Args,TEXT("StudioSeatWitness"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||
+       !FParse::Param(Args,TEXT("StudioCC0Production"))||!FParse::Param(Args,TEXT("StudioSeatWitness"))||!FParse::Param(Args,TEXT("WildwoodStudioGroundTrial"))||!FParse::Param(Args,TEXT("StudioReferenceVolume"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||
        !FParse::Param(Args,TEXT("WaymarkTest"))||!FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Value(Args,TEXT("UserDir="),Dir))return false;
     FPaths::NormalizeDirectoryName(Dir);
     if(!FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))||!FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-Bermuda-")))return false;
-    for(const TCHAR* Flag:{TEXT("WildwoodStudioReview"),TEXT("StudioBiomePopulationTrial"),TEXT("StudioGroundArtTrial"),TEXT("StudioCanopyGroundResponse"),TEXT("StudioGrassSwardPilot"),TEXT("StudioGrassSwardLush"),TEXT("StudioFernNaturalScale"),TEXT("StudioMossColonies"),TEXT("StudioSlopePockets"),TEXT("StudioSlopeShelves"),TEXT("StudioLitterDrifts"),TEXT("StudioCC0AssetsReview"),TEXT("StudioGroundEcologyV2"),TEXT("StudioGroundEcologyV3"),TEXT("StudioGroundWetFilmTrial"),TEXT("StudioMaterialMatched"),TEXT("StudioTemporal1600"),TEXT("StudioRockShelfReliefTrial"),TEXT("WildwoodStudioGroundTrial"),TEXT("StudioSteepSlopeMaterial"),TEXT("StudioSteepSlopeMaterialV2"),TEXT("StudioSteepSlopeMaterialV3"),TEXT("WildwoodStudioWaterOpticsTrial"),TEXT("WildwoodStudioWaterOpticsV2Trial"),TEXT("WildwoodStudioWaterOpticsV3Trial"),TEXT("WildwoodStudioWaterLocalAirTrial"),TEXT("WildwoodStudioWaterLocalAirSpectrumTrial"),TEXT("StudioReferenceKey"),TEXT("StudioReferenceGrade"),TEXT("StudioReferenceVolume"),TEXT("StudioWoodOcclusionTrial"),TEXT("StudioTransportSequence")})if(FParse::Param(Args,Flag))return false;
+    for(const TCHAR* Flag:{TEXT("WildwoodStudioReview"),TEXT("StudioBiomePopulationTrial"),TEXT("StudioGroundArtTrial"),TEXT("StudioCanopyGroundResponse"),TEXT("StudioGrassSwardPilot"),TEXT("StudioGrassSwardLush"),TEXT("StudioFernNaturalScale"),TEXT("StudioMossColonies"),TEXT("StudioSlopePockets"),TEXT("StudioSlopeShelves"),TEXT("StudioLitterDrifts"),TEXT("StudioCC0AssetsReview"),TEXT("StudioGroundEcologyV2"),TEXT("StudioGroundEcologyV3"),TEXT("StudioGroundWetFilmTrial"),TEXT("StudioMaterialMatched"),TEXT("StudioTemporal1600"),TEXT("StudioRockShelfReliefTrial"),TEXT("StudioGroundAccentMacro"),TEXT("StudioGroundAccentMotion"),TEXT("StudioWaterWeatherWitness"),TEXT("StudioSteepSlopeMaterial"),TEXT("StudioSteepSlopeMaterialV2"),TEXT("StudioSteepSlopeMaterialV3"),TEXT("WildwoodStudioWaterOpticsTrial"),TEXT("WildwoodStudioWaterOpticsV2Trial"),TEXT("WildwoodStudioWaterOpticsV3Trial"),TEXT("WildwoodStudioWaterLocalAirTrial"),TEXT("WildwoodStudioWaterLocalAirSpectrumTrial"),TEXT("StudioReferenceKey"),TEXT("StudioReferenceGrade"),TEXT("StudioWoodOcclusionTrial"),TEXT("StudioTransportSequence")})if(FParse::Param(Args,Flag))return false;
     return true;
 #else
     (void)Owner;(void)Dir;return false;
@@ -87,6 +87,28 @@ FTransform Pose(const Seat& S)
     const FVector U=(Direction-N*FVector::DotProduct(Direction,N)).GetSafeNormal();
     return FTransform(FRotationMatrix::MakeFromXZ(U,N).ToQuat(),FVector(S.X*100.,S.Y*100.,S.Z*100.),FVector::OneVector);
 }
+}
+bool ReadStudioBermudaOptical(AActor& Owner,uint64 Id,FStudioBermudaOpticalWitness& Out)
+{
+    Out={};if(!Id||!Owner.GetWorld()||!Owner.HasAuthority()||!FParse::Param(FCommandLine::Get(),TEXT("StudioBermudaOpticalWitness")))return false;
+    TInlineComponentArray<UInstancedStaticMeshComponent*> Batches(&Owner);
+    UInstancedStaticMeshComponent* Selected=nullptr;int32 Instance=INDEX_NONE;
+    for(auto* Batch:Batches){if(!IsValid(Batch)||!Batch->IsRegistered()||!Batch->ComponentHasTag(TEXT("StudioBermudaVisualTrial")))continue;
+      for(int32 I=0;I<Batch->GetInstanceCount();++I)if(Batch->ComponentHasTag(FName(*FString::Printf(TEXT("StudioBermudaId_%d_%016llx"),I,Id)))){if(Selected)return false;Selected=Batch;Instance=I;}}
+    if(!Selected||Selected->GetCollisionEnabled()!=ECollisionEnabled::NoCollision||Selected->CanEverAffectNavigation()||!Selected->GetStaticMesh()||Selected->GetStaticMesh()->GetPathName()!=MeshPath||!Selected->GetMaterial(0)||Selected->GetMaterial(0)->GetPathName()!=MaterialPath||!Selected->GetInstanceTransform(Instance,Out.Pose,true))return false;
+    const auto* Data=Selected->GetStaticMesh()->GetRenderData();if(!Data||Data->LODResources.Num()<1)return false;
+    const auto& L=Data->LODResources[0];const auto& UV=L.VertexBuffers.StaticMeshVertexBuffer;const auto& Position=L.VertexBuffers.PositionVertexBuffer;
+    if(!UV.GetAllowCPUAccess()||!Position.GetAllowCPUAccess()||!UV.GetTexCoordData()||!Position.GetVertexData()||UV.GetNumTexCoords()<3||!UV.GetUseFullPrecisionUVs())return false;
+    Out.Id=Id;Out.Bounds=Selected->GetStaticMesh()->GetBoundingBox().TransformBy(Out.Pose);Out.Blades.SetNum(ExactRoots);
+    TArray<double> Tallest;Tallest.Init(-1.,ExactRoots);TBitArray<> Roots(false,int32(ExactRoots));
+    for(uint32 I=0;I<UV.GetNumVertices();++I){const auto H=UV.GetVertexUV(I,2);if(!FMath::IsFinite(H.X)||!FMath::IsFinite(H.Y)||H.X<0.f||H.Y<0.f||H.Y>=1.f)return false;
+      const int32 Ord=FMath::FloorToInt(H.Y*ExactRoots);if(Ord<0||Ord>=int32(ExactRoots))return false;
+      auto& Blade=Out.Blades[Ord];Blade.Ordinal=Ord;const FVector World=Out.Pose.TransformPosition(FVector(Position.VertexPosition(I)));
+      if(H.X==0.f){if(Roots[Ord]&&FVector::Dist(Blade.Root,World)>.001)return false;Blade.Root=World;Roots[Ord]=true;}
+      if(H.X>Tallest[Ord]){Tallest[Ord]=H.X;Blade.Tip=World;}
+    }
+    for(int32 I=0;I<int32(ExactRoots);++I)if(!Roots[I]||Tallest[I]<=0.||Out.Blades[I].Ordinal!=I)return false;
+    return Out.Bounds.IsValid;
 }
 bool FStudioBermudaTrial::Begin(AActor& Owner,bool NativeCC0)
 {
@@ -144,6 +166,7 @@ bool FStudioBermudaTrial::Register(AActor& Owner,UPrimitiveComponent& Surface,FI
     Batch->SetCanEverAffectNavigation(false);Batch->SetGenerateOverlapEvents(false);Batch->SetCastShadow(true);Batch->SetEvaluateWorldPositionOffset(true);
     Batch->SetMobility(EComponentMobility::Movable);Batch->SetCullDistances(0,0);
     FResident& Entry=Resident.Add(Key);Entry.Component=Batch;Entry.Ids=Ids;
+    for(int32 I=0;I<Ids.Num();++I)Batch->ComponentTags.Add(FName(*FString::Printf(TEXT("StudioBermudaId_%d_%016llx"),I,Ids[I])));
     TArray<FTransform> Transforms;for(const auto& S:Desired)Transforms.Add(Pose(S));
     Batch->AddInstances(Transforms,false,false,false);Batch->RegisterComponent();
     if(!Batch->IsRegistered()||Batch->GetInstanceCount()!=Transforms.Num()||Batch->GetStaticMesh()!=Mesh.Get()||Batch->GetMaterial(0)!=Material.Get()||Batch->GetCollisionEnabled()!=ECollisionEnabled::NoCollision||Batch->CanEverAffectNavigation()||Batch->GetGenerateOverlapEvents()||Batch->GetCollisionResponseToChannel(ECC_Pawn)!=ECR_Ignore||Batch->GetCollisionResponseToChannel(ECC_Visibility)!=ECR_Ignore)return false;
