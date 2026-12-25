@@ -12,4 +12,3 @@ int main(){
         const auto P=V::Pixels(D,1280,720);assert(std::abs(P.X-X*640.)<.128&&std::abs(P.Y+Y*360.)<.072);
     }
 }
-
