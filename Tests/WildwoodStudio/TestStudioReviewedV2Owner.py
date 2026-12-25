@@ -42,7 +42,7 @@ class ReviewedOwner(unittest.TestCase):
     self.assertIn("(Menu&&MenuWitnesses.ContainsByPredicate(Matches))",native)
     for flag in ("StudioHydraulicWitness","StudioHydraulicCloseWitness","StudioSeatWitness","StudioGroundFootprintWitness","StudioGroundLifeWitness","StudioLightingReadback","WildwoodStudioCurtainReview","WayfinderReview"):
         self.assertIn('TEXT("'+flag+'")',native)
-    for rejected in ("StudioGroundArtTrial","StudioGroundEcologyV2","StudioMossColonies","StudioSteepSlopeMaterial"):
+    for rejected in ("StudioGroundArtTrial","StudioGroundEcologyV2","StudioMossColonies","StudioSteepSlopeMaterial","StudioBermudaNearTrial","StudioGroundSSSControl","StudioGroundSSSArm="):
         self.assertNotIn('TEXT("'+rejected+'")',native)
     py=(R/"Tools/StudioReviewedPreview.py").read_text()
     for token in ("ACTUAL_EDITOR_COMPILE_REUSED_EXACT_RELOCATED_DLL","origin_compile_receipt_sha256","source_verified_before_after","original_assets_identical_to_relocated","RELOCATED_MODULES<=seen","origin_editor_exit","relocation is not an independent successful compilation","source_include_closure"):
