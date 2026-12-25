@@ -20,10 +20,13 @@ inline std::vector<AdaptiveIntent> StudioAdaptiveIntents(const TerrainField& Fie
             const double PX=double(I)+.5-R.HalfExtentM,PY=double(J)+.5-R.HalfExtentM;
             const double Patch=.5+.5*Noise(R.Seed,PX,PY,9.3,151);
             const double Score=.35*Q.CanopyPotential+.24*Q.FernPotential+.18*Q.RockPotential+.13*Q.Moisture+.10*Patch;
+            // New physical revision only: preserve global triangle cap while
+            // prioritizing genuine dry rocky slope relief, not uniform refinement.
+            const double ShelfBoost=R.Version==RockShelfTerrainVersion&&Q.Slope>.31&&Q.Slope<1.10&&Q.RockPotential>.40&&Q.DrainageDistanceM>8.?.28*Q.RockPotential:0.;
             auto& A=Intent[std::size_t(J)*std::size_t(Width)+std::size_t(I)];
-            A.Priority=int(std::lround(10000.*Score));
-            if(Q.CanopyPotential>.28||Q.RockPotential>.29||Q.Moisture>.44)
-                A.FinePriority=int(std::lround(10000.*(.60*Score+.40*Patch)));
+            A.Priority=int(std::lround(10000.*(Score+ShelfBoost)));
+            if(Q.CanopyPotential>.28||Q.RockPotential>.29||Q.Moisture>.44||ShelfBoost>0.)
+                A.FinePriority=int(std::lround(10000.*(.60*Score+.40*Patch+ShelfBoost)));
         }
     }
     return Intent;

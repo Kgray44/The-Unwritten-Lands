@@ -1,4 +1,5 @@
 #pragma once
+#include "StudioRockShelfRelief.h"
 // Independent new forest terrain/habitat model. All positions, elevation and
 // distances in SI metres. No UE, asset, old Wildwood recipe or global RNG dependency.
 #include <algorithm>
@@ -13,6 +14,7 @@
 
 namespace WildwoodStudio {
 inline constexpr std::uint32_t TerrainVersion=1;
+inline constexpr std::uint32_t RockShelfTerrainVersion=2;
 inline constexpr std::size_t NoReceiver=std::numeric_limits<std::size_t>::max();
 inline double Sat(double x){return std::clamp(x,0.,1.);}
 inline double Smooth(double a,double b,double x){const double t=Sat((x-a)/(b-a));return t*t*(3.-2.*t);}
@@ -33,7 +35,7 @@ struct TerrainRecipe {
     double ChannelThresholdM2=2400.,MicroReliefM=.42,FineReliefM=0.;
     std::uint32_t Version=TerrainVersion;
     bool Valid()const{
-        if(Version!=TerrainVersion||!std::isfinite(HalfExtentM)||!std::isfinite(CellM)||!std::isfinite(SeaLevelM)||!std::isfinite(ReliefM)||!std::isfinite(ChannelThresholdM2)||!std::isfinite(MicroReliefM)||!std::isfinite(FineReliefM))return false;
+        if((Version!=TerrainVersion&&Version!=RockShelfTerrainVersion)||!std::isfinite(HalfExtentM)||!std::isfinite(CellM)||!std::isfinite(SeaLevelM)||!std::isfinite(ReliefM)||!std::isfinite(ChannelThresholdM2)||!std::isfinite(MicroReliefM)||!std::isfinite(FineReliefM))return false;
         if(HalfExtentM<96.||HalfExtentM>2048.||CellM<1.||CellM>16.||std::abs(SeaLevelM)>1000.||ReliefM<20.||ReliefM>180.||ChannelThresholdM2<CellM*CellM*4.||ChannelThresholdM2>HalfExtentM*HalfExtentM*.2||MicroReliefM<0.||MicroReliefM>1.||FineReliefM<0.||FineReliefM>.08)return false;
         const double cells=2.*HalfExtentM/CellM;
         return cells>=24.&&cells<=512.&&std::abs(cells-std::round(cells))<1.e-8;
@@ -203,6 +205,24 @@ class TerrainField {
         if(R.FineReliefM>0.&&scale>0.){
             const double fine=.68*Noise(R.Seed,x,y,.82,109)+.32*Noise(R.Seed,x,y,.43,113);
             out.Fine=R.FineReliefM*fine*scale;
+        }
+        if(R.Version==RockShelfTerrainVersion&&!out.Channel&&!out.Pond){
+            // Stable macro grade from the same seed, not a new random stream.
+            // The actual rendered and collision mesh both consume this height.
+            const double gx=(Macro(x+.5,y)-Macro(x-.5,y));
+            const double gy=(Macro(x,y+.5)-Macro(x,y-.5));
+            const double grade=std::hypot(gx,gy);
+            const double dryDistance=std::min(drain,nearest);
+            const double patch=Noise(R.Seed,x,y,7.8,571);
+            // Correlated anisotropic bedrock in a fixed seeded bedding
+            // direction (not local gradient multiplied by world position).
+            // Smooth rock shoulders, no steep discontinuous staircase.
+            const double strike=6.283185307179586*Hash(R.Seed,0,0,573);
+            const double beddingU=std::cos(strike)*x+std::sin(strike)*y;
+            const double beddingV=-std::sin(strike)*x+std::cos(strike)*y;
+            const double broad=.5+.5*Noise(R.Seed,beddingU,beddingV*.24,1.85,577);
+            const double fine=.5+.5*Noise(R.Seed,x,y,.64,579);
+            out.Fine+=StudioRockShelfRelief(grade,out.Height-out.Water,dryDistance,patch,broad,fine);
         }
         out.CarvedHeight=out.Height;out.Micro+=out.Fine;out.Height+=out.Micro;
         if(!meshHydraulics)return out;
