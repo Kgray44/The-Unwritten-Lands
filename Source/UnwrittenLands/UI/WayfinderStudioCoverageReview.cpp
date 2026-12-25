@@ -2,6 +2,7 @@
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "WayfinderMenu.h"
 #include "../WildwoodStudio/StudioGustStreamline.h"
+#include "../WildwoodStudio/StudioControlledGustFrontNative.h"
 #include "../WildwoodStudio/StudioSSSTrial.h"
 #include "../WildwoodStudio/StudioBermudaTrialNative.h"
 #include "../WildwoodStudio/StudioRoute.h"
@@ -62,6 +63,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     }
     const bool GustSeries=FParse::Param(Args,TEXT("StudioWaterGustSeries"));
     if(WildwoodStudio::GustStreamline::Requested()&&!GustSeries)return false;
+    if(WildwoodStudio::GustFrontWitness::Requested()&&(!GustSeries||!WildwoodStudio::GustStreamline::Requested()))return false;
     if(GustSeries){
         FString WeatherMode;
         if(WildwoodStudio::LocalPreviewRequested()||!FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-WaterAB-GustSeries-"))||
@@ -1365,6 +1367,8 @@ bool AWayfinderHUD::StudioCoverageStep(float)
                     return true;
                 }
             }
+            if(WildwoodStudio::GustFrontWitness::Requested()&&(!Streamline||!WildwoodStudio::GustFrontWitness::Arm(GetWorld(),Site->HasAuthority(),Clock)))
+                return Fail(TEXT("controlled gust owner pulse arm rejected"));
             if(!Site->StudioGroundTextureReadback(TEXT("WaterGustSeriesBegin"),true))return Fail(TEXT("actual gust telemetry begin rejected"));
             Start=Clock;NextShot=Clock;
             UE_LOG(LogTemp,Display,TEXT("STUDIO_GUST_SERIES_BEGIN clock=%.6f eye=%.3f,%.3f,%.3f aim=%.5f,%.5f,%.5f fov=%.5f fixed_camera=1 first_person=1"),Clock,Eye.X,Eye.Y,Eye.Z,Aim.Pitch,Aim.Yaw,Aim.Roll,Fov);
