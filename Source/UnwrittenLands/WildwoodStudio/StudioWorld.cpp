@@ -1042,6 +1042,7 @@ bool AIsland::StudioCanopyTransectWitness(const FVector2D& LocalM,int32 SampleIn
         ++SignedNear;++SignedFar;
         UE_LOG(LogTemp,Display,TEXT("STUDIO_CANOPY_TRANSECT_TILE sample=%d tile=%d,%d near_ids=%016llx near_pose=%08x near_items=%d far_ids=%016llx far_pose=%08x far_items=%d"),SampleIndex,Cell.X,Cell.Y,(**N).IdDigest,(**N).PoseDigest,(**N).SeatedItems.Num(),(**F).IdDigest,(**F).PoseDigest,(**F).SeatedItems.Num());
     }
+    if(!Run.BermudaTrial.VendorWitness(LocalM,SampleIndex))return false;
     UE_LOG(LogTemp,Display,TEXT("STUDIO_CANOPY_TRANSECT_RESIDENT sample=%d xy=%.6f,%.6f near=%d far=%d signed_near=%u signed_far=%u canopy_habitat=%.6f moisture=%.6f slope=%.6f rock=%.6f grass=%u fern=%u flower=%u shrub=%u nettle=%u moss=%u young=%u tuft=%u celandine=%u radius_m=6 actual_registered=1"),SampleIndex,LocalM.X,LocalM.Y,Near,Far,SignedNear,SignedFar,Q.CanopyPotential,Q.Moisture,Q.Slope,Q.RockPotential,Counts[unsigned(Role::Grass)],Counts[unsigned(Role::Fern)],Counts[unsigned(Role::Flower)],Counts[unsigned(Role::ShrubMiddle)]+Counts[unsigned(Role::ShrubFringe)],Counts[unsigned(Role::Nettle)],Counts[unsigned(Role::LivingMoss)],Counts[unsigned(Role::AspenYoung)]+Counts[unsigned(Role::SpruceYoung)]+Counts[unsigned(Role::AlderYoung)],Counts[unsigned(Role::GroundTuft)],Counts[unsigned(Role::GroundCelandine)]);return true;
 }
 bool AIsland::StudioCoverageProbe(int32 Kind,TArrayView<const FVector2D> Avoid,FStudioCoveragePoint& Out) const

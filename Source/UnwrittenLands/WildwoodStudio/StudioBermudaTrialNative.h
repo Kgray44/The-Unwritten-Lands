@@ -32,6 +32,7 @@ struct FStudioBermudaTrial
     void Advance(AActor& Owner,UPrimitiveComponent& Surface,const FVector2D& WalkerM,const FVector2D& SpawnM,double SpawnYaw,double Now,uint64 Seed,
         const ForestArt::CrownMetrics& Metrics,const TFunction<ForestArt::Site(double,double)>& Sample,const FVector2D& WindOwner);
     void End(AActor& Owner);
+    bool VendorWitness(const FVector2D& M,int32 Station)const{return !VendorGrass||(!Failed&&VendorGrassTrial.Witness(M,Station));}
 private:
     using FSeats=Ecology::BermudaSeat::Seat;
     using FPlan=Ecology::BermudaSeat::Plan;

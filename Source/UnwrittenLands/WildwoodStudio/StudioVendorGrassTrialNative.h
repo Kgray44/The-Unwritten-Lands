@@ -18,6 +18,7 @@ struct FStudioVendorGrassTrial
     void Retire(AActor& Owner,FIntPoint Key);
     void End(AActor& Owner);
     bool Needs(FIntPoint Key,const FVector2D& WalkerM)const;
+    bool Witness(const FVector2D& WalkerM,int32 Station)const;
 private:
     using FSource=Ecology::AuthoredGrassFamily::Source;
     using FSeat=Ecology::AuthoredGrassFamily::Seat;
