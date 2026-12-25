@@ -1132,6 +1132,25 @@ bool AIsland::StudioMixedWalkWitness(const FVector2D& LocalM,int32 SampleIndex) 
     if(!StudioRun||!Ready||(!Hanami&&!WildwoodStudio::OakCohortCommandScope()))return false;
     int32 Near=0,Far=0;if(!StudioCoverageResident(LocalM,Near,Far))return false;
     const auto& Run=*StudioRun;const auto H=ArtSite(Run,LocalM.X,LocalM.Y);if(!H.Valid||H.Wet||H.Channel||H.WaterDepthM>.001)return false;
+    if(Hanami&&SampleIndex==2){
+        const auto& Layout=Run.Field.GetRosewaterLayout();
+        // Read the actual registered water section and terrain collision from
+        // the shared native witness. No independent landscape or fake stage.
+        const auto Water=[&](const WildwoodStudio::Rosewater::Point& P,const TCHAR* Label){FStudioCoveragePoint Q;Q.LocalM=FVector2D(P.X,P.Y);return StudioHydraulicWaterWitness(Q,Label);};
+        if(!Water(Layout.LakeCenter,TEXT("HanamiLakeCenter"))||!Water(Layout.FallsTop,TEXT("HanamiFallsTop"))||!Water(Layout.FallsFoot,TEXT("HanamiFallsFoot"))||!Water(Layout.OutletSill,TEXT("HanamiOutlet"))||
+           !Water({LocalM.X,LocalM.Y,H.HeightM},TEXT("HanamiBank")))return false;
+        const auto Seat=[&](const WildwoodStudio::Rosewater::Point& P,const TCHAR* Label){
+            const auto Q=Run.Mesh.Query(P.X,P.Y);if(!Q.Valid||Q.Wet||Q.DepthM>.001||!Surface)return false;
+            const FVector Floor=GetActorTransform().TransformPosition(FVector(P.X*100.,P.Y*100.,Q.HeightM*100.));FHitResult Hit;
+            if(!Surface->LineTraceComponent(Hit,Floor+FVector(0,0,200.),Floor-FVector(0,0,200.),FCollisionQueryParams::DefaultQueryParam)||Hit.GetComponent()!=Surface.Get())return false;
+            const double Delta=FVector::Dist(Floor,Hit.ImpactPoint);FCoastalWater Contact{};double GroundCm=0.;
+            if(Delta>1.5||!StudioGround(Floor,GroundCm,&Contact,nullptr)||Contact.Valid||FMath::Abs(GroundCm-Q.HeightM*100.)>1.5)return false;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_DRY_GEOGRAPHY scene=%s xy_m=%.6f,%.6f height_m=%.6f error_cm=%.6f actual_collision=1 actual_dry=1 access_qualified=0"),Label,P.X,P.Y,Q.HeightM,Delta);return true;};
+        if(!Seat(Layout.IslandCrown,TEXT("IslandCrown")))return false;
+        const auto Top=Run.Mesh.Query(Layout.FallsTop.X,Layout.FallsTop.Y),Foot=Run.Mesh.Query(Layout.FallsFoot.X,Layout.FallsFoot.Y);
+        if(!Top.Valid||!Foot.Valid||!Top.Wet||!Foot.Wet||Top.WaterM-Foot.WaterM<5.)return false;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_WATER_HEAD top_m=%.6f foot_m=%.6f head_m=%.6f actual_contact=1 flow_solved=0"),Top.WaterM,Foot.WaterM,Top.WaterM-Foot.WaterM);
+    }
     const auto K=TileAt(LocalM);unsigned Oaks=0,Props=0;double NearestOak=1.e9;TMap<FString,int32> Sources;
     for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X){
         const auto Cell=K+FIntPoint(X,Y);const auto* N=Run.NearTiles.Find(Cell);const auto* F=Run.CanopyTiles.Find(Cell);
@@ -1631,7 +1650,11 @@ bool AIsland::StudioHydraulicWaterWitness(const FStudioCoveragePoint& Point,cons
         return true;
     };
     const bool First=FCString::Strcmp(Scene,TEXT("Forest"))==0;
-    if(!Read(Scene,Point.LocalM,First))return false;
+    const bool HanamiLake=WildwoodStudio::HanamiYoshinoCommandScope()&&FCString::Strcmp(Scene,TEXT("HanamiLakeCenter"))==0;
+    if(!Read(Scene,Point.LocalM,First||HanamiLake))return false;
+    if(WildwoodStudio::HanamiYoshinoCommandScope()&&(HanamiLake||FCString::Strcmp(Scene,TEXT("HanamiFallsTop"))==0||FCString::Strcmp(Scene,TEXT("HanamiFallsFoot"))==0||FCString::Strcmp(Scene,TEXT("HanamiOutlet"))==0)){
+        const auto Q=Run.Mesh.Query(Point.LocalM.X,Point.LocalM.Y);if(!Q.Valid||!Q.Wet||Q.DepthM<=.025)return false;
+    }
     if(FCString::Strcmp(Scene,TEXT("Shore"))==0){
         bool SeaWet=false;const FVector2D Dir(FMath::Cos(FMath::DegreesToRadians(Point.LookYaw)),FMath::Sin(FMath::DegreesToRadians(Point.LookYaw)));
         for(double D:{2.,4.,6.,8.}){

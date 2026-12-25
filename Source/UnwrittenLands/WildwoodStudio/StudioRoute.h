@@ -49,7 +49,7 @@ inline bool HanamiYoshinoCommandScope()
     const TCHAR* Args=FCommandLine::Get();FString Dir,Value;
     if(!HanamiYoshinoRequested()||!FApp::IsUnattended()||ReviewedV2Requested()||FParse::Param(Args,TEXT("StudioLocalPreviewV1"))||
        FParse::Value(Args,TEXT("StudioHanamiYoshinoTrial="),Value)||!FParse::Value(Args,TEXT("UserDir="),Dir))return false;
-    for(const TCHAR* F:{TEXT("WildwoodStudioProject"),TEXT("WildwoodStudioCoverage"),TEXT("StudioSeatWitness"),TEXT("StudioCC0Production"),TEXT("WaymarkTest"),TEXT("WayfinderReview"),TEXT("RenderOffscreen"),TEXT("SaveToUserDir"),TEXT("StudioBiomePopulationTrial"),TEXT("StudioHanamiWalk")})if(!FParse::Param(Args,F))return false;
+    for(const TCHAR* F:{TEXT("WildwoodStudioProject"),TEXT("WildwoodStudioCoverage"),TEXT("StudioSeatWitness"),TEXT("StudioCC0Production"),TEXT("WaymarkTest"),TEXT("WayfinderReview"),TEXT("RenderOffscreen"),TEXT("SaveToUserDir"),TEXT("StudioBiomePopulationTrial"),TEXT("StudioHanamiWalk"),TEXT("StudioHydraulicWitness")})if(!FParse::Param(Args,F))return false;
     for(const TCHAR* F:{TEXT("StudioHanamiSourceStudy"),TEXT("StudioMixedForestWalk"),TEXT("StudioOakCohort"),TEXT("StudioPveGapSurvey"),TEXT("StudioWoodOcclusionTrial"),TEXT("StudioLeafTintWitness"),TEXT("StudioVendorGrassTrial"),TEXT("StudioGroundArtTrial"),TEXT("StudioShrubPopulationTrial"),TEXT("StudioControlledGustStrong"),TEXT("StudioWaveActionPreview")})if(FParse::Param(Args,F))return false;
     FPaths::NormalizeDirectoryName(Dir);
     return !FPaths::IsRelative(Dir)&&FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))&&FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-Biome-HanamiNative-"));
