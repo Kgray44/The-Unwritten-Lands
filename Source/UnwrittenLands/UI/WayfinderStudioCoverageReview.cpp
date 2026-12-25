@@ -199,6 +199,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     const FString ActualBuffer=WeightDebug?FString(TEXT("BaseColor")):SurfaceReadback?MaterialBuffer:FString(TEXT("Lit"));
     if((MatchedMaterial||WeightDebug)&&(!MatchedMaterial||!FParse::Param(Args,TEXT("WildwoodStudioProject"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||!FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))))return false;
     const bool Temporal1600=FParse::Param(Args,TEXT("StudioTemporal1600"));
+    FString VelocityDir;if(Radiance::TemporalVelocity::Requested()&&!Radiance::TemporalVelocity::Scope(VelocityDir))return false;
     if(GroundMacro&&(MatchedMaterial||WeightDebug||Temporal1600||FParse::Param(Args,TEXT("StudioHydraulicWitness"))||
         !FParse::Param(Args,TEXT("WildwoodStudioProject"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||
         !FParse::Param(Args,TEXT("StudioGroundArtTrial"))||!FParse::Param(Args,TEXT("StudioGroundArtVariations"))||
@@ -2263,7 +2264,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         if(!Temporal1600||!PC->PlayerCameraManager||!Grounded()||FScreenshotRequest::IsScreenshotRequested())return Fail(TEXT("actual pan interval unavailable"));
         const double Elapsed=Now-MotionWindow.Started,T=GetWorld()->GetTimeSeconds();const auto ActualWind=Site->WindAt(T);
         const double ActualYaw=FMath::FindDeltaAngleDegrees(Anchor.LookYaw,PC->PlayerCameraManager->GetCameraRotation().Yaw);
-        if(!MotionWindow.Observe(Now,Site->GustAt(Walker->GetActorLocation(),T),ActualWind.Size(),ActualYaw))return Fail(TEXT("actual pan raster/timing refused"));
+        if(!MotionWindow.Observe(Now,Site->GustAt(Walker->GetActorLocation(),T),ActualWind.Size(),ActualYaw,ActualWind.X,ActualWind.Y))return Fail(TEXT("actual pan raster/timing refused"));
         if(Elapsed<6.){PC->SetControlRotation(FRotator(-4,Anchor.LookYaw+32.*FMath::Sin(Elapsed*2.*PI/6.),0));return true;}
         if(MotionWindow.MaxYaw<20.||FVector::Dist2D(MotionSeat,Walker->GetActorLocation())>20.||!MotionWindow.End(Now,90,FVector::Dist2D(MotionSeat,Walker->GetActorLocation())))return Fail(TEXT("actual pan evidence insufficient"));
         PC->SetControlRotation(FRotator(0,Anchor.LookYaw,0));Next(.8);break;
@@ -2286,7 +2287,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             GameKey(EKeys::W,false);return Fail(TEXT("actual walk interval interrupted"));}
         const double T=GetWorld()->GetTimeSeconds();const auto ActualWind=Site->WindAt(T);
         const double ActualYaw=FMath::FindDeltaAngleDegrees(Anchor.LookYaw,PC->PlayerCameraManager->GetCameraRotation().Yaw);
-        if(!MotionWindow.Observe(Now,Site->GustAt(Walker->GetActorLocation(),T),ActualWind.Size(),ActualYaw)){GameKey(EKeys::W,false);return Fail(TEXT("actual walk raster/timing refused"));}
+        if(!MotionWindow.Observe(Now,Site->GustAt(Walker->GetActorLocation(),T),ActualWind.Size(),ActualYaw,ActualWind.X,ActualWind.Y)){GameKey(EKeys::W,false);return Fail(TEXT("actual walk raster/timing refused"));}
         if(Now-MotionWindow.Started<1.6)return true;
         GameKey(EKeys::W,false);const double Distance=FVector::Dist2D(MotionSeat,Walker->GetActorLocation());
         if(Distance<100.||!MotionWindow.End(Now,20,Distance))return Fail(TEXT("actual walk evidence insufficient"));
