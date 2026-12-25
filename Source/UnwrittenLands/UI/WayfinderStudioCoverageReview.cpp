@@ -802,6 +802,8 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         if(Region==5)Anchor=FirstAnchor;
         else if(!Site->StudioCoverageProbe(Region,TArrayView<const FVector2D>(Chosen),Anchor))return Fail(TEXT("actual habitat anchor absent"));
         if(Region==0)FirstAnchor=Anchor;
+        if(FParse::Param(Args,TEXT("StudioRockShelfSiteWitness")))
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_ROCK_SHELF_ROUTE_NOMINAL scene=%s xy_m=%.3f,%.3f"),Names[Region],Anchor.LocalM.X,Anchor.LocalM.Y);
         FVector Seat;if(!Site->StudioCoverageSeat(Anchor.LocalM,Walker,Seat))return Fail(TEXT("actual terrain seat not found"));
         // Actual diagnostic reposition only, preserving world generation and
         // never pretending to have walked between distant sites.

@@ -889,6 +889,20 @@ bool AIsland::StudioCoverageProbe(int32 Kind,TArrayView<const FVector2D> Avoid,F
             Candidate.PlannedArtM=FVector2D(Match->X,Match->Y);Candidate.PlannedRole=int32(Match->Kind);Candidate.PlannedArtId=Match->Id;
             const FVector2D D=Candidate.PlannedArtM-Candidate.LocalM;Candidate.LookYaw=FMath::RadiansToDegrees(FMath::Atan2(D.Y,D.X));
         }
+        // The exact shelf comparison uses an unbiased deterministic
+        // off-trail candidate order. A point may satisfy the mathematical
+        // habitat normal threshold yet have no physically valid pawn seat
+        // within the existing corridor search. Never change the terrain,
+        // collision, radius, or seat thresholds to rescue a diagnostic.
+        if(Kind==4&&FParse::Param(FCommandLine::Get(),TEXT("StudioRockShelfSiteWitness"))){
+            FVector Seat;
+            if(!StudioCoverageSeat(Candidate.LocalM,nullptr,Seat)){
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_ROCK_SHELF_OFFTRAIL_SEAT rank=%d nominal_m=%.3f,%.3f admitted=0 reason=existing_actual_seat_rejected"),I,Candidate.LocalM.X,Candidate.LocalM.Y);
+                continue;
+            }
+            const FVector LocalSeat=GetActorTransform().InverseTransformPosition(Seat)*.01;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_ROCK_SHELF_OFFTRAIL_SEAT rank=%d nominal_m=%.3f,%.3f admitted=1 actual_seat_m=%.3f,%.3f"),I,Candidate.LocalM.X,Candidate.LocalM.Y,LocalSeat.X,LocalSeat.Y);
+        }
         if(ShelfSite){
             double Raise=0.;std::size_t Face=0;
             FVector Seat;if(!ShelfDelta(Candidate.LocalM.X,Candidate.LocalM.Y,Raise,Face)||!StudioCoverageSeat(Candidate.LocalM,nullptr,Seat))continue;
