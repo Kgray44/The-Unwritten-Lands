@@ -18,4 +18,3 @@ int main()
     Approval approval{true,true,true,true,false,true,123,g.Id};assert(!Admit(approval,candidates,c)); // measured trunk alone cannot authorize collision
     approval.NativeColliderAndSeatReviewed=true;assert(Admit(approval,candidates,c));approval.IndependentStudio=false;assert(!Admit(approval,candidates,c));
 }
-
