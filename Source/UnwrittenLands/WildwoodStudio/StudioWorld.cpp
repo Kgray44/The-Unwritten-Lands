@@ -338,7 +338,10 @@ bool AIsland::BuildStudio()
 {
     if(!StudioWorld||!WildwoodStudio::Visiting(GetWorld())||!HasAuthority()||!WorldId.IsValid())return false;
     if(WildwoodStudio::LocalPreviewRequested()&&!WildwoodStudio::LocalPreviewEnabled(GetWorld()))return false;
-    if(WildwoodStudio::LocalPreviewEnabled(GetWorld()))UE_LOG(LogTemp,Display,TEXT("STUDIO_LOCAL_PREVIEW policy=V1 cc0=1 ground_art=0 experimental_ground=0 private_journey=1"));
+    if(WildwoodStudio::LocalPreviewEnabled(GetWorld())){
+        if(WildwoodStudio::ReviewedV2Requested()){UE_LOG(LogTemp,Display,TEXT("STUDIO_LOCAL_PREVIEW policy=V2 cc0=1 ground_art=0 typed_mask=%u private_journey=1"),WildwoodStudio::ReviewedV2CommandMask());}
+        else{UE_LOG(LogTemp,Display,TEXT("STUDIO_LOCAL_PREVIEW policy=V1 cc0=1 ground_art=0 experimental_ground=0 private_journey=1"));}
+    }
     const double EntryStarted=FPlatformTime::Seconds();
     Ready=false;
     ClearGenerated();Land->ClearAllMeshSections();Sea->ClearAllMeshSections();Surface=nullptr;
