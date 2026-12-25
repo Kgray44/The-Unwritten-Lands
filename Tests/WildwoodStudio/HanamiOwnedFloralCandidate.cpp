@@ -3,7 +3,7 @@
 using namespace Unwritten::Hanami::OwnedFloral;
 int main()
 {
-    assert(Catalog.size()==9);
+    assert(Catalog.size()==10);
     const auto* A=Find(Family::Yoshino,'A');const auto* C=Find(Family::Yoshino,'C');
     const auto* Rose=Find(Family::BeachRose,'A');const auto* Anemone=Find(Family::WoodAnemone,'D');
     const auto* Dandelion=Find(Family::Dandelion,'R');const auto* Lavender=Find(Family::Lavender,'H');

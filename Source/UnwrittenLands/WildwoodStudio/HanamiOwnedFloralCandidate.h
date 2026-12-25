@@ -8,11 +8,11 @@ namespace Unwritten::Hanami::OwnedFloral
 {
 // A catalogue of investigation lanes, not a runtime placement table. Reference
 // bounds on a procedural assembly can differ markedly from assembled bounds.
-enum class Family : std::uint8_t { Yoshino, BeachRose, WoodAnemone, Dandelion, Lavender, Heather, Medlar, Rowan };
+enum class Family : std::uint8_t { Yoshino, BeachRose, WoodAnemone, Dandelion, Lavender, Heather, Medlar, RowanMature, RowanSapling };
 enum class Habit : std::uint8_t { CherryCanopy, CherryCompact, PinkEdgeShrub, WhiteWoodlandHerb, SunnyHerb, DryEdgeHerb, AcidEdgeShrub, CompanionTree };
 enum class Gate : std::uint8_t { NativeReadback, HardClosureRepair, ExistingMatureOwner };
 struct Candidate { Family Identity; Habit IntendedHabit; char VariantFirst,VariantLast; Gate Next; bool CherryLineage; };
-inline constexpr std::array<Candidate,9> Catalog{{
+inline constexpr std::array<Candidate,10> Catalog{{
     {Family::Yoshino,Habit::CherryCanopy,'A','A',Gate::ExistingMatureOwner,true},
     {Family::Yoshino,Habit::CherryCompact,'B','D',Gate::NativeReadback,true},
     {Family::BeachRose,Habit::PinkEdgeShrub,'A','D',Gate::NativeReadback,false},
@@ -21,7 +21,8 @@ inline constexpr std::array<Candidate,9> Catalog{{
     {Family::Lavender,Habit::DryEdgeHerb,'A','H',Gate::NativeReadback,false},
     {Family::Heather,Habit::AcidEdgeShrub,'A','F',Gate::HardClosureRepair,false},
     {Family::Medlar,Habit::CompanionTree,'A','D',Gate::NativeReadback,false},
-    {Family::Rowan,Habit::CompanionTree,'A','D',Gate::HardClosureRepair,false}
+    {Family::RowanMature,Habit::CompanionTree,'A','G',Gate::HardClosureRepair,false},
+    {Family::RowanSapling,Habit::CompanionTree,'A','D',Gate::NativeReadback,false}
 }};
 inline const Candidate* Find(Family F,char Variant)
 {
