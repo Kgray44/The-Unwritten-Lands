@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "InstanceDataTypes.h"
 #include "ForestArt.h"
+#include "PveMidstoryPilot.h"
 #include "StudioWindBudget.h"
 #include "UObject/StrongObjectPtr.h"
 class AActor;
@@ -75,6 +76,10 @@ struct FStudioWindModeLease
     FStudioWindModeLease& operator=(const FStudioWindModeLease&)=delete;
     bool Begin(UWorld& World);
     bool AdmitAsset(USkeletalMesh& Mesh,FString& Error);
+    // Only a separate future owner may call after actual physical fit and
+    // private reviewed receipt. Ordinary eight-source route remains unchanged.
+    USkeletalMesh* AdmitPvePilot(UWorld& World,const WildwoodStudio::PveMidstoryPilot::PrivateApproval& Approval,
+        const WildwoodStudio::PveMidstoryPilot::NativeGeometry& Geometry,const WildwoodStudio::PveMidstoryPilot::PhysicalSlot& Slot,FString& Error);
     UTransformProviderData* ProviderFor(UWorld& World,const USkeletalMesh& Mesh) const;
     bool ApplyLeafTint(UWorld& World,const USkeletalMesh& Mesh,UInstancedSkinnedMeshComponent& Batch,FString& Error);
     void End();
@@ -85,6 +90,7 @@ private:
     // identity matters: UE batching key includes Provider->GetUniqueID().
     TStrongObjectPtr<UObject> SharedProvider;
     TMap<uint32,TStrongObjectPtr<UObject>> Assets;
+    TWeakObjectPtr<USkeletalMesh> PvePilotAsset;
     // Shared per-species diagnostic MIDs; lifetime matches the world assembly
     // owner and all registered tiles, never per-tree/per-tile creation.
     TMap<int32,TStrongObjectPtr<UObject>> LeafTintMaterials;

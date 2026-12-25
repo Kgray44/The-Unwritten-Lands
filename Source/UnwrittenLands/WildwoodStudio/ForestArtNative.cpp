@@ -1,4 +1,5 @@
 #include "ForestArtNative.h"
+#include "StudioPveMidstoryPilotNative.h"
 #include "StudioShrubOpticalNative.h"
 #include "StudioShrubPopulationNative.h"
 #include "StudioSSSTrial.h"
@@ -1031,9 +1032,24 @@ bool FStudioWindModeLease::AdmitAsset(USkeletalMesh& Mesh,FString& Error)
         static_cast<unsigned long long>(WildwoodStudio::WindBudget::StudioLimit),Budget.Sources,WindData->MeshBoneData.Num());
     return true;
 }
+USkeletalMesh* FStudioWindModeLease::AdmitPvePilot(UWorld& World,const WildwoodStudio::PveMidstoryPilot::PrivateApproval& Approval,
+    const WildwoodStudio::PveMidstoryPilot::NativeGeometry& Geometry,const WildwoodStudio::PveMidstoryPilot::PhysicalSlot& Slot,FString& Error)
+{
+    // This hook is deliberately not called by default forest. No ninth
+    // source or provider allocation until the exact eligible native slot is
+    // physically reviewed and the private source dependencies rehashed.
+    if(!IsInGameThread()||OwnerWorld.Get()!=&World||Assets.Num()!=8||PvePilotAsset.IsValid()){Error=TEXT("PVE pilot requires exactly eight existing shared wind source owners");return nullptr;}
+    const auto Fit=WildwoodStudio::PveMidstoryPilot::ReviewOne(Approval,Geometry,Slot,Budget);
+    if(!Fit.Accepted()){Error=FString::Printf(TEXT("PVE pilot physical/canopy fit rejected: %u"),unsigned(Fit.Why));return nullptr;}
+    auto* Mesh=WildwoodStudio::PveMidstoryPilot::ResolveReviewedReadySource(World,Fit.StableId,Error);
+    if(!Mesh||!AdmitAsset(*Mesh,Error))return nullptr;
+    PvePilotAsset=Mesh;
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_PVE_PILOT_SHARED slot=%016llx source=%s count=%d canonical_root_unchanged=1 collider_fit_reviewed=1 release=0"),uint64(Fit.StableId),*Mesh->GetPathName(),Assets.Num());
+    return Mesh;
+}
 UTransformProviderData* FStudioWindModeLease::ProviderFor(UWorld& World,const USkeletalMesh& Mesh) const
 {
-    if(!IsInGameThread()||OwnerWorld.Get()!=&World||!Prior.IsSet()||Assets.Num()!=8)return nullptr;
+    if(!IsInGameThread()||OwnerWorld.Get()!=&World||!Prior.IsSet()||Assets.Num()!=(PvePilotAsset.IsValid()?9:8))return nullptr;
     const auto* Exact=Assets.Find(Mesh.GetUniqueID());auto* Provider=Cast<UTransformProviderData>(SharedProvider.Get());
     const auto* Mode=IConsoleManager::Get().FindConsoleVariable(TEXT("DynamicWind.Mode"));
     if(!Exact||Exact->Get()!=&Mesh||!Provider||!Mode||Mode->GetInt()!=0||!Provider->UsesSkeletonBatching()||!Provider->IsEnabled()||
@@ -1083,7 +1099,7 @@ void FStudioWindModeLease::End()
     // EndStudio retired every tile before dropping the shared provider and
     // exact asset references; no active primitive loses its provider owner.
     UE_LOG(LogTemp,Display,TEXT("STUDIO_WIND_SHARED_PROVIDER end provider_id=%u sources=%u transforms=%llu"),SharedProvider.Get()?SharedProvider.Get()->GetUniqueID():0u,Budget.Sources,static_cast<unsigned long long>(Budget.Transforms));
-    LeafTintMaterials.Empty();Assets.Empty();SharedProvider.Reset();OwnerWorld.Reset();Budget={};Prior.Reset();
+    LeafTintMaterials.Empty();PvePilotAsset.Reset();Assets.Empty();SharedProvider.Reset();OwnerWorld.Reset();Budget={};Prior.Reset();
 }
 void SetStudioWind(UWorld& World,const FVector2D& WindMps)
 {
