@@ -79,7 +79,7 @@ def check_annotation(annotation,allframes):
 def inspect(folder,log,annotation=None):
     folder=Path(folder);lines=Path(log).read_text(errors="replace").splitlines()
     req(any("HORNBEAM_CLOSE_END code=0 reason=close capture complete, woody feature annotation required" in x for x in lines),"Actual terminal absent")
-    def records(kind):return [fields(x) for x in lines if kind in x]
+    def records(kind):return [fields(x) for x in lines if kind+" " in x]
     proxy,=records("HORNBEAM_CLOSE_PROXY");specimen=int(proxy["specimen"])
     req(proxy["nanite"]==proxy["active_wpo"]=="1" and abs(float(proxy["seat_cm"]))<1 and proxy["wpo_disable_cm"]==proxy["cull_end"]=="0","Actual source root/WPO")
     req(proxy["asset"].endswith(("_Field_02_PP","_Forest_02_PP")),"Actual selected source specimen")
