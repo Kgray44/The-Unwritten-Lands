@@ -108,6 +108,7 @@ UMaterialInterface* GroundMaterial()
     const bool bTrial=LocalPreviewCommandScope()||FParse::Param(Args,TEXT("WildwoodStudioGroundTrial"));
     const bool bTileable=FParse::Param(Args,TEXT("StudioTileableRockTrial"));
     const bool bTileableWitness=FParse::Param(Args,TEXT("StudioTileableRockWitness"));
+    const bool bShelfTileablePair=FParse::Param(Args,TEXT("StudioShelfTileableRockPair"));
     const bool bV2=FParse::Param(Args,TEXT("StudioGroundEcologyV2"));
     const bool bV3=FParse::Param(Args,TEXT("StudioGroundEcologyV3"));
     const bool bEcology=bV2||bV3;
@@ -129,7 +130,35 @@ UMaterialInterface* GroundMaterial()
     TArray<int32> SlopeModes;bool SequenceRequested=false;
     if(!SlopeSequence::Parse(Args,SlopeModes,SequenceRequested)||
         (SequenceRequested&&(!bSlopeLayerDiagnostic||!SlopeSequence::Scope(Args,FPaths::GetCleanFilename(Dir),SlopeMode))))return nullptr;
-    if(bTileable||bTileableWitness){
+    // Distinct private Lit-only matched physical shelf comparison. Both arms
+    // use the actual tileable rock graph; only existing shelf revision differs.
+    // Do not combine with the old Atlas/Tileable surface-buffer experiment.
+    if(bShelfTileablePair){
+#if !WITH_EDITOR || !UE_BUILD_DEVELOPMENT
+        return nullptr;
+#endif
+        FString Transport,Buffer,EVText;
+        float EV=0.f;
+        if(!bTileable||bTileableWitness||!bTrial||!bShelfSite||!bSlopeWitness||bEcology||bSteep||bSteepV2||bSteepV3||
+            bSlopeLayerDiagnostic||SequenceRequested||LocalPreviewRequested()||!FApp::IsUnattended()||!HasDir||
+            !FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))||
+            !FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-SteepSlope-TileableRock-ShelfPair-"))||
+            FParse::Value(Args,TEXT("StudioMaterialBuffer="),Buffer)||
+            !FParse::Value(Args,TEXT("StudioLightTransport="),Transport)||Transport!=TEXT("baseline")||
+            !FParse::Value(Args,TEXT("StudioFixedEV="),EVText)||!LexTryParseString(EV,*EVText)||!FMath::IsNearlyEqual(EV,-4.614979f,.0001f))return nullptr;
+        for(const TCHAR* Flag:{TEXT("WildwoodStudioGroundTrial"),TEXT("WildwoodStudioProject"),TEXT("SaveToUserDir"),TEXT("WaymarkTest"),TEXT("RenderOffscreen"),
+            TEXT("WildwoodStudioCoverage"),TEXT("StudioLightingReadback"),TEXT("StudioHydraulicWitness"),TEXT("StudioHydraulicCloseWitness"),TEXT("StudioSeatWitness")})
+            if(!FParse::Param(Args,Flag))return nullptr;
+        for(const TCHAR* Flag:{TEXT("StudioMaterialMatched"),TEXT("StudioSurfaceReadback"),TEXT("StudioGroundWetFilmWitness"),TEXT("StudioGroundWetFilmTrial"),
+            TEXT("StudioGroundArtTrial"),TEXT("StudioGroundArtVariations"),TEXT("StudioGroundAccentMacro"),TEXT("StudioGroundAccentMotion"),TEXT("StudioSlopePockets"),
+            TEXT("StudioSlopeShelves"),TEXT("StudioGrassSwardPilot"),TEXT("StudioGrassSwardLush"),TEXT("StudioBermudaNearTrial"),TEXT("StudioMossColonies"),
+            TEXT("StudioCanopyGroundResponse"),TEXT("StudioCanopyTransect"),TEXT("StudioGroundTransmissionWitness"),TEXT("StudioTemporal1600"),TEXT("StudioWaterWeatherWitness"),
+            TEXT("StudioWaterGustSeries"),TEXT("StudioWaterLocalAirWitness"),TEXT("StudioControlledGustFront"),TEXT("StudioTransportSequence"),TEXT("StudioHighlightContrastWitness"),
+            TEXT("StudioDirectKeyWitness"),TEXT("StudioLeafTintWitness"),TEXT("StudioBiomePopulationTrial"),TEXT("WildwoodStudioWaterOpticsTrial"),
+            TEXT("WildwoodStudioWaterOpticsV2Trial"),TEXT("WildwoodStudioWaterOpticsV3Trial"),TEXT("WildwoodStudioWaterLocalAirTrial"),TEXT("WildwoodStudioWaterLocalAirSpectrumTrial")})
+            if(FParse::Param(Args,Flag))return nullptr;
+    }
+    else if(bTileable||bTileableWitness){
 #if !WITH_EDITOR || !UE_BUILD_DEVELOPMENT
         return nullptr;
 #endif
@@ -182,6 +211,9 @@ UMaterialInterface* GroundMaterial()
         (!bWetTrial||(Material->GetMaterial()&&Material->GetMaterial()->GetPathName()==WetFilmBase&&ScalarIs(Material,TEXT("GroundWetness"),0.f)));
     UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND mode=%s admitted=%d actual=%s uv_tile_cm=200 channels=moisture_canopy_rock_exposure geometry=%s"),
         bTileable?TEXT("private_tileable_rock_trial"):bSlopeLayerDiagnostic?TEXT("private_slope_layer_diagnostic"):bV3?(Debug==1?TEXT("private_ecology_v3_weight_A"):Debug==2?TEXT("private_ecology_v3_weight_B"):TEXT("private_ecology_v3_trial")):bEcology?TEXT("private_ecology_v2_trial"):bSteepV3?TEXT("private_steep_slope_projection_v3"):bSteepV2?TEXT("private_steep_slope_projection_v2"):bSteep?TEXT("private_steep_slope_projection"):bWetTrial?TEXT("private_ground_wet_film_trial"):bTrial?TEXT("private_height_blend_trial"):TEXT("exact_reference"),int(bValid),*GetNameSafe(Material),bRockShelf?TEXT("distinct_physical_revision"):TEXT("unchanged"));
+    if(bShelfTileablePair&&bValid){
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_SHELF_TILEABLE_PAIR admitted=1 physical_arm=%d exact_tileable_rock=1 ordinary_lit_route=1 old_atlas_fallback=0"),int(bRockShelf));
+    }
     return bValid?Material:nullptr; // Explicit trial never silently falls back.
 }
 bool GroundTextureReadback(UMaterialInterface* Current,const FString& Stage,bool Log)
