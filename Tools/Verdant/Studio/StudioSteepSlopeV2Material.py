@@ -1,8 +1,9 @@
 """V2 ground optics: world-coordinate, true projected-area weights, authentic scans."""
-from StudioGroundMaterial import HLSL as V1, TILE_METRES, PARAMS, LAYERS
+from StudioGroundMaterial import HLSL as V1, TILE_METRES as SOURCE_TILE_METRES, PARAMS, LAYERS
 import math
 PROJECTED=("Moss","Rock")
 ROCK_METRES=3.25 # test scale, NOT a measured actual relief or calibrated scan size
+TILE_METRES={**SOURCE_TILE_METRES,"Rock":ROCK_METRES}
 def projection_weights(nx,ny,nz):
     # Normalized orthogonal projected surface areas, not arbitrary slope attenuation.
     a=tuple(abs(v) for v in (nx,ny,nz)); return tuple(v/sum(a) for v in a)
@@ -22,7 +23,7 @@ float3 ty=normalize(cross(gn,tx));
 """
     code=code.replace("float m=saturate",prefix+"float m=saturate",1)
     for name in LAYERS:
-        old_scale=2./TILE_METRES[name]
+        old_scale=2./SOURCE_TILE_METRES[name]
         scale=1./(ROCK_METRES if name=="Rock" else TILE_METRES[name])
         old_uv=f"float2 {name}UV=UV0*{old_scale:.9f};"
         # On ordinary ground keep original UV and exact scan size. Only the two
