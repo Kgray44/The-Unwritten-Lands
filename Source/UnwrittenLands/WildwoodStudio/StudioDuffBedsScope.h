@@ -18,4 +18,15 @@ inline bool DuffBedsScope(const TCHAR* Line){
     return false;
 #endif
 }
+inline bool DuffFootScope(const TCHAR* Line){
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    FString Dir;
+    if(!DuffBedsScope(Line)||!FParse::Param(Line,TEXT("StudioDuffBedsGeometry"))||FParse::Param(Line,TEXT("StudioDuffBedsMaterial"))||
+       !FParse::Value(Line,TEXT("UserDir="),Dir)||!FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-DuffBeds-Foot-")))return false;
+    for(const TCHAR* Flag:{TEXT("StudioCanopyTransect"),TEXT("StudioHydraulicWitness"),TEXT("StudioMaterialMatched"),TEXT("StudioTemporal1600"),TEXT("StudioWaterGustSeries"),TEXT("StudioTransportSequence"),TEXT("StudioShrub03OpticalWitness"),TEXT("StudioGroundAccentMotion"),TEXT("StudioGroundAccentMacro"),TEXT("StudioSurfaceReadback"),TEXT("StudioGroundTransmissionWitness"),TEXT("StudioGroundMaterialPhysicsWitness"),TEXT("StudioGroundSSSControl"),TEXT("StudioFernTransmissionMotion"),TEXT("StudioBermudaOpticalWitness"),TEXT("StudioLeafTintWitness")})if(FParse::Param(Line,Flag))return false;
+    return true;
+#else
+    return false;
+#endif
+}
 }

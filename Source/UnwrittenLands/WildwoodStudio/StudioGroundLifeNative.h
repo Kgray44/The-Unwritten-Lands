@@ -39,7 +39,42 @@ struct FStudioGroundLife
     FVector LastPosition=FVector::ZeroVector;
     double LastTime=-1.,FallSpeed=0.;
     int32 LastSerial=0;
-    bool Audit=false,Drifts=false,Duff=false;
+    bool Audit=false,Drifts=false,Duff=false,DuffFoot=false;
+    struct FDuffFootTrace {TWeakObjectPtr<Group> Source;int32 Index=INDEX_NONE;uint64 Id=0,Bed=0;unsigned Code=0;FTransform Start,End;double PeakProxyCm=0.;};
+    TMap<uint32,TArray<GroundLife::Litter>> DuffFootIds;
+    TMap<uint64,FDuffFootTrace> DuffFootTraces;
+    void ObserveDuffFootTick(){
+        if(!DuffFoot)return;
+        TArray<uint64> Complete;
+        for(auto& Pair:DuffFootTraces){auto& Trace=Pair.Value;auto* G=Trace.Source.Get();
+            if(!G||!G->IsRegistered()){Complete.Add(Pair.Key);continue;}
+            const auto* E=Contact.Active.FindByPredicate([&](const auto& Row){return Row.Group.Get()==G&&Row.Index==Trace.Index;});
+            if(E){if(auto* Proxy=E->Proxy.Get();Proxy&&Proxy->IsRegistered()&&Proxy->GetStaticMesh()==G->GetStaticMesh()&&Proxy->GetMaterial(0)==G->GetMaterial(0)&&!Proxy->IsQueryCollisionEnabled()){
+                    Trace.PeakProxyCm=FMath::Max(Trace.PeakProxyCm,FVector::Dist(Proxy->GetComponentLocation(),Trace.Start.GetLocation()));}
+                continue;
+            }
+            FTransform Actual;const double Moved=FVector::Dist(Trace.End.GetLocation(),Trace.Start.GetLocation());
+            const bool Read=G->GetInstanceTransform(Trace.Index,Actual,true)&&Actual.Equals(Trace.End,.02)&&!Actual.GetScale3D().IsNearlyZero();
+            const bool Qualified=Read&&Moved>.05&&Trace.PeakProxyCm>.05;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_DUFF_FOOT_SETTLE group=%u index=%d id=%016llx bed=%016llx code=%u actual_original=%d end_delta_cm=%.6f peak_actual_proxy_cm=%.6f qualified=%d"),G->GetUniqueID(),Trace.Index,Trace.Id,Trace.Bed,Trace.Code,int32(Read),Moved,Trace.PeakProxyCm,int32(Qualified));
+            if(Qualified)G->ComponentTags.AddUnique(FName(*FString::Printf(TEXT("StudioDuffFootSettled_%d"),Trace.Index)));
+            Complete.Add(Pair.Key);
+        }
+        for(uint64 Id:Complete)DuffFootTraces.Remove(Id);
+    }
+    void ObserveDuffFootPlant(int32 Before,int32 Serial,const FVector& Sole,double Speed){
+        if(!DuffFoot)return;
+        for(int32 I=Before;I<Contact.Active.Num();++I){const auto& E=Contact.Active[I];auto* G=E.Group.Get();if(!G||E.Rooted||E.Broken())continue;
+            const auto* Rows=DuffFootIds.Find(G->GetUniqueID());if(!Rows||!Rows->IsValidIndex(E.Index))continue;
+            const auto& Item=(*Rows)[E.Index];if(DuffFootTraces.Contains(Item.Id))continue;
+            auto* Proxy=E.Proxy.Get();FTransform Hidden;const bool SourceHidden=G->GetInstanceTransform(E.Index,Hidden,true)&&Hidden.GetScale3D().IsNearlyZero();
+            const double SoleDistance=FVector::Dist2D(Sole,E.Start.GetLocation());
+            if(!Item.DuffBedId||!Item.Id||!SourceHidden||!Proxy||!Proxy->IsRegistered()||Proxy->GetStaticMesh()!=G->GetStaticMesh()||Proxy->GetMaterial(0)!=G->GetMaterial(0)||Proxy->IsQueryCollisionEnabled()||SoleDistance>27.0001)continue;
+            FDuffFootTrace Trace;Trace.Source=G;Trace.Index=E.Index;Trace.Id=Item.Id;Trace.Bed=Item.DuffBedId;Trace.Code=Item.Code;Trace.Start=E.Start;Trace.End=E.End;
+            DuffFootTraces.Add(Item.Id,Trace);
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_DUFF_FOOT_MOVE group=%u index=%d id=%016llx bed=%016llx code=%u serial=%d actual_sole=1 sole_cm=%.6f,%.6f,%.6f distance_cm=%.6f speed=%.6f proxy_registered=1 source_hidden=1 exact_mesh_material=1 collision=0"),G->GetUniqueID(),E.Index,Item.Id,Item.DuffBedId,Item.Code,Serial,Sole.X,Sole.Y,Sole.Z,SoleDistance,Speed);
+        }
+    }
     static constexpr unsigned Codes[]={404,405,407,408,409};
 
     static void Destroy(UActorComponent* Component){if(Component){if(auto* Owner=Component->GetOwner())Owner->RemoveInstanceComponent(Component);Component->DestroyComponent();}}
@@ -57,6 +92,8 @@ struct FStudioGroundLife
 #endif
         Duff=FParse::Param(Line,TEXT("StudioDuffBedsGeometry"));
         if(Duff&&!DuffBedsScope(Line))return false;
+        DuffFoot=FParse::Param(Line,TEXT("StudioDuffFootWitness"));
+        if(DuffFoot&&(!Audit||!DuffFootScope(Line)))return false;
         TArray<unsigned> Required;
         for(unsigned Code:Codes)Required.Add(Code);
         if(Duff)for(unsigned Code:GroundLife::DuffCodes)Required.Add(Code);
@@ -142,6 +179,11 @@ struct FStudioGroundLife
             if(IsDuff){
                 ActualDuff+=unsigned(Pair.Value.Num());
                 const auto* Proof=ByCodeItems.Find(Pair.Key);
+                if(DuffFoot&&Proof&&Proof->Num()==Pair.Value.Num()){
+                    DuffFootIds.Add(Batch->GetUniqueID(),*Proof);Batch->ComponentTags.Add(TEXT("StudioDuffFootEligible"));
+                    for(int32 I=0;I<Proof->Num();++I){const auto& D=(*Proof)[I];
+                        UE_LOG(LogTemp,Display,TEXT("STUDIO_DUFF_FOOT_REGISTER group=%u index=%d id=%016llx bed=%016llx code=%u exact_ordered_pose=1"),Batch->GetUniqueID(),I,D.Id,D.DuffBedId,D.Code);}
+                }
                 if(Proof)for(const auto& Item:*Proof){
                     UE_LOG(LogTemp,Display,TEXT("STUDIO_DUFF_INSTANCE tile=%d,%d id=%016llx bed=%016llx code=%u x_m=%.6f y_m=%.6f scale=%.6f actual_pose=1 native_support=1 nonblocking=1 loose_owner=1"),Key.X,Key.Y,static_cast<unsigned long long>(Item.Id),static_cast<unsigned long long>(Item.DuffBedId),Item.Code,Item.X,Item.Y,Item.Scale);
                 }
@@ -175,6 +217,7 @@ struct FStudioGroundLife
         TArray<Group*> Groups;RootedGroups(Art,Groups);
         if(auto* Owned=LitterGroups.Find(Key))for(auto& Entry:*Owned)if(auto* G=Entry.Get())Groups.Add(G);
         Contact.ReleaseGroups(Groups);
+        if(DuffFoot)for(auto* G:Groups)if(G)DuffFootIds.Remove(G->GetUniqueID());
         if(auto* Owned=LitterGroups.Find(Key))for(auto& Entry:*Owned)if(auto* G=Entry.Get())Destroy(G);
         LitterGroups.Remove(Key);
     }
@@ -182,7 +225,7 @@ struct FStudioGroundLife
     {
         Contact.Release();
         for(auto& Pair:LitterGroups)for(auto& Entry:Pair.Value)if(auto* G=Entry.Get())Destroy(G);
-        LitterGroups.Reset();Palette.Reset();if(auto* P=Dust.Get())Destroy(P);Dust.Reset();Observer.Reset();
+        LitterGroups.Reset();DuffFootIds.Reset();DuffFootTraces.Reset();Palette.Reset();if(auto* P=Dust.Get())Destroy(P);Dust.Reset();Observer.Reset();
         if(Audit)UE_LOG(LogTemp,Display,TEXT("STUDIO_LIFE_END active=%d resting=%d tiles=%d dust_owner=%d"),Contact.Active.Num(),Contact.Resting.Num(),LitterGroups.Num(),int32(Dust.IsValid()));
     }
 
@@ -190,6 +233,7 @@ struct FStudioGroundLife
     void Tick(AIsland& Island,UPrimitiveComponent& Surface,const TileMap& Near,ACharacter& Walker,const Sample& Query,float Delta,double Now,double Wet,double Rain,const TArray<Group*>* TrialGroups=nullptr,const TileMap* Structural=nullptr)
     {
         Contact.Tick(Delta,Walker.GetActorLocation());
+        ObserveDuffFootTick();
         UExplorerMotion* Motion=Walker.FindComponentByClass<UExplorerMotion>();
         auto* Movement=Walker.GetCharacterMovement();
         if(!Motion||!Movement||!Walker.IsLocallyControlled()||Island.GetNetMode()!=NM_Standalone)return;
@@ -222,6 +266,7 @@ struct FStudioGroundLife
         Rain=Island.RainAt(Hit.ImpactPoint,Now);
         const double LooseDamp=GroundLife::LitterDamp(Site.Moisture,Wet,Rain);
         const unsigned Snaps=Contact.Plant(Island,Hit.ImpactPoint,Heading,Speed,PreviousFall,RootDamp,Rain,0.,Now,&Groups,Audit,LooseDamp);
+        ObserveDuffFootPlant(Before,Motion->Contacts,Hit.ImpactPoint,Speed);
         bool SnapSound=false;
         if(Snaps&&Island.WoodlandSteps.IsValidIndex(3)&&Island.WoodlandSteps[3]&&Island.GetWorld()->AllowAudioPlayback()&&Island.Ambience>0.f){
             UGameplayStatics::PlaySoundAtLocation(&Island,Island.WoodlandSteps[3],Hit.ImpactPoint,Island.Ambience*.45f,.95f);

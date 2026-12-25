@@ -9,6 +9,8 @@
 #include "../WildwoodStudio/StudioShrubOpticalNative.h"
 #include "Components/StaticMeshComponent.h"
 #include "../WildwoodStudio/StudioRoute.h"
+#include "../WildwoodStudio/StudioDuffBedsScope.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "../WildwoodStudio/StudioLeafTintEndpoint.h"
 #include "../WildwoodStudio/ForestArtNative.h"
 #include "../WildwoodStudio/StudioSkyVisibility.h"
@@ -59,6 +61,8 @@ bool AWayfinderHUD::StudioCoverageStep(float)
        !(FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-"))||
          (WildwoodStudio::ReviewedV2Requested()&&WildwoodStudio::ReviewedV2CommandMask()==WildwoodStudio::ReviewedPreview::Bit(WildwoodStudio::ReviewedPreview::Feature::MossColonies)&&
           FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-V2-Coverage-")))))return false;
+    const bool DuffFootWitness=FParse::Param(Args,TEXT("StudioDuffFootWitness"));
+    if(DuffFootWitness&&!WildwoodStudio::DuffFootScope(Args)){FPlatformMisc::RequestExitWithStatus(false,1);return false;}
     if(FParse::Param(Args,TEXT("StudioTransportSequence"))){
         TArray<int32> ConflictingSlopeModes;bool ConflictingSlopeSequence=false;
         if(!WildwoodStudio::SlopeSequence::Parse(Args,ConflictingSlopeModes,ConflictingSlopeSequence)||ConflictingSlopeSequence){
@@ -220,7 +224,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         UE_LOG(LogTemp,Error,TEXT("STUDIO_COVERAGE FAIL region=%d step=%d reason=%s"),Region,ReviewIndex,Why);
         FPlatformMisc::RequestExitWithStatus(false,1);return false;
     };
-    if(Region>=int32(UE_ARRAY_COUNT(Names))&&!Hydraulic){
+    if(Region>=int32(UE_ARRAY_COUNT(Names))&&!Hydraulic&&!DuffFootWitness){
         UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_LOCAL PASS regions=6 diagnostic_relocations=1 local_walks=6 close_ground=6"));
         FPlatformMisc::RequestExit(false);return false;
     }
@@ -722,6 +726,60 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         }
         return true;
     };
+    if(DuffFootWitness&&Region>=int32(UE_ARRAY_COUNT(Names)))
+    {
+        // The six unchanged physical geography walks must already have completed.
+        // Selection reads only live new-source groups; normal W input/actual sole owns all motion.
+        static int32 DuffStage=0,DuffAttempt=0,DuffIndex=INDEX_NONE;
+        static double DuffDeadline=0.,DuffGoUntil=0.,DuffHold=0.;
+        static TWeakObjectPtr<UHierarchicalInstancedStaticMeshComponent> DuffGroup;
+        static TSet<uint64> DuffTried;static FVector DuffOrigin,DuffTarget;
+        const auto DuffTag=[](int32 Instance){return FName(*FString::Printf(TEXT("StudioDuffFootSettled_%d"),Instance));};
+        const auto DuffPath=[&](const TCHAR* Pose){return FPaths::ProjectSavedDir()/TEXT("Screenshots")/FString::Printf(TEXT("StudioCoverageDuffFootAttempt%d%s.png"),DuffAttempt,Pose);};
+        const auto DuffShot=[&](const TCHAR* Pose){FScreenshotRequest::RequestScreenshot(DuffPath(Pose),true,false);};
+        if(DuffDeadline<=0.){DuffDeadline=Now+45.;UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_LOCAL PASS regions=6 diagnostic_relocations=1 local_walks=6 close_ground=6"));}
+        if(Now> DuffDeadline){GameKey(EKeys::W,false);return Fail(TEXT("actual targeted new-source foot witness timed out"));}
+        if(DuffStage==0){
+            if(!Grounded()||ExplorerCrouch::Lowered(Walker)||Walker->GetVelocity().Size2D()>15.)return true;
+            if(DuffAttempt>=6)return Fail(TEXT("actual targeted Duff foot attempts exhausted"));
+            const FVector Start=Walker->GetActorLocation();const double Speed=Walker->GetCharacterMovement()->GetMaxSpeed();
+            if(!FMath::IsFinite(Speed)||Speed<65.)return Fail(TEXT("actual Duff foot gait speed unavailable"));
+            struct FCandidate{UHierarchicalInstancedStaticMeshComponent* Batch;int32 Index;FVector Position;double Distance;};TArray<FCandidate> Candidates;
+            TInlineComponentArray<UHierarchicalInstancedStaticMeshComponent*> Groups(Site);
+            for(auto* Batch:Groups){if(!Batch||!Batch->IsRegistered()||Batch->IsAsyncBuilding()||!Batch->ComponentHasTag(TEXT("StudioDuffFootEligible"))||Batch->IsQueryCollisionEnabled())continue;
+                for(int32 I:Batch->GetInstancesOverlappingSphere(Start,330.,true)){
+                    const uint64 Key=(uint64(Batch->GetUniqueID())<<32)|uint32(I);if(DuffTried.Contains(Key)||Batch->ComponentHasTag(DuffTag(I)))continue;
+                    FTransform Actual;if(!Batch->GetInstanceTransform(I,Actual,true)||Actual.GetScale3D().IsNearlyZero())continue;
+                    const auto Position=Actual.GetLocation();const double Distance=FVector::Dist2D(Position,Start);
+                    if(Distance>=90.&&Distance<=260.)Candidates.Add({Batch,I,Position,Distance});
+                }
+            }
+            Candidates.Sort([](const FCandidate& A,const FCandidate& B){return A.Distance!=B.Distance?A.Distance<B.Distance:A.Position.X!=B.Position.X?A.Position.X<B.Position.X:A.Position.Y<B.Position.Y;});
+            for(const auto& Candidate:Candidates){
+                const FVector Heading=(Candidate.Position-Start).GetSafeNormal2D();const double Hold=(Candidate.Distance+35.)/Speed+.20;double Required=0.;int32 Samples=0;
+                if(!DryCorridor(Start,Heading,Hold,Required,Samples))continue;
+                DuffGroup=Candidate.Batch;DuffIndex=Candidate.Index;DuffOrigin=Start;DuffTarget=Candidate.Position;DuffHold=Hold;
+                DuffTried.Add((uint64(Candidate.Batch->GetUniqueID())<<32)|uint32(DuffIndex));++DuffAttempt;
+                PC->SetControlRotation(FRotator(-40.,Heading.Rotation().Yaw,0.));
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_DUFF_FOOT_TARGET attempt=%d group=%u index=%d target_cm=%.6f,%.6f,%.6f origin_cm=%.6f,%.6f,%.6f dry_capsule=1 required_cm=%.3f samples=%d no_relocation=1"),DuffAttempt,Candidate.Batch->GetUniqueID(),DuffIndex,DuffTarget.X,DuffTarget.Y,DuffTarget.Z,Start.X,Start.Y,Start.Z,Required,Samples);
+                DuffStage=1;ReviewAt=Now+.3;return true;
+            }
+            return Fail(TEXT("no actual reachable registered Duff candidate"));
+        }
+        if(DuffStage==1){DuffShot(TEXT("Before"));DuffStage=2;ReviewAt=Now+.25;return true;}
+        if(DuffStage==2){if(IFileManager::Get().FileSize(*DuffPath(TEXT("Before")))<=0)return true;if(!DuffGroup.IsValid()||!Grounded())return Fail(TEXT("actual selected Duff group or foot lost before input"));GameKey(EKeys::W,true);UE_LOG(LogTemp,Display,TEXT("STUDIO_DUFF_FOOT_INPUT attempt=%d group=%u index=%d normal_w=1"),DuffAttempt,DuffGroup.Get()->GetUniqueID(),DuffIndex);DuffGoUntil=Now+DuffHold;DuffStage=3;return true;}
+        if(DuffStage==3){if(Now<DuffGoUntil)return true;GameKey(EKeys::W,false);DuffStage=4;ReviewAt=Now+.85;return true;}
+        if(DuffStage==4){
+            auto* Batch=DuffGroup.Get();const double Distance=FVector::Dist2D(Walker->GetActorLocation(),DuffOrigin);
+            const bool Settled=Batch&&Batch->IsRegistered()&&Batch->ComponentHasTag(DuffTag(DuffIndex));
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_DUFF_FOOT_WALK attempt=%d group=%u index=%d actual_walk_cm=%.6f grounded=%d selected_id_settled=%d actual_input=1 no_relocation=1"),DuffAttempt,Batch?Batch->GetUniqueID():0,DuffIndex,Distance,int32(Grounded()),int32(Settled));
+            if(Distance<60.||!Grounded())return Fail(TEXT("actual targeted Duff walk not grounded or too short"));
+            if(!Settled){DuffStage=0;ReviewAt=Now+.25;return true;}
+            DuffShot(TEXT("After"));DuffStage=5;ReviewAt=Now+.5;return true;
+        }
+        if(DuffStage==5){if(IFileManager::Get().FileSize(*DuffPath(TEXT("After")))<=0)return true;UE_LOG(LogTemp,Display,TEXT("STUDIO_DUFF_FOOT_COMPLETE attempts=%d target_actual_settled=1 no_relocation=1 actual_input=1 visual_review_pending=1"),DuffAttempt);FPlatformMisc::RequestExit(false);return false;}
+        return Fail(TEXT("invalid Duff foot witness state"));
+    }
     if(FParse::Param(Args,TEXT("StudioCanopyTransect")))
     {
         if(MatchedMaterial||WeightDebug||GroundMacro||Temporal1600||FParse::Param(Args,TEXT("StudioHydraulicWitness"))||FParse::Param(Args,TEXT("StudioHighlightContrastTrial"))||FParse::Param(Args,TEXT("StudioHighlightContrastWitness"))||
