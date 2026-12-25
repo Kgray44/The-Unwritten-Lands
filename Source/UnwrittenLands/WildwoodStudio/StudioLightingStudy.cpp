@@ -1,4 +1,5 @@
 #include "StudioLightingStudy.h"
+#include "StudioSSSTrial.h"
 #include "StudioRoute.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/SkyLightComponent.h"
@@ -153,10 +154,15 @@ bool ConfigureLightTransport(UWorld& World,FSceneViewFamily& Family,FStudioTrans
     FString GroundTransmissionDir;
     const TCHAR* ReviewArgs=FCommandLine::Get();
     const auto CurrentBuffer=Family.Views[0]->CurrentBufferVisualizationMode;
+    const bool SSSRequested=FParse::Param(ReviewArgs,TEXT("StudioGroundSSSControl"));
+    const auto SSSArm=SSSTrial::Selection(&World);
+    const bool ValidTransmissionProfile=SSSRequested?
+        (SSSArm!=SSSTrial::Arm::Invalid&&SSSArm!=SSSTrial::Arm::Ordinary):
+        (FParse::Value(ReviewArgs,TEXT("UserDir="),GroundTransmissionDir)&&
+         FPaths::GetCleanFilename(GroundTransmissionDir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-GroundTransmission-")));
     const bool GroundTransmissionView=FParse::Param(ReviewArgs,TEXT("StudioGroundTransmissionWitness"))&&
         FParse::Param(ReviewArgs,TEXT("StudioGroundAccentMotion"))&&FParse::Param(ReviewArgs,TEXT("StudioGroundAccentMacro"))&&
-        FParse::Value(ReviewArgs,TEXT("UserDir="),GroundTransmissionDir)&&
-        FPaths::GetCleanFilename(GroundTransmissionDir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-GroundTransmission-"))&&
+        ValidTransmissionProfile&&
         Flags.VisualizeBuffer&&(CurrentBuffer==FName(TEXT("BaseColor"))||CurrentBuffer==FName(TEXT("ShadingModel"))||CurrentBuffer==FName(TEXT("SubsurfaceColor"))||
             (FParse::Param(ReviewArgs,TEXT("StudioGroundMaterialPhysicsWitness"))&&(CurrentBuffer==FName(TEXT("Roughness"))||CurrentBuffer==FName(TEXT("WorldNormal")))))&&
         Mode==TEXT("baseline")&&HasFixed&&!Sequential;

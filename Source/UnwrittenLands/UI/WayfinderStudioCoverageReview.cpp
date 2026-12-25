@@ -79,8 +79,13 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     if(GroundMaterialPhysics&&!GroundTransmission)return false;
     if(GroundTransmission){
         FString Transport,EVText;float GroundEV=0.f;
+        const bool SSSRequested=FParse::Param(Args,TEXT("StudioGroundSSSControl"));
+        const auto SSSArm=WildwoodStudio::SSSTrial::Selection(GetWorld());
+        const bool ValidProfile=SSSRequested?
+            (SSSArm!=WildwoodStudio::SSSTrial::Arm::Invalid&&SSSArm!=WildwoodStudio::SSSTrial::Arm::Ordinary):
+            FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-GroundTransmission-"));
         if(!GroundMacro||!GroundMotion||WildwoodStudio::LocalPreviewRequested()||
-           !FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-GroundTransmission-"))||
+           !ValidProfile||
            !FParse::Param(Args,TEXT("StudioLightingReadback"))||
            !FParse::Value(Args,TEXT("StudioLightTransport="),Transport)||Transport!=TEXT("baseline")||
            !FParse::Value(Args,TEXT("StudioFixedEV="),EVText)||!LexTryParseString(GroundEV,*EVText)||
