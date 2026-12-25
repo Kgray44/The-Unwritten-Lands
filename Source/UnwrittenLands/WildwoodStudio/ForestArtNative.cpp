@@ -18,6 +18,7 @@
 #include "Misc/Paths.h"
 #include "../Verdant/LanternPalette.h"
 #include "Engine/StaticMesh.h"
+#include "StaticMeshResources.h"
 #include "Engine/SkeletalMesh.h"
 #include "Rendering/SkeletalMeshRenderData.h"
 #include "Rendering/NaniteResources.h"
@@ -647,7 +648,10 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
         if(!TerrainSurface->LineTraceComponent(Hit,Anchor+FVector(0,0,200.),Anchor-FVector(0,0,200.),FCollisionQueryParams::DefaultQueryParam)||!Hit.ImpactNormal.IsNormalized()||Hit.ImpactNormal.Z<.55)return false;
         const FVector Local=Frame.InverseTransformPosition(Hit.ImpactPoint);const FVector N=Frame.InverseTransformVectorNoScale(Hit.ImpactNormal).GetSafeNormal();
         const double Delta=FMath::Abs(Local.Z-Predicted.Z);if(Delta>60.)return false;
-        Out.MaxSeatDeltaCm=FMath::Max(Out.MaxSeatDeltaCm,Delta);P.Z=Local.Z*.01-P.EmbedM;P.NX=N.X;P.NY=N.Y;P.NZ=N.Z;return true;
+        Out.MaxSeatDeltaCm=FMath::Max(Out.MaxSeatDeltaCm,Delta);P.Z=Local.Z*.01-P.EmbedM;
+        // Root-apron plane was fitted from 25 independent physical samples;
+        // replacing it with one triangle normal invalidates the actual fit.
+        if(P.Group!=Assembly::RootApron){P.NX=N.X;P.NY=N.Y;P.NZ=N.Z;}return true;
     };
     // Index by exact mesh variant and collision class. Material-only variants
     // are never silently substituted for missing owned source assets.
@@ -860,21 +864,45 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                 {
                     const FVector Heel(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z);
                     const FVector HeelWorld=Frame.TransformPosition(Actual.TransformPosition(Heel));
-                    const FVector Vertical=Frame.TransformVectorNoScale(FVector::UpVector);
-                    const double ExposedM=Bounds.GetSize().Z*.01*P.Scale-P.EmbedM;
-                    if(!RootApronCommandScope()||Group.Kind!=Role::Root||!P.ParentId||P.Interaction!=Contact::None||P.Scale<.78||P.Scale>1.||ExposedM<.032||ExposedM>.050001||Batch->GetCollisionEnabled()!=ECollisionEnabled::NoCollision||Batch->CanEverAffectNavigation())
-                        return Fail(TEXT("Root apron exact source or nonblocking height differs"));
-                    double SeatErrorCm=0.;
-                    for(double U:{-1.,0.,1.})for(double V:{-1.,0.,1.}){
-                        const FVector Point=Frame.TransformPosition(Actual.TransformPosition(Heel+FVector(U*Bounds.GetExtent().X,V*Bounds.GetExtent().Y,0.)))+Vertical*(P.EmbedM*100.);
-                        FHitResult RootHit;
-                        if(!TerrainSurface->LineTraceComponent(RootHit,Point+FVector(0,0,12.),Point-FVector(0,0,12.),FCollisionQueryParams::DefaultQueryParam)||RootHit.ImpactNormal.Z<.82)
-                            return Fail(TEXT("Root apron actual physical support absent"));
-                        SeatErrorCm=FMath::Max(SeatErrorCm,FMath::Abs(Point.Z-RootHit.ImpactPoint.Z));
+                    const double VerticalThicknessCm=Bounds.GetSize().Z*P.Scale*P.NZ;
+                    if(!RootApronCommandScope()||Group.Kind!=Role::Root||!P.ParentId||P.Interaction!=Contact::None||P.Scale<.78||P.Scale>1.||Batch->GetCollisionEnabled()!=ECollisionEnabled::NoCollision||Batch->CanEverAffectNavigation()||VerticalThicknessCm<6.3)
+                        return Fail(TEXT("Root apron exact source or nonblocking fit invalid"));
+                    const auto HeightAbove=[&](const FVector& MeshPoint,double& Above){
+                        const FVector Point=Frame.TransformPosition(Actual.TransformPosition(MeshPoint));FHitResult RootHit;
+                        if(!TerrainSurface->LineTraceComponent(RootHit,Point+FVector(0,0,30.),Point-FVector(0,0,30.),FCollisionQueryParams::DefaultQueryParam)||RootHit.ImpactNormal.Z<.82)return false;
+                        Above=Point.Z-RootHit.ImpactPoint.Z;return FMath::IsFinite(Above);
+                    };
+                    double MinBurialCm=1.e9,MaxCrestCm=-1.e9;unsigned PotentialExposed=0;
+                    for(int U=-2;U<=2;++U)for(int V=-2;V<=2;++V){
+                        double Bottom=0.;if(!HeightAbove(Heel+FVector(.5*U*Bounds.GetExtent().X,.5*V*Bounds.GetExtent().Y,0.),Bottom))return Fail(TEXT("Root apron actual footprint support absent"));
+                        MinBurialCm=FMath::Min(MinBurialCm,-Bottom);MaxCrestCm=FMath::Max(MaxCrestCm,Bottom+VerticalThicknessCm);PotentialExposed+=unsigned(Bottom+VerticalThicknessCm>=1.1);
                     }
-                    if(SeatErrorCm>1.3)return Fail(TEXT("Root apron actual physical corner differs"));
+                    if(MinBurialCm<1.8||MaxCrestCm>4.5||PotentialExposed<6)return Fail(TEXT("Root apron actual fitted burial/crest differs"));
+                    // Do not treat bounding rectangles as actual roots. Sample
+                    // native source render vertices: lowest/highest vertex in
+                    // every occupied 5x5 local XY bin. Refuse absent CPU data;
+                    // never substitute guessed geometry or a physical box.
+                    const auto* Render=Art->GetRenderData();if(!Render||Render->LODResources.Num()==0)return Fail(TEXT("Root apron actual render geometry missing"));
+                    const auto& Positions=Render->LODResources[0].VertexBuffers.PositionVertexBuffer;
+                    if(!Positions.GetAllowCPUAccess()||!Positions.GetVertexData()||Positions.GetNumVertices()<25)return Fail(TEXT("Root apron actual CPU vertex support proof unavailable"));
+                    std::array<bool,25> Occupied{};std::array<FVector,25> Low{},High{};
+                    for(uint32 J=0;J<Positions.GetNumVertices();++J){const FVector Pnt(Positions.VertexPosition(J));
+                        if(Pnt.ContainsNaN()||!Bounds.ExpandBy(.1).IsInsideOrOn(Pnt))return Fail(TEXT("Root apron native vertex bounds differ"));
+                        const int32 VX=FMath::Clamp(int32(5.*(Pnt.X-Bounds.Min.X)/Bounds.GetSize().X),0,4),VY=FMath::Clamp(int32(5.*(Pnt.Y-Bounds.Min.Y)/Bounds.GetSize().Y),0,4);
+                        const unsigned Bin=unsigned(VY*5+VX);if(!Occupied[Bin]){Occupied[Bin]=true;Low[Bin]=High[Bin]=Pnt;}else{if(Pnt.Z<Low[Bin].Z)Low[Bin]=Pnt;if(Pnt.Z>High[Bin].Z)High[Bin]=Pnt;}
+                    }
+                    unsigned Bins=0,ActualContact=0,ActualExposed=0;double ActualMax=-1.e9;bool SideX=false,SideY=false,OtherX=false,OtherY=false;
+                    for(unsigned Bin=0;Bin<25;++Bin)if(Occupied[Bin]){
+                        ++Bins;double Below=0.,Above=0.;if(!HeightAbove(Low[Bin],Below)||!HeightAbove(High[Bin],Above))return Fail(TEXT("Root apron actual source vertex terrain trace absent"));
+                        // Contact evidence comes from actual lower mesh points;
+                        // sampled upper points cannot exceed a 6cm shallow crest.
+                        if(Below>.2||Above>6.)return Fail(TEXT("Root apron actual source geometry floats or protrudes"));
+                        ++ActualContact;ActualMax=FMath::Max(ActualMax,Above);if(Above>=1.2)++ActualExposed;
+                        SideX|=Bin%5<2;OtherX|=Bin%5>2;SideY|=Bin/5<2;OtherY|=Bin/5>2;
+                    }
+                    if(Bins<6||ActualContact!=Bins||ActualExposed<3||!SideX||!OtherX||!SideY||!OtherY)return Fail(TEXT("Root apron actual source has insufficient distributed support/exposure"));
                     ++ActualRootAprons;
-                    UE_LOG(LogTemp,Display,TEXT("STUDIO_ROOT_APRON_INSTANCE tile=%d,%d id=%016llx parent=%016llx variant=%u source=%s scale=%.6f heel_cm=%.5f,%.5f,%.5f crest_m=%.6f max_support_cm=%.6f native_collision=0 nav=0 actual_pose=1"),Plan.X,Plan.Y,static_cast<unsigned long long>(P.Id),static_cast<unsigned long long>(P.ParentId),P.Variant,Package,P.Scale,HeelWorld.X,HeelWorld.Y,HeelWorld.Z,ExposedM,SeatErrorCm);
+                    UE_LOG(LogTemp,Display,TEXT("STUDIO_ROOT_APRON_INSTANCE tile=%d,%d id=%016llx parent=%016llx variant=%u source=%s scale=%.6f heel_cm=%.5f,%.5f,%.5f min_burial_cm=%.6f max_envelope_crest_cm=%.6f actual_cpu_vertices=%u actual_bins=%u contact_bins=%u visible_potential_bins=%u max_sampled_crest_cm=%.6f native_collision=0 nav=0 actual_pose=1 optical_area=0"),Plan.X,Plan.Y,static_cast<unsigned long long>(P.Id),static_cast<unsigned long long>(P.ParentId),P.Variant,Package,P.Scale,HeelWorld.X,HeelWorld.Y,HeelWorld.Z,MinBurialCm,MaxCrestCm,Positions.GetNumVertices(),Bins,ActualContact,ActualExposed,ActualMax);
                 }
                 if(Group.Items[I].MossColony!=MossNiche::None)
                 {
@@ -949,7 +977,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
 
     if(RootApronCommandScope()){
         if(ActualRootAprons!=Plan.RootApronAccepted||ActualRootAprons>RootApronCap)return Fail(TEXT("Root apron actual planned/registered count differs"));
-        UE_LOG(LogTemp,Display,TEXT("STUDIO_ROOT_APRON_TILE tile=%d,%d requested=%u actual=%u native_bounds_envelope_m2=%.6f cap=%u optical_area_measured=0"),Plan.X,Plan.Y,Plan.RootApronRequested,ActualRootAprons,Plan.RootApronEnvelopeM2,RootApronCap);
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_ROOT_APRON_TILE tile=%d,%d requested=%u actual=%u support_reject=%u clear_reject=%u reserve_reject=%u budget_reject=%u native_bounds_envelope_m2=%.6f cap=%u optical_area_measured=0"),Plan.X,Plan.Y,Plan.RootApronRequested,ActualRootAprons,Plan.RootApronSupportRejected,Plan.RootApronClearRejected,Plan.RootApronReserveRejected,Plan.RootApronBudgetRejected,Plan.RootApronEnvelopeM2,RootApronCap);
     }
     UE_LOG(LogTemp,Display,TEXT("STUDIO_ART_TILE tile=%d,%d instances=%u assemblies=%u tree_collision=%u physical_scans=%u fallback_scan_collision=%u rooted=%u pose=%08x ids=%016llx max_seat_delta_cm=%.3f"),Plan.X,Plan.Y,Out.Instances,Plan.AcceptedAssemblies,Out.TreeColliders,Out.PhysicalScanInstances,Out.FallbackScanColliders,Out.RootedGroundInstances,Out.PoseDigest,static_cast<unsigned long long>(Out.IdDigest),Out.MaxSeatDeltaCm);
     return true;

@@ -708,19 +708,49 @@ inline bool RootApronHabitat(const Site& h){
     return Safe(h,.28,2.)&&!h.Wet&&h.WaterDepthM<=.001&&h.CanopyPotential>=.38&&
         h.Moisture>=.24&&h.Exposure<=.69&&h.RockPotential<=.58;
 }
-template<class Sampler> bool RootApronSupport(const Placement& p,const ScanDimensions& d,const Sampler& sample){
-    const auto h=sample(p.X,p.Y);if(!RootApronHabitat(h))return false;
-    const double co=std::cos(p.Yaw),si=std::sin(p.Yaw),dot=co*h.NormalX+si*h.NormalY;
-    const double ax=co-dot*h.NormalX,ay=si-dot*h.NormalY,az=-dot*h.NormalZ;
+// Real shallow root plates cannot be treated as rigid flat decals tangent to
+// a single microtriangle. Fit a local plane to the whole measured footprint,
+// then bury the lower envelope beneath *all* sampled terrain, allowing only
+// a small natural exposed crest where the land actually permits it.
+struct RootApronSeat {unsigned Samples=0,Exposed=0;double MaxCrestM=0.,MinBurialM=0.,ResidualRangeM=0.;};
+template<class Sampler> bool FitRootApron(Placement& p,const ScanDimensions& d,const Sampler& sample,RootApronSeat* proof=nullptr){
+    const auto center=sample(p.X,p.Y);if(!RootApronHabitat(center))return false;
+    const double co=std::cos(p.Yaw),si=std::sin(p.Yaw),hx=.5*d.WidthM*p.Scale,hy=.5*d.DepthM*p.Scale;
+    double xx2=0.,yy2=0.,xz=0.,yz=0.;
+    for(int i=-2;i<=2;++i)for(int j=-2;j<=2;++j){
+        const double dx=.5*double(i)*hx,dy=.5*double(j)*hy;
+        const auto q=sample(p.X+co*dx-si*dy,p.Y+si*dx+co*dy);if(!RootApronHabitat(q))return false;
+        xx2+=dx*dx;yy2+=dy*dy;xz+=dx*(q.HeightM-center.HeightM);yz+=dy*(q.HeightM-center.HeightM);
+    }
+    if(xx2<=0.||yy2<=0.)return false;
+    const double sx=xz/xx2,sy=yz/yy2,gx=co*sx-si*sy,gy=si*sx+co*sy;
+    const double gradient=std::hypot(gx,gy);if(!std::isfinite(gradient)||gradient>.32)return false;
+    const double norm=std::sqrt(1.+gx*gx+gy*gy);p.NX=-gx/norm;p.NY=-gy/norm;p.NZ=1./norm;
+    const double dot=co*p.NX+si*p.NY,ax=co-dot*p.NX,ay=si-dot*p.NY,az=-dot*p.NZ;
     const double len=std::sqrt(ax*ax+ay*ay+az*az);if(len<1.e-8)return false;
     const double ux=ax/len,uy=ay/len,uz=az/len;
-    const double vx=h.NormalY*uz-h.NormalZ*uy,vy=h.NormalZ*ux-h.NormalX*uz,vz=h.NormalX*uy-h.NormalY*ux;
-    for(double a:{-1.,0.,1.})for(double b:{-1.,0.,1.}){
-        const double xx=a*.5*d.WidthM*p.Scale,yy=b*.5*d.DepthM*p.Scale;
-        const auto q=sample(p.X+ux*xx+vx*yy,p.Y+uy*xx+vy*yy);
-        if(!RootApronHabitat(q)||std::abs(q.HeightM-(h.HeightM+uz*xx+vz*yy))>.012)return false;
+    const double vx=p.NY*uz-p.NZ*uy,vy=p.NZ*ux-p.NX*uz,vz=p.NX*uy-p.NY*ux;
+    std::array<double,25> residual{};unsigned idx=0;double least=1.e9,most=-1.e9;
+    for(int i=-2;i<=2;++i)for(int j=-2;j<=2;++j){
+        const double dx=.5*double(i)*hx,dy=.5*double(j)*hy;
+        const auto q=sample(p.X+ux*dx+vx*dy,p.Y+uy*dx+vy*dy);if(!RootApronHabitat(q))return false;
+        const double e=q.HeightM-(center.HeightM+uz*dx+vz*dy);residual[idx++]=e;least=std::min(least,e);most=std::max(most,e);
     }
-    return true;
+    const double thickness=d.HeightM*p.Scale*p.NZ,crest=.043;
+    if(thickness<=crest+.020)return false;
+    // Solve from real lowest surface residual. Upper envelope stays <=4.3cm
+    // at every sampled point, while the plate is buried >=2cm everywhere.
+    p.Z=center.HeightM+least-(thickness-crest);p.EmbedM=center.HeightM-p.Z;
+    if(p.EmbedM<=0.||p.EmbedM>thickness+.035)return false;
+    RootApronSeat out;out.Samples=idx;out.MaxCrestM=crest;out.MinBurialM=thickness-crest;out.ResidualRangeM=most-least;
+    for(double e:residual)if(crest-(e-least)>=.012)++out.Exposed;
+    // A single protruding corner is not a natural visible root plate. Actual
+    // source geometry must additionally pass a native vertex/support witness.
+    if(out.Exposed<6||out.MinBurialM<.020||out.ResidualRangeM>thickness*.85)return false;
+    if(proof)*proof=out;return true;
+}
+template<class Sampler> bool RootApronSupport(const Placement& p,const ScanDimensions& d,const Sampler& sample){
+    auto fitted=p;return FitRootApron(fitted,d,sample)&&std::abs(fitted.Z-p.Z)<1.e-8&&std::abs(fitted.NX-p.NX)+std::abs(fitted.NY-p.NY)+std::abs(fitted.NZ-p.NZ)<1.e-8;
 }
 template<class Sampler,class Clear> void AppendRootAprons(TilePlan& plan,std::uint64_t seed,const Sampler& sampler,const Clear& clear,
         const CrownMetrics& metrics,const std::vector<Placement>& crowns,const std::vector<Placement>& midstory){
@@ -742,14 +772,14 @@ template<class Sampler,class Clear> void AppendRootAprons(TilePlan& plan,std::ui
             const auto h=sampler(x,y);if(!RootApronHabitat(h))continue;
             const double patch=Region(x,y,4.7,seed,0xf37ab811ull);
             if(patch<.29||Unit(key^23ull)>.40+.40*patch)continue;
-            // Expose only shallow natural crest. Maximum source top is 5 cm
-            // above the fitted tangent; physical support tolerance <=1.2 cm.
-            const double embed=d->HeightM*scale-(.033+.017*Unit(key^31ull));
+            // Initial center seed only; the actual support fit below solves the
+            // orientation and burial using the entire physical footprint.
+            const double embed=d->HeightM*scale-.043;
             Placement p{Mix(key^0xf37ab812ull),Mix(parent.Id^0xf37ab813ull),Assembly::RootApron,Role::Root,variant,
                 x,y,h.HeightM-embed,h.NormalX,h.NormalY,h.NormalZ,angle+.42*(Unit(key^37ull)-.5),scale,0.,radius,embed,Contact::None,parent.Id};
             ++plan.RootApronRequested;
             if(!p.Id||!clear(p)){++plan.RootApronClearRejected;continue;}
-            if(!RootApronSupport(p,*d,sampler)){++plan.RootApronSupportRejected;continue;}
+            if(!FitRootApron(p,*d,sampler)){++plan.RootApronSupportRejected;continue;}
             proposed.push_back({p,h.CanopyPotential+.4*h.Moisture+.25*patch});
         }
     };

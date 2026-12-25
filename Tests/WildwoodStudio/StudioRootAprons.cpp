@@ -28,6 +28,13 @@ int main(){
     const auto bright=[](double x,double y){auto h=Flat(x,y);h.Exposure=.95;return h;};
     A::TilePlan rejected;A::AppendRootAprons(rejected,Seed,wet,A::NoExtraClearance{},metrics,parents,{});A::AppendRootAprons(rejected,Seed,bright,A::NoExtraClearance{},metrics,parents,{});assert(rejected.Items.empty());
     A::AppendRootAprons(rejected,Seed,Flat,[](const A::Placement&){return false;},metrics,parents,{});assert(rejected.Items.empty());
+    // Real local relief: the entire native-size plate follows a fitted slope
+    // and buries its base. A severe discontinuity cannot be bridged.
+    const auto uneven=[](double x,double y){auto h=Flat(x,y);h.HeightM+=.022*std::cos((x-8.)*3.);return h;};
+    A::Placement fitted;fitted.X=8.;fitted.Y=8.;fitted.Scale=.9;fitted.Yaw=.3;A::RootApronSeat support;
+    assert(A::FitRootApron(fitted,*metrics.Scan(A::Role::Root,0),uneven,&support));assert(support.Samples==25&&support.Exposed>=6&&support.MaxCrestM<=.043001&&support.MinBurialM>=.020&&A::RootApronSupport(fitted,*metrics.Scan(A::Role::Root,0),uneven));
+    const auto step=[](double x,double y){auto h=Flat(x,y);if(x>8.1)h.HeightM+=.25;return h;};
+    assert(!A::FitRootApron(fitted,*metrics.Scan(A::Role::Root,0),step));
     auto ordinary=metrics;ordinary.RootLitterAprons=false;A::AppendRootAprons(rejected,Seed,Flat,A::NoExtraClearance{},ordinary,parents,{});assert(rejected.Items.empty());
     WildwoodStudio::TerrainRecipe recipe;recipe.HalfExtentM=256.;recipe.CellM=4.;recipe.ReliefM=84.;recipe.FineReliefM=.055;
     WildwoodStudio::TerrainField field;assert(field.Build(recipe,true,true));WildwoodStudio::AdaptiveMesh mesh;WildwoodStudio::AdaptivePlan plan;assert(WildwoodStudio::BuildStudioAdaptive(field,mesh,plan));
