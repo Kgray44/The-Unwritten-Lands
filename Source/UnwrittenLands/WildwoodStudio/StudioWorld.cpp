@@ -575,6 +575,7 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_V8_GROUND_TILE tile=%d,%d fern_reduced=%u open_sward=%u shade_children=%u shade_requested=%u canopy_owner=1 existing_native_sources=1 actual_registered=1 optical_cover=0"),Key.X,Key.Y,Plan.HanamiV8FernAdjusted,Plan.GrassSwardAccepted,Plan.ShadeUnderstoryAccepted,Plan.ShadeUnderstoryRequested);
     }
     if(!Canopy&&Run.Crowns.HanamiMeadowV9){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_V9_MEADOW_PATCH tile=%d,%d patches=%u envelope_goal_patches=%u actual_roots=%u eligible_area_m2=%.6f envelope_sum_m2=%.6f cap=512 optical_cover=0 source_alpha_area_known=0"),Key.X,Key.Y,Plan.HanamiV9Patches,Plan.HanamiV9ReachedEnvelopeGoal,Plan.GrassSwardAccepted,Plan.GrassSwardAreaM2,Plan.GrassSwardEnvelopeM2);}
+    if(!Canopy&&Run.Crowns.HanamiMeadowIrregular)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_V9_IRREGULAR tile=%d,%d proposal_cap=162 actual_roots=%u physical_min_center_cm=18 patch_cap=6 native_root_cap=512 optical_cover=0 release=0"),Key.X,Key.Y,Plan.GrassSwardAccepted);
     if(!Canopy&&Plan.GrassSwardTier){
         UE_LOG(LogTemp,Display,TEXT("STUDIO_GRASS_SWARD_TILE tile=%d,%d tier=%u target=%u requested=%u actual=%u parents=%u suitable_m2=%.6f ellipse_sum_m2=%.6f ordinary=%d total=%d cap=%u actual_tile_build=1 optical_cover=0"),Key.X,Key.Y,Plan.GrassSwardTier,Plan.GrassSwardTarget,Plan.GrassSwardRequested,Plan.GrassSwardAccepted,Plan.GrassSwardParents,Plan.GrassSwardAreaM2,Plan.GrassSwardEnvelopeM2,int32(Plan.Items.size()-Plan.GrassSwardAccepted),int32(Plan.Items.size()),WildwoodStudio::Ecology::GrassSwardCap(Plan.GrassSwardTier));
     }
@@ -659,6 +660,7 @@ bool AIsland::BuildStudio()
         if(!Run.HanamiWalk.Found||!Run.Crowns.Yoshino||!Run.Crowns.CC0Production||!Run.Crowns.Valid())return false;
         Run.Crowns.HanamiSpringHabitatV8=true;
         Run.Crowns.HanamiMeadowV9=WildwoodStudio::HanamiMeadowV9Scope();
+        Run.Crowns.HanamiMeadowIrregular=WildwoodStudio::HanamiMeadowIrregularScope();
         Run.Crowns.HanamiThe8CResearch=WildwoodStudio::HanamiThe8CResearchScope();
         Run.Crowns.GrassSwardTier=WildwoodStudio::HanamiSpringHabitat::SwardTier;
         if(Run.Crowns.HanamiMeadowV9)Run.Crowns.GrassSwardTier=3u;

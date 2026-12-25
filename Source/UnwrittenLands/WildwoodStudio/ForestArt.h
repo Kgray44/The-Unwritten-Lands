@@ -15,6 +15,7 @@
 #include "HanamiSpringFloor.h"
 #include "HanamiSpringHabitatV8.h"
 #include "HanamiMeadowV9.h"
+#include "HanamiMeadowIrregular.h"
 #include "HanamiMeadowCResearch.h"
 namespace WildwoodStudio::ForestArt
 {
@@ -94,6 +95,7 @@ struct CrownMetrics
     bool ShadeUnderstory=false; // isolated native visual trial, never default
     bool HanamiSpringHabitatV8=false; // private V7 mapped ground composition only
     bool HanamiThe8CResearch=false; // isolated exact static+directional source, no calibrated SI
+    bool HanamiMeadowIrregular=false; // separate irregular V9 only, never ordinary
     bool HanamiMeadowV9=false; // separate coverage-directed near-only patch revision
     bool OakCohort=false; double OakProxyRadiusM=0.,OakProxyHalfHeightM=0.;
     bool Yoshino=false;double YoshinoProxyRadiusM=0.,YoshinoProxyHalfHeightM=0.,YoshinoProxyEmbedM=0.;
@@ -730,9 +732,14 @@ template<class Sampler,class Clear> void AppendHanamiMeadowV9(TilePlan& Plan,std
         struct FCandidate{Placement Item;double Rank,Envelope;};std::vector<FCandidate> Candidates;
         // Patch-local staggered lattice: signed patch identity is independent
         // of resident ordering, and roots keep original 9cm clearance.
-        for(int J=0;J<9;++J)for(int I=0;I<9;++I){
-            const auto K=Mix(Cell.Id^Mix(unsigned(J*9+I)^0x48414e39524full));
-            const double X=Cell.X+.12+I*M::CandidatePitchM+.025*(Unit(K^1ull)-.5),Y=Cell.Y+.12+J*M::CandidatePitchM+.025*(Unit(K^2ull)-.5);
+        const bool Irregular=Metrics.HanamiMeadowIrregular;
+        namespace Noise=HanamiMeadowIrregular;
+        const unsigned ProposalCap=Irregular?Noise::CandidateCap:81u;
+        for(unsigned N0=0;N0<ProposalCap;++N0){
+            const unsigned I=N0%9u,J=N0/9u;
+            const auto K=Mix(Cell.Id^Mix(N0^(Irregular?0x48414e39524e44ull:0x48414e39524full)));
+            const auto Q0=Irregular?Noise::Candidate(N0,Unit(Cell.Id^0x4a23ull),Unit(Cell.Id^0x4a24ull),Unit(K^1ull),Unit(K^2ull)):Noise::Point{.12+I*M::CandidatePitchM+.025*(Unit(K^1ull)-.5),.12+J*M::CandidatePitchM+.025*(Unit(K^2ull)-.5)};
+            const double X=Irregular?Cell.X+Q0.X:Cell.X+.12+I*M::CandidatePitchM+.025*(Unit(K^1ull)-.5),Y=Irregular?Cell.Y+Q0.Y:Cell.Y+.12+J*M::CandidatePitchM+.025*(Unit(K^2ull)-.5);
             if(X<Cell.X+.10||X>Cell.X+M::PatchM-.10||Y<Cell.Y+.10||Y>Cell.Y+M::PatchM-.10)continue;
             const auto* P0=Parent(X,Y);if(!P0)continue;
             const Site H=sample(X,Y);const double L=Light(X,Y,H);if(!Eligible(X,Y,H)||!Safe(H,.40,1.4))continue;
@@ -751,7 +758,7 @@ template<class Sampler,class Clear> void AppendHanamiMeadowV9(TilePlan& Plan,std
         std::vector<FCandidate> Accepted;double Sum=0.;
         for(const auto& C:Candidates){
             if(Accepted.size()>=M::PerPatchCap||Plan.GrassSwardAccepted+Accepted.size()>=M::RootCap||Sum>=Area*M::FootprintGoal)break;
-            bool Blocked=false;for(const auto& Prior:Accepted)if(Prior.Item.Id==C.Item.Id||PhysicalConflict(C.Item,Prior.Item)){Blocked=true;break;}if(Blocked)continue;
+            bool Blocked=false;for(const auto& Prior:Accepted)if(Prior.Item.Id==C.Item.Id||PhysicalConflict(C.Item,Prior.Item)||(Irregular&&!Noise::Separated(C.Item.X,C.Item.Y,Prior.Item.X,Prior.Item.Y))){Blocked=true;break;}if(Blocked)continue;
             Accepted.push_back(C);Sum+=C.Envelope;
         }
         // One optional original C tall accent is substituted into a new V9
