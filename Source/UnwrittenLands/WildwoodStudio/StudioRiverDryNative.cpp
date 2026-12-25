@@ -1,0 +1,257 @@
+#include "StudioRiverDryNative.h"
+#include "StudioRiverRockApproval.h"
+#include "StudioRoute.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/PrimitiveComponent.h"
+#include "Components/HierarchicalInstancedStaticMeshComponent.h"
+#include "Components/InstancedSkinnedMeshComponent.h"
+#include "StaticMeshResources.h"
+#include "Rendering/NaniteResources.h"
+#include "StaticMeshAttributes.h"
+#include "GameFramework/Actor.h"
+#include "Engine/World.h"
+#include "Misc/FileHelper.h"
+#include "Misc/SecureHash.h"
+#include "Misc/Paths.h"
+#include "Misc/Parse.h"
+#include "HAL/PlatformMisc.h"
+#include "MeshDescription.h"
+#include "Math/RotationMatrix.h"
+#if WITH_EDITOR
+#include "StaticMeshCompiler.h"
+#endif
+namespace WildwoodStudio::RiverSuccession {
+namespace {
+bool MatchFile(const FString& Path,const FString& Expected){
+ if(Expected.Len()!=40)return false;TArray<uint8> Bytes;if(!FFileHelper::LoadFileToArray(Bytes,*Path)||Bytes.IsEmpty())return false;
+ uint8 Digest[20];FSHA1::HashBuffer(Bytes.GetData(),Bytes.Num(),Digest);return BytesToHex(Digest,20).Equals(Expected,ESearchCase::IgnoreCase);
+}
+constexpr const TCHAR* Names[]={TEXT("SM_gravel_001"),TEXT("SM_gravel_002"),TEXT("SM_gravel_003"),TEXT("SM_gravel_004"),TEXT("SM_smallRock_001"),TEXT("SM_smallRock_002"),TEXT("SM_smallRock_004"),TEXT("SM_smallRock_008"),TEXT("SM_midRock_008"),TEXT("SM_midRock_007")};
+Form NativeForm(unsigned Id){return Id<=4?Form::GravelSheet:Id<=8?Form::LowStoneAggregate:Form::ReliefStoneAggregate;}
+bool ProfileScope(AActor& Owner,FString& Dir){
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+ if(!Owner.HasAuthority()||!WildwoodStudio::Visiting(Owner.GetWorld())||!WildwoodStudio::RiverRockDryCommandScope())return false;
+ if(!FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir))return false;FPaths::NormalizeDirectoryName(Dir);return true;
+#else
+ (void)Owner;(void)Dir;return false;
+#endif
+}
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+constexpr int32 Side=19;
+struct FColumn {double Low=1.e30,High=-1.e30;int32 Hits=0;};
+struct FReadback {std::vector<OccupiedColumn> Columns,AllHits;int32 SourceTriangles=0,ProjectedTriangles=0,EmptyColumns=0,ThinColumns=0;FBox SourceBounds=FBox(ForceInit);};
+bool ReadGeometry(UStaticMesh& Asset,FReadback& Out){
+ const FMeshDescription* Desc=Asset.GetMeshDescription(0);
+ if(!Desc||Desc->Triangles().Num()<=0||Desc->Vertices().Num()<=0)return false;
+ const FStaticMeshConstAttributes Attr(*Desc);const auto P=Attr.GetVertexPositions();if(!P.IsValid())return false;
+ for(const FVertexID V:Desc->Vertices().GetElementIDs()){const FVector Pt(P[V]);if(Pt.ContainsNaN())return false;Out.SourceBounds+=Pt*.01;}
+ if(!Out.SourceBounds.IsValid)return false;
+ const FVector Low=Out.SourceBounds.Min,Span=Out.SourceBounds.GetSize();if(Span.X<=0.||Span.Y<=0.||Span.Z<=0.)return false;
+ FColumn Grid[Side][Side];
+ const auto CellX=[&](double V){return FMath::Clamp(int32(FMath::FloorToInt((V-Low.X)/Span.X*Side)),0,Side-1);};
+ const auto CellY=[&](double V){return FMath::Clamp(int32(FMath::FloorToInt((V-Low.Y)/Span.Y*Side)),0,Side-1);};
+ for(const FTriangleID ID:Desc->Triangles().GetElementIDs()){
+  ++Out.SourceTriangles;const auto Vertices=Desc->GetTriangleVertices(ID);if(Vertices.Num()!=3)return false;
+  const FVector A=FVector(P[Vertices[0]])*.01,B=FVector(P[Vertices[1]])*.01,C=FVector(P[Vertices[2]])*.01;
+  const double Den=(B.X-A.X)*(C.Y-A.Y)-(C.X-A.X)*(B.Y-A.Y);if(FMath::Abs(Den)<1.e-12)continue;++Out.ProjectedTriangles;
+  for(int32 J=CellY(FMath::Min3(A.Y,B.Y,C.Y));J<=CellY(FMath::Max3(A.Y,B.Y,C.Y));++J)for(int32 I=CellX(FMath::Min3(A.X,B.X,C.X));I<=CellX(FMath::Max3(A.X,B.X,C.X));++I){
+   const double X=Low.X+(I+.5)*Span.X/Side,Y=Low.Y+(J+.5)*Span.Y/Side;
+   const double U=((X-A.X)*(C.Y-A.Y)-(Y-A.Y)*(C.X-A.X))/Den,V=((B.X-A.X)*(Y-A.Y)-(B.Y-A.Y)*(X-A.X))/Den;
+   if(U< -1.e-9||V< -1.e-9||U+V>1.+1.e-9)continue;
+   const double Z=A.Z+U*(B.Z-A.Z)+V*(C.Z-A.Z);auto& Cell=Grid[J][I];Cell.Low=FMath::Min(Cell.Low,Z);Cell.High=FMath::Max(Cell.High,Z);++Cell.Hits;
+  }
+ }
+ for(int32 J=0;J<Side;++J)for(int32 I=0;I<Side;++I){const auto& Cell=Grid[J][I];if(!Cell.Hits){++Out.EmptyColumns;continue;}const OccupiedColumn C{Low.X+(I+.5)*Span.X/Side,Low.Y+(J+.5)*Span.Y/Side,Cell.Low,Cell.High};Out.AllHits.push_back(C);if(Cell.High-Cell.Low<=.0001){++Out.ThinColumns;continue;}Out.Columns.push_back(C);}
+ return !Out.AllHits.empty()&&Out.SourceTriangles==Desc->Triangles().Num();
+}
+bool ExactOpenColumns(UStaticMesh& Mesh,const QualifiedForm& FormData,int32 ExpectedTriangles)
+{
+    FReadback Actual;if(!ReadGeometry(Mesh,Actual)||Actual.SourceTriangles!=ExpectedTriangles||
+       Actual.ThinColumns!=int32(FormData.Columns.size())||Actual.AllHits.size()!=FormData.Columns.size()||!Actual.Columns.empty())return false;
+    // Actual source TSV was emitted at 8 decimal metres. Bound only this
+    // known serialization quantization, and independently recompute each native hit.
+    for(std::size_t I=0;I<Actual.AllHits.size();++I){
+        const auto& A=Actual.AllHits[I];const auto& B=FormData.Columns[I];
+        if(std::max({std::abs(A.X-B.X),std::abs(A.Y-B.Y),std::abs(A.Lower-B.Lower),std::abs(A.Upper-B.Upper)})>1.e-8)return false;
+    }
+    return true;
+}
+#endif
+enum class ELiveClear:uint8 {Clear,Blocked,Missing};
+ELiveClear LiveClearance(const FIntPoint& K,const FBox& Envelope,const FStudioRiverDryOwner::FTileMap& LiveNear,const FStudioRiverDryOwner::FTileMap& LiveCanopy)
+{
+    for(const auto* Map:{&LiveNear,&LiveCanopy})for(int32 J=-1;J<=1;++J)for(int32 I=-1;I<=1;++I){
+        const auto* Entry=Map->Find(K+FIntPoint(I,J));
+        if(!Entry||!Entry->IsValid()||unsigned((**Entry).SeatedItems.Num())!=(**Entry).Instances)return ELiveClear::Missing;
+        for(const auto& Item:(**Entry).SeatedItems){
+            auto* Native=Item.Component.Get();if(!Native||!Native->IsRegistered())return ELiveClear::Missing;
+            if(auto* Static=Cast<UHierarchicalInstancedStaticMeshComponent>(Native)){
+                FTransform T;if(Item.StaticIndex<0||!Static->GetStaticMesh()||!Static->GetInstanceTransform(Item.StaticIndex,T,true))return ELiveClear::Missing;
+                if(Static->GetStaticMesh()->GetBoundingBox().TransformBy(T).Intersect(Envelope))return ELiveClear::Blocked;
+            }else if(auto* Skin=Cast<UInstancedSkinnedMeshComponent>(Native)){
+                FTransform T;if(!Item.SkinId.IsValid()||!Skin->GetInstanceTransform(Item.SkinId,T,true)||!Skin->GetSkinnedAsset())return ELiveClear::Missing;
+                const FVector Heel=T.TransformPosition(Item.SourceHeel);
+                // Overhanging foliage is not an entire solid crown. Protect
+                // the actual native rooted stem and separate registered trunk.
+                if(Envelope.ExpandBy(FVector(35.,35.,20.)).IsInsideOrOn(Heel))return ELiveClear::Blocked;
+                if(ForestArt::Mature(Item.Kind)&&!Item.PhysicalCollider.IsValid())return ELiveClear::Missing;
+            }else return ELiveClear::Missing;
+            if(auto* Proxy=Item.PhysicalCollider.Get()){
+                if(!Proxy->IsRegistered())return ELiveClear::Missing;
+                if(Proxy->Bounds.GetBox().Intersect(Envelope))return ELiveClear::Blocked;
+            }
+        }
+    }
+    return ELiveClear::Clear;
+}
+bool SamePlan(const DryPlan& A,const DryPlan& B){
+ if(A.Seats.size()!=B.Seats.size())return false;
+ for(std::size_t I=0;I<A.Seats.size();++I){const auto& P=A.Seats[I];const auto& Q=B.Seats[I];if(P.Id!=Q.Id||P.FormId!=Q.FormId||P.X!=Q.X||P.Y!=Q.Y||P.Z!=Q.Z||P.Yaw!=Q.Yaw||P.OpenSheet!=Q.OpenSheet||P.XAxis.X!=Q.XAxis.X||P.XAxis.Y!=Q.XAxis.Y||P.XAxis.Z!=Q.XAxis.Z||P.YAxis.X!=Q.YAxis.X||P.YAxis.Y!=Q.YAxis.Y||P.YAxis.Z!=Q.YAxis.Z||P.Normal.X!=Q.Normal.X||P.Normal.Y!=Q.Normal.Y||P.Normal.Z!=Q.Normal.Z)return false;}return true;
+}
+}
+bool FStudioRiverDryOwner::Begin(AActor& Owner,bool NativeCC0){
+ if(!FParse::Param(FCommandLine::Get(),TEXT("StudioRiverRockDryTrial")))return true;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+ FString Dir;if(!NativeCC0||!ProfileScope(Owner,Dir)||!RiverRockApproval::Enabled||RiverRockApproval::QualifiedModels<1||RiverRockApproval::QualifiedModels>3||!RiverRockApproval::OpenSheetOpticalEnabled)return false;
+ const FString Receipt=Dir/TEXT("StudioRiverRockDryApproval.tsv");
+ if(!MatchFile(Receipt,RiverRockApproval::ReceiptSHA1))return false;
+ FString Text;if(!FFileHelper::LoadFileToString(Text,*Receipt))return false;TArray<FString> Lines;Text.ParseIntoArrayLines(Lines,true);
+ if(Lines.Num()<3||Lines[0]!=TEXT("RIVERROCK_DRY_APPROVAL_V1|OWNER_LICENSE_OPTICAL_DRY_SUPPORT_REVIEWED"))return false;
+ TMap<FString,FString> Packages;TArray<TArray<FString>> Models;
+ for(int32 I=1;I<Lines.Num();++I){TArray<FString> Row;Lines[I].ParseIntoArray(Row,TEXT("|"),false);
+  if(Row.Num()==3&&Row[0]==TEXT("P")&&Row[1].StartsWith(TEXT("Content/Realistic_RiverRock/"))&&Row[1].EndsWith(TEXT(".uasset"))&&!Row[1].Contains(TEXT(".."))&&!Row[1].Contains(TEXT("\\"))&&!Packages.Contains(Row[1])){Packages.Add(Row[1],Row[2]);}
+  else if(Row.Num()==7&&Row[0]==TEXT("M")){Models.Add(MoveTemp(Row));}else return false;
+ }
+ if(Models.Num()!=RiverRockApproval::QualifiedModels||Packages.Num()<Models.Num()||Packages.Num()>100)return false;
+ for(const auto& P:Packages)if(!MatchFile(FPaths::ProjectDir()/P.Key,P.Value))return false;
+ for(const auto& Row:Models){
+  unsigned Id=0;int32 Triangles=0,RenderTriangles=0;
+  if(!LexTryParseString(Id,*Row[1])||!Id||Id>3||!LexTryParseString(Triangles,*Row[5])||Triangles<=0||!LexTryParseString(RenderTriangles,*Row[6])||RenderTriangles<=0)return false;
+  if(Sources.ContainsByPredicate([Id](const FSource& S){return S.Id==Id;}))return false;
+  const FString Name=Names[Id-1];if(Row[2]!=Name+TEXT("-columns.tsv"))return false;
+  const FString Src=FString::Printf(TEXT("Content/Realistic_RiverRock/Meshs/Rocks/%s.uasset"),*Name);
+  if(!Packages.Contains(Src))return false;
+  const FString Object=FString::Printf(TEXT("/Game/Realistic_RiverRock/Meshs/Rocks/%s.%s"),*Name,*Name);
+  UStaticMesh* Mesh=LoadObject<UStaticMesh>(nullptr,*Object);if(!Mesh||Mesh->GetPathName()!=Object)return false;
+  if(Mesh->IsCompiling()){TArray<UStaticMesh*> Pending={Mesh};FStaticMeshCompilingManager::Get().FinishCompilation(Pending);}
+  const FMeshDescription* Desc=Mesh->GetMeshDescription(0);
+  if(Mesh->IsCompiling()||!Desc||Desc->Triangles().Num()!=Triangles||Mesh->GetNumTriangles(0)!=RenderTriangles||!Mesh->GetRenderData()||!Mesh->GetRenderData()->HasValidNaniteData()||!Mesh->GetRenderData()->NaniteResourcesPtr)return false;
+  // The compiled receipt pins the original actual native source-column sidecar
+  // and source package graph. Nothing is inferred from source names or AABBs.
+  const FString Columns=Dir/Row[2];const bool Open=Row[4]==TEXT("ACTUAL_OPEN_SHEET_OPTICALLY_REVIEWED_DRY");
+  if(!Open)return false; // No solid source or 004 actually qualified.
+  if(!MatchFile(Columns,Row[3])||(!Open&&Row[4]!=TEXT("ACTUAL_SOLID_COLUMNS_OPTICALLY_REVIEWED_DRY"))||(Open&&Id>3))return false;
+  if(Open&&(!RiverRockApproval::OpenSheetOpticalEnabled||!MatchFile(Dir/TEXT("StudioRiverRockOpenNativeOptical.json"),RiverRockApproval::OpenSheetReceiptSHA1)))return false;
+  FString Data;if(!FFileHelper::LoadFileToString(Data,*Columns))return false;TArray<FString> Points;Data.ParseIntoArrayLines(Points,true);
+  if(Points.Num()<13||Points.Num()>513||Points[0]!=TEXT("x_m\ty_m\tlower_m\tupper_m"))return false;
+  QualifiedForm FormData;FormData.Id=Id;FormData.Kind=NativeForm(Id);const FBox B=Mesh->GetBounds().GetBox();const FVector Size=B.GetSize()*.01;
+  FormData.Envelope={Size.X,Size.Y,Size.Z,true};FormData.MinX=B.Min.X*.01;FormData.MaxX=B.Max.X*.01;FormData.MinY=B.Min.Y*.01;FormData.MaxY=B.Max.Y*.01;FormData.MaxZ=B.Max.Z*.01;
+  FormData.OwnerReview=FormData.OpticalReview=FormData.FullNativeGeometry=FormData.DrySupportReview=true;FormData.OpenSheetReview=Open;
+  for(int32 I=1;I<Points.Num();++I){TArray<FString> V;Points[I].ParseIntoArray(V,TEXT("\t"),false);OccupiedColumn C;
+   if(V.Num()!=4||!LexTryParseString(C.X,*V[0])||!LexTryParseString(C.Y,*V[1])||!LexTryParseString(C.Lower,*V[2])||!LexTryParseString(C.Upper,*V[3])||(!Open&&C.Upper-C.Lower<=.0001)||(Open&&FMath::Abs(C.Upper-C.Lower)>.0001))return false;
+   FormData.Columns.push_back(C);
+  }
+  if(!FormData.Valid()||!ExactOpenColumns(*Mesh,FormData,Triangles))return false;Forms.push_back(MoveTemp(FormData));FSource S;S.Id=Id;S.Mesh.Reset(Mesh);Sources.Add(MoveTemp(S));
+  UE_LOG(LogTemp,Display,TEXT("STUDIO_RIVERROCK_SOURCE id=%u object=%s triangles=%d native_render=%d columns=%d exact_receipt=1 native_scale=1 native_columns_recomputed=1"),Id,*Object,Triangles,RenderTriangles,Points.Num()-1);
+ }
+ Active=true;UE_LOG(LogTemp,Display,TEXT("STUDIO_RIVERROCK_ADMISSION models=%d private=1 dry_only=1 collision=0 hydraulic_change=0"),Sources.Num());return true;
+#else
+ (void)Owner;(void)NativeCC0;return false;
+#endif
+}
+void FStudioRiverDryOwner::Remember(FIntPoint Key,bool IsCanopy,const ForestArt::TilePlan& Plan){if(Active)(IsCanopy?CanopyPlans:Near).Add(Key,Plan.Items);}
+void FStudioRiverDryOwner::Forget(AActor& Owner,FIntPoint Key,bool IsCanopy){if(!Active)return;(IsCanopy?CanopyPlans:Near).Remove(Key);for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X)Retire(Owner,Key+FIntPoint(X,Y));}
+void FStudioRiverDryOwner::Retire(AActor& Owner,FIntPoint Key){if(auto* Old=Residents.Find(Key)){for(auto& Ref:Old->Components)if(auto* Component=Ref.Get()){Owner.RemoveInstanceComponent(Component);Component->DestroyComponent();}Residents.Remove(Key);UE_LOG(LogTemp,Display,TEXT("STUDIO_RIVERROCK_RETIRE tile=%d,%d"),Key.X,Key.Y);}}
+void FStudioRiverDryOwner::Advance(AActor& Owner,UPrimitiveComponent& Surface,const FVector2D& Walker,const FVector2D& Spawn,double SpawnYaw,double Now,uint64 Seed,const TerrainField& Field,const AdaptiveMesh& Terrain,const FTileMap& LiveNear,const FTileMap& LiveCanopy){
+ if(!Active||Failed||Now<Next)return;Next=Now+.18;
+ if(!FMath::IsFinite(Walker.X+Walker.Y)||FMath::Abs(Walker.X)>=256.||FMath::Abs(Walker.Y)>=256.)return;
+ const FIntPoint Focus(int32(FMath::FloorToInt(Walker.X/16.)),int32(FMath::FloorToInt(Walker.Y/16.)));
+ TArray<FIntPoint> Keys;Residents.GetKeys(Keys);for(const auto& K:Keys)if(FMath::Max(FMath::Abs(K.X-Focus.X),FMath::Abs(K.Y-Focus.Y))>1)Retire(Owner,K);
+ for(int32 Ring=0;Ring<=1;++Ring)for(int32 Dy=-Ring;Dy<=Ring;++Dy)for(int32 Dx=-Ring;Dx<=Ring;++Dx){
+  if(FMath::Max(FMath::Abs(Dx),FMath::Abs(Dy))!=Ring)continue;const FIntPoint K=Focus+FIntPoint(Dx,Dy);
+  if(Residents.Num()>=int32(DryResidentTileCap)||Residents.Contains(K)||K.X<=-16||K.Y<=-16||K.X>=15||K.Y>=15)continue;
+  bool Ready=true;for(int32 J=-1;J<=1;++J)for(int32 I=-1;I<=1;++I){const FIntPoint Q=K+FIntPoint(I,J);const auto* N=LiveNear.Find(Q);const auto* C=LiveCanopy.Find(Q);Ready=Ready&&Near.Contains(Q)&&CanopyPlans.Contains(Q)&&N&&C&&N->IsValid()&&C->IsValid()&&unsigned((**N).SeatedItems.Num())==(**N).Instances&&unsigned((**C).SeatedItems.Num())==(**C).Instances;}if(!Ready)continue;
+  const auto Clear=[&](double X,double Y,double Radius){
+   const FVector2D D=FVector2D(X,Y)-Spawn;const double Yaw=FMath::DegreesToRadians(SpawnYaw),Along=D.X*FMath::Cos(Yaw)+D.Y*FMath::Sin(Yaw),Across=FMath::Abs(D.X*FMath::Sin(Yaw)-D.Y*FMath::Cos(Yaw));
+   if(D.SizeSquared()<FMath::Square(3.+Radius)||(Along>-Radius&&Along<16.+Radius&&Across<1.2+Radius))return false;
+   // No deletion or replacement of real canonical trees, debris, foliage or physical rocks.
+   for(int32 J=-1;J<=1;++J)for(int32 I=-1;I<=1;++I){const FIntPoint Q=K+FIntPoint(I,J);
+     for(const auto* List:{Near.Find(Q),CanopyPlans.Find(Q)}){if(!List)return false;for(const auto& P:*List){
+      const double Existing=FMath::Max3(P.HeelRadiusM,P.HalfLengthM,P.HalfWidthM);
+      if(FMath::Square(P.X-X)+FMath::Square(P.Y-Y)<FMath::Square(Radius+Existing+.12))return false;
+     }}
+   }
+   return true;
+  };
+  const auto Habitat=[&](double X,double Y){return Read(Field,Terrain,X,Y);};
+  const auto Sample=[&](double X,double Y){return Terrain.Query(X,Y);};
+  DryPlan Desired=PlanDryTile(Seed,K.X,K.Y,Forms,Habitat,Sample,Clear);
+  const DryPlan* Former=Frozen.Find(K);if(Former&&!SamePlan(*Former,Desired)){Failed=true;UE_LOG(LogTemp,Error,TEXT("STUDIO_RIVERROCK_FAIL deterministic reentry tile=%d,%d"),K.X,K.Y);FPlatformMisc::RequestExitWithStatus(false,1);return;}
+  if(!Former)Frozen.Add(K,Desired);
+  auto& Resident=Residents.Add(K);bool NativeOK=true;unsigned ActualClearanceHeld=0;
+  for(const auto& P:Desired.Seats){
+   const auto FormIt=std::find_if(Forms.begin(),Forms.end(),[&](const QualifiedForm& F){return F.Id==P.FormId;});const auto* Src=Sources.FindByPredicate([&](const FSource& F){return F.Id==P.FormId;});
+   if(FormIt==Forms.end()||!Src||!Src->Mesh.IsValid()){NativeOK=false;break;}
+   if(!P.OpenSheet||P.FormId>3){NativeOK=false;break;}
+   const auto Points=MarkNativeSheetRim(FormIt->Columns,FormIt->Envelope);
+   if(Points.size()!=FormIt->Columns.size()){NativeOK=false;break;}
+   const auto Axis=[](ThinSheetAxis V){return FVector(V.X,V.Y,V.Z);};
+   const FTransform Frame=Owner.GetActorTransform();
+   if(!Frame.GetScale3D().Equals(FVector::OneVector,.000001)){NativeOK=false;break;}
+   const FQuat Rotation=FRotationMatrix::MakeFromXY(Axis(P.XAxis),Axis(P.YAxis)).ToQuat();
+   const FTransform DesiredPose=FTransform(Rotation,FVector(P.X*100.,P.Y*100.,P.Z*100.))*Frame;
+   const FBox WorldEnvelope=Src->Mesh->GetBounds().GetBox().TransformBy(DesiredPose).ExpandBy(FVector(12.,12.,5.));
+   const auto ActualClear=LiveClearance(K,WorldEnvelope,LiveNear,LiveCanopy);
+   if(ActualClear==ELiveClear::Missing){NativeOK=false;break;}
+   if(ActualClear==ELiveClear::Blocked){++ActualClearanceHeld;UE_LOG(LogTemp,Display,TEXT("STUDIO_RIVERROCK_LIVE_HOLD tile=%d,%d id=%016llx reason=actual_registered_art_clearance"),K.X,K.Y,static_cast<uint64>(P.Id));continue;}
+   auto* Component=NewObject<UStaticMeshComponent>(&Owner);if(!Component){NativeOK=false;break;}
+   Owner.AddInstanceComponent(Component);Component->SetupAttachment(&Surface);Component->SetMobility(EComponentMobility::Movable);Component->SetStaticMesh(Src->Mesh.Get());
+   Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);Component->SetGenerateOverlapEvents(false);Component->SetCanEverAffectNavigation(false);
+   Component->SetWorldTransform(DesiredPose);Component->RegisterComponent();
+   const auto ActualPose=Component->GetComponentTransform();
+   if(!Component->IsRegistered()||Component->GetStaticMesh()!=Src->Mesh.Get()||Component->GetCollisionEnabled()!=ECollisionEnabled::NoCollision||Component->GetGenerateOverlapEvents()||Component->CanEverAffectNavigation()||
+      !ActualPose.Equals(DesiredPose,.001)||!ActualPose.GetScale3D().Equals(FVector::OneVector,.000001)){Owner.RemoveInstanceComponent(Component);Component->DestroyComponent();NativeOK=false;break;}
+   // Actual registered transformed source points vs real terrain collision.
+   // No substitute collision proxy, no changed surface/hydraulic geometry.
+   double MaxDelta=0.,MaxTransformDelta=0.,MaxRimGap=0.,MaxBurial=0.,MaxCrest=0.;
+   unsigned Visible=0,Interior=0,Rim=0,Endpoints=0;
+   FCollisionQueryParams Params(SCENE_QUERY_STAT(StudioRiverRockDry),true);
+   bool ContactOK=true;
+   for(const auto& PointRow:Points){
+    const auto& C=PointRow.Surface;if(PointRow.Rim)++Rim;else ++Interior;
+    for(int32 Endpoint=0;Endpoint<2;++Endpoint){
+     const double H=Endpoint==0?C.Lower:C.Upper;
+     const FVector ExpectedLocal=FVector(P.X,P.Y,P.Z)+Axis(P.XAxis)*C.X+Axis(P.YAxis)*C.Y+Axis(P.Normal)*H;
+     const FVector ActualWorld=ActualPose.TransformPosition(FVector(C.X,C.Y,H)*100.);
+     const FVector ActualLocal=Frame.InverseTransformPosition(ActualWorld)*.01;
+     MaxTransformDelta=FMath::Max(MaxTransformDelta,FVector::Distance(ActualLocal,ExpectedLocal));
+     if(MaxTransformDelta>1.e-5){ContactOK=false;break;}
+     const auto Ground=Sample(ActualLocal.X,ActualLocal.Y);
+     if(!Ground.Valid||Ground.Wet||Ground.Channel||Ground.DepthM>.001||Ground.DrainageM<=.35||Ground.NZ<=.02||FMath::Sqrt(Ground.NX*Ground.NX+Ground.NY*Ground.NY)/Ground.NZ>.25){ContactOK=false;break;}
+     const FVector TerrainWorld=Frame.TransformPosition(FVector(ActualLocal.X*100.,ActualLocal.Y*100.,Ground.HeightM*100.));
+     FHitResult Hit;if(!Surface.LineTraceComponent(Hit,TerrainWorld+FVector(0,0,50.),TerrainWorld-FVector(0,0,50.),Params)||!Hit.bBlockingHit||Hit.GetComponent()!=&Surface){ContactOK=false;break;}
+     MaxDelta=FMath::Max(MaxDelta,FVector::Distance(TerrainWorld,Hit.ImpactPoint));if(MaxDelta>1.5){ContactOK=false;break;}
+     const double Difference=ActualLocal.Z-Frame.InverseTransformPosition(Hit.ImpactPoint).Z*.01;
+     MaxBurial=FMath::Max(MaxBurial,-Difference);MaxCrest=FMath::Max(MaxCrest,Difference);
+     if(PointRow.Rim)MaxRimGap=FMath::Max(MaxRimGap,Difference);
+     if(Difference< -.03000001||Difference>.10000001||(PointRow.Rim&&Difference>.01000001)){ContactOK=false;break;}
+     if(!PointRow.Rim&&Endpoint==1&&Difference>=.003)++Visible;
+     ++Endpoints;
+    }
+    if(!ContactOK)break;
+   }
+   if(!ContactOK||Interior<24||Rim<12||Visible*2<Interior||Endpoints!=Points.size()*2){
+    Owner.RemoveInstanceComponent(Component);Component->DestroyComponent();++ActualClearanceHeld;
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_RIVERROCK_LIVE_HOLD tile=%d,%d id=%016llx reason=actual_terrain_contact endpoints=%u expected=%u"),K.X,K.Y,static_cast<uint64>(P.Id),Endpoints,unsigned(Points.size()*2));continue;}
+   UE_LOG(LogTemp,Display,TEXT("STUDIO_RIVERROCK_ACTUAL_CONTACT tile=%d,%d id=%016llx source=%u endpoints=%u native_transform_delta_m=%.9f terrain_delta_cm=%.9f rim=%u interior=%u visible=%u rim_gap_m=%.9f burial_m=%.9f crest_m=%.9f actual_registered=1 actual_terrain_collision=1 source_collision=0 nav=0 water_geometry_changed=0"),K.X,K.Y,static_cast<uint64>(P.Id),P.FormId,Endpoints,MaxTransformDelta,MaxDelta,Rim,Interior,Visible,MaxRimGap,MaxBurial,MaxCrest);
+   Resident.Components.Add(Component);
+   UE_LOG(LogTemp,Display,TEXT("STUDIO_RIVERROCK_SEAT tile=%d,%d id=%016llx source=%u root_m=%.8f,%.8f,%.8f yaw=%.8f crest_m=%.8f terrain_delta_cm=%.8f open_sheet=%d no_collision=1 no_nav=1"),K.X,K.Y,static_cast<uint64>(P.Id),P.FormId,P.X,P.Y,P.Z,P.Yaw,P.MaxCrest,MaxDelta,int32(P.OpenSheet));
+  }
+  if(!NativeOK){Retire(Owner,K);Failed=true;UE_LOG(LogTemp,Error,TEXT("STUDIO_RIVERROCK_FAIL physical registration tile=%d,%d"),K.X,K.Y);FPlatformMisc::RequestExitWithStatus(false,1);return;}
+  UE_LOG(LogTemp,Display,TEXT("STUDIO_RIVERROCK_TILE tile=%d,%d habitat=%u clear_reject=%u support_reject=%u crest_reject=%u accepted=%d resident=%d reentry=%d dry_only=1"),K.X,K.Y,Desired.Habitat,Desired.ClearanceRejected,Desired.SupportRejected,Desired.CrestRejected,Resident.Components.Num(),Residents.Num(),Former!=nullptr);
+  UE_LOG(LogTemp,Display,TEXT("STUDIO_RIVERROCK_ACTUAL_CLEARANCE tile=%d,%d planned=%u accepted=%d actual_held=%u dry_only=1"),K.X,K.Y,unsigned(Desired.Seats.size()),Resident.Components.Num(),ActualClearanceHeld);
+  return;
+ }
+}
+void FStudioRiverDryOwner::End(AActor& Owner){TArray<FIntPoint> Keys;Residents.GetKeys(Keys);for(const auto& Key:Keys)Retire(Owner,Key);Near.Empty();CanopyPlans.Empty();Frozen.Empty();Forms.clear();Sources.Empty();Active=false;}
+}
