@@ -21,7 +21,7 @@ struct FStudioGroundTextureWitness
 };
 
 inline FStudioGroundTextureWitness ObserveGroundTextures(
-    UMaterialInterface* AssignedMaterial, bool bTrial, const TCHAR* Scene, bool Log=true,bool bEcology=false)
+    UMaterialInterface* AssignedMaterial, bool bTrial, const TCHAR* Scene, bool Log=true,bool bEcology=false,bool bTileableRock=false)
 {
     FStudioGroundTextureWitness Witness;
     auto Record=[&](const TCHAR* Parameter, int32 ExpectedSource)
@@ -67,7 +67,7 @@ inline FStudioGroundTextureWitness ObserveGroundTextures(
     {
         for (const TCHAR* Layer:{TEXT("Soil"),TEXT("Moss"),TEXT("Leaf"),TEXT("Needle"),TEXT("Rock")})
         {
-            const int32 Size=(FCString::Strcmp(Layer,TEXT("Soil"))==0 || FCString::Strcmp(Layer,TEXT("Rock"))==0)?4096:2048;
+            const int32 Size=(FCString::Strcmp(Layer,TEXT("Soil"))==0 || (FCString::Strcmp(Layer,TEXT("Rock"))==0&&!bTileableRock))?4096:2048;
             for (const TCHAR* Map:{TEXT("Base"),TEXT("Normal"),TEXT("ORH")})
             {
                 const FString Parameter=(bEcology&&FCString::Strcmp(Layer,TEXT("Moss"))==0?FString(TEXT("MossLitter")):FString(Layer))+Map;
