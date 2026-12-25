@@ -12,8 +12,35 @@ def runtime_yoshino_surface(source):
  return source["exact_slot_paths"]==source["migrated_runtime_parent_readback"]=="1" and source["bark_parent"]==source["foliage_parent"]==RUNTIME_PARENT and source["bark_blend"]==source["foliage_blend"]=="0" and source["bark_two_sided"]=="0" and source["foliage_two_sided"]=="1" and all(int(source[k+"_shading_mask"])>0 and 0<=float(source[k+"_opacity_clip"])<=1 for k in ("bark","foliage"))
 def runtime_petal_surface(x):
  return x["two_sided"]==x["approved_source_geometry"]==x["exact_material_slot"]==x["migrated_runtime_parent_readback"]=="1" and x["material_parent"]==RUNTIME_PARENT and x["blend"]=="1" and int(x["shading_mask"])>0 and 0<=float(x["opacity_clip"])<=1
-def inspect(raw,folder,petal_trial=False):
+def inspect_primary(p,row,shot):
+ import numpy as np
+ b=p.read_bytes()
+ req(len(b)==1280*720*4,"Actual complete R32 primary pixel bytes")
+ req(row["main"]==row["lit"]==row["device_r32"]=="1" and vec(row["size"])==(1280,720),"Actual main Lit primary renderer identity")
+ req(int(row["render_frame"])>0 and int(row["id"])==int(row["station"])*3+int(row["view"])-3,"Actual unique request identity")
+ pitch,yaw_deg,_=map(math.radians,vec(shot["aim"]))
+ direction=(math.cos(pitch)*math.cos(yaw_deg),math.cos(pitch)*math.sin(yaw_deg),math.sin(pitch))
+ req(math.dist(vec(row["eye"]),vec(shot["eye_cm"]))<=.25 and math.dist(vec(row["direction"]),direction)<=.002 and abs(float(row["fov"])-float(shot["fov"]))<=.1,"Actual main render camera match")
+ raw=np.frombuffer(b,dtype="<f4")
+ req(np.all(np.isfinite(raw)) and np.min(raw)>=0 and np.max(raw)<=1,"Actual valid reversed device depth")
+ hit=raw>0
+ req(np.count_nonzero(hit)>=1280*720*.01,"Actual non-clear scene depth pixels")
+ z=np.asarray(vec(row["z"]));req(z.size==4 and np.all(np.isfinite(z)),"Actual inverse device depth coefficients")
+ d=raw[hit].astype(np.float64);denom=d*z[2]-z[3]
+ req(np.all(denom>0),"Actual reconstructible view-space depth")
+ cm=d*z[0]+z[1]+1/denom
+ req(np.all(np.isfinite(cm)) and np.min(cm)>0,"Actual positive finite depth cm")
+ q=np.percentile(cm,[1,10,50,90,99])
+ req(q[-1]-q[0]>=10 and np.unique(raw[hit]).size>4,"Actual nonuniform geometry depth")
+ return {"sha256":hashlib.sha256(b).hexdigest(),"size":(1280,720),"render_frame":int(row["render_frame"]),"device_clear_fraction":float(1-hit.mean()),"linear_view_depth_cm_percentiles_1_10_50_90_99":q.tolist(),"actual_inverse_device_z":z.tolist(),"source":"primary_lit_scene_depth_r32"}
+def inspect(raw,folder,petal_trial=False,primary_depth=False):
  points={};segments={};res={};sources={};shots={};images={};commit=None;end=None
+ depth_rows={}
+ for line in raw.splitlines():
+  if "STUDIO_HANAMI_PRIMARY_DEPTH " in line:
+   x=fields(line);k=(int(x["station"]),int(x["view"]))
+   req(primary_depth and k not in depth_rows and 4<=k[1]<7,"Only exact requested primary depth records");depth_rows[k]=x
+ req(not primary_depth or set(depth_rows)=={(i,v)for i in range(5)for v in range(4,7)},"Exact complete 15 primary depth readbacks")
  for line in raw.splitlines():
   if "STUDIO_MIXED_WALK_" not in line:continue
   x=fields(line)
@@ -32,6 +59,10 @@ def inspect(raw,folder,petal_trial=False):
    k=(int(x["station"]),int(x["view"]));req(k not in shots and x["first_person"]=="1" and 115<=float(x["eye_height_cm"])<=215,"Actual native eye-level scope");shots[k]=x
   elif "STUDIO_MIXED_WALK_IMAGE " in line:
    k=(int(x["station"]),int(x["view"]));req(k in shots and k not in images and int(x["completion_frame"])>int(shots[k]["frame"]) and int(x["bytes"])>8192,"Actual completed native raster")
+   if primary_depth and 4<=k[1]<7:
+    p=Path(folder)/f"HanamiWalk{k[0]:02d}View{k[1]}.r32"
+    req(int(x["bytes"])==1280*720*4,"Exact actual raw byte count")
+    images[k]=inspect_primary(p,depth_rows[k],shots[k]);continue
    p=Path(folder)/f"HanamiWalk{k[0]:02d}View{k[1]}.png";b=p.read_bytes();req(len(b)==int(x["bytes"]) and b[:8]==b"\x89PNG\r\n\x1a\n","Exact actual PNG")
    with Image.open(p) as im:
     req(im.size==(1280,720),"Actual requested viewport dimensions")
@@ -40,6 +71,7 @@ def inspect(raw,folder,petal_trial=False):
   elif "STUDIO_MIXED_WALK_PASS " in line:req(end is None,"Duplicate actual terminal");end=x
   else:raise ValueError("Unexpected actual mixed walk record")
  req(commit and end and commit["initial_relocations"]=="1" and commit["post_commit_relocations"]==end["post_commit_relocations"]=="0" and end["release"]=="0","Actual committed no-relocation world walk")
+ req(end["depth_visualization_only"]==("0" if primary_depth else "1"),"Actual native depth route mode")
  count=int(end["stations"]);length=float(commit["planned_m"]);actual=float(end["walked_m"])
  req(28<=length<=120 and .90*length<=actual<=1.10*length and count==5 and int(end["owner_events"])>=40,"Actual continuous five-station route distance")
  req(len(points)==int(commit["points"]) and len(segments)==len(points)-1==int(end["legs"]),"Actual complete committed legs")
@@ -59,11 +91,14 @@ def inspect(raw,folder,petal_trial=False):
   if i:req(w>float(shots[i-1,0]["walked_m"]),"Actual station travel must increase")
   for v in range(8):
    a=shots[i,v];rot=vec(a["aim"]);req(math.dist(eye,vec(a["eye_cm"]))<=8. and abs(float(a["fov"])-float(shots[i,0]["fov"]))<=.03 and abs(float(a["walked_m"])-w)<=.08,"Native same-station camera or pawn mismatch")
-   req(a["buffer"]==("Lit" if v<4 or v==7 else "SceneDepthWorldUnits"),"Actual depth owner")
+   req(a["buffer"]==("Lit" if v<4 or v==7 else ("PrimaryDeviceDepthR32" if primary_depth else "SceneDepthWorldUnits")),"Actual depth owner")
    bearing=0 if v==7 else v if v<4 else v-4
    req(abs(rot[0]-(-58 if v==7 else 60 if bearing==3 else 0))<=.15 and yaw(rot[1],forward[1]+(180 if bearing==1 else 90 if bearing==2 else 0))<=.15,"Eye bearings/upward canopy distinct")
    if 4<=v<7:req(math.dist(vec(a["eye_cm"]),vec(shots[i,bearing]["eye_cm"]))<=.25 and math.dist(vec(a["aim"]),vec(shots[i,bearing]["aim"]))<=.15,"Matched Lit/depth eye pose")
    req(images[i,v]["size"]==images[0,0]["size"],"Actual raster dimensions consistent")
+ if primary_depth:
+  frames=[images[i,v]["render_frame"]for i in range(5)for v in range(4,7)]
+  req(frames==sorted(set(frames)),"Actual distinct ordered primary render frames")
  req({1,2}.issubset(cherry_stations) and mixed,"Actual nearby native Yoshino at grove/bank and mixed woodland absent")
  def records(marker):return [fields(l) for l in raw.splitlines() if marker+" " in l]
  def one(marker):
@@ -112,4 +147,4 @@ def inspect(raw,folder,petal_trial=False):
    req(key not in by_tile or by_tile[key]==value,"Ground petal stable signed tile changed after residency");by_tile[key]=value
   req(len(petal_stations)==5 and {int(x["station"]) for x in petal_stations}==set(range(5)) and all(x["initial_game_prior"]=="1" and x["airborne"]=="0" and x["optical_pending"]=="1" for x in petal_stations) and all(int(x["near"])>0 for x in petal_stations if int(x["station"]) in (1,2)),"Actual station deposit presence, not inferred optical")
  else:req(not petal_source and not petal_tiles and not petal_stations,"Unrequested petal trial")
- return dict(status="ACTUAL_HANAMI_MAPPED_WORLD_WALK_PENDING_OPTICAL_REVIEW",planned_m=length,walked_m=actual,stations=count,actual_registered_mixed=True,actual_near_cherry_stations=cherry_stations,actual_unique_cherry_geometry=len(unique),source_rows=sources,station_rows=res,images={f"{i}:{v}":x for (i,v),x in images.items()},depth_visualization_only=True,linear_metric_depth_qualified=False,actual_water_geometry=w,actual_dry_island=dry,actual_water_head=head,actual_hydraulic_section=section,actual_hydraulic_roles=roles,actual_hardware_lighting=lighting,actual_movement_performance=perf,actual_original_texture_residency=tex,actual_yoshino_runtime_surface=source,original_material_graph_claimed=False,all_cherry_textures_fully_resident=fully,boat_route_qualified=False,initial_ground_petal_registration=petal_trial,initial_ground_petal_source=petal_source,initial_ground_petal_tiles=petal_tiles,initial_ground_petal_stations=petal_stations,petals_qualified=False,optical_sightline_contrast_qualified=False,release_eligible=False)
+ return dict(status="ACTUAL_HANAMI_MAPPED_WORLD_WALK_PENDING_OPTICAL_REVIEW",planned_m=length,walked_m=actual,stations=count,actual_registered_mixed=True,actual_near_cherry_stations=cherry_stations,actual_unique_cherry_geometry=len(unique),source_rows=sources,station_rows=res,images={f"{i}:{v}":x for (i,v),x in images.items()},depth_visualization_only=not primary_depth,linear_metric_depth_qualified=False,actual_primary_device_depth=primary_depth,actual_linear_view_depth_reconstructed=primary_depth,actual_water_geometry=w,actual_dry_island=dry,actual_water_head=head,actual_hydraulic_section=section,actual_hydraulic_roles=roles,actual_hardware_lighting=lighting,actual_movement_performance=perf,actual_original_texture_residency=tex,actual_yoshino_runtime_surface=source,original_material_graph_claimed=False,all_cherry_textures_fully_resident=fully,boat_route_qualified=False,initial_ground_petal_registration=petal_trial,initial_ground_petal_source=petal_source,initial_ground_petal_tiles=petal_tiles,initial_ground_petal_stations=petal_stations,petals_qualified=False,optical_sightline_contrast_qualified=False,release_eligible=False)
