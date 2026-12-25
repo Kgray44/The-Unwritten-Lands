@@ -1,6 +1,7 @@
 #include "WayfinderHUD.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "WayfinderMenu.h"
+#include "../WildwoodStudio/StudioSSSTrial.h"
 #include "../WildwoodStudio/StudioRoute.h"
 #include "../WildwoodStudio/StudioLeafTintEndpoint.h"
 #include "../WildwoodStudio/ForestArtNative.h"
@@ -458,7 +459,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             const TCHAR* Asset=T.Role==20?TEXT("dry_branches_medium_01"):T.Role==21?TEXT("grass_medium_02"):TEXT("celandine_01");
             const bool ActualFern=GroundTransmission&&T.Role==4,ActualGrass=GroundMaterialPhysics&&T.Role==5;
             const FString Folder=ActualGrass?FString(TEXT("/Game/Foundry/Scans/Grass/grass_medium_01_2k")):ActualFern?FString(TEXT("/Game/Foundry/Scans/Fern/fern_02_2k")):FString::Printf(TEXT("/Game/Foundry/StudioGroundArtCC0/%s"),Asset);
-            const FString MaterialPath=ActualGrass?FString(TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MI_LivingGrass.MI_LivingGrass")):ActualFern?FString(TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MI_LivingFern.MI_LivingFern")):Folder+FString::Printf(TEXT("/Materials/M_%s.M_%s"),Asset,Asset);
+            const FString MaterialPath=(ActualGrass||ActualFern)?WildwoodStudio::SSSTrial::ObjectPath(WildwoodStudio::SSSTrial::Selection(GetWorld()),ActualGrass):Folder+FString::Printf(TEXT("/Materials/M_%s.M_%s"),Asset,Asset);
             auto* Material=FindObject<UMaterialInterface>(nullptr,*MaterialPath);
             if(!Material||Material->GetPathName()!=MaterialPath)return false;
             TArray<UTexture*> Used;Material->GetUsedTextures(Used);

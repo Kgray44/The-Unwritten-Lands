@@ -9,7 +9,8 @@ def rows(raw,marker):
     return [dict(re.findall(r"([a-z_0-9]+)=([^ ]+)",line.strip())) for line in raw.splitlines() if marker+" " in line]
 def sha(p):
     with p.open("rb") as f:return hashlib.file_digest(f,"sha256").hexdigest()
-def verify(log,folder,physics=False):
+def verify(log,folder,physics=False,sss_arm=None):
+    assert sss_arm in (None,"Reference","Positive","Negative") and (sss_arm is None or physics)
     raw=Path(log).read_text(errors="replace")
     channels=PHYSICS_BUFFERS if physics else BUFFERS
     targets=dict(TARGETS)
@@ -21,15 +22,28 @@ def verify(log,folder,physics=False):
     assert raw.count(f"STUDIO_GROUND_TRANSMISSION_MACRO PASS targets={len(targets)} channels={len(channels)} matched_camera=1 matched_owner_light=1 optical_material_identity=0 release=0")==1
     views=rows(raw,"STUDIO_GROUND_TRANSMISSION_VIEW"); pixels=rows(raw,"STUDIO_GROUND_TRANSMISSION_PIXELS"); slots=rows(raw,"STUDIO_GROUND_TRANSMISSION_SLOT")
     assert len(views)==len(pixels)==len(targets)*len(channels) and len(slots)==len(targets)*(len(channels)+1)
+    control=rows(raw,"STUDIO_SSS_CONTROL_RENDER")
+    if sss_arm:assert len(control)==len(targets)*(len(channels)+1)
     out={}
     for target,(sid,fragment) in targets.items():
         s=[v for v in slots if v["scene"]==target];assert len(s)==len(channels)+1
         binding={tuple(v[k] for k in ("id","source","slot","source_material","effective","master","same_source","blend","two_sided","foliage","rooted","wpo","actual_index")) for v in s}
         assert len(binding)==1
         b=next(iter(binding));assert b[0]==sid and fragment in b[1] and b[2]=="0" and b[8:12]==("1","1","1","1")
-        if target=="ForestFern":assert "/MI_LivingFern.MI_LivingFern" in b[4]
-        elif target=="ForestGrass":assert "/MI_LivingGrass.MI_LivingGrass" in b[4] and b[1]==selected[0]["source"]
+        if target in ("ForestFern","ForestGrass"):
+            role=target.removeprefix("Forest")
+            intended=("RuntimeFoliage/LivingGround/MI_Living"+role) if sss_arm in (None,"Reference") else ("StudioSSSDerivative/MI_"+role+sss_arm)
+            material="/Game/Foundry/"+intended
+            assert b[4]==material+"."+material.rsplit("/",1)[-1]
+            if target=="ForestGrass":assert b[1]==selected[0]["source"]
         else:assert b[3]==b[4] and fragment in b[4]
+        if sss_arm:
+            actual=[v for v in control if v["target"]==target]
+            assert len(actual)==len(channels)+1 and all(v["id"]==sid and v["arm"]==sss_arm for v in actual)
+            assert all(tuple(v[k] for k in ("rt","rt_enable","lumen_hw","gi","vsm","volumetric","fog"))==("1",)*7 for v in actual)
+            fields=("asset_nanite","proxy_nanite","disallow_nanite","force_disable_nanite","effective_nanite_override","source_nanite_override")
+            states={tuple(v[k] for k in fields) for v in actual};assert len(states)==1
+            state=dict(zip(fields,next(iter(states))))
         items={};first=None;camera_ref=None
         shot_rows=rows(raw,"STUDIO_GROUND_MACRO_SHOT")
         render_rows=rows(raw,"STUDIO_MATERIAL_RENDER_FAMILY")
@@ -49,7 +63,7 @@ def verify(log,folder,physics=False):
             else:assert near(camera[0],camera_ref[0],.25) and near(camera[1],camera_ref[1],.025) and abs(camera[2]-camera_ref[2])<=.01
             pitch,yaw,_=map(math.radians,camera[1]);aim=(math.cos(pitch)*math.cos(yaw),math.cos(pitch)*math.sin(yaw),math.sin(pitch))
             matching=[x for x in render_rows if abs(int(x["frame"])-frame)<=12 and x["fixed"]=="1" and abs(float(x["ev"])+4.614979)<=.0001 and
-                      x["visual"]==str(int(buffer!="Lit")) and x["buffer"]==(buffer if buffer!="Lit" else "None") and near(vec(x["eye"]),camera[0],2.) and near(vec(x["aim"]),aim,.01)]
+                      x["visual"]==str(int(buffer!="Lit")) and (x["buffer"]==buffer if buffer!="Lit" else x["buffer"] in ("None","WorldNormal","SubsurfaceColor")) and near(vec(x["eye"]),camera[0],2.) and near(vec(x["aim"]),aim,.01)]
             assert matching,"Actual frame-local render-family buffer/pose/fixed EV missing"
             path=Path(folder)/f"StudioGroundTransmission{target}{buffer}0.png"
             with Image.open(path) as image:
@@ -59,7 +73,8 @@ def verify(log,folder,physics=False):
             items[buffer]={"image":str(path),"sha256":sha(path),"projected_geometry":coords,"render_family_frames":[int(x["frame"]) for x in matching],"actual_fixed_ev":-4.614979,"actual_shot_frame":frame,"actual_eye":camera[0],"actual_aim":aim}
         out[target]={"actual_slot":b,"buffers":items}
         if physics:out[target]["scene_linear_grid"]=scene_grid(raw,items)
-    return {"status":"ACTUAL_MATCHED_CLOSE_GROUND_BUFFERS_PENDING_PIXEL_REVIEW","log_sha256":sha(Path(log)),"targets":out,"pixel_material_association":False,"fixed_ev_render_family_verified":True,"physical_grid_measured":physics,"incident_irradiance_claim":False,"release_eligible":False}
+        if sss_arm:out[target]["actual_sss_renderer"]=state
+    return {"status":"ACTUAL_MATCHED_CLOSE_GROUND_BUFFERS_PENDING_PIXEL_REVIEW","log_sha256":sha(Path(log)),"targets":out,"pixel_material_association":False,"fixed_ev_render_family_verified":True,"physical_grid_measured":physics,"sss_arm":sss_arm,"incident_irradiance_claim":False,"release_eligible":False}
 
 
 def scene_grid(raw,items):
@@ -103,3 +118,36 @@ def scene_grid(raw,items):
     return {"actual_scene_frame":frame,"actual_pre_exposure":float(g["pre"]),"actual_lit_shot_frame":goal,"grid_shape":[64,36],"sample_classes":groups,"optical_material_identity":False,
             "foliage_sample_status":"MEASURED_SPATIAL_CLASS" if groups["TwoSidedFoliage"] else "INSUFFICIENT_COARSE_FOOTPRINT",
             "incident_irradiance_claim":False,"interpretation":"Actual scene-linear radiance with sampled frame pre-exposure removed. May include GI, direct, fog and BSDF; no isolated incident irradiance, material identity or ratio to encoded screenshot is asserted."}
+
+def compare_sss_controls(reference,positive,negative):
+    """No optical material ID: compare co-registered shading-class core only."""
+    import numpy as np
+    arms=(reference,positive,negative)
+    assert [a["sss_arm"] for a in arms]==["Reference","Positive","Negative"]
+    assert all(a["fixed_ev_render_family_verified"] and a["physical_grid_measured"] for a in arms)
+    result={}
+    def patch(mask):
+        pad=np.pad(mask,1)
+        return np.logical_and.reduce([pad[i:i+mask.shape[0],j:j+mask.shape[1]] for i in range(3) for j in range(3)])
+    def rgb(a,mode):return np.asarray(Image.open(a["buffers"][mode]["image"]).convert("RGB"))
+    for name in reference["targets"]:
+        t=[a["targets"][name] for a in arms]
+        assert len({(x["actual_slot"][0],x["actual_slot"][1],x["actual_slot"][2],x["actual_slot"][3],x["actual_slot"][-1]) for x in t})==1,"different exact source instance"
+        assert all(x["actual_sss_renderer"]==t[0]["actual_sss_renderer"] for x in t),"actual proxy or material override changed between arms"
+        for mode in PHYSICS_BUFFERS:
+            b=[a["buffers"][mode] for a in t]
+            for field,tol in (("actual_eye",.25),("actual_aim",.0005),("projected_geometry",2.5)):
+                assert all(len(x[field])==len(b[0][field]) and max(abs(u-v) for u,v in zip(x[field],b[0][field]))<=tol for x in b),"different actual camera or specimen projection"
+        x0,y0,x1,y1=map(int,t[0]["buffers"]["Lit"]["projected_geometry"][:4])
+        masks=[np.all(rgb(a,"ShadingModel")[y0:y1,x0:x1]==(123,123,230),axis=2) for a in t]
+        common=patch(np.logical_and.reduce(masks));union=np.logical_or.reduce(masks);count=int(common.sum())
+        if count<100 or not union.any():result[name]={"status":"INSUFFICIENT_MATCHED_CLASS_CORE","pixels":count};continue
+        encoded={}
+        for mode in ("Lit","BaseColor","SubsurfaceColor","Roughness","WorldNormal"):
+            vals=[rgb(a,mode)[y0:y1,x0:x1][common] for a in t]
+            encoded[mode]={"median_rgb":[np.median(v,axis=0).tolist() for v in vals],
+                 "nonzero_fraction":[float(np.any(v>0,axis=1).mean()) for v in vals],
+                 "median_abs_difference_vs_reference":[float(np.median(np.abs(v.astype(float)-vals[0].astype(float)))) for v in vals]}
+        result[name]={"status":"MATCHED_CLASS_CORE_MEASURED","pixels":count,"class_jaccard":float(np.logical_and.reduce(masks).sum()/union.sum()),"encoded":encoded,
+                      "pixel_material_association":False}
+    return {"status":"ACTUAL_CONTROL_PIXEL_REVIEW_REQUIRED","ordered_arms":["Reference","Positive","Negative"],"targets":result,"pixel_material_association":False,"incident_irradiance_claim":False,"release_eligible":False}

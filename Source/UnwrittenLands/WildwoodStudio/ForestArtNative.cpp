@@ -1,3 +1,4 @@
+#include "StudioSSSTrial.h"
 #include "ForestArtNative.h"
 #include "GrassBoundsTrial.h"
 #include "PrimitiveSceneProxy.h"
@@ -437,8 +438,9 @@ static bool BindMaterial(UHierarchicalInstancedStaticMeshComponent& Batch,UStati
     const TCHAR* ExpectedSource=K==Role::Grass?TEXT("/Game/Foundry/Scans/Grass/grass_medium_01_2k/Materials/grass_medium_01.grass_medium_01"):
         K==Role::Fern?TEXT("/Game/Foundry/Scans/Fern/fern_02_2k/Materials/fern_02.fern_02"):
         K==Role::Flower?TEXT("/Game/Foundry/Scans/Flower/dandelion_01_2k/Materials/dandelion_01.dandelion_01"):nullptr;
-    const TCHAR* Derivative=K==Role::Grass?TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MI_LivingGrass"):
-        K==Role::Fern?TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MI_LivingFern"):
+    const auto SSSArm=SSSTrial::Selection(Batch.GetWorld());
+    if(SSSArm==SSSTrial::Arm::Invalid)return false;
+    const TCHAR* Derivative=(K==Role::Grass||K==Role::Fern)?SSSTrial::Package(SSSArm,K==Role::Grass):
         K==Role::Flower?TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MI_LivingFlower"):nullptr;
     auto* LivingMaterial=Alive?Resolve<UMaterialInterface>(Derivative):nullptr;
     if(Alive&&!LivingMaterial)return false;
@@ -450,6 +452,10 @@ static bool BindMaterial(UHierarchicalInstancedStaticMeshComponent& Batch,UStati
         {
             const auto ExpectedBlend=K==Role::Grass?BLEND_Opaque:Original->GetBlendMode();
             if(LivingMaterial->GetBlendMode()!=ExpectedBlend||!LivingMaterial->IsTwoSided())return false;
+            if((K==Role::Grass||K==Role::Fern)&&SSSArm!=SSSTrial::Arm::Ordinary&&
+               (LivingMaterial->GetPathName()!=SSSTrial::ObjectPath(SSSArm,K==Role::Grass)||
+                !LivingMaterial->GetShadingModels().HasShadingModel(MSM_TwoSidedFoliage)||
+                !FMath::IsNearlyEqual(LivingMaterial->GetMaxWorldPositionOffsetDisplacement(),45.f)))return false;
             Batch.SetMaterial(I,LivingMaterial);Matched=true;
             if(Batch.GetMaterial(I)!=LivingMaterial)return false;
         }
