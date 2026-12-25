@@ -28,7 +28,17 @@ def main():
     approval=Path(o['native_admission_receipt']).resolve();req(approval.is_relative_to(E),'Private native admission')
     native=pin(approval,o['native_admission_sha256'])
     req(native['status']=='ROOT_REVIEWED_HANAMI_ATTENDED_NATIVE_ADMISSION' and native['visual_accepted'] and native['actual_performance_accepted'] and native['approved_c_research']==o['approved_c_research'] and not native['release_eligible'],'Exact compiled private native approval')
-    profile=ROOT/'StudioHanamiResearchProfiles'/('Hanami-SpringFloor-V8Habitat-V9Meadow-CResearch-Owner01' if o['approved_c_research'] else 'Hanami-SpringFloor-V8Habitat-V9Meadow-Owner01')
+    for key,label in (('approved_irregular_meadow','irregular_visual'),('approved_stable_stream_pacing','stable_stream_performance')):
+        req(type(o[key]) is bool and native[key] is o[key],'Exact selected private compiled option')
+        if o[key]:
+            row=o[label+'_receipt'];p=Path(row['file']).resolve();req(p.is_relative_to(E),'Actual option review location')
+            reviewed=pin(p,row['sha256'])
+            req(native[label+'_sha256']==row['sha256'] and reviewed['actual_native_qualification'] and reviewed['independent_review_accepted'],'Actual selected option independently verified')
+    namesuffix='Hanami-SpringFloor-V8Habitat-V9Meadow'
+    if o['approved_c_research']:namesuffix+='-CResearch'
+    if o['approved_irregular_meadow']:namesuffix+='-IrregularMeadow'
+    if o['approved_stable_stream_pacing']:namesuffix+='-StableStream'
+    profile=ROOT/'StudioHanamiResearchProfiles'/(namesuffix+'-Owner01')
     req(profile.resolve()==profile and not any((ROOT/n).exists() for n in ('active.json','pending.json','gaming-mode.gate')),'Native or gaming gate active')
     req(not args.launch or args.owner_attended_smoke or o['actual_attended_smoke_pass'],'Actual attended smoke proof required for player launch')
     if o['actual_attended_smoke_pass']:
@@ -51,6 +61,8 @@ def main():
             with dst.open('xb') as f:f.write(src.read_bytes())
     flags=['-game','-StudioHanamiAttendedPreview','-WildwoodStudioProject','-SaveToUserDir',f'-UserDir={profile}','-StudioCC0Production','-WildwoodStudioGroundTrial','-StudioSeatWitness','-StudioBiomePopulationTrial','-StudioHanamiYoshinoTrial','-StudioHanamiMappedV7','-StudioHanamiSpringHabitatV8','-StudioHanamiMeadowV9','-StudioHanamiNaturalPassageTrial','-StudioHanamiIndyAdultTrial','-StudioHanamiSpringFloorTrial','-StudioHanamiPetalGroundTrial','-StudioReferenceVolume','-StudioLightingReadback','-StudioLightTransport=baseline','-StudioFixedEV=-4.614979']
     if o['approved_c_research']:flags.append('-StudioHanamiThe8CResearch')
+    if o['approved_irregular_meadow']:flags.append('-StudioHanamiMeadowIrregular')
+    if o['approved_stable_stream_pacing']:flags.append('-StudioHanamiStableStreamPacing')
     editor=Path.home()/'Epic Games/UE_5.9/Engine/Binaries/Win64/UnrealEditor.exe'
     req(editor.is_file(),'Installed editor required')
     subprocess.Popen([str(editor),str(WORK/'UnwrittenLands.uproject'),'/Game/UnwrittenLands/Worlds/Maps/L_Windward?game=/Script/UnwrittenLands.HorizonMode?HanamiPrivatePreview01',*flags],cwd=WORK)

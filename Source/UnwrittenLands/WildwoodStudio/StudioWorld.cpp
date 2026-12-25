@@ -250,9 +250,12 @@ bool BeginBiomePopulation(FWildwoodStudioRun& Run,const UWorld* World,const Wild
             }
             const TCHAR* StreamArgs=FCommandLine::Get();
             if(FParse::Param(StreamArgs,TEXT("StudioHanamiStableStreamPacing"))){
-                FString StreamDir;if(!FApp::IsUnattended()||!FParse::Param(StreamArgs,TEXT("WildwoodStudioCoverage"))||!FParse::Param(StreamArgs,TEXT("SaveToUserDir"))||
+                FString StreamDir;
+                // The original diagnostic remains exact. Attended pacing is
+                // possible only through the independently pinned private option.
+                if(!WildwoodStudio::HanamiAttendedPreviewEnabled(World)&&(!FApp::IsUnattended()||!FParse::Param(StreamArgs,TEXT("WildwoodStudioCoverage"))||!FParse::Param(StreamArgs,TEXT("SaveToUserDir"))||
                     !FParse::Param(StreamArgs,TEXT("RenderOffscreen"))||!FParse::Value(StreamArgs,TEXT("UserDir="),StreamDir)||
-                    !FPaths::IsSamePath(FPaths::GetPath(StreamDir),TEXT("D:/UnwrittenLands/Tests"))||!FPaths::GetCleanFilename(StreamDir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-")))return false;
+                    !FPaths::IsSamePath(FPaths::GetPath(StreamDir),TEXT("D:/UnwrittenLands/Tests"))||!FPaths::GetCleanFilename(StreamDir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-"))))return false;
                 Run.StableStreamPacing=true;
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_STABLE_STREAM admitted=1 full_near=4 full_canopy=14 moving_near=3 moving_canopy=8 existing_density_unchanged=1 ordinary_defaults_unchanged=1"));
             }

@@ -16,6 +16,13 @@ class Test(unittest.TestCase):
         self.assertIn('HanamiAttendedPreviewRequested()&&!HanamiAttendedPreviewCommandScope()',r)
         self.assertIn('HanamiAttendedPreviewEnabled(World)',w)
         self.assertIn('automatic_walk=0 publication=0',w)
+    def test_qualified_options(self):
+        h=(S/'StudioHanamiAttendedPreview.h').read_text(encoding='utf-8')
+        for x in ('Irregular!=HanamiAttendedPrivate::ApprovedIrregularMeadow','Stable!=HanamiAttendedPrivate::ApprovedStableStreamPacing','-IrregularMeadow','-StableStream'):self.assertIn(x,h)
+        w=(S/'StudioWorld.cpp').read_text(encoding='utf-8')
+        self.assertIn('!WildwoodStudio::HanamiAttendedPreviewEnabled(World)&&(!FApp::IsUnattended()',w)
+        p=(ROOT/'Tools/WildwoodStudio/PlayHanamiResearchPreview.py').read_text(encoding='utf-8')
+        for x in ('actual_native_qualification','independent_review_accepted','approved_irregular_meadow','approved_stable_stream_pacing',"native[key] is o[key]"):self.assertIn(x,p)
     def test_launcher(self):
         p=(ROOT/'Tools/WildwoodStudio/PlayHanamiResearchPreview.py').read_text(encoding='utf-8')
         for x in ('actual_attended_smoke_pass','actual_return_reentry','actual_no_ordinary_save_mutation','actual_performance_accepted','visual_accepted','if not args.launch','HanamiPrivatePreview01','StudioHanamiResearchProfiles',"with dst.open('xb')"):
