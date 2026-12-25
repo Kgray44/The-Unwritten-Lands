@@ -46,6 +46,10 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     const bool MatchedMaterial=FParse::Param(Args,TEXT("StudioMaterialMatched"));
     const bool GroundMacro=FParse::Param(Args,TEXT("StudioGroundAccentMacro"));
     const bool GroundMotion=FParse::Param(Args,TEXT("StudioGroundAccentMotion"));
+    const bool GroundTransmission=FParse::Param(Args,TEXT("StudioGroundTransmissionWitness"));
+    if(GroundTransmission&&(!GroundMacro||!GroundMotion||WildwoodStudio::LocalPreviewRequested()||
+        !FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-GroundTransmission-"))||
+        !FParse::Param(Args,TEXT("StudioLightingReadback"))))return false;
     if(GroundMotion&&(!GroundMacro||FParse::Param(Args,TEXT("StudioWaterWeatherWitness"))))return false;
     const bool WeightDebug=FParse::Param(Args,TEXT("StudioGroundWeightsA"))||FParse::Param(Args,TEXT("StudioGroundWeightsB"));
     FPaths::NormalizeDirectoryName(Dir);
@@ -299,9 +303,18 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         static const FTarget Targets[]={
             {TEXT("BankCelandine"),FVector2D(72.98624,65.36767),0xeb21d94886ba946full,22},
             {TEXT("BankTuft"),FVector2D(72.92308,65.64318),0x665a67b552c794adull,21},
-            {TEXT("ForestBranch"),FVector2D(-71.25290,-117.89771),0xf8b93dd8ec9107a1ull,20}};
+            {TEXT("ForestBranch"),FVector2D(-71.25290,-117.89771),0xf8b93dd8ec9107a1ull,20},
+            // Exact ordinary 6dc leaf route stable fern ID and planned local point.
+            {TEXT("ForestFern"),FVector2D(-57.1282,-103.5597),0x3a15379f686eec2dull,4}};
         static int32 TargetIndex=0,MacroStage=0,MacroWindSample=0,AimAttempts=0,SeatAttempt=0;
         static FBox TargetBounds(ForceInit);static TArray<FVector2D> RejectedSeats;
+        static int32 TransmissionArm=0;static bool TransmissionPrepared=false;
+        const TCHAR* TransmissionBuffers[]={TEXT("Lit"),TEXT("BaseColor"),TEXT("ShadingModel"),TEXT("SubsurfaceColor")};
+        const auto RestoreTransmissionView=[&](){
+            if(!GroundTransmission)return;
+            if(auto* VP=GetWorld()->GetGameViewport())VP->SetViewMode(VMI_Lit);
+            TransmissionArm=0;TransmissionPrepared=false;
+        };
         static int32 MotionArm=0;static TOptional<FVector2D> MotionOriginalWind;static TOptional<int32> MotionOriginalFov;static TArray<double> MotionLight;
         const TCHAR* MotionNames[]={TEXT("CalmA"),TEXT("BreezeA"),TEXT("CalmB"),TEXT("BreezeB")};
         static double MacroDeadline=0.,HoldUntil=0.,MinWalkDistance=0.,WindFov=0.;
@@ -310,13 +323,14 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         static FVector2D MacroSeatM=FVector2D::ZeroVector;
         static uint64 MacroResidentFrame=0;
         static TArray<TWeakObjectPtr<UTexture2D>> MacroTextures;
-        if(TargetIndex>=(GroundMotion?2:int32(UE_ARRAY_COUNT(Targets))))
+        if(TargetIndex>=(GroundTransmission?3:GroundMotion?2:3))
         {
-            if(GroundMotion){UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_MOTION_CAPTURE PASS targets=2 arms=4 samples=3 matched_camera=1 matched_light=1 optical_motion=0 contact_claim=0 release=0"));}
+            if(GroundTransmission){RestoreTransmissionView();UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_TRANSMISSION_MACRO PASS targets=3 channels=4 matched_camera=1 matched_owner_light=1 optical_material_identity=0 release=0"));}
+            else if(GroundMotion){UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_MOTION_CAPTURE PASS targets=2 arms=4 samples=3 matched_camera=1 matched_light=1 optical_motion=0 contact_claim=0 release=0"));}
             else{UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_MACRO_CAPTURE PASS targets=3 ordinary_view=1 optical_motion=0 foot_interaction_requires_readback=1 release=0"));}
             FPlatformMisc::RequestExit(false);return false;
         }
-        const auto& T=Targets[TargetIndex];
+        const auto& T=Targets[GroundTransmission&&TargetIndex==2?3:TargetIndex];
         const auto ReleaseMacroTextures=[&](){for(auto& Weak:MacroTextures)if(auto* Texture=Weak.Get())Texture->SetForceMipLevelsToBeResident(0.f);MacroTextures.Reset();};
         const auto RestoreMotionWind=[&](){if(MotionOriginalWind.IsSet()){const FVector2D Prior=MotionOriginalWind.GetValue();Site->ApplyLocalWindEdit([&]{Site->WindVelocity=Prior;});
             UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_MOTION_RESTORE target=%s wind=%.6f,%.6f"),T.Label,Site->WindVelocity.X,Site->WindVelocity.Y);MotionOriginalWind.Reset();}};
@@ -331,7 +345,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             }
         };
         const auto MacroFail=[&](const TCHAR* Why){
-            RestoreMotionFov();RestoreMotionWind();ReleaseMacroTextures();
+            RestoreTransmissionView();RestoreMotionFov();RestoreMotionWind();ReleaseMacroTextures();
             if(MacroStage==7)GameKey(EKeys::W,false);
             UE_LOG(LogTemp,Error,TEXT("STUDIO_GROUND_MACRO_CAPTURE FAIL target=%s stage=%d reason=%s"),T.Label,MacroStage,Why);
             return Fail(Why);
@@ -354,13 +368,15 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             // Exact target source only; real 2K texture resources, not source
             // import metadata or default gray placeholder. No global pool edits.
             const TCHAR* Asset=T.Role==20?TEXT("dry_branches_medium_01"):T.Role==21?TEXT("grass_medium_02"):TEXT("celandine_01");
-            const FString Folder=FString::Printf(TEXT("/Game/Foundry/StudioGroundArtCC0/%s"),Asset);
-            const FString MaterialPath=Folder+FString::Printf(TEXT("/Materials/M_%s.M_%s"),Asset,Asset);
+            const bool ActualFern=GroundTransmission&&T.Role==4;
+            const FString Folder=ActualFern?FString(TEXT("/Game/Foundry/Scans/Fern/fern_02_2k")):FString::Printf(TEXT("/Game/Foundry/StudioGroundArtCC0/%s"),Asset);
+            const FString MaterialPath=ActualFern?FString(TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MI_LivingFern.MI_LivingFern")):Folder+FString::Printf(TEXT("/Materials/M_%s.M_%s"),Asset,Asset);
             auto* Material=FindObject<UMaterialInterface>(nullptr,*MaterialPath);
             if(!Material||Material->GetPathName()!=MaterialPath)return false;
             TArray<UTexture*> Used;Material->GetUsedTextures(Used);
             if(MacroTextures.IsEmpty()){
-                for(const TCHAR* Name:{TEXT("T_Diffuse"),TEXT("T_Normal"),TEXT("T_ARM")}){
+                const TArray<const TCHAR*> TextureNames=ActualFern?TArray<const TCHAR*>{TEXT("fern_02_diff-fern_02_alpha"),TEXT("fern_02_nor_gl"),TEXT("fern_02_rough")}:TArray<const TCHAR*>{TEXT("T_Diffuse"),TEXT("T_Normal"),TEXT("T_ARM")};
+                for(const TCHAR* Name:TextureNames){
                     const FString Path=Folder+FString::Printf(TEXT("/Textures/%s.%s"),Name,Name);
                     auto* Texture=FindObject<UTexture2D>(nullptr,*Path);
                     if(!Texture||!Used.Contains(Texture)||Texture->GetImportedSize()!=FIntPoint(2048,2048)){ReleaseMacroTextures();return false;}
@@ -386,7 +402,9 @@ bool AWayfinderHUD::StudioCoverageStep(float)
                 }return false;
             };
             auto* VP=GetWorld()->GetGameViewport();
-            if(!VP||!VP->Viewport||!VP->GetEngineShowFlags()||VP->GetEngineShowFlags()->VisualizeBuffer||
+            const bool ExpectedDebug=GroundTransmission&&TransmissionPrepared&&TransmissionArm>0;
+            if(!VP||!VP->Viewport||!VP->GetEngineShowFlags()||VP->GetEngineShowFlags()->VisualizeBuffer!=ExpectedDebug||
+               (ExpectedDebug&&VP->GetCurrentBufferVisualizationMode()!=FName(TransmissionBuffers[TransmissionArm]))||
                !PC->PlayerCameraManager||!PC->ProjectWorldLocationToScreen(AimWorld,Pixel,false))return Reject(TEXT("viewport_or_center_projection"));
             const FIntPoint Extent=VP->Viewport->GetSizeXY();
             if(GroundMotion&&Extent!=FIntPoint(2560,1600))return Reject(TEXT("viewport_not_2560_1600"));
@@ -417,8 +435,22 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             FVector2D RootPixel,UpperPixel;const FVector Upper(TargetBounds.GetCenter().X,TargetBounds.GetCenter().Y,TargetBounds.Max.Z);
             if(!PC->ProjectWorldLocationToScreen(RootWorld,RootPixel,false)||!PC->ProjectWorldLocationToScreen(Upper,UpperPixel,false))return false;
             UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_MACRO_FRAMING target=%s phase=%s seq=%d first_person=%d near_nonblocking_corridor=1 root_pixel=%.3f,%.3f upper_pixel=%.3f,%.3f height_cm=%.4f eye_distance_cm=%.4f optical_visibility=0"),T.Label,Phase,Sample,int32(PC->FirstPersonWalk()),RootPixel.X,RootPixel.Y,UpperPixel.X,UpperPixel.Y,TargetBounds.GetSize().Z,FVector::Dist(Eye,RootWorld));
-            const FString Filename=FString::Printf(TEXT("StudioGroundMacro%s%s%d.png"),T.Label,Phase,Sample);
-            FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Screenshots")/Filename,true,false);return true;
+            const FString Filename=GroundTransmission?FString::Printf(TEXT("StudioGroundTransmission%s%s%d.png"),T.Label,Phase,Sample):FString::Printf(TEXT("StudioGroundMacro%s%s%d.png"),T.Label,Phase,Sample);
+            if(GroundTransmission){
+                FVector2D MinPixel(TNumericLimits<double>::Max(),TNumericLimits<double>::Max());
+                FVector2D MaxPixel(-TNumericLimits<double>::Max(),-TNumericLimits<double>::Max());
+                for(int32 Corner=0;Corner<8;++Corner){
+                    const FVector WorldPoint((Corner&1)?TargetBounds.Max.X:TargetBounds.Min.X,(Corner&2)?TargetBounds.Max.Y:TargetBounds.Min.Y,(Corner&4)?TargetBounds.Max.Z:TargetBounds.Min.Z);
+                    FVector2D P;if(!PC->ProjectWorldLocationToScreen(WorldPoint,P,false))return false;
+                    MinPixel.X=FMath::Min(MinPixel.X,P.X);MinPixel.Y=FMath::Min(MinPixel.Y,P.Y);MaxPixel.X=FMath::Max(MaxPixel.X,P.X);MaxPixel.Y=FMath::Max(MaxPixel.Y,P.Y);
+                }
+                const auto* Viewport=GetWorld()->GetGameViewport();if(!Viewport||!Viewport->Viewport)return false;
+                const FIntPoint Extent=Viewport->Viewport->GetSizeXY();
+                if(MinPixel.X<0.||MinPixel.Y<0.||MaxPixel.X>=Extent.X||MaxPixel.Y>=Extent.Y||MaxPixel.X-MinPixel.X<20.||MaxPixel.Y-MinPixel.Y<20.)return false;
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_TRANSMISSION_PIXELS target=%s buffer=%s id=%016llx projected_box=%.3f,%.3f,%.3f,%.3f root=%.3f,%.3f upper=%.3f,%.3f optical_identity=0"),
+                    T.Label,Phase,T.Id,MinPixel.X,MinPixel.Y,MaxPixel.X,MaxPixel.Y,RootPixel.X,RootPixel.Y,UpperPixel.X,UpperPixel.Y);
+            }
+            FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Screenshots")/Filename,!GroundTransmission,false);return true;
         };
         switch(MacroStage)
         {
@@ -542,7 +574,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             if(!GroundMotion||!Grounded()||Walker->bIsCrouched)return MacroFail(TEXT("actual standing context lost"));
             FVector2D Pixel;if(!CheckVisible(Pixel))return MacroFail(TEXT("actual standing context target projection lost"));
             if(!TextureReady(false)||!CaptureReady.Poll(FString(T.Label)+TEXT("StandContext")))return true;
-            if(!Capture(TEXT("Stand"),0,Pixel))return MacroFail(TEXT("actual standing context screenshot failed"));
+            if(!GroundTransmission&&!Capture(TEXT("Stand"),0,Pixel))return MacroFail(TEXT("actual standing context screenshot failed"));
             RestoreMotionFov();ReleaseMacroTextures();++TargetIndex;SeatAttempt=0;RejectedSeats.Reset();TargetBounds=FBox(ForceInit);Advance(0,.4,150.);return true;
         }
         case 10:
@@ -556,8 +588,16 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         case 11:
         {
             if(!GroundMotion||!Grounded()||!ExplorerCrouch::Lowered(Walker)||!PC->PlayerCameraManager)return MacroFail(TEXT("matched supported camera lost"));
+            if(GroundTransmission&&!TransmissionPrepared){
+                auto* VP=GetWorld()->GetGameViewport();auto* Target=IConsoleManager::Get().FindConsoleVariable(TEXT("r.BufferVisualizationTarget"));
+                if(!VP||!Target||TransmissionArm<0||TransmissionArm>=int32(UE_ARRAY_COUNT(TransmissionBuffers)))return MacroFail(TEXT("ground transmission buffer owner missing"));
+                if(TransmissionArm==0)VP->SetViewMode(VMI_Lit);
+                else{Target->Set(TransmissionBuffers[TransmissionArm],ECVF_SetByCode);VP->SetViewMode(VMI_VisualizeBuffer);}
+                TransmissionPrepared=true;ReviewAt=Now+.65;return true;
+            }
             FVector2D Pixel;if(!CheckVisible(Pixel))return MacroFail(TEXT("close actual projected target root/upper no longer resolved"));
-            if(!TextureReady(false)||!CaptureReady.Poll(FString(T.Label)+MotionNames[MotionArm]+FString::FromInt(MacroWindSample)))return true;
+            const TCHAR* CurrentCapture=GroundTransmission?TransmissionBuffers[TransmissionArm]:MotionNames[MotionArm];
+            if(!TextureReady(false)||!CaptureReady.Poll(FString(T.Label)+CurrentCapture+FString::FromInt(MacroWindSample)))return true;
             const auto* Camera=PC->PlayerCameraManager.Get();const auto Wind=Site->WindAt(GetWorld()->GetTimeSeconds());
             const FVector2D Expected=(MotionArm%2)?FVector2D(6.,2.):FVector2D::ZeroVector;
             if(FVector2D::Distance(Wind,Expected)>.03)return MacroFail(TEXT("actual owner calm/breeze did not match commanded weather"));
@@ -578,6 +618,13 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             }
             FString Fields;for(double V:CurrentLight){if(!Fields.IsEmpty())Fields+=TEXT(",");Fields+=FString::Printf(TEXT("%.8f"),V);}
             UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_MOTION_LIGHT target=%s phase=%s seq=%d actual=%s"),T.Label,MotionNames[MotionArm],MacroWindSample,*Fields);
+            if(GroundTransmission){
+                if(!SelectedNative(true)||!Capture(CurrentCapture,0,Pixel))return MacroFail(TEXT("exact ground transmission native material / screenshot refused"));
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_TRANSMISSION_VIEW target=%s buffer=%s id=%016llx actual_view=1 calm=1"),T.Label,CurrentCapture,T.Id);
+                ++MacroWindSample;++TransmissionArm;TransmissionPrepared=false;
+                if(TransmissionArm<int32(UE_ARRAY_COUNT(TransmissionBuffers))){ReviewAt=Now+.65;return true;}
+                RestoreTransmissionView();RestoreMotionWind();Advance(6,.85,20.);return true;
+            }
             if(!Capture(MotionNames[MotionArm],MacroWindSample,Pixel))return MacroFail(TEXT("matched high-resolution frame refused"));
             if(++MacroWindSample<3){ReviewAt=Now+.8;return true;}
             if(++MotionArm<4){Advance(10,.5,15.);return true;}

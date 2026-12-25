@@ -944,6 +944,20 @@ bool AIsland::StudioCoverageArtWitness(const FStudioCoveragePoint& Point,const T
         FSeatProof Actual;
         if(!Surface||!ReadNearestSeat(Tile,*Surface,Probe,WildwoodStudio::ForestArt::Role(Point.PlannedRole),Actual,20.)||Actual.Id!=Point.PlannedArtId||!Actual.SurfaceReadback||!Actual.Seated)return false;
         if(StaticBounds){if(!Actual.ActualStaticBounds.IsValid)return false;*StaticBounds=Actual.ActualStaticBounds;}
+        if(Log&&FParse::Param(FCommandLine::Get(),TEXT("StudioGroundTransmissionWitness"))){
+            const auto* Item=Tile.SeatedItems.FindByPredicate([&](const FSeatedItem& GroundItem){return GroundItem.Id==Actual.Id;});
+            auto* Batch=Item?Cast<UHierarchicalInstancedStaticMeshComponent>(Item->Component.Get()):nullptr;
+            if(!Batch||!Batch->IsRegistered()||!Batch->GetStaticMesh()||!Actual.RootedContact||!Actual.WPOEnabled||
+                Item->StaticIndex<0||Batch->GetStaticMesh()->GetStaticMaterials().Num()!=1)return false;
+            FTransform Pose;if(!Batch->GetInstanceTransform(Item->StaticIndex,Pose,true))return false;
+            const auto* SourceMaterial=Batch->GetStaticMesh()->GetMaterial(0);const auto* EffectiveMaterial=Batch->GetMaterial(0);
+            const auto* Master=EffectiveMaterial?EffectiveMaterial->GetMaterial():nullptr;
+            if(!SourceMaterial||!EffectiveMaterial||!Master||!EffectiveMaterial->IsTwoSided()||
+                !EffectiveMaterial->GetShadingModels().HasShadingModel(MSM_TwoSidedFoliage))return false;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_TRANSMISSION_SLOT scene=%s id=%016llx source=%s slot=0 source_material=%s effective=%s master=%s same_source=%d blend=%d two_sided=1 foliage=1 rooted=1 wpo=1 actual_index=%d"),
+                Scene,Actual.Id,*Actual.Source,*SourceMaterial->GetPathName(),*EffectiveMaterial->GetPathName(),*Master->GetPathName(),
+                int32(SourceMaterial==EffectiveMaterial),int32(EffectiveMaterial->GetBlendMode()),Item->StaticIndex);
+        }
         if(Log){UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_ITEM scene=%s role=%d variant=%u id=%016llx source=%s heel_cm=%s floor_cm=%s burial_cm=%.4f error_cm=%.4f mesh_collision=%d proxy_collision=%d rooted=%d wpo=%d native=1"),
             Scene,int32(Actual.Kind),Actual.Variant,Actual.Id,*Actual.Source,*Actual.ActualHeelWorld.ToCompactString(),*Actual.TerrainWorld.ToCompactString(),Actual.BurialCm,Actual.SeatErrorCm,
             int32(Actual.MeshQueryCollision),int32(Actual.ProxyQueryCollision),int32(Actual.RootedContact),int32(Actual.WPOEnabled));}
