@@ -3,6 +3,7 @@
 #include "StudioRoute.h"
 #include "StudioDuffBedsScope.h"
 #include "StudioHumidFloorScope.h"
+#include "StudioHanamiSpringFloorScope.h"
 #include "CoreMinimal.h"
 #include "Engine/Texture.h"
 #include "StudioGroundTextureWitness.h"
@@ -107,6 +108,8 @@ bool TrialMatches(UMaterialInterface* Material,bool bEcology=false,bool bV3=fals
 UMaterialInterface* GroundMaterial()
 {
     const auto* Args=FCommandLine::Get();
+    const bool bSpringFloor=FParse::Param(Args,TEXT("StudioHanamiSpringFloorTrial"));
+    FString SpringValue;if((bSpringFloor||FParse::Value(Args,TEXT("StudioHanamiSpringFloorTrial="),SpringValue))&&!HanamiSpringFloorScope(Args))return nullptr;
     const bool bHumid=FParse::Param(Args,TEXT("StudioHumidForestFloorTrial"));
     FString HumidValue;if((bHumid||FParse::Value(Args,TEXT("StudioHumidForestFloorTrial="),HumidValue))&&!HumidFloorScope(Args))return nullptr;
     const bool bDuff=FParse::Param(Args,TEXT("StudioDuffBedsMaterial")), bDuffGeometry=FParse::Param(Args,TEXT("StudioDuffBedsGeometry"));
@@ -223,14 +226,19 @@ UMaterialInterface* GroundMaterial()
         for(const TCHAR* Flag:{TEXT("StudioDirectKeyWitness"),TEXT("StudioHighlightContrastWitness"),TEXT("StudioTransportSequence"),TEXT("StudioSlopePockets"),TEXT("StudioSlopeShelves")})if(FParse::Param(Args,Flag))return nullptr;
         for(const TCHAR* Flag:{TEXT("RenderOffscreen"),TEXT("WildwoodStudioProject"),TEXT("SaveToUserDir"),TEXT("WaymarkTest"),TEXT("WildwoodStudioCoverage")})if(!FParse::Param(Args,Flag))return nullptr;
     }
-    UMaterialInterface* Material=LoadObject<UMaterialInterface>(nullptr,bHumid?HumidFloorMaster:bHabitatTrial?DuffHabitatMaster:bDuffTileable?DuffTileableMaster:bDuff?TEXT("/Game/Foundry/StudioTerrain/DuffBeds/MI_WildwoodStudioGroundDuffBeds.MI_WildwoodStudioGroundDuffBeds"):bTileable?TileableRock:bSlopeLayerDiagnostic?SlopeLayerDiagnostic:bV3?(Debug==1?EcologyV3WeightsA:Debug==2?EcologyV3WeightsB:EcologyV3):bEcology?Ecology:bSteepV3?SteepSlopeV3:bSteepV2?SteepSlopeV2:bSteep?SteepSlope:bWetTrial?WetFilm:bTrial?Trial:Reference);
-    const bool bValid=(bTrial?TrialMatches(Material,bEcology||bHumid,bV3,Debug,bTileable||bDuffTileable||bHumid,bHumid):ReferenceMatches(Material))&&
+    UMaterialInterface* Material=LoadObject<UMaterialInterface>(nullptr,bSpringFloor?HanamiSpringFloorMaster:bHumid?HumidFloorMaster:bHabitatTrial?DuffHabitatMaster:bDuffTileable?DuffTileableMaster:bDuff?TEXT("/Game/Foundry/StudioTerrain/DuffBeds/MI_WildwoodStudioGroundDuffBeds.MI_WildwoodStudioGroundDuffBeds"):bTileable?TileableRock:bSlopeLayerDiagnostic?SlopeLayerDiagnostic:bV3?(Debug==1?EcologyV3WeightsA:Debug==2?EcologyV3WeightsB:EcologyV3):bEcology?Ecology:bSteepV3?SteepSlopeV3:bSteepV2?SteepSlopeV2:bSteep?SteepSlope:bWetTrial?WetFilm:bTrial?Trial:Reference);
+    const bool bValid=(bTrial?TrialMatches(Material,bEcology||bHumid||bSpringFloor,bV3,Debug,bTileable||bDuffTileable||bHumid||bSpringFloor,bHumid||bSpringFloor):ReferenceMatches(Material))&&
+        (!bSpringFloor||(Material->GetPathName()==HanamiSpringFloorMaster&&ScalarIs(Material,TEXT("StudioSpringCoverMax"),.88f)&&
+            TextureMatches(Material,TEXT("SpringCoverBase"),TEXT("/Game/Foundry/StudioTerrain/HanamiSpringFloor/T_Ground037Base.T_Ground037Base"),true,false,false)&&
+            TextureMatches(Material,TEXT("SpringCoverNormal"),TEXT("/Game/Foundry/StudioTerrain/HanamiSpringFloor/T_Ground037Normal.T_Ground037Normal"),false,true,false)&&
+            TextureMatches(Material,TEXT("SpringCoverORH"),TEXT("/Game/Foundry/StudioTerrain/HanamiSpringFloor/T_Ground037ORH.T_Ground037ORH"),false,false,true)))&&
         (!bDuff||(Material->GetMaterial()&&Material->GetMaterial()->GetPathName()==(bHabitatTrial?DuffHabitatMaster:bDuffTileable?DuffTileableMaster:TEXT("/Game/Foundry/StudioTerrain/DuffBeds/M_WildwoodStudioGroundDuffBeds.M_WildwoodStudioGroundDuffBeds"))&&ScalarIs(Material,TEXT("StudioDuffBeds"),1.f)))&&
         (!bSlopeLayerDiagnostic||ScalarIs(Material,TEXT("StudioSlopeDiagnosticMode"),0.f))&&
         (!bHabitatTrial||ScalarIs(Material,TEXT("GroundWetness"),0.f))&&
         (!bWetTrial||(Material->GetMaterial()&&Material->GetMaterial()->GetPathName()==WetFilmBase&&ScalarIs(Material,TEXT("GroundWetness"),0.f)));
     UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND mode=%s admitted=%d actual=%s uv_tile_cm=200 channels=moisture_canopy_rock_exposure geometry=%s"),
-        bHumid?TEXT("private_humid_forest_floor_trial"):bHabitatTrial?TEXT("private_duff_habitat_optics_trial"):bDuffTileable?TEXT("private_photographic_duff_tileable_rock_trial"):bDuff?TEXT("private_photographic_duff_trial"):bTileable?TEXT("private_tileable_rock_trial"):bSlopeLayerDiagnostic?TEXT("private_slope_layer_diagnostic"):bV3?(Debug==1?TEXT("private_ecology_v3_weight_A"):Debug==2?TEXT("private_ecology_v3_weight_B"):TEXT("private_ecology_v3_trial")):bEcology?TEXT("private_ecology_v2_trial"):bSteepV3?TEXT("private_steep_slope_projection_v3"):bSteepV2?TEXT("private_steep_slope_projection_v2"):bSteep?TEXT("private_steep_slope_projection"):bWetTrial?TEXT("private_ground_wet_film_trial"):bTrial?TEXT("private_height_blend_trial"):TEXT("exact_reference"),int(bValid),*GetNameSafe(Material),bRockShelf?TEXT("distinct_physical_revision"):TEXT("unchanged"));
+        bSpringFloor?TEXT("private_hanami_spring_floor_trial"):bHumid?TEXT("private_humid_forest_floor_trial"):bHabitatTrial?TEXT("private_duff_habitat_optics_trial"):bDuffTileable?TEXT("private_photographic_duff_tileable_rock_trial"):bDuff?TEXT("private_photographic_duff_trial"):bTileable?TEXT("private_tileable_rock_trial"):bSlopeLayerDiagnostic?TEXT("private_slope_layer_diagnostic"):bV3?(Debug==1?TEXT("private_ecology_v3_weight_A"):Debug==2?TEXT("private_ecology_v3_weight_B"):TEXT("private_ecology_v3_trial")):bEcology?TEXT("private_ecology_v2_trial"):bSteepV3?TEXT("private_steep_slope_projection_v3"):bSteepV2?TEXT("private_steep_slope_projection_v2"):bSteep?TEXT("private_steep_slope_projection"):bWetTrial?TEXT("private_ground_wet_film_trial"):bTrial?TEXT("private_height_blend_trial"):TEXT("exact_reference"),int(bValid),*GetNameSafe(Material),bRockShelf?TEXT("distinct_physical_revision"):TEXT("unchanged"));
+    if(bSpringFloor&&bValid)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SPRING_FLOOR admitted=1 actual_source=Ground037 tile_cm=210 texture_roles=7 texture_bindings=21 actual_normal_ao=1 geometry_unchanged=1 global_tint=0 weather_changed=0 release=0"));
     if(bHumid&&bValid){
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HUMID_FOREST_FLOOR admitted=1 texture_roles=6 texture_bindings=18 actual_normal_ao=1 geometry_unchanged=1 global_tint=0 default_enable=0"));
     }
