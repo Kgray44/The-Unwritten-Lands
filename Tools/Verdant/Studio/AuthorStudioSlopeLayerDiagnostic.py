@@ -20,7 +20,7 @@ folder="/Game/Foundry/StudioTerrain/SlopeLayerDiagnostic"
 master_path=folder+"/M_WildwoodStudioGroundSlopeLayerDiagnostic"
 instance_path=folder+"/MI_WildwoodStudioGroundSlopeLayerDiagnostic"
 evidence=root/"Saved/StudioSlopeLayerDiagnostic/author.json"
-assert root.name=="WildwoodStudioSlopeLayerDiagnosticAuthor" and not evidence.parent.exists()
+assert root.name=="WildwoodStudioSlopeLayerDiagnosticAuthorRetry1" and not evidence.parent.exists()
 evidence.parent.mkdir()
 ea=u.EditorAssetLibrary;lib=u.MaterialEditingLibrary;tools=u.AssetToolsHelpers.get_asset_tools()
 assert not evidence.exists() and not ea.does_asset_exist(master_path) and not ea.does_asset_exist(instance_path)
@@ -109,9 +109,9 @@ after=verify_stage(root);assert after==inputs
 def row(path):
     rel="Content/"+path.removeprefix("/Game/")+".uasset";f=root/rel
     assert f.is_file()
-    return {"package":rel,"sha266":sha(f),"bytes":f.stat().st_size}
+    return {"package":rel,"sha256":sha(f),"bytes":f.stat().st_size}
 result={"status":"AUTHORED_PENDING_FRESH_NATIVE","publication_authority":False,"release_eligible":False,
-        "source_plan_sha266":inputs["plan_sha266"],"shader_sha266":hashlib.sha266(HLSL.encode()).hexdigest(),
+        "source_plan_sha256":inputs["plan_sha256"],"shader_sha256":hashlib.sha256(HLSL.encode()).hexdigest(),
         "texture_bindings":inputs["texture_bindings"],"source_height_provenance":inputs["height_provenance"],
         "native_wires":wire_receipt,"actual_inputs_before_after_equal":True,"texture_count":len(actual),"parameters":PARAMS,"tile_metres":TILE_METRES,"steep_tile_metres":STEEP_TILE_METRES,
         "files":[row(master_path),row(instance_path)],"cook_roots":[folder],
