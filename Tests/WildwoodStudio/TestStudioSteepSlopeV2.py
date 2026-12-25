@@ -2,7 +2,7 @@ import hashlib, math, os, re, sys, unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(ROOT/'Tools/Verdant/Studio'))
-from StudioSteepSlopeV2Material import HLSL,projection_weights,ROCK_METRES
+from StudioSteepSlopeV2Material import HLSL,projection_weights,ROCK_METRES,TILE_METRES
 from StudioSteepSlopeMaterial import projection_weights as OLD
 from StudioGroundMaterial import HLSL as V1
 class Candidate(unittest.TestCase):
@@ -32,6 +32,7 @@ class Candidate(unittest.TestCase):
         self.assertNotIn('slopeMix',HLSL)
         self.assertNotIn('PixelDepthOffset',HLSL)
         self.assertEqual(ROCK_METRES,3.25)
+        self.assertEqual(TILE_METRES["Rock"],3.25)
         for x in ('float SoilW=','float wetDiffuse=','SurfaceNormal=','float meanHeight='):
             self.assertEqual(next(l for l in V1.splitlines() if l.startswith(x)),next(l for l in HLSL.splitlines() if l.startswith(x)))
     def test_source_trial_isolation(self):
