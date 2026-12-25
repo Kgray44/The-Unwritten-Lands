@@ -53,6 +53,8 @@ private:
     float OriginalKelvin=0.,OriginalIntensity=0.,OriginalSky=0.;
     float OriginalActualKelvin=0.,OriginalActualIntensity=0.,OriginalActualSky=0.;
     bool OriginalUsesTemperature=false,OriginalActualUsesTemperature=false,OriginalRealtime=false;
+    bool DirectKeyWitness=false,DirectKeyActive=false;
+    float DirectKeyOriginalBase=0.f,DirectKeyOriginalActual=0.f;
     bool Active=false,Diagnostic=false,VolumeActive=false,LocalPlayable=false;
 };
 }
