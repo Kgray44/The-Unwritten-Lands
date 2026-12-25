@@ -16,6 +16,7 @@
 #include "HanamiSpringHabitatV8.h"
 #include "HanamiMeadowV9.h"
 #include "HanamiMeadowIrregular.h"
+#include "HanamiMeadowEcotone.h"
 #include "HanamiMeadowCResearch.h"
 namespace WildwoodStudio::ForestArt
 {
@@ -95,6 +96,7 @@ struct CrownMetrics
     bool ShadeUnderstory=false; // isolated native visual trial, never default
     bool HanamiSpringHabitatV8=false; // private V7 mapped ground composition only
     bool HanamiThe8CResearch=false; // isolated exact static+directional source, no calibrated SI
+    bool HanamiMeadowEcotone=false; // private successor of irregular meadow only
     bool HanamiMeadowIrregular=false; // separate irregular V9 only, never ordinary
     bool HanamiMeadowV9=false; // separate coverage-directed near-only patch revision
     bool OakCohort=false; double OakProxyRadiusM=0.,OakProxyHalfHeightM=0.;
@@ -704,23 +706,27 @@ template<class Sampler,class Clear> void AppendGrassSward(TilePlan& Plan,std::ui
 // than distributing isolated children over every eligible tile.
 template<class Sampler,class Clear> void AppendHanamiMeadowV9(TilePlan& Plan,std::uint64_t Seed,const Sampler& sample,const Clear& clear,const CrownMetrics& Metrics,const std::vector<Placement>& Crowns,const std::vector<Placement>& Midstory)
 {
-    namespace M=HanamiMeadowV9;
+    namespace M=HanamiMeadowV9;namespace Ecotone=HanamiMeadowEcotone;
+    const bool HabitatField=Metrics.HanamiMeadowIrregular&&Metrics.HanamiMeadowEcotone;
     if(!Metrics.HanamiMeadowV9||!Metrics.HanamiSpringHabitatV8||!Metrics.CC0Production||Metrics.GroundArtTrial||Metrics.GrassSwardTier!=3)return;
     Plan.GrassSwardTier=3;
     const double MinX=Plan.X*TileM,MinY=Plan.Y*TileM;
     const auto Patch=[&](double X,double Y){const double WX=2.*(Region(X,Y,13.,Seed,0xcad821ull)-.5),WY=2.*(Region(X,Y,13.,Seed,0xcad822ull)-.5);return .76*Region(X+WX,Y+WY,6.,Seed,0xcad823ull)+.24*Region(X,Y,2.4,Seed,0xcad824ull);};
     const auto Light=[&](double X,double Y,const Site& H){return GroundLightAt(X,Y,H,Metrics,Crowns,Midstory);};
-    const auto Eligible=[&](double X,double Y,const Site& H){return M::Eligible(H,Light(X,Y,H),Patch(X,Y));};
+    const auto Eligible=[&](double X,double Y,const Site& H){return HabitatField?Ecotone::Opportunity(H,Light(X,Y,H),Patch(X,Y))>=Ecotone::MinimumOpportunity:M::Eligible(H,Light(X,Y,H),Patch(X,Y));};
     std::vector<Placement> Parents;for(const auto& P:Plan.Items)if(P.Kind==Role::Grass&&P.Group==Assembly::GroundMass&&P.GroundCanopyLight>=.60)Parents.push_back(P);
     if(Parents.empty())return;
-    const auto Parent=[&](double X,double Y)->const Placement*{const Placement* Best=nullptr;double Dist=M::ParentReachM;for(const auto& P:Parents){const double D=std::hypot(P.X-X,P.Y-Y);if(D<Dist||(D==Dist&&Best&&P.Id<Best->Id)){Best=&P;Dist=D;}}return Best;};
+    const auto Parent=[&](double X,double Y)->const Placement*{const Placement* Best=nullptr;double Dist=HabitatField?Ecotone::ParentReachM:M::ParentReachM;for(const auto& P:Parents){const double D=std::hypot(P.X-X,P.Y-Y);if(D<Dist||(D==Dist&&Best&&P.Id<Best->Id)){Best=&P;Dist=D;}}return Best;};
     double Mean=0.;unsigned Sources=0;for(unsigned V=0;V<3;++V)if(const auto* D=Metrics.Scan(Role::Grass,V)){Mean+=Ecology::GrassEnvelope(D->WidthM,D->DepthM,1.);++Sources;}if(!Sources)return;Mean/=Sources;
     struct FPatch{int I,J;double X,Y,Rank;std::uint64_t Id;};std::vector<FPatch> Patches;
     const int N=int(TileM/M::PatchM);
     for(int J=0;J<N;++J)for(int I=0;I<N;++I){
         const double X=MinX+I*M::PatchM,Y=MinY+J*M::PatchM,CX=X+1.,CY=Y+1.;
         const Site H=sample(CX,CY);const auto Id=Key(Plan.X*N+I,Plan.Y*N+J,Seed,0x48414e395041ull);
-        if(Parent(CX,CY)&&Eligible(CX,CY,H))Patches.push_back({I,J,X,Y,.72*Patch(CX,CY)+.20*Light(CX,CY,H)+.08*Unit(Id),Id});
+        if(HabitatField){double Sum=0.,Best=0.;unsigned Count=0;
+            for(double DY=.25;DY<2.;DY+=.5)for(double DX=.25;DX<2.;DX+=.5){const double PX=X+DX,PY=Y+DY;const Site Q=sample(PX,PY);const double W=Ecotone::Opportunity(Q,Light(PX,PY,Q),Patch(PX,PY));if(W<Ecotone::MinimumOpportunity||!Parent(PX,PY))continue;Sum+=W;Best=std::max(Best,W);++Count;}
+            if(Count>=8)Patches.push_back({I,J,X,Y,Ecotone::CellRank(Sum,Best,Count,Unit(Id)),Id});
+        }else if(Parent(CX,CY)&&Eligible(CX,CY,H))Patches.push_back({I,J,X,Y,.72*Patch(CX,CY)+.20*Light(CX,CY,H)+.08*Unit(Id),Id});
     }
     std::sort(Patches.begin(),Patches.end(),[](const auto& A,const auto& B){return A.Rank!=B.Rank?A.Rank>B.Rank:A.Id<B.Id;});
     std::vector<std::uint64_t> UsedParents;
@@ -747,11 +753,11 @@ template<class Sampler,class Clear> void AppendHanamiMeadowV9(TilePlan& Plan,std
             const double Scale=HanamiSpringHabitat::GrassScale(Unit(K^3ull)),Radius=M::RootRadiusM;
             Placement P{Mix(K^0x48414e395345ull),P0->Id,Assembly::GrassSward,Role::Grass,V,X,Y,H.HeightM-.01,H.NormalX,H.NormalY,H.NormalZ,2.*Pi*Unit(K^4ull),Scale,0.,Radius,.01,Contact::Rooted};
             P.ParentId=P0->Id;P.GrassSwardLight=L;
-            bool Fits=clear(P);for(unsigned A=0;A<8&&Fits;++A){const double Theta=2.*Pi*A/8.,DX=Radius*std::cos(Theta),DY=Radius*std::sin(Theta);const auto Q=sample(X+DX,Y+DY);const double Plane=H.HeightM-(H.NormalX*DX+H.NormalY*DY)/H.NormalZ;if(!M::Eligible(Q,L,Patch(X+DX,Y+DY))||std::abs(Q.HeightM-Plane)>.035)Fits=false;}
+            bool Fits=clear(P);for(unsigned A=0;A<8&&Fits;++A){const double Theta=2.*Pi*A/8.,DX=Radius*std::cos(Theta),DY=Radius*std::sin(Theta);const auto Q=sample(X+DX,Y+DY);const double Plane=H.HeightM-(H.NormalX*DX+H.NormalY*DY)/H.NormalZ;if(!(HabitatField?Ecotone::Opportunity(Q,Light(X+DX,Y+DY,Q),Patch(X+DX,Y+DY))>=Ecotone::MinimumOpportunity:M::Eligible(Q,L,Patch(X+DX,Y+DY)))||std::abs(Q.HeightM-Plane)>.035)Fits=false;}
             for(const auto& Old:Crowns)if(PhysicalConflict(P,Old)){Fits=false;break;}
             for(const auto& Old:Midstory)if(PhysicalConflict(P,Old)){Fits=false;break;}
             for(const auto& Old:Plan.Items){if(Old.Id==P.Id||PhysicalConflict(P,Old)){Fits=false;break;}if(Old.Kind==Role::Fern){const auto* FD=Metrics.Scan(Old.Kind,Old.Variant);if(FD&&std::hypot(X-Old.X,Y-Old.Y)<.40*std::max(FD->WidthM,FD->DepthM)*Old.Scale){Fits=false;break;}}}
-            if(Fits)Candidates.push_back({P,.65*Patch(X,Y)+.25*L+.10*Unit(K^5ull),Ecology::GrassEnvelope(D->WidthM,D->DepthM,Scale)});
+            if(Fits)Candidates.push_back({P,HabitatField?.90*Ecotone::Opportunity(H,L,Patch(X,Y))+.10*Unit(K^5ull):.65*Patch(X,Y)+.25*L+.10*Unit(K^5ull),Ecology::GrassEnvelope(D->WidthM,D->DepthM,Scale)});
         }
         Plan.GrassSwardRequested+=unsigned(Candidates.size());
         std::sort(Candidates.begin(),Candidates.end(),[](const auto& A,const auto& B){return A.Rank!=B.Rank?A.Rank>B.Rank:A.Item.Id<B.Item.Id;});

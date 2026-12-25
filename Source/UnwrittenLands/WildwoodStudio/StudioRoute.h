@@ -100,6 +100,14 @@ inline bool HanamiMeadowIrregularScope(){
     return false;
 #endif
 }
+inline bool HanamiMeadowEcotoneScope(){
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    const TCHAR* Args=FCommandLine::Get();FString Invalid,Dir;
+    return !HanamiAttendedPreviewRequested()&&FApp::IsUnattended()&&FParse::Param(Args,TEXT("StudioHanamiMeadowEcotone"))&&!FParse::Value(Args,TEXT("StudioHanamiMeadowEcotone="),Invalid)&&HanamiMeadowIrregularScope()&&FParse::Value(Args,TEXT("UserDir="),Dir)&&FPaths::GetCleanFilename(Dir).Contains(TEXT("-EcotoneMeadow-"),ESearchCase::CaseSensitive);
+#else
+    return false;
+#endif
+}
 inline bool HanamiThe8CResearchScope(){
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     const TCHAR* Args=FCommandLine::Get();FString Invalid,Dir;
@@ -134,6 +142,7 @@ inline bool ProjectEnabled(const UWorld* World)
     FString AttendedValue;if(FParse::Value(Args,TEXT("StudioHanamiAttendedPreview="),AttendedValue)||(HanamiAttendedPreviewRequested()&&!HanamiAttendedPreviewCommandScope()))return false;
     FString IndyValue;if(FParse::Value(Args,TEXT("StudioHanamiIndyAdultTrial="),IndyValue)||(HanamiIndyAdultRequested()&&(!HanamiYoshinoCommandScope()||!HanamiMappedV7Requested()||!FParse::Param(Args,TEXT("StudioHanamiNaturalPassageTrial")))))return false;
     FString CResearchValue;if(FParse::Value(Args,TEXT("StudioHanamiThe8CResearch="),CResearchValue)||(FParse::Param(Args,TEXT("StudioHanamiThe8CResearch"))&&!HanamiThe8CResearchScope()))return false;
+    FString EcotoneValue;if(FParse::Value(Args,TEXT("StudioHanamiMeadowEcotone="),EcotoneValue)||(FParse::Param(Args,TEXT("StudioHanamiMeadowEcotone"))&&!HanamiMeadowEcotoneScope()))return false;
     FString IrregularValue;if(FParse::Value(Args,TEXT("StudioHanamiMeadowIrregular="),IrregularValue)||(FParse::Param(Args,TEXT("StudioHanamiMeadowIrregular"))&&!HanamiMeadowIrregularScope()))return false;
     FString MeadowValue;if(FParse::Value(Args,TEXT("StudioHanamiMeadowV9="),MeadowValue)||(FParse::Param(Args,TEXT("StudioHanamiMeadowV9"))&&!HanamiMeadowV9Scope()))return false;
     FString HabitatValue;if(FParse::Value(Args,TEXT("StudioHanamiSpringHabitatV8="),HabitatValue)||(FParse::Param(Args,TEXT("StudioHanamiSpringHabitatV8"))&&!HanamiSpringHabitatV8Scope()))return false;
@@ -187,7 +196,7 @@ inline bool LocalPreviewCommandScope()
 {
 #if UE_BUILD_DEVELOPMENT
     if(PveGapSurveyRequested()||OakCohortRequested()||HanamiYoshinoRequested())return false;
-    if(HanamiAttendedPreviewRequested()||RiverRockDryRequested())return false;
+    if(HanamiAttendedPreviewRequested()||RiverRockDryRequested()||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiMeadowEcotone")))return false;
     if(FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiSourceStudy")))return false;
     if(ReviewedV2Requested())return ReviewedV2CommandMask()!=ReviewedPreview::PublicDefault;
     const TCHAR* Args=FCommandLine::Get();FString Dir;
