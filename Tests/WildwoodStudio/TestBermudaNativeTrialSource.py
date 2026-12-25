@@ -32,6 +32,7 @@ class BermudaNativeTrial(unittest.TestCase):
   self.assertIn('!FParse::Param(Args,TEXT("StudioReferenceVolume"))',self.native)
   excluded=self.native.split('for(const TCHAR* Flag:',1)[1].split('})',1)[0]
   self.assertNotIn('WildwoodStudioGroundTrial',excluded);self.assertNotIn('StudioReferenceVolume',excluded)
+  self.assertIn('return Out.Bounds.IsValid!=0;',self.native)
   self.assertIn('ReadStudioBermudaOptical',self.native);self.assertIn('GetInstanceTransform(Instance,Out.Pose,true)',self.native);self.assertIn('GetVertexUV(I,2)',self.native)
   hud=(ROOT.parent/'UI/WayfinderStudioCoverageReview.cpp').read_text(encoding='utf-8-sig')
   for text in ('StudioBermudaTargetId=', 'Grounded()', 'ReadStudioBermudaOptical', 'actual three independent root/tip projections', 'GetVectorParameterValue(FName(TEXT("WindVelocity")),Provider)', 'STUDIO_BERMUDA_OPTICAL_MARK','STUDIO_BERMUDA_OPTICAL_CAPTURE PASS','optical_motion=0 release=0','STUDIO_BERMUDA_OPTICAL_RESTORE'):

@@ -108,7 +108,7 @@ bool ReadStudioBermudaOptical(AActor& Owner,uint64 Id,FStudioBermudaOpticalWitne
       if(H.X>Tallest[Ord]){Tallest[Ord]=H.X;Blade.Tip=World;}
     }
     for(int32 I=0;I<int32(ExactRoots);++I)if(!Roots[I]||Tallest[I]<=0.||Out.Blades[I].Ordinal!=I)return false;
-    return Out.Bounds.IsValid;
+    return Out.Bounds.IsValid!=0;
 }
 bool FStudioBermudaTrial::Begin(AActor& Owner,bool NativeCC0)
 {
