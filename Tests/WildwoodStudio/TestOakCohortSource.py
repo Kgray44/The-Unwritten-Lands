@@ -8,7 +8,7 @@ class OakSource(unittest.TestCase):
   r=(ROOT/"Source/UnwrittenLands/WildwoodStudio/StudioRoute.h").read_text(encoding="utf8")
   self.assertIn("GroundCelandine,OakCohort,Count",p);self.assertIn("if(geological&&metrics->OakCohort)",p)
   self.assertIn("crowns.insert(crowns.end(),Extra.begin(),Extra.end())",p);self.assertIn("if(c.Kind==Role::OakCohort)continue",p)
-  self.assertIn("ApprovedWoodProfile",n);self.assertIn("actual_trunk_query=1 mesh_query=0",n);self.assertIn("ProviderFor",n)
+  self.assertIn("ApprovedWoodProfile",n);self.assertIn("actual_trunk_query=1 mesh_query=0",n);self.assertIn("ProviderFor",n);self.assertIn("AdmitOakCohort(Measured,Error,Wind)",n);self.assertNotIn("AdmitOakCohort(Measured,Error)",n)
   self.assertIn("if(PveGapSurveyRequested()||OakCohortRequested())return false",r)
  def test_unapproved(self):
   p=OakProof()
