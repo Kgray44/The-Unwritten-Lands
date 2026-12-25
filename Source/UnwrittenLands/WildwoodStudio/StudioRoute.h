@@ -57,9 +57,29 @@ inline bool HanamiYoshinoCommandScope()
     return false;
 #endif
 }
+inline bool RiverRockDryRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioRiverRockDryTrial"));}
+inline bool RiverRockDryCommandScope(){
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+ const auto* Args=FCommandLine::Get();FString Dir,Value;
+ if(!RiverRockDryRequested()||!FApp::IsUnattended()||ReviewedV2Requested()||FParse::Param(Args,TEXT("StudioLocalPreviewV1"))||FParse::Value(Args,TEXT("StudioRiverRockDryTrial="),Value)||!FParse::Value(Args,TEXT("UserDir="),Dir))return false;
+ for(const TCHAR* Flag:{TEXT("WildwoodStudioProject"),TEXT("WildwoodStudioCoverage"),TEXT("StudioSeatWitness"),TEXT("StudioCC0Production"),TEXT("WildwoodStudioGroundTrial"),TEXT("StudioReferenceVolume"),TEXT("WaymarkTest"),TEXT("WayfinderReview"),TEXT("RenderOffscreen"),TEXT("SaveToUserDir")})if(!FParse::Param(Args,Flag))return false;
+ // Reject all other Studio experiment switches by default, including later additions.
+ const TCHAR* Cursor=Args;FString Token;
+ while(FParse::Token(Cursor,Token,false)){
+  if(!Token.StartsWith(TEXT("-")))continue;Token.RightChopInline(1);
+  if(Token.StartsWith(TEXT("Studio"))&&Token!=TEXT("StudioRiverRockDryTrial")&&Token!=TEXT("StudioSeatWitness")&&Token!=TEXT("StudioCC0Production")&&Token!=TEXT("StudioReferenceVolume")&&Token!=TEXT("StudioLightingReadback")&&Token!=TEXT("StudioGroundLifeWitness")&&Token!=TEXT("StudioGroundFootprintWitness"))return false;
+  if(Token.StartsWith(TEXT("WildwoodStudio"))&&Token!=TEXT("WildwoodStudioProject")&&Token!=TEXT("WildwoodStudioCoverage")&&Token!=TEXT("WildwoodStudioGroundTrial"))return false;
+ }
+ FPaths::NormalizeDirectoryName(Dir);
+ return !FPaths::IsRelative(Dir)&&FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))&&FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-RiverRockDry-"));
+#else
+ return false;
+#endif
+}
 inline bool ProjectEnabled(const UWorld* World)
 {
     const TCHAR* Args=FCommandLine::Get();FString Dir;
+    FString RiverValue;if((RiverRockDryRequested()||FParse::Value(Args,TEXT("StudioRiverRockDryTrial="),RiverValue))&&!RiverRockDryCommandScope())return false;
     FString GeographyValue;if(FParse::Value(Args,TEXT("StudioHanamiGeographySurvey="),GeographyValue)||(FParse::Param(Args,TEXT("StudioHanamiGeographySurvey"))&&!HanamiYoshinoCommandScope()))return false;
     FString NativeHanamiValue,NativePetalValue;if((HanamiYoshinoRequested()||FParse::Value(Args,TEXT("StudioHanamiYoshinoTrial="),NativeHanamiValue)||FParse::Param(Args,TEXT("StudioHanamiWalk"))||FParse::Param(Args,TEXT("StudioHanamiPetalGroundTrial"))||FParse::Value(Args,TEXT("StudioHanamiPetalGroundTrial="),NativePetalValue))&&!HanamiYoshinoCommandScope())return false;
     FString HanamiValue;if(FParse::Value(Args,TEXT("StudioHanamiSourceStudy="),HanamiValue))return false;
@@ -96,7 +116,7 @@ inline bool LocalPreviewRequested(){return FParse::Param(FCommandLine::Get(),TEX
 inline bool LocalPreviewCommandScope()
 {
 #if UE_BUILD_DEVELOPMENT
-    if(PveGapSurveyRequested()||OakCohortRequested()||HanamiYoshinoRequested())return false;
+    if(PveGapSurveyRequested()||OakCohortRequested()||HanamiYoshinoRequested()||RiverRockDryRequested())return false;
     if(FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiSourceStudy")))return false;
     if(ReviewedV2Requested())return ReviewedV2CommandMask()!=ReviewedPreview::PublicDefault;
     const TCHAR* Args=FCommandLine::Get();FString Dir;

@@ -32,6 +32,7 @@
 #include "StudioCC0TrialNative.h"
 #include "StudioCC0ProductionTextures.h"
 #include "StudioBermudaTrialNative.h"
+#include "StudioRiverDryNative.h"
 #include "StudioShrubOpticalNative.h"
 #include "StudioShrubPopulationNative.h"
 #include "Components/DirectionalLightComponent.h"
@@ -82,6 +83,7 @@ struct FWildwoodStudioRun
     WildwoodStudio::FStudioCC0Trial CC0Trial;
     WildwoodStudio::FStudioCC0ProductionTextures CC0Textures;
     WildwoodStudio::FStudioBermudaTrial BermudaTrial;
+    WildwoodStudio::RiverSuccession::FStudioRiverDryOwner RiverDry;
     WildwoodStudio::ShrubPopulation::FOwner ShrubPopulation;
     TMap<FIntPoint,WildwoodStudio::Ecology::Shrub03::PlanDiagnostics> ShrubOpportunities;
     using FTileMap=TMap<FIntPoint,TUniquePtr<WildwoodStudio::ForestArt::FNativeTile>>;
@@ -504,6 +506,7 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
     Tiles.Add(Key,MoveTemp(Tile));
     Run.PhotoRelief.Remember(Key,Canopy,Plan);
     Run.BermudaTrial.Remember(Key,Canopy,Plan);
+    Run.RiverDry.Remember(Key,Canopy,Plan);
     if(!Canopy&&Plan.GrassSwardTier){
         UE_LOG(LogTemp,Display,TEXT("STUDIO_GRASS_SWARD_TILE tile=%d,%d tier=%u target=%u requested=%u actual=%u parents=%u suitable_m2=%.6f ellipse_sum_m2=%.6f ordinary=%d total=%d cap=%u actual_tile_build=1 optical_cover=0"),Key.X,Key.Y,Plan.GrassSwardTier,Plan.GrassSwardTarget,Plan.GrassSwardRequested,Plan.GrassSwardAccepted,Plan.GrassSwardParents,Plan.GrassSwardAreaM2,Plan.GrassSwardEnvelopeM2,int32(Plan.Items.size()-Plan.GrassSwardAccepted),int32(Plan.Items.size()),WildwoodStudio::Ecology::GrassSwardCap(Plan.GrassSwardTier));
     }
@@ -584,6 +587,7 @@ bool AIsland::BuildStudio()
     if(!WildwoodStudio::ForestArt::MeasureNativeCrowns(Run.Crowns,CrownError,Run.WindMode)){UE_LOG(LogTemp,Error,TEXT("STUDIO_ART crown admission failed: %s"),*CrownError);Run.WindMode.End();return false;}
     if(Run.HanamiWalk.Found&&!Run.Crowns.Yoshino)return false;
     if(!Run.ShrubPopulation.Begin(*this,Run.Crowns.CC0Production)){UE_LOG(LogTemp,Error,TEXT("STUDIO_SHRUB_POPULATION_FAIL exact private variant approval, scope or graph unavailable"));return false;}
+    if(!Run.RiverDry.Begin(*this,Run.Crowns.CC0Production)){UE_LOG(LogTemp,Error,TEXT("STUDIO_RIVERROCK_FAIL exact private source receipt/scope unavailable"));return false;}
     if(!Run.BermudaTrial.Begin(*this,Run.Crowns.CC0Production)){UE_LOG(LogTemp,Error,TEXT("STUDIO_BERMUDA_FAILED exact private approval, scope or asset/render UV unavailable"));return false;}
 #if UE_BUILD_DEVELOPMENT && !WITH_EDITOR
     if(FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioCookProof"))&&FApp::IsUnattended()){
@@ -973,6 +977,7 @@ void AIsland::AdvanceStudio(float Delta)
             else Run.GroundLife.ReleaseArt(*It.Value());
             Run.PhotoRelief.Forget(*this,It.Key(),&Tiles==&Run.CanopyTiles);
             Run.BermudaTrial.Forget(*this,It.Key(),&Tiles==&Run.CanopyTiles);
+            Run.RiverDry.Forget(*this,It.Key(),&Tiles==&Run.CanopyTiles);
             WildwoodStudio::ForestArt::RetireTile(*this,*It.Value());It.RemoveCurrent();return true;
         }
         return false;
@@ -981,6 +986,7 @@ void AIsland::AdvanceStudio(float Delta)
         if(RetireKey.IsSet()){Run.ShrubPopulation.Retire(*this,RetireKey.GetValue());return;}}
     if(Trim(Run.NearTiles,NearRadius+2)||Trim(Run.CanopyTiles,CanopyRadius+2))return;
     if(BuildNearest(true,2)||BuildNearest(false,2))return;
+    if(Run.RiverDry.Active&&Surface)Run.RiverDry.Advance(*this,*Surface,FVector2D(Local.X*.01,Local.Y*.01),Run.SpawnM,Run.SpawnYaw,Now,Run.PopulationSeed,Run.Field,Run.Mesh);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     if(Run.ShrubPopulation.Active&&Surface){
         using namespace WildwoodStudio::Ecology::Shrub03;
@@ -1041,6 +1047,7 @@ void AIsland::EndStudio()
     StudioRun->FinishCanopyPlanning();
     StudioRun->ShrubPopulation.End(*this);
     StudioRun->BermudaTrial.End(*this);
+    StudioRun->RiverDry.End(*this);
     StudioRun->PhotoRelief.End(*this);
     StudioRun->GroundLife.End();
     StudioRun->CC0Trial.End();
