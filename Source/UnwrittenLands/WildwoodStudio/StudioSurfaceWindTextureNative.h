@@ -123,7 +123,7 @@ public:
     // actual AIsland owner separately, never reapplies gust or predicts.
     bool StationSeries(const AIsland& Isle,const UMaterialInstanceDynamic& MID,double Now) const{
         const auto Mean=Isle.WindAt(Now);
-        if(!GustStreamline::MeanMatches(Mean))return false;
+        if(!GustStreamline::HasCorridor()||!GustStreamline::MeanMatches(Mean))return false;
         if(!WitnessScope(Isle.GetWorld(),Isle.HasAuthority()))return false;
         const bool PairAvailable=bBound&&Before!=INDEX_NONE&&After!=INDEX_NONE;
         double BlendExpected=0.;
