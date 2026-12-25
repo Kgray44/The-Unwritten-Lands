@@ -49,6 +49,7 @@ inline bool HanamiMappedV4Requested(){return FParse::Param(FCommandLine::Get(),T
 inline bool HanamiMappedV3Requested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiMappedV3"));}
 inline bool HanamiMappedV2Requested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiMappedV2"));}
 inline bool HanamiYoshinoRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiYoshinoTrial"));}
+inline bool HanamiIndyAdultRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiIndyAdultTrial"));}
 inline bool HanamiYoshinoCommandScope()
 {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
@@ -66,6 +67,7 @@ inline bool HanamiYoshinoCommandScope()
 inline bool ProjectEnabled(const UWorld* World)
 {
     const TCHAR* Args=FCommandLine::Get();FString Dir;
+    FString IndyValue;if(FParse::Value(Args,TEXT("StudioHanamiIndyAdultTrial="),IndyValue)||(HanamiIndyAdultRequested()&&(!HanamiYoshinoCommandScope()||!HanamiMappedV7Requested()||!FParse::Param(Args,TEXT("StudioHanamiNaturalPassageTrial")))))return false;
     FString GeographyValue;if(FParse::Value(Args,TEXT("StudioHanamiGeographySurvey="),GeographyValue)||(FParse::Param(Args,TEXT("StudioHanamiGeographySurvey"))&&!HanamiYoshinoCommandScope()))return false;
     FString NativeHanamiValue,NativePetalValue,NativeMappedValue,NativeMappedV3Value,NativeMappedV4Value,NativeMappedV5Value,NativeMappedV6Value,NativeMappedV7Value;if((HanamiMappedV7Requested()||FParse::Value(Args,TEXT("StudioHanamiMappedV7="),NativeMappedV7Value)||HanamiMappedV6Requested()||FParse::Value(Args,TEXT("StudioHanamiMappedV6="),NativeMappedV6Value)||HanamiMappedV5Requested()||FParse::Value(Args,TEXT("StudioHanamiMappedV5="),NativeMappedV5Value)||HanamiMappedV4Requested()||FParse::Value(Args,TEXT("StudioHanamiMappedV4="),NativeMappedV4Value)||HanamiMappedV3Requested()||FParse::Value(Args,TEXT("StudioHanamiMappedV3="),NativeMappedV3Value)||HanamiMappedV2Requested()||FParse::Value(Args,TEXT("StudioHanamiMappedV2="),NativeMappedValue)||HanamiYoshinoRequested()||FParse::Value(Args,TEXT("StudioHanamiYoshinoTrial="),NativeHanamiValue)||FParse::Param(Args,TEXT("StudioHanamiWalk"))||FParse::Param(Args,TEXT("StudioHanamiPetalGroundTrial"))||FParse::Value(Args,TEXT("StudioHanamiPetalGroundTrial="),NativePetalValue))&&!HanamiYoshinoCommandScope())return false;
     FString HanamiValue;if(FParse::Value(Args,TEXT("StudioHanamiSourceStudy="),HanamiValue))return false;

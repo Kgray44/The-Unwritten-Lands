@@ -14,6 +14,13 @@
 #else
 #define STUDIO_HANAMI_PASSAGE_PIN 0
 #endif
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT && __has_include("StudioHanamiIndyPassagePrivate.h")
+#include "StudioHanamiIndyPassagePrivate.h"
+#define STUDIO_HANAMI_INDY_PASSAGE_PIN 1
+#else
+#define STUDIO_HANAMI_INDY_PASSAGE_PIN 0
+#endif
+
 #include "HanamiMappedBiome.h"
 #include "Misc/FileHelper.h"
 #include "HAL/FileManager.h"
@@ -219,6 +226,14 @@ bool BeginBiomePopulation(FWildwoodStudioRun& Run,const UWorld* World,const Wild
             if(PassageRequested){
 #if STUDIO_HANAMI_PASSAGE_PIN
                 if(!WildwoodStudio::HanamiPassage::Private::AProfile.Valid())return false;
+                if(WildwoodStudio::HanamiIndyAdultRequested()){
+#if STUDIO_HANAMI_INDY_PASSAGE_PIN
+                    if(!WildwoodStudio::HanamiPassage::Private::IndyAProfile.Valid())return false;
+#else
+                    return false;
+#endif
+                }
+
                 Run.HanamiPassage=true;
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_NATURAL_PASSAGE admitted=1 source_form=A native_scale=1 lower_wood_slab_m=1.8 cells=%d known_wood_only=1 leaf_clearance=0 full_body_clearance=0"),int32(WildwoodStudio::HanamiPassage::Private::AProfile.Cells.size()));
 #else
@@ -309,11 +324,20 @@ bool ClearStudioArt(const FWildwoodStudioRun& Run,const WildwoodStudio::ForestAr
     // scenic arrival heading. Low rooted foliage remains freely walkable.
     if(Run.HanamiPassage&&P.Kind==Role::Yoshino){
 #if STUDIO_HANAMI_PASSAGE_PIN
-        if(P.Variant!=0||P.Scale!=1.)return false;
+        if(P.Scale!=1.)return false;
         namespace Passage=WildwoodStudio::HanamiPassage;
+        const Passage::Profile* SourceProfile=&Passage::Private::AProfile;
+        if(P.Variant!=0){
+#if STUDIO_HANAMI_INDY_PASSAGE_PIN
+            if(P.Variant!=IndyAdultYoshinoVariant)return false;
+            SourceProfile=&Passage::Private::IndyAProfile;
+#else
+            return false;
+#endif
+        }
         const Passage::Tree Tree{P.X,P.Y,P.Z,P.Yaw,P.Scale};
         const auto Check=[&](const Unwritten::Hanami::Point& A,const Unwritten::Hanami::Point& B){
-            return Passage::KnownWoodPassage(Passage::Private::AProfile,Tree,{A.X,A.Y,A.Z},{B.X,B.Y,B.Z},
+            return Passage::KnownWoodPassage(*SourceProfile,Tree,{A.X,A.Y,A.Z},{B.X,B.Y,B.Z},
                 [&](double X,double Y){return PopulationSite(Run,X,Y);});};
         const auto First=Check(Run.HanamiWalk.Approach,Run.HanamiWalk.Grove),Second=Check(Run.HanamiWalk.Grove,Run.HanamiWalk.Bank);
         if(!First.Valid||!Second.Valid||First.KnownWoodIntersects||Second.KnownWoodIntersects)return false;
