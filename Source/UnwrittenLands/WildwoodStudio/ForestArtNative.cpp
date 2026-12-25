@@ -570,7 +570,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
     {Error=TEXT("Invalid isolated Studio tile owner or budget");return false;}
     Out=FNativeTile{};
     const bool SeatWitness=FParse::Param(FCommandLine::Get(),TEXT("StudioSeatWitness"));
-    FString ShrubDir;const bool CompleteShrubSeats=SeatWitness&&(WildwoodStudio::ShrubOptical::Scope(Owner,ShrubDir)||WildwoodStudio::ShrubPopulation::Scope(Owner,ShrubDir));
+    FString ShrubDir;const bool CompleteShrubSeats=SeatWitness&&(WildwoodStudio::ShrubOptical::Scope(Owner,ShrubDir)||WildwoodStudio::ShrubPopulation::Scope(Owner,ShrubDir)||WildwoodStudio::PveGapSurveyCommandScope());
     if(SeatWitness)Out.SeatedItems.Reserve(int32(Plan.Items.size()));
     if(!TerrainSurface)TerrainSurface=Cast<UPrimitiveComponent>(&Root);
     if(!TerrainSurface||!TerrainSurface->IsRegistered()||TerrainSurface->GetOwner()!=&Owner)

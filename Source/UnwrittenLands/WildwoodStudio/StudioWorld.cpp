@@ -17,6 +17,8 @@
 #include "StudioHydraulicWitness.h"
 #include "StudioArrivalPlan.h"
 #include "StudioRoute.h"
+#include "PveGapPilot.h"
+#include "Engine/SkeletalMesh.h"
 #include "StudioGroundNative.h"
 #include "ForestArtNative.h"
 #include "ForestArt.h"
@@ -1580,6 +1582,54 @@ bool AIsland::StudioShrubPopulationTarget(const FVector2D& AnchorM,const AActor*
         }
     }
     return false;
+}
+// Read-only candidate survey. Never call PveGapPilot::Admit from here: route
+// clearance and physical compound collision remain unqualified.
+bool AIsland::StudioPveGapSurvey(const FVector2D& AnchorM,const AActor* Ignore,int32 Station,int32& GeometricCandidates) const
+{
+    using namespace WildwoodStudio;using namespace WildwoodStudio::ForestArt;
+    if(!PveGapSurveyCommandScope()||!StudioRun||!Surface||!Ready||!HasAuthority()||Station<0||Station>=4)return false;
+    int32 N=0,F=0;if(!StudioCoverageResident(AnchorM,N,F))return false;
+    const auto& Run=*StudioRun;const auto Frame=GetActorTransform();
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(StudioPveGapSurvey),true);if(Ignore)Params.AddIgnoredActor(Ignore);
+    GeometricCandidates=0;int32 Checked=0;
+    // 25 exact signed metre-grid positions per actual resident station. The
+    // nearest 5x5 tile halo includes all current actual native source bounds.
+    const FIntPoint Base(FMath::RoundToInt(AnchorM.X),FMath::RoundToInt(AnchorM.Y));
+    for(int32 Y=-2;Y<=2;++Y)for(int32 X=-2;X<=2;++X){
+        const FIntPoint Cell=Base+FIntPoint(X*4,Y*4);const FVector2D M(Cell.X,Cell.Y);++Checked;
+        const auto Q=ArtSite(Run,M.X,M.Y);const auto Id=PveGapPilot::StableId(Run.PopulationSeed,Cell.X,Cell.Y);
+        const double Arrival=FVector2D::Distance(M,Run.SpawnM);
+        const FVector Center=Frame.TransformPosition(FVector(M.X*100.,M.Y*100.,Q.HeightM*100.));
+        const auto Emit=[&](const TCHAR* Reason,double Crown,double Physical,int32 Rows){UE_LOG(LogTemp,Display,TEXT("STUDIO_PVE_GAP_CANDIDATE station=%d id=%016llx xy=%d,%d z_m=%.6f moisture=%.6f exposure=%.6f canopy=%.6f slope=%.6f arrival_m=%.6f crown_edge_m=%.6f physical_edge_m=%.6f live_rows=%d result=%s route_clearance_proven=0 collision_qualified=0 placement=0"),Station,static_cast<unsigned long long>(Id),Cell.X,Cell.Y,Q.HeightM,Q.Moisture,Q.Exposure,Q.CanopyPotential,Q.Slope,Arrival,Crown,Physical,Rows,Reason);};
+        if(!Q.Valid||Q.Wet||Q.Channel||Q.WaterDepthM<0.||Q.WaterDepthM>.001||Q.Slope<0.||Q.Slope>.20||Q.Moisture<.30||Q.Moisture>.82||Q.Exposure<.25||Q.Exposure>.80||Q.CanopyPotential<.20||Q.CanopyPotential>.80||Q.DrainageDistanceM<3.||Arrival<36.){Emit(TEXT("habitat"),0.,0.,0);continue;}
+        bool Ground=true;
+        for(int32 I=-1;I<8;++I){const double A=I*PI/4.;const FVector2D P=I<0?M:M+FVector2D(FMath::Cos(A),FMath::Sin(A))*.5;const auto S=ArtSite(Run,P.X,P.Y);
+            if(!S.Valid||S.Wet||S.Channel||S.WaterDepthM<0.||S.WaterDepthM>.001||S.Slope>.20){Ground=false;break;}
+            const FVector W=Frame.TransformPosition(FVector(P.X*100.,P.Y*100.,S.HeightM*100.));FHitResult Hit;
+            if(!GetWorld()->LineTraceSingleByChannel(Hit,W+FVector(0,0,50.),W-FVector(0,0,50.),ECC_Visibility,Params)||Hit.GetComponent()!=Surface||FMath::Abs(Hit.ImpactPoint.Z-W.Z)>1.){Ground=false;break;}}
+        if(!Ground){Emit(TEXT("dry_root_ring"),0.,0.,0);continue;}
+        const auto Key=TileAt(M);double Crown=100.,Physical=100.;int32 Rows=0;bool Complete=true;TSet<uint64> IDs;
+        const auto BoxDistance=[&](const FBox& B){return .01*FMath::Sqrt(FMath::Square(FMath::Max3(B.Min.X-Center.X,Center.X-B.Max.X,0.))+FMath::Square(FMath::Max3(B.Min.Y-Center.Y,Center.Y-B.Max.Y,0.)));};
+        for(const auto* Map:{&Run.NearTiles,&Run.CanopyTiles})for(int32 DY=-2;DY<=2&&Complete;++DY)for(int32 DX=-2;DX<=2&&Complete;++DX){
+            const auto* Entry=Map->Find(Key+FIntPoint(DX,DY));if(!Entry||!Entry->IsValid()||unsigned((**Entry).SeatedItems.Num())!=(**Entry).Instances){Complete=false;break;}
+            for(const auto& Item:(**Entry).SeatedItems){++Rows;auto* C=Item.Component.Get();if(!C||!C->IsRegistered()||!Item.Id||Item.Id==Id||IDs.Contains(Item.Id)){Complete=false;break;}IDs.Add(Item.Id);
+                if(auto* B=Cast<UInstancedSkinnedMeshComponent>(C)){FTransform Pose;auto* Asset=Cast<USkeletalMesh>(B->GetSkinnedAsset());if(!Asset||!Item.SkinId.IsValid()||!B->GetInstanceTransform(Item.SkinId,Pose,true)){Complete=false;break;}
+                    const FBox Bounds=Asset->GetBounds().GetBox().TransformBy(Pose);if(!Bounds.IsValid){Complete=false;break;}Crown=FMath::Min(Crown,BoxDistance(Bounds));
+                }else if(auto* StaticBatch=Cast<UHierarchicalInstancedStaticMeshComponent>(C)){FTransform Pose;if(!StaticBatch->GetStaticMesh()||Item.StaticIndex<0||!StaticBatch->GetInstanceTransform(Item.StaticIndex,Pose,true)){Complete=false;break;}
+                    // Do not silently remove existing ground growth. The exact
+                    // broad-root footprint needs visibly clear native ground.
+                    const FBox Bounds=StaticBatch->GetStaticMesh()->GetBoundingBox().TransformBy(Pose);if(!Bounds.IsValid||BoxDistance(Bounds)<.5){Complete=false;break;}
+                }else {Complete=false;break;}
+                if(auto* Proxy=Item.PhysicalCollider.Get()){if(!Proxy->IsRegistered()){Complete=false;break;}Physical=FMath::Min(Physical,BoxDistance(Proxy->Bounds.GetBox()));}
+            }
+        }
+        if(!Complete){Emit(TEXT("halo_or_existing_art"),Crown,Physical,Rows);continue;}
+        if(Crown<PveGapPilot::RequiredCrownHaloM||Physical<1.5){Emit(TEXT("native_clearance"),Crown,Physical,Rows);continue;}
+        if(GetWorld()->OverlapBlockingTestByChannel(Center+FVector(0,0,100.),FQuat::Identity,ECC_Pawn,FCollisionShape::MakeCapsule(50.,90.),Params)){Emit(TEXT("physical_overlap"),Crown,Physical,Rows);continue;}
+        ++GeometricCandidates;Emit(TEXT("geometric_candidate_pending_route_and_collider"),Crown,Physical,Rows);
+    }
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_PVE_GAP_STATION station=%d checked=%d geometric=%d actual_live=1 terrain_mutation=0 asset_loaded=0 route_clearance_proven=0 collision_qualified=0 placement=0"),Station,Checked,GeometricCandidates);return Checked==25;
 }
 bool AIsland::StudioShrubRootSeat(const FVector2D& LocalM,int32 Variant,const AActor* Ignore,FVector& ActualRoot) const
 {
