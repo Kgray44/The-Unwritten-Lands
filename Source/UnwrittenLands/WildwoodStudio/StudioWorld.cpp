@@ -194,9 +194,9 @@ bool BeginBiomePopulation(FWildwoodStudioRun& Run,const UWorld* World,const Wild
             const auto OutletLocal=Layout.Local(Layout.OutletSill.X,Layout.OutletSill.Y);
             for(double Offset:{6.,-6.,9.,-9.,12.,-12.}){const auto Q=Layout.World(OutletLocal.X+Offset,OutletLocal.Y);const auto Surface=Sample(Q.X,Q.Y);if(Unwritten::Hanami::Dry(Surface)){Anchors.OutletBank={Q.X,Q.Y,Surface.HeightM};Anchors.ActualOutletDry=true;break;}}
             if(!Layout.Valid||!Walk.Found||!Lake.Valid||!Lake.Pond||!Lake.Wet||Lake.WaterDepthM<=.08||!Anchors.ActualIslandDry)return false;
-            const bool Whole=WildwoodStudio::HanamiMappedV2Requested();
-            Data=Whole?Unwritten::Hanami::AuthorRosewaterWholeMap(Spec,Anchors,Layout,Sample):Unwritten::Hanami::AuthorRosewaterMap(Spec,Anchors,Sample);
-            if(Data)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_MAPPED_RECIPE version=%d name=%s region_count=%llu actual_physical_recipe=%u release=0"),Whole?2:1,UTF8_TO_TCHAR(Data->Name.c_str()),static_cast<unsigned long long>(Data->Size),Spec.Version);
+            const bool Bloom=WildwoodStudio::HanamiMappedV3Requested(),Whole=WildwoodStudio::HanamiMappedV2Requested();
+            Data=Bloom?Unwritten::Hanami::AuthorRosewaterBloomCatchment(Spec,Anchors,Layout,Sample):Whole?Unwritten::Hanami::AuthorRosewaterWholeMap(Spec,Anchors,Layout,Sample):Unwritten::Hanami::AuthorRosewaterMap(Spec,Anchors,Sample);
+            if(Data)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_MAPPED_RECIPE version=%d name=%s region_count=%llu actual_physical_recipe=%u release=0"),Bloom?3:Whole?2:1,UTF8_TO_TCHAR(Data->Name.c_str()),static_cast<unsigned long long>(Data->Size),Spec.Version);
             UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_GEOGRAPHY_PLAN revision=%u layout_seed=%016llx lake_center=%.6f,%.6f lake_depth_m=%.6f lake_stage_m=%.6f island=%.6f,%.6f island_dry_sample=1 ridge_dry_sample=%d outlet_dry_sample=%d falls_top=%.6f,%.6f falls_foot=%.6f,%.6f native_collision_pending=1 lake_qualified=0 island_qualified=0"),Spec.Version,Spec.Seed,Layout.LakeCenter.X,Layout.LakeCenter.Y,Lake.WaterDepthM,Lake.WaterSurfaceM,Anchors.IslandCrown.X,Anchors.IslandCrown.Y,int32(Anchors.ActualRidgeDry),int32(Anchors.ActualOutletDry),Layout.FallsTop.X,Layout.FallsTop.Y,Layout.FallsFoot.X,Layout.FallsFoot.Y);
         }else{
             Walk=Unwritten::Hanami::Discover(Spec,Sample);Data=Unwritten::Hanami::AuthorRecipe(Spec,Walk);

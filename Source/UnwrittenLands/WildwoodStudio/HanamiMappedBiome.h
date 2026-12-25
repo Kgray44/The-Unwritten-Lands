@@ -109,4 +109,73 @@ template<class Sample> std::optional<Map::Recipe> AuthorRosewaterWholeMap(const 
         D.Targets.Rows[unsigned(Family)]={1,96,2,1,72,98,78,55,28,44,88,42,87};
     return R.Fingerprint(Terrain)?Base:std::nullopt;
 }
+// Third explicit mapped ecology candidate: a complete signature catchment,
+// not the minimum route-grove experiment or a new terrain generator. The
+// same physical population planner and admitted native source remain in use.
+template<class Sample> std::optional<Map::Recipe> AuthorRosewaterBloomCatchment(const TerrainRecipe& Terrain,const RegionAnchors& A,
+    const WildwoodStudio::Rosewater::Layout& Layout,const Sample& Surface)
+{
+    auto Base=AuthorRosewaterWholeMap(Terrain,A,Layout,Surface);if(!Base)return {};
+    auto& R=*Base;R.Name="rosewater-hollow-v3";
+    using F=Map::Family;
+    // The optional ridge belongs to the unchanged mixed background here.
+    // Its actual terrain, native slope and family weights do not change.
+    for(std::size_t I=0;I<R.Size;++I)if(R.Regions[I].Definition.RegionId==0x48410116u){
+        for(std::size_t J=I+1;J<R.Size;++J)R.Regions[J-1]=std::move(R.Regions[J]);
+        --R.Size;R.Regions[R.Size]={};break;
+    }
+    auto Find=[&](std::uint32_t Id)->Map::Region*{for(std::size_t I=0;I<R.Size;++I)if(R.Regions[I].Definition.RegionId==Id)return &R.Regions[I];return nullptr;};
+    auto Add=[&](const char* Name,std::uint32_t Id)->Map::Region*{
+        if(auto* Q=Find(Id))return Q;
+        if(R.Size>=R.Regions.size())return nullptr;
+        auto& Q=R.Regions[R.Size++];Q.Name=Name;Q.Definition.RegionId=Id;Q.Definition.Normal=R.Regions[0].Definition.Normal;return &Q;
+    };
+    auto* West=Find(0x48410112u);auto* East=Find(0x48410208u);auto* Meadow=Find(0x48410114u);
+    auto* South=Add("southern-flowering-riparian-groves",0x48410117u);auto* North=Add("northern-flowering-groves",0x48410309u);
+    if(!West||!East||!Meadow||!South||!North||!Find(0x48410115u))return {};
+    South->Name="southern-flowering-riparian-groves";
+    const auto Center=[&](double X,double Y,Point& Out){
+        for(bool Strict:{true,false})for(double DX:{0.,-8.,8.,-16.,16.,-24.,24.,-32.,32.})for(double DY:{0.,-8.,8.,-16.,16.,-24.,24.,-32.,32.}){
+            const auto P=Layout.World(X+DX,Y+DY);const auto Q=Surface(P.X,P.Y);
+            const bool RootGrade=Dry(Q)&&Q.DrainageDistanceM>=3.;
+            const bool DistrictGrade=Q.Valid&&!Q.Wet&&!Q.Channel&&!Q.Pond&&Q.WaterDepthM<=.001&&Q.DrainageDistanceM>=3.&&Q.Slope<=.60&&Q.NormalZ>=.85;
+            if(Strict?RootGrade:DistrictGrade){Out={P.X,P.Y,Q.HeightM};return true;}
+        }
+        return false;
+    };
+    Point N,S;if(!Center(Layout.LakeX-.18*Layout.E,.65*Layout.E,N)||!Center(Layout.LakeX+.15*Layout.E,-.67*Layout.E,S))return {};
+    const auto SetDistrict=[&](Map::Region& Q,Point P,double Radius,bool Shore){
+        const double Outer=std::min(Radius,std::hypot(P.X-A.IslandCrown.X,P.Y-A.IslandCrown.Y)-18.);
+        if(Outer<72.)return false;
+        Q.X=P.X;Q.Y=P.Y;Q.InnerM=Outer*.70;Q.OuterM=Outer;Q.JitterM=8.;
+        auto& D=Q.Definition;D.Accent={YoshinoLineage,.97,4.,23.,.25};
+        // Strong signature in woodland / mature cores. Existing shared
+        // family allocation gives natural openings, succession and moisture
+        // transitions. No invented cultivar, no extra canopy population.
+        D.Targets.Rows[unsigned(F::OldGrowth)]={10,82,6,2,86,97,87,55,12,25,93,62,83};
+        D.Targets.Rows[unsigned(F::Hardwood)]={6,86,6,2,76,97,87,63,24,42,85,44,68};
+        D.Targets.Rows[unsigned(F::Mixed)]={10,81,7,2,66,96,83,64,30,44,82,46,62};
+        D.Targets.Rows[unsigned(F::Young)]={8,76,14,2,41,92,73,84,46,64,66,32,51};
+        D.Targets.Rows[unsigned(F::Mossy)]={9,79,7,5,76,95,84,74,18,30,89,53,100};
+        D.Targets.Rows[unsigned(F::Riparian)]=Shore?
+            Verdant::Ecoregions::Profile{6,77,7,10,66,95,82,88,39,52,85,48,98}:
+            Verdant::Ecoregions::Profile{8,81,7,4,69,96,83,84,35,50,86,44,96};
+        D.Targets.Rows[unsigned(F::Marsh)]={4,61,7,28,58,83,70,89,53,66,76,43,97};
+        D.Targets.Rows[unsigned(F::Meadow)]={6,73,18,3,27,45,33,28,91,85,35,8,24};
+        D.Targets.Rows[unsigned(F::Clearing)]={8,76,13,3,42,64,50,67,73,70,56,37,49};
+        D.Targets.Rows[unsigned(F::Mountain)]={22,64,11,3,66,77,62,51,29,42,64,42,44};
+        D.Targets.Rows[unsigned(F::Storm)]={20,63,13,4,40,69,54,78,41,61,62,70,59};
+        return true;
+    };
+    if(!SetDistrict(*West,{West->X,West->Y,0.},.57*Layout.E,false)||
+       !SetDistrict(*East,{East->X,East->Y,0.},.54*Layout.E,false)||
+       !SetDistrict(*North,N,.48*Layout.E,false)||!SetDistrict(*South,S,.49*Layout.E,true))return {};
+    // Protect the explicit sunlit meadow as a distinct open ecological
+    // region even when it overlaps a broad signature district.
+    Meadow->InnerM=9.;Meadow->OuterM=30.;Meadow->JitterM=4.;
+    auto& M=Meadow->Definition;
+    for(F Family:{F::OldGrowth,F::Hardwood,F::Mixed,F::Young,F::Mossy,F::Riparian,F::Marsh,F::Meadow,F::Clearing,F::Mountain,F::Storm})
+        M.Targets.Rows[unsigned(Family)]={13,20,61,6,22,9,15,25,94,88,22,9,20};
+    return R.Fingerprint(Terrain)?Base:std::nullopt;
+}
 }

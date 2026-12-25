@@ -42,14 +42,15 @@ inline bool OakCohortCommandScope()
     return false;
 #endif
 }
+inline bool HanamiMappedV3Requested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiMappedV3"));}
 inline bool HanamiMappedV2Requested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiMappedV2"));}
 inline bool HanamiYoshinoRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiYoshinoTrial"));}
 inline bool HanamiYoshinoCommandScope()
 {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     const TCHAR* Args=FCommandLine::Get();FString Dir,Value;
-    if(!HanamiYoshinoRequested()||!FApp::IsUnattended()||ReviewedV2Requested()||FParse::Param(Args,TEXT("StudioLocalPreviewV1"))||
-       FParse::Value(Args,TEXT("StudioHanamiYoshinoTrial="),Value)||FParse::Value(Args,TEXT("StudioHanamiMappedV2="),Value)||!FParse::Value(Args,TEXT("UserDir="),Dir))return false;
+    if(!HanamiYoshinoRequested()||(HanamiMappedV2Requested()&&HanamiMappedV3Requested())||!FApp::IsUnattended()||ReviewedV2Requested()||FParse::Param(Args,TEXT("StudioLocalPreviewV1"))||
+       FParse::Value(Args,TEXT("StudioHanamiYoshinoTrial="),Value)||FParse::Value(Args,TEXT("StudioHanamiMappedV2="),Value)||FParse::Value(Args,TEXT("StudioHanamiMappedV3="),Value)||!FParse::Value(Args,TEXT("UserDir="),Dir))return false;
     for(const TCHAR* F:{TEXT("WildwoodStudioProject"),TEXT("WildwoodStudioCoverage"),TEXT("StudioSeatWitness"),TEXT("StudioCC0Production"),TEXT("WaymarkTest"),TEXT("WayfinderReview"),TEXT("RenderOffscreen"),TEXT("SaveToUserDir"),TEXT("StudioBiomePopulationTrial"),TEXT("StudioHanamiWalk"),TEXT("StudioHydraulicWitness")})if(!FParse::Param(Args,F))return false;
     for(const TCHAR* F:{TEXT("StudioHanamiSourceStudy"),TEXT("StudioMixedForestWalk"),TEXT("StudioOakCohort"),TEXT("StudioPveGapSurvey"),TEXT("StudioWoodOcclusionTrial"),TEXT("StudioLeafTintWitness"),TEXT("StudioVendorGrassTrial"),TEXT("StudioVendorGrassDenseTrial"),TEXT("StudioVendorGrassMeadowTrial"),TEXT("StudioHumidForestFloorTrial"),TEXT("StudioGroundArtTrial"),TEXT("StudioShrubPopulationTrial"),TEXT("StudioControlledGustStrong"),TEXT("StudioWaveActionPreview")})if(FParse::Param(Args,F))return false;
     FPaths::NormalizeDirectoryName(Dir);
@@ -61,7 +62,7 @@ inline bool HanamiYoshinoCommandScope()
 inline bool ProjectEnabled(const UWorld* World)
 {
     const TCHAR* Args=FCommandLine::Get();FString Dir;
-    FString NativeHanamiValue,NativePetalValue,NativeMappedValue;if((HanamiMappedV2Requested()||FParse::Value(Args,TEXT("StudioHanamiMappedV2="),NativeMappedValue)||HanamiYoshinoRequested()||FParse::Value(Args,TEXT("StudioHanamiYoshinoTrial="),NativeHanamiValue)||FParse::Param(Args,TEXT("StudioHanamiWalk"))||FParse::Param(Args,TEXT("StudioHanamiPetalGroundTrial"))||FParse::Value(Args,TEXT("StudioHanamiPetalGroundTrial="),NativePetalValue))&&!HanamiYoshinoCommandScope())return false;
+    FString NativeHanamiValue,NativePetalValue,NativeMappedValue,NativeMappedV3Value;if((HanamiMappedV3Requested()||FParse::Value(Args,TEXT("StudioHanamiMappedV3="),NativeMappedV3Value)||HanamiMappedV2Requested()||FParse::Value(Args,TEXT("StudioHanamiMappedV2="),NativeMappedValue)||HanamiYoshinoRequested()||FParse::Value(Args,TEXT("StudioHanamiYoshinoTrial="),NativeHanamiValue)||FParse::Param(Args,TEXT("StudioHanamiWalk"))||FParse::Param(Args,TEXT("StudioHanamiPetalGroundTrial"))||FParse::Value(Args,TEXT("StudioHanamiPetalGroundTrial="),NativePetalValue))&&!HanamiYoshinoCommandScope())return false;
     FString HanamiValue;if(FParse::Value(Args,TEXT("StudioHanamiSourceStudy="),HanamiValue))return false;
     if(FParse::Param(Args,TEXT("StudioHanamiSourceStudy"))){
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
