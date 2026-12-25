@@ -54,7 +54,7 @@ inline bool Apply(const AIsland& Owner,const FVector& Location,const NativeBindi
     const FMaterialParameterInfo DirectionInfo(Binding.Direction),AmplitudeInfo(Binding.Amplitude);
     if(!Binding.Instance->GetVectorParameterValue(DirectionInfo,OldDirection)||
        !Binding.Instance->GetScalarParameterValue(AmplitudeInfo,OldAmplitude))return false;
-    const FLinearColor Intended(Actual.X,Actual.Y,OldDirection.B,OldDirection.A);
+    const FLinearColor Intended(static_cast<float>(Actual.X),static_cast<float>(Actual.Y),OldDirection.B,OldDirection.A);
     Binding.Instance->SetVectorParameterValue(Binding.Direction,Intended);
     Binding.Instance->SetScalarParameterValue(Binding.Amplitude,static_cast<float>(Actual.Amplitude));
     FLinearColor Effective;float EffectiveAmplitude=0;
