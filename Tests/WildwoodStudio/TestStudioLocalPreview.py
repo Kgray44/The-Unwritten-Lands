@@ -56,7 +56,7 @@ class LocalPreview(unittest.TestCase):
         route=(R/'Source/UnwrittenLands/WildwoodStudio/StudioRoute.h').read_text()
         scope=route.split('inline bool LocalPreviewCommandScope()',1)[1].split('FString Value;',1)[0]
         for flag in ('StudioLitterDrifts','StudioCanopyGroundResponse','StudioGroundAccentMotion','StudioGrassBoundsWitness','StudioGrassTightBounds',
-                     'StudioSteepSlopeMaterial','WildwoodStudioWaterOpticsV2Trial'):
+                     'StudioSteepSlopeMaterial','WildwoodStudioWaterOpticsV2Trial','StudioHighlightContrastWitness','StudioHighlightContrastTrial'):
             self.assertIn('TEXT("'+flag+'")',scope)
         self.assertIn('if(FParse::Param(Args,Flag))return false;',scope)
     def test_source_scope_and_native_cook(self):
