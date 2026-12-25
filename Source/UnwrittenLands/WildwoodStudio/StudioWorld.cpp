@@ -317,6 +317,9 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
         if(Canopy&&Run.Crowns.GeologicalLayers)UE_LOG(LogTemp,Display,TEXT("STUDIO_GEOLOGY_ADMISSION tile=%d,%d sampled=%u habitat=%u roll_rejected=%u fit_rejected=%u clearance_rejected=%u"),Key.X,Key.Y,Plan.GeologySampled,Plan.GeologyHabitat,Plan.GeologyRollRejected,Plan.GeologyFitRejected,Plan.GeologyClearanceRejected);
     }
     Tiles.Add(Key,MoveTemp(Tile));
+    if(!Canopy&&Plan.GrassSwardTier){
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_GRASS_SWARD_TILE tile=%d,%d tier=%u target=%u requested=%u actual=%u parents=%u suitable_m2=%.6f ellipse_sum_m2=%.6f ordinary=%d total=%d cap=%u actual_tile_build=1 optical_cover=0"),Key.X,Key.Y,Plan.GrassSwardTier,Plan.GrassSwardTarget,Plan.GrassSwardRequested,Plan.GrassSwardAccepted,Plan.GrassSwardParents,Plan.GrassSwardAreaM2,Plan.GrassSwardEnvelopeM2,int32(Plan.Items.size()-Plan.GrassSwardAccepted),int32(Plan.Items.size()),WildwoodStudio::Ecology::GrassSwardCap(Plan.GrassSwardTier));
+    }
     UE_LOG(LogTemp,Display,TEXT("STUDIO_ART tile=%d,%d canopy=%d placements=%d assemblies=%u max_seat_delta_cm=%.6f"),Key.X,Key.Y,int32(Canopy),int32(Plan.Items.size()),Plan.AcceptedAssemblies,MaxSeat);
     UE_LOG(LogTemp,Display,TEXT("STUDIO_ART_TIME tile=%d,%d canopy=%d build_ms=%.3f"),Key.X,Key.Y,int32(Canopy),1000.*(FPlatformTime::Seconds()-TileStarted));
     if(Run.StreamWitness)UE_LOG(LogTemp,Display,TEXT("STUDIO_STREAM_REGISTER frame=%llu tile=%d,%d canopy=%d ms=%.3f total_game_ms=%.3f"),GFrameCounter,Key.X,Key.Y,int32(Canopy),1000.*(FPlatformTime::Seconds()-PlanFinished),1000.*(FPlatformTime::Seconds()-TileStarted));

@@ -121,11 +121,13 @@ class GroundProof:
         if self.pending is not None or self.summary is not None or self.replacements or (self.sha and (not self.admissions or self.seen!=set(self.expected) or not self.prior)):raise ValueError("Incomplete private ground-art native evidence")
         if not self.sha:return {}
         return {"actual_ground_art_tiles":{"unique_near_tiles":len(self.prior),"actual_tile_events":self.events,"actual_sources":len(self.expected),"native_admissions":self.admissions,"actual_unique_visual_substitutions":len(self.replacement_history),"receipt_sha256":self.sha,"rendered_motion_contact":"NOT_RUN","release_eligible":False}}
-def inspect_art(text, tile_budget=232, production=False,spatial_layers=False,geology_layers=False,ground_art_receipt=None):
+def inspect_art(text, tile_budget=232, production=False,spatial_layers=False,geology_layers=False,ground_art_receipt=None,grass_sward_tier=0):
     if ground_art_receipt is not None and not production:raise ValueError('Private ground-art requires full admitted production palette')
     ground=GroundProof(ground_art_receipt);names=NAMES+GROUND_NAMES if ground.sha else NAMES
     if geology_layers and not spatial_layers:raise ValueError('Geology requires disjoint spatial layers')
     if 'STUDIO_ART failed' in text:raise ValueError('Native Studio admission failed')
+    if grass_sward_tier not in (0,1,2):raise ValueError("Invalid exact grass sward trial tier")
+    sward_groups=set()
     crowns={};visits=0;repeat=0;prior={};rows={};pending=None;roles=Counter();variants={i:set() for i in range(len(names))}
     total=Counter();peak=0;alder_sources={};alder_pending=None;midstory_pending=None
     geology_roles={};geology_summary=None;geology_admission=None;geology_prior={};geology_total=Counter()
@@ -160,10 +162,16 @@ def inspect_art(text, tile_budget=232, production=False,spatial_layers=False,geo
                 alder_pending=None
             elif alder_pending is not None:raise ValueError('Unexpected pending Alder material binding')
             slots=rows.setdefault(k,{})
-            if slot in slots:raise ValueError('Duplicate group')
-            slots[slot]=count
+            sward=' sward=1' in line
+            if sward:
+                if not grass_sward_tier or role!=5 or variant not in (0,1,2) or contact!=1 or (k,slot) in sward_groups:raise ValueError('Unexpected/duplicate sward group')
+                sward_groups.add((k,slot));slots[slot]=slots.get(slot,0)+count
+            else:
+                if slot in slots:raise ValueError('Duplicate ordinary group')
+                slots[slot]=count
         if t:
             x,y,count,assemblies,tree,solid,fallback,rooted=map(int,t.groups()[:8]);pose,ids=t.groups()[8:10];seat=float(t.group(11));k=(x,y);slots=rows.pop(k,{})
+            sward_groups={v for v in sward_groups if v[0]!=k}
             if pending is not None or rows or count>tile_budget or count!=sum(slots.values()) or tree!=sum(n for (r,v,c),n in slots.items() if c==2) or solid+fallback!=sum(n for (r,v,c),n in slots.items() if c==3) or rooted!=sum(n for (r,v,c),n in slots.items() if c==1) or not 0<=seat<=60:raise ValueError('Native tile accounting/seat or collision mismatch')
             pending=(k,count,assemblies,tree,solid,fallback,rooted,pose,ids,seat,slots)
         mid=re.search(r"STUDIO_SPATIAL_MIDSTORY tile=(-?\d+),(-?\d+) mature=(\d+) sapling=(\d+) shrub=(\d+)",line)
