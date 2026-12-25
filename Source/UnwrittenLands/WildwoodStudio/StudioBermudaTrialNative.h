@@ -2,6 +2,7 @@
 #include "CoreMinimal.h"
 #include "BermudaTerrainSeat.h"
 #include "BermudaMicroPatch.h"
+#include "BermudaFeatheredBeds.h"
 #include "UObject/StrongObjectPtr.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
@@ -36,11 +37,15 @@ private:
     struct FResident {TWeakObjectPtr<UInstancedStaticMeshComponent> Component;TArray<uint64> Ids;};
     TMap<FIntPoint,FResident> Resident;
     double NextUpdate=0.;
-    bool MeasuredPacking=false,MicroPacking=false,OrganicBeds=false;
+    bool MeasuredPacking=false,MicroPacking=false,OrganicBeds=false,FeatheredBeds=false;
     Ecology::BermudaMicroPatch::Source MicroData;
-    std::array<TStrongObjectPtr<UStaticMesh>,4> MicroMeshes;
+    Ecology::BermudaFeatheredBeds::Source FeatheredData;
+    std::array<TStrongObjectPtr<UStaticMesh>,Ecology::BermudaFeatheredBeds::Parts> MicroMeshes;
+    unsigned VariantCount()const{return FeatheredBeds?Ecology::BermudaFeatheredBeds::Parts:Ecology::BermudaMicroPatch::Parts;}
+    const Ecology::BermudaMicroPatch::SourcePart& ActivePart(unsigned V)const{return FeatheredBeds?FeatheredData.Mesh[V]:MicroData.Part[V];}
+    bool BeginFeathered(const FString& Dir);
     TMap<FIntPoint,Ecology::BermudaMicroPatch::Plan> MicroPlanned;
-    struct FMicroResident {std::array<FResident,4> Parts;};
+    struct FMicroResident {std::array<FResident,Ecology::BermudaFeatheredBeds::Parts> Parts;};
     TMap<FIntPoint,FMicroResident> MicroResident;
     bool BeginMicro(AActor& Owner,const FString& Dir);
     void RetireMicro(AActor& Owner,FIntPoint Key);

@@ -60,11 +60,11 @@ enum class Disposition { Accepted, Habitat, Fit, Clearance };
 // Callers must provide the existing actual mesh surface/light/patch/physical
 // clearance owner. Both nominal and actual zero-height root are queried, and
 // exactly the former fit and heel callback order/thresholds remain in effect.
-template<class Sampler,class LightAt,class PatchAt,class ClearPatch,class ClearRoot>
-Disposition FitAt(const SourcePart& Part,std::uint64_t Id,double X,double Y,double Yaw,double Weight,
-                 const Sampler& Sample,const LightAt& Light,const PatchAt& Patch,const ClearPatch& Clear,const ClearRoot& RootClear,Seat& Out)
+template<class Sampler,class LightAt,class PatchAt,class ClearPatch,class ClearRoot,class Validator>
+Disposition FitAtChecked(const SourcePart& Part,std::uint64_t Id,double X,double Y,double Yaw,double Weight,
+                 const Sampler& Sample,const LightAt& Light,const PatchAt& Patch,const ClearPatch& Clear,const ClearRoot& RootClear,Seat& Out,const Validator& IsValid)
 {
-    Out={};if(!Id||!ValidPart(Part)||!std::isfinite(X+Y+Yaw+Weight)||Weight<=0.)return Disposition::Habitat;
+    Out={};if(!Id||!IsValid(Part)||!std::isfinite(X+Y+Yaw+Weight)||Weight<=0.)return Disposition::Habitat;
     const auto H=Sample(X,Y);
     if(BermudaSeat::Habitat(H,Light(X,Y,H),Patch(X,Y))<=0.)return Disposition::Habitat;
     if(!std::isfinite(H.HeightM+H.NormalX+H.NormalY+H.NormalZ)||std::abs(H.NormalX*H.NormalX+H.NormalY*H.NormalY+H.NormalZ*H.NormalZ-1.)>.001)return Disposition::Fit;
@@ -85,6 +85,12 @@ Disposition FitAt(const SourcePart& Part,std::uint64_t Id,double X,double Y,doub
     if(!ClearFit)return Disposition::Clearance;
     Out={{Id,X,Y,H.HeightM+(High+Low)/2.,H.NormalX,H.NormalY,H.NormalZ,Yaw,Residual,Weight},Part.Variant,Part.Triangles,unsigned(Part.Roots.size()),Part.ClearanceRadiusM};
     return Disposition::Accepted;
+}
+template<class Sampler,class LightAt,class PatchAt,class ClearPatch,class ClearRoot>
+Disposition FitAt(const SourcePart& Part,std::uint64_t Id,double X,double Y,double Yaw,double Weight,
+                 const Sampler& Sample,const LightAt& Light,const PatchAt& Patch,const ClearPatch& Clear,const ClearRoot& RootClear,Seat& Out)
+{
+    return FitAtChecked(Part,Id,X,Y,Yaw,Weight,Sample,Light,Patch,Clear,RootClear,Out,ValidPart);
 }
 template<class Sampler,class LightAt,class PatchAt,class ClearPatch,class ClearRoot>
 Plan Build(int TileX,int TileY,std::uint64_t Seed,const Source& Data,bool Enabled,const Sampler& Sample,const LightAt& Light,const PatchAt& Patch,const ClearPatch& Clear,const ClearRoot& RootClear)
