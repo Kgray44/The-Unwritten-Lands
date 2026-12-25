@@ -56,7 +56,7 @@ DryPlan PlanDryTile(std::uint64_t Seed,int TX,int TY,const std::vector<Qualified
    for(unsigned V=0;V<=NY&&Dry;++V)for(unsigned U=0;U<=NX;++U){
     const double A=F.MinX+(F.MaxX-F.MinX)*U/NX,B=F.MinY+(F.MaxY-F.MinY)*V/NY;
     const auto Q=sample(X+Co*A-Si*B,Y+Si*A+Co*B);
-    if(!Q.Valid||Q.Wet||Q.Channel||Q.Depth>.001||Q.NZ<=.02||std::hypot(Q.NX,Q.NY)/Q.NZ>.30){Dry=false;break;}
+    if(!Q.Valid||Q.Wet||Q.Channel||Q.DepthM>.001||Q.NZ<=.02||std::hypot(Q.NX,Q.NY)/Q.NZ>.30){Dry=false;break;}
     Crest=std::max(Crest,Fit.Z+F.MaxZ-Q.HeightM);
    }
    if(!Dry){++out.SupportRejected;continue;}if(Crest>.10){++out.CrestRejected;continue;}

@@ -15,7 +15,7 @@ int main(){
  for(std::size_t I=0;I<A.Seats.size();++I){const auto& P=A.Seats[I];const auto& Q=B.Seats[I];assert(P.Id==Q.Id&&P.X==Q.X&&P.Y==Q.Y&&P.Z==Q.Z&&P.Yaw==Q.Yaw&&P.MaxCrest<=.10);assert(P.X-P.Radius>=0.&&P.X+P.Radius<=16.);}
  }
  assert(accepted>0);
- const auto Wet=[](double,double){auto Q=WildwoodStudio::AdaptiveQuery{};Q.Valid=true;Q.Wet=true;Q.Depth=.05;return Q;};
+ const auto Wet=[](double,double){auto Q=WildwoodStudio::AdaptiveQuery{};Q.Valid=true;Q.Wet=true;Q.DepthM=.05;return Q;};
  assert(R::PlanDryTile(9,0,0,{F},Habitat,Wet,Clear).Seats.empty());
  assert(R::PlanDryTile(9,0,0,{F},Habitat,Sample,[](double,double,double){return false;}).Seats.empty());
  F.OpticalReview=false;assert(!F.Valid()&&R::PlanDryTile(9,0,0,{F},Habitat,Sample,Clear).Seats.empty());

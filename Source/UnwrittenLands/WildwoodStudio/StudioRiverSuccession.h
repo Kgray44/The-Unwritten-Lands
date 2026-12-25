@@ -108,7 +108,7 @@ struct StumpFit {bool Valid=false;double ZOffset=0.,MaximumMismatch=0.;};
 template<class PhysicalSample> StumpFit MatchStumpSkirt(const std::vector<FloorPoint>& source,double x,double y,double yaw,double scale,const PhysicalSample& sample){
     StumpFit out;if(source.size()<12||source.size()>256||!std::isfinite(x+y+yaw+scale)||scale<.85||scale>1.15)return out;
     const double co=std::cos(yaw),si=std::sin(yaw);double lo=1.e9,hi=-1.e9;
-    for(const auto& p:source){if(!std::isfinite(p.X+p.Y+p.Z))return out;const auto q=sample(x+scale*(co*p.X-si*p.Y),y+scale*(si*p.X+co*p.Y));if(!q.Valid||q.Wet||q.Channel||q.Depth>.001)return out;
+    for(const auto& p:source){if(!std::isfinite(p.X+p.Y+p.Z))return out;const auto q=sample(x+scale*(co*p.X-si*p.Y),y+scale*(si*p.X+co*p.Y));if(!q.Valid||q.Wet||q.Channel||q.DepthM>.001)return out;
         const double target=q.HeightM-scale*p.Z;lo=std::min(lo,target);hi=std::max(hi,target);}
     // Scale is relative to an independently calibrated real-world source.
     // The distinctive captured slope is architecture, not flat texture. Keep

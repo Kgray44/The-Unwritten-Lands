@@ -54,7 +54,7 @@ template<class PhysicalSample,class Clear> RockSeat SeatDryScan(const NativeEnve
     for(const auto&p:cols){
       if(!std::isfinite(p.X+p.Y+p.Lower+p.Upper)||p.Upper<=p.Lower)return out;
       const double X=x+co*p.X-si*p.Y,Y=y+si*p.X+co*p.Y;const auto q=sample(X,Y);
-      if(!q.Valid||q.Wet||q.Channel||q.Depth>.001||q.NZ<=.02||std::hypot(q.NX,q.NY)/q.NZ>.40||!clear(X,Y))return out;
+      if(!q.Valid||q.Wet||q.Channel||q.DepthM>.001||q.NZ<=.02||std::hypot(q.NX,q.NY)/q.NZ>.40||!clear(X,Y))return out;
       const double z=q.HeightM-p.Lower;minSeat=std::max(minSeat,z-burial);maxSeat=std::min(maxSeat,z+gap);ground.push_back(q.HeightM);
     }
     if(minSeat>maxSeat)return out;
