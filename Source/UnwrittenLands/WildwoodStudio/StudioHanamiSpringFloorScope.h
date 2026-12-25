@@ -8,8 +8,9 @@ inline bool HanamiSpringFloorScope(const TCHAR* Args)
 {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     FString Dir,Value,EV,Transport;float E=0.f;
-    // A separate, explicit V6 map study; ordinary and earlier mapped recipes never opt in.
-    if(!HanamiYoshinoCommandScope()||!FParse::Param(Args,TEXT("StudioHanamiMappedV6"))||
+    // A separate, explicit V6 or V7 mapped study; ordinary and earlier mapped recipes never opt in.
+    const bool V6=FParse::Param(Args,TEXT("StudioHanamiMappedV6")),V7=FParse::Param(Args,TEXT("StudioHanamiMappedV7"));
+    if(!HanamiYoshinoCommandScope()||V6==V7||FParse::Value(Args,TEXT("StudioHanamiMappedV7="),Value)||
        FParse::Value(Args,TEXT("StudioHanamiMappedV6="),Value)||!FParse::Param(Args,TEXT("StudioHanamiSpringFloorTrial"))||
        FParse::Value(Args,TEXT("StudioHanamiSpringFloorTrial="),Value)||!FParse::Value(Args,TEXT("UserDir="),Dir)||
 
