@@ -8,6 +8,23 @@ class MicroclimateSource(unittest.TestCase):
    self.assertIn(token,n)
   for token in ('GetPlayerCamera','GetFirstPlayerController','SetFogDensity','SetIntensity(','SetVolumetricFog','SetWithCurrentPriority','SetCVar'):
    self.assertNotIn(token,n)
+ def test_shared_reference_volume_lease(self):
+  n=(ROOT/'WildwoodStudio/StudioMicroclimateNative.h').read_text(encoding='utf8')
+  lighting=(ROOT/'WildwoodStudio/StudioLightingStudy.cpp').read_text(encoding='utf8')
+  world=(ROOT/'WildwoodStudio/StudioWorld.cpp').read_text(encoding='utf8')
+  self.assertIn('!FParse::Param(Args,TEXT("StudioReferenceVolume"))',n)
+  self.assertIn('FParse::Value(Args,TEXT("StudioReferenceVolume="),Value)',n)
+  self.assertIn('!FParse::Param(Args,TEXT("StudioLightingReadback"))',n)
+  self.assertIn('LocalPreviewRequested()',n)
+  forbidden=n.split('for(const TCHAR* Flag:',1)[1].split('return false;',1)[0]
+  self.assertNotIn('StudioReferenceVolume',forbidden)
+  for flag in ('StudioReferenceKey','StudioReferenceGrade','StudioDirectKeyTrial','StudioTransportSequence','RadianceShafts'):
+   self.assertIn(flag,forbidden)
+  self.assertIn('if(LocalPlayable||FParse::Param(FCommandLine::Get(),TEXT("StudioReferenceVolume")))',lighting)
+  self.assertIn('if(!WasEnabled)Fog->SetVolumetricFog(true);',lighting)
+  self.assertLess(world.index('Run.Lighting.Begin('),world.index('Run.Microclimate.Begin('))
+  self.assertIn('center_world_cm=',n)
+  self.assertNotIn('SetVolumetricFog',n)
  def test_scope_and_teardown(self):
   w=(ROOT/'WildwoodStudio/StudioWorld.cpp').read_text(encoding='utf8')
   self.assertIn('Run.Microclimate.Begin(*this,Mist.Get())',w)

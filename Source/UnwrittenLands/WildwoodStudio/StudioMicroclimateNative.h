@@ -26,7 +26,14 @@ inline bool Scope(const AIsland& Isle)
        Isle.GetWorld()->GetNetMode()!=NM_Standalone||LocalPreviewRequested()||!FApp::IsUnattended()||IsRunningCommandlet()||
        !FParse::Param(Args,TEXT("WildwoodStudioCoverage"))||!FParse::Param(Args,TEXT("WaymarkTest"))||!FParse::Param(Args,TEXT("RenderOffscreen"))||
        !FParse::Param(Args,TEXT("SaveToUserDir"))||!FParse::Value(Args,TEXT("UserDir="),Profile)||FPaths::IsRelative(Profile))return false;
-    for(const TCHAR* Flag:{TEXT("StudioTransportSequence"),TEXT("StudioReferenceGrade"),TEXT("StudioReferenceVolume"),TEXT("StudioDirectKeyTrial"),TEXT("StudioMaterialMatched"),TEXT("StudioLumenGeometryDiagnostics"),TEXT("StudioSurfaceReadback"),TEXT("StudioHanamiThe8FloorWitness"),TEXT("StudioHanamiThe8MotionWitness"),TEXT("StudioControlledGustDetail")})if(FParse::Param(Args,Flag))return false;
+    // The actual Studio authored global component starts disabled. Its existing
+    // Lighting.Begin owner leases the unchanged reference-volume bit before us.
+    // Require that same canonical lease in both private comparison arms; this
+    // local owner never toggles, retunes or duplicates the global component.
+    if(!FParse::Param(Args,TEXT("StudioReferenceVolume"))||FParse::Value(Args,TEXT("StudioReferenceVolume="),Value)||
+       !FParse::Param(Args,TEXT("StudioLightingReadback")))return false;
+    for(const TCHAR* Flag:{TEXT("StudioTransportSequence"),TEXT("StudioReferenceGrade"),TEXT("StudioReferenceKey"),TEXT("StudioDirectKeyTrial"),TEXT("StudioDirectKeyWitness"),TEXT("StudioGIScreenTraceSequence"),TEXT("StudioHighlightContrastTrial"),TEXT("StudioHighlightContrastWitness"),TEXT("RadianceForest"),TEXT("RadianceShafts"),TEXT("RadianceCloudShadow"),TEXT("NoRadianceForest"),TEXT("StudioMaterialMatched"),TEXT("StudioLumenGeometryDiagnostics"),TEXT("StudioSurfaceReadback"),TEXT("StudioHanamiThe8FloorWitness"),TEXT("StudioHanamiThe8MotionWitness"),TEXT("StudioControlledGustDetail")})if(FParse::Param(Args,Flag))return false;
+    if(FParse::Value(Args,TEXT("StudioShaftPhaseStudy="),Value))return false;
     FPaths::NormalizeDirectoryName(Profile);
     const auto Name=FPaths::GetCleanFilename(Profile);
     return FPaths::IsSamePath(FPaths::GetPath(Profile),TEXT("D:/UnwrittenLands/Tests"))&&
@@ -53,14 +60,18 @@ struct FOwner
     bool Begin(AIsland& Isle,const UExponentialHeightFogComponent* Existing)
     {
         if(!Requested())return true;
-        if(!Scope(Isle)||!Existing||!Existing->bEnableVolumetricFog||
-          CVar(TEXT("r.LocalFogVolume"))!=1||CVar(TEXT("r.SupportLocalFogVolumes"))!=1||
-          CVar(TEXT("r.VolumetricFog"))!=1||CVar(TEXT("r.LocalFogVolume.RenderIntoVolumetricFog"))!=1)return false;
+        if(!Scope(Isle)){UE_LOG(LogTemp,Error,TEXT("STUDIO_MICROCLIMATE_FAIL disposable scope or canonical baseline lease missing"));return false;}
+        if(!Existing||!Existing->bEnableVolumetricFog||CVar(TEXT("r.LocalFogVolume"))!=1||
+          CVar(TEXT("r.SupportLocalFogVolumes"))!=1||CVar(TEXT("r.VolumetricFog"))!=1||
+          CVar(TEXT("r.LocalFogVolume.RenderIntoVolumetricFog"))!=1){
+            UE_LOG(LogTemp,Error,TEXT("STUDIO_MICROCLIMATE_FAIL native_local=%d support_local=%d global_component=%d volumetric=%d voxel=%d"),CVar(TEXT("r.LocalFogVolume")),CVar(TEXT("r.SupportLocalFogVolumes")),int32(Existing&&Existing->bEnableVolumetricFog),CVar(TEXT("r.VolumetricFog")),CVar(TEXT("r.LocalFogVolume.RenderIntoVolumetricFog")));
+            return false;
+        }
         // Original LivingLandscape route already owns world local volumes.
         // Studio is a distinct world; never stack on an existing local owner.
         for(TObjectIterator<ULocalFogVolumeComponent> It;It;++It)if(It->GetWorld()==Isle.GetWorld()&&It->IsRegistered())return false;
         Enabled=true;
-        UE_LOG(LogTemp,Display,TEXT("STUDIO_MICROCLIMATE_SCOPE existing_global_fog=1 local_native_api=1 existing_local_count=0 global_start_cm=%.3f volumetric_density_clamp=%.6f native_voxel_setting=1 actual_gpu_qualification=0"),FloatCVar(TEXT("r.LocalFogVolume.GlobalStartDistance")),FloatCVar(TEXT("r.LocalFogVolume.MaxDensityIntoVolumetricFog")));
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_MICROCLIMATE_SCOPE existing_global_fog=1 reference_volume_lease=1 local_native_api=1 existing_local_count=0 global_start_cm=%.3f volumetric_density_clamp=%.6f native_voxel_setting=1 actual_gpu_qualification=0"),FloatCVar(TEXT("r.LocalFogVolume.GlobalStartDistance")),FloatCVar(TEXT("r.LocalFogVolume.MaxDensityIntoVolumetricFog")));
         return true;
     }
     static Model::Weather SampleWeather(AIsland& Isle,const FVector& P,double Now)
@@ -92,7 +103,10 @@ struct FOwner
         M->SetRadialFogExtinction(0.f);M->SetHeightFogExtinction(0.f);M->SetHeightFogFalloff(float(FMath::Clamp(S.RadiusM/1.7,3.8,6.4)));
         M->SetHeightFogOffset(-.95f);M->SetFogPhaseG(.58f);M->SetFogEmissive(FLinearColor::Black);M->SetFogAlbedo(FLinearColor::White);M->SetFogStartDistance(0.f);
         Isle.AddInstanceComponent(M);M->RegisterComponent();
-        if(!M->IsRegistered()){Isle.RemoveInstanceComponent(M);M->DestroyComponent();return false;}
+        const FVector ExpectedScale(S.RadiusM*100./ULocalFogVolumeComponent::GetBaseVolumeSize());
+        if(!M->IsRegistered()||!M->GetComponentLocation().Equals(World,.05)||!M->GetComponentScale().Equals(ExpectedScale,.00001)){
+            Isle.RemoveInstanceComponent(M);M->DestroyComponent();return false;
+        }
         FSite Entry;Entry.Site=S;Entry.Component=M;Mists.Add(MoveTemp(Entry));
         UE_LOG(LogTemp,Display,TEXT("STUDIO_MICROCLIMATE_SITE id=%016llx anchor_m=%.3f,%.3f,%.3f radius_m=%.3f wet_anchor=%d water_observed=%d water_sample_distance_m=%.3f moisture=%.4f concavity_m=%.4f canopy_potential=%.4f source_site=1"),static_cast<unsigned long long>(S.Id),S.X,S.Y,S.SurfaceM,S.RadiusM,int32(S.WetAnchor),int32(S.WaterObserved),S.WaterDistanceM,S.Moisture,S.ConcavityM,S.CanopyProxy);
         return true;
@@ -144,7 +158,7 @@ struct FOwner
             if(!FMath::IsNearlyEqual(double(M->RadialFogExtinction),O.Radial,.0000001))M->SetRadialFogExtinction(float(O.Radial));
             if(!FMath::IsNearlyEqual(double(M->HeightFogExtinction),O.Height,.0000001))M->SetHeightFogExtinction(float(O.Height));
             if(!M->GetComponentLocation().Equals(Position,.05)||!FMath::IsNearlyEqual(double(M->RadialFogExtinction),O.Radial,.000001)||!FMath::IsNearlyEqual(double(M->HeightFogExtinction),O.Height,.000001))return false;
-            if(Log)UE_LOG(LogTemp,Display,TEXT("STUDIO_MICROCLIMATE_READ id=%016llx owner_time=%.5f owner_valid=%d owner_temperature=%d owner_rh=%d owner_canopy=%d owner_waterfall=%d heat=%.4f wetness=%.4f rain=%.4f wind_ms=%.4f,%.4f density=%.6f,%.6f center_m=%.3f,%.3f,%.3f phase=.58 actual_native_component=1 optical_pending=1"),static_cast<unsigned long long>(S.Id),Now,int32(T.Valid),int32(T.ObservedTemperature),int32(T.ObservedHumidity),int32(T.ObservedCanopy),int32(T.ObservedWaterfall),W.SolarHeating,W.Wetness,W.Rain,W.WindX,W.WindY,O.Radial,O.Height,X,Y,Z+S.RadiusM-.2);
+            if(Log)UE_LOG(LogTemp,Display,TEXT("STUDIO_MICROCLIMATE_READ id=%016llx owner_time=%.5f owner_valid=%d owner_temperature=%d owner_rh=%d owner_canopy=%d owner_waterfall=%d heat=%.4f wetness=%.4f rain=%.4f wind_ms=%.4f,%.4f density=%.6f,%.6f center_m=%.3f,%.3f,%.3f center_world_cm=%.3f,%.3f,%.3f phase=.58 actual_native_component=1 optical_pending=1"),static_cast<unsigned long long>(S.Id),Now,int32(T.Valid),int32(T.ObservedTemperature),int32(T.ObservedHumidity),int32(T.ObservedCanopy),int32(T.ObservedWaterfall),W.SolarHeating,W.Wetness,W.Rain,W.WindX,W.WindY,O.Radial,O.Height,X,Y,Z+S.RadiusM-.2,M->GetComponentLocation().X,M->GetComponentLocation().Y,M->GetComponentLocation().Z);
         }
         return true;
     }
