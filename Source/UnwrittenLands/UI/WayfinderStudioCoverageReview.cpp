@@ -211,6 +211,9 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     const bool HydraulicClose=Hydraulic&&FParse::Param(Args,TEXT("StudioHydraulicCloseWitness"));
     static AIsland::FStudioHydraulicOutlet Outlet;
     static bool PondCrouchRequested=false;static double PondGateLogAt=0.,PondActualCrouchAt=0.;
+    static FVector2D ShrubPopAnchor;static FVector ShrubPopTargetSeat,ShrubPopRoot,ShrubPopEye,ShrubPopPawn;static FRotator ShrubPopAim;static TArray<FVector> ShrubPopTriedSeats;static TArray<TWeakObjectPtr<UTexture2D>> ShrubPopTextures;static uint64 ShrubPopId=0,ShrubPopRequestFrame=0;
+    static int32 ShrubPopReturnFov=0;static bool ShrubPopAimSet=false;static int64 ShrubPopShotBytes=-1;static double ShrubPopCrouchAt=0.,ShrubPopCrouchInputAt=0.;
+    const bool ShrubPopulationWitness=FParse::Param(Args,TEXT("StudioShrubPopulationTrial"));
     const TCHAR* SceneName=Region<int32(UE_ARRAY_COUNT(Names))?Names[Region]:ReviewIndex<6?TEXT("Shore"):TEXT("PondOutlet");
     const auto Fail=[&](const TCHAR* Why){
         UE_LOG(LogTemp,Error,TEXT("STUDIO_COVERAGE FAIL region=%d step=%d reason=%s"),Region,ReviewIndex,Why);
@@ -1438,8 +1441,78 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_CONTACT_END scene=PondOutlet settled=1"));
             Tap(EKeys::C);Next(.7);return true;
         case 12:
+            if(ShrubPopulationWitness){
+                // The original eight region route has already been performed.
+                // This additional actual suitable habitat is not substituted
+                // for the ordinary Bank, Offtrail or hydraulic scenes.
+                FVector HabitatSeat;
+                if(!Site->StudioShrubPopulationHabitat(ShrubPopAnchor,HabitatSeat,Walker)||
+                    !Walker->TeleportTo(HabitatSeat,FRotator::ZeroRotator,false,false))return Fail(TEXT("known shrub habitat physical seat unavailable"));
+                Walker->GetCharacterMovement()->StopMovementImmediately();ShrubPopTriedSeats.Reset();ShrubPopId=0;Next(1.);return true;
+            }
             UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_LOCAL PASS regions=6 diagnostic_relocations=1 local_walks=6 close_ground=6"));
             FPlatformMisc::RequestExit(false);return false;
+        case 13:{
+            if(!ShrubPopulationWitness)return Fail(TEXT("unexpected shrub habitat diagnostic"));
+            const FVector Local=Site->GetActorTransform().InverseTransformPosition(Walker->GetActorLocation())*.01;int32 Near=0,Far=0;
+            if(!Grounded()||!Site->StudioCoverageResident(FVector2D(Local.X,Local.Y),Near,Far))return true;
+            if(!Site->StudioShrubPopulationTarget(ShrubPopAnchor,Walker,ShrubPopTargetSeat,ShrubPopRoot,ShrubPopId,TArrayView<const FVector>(ShrubPopTriedSeats)))return Fail(TEXT("actual suitable shrub habitat has no admitted A placement and physical observer seat"));
+            if(!Walker->TeleportTo(ShrubPopTargetSeat,FRotator(0,(ShrubPopRoot-ShrubPopTargetSeat).Rotation().Yaw,0),false,false))return Fail(TEXT("actual populated shrub observer seat refused"));
+            Walker->GetCharacterMovement()->StopMovementImmediately();ShrubPopTriedSeats.Add(ShrubPopTargetSeat);
+            if(!Session->Preferences.IsValid())return Fail(TEXT("actual shrub observer FOV owner unavailable"));
+            ShrubPopReturnFov=Session->Preferences->Options.FieldOfView;Session->Preferences->Options.FieldOfView=65;
+            ShrubPopTextures.Reset();
+            for(const TCHAR* TextureName:{TEXT("T_ARM"),TEXT("T_Alpha"),TEXT("T_Diffuse"),TEXT("T_NormalGL")}){
+                const FString TexturePath=FString::Printf(TEXT("/Game/Foundry/StudioBankBotanyCC0/shrub_03/Textures/%s.%s"),TextureName,TextureName);
+                auto* Texture=FindObject<UTexture2D>(nullptr,*TexturePath);if(!Texture||Texture->GetImportedSize()!=FIntPoint(2048,2048))return Fail(TEXT("actual populated shrub exact texture unavailable"));
+                Texture->SetForceMipLevelsToBeResident(60.f);ShrubPopTextures.Add(Texture);
+            }
+            if(!PC->FirstPersonWalk())PC->ToggleView();
+            ShrubPopAimSet=false;ShrubPopCrouchAt=0.;ShrubPopCrouchInputAt=0.;Next(1.);return true;}
+        case 14:{
+            const auto* Camera=PC->PlayerCameraManager.Get();const auto* Move=Walker->GetCharacterMovement();const auto* Source=Shrub::Source(0);
+            const FVector Local=Site->GetActorTransform().InverseTransformPosition(Walker->GetActorLocation())*.01;int32 Near=0,Far=0;
+            FVector ReadRoot;
+            if(!Grounded()||!Move||!Move->CurrentFloor.IsWalkableFloor()||!Site->StudioCoverageResident(FVector2D(Local.X,Local.Y),Near,Far))return true;
+            if(!Source||!Camera||!Site->StudioShrubPopulationReadTarget(ShrubPopId,ReadRoot)||FVector::Dist(ReadRoot,ShrubPopRoot)>.01||
+                FVector::Dist2D(ShrubPopRoot,Walker->GetActorLocation())<80.||FVector::Dist2D(ShrubPopRoot,Walker->GetActorLocation())>150.)return Fail(TEXT("actual selected populated shrub root/observer changed"));
+            if(!Walker->bIsCrouched||!Move->IsCrouching()||!Move->bWantsToCrouch){
+                if(!Move->bWantsToCrouch&&(ShrubPopCrouchInputAt<=0.||Now>ShrubPopCrouchInputAt+2.)){Tap(EKeys::C);ShrubPopCrouchInputAt=Now;}ShrubPopCrouchAt=0.;ReviewAt=Now+.4;return true;}
+            if(ShrubPopCrouchAt<=0.){ShrubPopCrouchAt=Now;return true;}
+            if(Now<ShrubPopCrouchAt+.35||!PC->FirstPersonWalk()||FMath::Abs(Camera->GetFOVAngle()-65.)>.05)return true;
+            if(!ShrubPopAimSet){PC->SetControlRotation((ShrubPopRoot+FVector(0,0,Source->HeightCm*.45)-Camera->GetCameraLocation()).Rotation());ShrubPopAimSet=true;ReviewAt=Now+.7;return true;}
+            FVector2D RootPx,Low,High[2];const auto* VP=GetWorld()->GetGameViewport();
+            if(!VP||!VP->Viewport||VP->Viewport->GetSizeXY()!=FIntPoint(1280,720))return Fail(TEXT("actual population close viewport mismatch"));
+            const auto InFrame=[&](const FVector& Point,FVector2D& Px){return PC->ProjectWorldLocationToScreen(Point,Px,false)&&Px.X>=48.&&Px.X<=1232.&&Px.Y>=40.&&Px.Y<=680.;};
+            const auto Visible=[&](const FVector& Src,FVector2D& Px){const FVector W=ShrubPopRoot+Src-Source->ActualRoot;FHitResult Hit;FCollisionQueryParams Params(SCENE_QUERY_STAT(StudioPopShrubSight),true,Walker);
+                return InFrame(W,Px)&&(!GetWorld()->LineTraceSingleByChannel(Hit,Camera->GetCameraLocation(),W,ECC_Visibility,Params)||FVector::Dist(Hit.ImpactPoint,W)<=1.)&&Site->StudioMacroClearView(Camera->GetCameraLocation(),W,ShrubPopId);};
+            if(!InFrame(ShrubPopRoot,RootPx)||!Visible(Source->LowerStem,Low)||!Visible(Source->Upper[0],High[0])||!Visible(Source->Upper[1],High[1])||
+                FVector2D::Distance(Low,High[0])<32.||FVector2D::Distance(Low,High[1])<32.||FVector2D::Distance(High[0],High[1])<10.){
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_SHRUB_POPULATION_FRAMING_REJECT id=%016llx tried=%d"),static_cast<unsigned long long>(ShrubPopId),ShrubPopTriedSeats.Num());
+                if(ShrubPopTriedSeats.Num()>=16||!Site->StudioShrubPopulationTarget(ShrubPopAnchor,Walker,ShrubPopTargetSeat,ShrubPopRoot,ShrubPopId,TArrayView<const FVector>(ShrubPopTriedSeats))||
+                    !Walker->TeleportTo(ShrubPopTargetSeat,FRotator(0,(ShrubPopRoot-ShrubPopTargetSeat).Rotation().Yaw,0),false,false))return Fail(TEXT("actual populated shrub close root/upper source projection occluded at all bounded physical seats"));
+                Walker->GetCharacterMovement()->StopMovementImmediately();ShrubPopTriedSeats.Add(ShrubPopTargetSeat);ShrubPopAimSet=false;ShrubPopCrouchAt=0.;ShrubPopCrouchInputAt=0.;ReviewAt=Now+.7;return true;
+            }
+            for(const auto& WeakTexture:ShrubPopTextures){const auto* T=WeakTexture.Get();if(!T||!T->GetResource()||T->IsDefaultTexture()||T->GetNumMips()<=0||T->GetNumResidentMips()!=T->GetNumMips())return true;}
+            if(ShrubPopTextures.Num()!=4||!CaptureReady.Poll(TEXT("ShrubPopulationHabitatClose")))return true;
+            const FString Path=FPaths::ProjectSavedDir()/TEXT("Screenshots/StudioShrubPopulationHabitatClose.png");
+            if(FPaths::FileExists(Path))return Fail(TEXT("fresh populated shrub screenshot required"));
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_SHRUB_POPULATION_HABITAT_CAPTURE id=%016llx root_px=%.4f,%.4f stem_px=%.4f,%.4f upper0_px=%.4f,%.4f upper1_px=%.4f,%.4f fov=65 frame=%llu actual_registered=1 ground=1 textures_full=4 optical_motion=0"),
+                static_cast<unsigned long long>(ShrubPopId),RootPx.X,RootPx.Y,Low.X,Low.Y,High[0].X,High[0].Y,High[1].X,High[1].Y,static_cast<unsigned long long>(GFrameCounter));
+            ShrubPopEye=Camera->GetCameraLocation();ShrubPopAim=Camera->GetCameraRotation();ShrubPopPawn=Walker->GetActorLocation();
+            ShrubPopRequestFrame=GFrameCounter;ShrubPopShotBytes=-1;FScreenshotRequest::RequestScreenshot(Path,false,false);if(!FScreenshotRequest::IsScreenshotRequested())return Fail(TEXT("actual populated shrub screenshot request failed"));
+            Next(.5);return true;}
+        case 15:{
+            const FString Path=FPaths::ProjectSavedDir()/TEXT("Screenshots/StudioShrubPopulationHabitatClose.png");const int64 Bytes=IFileManager::Get().FileSize(*Path);FVector RootNow;
+            const auto* Camera=PC->PlayerCameraManager.Get();if(!Grounded()||!Walker->bIsCrouched||!Walker->GetCharacterMovement()->IsCrouching()||!PC->FirstPersonWalk()||!Camera||FMath::Abs(Camera->GetFOVAngle()-65.)>.05||
+                FVector::Dist(ShrubPopEye,Camera->GetCameraLocation())>.25||FVector::Dist(ShrubPopPawn,Walker->GetActorLocation())>.25||FMath::RadiansToDegrees(ShrubPopAim.Quaternion().AngularDistance(Camera->GetCameraRotation().Quaternion()))>.025||
+                !Site->StudioShrubPopulationReadTarget(ShrubPopId,RootNow)||FVector::Dist(RootNow,ShrubPopRoot)>.01)return Fail(TEXT("actual populated shrub capture owner changed"));
+            if(Bytes<=8192||Bytes!=ShrubPopShotBytes||GFrameCounter<=ShrubPopRequestFrame){ShrubPopShotBytes=Bytes;ReviewAt=Now+.2;return true;}
+            if(!Session->Preferences.IsValid())return Fail(TEXT("actual populated shrub FOV restore owner unavailable"));
+            Session->Preferences->Options.FieldOfView=ShrubPopReturnFov;for(auto& W:ShrubPopTextures)if(auto* T=W.Get())T->SetForceMipLevelsToBeResident(0.f);ShrubPopTextures.Reset();
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_SHRUB_POPULATION_HABITAT_PASS id=%016llx request_frame=%llu complete_frame=%llu bytes=%lld actual_capture=1 native_root=1 optical_motion=0 release=0"),
+                static_cast<unsigned long long>(ShrubPopId),static_cast<unsigned long long>(ShrubPopRequestFrame),static_cast<unsigned long long>(GFrameCounter),Bytes);
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_LOCAL PASS regions=6 diagnostic_relocations=1 local_walks=6 close_ground=6"));FPlatformMisc::RequestExit(false);return false;}
         default:return Fail(TEXT("unexpected hydraulic shore state"));
         }
     }

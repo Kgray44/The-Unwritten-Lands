@@ -74,6 +74,7 @@ struct FWildwoodStudioRun
     WildwoodStudio::FStudioCC0ProductionTextures CC0Textures;
     WildwoodStudio::FStudioBermudaTrial BermudaTrial;
     WildwoodStudio::ShrubPopulation::FOwner ShrubPopulation;
+    TMap<FIntPoint,WildwoodStudio::Ecology::Shrub03::PlanDiagnostics> ShrubOpportunities;
     using FTileMap=TMap<FIntPoint,TUniquePtr<WildwoodStudio::ForestArt::FNativeTile>>;
     FTileMap NearTiles,CanopyTiles;
     TSet<FIntPoint> FailedNear,FailedCanopy;
@@ -888,19 +889,23 @@ void AIsland::AdvanceStudio(float Delta)
             const auto Clear=[&](double MX,double MY,double Radius){FVector Root;const FVector2D XY(MX,MY);
                 if(Radius>.25||!StudioShrubRootSeat(XY,0,Walker,Root))return false;
                 Proven.Add({XY,Root});return true;};
-            TArray<WildwoodStudio::ShrubPopulation::FAccentSeat> Seats;
+            TArray<WildwoodStudio::ShrubPopulation::FAccentSeat> Seats;PlanDiagnostics Opportunities;bool Reentry=false;
             if(const auto* Frozen=Population.FrozenSeats.Find(K)){
+                const auto* Previous=Run.ShrubOpportunities.Find(K);if(!Previous){UE_LOG(LogTemp,Error,TEXT("STUDIO_SHRUB_POPULATION_FAIL frozen opportunity absent"));FPlatformMisc::RequestExitWithStatus(false,1);return;}Opportunities=*Previous;Reentry=true;
                 // Exact re-entry must reproduce previous accepted IDs/poses.
                 // A newly blocked physical seat fails this diagnostic instead
                 // of silently replacing or relocating that visual instance.
                 for(const auto& S:*Frozen){FVector Rechecked;if(!StudioShrubRootSeat(FVector2D(S.Accent.RootX,S.Accent.RootY),0,Walker,Rechecked)||FVector::Dist(Rechecked,S.Root)>.01){
                     UE_LOG(LogTemp,Error,TEXT("STUDIO_SHRUB_POPULATION_FAIL frozen reentry root changed tile=%d,%d"),K.X,K.Y);FPlatformMisc::RequestExitWithStatus(false,1);return;}}
                 Seats=*Frozen;
-            }else if(!Edge)for(const auto& P:WildwoodStudio::Ecology::Shrub03::Plan(Run.PopulationSeed,K.X,K.Y,Population.Admission,Population.Native,Spare,HabitatSample,Clear,true)){
+            }else if(!Edge)for(const auto& P:WildwoodStudio::Ecology::Shrub03::Plan(Run.PopulationSeed,K.X,K.Y,Population.Admission,Population.Native,Spare,HabitatSample,Clear,true,&Opportunities)){
                 const auto* Hit=Proven.FindByPredicate([&](const FProvenRoot& Root){return Root.XY.Equals(FVector2D(P.RootX,P.RootY),.0000001);});
                 if(!Hit||P.Variant!=0){UE_LOG(LogTemp,Error,TEXT("STUDIO_SHRUB_POPULATION_FAIL planned root lacked native seat"));FPlatformMisc::RequestExitWithStatus(false,1);return;}
                 Seats.Add({P,Hit->Root});
             }
+            if(!Reentry)Run.ShrubOpportunities.Add(K,Opportunities);
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_SHRUB_POPULATION_OPPORTUNITY tile=%d,%d sampled=%u habitat=%u variant_rejected=%u patch_rejected=%u fit_rejected=%u ranked=%u desired=%u support_rejected=%u physical_attempted=%u physical_rejected=%u accepted=%u untried=%u spare=%u edge=%d reentry=%d"),
+                K.X,K.Y,Opportunities.Sampled,Opportunities.HabitatEligible,Opportunities.VariantRejected,Opportunities.PatchRejected,Opportunities.FitRejected,Opportunities.Ranked,Opportunities.Desired,Opportunities.SupportRejected,Opportunities.PhysicalAttempted,Opportunities.PhysicalRejected,Opportunities.Accepted,Opportunities.Untried,Spare,int32(Edge),int32(Reentry));
             for(const auto& S:Seats){const auto& A=S.Accent;const auto Q=ArtSite(Run,A.RootX,A.RootY);
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_SHRUB_POPULATION_HABITAT tile=%d,%d id=%016llx root_m=%.6f,%.6f valid=%d wet=%d channel=%d depth_m=%.6f slope=%.6f moisture=%.6f exposure=%.6f canopy=%.6f rock=%.6f drainage=%.6f arrival_distance=%.6f"),
                     K.X,K.Y,static_cast<unsigned long long>(A.Id),A.RootX,A.RootY,int32(Q.Valid),int32(Q.Wet),int32(Q.Channel),Q.WaterDepthM,Q.Slope,Q.Moisture,Q.Exposure,Q.CanopyPotential,Q.RockPotential,Q.DrainageDistanceM,FVector2D::Distance(FVector2D(A.RootX,A.RootY),Run.SpawnM));}
@@ -1272,8 +1277,9 @@ bool AIsland::StudioCoverageArtWitness(const FStudioCoveragePoint& Point,const T
 bool AIsland::StudioMacroClearView(const FVector& Eye,const FVector& Upper,uint64 TargetId) const
 {
     FString ShrubDir;const bool Shrub=WildwoodStudio::ShrubOptical::Scope(*const_cast<AIsland*>(this),ShrubDir);
+    FVector PopulationRoot;const bool Population=TargetId&&StudioShrubPopulationReadTarget(TargetId,PopulationRoot);
     if(!StudioRun||!Ready||(!TargetId&&!Shrub)||Eye.ContainsNaN()||Upper.ContainsNaN()||
-       !FApp::IsUnattended()||(!Shrub&&!FParse::Param(FCommandLine::Get(),TEXT("StudioGroundAccentMacro"))))return false;
+       !FApp::IsUnattended()||(!Shrub&&!Population&&!FParse::Param(FCommandLine::Get(),TEXT("StudioGroundAccentMacro"))))return false;
     const auto Mid=GetActorTransform().InverseTransformPosition((Eye+Upper)*.5)*.01;
     const auto Key=TileAt(FVector2D(Mid.X,Mid.Y));
     const FVector D=Upper-Eye;
@@ -1508,6 +1514,58 @@ bool AIsland::StudioHydraulicContactOpportunity(const FVector& Start,const FVect
         }
     }
     return true;
+}
+bool AIsland::StudioShrubPopulationHabitat(FVector2D& AnchorM,FVector& Seat,const AActor* Ignore) const
+{
+    if(!StudioRun||!Ready||!StudioRun->ShrubPopulation.Active)return false;
+    // Real previously qualified A optical habitat, not a placed object or
+    // fabricated terrain. Re-evaluate actual adaptive triangle fields.
+    AnchorM=FVector2D(88.,-100.);const auto Q=ArtSite(*StudioRun,AnchorM.X,AnchorM.Y);
+    if(!ShrubHabitat(Q)||FVector2D::Distance(AnchorM,StudioRun->SpawnM)<36.||!StudioCoverageSeat(AnchorM,Ignore,Seat))return false;
+    const FVector Local=GetActorTransform().InverseTransformPosition(Seat)*.01;
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_SHRUB_POPULATION_HABITAT_ANCHOR nominal_m=%.3f,%.3f actual_seat_m=%.6f,%.6f canopy=%.6f moisture=%.6f exposure=%.6f slope=%.6f rock=%.6f drainage=%.6f known_prior_habitat=1"),
+        AnchorM.X,AnchorM.Y,Local.X,Local.Y,Q.CanopyPotential,Q.Moisture,Q.Exposure,Q.Slope,Q.RockPotential,Q.DrainageDistanceM);
+    return true;
+}
+bool AIsland::StudioShrubPopulationReadTarget(uint64 Id,FVector& Root) const
+{
+    if(!StudioRun||!Ready||!StudioRun->ShrubPopulation.Active||!Id)return false;
+    const auto& P=StudioRun->ShrubPopulation;const auto* Src=WildwoodStudio::ShrubOptical::Source(0);if(!Src)return false;
+    for(const auto& Pair:P.Tiles){
+        const auto* Seats=P.FrozenSeats.Find(Pair.Key);auto* Batch=Pair.Value.Batch.Get();
+        if(!Seats||!Batch||!Batch->IsRegistered()||Batch->GetStaticMesh().Get()!=P.Mesh.Get()||Batch->GetMaterial(0)!=P.Material.Get()||
+            Batch->GetCollisionEnabled()!=ECollisionEnabled::NoCollision||!Batch->bEvaluateWorldPositionOffset||Batch->CanEverAffectNavigation()||Batch->GetInstanceCount()!=Seats->Num())continue;
+        for(int32 I=0;I<Seats->Num();++I)if((*Seats)[I].Accent.Id==Id){
+            FTransform Actual;if(!Batch->GetInstanceTransform(I,Actual,true))return false;
+            Root=Actual.TransformPosition(Src->ActualRoot);
+            return FVector::Dist(Root,(*Seats)[I].Root)<=.01&&Actual.GetScale3D().Equals(FVector::OneVector,.00001)&&Actual.GetRotation().Equals(FQuat::Identity,.00001);
+        }
+    }
+    return false;
+}
+bool AIsland::StudioShrubPopulationTarget(const FVector2D& AnchorM,const AActor* Ignore,FVector& Seat,FVector& Root,uint64& Id,TArrayView<const FVector> AvoidSeats) const
+{
+    if(!StudioRun||!Ready||!StudioRun->ShrubPopulation.Active)return false;
+    const auto& P=StudioRun->ShrubPopulation;struct FChoice{uint64 Id;FVector2D M;double D;};TArray<FChoice> Candidates;
+    for(const auto& Pair:P.Tiles){
+        const auto* Seats=P.FrozenSeats.Find(Pair.Key);if(!Seats)continue;
+        for(const auto& S:*Seats){const FVector2D M(S.Accent.RootX,S.Accent.RootY);const double D=FVector2D::Distance(M,AnchorM);
+            if(D<=24.)Candidates.Add({S.Accent.Id,M,D});}
+    }
+    Candidates.Sort([Id](const FChoice& L,const FChoice& R){if((L.Id==Id)!=(R.Id==Id))return L.Id==Id;return L.D!=R.D?L.D<R.D:L.Id<R.Id;});
+    for(const auto& Q:Candidates){
+        FVector Actual;if(!StudioShrubPopulationReadTarget(Q.Id,Actual))continue;
+        for(int32 I=0;I<16;++I){const double A=2.*PI*I/16.;const FVector2D Candidate=Q.M+FVector2D(FMath::Cos(A),FMath::Sin(A))*1.1;
+            FVector S;if(!StudioCoverageSeat(Candidate,Ignore,S))continue;
+            const FVector Local=GetActorTransform().InverseTransformPosition(S)*.01;const double D=FVector2D::Distance(FVector2D(Local.X,Local.Y),Q.M);
+            if(D<.8||D>1.5)continue;
+            bool PreviouslyTried=false;for(const auto& Old:AvoidSeats)if(FVector::Dist2D(Old,S)<35.){PreviouslyTried=true;break;}if(PreviouslyTried)continue;
+            Seat=S;Root=Actual;Id=Q.Id;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_SHRUB_POPULATION_TARGET id=%016llx root_m=%.6f,%.6f seat_m=%.6f,%.6f actual_registered=1 dry=1 root_distance_m=%.6f bearing=%d"),static_cast<unsigned long long>(Id),Q.M.X,Q.M.Y,Local.X,Local.Y,D,I);
+            return true;
+        }
+    }
+    return false;
 }
 bool AIsland::StudioShrubRootSeat(const FVector2D& LocalM,int32 Variant,const AActor* Ignore,FVector& ActualRoot) const
 {
