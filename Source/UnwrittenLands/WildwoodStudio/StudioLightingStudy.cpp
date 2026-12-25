@@ -55,6 +55,15 @@ struct FSequenceState
     TOptional<float> Fixed;
 };
 FSequenceState TransportSequence;
+// Private, implementation-local lease, NOT a second weather owner.
+struct FShaftPhaseState
+{
+    const FStudioReferenceKey* Lease=nullptr;
+    TWeakObjectPtr<UWorld> World;
+    float Original=.2f,Expected=.2f;
+};
+FShaftPhaseState ShaftPhase;
+
 const TCHAR* SequenceModes[]={TEXT("baseline"),TEXT("baseline"),TEXT("no-direct"),TEXT("no-diffuse"),TEXT("no-sky"),TEXT("no-fog"),TEXT("baseline"),TEXT("baseline")};
 bool SequenceEnabled(UWorld& World)
 {
@@ -261,6 +270,37 @@ bool FStudioReferenceKey::Begin(UWorld& World,UDirectionalLightComponent* Sun,US
         if(!Fog->bEnableVolumetricFog)return false;
     }
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    FString ShaftArm;
+    if(FParse::Value(FCommandLine::Get(),TEXT("StudioShaftPhaseStudy="),ShaftArm))
+    {
+        const TCHAR* Args=FCommandLine::Get();FString Dir,Transport,EVText;float EV=0.f;
+        const bool Trial=ShaftArm==TEXT("phase45");
+        if((!Trial&&ShaftArm!=TEXT("baseline"))||ShaftPhase.Lease||!Diagnostic||LocalPlayable||
+            !FParse::Value(Args,TEXT("UserDir="),Dir)||!FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-ShaftPhase-"))||
+            !FParse::Param(Args,TEXT("WildwoodStudioCoverage"))||!FParse::Param(Args,TEXT("StudioMaterialMatched"))||!FParse::Param(Args,TEXT("StudioReferenceVolume"))||
+            !FParse::Value(Args,TEXT("StudioLightTransport="),Transport)||Transport!=TEXT("baseline")||
+            !FParse::Value(Args,TEXT("StudioFixedEV="),EVText)||!LexTryParseString(EV,*EVText)||!FMath::IsNearlyEqual(EV,-4.614979f,.00001f)||
+            FParse::Param(Args,TEXT("StudioDirectKeyWitness"))||FParse::Param(Args,TEXT("StudioDirectKeyTrial"))||
+            FParse::Param(Args,TEXT("StudioReferenceKey"))||FParse::Param(Args,TEXT("StudioReferenceGrade"))||
+            FParse::Param(Args,TEXT("StudioHighlightContrastWitness"))||FParse::Param(Args,TEXT("StudioHighlightContrastTrial"))||
+            FParse::Param(Args,TEXT("StudioTransportSequence"))||!Sun||!Sky||!Fog||
+            !Fog->bEnableVolumetricFog||!Sun->CastShadows||!Sun->CastDynamicShadows||!Sun->bCastVolumetricShadow||
+            !FMath::IsNearlyEqual(Fog->FogDensity,.0096f,.000001f)||!FMath::IsNearlyEqual(Fog->VolumetricFogExtinctionScale,1.f)||
+            !FMath::IsNearlyEqual(Fog->VolumetricFogScatteringDistribution,.2f)||!FMath::IsNearlyEqual(Fog->VolumetricFogDistance,6000.f)||
+            !FMath::IsNearlyEqual(Sun->VolumetricScatteringIntensity,1.f)||!FMath::IsNearlyEqual(B.Intensity,8.f)||
+            !FMath::IsNearlyEqual(B.Kelvin,4900.f)||!FMath::IsNearlyEqual(B.SkyIntensity,1.f)||!B.UsesTemperature||
+            !Sky->IsRealTimeCaptureEnabled())
+        {UE_LOG(LogTemp,Error,TEXT("STUDIO_SHAFT_PHASE rejected owner_or_scope"));End(B);return false;}
+        ShaftPhase.Lease=this;ShaftPhase.World=&World;
+        ShaftPhase.Original=Fog->VolumetricFogScatteringDistribution;
+        ShaftPhase.Expected=Trial?.45f:ShaftPhase.Original;
+        if(Trial)Fog->SetVolumetricFogScatteringDistribution(ShaftPhase.Expected);
+        const bool Exact=FMath::IsNearlyEqual(Fog->VolumetricFogScatteringDistribution,ShaftPhase.Expected);
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_SHAFT_PHASE admitted=%d arm=%s original=%.6f actual=%.6f fixed_ev=%.6f"),
+            int32(Exact),*ShaftArm,ShaftPhase.Original,Fog->VolumetricFogScatteringDistribution,EV);
+        if(!Exact){End(B);return false;}
+        return true;
+    }
     if(FParse::Param(FCommandLine::Get(),TEXT("StudioDirectKeyWitness"))||FParse::Param(FCommandLine::Get(),TEXT("StudioDirectKeyTrial")))
     {
         const TCHAR* StudyArgs=FCommandLine::Get();FString Mode,EVText;float FixedEV=0.f;
@@ -350,6 +390,19 @@ void FStudioReferenceKey::Read(const AActor& Owner,const FString& Stage)const
     if(Fog)UE_LOG(LogTemp,Display,TEXT("STUDIO_LIGHT_FOG stage=%s frame=%llu density=%.7f falloff=%.5f start_cm=%.2f extinction=%.5f phase=%.5f volume=%d distance_cm=%.2f"),
         *Stage,Frame,Fog->FogDensity,Fog->FogHeightFalloff,Fog->StartDistance,Fog->VolumetricFogExtinctionScale,Fog->VolumetricFogScatteringDistribution,
         int32(Fog->bEnableVolumetricFog),Fog->VolumetricFogDistance);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if(ShaftPhase.Lease==this&&ShaftPhase.World.Get()==Owner.GetWorld()&&Fog&&Sun&&Sky)
+    {
+        const auto* Camera=UGameplayStatics::GetPlayerCameraManager(&Owner,0);
+        const double Cosine=Camera?FVector::DotProduct(Camera->GetCameraCacheView().Rotation.Vector(),-Sun->GetForwardVector()):2.;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_SHAFT_PHASE_STAGE stage=%s frame=%llu expected=%.6f actual=%.6f camera_sun_cos=%.8f rt=%.0f rt_enable=%.0f hwgi=%.0f gi=%.0f vsm=%.0f lighting=%.0f ray_sun=%d fog_inject_rt=%.0f grid=%.0f slices=%.0f"),
+            *Stage,Frame,ShaftPhase.Expected,Fog->VolumetricFogScatteringDistribution,Cosine,
+            CVar(TEXT("r.RayTracing")),CVar(TEXT("r.RayTracing.Enable")),CVar(TEXT("r.Lumen.HardwareRayTracing")),
+            CVar(TEXT("r.DynamicGlobalIlluminationMethod")),CVar(TEXT("r.Shadow.Virtual.Enable")),CVar(TEXT("r.Lumen.HardwareRayTracing.LightingMode")),
+            int32(Sun->GetCastRaytracedShadow()==ECastRayTracedShadow::Enabled),CVar(TEXT("r.VolumetricFog.InjectRaytracedLights")),
+            CVar(TEXT("r.VolumetricFog.GridPixelSize")),CVar(TEXT("r.VolumetricFog.GridSizeZ")));
+    }
+#endif
     if(const auto* Camera=UGameplayStatics::GetPlayerCameraManager(&Owner,0))
     {
         // Actual camera cache, distinct from the final family/GBuffer.
@@ -391,6 +444,16 @@ void FStudioReferenceKey::Read(const AActor& Owner,const FString& Stage)const
 }
 void FStudioReferenceKey::End(FStudioLightBaseline B)
 {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if(ShaftPhase.Lease==this&&IsInGameThread())
+    {
+        auto* Fog=FogOwner.Get();
+        const bool Owned=Fog&&Fog->GetWorld()==ShaftPhase.World.Get()&&FMath::IsNearlyEqual(Fog->VolumetricFogScatteringDistribution,ShaftPhase.Expected);
+        if(Owned&&ShaftPhase.Expected!=ShaftPhase.Original)Fog->SetVolumetricFogScatteringDistribution(ShaftPhase.Original);
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_SHAFT_PHASE released owned=%d"),int32(Owned));
+        ShaftPhase=FShaftPhaseState{};
+    }
+#endif
     if(DirectKeyActive&&IsInGameThread()){
         const bool Owned=FMath::IsNearlyEqual(B.Intensity,6.f);auto* Sun=SunOwner.Get();
         if(Owned){B.Intensity=DirectKeyOriginalBase;if(Sun&&Sun->GetWorld()==WorldOwner.Get())Sun->SetIntensity(DirectKeyOriginalActual);}

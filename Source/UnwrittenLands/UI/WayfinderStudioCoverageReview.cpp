@@ -205,7 +205,10 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         !FParse::Param(Args,TEXT("StudioGroundAccentPositions"))||!FParse::Param(Args,TEXT("StudioSeatWitness"))||
         !FParse::Param(Args,TEXT("StudioGroundLifeWitness"))||!FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))))return false;
 
-    const bool DirectKeyStudy=FParse::Param(Args,TEXT("StudioDirectKeyWitness"));
+    FString ShaftPhaseArm;
+    const bool ShaftPhaseStudy=FParse::Value(Args,TEXT("StudioShaftPhaseStudy="),ShaftPhaseArm);
+    if(ShaftPhaseStudy&&(ShaftPhaseArm!=TEXT("baseline")&&ShaftPhaseArm!=TEXT("phase45")))return false;
+    const bool DirectKeyStudy=FParse::Param(Args,TEXT("StudioDirectKeyWitness"))||ShaftPhaseStudy;
     if(DirectKeyStudy&&(!MatchedMaterial||WeightDebug||GroundMacro||Temporal1600||FParse::Param(Args,TEXT("StudioHydraulicWitness"))||
         FParse::Param(Args,TEXT("StudioTransportSequence"))||FParse::Param(Args,TEXT("StudioHighlightContrastWitness"))))return false;
     static FRotator DirectShaftAim=FRotator::ZeroRotator;
