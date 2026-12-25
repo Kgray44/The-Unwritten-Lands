@@ -47,7 +47,7 @@ bool FStudioVendorGrassTrial::Begin(AActor& Owner,const FString& Dir)
       UE_LOG(LogTemp,Display,TEXT("STUDIO_VENDOR_GRASS_SOURCE id=%016llx mesh=%s fallback_triangles=%u source_triangles=%u roots=%u source_cpu_access=0 nanite=1 source_geometry_from_private_native_readback=1"),S.Data.Id,S.Mesh,S.FallbackTriangles,S.Data.NativeTriangles,unsigned(S.Data.Roots.size()));
     }
     if(!Original)return false;Material.Reset(UMaterialInstanceDynamic::Create(Original,&Owner));if(!Material.Get())return false;
-    return AdvanceWind(FVector2D::ZeroVector);
+    Material->SetScalarParameterValue(TEXT("03 - Wind Intensity"),0.f);return true;
 #else
     (void)Owner;(void)Dir;return false;
 #endif
@@ -55,10 +55,10 @@ bool FStudioVendorGrassTrial::Begin(AActor& Owner,const FString& Dir)
 bool FStudioVendorGrassTrial::AdvanceWind(const FVector2D& WindOwner)
 {
     if(!Material.Get()||!FMath::IsFinite(WindOwner.X)||!FMath::IsFinite(WindOwner.Y))return false;
-    const double Speed=WindOwner.Size();const float Direction=Speed>1.e-6?float(FMath::RadiansToDegrees(FMath::Atan2(WindOwner.Y,WindOwner.X))):0.f;
+    const auto Control=G::ClovirenControl(WindOwner.X,WindOwner.Y);if(!Control.Valid)return false;const float Direction=float(Control.DirectionDegrees);
     // Dimensionless artist amplitude, not claim of calibrated physical velocity.
     // Preserve authored breeze pattern and non-wind parameters. One owner only.
-    const float Intensity=float(FMath::Clamp(Speed/4.5,0.,3.));
+    const float Intensity=float(Control.ArtistAmplitude);
     Material->SetScalarParameterValue(TEXT("02 - Wind Direction"),Direction);
     Material->SetScalarParameterValue(TEXT("03 - Wind Intensity"),Intensity);
     float D=0.f,I=0.f;

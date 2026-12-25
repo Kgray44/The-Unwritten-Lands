@@ -15,6 +15,15 @@ namespace WildwoodStudio::Ecology::AuthoredGrassFamily
 enum class Family : unsigned { ClovirenNanite, ProjectNaturePivot, OtherReviewed };
 enum class Role : unsigned { Meadow, Margin, Shade, Damp };
 enum class Wind : unsigned { Unverified, AuthoredWPO, PivotHierarchy, Skeletal };
+struct ClovirenWindControl {bool Valid=false;double DirectionDegrees=0.,ArtistAmplitude=0.;};
+// Trial amplitude normalization only. Actual directional response and temporal
+// motion must be measured; this is not a calibrated physical deflection law.
+inline ClovirenWindControl ClovirenControl(double X,double Y)
+{
+    if(!std::isfinite(X)||!std::isfinite(Y))return {};
+    const double Speed=std::hypot(X,Y);if(!std::isfinite(Speed))return {};
+    return {true,Speed>1.e-6?180.*std::atan2(Y,X)/ForestArt::Pi:0.,std::clamp(Speed/4.5,0.,3.)};
+}
 struct Range {double Min=0.,Max=0.;bool Contains(double V)const{return std::isfinite(V)&&V>=Min&&V<=Max;}bool Unit()const{return Min>=0.&&Max<=1.&&Min<=Max;}};
 struct HabitatProfile {Range Light,Moisture,Patch;double MaxSlope=0.,MinNormalZ=0.,MaxRock=0.,MinDrainageM=0.;bool Reviewed=false;};
 struct Root {double X=0.,Y=0.,Z=0.;}; // measured authored mesh-local physical root in metres, never a guessed pivot
