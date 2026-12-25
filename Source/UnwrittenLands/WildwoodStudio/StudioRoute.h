@@ -92,6 +92,14 @@ inline bool HanamiMeadowV9Scope()
     return false;
 #endif
 }
+inline bool HanamiMeadowIrregularScope(){
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    const TCHAR* Args=FCommandLine::Get();FString Invalid,Dir;
+    return FParse::Param(Args,TEXT("StudioHanamiMeadowIrregular"))&&!FParse::Value(Args,TEXT("StudioHanamiMeadowIrregular="),Invalid)&&HanamiMeadowV9Scope()&&FParse::Value(Args,TEXT("UserDir="),Dir)&&FPaths::GetCleanFilename(Dir).Contains(TEXT("-IrregularMeadow-"),ESearchCase::CaseSensitive);
+#else
+    return false;
+#endif
+}
 inline bool HanamiThe8CResearchScope(){
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     const TCHAR* Args=FCommandLine::Get();FString Invalid,Dir;
@@ -106,6 +114,7 @@ inline bool ProjectEnabled(const UWorld* World)
     FString AttendedValue;if(FParse::Value(Args,TEXT("StudioHanamiAttendedPreview="),AttendedValue)||(HanamiAttendedPreviewRequested()&&!HanamiAttendedPreviewCommandScope()))return false;
     FString IndyValue;if(FParse::Value(Args,TEXT("StudioHanamiIndyAdultTrial="),IndyValue)||(HanamiIndyAdultRequested()&&(!HanamiYoshinoCommandScope()||!HanamiMappedV7Requested()||!FParse::Param(Args,TEXT("StudioHanamiNaturalPassageTrial")))))return false;
     FString CResearchValue;if(FParse::Value(Args,TEXT("StudioHanamiThe8CResearch="),CResearchValue)||(FParse::Param(Args,TEXT("StudioHanamiThe8CResearch"))&&!HanamiThe8CResearchScope()))return false;
+    FString IrregularValue;if(FParse::Value(Args,TEXT("StudioHanamiMeadowIrregular="),IrregularValue)||(FParse::Param(Args,TEXT("StudioHanamiMeadowIrregular"))&&!HanamiMeadowIrregularScope()))return false;
     FString MeadowValue;if(FParse::Value(Args,TEXT("StudioHanamiMeadowV9="),MeadowValue)||(FParse::Param(Args,TEXT("StudioHanamiMeadowV9"))&&!HanamiMeadowV9Scope()))return false;
     FString HabitatValue;if(FParse::Value(Args,TEXT("StudioHanamiSpringHabitatV8="),HabitatValue)||(FParse::Param(Args,TEXT("StudioHanamiSpringHabitatV8"))&&!HanamiSpringHabitatV8Scope()))return false;
     FString GeographyValue;if(FParse::Value(Args,TEXT("StudioHanamiGeographySurvey="),GeographyValue)||(FParse::Param(Args,TEXT("StudioHanamiGeographySurvey"))&&!HanamiYoshinoCommandScope()))return false;
