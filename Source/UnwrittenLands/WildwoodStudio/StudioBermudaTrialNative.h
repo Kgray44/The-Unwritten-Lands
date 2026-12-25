@@ -36,7 +36,7 @@ private:
     struct FResident {TWeakObjectPtr<UInstancedStaticMeshComponent> Component;TArray<uint64> Ids;};
     TMap<FIntPoint,FResident> Resident;
     double NextUpdate=0.;
-    bool MeasuredPacking=false,MicroPacking=false;
+    bool MeasuredPacking=false,MicroPacking=false,OrganicBeds=false;
     Ecology::BermudaMicroPatch::Source MicroData;
     std::array<TStrongObjectPtr<UStaticMesh>,4> MicroMeshes;
     TMap<FIntPoint,Ecology::BermudaMicroPatch::Plan> MicroPlanned;

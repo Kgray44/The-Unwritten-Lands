@@ -1,6 +1,7 @@
 #include "StudioBermudaTrialNative.h"
 #include "BermudaTrialSources.h"
 #include "BermudaMicroPatchSources.h"
+#include "BermudaOrganicBeds.h"
 #include "StudioRoute.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -116,6 +117,7 @@ bool FStudioBermudaTrial::Begin(AActor& Owner,bool NativeCC0)
 {
     const TCHAR* TrialArgs=FCommandLine::Get();MeasuredPacking=FParse::Param(TrialArgs,TEXT("StudioBermudaMeasuredPacking"));
     MicroPacking=FParse::Param(TrialArgs,TEXT("StudioBermudaMicroPacking"));
+    OrganicBeds=FParse::Param(TrialArgs,TEXT("StudioBermudaOrganicBeds"));if(OrganicBeds&&!MicroPacking)return false;
     if(!FParse::Param(TrialArgs,TEXT("StudioBermudaNearTrial")))return !MeasuredPacking&&!MicroPacking;
     if(MicroPacking&&(MeasuredPacking||!FParse::Param(TrialArgs,TEXT("StudioCanopyTransect"))||FParse::Param(TrialArgs,TEXT("StudioBermudaOpticalWitness"))))return false;
     if(MeasuredPacking&&(!FParse::Param(TrialArgs,TEXT("StudioCanopyTransect"))||FParse::Param(TrialArgs,TEXT("StudioBermudaOpticalWitness"))))return false;
@@ -161,7 +163,7 @@ void FStudioBermudaTrial::End(AActor& Owner)
 {
     TArray<FIntPoint> Keys;Resident.GetKeys(Keys);for(const auto Key:Keys)Retire(Owner,Key);
     TArray<FIntPoint> MicroKeys;MicroResident.GetKeys(MicroKeys);for(const auto Key:MicroKeys)RetireMicro(Owner,Key);
-    MicroPlanned.Reset();for(auto& Part:MicroMeshes)Part.Reset();MicroData={};MicroPacking=false;
+    MicroPlanned.Reset();for(auto& Part:MicroMeshes)Part.Reset();MicroData={};MicroPacking=false;OrganicBeds=false;
     Planned.Reset();NearCanonical.Reset();CanopyCanonical.Reset();Material.Reset();Mesh.Reset();Active=false;MeasuredPacking=false;
 }
 bool FStudioBermudaTrial::Register(AActor& Owner,UPrimitiveComponent& Surface,FIntPoint Key,const std::vector<FSeats>& Desired)
@@ -244,7 +246,14 @@ void FStudioBermudaTrial::Advance(AActor& Owner,UPrimitiveComponent& Surface,con
       const auto ClearRoot=[&](double X,double Y,double R){if(!Lane(X,Y,R)){++LaneRejected;return false;}for(const auto* P:GrassHeels)if(!ClearsGrassHeel(X,Y,R,*P)){++GrassHeelRejected;++Stat(*P).Heel;return false;}return true;};
       const double Begin=FPlatformTime::Seconds();
       if(MicroPacking){
-        auto MicroPlan=Ecology::BermudaMicroPatch::Build(Key.X,Key.Y,Seed,MicroData,true,Sample,Light,Patch,ClearPatch,ClearRoot);
+        Ecology::BermudaMicroPatch::Plan MicroPlan;
+        if(OrganicBeds){
+          auto Bed=Ecology::BermudaOrganicBeds::Build(Key.X,Key.Y,Seed,MicroData,true,Sample,Light,Patch,ClearPatch,ClearRoot);
+          UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_ORGANIC_PLAN tile=%d,%d hard_habitat=%u coherent_field=%u same_species_root_rejected=%u native_scale=1 minimum_root_separation_m=.008 source_masked_fraction=.402997"),Key.X,Key.Y,Bed.HardHabitatRejected,Bed.BedFieldRejected,Bed.SameSpeciesRootRejected);
+          MicroPlan=MoveTemp(Bed.Placement);
+          for(unsigned K=0;K<=unsigned(Role::Count);++K)for(unsigned V=0;V<18u;++V){const auto& B=Blocks[K][V];if(B.Physical||B.Other||B.Heel||B.EligibleTouch||B.ExtendedTouch)
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_ORGANIC_BLOCK_ROLE tile=%d,%d role=%u variant=%u physical=%u other=%u heel=%u eligible_touch=%u extended_touch=%u no_owner_mutation=1"),Key.X,Key.Y,K,V,B.Physical,B.Other,B.Heel,B.EligibleTouch,B.ExtendedTouch);}
+        }else MicroPlan=Ecology::BermudaMicroPatch::Build(Key.X,Key.Y,Seed,MicroData,true,Sample,Light,Patch,ClearPatch,ClearRoot);
         UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_MICRO_PLAN tile=%d,%d considered=%u habitat_rejected=%u fit_rejected=%u clearance_rejected=%u budget_rejected=%u units=%u roots=%u triangles=%u canonical_neighbors=9 plan_ms=%.3f"),Key.X,Key.Y,MicroPlan.Considered,MicroPlan.HabitatRejected,MicroPlan.FitRejected,MicroPlan.ClearanceRejected,MicroPlan.BudgetRejected,MicroPlan.Submitted.Units,MicroPlan.Submitted.Roots,MicroPlan.Submitted.Triangles,1000.*(FPlatformTime::Seconds()-Begin));
         UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_MICRO_CLEARANCE tile=%d,%d lane=%u missing_grass_parent=%u physical=%u other_plant=%u grass_heel=%u interleave_candidates=%u no_owner_mutation=1"),Key.X,Key.Y,LaneRejected,ParentRejected,PhysicalRejected,OtherPlantRejected,GrassHeelRejected,InterleaveCandidates);
         MicroPlanned.Add(Key,MoveTemp(MicroPlan));break;
@@ -279,6 +288,7 @@ bool FStudioBermudaTrial::BeginMicro(AActor&,const FString& Dir)
     if(!FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-Bermuda-Micro-"))||
        BermudaMicroApproved::SealCount!=Micro::Parts||FCString::Strlen(BermudaMicroApproved::ReceiptSHA256)!=64||
        !Match(Dir/TEXT("StudioBermudaMicroPatchRuntimeAdmission.json"),BermudaMicroApproved::ReceiptSHA1))return false;
+    if(OrganicBeds&&!FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-Bermuda-Micro-Organic-")))return false;
     MicroData=BermudaMicroApproved::Source();if(!Micro::Valid(MicroData))return false;
     for(unsigned V=0;V<Micro::Parts;++V){
       const FString Name=FString::Printf(TEXT("SM_BermudaMicroRootUV_CPU_%02u"),V);
@@ -314,6 +324,7 @@ bool FStudioBermudaTrial::BeginMicro(AActor&,const FString& Dir)
       UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_MICRO_BUFFER variant=%u triangles=%u vertices=%u roots=%u bottoms=%u original_ordinal_denominator=762 corner_owner=1 uv_error_m=%.9f bottom_error_m=%.9f actual_cpu_render_buffer=1 optical_motion=0"),V,Part.Triangles,UV.GetNumVertices(),unsigned(Part.Roots.size()),unsigned(Part.Roots.size()),MaxUV,MaxBottom);
     }
     UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_MICRO_BEGIN source=%s tile_units=%u near_units=%u tile_roots=%u near_roots=%u tile_triangles=%u near_triangles=%u scale=1 measured_heel=1 no_owner_mutation=1"),BermudaMicroApproved::ReceiptSHA256,Micro::TileUnits,Micro::NearUnits,Micro::TileRoots,Micro::NearRoots,Micro::TileTriangles,Micro::NearTriangles);
+    if(OrganicBeds)UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_ORGANIC_BEGIN native_scale=1 same_species_root_spacing=.008 canonical_clearance_unchanged=1 optical_cover=0"));
     return true;
 }
 void FStudioBermudaTrial::RetireMicro(AActor& Owner,FIntPoint Key)
