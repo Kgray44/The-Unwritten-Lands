@@ -23,6 +23,10 @@ class Test(unittest.TestCase):
         self.assertIn('!WildwoodStudio::HanamiAttendedPreviewEnabled(World)&&(!FApp::IsUnattended()',w)
         p=(ROOT/'Tools/WildwoodStudio/PlayHanamiResearchPreview.py').read_text(encoding='utf-8')
         for x in ('actual_native_qualification','independent_review_accepted','approved_irregular_meadow','approved_stable_stream_pacing',"native[key] is o[key]"):self.assertIn(x,p)
+    def test_actual_attended_readback(self):
+        h=(ROOT/'Source/UnwrittenLands/UI/WayfinderHUD.cpp').read_text(encoding='utf-8')
+        for x in ('HanamiAttendedPreviewCommandScope()','IsMovingOnGround()','PC->IsLocalController()','PC->IsInputKeyDown(EKeys::W)','STUDIO_HANAMI_ATTENDED_CONTROL','automation=0','Pawn->GetActorLocation()'):
+            self.assertIn(x,h)
     def test_launcher(self):
         p=(ROOT/'Tools/WildwoodStudio/PlayHanamiResearchPreview.py').read_text(encoding='utf-8')
         for x in ('actual_attended_smoke_pass','actual_return_reentry','actual_no_ordinary_save_mutation','actual_performance_accepted','visual_accepted','if not args.launch','HanamiPrivatePreview01','StudioHanamiResearchProfiles',"with dst.open('xb')"):

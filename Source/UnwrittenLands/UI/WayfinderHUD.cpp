@@ -17,6 +17,8 @@
 #include "WayfinderLens.h"
 #include "../Equipment/FieldCamera.h"
 #include "Camera/PlayerCameraManager.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Components/InputComponent.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/GameInstance.h"
@@ -628,6 +630,26 @@ void AWayfinderHUD::PossessionChanged(APawn*)
 
 void AWayfinderHUD::DrawHUD()
 {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    // Attended research smoke observes only actual gameplay-owned input,
+    // pawn and world state. Never drives movement or changes input/camera.
+    if(WildwoodStudio::HanamiAttendedPreviewCommandScope()){
+        const double Now=FPlatformTime::Seconds();
+        auto* PC=Session?Session->PC.Get():nullptr;
+        auto* Pawn=PC?Cast<ACharacter>(PC->GetPawn()):nullptr;
+        const auto* Site=Session?Session->Island():nullptr;
+        const bool Visiting=WildwoodStudio::HanamiAttendedPreviewEnabled(GetWorld());
+        const bool Local=PC&&PC->IsLocalController(),Grounded=Pawn&&Pawn->GetCharacterMovement()&&Pawn->GetCharacterMovement()->IsMovingOnGround();
+        const bool Eligible=Visiting&&Local&&Grounded&&Site&&Site->Ready&&!StudioCurtainActive&&!Menu&&PC->GetViewTarget()==Pawn;
+        if(!HanamiAttendedControlSeen||HanamiAttendedControlEligible!=Eligible||Now-HanamiAttendedControlAt>=.25){
+            HanamiAttendedControlSeen=true;HanamiAttendedControlEligible=Eligible;HanamiAttendedControlAt=Now;
+            const FVector Pos=Pawn?Pawn->GetActorLocation():FVector::ZeroVector,Vel=Pawn?Pawn->GetVelocity():FVector::ZeroVector;
+            const bool MoveKey=PC&&(PC->IsInputKeyDown(EKeys::W)||PC->IsInputKeyDown(EKeys::A)||PC->IsInputKeyDown(EKeys::S)||PC->IsInputKeyDown(EKeys::D));
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_ATTENDED_CONTROL frame=%llu time=%.6f visiting=%d local=%d pawn=%d grounded=%d ready=%d curtain=%d menu=%d eligible=%d actual_move_key=%d position_cm=%.4f,%.4f,%.4f velocity_cm_s=%.4f,%.4f,%.4f automation=0"),
+                static_cast<unsigned long long>(GFrameCounter),Now,int32(Visiting),int32(Local),int32(Pawn!=nullptr),int32(Grounded),int32(Site&&Site->Ready),int32(StudioCurtainActive),int32(bool(Menu)),int32(Eligible),int32(MoveKey),Pos.X,Pos.Y,Pos.Z,Vel.X,Vel.Y,Vel.Z);
+        }
+    }
+#endif
     if(DrawStudioArrivalCurtain())return;
     if (Session && !Menu && !Workshop && !Wheel)
     {
