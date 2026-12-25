@@ -53,9 +53,18 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     const bool GroundMacro=FParse::Param(Args,TEXT("StudioGroundAccentMacro"));
     const bool GroundMotion=FParse::Param(Args,TEXT("StudioGroundAccentMotion"));
     const bool GroundTransmission=FParse::Param(Args,TEXT("StudioGroundTransmissionWitness"));
-    if(GroundTransmission&&(!GroundMacro||!GroundMotion||WildwoodStudio::LocalPreviewRequested()||
-        !FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-GroundTransmission-"))||
-        !FParse::Param(Args,TEXT("StudioLightingReadback"))))return false;
+    if(GroundTransmission){
+        FString Transport,EVText;float GroundEV=0.f;
+        if(!GroundMacro||!GroundMotion||WildwoodStudio::LocalPreviewRequested()||
+           !FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-GroundTransmission-"))||
+           !FParse::Param(Args,TEXT("StudioLightingReadback"))||
+           !FParse::Value(Args,TEXT("StudioLightTransport="),Transport)||Transport!=TEXT("baseline")||
+           !FParse::Value(Args,TEXT("StudioFixedEV="),EVText)||!LexTryParseString(GroundEV,*EVText)||
+           !FMath::IsNearlyEqual(GroundEV,-4.614979f,.0001f)){
+            UE_LOG(LogTemp,Error,TEXT("STUDIO_COVERAGE FAIL reason=invalid_ground_transmission_fixed_readback"));
+            FPlatformMisc::RequestExitWithStatus(false,1);return false;
+        }
+    }
     if(GroundMotion&&(!GroundMacro||FParse::Param(Args,TEXT("StudioWaterWeatherWitness"))))return false;
     const bool WeightDebug=FParse::Param(Args,TEXT("StudioGroundWeightsA"))||FParse::Param(Args,TEXT("StudioGroundWeightsB"));
     FPaths::NormalizeDirectoryName(Dir);
@@ -444,6 +453,18 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             if(Log){UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_MACRO_TEXTURES target=%s material=%s exact_sources=3 full_2k=3 resident=1"),T.Label,*MaterialPath);}
             return true;
         };
+        const auto TransmissionBox=[&](FVector2D& MinPixel,FVector2D& MaxPixel){
+            MinPixel=FVector2D(TNumericLimits<double>::Max(),TNumericLimits<double>::Max());
+            MaxPixel=FVector2D(-TNumericLimits<double>::Max(),-TNumericLimits<double>::Max());
+            for(int32 Corner=0;Corner<8;++Corner){
+                const FVector WorldPoint((Corner&1)?TargetBounds.Max.X:TargetBounds.Min.X,(Corner&2)?TargetBounds.Max.Y:TargetBounds.Min.Y,(Corner&4)?TargetBounds.Max.Z:TargetBounds.Min.Z);
+                FVector2D P;if(!PC->ProjectWorldLocationToScreen(WorldPoint,P,false))return false;
+                MinPixel.X=FMath::Min(MinPixel.X,P.X);MinPixel.Y=FMath::Min(MinPixel.Y,P.Y);MaxPixel.X=FMath::Max(MaxPixel.X,P.X);MaxPixel.Y=FMath::Max(MaxPixel.Y,P.Y);
+            }
+            const auto* Viewport=GetWorld()->GetGameViewport();if(!Viewport||!Viewport->Viewport)return false;
+            const FIntPoint Extent=Viewport->Viewport->GetSizeXY();
+            return MinPixel.X>=0.&&MinPixel.Y>=0.&&MaxPixel.X<Extent.X&&MaxPixel.Y<Extent.Y&&MaxPixel.X-MinPixel.X>=20.&&MaxPixel.Y-MinPixel.Y>=20.;
+        };
         const auto CheckVisible=[&](FVector2D& Pixel){
             FVector2D MotionRoot=FVector2D::ZeroVector,MotionUpper=FVector2D::ZeroVector;double MotionSeparation=-1.,MotionDistance=-1.;
             const auto Reject=[&](const TCHAR* Reason){
@@ -473,7 +494,16 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             if(MotionSeparation<(GroundMotion?(ExplorerCrouch::Lowered(Walker)?64.:36.):3.))return Reject(TEXT("projected_root_upper_below_minimum"));
             for(const auto& P:{RootPixel,UpperPixel})if(P.X<Extent.X*.08||P.Y<Extent.Y*.08||P.X>Extent.X*.92||P.Y>Extent.Y*.92)return Reject(TEXT("root_or_upper_clipped"));
             for(const auto& Point:{RootWorld+FVector(0,0,2.),AimWorld,Upper})if(GetWorld()->LineTraceSingleByChannel(Occlusion,Eye,Point,ECC_Visibility,Params))return Reject(TEXT("actual_physical_ray_blocked"));
-            if(!Site->StudioMacroClearView(Eye,Upper,T.Id))return Reject(TEXT("actual_nonblocking_near_bounds_blocked"));return true;
+            if(!Site->StudioMacroClearView(Eye,Upper,T.Id))return Reject(TEXT("actual_nonblocking_near_bounds_blocked"));
+            if(GroundTransmission){
+                FVector2D MinPixel,MaxPixel;
+                if(!TransmissionBox(MinPixel,MaxPixel)){
+                    UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_TRANSMISSION_BOX_REJECT target=%s stage=%d attempt=%d projected_box=%.3f,%.3f,%.3f,%.3f"),
+                        T.Label,MacroStage,SeatAttempt,MinPixel.X,MinPixel.Y,MaxPixel.X,MaxPixel.Y);
+                    return Reject(TEXT("all_eight_native_bounds_not_fully_visible"));
+                }
+            }
+            return true;
         };
         const auto Capture=[&](const TCHAR* Phase,int32 Sample,FVector2D Pixel){
             const auto* Camera=PC->PlayerCameraManager.Get();if(!Camera)return false;
@@ -488,16 +518,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_MACRO_FRAMING target=%s phase=%s seq=%d first_person=%d near_nonblocking_corridor=1 root_pixel=%.3f,%.3f upper_pixel=%.3f,%.3f height_cm=%.4f eye_distance_cm=%.4f optical_visibility=0"),T.Label,Phase,Sample,int32(PC->FirstPersonWalk()),RootPixel.X,RootPixel.Y,UpperPixel.X,UpperPixel.Y,TargetBounds.GetSize().Z,FVector::Dist(Eye,RootWorld));
             const FString Filename=GroundTransmission?FString::Printf(TEXT("StudioGroundTransmission%s%s%d.png"),T.Label,Phase,Sample):FString::Printf(TEXT("StudioGroundMacro%s%s%d.png"),T.Label,Phase,Sample);
             if(GroundTransmission){
-                FVector2D MinPixel(TNumericLimits<double>::Max(),TNumericLimits<double>::Max());
-                FVector2D MaxPixel(-TNumericLimits<double>::Max(),-TNumericLimits<double>::Max());
-                for(int32 Corner=0;Corner<8;++Corner){
-                    const FVector WorldPoint((Corner&1)?TargetBounds.Max.X:TargetBounds.Min.X,(Corner&2)?TargetBounds.Max.Y:TargetBounds.Min.Y,(Corner&4)?TargetBounds.Max.Z:TargetBounds.Min.Z);
-                    FVector2D P;if(!PC->ProjectWorldLocationToScreen(WorldPoint,P,false))return false;
-                    MinPixel.X=FMath::Min(MinPixel.X,P.X);MinPixel.Y=FMath::Min(MinPixel.Y,P.Y);MaxPixel.X=FMath::Max(MaxPixel.X,P.X);MaxPixel.Y=FMath::Max(MaxPixel.Y,P.Y);
-                }
-                const auto* Viewport=GetWorld()->GetGameViewport();if(!Viewport||!Viewport->Viewport)return false;
-                const FIntPoint Extent=Viewport->Viewport->GetSizeXY();
-                if(MinPixel.X<0.||MinPixel.Y<0.||MaxPixel.X>=Extent.X||MaxPixel.Y>=Extent.Y||MaxPixel.X-MinPixel.X<20.||MaxPixel.Y-MinPixel.Y<20.)return false;
+                FVector2D MinPixel,MaxPixel;if(!TransmissionBox(MinPixel,MaxPixel))return false;
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_TRANSMISSION_PIXELS target=%s buffer=%s id=%016llx projected_box=%.3f,%.3f,%.3f,%.3f root=%.3f,%.3f upper=%.3f,%.3f optical_identity=0"),
                     T.Label,Phase,T.Id,MinPixel.X,MinPixel.Y,MaxPixel.X,MaxPixel.Y,RootPixel.X,RootPixel.Y,UpperPixel.X,UpperPixel.Y);
             }
@@ -518,12 +539,17 @@ bool AWayfinderHUD::StudioCoverageStep(float)
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_MOTION_FOV target=%s original=%d requested=65 persistent_write=0"),T.Label,MotionOriginalFov.GetValue());
             }
             bool Found=false;FVector Seat;
-            const TArray<double> Radii=GroundMotion?TArray<double>{1.30,1.45,1.15,1.0}:TArray<double>{1.55,1.8,2.1,2.4};
+            // Actual first fern failed the full AABB projection despite a valid
+            // 183cm eye/root and 325px root/upper span. Start farther back only
+            // for that exact broad native specimen; retain all close projection,
+            // dry corridor, visibility and maximum eye distance requirements.
+            const bool BroadFern=GroundTransmission&&T.Role==4;
+            const TArray<double> Radii=BroadFern?TArray<double>{1.80,1.95,1.65,2.10}:GroundMotion?TArray<double>{1.30,1.45,1.15,1.0}:TArray<double>{1.55,1.8,2.1,2.4};
             for(double Radius:Radii)for(int32 I=0;I<16&&!Found;++I){
                 const double A=2.*PI*(I+4+SeatAttempt*5)/16.;const FVector2D Candidate=T.M+FVector2D(FMath::Cos(A),FMath::Sin(A))*Radius;
                 if(!Site->StudioCoverageSeat(Candidate,Walker,Seat))continue;
                 const FVector Local=Frame.InverseTransformPosition(Seat)*.01;const double Distance=FVector2D::Distance(T.M,FVector2D(Local.X,Local.Y));
-                if((GroundMotion?(Distance<.9||Distance>1.5):(Distance<1.5||Distance>2.5))||RejectedSeats.ContainsByPredicate([&](const FVector2D& Old){return FVector2D::Distance(Old,FVector2D(Local.X,Local.Y))<.55;}))continue;
+                if((BroadFern?(Distance<1.55||Distance>2.15):GroundMotion?(Distance<.9||Distance>1.5):(Distance<1.5||Distance>2.5))||RejectedSeats.ContainsByPredicate([&](const FVector2D& Old){return FVector2D::Distance(Old,FVector2D(Local.X,Local.Y))<.55;}))continue;
                 FCollisionQueryParams Sight(SCENE_QUERY_STAT(StudioAccentSeatSight),true,Walker);FHitResult Hit;
                 if(GetWorld()->LineTraceSingleByChannel(Hit,Seat+FVector(0,0,45.),RootWorld+FVector(0,0,8.),ECC_Visibility,Sight))continue;
                 MacroSeatM=FVector2D(Local.X,Local.Y);Found=true;
