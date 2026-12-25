@@ -585,13 +585,14 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         static int32 TargetIndex=0,MacroStage=0,MacroWindSample=0,AimAttempts=0,SeatAttempt=0;
         static FBox TargetBounds(ForceInit);static TArray<FVector2D> RejectedSeats;
         static int32 TransmissionArm=0;static bool TransmissionPrepared=false;
+        static FString TransmissionPendingShot;static uint64 TransmissionRequestFrame=0;static int64 TransmissionPendingBytes=-1;
         const TArray<const TCHAR*> TransmissionBuffers=GroundMaterialPhysics?
             TArray<const TCHAR*>{TEXT("Lit"),TEXT("BaseColor"),TEXT("ShadingModel"),TEXT("SubsurfaceColor"),TEXT("Roughness"),TEXT("WorldNormal")}:
             TArray<const TCHAR*>{TEXT("Lit"),TEXT("BaseColor"),TEXT("ShadingModel"),TEXT("SubsurfaceColor")};
         const auto RestoreTransmissionView=[&](){
             if(!GroundTransmission)return;
             if(auto* VP=GetWorld()->GetGameViewport())VP->SetViewMode(VMI_Lit);
-            TransmissionArm=0;TransmissionPrepared=false;
+            TransmissionArm=0;TransmissionPrepared=false;TransmissionPendingShot.Reset();TransmissionRequestFrame=0;TransmissionPendingBytes=-1;
         };
         static int32 MotionArm=0;static TOptional<FVector2D> MotionOriginalWind;static TOptional<int32> MotionOriginalFov;static TArray<double> MotionLight;
         const TCHAR* MotionNames[]={TEXT("CalmA"),TEXT("BreezeA"),TEXT("CalmB"),TEXT("BreezeB")};
@@ -746,7 +747,12 @@ bool AWayfinderHUD::StudioCoverageStep(float)
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_TRANSMISSION_PIXELS target=%s buffer=%s id=%016llx projected_box=%.3f,%.3f,%.3f,%.3f root=%.3f,%.3f upper=%.3f,%.3f optical_identity=0"),
                     T.Label,Phase,T.Id,MinPixel.X,MinPixel.Y,MaxPixel.X,MaxPixel.Y,RootPixel.X,RootPixel.Y,UpperPixel.X,UpperPixel.Y);
             }
-            FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Screenshots")/Filename,!GroundTransmission,false);return true;
+            const FString ShotPath=FPaths::ProjectSavedDir()/TEXT("Screenshots")/Filename;
+            if(GroundTransmission){
+                if(!TransmissionPendingShot.IsEmpty()||FPaths::FileExists(ShotPath)||FScreenshotRequest::IsScreenshotRequested())return false;
+                TransmissionPendingShot=ShotPath;TransmissionRequestFrame=GFrameCounter;TransmissionPendingBytes=-1;
+            }
+            FScreenshotRequest::RequestScreenshot(ShotPath,!GroundTransmission,false);return !GroundTransmission||FScreenshotRequest::IsScreenshotRequested();
         };
         switch(MacroStage)
         {
@@ -889,6 +895,25 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         case 11:
         {
             if(!GroundMotion||!Grounded()||!ExplorerCrouch::Lowered(Walker)||!PC->PlayerCameraManager)return MacroFail(TEXT("matched supported camera lost"));
+            // FScreenshotRequest queues extraction in viewport Draw, not here. Keep
+            // the exact buffer and pose through confirmed completion, especially
+            // WorldNormal (the last channel previously restored Lit in this tick).
+            if(!TransmissionPendingShot.IsEmpty()){
+                auto* VP=GetWorld()->GetGameViewport();FVector2D PendingPixel;
+                if(!GroundTransmission||!TransmissionPrepared||!VP||!CheckVisible(PendingPixel))return MacroFail(TEXT("pending ground transmission view changed"));
+                const int64 ActualBytes=IFileManager::Get().FileSize(*TransmissionPendingShot);
+                if(FScreenshotRequest::IsScreenshotRequested()||GFrameCounter<=TransmissionRequestFrame||GFrameCounter-TransmissionRequestFrame<4||ActualBytes<=0||ActualBytes!=TransmissionPendingBytes){
+                    TransmissionPendingBytes=ActualBytes;ReviewAt=Now+.2;return true;
+                }
+                const bool ActualVisual=VP->GetEngineShowFlags()->VisualizeBuffer;
+                const FString ActualSelector=ActualVisual?VP->GetCurrentBufferVisualizationMode().ToString():TEXT("Lit");
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_TRANSMISSION_CAPTURE_COMPLETE target=%s buffer=%s id=%016llx request_frame=%llu complete_frame=%llu actual_view=1 bytes=%lld visual=%d selector=%s"),
+                    T.Label,TransmissionBuffers[TransmissionArm],T.Id,static_cast<unsigned long long>(TransmissionRequestFrame),static_cast<unsigned long long>(GFrameCounter),ActualBytes,int32(ActualVisual),*ActualSelector);
+                TransmissionPendingShot.Reset();TransmissionRequestFrame=0;TransmissionPendingBytes=-1;
+                ++MacroWindSample;++TransmissionArm;TransmissionPrepared=false;
+                if(TransmissionArm<TransmissionBuffers.Num()){ReviewAt=Now+.65;return true;}
+                RestoreTransmissionView();RestoreMotionWind();Advance(6,.85,20.);return true;
+            }
             if(GroundTransmission&&!TransmissionPrepared){
                 auto* VP=GetWorld()->GetGameViewport();auto* Target=IConsoleManager::Get().FindConsoleVariable(TEXT("r.BufferVisualizationTarget"));
                 if(!VP||!Target||TransmissionArm<0||TransmissionArm>=TransmissionBuffers.Num())return MacroFail(TEXT("ground transmission buffer owner missing"));
@@ -922,9 +947,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             if(GroundTransmission){
                 if(!SelectedNative(true)||!Capture(CurrentCapture,0,Pixel))return MacroFail(TEXT("exact ground transmission native material / screenshot refused"));
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_TRANSMISSION_VIEW target=%s buffer=%s id=%016llx actual_view=1 calm=1"),T.Label,CurrentCapture,T.Id);
-                ++MacroWindSample;++TransmissionArm;TransmissionPrepared=false;
-                if(TransmissionArm<TransmissionBuffers.Num()){ReviewAt=Now+.65;return true;}
-                RestoreTransmissionView();RestoreMotionWind();Advance(6,.85,20.);return true;
+                ReviewAt=Now+.2;return true; // pending request retains the actual view until completion
             }
             if(!Capture(MotionNames[MotionArm],MacroWindSample,Pixel))return MacroFail(TEXT("matched high-resolution frame refused"));
             if(++MacroWindSample<3){ReviewAt=Now+.8;return true;}
