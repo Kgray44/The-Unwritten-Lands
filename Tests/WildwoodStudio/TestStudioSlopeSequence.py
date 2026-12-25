@@ -12,6 +12,8 @@ class Source(unittest.TestCase):
         for x in ('Parts.Num()<2','Parts.Num()>13','Mode<0||Mode>12','Part!=FString::FromInt(Mode)','Modes.Contains(Mode)','Modes[0]==0','Sequence-','StartupMode==0','StudioSlopeFaceWitness','StudioSeatWitness','StudioTransportSequence'):
             self.assertIn(x,HEADER)
         self.assertIn('!bSlopeLayerDiagnostic||!SlopeSequence::Scope',GROUND)
+        self.assertIn('TEXT("StudioSlopeDiagnosticSequence=")',(ROOT/'Source/UnwrittenLands/WildwoodStudio/StudioRoute.h').read_text())
+        self.assertNotIn('TEXT("StudioSlopeDiagnosticSequence=")',(ROOT/'Source/UnwrittenLands/WildwoodStudio/StudioReviewedPreviewNative.cpp').read_text())
         self.assertIn('if(SurfaceReadback||HasMaterialBuffer||SlopeSequenceRequested)',HUD)
         self.assertIn('!FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))',HUD)
     def test_existing_registered_mid_only_and_three_pose(self):
