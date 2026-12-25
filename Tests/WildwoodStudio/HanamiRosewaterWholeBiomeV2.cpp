@@ -19,7 +19,7 @@ int main(int argc,char** argv){
     H::RegionAnchors R;R.First.Approach=Pt(PW.Approach);R.First.Grove=Pt(PW.Grove);R.First.Bank=Pt(PW.Bank);R.First.WetReach=Pt(PW.WetReach);R.First.Meadow=Pt(PW.Meadow);R.First.Found=PW.Found;R.First.MeadowFound=PW.MeadowFound;
     R.IslandCrown=Pt(L.IslandCrown);R.Ridge=Pt(L.Ridge);R.ActualIslandDry=H::Dry(Source(R.IslandCrown.X,R.IslandCrown.Y));R.ActualRidgeDry=H::Dry(Source(R.Ridge.X,R.Ridge.Y));
     const auto O=L.Local(L.OutletSill.X,L.OutletSill.Y);for(double Offset:{6.,-6.,9.,-9.,12.,-12.}){const auto P=L.World(O.X+Offset,O.Y);const auto Q=Source(P.X,P.Y);if(H::Dry(Q)){R.OutletBank={P.X,P.Y,Q.HeightM};R.ActualOutletDry=true;break;}}
-    const auto Recipe=H::AuthorRosewaterWholeMap(T,R,L,Source);assert(Recipe);W::BiomePopulation::Frozen Population;assert(Population.Begin(*Recipe,T,H::YoshinoLineage));
+    const auto Recipe=H::AuthorRosewaterWholeMap(T,R,L,Source);if(!Recipe){std::printf("HANAMI_WHOLE_V2_GATE seed=%llx recipe_failed=1 native=0 optical=0\n",static_cast<unsigned long long>(T.Seed));return 2;}W::BiomePopulation::Frozen Population;assert(Population.Begin(*Recipe,T,H::YoshinoLineage));
     W::AdaptiveMesh Mesh;W::AdaptivePlan MP;assert(W::BuildStudioAdaptive(F,Mesh,MP));
     const auto Physical=[&](double X,double Y){
         W::TerrainSample P;const auto Q=Mesh.Query(X,Y);if(!Q.Valid)return W::TerrainSample{};
