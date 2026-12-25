@@ -758,9 +758,9 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
             }
         }
         Out.Instances+=unsigned(Poses.Num());
-        if(Group.Sward)UE_LOG(LogTemp,Display,TEXT("STUDIO_GRASS_SWARD_BATCH tile=%d,%d role=5 variant=%u source=%s count=%d interaction=1 start_cull_cm=1100 end_cull_cm=2300 actual_registered=1"),Plan.X,Plan.Y,Group.Variant,Package,Poses.Num());
-        if(Group.Sward)UE_LOG(LogTemp,Display,TEXT("STUDIO_ART_BATCH tile=%d,%d role=%u variant=%u source=%s count=%d interaction=%u sward=1"),Plan.X,Plan.Y,unsigned(Group.Kind),Group.Variant,Package,Poses.Num(),unsigned(Group.How));
-        else UE_LOG(LogTemp,Display,TEXT("STUDIO_ART_BATCH tile=%d,%d role=%u variant=%u source=%s count=%d interaction=%u"),Plan.X,Plan.Y,unsigned(Group.Kind),Group.Variant,Package,Poses.Num(),unsigned(Group.How));
+        if(Group.Sward){UE_LOG(LogTemp,Display,TEXT("STUDIO_GRASS_SWARD_BATCH tile=%d,%d role=5 variant=%u source=%s count=%d interaction=1 start_cull_cm=1100 end_cull_cm=2300 actual_registered=1"),Plan.X,Plan.Y,Group.Variant,Package,Poses.Num());}
+        if(Group.Sward){UE_LOG(LogTemp,Display,TEXT("STUDIO_ART_BATCH tile=%d,%d role=%u variant=%u source=%s count=%d interaction=%u sward=1"),Plan.X,Plan.Y,unsigned(Group.Kind),Group.Variant,Package,Poses.Num(),unsigned(Group.How));}
+        else{UE_LOG(LogTemp,Display,TEXT("STUDIO_ART_BATCH tile=%d,%d role=%u variant=%u source=%s count=%d interaction=%u"),Plan.X,Plan.Y,unsigned(Group.Kind),Group.Variant,Package,Poses.Num(),unsigned(Group.How));}
     }
     if(std::size_t(Out.Instances)!=Plan.Items.size())return Fail(TEXT("Studio placement total mismatch"));
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
