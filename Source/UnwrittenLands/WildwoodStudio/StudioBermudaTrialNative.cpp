@@ -226,6 +226,10 @@ void FStudioBermudaTrial::Advance(AActor& Owner,UPrimitiveComponent& Surface,con
       const double Begin=FPlatformTime::Seconds();auto NewPlan=Build(Key.X,Key.Y,Seed,RootData,true,Sample,Light,Patch,ClearPatch,ClearRoot);
       UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_PLAN tile=%d,%d considered=%u habitat_rejected=%u fit_rejected=%u clearance_rejected=%u budget_rejected=%u seats=%d canonical_neighbors=9 root_source=762 native_bottoms=762 plan_ms=%.3f"),Key.X,Key.Y,NewPlan.Considered,NewPlan.HabitatRejected,NewPlan.FitRejected,NewPlan.ClearanceRejected,NewPlan.BudgetRejected,int32(NewPlan.Seats.size()),1000.*(FPlatformTime::Seconds()-Begin));
       UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_CLEARANCE tile=%d,%d lane=%u missing_grass_parent=%u physical=%u other_plant=%u grass_heel=%u interleave_candidates=%u no_owner_mutation=1"),Key.X,Key.Y,LaneRejected,ParentRejected,PhysicalRejected,OtherPlantRejected,GrassHeelRejected,InterleaveCandidates);
+      for(const auto& PlannedSeat:NewPlan.Seats)
+      {
+          UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_PLANNED_SEAT tile=%d,%d id=%016llx x_m=%.6f y_m=%.6f walker_x_m=%.6f walker_y_m=%.6f range_m=%.6f eligible_now=%d registration=0"),Key.X,Key.Y,static_cast<uint64>(PlannedSeat.Id),PlannedSeat.X,PlannedSeat.Y,WalkerM.X,WalkerM.Y,std::hypot(PlannedSeat.X-WalkerM.X,PlannedSeat.Y-WalkerM.Y),int32(std::hypot(PlannedSeat.X-WalkerM.X,PlannedSeat.Y-WalkerM.Y)<=NearM));
+      }
       Planned.Add(Key,MoveTemp(NewPlan));break;
     }
     std::vector<Seat> Candidates;for(const auto& Pair:Planned){const auto D=Pair.Key-Focus;if(FMath::Max(FMath::Abs(D.X),FMath::Abs(D.Y))<=1)Candidates.insert(Candidates.end(),Pair.Value.Seats.begin(),Pair.Value.Seats.end());}
