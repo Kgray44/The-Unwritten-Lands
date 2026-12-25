@@ -302,11 +302,11 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     {
         // One real native variant per isolated process. Four separately pinned
         // executions, twelve committed images each; no ecological role or save.
-        static int32 Variant=INDEX_NONE,Stage=0,Arm=0,Sample=0,Attempt=0,Committed=0;
-        static double Deadline=0.;static FVector2D AnchorM,AnchorSeatM,TargetM,SeatM,ReturnWind;
-        static TArray<FVector2D> AvoidShrubAnchors;
+        static int32 Variant=INDEX_NONE,Stage=0,Arm=0,Sample=0,Attempt=0,Committed=0,BearingAttempt=0;
+        static double Deadline=0.,SeatDeadline=0.,SeatGateLogAt=0.,StanceAt=0.,CrouchInputAt=0.;static FVector2D AnchorM,TargetM,SeatM,ReturnWind;
+        static TArray<FVector2D> AvoidShrubAnchors,TriedBearingSeats;
         static FVector Root,Pawn,Eye;static FRotator Aim;static int32 ReturnFov=0;
-        static bool Owned=false,CrouchRequested=false;static TWeakObjectPtr<UStaticMeshComponent> Specimen;
+        static bool Owned=false;static TWeakObjectPtr<UStaticMeshComponent> Specimen;
         static TArray<TWeakObjectPtr<UTexture2D>> Textures;static TArray<double> Light;
         static FString Pending;static uint64 SRequestFrame=0;static int64 SPendingBytes=-1;
         const TCHAR* ShrubPhaseNames[]={TEXT("CalmA"),TEXT("BreezeA"),TEXT("CalmB"),TEXT("BreezeB")};
@@ -325,6 +325,11 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         if(Now>Deadline)return SFail(TEXT("bounded native shrub seat/capture timeout"));
         const auto* Src=Shrub::Source(Variant);if(!Src)return SFail(TEXT("exact variant unavailable"));
         const FTransform Frame=Site->GetActorTransform();
+        const auto ActualWalkerM=[&](){const FVector Local=Frame.InverseTransformPosition(Walker->GetActorLocation())*.01;return FVector2D(Local.X,Local.Y);};
+        const auto RejectBearing=[&](const TCHAR* Why){
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_SHRUB_BEARING_REJECT variant=%d root_m=%.6f,%.6f bearing=%d seat_m=%.6f,%.6f reason=%s"),Variant,TargetM.X,TargetM.Y,BearingAttempt,SeatM.X,SeatM.Y,Why);
+            Shrub::ReleaseShrub(Specimen);Stage=7;ReviewAt=Now+.3;return true;
+        };
         const auto Provider=[&](FVector2D& Actual,FLinearColor& Color){
             Actual=Site->WindAt(GetWorld()->GetTimeSeconds());
             auto* Collection=FindObject<UMaterialParameterCollection>(nullptr,TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MPC_LivingGroundWind.MPC_LivingGroundWind"));
@@ -334,7 +339,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         const auto TextureReady=[&](){if(Textures.Num()!=4)return false;for(const auto& W:Textures){const auto* T=W.Get();if(!T||!T->GetResource()||T->IsDefaultTexture()||T->GetNumMips()<=0||T->GetNumResidentMips()!=T->GetNumMips())return false;}return true;};
         const auto Fixed=[&](FVector2D& Actual,FLinearColor& Color){
             const auto* Camera=PC->PlayerCameraManager.Get();auto* Mesh=Specimen.Get();
-            if(!Mesh||!Shrub::ReadSpecimen(*Mesh,Variant,Root)||!Grounded()||!ExplorerCrouch::Lowered(Walker)||!PC->FirstPersonWalk()||!Camera||
+            if(!Mesh||!Shrub::ReadSpecimen(*Mesh,Variant,Root)||!Grounded()||!Walker->bIsCrouched||!Walker->GetCharacterMovement()->IsCrouching()||!ExplorerCrouch::Lowered(Walker)||!PC->FirstPersonWalk()||!Camera||
                 FVector::Dist(Pawn,Walker->GetActorLocation())>.25||FVector::Dist(Eye,Camera->GetCameraLocation())>.25||
                 FMath::RadiansToDegrees(Aim.Quaternion().AngularDistance(Camera->GetCameraRotation().Quaternion()))>.025||FMath::Abs(Camera->GetFOVAngle()-65.)>.05||!TextureReady()||!Provider(Actual,Color)||
                 FVector2D::Distance(Actual,(Arm%2)?FVector2D(4.,0.):FVector2D::ZeroVector)>.03)return false;
@@ -362,51 +367,95 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             AnchorM=Candidate.LocalM;FVector Seat;
             if(!Site->StudioCoverageSeat(AnchorM,Walker,Seat)||!Walker->TeleportTo(Seat,FRotator::ZeroRotator,false,false)){
                 AvoidShrubAnchors.Add(AnchorM);UE_LOG(LogTemp,Display,TEXT("STUDIO_SHRUB_ANCHOR_EXHAUSTED variant=%d xy_m=%.3f,%.3f candidates=0 reason=walker_seat"),Variant,AnchorM.X,AnchorM.Y);ReviewAt=Now+.5;return true;}
-            const FVector LocalAnchorSeat=Frame.InverseTransformPosition(Walker->GetActorLocation())*.01;AnchorSeatM=FVector2D(LocalAnchorSeat.X,LocalAnchorSeat.Y);
             Attempt=0;
-            Walker->GetCharacterMovement()->StopMovementImmediately();Stage=1;ReviewAt=Now+1.;return true;
+            Walker->GetCharacterMovement()->StopMovementImmediately();Stage=1;SeatDeadline=Now+25.;SeatGateLogAt=0.;ReviewAt=Now+1.;return true;
         }
         if(Stage==1){
-            int32 Near=0,Canopy=0;if(!Grounded()||!Site->StudioCoverageResident(AnchorSeatM,Near,Canopy)){ReviewAt=Now+.4;return true;}
-            UE_LOG(LogTemp,Display,TEXT("STUDIO_SHRUB_ANCHOR_RESIDENT variant=%d anchor_m=%.3f,%.3f walker_m=%.3f,%.3f near=%d canopy=%d"),Variant,AnchorM.X,AnchorM.Y,AnchorSeatM.X,AnchorSeatM.Y,Near,Canopy);
+            const FVector2D ActualAnchorWalker=ActualWalkerM();
+            int32 Near=0,Canopy=0;const bool AnchorResident=Site->StudioCoverageResident(ActualAnchorWalker,Near,Canopy),AnchorGrounded=Grounded();
+            if(!AnchorGrounded||!AnchorResident){
+                if(Now>=SeatGateLogAt){SeatGateLogAt=Now+1.;UE_LOG(LogTemp,Display,TEXT("STUDIO_SHRUB_ANCHOR_WAIT variant=%d anchor_m=%.3f,%.3f actual_m=%.3f,%.3f grounded=%d resident=%d near=%d canopy=%d"),Variant,AnchorM.X,AnchorM.Y,ActualAnchorWalker.X,ActualAnchorWalker.Y,int32(AnchorGrounded),int32(AnchorResident),Near,Canopy);}
+                if(Now>=SeatDeadline){AvoidShrubAnchors.Add(AnchorM);UE_LOG(LogTemp,Display,TEXT("STUDIO_SHRUB_ANCHOR_EXHAUSTED variant=%d xy_m=%.3f,%.3f candidates=%d reason=anchor_residency_or_ground_timeout"),Variant,AnchorM.X,AnchorM.Y,Attempt);Stage=0;}
+                ReviewAt=Now+.4;return true;
+            }
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_SHRUB_ANCHOR_RESIDENT variant=%d anchor_m=%.3f,%.3f walker_m=%.3f,%.3f near=%d canopy=%d"),Variant,AnchorM.X,AnchorM.Y,ActualAnchorWalker.X,ActualAnchorWalker.Y,Near,Canopy);
             // Bounded deterministic candidates around actual resident bank. No
             // relocation is ever accepted as the shrub's exact physical root.
-            bool Found=false;FVector Seat;
+            bool Found=false;
             for(;Attempt<96&&!Found;++Attempt){
                 const double A=2.*PI*((Attempt*5)%24)/24.,R=1.4+.7*(Attempt/24);const FVector2D M=AnchorM+FVector2D(FMath::Cos(A),FMath::Sin(A))*R;
                 if(!Site->StudioShrubRootSeat(M,Variant,Walker,Root))continue;
-                for(int32 J=0;J<16&&!Found;++J){const double B=2.*PI*((J+Attempt)%16)/16.;const FVector2D Candidate=M+FVector2D(FMath::Cos(B),FMath::Sin(B))*1.1;
-                    if(!Site->StudioCoverageSeat(Candidate,Walker,Seat))continue;const FVector Local=Frame.InverseTransformPosition(Seat)*.01;SeatM=FVector2D(Local.X,Local.Y);
-                    if(FVector2D::Distance(M,SeatM)<.8||FVector2D::Distance(M,SeatM)>1.5)continue;
-                    TargetM=M;Found=true;}
-                if(!Found){UE_LOG(LogTemp,Display,TEXT("STUDIO_SHRUB_NEIGHBOR_REJECT variant=%d xy_m=%.6f,%.6f reason=walker_distance_or_physical_seat"),Variant,M.X,M.Y);}
+                TargetM=M;Found=true;
             }
             if(!Found){
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_SHRUB_ANCHOR_EXHAUSTED variant=%d xy_m=%.3f,%.3f candidates=%d reason=root_or_neighbor_seat"),Variant,AnchorM.X,AnchorM.Y,Attempt);
                 AvoidShrubAnchors.Add(AnchorM);Stage=0;ReviewAt=Now+.4;return true;
             }
-            if(!Walker->TeleportTo(Seat,FRotator(0,(Root-Seat).Rotation().Yaw,0),false,false))return SFail(TEXT("actual private relocation failed"));
-            Walker->GetCharacterMovement()->StopMovementImmediately();Stage=2;CrouchRequested=ExplorerCrouch::Lowered(Walker);ReviewAt=Now+1.;return true;
+            BearingAttempt=0;TriedBearingSeats.Reset();Stage=7;ReviewAt=Now+.1;return true;
+        }
+        if(Stage==7){
+            // Keep an independently admitted root while considering new actual
+            // dry walker positions. Never reuse a rejected relocated camera seat.
+            FVector RootAgain;if(!Site->StudioShrubRootSeat(TargetM,Variant,Walker,RootAgain)||FVector::Dist(Root,RootAgain)>.01){Stage=1;SeatDeadline=Now+25.;SeatGateLogAt=0.;ReviewAt=Now+.3;return true;}
+            FVector Seat;bool Found=false;
+            for(;BearingAttempt<16&&!Found;++BearingAttempt){
+                const double B=2.*PI*((BearingAttempt*5+Attempt)%16)/16.;const FVector2D Candidate=TargetM+FVector2D(FMath::Cos(B),FMath::Sin(B))*1.1;
+                if(!Site->StudioCoverageSeat(Candidate,Walker,Seat))continue;
+                const FVector Local=Frame.InverseTransformPosition(Seat)*.01;const FVector2D CandidateSeat(Local.X,Local.Y);
+                if(FVector2D::Distance(TargetM,CandidateSeat)<.8||FVector2D::Distance(TargetM,CandidateSeat)>1.5||TriedBearingSeats.ContainsByPredicate([&](const FVector2D& Previous){return FVector2D::Distance(Previous,CandidateSeat)<.35;}))continue;
+                SeatM=CandidateSeat;TriedBearingSeats.Add(SeatM);Found=true;
+            }
+            if(!Found){UE_LOG(LogTemp,Display,TEXT("STUDIO_SHRUB_NEIGHBOR_REJECT variant=%d xy_m=%.6f,%.6f reason=all_actual_distinct_walker_bearings_exhausted"),Variant,TargetM.X,TargetM.Y);Stage=1;SeatDeadline=Now+25.;SeatGateLogAt=0.;ReviewAt=Now+.3;return true;}
+            if(!Walker->TeleportTo(Seat,FRotator(0,(Root-Seat).Rotation().Yaw,0),false,false))return RejectBearing(TEXT("actual private relocation refused"));
+            Walker->GetCharacterMovement()->StopMovementImmediately();Stage=2;SeatDeadline=Now+25.;SeatGateLogAt=0.;StanceAt=0.;CrouchInputAt=0.;ReviewAt=Now+1.;return true;
         }
         if(Stage==2){
-            int32 Near=0,Canopy=0;if(!Grounded()||!Site->StudioCoverageResident(SeatM,Near,Canopy)||!PC->PlayerCameraManager){ReviewAt=Now+.3;return true;}
-            if(!ExplorerCrouch::Lowered(Walker)){if(!CrouchRequested){Tap(EKeys::C);CrouchRequested=true;}ReviewAt=Now+.7;return true;}
-            FVector Rechecked;if(!Site->StudioShrubRootSeat(TargetM,Variant,Walker,Rechecked)||FVector::Dist(Root,Rechecked)>.01){Stage=1;ReviewAt=Now+.2;return true;}
+            const auto* Move=Walker->GetCharacterMovement();
+            const FVector2D ActualSeatM=ActualWalkerM();
+            int32 Near=0,Canopy=0;const bool Resident=Site->StudioCoverageResident(ActualSeatM,Near,Canopy);
+            const auto Contact=Site->SampleEnvironment(Walker->GetActorLocation());
+            const bool OnGround=Move&&Move->IsMovingOnGround(),Walkable=Move&&Move->CurrentFloor.IsWalkableFloor();
+            const bool Dry=Contact.bValid&&!Contact.Water.Valid,Wants=Move&&Move->bWantsToCrouch,PhysicallyCrouched=Walker->bIsCrouched&&Move&&Move->IsCrouching();
+            const double SeatDrift=FVector2D::Distance(ActualSeatM,SeatM),RootDistance=FVector2D::Distance(ActualSeatM,TargetM);
+            const bool FloorReady=Dry&&OnGround&&Walkable&&Resident&&PC->PlayerCameraManager&&SeatDrift<=.15&&RootDistance>=.8&&RootDistance<=1.5;
+            if(!FloorReady||!PhysicallyCrouched||!Wants)StanceAt=0.;else if(StanceAt<=0.)StanceAt=Now;
+            if(Now>=SeatGateLogAt){SeatGateLogAt=Now+1.;
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_SHRUB_SEAT_GATE variant=%d bearing=%d nominal_m=%.6f,%.6f actual_m=%.6f,%.6f seat_drift_m=%.6f root_distance_m=%.6f valid=%d dry=%d grounded=%d walkable=%d resident=%d near=%d canopy=%d camera=%d lowered=%d crouched=%d wants=%d stance_settled=%d"),Variant,BearingAttempt,SeatM.X,SeatM.Y,ActualSeatM.X,ActualSeatM.Y,SeatDrift,RootDistance,int32(Contact.bValid),int32(Dry),int32(OnGround),int32(Walkable),int32(Resident),Near,Canopy,int32(PC->PlayerCameraManager.Get()!=nullptr),int32(ExplorerCrouch::Lowered(Walker)),int32(PhysicallyCrouched),int32(Wants),int32(StanceAt>0.&&Now>=StanceAt+.35));
+            }
+            if(Now>=SeatDeadline)return RejectBearing(TEXT("bounded actual seat owner gate timeout"));
+            if(!FloorReady){ReviewAt=Now+.3;return true;}
+            // Input only after real floor support. Never toggle an existing owner
+            // intent or force capsule dimensions; if a teleport clears intent,
+            // allow another actual ordinary key after a bounded settle interval.
+            if(!PhysicallyCrouched||!Wants){
+                if(!Wants&&(CrouchInputAt<=0.||Now>CrouchInputAt+2.)){Tap(EKeys::C);CrouchInputAt=Now;}
+                ReviewAt=Now+.4;return true;
+            }
+            if(StanceAt<=0.||Now<StanceAt+.35){ReviewAt=Now+.3;return true;}
+            SeatM=ActualSeatM;
+            FVector Rechecked;if(!Site->StudioShrubRootSeat(TargetM,Variant,Walker,Rechecked)||FVector::Dist(Root,Rechecked)>.01){Stage=1;SeatDeadline=Now+25.;SeatGateLogAt=0.;ReviewAt=Now+.2;return true;}
             Specimen=Shrub::MakeSpecimen(*Site,Variant,Root);if(!Specimen.IsValid())return SFail(TEXT("exact native mesh/material/CPD/collision admission failed"));
             PC->SetControlRotation((Root+FVector(0,0,Src->HeightCm*.5)-PC->PlayerCameraManager->GetCameraLocation()).Rotation());
             Stage=3;ReviewAt=Now+.7;return true;
         }
         if(Stage==3){
             auto* Mesh=Specimen.Get();const auto* Camera=PC->PlayerCameraManager.Get();const auto* VP=GetWorld()->GetGameViewport();
-            if(!Mesh||!Camera||!VP||!VP->Viewport||VP->Viewport->GetSizeXY()!=FIntPoint(2560,1600)||FMath::Abs(Camera->GetFOVAngle()-65.)>.05||!Grounded()||!ExplorerCrouch::Lowered(Walker))return SFail(TEXT("actual first-person viewport not held"));
-            const auto Pose=Mesh->GetComponentTransform();FVector2D Low,High[2],RootPx;bool Clear=PC->ProjectWorldLocationToScreen(Root,RootPx,false)&&RootPx.X>=96.&&RootPx.X<=2464.&&RootPx.Y>=96.&&RootPx.Y<=1504.;
-            const auto Point=[&](const FVector& SrcPoint,FVector2D& Screen){
-                const FVector World=Pose.TransformPosition(SrcPoint);if(!PC->ProjectWorldLocationToScreen(World,Screen,false)||Screen.X<96.||Screen.Y<96.||Screen.X>2464.||Screen.Y>1504.)return false;
-                FHitResult Hit;FCollisionQueryParams Params(SCENE_QUERY_STAT(StudioShrubSight),true,Walker);
+            if(!Mesh||!Camera||!VP||!VP->Viewport||VP->Viewport->GetSizeXY()!=FIntPoint(2560,1600)||FMath::Abs(Camera->GetFOVAngle()-65.)>.05||!Grounded()||!Walker->bIsCrouched||!Walker->GetCharacterMovement()->IsCrouching()||!ExplorerCrouch::Lowered(Walker))return RejectBearing(TEXT("actual first-person viewport not held"));
+            const auto Pose=Mesh->GetComponentTransform();FVector2D Low=FVector2D::ZeroVector,High[2]={FVector2D::ZeroVector,FVector2D::ZeroVector},RootPx=FVector2D::ZeroVector;
+            const TCHAR* FrameReason=TEXT("root_projection");
+            bool Clear=PC->ProjectWorldLocationToScreen(Root,RootPx,false)&&RootPx.X>=96.&&RootPx.X<=2464.&&RootPx.Y>=96.&&RootPx.Y<=1504.;
+            const auto Point=[&](const FVector& SrcPoint,FVector2D& Screen,const TCHAR* ProjectionReason,const TCHAR* SightReason){
+                const FVector World=Pose.TransformPosition(SrcPoint);FrameReason=ProjectionReason;
+                if(!PC->ProjectWorldLocationToScreen(World,Screen,false)||Screen.X<96.||Screen.Y<96.||Screen.X>2464.||Screen.Y>1504.)return false;
+                FHitResult Hit;FCollisionQueryParams Params(SCENE_QUERY_STAT(StudioShrubSight),true,Walker);FrameReason=SightReason;
                 return (!GetWorld()->LineTraceSingleByChannel(Hit,Camera->GetCameraLocation(),World,ECC_Visibility,Params)||FVector::Dist(Hit.ImpactPoint,World)<=1.)&&Site->StudioMacroClearView(Camera->GetCameraLocation(),World,0);
             };
-            Clear=Clear&&Point(Src->LowerStem,Low)&&Point(Src->Upper[0],High[0])&&Point(Src->Upper[1],High[1])&&FVector2D::Distance(Low,High[0])>=64.&&FVector2D::Distance(Low,High[1])>=64.&&FVector2D::Distance(High[0],High[1])>=20.;
-            if(!Clear){Shrub::ReleaseShrub(Specimen);Stage=1;ReviewAt=Now+.2;return true;}
+            Clear=Clear&&Point(Src->LowerStem,Low,TEXT("lower_stem_projection"),TEXT("lower_stem_occluded"))&&Point(Src->Upper[0],High[0],TEXT("upper0_projection"),TEXT("upper0_occluded"))&&Point(Src->Upper[1],High[1],TEXT("upper1_projection"),TEXT("upper1_occluded"));
+            if(Clear){FrameReason=TEXT("actual_source_projected_separation");Clear=FVector2D::Distance(Low,High[0])>=64.&&FVector2D::Distance(Low,High[1])>=64.&&FVector2D::Distance(High[0],High[1])>=20.;}
+            if(!Clear){
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_SHRUB_FRAMING_REJECT variant=%d bearing=%d root_px=%.3f,%.3f stem_px=%.3f,%.3f upper0_px=%.3f,%.3f upper1_px=%.3f,%.3f reason=%s"),Variant,BearingAttempt,RootPx.X,RootPx.Y,Low.X,Low.Y,High[0].X,High[0].Y,High[1].X,High[1].Y,FrameReason);
+                return RejectBearing(FrameReason);
+            }
             TArray<UTexture*> Used;Mesh->GetMaterial(0)->GetUsedTextures(Used);
             for(const TCHAR* Name:{TEXT("T_ARM"),TEXT("T_Alpha"),TEXT("T_Diffuse"),TEXT("T_NormalGL")}){const FString Path=FString::Printf(TEXT("/Game/Foundry/StudioBankBotanyCC0/shrub_03/Textures/%s.%s"),Name,Name);auto* T=FindObject<UTexture2D>(nullptr,*Path);if(!T||!Used.Contains(T)||T->GetImportedSize()!=FIntPoint(2048,2048))return SFail(TEXT("actual exact native texture graph unavailable"));Textures.Add(T);T->SetForceMipLevelsToBeResident(60.f);}
             Pawn=Walker->GetActorLocation();Eye=Camera->GetCameraLocation();Aim=Camera->GetCameraRotation();

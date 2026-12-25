@@ -13,7 +13,7 @@ class TestShrub03OpticalSource(unittest.TestCase):
   self.assertIn('CompleteShrubSeats',(R/'WildwoodStudio/ForestArtNative.cpp').read_text())
  def test_true_witness(self):
   s=(R/'UI/WayfinderStudioCoverageReview.cpp').read_text()
-  a=s[s.index('if(FParse::Param(Args,TEXT("StudioShrub03OpticalWitness")))'):s.index('// Private one-session mode sequence.')]
+  a=s[s.index('if(FParse::Param(Args,TEXT("StudioShrub03OpticalWitness")))'):s.index('if(FParse::Param(Args,TEXT("StudioBermudaOpticalWitness")))',s.index('if(FParse::Param(Args,TEXT("StudioShrub03OpticalWitness")))'))]
   for k in ('StudioShrubRootSeat','GetNumResidentMips','ApplyLocalWindEdit','StudioMacroLighting','STUDIO_SHRUB_OPTICAL_FRAME_COMMITTED','GFrameCounter<=SRequestFrame','ActualBytes!=SPendingBytes','optical_motion=0','ReleaseShrub','ProjectWorldLocationToScreen'):self.assertIn(k,a)
   self.assertIn('const TCHAR* ShrubPhaseNames[]',a)
   self.assertNotIn('const TCHAR* Names[]',a)
@@ -23,6 +23,8 @@ class TestShrub03OpticalSource(unittest.TestCase):
   self.assertIn('if(ShrubAnchor){if(!ShrubHabitat(Q))continue;',w)
   self.assertIn('AvoidShrubAnchors.Add(AnchorM)',a)
   self.assertIn('STUDIO_SHRUB_ANCHOR_EXHAUSTED',a)
+  for k in ('STUDIO_SHRUB_SEAT_GATE','STUDIO_SHRUB_BEARING_REJECT','STUDIO_SHRUB_FRAMING_REJECT','CurrentFloor.IsWalkableFloor()','bWantsToCrouch','SeatDeadline','BearingAttempt','StudioCoverageResident(ActualSeatM','Stage=7','FVector2D::Distance(High[0],High[1])>=20.','FVector2D::Distance(Low,High[0])>=64.'):self.assertIn(k,a)
+  self.assertNotIn('CrouchRequested=ExplorerCrouch::Lowered(Walker)',a)
  def test_empty_or_failed_raster_rejected(self):
   from Shrub03OpticalEvidence import inspect
   for raw in ('','STUDIO_SHRUB_OPTICAL_FAIL variant=0','STUDIO_SHRUB_OPTICAL_CAPTURE PASS variant=0'):
