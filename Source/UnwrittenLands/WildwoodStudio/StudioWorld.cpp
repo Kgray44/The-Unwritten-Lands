@@ -1,3 +1,6 @@
+#include "StudioSSSTrial.h"
+#include "PrimitiveSceneProxy.h"
+#include "HAL/IConsoleManager.h"
 #include "../Horizon.h"
 #include "../CoastRunoff.h"
 #include "StudioTerrain.h"
@@ -1042,7 +1045,7 @@ bool AIsland::StudioGroundPhysicsGrassTarget(const FVector2D& Around,FStudioCove
             if(!Batch||!Batch->IsRegistered()||!Batch->GetStaticMesh()||!Batch->ComponentHasTag(TEXT("GroundContactRooted"))||
                 Batch->GetStaticMesh()->GetStaticMaterials().Num()!=1||GrassItem.StaticIndex<0)continue;
             const auto* Material=Batch->GetMaterial(0);
-            if(!Material||Material->GetPathName()!=TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MI_LivingGrass.MI_LivingGrass"))continue;
+            if(!Material||Material->GetPathName()!=WildwoodStudio::SSSTrial::ObjectPath(WildwoodStudio::SSSTrial::Selection(GetWorld()),true))continue;
             FTransform Pose;if(!Batch->GetInstanceTransform(GrassItem.StaticIndex,Pose,true))continue;
             const FVector Heel=Pose.TransformPosition(GrassItem.SourceHeel);
             const FVector Local=GetActorTransform().InverseTransformPosition(Heel)*.01;const FVector2D XY(Local.X,Local.Y);
@@ -1091,6 +1094,19 @@ bool AIsland::StudioCoverageArtWitness(const FStudioCoveragePoint& Point,const T
             const auto* Master=EffectiveMaterial?EffectiveMaterial->GetMaterial():nullptr;
             if(!SourceMaterial||!EffectiveMaterial||!Master||!EffectiveMaterial->IsTwoSided()||
                 !EffectiveMaterial->GetShadingModels().HasShadingModel(MSM_TwoSidedFoliage))return false;
+            const auto SSSArm=WildwoodStudio::SSSTrial::Selection(GetWorld());
+            if(SSSArm==WildwoodStudio::SSSTrial::Arm::Invalid)return false;
+            if(SSSArm!=WildwoodStudio::SSSTrial::Arm::Ordinary){
+                const bool Grass=Point.PlannedRole==int32(WildwoodStudio::ForestArt::Role::Grass);
+                const bool Fern=Point.PlannedRole==int32(WildwoodStudio::ForestArt::Role::Fern);
+                if((Grass||Fern)&&EffectiveMaterial->GetPathName()!=WildwoodStudio::SSSTrial::ObjectPath(SSSArm,Grass))return false;
+                const auto* Proxy=Batch->GetSceneProxy();if(!Proxy)return false;
+                const auto ReadCVar=[](const TCHAR* Key){const auto* C=IConsoleManager::Get().FindConsoleVariable(Key);return C?C->GetInt():-1;};
+                const int32 RT=ReadCVar(TEXT("r.RayTracing")),RTEnable=ReadCVar(TEXT("r.RayTracing.Enable")),HW=ReadCVar(TEXT("r.Lumen.HardwareRayTracing")),GI=ReadCVar(TEXT("r.DynamicGlobalIlluminationMethod")),VSM=ReadCVar(TEXT("r.Shadow.Virtual.Enable")),Vol=ReadCVar(TEXT("r.VolumetricFog")),Fog=ReadCVar(TEXT("r.Fog"));
+                if(RT!=1||RTEnable!=1||HW!=1||GI!=1||VSM!=1||Vol!=1||Fog!=1)return false;
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_SSS_CONTROL_RENDER target=%s id=%016llx arm=%s rt=%d rt_enable=%d lumen_hw=%d gi=%d vsm=%d volumetric=%d fog=%d asset_nanite=%d proxy_nanite=%d disallow_nanite=%d force_disable_nanite=%d effective_nanite_override=%s source_nanite_override=%s"),Scene,Actual.Id,WildwoodStudio::SSSTrial::Name(SSSArm),RT,RTEnable,HW,GI,VSM,Vol,Fog,
+                    int32(Batch->GetStaticMesh()->GetNaniteSettings().bEnabled),int32(Proxy->IsNaniteMesh()),int32(Batch->IsDisallowNanite()),int32(Batch->IsForceDisableNanite()),*GetPathNameSafe(EffectiveMaterial->GetNaniteOverride()),*GetPathNameSafe(SourceMaterial->GetNaniteOverride()));
+            }
             UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_TRANSMISSION_SLOT scene=%s id=%016llx source=%s slot=0 source_material=%s effective=%s master=%s same_source=%d blend=%d two_sided=1 foliage=1 rooted=1 wpo=1 actual_index=%d"),
                 Scene,Actual.Id,*Actual.Source,*SourceMaterial->GetPathName(),*EffectiveMaterial->GetPathName(),*Master->GetPathName(),
                 int32(SourceMaterial==EffectiveMaterial),int32(EffectiveMaterial->GetBlendMode()),Item->StaticIndex);
