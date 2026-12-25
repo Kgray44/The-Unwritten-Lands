@@ -8,5 +8,5 @@ class Source(unittest.TestCase):
   self.assertIn("GameKey(EKeys::W,true)",s);self.assertIn("post_commit_relocations=0",s)
  def test_planner(self):
   s=(ROOT/"Source/UnwrittenLands/WildwoodStudio/StudioMixedForestWalk.h").read_text()
-  self.assertIn("KnownEdges",s);self.assertIn("popped++<1200",s);self.assertIn("Length>=200.",s)
+  self.assertIn("KnownEdges",s);self.assertIn("d.Attempts<96",s);self.assertIn("PlanGrid<109,4>",s);self.assertIn("!oakNear(Location(a))",s);self.assertIn("Length>=200.",s)
 if __name__=="__main__":unittest.main()
