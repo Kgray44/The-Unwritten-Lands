@@ -48,7 +48,7 @@ constexpr FSource Sources[]={
  {TEXT("SM_gravel_001"),R::Form::GravelSheet},{TEXT("SM_gravel_002"),R::Form::GravelSheet},{TEXT("SM_gravel_003"),R::Form::GravelSheet},{TEXT("SM_gravel_004"),R::Form::GravelSheet},
  {TEXT("SM_smallRock_001"),R::Form::LowStoneAggregate},{TEXT("SM_smallRock_002"),R::Form::LowStoneAggregate},{TEXT("SM_smallRock_004"),R::Form::LowStoneAggregate},{TEXT("SM_smallRock_008"),R::Form::LowStoneAggregate},
  {TEXT("SM_midRock_008"),R::Form::ReliefStoneAggregate},{TEXT("SM_midRock_007"),R::Form::ReliefStoneAggregate},{TEXT("SM_largeRock_001"),R::Form::MajorLandform}};
-constexpr int32 Count=UE_ARRAY_COUNT(Sources);
+constexpr int32 RiverRockSpecimenCount=UE_ARRAY_COUNT(Sources);
 struct FStudy {WildwoodStudio::TerrainField Field;AdaptiveMesh Mesh;WildwoodStudio::AdaptivePlan Plan;bool bReady=false;};
 FStudy& Study(){static FStudy Value;return Value;}
 struct FColumn {double Low=1.e30,High=-1.e30;int32 Hits=0;};
@@ -115,7 +115,7 @@ void ARiverRockOpticalMode::BeginPlay(){Super::BeginPlay();Started=FPlatformTime
 }
 void ARiverRockOpticalMode::End(int32 Code,const TCHAR* Why){if(bStopped)return;bStopped=true;UE_LOG(LogTemp,Display,TEXT("RIVERROCK_OPTICAL_END code=%d reason=%s release=0"),Code,Why);FPlatformMisc::RequestExitWithStatus(false,uint8(Code));}
 bool ARiverRockOpticalMode::SetupSpecimen(){
- if(Index>=Count||!ActualTerrain())return false;
+ if(Index>=RiverRockSpecimenCount||!ActualTerrain())return false;
  if(Specimen){Specimen->Destroy();}if(Ground){Ground->Destroy();}GroundMesh=nullptr;Textures.Empty();
  const FSource Src=Sources[Index];const FString Path=FString::Printf(TEXT("/Game/Realistic_RiverRock/Meshs/Rocks/%s.%s"),Src.Name,Src.Name);
  SourceMesh=LoadObject<UStaticMesh>(nullptr,*Path);if(!SourceMesh||SourceMesh->GetPathName()!=Path)return false;
@@ -191,7 +191,7 @@ void ARiverRockOpticalMode::Tick(float Dt){
   FImage Img;if(!FImageUtils::LoadImage(*Pending,Img)||Img.SizeX!=Width||Img.SizeY!=Height){End(8,TEXT("Actual raster unavailable"));return;}
   Img.ChangeFormat(ERawImageFormat::BGRA8,EGammaSpace::sRGB);uint8 Low=255,High=0;for(const FColor& C:Img.AsBGRA8()){const uint8 V=FMath::Max3(C.R,C.G,C.B);Low=FMath::Min(Low,V);High=FMath::Max(High,V);}
   if(High-Low<20){End(9,TEXT("Blank raster"));return;}UE_LOG(LogTemp,Display,TEXT("RIVERROCK_RASTER index=%d view=%d nonblank=1"),Index,View);
-  bPending=false;NewAt=0.;Stable=0;LastFrame=0;if(++View>=2){if(++Index>=Count){End(0,TEXT("Actual isolated source geometry/optical witness; manual qualification pending"));return;}bSetup=false;}else if(!ConfigureView()){End(10,TEXT("Actual next camera unavailable"));return;}return;
+  bPending=false;NewAt=0.;Stable=0;LastFrame=0;if(++View>=2){if(++Index>=RiverRockSpecimenCount){End(0,TEXT("Actual isolated source geometry/optical witness; manual qualification pending"));return;}bSetup=false;}else if(!ConfigureView()){End(10,TEXT("Actual next camera unavailable"));return;}return;
  }
  if(PollReady()&&!Capture())End(10,TEXT("Actual fixed camera unavailable"));
 }
