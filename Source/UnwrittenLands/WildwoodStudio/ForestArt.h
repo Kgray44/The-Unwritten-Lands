@@ -32,7 +32,7 @@ struct BiomeTargets
 {
     bool Active=false;
     double Conifer=0.,Hardwood=0.,Pioneer=0.,Wetwood=0.,Density=0.,Closure=0.,Age=0.;
-    double Shrub=0.,Grass=0.,Fern=0.,Moss=0.,Litter=0.,Deadwood=0.,SignatureUnbound=0.,YoshinoShare=0.,Flower=-1.,SignatureCore=0.,SignatureGroveIntent=0.,HanamiFloor=0.; // negative = legacy map grammar; non-negative = explicit floral habitat
+    double Shrub=0.,Grass=0.,Fern=0.,Moss=0.,Litter=0.,Deadwood=0.,SignatureUnbound=0.,YoshinoShare=0.,Flower=-1.,SignatureCore=0.,SignatureGroveIntent=0.,SignatureDistrictInterior=0.,HanamiFloor=0.; // negative = legacy map grammar; non-negative = explicit floral habitat
 };
 struct Site
 {
@@ -89,7 +89,7 @@ struct CrownMetrics
     bool ShadeUnderstory=false; // isolated native visual trial, never default
     bool OakCohort=false; double OakProxyRadiusM=0.,OakProxyHalfHeightM=0.;
     bool Yoshino=false;double YoshinoProxyRadiusM=0.,YoshinoProxyHalfHeightM=0.,YoshinoProxyEmbedM=0.;
-    bool YoshinoRootedMicrocells=false;bool YoshinoConnectedGroves=false;bool YoshinoLandmark=false;double YoshinoLandmarkX=0.,YoshinoLandmarkY=0.;
+    bool YoshinoRootedMicrocells=false;bool YoshinoConnectedGroves=false;bool YoshinoInteriorCohorts=false;bool YoshinoLandmark=false;double YoshinoLandmarkX=0.,YoshinoLandmarkY=0.;
     const ScanDimensions* Scan(Role kind,unsigned variant)const
     {
         const unsigned k=unsigned(kind);
@@ -1002,6 +1002,12 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
                     if(Neighbors>=2){
                         const double Intent=std::clamp((B.SignatureGroveIntent-.35)/.35,0.,1.);
                         Probability=std::max(Probability,(.50+.48*Intent)*std::min(1.,double(Neighbors)/3.));
+                        // V7 only within an authored district interior: two
+                        // independent, connected strict rooted neighbors are
+                        // enough to reserve the stronger viable cohort slot.
+                        // Exterior ecotones retain the exact V6 lottery.
+                        if(metrics->YoshinoInteriorCohorts&&B.SignatureDistrictInterior>.67)
+                            Probability=std::max(Probability,.94+.06*Intent);
                     }
                 }
                 Placement P{Mix(K),K,Assembly::Canopy,Role::Yoshino,0u,X,Y,0.,0.,0.,1.,2.*Pi*Unit(K),1.,0.,.60,metrics->YoshinoProxyEmbedM,Contact::Trunk};
