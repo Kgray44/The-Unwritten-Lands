@@ -1,6 +1,8 @@
 #pragma once
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "StudioWaveActionPreview.h"
+#include "StudioWaveActionRender.h"
+#include "StudioGustStreamline.h"
 #include "StudioSurfaceWindNative.h"
 #include "Misc/Crc.h"
 namespace WildwoodStudio::WaveActionPreviewNative {
@@ -21,7 +23,8 @@ inline bool Scope(const AIsland& Isle){
 // substitute hydraulic/air state. Lifetime belongs to the existing texture owner.
 class FPreviewOwner {
     WaveActionPreview::Session Study;
-    bool bStarted=false,bHeld=false;
+    std::optional<WaveActionRender::Atlas> PreviousAtlas;
+    bool bStarted=false,bHeld=false,bStationsStarted=false;
     uint32 Samples=0;
     void Hold(double Time,const TCHAR* Reason){
         if(!bHeld)UE_LOG(LogTemp,Warning,TEXT("STUDIO_WAVE_ACTION_PREVIEW_HOLD seconds=%.6f reason=%s measured_inland=0 renderer_bound=0"),Time,Reason);
@@ -69,6 +72,28 @@ public:
         uint32 WetCount=0;for(float Mask:P->WetMask)WetCount+=uint32(Mask>0.f);
         UE_LOG(LogTemp,Display,TEXT("STUDIO_WAVE_ACTION_PREVIEW_SAMPLE serial=%u seconds=%.6f held_forcing_seconds=%.6f width=%d height=%d bins=40 wet_cells=%u spectral_cpu_crc=%08x initial_j=%.9f current_j=%.9f wind_j=%.9f linear_seed_j=%.9f exponential_wind_j=%.9f viscous_j=%.9f saturation_j=%.9f shore_j=%.9f boundary_j=%.9f actual_owner=1 initial_theoretical=1 measured_inland=0 renderer_bound=0 seed_source=%d sample_ms=%.3f"),
             ++Samples,P->Seconds,Study.ForceTime(),P->Width,P->Height,WetCount,CRC,P->InitialJ,P->CurrentJ,P->WindJ,P->LinearSeedJ,P->ExponentialWindJ,P->ViscousJ,P->SaturationJ,P->ShoreJ,P->BoundaryJ,int32(P->LinearPressurePrior),1000.*(FPlatformTime::Seconds()-Began));
+        // CPU atlas ABI/wet topology proof. These station values use exact
+        // latest state and a declared hypothetical footprint, never screen
+        // pixels, shader data or an independent physical forcing.
+        const auto Atlas=WaveActionRender::Pack(Study.Geometry(),*P);
+        if(!Atlas){Hold(Air.Seconds,TEXT("render_atlas_contract"));return;}
+        const auto& Domain=Study.Geometry();
+        uint32 AtlasCRC=FCrc::MemCrc32(Atlas->RGBA.data(),int32(Atlas->RGBA.size()*sizeof(float)));
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_WAVE_ACTION_ATLAS serial=%u seconds=%.6f world=%llu terrain=%llu geometry=%llu origin_m=%.3f,%.3f spacing_m=%.3f width=%d height=%d atlas_cpu_crc=%08x wet_cells=%u render_bound=0"),Samples,P->Seconds,uint64(Domain.World),uint64(Domain.Terrain),uint64(Atlas->Geometry),Domain.OriginX,Domain.OriginY,Domain.Dx,Atlas->Width,Atlas->Height,AtlasCRC,WetCount);
+        if(PreviousAtlas&&GustStreamline::HasCorridor()){
+            if(!bStationsStarted){UE_LOG(LogTemp,Display,TEXT("STUDIO_WAVE_ACTION_STATIONS_BEGIN serial=%u seconds=%.6f actual_corridor=1"),Samples,P->Seconds);bStationsStarted=true;}
+            for(int32 StationIndex=0;StationIndex<3;++StationIndex){
+                const FVector2D StationXY=GustStreamline::Station(StationIndex);
+                const auto Peaks=WaveActionRender::Sample(Domain,*PreviousAtlas,*Atlas,StationXY.X,StationXY.Y,P->Seconds);
+                double TotalVariance=0.,ResolvedVariance=0.,UnresolvedVariance=0.;
+                if(Peaks){for(double Peak:*Peaks)TotalVariance+=.5*Peak*Peak;
+                    const auto Partition=WaveAction::Partition(*Peaks,.02,0.,0.,.02);
+                    if(!Partition){Hold(Air.Seconds,TEXT("station_partition"));return;}
+                    ResolvedVariance=Partition->ResolvedVariance;UnresolvedVariance=Partition->UnresolvedVariance;}
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_WAVE_ACTION_STATION serial=%u station=%d seconds=%.6f xy_m=%.6f,%.6f valid=%d slope_variance=%.12f resolved_variance=%.12f unresolved_variance=%.12f hypothetical_footprint_m=.02 actual_gpu_pixels=0"),Samples,StationIndex,P->Seconds,StationXY.X,StationXY.Y,int32(bool(Peaks)),TotalVariance,ResolvedVariance,UnresolvedVariance);
+            }
+        }
+        PreviousAtlas=Atlas;
         // No native material binding. Actual per-pixel derivative partition
         // must be separately authored and measured, never inferred from CRC.
     }
