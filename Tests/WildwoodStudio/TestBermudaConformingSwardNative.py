@@ -23,6 +23,7 @@ class TestConforming(unittest.TestCase):
                 with self.assertRaises(RuntimeError):inspect(FIX.replace(a,b),ROUTE,APPROVAL,PIN)
     def test_source_scope(self):
         root=Path(__file__).resolve().parents[2]/'Source/UnwrittenLands/WildwoodStudio';s=(root/'StudioBermudaTrialNative.cpp').read_text()
-        for k in ('StudioBermudaConformingSward','ConformingSward&&RigidMedium','WayfinderTest-Studio-Coverage-Bermuda-ConformingSward-','LOD.bUseFullPrecisionUVs=true','Params.bCommitMeshDescription=false','Params.bMarkPackageDirty=false','ReadConformingBuffer(*Art,MeshData','actual_nominal_bottom_rays','Surface.LineTraceComponent','ConformingIndexDirty','ConformingInvalid.Add(K)','Conforming::Build','DecodeConformingSource'):self.assertIn(k,s)
+        for k in ('StudioBermudaConformingSward','ConformingSward&&RigidMedium','WayfinderTest-Studio-Coverage-Bermuda-ConformingSward-','LOD.bUseFullPrecisionUVs=true','Params.bCommitMeshDescription=false','Params.bMarkPackageDirty=false','ReadConformingBuffer(*Art,MeshData','actual_nominal_bottom_rays','Surface.LineTraceComponent','ConformingIndexDirty','ConformingInvalid.Add(K)','Conforming::Build','DecodeConformingSource','for(int32 I=0;I<IX.Num();++I)Indices.push_back(IX[I])'):self.assertIn(k,s)
+        self.assertNotIn('for(uint32 I:IX)',s)
         self.assertIn('StudioBermudaConformingSward',(root/'StudioRoute.h').read_text())
 if __name__=='__main__':unittest.main()

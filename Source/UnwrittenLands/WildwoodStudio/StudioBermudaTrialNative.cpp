@@ -118,7 +118,7 @@ bool DecodeConformingSource(UStaticMesh& Art,const Ecology::BermudaMicroPatch::S
     std::vector<Conforming::Vertex> V;V.reserve(Pos.GetNumVertices());
     for(uint32 I=0;I<Pos.GetNumVertices();++I){const auto P=Pos.VertexPosition(I);const auto N=UV.VertexTangentZ(I),T=UV.VertexTangentX(I);const auto A=UV.GetVertexUV(I,0),B=UV.GetVertexUV(I,1),C=UV.GetVertexUV(I,2);const FColor Color=Col.GetNumVertices()?Col.VertexColor(I):FColor::White;
       Conforming::Vertex X;X.Position={P.X*.01,P.Y*.01,P.Z*.01};X.Normal={N.X,N.Y,N.Z};X.Tangent={T.X,T.Y,T.Z};X.Handedness=N.W>=0.f?1.:-1.;X.Tex={A.X,A.Y};X.RootUV={B.X,B.Y};X.HeightOrdinal={C.X,C.Y};X.Color={Color.R,Color.G,Color.B,Color.A};V.push_back(X);}
-    const auto IX=L.IndexBuffer.GetArrayView();std::vector<unsigned> Indices;Indices.reserve(IX.Num());for(uint32 I:IX)Indices.push_back(I);
+    const auto IX=L.IndexBuffer.GetArrayView();std::vector<unsigned> Indices;Indices.reserve(IX.Num());for(int32 I=0;I<IX.Num();++I)Indices.push_back(IX[I]);
     return Conforming::Decode(Part,V,Indices,Out);
 }
 bool BuildConformingDescription(const Conforming::Mesh& Data,FMeshDescription& MD)
