@@ -1,0 +1,7 @@
+# Compass: isolated offscreen focus safety
+
+Build 340 source `2ea9ea6f` actually completed the 31 ordinary settings route and the separate 63-step motor manuscript. The binding route failed at step 102 after entering the focusable Forward row; the private native process used `-RenderOffscreen`. `20cef609` instruments the real focus lease without bypassing it. The original failure remains a failure.
+
+This successor adds a separate editor-development-only `CompassFocusSafetyReview` route, requiring the existing binding and windowed private flags. It checks real unfocused cancellation, unchanged native W/A mapping and no staged draft, then separately checks a real windowed-only resolution draft is refused by the owner in an actually unfocused app. It requires valid actual output and saved/confirmed state, owner draft reset, rendered negative screenshots and clean return. No focus spoofing, OS focus takeover, HDR request, positive edit or Keep is allowed in this route. If actual foreground is available instead, the negative test fails closed.
+
+The normal positive binding and timed preview routes remain unchanged. Positive actual keyboard/mouse binding, conflicting-key transaction, timeout/Keep and real physical focus loss need the legitimate foreground game window in an independently approved interactive test; they are NOT RUN here. Native compile/review pending. Source/parser tests do not establish actual native safety.

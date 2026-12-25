@@ -68,6 +68,8 @@ bool AWayfinderHUD::CompassReviewStep(float)
     const bool BindingRoute=FParse::Param(Args,TEXT("CompassBindingCaptureReview"));
     const bool DisplayRoute=FParse::Param(Args,TEXT("CompassWindowedPreviewReview"));
     if(DisplayRoute&&(!BindingRoute||MotorRoute||!FParse::Param(Args,TEXT("Windowed"))))return Refused();
+    const bool FocusSafetyRoute=FParse::Param(Args,TEXT("CompassFocusSafetyReview"));
+    if(FocusSafetyRoute&&(!BindingRoute||!DisplayRoute||MotorRoute||!FParse::Param(Args,TEXT("Windowed"))))return Refused();
     const auto DisplaySurface=[&](){auto* Client=GetWorld()->GetGameViewport();return Client?Client->Viewport:nullptr;};
     const auto DisplaySettings=[&](){return GEngine?GEngine->GetGameUserSettings():nullptr;};
     const auto DisplayOpen=[&](){return Menu&&Menu->Page==EFieldPage::Display;};
@@ -224,6 +226,12 @@ bool AWayfinderHUD::CompassReviewStep(float)
         const auto P=Panel();
         UE_LOG(LogTemp,Display,TEXT("COMPASS_BINDING_ROUTE_FOCUS slate_active=%d app_focused=%d panel=%d manual_focused=%d descendant_focused=%d listening=%d keymap_restored=%d"),
             Slate.IsActive(),FApp::HasFocus(),P.IsValid(),P&&P->HasKeyboardFocus(),P&&P->HasFocusedDescendants(),P&&P->BindingListening,DefaultKeys());
+        if(FocusSafetyRoute){
+            if(Slate.IsActive()&&FApp::HasFocus())return Fail(TEXT("offscreen safety route unexpectedly has real foreground lease"));
+            if(!P||P->BindingListening||P->BindingCaptureId.IsSet()||P->Pending()!=0||!DefaultKeys())return Fail(TEXT("unfocused binding capture was not cancelled without mutation"));
+            UE_LOG(LogTemp,Display,TEXT("COMPASS_FOCUS_SAFETY binding_cancelled=1 no_draft=1 native_keymap_unchanged=1 slate_active=%d app_focused=%d positive_capture=NOT_RUN"),Slate.IsActive(),FApp::HasFocus());
+            Shot(TEXT("CompassBindingUnfocused"));ReviewIndex=115;return true;
+        }
         if(!P||!P->BindingListening||!P->BindingCaptureId.IsSet()||P->BindingCaptureId.GetValue()!=ForwardBinding||!DefaultKeys())return Fail(TEXT("actual native listening field; see binding lease witness"));
         Key(EKeys::F11);break;}
     case 103:if(!Panel()||!Panel()->BindingListening||Panel()->BindingReview.Ready||!DefaultKeys())return Fail(TEXT("reserved key accepted or listening lost"));Key(EKeys::A);break;
@@ -241,7 +249,9 @@ bool AWayfinderHUD::CompassReviewStep(float)
     case 115:if(!Panel()||Panel()->BindingCaptureId.IsSet()||Panel()->Pending()!=0||!DefaultKeys())return Fail(TEXT("focus loss did not cancel capture"));Slate.SetKeyboardFocus(Panel().ToSharedRef(),EFocusCause::SetDirectly);Key(EKeys::Escape);break;
     case 116:if(Panel())Key(EKeys::Escape);break;
     case 117:if(Panel()||!Go(TEXT("Return to the world")))return Fail(TEXT("binding route return"));break;
-    case 118:if(Menu||PC->IsPaused()||!DefaultKeys())return Fail(TEXT("binding owner final recovery"));UE_LOG(LogTemp,Display,TEXT("COMPASS_BINDING_CAPTURE_REVIEW PASS actual_slate_keyboard_mouse_conflict_stage_apply_restore_focus_loss=1"));
+    case 118:if(Menu||PC->IsPaused()||!DefaultKeys())return Fail(TEXT("binding owner final recovery"));
+        if(FocusSafetyRoute){UE_LOG(LogTemp,Display,TEXT("COMPASS_FOCUS_SAFETY binding_return=1 native_keymap_unchanged=1"));}
+        else{UE_LOG(LogTemp,Display,TEXT("COMPASS_BINDING_CAPTURE_REVIEW PASS actual_slate_keyboard_mouse_conflict_stage_apply_restore_focus_loss=1"));}
         if(!DisplayRoute){FPlatformMisc::RequestExit(false);return false;}
         PC->InputKey(FInputKeyEventArgs::CreateSimulated(PC->BoundKey(EKeys::F10),IE_Pressed,1.f));PC->InputKey(FInputKeyEventArgs::CreateSimulated(PC->BoundKey(EKeys::F10),IE_Released,0.f));break;
     case 119:if(!Menu||!Go(TEXT("Settings")))return Fail(TEXT("windowed review reopen settings"));break;
@@ -253,14 +263,22 @@ bool AWayfinderHUD::CompassReviewStep(float)
         if(!DisplayPick({},true))return Fail(TEXT("actual smaller windowed option"));
         ReviewDisplayTarget=Menu->ReviewDisplayPending();
         UE_LOG(LogTemp,Display,TEXT("COMPASS_WINDOWED stage=draft baseline=1280x720 target=%dx%d saved=%dx%d confirmed=%dx%d"),ReviewDisplayTarget.X,ReviewDisplayTarget.Y,ReviewDisplaySaved.X,ReviewDisplaySaved.Y,ReviewDisplayConfirmed.X,ReviewDisplayConfirmed.Y);
+        if(FocusSafetyRoute&&FApp::HasFocus())return Fail(TEXT("negative windowed test unexpectedly has real foreground lease"));
         if(!Go(TEXT("Apply")))return Fail(TEXT("display owner Apply"));break;}
     case 122:{
         const auto* S=DisplaySettings();const auto* V=DisplaySurface();
         if(!S||!V||V->GetWindowMode()!=EWindowMode::Windowed||S->GetScreenResolution()!=ReviewDisplaySaved||S->GetLastConfirmedScreenResolution()!=ReviewDisplayConfirmed)return Fail(TEXT("preview prematurely saved or changed mode"));
         if(!Menu->ReviewDisplayLease()){
             if(V->GetSizeXY()!=FIntPoint(1280,720)||FieldVideo::Previewing())return Fail(TEXT("unadmitted display changed output"));
+            if(FocusSafetyRoute){
+                if(FApp::HasFocus()||Menu->ReviewDisplayPending()!=FIntPoint(1280,720))return Fail(TEXT("negative windowed test no longer unfocused or owner draft not reset"));
+                UE_LOG(LogTemp,Display,TEXT("COMPASS_FOCUS_SAFETY windowed_denied=1 actual=1280x720 saved=%dx%d confirmed=%dx%d preview_active=0 owner_draft_reset=1 slate_active=%d app_focused=%d"),ReviewDisplaySaved.X,ReviewDisplaySaved.Y,ReviewDisplayConfirmed.X,ReviewDisplayConfirmed.Y,Slate.IsActive(),FApp::HasFocus());
+                Shot(TEXT("CompassDisplayUnfocused"));ReviewIndex=131;return true;
+            }
             UE_LOG(LogTemp,Display,TEXT("COMPASS_WINDOWED NOT_RUN foreground_or_monitor_lease_unavailable=1 actual_windowed_unchanged=1"));
             FPlatformMisc::RequestExit(false);return false;}
+        // Never continue to timed preview/Keep in an explicitly negative route.
+        if(FocusSafetyRoute)return Fail(TEXT("negative windowed test unexpectedly admitted a preview; no Keep"));
         ReviewDisplayDeadline=Menu->ReviewDisplayEnds();
         if(ReviewDisplayDeadline<=Now||ReviewDisplayDeadline>Now+15.||!FieldVideo::Previewing())return Fail(TEXT("actual display deadline missing"));
         UE_LOG(LogTemp,Display,TEXT("COMPASS_WINDOWED stage=lease expiry=%.6f"),ReviewDisplayDeadline);break;}
@@ -293,6 +311,11 @@ bool AWayfinderHUD::CompassReviewStep(float)
         const auto* S=DisplaySettings();const auto* V=DisplaySurface();
         if(!S||!V||FieldVideo::Previewing()||Menu->ReviewDisplayLease()||V->GetWindowMode()!=EWindowMode::Windowed||V->GetSizeXY()!=FIntPoint(1280,720)||S->GetLastConfirmedScreenResolution()!=FIntPoint(1280,720)||S->GetScreenResolution()!=FIntPoint(1280,720)||!DefaultKeys())return Fail(TEXT("final private windowed owner restoration"));
         UE_LOG(LogTemp,Display,TEXT("COMPASS_WINDOWED PASS actual_timeout_keep_restore=1 physical_focus_loss=NOT_RUN hdr=NOT_RUN"));
+        FPlatformMisc::RequestExit(false);return false;}
+    case 131:{
+        const auto* S=DisplaySettings();const auto* V=DisplaySurface();
+        if(!FocusSafetyRoute||!Menu||!S||!V||Menu->ReviewDisplayLease()||FieldVideo::Previewing()||V->GetWindowMode()!=EWindowMode::Windowed||V->GetSizeXY()!=FIntPoint(1280,720)||S->GetScreenResolution()!=ReviewDisplaySaved||S->GetLastConfirmedScreenResolution()!=ReviewDisplayConfirmed||!DefaultKeys())return Fail(TEXT("negative owner safety state did not remain restored"));
+        UE_LOG(LogTemp,Display,TEXT("COMPASS_FOCUS_SAFETY PASS actual_offscreen_denial=1 native_keymap_unchanged=1 saved_confirmed_unchanged=1 positive_capture=NOT_RUN timeout=NOT_RUN keep=NOT_RUN physical_focus_loss=NOT_RUN hdr=NOT_RUN"));
         FPlatformMisc::RequestExit(false);return false;}
     default:return Fail(TEXT("unexpected private step"));
     }

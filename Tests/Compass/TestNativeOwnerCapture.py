@@ -26,6 +26,15 @@ class NativeOwnerCapture(unittest.TestCase):
         self.assertIn('COMPASS_BINDING_ROUTE_FOCUS',route)
         self.assertIn('return Fail(TEXT("actual native listening field; see binding lease witness"))',route)
         self.assertNotIn('FApp::SetHasFocusFunction',ui+route)
+    def test_negative_offscreen_safety_is_separate_from_positive_route(self):
+        route=(ROOT/'UI/WayfinderCompassReview.cpp').read_text(encoding='utf8')
+        self.assertIn('CompassFocusSafetyReview',route)
+        self.assertIn('P->BindingListening||P->BindingCaptureId.IsSet()||P->Pending()!=0||!DefaultKeys()',route)
+        self.assertIn('if(FocusSafetyRoute&&FApp::HasFocus())',route)
+        self.assertIn('Menu->ReviewDisplayPending()!=FIntPoint(1280,720)',route)
+        self.assertIn('if(FocusSafetyRoute)return Fail(TEXT("negative windowed test unexpectedly admitted a preview; no Keep"))',route)
+        self.assertIn('positive_capture=NOT_RUN timeout=NOT_RUN keep=NOT_RUN physical_focus_loss=NOT_RUN hdr=NOT_RUN',route)
+        self.assertNotIn('FApp::SetHasFocusFunction',route)
     def test_safe_display_owner_rechecks_real_state(self):
         ui=(ROOT/'UI/WayfinderVideo.cpp').read_text(encoding='utf8')
         preview=ui.split('void SWayfinderMenu::Preview()',1)[1].split('CompassNative::DisplayPreview::Observation',1)[0]
