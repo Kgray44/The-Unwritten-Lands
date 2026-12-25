@@ -225,4 +225,12 @@ template<class Sample> std::optional<Map::Recipe> AuthorRosewaterRootedMicrocell
     Base->Name="rosewater-hollow-v5";return Base;
 }
 
+// V6 preserves actual geography and background seed; its distinct
+// placement policy reserves connected supported flowering cohorts.
+template<class Sample> std::optional<Map::Recipe> AuthorRosewaterConnectedGroves(const TerrainRecipe& Terrain,const RegionAnchors& A,
+    const WildwoodStudio::Rosewater::Layout& L,const Sample& Surface)
+{
+    auto Base=AuthorRosewaterRootedMicrocells(Terrain,A,L,Surface);if(!Base)return {};
+    Base->Name="rosewater-hollow-v6";return Base;
+}
 }

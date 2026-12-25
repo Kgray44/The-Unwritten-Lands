@@ -31,7 +31,7 @@ struct BiomeTargets
 {
     bool Active=false;
     double Conifer=0.,Hardwood=0.,Pioneer=0.,Wetwood=0.,Density=0.,Closure=0.,Age=0.;
-    double Shrub=0.,Grass=0.,Fern=0.,Moss=0.,Litter=0.,Deadwood=0.,SignatureUnbound=0.,YoshinoShare=0.,Flower=-1.,SignatureCore=0.; // negative = legacy map grammar; non-negative = explicit floral habitat
+    double Shrub=0.,Grass=0.,Fern=0.,Moss=0.,Litter=0.,Deadwood=0.,SignatureUnbound=0.,YoshinoShare=0.,Flower=-1.,SignatureCore=0.,SignatureGroveIntent=0.; // negative = legacy map grammar; non-negative = explicit floral habitat
 };
 struct Site
 {
@@ -86,7 +86,7 @@ struct CrownMetrics
     bool CanopyGroundResponse=false; // private A/B, never ordinary field/forest identity
     bool OakCohort=false; double OakProxyRadiusM=0.,OakProxyHalfHeightM=0.;
     bool Yoshino=false;double YoshinoProxyRadiusM=0.,YoshinoProxyHalfHeightM=0.,YoshinoProxyEmbedM=0.;
-    bool YoshinoRootedMicrocells=false;bool YoshinoLandmark=false;double YoshinoLandmarkX=0.,YoshinoLandmarkY=0.;
+    bool YoshinoRootedMicrocells=false;bool YoshinoConnectedGroves=false;bool YoshinoLandmark=false;double YoshinoLandmarkX=0.,YoshinoLandmarkY=0.;
     const ScanDimensions* Scan(Role kind,unsigned variant)const
     {
         const unsigned k=unsigned(kind);
@@ -765,7 +765,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
         if(role==Role::Yoshino){
             // V5 physically suitable signature cells are allocated separately
             // below, so the same local species mass is not placed twice.
-            if(metrics->YoshinoRootedMicrocells&&s.Biome.SignatureCore>.18)continue;
+            if(metrics->YoshinoRootedMicrocells&&(metrics->YoshinoConnectedGroves?s.Biome.SignatureGroveIntent>.35:s.Biome.SignatureCore>.18))continue;
             if(!metrics->Scan(role,0)||!Safe(s,.26,3.))continue;
             p.YoshinoProxyRadiusM=metrics->YoshinoProxyRadiusM;p.YoshinoProxyHalfHeightM=metrics->YoshinoProxyHalfHeightM;p.EmbedM=metrics->YoshinoProxyEmbedM;
             if(!(p.YoshinoProxyRadiusM>=.04&&p.YoshinoProxyRadiusM<=.48&&p.YoshinoProxyHalfHeightM>=p.YoshinoProxyRadiusM&&p.YoshinoProxyHalfHeightM<=.45&&p.EmbedM>=.04&&p.EmbedM<=.20&&std::isfinite(p.EmbedM)))continue;
@@ -796,13 +796,31 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             constexpr std::array<std::array<double,2>,5> Offsets{{{0.,0.},{-Sub*.5,-Sub*.5},{Sub*.5,-Sub*.5},{-Sub*.5,Sub*.5},{Sub*.5,Sub*.5}}};
             for(unsigned Ordinal=0;Ordinal<Offsets.size();++Ordinal){
                 const double X=X0+Offsets[Ordinal][0],Y=Y0+Offsets[Ordinal][1];const auto H=sample(X,Y);const auto& B=H.Biome;
-                if(!B.Active||B.SignatureCore<=.18||B.YoshinoShare<=0.||!CherrySeat(X,Y,H))continue;
+                if(!B.Active||B.YoshinoShare<=0.||!CherrySeat(X,Y,H))continue;
+                if(metrics->YoshinoConnectedGroves?B.SignatureGroveIntent<=.35:B.SignatureCore<=.18)continue;
                 // Habitat probability combines actual admitted signature and
                 // the locally prioritized existing hardwood allocation. No
                 // role remaps outside this supported core.
                 const double Mass=std::min(B.Hardwood,std::max(B.YoshinoShare,B.Hardwood*B.SignatureCore));
                 const double Grove=Region(X,Y,26.,seed,UINT64_C(0xa73f58f3156f8e29));
-                const double Probability=std::clamp(B.Density*Mass*(.55+.45*B.Closure)*(Cell*Cell/(canopyStep*canopyStep))*(.82+.36*Grove),0.,.98);
+                double Probability=std::clamp(B.Density*Mass*(.55+.45*B.Closure)*(Cell*Cell/(canopyStep*canopyStep))*(.82+.36*Grove),0.,.98);
+                // Reserve a connected, physically supported flowering cohort,
+                // not independent isolated lottery outcomes or resident actors.
+                if(metrics->YoshinoConnectedGroves){
+                    unsigned Neighbors=0;
+                    for(unsigned N=0;N<8;++N){
+                        const double Ang=N*Pi/4.,DX=Cell*std::cos(Ang),DY=Cell*std::sin(Ang);
+                        bool Linked=true;
+                        for(unsigned T=1;T<=3;++T){const double U=double(T)/3.;const auto Q=sample(X+U*DX,Y+U*DY);if(!Safe(Q,.60,1.9)||Q.Wet||Q.WaterDepthM>.001){Linked=false;break;}}
+                        if(!Linked)continue;
+                        const auto Q=sample(X+DX,Y+DY);
+                        if(Q.Biome.SignatureGroveIntent>.35&&Q.Biome.YoshinoShare>0.&&CherrySeat(X+DX,Y+DY,Q))++Neighbors;
+                    }
+                    if(Neighbors>=2){
+                        const double Intent=std::clamp((B.SignatureGroveIntent-.35)/.35,0.,1.);
+                        Probability=std::max(Probability,(.50+.48*Intent)*std::min(1.,double(Neighbors)/3.));
+                    }
+                }
                 Placement P{Mix(K),K,Assembly::Canopy,Role::Yoshino,0u,X,Y,0.,0.,0.,1.,2.*Pi*Unit(K),1.,0.,.60,metrics->YoshinoProxyEmbedM,Contact::Trunk};
                 P.YoshinoProxyRadiusM=metrics->YoshinoProxyRadiusM;P.YoshinoProxyHalfHeightM=metrics->YoshinoProxyHalfHeightM;apply(P,H);
                 if(!Accept(P))continue;
@@ -817,7 +835,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
           }
         // Only actual reserved roots remove physically conflicting standard
         // mature crowns. Failed candidate searches never delete conifer/aspen.
-        std::erase_if(crowns,[&](const Placement& P){for(const auto& Q:Signature)if(PhysicalConflict(P,Q)||(P.Kind==Role::Yoshino&&std::hypot(P.X-Q.X,P.Y-Q.Y)<Spacing))return true;return false;});
+        std::erase_if(crowns,[&](const Placement& P){for(const auto& Q:Signature)if(PhysicalConflict(P,Q)||(P.Kind==Role::Yoshino&&std::hypot(P.X-Q.X,P.Y-Q.Y)<Spacing)||(metrics->YoshinoConnectedGroves&&sample(P.X,P.Y).Biome.SignatureGroveIntent>.65&&std::hypot(P.X-Q.X,P.Y-Q.Y)<5.3))return true;return false;});
         for(const auto& P:Signature)if(P.X>=minX-canopyHalo&&P.X<=maxX+canopyHalo&&P.Y>=minY-canopyHalo&&P.Y<=maxY+canopyHalo)crowns.push_back(P);
     }
     // Explicit named landmark reservation uses one deterministic real

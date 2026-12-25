@@ -6,7 +6,7 @@ class TestV4(unittest.TestCase):
   w=(D/"StudioWorld.cpp").read_text(encoding="utf8");r=(D/"StudioRoute.h").read_text(encoding="utf8");f=(D/"StudioBiomePopulation.h").read_text(encoding="utf8")
   self.assertIn('HanamiMappedV4Requested()',r);self.assertIn('HanamiMappedV4Requested()&&(HanamiMappedV2Requested()||HanamiMappedV3Requested())',r);self.assertIn('StudioHanamiMappedV4=',r)
   self.assertIn('AuthorRosewaterRootedSignature(Spec,Anchors,Layout,Sample)',w)
-  self.assertIn('HanamiNative&&(WildwoodStudio::HanamiMappedV4Requested()||WildwoodStudio::HanamiMappedV5Requested())',w)
+  self.assertIn('HanamiNative&&(WildwoodStudio::HanamiMappedV4Requested()||WildwoodStudio::HanamiMappedV5Requested()||WildwoodStudio::HanamiMappedV6Requested())',w)
   self.assertIn('ExplicitRootedCompetition&&(In.Name!="rosewater-hollow-v4"',f)
   self.assertIn('Admitted/double(C.Hardwood)',f)
  def test_physical_root_admission(self):
