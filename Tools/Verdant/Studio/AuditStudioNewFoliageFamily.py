@@ -31,7 +31,7 @@ def texture(t):
         row={k:primitive(t.get_editor_property(k)) for k in ('srgb','compression_settings','virtual_texture_streaming','lod_group')}
         if isinstance(t,u.Texture2D):
             tags={str(k):str(v) for k,v in ea.get_tag_values(name).items()}
-            row.update(imported_dimensions_registry=tags.get('Dimensions'),registry_format=tags.get('Format'),platform_size_cold=[t.blueprint_get_size_x(),t.blueprint_get_size_y()],resident_pixels_verified=False)
+            row.update(filter=str(t.get_editor_property('filter')),address_x=str(t.get_editor_property('address_x')),address_y=str(t.get_editor_property('address_y')),mip_gen_settings=str(t.get_editor_property('mip_gen_settings')),imported_dimensions_registry=tags.get('Dimensions'),registry_format=tags.get('Format'),platform_size_cold=[t.blueprint_get_size_x(),t.blueprint_get_size_y()],resident_pixels_verified=False)
         textures[name]=row
     return name
 
@@ -49,6 +49,22 @@ def function_graph(f):
     return name
 
 def expression_details(node,row):
+    # Read raw expression parameters and direction/time wiring before deriving
+    # a wind interface. Unknown properties stay unavailable, never defaults.
+    properties={}
+    for field in ('parameter_name','default_value','input_name','output_name','collection','desc',
+                  'const_a','const_b','const_alpha','coordinate_index','sampler_type','period','ignore_pause','override_period',
+                  'r','g','b','a','constant','const_coordinate'):
+        try:value=node.get_editor_property(field)
+        except Exception:continue
+        properties[field]=value.get_path_name() if isinstance(value,u.Object) else primitive(value)
+    row['actual_expression_properties']=properties
+    if isinstance(node,u.MaterialExpressionCollectionParameter):
+        col=node.get_editor_property('collection')
+        if col:
+            row['collection']=package(col)
+            row['collection_scalar_defaults']={str(n):float(col.get_scalar_parameter_default_value(n)) for n in col.get_scalar_parameter_names()}
+            row['collection_vector_defaults']={str(n):primitive(col.get_vector_parameter_default_value(n)) for n in col.get_vector_parameter_names()}
     if isinstance(node,u.MaterialExpressionCustom):row['custom_code']=node.get_editor_property('code').replace('\r','')
     if isinstance(node,u.MaterialExpressionTextureSample):
         t=node.get_editor_property('texture')
@@ -81,7 +97,7 @@ def material(m):
         for x in linked:visit(x)
     for key,prop in [('attributes',u.MaterialProperty.MP_MATERIAL_ATTRIBUTES),('base_color',u.MaterialProperty.MP_BASE_COLOR),('sss',u.MaterialProperty.MP_SUBSURFACE_COLOR),('roughness',u.MaterialProperty.MP_ROUGHNESS),('normal',u.MaterialProperty.MP_NORMAL),('opacity',u.MaterialProperty.MP_OPACITY),('opacity_mask',u.MaterialProperty.MP_OPACITY_MASK),('wpo',u.MaterialProperty.MP_WORLD_POSITION_OFFSET)]:
         node=lib.get_material_property_input_node(m,prop);roots[key]={'node':node.get_path_name() if node else None,'output':str(lib.get_material_property_input_node_output_name(m,prop)) if node else None};visit(node)
-    materials[name]={'master':master,'parent_chain':chain,'master_attributes':bool(m.get_editor_property('use_material_attributes')),'raw':raw,'effective':effective,'instance_parameters':params,'roots':roots,'nodes':nodes,'actual_rendered_shading_model_verified':False,'actual_wind_verified':False}
+    materials[name]={'master':master,'parent_chain':chain,'master_attributes':bool(m.get_editor_property('use_material_attributes')),'raw':raw,'effective':effective,'actual_usage':{k:bool(m.get_editor_property(k)) for k in ('used_with_instanced_static_meshes','used_with_skeletal_mesh','used_with_nanite')},'instance_parameters':params,'roots':roots,'nodes':nodes,'actual_rendered_shading_model_verified':False,'actual_wind_verified':False}
     return name
 
 mesh_rows=[]
