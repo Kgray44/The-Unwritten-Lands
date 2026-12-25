@@ -27,12 +27,13 @@ def commits(raw,selector,epoch,frames):
     for i,(a,b,c,d) in enumerate(zip(req,done,main_req,main_done)):
         assert a[:]==b[:3] and int(a[0])==i and a[1]==selector and a[0]==c[0]==d[0] and a[2]==c[2] and b[3]==d[2] and int(b[3])>=int(a[2])
     return req,done,main_req,main_done
-def arm(log,profile,selector,active=True):
+def arm(log,profile,selector,active=True,strong=False):
     assert selector in SELECTORS
+    assert ("-Strong-" in Path(profile).name)==bool(strong),"Strong physical profile identity differs"
     raw=Path(log).read_text(errors="replace")
     proof=parse_actual(Path(log),Path(profile))
     assert proof["streamline"] and proof["corridor"]["index"]==1 and proof["corridor"]["probes"]==1352 and proof["fallback_samples"]==0
-    owner=verify_pulse(raw,proof,active);detail=verify_detail(raw,proof)
+    owner=verify_pulse(raw,proof,active,strong=strong);detail=verify_detail(raw,proof)
     req,done,main_req,main_done=commits(raw,selector,owner["epoch"],len(proof["frame_sha256"]))
     ss=Path(profile)/"Saved/Screenshots"
     frames=[]
@@ -59,6 +60,7 @@ def compare(lit,normal,rough):
     assert [a["selector"] for a in (lit,normal,rough)]==list(SELECTORS)
     for a in (normal,rough):
         assert a["active"]==lit["active"] and a["owner"]["seed"]==lit["owner"]["seed"] and a["camera"]==lit["camera"]
+        assert a["owner"].get("gust_fraction_max",.12)==lit["owner"].get("gust_fraction_max",.12)
         # Numeric polygon tuples/list provenance normalization, exact mask class
         # membership (not just same counts), no grid or camera tolerance.
         assert a["proof"]["corridor"]==lit["proof"]["corridor"] and json.dumps(a["proof"]["projected_wet_polygons"])==json.dumps(lit["proof"]["projected_wet_polygons"])

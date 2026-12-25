@@ -68,6 +68,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     const bool GustSeries=FParse::Param(Args,TEXT("StudioWaterGustSeries"));
     if(WildwoodStudio::GustStreamline::Requested()&&!GustSeries)return false;
     if(WildwoodStudio::GustFrontWitness::Requested()&&(!GustSeries||!WildwoodStudio::GustStreamline::Requested()))return false;
+    if(WildwoodStudio::GustFrontWitness::StrongRequested()&&(!GustSeries||!WildwoodStudio::GustFrontWitness::Requested()||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-Strong-"),ESearchCase::CaseSensitive)))return false;
     if(FParse::Param(Args,TEXT("StudioControlledGustDetail"))&&(!GustSeries||!WildwoodStudio::GustFrontWitness::Requested()))return false;
     FString GustSurfaceBuffer;
     const bool GustSurfaceRequested=FParse::Value(Args,TEXT("StudioGustSurfaceBuffer="),GustSurfaceBuffer);
