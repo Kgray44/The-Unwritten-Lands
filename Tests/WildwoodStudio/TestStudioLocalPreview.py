@@ -55,7 +55,7 @@ class LocalPreview(unittest.TestCase):
     def test_integrated_experimental_flags_rejected_by_normal_preview(self):
         route=(R/'Source/UnwrittenLands/WildwoodStudio/StudioRoute.h').read_text()
         scope=route.split('inline bool LocalPreviewCommandScope()',1)[1].split('FString Value;',1)[0]
-        for flag in ('StudioLitterDrifts','StudioGrassBoundsWitness','StudioGrassTightBounds',
+        for flag in ('StudioLitterDrifts','StudioCanopyGroundResponse','StudioGroundAccentMotion','StudioGrassBoundsWitness','StudioGrassTightBounds',
                      'StudioSteepSlopeMaterial','WildwoodStudioWaterOpticsV2Trial'):
             self.assertIn('TEXT("'+flag+'")',scope)
         self.assertIn('if(FParse::Param(Args,Flag))return false;',scope)
