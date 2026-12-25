@@ -220,7 +220,12 @@ bool AWayfinderHUD::CompassReviewStep(float)
         UE_LOG(LogTemp,Display,TEXT("COMPASS_MOTOR_REVIEW PASS actual_focus_steps_reset_discard_restore=1"));if(BindingRoute)return OpenBindingReview();FPlatformMisc::RequestExit(false);return false;
     case 100:if(!Menu)return Wait(TEXT("binding pause owner not ready"));if(!DefaultKeys()||!Go(TEXT("Settings")))return Fail(TEXT("private keymap baseline or actual pause settings route"));break;
     case 101:if(!Panel()||!FindText(TEXT("Forward"))||!FocusForward())return Fail(TEXT("native binding search and focus"));Key(EKeys::Enter);break;
-    case 102:if(!Panel()||!Panel()->BindingListening||!Panel()->BindingCaptureId.IsSet()||Panel()->BindingCaptureId.GetValue()!=ForwardBinding||!DefaultKeys())return Fail(TEXT("actual native listening field"));Key(EKeys::F11);break;
+    case 102:{
+        const auto P=Panel();
+        UE_LOG(LogTemp,Display,TEXT("COMPASS_BINDING_ROUTE_FOCUS slate_active=%d app_focused=%d panel=%d manual_focused=%d descendant_focused=%d listening=%d keymap_restored=%d"),
+            Slate.IsActive(),FApp::HasFocus(),P.IsValid(),P&&P->HasKeyboardFocus(),P&&P->HasFocusedDescendants(),P&&P->BindingListening,DefaultKeys());
+        if(!P||!P->BindingListening||!P->BindingCaptureId.IsSet()||P->BindingCaptureId.GetValue()!=ForwardBinding||!DefaultKeys())return Fail(TEXT("actual native listening field; see binding lease witness"));
+        Key(EKeys::F11);break;}
     case 103:if(!Panel()||!Panel()->BindingListening||Panel()->BindingReview.Ready||!DefaultKeys())return Fail(TEXT("reserved key accepted or listening lost"));Key(EKeys::A);break;
     case 104:if(!Panel()||Panel()->BindingListening||!Panel()->BindingReview.Ready||Panel()->Pending()!=0||!DefaultKeys())return Fail(TEXT("conflict review wrote early or missing swap"));Shot(TEXT("CompassBindingConflict"));Key(EKeys::Enter);break;
     case 105:if(!Panel()||Panel()->BindingCaptureId.IsSet()||Panel()->Pending()!=2||!DraftKey(ForwardBinding,"A")||!DraftKey(LeftBinding,"W")||!DefaultKeys()||!Click(TEXT("Apply")))return Fail(TEXT("reviewed reciprocal draft not atomic"));break;

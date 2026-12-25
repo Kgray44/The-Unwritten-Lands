@@ -16,6 +16,16 @@ class NativeOwnerCapture(unittest.TestCase):
         ui=(ROOT/'UI/CompassManual.cpp').read_text(encoding='utf8')
         for t in ('OnPreviewMouseButtonDown','CaptureBindingKey(E.GetEffectingButton())','if(BindingListening){if(!E.IsRepeat())CaptureBindingKey(K)','BindingDeadline=FPlatformTime::Seconds()+20.','BindingDeadline=FPlatformTime::Seconds()+30.','BindingCaptureId.IsSet()','HasFocusedDescendants()','!FSlateApplication::Get().IsActive()','Stage reviewed keys','Reviewed key(s) staged. Apply','if(D->Type==Compass::Kind::Binding){BeginBindingCapture(Id);return;}','Root->SetEnabled(TAttribute<bool>::CreateLambda'):
             self.assertIn(t,ui)
+    def test_actual_focus_witness_does_not_bypass_any_guard(self):
+        ui=(ROOT/'UI/CompassManual.cpp').read_text(encoding='utf8')
+        route=(ROOT/'UI/WayfinderCompassReview.cpp').read_text(encoding='utf8')
+        for stage in ('begin','interaction_cancel','widget_focus_lost','tick_cancel'):
+            self.assertIn('COMPASS_BINDING_LEASE stage='+stage,ui)
+        self.assertEqual(ui.count('FPlatformTime::Seconds()>=BindingDeadline||!FSlateApplication::Get().IsActive()||!FApp::HasFocus()'),2)
+        self.assertIn('(!HasKeyboardFocus()&&!HasFocusedDescendants())',ui)
+        self.assertIn('COMPASS_BINDING_ROUTE_FOCUS',route)
+        self.assertIn('return Fail(TEXT("actual native listening field; see binding lease witness"))',route)
+        self.assertNotIn('FApp::SetHasFocusFunction',ui+route)
     def test_safe_display_owner_rechecks_real_state(self):
         ui=(ROOT/'UI/WayfinderVideo.cpp').read_text(encoding='utf8')
         preview=ui.split('void SWayfinderMenu::Preview()',1)[1].split('CompassNative::DisplayPreview::Observation',1)[0]

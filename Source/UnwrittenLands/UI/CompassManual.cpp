@@ -980,11 +980,16 @@ void SCompassManual::BeginBindingCapture(const Compass::Id& Id)
     const auto* D=Definition(Id);if(!D||D->Type!=Compass::Kind::Binding||!Value(Id).Available){SetStatus(TEXT("This local binding is unavailable."));return;}
     EndCompare();if(Services->CancelBinding)Services->CancelBinding();
     BindingCaptureId=Id;BindingListening=true;BindingDeadline=FPlatformTime::Seconds()+20.;BindingReview={};BindingReview.Message=TEXT("Listening for one keyboard or mouse key. No change has been written.");FocusManual();
+    UE_LOG(LogTemp,Display,TEXT("COMPASS_BINDING_LEASE stage=begin slate_active=%d app_focused=%d manual_focused=%d descendant_focused=%d"),
+        FSlateApplication::Get().IsActive(),FApp::HasFocus(),HasKeyboardFocus(),HasFocusedDescendants());
 }
 void SCompassManual::CaptureBindingKey(FKey Key)
 {
     if(!BindingCaptureId.IsSet()||!BindingListening||!Services->ReviewBinding)return;
-    if(FPlatformTime::Seconds()>=BindingDeadline||!FSlateApplication::Get().IsActive()||!FApp::HasFocus()){CancelBindingCapture(false);return;}
+    if(FPlatformTime::Seconds()>=BindingDeadline||!FSlateApplication::Get().IsActive()||!FApp::HasFocus()){
+        UE_LOG(LogTemp,Display,TEXT("COMPASS_BINDING_LEASE stage=interaction_cancel expired=%d slate_active=%d app_focused=%d manual_focused=%d descendant_focused=%d"),
+            FPlatformTime::Seconds()>=BindingDeadline,FSlateApplication::Get().IsActive(),FApp::HasFocus(),HasKeyboardFocus(),HasFocusedDescendants());
+        CancelBindingCapture(false);SetStatus(TEXT("Binding capture requires the focused game window; live keymap unchanged."));return;}
     if(Key==EKeys::Escape||Key==EKeys::F10||Key==EKeys::Gamepad_FaceButton_Right||Key==EKeys::Gamepad_Special_Right){CancelBindingCapture();return;}
     BindingReview=Services->ReviewBinding(BindingCaptureId.GetValue(),Key);
     if(BindingReview.NoChange){const auto Message=BindingReview.Message;CancelBindingCapture();SetStatus(Message);return;}
@@ -999,7 +1004,10 @@ void SCompassManual::CancelBindingCapture(bool RestoreFocus)
 void SCompassManual::StageCapturedBinding()
 {
     if(!BindingCaptureId.IsSet()||BindingListening||!BindingReview.Ready||!Services->StageBinding)return;
-    if(FPlatformTime::Seconds()>=BindingDeadline||!FSlateApplication::Get().IsActive()||!FApp::HasFocus()){CancelBindingCapture(false);return;}
+    if(FPlatformTime::Seconds()>=BindingDeadline||!FSlateApplication::Get().IsActive()||!FApp::HasFocus()){
+        UE_LOG(LogTemp,Display,TEXT("COMPASS_BINDING_LEASE stage=interaction_cancel expired=%d slate_active=%d app_focused=%d manual_focused=%d descendant_focused=%d"),
+            FPlatformTime::Seconds()>=BindingDeadline,FSlateApplication::Get().IsActive(),FApp::HasFocus(),HasKeyboardFocus(),HasFocusedDescendants());
+        CancelBindingCapture(false);SetStatus(TEXT("Binding capture requires the focused game window; live keymap unchanged."));return;}
     const auto Result=Services->StageBinding();CancelBindingCapture(false);
     SetStatus(Result?TEXT("Reviewed key(s) staged. Apply to save through the native owner."):Str(Result.Reason));RefreshVisible(true);FocusManual();
 }
@@ -1009,11 +1017,21 @@ FReply SCompassManual::OnPreviewMouseButtonDown(const FGeometry& G,const FPointe
     return SCompoundWidget::OnPreviewMouseButtonDown(G,E);
 }
 void SCompassManual::OnFocusLost(const FFocusEvent& Event)
-{EndCompare();if(BindingListening)CancelBindingCapture(false);SCompoundWidget::OnFocusLost(Event);}
+{EndCompare();if(BindingListening){
+    UE_LOG(LogTemp,Display,TEXT("COMPASS_BINDING_LEASE stage=widget_focus_lost slate_active=%d app_focused=%d cause=%d"),
+        FSlateApplication::Get().IsActive(),FApp::HasFocus(),int32(Event.GetCause()));
+    CancelBindingCapture(false);SetStatus(TEXT("Binding capture lost keyboard focus; live keymap unchanged."));
+}SCompoundWidget::OnFocusLost(Event);}
 void SCompassManual::Tick(const FGeometry& G,double Now,float Dt)
 {
     SCompoundWidget::Tick(G,Now,Dt);
-    if(BindingCaptureId.IsSet()&&(FPlatformTime::Seconds()>BindingDeadline||!FSlateApplication::Get().IsActive()||!FApp::HasFocus()||(!HasKeyboardFocus()&&!HasFocusedDescendants()))){CancelBindingCapture(false);SetStatus(TEXT("Binding capture ended; live keymap unchanged."));}
+    if(BindingCaptureId.IsSet()&&(FPlatformTime::Seconds()>BindingDeadline||!FSlateApplication::Get().IsActive()||!FApp::HasFocus()||(!HasKeyboardFocus()&&!HasFocusedDescendants()))){
+        const bool Expired=FPlatformTime::Seconds()>BindingDeadline,SlateActive=FSlateApplication::Get().IsActive(),AppFocused=FApp::HasFocus(),ManualFocused=HasKeyboardFocus(),DescendantFocused=HasFocusedDescendants();
+        UE_LOG(LogTemp,Display,TEXT("COMPASS_BINDING_LEASE stage=tick_cancel expired=%d slate_active=%d app_focused=%d manual_focused=%d descendant_focused=%d"),
+            Expired,SlateActive,AppFocused,ManualFocused,DescendantFocused);
+        CancelBindingCapture(false);
+        SetStatus(Expired?TEXT("Binding capture timed out; live keymap unchanged."):!SlateActive||!AppFocused?TEXT("Binding capture lost foreground focus; live keymap unchanged."):TEXT("Binding capture lost keyboard focus; live keymap unchanged."));
+    }
     if(CompareId.IsSet()&&Services->CompareActive&&!Services->CompareActive()){EndCompare();SetStatus(TEXT("Comparison ended by the native owner; previous view restored."));}const auto Size=G.GetLocalSize();if(Size.X<=0||Size.Y<=0)return;
     // Logical pixels: do not shrink type to squeeze three pages into a
     // narrow viewport. Move contextual notes below the body instead.
