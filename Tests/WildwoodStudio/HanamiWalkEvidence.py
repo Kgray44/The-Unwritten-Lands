@@ -7,7 +7,7 @@ def req(ok,why):
 def fields(line):return dict(re.findall(r"(\w+)=([^\s]+)",line))
 def vec(s):return tuple(map(float,s.split(",")))
 def yaw(a,b):return abs((a-b+180)%360-180)
-def inspect(raw,folder):
+def inspect(raw,folder,petal_trial=False):
  points={};segments={};res={};sources={};shots={};images={};commit=None;end=None
  for line in raw.splitlines():
   if "STUDIO_MIXED_WALK_" not in line:continue
@@ -97,4 +97,14 @@ def inspect(raw,folder):
  head=one("STUDIO_HANAMI_WATER_HEAD");req(float(head["head_m"])>=5. and head["actual_contact"]=="1" and head["flow_solved"]=="0","Actual source stage head, not discharge")
  section=one("STUDIO_HYDRAULIC_SECTION");roles=records("STUDIO_HYDRAULIC_ACTUAL_ROLE")
  req(section["actual_section"]==section["material_abi"]==section["source_indices"]=="1" and len(roles)==3 and sum(int(x["faces"]) for x in roles)==int(section["faces"]) and any(x["role"]=="rapid" and int(x["faces"])>0 for x in roles),"Actual complete registered hydraulic partition")
- return dict(status="ACTUAL_HANAMI_MAPPED_WORLD_WALK_PENDING_OPTICAL_REVIEW",planned_m=length,walked_m=actual,stations=count,actual_registered_mixed=True,actual_near_cherry_stations=cherry_stations,actual_unique_cherry_geometry=len(unique),source_rows=sources,station_rows=res,images={f"{i}:{v}":x for (i,v),x in images.items()},depth_visualization_only=True,linear_metric_depth_qualified=False,actual_water_geometry=w,actual_dry_island=dry,actual_water_head=head,actual_hydraulic_section=section,actual_hydraulic_roles=roles,actual_hardware_lighting=lighting,actual_movement_performance=perf,actual_original_texture_residency=tex,all_cherry_textures_fully_resident=fully,boat_route_qualified=False,petals_qualified=False,optical_sightline_contrast_qualified=False,release_eligible=False)
+ petal_source=records("STUDIO_HANAMI_PETAL_SOURCE");petal_tiles=records("STUDIO_HANAMI_PETAL_GROUND_TILE");petal_stations=records("STUDIO_HANAMI_PETAL_STATION")
+ if petal_trial:
+  req(len(petal_source)==3 and {int(x["variant"]) for x in petal_source}=={0,1,2} and len({x["material"] for x in petal_source})==1 and all(x["two_sided"]==x["original_surface_approved"]=="1" and 1<=float(x["maximum_cm"])<=5 for x in petal_source),"Actual three real loose petal assets and surface")
+  req(petal_tiles and any(int(x["actual"])>0 for x in petal_tiles) and all(x["initial_game_prior"]==x["actual_registered"]==x["actual_terrain_support"]=="1" and x["measured_prior_shed"]==x["airborne"]==x["harvestable"]=="0" and int(x["reserve_per_tree"])==4096 and int(x["cap"])==2048 and 0<=int(x["actual"])<=int(x["planned"])<=2048 for x in petal_tiles),"Actual finite registered historical-prior ground petals")
+  by_tile={}
+  for x in petal_tiles:
+   key=x["tile"];value=(x["actual"],x["planned"],x["id_digest"],x["sources"])
+   req(key not in by_tile or by_tile[key]==value,"Ground petal stable signed tile changed after residency");by_tile[key]=value
+  req(len(petal_stations)==5 and {int(x["station"]) for x in petal_stations}==set(range(5)) and all(x["initial_game_prior"]=="1" and x["airborne"]=="0" and x["optical_pending"]=="1" for x in petal_stations) and all(int(x["near"])>0 for x in petal_stations if int(x["station"]) in (1,2)),"Actual station deposit presence, not inferred optical")
+ else:req(not petal_source and not petal_tiles and not petal_stations,"Unrequested petal trial")
+ return dict(status="ACTUAL_HANAMI_MAPPED_WORLD_WALK_PENDING_OPTICAL_REVIEW",planned_m=length,walked_m=actual,stations=count,actual_registered_mixed=True,actual_near_cherry_stations=cherry_stations,actual_unique_cherry_geometry=len(unique),source_rows=sources,station_rows=res,images={f"{i}:{v}":x for (i,v),x in images.items()},depth_visualization_only=True,linear_metric_depth_qualified=False,actual_water_geometry=w,actual_dry_island=dry,actual_water_head=head,actual_hydraulic_section=section,actual_hydraulic_roles=roles,actual_hardware_lighting=lighting,actual_movement_performance=perf,actual_original_texture_residency=tex,all_cherry_textures_fully_resident=fully,boat_route_qualified=False,initial_ground_petal_registration=petal_trial,initial_ground_petal_source=petal_source,initial_ground_petal_tiles=petal_tiles,initial_ground_petal_stations=petal_stations,petals_qualified=False,optical_sightline_contrast_qualified=False,release_eligible=False)

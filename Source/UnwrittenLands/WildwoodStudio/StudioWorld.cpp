@@ -700,7 +700,7 @@ bool AIsland::BuildStudio()
         int32(HydraulicRoles.OrdinaryIndices.size()/3),HydraulicRoles.RapidFaceCount,HydraulicRoles.RapidEdgeFaceCount,HydraulicRoles.RapidAreaM2,HydraulicRoles.RapidEdgeAreaM2,
         HydraulicRoles.UnsupportedFaceCount,HydraulicRoles.UnsupportedSteepAreaM2,HydraulicRoles.MaxRapidWidthM,HydraulicRoles.MaxRapidActualWidthM,HydraulicRoles.MaxRapidEdgeOvershootM,HydraulicRoles.MaxRapidCrossGrade,HydraulicRoles.MaxRapidGrade);
     const FIntPoint Key=TileAt(Run.SpawnM);
-    if(Surface){const bool GroundLifeReady=Run.GroundLife.Begin(*this,SprayMaterial,*Surface);if(Run.GroundLife.Duff&&!GroundLifeReady)return false;}
+    if(Surface){const bool GroundLifeReady=Run.GroundLife.Begin(*this,SprayMaterial,*Surface);if((Run.GroundLife.Duff||Run.GroundLife.HanamiPetals.Requested)&&!GroundLifeReady)return false;}
     if(!Run.PhotoRelief.Begin(*this,*ForestSoil))return false;
     const double ArtStarted=FPlatformTime::Seconds();
     // Native assets in the arrival's nearest tiles must all be admitted. No
@@ -747,6 +747,12 @@ bool AIsland::StudioGroundTextureReadback(const FString& Stage,bool Log) const
     }
 #endif
     bool ReadyGround=WildwoodStudio::GroundTextureReadback(Surface->GetMaterial(0),Stage,Log);
+    if(Stage.StartsWith(TEXT("HanamiStation"))&&StudioRun->GroundLife.HanamiPetals.Requested){
+        const auto* PC=GetWorld()->GetFirstPlayerController();const auto* Pawn=PC?PC->GetPawn().Get():nullptr;
+        if(!Pawn||StudioRun->GroundLife.HanamiPetals.Failed)return false;
+        const FVector Local=Surface->GetComponentTransform().InverseTransformPosition(Pawn->GetActorLocation())*.01;
+        ReadyGround&=StudioRun->GroundLife.HanamiPetals.ReadyAt(TileAt(FVector2D(Local.X,Local.Y)));
+    }
     if(FParse::Param(FCommandLine::Get(),TEXT("StudioGroundWetFilmWitness"))){
         const bool bWetFilmTrial=FParse::Param(FCommandLine::Get(),TEXT("StudioGroundWetFilmTrial"));
         const auto* WeatherClock=GetWorld()->GetGameState();
@@ -1175,6 +1181,8 @@ bool AIsland::StudioMixedWalkWitness(const FVector2D& LocalM,int32 SampleIndex) 
     }
     if(Hanami){
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_RESIDENT station=%d cherry_count=%u nearest_cherry_m=%.6f near=%d far=%d"),SampleIndex,Oaks,NearestOak,Near,Far);
+        if(Run.GroundLife.HanamiPetals.Requested){const auto& Petals=Run.GroundLife.HanamiPetals;if(!Petals.ReadyAt(K))return false;unsigned Count=0;for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X)Count+=Petals.CountAt(K+FIntPoint(X,Y));
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PETAL_STATION station=%d local=%u near=%u initial_game_prior=1 airborne=0 optical_pending=1"),SampleIndex,Petals.CountAt(K),Count);}
         if(Oaks){
             if(CherryTextures.Num()!=4)return false;
             for(const auto& Pair:CherryTextures){

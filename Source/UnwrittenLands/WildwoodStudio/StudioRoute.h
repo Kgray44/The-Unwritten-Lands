@@ -60,7 +60,7 @@ inline bool HanamiYoshinoCommandScope()
 inline bool ProjectEnabled(const UWorld* World)
 {
     const TCHAR* Args=FCommandLine::Get();FString Dir;
-    FString NativeHanamiValue;if((HanamiYoshinoRequested()||FParse::Value(Args,TEXT("StudioHanamiYoshinoTrial="),NativeHanamiValue)||FParse::Param(Args,TEXT("StudioHanamiWalk")))&&!HanamiYoshinoCommandScope())return false;
+    FString NativeHanamiValue,NativePetalValue;if((HanamiYoshinoRequested()||FParse::Value(Args,TEXT("StudioHanamiYoshinoTrial="),NativeHanamiValue)||FParse::Param(Args,TEXT("StudioHanamiWalk"))||FParse::Param(Args,TEXT("StudioHanamiPetalGroundTrial"))||FParse::Value(Args,TEXT("StudioHanamiPetalGroundTrial="),NativePetalValue))&&!HanamiYoshinoCommandScope())return false;
     FString HanamiValue;if(FParse::Value(Args,TEXT("StudioHanamiSourceStudy="),HanamiValue))return false;
     if(FParse::Param(Args,TEXT("StudioHanamiSourceStudy"))){
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
