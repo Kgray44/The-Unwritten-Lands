@@ -33,6 +33,10 @@
 #include "StudioWaterNative.h"
 #include "StudioWaterWeatherWitness.h"
 #include "StudioWaterClearFilmWitness.h"
+#include "StudioWaterClearFilmNativeSightline.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Components/CapsuleComponent.h"
 #include "StudioHydraulicWitness.h"
 #include "StudioArrivalPlan.h"
 #include "StudioRoute.h"
@@ -2280,5 +2284,105 @@ bool AIsland::StudioCoverageSeat(const FVector2D& LocalM,const AActor* Ignore,FV
         Location=Target;return true;
     }
     return false;
+}
+
+namespace WildwoodStudio::ClearFilmNativeSightline
+{
+bool Scope(const AIsland& Owner)
+{
+    const TCHAR* Args=FCommandLine::Get();FString Dir,Value;
+    if(!FParse::Param(Args,TEXT("StudioWaterClearFilmSightline"))||FParse::Value(Args,TEXT("StudioWaterClearFilmSightline="),Value)||
+       !HanamiYoshinoCommandScope()||!HanamiMappedV7Requested()||!Owner.GetWorld()||!Owner.HasAuthority()||
+       !FParse::Value(Args,TEXT("UserDir="),Dir)||!FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-Biome-HanamiNative-WaterClearFilm-"))||
+       !FParse::Param(Args,TEXT("StudioReferenceVolume"))||!FParse::Param(Args,TEXT("StudioLightingReadback"))||
+       !FParse::Param(Args,TEXT("WildwoodStudioGroundTrial")))return false;
+    for(const TCHAR* Flag:{TEXT("StudioHanamiGeographySurvey"),TEXT("StudioHanamiPrimaryDepth"),TEXT("StudioHanamiThe8FloorWitness"),
+        TEXT("StudioHanamiPetalGroundTrial"),TEXT("StudioHanamiSpringHabitatV8"),TEXT("StudioHanamiMeadowV9"),TEXT("StudioMaterialMatched"),
+        TEXT("StudioHanamiIndyAdultTrial"),TEXT("StudioMicroclimateFogTrial")})
+        if(FParse::Param(Args,Flag))return false;
+    const auto Arm=WaterClearFilm::Requested(Owner.GetWorld(),Owner.HasAuthority());
+    return Arm==WaterClearFilm::Arm::Original||Arm==WaterClearFilm::Arm::Clear;
+}
+bool Plan(const AIsland& Owner,TArray<FView>& Out)
+{
+    Out.Reset();if(!Scope(Owner)||!Owner.Ready||!Owner.StudioRun||!Owner.StudioRun->HanamiWalk.Found)return false;
+    const auto& Run=*Owner.StudioRun;const auto& L=Run.Field.GetRosewaterLayout();
+    const auto At=[&](double X,double Y){FStudioPlane P;return Query(Run,X,Y,P)?ClearFilmSightline::Sample{true,P.H,P.W,P.Normal.Z}:ClearFilmSightline::Sample{};};
+    const auto Set=ClearFilmSightline::Find({L.Bank.X,L.Bank.Y,L.Bank.Z},{L.LakeCenter.X,L.LakeCenter.Y,L.LakeCenter.Z},At);
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_CLEAR_FILM_SIGHTLINE_PLAN normal=%d grazing=%d deep=%d planner_only=1"),
+        int32(Set.ShallowNormal.Found),int32(Set.ShallowGrazing.Found),int32(Set.DeepGrazing.Found));
+    if(!Set.Complete())return false;
+    const FTransform Frame=Owner.GetActorTransform();
+    if(!Frame.GetScale3D().Equals(FVector::OneVector,1.e-6)||!Frame.TransformVectorNoScale(FVector::UpVector).Equals(FVector::UpVector,1.e-6))return false;
+    const auto World=[&](const ClearFilmSightline::P& P){return Frame.TransformPosition(FVector(P.X,P.Y,P.Z)*100.);};
+    for(const auto& V:{Set.ShallowNormal,Set.ShallowGrazing,Set.DeepGrazing}){
+        FView& C=Out.AddDefaulted_GetRef();C.Source=V;C.Seat=World(V.Seat);C.Eye=World(V.Eye);C.Surface=World(V.Surface);C.Bed=World(V.Bed);
+    }
+    return true;
+}
+bool Validate(const AIsland& Owner,const AActor& Walker,const FView& C,int32 ViewIndex)
+{
+    if(!Scope(Owner)||!Owner.StudioRun||!Owner.Ready||ViewIndex<0||ViewIndex>2||!C.Source.Found)return false;
+    // Locate the exact registered production components by their unique class/name,
+    // not by a generic decorative water surface. No private AIsland header change.
+    TInlineComponentArray<UGenesisTerrain*> Grounds(&Owner);
+    TInlineComponentArray<UProceduralMeshComponent*> Meshes(&Owner);
+    UProceduralMeshComponent* Water=nullptr;
+    for(auto* M:Meshes)if(M&&M->GetFName()==FName(TEXT("Tide"))){if(Water)return false;Water=M;}
+    if(Grounds.Num()!=1||!Grounds[0]||!Grounds[0]->IsPhysicsStateCreated()||!Water||!Water->IsRegistered()||
+       Water->IsQueryCollisionEnabled()||!WaterClearFilm::Read(*Water,WaterClearFilm::Requested(Owner.GetWorld(),Owner.HasAuthority()),TEXT("Sightline"),false))return false;
+    auto* Ground=Grounds[0];const auto& V=C.Source;
+    FVector ActualSeat;
+    const auto* Character=Cast<ACharacter>(&Walker);
+    if(!Character||!Character->GetCharacterMovement()||!Character->GetCharacterMovement()->IsMovingOnGround()||!Character->GetCapsuleComponent()||
+       !Owner.StudioCoverageSeat(FVector2D(V.Seat.X,V.Seat.Y),&Walker,ActualSeat)||
+       FVector::Dist(ActualSeat,C.Seat+FVector(0,0,112))>1.5||FVector::Dist2D(Walker.GetActorLocation(),ActualSeat)>1.5)return false;
+    const double FloorGap=Walker.GetActorLocation().Z-Character->GetCapsuleComponent()->GetScaledCapsuleHalfHeight()-C.Seat.Z;
+    if(FloorGap< -1.5||FloorGap>4.5)return false;
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(StudioClearFilmSightline),true);Params.AddIgnoredActor(&Walker);
+    FHitResult Hit;
+    if(!Ground->LineTraceComponent(Hit,C.Seat+FVector(0,0,100),C.Seat-FVector(0,0,100),Params)||Hit.GetComponent()!=Ground||FVector::Dist(Hit.ImpactPoint,C.Seat)>1.5)return false;
+    if(Owner.GetWorld()->OverlapBlockingTestByChannel(C.Eye,FQuat::Identity,ECC_Visibility,FCollisionShape::MakeSphere(8.f),Params)||
+       Owner.GetWorld()->LineTraceTestByChannel(C.Eye,C.Surface,ECC_Visibility,Params))return false;
+    // Read actual registered ordinary water triangle and interpolated genuine UV2 depth.
+    const auto* Section=Water->GetProcMeshSection(0);if(!Section||!Section->bSectionVisible||Section->bEnableCollision)return false;
+    const FVector Target=Water->GetComponentTransform().InverseTransformPosition(C.Surface);
+    double SurfaceError=0.,UVDepth=0.;int32 Triangle=INDEX_NONE;
+    for(int32 K=0;K+2<Section->ProcIndexBuffer.Num();K+=3){
+        const uint32 IA=Section->ProcIndexBuffer[K],IB=Section->ProcIndexBuffer[K+1],IC=Section->ProcIndexBuffer[K+2];
+        const auto& Vertices=Section->ProcVertexBuffer;
+        if(IA>=uint32(Vertices.Num())||IB>=uint32(Vertices.Num())||IC>=uint32(Vertices.Num()))return false;
+        const auto& A=Vertices[IA];const auto& B=Vertices[IB];const auto& D=Vertices[IC];
+        const FVector2D AB(B.Position.X-A.Position.X,B.Position.Y-A.Position.Y),AC(D.Position.X-A.Position.X,D.Position.Y-A.Position.Y),AP(Target.X-A.Position.X,Target.Y-A.Position.Y);
+        const double Det=AB.X*AC.Y-AB.Y*AC.X;if(FMath::Abs(Det)<1.e-8)continue;
+        const double U=(AP.X*AC.Y-AP.Y*AC.X)/Det,T=(AB.X*AP.Y-AB.Y*AP.X)/Det;
+        if(U< -1.e-6||T< -1.e-6||U+T>1.+1.e-6)continue;
+        const double Z=A.Position.Z+U*(B.Position.Z-A.Position.Z)+T*(D.Position.Z-A.Position.Z);
+        SurfaceError=FMath::Abs(Target.Z-Z);UVDepth=A.UV2.X+U*(B.UV2.X-A.UV2.X)+T*(D.UV2.X-A.UV2.X);
+        if(SurfaceError>1.5||FMath::Abs(UVDepth-V.SurfaceDepth)>.015)return false;
+        Triangle=K/3;break;
+    }
+    if(Triangle==INDEX_NONE)return false;
+    // Actual refracted geometric ray against live terrain collision. With air
+    // n=1 and water n=1.333, tangential component is scaled by 1/1.333.
+    // This is a geometric opportunity, never a claim UE SLW renders exact Snell.
+    const FVector IntoWater=(C.Bed-C.Surface).GetSafeNormal();
+    FHitResult BedHit;
+    if(!Ground->LineTraceComponent(BedHit,C.Surface,C.Bed+IntoWater*3.,Params)||BedHit.GetComponent()!=Ground||FVector::Dist(BedHit.ImpactPoint,C.Bed)>1.5)return false;
+    FHitResult FirstWetHit;
+    if(!Owner.GetWorld()->LineTraceSingleByChannel(FirstWetHit,C.Surface,C.Bed+IntoWater*3.,ECC_Visibility,Params)||
+       FirstWetHit.GetComponent()!=Ground||FVector::Dist(FirstWetHit.ImpactPoint,BedHit.ImpactPoint)>1.5)return false;
+    const FVector Air=(C.Surface-C.Eye).GetSafeNormal();
+    const double AirCos=-Air.Z,WaterCos=-IntoWater.Z,PathCm=FVector::Dist(C.Surface,BedHit.ImpactPoint);
+    if(AirCos<=0.||WaterCos<=0.||FMath::Abs(FMath::Sqrt(FMath::Max(0.,1.-AirCos*AirCos))/1.333-FMath::Sqrt(FMath::Max(0.,1.-WaterCos*WaterCos)))>1.e-5)return false;
+    const double ActualBedDepth=(C.Surface.Z-BedHit.ImpactPoint.Z)*.01;
+    if(ViewIndex==0&&(AirCos<.66||ActualBedDepth<.08||ActualBedDepth>.40))return false;
+    if(ViewIndex==1&&(AirCos<.10||AirCos>.40||ActualBedDepth<.08||ActualBedDepth>.40))return false;
+    if(ViewIndex==2&&(AirCos<.08||AirCos>.40||ActualBedDepth<2.))return false;
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_CLEAR_FILM_SIGHTLINE_GEOMETRY index=%d triangle=%d seat=%.6f,%.6f,%.6f eye=%.6f,%.6f,%.6f surface=%.6f,%.6f,%.6f bed=%.6f,%.6f,%.6f surface_depth_m=%.6f bed_depth_m=%.6f path_m=%.6f air_cos=%.8f water_cos=%.8f water_error_cm=%.6f bed_error_cm=%.6f capsule_floor_gap_cm=%.6f dry_capsule=1 actual_ground=1 actual_water=1 air_collision_clear=1 water_collision_clear=1 raster_visibility_pending=1"),
+        ViewIndex,Triangle,ActualSeat.X,ActualSeat.Y,ActualSeat.Z,C.Eye.X,C.Eye.Y,C.Eye.Z,C.Surface.X,C.Surface.Y,C.Surface.Z,
+        BedHit.ImpactPoint.X,BedHit.ImpactPoint.Y,BedHit.ImpactPoint.Z,UVDepth,ActualBedDepth,PathCm*.01,AirCos,WaterCos,SurfaceError,FVector::Dist(BedHit.ImpactPoint,C.Bed),FloorGap);
+    return true;
+}
 }
 #endif

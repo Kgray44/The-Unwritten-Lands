@@ -18,7 +18,8 @@ inline Arm Requested(const UWorld* World,bool Authority)
     const TCHAR* Args=FCommandLine::Get();FString Dir,Transport,EVText,PhaseArm;float EV=0.f;
     if(!WaterWeatherWitness::FixedWind(World,Authority).IsSet()||
         !FParse::Param(Args,TEXT("StudioHydraulicWitness"))||!FParse::Param(Args,TEXT("StudioHydraulicCloseWitness"))||
-        !FParse::Value(Args,TEXT("UserDir="),Dir)||!FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-WaterAB-ClearFilm-"))||
+        !FParse::Value(Args,TEXT("UserDir="),Dir)||
+        !(FParse::Param(Args,TEXT("StudioWaterClearFilmSightline"))?FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-Biome-HanamiNative-WaterClearFilm-")):FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-WaterAB-ClearFilm-")))||
         !FParse::Value(Args,TEXT("StudioLightTransport="),Transport)||Transport!=TEXT("baseline")||
         !FParse::Value(Args,TEXT("StudioFixedEV="),EVText)||!LexTryParseString(EV,*EVText)||!FMath::IsNearlyEqual(EV,-4.614979f,.00001f)||
         FParse::Param(Args,TEXT("StudioLocalPreviewV1"))||FParse::Param(Args,TEXT("StudioReferenceKey"))||

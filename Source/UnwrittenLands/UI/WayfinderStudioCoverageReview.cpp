@@ -20,6 +20,7 @@
 #include "../WildwoodStudio/StudioSkyVisibility.h"
 #include "../WildwoodStudio/StudioWoodOcclusion.h"
 #include "../WildwoodStudio/StudioCaptureReadiness.h"
+#include "../WildwoodStudio/StudioWaterClearFilmNativeSightline.h"
 #include "../WildwoodStudio/StudioSlopeSequence.h"
 #include "HAL/FileManager.h"
 #include "../Radiance/HanamiPrimaryDepth.h"
@@ -908,6 +909,60 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         if(IFileManager::Get().FileExists(*Pending))return Abort(TEXT("fresh native raster required"));
         RequestFrame=GFrameCounter;PreviousBytes=-1;FScreenshotRequest::RequestScreenshot(Pending,false,false);
         if(!FScreenshotRequest::IsScreenshotRequested())return Abort(TEXT("native screenshot request unavailable"));
+        ReviewAt=Now+.5;return true;
+    }
+    if(FParse::Param(Args,TEXT("StudioWaterClearFilmSightline")))
+    {
+        using namespace WildwoodStudio::ClearFilmNativeSightline;
+        static TArray<FView> Sightlines;static int32 SightIndex=0,SightStage=0;static double SightDeadline=0.;
+        static TWeakObjectPtr<ACameraActor> SightCamera;static FString SightPending;static int64 SightBytes=-1;static uint64 SightRequest=0;
+        static bool SightInput=false;
+        const auto CleanSight=[&](){
+            if(auto* C=SightCamera.Get()){PC->SetViewTarget(Walker);C->Destroy();}
+            SightCamera.Reset();if(SightInput){PC->SetIgnoreMoveInput(false);SightInput=false;}
+        };
+        const auto HoldSight=[&](const TCHAR* Why){CleanSight();UE_LOG(LogTemp,Error,TEXT("STUDIO_CLEAR_FILM_SIGHTLINE_HOLD index=%d stage=%d reason=%s"),SightIndex,SightStage,Why);return Fail(Why);};
+        if(!Scope(*Site)||MatchedMaterial||WeightDebug||GroundMacro||Temporal1600||DirectKeyStudy)return HoldSight(TEXT("invalid private Rosewater optical scope"));
+        if(!SightDeadline){
+            SightDeadline=Now+360.;if(!Plan(*Site,Sightlines)||Sightlines.Num()!=3)return HoldSight(TEXT("incomplete real shallow/deep sightline geometry"));
+            PC->SetIgnoreMoveInput(true);SightInput=true;
+        }
+        if(Now>SightDeadline)return HoldSight(TEXT("bounded actual Rosewater optical deadline"));
+        const auto& V=Sightlines[SightIndex];const auto Label=FString::Printf(TEXT("CoverageClearFilmSightline%d"),SightIndex);
+        const auto SightView=[&](){const auto* C=SightCamera.Get();FVector Eye;FRotator Aim;PC->GetPlayerViewPoint(Eye,Aim);
+            return C&&PC->GetViewTarget()==C&&Eye.Equals(V.Eye,.1)&&Aim.Equals((V.Surface-V.Eye).Rotation(),.02)&&FMath::IsNearlyEqual(C->GetCameraComponent()->FieldOfView,60.f);};
+        if(!SightPending.IsEmpty()){
+            const int64 Bytes=IFileManager::Get().FileSize(*SightPending);
+            if(Bytes<=8192||Bytes!=SightBytes||GFrameCounter<=SightRequest){SightBytes=Bytes;return true;}
+            if(!SightView())return HoldSight(TEXT("actual fixed optical view changed while screenshot completed"));
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_CLEAR_FILM_SIGHTLINE_COMPLETE index=%d request_frame=%llu complete_frame=%llu bytes=%lld"),SightIndex,SightRequest,uint64(GFrameCounter),Bytes);
+            SightPending.Empty();SightBytes=-1;PC->SetViewTarget(Walker);if(auto* C=SightCamera.Get())C->Destroy();SightCamera.Reset();
+            if(++SightIndex==3){CleanSight();UE_LOG(LogTemp,Display,TEXT("STUDIO_CLEAR_FILM_SIGHTLINE_END frames=3 actual_geometry=1 raster_review_pending=1 release=0"));FPlatformMisc::RequestExit(false);return false;}
+            SightStage=0;ReviewAt=Now+.3;return true;
+        }
+        if(SightStage==0){
+            FVector Seat;
+            if(!Site->StudioCoverageSeat(FVector2D(V.Source.Seat.X,V.Source.Seat.Y),Walker,Seat)||FVector::Dist(Seat,V.Seat+FVector(0,0,112))>1.5||
+               !Walker->TeleportTo(Seat,FRotator::ZeroRotator,false,false))return HoldSight(TEXT("actual exact dry optical seat unavailable"));
+            Walker->GetCharacterMovement()->StopMovementImmediately();SightStage=1;ReviewAt=Now+1.;return true;
+        }
+        if(SightStage==1){
+            int32 Near=0,Far=0;if(!Site->StudioCoverageResident(FVector2D(V.Source.Seat.X,V.Source.Seat.Y),Near,Far,false))return true;
+            // Actual view target is at measured eye, not the player rig's 30cm lead.
+            auto* C=GetWorld()->SpawnActor<ACameraActor>();if(!C)return HoldSight(TEXT("actual main viewport camera unavailable"));
+            SightCamera=C;C->SetActorLocationAndRotation(V.Eye,(V.Surface-V.Eye).Rotation());C->GetCameraComponent()->SetFieldOfView(60.f);
+            PC->SetViewTarget(C);SightStage=2;ReviewAt=Now+1.;return true;
+        }
+        if(SightStage!=2||!SightCamera.IsValid())return HoldSight(TEXT("invalid optical camera state"));
+        if(!SightView()||!Site->StudioGroundTextureReadback(Label,false)||!CaptureReady.Poll(Label))return true;
+        if(!Validate(*Site,*Walker,V,SightIndex)||!Site->StudioGroundTextureReadback(Label,true))return HoldSight(TEXT("actual terrain, wet triangle, refracted collision or optical readiness refused"));
+        FVector Eye;FRotator Aim;PC->GetPlayerViewPoint(Eye,Aim);FVector2D Pixel;
+        if(!PC->ProjectWorldLocationToScreen(V.Surface,Pixel))return HoldSight(TEXT("actual water intersection projection unavailable"));
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_CLEAR_FILM_SIGHTLINE_FRAME index=%d frame=%llu eye=%.6f,%.6f,%.6f aim=%.6f,%.6f,%.6f fov=60 surface_pixel=%.4f,%.4f"),SightIndex,uint64(GFrameCounter),Eye.X,Eye.Y,Eye.Z,Aim.Pitch,Aim.Yaw,Aim.Roll,Pixel.X,Pixel.Y);
+        SightPending=FPaths::ProjectSavedDir()/TEXT("Screenshots")/FString::Printf(TEXT("StudioClearFilmSightline%d.png"),SightIndex);
+        if(IFileManager::Get().FileExists(*SightPending))return HoldSight(TEXT("fresh actual optical raster required"));
+        SightRequest=GFrameCounter;SightBytes=-1;FScreenshotRequest::RequestScreenshot(SightPending,false,false);
+        if(!FScreenshotRequest::IsScreenshotRequested())return HoldSight(TEXT("actual optical screenshot request refused"));
         ReviewAt=Now+.5;return true;
     }
     if(FParse::Param(Args,TEXT("StudioMixedForestWalk"))||FParse::Param(Args,TEXT("StudioHanamiWalk")))

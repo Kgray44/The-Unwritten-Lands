@@ -19,7 +19,11 @@ inline TOptional<FVector2D> FixedWind(const UWorld* World,bool Authority){
         FString Directory,Mode;
         if(!FParse::Value(Args,TEXT("-UserDir="),Directory)||!FParse::Value(Args,TEXT("StudioWaterWeather="),Mode)||Directory.IsEmpty()||FPaths::IsRelative(Directory))return {};
         FPaths::NormalizeDirectoryName(Directory);
-        if(!FPaths::IsSamePath(FPaths::GetPath(Directory),TEXT("D:/UnwrittenLands/Tests"))||!FPaths::GetCleanFilename(Directory).StartsWith(TEXT("WayfinderTest-Studio-Coverage-WaterAB-")))return {};
+        const bool Sightline=FParse::Param(Args,TEXT("StudioWaterClearFilmSightline"));
+        const FString Name=FPaths::GetCleanFilename(Directory);
+        const bool ExactPrefix=Sightline?Name.StartsWith(TEXT("WayfinderTest-Studio-Coverage-Biome-HanamiNative-WaterClearFilm-")):Name.StartsWith(TEXT("WayfinderTest-Studio-Coverage-WaterAB-"));
+        if(!FPaths::IsSamePath(FPaths::GetPath(Directory),TEXT("D:/UnwrittenLands/Tests"))||!ExactPrefix)return {};
+        if(Sightline&&(!FParse::Param(Args,TEXT("StudioHanamiYoshinoTrial"))||!FParse::Param(Args,TEXT("StudioHanamiMappedV7"))||!FParse::Param(Args,TEXT("StudioHanamiWalk"))))return {};
         if(Mode==TEXT("calm"))return FVector2D::ZeroVector;
         if(Mode==TEXT("breeze"))return FVector2D(3.,1.);
         return {};
