@@ -8,6 +8,12 @@ class TestPrior(unittest.TestCase):
    self.assertIn(t,p)
   self.assertNotIn('SetScalarParameterValue',p)
   self.assertIn('if(WaveActionPreviewNative::Requested())WaveActionStudy.Observe(Isle,New)',s)
+ def test_independent_photo_and_wave_private_scope(self):
+  p=(R/'StudioWaveActionPreviewNative.h').read_text();d=(R/'StudioDuffBedsScope.h').read_text();route=(R/'StudioRoute.h').read_text()
+  for t in ('StudioDuffBedsMaterial','StudioDuffBedsGeometry','StudioPhotographicReliefTrial','StudioPhotographicReliefWitness'):
+   self.assertIn('TEXT("'+t+'")',p);self.assertIn('TEXT("'+t+'")',route)
+  for t in ('StudioWaveActionPreview','StudioWaveActionLinearSeed'):
+   self.assertIn('TEXT("'+t+'")',d);self.assertIn('TEXT("'+t+'")',route)
  def test_source_prior_causal_spectral_contract(self):
   p=(R/'StudioWaveActionPreview.h').read_text(encoding='utf-8-sig')
   for t in ('EquilibriumB=.052,SaturationB=.0046','std::sqrt(std::max(0.,Cos))','Air.FetchM/Group(I)','WindGrowth(I,*U,Air.WX,Air.WY)-ViscousRate(I)','TargetVariance*Fill*EnergyPerSlopeVariance(I)/Omega(I)','Current.Seconds','auto Force=Previous','LastForcingSeconds=Previous.Seconds','Held=true','MeasuredInland=false','return Partition(*S'):
