@@ -1,5 +1,5 @@
 #pragma once
-#include "HanamiThe8Ground.h"
+#include "HanamiThe8PopulationAdmission.h"
 #include "ForestArtNative.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -13,8 +13,9 @@ namespace WildwoodStudio::HanamiThe8Ground
 template<class Sample,class Patch,class ChildSeat>
 std::vector<PlantChoice> PlanActuallySeated(const ForestArt::TilePlan& Plan,
     const ForestArt::FNativeTile& Native,UPrimitiveComponent& Surface,
-    const SourceAdmission& Admission,const Sample& Query,const Patch& CoherentPatch,const ChildSeat& SeatChild)
+    const VerifiedEvidence& Evidence,const Sample& Query,const Patch& CoherentPatch,const ChildSeat& SeatChild)
 {
+    const auto Admission=BindVerified(Evidence);
     if(!Admission.NamedHanamiSpring||!Admission.ReceiptIdentity||!Admission.ActualMaterialAndMotion)return {};
     std::vector<ExistingVisual> Current;
     TMap<uint64,Habitat> Local;
