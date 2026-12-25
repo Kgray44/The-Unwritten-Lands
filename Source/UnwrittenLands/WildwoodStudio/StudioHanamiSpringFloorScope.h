@@ -8,11 +8,15 @@ inline bool HanamiSpringFloorScope(const TCHAR* Args)
 {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     FString Dir,Value,EV,Transport;float E=0.f;
-    if(!HanamiYoshinoCommandScope()||!FParse::Param(Args,TEXT("StudioHanamiSpringFloorTrial"))||
+    // A separate, explicit V6 map study; ordinary and earlier mapped recipes never opt in.
+    if(!HanamiYoshinoCommandScope()||!FParse::Param(Args,TEXT("StudioHanamiMappedV6"))||
+       FParse::Value(Args,TEXT("StudioHanamiMappedV6="),Value)||!FParse::Param(Args,TEXT("StudioHanamiSpringFloorTrial"))||
        FParse::Value(Args,TEXT("StudioHanamiSpringFloorTrial="),Value)||!FParse::Value(Args,TEXT("UserDir="),Dir)||
-       !FPaths::GetCleanFilename(Dir).Contains(TEXT("-SpringFloor-"),ESearchCase::CaseSensitive)||
+
        !FParse::Value(Args,TEXT("StudioLightTransport="),Transport)||Transport!=TEXT("baseline")||
        !FParse::Value(Args,TEXT("StudioFixedEV="),EV)||!LexTryParseString(E,*EV)||!FMath::IsNearlyEqual(E,-4.614979f,.0001f))return false;
+    FPaths::NormalizeDirectoryName(Dir);
+    if(!FPaths::GetCleanFilename(Dir).Contains(TEXT("-SpringFloor-"),ESearchCase::CaseSensitive))return false;
     for(const TCHAR* Flag:{TEXT("WildwoodStudioGroundTrial"),TEXT("StudioReferenceVolume"),TEXT("StudioLightingReadback")})
         if(!FParse::Param(Args,Flag))return false;
     for(const TCHAR* Flag:{TEXT("StudioHumidForestFloorTrial"),TEXT("StudioGroundEcologyV2"),TEXT("StudioGroundEcologyV3"),TEXT("StudioGroundWetFilmTrial"),

@@ -21,7 +21,7 @@ class HanamiSpring(unittest.TestCase):
   self.assertNotIn("Emissive",HLSL);self.assertEqual(PARAMS["StudioSpringCoverMax"],.88)
  def test_runtime_scope(self):
   s=(ROOT/"Source/UnwrittenLands/WildwoodStudio/StudioHanamiSpringFloorScope.h").read_text()
-  for token in ("HanamiYoshinoCommandScope()","StudioHanamiSpringFloorTrial","-SpringFloor-","WITH_EDITOR && UE_BUILD_DEVELOPMENT","StudioFixedEV=","StudioLightTransport="):
+  for token in ("HanamiYoshinoCommandScope()","StudioHanamiMappedV6","StudioHanamiSpringFloorTrial","-SpringFloor-","WITH_EDITOR && UE_BUILD_DEVELOPMENT","StudioFixedEV=","StudioLightTransport="):
    self.assertIn(token,s)
   n=(ROOT/"Source/UnwrittenLands/WildwoodStudio/StudioGroundNative.cpp").read_text()
   for token in ("bSpringFloor?HanamiSpringFloorMaster","SpringCoverBase","SpringCoverNormal","SpringCoverORH","global_tint=0 weather_changed=0"):
