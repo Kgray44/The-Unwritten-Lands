@@ -7,7 +7,7 @@ import unreal as u
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from StudioGroundInputs import verify_stage,sha
 from StudioSteepSlopeV3Material import HLSL,PARAMS,TILE_METRES,STEEP_TILE_METRES
-from StudioSteepSlopeGraphV3 import verify_wires
+from StudioSteepSlopeGraphV3 import verify_wires,author_wires_match
 root=Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())).resolve()
 before=verify_stage(root)
 assert root.name=="WildwoodStudioSteepSlopeV3Author"
@@ -32,7 +32,7 @@ assert all(lib.get_material_property_input_node(master,p)==custom for p in (prop
 assert not any(lib.get_material_property_input_node(master,p) for p in (props.MP_WORLD_POSITION_OFFSET,props.MP_PIXEL_DEPTH_OFFSET,props.MP_EMISSIVE_COLOR))
 actual={name:u.load_asset(path) for name,path in before["texture_bindings"].items()}
 wires=verify_wires(u,lib,master,custom,PARAMS,actual)
-assert wires==r["native_wires"]
+assert author_wires_match(wires,r["native_wires"])
 for name,value in PARAMS.items():assert abs(lib.get_material_instance_scalar_parameter_value(mi,name)-value)<1e-5
 dimensions={}
 for name,path in before["texture_bindings"].items():

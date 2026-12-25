@@ -28,5 +28,21 @@ def verify_wires(u,lib,master,custom,params,textures):
         else:
             assert isinstance(node,u.MaterialExpressionTextureObjectParameter) and str(node.get_editor_property("parameter_name"))==name
             assert node.get_editor_property("texture")==textures[name],name
-    return {name:{"node":node.get_class().get_name(),"output":pin}
-            for name,node,pin in zip(names,nodes,outputs)}
+    wires={name:{"node":node.get_class().get_name(),"output":pin}
+           for name,node,pin in zip(names,nodes,outputs)}
+    wires["GeometryNormal"].update(upstream_node=sources2[0].get_class().get_name(),upstream_input=names2[0],upstream_output=out2[0])
+    return wires
+
+def author_wires_match(actual, recorded):
+    if actual==recorded:
+        return True
+    # The first actual author verified the upstream connection but omitted it
+    # from its serialized map. Only that exact historical map is accepted;
+    # the freshly reopened map must independently prove the full upstream.
+    expected={"node":"MaterialExpressionVertexInterpolator","output":"PS",
+              "upstream_node":"MaterialExpressionVertexNormalWS","upstream_input":"VS","upstream_output":""}
+    if actual.get("GeometryNormal")!=expected:
+        return False
+    old=dict(actual)
+    old["GeometryNormal"]={"node":expected["node"],"output":expected["output"]}
+    return old==recorded

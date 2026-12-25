@@ -36,6 +36,14 @@ class ContinuousProjection(unittest.TestCase):
         a=v.projected_normal((-1e-6,.6,1.),mapped);b=v.projected_normal((1e-6,.6,1.),mapped)
         self.assertLess(math.dist(a,b),1e-5)
         self.assertAlmostEqual(math.hypot(*a),1.)
+    def test_receipt_recovery_requires_fresh_upstream(self):
+        from StudioSteepSlopeGraphV3 import author_wires_match
+        old={"GeometryNormal":{"node":"MaterialExpressionVertexInterpolator","output":"PS"},"UV0":{"node":"UV","output":""}}
+        full={**old,"GeometryNormal":{**old["GeometryNormal"],"upstream_node":"MaterialExpressionVertexNormalWS","upstream_input":"VS","upstream_output":""}}
+        self.assertTrue(author_wires_match(full,old))
+        self.assertTrue(author_wires_match(full,full))
+        self.assertFalse(author_wires_match({**full,"GeometryNormal":{**full["GeometryNormal"],"upstream_node":"Wrong"}},old))
+        self.assertFalse(author_wires_match({**full,"UV0":{"node":"Wrong","output":""}},old))
     def test_exact_original_maps_and_sample_grad(self):
         self.assertNotEqual(v.HLSL,previous.HLSL)
         self.assertEqual(v.HLSL.count('.SampleGrad('),33)
