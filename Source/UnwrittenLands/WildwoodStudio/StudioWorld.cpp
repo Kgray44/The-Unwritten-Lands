@@ -120,6 +120,16 @@ WildwoodStudio::ForestArt::Site ArtSite(const FWildwoodStudioRun& Run,double X,d
 {
     return WildwoodStudio::ForestArt::FromTerrain(PhysicalSite(Run,X,Y));
 }
+// Same strict actual terrain eligibility for dormant rooted shrub anchor and
+// independently validated final physical root. Never rank a generic wet bank.
+bool ShrubDry(const WildwoodStudio::ForestArt::Site& A)
+{
+    return A.Valid&&!A.Wet&&!A.Channel&&A.WaterDepthM>=0.&&A.WaterDepthM<=.001&&A.Slope<=.42&&A.Slope>=0.&&A.DrainageDistanceM>=1.8;
+}
+bool ShrubHabitat(const WildwoodStudio::ForestArt::Site& A)
+{
+    return ShrubDry(A)&&A.Moisture>=.30&&A.Moisture<=.95&&A.CanopyPotential>=.18&&A.CanopyPotential<=.80&&A.Exposure>=.22&&A.Exposure<=.89&&A.RockPotential<=.42;
+}
 WildwoodStudio::ForestArt::Site PopulationSite(const FWildwoodStudioRun& Run,double X,double Y)
 {
     const auto Physical=PhysicalSite(Run,X,Y);
@@ -924,6 +934,8 @@ bool AIsland::StudioCoverageProbe(int32 Kind,TArrayView<const FVector2D> Avoid,F
 {
     if(!StudioWorld||!StudioRun||!Ready||!WildwoodStudio::Visiting(GetWorld())||Kind<0||Kind>4)return false;
     const auto& Run=*StudioRun;struct FScored{double Rank;FStudioCoveragePoint Point;};TArray<FScored> Candidates;
+    FString ShrubDir;const bool ShrubAnchor=WildwoodStudio::ShrubOptical::Scope(*const_cast<AIsland*>(this),ShrubDir);
+    if(ShrubAnchor&&Kind==1&&Avoid.Num()>=4)return false;
     const bool ShelfSite=Kind==3&&FParse::Param(FCommandLine::Get(),TEXT("StudioRockShelfSiteWitness"));
     const bool ShelfTrial=FParse::Param(FCommandLine::Get(),TEXT("StudioRockShelfReliefTrial"));
     int32 ShelfX=0,ShelfY=0;
@@ -946,7 +958,7 @@ bool AIsland::StudioCoverageProbe(int32 Kind,TArrayView<const FVector2D> Avoid,F
         Raise=Q.HeightM-(VA*Base(A)+VB*Base(B)+VC*Base(C));
         return std::isfinite(Raise)&&(ShelfTrial?(Raise>.05&&Raise<=.24001):FMath::Abs(Raise)<.0001);
     };
-    const int32 CandidateStep=ShelfSite?4:8;
+    const int32 CandidateStep=ShelfSite||(ShrubAnchor&&Kind==1)?4:8;
     for(int32 Y=-216;Y<=216;Y+=CandidateStep)for(int32 X=-216;X<=216;X+=CandidateStep)
     {
         const FVector2D M(X,Y);
@@ -959,6 +971,12 @@ bool AIsland::StudioCoverageProbe(int32 Kind,TArrayView<const FVector2D> Avoid,F
         double Rank=0.,Wet=0.,LookYaw=Kind*37.;
         if(Kind==0){if(Q.CanopyPotential<.5||Q.Moisture<.48||Q.FernPotential<.42)continue;Rank=Q.CanopyPotential+.45*Q.FernPotential+.20*Q.Moisture;}
         if(Kind==1){
+            if(ShrubAnchor){if(!ShrubHabitat(Q))continue;
+                // Balanced moisture and partial light, moderate slope, low
+                // bare mineral rock. These are rank only; final exact dry
+                // root, support ring, registered halo and collision still gate.
+                Rank=3.-FMath::Abs(Q.Moisture-.62)-FMath::Abs(Q.CanopyPotential-.48)-FMath::Abs(Q.Exposure-.55)-Q.Slope-Q.RockPotential*.5;
+            }else{
             if(Q.DrainageDistanceM>16.)continue;
             Wet=99.;
             for(double D:{2.,4.,6.,8.,12.})for(const FVector2D V:{FVector2D(1,0),FVector2D(-1,0),FVector2D(0,1),FVector2D(0,-1),FVector2D(.707,.707),FVector2D(-.707,.707),FVector2D(.707,-.707),FVector2D(-.707,-.707)})
@@ -973,6 +991,7 @@ bool AIsland::StudioCoverageProbe(int32 Kind,TArrayView<const FVector2D> Avoid,F
                 // was toward negative Y; retain that heading if wet remains.
                 Rank+=100.;
                 for(double D:{2.,4.,6.,8.,12.}){const auto W=ArtSite(Run,X,Y-D);if(W.Valid&&W.Channel&&W.WaterDepthM>.1){LookYaw=-90.;break;}}
+            }
             }
         }
         if(Kind==2){if(Q.Moisture>.60||Q.Slope<.05||Q.Slope>.60||Q.CanopyPotential<.35)continue;Rank=Q.CanopyPotential+.5*(1.-Q.Moisture)+.2*Q.Slope;}
@@ -1000,6 +1019,12 @@ bool AIsland::StudioCoverageProbe(int32 Kind,TArrayView<const FVector2D> Avoid,F
     };
     for(int32 I=0;I<FMath::Min(48,Candidates.Num());++I){
         auto Candidate=Candidates[I].Point;
+        if(ShrubAnchor&&Kind==1){
+            FVector Seat;
+            if(!StudioCoverageSeat(Candidate.LocalM,nullptr,Seat)){UE_LOG(LogTemp,Display,TEXT("STUDIO_SHRUB_ANCHOR rank=%d xy_m=%.3f,%.3f admitted=0 reason=walker_seat"),I,Candidate.LocalM.X,Candidate.LocalM.Y);continue;}
+            const FVector LocalSeat=GetActorTransform().InverseTransformPosition(Seat)*.01;const auto H=ArtSite(Run,Candidate.LocalM.X,Candidate.LocalM.Y);
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_SHRUB_ANCHOR rank=%d xy_m=%.3f,%.3f walker_m=%.3f,%.3f canopy=%.6f moisture=%.6f exposure=%.6f slope=%.6f rock=%.6f drainage=%.6f admitted=1 root_pending=1"),I,Candidate.LocalM.X,Candidate.LocalM.Y,LocalSeat.X,LocalSeat.Y,H.CanopyPotential,H.Moisture,H.Exposure,H.Slope,H.RockPotential,H.DrainageDistanceM);
+        }
         if(Kind==0||Kind==2){
             using namespace WildwoodStudio::ForestArt;
             const FIntPoint Tile=TileAt(Candidate.LocalM);
@@ -1408,40 +1433,40 @@ bool AIsland::StudioShrubRootSeat(const FVector2D& LocalM,int32 Variant,const AA
     FString Dir;const auto* S=WildwoodStudio::ShrubOptical::Source(Variant);
     if(!StudioRun||!Surface||!Ready||!S||!WildwoodStudio::ShrubOptical::Scope(*const_cast<AIsland*>(this),Dir)||FVector2D::Distance(LocalM,StudioRun->SpawnM)<36.)return false;
     const auto& Run=*StudioRun;const auto Q=ArtSite(Run,LocalM.X,LocalM.Y);
-    const auto Dry=[](const WildwoodStudio::ForestArt::Site& A){return A.Valid&&!A.Wet&&!A.Channel&&A.WaterDepthM>=0.&&A.WaterDepthM<=.001&&A.Slope<=.42&&A.Slope>=0.&&A.DrainageDistanceM>=1.8;};
-    if(!Dry(Q)||Q.Moisture<.30||Q.Moisture>.95||Q.CanopyPotential<.18||Q.CanopyPotential>.80||Q.Exposure<.22||Q.Exposure>.89||Q.RockPotential>.42)return false;
+    const auto Reject=[&](const TCHAR* Why){UE_LOG(LogTemp,Display,TEXT("STUDIO_SHRUB_ROOT_REJECT variant=%d xy_m=%.6f,%.6f reason=%s valid=%d wet=%d channel=%d depth_m=%.6f canopy=%.6f moisture=%.6f exposure=%.6f slope=%.6f rock=%.6f drainage=%.6f"),Variant,LocalM.X,LocalM.Y,Why,int32(Q.Valid),int32(Q.Wet),int32(Q.Channel),Q.WaterDepthM,Q.CanopyPotential,Q.Moisture,Q.Exposure,Q.Slope,Q.RockPotential,Q.DrainageDistanceM);return false;};
+    if(!ShrubHabitat(Q))return Reject(TEXT("habitat"));
     FCollisionQueryParams Params(SCENE_QUERY_STAT(StudioShrubExactSeat),true);if(Ignore)Params.AddIgnoredActor(Ignore);
     const auto Floor=[&](const FVector2D& M,FVector& P){
-        const auto A=ArtSite(Run,M.X,M.Y);if(!Dry(A))return false;
+        const auto A=ArtSite(Run,M.X,M.Y);if(!ShrubDry(A))return false;
         const FVector Center=GetActorTransform().TransformPosition(FVector(M.X*100.,M.Y*100.,A.HeightM*100.));FHitResult Hit;
         if(!GetWorld()->LineTraceSingleByChannel(Hit,Center+FVector(0,0,50),Center-FVector(0,0,50),ECC_Visibility,Params)||Hit.GetComponent()!=Surface||FMath::Abs(Hit.ImpactPoint.Z-Center.Z)>1.5)return false;
         P=Hit.ImpactPoint;return true;
     };
-    FVector FloorRoot;if(!Floor(LocalM,FloorRoot))return false;ActualRoot=FloorRoot-FVector(0,0,.3);
-    for(int32 J=0;J<8;++J){const double A=J*PI/4.;FVector P;if(!Floor(LocalM+FVector2D(FMath::Cos(A),FMath::Sin(A))*.025,P)||FMath::Abs(P.Z-FloorRoot.Z)>1.8)return false;}
-    for(const auto& Basal:S->Basal){const FVector World=ActualRoot+Basal-S->ActualRoot;const FVector I=GetActorTransform().InverseTransformPosition(World)*.01;FVector FloorPoint;if(!Floor(FVector2D(I.X,I.Y),FloorPoint)||FMath::Abs(FloorPoint.Z-World.Z)>1.8)return false;}
+    FVector FloorRoot;if(!Floor(LocalM,FloorRoot))return Reject(TEXT("exact_surface"));ActualRoot=FloorRoot-FVector(0,0,.3);
+    for(int32 J=0;J<8;++J){const double A=J*PI/4.;FVector P;if(!Floor(LocalM+FVector2D(FMath::Cos(A),FMath::Sin(A))*.025,P)||FMath::Abs(P.Z-FloorRoot.Z)>1.8)return Reject(TEXT("ring_support"));}
+    for(const auto& Basal:S->Basal){const FVector World=ActualRoot+Basal-S->ActualRoot;const FVector I=GetActorTransform().InverseTransformPosition(World)*.01;FVector FloorPoint;if(!Floor(FVector2D(I.X,I.Y),FloorPoint)||FMath::Abs(FloorPoint.Z-World.Z)>1.8)return Reject(TEXT("basal_support"));}
     // Conservative actual live halo. Inspect every native registered seat in
     // the signed neighboring near and canopy tiles; no planned assets removed.
     const FIntPoint Key=TileAt(LocalM);
     const FBox Envelope(ActualRoot-FVector(25,25,2),ActualRoot+FVector(25,25,S->HeightCm+16.));
     for(const auto* Map:{&Run.NearTiles,&Run.CanopyTiles})for(int32 DY=-1;DY<=1;++DY)for(int32 DX=-1;DX<=1;++DX){
-        const auto* Entry=Map->Find(Key+FIntPoint(DX,DY));if(!Entry||!Entry->IsValid()||unsigned((**Entry).SeatedItems.Num())!=(**Entry).Instances)return false;
+        const auto* Entry=Map->Find(Key+FIntPoint(DX,DY));if(!Entry||!Entry->IsValid()||unsigned((**Entry).SeatedItems.Num())!=(**Entry).Instances)return Reject(TEXT("halo_incomplete"));
         for(const auto& Item:(**Entry).SeatedItems){
-            auto* C=Item.Component.Get();if(!C||!C->IsRegistered())return false;
+            auto* C=Item.Component.Get();if(!C||!C->IsRegistered())return Reject(TEXT("halo_primitive_unregistered"));
             if(auto* Static=Cast<UHierarchicalInstancedStaticMeshComponent>(C)){
-                FTransform Pose;if(Item.StaticIndex<0||!Static->GetStaticMesh()||!Static->GetInstanceTransform(Item.StaticIndex,Pose,true))return false;
-                if(Static->GetStaticMesh()->GetBoundingBox().TransformBy(Pose).Intersect(Envelope))return false;
+                FTransform Pose;if(Item.StaticIndex<0||!Static->GetStaticMesh()||!Static->GetInstanceTransform(Item.StaticIndex,Pose,true))return Reject(TEXT("halo_static_readback"));
+                if(Static->GetStaticMesh()->GetBoundingBox().TransformBy(Pose).Intersect(Envelope))return Reject(TEXT("visual_static_overlap"));
             }else if(auto* Skin=Cast<UInstancedSkinnedMeshComponent>(C)){
-                FTransform Pose;if(!Item.SkinId.IsValid()||!Skin->GetInstanceTransform(Item.SkinId,Pose,true)||!Skin->GetSkinnedAsset())return false;
+                FTransform Pose;if(!Item.SkinId.IsValid()||!Skin->GetInstanceTransform(Item.SkinId,Pose,true)||!Skin->GetSkinnedAsset())return Reject(TEXT("halo_skin_readback"));
                 // Actual trunk and lowest branches: conservative root proximity
                 // independent of canopy bounds that include all tree instances.
-                if(FVector::Dist2D(Pose.TransformPosition(Item.SourceHeel),ActualRoot)<200.)return false;
-            }else return false;
-            if(auto* Proxy=Item.PhysicalCollider.Get();Proxy&&Proxy->IsRegistered()&&Proxy->Bounds.GetBox().Intersect(Envelope))return false;
+                if(FVector::Dist2D(Pose.TransformPosition(Item.SourceHeel),ActualRoot)<200.)return Reject(TEXT("native_tree_root_clearance"));
+            }else return Reject(TEXT("halo_unknown_primitive"));
+            if(auto* Proxy=Item.PhysicalCollider.Get();Proxy&&Proxy->IsRegistered()&&Proxy->Bounds.GetBox().Intersect(Envelope))return Reject(TEXT("physical_proxy_overlap"));
         }
     }
     // Collision query is independent of the material-only visual envelope.
-    if(GetWorld()->OverlapBlockingTestByChannel(ActualRoot+FVector(0,0,S->HeightCm*.5+5.),FQuat::Identity,ECC_Pawn,FCollisionShape::MakeSphere(12.),Params))return false;
+    if(GetWorld()->OverlapBlockingTestByChannel(ActualRoot+FVector(0,0,S->HeightCm*.5+5.),FQuat::Identity,ECC_Pawn,FCollisionShape::MakeSphere(12.),Params))return Reject(TEXT("physical_overlap"));
     return true;
 }
 bool AIsland::StudioCoverageSeat(const FVector2D& LocalM,const AActor* Ignore,FVector& Location) const

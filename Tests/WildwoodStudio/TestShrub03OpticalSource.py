@@ -18,7 +18,11 @@ class TestShrub03OpticalSource(unittest.TestCase):
   self.assertIn('const TCHAR* ShrubPhaseNames[]',a)
   self.assertNotIn('const TCHAR* Names[]',a)
   w=(R/'WildwoodStudio/StudioWorld.cpp').read_text()
-  for k in ('StudioShrubRootSeat','Hit.GetComponent()!=Surface','SeatedItems','ActualRoot','SpawnM'):self.assertIn(k,w)
+  for k in ('StudioShrubRootSeat','Hit.GetComponent()!=Surface','SeatedItems','ActualRoot','SpawnM','ShrubHabitat','STUDIO_SHRUB_ANCHOR','STUDIO_SHRUB_ROOT_REJECT','halo_incomplete','visual_static_overlap','physical_overlap'):self.assertIn(k,w)
+  self.assertIn('ShrubAnchor&&Kind==1',w)
+  self.assertIn('if(ShrubAnchor){if(!ShrubHabitat(Q))continue;',w)
+  self.assertIn('AvoidShrubAnchors.Add(AnchorM)',a)
+  self.assertIn('STUDIO_SHRUB_ANCHOR_EXHAUSTED',a)
  def test_empty_or_failed_raster_rejected(self):
   from Shrub03OpticalEvidence import inspect
   for raw in ('','STUDIO_SHRUB_OPTICAL_FAIL variant=0','STUDIO_SHRUB_OPTICAL_CAPTURE PASS variant=0'):
