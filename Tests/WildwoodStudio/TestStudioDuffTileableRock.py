@@ -27,5 +27,8 @@ class TestDuffTileable(unittest.TestCase):
     a=(ROOT/"Tools/Verdant/Studio/AuthorStudioDuffTileableRock.py").read_text()
     for k in ("ea.duplicate_asset(OLD[variant][0],dest)","sum(expected[k]!=source[k] for k in source)==3","originals()[0]==stage","row==old"):
       self.assertIn(k,a)
+    self.assertIn('tags.get("Dimensions", "")',a)
+    self.assertIn('assert imported=="2048x2048"',a)
+    self.assertIn("platform={platform}",a)
     self.assertNotIn("SetActorLocation",g)
 if __name__=="__main__":unittest.main()
