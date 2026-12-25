@@ -3,6 +3,7 @@
 #include "BermudaTrialSources.h"
 #include "BermudaMicroPatchSources.h"
 #include "BermudaOrganicBeds.h"
+#include "BermudaPlanFingerprint.h"
 #include "BermudaFeatheredSources.h"
 #include "StudioRoute.h"
 #include "Components/InstancedStaticMeshComponent.h"
@@ -300,6 +301,7 @@ void FStudioBermudaTrial::Advance(AActor& Owner,UPrimitiveComponent& Surface,con
         }else MicroPlan=Ecology::BermudaMicroPatch::Build(Key.X,Key.Y,Seed,MicroData,true,Sample,Light,Patch,ClearPatch,ClearRoot);
         UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_MICRO_PLAN tile=%d,%d considered=%u habitat_rejected=%u fit_rejected=%u clearance_rejected=%u budget_rejected=%u units=%u roots=%u triangles=%u canonical_neighbors=9 plan_ms=%.3f"),Key.X,Key.Y,MicroPlan.Considered,MicroPlan.HabitatRejected,MicroPlan.FitRejected,MicroPlan.ClearanceRejected,MicroPlan.BudgetRejected,MicroPlan.Submitted.Units,MicroPlan.Submitted.Roots,MicroPlan.Submitted.Triangles,1000.*(FPlatformTime::Seconds()-Begin));
         UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_MICRO_CLEARANCE tile=%d,%d lane=%u missing_grass_parent=%u physical=%u other_plant=%u grass_heel=%u interleave_candidates=%u no_owner_mutation=1"),Key.X,Key.Y,LaneRejected,ParentRejected,PhysicalRejected,OtherPlantRejected,GrassHeelRejected,InterleaveCandidates);
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_PLAN_FINGERPRINT tile=%d,%d units=%u fingerprint=%016llx exact_pose_orientation_roots=1 before_residency=1"),Key.X,Key.Y,unsigned(MicroPlan.Seats.size()),static_cast<uint64>(Ecology::BermudaPlanFingerprint::Seats(MicroPlan.Seats)));
         MicroPlanned.Add(Key,MoveTemp(MicroPlan));break;
       }
       auto NewPlan=Build(Key.X,Key.Y,Seed,RootData,true,Sample,Light,Patch,ClearPatch,ClearRoot);
@@ -446,6 +448,12 @@ void FStudioBermudaTrial::AdvanceMicro(AActor& Owner,UPrimitiveComponent& Surfac
       Actual.Units+=unsigned(P.Ids.Num());Actual.Roots+=unsigned(P.Ids.Num())*unsigned(ActivePart(V).Roots.size());Actual.Triangles+=unsigned(P.Ids.Num())*ActivePart(V).Triangles;}
     if(Actual.Units!=Used.Units||Actual.Roots!=Used.Roots||Actual.Triangles!=Used.Triangles||Actual.Units>Micro::NearUnits||Actual.Roots>Micro::NearRoots||Actual.Triangles>Micro::NearTriangles){Fail(Owner,TEXT("micro actual near budget mismatch"));return;}
     if(FeatheredBeds)UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_FEATHERED_RESIDENCY units=%u roots=%u triangles=%u tiles=%d canonical_unchanged=1 optical_cover=0"),Actual.Units,Actual.Roots,Actual.Triangles,MicroResident.Num());
+    std::vector<std::uint64_t> ActualIds;for(const auto& Pair:MicroResident)for(const auto& Part:Pair.Value.Parts)for(uint64 Id:Part.Ids)ActualIds.push_back(Id);
+    std::vector<std::uint64_t> SelectedIds;for(const auto& Seat:Chosen)SelectedIds.push_back(Seat.Pose.Id);
+    const uint64 ActualFingerprint=Ecology::BermudaPlanFingerprint::Ids(ActualIds),DesiredFingerprint=Ecology::BermudaPlanFingerprint::Ids(SelectedIds);
+    std::sort(ActualIds.begin(),ActualIds.end());std::sort(SelectedIds.begin(),SelectedIds.end());
+    if(ActualIds!=SelectedIds||ActualFingerprint!=DesiredFingerprint){Fail(Owner,TEXT("micro actual residency identity mismatch"));return;}
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_RESIDENT_FINGERPRINT walker_xy=%.9f,%.9f focus=%d,%d previous=%u previous_fingerprint=%016llx chosen=%u chosen_pose_fingerprint=%016llx actual_fingerprint=%016llx candidate_fingerprint=%016llx enter_m=10 exit_m=12 actual_registered=1"),WalkerM.X,WalkerM.Y,Focus.X,Focus.Y,unsigned(Previous.size()),static_cast<uint64>(Ecology::BermudaPlanFingerprint::Ids(Previous)),unsigned(Chosen.size()),static_cast<uint64>(Ecology::BermudaPlanFingerprint::Seats(Chosen)),ActualFingerprint,static_cast<uint64>(Ecology::BermudaPlanFingerprint::Seats(Candidates)));
     UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_MICRO_RESIDENCY units=%u roots=%u triangles=%u tiles=%d no_owner_mutation=1 optical_cover=0"),Actual.Units,Actual.Roots,Actual.Triangles,MicroResident.Num());
 }
 
