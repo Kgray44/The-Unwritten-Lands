@@ -13,6 +13,9 @@ namespace WildwoodStudio
 // Private walking-camera A/B: preserve the incoming lens rather than adding
 // procedural AIsland daylight grade. No setting or shared camera is changed.
 bool PreserveReferenceGrade(const APlayerController& PC,const FMinimalViewInfo& View,bool WalkingLens);
+// Isolate only highlight base-luminance compression in an explicitly matched
+// private SDR fixed-EV review. Keep the existing shadow and global eye owners.
+void ReviewHighlightContrast(const APlayerController& PC,FMinimalViewInfo& View,bool WalkingLens);
 // Dedicated private view-family perturbation, independent of grade/key/fog.
 // Returns true only for an actually admitted single local game view.
 struct FStudioTransportIdentity {uint32 Epoch=0;uint64 StartFrame=0;};
