@@ -200,7 +200,7 @@ bool ConfigureLightTransport(UWorld& World,FSceneViewFamily& Family,FStudioTrans
     if(GI&&(!Sequential||Family.Views.Num()!=1||Family.Views[0]!=TransportSequence.ConfiguredView||Family.FrameCounter!=TransportSequence.ConfiguredFrame))return false;
     const FString Mode=Sequential?FString(GI?TEXT("baseline"):SequenceModes[TransportSequence.Arm]):CommandMode;
     if(Identity)*Identity=Sequential?FStudioTransportIdentity{TransportSequence.Epoch,TransportSequence.Start}:FStudioTransportIdentity{1,0};
-    if(Mode.IsEmpty()||!IsInGameThread()||!PrivateReadback(World)||!Family.bIsMainViewFamily||Family.Views.Num()!=1||
+    if(Mode.IsEmpty()||!IsInGameThread()||(!PrivateReadback(World)&&!HanamiAttendedPreviewEnabled(&World))||!Family.bIsMainViewFamily||Family.Views.Num()!=1||
         Family.Scene!=World.Scene||!World.GetGameViewport()||Family.RenderTarget!=World.GetGameViewport()->Viewport||
         !Family.Views[0]||!Family.Views[0]->bIsGameView||Family.Views[0]->bIsSceneCapture||Family.bIsHDR)return false;
     if(Mode!=TEXT("baseline")&&Mode!=TEXT("no-direct")&&Mode!=TEXT("no-diffuse")&&Mode!=TEXT("no-sky")&&Mode!=TEXT("no-fog"))return false;
@@ -302,7 +302,7 @@ bool FStudioReferenceKey::Begin(UWorld& World,UDirectionalLightComponent* Sun,US
     UExponentialHeightFogComponent* Fog,FStudioLightBaseline B)
 {
     if(Active||VolumeActive||DirectKeyActive||!IsInGameThread())return false;
-    Diagnostic=PrivateReadback(World);LocalPlayable=LocalPreviewEnabled(&World);
+    Diagnostic=PrivateReadback(World);LocalPlayable=LocalPreviewEnabled(&World)||HanamiAttendedPreviewEnabled(&World);
     // Ordinary play and old destinations are unchanged even with stray flags.
     if(!Diagnostic&&!LocalPlayable)return true;
     WorldOwner=&World;SunOwner=Sun;SkyOwner=Sky;FogOwner=Fog;

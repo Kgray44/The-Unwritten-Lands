@@ -5,6 +5,7 @@
 #include "Misc/Paths.h"
 #include "Misc/App.h"
 #include "StudioReviewedPreviewNative.h"
+#include "StudioHanamiAttendedPreview.h"
 
 namespace WildwoodStudio {
 inline constexpr TCHAR Level[]=TEXT("/Game/UnwrittenLands/Worlds/Maps/L_Windward");
@@ -52,6 +53,7 @@ inline bool HanamiYoshinoRequested(){return FParse::Param(FCommandLine::Get(),TE
 inline bool HanamiIndyAdultRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiIndyAdultTrial"));}
 inline bool HanamiYoshinoCommandScope()
 {
+    if(HanamiAttendedPreviewRequested())return HanamiAttendedPreviewCommandScope();
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     const TCHAR* Args=FCommandLine::Get();FString Dir,Value;
     if(!HanamiYoshinoRequested()||(HanamiMappedV7Requested()&&(HanamiMappedV2Requested()||HanamiMappedV3Requested()||HanamiMappedV4Requested()||HanamiMappedV5Requested()||HanamiMappedV6Requested()))||(HanamiMappedV6Requested()&&(HanamiMappedV2Requested()||HanamiMappedV3Requested()||HanamiMappedV4Requested()||HanamiMappedV5Requested()))||((HanamiMappedV2Requested()&&HanamiMappedV3Requested())||(HanamiMappedV4Requested()&&(HanamiMappedV2Requested()||HanamiMappedV3Requested()))||(HanamiMappedV5Requested()&&(HanamiMappedV2Requested()||HanamiMappedV3Requested()||HanamiMappedV4Requested())))||!FApp::IsUnattended()||ReviewedV2Requested()||FParse::Param(Args,TEXT("StudioLocalPreviewV1"))||
@@ -101,6 +103,7 @@ inline bool HanamiThe8CResearchScope(){
 inline bool ProjectEnabled(const UWorld* World)
 {
     const TCHAR* Args=FCommandLine::Get();FString Dir;
+    FString AttendedValue;if(FParse::Value(Args,TEXT("StudioHanamiAttendedPreview="),AttendedValue)||(HanamiAttendedPreviewRequested()&&!HanamiAttendedPreviewCommandScope()))return false;
     FString IndyValue;if(FParse::Value(Args,TEXT("StudioHanamiIndyAdultTrial="),IndyValue)||(HanamiIndyAdultRequested()&&(!HanamiYoshinoCommandScope()||!HanamiMappedV7Requested()||!FParse::Param(Args,TEXT("StudioHanamiNaturalPassageTrial")))))return false;
     FString CResearchValue;if(FParse::Value(Args,TEXT("StudioHanamiThe8CResearch="),CResearchValue)||(FParse::Param(Args,TEXT("StudioHanamiThe8CResearch"))&&!HanamiThe8CResearchScope()))return false;
     FString MeadowValue;if(FParse::Value(Args,TEXT("StudioHanamiMeadowV9="),MeadowValue)||(FParse::Param(Args,TEXT("StudioHanamiMeadowV9"))&&!HanamiMeadowV9Scope()))return false;
@@ -130,11 +133,18 @@ inline bool ProjectEnabled(const UWorld* World)
     const FString Name=FPaths::GetCleanFilename(Dir);
     if(ReviewedV2Requested())return ReviewedV2CommandMask()!=ReviewedPreview::PublicDefault;
     if(Name.StartsWith(TEXT("WayfinderTest-Studio-V2-"))||FPaths::IsSamePath(Dir,Root/TEXT("StudioPlayerProfileV2")))return false;
+    if(HanamiAttendedPreviewRequested())return HanamiAttendedPreviewCommandScope()&&FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),Dir);
     const bool Dedicated=FPaths::IsSamePath(Dir,Root/TEXT("StudioPlayerProfile"))||
        (Name.StartsWith(TEXT("WayfinderTest-Studio-"))&&FPaths::IsSamePath(FPaths::GetPath(Dir),Root/TEXT("Tests")));
     return Dedicated&&FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),Dir);
 }
-inline bool Visiting(const UWorld* World){return ProjectEnabled(World)&&(HanamiYoshinoCommandScope()?World->URL.HasOption(HanamiOption)&&!World->URL.HasOption(Option):World->URL.HasOption(Option)&&!World->URL.HasOption(HanamiOption));}
+inline bool Visiting(const UWorld* World){
+    if(!ProjectEnabled(World))return false;
+    if(HanamiAttendedPreviewRequested())return HanamiAttendedPreviewCommandScope()&&World->URL.HasOption(HanamiAttendedOption)&&!World->URL.HasOption(HanamiOption)&&!World->URL.HasOption(Option);
+    if(World->URL.HasOption(HanamiAttendedOption))return false;
+    return HanamiYoshinoCommandScope()?World->URL.HasOption(HanamiOption)&&!World->URL.HasOption(Option):World->URL.HasOption(Option)&&!World->URL.HasOption(HanamiOption);
+}
+inline bool HanamiAttendedPreviewEnabled(const UWorld* World){return HanamiAttendedPreviewCommandScope()&&Visiting(World);}
 inline bool LocalPreviewRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioLocalPreviewV1"))||ReviewedV2Requested();}
 // Separate actual local playable policy. It never grants experimental flags,
 // normal-release profile authority, or qualification merely by selecting it.
@@ -142,6 +152,7 @@ inline bool LocalPreviewCommandScope()
 {
 #if UE_BUILD_DEVELOPMENT
     if(PveGapSurveyRequested()||OakCohortRequested()||HanamiYoshinoRequested())return false;
+    if(HanamiAttendedPreviewRequested())return false;
     if(FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiSourceStudy")))return false;
     if(ReviewedV2Requested())return ReviewedV2CommandMask()!=ReviewedPreview::PublicDefault;
     const TCHAR* Args=FCommandLine::Get();FString Dir;
