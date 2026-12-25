@@ -28,6 +28,8 @@ inline bool WitnessScope(){
 #endif
 }
 inline constexpr TCHAR RebasedMaterialPath[]=TEXT("/Game/Foundry/StudioTerrain/PhotoReliefUV/M_WildwoodStudioGroundPhotoReliefUV.M_WildwoodStudioGroundPhotoReliefUV");
+inline const TCHAR* ActiveRebasedMaterial(){return FParse::Param(FCommandLine::Get(),TEXT("StudioDuffTileableRockTrial"))?DuffTileablePhotoMaster:RebasedMaterialPath;}
+inline const TCHAR* ActiveBaseMaterial(){return FParse::Param(FCommandLine::Get(),TEXT("StudioDuffTileableRockTrial"))?DuffTileableMaster:TEXT("/Game/Foundry/StudioTerrain/DuffBeds/MI_WildwoodStudioGroundDuffBeds.MI_WildwoodStudioGroundDuffBeds");}
 inline bool CandidateScope(){return WitnessScope()&&FParse::Param(FCommandLine::Get(),TEXT("StudioPhotographicReliefTrial"))&&FParse::Param(FCommandLine::Get(),TEXT("StudioPhotographicReliefUVRebase"));}
 inline bool SamePBR(UMaterialInterface& Base,UMaterialInterface& Derivative){
     for(const TCHAR* Layer:{TEXT("Soil"),TEXT("Moss"),TEXT("Leaf"),TEXT("Needle"),TEXT("Rock")})for(const TCHAR* Suffix:{TEXT("Base"),TEXT("Normal"),TEXT("ORH")}){
@@ -60,7 +62,7 @@ struct NativeHeightField{
 // native caller must obtain actual physical terrain seats at vertex & midpoint.
 // No collision body, owner/gameplay save, nav, terrain mesh or water mutation.
 inline UProceduralMeshComponent* SubmitCandidate(AActor& Actor,UPrimitiveComponent& Physical,const std::vector<Patch>& Patches,UMaterialInterface& PrivateDuffMaterial){
-    if(!CandidateScope()||Patches.size()!=1||PrivateDuffMaterial.GetPathName()!=RebasedMaterialPath)return nullptr;
+    if(!CandidateScope()||Patches.size()!=1||PrivateDuffMaterial.GetPathName()!=ActiveRebasedMaterial())return nullptr;
     // The dense 3cm grid cannot store large absolute UV0 in the engine's
     // default binary16 procedural render vertex buffer. Keep local UV0
     // near zero and reconstruct the exact original absolute coordinate
@@ -156,14 +158,14 @@ struct FOwner{
         const bool Check=FParse::Param(FCommandLine::Get(),TEXT("StudioPhotographicReliefWitness"));
         if(!Trial&&!Check)return true;
         if(!WitnessScope()||!Actor.HasAuthority()||!Actor.GetWorld()||Actor.GetWorld()->GetNetMode()!=NM_Standalone||
-           Ground.GetPathName()!=TEXT("/Game/Foundry/StudioTerrain/DuffBeds/MI_WildwoodStudioGroundDuffBeds.MI_WildwoodStudioGroundDuffBeds"))return false;
+           Ground.GetPathName()!=ActiveBaseMaterial())return false;
         Witness=true;ExactMaterial=&Ground;
         if(!Trial){Settled=true;UE_LOG(LogTemp,Display,TEXT("STUDIO_PHOTOGRAPHIC_RELIEF_CONTROL exact_material=%s source_geometry=0"),*Ground.GetPathName());return true;}
         if(!CandidateScope()||!Field.ReadExactPrivateField(FPaths::ProjectSavedDir()/TEXT("StudioPhotographicReliefHeight16.raw")))return false;
-        auto* Derivative=LoadObject<UMaterialInterface>(nullptr,RebasedMaterialPath);
-        if(!Derivative||Derivative->GetPathName()!=RebasedMaterialPath||!SamePBR(Ground,*Derivative))return false;
+        auto* Derivative=LoadObject<UMaterialInterface>(nullptr,ActiveRebasedMaterial());
+        if(!Derivative||Derivative->GetPathName()!=ActiveRebasedMaterial()||!SamePBR(Ground,*Derivative))return false;
         ReliefMaterial.Reset(Derivative);Active=true;
-        UE_LOG(LogTemp,Display,TEXT("STUDIO_PHOTOGRAPHIC_RELIEF_UV_ADMISSION material=%s original_pbr_texture_count=15 original_scalar_count=4 local_uv=1 source_unchanged=1"),RebasedMaterialPath);
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_PHOTOGRAPHIC_RELIEF_UV_ADMISSION material=%s original_pbr_texture_count=15 original_scalar_count=4 local_uv=1 source_unchanged=1"),ActiveRebasedMaterial());
         UE_LOG(LogTemp,Display,TEXT("STUDIO_PHOTOGRAPHIC_RELIEF_ADMISSION source_sha1=%s bytes=%d source_relative=1 authored_max_m=%.6f material=%s near_cap=%u triangle_cap=%u physical_terrain_mutation=0"),
             SourceFieldSHA1,Field.Bytes.Num(),MaxRiseM,*Ground.GetPathName(),NearPatchCap,TriangleCap);
         return true;
