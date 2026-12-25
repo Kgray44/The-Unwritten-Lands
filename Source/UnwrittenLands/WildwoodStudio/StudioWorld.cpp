@@ -707,12 +707,19 @@ bool AIsland::StudioGroundTextureReadback(const FString& Stage,bool Log) const
         const auto* HabitatClock=GetWorld()->GetGameState();
         const double HabitatTime=HabitatClock?HabitatClock->GetServerWorldTimeSeconds():GetWorld()->GetTimeSeconds();
         const float OwnerHabitatFilm=GroundWetness(HabitatTime);float ReadHabitatFilm=-1.f;
-        const FString HabitatBase=Soil&&Soil->GetMaterial()?Soil->GetMaterial()->GetPathName():FString();
-        const bool HasHabitatFilm=Soil&&Soil->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("GroundWetness")),ReadHabitatFilm);
+        auto* HabitatMaster=Soil?Soil->GetMaterial():nullptr;
+        const FString HabitatBase=HabitatMaster?HabitatMaster->GetPathName():FString();
+        // UE MID SetScalarParameterValue can record an inert override even if the
+        // authored master does not declare that shader parameter. The shared
+        // weather owner writes GroundWetness to both arms; distinguish declaration
+        // from the actual MID value instead of treating override presence as a shader.
+        float HabitatMasterFilm=-1.f;
+        const bool HasHabitatFilm=HabitatMaster&&HabitatMaster->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("GroundWetness")),HabitatMasterFilm);
+        const bool HasHabitatMID=Soil&&Soil->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("GroundWetness")),ReadHabitatFilm);
         const bool HabitatReady=WildwoodStudio::DuffHabitatOpticsScope(FCommandLine::Get())&&Soil&&Surface->GetMaterial(0)==Soil&&LastWetness>=0.f&&
             FMath::IsNearlyEqual(LastWetness,OwnerHabitatFilm,.002f)&&HabitatBase==(bHabitatTrial?WildwoodStudio::DuffHabitatMaster:WildwoodStudio::DuffTileableMaster)&&
-            (bHabitatTrial?(HasHabitatFilm&&FMath::IsNearlyEqual(ReadHabitatFilm,LastWetness,.0001f)):!HasHabitatFilm);
-        if(Log)UE_LOG(LogTemp,Display,TEXT("STUDIO_DUFF_HABITAT_OWNER stage=%s trial=%d ready=%d has_scalar=%d scalar=%.6f owner=%.6f written=%.6f rain=%.6f base=%s"),*Stage,int32(bHabitatTrial),int32(HabitatReady),int32(HasHabitatFilm),ReadHabitatFilm,OwnerHabitatFilm,LastWetness,RainStrength(HabitatTime),*HabitatBase);
+            HasHabitatFilm==bHabitatTrial&&HasHabitatMID&&FMath::IsNearlyEqual(ReadHabitatFilm,LastWetness,.0001f);
+        if(Log)UE_LOG(LogTemp,Display,TEXT("STUDIO_DUFF_HABITAT_OWNER stage=%s trial=%d ready=%d has_scalar=%d master_scalar=%.6f has_mid_scalar=%d scalar=%.6f owner=%.6f written=%.6f rain=%.6f base=%s"),*Stage,int32(bHabitatTrial),int32(HabitatReady),int32(HasHabitatFilm),HabitatMasterFilm,int32(HasHabitatMID),ReadHabitatFilm,OwnerHabitatFilm,LastWetness,RainStrength(HabitatTime),*HabitatBase);
         ReadyGround=ReadyGround&&HabitatReady;
     }
     const bool CC0Ready=StudioRun->CC0Trial.TextureReady(Stage,Log)&&StudioRun->CC0Textures.Ready(Stage,Log);

@@ -31,12 +31,12 @@ def inspect(raw,profile,buffer,trial,stamp,wet=False):
             req(texsum["ready"]=="1" and int(texsum["bindings"])==int(texsum["source_exact"])==int(texsum["non_default"])==int(texsum["resident"])==len(textures)==15 and texsum["unexpected_virtual"]=="0","Actual selected all 15 terrain textures")
             req(len({x["parameter"] for x in textures})==15 and all(x["bound"]==x["source_exact"]==x["resource"]=="1" and x["default"]=="0" and x["virtual"]=="0" for x in textures),"Actual genuine resident terrain texture bindings")
             owner=B.one((x for x in B.rows(raw,"STUDIO_DUFF_HABITAT_OWNER") if x["stage"]=="Habitat"+label),"Actual live film")
-            req(owner["trial"]==str(int(trial)) and owner["ready"]=="1" and owner["has_scalar"]==str(int(trial)),"Actual effective master/film")
+            req(owner["trial"]==str(int(trial)) and owner["ready"]=="1" and owner["has_scalar"]==str(int(trial)) and owner["has_mid_scalar"]=="1","Actual authored master declaration and inert/live MID film")
             master="M_WildwoodStudioDuffHabitatOptics" if trial else "M_WildwoodStudioGroundDuffTileableRock"
             folder="DuffHabitatOptics" if trial else "DuffTileableRock"
             req(owner["base"]==f"/Game/Foundry/StudioTerrain/{folder}/{master}.{master}","Actual exact master")
             o,w,r=(float(owner[k]) for k in ("owner","written","rain"))
-            req(all(math.isfinite(x) and 0<=x<=1 for x in (o,w,r)) and abs(o-w)<=.002 and (not trial or abs(float(owner["scalar"])-w)<=.0001),"Actual weather owner and MID")
+            req(all(math.isfinite(x) and 0<=x<=1 for x in (o,w,r)) and abs(o-w)<=.002 and abs(float(owner["scalar"])-w)<=.0001,"Actual weather owner and MID")
             if not wet:req(max(o,w,r)<=.002,"Actual dry-only trial")
             else:req(o>.002 and w>.002,"Actual positive surface film")
             summary=B.one((x for x in B.rows(raw,"STUDIO_DUFF_HABITAT_TERRAIN_CANDIDATES") if x["scene"]==scene and x["shot"]==shot),"Actual terrain candidate grid")

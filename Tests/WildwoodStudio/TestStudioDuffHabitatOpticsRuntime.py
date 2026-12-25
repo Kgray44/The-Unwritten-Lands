@@ -23,6 +23,12 @@ class Test(unittest.TestCase):
         self.assertIn('OwnerHabitatFilm=GroundWetness(HabitatTime)',p)
         self.assertIn('Surface->GetMaterial(0)==Soil',p);self.assertIn('ReadHabitatFilm,LastWetness',p)
         self.assertNotIn('SetScalarParameterValue(TEXT("GroundWetness")',p)
+        self.assertIn('HabitatMaster->GetScalarParameterValue',p)
+        self.assertIn('HasHabitatFilm==bHabitatTrial&&HasHabitatMID',p)
+        self.assertIn('has_mid_scalar=%d',p)
+        q=(W/'Tools/Verdant/Studio/StudioDuffHabitatOpticsEvidence.py').read_text()
+        self.assertIn('owner["has_mid_scalar"]=="1"',q)
+        self.assertNotIn('not trial or abs(float(owner["scalar"])',q)
     def test_actual_capture(self):
         p=(W/'Source/UnwrittenLands/UI/WayfinderStudioCoverageReview.cpp').read_text()
         self.assertIn('HabitatTerrain',p);self.assertIn('raster_occupancy_verified=0',p)

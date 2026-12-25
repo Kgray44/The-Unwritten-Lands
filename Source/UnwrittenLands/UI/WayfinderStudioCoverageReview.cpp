@@ -1602,7 +1602,12 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         {const FVector ActualLocal=Site->GetActorTransform().InverseTransformPosition(Walker->GetActorLocation())*.01;
          if(FVector2D::DistSquared(FVector2D(ActualLocal.X,ActualLocal.Y),Anchor.LocalM)>FMath::Square(Region==3&&FParse::Param(Args,TEXT("StudioRockShelfSiteWitness"))?.10:3.3))return Fail(TEXT("settled seat left requested terrain neighborhood"));}
         if(!WideDiagnosticsDone){const FString Stage=FString(TEXT("Coverage"))+Names[Region];
-        if(!Site->StudioGroundTextureReadback(Stage,false)||!IsCaptureReady(TEXT("Wide")))return true;
+        const bool GroundTexturesReady=Site->StudioGroundTextureReadback(Stage,false);
+        if(!GroundTexturesReady&&HabitatOptics){
+            static double NextHabitatWaitLog=0.;
+            if(Now>=NextHabitatWaitLog){NextHabitatWaitLog=Now+10.;Site->StudioGroundTextureReadback(Stage,true);}
+        }
+        if(!GroundTexturesReady||!IsCaptureReady(TEXT("Wide")))return true;
         if(!Site->StudioCoverageArtWitness(Anchor,Names[Region]))return Fail(TEXT("actual resident terrain/asset seat witness missing"));
         if(Hydraulic&&!HydraulicView(Names[Region]))return Fail(TEXT("actual hydraulic camera readback"));
         if(!Site->StudioGroundTextureReadback(Stage,true)&&FParse::Param(Args,TEXT("StudioWaterLocalAirWitness")))return Fail(TEXT("actual shared near-surface owner wind witness"));
