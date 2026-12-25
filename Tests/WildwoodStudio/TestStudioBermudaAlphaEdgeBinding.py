@@ -14,6 +14,7 @@ class Binding(unittest.TestCase):
   self.assertIn('Selected->GetMaterial(0)->GetPathName()!=ExpectedAlphaMaterial',n)
   self.assertIn('!Mat||Mat->GetPathName()!=AlphaMaterial||Mat->GetBlendMode()!=BLEND_Masked||!Mat->IsTwoSided()',n)
   self.assertIn('ReadRootBuffer(*Art,RootData)',n)
+  self.assertIn('Transforms.Num()*int32(ExactTriangles),MeshPath,*Batch->GetMaterial(0)->GetPathName()',n)
  def test_independent_scope_union(self):
   a=src('WildwoodStudio/StudioBermudaAlphaEdge.h')
   self.assertIn('!FParse::Param(Args,TEXT("StudioBermudaFeatheredBeds"))',a)
