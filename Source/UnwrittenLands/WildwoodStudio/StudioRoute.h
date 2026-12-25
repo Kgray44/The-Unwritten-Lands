@@ -13,6 +13,10 @@ inline constexpr TCHAR Option[]=TEXT("WildwoodStudio01");
 inline bool ProjectEnabled(const UWorld* World)
 {
     const TCHAR* Args=FCommandLine::Get();FString Dir;
+    // Reviewed richer preview has no production owner integration yet. Refuse
+    // its explicit name (including V1+V2) rather than silently falling back to
+    // the ordinary Studio route or admitting private trial command-line flags.
+    if(FParse::Param(Args,TEXT("StudioLocalPreviewV2")))return false;
     if(!World||World->GetNetMode()!=NM_Standalone||!World->IsGameWorld()||
        !World->GetMapName().EndsWith(TEXT("L_Windward"))||
        !FParse::Param(Args,TEXT("WildwoodStudioProject"))||
