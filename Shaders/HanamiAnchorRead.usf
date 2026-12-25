@@ -35,8 +35,8 @@ bool PosePoint(uint Index,float4x3 Skin,out float3 P)
 void ReadAnchors(uint3 Id : SV_DispatchThreadID)
 {
     if(Id.x>=Count)return;
-    const uint Start=4*Id.x;
-    [unroll] for(uint I=0;I<4;++I)Frames[Start+I]=0;
+    const uint Start=9*Id.x;
+    [unroll] for(uint I=0;I<9;++I)Frames[Start+I]=0;
     const uint4 Row=Trees[Id.x];
     const FSceneData SceneData=GetSceneData();
     if(Row.x>=SceneData.MaxAllocatedInstanceId||Row.y>=SceneData.MaxPersistentPrimitiveIndex)return;
@@ -59,4 +59,11 @@ void ReadAnchors(uint3 Id : SV_DispatchThreadID)
     Frames[Start+1]=float4(Tree.LocalToWorld.PostTranslation,0);
     Frames[Start+2]=float4(PriorRelative,1);
     Frames[Start+3]=float4(Tree.PrevLocalToWorld.PostTranslation,0);
+    // Same pass identity: current actual affine axes and split FP64 origin,
+    // not a game-thread or earlier GPU transform assumed to remain valid.
+    Frames[Start+4]=float4(Tree.LocalToWorld.M[0].xyz,0);
+    Frames[Start+5]=float4(Tree.LocalToWorld.M[1].xyz,0);
+    Frames[Start+6]=float4(Tree.LocalToWorld.M[2].xyz,0);
+    Frames[Start+7]=Tree.LocalToWorld.M[3];
+    Frames[Start+8]=float4(Tree.LocalToWorld.PostTranslation,1);
 }
