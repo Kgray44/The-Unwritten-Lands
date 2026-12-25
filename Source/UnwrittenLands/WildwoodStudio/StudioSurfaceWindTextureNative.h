@@ -143,7 +143,7 @@ public:
             PairBound=BlendAt(A.Owner,B.Owner,Now,BlendExpected)&&
                 MID.GetTextureParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirBefore"))),ReadA)&&ReadA==A.Texture.Get()&&
                 MID.GetTextureParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirAfter"))),ReadB)&&ReadB==B.Texture.Get()&&
-                MID.GetVectorParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirGrid"))),Origin)&&Origin.Equals(FLinearColor(float(B.Owner.OriginX),float(B.Owner.OriginY),float(B.Owner.GridSpacingM),float(Field::Side)),.001)&&
+                MID.GetVectorParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirGrid"))),Origin)&&Origin.Equals(FLinearColor(float(B.Owner.OriginX),float(B.Owner.OriginY),float(B.Owner.GridSpacingM),float(Field::Side)),.001f)&&
                 MID.GetScalarParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirValid"))),Valid)&&Valid==1.f&&
                 MID.GetScalarParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirBlend"))),Blend)&&FMath::IsNearlyEqual(double(Blend),BlendExpected,.15);
         }
@@ -181,7 +181,7 @@ public:
         const auto& Grid=B.Owner;FLinearColor P;float Valid=0.f,Blend=0.f;UTexture* ReadA=nullptr;UTexture* ReadB=nullptr;
         const bool Bound=MID.GetTextureParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirBefore"))),ReadA)&&
             MID.GetTextureParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirAfter"))),ReadB)&&ReadA==A.Texture.Get()&&ReadB==B.Texture.Get()&&
-            MID.GetVectorParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirGrid"))),P)&&P.Equals(FLinearColor(float(Grid.OriginX),float(Grid.OriginY),float(Grid.GridSpacingM),float(Field::Side)),.001)&&
+            MID.GetVectorParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirGrid"))),P)&&P.Equals(FLinearColor(float(Grid.OriginX),float(Grid.OriginY),float(Grid.GridSpacingM),float(Field::Side)),.001f)&&
             MID.GetScalarParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirValid"))),Valid)&&Valid==1.f&&
             MID.GetScalarParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirBlend"))),Blend)&&FMath::IsNearlyEqual(double(Blend),Expected,.15);
         unsigned Wet=0,Changed=0;double MaxWind=0.,MaxDelta=0.,MaxGust=0.;

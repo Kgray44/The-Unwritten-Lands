@@ -2239,16 +2239,16 @@ bool AIsland::StudioHanamiThe8Placement(int32 Variant,const FVector2D& AnchorM,c
         // Diagnostic camera is physically above real dry terrain, not a UI
         // or synthetic render. Choose a clear true ray and preserve all art.
         const double Extent=FMath::Max3(Envelope.GetSize().X,Envelope.GetSize().Y,Envelope.GetSize().Z);
-        const FVector Target=Envelope.GetCenter();bool EyeFound=false;FVector Eye;
+        const FVector Target=Envelope.GetCenter();TOptional<FVector> Eye;
         for(int32 View=0;View<8;++View){const double A=Angle+View*PI/4.;
             const double Distance=FMath::Clamp(Extent*2.8,22.,170.);
             const FVector Candidate=Target+FVector(FMath::Cos(A)*Distance,FMath::Sin(A)*Distance,FMath::Clamp(Extent*.85,10.,65.));
             const FVector Local=Frame.InverseTransformPosition(Candidate)*.01;FHitResult FloorHit;if(!Floor(FVector2D(Local.X,Local.Y),FloorHit)||Candidate.Z-FloorHit.ImpactPoint.Z<8.)continue;
             FHitResult Occlusion;if(GetWorld()->LineTraceSingleByChannel(Occlusion,Candidate,Target,ECC_Visibility,Params))continue;
-            if(!StudioMacroClearView(Candidate,Target,0))continue;Eye=Candidate;EyeFound=true;break;
+            if(!StudioMacroClearView(Candidate,Target,0))continue;Eye=Candidate;break;
         }
-        if(!EyeFound){++CameraReject;continue;}
-        Out.Variant=Variant;Out.LocalM=M;Out.ActualPose=Pose;Out.Floor=Center.ImpactPoint;Out.Eye=Eye;Out.LookAt=Target;Out.Slope=ActualSlope;Out.MaxGapCm=Gap;Out.MaxBurialCm=Bury;Out.ActualSupports=S->SupportCount;
+        if(!Eye.IsSet()){++CameraReject;continue;}
+        Out.Variant=Variant;Out.LocalM=M;Out.ActualPose=Pose;Out.Floor=Center.ImpactPoint;Out.Eye=Eye.GetValue();Out.LookAt=Target;Out.Slope=ActualSlope;Out.MaxGapCm=Gap;Out.MaxBurialCm=Bury;Out.ActualSupports=S->SupportCount;
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_THE8_FLOOR_SEAT variant=%d xy_m=%.6f,%.6f slope=%.6f support_points=%d max_gap_cm=%.6f max_bury_cm=%.6f native_scale=%.6f dry=1 actual_surface=1 halo_complete=1 existing_art_removed=0 actual_model_root_plane_cm=%.6f"),Variant,M.X,M.Y,ActualSlope,S->SupportCount,Gap,Bury,S->Scale,S->RootPlaneCm);
         return true;
     }
