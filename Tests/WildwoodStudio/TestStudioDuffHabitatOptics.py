@@ -31,4 +31,6 @@ class Test(unittest.TestCase):
         self.assertIn('assert row==old',p)
         self.assertIn('live_owner_runtime_verified=False',p)
         self.assertNotIn('set_editor_property("texture",tex)',p)
+        self.assertIn('tags.get("Dimensions","")',p)
+        self.assertNotIn('assert tex.blueprint_get_size_x()',p)
 if __name__=="__main__":unittest.main()

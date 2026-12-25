@@ -82,7 +82,14 @@ def originals():
     assert all(isinstance(v,u.Texture2D) for v in source.values()) and all(isinstance(v,u.Texture2D) for v in rock.values())
     assert len(source)==15 and len(rock)==3
     for name,tex in rock.items():
-        assert tex.blueprint_get_size_x()==tex.blueprint_get_size_y()==2048
+        # Exact prior e1505 native success: registry imported dimensions,
+        # not cold commandlet platform/LOD effective dimensions.
+        tags={str(k):str(v) for k,v in ea.get_tag_values(ROCK_BINDINGS[name]).items()}
+        imported=tags.get("Dimensions","")
+        platform=[tex.blueprint_get_size_x(),tex.blueprint_get_size_y()]
+        u.log(f"STUDIO_DUFF_HABITAT_ROCK_TEXTURE {name} imported={imported} platform={platform} registry_format={tags.get('Format','')}")
+        assert imported=="2048x2048",(name,imported,platform)
+        assert tex.get_path_name()==ROCK_BINDINGS[name]+"."+ROCK_BINDINGS[name].rsplit("/",1)[-1]
         assert tex.get_editor_property("srgb")==name.endswith("Base")
         assert tex.get_editor_property("address_x")==tex.get_editor_property("address_y")==u.TextureAddress.TA_WRAP
         if name.endswith("Normal"):assert tex.get_editor_property("compression_settings")==u.TextureCompressionSettings.TC_NORMALMAP
