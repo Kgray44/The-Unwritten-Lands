@@ -69,15 +69,24 @@ inline std::optional<Map::Recipe> AuthorRecipe(const TerrainRecipe& terrain,cons
     Map::Recipe out;out.Name="rosewater-first-walk-study";out.Size=walk.MeadowFound?4:3;
     auto& back=out.Regions[0];back.Name="dark-mixed-background";back.Background=true;back.Definition.RegionId=0x48410111u;back.Definition.Normal=back.Definition.Targets.Wildwood;
     auto local=[&](std::size_t i,const char* name,std::uint32_t id,Point p,double inner,double outer,double jitter){auto& r=out.Regions[i];r.Name=name;r.Definition.RegionId=id;r.Definition.Normal=back.Definition.Normal;r.X=p.X;r.Y=p.Y;r.InnerM=inner;r.OuterM=outer;r.JitterM=jitter;};
-    local(1,"flowering-benches",0x48410112u,walk.Grove,14.,38.,6.);
-    auto& g=out.Regions[1].Definition;g.Accent={YoshinoLineage,.78,4.,23.,.25};
+    local(1,"flowering-benches",0x48410112u,walk.Grove,18.,42.,6.);
+    auto& g=out.Regions[1].Definition;g.Accent={YoshinoLineage,.86,4.,23.,.25};
     using F=Map::Family;g.Targets.Rows[unsigned(F::Hardwood)]={13,73,11,3,69,78,74,61,28,44,85,44,65};
     g.Targets.Rows[unsigned(F::Mixed)]={30,55,12,3,57,75,68,63,32,48,82,46,58};
     g.Targets.Rows[unsigned(F::Young)]={20,51,27,2,21,82,63,82,47,65,64,30,48};
+    // The actual dry lake bench is frequently classified as riparian/marsh by
+    // its moist habitat. Author its local canopy there too, rather than only
+    // the almost absent generic hardwood/mixed families. Retain alder/willow
+    // opportunity and all independent wet/channel, slope and root-seat gates.
+    g.Targets.Rows[unsigned(F::Riparian)]={12,67,11,10,69,94,83,77,30,45,85,44,96};
+    g.Targets.Rows[unsigned(F::Marsh)]={5,52,8,35,58,82,70,82,51,65,75,43,97};
+    g.Targets.Rows[unsigned(F::Mossy)]={16,65,9,10,78,90,83,72,19,31,89,53,100};
+    g.Targets.Rows[unsigned(F::OldGrowth)]={24,61,10,5,88,86,84,51,15,28,94,67,89};
     local(2,"stream-shelter",0x48410113u,walk.Bank,4.,18.,3.);
-    auto& b=out.Regions[2].Definition;b.Accent={YoshinoLineage,.36,4.,23.,.30};
-    b.Targets.Rows[unsigned(F::Riparian)]={19,36,10,35,58,64,58,87,44,56,85,63,92};
-    b.Targets.Rows[unsigned(F::Mossy)]={42,42,9,7,73,72,77,69,18,31,89,54,100};
+    auto& b=out.Regions[2].Definition;b.Accent={YoshinoLineage,.62,4.,23.,.30};
+    b.Targets.Rows[unsigned(F::Riparian)]={13,59,10,18,63,87,76,87,44,56,85,63,92};
+    b.Targets.Rows[unsigned(F::Mossy)]={20,62,8,10,73,82,77,69,18,31,89,54,100};
+    b.Targets.Rows[unsigned(F::Marsh)]={5,42,8,45,49,65,57,91,58,72,73,46,98};
     if(walk.MeadowFound){local(3,"sunlit-meadow",0x48410114u,walk.Meadow,5.,22.,4.);auto& m=out.Regions[3].Definition;m.Targets.Rows[unsigned(F::Meadow)]={12,20,61,7,20,3,3,17,100,88,14,5,14};m.Targets.Rows[unsigned(F::Clearing)]={22,34,39,5,32,14,19,66,90,73,36,18,33};}
     return out.Fingerprint(terrain)?std::optional<Map::Recipe>(out):std::nullopt;
 }
