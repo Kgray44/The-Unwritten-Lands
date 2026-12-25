@@ -117,7 +117,7 @@ template<class Sampler,class Clear> std::vector<Accent> Plan(std::uint64_t Seed,
         if(!std::isfinite(radius)||radius<=0.||radius>.18){++stats.FitRejected;continue;}
         const double rx=scale*(co*b.RootX-si*b.RootY),ry=scale*(si*b.RootX+co*b.RootY);
         const double priority=.60*habitat+.25*patch+.15*band+.0001*Unit(k^3);
-        const double weight=(.15+.50*habitat)*(.35+.65*patch)*(.45+.55*band);
+        const double weight=(.04+.15*habitat)*(.35+.65*patch)*(.45+.55*band);
         sumWeight+=weight;++stats.Ranked;
         candidates.push_back({{Mix(k^0x6a045d9ull),variant,x,y,x-rx,y-ry,h.TerrainM-scale*b.MinZ-.003,angle,scale,radius},h.TerrainM,priority});
     }
