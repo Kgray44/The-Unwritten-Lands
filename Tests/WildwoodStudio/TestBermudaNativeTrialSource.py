@@ -54,4 +54,19 @@ class BermudaNativeTrial(unittest.TestCase):
   hud=(ROOT.parent/'UI/WayfinderStudioCoverageReview.cpp').read_text(encoding='utf-8-sig')
   self.assertIn('!Site->StudioMacroLighting(Current)||Current.Num()!=11',hud)
   self.assertIn('actual sunlight/sky/fog/lens state changed',hud)
+ def test_actual_capture_commits_before_owner_restore(self):
+  hud=(ROOT.parent/'UI/WayfinderStudioCoverageReview.cpp').read_text(encoding='utf-8-sig')
+  optical=hud.split('if(FParse::Param(Args,TEXT("StudioBermudaOpticalWitness")))',1)[1].split('// Private one-session mode sequence',1)[0]
+  pending=optical.split('if(!BPendingShot.IsEmpty()){',1)[1].split('if(BStage==0){',1)[0]
+  request=optical.split('BPendingShot=FPaths::ProjectSavedDir()',1)[1].split('if(BStage==5)',1)[0]
+  for token in ('!BRead(W)','!Grounded()','!ExplorerCrouch::Lowered(Walker)','!PC->FirstPersonWalk()','FMath::Abs(BFov-Camera->GetFOVAngle())>.01','actual committed capture wind owner changed','!BLightMatches(Current)','GetNumResidentMips()!=T->GetNumMips()','FScreenshotRequest::IsScreenshotRequested()','GFrameCounter<=BRequestFrame','ActualBytes<=8192','ActualBytes!=BPendingBytes','STUDIO_BERMUDA_OPTICAL_FRAME_COMMITTED','actual_owner_held=1','BCommitted!=12'):
+   self.assertIn(token,pending)
+  self.assertLess(pending.index('STUDIO_BERMUDA_OPTICAL_FRAME_COMMITTED'),pending.index('++BCommitted'))
+  self.assertLess(pending.index('++BCommitted'),pending.index('BRestore()'))
+  self.assertIn('BRequestFrame=GFrameCounter',request)
+  self.assertIn('FScreenshotRequest::RequestScreenshot',request)
+  self.assertNotIn('BRestore()',request);self.assertNotIn('++BSample',request);self.assertNotIn('++BArm',request)
+  self.assertIn('BCommitted!=12||!BPendingShot.IsEmpty()||BOriginalWind.IsSet()||BOriginalFov.IsSet()',optical)
+  self.assertIn('!PhysicallyExposed(B.Root)||!PhysicallyExposed(B.Tip)',optical)
+  self.assertIn('source_projection=1',optical);self.assertIn('optical_motion=0 release=0',optical)
 if __name__=='__main__':unittest.main()
