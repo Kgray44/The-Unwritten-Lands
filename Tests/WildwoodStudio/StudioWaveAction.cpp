@@ -34,6 +34,14 @@ int main(){
     assert(Near(L.FinalJ,L.InitialJ*std::exp(-ViscousRate(0)*.25)));
     assert(Q.Action[D.Index(5,4)][0]>0.&&Q.Action[D.Index(4,5)][0]>0.);
     assert(Q.Action[D.Index(6,4)][0]==0.&&Q.Action[D.Index(3,4)][0]==0.); // causal transport
+    auto Detailed=Initialize(D,C,0.,Initial).value();CellBandGrid Detail;
+    auto DL=Advance(D,C,Detailed,WindAt(D,C,0.,0.),.25,&Detail).value();CheckBudget(DL);
+    assert(Detailed.Action==Q.Action&&Detail.size()==D.Cells.size());
+    double InJ=0.,OutJ=0.,FinalJ=0.;for(const auto& Rows:Detail)for(const auto& Row:Rows){assert(Row.Valid());InJ+=Row.IncomingJ;OutJ+=Row.OutgoingJ;FinalJ+=Row.FinalJ;}
+    assert(Near(InJ,OutJ)&&Near(FinalJ,DL.FinalJ)&&InJ>0.);
+    assert(Detail[D.Index(4,4)][0].OutgoingJ>0.&&Detail[D.Index(5,4)][0].IncomingJ>0.);
+    assert(Detail[D.Index(4,4)][1].InitialJ==0.&&Detail[D.Index(4,4)][1].FinalJ==0.);
+
     auto Gentle=Initialize(D,C,0.,Initial).value(),Strong=Gentle;
     for(int Step=0;Step<16;++Step){
         auto G0=Advance(D,C,Gentle,WindAt(D,C,Gentle.Seconds,3.162277660168379),.25).value();

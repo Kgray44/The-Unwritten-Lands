@@ -69,15 +69,16 @@ class Session {
     Snapshot Previous;
     State Current;
     Ledger Total;
+    bool TrackLocal=false;CellBandGrid Interval;Snapshot IntervalForce;
     double LastForcingSeconds=0.;
     bool Started=false,Held=false;
     SeedMode Mode=SeedMode::None;
 public:
-    bool Begin(const Domain& D,const Snapshot& At,SeedMode Selection=SeedMode::None){
+    bool Begin(const Domain& D,const Snapshot& At,SeedMode Selection=SeedMode::None,bool LocalReadback=false){
         if(Started||Held)return false;
         const auto C=PriorCalibration(Selection);auto Prior=InitialPrior(D,At,Selection);if(!Prior)return false;
         auto S=Initialize(D,C,At.Seconds,*Prior);if(!S||!Compatible(D,C,*S,At,.25))return false;
-        Fixed=D;Previous=At;Current=std::move(*S);Total.InitialJ=Total.FinalJ=TotalEnergy(Fixed,Current.Action);LastForcingSeconds=At.Seconds;Mode=Selection;Started=true;return true;
+        Fixed=D;Previous=At;Current=std::move(*S);Total.InitialJ=Total.FinalJ=TotalEnergy(Fixed,Current.Action);LastForcingSeconds=At.Seconds;Mode=Selection;TrackLocal=LocalReadback;Started=true;return true;
     }
     bool Observe(const Snapshot& At){
         if(!Started||Held)return false;
@@ -86,24 +87,38 @@ public:
         if(!In(Gap,1.e-5,1.)||!SeedMatches(Fixed,At,Mode)||!Compatible(Fixed,C,Candidate,At,.25)){Held=true;return false;}
         Candidate.Seconds=Current.Seconds;
         const int N=static_cast<int>(std::ceil(Gap/.25));const double Dt=Gap/double(N);
-        auto Acc=Total;
+        auto Acc=Total;CellBandGrid LocalAcc;
         // Integrate elapsed accepted interval using only the previous owner
         // sample (zero-order hold). New sample never drives past action.
         // Numerical substep clock is distinct from the actual forcing time.
         for(int J=0;J<N;++J){
             auto Force=Previous;Force.Seconds=Candidate.Seconds;
-            const auto L=Advance(Fixed,C,Candidate,Force,Dt);if(!L){Held=true;return false;}
+            CellBandGrid LocalStep;
+            const auto L=Advance(Fixed,C,Candidate,Force,Dt,TrackLocal?&LocalStep:nullptr);if(!L){Held=true;return false;}
+            if(TrackLocal){
+                if(J==0)LocalAcc=std::move(LocalStep);
+                else for(std::size_t CellIndex=0;CellIndex<LocalStep.size();++CellIndex)for(int B=0;B<Bands;++B){
+                    auto& A=LocalAcc[CellIndex][std::size_t(B)];const auto& Z=LocalStep[CellIndex][std::size_t(B)];
+                    A.FinalJ=Z.FinalJ;A.IncomingJ+=Z.IncomingJ;A.OutgoingJ+=Z.OutgoingJ;A.BoundaryJ+=Z.BoundaryJ;A.ShoreJ+=Z.ShoreJ;A.ViscousJ+=Z.ViscousJ;A.LinearJ+=Z.LinearJ;A.ExponentialJ+=Z.ExponentialJ;A.SaturationJ+=Z.SaturationJ;
+                }
+            }
             Acc.WindJ+=L->WindJ;Acc.LinearSeedJ+=L->LinearSeedJ;Acc.ExponentialWindJ+=L->ExponentialWindJ;Acc.ViscousJ+=L->ViscousJ;Acc.SaturationJ+=L->SaturationJ;Acc.ShoreJ+=L->ShoreJ;Acc.BoundaryJ+=L->BoundaryJ;
             Acc.FinalJ=L->FinalJ;Acc.MaxStressWorkWm2=std::max(Acc.MaxStressWorkWm2,L->MaxStressWorkWm2);
         }
         const double Want=Acc.InitialJ+Acc.WindJ-Acc.ViscousJ-Acc.SaturationJ-Acc.ShoreJ-Acc.BoundaryJ;
         if(!Finite(Acc.FinalJ)||std::abs(Acc.FinalJ-Want)>1.e-8*std::max(1.,Acc.InitialJ+Acc.WindJ)){Held=true;return false;}
+        if(TrackLocal){
+            for(const auto& CellRows:LocalAcc)for(const auto& Row:CellRows)if(!Row.Valid()){Held=true;return false;}
+            Interval=std::move(LocalAcc);IntervalForce=Previous;
+        }
         Candidate.Seconds=At.Seconds;Current=std::move(Candidate);Total=Acc;LastForcingSeconds=Previous.Seconds;Previous=At;return true;
     }
     bool Ready()const{return Started&&!Held;}
     bool Failed()const{return Held;}
     double ForceTime()const{return LastForcingSeconds;}
     const Domain& Geometry()const{return Fixed;}
+    const CellBandGrid* LocalInterval()const{return Ready()&&TrackLocal&&!Interval.empty()?&Interval:nullptr;}
+    const Snapshot* LocalForcing()const{return LocalInterval()?&IntervalForce:nullptr;}
     std::optional<Output> Read()const{
         if(!Ready())return {};
         Output O;O.Side=Fixed.Side;O.Width=Fixed.Side*10;O.Height=Fixed.Side;O.Seconds=Current.Seconds;
