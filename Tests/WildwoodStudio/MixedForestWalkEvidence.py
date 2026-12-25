@@ -11,7 +11,7 @@ def inspect(raw,folder):
  for line in raw.splitlines():
   if "STUDIO_MIXED_WALK_" not in line:continue
   x=fields(line)
-  if "STUDIO_MIXED_WALK_PLANS " in line:continue
+  if "STUDIO_MIXED_WALK_PLANS " in line or "STUDIO_MIXED_WALK_SEARCH " in line:continue
   if "STUDIO_MIXED_WALK_COMMIT " in line:req(commit is None,"Duplicate walk commitment");commit=x
   elif "STUDIO_MIXED_WALK_POINT " in line:
    i=int(x["index"]);req(commit is not None and i==len(points),"Actual committed plan points");points[i]=vec(x["xy"])
