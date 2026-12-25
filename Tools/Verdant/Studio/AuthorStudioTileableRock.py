@@ -13,7 +13,7 @@ import unreal as u
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from StudioGroundInputs import verify_stage,sha
 from StudioTileableRockMaterial import HLSL,PARAMS,LAYERS,TILE_METRES
-from StudioTileableRockInputs import verify_sources,verify_wires,check_texture,CACHE,FOLDER,MASTER,INSTANCE,PLAN
+from StudioTileableRockInputs import verify_sources,verify_wires,check_texture,effective_rock_sources,CACHE,FOLDER,MASTER,INSTANCE,PLAN
 root=Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())).resolve()
 inputs,plan,bindings=verify_sources(root)
 folder=FOLDER;master_path=MASTER;instance_path=INSTANCE
@@ -113,7 +113,7 @@ def row(path):
     return {"package":rel,"sha256":sha(f),"bytes":f.stat().st_size}
 result={"status":"AUTHORED_PENDING_FRESH_NATIVE","publication_authority":False,"release_eligible":False,
         "source_plan_sha256":inputs["plan_sha256"],"shader_sha256":hashlib.sha256(HLSL.encode()).hexdigest(),
-        "texture_bindings":bindings,"source_provenance_sha256":plan["provenance_sha256"],"native_wires":wire_receipt,"source_height_provenance":inputs["height_provenance"],
+        "texture_bindings":bindings,"source_provenance_sha256":plan["provenance_sha256"],"native_wires":wire_receipt,"source_height_provenance":effective_rock_sources(inputs,plan,bindings),
         "actual_inputs_before_after_equal":True,"texture_count":len(actual),"parameters":PARAMS,"tile_metres":TILE_METRES,
         "files":[row(master_path),row(instance_path),*[row(folder+"/"+x["name"]) for x in plan["bindings"].values()]],"cook_roots":[folder],
         "native_compile_errors":errors,"geometry_displacement":False,"raw_scans_untinted":True}
