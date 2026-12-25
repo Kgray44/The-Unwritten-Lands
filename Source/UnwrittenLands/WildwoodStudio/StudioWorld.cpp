@@ -285,6 +285,8 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
     }
     std::vector<WildwoodStudio::ForestArt::Placement> StructuralRock;
     if(!Canopy)for(const auto& P:Plan.Items)if(P.Group==WildwoodStudio::ForestArt::Assembly::Bedrock)StructuralRock.push_back(P);
+    std::vector<WildwoodStudio::ForestArt::Placement> DuffPhysical;
+    if(!Canopy&&Run.GroundLife.Duff)for(const auto& P:Plan.Items)if(P.Interaction==WildwoodStudio::ForestArt::Contact::Trunk||P.Interaction==WildwoodStudio::ForestArt::Contact::Obstacle)DuffPhysical.push_back(P);
     std::erase_if(Plan.Items,[Canopy](const auto& P){return WildwoodStudio::ForestArt::FarLayer(P)!=Canopy;});
     // Optional bounded private observation: source-bound projected geometric
     // coverage of owned items, not an opaque-pixel or shadow claim. Native
@@ -319,7 +321,19 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
             for(const auto& Rock:StructuralRock)if(WildwoodStudio::ForestArt::PhysicalConflict(Loose,Rock))return false;
             return true;
         };
-        if(auto* Physical=Cast<UPrimitiveComponent>(&Parent))Run.GroundLife.BuildTile(Owner,*Physical,Key,Run.PopulationSeed,Sample,ClearLitter,DriftShelters);
+        const auto ClearDuff=[&](double X,double Y,double Radius){
+            if(!ClearLitter(X,Y,Radius))return false;
+            const FVector2D D=FVector2D(X,Y)-Run.SpawnM;
+            const double Yaw=FMath::DegreesToRadians(Run.SpawnYaw);
+            const FVector2D Fwd(FMath::Cos(Yaw),FMath::Sin(Yaw));
+            if(D.SizeSquared()<FMath::Square(2.+Radius))return false;
+            if(FVector2D::DotProduct(D,Fwd)>-Radius&&FVector2D::DotProduct(D,Fwd)<12.+Radius&&FMath::Abs(Fwd.X*D.Y-Fwd.Y*D.X)<.80+Radius)return false;
+            using namespace WildwoodStudio::ForestArt;
+            Placement Loose;Loose.X=X;Loose.Y=Y;Loose.HeelRadiusM=Radius;
+            for(const auto& Art:DuffPhysical)if(PhysicalConflict(Loose,Art))return false;
+            return true;
+        };
+        if(auto* Physical=Cast<UPrimitiveComponent>(&Parent))Run.GroundLife.BuildTile(Owner,*Physical,Key,Run.PopulationSeed,Sample,ClearLitter,DriftShelters,ClearDuff);
         using namespace WildwoodStudio::ForestArt;
         if(Run.Crowns.GroundArtTrial){
             unsigned Branch=0,Tuft=0,Broad=0;
@@ -624,7 +638,7 @@ bool AIsland::BuildStudio()
         int32(HydraulicRoles.OrdinaryIndices.size()/3),HydraulicRoles.RapidFaceCount,HydraulicRoles.RapidEdgeFaceCount,HydraulicRoles.RapidAreaM2,HydraulicRoles.RapidEdgeAreaM2,
         HydraulicRoles.UnsupportedFaceCount,HydraulicRoles.UnsupportedSteepAreaM2,HydraulicRoles.MaxRapidWidthM,HydraulicRoles.MaxRapidActualWidthM,HydraulicRoles.MaxRapidEdgeOvershootM,HydraulicRoles.MaxRapidCrossGrade,HydraulicRoles.MaxRapidGrade);
     const FIntPoint Key=TileAt(Run.SpawnM);
-    if(Surface)Run.GroundLife.Begin(*this,SprayMaterial,*Surface);
+    if(Surface){const bool GroundLifeReady=Run.GroundLife.Begin(*this,SprayMaterial,*Surface);if(Run.GroundLife.Duff&&!GroundLifeReady)return false;}
     const double ArtStarted=FPlatformTime::Seconds();
     // Native assets in the arrival's nearest tiles must all be admitted. No
     // old procedural tree appears if the private palette failed.

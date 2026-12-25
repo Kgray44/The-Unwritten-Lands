@@ -13,6 +13,6 @@ class Source(unittest.TestCase):
     self.assertIn("Surface.LineTraceComponent(Footprint",n)
     self.assertIn("GroundContactLitter",n);self.assertIn("STUDIO_LITTER_DRIFT_INSTANCE",n);self.assertIn("STUDIO_LITTER_DRIFT_TILE",n)
     self.assertIn("DriftShelters.push_back({P.Id",w)
-    self.assertIn("Run.GroundLife.BuildTile(Owner,*Physical,Key,Run.PopulationSeed,Sample,ClearLitter,DriftShelters)",w)
+    self.assertIn("Run.GroundLife.BuildTile(Owner,*Physical,Key,Run.PopulationSeed,Sample,ClearLitter,DriftShelters,ClearDuff)",w)
     self.assertIn('TEXT("StudioLitterDrifts")',(ROOT/"StudioRoute.h").read_text())
 if __name__=="__main__":unittest.main()
