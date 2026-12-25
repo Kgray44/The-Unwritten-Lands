@@ -124,34 +124,47 @@ bool DecodeConformingSource(UStaticMesh& Art,const Ecology::BermudaMicroPatch::S
 bool BuildConformingDescription(const Conforming::Mesh& Data,FMeshDescription& MD)
 {
     if(Data.Roots.empty()||Data.Vertices.empty()||Data.Indices.empty()||Data.Indices.size()%3)return false;
-    FStaticMeshAttributes Attr(MD);Attr.Register();auto Positions=Attr.GetVertexPositions();auto Normals=Attr.GetVertexInstanceNormals();auto Tangents=Attr.GetVertexInstanceTangents();auto Signs=Attr.GetVertexInstanceBinormalSigns();auto Colors=Attr.GetVertexInstanceColors();auto UVs=Attr.GetVertexInstanceUVs();UVs.SetNumChannels(3);
+    FStaticMeshAttributes Attr(MD);Attr.Register();auto Positions=Attr.GetVertexPositions();auto Normals=Attr.GetVertexInstanceNormals();auto Tangents=Attr.GetVertexInstanceTangents();auto Signs=Attr.GetVertexInstanceBinormalSigns();auto Colors=Attr.GetVertexInstanceColors();auto UVs=Attr.GetVertexInstanceUVs();
+    // UE5.9 StaticMeshVertexBuffer::Init(TArray<FStaticMeshBuildVertex>,NumTexCoords)
+    // actually takes MakeConstMeshBuildVertexView, which always exposes all
+    // MAX_STATIC_TEXCOORDS (8). Initialize that exact native ABI, including
+    // explicit zero padding on UV3..7; source UV0..2 remain unchanged.
+    UVs.SetNumChannels(MAX_STATIC_TEXCOORDS);
     const FPolygonGroupID Group=MD.CreatePolygonGroup();Attr.GetPolygonGroupMaterialSlotNames()[Group]=FName(TEXT("ConformingRootWind"));
     TArray<FVertexInstanceID> Instance;Instance.Reserve(int32(Data.Vertices.size()));
     for(const auto& P:Data.Vertices){const FVertexID V=MD.CreateVertex();const FVertexInstanceID I=MD.CreateVertexInstance(V);Positions[V]=FVector3f(float(P.Position.X*100.),float(P.Position.Y*100.),float(P.Position.Z*100.));
       Normals[I]=FVector3f(float(P.Normal.X),float(P.Normal.Y),float(P.Normal.Z));Tangents[I]=FVector3f(float(P.Tangent.X),float(P.Tangent.Y),float(P.Tangent.Z));Signs[I]=float(P.Handedness);
       const FLinearColor C=FLinearColor::FromSRGBColor(FColor(P.Color[0],P.Color[1],P.Color[2],P.Color[3]));Colors[I]=FVector4f(C.R,C.G,C.B,C.A);
-      UVs.Set(I,0,FVector2f(float(P.Tex.U),float(P.Tex.V)));UVs.Set(I,1,FVector2f(float(P.RootUV.U),float(P.RootUV.V)));UVs.Set(I,2,FVector2f(float(P.HeightOrdinal.U),float(P.HeightOrdinal.V)));Instance.Add(I);}
+      UVs.Set(I,0,FVector2f(float(P.Tex.U),float(P.Tex.V)));UVs.Set(I,1,FVector2f(float(P.RootUV.U),float(P.RootUV.V)));UVs.Set(I,2,FVector2f(float(P.HeightOrdinal.U),float(P.HeightOrdinal.V)));for(int32 Channel=3;Channel<MAX_STATIC_TEXCOORDS;++Channel)UVs.Set(I,Channel,FVector2f::ZeroVector);Instance.Add(I);}
     for(std::size_t I=0;I<Data.Indices.size();I+=3){const auto A=Data.Indices[I],B=Data.Indices[I+1],C=Data.Indices[I+2];if(A>=Data.Vertices.size()||B>=Data.Vertices.size()||C>=Data.Vertices.size())return false;
       FVertexInstanceID Tri[]={Instance[int32(A)],Instance[int32(B)],Instance[int32(C)]};MD.CreateTriangle(Group,MakeArrayView(Tri));}
     return MD.Triangles().Num()==int32(Data.Indices.size()/3);
 }
 // Fast-build UE5.9 iterates contiguous created vertex-instance IDs. Validate
 // actual native registered CPU render bytes including original corners and UV.
-bool ReadConformingBuffer(UStaticMesh& Art,const Conforming::Mesh& Data,double& PosError,double& UVError,double& BasisError)
+bool ReadConformingBuffer(UStaticMesh& Art,const Conforming::Mesh& Data,uint64 Id,double& PosError,double& UVError,double& BasisError)
 {
-    const auto* Render=Art.GetRenderData();if(!Render||Render->LODResources.Num()!=1)return false;const auto& L=Render->LODResources[0];
+    const auto* Render=Art.GetRenderData();if(!Render||Render->LODResources.Num()!=1){UE_LOG(LogTemp,Error,TEXT("STUDIO_CONFORMING_SWARD_FAILURE id=%016llx stage=buffer_lods actual=%d expected=1"),Id,Render?Render->LODResources.Num():0);return false;}const auto& L=Render->LODResources[0];
     const auto& UV=L.VertexBuffers.StaticMeshVertexBuffer;const auto& Pos=L.VertexBuffers.PositionVertexBuffer;const auto& Col=L.VertexBuffers.ColorVertexBuffer;
-    if(!Art.bAllowCPUAccess||!Pos.GetAllowCPUAccess()||!UV.GetAllowCPUAccess()||!L.IndexBuffer.GetAllowCPUAccess()||!UV.GetUseFullPrecisionUVs()||!UV.GetUseHighPrecisionTangentBasis()||UV.GetNumTexCoords()!=3||UV.GetNumVertices()!=Data.Vertices.size()||Pos.GetNumVertices()!=Data.Vertices.size()||(Col.GetNumVertices()!=0&&(Col.GetNumVertices()!=Pos.GetNumVertices()||!Col.GetVertexData()))||L.GetNumTriangles()!=Data.Indices.size()/3||L.Sections.Num()!=1)return false;
-    const auto IX=L.IndexBuffer.GetArrayView();if(IX.Num()!=int32(Data.Indices.size()))return false;for(int32 I=0;I<IX.Num();++I)if(IX[I]!=Data.Indices[std::size_t(I)])return false;
+    const bool CPUArt=Art.bAllowCPUAccess,CPUPos=Pos.GetAllowCPUAccess(),CPUUV=UV.GetAllowCPUAccess(),CPUIX=L.IndexBuffer.GetAllowCPUAccess(),FullUV=UV.GetUseFullPrecisionUVs(),HighBasis=UV.GetUseHighPrecisionTangentBasis();
+    const bool ColorData=Col.GetNumVertices()==0||(Col.GetNumVertices()==Pos.GetNumVertices()&&Col.GetVertexData()!=nullptr);
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_CONFORMING_SWARD_BUFFER_LAYOUT id=%016llx cpu_art=%d cpu_pos=%d cpu_uv=%d cpu_index=%d full_uv=%d high_basis=%d native_uv_channels=%u expected_uv_channels=%u uv_vertices=%u pos_vertices=%u color_vertices=%u color_data=%d expected_vertices=%u triangles=%u expected_triangles=%u sections=%d"),Id,int32(CPUArt),int32(CPUPos),int32(CPUUV),int32(CPUIX),int32(FullUV),int32(HighBasis),UV.GetNumTexCoords(),unsigned(MAX_STATIC_TEXCOORDS),UV.GetNumVertices(),Pos.GetNumVertices(),Col.GetNumVertices(),int32(ColorData),unsigned(Data.Vertices.size()),unsigned(L.GetNumTriangles()),unsigned(Data.Indices.size()/3),L.Sections.Num());
+    if(!CPUArt||!CPUPos||!CPUUV||!CPUIX||!FullUV||!HighBasis||UV.GetNumTexCoords()!=unsigned(MAX_STATIC_TEXCOORDS)||UV.GetNumVertices()!=Data.Vertices.size()||Pos.GetNumVertices()!=Data.Vertices.size()||!ColorData||L.GetNumTriangles()!=Data.Indices.size()/3||L.Sections.Num()!=1){UE_LOG(LogTemp,Error,TEXT("STUDIO_CONFORMING_SWARD_FAILURE id=%016llx stage=buffer_layout"),Id);return false;}
+    const auto IX=L.IndexBuffer.GetArrayView();if(IX.Num()!=int32(Data.Indices.size())){UE_LOG(LogTemp,Error,TEXT("STUDIO_CONFORMING_SWARD_FAILURE id=%016llx stage=index_count actual=%d expected=%u"),Id,IX.Num(),unsigned(Data.Indices.size()));return false;}
+    for(int32 I=0;I<IX.Num();++I)if(IX[I]!=Data.Indices[std::size_t(I)]){UE_LOG(LogTemp,Error,TEXT("STUDIO_CONFORMING_SWARD_FAILURE id=%016llx stage=index_order index=%d actual=%u expected=%u"),Id,I,IX[I],Data.Indices[std::size_t(I)]);return false;}
     PosError=UVError=BasisError=0.;
     for(uint32 I=0;I<Pos.GetNumVertices();++I){const auto& V=Data.Vertices[I];const auto P=Pos.VertexPosition(I);const auto N=UV.VertexTangentZ(I),T=UV.VertexTangentX(I);const FColor Color=Col.GetNumVertices()?Col.VertexColor(I):FColor::White;
-      if(Color!=FColor(V.Color[0],V.Color[1],V.Color[2],V.Color[3])||(N.W>=0.f?1.:-1.)!=V.Handedness)return false;
+      const FColor ExpectedColor(V.Color[0],V.Color[1],V.Color[2],V.Color[3]);if(Color!=ExpectedColor||(N.W>=0.f?1.:-1.)!=V.Handedness){UE_LOG(LogTemp,Error,TEXT("STUDIO_CONFORMING_SWARD_FAILURE id=%016llx stage=color_or_sign vertex=%u actual_rgba=%u,%u,%u,%u expected_rgba=%u,%u,%u,%u actual_sign=%.6f expected_sign=%.6f"),Id,I,unsigned(Color.R),unsigned(Color.G),unsigned(Color.B),unsigned(Color.A),unsigned(ExpectedColor.R),unsigned(ExpectedColor.G),unsigned(ExpectedColor.B),unsigned(ExpectedColor.A),double(N.W),V.Handedness);return false;}
       PosError=FMath::Max(PosError,FVector::Dist(FVector(P),FVector(V.Position.X*100.,V.Position.Y*100.,V.Position.Z*100.)));
       BasisError=FMath::Max(BasisError,FMath::Max(FVector::Dist(FVector(N.X,N.Y,N.Z),FVector(V.Normal.X,V.Normal.Y,V.Normal.Z)),FVector::Dist(FVector(T.X,T.Y,T.Z),FVector(V.Tangent.X,V.Tangent.Y,V.Tangent.Z))));
       const Conforming::UV Expected[]={V.Tex,V.RootUV,V.HeightOrdinal};for(uint32 C=0;C<3;++C){const auto U=UV.GetVertexUV(I,C);const auto Q=Expected[C];UVError=FMath::Max(UVError,FMath::Max(FMath::Abs(double(U.X)-Q.U),FMath::Abs(double(U.Y)-Q.V)));}
-      const auto H=UV.GetVertexUV(I,2);if(FMath::Abs(double(H.Y)-V.HeightOrdinal.V)>2.e-7||FMath::Abs(double(H.X)-V.HeightOrdinal.U)>2.e-7||(V.HeightOrdinal.U==0.&&H.X!=0.f))return false;
+      for(uint32 C=3;C<unsigned(MAX_STATIC_TEXCOORDS);++C){const auto Extra=UV.GetVertexUV(I,C);if(Extra.X!=0.f||Extra.Y!=0.f){UE_LOG(LogTemp,Error,TEXT("STUDIO_CONFORMING_SWARD_FAILURE id=%016llx stage=uv_padding vertex=%u channel=%u actual=%.9f,%.9f"),Id,I,C,double(Extra.X),double(Extra.Y));return false;}}
+      const auto H=UV.GetVertexUV(I,2);if(FMath::Abs(double(H.Y)-V.HeightOrdinal.V)>2.e-7||FMath::Abs(double(H.X)-V.HeightOrdinal.U)>2.e-7||(V.HeightOrdinal.U==0.&&H.X!=0.f)){UE_LOG(LogTemp,Error,TEXT("STUDIO_CONFORMING_SWARD_FAILURE id=%016llx stage=root_uv vertex=%u actual=%.9f,%.9f expected=%.9f,%.9f"),Id,I,double(H.X),double(H.Y),V.HeightOrdinal.U,V.HeightOrdinal.V);return false;}
     }
-    return PosError<=.002&&UVError<=2.e-6&&BasisError<=.004;
+    const bool Exact=PosError<=.002&&UVError<=2.e-6&&BasisError<=.004;
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_CONFORMING_SWARD_BUFFER_ATTRIBUTES id=%016llx source_uv_channels=3 native_uv_channels=%u padding_zero=1 exact_indices=1 exact_colors_sign=1 exact_root_uv=1 pos_error_cm=%.9f uv_error=%.9f basis_error=%.9f pass=%d"),Id,UV.GetNumTexCoords(),PosError,UVError,BasisError,int32(Exact));
+    if(!Exact)UE_LOG(LogTemp,Error,TEXT("STUDIO_CONFORMING_SWARD_FAILURE id=%016llx stage=attribute_tolerance"),Id);
+    return Exact;
 }
 bool MediumProjectedRoots(const Ecology::BermudaMicroPatch::SourcePart& Part,const FTransform& Transform,Ecology::BermudaOrganicBeds::RootIndex* Across=nullptr)
 {
@@ -784,10 +797,11 @@ bool FStudioBermudaTrial::CullConforming(AActor& Owner,const FVector2D& WalkerM,
 }
 bool FStudioBermudaTrial::RegisterConforming(AActor& Owner,UPrimitiveComponent& Surface,FIntPoint Key,uint64 Id,const FVector2D& Center,const ConformingMesh& MeshData)
 {
-    if(!Id||ConformingResident.Contains(Id)||!MediumMaterial.Get()||MeshData.Roots.empty()||MeshData.Indices.empty()||MeshData.Indices.size()%3||ConformingResident.Num()>=int32(Conforming::NearUnits))return false;
-    const auto Frame=Surface.GetComponentTransform();if(!Frame.GetScale3D().Equals(FVector::OneVector,.00001)||!Frame.GetRotation().Equals(FQuat::Identity,.00001))return false;
-    const double Start=FPlatformTime::Seconds();FMeshDescription Desc;if(!BuildConformingDescription(MeshData,Desc))return false;
-    auto* Art=NewObject<UStaticMesh>(&Owner,NAME_None,RF_Transient|RF_DuplicateTransient);if(!Art)return false;
+    const auto StageFailure=[&](const TCHAR* Stage){UE_LOG(LogTemp,Error,TEXT("STUDIO_CONFORMING_SWARD_FAILURE id=%016llx stage=%s"),Id,Stage);return false;};
+    if(!Id||ConformingResident.Contains(Id)||!MediumMaterial.Get()||MeshData.Roots.empty()||MeshData.Indices.empty()||MeshData.Indices.size()%3||ConformingResident.Num()>=int32(Conforming::NearUnits))return StageFailure(TEXT("input_budget"));
+    const auto Frame=Surface.GetComponentTransform();if(!Frame.GetScale3D().Equals(FVector::OneVector,.00001)||!Frame.GetRotation().Equals(FQuat::Identity,.00001))return StageFailure(TEXT("surface_frame"));
+    const double Start=FPlatformTime::Seconds();FMeshDescription Desc;if(!BuildConformingDescription(MeshData,Desc))return StageFailure(TEXT("mesh_description"));
+    auto* Art=NewObject<UStaticMesh>(&Owner,NAME_None,RF_Transient|RF_DuplicateTransient);if(!Art)return StageFailure(TEXT("transient_mesh"));
     TStrongObjectPtr<UStaticMesh> Keep(Art);Art->bAllowCPUAccess=true;Art->GetStaticMaterials().Add(FStaticMaterial(MediumMaterial.Get(),FName(TEXT("ConformingRootWind"))));
     // Pure transient render geometry. No asset/package writes and no collision
     // creation. Full UV precision is required by the actual rootwind shader.
@@ -796,24 +810,27 @@ bool FStudioBermudaTrial::RegisterConforming(AActor& Owner,UPrimitiveComponent& 
     // Actual source shader clamps bendAngle<=.58 and height<=.097751m:
     // horizontal displacement <5.36cm, vertical contraction <1.6cm.
     Art->SetPositiveBoundsExtension(FVector(6.,6.,2.));Art->SetNegativeBoundsExtension(FVector(6.,6.,2.));
-    TArray<const FMeshDescription*> Descs{&Desc};if(!Art->BuildFromMeshDescriptions(Descs,Params)||Art->IsCompiling()||!Art->HasValidRenderData(true))return false;
-    auto* Batch=NewObject<UStaticMeshComponent>(&Owner,NAME_None,RF_Transient|RF_DuplicateTransient);if(!Batch)return false;
+    TArray<const FMeshDescription*> Descs{&Desc};if(!Art->BuildFromMeshDescriptions(Descs,Params)||Art->IsCompiling()||!Art->HasValidRenderData(true))return StageFailure(TEXT("fast_mesh_build"));
+    auto* Batch=NewObject<UStaticMeshComponent>(&Owner,NAME_None,RF_Transient|RF_DuplicateTransient);if(!Batch)return StageFailure(TEXT("component_create"));
     auto& Entry=ConformingResident.Add(Id);Entry.Art.Reset(Art);Entry.Component=Batch;Entry.Tile=Key;Entry.Center=Center;Entry.Roots=MeshData.Roots;Entry.Triangles=unsigned(MeshData.Indices.size()/3);
     Batch->SetupAttachment(&Surface);Owner.AddInstanceComponent(Batch);Batch->SetMobility(EComponentMobility::Movable);Batch->SetRelativeLocation(FVector(Key.X*ForestArt::TileM*100.,Key.Y*ForestArt::TileM*100.,0.));
     Batch->ComponentTags.Add(TEXT("StudioConformingSwardVisualTrial"));Batch->ComponentTags.Add(FName(*FString::Printf(TEXT("StudioConformingSwardId_%016llx"),Id)));
     Batch->SetStaticMesh(Art);Batch->SetMaterial(0,MediumMaterial.Get());Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);Batch->SetCollisionResponseToAllChannels(ECR_Ignore);Batch->SetCanEverAffectNavigation(false);Batch->SetGenerateOverlapEvents(false);Batch->SetCastShadow(true);Batch->SetEvaluateWorldPositionOffset(true);Batch->RegisterComponent();
     const auto Actual=Batch->GetComponentTransform();const FVector Origin=Frame.TransformPosition(FVector(Key.X*ForestArt::TileM*100.,Key.Y*ForestArt::TileM*100.,0.));double PosError=0.,UVError=0.,BasisError=0.;
-    if(!Batch->IsRegistered()||Batch->GetStaticMesh()!=Art||Batch->GetMaterial(0)!=MediumMaterial.Get()||Batch->GetCollisionEnabled()!=ECollisionEnabled::NoCollision||Batch->CanEverAffectNavigation()||Batch->GetGenerateOverlapEvents()||Batch->GetCollisionResponseToChannel(ECC_Pawn)!=ECR_Ignore||Batch->GetCollisionResponseToChannel(ECC_Visibility)!=ECR_Ignore||!Actual.GetScale3D().Equals(FVector::OneVector,.00001)||!Actual.GetRotation().Equals(FQuat::Identity,.00001)||!Actual.GetTranslation().Equals(Origin,.001)||!ReadConformingBuffer(*Art,MeshData,PosError,UVError,BasisError))return false;
+    const bool Registered=Batch->IsRegistered(),MeshExact=Batch->GetStaticMesh()==Art,MaterialExact=Batch->GetMaterial(0)==MediumMaterial.Get(),ScaleExact=Actual.GetScale3D().Equals(FVector::OneVector,.00001),RotationExact=Actual.GetRotation().Equals(FQuat::Identity,.00001),OriginExact=Actual.GetTranslation().Equals(Origin,.001);
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_CONFORMING_SWARD_COMPONENT id=%016llx registered=%d exact_mesh=%d exact_material=%d collision=%d nav=%d overlap=%d pawn_response=%d visibility_response=%d scale_unit=%d rotation_identity=%d origin_exact=%d origin_error_cm=%.9f"),Id,int32(Registered),int32(MeshExact),int32(MaterialExact),int32(Batch->GetCollisionEnabled()),int32(Batch->CanEverAffectNavigation()),int32(Batch->GetGenerateOverlapEvents()),int32(Batch->GetCollisionResponseToChannel(ECC_Pawn)),int32(Batch->GetCollisionResponseToChannel(ECC_Visibility)),int32(ScaleExact),int32(RotationExact),int32(OriginExact),FVector::Dist(Actual.GetTranslation(),Origin));
+    if(!Registered||!MeshExact||!MaterialExact||Batch->GetCollisionEnabled()!=ECollisionEnabled::NoCollision||Batch->CanEverAffectNavigation()||Batch->GetGenerateOverlapEvents()||Batch->GetCollisionResponseToChannel(ECC_Pawn)!=ECR_Ignore||Batch->GetCollisionResponseToChannel(ECC_Visibility)!=ECR_Ignore||!ScaleExact||!RotationExact||!OriginExact)return StageFailure(TEXT("component_authority"));
+    if(!ReadConformingBuffer(*Art,MeshData,Id,PosError,UVError,BasisError))return false;
     Entry.Pose=Actual;
     unsigned RootRays=0;double BottomError=0.,NominalError=0.;Ecology::BermudaOrganicBeds::RootIndex RootProof;
-    for(const auto& Root:Entry.Roots){const std::vector<Ecology::BermudaOrganicBeds::Point> Points{{Root.NominalX,Root.NominalY},{Root.BottomX,Root.BottomY}};if(!RootProof.Clears(Points))return false;RootProof.Add(Points);
+    for(const auto& Root:Entry.Roots){const std::vector<Ecology::BermudaOrganicBeds::Point> Points{{Root.NominalX,Root.NominalY},{Root.BottomX,Root.BottomY}};if(!RootProof.Clears(Points)){UE_LOG(LogTemp,Error,TEXT("STUDIO_CONFORMING_SWARD_FAILURE id=%016llx stage=root_spacing ordinal=%u"),Id,Root.Ordinal);return false;}RootProof.Add(Points);
       const FVector LocalBottom((Root.BottomX-Key.X*ForestArt::TileM)*100.,(Root.BottomY-Key.Y*ForestArt::TileM)*100.,Root.BottomZ*100.);
       const FVector LocalNominal((Root.NominalX-Key.X*ForestArt::TileM)*100.,(Root.NominalY-Key.Y*ForestArt::TileM)*100.,Root.BottomZ*100.);
       for(int32 N=0;N<2;++N){const FVector World=Actual.TransformPosition(N?LocalNominal:LocalBottom);FHitResult Hit;
-        if(!Surface.LineTraceComponent(Hit,World+FVector(0,0,20.),World-FVector(0,0,20.),FCollisionQueryParams::DefaultQueryParam))return false;
-        const double Error=FVector::Dist(Hit.ImpactPoint,World);if(Error>1.6)return false;if(N)NominalError=FMath::Max(NominalError,Error);else BottomError=FMath::Max(BottomError,Error);++RootRays;}
+        if(!Surface.LineTraceComponent(Hit,World+FVector(0,0,20.),World-FVector(0,0,20.),FCollisionQueryParams::DefaultQueryParam)){UE_LOG(LogTemp,Error,TEXT("STUDIO_CONFORMING_SWARD_FAILURE id=%016llx stage=terrain_ray_miss ordinal=%u nominal=%d world_cm=%.6f,%.6f,%.6f"),Id,Root.Ordinal,N,World.X,World.Y,World.Z);return false;}
+        const double Error=FVector::Dist(Hit.ImpactPoint,World);if(Error>1.6){UE_LOG(LogTemp,Error,TEXT("STUDIO_CONFORMING_SWARD_FAILURE id=%016llx stage=terrain_ray_residual ordinal=%u nominal=%d error_cm=%.9f world_cm=%.6f,%.6f,%.6f impact_cm=%.6f,%.6f,%.6f"),Id,Root.Ordinal,N,Error,World.X,World.Y,World.Z,Hit.ImpactPoint.X,Hit.ImpactPoint.Y,Hit.ImpactPoint.Z);return false;}if(N)NominalError=FMath::Max(NominalError,Error);else BottomError=FMath::Max(BottomError,Error);++RootRays;}
       UE_LOG(LogTemp,Display,TEXT("STUDIO_CONFORMING_SWARD_ROOT id=%016llx ordinal=%u nominal_m=%.9f,%.9f bottom_m=%.9f,%.9f,%.9f nominal_residual_m=%.9f actual_mesh_buffer=1 actual_rays=2"),Id,Root.Ordinal,Root.NominalX,Root.NominalY,Root.BottomX,Root.BottomY,Root.BottomZ,Root.NominalResidualM);}
-    const auto& Witness=Entry.Roots[Id%Entry.Roots.size()];const FVector Query=Frame.TransformPosition(FVector(Witness.BottomX*100.,Witness.BottomY*100.,Witness.BottomZ*100.));TArray<FOverlapResult> Hits;Owner.GetWorld()->OverlapMultiByChannel(Hits,Query+FVector(0,0,4.),FQuat::Identity,ECC_Pawn,FCollisionShape::MakeSphere(8.f));for(const auto& Hit:Hits)if(Hit.GetComponent()==Batch)return false;
+    const auto& Witness=Entry.Roots[Id%Entry.Roots.size()];const FVector Query=Frame.TransformPosition(FVector(Witness.BottomX*100.,Witness.BottomY*100.,Witness.BottomZ*100.));TArray<FOverlapResult> Hits;Owner.GetWorld()->OverlapMultiByChannel(Hits,Query+FVector(0,0,4.),FQuat::Identity,ECC_Pawn,FCollisionShape::MakeSphere(8.f));for(const auto& Hit:Hits)if(Hit.GetComponent()==Batch)return StageFailure(TEXT("unexpected_pawn_overlap"));
     UE_LOG(LogTemp,Display,TEXT("STUDIO_CONFORMING_SWARD_INSTANCE id=%016llx tile=%d,%d center_m=%.9f,%.9f roots=%u triangles=%u vertices=%u actual_nominal_bottom_rays=%u bottom_error_cm=%.9f nominal_error_cm=%.9f pos_error_cm=%.9f uv_error=%.9f basis_error=%.9f full_precision_uv=1 high_precision_basis=1 actual_registered=1 exact_material=1 query_hit=0 collision=0 nav=0 overlap=0 native_scale=1 registration_ms=%.3f"),Id,Key.X,Key.Y,Center.X,Center.Y,unsigned(Entry.Roots.size()),Entry.Triangles,unsigned(MeshData.Vertices.size()),RootRays,BottomError,NominalError,PosError,UVError,BasisError,1000.*(FPlatformTime::Seconds()-Start));
     ConformingIndexDirty=true;return RootRays==2*Entry.Roots.size();
 }
