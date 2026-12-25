@@ -1113,17 +1113,18 @@ bool AIsland::StudioMixedWalkPlans(TArray<FStudioMixedWalkRoute>& Out) const
         auto Plan=MakeStudioArtPlan(Run,K,Canopy);
         std::erase_if(Plan.Items,[](const Placement& P){return P.Interaction!=Contact::Trunk&&P.Interaction!=Contact::Obstacle;});
         return Layer.Add(K,MoveTemp(Plan.Items));};
+    uint32 DryReject=0,HeightReject=0,SideReject=0,ObstacleReject=0;
     const auto Edge=[&](MW::Point A,MW::Point B){
         const double Distance=MW::Distance(A,B);if(Distance<=0.)return false;
         const double DX=(B.X-A.X)/Distance,DY=(B.Y-A.Y)/Distance;
         const int32 Samples=FMath::CeilToInt(Distance);double Previous=Habitat(A).Height;
         for(int32 I=0;I<=Samples;++I){
             const MW::Point P{A.X+DX*Distance*I/Samples,A.Y+DY*Distance*I/Samples};const auto H=Habitat(P);
-            if(!H.Dry||FMath::Abs(H.Height-Previous)>.35)return false;Previous=H.Height;
-            for(double Side:{-.65,.65})if(!Habitat({P.X-DY*Side,P.Y+DX*Side}).Dry)return false;
+            if(!H.Dry){++DryReject;return false;}if(FMath::Abs(H.Height-Previous)>.35){++HeightReject;return false;}Previous=H.Height;
+            for(double Side:{-.65,.65})if(!Habitat({P.X-DY*Side,P.Y+DX*Side}).Dry){++SideReject;return false;}
             Placement Probe;Probe.X=P.X;Probe.Y=P.Y;Probe.HeelRadiusM=.75;Probe.Kind=Role::Grass;Probe.Interaction=Contact::Obstacle;
             const auto Cell=TileAt(FVector2D(P.X,P.Y));
-            for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X)for(bool Canopy:{true,false})for(const auto& Art:At(Cell+FIntPoint(X,Y),Canopy))if(PhysicalConflict(Probe,Art))return false;
+            for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X)for(bool Canopy:{true,false})for(const auto& Art:At(Cell+FIntPoint(X,Y),Canopy))if(PhysicalConflict(Probe,Art)){++ObstacleReject;return false;}
         }
         return true;
     };
@@ -1131,7 +1132,8 @@ bool AIsland::StudioMixedWalkPlans(TArray<FStudioMixedWalkRoute>& Out) const
         for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X)for(const auto& Art:At(Cell+FIntPoint(X,Y),true))if(Art.Kind==Role::OakCohort&&FVector2D::DistSquared(FVector2D(P.X,P.Y),FVector2D(Art.X,Art.Y))<=225.)return true;return false;};
     MW::Diagnostics Coarse,Fine;for(const auto& Candidate:MW::Plan(Habitat,Edge,OakNear,&Coarse,&Fine)){
         FStudioMixedWalkRoute R;R.Length=Candidate.Length;R.OakStations=int32(Candidate.OakStations);for(const auto& P:Candidate.Points)R.Points.Add(FVector2D(P.X,P.Y));Out.Add(MoveTemp(R));}
-    for(auto D:{Coarse,Fine})if(D.GridStepM)UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_SEARCH step_m=%d dry=%u oak_starts=%u pairs=%u attempts=%u no_path=%u edge_tests=%u edge_rejected=%u found=%u planner_only=1"),D.GridStepM,D.DryNodes,D.OakStarts,D.Pairs,D.Attempts,D.NoPath,D.EdgeTests,D.EdgeRejected,D.Found);
+    for(auto D:{Coarse,Fine})if(D.GridStepM)UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_SEARCH step_m=%d dry=%u oak_starts=%u components=%u largest_component=%u attempts=%u no_path=%u edge_tests=%u edge_rejected=%u max_geodesic_m=%.6f found=%u planner_only=1"),D.GridStepM,D.DryNodes,D.OakStarts,D.Components,D.LargestComponent,D.Attempts,D.NoPath,D.EdgeTests,D.EdgeRejected,D.LongestGeodesicM,D.Found);
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_SEARCH reject_dry=%u reject_height=%u reject_side=%u reject_obstacle=%u planner_only=1"),DryReject,HeightReject,SideReject,ObstacleReject);
     UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_PLANS candidates=%d cached_tiles=%d near_cached=%d planner_only=1"),Out.Num(),Cache.Num(),NearCache.Num());return !Out.IsEmpty();
 }
 bool AIsland::StudioMixedWalkWitness(const FVector2D& LocalM,int32 SampleIndex) const

@@ -17,5 +17,23 @@ int main(){
     const auto subGrid=[&](M::Point a,M::Point b){return M::Distance(a,b)<=6.&&clear(a,b);};
     M::Diagnostics oldGrid,newGrid;auto fine=M::Plan(site,subGrid,rare,&oldGrid,&newGrid);
     assert(!fine.empty()&&oldGrid.Found==0&&newGrid.GridStepM==4&&newGrid.Found>0&&fine.front().Valid());
+    // Connected winding track with no admissible 216m directional endpoint.
+    // Four 64m straight aisles plus genuine turns, no repeated nodes.
+    const auto serpent=[](M::Point p){
+        const bool aisle=p.X>=-32.&&p.X<=32.&&(p.Y==-24.||p.Y==-8.||p.Y==8.||p.Y==24.);
+        const bool bend=(p.X==32.&&((p.Y>=-24.&&p.Y<=-8.)||(p.Y>=8.&&p.Y<=24.)))||(p.X==-32.&&p.Y>=-8.&&p.Y<=8.);
+        return M::Habitat{aisle||bend,1.,.6,.4};};
+    const auto serpentEdge=[&](M::Point a,M::Point b){return (a.X==b.X||a.Y==b.Y)&&serpent(a).Dry&&serpent(b).Dry;};
+    const auto serpentOak=[](M::Point p){return p.X==-32.&&p.Y==-24.;};
+    M::Diagnostics winding,unused;
+    const auto windingRoute=M::Plan(serpent,serpentEdge,serpentOak,&winding,&unused);
+    assert(!windingRoute.empty()&&winding.Components==1&&winding.LargestComponent>25&&winding.LongestGeodesicM>=200.);
+    auto unique=windingRoute.front().Points;std::sort(unique.begin(),unique.end(),[](auto a,auto b){return a.X==b.X?a.Y<b.Y:a.X<b.X;});assert(std::adjacent_find(unique.begin(),unique.end())==unique.end());
+    // Independently disconnected Oak islands cannot invent a route.
+    const auto small=[](M::Point p){return M::Habitat{std::hypot(p.X+32.,p.Y)<=8.||std::hypot(p.X-32.,p.Y)<=8.,1.,.6,.4};};
+    const auto smallEdge=[&](M::Point a,M::Point b){return small(a).Dry&&small(b).Dry;};
+    M::Diagnostics disconnected,disconnectedFine;
+    assert(M::Plan(small,smallEdge,[](M::Point){return true;},&disconnected,&disconnectedFine).empty());
+    assert(disconnected.Components==2&&disconnectedFine.Components==2&&disconnected.LargestComponent<20);
     std::printf("PASS mixed forest source-only bounded 200-300m dry graph plans %zu first %.3fm\n",routes.size(),routes.front().Length);
 }
