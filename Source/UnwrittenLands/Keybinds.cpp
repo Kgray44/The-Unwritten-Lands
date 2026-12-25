@@ -5,6 +5,8 @@
 #include "Character/ExplorerCrouch.h"
 #include "DiscoveryMode.h"
 #include "UI/WayfinderHUD.h"
+#include "WildwoodStudio/StudioRoute.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Camera/FreeGazeCamera.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
@@ -496,17 +498,36 @@ bool AHorizonController::InputKey(const FInputKeyEventArgs& Params)
             if (auto* FieldHUD=Cast<AWayfinderHUD>(GetHUD()); FieldHUD &&
                 FieldHUD->CaptureConductorKey(Logical,Params.Event)) return true;
     }
+    // An actual native edge can arrive and release within one rendered frame.
+    // Observe only after the existing input routing/consumption decisions.
+    // No action is injected, repeated, held, or remapped by this witness.
+    const auto ForwardNative=[&](const FInputKeyEventArgs& Routed){
+        const bool Handled=Super::InputKey(Routed);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if(WildwoodStudio::HanamiAttendedPreviewEnabled(GetWorld())&&
+           (Routed.Key==EKeys::W||Routed.Key==EKeys::A||Routed.Key==EKeys::S||Routed.Key==EKeys::D)&&
+           (Routed.Event==IE_Pressed||Routed.Event==IE_Released)&&!Routed.bIsTouchEvent&&!Routed.IsGamepad()&&!Routed.Key.IsAnalog()){
+            const auto* FieldHUD=Cast<AWayfinderHUD>(GetHUD());const auto* Pawn=Cast<ACharacter>(GetPawn());
+            const bool Grounded=Pawn&&Pawn->GetCharacterMovement()&&Pawn->GetCharacterMovement()->IsMovingOnGround();
+            const bool Eligible=IsLocalController()&&Grounded&&FieldHUD&&!FieldHUD->StudioEntryBlocked()&&!FieldHUD->IsFieldMenuOpen()&&!IsMoveInputIgnored()&&!IsPaused()&&Pawn==GetViewTarget();
+            const FVector P=Pawn?Pawn->GetActorLocation():FVector::ZeroVector;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_ATTENDED_KEY_EDGE frame=%llu time=%.6f physical=%s logical=%s edge=%s local=%d grounded=%d eligible=%d forwarded=1 handled=%d position_cm=%.4f,%.4f,%.4f automation=0"),
+                static_cast<unsigned long long>(GFrameCounter),FPlatformTime::Seconds(),*Params.Key.ToString(),*Routed.Key.ToString(),Routed.Event==IE_Pressed?TEXT("pressed"):TEXT("released"),int32(IsLocalController()),int32(Grounded),int32(Eligible),int32(Handled),P.X,P.Y,P.Z);
+        }
+#endif
+        return Handled;
+    };
     if (PhysicalToOriginal.IsEmpty() || Params.Key.IsAnalog() || Params.bIsTouchEvent || Params.IsGamepad())
-        return Super::InputKey(Params);
+        return ForwardNative(Params);
     if (const FKey* Original=PhysicalToOriginal.Find(Params.Key))
     {
         FInputKeyEventArgs Routed=Params;
         Routed.Key=*Original;
-        return Super::InputKey(Routed);
+        return ForwardNative(Routed);
     }
     // A vacated key cannot release a different physical key's held action.
     if (PhysicalToOriginal.FindKey(Params.Key)) return true;
-    return Super::InputKey(Params);
+    return ForwardNative(Params);
 }
 
 #if WITH_DEV_AUTOMATION_TESTS

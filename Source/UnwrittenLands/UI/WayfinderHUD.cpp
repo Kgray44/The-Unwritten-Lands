@@ -641,9 +641,13 @@ void AWayfinderHUD::DrawHUD()
         const bool Visiting=WildwoodStudio::HanamiAttendedPreviewEnabled(GetWorld());
         const bool Local=PC&&PC->IsLocalController(),Grounded=Pawn&&Pawn->GetCharacterMovement()&&Pawn->GetCharacterMovement()->IsMovingOnGround();
         const bool Eligible=Visiting&&Local&&Grounded&&Site&&Site->Ready&&!StudioCurtainActive&&!Menu&&PC->GetViewTarget()==Pawn;
-        if(!HanamiAttendedControlSeen||HanamiAttendedControlEligible!=Eligible||Now-HanamiAttendedControlAt>=.25){
-            HanamiAttendedControlSeen=true;HanamiAttendedControlEligible=Eligible;HanamiAttendedControlAt=Now;
-            const FVector Pos=Pawn?Pawn->GetActorLocation():FVector::ZeroVector,Vel=Pawn?Pawn->GetVelocity():FVector::ZeroVector;
+        const FVector Vel=Pawn?Pawn->GetVelocity():FVector::ZeroVector;
+        const bool Moving=Eligible&&Vel.Size2D()>10.;
+        // Also sample actual motion onset/cessation: a short physical key edge
+        // need not coincide with the original 250ms periodic observation.
+        if(!HanamiAttendedControlSeen||HanamiAttendedControlEligible!=Eligible||HanamiAttendedControlMoving!=Moving||Now-HanamiAttendedControlAt>=.25){
+            HanamiAttendedControlSeen=true;HanamiAttendedControlEligible=Eligible;HanamiAttendedControlMoving=Moving;HanamiAttendedControlAt=Now;
+            const FVector Pos=Pawn?Pawn->GetActorLocation():FVector::ZeroVector;
             const bool MoveKey=PC&&(PC->IsInputKeyDown(EKeys::W)||PC->IsInputKeyDown(EKeys::A)||PC->IsInputKeyDown(EKeys::S)||PC->IsInputKeyDown(EKeys::D));
             UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_ATTENDED_CONTROL frame=%llu time=%.6f visiting=%d local=%d pawn=%d grounded=%d ready=%d curtain=%d menu=%d eligible=%d actual_move_key=%d position_cm=%.4f,%.4f,%.4f velocity_cm_s=%.4f,%.4f,%.4f automation=0"),
                 static_cast<unsigned long long>(GFrameCounter),Now,int32(Visiting),int32(Local),int32(Pawn!=nullptr),int32(Grounded),int32(Site&&Site->Ready),int32(StudioCurtainActive),int32(bool(Menu)),int32(Eligible),int32(MoveKey),Pos.X,Pos.Y,Pos.Z,Vel.X,Vel.Y,Vel.Z);

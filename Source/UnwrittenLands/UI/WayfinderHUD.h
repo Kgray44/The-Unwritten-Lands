@@ -176,6 +176,7 @@ private:
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     double HanamiAttendedControlAt=0.;
     bool HanamiAttendedControlEligible=false;
+    bool HanamiAttendedControlMoving=false;
     bool HanamiAttendedControlSeen=false;
 #endif
     bool StudioCurtainActive=false,StudioCurtainOwnInput=false;
