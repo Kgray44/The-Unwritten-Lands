@@ -277,7 +277,7 @@ bool FStudioReferenceKey::Begin(UWorld& World,UDirectionalLightComponent* Sun,US
         const bool Trial=ShaftArm==TEXT("phase45");
         if((!Trial&&ShaftArm!=TEXT("baseline"))||ShaftPhase.Lease||!Diagnostic||LocalPlayable||
             !FParse::Value(Args,TEXT("UserDir="),Dir)||!FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-ShaftPhase-"))||
-            !FParse::Param(Args,TEXT("WildwoodStudioCoverage"))||!FParse::Param(Args,TEXT("StudioReferenceVolume"))||
+            !FParse::Param(Args,TEXT("WildwoodStudioCoverage"))||!FParse::Param(Args,TEXT("StudioMaterialMatched"))||!FParse::Param(Args,TEXT("StudioReferenceVolume"))||
             !FParse::Value(Args,TEXT("StudioLightTransport="),Transport)||Transport!=TEXT("baseline")||
             !FParse::Value(Args,TEXT("StudioFixedEV="),EVText)||!LexTryParseString(EV,*EVText)||!FMath::IsNearlyEqual(EV,-4.614979f,.00001f)||
             FParse::Param(Args,TEXT("StudioDirectKeyWitness"))||FParse::Param(Args,TEXT("StudioDirectKeyTrial"))||

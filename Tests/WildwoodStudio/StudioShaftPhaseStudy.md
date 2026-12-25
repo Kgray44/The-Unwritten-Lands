@@ -21,7 +21,7 @@ has key 8 lux, 4900K, phase .2, density .0096, extinction1, volume distance
 Future native: paired fresh private 1280x720 profiles, exact same retained
 binary/source, seed/camera/geometry/time/weather and fixed EV -4.614979.
 Use existing Studio coverage route with -StudioReferenceVolume
--StudioLightingReadback -StudioLightTransport=baseline
+-StudioLightingReadback -StudioMaterialMatched -StudioLightTransport=baseline
 -StudioFixedEV=-4.614979 and -StudioShaftPhaseStudy=baseline or phase45;
 profile leaf WayfinderTest-Studio-Coverage-ShaftPhase-<unique>.
 Require actual admitted, repeated stage expected=actual, all existing physical
