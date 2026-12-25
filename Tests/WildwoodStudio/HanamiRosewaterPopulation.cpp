@@ -62,4 +62,3 @@ int main(){
     std::printf("ROSEWATER_POPULATION total_planned_mature=%zu actual_source_metrics_cherry=%u native_registered=0 optical=0\n",Trees.size(),TotalCherry);
     return TotalCherry&&Grove.first&&Bank.first&&(Approach.second||Grove.second||Bank.second)?0:2;
 }
-
