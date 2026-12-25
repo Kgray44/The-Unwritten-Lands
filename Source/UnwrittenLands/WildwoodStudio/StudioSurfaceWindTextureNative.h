@@ -63,6 +63,7 @@ public:
     }
     void Tick(const AIsland& Isle,const FVector& Center,UMaterialInstanceDynamic& MID){
         if(!WitnessScope(Isle.GetWorld(),Isle.HasAuthority())){Disable(MID);return;}
+        const bool Detail=DetailRequested();if(Detail&&!DetailScope(Isle)){Disable(MID);return;}
         const auto* Clock=Isle.GetWorld()->GetGameState();
         const double Now=Clock?Clock->GetServerWorldTimeSeconds():Isle.GetWorld()->GetTimeSeconds();
         PublishPending();
@@ -73,20 +74,22 @@ public:
         if(BoundBefore!=Before||BoundAfter!=After||!bBound){
             MID.SetTextureParameterValue(TEXT("StudioLocalAirBefore"),Slots[Before].Texture.Get());
             MID.SetTextureParameterValue(TEXT("StudioLocalAirAfter"),Slots[After].Texture.Get());
-            MID.SetVectorParameterValue(TEXT("StudioLocalAirGrid"),FLinearColor(float(Grid.OriginX),float(Grid.OriginY),float(Field::SpacingM),float(Field::Side)));
+            MID.SetVectorParameterValue(TEXT("StudioLocalAirGrid"),FLinearColor(float(Grid.OriginX),float(Grid.OriginY),float(Grid.GridSpacingM),float(Field::Side)));
             BoundBefore=Before;BoundAfter=After;
+            if(Detail)UE_LOG(LogTemp,Display,TEXT("STUDIO_GUST_DETAIL_GRID clock=%.6f origin_m=%.3f,%.3f spacing_m=%.3f delay_s=%.3f side=%d texture_binding_requested=1 prediction=0"),
+                Now,Grid.OriginX,Grid.OriginY,Grid.GridSpacingM,Grid.DisplayDelayS,Field::Side);
         }
         MID.SetScalarParameterValue(TEXT("StudioLocalAirBlend"),float(Blend));
         MID.SetScalarParameterValue(TEXT("StudioLocalAirValid"),1.f);bBound=true;}
 
         if(Pending==INDEX_NONE&&Now>=Next){
-            Next=Now+Period;int32 Free=INDEX_NONE;
+            Next=Now+(Detail?.25:Period);int32 Free=INDEX_NONE;
             for(int32 I=0;I<3;++I)if(I!=Before&&I!=After){Free=I;break;}
             if(Free!=INDEX_NONE&&TextureReady(Slots[Free].Texture.Get())){
                 FVector Focus=Center;
                 // Keep the prior world grid until crossing its central 32m.
-                if(After!=INDEX_NONE){const auto& Old=Slots[After].Owner;
-                    const double X=Old.OriginX+4.*Field::SpacingM,Y=Old.OriginY+4.*Field::SpacingM;
+                if(!Detail&&After!=INDEX_NONE){const auto& Old=Slots[After].Owner;
+                    const double X=Old.OriginX+4.*Old.GridSpacingM,Y=Old.OriginY+4.*Old.GridSpacingM;
                     if(FMath::Abs(Center.X*.01-X)<=16.&&FMath::Abs(Center.Y*.01-Y)<=16.){Focus.X=(X+.1)*100.;Focus.Y=(Y+.1)*100.;}}
                 const double Began=FPlatformTime::Seconds();Field New;
                 if(BuildOwnerGrid(Isle,Focus,New)){
@@ -134,9 +137,16 @@ public:
             PairBound=BlendAt(A.Owner,B.Owner,Now,BlendExpected)&&
                 MID.GetTextureParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirBefore"))),ReadA)&&ReadA==A.Texture.Get()&&
                 MID.GetTextureParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirAfter"))),ReadB)&&ReadB==B.Texture.Get()&&
-                MID.GetVectorParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirGrid"))),Origin)&&Origin.Equals(FLinearColor(float(B.Owner.OriginX),float(B.Owner.OriginY),float(Field::SpacingM),float(Field::Side)),.001)&&
+                MID.GetVectorParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirGrid"))),Origin)&&Origin.Equals(FLinearColor(float(B.Owner.OriginX),float(B.Owner.OriginY),float(B.Owner.GridSpacingM),float(Field::Side)),.001)&&
                 MID.GetScalarParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirValid"))),Valid)&&Valid==1.f&&
                 MID.GetScalarParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirBlend"))),Blend)&&FMath::IsNearlyEqual(double(Blend),BlendExpected,.15);
+        }
+        if(DetailRequested()){
+            if(!DetailScope(Isle)||!PairBound)return false;
+            const auto& A=Slots[Before].Owner;const auto& B=Slots[After].Owner;
+            if(B.GridSpacingM!=4.||B.DisplayDelayS!=.25||B.OriginX!=4.||B.OriginY!=-8.)return false;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_GUST_DETAIL_SAMPLE clock=%.6f before_t=%.6f after_t=%.6f blend=%.6f origin_m=%.3f,%.3f spacing_m=%.3f delay_s=%.3f side=%d actual_mid_readback=1 prediction=0 gpu_pixels_verified=0"),
+                Now,A.Seconds,B.Seconds,double(Blend),B.OriginX,B.OriginY,B.GridSpacingM,B.DisplayDelayS,Field::Side);
         }
         for(int32 I=0;I<3;++I){
             const FVector2D XY=GustStreamline::Station(I);
@@ -165,7 +175,7 @@ public:
         const auto& Grid=B.Owner;FLinearColor P;float Valid=0.f,Blend=0.f;UTexture* ReadA=nullptr;UTexture* ReadB=nullptr;
         const bool Bound=MID.GetTextureParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirBefore"))),ReadA)&&
             MID.GetTextureParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirAfter"))),ReadB)&&ReadA==A.Texture.Get()&&ReadB==B.Texture.Get()&&
-            MID.GetVectorParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirGrid"))),P)&&P.Equals(FLinearColor(float(Grid.OriginX),float(Grid.OriginY),float(Field::SpacingM),float(Field::Side)),.001)&&
+            MID.GetVectorParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirGrid"))),P)&&P.Equals(FLinearColor(float(Grid.OriginX),float(Grid.OriginY),float(Grid.GridSpacingM),float(Field::Side)),.001)&&
             MID.GetScalarParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirValid"))),Valid)&&Valid==1.f&&
             MID.GetScalarParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirBlend"))),Blend)&&FMath::IsNearlyEqual(double(Blend),Expected,.15);
         unsigned Wet=0,Changed=0;double MaxWind=0.,MaxDelta=0.,MaxGust=0.;

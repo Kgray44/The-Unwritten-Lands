@@ -64,6 +64,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     const bool GustSeries=FParse::Param(Args,TEXT("StudioWaterGustSeries"));
     if(WildwoodStudio::GustStreamline::Requested()&&!GustSeries)return false;
     if(WildwoodStudio::GustFrontWitness::Requested()&&(!GustSeries||!WildwoodStudio::GustStreamline::Requested()))return false;
+    if(FParse::Param(Args,TEXT("StudioControlledGustDetail"))&&(!GustSeries||!WildwoodStudio::GustFrontWitness::Requested()))return false;
     if(GustSeries){
         FString WeatherMode;
         if(WildwoodStudio::LocalPreviewRequested()||!FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-WaterAB-GustSeries-"))||

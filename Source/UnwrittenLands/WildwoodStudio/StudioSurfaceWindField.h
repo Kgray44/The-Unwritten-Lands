@@ -29,16 +29,19 @@ struct Field {
     std::array<Node,Side*Side> Nodes{};
     Identity Id{};
     double OriginX=0,OriginY=0,Seconds=0;
+    double GridSpacingM=SpacingM,DisplayDelayS=.5;
     unsigned ValidCount=0,WetCount=0;
     bool Valid=false;
-    template<class Sample> bool Build(double CenterX,double CenterY,double Time,Sample Read){
+    template<class Sample> bool Build(double CenterX,double CenterY,double Time,Sample Read,double Spacing=SpacingM){
         *this={};
         if(!Finite(CenterX)||!Finite(CenterY)||!Finite(Time)||Time<0.||std::abs(CenterX)>1.e6||std::abs(CenterY)>1.e6)return false;
-        OriginX=std::floor(CenterX/SpacingM)*SpacingM-4.*SpacingM;
-        OriginY=std::floor(CenterY/SpacingM)*SpacingM-4.*SpacingM;
+        if(Spacing!=SpacingM&&Spacing!=4.)return false;
+        GridSpacingM=Spacing;DisplayDelayS=Spacing==4.?.25:.5;
+        OriginX=std::floor(CenterX/GridSpacingM)*GridSpacingM-4.*GridSpacingM;
+        OriginY=std::floor(CenterY/GridSpacingM)*GridSpacingM-4.*GridSpacingM;
         Seconds=Time;
         for(int Y=0;Y<Side;++Y)for(int X=0;X<Side;++X){
-            const double PX=OriginX+X*SpacingM,PY=OriginY+Y*SpacingM;
+            const double PX=OriginX+X*GridSpacingM,PY=OriginY+Y*GridSpacingM;
             auto N=Read(PX,PY,Time);
             if(!Accepted(N,PX,PY,Time))continue;
             if(!ValidCount)Id=N.Id;
@@ -49,7 +52,7 @@ struct Field {
     }
     Node Query(double X,double Y,double Time,const Identity& Expected) const{
         if(!Valid||!(Expected==Id)||!Finite(X)||!Finite(Y)||!Finite(Time)||Time<Seconds||Time-Seconds>MaxAgeS)return {};
-        const double U=(X-OriginX)/SpacingM,V=(Y-OriginY)/SpacingM;
+        const double U=(X-OriginX)/GridSpacingM,V=(Y-OriginY)/GridSpacingM;
         if(U<0.||V<0.||U>Side-1||V>Side-1)return {};
         const int I=std::min(Side-2,int(std::floor(U))),J=std::min(Side-2,int(std::floor(V)));
         const double A=U-I,B=V-J;
@@ -71,14 +74,14 @@ struct Field {
 };
 // Only same-grid, same-owner-revision, sequential accepted snapshots.
 inline bool Compatible(const Field& A,const Field& B){
-    return A.Valid&&B.Valid&&A.Id==B.Id&&A.OriginX==B.OriginX&&A.OriginY==B.OriginY&&
+    return A.Valid&&B.Valid&&A.Id==B.Id&&A.OriginX==B.OriginX&&A.OriginY==B.OriginY&&A.GridSpacingM==B.GridSpacingM&&A.DisplayDelayS==B.DisplayDelayS&&
         B.Seconds>A.Seconds&&B.Seconds-A.Seconds<=Field::MaxAgeS;
 }
 inline bool BlendAt(const Field& A,const Field& B,double Now,double& Blend){
     if(!Compatible(A,B)||!Finite(Now)||Now<B.Seconds||Now-B.Seconds>Field::MaxAgeS)return false;
-    // A deliberate half-second visual readback latency; no future weather
+    // Default half-second (private detail quarter-second) readback latency; no future weather
     // prediction, no extrapolation. Slight cadence jitter may hold an endpoint.
-    Blend=std::clamp((Now-.5-A.Seconds)/(B.Seconds-A.Seconds),0.,1.);return true;
+    Blend=std::clamp((Now-A.DisplayDelayS-A.Seconds)/(B.Seconds-A.Seconds),0.,1.);return true;
 }
 using Pixel=std::array<float,4>;
 inline std::array<Pixel,Field::Side*Field::Side> Pixels(const Field& F){
