@@ -17,10 +17,11 @@ def inspect(log,profile,commit,attempt,exit_code):
  def records(marker):return [dict(re.findall(r'(\w+)=([^\s]+)',v))for v in re.findall(marker+r' ([^\r\n]+)',data)]
  physical=records('STUDIO_GI_SHADE_PHYSICAL');baseline=records('STUDIO_GI_SHADE_BASELINE');admitted=records('STUDIO_GI_SHADE_ADMITTED')
  require(len(admitted)==1 and admitted[0]['first_person']=='1' and admitted[0]['frozen_pose']==admitted[0]['before_arms']=='1' and 0<=int(admitted[0]['candidate'])<4 and 0<=int(admitted[0]['heading'])<4,'Actual first-person selected physical candidate before arms')
- chosen=admitted[0];shade_physical=[v for v in physical if v['candidate']==chosen['candidate']];shade_baseline=[v for v in baseline if v['candidate']==chosen['candidate'] and v['heading']==chosen['heading']]
+ chosen=admitted[0];shade_physical=[v for v in physical if v['candidate']==chosen['candidate'] and v['heading']==chosen['heading']];shade_baseline=[v for v in baseline if v['candidate']==chosen['candidate'] and v['heading']==chosen['heading']]
  require(len(shade_physical)==len(shade_baseline)==1 and shade_physical[0]['admit']==shade_baseline[0]['admit']=='1' and sum(v['admit']=='1'for v in baseline)==1,'Single pre-treatment admitted dark view')
  require(all(float(shade_physical[0][k])<=.25 for k in ('eye_sky','ground_sky')) and all(float(shade_physical[0][k])>=.60 for k in ('eye_blocked30','ground_blocked30')) and int(shade_physical[0]['rays_eye'])>0 and int(shade_physical[0]['rays_ground'])>0,'Actual raster depth physical canopy/receiver admission')
  require(0<float(shade_baseline[0]['scene_p50'])<=.0025 and float(shade_baseline[0]['scene_p90'])<=.06 and float(shade_baseline[0]['ground75'])<=.012 and shade_baseline[0]['first_person']=='1','Actual pre-treatment scene-linear dark view')
+ camera=records('STUDIO_TRANSPORT_SEQUENCE_CAMERA');require(len(camera)==1 and math.dist(tuple(map(float,camera[0]['eye'].split(','))),tuple(map(float,shade_physical[0]['eye_cm'].split(','))))<=1.,'Actual selected first-person eye position matches physical sky witness')
  times=records('STUDIO_GI_SHADED_SAMPLE_TIME');require(len(times)==600,'Actual fixed sample timing records')
  light_owners={};light_stable=True
  for marker in ('STUDIO_LIGHT_STAGE','STUDIO_LIGHT_KEY','STUDIO_LIGHT_SKY','STUDIO_LIGHT_FOG'):
