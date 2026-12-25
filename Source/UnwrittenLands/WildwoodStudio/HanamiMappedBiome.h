@@ -178,4 +178,42 @@ template<class Sample> std::optional<Map::Recipe> AuthorRosewaterBloomCatchment(
         M.Targets.Rows[unsigned(Family)]={13,20,61,6,22,9,15,25,94,88,22,9,20};
     return R.Fingerprint(Terrain)?Base:std::nullopt;
 }
+// V4 contracts the excessive V3 district area and places each core over the
+// strongest connected dry root-support footprint inside its named quadrant.
+// No terrain or physical rooting gates are changed.
+template<class Sample> std::optional<Map::Recipe> AuthorRosewaterRootedSignature(const TerrainRecipe& Terrain,const RegionAnchors& A,
+    const WildwoodStudio::Rosewater::Layout& L,const Sample& Surface)
+{
+    auto Base=AuthorRosewaterBloomCatchment(Terrain,A,L,Surface);if(!Base)return {};
+    auto& R=*Base;R.Name="rosewater-hollow-v4";
+    for(std::size_t I=0;I<R.Size;++I){
+        auto& Q=R.Regions[I];const auto Id=Q.Definition.RegionId;
+        if(Id!=0x48410112u&&Id!=0x48410208u&&Id!=0x48410309u&&Id!=0x48410117u)continue;
+        const auto Initial=L.Local(Q.X,Q.Y);double Best=-1.e9;Point Chosen{};
+        for(double DX:{-24.,-12.,0.,12.,24.})for(double DY:{-24.,-12.,0.,12.,24.}){
+            const double X=Initial.X+DX,Y=Initial.Y+DY;
+            if((Id==0x48410112u&&X>=L.LakeX)||(Id==0x48410208u&&X<=L.LakeX)||(Id==0x48410309u&&Y<=0.)||(Id==0x48410117u&&Y>=0.))continue;
+            const auto P=L.World(X,Y);const auto H=Surface(P.X,P.Y);if(!H.Valid||H.Wet||H.Channel||H.Pond||H.WaterDepthM>.001||H.Slope>.60)continue;
+            if(std::hypot(P.X-A.IslandCrown.X,P.Y-A.IslandCrown.Y)<82.)continue;
+            double Score=0.;unsigned Count=0;
+            for(double U=-40.;U<=40.;U+=8.)for(double V=-40.;V<=40.;V+=8.){
+                if(std::hypot(U,V)>40.)continue;
+                const auto S=Surface(P.X+U,P.Y+V);++Count;
+                if(!Dry(S)||S.Slope>.26||S.DrainageDistanceM<3.)continue;
+                bool Ring=true;for(unsigned K=0;K<8;++K){const double Ang=K*3.141592653589793/4.;const auto N=Surface(P.X+U+.35*std::cos(Ang),P.Y+V+.35*std::sin(Ang));if(!Dry(N)||N.Slope>.26||N.DrainageDistanceM<3.||std::abs(N.HeightM-S.HeightM)>.11)Ring=false;}
+                if(Ring)Score+=.5+.5*(1.-S.RockPotential);
+            }
+            Score=Count?Score/double(Count)-.0003*std::hypot(DX,DY):-1.;
+            if(Score>Best){Best=Score;Chosen={P.X,P.Y,H.HeightM};}
+        }
+        if(Best<=0.)return {};
+        // A bounded smaller catchment, with complete regional falloff. The
+        // independent dual-seed fixture must still prove area & groves.
+        Q.X=Chosen.X;Q.Y=Chosen.Y;Q.OuterM=std::min(Q.OuterM*.82,std::hypot(Chosen.X-A.IslandCrown.X,Chosen.Y-A.IslandCrown.Y)-18.);
+        if(Q.OuterM<62.)return {};
+        Q.InnerM=Q.OuterM*.76;Q.JitterM=std::min(6.,(Q.OuterM-Q.InnerM)*.5);
+    }
+    return R.Fingerprint(Terrain)?Base:std::nullopt;
+}
+
 }

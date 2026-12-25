@@ -11,12 +11,14 @@ class Frozen
     std::optional<BiomeRecipe::Recipe> Data;
     std::uint64_t Key=0;
     std::uint32_t AdmittedSignature=0;
+    bool RootedCompetition=false;
 public:
-    bool Begin(const BiomeRecipe::Recipe& In,const TerrainRecipe& Terrain,std::uint32_t SignatureLineage=0){
+    bool Begin(const BiomeRecipe::Recipe& In,const TerrainRecipe& Terrain,std::uint32_t SignatureLineage=0,bool ExplicitRootedCompetition=false){
         if(Data||(SignatureLineage&&SignatureLineage!=BiomeRecipe::SignatureLineage::YoshinoCherry))return false; // no unknown lineage becomes Yoshino
         const auto Id=In.Fingerprint(Terrain);
         if(!Id)return false;
-        Data=In;Key=*Id;AdmittedSignature=SignatureLineage;return true;
+        if(ExplicitRootedCompetition&&(In.Name!="rosewater-hollow-v4"||SignatureLineage!=BiomeRecipe::SignatureLineage::YoshinoCherry))return false;
+        Data=In;Key=*Id;AdmittedSignature=SignatureLineage;RootedCompetition=ExplicitRootedCompetition;return true;
     }
     bool Active()const{return Data.has_value();}
     std::uint64_t Fingerprint()const{return Key;}
@@ -45,6 +47,20 @@ public:
             const double Light=std::clamp(double(C.Exposure)*(1.-double(C.Closure)*.55),0.,1.);
             const double Soil=std::clamp((1.-Physical.RockPotential)*(.45+.55*Physical.Moisture),0.,1.);
             Out.Biome.Flower=std::clamp(Soil*(.30+.70*Light),0.,1.);
+            if(RootedCompetition&&Admitted>0.&&C.Hardwood>0.){
+                // Separate continuous authored core influence from habitat
+                // viability. Competition may reserve available HARDWOOD
+                // only, never move wetwood/soil/water or manufacture biomass.
+                double Intent=0.;
+                for(std::size_t I=0;I<S.RegionCount;++I)for(std::size_t J=0;J<Data->Size;++J){
+                    const auto& D=Data->Regions[J].Definition;
+                    if(D.RegionId==S.RegionWeights[I].RegionId&&D.Accent.LineageId==AdmittedSignature&&D.Accent.ShareOfHardwood>=.95)
+                        Intent=std::max(Intent,S.RegionWeights[I].Weight);
+                }
+                const double Viable=std::clamp((Admitted/double(C.Hardwood)-.18)/.52,0.,1.);
+                const double Local=std::clamp((Intent-.42)/.33,0.,1.);
+                Out.Biome.SignatureCore=Local*Local*(3.-2.*Local)*Viable;
+            }
         }
         return Out;
     }
