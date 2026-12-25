@@ -47,4 +47,10 @@ int main()
     q.TerrainRevision=4;q.Cause=DepositDisturbanceKind::Water;q.ActualWaterContact=true;q.Wetness=.9;
     assert(L.DisturbGround(q,19,28,4,7)&&L.Count(ContactStage::Afloat)==grant.Count);
     assert(L.TotalReleased()==grant.Count&&L.Balanced());
+    BlossomLedger S;assert(S.AdmitObserved(key,a,seasonal,nullptr,true,19,28));
+    assert(S.AdmitObserved({99,2},a,later,&seasonal,true,19,28));
+    auto third=later;third.Season=3;third.Update=10;
+    assert(!S.AdmitObserved({99,3},a,third,&seasonal,true,19,28));
+    S.Fell({99,2});assert(!S.AdmitObserved({99,3},a,third,&later,true,19,28));
+    assert(S.TotalCapacity()==64&&S.Balanced());
 }

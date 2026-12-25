@@ -58,7 +58,9 @@ public:
         const auto I=Crowns.lower_bound(CohortKey{Key.Tree,0});
         if(I!=Crowns.end()&&I->first.Tree==Key.Tree)
         {
-            if(!Previous||!Stock(CohortKey{Key.Tree,Previous->Season})||
+            auto Latest=I;
+            for(auto J=I;J!=Crowns.end()&&J->first.Tree==Key.Tree;++J)Latest=J;
+            if(!Previous||Previous->Season!=Latest->first.Season||!Latest->second.Active||
                !CanAdmitNextSeason(*Previous,Next,ActualNewPhysicalStock))return false;
         }
         else if(!ActualNewPhysicalStock)return false;
