@@ -16,6 +16,9 @@ class Contact(unittest.TestCase):
  def test_native_seat_and_reentry(self):
   s=(ROOT/"WildwoodStudio/StudioHanamiPetalGroundNative.h").read_text()
   self.assertIn("Hit.GetComponent()!=&Surface",s)
+  self.assertIn("!Site.Valid||Site.Wet||Site.Channel||!FMath::IsFinite(Site.HeightM)",s)
+  self.assertIn("Site.WaterDepthM<0.||Site.WaterDepthM>.001",s)
+  self.assertNotIn("Site.Pond",s)
   self.assertIn("OverlapBlockingTestByChannel",s)
   self.assertIn("GroupIds.Add(Batch,MoveTemp(Pending->Ids[I]))",s)
   self.assertIn("Settled.Find(T.Id)",s);self.assertIn("MaxSettled=8192",s)

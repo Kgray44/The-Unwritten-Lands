@@ -120,7 +120,9 @@ struct FInitialGroundOwner
         const auto Frame=Surface.GetComponentTransform();const auto Local=Frame.InverseTransformPosition(Target);
         if(FMath::FloorToInt(Local.X/1600.)!=Key.X||FMath::FloorToInt(Local.Y/1600.)!=Key.Y)return false;
         const auto Site=Query(Local.X*.01,Local.Y*.01);
-        if(!Site.Valid||Site.Wet||Site.Channel||Site.Pond||!FMath::IsFinite(Site.HeightM)||!FMath::IsFinite(Site.WaterDepthM)||Site.WaterDepthM<0.||Site.WaterDepthM>.001||Site.Slope>.45||Site.NormalZ<.90)return false;
+        // ArtSite uses the shared adaptive triangle water depth (including ponds),
+        // not the analytic TerrainSample pond classification.
+        if(!Site.Valid||Site.Wet||Site.Channel||!FMath::IsFinite(Site.HeightM)||!FMath::IsFinite(Site.WaterDepthM)||Site.WaterDepthM<0.||Site.WaterDepthM>.001||Site.Slope>.45||Site.NormalZ<.90)return false;
         const FVector Expected=Frame.TransformPosition(FVector(Local.X,Local.Y,Site.HeightM*100.));FHitResult Hit;
         if(!Surface.LineTraceComponent(Hit,Expected+FVector(0,0,12),Expected-FVector(0,0,12),FCollisionQueryParams::DefaultQueryParam)||
            Hit.GetComponent()!=&Surface||FVector::Dist(Expected,Hit.ImpactPoint)>1.5||Hit.ImpactNormal.Z<.90||FMath::Abs(Target.Z-Hit.ImpactPoint.Z)>8.)return false;
@@ -128,7 +130,7 @@ struct FInitialGroundOwner
         const auto Q=FRotationMatrix::MakeFromZX(Normal,Aim).ToQuat();
         auto* World=Surface.GetWorld();if(!World)return false;
         FCollisionQueryParams Obstacle(SCENE_QUERY_STAT(HanamiPetalContactClearance),false);Obstacle.AddIgnoredComponent(&Surface);if(IgnoreWalker)Obstacle.AddIgnoredActor(IgnoreWalker);
-        if(World->OverlapBlockingTestByChannel(Hit.ImpactPoint+Normal*1.5,Q,ECC_Pawn,FCollisionShape::MakeSphere(.9),Obstacle))return false;
+        if(World->OverlapBlockingTestByChannel(Hit.ImpactPoint+Normal*1.5,Q,ECC_Pawn,FCollisionShape::MakeSphere(.9f),Obstacle))return false;
         End=FTransform(Q,Hit.ImpactPoint-Q.RotateVector(FVector(0.,0.,Mesh.GetBoundingBox().Min.Z*IndividualPetalScale)),FVector(IndividualPetalScale));
         return !End.ContainsNaN();
     }
