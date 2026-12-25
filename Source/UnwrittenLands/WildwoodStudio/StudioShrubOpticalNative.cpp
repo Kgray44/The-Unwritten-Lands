@@ -73,7 +73,7 @@ bool VerifyPrivateAssets(AActor& Owner)
 }
 bool ReadSpecimen(const UStaticMeshComponent& C,int32 Variant,const FVector& ExpectedRoot)
 {
-    const auto* S=Source(Variant);const auto* M=C.GetStaticMesh();const auto* Mat=C.GetMaterial(0);
+    const auto* S=Source(Variant);const UStaticMesh* M=C.GetStaticMesh().Get();const auto* Mat=C.GetMaterial(0);
     if(!S||!M||!Mat||M->GetPathName()!=S->Path||Mat->GetPathName()!=MaterialPath||!C.IsRegistered()||C.GetCollisionEnabled()!=ECollisionEnabled::NoCollision||C.GetGenerateOverlapEvents()||C.IsSimulatingPhysics()||C.CanEverAffectNavigation()||!C.bEvaluateWorldPositionOffset||!C.GetComponentScale().Equals(FVector::OneVector,.00001)||!C.GetComponentRotation().Equals(FRotator::ZeroRotator,.00001)||FVector::Dist(C.GetComponentTransform().TransformPosition(S->ActualRoot),ExpectedRoot)>.01)return false;
     const auto& CPD=C.GetCustomPrimitiveData().Data;const float Wanted[]={float(S->ActualRoot.Z),float(S->HeightCm),float(S->ActualRoot.X),float(S->ActualRoot.Y)};
     if(CPD.Num()<24)return false;for(int32 J=0;J<4;++J)if(FMath::Abs(CPD[20+J]-Wanted[J])>.0001f)return false;

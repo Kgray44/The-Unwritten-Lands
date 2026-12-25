@@ -5,6 +5,9 @@ class TestShrub03OpticalSource(unittest.TestCase):
  def test_fail_closed(self):
   s=(R/'WildwoodStudio/StudioShrubOpticalNative.cpp').read_text()
   self.assertIn('StudioShrubOpticalPrivate.h',s)
+  # UE5.9 returns TObjectPtr<UStaticMesh>, not a raw pointer.
+  self.assertIn('const UStaticMesh* M=C.GetStaticMesh().Get();',s)
+  self.assertNotIn('const auto* M=C.GetStaticMesh();',s)
   for k in ('NoCollision','SetGenerateOverlapEvents(false)','SetCanEverAffectNavigation(false)','SetSimulatePhysics(false)','ActualRoot','ReceiptSHA1','GetCustomPrimitiveData','Match('):self.assertIn(k,s)
   self.assertIn('StudioShrub03OpticalWitness',(R/'WildwoodStudio/StudioRoute.h').read_text())
   self.assertIn('CompleteShrubSeats',(R/'WildwoodStudio/ForestArtNative.cpp').read_text())
