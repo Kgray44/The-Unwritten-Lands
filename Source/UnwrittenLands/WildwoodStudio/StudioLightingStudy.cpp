@@ -7,6 +7,7 @@
 #include "Components/MeshComponent.h"
 #include "GameFramework/Actor.h"
 #include "Engine/World.h"
+#include "Engine/GameInstance.h"
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
@@ -53,15 +54,44 @@ struct FSequenceState
     TWeakObjectPtr<UWorld> World;
     int32 Arm=INDEX_NONE;uint32 Epoch=0;uint64 Start=0;
     TOptional<float> Fixed;
+    TOptional<bool> InitialGather,InitialReflection;
+    const FSceneView* ConfiguredView=nullptr;uint64 ConfiguredFrame=0;
 };
 FSequenceState TransportSequence;
 const TCHAR* SequenceModes[]={TEXT("baseline"),TEXT("baseline"),TEXT("no-direct"),TEXT("no-diffuse"),TEXT("no-sky"),TEXT("no-fog"),TEXT("baseline"),TEXT("baseline")};
+bool GIScope(UWorld& World)
+{
+    const TCHAR* Args=FCommandLine::Get();FString Dir,Region,Unused;
+    if(!PrivateReadback(World)||LocalPreviewRequested()||!FParse::Value(Args,TEXT("UserDir="),Dir)||
+        !FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-GIScreen-"))||
+        !FParse::Value(Args,TEXT("StudioTransportRegion="),Region)||Region!=TEXT("Forest")||
+        FParse::Value(Args,TEXT("StudioFixedEV="),Unused)||FParse::Value(Args,TEXT("StudioTransportMatchedEV="),Unused))return false;
+    for(const TCHAR* Flag:{TEXT("StudioCC0Production"),TEXT("WildwoodStudioGroundTrial"),TEXT("StudioReferenceVolume")})
+        if(!FParse::Param(Args,Flag))return false;
+    // Exact diagnostic scope; no unrelated Studio/World opt-in toggles.
+    TArray<FString> Tokens;FString(Args).ParseIntoArrayWS(Tokens);
+    for(const FString& Token:Tokens)
+    {
+        if(!Token.StartsWith(TEXT("-")))continue;
+        const FString Key=Token.RightChop(1);
+        if(!Key.StartsWith(TEXT("Studio"))&&!Key.StartsWith(TEXT("WildwoodStudio")))continue;
+        if(Key==TEXT("StudioTransportRegion=Forest")||Key==TEXT("StudioTransportSequence")||
+            Key==TEXT("StudioGIScreenTraceSequence")||Key==TEXT("StudioCC0Production")||
+            Key==TEXT("WildwoodStudioGroundTrial")||Key==TEXT("WildwoodStudioCoverage")||
+            Key==TEXT("WildwoodStudioProject")||Key==TEXT("StudioReferenceVolume")||
+            Key==TEXT("StudioLightingReadback")||Key==TEXT("StudioSeatWitness")||
+            Key==TEXT("StudioGroundLifeWitness")||Key==TEXT("StudioGroundFootprintWitness"))continue;
+        return false;
+    }
+    return true;
+}
 bool SequenceEnabled(UWorld& World)
 {
     const TCHAR* Args=FCommandLine::Get();
     return IsInGameThread()&&PrivateReadback(World)&&FParse::Param(Args,TEXT("WildwoodStudioCoverage"))&&
         FParse::Param(Args,TEXT("StudioTransportSequence"))&&!FParse::Param(Args,TEXT("StudioReferenceGrade"))&&
-        !FParse::Param(Args,TEXT("StudioReferenceKey"))&&!FParse::Param(Args,TEXT("StudioReferenceVolume"));
+        !FParse::Param(Args,TEXT("StudioReferenceKey"))&&
+        (GIScreenTraceSequenceRequested()?GIScope(World):!FParse::Param(Args,TEXT("StudioReferenceVolume")));
 }
 #endif
 bool ReferenceStillOwned(FStudioLightBaseline B)
@@ -94,18 +124,50 @@ bool PreserveReferenceGrade(const APlayerController& PC,const FMinimalViewInfo& 
     return false;
 #endif
 }
+bool GIScreenTraceSequenceRequested()
+{
+    return FParse::Param(FCommandLine::Get(),TEXT("StudioGIScreenTraceSequence"));
+}
+void ConfigureGIScreenTraceView(UWorld& World,FSceneViewFamily& Family,FSceneView& View)
+{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if(!GIScreenTraceSequenceRequested()||!SequenceEnabled(World)||TransportSequence.World.Get()!=&World||
+        TransportSequence.Arm<0||TransportSequence.Arm>=5||GFrameCounter<TransportSequence.Start||
+        !World.GetGameInstance()||World.GetGameInstance()->GetNumLocalPlayers()!=1||Family.Scene!=World.Scene||Family.Views.Num()!=1||Family.Views[0]!=&View||
+        !World.GetGameViewport()||Family.RenderTarget!=World.GetGameViewport()->Viewport||
+        !View.bIsGameView||View.bIsSceneCapture||View.StereoPass!=EStereoscopicPass::eSSP_FULL||Family.bIsHDR||Family.ExposureSettings.bFixed||
+        !Family.EngineShowFlags.LumenScreenTraces||CVar(TEXT("r.Lumen.ScreenProbeGather.ScreenTraces"))!=1.f)return;
+    const auto* PC=World.GetFirstPlayerController();
+    if(!PC||!PC->IsLocalController()||!PC->GetPawn()||PC->GetViewTarget()!=PC->GetPawn())return;
+    auto& P=View.FinalPostProcessSettings;
+    const bool Incoming=P.LumenFinalGatherScreenTraces,Reflection=P.LumenReflectionsScreenTraces;
+    if(TransportSequence.Arm==0&&!TransportSequence.InitialGather.IsSet())
+    {
+        TransportSequence.InitialGather=Incoming;TransportSequence.InitialReflection=Reflection;
+    }
+    if(!TransportSequence.InitialGather.IsSet()||Incoming!=TransportSequence.InitialGather.GetValue()||
+        !TransportSequence.InitialReflection.IsSet()||Reflection!=TransportSequence.InitialReflection.GetValue())return;
+    const int32 Arm=TransportSequence.Arm;
+    P.LumenFinalGatherScreenTraces=(Arm==0||Arm==4)?Incoming:(Arm!=2);
+    TransportSequence.ConfiguredView=&View;TransportSequence.ConfiguredFrame=GFrameCounter;
+#else
+    (void)World;(void)Family;(void)View;
+#endif
+}
 bool SetTransportSequence(UWorld& World,int32 Arm,TOptional<float> FixedEV,uint32& Epoch)
 {
     Epoch=0;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-    if(!SequenceEnabled(World)||Arm<0||Arm>=int32(UE_ARRAY_COUNT(SequenceModes))||
+    const bool GI=GIScreenTraceSequenceRequested();
+    if(!SequenceEnabled(World)||Arm<0||Arm>=(GI?5:int32(UE_ARRAY_COUNT(SequenceModes)))||
         (TransportSequence.World.IsValid()&&TransportSequence.World.Get()!=&World)||Arm!=TransportSequence.Arm+1||
-        (FixedEV.IsSet()!=(Arm>0&&Arm<7))||
+        (FixedEV.IsSet()!=(!GI&&Arm>0&&Arm<7))||
         (FixedEV.IsSet()&&(!FMath::IsFinite(FixedEV.GetValue())||FixedEV.GetValue()< -10.f||FixedEV.GetValue()>16.f))||
         (Arm>1&&Arm<7&&TransportSequence.Fixed!=FixedEV))return false;
     TransportSequence.World=&World;TransportSequence.Arm=Arm;TransportSequence.Fixed=FixedEV;
     TransportSequence.Start=GFrameCounter+1;Epoch=++TransportSequence.Epoch;
-    UE_LOG(LogTemp,Display,TEXT("STUDIO_TRANSPORT_SEQUENCE_ARM arm=%d epoch=%u start=%llu mode=%s fixed=%d ev=%.7g"),Arm,Epoch,TransportSequence.Start,SequenceModes[Arm],int32(FixedEV.IsSet()),FixedEV.Get(0.f));
+    TransportSequence.ConfiguredView=nullptr;
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_TRANSPORT_SEQUENCE_ARM arm=%d epoch=%u start=%llu mode=%s fixed=%d ev=%.7g"),Arm,Epoch,TransportSequence.Start,GI?TEXT("baseline"):SequenceModes[Arm],int32(FixedEV.IsSet()),FixedEV.Get(0.f));
     return true;
 #else
     (void)World;(void)Arm;(void)FixedEV;return false;
@@ -114,7 +176,7 @@ bool SetTransportSequence(UWorld& World,int32 Arm,TOptional<float> FixedEV,uint3
 void EndTransportSequence(UWorld& World)
 {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-    if(IsInGameThread()&&TransportSequence.World.Get()==&World){TransportSequence.World.Reset();TransportSequence.Arm=INDEX_NONE;TransportSequence.Fixed.Reset();TransportSequence.Start=0;}
+    if(IsInGameThread()&&TransportSequence.World.Get()==&World){TransportSequence.World.Reset();TransportSequence.Arm=INDEX_NONE;TransportSequence.Fixed.Reset();TransportSequence.Start=0;TransportSequence.InitialGather.Reset();TransportSequence.InitialReflection.Reset();TransportSequence.ConfiguredView=nullptr;TransportSequence.ConfiguredFrame=0;}
 #else
     (void)World;
 #endif
@@ -125,7 +187,9 @@ bool ConfigureLightTransport(UWorld& World,FSceneViewFamily& Family,FStudioTrans
     static const FString CommandMode=[](){FString Value;FParse::Value(FCommandLine::Get(),TEXT("StudioLightTransport="),Value);return Value;}();
     static const bool Sequential=FParse::Param(FCommandLine::Get(),TEXT("StudioTransportSequence"));
     if(Sequential&&(!SequenceEnabled(World)||!CommandMode.IsEmpty()||TransportSequence.World.Get()!=&World||TransportSequence.Arm<0||Family.FrameCounter<TransportSequence.Start))return false;
-    const FString Mode=Sequential?FString(SequenceModes[TransportSequence.Arm]):CommandMode;
+    const bool GI=GIScreenTraceSequenceRequested();
+    if(GI&&(!Sequential||Family.Views.Num()!=1||Family.Views[0]!=TransportSequence.ConfiguredView||Family.FrameCounter!=TransportSequence.ConfiguredFrame))return false;
+    const FString Mode=Sequential?FString(GI?TEXT("baseline"):SequenceModes[TransportSequence.Arm]):CommandMode;
     if(Identity)*Identity=Sequential?FStudioTransportIdentity{TransportSequence.Epoch,TransportSequence.Start}:FStudioTransportIdentity{1,0};
     if(Mode.IsEmpty()||!IsInGameThread()||!PrivateReadback(World)||!Family.bIsMainViewFamily||Family.Views.Num()!=1||
         Family.Scene!=World.Scene||!World.GetGameViewport()||Family.RenderTarget!=World.GetGameViewport()->Viewport||

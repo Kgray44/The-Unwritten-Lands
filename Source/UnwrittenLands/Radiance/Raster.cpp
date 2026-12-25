@@ -111,6 +111,13 @@ public:
         return Client && Client->Viewport==Context.Viewport;
     }
 
+    void SetupView(FSceneViewFamily& Family,FSceneView& View) override
+    {
+#if WITH_EDITOR
+        auto* Client=LocalViewport();
+        if(Client&&Client->GetWorld())WildwoodStudio::ConfigureGIScreenTraceView(*Client->GetWorld(),Family,View);
+#endif
+    }
     void BeginRenderViewFamily(FSceneViewFamily& Family) override
     {
 #if WITH_EDITOR
@@ -204,6 +211,16 @@ public:
                     A.Mask=uint32(Flags.DirectLighting)|(uint32(Flags.GlobalIllumination)<<1)|(uint32(Flags.LumenGlobalIllumination)<<2)|(uint32(Flags.SkyLighting)<<3)|(uint32(Flags.Fog)<<4);
                     A.Fixed=Family.ExposureSettings.bFixed;A.FixedEV=Family.ExposureSettings.FixedEV100;A.Pre=View->State->GetPreExposure();
                     A.PreviousExposure=View->GetLastEyeAdaptationExposure();A.PreviousLuminance=View->GetLastAverageSceneLuminance();A.Scene=S;
+                    if(WildwoodStudio::GIScreenTraceSequenceRequested())
+                    {
+                        const auto ReadInt=[](const TCHAR* K){const auto* C=IConsoleManager::Get().FindConsoleVariable(K);return C?C->GetInt():-1;};
+                        A.GatherScreen=int32(P.LumenFinalGatherScreenTraces);A.ReflectionScreen=int32(P.LumenReflectionsScreenTraces);
+                        A.GlobalGather=ReadInt(TEXT("r.Lumen.ScreenProbeGather.ScreenTraces"));A.ScreenShow=int32(Flags.LumenScreenTraces);
+                        A.HardwareGI=ReadInt(TEXT("r.Lumen.HardwareRayTracing"));A.VSM=ReadInt(TEXT("r.Shadow.Virtual.Enable"));
+                        A.LightingMode=ReadInt(TEXT("r.Lumen.HardwareRayTracing.LightingMode"));A.RayTracing=ReadInt(TEXT("r.RayTracing"));A.ISM=ReadInt(TEXT("r.RayTracing.Geometry.InstancedStaticMeshes"));
+                        A.ExposureMethod=int32(P.AutoExposureMethod);A.Bias=P.AutoExposureBias;A.Min=P.AutoExposureMinBrightness;A.Max=P.AutoExposureMaxBrightness;
+                        A.Highlight=P.LocalExposureHighlightContrastScale;A.Shadow=P.LocalExposureShadowContrastScale;A.Bloom=P.BloomIntensity;
+                    }
                 }
                 if(S.Frame&&S.Frame>=TransportStart&&S.Frame>TransportLastSample&&S.Frame<=Family.FrameCounter&&Family.FrameCounter-S.Frame<=10)
                 {

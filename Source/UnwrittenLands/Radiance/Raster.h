@@ -21,6 +21,8 @@ struct FStudioTransportSample
 {
     uint32 Epoch=0,Mask=0;uint64 EyeFrame=0;
     bool Fixed=false;float FixedEV=0.f,Pre=0.f,PreviousExposure=0.f,PreviousLuminance=0.f;
+    int32 GatherScreen=-1,ReflectionScreen=-1,GlobalGather=-1,ScreenShow=-1,HardwareGI=-1,VSM=-1,LightingMode=-1,RayTracing=-1,ISM=-1;
+    float Bias=0.f,Min=0.f,Max=0.f,Highlight=0.f,Shadow=0.f,Bloom=0.f;int32 ExposureMethod=-1;
     FForestReading Scene;
 };
 bool ReadStudioTransport(uint32 ExpectedEpoch,FStudioTransportSample& Out);
