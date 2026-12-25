@@ -1000,6 +1000,24 @@ template<class Sampler,class Clear> void PlanShadeCoverage(TilePlan& plan,std::u
         plan.ShadeCoverageFootprints.push_back(std::move(footprint));plan.ShadePresentation.push_back(p);++plan.ShadePresentationRoles[ri];
     }
 }
+// For one mature crown the mapped terrain/biome intent is immutable across all
+// reserved signature roots. Test the geometric possibility first; lazily read
+// that exact coordinate at most once, not once per (often distant) root.
+// PhysicalConflict and original strict distance/intent comparisons are unchanged.
+template<class Sampler> bool ReservedSignatureConflict(const Placement& P,const std::vector<Placement>& Signature,double Spacing,bool ConnectedGroves,const Sampler& sample)
+{
+    bool IntentKnown=false,HighIntent=false;
+    for(const auto& Q:Signature){
+        if(PhysicalConflict(P,Q))return true;
+        if(P.Kind!=Role::Yoshino&&!ConnectedGroves)continue;
+        const double Distance=std::hypot(P.X-Q.X,P.Y-Q.Y);
+        if(P.Kind==Role::Yoshino&&Distance<Spacing)return true;
+        if(!ConnectedGroves||!(Distance<5.3))continue;
+        if(!IntentKnown){HighIntent=sample(P.X,P.Y).Biome.SignatureGroveIntent>.65;IntentKnown=true;}
+        if(HighIntent)return true;
+    }
+    return false;
+}
 template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint64_t seed,int tx,int ty,const Sampler& sample,const Clear& clear={},const CrownMetrics* metrics=nullptr,bool denseGround=true,bool ecology=true,bool farOnly=false,bool mapped=false)
 {
     TilePlan plan;plan.X=tx;plan.Y=ty;
@@ -1157,7 +1175,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
           }
         // Only actual reserved roots remove physically conflicting standard
         // mature crowns. Failed candidate searches never delete conifer/aspen.
-        std::erase_if(crowns,[&](const Placement& P){for(const auto& Q:Signature)if(PhysicalConflict(P,Q)||(P.Kind==Role::Yoshino&&std::hypot(P.X-Q.X,P.Y-Q.Y)<Spacing)||(metrics->YoshinoConnectedGroves&&sample(P.X,P.Y).Biome.SignatureGroveIntent>.65&&std::hypot(P.X-Q.X,P.Y-Q.Y)<5.3))return true;return false;});
+        std::erase_if(crowns,[&](const Placement& P){return ReservedSignatureConflict(P,Signature,Spacing,metrics->YoshinoConnectedGroves,sample);});
         for(const auto& P:Signature)if(P.X>=minX-canopyHalo&&P.X<=maxX+canopyHalo&&P.Y>=minY-canopyHalo&&P.Y<=maxY+canopyHalo)crowns.push_back(P);
     }
     // Explicit named landmark reservation uses one deterministic real
