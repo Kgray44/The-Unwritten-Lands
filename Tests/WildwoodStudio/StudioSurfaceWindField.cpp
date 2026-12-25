@@ -6,7 +6,7 @@ int main(){
     const Identity Id{1,2,3,4};
     const auto Admitted=[&](double X,double Y,double T){
         const double G=std::clamp((X-4.*T+40.)/64.,0.,1.);
-        return Node{true,Y<8.,Id,T,X,Y,3.+G,1.,G};
+        return Node{true,Y<8.,Id,T,X,Y,3.+G,1.,G,6.};
     };
     Field A,B;assert(A.Build(0.,0.,2.,Admitted)&&B.Build(0.,0.,2.5,Admitted));
     assert(A.ValidCount==81&&A.WetCount>0&&A.OriginX==-32.&&A.OriginY==-32.);
@@ -27,9 +27,15 @@ int main(){
     assert(BlendAt(A,B,2.75,Blend)&&std::abs(Blend-.5)<1.e-10);
     assert(!BlendAt(A,B,3.51,Blend));
     const auto Packed=Pixels(A);const auto& N=A.Nodes[0];
-    assert(Packed[0][0]==float(N.WindX)&&Packed[0][1]==float(N.WindY)&&Packed[0][2]==float(N.Gust)&&Packed[0][3]==1.f);
+    assert(Packed[0][0]==float(N.WindX)&&Packed[0][1]==float(N.WindY)&&Packed[0][2]==float(N.FetchM)&&Packed[0][3]==1.f);
     const auto Gapped=Pixels(Gap);assert(Gapped[40][3]==0.f&&Gapped[40][0]==0.f);
     Field Shifted;assert(Shifted.Build(32.,0.,2.5,Admitted)&&!Compatible(A,Shifted));
     auto Replaced=B;Replaced.Id.Weather++;assert(!Compatible(A,Replaced));
+    auto Wet=[](double X,double){return FetchContact{X>=-5.,2.};};
+    assert(UpwindFetch(0.,0.,3.,0.,{true,2.},Wet)==5.);
+    assert(UpwindFetch(0.,0.,0.,0.,{true,2.},Wet)==0.);
+    assert(UpwindFetch(0.,0.,3.,0.,{false,2.},Wet)==0.);
+    assert(UpwindFetch(0.,0.,3.,0.,{true,2.},[](double X,double){return FetchContact{true,X< -2.?1.:2.};})==2.);
+    assert(UpwindFetch(0.,0.,3.,0.,{true,2.},[](double,double){return FetchContact{true,2.};})==24.);
     std::printf("STUDIO SURFACE WIND PORTABLE PASS cells=%u wet=%u front=%.6f behind=%.6f response_front=%.6f response_behind=%.6f\n",A.ValidCount,A.WetCount,Front.WindX,Behind.WindX,OpticalResponse(Front),OpticalResponse(Behind));
 }
