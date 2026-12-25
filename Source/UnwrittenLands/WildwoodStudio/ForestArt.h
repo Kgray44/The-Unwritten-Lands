@@ -10,6 +10,7 @@
 #include "ForestEcology.h"
 #include "GroundCanopyResponse.h"
 #include "GrassSward.h"
+#include "FernNaturalSelection.h"
 #include "GroundArtCandidate.h"
 namespace WildwoodStudio::ForestArt
 {
@@ -79,6 +80,7 @@ struct CrownMetrics
     std::array<std::array<ScanDimensions,17>,unsigned(Role::Count)> Scans{};
     bool MossColonies=false; // isolated source-approved native display trial
     unsigned GrassSwardTier=0; // private capped near-only root children, zero ordinary
+    bool FernNaturalScale=false; // isolated visual trial, never ordinary settings
     bool CanopyGroundResponse=false; // private A/B, never ordinary field/forest identity
     const ScanDimensions* Scan(Role kind,unsigned variant)const
     {
@@ -117,6 +119,7 @@ struct TilePlan
     unsigned GeologySampled=0,GeologyHabitat=0,GeologyRollRejected=0,GeologyFitRejected=0,GeologyClearanceRejected=0;
     unsigned GrassSwardTier=0,GrassSwardTarget=0,GrassSwardRequested=0,GrassSwardAccepted=0,GrassSwardParents=0;double GrassSwardAreaM2=0.,GrassSwardEnvelopeM2=0.;
     unsigned MossColonyRequested=0,MossColonyAccepted=0,MossColonyRejected=0;
+    unsigned FernNaturalSeen=0,FernNaturalAdjusted=0;std::array<unsigned,3> FernNaturalClasses{};double FernOldMaxWidth=0.,FernNewMaxWidth=0.;
     std::array<unsigned,3> CanopyGroundOpportunity{},CanopyGroundUnplanted{};
 };
 struct NoExtraClearance {bool operator()(const Placement&)const{return true;}};
@@ -1362,6 +1365,26 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
         }
     }
     if(denseGround&&ecology&&metrics&&metrics->GrassSwardTier&&!farOnly)AppendGrassSward(plan,seed,sample,Accept,*metrics,crowns,midstory);
+    // Final visual-only pass after canonical identity and clearance are committed.
+    // Same role, physical root, heel envelope, orientation, assembly and contact.
+    // Never expand any original source dimension or change nonfern placements.
+    if(denseGround&&ecology&&metrics&&metrics->FernNaturalScale&&!farOnly)
+    {
+        std::array<Ecology::FernNatural::Dimensions,4> D{};
+        for(unsigned v=0;v<D.size();++v)if(const auto* S=metrics->Scan(Role::Fern,v))D[v]={S->WidthM,S->DepthM,S->HeightM};
+        for(auto& p:plan.Items)
+        {
+            if(p.Kind!=Role::Fern||p.Interaction!=Contact::Rooted||p.Variant>=D.size()||!D[p.Variant].Valid()||p.OriginalVisualRole!=Role::Count)continue;
+            const auto H=sample(p.X,p.Y);if(!H.Valid||H.Wet||H.Channel||H.WaterDepthM>.001)continue;
+            const double Shade=p.GroundCanopyLight>=0.?1.-p.GroundCanopyLight:H.CanopyPotential*(1.-.45*H.Exposure);
+            const double Patch=Region(p.X,p.Y,5.8,seed,0xca019ull);
+            const auto C=Ecology::FernNatural::Select(p.Id,p.Variant,p.Scale,D,{H.Moisture,Shade,H.Exposure,H.DrainageDistanceM,Patch});
+            ++plan.FernNaturalSeen;++plan.FernNaturalClasses[unsigned(C.Class)];
+            plan.FernOldMaxWidth=std::max(plan.FernOldMaxWidth,p.Scale*std::max(D[p.Variant].X,D[p.Variant].Y));
+            if(C.Changed){p.Variant=C.Variant;p.Scale=C.Scale;++plan.FernNaturalAdjusted;}
+            plan.FernNewMaxWidth=std::max(plan.FernNewMaxWidth,p.Scale*std::max(D[p.Variant].X,D[p.Variant].Y));
+        }
+    }
     std::sort(plan.Items.begin(),plan.Items.end(),[](const Placement& a,const Placement& b){return a.Id<b.Id;});
     return plan;
 }
