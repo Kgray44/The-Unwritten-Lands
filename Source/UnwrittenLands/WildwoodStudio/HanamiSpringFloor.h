@@ -9,7 +9,9 @@ namespace WildwoodStudio::HanamiSpringFloor
 // geometry owner, weather clock or additional population writer.
 inline bool Named(std::string_view name)
 {
-    return name=="rosewater-hollow"||name=="rosewater-first-walk-study";
+    return name=="rosewater-hollow"||name=="rosewater-first-walk-study"||
+        name=="rosewater-hollow-v2"||name=="rosewater-hollow-v3"||name=="rosewater-hollow-v4"||
+        name=="rosewater-hollow-v5"||name=="rosewater-hollow-v6";
 }
 inline double RegionStrength(std::uint32_t id)
 {
@@ -19,7 +21,9 @@ inline double RegionStrength(std::uint32_t id)
     case 0x48410114u:return 1.;  // sunlit meadow
     case 0x48410115u:return .92; // island crown
     case 0x48410116u:return .30; // distant mixed ridge
-    case 0x48410117u:return .70; // outlet mosaic
+    case 0x48410117u:return .70; // southern riparian groves / outlet mosaic
+    case 0x48410208u:return .95; // eastern flowering groves
+    case 0x48410309u:return .88; // northern flowering groves
     default:return 0.;           // dark mixed background remains itself
     }
 }
