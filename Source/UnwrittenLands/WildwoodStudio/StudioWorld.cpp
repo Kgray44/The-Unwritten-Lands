@@ -32,6 +32,7 @@
 #include "StudioWaterMesh.h"
 #include "StudioWaterNative.h"
 #include "StudioWaterWeatherWitness.h"
+#include "StudioWaterClearFilmWitness.h"
 #include "StudioHydraulicWitness.h"
 #include "StudioArrivalPlan.h"
 #include "StudioRoute.h"
@@ -665,7 +666,15 @@ bool AIsland::BuildStudio()
 #endif
     }
     const bool WaterOpticsTrial=WaterOpticsV1Trial||WaterOpticsV2Trial||WaterOpticsV3Trial||WaterLocalAirTrial;
+    const auto ClearFilmArm=WildwoodStudio::WaterClearFilm::Requested(GetWorld(),HasAuthority());
+    if(ClearFilmArm==WildwoodStudio::WaterClearFilm::Arm::Invalid||
+        (ClearFilmArm!=WildwoodStudio::WaterClearFilm::Arm::Ordinary&&(WaterOpticsTrial||WildwoodStudio::LocalPreviewRequested())))return false;
     UMaterialInterface* StudioWaterMaterial=CreekMaterial;
+    if(ClearFilmArm!=WildwoodStudio::WaterClearFilm::Arm::Ordinary){
+        if(CreekMaterial->GetPathName()!=WildwoodStudio::WaterClearFilm::Path(WildwoodStudio::WaterClearFilm::Arm::Original))return false;
+        if(ClearFilmArm==WildwoodStudio::WaterClearFilm::Arm::Clear)StudioWaterMaterial=LoadObject<UMaterialInterface>(nullptr,WildwoodStudio::WaterClearFilm::Path(ClearFilmArm));
+        if(!StudioWaterMaterial||StudioWaterMaterial->GetPathName()!=WildwoodStudio::WaterClearFilm::Path(ClearFilmArm)||!StudioWaterMaterial->GetShadingModels().HasShadingModel(MSM_SingleLayerWater))return false;
+    }
     if(WaterOpticsTrial){
         StudioWaterMaterial=LoadObject<UMaterialInterface>(nullptr,WaterPixelFootprintTrial?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterPixelFootprint.M_WildwoodStudioInlandWaterPixelFootprint"):WaterLocalAirSpectrumTrial?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterLocalAirSpectrum.M_WildwoodStudioInlandWaterLocalAirSpectrum"):WaterLocalAirTrial?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterLocalAir.M_WildwoodStudioInlandWaterLocalAir"):WaterOpticsV3Trial?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterV3.M_WildwoodStudioInlandWaterV3"):WaterOpticsV2Trial?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterV2.M_WildwoodStudioInlandWaterV2"):TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWater.M_WildwoodStudioInlandWater"));
         if(!StudioWaterMaterial||!StudioWaterMaterial->GetShadingModels().HasShadingModel(MSM_SingleLayerWater))return false;
@@ -772,6 +781,7 @@ bool AIsland::BuildStudio()
     StreamWater->SetScalarParameterValue(TEXT("SwellGain"),0.f);
     StreamWater->SetScalarParameterValue(TEXT("SwashReach"),0.f);
     StreamWater->SetVectorParameterValue(TEXT("RiverJet"),FLinearColor(0.f,0.f,0.f,0.f));
+    if(ClearFilmArm!=WildwoodStudio::WaterClearFilm::Arm::Ordinary&&!WildwoodStudio::WaterClearFilm::Read(*Sea,ClearFilmArm,TEXT("Bind"),true))return false;
     if(WaterOpticsTrial){
         const double LocalTime=GetWorld()->GetTimeSeconds();const auto* ClockState=GetWorld()->GetGameState();
         const double ServerTime=ClockState?ClockState->GetServerWorldTimeSeconds():LocalTime;
@@ -890,6 +900,10 @@ bool AIsland::StudioGroundTextureReadback(const FString& Stage,bool Log) const
     }
     const bool CC0Ready=StudioRun->CC0Trial.TextureReady(Stage,Log)&&StudioRun->CC0Textures.Ready(Stage,Log);
     bool ReadyWater=true;
+    const auto ClearFilmArm=WildwoodStudio::WaterClearFilm::Requested(GetWorld(),HasAuthority());
+    if(ClearFilmArm!=WildwoodStudio::WaterClearFilm::Arm::Ordinary){
+        if(ClearFilmArm==WildwoodStudio::WaterClearFilm::Arm::Invalid||!WildwoodStudio::WaterClearFilm::Read(*Sea,ClearFilmArm,Stage,Log))return false;
+    }
     const bool WaterOpticsV2Read=FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterOpticsV2Trial"));
     const bool WaterOpticsV3Read=FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterOpticsV3Trial"));
     const bool WaterLocalAirSpectrumRead=FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterLocalAirSpectrumTrial"));
