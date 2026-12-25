@@ -17,7 +17,7 @@ class HanamiNative(unittest.TestCase):
   self.assertIn('STUDIO_HANAMI_YOSHINO_INSTANCE',n)
  def test_population_signature_not_generic_hardwood(self):
   b=read('WildwoodStudio/StudioBiomePopulation.h');f=read('WildwoodStudio/ForestArt.h')
-  self.assertIn('L.LineageId==AdmittedSignature',b);self.assertIn('double(C.Hardwood)',b)
+  self.assertIn('L.LineageId==AdmittedSignature',b);self.assertIn('SignatureLineage!=BiomeRecipe::SignatureLineage::YoshinoCherry',b);self.assertIn('double(C.Hardwood)',b)
   self.assertIn('metrics&&metrics->Yoshino?s.Biome.YoshinoShare:0.',f)
   for tok in ('Role::Yoshino?1.:factor','p.YoshinoProxyRadiusM','std::hypot(p.X-other.X,p.Y-other.Y)<7.5','Role::Yoshino)continue;'):self.assertIn(tok,f)
  def test_real_walk_and_no_fake_geography(self):

@@ -13,7 +13,7 @@ class Frozen
     std::uint32_t AdmittedSignature=0;
 public:
     bool Begin(const BiomeRecipe::Recipe& In,const TerrainRecipe& Terrain,std::uint32_t SignatureLineage=0){
-        if(Data)return false;
+        if(Data||(SignatureLineage&&SignatureLineage!=BiomeRecipe::SignatureLineage::YoshinoCherry))return false; // no unknown lineage becomes Yoshino
         const auto Id=In.Fingerprint(Terrain);
         if(!Id)return false;
         Data=In;Key=*Id;AdmittedSignature=SignatureLineage;return true;

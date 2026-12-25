@@ -6,7 +6,7 @@ namespace Unwritten::Hanami
 using WildwoodStudio::TerrainSample;
 using WildwoodStudio::TerrainRecipe;
 namespace Map=WildwoodStudio::BiomeRecipe;
-inline constexpr std::uint32_t YoshinoLineage=0x48410101u;
+inline constexpr std::uint32_t YoshinoLineage=Map::SignatureLineage::YoshinoCherry;
 inline constexpr std::uint32_t WalkRevision=1u;
 struct Point{double X=0.,Y=0.,Z=0.;};
 struct Walk
