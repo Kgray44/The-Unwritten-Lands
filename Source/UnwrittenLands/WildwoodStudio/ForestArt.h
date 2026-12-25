@@ -21,6 +21,7 @@ using Verdant::Lantern::Rules::Mix;
 using Verdant::Lantern::Rules::Unit;
 inline constexpr double TileM=16., PatchStepM=4.5, CanopyStepM=6.2, Pi=3.141592653589793;
 inline constexpr unsigned TileBudget=320, CanopyBudget=12;
+inline constexpr unsigned IndyAdultYoshinoVariant=4; // reserve B-D ordinals for the distinct independently qualified Yoshino family
 enum class Role:unsigned char { Spruce,Aspen,SpruceYoung,AspenYoung,Fern,Grass,Flower,Moss,Stone,Root,Deadwood,Stump,Cliff,AlderYoung,ShrubMiddle,ShrubFringe,Nettle,LivingMoss,ScanDeadfall,ScanRoot,GroundBranch,GroundTuft,GroundCelandine,OakCohort,Yoshino,Count };
 enum class Assembly:unsigned char { Canopy,FernBed,Deadfall,Regrowth,RockRidge,EdgeMeadow,GroundMass,TrunkGrove,GapSuccession,LargeDeadfall,RiverShelf,RockCompanion,CC0Visual,Midstory,Bedrock,Scree,GroundAccent,GrassSward,ShadeUnderstory,ShadeCoverage };
 enum class Contact:unsigned char { None,Rooted,Trunk,Obstacle };
@@ -89,6 +90,7 @@ struct CrownMetrics
     bool ShadeUnderstory=false; // isolated native visual trial, never default
     bool OakCohort=false; double OakProxyRadiusM=0.,OakProxyHalfHeightM=0.;
     bool Yoshino=false;double YoshinoProxyRadiusM=0.,YoshinoProxyHalfHeightM=0.,YoshinoProxyEmbedM=0.;
+    bool IndyAdult=false;double IndyAdultRadiusM=0.,IndyAdultHalfM=0.,IndyAdultEmbedM=0.,IndyAdultSeatM=0.;
     bool YoshinoRootedMicrocells=false;bool YoshinoConnectedGroves=false;bool YoshinoInteriorCohorts=false;bool YoshinoLandmark=false;double YoshinoLandmarkX=0.,YoshinoLandmarkY=0.;
     const ScanDimensions* Scan(Role kind,unsigned variant)const
     {
@@ -164,7 +166,7 @@ constexpr bool GroundAccent(Role k){return k>=Role::GroundBranch&&k<=Role::Groun
 constexpr bool GroundAccentLiving(Role k){return k==Role::GroundTuft||k==Role::GroundCelandine;}
 constexpr bool Rooted(Role k){return GroundAccentLiving(k)|| k==Role::Fern||k==Role::Grass||k==Role::Flower||CC0Living(k);}
 constexpr bool Ecological(Assembly a){return a==Assembly::Bedrock||a==Assembly::Scree||a==Assembly::Midstory||a==Assembly::TrunkGrove||a==Assembly::GapSuccession||a==Assembly::LargeDeadfall||a==Assembly::RiverShelf||a==Assembly::RockCompanion;}
-constexpr unsigned Variants(Role k){switch(k){case Role::Spruce:case Role::Aspen:return 3;case Role::SpruceYoung:case Role::AspenYoung:case Role::OakCohort:case Role::Yoshino:return 1;case Role::AlderYoung:return 3;case Role::ShrubMiddle:case Role::ShrubFringe:return 4;case Role::GroundBranch:return 3;case Role::GroundTuft:case Role::GroundCelandine:return 5;case Role::Nettle:return 6;case Role::LivingMoss:return 12;case Role::ScanDeadfall:case Role::ScanRoot:return 1;case Role::Fern:return 4;case Role::Grass:return 17;case Role::Flower:return 5;case Role::Moss:return 6;case Role::Root:return 2;case Role::Stone:case Role::Deadwood:case Role::Stump:case Role::Cliff:return 1;default:return 0;}}
+constexpr unsigned Variants(Role k){switch(k){case Role::Spruce:case Role::Aspen:return 3;case Role::SpruceYoung:case Role::AspenYoung:case Role::OakCohort:return 1;case Role::Yoshino:return 5;case Role::AlderYoung:return 3;case Role::ShrubMiddle:case Role::ShrubFringe:return 4;case Role::GroundBranch:return 3;case Role::GroundTuft:case Role::GroundCelandine:return 5;case Role::Nettle:return 6;case Role::LivingMoss:return 12;case Role::ScanDeadfall:case Role::ScanRoot:return 1;case Role::Fern:return 4;case Role::Grass:return 17;case Role::Flower:return 5;case Role::Moss:return 6;case Role::Root:return 2;case Role::Stone:case Role::Deadwood:case Role::Stump:case Role::Cliff:return 1;default:return 0;}}
 constexpr unsigned Variant(Role k,std::uint64_t seed,bool interior)
 {
     if(k==Role::Fern){constexpr unsigned large[]={1,2},small[]={0,3};return interior?large[seed%2]:small[seed%2];}
@@ -891,6 +893,24 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
     // No extra terrain reads in ordinary V1. Only the named recipe caller
     // enables this branch; caller clearance remains independent.
     const auto Accept=[&](const Placement& P){return clear(P)&&(!mapped||BiomeAdmits(sample(P.X,P.Y),P));};
+    // Only replace an existing mature cherry candidate, not an additional tree.
+    // The original stable identity, yaw, native scale, assembly and heel reserve
+    // survive. Actual source fit and separate habitat are hard gates.
+    const auto AdmitCherryVisual=[&](Placement& P,const Site& H){
+        if(P.Kind!=Role::Yoshino||!metrics||!metrics->IndyAdult)return Accept(P);
+        const double R=metrics->IndyAdultRadiusM,Half=metrics->IndyAdultHalfM,E=metrics->IndyAdultEmbedM,Seat=metrics->IndyAdultSeatM;
+        if(!(metrics->Scan(Role::Yoshino,IndyAdultYoshinoVariant)&&R>=.04&&R<=.48&&Half>=R&&Half<=.45&&E>=.04&&E<=.20&&Seat>=.35&&Seat<=1.50))return false;
+        const auto& B=H.Biome;
+        if(B.Active&&B.Age>=.55&&B.YoshinoShare>.28&&H.Moisture>=.30&&H.Moisture<=.90&&H.Exposure>=.20&&H.Exposure<=.82&&
+           H.RockPotential<.65&&Safe(H,.26,3.)&&!H.Wet&&H.WaterDepthM<=.001&&Unit(P.Id^0x494e44594144554cull)<.42){
+            bool Seated=true;for(unsigned Q=0;Q<8;++Q){const double A=Q*Pi/4.;const auto N=sample(P.X+Seat*std::cos(A),P.Y+Seat*std::sin(A));
+                if(!Safe(N,.26,3.)||N.Wet||N.WaterDepthM>.001||std::abs(N.HeightM-H.HeightM)>.11)Seated=false;}
+            if(Seated){auto C=P;C.Variant=IndyAdultYoshinoVariant;C.YoshinoProxyRadiusM=R;C.YoshinoProxyHalfHeightM=Half;C.EmbedM=E;C.Z=H.HeightM-E;
+                if(Accept(C)){P=C;return true;}}
+        }
+        return Accept(P);
+    };
+
 
     std::vector<Placement> crowns,candidates;
     const double minX=tx*TileM,maxX=minX+TileM,minY=ty*TileM,maxY=minY+TileM;
@@ -954,7 +974,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             if(!(p.YoshinoProxyRadiusM>=.04&&p.YoshinoProxyRadiusM<=.48&&p.YoshinoProxyHalfHeightM>=p.YoshinoProxyRadiusM&&p.YoshinoProxyHalfHeightM<=.45&&p.EmbedM>=.04&&p.EmbedM<=.20&&std::isfinite(p.EmbedM)))continue;
             bool Seat=true;for(unsigned Q=0;Q<8;++Q){const double A=Q*Pi/4.,R=std::max(.35,p.YoshinoProxyRadiusM);const auto H=sample(x+R*std::cos(A),y+R*std::sin(A));if(!Safe(H,.26,3.)||H.Wet||H.WaterDepthM>.001||std::abs(H.HeightM-s.HeightM)>.11)Seat=false;}if(!Seat)continue;
         }
-        apply(p,s);if(Accept(p))crowns.push_back(p);
+        apply(p,s);if(AdmitCherryVisual(p,s))crowns.push_back(p);
       }
     // V5 rooted signature microcells: a 7m reservation cell searches its
     // four 3.5m-spaced subcell centres plus its midpoint for one physically
@@ -1012,7 +1032,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
                 }
                 Placement P{Mix(K),K,Assembly::Canopy,Role::Yoshino,0u,X,Y,0.,0.,0.,1.,2.*Pi*Unit(K),1.,0.,.60,metrics->YoshinoProxyEmbedM,Contact::Trunk};
                 P.YoshinoProxyRadiusM=metrics->YoshinoProxyRadiusM;P.YoshinoProxyHalfHeightM=metrics->YoshinoProxyHalfHeightM;apply(P,H);
-                if(!Accept(P))continue;
+                if(!AdmitCherryVisual(P,H))continue;
                 bool Blocked=false;for(const auto& Q:Signature)if(std::abs(Q.X-X)<=Spacing&&std::abs(Q.Y-Y)<=Spacing&&(std::hypot(Q.X-X,Q.Y-Y)<Spacing||PhysicalConflict(Q,P))){Blocked=true;break;}
                 if(Blocked)continue;
                 const double Rank=Probability+.025*(1.-H.Slope/.26)+.005*Unit(K^Mix(Ordinal));

@@ -7,6 +7,20 @@
 #include "StudioMixedForestWalk.h"
 #include "StudioBiomePopulation.h"
 #include "HanamiFirstWalk.h"
+#include "HanamiNaturalPassage.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT && __has_include("StudioHanamiPassagePrivate.h")
+#include "StudioHanamiPassagePrivate.h"
+#define STUDIO_HANAMI_PASSAGE_PIN 1
+#else
+#define STUDIO_HANAMI_PASSAGE_PIN 0
+#endif
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT && __has_include("StudioHanamiIndyPassagePrivate.h")
+#include "StudioHanamiIndyPassagePrivate.h"
+#define STUDIO_HANAMI_INDY_PASSAGE_PIN 1
+#else
+#define STUDIO_HANAMI_INDY_PASSAGE_PIN 0
+#endif
+
 #include "HanamiMappedBiome.h"
 #include "Misc/FileHelper.h"
 #include "HAL/FileManager.h"
@@ -70,6 +84,7 @@ struct FWildwoodStudioRun
     WildwoodStudio::TerrainField Field;
     WildwoodStudio::BiomePopulation::Frozen Biome;
     Unwritten::Hanami::Walk HanamiWalk;
+    bool HanamiPassage=false; // private source-known obstruction avoidance; no full visual clearance claim
     uint64 PopulationSeed=StudioSeed;
     WildwoodStudio::AdaptiveMesh Mesh;
     WildwoodStudio::ForestArt::CrownMetrics Crowns;
@@ -206,7 +221,26 @@ bool BeginBiomePopulation(FWildwoodStudioRun& Run,const UWorld* World,const Wild
         }
         if(!Data||!Run.Biome.Begin(*Data,Spec,HanamiNative?Unwritten::Hanami::YoshinoLineage:0u,HanamiNative&&(WildwoodStudio::HanamiMappedV4Requested()||WildwoodStudio::HanamiMappedV5Requested()||WildwoodStudio::HanamiMappedV6Requested()||WildwoodStudio::HanamiMappedV7Requested()))){UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_SOURCE_HOLD no compatible source-terrain stream approach and grove"));return false;}
         Run.PopulationSeed=Run.Biome.Seed(Spec.Seed);
-        if(HanamiNative){Run.HanamiWalk=Walk;UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_NATIVE_PLAN approach=%.6f,%.6f grove=%.6f,%.6f bank=%.6f,%.6f wet=%.6f,%.6f meadow=%d geography=rosewater_lake_candidate lake_qualified=0 island_qualified=0 petals_qualified=0"),Walk.Approach.X,Walk.Approach.Y,Walk.Grove.X,Walk.Grove.Y,Walk.Bank.X,Walk.Bank.Y,Walk.WetReach.X,Walk.WetReach.Y,int32(Walk.MeadowFound));return true;}
+        if(HanamiNative){
+            const bool PassageRequested=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiNaturalPassageTrial"));
+            if(PassageRequested){
+#if STUDIO_HANAMI_PASSAGE_PIN
+                if(!WildwoodStudio::HanamiPassage::Private::AProfile.Valid())return false;
+                if(WildwoodStudio::HanamiIndyAdultRequested()){
+#if STUDIO_HANAMI_INDY_PASSAGE_PIN
+                    if(!WildwoodStudio::HanamiPassage::Private::IndyAProfile.Valid())return false;
+#else
+                    return false;
+#endif
+                }
+
+                Run.HanamiPassage=true;
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_NATURAL_PASSAGE admitted=1 source_form=A native_scale=1 lower_wood_slab_m=1.8 cells=%d known_wood_only=1 leaf_clearance=0 full_body_clearance=0"),int32(WildwoodStudio::HanamiPassage::Private::AProfile.Cells.size()));
+#else
+                return false;
+#endif
+            }
+            Run.HanamiWalk=Walk;UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_NATIVE_PLAN approach=%.6f,%.6f grove=%.6f,%.6f bank=%.6f,%.6f wet=%.6f,%.6f meadow=%d geography=rosewater_lake_candidate lake_qualified=0 island_qualified=0 petals_qualified=0"),Walk.Approach.X,Walk.Approach.Y,Walk.Grove.X,Walk.Grove.Y,Walk.Bank.X,Walk.Bank.Y,Walk.WetReach.X,Walk.WetReach.Y,int32(Walk.MeadowFound));return true;}
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SOURCE_STUDY recipe=%s fingerprint=%016llx population_seed=%016llx terrain_seed=%016llx approach_m=%.3f,%.3f grove_m=%.3f,%.3f bank_m=%.3f,%.3f water_m=%.3f,%.3f meadow=%d lineage=%u native_cherry_assets=0 native_walk_qualified=0 lake_qualified=0 island_qualified=0 petals=0 release=0"),UTF8_TO_TCHAR(Data->Name.c_str()),static_cast<uint64>(Run.Biome.Fingerprint()),Run.PopulationSeed,Spec.Seed,Walk.Approach.X,Walk.Approach.Y,Walk.Grove.X,Walk.Grove.Y,Walk.Bank.X,Walk.Bank.Y,Walk.WetReach.X,Walk.WetReach.Y,int32(Walk.MeadowFound),Unwritten::Hanami::YoshinoLineage);
         UE_LOG(LogTemp,Display,TEXT("STUDIO_BIOME_POPULATION recipe=%s fingerprint=%016llx population_seed=%016llx terrain_seed=%016llx regions=%llu mature_palette=spruce_conifer,aspen_pioneer hardwood_unbound=1 wetwood_mature_unbound=1 signature_assets_unbound=1 disposable=1"),UTF8_TO_TCHAR(Data->Name.c_str()),static_cast<uint64>(Run.Biome.Fingerprint()),Run.PopulationSeed,Spec.Seed,static_cast<uint64>(Data->Size));
         return true;
@@ -288,6 +322,29 @@ bool ClearStudioArt(const FWildwoodStudioRun& Run,const WildwoodStudio::ForestAr
     if(Delta.SizeSquared()<=FMath::Square(2.+P.HeelRadiusM))return false;
     // New physical ecology parents may not obstruct the already-qualified
     // scenic arrival heading. Low rooted foliage remains freely walkable.
+    if(Run.HanamiPassage&&P.Kind==Role::Yoshino){
+#if STUDIO_HANAMI_PASSAGE_PIN
+        if(P.Scale!=1.)return false;
+        namespace Passage=WildwoodStudio::HanamiPassage;
+        const Passage::Profile* SourceProfile=&Passage::Private::AProfile;
+        if(P.Variant!=0){
+#if STUDIO_HANAMI_INDY_PASSAGE_PIN
+            if(P.Variant!=IndyAdultYoshinoVariant)return false;
+            SourceProfile=&Passage::Private::IndyAProfile;
+#else
+            return false;
+#endif
+        }
+        const Passage::Tree Tree{P.X,P.Y,P.Z,P.Yaw,P.Scale};
+        const auto Check=[&](const Unwritten::Hanami::Point& A,const Unwritten::Hanami::Point& B){
+            return Passage::KnownWoodPassage(*SourceProfile,Tree,{A.X,A.Y,A.Z},{B.X,B.Y,B.Z},
+                [&](double X,double Y){return PopulationSite(Run,X,Y);});};
+        const auto First=Check(Run.HanamiWalk.Approach,Run.HanamiWalk.Grove),Second=Check(Run.HanamiWalk.Grove,Run.HanamiWalk.Bank);
+        if(!First.Valid||!Second.Valid||First.KnownWoodIntersects||Second.KnownWoodIntersects)return false;
+#else
+        return false;
+#endif
+    }
     if(Run.HanamiWalk.Found&&(P.Interaction==Contact::Trunk||P.Interaction==Contact::Obstacle)){
         const auto NearSegment=[&](const Unwritten::Hanami::Point& A,const Unwritten::Hanami::Point& B){
             const FVector2D Start(A.X,A.Y),Direction(B.X-A.X,B.Y-A.Y),V=FVector2D(P.X,P.Y)-Start;
