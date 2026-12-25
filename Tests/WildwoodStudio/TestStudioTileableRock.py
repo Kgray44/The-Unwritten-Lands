@@ -23,4 +23,13 @@ class Test(unittest.TestCase):
         self.assertIn("!bTileableWitness||!bTrial",src);self.assertIn("bTileable?TileableRock:bSlopeLayerDiagnostic",src);self.assertIn("bTileable?TileableRockBase:RockBase",src)
         self.assertIn("WayfinderTest-Studio-Coverage-SteepSlope-TileableRock-",src);self.assertIn("actual tileable rock final close camera refused",hud)
         self.assertIn("&&!bTileableRock",w)
+        ordinary=(ROOT/"Source/UnwrittenLands/WildwoodStudio/StudioRoute.h").read_text()
+        reviewed=(ROOT/"Source/UnwrittenLands/WildwoodStudio/StudioReviewedPreviewNative.cpp").read_text()
+        bermuda=(ROOT/"Source/UnwrittenLands/WildwoodStudio/StudioBermudaTrialNative.cpp").read_text()
+        for flag in ("StudioTileableRockTrial","StudioTileableRockWitness","StudioGustStreamlineWitness"):
+            token='TEXT("'+flag+'")'
+            self.assertIn(token,ordinary)
+            self.assertIn(token,bermuda)
+            self.assertNotIn(token,reviewed)
+
 if __name__=="__main__":unittest.main()
