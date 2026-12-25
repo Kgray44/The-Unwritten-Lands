@@ -18,6 +18,7 @@
 #include "StudioArrivalPlan.h"
 #include "StudioRoute.h"
 #include "StudioGroundNative.h"
+#include "StudioDuffBedsScope.h"
 #include "ForestArtNative.h"
 #include "ForestArt.h"
 #include "StudioGroundLifeNative.h"
@@ -700,6 +701,19 @@ bool AIsland::StudioGroundTextureReadback(const FString& Stage,bool Log) const
             (!bWetFilmTrial||(HasFilm&&FMath::IsNearlyEqual(ReadFilm,LastWetness,.0001f)));
         if(Log)UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_WET_FILM stage=%s trial=%d ready=%d has_scalar=%d scalar=%.6f owner=%.6f written=%.6f rain=%.6f base=%s"),*Stage,int32(bWetFilmTrial),int32(FilmReady),int32(HasFilm),ReadFilm,OwnerFilm,LastWetness,RainStrength(WeatherTime),*BasePath);
         ReadyGround=ReadyGround&&FilmReady;
+    }
+    if(FParse::Param(FCommandLine::Get(),TEXT("StudioDuffHabitatOpticsWitness"))){
+        const bool bHabitatTrial=FParse::Param(FCommandLine::Get(),TEXT("StudioDuffHabitatOpticsTrial"));
+        const auto* HabitatClock=GetWorld()->GetGameState();
+        const double HabitatTime=HabitatClock?HabitatClock->GetServerWorldTimeSeconds():GetWorld()->GetTimeSeconds();
+        const float OwnerHabitatFilm=GroundWetness(HabitatTime);float ReadHabitatFilm=-1.f;
+        const FString HabitatBase=Soil&&Soil->GetMaterial()?Soil->GetMaterial()->GetPathName():FString();
+        const bool HasHabitatFilm=Soil&&Soil->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("GroundWetness")),ReadHabitatFilm);
+        const bool HabitatReady=WildwoodStudio::DuffHabitatOpticsScope(FCommandLine::Get())&&Soil&&Surface->GetMaterial(0)==Soil&&LastWetness>=0.f&&
+            FMath::IsNearlyEqual(LastWetness,OwnerHabitatFilm,.002f)&&HabitatBase==(bHabitatTrial?WildwoodStudio::DuffHabitatMaster:WildwoodStudio::DuffTileableMaster)&&
+            (bHabitatTrial?(HasHabitatFilm&&FMath::IsNearlyEqual(ReadHabitatFilm,LastWetness,.0001f)):!HasHabitatFilm);
+        if(Log)UE_LOG(LogTemp,Display,TEXT("STUDIO_DUFF_HABITAT_OWNER stage=%s trial=%d ready=%d has_scalar=%d scalar=%.6f owner=%.6f written=%.6f rain=%.6f base=%s"),*Stage,int32(bHabitatTrial),int32(HabitatReady),int32(HasHabitatFilm),ReadHabitatFilm,OwnerHabitatFilm,LastWetness,RainStrength(HabitatTime),*HabitatBase);
+        ReadyGround=ReadyGround&&HabitatReady;
     }
     const bool CC0Ready=StudioRun->CC0Trial.TextureReady(Stage,Log)&&StudioRun->CC0Textures.Ready(Stage,Log);
     bool ReadyWater=true;

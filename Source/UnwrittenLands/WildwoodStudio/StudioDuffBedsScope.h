@@ -12,17 +12,37 @@ inline bool DuffBedsScope(const TCHAR* Line){
     if(!FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))||!FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-DuffBeds-")))return false;
     for(const TCHAR* Flag:{TEXT("WildwoodStudioGroundTrial"),TEXT("WildwoodStudioProject"),TEXT("SaveToUserDir"),TEXT("WaymarkTest"),TEXT("RenderOffscreen"),TEXT("WildwoodStudioCoverage"),TEXT("StudioSeatWitness"),TEXT("StudioGroundLifeWitness"),TEXT("StudioCC0Production"),TEXT("StudioReferenceVolume")})if(!FParse::Param(Line,Flag))return false;
     for(const TCHAR* Flag:{TEXT("StudioLitterDrifts"),TEXT("StudioWaveActionPreview"),TEXT("StudioWaveActionLinearSeed"),TEXT("StudioGroundEcologyV2"),TEXT("StudioGroundEcologyV3"),TEXT("StudioSteepSlopeMaterial"),TEXT("StudioSteepSlopeMaterialV2"),TEXT("StudioSteepSlopeMaterialV3"),TEXT("StudioTileableRockTrial"),TEXT("StudioGroundWetFilmTrial"),TEXT("StudioRockShelfReliefTrial"),TEXT("StudioSlopePockets"),TEXT("StudioGroundArtTrial"),TEXT("StudioBermudaNearTrial"),TEXT("StudioShrubPopulationTrial"),TEXT("StudioBiomePopulationTrial"),TEXT("StudioMossColonies")})if(FParse::Param(Line,Flag))return false;
-    FString Buffer;if(FParse::Value(Line,TEXT("StudioMaterialBuffer="),Buffer)&&Buffer!=TEXT("Lit"))return false;
+    FString Buffer;if(FParse::Value(Line,TEXT("StudioMaterialBuffer="),Buffer)&&Buffer!=TEXT("Lit")&&!FParse::Param(Line,TEXT("StudioDuffHabitatOpticsWitness")))return false;
     return true;
 #else
     return false;
 #endif
 }
 
+inline bool DuffHabitatOpticsScope(const TCHAR* Line){
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    FString Dir,Transport,Buffer,EVText;float EV=0.f;
+    if(!DuffBedsScope(Line)||!FParse::Param(Line,TEXT("StudioDuffHabitatOpticsWitness"))||
+        !FParse::Param(Line,TEXT("StudioDuffBedsMaterial"))||!FParse::Param(Line,TEXT("StudioDuffTileableRockTrial"))||
+        !FParse::Value(Line,TEXT("UserDir="),Dir)||!FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-DuffBeds-HabitatOptics-"))||
+        !FParse::Value(Line,TEXT("StudioLightTransport="),Transport)||Transport!=TEXT("baseline")||
+        !FParse::Value(Line,TEXT("StudioFixedEV="),EVText)||!LexTryParseString(EV,*EVText)||!FMath::IsNearlyEqual(EV,-4.614979f,.0001f)||
+        !FParse::Value(Line,TEXT("StudioMaterialBuffer="),Buffer)||(Buffer!=TEXT("Lit")&&Buffer!=TEXT("BaseColor")&&Buffer!=TEXT("WorldNormal")&&Buffer!=TEXT("Roughness")))return false;
+    for(const TCHAR* Flag:{TEXT("StudioMaterialMatched"),TEXT("StudioSurfaceReadback"),TEXT("StudioLightingReadback")})
+        if(!FParse::Param(Line,Flag))return false;
+    for(const TCHAR* Flag:{TEXT("StudioDuffBedsGeometry"),TEXT("StudioPhotographicReliefWitness"),TEXT("StudioPhotographicReliefTrial"),TEXT("StudioPhotographicReliefUVRebase"),TEXT("StudioHydraulicWitness"),TEXT("StudioHydraulicCloseWitness"),TEXT("StudioTileableRockWitness"),TEXT("StudioSlopeFaceWitness"),TEXT("StudioGroundWeatherWitness"),TEXT("StudioWaterWeatherWitness"),TEXT("StudioWaterGustSeries"),TEXT("StudioGroundWetFilmWitness"),TEXT("StudioDirectKeyWitness"),TEXT("StudioHighlightContrastWitness"),TEXT("StudioTransportSequence")})
+        if(FParse::Param(Line,Flag))return false;
+    return true;
+#else
+    return false;
+#endif
+}
+inline constexpr TCHAR DuffHabitatMaster[]=TEXT("/Game/Foundry/StudioTerrain/DuffHabitatOptics/M_WildwoodStudioDuffHabitatOptics.M_WildwoodStudioDuffHabitatOptics");
 // Separate full-eight-region material-only comparison, not the old matched
 // slope-buffer route (which intentionally omits hydraulic geography).
 inline bool DuffTileableRockComparisonScope(const TCHAR* Line){
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if(FParse::Param(Line,TEXT("StudioDuffHabitatOpticsWitness")))return DuffHabitatOpticsScope(Line);
     FString Dir,Transport,EVText;float EV=0.f;
     if(!DuffBedsScope(Line)||!FParse::Param(Line,TEXT("StudioDuffBedsMaterial"))||
        FParse::Param(Line,TEXT("StudioDuffBedsGeometry"))||
