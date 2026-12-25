@@ -67,6 +67,8 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         return StudioLightTransportStep(0.f);
     }
     const bool GustSeries=FParse::Param(Args,TEXT("StudioWaterGustSeries"));
+    const bool WaveCPUStudy=WildwoodStudio::GustFrontWitness::CPUStudyRequested();
+    if(WildwoodStudio::GustFrontWitness::SteadyControlRequested()&&!WaveCPUStudy)return false;
     if(FParse::Param(Args,TEXT("StudioWaveActionLinearSeed"))&&(!FParse::Param(Args,TEXT("StudioWaveActionPreview"))||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-LinearSeed-"),ESearchCase::CaseSensitive)))return false;
     if(FParse::Param(Args,TEXT("StudioWaveActionPreview"))&&(!GustSeries||!WildwoodStudio::GustFrontWitness::Requested()||!FParse::Param(Args,TEXT("StudioControlledGustDetail"))||!FParse::Param(Args,TEXT("WildwoodStudioWaterPixelFootprintTrial"))||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-WaveAction-"),ESearchCase::CaseSensitive)))return false;
     if(WildwoodStudio::GustStreamline::Requested()&&!GustSeries)return false;
@@ -1700,6 +1702,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         const double Clock=State?State->GetServerWorldTimeSeconds():GetWorld()->GetTimeSeconds();
         APlayerCameraManager* View=PC->PlayerCameraManager.Get();
         if(!View||!Grounded())return Fail(TEXT("gust series actual stationary camera or pawn absent"));
+        if(WaveCPUStudy&&!WildwoodStudio::GustFrontWitness::CPUStudyScope(GetWorld(),Site->HasAuthority()))return Fail(TEXT("actual CPU wave comparison scope refused"));
         if(Start<0.){
             // The third-person camera's moving cape covered station 2 in
             // actual 8399 frames. Use the ordinary first-person input,
@@ -1819,6 +1822,10 @@ bool AWayfinderHUD::StudioCoverageStep(float)
                 }
                 if(GustSurfaceRequested?!GustSurfaceViewMatches():VP->GetEngineShowFlags()->VisualizeBuffer)
                     return Fail(TEXT("gust observation view selector mismatch"));
+                // Both windy arms use the same actual 60 s minimum
+                // theoretical fetch/state spin-up. No solver reset or re-seed.
+                // Existing quiet gate then witnesses actual samples.
+                if(WaveCPUStudy&&Clock<60.)return true;
                 bool AllQuiet=true;double Values[3]={0.,0.,0.};
                 for(int32 I=0;I<3;++I){const FVector2D Station=WildwoodStudio::GustStreamline::Station(I);const auto Water=Site->WaterAt(FVector(Station.X*100.,Station.Y*100.,0.),Clock);
                     if(!Water.Valid)return Fail(TEXT("gust quiet actual wet station lost"));
@@ -1861,6 +1868,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             if(!TelemetryEnded){
                 if(!Site->StudioGroundTextureReadback(TEXT("WaterGustSeriesEnd"),true))return Fail(TEXT("actual gust telemetry end rejected"));
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_GUST_SERIES_END clock=%.6f captures=%d completed=%d fixed_camera=1 visual_lead_qualified=0"),Clock,Shots,Completed);
+                if(WaveCPUStudy){if(Shots||Completed)return Fail(TEXT("CPU wave series captured unexpected frame"));UE_LOG(LogTemp,Display,TEXT("STUDIO_WAVE_ACTION_CPU_STUDY_END clock=%.6f captures=0 actual_owner=1 no_series_capture=1"),Clock);}
                 if(GustSurfaceRequested)UE_LOG(LogTemp,Display,TEXT("STUDIO_GUST_SURFACE_BUFFER_END selector=%s completed=%d actual_view=1"),*GustSurfaceBuffer,Completed);
                 TelemetryEnded=true;
                 if(!WildwoodStudio::GustStreamline::Requested()){FPlatformMisc::RequestExit(false);return false;}
@@ -1881,6 +1889,10 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             UE_LOG(LogTemp,Display,TEXT("STUDIO_GUST_WATER_MASK stage=End selector=ShadingModel actual_view=1 clock=%.6f frame=%llu"),Clock,uint64(GFrameCounter));
             VP->SetViewMode(VMI_Lit);FPlatformMisc::RequestExit(false);return false;
         }
+        // CPU-only arm measures the physical owner on real ticks without
+        // synchronous PNG requests in the 24 s station series. Start/end
+        // masks remain outside the sampled interval. No optical claim.
+        if(WaveCPUStudy)return true;
         if(Clock>=NextShot&&Pending.IsEmpty()&&Shots<120){
             Pending=FPaths::ProjectSavedDir()/TEXT("Screenshots")/FString::Printf(TEXT("StudioGustSeries%03d.png"),Shots);
             if(FPaths::FileExists(Pending))return Fail(TEXT("gust screenshot path already exists"));
