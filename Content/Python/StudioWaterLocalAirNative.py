@@ -110,6 +110,7 @@ def qualify(original,src,g,dst):
             before=dict(a[2]);before.pop('custom_inputs');assert attrs==before
             assert [x[0] for x in b[3][len(a[3]):]]==list(REQUIRED_CUSTOM_INPUTS)
             assert [x[1] for x in b[3][len(a[3]):]]==list(range(len(oldrows),len(rows)))
+            assert b[3][len(a[3])+2][2]=='RGBA'
     assert [row[2]['parameter'] for row in rows[len(oldrows):]]==list(REQUIRED_CUSTOM_INPUTS)
     assert observed['parameter_defaults'][str(len(oldrows)+4)+':StudioLocalAirValid']==0.
     assert all(observed['parameter_defaults'][key]==value for key,value in g['parameter_defaults'].items())
@@ -133,7 +134,7 @@ def author():
             expr.set_editor_property('sampler_type',u.MaterialSamplerType.SAMPLERTYPE_COLOR if default.get_editor_property('srgb') else u.MaterialSamplerType.SAMPLERTYPE_LINEAR_COLOR)
         elif i==2:expr.set_editor_property('default_value',u.LinearColor(0,0,8,9))
         else:expr.set_editor_property('default_value',0.)
-        assert MEL.connect_material_expressions(expr,'',node,key)
+        assert MEL.connect_material_expressions(expr,'RGBA' if i==2 else '',node,key)
     node.set_editor_property('code',patch(source_code(original)[1]))
     assert not MEL.recompile_material(dst);q=qualify(original,src,g,dst)
     assert lib.save_loaded_asset(dst,False);assert sha(file(ORIGINAL_PACKAGE))==ORIGINAL_ASSET_SHA and sha(file(V3_PACKAGE))==V3_ASSET_SHA
