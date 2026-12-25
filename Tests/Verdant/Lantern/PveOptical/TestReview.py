@@ -1,0 +1,20 @@
+import unittest
+from pathlib import Path
+import numpy as np
+from PIL import Image,ImageFilter
+from Review import motion
+ROOT=Path(__file__).resolve().parent
+class PveProofSourceTests(unittest.TestCase):
+    def test_no_rigid_substitute_and_real_provider(self):
+        s=(ROOT/'Source/PveOpticalProof/Private/PveOpticalGameMode.cpp').read_text()
+        for v in ('GetRawBoneNum()','GetRawParentIndex(I)','GetBoneSimulationGroupIndex(I)','Groups[P]==TrunkGroup','Bone.LengthInMeters>.08f','Bone.LeafArea<Bone.PhysicalArea*.8f','distinct_subtrees=1','NativePose=FTransform','IsGpuOnly()','UsesSkeletonBatching()','SetTransformProvider(Provider)','UpdateWindParameters(P)','GetBlendedWindAmplitude()','NumResidentClusters','GetNumRemainingJobs()','reference_bone_projection=1 actual_deformed_coordinate=0','NativePose,.001'):
+            self.assertIn(v,s)
+        self.assertNotIn('SetBoneTransform',s);self.assertNotIn('Specimen->SetWorldScale3D',s);self.assertNotIn('Owner->SetActorScale3D',s)
+        self.assertIn('release=0',s)
+    def test_disjoint_relative_motion_measured(self):
+        rng=np.random.default_rng(24);a=np.asarray(Image.fromarray(np.uint8(rng.uniform(0,255,(400,400)))).filter(ImageFilter.GaussianBlur(1)),dtype=np.float32);a=np.clip((a-128)*3+128,0,255)
+        b=a.copy();b[200:340,200:340]=np.roll(a[200:340,200:340],4,axis=1)
+        q=motion(a,b,{'anchor':[30,30,170,170],'tip':[220,220,320,320]});self.assertEqual(q['status'],'MEASURED');self.assertGreater(q['regions']['tip']['anchor_p90'],3.);self.assertLess(q['regions']['anchor']['anchor_p90'],1.)
+    def test_flat_hold(self):
+        a=np.ones((400,400))*50.;self.assertEqual(motion(a,a,{'anchor':[30,30,170,170],'tip':[220,220,320,320]})['status'],'INSUFFICIENT_WOOD_TEXTURE')
+if __name__=='__main__':unittest.main()
