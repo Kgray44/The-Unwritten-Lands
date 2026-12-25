@@ -52,8 +52,25 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     const bool SurfaceReadback=FParse::Param(Args,TEXT("StudioSurfaceReadback"));
     FString MaterialBuffer;const bool HasMaterialBuffer=FParse::Value(Args,TEXT("StudioMaterialBuffer="),MaterialBuffer);
     if(SurfaceReadback||HasMaterialBuffer){
+        const FString ProfileName=FPaths::GetCleanFilename(Dir);
+        const bool WaterSurface=ProfileName.StartsWith(TEXT("WayfinderTest-Studio-Coverage-WaterAB-SurfaceReadback-"));
+        const bool LocalSpectrum=FParse::Param(Args,TEXT("WildwoodStudioWaterLocalAirSpectrumTrial"));
+        const bool LocalAirWitness=FParse::Param(Args,TEXT("StudioWaterLocalAirWitness"));
+        const bool FixedWaterWeather=FParse::Param(Args,TEXT("StudioWaterWeatherWitness"));
+        FString WaterWeather;
+        const bool ExactWaterWeather=FParse::Value(Args,TEXT("StudioWaterWeather="),WaterWeather)&&(WaterWeather==TEXT("breeze")||WaterWeather==TEXT("calm"));
+        const bool OtherWaterTrial=FParse::Param(Args,TEXT("WildwoodStudioWaterOpticsTrial"))||FParse::Param(Args,TEXT("WildwoodStudioWaterOpticsV2Trial"))||
+            FParse::Param(Args,TEXT("WildwoodStudioWaterOpticsV3Trial"))||FParse::Param(Args,TEXT("WildwoodStudioWaterLocalAirTrial"));
         bool AllowedTarget=false;
         for(const TCHAR* Target:{TEXT("Lit"),TEXT("BaseColor"),TEXT("Roughness"),TEXT("WorldNormal"),TEXT("ShadingModel"),TEXT("SubsurfaceColor")})if(MaterialBuffer==Target)AllowedTarget=true;
+        if(WaterSurface){
+            // Opaque SingleLayerWater writes a dedicated GBuffer pass. These
+            // are actual viewport diagnostics, not guaranteed water pixels;
+            // the separate ShadingModel mask must establish water coverage.
+            AllowedTarget=MaterialBuffer==TEXT("Lit")||MaterialBuffer==TEXT("WorldNormal")||MaterialBuffer==TEXT("Roughness")||
+                MaterialBuffer==TEXT("Specular")||MaterialBuffer==TEXT("ShadingModel")||MaterialBuffer==TEXT("SceneDepth");
+            if(!FixedWaterWeather||!ExactWaterWeather||OtherWaterTrial||LocalSpectrum!=LocalAirWitness)AllowedTarget=false;
+        }else if(FixedWaterWeather||LocalSpectrum||LocalAirWitness||OtherWaterTrial)AllowedTarget=false;
         FString Transport,FixedEV;
         const bool HasTransport=FParse::Value(Args,TEXT("StudioLightTransport="),Transport)&&Transport==TEXT("baseline");
         const bool HasFixedEV=FParse::Value(Args,TEXT("StudioFixedEV="),FixedEV)&&!FixedEV.IsEmpty();
@@ -61,7 +78,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         for(const TCHAR* Flag:{TEXT("StudioGroundEcologyV2"),TEXT("StudioGroundEcologyV3"),TEXT("StudioDirectKeyWitness"),TEXT("StudioHighlightContrastWitness"),TEXT("StudioGroundAccentMacro"),TEXT("StudioTemporal1600"),TEXT("StudioHydraulicWitness"),TEXT("StudioCanopyTransect"),TEXT("StudioSteepSlopeMaterial"),TEXT("StudioSteepSlopeMaterialV2"),TEXT("StudioSteepSlopeMaterialV3"),TEXT("StudioRockShelfReliefTrial"),TEXT("StudioSlopePockets"),TEXT("StudioGroundArtTrial")})UnrelatedTrial|=FParse::Param(Args,Flag);
         if(!SurfaceReadback||!HasMaterialBuffer||!AllowedTarget||!MatchedMaterial||WeightDebug||UnrelatedTrial||WildwoodStudio::LocalPreviewRequested()||
             !HasTransport||!HasFixedEV||!FParse::Param(Args,TEXT("WildwoodStudioGroundTrial"))||!FParse::Param(Args,TEXT("StudioLightingReadback"))||
-            !FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))||!FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-SurfaceReadback-"))){
+            !FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))||!(WaterSurface||ProfileName.StartsWith(TEXT("WayfinderTest-Studio-Coverage-SurfaceReadback-")))){
             UE_LOG(LogTemp,Error,TEXT("STUDIO_COVERAGE FAIL reason=invalid_surface_readback_scope"));FPlatformMisc::RequestExitWithStatus(false,1);return false;
         }
     }
