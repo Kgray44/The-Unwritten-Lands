@@ -4,6 +4,7 @@
 #include "HAL/IConsoleManager.h"
 #include "../CoastRunoff.h"
 #include "StudioTerrain.h"
+#include "StudioMixedForestWalk.h"
 #include "StudioBiomePopulation.h"
 #include "HanamiFirstWalk.h"
 #include "Misc/FileHelper.h"
@@ -1046,6 +1047,62 @@ bool AIsland::StudioCanopyTransectPlans(TArray<FStudioCanopyTransectCandidate>& 
     }
     // Planned candidates only. The actual walker, resident collision and full capsule sweep decide which one may begin the witness.
     UE_LOG(LogTemp,Display,TEXT("STUDIO_CANOPY_TRANSECT_CANDIDATES count=%d planner_not_optical=1"),Out.Num());return !Out.IsEmpty();
+}
+namespace MW=WildwoodStudio::MixedWalk;
+bool AIsland::StudioMixedWalkPlans(TArray<FStudioMixedWalkRoute>& Out) const
+{
+    Out.Reset();if(!StudioRun||!Ready||!WildwoodStudio::OakCohortCommandScope()||!StudioRun->Crowns.OakCohort)return false;
+    const auto& Run=*StudioRun;using namespace WildwoodStudio::ForestArt;
+    const auto Sample=[&](double X,double Y){return PopulationSite(Run,X,Y);};
+    const auto Habitat=[&](MW::Point P){const auto H=Sample(P.X,P.Y);
+        return MW::Habitat{Safe(H,.32,1.2)&&!H.Wet&&H.WaterDepthM<=.001&&H.RockPotential<.70,H.HeightM,H.CanopyPotential,H.Exposure};};
+    TMap<FIntPoint,std::vector<Placement>> Cache;
+    const auto At=[&](FIntPoint K)->const std::vector<Placement>&{
+        if(const auto* C=Cache.Find(K))return *C;
+        auto Plan=MakeStudioArtPlan(Run,K,true);
+        std::erase_if(Plan.Items,[](const Placement& P){return P.Interaction!=Contact::Trunk&&P.Interaction!=Contact::Obstacle;});
+        return Cache.Add(K,MoveTemp(Plan.Items));};
+    const auto Edge=[&](MW::Point A,MW::Point B){
+        const double Distance=MW::Distance(A,B);if(Distance<=0.)return false;
+        const double DX=(B.X-A.X)/Distance,DY=(B.Y-A.Y)/Distance;
+        const int32 Samples=FMath::CeilToInt(Distance);double Previous=Habitat(A).Height;
+        for(int32 I=0;I<=Samples;++I){
+            const MW::Point P{A.X+DX*Distance*I/Samples,A.Y+DY*Distance*I/Samples};const auto H=Habitat(P);
+            if(!H.Dry||FMath::Abs(H.Height-Previous)>.35)return false;Previous=H.Height;
+            for(double Side:{-.65,.65})if(!Habitat({P.X-DY*Side,P.Y+DX*Side}).Dry)return false;
+            Placement Probe;Probe.X=P.X;Probe.Y=P.Y;Probe.HeelRadiusM=.75;Probe.Kind=Role::Grass;Probe.Interaction=Contact::Obstacle;
+            const auto Cell=TileAt(FVector2D(P.X,P.Y));
+            for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X)for(const auto& Art:At(Cell+FIntPoint(X,Y)))if(PhysicalConflict(Probe,Art))return false;
+        }
+        return true;
+    };
+    const auto OakNear=[&](MW::Point P){const auto Cell=TileAt(FVector2D(P.X,P.Y));
+        for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X)for(const auto& Art:At(Cell+FIntPoint(X,Y)))if(Art.Kind==Role::OakCohort&&FVector2D::DistSquared(FVector2D(P.X,P.Y),FVector2D(Art.X,Art.Y))<=225.)return true;return false;};
+    for(const auto& Candidate:MW::Plan(Habitat,Edge,OakNear)){
+        FStudioMixedWalkRoute R;R.Length=Candidate.Length;R.OakStations=int32(Candidate.OakStations);for(const auto& P:Candidate.Points)R.Points.Add(FVector2D(P.X,P.Y));Out.Add(MoveTemp(R));}
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_PLANS candidates=%d cached_tiles=%d planner_only=1"),Out.Num(),Cache.Num());return !Out.IsEmpty();
+}
+bool AIsland::StudioMixedWalkWitness(const FVector2D& LocalM,int32 SampleIndex) const
+{
+    if(!StudioRun||!Ready||!WildwoodStudio::OakCohortCommandScope())return false;
+    int32 Near=0,Far=0;if(!StudioCoverageResident(LocalM,Near,Far))return false;
+    const auto& Run=*StudioRun;const auto H=ArtSite(Run,LocalM.X,LocalM.Y);if(!H.Valid||H.Wet||H.Channel||H.WaterDepthM>.001)return false;
+    const auto K=TileAt(LocalM);unsigned Oaks=0,Props=0;double NearestOak=1.e9;TMap<FString,int32> Sources;
+    for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X){
+        const auto Cell=K+FIntPoint(X,Y);const auto* N=Run.NearTiles.Find(Cell);const auto* F=Run.CanopyTiles.Find(Cell);
+        if(!N||!F||!N->IsValid()||!F->IsValid())return false;
+        for(const auto& W:(**F).Components){
+            auto* C=Cast<UInstancedSkinnedMeshComponent>(W.Get());if(!C||!C->IsRegistered()||!C->ComponentHasTag(TEXT("StudioNativeTree"))||!C->GetSkinnedAsset())continue;
+            Sources.FindOrAdd(C->GetSkinnedAsset()->GetPathName())+=C->GetInstanceCount();
+        }
+        for(const auto& Item:(**F).SeatedItems)if(Item.Kind==WildwoodStudio::ForestArt::Role::OakCohort){
+            if(!Item.Component.IsValid()||!Item.PhysicalCollider.IsValid())return false;
+            const auto P=GetActorTransform().InverseTransformPosition(Item.InitialHeelWorld)*.01;NearestOak=FMath::Min(NearestOak,FVector2D::Distance(LocalM,FVector2D(P.X,P.Y)));++Oaks;}
+        Props+=unsigned((**N).SeatedItems.Num());
+    }
+    for(const auto& Pair:Sources)UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_SOURCE eye_station=%d source=%s instances=%d actual_registered=1"),SampleIndex,*Pair.Key,Pair.Value);
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_RESIDENT station=%d xy=%.6f,%.6f near=%d far=%d source_count=%d oak_count=%u nearest_oak_m=%.6f near_seated=%u habitat_canopy=%.6f moisture=%.6f ground=1 optical_visibility=0"),SampleIndex,LocalM.X,LocalM.Y,Near,Far,Sources.Num(),Oaks,NearestOak,Props,H.CanopyPotential,H.Moisture);
+    return Sources.Num()>0;
 }
 bool AIsland::StudioCanopyTransectWitness(const FVector2D& LocalM,int32 SampleIndex) const
 {
