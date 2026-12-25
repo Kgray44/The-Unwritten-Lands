@@ -11,6 +11,12 @@ class PveProofSourceTests(unittest.TestCase):
             self.assertIn(v,s)
         self.assertNotIn('SetBoneTransform',s);self.assertNotIn('Specimen->SetWorldScale3D',s);self.assertNotIn('Owner->SetActorScale3D',s)
         self.assertIn('release=0',s)
+    def test_installed_internal_include_resolution(self):
+        s=(ROOT/'Source/PveOpticalProof/PveOpticalProof.Build.cs').read_text()
+        self.assertIn('PrivateIncludePaths.Add(Path.Combine(GetModuleDirectory("DynamicWind"),"Internal"))',s)
+        self.assertIn('PrivateDependencyModuleNames',s)
+        self.assertNotIn('PublicIncludePaths',s)
+        self.assertNotIn('DynamicWindLog.h"',s)
     def test_disjoint_relative_motion_measured(self):
         rng=np.random.default_rng(24);a=np.asarray(Image.fromarray(np.uint8(rng.uniform(0,255,(400,400)))).filter(ImageFilter.GaussianBlur(1)),dtype=np.float32);a=np.clip((a-128)*3+128,0,255)
         b=a.copy();b[200:340,200:340]=np.roll(a[200:340,200:340],4,axis=1)
