@@ -7,6 +7,7 @@
 #include "StudioMixedForestWalk.h"
 #include "StudioBiomePopulation.h"
 #include "HanamiFirstWalk.h"
+#include "HanamiMappedBiome.h"
 #include "Misc/FileHelper.h"
 #include "HAL/FileManager.h"
 #include "StudioAdaptiveField.h"
@@ -174,11 +175,32 @@ bool BeginBiomePopulation(FWildwoodStudioRun& Run,const UWorld* World,const Wild
         if(!FPaths::GetCleanFilename(Dir).StartsWith(HanamiNative?TEXT("WayfinderTest-Studio-Coverage-Biome-HanamiNative-"):TEXT("WayfinderTest-Studio-Coverage-Biome-HanamiSource-"))||
            FParse::Param(Args,TEXT("StudioPveGapSurvey"))||FParse::Param(Args,TEXT("StudioDuffHabitatOpticsWitness"))||
            FParse::Param(Args,TEXT("StudioWaveActionPreview"))||FParse::Param(Args,TEXT("StudioShrubPopulationTrial")))return false;
-        const auto Walk=Unwritten::Hanami::Discover(Spec,[&](double X,double Y){return Run.Field.SampleMesh(X,Y,1.);});
-        const auto Data=Unwritten::Hanami::AuthorRecipe(Spec,Walk);
+        const auto Sample=[&](double X,double Y){return Run.Field.SampleMesh(X,Y,1.);};
+        Unwritten::Hanami::Walk Walk;std::optional<WildwoodStudio::BiomeRecipe::Recipe> Data;
+        if(HanamiNative){
+            // Geography owner is shared Studio TerrainField, versioned; map
+            // defines ecology only. No biome-specific terrain or scatter here.
+            const auto& Layout=Run.Field.GetRosewaterLayout();
+            const auto PhysicalWalk=WildwoodStudio::Rosewater::FindWalk(Layout,Sample);
+            const auto Point=[](const WildwoodStudio::Rosewater::Point& P){return Unwritten::Hanami::Point{P.X,P.Y,P.Z};};
+            Walk.Approach=Point(PhysicalWalk.Approach);Walk.Grove=Point(PhysicalWalk.Grove);Walk.Bank=Point(PhysicalWalk.Bank);Walk.WetReach=Point(PhysicalWalk.WetReach);
+            Walk.Meadow=Point(PhysicalWalk.Meadow);Walk.Found=PhysicalWalk.Found;Walk.MeadowFound=PhysicalWalk.MeadowFound;
+            Unwritten::Hanami::RegionAnchors Anchors;Anchors.First=Walk;
+            Anchors.IslandCrown=Point(Layout.IslandCrown);Anchors.Ridge=Point(Layout.Ridge);
+            const auto Island=Sample(Anchors.IslandCrown.X,Anchors.IslandCrown.Y),Ridge=Sample(Anchors.Ridge.X,Anchors.Ridge.Y),Lake=Sample(Layout.LakeCenter.X,Layout.LakeCenter.Y);
+            Anchors.ActualIslandDry=Unwritten::Hanami::Dry(Island);
+            Anchors.ActualRidgeDry=Unwritten::Hanami::Dry(Ridge);
+            const auto OutletLocal=Layout.Local(Layout.OutletSill.X,Layout.OutletSill.Y);
+            for(double Offset:{6.,-6.,9.,-9.,12.,-12.}){const auto Q=Layout.World(OutletLocal.X+Offset,OutletLocal.Y);const auto Surface=Sample(Q.X,Q.Y);if(Unwritten::Hanami::Dry(Surface)){Anchors.OutletBank={Q.X,Q.Y,Surface.HeightM};Anchors.ActualOutletDry=true;break;}}
+            if(!Layout.Valid||!Walk.Found||!Lake.Valid||!Lake.Pond||!Lake.Wet||Lake.WaterDepthM<=.08||!Anchors.ActualIslandDry)return false;
+            Data=Unwritten::Hanami::AuthorRosewaterMap(Spec,Anchors,Sample);
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_GEOGRAPHY_PLAN revision=%u layout_seed=%016llx lake_center=%.6f,%.6f lake_depth_m=%.6f lake_stage_m=%.6f island=%.6f,%.6f island_dry_sample=1 ridge_dry_sample=%d outlet_dry_sample=%d falls_top=%.6f,%.6f falls_foot=%.6f,%.6f native_collision_pending=1 lake_qualified=0 island_qualified=0"),Spec.Version,Spec.Seed,Layout.LakeCenter.X,Layout.LakeCenter.Y,Lake.WaterDepthM,Lake.WaterSurfaceM,Anchors.IslandCrown.X,Anchors.IslandCrown.Y,int32(Anchors.ActualRidgeDry),int32(Anchors.ActualOutletDry),Layout.FallsTop.X,Layout.FallsTop.Y,Layout.FallsFoot.X,Layout.FallsFoot.Y);
+        }else{
+            Walk=Unwritten::Hanami::Discover(Spec,Sample);Data=Unwritten::Hanami::AuthorRecipe(Spec,Walk);
+        }
         if(!Data||!Run.Biome.Begin(*Data,Spec,HanamiNative?Unwritten::Hanami::YoshinoLineage:0u)){UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_SOURCE_HOLD no compatible source-terrain stream approach and grove"));return false;}
         Run.PopulationSeed=Run.Biome.Seed(Spec.Seed);
-        if(HanamiNative){Run.HanamiWalk=Walk;UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_NATIVE_PLAN approach=%.6f,%.6f grove=%.6f,%.6f bank=%.6f,%.6f wet=%.6f,%.6f meadow=%d geography=stream_bench lake_qualified=0 island_qualified=0 petals_qualified=0"),Walk.Approach.X,Walk.Approach.Y,Walk.Grove.X,Walk.Grove.Y,Walk.Bank.X,Walk.Bank.Y,Walk.WetReach.X,Walk.WetReach.Y,int32(Walk.MeadowFound));return true;}
+        if(HanamiNative){Run.HanamiWalk=Walk;UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_NATIVE_PLAN approach=%.6f,%.6f grove=%.6f,%.6f bank=%.6f,%.6f wet=%.6f,%.6f meadow=%d geography=rosewater_lake_candidate lake_qualified=0 island_qualified=0 petals_qualified=0"),Walk.Approach.X,Walk.Approach.Y,Walk.Grove.X,Walk.Grove.Y,Walk.Bank.X,Walk.Bank.Y,Walk.WetReach.X,Walk.WetReach.Y,int32(Walk.MeadowFound));return true;}
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SOURCE_STUDY recipe=%s fingerprint=%016llx population_seed=%016llx terrain_seed=%016llx approach_m=%.3f,%.3f grove_m=%.3f,%.3f bank_m=%.3f,%.3f water_m=%.3f,%.3f meadow=%d lineage=%u native_cherry_assets=0 native_walk_qualified=0 lake_qualified=0 island_qualified=0 petals=0 release=0"),UTF8_TO_TCHAR(Data->Name.c_str()),static_cast<uint64>(Run.Biome.Fingerprint()),Run.PopulationSeed,Spec.Seed,Walk.Approach.X,Walk.Approach.Y,Walk.Grove.X,Walk.Grove.Y,Walk.Bank.X,Walk.Bank.Y,Walk.WetReach.X,Walk.WetReach.Y,int32(Walk.MeadowFound),Unwritten::Hanami::YoshinoLineage);
         UE_LOG(LogTemp,Display,TEXT("STUDIO_BIOME_POPULATION recipe=%s fingerprint=%016llx population_seed=%016llx terrain_seed=%016llx regions=%llu mature_palette=spruce_conifer,aspen_pioneer hardwood_unbound=1 wetwood_mature_unbound=1 signature_assets_unbound=1 disposable=1"),UTF8_TO_TCHAR(Data->Name.c_str()),static_cast<uint64>(Run.Biome.Fingerprint()),Run.PopulationSeed,Spec.Seed,static_cast<uint64>(Data->Size));
         return true;
@@ -515,6 +537,7 @@ bool AIsland::BuildStudio()
     Spec.ReliefM=84.;Spec.MicroReliefM=.42;Spec.FineReliefM=.055;
     const bool RockShelfTrial=FParse::Param(FCommandLine::Get(),TEXT("StudioRockShelfReliefTrial"));
     if(RockShelfTrial)Spec.Version=WildwoodStudio::RockShelfTerrainVersion;
+    if(WildwoodStudio::HanamiYoshinoCommandScope()){if(RockShelfTrial)return false;Spec.Version=WildwoodStudio::RosewaterTerrainVersion;}
     if(!Run.Field.Build(Spec)||!BeginBiomePopulation(Run,GetWorld(),Spec))return false;
     // Exact scanned ground material admission. Never use the old procedural
     // floor, vertex tint or a placeholder when the private package is absent.

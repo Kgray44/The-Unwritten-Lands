@@ -872,7 +872,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             ++Station;NextStation=Station*28.;
             if(Leg==Route.Points.Num()-1){
                 if(Hanami?(Walk<Route.Length*.90||Walk>Route.Length*1.1||Station!=5||Motion->Events()<40):(Walk<200.||Walk>300.||Station<7||Motion->Events()<100))return Abort(TEXT("actual mixed forest walk insufficient"));
-                if(Hanami)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_NATIVE_WALK_PASS stations=%d walked_m=%.6f source_route=1 post_commit_relocations=0 geography=stream_bench release=0"),Station,Walk);
+                if(Hanami)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_NATIVE_WALK_PASS stations=%d walked_m=%.6f source_route=1 post_commit_relocations=0 geography=rosewater_lake_candidate release=0"),Station,Walk);
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_PASS stations=%d walked_m=%.6f legs=%d owner_events=%llu post_commit_relocations=0 depth_visualization_only=1 release=0"),Station,Walk,Leg,Motion->Events());Stop();FPlatformMisc::RequestExit(false);return false;}
             SetStage(2);return true;
         }
