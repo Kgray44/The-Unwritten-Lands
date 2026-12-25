@@ -310,6 +310,7 @@ bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error,FStudioWindModeLease& 
     }
     Measured.CC0Production=CC0Enabled();Measured.GroundArtTrial=GroundArtRequested();Measured.GroundArtVariations=Measured.GroundArtTrial&&FParse::Param(FCommandLine::Get(),TEXT("StudioGroundArtVariations"));Measured.SpatialLayers=true;Measured.GeologicalLayers=true;
     Measured.MossColonies=Measured.CC0Production&&FParse::Param(FCommandLine::Get(),TEXT("StudioMossColonies"));
+    Measured.CanopyGroundResponse=Measured.CC0Production&&FApp::IsUnattended()&&FParse::Param(FCommandLine::Get(),TEXT("StudioCanopyGroundResponse"));
     Measured.SlopePockets=Measured.CC0Production&&FParse::Param(FCommandLine::Get(),TEXT("StudioSlopePockets"));Out=Measured;return true;
 }
 #if UE_BUILD_DEVELOPMENT

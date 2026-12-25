@@ -8,6 +8,7 @@
 #include <utility>
 #include "../Verdant/LanternRules.h"
 #include "ForestEcology.h"
+#include "GroundCanopyResponse.h"
 #include "GroundArtCandidate.h"
 namespace WildwoodStudio::ForestArt
 {
@@ -44,6 +45,7 @@ struct Placement
     Role OriginalVisualRole=Role::Count;unsigned OriginalVisualVariant=0;double OriginalVisualScale=0.;
     bool SlopePocket=false; // optional physically supported rooted vegetation
     MossNiche MossColony=MossNiche::None; // append-only true native micro-geometry
+    double GroundCanopyLight=-1.; // optional actual planned crown response witness
     bool operator==(const Placement&)const=default;
 };
 // Measured native horizontal source extents (geometric mean of X/Y, metres).
@@ -65,6 +67,7 @@ struct CrownMetrics
     bool GroundArtVariations=false; // separate private opt-in; default artwork unchanged
     std::array<std::array<ScanDimensions,17>,unsigned(Role::Count)> Scans{};
     bool MossColonies=false; // isolated source-approved native display trial
+    bool CanopyGroundResponse=false; // private A/B, never ordinary field/forest identity
     const ScanDimensions* Scan(Role kind,unsigned variant)const
     {
         const unsigned k=unsigned(kind);
@@ -101,6 +104,7 @@ struct TilePlan
     unsigned GroundAccents=0,GroundAccentRejected=0,GroundVariantReplaced=0;
     unsigned GeologySampled=0,GeologyHabitat=0,GeologyRollRejected=0,GeologyFitRejected=0,GeologyClearanceRejected=0;
     unsigned MossColonyRequested=0,MossColonyAccepted=0,MossColonyRejected=0;
+    std::array<unsigned,3> CanopyGroundOpportunity{},CanopyGroundUnplanted{};
 };
 struct NoExtraClearance {bool operator()(const Placement&)const{return true;}};
 constexpr std::uint64_t Key(int x,int y,std::uint64_t seed,std::uint64_t salt)
@@ -382,6 +386,20 @@ template<class Sampler,class Clear> void AppendMossColonies(TilePlan& plan,std::
     plan.CC0Requested+=plan.MossColonyRequested;
     plan.CC0BudgetRejected+=plan.MossColonyRejected;
 }
+inline unsigned GroundLightBand(double light){return light<.28?0u:light<.65?1u:2u;}
+inline double GroundLightAt(double x,double y,const Site& habitat,const CrownMetrics& metrics,
+    const std::vector<Placement>& mature,const std::vector<Placement>& midstory)
+{
+    Ecology::GroundCrownLight light;
+    const auto Accumulate=[&](const Placement& p){
+        const auto* dims=metrics.Scan(p.Kind,p.Variant);if(!dims)return;
+        const double opacity=p.Kind==Role::Spruce?.87:p.Kind==Role::Aspen?.70:Young(p.Kind)?.48:.20;
+        light.Add(x-p.X,y-p.Y,dims->WidthM*p.Scale,dims->DepthM*p.Scale,p.Yaw,opacity);
+    };
+    for(const auto& p:mature)Accumulate(p);
+    for(const auto& p:midstory)Accumulate(p);
+    return light.Estimate(habitat.CanopyPotential);
+}
 inline constexpr double GroundMassStepM=1.05;
 inline double MassHabitat(const Site& s,double patch,double local,bool layered=false)
 {
@@ -398,7 +416,7 @@ inline double MassHabitat(const Site& s,double patch,double local,bool layered=f
     }
     return std::clamp((.10+.88*Smooth(edge))*(.48+.52*fertility)*(.78+.22*local),0.,.95);
 }
-inline Placement MassPlant(std::uint64_t key,std::uint64_t parent,double x,double y,const Site& h,double local,const CrownMetrics* metrics)
+inline Placement MassPlant(std::uint64_t key,std::uint64_t parent,double x,double y,const Site& h,double local,const CrownMetrics* metrics,Role Selected=Role::Count,double Light=-1.)
 {
     const double shade=h.CanopyPotential*(1.-.45*h.Exposure);
     const bool layered=metrics&&metrics->SpatialLayers;
@@ -407,8 +425,8 @@ inline Placement MassPlant(std::uint64_t key,std::uint64_t parent,double x,doubl
     // The existing Moss palette is actually large moss-covered geology,
     // never a living moss plant. Reserve those scans for authored parent
     // assemblies with explicit stone extents; no moss-rock mass scatter.
-    const Role role=choose<fern?Role::Fern:(choose>.90&&h.Exposure>.55?Role::Flower:Role::Grass);
-    const bool interior=local>.48&&Unit(key^0x8b63ull)>.24;
+    const Role role=Selected!=Role::Count?Selected:(choose<fern?Role::Fern:(choose>.90&&h.Exposure>.55?Role::Flower:Role::Grass));
+    const bool interior=Light>=0.&&role==Role::Grass?(.45*local+.55*Light>.53&&Unit(key^0x8b63ull)>.19):(local>.48&&Unit(key^0x8b63ull)>.24);
     unsigned variant=Variant(role,key,interior);
     // Authored scans remain uniformly scaled; tiny variants stay tiny and
     // larger native fronds can overlap optically while heel spacing remains safe.
@@ -429,7 +447,15 @@ inline Placement MassPlant(std::uint64_t key,std::uint64_t parent,double x,doubl
             // than spending the mass-layer budget on almost empty instances.
             if(role==Role::Grass&&std::max(dims->WidthM,dims->DepthM)<.10)continue;
             const double ratio=std::log(std::max({dims->WidthM,dims->DepthM,dims->HeightM})/target);
-            weights[v]=.18+1./(.24+ratio*ratio*3.);sum+=weights[v];
+            weights[v]=.18+1./(.24+ratio*ratio*3.);
+            // Sunlit colonies favour actual measured broader grass tufts,
+            // not just the tallest narrow sprig. Dark fringe retains real
+            // shorter variants and the same native uniform scale bounds.
+            if(Light>=0.&&role==Role::Grass){
+                const double broad=std::clamp(std::sqrt(dims->WidthM*dims->DepthM)/.30,0.,1.);
+                weights[v]*=.50+.50*(1.-Light)+Light*broad;
+            }
+            sum+=weights[v];
         }
         if(sum>0.){double choice=Unit(key^0x886b1ull)*sum;for(unsigned v=0;v<Variants(role);++v){choice-=weights[v];if(weights[v]>0.&&choice<=0.){variant=v;break;}}}
     }
@@ -1034,12 +1060,24 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
         const double region=Region(x+warpX,y+warpY,8.5,seed,0x9231ull),local=Region(x,y,2.8,seed,0x18f7ull);
         const double roll=Unit(k^0x22b1ull);if(roll>.90)continue;
         const Site h=sample(x,y);
-        const bool standard=Safe(h,.57,1.4)&&!h.Wet&&h.WaterDepthM<=.001&&roll<=MassHabitat(h,region,local,layered);
+        const bool canopyResponse=layered&&metrics->CanopyGroundResponse;
+        double light=-1.,admission=MassHabitat(h,region,local,layered);Role selected=Role::Count;
+        if(canopyResponse&&Safe(h,.57,1.4)&&!h.Wet&&h.WaterDepthM<=.001){
+            light=GroundLightAt(x,y,h,*metrics,crowns,midstory);
+            const auto response=Ecology::GroundCommunity(h,light,region,local);
+            admission=response.RootedAdmission();
+            if(roll<response.Grass)selected=Role::Grass;
+            else if(roll<response.Grass+response.Fern)selected=Role::Fern;
+            else if(roll<admission)selected=Role::Flower;
+            if(x>=minX&&x<maxX&&y>=minY&&y<maxY){const auto band=GroundLightBand(light);++plan.CanopyGroundOpportunity[band];if(selected==Role::Count)++plan.CanopyGroundUnplanted[band];}
+        }
+        const bool standard=Safe(h,.57,1.4)&&!h.Wet&&h.WaterDepthM<=.001&&roll<=admission&&(!canopyResponse||selected!=Role::Count);
         const auto parent=Key(int(std::floor((x+warpX)/4.5)),int(std::floor((y+warpY)/4.5)),seed,0x16dfull);
         Placement p;
         if(standard){
-            p=MassPlant(k,parent,x,y,h,local,metrics);
-            p.HabitatPriority=MassHabitat(h,region,local,layered)+.10*Unit(k^0x8c11ull);
+            p=MassPlant(k,parent,x,y,h,local,metrics,selected,light);
+            p.GroundCanopyLight=light;
+            p.HabitatPriority=admission+.10*Unit(k^0x8c11ull);
         }else{
             if(!layered||!metrics->SlopePockets||h.Slope<=.57)continue;
             const double patch=Region(x+warpX,y+warpY,4.8,seed,0x1c41ull);
@@ -1068,11 +1106,13 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             const auto h=sample(x,y);if(!Safe(h,.46,2.)||h.Wet||h.WaterDepthM>.001)continue;
             const double colony=Region(x,y,11.,seed,0xcc022ull);
             const double light=std::clamp(.25+.30*h.Exposure+.32*(1.-h.CanopyPotential),0.,1.);
-            if(Unit(k^3ull)>(.12+.70*colony)*(.28+.68*h.Moisture)*(.45+.55*light))continue;
+            const double canopyLight=metrics->CanopyGroundResponse?GroundLightAt(x,y,h,*metrics,crowns,midstory):-1.;
+            const double shrubAdmission=metrics->CanopyGroundResponse?(.12+.70*colony)*Ecology::GroundCommunity(h,canopyLight,colony,.5).Shrub:(.12+.70*colony)*(.28+.68*h.Moisture)*(.45+.55*light);
+            if(Unit(k^3ull)>shrubAdmission)continue;
             const unsigned v=unsigned(k%Variants(Role::ShrubMiddle));const auto* d=metrics->Scan(Role::ShrubMiddle,v);if(!d)continue;
             const double scale=.93+.14*Unit(k^4ull);
             Placement q{Mix(k^0xcc023ull),k,Assembly::CC0Visual,Role::ShrubMiddle,v,x,y,0.,0.,0.,1.,2.*Pi*Unit(k^5ull),scale,0.,.33*std::max(d->WidthM,d->DepthM)*scale,.015,Contact::Rooted};
-            q.HabitatPriority=.8+colony+.3*h.Moisture;apply(q,h);
+            q.HabitatPriority=.8+colony+.3*h.Moisture;q.GroundCanopyLight=canopyLight;apply(q,h);
             bool blocked=!clear(q);for(const auto& t:crowns)if(PhysicalConflict(q,t)){blocked=true;break;}
             if(!blocked)candidates.push_back(q);
           }
@@ -1091,10 +1131,16 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
                 const double x=t.X+radius*std::cos(a),y=t.Y+radius*std::sin(a);
                 const auto qh=sample(x,y);if(!Safe(qh,.46,2.)||qh.Wet||qh.WaterDepthM>.001)continue;
                 const Role role=moss?Role::LivingMoss:(n%2?Role::Nettle:Role::ShrubFringe);
+                const double canopyLight=metrics->CanopyGroundResponse?GroundLightAt(x,y,qh,*metrics,crowns,midstory):-1.;
+                if(metrics->CanopyGroundResponse){
+                    const auto response=Ecology::GroundCommunity(qh,canopyLight,.65,.70);
+                    const double retain=role==Role::LivingMoss?response.Moss:role==Role::Nettle?response.Nettle:response.Shrub;
+                    if(Unit(k^0xcca27ull)>retain)continue;
+                }
                 const unsigned v=Variant(role,k,true);const auto* d=metrics->Scan(role,v);if(!d)continue;
                 const double scale=.92+.16*Unit(k^2ull);
                 Placement q{Mix(k^3ull),t.AssemblyId,Assembly::CC0Visual,role,v,x,y,0.,0.,0.,1.,2.*Pi*Unit(k^4ull),scale,0.,std::max(.012,.32*std::max(d->WidthM,d->DepthM)*scale),.002,Contact::Rooted,t.Id};
-                q.HabitatPriority=.2+qh.Moisture+.25*Unit(k^5ull);apply(q,qh);
+                q.HabitatPriority=.2+qh.Moisture+.25*Unit(k^5ull);q.GroundCanopyLight=canopyLight;apply(q,qh);
                 bool blocked=!clear(q);for(const auto& other:crowns)if(other.Id!=t.Id&&PhysicalConflict(q,other)){blocked=true;break;}
                 if(!blocked)candidates.push_back(q);
             }

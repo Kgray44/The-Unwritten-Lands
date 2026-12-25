@@ -226,6 +226,26 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
             UE_LOG(LogTemp,Display,TEXT("STUDIO_CC0_TILE tile=%d,%d shrub_middle=%u shrub_fringe=%u nettle=%u moss=%u deadfall=%u root=%u requested=%u budget_rejected=%u"),Key.X,Key.Y,
                 Counts[unsigned(Role::ShrubMiddle)],Counts[unsigned(Role::ShrubFringe)],Counts[unsigned(Role::Nettle)],Counts[unsigned(Role::LivingMoss)],Counts[unsigned(Role::ScanDeadfall)],Counts[unsigned(Role::ScanRoot)],Plan.CC0Requested,Plan.CC0BudgetRejected);
         }
+        if(Run.Crowns.CanopyGroundResponse){
+            unsigned Counts[3][6]={};double Minimum[3]={1.,1.,1.},Maximum[3]={0.,0.,0.};
+            for(const auto& Plant:Plan.Items){
+                if(Plant.GroundCanopyLight<0.)continue;
+                if(Plant.GroundCanopyLight>1.){WildwoodStudio::ForestArt::RetireTile(Owner,*Tile);Failed.Add(Key);return false;}
+                const unsigned Band=GroundLightBand(Plant.GroundCanopyLight);
+                const Role Canonical=Plant.OriginalVisualRole!=Role::Count?Plant.OriginalVisualRole:Plant.Kind;
+                const unsigned Class=Canonical==Role::Grass?0u:Canonical==Role::Fern?1u:Canonical==Role::Flower?2u:
+                    Canonical==Role::ShrubMiddle||Canonical==Role::ShrubFringe?3u:Canonical==Role::Nettle?4u:Canonical==Role::LivingMoss?5u:6u;
+                if(Class>=6u){WildwoodStudio::ForestArt::RetireTile(Owner,*Tile);Failed.Add(Key);return false;}
+                ++Counts[Band][Class];Minimum[Band]=FMath::Min(Minimum[Band],Plant.GroundCanopyLight);Maximum[Band]=FMath::Max(Maximum[Band],Plant.GroundCanopyLight);
+            }
+            for(unsigned Band=0;Band<3;++Band){
+                const unsigned Opportunities=Plan.CanopyGroundOpportunity[Band],Unplanted=Plan.CanopyGroundUnplanted[Band];
+                const unsigned Total=Counts[Band][0]+Counts[Band][1]+Counts[Band][2]+Counts[Band][3]+Counts[Band][4]+Counts[Band][5];
+                if(Unplanted>Opportunities||Counts[Band][0]+Counts[Band][1]+Counts[Band][2]>Opportunities-Unplanted){WildwoodStudio::ForestArt::RetireTile(Owner,*Tile);Failed.Add(Key);return false;}
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_CANOPY_GROUND_RESPONSE tile=%d,%d light_band=%u sampled_mass=%u unplanted_by_rule=%u grass=%u fern=%u flower=%u shrub=%u nettle=%u moss=%u light_min=%.6f light_max=%.6f actual_tile_build=1 optical_cover=0"),
+                    Key.X,Key.Y,Band,Opportunities,Unplanted,Counts[Band][0],Counts[Band][1],Counts[Band][2],Counts[Band][3],Counts[Band][4],Counts[Band][5],Total?Minimum[Band]:0.,Maximum[Band]);
+            }
+        }
         if(Run.Crowns.MossColonies){
             unsigned Count=0,ByNiche[5]={};std::uint64_t ColonyIds=0;
             for(const auto& MossItem:Plan.Items)if(MossItem.MossColony!=MossNiche::None){
