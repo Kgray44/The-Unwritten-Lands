@@ -11,6 +11,8 @@ class Evidence(unittest.TestCase):
         text=(root/'StudioBermudaTrialNative.cpp').read_text().split('if(VendorGrass){',1)[1].split('Active=true;',1)[0]
         for flag in ('StudioBermudaNearTrial','StudioCanopyTransect','StudioWaveActionPreview','StudioPveGapSurvey','StudioHanamiSourceStudy'):
             self.assertIn('TEXT("'+flag+'")',text)
+        self.assertIn('FParse::Param(Args,TEXT("StudioBermudaConformingSward"))||FParse::Param(Args,TEXT("StudioVendorGrassTrial"))',(root/'StudioSSSTrial.h').read_text())
+        self.assertNotIn('TEXT("StudioBermudaConformingSward"),TEXT("StudioVendorGrassTrial"))',(root/'StudioSSSTrial.h').read_text())
         self.assertIn('SealCount=0',(root/'VendorGrassSources.h').read_text())
     def test_native_inventory_never_promotes(self):
         d=dict(status='PRIVATE_VENDOR_GRASS_NATIVE_INVENTORY_PENDING_ROOT_AND_RENDER',source_unchanged=True,root_roster_verified=False,rendered_motion=False,visual_acceptance=False,release_eligible=False,publication_authority=False,admission_sha256=PIN,content_manifest_sha256=PIN,
