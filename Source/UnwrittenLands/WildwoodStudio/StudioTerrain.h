@@ -1,5 +1,6 @@
 #pragma once
 #include "StudioRockShelfRelief.h"
+#include "StudioRosewaterLayout.h"
 // Independent new forest terrain/habitat model. All positions, elevation and
 // distances in SI metres. No UE, asset, old Wildwood recipe or global RNG dependency.
 #include <algorithm>
@@ -15,6 +16,7 @@
 namespace WildwoodStudio {
 inline constexpr std::uint32_t TerrainVersion=1;
 inline constexpr std::uint32_t RockShelfTerrainVersion=2;
+inline constexpr std::uint32_t RosewaterTerrainVersion=3;
 inline constexpr std::size_t NoReceiver=std::numeric_limits<std::size_t>::max();
 inline double Sat(double x){return std::clamp(x,0.,1.);}
 inline double Smooth(double a,double b,double x){const double t=Sat((x-a)/(b-a));return t*t*(3.-2.*t);}
@@ -35,8 +37,9 @@ struct TerrainRecipe {
     double ChannelThresholdM2=2400.,MicroReliefM=.42,FineReliefM=0.;
     std::uint32_t Version=TerrainVersion;
     bool Valid()const{
-        if((Version!=TerrainVersion&&Version!=RockShelfTerrainVersion)||!std::isfinite(HalfExtentM)||!std::isfinite(CellM)||!std::isfinite(SeaLevelM)||!std::isfinite(ReliefM)||!std::isfinite(ChannelThresholdM2)||!std::isfinite(MicroReliefM)||!std::isfinite(FineReliefM))return false;
+        if((Version!=TerrainVersion&&Version!=RockShelfTerrainVersion&&Version!=RosewaterTerrainVersion)||!std::isfinite(HalfExtentM)||!std::isfinite(CellM)||!std::isfinite(SeaLevelM)||!std::isfinite(ReliefM)||!std::isfinite(ChannelThresholdM2)||!std::isfinite(MicroReliefM)||!std::isfinite(FineReliefM))return false;
         if(HalfExtentM<96.||HalfExtentM>2048.||CellM<1.||CellM>16.||std::abs(SeaLevelM)>1000.||ReliefM<20.||ReliefM>180.||ChannelThresholdM2<CellM*CellM*4.||ChannelThresholdM2>HalfExtentM*HalfExtentM*.2||MicroReliefM<0.||MicroReliefM>1.||FineReliefM<0.||FineReliefM>.08)return false;
+        if(Version==RosewaterTerrainVersion&&(HalfExtentM<192.||HalfExtentM>256.||CellM>4.))return false;
         const double cells=2.*HalfExtentM/CellM;
         return cells>=24.&&cells<=512.&&std::abs(cells-std::round(cells))<1.e-8;
     }
@@ -70,6 +73,7 @@ inline double RootShoulderM(double distanceM,double radiusM,double heightM){
 class TerrainField {
     TerrainRecipe R{};std::size_t N=0;std::vector<TerrainNode> G;
     bool HydraulicTerrainReady=false,ExactHydraulicSupport=true;
+    Rosewater::Layout RosewaterLayout{};
     static constexpr std::array<int,8> DX{{-1,0,1,-1,1,-1,0,1}},DY{{-1,-1,-1,0,0,1,1,1}};
     std::size_t Id(std::size_t x,std::size_t y)const{return y*N+x;}
     double X(std::size_t i)const{return double(i%N)*R.CellM-R.HalfExtentM;}
@@ -80,6 +84,7 @@ class TerrainField {
         for(std::size_t d=0;d<DX.size();++d){const int a=x+DX[d],b=y+DY[d];if(a>=0&&b>=0&&a<static_cast<int>(N)&&b<static_cast<int>(N))fn(Id(static_cast<std::size_t>(a),static_cast<std::size_t>(b)),R.CellM*((DX[d]&&DY[d])?1.414213562373095:1.));}
     }
     double Macro(double x,double y)const{
+        if(R.Version==RosewaterTerrainVersion)return Rosewater::Evaluate(RosewaterLayout,x,y,R.MicroReliefM).Terrain;
         // Coherent, warped ridges and a winding broad valley; no independent
         // per-vertex random noise. The finite outer shelf meets a single datum.
         const double u=x/R.HalfExtentM,v=y/R.HalfExtentM;
@@ -102,7 +107,23 @@ class TerrainField {
     }
     bool InBounds(double x,double y)const{return N>1&&std::isfinite(x)&&std::isfinite(y)&&std::abs(x)<=R.HalfExtentM&&std::abs(y)<=R.HalfExtentM;}
     struct Surface {double Macro=0.,Height=0.,CarvedHeight=0.,Water=0.,Micro=0.,Fine=0.,MeshWater=0.,MeshWaterDX=0.,MeshWaterDY=0.,MeshWaterSourceDistance=0.,MeshWaterSourceWidth=0.,MeshWaterUnclampedStage=0.;bool Channel=false,Pond=false,MeshWaterConstrained=false,MeshWaterChannel=false,MeshWaterSpill=false;std::size_t MeshWaterSourceNode=NoReceiver,MeshWaterSourceBasin=NoReceiver;};
+    std::size_t RosewaterRouteNode(double y)const{
+        const double q=std::clamp(std::round((y+R.HalfExtentM)/R.CellM)*R.CellM-R.HalfExtentM,-R.HalfExtentM,R.HalfExtentM);
+        const auto p=RosewaterLayout.World(Rosewater::CenterX(RosewaterLayout,q),q);
+        const auto Xidx=std::size_t(std::clamp(std::round((p.X+R.HalfExtentM)/R.CellM),0.,double(N-1)));
+        const auto Yidx=std::size_t(std::clamp(std::round((p.Y+R.HalfExtentM)/R.CellM),0.,double(N-1)));
+        return Id(Xidx,Yidx);
+    }
     Surface SurfaceAt(double x,double y,bool meshHydraulics=true)const{
+        if(R.Version==RosewaterTerrainVersion){
+            const auto q=Rosewater::Evaluate(RosewaterLayout,x,y,R.MicroReliefM);
+            Surface out;out.Macro=out.Height=out.CarvedHeight=q.Terrain;out.Water=q.WaterStage;out.MeshWater=q.MeshStage;
+            using W=Rosewater::WetKind;out.Channel=q.Kind==W::Inlet||q.Kind==W::Cascade||q.Kind==W::Outlet;out.Pond=q.Kind==W::Lake;
+            out.MeshWaterChannel=out.Channel;out.MeshWaterDX=q.StageDX;out.MeshWaterDY=q.StageDY;out.MeshWaterSourceDistance=q.ChannelDistance;out.MeshWaterSourceWidth=q.ChannelWidth;out.MeshWaterUnclampedStage=q.MeshStage;
+            if(q.ChannelSupport){const auto local=RosewaterLayout.Local(x,y);out.MeshWaterSourceNode=RosewaterRouteNode(local.Y);}
+            if(q.LakeSupport&&!out.Channel)out.MeshWaterSourceBasin=0;
+            (void)meshHydraulics;return out;
+        }
         Surface out;const double raw=Blend(x,y,[](const TerrainNode& n){return n.RawHeightM;});out.Macro=raw;out.Height=raw;out.Water=R.SeaLevelM;
         // Project onto shared continuous creek segments. Only a narrow bed is
         // carved, rather than depressing every four-metre cell uniformly.
@@ -246,13 +267,26 @@ class TerrainField {
         q.CanopyPotential=dryGround*Sat(.73+.18*q.Moisture-.25*q.Exposure-.62*Smooth(.34,1.1,q.Slope)-.39*Smooth(.62,.93,lightGap));
         q.FernPotential=dryGround*Sat(.12+.77*q.Moisture+.20*q.CanopyPotential-.33*q.Exposure-.48*Smooth(.24,.85,q.Slope));
         q.RockPotential=dryGround*Sat(.1+.58*Smooth(.21,.90,q.Slope)+.22*q.Exposure-.23*q.Moisture+.14*(.5+.5*Noise(R.Seed,x,y,17.,139)));
+        if(R.Version==RosewaterTerrainVersion&&!q.Wet){
+            const auto& l=RosewaterLayout;
+            const double dark=1.-Smooth(12.,30.,std::hypot(x-l.Approach.X,y-l.Approach.Y));
+            const double grove=1.-Smooth(10.,23.,std::hypot(x-l.Grove.X,y-l.Grove.Y));
+            const double meadow=1.-Smooth(12.,27.,std::hypot(x-l.Meadow.X,y-l.Meadow.Y));
+            const auto p=l.Local(x,y);const double ir=Rosewater::IslandRadius(l,p.X,p.Y);
+            q.Exposure=Sat(Lerp(Lerp(Lerp(q.Exposure,.34,dark),.48,grove),.79,meadow));
+            q.CanopyPotential=Sat(Lerp(Lerp(Lerp(q.CanopyPotential,.77,dark),.58,grove),.14,meadow));
+            if(ir<1.&&Rosewater::LakeRadius(l,p.X,p.Y)<1.)q.CanopyPotential=std::min(q.CanopyPotential,.28);
+            q.FernPotential=Sat(q.FernPotential*(1.-.58*meadow));
+        }
     }
 public:
     // New fields are built once from an immutable recipe; a rejected build
     // preserves the previous valid field. No runtime cache or mutation.
     bool Build(const TerrainRecipe& recipe,bool correctedHydraulics=true,bool exactSupport=true){
         if(!recipe.Valid())return false;
-        TerrainField next;next.R=recipe;next.ExactHydraulicSupport=exactSupport;next.N=static_cast<std::size_t>(std::llround(2.*recipe.HalfExtentM/recipe.CellM))+1;
+        TerrainField next;next.R=recipe;next.ExactHydraulicSupport=exactSupport;
+        if(recipe.Version==RosewaterTerrainVersion){next.RosewaterLayout=Rosewater::MakeLayout(recipe.Seed,recipe.HalfExtentM,recipe.SeaLevelM,recipe.ReliefM);if(!next.RosewaterLayout.Valid)return false;}
+        next.N=static_cast<std::size_t>(std::llround(2.*recipe.HalfExtentM/recipe.CellM))+1;
         const auto count=next.N*next.N;next.G.resize(count);
         using Q=std::pair<double,std::size_t>;std::priority_queue<Q,std::vector<Q>,std::greater<Q>> flood;
         std::vector<unsigned char> seen(count,0);std::vector<std::size_t> order;order.reserve(count);
@@ -271,6 +305,41 @@ public:
             next.Neighbors(i,[&](std::size_t j,double d){const auto& m=next.G[j];if(m.DrainRank>=n.DrainRank)return;const double slope=(n.FilledHeightM-m.FilledHeightM)/d;if(slope>best+1.e-12){best=slope;n.Receiver=j;}});
         }
         for(auto it=order.rbegin();it!=order.rend();++it){auto& n=next.G[*it];if(n.Receiver!=NoReceiver)next.G[n.Receiver].FlowAreaM2+=n.FlowAreaM2;}
+        if(recipe.Version==RosewaterTerrainVersion){
+            // Actual seeded generated heights already entered the existing
+            // priority-flood drainage and area pass. The versioned design
+            // stage is a physically supported lake/control profile, not a
+            // second hydraulic solver or a claimed volume discharge.
+            using W=Rosewater::WetKind;
+            for(std::size_t i=0;i<count;++i){auto& n=next.G[i];const auto q=Rosewater::Evaluate(next.RosewaterLayout,next.X(i),next.Y(i),recipe.MicroReliefM);
+                n.Pond=q.Kind==W::Lake;n.Channel=q.Kind==W::Inlet||q.Kind==W::Cascade||q.Kind==W::Outlet;
+                n.PondDepthM=n.Pond?std::max(0.,q.WaterStage-q.Terrain):0.;
+                n.PondBasin=n.Pond?0:NoReceiver;n.WaterSurfaceM=q.WaterStage;n.MeshWaterStageM=q.MeshStage;n.MeshPondStageM=next.RosewaterLayout.Stage;
+                n.ChannelWidthM=n.Channel?q.ChannelWidth:0.;n.ChannelDepthM=n.Channel?std::max(0.,q.WaterStage-q.Terrain):0.;
+                n.DrainageDistanceM=q.WaterDistance;
+            }
+            // Explicit centreline provenance along the actual designed
+            // connected reach. Every link goes downstream toward the lake/sea.
+            // The flood-derived field remains the contributing-area proxy.
+            const auto& l=next.RosewaterLayout;
+            for(double y=-l.E+recipe.CellM;y<=l.E-recipe.CellM;y+=recipe.CellM){
+                const bool inlet=y>=.19*l.E&&y<=.79*l.E,outlet=y<=-.19*l.E;if(!inlet&&!outlet)continue;
+                const auto i=next.RosewaterRouteNode(y),j=next.RosewaterRouteNode(y-recipe.CellM);
+                if(i==j||j>=count)continue;
+                auto& a=next.G[i];const auto q=Rosewater::Evaluate(l,next.X(i),next.Y(i),recipe.MicroReliefM);
+                if(q.Terrain>=q.WaterStage||q.Kind==W::Lake)continue;
+                a.Channel=true;a.ChannelWidthM=Rosewater::ChannelHalfWidth(l,y);a.ChannelDepthM=std::max(0.,q.WaterStage-q.Terrain);
+                a.WaterSurfaceM=q.WaterStage;a.MeshWaterStageM=q.MeshStage;
+                const auto DX0=std::abs(int(i%next.N)-int(j%next.N)),DY0=std::abs(int(i/next.N)-int(j/next.N));
+                if(DX0<=1&&DY0<=1&&next.G[j].DrainRank<a.DrainRank)a.Receiver=j;
+            }
+            // Reaccumulate on the final acyclic receivers: no post-routing
+            // stale contribution values, and each cell reaches exactly one
+            // boundary sink. This remains contributing area, not discharge.
+            for(auto& n:next.G)n.FlowAreaM2=n.RawHeightM>recipe.SeaLevelM?recipe.CellM*recipe.CellM:0.;
+            for(auto it=order.rbegin();it!=order.rend();++it){auto& n=next.G[*it];if(n.Receiver!=NoReceiver)next.G[n.Receiver].FlowAreaM2+=n.FlowAreaM2;}
+            next.HydraulicTerrainReady=true;*this=std::move(next);return true;
+        }
         std::priority_queue<Q,std::vector<Q>,std::greater<Q>> distance;
         const double far=4.*recipe.HalfExtentM;
         for(std::size_t i=0;i<count;++i){auto& n=next.G[i];n.DrainageDistanceM=far;
@@ -403,6 +472,7 @@ public:
         *this=std::move(next);return true;
     }
     const TerrainRecipe& GetRecipe()const{return R;}
+    const Rosewater::Layout& GetRosewaterLayout()const{return RosewaterLayout;}
     std::size_t Width()const{return N;}
     const std::vector<TerrainNode>& Nodes()const{return G;}
     double Height(double x,double y)const{return InBounds(x,y)?SurfaceAt(x,y,false).Height:0.;}
@@ -412,6 +482,7 @@ public:
         TerrainSample q;if(!InBounds(x,y))return q;q.Valid=true;
         const auto surf=SurfaceAt(x,y);q.HeightM=surf.Height;q.MacroHeightM=surf.Macro;q.MicroHeightM=surf.Micro;q.FineHeightM=surf.Fine;q.WaterSurfaceM=surf.Water;q.MeshWaterSurfaceM=surf.MeshWater;q.MeshWaterStageDX=surf.MeshWaterDX;q.MeshWaterStageDY=surf.MeshWaterDY;q.MeshWaterConstrained=surf.MeshWaterConstrained;q.MeshWaterChannel=surf.MeshWaterChannel;q.MeshWaterSpill=surf.MeshWaterSpill;q.MeshWaterSourceNode=surf.MeshWaterSourceNode;q.MeshWaterSourceDistanceM=surf.MeshWaterSourceDistance;q.MeshWaterSourceWidthM=surf.MeshWaterSourceWidth;q.MeshWaterUnclampedStageM=surf.MeshWaterUnclampedStage;q.MeshWaterSourceBasin=surf.MeshWaterSourceBasin;q.WaterDepthM=std::max(0.,surf.Water-surf.Height);q.Channel=surf.Channel&&q.WaterDepthM>.025;q.Pond=surf.Pond&&q.WaterDepthM>.025;q.Wet=q.WaterDepthM>.025;
         q.FlowAreaM2=Blend(x,y,[](const TerrainNode& n){return n.FlowAreaM2;});q.DrainageDistanceM=Blend(x,y,[](const TerrainNode& n){return n.DrainageDistanceM;});
+        if(R.Version==RosewaterTerrainVersion)q.DrainageDistanceM=Rosewater::Evaluate(RosewaterLayout,x,y,R.MicroReliefM).WaterDistance;
         return q;
     }
     double DryRockShelfRelief(double x,double y,double grade)const{
@@ -459,6 +530,10 @@ public:
         if(fy<=fx){dx=h10-h00;dy=h11-h10;}else{dx=h11-h01;dy=h01-h00;}
         q.HeightM=h00+dx*fx+dy*fy;dx/=meshCellM;dy/=meshCellM;
         q.Slope=std::hypot(dx,dy);const double length=std::sqrt(1.+dx*dx+dy*dy);q.NormalX=-dx/length;q.NormalY=-dy/length;q.NormalZ=1./length;
+        if(R.Version==RosewaterTerrainVersion){
+            const double z00=SurfaceAt(x0,y0).MeshWater,z10=SurfaceAt(x1,y0).MeshWater,z01=SurfaceAt(x0,y1).MeshWater,z11=SurfaceAt(x1,y1).MeshWater;
+            q.MeshWaterSurfaceM=q.WaterSurfaceM=fy<=fx?z00+(z10-z00)*fx+(z11-z10)*fy:z00+(z11-z01)*fx+(z01-z00)*fy;
+        }
         q.WaterDepthM=std::max(0.,q.WaterSurfaceM-q.HeightM);q.Wet=q.WaterDepthM>.025;q.Channel=q.Channel&&q.Wet;q.Pond=q.Pond&&q.Wet;
         ApplyHabitat(q,x,y);return q;
     }
