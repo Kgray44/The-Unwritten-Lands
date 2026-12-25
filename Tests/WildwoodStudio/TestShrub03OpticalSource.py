@@ -15,6 +15,8 @@ class TestShrub03OpticalSource(unittest.TestCase):
   s=(R/'UI/WayfinderStudioCoverageReview.cpp').read_text()
   a=s[s.index('if(FParse::Param(Args,TEXT("StudioShrub03OpticalWitness")))'):s.index('// Private one-session mode sequence.')]
   for k in ('StudioShrubRootSeat','GetNumResidentMips','ApplyLocalWindEdit','StudioMacroLighting','STUDIO_SHRUB_OPTICAL_FRAME_COMMITTED','GFrameCounter<=SRequestFrame','ActualBytes!=SPendingBytes','optical_motion=0','ReleaseShrub','ProjectWorldLocationToScreen'):self.assertIn(k,a)
+  self.assertIn('const TCHAR* ShrubPhaseNames[]',a)
+  self.assertNotIn('const TCHAR* Names[]',a)
   w=(R/'WildwoodStudio/StudioWorld.cpp').read_text()
   for k in ('StudioShrubRootSeat','Hit.GetComponent()!=Surface','SeatedItems','ActualRoot','SpawnM'):self.assertIn(k,w)
  def test_empty_or_failed_raster_rejected(self):

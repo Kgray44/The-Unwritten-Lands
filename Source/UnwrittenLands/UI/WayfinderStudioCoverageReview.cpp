@@ -304,7 +304,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         static bool Owned=false,CrouchRequested=false;static TWeakObjectPtr<UStaticMeshComponent> Specimen;
         static TArray<TWeakObjectPtr<UTexture2D>> Textures;static TArray<double> Light;
         static FString Pending;static uint64 SRequestFrame=0;static int64 SPendingBytes=-1;
-        const TCHAR* Names[]={TEXT("CalmA"),TEXT("BreezeA"),TEXT("CalmB"),TEXT("BreezeB")};
+        const TCHAR* ShrubPhaseNames[]={TEXT("CalmA"),TEXT("BreezeA"),TEXT("CalmB"),TEXT("BreezeB")};
         const auto Restore=[&](){
             Shrub::ReleaseShrub(Specimen);
             for(auto& W:Textures)if(auto* T=W.Get())T->SetForceMipLevelsToBeResident(0.f);Textures.Reset();
@@ -348,7 +348,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             FVector2D Actual;FLinearColor Color;if(!Fixed(Actual,Color))return SFail(TEXT("actual pending raster changed owner/camera/seat"));
             const int64 ActualBytes=IFileManager::Get().FileSize(*Pending);
             if(FScreenshotRequest::IsScreenshotRequested()||GFrameCounter<=SRequestFrame||ActualBytes<=8192||ActualBytes!=SPendingBytes){SPendingBytes=ActualBytes;ReviewAt=Now+.2;return true;}
-            UE_LOG(LogTemp,Display,TEXT("STUDIO_SHRUB_OPTICAL_FRAME_COMMITTED variant=%d phase=%s sample=%d request_frame=%llu complete_frame=%llu bytes=%lld wind_mps=%.6f,%.6f mpc_mps=%.6f,%.6f actual_owner_held=1"),Variant,Names[Arm],Sample,SRequestFrame,uint64(GFrameCounter),ActualBytes,Actual.X,Actual.Y,Color.R,Color.G);
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_SHRUB_OPTICAL_FRAME_COMMITTED variant=%d phase=%s sample=%d request_frame=%llu complete_frame=%llu bytes=%lld wind_mps=%.6f,%.6f mpc_mps=%.6f,%.6f actual_owner_held=1"),Variant,ShrubPhaseNames[Arm],Sample,SRequestFrame,uint64(GFrameCounter),ActualBytes,Actual.X,Actual.Y,Color.R,Color.G);
             ++Committed;Pending.Reset();SPendingBytes=-1;
             if(++Sample>=3){Sample=0;if(++Arm>=4){if(Committed!=12)return SFail(TEXT("twelve committed native frames required"));Restore();Stage=6;}else Stage=4;}
             ReviewAt=Now+.3;return true;
@@ -403,11 +403,11 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         if(Stage==4){const FVector2D Wind=(Arm%2)?FVector2D(4.,0.):FVector2D::ZeroVector;Site->ApplyLocalWindEdit([&]{Site->WindVelocity=Wind;});Stage=5;ReviewAt=Now+2.;return true;}
         if(Stage==5){
             if(!TextureReady()){ReviewAt=Now+.3;return true;}
-            if(!CaptureReady.Poll(FString::Printf(TEXT("Shrub%d%s%d"),Variant,Names[Arm],Sample)))return true;
+            if(!CaptureReady.Poll(FString::Printf(TEXT("Shrub%d%s%d"),Variant,ShrubPhaseNames[Arm],Sample)))return true;
             FVector2D Actual;FLinearColor Color;if(!Fixed(Actual,Color))return SFail(TEXT("actual wind/camera/lighting/source changed before capture"));
             FString LightText;for(double V:Light){if(!LightText.IsEmpty())LightText+=TEXT(",");LightText+=FString::Printf(TEXT("%.8f"),V);}
-            UE_LOG(LogTemp,Display,TEXT("STUDIO_SHRUB_OPTICAL_FRAME variant=%d phase=%s sample=%d frame=%llu wind_mps=%.6f,%.6f mpc_mps=%.6f,%.6f fov=65 light=%s"),Variant,Names[Arm],Sample,GFrameCounter,Actual.X,Actual.Y,Color.R,Color.G,*LightText);
-            Pending=FPaths::ProjectSavedDir()/TEXT("Screenshots")/FString::Printf(TEXT("StudioShrub%d%s%d.png"),Variant,Names[Arm],Sample);if(FPaths::FileExists(Pending))return SFail(TEXT("fresh screenshot path required"));
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_SHRUB_OPTICAL_FRAME variant=%d phase=%s sample=%d frame=%llu wind_mps=%.6f,%.6f mpc_mps=%.6f,%.6f fov=65 light=%s"),Variant,ShrubPhaseNames[Arm],Sample,GFrameCounter,Actual.X,Actual.Y,Color.R,Color.G,*LightText);
+            Pending=FPaths::ProjectSavedDir()/TEXT("Screenshots")/FString::Printf(TEXT("StudioShrub%d%s%d.png"),Variant,ShrubPhaseNames[Arm],Sample);if(FPaths::FileExists(Pending))return SFail(TEXT("fresh screenshot path required"));
             SRequestFrame=GFrameCounter;SPendingBytes=-1;FScreenshotRequest::RequestScreenshot(Pending,false,false);if(!FScreenshotRequest::IsScreenshotRequested())return SFail(TEXT("actual native screenshot request failed"));ReviewAt=Now+.4;return true;
         }
         if(Stage==6){
