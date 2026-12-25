@@ -153,6 +153,66 @@ class Authoring(unittest.TestCase):
         with self.assertRaises(A.RecipeError):A.remove_region(d,next(x["name"] for x in d["regions"] if x["mode"]=="background"))
         self.assertEqual(A.encode(A.parse_native(A.encode(clone))),A.encode(clone))
 
+    def test_cross_recipe_palette_composition(self):
+        donor=A.load(HANAMI);base=A.load(EXAMPLE)
+        donor_raw=A.encode(donor);base_raw=A.encode(base)
+        source=A.find(donor,"sheltered-blossom")
+        # Cross-recipe palette copying must deliberately resolve botanical identity.
+        with self.assertRaises(A.RecipeError):
+            A.import_region(base,donor,"sheltered-blossom","new-hollow",999,[30,-50,18,70,5])
+        mapped=A.import_region(base,donor,"sheltered-blossom","new-hollow",999,[30,-50,18,70,5],signature="keep")
+        r=A.find(mapped,"new-hollow")
+        self.assertEqual(r["id"],999)
+        self.assertEqual(r["geometry"],dict(zip(A.GEOMETRY,[30,-50,18,70,5])))
+        self.assertEqual(r["climate"],source["climate"])
+        self.assertEqual(r["families"],source["families"])
+        self.assertEqual(r["accent"],source["accent"])
+        self.assertEqual(A.encode(base),base_raw);self.assertEqual(A.encode(donor),donor_raw)
+        self.assertEqual(A.encode(A.parse_native(A.encode(mapped))),A.encode(mapped))
+        r["climate"]["rainfall"]=.1
+        self.assertEqual(A.encode(donor),donor_raw)
+        clear=A.import_region(base,donor,"sheltered-blossom","new-hollow",999,[30,-50,18,70,5],signature="clear")
+        self.assertIsNone(A.find(clear,"new-hollow")["accent"])
+        remap=A.import_region(base,donor,"sheltered-blossom","new-hollow",999,[30,-50,18,70,5],signature="remap",lineage_id=A.MAX_ID)
+        self.assertEqual(A.find(remap,"new-hollow")["accent"]["lineage_id"],A.MAX_ID)
+        with self.assertRaises(A.RecipeError):
+            A.import_region(base,donor,"sheltered-blossom","duplicate",base["regions"][0]["id"],[0,0,0,20,1],signature="clear")
+        with self.assertRaises(A.RecipeError):
+            A.import_region(base,donor,"sheltered-blossom","new-hollow",999,[0,0,0,20,1],signature="remap",lineage_id=0)
+
+    def test_palette_application_preserves_map_and_background_identity(self):
+        donor=A.load(HANAMI);base=A.load(EXAMPLE)
+        target=next(x for x in base["regions"] if x["mode"]=="background")
+        neutral=A.apply_palette(base,donor,"sheltered-blossom",target["name"],signature="clear")
+        r=A.find(neutral,target["name"])
+        for key in ("id","name","mode","geometry"):
+            self.assertEqual(r[key],target[key])
+        self.assertIsNone(r["accent"])
+        self.assertEqual(r["families"],A.find(donor,"sheltered-blossom")["families"])
+        self.assertEqual(A.encode(A.parse_native(A.encode(neutral))),A.encode(neutral))
+        self.assertEqual([x for x in base["regions"] if x["id"]!=target["id"]],[x for x in neutral["regions"] if x["id"]!=target["id"]])
+        self.assertFalse(any(x["signature_asset_bound"] for x in A.overview(neutral)["regions"]))
+
+    def test_cross_recipe_cli_provenance_and_no_overwrite(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            t=Path(tmp);out=t/"new-zone.json";text=t/"new-zone.txt"
+            run=lambda *args: subprocess.run([sys.executable,"-B",str(path),*map(str,args)],capture_output=True,text=True)
+            args=("region-import",EXAMPLE,out,HANAMI,"sheltered-blossom","new-hollow",999,"--geometry",30,-50,18,70,5)
+            bad=run(*args)
+            self.assertEqual(bad.returncode,2);self.assertFalse(out.exists())
+            good=run(*args,"--signature","keep")
+            self.assertEqual(good.returncode,0,good.stderr)
+            m=json.loads(good.stdout)["palette_composition"]
+            self.assertEqual(m["donor_manifest_sha256"],hashlib.sha256(A.encode(A.load(HANAMI))).hexdigest())
+            self.assertEqual(m["base_manifest_sha256"],hashlib.sha256(A.encode(A.load(EXAMPLE))).hexdigest())
+            self.assertFalse(m["native_placement_qualified"])
+            before=out.read_bytes()
+            self.assertEqual(run(*args,"--signature","clear").returncode,2)
+            self.assertEqual(out.read_bytes(),before)
+            self.assertEqual(run("export",out,text).returncode,0)
+            self.assertEqual(A.encode(A.load(text)),A.encode(A.load(out)))
+            self.assertEqual(A.find(A.load(text),"new-hollow")["accent"]["lineage_id"],1001)
+
     def test_json_duplicate_keys_rejected(self):
         with self.assertRaises(A.RecipeError):
             json.loads('{"name":"first","name":"second"}',object_pairs_hook=A.unique_pairs)
