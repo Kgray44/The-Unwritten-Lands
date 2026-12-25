@@ -11,6 +11,8 @@ class ActualLongRoute(unittest.TestCase):
   self.assertIn('Walk<200.||Walk>300.',U)
   self.assertIn('actual resident dry capsule segment obstructed',U)
   self.assertIn('STUDIO_HANAMI_LONG_PASS frame=',U)
+  self.assertIn('static FORCENOINLINE bool StudioMixedHanamiWalkStep',U)
+  self.assertIn('return StudioMixedHanamiWalkStep(*this,Args,PC,Walker,Site,Now',U)
   long=U[U.index('if(LongHanami){'):U.index('if(!LongHanami&&((Hanami?Station')]
   self.assertNotIn('TeleportTo',long);self.assertNotIn('RequestScreenshot',long)
 if __name__=='__main__':unittest.main()
