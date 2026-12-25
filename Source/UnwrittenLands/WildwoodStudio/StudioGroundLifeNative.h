@@ -49,6 +49,10 @@ struct FStudioGroundLife
     bool Begin(AIsland& Island,UMaterialInterface* Spray,USceneComponent& Surface)
     {
         if(!HanamiPetals.Begin())return false;
+        if(HanamiPetals.Active){
+            Contact.PetalCanMove=[this](Group* G,int32 Index){return HanamiPetals.CanDisturb(G,Index);};
+            Contact.PetalSettled=[this](Group* G,int32 Index){HanamiPetals.RememberSettled(G,Index);};
+        }
         const TCHAR* Line=FCommandLine::Get();
         Audit=FApp::IsUnattended()&&FParse::Param(Line,TEXT("StudioGroundLifeWitness"))&&FParse::Param(Line,TEXT("WildwoodStudioProject"))&&FParse::Param(Line,TEXT("WaymarkTest"))&&FParse::Param(Line,TEXT("SaveToUserDir"))&&FParse::Param(Line,TEXT("RenderOffscreen"));
         FString UserDir;
@@ -177,13 +181,14 @@ struct FStudioGroundLife
     {
         TArray<Group*> Groups;RootedGroups(Art,Groups);
         if(auto* Owned=LitterGroups.Find(Key))for(auto& Entry:*Owned)if(auto* G=Entry.Get())Groups.Add(G);
+        HanamiPetals.AddContactGroups(Key,Groups);
         Contact.ReleaseGroups(Groups);
         if(auto* Owned=LitterGroups.Find(Key))for(auto& Entry:*Owned)if(auto* G=Entry.Get())Destroy(G);
         LitterGroups.Remove(Key);HanamiPetals.Retire(Key);
     }
     void End()
     {
-        Contact.Release();HanamiPetals.End();
+        Contact.Release();Contact.PetalCanMove=nullptr;Contact.PetalSettled=nullptr;HanamiPetals.End();
         for(auto& Pair:LitterGroups)for(auto& Entry:Pair.Value)if(auto* G=Entry.Get())Destroy(G);
         LitterGroups.Reset();Palette.Reset();if(auto* P=Dust.Get())Destroy(P);Dust.Reset();Observer.Reset();
         if(Audit)UE_LOG(LogTemp,Display,TEXT("STUDIO_LIFE_END active=%d resting=%d tiles=%d dust_owner=%d"),Contact.Active.Num(),Contact.Resting.Num(),LitterGroups.Num(),int32(Dust.IsValid()));
@@ -193,7 +198,7 @@ struct FStudioGroundLife
     void Tick(AIsland& Island,UPrimitiveComponent& Surface,const TileMap& Near,ACharacter& Walker,const Sample& Query,float Delta,double Now,double Wet,double Rain,const TArray<Group*>* TrialGroups=nullptr,const TileMap* Structural=nullptr)
     {
         Contact.Tick(Delta,Walker.GetActorLocation());
-        if(Structural)HanamiPetals.Tick(Island,Surface,Near,*Structural,Walker.GetActorLocation(),Query,Now);
+        if(Structural)HanamiPetals.Tick(Island,Surface,Near,*Structural,Walker.GetActorLocation(),Query,Now,&Walker);
         UExplorerMotion* Motion=Walker.FindComponentByClass<UExplorerMotion>();
         auto* Movement=Walker.GetCharacterMovement();
         if(!Motion||!Movement||!Walker.IsLocallyControlled()||Island.GetNetMode()!=NM_Standalone)return;
@@ -219,13 +224,15 @@ struct FStudioGroundLife
             if(const auto* Art=Near.Find(Key);Art&&Art->IsValid())RootedGroups(**Art,Groups);
             if(Structural)if(const auto* Art=Structural->Find(Key);Art&&Art->IsValid())RootedGroups(**Art,Groups);
             if(const auto* Loose=LitterGroups.Find(Key))for(const auto& E:*Loose)if(auto* G=E.Get())Groups.Add(G);
+            HanamiPetals.AddContactGroups(Key,Groups);
         }
         if(TrialGroups)Groups.Append(*TrialGroups);
         const int32 Before=Contact.Active.Num();
         const double RootDamp=FMath::Max(Wet,Site.Moisture*.35);
         Rain=Island.RainAt(Hit.ImpactPoint,Now);
         const double LooseDamp=GroundLife::LitterDamp(Site.Moisture,Wet,Rain);
-        const unsigned Snaps=Contact.Plant(Island,Hit.ImpactPoint,Heading,Speed,PreviousFall,RootDamp,Rain,0.,Now,&Groups,Audit,LooseDamp);
+        const Verdant::Zephyr::FGroundContact::PetalSeatQuery PetalSeat=[&](Group* G,int32 Index,const FVector& Target,FTransform& End){return HanamiPetals.ContactSeat(Surface,Query,G,Index,Target,End,&Walker);};
+        const unsigned Snaps=Contact.Plant(Island,Hit.ImpactPoint,Heading,Speed,PreviousFall,RootDamp,Rain,0.,Now,&Groups,Audit,LooseDamp,HanamiPetals.Active?&PetalSeat:nullptr);
         bool SnapSound=false;
         if(Snaps&&Island.WoodlandSteps.IsValidIndex(3)&&Island.WoodlandSteps[3]&&Island.GetWorld()->AllowAudioPlayback()&&Island.Ambience>0.f){
             UGameplayStatics::PlaySoundAtLocation(&Island,Island.WoodlandSteps[3],Hit.ImpactPoint,Island.Ambience*.45f,.95f);

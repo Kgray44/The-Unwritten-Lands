@@ -19,6 +19,21 @@ inline Motion Plan(unsigned code,double speed,double landing,double wet,double r
         .24+.35*load, (twig ? .24:1.75)*(load+.25)*loose*(variation<.5 ? -1.:1.),
         twig && damp<.22 && load>.44};
 }
+// Natural-scale loose blossom, separate from leaf/twig fracture. The
+// existing actual sole, weather wetness and rain own admission. These bounded
+// visual motion coefficients are a private spring trial, not a calibrated
+// particle or hydrodynamic model. Wet petals adhere; water is held here.
+inline Motion PetalPlan(double speed,double landing,double wet,double rain,double depth,double variation)
+{
+    if(!std::isfinite(speed)||!std::isfinite(landing)||!std::isfinite(wet)||!std::isfinite(rain)||
+       !std::isfinite(depth)||!std::isfinite(variation)||speed<0.||landing<0.||wet<0.||wet>1.||
+       rain<0.||rain>1.||depth!=0.||variation<0.||variation>1.||
+       (speed<65.&&landing<140.)||std::max(wet,rain)>.45)return {};
+    const double load=std::clamp((speed+landing*.35)/650.,0.,1.);
+    const double dry=1.-std::max(wet,rain);
+    return {(5.+17.*load)*dry,(1.+4.*load)*dry,.20+.28*load,
+        (variation<.5?-1.:1.)*(.30+1.15*load)*dry,false};
+}
 // Rooted plants flex under the sole then recover fully at the same heel.
 // These are visual deformation controls, not a new vegetation physics solver.
 inline Motion RootedPlan(double speed,double landing,double wet,double rain,double depth)
