@@ -18,12 +18,10 @@ namespace WildwoodStudio
 {
 namespace {
 using namespace Ecology::BermudaSeat;
-constexpr TCHAR MeshPath[]=TEXT("/Game/Foundry/StudioMeadowPrototype/BermudaPatch/SM_BermudaPatchRootUV.SM_BermudaPatchRootUV");
+constexpr TCHAR MeshPath[]=TEXT("/Game/Foundry/StudioMeadowPrototype/BermudaPatch/SM_BermudaPatchRootUV_CPU.SM_BermudaPatchRootUV_CPU");
 constexpr TCHAR MaterialPath[]=TEXT("/Game/Foundry/StudioMeadowPrototype/grass_bermuda_01/Materials/M_grass_bermuda_01_RootWind.M_grass_bermuda_01_RootWind");
-constexpr TCHAR OriginalMaterial[]=TEXT("/Game/Foundry/StudioMeadowPrototype/grass_bermuda_01/Materials/M_grass_bermuda_01.M_grass_bermuda_01");
 constexpr const TCHAR* ExactFiles[]={
- TEXT("Content/Foundry/StudioMeadowPrototype/BermudaPatch/SM_BermudaPatchRootUV.uasset"),
- TEXT("Content/Foundry/StudioMeadowPrototype/grass_bermuda_01/Materials/M_grass_bermuda_01.uasset"),
+ TEXT("Content/Foundry/StudioMeadowPrototype/BermudaPatch/SM_BermudaPatchRootUV_CPU.uasset"),
  TEXT("Content/Foundry/StudioMeadowPrototype/grass_bermuda_01/Materials/M_grass_bermuda_01_RootWind.uasset"),
  TEXT("Content/Foundry/StudioMeadowPrototype/grass_bermuda_01/Textures/T_ARM.uasset"),
  TEXT("Content/Foundry/StudioMeadowPrototype/grass_bermuda_01/Textures/T_Alpha.uasset"),
@@ -93,7 +91,7 @@ bool FStudioBermudaTrial::Begin(AActor& Owner,bool NativeCC0)
 #if WITH_EDITOR
     if(Art&&Art->IsCompiling()){TStrongObjectPtr<UStaticMesh> Keep(Art);TArray<UStaticMesh*> Pending={Art};FStaticMeshCompilingManager::Get().FinishCompilation(Pending);}
 #endif
-    if(!Art||Art->GetPathName()!=MeshPath||Art->IsCompiling()||!Art->HasValidRenderData(true)||uint32(Art->GetNumTriangles(0))!=ExactTriangles||Art->GetStaticMaterials().Num()!=1||!Art->GetMaterial(0)||Art->GetMaterial(0)->GetPathName()!=OriginalMaterial||
+    if(!Art||Art->GetPathName()!=MeshPath||Art->IsCompiling()||!Art->bAllowCPUAccess||!Art->HasValidRenderData(true)||uint32(Art->GetNumTriangles(0))!=ExactTriangles||Art->GetStaticMaterials().Num()!=1||!Art->GetMaterial(0)||Art->GetMaterial(0)->GetPathName()!=MaterialPath||
        !Mat||Mat->GetPathName()!=MaterialPath||Mat->GetBlendMode()!=BLEND_Masked||!Mat->IsTwoSided()||!Mat->GetShadingModels().HasShadingModel(MSM_TwoSidedFoliage)||!FMath::IsNearlyEqual(Mat->GetOpacityMaskClipValue(),.333f,.00001f)||!ReadRootBuffer(*Art,RootData))return false;
     Mesh.Reset(Art);Material.Reset(Mat);Active=true;
     UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_BEGIN trial=1 mesh=%s material=%s receipt=%s roots=%u tile_cap=%u near_cap=%u source_triangles_cap=%u far_replacement=0 gameplay_authority=0 optical_motion=0"),MeshPath,MaterialPath,BermudaTrialApproved::ReceiptSHA256,ExactRoots,TileCap,NearCap,NearCap*ExactTriangles);
