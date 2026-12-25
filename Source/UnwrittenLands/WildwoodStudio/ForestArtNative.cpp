@@ -131,7 +131,7 @@ static bool ShadeCoverageScope(const TCHAR* Args){
 }
 static bool CC0Enabled()
 {
-    if(WildwoodStudio::LocalPreviewCommandScope())return true;
+    if(WildwoodStudio::LocalPreviewCommandScope()||WildwoodStudio::HanamiAttendedPreviewCommandScope())return true;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     const TCHAR* Args=FCommandLine::Get();FString Dir;
     return FApp::IsUnattended()&&FParse::Param(Args,TEXT("StudioCC0Production"))&&FParse::Param(Args,TEXT("WildwoodStudioProject"))&&

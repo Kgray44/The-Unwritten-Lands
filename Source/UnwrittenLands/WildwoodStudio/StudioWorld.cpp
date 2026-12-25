@@ -179,12 +179,13 @@ bool BeginBiomePopulation(FWildwoodStudioRun& Run,const UWorld* World,const Wild
     if(!FParse::Param(Args,TEXT("StudioBiomePopulationTrial")))return !HanamiStudy&&!HanamiNative;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     FString Dir;
-    if(!WildwoodStudio::Visiting(World)||WildwoodStudio::LocalPreviewRequested()||!FApp::IsUnattended()||
+    const bool Attended=WildwoodStudio::HanamiAttendedPreviewEnabled(World);
+    if(!Attended&&(!WildwoodStudio::Visiting(World)||WildwoodStudio::LocalPreviewRequested()||!FApp::IsUnattended()||
        !FParse::Param(Args,TEXT("WildwoodStudioCoverage"))||FParse::Param(Args,TEXT("WildwoodStudioReview"))||!FParse::Param(Args,TEXT("WaymarkTest"))||
-       !FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Value(Args,TEXT("UserDir="),Dir))return false;
+       !FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Value(Args,TEXT("UserDir="),Dir)))return false;
     FPaths::NormalizeDirectoryName(Dir);
-    if(!FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))||
-       !FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-Biome-")))return false;
+    if(!Attended&&(!FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))||
+       !FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-Biome-"))))return false;
     // No competing experimental physical/placement recipe or altered material.
     // Native CC0 admitted ordinary art and existing normal ground are required
     // by their existing independent gates; this flag grants neither.
@@ -194,7 +195,7 @@ bool BeginBiomePopulation(FWildwoodStudioRun& Run,const UWorld* World,const Wild
     if(HanamiStudy||HanamiNative){
         // Source-terrain study only. Existing population owner has no admitted
         // native Yoshino forms yet; do not call this a visible cherry biome.
-        if(!FPaths::GetCleanFilename(Dir).StartsWith(HanamiNative?TEXT("WayfinderTest-Studio-Coverage-Biome-HanamiNative-"):TEXT("WayfinderTest-Studio-Coverage-Biome-HanamiSource-"))||
+        if((!Attended&&!FPaths::GetCleanFilename(Dir).StartsWith(HanamiNative?TEXT("WayfinderTest-Studio-Coverage-Biome-HanamiNative-"):TEXT("WayfinderTest-Studio-Coverage-Biome-HanamiSource-")))||
            FParse::Param(Args,TEXT("StudioPveGapSurvey"))||FParse::Param(Args,TEXT("StudioDuffHabitatOpticsWitness"))||
            FParse::Param(Args,TEXT("StudioWaveActionPreview"))||FParse::Param(Args,TEXT("StudioShrubPopulationTrial")))return false;
         const auto Sample=[&](double X,double Y){return Run.Field.SampleMesh(X,Y,1.);};
@@ -597,6 +598,7 @@ bool AIsland::BuildStudio()
         if(WildwoodStudio::ReviewedV2Requested()){UE_LOG(LogTemp,Display,TEXT("STUDIO_LOCAL_PREVIEW policy=V2 cc0=1 ground_art=0 typed_mask=%u private_journey=1"),WildwoodStudio::ReviewedV2CommandMask());}
         else{UE_LOG(LogTemp,Display,TEXT("STUDIO_LOCAL_PREVIEW policy=V1 cc0=1 ground_art=0 experimental_ground=0 private_journey=1"));}
     }
+    if(WildwoodStudio::HanamiAttendedPreviewEnabled(GetWorld()))UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_ATTENDED admitted=1 research=1 automatic_walk=0 publication=0"));
     const double EntryStarted=FPlatformTime::Seconds();
     Ready=false;
     ClearGenerated();Land->ClearAllMeshSections();Sea->ClearAllMeshSections();Surface=nullptr;
