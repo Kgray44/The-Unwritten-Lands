@@ -1,6 +1,7 @@
 #pragma once
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "CoreMinimal.h"
+#include "TemporalSubmittedWind.h"
 #include "HAL/CriticalSection.h"
 #include "Misc/ScopeLock.h"
 #include "Misc/CommandLine.h"
@@ -9,7 +10,7 @@
 #include "Misc/App.h"
 namespace Radiance::TemporalVelocity
 {
-struct FPhase {uint64 Serial=0,Start=0,Frame=0;FString Label,Directory;double WindX=0.,WindY=0.,Gust=0.;};
+struct FPhase {uint64 Serial=0,Start=0,Frame=0;FString Label,Directory;double WindX=0.,WindY=0.,Gust=0.;FWindPair Collection;};
 inline FCriticalSection Gate;
 inline FPhase Active;
 inline uint64 SerialCounter=0;
@@ -29,7 +30,7 @@ inline bool BeginPhase(const FString& Label,uint64 Frame)
 {
     if(!Requested())return true;
     FString Dir;if(!Scope(Dir)||!(Label==TEXT("Pan")||Label==TEXT("Walk")))return false;
-    FScopeLock L(&Gate);Active={++SerialCounter,Frame,0,Label,Dir,0.,0.,0.};
+    FScopeLock L(&Gate);Active={++SerialCounter,Frame,0,Label,Dir,0.,0.,0.,{}};
     UE_LOG(LogTemp,Display,TEXT("STUDIO_TEMPORAL_VELOCITY_PHASE serial=%llu phase=%s start=%llu diagnostic_only=1"),Active.Serial,*Label,Frame);
     return true;
 }

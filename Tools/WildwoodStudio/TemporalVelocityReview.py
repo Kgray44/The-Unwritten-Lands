@@ -28,6 +28,11 @@ def read_meta(p):
     req(m["engine_previous_camera_claim"]=="0" and m["zero_clear_not_zero_motion"]=="1" and
         m["raw_velocity_contains_camera_and_object"]=="1" and m["prepost_scene_color_not_final_output"]=="1","Exact raw diagnostic semantics")
     req(int(m["frame"])==int(m["previous_observed_frame"])+1 and int(m["channels"]) in (2,4),"Actual adjacent renderer observation, supported raw velocity format")
+    if "collection_current_valid" in m:
+        req(m["collection_gpu_constant_claim"]=="0" and m["collection_current_valid"] in ("0","1") and m["collection_previous_valid"] in ("0","1"),"CPU collection readback only")
+        if m["collection_current_valid"]=="1":req(int(m["collection_current_frame"])==int(m["frame"]),"Exact actual submitted collection frame")
+        if m["collection_previous_valid"]=="1":req(m["collection_current_valid"]=="1" and int(m["collection_previous_frame"])==int(m["previous_observed_frame"]),"Exact adjacent collection history")
+        for role in ("current","previous"):vector(m,"collection_"+role,2)
     return m
 
 def vector(m,k,n):
@@ -67,6 +72,7 @@ def summarize(meta,logrows):
     def stat(values,mask):
         a=values[mask];return dict(count=int(len(a)),median=float(np.median(a)),p95=float(np.percentile(a,95)))if len(a)else dict(count=0,median=None,p95=None)
     return dict(serial=match[0],frame=match[1],phase=m["phase"],crop=int(rr["crop"]),native_owner_wind=vector(m,"owner_wind",2).tolist(),native_gust=float(m["owner_gust"]),
+        actual_collection_readback={k:(vector(m,"collection_"+k,2).tolist() if m.get("collection_"+k+"_valid")=="1" else None) for k in ("current","previous")},collection_gpu_constant_claim=False,
         actual_payloads={p.name:sha(p)for p in (meta,v,z,c)},clear_missing_pixels=int((~stored).sum()),stored_pixels=int(stored.sum()),
         finite_prepost_scene_color_pixels=int(np.isfinite(color).all(axis=-1).sum()),valid_depth_stored_pixels=int(valid.sum()),
         actual_stored_motion_px=stat(uq,valid),observed_adjacent_camera_reprojection_px=stat(cq,valid),
@@ -82,6 +88,24 @@ def main():
     metas=sorted((a.profile/"Saved/TemporalVelocity").glob("*.meta.txt"))
     req(len(metas)==len(rows),"All committed metadata/raw files")
     captures=[summarize(m,rows)for m in metas]
+    # Independent CPU readback before each main-view family submission.
+    # Absence remains missing. GPU constant content is not established.
+    submits={}
+    for item in re.findall(r"STUDIO_TEMPORAL_MPC_SUBMIT ([^\r\n]+)",text):
+        v=dict(re.findall(r"(\w+)=([^\s]+)",item));key=(int(v["serial"]),int(v["frame"]))
+        req(key not in submits and v["gpu_constant_claim"]=="0","Unique actual submitted CPU MPC")
+        submits[key]=v
+    for row in captures:
+        collection=row["actual_collection_readback"];key=(row["serial"],row["frame"])
+        if collection["current"] is None:
+            req(collection["previous"] is None and key not in submits,"Missing collection raw metadata must not contradict observed submission")
+            continue
+        req(key in submits and np.allclose(vector(submits[key],"current",2),collection["current"],rtol=0,atol=1e-8),"Actual current collection log/metadata match")
+        if collection["previous"] is not None:
+            prior=(key[0],key[1]-1)
+            req(submits[key]["previous_valid"]=="1" and int(submits[key]["previous_frame"])==prior[1] and prior in submits and np.allclose(vector(submits[key],"previous",2),collection["previous"],rtol=0,atol=1e-8) and np.allclose(vector(submits[prior],"current",2),collection["previous"],rtol=0,atol=1e-8),"Actual adjacent previous submission log/metadata match")
+        else:req(submits[key]["previous_valid"]=="0","Previous collection availability exact")
+
     # Require both actual moved camera windows and multiple samples before
     # even calling the diagnostic complete; no invented image/ROI acceptance.
     actual_phases={x["phase"]for x in captures};req(actual_phases=={"Pan","Walk"},"Both actual gameplay temporal phases")
