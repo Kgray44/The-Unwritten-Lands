@@ -21,26 +21,32 @@ inline bool DuffBedsScope(const TCHAR* Line){
 
 // Separate full-eight-region material-only comparison, not the old matched
 // slope-buffer route (which intentionally omits hydraulic geography).
-inline bool DuffTileableRockScope(const TCHAR* Line){
+inline bool DuffTileableRockComparisonScope(const TCHAR* Line){
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-    FString Dir,Transport;float EV=0.f;
+    FString Dir,Transport,EVText;float EV=0.f;
     if(!DuffBedsScope(Line)||!FParse::Param(Line,TEXT("StudioDuffBedsMaterial"))||
-       !FParse::Param(Line,TEXT("StudioDuffTileableRockTrial"))||FParse::Param(Line,TEXT("StudioDuffBedsGeometry"))||
+       FParse::Param(Line,TEXT("StudioDuffBedsGeometry"))||
        !FParse::Value(Line,TEXT("UserDir="),Dir)||!FParse::Value(Line,TEXT("StudioLightTransport="),Transport)||Transport!=TEXT("baseline")||
-       !FParse::Value(Line,TEXT("StudioFixedEV="),EV)||!FMath::IsNearlyEqual(EV,-4.614979f,.0001f))return false;
+       !FParse::Value(Line,TEXT("StudioFixedEV="),EVText)||!LexTryParseString(EV,*EVText)||!FMath::IsNearlyEqual(EV,-4.614979f,.0001f))return false;
+    FPaths::NormalizeDirectoryName(Dir);
     const FString Name=FPaths::GetCleanFilename(Dir);
     const bool Photo=FParse::Param(Line,TEXT("StudioPhotographicReliefWitness"));
     if(Photo?!Name.StartsWith(TEXT("WayfinderTest-Studio-Coverage-DuffBeds-PhotoRelief-TileableRock-")):
               !Name.StartsWith(TEXT("WayfinderTest-Studio-Coverage-DuffBeds-TileableRock-")))return false;
+    const bool Trial=FParse::Param(Line,TEXT("StudioDuffTileableRockTrial"));
+    if(!Name.EndsWith(Trial?TEXT("-DuffTileable"):TEXT("-DuffAtlas")))return false;
     for(const TCHAR* Flag:{TEXT("StudioHydraulicWitness"),TEXT("StudioHydraulicCloseWitness"),TEXT("StudioGroundFootprintWitness"),TEXT("StudioSlopeFaceWitness"),TEXT("StudioLightingReadback")})
         if(!FParse::Param(Line,Flag))return false;
-    for(const TCHAR* Flag:{TEXT("StudioMaterialMatched"),TEXT("StudioSurfaceReadback"),TEXT("StudioTileableRockWitness"),TEXT("StudioShelfTileableRockPair"),TEXT("StudioSlopeShelves"),TEXT("StudioCanopyGroundResponse")})
+    for(const TCHAR* Flag:{TEXT("StudioMaterialMatched"),TEXT("StudioSurfaceReadback"),TEXT("StudioTileableRockWitness"),TEXT("StudioShelfTileableRockPair"),TEXT("StudioSlopeShelves"),TEXT("StudioCanopyGroundResponse"),TEXT("StudioRockShelfSiteWitness")})
         if(FParse::Param(Line,Flag))return false;
-    FString B;if(FParse::Value(Line,TEXT("StudioMaterialBuffer="),B))return false;
+    FString B;if(FParse::Value(Line,TEXT("StudioMaterialBuffer="),B)||FParse::Value(Line,TEXT("StudioSlopeDiagnosticMode="),B)||FParse::Value(Line,TEXT("StudioSlopeDiagnosticSequence="),B))return false;
     return true;
 #else
     return false;
 #endif
+}
+inline bool DuffTileableRockScope(const TCHAR* Line){
+    return FParse::Param(Line,TEXT("StudioDuffTileableRockTrial"))&&DuffTileableRockComparisonScope(Line);
 }
 inline constexpr TCHAR DuffTileableMaster[]=TEXT("/Game/Foundry/StudioTerrain/DuffTileableRock/M_WildwoodStudioGroundDuffTileableRock.M_WildwoodStudioGroundDuffTileableRock");
 inline constexpr TCHAR DuffTileablePhotoMaster[]=TEXT("/Game/Foundry/StudioTerrain/DuffTileableRock/M_WildwoodStudioGroundPhotoReliefUVTileableRock.M_WildwoodStudioGroundPhotoReliefUVTileableRock");

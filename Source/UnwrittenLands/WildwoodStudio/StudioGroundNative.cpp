@@ -185,11 +185,14 @@ UMaterialInterface* GroundMaterial()
     if(bEcology&&(!bTrial||!FApp::IsUnattended()||!FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Param(Args,TEXT("WildwoodStudioProject"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||!FParse::Param(Args,TEXT("WaymarkTest"))||
         !(FParse::Param(Args,TEXT("WildwoodStudioReview"))||FParse::Param(Args,TEXT("WildwoodStudioCoverage")))||
         !HasDir||!FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-"))||!FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))))return nullptr;
+    // The shared Duff comparison admits the same exact CPU slope witness in both arms;
+    // only this scoped pair may use its own profile prefix instead of the older SteepSlope prefix.
+    const bool bDuffSlopeComparison=bSlopeWitness&&DuffTileableRockComparisonScope(Args);
     if((bSteep||bSteepV2||bSteepV3||bSlopeWitness||bRockShelf||bShelfSite)&&(!bTrial||bEcology||LocalPreviewRequested()||!FApp::IsUnattended()||
         !FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Param(Args,TEXT("WildwoodStudioProject"))||
         !FParse::Param(Args,TEXT("SaveToUserDir"))||!FParse::Param(Args,TEXT("WaymarkTest"))||
         !FParse::Param(Args,TEXT("WildwoodStudioCoverage"))||!HasDir||
-        !FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-SteepSlope-"))||
+        (!bDuffSlopeComparison&&!FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-SteepSlope-")))||
         !FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))))return nullptr;
     if(bSlopeLayerDiagnostic){
 #if !WITH_EDITOR || !UE_BUILD_DEVELOPMENT
@@ -220,6 +223,9 @@ UMaterialInterface* GroundMaterial()
         (!bWetTrial||(Material->GetMaterial()&&Material->GetMaterial()->GetPathName()==WetFilmBase&&ScalarIs(Material,TEXT("GroundWetness"),0.f)));
     UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND mode=%s admitted=%d actual=%s uv_tile_cm=200 channels=moisture_canopy_rock_exposure geometry=%s"),
         bDuffTileable?TEXT("private_photographic_duff_tileable_rock_trial"):bDuff?TEXT("private_photographic_duff_trial"):bTileable?TEXT("private_tileable_rock_trial"):bSlopeLayerDiagnostic?TEXT("private_slope_layer_diagnostic"):bV3?(Debug==1?TEXT("private_ecology_v3_weight_A"):Debug==2?TEXT("private_ecology_v3_weight_B"):TEXT("private_ecology_v3_trial")):bEcology?TEXT("private_ecology_v2_trial"):bSteepV3?TEXT("private_steep_slope_projection_v3"):bSteepV2?TEXT("private_steep_slope_projection_v2"):bSteep?TEXT("private_steep_slope_projection"):bWetTrial?TEXT("private_ground_wet_film_trial"):bTrial?TEXT("private_height_blend_trial"):TEXT("exact_reference"),int(bValid),*GetNameSafe(Material),bRockShelf?TEXT("distinct_physical_revision"):TEXT("unchanged"));
+    if(bDuffSlopeComparison&&bValid){
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_DUFF_TILEABLE_ROCK_SCOPE admitted=1 tileable=%d same_cpu_slope_witness=1 full_hydraulic=1"),int(bDuffTileable));
+    }
     if(bShelfTileablePair&&bValid){
         UE_LOG(LogTemp,Display,TEXT("STUDIO_SHELF_TILEABLE_PAIR admitted=1 physical_arm=%d exact_tileable_rock=1 ordinary_lit_route=1 old_atlas_fallback=0"),int(bRockShelf));
     }
