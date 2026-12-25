@@ -199,7 +199,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     const FString ActualBuffer=WeightDebug?FString(TEXT("BaseColor")):SurfaceReadback?MaterialBuffer:FString(TEXT("Lit"));
     if((MatchedMaterial||WeightDebug)&&(!MatchedMaterial||!FParse::Param(Args,TEXT("WildwoodStudioProject"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||!FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))))return false;
     const bool Temporal1600=FParse::Param(Args,TEXT("StudioTemporal1600"));
-    FString VelocityDir;if(Radiance::TemporalVelocity::Requested()&&!Radiance::TemporalVelocity::Scope(VelocityDir))return false;
+    if(!WildwoodStudio::FStudioTemporalMotionWindow::ValidateVelocityScope())return false;
     if(GroundMacro&&(MatchedMaterial||WeightDebug||Temporal1600||FParse::Param(Args,TEXT("StudioHydraulicWitness"))||
         !FParse::Param(Args,TEXT("WildwoodStudioProject"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||
         !FParse::Param(Args,TEXT("StudioGroundArtTrial"))||!FParse::Param(Args,TEXT("StudioGroundArtVariations"))||
