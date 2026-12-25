@@ -7,6 +7,8 @@
 #include "Misc/FileHelper.h"
 #include "Misc/SecureHash.h"
 #include "Misc/Paths.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Math/RotationMatrix.h"
 #if WITH_EDITOR
 #include "StaticMeshCompiler.h"
@@ -55,7 +57,9 @@ bool FStudioVendorGrassTrial::Begin(AActor& Owner,const FString& Dir,bool DenseR
       UE_LOG(LogTemp,Display,TEXT("STUDIO_VENDOR_GRASS_SOURCE id=%016llx mesh=%s fallback_triangles=%u source_triangles=%u roots=%u source_cpu_access=0 nanite=1 source_geometry_from_private_native_readback=1"),S.Data.Id,S.Mesh,S.FallbackTriangles,S.Data.NativeTriangles,unsigned(S.Data.Roots.size()));
     }
     if(!Original)return false;Material.Reset(UMaterialInstanceDynamic::Create(Original,&Owner));if(!Material.Get())return false;
-    Material->SetScalarParameterValue(TEXT("03 - Wind Intensity"),0.f);return true;
+    Material->SetScalarParameterValue(TEXT("03 - Wind Intensity"),0.f);
+    if(FParse::Param(FCommandLine::Get(),TEXT("StudioVendorGrassPlayerInteraction"))&&!InteractionLease.Begin(Owner,*Original))return false;
+    return true;
 #else
     (void)Owner;(void)Dir;(void)DenseRequested;(void)MeadowRequested;return false;
 #endif
@@ -63,6 +67,7 @@ bool FStudioVendorGrassTrial::Begin(AActor& Owner,const FString& Dir,bool DenseR
 bool FStudioVendorGrassTrial::AdvanceWind(const FVector2D& WindOwner)
 {
     if(!Material.Get()||!FMath::IsFinite(WindOwner.X)||!FMath::IsFinite(WindOwner.Y))return false;
+    if(InteractionLease.Active()&&!InteractionLease.Advance())return false;
     const auto Control=G::ClovirenControl(WindOwner.X,WindOwner.Y);if(!Control.Valid)return false;const float Direction=float(Control.DirectionDegrees);
     // Dimensionless artist amplitude, not claim of calibrated physical velocity.
     // Preserve authored breeze pattern and non-wind parameters. One owner only.
@@ -101,7 +106,7 @@ void FStudioVendorGrassTrial::Cull(AActor& Owner,FIntPoint Focus)
 void FStudioVendorGrassTrial::End(AActor& Owner)
 {
     TArray<FIntPoint> Keys;Tiles.GetKeys(Keys);for(const auto Key:Keys)Retire(Owner,Key);
-    Meshes.Reset();Sources.clear();Material.Reset();WindBound=false;Dense=false;Meadow=false;
+    InteractionLease.End();Meshes.Reset();Sources.clear();Material.Reset();WindBound=false;Dense=false;Meadow=false;
 }
 bool FStudioVendorGrassTrial::AdvanceTile(AActor& Owner,UPrimitiveComponent& Surface,FIntPoint Key,const FVector2D& WalkerM,uint64 Seed,
         const TFunction<ForestArt::Site(double,double)>& Sample,const TFunction<double(double,double,const ForestArt::Site&)>& Light,

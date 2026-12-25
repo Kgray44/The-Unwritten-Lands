@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "VendorGrassSources.h"
+#include "StudioClovirenInteractionLease.h"
 #include "UObject/StrongObjectPtr.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -27,6 +28,7 @@ private:
     std::vector<FSource> Sources;
     TArray<TStrongObjectPtr<UStaticMesh>> Meshes;
     TStrongObjectPtr<UMaterialInstanceDynamic> Material;
+    FStudioClovirenInteractionLease InteractionLease;
     FVector2D LastOwner=FVector2D::ZeroVector;
     bool WindBound=false,Dense=false,Meadow=false;
 };
