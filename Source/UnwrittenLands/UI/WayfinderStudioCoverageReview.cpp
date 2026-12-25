@@ -1253,6 +1253,59 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             if(!StreamlineStationReady){
             Eye=View->GetCameraLocation();Aim=View->GetCameraRotation();Pawn=Walker->GetActorLocation();Fov=View->GetFOVAngle();
             if(!WildwoodStudio::GustStreamline::MeanMatches(Site->WindAt(Clock)))return Fail(TEXT("gust streamline actual owner direction mismatch"));
+            if(Streamline){
+                // Preselect from actual native terrain/contact and the existing
+                // stationary camera ONLY, before any gust observation or mask.
+                // No wind-dependent search, no smaller patch, no new camera.
+                namespace Corridor=WildwoodStudio::GustCorridor;
+                FString ExpectedText;int32 ExpectedIndex=-1;
+                if(FParse::Value(Args,TEXT("StudioGustCorridorCandidate="),ExpectedText)&&
+                    (!LexTryParseString(ExpectedIndex,*ExpectedText)||ExpectedIndex<0||ExpectedIndex>=int32(Corridor::CandidateCount)||ExpectedText!=FString::FromInt(ExpectedIndex)))
+                    return Fail(TEXT("invalid paired gust corridor index"));
+                const auto* VP=GetWorld()->GetGameViewport();
+                if(!VP||!VP->Viewport)return Fail(TEXT("gust corridor actual viewport absent"));
+                const FIntPoint Size=VP->Viewport->GetSizeXY();
+                const auto CameraFits=[&](Corridor::Point P){
+                    for(unsigned I=0;I<3;++I){
+                        const auto S=Corridor::Station(P,I);
+                        FVector2D Min(1.e9,1.e9),Max(-1.e9,-1.e9);
+                        for(double DX:{-1.5,1.5})for(double DY:{-1.5,1.5}){
+                            const FVector XY((S.X+DX)*100.,(S.Y+DY)*100.,0.);
+                            const auto Contact=Site->WaterAt(XY,Clock);if(!Contact.Valid)return false;
+                            const FVector Q(XY.X,XY.Y,Contact.SurfaceZ);FHitResult Hit;
+                            FCollisionQueryParams Params(SCENE_QUERY_STAT(StudioGustCorridorVisibility),true);Params.AddIgnoredActor(Walker);
+                            if(GetWorld()->LineTraceSingleByChannel(Hit,Eye,Q,ECC_Visibility,Params)&&FVector::Dist(Hit.ImpactPoint,Q)>5.)return false;
+                            FVector2D Pixel;if(!PC->ProjectWorldLocationToScreen(Q,Pixel,false))return false;
+                            Min.X=FMath::Min(Min.X,Pixel.X);Min.Y=FMath::Min(Min.Y,Pixel.Y);
+                            Max.X=FMath::Max(Max.X,Pixel.X);Max.Y=FMath::Max(Max.Y,Pixel.Y);
+                        }
+                        if(Min.X<2.||Min.Y<2.||Max.X>Size.X-2.||Max.Y>Size.Y-2.||(Max.X-Min.X)*(Max.Y-Min.Y)<24.)return false;
+                    }
+                    return true;
+                };
+                bool Selected=false;
+                for(unsigned CandidateIndex=0;CandidateIndex<Corridor::CandidateCount;++CandidateIndex){
+                    const auto P=Corridor::Start(CandidateIndex);
+                    const auto Fit=Corridor::Check(P,[&](Corridor::Point Q){
+                        const auto Water=Site->WaterAt(FVector(Q.X*100.,Q.Y*100.,0.),Clock);
+                        return Water.Valid&&Water.IsCreek&&!Water.HasSwell?double(Water.MeanDepth):std::numeric_limits<double>::quiet_NaN();
+                    });
+                    const bool Visible=Fit.Wet&&CameraFits(P);
+                    UE_LOG(LogTemp,Display,TEXT("STUDIO_GUST_CORRIDOR_CANDIDATE index=%u start_m=%.3f,%.3f wet=%d visible=%d probes=%u min_depth_cm=%.6f rejected_m=%.6f,%.6f reason=%s"),
+                        CandidateIndex,P.X,P.Y,int32(Fit.Wet),int32(Visible),Fit.Probes,std::isfinite(Fit.MinDepthCm)?Fit.MinDepthCm:0.,Fit.Rejected.X,Fit.Rejected.Y,
+                        !Fit.Wet?TEXT("physical_water_probe"):!Visible?TEXT("fixed_camera"):TEXT("admissible"));
+                    if(!Visible)continue;
+                    if(ExpectedIndex>=0&&CandidateIndex!=unsigned(ExpectedIndex)){
+                        UE_LOG(LogTemp,Warning,TEXT("STUDIO_GUST_CORRIDOR_HOLD reason=paired_candidate_mismatch actual=%u expected=%d"),CandidateIndex,ExpectedIndex);
+                        FPlatformMisc::RequestExit(false);return false;
+                    }
+                    if(!WildwoodStudio::GustStreamline::SelectCorridor(CandidateIndex))return Fail(TEXT("gust corridor immutable selection refused"));
+                    UE_LOG(LogTemp,Display,TEXT("STUDIO_GUST_CORRIDOR_SELECTED index=%u start_m=%.3f,%.3f probes=%u min_depth_cm=%.6f patch_m=3.000 strip_m=3.000 sample_m=.250 direction=3,1 spacing_m=8.000 actual_owner=1 fixed_camera=1"),
+                        CandidateIndex,P.X,P.Y,Fit.Probes,Fit.MinDepthCm);
+                    Selected=true;break;
+                }
+                if(!Selected){UE_LOG(LogTemp,Warning,TEXT("STUDIO_GUST_CORRIDOR_HOLD reason=no_physical_visible_corridor candidates=%u"),Corridor::CandidateCount);FPlatformMisc::RequestExit(false);return false;}
+            }
             for(int32 I=0;I<3;++I){
                 const FVector2D Station=WildwoodStudio::GustStreamline::Station(I);
                 // Four physical water patch corners, projected onto actual
