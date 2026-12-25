@@ -26,6 +26,7 @@
 #include "StudioCC0ProductionTextures.h"
 #include "StudioBermudaTrialNative.h"
 #include "StudioShrubOpticalNative.h"
+#include "StudioShrubPopulationNative.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/InstancedSkinnedMeshComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -72,6 +73,7 @@ struct FWildwoodStudioRun
     WildwoodStudio::FStudioCC0Trial CC0Trial;
     WildwoodStudio::FStudioCC0ProductionTextures CC0Textures;
     WildwoodStudio::FStudioBermudaTrial BermudaTrial;
+    WildwoodStudio::ShrubPopulation::FOwner ShrubPopulation;
     using FTileMap=TMap<FIntPoint,TUniquePtr<WildwoodStudio::ForestArt::FNativeTile>>;
     FTileMap NearTiles,CanopyTiles;
     TSet<FIntPoint> FailedNear,FailedCanopy;
@@ -504,6 +506,7 @@ bool AIsland::BuildStudio()
     if(!Run.WindMode.Begin(*GetWorld()))return false;
     FString CrownError;
     if(!WildwoodStudio::ForestArt::MeasureNativeCrowns(Run.Crowns,CrownError,Run.WindMode)){UE_LOG(LogTemp,Error,TEXT("STUDIO_ART crown admission failed: %s"),*CrownError);Run.WindMode.End();return false;}
+    if(!Run.ShrubPopulation.Begin(*this,Run.Crowns.CC0Production)){UE_LOG(LogTemp,Error,TEXT("STUDIO_SHRUB_POPULATION_FAIL exact private variant approval, scope or graph unavailable"));return false;}
     if(!Run.BermudaTrial.Begin(*this,Run.Crowns.CC0Production)){UE_LOG(LogTemp,Error,TEXT("STUDIO_BERMUDA_FAILED exact private approval, scope or asset/render UV unavailable"));return false;}
 #if UE_BUILD_DEVELOPMENT && !WITH_EDITOR
     if(FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioCookProof"))&&FApp::IsUnattended()){
@@ -855,8 +858,55 @@ void AIsland::AdvanceStudio(float Delta)
         }
         return false;
     };
+    if(Run.ShrubPopulation.Active){TOptional<FIntPoint> RetireKey;for(const auto& Pair:Run.ShrubPopulation.Tiles)if(RadiusFromFocus(Pair.Key)>1){RetireKey=Pair.Key;break;}
+        if(RetireKey.IsSet()){Run.ShrubPopulation.Retire(*this,RetireKey.GetValue());return;}}
     if(Trim(Run.NearTiles,NearRadius+2)||Trim(Run.CanopyTiles,CanopyRadius+2))return;
     if(BuildNearest(true,2)||BuildNearest(false,2))return;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if(Run.ShrubPopulation.Active&&Surface){
+        using namespace WildwoodStudio::Ecology::Shrub03;
+        auto& Population=Run.ShrubPopulation;
+        // A separate three-by-three near ring. Existing terrain, art, collision
+        // and litter streaming have first priority. At most ONE shrub tile per
+        // normal stream slice, never one actor per shrub.
+        for(int32 R=0;R<=1;++R)for(int32 Y=-R;Y<=R;++Y)for(int32 X=-R;X<=R;++X){
+            if(FMath::Max(FMath::Abs(X),FMath::Abs(Y))!=R)continue;
+            const FIntPoint K=Focus+FIntPoint(X,Y);if(K.X< -Bound||K.X>=Bound||K.Y< -Bound||K.Y>=Bound||Population.Tiles.Contains(K))continue;
+            const auto* Own=Run.NearTiles.Find(K);if(!Own||!Own->IsValid())continue;
+            const bool Edge=K.X<=-Bound||K.X>=Bound-1||K.Y<=-Bound||K.Y>=Bound-1;
+            bool Resident=true;
+            if(!Edge)for(int32 DY=-1;DY<=1;++DY)for(int32 DX=-1;DX<=1;++DX){const auto H=K+FIntPoint(DX,DY);
+                Resident=Resident&&Run.NearTiles.Contains(H)&&Run.CanopyTiles.Contains(H);}
+            if(!Resident)continue;
+            const unsigned Ordinary=(**Own).Instances,Spare=Ordinary<WildwoodStudio::ForestArt::TileBudget?WildwoodStudio::ForestArt::TileBudget-Ordinary:0;
+            const auto HabitatSample=[&](double MX,double MY){const auto Q=ArtSite(Run,MX,MY);
+                return WildwoodStudio::Ecology::Shrub03::Site{Q.Valid,Q.Wet,Q.Channel,FVector2D::Distance(FVector2D(MX,MY),Run.SpawnM)>=36.,Q.HeightM,Q.Slope,Q.WaterDepthM,Q.Moisture,Q.Exposure,Q.CanopyPotential,Q.RockPotential,Q.DrainageDistanceM};};
+            struct FProvenRoot{FVector2D XY;FVector Root;};TArray<FProvenRoot> Proven;
+            const auto Clear=[&](double MX,double MY,double Radius){FVector Root;const FVector2D XY(MX,MY);
+                if(Radius>.25||!StudioShrubRootSeat(XY,0,Walker,Root))return false;
+                Proven.Add({XY,Root});return true;};
+            TArray<WildwoodStudio::ShrubPopulation::FAccentSeat> Seats;
+            if(const auto* Frozen=Population.FrozenSeats.Find(K)){
+                // Exact re-entry must reproduce previous accepted IDs/poses.
+                // A newly blocked physical seat fails this diagnostic instead
+                // of silently replacing or relocating that visual instance.
+                for(const auto& S:*Frozen){FVector Rechecked;if(!StudioShrubRootSeat(FVector2D(S.Accent.RootX,S.Accent.RootY),0,Walker,Rechecked)||FVector::Dist(Rechecked,S.Root)>.01){
+                    UE_LOG(LogTemp,Error,TEXT("STUDIO_SHRUB_POPULATION_FAIL frozen reentry root changed tile=%d,%d"),K.X,K.Y);FPlatformMisc::RequestExitWithStatus(false,1);return;}}
+                Seats=*Frozen;
+            }else if(!Edge)for(const auto& P:WildwoodStudio::Ecology::Shrub03::Plan(Run.PopulationSeed,K.X,K.Y,Population.Admission,Population.Native,Spare,HabitatSample,Clear,true)){
+                const auto* Hit=Proven.FindByPredicate([&](const FProvenRoot& Root){return Root.XY.Equals(FVector2D(P.RootX,P.RootY),.0000001);});
+                if(!Hit||P.Variant!=0){UE_LOG(LogTemp,Error,TEXT("STUDIO_SHRUB_POPULATION_FAIL planned root lacked native seat"));FPlatformMisc::RequestExitWithStatus(false,1);return;}
+                Seats.Add({P,Hit->Root});
+            }
+            for(const auto& S:Seats){const auto& A=S.Accent;const auto Q=ArtSite(Run,A.RootX,A.RootY);
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_SHRUB_POPULATION_HABITAT tile=%d,%d id=%016llx root_m=%.6f,%.6f valid=%d wet=%d channel=%d depth_m=%.6f slope=%.6f moisture=%.6f exposure=%.6f canopy=%.6f rock=%.6f drainage=%.6f arrival_distance=%.6f"),
+                    K.X,K.Y,static_cast<unsigned long long>(A.Id),A.RootX,A.RootY,int32(Q.Valid),int32(Q.Wet),int32(Q.Channel),Q.WaterDepthM,Q.Slope,Q.Moisture,Q.Exposure,Q.CanopyPotential,Q.RockPotential,Q.DrainageDistanceM,FVector2D::Distance(FVector2D(A.RootX,A.RootY),Run.SpawnM));}
+            if(!Population.Build(*this,*Surface,K,Seats,Ordinary,Edge)){
+                UE_LOG(LogTemp,Error,TEXT("STUDIO_SHRUB_POPULATION_FAIL actual tile registration tile=%d,%d"),K.X,K.Y);FPlatformMisc::RequestExitWithStatus(false,1);}
+            return;
+        }
+    }
+#endif
     // Alternating far canopy and near detail, at most one new tile per slice.
     const bool CanopyFirst=(Run.CanopyTiles.Num()<Run.NearTiles.Num()*3);
     if(CanopyFirst){if(BuildNearest(true,CanopyRadius)||BuildNearest(false,NearRadius))return;}
@@ -866,6 +916,7 @@ void AIsland::EndStudio()
 {
     if(!StudioRun)return;
     StudioRun->FinishCanopyPlanning();
+    StudioRun->ShrubPopulation.End(*this);
     StudioRun->BermudaTrial.End(*this);
     StudioRun->GroundLife.End();
     StudioRun->CC0Trial.End();
@@ -1088,6 +1139,15 @@ bool AIsland::StudioCoverageResident(const FVector2D& LocalM,int32& Near,int32& 
             if(!LogMissing)return false;
             ++Missing;UE_LOG(LogTemp,Warning,TEXT("STUDIO_COVERAGE_MISSING_TILE focus=%d,%d tile=%d,%d canopy=0 failed=%d"),K.X,K.Y,N.X,N.Y,int32(Run.FailedNear.Contains(N)));
         }
+    }
+    if(Run.ShrubPopulation.Active){
+        int32 ShrubTiles=0,ShrubCount=0;
+        for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X){
+            const auto N=K+FIntPoint(X,Y);if(N.X< -Bound||N.X>=Bound||N.Y< -Bound||N.Y>=Bound)continue;
+            if(const auto* T=Run.ShrubPopulation.Tiles.Find(N)){++ShrubTiles;ShrubCount+=T->Count;}
+            else{if(!LogMissing)return false;++Missing;UE_LOG(LogTemp,Warning,TEXT("STUDIO_SHRUB_POPULATION_MISSING tile=%d,%d"),N.X,N.Y);}
+        }
+        if(Missing==0)UE_LOG(LogTemp,Display,TEXT("STUDIO_SHRUB_POPULATION_RESIDENT focus=%d,%d xy_m=%.6f,%.6f tiles=%d instances=%d"),K.X,K.Y,LocalM.X,LocalM.Y,ShrubTiles,ShrubCount);
     }
     return Missing==0;
 }
@@ -1449,7 +1509,7 @@ bool AIsland::StudioHydraulicContactOpportunity(const FVector& Start,const FVect
 bool AIsland::StudioShrubRootSeat(const FVector2D& LocalM,int32 Variant,const AActor* Ignore,FVector& ActualRoot) const
 {
     FString Dir;const auto* S=WildwoodStudio::ShrubOptical::Source(Variant);
-    if(!StudioRun||!Surface||!Ready||!S||!WildwoodStudio::ShrubOptical::Scope(*const_cast<AIsland*>(this),Dir)||FVector2D::Distance(LocalM,StudioRun->SpawnM)<36.)return false;
+    if(!StudioRun||!Surface||!Ready||!S||(!WildwoodStudio::ShrubOptical::Scope(*const_cast<AIsland*>(this),Dir)&&!(StudioRun->ShrubPopulation.Active&&WildwoodStudio::ShrubPopulation::Scope(*const_cast<AIsland*>(this),Dir)))||FVector2D::Distance(LocalM,StudioRun->SpawnM)<36.)return false;
     const auto& Run=*StudioRun;const auto Q=ArtSite(Run,LocalM.X,LocalM.Y);
     const auto Reject=[&](const TCHAR* Why){UE_LOG(LogTemp,Display,TEXT("STUDIO_SHRUB_ROOT_REJECT variant=%d xy_m=%.6f,%.6f reason=%s valid=%d wet=%d channel=%d depth_m=%.6f canopy=%.6f moisture=%.6f exposure=%.6f slope=%.6f rock=%.6f drainage=%.6f"),Variant,LocalM.X,LocalM.Y,Why,int32(Q.Valid),int32(Q.Wet),int32(Q.Channel),Q.WaterDepthM,Q.CanopyPotential,Q.Moisture,Q.Exposure,Q.Slope,Q.RockPotential,Q.DrainageDistanceM);return false;};
     if(!ShrubHabitat(Q))return Reject(TEXT("habitat"));
