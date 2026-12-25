@@ -53,6 +53,34 @@ An outer radius must exceed the inner radius and jitter may not exceed half
 the blend width. Current volumes are radial with seeded irregular boundaries;
 future texture/polygon influences belong to the same field owner, not this CLI.
 
+For faster iteration, copy a named zone's climate, family overrides and
+signature proposal into a *new* stable ID/name with explicit local geometry;
+remove only local zones. Both operations create new files, never mutate the
+source recipe or copy an existing stable region ID:
+
+```powershell
+python -B Tools/StudioBiomeAuthor.py region-clone D:/UnwrittenLands/Evidence/hanami-author.json D:/UnwrittenLands/Evidence/hanami-two-hollows.json sheltered-blossom second-hollow 17 --geometry -40 50 12 55 4
+python -B Tools/StudioBiomeAuthor.py inspect D:/UnwrittenLands/Evidence/hanami-two-hollows.json --half-extent-m 256
+python -B Tools/StudioBiomeAuthor.py region-remove D:/UnwrittenLands/Evidence/hanami-two-hollows.json D:/UnwrittenLands/Evidence/hanami-single-hollow.json second-hollow
+```
+
+The optional explicit square terrain half-extent checks a geometric bound from
+the actual native radial influence: edge jitter is bounded by its amplitude,
+so positive influence is impossible beyond Outer+jitter, guaranteed strictly
+inside Outer-jitter (geometry only), and full core is certain within
+Inner-jitter when nonnegative. The report warns if a region cannot possibly
+influence the selected domain, may cross its edge, potentially overlaps another
+local region, or one guaranteed full core can cover the whole domain and
+suppress the background. Pair overlap is conservative: the circle intersection
+may itself be outside the map. The geometric audit is NOT an ecology sample,
+actual coverage, native fingerprint or asset/terrain qualification. It does not
+change exported bytes. Choose native comparison stations on both sides of
+the reported blend band and actual physical terrain; evaluate retained
+influences using the existing native sampler/visualization. This follows the
+[Ecoregions authoring and evidence rules](../55-VERDANT-II-ECOREGIONS.md) and
+[world identity contract](../03-WORLD.md), without introducing a second
+generator or requiring the experimental PCG Biome Core plugin.
+
 ## Hanami / Rosewater Hollow constraints
 
 The included **hanami-sheltered-shore-study** is a new proposed recipe using the
