@@ -24,6 +24,7 @@
 
 namespace ReelHost { struct FAccess; struct FSession; }
 namespace Atmosphere { struct Result; }
+namespace WildwoodStudio::HanamiThe8FloorNative { struct FPlacement; }
 
 class UProceduralMeshComponent;
 class UInputMappingContext;
@@ -549,6 +550,8 @@ public:
     bool StudioCoverageResident(const FVector2D& LocalM,int32& Near,int32& Canopy,bool LogMissing=false) const;
     bool StudioCoverageSeat(const FVector2D& LocalM,const AActor* Ignore,FVector& Location) const;
     bool StudioShrubRootSeat(const FVector2D& LocalM,int32 Variant,const AActor* Ignore,FVector& ActualRoot) const;
+    bool StudioHanamiThe8Anchor(int32 Variant,FVector2D& AnchorM) const;
+    bool StudioHanamiThe8Placement(int32 Variant,const FVector2D& AnchorM,const AActor* Ignore,WildwoodStudio::HanamiThe8FloorNative::FPlacement& Out) const;
     bool StudioShrubPopulationHabitat(FVector2D& AnchorM,FVector& Seat,const AActor* Ignore) const;
     bool StudioShrubPopulationTarget(const FVector2D& AnchorM,const AActor* Ignore,FVector& Seat,FVector& Root,uint64& Id,TArrayView<const FVector> AvoidSeats={}) const;
     bool StudioShrubPopulationReadTarget(uint64 Id,FVector& Root) const;
