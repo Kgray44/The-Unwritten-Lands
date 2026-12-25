@@ -17,6 +17,12 @@ class PveProofSourceTests(unittest.TestCase):
         self.assertIn('PrivateDependencyModuleNames',s)
         self.assertNotIn('PublicIncludePaths',s)
         self.assertNotIn('DynamicWindLog.h"',s)
+    def test_actor_member_shadow_and_real_texture_ready(self):
+        s=(ROOT/'Source/PveOpticalProof/Private/PveOpticalGameMode.cpp').read_text()
+        self.assertIn("Top,BoneChildCounts;",s)
+        self.assertIn("auto* SpecimenActor=W->SpawnActor<AActor>()",s)
+        self.assertIn("for(const auto& Item:Textures){auto* T=Item.Get();",s)
+        self.assertIn("!T->IsFullyStreamedIn()",s)
     def test_disjoint_relative_motion_measured(self):
         rng=np.random.default_rng(24);a=np.asarray(Image.fromarray(np.uint8(rng.uniform(0,255,(400,400)))).filter(ImageFilter.GaussianBlur(1)),dtype=np.float32);a=np.clip((a-128)*3+128,0,255)
         b=a.copy();b[200:340,200:340]=np.roll(a[200:340,200:340],4,axis=1)
