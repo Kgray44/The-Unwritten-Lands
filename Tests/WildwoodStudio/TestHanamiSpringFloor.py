@@ -26,6 +26,19 @@ class HanamiSpring(unittest.TestCase):
   n=(ROOT/"Source/UnwrittenLands/WildwoodStudio/StudioGroundNative.cpp").read_text()
   for token in ("bSpringFloor?HanamiSpringFloorMaster","SpringCoverBase","SpringCoverNormal","SpringCoverORH","global_tint=0 weather_changed=0"):
    self.assertIn(token,n)
+ def test_actual_seven_role_residency(self):
+  n=(ROOT/"Source/UnwrittenLands/WildwoodStudio/StudioGroundNative.cpp").read_text(encoding="utf8")
+  w=(ROOT/"Source/UnwrittenLands/WildwoodStudio/StudioGroundTextureWitness.h").read_text(encoding="utf8")
+  branch=n[n.index("bool GroundTextureReadback"):];self.assertIn("HanamiSpringFloorScope(Args)",branch)
+  self.assertIn("Current->GetMaterial()->GetPathName()==HanamiSpringFloorMaster",branch)
+  self.assertIn("TrialMatches(Current,true,false,0,true,true)",branch)
+  self.assertIn("ObserveGroundTextures(Current,true,*Stage,Log,true,true,true)",branch)
+  self.assertIn("ExactGraph&&Witness.Bindings==21&&Witness.Ready()",branch)
+  self.assertIn("SpringCoverBase",w);self.assertIn("SpringCoverNormal",w);self.assertIn("SpringCoverORH",w)
+  self.assertIn("Resident==Bindings",w);self.assertIn("!bUnexpectedVirtual",w)
+  ui=(ROOT/"Source/UnwrittenLands/UI/WayfinderStudioCoverageReview.cpp").read_text(encoding="utf8")
+  self.assertIn("if(!Site->StudioGroundTextureReadback(GroundStage,false))",ui)
+  self.assertIn("Site->StudioGroundTextureReadback(GroundStage,true)",ui)
  def test_native_author_has_fresh_and_no_old_write(self):
   s=(ROOT/"Tools/Verdant/Studio/AuthorHanamiSpringFloor.py").read_text()
   for token in ("replace_existing=False","FRESH_NATIVE_HANAMI_SPRING_FLOOR_GRAPH_PASS_PENDING_RENDER","old_packages==","len(files)==4","len(names)==len(nodes)==len(outputs)==33","TC_NORMALMAP","TC_MASKS","Dimensions","MP_EMISSIVE_COLOR"):

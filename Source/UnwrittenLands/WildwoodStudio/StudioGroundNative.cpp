@@ -252,6 +252,21 @@ UMaterialInterface* GroundMaterial()
 }
 bool GroundTextureReadback(UMaterialInterface* Current,const FString& Stage,bool Log)
 {
+    const TCHAR* Args=FCommandLine::Get();
+    if(FParse::Param(Args,TEXT("StudioHanamiSpringFloorTrial"))){
+        // The real spring graph has seven PBR roles (21 bindings). The
+        // older five-role witness cannot admit this explicitly authored master.
+        const bool Scope=HanamiSpringFloorScope(Args);
+        const bool ExactMaster=Current&&Current->GetMaterial()&&Current->GetMaterial()->GetPathName()==HanamiSpringFloorMaster;
+        const bool ExactGraph=Scope&&ExactMaster&&TrialMatches(Current,true,false,0,true,true)&&ScalarIs(Current,TEXT("StudioSpringCoverMax"),.88f)&&
+            TextureMatches(Current,TEXT("SpringCoverBase"),TEXT("/Game/Foundry/StudioTerrain/HanamiSpringFloor/T_Ground037Base.T_Ground037Base"),true,false,false)&&
+            TextureMatches(Current,TEXT("SpringCoverNormal"),TEXT("/Game/Foundry/StudioTerrain/HanamiSpringFloor/T_Ground037Normal.T_Ground037Normal"),false,true,false)&&
+            TextureMatches(Current,TEXT("SpringCoverORH"),TEXT("/Game/Foundry/StudioTerrain/HanamiSpringFloor/T_Ground037ORH.T_Ground037ORH"),false,false,true);
+        const auto Witness=ObserveGroundTextures(Current,true,*Stage,Log,true,true,true);
+        const bool Ready=ExactGraph&&Witness.Bindings==21&&Witness.Ready();
+        if(Log)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SPRING_TEXTURES scene=%s scope=%d actual_master=%d exact_paths_pbr=%d bindings=%d source_exact=%d non_default=%d resident=%d ready=%d"),*Stage,int32(Scope),int32(ExactMaster),int32(ExactGraph),Witness.Bindings,Witness.SourceExact,Witness.NonDefault,Witness.Resident,int32(Ready));
+        return Ready;
+    }
     return ObserveGroundTextures(Current,LocalPreviewCommandScope()||FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioGroundTrial")),*Stage,Log,(FParse::Param(FCommandLine::Get(),TEXT("StudioGroundEcologyV2"))||FParse::Param(FCommandLine::Get(),TEXT("StudioGroundEcologyV3"))||FParse::Param(FCommandLine::Get(),TEXT("StudioHumidForestFloorTrial"))),(FParse::Param(FCommandLine::Get(),TEXT("StudioTileableRockTrial"))||FParse::Param(FCommandLine::Get(),TEXT("StudioDuffTileableRockTrial"))||FParse::Param(FCommandLine::Get(),TEXT("StudioHumidForestFloorTrial")))).Ready();
 }
 }

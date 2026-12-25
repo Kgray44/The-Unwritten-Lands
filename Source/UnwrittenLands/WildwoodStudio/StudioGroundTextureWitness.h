@@ -21,7 +21,7 @@ struct FStudioGroundTextureWitness
 };
 
 inline FStudioGroundTextureWitness ObserveGroundTextures(
-    UMaterialInterface* AssignedMaterial, bool bTrial, const TCHAR* Scene, bool Log=true,bool bEcology=false,bool bTileableRock=false)
+    UMaterialInterface* AssignedMaterial, bool bTrial, const TCHAR* Scene, bool Log=true,bool bEcology=false,bool bTileableRock=false,bool bSpringCover=false)
 {
     FStudioGroundTextureWitness Witness;
     auto Record=[&](const TCHAR* Parameter, int32 ExpectedSource)
@@ -75,6 +75,7 @@ inline FStudioGroundTextureWitness ObserveGroundTextures(
             }
         }
         if(bEcology)for(const TCHAR* Parameter:{TEXT("GreenMossBase"),TEXT("GreenMossNormal"),TEXT("GreenMossORH")})Record(Parameter,2048);
+        if(bSpringCover)for(const TCHAR* Parameter:{TEXT("SpringCoverBase"),TEXT("SpringCoverNormal"),TEXT("SpringCoverORH")})Record(Parameter,2048);
     }
     else
     {

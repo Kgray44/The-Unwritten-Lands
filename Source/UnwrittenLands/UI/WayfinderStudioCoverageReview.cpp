@@ -849,7 +849,12 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             if(!Suppressed||Held||!Settled()||!Site->StudioCoverageResident(M,Near,Far))return true;
             if((Hanami?Station<=Leg:Walk>=NextStation)||Leg==Route.Points.Num()-1){
                 if(Hanami){
-                    if(!Site->StudioGroundTextureReadback(FString::Printf(TEXT("HanamiStation%d"),Station),false))return true;
+                    const FString GroundStage=FString::Printf(TEXT("HanamiStation%d"),Station);
+                    if(!Site->StudioGroundTextureReadback(GroundStage,false)){
+                        if(Now>=GateLogAt){GateLogAt=Now+10.;Site->StudioGroundTextureReadback(GroundStage,true);}
+                        return true;
+                    }
+                    Site->StudioGroundTextureReadback(GroundStage,true);
                     TArray<double> LightRead;if(!Site->StudioMacroLighting(LightRead)||LightRead.Num()!=11)return Abort(TEXT("actual Hanami lighting owner unavailable"));
                     const auto CV=[](const TCHAR* Name){const auto* V=IConsoleManager::Get().FindConsoleVariable(Name);return V?V->GetInt():-999;};
                     const int32 RT=CV(TEXT("r.RayTracing")),Enabled=CV(TEXT("r.RayTracing.Enable")),HW=CV(TEXT("r.Lumen.HardwareRayTracing")),GI=CV(TEXT("r.DynamicGlobalIlluminationMethod")),VSM=CV(TEXT("r.Shadow.Virtual.Enable")),Fog=CV(TEXT("r.VolumetricFog"));
