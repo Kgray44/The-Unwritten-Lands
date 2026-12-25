@@ -223,7 +223,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             {TEXT("ForestBranch"),FVector2D(-71.25290,-117.89771),0xf8b93dd8ec9107a1ull,20}};
         static int32 TargetIndex=0,MacroStage=0,MacroWindSample=0,AimAttempts=0,SeatAttempt=0;
         static FBox TargetBounds(ForceInit);static TArray<FVector2D> RejectedSeats;
-        static int32 MotionArm=0;static TOptional<FVector2D> MotionOriginalWind;static TArray<double> MotionLight;
+        static int32 MotionArm=0;static TOptional<FVector2D> MotionOriginalWind;static TOptional<int32> MotionOriginalFov;static TArray<double> MotionLight;
         const TCHAR* MotionNames[]={TEXT("CalmA"),TEXT("BreezeA"),TEXT("CalmB"),TEXT("BreezeB")};
         static double MacroDeadline=0.,HoldUntil=0.,MinWalkDistance=0.,WindFov=0.;
         static FVector MacroPawn=FVector::ZeroVector,MacroEye=FVector::ZeroVector,WalkOrigin=FVector::ZeroVector;
@@ -241,8 +241,18 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         const auto ReleaseMacroTextures=[&](){for(auto& Weak:MacroTextures)if(auto* Texture=Weak.Get())Texture->SetForceMipLevelsToBeResident(0.f);MacroTextures.Reset();};
         const auto RestoreMotionWind=[&](){if(MotionOriginalWind.IsSet()){const FVector2D Prior=MotionOriginalWind.GetValue();Site->ApplyLocalWindEdit([&]{Site->WindVelocity=Prior;});
             UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_MOTION_RESTORE target=%s wind=%.6f,%.6f"),T.Label,Site->WindVelocity.X,Site->WindVelocity.Y);MotionOriginalWind.Reset();}};
+        // Use the existing local walking preference/lens owner, never a
+        // diagnostic camera actor or a persisted user setting. Restore the
+        // exact original option on every normal or failed target exit.
+        const auto RestoreMotionFov=[&](){
+            if(MotionOriginalFov.IsSet()&&Session->Preferences.IsValid()){
+                Session->Preferences->Options.FieldOfView=MotionOriginalFov.GetValue();
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_MOTION_FOV_RESTORE target=%s option=%d persistent_write=0"),T.Label,Session->Preferences->Options.FieldOfView);
+                MotionOriginalFov.Reset();
+            }
+        };
         const auto MacroFail=[&](const TCHAR* Why){
-            RestoreMotionWind();ReleaseMacroTextures();
+            RestoreMotionFov();RestoreMotionWind();ReleaseMacroTextures();
             if(MacroStage==7)GameKey(EKeys::W,false);
             UE_LOG(LogTemp,Error,TEXT("STUDIO_GROUND_MACRO_CAPTURE FAIL target=%s stage=%d reason=%s"),T.Label,MacroStage,Why);
             return Fail(Why);
@@ -289,23 +299,33 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             return true;
         };
         const auto CheckVisible=[&](FVector2D& Pixel){
+            FVector2D MotionRoot=FVector2D::ZeroVector,MotionUpper=FVector2D::ZeroVector;double MotionSeparation=-1.,MotionDistance=-1.;
+            const auto Reject=[&](const TCHAR* Reason){
+                if(GroundMotion){
+                    const auto* Camera=PC->PlayerCameraManager.Get();
+                    UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_MOTION_FRAMING_REJECT target=%s stage=%d attempt=%d reason=%s root_px=%.3f,%.3f upper_px=%.3f,%.3f separation_px=%.3f eye_distance_cm=%.3f actual_fov=%.3f crouched=%d"),T.Label,MacroStage,SeatAttempt,Reason,MotionRoot.X,MotionRoot.Y,MotionUpper.X,MotionUpper.Y,MotionSeparation,MotionDistance,Camera?Camera->GetFOVAngle():0.,int32(ExplorerCrouch::Lowered(Walker)));
+                }return false;
+            };
             auto* VP=GetWorld()->GetGameViewport();
             if(!VP||!VP->Viewport||!VP->GetEngineShowFlags()||VP->GetEngineShowFlags()->VisualizeBuffer||
-               !PC->PlayerCameraManager||!PC->ProjectWorldLocationToScreen(AimWorld,Pixel,false))return false;
+               !PC->PlayerCameraManager||!PC->ProjectWorldLocationToScreen(AimWorld,Pixel,false))return Reject(TEXT("viewport_or_center_projection"));
             const FIntPoint Extent=VP->Viewport->GetSizeXY();
-            if(GroundMotion&&Extent!=FIntPoint(2560,1600))return false;
-            if(Pixel.X<Extent.X*.08||Pixel.Y<Extent.Y*.08||Pixel.X>Extent.X*.92||Pixel.Y>Extent.Y*.92)return false;
+            if(GroundMotion&&Extent!=FIntPoint(2560,1600))return Reject(TEXT("viewport_not_2560_1600"));
+            if(Pixel.X<Extent.X*.08||Pixel.Y<Extent.Y*.08||Pixel.X>Extent.X*.92||Pixel.Y>Extent.Y*.92)return Reject(TEXT("center_clipped"));
             FHitResult Occlusion;FCollisionQueryParams Params(SCENE_QUERY_STAT(StudioAccentMacroSight),true,Walker);
             const FVector Eye=PC->PlayerCameraManager->GetCameraLocation();
-            if(!PC->FirstPersonWalk()||!TargetBounds.IsValid||FVector::Dist(Eye,RootWorld)>(GroundMotion?250.:330.))return false;
+            MotionDistance=FVector::Dist(Eye,RootWorld);
+            if(!PC->FirstPersonWalk()||!TargetBounds.IsValid||MotionDistance>(GroundMotion?250.:330.))return Reject(TEXT("first_person_native_bounds_or_distance"));
+            if(GroundMotion&&FMath::Abs(PC->PlayerCameraManager->GetFOVAngle()-65.f)>.05f)return Reject(TEXT("actual_walking_fov_not_65"));
             // Registered instance bounds, not an invented plant height. Project
             // root and all upper corners; physical visibility is NOT optical visibility.
             FVector2D RootPixel,UpperPixel;const FVector Upper(TargetBounds.GetCenter().X,TargetBounds.GetCenter().Y,TargetBounds.Max.Z);
-            if(!PC->ProjectWorldLocationToScreen(RootWorld,RootPixel,false)||!PC->ProjectWorldLocationToScreen(Upper,UpperPixel,false)||
-               FVector2D::Distance(RootPixel,UpperPixel)<(GroundMotion?(ExplorerCrouch::Lowered(Walker)?64.:36.):3.))return false;
-            for(const auto& P:{RootPixel,UpperPixel})if(P.X<Extent.X*.08||P.Y<Extent.Y*.08||P.X>Extent.X*.92||P.Y>Extent.Y*.92)return false;
-            for(const auto& Point:{RootWorld+FVector(0,0,2.),AimWorld,Upper})if(GetWorld()->LineTraceSingleByChannel(Occlusion,Eye,Point,ECC_Visibility,Params))return false;
-            return Site->StudioMacroClearView(Eye,Upper,T.Id);
+            if(!PC->ProjectWorldLocationToScreen(RootWorld,RootPixel,false)||!PC->ProjectWorldLocationToScreen(Upper,UpperPixel,false))return Reject(TEXT("root_or_upper_projection"));
+            MotionRoot=RootPixel;MotionUpper=UpperPixel;MotionSeparation=FVector2D::Distance(RootPixel,UpperPixel);
+            if(MotionSeparation<(GroundMotion?(ExplorerCrouch::Lowered(Walker)?64.:36.):3.))return Reject(TEXT("projected_root_upper_below_minimum"));
+            for(const auto& P:{RootPixel,UpperPixel})if(P.X<Extent.X*.08||P.Y<Extent.Y*.08||P.X>Extent.X*.92||P.Y>Extent.Y*.92)return Reject(TEXT("root_or_upper_clipped"));
+            for(const auto& Point:{RootWorld+FVector(0,0,2.),AimWorld,Upper})if(GetWorld()->LineTraceSingleByChannel(Occlusion,Eye,Point,ECC_Visibility,Params))return Reject(TEXT("actual_physical_ray_blocked"));
+            if(!Site->StudioMacroClearView(Eye,Upper,T.Id))return Reject(TEXT("actual_nonblocking_near_bounds_blocked"));return true;
         };
         const auto Capture=[&](const TCHAR* Phase,int32 Sample,FVector2D Pixel){
             const auto* Camera=PC->PlayerCameraManager.Get();if(!Camera)return false;
@@ -329,8 +349,14 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             if(Walker->bIsCrouched||Walker->GetCharacterMovement()->bWantsToCrouch)return MacroFail(TEXT("macro start requires ordinary standing player"));
             if(!PC->FirstPersonWalk())PC->ToggleView();
             if(!PC->FirstPersonWalk()){ReviewAt=Now+.25;return true;}
+            if(GroundMotion&&!MotionOriginalFov.IsSet()){
+                if(!Session->Preferences.IsValid())return MacroFail(TEXT("actual local walking preference owner missing"));
+                MotionOriginalFov=Session->Preferences->Options.FieldOfView;
+                Session->Preferences->Options.FieldOfView=65; // existing minimum ordinary Wayfinder walking option
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_MOTION_FOV target=%s original=%d requested=65 persistent_write=0"),T.Label,MotionOriginalFov.GetValue());
+            }
             bool Found=false;FVector Seat;
-            const TArray<double> Radii=GroundMotion?TArray<double>{1.0,1.15,1.30,1.45}:TArray<double>{1.55,1.8,2.1,2.4};
+            const TArray<double> Radii=GroundMotion?TArray<double>{1.30,1.45,1.15,1.0}:TArray<double>{1.55,1.8,2.1,2.4};
             for(double Radius:Radii)for(int32 I=0;I<16&&!Found;++I){
                 const double A=2.*PI*(I+4+SeatAttempt*5)/16.;const FVector2D Candidate=T.M+FVector2D(FMath::Cos(A),FMath::Sin(A))*Radius;
                 if(!Site->StudioCoverageSeat(Candidate,Walker,Seat))continue;
@@ -369,6 +395,9 @@ bool AWayfinderHUD::StudioCoverageStep(float)
                 PC->SetControlRotation((AimWorld-PC->PlayerCameraManager->GetCameraLocation()).Rotation());ReviewAt=Now+.35;return true;
             }
             if(!TextureReady(false)||!CaptureReady.Poll(FString(T.Label)+TEXT("Stand")))return true;
+            // Motion route first proves its *actual crouched* projection.
+            // No committed seat, texture or selected source log until then.
+            if(GroundMotion){Tap(EKeys::C);Advance(12,.75,20.);return true;}
             if(!TextureReady(true)||!SelectedNative(true))return MacroFail(TEXT("final exact target source/texture witness missing"));
             UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_MACRO_SEAT target=%s id=%016llx root_xy_m=%.5f,%.5f seat_xy_m=%.5f,%.5f diagnostic_relocation=1"),T.Label,T.Id,T.M.X,T.M.Y,MacroSeatM.X,MacroSeatM.Y);
             if(!Capture(TEXT("Stand"),0,Pixel))return MacroFail(TEXT("macro normal screenshot refused"));
@@ -383,7 +412,6 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             if(!PC->PlayerCameraManager)return MacroFail(TEXT("macro crouch camera missing"));
             PC->SetControlRotation((AimWorld-PC->PlayerCameraManager->GetCameraLocation()).Rotation());
             MacroWindSample=0;AimAttempts=0;
-            if(GroundMotion){MotionArm=0;MotionLight.Reset();MotionOriginalWind=Site->WindVelocity;Advance(10,.65,15.);return true;}
             Advance(5,.65,25.);return true;
         }
         case 5:
@@ -403,6 +431,40 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             if(!Capture(TEXT("Wind"),MacroWindSample,Pixel))return MacroFail(TEXT("macro wind frame refused"));
             if(++MacroWindSample<4){ReviewAt=Now+.8;return true;}
             Advance(6,.7,20.);return true;
+        }
+        case 12:
+        {
+            if(!GroundMotion||!PC->PlayerCameraManager)return MacroFail(TEXT("private crouch projection probe missing"));
+            if(!Grounded()||!ExplorerCrouch::Lowered(Walker))return true;
+            PC->SetControlRotation((AimWorld-PC->PlayerCameraManager->GetCameraLocation()).Rotation());
+            AimAttempts=0;Advance(13,.75,20.);return true;
+        }
+        case 13:
+        {
+            if(!GroundMotion||!Grounded()||!ExplorerCrouch::Lowered(Walker))return MacroFail(TEXT("actual crouched preflight lost support"));
+            FVector2D Pixel;
+            if(!CheckVisible(Pixel)){
+                if(++AimAttempts<4){PC->SetControlRotation((AimWorld-PC->PlayerCameraManager->GetCameraLocation()).Rotation());ReviewAt=Now+.35;return true;}
+                RejectedSeats.Add(MacroSeatM);
+                if(++SeatAttempt>=5)return MacroFail(TEXT("no actual dry crouched root-upper projection at full minimum after distinct seat attempts"));
+                Tap(EKeys::C);Advance(14,.75,20.);return true;
+            }
+            if(!TextureReady(false)||!CaptureReady.Poll(FString(T.Label)+TEXT("CrouchedProjection")))return true;
+            if(!TextureReady(true)||!SelectedNative(true))return MacroFail(TEXT("exact admitted crouched target source/texture witness missing"));
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_MACRO_SEAT target=%s id=%016llx root_xy_m=%.5f,%.5f seat_xy_m=%.5f,%.5f diagnostic_relocation=1"),T.Label,T.Id,T.M.X,T.M.Y,MacroSeatM.X,MacroSeatM.Y);
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_MOTION_CROUCH_ADMITTED target=%s attempt=%d actual_fov=%.4f before_wind=1"),T.Label,SeatAttempt,PC->PlayerCameraManager->GetFOVAngle());
+            MotionArm=0;MotionLight.Reset();MotionOriginalWind=Site->WindVelocity;Advance(10,.65,15.);return true;
+        }
+        case 14:
+            if(!Grounded()||Walker->bIsCrouched||Walker->GetCharacterMovement()->bWantsToCrouch)return true;
+            Advance(0,.3,150.);return true;
+        case 15:
+        {
+            if(!GroundMotion||!Grounded()||Walker->bIsCrouched)return MacroFail(TEXT("actual standing context lost"));
+            FVector2D Pixel;if(!CheckVisible(Pixel))return MacroFail(TEXT("actual standing context target projection lost"));
+            if(!TextureReady(false)||!CaptureReady.Poll(FString(T.Label)+TEXT("StandContext")))return true;
+            if(!Capture(TEXT("Stand"),0,Pixel))return MacroFail(TEXT("actual standing context screenshot failed"));
+            RestoreMotionFov();ReleaseMacroTextures();++TargetIndex;SeatAttempt=0;RejectedSeats.Reset();TargetBounds=FBox(ForceInit);Advance(0,.4,150.);return true;
         }
         case 10:
         {
@@ -450,7 +512,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         case 8:
         {
             if(!Grounded()||Walker->bIsCrouched||Walker->GetCharacterMovement()->bWantsToCrouch)return true;
-            if(GroundMotion){ReleaseMacroTextures();++TargetIndex;SeatAttempt=0;RejectedSeats.Reset();TargetBounds=FBox(ForceInit);Advance(0,.4,150.);return true;}
+            if(GroundMotion){if(!PC->PlayerCameraManager)return MacroFail(TEXT("actual standing context camera missing"));PC->SetControlRotation((AimWorld-PC->PlayerCameraManager->GetCameraLocation()).Rotation());Advance(15,.75,20.);return true;}
             if(T.Role==20){ReleaseMacroTextures();UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_MACRO_FOOT target=%s id=%016llx eligible=0 static_branch=1 contact_claim=0"),T.Label,T.Id);++TargetIndex;SeatAttempt=0;RejectedSeats.Reset();TargetBounds=FBox(ForceInit);Advance(0,.4,150.);return true;}
             WalkOrigin=Walker->GetActorLocation();
             const FVector Direction=(RootWorld-WalkOrigin).GetSafeNormal2D();
