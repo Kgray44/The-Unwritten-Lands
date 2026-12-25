@@ -20,7 +20,7 @@ using Verdant::Lantern::Rules::Mix;
 using Verdant::Lantern::Rules::Unit;
 inline constexpr double TileM=16., PatchStepM=4.5, CanopyStepM=6.2, Pi=3.141592653589793;
 inline constexpr unsigned TileBudget=320, CanopyBudget=12;
-enum class Role:unsigned char { Spruce,Aspen,SpruceYoung,AspenYoung,Fern,Grass,Flower,Moss,Stone,Root,Deadwood,Stump,Cliff,AlderYoung,ShrubMiddle,ShrubFringe,Nettle,LivingMoss,ScanDeadfall,ScanRoot,GroundBranch,GroundTuft,GroundCelandine,Count };
+enum class Role:unsigned char { Spruce,Aspen,SpruceYoung,AspenYoung,Fern,Grass,Flower,Moss,Stone,Root,Deadwood,Stump,Cliff,AlderYoung,ShrubMiddle,ShrubFringe,Nettle,LivingMoss,ScanDeadfall,ScanRoot,GroundBranch,GroundTuft,GroundCelandine,OakCohort,Count };
 enum class Assembly:unsigned char { Canopy,FernBed,Deadfall,Regrowth,RockRidge,EdgeMeadow,GroundMass,TrunkGrove,GapSuccession,LargeDeadfall,RiverShelf,RockCompanion,CC0Visual,Midstory,Bedrock,Scree,GroundAccent,GrassSward };
 enum class Contact:unsigned char { None,Rooted,Trunk,Obstacle };
 enum class GeologyBand:unsigned char { None,Outcrop,SteepOutcrop,Shoulder,Companion,Scree };
@@ -58,6 +58,7 @@ struct Placement
     MossNiche MossColony=MossNiche::None; // append-only true native micro-geometry
     double GrassSwardLight=-1.; // separate optional coverage layer, not ground mass opportunity
     double GroundCanopyLight=-1.; // optional actual planned crown response witness
+    double OakProxyRadiusM=0.,OakProxyHalfHeightM=0.; // only exact native reviewed wood profile
     bool operator==(const Placement&)const=default;
 };
 // Measured native horizontal source extents (geometric mean of X/Y, metres).
@@ -82,6 +83,7 @@ struct CrownMetrics
     unsigned GrassSwardTier=0; // private capped near-only root children, zero ordinary
     bool FernNaturalScale=false; // isolated visual trial, never ordinary settings
     bool CanopyGroundResponse=false; // private A/B, never ordinary field/forest identity
+    bool OakCohort=false; double OakProxyRadiusM=0.,OakProxyHalfHeightM=0.;
     const ScanDimensions* Scan(Role kind,unsigned variant)const
     {
         const unsigned k=unsigned(kind);
@@ -119,6 +121,7 @@ struct TilePlan
     unsigned GeologySampled=0,GeologyHabitat=0,GeologyRollRejected=0,GeologyFitRejected=0,GeologyClearanceRejected=0;
     unsigned GrassSwardTier=0,GrassSwardTarget=0,GrassSwardRequested=0,GrassSwardAccepted=0,GrassSwardParents=0;double GrassSwardAreaM2=0.,GrassSwardEnvelopeM2=0.;
     unsigned MossColonyRequested=0,MossColonyAccepted=0,MossColonyRejected=0;
+    unsigned OakSampled=0,OakHabitat=0,OakClearanceRejected=0,OakAccepted=0;
     unsigned FernNaturalSeen=0,FernNaturalAdjusted=0;std::array<unsigned,3> FernNaturalClasses{};double FernOldMaxWidth=0.,FernNewMaxWidth=0.;
     std::array<unsigned,3> CanopyGroundOpportunity{},CanopyGroundUnplanted{};
 };
@@ -138,7 +141,7 @@ inline bool Safe(const Site& s,double slope,double channelGap)
         s.WaterDepthM>=0.&&s.WaterDepthM<.05&&!s.Channel&&s.DrainageDistanceM>=channelGap&&s.Slope>=0.&&s.Slope<=slope&&n>.98&&n<1.02&&s.NormalZ>.5&&
         s.Moisture>=0.&&s.Moisture<=1.&&s.Exposure>=0.&&s.Exposure<=1.&&s.CanopyPotential>=0.&&s.CanopyPotential<=1.&&s.FernPotential>=0.&&s.FernPotential<=1.&&s.RockPotential>=0.&&s.RockPotential<=1.;
 }
-constexpr bool Mature(Role k){return k==Role::Spruce||k==Role::Aspen;}
+constexpr bool Mature(Role k){return k==Role::Spruce||k==Role::Aspen||k==Role::OakCohort;}
 inline bool FarLayer(const Placement& p){return Mature(p.Kind)||p.Group==Assembly::Midstory||p.Group==Assembly::Bedrock;}
 constexpr bool StaticYoung(Role k){return k==Role::AlderYoung;}
 constexpr bool Young(Role k){return k==Role::SpruceYoung||k==Role::AspenYoung||StaticYoung(k);}
@@ -149,7 +152,7 @@ constexpr bool GroundAccent(Role k){return k>=Role::GroundBranch&&k<=Role::Groun
 constexpr bool GroundAccentLiving(Role k){return k==Role::GroundTuft||k==Role::GroundCelandine;}
 constexpr bool Rooted(Role k){return GroundAccentLiving(k)|| k==Role::Fern||k==Role::Grass||k==Role::Flower||CC0Living(k);}
 constexpr bool Ecological(Assembly a){return a==Assembly::Bedrock||a==Assembly::Scree||a==Assembly::Midstory||a==Assembly::TrunkGrove||a==Assembly::GapSuccession||a==Assembly::LargeDeadfall||a==Assembly::RiverShelf||a==Assembly::RockCompanion;}
-constexpr unsigned Variants(Role k){switch(k){case Role::Spruce:case Role::Aspen:return 3;case Role::SpruceYoung:case Role::AspenYoung:return 1;case Role::AlderYoung:return 3;case Role::ShrubMiddle:case Role::ShrubFringe:return 4;case Role::GroundBranch:return 3;case Role::GroundTuft:case Role::GroundCelandine:return 5;case Role::Nettle:return 6;case Role::LivingMoss:return 12;case Role::ScanDeadfall:case Role::ScanRoot:return 1;case Role::Fern:return 4;case Role::Grass:return 17;case Role::Flower:return 5;case Role::Moss:return 6;case Role::Root:return 2;case Role::Stone:case Role::Deadwood:case Role::Stump:case Role::Cliff:return 1;default:return 0;}}
+constexpr unsigned Variants(Role k){switch(k){case Role::Spruce:case Role::Aspen:return 3;case Role::SpruceYoung:case Role::AspenYoung:case Role::OakCohort:return 1;case Role::AlderYoung:return 3;case Role::ShrubMiddle:case Role::ShrubFringe:return 4;case Role::GroundBranch:return 3;case Role::GroundTuft:case Role::GroundCelandine:return 5;case Role::Nettle:return 6;case Role::LivingMoss:return 12;case Role::ScanDeadfall:case Role::ScanRoot:return 1;case Role::Fern:return 4;case Role::Grass:return 17;case Role::Flower:return 5;case Role::Moss:return 6;case Role::Root:return 2;case Role::Stone:case Role::Deadwood:case Role::Stump:case Role::Cliff:return 1;default:return 0;}}
 constexpr unsigned Variant(Role k,std::uint64_t seed,bool interior)
 {
     if(k==Role::Fern){constexpr unsigned large[]={1,2},small[]={0,3};return interior?large[seed%2]:small[seed%2];}
@@ -409,7 +412,7 @@ inline double GroundLightAt(double x,double y,const Site& habitat,const CrownMet
     Ecology::GroundCrownLight light;
     const auto Accumulate=[&](const Placement& p){
         const auto* dims=metrics.Scan(p.Kind,p.Variant);if(!dims)return;
-        const double opacity=p.Kind==Role::Spruce?.87:p.Kind==Role::Aspen?.70:Young(p.Kind)?.48:.20;
+        const double opacity=p.Kind==Role::Spruce?.87:(p.Kind==Role::Aspen||p.Kind==Role::OakCohort)?.70:Young(p.Kind)?.48:.20;
         light.Add(x-p.X,y-p.Y,dims->WidthM*p.Scale,dims->DepthM*p.Scale,p.Yaw,opacity);
     };
     for(const auto& p:mature)Accumulate(p);
@@ -680,6 +683,7 @@ inline bool BiomeAdmits(const Site& S,const Placement& P)
     switch(P.Kind){
     case Role::Spruce: return B.Conifer>0.;
     case Role::Aspen: return B.Pioneer>0.;
+    case Role::OakCohort: return B.Hardwood>0.&&B.Age>=.45;
     case Role::SpruceYoung: W=B.Conifer*(.24+.76*(1.-B.Age));break;
     case Role::AspenYoung: W=B.Pioneer*(.24+.76*(1.-B.Age));break;
     case Role::AlderYoung: W=B.Wetwood*(.24+.76*(1.-B.Age));break;
@@ -888,11 +892,61 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
         for(const auto& p:satellites){bool blocked=false;for(const auto& q:satellites)if(q.Id<p.Id&&PhysicalConflict(p,q)){blocked=true;break;}if(!blocked)bedrock.push_back(p);}
         for(const auto& b:bedrock)if(Owns(b,tx,ty))plan.Items.push_back(b);
     }
+    // Extra mature hardwood cohort, never a replacement. Both near/far plans
+    // use the same complete geological / canopy / midstory halos and immutable
+    // regional cell, while original canonical stem and bedrock IDs stay intact.
+    if(geological&&metrics->OakCohort){
+        const auto* Native=metrics->Scan(Role::OakCohort,0);
+        const double Radius=metrics->OakProxyRadiusM,Half=metrics->OakProxyHalfHeightM;
+        if(Native&&Radius>=.04&&Radius<=.48&&Half>=Radius&&Half<=2.&&std::isfinite(Radius+Half)){
+            const auto Cohort=[&](int ox,int oy)->Placement{
+                const auto k=Key(ox,oy,seed,0x4f414b01ull);const double CX=(ox+.5)*TileM,CY=(oy+.5)*TileM;
+                const bool own=ox==tx&&oy==ty;
+                // One independent regional candidate per signed cell with nine
+                // actual terrain opportunities; at least 10m spacing across cells.
+                struct Choice {Placement P;double Score=-1.;};Choice Best;
+                unsigned order=0;
+                for(double dy:{-3.,0.,3.})for(double dx:{-3.,0.,3.}){
+                    ++order;if(own)++plan.OakSampled;const double X=CX+dx,Y=CY+dy;const Site H=sample(X,Y);
+                    if(!Safe(H,.23,3.2)||H.Wet||H.WaterDepthM>.001||H.Moisture<.28||H.Moisture>.82||H.Exposure<.16||H.Exposure>.88||H.CanopyPotential<.22||H.RockPotential>.55)continue;
+                    if(mapped&&(!H.Biome.Active||H.Biome.Hardwood<.15||H.Biome.Age<.45))continue;
+                    // Avoid open meadows and preserve the recognisable existing
+                    // tree stand: a genuine gap has neighbouring mature growth.
+                    double Near=1000.;for(const auto& C:crowns)Near=std::min(Near,std::hypot(X-C.X,Y-C.Y));
+                    if(Near<4.4||Near>11.)continue;
+                    if(own)++plan.OakHabitat;
+                    Placement P{Mix(k^0x72f1ull),k,Assembly::Canopy,Role::OakCohort,0,X,Y,0.,0.,0.,1.,2.*Pi*Unit(k^0x1355ull),1.,0.,std::max(.60,Radius),.018,Contact::Trunk};
+                    P.OakProxyRadiusM=Radius;P.OakProxyHalfHeightM=Half;apply(P,H);
+                    bool blocked=!Accept(P);for(const auto& C:crowns)if(PhysicalConflict(P,C)){blocked=true;break;}
+                    for(const auto& M:midstory)if(PhysicalConflict(P,M)){blocked=true;break;}
+                    for(const auto& B:bedrock)if(PhysicalConflict(P,B)){blocked=true;break;}
+                    for(unsigned a=0;a<8&&!blocked;++a){
+                        const double theta=2.*Pi*a/8.,rr=std::max(.35,Radius);
+                        const auto T=sample(X+rr*std::cos(theta),Y+rr*std::sin(theta));
+                        if(!Safe(T,.26,3.)||T.Wet||T.WaterDepthM>.001||std::abs(T.HeightM-H.HeightM)>.11)blocked=true;
+                    }
+                    if(blocked){if(own)++plan.OakClearanceRejected;continue;}
+                    const double Score=(.45+.55*H.Moisture)*(1.-.55*H.RockPotential)*(.75+.25*Region(X,Y,24.,seed,0x4f414b03ull))*(.92+.08*Unit(k^Mix(order)));
+                    if(Score>Best.Score)Best={P,Score};
+                }
+                return Best.P;
+            };
+            // Freeze canonical canopy during all evaluations; no iteration-order
+            // influence, owner-cell result equal across adjacent tile views.
+            std::vector<Placement> Extra;
+            for(int oy=ty-1;oy<=ty+1;++oy)for(int ox=tx-1;ox<=tx+1;++ox){
+                auto P=Cohort(ox,oy);if(!P.Id)continue;Extra.push_back(P);
+                if(Owns(P,tx,ty)){plan.Items.push_back(P);++plan.OakAccepted;}
+            }
+            crowns.insert(crowns.end(),Extra.begin(),Extra.end());
+        }
+    }
     if(layered&&farOnly){std::sort(plan.Items.begin(),plan.Items.end(),[](const Placement&a,const Placement&b){return a.Id<b.Id;});return plan;}
     // A root collar is an authored child of its actual tree, not a second
     // unrelated scatter point nor a collision envelope around the crown.
     for(const auto& c:crowns)
     {
+        if(c.Kind==Role::OakCohort)continue; // never add unrelated procedural root collar to authored oak
         if(c.X<minX-patchHalo||c.X>maxX+patchHalo||c.Y<minY-patchHalo||c.Y>maxY+patchHalo)continue;
         const auto s=sample(c.X,c.Y);
         if(Safe(s,.48,1.5)&&Unit(c.Id^0xaa613ull)<.42+.35*s.Moisture)

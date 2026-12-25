@@ -256,7 +256,7 @@ bool ClearStudioArt(const FWildwoodStudioRun& Run,const WildwoodStudio::ForestAr
     if(Delta.SizeSquared()<=FMath::Square(2.+P.HeelRadiusM))return false;
     // New physical ecology parents may not obstruct the already-qualified
     // scenic arrival heading. Low rooted foliage remains freely walkable.
-    if(Ecological(P.Group)&&(P.Interaction==Contact::Trunk||P.Interaction==Contact::Obstacle)){
+    if((Ecological(P.Group)||P.Kind==Role::OakCohort)&&(P.Interaction==Contact::Trunk||P.Interaction==Contact::Obstacle)){
         const double Yaw=FMath::DegreesToRadians(Run.SpawnYaw);const FVector2D Forward(FMath::Cos(Yaw),FMath::Sin(Yaw));
         const double Along=FVector2D::DotProduct(Delta,Forward),Across=FMath::Abs(Forward.X*Delta.Y-Forward.Y*Delta.X);
         if(Along>-P.HeelRadiusM&&Along<12.+P.HeelRadiusM&&Across<.80+P.HeelRadiusM)return false;
@@ -419,6 +419,7 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
         unsigned MatureCount=0,YoungCount=0,ShrubCount=0;
         for(const auto& P:Plan.Items){MatureCount+=unsigned(Mature(P.Kind));YoungCount+=unsigned(P.Group==Assembly::Midstory&&Young(P.Kind));ShrubCount+=unsigned(P.Group==Assembly::Midstory&&P.Kind==Role::ShrubMiddle);}
         UE_LOG(LogTemp,Display,TEXT("STUDIO_SPATIAL_MIDSTORY tile=%d,%d mature=%u sapling=%u shrub=%u"),Key.X,Key.Y,MatureCount,YoungCount,ShrubCount);
+        if(Run.Crowns.OakCohort)UE_LOG(LogTemp,Display,TEXT("STUDIO_OAK_COHORT_TILE tile=%d,%d sampled=%u habitat=%u clearance_rejected=%u accepted=%u"),Key.X,Key.Y,Plan.OakSampled,Plan.OakHabitat,Plan.OakClearanceRejected,Plan.OakAccepted);
     }
     {
         using namespace WildwoodStudio::ForestArt;
