@@ -28,5 +28,20 @@ int main(){
     const auto Inclined=[&](double X,double Y){auto H=Flat(X,Y);H.HeightM=1.+.1*X;H.NormalX=-.1/std::sqrt(1.01);H.NormalZ=1./std::sqrt(1.01);H.Slope=.1;return H;};
     I::RootIndex SlopeIndex;const auto Sloped=A::Build(0,0,204,{S},{5,10,2000},1.,Inclined,Light,Patch,Clear,Clear,SlopeIndex);
     assert(Sloped.Seats.size()==5);for(const auto& Seat:Sloped.Seats)assert(Seat.MaxRootResidualM<1.e-9&&Seat.NX<0.&&Seat.NZ>.99);
+    assert(A::DenseWeight(.25,.6,.9)==0.&&A::DenseWeight(.85,.6,.9)>A::DenseWeight(.48,.6,.9));
+    assert(A::DenseWeight(.85,1.,.9)==0.&&A::DenseWeight(.85,.05,.9)==0.);
+    using Role=ForestArt::Role;using Contact=ForestArt::Contact;
+    assert(A::DenseRootInterleave(Role::Fern,Contact::Rooted)&&A::DenseRootInterleave(Role::ShrubFringe,Contact::None));
+    assert(!A::DenseRootInterleave(Role::Stone,Contact::None)&&!A::DenseRootInterleave(Role::Deadwood,Contact::None)&&!A::DenseRootInterleave(Role::Fern,Contact::Obstacle)&&!A::DenseRootInterleave(Role::Grass,Contact::Trunk));
+    ForestArt::Placement P;P.X=.6;P.Y=.6;P.HeelRadiusM=.12;
+    assert(!A::DenseHeelClear(.6,.6,.004,P)&&!A::DenseHeelClear(.7,.6,.004,P)&&A::DenseHeelClear(.76,.6,.004,P));
+    // Authored source clump has distinct leaves closer than 8mm; its native
+    // internal geometry is preserved. Inter-clump index is still 8mm.
+    auto Full=S;Full.Id=3;Full.NativeTriangles=900;Full.ProjectedUnionM2=.052;Full.Roots={{0.,0.,-.01},{.003,0.,-.01},{.06,0.,-.01}};
+    I::RootIndex DenseIndex;const auto D=A::Build(0,0,204,{S,Full},{100,300,90000},4.,Flat,Light,Patch,Clear,Clear,DenseIndex,{true,8.,8.,5.});
+    assert(D.Seats.size()>20&&D.Roots>40&&D.SumProjectedUnionM2>.60);
+    bool FullUsed=false;for(const auto& K:D.Seats){assert(std::hypot(K.X-8.,K.Y-8.)<=5.000001);FullUsed|=K.SourceId==3;}assert(FullUsed);
+    I::RootIndex Spacing;std::vector<I::Point> NativeTuple{{0.,0.},{.003,0.}};assert(Spacing.Clears(NativeTuple));Spacing.Add(NativeTuple);assert(!Spacing.Clears({{.007,0.}})&&Spacing.Clears({{.012,0.}}));
+    I::RootIndex DryShade;auto Dark=[](double,double,const ForestArt::Site&){return .25;};assert(A::Build(0,0,204,{S,Full},{100,300,90000},4.,Flat,Dark,Patch,Clear,Clear,DryShade,{true,8.,8.,5.}).Seats.empty());
     const auto Block=[](double,double,double){return false;};I::RootIndex R;auto Blocked=A::Build(0,0,204,{S},{5,10,2000},1.,Flat,Light,Patch,Clear,Block,R);assert(Blocked.Seats.empty()&&Blocked.ClearanceRejected>0);
 }

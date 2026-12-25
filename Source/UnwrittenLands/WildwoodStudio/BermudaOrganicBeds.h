@@ -62,10 +62,10 @@ class CanonicalClearanceIndex
     static constexpr double Step=2.;
     static Key Cell(double X,double Y){return {int(std::floor(X/Step)),int(std::floor(Y/Step))};}
 public:
-    CanonicalClearanceIndex(const std::vector<ForestArt::Placement>& Plants,const ForestArt::CrownMetrics& Metrics,double Radius,bool Enabled):MaxR(Radius),Use(Enabled)
+    CanonicalClearanceIndex(const std::vector<ForestArt::Placement>& Plants,const ForestArt::CrownMetrics& Metrics,double Radius,bool Enabled,double ReviewedMaximum=.4):MaxR(Radius),Use(Enabled)
     {
         All.reserve(Plants.size());for(std::size_t I=0;I<Plants.size();++I)All.push_back(I);
-        if(!Use||!std::isfinite(MaxR)||MaxR<=0.||MaxR>.4){Use=false;return;}
+        if(!Use||!std::isfinite(MaxR)||MaxR<=0.||MaxR>ReviewedMaximum||ReviewedMaximum>.60){Use=false;return;}
         for(std::size_t I=0;I<Plants.size();++I){const auto& P=Plants[I];double Foot=P.HeelRadiusM,Reach=Foot+.15;
           if(!ForestArt::Mature(P.Kind)&&!ForestArt::Young(P.Kind)){
             if(const auto* A=Metrics.Scan(P.Kind,P.Variant))Foot=std::max(Foot,.5*std::hypot(A->WidthM,A->DepthM)*P.Scale);
