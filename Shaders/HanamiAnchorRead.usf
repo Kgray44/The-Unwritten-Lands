@@ -1,0 +1,62 @@
+// Private renderer diagnostic: real single-bone position before and after
+// actual GPU skinning. No particle generation or engine source replacement.
+#define VF_SUPPORTS_PRIMITIVE_SCENE_DATA 1
+#include "/Engine/Private/Common.ush"
+#include "/Engine/Private/SceneData.ush"
+#include "/Engine/Private/Skinning/SkinningSceneDataDecode.ush"
+
+StructuredBuffer<uint4> Trees;
+StructuredBuffer<float4> Anchors;
+StructuredBuffer<uint> Bones;
+RWStructuredBuffer<float4> Frames;
+uint Count;
+
+// The actual Nanite part transform removes shear after the skinning
+// composition. Use the same affine mathematics on the exact cooked matrix;
+// a point-only transform would be wrong under nonuniform source scales.
+bool PosePoint(uint Index,float4x3 Skin,out float3 P)
+{
+    const uint K=Index*4;
+    const float4 A=Anchors[K],B=Anchors[K+1],C=Anchors[K+2];
+    const float4x4 Rest=float4x4(float4(A.x,B.x,C.x,0),float4(A.y,B.y,C.y,0),float4(A.z,B.z,C.z,0),float4(A.w,B.w,C.w,1));
+    const float4x4 Pose=float4x4(float4(Skin[0],0),float4(Skin[1],0),float4(Skin[2],0),float4(Skin[3],1));
+    float4x4 Actual=mul(Rest,Pose);
+    const float3 X=Actual[0].xyz;
+    const float XX=dot(X,X);if(XX<1.e-10){P=0;return false;}
+    const float3 Y=Actual[1].xyz-X*(dot(Actual[1].xyz,X)/XX);
+    const float YY=dot(Y,Y);if(YY<1.e-10){P=0;return false;}
+    float3 Z=Actual[2].xyz-X*(dot(Actual[2].xyz,X)/XX);
+    Z-=Y*(dot(Z,Y)/YY);
+    Actual[1].xyz=Y;Actual[2].xyz=Z;
+    P=mul(Anchors[K+3],Actual).xyz;return all(isfinite(P));
+}
+
+[numthreads(64,1,1)]
+void ReadAnchors(uint3 Id : SV_DispatchThreadID)
+{
+    if(Id.x>=Count)return;
+    const uint Start=4*Id.x;
+    [unroll] for(uint I=0;I<4;++I)Frames[Start+I]=0;
+    const uint4 Row=Trees[Id.x];
+    const FSceneData SceneData=GetSceneData();
+    if(Row.x>=SceneData.MaxAllocatedInstanceId||Row.y>=SceneData.MaxPersistentPrimitiveIndex)return;
+    const FInstanceSceneData Tree=GetInstanceSceneData(Row.x);
+    if(!Tree.ValidInstance||Tree.PrimitiveId!=Row.y||Tree.RelativeId!=Row.z)return;
+    const FPrimitiveSceneData Group=GetPrimitiveData(Row.y);
+    if(Group.InstanceSceneDataOffset+Row.z!=Row.x||Group.NumInstanceSceneDataEntries!=Row.w||
+       (Group.Flags&PRIMITIVE_SCENE_DATA_FLAG_SKINNED_MESH)==0)return;
+    const FSkinningHeader Header=LoadSkinningHeader(Tree.PrimitiveId);
+    const uint Bone=Bones[Id.x];
+    if(Header.bIsRefPose||Bone>=Header.MaxTransformCount)return;
+    const uint CurrentOffset=GetSkinningBoneTransformOffset(Header,Tree.SkinningData,false);
+    const uint PreviousOffset=GetSkinningBoneTransformOffset(Header,Tree.SkinningData,true);
+    float3 NowLocal,PriorLocal;
+    if(!PosePoint(Id.x,LoadSkinningBoneTransform(CurrentOffset+Bone),NowLocal)||!PosePoint(Id.x,LoadSkinningBoneTransform(PreviousOffset+Bone),PriorLocal))return;
+    const float3 NowRelative=mul(float4(NowLocal,1),Tree.LocalToWorld.M).xyz;
+    const float3 PriorRelative=mul(float4(PriorLocal,1),Tree.PrevLocalToWorld.M).xyz;
+    if(!all(isfinite(NowRelative))||!all(isfinite(PriorRelative)))return;
+    Frames[Start]=float4(NowRelative,1);
+    Frames[Start+1]=float4(Tree.LocalToWorld.PostTranslation,0);
+    Frames[Start+2]=float4(PriorRelative,1);
+    Frames[Start+3]=float4(Tree.PrevLocalToWorld.PostTranslation,0);
+}
