@@ -213,7 +213,7 @@ class TerrainField {
             const double gy=(Macro(x,y+.5)-Macro(x,y-.5));
             const double grade=std::hypot(gx,gy);
             const double dryDistance=std::min(drain,nearest);
-            const double patch=Noise(R.Seed,x,y,7.8,571);
+            const double shelfPatch=Noise(R.Seed,x,y,7.8,571);
             // Correlated anisotropic bedrock in a fixed seeded bedding
             // direction (not local gradient multiplied by world position).
             // Smooth rock shoulders, no steep discontinuous staircase.
@@ -222,7 +222,7 @@ class TerrainField {
             const double beddingV=-std::sin(strike)*x+std::cos(strike)*y;
             const double broad=.5+.5*Noise(R.Seed,beddingU,beddingV*.24,1.85,577);
             const double fine=.5+.5*Noise(R.Seed,x,y,.64,579);
-            out.Fine+=StudioRockShelfRelief(grade,out.Height-out.Water,dryDistance,patch,broad,fine);
+            out.Fine+=StudioRockShelfRelief(grade,out.Height-out.Water,dryDistance,shelfPatch,broad,fine);
         }
         out.CarvedHeight=out.Height;out.Micro+=out.Fine;out.Height+=out.Micro;
         if(!meshHydraulics)return out;
