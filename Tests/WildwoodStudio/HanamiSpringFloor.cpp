@@ -11,8 +11,8 @@ int main()
 {
     assert(F::Named("rosewater-hollow")&&!F::Named("wildwood")&&F::RegionStrength(0x48410111u)==0.);
     assert(F::RegionStrength(0x48410114u)>F::RegionStrength(0x48410116u));
-    for(const auto* Name:{"rosewater-hollow-v2","rosewater-hollow-v3","rosewater-hollow-v4","rosewater-hollow-v5","rosewater-hollow-v6"})assert(F::Named(Name));
-    assert(!F::Named("rosewater-hollow-v7")&&!F::Named("rosewater-hollow-v6-other"));
+    for(const auto* Name:{"rosewater-hollow-v2","rosewater-hollow-v3","rosewater-hollow-v4","rosewater-hollow-v5","rosewater-hollow-v6","rosewater-hollow-v7"})assert(F::Named(Name));
+    assert(!F::Named("rosewater-hollow-v8")&&!F::Named("rosewater-hollow-v7-other"));
     assert(F::RegionStrength(0x48410208u)==F::RegionStrength(0x48410112u)&&F::RegionStrength(0x48410309u)>.8);
     assert(F::RegionStrength(0x48410117u)==.70&&F::RegionStrength(0x48410310u)==0.);
     const auto Open=F::Weights(.65,.6,.95,.1,.8,.8),Shade=F::Weights(.65,.6,.1,.1,.8,.8),Margin=F::Weights(.65,.6,.55,.1,.8,.8);
