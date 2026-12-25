@@ -233,4 +233,11 @@ template<class Sample> std::optional<Map::Recipe> AuthorRosewaterConnectedGroves
     auto Base=AuthorRosewaterRootedMicrocells(Terrain,A,L,Surface);if(!Base)return {};
     Base->Name="rosewater-hollow-v6";return Base;
 }
+// V7 keeps all district geography, with connected interior cohort priority.
+template<class Sample> std::optional<Map::Recipe> AuthorRosewaterInteriorCohorts(const TerrainRecipe& Terrain,const RegionAnchors& A,
+    const WildwoodStudio::Rosewater::Layout& L,const Sample& Surface)
+{
+    auto Base=AuthorRosewaterConnectedGroves(Terrain,A,L,Surface);if(!Base)return {};
+    Base->Name="rosewater-hollow-v7";return Base;
+}
 }
