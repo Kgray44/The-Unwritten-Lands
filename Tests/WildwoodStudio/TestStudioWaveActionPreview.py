@@ -10,7 +10,7 @@ class TestPrior(unittest.TestCase):
   self.assertIn('if(WaveActionPreviewNative::Requested())WaveActionStudy.Observe(Isle,New)',s)
  def test_independent_photo_and_wave_private_scope(self):
   p=(R/'StudioWaveActionPreviewNative.h').read_text();d=(R/'StudioDuffBedsScope.h').read_text();route=(R/'StudioRoute.h').read_text()
-  for t in ('StudioDuffBedsMaterial','StudioDuffBedsGeometry','StudioPhotographicReliefTrial','StudioPhotographicReliefWitness'):
+  for t in ('StudioDuffBedsMaterial','StudioDuffBedsGeometry','StudioPhotographicReliefTrial','StudioPhotographicReliefWitness','StudioPhotographicReliefUVRebase'):
    self.assertIn('TEXT("'+t+'")',p);self.assertIn('TEXT("'+t+'")',route)
   for t in ('StudioWaveActionPreview','StudioWaveActionLinearSeed'):
    self.assertIn('TEXT("'+t+'")',d);self.assertIn('TEXT("'+t+'")',route)
