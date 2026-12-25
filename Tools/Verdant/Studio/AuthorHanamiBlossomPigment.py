@@ -6,7 +6,7 @@ from pathlib import Path
 import hashlib,json,os,sys
 import unreal as u
 R=Path(r"D:\UnwrittenLands");root=Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())).resolve()
-assert root==R/"StudioHanamiBlossomPigmentAuthor01"
+assert root==R/"StudioHanamiBlossomPigmentAuthor02"
 mode=os.environ["HANAMI_BLOSSOM_PIGMENT_PHASE"];assert mode in ("author","fresh")
 assert "-asynctexturecompilation=0" in u.SystemLibrary.get_command_line().split()
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"Lantern"))
