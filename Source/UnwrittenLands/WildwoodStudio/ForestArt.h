@@ -122,7 +122,7 @@ struct TilePlan
     unsigned GeologySampled=0,GeologyHabitat=0,GeologyRollRejected=0,GeologyFitRejected=0,GeologyClearanceRejected=0;
     unsigned GrassSwardTier=0,GrassSwardTarget=0,GrassSwardRequested=0,GrassSwardAccepted=0,GrassSwardParents=0;double GrassSwardAreaM2=0.,GrassSwardEnvelopeM2=0.;
     unsigned MossColonyRequested=0,MossColonyAccepted=0,MossColonyRejected=0;
-    unsigned RootApronRequested=0,RootApronAccepted=0;double RootApronEnvelopeM2=0.;
+    unsigned RootApronRequested=0,RootApronAccepted=0,RootApronSupportRejected=0,RootApronClearRejected=0,RootApronReserveRejected=0,RootApronBudgetRejected=0;double RootApronEnvelopeM2=0.;
     unsigned OakSampled=0,OakHabitat=0,OakClearanceRejected=0,OakAccepted=0;
     unsigned FernNaturalSeen=0,FernNaturalAdjusted=0;std::array<unsigned,3> FernNaturalClasses{};double FernOldMaxWidth=0.,FernNewMaxWidth=0.;
     std::array<unsigned,3> CanopyGroundOpportunity{},CanopyGroundUnplanted{};
@@ -748,14 +748,15 @@ template<class Sampler,class Clear> void AppendRootAprons(TilePlan& plan,std::ui
             Placement p{Mix(key^0xf37ab812ull),Mix(parent.Id^0xf37ab813ull),Assembly::RootApron,Role::Root,variant,
                 x,y,h.HeightM-embed,h.NormalX,h.NormalY,h.NormalZ,angle+.42*(Unit(key^37ull)-.5),scale,0.,radius,embed,Contact::None,parent.Id};
             ++plan.RootApronRequested;
-            if(!p.Id||!clear(p)||!RootApronSupport(p,*d,sampler))continue;
+            if(!p.Id||!clear(p)){++plan.RootApronClearRejected;continue;}
+            if(!RootApronSupport(p,*d,sampler)){++plan.RootApronSupportRejected;continue;}
             proposed.push_back({p,h.CanopyPotential+.4*h.Moisture+.25*patch});
         }
     };
     for(const auto& p:crowns)inspect(p);for(const auto& p:midstory)inspect(p);for(const auto& p:plan.Items)inspect(p);
     std::sort(proposed.begin(),proposed.end(),[](const Candidate&a,const Candidate&b){return a.Priority!=b.Priority?a.Priority>b.Priority:a.Item.Id<b.Item.Id;});
     for(const auto& c:proposed){
-        if(plan.RootApronAccepted>=RootApronCap||plan.Items.size()>=TileBudget)break;
+        if(plan.RootApronAccepted>=RootApronCap||plan.Items.size()>=TileBudget){++plan.RootApronBudgetRejected;continue;}
         const auto& p=c.Item;unsigned parentCount=0;bool blocked=false;
         const auto reserve=[&](const Placement& old){
             if(old.Id==p.Id||PhysicalConflict(p,old))blocked=true;
@@ -766,8 +767,8 @@ template<class Sampler,class Clear> void AppendRootAprons(TilePlan& plan,std::ui
                 if(std::hypot(old.X-p.X,old.Y-p.Y)<old.HeelRadiusM+p.HeelRadiusM+.04)blocked=true;
         };
         for(const auto& q:plan.Items)reserve(q);for(const auto& q:crowns)reserve(q);for(const auto& q:midstory)reserve(q);
-        if(blocked||parentCount>=3)continue;
-        const auto* d=metrics.Scan(p.Kind,p.Variant);if(!d)continue;
+        if(blocked||parentCount>=3){++plan.RootApronReserveRejected;continue;}
+        const auto* d=metrics.Scan(p.Kind,p.Variant);if(!d){++plan.RootApronReserveRejected;continue;}
         plan.Items.push_back(p);++plan.RootApronAccepted;plan.RootApronEnvelopeM2+=d->WidthM*d->DepthM*p.Scale*p.Scale;
     }
 }
