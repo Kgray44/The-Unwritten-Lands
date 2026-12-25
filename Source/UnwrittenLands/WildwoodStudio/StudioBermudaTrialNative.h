@@ -45,7 +45,7 @@ private:
     TMap<FIntPoint,FResident> Resident;
     double NextUpdate=0.;
     bool MeasuredPacking=false,MicroPacking=false,OrganicBeds=false,FeatheredBeds=false;
-    bool VendorGrass=false,VendorGrassDense=false;FStudioVendorGrassTrial VendorGrassTrial;TSet<FIntPoint> VendorInvalid;
+    bool VendorGrass=false,VendorGrassDense=false,VendorGrassMeadow=false;FStudioVendorGrassTrial VendorGrassTrial;TSet<FIntPoint> VendorInvalid;
     Ecology::BermudaMicroPatch::Source MicroData;
     Ecology::BermudaFeatheredBeds::Source FeatheredData;
     std::array<TStrongObjectPtr<UStaticMesh>,Ecology::BermudaFeatheredBeds::Parts> MicroMeshes;

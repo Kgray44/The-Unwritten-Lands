@@ -17,6 +17,7 @@ namespace {
 namespace G=Ecology::AuthoredGrassFamily;
 constexpr unsigned UnitCap=384,RootCap=8192,TriangleCap=1200000,TileCap=128;
 constexpr unsigned DenseUnitCap=768,DenseRootCap=32000,DenseTriangleCap=6000000,DenseTileCap=320;
+constexpr unsigned MeadowUnitCap=1280,MeadowTileCap=640; // same resident root/triangle budget
 bool FileMatches(const FString& Path,const TCHAR* Expected)
 {
     TArray<uint8> Bytes;if(!Expected||FCString::Strlen(Expected)!=40||!FFileHelper::LoadFileToArray(Bytes,*Path)||Bytes.IsEmpty())return false;
@@ -29,10 +30,10 @@ FTransform GrassPose(const G::Seat& Seat)
     return FTransform(FRotationMatrix::MakeFromXZ(U,N).ToQuat(),FVector(100.*Seat.X,100.*Seat.Y,100.*Seat.Z),FVector::OneVector);
 }
 }
-bool FStudioVendorGrassTrial::Begin(AActor& Owner,const FString& Dir,bool DenseRequested)
+bool FStudioVendorGrassTrial::Begin(AActor& Owner,const FString& Dir,bool DenseRequested,bool MeadowRequested)
 {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-    Dense=DenseRequested;
+    Dense=DenseRequested;Meadow=MeadowRequested;if(Meadow&&!Dense)return false;
     const TCHAR* Prefix=Dense?TEXT("WayfinderTest-Studio-Coverage-Bermuda-VendorGrassDense-"):TEXT("WayfinderTest-Studio-Coverage-Bermuda-VendorGrass-");
     const TCHAR* Receipt=Dense?TEXT("StudioVendorGrassDenseTrialReceipt.json"):TEXT("StudioVendorGrassTrialReceipt.json");
     const TCHAR* Digest=Dense?VendorGrassDenseApproved::ReceiptSHA256:VendorGrassApproved::ReceiptSHA256;
@@ -56,7 +57,7 @@ bool FStudioVendorGrassTrial::Begin(AActor& Owner,const FString& Dir,bool DenseR
     if(!Original)return false;Material.Reset(UMaterialInstanceDynamic::Create(Original,&Owner));if(!Material.Get())return false;
     Material->SetScalarParameterValue(TEXT("03 - Wind Intensity"),0.f);return true;
 #else
-    (void)Owner;(void)Dir;(void)DenseRequested;return false;
+    (void)Owner;(void)Dir;(void)DenseRequested;(void)MeadowRequested;return false;
 #endif
 }
 bool FStudioVendorGrassTrial::AdvanceWind(const FVector2D& WindOwner)
@@ -79,12 +80,15 @@ bool FStudioVendorGrassTrial::Needs(FIntPoint Key,const FVector2D& WalkerM)const
 }
 bool FStudioVendorGrassTrial::Witness(const FVector2D& WalkerM,int32 Station)const
 {
-    unsigned Units=0,RootCount=0;uint64 Triangles=0;TArray<FString> Ids;
+    unsigned Units=0,RootCount=0;uint64 Triangles=0;TArray<FString> Ids;TMap<FIntPoint,double> MeadowCellProjection;double Projection=0.;
     for(const auto& Pair:Tiles){unsigned Actual=0;for(const auto& Weak:Pair.Value.Batches){const auto* B=Weak.Get();if(!B||!B->IsRegistered()||B->GetMaterial(0)!=Material.Get())return false;Actual+=unsigned(B->GetInstanceCount());}
       if(Actual!=Pair.Value.Seats.size())return false;
-      for(const auto& Seat:Pair.Value.Seats)if(FVector2D::DistSquared(FVector2D(Seat.X,Seat.Y),WalkerM)<=36.){++Units;RootCount+=Seat.Roots;Triangles+=Seat.Triangles;Ids.Add(FString::Printf(TEXT("%016llx"),Seat.Id));}}
+      for(const auto& Seat:Pair.Value.Seats)if(FVector2D::DistSquared(FVector2D(Seat.X,Seat.Y),WalkerM)<=36.){++Units;RootCount+=Seat.Roots;Triangles+=Seat.Triangles;Ids.Add(FString::Printf(TEXT("%016llx"),Seat.Id));if(Meadow){Projection+=Seat.UnionM2;MeadowCellProjection.FindOrAdd(FIntPoint(FMath::FloorToInt(Seat.X),FMath::FloorToInt(Seat.Y)))+=Seat.UnionM2;}}}
     Ids.Sort();const FString Joined=FString::Join(Ids,TEXT(","));
-    UE_LOG(LogTemp,Display,TEXT("STUDIO_VENDOR_GRASS_STATION sample=%d xy=%.6f,%.6f units=%u roots=%u source_triangles=%llu ids=%s actual_registered=1 radius_m=6 optical_coverage=0"),Station,WalkerM.X,WalkerM.Y,Units,RootCount,Triangles,*Joined);return true;
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_VENDOR_GRASS_STATION sample=%d xy=%.6f,%.6f units=%u roots=%u source_triangles=%llu ids=%s actual_registered=1 radius_m=6 optical_coverage=0"),Station,WalkerM.X,WalkerM.Y,Units,RootCount,Triangles,*Joined);
+    if(Meadow){unsigned Half=0;double CappedSum=0.;for(const auto& Cell:MeadowCellProjection){Half+=unsigned(Cell.Value>=.15);CappedSum+=FMath::Min(1.,Cell.Value);}
+      UE_LOG(LogTemp,Display,TEXT("STUDIO_VENDOR_MEADOW_STATION sample=%d radius_m=6 actual_occupied_cells=%d cells_sum_at_least_015m2=%u source_projected_sum_m2=%.6f cell_capped_projection_sum_m2=%.6f overlap_unknown=1 optical_coverage=0"),Station,MeadowCellProjection.Num(),Half,Projection,CappedSum);}
+    return true;
 }
 void FStudioVendorGrassTrial::Retire(AActor& Owner,FIntPoint Key)
 {
@@ -97,7 +101,7 @@ void FStudioVendorGrassTrial::Cull(AActor& Owner,FIntPoint Focus)
 void FStudioVendorGrassTrial::End(AActor& Owner)
 {
     TArray<FIntPoint> Keys;Tiles.GetKeys(Keys);for(const auto Key:Keys)Retire(Owner,Key);
-    Meshes.Reset();Sources.clear();Material.Reset();WindBound=false;Dense=false;
+    Meshes.Reset();Sources.clear();Material.Reset();WindBound=false;Dense=false;Meadow=false;
 }
 bool FStudioVendorGrassTrial::AdvanceTile(AActor& Owner,UPrimitiveComponent& Surface,FIntPoint Key,const FVector2D& WalkerM,uint64 Seed,
         const TFunction<ForestArt::Site(double,double)>& Sample,const TFunction<double(double,double,const ForestArt::Site&)>& Light,
@@ -106,11 +110,11 @@ bool FStudioVendorGrassTrial::AdvanceTile(AActor& Owner,UPrimitiveComponent& Sur
     if(!Needs(Key,WalkerM))return true;
     Retire(Owner,Key);Ecology::BermudaOrganicBeds::RootIndex Index;unsigned Units=0,Roots=0,Tris=0;
     for(const auto& Pair:Tiles){Units+=unsigned(Pair.Value.Seats.size());Roots+=unsigned(Pair.Value.Roots.size());for(const auto& Seat:Pair.Value.Seats)Tris+=Seat.Triangles;if(!Pair.Value.Roots.empty()){if(!Index.Clears(Pair.Value.Roots))return false;Index.Add(Pair.Value.Roots);}}
-    const unsigned UCap=Dense?DenseUnitCap:UnitCap,RCap=Dense?DenseRootCap:RootCap,TCap=Dense?DenseTriangleCap:TriangleCap,KCap=Dense?DenseTileCap:TileCap;
+    const unsigned UCap=Meadow?MeadowUnitCap:(Dense?DenseUnitCap:UnitCap),RCap=Dense?DenseRootCap:RootCap,TCap=Dense?DenseTriangleCap:TriangleCap,KCap=Meadow?MeadowTileCap:(Dense?DenseTileCap:TileCap);
     if(Units>UCap||Roots>RCap||Tris>TCap)return false;
     const auto Nearby=[&](double X,double Y,double R){return FVector2D::DistSquared(FVector2D(X,Y),WalkerM)<100.&&Clear(X,Y,R);};
     const double Start=FPlatformTime::Seconds();
-    auto Plan=G::Build(Key.X,Key.Y,Seed,Sources,{FMath::Min(KCap,UCap-Units),RCap-Roots,TCap-Tris},Dense?18.:3.,Sample,Light,Patch,Nearby,ClearRoot,Index,{Dense,WalkerM.X,WalkerM.Y,10.});
+    auto Plan=G::Build(Key.X,Key.Y,Seed,Sources,{FMath::Min(KCap,UCap-Units),RCap-Roots,TCap-Tris},Dense?18.:3.,Sample,Light,Patch,Nearby,ClearRoot,Index,{Dense,WalkerM.X,WalkerM.Y,10.,Meadow});
     const double PlannedMS=1000.*(FPlatformTime::Seconds()-Start);
     auto& Tile=Tiles.Add(Key);Tile.Walker=WalkerM;Tile.Seats=MoveTemp(Plan.Seats);
     const FTransform Frame=Surface.GetComponentTransform();
@@ -130,6 +134,8 @@ bool FStudioVendorGrassTrial::AdvanceTile(AActor& Owner,UPrimitiveComponent& Sur
       }
     }
     UE_LOG(LogTemp,Display,TEXT("STUDIO_VENDOR_GRASS_TILE tile=%d,%d units=%u roots=%u source_triangles=%llu source_projection_sum_m2=%.6f considered=%u habitat=%u clearance=%u fit=%u spacing=%u budget=%u plan_ms=%.3f registration_ms=%.3f visual_coverage=0"),Key.X,Key.Y,unsigned(Tile.Seats.size()),Plan.Roots,static_cast<uint64>(Plan.Triangles),Plan.SumProjectedUnionM2,Plan.Considered,Plan.HabitatRejected,Plan.ClearanceRejected,Plan.RootFitRejected,Plan.SpacingRejected,Plan.BudgetRejected,PlannedMS,1000.*(FPlatformTime::Seconds()-Start)-PlannedMS);
+    if(Meadow)for(const auto& C:Plan.BySource)UE_LOG(LogTemp,Display,TEXT("STUDIO_VENDOR_MEADOW_SOURCE tile=%d,%d source=%016llx tried=%u accepted=%u budget=%u clearance=%u fit=%u spacing=%u"),Key.X,Key.Y,C.Id,C.Tried,C.Accepted,C.Budget,C.Clearance,C.Fit,C.Spacing);
+    if(Meadow)UE_LOG(LogTemp,Display,TEXT("STUDIO_VENDOR_MEADOW_COVER tile=%d,%d source_projected_sum_m2=%.6f encountered_eligible_cells=%u target_met_cells=%u encountered_target_sum_m2=%.6f alternative_fit_attempts=%u same_root_triangle_caps=1 visual_coverage=0"),Key.X,Key.Y,Plan.SumProjectedUnionM2,Plan.MeadowCells,Plan.MeadowGoalMet,Plan.MeadowGoalSumM2,Plan.AlternativeFits);
     return true;
 }
 }

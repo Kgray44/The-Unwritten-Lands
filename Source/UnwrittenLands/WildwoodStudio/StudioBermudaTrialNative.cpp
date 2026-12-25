@@ -252,11 +252,12 @@ bool FStudioBermudaTrial::Begin(AActor& Owner,bool NativeCC0)
     OpenBlades=FParse::Param(TrialArgs,TEXT("StudioOpenBladeGap"));if(OpenBlades&&(!FeatheredBeds||AlphaArm!=BermudaAlphaEdge::Arm::Ordinary||FParse::Param(TrialArgs,TEXT("StudioDuffBedsMaterial"))||FParse::Param(TrialArgs,TEXT("StudioDuffBedsGeometry"))))return false;
     VendorGrass=FParse::Param(TrialArgs,TEXT("StudioVendorGrassTrial"));
     VendorGrassDense=FParse::Param(TrialArgs,TEXT("StudioVendorGrassDenseTrial"));if(VendorGrassDense&&!VendorGrass)return false;
+    VendorGrassMeadow=FParse::Param(TrialArgs,TEXT("StudioVendorGrassMeadowTrial"));if(VendorGrassMeadow&&!VendorGrassDense)return false;
     if(VendorGrass){FString VendorDir;
       if(MeasuredPacking||MicroPacking||OrganicBeds||FeatheredBeds||MediumSward||OpenBlades||AlphaArm!=BermudaAlphaEdge::Arm::Ordinary||
          !FParse::Param(TrialArgs,TEXT("StudioBermudaNearTrial"))||!FParse::Param(TrialArgs,TEXT("StudioCanopyTransect"))||FParse::Param(TrialArgs,TEXT("StudioBermudaOpticalWitness"))||
          FParse::Param(TrialArgs,TEXT("StudioDuffBedsMaterial"))||FParse::Param(TrialArgs,TEXT("StudioDuffBedsGeometry"))||FParse::Param(TrialArgs,TEXT("StudioPhotographicReliefTrial"))||FParse::Param(TrialArgs,TEXT("StudioPhotographicReliefWitness"))||FParse::Param(TrialArgs,TEXT("StudioDuffHabitatOpticsWitness"))||FParse::Param(TrialArgs,TEXT("StudioWaveActionPreview"))||FParse::Param(TrialArgs,TEXT("StudioPveGapSurvey"))||FParse::Param(TrialArgs,TEXT("StudioHanamiSourceStudy"))||
-         !NativeCC0||!Scope(Owner,VendorDir)||!VendorGrassTrial.Begin(Owner,VendorDir,VendorGrassDense))return false;
+         !NativeCC0||!Scope(Owner,VendorDir)||!VendorGrassTrial.Begin(Owner,VendorDir,VendorGrassDense,VendorGrassMeadow))return false;
       Active=true;UE_LOG(LogTemp,Display,TEXT("STUDIO_VENDOR_GRASS_BEGIN private_trial=1 same_actual_world=1 source_scale=1 optical_motion=0"));return true;}
     if(!FParse::Param(TrialArgs,TEXT("StudioBermudaNearTrial")))return !MeasuredPacking&&!MicroPacking;
     if(MicroPacking&&(MeasuredPacking||!FParse::Param(TrialArgs,TEXT("StudioCanopyTransect"))||FParse::Param(TrialArgs,TEXT("StudioBermudaOpticalWitness"))))return false;
@@ -315,7 +316,7 @@ void FStudioBermudaTrial::Fail(AActor& Owner,const TCHAR* Why)
 }
 void FStudioBermudaTrial::End(AActor& Owner)
 {
-    VendorGrassTrial.End(Owner);VendorGrass=false;VendorGrassDense=false;VendorInvalid.Reset();
+    VendorGrassTrial.End(Owner);VendorGrass=false;VendorGrassDense=false;VendorGrassMeadow=false;VendorInvalid.Reset();
     TArray<FIntPoint> Keys;Resident.GetKeys(Keys);for(const auto Key:Keys)Retire(Owner,Key);
     TArray<FIntPoint> MicroKeys;MicroResident.GetKeys(MicroKeys);for(const auto Key:MicroKeys)RetireMicro(Owner,Key);
     TArray<FIntPoint> OpenKeys;OpenResident.GetKeys(OpenKeys);for(const auto Key:OpenKeys)RetireOpenBlades(Owner,Key);
@@ -409,13 +410,13 @@ void FStudioBermudaTrial::Advance(AActor& Owner,UPrimitiveComponent& Surface,con
           const auto SiteAt=Sample(X,Y);const double L=Light(X,Y,SiteAt);
           // Open land is not dependent on a previous sparse authored grass
           // parent. Closed understory still honors the existing parent gate.
-          if(!VendorGrassDense||!SiteAt.Valid||SiteAt.Exposure<.40||L<.64){++ParentRejected;return false;}}
+          if(!(VendorGrassMeadow&&Ecology::AuthoredGrassFamily::MeadowParentIndependent(SiteAt,L))&&(!VendorGrassDense||!SiteAt.Valid||SiteAt.Exposure<.40||L<.64)){++ParentRejected;return false;}}
         for(const std::size_t PlantIndex:CanonicalIndex.Query(X,Y,R)){const auto& P=Plants[PlantIndex];const double D=std::hypot(X-P.X,Y-P.Y);if(Mature(P.Kind)||Young(P.Kind)){if(D<R+P.HeelRadiusM+.15){++PhysicalRejected;++Stat(P).Physical;return false;}continue;}
           double Foot=P.HeelRadiusM;
           if(const auto* Art=Metrics.Scan(P.Kind,P.Variant))Foot=FMath::Max(Foot,.5*std::hypot(Art->WidthM,Art->DepthM)*P.Scale);
           Foot=FMath::Max(Foot,std::hypot(P.HalfLengthM,P.HalfWidthM));
           if(D>=R+Foot+.025)continue;
-          if(VendorGrassDense&&Ecology::AuthoredGrassFamily::DenseRootInterleave(P.Kind,P.Interaction)){
+          if(VendorGrassDense&&(VendorGrassMeadow?Ecology::AuthoredGrassFamily::MeadowRootInterleave(P.Kind,P.Interaction):Ecology::AuthoredGrassFamily::DenseRootInterleave(P.Kind,P.Interaction))){
             VendorLivingHeels.push_back(&P);++Stat(P).EligibleTouch;continue;}
           const bool Extended=InterleaveGrass(P,Metrics,true)&&!InterleaveGrass(P,Metrics);
           if(Extended)++Stat(P).ExtendedTouch;
@@ -432,6 +433,7 @@ void FStudioBermudaTrial::Advance(AActor& Owner,UPrimitiveComponent& Surface,con
       const double Begin=FPlatformTime::Seconds();
       if(VendorGrass){if(!VendorGrassTrial.AdvanceTile(Owner,Surface,Key,WalkerM,Seed,Sample,Light,Patch,ClearPatch,ClearRoot)){Fail(Owner,TEXT("vendor true root or actual registered geometry failure"));return;}
         if(VendorGrassDense)UE_LOG(LogTemp,Display,TEXT("STUDIO_VENDOR_GRASS_DENSE_CLEARANCE tile=%d,%d lane=%u parent=%u physical=%u other=%u heel=%u original_trunks_rocks_paths=1 per_root_living_heel=1"),Key.X,Key.Y,LaneRejected,ParentRejected,PhysicalRejected,OtherPlantRejected,GrassHeelRejected);
+        if(VendorGrassMeadow)for(unsigned R=0;R<Blocks.size();++R)for(unsigned V=0;V<Blocks[R].size();++V){const auto& S=Blocks[R][V];if(S.Physical||S.Other||S.Heel||S.EligibleTouch)UE_LOG(LogTemp,Display,TEXT("STUDIO_VENDOR_MEADOW_BLOCK tile=%d,%d role=%u variant=%u physical=%u other=%u heel=%u touch=%u"),Key.X,Key.Y,R,V,S.Physical,S.Other,S.Heel,S.EligibleTouch);}
         return;}
       if(ConformingSward){
         namespace G=Ecology::BermudaMediumSwardPilot;namespace O=Ecology::BermudaOrganicBeds;
