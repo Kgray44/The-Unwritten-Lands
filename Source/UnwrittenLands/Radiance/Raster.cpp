@@ -21,6 +21,7 @@
 #include "RenderingThread.h"
 #include "../WildwoodStudio/StudioLightingStudy.h"
 #include "ForestSampler.h"
+#include "HanamiPrimaryDepthRender.h"
 
 namespace Radiance
 {
@@ -91,6 +92,7 @@ class FDeviceRaster final : public FSceneViewExtensionBase
     FForestSampler Meter;
 #if WITH_EDITOR
     // Render-thread only, submitted by value before corresponding family.
+    HanamiDepth::FPrimaryDepthQueue HanamiDepthQueue;
     uint64 TransportFrame=0,TransportLastSample=0,TransportStart=0;
     uint32 TransportEpoch=0;bool TransportReset=false;
     const FSceneInterface* TransportScene=nullptr;
@@ -137,6 +139,7 @@ public:
         bool StudioTransport=false;
 #if WITH_EDITOR
         StudioTransport=MatchesTransport(*V.Family);
+        if(StudioTransport&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPrimaryDepth")))HanamiDepthQueue.Observe(Graph,V);
         if(StudioTransport&&TransportReset){Meter.Observe(Graph,V,false);TransportReset=false;return;}
 #endif
         if (Request || LanternReadback || StudioTransport) Meter.Observe(Graph,V,LanternReadback || StudioTransport || (Request>=V.Family->FrameCounter && Request<=V.Family->FrameCounter+4));
