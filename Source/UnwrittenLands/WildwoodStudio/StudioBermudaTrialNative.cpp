@@ -250,6 +250,13 @@ bool FStudioBermudaTrial::Begin(AActor& Owner,bool NativeCC0)
        !FParse::Param(TrialArgs,TEXT("StudioBermudaNearTrial"))||!FParse::Param(TrialArgs,TEXT("StudioCanopyTransect"))||FParse::Param(TrialArgs,TEXT("StudioBermudaOpticalWitness"))||
        FParse::Param(TrialArgs,TEXT("StudioOpenBladeGap"))||FParse::Param(TrialArgs,TEXT("StudioDuffBedsMaterial"))||FParse::Param(TrialArgs,TEXT("StudioDuffBedsGeometry"))||FParse::Param(TrialArgs,TEXT("StudioDuffFootWitness"))||FParse::Param(TrialArgs,TEXT("StudioPhotographicReliefTrial"))||FParse::Param(TrialArgs,TEXT("StudioPhotographicReliefWitness"))))return false;
     OpenBlades=FParse::Param(TrialArgs,TEXT("StudioOpenBladeGap"));if(OpenBlades&&(!FeatheredBeds||AlphaArm!=BermudaAlphaEdge::Arm::Ordinary||FParse::Param(TrialArgs,TEXT("StudioDuffBedsMaterial"))||FParse::Param(TrialArgs,TEXT("StudioDuffBedsGeometry"))))return false;
+    VendorGrass=FParse::Param(TrialArgs,TEXT("StudioVendorGrassTrial"));
+    if(VendorGrass){FString VendorDir;
+      if(MeasuredPacking||MicroPacking||OrganicBeds||FeatheredBeds||MediumSward||OpenBlades||AlphaArm!=BermudaAlphaEdge::Arm::Ordinary||
+         !FParse::Param(TrialArgs,TEXT("StudioBermudaNearTrial"))||!FParse::Param(TrialArgs,TEXT("StudioCanopyTransect"))||FParse::Param(TrialArgs,TEXT("StudioBermudaOpticalWitness"))||
+         FParse::Param(TrialArgs,TEXT("StudioDuffBedsMaterial"))||FParse::Param(TrialArgs,TEXT("StudioDuffBedsGeometry"))||FParse::Param(TrialArgs,TEXT("StudioPhotographicReliefTrial"))||
+         !NativeCC0||!Scope(Owner,VendorDir)||!VendorGrassTrial.Begin(Owner,VendorDir))return false;
+      Active=true;UE_LOG(LogTemp,Display,TEXT("STUDIO_VENDOR_GRASS_BEGIN private_trial=1 same_actual_world=1 source_scale=1 optical_motion=0"));return true;}
     if(!FParse::Param(TrialArgs,TEXT("StudioBermudaNearTrial")))return !MeasuredPacking&&!MicroPacking;
     if(MicroPacking&&(MeasuredPacking||!FParse::Param(TrialArgs,TEXT("StudioCanopyTransect"))||FParse::Param(TrialArgs,TEXT("StudioBermudaOpticalWitness"))))return false;
     if(MeasuredPacking&&(!FParse::Param(TrialArgs,TEXT("StudioCanopyTransect"))||FParse::Param(TrialArgs,TEXT("StudioBermudaOpticalWitness"))))return false;
@@ -285,6 +292,7 @@ void FStudioBermudaTrial::Remember(FIntPoint Key,bool Canopy,const ForestArt::Ti
     if(!Active||Failed)return;
     auto& Canonical=Canopy?CanopyCanonical:NearCanonical;
     if(MediumSward&&Canonical.Contains(Key))for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X){const auto K=Key+FIntPoint(X,Y);MediumCandidates.Remove(K);MediumSeats.Remove(K);MediumTried.Remove(K);if(ConformingSward)ConformingInvalid.Add(K);}
+    if(VendorGrass&&Canonical.Contains(Key))for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X)VendorInvalid.Add(Key+FIntPoint(X,Y));
     Canonical.Add(Key,Plan.Items);
 }
 void FStudioBermudaTrial::Retire(AActor& Owner,FIntPoint Key)
@@ -296,7 +304,7 @@ void FStudioBermudaTrial::Forget(AActor& Owner,FIntPoint Key,bool Canopy)
 {
     if(!Active)return;(Canopy?CanopyCanonical:NearCanonical).Remove(Key);
     for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X){const FIntPoint A=Key+FIntPoint(X,Y);Planned.Remove(A);Retire(Owner,A);MicroPlanned.Remove(A);RetireMicro(Owner,A);OpenPlanned.Remove(A);RetireOpenBlades(Owner,A);LastMixedRootFingerprint=0;
-      MediumCandidates.Remove(A);MediumSeats.Remove(A);MediumTried.Remove(A);
+      MediumCandidates.Remove(A);MediumSeats.Remove(A);MediumTried.Remove(A);if(VendorGrass){VendorGrassTrial.Retire(Owner,A);VendorInvalid.Remove(A);}
       if(ConformingSward){TArray<uint64> Lost;for(const auto& Pair:ConformingResident)if(Pair.Value.Tile==A)Lost.Add(Pair.Key);for(uint64 Id:Lost)RetireConforming(Owner,Id);ConformingInvalid.Remove(A);}
       if(MediumSward){TArray<uint64> Lost;for(const auto& Pair:MediumResident){const auto& P=Pair.Value.Seat.Pose;const auto T=TileOf(P.X,P.Y);if(T.IsSet()&&T.GetValue()==A)Lost.Add(Pair.Key);}for(uint64 Id:Lost)RetireMedium(Owner,Id);}}
 }
@@ -306,6 +314,7 @@ void FStudioBermudaTrial::Fail(AActor& Owner,const TCHAR* Why)
 }
 void FStudioBermudaTrial::End(AActor& Owner)
 {
+    VendorGrassTrial.End(Owner);VendorGrass=false;VendorInvalid.Reset();
     TArray<FIntPoint> Keys;Resident.GetKeys(Keys);for(const auto Key:Keys)Retire(Owner,Key);
     TArray<FIntPoint> MicroKeys;MicroResident.GetKeys(MicroKeys);for(const auto Key:MicroKeys)RetireMicro(Owner,Key);
     TArray<FIntPoint> OpenKeys;OpenResident.GetKeys(OpenKeys);for(const auto Key:OpenKeys)RetireOpenBlades(Owner,Key);
@@ -348,14 +357,17 @@ bool FStudioBermudaTrial::Register(AActor& Owner,UPrimitiveComponent& Surface,FI
     return true;
 }
 void FStudioBermudaTrial::Advance(AActor& Owner,UPrimitiveComponent& Surface,const FVector2D& WalkerM,const FVector2D& SpawnM,double SpawnYaw,double Now,uint64 Seed,
-    const ForestArt::CrownMetrics& Metrics,const TFunction<ForestArt::Site(double,double)>& Sample)
+    const ForestArt::CrownMetrics& Metrics,const TFunction<ForestArt::Site(double,double)>& Sample,const FVector2D& WindOwner)
 {
     using namespace ForestArt;
-    if(!Active||Failed||Now<NextUpdate)return;NextUpdate=Now+.25;
+    if(!Active||Failed)return;
+    if(VendorGrass&&!VendorGrassTrial.AdvanceWind(WindOwner)){Fail(Owner,TEXT("vendor actual Living Air binding failed"));return;}
+    if(Now<NextUpdate)return;NextUpdate=Now+.25;
     if(!Surface.IsRegistered()||Surface.GetOwner()!=&Owner||!Owner.GetWorld()){Fail(Owner,TEXT("actual terrain owner unavailable"));return;}
     const auto FocusTile=TileOf(WalkerM.X,WalkerM.Y);
     if(!FocusTile.IsSet()){Fail(Owner,TEXT("walker outside finite Studio terrain tile domain"));return;}
     const FIntPoint Focus=FocusTile.GetValue();
+    if(VendorGrass){VendorGrassTrial.Cull(Owner,Focus);for(const auto Key:VendorInvalid)VendorGrassTrial.Retire(Owner,Key);VendorInvalid.Reset();}
     if(ConformingSward&&!CullConforming(Owner,WalkerM,Focus)){Fail(Owner,TEXT("conforming resident authority failed"));return;}
     // Only plan one newly needed tile per slice. Immutable canonical owner snapshots
     // for all nine neighboring tiles must already be genuinely registered.
@@ -368,7 +380,7 @@ void FStudioBermudaTrial::Advance(AActor& Owner,UPrimitiveComponent& Surface,con
       if(MediumResident.Num()>=int32(Ecology::BermudaMediumSwardPilot::NearUnits)){Limit=0.;for(const auto& Pair:MediumResident){const auto& P=Pair.Value.Seat.Pose;Limit=FMath::Max(Limit,std::hypot(P.X-WalkerM.X,P.Y-WalkerM.Y));}Limit=FMath::Min(Limit,NearM);}
       return std::any_of(List->begin(),List->end(),[&](const auto& C){return (!Tried||!Tried->Contains(C.Id))&&std::hypot(C.X-WalkerM.X,C.Y-WalkerM.Y)<=Limit;});};
     unsigned MediumDiscoveries=0;
-    for(const auto Key:Work){if(MediumSward?!MediumNeeds(Key):(MicroPacking?MicroPlanned.Contains(Key):Planned.Contains(Key)))continue;
+    for(const auto Key:Work){if(VendorGrass?!VendorGrassTrial.Needs(Key,WalkerM):(MediumSward?!MediumNeeds(Key):(MicroPacking?MicroPlanned.Contains(Key):Planned.Contains(Key))))continue;
       std::vector<Placement> Plants,Crowns,Midstory,GrassParents;bool Complete=true;
       for(int32 DY=-1;DY<=1;++DY)for(int32 DX=-1;DX<=1;++DX){const FIntPoint K=Key+FIntPoint(DX,DY);const auto* NearItems=NearCanonical.Find(K);const auto* CanopyItems=CanopyCanonical.Find(K);
         if(!NearItems||!CanopyItems){Complete=false;continue;}
@@ -390,7 +402,8 @@ void FStudioBermudaTrial::Advance(AActor& Owner,UPrimitiveComponent& Surface,con
       double MaxMicroRadius=0.;if(OrganicBeds)for(unsigned V=0;V<VariantCount();++V)MaxMicroRadius=FMath::Max(MaxMicroRadius,ActivePart(V).ClearanceRadiusM);
       if(MediumSward)for(const auto& P:MediumData.Part)MaxMicroRadius=FMath::Max(MaxMicroRadius,P.ClearanceRadiusM);
       if(ConformingSward)MaxMicroRadius=Conforming::MeasuredMaxBladeRadiusM;
-      const Ecology::BermudaOrganicBeds::CanonicalClearanceIndex CanonicalIndex(Plants,Metrics,MaxMicroRadius,OrganicBeds||MediumSward);
+      if(VendorGrass)MaxMicroRadius=.40;
+      const Ecology::BermudaOrganicBeds::CanonicalClearanceIndex CanonicalIndex(Plants,Metrics,MaxMicroRadius,OrganicBeds||MediumSward||VendorGrass);
       const auto ClearPatch=[&](double X,double Y,double R){GrassHeels.clear();if(!Lane(X,Y,R)){++LaneRejected;return false;}bool NearbyGrass=false;for(const auto& P:GrassParents)if(std::hypot(X-P.X,Y-P.Y)<1.45){NearbyGrass=true;break;}if(!NearbyGrass){++ParentRejected;return false;}
         for(const std::size_t PlantIndex:CanonicalIndex.Query(X,Y,R)){const auto& P=Plants[PlantIndex];const double D=std::hypot(X-P.X,Y-P.Y);if(Mature(P.Kind)||Young(P.Kind)){if(D<R+P.HeelRadiusM+.15){++PhysicalRejected;++Stat(P).Physical;return false;}continue;}
           double Foot=P.HeelRadiusM;
@@ -399,7 +412,7 @@ void FStudioBermudaTrial::Advance(AActor& Owner,UPrimitiveComponent& Surface,con
           if(D>=R+Foot+.025)continue;
           const bool Extended=InterleaveGrass(P,Metrics,true)&&!InterleaveGrass(P,Metrics);
           if(Extended)++Stat(P).ExtendedTouch;
-          if(InterleaveGrass(P,Metrics,MeasuredPacking)){++Stat(P).EligibleTouch;GrassHeels.push_back(&P);continue;}
+          if(InterleaveGrass(P,Metrics,MeasuredPacking||VendorGrass)){++Stat(P).EligibleTouch;GrassHeels.push_back(&P);continue;}
           if((MicroPacking||MediumSward)&&InterleaveGrass(P,Metrics,true)){++Stat(P).EligibleTouch;GrassHeels.push_back(&P);continue;}
           if(P.Interaction==Contact::Obstacle||P.Interaction==Contact::Trunk){++PhysicalRejected;++Stat(P).Physical;}else{++OtherPlantRejected;++Stat(P).Other;if(Extended)++Stat(P).LegacyExtendedBlock;}return false;
         }if(!GrassHeels.empty())++InterleaveCandidates;return true;};
@@ -408,6 +421,7 @@ void FStudioBermudaTrial::Advance(AActor& Owner,UPrimitiveComponent& Surface,con
       // every actual nominal and bottom root still clears all existing heels.
       const auto ClearRoot=[&](double X,double Y,double R){if(!Lane(X,Y,R)){++LaneRejected;return false;}for(const auto* P:GrassHeels)if(!ClearsGrassHeel(X,Y,R,*P)){++GrassHeelRejected;++Stat(*P).Heel;return false;}return true;};
       const double Begin=FPlatformTime::Seconds();
+      if(VendorGrass){if(!VendorGrassTrial.AdvanceTile(Owner,Surface,Key,WalkerM,Seed,Sample,Light,Patch,ClearPatch,ClearRoot)){Fail(Owner,TEXT("vendor true root or actual registered geometry failure"));return;}return;}
       if(ConformingSward){
         namespace G=Ecology::BermudaMediumSwardPilot;namespace O=Ecology::BermudaOrganicBeds;
         if(ConformingResident.Num()>=int32(Conforming::NearUnits))break;
@@ -488,6 +502,7 @@ void FStudioBermudaTrial::Advance(AActor& Owner,UPrimitiveComponent& Surface,con
       }
       Planned.Add(Key,MoveTemp(NewPlan));break;
     }
+    if(VendorGrass)return;
     if(ConformingSward){unsigned Roots=0,Triangles=0;for(const auto& Pair:ConformingResident){Roots+=unsigned(Pair.Value.Roots.size());Triangles+=Pair.Value.Triangles;}
       if(Roots>Conforming::NearRoots||Triangles>Conforming::NearTriangles||ConformingResident.Num()>int32(Conforming::NearUnits)){Fail(Owner,TEXT("conforming committed source budget failed"));return;}
       if(ConformingIndexDirty){const double StartIndex=FPlatformTime::Seconds();Ecology::BermudaOrganicBeds::RootIndex ActualIndex;

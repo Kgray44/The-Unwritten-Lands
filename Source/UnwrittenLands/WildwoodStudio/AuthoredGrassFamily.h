@@ -44,7 +44,7 @@ inline bool Suitable(const Source& S,const ForestArt::Site& H,double Light,doubl
     const auto& P=S.Habitat;
     return H.Valid&&!H.Wet&&!H.Channel&&std::isfinite(H.HeightM+H.WaterDepthM+H.Slope+H.NormalZ+H.Moisture+H.RockPotential+H.DrainageDistanceM)&&H.WaterDepthM<=.001&&H.Slope<=P.MaxSlope&&H.NormalZ>=P.MinNormalZ&&H.RockPotential<P.MaxRock&&H.DrainageDistanceM>=P.MinDrainageM&&P.Light.Contains(Light)&&P.Moisture.Contains(H.Moisture)&&P.Patch.Contains(Patch);
 }
-struct Seat {std::uint64_t Id=0,SourceId=0;double X=0.,Y=0.,Z=0.,Yaw=0.,MaxRootResidualM=0.,UnionM2=0.;unsigned Triangles=0,Roots=0;};
+struct Seat {std::uint64_t Id=0,SourceId=0;double X=0.,Y=0.,Z=0.,Yaw=0.,MaxRootResidualM=0.,UnionM2=0.;unsigned Triangles=0,Roots=0;double NX=0.,NY=0.,NZ=1.;};
 struct Caps {unsigned Units=0,Roots=0;std::uint64_t Triangles=0;};
 struct Plan {std::vector<Seat> Seats;unsigned Considered=0,HabitatRejected=0,ClearanceRejected=0,RootFitRejected=0,SpacingRejected=0,BudgetRejected=0;double SumProjectedUnionM2=0.;unsigned Roots=0;std::uint64_t Triangles=0;bool OpticalCoverageMeasured=false,ProductionAdmitted=false;};
 // Native unit-scale authored clumps only. Do not split PivotPainter hierarchy,
@@ -63,7 +63,7 @@ Plan Build(int TX,int TY,std::uint64_t Seed,const std::vector<Source>& Sources,C
     if(Eligible.empty()||std::adjacent_find(Eligible.begin(),Eligible.end(),[](const Source* A,const Source* B){return A->Id==B->Id;})!=Eligible.end())return Out;
     // Alternative sites, never promised density. Bounded deterministic signed
     // lattice, with seed jitter, independent of source enumeration order.
-    constexpr double Pitch=.4,Jitter=.08;
+    constexpr double Pitch=.22,Jitter=.035;
     const double MinX=TX*ForestArt::TileM,MinY=TY*ForestArt::TileM,MaxX=MinX+ForestArt::TileM,MaxY=MinY+ForestArt::TileM;
     struct Candidate{std::uint64_t Id;double X,Y,Yaw,Rank;};std::vector<Candidate> Sites;
     for(int J=int(std::ceil(MinY/Pitch));J*Pitch<MaxY;++J)for(int I=int(std::ceil(MinX/Pitch));I*Pitch<MaxX;++I){const auto K=ForestArt::Mix(Seed^ForestArt::Mix(std::uint64_t(std::uint32_t(I)))^(ForestArt::Mix(std::uint64_t(std::uint32_t(J)))<<32)^0x211e5de5b49af123ull);Sites.push_back({K?K:1ull,I*Pitch+Jitter*(2.*ForestArt::Unit(K^1)-1.),J*Pitch+Jitter*(2.*ForestArt::Unit(K^2)-1.),2.*ForestArt::Pi*ForestArt::Unit(K^3),ForestArt::Unit(K^4)});}
@@ -76,16 +76,23 @@ Plan Build(int TX,int TY,std::uint64_t Seed,const std::vector<Source>& Sources,C
         const auto* S=Fits[std::size_t(ForestArt::Mix(C.Id^0xab46577ull)%Fits.size())];
         if(S->Roots.size()>Limits.Roots-Out.Roots||S->NativeTriangles>Limits.Triangles-Out.Triangles){++Out.BudgetRejected;continue;}
         if(!Clear(C.X,C.Y,S->NativeRadiusM)){++Out.ClearanceRejected;continue;}
-        const double Cos=std::cos(C.Yaw),Sin=std::sin(C.Yaw);double Low=std::numeric_limits<double>::infinity(),High=-Low;bool Good=true,Clearance=true;std::vector<BermudaOrganicBeds::Point> Points;Points.reserve(S->Roots.size());
-        for(const auto& R:S->Roots){const double X=C.X+Cos*R.X-Sin*R.Y,Y=C.Y+Sin*R.X+Cos*R.Y;const auto Q=Sample(X,Y);if(!Suitable(*S,Q,Light(X,Y,Q),Patch(X,Y))){Good=false;break;}if(!RootClear(X,Y,.004)){Clearance=false;break;}
-            const double Z=Q.HeightM-R.Z;Low=std::min(Low,Z);High=std::max(High,Z);Points.push_back({X,Y});}
+        const double Cos=std::cos(C.Yaw),Sin=std::sin(C.Yaw);
+        const double NLen=std::sqrt(H.NormalX*H.NormalX+H.NormalY*H.NormalY+H.NormalZ*H.NormalZ);
+        if(!std::isfinite(NLen)||NLen<.99||NLen>1.01){++Out.RootFitRejected;continue;}
+        const double NX=H.NormalX/NLen,NY=H.NormalY/NLen,NZ=H.NormalZ/NLen,Dot=Cos*NX+Sin*NY;
+        const double AX=Cos-Dot*NX,AY=Sin-Dot*NY,AZ=-Dot*NZ,UL=std::sqrt(AX*AX+AY*AY+AZ*AZ);
+        if(!std::isfinite(UL)||UL<.9){++Out.RootFitRejected;continue;}
+        const double UX=AX/UL,UY=AY/UL,UZ=AZ/UL,VX=NY*UZ-NZ*UY,VY=NZ*UX-NX*UZ,VZ=NX*UY-NY*UX;
+        double Low=std::numeric_limits<double>::infinity(),High=-Low;bool Good=true,Clearance=true;std::vector<BermudaOrganicBeds::Point> Points;Points.reserve(S->Roots.size());
+        for(const auto& R:S->Roots){const double X=C.X+UX*R.X+VX*R.Y+NX*R.Z,Y=C.Y+UY*R.X+VY*R.Y+NY*R.Z;const auto Q=Sample(X,Y);if(!Suitable(*S,Q,Light(X,Y,Q),Patch(X,Y))){Good=false;break;}if(!RootClear(X,Y,.004)){Clearance=false;break;}
+            const double Z=Q.HeightM-(UZ*R.X+VZ*R.Y+NZ*R.Z);Low=std::min(Low,Z);High=std::max(High,Z);Points.push_back({X,Y});}
         if(!Clearance){++Out.ClearanceRejected;continue;}
         if(!Good||!std::isfinite(Low+High)||(High-Low)/2.>BermudaSeat::RootResidualM){++Out.RootFitRejected;continue;}
         if(!Index.Clears(Points)){++Out.SpacingRejected;continue;}
         // Source roots may have several nearby authored vertices; the caller
         // must supply one verified physical root per actual blade/plant, and
         // self-separation is a source admission check outside this tile loop.
-        Index.Add(Points);const unsigned N=unsigned(S->Roots.size());Out.Seats.push_back({C.Id,S->Id,C.X,C.Y,(High+Low)/2.,C.Yaw,(High-Low)/2.,S->ProjectedUnionM2,S->NativeTriangles,N});Out.Roots+=N;Out.Triangles+=S->NativeTriangles;Out.SumProjectedUnionM2+=S->ProjectedUnionM2;
+        Index.Add(Points);const unsigned N=unsigned(S->Roots.size());Out.Seats.push_back({C.Id,S->Id,C.X,C.Y,(High+Low)/2.,C.Yaw,(High-Low)/2.,S->ProjectedUnionM2,S->NativeTriangles,N,NX,NY,NZ});Out.Roots+=N;Out.Triangles+=S->NativeTriangles;Out.SumProjectedUnionM2+=S->ProjectedUnionM2;
     }
     return Out;
 }

@@ -1,0 +1,32 @@
+#pragma once
+#include "CoreMinimal.h"
+#include "VendorGrassSources.h"
+#include "UObject/StrongObjectPtr.h"
+#include "Engine/StaticMesh.h"
+#include "Materials/MaterialInstanceDynamic.h"
+class AActor;class UPrimitiveComponent;class UInstancedStaticMeshComponent;
+namespace WildwoodStudio
+{
+struct FStudioVendorGrassTrial
+{
+    bool Begin(AActor& Owner,const FString& Dir);
+    bool AdvanceWind(const FVector2D& WindOwner);
+    bool AdvanceTile(AActor& Owner,UPrimitiveComponent& Surface,FIntPoint Key,const FVector2D& WalkerM,uint64 Seed,
+        const TFunction<ForestArt::Site(double,double)>& Sample,const TFunction<double(double,double,const ForestArt::Site&)>& Light,
+        const TFunction<double(double,double)>& Patch,const TFunction<bool(double,double,double)>& Clear,const TFunction<bool(double,double,double)>& ClearRoot);
+    void Cull(AActor& Owner,FIntPoint Focus);
+    void Retire(AActor& Owner,FIntPoint Key);
+    void End(AActor& Owner);
+    bool Needs(FIntPoint Key,const FVector2D& WalkerM)const;
+private:
+    using FSource=Ecology::AuthoredGrassFamily::Source;
+    using FSeat=Ecology::AuthoredGrassFamily::Seat;
+    struct FTile {TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> Batches;std::vector<FSeat> Seats;FVector2D Walker;std::vector<Ecology::BermudaOrganicBeds::Point> Roots;};
+    TMap<FIntPoint,FTile> Tiles;
+    std::vector<FSource> Sources;
+    TArray<TStrongObjectPtr<UStaticMesh>> Meshes;
+    TStrongObjectPtr<UMaterialInstanceDynamic> Material;
+    FVector2D LastOwner=FVector2D::ZeroVector;
+    bool WindBound=false;
+};
+}
