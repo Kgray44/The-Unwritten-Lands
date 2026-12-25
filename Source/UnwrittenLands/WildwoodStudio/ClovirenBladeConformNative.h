@@ -58,13 +58,14 @@ inline bool UploadAndReadBack(UInstancedStaticMeshComponent& Batch,int32 Instanc
     return true;
 }
 inline bool ActualPhysicalRootWitness(UInstancedStaticMeshComponent& Batch,int32 Instance,UPrimitiveComponent& Surface,
-                                     const AuthoredGrassFamily::Source& Source,const ClovirenBladeConform::Seat& S)
+                                     const AuthoredGrassFamily::Source& Source,const ClovirenBladeConform::Seat& S,double* MaxHitCM=nullptr)
 {
     namespace G=ClovirenBladeConform;
     FTransform Actual;const FTransform Frame=Surface.GetComponentTransform();
     if(!S.Valid||Source.Roots.size()!=S.RootGround.size()||!Batch.GetInstanceTransform(Instance,Actual,false)||
        !Frame.GetScale3D().Equals(FVector::OneVector,.000001)||!Frame.TransformVectorNoScale(FVector::UpVector).Equals(FVector::UpVector,.000001)||
        !Actual.GetScale3D().Equals(FVector::OneVector,.000001))return false;
+    double Max=0.;
     for(unsigned I=0;I<S.RootCount;++I){
         const auto& R=Source.Roots[I];const auto& Q=S.RootGround[I];
         const FVector P=Frame.TransformPosition(Actual.TransformPosition(FVector(100.*R.X,100.*R.Y,100.*R.Z)))+FVector(0.,0.,G::DecodeWorldZM(S,I)*100.);
@@ -73,7 +74,9 @@ inline bool ActualPhysicalRootWitness(UInstancedStaticMeshComponent& Batch,int32
         if(FVector::Dist(P,Expected)>.001||
            !Surface.LineTraceComponent(Hit,P+FVector(0,0,20.),P-FVector(0,0,20.),FCollisionQueryParams::DefaultQueryParam)||
            FVector::Dist(Hit.ImpactPoint,P)>.81)return false;
+        Max=FMath::Max(Max,FVector::Dist(Hit.ImpactPoint,P));
     }
+    if(MaxHitCM)*MaxHitCM=Max;
     // This proves CPU owner/actual trace and custom-data bytes, never that the
     // Nanite vertex shader consumed them. Actual GPU calm root and gust tip
     // image/readback must be separate and positive before promotion.

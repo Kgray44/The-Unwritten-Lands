@@ -253,11 +253,13 @@ bool FStudioBermudaTrial::Begin(AActor& Owner,bool NativeCC0)
     VendorGrass=FParse::Param(TrialArgs,TEXT("StudioVendorGrassTrial"));
     VendorGrassDense=FParse::Param(TrialArgs,TEXT("StudioVendorGrassDenseTrial"));if(VendorGrassDense&&!VendorGrass)return false;
     VendorGrassMeadow=FParse::Param(TrialArgs,TEXT("StudioVendorGrassMeadowTrial"));if(VendorGrassMeadow&&!VendorGrassDense)return false;
+    VendorGrassConforming=FParse::Param(TrialArgs,TEXT("StudioVendorGrassConformingTrial"));if(VendorGrassConforming&&!VendorGrassMeadow)return false;
+    if(FParse::Param(TrialArgs,TEXT("StudioClovirenBladeOpticalWitness"))&&!VendorGrassConforming)return false;
     if(VendorGrass){FString VendorDir;
       if(MeasuredPacking||MicroPacking||OrganicBeds||FeatheredBeds||MediumSward||OpenBlades||AlphaArm!=BermudaAlphaEdge::Arm::Ordinary||
          !FParse::Param(TrialArgs,TEXT("StudioBermudaNearTrial"))||!FParse::Param(TrialArgs,TEXT("StudioCanopyTransect"))||FParse::Param(TrialArgs,TEXT("StudioBermudaOpticalWitness"))||
          FParse::Param(TrialArgs,TEXT("StudioDuffBedsMaterial"))||FParse::Param(TrialArgs,TEXT("StudioDuffBedsGeometry"))||FParse::Param(TrialArgs,TEXT("StudioPhotographicReliefTrial"))||FParse::Param(TrialArgs,TEXT("StudioPhotographicReliefWitness"))||FParse::Param(TrialArgs,TEXT("StudioDuffHabitatOpticsWitness"))||FParse::Param(TrialArgs,TEXT("StudioWaveActionPreview"))||FParse::Param(TrialArgs,TEXT("StudioPveGapSurvey"))||FParse::Param(TrialArgs,TEXT("StudioHanamiSourceStudy"))||
-         !NativeCC0||!Scope(Owner,VendorDir)||!VendorGrassTrial.Begin(Owner,VendorDir,VendorGrassDense,VendorGrassMeadow))return false;
+         !NativeCC0||!Scope(Owner,VendorDir)||!VendorGrassTrial.Begin(Owner,VendorDir,VendorGrassDense,VendorGrassMeadow,VendorGrassConforming))return false;
       Active=true;UE_LOG(LogTemp,Display,TEXT("STUDIO_VENDOR_GRASS_BEGIN private_trial=1 same_actual_world=1 source_scale=1 optical_motion=0"));return true;}
     if(!FParse::Param(TrialArgs,TEXT("StudioBermudaNearTrial")))return !MeasuredPacking&&!MicroPacking;
     if(MicroPacking&&(MeasuredPacking||!FParse::Param(TrialArgs,TEXT("StudioCanopyTransect"))||FParse::Param(TrialArgs,TEXT("StudioBermudaOpticalWitness"))))return false;
@@ -316,7 +318,7 @@ void FStudioBermudaTrial::Fail(AActor& Owner,const TCHAR* Why)
 }
 void FStudioBermudaTrial::End(AActor& Owner)
 {
-    VendorGrassTrial.End(Owner);VendorGrass=false;VendorGrassDense=false;VendorGrassMeadow=false;VendorInvalid.Reset();
+    VendorGrassTrial.End(Owner);VendorGrass=false;VendorGrassDense=false;VendorGrassMeadow=false;VendorGrassConforming=false;VendorInvalid.Reset();
     TArray<FIntPoint> Keys;Resident.GetKeys(Keys);for(const auto Key:Keys)Retire(Owner,Key);
     TArray<FIntPoint> MicroKeys;MicroResident.GetKeys(MicroKeys);for(const auto Key:MicroKeys)RetireMicro(Owner,Key);
     TArray<FIntPoint> OpenKeys;OpenResident.GetKeys(OpenKeys);for(const auto Key:OpenKeys)RetireOpenBlades(Owner,Key);

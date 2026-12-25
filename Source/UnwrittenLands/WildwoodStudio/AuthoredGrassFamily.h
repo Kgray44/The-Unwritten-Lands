@@ -53,11 +53,11 @@ inline bool Suitable(const Source& S,const ForestArt::Site& H,double Light,doubl
     const auto& P=S.Habitat;
     return H.Valid&&!H.Wet&&!H.Channel&&std::isfinite(H.HeightM+H.WaterDepthM+H.Slope+H.NormalZ+H.Moisture+H.RockPotential+H.DrainageDistanceM)&&H.WaterDepthM<=.001&&H.Slope<=P.MaxSlope&&H.NormalZ>=P.MinNormalZ&&H.RockPotential<P.MaxRock&&H.DrainageDistanceM>=P.MinDrainageM&&P.Light.Contains(Light)&&P.Moisture.Contains(H.Moisture)&&P.Patch.Contains(Patch);
 }
-struct Seat {std::uint64_t Id=0,SourceId=0;double X=0.,Y=0.,Z=0.,Yaw=0.,MaxRootResidualM=0.,UnionM2=0.;unsigned Triangles=0,Roots=0;double NX=0.,NY=0.,NZ=1.;};
+struct Seat {std::uint64_t Id=0,SourceId=0;double X=0.,Y=0.,Z=0.,Yaw=0.,MaxRootResidualM=0.,UnionM2=0.;unsigned Triangles=0,Roots=0;double NX=0.,NY=0.,NZ=1.;bool Conformed=false;std::array<float,49> BladeData{};std::vector<std::array<double,3>> BladeGround;};
 struct Caps {unsigned Units=0,Roots=0;std::uint64_t Triangles=0;};
 // Separately opted-in, source-native bed enrichment. Coherent field means
 // genuine connected local grass stands, not a uniformly random lawn.
-struct DensePolicy {bool Enabled=false;double X=0.,Y=0.,RadiusM=0.;bool Meadow=false;};
+struct DensePolicy {bool Enabled=false;double X=0.,Y=0.,RadiusM=0.;bool Meadow=false,ConformFull=false;};
 inline double DenseWeight(double L,double Moisture,double Patch)
 {
     if(!std::isfinite(L+Moisture+Patch)||L<.32||Moisture<.12||Moisture>.97)return 0.;
@@ -95,16 +95,19 @@ inline bool DenseHeelClear(double X,double Y,double Radius,const ForestArt::Plac
     return std::isfinite(P.HeelRadiusM)&&P.HeelRadiusM>=0.&&std::hypot(X-P.X,Y-P.Y)>=Radius+P.HeelRadiusM+.025;
 }
 struct SourceAttempts {std::uint64_t Id=0;unsigned Tried=0,Accepted=0,Budget=0,Clearance=0,Fit=0,Spacing=0;};
-struct Plan {std::vector<Seat> Seats;std::vector<SourceAttempts> BySource;unsigned Considered=0,HabitatRejected=0,ClearanceRejected=0,RootFitRejected=0,SpacingRejected=0,BudgetRejected=0;double SumProjectedUnionM2=0.;unsigned MeadowCells=0,MeadowGoalMet=0,AlternativeFits=0;double MeadowGoalSumM2=0.;unsigned Roots=0;std::uint64_t Triangles=0;bool OpticalCoverageMeasured=false,ProductionAdmitted=false;};
+struct Plan {std::vector<Seat> Seats;std::vector<SourceAttempts> BySource;unsigned Considered=0,HabitatRejected=0,ClearanceRejected=0,RootFitRejected=0,SpacingRejected=0,BudgetRejected=0;double SumProjectedUnionM2=0.;unsigned MeadowCells=0,MeadowGoalMet=0,AlternativeFits=0,ConformedUnits=0,ConformedRoots=0;double MeadowGoalSumM2=0.;unsigned Roots=0;std::uint64_t Triangles=0;bool OpticalCoverageMeasured=false,ProductionAdmitted=false;};
 // Native unit-scale authored clumps only. Do not split PivotPainter hierarchy,
 // crop vertex colors or change Nanite fallback. Every measured actual root must
 // physically seat in one rigid transform; otherwise reject this local clump. A
 // future native terrain-conforming vendor implementation requires separate
 // verified root metadata and WPO proof. Same-species actual root index is shared.
-template<class Sampler,class LightAt,class PatchAt,class ClearFootprint,class ClearRoot>
+struct NoConformingSeat {
+    bool operator()(const Source&,double,double,double,Seat&,std::vector<BermudaOrganicBeds::Point>&)const{return false;}
+};
+template<class Sampler,class LightAt,class PatchAt,class ClearFootprint,class ClearRoot,class Conformer=NoConformingSeat>
 Plan Build(int TX,int TY,std::uint64_t Seed,const std::vector<Source>& Sources,Caps Limits,double TargetUnionM2,
            const Sampler& Sample,const LightAt& Light,const PatchAt& Patch,const ClearFootprint& Clear,const ClearRoot& RootClear,
-           BermudaOrganicBeds::RootIndex& Index,DensePolicy Dense={})
+           BermudaOrganicBeds::RootIndex& Index,DensePolicy Dense={},const Conformer& Conform={})
 {
     Plan Out;if(!Limits.Units||!Limits.Roots||!Limits.Triangles||!std::isfinite(TargetUnionM2)||TargetUnionM2<=0.)return Out;
     std::vector<const Source*> Eligible;for(const auto& S:Sources)if(TrialEligible(S))Eligible.push_back(&S);
@@ -114,6 +117,7 @@ Plan Build(int TX,int TY,std::uint64_t Seed,const std::vector<Source>& Sources,C
     // Alternative sites, never promised density. Bounded deterministic signed
     // lattice, with seed jitter, independent of source enumeration order.
     const bool Meadow=Dense.Enabled&&Dense.Meadow;
+    if(Dense.ConformFull&&!Meadow)return Out;
     const double BasePitch=Dense.Enabled?.145:.22,BaseJitter=Dense.Enabled?.028:.035;
     const double MinX=TX*ForestArt::TileM,MinY=TY*ForestArt::TileM,MaxX=MinX+ForestArt::TileM,MaxY=MinY+ForestArt::TileM;
     const unsigned Side=unsigned(std::ceil(ForestArt::TileM));
@@ -165,6 +169,16 @@ Plan Build(int TX,int TY,std::uint64_t Seed,const std::vector<Source>& Sources,C
         const auto* Chosen=CandidateSource;
         auto& Count=*std::find_if(Out.BySource.begin(),Out.BySource.end(),[&](const SourceAttempts& Item){return Item.Id==Chosen->Id;});++Count.Tried;
         if(Chosen->Roots.size()>Limits.Roots-Out.Roots||Chosen->NativeTriangles>Limits.Triangles-Out.Triangles){++Out.BudgetRejected;++Count.Budget;return false;}
+        if(Dense.ConformFull&&Chosen->Roots.size()>=47){
+            Seat Fitted;std::vector<BermudaOrganicBeds::Point> Points;
+            if(!Conform(*Chosen,C.X,C.Y,C.Yaw,Fitted,Points)||!Fitted.Conformed||Fitted.Roots!=Chosen->Roots.size()||
+               Fitted.BladeGround.size()!=Chosen->Roots.size()||Points.size()!=Chosen->Roots.size()||Fitted.BladeData[48]!=1.f||
+               Fitted.X!=C.X||Fitted.Y!=C.Y||Fitted.Yaw!=C.Yaw||!std::isfinite(Fitted.Z+Fitted.MaxRootResidualM)||Fitted.MaxRootResidualM>BermudaSeat::RootResidualM||
+               Fitted.SourceId!=Chosen->Id||Fitted.Triangles!=Chosen->NativeTriangles||Fitted.UnionM2!=Chosen->ProjectedUnionM2||
+               !Index.Clears(Points)){++Out.RootFitRejected;++Count.Fit;return false;}
+            Fitted.Id=C.Id;Index.Add(Points);Out.Roots+=Fitted.Roots;Out.Triangles+=Fitted.Triangles;Out.SumProjectedUnionM2+=Fitted.UnionM2;
+            CellProjection[Cell]+=Fitted.UnionM2;++Out.ConformedUnits;Out.ConformedRoots+=Fitted.Roots;++Count.Accepted;Out.Seats.push_back(std::move(Fitted));return true;
+        }
         if(!Meadow&&!Clear(C.X,C.Y,Chosen->NativeRadiusM)){++Out.ClearanceRejected;++Count.Clearance;return false;}
         const double Cos=std::cos(C.Yaw),Sin=std::sin(C.Yaw);
         const double NLen=std::sqrt(H.NormalX*H.NormalX+H.NormalY*H.NormalY+H.NormalZ*H.NormalZ);

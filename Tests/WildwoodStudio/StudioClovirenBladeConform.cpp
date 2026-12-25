@@ -48,6 +48,15 @@ int main(){
         auto Impossible=Src;Impossible.Roots[0].Z=.20;assert(!G::Fit(Impossible,3.,5.,1.1,Surface,Light,Patch,Clear,Clear,Other).Valid);
         std::printf("roots=%u max_travel_m=%.6f max_encoded_residual_m=%.10f\n",N,Seat.MaxTravel,Seat.MaxEncodedResidualM);
     }
+    const auto S=Fixture(47);B::RootIndex RootIndex;
+    const auto Conform=[&](const A::Source& In,double X,double Y,double Yaw,A::Seat& Out,std::vector<B::Point>& Points){
+        const auto F=G::Fit(In,X,Y,Yaw,Surface,Light,Patch,Clear,Clear,RootIndex);if(!F.Valid)return false;
+        Out.SourceId=In.Id;Out.X=X;Out.Y=Y;Out.Yaw=Yaw;Out.Z=F.Z;Out.NX=F.NX;Out.NY=F.NY;Out.NZ=F.NZ;Out.MaxRootResidualM=F.MaxEncodedResidualM;Out.UnionM2=In.ProjectedUnionM2;Out.Triangles=In.NativeTriangles;Out.Roots=F.RootCount;Out.Conformed=true;Out.BladeData=F.Data;Points=F.XY;
+        for(const auto& P:F.RootGround)Out.BladeGround.push_back({P.X,P.Y,P.Z});return true;};
+    const auto Planned=A::Build(0,0,555,{S},{12,576,200000},1.,Surface,Light,Patch,Clear,Clear,RootIndex,{true,8.,8.,5.,true,true},Conform);
+    assert(Planned.ConformedUnits==Planned.Seats.size()&&Planned.ConformedUnits>0&&Planned.ConformedRoots==Planned.Roots&&Planned.Roots==47*Planned.ConformedUnits);
+    for(const auto& P:Planned.Seats)assert(P.Conformed&&P.BladeData[48]==1.f&&P.BladeGround.size()==47&&P.MaxRootResidualM<1.e-7);
+    B::RootIndex Denied;assert(A::Build(0,0,555,{S},{12,576,200000},1.,Surface,Light,Patch,Clear,Clear,Denied,{true,8.,8.,5.,true,true}).Seats.empty());
     assert(std::string_view(Ecology::ClovirenBladeMaterial::WorldOffsetHLSL).find("GetPerInstanceCustomData")!=std::string_view::npos);
     std::puts("PASS rigid per-blade terrain seating, encoded world-Z correction, cross-clump and true root protection; native renderer not assessed");
 }
