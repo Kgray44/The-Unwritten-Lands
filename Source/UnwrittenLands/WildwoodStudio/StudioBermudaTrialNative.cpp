@@ -228,8 +228,10 @@ void FStudioBermudaTrial::Advance(AActor& Owner,UPrimitiveComponent& Surface,con
       struct FBlockStats{unsigned Physical=0,Other=0,Heel=0,EligibleTouch=0,ExtendedTouch=0,LegacyExtendedBlock=0;};
       std::array<std::array<FBlockStats,18>,unsigned(Role::Count)+1> Blocks{};
       const auto Stat=[&](const Placement& P)->FBlockStats&{return Blocks[std::min(unsigned(P.Kind),unsigned(Role::Count))][std::min(P.Variant,17u)];};
+      double MaxMicroRadius=0.;if(OrganicBeds)for(const auto& Part:MicroData.Part)MaxMicroRadius=FMath::Max(MaxMicroRadius,Part.ClearanceRadiusM);
+      const Ecology::BermudaOrganicBeds::CanonicalClearanceIndex CanonicalIndex(Plants,Metrics,MaxMicroRadius,OrganicBeds);
       const auto ClearPatch=[&](double X,double Y,double R){GrassHeels.clear();if(!Lane(X,Y,R)){++LaneRejected;return false;}bool NearbyGrass=false;for(const auto& P:GrassParents)if(std::hypot(X-P.X,Y-P.Y)<1.45){NearbyGrass=true;break;}if(!NearbyGrass){++ParentRejected;return false;}
-        for(const auto& P:Plants){const double D=std::hypot(X-P.X,Y-P.Y);if(Mature(P.Kind)||Young(P.Kind)){if(D<R+P.HeelRadiusM+.15){++PhysicalRejected;++Stat(P).Physical;return false;}continue;}
+        for(const std::size_t PlantIndex:CanonicalIndex.Query(X,Y,R)){const auto& P=Plants[PlantIndex];const double D=std::hypot(X-P.X,Y-P.Y);if(Mature(P.Kind)||Young(P.Kind)){if(D<R+P.HeelRadiusM+.15){++PhysicalRejected;++Stat(P).Physical;return false;}continue;}
           double Foot=P.HeelRadiusM;
           if(const auto* Art=Metrics.Scan(P.Kind,P.Variant))Foot=FMath::Max(Foot,.5*std::hypot(Art->WidthM,Art->DepthM)*P.Scale);
           Foot=FMath::Max(Foot,std::hypot(P.HalfLengthM,P.HalfWidthM));
