@@ -13,7 +13,7 @@ inline bool Scope(const AIsland& Isle){
     const TCHAR* Args=FCommandLine::Get();FString Profile;
     if(!FParse::Param(Args,TEXT("WildwoodStudioWaterPixelFootprintTrial"))||
        !FParse::Value(Args,TEXT("UserDir="),Profile))return false;
-    for(const TCHAR* Flag:{TEXT("StudioDuffBedsMaterial"),TEXT("StudioDuffBedsGeometry"),TEXT("StudioPhotographicReliefTrial"),TEXT("StudioPhotographicReliefWitness"),TEXT("StudioPhotographicReliefUVRebase"),TEXT("StudioBermudaMediumSward")})if(FParse::Param(Args,Flag))return false;
+    for(const TCHAR* Flag:{TEXT("StudioDuffBedsMaterial"),TEXT("StudioDuffBedsGeometry"),TEXT("StudioPhotographicReliefTrial"),TEXT("StudioPhotographicReliefWitness"),TEXT("StudioPhotographicReliefUVRebase"),TEXT("StudioBermudaMediumSward"),TEXT("StudioDuffTileableRockTrial")})if(FParse::Param(Args,Flag))return false;
     FPaths::NormalizeDirectoryName(Profile);
     const FString Name=FPaths::GetCleanFilename(Profile);
     return Name.Contains(TEXT("-WaveAction-"),ESearchCase::CaseSensitive)&&(!LinearSeedRequested()||Name.Contains(TEXT("-LinearSeed-"),ESearchCase::CaseSensitive));
