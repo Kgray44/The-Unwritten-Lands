@@ -1012,8 +1012,9 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     {
         // Actual stationary Bank camera, fixed world stations, no following
         // controller and no weather or material modifications during series.
-        static double Start=-1.,GustNextSample=0.,NextShot=0.,RequestedAt=0.;
-        static int32 Samples=0,Shots=0,Completed=0;
+        static double Start=-1.,NextShot=0.,RequestedAt=0.;
+        static bool GustViewRequested=false;
+        static int32 Shots=0,Completed=0;
         static FString Pending;
         static FVector Eye,Pawn;static FRotator Aim;static float Fov=0.;
         const auto* State=GetWorld()->GetGameState();
@@ -1021,6 +1022,14 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         APlayerCameraManager* View=PC->PlayerCameraManager.Get();
         if(!View||!Grounded())return Fail(TEXT("gust series actual stationary camera or pawn absent"));
         if(Start<0.){
+            // The third-person camera's moving cape covered station 2 in
+            // actual 8399 frames. Use the ordinary first-person input,
+            // not hidden player geometry or a camera following the gust.
+            if(!GustViewRequested){
+                if(!PC->FirstPersonWalk())Tap(EKeys::V);
+                PC->SetControlRotation(FRotator(-4.,-105.,0.));GustViewRequested=true;ReviewAt=Now+1.;return true;
+            }
+            if(!PC->FirstPersonWalk())return Fail(TEXT("actual first-person gust viewpoint unavailable"));
             if(!IsCaptureReady(TEXT("GustSeries")))return true;
             Eye=View->GetCameraLocation();Aim=View->GetCameraRotation();Pawn=Walker->GetActorLocation();Fov=View->GetFOVAngle();
             constexpr double Stations[3][2]={{16.,8.},{24.,8.},{32.,16.}};
@@ -1048,10 +1057,11 @@ bool AWayfinderHUD::StudioCoverageStep(float)
                     return Fail(TEXT("actual gust station patch outside viewport or too small"));
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_GUST_PATCH station=%d xy_m=%.3f,%.3f roi_bounds=%.3f,%.3f,%.3f,%.3f viewport=%d,%d projected_only=1"),I,Stations[I][0],Stations[I][1],Min.X,Min.Y,Max.X,Max.Y,Size.X,Size.Y);
             }
-            Start=Clock;GustNextSample=Clock;NextShot=Clock;
-            UE_LOG(LogTemp,Display,TEXT("STUDIO_GUST_SERIES_BEGIN clock=%.6f eye=%.3f,%.3f,%.3f aim=%.5f,%.5f,%.5f fov=%.5f fixed_camera=1"),Clock,Eye.X,Eye.Y,Eye.Z,Aim.Pitch,Aim.Yaw,Aim.Roll,Fov);
+            if(!Site->StudioGroundTextureReadback(TEXT("WaterGustSeriesBegin"),true))return Fail(TEXT("actual gust telemetry begin rejected"));
+            Start=Clock;NextShot=Clock;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_GUST_SERIES_BEGIN clock=%.6f eye=%.3f,%.3f,%.3f aim=%.5f,%.5f,%.5f fov=%.5f fixed_camera=1 first_person=1"),Clock,Eye.X,Eye.Y,Eye.Z,Aim.Pitch,Aim.Yaw,Aim.Roll,Fov);
         }
-        if(FVector::Dist(Eye,View->GetCameraLocation())>1.||FVector::Dist(Pawn,Walker->GetActorLocation())>1.||
+        if(!PC->FirstPersonWalk()||FVector::Dist(Eye,View->GetCameraLocation())>1.||FVector::Dist(Pawn,Walker->GetActorLocation())>1.||
             !Aim.Equals(View->GetCameraRotation(),.02)||!FMath::IsNearlyEqual(Fov,View->GetFOVAngle(),.01f))return Fail(TEXT("gust fixed camera or pawn moved"));
         if(!Pending.IsEmpty()&&FPaths::FileExists(Pending)){
             UE_LOG(LogTemp,Display,TEXT("STUDIO_GUST_FRAME_COMPLETE index=%d clock=%.6f frame=%llu request_clock=%.6f"),Completed,Clock,uint64(GFrameCounter),RequestedAt);
@@ -1059,18 +1069,15 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         }
         if(Clock>=Start+24.){
             if(!Pending.IsEmpty())return true;
-            UE_LOG(LogTemp,Display,TEXT("STUDIO_GUST_SERIES_END clock=%.6f samples=%d captures=%d completed=%d fixed_camera=1 visual_lead_qualified=0"),Clock,Samples,Shots,Completed);
+            if(!Site->StudioGroundTextureReadback(TEXT("WaterGustSeriesEnd"),true))return Fail(TEXT("actual gust telemetry end rejected"));
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_GUST_SERIES_END clock=%.6f captures=%d completed=%d fixed_camera=1 visual_lead_qualified=0"),Clock,Shots,Completed);
             FPlatformMisc::RequestExit(false);return false;
-        }
-        if(Clock>=GustNextSample){
-            if(!Site->StudioGroundTextureReadback(TEXT("WaterGustSeries"),true))return Fail(TEXT("actual gust station owner sample rejected"));
-            ++Samples;GustNextSample=Clock+.1;
         }
         if(Clock>=NextShot&&Pending.IsEmpty()&&Shots<120){
             Pending=FPaths::ProjectSavedDir()/TEXT("Screenshots")/FString::Printf(TEXT("StudioGustSeries%03d.png"),Shots);
             if(FPaths::FileExists(Pending))return Fail(TEXT("gust screenshot path already exists"));
             RequestedAt=Clock;UE_LOG(LogTemp,Display,TEXT("STUDIO_GUST_FRAME_REQUEST index=%d clock=%.6f frame=%llu"),Shots,Clock,uint64(GFrameCounter));
-            FScreenshotRequest::RequestScreenshot(Pending,false,false);++Shots;NextShot=Clock+.2;
+            FScreenshotRequest::RequestScreenshot(Pending,false,false);++Shots;NextShot=Clock+.25;
         }
         return true;
     }
