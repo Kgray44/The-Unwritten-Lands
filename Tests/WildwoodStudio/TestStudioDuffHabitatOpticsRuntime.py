@@ -7,6 +7,17 @@ class Test(unittest.TestCase):
         self.assertIn('DuffHabitatOpticsScope',p);self.assertIn('StudioFixedEV=',p);self.assertIn('StudioPhotographicReliefTrial',p)
         r=(W/'Source/UnwrittenLands/WildwoodStudio/StudioRoute.h').read_text()
         self.assertIn('TEXT("StudioDuffHabitatOpticsWitness")',r);self.assertIn('TEXT("StudioDuffHabitatOpticsTrial")',r)
+    def test_independent_scope_union(self):
+        src=W/'Source/UnwrittenLands/WildwoodStudio'
+        scope=(src/'StudioDuffBedsScope.h').read_text()
+        wave=(src/'StudioWaveActionPreviewNative.h').read_text()
+        for switch in ('StudioWaveActionPreview','StudioWaveActionLinearSeed'):
+            self.assertIn('TEXT("'+switch+'")',scope.split('inline bool DuffHabitatOpticsScope')[0])
+        for switch in ('StudioDuffHabitatOpticsWitness','StudioDuffHabitatOpticsTrial'):
+            self.assertIn('TEXT("'+switch+'")',wave.split('class FPreviewOwner')[0])
+        self.assertIn('!LexTryParseString(EV,*EVText)',scope.split('inline bool DuffTileableRockComparisonScope')[0])
+        self.assertIn('Name.EndsWith(Trial?TEXT("-DuffTileable"):TEXT("-DuffAtlas"))',scope)
+        self.assertIn('if(FParse::Param(Line,TEXT("StudioDuffHabitatOpticsWitness")))return DuffHabitatOpticsScope(Line);',scope)
     def test_existing_owner_only(self):
         p=(W/'Source/UnwrittenLands/WildwoodStudio/StudioWorld.cpp').read_text()
         self.assertIn('OwnerHabitatFilm=GroundWetness(HabitatTime)',p)
