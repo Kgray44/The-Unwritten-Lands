@@ -26,7 +26,7 @@ inline EEndpoint Selection()
     FPaths::NormalizeDirectoryName(Dir);
     if(!FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))||!FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-SurfaceReadback-LeafTint-")))return EEndpoint::Invalid;
     for(const TCHAR* Flag:{TEXT("StudioSurfaceReadback"),TEXT("StudioMaterialMatched"),TEXT("WildwoodStudioCoverage"),TEXT("WildwoodStudioProject"),TEXT("WildwoodStudioGroundTrial"),TEXT("StudioLightingReadback"),TEXT("WaymarkTest"),TEXT("SaveToUserDir"),TEXT("RenderOffscreen")})if(!FParse::Param(Args,Flag))return EEndpoint::Invalid;
-    for(const TCHAR* Flag:{TEXT("StudioGroundWetFilmWitness"),TEXT("StudioGroundEcologyV2"),TEXT("StudioGroundEcologyV3"),TEXT("StudioGroundArtTrial"),TEXT("StudioWoodOcclusionTrial"),TEXT("StudioCanopyTransect"),TEXT("StudioDirectKeyWitness"),TEXT("StudioHighlightContrastWitness"),TEXT("StudioTemporal1600")})if(FParse::Param(Args,Flag))return EEndpoint::Invalid;
+    for(const TCHAR* Flag:{TEXT("StudioBiomePopulationTrial"),TEXT("StudioGroundWetFilmWitness"),TEXT("StudioGroundEcologyV2"),TEXT("StudioGroundEcologyV3"),TEXT("StudioGroundArtTrial"),TEXT("StudioWoodOcclusionTrial"),TEXT("StudioCanopyTransect"),TEXT("StudioDirectKeyWitness"),TEXT("StudioHighlightContrastWitness"),TEXT("StudioTemporal1600")})if(FParse::Param(Args,Flag))return EEndpoint::Invalid;
     if(Endpoint==TEXT("Authored"))return EEndpoint::Authored;
     if(Endpoint==TEXT("SpruceNeutral"))return EEndpoint::SpruceNeutral;
     if(Endpoint==TEXT("AspenNeutral"))return EEndpoint::AspenNeutral;
