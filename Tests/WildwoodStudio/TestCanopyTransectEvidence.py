@@ -9,7 +9,8 @@ def fixture(trial):
         s.append(f'STUDIO_CANOPY_TRANSECT_LIGHT sample={i} values=1,2,3,4,5,6,7,8,9,10,11')
         s.append(f'STUDIO_CANOPY_TRANSECT_RESIDENT sample={i} xy={8*i},0 signed_near=9 signed_far=9 actual_registered=1')
         for k in range(9):s.append(f'STUDIO_CANOPY_TRANSECT_TILE sample={i} tile={k},0 far_ids=abc far_pose=def far_items=3')
-    s+=['STUDIO_CANOPY_TRANSECT_CROSS index=1','STUDIO_CANOPY_TRANSECT_CROSS index=2','STUDIO_CANOPY_TRANSECT PASS stations=5 diagnostic_relocations=2 candidate=1 post_commit_relocations=0 continuous_frames=100 walked_m=32 boundaries=2 optical_cover=0 release=0']
+        s.append(f'STUDIO_CANOPY_TRANSECT_CAPTURE_HOLD sample={i} owner_events={10+20*i} drift_m=.02 fresh_stable_frames=3 suppressed=1 actual_owner=1')
+    s+=['STUDIO_CANOPY_TRANSECT_CROSS index=1','STUDIO_CANOPY_TRANSECT_CROSS index=2','STUDIO_CANOPY_TRANSECT PASS stations=5 diagnostic_relocations=2 candidate=1 post_commit_relocations=0 continuous_frames=100 movement_owner_events=100 max_owner_sim_seconds=.54 max_owner_move_m=2.1 walked_m=32 boundaries=2 optical_cover=0 release=0']
     return '\n'.join(s)
 class Contract(unittest.TestCase):
  def test_match_and_fail(self):
@@ -22,9 +23,11 @@ class Contract(unittest.TestCase):
     with self.assertRaises(ValueError):inspect(fixture(False).replace('actual_capsule_samples=132','actual_capsule_samples=2'),False)
     with self.assertRaises(ValueError):inspect('STUDIO_CANOPY_TRANSECT_CROSS index=1\n'+fixture(False),False)
     with self.assertRaises(ValueError):inspect(fixture(False).replace('candidate=0 relocated=1','candidate=0 relocated=0'),False)
+    with self.assertRaises(ValueError):inspect(fixture(False).replace('drift_m=.02','drift_m=.30'),False)
+    with self.assertRaises(ValueError):inspect(fixture(False).replace('fresh_stable_frames=3','fresh_stable_frames=1'),False)
  def test_native_calls(self):
     s=(ROOT/'UI/WayfinderStudioCoverageReview.cpp').read_text().split('if(FParse::Param(Args,TEXT("StudioCanopyTransect")))',1)[1].split('if(GroundMacro)',1)[0]
-    self.assertEqual(s.count('TeleportTo('),1);self.assertIn('TransectStage>=2||InputHeld',s);self.assertIn('StudioCanopyTransectPlans',s);self.assertIn('actual_capsule_samples',s);self.assertIn('GameKey(EKeys::W,true)',s);self.assertIn('DryCorridor(',s);self.assertIn('actual motion discontinuity',s)
+    self.assertEqual(s.count('TeleportTo('),1);self.assertIn('TransectStage>=2||InputHeld',s);self.assertIn('StudioCanopyTransectPlans',s);self.assertIn('actual_capsule_samples',s);self.assertIn('GameKey(EKeys::W,true)',s);self.assertIn('DryCorridor(',s);self.assertIn('actual motion-owner discontinuity',s);self.assertIn('MotionOwner->ReadCurrent',s);self.assertIn('SuppressInput(true)',s);self.assertIn('MotionOwner->LockCapture()',s)
     self.assertIn('StudioCanopyTransectWitness',s);self.assertIn('StudioMacroLighting',s);self.assertIn('StudioHighlightContrastTrial',s)
     w=(ROOT/'WildwoodStudio/StudioWorld.cpp').read_text();self.assertIn('Values[14]<.72||Values[15]<.72||Values[16]<.72',w);self.assertIn('actual_registered=1',w)
 if __name__=='__main__':unittest.main()
