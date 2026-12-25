@@ -134,7 +134,7 @@ struct FWildwoodStudioRun
     std::array<FAttendedPlanSlot,WildwoodStudio::AttendedAsyncStream::CanopyJobs> AttendedCanopyJobs;
     TMap<FIntPoint,FPreparedCanopy> AttendedNearCache,AttendedCanopyCache;
     bool AttendedAsyncStarted=false,AttendedAsyncDiagnostic=false;
-    double LastAttendedAsyncLog=0.;
+    double LastAttendedAsyncLog=0.,LastLongStreamLog=0.;
     uint32 AttendedIssued=0,AttendedConsumed=0,AttendedDiscarded=0;
     bool StreamWitness=false,StreamPrefetch=false,StableStreamPacing=false;
     WildwoodStudio::StableStreaming::MotionLease StableMotion;
@@ -1069,6 +1069,21 @@ void AIsland::AdvanceStudio(float Delta)
     };
     const auto RadiusFromFocus=[&](FIntPoint Key){const FIntPoint D=Key-Focus;return FMath::Max(FMath::Abs(D.X),FMath::Abs(D.Y));};
     const double SliceStarted=FPlatformTime::Seconds();int32 SliceAction=0;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if(Run.StableStreamPacing&&WildwoodStudio::HanamiYoshinoCommandScope()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiAsyncLongWalk"))&&Now-Run.LastLongStreamLog>=.25){
+        Run.LastLongStreamLog=Now;
+        const auto Missing=[&](bool Canopy,int Radius){
+            const auto& Tiles=Canopy?Run.CanopyTiles:Run.NearTiles;int Count=0;
+            for(int Y=-Radius;Y<=Radius;++Y)for(int X=-Radius;X<=Radius;++X){
+                const auto K=Focus+FIntPoint(X,Y);
+                if(K.X>=-Bound&&K.X<Bound&&K.Y>=-Bound&&K.Y<Bound&&!Tiles.Contains(K))++Count;
+            }return Count;
+        };
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LONG_RESIDENT frame=%llu focus=%d,%d speed_cmps=%.3f near_missing2=%d near_missing3=%d near_missing4=%d canopy_missing2=%d canopy_missing8=%d canopy_missing14=%d near=%d canopy=%d"),
+            GFrameCounter,Focus.X,Focus.Y,Walker->GetVelocity().Size2D(),Missing(false,2),Missing(false,3),Missing(false,4),Missing(true,2),Missing(true,8),Missing(true,14),Run.NearTiles.Num(),Run.CanopyTiles.Num());
+    }
+#endif
+
     // Prime only an exact next distant canopy key after the original slice.
     // Never delay a native admission, never queue more than one pure plan.
     ON_SCOPE_EXIT {
@@ -1411,13 +1426,14 @@ namespace MW=WildwoodStudio::MixedWalk;
 bool AIsland::StudioMixedWalkPlans(TArray<FStudioMixedWalkRoute>& Out) const
 {
     Out.Reset();if(!StudioRun||!Ready)return false;
-    if(WildwoodStudio::HanamiYoshinoCommandScope()){
+    const bool LongHanami=WildwoodStudio::HanamiYoshinoCommandScope()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiAsyncLongWalk"));
+    if(WildwoodStudio::HanamiYoshinoCommandScope()&&!LongHanami){
         const auto& W=StudioRun->HanamiWalk;if(!W.Found||!StudioRun->Crowns.Yoshino)return false;
         FStudioMixedWalkRoute R;R.Points.Add(FVector2D(W.Approach.X,W.Approach.Y));R.Points.Add(FVector2D(W.Grove.X,W.Grove.Y));R.Points.Add(FVector2D(W.Bank.X,W.Bank.Y));R.Points.Add(FVector2D(W.Grove.X,W.Grove.Y));R.Points.Add(FVector2D(W.Approach.X,W.Approach.Y));
         for(int32 I=1;I<R.Points.Num();++I)R.Length+=FVector2D::Distance(R.Points[I-1],R.Points[I]);
         Out.Add(MoveTemp(R));return true;
     }
-    if(!WildwoodStudio::OakCohortCommandScope()||!StudioRun->Crowns.OakCohort)return false;
+    if(LongHanami?!StudioRun->Crowns.Yoshino:(!WildwoodStudio::OakCohortCommandScope()||!StudioRun->Crowns.OakCohort))return false;
     const auto& Run=*StudioRun;using namespace WildwoodStudio::ForestArt;
     const auto Sample=[&](double X,double Y){return PopulationSite(Run,X,Y);};
     const auto Habitat=[&](MW::Point P){const auto H=Sample(P.X,P.Y);
@@ -1444,7 +1460,7 @@ bool AIsland::StudioMixedWalkPlans(TArray<FStudioMixedWalkRoute>& Out) const
         return true;
     };
     const auto OakNear=[&](MW::Point P){const auto Cell=TileAt(FVector2D(P.X,P.Y));
-        for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X)for(const auto& Art:At(Cell+FIntPoint(X,Y),true))if(Art.Kind==Role::OakCohort&&FVector2D::DistSquared(FVector2D(P.X,P.Y),FVector2D(Art.X,Art.Y))<=225.)return true;return false;};
+        for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X)for(const auto& Art:At(Cell+FIntPoint(X,Y),true))if(Art.Kind==(LongHanami?Role::Yoshino:Role::OakCohort)&&FVector2D::DistSquared(FVector2D(P.X,P.Y),FVector2D(Art.X,Art.Y))<=225.)return true;return false;};
     MW::Diagnostics Coarse,Fine;for(const auto& Candidate:MW::Plan(Habitat,Edge,OakNear,&Coarse,&Fine)){
         FStudioMixedWalkRoute R;R.Length=Candidate.Length;R.OakStations=int32(Candidate.OakStations);for(const auto& P:Candidate.Points)R.Points.Add(FVector2D(P.X,P.Y));Out.Add(MoveTemp(R));}
     for(auto D:{Coarse,Fine})if(D.GridStepM)UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_SEARCH step_m=%d dry=%u oak_starts=%u components=%u largest_component=%u attempts=%u no_path=%u edge_tests=%u edge_rejected=%u max_geodesic_m=%.6f found=%u planner_only=1"),D.GridStepM,D.DryNodes,D.OakStarts,D.Components,D.LargestComponent,D.Attempts,D.NoPath,D.EdgeTests,D.EdgeRejected,D.LongestGeodesicM,D.Found);

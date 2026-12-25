@@ -970,6 +970,9 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         const bool Hanami=WildwoodStudio::HanamiYoshinoCommandScope();
         const bool PrimaryDepth=FParse::Param(Args,TEXT("StudioHanamiPrimaryDepth"));
         if(PrimaryDepth&&!Hanami)return Fail(TEXT("invalid Hanami primary depth scope"));
+        const bool LongHanami=FParse::Param(Args,TEXT("StudioHanamiAsyncLongWalk"));
+        if(LongHanami&&(!Hanami||PrimaryDepth||!FParse::Param(Args,TEXT("StudioHanamiStableStreamPacing"))))return Fail(TEXT("invalid Hanami long stream timing scope"));
+
         if((!Hanami&&!WildwoodStudio::OakCohortCommandScope())||MatchedMaterial||WeightDebug||GroundMacro||Temporal1600||FParse::Param(Args,TEXT("StudioCanopyTransect")))return Fail(TEXT("invalid mixed forest walk scope"));
         static int32 Stage=0,Leg=0,Station=0,View=0;static uint64 RequestFrame=0,StableFrame=0;static int32 Stable=0;
         static double Deadline=0.,NextStation=0.,SegmentLength=0.,GateLogAt=0.,ViewRetryAt=0.;static FVector2D SegmentStart,SegmentDir;static FVector StationPawn,ShotEye;static FRotator ShotAim;static double ShotFov=0.;
@@ -998,7 +1001,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         }
         if(Stage==0){
             Release();MoveLease(true);TArray<AIsland::FStudioMixedWalkRoute> Plans;if(!Site->StudioMixedWalkPlans(Plans))return Abort(TEXT("no source planned dry mixed hardwood walk"));
-            Route=Plans[0];if(Route.Points.Num()<3||(Hanami?(Route.Points.Num()!=5||Route.Length<28.||Route.Length>120.):(Route.Length<200.||Route.Length>300.)))return Abort(TEXT("invalid actual planned walk length"));
+            Route=Plans[0];if(Route.Points.Num()<3||((Hanami&&!LongHanami)?(Route.Points.Num()!=5||Route.Length<28.||Route.Length>120.):(Route.Length<200.||Route.Length>300.)))return Abort(TEXT("invalid actual planned walk length"));
             FVector Seat;if(!Site->StudioCoverageSeat(Route.Points[0],Walker,Seat)||!Walker->TeleportTo(Seat,FRotator::ZeroRotator,false,false))return Abort(TEXT("initial mixed route physical seat failed"));
             InitialFirstPerson=PC->ProvinceFirstPerson();ViewRetryAt=0.;GateLogAt=0.;
             Walker->GetCharacterMovement()->StopMovementImmediately();SetStage(1,120.);return true;
@@ -1030,13 +1033,30 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             Motion.Reset(NewObject<UStudioTransectMovementWitness>(this));if(!Motion.IsValid()||!Motion->Begin(*Walker))return Abort(TEXT("actual movement witness unavailable"));
             UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_COMMIT planned_m=%.6f points=%d planned_oak_stations=%d initial_relocations=1 post_commit_relocations=0"),Route.Length,Route.Points.Num(),Route.OakStations);
             for(int32 I=0;I<Route.Points.Num();++I)UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_POINT index=%d xy=%.6f,%.6f"),I,Route.Points[I].X,Route.Points[I].Y);
+            if(LongHanami)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LONG_COMMIT frame=%llu planned_m=%.6f points=%d signature_stations=%d async=%d capture=0 post_commit_relocations=0"),GFrameCounter,Route.Length,Route.Points.Num(),Route.OakStations,int32(FParse::Param(Args,TEXT("StudioHanamiAsyncStreamPacing"))));
             NextStation=0.;SetStage(2);return true;
         }
         FString Why;if(!Grounded()||!Motion.IsValid()||!Motion->ReadCurrent(Why))return Abort(TEXT("actual continuous mixed walk motion owner or ground lost"));
         const double Walk=Motion->TravelM();
         if(Stage==2){
-            if(!Suppressed||Held||!Settled()||!Site->StudioCoverageResident(M,Near,Far))return true;
-            if((Hanami?Station<=Leg:Walk>=NextStation)||Leg==Route.Points.Num()-1){
+            if(!Suppressed||Held||!Settled())return true;
+            // Long diagnostic measures uninterrupted streaming between actual
+            // segment turns, not repeated full-ring wait + screenshot pauses.
+            // Every next segment still needs the actual dry capsule corridor
+            // below; real ground and movement-owner checks remain mandatory.
+            if(!LongHanami&&!Site->StudioCoverageResident(M,Near,Far))return true;
+            if(LongHanami){
+                const bool FullResident=Site->StudioCoverageResident(M,Near,Far);
+                const auto Contact=Site->SampleEnvironment(Walker->GetActorLocation());
+                if(!Contact.bValid||Contact.Water.Valid||FVector2D::Distance(M,Route.Points[Leg])>.75)return Abort(TEXT("long Hanami actual grounded checkpoint mismatch"));
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LONG_CHECKPOINT frame=%llu index=%d xy=%.6f,%.6f walked_m=%.6f near=%d canopy=%d full_resident=%d actual_ground=1 capture=0"),GFrameCounter,Leg,M.X,M.Y,Walk,Near,Far,int32(FullResident));
+                if(Leg==Route.Points.Num()-1){
+                    if(Walk<200.||Walk>300.||Walk<Route.Length*.90||Walk>Route.Length*1.1||Motion->Events()<100)return Abort(TEXT("actual long Hanami movement insufficient"));
+                    UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LONG_PASS frame=%llu walked_m=%.6f legs=%d owner_events=%llu capture=0 post_commit_relocations=0 release=0"),GFrameCounter,Walk,Leg,Motion->Events());
+                    Stop();FPlatformMisc::RequestExit(false);return false;
+                }
+            }
+            if(!LongHanami&&((Hanami?Station<=Leg:Walk>=NextStation)||Leg==Route.Points.Num()-1)){
                 if(Hanami){
                     const FString GroundStage=FString::Printf(TEXT("HanamiStation%d"),Station);
                     if(!Site->StudioGroundTextureReadback(GroundStage,false)){
@@ -1062,6 +1082,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_SEGMENT index=%d from=%.6f,%.6f to=%.6f,%.6f actual_capsule_samples=%d required_cm=%.6f"),Leg,M.X,M.Y,Route.Points[Leg+1].X,Route.Points[Leg+1].Y,Samples,Required);
             PC->SetControlRotation(FRotator(0,Direction.Rotation().Yaw,0));MoveLease(false);if(PC->IsMoveInputIgnored())return Abort(TEXT("actual player move input suppressed"));
             if(Hanami){HanamiWall.Reset();HanamiGame.Reset();HanamiGPU.Reset();HanamiPriorFrame=0;HanamiPriorWall=0.;HanamiSkipped=0;}
+            if(LongHanami)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LONG_LEG_BEGIN frame=%llu leg=%d"),GFrameCounter,Leg);
             GameKey(EKeys::W,true);Held=true;SetStage(3,45.);return true;
         }
         if(Stage==3){
@@ -1084,6 +1105,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
                     UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PERF leg=%d frames=%d skipped=%d wall_fps=%.3f one_percent_low_fps=%.3f p95_ms=%.3f p99_ms=%.3f game_dt_p50_ms=%.3f gpu_p50_ms=%.3f gpu_p99_ms=%.3f gpu_samples=%d process_ram_bytes=%llu available_ram_bytes=%llu texture_stream_bytes=%llu texture_nonstream_bytes=%llu dedicated_bytes=%lld graphics_budget_bytes=%lld capture=0"),
                         Leg,Count,HanamiSkipped,1000.*Count/Sum,1000.*TailCount/Tail,HanamiWall[Count*95/100],HanamiWall[Count*99/100],HanamiGame[Count/2],HanamiGPU[HanamiGPU.Num()/2],HanamiGPU[HanamiGPU.Num()*99/100],HanamiGPU.Num(),static_cast<unsigned long long>(Host.UsedPhysical),static_cast<unsigned long long>(Host.AvailablePhysical),static_cast<unsigned long long>(Memory.StreamingMemorySize),static_cast<unsigned long long>(Memory.NonStreamingMemorySize),static_cast<long long>(Memory.DedicatedVideoMemory),static_cast<long long>(Memory.TotalGraphicsMemory));
                 }
+                if(LongHanami)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LONG_LEG_END frame=%llu leg=%d"),GFrameCounter,Leg);
                 Release();MoveLease(true);++Leg;SetStage(2);
             }
             return true;
