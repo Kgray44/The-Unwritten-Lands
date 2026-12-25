@@ -37,6 +37,10 @@
 #include "UnrealClient.h"
 #include "Modules/ModuleManager.h"
 #include "StudioRiverNativeForms.h"
+#include "StudioRiverOpenGravel.h"
+#include "HAL/IConsoleManager.h"
+#include "Math/RotationMatrix.h"
+#include <array>
 #include "StudioAdaptiveField.h"
 IMPLEMENT_PRIMARY_GAME_MODULE(FDefaultGameModuleImpl,RiverRockOptical,"RiverRockOptical");
 namespace {
@@ -84,7 +88,30 @@ bool ActualTerrain(){
  UE_LOG(LogTemp,Display,TEXT("RIVERROCK_TERRAIN recipe_seed=57494c44574f4f44 triangles=%llu native_world_fixture=1 canonical_world_mutation=0"),static_cast<uint64>(S.Plan.Triangles));
  return S.bReady;
 }
-struct FSeat {R::RockSeat Fit;double X=0.,Y=0.,Yaw=0.;int32 Tried=0;};
+struct FSeat {R::RockSeat Fit;double X=0.,Y=0.,Yaw=0.;int32 Tried=0;R::ThinSheetSeat Sheet;};
+FSeat SelectExactOpen(const R::NativeEnvelope& Env,const FReadback& Read,int32 Index)
+{
+ FSeat Out;const std::array<unsigned,4> Counts{{265,295,281,280}};
+ if(Index<0||Index>=4||Read.AllHits.size()!=Counts[Index]||Read.ThinColumns!=int32(Counts[Index]))return Out;
+ const auto Points=R::MarkNativeSheetRim(Read.AllHits,Env);
+ if(Points.size()!=Read.AllHits.size())return Out;
+ // Native 004 remains held from the actual strict 512-attempt adaptive fit.
+ // It has no approved ground pose. Never invent or replace its failed seat.
+ if(Index==3)return Out;
+ constexpr double Xs[]={-44.,176.,-16.},Ys[]={-168.,-104.,-36.};
+ constexpr double Yaws[]={3.14159265358979323846,1.57079632679489661923,3.14159265358979323846};
+ constexpr double Zs[]={3.887650669,52.63790881,11.26750694};
+ constexpr unsigned Rims[]={52,56,53},Visible[]={108,166,189},Inside[]={213,239,228};
+ const auto& Mesh=Study().Mesh;const auto Sample=[&](double X,double Y){return Mesh.Query(X,Y);};
+ const auto Clear=[&](double X,double Y){const auto Q=Mesh.Query(X,Y);return Q.Valid&&!Q.Wet&&!Q.Channel&&Q.DepthM<=.001&&Q.DrainageM>.35;};
+ const auto C=R::Read(Study().Field,Mesh,Xs[Index],Ys[Index]);
+ if(R::DryBankOpportunity(C,.85,.15).Gravel<.07||C.Slope>.12)return Out;
+ Out.Tried=1;Out.Sheet=R::SeatOpenGravel(Env,Points,Xs[Index],Ys[Index],Yaws[Index],Sample,Clear);
+ if(!Out.Sheet.Valid||std::abs(Out.Sheet.Z-Zs[Index])>1.e-5||Out.Sheet.Rim!=Rims[Index]||Out.Sheet.VisibleInterior!=Visible[Index]||Out.Sheet.Interior!=Inside[Index])return FSeat{};
+ Out.X=Xs[Index];Out.Y=Ys[Index];Out.Yaw=Yaws[Index];
+ Out.Fit={true,Out.Sheet.Z,Out.Sheet.MaxRimGap,Out.Sheet.MaxBurial,Out.Sheet.VisibleInterior};
+ return Out;
+}
 FSeat SelectDry(const R::NativeEnvelope& Env,R::Form Form,const FReadback& Read){
  FSeat Result;if(Form==R::Form::MajorLandform||Read.Columns.size()<12||Read.ThinColumns>0)return Result;
  auto& S=Study();const auto Sample=[&](double X,double Y){return S.Mesh.Query(X,Y);};
@@ -106,6 +133,12 @@ FSeat SelectDry(const R::NativeEnvelope& Env,R::Form Form,const FReadback& Read)
 ARiverRockOpticalMode::ARiverRockOpticalMode(){DefaultPawnClass=nullptr;HUDClass=nullptr;PrimaryActorTick.bCanEverTick=true;PrimaryActorTick.bStartWithTickEnabled=true;}
 void ARiverRockOpticalMode::BeginPlay(){Super::BeginPlay();Started=FPlatformTime::Seconds();const auto* Args=FCommandLine::Get();
  if(!FParse::Param(Args,TEXT("RiverRockPrivateOptical"))||!FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Param(Args,TEXT("unattended"))||!GetWorld()->IsGameWorld()){End(2,TEXT("Private isolated fixture required"));return;}
+ bOpenGravel=FParse::Param(Args,TEXT("RiverRockOpenGravelOptical"));
+ if(bOpenGravel){
+  auto* VP=GetWorld()->GetGameViewport();auto* Target=IConsoleManager::Get().FindConsoleVariable(TEXT("r.BufferVisualizationTarget"));
+  if(!VP||!Target||!VP->GetEngineShowFlags()||VP->GetEngineShowFlags()->VisualizeBuffer){End(2,TEXT("Exact independent Lit baseline unavailable"));return;}
+  PriorBuffer=Target->GetString();
+ }
  Folder=FPaths::ProjectSavedDir()/TEXT("RiverRockOptical");if(IFileManager::Get().DirectoryExists(*Folder)){End(3,TEXT("Fresh evidence required"));return;}IFileManager::Get().MakeDirectory(*Folder,true);
  auto* Sun=GetWorld()->SpawnActor<ADirectionalLight>(FVector::ZeroVector,FRotator(-32,130,0));auto* Sky=GetWorld()->SpawnActor<ASkyLight>();auto* Air=GetWorld()->SpawnActor<ASkyAtmosphere>();
  if(!Sun||!Sky||!Air){End(4,TEXT("Fixture lighting unavailable"));return;}
@@ -113,9 +146,14 @@ void ARiverRockOpticalMode::BeginPlay(){Super::BeginPlay();Started=FPlatformTime
  Camera=GetWorld()->SpawnActor<ACameraActor>();if(!Camera){End(5,TEXT("Camera unavailable"));return;}
  auto* Lens=Camera->GetCameraComponent();Lens->SetConstraintAspectRatio(false);Lens->PostProcessSettings.bOverride_AutoExposureMinBrightness=true;Lens->PostProcessSettings.bOverride_AutoExposureMaxBrightness=true;Lens->PostProcessSettings.AutoExposureMinBrightness=0.f;Lens->PostProcessSettings.AutoExposureMaxBrightness=0.f;Lens->PostProcessSettings.bOverride_MotionBlurAmount=true;Lens->PostProcessSettings.MotionBlurAmount=0.f;
 }
-void ARiverRockOpticalMode::End(int32 Code,const TCHAR* Why){if(bStopped)return;bStopped=true;UE_LOG(LogTemp,Display,TEXT("RIVERROCK_OPTICAL_END code=%d reason=%s release=0"),Code,Why);FPlatformMisc::RequestExitWithStatus(false,uint8(Code));}
+void ARiverRockOpticalMode::End(int32 Code,const TCHAR* Why){if(bStopped)return;bStopped=true;
+ if(bOpenGravel){
+  if(auto* Target=IConsoleManager::Get().FindConsoleVariable(TEXT("r.BufferVisualizationTarget")))Target->Set(*PriorBuffer,ECVF_SetByCode);
+  if(GetWorld()&&GetWorld()->GetGameViewport())GetWorld()->GetGameViewport()->SetViewMode(VMI_Lit);
+ }
+ UE_LOG(LogTemp,Display,TEXT("RIVERROCK_OPTICAL_END code=%d reason=%s release=0"),Code,Why);FPlatformMisc::RequestExitWithStatus(false,uint8(Code));}
 bool ARiverRockOpticalMode::SetupSpecimen(){
- if(Index>=RiverRockSpecimenCount||!ActualTerrain())return false;
+ if(Index>=(bOpenGravel?4:RiverRockSpecimenCount)||!ActualTerrain())return false;
  if(Specimen){Specimen->Destroy();}if(Ground){Ground->Destroy();}GroundMesh=nullptr;Textures.Empty();
  const FSource Src=Sources[Index];const FString Path=FString::Printf(TEXT("/Game/Realistic_RiverRock/Meshs/Rocks/%s.%s"),Src.Name,Src.Name);
  SourceMesh=LoadObject<UStaticMesh>(nullptr,*Path);if(!SourceMesh||SourceMesh->GetPathName()!=Path)return false;
@@ -123,15 +161,35 @@ bool ARiverRockOpticalMode::SetupSpecimen(){
  FReadback Read;if(!ReadGeometry(*SourceMesh,Read))return false;
  const FVector Span=SourceMesh->GetBounds().GetBox().GetSize()*.01;
  const R::NativeEnvelope Env{Span.X,Span.Y,Span.Z,true};if(!R::ReferenceEnvelope(Src.Form,Env))return false;
- const auto Seat=SelectDry(Env,Src.Form,Read);const bool Fit=Seat.Fit.Valid;
+ const auto Seat=bOpenGravel?SelectExactOpen(Env,Read,Index):SelectDry(Env,Src.Form,Read);const bool Fit=Seat.Fit.Valid;
+ if(bOpenGravel){
+  if(Fit!=(Index<3)||Read.AllHits.size()!=std::array<unsigned,4>{265,295,281,280}[Index])return false;
+  if(Fit)UE_LOG(LogTemp,Display,TEXT("RIVERROCK_OPEN_SEAT index=%d x_m=%.9f y_m=%.9f z_m=%.9f yaw=%.9f rim=%u inside=%u visible=%u gap=%.9f burial=%.9f crest=%.9f solid=0"),Index,Seat.X,Seat.Y,Seat.Fit.Z,Seat.Yaw,Seat.Sheet.Rim,Seat.Sheet.Interior,Seat.Sheet.VisibleInterior,Seat.Sheet.MaxRimGap,Seat.Sheet.MaxBurial,Seat.Sheet.MaxVisibleCrest);
+  else UE_LOG(LogTemp,Display,TEXT("RIVERROCK_OPEN_HOLD index=3 prior_512_rejected=1 selected_ground=0"));
+ }
  const double X=Fit?Seat.X:0.,Y=Fit?Seat.Y:0.,Z=Fit?Seat.Fit.Z:-Read.SourceBounds.Min.Z;
  FString Rows=TEXT("x_m\ty_m\tlower_m\tupper_m\n");for(const auto& P:Read.AllHits)Rows+=FString::Printf(TEXT("%.8f\t%.8f\t%.8f\t%.8f\n"),P.X,P.Y,P.Lower,P.Upper);
  if(!FFileHelper::SaveStringToFile(Rows,*(Folder/FString(Src.Name)+TEXT("-columns.tsv"))))return false;
  const auto* Body=SourceMesh->GetBodySetup();const int32 Shapes=Body?Body->AggGeom.GetElementCount():0;
  UE_LOG(LogTemp,Display,TEXT("RIVERROCK_SOURCE index=%d name=%s triangles=%d projected=%d occupied=%llu thin=%d empty=%d native_render_triangles=%d collision_shapes=%d body=%d native_scale=1 nanite=%d"),Index,Src.Name,Read.SourceTriangles,Read.ProjectedTriangles,static_cast<uint64>(Read.Columns.size()),Read.ThinColumns,Read.EmptyColumns,SourceMesh->GetNumTriangles(0),Shapes,Body!=nullptr,SourceMesh->IsNaniteEnabled());
  UE_LOG(LogTemp,Display,TEXT("RIVERROCK_SEAT index=%d fit=%d tried=%d x_m=%.8f y_m=%.8f z_m=%.8f yaw=%.8f gap_m=%.8f burial_m=%.8f exposed=%u live_world_clearance=0 hydraulic=0 "),Index,int32(Fit),Seat.Tried,X,Y,Z,Seat.Yaw,Seat.Fit.MaxRootGap,Seat.Fit.MaxBurial,Seat.Fit.Exposed);
- Specimen=GetWorld()->SpawnActor<AStaticMeshActor>(FVector(X*100.,Y*100.,Z*100.),FRotator(0.,FMath::RadiansToDegrees(Seat.Yaw),0.));if(!Specimen)return false;
+ const auto Axis=[](R::ThinSheetAxis A){return FVector(A.X,A.Y,A.Z);};
+ const FRotator Rotation=bOpenGravel&&Fit?FRotationMatrix::MakeFromXY(Axis(Seat.Sheet.XAxis),Axis(Seat.Sheet.YAxis)).Rotator():FRotator(0.,FMath::RadiansToDegrees(Seat.Yaw),0.);
+ Specimen=GetWorld()->SpawnActor<AStaticMeshActor>(FVector(X*100.,Y*100.,Z*100.),Rotation);if(!Specimen)return false;
  auto* Component=Specimen->GetStaticMeshComponent();Component->SetMobility(EComponentMobility::Movable);Component->SetStaticMesh(SourceMesh);Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);Component->SetCanEverAffectNavigation(false);
+ if(bOpenGravel&&Fit){
+  const FTransform Pose=Component->GetComponentTransform();
+  double MaxDelta=0.;const auto& Mesh=Study().Mesh;const auto Points=R::MarkNativeSheetRim(Read.AllHits,Env);unsigned Verified=0;
+  for(const auto& P:Points)for(double H:{P.Surface.Lower,P.Surface.Upper}){
+   const FVector Actual=Pose.TransformPosition(FVector(P.Surface.X,P.Surface.Y,H)*100.)*.01;
+   const FVector Expected=FVector(X,Y,Z)+Axis(Seat.Sheet.XAxis)*P.Surface.X+Axis(Seat.Sheet.YAxis)*P.Surface.Y+Axis(Seat.Sheet.Normal)*H;
+   MaxDelta=FMath::Max(MaxDelta,FVector::Distance(Actual,Expected));
+   const auto Q=Mesh.Query(Actual.X,Actual.Y);if(!Q.Valid||Q.Wet||Q.Channel||Q.DepthM>.001||Q.DrainageM<=.35)return false;
+   ++Verified;
+  }
+  if(MaxDelta>1.e-5||!Pose.GetScale3D().Equals(FVector::OneVector,.000001)||Verified!=Points.size()*2)return false;
+  UE_LOG(LogTemp,Display,TEXT("RIVERROCK_OPEN_NATIVE_POSE index=%d endpoints=%u max_transform_delta_m=%.9g native_scale=1 pitch=%.9f yaw=%.9f roll=%.9f physical_collision=0"),Index,Verified,MaxDelta,Rotation.Pitch,Rotation.Yaw,Rotation.Roll);
+ }
  // Genuine local exact adaptive terrain faces only when selected physical fit succeeds.
  // Held/reference specimen is rendered suspended in neutral sky, never faked as ground-seated.
  if(Fit){
@@ -143,6 +201,33 @@ bool ARiverRockOpticalMode::SetupSpecimen(){
    for(int32 J=0;J<3;++J){const auto& Pt=V[Ind[I+J]];Tri.Add(Pos.Num());Pos.Add(FVector(Mesh.X(Pt)*100.,Mesh.Y(Pt)*100.,Pt.HeightM*100.));Normals.Add(FVector(Pt.NX,Pt.NY,Pt.NZ));UV.Add(FVector2D(Mesh.X(Pt),Mesh.Y(Pt)));}
   }
   if(Tri.Num()<3)return false;GroundMesh->CreateMeshSection(0,Pos,Tri,Normals,UV,Col,Tangent,false);
+  if(bOpenGravel){
+   const auto* Section=GroundMesh->GetProcMeshSection(0);
+   if(!Section||Section->ProcVertexBuffer.Num()!=Pos.Num()||Section->ProcIndexBuffer.Num()!=Tri.Num()||GroundMesh->GetCollisionEnabled()!=ECollisionEnabled::NoCollision||GroundMesh->CanEverAffectNavigation())return false;
+   double MaxTerrainDelta=0.;
+   for(int32 Vtx=0;Vtx<Pos.Num();++Vtx)MaxTerrainDelta=FMath::Max(MaxTerrainDelta,FVector::Distance(Section->ProcVertexBuffer[Vtx].Position,Pos[Vtx]));
+   if(MaxTerrainDelta>.001)return false;
+   const auto Points=R::MarkNativeSheetRim(Read.AllHits,Env);const FTransform ActualPose=Component->GetComponentTransform();
+   const FTransform GroundPose=GroundMesh->GetComponentTransform();unsigned Supports=0;double MaxSupportDelta=0.;
+   for(const auto& P:Points)for(double H:{P.Surface.Lower,P.Surface.Upper}){
+    const FVector Surface=ActualPose.TransformPosition(FVector(P.Surface.X,P.Surface.Y,H)*100.);
+    const auto Q=Mesh.Query(Surface.X*.01,Surface.Y*.01);if(!Q.Valid)return false;
+    bool Found=false;
+    for(int32 T=0;T<Section->ProcIndexBuffer.Num();T+=3){
+     const FVector A=GroundPose.TransformPosition(Section->ProcVertexBuffer[Section->ProcIndexBuffer[T]].Position);
+     const FVector B=GroundPose.TransformPosition(Section->ProcVertexBuffer[Section->ProcIndexBuffer[T+1]].Position);
+     const FVector C=GroundPose.TransformPosition(Section->ProcVertexBuffer[Section->ProcIndexBuffer[T+2]].Position);
+     const double Den=(B.X-A.X)*(C.Y-A.Y)-(B.Y-A.Y)*(C.X-A.X);if(FMath::Abs(Den)<1.e-12)continue;
+     const double U=((Surface.X-A.X)*(C.Y-A.Y)-(Surface.Y-A.Y)*(C.X-A.X))/Den;
+     const double W=((B.X-A.X)*(Surface.Y-A.Y)-(B.Y-A.Y)*(Surface.X-A.X))/Den;
+     if(U< -1.e-8||W< -1.e-8||U+W>1.+1.e-8)continue;
+     const double Height=A.Z+U*(B.Z-A.Z)+W*(C.Z-A.Z);MaxSupportDelta=FMath::Max(MaxSupportDelta,FMath::Abs(Height-Q.HeightM*100.));Found=true;break;
+    }
+    if(!Found)return false;++Supports;
+   }
+   if(MaxSupportDelta>.01||Supports!=Points.size()*2)return false;
+   UE_LOG(LogTemp,Display,TEXT("RIVERROCK_OPEN_NATIVE_TERRAIN index=%d triangles=%d vertices=%d buffer_delta_cm=%.9g support_endpoints=%u support_delta_cm=%.9g collision=0 nav=0"),Index,Tri.Num()/3,Pos.Num(),MaxTerrainDelta,Supports,MaxSupportDelta);
+  }
   GroundMesh->SetMaterial(0,LoadObject<UMaterialInterface>(nullptr,TEXT("/Engine/EngineMaterials/DefaultMaterial.DefaultMaterial")));
  }
  for(const auto& Slot:SourceMesh->GetStaticMaterials()){
@@ -170,7 +255,12 @@ bool ARiverRockOpticalMode::PollReady(){
 bool ARiverRockOpticalMode::ConfigureView(){
  auto* PC=GetWorld()->GetFirstPlayerController();if(!PC||!Camera||!Specimen||!GetWorld()->GetGameViewport())return false;
  const auto Bounds=Specimen->GetStaticMeshComponent()->Bounds;const double D=FMath::Max(300.,Bounds.SphereRadius*3.4);
- const FVector Target=Bounds.Origin;const FVector Direction=View==0?FVector(1.,-1.,.72).GetSafeNormal():FVector(1.,-1.,.12).GetSafeNormal();
+ if(bOpenGravel){
+  auto* VP=GetWorld()->GetGameViewport();auto* Buffer=IConsoleManager::Get().FindConsoleVariable(TEXT("r.BufferVisualizationTarget"));if(!VP||!Buffer)return false;
+  if(View>=2){Buffer->Set(TEXT("SceneDepthWorldUnits"),ECVF_SetByCode);VP->SetViewMode(VMI_VisualizeBuffer);}
+  else{Buffer->Set(*PriorBuffer,ECVF_SetByCode);VP->SetViewMode(VMI_Lit);}
+ }
+ const FVector Target=Bounds.Origin;const FVector Direction=View%2==0?FVector(1.,-1.,.72).GetSafeNormal():FVector(1.,-1.,.12).GetSafeNormal();
  Eye=Target+Direction*D;Aim=(Target-Eye).Rotation();Camera->SetActorLocationAndRotation(Eye,Aim);Camera->GetCameraComponent()->SetFieldOfView(54.f);PC->SetViewTarget(Camera);
  NewAt=FPlatformTime::Seconds()+1.;Stable=0;LastFrame=0;return true;
 }
@@ -178,6 +268,11 @@ bool ARiverRockOpticalMode::Capture(){
  auto* PC=GetWorld()->GetFirstPlayerController();if(!PC||!Camera||!GetWorld()->GetGameViewport())return false;
  FVector ActualEye;FRotator ActualAim;PC->GetPlayerViewPoint(ActualEye,ActualAim);FVector2D Size;GetWorld()->GetGameViewport()->GetViewportSize(Size);
  if(!ActualEye.Equals(Eye,.1)||!ActualAim.Equals(Aim,.01)||Size.X!=Width||Size.Y!=Height||FScreenshotRequest::IsScreenshotRequested())return false;
+ if(bOpenGravel){
+  auto* VP=GetWorld()->GetGameViewport();const auto* Flags=VP->GetEngineShowFlags();
+  if(!Flags||Flags->VisualizeBuffer!=(View>=2)||(View>=2&&VP->GetCurrentBufferVisualizationMode()!=FName(TEXT("SceneDepthWorldUnits"))))return false;
+  UE_LOG(LogTemp,Display,TEXT("RIVERROCK_OPEN_BUFFER index=%d view=%d actual=%s"),Index,View,View>=2?TEXT("SceneDepthWorldUnits"):TEXT("Lit"));
+ }
  Pending=Folder/FString::Printf(TEXT("%02d-view%d.png"),Index,View);if(IFileManager::Get().FileExists(*Pending))return false;
  UE_LOG(LogTemp,Display,TEXT("RIVERROCK_FRAME index=%d view=%d eye=%.8f,%.8f,%.8f aim=%.8f,%.8f,%.8f fov=54"),Index,View,ActualEye.X,ActualEye.Y,ActualEye.Z,ActualAim.Pitch,ActualAim.Yaw,ActualAim.Roll);
  CaptureFrame=GFrameCounter;FScreenshotRequest::RequestScreenshot(Pending,false,false,false,FIntRect(),true);bPending=true;return true;
@@ -191,7 +286,7 @@ void ARiverRockOpticalMode::Tick(float Dt){
   FImage Img;if(!FImageUtils::LoadImage(*Pending,Img)||Img.SizeX!=Width||Img.SizeY!=Height){End(8,TEXT("Actual raster unavailable"));return;}
   Img.ChangeFormat(ERawImageFormat::BGRA8,EGammaSpace::sRGB);uint8 Low=255,High=0;for(const FColor& C:Img.AsBGRA8()){const uint8 V=FMath::Max3(C.R,C.G,C.B);Low=FMath::Min(Low,V);High=FMath::Max(High,V);}
   if(High-Low<20){End(9,TEXT("Blank raster"));return;}UE_LOG(LogTemp,Display,TEXT("RIVERROCK_RASTER index=%d view=%d nonblank=1"),Index,View);
-  bPending=false;NewAt=0.;Stable=0;LastFrame=0;if(++View>=2){if(++Index>=RiverRockSpecimenCount){End(0,TEXT("Actual isolated source geometry/optical witness; manual qualification pending"));return;}bSetup=false;}else if(!ConfigureView()){End(10,TEXT("Actual next camera unavailable"));return;}return;
+  bPending=false;NewAt=0.;Stable=0;LastFrame=0;if(++View>=(bOpenGravel?4:2)){if(++Index>=(bOpenGravel?4:RiverRockSpecimenCount)){End(0,TEXT("Actual isolated source geometry/optical witness; manual qualification pending"));return;}bSetup=false;}else if(!ConfigureView()){End(10,TEXT("Actual next camera unavailable"));return;}return;
  }
  if(PollReady()&&!Capture())End(10,TEXT("Actual fixed camera unavailable"));
 }

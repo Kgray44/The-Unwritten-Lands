@@ -26,11 +26,11 @@ private:
  UPROPERTY() TObjectPtr<UProceduralMeshComponent> GroundMesh;
  UPROPERTY() TObjectPtr<UStaticMesh> SourceMesh;
  UPROPERTY() TArray<TObjectPtr<UTexture2D>> Textures;
- FString Folder,Pending;
+ FString Folder,Pending,PriorBuffer;
  FVector Eye;
  FRotator Aim;
  double Started=0.,NewAt=0.;
  uint64 LastFrame=0,CaptureFrame=0;
  int32 Index=0,View=0,Stable=0;
- bool bSetup=false,bPending=false,bStopped=false;
+ bool bSetup=false,bPending=false,bStopped=false,bOpenGravel=false;
 };
