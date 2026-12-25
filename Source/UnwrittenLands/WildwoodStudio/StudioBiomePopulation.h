@@ -39,6 +39,13 @@ public:
         Out.CanopyPotential=std::clamp(double(C.Closure)*(C.Conifer+C.Pioneer+Admitted),0.,1.);
         Out.FernPotential=Fern;
         Out.Biome={true,C.Conifer,C.Hardwood,C.Pioneer,C.Wetwood,C.Density,C.Closure,C.Age,C.Shrub,C.Grass,Fern,C.Moss,C.Litter,C.Deadwood,Signature,Admitted};
+        if(AdmittedSignature){
+            // Separate flowering understory opportunity: partial shade and
+            // moist, supported soil, not grass density or cherry petal stock.
+            const double Light=std::clamp(double(C.Exposure)*(1.-double(C.Closure)*.55),0.,1.);
+            const double Soil=std::clamp((1.-Physical.RockPotential)*(.45+.55*Physical.Moisture),0.,1.);
+            Out.Biome.Flower=std::clamp(Soil*(.30+.70*Light),0.,1.);
+        }
         return Out;
     }
     const std::string& Name()const{return Data->Name;}

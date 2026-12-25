@@ -31,7 +31,7 @@ struct BiomeTargets
 {
     bool Active=false;
     double Conifer=0.,Hardwood=0.,Pioneer=0.,Wetwood=0.,Density=0.,Closure=0.,Age=0.;
-    double Shrub=0.,Grass=0.,Fern=0.,Moss=0.,Litter=0.,Deadwood=0.,SignatureUnbound=0.,YoshinoShare=0.;
+    double Shrub=0.,Grass=0.,Fern=0.,Moss=0.,Litter=0.,Deadwood=0.,SignatureUnbound=0.,YoshinoShare=0.,Flower=-1.; // negative = legacy map grammar; non-negative = explicit floral habitat
 };
 struct Site
 {
@@ -692,7 +692,8 @@ inline bool BiomeAdmits(const Site& S,const Placement& P)
     case Role::AlderYoung: W=B.Wetwood*(.24+.76*(1.-B.Age));break;
     case Role::ShrubMiddle: case Role::ShrubFringe: case Role::Nettle: W=B.Shrub;break;
     case Role::Fern: W=B.Fern;break;
-    case Role::Grass: case Role::Flower: case Role::GroundTuft: case Role::GroundCelandine: W=B.Grass;break;
+    case Role::Grass: case Role::GroundTuft: W=B.Grass;break;
+    case Role::Flower: case Role::GroundCelandine: W=B.Flower>=0.?B.Flower:B.Grass;break;
     case Role::Moss: case Role::LivingMoss: W=P.Interaction==Contact::Obstacle?1.:B.Moss;break;
     case Role::Deadwood: case Role::Stump: case Role::ScanDeadfall: case Role::ScanRoot: W=B.Deadwood;break;
     case Role::GroundBranch: W=B.Litter;break;
