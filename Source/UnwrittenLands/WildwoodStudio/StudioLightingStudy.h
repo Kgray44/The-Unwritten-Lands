@@ -21,6 +21,7 @@ void ReviewHighlightContrast(const APlayerController& PC,FMinimalViewInfo& View,
 // Returns true only for an actually admitted single local game view.
 struct FStudioTransportIdentity {uint32 Epoch=0;uint64 StartFrame=0;};
 bool GIScreenTraceSequenceRequested();
+bool GIScreenShadedStudyEnabled(UWorld& World);
 void ConfigureGIScreenTraceView(UWorld& World,FSceneViewFamily& Family,FSceneView& View);
 bool ConfigureLightTransport(UWorld& World,FSceneViewFamily& Family,FStudioTransportIdentity* Identity=nullptr);
 // Only explicitly admitted private native sequence; monotonically advances

@@ -75,6 +75,8 @@ bool GIScope(UWorld& World)
         !FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-GIScreen-"))||
         !FParse::Value(Args,TEXT("StudioTransportRegion="),Region)||Region!=TEXT("Forest")||
         FParse::Value(Args,TEXT("StudioFixedEV="),Unused)||FParse::Value(Args,TEXT("StudioTransportMatchedEV="),Unused))return false;
+    const bool Shaded=FParse::Param(Args,TEXT("StudioGIShadedStudy"));
+    if(Shaded&&!FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-GIScreen-Shaded-")))return false;
     for(const TCHAR* Flag:{TEXT("StudioCC0Production"),TEXT("WildwoodStudioGroundTrial"),TEXT("StudioReferenceVolume")})
         if(!FParse::Param(Args,Flag))return false;
     // Exact diagnostic scope; no unrelated Studio/World opt-in toggles.
@@ -85,7 +87,7 @@ bool GIScope(UWorld& World)
         const FString Key=Token.RightChop(1);
         if(!Key.StartsWith(TEXT("Studio"))&&!Key.StartsWith(TEXT("WildwoodStudio")))continue;
         if(Key==TEXT("StudioTransportRegion=Forest")||Key==TEXT("StudioTransportSequence")||
-            Key==TEXT("StudioGIScreenTraceSequence")||Key==TEXT("StudioCC0Production")||
+            Key==TEXT("StudioGIScreenTraceSequence")||Key==TEXT("StudioGIShadedStudy")||Key==TEXT("StudioCC0Production")||
             Key==TEXT("WildwoodStudioGroundTrial")||Key==TEXT("WildwoodStudioCoverage")||
             Key==TEXT("WildwoodStudioProject")||Key==TEXT("StudioReferenceVolume")||
             Key==TEXT("StudioLightingReadback")||Key==TEXT("StudioSeatWitness")||
@@ -136,6 +138,14 @@ bool PreserveReferenceGrade(const APlayerController& PC,const FMinimalViewInfo& 
 bool GIScreenTraceSequenceRequested()
 {
     return FParse::Param(FCommandLine::Get(),TEXT("StudioGIScreenTraceSequence"));
+}
+bool GIScreenShadedStudyEnabled(UWorld& World)
+{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    return GIScreenTraceSequenceRequested()&&FParse::Param(FCommandLine::Get(),TEXT("StudioGIShadedStudy"))&&SequenceEnabled(World);
+#else
+    (void)World;return false;
+#endif
 }
 void ConfigureGIScreenTraceView(UWorld& World,FSceneViewFamily& Family,FSceneView& View)
 {
