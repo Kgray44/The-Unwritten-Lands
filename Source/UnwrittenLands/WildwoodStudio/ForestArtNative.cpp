@@ -1282,26 +1282,77 @@ void RequestStudioVisualReadiness(AActor& Owner,const FVector& Eye,const FVector
                                   TSharedRef<FStudioVisualReadiness,ESPMode::ThreadSafe> State)
 {
     if(!IsInGameThread()||State->Pending.Exchange(true))return;
-    TArray<const Nanite::FResources*> Sources;
+    const bool Attended=WildwoodStudio::HanamiAttendedPreviewEnabled(Owner.GetWorld());
+    struct FObserved { const Nanite::FResources* Resource=nullptr; FString Path; int32 Batches=0,Instances=0; };
+    TArray<FObserved> Sources;
+    int32 RegisteredTrees=0,InRange=0,InView=0,Missing=0,Rendered=0;
+    const FVector Aim=Forward.GetSafeNormal();
+    const bool ValidEye=!Eye.ContainsNaN()&&!Aim.ContainsNaN()&&!Aim.IsNearlyZero();
     TInlineComponentArray<UInstancedSkinnedMeshComponent*> Batches(&Owner);
     for(auto* Batch:Batches){
         if(!IsValid(Batch)||!Batch->IsRegistered()||!Batch->ComponentHasTag(TEXT("StudioNativeTree")))continue;
+        ++RegisteredTrees;
         const FVector Offset=Batch->Bounds.Origin-Eye;const double Distance=Offset.Size();
-        if(Distance>7200.|| (Distance>800.&&FVector::DotProduct(Offset.GetSafeNormal(),Forward)<.05))continue;
-        auto* Skin=Cast<USkeletalMesh>(Batch->GetSkinnedAsset());const auto* Data=Skin&&!Skin->IsCompiling()?Skin->GetResourceForRendering():nullptr;
-        if(Data&&Data->HasValidNaniteData()&&Data->NaniteResourcesPtr)Sources.AddUnique(Data->NaniteResourcesPtr.Get());
-    }
-    ENQUEUE_RENDER_COMMAND(StudioPlayerReadiness)([Sources=MoveTemp(Sources),State](FRHICommandListImmediate&){
-        int32 Count=0;
-        const bool Manager=Nanite::GStreamingManager.IsInitialized()&&!Nanite::GStreamingManager.IsAsyncUpdateInProgress();
-        if(Manager)for(const auto* Resource:Sources){
-            const auto& R=*Resource;
-            // Cold actual inherited root pages had five/six clusters; actual
-            // settled foliage had hundreds/thousands. Never require all pages.
-            const uint32 Threshold=FMath::Min(R.NumClusters,FMath::Max(32u,R.NumRootPages*16u));
-            if(R.NumClusters>0&&R.NumResidentClusters>=Threshold)++Count;
+        if(Attended){
+            const FBox Box=Batch->Bounds.GetBox();
+            const double Radius=Batch->Bounds.SphereRadius;
+            if(!ValidEye||Box.IsValid==0||!FMath::IsFinite(Radius)||Radius<=0.){++Missing;continue;}
+            const double NearDistance=FMath::Sqrt(Box.ComputeSquaredDistanceToPoint(Eye));
+            if(NearDistance>7200.)continue;
+            ++InRange;
+            // Conservative bounds, not only the tall/wide batch's center:
+            // a crown crossing the near-facing plane is an actual candidate.
+            if(NearDistance>800.&&FVector::DotProduct(Offset,Aim)+Radius<.05*FMath::Max(0.,Distance-Radius))continue;
+        }else{
+            if(Distance>7200.|| (Distance>800.&&FVector::DotProduct(Offset.GetSafeNormal(),Forward)<.05))continue;
+            ++InRange;
         }
-        State->Sources.Store(Sources.Num());State->ReadySources.Store(Manager?Count:-1);
+        ++InView;
+        if(Batch->WasRecentlyRendered(.5f))++Rendered; // diagnostic only, not a visibility proof
+        auto* Skin=Cast<USkeletalMesh>(Batch->GetSkinnedAsset());const auto* Data=Skin&&!Skin->IsCompiling()?Skin->GetResourceForRendering():nullptr;
+        if(!Data||!Data->HasValidNaniteData()||!Data->NaniteResourcesPtr){++Missing;continue;}
+        const auto* Resource=Data->NaniteResourcesPtr.Get();
+        auto* Found=Sources.FindByPredicate([Resource](const FObserved& R){return R.Resource==Resource;});
+        if(!Found){FObserved Row;Row.Resource=Resource;Row.Path=Skin->GetPathName();Sources.Add(MoveTemp(Row));Found=&Sources.Last();}
+        ++Found->Batches;Found->Instances+=Batch->GetInstanceCount();
+    }
+    const uint64 Requested=GFrameCounter;
+    const bool LogProbe=Attended&&(State->Completed.Load()%5==0);
+    ENQUEUE_RENDER_COMMAND(StudioPlayerReadiness)([Sources=MoveTemp(Sources),State,Attended,LogProbe,Requested,Eye,Aim,RegisteredTrees,InRange,InView,Missing,Rendered](FRHICommandListImmediate&){
+        int32 Count=0,Prefetched=0;TArray<uint32> ActualIds;
+        const bool Initialized=Nanite::GStreamingManager.IsInitialized();
+        const bool Async=Initialized&&Nanite::GStreamingManager.IsAsyncUpdateInProgress();
+        const bool Safe=Initialized&&!Async&&(!Attended||Nanite::GStreamingManager.IsSafeForRendering());
+        if(Safe)for(const auto& Row:Sources){
+            const auto& R=*Row.Resource;
+            // Original native threshold retained, no zero-source success.
+            const uint32 Threshold=FMath::Min(R.NumClusters,FMath::Max(32u,R.NumRootPages*16u));
+            const bool ResourceRegistered=R.RuntimeResourceID!=MAX_uint32;
+            const bool Ready=R.NumClusters>0&&R.NumResidentClusters>=Threshold&&(!Attended||ResourceRegistered);
+            if(Ready)++Count;
+            if(ResourceRegistered)ActualIds.Add(R.RuntimeResourceID);
+            bool RequestedPrefetch=false;
+            if(Attended&&!Ready&&ResourceRegistered&&State->Completed.Load()>=2&&State->AttendedPrefetched.Num()<10&&!State->AttendedPrefetched.Contains(R.RuntimeResourceID)){
+                // UE5.9 FStreamingManager::PrefetchResource requests only first
+                // 16 non-root pages for at most 30 frames, no global CVar writes.
+                // One request per registered native source in this curtain lease;
+                // success still needs the actual cluster threshold readback.
+                State->AttendedPrefetched.Add(R.RuntimeResourceID);
+                Nanite::GStreamingManager.PrefetchResource(&R,30u);RequestedPrefetch=true;++Prefetched;
+            }
+            if(LogProbe||RequestedPrefetch)UE_LOG(LogTemp,Display,TEXT("STUDIO_CURTAIN_SOURCE frame=%llu source=%s batches=%d instances=%d id=%u registered=%d root_pages=%u clusters=%u resident_clusters=%u threshold=%u ready=%d prefetch_requested=%d"),
+                static_cast<unsigned long long>(Requested),*Row.Path,Row.Batches,Row.Instances,R.RuntimeResourceID,int32(ResourceRegistered),R.NumRootPages,R.NumClusters,R.NumResidentClusters,Threshold,int32(Ready),int32(RequestedPrefetch));
+        }
+        if(Attended){
+            ActualIds.Sort();
+            const bool All=Safe&&Sources.Num()>0&&Missing==0&&Count==Sources.Num()&&ActualIds.Num()==Sources.Num();
+            if(All){State->RenderReadyStreak=ActualIds==State->LastReadyResourceIds?State->RenderReadyStreak+1:1;State->LastReadyResourceIds=MoveTemp(ActualIds);}
+            else {State->RenderReadyStreak=0;State->LastReadyResourceIds.Reset();}
+            State->ConsecutiveReady.Store(State->RenderReadyStreak);
+        }
+        State->Sources.Store(Sources.Num());State->ReadySources.Store(Safe?Count:-1);State->InvalidCandidates.Store(Missing);
+        if(LogProbe||Prefetched)UE_LOG(LogTemp,Display,TEXT("STUDIO_CURTAIN_PROBE game_frame=%llu render_frame=%u eye_cm=%.3f,%.3f,%.3f aim=%.6f,%.6f,%.6f registered_batches=%d near_batches=%d facing_batches=%d missing=%d recent_render=%d sources=%d native_ready=%d manager_initialized=%d manager_async=%d manager_safe=%d prefetch_new=%d prefetch_total=%d ready_streak=%d"),
+            static_cast<unsigned long long>(Requested),GFrameNumberRenderThread,Eye.X,Eye.Y,Eye.Z,Aim.X,Aim.Y,Aim.Z,RegisteredTrees,InRange,InView,Missing,Rendered,Sources.Num(),Safe?Count:-1,int32(Initialized),int32(Async),int32(Safe),Prefetched,State->AttendedPrefetched.Num(),State->RenderReadyStreak);
         ++State->Completed;State->Pending.Store(false);
     });
 }

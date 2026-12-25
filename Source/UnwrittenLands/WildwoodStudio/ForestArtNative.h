@@ -55,13 +55,17 @@ bool VerifyPrivateCookedPalette(FString& Error);
 #endif
 // Only actual registered Studio tree batches; no asset loading or prefetch.
 void LogNativeResidency(AActor& Owner,const FString& Stage);
-// Async, read-only near-facing native resource witness for the actual player
+// Async native resource witness for the actual player
 // loading curtain. The thresholds are a conservative readiness policy, not a
 // claim that every cluster/page or all distant scenery is resident.
 struct FStudioVisualReadiness
 {
     TAtomic<bool> Pending{false};
-    TAtomic<int32> Completed{0},Sources{0},ReadySources{0};
+    TAtomic<int32> Completed{0},Sources{0},ReadySources{0},InvalidCandidates{0},ConsecutiveReady{0};
+    // Render-thread-only within this curtain lease; never global prefetch state.
+    TSet<uint32> AttendedPrefetched;
+    TArray<uint32> LastReadyResourceIds;
+    int32 RenderReadyStreak=0;
 };
 void RequestStudioVisualReadiness(AActor& Owner,const FVector& Eye,const FVector& Forward,
                                   TSharedRef<FStudioVisualReadiness,ESPMode::ThreadSafe> State);
