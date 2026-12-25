@@ -76,12 +76,13 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             AllowedTarget=MaterialBuffer==TEXT("Lit")||MaterialBuffer==TEXT("WorldNormal")||MaterialBuffer==TEXT("Roughness")||
                 MaterialBuffer==TEXT("Specular")||MaterialBuffer==TEXT("ShadingModel")||MaterialBuffer==TEXT("SceneDepth");
             if(!FixedWaterWeather||!ExactWaterWeather||OtherWaterTrial||LocalSpectrum!=LocalAirWitness)AllowedTarget=false;
+            FString LeafEndpoint;if(FParse::Param(Args,TEXT("StudioLeafTintWitness"))||FParse::Value(Args,TEXT("StudioLeafTintEndpoint="),LeafEndpoint))AllowedTarget=false;
         }else if(FixedWaterWeather||LocalSpectrum||LocalAirWitness||OtherWaterTrial)AllowedTarget=false;
         FString Transport,FixedEV;
         const bool HasTransport=FParse::Value(Args,TEXT("StudioLightTransport="),Transport)&&Transport==TEXT("baseline");
         const bool HasFixedEV=FParse::Value(Args,TEXT("StudioFixedEV="),FixedEV)&&!FixedEV.IsEmpty();
         bool UnrelatedTrial=false;
-        for(const TCHAR* Flag:{TEXT("StudioGroundEcologyV2"),TEXT("StudioGroundEcologyV3"),TEXT("StudioDirectKeyWitness"),TEXT("StudioHighlightContrastWitness"),TEXT("StudioGroundAccentMacro"),TEXT("StudioTemporal1600"),TEXT("StudioHydraulicWitness"),TEXT("StudioCanopyTransect"),TEXT("StudioSteepSlopeMaterial"),TEXT("StudioSteepSlopeMaterialV2"),TEXT("StudioSteepSlopeMaterialV3"),TEXT("StudioRockShelfReliefTrial"),TEXT("StudioSlopePockets"),TEXT("StudioGroundArtTrial")})UnrelatedTrial|=FParse::Param(Args,Flag);
+        for(const TCHAR* Flag:{TEXT("StudioBiomePopulationTrial"),TEXT("StudioGroundEcologyV2"),TEXT("StudioGroundEcologyV3"),TEXT("StudioDirectKeyWitness"),TEXT("StudioHighlightContrastWitness"),TEXT("StudioGroundAccentMacro"),TEXT("StudioTemporal1600"),TEXT("StudioHydraulicWitness"),TEXT("StudioCanopyTransect"),TEXT("StudioSteepSlopeMaterial"),TEXT("StudioSteepSlopeMaterialV2"),TEXT("StudioSteepSlopeMaterialV3"),TEXT("StudioRockShelfReliefTrial"),TEXT("StudioSlopePockets"),TEXT("StudioGroundArtTrial")})UnrelatedTrial|=FParse::Param(Args,Flag);
         if(!SurfaceReadback||!HasMaterialBuffer||!AllowedTarget||!MatchedMaterial||WeightDebug||UnrelatedTrial||WildwoodStudio::LocalPreviewRequested()||
             !HasTransport||!HasFixedEV||!FParse::Param(Args,TEXT("WildwoodStudioGroundTrial"))||!FParse::Param(Args,TEXT("StudioLightingReadback"))||
             !FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))||!(WaterSurface||ProfileName.StartsWith(TEXT("WayfinderTest-Studio-Coverage-SurfaceReadback-")))){

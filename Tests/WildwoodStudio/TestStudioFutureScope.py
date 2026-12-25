@@ -22,6 +22,14 @@ class IntegratedScope(unittest.TestCase):
         self.assertIn("ReviewedPreview::PublicDefault",owner)
         self.assertIn("StudioPlayerProfileV2",owner)
         self.assertIn("StudioPlayerProfile",route)
+    def test_water_surface_isolated_from_leaf_biome_and_unrelated_scopes(self):
+        ui=(R/"Source/UnwrittenLands/UI/WayfinderStudioCoverageReview.cpp").read_text(encoding="utf8")
+        self.assertIn('WayfinderTest-Studio-Coverage-WaterAB-SurfaceReadback-',ui)
+        self.assertIn('LocalSpectrum!=LocalAirWitness',ui)
+        self.assertIn('FString LeafEndpoint;if(FParse::Param(Args,TEXT("StudioLeafTintWitness"))',ui)
+        self.assertIn('for(const TCHAR* Flag:{TEXT("StudioBiomePopulationTrial"),TEXT("StudioGroundEcologyV2")',ui)
+        self.assertIn('MaterialBuffer==TEXT("Specular")',ui)
+        self.assertIn('MaterialBuffer==TEXT("ShadingModel")',ui)
     def test_actual_movement_witness_scope_and_cleanup(self):
         h=(S/"StudioTransectMovementWitness.h").read_text(encoding="utf8")
         cpp=(S/"StudioTransectMovementWitness.cpp").read_text(encoding="utf8")
