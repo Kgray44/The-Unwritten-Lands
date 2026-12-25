@@ -35,6 +35,18 @@ class ReviewedOwner(unittest.TestCase):
     for x in (data.replace("typed_mask=4","typed_mask=5"),data.replace("hwgi=1","hwgi=0"),data.replace("ready=22","ready=21"),data+"STUDIO_LOCAL_PREVIEW policy=V1"):
         with self.assertRaises(RuntimeError):V.inspect_runtime(x,['ArrivalSettled'],1,policy="V2")
     with self.assertRaises(RuntimeError):V.inspect_runtime(data,['ArrivalSettled'],1)
+ def test_relocation_is_explicit_and_observations_fixture_only(self):
+    native=(R/"Source/UnwrittenLands/WildwoodStudio/StudioReviewedPreviewNative.cpp").read_text()
+    self.assertIn("const bool Observation=Fixture&&Value.IsEmpty()",native)
+    self.assertIn("(Geo&&GeographyWitnesses.ContainsByPredicate(Matches))",native)
+    self.assertIn("(Menu&&MenuWitnesses.ContainsByPredicate(Matches))",native)
+    for flag in ("StudioHydraulicWitness","StudioHydraulicCloseWitness","StudioSeatWitness","StudioGroundFootprintWitness","StudioGroundLifeWitness","StudioLightingReadback","WildwoodStudioCurtainReview","WayfinderReview"):
+        self.assertIn('TEXT("'+flag+'")',native)
+    for rejected in ("StudioGroundArtTrial","StudioGroundEcologyV2","StudioMossColonies","StudioSteepSlopeMaterial"):
+        self.assertNotIn('TEXT("'+rejected+'")',native)
+    py=(R/"Tools/StudioReviewedPreview.py").read_text()
+    for token in ("ACTUAL_EDITOR_COMPILE_REUSED_EXACT_RELOCATED_DLL","origin_compile_receipt_sha256","source_verified_before_after","original_assets_identical_to_relocated","RELOCATED_MODULES<=seen","origin_editor_exit","relocation is not an independent successful compilation","source_include_closure"):
+        self.assertIn(token,py)
  def test_native_scope_real_mask_and_launcher_interlock(self):
     s=(R/"Source/UnwrittenLands/WildwoodStudio/StudioReviewedPreviewNative.cpp").read_text()
     for t in ("Supported=Bit(Feature::MossColonies)","Genesis::RunningBuild::Revision","GetModuleFilename","DigestFile(ActualModule","AdmitFixture(C,R)","AdmitOwner(C,R,Q)","StudioPlayerProfileV2","WayfinderTest-Studio-V2-Coverage-","WildwoodStudioV2Runtime","SeenKeys.Contains(Lower)","WITH_EDITOR && UE_BUILD_DEVELOPMENT"):

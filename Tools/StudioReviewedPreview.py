@@ -41,6 +41,45 @@ def native_assets(project,seal_path,pin):
     require(actual==seen,"actual complete asset package closure differs from reviewed seal")
     return pin
 
+RELOCATED_MODULES={"Binaries/Win64/UnrealEditor-UnwrittenLands.dll","Binaries/Win64/UnrealEditor-CanopyReview.dll",
+                   "Binaries/Win64/UnrealEditor.modules","Binaries/Win64/UnrealEditor.uclasses","Binaries/Win64/UnwrittenLandsEditor.target"}
+
+def verify_relocated_compile(source,project,cp,c,copy_sha,assets,compile_log):
+    """A real prior compile in another exact copy, not a second compile pass.
+    The serialized copy writer attests origin before/after, and this official
+    launcher rechecks the immutable archived origin receipt and destination
+    bytes. Origin may subsequently evolve without mutating this independent
+    qualified copy; previous receipt/log/image files remain pinned.
+    """
+    require(c.get("local_compile_performed") is False and c.get("origin_source_verified_before_after") is True and c.get("package_built") is False,"explicit relocation scope required")
+    origin=Path(c["origin_project"])
+    require(origin!=project and origin.parent.parent==ROOT/"WildwoodStudioRuntime" and origin.name=="Project","separate ordinary experimental origin required")
+    old=read(pinned(project.parent,c["archived_origin_copy_receipt"],c["origin_copy_receipt_sha256"]))
+    require(old["source"]==source and old["project"]==str(origin) and old["source_tree_sha256"]==cp["source_tree_sha256"] and old["source_include_closure"]==cp["source_include_closure"] and old["project_sha256"]==cp["project_sha256"] and old["private_renderer_sha256"]==cp["private_renderer_sha256"],"origin and relocated source, descriptor, renderer or support identity diverged")
+    prior=read(pinned(ROOT/"Evidence",c["origin_compile_receipt"],c["origin_compile_receipt_sha256"]))
+    require(prior.get("status")=="ACTUAL_EDITOR_COMPILE_ONLY_PASS" and prior.get("source")==source and prior.get("project")==str(origin) and prior.get("copy_receipt_sha256")==c["origin_copy_receipt_sha256"] and prior.get("editor_exit")==0 and prior.get("editor_dll_sha256")==c["editor_dll_sha256"] and prior.get("publication_authority") is False,"exact actual original compilation missing")
+    require(c["editor_log_sha256"]==prior["editor_log_sha256"],"actual compile log seal differs")
+    pinned(ROOT/"Evidence",compile_log,prior["editor_log_sha256"])
+    m=read(pinned(project.parent,c["relocation_manifest"],c["relocation_manifest_sha256"]))
+    require(m.get("source")==source and m.get("origin_project")==str(origin) and m.get("project")==str(project) and m.get("origin_copy_sha256")==c["origin_copy_receipt_sha256"] and m.get("origin_compile_sha256")==c["origin_compile_receipt_sha256"] and m.get("source_tree_sha256")==cp["source_tree_sha256"] and m.get("asset_seal_sha256")==assets and m.get("source_verified_before_after") is True and m.get("original_assets_identical_to_relocated") is True,"exact relocated binary/content source seal absent")
+    require(cp.get("v2_relocation",{}).get("manifest_sha256")==c["relocation_manifest_sha256"],"copy receipt not bound to relocation proof")
+    files=m["runtime_files"];seen=set()
+    for row in files:
+        rel=PurePosixPath(row["path"])
+        require(rel.parts and ".." not in rel.parts and not rel.is_absolute() and str(rel)==row["path"] and str(rel) not in seen,"unsafe duplicate relocated native row")
+        require(str(rel) in RELOCATED_MODULES or str(rel) in {"UnwrittenLands.uproject","Intermediate/GenesisBuild.h"} or rel.parts[0] in {"Source","Tests","Config","Shaders"},"unexpected relocated native path")
+        f=pinned(project,project.joinpath(*rel.parts),row["sha256"])
+        require(f.stat().st_size==row["bytes"],"relocated native file length changed")
+        seen.add(str(rel))
+    require(RELOCATED_MODULES<=seen and {"UnwrittenLands.uproject","Config/DefaultEngine.ini","Intermediate/GenesisBuild.h"}<=seen and any(x.startswith("Source/") for x in seen) and any(x.startswith("Tests/") for x in seen),"incomplete exact relocated module/source closure")
+    actual={f.relative_to(project).as_posix() for folder in ("Source","Tests","Config","Shaders","Binaries/Win64") for f in (project/folder).rglob("*") if f.is_file()}
+    require(actual==seen-{"UnwrittenLands.uproject","Intermediate/GenesisBuild.h"},"unexpected relocated source/module bytes")
+    require('Revision=TEXT("'+source+'")' in (project/"Intermediate/GenesisBuild.h").read_text(encoding="utf8"),"full40 native revision stamp missing")
+    modules=read(project/"Binaries/Win64/UnrealEditor.modules")
+    require(modules.get("Modules")=={"CanopyReview":"UnrealEditor-CanopyReview.dll","UnwrittenLands":"UnrealEditor-UnwrittenLands.dll"} and modules.get("BuildId"),"relocated editor module roster mismatch")
+    require(next(x["sha256"] for x in files if x["path"]=="Binaries/Win64/UnrealEditor-UnwrittenLands.dll")==prior["editor_dll_sha256"],"exact actual main DLL mismatch")
+    require(c.get("editor_exit") is None,"relocation is not an independent successful compilation")
+
 def exact_candidate(source,project,copy_receipt,copy_sha,asset_seal,asset_sha,compiled,compiled_sha,compile_log):
     require(hexstr(source,40),"exact source revision required")
     project=Path(project)
@@ -52,10 +91,16 @@ def exact_candidate(source,project,copy_receipt,copy_sha,asset_seal,asset_sha,co
     pinned(project,project/"Config/DefaultEngine.ini",cp["private_renderer_sha256"])
     assets=native_assets(project,asset_seal,asset_sha)
     c=read(pinned(ROOT/"Evidence",compiled,compiled_sha))
-    require(c.get("status")=="ACTUAL_EDITOR_COMPILE_ONLY_PASS" and c.get("source")==source and c.get("project")==str(project) and c.get("editor_exit")==0 and c.get("publication_authority") is False and c.get("copy_receipt_sha256")==copy_sha,"actual same-source compile only required")
-    pinned(ROOT/"Evidence",compile_log,c["editor_log_sha256"])
+    require(c.get("source")==source and c.get("project")==str(project) and c.get("publication_authority") is False and c.get("copy_receipt_sha256")==copy_sha,"exact candidate compile identity")
+    if c.get("status")=="ACTUAL_EDITOR_COMPILE_ONLY_PASS":
+        require(c.get("editor_exit")==0,"actual candidate compilation failed")
+        pinned(ROOT/"Evidence",compile_log,c["editor_log_sha256"])
+    elif c.get("status")=="ACTUAL_EDITOR_COMPILE_REUSED_EXACT_RELOCATED_DLL":
+        verify_relocated_compile(source,project,cp,c,copy_sha,assets,compile_log)
+    else:
+        raise RuntimeError("actual compile or explicit exact relocated native receipt required")
     dll=pinned(project,project/"Binaries/Win64/UnrealEditor-UnwrittenLands.dll",c["editor_dll_sha256"])
-    return {"source":source,"dll":c["editor_dll_sha256"],"dll_sha1":hashlib.file_digest(dll.open("rb"),"sha1").hexdigest(),"copy":copy_sha,"assets":assets,"project":str(project),"compiled":compiled_sha,"mask":SUPPORTED_MASK}
+    return {"compile_mode":c["status"],"origin_compile_sha256":c.get("origin_compile_receipt_sha256"),"source":source,"dll":c["editor_dll_sha256"],"dll_sha1":hashlib.file_digest(dll.open("rb"),"sha1").hexdigest(),"copy":copy_sha,"assets":assets,"project":str(project),"compiled":compiled_sha,"mask":SUPPORTED_MASK}
 
 def validate_images(receipt,profile):
     images=receipt.get("images");require(isinstance(images,dict) and len(images)>0,"real native image evidence missing")
@@ -68,8 +113,11 @@ def validate_images(receipt,profile):
 def same_fixture(candidate,p,ppin,log):
     q=read(pinned(ROOT/"Evidence",p,ppin));profile=Path(q["profile"])
     require(profile.parent==ROOT/"Tests" and profile.name.startswith("WayfinderTest-Studio-V2-") and profile.resolve()==profile,"separate V2 fixture evidence")
-    for k,v in (("source",candidate["source"]),("project",candidate["project"]),("editor_dll_sha256",candidate["dll"]),("copy_receipt_sha256",candidate["copy"]),("reviewed_v2_mask",SUPPORTED_MASK),("editor_exit",0),("game_exit",0),("publication_authority",False),("saved_journey_authority",False),("package_built",False)):
+    for k,v in (("source",candidate["source"]),("project",candidate["project"]),("editor_dll_sha256",candidate["dll"]),("copy_receipt_sha256",candidate["copy"]),("reviewed_v2_mask",SUPPORTED_MASK),("game_exit",0),("publication_authority",False),("saved_journey_authority",False),("package_built",False)):
         require(q.get(k)==v,"actual same-candidate fixture mismatch: "+k)
+    if candidate["compile_mode"]=="ACTUAL_EDITOR_COMPILE_REUSED_EXACT_RELOCATED_DLL":
+        require(q.get("editor_exit") is None and q.get("origin_editor_exit")==0 and q.get("local_compile_performed") is False and q.get("origin_compile_receipt_sha256")==candidate["origin_compile_sha256"],"relocated fixture must not claim independent compile")
+    else:require(q.get("editor_exit")==0,"actual same-project compile missing")
     require(q.get("reviewed_v2_asset_seal_sha256")==candidate["assets"],"exact candidate assets mismatch")
     data=pinned(ROOT/"Evidence",log,q["actual_log_sha256"]).read_text(errors="replace")
     require("STUDIO_LOCAL_PREVIEW policy=V2 cc0=1 ground_art=0 typed_mask=4 private_journey=1" in data and "STUDIO_LOCAL_PREVIEW policy=V1" not in data and "STUDIO_GROUND_ART_TRIAL admitted=" not in data,"actual exact typed route logs required")
@@ -129,8 +177,11 @@ def launch_arguments(candidate,kind,manifest_receipt,profile,editor,log,proof=No
     prof=Path(profile)
     require(prof.resolve()==prof and ((kind=="owner" and prof==ROOT/"StudioPlayerProfileV2" and not coverage) or (kind=="fixture" and prof.parent==ROOT/"Tests" and prof.name.startswith("WayfinderTest-Studio-V2-") and not prof.exists())),"exact isolated profile")
     require(Path(log).parent==ROOT/"Evidence" and not Path(log).exists(),"fresh log required")
-    args=[str(editor),str(p/"UnwrittenLands.uproject"),"/Game/UnwrittenLands/Worlds/Maps/L_Windward?game=/Script/UnwrittenLands.HorizonMode"+("?WildwoodStudio01" if coverage else ""),"-game","-WildwoodStudioProject","-StudioLocalPreviewV2","-SaveToUserDir","-NoLiveCoding","-NoAutoRecompile","-NoP4","-NoRestoreOpenAssets","-NoSplash","-Windowed","-ForceRes","-ResX=2560","-ResY=1600",f"-UserDir={prof}",f"-AbsLog={log}",f"-StudioV2ManifestSHA1={manifest_receipt['sha1']}"]
-    if kind=="fixture":args+=["-Unattended","-RenderOffscreen","-AudioRenderOffscreen","-WaymarkTest","-NoSound","-WildwoodStudioCoverage" if coverage else "-WildwoodStudioReview"]
+    args=[str(editor),str(p/"UnwrittenLands.uproject"),"/Game/UnwrittenLands/Worlds/Maps/L_Windward?game=/Script/UnwrittenLands.HorizonMode"+("?WildwoodStudio01" if coverage else ""),"-game","-WildwoodStudioProject","-StudioLocalPreviewV2","-SaveToUserDir","-NoLiveCoding","-NoAutoRecompile","-NoP4","-NoRestoreOpenAssets","-NoSplash","-Windowed","-ForceRes",("-ResX=1280" if kind=="fixture" else "-ResX=2560"),("-ResY=720" if kind=="fixture" else "-ResY=1600"),f"-UserDir={prof}",f"-AbsLog={log}",f"-StudioV2ManifestSHA1={manifest_receipt['sha1']}"]
+    if kind=="fixture":
+        args+=["-Unattended","-RenderOffscreen","-AudioRenderOffscreen","-WaymarkTest","-NoSound","-WildwoodStudioCoverage" if coverage else "-WildwoodStudioReview",
+               "-WayfinderReview","-StudioSeatWitness","-StudioGroundFootprintWitness","-StudioGroundLifeWitness","-StudioLightingReadback"]
+        args+=(["-StudioHydraulicWitness","-StudioHydraulicCloseWitness"] if coverage else ["-WildwoodStudioCurtainReview"])
     return args
 
 def cli():

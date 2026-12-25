@@ -57,12 +57,24 @@ Mask ReadScope()
         TEXT("NoSplash"),TEXT("Windowed"),TEXT("ForceRes"),TEXT("NoStartupMovies"),TEXT("NoSound"),TEXT("AudioRenderOffscreen"),
         TEXT("Unattended"),TEXT("RenderOffscreen"),TEXT("WaymarkTest"),TEXT("WildwoodStudioReview"),TEXT("WildwoodStudioCoverage"),
         TEXT("UserDir"),TEXT("ResX"),TEXT("ResY"),TEXT("AbsLog"),TEXT("StudioV2ManifestSHA1")};
+    const TArray<FString> CommonWitnesses={TEXT("WayfinderReview"),TEXT("StudioSeatWitness"),TEXT("StudioGroundFootprintWitness"),TEXT("StudioGroundLifeWitness"),TEXT("StudioLightingReadback")};
+    const TArray<FString> GeographyWitnesses={TEXT("StudioHydraulicWitness"),TEXT("StudioHydraulicCloseWitness")};
+    const TArray<FString> MenuWitnesses={TEXT("WildwoodStudioCurtainReview")};
+    // Only an already admitted disposable route may request these existing
+    // read-only observations. The owner cannot carry a witness flag.
     TSet<FString> SeenKeys;
     for(const FString& S:Switches){
         FString Key,Value;
         if(!S.Split(TEXT("="),&Key,&Value))Key=S;
         const FString Lower=Key.ToLower();if(SeenKeys.Contains(Lower))return PublicDefault;SeenKeys.Add(Lower);
-        if(!Allowed.ContainsByPredicate([&](const FString& A){return A.Equals(Key,ESearchCase::IgnoreCase);}))return PublicDefault;
+        const auto Matches=[&](const FString& A){return A.Equals(Key,ESearchCase::IgnoreCase);};
+        const bool Observation=Fixture&&Value.IsEmpty()&&(CommonWitnesses.ContainsByPredicate(Matches)||
+            (Geo&&GeographyWitnesses.ContainsByPredicate(Matches))||(Menu&&MenuWitnesses.ContainsByPredicate(Matches)));
+        if(!Observation&&!Allowed.ContainsByPredicate(Matches))return PublicDefault;
+    }
+    if(Fixture){
+        for(const FString& Flag:CommonWitnesses)if(!FParse::Param(Args,*Flag))return PublicDefault;
+        for(const FString& Flag:(Geo?GeographyWitnesses:MenuWitnesses))if(!FParse::Param(Args,*Flag))return PublicDefault;
     }
     FString Expected;
     if(!FParse::Value(Args,TEXT("StudioV2ManifestSHA1="),Expected)||!HexText(Expected,40))return PublicDefault;
