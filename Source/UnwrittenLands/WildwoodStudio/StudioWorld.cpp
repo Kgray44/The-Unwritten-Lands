@@ -43,6 +43,7 @@
 #include "StudioGroundLifeNative.h"
 #include "StudioPhotographicHeightReliefNative.h"
 #include "StudioLightingStudy.h"
+#include "StudioMicroclimateNative.h"
 #include "StudioCC0TrialNative.h"
 #include "StudioCC0ProductionTextures.h"
 #include "StudioBermudaTrialNative.h"
@@ -96,6 +97,7 @@ struct FWildwoodStudioRun
     bool LocalAirTrial=false;
 #endif
     WildwoodStudio::FStudioReferenceKey Lighting;
+    WildwoodStudio::MicroclimateNative::FOwner Microclimate;
     WildwoodStudio::FStudioCC0Trial CC0Trial;
     WildwoodStudio::FStudioCC0ProductionTextures CC0Textures;
     WildwoodStudio::FStudioBermudaTrial BermudaTrial;
@@ -601,6 +603,7 @@ bool AIsland::BuildStudio()
     // FindSun already bound the existing map owner in AIsland::BeginPlay;
     // AIsland::Tick retains ordinary clock/rain updates. No new light owner.
     if(!Run.Lighting.Begin(*GetWorld(),Sun.Get(),Fill.Get(),Mist.Get(),{DayAngle,DayTemperature,DayUsesTemperature,DayIntensity,DayFill}))return false;
+    if(!Run.Microclimate.Begin(*this,Mist.Get()))return false;
     WildwoodStudio::TerrainRecipe Spec;Spec.Seed=StudioSeed;Spec.HalfExtentM=StudioExtent;Spec.CellM=4.;
     Spec.ReliefM=84.;Spec.MicroReliefM=.42;Spec.FineReliefM=.055;
     const bool RockShelfTrial=FParse::Param(FCommandLine::Get(),TEXT("StudioRockShelfReliefTrial"));
@@ -948,6 +951,10 @@ void AIsland::AdvanceStudio(float Delta)
     auto& Run=*StudioRun;APlayerController* PC=UGameplayStatics::GetPlayerController(this,0);
     APawn* Walker=PC?PC->GetPawn().Get():nullptr;if(!Walker)return;
     const double Now=GetWorld()->GetTimeSeconds();
+    if(Run.Microclimate.Enabled){
+        const auto Sample=[&](double X,double Y){const auto P=PhysicalSite(Run,X,Y);return Radiance::Microclimate::Ground{P.Valid,P.Wet,P.HeightM,P.WaterSurfaceM,P.WaterDepthM,P.Moisture,P.CanopyPotential};};
+        if(!Run.Microclimate.Tick(*this,Sample)){UE_LOG(LogTemp,Error,TEXT("STUDIO_MICROCLIMATE_FAIL actual local owner/surface readback"));Run.Microclimate.End(*this);FPlatformMisc::RequestExitWithStatus(false,1);return;}
+    }
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     if(Run.LocalAirTrial&&StreamWater)Run.LocalAirTexture.Tick(*this,Walker->GetActorLocation(),*StreamWater);
 #endif
@@ -1159,6 +1166,7 @@ void AIsland::EndStudio()
     StudioRun->ShrubPopulation.End(*this);
     StudioRun->BermudaTrial.End(*this);
     StudioRun->PhotoRelief.End(*this);
+    StudioRun->Microclimate.End(*this);
     StudioRun->GroundLife.End();
     StudioRun->CC0Trial.End();
     StudioRun->CC0Textures.End();
