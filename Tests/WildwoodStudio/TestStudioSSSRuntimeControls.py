@@ -6,6 +6,11 @@ class Test(unittest.TestCase):
   s=(R/'Source/UnwrittenLands/WildwoodStudio/StudioSSSTrial.h').read_text()
   for a in ['WITH_EDITOR && UE_BUILD_DEVELOPMENT','NM_Standalone','FApp::IsUnattended()','StudioGroundMaterialPhysicsWitness','StudioGroundTransmissionWitness','StudioSSSControlAdmission.txt','83d9efd04c787252422cf9b351fda92638bd4a3b16019c8557da10829a5391d8','Arm::Invalid','Arm::Ordinary']:self.assertIn(a,s)
   self.assertEqual(s.count('/Game/Foundry/StudioSSSDerivative/MI_'),4)
+ def test_owner_preview_rejects_trial_even_without_companion_flags(self):
+  s=(R/'Source/UnwrittenLands/WildwoodStudio/StudioRoute.h').read_text()
+  self.assertIn('TEXT("StudioGroundSSSControl")',s)
+  self.assertIn('FParse::Value(Args,TEXT("StudioGroundSSSArm="),Value)',s)
+  self.assertIn('if(ReviewedV2Requested())return ReviewedV2CommandMask()!=ReviewedPreview::PublicDefault',s)
  def test_bind_and_actual_witness(self):
   d=R/'Source/UnwrittenLands/WildwoodStudio'
   a=(d/'ForestArtNative.cpp').read_text();b=(d/'StudioWorld.cpp').read_text()
