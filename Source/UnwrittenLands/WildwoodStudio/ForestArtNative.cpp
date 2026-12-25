@@ -319,6 +319,26 @@ bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error,FStudioWindModeLease& 
     const bool SwardPilot=FParse::Param(FCommandLine::Get(),TEXT("StudioGrassSwardPilot")),SwardLush=FParse::Param(FCommandLine::Get(),TEXT("StudioGrassSwardLush"));
     if((SwardPilot||SwardLush)&&(!Measured.CanopyGroundResponse||(SwardPilot&&SwardLush)||Measured.GroundArtTrial||!FParse::Param(FCommandLine::Get(),TEXT("StudioCC0Production"))||!FParse::Param(FCommandLine::Get(),TEXT("StudioSeatWitness")))){Error=TEXT("Grass sward requires exact isolated canopy response and one tier");return false;}
     Measured.GrassSwardTier=SwardLush?2u:SwardPilot?1u:0u;
+    const TCHAR* Args=FCommandLine::Get();
+    const bool FernTrial=FParse::Param(Args,TEXT("StudioFernNaturalScale")),FernReadback=FParse::Param(Args,TEXT("StudioFernScaleReadback"));
+    if(FernTrial||FernReadback){
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        FString Dir;
+        if(!FernReadback||!FApp::IsUnattended()||ReviewedV2Requested()||!Measured.CC0Production||Measured.GroundArtTrial||Measured.MossColonies||
+            Measured.CanopyGroundResponse||SwardPilot||SwardLush||FParse::Param(Args,TEXT("StudioSlopePockets"))||
+            FParse::Param(Args,TEXT("StudioLitterDrifts"))||FParse::Param(Args,TEXT("StudioBiomePopulationTrial"))||
+            !FParse::Param(Args,TEXT("WildwoodStudioCoverage"))||!FParse::Param(Args,TEXT("WildwoodStudioProject"))||
+            !FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Param(Args,TEXT("StudioSeatWitness"))||
+            !FParse::Param(Args,TEXT("StudioCC0Production"))||!FParse::Param(Args,TEXT("WaymarkTest"))||
+            !FParse::Param(Args,TEXT("SaveToUserDir"))||!FParse::Value(Args,TEXT("UserDir="),Dir)||
+            !FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))||
+            !FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-FernScale-")))
+        {Error=TEXT("Native fern-scale experiment requires isolated coverage and exact independent sources");return false;}
+#else
+        Error=TEXT("Native fern-scale experiment unavailable outside isolated editor review");return false;
+#endif
+    }
+    Measured.FernNaturalScale=FernTrial;
     Measured.SlopePockets=Measured.CC0Production&&FParse::Param(FCommandLine::Get(),TEXT("StudioSlopePockets"));Out=Measured;return true;
 }
 #if UE_BUILD_DEVELOPMENT
@@ -719,9 +739,17 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
             }
             if(Alder)UE_LOG(LogTemp,Display,TEXT("STUDIO_ALDER_BATCH variant=%u source=%s material=%s wpo=%d actual_native_scale=1 count=%d"),
                 Group.Variant,Package,Sources::AlderWindLeaf,int32(Batch->bEvaluateWorldPositionOffset),Batch->GetInstanceCount());
+            const bool FernReadback=Group.Kind==Role::Fern&&FParse::Param(FCommandLine::Get(),TEXT("StudioFernScaleReadback"));
+            double FernMinScale=1.e20,FernMaxScale=0.,FernMeanScale=0.;int32 FernPoseCount=0;
             for(int32 I=0;I<Poses.Num();++I)
             {
                 FTransform Actual;if(!Batch->GetInstanceTransform(I,Actual,false)||!SamePose(Actual,Poses[I]))return Fail(TEXT("Native scan pose readback failed"));
+                if(FernReadback){
+                    const FVector NativeScale=Actual.GetScale3D();
+                    if(Group.How!=Contact::Rooted||Batch->GetCollisionEnabled()!=ECollisionEnabled::NoCollision||
+                        (!FMath::IsNearlyEqual(NativeScale.X,NativeScale.Y,.0001)||!FMath::IsNearlyEqual(NativeScale.X,NativeScale.Z,.0001))||!FMath::IsNearlyEqual(NativeScale.X,Group.Items[I].Scale,.0001))return Fail(TEXT("Actual rooted fern scale differs from planned uniform source"));
+                    FernMinScale=FMath::Min(FernMinScale,NativeScale.X);FernMaxScale=FMath::Max(FernMaxScale,NativeScale.X);FernMeanScale+=NativeScale.X;++FernPoseCount;
+                }
                 const auto& P=Group.Items[I];
                 if(P.OriginalVisualRole!=Role::Count)
                 {
@@ -761,6 +789,11 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                     Out.SeatedItems.Add(MoveTemp(Item));
                 }
                 const FMatrix44f Matrix(Actual.ToMatrixWithScale());Out.PoseDigest=FCrc::MemCrc32(&Matrix,sizeof(Matrix),Out.PoseDigest);
+            }
+            if(FernReadback){
+                if(FernPoseCount!=Batch->GetInstanceCount()||FernPoseCount<=0)return Fail(TEXT("Incomplete actual fern scale readback"));
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_FERN_SCALE_BATCH tile=%d,%d variant=%u count=%d scale_min=%.6f scale_max=%.6f scale_mean=%.6f width_max_m=%.6f depth_max_m=%.6f height_max_m=%.6f native_uniform=1 rooted=1 collision=0"),
+                    Plan.X,Plan.Y,Group.Variant,FernPoseCount,FernMinScale,FernMaxScale,FernMeanScale/double(FernPoseCount),Bounds.GetSize().X*.01*FernMaxScale,Bounds.GetSize().Y*.01*FernMaxScale,Bounds.GetSize().Z*.01*FernMaxScale);
             }
         }
         Out.Instances+=unsigned(Poses.Num());
