@@ -14,6 +14,7 @@
 #include "GroundArtCandidate.h"
 #include "HanamiSpringFloor.h"
 #include "HanamiSpringHabitatV8.h"
+#include "HanamiMeadowV9.h"
 namespace WildwoodStudio::ForestArt
 {
 // Authored assembly grammar, separate from the original Wildwood generation.
@@ -90,6 +91,7 @@ struct CrownMetrics
     bool ShadeCoverage=false; // independent bounded near presentation plan only
     bool ShadeUnderstory=false; // isolated native visual trial, never default
     bool HanamiSpringHabitatV8=false; // private V7 mapped ground composition only
+    bool HanamiMeadowV9=false; // separate coverage-directed near-only patch revision
     bool OakCohort=false; double OakProxyRadiusM=0.,OakProxyHalfHeightM=0.;
     bool Yoshino=false;double YoshinoProxyRadiusM=0.,YoshinoProxyHalfHeightM=0.,YoshinoProxyEmbedM=0.;
     bool IndyAdult=false;double IndyAdultRadiusM=0.,IndyAdultHalfM=0.,IndyAdultEmbedM=0.,IndyAdultSeatM=0.;
@@ -130,6 +132,7 @@ struct TilePlan
     unsigned GroundAccents=0,GroundAccentRejected=0,GroundVariantReplaced=0;
     unsigned GeologySampled=0,GeologyHabitat=0,GeologyRollRejected=0,GeologyFitRejected=0,GeologyClearanceRejected=0;
     unsigned GrassSwardTier=0,GrassSwardTarget=0,GrassSwardRequested=0,GrassSwardAccepted=0,GrassSwardParents=0;double GrassSwardAreaM2=0.,GrassSwardEnvelopeM2=0.;
+    unsigned HanamiV9Patches=0,HanamiV9ReachedEnvelopeGoal=0;
     unsigned MossColonyRequested=0,MossColonyAccepted=0,MossColonyRejected=0;
     unsigned ShadeUnderstoryRequested=0,ShadeUnderstoryAccepted=0;std::array<unsigned,4> ShadeUnderstoryRoles{};double ShadeUnderstoryEnvelopeM2=0.;
     std::vector<Placement> ShadePresentation;
@@ -690,6 +693,73 @@ template<class Sampler,class Clear> void AppendGrassSward(TilePlan& Plan,std::ui
         if(Existing==ClusterCount.end())ClusterCount.emplace_back(C.Item.ParentId,1);else ++Existing->second;
     }
     Plan.GrassSwardParents=unsigned(ClusterCount.size());
+}
+// Separate V9 proposal; V8 sward path is not appended. Source dimensions
+// and scales are unchanged; local patches are sampled and filled rather
+// than distributing isolated children over every eligible tile.
+template<class Sampler,class Clear> void AppendHanamiMeadowV9(TilePlan& Plan,std::uint64_t Seed,const Sampler& sample,const Clear& clear,const CrownMetrics& Metrics,const std::vector<Placement>& Crowns,const std::vector<Placement>& Midstory)
+{
+    namespace M=HanamiMeadowV9;
+    if(!Metrics.HanamiMeadowV9||!Metrics.HanamiSpringHabitatV8||!Metrics.CC0Production||Metrics.GroundArtTrial||Metrics.GrassSwardTier!=3)return;
+    Plan.GrassSwardTier=3;
+    const double MinX=Plan.X*TileM,MinY=Plan.Y*TileM;
+    const auto Patch=[&](double X,double Y){const double WX=2.*(Region(X,Y,13.,Seed,0xcad821ull)-.5),WY=2.*(Region(X,Y,13.,Seed,0xcad822ull)-.5);return .76*Region(X+WX,Y+WY,6.,Seed,0xcad823ull)+.24*Region(X,Y,2.4,Seed,0xcad824ull);};
+    const auto Light=[&](double X,double Y,const Site& H){return GroundLightAt(X,Y,H,Metrics,Crowns,Midstory);};
+    const auto Eligible=[&](double X,double Y,const Site& H){return M::Eligible(H,Light(X,Y,H),Patch(X,Y));};
+    std::vector<Placement> Parents;for(const auto& P:Plan.Items)if(P.Kind==Role::Grass&&P.Group==Assembly::GroundMass&&P.GroundCanopyLight>=.60)Parents.push_back(P);
+    if(Parents.empty())return;
+    const auto Parent=[&](double X,double Y)->const Placement*{const Placement* Best=nullptr;double Dist=M::ParentReachM;for(const auto& P:Parents){const double D=std::hypot(P.X-X,P.Y-Y);if(D<Dist||(D==Dist&&Best&&P.Id<Best->Id)){Best=&P;Dist=D;}}return Best;};
+    double Mean=0.;unsigned Sources=0;for(unsigned V=0;V<3;++V)if(const auto* D=Metrics.Scan(Role::Grass,V)){Mean+=Ecology::GrassEnvelope(D->WidthM,D->DepthM,1.);++Sources;}if(!Sources)return;Mean/=Sources;
+    struct FPatch{int I,J;double X,Y,Rank;std::uint64_t Id;};std::vector<FPatch> Patches;
+    const int N=int(TileM/M::PatchM);
+    for(int J=0;J<N;++J)for(int I=0;I<N;++I){
+        const double X=MinX+I*M::PatchM,Y=MinY+J*M::PatchM,CX=X+1.,CY=Y+1.;
+        const Site H=sample(CX,CY);const auto Id=Key(Plan.X*N+I,Plan.Y*N+J,Seed,0x48414e395041ull);
+        if(Parent(CX,CY)&&Eligible(CX,CY,H))Patches.push_back({I,J,X,Y,.72*Patch(CX,CY)+.20*Light(CX,CY,H)+.08*Unit(Id),Id});
+    }
+    std::sort(Patches.begin(),Patches.end(),[](const auto& A,const auto& B){return A.Rank!=B.Rank?A.Rank>B.Rank:A.Id<B.Id;});
+    std::vector<std::uint64_t> UsedParents;
+    for(const auto& Cell:Patches){
+        if(Plan.HanamiV9Patches>=M::PatchCap||Plan.GrassSwardAccepted>=M::RootCap)break;
+        double Area=0.;constexpr double AreaStep=.25;
+        for(double DY=.125;DY<M::PatchM;DY+=AreaStep)for(double DX=.125;DX<M::PatchM;DX+=AreaStep){const double X=Cell.X+DX,Y=Cell.Y+DY;const Site H=sample(X,Y);if(Parent(X,Y)&&Eligible(X,Y,H))Area+=AreaStep*AreaStep;}
+        const unsigned Target=M::Requested(Area,Mean);if(!Target)continue;
+        struct FCandidate{Placement Item;double Rank,Envelope;};std::vector<FCandidate> Candidates;
+        // Patch-local staggered lattice: signed patch identity is independent
+        // of resident ordering, and roots keep original 9cm clearance.
+        for(int J=0;J<9;++J)for(int I=0;I<9;++I){
+            const auto K=Mix(Cell.Id^Mix(unsigned(J*9+I)^0x48414e39524full));
+            const double X=Cell.X+.12+I*M::CandidatePitchM+.025*(Unit(K^1ull)-.5),Y=Cell.Y+.12+J*M::CandidatePitchM+.025*(Unit(K^2ull)-.5);
+            if(X<Cell.X+.10||X>Cell.X+M::PatchM-.10||Y<Cell.Y+.10||Y>Cell.Y+M::PatchM-.10)continue;
+            const auto* P0=Parent(X,Y);if(!P0)continue;
+            const Site H=sample(X,Y);const double L=Light(X,Y,H);if(!Eligible(X,Y,H)||!Safe(H,.40,1.4))continue;
+            const unsigned V=unsigned(K%3);const auto* D=Metrics.Scan(Role::Grass,V);if(!D)continue;
+            const double Scale=HanamiSpringHabitat::GrassScale(Unit(K^3ull)),Radius=M::RootRadiusM;
+            Placement P{Mix(K^0x48414e395345ull),P0->Id,Assembly::GrassSward,Role::Grass,V,X,Y,H.HeightM-.01,H.NormalX,H.NormalY,H.NormalZ,2.*Pi*Unit(K^4ull),Scale,0.,Radius,.01,Contact::Rooted};
+            P.ParentId=P0->Id;P.GrassSwardLight=L;
+            bool Fits=clear(P);for(unsigned A=0;A<8&&Fits;++A){const double Theta=2.*Pi*A/8.,DX=Radius*std::cos(Theta),DY=Radius*std::sin(Theta);const auto Q=sample(X+DX,Y+DY);const double Plane=H.HeightM-(H.NormalX*DX+H.NormalY*DY)/H.NormalZ;if(!M::Eligible(Q,L,Patch(X+DX,Y+DY))||std::abs(Q.HeightM-Plane)>.035)Fits=false;}
+            for(const auto& Old:Crowns)if(PhysicalConflict(P,Old)){Fits=false;break;}
+            for(const auto& Old:Midstory)if(PhysicalConflict(P,Old)){Fits=false;break;}
+            for(const auto& Old:Plan.Items){if(Old.Id==P.Id||PhysicalConflict(P,Old)){Fits=false;break;}if(Old.Kind==Role::Fern){const auto* FD=Metrics.Scan(Old.Kind,Old.Variant);if(FD&&std::hypot(X-Old.X,Y-Old.Y)<.40*std::max(FD->WidthM,FD->DepthM)*Old.Scale){Fits=false;break;}}}
+            if(Fits)Candidates.push_back({P,.65*Patch(X,Y)+.25*L+.10*Unit(K^5ull),Ecology::GrassEnvelope(D->WidthM,D->DepthM,Scale)});
+        }
+        Plan.GrassSwardRequested+=unsigned(Candidates.size());
+        std::sort(Candidates.begin(),Candidates.end(),[](const auto& A,const auto& B){return A.Rank!=B.Rank?A.Rank>B.Rank:A.Item.Id<B.Item.Id;});
+        std::vector<FCandidate> Accepted;double Sum=0.;
+        for(const auto& C:Candidates){
+            if(Accepted.size()>=M::PerPatchCap||Plan.GrassSwardAccepted+Accepted.size()>=M::RootCap||Sum>=Area*M::FootprintGoal)break;
+            bool Blocked=false;for(const auto& Prior:Accepted)if(Prior.Item.Id==C.Item.Id||PhysicalConflict(C.Item,Prior.Item)){Blocked=true;break;}if(Blocked)continue;
+            Accepted.push_back(C);Sum+=C.Envelope;
+        }
+        // No isolated dots: accept a coherent physical patch only when at
+        // least 12 roots and a meaningful lower envelope proxy are achieved.
+        if(Accepted.size()<12||Sum<Area*.30)continue;
+        ++Plan.HanamiV9Patches;Plan.GrassSwardAreaM2+=Area;
+        if(Sum>=Area*M::FootprintGoal)++Plan.HanamiV9ReachedEnvelopeGoal;
+        Plan.GrassSwardTarget+=Target;
+        for(const auto& C:Accepted){Plan.Items.push_back(C.Item);++Plan.GrassSwardAccepted;Plan.GrassSwardEnvelopeM2+=C.Envelope;if(std::find(UsedParents.begin(),UsedParents.end(),C.Item.ParentId)==UsedParents.end())UsedParents.push_back(C.Item.ParentId);}
+    }
+    Plan.GrassSwardTarget=std::min(M::RootCap,Plan.GrassSwardTarget);Plan.GrassSwardParents=unsigned(UsedParents.size());
 }
 // Named biome admission preserves the planner's existing physical contact,
 // stable tile ownership and parent reservation. Unsupported mature hardwood/
@@ -1796,7 +1866,8 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
         // Still the same canonical owners, caps and signed cells; create
         // low shade children before the separate open-meadow sward budget.
         AppendShadeUnderstory(plan,seed,sample,Accept,*metrics,crowns,midstory);
-        AppendGrassSward(plan,seed,sample,Accept,*metrics,crowns,midstory);
+        if(metrics->HanamiMeadowV9)AppendHanamiMeadowV9(plan,seed,sample,Accept,*metrics,crowns,midstory);
+        else AppendGrassSward(plan,seed,sample,Accept,*metrics,crowns,midstory);
     }else if(denseGround&&ecology&&metrics&&metrics->ShadeUnderstory&&!farOnly)AppendShadeUnderstory(plan,seed,sample,Accept,*metrics,crowns,midstory);
     if(denseGround&&ecology&&metrics&&metrics->ShadeCoverage&&!farOnly)PlanShadeCoverage(plan,seed,sample,Accept,*metrics,crowns,midstory);
     std::sort(plan.Items.begin(),plan.Items.end(),[](const Placement& a,const Placement& b){return a.Id<b.Id;});

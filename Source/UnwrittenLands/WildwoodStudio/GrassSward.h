@@ -5,7 +5,7 @@ namespace WildwoodStudio::Ecology
 {
 // Conservative horizontal authored mesh ellipse, not optical blade opacity.
 inline double GrassEnvelope(double Width,double Depth,double Scale){return .7853981633974483*Width*Depth*Scale*Scale;}
-inline unsigned GrassSwardCap(unsigned Tier){return Tier==1?64u:Tier==2?256u:0u;}
+inline unsigned GrassSwardCap(unsigned Tier){return Tier==1?64u:Tier==2?256u:Tier==3?512u:0u;}
 inline unsigned GrassSwardTarget(unsigned Tier,double SuitableArea,double MeanEnvelope)
 {
     if(!GrassSwardCap(Tier)||!std::isfinite(SuitableArea+MeanEnvelope)||SuitableArea<=0.||MeanEnvelope<=.02)return 0;
