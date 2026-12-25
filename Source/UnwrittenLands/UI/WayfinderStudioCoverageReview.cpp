@@ -20,6 +20,8 @@
 #include "Engine/Texture2D.h"
 #include "Materials/MaterialInterface.h"
 #include "Materials/Material.h"
+#include "Materials/MaterialParameterCollection.h"
+#include "Materials/MaterialParameterCollectionInstance.h"
 #include "Engine/SkeletalMesh.h"
 #include "Components/InstancedSkinnedMeshComponent.h"
 #include "InputKeyEventArgs.h"
@@ -128,6 +130,18 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     const auto Tap=[&](FKey K){GameKey(K,true);GameKey(K,false);};
     const auto IsCaptureReady=[&](const TCHAR* Suffix){return CaptureReady.Poll(FString(SceneName)+Suffix);};
     const auto ReadSurfaceSlots=[&](const TCHAR* Suffix){
+        // Distinct actual MegaPlant health/season collection, not the separate
+        // MSPresets Alder wind MPC. Do not write season, weather or tint.
+        constexpr TCHAR SeasonPath[]=TEXT("/Game/Megaplant_Library/RuntimeMaterials/SampleAssets/Materials/MaterialFunctions/MPC_GlobalFoliageActor.MPC_GlobalFoliageActor");
+        auto* SeasonCollection=LoadObject<UMaterialParameterCollection>(nullptr,SeasonPath);
+        auto* SeasonLive=SeasonCollection?GetWorld()->GetParameterCollectionInstance(SeasonCollection):nullptr;
+        if(!SeasonCollection||SeasonCollection->GetPathName()!=SeasonPath||!SeasonLive)return false;
+        bool FoundHealth=false,FoundSeason=false;float LiveHealth=0.f,LiveSeason=0.f;
+        const float DefaultHealth=SeasonCollection->GetScalarParameterDefaultValue(FName(TEXT("Health")),FoundHealth);
+        const float DefaultSeason=SeasonCollection->GetScalarParameterDefaultValue(FName(TEXT("Season Strength")),FoundSeason);
+        if(!FoundHealth||!FoundSeason||!SeasonLive->GetScalarParameterValue(FName(TEXT("Health")),LiveHealth)||!SeasonLive->GetScalarParameterValue(FName(TEXT("Season Strength")),LiveSeason)||
+            !FMath::IsFinite(DefaultHealth)||!FMath::IsFinite(DefaultSeason)||!FMath::IsFinite(LiveHealth)||!FMath::IsFinite(LiveSeason))return false;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_SURFACE_SEASON scene=%s shot=%s collection=%s default_health=%.8f default_season=%.8f live_health=%.8f live_season=%.8f read_only=1"),SceneName,Suffix,*SeasonCollection->GetPathName(),DefaultHealth,DefaultSeason,LiveHealth,LiveSeason);
         TInlineComponentArray<UInstancedSkinnedMeshComponent*> Batches(Site);
         TSet<FString> Observed;int32 Registered=0;
         for(auto* Batch:Batches){

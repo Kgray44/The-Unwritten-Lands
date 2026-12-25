@@ -38,6 +38,9 @@ def shot_proof(raw,scene,shot,target,ev):
     req(render,'actual frame-local render family buffer/pose/EV missing')
     ready=[x for x in rows(raw,'STUDIO_CAPTURE_READY') if x['stage']==scene+shot and abs(int(x['frame'])-frame)<=24 and all(x[k]=='0' for k in ('shaders','assets','compiling')) and int(x['streak'])>=8]
     req(ready,'actual settled capture readiness missing')
+    season=one((x for x in rows(raw,'STUDIO_SURFACE_SEASON') if x['scene']==scene and x['shot']==shot),'actual MegaPlant world collection readback missing')
+    req(season['collection']=='/Game/Megaplant_Library/RuntimeMaterials/SampleAssets/Materials/MaterialFunctions/MPC_GlobalFoliageActor.MPC_GlobalFoliageActor' and season['read_only']=='1','wrong world collection/read-only state')
+    values={k:float(season[k]) for k in ('default_health','default_season','live_health','live_season')};req(all(math.isfinite(v) for v in values.values()),'actual finite health/season readback')
     slot=[x for x in rows(raw,'STUDIO_SURFACE_SLOT') if x['scene']==scene and x['shot']==shot]
     summary=one((x for x in rows(raw,'STUDIO_SURFACE_SLOT_SUMMARY') if x['scene']==scene and x['shot']==shot),'unique actual resident slot summary')
     req(int(summary['actual_registered'])>0 and int(summary['unique_bindings'])==len(slot)>0,'actual resident slot counts')
@@ -45,7 +48,7 @@ def shot_proof(raw,scene,shot,target,ev):
     for x in slot:
         req(all(x[k].startswith('/Game/') for k in ('source','source_material','effective','master')) and all(x[k] in ('0','1') for k in ('same_source','two_sided','default_lit','foliage')) and int(x['slot'])>=0 and int(x['blend'])>=0,'actual typed native binding incomplete')
         req((x['source_material']==x['effective'])==(x['same_source']=='1'),'source/effective material mismatch')
-    return {'scene':scene,'shot':shot,'target':target,'frame':frame,'eye':eye,'rotation':rot,'pawn':pawn,'fov':fov,'render_frames':[int(x['frame']) for x in render],'actual_bindings':slot,'registered_batches':int(summary['actual_registered'])}
+    return {'scene':scene,'shot':shot,'target':target,'frame':frame,'eye':eye,'rotation':rot,'pawn':pawn,'fov':fov,'render_frames':[int(x['frame']) for x in render],'actual_bindings':slot,'actual_megaplant_season':values,'registered_batches':int(summary['actual_registered'])}
 
 def inspect(raw,profile,target,ev,expected_build):
     from PIL import Image
@@ -65,6 +68,7 @@ def compare(control,trial):
     req(control['target']=='Lit' and trial['target'] in TARGETS and control['ev']==trial['ev'],'actual paired targets/EV')
     for key,a in control['shots'].items():
         b=trial['shots'][key];req(close(a['eye'],b['eye'],2.) and close(a['rotation'],b['rotation'],.05) and close(a['pawn'],b['pawn'],2.) and abs(a['fov']-b['fov'])<=.01,'actual camera pose mismatch '+key)
+        req(a['actual_megaplant_season']==b['actual_megaplant_season'],'actual health/season changed '+key)
         # Registered slot inventories may vary with streaming; don't infer exact
         # pixels from these rows. Compare effective materials for common bindings.
         k=lambda x:(x['source'],x['slot']);aa={k(x):x for x in a['actual_bindings']};bb={k(x):x for x in b['actual_bindings']};req(aa.keys()&bb.keys(),'actual common mesh slots missing')
