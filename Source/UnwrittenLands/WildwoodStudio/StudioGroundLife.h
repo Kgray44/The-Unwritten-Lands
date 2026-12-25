@@ -1,5 +1,6 @@
 #pragma once
 #include "StudioTerrain.h"
+#include "StudioDuffBeds.h"
 #include "../Verdant/Arbor/Litter.h"
 #include "../Verdant/Zephyr/GroundContact.h"
 #include <vector>
@@ -9,7 +10,7 @@ namespace WildwoodStudio::GroundLife
 // Extra tiny contact debris only; not a replacement for scanned ground art.
 // Each exact existing Arbor profile is already authored with footprint/relief
 // tolerance and twig fracture geometry. Separate seed stream from all forest IDs.
-struct Litter {std::uint64_t Id{};unsigned Code{};double X{},Y{},Z{},NX{},NY{},NZ{1.},Yaw{},Scale{1.};std::uint64_t DriftParent{},DriftCluster{};unsigned DriftKind{};bool operator==(const Litter&)const=default;};
+struct Litter {std::uint64_t Id{};unsigned Code{};double X{},Y{},Z{},NX{},NY{},NZ{1.},Yaw{},Scale{1.};std::uint64_t DriftParent{},DriftCluster{};unsigned DriftKind{};std::uint64_t DuffBedId{};bool operator==(const Litter&)const=default;};
 inline constexpr unsigned TileCap=96;
 template<class Sampler,class Clear>
 std::vector<Litter> Plan(std::uint64_t seed,int tx,int ty,const Sampler& sample,const Clear& clear)
@@ -34,8 +35,13 @@ std::vector<Litter> Plan(std::uint64_t seed,int tx,int ty,const Sampler& sample,
         if(random(2)>Sat((.10+.44*shelter+.17*moisture)*(.32+.98*bed)))continue;
         const double kind=random(3);
         const double twig=.12+.13*(1.-bed),stick=twig+.06;
-        const double needle=stick+.27+.14*(1.-moisture);
-        const double leaf=needle+.25+.08*moisture;
+        double Spring=0.;
+        if constexpr(requires{s.Biome.HanamiFloor;})Spring=Sat(s.Biome.HanamiFloor);
+        // Broadleaf blossom woodland retains twig and needle texture, but
+        // darker authentic broadleaf litter dominates sheltered cherry
+        // pockets. Existing source types and cap remain unchanged.
+        const double needle=stick+(.27+.14*(1.-moisture))*(1.-.62*Spring);
+        const double leaf=needle+.25+.08*moisture+.24*Spring;
         const unsigned code=kind<twig?407u:kind<stick?408u:kind<needle?405u:kind<leaf?404u:409u;
         const auto* form=Verdant::Arbor::Litter::Find(code);
         if(!form||s.Slope>form->MaxGrade)continue;
@@ -159,6 +165,58 @@ DriftPlan AppendDrifts(std::uint64_t seed,int tx,int ty,const Sampler& sample,co
         if(children)admitted.push_back(c);
     }
     return result;
+}
+// Separate near-only authored leaf relief, no replacement of ordinary contact items.
+inline constexpr unsigned DuffTileCap=144,DuffClusterCap=12,DuffMembers=18;
+inline constexpr unsigned DuffCodes[]={401,402,403,406,410};
+template<class Sample,class Clear>
+unsigned AppendDuffBeds(std::uint64_t seed,int tx,int ty,const Sample& sample,const Clear& clear,std::vector<Litter>& items)
+{
+    struct Bed{double X,Y,Weight;std::uint64_t Id;};
+    std::vector<Bed> beds;
+    for(int y=0;y<8;++y)for(int x=0;x<8;++x){
+        const auto ix=std::int64_t(tx)*8+x,iy=std::int64_t(ty)*8+y;
+        const auto id=Mix64(seed^Mix64(std::uint64_t(ix)+0xFE74311ull)^Mix64(std::uint64_t(iy)+0x710C35ull));
+        const auto u=[&](unsigned k){return double(Mix64(id^k)>>11)/9007199254740992.;};
+        const double px=double(ix)*2.+.68+.64*u(1),py=double(iy)*2.+.68+.64*u(2);
+        const auto h=sample(px,py);if(!DriftHabitat(h)||!clear(px,py,.24))continue;
+        const double m=DuffBeds::Coverage(px,py,h.Moisture,h.CanopyPotential,h.RockPotential,h.Exposure);
+        if(m<.38||!id)continue;
+        beds.push_back({px,py,m,id});
+    }
+    std::sort(beds.begin(),beds.end(),[](const Bed&a,const Bed&b){return a.Weight!=b.Weight?a.Weight>b.Weight:a.Id<b.Id;});
+    unsigned added=0,active=0;
+    for(const auto& bed:beds){
+        if(active>=DuffClusterCap||added>=DuffTileCap)break;
+        unsigned children=0;
+        for(unsigned n=0;n<DuffMembers&&added<DuffTileCap;++n){
+            const auto id=Mix64(bed.Id^Mix64(0xCF1569ull+n));if(!id)continue;
+            const auto u=[&](unsigned k){return double(Mix64(id^k)>>11)/9007199254740992.;};
+            const double a=u(1)*6.283185307179586,d=.56*std::sqrt(u(2));
+            const double x=bed.X+d*std::cos(a),y=bed.Y+d*std::sin(a);
+            const auto h=sample(x,y);if(!DriftHabitat(h)||DuffBeds::Coverage(x,y,h.Moisture,h.CanopyPotential,h.RockPotential,h.Exposure)<.30)continue;
+            const double k=u(3);const unsigned code=k<.29?401u:k<.48?402u:k<.76?403u:k<.94?406u:410u;
+            const auto* form=Verdant::Arbor::Litter::Find(code);
+            if(!form||h.Slope>form->MaxGrade)continue;
+            const double scale=std::lerp(form->MinScale,form->MaxScale,u(4)),heel=form->RadiusM*scale;
+            if(x-heel<double(tx)*16.||x+heel>double(tx+1)*16.||y-heel<double(ty)*16.||y+heel>double(ty+1)*16.||!clear(x,y,heel))continue;
+            bool fit=true;
+            for(unsigned j=0;j<8;++j){
+                const double angle=double(j)*.7853981633974483,dx=heel*std::cos(angle),dy=heel*std::sin(angle);
+                const auto q=sample(x+dx,y+dy);const double z=h.HeightM-(h.NormalX*dx+h.NormalY*dy)/h.NormalZ;
+                if(!DriftHabitat(q)||std::abs(q.HeightM-z)>form->ReliefM*scale+.002){fit=false;break;}
+            }
+            for(const auto& prior:items){
+                const auto* old=Verdant::Arbor::Litter::Find(prior.Code);
+                if(prior.Id==id||std::hypot(x-prior.X,y-prior.Y)<heel+(old?old->RadiusM*prior.Scale:0.)+.008){fit=false;break;}
+            }
+            if(!fit)continue;
+            items.push_back({id,code,x,y,h.HeightM,h.NormalX,h.NormalY,h.NormalZ,u(5)*6.283185307179586,scale,0,0,0,bed.Id});
+            ++added;++children;
+        }
+        if(children)++active;
+    }
+    return added;
 }
 // Surface litter dries by direct exposure; underlying habitat moisture is
 // not the same quantity as water on a twig. Actual recent surface wetness and

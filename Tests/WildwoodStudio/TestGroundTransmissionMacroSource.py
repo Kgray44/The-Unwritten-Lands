@@ -9,7 +9,7 @@ class Source(unittest.TestCase):
     self.assertIn('StudioGroundTransmissionWitness',route)
     self.assertIn('!GroundMacro||!GroundMotion||WildwoodStudio::LocalPreviewRequested()',ui)
     self.assertIn('RestoreTransmissionView();RestoreMotionFov();RestoreMotionWind()',ui)
-    self.assertIn('VP->GetCurrentBufferVisualizationMode()!=FName(TransmissionBuffers[TransmissionArm])',ui)
+    self.assertIn('VP->GetCurrentBufferVisualizationMode()!=ExpectedSelector',ui)
  def test_actual_targets_and_identity(self):
     for sid in ('eb21d94886ba946f','665a67b552c794ad','3a15379f686eec2d'):self.assertIn(sid,ui)
     self.assertIn('GroundTransmission&&TargetIndex==2?3:TargetIndex',ui)
@@ -44,7 +44,7 @@ class Source(unittest.TestCase):
     self.assertIn('StudioGroundTransmissionWitness',raster)
     self.assertIn('GroundTransmissionView',study)
     self.assertIn('Mode==TEXT("baseline")&&HasFixed&&!Sequential',study)
-    self.assertIn('!GroundTransmission,false',ui)
+    self.assertIn('!GroundTransmission&&!FernBufferRequested,false',ui)
     self.assertIn('StudioGroundMaterialPhysicsWitness',ui)
     self.assertIn('TEXT("Roughness"),TEXT("WorldNormal")',ui)
     sampler=(r/'Source/UnwrittenLands/Radiance/ForestSampler.h').read_text()

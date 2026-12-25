@@ -289,6 +289,45 @@ def clone_region(doc, source, label, ident, geometry):
     return validate(out)
 
 
+def donor_palette(doc, donor, source, signature=None, lineage_id=None):
+    """Copy authored ecological intentions, not placement, assets or native IDs."""
+    r = find(validate(donor), source)
+    accent = copy.deepcopy(r["accent"])
+    require(signature in (None, "keep", "clear", "remap"), "Unknown signature policy")
+    if accent is not None:
+        require(signature is not None, "Donor has a signature: choose keep, clear, or remap explicitly")
+    if signature == "remap":
+        require(accent is not None, "Cannot remap missing donor signature")
+        integer(lineage_id, 1, MAX_ID, "new signature lineage ID")
+        require(lineage_id != accent["lineage_id"] and all(
+            x["accent"] is None or x["accent"]["lineage_id"] != lineage_id
+            for x in doc["regions"]), "Remap needs an unused new lineage ID; keep explicitly to reuse one")
+        accent["lineage_id"] = lineage_id
+    else:
+        require(lineage_id is None, "New lineage ID is only valid with remap")
+    if signature == "clear":
+        accent = None
+    return {"climate": copy.deepcopy(r["climate"]), "families": copy.deepcopy(r["families"]), "accent": accent}
+
+
+def import_region(doc, donor, source, label, ident, geometry, signature=None, lineage_id=None):
+    """Reuse a biome palette across recipes with a deliberately fresh local identity."""
+    out = copy.deepcopy(validate(doc))
+    require(len(geometry) == len(GEOMETRY), "Exactly five local region geometry fields required")
+    palette = donor_palette(out, donor, source, signature, lineage_id)
+    out["regions"].append({"id": ident, "name": label, "mode": "local",
+        "geometry": dict(zip(GEOMETRY, geometry)), **palette})
+    return validate(out)
+
+
+def apply_palette(doc, donor, source, target, signature=None, lineage_id=None):
+    """Change only a selected region's ecological profile, preserving its map geometry and identity."""
+    out = copy.deepcopy(validate(doc))
+    r = find(out, target)
+    r.update(donor_palette(out, donor, source, signature, lineage_id))
+    return validate(out)
+
+
 def remove_region(doc, label):
     """Delete an authored local zone in a new recipe, never the fallback."""
     out = copy.deepcopy(validate(doc))
@@ -388,6 +427,13 @@ def cli(argv=None):
     q = s.add_parser("region-clone", help="Copy climate/family/signature proposals to a fresh local region ID")
     q.add_argument("input", type=Path);q.add_argument("out", type=Path);q.add_argument("source");q.add_argument("name");q.add_argument("id", type=int)
     q.add_argument("--geometry", type=float, nargs=5, required=True, metavar=GEOMETRY)
+    q = s.add_parser("region-import", help="Compose a fresh local zone from another recipe's biome palette")
+    q.add_argument("input", type=Path);q.add_argument("out", type=Path);q.add_argument("donor", type=Path);q.add_argument("source");q.add_argument("name");q.add_argument("id", type=int)
+    q.add_argument("--geometry", type=float, nargs=5, required=True, metavar=GEOMETRY)
+    q.add_argument("--signature", choices=("keep","clear","remap"));q.add_argument("--lineage-id", type=int)
+    q = s.add_parser("region-palette", help="Apply another recipe's palette to a named existing map region without moving it")
+    q.add_argument("input", type=Path);q.add_argument("out", type=Path);q.add_argument("donor", type=Path);q.add_argument("source");q.add_argument("target")
+    q.add_argument("--signature", choices=("keep","clear","remap"));q.add_argument("--lineage-id", type=int)
     q = s.add_parser("region-remove", help="Remove a local region in a fresh recipe; retain background")
     q.add_argument("input", type=Path);q.add_argument("out", type=Path);q.add_argument("name")
     q = s.add_parser("family-set", help="Update named family fields, filling unchanged values from actual native defaults/current recipe")
@@ -410,6 +456,7 @@ def cli(argv=None):
             result=overview(d)
             if a.half_extent_m is not None:result["geometry_preflight"]=geometry_preflight(d,a.half_extent_m)
             print(json.dumps(result, indent=2, allow_nan=False));return 0
+        provenance = {}
         if a.cmd == "region-add":
             climate = a.climate or [catalogue()[2][k] for k in CLIMATE]
             d["regions"].append(new_region(a.id, a.name, "local", a.geometry, climate))
@@ -420,6 +467,15 @@ def cli(argv=None):
             if a.climate is not None:r["climate"] = dict(zip(CLIMATE, a.climate))
         elif a.cmd == "region-clone":
             d = clone_region(d,a.source,a.name,a.id,a.geometry)
+        elif a.cmd in ("region-import", "region-palette"):
+            donor = load(a.donor)
+            provenance = {"palette_composition": {"base_manifest_sha256": hashlib.sha256(encode(d)).hexdigest(),
+                "donor_manifest_sha256": hashlib.sha256(encode(donor)).hexdigest(), "donor_region": a.source,
+                "signature_policy": a.signature, "native_placement_qualified": False}}
+            if a.cmd == "region-import":
+                d = import_region(d,donor,a.source,a.name,a.id,a.geometry,a.signature,a.lineage_id)
+            else:
+                d = apply_palette(d,donor,a.source,a.target,a.signature,a.lineage_id)
         elif a.cmd == "region-remove":
             d = remove_region(d,a.name)
         elif a.cmd == "family-set":
@@ -434,7 +490,7 @@ def cli(argv=None):
         # Replay with native grammar mirror and canonical output before delivery.
         require(encode(parse_native(raw)) == raw, "Canonical export replay differs")
         write(a.out, raw if a.cmd == "export" else json_bytes(d))
-        print(json.dumps({"output": str(a.out), **overview(d)}, indent=2))
+        print(json.dumps({"output": str(a.out), **overview(d), **provenance}, indent=2))
         return 0
     except (RecipeError, OSError, UnicodeError, ValueError, OverflowError) as exc:
         print(f"Authoring rejected: {exc}", file=sys.stderr)

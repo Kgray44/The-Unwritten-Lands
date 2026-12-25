@@ -15,6 +15,9 @@ struct Query {
     double Heat{},Gust{},CanopyShade{},CanopyHeightM{};
     double TemperatureC{},PressurePa{},RelativeHumidity{};
     bool CanopyKnown=false,TemperatureKnown=false,PressureKnown=false,HumidityKnown=false;
+    // Ordinary weather preserves its historical 12% gust fraction. Explicit
+    // owner-supplied diagnostic weather may prescribe a different bounded value.
+    double GustFractionMax=.12;
 };
 struct Result {
     bool Valid=false,TerrainAvailable=false,CanopyAvailable=false,ThermalAvailable=false,DensityMeasured=false;
@@ -87,7 +90,7 @@ template<class Height,class SourceHeat> Result Sample(const Query& q,const Heigh
     Result r;r.Id=q.Id;r.Seconds=q.Seconds;r.Position=q.Position;r.ReferenceWind=q.Horizontal;r.GustEnvelope=q.Gust;
     if(!q.Id.World||!q.Id.TerrainRevision||!q.Id.WeatherRevision||!Between(q.Seconds,0,1e9)||
        !q.Position.Finite(1e6)||!q.Horizontal.Finite(40)||q.Horizontal.z!=0||!q.Prevailing.Finite(40)||q.Prevailing.z!=0||
-       !Between(q.Heat,0,1)||!Between(q.Gust,0,1)||
+       !Between(q.Heat,0,1)||!Between(q.Gust,0,1)||!Between(q.GustFractionMax,0.,1.)||
        (q.CanopyKnown&&(!Between(q.CanopyShade,0,1)||!Between(q.CanopyHeightM,1,100))))return r;
     const auto g=GroundGradient(q.Position,h);r.Valid=true;r.TerrainAvailable=g.Valid;r.GroundM=g.Ground;r.GradientX=g.X;r.GradientY=g.Y;
     r.CanopyAvailable=q.CanopyKnown&&g.Valid;
@@ -119,8 +122,8 @@ template<class Height,class SourceHeat> Result Sample(const Query& q,const Heigh
     if(r.TemperatureAvailable)r.TemperatureC=q.TemperatureC;
     if(r.PressureAvailable)r.PressurePa=q.PressurePa;
     if(r.HumidityAvailable)r.RelativeHumidity=q.RelativeHumidity;
-    const double speed=q.Horizontal.Length();r.GustMs=speed*.12*q.Gust*r.Exposure*r.ChannelFactor;
-    const Vec admitted=q.Horizontal*((1.+.12*q.Gust)*r.ChannelFactor);
+    const double speed=q.Horizontal.Length();r.GustMs=speed*q.GustFractionMax*q.Gust*r.Exposure*r.ChannelFactor;
+    const Vec admitted=q.Horizontal*((1.+q.GustFractionMax*q.Gust)*r.ChannelFactor);
     r.Wind=admitted*r.Exposure; // fallback if terrain unavailable, valid zero vertical
     if(g.Valid){
         const auto sources=ThermalSources(q,h,localHeat);r.ThermalAvailable=true;

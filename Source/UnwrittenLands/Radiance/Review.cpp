@@ -6,8 +6,12 @@
 #include "Readback.h"
 #include "CrystalFrame.h"
 #include "CanopyDepth.h"
+#include "TemporalVelocityRender.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
+#include "Engine/World.h"
+#include "Materials/MaterialParameterCollection.h"
+#include "Materials/MaterialParameterCollectionInstance.h"
 #include "Framework/Application/SlateApplication.h"
 #include "HAL/IConsoleManager.h"
 #include "Misc/CommandLine.h"
@@ -83,6 +87,7 @@ struct FObservation
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     FLightQueue Light;
     Canopy::FQueue Crown;
+    TemporalVelocity::FQueue VelocityWitness;
 #endif
 
     void BackBuffer(SWindow& Window, ISlateViewportProvider& Provider)
@@ -110,6 +115,7 @@ struct FObservation
         ReportView(V, Data, Rect);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         Crown.Observe(Graph, V, Rect);
+        VelocityWitness.Observe(Graph,V,Rect,Data.VelocityPhase);
         CrystalFrame(Reads, Graph, V, Rect);
         // Keep submitted eye receipts only. Neither motion probes nor lighting
         // readbacks belong in the paired no-screenshot performance walk.
@@ -232,6 +238,9 @@ public:
     uint32 Serial = 0;
     // One longer editor-only light study includes a full transition to moonlight.
     int32 Remaining =
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        TemporalVelocity::Requested() ? 8000 :
+#endif
 #if WITH_EDITOR
         FParse::Param(FCommandLine::Get(),TEXT("ForestClimate")) &&
         FParse::Param(FCommandLine::Get(),TEXT("HeightStudy")) ? 4600 :
@@ -239,6 +248,11 @@ public:
         MaxFrames;
     FDelegateHandle Present;
     TSharedRef<FObservation, ESPMode::ThreadSafe> Render = MakeShared<FObservation, ESPMode::ThreadSafe>();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    TemporalVelocity::FWindHistory CollectionWindHistory;
+    TWeakObjectPtr<UWorld> CollectionWindWorld;
+#endif
+
 
     bool IsActiveThisFrame_Internal(const FSceneViewExtensionContext& Context) const override
     {
@@ -255,6 +269,27 @@ public:
         Next.Time = FPlatformTime::Seconds();
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         ReviewScale(GEngine->GameViewport->GetWorld(), Next.Frame);
+        Next.VelocityPhase=TemporalVelocity::Snapshot();
+        if(TemporalVelocity::Requested()){
+            // Actual core ticker is after GEngine->Tick/viewport submission in
+            // UE5.9; admit only its exact next main-view family. Retain both
+            // independent frame identities, no synthetic owner interpolation.
+            Next.VelocityPhase.ValidSubmission=Next.VelocityPhase.Serial!=0&&TemporalVelocity::OwnerTickForFamily(Next.VelocityPhase.Frame,Next.Frame);
+            Next.VelocityPhase.SubmittedFrame=Next.VelocityPhase.ValidSubmission?Next.Frame:0;
+            UWorld* ViewWorld=GEngine->GameViewport->GetWorld();
+            if(CollectionWindWorld.Get()!=ViewWorld){CollectionWindHistory={};CollectionWindWorld=ViewWorld;}
+            FLinearColor CollectionValue=FLinearColor::Black;bool ReadCollection=false;
+            if(Next.VelocityPhase.Serial&&ViewWorld)
+                if(auto* Asset=FindObject<UMaterialParameterCollection>(nullptr,TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MPC_LivingGroundWind.MPC_LivingGroundWind")))
+                    if(auto* Instance=ViewWorld->GetParameterCollectionInstance(Asset))
+                        ReadCollection=Instance->GetVectorParameterValue(FName(TEXT("WindVelocity")),CollectionValue);
+            Next.VelocityPhase.Collection=CollectionWindHistory.Observe(Next.Frame,Next.VelocityPhase.Serial,ReadCollection,CollectionValue.R,CollectionValue.G);
+            if(Next.VelocityPhase.Serial&&Next.VelocityPhase.Collection.Current.Valid){
+                const auto& Pair=Next.VelocityPhase.Collection;
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_TEMPORAL_MPC_SUBMIT serial=%llu frame=%llu current=%.9g,%.9g previous_valid=%d previous_frame=%llu previous=%.9g,%.9g gpu_constant_claim=0"),
+                    Next.VelocityPhase.Serial,Next.Frame,Pair.Current.X,Pair.Current.Y,int32(Pair.Previous.Valid),Pair.Previous.Frame,Pair.Previous.X,Pair.Previous.Y);
+            }
+        }
 #endif
         FDynamicResolutionStateInfos Info;
         GEngine->GetDynamicResolutionCurrentStateInfos(Info);

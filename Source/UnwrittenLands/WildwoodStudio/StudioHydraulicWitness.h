@@ -45,7 +45,7 @@ template<class Contact> bool ReadHydraulicSection(UProceduralMeshComponent& Sea,
         const auto ExpectedRoles=SeparateRapids(Field,Mesh,ExpectedHydraulics);
         if(ExpectedRoles.UnsupportedFaceCount!=0||ExpectedRoles.Faces.size()!=ExpectedHydraulics.Faces)return false;
         for(int32 Role=0;Role<HydraulicSectionCount;++Role){FHydraulicSectionMap Expected;
-            if(!MakeHydraulicSectionMap(ExpectedHydraulics,HydraulicSectionIndices(ExpectedRoles,Role),Expected)||
+            if(!MakeHydraulicSectionMap(ExpectedHydraulics,HydraulicSectionIndices(ExpectedRoles,Role),Expected,Role==2)||
                !VerifyHydraulicSectionSource(Sea,Role,ExpectedHydraulics,Expected))return false;}
         Out.SourceVerified=true;
     }
@@ -59,8 +59,10 @@ template<class Contact> bool ReadHydraulicSection(UProceduralMeshComponent& Sea,
     TArray<FHydraulicProbe> Probes,RoleWitnesses[HydraulicSectionCount];
     for(int32 Role=0;Role<HydraulicSectionCount;++Role){
     const auto* Section=Sea.GetProcMeshSection(Role);
-    if(!Section||Section->bEnableCollision||!Section->bSectionVisible||Section->ProcVertexBuffer.IsEmpty()||
-       Section->ProcIndexBuffer.IsEmpty()||Section->ProcIndexBuffer.Num()%3)return false;
+    if(!Section||Section->bEnableCollision||!Section->bSectionVisible||Section->ProcIndexBuffer.Num()%3)return false;
+    const bool TrulyEmpty=Section->ProcVertexBuffer.IsEmpty()&&Section->ProcIndexBuffer.IsEmpty();
+    if(TrulyEmpty){if(Role!=2)return false;continue;} // actual proven empty optional shallow-edge slot
+    if(Section->ProcVertexBuffer.IsEmpty()||Section->ProcIndexBuffer.IsEmpty())return false;
     Out.RoleVertices[Role]=Section->ProcVertexBuffer.Num();Out.RoleFaces[Role]=Section->ProcIndexBuffer.Num()/3;
     Out.Vertices+=Out.RoleVertices[Role];Out.Faces+=Out.RoleFaces[Role];
     TArray<FVector> Points;Points.Reserve(Out.RoleVertices[Role]);

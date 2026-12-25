@@ -15,9 +15,12 @@ struct FHydraulicSectionMap {
     TArray<uint32> SourceVertices;
     TArray<int32> LocalIndices;
 };
-inline bool MakeHydraulicSectionMap(const WaterMesh& Source,const std::vector<std::uint32_t>& Indices,FHydraulicSectionMap& Out){
+inline bool MakeHydraulicSectionMap(const WaterMesh& Source,const std::vector<std::uint32_t>& Indices,FHydraulicSectionMap& Out,bool OptionalEmptyShallow=false){
     Out=FHydraulicSectionMap{};
-    if(Indices.empty()||Indices.size()%3||Indices.size()>std::size_t(MAX_int32)||Source.Vertices.size()>std::size_t(MAX_int32))return false;
+    // A physically classified shallow edge is optional, unlike ordinary or
+    // true rapid. Preserve exact empty slot; never fabricate geometry.
+    if(Indices.empty())return OptionalEmptyShallow;
+    if(Indices.size()%3||Indices.size()>std::size_t(MAX_int32)||Source.Vertices.size()>std::size_t(MAX_int32))return false;
     TArray<int32> Remap;Remap.Init(INDEX_NONE,int32(Source.Vertices.size()));
     Out.LocalIndices.Reserve(int32(Indices.size()));
     for(const uint32 SourceIndex:Indices){
@@ -47,7 +50,7 @@ inline bool BindHydraulicSections(UProceduralMeshComponent& Component,const Wate
        !Geometry.UnsupportedIndices.empty()||Geometry.OrdinaryIndices.size()+Geometry.RapidIndices.size()+Geometry.RapidEdgeIndices.size()!=Source.Indices.size())return false;
     for(int32 Role=0;Role<HydraulicSectionCount;++Role){
         FHydraulicSectionMap Expected;
-        if(!MakeHydraulicSectionMap(Source,HydraulicSectionIndices(Geometry,Role),Expected))return false;
+        if(!MakeHydraulicSectionMap(Source,HydraulicSectionIndices(Geometry,Role),Expected,Role==2))return false;
         TArray<FVector> Pos,Normals;TArray<FVector2D> UV,Area,DepthRole;TArray<FLinearColor> Tints;TArray<FProcMeshTangent> Axes;
         Pos.Reserve(Expected.SourceVertices.Num());Normals.Reserve(Expected.SourceVertices.Num());UV.Reserve(Expected.SourceVertices.Num());
         Area.Reserve(Expected.SourceVertices.Num());DepthRole.Reserve(Expected.SourceVertices.Num());Tints.Reserve(Expected.SourceVertices.Num());Axes.Reserve(Expected.SourceVertices.Num());

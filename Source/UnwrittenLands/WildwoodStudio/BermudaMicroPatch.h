@@ -57,34 +57,50 @@ inline bool Admit(Budget& Used,const Seat& P,Budget Cap)
     ++Used.Units;Used.Triangles+=P.Triangles;Used.Roots+=P.Roots;return true;
 }
 enum class Disposition { Accepted, Habitat, Fit, Clearance };
+// Optional exact observations; legacy callers omit this and retain all prior
+// admission and callback order. Counts measure attempted queries, not acceptance.
+enum class FitStage : unsigned { None, Input, CenterHabitat, CenterNormal, PatchClearance, Tangent, RootHabitat, RootClearance, RimHabitat, Residual, Accepted };
+struct FitObservation {FitStage Stage=FitStage::None;unsigned RootSamples=0,RimSamples=0;double LowM=0.,HighM=0.;};
 // Callers must provide the existing actual mesh surface/light/patch/physical
 // clearance owner. Both nominal and actual zero-height root are queried, and
 // exactly the former fit and heel callback order/thresholds remain in effect.
-template<class Sampler,class LightAt,class PatchAt,class ClearPatch,class ClearRoot>
-Disposition FitAt(const SourcePart& Part,std::uint64_t Id,double X,double Y,double Yaw,double Weight,
-                 const Sampler& Sample,const LightAt& Light,const PatchAt& Patch,const ClearPatch& Clear,const ClearRoot& RootClear,Seat& Out)
+template<class Sampler,class LightAt,class PatchAt,class ClearPatch,class ClearRoot,class Validator>
+Disposition FitAtChecked(const SourcePart& Part,std::uint64_t Id,double X,double Y,double Yaw,double Weight,
+                 const Sampler& Sample,const LightAt& Light,const PatchAt& Patch,const ClearPatch& Clear,const ClearRoot& RootClear,Seat& Out,const Validator& IsValid,FitObservation* Observation=nullptr)
 {
-    Out={};if(!Id||!ValidPart(Part)||!std::isfinite(X+Y+Yaw+Weight)||Weight<=0.)return Disposition::Habitat;
+    Out={};if(Observation)*Observation={};
+    const auto Fail=[&](FitStage Stage,Disposition D){if(Observation)Observation->Stage=Stage;return D;};
+    if(!Id||!IsValid(Part)||!std::isfinite(X+Y+Yaw+Weight)||Weight<=0.)return Fail(FitStage::Input,Disposition::Habitat);
     const auto H=Sample(X,Y);
-    if(BermudaSeat::Habitat(H,Light(X,Y,H),Patch(X,Y))<=0.)return Disposition::Habitat;
-    if(!std::isfinite(H.HeightM+H.NormalX+H.NormalY+H.NormalZ)||std::abs(H.NormalX*H.NormalX+H.NormalY*H.NormalY+H.NormalZ*H.NormalZ-1.)>.001)return Disposition::Fit;
-    if(!Clear(X,Y,Part.ClearanceRadiusM))return Disposition::Clearance;
+    if(BermudaSeat::Habitat(H,Light(X,Y,H),Patch(X,Y))<=0.)return Fail(FitStage::CenterHabitat,Disposition::Habitat);
+    if(!std::isfinite(H.HeightM+H.NormalX+H.NormalY+H.NormalZ)||std::abs(H.NormalX*H.NormalX+H.NormalY*H.NormalY+H.NormalZ*H.NormalZ-1.)>.001)return Fail(FitStage::CenterNormal,Disposition::Fit);
+    if(!Clear(X,Y,Part.ClearanceRadiusM))return Fail(FitStage::PatchClearance,Disposition::Clearance);
     const double C=std::cos(Yaw),S=std::sin(Yaw),Dot=C*H.NormalX+S*H.NormalY,AX=C-Dot*H.NormalX,AY=S-Dot*H.NormalY,AZ=-Dot*H.NormalZ;
-    const double Norm=std::sqrt(AX*AX+AY*AY+AZ*AZ);if(Norm<.9)return Disposition::Fit;
+    const double Norm=std::sqrt(AX*AX+AY*AY+AZ*AZ);if(Norm<.9)return Fail(FitStage::Tangent,Disposition::Fit);
     const double UX=AX/Norm,UY=AY/Norm,UZ=AZ/Norm,VX=H.NormalY*UZ-H.NormalZ*UY,VY=H.NormalZ*UX-H.NormalX*UZ,VZ=H.NormalX*UY-H.NormalY*UX;
     double Low=0.,High=0.;bool Fit=true,ClearFit=true;
     const auto Probe=[&](double LocalX,double LocalY,bool RootProbe){
         const double RX=X+LocalX*UX+LocalY*VX,RY=Y+LocalX*UY+LocalY*VY,Plane=H.HeightM+LocalX*UZ+LocalY*VZ;
-        const auto Q=Sample(RX,RY);if(BermudaSeat::Habitat(Q,Light(RX,RY,Q),Patch(RX,RY))<=0.||!std::isfinite(Q.HeightM)){Fit=false;return;}
+        if(Observation){if(RootProbe)++Observation->RootSamples;else ++Observation->RimSamples;}
+        const auto Q=Sample(RX,RY);if(BermudaSeat::Habitat(Q,Light(RX,RY,Q),Patch(RX,RY))<=0.||!std::isfinite(Q.HeightM)){Fit=false;if(Observation)Observation->Stage=RootProbe?FitStage::RootHabitat:FitStage::RimHabitat;return;}
         const double Residual=Q.HeightM-Plane;Low=std::min(Low,Residual);High=std::max(High,Residual);
-        if(RootProbe&&!RootClear(RX,RY,.004))ClearFit=false;
+        if(RootProbe&&!RootClear(RX,RY,.004)){ClearFit=false;if(Observation)Observation->Stage=FitStage::RootClearance;}
     };
     for(const auto& R:Part.Roots){Probe(R.Local.X,R.Local.Y,true);if(!Fit||!ClearFit)break;Probe(R.Local.BottomX,R.Local.BottomY,true);if(!Fit||!ClearFit)break;}
     for(unsigned A=0;A<8&&Fit&&ClearFit;++A){const double Phi=ForestArt::Pi*A/4.;Probe(Part.ClearanceRadiusM*std::cos(Phi),Part.ClearanceRadiusM*std::sin(Phi),false);}
-    const double Residual=(High-Low)/2.;if(!Fit||Residual>BermudaSeat::RootResidualM)return Disposition::Fit;
+    const double Residual=(High-Low)/2.;if(Observation){Observation->LowM=Low;Observation->HighM=High;}
+    if(!Fit)return Disposition::Fit;
+    if(Residual>BermudaSeat::RootResidualM)return Fail(FitStage::Residual,Disposition::Fit);
     if(!ClearFit)return Disposition::Clearance;
     Out={{Id,X,Y,H.HeightM+(High+Low)/2.,H.NormalX,H.NormalY,H.NormalZ,Yaw,Residual,Weight},Part.Variant,Part.Triangles,unsigned(Part.Roots.size()),Part.ClearanceRadiusM};
+    if(Observation)Observation->Stage=FitStage::Accepted;
     return Disposition::Accepted;
+}
+template<class Sampler,class LightAt,class PatchAt,class ClearPatch,class ClearRoot>
+Disposition FitAt(const SourcePart& Part,std::uint64_t Id,double X,double Y,double Yaw,double Weight,
+                 const Sampler& Sample,const LightAt& Light,const PatchAt& Patch,const ClearPatch& Clear,const ClearRoot& RootClear,Seat& Out)
+{
+    return FitAtChecked(Part,Id,X,Y,Yaw,Weight,Sample,Light,Patch,Clear,RootClear,Out,ValidPart);
 }
 template<class Sampler,class LightAt,class PatchAt,class ClearPatch,class ClearRoot>
 Plan Build(int TileX,int TileY,std::uint64_t Seed,const Source& Data,bool Enabled,const Sampler& Sample,const LightAt& Light,const PatchAt& Patch,const ClearPatch& Clear,const ClearRoot& RootClear)

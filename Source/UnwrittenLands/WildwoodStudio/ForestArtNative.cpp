@@ -1,5 +1,19 @@
 #include "ForestArtNative.h"
+#include "StudioHanamiMaterialEvidence.h"
+#include "StudioOakRuntimeMaterialEvidence.h"
+#include "StudioOakRuntimeMaterialPrivate.h"
 #include "StudioShrubOpticalNative.h"
+#include "StudioShrubPopulationNative.h"
+#include "StudioHanamiThe8FloorNative.h"
+#include "../Horizon.h"
+#include "GameFramework/GameStateBase.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT && __has_include("StudioHanamiThe8FloorPrivate.h") && __has_include("StudioHanamiThe8CResearchPrivate.h")
+#include "StudioHanamiThe8FloorPrivate.h"
+#include "StudioHanamiThe8CResearchPrivate.h"
+#define STUDIO_HANAMI_C_RESEARCH_PIN 1
+#else
+#define STUDIO_HANAMI_C_RESEARCH_PIN 0
+#endif
 #include "StudioSSSTrial.h"
 #include "GrassBoundsTrial.h"
 #include "PrimitiveSceneProxy.h"
@@ -45,7 +59,28 @@
 #include "UObject/StrongObjectPtr.h"
 #if WITH_EDITOR
 #include "SkinnedAssetCompiler.h"
+#include "AssetCompilingManager.h"
+#include "IAssetCompilingManager.h"
 #include "StaticMeshCompiler.h"
+#endif
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT && __has_include("StudioYoshinoPrivate.h")
+#include "StudioYoshinoPrivate.h"
+#define STUDIO_YOSHINO_PIN 1
+#else
+#define STUDIO_YOSHINO_PIN 0
+#endif
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT && __has_include("StudioHanamiIndyAdultPrivate.h")
+#include "StudioHanamiIndyAdultPrivate.h"
+#define STUDIO_INDY_ADULT_PIN 1
+#else
+#define STUDIO_INDY_ADULT_PIN 0
+#endif
+
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT && __has_include("StudioOakCohortPrivate.h")
+#include "StudioOakCohortPrivate.h"
+#define STUDIO_OAK_COHORT_PIN 1
+#else
+#define STUDIO_OAK_COHORT_PIN 0
 #endif
 namespace WildwoodStudio::ForestArt
 {
@@ -56,12 +91,48 @@ inline constexpr const TCHAR* Aspen[]={TEXT("/Game/Megaplant_Library/Tree_Europe
 inline constexpr const TCHAR* AlderYoung[]={TEXT("/Game/BlackAlder/Geometry/SimpleWind/SM_BlackAlder_Sapling_01"),TEXT("/Game/BlackAlder/Geometry/SimpleWind/SM_BlackAlder_Sapling_05"),TEXT("/Game/BlackAlder/Geometry/SimpleWind/SM_BlackAlder_Seedling_01")};
 inline constexpr const TCHAR* AlderWindMPC=TEXT("/Game/MSPresets/MS_Foliage_Material/MaterialParameterCollection/MPC_GlobalFoliageActor");
 inline constexpr const TCHAR* AlderWindLeaf=TEXT("/Game/BlackAlder/RuntimeWind/MI_BlackAlder_Sapling_TwoSided");
+inline constexpr const TCHAR* Yoshino=TEXT("/Game/Megaplant_Library/Tree_Yoshino_Cherry/Tree_Yoshino_Cherry_01/SK_Yoshino_Cherry_01_A");
+inline constexpr const TCHAR* OakCohort=TEXT("/Game/Megaplant_Library/Tree_English_Oak/Tree_English_Oak_Forest_01/SK_English_Oak_Forest_01_A");
 inline constexpr const TCHAR* AspenYoung[]={TEXT("/Game/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/Tree_European_Aspen_01_D")};
 }
 static_assert(UE_ARRAY_COUNT(CC0ShrubMiddle)==Variants(Role::ShrubMiddle)&&UE_ARRAY_COUNT(CC0ShrubFringe)==Variants(Role::ShrubFringe)&&UE_ARRAY_COUNT(CC0Nettle)==Variants(Role::Nettle)&&UE_ARRAY_COUNT(CC0LivingMoss)==Variants(Role::LivingMoss)&&UE_ARRAY_COUNT(CC0ScanDeadfall)==Variants(Role::ScanDeadfall)&&UE_ARRAY_COUNT(CC0ScanRoot)==Variants(Role::ScanRoot));
+static bool ShadeUnderstoryScope(const TCHAR* Args){
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    FString Dir,Transport,EVText,Value;float EV=0.f;
+    if(LocalPreviewRequested()||ReviewedV2Requested()||!FApp::IsUnattended()||!FParse::Param(Args,TEXT("StudioShadeUnderstoryTrial"))||
+       FParse::Value(Args,TEXT("StudioShadeUnderstoryTrial="),Value)||!FParse::Value(Args,TEXT("UserDir="),Dir)||
+       !FParse::Value(Args,TEXT("StudioLightTransport="),Transport)||Transport!=TEXT("baseline")||
+       !FParse::Value(Args,TEXT("StudioFixedEV="),EVText)||!LexTryParseString(EV,*EVText)||!FMath::IsNearlyEqual(EV,-4.614979f,.0001f))return false;
+    FPaths::NormalizeDirectoryName(Dir);
+    if(FPaths::IsRelative(Dir)||!FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))||
+       !FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-ShadeUnderstory-")))return false;
+    for(const TCHAR* F:{TEXT("WildwoodStudioProject"),TEXT("WildwoodStudioGroundTrial"),TEXT("WildwoodStudioCoverage"),TEXT("StudioCC0Production"),TEXT("StudioReferenceVolume"),TEXT("StudioLightingReadback"),TEXT("StudioSeatWitness"),TEXT("StudioGroundFootprintWitness"),TEXT("StudioGroundLifeWitness"),TEXT("StudioHydraulicWitness"),TEXT("StudioHydraulicCloseWitness"),TEXT("WaymarkTest"),TEXT("WayfinderReview"),TEXT("RenderOffscreen"),TEXT("SaveToUserDir")})if(!FParse::Param(Args,F))return false;
+    for(const TCHAR* F:{TEXT("StudioShadeCoverageTrial"),TEXT("StudioHumidForestFloorTrial"),TEXT("StudioGroundEcologyV2"),TEXT("StudioGroundEcologyV3"),TEXT("StudioGroundWeightsA"),TEXT("StudioGroundWeightsB"),TEXT("StudioGroundWetFilmTrial"),TEXT("StudioDuffBedsMaterial"),TEXT("StudioDuffBedsGeometry"),TEXT("StudioDuffTileableRockTrial"),TEXT("StudioDuffHabitatOpticsWitness"),TEXT("StudioDuffHabitatOpticsTrial"),TEXT("StudioPhotographicReliefTrial"),TEXT("StudioTileableRockTrial"),TEXT("StudioTileableRockWitness"),TEXT("StudioSteepSlopeMaterial"),TEXT("StudioSteepSlopeMaterialV2"),TEXT("StudioSteepSlopeMaterialV3"),TEXT("StudioSlopeFaceWitness"),TEXT("StudioRockShelfReliefTrial"),TEXT("StudioShelfTileableRockPair"),TEXT("StudioSlopeShelves"),TEXT("StudioGroundArtTrial"),TEXT("StudioLitterDrifts"),TEXT("StudioMossColonies"),TEXT("StudioCanopyGroundResponse"),TEXT("StudioCanopyTransect"),TEXT("StudioVendorGrassTrial"),TEXT("StudioVendorGrassDenseTrial"),TEXT("StudioVendorGrassMeadowTrial"),TEXT("StudioHanamiYoshinoTrial"),TEXT("StudioHanamiGeographySurvey"),TEXT("StudioHanamiWalk"),TEXT("StudioHanamiPetalGroundTrial"),TEXT("StudioGrassSwardPilot"),TEXT("StudioGrassSwardLush"),TEXT("StudioBiomePopulationTrial"),TEXT("StudioHanamiSourceStudy"),TEXT("StudioMixedForestWalk"),TEXT("StudioOakCohort"),TEXT("StudioPveGapSurvey"),TEXT("StudioMaterialMatched"),TEXT("StudioSurfaceReadback"),TEXT("StudioReferenceGrade"),TEXT("StudioReferenceKey"),TEXT("StudioHighlightContrastTrial"),TEXT("StudioDirectKeyTrial"),TEXT("StudioWaveActionPreview"),TEXT("StudioWaterWeatherWitness"),TEXT("StudioWaterGustSeries")})if(FParse::Param(Args,F))return false;
+    return !FParse::Value(Args,TEXT("StudioMaterialBuffer="),Value)&&!FParse::Value(Args,TEXT("StudioSlopeDiagnosticMode="),Value)&&!FParse::Value(Args,TEXT("StudioSlopeDiagnosticSequence="),Value);
+#else
+    return false;
+#endif
+}
+static bool ShadeCoverageScope(const TCHAR* Args){
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    FString Dir,Transport,EVText,Value;float EV=0.f;
+    if(LocalPreviewRequested()||ReviewedV2Requested()||!FApp::IsUnattended()||!FParse::Param(Args,TEXT("StudioShadeCoverageTrial"))||
+       FParse::Value(Args,TEXT("StudioShadeCoverageTrial="),Value)||!FParse::Value(Args,TEXT("UserDir="),Dir)||
+       !FParse::Value(Args,TEXT("StudioLightTransport="),Transport)||Transport!=TEXT("baseline")||
+       !FParse::Value(Args,TEXT("StudioFixedEV="),EVText)||!LexTryParseString(EV,*EVText)||!FMath::IsNearlyEqual(EV,-4.614979f,.0001f))return false;
+    FPaths::NormalizeDirectoryName(Dir);
+    if(FPaths::IsRelative(Dir)||!FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))||
+       !FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-ShadeArea-")))return false;
+    for(const TCHAR* F:{TEXT("WildwoodStudioProject"),TEXT("WildwoodStudioGroundTrial"),TEXT("WildwoodStudioCoverage"),TEXT("StudioCC0Production"),TEXT("StudioReferenceVolume"),TEXT("StudioLightingReadback"),TEXT("StudioSeatWitness"),TEXT("StudioGroundFootprintWitness"),TEXT("StudioGroundLifeWitness"),TEXT("StudioHydraulicWitness"),TEXT("StudioHydraulicCloseWitness"),TEXT("WaymarkTest"),TEXT("WayfinderReview"),TEXT("RenderOffscreen"),TEXT("SaveToUserDir")})if(!FParse::Param(Args,F))return false;
+    for(const TCHAR* F:{TEXT("StudioShadeUnderstoryTrial"),TEXT("StudioHumidForestFloorTrial"),TEXT("StudioGroundEcologyV2"),TEXT("StudioGroundEcologyV3"),TEXT("StudioGroundWeightsA"),TEXT("StudioGroundWeightsB"),TEXT("StudioGroundWetFilmTrial"),TEXT("StudioDuffBedsMaterial"),TEXT("StudioDuffBedsGeometry"),TEXT("StudioDuffTileableRockTrial"),TEXT("StudioDuffHabitatOpticsWitness"),TEXT("StudioDuffHabitatOpticsTrial"),TEXT("StudioPhotographicReliefTrial"),TEXT("StudioTileableRockTrial"),TEXT("StudioTileableRockWitness"),TEXT("StudioSteepSlopeMaterial"),TEXT("StudioSteepSlopeMaterialV2"),TEXT("StudioSteepSlopeMaterialV3"),TEXT("StudioSlopeFaceWitness"),TEXT("StudioRockShelfReliefTrial"),TEXT("StudioShelfTileableRockPair"),TEXT("StudioSlopeShelves"),TEXT("StudioGroundArtTrial"),TEXT("StudioLitterDrifts"),TEXT("StudioMossColonies"),TEXT("StudioCanopyGroundResponse"),TEXT("StudioCanopyTransect"),TEXT("StudioVendorGrassTrial"),TEXT("StudioVendorGrassDenseTrial"),TEXT("StudioVendorGrassMeadowTrial"),TEXT("StudioHanamiYoshinoTrial"),TEXT("StudioHanamiGeographySurvey"),TEXT("StudioHanamiWalk"),TEXT("StudioHanamiPetalGroundTrial"),TEXT("StudioGrassSwardPilot"),TEXT("StudioGrassSwardLush"),TEXT("StudioBiomePopulationTrial"),TEXT("StudioHanamiSourceStudy"),TEXT("StudioMixedForestWalk"),TEXT("StudioOakCohort"),TEXT("StudioPveGapSurvey"),TEXT("StudioMaterialMatched"),TEXT("StudioSurfaceReadback"),TEXT("StudioReferenceGrade"),TEXT("StudioReferenceKey"),TEXT("StudioHighlightContrastTrial"),TEXT("StudioDirectKeyTrial"),TEXT("StudioWaveActionPreview"),TEXT("StudioWaterWeatherWitness"),TEXT("StudioWaterGustSeries")})if(FParse::Param(Args,F))return false;
+    return !FParse::Value(Args,TEXT("StudioMaterialBuffer="),Value)&&!FParse::Value(Args,TEXT("StudioSlopeDiagnosticMode="),Value)&&!FParse::Value(Args,TEXT("StudioSlopeDiagnosticSequence="),Value);
+#else
+    return false;
+#endif
+}
 static bool CC0Enabled()
 {
-    if(WildwoodStudio::LocalPreviewCommandScope())return true;
+    if(WildwoodStudio::LocalPreviewCommandScope()||WildwoodStudio::HanamiAttendedPreviewCommandScope())return true;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     const TCHAR* Args=FCommandLine::Get();FString Dir;
     return FApp::IsUnattended()&&FParse::Param(Args,TEXT("StudioCC0Production"))&&FParse::Param(Args,TEXT("WildwoodStudioProject"))&&
@@ -137,7 +208,7 @@ const TCHAR* SourcePackage(Role K,unsigned VariantIndex)
     if(const auto* S=CC0Spec(K,VariantIndex))return S->Package;
     if(const auto* S=GroundSpec(K,VariantIndex))return S->Package;
     switch(K){
-    case Role::Spruce:return Sources::Spruce[VariantIndex];case Role::Aspen:return Sources::Aspen[VariantIndex];
+    case Role::Spruce:return Sources::Spruce[VariantIndex];case Role::Aspen:return Sources::Aspen[VariantIndex];case Role::OakCohort:return Sources::OakCohort;case Role::Yoshino:return VariantIndex==0?Sources::Yoshino:VariantIndex==IndyAdultYoshinoVariant?TEXT("/Game/CherryBlossomTrees/Meshes/Trees/SK_Cherry_A_Blossom"):nullptr;
     case Role::SpruceYoung:return Sources::SpruceSapling[VariantIndex];case Role::AspenYoung:return Sources::AspenYoung[VariantIndex];case Role::AlderYoung:return Sources::AlderYoung[VariantIndex];
     case Role::Fern:return Sources::Fern[VariantIndex];case Role::Grass:return Sources::Grass[VariantIndex];case Role::Flower:return Sources::Flower[VariantIndex];
     case Role::Moss:return Sources::Moss[VariantIndex];case Role::Stone:return Sources::Stone[VariantIndex];case Role::Root:return Sources::Roots[VariantIndex];
@@ -221,6 +292,172 @@ bool EnsureScanReady(UStaticMesh* Mesh,Role K,unsigned V,FString& Error)
     const bool Compiling=Mesh&&Mesh->IsCompiling();const bool Data=Mesh&&!Compiling&&Mesh->HasValidRenderData(true);
     Error=FString::Printf(TEXT("Studio scan rejected: %s loaded=%d compiling=%d render_data=%d"),SourcePackage(K,V),int32(Mesh!=nullptr),int32(Compiling),int32(Data));return false;
 }
+}
+#if WITH_EDITOR
+// UE5.9 exposes the registered DynamicWind manager via the public engine
+// interface. Its object-specific override is not implemented. Finish only
+// this manager, not unrelated static/skeletal/material/shader compilation.
+// Exact requested metadata still must independently report ready afterwards.
+static bool FinishDynamicWindMetadata(UDynamicWindSkeletalData& Meta,FString& Error)
+{
+    if(!Meta.IsCompiling())return true;
+    IAssetCompilingManager* WindManager=nullptr;
+    for(auto* Manager:FAssetCompilingManager::Get().GetRegisteredManagers())
+        if(Manager&&Manager->GetAssetTypeName()==FName(TEXT("UE-DynamicWindMeshBoneData"))){
+            if(WindManager){Error=TEXT("Ambiguous DynamicWind compiling manager");return false;}
+            WindManager=Manager;
+        }
+    if(!WindManager){Error=TEXT("Missing exact DynamicWind compiling manager");return false;}
+    const int32 Before=WindManager->GetNumRemainingAssets();
+    WindManager->FinishAllCompilation();
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_WIND_METADATA_FINISH manager=UE-DynamicWindMeshBoneData before=%d after=%d exact_ready=%d unrelated_finish=0"),
+        Before,WindManager->GetNumRemainingAssets(),int32(!Meta.IsCompiling()));
+    if(Meta.IsCompiling()){Error=TEXT("Exact DynamicWind metadata still compiling");return false;}
+    return true;
+}
+#endif
+static bool AdmitOakCohort(CrownMetrics& Measured,FString& Error,FStudioWindModeLease& Wind)
+{
+    if(!OakCohortRequested())return true;
+#if STUDIO_OAK_COHORT_PIN
+    FString Dir;
+    if(!OakCohortCommandScope()||!Measured.CC0Production||!FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir)||!OakCohortPrivate::ApprovedWoodProfile){Error=TEXT("Exact private oak cohort scope and wood profile required");return false;}
+    const auto Match=[](const FString& File,const TCHAR* Expected){
+        TArray<uint8> Bytes;if(!Expected||FCString::Strlen(Expected)!=40||!FFileHelper::LoadFileToArray(Bytes,*File)||Bytes.IsEmpty())return false;
+        uint8 Digest[20];FSHA1::HashBuffer(Bytes.GetData(),Bytes.Num(),Digest);return BytesToHex(Digest,20).Equals(Expected,ESearchCase::IgnoreCase);
+    };
+    if(!OakRuntimeMaterialPrivate::Approved||!Match(Dir/TEXT("StudioOakRuntimeMaterialReceipt.json"),OakRuntimeMaterialPrivate::ReceiptSHA1)||UE_ARRAY_COUNT(OakRuntimeMaterialPrivate::GraphFiles)!=24||UE_ARRAY_COUNT(OakRuntimeMaterialPrivate::GraphSHA1)!=24){Error=TEXT("Private Oak fresh plugin-disabled runtime material approval required; do not render fallback oak");return false;}
+    TSet<FString> RuntimeGraphSeen;for(int32 GraphIndex=0;GraphIndex<24;++GraphIndex){const FString GraphFile=OakRuntimeMaterialPrivate::GraphFiles[GraphIndex];if(!GraphFile.StartsWith(TEXT("Content/Megaplant_Library/RuntimeMaterials/"))||GraphFile.Contains(TEXT(".."))||RuntimeGraphSeen.Contains(GraphFile)||!Match(FPaths::Combine(FPaths::ProjectDir(),GraphFile),OakRuntimeMaterialPrivate::GraphSHA1[GraphIndex])){Error=TEXT("Exact Oak shared runtime material graph seal differs");return false;}RuntimeGraphSeen.Add(GraphFile);}
+    if(!Match(Dir/TEXT("StudioOakCohortReceipt.json"),OakCohortPrivate::ReceiptSHA1)||UE_ARRAY_COUNT(OakCohortPrivate::ContentFiles)!=46||UE_ARRAY_COUNT(OakCohortPrivate::ContentSHA1)!=46){Error=TEXT("Exact Oak cohort authority receipt differs");return false;}
+    TSet<FString> Seen;
+    for(int32 I=0;I<46;++I){
+        const FString File=OakCohortPrivate::ContentFiles[I];
+        if(!File.StartsWith(TEXT("Content/Megaplant_Library/Tree_English_Oak/"))||File.Contains(TEXT(".."))||Seen.Contains(File)||!Match(FPaths::Combine(FPaths::ProjectDir(),File),OakCohortPrivate::ContentSHA1[I])){Error=TEXT("Exact Oak original source package seal differs");return false;}Seen.Add(File);
+    }
+    auto* Mesh=Resolve<USkeletalMesh>(Sources::OakCohort);if(!EnsureSkinReady(Mesh,Role::OakCohort,0,Error))return false;
+    if(!Mesh->IsNaniteAssembly()||!Mesh->HasCachedNaniteAssemblyReferences()||Mesh->HasAnyDependenciesCompiling()||!Mesh->GetSkeleton()){Error=TEXT("Actual Oak assembled source not ready");return false;}
+    auto* Meta=const_cast<UDynamicWindSkeletalData*>(Mesh->GetAssetUserData<UDynamicWindSkeletalData>());
+    if(!Meta||!Meta->bIsEnabled||Meta->GetOuter()!=Mesh||Meta->SimulationGroups.Num()!=3||Mesh->GetRefSkeleton().GetRawBoneNum()!=636){Error=TEXT("Exact Oak native root/branch rig differs");return false;}
+    if(Meta->MeshBoneData.Num()!=636&&!Meta->IsCompiling())Meta->RegenerateMeshBoneDataIfNeeded();
+    // Only the explicit isolated fixture admits this cold source. Actual engine
+    // derived cache readiness is required, with no authoring asset save.
+    if(Meta->IsCompiling()&&!FinishDynamicWindMetadata(*Meta,Error))return false;
+    int32 Trunks=0;for(const auto& G:Meta->SimulationGroups)Trunks+=G.bIsTrunkGroup?1:0;
+    const auto* Data=Mesh->GetResourceForRendering();if(Meta->IsCompiling()||Meta->MeshBoneData.Num()!=636||Trunks!=1||!Data||!Data->HasValidNaniteData()||!Data->NaniteResourcesPtr){Error=TEXT("Actual Oak native derived wind source unavailable");return false;}
+    const auto& A=Data->NaniteResourcesPtr->MeshBounds;const FBox B(FVector(A.Origin)-FVector(A.BoxExtent),FVector(A.Origin)+FVector(A.BoxExtent));const FBox Extended=Mesh->GetBounds().GetBox();
+    if(!B.IsValid||!Extended.Min.Equals(B.Min,.01)||!Extended.Max.Equals(B.Max,.01)||
+       !B.Min.Equals(FVector(-203.364594,-218.234665,-.279663),.2)||!B.Max.Equals(FVector(253.341034,206.963425,1768.402222),.2)){Error=TEXT("Actual Oak exact native assembled source bounds differ");return false;}
+    const auto& Mats=Mesh->GetMaterials();if(Mats.Num()!=2||!Mats[0].MaterialInterface||!Mats[1].MaterialInterface||Mats[0].MaterialInterface->GetPathName()!=TEXT("/Game/Megaplant_Library/Tree_English_Oak/Materials/MI_English_Oak_Bark_01.MI_English_Oak_Bark_01")||Mats[1].MaterialInterface->GetPathName()!=TEXT("/Game/Megaplant_Library/Tree_English_Oak/Materials/MI_English_Oak_Foliage_01.MI_English_Oak_Foliage_01")){Error=TEXT("Exact original Oak bark/foliage material differs");return false;}
+    TMap<FString,UTexture2D*> ActualOakTextures;if(!OakRuntimeMaterialEvidence::ReadPair(Mats[0].MaterialInterface.Get(),Mats[1].MaterialInterface.Get(),ActualOakTextures)){Error=TEXT("Actual Oak runtime parent or original bark/foliage texture bindings missing");return false;}
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_OAK_RUNTIME_MATERIAL parent=%s bound_textures=%d exact_source=1 pve_editor_parent=0 fallback=0"),HanamiMaterialEvidence::RuntimeParent,ActualOakTextures.Num());
+    const double Radius=OakCohortPrivate::ProxyRadiusM,Half=OakCohortPrivate::ProxyHalfHeightM;
+    if(!(Radius>=.04&&Radius<=.48&&Half>=Radius&&Half<=2.&&FMath::IsFinite(Radius+Half))||!Wind.AdmitAsset(*Mesh,Error))return false;
+    const FVector D=B.GetSize();Measured.Scans[unsigned(Role::OakCohort)][0]={D.X*.01,D.Y*.01,D.Z*.01};Measured.OakCohort=true;Measured.OakProxyRadiusM=Radius;Measured.OakProxyHalfHeightM=Half;
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_OAK_COHORT_SOURCE source=%s bones=636 groups=3 width_m=%.6f depth_m=%.6f height_m=%.6f root_cm=%.6f proxy_radius_m=%.6f proxy_half_m=%.6f receipt_sha1=%s original_materials=1"),*Mesh->GetPathName(),D.X*.01,D.Y*.01,D.Z*.01,B.Min.Z,Radius,Half,OakCohortPrivate::ReceiptSHA1);
+    return true;
+#else
+    (void)Measured;(void)Wind;Error=TEXT("No private actual Oak geometry/wood approval header");return false;
+#endif
+}
+static bool AdmitYoshino(CrownMetrics& Measured,FString& Error,FStudioWindModeLease& Wind)
+{
+    if(!HanamiYoshinoRequested())return true;
+#if STUDIO_YOSHINO_PIN
+    FString Dir;
+    if(!HanamiYoshinoCommandScope()||!Measured.CC0Production||!FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir)||!YoshinoPrivate::ApprovedWoodProfile){Error=TEXT("Exact private yoshino cohort scope and wood profile required");return false;}
+    const auto Match=[](const FString& File,const TCHAR* Expected){
+        TArray<uint8> Bytes;if(!Expected||FCString::Strlen(Expected)!=40||!FFileHelper::LoadFileToArray(Bytes,*File)||Bytes.IsEmpty())return false;
+        uint8 Digest[20];FSHA1::HashBuffer(Bytes.GetData(),Bytes.Num(),Digest);return BytesToHex(Digest,20).Equals(Expected,ESearchCase::IgnoreCase);
+    };
+    if(!Match(Dir/TEXT("StudioYoshinoReceipt.json"),YoshinoPrivate::ReceiptSHA1)||UE_ARRAY_COUNT(YoshinoPrivate::ContentFiles)!=38||UE_ARRAY_COUNT(YoshinoPrivate::ContentSHA1)!=38){Error=TEXT("Exact Yoshino cohort authority receipt differs");return false;}
+    TSet<FString> Seen;
+    for(int32 I=0;I<38;++I){
+        const FString File=YoshinoPrivate::ContentFiles[I];
+        if(!File.StartsWith(TEXT("Content/Megaplant_Library/Tree_Yoshino_Cherry/"))||File.Contains(TEXT(".."))||Seen.Contains(File)||!Match(FPaths::Combine(FPaths::ProjectDir(),File),YoshinoPrivate::ContentSHA1[I])){Error=TEXT("Exact Yoshino private source package seal differs");return false;}Seen.Add(File);
+    }
+    auto* Mesh=Resolve<USkeletalMesh>(Sources::Yoshino);if(!EnsureSkinReady(Mesh,Role::Yoshino,0,Error))return false;
+    if(!Mesh->IsNaniteAssembly()||!Mesh->HasCachedNaniteAssemblyReferences()||Mesh->HasAnyDependenciesCompiling()||!Mesh->GetSkeleton()){Error=TEXT("Actual Yoshino assembled source not ready");return false;}
+    auto* Meta=const_cast<UDynamicWindSkeletalData*>(Mesh->GetAssetUserData<UDynamicWindSkeletalData>());
+    if(!Meta||!Meta->bIsEnabled||Meta->GetOuter()!=Mesh||Meta->SimulationGroups.Num()!=3||Mesh->GetRefSkeleton().GetRawBoneNum()!=1958){Error=TEXT("Exact Yoshino native root/branch rig differs");return false;}
+    if(Meta->MeshBoneData.Num()!=1958&&!Meta->IsCompiling())Meta->RegenerateMeshBoneDataIfNeeded();
+    // Only the explicit isolated fixture admits this cold source. Actual engine
+    // derived cache readiness is required, with no authoring asset save.
+    if(Meta->IsCompiling()&&!FinishDynamicWindMetadata(*Meta,Error))return false;
+    int32 Trunks=0;for(const auto& G:Meta->SimulationGroups)Trunks+=G.bIsTrunkGroup?1:0;
+    const auto* Data=Mesh->GetResourceForRendering();if(Meta->IsCompiling()||Meta->MeshBoneData.Num()!=1958||Trunks!=1||!Data||!Data->HasValidNaniteData()||!Data->NaniteResourcesPtr){Error=TEXT("Actual Yoshino native derived wind source unavailable");return false;}
+    const auto& A=Data->NaniteResourcesPtr->MeshBounds;const FBox B(FVector(A.Origin)-FVector(A.BoxExtent),FVector(A.Origin)+FVector(A.BoxExtent));const FBox Extended=Mesh->GetBounds().GetBox();
+    if(!B.IsValid||!Extended.Min.Equals(B.Min,.01)||!Extended.Max.Equals(B.Max,.01)||
+       !B.Min.Equals(FVector(-679.656403,-647.785034,-2.150024),.2)||!B.Max.Equals(FVector(687.931732,736.776367,844.095276),.2)){Error=TEXT("Actual Yoshino exact native assembled source bounds differ");return false;}
+    const auto& Mats=Mesh->GetMaterials();if(Mats.Num()!=2||!Mats[0].MaterialInterface||!Mats[1].MaterialInterface||Mats[0].MaterialInterface->GetPathName()!=TEXT("/Game/Megaplant_Library/Tree_Yoshino_Cherry/Materials/MI_Yoshino_Cherry_01_Bark.MI_Yoshino_Cherry_01_Bark")||Mats[1].MaterialInterface->GetPathName()!=TEXT("/Game/Megaplant_Library/Tree_Yoshino_Cherry/Materials/MI_Yoshino_Cherry_01_Foliage.MI_Yoshino_Cherry_01_Foliage")){Error=TEXT("Exact Yoshino bark/foliage slot object identity differs");return false;}
+    HanamiMaterialEvidence::FSurface BarkSurface,FoliageSurface;
+    if(!HanamiMaterialEvidence::ReadRuntimeSurface(Mats[0].MaterialInterface.Get(),BarkSurface)||
+       !HanamiMaterialEvidence::ReadRuntimeSurface(Mats[1].MaterialInterface.Get(),FoliageSurface)||
+       BarkSurface.Blend!=int32(BLEND_Opaque)||BarkSurface.TwoSided!=0||
+       FoliageSurface.Blend!=int32(BLEND_Opaque)||FoliageSurface.TwoSided!=1){Error=TEXT("Exact Yoshino migrated native runtime surface parent/properties differ");return false;}
+    const double Radius=YoshinoPrivate::ProxyRadiusM,Half=YoshinoPrivate::ProxyHalfHeightM,Embed=YoshinoPrivate::ProxyEmbedM;
+    if(!(Radius>=.04&&Radius<=.48&&Half>=Radius&&Half<=.45&&Embed>=.04&&Embed<=.20&&FMath::IsFinite(Radius+Half+Embed))||!Wind.AdmitAsset(*Mesh,Error))return false;
+    const FVector D=B.GetSize();Measured.Scans[unsigned(Role::Yoshino)][0]={D.X*.01,D.Y*.01,D.Z*.01};Measured.Yoshino=true;Measured.YoshinoProxyRadiusM=Radius;Measured.YoshinoProxyHalfHeightM=Half;Measured.YoshinoProxyEmbedM=Embed;
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_YOSHINO_SOURCE source=%s bones=1958 groups=3 width_m=%.6f depth_m=%.6f height_m=%.6f root_cm=%.6f proxy_radius_m=%.6f proxy_half_m=%.6f embed_m=%.6f receipt_sha1=%s exact_slot_paths=1 migrated_runtime_parent_readback=1 bark_parent=%s foliage_parent=%s bark_blend=%d foliage_blend=%d bark_two_sided=%d foliage_two_sided=%d bark_shading_mask=%u foliage_shading_mask=%u bark_opacity_clip=%.8f foliage_opacity_clip=%.8f"),*Mesh->GetPathName(),D.X*.01,D.Y*.01,D.Z*.01,B.Min.Z,Radius,Half,Embed,YoshinoPrivate::ReceiptSHA1,*BarkSurface.ParentPath,*FoliageSurface.ParentPath,BarkSurface.Blend,FoliageSurface.Blend,BarkSurface.TwoSided,FoliageSurface.TwoSided,BarkSurface.ShadingMask,FoliageSurface.ShadingMask,BarkSurface.OpacityMaskClip,FoliageSurface.OpacityMaskClip);
+    return true;
+#else
+    (void)Measured;(void)Wind;Error=TEXT("No private actual Yoshino geometry/wood approval header");return false;
+#endif
+}
+static bool AdmitIndyAdult(CrownMetrics& Measured,FString& Error,FStudioWindModeLease& Wind)
+{
+    if(!HanamiIndyAdultRequested())return true;
+#if STUDIO_INDY_ADULT_PIN
+    using namespace IndyAdultPrivate;
+    FString Dir;
+    if(!Measured.Yoshino||!HanamiYoshinoCommandScope()||!HanamiMappedV7Requested()||!FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiNaturalPassageTrial"))||
+        !ApprovedResearchMotion||!ApprovedSourceSolidFit||!FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir)||UE_ARRAY_COUNT(ContentFiles)!=UE_ARRAY_COUNT(ContentSHA1))
+    {Error=TEXT("Indy adult private research differential/source fit admission required");return false;}
+    const auto Match=[](const FString& File,const TCHAR* Expected){
+        TArray<uint8> Bytes;if(!Expected||FCString::Strlen(Expected)!=40||!FFileHelper::LoadFileToArray(Bytes,*File)||Bytes.IsEmpty())return false;
+        uint8 Digest[20];FSHA1::HashBuffer(Bytes.GetData(),Bytes.Num(),Digest);return BytesToHex(Digest,20).Equals(Expected,ESearchCase::IgnoreCase);
+    };
+    if(!Match(Dir/TEXT("StudioHanamiIndyAdultReceipt.json"),ReceiptSHA1)){Error=TEXT("Exact Indy adult private source receipt mismatch");return false;}
+    TSet<FString> Seen;
+    for(int32 I=0;I<UE_ARRAY_COUNT(ContentFiles);++I){const FString File=ContentFiles[I];
+        if(!File.StartsWith(TEXT("Content/CherryBlossomTrees/"))||File.Contains(TEXT(".."))||Seen.Contains(File)||!Match(FPaths::Combine(FPaths::ProjectDir(),File),ContentSHA1[I]))
+        {Error=TEXT("Exact Indy adult private source dependency mismatch");return false;}Seen.Add(File);}
+    auto* Mesh=Resolve<USkeletalMesh>(SourcePackage(Role::Yoshino,IndyAdultYoshinoVariant));
+    if(!EnsureSkinReady(Mesh,Role::Yoshino,IndyAdultYoshinoVariant,Error)||!Mesh->IsNaniteAssembly()||!Mesh->HasCachedNaniteAssemblyReferences()||Mesh->HasAnyDependenciesCompiling()||!Mesh->GetSkeleton())return false;
+    auto* Meta=const_cast<UDynamicWindSkeletalData*>(Mesh->GetAssetUserData<UDynamicWindSkeletalData>());
+    const auto& Ref=Mesh->GetRefSkeleton();if(!Meta||!Meta->bIsEnabled||Meta->GetOuter()!=Mesh||Ref.GetRawBoneNum()!=1044||Meta->SimulationGroups.Num()!=Groups)return false;
+    TArray<int32> Children;Children.Init(0,1044);for(int32 I=1;I<1044;++I){const int32 Parent=Ref.GetParentIndex(I);if(Parent<0||Parent>=I)return false;++Children[Parent];}
+    int32 BranchParents=0;for(int32 N:Children)BranchParents+=N>1?1:0;if(BranchParents!=254)return false;
+    if(Meta->MeshBoneData.Num()!=1044&&!Meta->IsCompiling())Meta->RegenerateMeshBoneDataIfNeeded();
+    if(Meta->IsCompiling()&&!FinishDynamicWindMetadata(*Meta,Error))return false;
+    int32 Trunks=0;for(const auto& G:Meta->SimulationGroups)Trunks+=G.bIsTrunkGroup?1:0;
+    const auto* Data=Mesh->GetResourceForRendering();if(Meta->IsCompiling()||Meta->MeshBoneData.Num()!=1044||Trunks!=1||!Data||!Data->HasValidNaniteData()||!Data->NaniteResourcesPtr)return false;
+    const auto& Native=Data->NaniteResourcesPtr->MeshBounds;const FBox B(FVector(Native.Origin)-FVector(Native.BoxExtent),FVector(Native.Origin)+FVector(Native.BoxExtent)),Extended=Mesh->GetBounds().GetBox();
+    if(!B.IsValid||!Extended.Min.Equals(B.Min,.01)||!Extended.Max.Equals(B.Max,.01)||!B.Min.Equals(MinCm,.2)||!B.Max.Equals(MaxCm,.2))return false;
+    const auto& Mats=Mesh->GetMaterials();if(Mats.Num()!=2||!Mats[0].MaterialInterface||!Mats[1].MaterialInterface||
+        Mats[0].MaterialInterface->GetPathName()!=TEXT("/Game/CherryBlossomTrees/Materials/Bark/MI_Cherry_Bark.MI_Cherry_Bark")||
+        Mats[1].MaterialInterface->GetPathName()!=TEXT("/Game/CherryBlossomTrees/Materials/Foliage/MI_CherryBlossom_Foliage.MI_CherryBlossom_Foliage"))return false;
+    if(!FMath::IsNearlyEqual(ProxyRadiusM,.04,1.e-8)||!FMath::IsNearlyEqual(ProxyHalfHeightM,.35,1.e-8)||!FMath::IsNearlyEqual(ProxyEmbedM,.17,1.e-8)||!FMath::IsNearlyEqual(SeatRadiusM,.3720318458622274,1.e-8)||!Wind.AdmitAsset(*Mesh,Error))return false;
+    const FVector D=B.GetSize();Measured.Scans[unsigned(Role::Yoshino)][IndyAdultYoshinoVariant]={D.X*.01,D.Y*.01,D.Z*.01};
+    Measured.IndyAdult=true;Measured.IndyAdultRadiusM=ProxyRadiusM;Measured.IndyAdultHalfM=ProxyHalfHeightM;Measured.IndyAdultEmbedM=ProxyEmbedM;Measured.IndyAdultSeatM=SeatRadiusM;
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_INDY_ADULT_SOURCE source=%s native_scale=1 research_only=1 strict_final_optical=0 bones=1044 branch_parents=254 width_m=%.6f depth_m=%.6f height_m=%.6f receipt_sha1=%s exact_original_materials=1 source_fit=1 shared_world_motion_pending=1"),*Mesh->GetPathName(),D.X*.01,D.Y*.01,D.Z*.01,ReceiptSHA1);
+    return true;
+#else
+    (void)Measured;(void)Wind;Error=TEXT("No exact private Indy adult independent approval header");return false;
+#endif
+}
+static bool AdmitHanamiCResearch(FString& Error){
+    if(!FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiThe8CResearch")))return true;
+#if STUDIO_HANAMI_C_RESEARCH_PIN
+    FString Dir;if(!HanamiThe8CResearchScope()||!FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir)||!HanamiCResearchPrivate::ApprovedResearch||UE_ARRAY_COUNT(HanamiThe8FloorPrivate::Paths)!=42||UE_ARRAY_COUNT(HanamiThe8FloorPrivate::SHA1)!=42)return false;
+    const auto Match=[](const FString& File,const TCHAR* Wanted){TArray<uint8> Bytes;if(!Wanted||FCString::Strlen(Wanted)!=40||!FFileHelper::LoadFileToArray(Bytes,*File)||Bytes.IsEmpty())return false;uint8 Digest[20];FSHA1::HashBuffer(Bytes.GetData(),Bytes.Num(),Digest);return BytesToHex(Digest,20).Equals(Wanted,ESearchCase::IgnoreCase);};
+    if(!Match(Dir/TEXT("StudioHanamiThe8CResearchReceipt.json"),HanamiCResearchPrivate::ReceiptSHA1)){Error=TEXT("Exact C research receipt absent");return false;}
+    for(int32 I=0;I<42;++I)if(!Match(FPaths::Combine(FPaths::ProjectDir(),HanamiThe8FloorPrivate::Paths[I]),HanamiThe8FloorPrivate::SHA1[I])){Error=TEXT("Exact C research original package seal differs");return false;}
+    const auto* S=HanamiThe8FloorNative::Source(2);auto* Mesh=LoadObject<UStaticMesh>(nullptr,S->Mesh);auto* Mat=Mesh?Mesh->GetMaterial(0):nullptr;
+    if(!Mesh||!Mat||Mesh->IsCompiling()||!Mesh->HasValidRenderData(true)||Mesh->GetPathName()!=S->Mesh||Mat->GetPathName()!=S->Material||!Mat->IsTwoSided()||Mesh->GetStaticMaterials().Num()!=1||!Mesh->GetBoundingBox().Min.Equals(S->Min,.25)||!Mesh->GetBoundingBox().Max.Equals(S->Max,.25)){Error=TEXT("Exact C research native source geometry/material absent");return false;}
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_C_RESEARCH_SOURCE variant=2 supports=66 natural_scale=1 directional_source_review=1 final_root_motion_qualified=0 amplitude_si_calibrated=0 production=0"));return true;
+#else
+    Error=TEXT("Private C research approval absent");return false;
+#endif
 }
 bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error,FStudioWindModeLease& Wind)
 {
@@ -317,10 +554,15 @@ bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error,FStudioWindModeLease& 
     Measured.MossColonies=Measured.CC0Production&&(ReviewedV2Requested()?
         (ReviewedV2CommandMask()&ReviewedPreview::Bit(ReviewedPreview::Feature::MossColonies))!=0:
         FParse::Param(FCommandLine::Get(),TEXT("StudioMossColonies")));
+    if(FParse::Param(FCommandLine::Get(),TEXT("StudioShadeUnderstoryTrial"))&&!ShadeUnderstoryScope(FCommandLine::Get())){Error=TEXT("Shade understory exact disposable scope refused");return false;}
+    Measured.ShadeUnderstory=ShadeUnderstoryScope(FCommandLine::Get());
+    if(FParse::Param(FCommandLine::Get(),TEXT("StudioShadeCoverageTrial"))&&!ShadeCoverageScope(FCommandLine::Get())){Error=TEXT("Shade area exact disposable scope refused");return false;}
+    Measured.ShadeCoverage=ShadeCoverageScope(FCommandLine::Get());
     Measured.CanopyGroundResponse=Measured.CC0Production&&FApp::IsUnattended()&&FParse::Param(FCommandLine::Get(),TEXT("StudioCanopyGroundResponse"));
     const bool SwardPilot=FParse::Param(FCommandLine::Get(),TEXT("StudioGrassSwardPilot")),SwardLush=FParse::Param(FCommandLine::Get(),TEXT("StudioGrassSwardLush"));
     if((SwardPilot||SwardLush)&&(!Measured.CanopyGroundResponse||(SwardPilot&&SwardLush)||Measured.GroundArtTrial||!FParse::Param(FCommandLine::Get(),TEXT("StudioCC0Production"))||!FParse::Param(FCommandLine::Get(),TEXT("StudioSeatWitness")))){Error=TEXT("Grass sward requires exact isolated canopy response and one tier");return false;}
     Measured.GrassSwardTier=SwardLush?2u:SwardPilot?1u:0u;
+    if(!AdmitHanamiCResearch(Error))return false;
     const TCHAR* Args=FCommandLine::Get();
     const bool FernTrial=FParse::Param(Args,TEXT("StudioFernNaturalScale")),FernReadback=FParse::Param(Args,TEXT("StudioFernScaleReadback"));
     if(FernTrial||FernReadback){
@@ -341,7 +583,8 @@ bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error,FStudioWindModeLease& 
 #endif
     }
     Measured.FernNaturalScale=FernTrial;
-    Measured.SlopePockets=Measured.CC0Production&&FParse::Param(FCommandLine::Get(),TEXT("StudioSlopePockets"));Out=Measured;return true;
+    Measured.SlopePockets=Measured.CC0Production&&FParse::Param(FCommandLine::Get(),TEXT("StudioSlopePockets"));if(!AdmitYoshino(Measured,Error,Wind)||!AdmitIndyAdult(Measured,Error,Wind))return false;
+    if(!AdmitOakCohort(Measured,Error,Wind))return false;Out=Measured;return true;
 }
 #if UE_BUILD_DEVELOPMENT
 bool VerifyPrivateCookedPalette(FString& Error)
@@ -349,7 +592,7 @@ bool VerifyPrivateCookedPalette(FString& Error)
     // Explicit disposable packaged route, not ordinary gameplay or editor authoring.
     // Every advertised source must be independently loadable from the cooked game.
     for(unsigned R=0;R<unsigned(Role::Count);++R){
-        const auto K=Role(R);if((CC0(K)&&!CC0Enabled())||GroundAccent(K))continue;
+        const auto K=Role(R);if((CC0(K)&&!CC0Enabled())||GroundAccent(K)||K==Role::OakCohort||K==Role::Yoshino)continue;
         for(unsigned V=0;V<Variants(K);++V){
             const TCHAR* Path=SourcePackage(K,V);bool Valid=false;
             if(Mature(K)||(Young(K)&&!StaticYoung(K)))Valid=EnsureSkinReady(Resolve<USkeletalMesh>(Path),K,V,Error);
@@ -396,7 +639,7 @@ static FTransform Transform(const Placement& P,const FBox& Bounds,bool Tree)
     const FVector N=Tree?FVector::UpVector:FVector(P.NX,P.NY,P.NZ).GetSafeNormal();
     const auto Rot=FRotationMatrix::MakeFromZX(N,FVector(FMath::Cos(P.Yaw),FMath::Sin(P.Yaw),0.)).ToQuat();
     FTransform Pose(Rot,FVector(P.X*100.,P.Y*100.,P.Z*100.),FVector(Scale));
-    const FVector Heel=Tree?FVector(0.,0.,Bounds.Min.Z):FVector(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z);
+    const FVector Heel=P.The8CResearch?FVector(0.,0.,HanamiMeadowCResearch::RootPlaneCm):Tree?FVector(0.,0.,Bounds.Min.Z):FVector(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z);
     Pose.AddToTranslation(-Pose.TransformVector(Heel));return Pose;
 }
 static bool BindMaterial(UHierarchicalInstancedStaticMeshComponent& Batch,UStaticMesh& Mesh,Role K,unsigned V)
@@ -563,12 +806,15 @@ static void LogGrassBoundsWitness(AActor& Owner,const FString& Stage)
 
 bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeTile& Out,FString& Error,FStudioWindModeLease& Wind,UPrimitiveComponent* TerrainSurface)
 {
+    const std::size_t AreaCount=std::size_t(std::count_if(Plan.Items.begin(),Plan.Items.end(),[](const Placement& P){return P.Group==Assembly::ShadeCoverage;}));
+    if(AreaCount&&(!ShadeCoverageScope(FCommandLine::Get())||AreaCount!=Plan.Items.size()||AreaCount>ShadeCoverageCap)){Error=TEXT("Invalid separate shade area owner");return false;}
     const std::size_t SwardCount=std::size_t(std::count_if(Plan.Items.begin(),Plan.Items.end(),[](const Placement& P){return P.Group==Assembly::GrassSward;}));
     if(SwardCount!=Plan.GrassSwardAccepted||SwardCount>Ecology::GrassSwardCap(Plan.GrassSwardTier)||Plan.Items.size()-SwardCount>TileBudget||!Out.Components.IsEmpty()||!Root.IsRegistered()||Root.GetOwner()!=&Owner)
     {Error=TEXT("Invalid isolated Studio tile owner or budget");return false;}
     Out=FNativeTile{};
     const bool SeatWitness=FParse::Param(FCommandLine::Get(),TEXT("StudioSeatWitness"));
-    FString ShrubDir;const bool CompleteShrubSeats=SeatWitness&&WildwoodStudio::ShrubOptical::Scope(Owner,ShrubDir);
+    FString ShrubDir;const bool CompleteShrubSeats=SeatWitness&&(WildwoodStudio::ShrubOptical::Scope(Owner,ShrubDir)||WildwoodStudio::ShrubPopulation::Scope(Owner,ShrubDir));
+    FString The8Dir;const bool CompleteThe8Seats=SeatWitness&&WildwoodStudio::HanamiThe8FloorNative::Scope(Owner,The8Dir);
     if(SeatWitness)Out.SeatedItems.Reserve(int32(Plan.Items.size()));
     if(!TerrainSurface)TerrainSurface=Cast<UPrimitiveComponent>(&Root);
     if(!TerrainSurface||!TerrainSurface->IsRegistered()||TerrainSurface->GetOwner()!=&Owner)
@@ -581,22 +827,30 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
         if(!TerrainSurface->LineTraceComponent(Hit,Anchor+FVector(0,0,200.),Anchor-FVector(0,0,200.),FCollisionQueryParams::DefaultQueryParam)||!Hit.ImpactNormal.IsNormalized()||Hit.ImpactNormal.Z<.55)return false;
         const FVector Local=Frame.InverseTransformPosition(Hit.ImpactPoint);const FVector N=Frame.InverseTransformVectorNoScale(Hit.ImpactNormal).GetSafeNormal();
         const double Delta=FMath::Abs(Local.Z-Predicted.Z);if(Delta>60.)return false;
+        if(P.Kind==Role::Yoshino&&P.Variant==IndyAdultYoshinoVariant){
+            constexpr double SeatCm=37.20318458622274;
+            for(unsigned Q=0;Q<8;++Q){const double A=Q*Pi/4.;const FVector Around=Frame.TransformPosition(FVector(Predicted.X+SeatCm*std::cos(A),Predicted.Y+SeatCm*std::sin(A),Predicted.Z));FHitResult Rim;
+                if(!TerrainSurface->LineTraceComponent(Rim,Around+FVector(0,0,200.),Around-FVector(0,0,200.),FCollisionQueryParams::DefaultQueryParam)||Rim.ImpactNormal.Z<.96||FMath::Abs(Rim.ImpactPoint.Z-Hit.ImpactPoint.Z)>11.)return false;}
+        }
+
         Out.MaxSeatDeltaCm=FMath::Max(Out.MaxSeatDeltaCm,Delta);P.Z=Local.Z*.01-P.EmbedM;P.NX=N.X;P.NY=N.Y;P.NZ=N.Z;return true;
     };
     // Index by exact mesh variant and collision class. Material-only variants
     // are never silently substituted for missing owned source assets.
-    struct FGroup {Role Kind;unsigned Variant;Contact How;bool Sward;TArray<Placement> Items;};
+    struct FGroup {Role Kind;unsigned Variant;Contact How;bool Sward,The8C;TArray<Placement> Items;};
     TMap<uint32,FGroup> Groups;
+    unsigned ActualShadeUnderstory=0;std::array<unsigned,4> ActualShadeRoles{};
     TSet<uint64> SeenIds;
     for(const auto& P:Plan.Items)
     {
-        if(SeenIds.Contains(P.Id)||!Owns(P,Plan.X,Plan.Y)||!SourcePackage(P.Kind,P.Variant)||!std::isfinite(P.X+P.Y+P.Z+P.Scale+P.NX+P.NY+P.NZ+P.Yaw)||P.Scale<=0.)
+        if((P.Kind==Role::Yoshino&&P.Variant!=0&&(P.Variant!=IndyAdultYoshinoVariant||!HanamiIndyAdultRequested()))||SeenIds.Contains(P.Id)||!Owns(P,Plan.X,Plan.Y)||!SourcePackage(P.Kind,P.Variant)||!std::isfinite(P.X+P.Y+P.Z+P.Scale+P.NX+P.NY+P.NZ+P.Yaw)||P.Scale<=0.)
         {Error=TEXT("Invalid stable Studio assembly placement");Out=FNativeTile{};return false;}
         SeenIds.Add(P.Id);
         const bool Sward=P.Group==Assembly::GrassSward;
+        if(P.The8CResearch&&(!Sward||!HanamiThe8CResearchScope()||P.Scale!=1.||P.EmbedM!=HanamiMeadowCResearch::EmbedM||P.HeelRadiusM!=HanamiMeadowCResearch::ReserveM)){Error=TEXT("Invalid C research root");return false;}
         if(Sward&&(P.Kind!=Role::Grass||P.Interaction!=Contact::Rooted||P.Variant>=3||!P.ParentId||P.GrassSwardLight<.62)){Error=TEXT("Invalid isolated grass sward child");return false;}
-        const uint32 Key=(uint32(P.Kind)<<16)|(uint32(P.Variant)<<8)|uint32(P.Interaction)|(Sward?0x80000000u:0u);
-        auto* Existing=Groups.Find(Key);if(!Existing)Existing=&Groups.Add(Key,FGroup{P.Kind,P.Variant,P.Interaction,Sward,{}});
+        const uint32 Key=(uint32(P.Kind)<<16)|(uint32(P.Variant)<<8)|uint32(P.Interaction)|(Sward?0x80000000u:0u)|(P.The8CResearch?0x40000000u:0u);
+        auto* Existing=Groups.Find(Key);if(!Existing)Existing=&Groups.Add(Key,FGroup{P.Kind,P.Variant,P.Interaction,Sward,P.The8CResearch,{}});
         Placement Seated=P;if(!Seat(Seated)){Error=TEXT("Studio actual terrain seat differs from physical field or is unavailable");Out=FNativeTile{};return false;}
         Existing->Items.Add(Seated);Out.IdDigest=Mix(Out.IdDigest^P.Id);
     }
@@ -610,7 +864,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
     for(uint32 Key:Keys)
     {
         const auto& Group=Groups.FindChecked(Key);const bool Alder=StaticYoung(Group.Kind);const bool Tree=Mature(Group.Kind)||(Young(Group.Kind)&&!Alder);
-        const TCHAR* Package=SourcePackage(Group.Kind,Group.Variant);TArray<FTransform> Poses;Poses.Reserve(Group.Items.Num());
+        const TCHAR* Package=Group.The8C?TEXT("/Game/CherryBlossom/Meshs/Plants/Grass/SM_grass_C"):SourcePackage(Group.Kind,Group.Variant);TArray<FTransform> Poses;Poses.Reserve(Group.Items.Num());
         if(Tree)
         {
             auto* Art=Resolve<USkeletalMesh>(Package);
@@ -621,7 +875,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
             const FBox Bounds=Art->GetBounds().GetBox();if(!Bounds.IsValid||Bounds.GetSize().Z<=0.)return Fail(TEXT("Invalid tree bounds"));
             auto* Batch=NewObject<UInstancedSkinnedMeshComponent>(&Owner,NAME_None,RF_Transient|RF_DuplicateTransient);Attach(Batch);
             Batch->ComponentTags.Add(TEXT("StudioNativeTree"));Batch->SetSkinnedAssetAndUpdate(Art);Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);Batch->SetCanEverAffectNavigation(false);
-            if(!Wind.ApplyLeafTint(*Owner.GetWorld(),*Art,*Batch,Readiness))return Fail(Readiness);
+            if(!(Group.Kind==Role::Yoshino&&Group.Variant==IndyAdultYoshinoVariant)&&!Wind.ApplyLeafTint(*Owner.GetWorld(),*Art,*Batch,Readiness))return Fail(Readiness);
             Batch->SetGenerateOverlapEvents(false);Batch->SetCastShadow(true);Batch->SetEvaluateWorldPositionOffset(true);
             Batch->SetCullDistances(17000,23000);
             // The renderer batches by (asset unique ID, provider unique ID),
@@ -634,6 +888,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
             for(const auto& P:Group.Items){const FTransform Pose=Transform(P,Bounds,true);if(!Pose.IsValid()||Pose.GetScale3D().GetMin()<=0.)return Fail(TEXT("Invalid tree pose"));Poses.Add(Pose);}
             TArray<int32> Anim;Anim.Init(0,Poses.Num());const auto Ids=Batch->AddInstances(Poses,Anim,true,false);Batch->RegisterComponent();
             if(!Batch->IsRegistered()||Batch->GetInstanceCount()!=Poses.Num()||Ids.Num()!=Poses.Num()||Batch->GetTransformProvider()!=Provider)return Fail(TEXT("Skeletal instance/provider registration mismatch"));
+            if(Group.Kind==Role::OakCohort){TMap<FString,UTexture2D*> Actual;if(!OakRuntimeMaterialEvidence::ReadPair(Batch->GetMaterial(0),Batch->GetMaterial(1),Actual))return Fail(TEXT("Actual registered Oak runtime surface missing"));}
             if(WildwoodStudio::WoodOcclusionRequested()&&Mature(Group.Kind)){
                 auto* Wood=WildwoodStudio::MakeStudioWoodCarrier(Owner,*Art);
                 if(!Wood)return Fail(TEXT("Actual bark-only wood SDF admission absent"));
@@ -650,7 +905,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                 // capsule; never collide with the entire crown. Measured scale
                 // is explicit, art must still be visually qualified for fit.
                 const auto& P=Group.Items[I];
-                if(SeatWitness&&(!Mature(P.Kind)||CompleteShrubSeats))
+                if(SeatWitness&&(!Mature(P.Kind)||CompleteShrubSeats||CompleteThe8Seats||P.Kind==Role::OakCohort||P.Kind==Role::Yoshino))
                 {
                     FSeatedItem Item;Item.Id=P.Id;Item.AssemblyId=P.AssemblyId;Item.Kind=P.Kind;Item.Variant=P.Variant;Item.Component=Batch;Item.SkinId=Ids[I];
                     Item.SourceHeel=FVector(0,0,Bounds.Min.Z);Item.InitialHeelWorld=Batch->GetComponentTransform().TransformPosition(Actual.TransformPosition(Item.SourceHeel));Item.EmbedCm=P.EmbedM*100.;
@@ -658,18 +913,33 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                 }
                 if(P.Interaction!=Contact::Trunk)continue;
                 const double Height=Bounds.GetSize().Z*Poses[I].GetScale3D().Z;
-                const float RadiusCm=float(FMath::Clamp(Height*(Mature(P.Kind)?.014:.012),4.,Mature(P.Kind)?48.:17.));
-                const float HalfHeight=float(FMath::Clamp(Height*.15,25.,200.));
+                const bool Oak=P.Kind==Role::OakCohort,Cherry=P.Kind==Role::Yoshino;
+                const float RadiusCm=float(Cherry?100.*P.YoshinoProxyRadiusM:Oak?100.*P.OakProxyRadiusM:FMath::Clamp(Height*(Mature(P.Kind)?.014:.012),4.,Mature(P.Kind)?48.:17.));
+                const float HalfHeight=float(Cherry?100.*P.YoshinoProxyHalfHeightM:Oak?100.*P.OakProxyHalfHeightM:FMath::Clamp(Height*.15,25.,200.));
+                if((Oak||Cherry)&&(!(Cherry?HanamiYoshinoCommandScope():OakCohortCommandScope())||!FMath::IsNearlyEqual(P.Scale,1.,1.e-8)||RadiusCm<4.f||RadiusCm>48.f||HalfHeight<RadiusCm||HalfHeight>200.f||(Cherry&&(HalfHeight>45.f||P.EmbedM<.04||P.EmbedM>.20))))return Fail(TEXT("Exact reviewed mature broadleaf trunk proxy invalid"));
                 auto* Trunk=NewObject<UCapsuleComponent>(&Owner,NAME_None,RF_Transient|RF_DuplicateTransient);Attach(Trunk);
                 Trunk->SetCapsuleSize(RadiusCm,FMath::Max(RadiusCm,HalfHeight));Trunk->SetRelativeLocation(FVector(P.X*100.,P.Y*100.,(P.Z+P.EmbedM)*100.+HalfHeight));
                 Trunk->SetCollisionEnabled(ECollisionEnabled::QueryOnly);Trunk->SetCollisionObjectType(ECC_WorldStatic);Trunk->SetCollisionResponseToAllChannels(ECR_Block);Trunk->SetGenerateOverlapEvents(false);Trunk->SetCanEverAffectNavigation(false);Trunk->SetHiddenInGame(true);Trunk->RegisterComponent();
                 if(!Trunk->IsRegistered())return Fail(TEXT("Tree trunk collider failed"));++Out.TreeColliders;
-                if(SeatWitness&&(!Mature(P.Kind)||CompleteShrubSeats))Out.SeatedItems.Last().PhysicalCollider=Trunk;
+                if(Oak||Cherry){
+                    const FVector Centre=Trunk->GetComponentLocation(),Axis=FVector::ForwardVector*(RadiusCm+25.);
+                    FHitResult ContactHit;const bool Physical=Trunk->LineTraceComponent(ContactHit,Centre+Axis,Centre-Axis,FCollisionQueryParams::DefaultQueryParam);
+                    if(!Trunk->IsQueryCollisionEnabled()||Batch->IsQueryCollisionEnabled()||!Physical||!FMath::IsNearlyEqual(Trunk->GetScaledCapsuleRadius(),RadiusCm,.02f)||!FMath::IsNearlyEqual(Trunk->GetScaledCapsuleHalfHeight(),HalfHeight,.02f))return Fail(TEXT("Actual mature broadleaf trunk query/mesh collision readback differs"));
+                    UE_LOG(LogTemp,Display,TEXT("%s tile=%d,%d id=%016llx x_m=%.6f y_m=%.6f z_m=%.6f scale=1 proxy_radius_cm=%.6f proxy_half_cm=%.6f embed_m=%.6f actual_registered=1 actual_pose=1 actual_trunk_query=1 mesh_query=0"),Cherry?TEXT("STUDIO_HANAMI_YOSHINO_INSTANCE"):TEXT("STUDIO_OAK_COHORT_INSTANCE"),Plan.X,Plan.Y,static_cast<unsigned long long>(P.Id),P.X,P.Y,P.Z+P.EmbedM,RadiusCm,HalfHeight,P.EmbedM);
+                }
+                if(P.Kind==Role::Yoshino&&P.Variant==IndyAdultYoshinoVariant){
+                    const FVector Heel=Batch->GetComponentTransform().TransformPosition(Actual.TransformPosition(FVector(0,0,Bounds.Min.Z)));
+                    FHitResult Ground;if(!TerrainSurface->LineTraceComponent(Ground,Heel+FVector(0,0,200.),Heel-FVector(0,0,200.),FCollisionQueryParams::DefaultQueryParam)||FMath::Abs(Heel.Z-Ground.ImpactPoint.Z+P.EmbedM*100.)>1.)return Fail(TEXT("Actual Indy mature source root seat differs"));
+                    UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_INDY_ADULT_INSTANCE tile=%d,%d id=%016llx source=%s x_m=%.6f y_m=%.6f native_scale=1 actual_pose=1 actual_registered=1 actual_root_seat=1 root_ring=8 actual_trunk_query=1 mesh_query=0 research_only=1"),Plan.X,Plan.Y,static_cast<unsigned long long>(P.Id),*Art->GetPathName(),P.X,P.Y);
+                }
+                if(SeatWitness&&(!Mature(P.Kind)||CompleteShrubSeats||CompleteThe8Seats||P.Kind==Role::OakCohort||P.Kind==Role::Yoshino))Out.SeatedItems.Last().PhysicalCollider=Trunk;
             }
         }
         else
         {
-            auto* Art=Resolve<UStaticMesh>(Package);FString Readiness;if(!EnsureScanReady(Art,Group.Kind,Group.Variant,Readiness))return Fail(Readiness);
+            auto* Art=Resolve<UStaticMesh>(Package);FString Readiness;
+            if(Group.The8C){const auto* S=HanamiThe8FloorNative::Source(2);if(!Art||Art->GetPathName()!=S->Mesh||Art->IsCompiling()||!Art->HasValidRenderData(true)||!Art->GetBoundingBox().Min.Equals(S->Min,.25)||!Art->GetBoundingBox().Max.Equals(S->Max,.25))return Fail(TEXT("Exact C research source changed"));}
+            else if(!EnsureScanReady(Art,Group.Kind,Group.Variant,Readiness))return Fail(Readiness);
             const FBox Bounds=Art->GetBoundingBox();if(!Bounds.IsValid||Bounds.GetSize().GetMin()<=0.)return Fail(TEXT("Invalid scanned bounds"));
             const bool Alive=Rooted(Group.Kind),Solid=Group.How==Contact::Obstacle;
             const auto* Body=Art->GetBodySetup();
@@ -680,7 +950,29 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
             // fit requiring rendered/physical review, not source collision.
             auto* Batch=NewObject<UHierarchicalInstancedStaticMeshComponent>(&Owner,NAME_None,RF_Transient|RF_DuplicateTransient);Attach(Batch);
             Verdant::Lantern::ConfigureStaticRendering(*Batch,Art);Batch->SetStaticMesh(Art);
-            if(!BindMaterial(*Batch,*Art,Group.Kind,Group.Variant))return Fail(FString::Printf(TEXT("Source scan material mapping failed: %s"),Package));
+            if(Group.The8C){
+                auto* Mat=Art->GetMaterial(0);auto* Island=Cast<AIsland>(&Owner);
+                if(!Island||!Mat||Batch->GetMaterial(0)!=Mat||Mat->GetPathName()!=HanamiThe8FloorNative::Source(2)->Material||!Mat->IsTwoSided())return Fail(TEXT("Exact authored C research material changed"));
+                const auto* Clock=Owner.GetWorld()->GetGameState();const double Now=Clock?Clock->GetServerWorldTimeSeconds():Owner.GetWorld()->GetTimeSeconds();const auto Actual=Island->WindAt(Now);
+                if(Actual.ContainsNaN())return Fail(TEXT("Actual C research owner wind unavailable"));const bool Calm=Actual.Size()<.03;const auto Basis=Calm?FVector2D(1.,0.):Actual.GetSafeNormal();
+                const TCHAR* Axis[]={TEXT("Normalized Wind Direction X Axis"),TEXT("Normalized Wind Direction Y Axis")};
+                const TCHAR* Rot[]={TEXT("Max Rotation 1"),TEXT("Max Rotation 2"),TEXT("Max Rotation 3"),TEXT("Max Rotation 4")};
+                const float Authored[]={.03f,0.f,10.f,.009174f};
+                const auto Scalar=[](UMaterialInterface* M,const TCHAR* Name,float& Out){return M->GetScalarParameterValue(FHashedMaterialParameterInfo(Name),Out);};
+                const auto Vector=[](UMaterialInterface* M,const TCHAR* Name,FLinearColor& Out){return M->GetVectorParameterValue(FHashedMaterialParameterInfo(Name),Out);};
+                float Phase=0,Horizontal=0;if(!Scalar(Mat,TEXT("Wind Speed"),Phase)||!Scalar(Mat,TEXT("Wind Horizontal Speed "),Horizontal)||!FMath::IsNearlyEqual(Phase,.25f,.00001f)||!FMath::IsNearlyEqual(Horizontal,0.f,.00001f))return Fail(TEXT("Exact authored C phase changed"));
+                for(int32 I=0;I<4;++I){float V=0;if(!Scalar(Mat,Rot[I],V)||!FMath::IsNearlyEqual(V,Authored[I],.00001f))return Fail(TEXT("Exact authored C rotation changed"));}
+                FLinearColor X,Y;if(!Vector(Mat,Axis[0],X)||!Vector(Mat,Axis[1],Y)||!X.Equals(FLinearColor(1,0,0,1),.00001f)||!Y.Equals(FLinearColor(0,1,0,1),.00001f))return Fail(TEXT("Actual original C basis changed"));
+                auto* MID=UMaterialInstanceDynamic::Create(Mat,Batch);if(!MID)return Fail(TEXT("Actual C research MID unavailable"));
+                const FLinearColor BX(float(Basis.X),float(Basis.Y),X.B,X.A),BY(float(-Basis.Y),float(Basis.X),Y.B,Y.A);
+                MID->SetVectorParameterValue(Axis[0],BX);MID->SetVectorParameterValue(Axis[1],BY);if(Calm)MID->SetScalarParameterValue(Rot[0],0.f);
+                Batch->SetMaterial(0,MID);float ActualPhase=0,ActualHorizontal=0;
+                if(Batch->GetMaterial(0)!=MID||MID->Parent!=Mat||!Vector(MID,Axis[0],X)||!Vector(MID,Axis[1],Y)||!X.Equals(BX,.00001f)||!Y.Equals(BY,.00001f)||!Scalar(MID,TEXT("Wind Speed"),ActualPhase)||!Scalar(MID,TEXT("Wind Horizontal Speed "),ActualHorizontal)||!FMath::IsNearlyEqual(ActualPhase,Phase,.00001f)||!FMath::IsNearlyEqual(ActualHorizontal,Horizontal,.00001f))return Fail(TEXT("Exact C research MID readback differs"));
+                for(int32 I=0;I<4;++I){float V=0;if(!Scalar(MID,Rot[I],V)||!FMath::IsNearlyEqual(V,I==0&&Calm?0.f:Authored[I],.00001f))return Fail(TEXT("Actual C authored rotation readback differs"));}
+                Batch->ComponentTags.Add(TEXT("HanamiCResearch"));
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_C_RESEARCH_OWNER clock=%.6f owner_mps=%.6f,%.6f fixed_admission_basis=%.6f,%.6f authored_phase=%.6f,%.6f source_rotation=%.6f continual_direction_not_qualified=1 amplitude_si_calibrated=0"),Now,Actual.X,Actual.Y,Basis.X,Basis.Y,double(Phase),double(Horizontal),Calm?0.:double(Authored[0]));
+            }
+            else if(!BindMaterial(*Batch,*Art,Group.Kind,Group.Variant))return Fail(FString::Printf(TEXT("Source scan material mapping failed: %s"),Package));
             Batch->SetCollisionEnabled(AuthoredSolid?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);
             if(AuthoredSolid){Batch->SetCollisionObjectType(ECC_WorldStatic);Batch->SetCollisionResponseToAllChannels(ECR_Block);}
             Batch->SetCanEverAffectNavigation(false);Batch->SetGenerateOverlapEvents(false);Batch->SetCastShadow(true);Batch->SetEvaluateWorldPositionOffset(Alive||Alder);
@@ -688,17 +980,28 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
             if(Alive){Batch->ComponentTags.Add(TEXT("GroundContactRooted"));Batch->SetBoundsScale(1.55f);Out.RootedGroundInstances+=unsigned(Group.Items.Num());}
             ApplyGrassBoundsWitness(*Batch,*Art,Owner.GetWorld(),Group.Kind,Group.Variant,Group.How);
             if(AuthoredSolid)Out.PhysicalScanInstances+=unsigned(Group.Items.Num());
-            if(CC0Living(Group.Kind)||GroundAccentLiving(Group.Kind)){
+            if(Alive){
+                // All native rooted materials share this actual mesh-local CPD ABI.
+                // In particular the scan Fern/Grass/Flower WPO returns zero if
+                // PlantHeight (CPD21) is left at its material default of zero.
                 const FVector Heel(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z),Size=Bounds.GetSize();
+                if((Group.Kind==Role::Fern||Group.Kind==Role::Grass||Group.Kind==Role::Flower)&&Size.Z<1.)
+                    return Fail(TEXT("Studio authentic scan has invalid living-ground root height"));
                 Batch->SetCustomPrimitiveDataFloat(20,float(Heel.Z));Batch->SetCustomPrimitiveDataFloat(21,float(Size.Z));
                 Batch->SetCustomPrimitiveDataFloat(22,float(Heel.X));Batch->SetCustomPrimitiveDataFloat(23,float(Heel.Y));
             }
-            const int32 End=Group.Sward?2300:Alder||Group.Kind==Role::ShrubMiddle?14500:Solid?(GeologicalRock(Group.Kind)?17200:13000):Group.Kind==Role::LivingMoss?1100:(CC0Living(Group.Kind)||GroundAccentLiving(Group.Kind))?2400:Alive?5300:3300;Batch->SetCullDistances(Group.Sward?1100:End*4/5,End);Batch->SetWorldPositionOffsetDisableDistance(End);
+            const bool AreaLayer=AreaCount>0;
+            const int32 End=AreaLayer?1400:Group.Sward?2300:Alder||Group.Kind==Role::ShrubMiddle?14500:Solid?(GeologicalRock(Group.Kind)?17200:13000):Group.Kind==Role::LivingMoss?1100:(CC0Living(Group.Kind)||GroundAccentLiving(Group.Kind))?2400:Alive?5300:3300;Batch->SetCullDistances(AreaLayer?900:Group.Sward?1100:End*4/5,End);Batch->SetWorldPositionOffsetDisableDistance(End);
             TArray<TWeakObjectPtr<UPrimitiveComponent>> Colliders;if(SeatWitness)Colliders.Reserve(Group.Items.Num());
             for(const auto& P:Group.Items)
             {
                 if(SeatWitness)Colliders.AddDefaulted();
                 const FTransform Pose=Transform(P,Bounds,Alder);if(!Pose.IsValid()||Pose.GetScale3D().GetMin()<=0.)return Fail(TEXT("Invalid scan pose"));Poses.Add(Pose);
+                if(Group.The8C){
+                    const auto* S=HanamiThe8FloorNative::Source(2);if(!TerrainSurface||S->SupportCount!=66||!P.The8CResearch)return Fail(TEXT("C research root source support unavailable"));
+                    for(int32 I=0;I<S->SupportCount;++I){const FVector V=Frame.TransformPosition(Pose.TransformPosition(S->Support[I]));FHitResult Hit;
+                        if(!TerrainSurface->LineTraceComponent(Hit,V+FVector(0,0,8.),V-FVector(0,0,8.),FCollisionQueryParams::DefaultQueryParam)||Hit.GetComponent()!=TerrainSurface||V.Z-Hit.ImpactPoint.Z>S->GapCm||Hit.ImpactPoint.Z-V.Z>S->BuryCm)return Fail(TEXT("C research actual 66-point root support failed"));}
+                }
                 if(Alder&&P.Interaction==Contact::Trunk)
                 {
                     // Same conservative young trunk-only proxy as native
@@ -731,18 +1034,24 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
             Batch->InstancingRandomSeed=int32(Mix(uint64(uint32(Plan.X))<<32^uint32(Plan.Y)^Key)&0x7ffffffeull)+1;
             Batch->AddInstances(Poses,false,false,false);Batch->RegisterComponent();
             if(!Batch->IsRegistered()||Batch->GetInstanceCount()!=Poses.Num())return Fail(TEXT("Scanned assembly registration mismatch"));
-            if(CC0Living(Group.Kind)||GroundAccentLiving(Group.Kind)){
+            if(Alive){
                 const auto& D=Batch->GetCustomPrimitiveData().Data;
                 const FVector Heel(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z);
                 const bool Correct=D.IsValidIndex(23)&&D[20]==float(Heel.Z)&&D[21]==float(Bounds.GetSize().Z)&&D[22]==float(Heel.X)&&D[23]==float(Heel.Y)&&Batch->bEvaluateWorldPositionOffset;
-                if(!Correct)return Fail(TEXT("Studio CC0 actual rooted WPO data readback failed"));
-                if(GroundAccentLiving(Group.Kind))
+                if(!Correct)return Fail(TEXT("Studio actual rooted WPO data readback failed"));
+                if(AreaCount){UE_LOG(LogTemp,Display,TEXT("STUDIO_SHADE_AREA_ROOTED_BATCH role=%u variant=%u count=%d heel_z=%.6f height=%.6f wpo=1"),unsigned(Group.Kind),Group.Variant,Batch->GetInstanceCount(),D[20],D[21]);}
+                else if(GroundAccentLiving(Group.Kind))
                 {
                     UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_ACCENT_ROOTED_BATCH role=%u variant=%u count=%d heel_z=%.6f height=%.6f heel_x=%.6f heel_y=%.6f wpo=1"),unsigned(Group.Kind),Group.Variant,Batch->GetInstanceCount(),D[20],D[21],D[22],D[23]);
                 }
-                else
+                else if(CC0Living(Group.Kind))
                 {
                     UE_LOG(LogTemp,Display,TEXT("STUDIO_CC0_ROOTED_BATCH role=%u variant=%u count=%d heel_z=%.6f height=%.6f heel_x=%.6f heel_y=%.6f wpo=1"),unsigned(Group.Kind),Group.Variant,Batch->GetInstanceCount(),D[20],D[21],D[22],D[23]);
+                }
+                else if(FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioCoverage")))
+                {
+                    UE_LOG(LogTemp,Display,TEXT("STUDIO_SCAN_ROOTED_BATCH tile=%d,%d role=%u variant=%u count=%d heel_z=%.6f height=%.6f heel_x=%.6f heel_y=%.6f wpo=1 registered=1"),
+                        Plan.X,Plan.Y,unsigned(Group.Kind),Group.Variant,Batch->GetInstanceCount(),D[20],D[21],D[22],D[23]);
                 }
             }
             if(Alder)UE_LOG(LogTemp,Display,TEXT("STUDIO_ALDER_BATCH variant=%u source=%s material=%s wpo=%d actual_native_scale=1 count=%d"),
@@ -771,6 +1080,19 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                     UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_ACCENT_REPLACEMENT tile=%d,%d id=%016llx old_role=%u old_variant=%u new_role=%u new_variant=%u xy_m=%.5f,%.5f old_scale=%.6f new_scale=%.6f same_root=1 native=1"),
                         Plan.X,Plan.Y,P.Id,unsigned(P.OriginalVisualRole),P.OriginalVisualVariant,unsigned(P.Kind),P.Variant,P.X,P.Y,P.OriginalVisualScale,P.Scale);
                 }
+                if(P.Group==Assembly::ShadeUnderstory||P.Group==Assembly::ShadeCoverage)
+                {
+                    if(!(P.Group==Assembly::ShadeCoverage?ShadeCoverageScope(FCommandLine::Get()):(ShadeUnderstoryScope(FCommandLine::Get())||HanamiSpringHabitatV8Scope()))||!P.Id||P.Interaction!=Contact::Rooted||P.GroundCanopyLight<0.||P.GroundCanopyLight>.78||P.Scale<.86||P.Scale>1.040001||
+                        (P.Kind!=Role::Fern&&P.Kind!=Role::ShrubMiddle&&P.Kind!=Role::ShrubFringe&&P.Kind!=Role::Nettle)||Batch->GetCollisionEnabled()!=ECollisionEnabled::NoCollision||!Batch->bEvaluateWorldPositionOffset||Batch->CanEverAffectNavigation())
+                        return Fail(TEXT("Shade understory actual rooted nonblocking source differs"));
+                    const FVector Heel(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z);
+                    const FVector Point=Frame.TransformPosition(Actual.TransformPosition(Heel)+FVector(0,0,P.EmbedM*100.));
+                    FHitResult RootHit;
+                    if(!TerrainSurface->LineTraceComponent(RootHit,Point+FVector(0,0,12.),Point-FVector(0,0,12.),FCollisionQueryParams::DefaultQueryParam)||FVector::Dist(RootHit.ImpactPoint,Point)>.10)
+                        return Fail(TEXT("Shade understory actual terrain root seat differs"));
+                    ++ActualShadeUnderstory;++ActualShadeRoles[ShadeRoleIndex(P.Kind)];
+                    UE_LOG(LogTemp,Display,TEXT("STUDIO_SHADE_UNDERSTORY_INSTANCE tile=%d,%d id=%016llx colony=%016llx role=%u variant=%u source=%s scale=%.6f width_m=%.6f depth_m=%.6f height_m=%.6f light=%.6f actual_root_error_cm=%.6f actual_pose=1 rooted_wpo=1 query=0 nav=0 area_layer=%d xy_m=%.6f,%.6f root_world_cm=%.6f,%.6f,%.6f"),Plan.X,Plan.Y,static_cast<unsigned long long>(P.Id),static_cast<unsigned long long>(P.AssemblyId),unsigned(P.Kind),P.Variant,Package,P.Scale,Bounds.GetSize().X*.01*P.Scale,Bounds.GetSize().Y*.01*P.Scale,Bounds.GetSize().Z*.01*P.Scale,P.GroundCanopyLight,FVector::Dist(RootHit.ImpactPoint,Point),int32(P.Group==Assembly::ShadeCoverage),P.X,P.Y,Point.X,Point.Y,Point.Z);
+                }
                 if(Group.Items[I].MossColony!=MossNiche::None)
                 {
                     const auto& MossItem=Group.Items[I];const FVector Heel(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z);
@@ -793,7 +1115,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                 if(SeatWitness)
                 {
                     FSeatedItem Item;Item.Id=P.Id;Item.AssemblyId=P.AssemblyId;Item.Kind=P.Kind;Item.Variant=P.Variant;Item.Component=Batch;Item.StaticIndex=I;Item.PhysicalCollider=Colliders[I];
-                    Item.SourceHeel=Alder?FVector(0,0,Bounds.Min.Z):FVector(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z);Item.InitialHeelWorld=Batch->GetComponentTransform().TransformPosition(Actual.TransformPosition(Item.SourceHeel));Item.EmbedCm=P.EmbedM*100.;
+                    Item.SourceHeel=P.The8CResearch?FVector(0.,0.,HanamiMeadowCResearch::RootPlaneCm):Alder?FVector(0,0,Bounds.Min.Z):FVector(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z);Item.InitialHeelWorld=Batch->GetComponentTransform().TransformPosition(Actual.TransformPosition(Item.SourceHeel));Item.EmbedCm=P.EmbedM*100.;
                     Out.SeatedItems.Add(MoveTemp(Item));
                 }
                 const FMatrix44f Matrix(Actual.ToMatrixWithScale());Out.PoseDigest=FCrc::MemCrc32(&Matrix,sizeof(Matrix),Out.PoseDigest);
@@ -804,12 +1126,15 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                     Plan.X,Plan.Y,Group.Variant,FernPoseCount,FernMinScale,FernMaxScale,FernMeanScale/double(FernPoseCount),Bounds.GetSize().X*.01*FernMaxScale,Bounds.GetSize().Y*.01*FernMaxScale,Bounds.GetSize().Z*.01*FernMaxScale);
             }
         }
+        if(Group.The8C)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_C_RESEARCH_TILE tile=%d,%d source=%s actual_registered=%d actual_support_per_root=66 native_scale=1 original_material_parent=1 wpo_authored=1 amplitude_si_calibrated=0 world_motion_qualified=0 stock_added=0 release=0"),Plan.X,Plan.Y,Package,Poses.Num());
         Out.Instances+=unsigned(Poses.Num());
         if(Group.Sward){UE_LOG(LogTemp,Display,TEXT("STUDIO_GRASS_SWARD_BATCH tile=%d,%d role=5 variant=%u source=%s count=%d interaction=1 start_cull_cm=1100 end_cull_cm=2300 actual_registered=1"),Plan.X,Plan.Y,Group.Variant,Package,Poses.Num());}
-        if(Group.Sward){UE_LOG(LogTemp,Display,TEXT("STUDIO_ART_BATCH tile=%d,%d role=%u variant=%u source=%s count=%d interaction=%u sward=1"),Plan.X,Plan.Y,unsigned(Group.Kind),Group.Variant,Package,Poses.Num(),unsigned(Group.How));}
+        if(AreaCount){UE_LOG(LogTemp,Display,TEXT("STUDIO_SHADE_AREA_BATCH tile=%d,%d role=%u variant=%u source=%s count=%d"),Plan.X,Plan.Y,unsigned(Group.Kind),Group.Variant,Package,Poses.Num());}
+        else if(Group.Sward){UE_LOG(LogTemp,Display,TEXT("STUDIO_ART_BATCH tile=%d,%d role=%u variant=%u source=%s count=%d interaction=%u sward=1"),Plan.X,Plan.Y,unsigned(Group.Kind),Group.Variant,Package,Poses.Num(),unsigned(Group.How));}
         else{UE_LOG(LogTemp,Display,TEXT("STUDIO_ART_BATCH tile=%d,%d role=%u variant=%u source=%s count=%d interaction=%u"),Plan.X,Plan.Y,unsigned(Group.Kind),Group.Variant,Package,Poses.Num(),unsigned(Group.How));}
     }
     if(std::size_t(Out.Instances)!=Plan.Items.size())return Fail(TEXT("Studio placement total mismatch"));
+    if(CompleteThe8Seats&&unsigned(Out.SeatedItems.Num())!=Out.Instances)return Fail(TEXT("The8 complete native seat halo roster mismatch"));
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     if(FParse::Param(FCommandLine::Get(),TEXT("StudioGroundAccentPositions")))
     {
@@ -842,7 +1167,11 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
     }
 #endif
 
-    UE_LOG(LogTemp,Display,TEXT("STUDIO_ART_TILE tile=%d,%d instances=%u assemblies=%u tree_collision=%u physical_scans=%u fallback_scan_collision=%u rooted=%u pose=%08x ids=%016llx max_seat_delta_cm=%.3f"),Plan.X,Plan.Y,Out.Instances,Plan.AcceptedAssemblies,Out.TreeColliders,Out.PhysicalScanInstances,Out.FallbackScanColliders,Out.RootedGroundInstances,Out.PoseDigest,static_cast<unsigned long long>(Out.IdDigest),Out.MaxSeatDeltaCm);
+    if(ShadeUnderstoryScope(FCommandLine::Get())||AreaCount){
+        if(ActualShadeUnderstory!=Plan.ShadeUnderstoryAccepted||ActualShadeUnderstory>(AreaCount?ShadeCoverageCap:ShadeUnderstoryCap)||ActualShadeRoles!=Plan.ShadeUnderstoryRoles)return Fail(TEXT("Shade understory actual registered role totals differ"));
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_SHADE_UNDERSTORY_TILE tile=%d,%d requested=%u actual=%u fern=%u shrub=%u fringe=%u nettle=%u canopy_envelope_sum_m2=%.6f cap=%u optical_area_measured=0"),Plan.X,Plan.Y,Plan.ShadeUnderstoryRequested,ActualShadeUnderstory,ActualShadeRoles[0],ActualShadeRoles[1],ActualShadeRoles[2],ActualShadeRoles[3],Plan.ShadeUnderstoryEnvelopeM2,AreaCount?ShadeCoverageCap:ShadeUnderstoryCap);
+    }
+    if(!AreaCount){UE_LOG(LogTemp,Display,TEXT("STUDIO_ART_TILE tile=%d,%d instances=%u assemblies=%u tree_collision=%u physical_scans=%u fallback_scan_collision=%u rooted=%u pose=%08x ids=%016llx max_seat_delta_cm=%.3f"),Plan.X,Plan.Y,Out.Instances,Plan.AcceptedAssemblies,Out.TreeColliders,Out.PhysicalScanInstances,Out.FallbackScanColliders,Out.RootedGroundInstances,Out.PoseDigest,static_cast<unsigned long long>(Out.IdDigest),Out.MaxSeatDeltaCm);}
     return true;
 }
 bool ReadNearestSeat(const FNativeTile& Tile,UPrimitiveComponent& Surface,const FVector& WorldProbe,Role Filter,FSeatProof& Out,double MaxDistanceCm)
@@ -953,26 +1282,77 @@ void RequestStudioVisualReadiness(AActor& Owner,const FVector& Eye,const FVector
                                   TSharedRef<FStudioVisualReadiness,ESPMode::ThreadSafe> State)
 {
     if(!IsInGameThread()||State->Pending.Exchange(true))return;
-    TArray<const Nanite::FResources*> Sources;
+    const bool Attended=WildwoodStudio::HanamiAttendedPreviewEnabled(Owner.GetWorld());
+    struct FObserved { const Nanite::FResources* Resource=nullptr; FString Path; int32 Batches=0,Instances=0; };
+    TArray<FObserved> Sources;
+    int32 RegisteredTrees=0,InRange=0,InView=0,Missing=0,Rendered=0;
+    const FVector Aim=Forward.GetSafeNormal();
+    const bool ValidEye=!Eye.ContainsNaN()&&!Aim.ContainsNaN()&&!Aim.IsNearlyZero();
     TInlineComponentArray<UInstancedSkinnedMeshComponent*> Batches(&Owner);
     for(auto* Batch:Batches){
         if(!IsValid(Batch)||!Batch->IsRegistered()||!Batch->ComponentHasTag(TEXT("StudioNativeTree")))continue;
+        ++RegisteredTrees;
         const FVector Offset=Batch->Bounds.Origin-Eye;const double Distance=Offset.Size();
-        if(Distance>7200.|| (Distance>800.&&FVector::DotProduct(Offset.GetSafeNormal(),Forward)<.05))continue;
-        auto* Skin=Cast<USkeletalMesh>(Batch->GetSkinnedAsset());const auto* Data=Skin&&!Skin->IsCompiling()?Skin->GetResourceForRendering():nullptr;
-        if(Data&&Data->HasValidNaniteData()&&Data->NaniteResourcesPtr)Sources.AddUnique(Data->NaniteResourcesPtr.Get());
-    }
-    ENQUEUE_RENDER_COMMAND(StudioPlayerReadiness)([Sources=MoveTemp(Sources),State](FRHICommandListImmediate&){
-        int32 Count=0;
-        const bool Manager=Nanite::GStreamingManager.IsInitialized()&&!Nanite::GStreamingManager.IsAsyncUpdateInProgress();
-        if(Manager)for(const auto* Resource:Sources){
-            const auto& R=*Resource;
-            // Cold actual inherited root pages had five/six clusters; actual
-            // settled foliage had hundreds/thousands. Never require all pages.
-            const uint32 Threshold=FMath::Min(R.NumClusters,FMath::Max(32u,R.NumRootPages*16u));
-            if(R.NumClusters>0&&R.NumResidentClusters>=Threshold)++Count;
+        if(Attended){
+            const FBox Box=Batch->Bounds.GetBox();
+            const double Radius=Batch->Bounds.SphereRadius;
+            if(!ValidEye||Box.IsValid==0||!FMath::IsFinite(Radius)||Radius<=0.){++Missing;continue;}
+            const double NearDistance=FMath::Sqrt(Box.ComputeSquaredDistanceToPoint(Eye));
+            if(NearDistance>7200.)continue;
+            ++InRange;
+            // Conservative bounds, not only the tall/wide batch's center:
+            // a crown crossing the near-facing plane is an actual candidate.
+            if(NearDistance>800.&&FVector::DotProduct(Offset,Aim)+Radius<.05*FMath::Max(0.,Distance-Radius))continue;
+        }else{
+            if(Distance>7200.|| (Distance>800.&&FVector::DotProduct(Offset.GetSafeNormal(),Forward)<.05))continue;
+            ++InRange;
         }
-        State->Sources.Store(Sources.Num());State->ReadySources.Store(Manager?Count:-1);
+        ++InView;
+        if(Batch->WasRecentlyRendered(.5f))++Rendered; // diagnostic only, not a visibility proof
+        auto* Skin=Cast<USkeletalMesh>(Batch->GetSkinnedAsset());const auto* Data=Skin&&!Skin->IsCompiling()?Skin->GetResourceForRendering():nullptr;
+        if(!Data||!Data->HasValidNaniteData()||!Data->NaniteResourcesPtr){++Missing;continue;}
+        const auto* Resource=Data->NaniteResourcesPtr.Get();
+        auto* Found=Sources.FindByPredicate([Resource](const FObserved& R){return R.Resource==Resource;});
+        if(!Found){FObserved Row;Row.Resource=Resource;Row.Path=Skin->GetPathName();Sources.Add(MoveTemp(Row));Found=&Sources.Last();}
+        ++Found->Batches;Found->Instances+=Batch->GetInstanceCount();
+    }
+    const uint64 Requested=GFrameCounter;
+    const bool LogProbe=Attended&&(State->Completed.Load()%5==0);
+    ENQUEUE_RENDER_COMMAND(StudioPlayerReadiness)([Sources=MoveTemp(Sources),State,Attended,LogProbe,Requested,Eye,Aim,RegisteredTrees,InRange,InView,Missing,Rendered](FRHICommandListImmediate&){
+        int32 Count=0,Prefetched=0;TArray<uint32> ActualIds;
+        const bool Initialized=Nanite::GStreamingManager.IsInitialized();
+        const bool Async=Initialized&&Nanite::GStreamingManager.IsAsyncUpdateInProgress();
+        const bool Safe=Initialized&&!Async&&(!Attended||Nanite::GStreamingManager.IsSafeForRendering());
+        if(Safe)for(const auto& Row:Sources){
+            const auto& R=*Row.Resource;
+            // Original native threshold retained, no zero-source success.
+            const uint32 Threshold=FMath::Min(R.NumClusters,FMath::Max(32u,R.NumRootPages*16u));
+            const bool ResourceRegistered=R.RuntimeResourceID!=MAX_uint32;
+            const bool Ready=R.NumClusters>0&&R.NumResidentClusters>=Threshold&&(!Attended||ResourceRegistered);
+            if(Ready)++Count;
+            if(ResourceRegistered)ActualIds.Add(R.RuntimeResourceID);
+            bool RequestedPrefetch=false;
+            if(Attended&&!Ready&&ResourceRegistered&&State->Completed.Load()>=2&&State->AttendedPrefetched.Num()<10&&!State->AttendedPrefetched.Contains(R.RuntimeResourceID)){
+                // UE5.9 FStreamingManager::PrefetchResource requests only first
+                // 16 non-root pages for at most 30 frames, no global CVar writes.
+                // One request per registered native source in this curtain lease;
+                // success still needs the actual cluster threshold readback.
+                State->AttendedPrefetched.Add(R.RuntimeResourceID);
+                Nanite::GStreamingManager.PrefetchResource(&R,30u);RequestedPrefetch=true;++Prefetched;
+            }
+            if(LogProbe||RequestedPrefetch)UE_LOG(LogTemp,Display,TEXT("STUDIO_CURTAIN_SOURCE frame=%llu source=%s batches=%d instances=%d id=%u registered=%d root_pages=%u clusters=%u resident_clusters=%u threshold=%u ready=%d prefetch_requested=%d"),
+                static_cast<unsigned long long>(Requested),*Row.Path,Row.Batches,Row.Instances,R.RuntimeResourceID,int32(ResourceRegistered),R.NumRootPages,R.NumClusters,R.NumResidentClusters,Threshold,int32(Ready),int32(RequestedPrefetch));
+        }
+        if(Attended){
+            ActualIds.Sort();
+            const bool All=Safe&&Sources.Num()>0&&Missing==0&&Count==Sources.Num()&&ActualIds.Num()==Sources.Num();
+            if(All){State->RenderReadyStreak=ActualIds==State->LastReadyResourceIds?State->RenderReadyStreak+1:1;State->LastReadyResourceIds=MoveTemp(ActualIds);}
+            else {State->RenderReadyStreak=0;State->LastReadyResourceIds.Reset();}
+            State->ConsecutiveReady.Store(State->RenderReadyStreak);
+        }
+        State->Sources.Store(Sources.Num());State->ReadySources.Store(Safe?Count:-1);State->InvalidCandidates.Store(Missing);
+        if(LogProbe||Prefetched)UE_LOG(LogTemp,Display,TEXT("STUDIO_CURTAIN_PROBE game_frame=%llu render_frame=%u eye_cm=%.3f,%.3f,%.3f aim=%.6f,%.6f,%.6f registered_batches=%d near_batches=%d facing_batches=%d missing=%d recent_render=%d sources=%d native_ready=%d manager_initialized=%d manager_async=%d manager_safe=%d prefetch_new=%d prefetch_total=%d ready_streak=%d"),
+            static_cast<unsigned long long>(Requested),GFrameNumberRenderThread,Eye.X,Eye.Y,Eye.Z,Aim.X,Aim.Y,Aim.Z,RegisteredTrees,InRange,InView,Missing,Rendered,Sources.Num(),Safe?Count:-1,int32(Initialized),int32(Async),int32(Safe),Prefetched,State->AttendedPrefetched.Num(),State->RenderReadyStreak);
         ++State->Completed;State->Pending.Store(false);
     });
 }
@@ -1022,7 +1402,7 @@ bool FStudioWindModeLease::AdmitAsset(USkeletalMesh& Mesh,FString& Error)
 }
 UTransformProviderData* FStudioWindModeLease::ProviderFor(UWorld& World,const USkeletalMesh& Mesh) const
 {
-    if(!IsInGameThread()||OwnerWorld.Get()!=&World||!Prior.IsSet()||Assets.Num()!=8)return nullptr;
+    if(!IsInGameThread()||OwnerWorld.Get()!=&World||!Prior.IsSet()||Assets.Num()!=(HanamiIndyAdultRequested()?10:(OakCohortCommandScope()||HanamiYoshinoCommandScope())?9:8))return nullptr;
     const auto* Exact=Assets.Find(Mesh.GetUniqueID());auto* Provider=Cast<UTransformProviderData>(SharedProvider.Get());
     const auto* Mode=IConsoleManager::Get().FindConsoleVariable(TEXT("DynamicWind.Mode"));
     if(!Exact||Exact->Get()!=&Mesh||!Provider||!Mode||Mode->GetInt()!=0||!Provider->UsesSkeletonBatching()||!Provider->IsEnabled()||

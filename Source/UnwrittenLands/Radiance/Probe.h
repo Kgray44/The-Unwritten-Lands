@@ -6,6 +6,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "SubmittedShape.h"
+#include "TemporalVelocityState.h"
 #include "UObject/ObjectKey.h"
 
 class SWindow;
@@ -61,6 +62,7 @@ struct FSubmission
     bool bLight = false;
     bool bWetSites = false;
     bool bWireSites = false;
+    TemporalVelocity::FPhase VelocityPhase;
 #endif
 };
 

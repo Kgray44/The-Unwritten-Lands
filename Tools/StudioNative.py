@@ -161,7 +161,7 @@ def inspect(log,profile,commit,attempt,exit_code,ground_trial=False,curtain_revi
 REGIONS=("Forest","Bank","Raised","Slope","Offtrail","ForestReturn")
 COVERAGE_IMAGES=tuple("StudioCoverage"+scene+suffix for scene in REGIONS for suffix in ("Wide","Ground","GroundShifted","Walked"))+tuple("StudioCoverageForestWind"+suffix for suffix in ("A","B","C"))
 
-def inspect_coverage(log,profile,commit,attempt,exit_code,ground_trial=False,production=False,spatial_layers=False,geology_layers=False,ground_ecology=False,ground_art_receipt=None,grass_sward_tier=0):
+def inspect_coverage(log,profile,commit,attempt,exit_code,ground_trial=False,production=False,spatial_layers=False,geology_layers=False,ground_ecology=False,ground_art_receipt=None,grass_sward_tier=0,oak_receipt=None):
     if exit_code!=0:raise RuntimeError("Actual coverage runtime exit failed")
     data=log.read_text(encoding="utf8",errors="replace")
     if re.findall(r"GENESIS_BUILD ([^\r\n]*)",data)!=[f"Studio {attempt} revision={commit[:8]}"] or "LogExit: Exiting." not in data or re.search(r"STUDIO_(?:COVERAGE FAIL|ART failed|WORLD refused)|Fatal error|Ensure condition|Failed to compile Material",data):
@@ -230,7 +230,7 @@ def inspect_coverage(log,profile,commit,attempt,exit_code,ground_trial=False,pro
     sys.path.insert(0,str(REPO/"Tests/WildwoodStudio"))
     from ArtEvidence import inspect_art
     if grass_sward_tier not in (0,1,2):raise ValueError("Invalid grass sward tier")
-    art=inspect_art(data,tile_budget=320+{0:0,1:64,2:256}[grass_sward_tier],production=production,spatial_layers=spatial_layers,geology_layers=geology_layers,ground_art_receipt=ground_art_receipt,grass_sward_tier=grass_sward_tier)
+    art=inspect_art(data,tile_budget=320+{0:0,1:64,2:256}[grass_sward_tier],production=production,spatial_layers=spatial_layers,geology_layers=geology_layers,ground_art_receipt=ground_art_receipt,grass_sward_tier=grass_sward_tier,oak_receipt=oak_receipt)
     from GrassSwardEvidence import inspect as inspect_sward
     art["grass_sward"]=inspect_sward(data,grass_sward_tier)
     if ground_trial:

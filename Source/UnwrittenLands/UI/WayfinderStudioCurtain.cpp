@@ -58,7 +58,14 @@ bool AWayfinderHUD::DrawStudioArrivalCurtain()
         NativeSources=StudioCurtainWitness->Sources.Load();NativeReady=StudioCurtainWitness->ReadySources.Load();
         if(Completed!=StudioCurtainCompleted){
             StudioCurtainCompleted=Completed;
-            if(NativeSources>0&&NativeReady==NativeSources)++StudioCurtainReadyStreak;else StudioCurtainReadyStreak=0;
+            if(WildwoodStudio::HanamiAttendedPreviewEnabled(GetWorld())){
+                // Same actual resource roster in two completed render observations;
+                // missing data or unready manager cannot release the curtain.
+                const int32 ActualStreak=StudioCurtainWitness->InvalidCandidates.Load()==0?StudioCurtainWitness->ConsecutiveReady.Load():0;
+                StudioCurtainReadyStreak=ActualStreak>0?FMath::Min(StudioCurtainReadyStreak+1,ActualStreak):0;
+                if(Completed%5==1)UE_LOG(LogTemp,Display,TEXT("STUDIO_CURTAIN_ATTENDED_HUD frame=%llu owner_ready=%d surroundings=%d ground_ready=%d near=%d canopy=%d render_completed=%d sources=%d ready=%d missing=%d same_roster_render_streak=%d hud_streak=%d pawn_view=%d menu=%d paused=%d resident_frame=%llu"),
+                    static_cast<unsigned long long>(GFrameCounter),int32(OwnerReady),int32(Surroundings),int32(StudioCurtainTexturesReady),Near,Canopy,Completed,NativeSources,NativeReady,StudioCurtainWitness->InvalidCandidates.Load(),ActualStreak,StudioCurtainReadyStreak,int32(PC->GetViewTarget()==PC->GetPawn()),int32(bool(Menu)),int32(PC->IsPaused()),static_cast<unsigned long long>(StudioCurtainResidentFrame));
+            }else if(NativeSources>0&&NativeReady==NativeSources)++StudioCurtainReadyStreak;else StudioCurtainReadyStreak=0;
         }
     }
     if(!Surroundings||!StudioCurtainTexturesReady){StudioCurtainResidentFrame=0;StudioCurtainReadyStreak=0;}

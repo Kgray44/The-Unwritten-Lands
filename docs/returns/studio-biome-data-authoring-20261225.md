@@ -81,6 +81,37 @@ influences using the existing native sampler/visualization. This follows the
 [world identity contract](../03-WORLD.md), without introducing a second
 generator or requiring the experimental PCG Biome Core plugin.
 
+## Reuse palettes between biome maps
+
+A map and the ecological character of a zone are separate. The same authored
+climate normal and sixteen-family override palette can be reused in another
+map without reusing a placement seed, region ID, geometry, or save. Keep recipe
+files as a small palette library; the tool reads either native TXT or editable
+JSON donor documents. Importing a local zone requires an explicit new ID/name
+and five spatial parameters in the destination coordinate system. Applying a
+palette to an existing region instead preserves its stable ID, name, mode,
+geometry and all other regions, including the required background.
+
+```powershell
+python -B Tools/StudioBiomeAuthor.py region-import D:/UnwrittenLands/Evidence/ridge-map.json D:/UnwrittenLands/Evidence/ridge-with-hollow.json Tests/WildwoodStudio/hanami-sheltered-shore-study.txt sheltered-blossom spring-hollow 21 --geometry -60 36 18 72 6 --signature keep
+python -B Tools/StudioBiomeAuthor.py region-palette D:/UnwrittenLands/Evidence/ridge-map.json D:/UnwrittenLands/Evidence/ridge-woodland.json Tests/WildwoodStudio/hanami-sheltered-shore-study.txt sheltered-blossom woodland --signature clear
+```
+
+When the donor carries a signature lineage, choose explicitly: `keep` preserves
+the same proposed botanical lineage (including across regions), `clear`
+removes the proposal, or `remap --lineage-id 2001` assigns a *new unused*
+lineage. A new ID is not an asset and does not create a species. This avoids
+silent reuse of a botanical identity when combining independently authored
+recipes. The result contains only the existing native grammar; CLI output
+reports base and donor canonical manifest SHA256, the chosen donor region,
+and signature policy. Inputs are immutable and existing output paths are never
+overwritten.
+
+Run `inspect --half-extent-m 256` on the resulting map before exporting; native
+terrain, site suitability, continuous regional blending, population identity,
+and admitted species remain authoritative. Neither palette transfer nor a
+geometric preflight qualifies a biome's actual appearance.
+
 ## Hanami / Rosewater Hollow constraints
 
 The included **hanami-sheltered-shore-study** is a new proposed recipe using the

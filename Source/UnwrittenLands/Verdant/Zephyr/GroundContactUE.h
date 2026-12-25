@@ -24,7 +24,7 @@ struct FGroundContact
         double Age{};
         TWeakObjectPtr<UProceduralMeshComponent> Left,Right;
         bool Broken() const {return Left.IsValid() && Right.IsValid();}
-        bool Rooted{};
+        bool Rooted{},Petal{};
         FVector Heel=FVector::ZeroVector,LeanAxis=FVector::RightVector;
         double PeakHeelError{},PeakBend{};
     };
@@ -32,11 +32,20 @@ struct FGroundContact
     static constexpr int MaxResting=4;
     unsigned Serial{};
     bool Audit{},Studio{};
+    // Optional private Hanami consumer of the same sole/pool. No second tick.
+    using PetalGroup=UHierarchicalInstancedStaticMeshComponent;
+    TFunction<bool(PetalGroup*,int32)> PetalCanMove;
+    TFunction<void(PetalGroup*,int32)> PetalSettled;
+    using PetalSeatQuery=TFunction<bool(PetalGroup*,int32,const FVector&,FTransform&)>;
+
     void Finish(Entry& E,bool Settle)
     {
         if (auto* G=E.Group.Get()){
             const auto& Expected=Settle?E.End:E.Start;
             const bool Updated=G->UpdateInstanceTransform(E.Index,Expected,true,true,true);
+            if(E.Petal&&Settle&&Updated&&PetalSettled){
+                FTransform Actual;if(G->GetInstanceTransform(E.Index,Actual,true)&&Actual.Equals(Expected,.02))PetalSettled(G,E.Index);
+            }
             if(Studio&&Audit){
                 FTransform Actual;const bool Read=Updated&&G->GetInstanceTransform(E.Index,Actual,true)&&Actual.Equals(Expected,.02);
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_LIFE_RESTORE index=%d settled=%d actual=%d rooted=%d"),E.Index,int32(Settle),int32(Read),int32(E.Rooted));
@@ -179,43 +188,47 @@ struct FGroundContact
     }
     unsigned Plant(AIsland& Island,const FVector& Point,const FVector& Heading,double Speed,double Landing,
                     double Wet,double Rain,double Depth,double Time,
-                    const TArray<UHierarchicalInstancedStaticMeshComponent*>* CandidateGroups=nullptr,bool StudioAudit=false,double LooseDamp=-1.)
+                    const TArray<UHierarchicalInstancedStaticMeshComponent*>* CandidateGroups=nullptr,bool StudioAudit=false,double LooseDamp=-1.,const PetalSeatQuery* PetalSeat=nullptr)
     {
         if (Active.Num()>=GroundContact::MaxMoving || Depth>0. || (Speed<65. && Landing<140.) || Island.GetNetMode()!=NM_Standalone) return 0;
         Studio=CandidateGroups!=nullptr;Audit=StudioAudit||Witness::Enabled(Island.GetWorld());
         TInlineComponentArray<UHierarchicalInstancedStaticMeshComponent*> Groups;
         if(CandidateGroups)Groups.Append(*CandidateGroups);else Island.GetComponents(Groups);
-        struct Choice {UHierarchicalInstancedStaticMeshComponent* G; int32 Index; unsigned Code; FTransform Pose; double D2; bool Rooted; FVector Heel;};
+        struct Choice {UHierarchicalInstancedStaticMeshComponent* G; int32 Index; unsigned Code; FTransform Pose; double D2; bool Rooted,Petal; FVector Heel;};
         TArray<Choice,TInlineAllocator<2>> Best;
         for (auto* G:Groups)
         {
             if (!G || !G->IsRegistered() || !G->IsVisible() || G->bHiddenInGame || !G->GetStaticMesh() || G->IsQueryCollisionEnabled() || G->IsAsyncBuilding()) continue;
             const bool Rooted=G->ComponentHasTag(TEXT("GroundContactRooted"));
-            if (!Rooted && !G->ComponentHasTag(TEXT("GroundContactLitter"))) continue;
+            const bool Petal=G->ComponentHasTag(TEXT("GroundContactPetal"));
+            if(Petal&&(!Studio||Rooted||!PetalSeat||!PetalCanMove||!PetalSettled||GroundContact::PetalPlan(Speed,Landing,LooseDamp>=0.?LooseDamp:Wet,Rain,Depth,.5).Duration<=0.))continue;
+            if (!Rooted&&!Petal&&!G->ComponentHasTag(TEXT("GroundContactLitter"))) continue;
             unsigned Code=Rooted ? 503u : 0u;
             for (const FName Tag:G->ComponentTags)
             {
                 const FString Name=Tag.ToString();
                 if (Name.StartsWith(TEXT("GroundContactCode"))) Code=FCString::Atoi(*Name.RightChop(17));
             }
-            if (!Rooted && (Code<401 || Code>410)) continue;
+            if (!Rooted&&!Petal&&(Code<401||Code>410))continue;
             const FBox Box=G->GetStaticMesh()->GetBoundingBox();
             if (!Box.IsValid) continue;
-            const FVector Heel=Rooted ? FVector(Box.GetCenter().X,Box.GetCenter().Y,Box.Min.Z) : FVector::ZeroVector;
-            const auto Indices=G->GetInstancesOverlappingSphere(Point,Rooted ? 75. : 27.,true);
+            const FVector Heel=(Rooted||Petal)?FVector(0.,0.,Box.Min.Z):FVector::ZeroVector;
+            const FVector ContactHeel=Rooted?FVector(Box.GetCenter().X,Box.GetCenter().Y,Box.Min.Z):Heel;
+            const auto Indices=G->GetInstancesOverlappingSphere(Point,Rooted?75.:(Petal?20.:27.),true);
             for (const int32 Index:Indices)
             {
                 if (Active.ContainsByPredicate([&](const Entry& E){return E.Group.Get()==G && E.Index==Index;}) ||
                     Resting.ContainsByPredicate([&](const Entry& E){return E.Group.Get()==G && E.Index==Index;})) continue;
+                if(Petal&&!PetalCanMove(G,Index))continue;
                 FTransform T;
                 if (!G->GetInstanceTransform(Index,T,true) || T.GetScale3D().IsNearlyZero()) continue;
-                const FVector D=T.TransformPosition(Heel)-Point;
-                const double Radius=Rooted ? 53. : 27.;
+                const FVector D=T.TransformPosition(ContactHeel)-Point;
+                const double Radius=Rooted?53.:(Petal?20.:27.);
                 if (FMath::Abs(D.Z)>(Rooted ? 22.:13.) || D.SizeSquared2D()>Radius*Radius) continue;
                 const double D2=D.SizeSquared()+(Rooted ? 64.:0.);
-                if (Best.Num()<GroundContact::MaxPerPlant) Best.Add({G,Index,Code,T,D2,Rooted,Heel});
+                if (Best.Num()<GroundContact::MaxPerPlant) Best.Add({G,Index,Code,T,D2,Rooted,Petal,ContactHeel});
                 else if (D2>Best.Last().D2) continue;
-                else Best.Last()={G,Index,Code,T,D2,Rooted,Heel};
+                else Best.Last()={G,Index,Code,T,D2,Rooted,Petal,ContactHeel};
                 Best.Sort([](const Choice& A,const Choice& B){return A.D2<B.D2;});
             }
         }
@@ -228,12 +241,19 @@ struct FGroundContact
             // rooted plant bending retain exactly their existing wet input.
             const double EffectiveWet=!C.Rooted&&LooseDamp>=0.?LooseDamp:Wet;
             const auto Motion=C.Rooted ? GroundContact::RootedPlan(Speed,Landing,Wet,Rain,Depth) :
-                GroundContact::Plan(C.Code,Speed,Landing,EffectiveWet,Rain,Depth,double(Key>>8)/16777216.);
+                (C.Petal?GroundContact::PetalPlan(Speed,Landing,EffectiveWet,Rain,Depth,double(Key>>8)/16777216.):
+                GroundContact::Plan(C.Code,Speed,Landing,EffectiveWet,Rain,Depth,double(Key>>8)/16777216.));
             if (!(Motion.Duration>0.)) continue;
             auto Direction=(C.Pose.TransformPosition(C.Heel)-Point).GetSafeNormal2D()+Heading*.55;
             if (Direction.IsNearlyZero()) Direction=FVector::ForwardVector;
             FTransform End=C.Pose;
-            if (!C.Rooted)
+            if(C.Petal)
+            {
+                const FVector Target=C.Pose.TransformPosition(C.Heel)+Direction.GetSafeNormal2D()*Motion.Distance;
+                End.SetRotation(FQuat(FVector::UpVector,Motion.Turn)*End.GetRotation());
+                if(!PetalSeat||!(*PetalSeat)(C.G,C.Index,Target,End))continue;
+            }
+            else if (!C.Rooted)
             {
             const FVector Target=C.Pose.GetLocation()+Direction.GetSafeNormal2D()*Motion.Distance;
             double Floor=0.; FVector Normal; FCoastalWater Water{};
@@ -249,7 +269,7 @@ struct FGroundContact
             }
             Entry Move;
             Move.Group=C.G; Move.Index=C.Index; Move.Start=C.Pose; Move.End=End; Move.Motion=Motion;
-            Move.Rooted=C.Rooted; Move.Heel=C.Heel;
+            Move.Rooted=C.Rooted;Move.Petal=C.Petal;Move.Heel=C.Heel;
             Move.LeanAxis=FVector::CrossProduct(FVector::UpVector,Direction.GetSafeNormal2D()).GetSafeNormal();
             int InFlight=0;
             for (const auto& E:Active) InFlight+=int(E.Broken());
@@ -263,6 +283,7 @@ struct FGroundContact
             Proxy->SetStaticMesh(C.G->GetStaticMesh());
             for (int M=0;M<C.G->GetNumMaterials();++M) Proxy->SetMaterial(M,C.G->GetMaterial(M));
             Proxy->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+            if(C.Petal)Proxy->SetGenerateOverlapEvents(false);
             Proxy->SetCanEverAffectNavigation(false);
             Proxy->SetCastShadow(C.G->CastShadow);
             Proxy->SetEvaluateWorldPositionOffset(C.Rooted);
@@ -281,11 +302,13 @@ struct FGroundContact
             }
             Proxy->SetWorldTransform(C.Pose);
             Proxy->RegisterComponent();
+            if(C.Petal&&(!Proxy->IsRegistered()||Proxy->IsQueryCollisionEnabled()||Proxy->GetGenerateOverlapEvents()||Proxy->CanEverAffectNavigation())){Finish(Move,false);continue;}
             }
             FTransform Hidden=C.Pose; Hidden.SetScale3D(FVector::ZeroVector);
             if (!C.G->UpdateInstanceTransform(C.Index,Hidden,true,true,true)) {Finish(Move,false); continue;}
             Active.Add(MoveTemp(Move));
             Snaps+=unsigned(Broken);
+            if(C.Petal)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PETAL_SOLE_ADMITTED group_id=%u index=%d distance_cm=%.6f lift_cm=%.6f wet=%.6f rain=%.6f native_support=1 shared_contact_pool=1 optical_motion=0"),C.G->GetUniqueID(),C.Index,Motion.Distance,Motion.Height,EffectiveWet,Rain);
             if(Audit&&C.Rooted&&Proxy&&Proxy->IsRegistered()&&FParse::Param(FCommandLine::Get(),TEXT("StudioGroundAccentPositions"))&&
                C.G->GetStaticMesh()->GetPathName().StartsWith(TEXT("/Game/Foundry/StudioGroundArtCC0/")))
             {

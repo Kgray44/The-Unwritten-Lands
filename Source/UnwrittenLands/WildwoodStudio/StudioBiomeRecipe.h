@@ -19,6 +19,7 @@ struct Region
     bool Background=false;
 };
 using Family=Verdant::Ecoregions::Family;
+namespace SignatureLineage{inline constexpr std::uint32_t YoshinoCherry=0x48410101u;} // stable shared biome lineage ID, not a new wood type
 namespace Eco=Verdant::Ecoregions::Mapping;
 inline constexpr std::array<std::string_view,Verdant::Ecoregions::FamilyCount> FamilyNames{
     "old-growth","hardwood","mixed","young","mossy","meadow","clearing","riparian",

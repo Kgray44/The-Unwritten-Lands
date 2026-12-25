@@ -1,5 +1,8 @@
 #include "../Horizon.h"
 #include "LivingField.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "../WildwoodStudio/StudioControlledGustFrontNative.h"
+#endif
 #include "../Verdant/Biosphere/Woodland.h"
 #include "Engine/World.h"
 #include "ProfilingDebugging/CpuProfilerTrace.h"
@@ -32,6 +35,12 @@ Atmosphere::Result AIsland::SampleAtmosphere(FVector WorldPosition,const FIsland
     q.Seed=Atmosphere::Mix(std::uint32_t(Recipe.Seed));q.Seconds=Coherent.ServerSeconds;q.Position=Local;
     q.Horizontal={Mean.X,Mean.Y,0.};q.Prevailing={Prevailing.X,Prevailing.Y,0.};
     q.Gust=FMath::Clamp(double(Coherent.Gust),0.,1.);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if(StudioRun&&WildwoodStudio::GustFrontWitness::StrongScope(GetWorld(),HasAuthority())){
+        q.GustFractionMax=WildwoodStudio::ControlledGustFront::StrongFraction;
+        q.Id.WeatherRevision=Atmosphere::Mix(q.Id.WeatherRevision^Stamp(q.GustFractionMax))|1ull;
+    }
+#endif
     const auto* Valley=ReadyValley();const auto* Canopy=ReadyCanopy();
     if(Canopy)q.Id.CanopyRevision=Canopy->Snapshot();
     if(Valley){

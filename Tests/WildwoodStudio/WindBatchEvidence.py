@@ -4,7 +4,9 @@ import re
 LIMIT = (2**22 - 2)//2
 POSES = 8
 
-def inspect(data, stages, visits):
+def inspect(data, stages, visits, oak_receipt=None):
+    from OakCohortEvidence import OakProof,OBJECT
+    oak=OakProof(oak_receipt);expected=9 if oak.sha else 8
     if re.search(r"(?:Transform|Object.space|Bone hierarchy) skinning buffer reached max capacity", data, re.I):
         raise ValueError("Actual renderer skinning capacity exceeded; ref pose not qualified")
     owners = list(re.finditer(r"STUDIO_WIND_SHARED_PROVIDER begin provider_id=(\d+) world=(\S+)", data))
@@ -16,11 +18,11 @@ def inspect(data, stages, visits):
         if not owner.end() < end.start() or (i and endings[i-1].end() > owner.start()):
             raise ValueError("Overlapping or unbalanced provider ownership")
         provider = int(owner[1])
-        if provider <= 0 or int(end[1]) != provider or int(end[2]) != 8:
+        if provider <= 0 or int(end[1]) != provider or int(end[2]) != expected:
             raise ValueError("World provider identity or eight-asset retirement differs")
         body = data[owner.end():end.start()]
         admissions = re.findall(r"STUDIO_WIND_ADMISSION path=(\S+) asset_id=(\d+) provider_id=(\d+) raw_bones=(\d+) poses=(\d+) transforms=(\d+) total_transforms=(\d+) total_hierarchy=(\d+) total_object_space=(\d+) limit=(\d+) sources=(\d+) metadata_bones=(\d+)", body)
-        if len(admissions) != 8:
+        if len(admissions) != expected:
             raise ValueError("Actual eight-source transform admission absent")
         cost, hierarchy, objectspace = 0, 0, 0
         admitted = {}
@@ -40,6 +42,8 @@ def inspect(data, stages, visits):
             admitted[path] = bones
             metadata_counts[path] = {"mesh_baked_bones":metadata,"raw_bones":bones,"force_bake_count_matches":metadata==bones}
             ids.add(asset)
+        if oak.sha and (admitted.get(OBJECT)!=636 or metadata_counts[OBJECT]["mesh_baked_bones"]!=636):raise ValueError("Actual ninth Oak shared provider source missing")
+        if not oak.sha and OBJECT in admitted:raise ValueError("Unapproved Oak shared provider source")
         if int(end[3]) != cost:
             raise ValueError("Actual budget retirement mismatch")
         rows = re.findall(r"STUDIO_WIND_BATCH stage=(\S+) path=(\S+) batches=(\d+) instances=(\d+) provider_count=(\d+) provider_id=(\d+) raw_bones=(\d+) poses=(\d+) missing=(\d+)", body)

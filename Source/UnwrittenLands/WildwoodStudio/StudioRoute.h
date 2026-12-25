@@ -5,15 +5,134 @@
 #include "Misc/Paths.h"
 #include "Misc/App.h"
 #include "StudioReviewedPreviewNative.h"
+#include "StudioHanamiAttendedPreview.h"
 
 namespace WildwoodStudio {
 inline constexpr TCHAR Level[]=TEXT("/Game/UnwrittenLands/Worlds/Maps/L_Windward");
 inline constexpr TCHAR Option[]=TEXT("WildwoodStudio01");
+inline constexpr TCHAR HanamiOption[]=TEXT("HanamiStudio01");
 // This route is admitted only inside the dedicated D: project profile.
 // Never admit an ordinary player profile, network session or arbitrary UserDir.
+inline bool PveGapSurveyRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioPveGapSurvey"));}
+inline bool PveGapSurveyCommandScope()
+{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    const TCHAR* Args=FCommandLine::Get();FString Dir,Value;
+    if(!PveGapSurveyRequested()||!FApp::IsUnattended()||ReviewedV2Requested()||FParse::Param(Args,TEXT("StudioLocalPreviewV1"))||
+       FParse::Value(Args,TEXT("StudioPveGapSurvey="),Value)||!FParse::Value(Args,TEXT("UserDir="),Dir))return false;
+    for(const TCHAR* F:{TEXT("WildwoodStudioProject"),TEXT("WildwoodStudioCoverage"),TEXT("StudioSeatWitness"),TEXT("StudioCC0Production"),TEXT("WaymarkTest"),TEXT("WayfinderReview"),TEXT("RenderOffscreen"),TEXT("SaveToUserDir")})if(!FParse::Param(Args,F))return false;
+    for(const TCHAR* F:{TEXT("StudioPveMidstoryPilot"),TEXT("StudioShrub03OpticalWitness"),TEXT("StudioShrubPopulationTrial"),TEXT("StudioGroundArtTrial"),TEXT("StudioBermudaNearTrial"),TEXT("StudioGroundAccentMacro"),TEXT("StudioRockShelfReliefTrial"),TEXT("StudioRockShelfSiteWitness"),TEXT("StudioCanopyTransect"),TEXT("StudioBiomePopulationTrial"),TEXT("StudioTransportSequence"),TEXT("StudioWaterGustSeries"),TEXT("StudioHydraulicWitness"),TEXT("StudioGroundArtVariations"),TEXT("StudioBermudaOrganicBeds"),TEXT("StudioBermudaFeatheredBeds"),TEXT("StudioOpenBladeGap"),TEXT("StudioBermudaMeasuredPacking"),TEXT("StudioBermudaOpticalWitness"),TEXT("StudioSlopePockets"),TEXT("StudioMossColonies"),TEXT("StudioGrassSwardLush"),TEXT("StudioGrassSwardPilot"),TEXT("StudioCanopyGroundResponse"),TEXT("StudioFernNaturalScale"),TEXT("StudioGroundEcologyV2"),TEXT("StudioGroundEcologyV3"),TEXT("StudioGroundWeightsA"),TEXT("StudioGroundWeightsB"),TEXT("StudioGroundWetFilmTrial"),TEXT("StudioTileableRockTrial"),TEXT("StudioShelfTileableRockPair"),TEXT("StudioMaterialMatched"),TEXT("StudioGroundAccentMotion"),TEXT("StudioLeafTintWitness"),TEXT("StudioWaterWeatherWitness"),TEXT("StudioDuffHabitatOpticsWitness"),TEXT("StudioDuffHabitatOpticsTrial"),TEXT("StudioWaveActionPreview"),TEXT("StudioWaveActionLinearSeed"),TEXT("StudioWaveActionCPUStudy"),TEXT("StudioWaveActionSteadyControl"),TEXT("StudioBermudaMediumSward"),TEXT("StudioBermudaConformingSward"),TEXT("StudioVendorGrassTrial"),TEXT("StudioPhotographicReliefTrial"),TEXT("StudioPhotographicReliefWitness"),TEXT("StudioDuffTileableRockTrial")})if(FParse::Param(Args,F))return false;
+    FPaths::NormalizeDirectoryName(Dir);
+    return !FPaths::IsRelative(Dir)&&FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))&&FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-PveGapSurvey-"));
+#else
+    return false;
+#endif
+}
+inline bool OakCohortRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioOakCohort"));}
+inline bool OakCohortCommandScope()
+{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    const TCHAR* Args=FCommandLine::Get();FString Dir,Value;
+    if(!OakCohortRequested()||!FApp::IsUnattended()||ReviewedV2Requested()||FParse::Param(Args,TEXT("StudioLocalPreviewV1"))||
+       FParse::Value(Args,TEXT("StudioOakCohort="),Value)||!FParse::Value(Args,TEXT("UserDir="),Dir))return false;
+    for(const TCHAR* F:{TEXT("WildwoodStudioProject"),TEXT("WildwoodStudioCoverage"),TEXT("StudioSeatWitness"),TEXT("StudioCC0Production"),TEXT("WaymarkTest"),TEXT("WayfinderReview"),TEXT("RenderOffscreen"),TEXT("SaveToUserDir")})if(!FParse::Param(Args,F))return false;
+    for(const TCHAR* F:{TEXT("StudioPveGapSurvey"),TEXT("StudioWoodOcclusionTrial"),TEXT("StudioLeafTintWitness"),TEXT("StudioHanamiSourceStudy"),TEXT("StudioBiomePopulationTrial"),TEXT("StudioVendorGrassTrial"),TEXT("StudioVendorGrassDenseTrial"),TEXT("StudioVendorGrassMeadowTrial"),TEXT("StudioHumidForestFloorTrial"),TEXT("StudioGroundArtTrial"),TEXT("StudioShrubPopulationTrial"),TEXT("StudioShrub03OpticalWitness"),TEXT("StudioControlledGustStrong"),TEXT("StudioWaveActionPreview")})if(FParse::Param(Args,F))return false;
+    FPaths::NormalizeDirectoryName(Dir);
+    return !FPaths::IsRelative(Dir)&&FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))&&FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-OakCohort-"));
+#else
+    return false;
+#endif
+}
+inline bool HanamiMappedV7Requested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiMappedV7"));}
+inline bool HanamiMappedV6Requested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiMappedV6"));}
+inline bool HanamiMappedV5Requested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiMappedV5"));}
+inline bool HanamiMappedV4Requested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiMappedV4"));}
+inline bool HanamiMappedV3Requested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiMappedV3"));}
+inline bool HanamiMappedV2Requested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiMappedV2"));}
+inline bool HanamiYoshinoRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiYoshinoTrial"));}
+inline bool HanamiIndyAdultRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiIndyAdultTrial"));}
+inline bool HanamiYoshinoCommandScope()
+{
+    if(HanamiAttendedPreviewRequested())return HanamiAttendedPreviewCommandScope();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    const TCHAR* Args=FCommandLine::Get();FString Dir,Value;
+    if(!HanamiYoshinoRequested()||(HanamiMappedV7Requested()&&(HanamiMappedV2Requested()||HanamiMappedV3Requested()||HanamiMappedV4Requested()||HanamiMappedV5Requested()||HanamiMappedV6Requested()))||(HanamiMappedV6Requested()&&(HanamiMappedV2Requested()||HanamiMappedV3Requested()||HanamiMappedV4Requested()||HanamiMappedV5Requested()))||((HanamiMappedV2Requested()&&HanamiMappedV3Requested())||(HanamiMappedV4Requested()&&(HanamiMappedV2Requested()||HanamiMappedV3Requested()))||(HanamiMappedV5Requested()&&(HanamiMappedV2Requested()||HanamiMappedV3Requested()||HanamiMappedV4Requested())))||!FApp::IsUnattended()||ReviewedV2Requested()||FParse::Param(Args,TEXT("StudioLocalPreviewV1"))||
+       FParse::Value(Args,TEXT("StudioHanamiYoshinoTrial="),Value)||FParse::Value(Args,TEXT("StudioHanamiMappedV2="),Value)||FParse::Value(Args,TEXT("StudioHanamiMappedV3="),Value)||FParse::Value(Args,TEXT("StudioHanamiMappedV4="),Value)||FParse::Value(Args,TEXT("StudioHanamiMappedV5="),Value)||FParse::Value(Args,TEXT("StudioHanamiMappedV6="),Value)||FParse::Value(Args,TEXT("StudioHanamiMappedV7="),Value)||!FParse::Value(Args,TEXT("UserDir="),Dir))return false;
+    for(const TCHAR* F:{TEXT("WildwoodStudioProject"),TEXT("WildwoodStudioCoverage"),TEXT("StudioSeatWitness"),TEXT("StudioCC0Production"),TEXT("WaymarkTest"),TEXT("WayfinderReview"),TEXT("RenderOffscreen"),TEXT("SaveToUserDir"),TEXT("StudioBiomePopulationTrial"),TEXT("StudioHanamiWalk"),TEXT("StudioHydraulicWitness")})if(!FParse::Param(Args,F))return false;
+    for(const TCHAR* F:{TEXT("StudioHanamiSourceStudy"),TEXT("StudioMixedForestWalk"),TEXT("StudioOakCohort"),TEXT("StudioPveGapSurvey"),TEXT("StudioWoodOcclusionTrial"),TEXT("StudioLeafTintWitness"),TEXT("StudioVendorGrassTrial"),TEXT("StudioVendorGrassDenseTrial"),TEXT("StudioVendorGrassMeadowTrial"),TEXT("StudioHumidForestFloorTrial"),TEXT("StudioGroundArtTrial"),TEXT("StudioShrubPopulationTrial"),TEXT("StudioControlledGustStrong"),TEXT("StudioWaveActionPreview")})if(FParse::Param(Args,F))return false;
+    FPaths::NormalizeDirectoryName(Dir);
+    return !FPaths::IsRelative(Dir)&&FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))&&FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-Biome-HanamiNative-"));
+#else
+    return false;
+#endif
+}
+// V8 is only a ground presentation experiment within the unchanged V7
+// named Rosewater recipe, never another destination or ordinary preview.
+inline bool HanamiSpringHabitatV8Scope()
+{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    const TCHAR* Args=FCommandLine::Get();FString Invalid,Dir;
+    if(!FParse::Param(Args,TEXT("StudioHanamiSpringHabitatV8"))||FParse::Value(Args,TEXT("StudioHanamiSpringHabitatV8="),Invalid)||
+       !HanamiMappedV7Requested()||!HanamiYoshinoCommandScope()||!FParse::Value(Args,TEXT("UserDir="),Dir))return false;
+    FPaths::NormalizeDirectoryName(Dir);
+    if(!FPaths::GetCleanFilename(Dir).Contains(TEXT("-V8Habitat-"),ESearchCase::CaseSensitive))return false;
+    for(const TCHAR* Flag:{TEXT("StudioHanamiThe8FloorWitness"),TEXT("StudioHanamiGeographySurvey"),TEXT("StudioGrassSwardPilot"),TEXT("StudioGrassSwardLush"),TEXT("StudioShadeUnderstoryTrial"),TEXT("StudioShadeCoverageTrial"),TEXT("StudioFernNaturalScale"),TEXT("StudioCanopyGroundResponse"),TEXT("StudioGroundArtTrial")})
+        if(FParse::Param(Args,Flag))return false;
+    return true;
+#else
+    return false;
+#endif
+}
+inline bool HanamiMeadowV9Scope()
+{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    const TCHAR* Args=FCommandLine::Get();FString Invalid,Dir;
+    return FParse::Param(Args,TEXT("StudioHanamiMeadowV9"))&&!FParse::Value(Args,TEXT("StudioHanamiMeadowV9="),Invalid)&&HanamiSpringHabitatV8Scope()&&FParse::Value(Args,TEXT("UserDir="),Dir)&&FPaths::GetCleanFilename(Dir).Contains(TEXT("-V9Meadow-"),ESearchCase::CaseSensitive);
+#else
+    return false;
+#endif
+}
+inline bool HanamiMeadowIrregularScope(){
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    const TCHAR* Args=FCommandLine::Get();FString Invalid,Dir;
+    return FParse::Param(Args,TEXT("StudioHanamiMeadowIrregular"))&&!FParse::Value(Args,TEXT("StudioHanamiMeadowIrregular="),Invalid)&&HanamiMeadowV9Scope()&&FParse::Value(Args,TEXT("UserDir="),Dir)&&FPaths::GetCleanFilename(Dir).Contains(TEXT("-IrregularMeadow-"),ESearchCase::CaseSensitive);
+#else
+    return false;
+#endif
+}
+inline bool HanamiThe8CResearchScope(){
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    const TCHAR* Args=FCommandLine::Get();FString Invalid,Dir;
+    return FParse::Param(Args,TEXT("StudioHanamiThe8CResearch"))&&!FParse::Value(Args,TEXT("StudioHanamiThe8CResearch="),Invalid)&&HanamiMeadowV9Scope()&&FParse::Value(Args,TEXT("UserDir="),Dir)&&FPaths::GetCleanFilename(Dir).Contains(TEXT("-CResearch-"),ESearchCase::CaseSensitive);
+#else
+    return false;
+#endif
+}
 inline bool ProjectEnabled(const UWorld* World)
 {
     const TCHAR* Args=FCommandLine::Get();FString Dir;
+    FString AttendedValue;if(FParse::Value(Args,TEXT("StudioHanamiAttendedPreview="),AttendedValue)||(HanamiAttendedPreviewRequested()&&!HanamiAttendedPreviewCommandScope()))return false;
+    FString IndyValue;if(FParse::Value(Args,TEXT("StudioHanamiIndyAdultTrial="),IndyValue)||(HanamiIndyAdultRequested()&&(!HanamiYoshinoCommandScope()||!HanamiMappedV7Requested()||!FParse::Param(Args,TEXT("StudioHanamiNaturalPassageTrial")))))return false;
+    FString CResearchValue;if(FParse::Value(Args,TEXT("StudioHanamiThe8CResearch="),CResearchValue)||(FParse::Param(Args,TEXT("StudioHanamiThe8CResearch"))&&!HanamiThe8CResearchScope()))return false;
+    FString IrregularValue;if(FParse::Value(Args,TEXT("StudioHanamiMeadowIrregular="),IrregularValue)||(FParse::Param(Args,TEXT("StudioHanamiMeadowIrregular"))&&!HanamiMeadowIrregularScope()))return false;
+    FString MeadowValue;if(FParse::Value(Args,TEXT("StudioHanamiMeadowV9="),MeadowValue)||(FParse::Param(Args,TEXT("StudioHanamiMeadowV9"))&&!HanamiMeadowV9Scope()))return false;
+    FString HabitatValue;if(FParse::Value(Args,TEXT("StudioHanamiSpringHabitatV8="),HabitatValue)||(FParse::Param(Args,TEXT("StudioHanamiSpringHabitatV8"))&&!HanamiSpringHabitatV8Scope()))return false;
+    FString StableStreamValue;if(FParse::Value(Args,TEXT("StudioHanamiStableStreamPacing="),StableStreamValue)||(FParse::Param(Args,TEXT("StudioHanamiStableStreamPacing"))&&!HanamiYoshinoCommandScope()))return false;
+    FString GeographyValue;if(FParse::Value(Args,TEXT("StudioHanamiGeographySurvey="),GeographyValue)||(FParse::Param(Args,TEXT("StudioHanamiGeographySurvey"))&&!HanamiYoshinoCommandScope()))return false;
+    FString NativeHanamiValue,NativePetalValue,NativeMappedValue,NativeMappedV3Value,NativeMappedV4Value,NativeMappedV5Value,NativeMappedV6Value,NativeMappedV7Value;if((HanamiMappedV7Requested()||FParse::Value(Args,TEXT("StudioHanamiMappedV7="),NativeMappedV7Value)||HanamiMappedV6Requested()||FParse::Value(Args,TEXT("StudioHanamiMappedV6="),NativeMappedV6Value)||HanamiMappedV5Requested()||FParse::Value(Args,TEXT("StudioHanamiMappedV5="),NativeMappedV5Value)||HanamiMappedV4Requested()||FParse::Value(Args,TEXT("StudioHanamiMappedV4="),NativeMappedV4Value)||HanamiMappedV3Requested()||FParse::Value(Args,TEXT("StudioHanamiMappedV3="),NativeMappedV3Value)||HanamiMappedV2Requested()||FParse::Value(Args,TEXT("StudioHanamiMappedV2="),NativeMappedValue)||HanamiYoshinoRequested()||FParse::Value(Args,TEXT("StudioHanamiYoshinoTrial="),NativeHanamiValue)||FParse::Param(Args,TEXT("StudioHanamiWalk"))||FParse::Param(Args,TEXT("StudioHanamiPetalGroundTrial"))||FParse::Value(Args,TEXT("StudioHanamiPetalGroundTrial="),NativePetalValue))&&!HanamiYoshinoCommandScope())return false;
+    FString HanamiValue;if(FParse::Value(Args,TEXT("StudioHanamiSourceStudy="),HanamiValue))return false;
+    if(FParse::Param(Args,TEXT("StudioHanamiSourceStudy"))){
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        FString HD;if(!FApp::IsUnattended()||ReviewedV2Requested()||FParse::Param(Args,TEXT("StudioLocalPreviewV1"))||!FParse::Param(Args,TEXT("StudioBiomePopulationTrial"))||!FParse::Value(Args,TEXT("UserDir="),HD))return false;
+        FPaths::NormalizeDirectoryName(HD);
+        if(!FPaths::IsSamePath(FPaths::GetPath(HD),TEXT("D:/UnwrittenLands/Tests"))||!FPaths::GetCleanFilename(HD).StartsWith(TEXT("WayfinderTest-Studio-Coverage-Biome-HanamiSource-")))return false;
+#else
+        return false;
+#endif
+    }
+    if(FParse::Param(Args,TEXT("StudioMixedForestWalk"))&&!OakCohortCommandScope())return false;
+    FString OakValue;if((OakCohortRequested()||FParse::Value(Args,TEXT("StudioOakCohort="),OakValue))&&!OakCohortCommandScope())return false;
+    FString SurveyValue;if((PveGapSurveyRequested()||FParse::Value(Args,TEXT("StudioPveGapSurvey="),SurveyValue))&&!PveGapSurveyCommandScope())return false;
     if(!World||World->GetNetMode()!=NM_Standalone||!World->IsGameWorld()||
        !World->GetMapName().EndsWith(TEXT("L_Windward"))||
        !FParse::Param(Args,TEXT("WildwoodStudioProject"))||
@@ -24,28 +143,40 @@ inline bool ProjectEnabled(const UWorld* World)
     const FString Name=FPaths::GetCleanFilename(Dir);
     if(ReviewedV2Requested())return ReviewedV2CommandMask()!=ReviewedPreview::PublicDefault;
     if(Name.StartsWith(TEXT("WayfinderTest-Studio-V2-"))||FPaths::IsSamePath(Dir,Root/TEXT("StudioPlayerProfileV2")))return false;
+    if(HanamiAttendedPreviewRequested())return HanamiAttendedPreviewCommandScope()&&FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),Dir);
     const bool Dedicated=FPaths::IsSamePath(Dir,Root/TEXT("StudioPlayerProfile"))||
        (Name.StartsWith(TEXT("WayfinderTest-Studio-"))&&FPaths::IsSamePath(FPaths::GetPath(Dir),Root/TEXT("Tests")));
     return Dedicated&&FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),Dir);
 }
-inline bool Visiting(const UWorld* World){return ProjectEnabled(World)&&World->URL.HasOption(Option);}
+inline bool Visiting(const UWorld* World){
+    if(!ProjectEnabled(World))return false;
+    if(HanamiAttendedPreviewRequested())return HanamiAttendedPreviewCommandScope()&&World->URL.HasOption(HanamiAttendedOption)&&!World->URL.HasOption(HanamiOption)&&!World->URL.HasOption(Option);
+    if(World->URL.HasOption(HanamiAttendedOption))return false;
+    return HanamiYoshinoCommandScope()?World->URL.HasOption(HanamiOption)&&!World->URL.HasOption(Option):World->URL.HasOption(Option)&&!World->URL.HasOption(HanamiOption);
+}
+inline bool HanamiAttendedPreviewEnabled(const UWorld* World){return HanamiAttendedPreviewCommandScope()&&Visiting(World);}
 inline bool LocalPreviewRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioLocalPreviewV1"))||ReviewedV2Requested();}
 // Separate actual local playable policy. It never grants experimental flags,
 // normal-release profile authority, or qualification merely by selecting it.
 inline bool LocalPreviewCommandScope()
 {
 #if UE_BUILD_DEVELOPMENT
+    if(PveGapSurveyRequested()||OakCohortRequested()||HanamiYoshinoRequested())return false;
+    if(HanamiAttendedPreviewRequested())return false;
+    if(FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiSourceStudy")))return false;
     if(ReviewedV2Requested())return ReviewedV2CommandMask()!=ReviewedPreview::PublicDefault;
     const TCHAR* Args=FCommandLine::Get();FString Dir;
     if(!LocalPreviewRequested()||!FParse::Param(Args,TEXT("WildwoodStudioProject"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||
        !FParse::Value(Args,TEXT("UserDir="),Dir)||FPaths::IsRelative(Dir))return false;
     // Private diagnostics remain distinct. Explicitly reject contradictory
     // art, renderer perturbations, physics or material experiment switches.
-    for(const TCHAR* Flag:{TEXT("StudioBiomePopulationTrial"),TEXT("WildwoodStudioGroundTrial"),TEXT("StudioGroundEcologyV2"),TEXT("StudioGroundEcologyV3"),TEXT("StudioGroundWeightsA"),TEXT("StudioGroundWeightsB"),
-        TEXT("StudioGroundTransmissionWitness"),TEXT("StudioGroundMaterialPhysicsWitness"),TEXT("StudioGroundSSSControl"),TEXT("StudioFernTransmissionTrial"),TEXT("StudioFernTransmissionMotion"),TEXT("StudioLeafTintWitness"),TEXT("StudioSurfaceReadback"),TEXT("StudioGroundWetFilmWitness"),TEXT("StudioGroundWetFilmTrial"),TEXT("StudioGroundArtTrial"),TEXT("StudioGroundArtVariations"),TEXT("StudioGroundAccentPositions"),TEXT("StudioGroundAccentMacro"),TEXT("StudioGroundAccentMotion"),TEXT("StudioMossColonies"),TEXT("StudioCanopyGroundResponse"),TEXT("StudioGrassSwardPilot"),TEXT("StudioGrassSwardLush"),TEXT("StudioFernNaturalScale"),TEXT("StudioFernScaleReadback"),TEXT("StudioBermudaNearTrial"),TEXT("StudioBermudaMeasuredPacking"),TEXT("StudioBermudaOpticalWitness"),TEXT("StudioShrub03OpticalWitness"),TEXT("StudioCanopyTransect"),TEXT("StudioLitterDrifts"),TEXT("StudioGrassBoundsWitness"),TEXT("StudioGrassTightBounds"),TEXT("StudioSlopePockets"),TEXT("StudioSteepSlopeMaterial"),TEXT("StudioSteepSlopeMaterialV2"),TEXT("StudioSteepSlopeMaterialV3"),TEXT("StudioSlopeFaceWitness"),TEXT("StudioTileableRockTrial"),TEXT("StudioTileableRockWitness"),TEXT("StudioShelfTileableRockPair"),TEXT("StudioRockShelfReliefTrial"),TEXT("StudioRockShelfSiteWitness"),TEXT("StudioWaterWeatherWitness"),TEXT("StudioWaterLocalAirWitness"),TEXT("StudioWaterGustSeries"),TEXT("StudioGustStreamlineWitness"),TEXT("StudioControlledGustFront"),TEXT("StudioControlledGustDetail"),TEXT("WildwoodStudioWaterLocalAirTrial"),TEXT("WildwoodStudioWaterLocalAirSpectrumTrial"),TEXT("StudioTemporal1600"),TEXT("StudioCanopyStreamWitness"),TEXT("StudioCanopyPlanPrefetch"),TEXT("WildwoodStudioWaterOpticsTrial"),TEXT("WildwoodStudioWaterOpticsV2Trial"),TEXT("WildwoodStudioWaterOpticsV3Trial"),TEXT("StudioReferenceKey"),TEXT("StudioReferenceGrade"),TEXT("StudioHighlightContrastWitness"),TEXT("StudioHighlightContrastTrial"),TEXT("StudioDirectKeyWitness"),TEXT("StudioDirectKeyTrial"),TEXT("StudioReferenceVolume"),
-        TEXT("StudioTransportSequence"),TEXT("StudioCC0Production"),TEXT("StudioWindOptical"),TEXT("StudioLumenGeometryDiagnostics"),TEXT("StudioWoodOcclusionTrial"),TEXT("StudioCC0AssetsReview"),TEXT("StudioMaterialMatched"),TEXT("StudioSlopeShelves")})if(FParse::Param(Args,Flag))return false;
+    for(const TCHAR* Flag:{TEXT("StudioMicroclimateFogTrial"),TEXT("StudioHanamiGeographySurvey"),TEXT("StudioShadeCoverageTrial"),TEXT("StudioShadeUnderstoryTrial"),TEXT("StudioHanamiWalk"),TEXT("StudioHanamiPetalGroundTrial"),TEXT("StudioMixedForestWalk"),TEXT("StudioVendorGrassDenseTrial"),TEXT("StudioVendorGrassMeadowTrial"),TEXT("StudioHumidForestFloorTrial"),TEXT("StudioBiomePopulationTrial"),TEXT("WildwoodStudioGroundTrial"),TEXT("StudioGroundEcologyV2"),TEXT("StudioGroundEcologyV3"),TEXT("StudioGroundWeightsA"),TEXT("StudioGroundWeightsB"),
+        TEXT("StudioGroundTransmissionWitness"),TEXT("StudioGroundMaterialPhysicsWitness"),TEXT("StudioGroundSSSControl"),TEXT("StudioFernTransmissionTrial"),TEXT("StudioFernTransmissionMotion"),TEXT("StudioLeafTintWitness"),TEXT("StudioSurfaceReadback"),TEXT("StudioGroundWetFilmWitness"),TEXT("StudioGroundWetFilmTrial"),TEXT("StudioGroundArtTrial"),TEXT("StudioGroundArtVariations"),TEXT("StudioGroundAccentPositions"),TEXT("StudioGroundAccentMacro"),TEXT("StudioGroundAccentMotion"),TEXT("StudioMossColonies"),TEXT("StudioCanopyGroundResponse"),TEXT("StudioGrassSwardPilot"),TEXT("StudioGrassSwardLush"),TEXT("StudioFernNaturalScale"),TEXT("StudioFernScaleReadback"),TEXT("StudioBermudaNearTrial"),TEXT("StudioBermudaMicroPacking"),TEXT("StudioBermudaOrganicBeds"),TEXT("StudioBermudaFeatheredBeds"),TEXT("StudioOpenBladeGap"),TEXT("StudioBermudaMediumSward"),TEXT("StudioBermudaConformingSward"),TEXT("StudioVendorGrassTrial"),TEXT("StudioBermudaMeasuredPacking"),TEXT("StudioBermudaOpticalWitness"),TEXT("StudioShrub03OpticalWitness"),TEXT("StudioHanamiThe8FloorWitness"),TEXT("StudioHanamiThe8MotionWitness"),TEXT("StudioHanamiThe8MotionArm"),TEXT("StudioShrubPopulationTrial"),TEXT("StudioCanopyTransect"),TEXT("StudioLitterDrifts"),TEXT("StudioDuffBedsMaterial"),TEXT("StudioDuffTileableRockTrial"),TEXT("StudioDuffHabitatOpticsWitness"),TEXT("StudioDuffHabitatOpticsTrial"),TEXT("StudioDuffBedsGeometry"),TEXT("StudioPhotographicReliefTrial"),TEXT("StudioPhotographicReliefWitness"),TEXT("StudioPhotographicReliefUVRebase"),TEXT("StudioGrassBoundsWitness"),TEXT("StudioGrassTightBounds"),TEXT("StudioSlopePockets"),TEXT("StudioSteepSlopeMaterial"),TEXT("StudioSteepSlopeMaterialV2"),TEXT("StudioSteepSlopeMaterialV3"),TEXT("StudioSlopeFaceWitness"),TEXT("StudioTileableRockTrial"),TEXT("StudioTileableRockWitness"),TEXT("StudioShelfTileableRockPair"),TEXT("StudioRockShelfReliefTrial"),TEXT("StudioRockShelfSiteWitness"),TEXT("StudioWaterWeatherWitness"),TEXT("StudioWaterLocalAirWitness"),TEXT("StudioWaterGustSeries"),TEXT("StudioGustStreamlineWitness"),TEXT("StudioControlledGustFront"),TEXT("StudioControlledGustStrong"),TEXT("StudioWaveActionPreview"),TEXT("StudioWaveActionLinearSeed"),TEXT("StudioWaveActionCPUStudy"),TEXT("StudioWaveActionSteadyControl"),TEXT("StudioControlledGustDetail"),TEXT("WildwoodStudioWaterLocalAirTrial"),TEXT("WildwoodStudioWaterLocalAirSpectrumTrial"),TEXT("WildwoodStudioWaterPixelFootprintTrial"),TEXT("StudioTemporal1600"),TEXT("StudioCanopyStreamWitness"),TEXT("StudioCanopyPlanPrefetch"),TEXT("WildwoodStudioWaterOpticsTrial"),TEXT("WildwoodStudioWaterOpticsV2Trial"),TEXT("WildwoodStudioWaterOpticsV3Trial"),TEXT("StudioReferenceKey"),TEXT("StudioReferenceGrade"),TEXT("StudioHighlightContrastWitness"),TEXT("StudioHighlightContrastTrial"),TEXT("StudioDirectKeyWitness"),TEXT("StudioDirectKeyTrial"),TEXT("StudioReferenceVolume"),
+        TEXT("StudioTransportSequence"),TEXT("StudioGIScreenTraceSequence"),TEXT("StudioGIShadedStudy"),TEXT("StudioCC0Production"),TEXT("StudioWindOptical"),TEXT("StudioLumenGeometryDiagnostics"),TEXT("StudioWoodOcclusionTrial"),TEXT("StudioCC0AssetsReview"),TEXT("StudioMaterialMatched"),TEXT("StudioSlopeShelves")})if(FParse::Param(Args,Flag))return false;
     FString Value;
-    if(FParse::Value(Args,TEXT("StudioLightTransport="),Value)||FParse::Value(Args,TEXT("StudioFixedEV="),Value)||FParse::Value(Args,TEXT("StudioMaterialBuffer="),Value)||FParse::Value(Args,TEXT("StudioSlopeDiagnosticMode="),Value)||FParse::Value(Args,TEXT("StudioSlopeDiagnosticSequence="),Value)||FParse::Value(Args,TEXT("StudioGustCorridorCandidate="),Value)||FParse::Value(Args,TEXT("StudioGustSurfaceBuffer="),Value)||FParse::Param(Args,TEXT("StudioGustSurfaceBuffer"))||FParse::Value(Args,TEXT("StudioGroundSSSArm="),Value)||FParse::Value(Args,TEXT("StudioLeafTintEndpoint="),Value))return false;
+    if(FParse::Value(Args,TEXT("StudioMicroclimateFogTrial="),Value))return false;
+    if(FParse::Param(Args,TEXT("StudioBermudaAlphaArm"))||FParse::Value(Args,TEXT("StudioBermudaAlphaArm="),Value)||FParse::Param(Args,TEXT("StudioBermudaAlphaBuffer"))||FParse::Value(Args,TEXT("StudioBermudaAlphaBuffer="),Value))return false;
+    if(FParse::Value(Args,TEXT("StudioLightTransport="),Value)||FParse::Value(Args,TEXT("StudioFixedEV="),Value)||FParse::Value(Args,TEXT("StudioMaterialBuffer="),Value)||FParse::Value(Args,TEXT("StudioSlopeDiagnosticMode="),Value)||FParse::Value(Args,TEXT("StudioSlopeDiagnosticSequence="),Value)||FParse::Value(Args,TEXT("StudioGustCorridorCandidate="),Value)||FParse::Value(Args,TEXT("StudioShrubMotionBuffer="),Value)||FParse::Param(Args,TEXT("StudioShrubMotionBuffer"))||FParse::Value(Args,TEXT("StudioShrubStemBearing="),Value)||FParse::Param(Args,TEXT("StudioShrubStemBearing"))||FParse::Value(Args,TEXT("StudioFernMotionBuffer="),Value)||FParse::Param(Args,TEXT("StudioFernMotionBuffer"))||FParse::Value(Args,TEXT("StudioGustSurfaceBuffer="),Value)||FParse::Param(Args,TEXT("StudioGustSurfaceBuffer"))||FParse::Value(Args,TEXT("StudioGroundSSSArm="),Value)||FParse::Value(Args,TEXT("StudioLeafTintEndpoint="),Value))return false;
     FPaths::NormalizeDirectoryName(Dir);
     const FString Root=TEXT("D:/UnwrittenLands");
     if(!FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),Dir))return false;

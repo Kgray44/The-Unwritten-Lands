@@ -24,6 +24,8 @@
 
 namespace ReelHost { struct FAccess; struct FSession; }
 namespace Atmosphere { struct Result; }
+namespace WildwoodStudio::HanamiThe8FloorNative { struct FPlacement; }
+namespace WildwoodStudio { struct FStudioVendorInteractionPatch; }
 
 class UProceduralMeshComponent;
 class UInputMappingContext;
@@ -542,10 +544,19 @@ public:
     struct FStudioCanopyTransectCandidate{FVector2D Start,Direction;TArray<double> Light;int32 Intermediate=0,Boundaries=0;};
     bool StudioCanopyTransectPlans(TArray<FStudioCanopyTransectCandidate>& Out) const;
     bool StudioCanopyTransectWitness(const FVector2D& LocalM,int32 Sample) const;
+    struct FStudioMixedWalkRoute{TArray<FVector2D> Points;double Length=0.;int32 OakStations=0;};
+    bool StudioMixedWalkPlans(TArray<FStudioMixedWalkRoute>& Out) const;
+    bool StudioMixedWalkWitness(const FVector2D& LocalM,int32 Sample) const;
     bool StudioCoverageProbe(int32 Kind,TArrayView<const FVector2D> Avoid,FStudioCoveragePoint& Out) const;
     bool StudioCoverageResident(const FVector2D& LocalM,int32& Near,int32& Canopy,bool LogMissing=false) const;
+    bool StudioVendorInteractionPatch(const FVector2D& NearM,uint64 Wanted,WildwoodStudio::FStudioVendorInteractionPatch& Out) const;
     bool StudioCoverageSeat(const FVector2D& LocalM,const AActor* Ignore,FVector& Location) const;
     bool StudioShrubRootSeat(const FVector2D& LocalM,int32 Variant,const AActor* Ignore,FVector& ActualRoot) const;
+    bool StudioHanamiThe8Anchor(int32 Variant,FVector2D& AnchorM) const;
+    bool StudioHanamiThe8Placement(int32 Variant,const FVector2D& AnchorM,const AActor* Ignore,WildwoodStudio::HanamiThe8FloorNative::FPlacement& Out) const;
+    bool StudioShrubPopulationHabitat(FVector2D& AnchorM,FVector& Seat,const AActor* Ignore) const;
+    bool StudioShrubPopulationTarget(const FVector2D& AnchorM,const AActor* Ignore,FVector& Seat,FVector& Root,uint64& Id,TArrayView<const FVector> AvoidSeats={}) const;
+    bool StudioShrubPopulationReadTarget(uint64 Id,FVector& Root) const;
     bool StudioCoverageArtWitness(const FStudioCoveragePoint& Point,const TCHAR* Scene,FBox* StaticBounds=nullptr,bool Log=true) const;
     bool StudioGroundPhysicsGrassTarget(const FVector2D& Around,FStudioCoveragePoint& Out) const;
     bool StudioMacroClearView(const FVector& Eye,const FVector& Upper,uint64 TargetId) const;

@@ -7,6 +7,7 @@
 #include "Components/MeshComponent.h"
 #include "GameFramework/Actor.h"
 #include "Engine/World.h"
+#include "Engine/GameInstance.h"
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/Pawn.h"
@@ -53,15 +54,55 @@ struct FSequenceState
     TWeakObjectPtr<UWorld> World;
     int32 Arm=INDEX_NONE;uint32 Epoch=0;uint64 Start=0;
     TOptional<float> Fixed;
+    TOptional<bool> InitialGather,InitialReflection;
+    const FSceneView* ConfiguredView=nullptr;uint64 ConfiguredFrame=0;
 };
 FSequenceState TransportSequence;
+// Private, implementation-local lease, NOT a second weather owner.
+struct FShaftPhaseState
+{
+    const FStudioReferenceKey* Lease=nullptr;
+    TWeakObjectPtr<UWorld> World;
+    float Original=.2f,Expected=.2f;
+};
+FShaftPhaseState ShaftPhase;
+
 const TCHAR* SequenceModes[]={TEXT("baseline"),TEXT("baseline"),TEXT("no-direct"),TEXT("no-diffuse"),TEXT("no-sky"),TEXT("no-fog"),TEXT("baseline"),TEXT("baseline")};
+bool GIScope(UWorld& World)
+{
+    const TCHAR* Args=FCommandLine::Get();FString Dir,Region,Unused;
+    if(!PrivateReadback(World)||LocalPreviewRequested()||!FParse::Value(Args,TEXT("UserDir="),Dir)||
+        !FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-GIScreen-"))||
+        !FParse::Value(Args,TEXT("StudioTransportRegion="),Region)||Region!=TEXT("Forest")||
+        FParse::Value(Args,TEXT("StudioFixedEV="),Unused)||FParse::Value(Args,TEXT("StudioTransportMatchedEV="),Unused))return false;
+    const bool Shaded=FParse::Param(Args,TEXT("StudioGIShadedStudy"));
+    if(Shaded&&!FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-GIScreen-Shaded-")))return false;
+    for(const TCHAR* Flag:{TEXT("StudioCC0Production"),TEXT("WildwoodStudioGroundTrial"),TEXT("StudioReferenceVolume")})
+        if(!FParse::Param(Args,Flag))return false;
+    // Exact diagnostic scope; no unrelated Studio/World opt-in toggles.
+    TArray<FString> Tokens;FString(Args).ParseIntoArrayWS(Tokens);
+    for(const FString& Token:Tokens)
+    {
+        if(!Token.StartsWith(TEXT("-")))continue;
+        const FString Key=Token.RightChop(1);
+        if(!Key.StartsWith(TEXT("Studio"))&&!Key.StartsWith(TEXT("WildwoodStudio")))continue;
+        if(Key==TEXT("StudioTransportRegion=Forest")||Key==TEXT("StudioTransportSequence")||
+            Key==TEXT("StudioGIScreenTraceSequence")||Key==TEXT("StudioGIShadedStudy")||Key==TEXT("StudioCC0Production")||
+            Key==TEXT("WildwoodStudioGroundTrial")||Key==TEXT("WildwoodStudioCoverage")||
+            Key==TEXT("WildwoodStudioProject")||Key==TEXT("StudioReferenceVolume")||
+            Key==TEXT("StudioLightingReadback")||Key==TEXT("StudioSeatWitness")||
+            Key==TEXT("StudioGroundLifeWitness")||Key==TEXT("StudioGroundFootprintWitness"))continue;
+        return false;
+    }
+    return true;
+}
 bool SequenceEnabled(UWorld& World)
 {
     const TCHAR* Args=FCommandLine::Get();
     return IsInGameThread()&&PrivateReadback(World)&&FParse::Param(Args,TEXT("WildwoodStudioCoverage"))&&
         FParse::Param(Args,TEXT("StudioTransportSequence"))&&!FParse::Param(Args,TEXT("StudioReferenceGrade"))&&
-        !FParse::Param(Args,TEXT("StudioReferenceKey"))&&!FParse::Param(Args,TEXT("StudioReferenceVolume"));
+        !FParse::Param(Args,TEXT("StudioReferenceKey"))&&
+        (GIScreenTraceSequenceRequested()?GIScope(World):!FParse::Param(Args,TEXT("StudioReferenceVolume")));
 }
 #endif
 bool ReferenceStillOwned(FStudioLightBaseline B)
@@ -94,18 +135,58 @@ bool PreserveReferenceGrade(const APlayerController& PC,const FMinimalViewInfo& 
     return false;
 #endif
 }
+bool GIScreenTraceSequenceRequested()
+{
+    return FParse::Param(FCommandLine::Get(),TEXT("StudioGIScreenTraceSequence"));
+}
+bool GIScreenShadedStudyEnabled(UWorld& World)
+{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    return GIScreenTraceSequenceRequested()&&FParse::Param(FCommandLine::Get(),TEXT("StudioGIShadedStudy"))&&SequenceEnabled(World);
+#else
+    (void)World;return false;
+#endif
+}
+void ConfigureGIScreenTraceView(UWorld& World,FSceneViewFamily& Family,FSceneView& View)
+{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if(!GIScreenTraceSequenceRequested()||!SequenceEnabled(World)||TransportSequence.World.Get()!=&World||
+        TransportSequence.Arm<0||TransportSequence.Arm>=5||GFrameCounter<TransportSequence.Start||
+        !World.GetGameInstance()||World.GetGameInstance()->GetNumLocalPlayers()!=1||Family.Scene!=World.Scene||Family.Views.Num()!=1||Family.Views[0]!=&View||
+        !World.GetGameViewport()||Family.RenderTarget!=World.GetGameViewport()->Viewport||
+        !View.bIsGameView||View.bIsSceneCapture||View.StereoPass!=EStereoscopicPass::eSSP_FULL||Family.bIsHDR||Family.ExposureSettings.bFixed||
+        !Family.EngineShowFlags.LumenScreenTraces||CVar(TEXT("r.Lumen.ScreenProbeGather.ScreenTraces"))!=1.f)return;
+    const auto* PC=World.GetFirstPlayerController();
+    if(!PC||!PC->IsLocalController()||!PC->GetPawn()||PC->GetViewTarget()!=PC->GetPawn())return;
+    auto& P=View.FinalPostProcessSettings;
+    const bool Incoming=P.LumenFinalGatherScreenTraces,Reflection=P.LumenReflectionsScreenTraces;
+    if(TransportSequence.Arm==0&&!TransportSequence.InitialGather.IsSet())
+    {
+        TransportSequence.InitialGather=Incoming;TransportSequence.InitialReflection=Reflection;
+    }
+    if(!TransportSequence.InitialGather.IsSet()||Incoming!=TransportSequence.InitialGather.GetValue()||
+        !TransportSequence.InitialReflection.IsSet()||Reflection!=TransportSequence.InitialReflection.GetValue())return;
+    const int32 Arm=TransportSequence.Arm;
+    P.LumenFinalGatherScreenTraces=(Arm==0||Arm==4)?Incoming:(Arm!=2);
+    TransportSequence.ConfiguredView=&View;TransportSequence.ConfiguredFrame=GFrameCounter;
+#else
+    (void)World;(void)Family;(void)View;
+#endif
+}
 bool SetTransportSequence(UWorld& World,int32 Arm,TOptional<float> FixedEV,uint32& Epoch)
 {
     Epoch=0;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-    if(!SequenceEnabled(World)||Arm<0||Arm>=int32(UE_ARRAY_COUNT(SequenceModes))||
+    const bool GI=GIScreenTraceSequenceRequested();
+    if(!SequenceEnabled(World)||Arm<0||Arm>=(GI?5:int32(UE_ARRAY_COUNT(SequenceModes)))||
         (TransportSequence.World.IsValid()&&TransportSequence.World.Get()!=&World)||Arm!=TransportSequence.Arm+1||
-        (FixedEV.IsSet()!=(Arm>0&&Arm<7))||
+        (FixedEV.IsSet()!=(!GI&&Arm>0&&Arm<7))||
         (FixedEV.IsSet()&&(!FMath::IsFinite(FixedEV.GetValue())||FixedEV.GetValue()< -10.f||FixedEV.GetValue()>16.f))||
         (Arm>1&&Arm<7&&TransportSequence.Fixed!=FixedEV))return false;
     TransportSequence.World=&World;TransportSequence.Arm=Arm;TransportSequence.Fixed=FixedEV;
     TransportSequence.Start=GFrameCounter+1;Epoch=++TransportSequence.Epoch;
-    UE_LOG(LogTemp,Display,TEXT("STUDIO_TRANSPORT_SEQUENCE_ARM arm=%d epoch=%u start=%llu mode=%s fixed=%d ev=%.7g"),Arm,Epoch,TransportSequence.Start,SequenceModes[Arm],int32(FixedEV.IsSet()),FixedEV.Get(0.f));
+    TransportSequence.ConfiguredView=nullptr;
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_TRANSPORT_SEQUENCE_ARM arm=%d epoch=%u start=%llu mode=%s fixed=%d ev=%.7g"),Arm,Epoch,TransportSequence.Start,GI?TEXT("baseline"):SequenceModes[Arm],int32(FixedEV.IsSet()),FixedEV.Get(0.f));
     return true;
 #else
     (void)World;(void)Arm;(void)FixedEV;return false;
@@ -114,7 +195,7 @@ bool SetTransportSequence(UWorld& World,int32 Arm,TOptional<float> FixedEV,uint3
 void EndTransportSequence(UWorld& World)
 {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-    if(IsInGameThread()&&TransportSequence.World.Get()==&World){TransportSequence.World.Reset();TransportSequence.Arm=INDEX_NONE;TransportSequence.Fixed.Reset();TransportSequence.Start=0;}
+    if(IsInGameThread()&&TransportSequence.World.Get()==&World){TransportSequence.World.Reset();TransportSequence.Arm=INDEX_NONE;TransportSequence.Fixed.Reset();TransportSequence.Start=0;TransportSequence.InitialGather.Reset();TransportSequence.InitialReflection.Reset();TransportSequence.ConfiguredView=nullptr;TransportSequence.ConfiguredFrame=0;}
 #else
     (void)World;
 #endif
@@ -125,9 +206,11 @@ bool ConfigureLightTransport(UWorld& World,FSceneViewFamily& Family,FStudioTrans
     static const FString CommandMode=[](){FString Value;FParse::Value(FCommandLine::Get(),TEXT("StudioLightTransport="),Value);return Value;}();
     static const bool Sequential=FParse::Param(FCommandLine::Get(),TEXT("StudioTransportSequence"));
     if(Sequential&&(!SequenceEnabled(World)||!CommandMode.IsEmpty()||TransportSequence.World.Get()!=&World||TransportSequence.Arm<0||Family.FrameCounter<TransportSequence.Start))return false;
-    const FString Mode=Sequential?FString(SequenceModes[TransportSequence.Arm]):CommandMode;
+    const bool GI=GIScreenTraceSequenceRequested();
+    if(GI&&(!Sequential||Family.Views.Num()!=1||Family.Views[0]!=TransportSequence.ConfiguredView||Family.FrameCounter!=TransportSequence.ConfiguredFrame))return false;
+    const FString Mode=Sequential?FString(GI?TEXT("baseline"):SequenceModes[TransportSequence.Arm]):CommandMode;
     if(Identity)*Identity=Sequential?FStudioTransportIdentity{TransportSequence.Epoch,TransportSequence.Start}:FStudioTransportIdentity{1,0};
-    if(Mode.IsEmpty()||!IsInGameThread()||!PrivateReadback(World)||!Family.bIsMainViewFamily||Family.Views.Num()!=1||
+    if(Mode.IsEmpty()||!IsInGameThread()||(!PrivateReadback(World)&&!HanamiAttendedPreviewEnabled(&World))||!Family.bIsMainViewFamily||Family.Views.Num()!=1||
         Family.Scene!=World.Scene||!World.GetGameViewport()||Family.RenderTarget!=World.GetGameViewport()->Viewport||
         !Family.Views[0]||!Family.Views[0]->bIsGameView||Family.Views[0]->bIsSceneCapture||Family.bIsHDR)return false;
     if(Mode!=TEXT("baseline")&&Mode!=TEXT("no-direct")&&Mode!=TEXT("no-diffuse")&&Mode!=TEXT("no-sky")&&Mode!=TEXT("no-fog"))return false;
@@ -166,7 +249,12 @@ bool ConfigureLightTransport(UWorld& World,FSceneViewFamily& Family,FStudioTrans
         Flags.VisualizeBuffer&&(CurrentBuffer==FName(TEXT("BaseColor"))||CurrentBuffer==FName(TEXT("ShadingModel"))||CurrentBuffer==FName(TEXT("SubsurfaceColor"))||
             (FParse::Param(ReviewArgs,TEXT("StudioGroundMaterialPhysicsWitness"))&&(CurrentBuffer==FName(TEXT("Roughness"))||CurrentBuffer==FName(TEXT("WorldNormal")))))&&
         Mode==TEXT("baseline")&&HasFixed&&!Sequential;
-    if(!MaterialWeightView&&!GroundTransmissionView&&(!Flags.DirectLighting||!Flags.GlobalIllumination||!Flags.LumenGlobalIllumination||!Flags.SkyLighting||!Flags.Fog))return false;
+    FString FernMotionBuffer;
+    const bool FernMotionBufferView=FParse::Param(ReviewArgs,TEXT("StudioFernTransmissionMotion"))&&SSSTrial::FernCandidate(SSSArm)&&
+        FParse::Value(ReviewArgs,TEXT("StudioFernMotionBuffer="),FernMotionBuffer)&&
+        (FernMotionBuffer==TEXT("BaseColor")||FernMotionBuffer==TEXT("ShadingModel"))&&
+        Flags.VisualizeBuffer&&CurrentBuffer==FName(*FernMotionBuffer)&&Mode==TEXT("baseline")&&HasFixed&&!Sequential;
+    if(!MaterialWeightView&&!GroundTransmissionView&&!FernMotionBufferView&&(!Flags.DirectLighting||!Flags.GlobalIllumination||!Flags.LumenGlobalIllumination||!Flags.SkyLighting||!Flags.Fog))return false;
     if(Mode==TEXT("no-direct"))Flags.SetDirectLighting(false);
     if(Mode==TEXT("no-diffuse"))Flags.SetLumenGlobalIllumination(false);
     if(Mode==TEXT("no-sky"))Flags.SetSkyLighting(false);
@@ -224,7 +312,7 @@ bool FStudioReferenceKey::Begin(UWorld& World,UDirectionalLightComponent* Sun,US
     UExponentialHeightFogComponent* Fog,FStudioLightBaseline B)
 {
     if(Active||VolumeActive||DirectKeyActive||!IsInGameThread())return false;
-    Diagnostic=PrivateReadback(World);LocalPlayable=LocalPreviewEnabled(&World);
+    Diagnostic=PrivateReadback(World);LocalPlayable=LocalPreviewEnabled(&World)||HanamiAttendedPreviewEnabled(&World);
     // Ordinary play and old destinations are unchanged even with stray flags.
     if(!Diagnostic&&!LocalPlayable)return true;
     WorldOwner=&World;SunOwner=Sun;SkyOwner=Sky;FogOwner=Fog;
@@ -256,6 +344,37 @@ bool FStudioReferenceKey::Begin(UWorld& World,UDirectionalLightComponent* Sun,US
         if(!Fog->bEnableVolumetricFog)return false;
     }
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    FString ShaftArm;
+    if(FParse::Value(FCommandLine::Get(),TEXT("StudioShaftPhaseStudy="),ShaftArm))
+    {
+        const TCHAR* Args=FCommandLine::Get();FString Dir,Transport,EVText;float EV=0.f;
+        const bool Trial=ShaftArm==TEXT("phase45");
+        if((!Trial&&ShaftArm!=TEXT("baseline"))||ShaftPhase.Lease||!Diagnostic||LocalPlayable||
+            !FParse::Value(Args,TEXT("UserDir="),Dir)||!FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-ShaftPhase-"))||
+            !FParse::Param(Args,TEXT("WildwoodStudioCoverage"))||!FParse::Param(Args,TEXT("StudioMaterialMatched"))||!FParse::Param(Args,TEXT("StudioReferenceVolume"))||
+            !FParse::Value(Args,TEXT("StudioLightTransport="),Transport)||Transport!=TEXT("baseline")||
+            !FParse::Value(Args,TEXT("StudioFixedEV="),EVText)||!LexTryParseString(EV,*EVText)||!FMath::IsNearlyEqual(EV,-4.614979f,.00001f)||
+            FParse::Param(Args,TEXT("StudioDirectKeyWitness"))||FParse::Param(Args,TEXT("StudioDirectKeyTrial"))||
+            FParse::Param(Args,TEXT("StudioReferenceKey"))||FParse::Param(Args,TEXT("StudioReferenceGrade"))||
+            FParse::Param(Args,TEXT("StudioHighlightContrastWitness"))||FParse::Param(Args,TEXT("StudioHighlightContrastTrial"))||
+            FParse::Param(Args,TEXT("StudioTransportSequence"))||!Sun||!Sky||!Fog||
+            !Fog->bEnableVolumetricFog||!Sun->CastShadows||!Sun->CastDynamicShadows||!Sun->bCastVolumetricShadow||
+            !FMath::IsNearlyEqual(Fog->FogDensity,.0096f,.000001f)||!FMath::IsNearlyEqual(Fog->VolumetricFogExtinctionScale,1.f)||
+            !FMath::IsNearlyEqual(Fog->VolumetricFogScatteringDistribution,.2f)||!FMath::IsNearlyEqual(Fog->VolumetricFogDistance,6000.f)||
+            !FMath::IsNearlyEqual(Sun->VolumetricScatteringIntensity,1.f)||!FMath::IsNearlyEqual(B.Intensity,8.f)||
+            !FMath::IsNearlyEqual(B.Kelvin,4900.f)||!FMath::IsNearlyEqual(B.SkyIntensity,1.f)||!B.UsesTemperature||
+            !Sky->IsRealTimeCaptureEnabled())
+        {UE_LOG(LogTemp,Error,TEXT("STUDIO_SHAFT_PHASE rejected owner_or_scope"));End(B);return false;}
+        ShaftPhase.Lease=this;ShaftPhase.World=&World;
+        ShaftPhase.Original=Fog->VolumetricFogScatteringDistribution;
+        ShaftPhase.Expected=Trial?.45f:ShaftPhase.Original;
+        if(Trial)Fog->SetVolumetricFogScatteringDistribution(ShaftPhase.Expected);
+        const bool Exact=FMath::IsNearlyEqual(Fog->VolumetricFogScatteringDistribution,ShaftPhase.Expected);
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_SHAFT_PHASE admitted=%d arm=%s original=%.6f actual=%.6f fixed_ev=%.6f"),
+            int32(Exact),*ShaftArm,ShaftPhase.Original,Fog->VolumetricFogScatteringDistribution,EV);
+        if(!Exact){End(B);return false;}
+        return true;
+    }
     if(FParse::Param(FCommandLine::Get(),TEXT("StudioDirectKeyWitness"))||FParse::Param(FCommandLine::Get(),TEXT("StudioDirectKeyTrial")))
     {
         const TCHAR* StudyArgs=FCommandLine::Get();FString Mode,EVText;float FixedEV=0.f;
@@ -345,6 +464,27 @@ void FStudioReferenceKey::Read(const AActor& Owner,const FString& Stage)const
     if(Fog)UE_LOG(LogTemp,Display,TEXT("STUDIO_LIGHT_FOG stage=%s frame=%llu density=%.7f falloff=%.5f start_cm=%.2f extinction=%.5f phase=%.5f volume=%d distance_cm=%.2f"),
         *Stage,Frame,Fog->FogDensity,Fog->FogHeightFalloff,Fog->StartDistance,Fog->VolumetricFogExtinctionScale,Fog->VolumetricFogScatteringDistribution,
         int32(Fog->bEnableVolumetricFog),Fog->VolumetricFogDistance);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if(ShaftPhase.Lease==this&&ShaftPhase.World.Get()==Owner.GetWorld()&&Fog&&Sun&&Sky)
+    {
+        const auto* Camera=UGameplayStatics::GetPlayerCameraManager(&Owner,0);
+        const double Cosine=Camera?FVector::DotProduct(Camera->GetCameraCacheView().Rotation.Vector(),-Sun->GetForwardVector()):2.;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_SHAFT_PHASE_STAGE stage=%s frame=%llu expected=%.6f actual=%.6f camera_sun_cos=%.8f rt=%.0f rt_enable=%.0f hwgi=%.0f gi=%.0f vsm=%.0f lighting=%.0f ray_sun=%d fog_inject_rt=%.0f grid=%.0f slices=%.0f"),
+            *Stage,Frame,ShaftPhase.Expected,Fog->VolumetricFogScatteringDistribution,Cosine,
+            CVar(TEXT("r.RayTracing")),CVar(TEXT("r.RayTracing.Enable")),CVar(TEXT("r.Lumen.HardwareRayTracing")),
+            CVar(TEXT("r.DynamicGlobalIlluminationMethod")),CVar(TEXT("r.Shadow.Virtual.Enable")),CVar(TEXT("r.Lumen.HardwareRayTracing.LightingMode")),
+            int32(Sun->GetCastRaytracedShadow()==ECastRayTracedShadow::Enabled),CVar(TEXT("r.VolumetricFog.InjectRaytracedLights")),
+            CVar(TEXT("r.VolumetricFog.GridPixelSize")),CVar(TEXT("r.VolumetricFog.GridSizeZ")));
+        // Native renderer pass execution is independently qualified by GPU trace;
+        // component eligibility alone is not proof of the selected forward proxy.
+        if(FParse::Param(FCommandLine::Get(),TEXT("StudioRayFogInjectionWitness")))
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_RAY_FOG_ELIGIBILITY stage=%s frame=%llu support=%.0f rt_enable=%d atmosphere=%d movable=%d shadow=%d dynamic=%d volumetric_shadow=%d ray_sun=%d injection=%.0f"),
+                *Stage,Frame,CVar(TEXT("r.RayTracing.Shadows.Supported")),int32(CVar(TEXT("r.RayTracing.Enable"))==1.f),
+                int32(Sun->IsUsedAsAtmosphereSunLight()),int32(Sun->Mobility==EComponentMobility::Movable),int32(Sun->CastShadows),
+                int32(Sun->CastDynamicShadows),int32(Sun->bCastVolumetricShadow),
+                int32(Sun->GetCastRaytracedShadow()==ECastRayTracedShadow::Enabled),CVar(TEXT("r.VolumetricFog.InjectRaytracedLights")));
+    }
+#endif
     if(const auto* Camera=UGameplayStatics::GetPlayerCameraManager(&Owner,0))
     {
         // Actual camera cache, distinct from the final family/GBuffer.
@@ -386,6 +526,16 @@ void FStudioReferenceKey::Read(const AActor& Owner,const FString& Stage)const
 }
 void FStudioReferenceKey::End(FStudioLightBaseline B)
 {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if(ShaftPhase.Lease==this&&IsInGameThread())
+    {
+        auto* Fog=FogOwner.Get();
+        const bool Owned=Fog&&Fog->GetWorld()==ShaftPhase.World.Get()&&FMath::IsNearlyEqual(Fog->VolumetricFogScatteringDistribution,ShaftPhase.Expected);
+        if(Owned&&ShaftPhase.Expected!=ShaftPhase.Original)Fog->SetVolumetricFogScatteringDistribution(ShaftPhase.Original);
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_SHAFT_PHASE released owned=%d"),int32(Owned));
+        ShaftPhase=FShaftPhaseState{};
+    }
+#endif
     if(DirectKeyActive&&IsInGameThread()){
         const bool Owned=FMath::IsNearlyEqual(B.Intensity,6.f);auto* Sun=SunOwner.Get();
         if(Owned){B.Intensity=DirectKeyOriginalBase;if(Sun&&Sun->GetWorld()==WorldOwner.Get())Sun->SetIntensity(DirectKeyOriginalActual);}

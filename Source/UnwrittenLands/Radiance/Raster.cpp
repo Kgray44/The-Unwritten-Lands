@@ -21,6 +21,7 @@
 #include "RenderingThread.h"
 #include "../WildwoodStudio/StudioLightingStudy.h"
 #include "ForestSampler.h"
+#include "HanamiPrimaryDepthRender.h"
 
 namespace Radiance
 {
@@ -91,6 +92,7 @@ class FDeviceRaster final : public FSceneViewExtensionBase
     FForestSampler Meter;
 #if WITH_EDITOR
     // Render-thread only, submitted by value before corresponding family.
+    HanamiDepth::FPrimaryDepthQueue HanamiDepthQueue;
     uint64 TransportFrame=0,TransportLastSample=0,TransportStart=0;
     uint32 TransportEpoch=0;bool TransportReset=false;
     const FSceneInterface* TransportScene=nullptr;
@@ -109,6 +111,13 @@ public:
         return Client && Client->Viewport==Context.Viewport;
     }
 
+    void SetupView(FSceneViewFamily& Family,FSceneView& View) override
+    {
+#if WITH_EDITOR
+        auto* Client=LocalViewport();
+        if(Client&&Client->GetWorld())WildwoodStudio::ConfigureGIScreenTraceView(*Client->GetWorld(),Family,View);
+#endif
+    }
     void BeginRenderViewFamily(FSceneViewFamily& Family) override
     {
 #if WITH_EDITOR
@@ -137,6 +146,7 @@ public:
         bool StudioTransport=false;
 #if WITH_EDITOR
         StudioTransport=MatchesTransport(*V.Family);
+        if(StudioTransport&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPrimaryDepth")))HanamiDepthQueue.Observe(Graph,V);
         if(StudioTransport&&TransportReset){Meter.Observe(Graph,V,false);TransportReset=false;return;}
 #endif
         if (Request || LanternReadback || StudioTransport) Meter.Observe(Graph,V,LanternReadback || StudioTransport || (Request>=V.Family->FrameCounter && Request<=V.Family->FrameCounter+4));
@@ -148,7 +158,9 @@ public:
         FRasterSample Next;
         const FSceneView* View=Family.Views.Num()==1 ? Family.Views[0] : nullptr;
 #if WITH_EDITOR
-                if(View&&View->Family==&Family&&View->bIsViewInfo&&View->bIsGameView&&!View->bIsSceneCapture&&!View->bIsReflectionCapture&&MatchesTransport(Family)&&(FParse::Param(FCommandLine::Get(),TEXT("StudioMaterialMatched"))||FParse::Param(FCommandLine::Get(),TEXT("StudioGroundTransmissionWitness")))&&Family.FrameCounter%4==1){
+                if(View&&View->Family==&Family&&View->bIsViewInfo&&View->bIsGameView&&!View->bIsSceneCapture&&!View->bIsReflectionCapture&&MatchesTransport(Family)&&(FParse::Param(FCommandLine::Get(),TEXT("StudioMaterialMatched"))||FParse::Param(FCommandLine::Get(),TEXT("StudioGroundTransmissionWitness"))||
+                    (FParse::Param(FCommandLine::Get(),TEXT("StudioFernTransmissionMotion"))&&FString(FCommandLine::Get()).Contains(TEXT("StudioFernMotionBuffer=")))||
+                    (FParse::Param(FCommandLine::Get(),TEXT("StudioBermudaOpticalWitness"))&&FString(FCommandLine::Get()).Contains(TEXT("StudioBermudaAlphaArm="))))&&Family.FrameCounter%4==1){
                     const FVector Eye=View->ViewLocation,Aim=View->GetViewDirection();
                     UE_LOG(LogTemp,Display,TEXT("STUDIO_MATERIAL_RENDER_FAMILY frame=%llu visual=%d buffer=%s fixed=%d ev=%.6f eye=%.4f,%.4f,%.4f aim=%.7f,%.7f,%.7f"),
                         Family.FrameCounter,int32(Family.EngineShowFlags.VisualizeBuffer),*View->CurrentBufferVisualizationMode.ToString(),int32(Family.ExposureSettings.bFixed),Family.ExposureSettings.FixedEV100,Eye.X,Eye.Y,Eye.Z,Aim.X,Aim.Y,Aim.Z);
@@ -199,6 +211,16 @@ public:
                     A.Mask=uint32(Flags.DirectLighting)|(uint32(Flags.GlobalIllumination)<<1)|(uint32(Flags.LumenGlobalIllumination)<<2)|(uint32(Flags.SkyLighting)<<3)|(uint32(Flags.Fog)<<4);
                     A.Fixed=Family.ExposureSettings.bFixed;A.FixedEV=Family.ExposureSettings.FixedEV100;A.Pre=View->State->GetPreExposure();
                     A.PreviousExposure=View->GetLastEyeAdaptationExposure();A.PreviousLuminance=View->GetLastAverageSceneLuminance();A.Scene=S;
+                    if(WildwoodStudio::GIScreenTraceSequenceRequested())
+                    {
+                        const auto ReadInt=[](const TCHAR* K){const auto* C=IConsoleManager::Get().FindConsoleVariable(K);return C?C->GetInt():-1;};
+                        A.GatherScreen=int32(P.LumenFinalGatherScreenTraces);A.ReflectionScreen=int32(P.LumenReflectionsScreenTraces);
+                        A.GlobalGather=ReadInt(TEXT("r.Lumen.ScreenProbeGather.ScreenTraces"));A.ScreenShow=int32(Flags.LumenScreenTraces);
+                        A.HardwareGI=ReadInt(TEXT("r.Lumen.HardwareRayTracing"));A.VSM=ReadInt(TEXT("r.Shadow.Virtual.Enable"));
+                        A.LightingMode=ReadInt(TEXT("r.Lumen.HardwareRayTracing.LightingMode"));A.RayTracing=ReadInt(TEXT("r.RayTracing"));A.ISM=ReadInt(TEXT("r.RayTracing.Geometry.InstancedStaticMeshes"));
+                        A.ExposureMethod=int32(P.AutoExposureMethod);A.Bias=P.AutoExposureBias;A.Min=P.AutoExposureMinBrightness;A.Max=P.AutoExposureMaxBrightness;
+                        A.Highlight=P.LocalExposureHighlightContrastScale;A.Shadow=P.LocalExposureShadowContrastScale;A.Bloom=P.BloomIntensity;
+                    }
                 }
                 if(S.Frame&&S.Frame>=TransportStart&&S.Frame>TransportLastSample&&S.Frame<=Family.FrameCounter&&Family.FrameCounter-S.Frame<=10)
                 {

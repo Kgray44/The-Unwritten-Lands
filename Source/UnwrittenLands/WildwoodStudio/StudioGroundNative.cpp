@@ -1,6 +1,9 @@
 #include "StudioGroundNative.h"
 #include "StudioSlopeSequence.h"
 #include "StudioRoute.h"
+#include "StudioDuffBedsScope.h"
+#include "StudioHumidFloorScope.h"
+#include "StudioHanamiSpringFloorScope.h"
 #include "CoreMinimal.h"
 #include "Engine/Texture.h"
 #include "StudioGroundTextureWitness.h"
@@ -67,7 +70,7 @@ bool ReferenceMatches(UMaterialInterface* Material)
         ScalarIs(Material,TEXT("RoughnessFactor"),1.f);
 }
 
-bool TrialMatches(UMaterialInterface* Material,bool bEcology=false,bool bV3=false,int32 Debug=0,bool bTileable=false)
+bool TrialMatches(UMaterialInterface* Material,bool bEcology=false,bool bV3=false,int32 Debug=0,bool bTileable=false,bool bHumid=false)
 {
     if (!Material || Material->GetBlendMode()!=BLEND_Opaque ||
         !ScalarIs(Material,TEXT("StudioBlendStrength"),1.f) ||
@@ -80,7 +83,8 @@ bool TrialMatches(UMaterialInterface* Material,bool bEcology=false,bool bV3=fals
         !TextureMatches(Material,TEXT("RockNormal"),bTileable?TileableRockNormal:RockNormal,false,true,false) ||
         !TextureMatches(Material,TEXT("RockORH"),bTileable?TileableRockORH:RockORH,false,false,true)) return false;
     if(bV3&&(!ScalarIs(Material,TEXT("StudioGreenMossMax"),.94f)||!ScalarIs(Material,TEXT("StudioRockPatchMax"),.30f)||!ScalarIs(Material,TEXT("StudioWeightDebug"),float(Debug))))return false;
-    if(bEcology&&!bV3&&(!ScalarIs(Material,TEXT("StudioGreenMossMax"),.60f)||!ScalarIs(Material,TEXT("StudioMixedLitterMax"),.18f)))return false;
+    if(bEcology&&!bV3&&!bHumid&&(!ScalarIs(Material,TEXT("StudioGreenMossMax"),.60f)||!ScalarIs(Material,TEXT("StudioMixedLitterMax"),.18f)))return false;
+    if(bHumid&&(!ScalarIs(Material,TEXT("StudioGreenMossMax"),.42f)||!ScalarIs(Material,TEXT("StudioRockPatchMax"),.20f)||!ScalarIs(Material,TEXT("StudioWeightDebug"),0.f)))return false;
     if(bEcology&&(
         !TextureMatches(Material,TEXT("GreenMossBase"),TEXT("/Game/Foundry/StudioTerrain/EcologyV2/T_Moss001Base.T_Moss001Base"),true,false,false)||
         !TextureMatches(Material,TEXT("GreenMossNormal"),TEXT("/Game/Foundry/StudioTerrain/EcologyV2/T_Moss001Normal.T_Moss001Normal"),false,true,false)||
@@ -104,6 +108,17 @@ bool TrialMatches(UMaterialInterface* Material,bool bEcology=false,bool bV3=fals
 UMaterialInterface* GroundMaterial()
 {
     const auto* Args=FCommandLine::Get();
+    const bool bSpringFloor=FParse::Param(Args,TEXT("StudioHanamiSpringFloorTrial"));
+    FString SpringValue;if((bSpringFloor||FParse::Value(Args,TEXT("StudioHanamiSpringFloorTrial="),SpringValue))&&!HanamiSpringFloorScope(Args))return nullptr;
+    const bool bHumid=FParse::Param(Args,TEXT("StudioHumidForestFloorTrial"));
+    FString HumidValue;if((bHumid||FParse::Value(Args,TEXT("StudioHumidForestFloorTrial="),HumidValue))&&!HumidFloorScope(Args))return nullptr;
+    const bool bDuff=FParse::Param(Args,TEXT("StudioDuffBedsMaterial")), bDuffGeometry=FParse::Param(Args,TEXT("StudioDuffBedsGeometry"));
+    if((bDuff||bDuffGeometry)&&!DuffBedsScope(Args))return nullptr;
+    const bool bDuffTileable=FParse::Param(Args,TEXT("StudioDuffTileableRockTrial"));
+    if(bDuffTileable&&!DuffTileableRockScope(Args))return nullptr;
+    const bool bHabitatWitness=FParse::Param(Args,TEXT("StudioDuffHabitatOpticsWitness"));
+    const bool bHabitatTrial=FParse::Param(Args,TEXT("StudioDuffHabitatOpticsTrial"));
+    if((bHabitatWitness||bHabitatTrial)&&!DuffHabitatOpticsScope(Args))return nullptr;
     int32 SlopeMode=-1;const bool bSlopeLayerDiagnostic=FParse::Value(Args,TEXT("StudioSlopeDiagnosticMode="),SlopeMode);
     const bool bTrial=LocalPreviewCommandScope()||FParse::Param(Args,TEXT("WildwoodStudioGroundTrial"));
     const bool bTileable=FParse::Param(Args,TEXT("StudioTileableRockTrial"));
@@ -149,13 +164,16 @@ UMaterialInterface* GroundMaterial()
         for(const TCHAR* Flag:{TEXT("WildwoodStudioGroundTrial"),TEXT("WildwoodStudioProject"),TEXT("SaveToUserDir"),TEXT("WaymarkTest"),TEXT("RenderOffscreen"),
             TEXT("WildwoodStudioCoverage"),TEXT("StudioLightingReadback"),TEXT("StudioHydraulicWitness"),TEXT("StudioHydraulicCloseWitness"),TEXT("StudioSeatWitness")})
             if(!FParse::Param(Args,Flag))return nullptr;
+        FString FernBuffer;if(FParse::Value(Args,TEXT("StudioFernMotionBuffer="),FernBuffer))return nullptr;
+        if(FParse::Param(Args,TEXT("StudioBermudaAlphaArm"))||FParse::Value(Args,TEXT("StudioBermudaAlphaArm="),FernBuffer)||FParse::Param(Args,TEXT("StudioBermudaAlphaBuffer"))||FParse::Value(Args,TEXT("StudioBermudaAlphaBuffer="),FernBuffer))return nullptr;
+        if(FParse::Param(Args,TEXT("StudioShrubMotionBuffer"))||FParse::Value(Args,TEXT("StudioShrubMotionBuffer="),FernBuffer)||FParse::Param(Args,TEXT("StudioShrubStemBearing"))||FParse::Value(Args,TEXT("StudioShrubStemBearing="),FernBuffer))return nullptr;
         for(const TCHAR* Flag:{TEXT("StudioMaterialMatched"),TEXT("StudioSurfaceReadback"),TEXT("StudioGroundWetFilmWitness"),TEXT("StudioGroundWetFilmTrial"),
             TEXT("StudioGroundArtTrial"),TEXT("StudioGroundArtVariations"),TEXT("StudioGroundAccentMacro"),TEXT("StudioGroundAccentMotion"),TEXT("StudioSlopePockets"),
-            TEXT("StudioSlopeShelves"),TEXT("StudioGrassSwardPilot"),TEXT("StudioGrassSwardLush"),TEXT("StudioBermudaNearTrial"),TEXT("StudioBermudaMeasuredPacking"),TEXT("StudioShrub03OpticalWitness"),TEXT("StudioFernTransmissionTrial"),TEXT("StudioFernTransmissionMotion"),TEXT("StudioControlledGustDetail"),TEXT("StudioGustSurfaceBuffer"),TEXT("StudioMossColonies"),
+            TEXT("StudioSlopeShelves"),TEXT("StudioGrassSwardPilot"),TEXT("StudioGrassSwardLush"),TEXT("StudioBermudaNearTrial"),TEXT("StudioBermudaMicroPacking"),TEXT("StudioBermudaOrganicBeds"),TEXT("StudioBermudaFeatheredBeds"),TEXT("StudioOpenBladeGap"),TEXT("StudioBermudaMediumSward"),TEXT("StudioBermudaConformingSward"),TEXT("StudioVendorGrassTrial"),TEXT("StudioBermudaMeasuredPacking"),TEXT("StudioShrub03OpticalWitness"),TEXT("StudioShrubPopulationTrial"),TEXT("StudioFernTransmissionTrial"),TEXT("StudioFernTransmissionMotion"),TEXT("StudioControlledGustDetail"),TEXT("StudioGustSurfaceBuffer"),TEXT("StudioFernMotionBuffer"),TEXT("StudioMossColonies"),
             TEXT("StudioCanopyGroundResponse"),TEXT("StudioCanopyTransect"),TEXT("StudioGroundTransmissionWitness"),TEXT("StudioTemporal1600"),TEXT("StudioWaterWeatherWitness"),
-            TEXT("StudioWaterGustSeries"),TEXT("StudioWaterLocalAirWitness"),TEXT("StudioControlledGustFront"),TEXT("StudioTransportSequence"),TEXT("StudioHighlightContrastWitness"),
+            TEXT("StudioWaterGustSeries"),TEXT("StudioWaterLocalAirWitness"),TEXT("StudioControlledGustFront"),TEXT("StudioControlledGustStrong"),TEXT("StudioWaveActionPreview"),TEXT("StudioWaveActionLinearSeed"),TEXT("StudioTransportSequence"),TEXT("StudioHighlightContrastWitness"),
             TEXT("StudioDirectKeyWitness"),TEXT("StudioLeafTintWitness"),TEXT("StudioBiomePopulationTrial"),TEXT("WildwoodStudioWaterOpticsTrial"),
-            TEXT("WildwoodStudioWaterOpticsV2Trial"),TEXT("WildwoodStudioWaterOpticsV3Trial"),TEXT("WildwoodStudioWaterLocalAirTrial"),TEXT("WildwoodStudioWaterLocalAirSpectrumTrial")})
+            TEXT("WildwoodStudioWaterOpticsV2Trial"),TEXT("WildwoodStudioWaterOpticsV3Trial"),TEXT("WildwoodStudioWaterLocalAirTrial"),TEXT("WildwoodStudioWaterLocalAirSpectrumTrial"),TEXT("WildwoodStudioWaterPixelFootprintTrial")})
             if(FParse::Param(Args,Flag))return nullptr;
     }
     else if(bTileable||bTileableWitness){
@@ -177,11 +195,14 @@ UMaterialInterface* GroundMaterial()
     if(bEcology&&(!bTrial||!FApp::IsUnattended()||!FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Param(Args,TEXT("WildwoodStudioProject"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||!FParse::Param(Args,TEXT("WaymarkTest"))||
         !(FParse::Param(Args,TEXT("WildwoodStudioReview"))||FParse::Param(Args,TEXT("WildwoodStudioCoverage")))||
         !HasDir||!FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-"))||!FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))))return nullptr;
+    // The shared Duff comparison admits the same exact CPU slope witness in both arms;
+    // only this scoped pair may use its own profile prefix instead of the older SteepSlope prefix.
+    const bool bDuffSlopeComparison=bSlopeWitness&&DuffTileableRockComparisonScope(Args);
     if((bSteep||bSteepV2||bSteepV3||bSlopeWitness||bRockShelf||bShelfSite)&&(!bTrial||bEcology||LocalPreviewRequested()||!FApp::IsUnattended()||
         !FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Param(Args,TEXT("WildwoodStudioProject"))||
         !FParse::Param(Args,TEXT("SaveToUserDir"))||!FParse::Param(Args,TEXT("WaymarkTest"))||
         !FParse::Param(Args,TEXT("WildwoodStudioCoverage"))||!HasDir||
-        !FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-SteepSlope-"))||
+        (!bDuffSlopeComparison&&!FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-SteepSlope-")))||
         !FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))))return nullptr;
     if(bSlopeLayerDiagnostic){
 #if !WITH_EDITOR || !UE_BUILD_DEVELOPMENT
@@ -205,12 +226,25 @@ UMaterialInterface* GroundMaterial()
         for(const TCHAR* Flag:{TEXT("StudioDirectKeyWitness"),TEXT("StudioHighlightContrastWitness"),TEXT("StudioTransportSequence"),TEXT("StudioSlopePockets"),TEXT("StudioSlopeShelves")})if(FParse::Param(Args,Flag))return nullptr;
         for(const TCHAR* Flag:{TEXT("RenderOffscreen"),TEXT("WildwoodStudioProject"),TEXT("SaveToUserDir"),TEXT("WaymarkTest"),TEXT("WildwoodStudioCoverage")})if(!FParse::Param(Args,Flag))return nullptr;
     }
-    UMaterialInterface* Material=LoadObject<UMaterialInterface>(nullptr,bTileable?TileableRock:bSlopeLayerDiagnostic?SlopeLayerDiagnostic:bV3?(Debug==1?EcologyV3WeightsA:Debug==2?EcologyV3WeightsB:EcologyV3):bEcology?Ecology:bSteepV3?SteepSlopeV3:bSteepV2?SteepSlopeV2:bSteep?SteepSlope:bWetTrial?WetFilm:bTrial?Trial:Reference);
-    const bool bValid=(bTrial?TrialMatches(Material,bEcology,bV3,Debug,bTileable):ReferenceMatches(Material))&&
+    UMaterialInterface* Material=LoadObject<UMaterialInterface>(nullptr,bSpringFloor?HanamiSpringFloorMaster:bHumid?HumidFloorMaster:bHabitatTrial?DuffHabitatMaster:bDuffTileable?DuffTileableMaster:bDuff?TEXT("/Game/Foundry/StudioTerrain/DuffBeds/MI_WildwoodStudioGroundDuffBeds.MI_WildwoodStudioGroundDuffBeds"):bTileable?TileableRock:bSlopeLayerDiagnostic?SlopeLayerDiagnostic:bV3?(Debug==1?EcologyV3WeightsA:Debug==2?EcologyV3WeightsB:EcologyV3):bEcology?Ecology:bSteepV3?SteepSlopeV3:bSteepV2?SteepSlopeV2:bSteep?SteepSlope:bWetTrial?WetFilm:bTrial?Trial:Reference);
+    const bool bValid=(bTrial?TrialMatches(Material,bEcology||bHumid||bSpringFloor,bV3,Debug,bTileable||bDuffTileable||bHumid||bSpringFloor,bHumid||bSpringFloor):ReferenceMatches(Material))&&
+        (!bSpringFloor||(Material->GetPathName()==HanamiSpringFloorMaster&&ScalarIs(Material,TEXT("StudioSpringCoverMax"),.88f)&&
+            TextureMatches(Material,TEXT("SpringCoverBase"),TEXT("/Game/Foundry/StudioTerrain/HanamiSpringFloor/T_Ground037Base.T_Ground037Base"),true,false,false)&&
+            TextureMatches(Material,TEXT("SpringCoverNormal"),TEXT("/Game/Foundry/StudioTerrain/HanamiSpringFloor/T_Ground037Normal.T_Ground037Normal"),false,true,false)&&
+            TextureMatches(Material,TEXT("SpringCoverORH"),TEXT("/Game/Foundry/StudioTerrain/HanamiSpringFloor/T_Ground037ORH.T_Ground037ORH"),false,false,true)))&&
+        (!bDuff||(Material->GetMaterial()&&Material->GetMaterial()->GetPathName()==(bHabitatTrial?DuffHabitatMaster:bDuffTileable?DuffTileableMaster:TEXT("/Game/Foundry/StudioTerrain/DuffBeds/M_WildwoodStudioGroundDuffBeds.M_WildwoodStudioGroundDuffBeds"))&&ScalarIs(Material,TEXT("StudioDuffBeds"),1.f)))&&
         (!bSlopeLayerDiagnostic||ScalarIs(Material,TEXT("StudioSlopeDiagnosticMode"),0.f))&&
+        (!bHabitatTrial||ScalarIs(Material,TEXT("GroundWetness"),0.f))&&
         (!bWetTrial||(Material->GetMaterial()&&Material->GetMaterial()->GetPathName()==WetFilmBase&&ScalarIs(Material,TEXT("GroundWetness"),0.f)));
     UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND mode=%s admitted=%d actual=%s uv_tile_cm=200 channels=moisture_canopy_rock_exposure geometry=%s"),
-        bTileable?TEXT("private_tileable_rock_trial"):bSlopeLayerDiagnostic?TEXT("private_slope_layer_diagnostic"):bV3?(Debug==1?TEXT("private_ecology_v3_weight_A"):Debug==2?TEXT("private_ecology_v3_weight_B"):TEXT("private_ecology_v3_trial")):bEcology?TEXT("private_ecology_v2_trial"):bSteepV3?TEXT("private_steep_slope_projection_v3"):bSteepV2?TEXT("private_steep_slope_projection_v2"):bSteep?TEXT("private_steep_slope_projection"):bWetTrial?TEXT("private_ground_wet_film_trial"):bTrial?TEXT("private_height_blend_trial"):TEXT("exact_reference"),int(bValid),*GetNameSafe(Material),bRockShelf?TEXT("distinct_physical_revision"):TEXT("unchanged"));
+        bSpringFloor?TEXT("private_hanami_spring_floor_trial"):bHumid?TEXT("private_humid_forest_floor_trial"):bHabitatTrial?TEXT("private_duff_habitat_optics_trial"):bDuffTileable?TEXT("private_photographic_duff_tileable_rock_trial"):bDuff?TEXT("private_photographic_duff_trial"):bTileable?TEXT("private_tileable_rock_trial"):bSlopeLayerDiagnostic?TEXT("private_slope_layer_diagnostic"):bV3?(Debug==1?TEXT("private_ecology_v3_weight_A"):Debug==2?TEXT("private_ecology_v3_weight_B"):TEXT("private_ecology_v3_trial")):bEcology?TEXT("private_ecology_v2_trial"):bSteepV3?TEXT("private_steep_slope_projection_v3"):bSteepV2?TEXT("private_steep_slope_projection_v2"):bSteep?TEXT("private_steep_slope_projection"):bWetTrial?TEXT("private_ground_wet_film_trial"):bTrial?TEXT("private_height_blend_trial"):TEXT("exact_reference"),int(bValid),*GetNameSafe(Material),bRockShelf?TEXT("distinct_physical_revision"):TEXT("unchanged"));
+    if(bSpringFloor&&bValid)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SPRING_FLOOR admitted=1 actual_source=Ground037 tile_cm=210 texture_roles=7 texture_bindings=21 actual_normal_ao=1 geometry_unchanged=1 global_tint=0 weather_changed=0 release=0"));
+    if(bHumid&&bValid){
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HUMID_FOREST_FLOOR admitted=1 texture_roles=6 texture_bindings=18 actual_normal_ao=1 geometry_unchanged=1 global_tint=0 default_enable=0"));
+    }
+    if(bDuffSlopeComparison&&bValid){
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_DUFF_TILEABLE_ROCK_SCOPE admitted=1 tileable=%d same_cpu_slope_witness=1 full_hydraulic=1"),int(bDuffTileable));
+    }
     if(bShelfTileablePair&&bValid){
         UE_LOG(LogTemp,Display,TEXT("STUDIO_SHELF_TILEABLE_PAIR admitted=1 physical_arm=%d exact_tileable_rock=1 ordinary_lit_route=1 old_atlas_fallback=0"),int(bRockShelf));
     }
@@ -218,6 +252,21 @@ UMaterialInterface* GroundMaterial()
 }
 bool GroundTextureReadback(UMaterialInterface* Current,const FString& Stage,bool Log)
 {
-    return ObserveGroundTextures(Current,LocalPreviewCommandScope()||FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioGroundTrial")),*Stage,Log,(FParse::Param(FCommandLine::Get(),TEXT("StudioGroundEcologyV2"))||FParse::Param(FCommandLine::Get(),TEXT("StudioGroundEcologyV3"))),FParse::Param(FCommandLine::Get(),TEXT("StudioTileableRockTrial"))).Ready();
+    const TCHAR* Args=FCommandLine::Get();
+    if(FParse::Param(Args,TEXT("StudioHanamiSpringFloorTrial"))){
+        // The real spring graph has seven PBR roles (21 bindings). The
+        // older five-role witness cannot admit this explicitly authored master.
+        const bool Scope=HanamiSpringFloorScope(Args);
+        const bool ExactMaster=Current&&Current->GetMaterial()&&Current->GetMaterial()->GetPathName()==HanamiSpringFloorMaster;
+        const bool ExactGraph=Scope&&ExactMaster&&TrialMatches(Current,true,false,0,true,true)&&ScalarIs(Current,TEXT("StudioSpringCoverMax"),.88f)&&
+            TextureMatches(Current,TEXT("SpringCoverBase"),TEXT("/Game/Foundry/StudioTerrain/HanamiSpringFloor/T_Ground037Base.T_Ground037Base"),true,false,false)&&
+            TextureMatches(Current,TEXT("SpringCoverNormal"),TEXT("/Game/Foundry/StudioTerrain/HanamiSpringFloor/T_Ground037Normal.T_Ground037Normal"),false,true,false)&&
+            TextureMatches(Current,TEXT("SpringCoverORH"),TEXT("/Game/Foundry/StudioTerrain/HanamiSpringFloor/T_Ground037ORH.T_Ground037ORH"),false,false,true);
+        const auto Witness=ObserveGroundTextures(Current,true,*Stage,Log,true,true,true);
+        const bool Ready=ExactGraph&&Witness.Bindings==21&&Witness.Ready();
+        if(Log)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SPRING_TEXTURES scene=%s scope=%d actual_master=%d exact_paths_pbr=%d bindings=%d source_exact=%d non_default=%d resident=%d ready=%d"),*Stage,int32(Scope),int32(ExactMaster),int32(ExactGraph),Witness.Bindings,Witness.SourceExact,Witness.NonDefault,Witness.Resident,int32(Ready));
+        return Ready;
+    }
+    return ObserveGroundTextures(Current,LocalPreviewCommandScope()||FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioGroundTrial")),*Stage,Log,(FParse::Param(FCommandLine::Get(),TEXT("StudioGroundEcologyV2"))||FParse::Param(FCommandLine::Get(),TEXT("StudioGroundEcologyV3"))||FParse::Param(FCommandLine::Get(),TEXT("StudioHumidForestFloorTrial"))),(FParse::Param(FCommandLine::Get(),TEXT("StudioTileableRockTrial"))||FParse::Param(FCommandLine::Get(),TEXT("StudioDuffTileableRockTrial"))||FParse::Param(FCommandLine::Get(),TEXT("StudioHumidForestFloorTrial")))).Ready();
 }
 }
