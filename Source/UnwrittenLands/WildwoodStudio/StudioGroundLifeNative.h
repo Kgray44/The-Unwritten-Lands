@@ -38,7 +38,7 @@ struct FStudioGroundLife
     FVector LastPosition=FVector::ZeroVector;
     double LastTime=-1.,FallSpeed=0.;
     int32 LastSerial=0;
-    bool Audit=false;
+    bool Audit=false,Drifts=false;
     static constexpr unsigned Codes[]={404,405,407,408,409};
 
     static void Destroy(UActorComponent* Component){if(Component){if(auto* Owner=Component->GetOwner())Owner->RemoveInstanceComponent(Component);Component->DestroyComponent();}}
@@ -49,6 +49,11 @@ struct FStudioGroundLife
         Audit=FApp::IsUnattended()&&FParse::Param(Line,TEXT("StudioGroundLifeWitness"))&&FParse::Param(Line,TEXT("WildwoodStudioProject"))&&FParse::Param(Line,TEXT("WaymarkTest"))&&FParse::Param(Line,TEXT("SaveToUserDir"))&&FParse::Param(Line,TEXT("RenderOffscreen"));
         FString UserDir;
         Audit=Audit&&FParse::Value(Line,TEXT("UserDir="),UserDir)&&FPaths::IsSamePath(FPaths::GetPath(UserDir),TEXT("D:/UnwrittenLands/Tests"))&&FPaths::GetCleanFilename(UserDir).StartsWith(TEXT("WayfinderTest-Studio-"));
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        Drifts=Audit&&FParse::Param(Line,TEXT("StudioLitterDrifts"));
+#else
+        Drifts=false;
+#endif
         for(unsigned Code:Codes){
             const auto* Form=Verdant::Arbor::Litter::Find(Code);
             const FString Name=FString::Printf(TEXT("SM_Litter_%s"),UTF8_TO_TCHAR(Form->Name));
@@ -76,12 +81,14 @@ struct FStudioGroundLife
     }
 
     template<class Sample,class Clear>
-    void BuildTile(AIsland& Island,UPrimitiveComponent& Surface,FIntPoint Key,uint64 Seed,const Sample& Query,const Clear& ClearFootprint)
+    void BuildTile(AIsland& Island,UPrimitiveComponent& Surface,FIntPoint Key,uint64 Seed,const Sample& Query,const Clear& ClearFootprint,const std::vector<GroundLife::DriftShelter>& Shelters={})
     {
         if(LitterGroups.Contains(Key))return;
         auto& Registered=LitterGroups.Add(Key);
-        const auto Items=GroundLife::Plan(Seed,Key.X,Key.Y,Query,ClearFootprint);
+        auto Items=GroundLife::Plan(Seed,Key.X,Key.Y,Query,ClearFootprint);
+        const auto Drift=Drifts?GroundLife::AppendDrifts(Seed,Key.X,Key.Y,Query,ClearFootprint,Shelters,Items):GroundLife::DriftPlan{};
         TMap<unsigned,TArray<FTransform>> ByCode;
+        TMap<unsigned,TArray<GroundLife::Litter>> ByCodeItems;
         const auto Frame=Surface.GetComponentTransform();
         for(const auto& Item:Items){
             const auto* Source=Palette.Find(Item.Code);if(!Source||!Source->Get())continue;
@@ -91,9 +98,22 @@ struct FStudioGroundLife
             if(!Surface.LineTraceComponent(Hit,World+FVector(0,0,12),World-FVector(0,0,12),Params)||FMath::Abs(Hit.ImpactPoint.Z-World.Z)>1.5)continue;
             const FVector Aim(FMath::Cos(Item.Yaw),FMath::Sin(Item.Yaw),0);
             const auto Q=FRotationMatrix::MakeFromZX(FVector(Item.NX,Item.NY,Item.NZ),Aim).ToQuat();
+            if(Item.DriftParent)
+            {
+                const auto* Form=Verdant::Arbor::Litter::Find(Item.Code);bool Supported=Form!=nullptr;
+                if(Form)for(unsigned K=0;K<4;++K){
+                    const double Angle=double(K)*1.5707963267948966,Radius=Form->RadiusM*Item.Scale*100.;
+                    const FVector Corner=Hit.ImpactPoint+Frame.TransformVectorNoScale(Q.RotateVector(FVector(Radius*FMath::Cos(Angle),Radius*FMath::Sin(Angle),0.)));
+                    FHitResult Footprint;
+                    if(!Surface.LineTraceComponent(Footprint,Corner+FVector(0,0,5.),Corner-FVector(0,0,5.),Params)||
+                        FMath::Abs(Footprint.ImpactPoint.Z-Corner.Z)>Form->ReliefM*Item.Scale*100.+.25){Supported=false;break;}
+                }
+                if(!Supported)continue;
+            }
             ByCode.FindOrAdd(Item.Code).Emplace(Q,Frame.InverseTransformPosition(Hit.ImpactPoint),FVector(Item.Scale));
+            if(Drifts)ByCodeItems.FindOrAdd(Item.Code).Add(Item);
         }
-        unsigned Total=0;
+        unsigned Total=0,ActualDrift=0;
         for(auto& Pair:ByCode){
             const auto* Entry=Palette.Find(Pair.Key);if(!Entry||!Entry->Get())continue;
             auto* Mesh=Entry->Get();auto* Batch=NewObject<Group>(&Island,NAME_None,RF_Transient|RF_DuplicateTransient);
@@ -107,8 +127,18 @@ struct FStudioGroundLife
             bool Matches=true;for(int32 I=0;I<Pair.Value.Num();++I){FTransform Actual;if(!Batch->GetInstanceTransform(I,Actual,false)||!Actual.Equals(Pair.Value[I],.02)){Matches=false;break;}}
             if(!Matches){Destroy(Batch);continue;}
             Total+=unsigned(Pair.Value.Num());Registered.Add(Batch);
+            if(Drifts){
+                const auto* ProofItems=ByCodeItems.Find(Pair.Key);
+                if(ProofItems&&ProofItems->Num()==Pair.Value.Num())for(int32 I=0;I<ProofItems->Num();++I){
+                    const auto& Item=(*ProofItems)[I];if(!Item.DriftParent)continue;
+                    ++ActualDrift;
+                    UE_LOG(LogTemp,Display,TEXT("STUDIO_LITTER_DRIFT_INSTANCE tile=%d,%d id=%016llx parent=%016llx cluster=%016llx niche=%u code=%u source=%s x_m=%.6f y_m=%.6f scale=%.6f actual_pose=1 native_terrain_support=1 nonblocking=1 loose_owner=1"),
+                        Key.X,Key.Y,static_cast<unsigned long long>(Item.Id),static_cast<unsigned long long>(Item.DriftParent),static_cast<unsigned long long>(Item.DriftCluster),Item.DriftKind,Item.Code,*Mesh->GetPathName(),Item.X,Item.Y,Item.Scale);
+                }
+            }
             if(Audit)UE_LOG(LogTemp,Display,TEXT("STUDIO_LIFE_LITTER tile=%d,%d code=%u count=%d source=%s actual_pose=1"),Key.X,Key.Y,Pair.Key,Pair.Value.Num(),*Mesh->GetPathName());
         }
+        if(Drifts)UE_LOG(LogTemp,Display,TEXT("STUDIO_LITTER_DRIFT_TILE tile=%d,%d requested=%u planned=%u rejected=%u actual=%u original_planned=%llu actual_total=%u cap=96"),Key.X,Key.Y,Drift.Requested,Drift.Accepted,Drift.Rejected,ActualDrift,uint64(Items.size()-Drift.Accepted),Total);
         if(Audit)UE_LOG(LogTemp,Display,TEXT("STUDIO_LIFE_TILE tile=%d,%d count=%u planned=%llu"),Key.X,Key.Y,Total,uint64(Items.size()));
     }
 

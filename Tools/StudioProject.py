@@ -21,6 +21,7 @@ import time
 import LanternPrivate as LP
 import LivingGroundAdmission
 import LocalOutfit
+import StudioSourceClosure
 
 ROOT=Path(r"D:\UnwrittenLands")
 REPO=Path(__file__).resolve().parents[1]
@@ -57,6 +58,14 @@ def regular(root,path,*,present=True):
     if present and not path.is_file():raise RuntimeError("Missing studio input: "+str(path))
     return path
 
+def native_source_paths(commit):
+    """Clone source/config/shaders plus exact recursive tracked external headers."""
+    return StudioSourceClosure.plan(REPO,commit)["source_paths"]
+
+def source_include_identity(commit,work):
+    """Separate exact include closure seal, checked even for legacy receipts."""
+    return StudioSourceClosure.verify_external(REPO,commit,work,regular)
+
 def source_identity(commit,work):
     """Hash the actual native input tree against Git blob identities."""
     rows=git("ls-tree","-r","-z",commit,"--","Source","Config","Shaders",raw=True).split(b"\0")
@@ -78,6 +87,9 @@ def source_identity(commit,work):
             if path.is_file() and path.relative_to(work).as_posix() not in allowed:
                 raise RuntimeError("Untracked native source input: "+str(path))
     if not expected:raise RuntimeError("Empty Studio source tree")
+    # Keep historical source_tree_sha256 stable; external native inputs have
+    # their own seal and are mandatory before any existing driver compile.
+    source_include_identity(commit,work)
     return hashlib.sha256(json.dumps(expected,sort_keys=True,separators=(",",":")).encode()).hexdigest()
 
 def local_lfs(commit):
@@ -190,6 +202,7 @@ def prepare(commit):
             "profile":str(ROOT/"StudioPlayerProfile"),"saved_journey_authority":False,
             "editor_launched":False,"package_built":False,
             "source_tree_sha256":source_identity(commit,work),
+        "source_include_closure":source_include_identity(commit,work),
             "project_sha256":sha(work/"UnwrittenLands.uproject"),"private_renderer_sha256":sha(work/"Config/DefaultEngine.ini"),
             "concurrent_native_at_admission":active.get("id") if active else None}
     with (target/"studio-copy.json").open("x",encoding="utf8") as f:json.dump(record,f,indent=2,sort_keys=True)

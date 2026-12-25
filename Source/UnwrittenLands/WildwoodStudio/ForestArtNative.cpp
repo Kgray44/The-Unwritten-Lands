@@ -1,4 +1,7 @@
 #include "ForestArtNative.h"
+#include "GrassBoundsTrial.h"
+#include "PrimitiveSceneProxy.h"
+#include "RHI.h"
 #include "StudioRoute.h"
 #include "StudioWoodOcclusion.h"
 #include "CC0ProductionSources.h"
@@ -307,6 +310,7 @@ bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error,FStudioWindModeLease& 
     }
     Measured.CC0Production=CC0Enabled();Measured.GroundArtTrial=GroundArtRequested();Measured.GroundArtVariations=Measured.GroundArtTrial&&FParse::Param(FCommandLine::Get(),TEXT("StudioGroundArtVariations"));Measured.SpatialLayers=true;Measured.GeologicalLayers=true;
     Measured.MossColonies=Measured.CC0Production&&FParse::Param(FCommandLine::Get(),TEXT("StudioMossColonies"));
+    Measured.CanopyGroundResponse=Measured.CC0Production&&FApp::IsUnattended()&&FParse::Param(FCommandLine::Get(),TEXT("StudioCanopyGroundResponse"));
     Measured.SlopePockets=Measured.CC0Production&&FParse::Param(FCommandLine::Get(),TEXT("StudioSlopePockets"));Out=Measured;return true;
 }
 #if UE_BUILD_DEVELOPMENT
@@ -425,6 +429,103 @@ static bool BindMaterial(UHierarchicalInstancedStaticMeshComponent& Batch,UStati
     }
     return !Alive||Matched;
 }
+// No normal/owner-preview route can opt in. This is a private exact
+// 1600p temporal A/B, same environment and shadows, only one HISM species.
+static bool GrassBoundsScope(const UWorld* World)
+{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    const TCHAR* Args=FCommandLine::Get();FString Dir;
+    return World&&World->IsGameWorld()&&World->GetNetMode()==NM_Standalone&&FApp::IsUnattended()&&
+        FParse::Param(Args,TEXT("StudioGrassBoundsWitness"))&&FParse::Param(Args,TEXT("StudioTemporal1600"))&&
+        FParse::Param(Args,TEXT("WildwoodStudioProject"))&&FParse::Param(Args,TEXT("WildwoodStudioCoverage"))&&
+        FParse::Param(Args,TEXT("WaymarkTest"))&&FParse::Param(Args,TEXT("RenderOffscreen"))&&
+        FParse::Param(Args,TEXT("StudioLightingReadback"))&&FParse::Param(Args,TEXT("StudioMaterialMatched"))&&
+        FParse::Param(Args,TEXT("StudioCC0Production"))&&FParse::Param(Args,TEXT("WildwoodStudioGroundTrial"))&&
+        !FParse::Param(Args,TEXT("StudioGroundArtTrial"))&&!FParse::Param(Args,TEXT("StudioGroundEcologyV3"))&&
+        !FParse::Param(Args,TEXT("StudioGroundAccentMacro"))&&!FParse::Param(Args,TEXT("StudioSlopePockets"))&&
+        !FParse::Param(Args,TEXT("WildwoodStudioWaterOpticsTrial"))&&
+        FParse::Param(Args,TEXT("SaveToUserDir"))&&FParse::Value(Args,TEXT("UserDir="),Dir)&&
+        FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))&&
+        FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-"));
+#else
+    return false;
+#endif
+}
+static void ApplyGrassBoundsWitness(UHierarchicalInstancedStaticMeshComponent& Batch,const UStaticMesh& Mesh,
+                                   const UWorld* World,Role Kind,unsigned VariantIndex,Contact How)
+{
+    using namespace GrassBoundsTrial;
+    if(!GrassBoundsScope(World)||Kind!=Role::Grass)return;
+    const bool ExactGrass=How==Contact::Rooted&&VariantIndex<Variants(Kind)&&
+        Mesh.GetPathName()==ExactObjectPath(SourcePackage(Kind,VariantIndex));
+    const bool SingleSlot=Mesh.GetStaticMaterials().Num()==1&&Batch.GetNumMaterials()==1;
+    const auto* Mat=SingleSlot?Batch.GetMaterial(0):nullptr;
+    const bool ExactMat=Mat&&Mat->GetPathName()==TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MI_LivingGrass.MI_LivingGrass");
+    const Input Admission{true,FParse::Param(FCommandLine::Get(),TEXT("StudioGrassTightBounds")),
+        ExactGrass,ExactMat,Mat&&Mat->IsUsingWorldPositionOffset_Concurrent(GMaxRHIShaderPlatform),
+        Batch.bEvaluateWorldPositionOffset,Batch.CastShadow&&Batch.bCastDynamicShadow,
+        Batch.ShadowCacheInvalidationBehavior==EShadowCacheInvalidationBehavior::Auto,
+        Mat?double(Mat->GetMaxWorldPositionOffsetDisplacement()):0.};
+    const bool Admitted=Eligible(Admission);const float DesiredScale=Scale(Admission);
+    if(Admitted&&Admission.Request)Batch.SetBoundsScale(DesiredScale);
+    Batch.ComponentTags.Add(TEXT("StudioGrassBoundsProbe"));
+    Batch.ComponentTags.Add(Admitted?FName(TEXT("StudioGrassBoundsEligible")):FName(TEXT("StudioGrassBoundsFallback")));
+    if(DesiredScale==TightScale)Batch.ComponentTags.Add(TEXT("StudioGrassBoundsTight"));
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_GRASS_BOUNDS_ADMISSION request=%d eligible=%d variant=%u source=%s material=%s exact_grass=%d exact_mat=%d material_wpo=%d component_wpo=%d max_wpo_cm=%.3f dynamic_shadow=%d auto_invalidation=%d scale=%.3f"),
+        int32(Admission.Request),int32(Admitted),VariantIndex,*Mesh.GetPathName(),*GetPathNameSafe(Mat),
+        int32(Admission.ExactRootedGrass),int32(Admission.ExactMaterial),int32(Admission.MaterialWPO),int32(Admission.ComponentWPO),
+        Admission.EffectiveWPOCm,int32(Admission.DynamicShadow),int32(Admission.AutoInvalidation),Batch.BoundsScale);
+}
+static void LogGrassBoundsWitness(AActor& Owner,const FString& Stage)
+{
+    if(!GrassBoundsScope(Owner.GetWorld()))return;
+    struct FObserved
+    {
+        const FPrimitiveSceneProxy* Proxy=nullptr;
+        FVector ComponentExtent=FVector::ZeroVector;
+        int32 Instances=0,StartCull=0,EndCull=0;
+        bool Eligible=false,Tight=false;
+        float Scale=0.f;
+    };
+    TArray<FObserved> Rows;
+    TInlineComponentArray<UHierarchicalInstancedStaticMeshComponent*> Batches(&Owner);
+    for(const auto* Batch:Batches)
+    {
+        if(!IsValid(Batch)||!Batch->IsRegistered()||!Batch->ComponentHasTag(TEXT("StudioGrassBoundsProbe")))continue;
+        FObserved Row;Row.Proxy=Batch->GetSceneProxy();Row.ComponentExtent=Batch->Bounds.BoxExtent;
+        Row.Instances=Batch->GetInstanceCount();Batch->GetCullDistances(Row.StartCull,Row.EndCull);
+        Row.Eligible=Batch->ComponentHasTag(TEXT("StudioGrassBoundsEligible"));
+        Row.Tight=Batch->ComponentHasTag(TEXT("StudioGrassBoundsTight"));Row.Scale=Batch->BoundsScale;Rows.Add(Row);
+    }
+    const bool Requested=FParse::Param(FCommandLine::Get(),TEXT("StudioGrassTightBounds"));
+    const uint64 Frame=GFrameCounter;
+    // Registered primitive destruction is queued after this readback; no
+    // UObject access on RT. No render state or material mutation here.
+    ENQUEUE_RENDER_COMMAND(StudioGrassBoundsReadback)([Rows=MoveTemp(Rows),Stage,Requested,Frame](FRHICommandListImmediate&)
+    {
+        int32 EligibleCount=0,TightCount=0,FallbackCount=0,Missing=0,Invalid=0,Instances=0;
+        double Volume=0.,MinPadding=1.e30;
+        for(const auto& Row:Rows)
+        {
+            Instances+=Row.Instances;EligibleCount+=int32(Row.Eligible);TightCount+=int32(Row.Tight);
+            FallbackCount+=int32(!Row.Eligible);
+            if(!Row.Proxy){++Missing;continue;}
+            const FVector Extent=Row.Proxy->GetBounds().BoxExtent;
+            Volume+=8.*Extent.X*Extent.Y*Extent.Z;
+            if(!Row.Eligible)continue;
+            const double Pad=(Extent-Row.ComponentExtent).GetMin();MinPadding=FMath::Min(MinPadding,Pad);
+            if(!FMath::IsNearlyEqual(Row.Scale,Requested?GrassBoundsTrial::TightScale:GrassBoundsTrial::ExistingScale,.01f)||
+                Row.Tight!=Requested||!Row.Proxy->EvaluateWorldPositionOffset()||!Row.Proxy->CastsDynamicShadow()||
+                Row.Proxy->GetShadowCacheInvalidationBehavior()!=EShadowCacheInvalidationBehavior::Auto||
+                !FMath::IsNearlyEqual(Row.Proxy->GetMaxWorldPositionOffsetExtent(),45.f,.01f)||Pad<44.9||
+                Row.StartCull!=4240||Row.EndCull!=5300)++Invalid;
+        }
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_GRASS_BOUNDS_STAGE stage=%s game_frame=%llu render_frame=%u request=%d batches=%d instances=%d eligible=%d tight=%d fallback=%d missing_proxy=%d invalid=%d min_padding_cm=%.3f proxy_volume_cm3=%.3f"),
+            *Stage,Frame,GFrameNumberRenderThread,int32(Requested),Rows.Num(),Instances,EligibleCount,TightCount,FallbackCount,Missing,Invalid,
+            EligibleCount>0?MinPadding:-1.,Volume);
+    });
+}
+
 bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeTile& Out,FString& Error,FStudioWindModeLease& Wind,UPrimitiveComponent* TerrainSurface)
 {
     if(!Out.Components.IsEmpty()||!Root.IsRegistered()||Root.GetOwner()!=&Owner||Plan.Items.size()>TileBudget)
@@ -545,6 +646,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
             Batch->SetCanEverAffectNavigation(false);Batch->SetGenerateOverlapEvents(false);Batch->SetCastShadow(true);Batch->SetEvaluateWorldPositionOffset(Alive||Alder);
             if(Alder){Batch->ComponentTags.Add(TEXT("StudioAlderUnderwood"));Batch->SetBoundsScale(1.35f);}
             if(Alive){Batch->ComponentTags.Add(TEXT("GroundContactRooted"));Batch->SetBoundsScale(1.55f);Out.RootedGroundInstances+=unsigned(Group.Items.Num());}
+            ApplyGrassBoundsWitness(*Batch,*Art,Owner.GetWorld(),Group.Kind,Group.Variant,Group.How);
             if(AuthoredSolid)Out.PhysicalScanInstances+=unsigned(Group.Items.Num());
             if(CC0Living(Group.Kind)||GroundAccentLiving(Group.Kind)){
                 const FVector Heel(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z),Size=Bounds.GetSize();
@@ -728,6 +830,7 @@ bool ReadNearestSeat(const FNativeTile& Tile,UPrimitiveComponent& Surface,const 
 }
 void LogNativeResidency(AActor& Owner,const FString& Stage)
 {
+    LogGrassBoundsWitness(Owner,Stage);
 #if !UE_BUILD_SHIPPING
     if(!IsInGameThread()||Stage.IsEmpty()||!Owner.GetWorld()||!Owner.GetWorld()->IsGameWorld())return;
     struct FObserved

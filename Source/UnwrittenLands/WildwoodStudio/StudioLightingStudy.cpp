@@ -165,6 +165,45 @@ bool ConfigureLightTransport(UWorld& World,FSceneViewFamily& Family,FStudioTrans
     (void)World;(void)Family;(void)Identity;return false;
 #endif
 }
+void ReviewHighlightContrast(const APlayerController& PC,FMinimalViewInfo& View,bool WalkingLens)
+{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    const TCHAR* Args=FCommandLine::Get();
+    if(!FParse::Param(Args,TEXT("StudioHighlightContrastWitness"))||!WalkingLens||!IsInGameThread()||
+        !PC.GetWorld()||!PC.IsLocalController()||!PC.GetPawn()||PC.GetViewTarget()!=PC.GetPawn()||
+        !PrivateReadback(*PC.GetWorld())||!FParse::Param(Args,TEXT("WildwoodStudioCoverage"))||
+        FParse::Param(Args,TEXT("StudioReferenceGrade"))||FParse::Param(Args,TEXT("StudioReferenceKey"))||
+        FParse::Param(Args,TEXT("StudioTransportSequence"))||!FParse::Param(Args,TEXT("StudioMaterialMatched"))||
+        FParse::Param(Args,TEXT("StudioGroundWeightsA"))||FParse::Param(Args,TEXT("StudioGroundWeightsB")))return;
+    FString TransportMode,FixedText;float FixedEV=0.f;
+    if(!FParse::Value(Args,TEXT("StudioLightTransport="),TransportMode)||TransportMode!=TEXT("baseline")||
+        !FParse::Value(Args,TEXT("StudioFixedEV="),FixedText)||!LexTryParseString(FixedEV,*FixedText)||
+        !FMath::IsFinite(FixedEV)||FixedEV< -10.f||FixedEV>16.f||
+        !PC.GetWorld()->GetGameViewport()||!PC.GetWorld()->GetGameViewport()->Viewport||
+        PC.GetWorld()->GetGameViewport()->Viewport->IsHDRViewport())return;
+    // Only the existing proven hardware Lumen + VSM mode-0 route. No
+    // renderer CVar is written, and the native family still must attest it.
+    if(CVar(TEXT("r.RayTracing"))!=1.f||CVar(TEXT("r.RayTracing.Enable"))!=1.f||
+        CVar(TEXT("r.Lumen.HardwareRayTracing"))!=1.f||CVar(TEXT("r.DynamicGlobalIlluminationMethod"))!=1.f||
+        CVar(TEXT("r.Shadow.Virtual.Enable"))!=1.f||CVar(TEXT("r.Lumen.HardwareRayTracing.LightingMode"))!=0.f)return;
+    auto& P=View.PostProcessSettings;
+    const bool Trial=FParse::Param(Args,TEXT("StudioHighlightContrastTrial"));
+    const float Before=P.LocalExposureHighlightContrastScale;
+    // Actual a2 full daylight walking lens measured these values. Reject any
+    // changed owner/curve, rather than editing an unrelated scene or quality.
+    const bool Exact=P.LocalExposureMethod==ELocalExposureMethod::Bilateral&&
+        P.bOverride_LocalExposureHighlightContrastScale&&P.bOverride_LocalExposureShadowContrastScale&&
+        !P.LocalExposureHighlightContrastCurve&&!P.LocalExposureShadowContrastCurve&&
+        FMath::IsNearlyEqual(Before,.60f,.0001f)&&FMath::IsNearlyEqual(P.LocalExposureShadowContrastScale,.73f,.0001f);
+    if(Trial&&Exact)P.LocalExposureHighlightContrastScale=.85f;
+    if(GFrameCounter%24==1)
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HIGHLIGHT_CONTRAST frame=%llu trial=%d admitted=%d before=%.6f after=%.6f shadow=%.6f fixed_ev=%.6f bias=%.6f bloom=%.6f"),
+            GFrameCounter,int32(Trial),int32(Exact),Before,P.LocalExposureHighlightContrastScale,P.LocalExposureShadowContrastScale,
+            FixedEV,P.AutoExposureBias,P.BloomIntensity);
+#else
+    (void)PC;(void)View;(void)WalkingLens;
+#endif
+}
 bool FStudioReferenceKey::Begin(UWorld& World,UDirectionalLightComponent* Sun,USkyLightComponent* Sky,
     UExponentialHeightFogComponent* Fog,FStudioLightBaseline B)
 {

@@ -52,6 +52,13 @@ class LocalPreview(unittest.TestCase):
         self.assertIn('!LocalCapture.Poll(GroundStage)',review)
         self.assertIn('Frame+1==GFrameCounter',ready)
         self.assertIn('if(Consecutive<8)return false;',ready)
+    def test_integrated_experimental_flags_rejected_by_normal_preview(self):
+        route=(R/'Source/UnwrittenLands/WildwoodStudio/StudioRoute.h').read_text()
+        scope=route.split('inline bool LocalPreviewCommandScope()',1)[1].split('FString Value;',1)[0]
+        for flag in ('StudioLitterDrifts','StudioCanopyGroundResponse','StudioGroundAccentMotion','StudioGrassBoundsWitness','StudioGrassTightBounds',
+                     'StudioSteepSlopeMaterial','WildwoodStudioWaterOpticsV2Trial','StudioHighlightContrastWitness','StudioHighlightContrastTrial'):
+            self.assertIn('TEXT("'+flag+'")',scope)
+        self.assertIn('if(FParse::Param(Args,Flag))return false;',scope)
     def test_source_scope_and_native_cook(self):
         src=R/'Source/UnwrittenLands/WildwoodStudio'
         route=(src/'StudioRoute.h').read_text();forest=(src/'ForestArtNative.cpp').read_text();ground=(src/'StudioGroundNative.cpp').read_text();world=(src/'StudioWorld.cpp').read_text()

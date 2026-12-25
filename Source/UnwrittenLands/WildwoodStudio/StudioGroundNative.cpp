@@ -18,6 +18,7 @@ constexpr TCHAR EcologyV3[]=TEXT("/Game/Foundry/StudioTerrain/EcologyV3/MI_Wildw
 constexpr TCHAR EcologyV3WeightsA[]=TEXT("/Game/Foundry/StudioTerrain/EcologyV3/MI_WildwoodStudioGroundEcologyV3WeightsA.MI_WildwoodStudioGroundEcologyV3WeightsA");
 constexpr TCHAR EcologyV3WeightsB[]=TEXT("/Game/Foundry/StudioTerrain/EcologyV3/MI_WildwoodStudioGroundEcologyV3WeightsB.MI_WildwoodStudioGroundEcologyV3WeightsB");
 constexpr TCHAR Ecology[]=TEXT("/Game/Foundry/StudioTerrain/EcologyV2/MI_WildwoodStudioGroundEcologyV2.MI_WildwoodStudioGroundEcologyV2");
+constexpr TCHAR SteepSlope[]=TEXT("/Game/Foundry/StudioTerrain/SteepSlope/MI_WildwoodStudioGroundSteepSlope.MI_WildwoodStudioGroundSteepSlope");
 constexpr TCHAR Trial[]=TEXT("/Game/Foundry/StudioTerrain/MI_WildwoodStudioGround.MI_WildwoodStudioGround");
 constexpr TCHAR SoilBase[]=TEXT("/Game/Foundry/Scans/Floor/wjvpaff_tier_1/Textures/T_wjvpaff_4K_B.T_wjvpaff_4K_B");
 constexpr TCHAR SoilNormal[]=TEXT("/Game/Foundry/Scans/Floor/wjvpaff_tier_1/Textures/T_wjvpaff_4K_N.T_wjvpaff_4K_N");
@@ -96,6 +97,7 @@ UMaterialInterface* GroundMaterial()
     const bool bV2=FParse::Param(Args,TEXT("StudioGroundEcologyV2"));
     const bool bV3=FParse::Param(Args,TEXT("StudioGroundEcologyV3"));
     const bool bEcology=bV2||bV3;
+    const bool bSteep=FParse::Param(Args,TEXT("StudioSteepSlopeMaterial"));
     const bool bWeightA=FParse::Param(Args,TEXT("StudioGroundWeightsA")), bWeightB=FParse::Param(Args,TEXT("StudioGroundWeightsB"));
     if((bV2&&bV3)||(bWeightA&&bWeightB)||((bWeightA||bWeightB)&&(!bV3||!FParse::Param(Args,TEXT("WildwoodStudioCoverage")))))return nullptr;
     const int32 Debug=bWeightA?1:bWeightB?2:0;
@@ -105,10 +107,16 @@ UMaterialInterface* GroundMaterial()
     if(bEcology&&(!bTrial||!FApp::IsUnattended()||!FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Param(Args,TEXT("WildwoodStudioProject"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||!FParse::Param(Args,TEXT("WaymarkTest"))||
         !(FParse::Param(Args,TEXT("WildwoodStudioReview"))||FParse::Param(Args,TEXT("WildwoodStudioCoverage")))||
         !HasDir||!FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-"))||!FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))))return nullptr;
-    UMaterialInterface* Material=LoadObject<UMaterialInterface>(nullptr,bV3?(Debug==1?EcologyV3WeightsA:Debug==2?EcologyV3WeightsB:EcologyV3):bEcology?Ecology:bTrial?Trial:Reference);
+    if(bSteep&&(!bTrial||bEcology||LocalPreviewRequested()||!FApp::IsUnattended()||
+        !FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Param(Args,TEXT("WildwoodStudioProject"))||
+        !FParse::Param(Args,TEXT("SaveToUserDir"))||!FParse::Param(Args,TEXT("WaymarkTest"))||
+        !FParse::Param(Args,TEXT("WildwoodStudioCoverage"))||!HasDir||
+        !FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-SteepSlope-"))||
+        !FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))))return nullptr;
+    UMaterialInterface* Material=LoadObject<UMaterialInterface>(nullptr,bV3?(Debug==1?EcologyV3WeightsA:Debug==2?EcologyV3WeightsB:EcologyV3):bEcology?Ecology:bSteep?SteepSlope:bTrial?Trial:Reference);
     const bool bValid=bTrial?TrialMatches(Material,bEcology,bV3,Debug):ReferenceMatches(Material);
     UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND mode=%s admitted=%d actual=%s uv_tile_cm=200 channels=moisture_canopy_rock_exposure geometry=unchanged"),
-        bV3?(Debug==1?TEXT("private_ecology_v3_weight_A"):Debug==2?TEXT("private_ecology_v3_weight_B"):TEXT("private_ecology_v3_trial")):bEcology?TEXT("private_ecology_v2_trial"):bTrial?TEXT("private_height_blend_trial"):TEXT("exact_reference"),int(bValid),*GetNameSafe(Material));
+        bV3?(Debug==1?TEXT("private_ecology_v3_weight_A"):Debug==2?TEXT("private_ecology_v3_weight_B"):TEXT("private_ecology_v3_trial")):bEcology?TEXT("private_ecology_v2_trial"):bSteep?TEXT("private_steep_slope_projection"):bTrial?TEXT("private_height_blend_trial"):TEXT("exact_reference"),int(bValid),*GetNameSafe(Material));
     return bValid?Material:nullptr; // Explicit trial never silently falls back.
 }
 bool GroundTextureReadback(UMaterialInterface* Current,const FString& Stage,bool Log)

@@ -445,6 +445,8 @@ bool UWayfinderLens::ModifyCamera(float DeltaTime, FMinimalViewInfo& View)
         const auto* Surface=PC->GetWorld()->GetGameViewport()->Viewport;
         FieldVideo::Camera(Grade,Surface && Surface->IsHDRViewport());
     }
+    // Private matched daylight contrast witness, after existing video owner.
+    WildwoodStudio::ReviewHighlightContrast(*PC,View,WalkingLens);
     const int Blur = WayfinderBlur::Resolve(Target,Options.Blur,Options.ReducedMotion,Clarity);
     if (Blur >= 0)
     {
