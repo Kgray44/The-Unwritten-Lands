@@ -1,6 +1,7 @@
 #pragma once
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "StudioSurfaceWindNative.h"
+#include "StudioWaveActionPreviewNative.h"
 #include "StudioGustStreamline.h"
 #include "Engine/Texture2D.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -21,6 +22,7 @@ class FTextureOwner {
         uint32 CRC=0;
     };
     FSlot Slots[3];
+    WaveActionPreviewNative::FPreviewOwner WaveActionStudy;
     FRenderCommandFence UploadFence;
     int32 Before=INDEX_NONE,After=INDEX_NONE,Pending=INDEX_NONE,BoundBefore=INDEX_NONE,BoundAfter=INDEX_NONE;
     double Next=0.;
@@ -93,6 +95,7 @@ public:
                     if(FMath::Abs(Center.X*.01-X)<=16.&&FMath::Abs(Center.Y*.01-Y)<=16.){Focus.X=(X+.1)*100.;Focus.Y=(Y+.1)*100.;}}
                 const double Began=FPlatformTime::Seconds();Field New;
                 if(BuildOwnerGrid(Isle,Focus,New)){
+                    if(WaveActionPreviewNative::Requested())WaveActionStudy.Observe(Isle,New);
                     auto Bytes=MakeShared<FUpload,ESPMode::ThreadSafe>();Bytes->Data=Pixels(New);
                     auto& Slot=Slots[Free];Slot.Owner=New;Slot.CRC=FCrc::MemCrc32(Bytes->Data.data(),int32(sizeof(Bytes->Data)));
                     Slot.Texture->UpdateTextureRegions(0,1,&Bytes->Region,Field::Side*sizeof(Pixel),sizeof(Pixel),reinterpret_cast<uint8*>(Bytes->Data.data()),[Bytes](uint8*,const FUpdateTextureRegion2D*){(void)Bytes;});
