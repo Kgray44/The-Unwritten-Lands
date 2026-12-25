@@ -20,6 +20,9 @@ class FForestSampler
         FRHIGPUTextureReadback Read{TEXT("ForestReading")};
         FForestReading Data;
         uint32 Serial=0;
+#if WITH_EDITOR
+        bool GroundMaterialPhysicsLit=false;
+#endif
     };
     FSlot Slots[2];
     uint32 Serial=0,Key=0;
@@ -58,6 +61,10 @@ class FForestSampler
         FDistribution Bark,Grass,Top;
         FVector3d LeftRGB=FVector3d::ZeroVector,RightRGB=FVector3d::ZeroVector;
         int32 LeftCount=0,RightCount=0;
+        // Optional existing readback only, no extra texture, render pass or GPU copy.
+        constexpr int32 ReviewX0=16,ReviewX1=48,ReviewY0=8,ReviewY1=28;
+        FString GroundRows[ReviewY1-ReviewY0];
+        const bool GroundGrid=Slot.GroundMaterialPhysicsLit&&R.Frame%12<3;
 #endif
         if (Pitch>=W && Rows>=H)
         for (int32 Y=0;Y<H;++Y)
@@ -69,6 +76,12 @@ class FForestSampler
             const int32 B=FMath::Clamp(FMath::FloorToInt(4.f*(22.f+FMath::Log2(FMath::Max(1.e-7f,L)))),0,111);
             All.Add(B);
 #if WITH_EDITOR
+            if(GroundGrid&&X>=ReviewX0&&X<ReviewX1&&Y>=ReviewY0&&Y<ReviewY1){
+                auto& Row=GroundRows[Y-ReviewY0];
+                if(!Row.IsEmpty())Row+=TEXT(";");
+                // Signed scene-linear radiance, exactly this submitted frame's pre-exposure.
+                Row+=FString::Printf(TEXT("%.8g,%.8g,%.8g"),float(C.R)*Scale,float(C.G)*Scale,float(C.B)*Scale);
+            }
             // Review regions only, never part of the exposure response.
             if (X>=15 && X<21 && Y>=2 && Y<20) Bark.Add(B);
             if (X>=41 && X<59 && Y>=19 && Y<32) Grass.Add(B);
@@ -90,6 +103,10 @@ class FForestSampler
         Slot.Read.Unlock();
         if (All.Total!=W*H) return false;
 #if WITH_EDITOR
+        if(GroundGrid)
+            for(int32 Y=ReviewY0;Y<ReviewY1;++Y)
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_SCENE_LINEAR_GRID frame=%llu pre=%.8g row=%d x0=%d grid=64,36 eye=%.4f,%.4f,%.4f aim=%.7f,%.7f,%.7f rgb=%s"),
+                    R.Frame,R.Pre,Y,ReviewX0,R.Eye.X,R.Eye.Y,R.Eye.Z,R.Aim.X,R.Aim.Y,R.Aim.Z,*GroundRows[Y-ReviewY0]);
         if (FParse::Param(FCommandLine::Get(),TEXT("LanternLightingReadback")) && R.Frame%24<3 && LeftCount==160 && RightCount==160)
         {
             LeftRGB/=double(LeftCount);RightRGB/=double(RightCount);
@@ -152,6 +169,13 @@ public:
         Last=Frame;
         Free->Serial=Serial;
         Free->Data.Frame=Frame; Free->Data.Pre=Pre;
+#if WITH_EDITOR
+        const TCHAR* ReviewArgs=FCommandLine::Get();
+        Free->GroundMaterialPhysicsLit=FParse::Param(ReviewArgs,TEXT("StudioGroundMaterialPhysicsWitness"))&&
+            FParse::Param(ReviewArgs,TEXT("StudioGroundTransmissionWitness"))&&FParse::Param(ReviewArgs,TEXT("StudioGroundAccentMacro"))&&
+            FParse::Param(ReviewArgs,TEXT("RenderOffscreen"))&&F.ExposureSettings.bFixed&&
+            FMath::IsNearlyEqual(F.ExposureSettings.FixedEV100,-4.614979f,.0001f)&&!F.EngineShowFlags.VisualizeBuffer;
+#endif
         Free->Data.Eye=V.ViewLocation; Free->Data.Aim=V.ViewRotation.Vector();
     }
 

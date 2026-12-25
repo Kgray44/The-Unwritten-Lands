@@ -999,6 +999,45 @@ bool AIsland::StudioCoverageResident(const FVector2D& LocalM,int32& Near,int32& 
     }
     return Missing==0;
 }
+bool AIsland::StudioGroundPhysicsGrassTarget(const FVector2D& Around,FStudioCoveragePoint& Out) const
+{
+    Out=FStudioCoveragePoint{};
+    const TCHAR* Args=FCommandLine::Get();
+    if(!StudioRun||!Surface||!Ready||!FApp::IsUnattended()||
+       !FParse::Param(Args,TEXT("StudioGroundMaterialPhysicsWitness"))||!FParse::Param(Args,TEXT("StudioGroundTransmissionWitness"))||
+       !FParse::Param(Args,TEXT("StudioSeatWitness")))return false;
+    using namespace WildwoodStudio::ForestArt;
+    const auto& Run=*StudioRun;const FIntPoint Focus=TileAt(Around);
+    double Best=6.;uint64 BestId=0;FString SelectedSource;
+    for(int32 X=-1;X<=1;++X)for(int32 Y=-1;Y<=1;++Y){
+        const auto* Entry=Run.NearTiles.Find(Focus+FIntPoint(X,Y));if(!Entry||!Entry->Get())continue;
+        const auto& Tile=**Entry;
+        for(const auto& GrassItem:Tile.SeatedItems){
+            // Actual ordinary large A/B/C grass, never the separate straw tuft or a generated diagnostic plant.
+            if(GrassItem.Kind!=WildwoodStudio::ForestArt::Role::Grass||GrassItem.Variant>=3||!GrassItem.Id)continue;
+            auto* Batch=Cast<UHierarchicalInstancedStaticMeshComponent>(GrassItem.Component.Get());
+            if(!Batch||!Batch->IsRegistered()||!Batch->GetStaticMesh()||!Batch->ComponentHasTag(TEXT("GroundContactRooted"))||
+                Batch->GetStaticMesh()->GetStaticMaterials().Num()!=1||GrassItem.StaticIndex<0)continue;
+            const auto* Material=Batch->GetMaterial(0);
+            if(!Material||Material->GetPathName()!=TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MI_LivingGrass.MI_LivingGrass"))continue;
+            FTransform Pose;if(!Batch->GetInstanceTransform(GrassItem.StaticIndex,Pose,true))continue;
+            const FVector Heel=Pose.TransformPosition(GrassItem.SourceHeel);
+            const FVector Local=GetActorTransform().InverseTransformPosition(Heel)*.01;const FVector2D XY(Local.X,Local.Y);
+            const double Dist=FVector2D::Distance(XY,Around);
+            if(Dist>Best||(FMath::IsNearlyEqual(Dist,Best,1.e-7)&&BestId&&GrassItem.Id>=BestId))continue;
+            const auto Q=ArtSite(Run,XY.X,XY.Y);if(!Q.Valid||Q.Wet||Q.WaterDepthM>.001)continue;
+            FSeatProof Actual;
+            if(!ReadNearestSeat(Tile,*Surface,Heel,WildwoodStudio::ForestArt::Role::Grass,Actual,20.)||
+                Actual.Id!=GrassItem.Id||!Actual.Seated||!Actual.RootedContact||!Actual.WPOEnabled)continue;
+            Best=Dist;BestId=Actual.Id;Out.LocalM=XY;Out.PlannedArtM=XY;Out.PlannedArtId=Actual.Id;Out.PlannedRole=int32(WildwoodStudio::ForestArt::Role::Grass);
+            SelectedSource=Actual.Source;
+        }
+    }
+    if(!BestId)return false;
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_PHYSICS_GRASS_TARGET target=ForestGrass id=%016llx source=%s role=5 xy_m=%.5f,%.5f actual_seated=1"),
+        BestId,*SelectedSource,Out.PlannedArtM.X,Out.PlannedArtM.Y);
+    return true;
+}
 bool AIsland::StudioCoverageArtWitness(const FStudioCoveragePoint& Point,const TCHAR* Scene,FBox* StaticBounds,bool Log) const
 {
     if(!StudioRun||!Ready)return false;

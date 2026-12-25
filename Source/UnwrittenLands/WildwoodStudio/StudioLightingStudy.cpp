@@ -157,7 +157,8 @@ bool ConfigureLightTransport(UWorld& World,FSceneViewFamily& Family,FStudioTrans
         FParse::Param(ReviewArgs,TEXT("StudioGroundAccentMotion"))&&FParse::Param(ReviewArgs,TEXT("StudioGroundAccentMacro"))&&
         FParse::Value(ReviewArgs,TEXT("UserDir="),GroundTransmissionDir)&&
         FPaths::GetCleanFilename(GroundTransmissionDir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-GroundTransmission-"))&&
-        Flags.VisualizeBuffer&&(CurrentBuffer==FName(TEXT("BaseColor"))||CurrentBuffer==FName(TEXT("ShadingModel"))||CurrentBuffer==FName(TEXT("SubsurfaceColor")))&&
+        Flags.VisualizeBuffer&&(CurrentBuffer==FName(TEXT("BaseColor"))||CurrentBuffer==FName(TEXT("ShadingModel"))||CurrentBuffer==FName(TEXT("SubsurfaceColor"))||
+            (FParse::Param(ReviewArgs,TEXT("StudioGroundMaterialPhysicsWitness"))&&(CurrentBuffer==FName(TEXT("Roughness"))||CurrentBuffer==FName(TEXT("WorldNormal")))))&&
         Mode==TEXT("baseline")&&HasFixed&&!Sequential;
     if(!MaterialWeightView&&!GroundTransmissionView&&(!Flags.DirectLighting||!Flags.GlobalIllumination||!Flags.LumenGlobalIllumination||!Flags.SkyLighting||!Flags.Fog))return false;
     if(Mode==TEXT("no-direct"))Flags.SetDirectLighting(false);
