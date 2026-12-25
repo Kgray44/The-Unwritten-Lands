@@ -747,9 +747,33 @@ bool AIsland::StudioCoverageProbe(int32 Kind,TArrayView<const FVector2D> Avoid,F
 {
     if(!StudioWorld||!StudioRun||!Ready||!WildwoodStudio::Visiting(GetWorld())||Kind<0||Kind>4)return false;
     const auto& Run=*StudioRun;struct FScored{double Rank;FStudioCoveragePoint Point;};TArray<FScored> Candidates;
-    for(int32 Y=-216;Y<=216;Y+=8)for(int32 X=-216;X<=216;X+=8)
+    const bool ShelfSite=Kind==3&&FParse::Param(FCommandLine::Get(),TEXT("StudioRockShelfSiteWitness"));
+    const bool ShelfTrial=FParse::Param(FCommandLine::Get(),TEXT("StudioRockShelfReliefTrial"));
+    int32 ShelfX=0,ShelfY=0;
+    const bool HasX=FParse::Value(FCommandLine::Get(),TEXT("StudioRockShelfSiteX="),ShelfX);
+    const bool HasY=FParse::Value(FCommandLine::Get(),TEXT("StudioRockShelfSiteY="),ShelfY);
+    if(ShelfSite&&(ShelfTrial?(HasX||HasY):(!HasX||!HasY||ShelfX%4||ShelfY%4||ShelfX< -216||ShelfX>216||ShelfY< -216||ShelfY>216)))return false;
+    // The actual registered adaptive mesh retains exact baseline XY and index
+    // topology. Reconstruct baseline at precisely its source triangle rather
+    // than compare the non-linear analytical field at the face centroid.
+    const auto ShelfDelta=[&](double X,double Y,double& Raise,std::size_t& Face){
+        const auto Q=Run.Mesh.Query(X,Y);
+        const auto& V=Run.Mesh.Vertices();const auto& I=Run.Mesh.Indices();
+        if(!Q.Valid||Q.Wet||Q.Channel||Q.DepthM>.025||Q.Face>=I.size()/3)return false;
+        Face=Q.Face;const auto& A=V[I[Face*3]];const auto& B=V[I[Face*3+1]];const auto& C=V[I[Face*3+2]];
+        const double AX=Run.Mesh.X(A),AY=Run.Mesh.Y(A),BX=Run.Mesh.X(B)-AX,BY=Run.Mesh.Y(B)-AY,CX=Run.Mesh.X(C)-AX,CY=Run.Mesh.Y(C)-AY;
+        const double Den=BX*CY-BY*CX;if(FMath::Abs(Den)<1.e-12)return false;
+        const double VB=((X-AX)*CY-(Y-AY)*CX)/Den,VC=(BX*(Y-AY)-BY*(X-AX))/Den,VA=1.-VB-VC;
+        if(VA< -1.e-9||VB< -1.e-9||VC< -1.e-9)return false;
+        const auto Base=[&](const auto& Vertex){return double(float(Run.Field.SurfaceSample(Run.Mesh.X(Vertex),Run.Mesh.Y(Vertex)).HeightM));};
+        Raise=Q.HeightM-(VA*Base(A)+VB*Base(B)+VC*Base(C));
+        return std::isfinite(Raise)&&(ShelfTrial?(Raise>.05&&Raise<=.24001):FMath::Abs(Raise)<.0001);
+    };
+    const int32 CandidateStep=ShelfSite?4:8;
+    for(int32 Y=-216;Y<=216;Y+=CandidateStep)for(int32 X=-216;X<=216;X+=CandidateStep)
     {
         const FVector2D M(X,Y);
+        if(ShelfSite&&!ShelfTrial&&(X!=ShelfX||Y!=ShelfY))continue;
         if(FVector2D::DistSquared(M,Run.SpawnM)<FMath::Square(36.))continue;
         if(Kind==4&&Avoid.Num()>0&&FVector2D::DistSquared(M,Avoid[0])<FMath::Square(128.))continue;
         bool Separated=true;for(const auto& A:Avoid)if(FVector2D::DistSquared(M,A)<FMath::Square(28.)){Separated=false;break;}if(!Separated)continue;
@@ -775,7 +799,11 @@ bool AIsland::StudioCoverageProbe(int32 Kind,TArrayView<const FVector2D> Avoid,F
             }
         }
         if(Kind==2){if(Q.Moisture>.60||Q.Slope<.05||Q.Slope>.60||Q.CanopyPotential<.35)continue;Rank=Q.CanopyPotential+.5*(1.-Q.Moisture)+.2*Q.Slope;}
-        if(Kind==3){if(Q.Slope<.16||Q.Slope>.65||Q.Exposure<.5||Q.CanopyPotential>.52)continue;Rank=Q.Exposure+.5*Q.Slope-.35*Q.CanopyPotential;}
+        if(Kind==3){
+            if(Q.Slope<.16||Q.Slope>(ShelfSite?.60:.65)||Q.Exposure<.5||Q.CanopyPotential>.52)continue;
+            Rank=Q.Exposure+.5*Q.Slope-.35*Q.CanopyPotential;
+            if(ShelfSite){double Raise=0.;std::size_t Face=0;if(Q.NormalZ<.87||Q.DrainageDistanceM<10.||!ShelfDelta(X,Y,Raise,Face))continue;Rank=ShelfTrial?100.*Raise+Rank:Rank;}
+        }
         if(Kind==4){
             // Unbiased deterministic off-trail catalogue sample; do not rank
             // by attractive art or favorable lighting.
@@ -809,6 +837,14 @@ bool AIsland::StudioCoverageProbe(int32 Kind,TArrayView<const FVector2D> Avoid,F
             if(!Match)continue;
             Candidate.PlannedArtM=FVector2D(Match->X,Match->Y);Candidate.PlannedRole=int32(Match->Kind);Candidate.PlannedArtId=Match->Id;
             const FVector2D D=Candidate.PlannedArtM-Candidate.LocalM;Candidate.LookYaw=FMath::RadiansToDegrees(FMath::Atan2(D.Y,D.X));
+        }
+        if(ShelfSite){
+            double Raise=0.;std::size_t Face=0;
+            FVector Seat;if(!ShelfDelta(Candidate.LocalM.X,Candidate.LocalM.Y,Raise,Face)||!StudioCoverageSeat(Candidate.LocalM,nullptr,Seat))continue;
+            const FVector LocalSeat=GetActorTransform().InverseTransformPosition(Seat)*.01;
+            if(FVector2D::Distance(Candidate.LocalM,FVector2D(LocalSeat.X,LocalSeat.Y))>.05)continue;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_ROCK_SHELF_SITE trial=%d xy_m=%.3f,%.3f source_face=%llu physical_height_m=%.6f raise_m=%.6f seat_xy_m=%.3f,%.3f dry=1 exact_collision=1"),
+                int32(ShelfTrial),Candidate.LocalM.X,Candidate.LocalM.Y,static_cast<uint64>(Face),Candidate.HeightM,Raise,LocalSeat.X,LocalSeat.Y);
         }
         Out=Candidate;return true;
     }

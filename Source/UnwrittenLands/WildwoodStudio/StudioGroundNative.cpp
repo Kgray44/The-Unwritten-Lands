@@ -102,6 +102,8 @@ UMaterialInterface* GroundMaterial()
     const bool bSteepV2=FParse::Param(Args,TEXT("StudioSteepSlopeMaterialV2"));
     const bool bSlopeWitness=FParse::Param(Args,TEXT("StudioSlopeFaceWitness"));
     const bool bRockShelf=FParse::Param(Args,TEXT("StudioRockShelfReliefTrial"));
+    const bool bShelfSite=FParse::Param(Args,TEXT("StudioRockShelfSiteWitness"));
+    if(bShelfSite&&(!FParse::Param(Args,TEXT("StudioHydraulicWitness"))||!FParse::Param(Args,TEXT("StudioSeatWitness"))||bSteep||bSteepV2))return nullptr;
     if(bRockShelf&&(bSteep||bSteepV2))return nullptr;
     if(bSteep&&bSteepV2)return nullptr;
     const bool bWeightA=FParse::Param(Args,TEXT("StudioGroundWeightsA")), bWeightB=FParse::Param(Args,TEXT("StudioGroundWeightsB"));
@@ -113,7 +115,7 @@ UMaterialInterface* GroundMaterial()
     if(bEcology&&(!bTrial||!FApp::IsUnattended()||!FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Param(Args,TEXT("WildwoodStudioProject"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||!FParse::Param(Args,TEXT("WaymarkTest"))||
         !(FParse::Param(Args,TEXT("WildwoodStudioReview"))||FParse::Param(Args,TEXT("WildwoodStudioCoverage")))||
         !HasDir||!FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-"))||!FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))))return nullptr;
-    if((bSteep||bSteepV2||bSlopeWitness||bRockShelf)&&(!bTrial||bEcology||LocalPreviewRequested()||!FApp::IsUnattended()||
+    if((bSteep||bSteepV2||bSlopeWitness||bRockShelf||bShelfSite)&&(!bTrial||bEcology||LocalPreviewRequested()||!FApp::IsUnattended()||
         !FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Param(Args,TEXT("WildwoodStudioProject"))||
         !FParse::Param(Args,TEXT("SaveToUserDir"))||!FParse::Param(Args,TEXT("WaymarkTest"))||
         !FParse::Param(Args,TEXT("WildwoodStudioCoverage"))||!HasDir||
