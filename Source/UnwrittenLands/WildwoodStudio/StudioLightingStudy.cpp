@@ -150,7 +150,17 @@ bool ConfigureLightTransport(UWorld& World,FSceneViewFamily& Family,FStudioTrans
         FParse::Param(FCommandLine::Get(),TEXT("StudioGroundEcologyV3"))&&
         (FParse::Param(FCommandLine::Get(),TEXT("StudioGroundWeightsA"))||FParse::Param(FCommandLine::Get(),TEXT("StudioGroundWeightsB")))&&
         Flags.VisualizeBuffer&&Family.Views[0]->CurrentBufferVisualizationMode==FName(TEXT("BaseColor"))&&Mode==TEXT("baseline")&&HasFixed&&!Sequential;
-    if(!MaterialWeightView&&(!Flags.DirectLighting||!Flags.GlobalIllumination||!Flags.LumenGlobalIllumination||!Flags.SkyLighting||!Flags.Fog))return false;
+    FString GroundTransmissionDir;
+    const TCHAR* ReviewArgs=FCommandLine::Get();
+    const auto CurrentBuffer=Family.Views[0]->CurrentBufferVisualizationMode;
+    const bool GroundTransmissionView=FParse::Param(ReviewArgs,TEXT("StudioGroundTransmissionWitness"))&&
+        FParse::Param(ReviewArgs,TEXT("StudioGroundAccentMotion"))&&FParse::Param(ReviewArgs,TEXT("StudioGroundAccentMacro"))&&
+        FParse::Value(ReviewArgs,TEXT("UserDir="),GroundTransmissionDir)&&
+        FPaths::GetCleanFilename(GroundTransmissionDir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-GroundTransmission-"))&&
+        Flags.VisualizeBuffer&&(CurrentBuffer==FName(TEXT("BaseColor"))||CurrentBuffer==FName(TEXT("ShadingModel"))||CurrentBuffer==FName(TEXT("SubsurfaceColor"))||
+            (FParse::Param(ReviewArgs,TEXT("StudioGroundMaterialPhysicsWitness"))&&(CurrentBuffer==FName(TEXT("Roughness"))||CurrentBuffer==FName(TEXT("WorldNormal")))))&&
+        Mode==TEXT("baseline")&&HasFixed&&!Sequential;
+    if(!MaterialWeightView&&!GroundTransmissionView&&(!Flags.DirectLighting||!Flags.GlobalIllumination||!Flags.LumenGlobalIllumination||!Flags.SkyLighting||!Flags.Fog))return false;
     if(Mode==TEXT("no-direct"))Flags.SetDirectLighting(false);
     if(Mode==TEXT("no-diffuse"))Flags.SetLumenGlobalIllumination(false);
     if(Mode==TEXT("no-sky"))Flags.SetSkyLighting(false);

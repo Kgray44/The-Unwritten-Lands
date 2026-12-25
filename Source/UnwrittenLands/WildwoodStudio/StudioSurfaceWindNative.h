@@ -20,14 +20,9 @@ inline bool WitnessScope(const UWorld* World,bool Authority){
     FPaths::NormalizeDirectoryName(Profile);
     return FPaths::IsSamePath(FPaths::GetPath(Profile),TEXT("D:/UnwrittenLands/Tests"))&&FPaths::GetCleanFilename(Profile).StartsWith(TEXT("WayfinderTest-Studio-Coverage-WaterAB-"));
 }
-inline bool BuildOwnerGrid(const AIsland& Isle,const FVector& WorldCenter,Field& Grid){
-    if(!WitnessScope(Isle.GetWorld(),Isle.HasAuthority()))return false;
-    const auto* Clock=Isle.GetWorld()->GetGameState();
-    const double Time=Clock?Clock->GetServerWorldTimeSeconds():Isle.GetWorld()->GetTimeSeconds();
-    const auto OwnerMean=Isle.WindAt(Time);
-    const auto Sample=[&](double X,double Y,double T){
+inline Node SampleOwnerNode(const AIsland& Isle,double X,double Y,double T,double CenterZ,const FVector2D& OwnerMean){
         Node N;N.X=X;N.Y=Y;N.Seconds=T;
-        FVector P(X*100.,Y*100.,WorldCenter.Z);
+        FVector P(X*100.,Y*100.,CenterZ);
         const auto Contact=Isle.SampleEnvironment(P);
         if(!Contact.bValid||!FMath::IsNearlyEqual(Contact.ServerSeconds,T,.001))return N;
         // True water stage plus half a metre (near-surface air), or actual
@@ -46,7 +41,13 @@ inline bool BuildOwnerGrid(const AIsland& Isle,const FVector& WorldCenter,Field&
             return FetchContact{Actual.Valid,Actual.SurfaceZ*.01};
         });
         N.Valid=true;return N;
-    };
+}
+inline bool BuildOwnerGrid(const AIsland& Isle,const FVector& WorldCenter,Field& Grid){
+    if(!WitnessScope(Isle.GetWorld(),Isle.HasAuthority()))return false;
+    const auto* Clock=Isle.GetWorld()->GetGameState();
+    const double Time=Clock?Clock->GetServerWorldTimeSeconds():Isle.GetWorld()->GetTimeSeconds();
+    const auto OwnerMean=Isle.WindAt(Time);
+    const auto Sample=[&](double X,double Y,double T){return SampleOwnerNode(Isle,X,Y,T,WorldCenter.Z,OwnerMean);};
     return Grid.Build(WorldCenter.X*.01,WorldCenter.Y*.01,Time,Sample);
 }
 inline bool Read(const AIsland& Isle,const FVector& WorldCenter,const FString& Stage){

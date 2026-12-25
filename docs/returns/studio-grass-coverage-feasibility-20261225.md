@@ -1,0 +1,17 @@
+# Native grass evidence and coverage-driven feasibility
+
+Actual 77ea continuous five-station canopy/lush A/B passed the native continuous rule, but its open areas are visually insufficient. Existing 16,907 added rooted children across 149 active near tiles sum 2,150.783694 m2 of bounding ellipses over 5,483 m2 suitable area. This is not actual covered grass.
+
+Audited the actual existing grass_medium_01 raw CC0 glTF asset read-only at its local mesh scale (gltf SHA aed63929a83fb694e6884e3a5c0fdb962ab8cf9153830247c8201a482ff02664, bin SHA f4587cabdb96a2e96d8be644923dc954a248edfaaa717a0ff224cacb898bee1f). Rasterized each triangle union horizontally at 2048-pixel longest bounding dimension and three oblique views. Actual native source dimensions agree with raw geometry. No rendered optical/texture/color claim.
+
+| Sward variant | Width x depth x height m | Raw source triangles | Top triangle union m2 | Bounding ellipse fill ratio |
+| --- | --- | ---: | ---: | ---: |
+| large A | .31701 x .32656 x .14669 | 6422 | .021269 | .26159 |
+| large B | .28410 x .27574 x .16926 | 4626 | .018396 | .29900 |
+| large C | .27879 x .25507 x .14235 | 5945 | .014799 | .26497 |
+
+Thus the actual current Lush envelope 2150.78 m2 converts to at most approximately 563-643 m2 projected opaque triangle union before any overlap, around 10-12% of the 5483 m2 suitable patch area. Source root-to-crown height .14-.17m at native scale, current 1.16-1.60 uniform scale. The darker separated tufts and exposed soil in actual frames are expected. Increasing count alone is computationally expensive: 3.08 current children/m2, each 4.6-6.4k raw LOD0 triangles, with total submitted/rendered cost unknown. Actual source worst-case cap is 256 children/tile and only 11-23 m near culling, which cannot solve distant fields. Far source geometry must be separately authentic and measured; neither source count nor LOD distance alone proves optical coverage.
+
+A separate portable GrassCoverageAdmission.h now distinguishes smooth coherent open-habitat geometric target from actual source feasibility. It preserves all existing world/terrain identities, does not mutate any existing planning, rollout or native renderer. It explicitly requires separately measured far geometry/LOD, validates height and physical scale, measures optimistic ideal maximum under independent bounded source-triangle and instance limits, and fails closed if even that upper bound cannot meet the desired patch. A plausible source merely qualifies for future actual placement and render; no production claim is made. Root footprints, fern clearances and continuous terrain support remain prerequisite to any future placement. Real source variants, measured current near cost, and explicitly synthetic possible future source fixtures cover the decision tests; native/portable C++ compilation is pending serialized slot. A prospective broad dense economical native-scale meadow clump or tuft assembly is the better route than scaling sparse individual plants or indiscriminately increasing density.
+
+Reproduce actual raw audit with Tests/WildwoodStudio/GrassRawProjectionAudit.py using authorized local glTF and a fresh private output path. Raw raster metrics are source-only and exclude material alpha/texture, actual geometry visibility, lighting, culling, wind and actual terrain patch overlap. All source binaries remain private; no binding into current runtime has been changed.
