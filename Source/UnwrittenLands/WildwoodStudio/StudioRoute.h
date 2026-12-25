@@ -26,6 +26,21 @@ inline bool PveGapSurveyCommandScope()
     return false;
 #endif
 }
+inline bool OakCohortRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioOakCohort"));}
+inline bool OakCohortCommandScope()
+{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    const TCHAR* Args=FCommandLine::Get();FString Dir,Value;
+    if(!OakCohortRequested()||!FApp::IsUnattended()||ReviewedV2Requested()||FParse::Param(Args,TEXT("StudioLocalPreviewV1"))||
+       FParse::Value(Args,TEXT("StudioOakCohort="),Value)||!FParse::Value(Args,TEXT("UserDir="),Dir))return false;
+    for(const TCHAR* F:{TEXT("WildwoodStudioProject"),TEXT("WildwoodStudioCoverage"),TEXT("StudioSeatWitness"),TEXT("StudioCC0Production"),TEXT("WaymarkTest"),TEXT("WayfinderReview"),TEXT("RenderOffscreen"),TEXT("SaveToUserDir")})if(!FParse::Param(Args,F))return false;
+    for(const TCHAR* F:{TEXT("StudioPveGapSurvey"),TEXT("StudioWoodOcclusionTrial"),TEXT("StudioLeafTintWitness"),TEXT("StudioHanamiSourceStudy"),TEXT("StudioBiomePopulationTrial"),TEXT("StudioVendorGrassTrial"),TEXT("StudioGroundArtTrial"),TEXT("StudioShrubPopulationTrial"),TEXT("StudioShrub03OpticalWitness"),TEXT("StudioControlledGustStrong"),TEXT("StudioWaveActionPreview")})if(FParse::Param(Args,F))return false;
+    FPaths::NormalizeDirectoryName(Dir);
+    return !FPaths::IsRelative(Dir)&&FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))&&FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-OakCohort-"));
+#else
+    return false;
+#endif
+}
 inline bool ProjectEnabled(const UWorld* World)
 {
     const TCHAR* Args=FCommandLine::Get();FString Dir;
@@ -39,6 +54,7 @@ inline bool ProjectEnabled(const UWorld* World)
         return false;
 #endif
     }
+    FString OakValue;if((OakCohortRequested()||FParse::Value(Args,TEXT("StudioOakCohort="),OakValue))&&!OakCohortCommandScope())return false;
     FString SurveyValue;if((PveGapSurveyRequested()||FParse::Value(Args,TEXT("StudioPveGapSurvey="),SurveyValue))&&!PveGapSurveyCommandScope())return false;
     if(!World||World->GetNetMode()!=NM_Standalone||!World->IsGameWorld()||
        !World->GetMapName().EndsWith(TEXT("L_Windward"))||
@@ -61,7 +77,7 @@ inline bool LocalPreviewRequested(){return FParse::Param(FCommandLine::Get(),TEX
 inline bool LocalPreviewCommandScope()
 {
 #if UE_BUILD_DEVELOPMENT
-    if(PveGapSurveyRequested())return false;
+    if(PveGapSurveyRequested()||OakCohortRequested())return false;
     if(FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiSourceStudy")))return false;
     if(ReviewedV2Requested())return ReviewedV2CommandMask()!=ReviewedPreview::PublicDefault;
     const TCHAR* Args=FCommandLine::Get();FString Dir;
