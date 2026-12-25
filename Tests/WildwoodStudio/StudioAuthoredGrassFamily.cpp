@@ -44,4 +44,24 @@ int main(){
     I::RootIndex Spacing;std::vector<I::Point> NativeTuple{{0.,0.},{.003,0.}};assert(Spacing.Clears(NativeTuple));Spacing.Add(NativeTuple);assert(!Spacing.Clears({{.007,0.}})&&Spacing.Clears({{.012,0.}}));
     I::RootIndex DryShade;auto Dark=[](double,double,const ForestArt::Site&){return .25;};assert(A::Build(0,0,204,{S,Full},{100,300,90000},4.,Flat,Dark,Patch,Clear,Clear,DryShade,{true,8.,8.,5.}).Seats.empty());
     const auto Block=[](double,double,double){return false;};I::RootIndex R;auto Blocked=A::Build(0,0,204,{S},{5,10,2000},1.,Flat,Light,Patch,Clear,Block,R);assert(Blocked.Seats.empty()&&Blocked.ClearanceRejected>0);
+    // Bright independently governed meadow; closed canopy retains exactly
+    // the previous grass lattice/IDs and does not acquire extra density.
+    const auto Sunny=[&](double X,double Y){auto H=Flat(X,Y);H.Exposure=.85;return H;};
+    auto Open=Sunny(0.,0.);assert(A::MeadowProjectionGoal(Open,.88,.2)>.25&&A::MeadowProjectionGoal(Open,.4,.2)==0.);
+    assert(A::MeadowProjectionGoal(Open,.88,.2)>A::MeadowProjectionGoal(Open,.88,.8));
+    assert(A::MeadowParentIndependent(Open,.55)&&!A::MeadowParentIndependent(Open,.4));
+    assert(A::MeadowRootInterleave(Role::LivingMoss,Contact::Rooted)&&!A::MeadowRootInterleave(Role::Moss,Contact::None));
+    assert(!A::MeadowRootInterleave(Role::LivingMoss,Contact::Obstacle)&&!A::MeadowRootInterleave(Role::Root,Contact::Rooted));
+    auto Impossible=Full;Impossible.Id=4;Impossible.ProjectedUnionM2=.055;Impossible.Roots[0].Z=.04;
+    I::RootIndex MeadowIndex;auto M=A::Build(0,0,779,{S,Full,Impossible},{640,32000,6000000},18.,Sunny,Light,Patch,Clear,Clear,MeadowIndex,{true,8.,8.,5.,true});
+    assert(M.Seats.size()>100&&M.SumProjectedUnionM2>3.&&M.MeadowCells>0&&M.MeadowGoalMet>0&&M.AlternativeFits>0&&M.Triangles<=6000000&&M.Roots<=32000);
+    unsigned Accepted=0;for(const auto& Count:M.BySource){assert(Count.Tried==Count.Accepted+Count.Budget+Count.Clearance+Count.Fit+Count.Spacing);Accepted+=Count.Accepted;if(Count.Id==4)assert(Count.Accepted==0&&Count.Fit>0);}
+    assert(Accepted==M.Seats.size());for(const auto& K:M.Seats)assert(K.SourceId!=4&&K.MaxRootResidualM<=Ecology::BermudaSeat::RootResidualM);
+    I::RootIndex MeadowSame;auto M2=A::Build(0,0,779,{Impossible,Full,S},{640,32000,6000000},18.,Sunny,Light,Patch,Clear,Clear,MeadowSame,{true,8.,8.,5.,true});
+    assert(M.Seats.size()==M2.Seats.size()&&M.SumProjectedUnionM2==M2.SumProjectedUnionM2);for(unsigned K=0;K<M.Seats.size();++K)assert(M.Seats[K].Id==M2.Seats[K].Id&&M.Seats[K].SourceId==M2.Seats[K].SourceId);
+    I::RootIndex ShA,ShB;const auto DarkGrass=A::Build(0,0,204,{T},{100,300,90000},4.,Sunny,Shade,Patch,Clear,Clear,ShA,{true,8.,8.,5.});
+    const auto DarkMeadow=A::Build(0,0,204,{T},{100,300,90000},4.,Sunny,Shade,Patch,Clear,Clear,ShB,{true,8.,8.,5.,true});
+    assert(DarkGrass.Seats.size()==DarkMeadow.Seats.size()&&DarkMeadow.MeadowCells==0);for(unsigned K=0;K<DarkGrass.Seats.size();++K)assert(DarkGrass.Seats[K].Id==DarkMeadow.Seats[K].Id);
+    I::RootIndex WetMeadow;assert(A::Build(0,0,204,{S},{100,300,90000},4.,Wet,Light,Patch,Clear,Clear,WetMeadow,{true,8.,8.,5.,true}).Seats.empty());
+
 }
