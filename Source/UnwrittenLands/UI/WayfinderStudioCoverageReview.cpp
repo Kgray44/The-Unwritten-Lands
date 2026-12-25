@@ -7,6 +7,8 @@
 #include "../WildwoodStudio/StudioWoodOcclusion.h"
 #include "../WildwoodStudio/StudioCaptureReadiness.h"
 #include "../WildwoodStudio/StudioTemporalMotion.h"
+#include "../WildwoodStudio/StudioTransectMovementWitness.h"
+#include "UObject/StrongObjectPtr.h"
 #include "../Character/ExplorerCrouch.h"
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/Character.h"
@@ -221,10 +223,16 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         if(MatchedMaterial||WeightDebug||GroundMacro||Temporal1600||FParse::Param(Args,TEXT("StudioHydraulicWitness"))||FParse::Param(Args,TEXT("StudioHighlightContrastTrial"))||FParse::Param(Args,TEXT("StudioHighlightContrastWitness"))||
             !FParse::Param(Args,TEXT("WildwoodStudioProject"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||!FParse::Param(Args,TEXT("StudioSeatWitness"))||!FParse::Param(Args,TEXT("StudioCC0Production"))||FParse::Param(Args,TEXT("StudioGroundArtTrial"))||FParse::Param(Args,TEXT("StudioGroundArtVariations"))||!FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests")))return false;
         static int32 TransectStage=0,TransectShot=0,TransectBoundaries=0,CandidateIndex=0,AdmissionRelocations=0;static uint64 TransectFrames=0;
-        static FVector2D Start,Direction,PriorLocal;static TArray<double> PlannedLight;static double Deadline=0.,AdmissionDeadline=0.,WalkSum=0.,LastFrameWall=0.;
+        static FVector2D Start,Direction;static TArray<double> PlannedLight;static double Deadline=0.,AdmissionDeadline=0.,WalkSum=0.;
+        static TStrongObjectPtr<UStudioTransectMovementWitness> MotionOwner;static int32 StableFrames=0;static uint64 StableFrame=0;static bool InputSuppressed=false;
         static TArray<AIsland::FStudioCanopyTransectCandidate> CandidatePlans;
         static bool InputHeld=false,RelocatedCandidate=false;static FIntPoint PriorTile;static WildwoodStudio::FStudioCaptureReadiness TransectReady;
-        const auto Abort=[&](const TCHAR* Why){if(InputHeld){GameKey(EKeys::W,false);InputHeld=false;}return Fail(Why);};
+        const auto SuppressInput=[&](bool Ignore){if(InputSuppressed!=Ignore){PC->SetIgnoreMoveInput(Ignore);InputSuppressed=Ignore;}};
+        const auto ReleaseKeys=[&](){for(const FKey& Key:{EKeys::W,EKeys::A,EKeys::S,EKeys::D})GameKey(Key,false);InputHeld=false;};
+        const auto EndMotion=[&](){ReleaseKeys();SuppressInput(false);if(MotionOwner.IsValid()){MotionOwner->End();MotionOwner.Reset();}};
+        const auto Abort=[&](const TCHAR* Why){EndMotion();return Fail(Why);};
+        const auto SettledFrame=[&](){const double Dt=GetWorld()->GetDeltaSeconds();if(StableFrame==GFrameCounter)return false;const bool Consecutive=StableFrame&&StableFrame+1==GFrameCounter;StableFrame=GFrameCounter;
+            if(!FMath::IsFinite(Dt)||Dt<=0.||Dt>.08||Walker->GetVelocity().Size2D()>5.){StableFrames=0;return false;}StableFrames=Consecutive?StableFrames+1:1;return StableFrames>=3;};
         const auto RejectCandidate=[&](const TCHAR* Why){
             if(TransectStage>=2||InputHeld)return Abort(TEXT("route selection cannot change after continuous walk commit"));
             UE_LOG(LogTemp,Display,TEXT("STUDIO_CANOPY_TRANSECT_REJECT candidate=%d relocated=%d reason=%s"),CandidateIndex,int32(RelocatedCandidate),Why);
@@ -236,6 +244,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         const auto Tile=[](const FVector2D& P){return FIntPoint(FMath::FloorToInt(P.X/16.),FMath::FloorToInt(P.Y/16.));};
         if(TransectStage==0){
             if(CandidatePlans.IsEmpty()){
+                ReleaseKeys();SuppressInput(true);
                 if(!Site->StudioCanopyTransectPlans(CandidatePlans))return Abort(TEXT("no genuine dry dense-to-field geometry candidate"));
                 AdmissionDeadline=Now+480.;
             }
@@ -259,18 +268,19 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             const auto& Candidate=CandidatePlans[CandidateIndex];
             UE_LOG(LogTemp,Display,TEXT("STUDIO_CANOPY_TRANSECT_PLAN origin=%.4f,%.4f direction=%.8f,%.8f dense=%.6f field=%.6f intermediate=%d boundaries=%d extent_m=32 planner_not_optical=1"),Start.X,Start.Y,Direction.X,Direction.Y,PlannedLight[0],PlannedLight[16],Candidate.Intermediate,Candidate.Boundaries);
             UE_LOG(LogTemp,Display,TEXT("STUDIO_CANOPY_TRANSECT_INITIAL diagnostic_relocations=%d trial=%d candidate=%d preflight_attempts=%d actual_capsule_samples=%d required_cm=%.4f committed_start=1 post_commit_relocations=0"),AdmissionRelocations,int32(FParse::Param(Args,TEXT("StudioCanopyGroundResponse"))),CandidateIndex,CandidateIndex+1,Samples,Required);
-            PriorLocal=M;PriorTile=Tile(M);LastFrameWall=Now;TransectStage=2;Deadline=Now+60.;return true;
+            MotionOwner.Reset(NewObject<UStudioTransectMovementWitness>(this));if(!MotionOwner.IsValid()||!MotionOwner->Begin(*Walker))return Abort(TEXT("actual movement owner observer unavailable"));
+            PriorTile=Tile(M);StableFrames=0;StableFrame=0;TransectStage=2;Deadline=Now+60.;return true;
         }
         if(!Grounded()||Cross>.6||Progress<-.35||Progress>33.5)return Abort(TEXT("actual continuous route left dry corridor"));
-        const double Delta=FVector2D::Distance(M,PriorLocal);const double Elapsed=FMath::Max(0.,Now-LastFrameWall);
-        if(Delta>FMath::Max(.40,Walker->GetCharacterMovement()->GetMaxSpeed()*.01*Elapsed*1.6+.15)||Delta>1.8)return Abort(TEXT("actual motion discontinuity"));
-        WalkSum+=Delta;PriorLocal=M;LastFrameWall=Now;++TransectFrames;
+        FString MotionFailure;if(!MotionOwner.IsValid()||!MotionOwner->ReadCurrent(MotionFailure))return Abort(*FString::Printf(TEXT("actual motion-owner discontinuity: %s"),*MotionFailure));
+        WalkSum=MotionOwner->TravelM();++TransectFrames;
         const auto CurrentTile=Tile(M);if(CurrentTile!=PriorTile){++TransectBoundaries;
             int32 N=0,F=0;const bool Ready=Site->StudioCoverageResident(M,N,F);UE_LOG(LogTemp,Display,TEXT("STUDIO_CANOPY_TRANSECT_CROSS index=%d from=%d,%d to=%d,%d xy=%.6f,%.6f near=%d far=%d resident=%d walked_m=%.6f"),TransectBoundaries,PriorTile.X,PriorTile.Y,CurrentTile.X,CurrentTile.Y,M.X,M.Y,N,F,int32(Ready),WalkSum);PriorTile=CurrentTile;}
         const double Target=8.*TransectShot;
-        if(TransectStage==3){if(Progress>=Target-.35){GameKey(EKeys::W,false);InputHeld=false;TransectStage=2;Deadline=Now+60.;}return true;}
+        if(TransectStage==3){if(Progress>=Target-.35){ReleaseKeys();SuppressInput(true);StableFrames=0;StableFrame=0;TransectStage=2;Deadline=Now+60.;}return true;}
         if(TransectStage==2){
-            if(Walker->GetVelocity().Size2D()>5.)return true;
+            if(!InputSuppressed||InputHeld)return Abort(TEXT("station input lease lost"));
+            if(!SettledFrame())return true;
             if(FMath::Abs(Progress-Target)>1.15)return Abort(TEXT("actual stopped view missed station"));
             int32 N=0,F=0;if(!Site->StudioCoverageResident(M,N,F))return true;
             if(!TransectReady.Poll(FString::Printf(TEXT("CanopyTransect%d"),TransectShot)))return true;
@@ -280,13 +290,18 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             UE_LOG(LogTemp,Display,TEXT("STUDIO_CANOPY_TRANSECT_LIGHT sample=%d values=%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f"),TransectShot,LightRead[0],LightRead[1],LightRead[2],LightRead[3],LightRead[4],LightRead[5],LightRead[6],LightRead[7],LightRead[8],LightRead[9],LightRead[10]);
             const auto Eye=PC->PlayerCameraManager->GetCameraLocation();const auto Aim=PC->PlayerCameraManager->GetCameraRotation();
             UE_LOG(LogTemp,Display,TEXT("STUDIO_CANOPY_TRANSECT_SHOT sample=%d planned_m=%.3f progress_m=%.6f cross_m=%.6f light=%.6f eye=%.5f,%.5f,%.5f rot=%.5f,%.5f,%.5f fov=%.5f walked_m=%.6f grounded=1 actual_input=%d"),TransectShot,Target,Progress,Cross,PlannedLight[TransectShot*4],Eye.X,Eye.Y,Eye.Z,Aim.Pitch,Aim.Yaw,Aim.Roll,PC->PlayerCameraManager->GetFOVAngle(),WalkSum,int32(TransectShot>0));
+            MotionOwner->LockCapture();StableFrame=0;StableFrames=0;
             FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Screenshots")/FString::Printf(TEXT("StudioCanopyTransect%d.png"),TransectShot),true,false);
             TransectStage=4;Deadline=Now+60.;return true;
         }
         if(TransectStage==4){
-            if(TransectShot==4){if(WalkSum<30.||TransectBoundaries<1||TransectFrames<25)return Abort(TEXT("continuous dry route proof insufficient"));
-                UE_LOG(LogTemp,Display,TEXT("STUDIO_CANOPY_TRANSECT PASS stations=5 diagnostic_relocations=%d candidate=%d post_commit_relocations=0 continuous_frames=%llu walked_m=%.6f boundaries=%d optical_cover=0 release=0"),AdmissionRelocations,CandidateIndex,TransectFrames,WalkSum,TransectBoundaries);FPlatformMisc::RequestExit(false);return false;}
-            ++TransectShot;GameKey(EKeys::W,true);InputHeld=true;TransectStage=3;Deadline=Now+25.;return true;
+            if(!InputSuppressed||InputHeld)return Abort(TEXT("capture input lease lost"));
+            if(!SettledFrame())return true;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_CANOPY_TRANSECT_CAPTURE_HOLD sample=%d owner_events=%llu drift_m=%.6f fresh_stable_frames=%d suppressed=1 actual_owner=1"),TransectShot,MotionOwner->Events(),MotionOwner->CaptureDriftM(),StableFrames);
+            MotionOwner->UnlockCapture();
+            if(TransectShot==4){if(WalkSum<30.||TransectBoundaries<1||TransectFrames<25||MotionOwner->Events()<25)return Abort(TEXT("continuous dry route proof insufficient"));
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_CANOPY_TRANSECT PASS stations=5 diagnostic_relocations=%d candidate=%d post_commit_relocations=0 continuous_frames=%llu movement_owner_events=%llu max_owner_sim_seconds=%.6f max_owner_move_m=%.6f walked_m=%.6f boundaries=%d optical_cover=0 release=0"),AdmissionRelocations,CandidateIndex,TransectFrames,MotionOwner->Events(),MotionOwner->MaximumSimSeconds(),MotionOwner->MaximumMoveM(),WalkSum,TransectBoundaries);EndMotion();FPlatformMisc::RequestExit(false);return false;}
+            ++TransectShot;SuppressInput(false);if(PC->IsMoveInputIgnored())return Abort(TEXT("independent movement input suppression active"));GameKey(EKeys::W,true);InputHeld=true;TransectStage=3;Deadline=Now+25.;return true;
         }
         return Abort(TEXT("unexpected continuous canopy transect state"));
     }
