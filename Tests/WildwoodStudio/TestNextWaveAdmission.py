@@ -8,7 +8,7 @@ class NextWaveAdmission(unittest.TestCase):
     def test_normal_preview_rejects_all_private_additions(self):
         route=(R/"WildwoodStudio/StudioRoute.h").read_text()
         scope=route.split("inline bool LocalPreviewCommandScope()",1)[1].split("FPaths::NormalizeDirectoryName(Dir);",1)[0]
-        for flag in ("StudioCanopyTransect","StudioRockShelfSiteWitness","StudioRockShelfReliefTrial","StudioGroundWetFilmWitness","StudioGroundWetFilmTrial","StudioSurfaceReadback","StudioWaterLocalAirWitness","WildwoodStudioWaterLocalAirTrial"):
+        for flag in ("StudioCanopyTransect","StudioRockShelfSiteWitness","StudioRockShelfReliefTrial","StudioGroundWetFilmWitness","StudioGroundWetFilmTrial","StudioSurfaceReadback","StudioWaterLocalAirWitness","WildwoodStudioWaterLocalAirTrial","WildwoodStudioWaterLocalAirSpectrumTrial"):
             self.assertEqual(scope.count('TEXT("'+flag+'")'),1)
         self.assertIn('TEXT("StudioMaterialBuffer=")',scope)
         self.assertIn('if(FParse::Param(Args,Flag))return false',scope)
@@ -17,7 +17,9 @@ class NextWaveAdmission(unittest.TestCase):
         world=(R/"WildwoodStudio/StudioWorld.cpp").read_text()
         ground=(R/"WildwoodStudio/StudioGroundNative.cpp").read_text()
         ui=(R/"UI/WayfinderStudioCoverageReview.cpp").read_text()
+        self.assertIn("if(WaterLocalAirV4Trial&&WaterLocalAirSpectrumTrial)return false",world)
         self.assertIn("int(WaterOpticsV1Trial)+int(WaterOpticsV2Trial)+int(WaterOpticsV3Trial)+int(WaterLocalAirTrial)>1",world)
+        self.assertIn("WaterLocalAirV4Trial||WaterLocalAirSpectrumTrial",world)
         self.assertIn("if(bWetTrial&&!bWetWitness)return nullptr",ground)
         self.assertIn("if(bShelfSite&&(!FParse::Param",ground)
         self.assertIn("StudioCanopyTransectPlans(CandidatePlans)",ui)
