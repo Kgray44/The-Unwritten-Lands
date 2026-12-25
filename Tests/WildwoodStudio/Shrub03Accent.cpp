@@ -28,6 +28,7 @@ int main(){
         auto meadow=[&](double a,double b){auto s=full(a,b);s.Exposure=.95;s.Canopy=.05;return s;};
         wetTotal+=unsigned(Plan(42,x,y,admitted,RawExpected,320,wet,clear).size());shadeTotal+=unsigned(Plan(42,x,y,admitted,RawExpected,320,shade,clear).size());meadowTotal+=unsigned(Plan(42,x,y,admitted,RawExpected,320,meadow,clear).size());blockedTotal+=unsigned(Plan(42,x,y,admitted,RawExpected,320,full,[](double,double,double){return false;}).size());
     }
+    std::printf("Ranked ideal habitat actual counts all=%u A=%u min=%u max=%u variants=%zu empty=%u wet=%u shade=%u meadow=%u blocked=%u\n",total,totalA,minimum,maximum,variants.size(),empty,wetTotal,shadeTotal,meadowTotal,blockedTotal);std::fflush(stdout);
     assert(totalA>0&&totalA<total&&total>100&&total<=121*PerTile&&minimum<maximum&&variants.size()==4&&wetTotal==0&&shadeTotal==0&&meadowTotal==0&&blockedTotal==0);
     PlanDiagnostics fertile,blocked,wetEvidence;unsigned actualQueries=0;
     // A-like moist partial light with genuine physical rejection before a
