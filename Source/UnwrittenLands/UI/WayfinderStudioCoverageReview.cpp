@@ -93,7 +93,7 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
         }
         if(Stage==0){
             Release();MoveLease(true);TArray<AIsland::FStudioMixedWalkRoute> Plans;if(!Site->StudioMixedWalkPlans(Plans))return Abort(TEXT("no source planned dry mixed hardwood walk"));
-            Route=Plans[0];if(Route.Points.Num()<3||((Hanami&&!LongHanami)?(Route.Points.Num()!=5||Route.Length<28.||Route.Length>120.):OwnerTrace?(Route.Points.Num()!=50||Route.Length<100.||Route.Length>110.):(Route.Length<200.||Route.Length>300.)))return Abort(TEXT("invalid actual planned walk length"));
+            Route=Plans[0];if(Route.Points.Num()<3||((Hanami&&!LongHanami)?(Route.Points.Num()!=5||Route.Length<28.||Route.Length>120.):OwnerTrace?(Route.Points.Num()!=58||Route.Length<120.||Route.Length>135.):(Route.Length<200.||Route.Length>300.)))return Abort(TEXT("invalid actual planned walk length"));
             FVector Seat;if(!Site->StudioCoverageSeat(Route.Points[0],Walker,Seat)||!Walker->TeleportTo(Seat,FRotator::ZeroRotator,false,false))return Abort(TEXT("initial mixed route physical seat failed"));
             InitialFirstPerson=PC->ProvinceFirstPerson();ViewRetryAt=0.;GateLogAt=0.;
             Walker->GetCharacterMovement()->StopMovementImmediately();SetStage(1,120.);return true;
@@ -144,7 +144,7 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
                 if(!Contact.bValid||Contact.Water.Valid||FVector2D::Distance(M,Route.Points[Leg])>.75)return Abort(TEXT("long Hanami actual grounded checkpoint mismatch"));
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LONG_CHECKPOINT frame=%llu index=%d xy=%.6f,%.6f walked_m=%.6f near=%d canopy=%d full_resident=%d actual_ground=1 capture=0"),GFrameCounter,Leg,M.X,M.Y,Walk,Near,Far,int32(FullResident));
                 if(Leg==Route.Points.Num()-1){
-                    if((OwnerTrace?(Walk<100.||Walk>110.):(Walk<200.||Walk>300.))||Walk<Route.Length*.90||Walk>Route.Length*1.1||Motion->Events()<100)return Abort(TEXT("actual long Hanami movement insufficient"));
+                    if((OwnerTrace?(Walk<120.||Walk>135.):(Walk<200.||Walk>300.))||Walk<Route.Length*.90||Walk>Route.Length*1.1||Motion->Events()<100)return Abort(TEXT("actual long Hanami movement insufficient"));
                     UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LONG_PASS frame=%llu walked_m=%.6f legs=%d owner_events=%llu capture=0 post_commit_relocations=0 release=0"),GFrameCounter,Walk,Leg,Motion->Events());
                     Stop();FPlatformMisc::RequestExit(false);return false;
                 }
@@ -171,7 +171,7 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
             if(SegmentLength<1.||SegmentLength>25.5)return Abort(TEXT("actual segment path differs"));
             const auto Direction=Site->GetActorTransform().TransformVectorNoScale(FVector(SegmentDir.X,SegmentDir.Y,0.));
             const auto* Move=Walker->GetCharacterMovement();double Required=0.;int32 Samples=0;
-            if(!Move||Move->GetMaxSpeed()<=0.||!DryCorridor(Walker->GetActorLocation(),Direction,100.*SegmentLength/Move->GetMaxSpeed(),Required,Samples,&Why))return Abort(TEXT("actual resident dry capsule segment obstructed"));
+            if(!Move||Move->GetMaxSpeed()<=0.||!DryCorridor(Walker->GetActorLocation(),Direction,100.*SegmentLength/Move->GetMaxSpeed(),Required,Samples,&Why))return Abort(OwnerTrace?*FString::Printf(TEXT("actual resident dry capsule segment obstructed leg=%d reason=%s"),Leg,*Why):TEXT("actual resident dry capsule segment obstructed"));
             UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_SEGMENT index=%d from=%.6f,%.6f to=%.6f,%.6f actual_capsule_samples=%d required_cm=%.6f"),Leg,M.X,M.Y,Route.Points[Leg+1].X,Route.Points[Leg+1].Y,Samples,Required);
             PC->SetControlRotation(FRotator(0,Direction.Rotation().Yaw,0));MoveLease(false);if(PC->IsMoveInputIgnored())return Abort(TEXT("actual player move input suppressed"));
             if(Hanami){HanamiWall.Reset();HanamiGame.Reset();HanamiGPU.Reset();HanamiPriorFrame=0;HanamiPriorWall=0.;HanamiSkipped=0;}
