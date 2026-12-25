@@ -21,6 +21,7 @@
 #include "StudioLightingStudy.h"
 #include "StudioCC0TrialNative.h"
 #include "StudioCC0ProductionTextures.h"
+#include "StudioBermudaTrialNative.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/ExponentialHeightFogComponent.h"
@@ -62,6 +63,7 @@ struct FWildwoodStudioRun
     WildwoodStudio::FStudioReferenceKey Lighting;
     WildwoodStudio::FStudioCC0Trial CC0Trial;
     WildwoodStudio::FStudioCC0ProductionTextures CC0Textures;
+    WildwoodStudio::FStudioBermudaTrial BermudaTrial;
     using FTileMap=TMap<FIntPoint,TUniquePtr<WildwoodStudio::ForestArt::FNativeTile>>;
     FTileMap NearTiles,CanopyTiles;
     TSet<FIntPoint> FailedNear,FailedCanopy;
@@ -132,7 +134,7 @@ bool BeginBiomePopulation(FWildwoodStudioRun& Run,const UWorld* World,const Wild
     // No competing experimental physical/placement recipe or altered material.
     // Native CC0 admitted ordinary art and existing normal ground are required
     // by their existing independent gates; this flag grants neither.
-    for(const TCHAR* Flag:{TEXT("StudioRockShelfReliefTrial"),TEXT("StudioRockShelfSiteWitness"),TEXT("StudioCanopyGroundResponse"),TEXT("StudioCanopyTransect"),TEXT("StudioGroundArtTrial"),TEXT("StudioGroundArtVariations"),TEXT("StudioGrassSwardPilot"),TEXT("StudioGrassSwardLush"),TEXT("StudioFernNaturalScale"),TEXT("StudioFernScaleReadback"),TEXT("StudioSlopePockets"),TEXT("StudioSlopeShelves"),TEXT("StudioMossColonies"),TEXT("StudioLitterDrifts"),TEXT("StudioGroundWetFilmTrial"),TEXT("StudioGroundEcologyV2"),TEXT("StudioGroundEcologyV3"),TEXT("StudioSteepSlopeMaterial"),TEXT("StudioSteepSlopeMaterialV2"),TEXT("StudioSteepSlopeMaterialV3"),TEXT("StudioCC0AssetsReview"),TEXT("StudioLeafTintWitness"),TEXT("StudioSurfaceReadback"),TEXT("StudioTemporal1600"),TEXT("StudioMaterialMatched")})
+    for(const TCHAR* Flag:{TEXT("StudioRockShelfReliefTrial"),TEXT("StudioRockShelfSiteWitness"),TEXT("StudioCanopyGroundResponse"),TEXT("StudioCanopyTransect"),TEXT("StudioGroundArtTrial"),TEXT("StudioGroundArtVariations"),TEXT("StudioGrassSwardPilot"),TEXT("StudioGrassSwardLush"),TEXT("StudioFernNaturalScale"),TEXT("StudioFernScaleReadback"),TEXT("StudioBermudaNearTrial"),TEXT("StudioSlopePockets"),TEXT("StudioSlopeShelves"),TEXT("StudioMossColonies"),TEXT("StudioLitterDrifts"),TEXT("StudioGroundWetFilmTrial"),TEXT("StudioGroundEcologyV2"),TEXT("StudioGroundEcologyV3"),TEXT("StudioSteepSlopeMaterial"),TEXT("StudioSteepSlopeMaterialV2"),TEXT("StudioSteepSlopeMaterialV3"),TEXT("StudioCC0AssetsReview"),TEXT("StudioLeafTintWitness"),TEXT("StudioSurfaceReadback"),TEXT("StudioTemporal1600"),TEXT("StudioMaterialMatched")})
         if(FParse::Param(Args,Flag))return false;
     FString LeafEndpoint;if(FParse::Value(Args,TEXT("StudioLeafTintEndpoint="),LeafEndpoint))return false;
     const FString File=Dir/TEXT("BiomeRecipe.txt");
@@ -382,6 +384,7 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
         if(Canopy&&Run.Crowns.GeologicalLayers)UE_LOG(LogTemp,Display,TEXT("STUDIO_GEOLOGY_ADMISSION tile=%d,%d sampled=%u habitat=%u roll_rejected=%u fit_rejected=%u clearance_rejected=%u"),Key.X,Key.Y,Plan.GeologySampled,Plan.GeologyHabitat,Plan.GeologyRollRejected,Plan.GeologyFitRejected,Plan.GeologyClearanceRejected);
     }
     Tiles.Add(Key,MoveTemp(Tile));
+    Run.BermudaTrial.Remember(Key,Canopy,Plan);
     if(!Canopy&&Plan.GrassSwardTier){
         UE_LOG(LogTemp,Display,TEXT("STUDIO_GRASS_SWARD_TILE tile=%d,%d tier=%u target=%u requested=%u actual=%u parents=%u suitable_m2=%.6f ellipse_sum_m2=%.6f ordinary=%d total=%d cap=%u actual_tile_build=1 optical_cover=0"),Key.X,Key.Y,Plan.GrassSwardTier,Plan.GrassSwardTarget,Plan.GrassSwardRequested,Plan.GrassSwardAccepted,Plan.GrassSwardParents,Plan.GrassSwardAreaM2,Plan.GrassSwardEnvelopeM2,int32(Plan.Items.size()-Plan.GrassSwardAccepted),int32(Plan.Items.size()),WildwoodStudio::Ecology::GrassSwardCap(Plan.GrassSwardTier));
     }
@@ -457,6 +460,7 @@ bool AIsland::BuildStudio()
     if(!Run.WindMode.Begin(*GetWorld()))return false;
     FString CrownError;
     if(!WildwoodStudio::ForestArt::MeasureNativeCrowns(Run.Crowns,CrownError,Run.WindMode)){UE_LOG(LogTemp,Error,TEXT("STUDIO_ART crown admission failed: %s"),*CrownError);Run.WindMode.End();return false;}
+    if(!Run.BermudaTrial.Begin(*this,Run.Crowns.CC0Production)){UE_LOG(LogTemp,Error,TEXT("STUDIO_BERMUDA_FAILED exact private approval, scope or asset/render UV unavailable"));return false;}
 #if UE_BUILD_DEVELOPMENT && !WITH_EDITOR
     if(FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioCookProof"))&&FApp::IsUnattended()){
         FString PaletteError;
@@ -721,6 +725,10 @@ void AIsland::AdvanceStudio(float Delta)
     WildwoodStudio::ForestArt::SetStudioWind(*GetWorld(),WindAt(Now));
     const FVector Local=GetActorTransform().InverseTransformPosition(Walker->GetActorLocation());
     const FIntPoint Focus=TileAt(FVector2D(Local.X*.01,Local.Y*.01));
+    if(Run.BermudaTrial.Active&&Surface){
+        const auto Sample=[&](double X,double Y){return ArtSite(Run,X,Y);};
+        Run.BermudaTrial.Advance(*this,*Surface,FVector2D(Local.X*.01,Local.Y*.01),Run.SpawnM,Run.SpawnYaw,Now,Run.PopulationSeed,Run.Crowns,Sample);
+    }
     constexpr int32 NearRadius=4,CanopyRadius=14,Bound=int32(StudioExtent/16.);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     const TCHAR* StreamArgs=FCommandLine::Get();FString StreamDir;
@@ -798,6 +806,7 @@ void AIsland::AdvanceStudio(float Delta)
             UE_LOG(LogTemp,Display,TEXT("STUDIO_ART_RETIRE tile=%d,%d canopy=%d pose=%08x ids=%016llx"),It.Key().X,It.Key().Y,int32(&Tiles==&Run.CanopyTiles),It.Value()->PoseDigest,It.Value()->IdDigest);
             if(&Tiles==&Run.NearTiles)Run.GroundLife.RetireTile(It.Key(),*It.Value());
             else Run.GroundLife.ReleaseArt(*It.Value());
+            Run.BermudaTrial.Forget(*this,It.Key(),&Tiles==&Run.CanopyTiles);
             WildwoodStudio::ForestArt::RetireTile(*this,*It.Value());It.RemoveCurrent();return true;
         }
         return false;
@@ -813,6 +822,7 @@ void AIsland::EndStudio()
 {
     if(!StudioRun)return;
     StudioRun->FinishCanopyPlanning();
+    StudioRun->BermudaTrial.End(*this);
     StudioRun->GroundLife.End();
     StudioRun->CC0Trial.End();
     StudioRun->CC0Textures.End();

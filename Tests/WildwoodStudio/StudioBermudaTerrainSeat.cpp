@@ -28,5 +28,7 @@ int main(){
   auto Crater=[&](double X,double Y){auto H=Flat(X,Y);H.HeightM+=.06*std::sin(X*40.)*std::cos(Y*40.);return H;};auto R=Build(0,0,102,RootData,true,Crater,Light,Patch,Clear,Clear);assert(R.Seats.empty()&&R.FitRejected>0);
   auto Adj=Build(-1,0,102,RootData,true,Flat,Light,Patch,Clear,Clear);for(const auto& S:Adj.Seats)for(const auto& V:P.Seats)assert(S.Id!=V.Id&&std::hypot(S.X-V.X,S.Y-V.Y)>=2.*OuterRadiusM);
   std::vector<Seat> Pool=P.Seats;Pool.insert(Pool.end(),Adj.Seats.begin(),Adj.Seats.end());auto Resident=Near(Pool,5.,5.,{});assert(Resident.size()<=NearCap);assert(Near(Pool,100.,100.,{}).empty());
+  std::vector<Seat> Dense;for(unsigned I=0;I<100;++I){Seat S;S.Id=I+1;S.X=double(I)*.01;Dense.push_back(S);}assert(Near(Dense,0.,0.,{}).size()==NearCap);
+  Seat Fringe;Fringe.Id=999;Fringe.X=11.;assert(Near({Fringe},0.,0.,{}).empty());assert(Near({Fringe},0.,0.,{999}).size()==1);assert(Near({Fringe},-2.,0.,{999}).empty());
   std::cout<<"Exact private roots="<<RootData.Roots.size()<<" plan seats="<<P.Seats.size()<<" curved fit rejected="<<R.FitRejected<<'\n';
 }
