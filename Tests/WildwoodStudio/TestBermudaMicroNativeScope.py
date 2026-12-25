@@ -10,6 +10,15 @@ class MicroNativeScope(unittest.TestCase):
         self.assertIn('WayfinderTest-Studio-Coverage-Bermuda-Micro-',self.cpp)
         self.assertIn('StudioBermudaMicroPacking', (S/"StudioRoute.h").read_text())
         self.assertIn('SealCount=0', (S/"BermudaMicroPatchSources.h").read_text())
+    def test_private_union(self):
+        for name in ("StudioGroundNative.cpp","StudioShrubOpticalNative.cpp"):
+            text=(S/name).read_text()
+            self.assertIn('TEXT("StudioBermudaMicroPacking")',text)
+            self.assertIn('TEXT("StudioFernMotionBuffer=")',text)
+        self.assertIn('TEXT("StudioFernMotionBuffer=")',self.cpp)
+        self.assertIn('TEXT("StudioBermudaMicroPacking")',(S/"StudioSSSTrial.h").read_text())
+        self.assertNotIn('TEXT("StudioBermudaMicroPacking")',(S/"StudioReviewedPreviewNative.cpp").read_text())
+        self.assertNotIn('TEXT("StudioFernMotionBuffer")',(S/"StudioReviewedPreviewNative.cpp").read_text())
     def test_actual_render_buffer_membership_and_corner_ownership(self):
         self.assertIn('L.IndexBuffer.GetAllowCPUAccess()',self.cpp)
         self.assertIn('Ordinals[A]!=Ordinals[B]||Ordinals[A]!=Ordinals[C]',self.cpp)

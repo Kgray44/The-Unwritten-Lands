@@ -21,6 +21,7 @@ inline Arm Selection(const UWorld* World)
     if((FParse::Param(Args,TEXT("StudioFernMotionBuffer"))&&!FernBufferRequested)||
         (FernBufferRequested&&(!FernTrial||!FernMotion||(FernMotionBuffer!=TEXT("BaseColor")&&FernMotionBuffer!=TEXT("ShadingModel")))))return Arm::Invalid;
     if(!FParse::Param(Args,TEXT("StudioGroundSSSControl")))return Clean||FernTrial||FernMotion?Arm::Invalid:Arm::Ordinary;
+    if(FParse::Param(Args,TEXT("StudioBermudaMicroPacking")))return Arm::Invalid;
     FString Dir,Name;
     if(FernTrial){
         FString EV,Transport;

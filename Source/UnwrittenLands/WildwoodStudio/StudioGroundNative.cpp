@@ -149,9 +149,10 @@ UMaterialInterface* GroundMaterial()
         for(const TCHAR* Flag:{TEXT("WildwoodStudioGroundTrial"),TEXT("WildwoodStudioProject"),TEXT("SaveToUserDir"),TEXT("WaymarkTest"),TEXT("RenderOffscreen"),
             TEXT("WildwoodStudioCoverage"),TEXT("StudioLightingReadback"),TEXT("StudioHydraulicWitness"),TEXT("StudioHydraulicCloseWitness"),TEXT("StudioSeatWitness")})
             if(!FParse::Param(Args,Flag))return nullptr;
+        FString FernBuffer;if(FParse::Value(Args,TEXT("StudioFernMotionBuffer="),FernBuffer))return nullptr;
         for(const TCHAR* Flag:{TEXT("StudioMaterialMatched"),TEXT("StudioSurfaceReadback"),TEXT("StudioGroundWetFilmWitness"),TEXT("StudioGroundWetFilmTrial"),
             TEXT("StudioGroundArtTrial"),TEXT("StudioGroundArtVariations"),TEXT("StudioGroundAccentMacro"),TEXT("StudioGroundAccentMotion"),TEXT("StudioSlopePockets"),
-            TEXT("StudioSlopeShelves"),TEXT("StudioGrassSwardPilot"),TEXT("StudioGrassSwardLush"),TEXT("StudioBermudaNearTrial"),TEXT("StudioBermudaMeasuredPacking"),TEXT("StudioShrub03OpticalWitness"),TEXT("StudioFernTransmissionTrial"),TEXT("StudioFernTransmissionMotion"),TEXT("StudioControlledGustDetail"),TEXT("StudioGustSurfaceBuffer"),TEXT("StudioMossColonies"),
+            TEXT("StudioSlopeShelves"),TEXT("StudioGrassSwardPilot"),TEXT("StudioGrassSwardLush"),TEXT("StudioBermudaNearTrial"),TEXT("StudioBermudaMicroPacking"),TEXT("StudioBermudaMeasuredPacking"),TEXT("StudioShrub03OpticalWitness"),TEXT("StudioFernTransmissionTrial"),TEXT("StudioFernTransmissionMotion"),TEXT("StudioControlledGustDetail"),TEXT("StudioGustSurfaceBuffer"),TEXT("StudioFernMotionBuffer"),TEXT("StudioMossColonies"),
             TEXT("StudioCanopyGroundResponse"),TEXT("StudioCanopyTransect"),TEXT("StudioGroundTransmissionWitness"),TEXT("StudioTemporal1600"),TEXT("StudioWaterWeatherWitness"),
             TEXT("StudioWaterGustSeries"),TEXT("StudioWaterLocalAirWitness"),TEXT("StudioControlledGustFront"),TEXT("StudioTransportSequence"),TEXT("StudioHighlightContrastWitness"),
             TEXT("StudioDirectKeyWitness"),TEXT("StudioLeafTintWitness"),TEXT("StudioBiomePopulationTrial"),TEXT("WildwoodStudioWaterOpticsTrial"),
