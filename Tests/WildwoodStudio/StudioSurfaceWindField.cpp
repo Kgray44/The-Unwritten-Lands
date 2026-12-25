@@ -1,5 +1,6 @@
 #include "../../Source/UnwrittenLands/WildwoodStudio/StudioSurfaceWindField.h"
 #include <cassert>
+#include "../../Source/UnwrittenLands/WildwoodStudio/StudioControlledGustFront.h"
 #include <cstdio>
 using namespace WildwoodStudio::SurfaceWind;
 int main(){
@@ -26,6 +27,36 @@ int main(){
     assert(Compatible(A,B));double Blend=-1.;
     assert(BlendAt(A,B,2.75,Blend)&&std::abs(Blend-.5)<1.e-10);
     assert(!BlendAt(A,B,3.51,Blend));
+    Field DetailA,DetailB;
+    assert(DetailA.Build(20.,8.,2.,Admitted,4.)&&DetailB.Build(20.,8.,2.25,Admitted,4.));
+    assert(DetailA.OriginX==4.&&DetailA.OriginY==-8.&&DetailA.GridSpacingM==4.&&DetailA.DisplayDelayS==.25&&DetailA.ValidCount==81);
+    assert(DetailA.Query(14.,6.,2.,Id).Valid&&DetailA.Query(29.179,11.060,2.,Id).Valid);
+    assert(!Compatible(A,DetailB)&&Compatible(DetailA,DetailB)&&BlendAt(DetailA,DetailB,2.375,Blend)&&std::abs(Blend-.5)<1.e-10);
+    Field Invalid;assert(!Invalid.Build(20.,8.,2.,Admitted,3.));
+    // Controlled pulse at the same actual wet-station coordinates, ideal
+    // snapshot cadence only. Compare reconstruction against shared input,
+    // not an optical/rendered claim.
+    namespace Pulse=WildwoodStudio::ControlledGustFront;
+    const auto PulseRead=[&](double X,double Y,double T){
+        const double G=Pulse::Envelope(X,Y,T);return Node{true,true,Id,T,X,Y,3.*(1.+.12*G),1.*(1.+.12*G),G,24.};
+    };
+    auto Error=[&](double Spacing,double Period,double CX,double CY){
+        double Sum=0.;
+        for(int K=5;K<240;++K){
+            const double T=.1*K,Delayed=T-Period,Previous=std::floor(Delayed/Period)*Period,NextT=Previous+Period;
+            Field P0,P1;assert(P0.Build(CX,CY,Previous,PulseRead,Spacing)&&P1.Build(CX,CY,NextT,PulseRead,Spacing));
+            const double BlendT=(Delayed-Previous)/Period;
+            for(int J=0;J<3;++J){
+                const double X=14.+8.*J*Pulse::Ux,Y=6.+8.*J*Pulse::Uy;
+                const auto V0=P0.Query(X,Y,Previous,Id),V1=P1.Query(X,Y,NextT,Id);
+                assert(V0.Valid&&V1.Valid);
+                const double Err=V0.Gust*(1.-BlendT)+V1.Gust*BlendT-Pulse::Envelope(X,Y,T);
+                Sum+=Err*Err;
+            }
+        }
+        return Sum;
+    };
+    assert(Error(4.,.25,20.,8.)<.5*Error(8.,.5,32.,24.));
     const auto Packed=Pixels(A);const auto& N=A.Nodes[0];
     assert(Packed[0][0]==float(N.WindX)&&Packed[0][1]==float(N.WindY)&&Packed[0][2]==float(N.FetchM)&&Packed[0][3]==1.f);
     const auto Gapped=Pixels(Gap);assert(Gapped[40][3]==0.f&&Gapped[40][0]==0.f);

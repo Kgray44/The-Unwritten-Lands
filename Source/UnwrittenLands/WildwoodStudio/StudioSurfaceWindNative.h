@@ -3,6 +3,7 @@
 #include "../Horizon.h"
 #include "../Atmosphere/LivingField.h"
 #include "StudioSurfaceWindField.h"
+#include "StudioControlledGustFrontNative.h"
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
 #include "Misc/App.h"
@@ -42,12 +43,25 @@ inline Node SampleOwnerNode(const AIsland& Isle,double X,double Y,double T,doubl
         });
         N.Valid=true;return N;
 }
+inline bool DetailRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioControlledGustDetail"));}
+inline bool DetailScope(const AIsland& Isle){
+    if(!DetailRequested()||!GustFrontWitness::Scope(Isle.GetWorld(),Isle.HasAuthority()))return false;
+    FString Expected;
+    // Exact previously proven physical corridor, no moving camera/ROI anchor.
+    return FParse::Value(FCommandLine::Get(),TEXT("StudioGustCorridorCandidate="),Expected)&&Expected==TEXT("1");
+}
 inline bool BuildOwnerGrid(const AIsland& Isle,const FVector& WorldCenter,Field& Grid){
     if(!WitnessScope(Isle.GetWorld(),Isle.HasAuthority()))return false;
     const auto* Clock=Isle.GetWorld()->GetGameState();
     const double Time=Clock?Clock->GetServerWorldTimeSeconds():Isle.GetWorld()->GetTimeSeconds();
     const auto OwnerMean=Isle.WindAt(Time);
     const auto Sample=[&](double X,double Y,double T){return SampleOwnerNode(Isle,X,Y,T,WorldCenter.Z,OwnerMean);};
+    if(DetailRequested()){
+        if(!DetailScope(Isle))return false;
+        // 32m diagnostic grid centered on fixed world geography. All three
+        // previously proven 3m wet station patches lie strictly inside.
+        return Grid.Build(20.,8.,Time,Sample,4.);
+    }
     return Grid.Build(WorldCenter.X*.01,WorldCenter.Y*.01,Time,Sample);
 }
 inline bool Read(const AIsland& Isle,const FVector& WorldCenter,const FString& Stage){
