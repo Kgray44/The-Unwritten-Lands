@@ -14,6 +14,12 @@ class OrganicBeds(unittest.TestCase):
   for path in ("StudioGroundNative.cpp","StudioShrubOpticalNative.cpp","StudioSSSTrial.h"):
    self.assertIn('TEXT("StudioBermudaOrganicBeds")',(S/path).read_text())
   self.assertNotIn('TEXT("StudioBermudaOrganicBeds")',(S/"StudioReviewedPreviewNative.cpp").read_text())
+ def test_independent_shrub_selectors_excluded(self):
+  for name in ("StudioBermudaTrialNative.cpp","StudioGroundNative.cpp","StudioSSSTrial.h"):
+   source=(S/name).read_text()
+   for flag in ("StudioShrubMotionBuffer","StudioShrubStemBearing"):
+    self.assertIn('TEXT("'+flag+'=")',source)
+    self.assertIn('TEXT("'+flag+'")',source)
  def test_root_geometry_and_budget(self):
   s=(S/"BermudaOrganicBeds.h").read_text()
   for token in ("PitchM=.25","MinRootSeparationM=.008","SourceCoreMaskedFraction=.402997","R.Local","A.BottomX","A.BottomY","Roots.Clears(Points)","Roots.Add(Points)","{TileUnits,TileTriangles,TileRoots}","FitAt(Part"):
