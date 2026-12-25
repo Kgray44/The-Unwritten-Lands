@@ -45,6 +45,23 @@ public:
             const double Light=std::clamp(double(C.Exposure)*(1.-double(C.Closure)*.55),0.,1.);
             const double Soil=std::clamp((1.-Physical.RockPotential)*(.45+.55*Physical.Moisture),0.,1.);
             Out.Biome.Flower=std::clamp(Soil*(.30+.70*Light),0.,1.);
+            if(HanamiSpringFloor::Named(Data->Name)){
+                double Strength=0.;for(std::size_t I=0;I<S.RegionCount;++I)
+                    Strength+=S.RegionWeights[I].Weight*HanamiSpringFloor::RegionStrength(S.RegionWeights[I].RegionId);
+                Strength=std::clamp(Strength,0.,1.);Out.Biome.HanamiFloor=Strength;
+                const double Patch=ForestArt::Region(X,Y,7.2,Key,0x48414e41ull),Local=ForestArt::Region(X,Y,2.8,Key,0x18f7ull);
+                const auto W=HanamiSpringFloor::Weights(Physical.Moisture,Physical.Exposure,1.-double(C.Closure),Physical.RockPotential,Patch,Local);
+                // Existing mapped role admission remains the only writer.
+                // Keep enough grass/fern/flowers on actual planned light
+                // response instead of filtering most new colonies away.
+                using HanamiSpringFloor::Mix;
+                Out.Biome.Grass=Mix(Out.Biome.Grass,std::clamp(.35+.65*W.Grass,0.,1.),Strength);
+                Out.Biome.Fern=Mix(Out.Biome.Fern,std::clamp(.25+.75*W.Fern,0.,1.),Strength);
+                Out.Biome.Flower=Mix(Out.Biome.Flower,std::clamp(.18+.82*W.Flowers,0.,1.),Strength);
+                Out.Biome.Shrub=Mix(Out.Biome.Shrub,std::clamp(.18+.82*W.Shrub,0.,1.),Strength);
+                Out.Biome.Moss=Mix(Out.Biome.Moss,std::clamp(.18+.82*W.Moss,0.,1.),Strength);
+                Out.Biome.Litter=Mix(Out.Biome.Litter,std::clamp(.20+.80*W.Litter,0.,1.),Strength);
+            }
         }
         return Out;
     }

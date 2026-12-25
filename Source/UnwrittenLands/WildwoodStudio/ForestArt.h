@@ -12,6 +12,7 @@
 #include "GrassSward.h"
 #include "FernNaturalSelection.h"
 #include "GroundArtCandidate.h"
+#include "HanamiSpringFloor.h"
 namespace WildwoodStudio::ForestArt
 {
 // Authored assembly grammar, separate from the original Wildwood generation.
@@ -31,7 +32,7 @@ struct BiomeTargets
 {
     bool Active=false;
     double Conifer=0.,Hardwood=0.,Pioneer=0.,Wetwood=0.,Density=0.,Closure=0.,Age=0.;
-    double Shrub=0.,Grass=0.,Fern=0.,Moss=0.,Litter=0.,Deadwood=0.,SignatureUnbound=0.,YoshinoShare=0.,Flower=-1.; // negative = legacy map grammar; non-negative = explicit floral habitat
+    double Shrub=0.,Grass=0.,Fern=0.,Moss=0.,Litter=0.,Deadwood=0.,SignatureUnbound=0.,YoshinoShare=0.,Flower=-1.,HanamiFloor=0.; // negative = legacy map grammar; non-negative = explicit floral habitat
 };
 struct Site
 {
@@ -1408,11 +1409,17 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
         const double region=Region(x+warpX,y+warpY,8.5,seed,0x9231ull),local=Region(x,y,2.8,seed,0x18f7ull);
         const double roll=Unit(k^0x22b1ull);if(roll>.90)continue;
         const Site h=sample(x,y);
-        const bool canopyResponse=layered&&metrics->CanopyGroundResponse;
+        const bool hanami=h.Biome.Active&&h.Biome.HanamiFloor>0.&&metrics&&metrics->Yoshino&&metrics->Valid();
+        const bool canopyResponse=(layered&&metrics->CanopyGroundResponse)||hanami;
         double light=-1.,admission=MassHabitat(h,region,local,layered);Role selected=Role::Count;
         if(canopyResponse&&Safe(h,.57,1.4)&&!h.Wet&&h.WaterDepthM<=.001){
             light=GroundLightAt(x,y,h,*metrics,crowns,midstory);
-            const auto response=Ecology::GroundCommunity(h,light,region,local,admission);
+            auto response=Ecology::GroundCommunity(h,light,region,local,admission);
+            if(hanami){
+                bool flowerSource=false;for(unsigned V=0;V<Variants(Role::Flower);++V)flowerSource|=metrics->Scan(Role::Flower,V)!=nullptr;
+                const double blossoms=Region(x+warpX,y+warpY,7.2,seed,0x48414e41ull);
+                response=HanamiSpringFloor::Compose(h,light,blossoms,local,h.Biome.HanamiFloor,response,flowerSource);
+            }
             admission=response.RootedAdmission();
             if(roll<response.Grass)selected=Role::Grass;
             else if(roll<response.Grass+response.Fern)selected=Role::Fern;

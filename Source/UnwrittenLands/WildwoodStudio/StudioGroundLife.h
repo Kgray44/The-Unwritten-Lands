@@ -35,8 +35,13 @@ std::vector<Litter> Plan(std::uint64_t seed,int tx,int ty,const Sampler& sample,
         if(random(2)>Sat((.10+.44*shelter+.17*moisture)*(.32+.98*bed)))continue;
         const double kind=random(3);
         const double twig=.12+.13*(1.-bed),stick=twig+.06;
-        const double needle=stick+.27+.14*(1.-moisture);
-        const double leaf=needle+.25+.08*moisture;
+        double Spring=0.;
+        if constexpr(requires{s.Biome.HanamiFloor;})Spring=Sat(s.Biome.HanamiFloor);
+        // Broadleaf blossom woodland retains twig and needle texture, but
+        // darker authentic broadleaf litter dominates sheltered cherry
+        // pockets. Existing source types and cap remain unchanged.
+        const double needle=stick+(.27+.14*(1.-moisture))*(1.-.62*Spring);
+        const double leaf=needle+.25+.08*moisture+.24*Spring;
         const unsigned code=kind<twig?407u:kind<stick?408u:kind<needle?405u:kind<leaf?404u:409u;
         const auto* form=Verdant::Arbor::Litter::Find(code);
         if(!form||s.Slope>form->MaxGrade)continue;
