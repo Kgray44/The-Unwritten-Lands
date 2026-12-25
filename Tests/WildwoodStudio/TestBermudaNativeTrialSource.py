@@ -50,7 +50,8 @@ class BermudaNativeTrial(unittest.TestCase):
   light=self.world.split('bool AIsland::StudioMacroLighting(',1)[1].split('bool AIsland::StudioHydraulicWaterWitness(',1)[0]
   for token in ('#if WITH_EDITOR && UE_BUILD_DEVELOPMENT','StudioBermudaOpticalWitness','StudioBermudaNearTrial','StudioLightingReadback','StudioRun->BermudaTrial.Active','!StudioRun->BermudaTrial.Failed','HasAuthority()','NM_Standalone','!WildwoodStudio::LocalPreviewRequested()','D:/UnwrittenLands/Tests','WayfinderTest-Studio-Coverage-Bermuda-','!Sun.IsValid()','!Fill.IsValid()','!Mist.IsValid()','!FMath::IsFinite(Value)','Sun->Intensity','Fill->Intensity','Mist->FogDensity','GroundWetness(Now)'):
    self.assertIn(token,light)
-  self.assertIn('if(!BermudaOptical&&!FParse::Param(Args,TEXT("StudioGroundAccentMotion"))&&!FParse::Param(Args,TEXT("StudioCanopyTransect")))return false;',light)
+  self.assertIn('const bool ShrubOptical=WildwoodStudio::ShrubOptical::Scope(*const_cast<AIsland*>(this),ShrubDir);',light)
+  self.assertIn('if(!BermudaOptical&&!ShrubOptical&&!FParse::Param(Args,TEXT("StudioGroundAccentMotion"))&&!FParse::Param(Args,TEXT("StudioCanopyTransect")))return false;',light)
   hud=(ROOT.parent/'UI/WayfinderStudioCoverageReview.cpp').read_text(encoding='utf-8-sig')
   self.assertIn('!Site->StudioMacroLighting(Current)||Current.Num()!=11',hud)
   self.assertIn('actual sunlight/sky/fog/lens state changed',hud)

@@ -143,7 +143,7 @@ UMaterialInterface* GroundMaterial()
             bSlopeLayerDiagnostic||SequenceRequested||LocalPreviewRequested()||!FApp::IsUnattended()||!HasDir||
             !FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))||
             !FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-SteepSlope-TileableRock-ShelfPair-"))||
-            FParse::Value(Args,TEXT("StudioMaterialBuffer="),Buffer)||
+            FParse::Value(Args,TEXT("StudioMaterialBuffer="),Buffer)||FParse::Value(Args,TEXT("StudioGustSurfaceBuffer="),Buffer)||
             !FParse::Value(Args,TEXT("StudioLightTransport="),Transport)||Transport!=TEXT("baseline")||
             !FParse::Value(Args,TEXT("StudioFixedEV="),EVText)||!LexTryParseString(EV,*EVText)||!FMath::IsNearlyEqual(EV,-4.614979f,.0001f))return nullptr;
         for(const TCHAR* Flag:{TEXT("WildwoodStudioGroundTrial"),TEXT("WildwoodStudioProject"),TEXT("SaveToUserDir"),TEXT("WaymarkTest"),TEXT("RenderOffscreen"),
@@ -151,7 +151,7 @@ UMaterialInterface* GroundMaterial()
             if(!FParse::Param(Args,Flag))return nullptr;
         for(const TCHAR* Flag:{TEXT("StudioMaterialMatched"),TEXT("StudioSurfaceReadback"),TEXT("StudioGroundWetFilmWitness"),TEXT("StudioGroundWetFilmTrial"),
             TEXT("StudioGroundArtTrial"),TEXT("StudioGroundArtVariations"),TEXT("StudioGroundAccentMacro"),TEXT("StudioGroundAccentMotion"),TEXT("StudioSlopePockets"),
-            TEXT("StudioSlopeShelves"),TEXT("StudioGrassSwardPilot"),TEXT("StudioGrassSwardLush"),TEXT("StudioBermudaNearTrial"),TEXT("StudioMossColonies"),
+            TEXT("StudioSlopeShelves"),TEXT("StudioGrassSwardPilot"),TEXT("StudioGrassSwardLush"),TEXT("StudioBermudaNearTrial"),TEXT("StudioBermudaMeasuredPacking"),TEXT("StudioShrub03OpticalWitness"),TEXT("StudioFernTransmissionTrial"),TEXT("StudioFernTransmissionMotion"),TEXT("StudioControlledGustDetail"),TEXT("StudioGustSurfaceBuffer"),TEXT("StudioMossColonies"),
             TEXT("StudioCanopyGroundResponse"),TEXT("StudioCanopyTransect"),TEXT("StudioGroundTransmissionWitness"),TEXT("StudioTemporal1600"),TEXT("StudioWaterWeatherWitness"),
             TEXT("StudioWaterGustSeries"),TEXT("StudioWaterLocalAirWitness"),TEXT("StudioControlledGustFront"),TEXT("StudioTransportSequence"),TEXT("StudioHighlightContrastWitness"),
             TEXT("StudioDirectKeyWitness"),TEXT("StudioLeafTintWitness"),TEXT("StudioBiomePopulationTrial"),TEXT("WildwoodStudioWaterOpticsTrial"),
