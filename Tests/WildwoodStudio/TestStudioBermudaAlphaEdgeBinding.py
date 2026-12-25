@@ -14,6 +14,7 @@ class Binding(unittest.TestCase):
   self.assertIn('Selected->GetMaterial(0)->GetPathName()!=ExpectedAlphaMaterial',n)
   self.assertIn('!Mat||Mat->GetPathName()!=AlphaMaterial||Mat->GetBlendMode()!=BLEND_Masked||!Mat->IsTwoSided()',n)
   self.assertIn('ReadRootBuffer(*Art,RootData)',n)
+  self.assertIn('Transforms.Num()*int32(ExactTriangles),MeshPath,*Batch->GetMaterial(0)->GetPathName()',n)
  def test_actual_buffer_restore_and_full_texture_residency(self):
   u=src('UI/WayfinderStudioCoverageReview.cpp');r=src('Radiance/Raster.cpp')
   for token in ('BermudaAlphaBuffer!=TEXT("BaseColor")','!BBufferHeld()||BStage!=4','STUDIO_BERMUDA_ALPHA_BUFFER_COMMIT','BBufferPrepared=false','BPreviousBuffer','SetViewMode(VMI_Lit)','GetNumResidentMips()!=T->GetNumMips()','BermudaAlphaEdge::Diffuse(AlphaArm)','STUDIO_BERMUDA_ALPHA_EDGE_TEXTURE'):

@@ -203,7 +203,7 @@ bool FStudioBermudaTrial::Register(AActor& Owner,UPrimitiveComponent& Surface,FI
       for(const auto& O:Hits)if(O.GetComponent()==Batch)return false;
       UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_INSTANCE tile=%d,%d id=%016llx x_m=%.6f y_m=%.6f z_m=%.6f yaw=%.8f fit_max_m=%.6f root_samples=%u collision_ray_cm=%.6f query_hit=0 scale=1 visual_only=1"),Key.X,Key.Y,static_cast<uint64>(S.Id),S.X,S.Y,S.Z,S.Yaw,S.MaxResidualM,2*ExactRoots,FVector::Dist(Hit.ImpactPoint,Bottom));
     }
-    UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_TILE tile=%d,%d actual=%d source_triangles=%d no_collision=1 nav=0 overlap=0 pawn_query=0 mesh=%s material=%s"),Key.X,Key.Y,Transforms.Num(),Transforms.Num()*int32(ExactTriangles),MeshPath,MaterialPath);
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_TILE tile=%d,%d actual=%d source_triangles=%d no_collision=1 nav=0 overlap=0 pawn_query=0 mesh=%s material=%s"),Key.X,Key.Y,Transforms.Num(),Transforms.Num()*int32(ExactTriangles),MeshPath,*Batch->GetMaterial(0)->GetPathName());
     return true;
 }
 void FStudioBermudaTrial::Advance(AActor& Owner,UPrimitiveComponent& Surface,const FVector2D& WalkerM,const FVector2D& SpawnM,double SpawnYaw,double Now,uint64 Seed,
