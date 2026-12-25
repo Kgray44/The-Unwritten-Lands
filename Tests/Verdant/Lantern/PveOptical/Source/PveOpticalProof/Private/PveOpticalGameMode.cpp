@@ -55,9 +55,39 @@ void APveOpticalGameMode::End(int32 Code,const TCHAR* Why){if(bStopped)return;bS
  for(const auto& Item:Textures)if(auto* T=Item.Get())T->SetForceMipLevelsToBeResident(0.f);
  UE_LOG(LogTemp,Display,TEXT("PVE_OPTICAL_END code=%d reason=%s prior_mode=%d restored_mode=%d release=0"),Code,Why,PriorMode,CVar(TEXT("DynamicWind.Mode")));FPlatformMisc::RequestExitWithStatus(false,uint8(Code));
 }
+// Real engine preview-derived-data bake after actual assembly dependencies
+// are ready. Never write authoring state, fabricate bone values or save assets.
+int32 APveOpticalGameMode::PrepareSource(){
+ if(!SourceMesh){
+  SourceMesh=LoadObject<USkeletalMesh>(nullptr,Package);
+  if(!SourceMesh||SourceMesh->GetPathName()!=Package)return -1;
+ }
+ const double Now=FPlatformTime::Seconds();
+ if(Now-Started>300.)return -1;
+ if(SourceMesh->IsCompiling()||!SourceMesh->HasCachedNaniteAssemblyReferences()||SourceMesh->HasAnyDependenciesCompiling())return 0;
+ auto* Meta=const_cast<UDynamicWindSkeletalData*>(SourceMesh->GetAssetUserData<UDynamicWindSkeletalData>());
+ if(!Meta||Meta->GetOuter()!=SourceMesh.Get()||!Meta->bIsEnabled||Meta->SimulationGroups.Num()!=3||SourceMesh->GetRefSkeleton().GetRawBoneNum()!=1564)return -1;
+ if(!Meta->IsCompiling()&&Meta->MeshBoneData.Num()==1564){
+  UE_LOG(LogTemp,Display,TEXT("PVE_OPTICAL_BAKE_READY actual_data=%d requests=%d assembly_cached=1 dependency_compiling=0"),Meta->MeshBoneData.Num(),BakeRequests);
+  return 1;
+ }
+ if(!Meta->IsCompiling()&&BakeRequests<2&&(LastBakeAt<0.||Now-LastBakeAt>5.)){
+  ++BakeRequests;LastBakeAt=Now;
+  // This is the exported native DynamicWind owner used from PostLoad.
+  // It caches actual assembly geometry and reference skeleton, not fake data.
+  Meta->RegenerateMeshBoneDataIfNeeded();
+  UE_LOG(LogTemp,Display,TEXT("PVE_OPTICAL_BAKE_REQUEST request=%d assembly_cached=1 actual_data=%d compiling=%d"),BakeRequests,Meta->MeshBoneData.Num(),int32(Meta->IsCompiling()));
+ }
+ if(LastBakeLog<0.||Now-LastBakeLog>5.){
+  LastBakeLog=Now;
+  UE_LOG(LogTemp,Display,TEXT("PVE_OPTICAL_BAKE_WAIT requests=%d actual_data=%d compiling=%d manager_assets=%d"),BakeRequests,Meta->MeshBoneData.Num(),int32(Meta->IsCompiling()),FAssetCompilingManager::Get().GetNumRemainingAssets());
+ }
+ if(!Meta->IsCompiling()&&BakeRequests==2&&Now-LastBakeAt>15.)return -1;
+ return 0;
+}
 bool APveOpticalGameMode::Setup(APlayerController& PC){
  auto* W=GetWorld();auto* VC=W->GetGameViewport();FVector2D Size;VC->GetViewportSize(Size);if(!PC.IsLocalController()||Size.X!=Width||Size.Y!=Height||CVar(TEXT("r.Nanite.AllowVoxels"))!=1||CVar(TEXT("r.Nanite.AllowAssemblies"))!=1||!ActualWind(W))return false;
- SourceMesh=LoadObject<USkeletalMesh>(nullptr,Package);if(!SourceMesh||SourceMesh->GetPathName()!=Package)return false;FAssetCompilingManager::Get().FinishAllCompilation();
+ if(!SourceMesh||SourceMesh->GetPathName()!=Package)return false;
  const auto* Data=SourceMesh->GetResourceForRendering();const auto* Meta=SourceMesh->GetAssetUserData<UDynamicWindSkeletalData>();UE_LOG(LogTemp,Display,TEXT("PVE_OPTICAL_ADMISSION loaded=1 compiling=%d native_data=%d nanite=%d metadata=%d groups=%d bones=%d wind_data=%d"),int32(SourceMesh->IsCompiling()),int32(Data!=nullptr),int32(Data&&Data->HasValidNaniteData()),int32(Meta!=nullptr),Meta?Meta->SimulationGroups.Num():0,SourceMesh->GetRefSkeleton().GetRawBoneNum(),Meta?Meta->MeshBoneData.Num():0);if(SourceMesh->IsCompiling()||!Data||!Data->HasValidNaniteData()||!Data->NaniteResourcesPtr||!Meta||Meta->IsCompiling()||!Meta->bIsEnabled||Meta->SimulationGroups.Num()!=3||!SourceMesh->GetSkeleton())return false;
  const auto& Ref=SourceMesh->GetRefSkeleton();const int32 N=Ref.GetRawBoneNum();if(N!=1564||Meta->MeshBoneData.Num()!=N)return false;
  int32 TrunkGroup=INDEX_NONE;for(int32 G=0;G<3;++G)if(Meta->SimulationGroups[G].bIsTrunkGroup){if(TrunkGroup!=INDEX_NONE)return false;TrunkGroup=G;}if(TrunkGroup==INDEX_NONE)return false;
@@ -103,4 +133,4 @@ bool APveOpticalGameMode::Capture(APlayerController& PC){FVector ActualEye;FRota
  const FVector Points[]={Root,Trunk,AParent,ATip,BParent,BTip};for(int32 I=0;I<6;++I){if((View==1&&(I<2||I>3))||(View==2&&I<4))continue;FVector2D P;if(!PC.ProjectWorldLocationToScreen(Points[I],P)||P.X<40||P.X>Width-40||P.Y<40||P.Y>Height-40)return false;UE_LOG(LogTemp,Display,TEXT("PVE_OPTICAL_MARK view=%d arm=%d sample=%d marker=%d x_px=%.4f y_px=%.4f reference_bone_projection=1 actual_deformed_coordinate=0"),View,Arm,Sample,I,P.X,P.Y);}
  Pending=Folder/FString::Printf(TEXT("view%d-arm%d-frame%d.png"),View,Arm,Sample);if(IFileManager::Get().FileExists(*Pending)||FScreenshotRequest::IsScreenshotRequested())return false;CaptureFrame=GFrameCounter;UE_LOG(LogTemp,Display,TEXT("PVE_OPTICAL_FRAME view=%d arm=%d sample=%d frame=%llu size=%d,%d eye=%.6f,%.6f,%.6f aim=%.6f,%.6f,%.6f fov=%.3f normal_shadows=1"),View,Arm,Sample,CaptureFrame,Width,Height,ActualEye.X,ActualEye.Y,ActualEye.Z,ActualAim.Pitch,ActualAim.Yaw,ActualAim.Roll,Camera->GetCameraComponent()->FieldOfView);FScreenshotRequest::RequestScreenshot(Pending,false,false,false,FIntRect(),true);bPending=true;return true;}
 bool APveOpticalGameMode::Validate(){FImage Img;if(!FImageUtils::LoadImage(*Pending,Img)||Img.SizeX!=Width||Img.SizeY!=Height)return false;Img.ChangeFormat(ERawImageFormat::BGRA8,EGammaSpace::sRGB);uint8 Low=255,High=0;uint64 Visible=0;for(const FColor& P:Img.AsBGRA8()){const uint8 V=FMath::Max3(P.R,P.G,P.B);Low=FMath::Min(Low,V);High=FMath::Max(High,V);Visible+=V>10?1:0;}UE_LOG(LogTemp,Display,TEXT("PVE_OPTICAL_IMAGE view=%d arm=%d sample=%d completion_frame=%llu min=%u max=%u visible=%llu"),View,Arm,Sample,GFrameCounter,uint32(Low),uint32(High),Visible);return High-Low>20&&Visible>uint64(Width*Height/100);}
-void APveOpticalGameMode::Tick(float Dt){Super::Tick(Dt);if(bStopped)return;if(FPlatformTime::Seconds()-Started>660.){End(4,TEXT("bounded native proof timeout"));return;}auto* PC=GetWorld()->GetFirstPlayerController();if(!PC||!GetWorld()->GetGameViewport())return;if(!bReady){if(FPlatformTime::Seconds()-Started<3.)return;if(!Setup(*PC)){End(5,TEXT("exact installed sample/proxy/branch admission"));return;}bReady=true;return;}if(bPending){if(FScreenshotRequest::IsScreenshotRequested()||GFrameCounter<=CaptureFrame||!IFileManager::Get().FileExists(*Pending))return;if(!Validate()){End(6,TEXT("actual raster unavailable"));return;}bPending=false;if(++Sample>=3){Sample=0;if(++Arm>=4){Arm=0;if(++View>=3){End(0,TEXT("actual raster pending manual wood qualification"));return;}if(!SetView(*PC)){End(7,TEXT("branch view admission"));return;}}else if(!SetWind()){End(8,TEXT("world wind admission"));return;}}else{NextAt=GetWorld()->GetTimeSeconds()+.65;Stable=0;}return;}if(GetWorld()->GetTimeSeconds()>=NextAt&&PollReady()&&!Capture(*PC))End(9,TEXT("fixed native camera/source projection unavailable"));}
+void APveOpticalGameMode::Tick(float Dt){Super::Tick(Dt);if(bStopped)return;if(FPlatformTime::Seconds()-Started>660.){End(4,TEXT("bounded native proof timeout"));return;}auto* PC=GetWorld()->GetFirstPlayerController();if(!PC||!GetWorld()->GetGameViewport())return;if(!bReady){if(FPlatformTime::Seconds()-Started<3.)return;const int32 SourceReady=PrepareSource();if(SourceReady<0){End(10,TEXT("actual DynamicWind derived bake unavailable"));return;}if(SourceReady==0)return;if(!Setup(*PC)){End(5,TEXT("exact installed sample/proxy/branch admission"));return;}bReady=true;return;}if(bPending){if(FScreenshotRequest::IsScreenshotRequested()||GFrameCounter<=CaptureFrame||!IFileManager::Get().FileExists(*Pending))return;if(!Validate()){End(6,TEXT("actual raster unavailable"));return;}bPending=false;if(++Sample>=3){Sample=0;if(++Arm>=4){Arm=0;if(++View>=3){End(0,TEXT("actual raster pending manual wood qualification"));return;}if(!SetView(*PC)){End(7,TEXT("branch view admission"));return;}}else if(!SetWind()){End(8,TEXT("world wind admission"));return;}}else{NextAt=GetWorld()->GetTimeSeconds()+.65;Stable=0;}return;}if(GetWorld()->GetTimeSeconds()>=NextAt&&PollReady()&&!Capture(*PC))End(9,TEXT("fixed native camera/source projection unavailable"));}
