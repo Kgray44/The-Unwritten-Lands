@@ -95,6 +95,44 @@ public:
             }
         }
     }
+    // Fixed actual wet stations. This reads the existing uploaded pair and
+    // actual AIsland owner separately, never reapplies gust or predicts.
+    bool StationSeries(const AIsland& Isle,const UMaterialInstanceDynamic& MID,double Now) const{
+        const auto Mean=Isle.WindAt(Now);
+        constexpr double XY[3][2]={{16.,8.},{24.,8.},{32.,16.}};
+        if(!WitnessScope(Isle.GetWorld(),Isle.HasAuthority()))return false;
+        const bool PairAvailable=bBound&&Before!=INDEX_NONE&&After!=INDEX_NONE;
+        double BlendExpected=0.;
+        float Valid=0.,Blend=0.;UTexture* ReadA=nullptr;UTexture* ReadB=nullptr;FLinearColor Origin;
+        bool PairBound=false;
+        if(PairAvailable){
+            const auto& A=Slots[Before];const auto& B=Slots[After];
+            PairBound=BlendAt(A.Owner,B.Owner,Now,BlendExpected)&&
+                MID.GetTextureParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirBefore"))),ReadA)&&ReadA==A.Texture.Get()&&
+                MID.GetTextureParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirAfter"))),ReadB)&&ReadB==B.Texture.Get()&&
+                MID.GetVectorParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirGrid"))),Origin)&&Origin.Equals(FLinearColor(float(B.Owner.OriginX),float(B.Owner.OriginY),float(Field::SpacingM),float(Field::Side)),.001)&&
+                MID.GetScalarParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirValid"))),Valid)&&Valid==1.f&&
+                MID.GetScalarParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirBlend"))),Blend)&&FMath::IsNearlyEqual(double(Blend),BlendExpected,.15);
+        }
+        for(int32 I=0;I<3;++I){
+            const auto Wet=Isle.WaterAt(FVector(XY[I][0]*100.,XY[I][1]*100.,0.),Now);
+            if(!Wet.Valid)return false;
+            const auto Live=SampleOwnerNode(Isle,XY[I][0],XY[I][1],Now,Wet.SurfaceZ+50.,Mean);
+            if(!Live.Valid||!Live.Wet)return false;
+            Node Display;double ATime=0.,BTime=0.;uint32 ACRC=0,BCRC=0;double GX=0.,GY=0.;
+            if(PairBound){
+                const auto& A=Slots[Before];const auto& B=Slots[After];
+                ATime=A.Owner.Seconds;BTime=B.Owner.Seconds;ACRC=A.CRC;BCRC=B.CRC;GX=B.Owner.OriginX;GY=B.Owner.OriginY;
+                const auto Q0=A.Owner.Query(Live.X,Live.Y,ATime,Live.Id),Q1=B.Owner.Query(Live.X,Live.Y,BTime,Live.Id);
+                if(Q0.Valid&&Q1.Valid&&Q0.Wet&&Q1.Wet)
+                    Display=Interpolate(Q0,Q1,std::lerp(ATime,BTime,double(Blend)));
+            }
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_GUST_STATION station=%d xy_m=%.3f,%.3f clock=%.6f world=%llu terrain=%llu weather=%llu canopy=%llu owner_wind=%.6f,%.6f owner_gust=%.6f owner_fetch=%.3f display_valid=%d display_clock=%.6f display_wind=%.6f,%.6f display_fetch=%.3f before_t=%.6f after_t=%.6f before_crc=%08x after_crc=%08x origin=%.3f,%.3f blend=%.6f fallback=%d gpu_pixels_verified=0 flow_solved=0"),
+                I,Live.X,Live.Y,Now,uint64(Live.Id.World),uint64(Live.Id.Terrain),uint64(Live.Id.Weather),uint64(Live.Id.Canopy),Live.WindX,Live.WindY,Live.Gust,Live.FetchM,
+                int32(Display.Valid),Display.Seconds,Display.WindX,Display.WindY,Display.FetchM,ATime,BTime,ACRC,BCRC,GX,GY,Blend,int32(!Display.Valid));
+        }
+        return true;
+    }
     bool Readback(const UMaterialInstanceDynamic& MID,double Now,const FString& Stage) const{
         if(!bBound||Before==INDEX_NONE||After==INDEX_NONE)return false;
         const auto& A=Slots[Before];const auto& B=Slots[After];double Expected=0.;

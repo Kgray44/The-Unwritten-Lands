@@ -531,6 +531,14 @@ float AIsland::StudioElevation(FVector2D M) const
 bool AIsland::StudioGroundTextureReadback(const FString& Stage,bool Log) const
 {
     if(!StudioWorld||!Surface||!StudioRun)return false;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if(Stage==TEXT("WaterGustSeries")){
+        if(!Log||!FParse::Param(FCommandLine::Get(),TEXT("StudioWaterGustSeries"))||!StudioRun->LocalAirTrial||!StreamWater)return false;
+        const auto* Clock=GetWorld()->GetGameState();
+        const double ServerNow=Clock?Clock->GetServerWorldTimeSeconds():GetWorld()->GetTimeSeconds();
+        return StudioRun->LocalAirTexture.StationSeries(*this,*StreamWater,ServerNow);
+    }
+#endif
     bool ReadyGround=WildwoodStudio::GroundTextureReadback(Surface->GetMaterial(0),Stage,Log);
     if(FParse::Param(FCommandLine::Get(),TEXT("StudioGroundWetFilmWitness"))){
         const bool bWetFilmTrial=FParse::Param(FCommandLine::Get(),TEXT("StudioGroundWetFilmTrial"));

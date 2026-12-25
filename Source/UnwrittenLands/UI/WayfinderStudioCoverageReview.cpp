@@ -10,6 +10,7 @@
 #include "../Character/ExplorerCrouch.h"
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/Character.h"
+#include "GameFramework/GameStateBase.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
@@ -43,6 +44,18 @@ bool AWayfinderHUD::StudioCoverageStep(float)
        !FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Value(Args,TEXT("UserDir="),Dir)||
        !FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-")))return false;
     if(FParse::Param(Args,TEXT("StudioTransportSequence")))return StudioLightTransportStep(0.f);
+    const bool GustSeries=FParse::Param(Args,TEXT("StudioWaterGustSeries"));
+    if(GustSeries){
+        FString WeatherMode;
+        if(WildwoodStudio::LocalPreviewRequested()||!FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-WaterAB-GustSeries-"))||
+            !FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))||
+            !FParse::Param(Args,TEXT("WildwoodStudioWaterLocalAirSpectrumTrial"))||!FParse::Param(Args,TEXT("StudioWaterLocalAirWitness"))||
+            !FParse::Param(Args,TEXT("StudioWaterWeatherWitness"))||!FParse::Value(Args,TEXT("StudioWaterWeather="),WeatherMode)||
+            (WeatherMode!=TEXT("breeze")&&WeatherMode!=TEXT("calm"))||
+            !FParse::Param(Args,TEXT("StudioLightingReadback"))||!FParse::Param(Args,TEXT("StudioHydraulicWitness"))||
+            FParse::Param(Args,TEXT("StudioMaterialMatched"))||FParse::Param(Args,TEXT("StudioSurfaceReadback"))||FParse::Param(Args,TEXT("StudioRockShelfReliefTrial")))
+            {UE_LOG(LogTemp,Error,TEXT("STUDIO_COVERAGE FAIL reason=invalid_gust_series_scope"));FPlatformMisc::RequestExitWithStatus(false,1);return false;}
+    }
     const bool MatchedMaterial=FParse::Param(Args,TEXT("StudioMaterialMatched"));
     const bool GroundMacro=FParse::Param(Args,TEXT("StudioGroundAccentMacro"));
     const bool GroundMotion=FParse::Param(Args,TEXT("StudioGroundAccentMotion"));
@@ -845,6 +858,9 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         WideDiagnosticsDone=true;return true;}
         if(!IsCaptureReady(TEXT("WidePostDiagnostic")))return true;
         ReadLighting();
+        if(GustSeries&&Region==1){
+            ReviewIndex=250;ReviewAt=0.;StageDeadline=Now+90.;return true;
+        }
         if(Temporal1600){
             auto* MotionVP=GetWorld()->GetGameViewport();
             if(Region!=0||!MotionVP||!MotionVP->Viewport||MotionVP->Viewport->GetSizeXY()!=FIntPoint(2560,1600)||!PC->PlayerCameraManager)return Fail(TEXT("actual temporal viewport admission"));
@@ -856,6 +872,72 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         Shot(TEXT("Wide"));
         if(DirectKeyStudy&&Region==0){ReviewIndex=210;ReviewAt=Now+.7;StageDeadline=Now+25.;return true;}
         Next(.7);break;
+    case 250:
+    {
+        // Actual stationary Bank camera, fixed world stations, no following
+        // controller and no weather or material modifications during series.
+        static double Start=-1.,NextSample=0.,NextShot=0.,RequestedAt=0.;
+        static int32 Samples=0,Shots=0,Completed=0;
+        static FString Pending;
+        static FVector Eye,Pawn;static FRotator Aim;static float Fov=0.;
+        const auto* State=GetWorld()->GetGameState();
+        const double Clock=State?State->GetServerWorldTimeSeconds():GetWorld()->GetTimeSeconds();
+        auto* View=PC->PlayerCameraManager;
+        if(!View||!Grounded())return Fail(TEXT("gust series actual stationary camera or pawn absent"));
+        if(Start<0.){
+            if(!IsCaptureReady(TEXT("GustSeries")))return true;
+            Eye=View->GetCameraLocation();Aim=View->GetCameraRotation();Pawn=Walker->GetActorLocation();Fov=View->GetFOVAngle();
+            constexpr double Stations[3][2]={{16.,8.},{24.,8.},{32.,16.}};
+            for(int32 I=0;I<3;++I){
+                // Four physical water patch corners, projected onto actual
+                // camera. Never infer pixel ownership from texture slots.
+                FVector2D Min(1.e9,1.e9),Max(-1.e9,-1.e9);
+                for(double DX:{-1.5,1.5})for(double DY:{-1.5,1.5}){
+                    const FVector XY((Stations[I][0]+DX)*100.,(Stations[I][1]+DY)*100.,0.);
+                    const auto Contact=Site->WaterAt(XY,Clock);if(!Contact.Valid)return Fail(TEXT("gust station patch not entirely wet"));
+                    const FVector P(XY.X,XY.Y,Contact.SurfaceZ);
+                    FCollisionQueryParams Params(SCENE_QUERY_STAT(StudioGustVisibility),true);Params.AddIgnoredActor(Walker);
+                    FHitResult Hit;
+                    if(GetWorld()->LineTraceSingleByChannel(Hit,Eye,P,ECC_Visibility,Params)&&FVector::Dist(Hit.ImpactPoint,P)>5.)
+                        return Fail(TEXT("actual gust station patch occluded"));
+                    FVector2D Screen;
+                    if(!PC->ProjectWorldLocationToScreen(P,Screen,false))return Fail(TEXT("gust station projection absent"));
+                    UE_LOG(LogTemp,Display,TEXT("STUDIO_GUST_PATCH_CORNER station=%d dx_m=%.3f dy_m=%.3f screen=%.3f,%.3f"),I,DX,DY,Screen.X,Screen.Y);
+                    Min.X=FMath::Min(Min.X,Screen.X);Min.Y=FMath::Min(Min.Y,Screen.Y);
+                    Max.X=FMath::Max(Max.X,Screen.X);Max.Y=FMath::Max(Max.Y,Screen.Y);
+                }
+                const auto* VP=GetWorld()->GetGameViewport();if(!VP||!VP->Viewport)return Fail(TEXT("gust station viewport absent"));
+                const FIntPoint Size=VP->Viewport->GetSizeXY();
+                if(Min.X<2.||Min.Y<2.||Max.X>Size.X-2.||Max.Y>Size.Y-2.||(Max.X-Min.X)*(Max.Y-Min.Y)<24.)
+                    return Fail(TEXT("actual gust station patch outside viewport or too small"));
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_GUST_PATCH station=%d xy_m=%.3f,%.3f roi_bounds=%.3f,%.3f,%.3f,%.3f viewport=%d,%d projected_only=1"),I,Stations[I][0],Stations[I][1],Min.X,Min.Y,Max.X,Max.Y,Size.X,Size.Y);
+            }
+            Start=Clock;NextSample=Clock;NextShot=Clock;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_GUST_SERIES_BEGIN clock=%.6f eye=%.3f,%.3f,%.3f aim=%.5f,%.5f,%.5f fov=%.5f fixed_camera=1"),Clock,Eye.X,Eye.Y,Eye.Z,Aim.Pitch,Aim.Yaw,Aim.Roll,Fov);
+        }
+        if(FVector::Dist(Eye,View->GetCameraLocation())>1.||FVector::Dist(Pawn,Walker->GetActorLocation())>1.||
+            !Aim.Equals(View->GetCameraRotation(),.02)||!FMath::IsNearlyEqual(Fov,View->GetFOVAngle(),.01f))return Fail(TEXT("gust fixed camera or pawn moved"));
+        if(!Pending.IsEmpty()&&FPaths::FileExists(Pending)){
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_GUST_FRAME_COMPLETE index=%d clock=%.6f frame=%llu request_clock=%.6f"),Completed,Clock,uint64(GFrameCounter),RequestedAt);
+            ++Completed;Pending.Empty();
+        }
+        if(Clock>=Start+24.){
+            if(!Pending.IsEmpty())return true;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_GUST_SERIES_END clock=%.6f samples=%d captures=%d completed=%d fixed_camera=1 visual_lead_qualified=0"),Clock,Samples,Shots,Completed);
+            FPlatformMisc::RequestExit(false);return false;
+        }
+        if(Clock>=NextSample){
+            if(!Site->StudioGroundTextureReadback(TEXT("WaterGustSeries"),true))return Fail(TEXT("actual gust station owner sample rejected"));
+            ++Samples;NextSample=Clock+.1;
+        }
+        if(Clock>=NextShot&&Pending.IsEmpty()&&Shots<120){
+            Pending=FPaths::ProjectSavedDir()/TEXT("Screenshots")/FString::Printf(TEXT("StudioGustSeries%03d.png"),Shots);
+            if(FPaths::FileExists(Pending))return Fail(TEXT("gust screenshot path already exists"));
+            RequestedAt=Clock;UE_LOG(LogTemp,Display,TEXT("STUDIO_GUST_FRAME_REQUEST index=%d clock=%.6f frame=%llu"),Shots,Clock,uint64(GFrameCounter));
+            FScreenshotRequest::RequestScreenshot(Pending,false,false);++Shots;NextShot=Clock+.2;
+        }
+        return true;
+    }
     case 210:
     {
         // Real existing atmosphere key, no invented light direction or second
