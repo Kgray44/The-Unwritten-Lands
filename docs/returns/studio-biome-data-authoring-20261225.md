@@ -81,6 +81,28 @@ influences using the existing native sampler/visualization. This follows the
 [world identity contract](../03-WORLD.md), without introducing a second
 generator or requiring the experimental PCG Biome Core plugin.
 
+## See the authored transition layout before native sampling
+
+Use a fresh SVG output to compare named region shapes and potential transition
+cells before spending a native test slot:
+
+    python -B Tools/StudioBiomeAuthor.py layout-svg D:/UnwrittenLands/Evidence/hanami-author.json D:/UnwrittenLands/Evidence/hanami-layout.svg --half-extent-m 256 --resolution 64
+
+This authoring map uses whole-cell minimum/maximum distance and the existing
+radial jitter bounds, not a new ecology sampler. Pale cells cannot intersect
+any local support; a tint means a single local support is possible somewhere
+in that cell, saturated cells are guaranteed full core throughout the cell
+with no other possible local support, and hatching indicates a cell meets
+multiple possible supports (not necessarily actual overlapping influence).
+Labels preserve signed coordinates, region IDs/names, background and canonical
+recipe SHA256. Native seed-dependent noise, physical terrain, ecology and
+populated assets are deliberately not sampled. Choose a suitable grid
+resolution (16-128 per side); use existing native CSV and route evidence
+to qualify actual regional weights and V15 continuous traversals. The SVG
+is a disposable authoring view, never part of gameplay UI, a native save,
+or a new asset palette. The example retains explicitly unbound Hanami
+signature proposals. It does not depict cherry trees or realized geography.
+
 ## Reuse palettes between biome maps
 
 A map and the ecological character of a zone are separate. The same authored

@@ -16,6 +16,39 @@ EXAMPLE=ROOT/"Tests/WildwoodStudio/shared-biome-example.txt"
 HANAMI=ROOT/"Tests/WildwoodStudio/hanami-sheltered-shore-study.txt"
 
 class Authoring(unittest.TestCase):
+    def test_layout_cells_guaranteed_bounds_and_order(self):
+        d=A.make_new("layout","background",1)
+        c=[A.catalogue()[2][k] for k in A.CLIMATE]
+        d["regions"].append(A.new_region(4,"east","local",[36,0,12,52,4],c))
+        d["regions"].append(A.new_region(9,"west","local",[-36,0,12,52,4],c))
+        audit,cells=A.layout_cells(d,96,96)
+        counts={state:sum(v[0]==state for row in cells for v in row) for state in ("background","possible","core","multiple")}
+        self.assertTrue(all(counts[k]>0 for k in counts))
+        for y,row in enumerate(cells):
+            for x,(kind,ident) in enumerate(row):
+                px,py=-96+2*x,96-2*y
+                corners=[(px+dx,py-dy) for dx in (0,2) for dy in (0,2)]
+                if kind=="core":
+                    r=next(z for z in d["regions"] if z["id"]==ident)["geometry"]
+                    self.assertTrue(all(((a-r["x_m"])**2+(b-r["y_m"])**2)**.5<=8 for a,b in corners))
+        rev=copy.deepcopy(d);rev["regions"].reverse()
+        self.assertEqual(A.render_layout(d,96,96),A.render_layout(rev,96,96))
+        self.assertFalse(audit["native_population_sampled"])
+
+    def test_layout_cli_identity_and_no_overwrite(self):
+        import xml.etree.ElementTree as ET
+        d=A.load(HANAMI);expected=hashlib.sha256(A.encode(d)).hexdigest()
+        with tempfile.TemporaryDirectory(dir=ROOT) as tmp:
+            out=Path(tmp)/"author-map.svg"
+            cmd=[sys.executable,"-B",str(path),"layout-svg",str(HANAMI),str(out),"--half-extent-m","256"]
+            q=subprocess.run(cmd,capture_output=True,text=True);self.assertEqual(q.returncode,0,q.stderr)
+            receipt=json.loads(q.stdout);self.assertEqual(receipt["canonical_manifest_sha256"],expected);self.assertFalse(receipt["native_population_sampled"])
+            data=out.read_bytes();ET.fromstring(data)
+            self.assertIn(expected.encode(),data);self.assertIn(b"not guaranteed native overlap",data)
+            self.assertEqual(subprocess.run(cmd,capture_output=True).returncode,2);self.assertEqual(out.read_bytes(),data)
+            self.assertEqual(hashlib.sha256(A.encode(A.load(HANAMI))).hexdigest(),expected)
+        with self.assertRaises(A.RecipeError):A.render_layout(d,256,129)
+
     def test_exact_native_catalogue(self):
         names,rows,c=A.catalogue()
         self.assertEqual(len(names),16)

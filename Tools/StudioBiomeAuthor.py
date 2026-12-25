@@ -395,6 +395,112 @@ def geometry_preflight(doc, half_extent_m):
                       "No ecology, occupancy, water, collision, habitat or asset admission is inferred."]}
 
 
+def layout_cells(doc, half_extent_m, resolution=64):
+    """Whole-cell conservative support classification, never a native weight sample."""
+    audit = geometry_preflight(doc, half_extent_m)
+    integer(resolution, 16, 128, "layout resolution")
+    h = audit["terrain_half_extent_m"]
+    step = 2*h/resolution
+    regions = {r["id"]: r for r in doc["regions"]}
+    locals_ = [(regions[r["id"]]["geometry"], r) for r in audit["local_regions"]]
+    rows = []
+    for iy in range(resolution):
+        y1 = h-iy*step
+        y0 = h-(iy+1)*step
+        row = []
+        for ix in range(resolution):
+            x0 = -h+ix*step
+            x1 = -h+(ix+1)*step
+            possible, full = [], []
+            for geom, bound in locals_:
+                x, y = geom["x_m"], geom["y_m"]
+                nearest = math.hypot(max(0.,x0-x,x-x1), max(0.,y0-y,y-y1))
+                farthest = math.hypot(max(abs(x-x0),abs(x-x1)),max(abs(y-y0),abs(y-y1)))
+                # Tangent at the outermost possible radius contributes zero.
+                if nearest >= bound["possible_support_radius_m"]:
+                    continue
+                possible.append(bound["id"])
+                core = bound["guaranteed_full_core_radius_m"]
+                if core is not None and farthest <= core:
+                    full.append(bound["id"])
+            if not possible:
+                cell = ("background", None)
+            elif len(possible)>1:
+                cell = ("multiple", None)
+            elif full:
+                cell = ("core", possible[0])
+            else:
+                cell = ("possible", possible[0])
+            row.append(cell)
+        rows.append(row)
+    return audit, rows
+
+
+def render_layout(doc, half_extent_m, resolution=64):
+    """Portable author plan SVG: circles are bounded influences, not realized ecology."""
+    import html
+    audit, cells = layout_cells(doc, half_extent_m, resolution)
+    h = audit["terrain_half_extent_m"]
+    width, x0, y0 = 640, 28, 92
+    cell = width/resolution
+    colors = ("#3e7b71","#9a6045","#5276ac","#a87d32","#8268a0","#6e884f","#bc5374")
+    region_colors = {r["id"]: colors[i] for i,r in enumerate(audit["local_regions"])}
+    def swatch(entry):
+        kind, ident = entry
+        if kind=="background":return "#efeadd", "1"
+        if kind=="multiple":return "url(#overlap)", "1"
+        return region_colors[ident], "1" if kind=="core" else ".34"
+    bg = next(r for r in doc["regions"] if r["mode"]=="background")
+    height=830+max(0,len(audit["local_regions"])-4)*22
+    output=[f'<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="{height}" viewBox="0 0 1080 {height}">',
+            '<title>Biome authoring layout - conservative spatial support only</title>',
+            '<defs><pattern id="overlap" width="8" height="8" patternUnits="userSpaceOnUse"><rect width="8" height="8" fill="#d6d5cf"/><path d="M-2,2L2,-2 M0,8L8,0 M6,10L10,6" stroke="#626b70" stroke-width="1.3"/></pattern></defs>',
+            '<rect width="100%" height="100%" fill="#fbf8ef"/>',
+            '<g font-family="sans-serif" fill="#2b3836">',
+            f'<text x="28" y="31" font-size="22">{html.escape(doc["name"])} - authoring layout</text>',
+            '<text x="28" y="54" font-size="14">Geometric bounds only; no native population, terrain, water, material or collision sampled.</text>',
+            f'<text x="28" y="75" font-size="12">Canonical recipe SHA256: {hashlib.sha256(encode(doc)).hexdigest()}</text>',
+            '<text x="350" y="88" font-size="12" text-anchor="middle">North / +Y</text>']
+    # Compress adjacent equal cells. Classification covers the entire cell footprint.
+    for iy,row in enumerate(cells):
+        start=0
+        while start<resolution:
+            end=start+1
+            while end<resolution and row[end]==row[start]:end+=1
+            fill,opacity=swatch(row[start])
+            output.append(f'<rect x="{x0+cell*start:.4f}" y="{y0+cell*iy:.4f}" width="{cell*(end-start):.4f}" height="{cell:.4f}" fill="{fill}" fill-opacity="{opacity}"/>')
+            start=end
+    output.append(f'<rect x="{x0}" y="{y0}" width="{width}" height="{width}" fill="none" stroke="#344442" stroke-width="1.5"/>')
+    for i in range(1,4):
+        p=x0+width*i/4
+        q=y0+width*i/4
+        output.append(f'<path d="M{p},{y0}V{y0+width} M{x0},{q}H{x0+width}" stroke="#33433e" stroke-opacity=".25" stroke-dasharray="4 5"/>')
+    output.extend([f'<text x="{x0}" y="{y0+width+20}" font-size="12">X {-h:g} m</text>',
+                   f'<text x="{x0+width}" y="{y0+width+20}" text-anchor="end" font-size="12">X +{h:g} m</text>',
+                   f'<text x="{x0+width/2}" y="{y0+width+20}" text-anchor="middle" font-size="12">South / -Y</text>',
+                   f'<text x="692" y="108" font-size="17">Background: {html.escape(bg["name"])} (#{bg["id"]})</text>',
+                   '<rect x="692" y="125" width="18" height="18" fill="#efeadd" stroke="#aaa"/><text x="719" y="139" font-size="13">No local support possible in cell</text>',
+                   '<rect x="692" y="151" width="18" height="18" fill="#3e7b71" fill-opacity=".34"/><text x="719" y="165" font-size="13">One local support possible somewhere</text>',
+                   '<rect x="692" y="177" width="18" height="18" fill="#3e7b71"/><text x="719" y="191" font-size="13">One guaranteed full core across cell</text>',
+                   '<rect x="692" y="203" width="18" height="18" fill="url(#overlap)"/><text x="719" y="217" font-size="13">Cell meets multiple possible supports</text>',
+                   '<text x="692" y="244" font-size="12">Hatching is not guaranteed native overlap.</text>',
+                   '<text x="692" y="266" font-size="12">No ecological weights inferred; native sampler</text>',
+                   '<text x="692" y="282" font-size="12">remains authoritative.</text>'])
+    by_id={r["id"]:r for r in doc["regions"]}
+    for i,r in enumerate(audit["local_regions"]):
+        y=320+i*57
+        g=by_id[r["id"]]["geometry"]
+        output.extend([f'<rect x="692" y="{y-13}" width="18" height="18" fill="{region_colors[r["id"]]}"/>',
+                       f'<text x="719" y="{y}" font-size="14">#{r["id"]}: {html.escape(r["name"])}</text>',
+                       f'<text x="719" y="{y+16}" font-size="11">Center ({g["x_m"]:g}, {g["y_m"]:g}) m; inner/outer {g["inner_m"]:g}/{g["outer_m"]:g} m</text>',
+                       f'<text x="719" y="{y+31}" font-size="11">{r["domain_relation"].replace("_"," ").title()}</text>'])
+    counts={k:sum(entry[0]==k for row in cells for entry in row) for k in ("background","possible","core","multiple")}
+    output.extend([f'<text x="28" y="{y0+width+43}" font-size="13">{resolution} x {resolution} whole-cell geometric audit; cell width {2*h/resolution:g} m. Not world coverage percentages.</text>',
+                   f'<text x="28" y="{y0+width+64}" font-size="12">Cells: background {counts["background"]}; possible {counts["possible"]}; core {counts["core"]}; multiple {counts["multiple"]}.</text>',
+                   '</g></svg>'])
+    return "\n".join(output).encode("utf-8")
+
+
 def overview(doc):
     raw = encode(doc)
     return {"name": doc["name"], "schema": 1, "canonical_manifest_sha256": hashlib.sha256(raw).hexdigest(),
@@ -416,6 +522,9 @@ def cli(argv=None):
     q.add_argument("input", type=Path);q.add_argument("out", type=Path)
     q = s.add_parser("inspect", help="Validate JSON/TXT and inspect recipe/identity, not native population")
     q.add_argument("input", type=Path);q.add_argument("--half-extent-m", type=float, help="Conservative geometric preflight for explicit square Studio extent, not native sampling")
+    q = s.add_parser("layout-svg", help="Preview named geometric support and possible transitions, not native population")
+    q.add_argument("input", type=Path);q.add_argument("out", type=Path)
+    q.add_argument("--half-extent-m", type=float, required=True);q.add_argument("--resolution", type=int, default=64)
     s.add_parser("families", help="List real native default ecology family rows and field names")
     q = s.add_parser("region-add", help="Add local region with immutable explicit stable ID")
     q.add_argument("input", type=Path);q.add_argument("out", type=Path);q.add_argument("name");q.add_argument("id", type=int)
@@ -456,6 +565,10 @@ def cli(argv=None):
             result=overview(d)
             if a.half_extent_m is not None:result["geometry_preflight"]=geometry_preflight(d,a.half_extent_m)
             print(json.dumps(result, indent=2, allow_nan=False));return 0
+        if a.cmd == "layout-svg":
+            write(a.out, render_layout(d,a.half_extent_m,a.resolution))
+            print(json.dumps({"output":str(a.out),"qualification":"AUTHOR_GEOMETRY_BOUNDS_ONLY","canonical_manifest_sha256":hashlib.sha256(encode(d)).hexdigest(),"native_population_sampled":False},indent=2))
+            return 0
         provenance = {}
         if a.cmd == "region-add":
             climate = a.climate or [catalogue()[2][k] for k in CLIMATE]
