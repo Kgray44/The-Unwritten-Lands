@@ -70,6 +70,15 @@ bool FStudioVendorGrassTrial::Needs(FIntPoint Key,const FVector2D& WalkerM)const
 {
     const FTile* T=Tiles.Find(Key);return !T||FVector2D::DistSquared(T->Walker,WalkerM)>16.;
 }
+bool FStudioVendorGrassTrial::Witness(const FVector2D& WalkerM,int32 Station)const
+{
+    unsigned Units=0,RootCount=0;uint64 Triangles=0;TArray<FString> Ids;
+    for(const auto& Pair:Tiles){unsigned Actual=0;for(const auto& Weak:Pair.Value.Batches){const auto* B=Weak.Get();if(!B||!B->IsRegistered()||B->GetMaterial(0)!=Material.Get())return false;Actual+=unsigned(B->GetInstanceCount());}
+      if(Actual!=Pair.Value.Seats.size())return false;
+      for(const auto& Seat:Pair.Value.Seats)if(FVector2D::DistSquared(FVector2D(Seat.X,Seat.Y),WalkerM)<=36.){++Units;RootCount+=Seat.Roots;Triangles+=Seat.Triangles;Ids.Add(FString::Printf(TEXT("%016llx"),Seat.Id));}}
+    Ids.Sort();const FString Joined=FString::Join(Ids,TEXT(","));
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_VENDOR_GRASS_STATION sample=%d xy=%.6f,%.6f units=%u roots=%u source_triangles=%llu ids=%s actual_registered=1 radius_m=6 optical_coverage=0"),Station,WalkerM.X,WalkerM.Y,Units,RootCount,Triangles,*Joined);return true;
+}
 void FStudioVendorGrassTrial::Retire(AActor& Owner,FIntPoint Key)
 {
     if(auto* Item=Tiles.Find(Key)){for(auto& Weak:Item->Batches)if(auto* C=Weak.Get()){C->ClearInstances();C->UnregisterComponent();Owner.RemoveInstanceComponent(C);C->DestroyComponent();}Tiles.Remove(Key);}
