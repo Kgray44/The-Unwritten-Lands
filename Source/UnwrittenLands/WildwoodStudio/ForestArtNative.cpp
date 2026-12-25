@@ -3,6 +3,9 @@
 #include "PrimitiveSceneProxy.h"
 #include "RHI.h"
 #include "StudioRoute.h"
+#include "StudioLeafTintEndpoint.h"
+#include "Materials/Material.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "StudioWoodOcclusion.h"
 #include "CC0ProductionSources.h"
 #include "GroundArtTrialSources.h"
@@ -309,7 +312,9 @@ bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error,FStudioWindModeLease& 
         }
     }
     Measured.CC0Production=CC0Enabled();Measured.GroundArtTrial=GroundArtRequested();Measured.GroundArtVariations=Measured.GroundArtTrial&&FParse::Param(FCommandLine::Get(),TEXT("StudioGroundArtVariations"));Measured.SpatialLayers=true;Measured.GeologicalLayers=true;
-    Measured.MossColonies=Measured.CC0Production&&FParse::Param(FCommandLine::Get(),TEXT("StudioMossColonies"));
+    Measured.MossColonies=Measured.CC0Production&&(ReviewedV2Requested()?
+        (ReviewedV2CommandMask()&ReviewedPreview::Bit(ReviewedPreview::Feature::MossColonies))!=0:
+        FParse::Param(FCommandLine::Get(),TEXT("StudioMossColonies")));
     Measured.CanopyGroundResponse=Measured.CC0Production&&FApp::IsUnattended()&&FParse::Param(FCommandLine::Get(),TEXT("StudioCanopyGroundResponse"));
     const bool SwardPilot=FParse::Param(FCommandLine::Get(),TEXT("StudioGrassSwardPilot")),SwardLush=FParse::Param(FCommandLine::Get(),TEXT("StudioGrassSwardLush"));
     if((SwardPilot||SwardLush)&&(!Measured.CanopyGroundResponse||(SwardPilot&&SwardLush)||Measured.GroundArtTrial||!FParse::Param(FCommandLine::Get(),TEXT("StudioCC0Production"))||!FParse::Param(FCommandLine::Get(),TEXT("StudioSeatWitness")))){Error=TEXT("Grass sward requires exact isolated canopy response and one tier");return false;}
@@ -588,6 +593,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
             const FBox Bounds=Art->GetBounds().GetBox();if(!Bounds.IsValid||Bounds.GetSize().Z<=0.)return Fail(TEXT("Invalid tree bounds"));
             auto* Batch=NewObject<UInstancedSkinnedMeshComponent>(&Owner,NAME_None,RF_Transient|RF_DuplicateTransient);Attach(Batch);
             Batch->ComponentTags.Add(TEXT("StudioNativeTree"));Batch->SetSkinnedAssetAndUpdate(Art);Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);Batch->SetCanEverAffectNavigation(false);
+            if(!Wind.ApplyLeafTint(*Owner.GetWorld(),*Art,*Batch,Readiness))return Fail(Readiness);
             Batch->SetGenerateOverlapEvents(false);Batch->SetCastShadow(true);Batch->SetEvaluateWorldPositionOffset(true);
             Batch->SetCullDistances(17000,23000);
             // The renderer batches by (asset unique ID, provider unique ID),
@@ -982,6 +988,37 @@ UTransformProviderData* FStudioWindModeLease::ProviderFor(UWorld& World,const US
         Provider->GetUniqueAnimationCount(&Mesh)!=WildwoodStudio::WindBudget::CardinalPoses)return nullptr;
     return Provider;
 }
+bool FStudioWindModeLease::ApplyLeafTint(UWorld& World,const USkeletalMesh& Mesh,UInstancedSkinnedMeshComponent& Batch,FString& Error)
+{
+    using namespace WildwoodStudio::LeafTint;
+    const EEndpoint Choice=Selection();if(Choice==EEndpoint::Absent)return true;
+    if(Choice==EEndpoint::Invalid||!IsInGameThread()||OwnerWorld.Get()!=&World||!World.IsGameWorld()||World.GetNetMode()!=NM_Standalone){Error=TEXT("Invalid private Studio leaf tint diagnostic");return false;}
+    int32 Leaves=0;
+    for(int32 SlotIndex=0;SlotIndex<Mesh.GetMaterials().Num();++SlotIndex){
+        UMaterialInterface* Source=Mesh.GetMaterials()[SlotIndex].MaterialInterface;
+        if(!Source){Error=TEXT("Missing actual source tree material");return false;}
+        const int32 SpeciesId=Species(Source->GetPathName());if(!SpeciesId)continue;
+        ++Leaves;FLinearColor Tint,Controls;
+        if(!Source->GetMaterial()||Source->GetMaterial()->GetPathName()!=MasterMaterial||Source->GetNaniteOverride()!=nullptr||Batch.GetMaterial(SlotIndex)!=Source||
+            !Source->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("BaseColor Tint")),Tint)||!Tint.Equals(Authored(SpeciesId),.00001f)||
+            !Source->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("BaseColor Controls")),Controls)||!Controls.Equals(FLinearColor(1,1,1,0),.00001f)){
+            Error=TEXT("Actual authored leaf material/tint differs from audited native source");return false;}
+        if(!Neutral(Choice,SpeciesId))continue; // Both control and other species remain exact source material.
+        auto* Held=LeafTintMaterials.Find(SpeciesId);UMaterialInstanceDynamic* MID=Held?Cast<UMaterialInstanceDynamic>(Held->Get()):nullptr;
+        if(!MID){
+            MID=UMaterialInstanceDynamic::Create(Source,&World);if(!MID){Error=TEXT("Private shared leaf MID creation failed");return false;}
+            MID->SetVectorParameterValue(TEXT("BaseColor Tint"),EndpointTint(Tint,true));
+            LeafTintMaterials.Add(SpeciesId,TStrongObjectPtr<UObject>(MID));
+        }
+        FLinearColor Actual,ActualControls;
+        if(MID->Parent!=Source||MID->GetNaniteOverride()!=nullptr||MID->GetBlendMode()!=Source->GetBlendMode()||MID->IsTwoSided()!=Source->IsTwoSided()||MID->GetShadingModels()!=Source->GetShadingModels()||!MID->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("BaseColor Tint")),Actual)||!Actual.Equals(EndpointTint(Tint,true),.00001f)||
+            !MID->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("BaseColor Controls")),ActualControls)||!ActualControls.Equals(Controls,.00001f)){
+            Error=TEXT("Actual shared leaf MID provenance/value mismatch");return false;}
+        Batch.SetMaterial(SlotIndex,MID);if(Batch.GetMaterial(SlotIndex)!=MID){Error=TEXT("Actual registered leaf slot binding refused");return false;}
+    }
+    if(Leaves!=1){Error=TEXT("Expected exactly one authenticated leaf slot per actual skeletal tree");return false;}
+    return true;
+}
 void FStudioWindModeLease::End()
 {
     if(!Prior.IsSet())return;
@@ -994,7 +1031,7 @@ void FStudioWindModeLease::End()
     // EndStudio retired every tile before dropping the shared provider and
     // exact asset references; no active primitive loses its provider owner.
     UE_LOG(LogTemp,Display,TEXT("STUDIO_WIND_SHARED_PROVIDER end provider_id=%u sources=%u transforms=%llu"),SharedProvider.Get()?SharedProvider.Get()->GetUniqueID():0u,Budget.Sources,static_cast<unsigned long long>(Budget.Transforms));
-    Assets.Empty();SharedProvider.Reset();OwnerWorld.Reset();Budget={};Prior.Reset();
+    LeafTintMaterials.Empty();Assets.Empty();SharedProvider.Reset();OwnerWorld.Reset();Budget={};Prior.Reset();
 }
 void SetStudioWind(UWorld& World,const FVector2D& WindMps)
 {

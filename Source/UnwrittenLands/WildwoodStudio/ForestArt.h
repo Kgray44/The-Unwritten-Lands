@@ -24,11 +24,20 @@ enum class Assembly:unsigned char { Canopy,FernBed,Deadfall,Regrowth,RockRidge,E
 enum class Contact:unsigned char { None,Rooted,Trunk,Obstacle };
 enum class GeologyBand:unsigned char { None,Outcrop,SteepOutcrop,Shoulder,Companion,Scree };
 enum class MossNiche:unsigned char { None,Bank,RootEdge,DeadfallEdge,RockEdge };
+// Populated ONLY by a frozen named-biome experiment. Existing terrain sampler
+// leaves these disabled; legacy population rules then remain byte-equivalent.
+struct BiomeTargets
+{
+    bool Active=false;
+    double Conifer=0.,Hardwood=0.,Pioneer=0.,Wetwood=0.,Density=0.,Closure=0.,Age=0.;
+    double Shrub=0.,Grass=0.,Fern=0.,Moss=0.,Litter=0.,Deadwood=0.,SignatureUnbound=0.;
+};
 struct Site
 {
     bool Valid=false;double HeightM=0.,WaterDepthM=0.,NormalX=0.,NormalY=0.,NormalZ=1.,Slope=0.;
     double Moisture=0.,Exposure=0.,CanopyPotential=0.,FernPotential=0.,RockPotential=0.,DrainageDistanceM=0.;
     bool Channel=false,Wet=false;
+    BiomeTargets Biome{};
 };
 template<class T> Site FromTerrain(const T& q)
 {
@@ -657,9 +666,37 @@ template<class Sampler,class Clear> void AppendGrassSward(TilePlan& Plan,std::ui
     }
     Plan.GrassSwardParents=unsigned(ClusterCount.size());
 }
-template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint64_t seed,int tx,int ty,const Sampler& sample,const Clear& clear={},const CrownMetrics* metrics=nullptr,bool denseGround=true,bool ecology=true,bool farOnly=false)
+// Named biome admission preserves the planner's existing physical contact,
+// stable tile ownership and parent reservation. Unsupported mature hardwood/
+// wetwood cannot be silently converted to available spruce/aspen resources.
+inline bool BiomeAdmits(const Site& S,const Placement& P)
+{
+    if(!S.Biome.Active)return false;
+    if(!S.Valid||S.Wet||S.Channel||S.WaterDepthM>.001)return false;
+    const auto& B=S.Biome;double W=1.;
+    switch(P.Kind){
+    case Role::Spruce: return B.Conifer>0.;
+    case Role::Aspen: return B.Pioneer>0.;
+    case Role::SpruceYoung: W=B.Conifer*(.24+.76*(1.-B.Age));break;
+    case Role::AspenYoung: W=B.Pioneer*(.24+.76*(1.-B.Age));break;
+    case Role::AlderYoung: W=B.Wetwood*(.24+.76*(1.-B.Age));break;
+    case Role::ShrubMiddle: case Role::ShrubFringe: case Role::Nettle: W=B.Shrub;break;
+    case Role::Fern: W=B.Fern;break;
+    case Role::Grass: case Role::Flower: case Role::GroundTuft: case Role::GroundCelandine: W=B.Grass;break;
+    case Role::Moss: case Role::LivingMoss: W=P.Interaction==Contact::Obstacle?1.:B.Moss;break;
+    case Role::Deadwood: case Role::Stump: case Role::ScanDeadfall: case Role::ScanRoot: W=B.Deadwood;break;
+    case Role::GroundBranch: W=B.Litter;break;
+    default: break; // geometry and real attached roots remain physical authority
+    }
+    return W>0.&&Unit(P.Id^0x9e238a6c4c1d3e37ull)<std::clamp(W,0.,1.);
+}
+template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint64_t seed,int tx,int ty,const Sampler& sample,const Clear& clear={},const CrownMetrics* metrics=nullptr,bool denseGround=true,bool ecology=true,bool farOnly=false,bool mapped=false)
 {
     TilePlan plan;plan.X=tx;plan.Y=ty;
+    // No extra terrain reads in ordinary V1. Only the named recipe caller
+    // enables this branch; caller clearance remains independent.
+    const auto Accept=[&](const Placement& P){return clear(P)&&(!mapped||BiomeAdmits(sample(P.X,P.Y),P));};
+
     std::vector<Placement> crowns,candidates;
     const double minX=tx*TileM,maxX=minX+TileM,minY=ty*TileM,maxY=minY+TileM;
     const auto apply=[&](Placement& p,const Site& h){p.Z=h.HeightM-p.EmbedM;p.NX=h.NormalX;p.NY=h.NormalY;p.NZ=h.NormalZ;};
@@ -688,13 +725,17 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             const double clearing=Ecology::Curve((s.CanopyPotential-.12)/.47);
             admission=std::clamp(admission*(.84+.36*grove)+.13*clearing*(1.-s.Exposure)*(1.-s.RockPotential),0.,.98);
         }
+        const double admittedSpecies=s.Biome.Conifer+s.Biome.Pioneer;
+        if(s.Biome.Active)admission=std::clamp(s.Biome.Density*admittedSpecies*(.55+.45*s.Biome.Closure),0.,.98);
         if(!Safe(s,.60,1.9)||(layered&&(s.Wet||s.WaterDepthM>.001))||Unit(k^0x3ull)>admission)continue;
         const double river=1.-std::clamp((s.DrainageDistanceM-2.)/10.,0.,1.);
         const double broad=std::clamp(.16+.44*s.Moisture+.30*Region(x,y,32.,seed,0xe28bull)-.20*s.Exposure+.18*river,.18,.84);
-        const Role role=Unit(k^0x4ull)<broad?Role::Aspen:Role::Spruce;
+        if(s.Biome.Active&&!(admittedSpecies>0.))continue;
+        const double mappedBroad=s.Biome.Active?s.Biome.Pioneer/admittedSpecies:broad;
+        const Role role=Unit(k^0x4ull)<mappedBroad?Role::Aspen:Role::Spruce;
         const double factor=Unit(k^0x5ull)>.95?1.12+.24*Unit(k^0x6ull):.90+.18*Unit(k^0x7ull);
         Placement p{Mix(k),k,Assembly::Canopy,role,CrownVariant(role,k,s,factor,metrics),x,y,0.,0.,0.,1.,2.*Pi*Unit(k^0x8ull),factor,0.,.60,.035,Contact::Trunk};
-        apply(p,s);if(clear(p))crowns.push_back(p);
+        apply(p,s);if(Accept(p))crowns.push_back(p);
       }
     // Staggered, smoothly warped anchors break obvious straight rows. A
     // deterministic immutable-key reservation restores exact heel clearance;
@@ -736,7 +777,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             const bool bush=role==Role::ShrubMiddle;
             const double scale=bush?.93+.14*Unit(k^7ull):StaticYoung(role)?AlderNativeScale(k):std::clamp((1.9+1.8*Unit(k^8ull))/d->HeightM,.82,1.20);
             Placement p{Mix(k),k,Assembly::Midstory,role,v,x,y,0.,0.,0.,1.,2.*Pi*Unit(k^9ull),scale,0.,bush?.33*std::max(d->WidthM,d->DepthM)*scale:.30,bush?.015:.025,bush?Contact::Rooted:Contact::Trunk};
-            p.HabitatPriority=weight;apply(p,h);if(!clear(p))continue;
+            p.HabitatPriority=weight;apply(p,h);if(!Accept(p))continue;
             bool blocked=false;for(const auto& t:crowns)if(PhysicalConflict(p,t)){blocked=true;break;}
             // Stable lattice separation exceeds true heel dimensions.
             if(!blocked)midstory.push_back(p);
@@ -803,7 +844,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
                 if(!MakeRock(p,sample,h,*metrics,role,v,Mix(k),k,x,y,yaw,target,Assembly::Bedrock,shoulder?.32:.22,shoulder?.76:.70,2.,Contact::Obstacle,hit.Steep?.98:.65,hit.Steep?.70:.78,hit.Steep?.68:.76)){
                     if(hit.Local)++plan.GeologyFitRejected;continue;}
                 p.Geology=shoulder?GeologyBand::Shoulder:hit.Steep?GeologyBand::SteepOutcrop:GeologyBand::Outcrop;
-                bool blocked=!clear(p);
+                bool blocked=!Accept(p);
                 for(const auto& c:crowns)if(PhysicalConflict(p,c)){blocked=true;break;}
                 for(const auto& m:midstory)if(PhysicalConflict(p,m)){blocked=true;break;}
                 if(!blocked){parents.push_back(p);break;}else if(hit.Local)++plan.GeologyClearanceRejected;
@@ -834,7 +875,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
                 const double yaw=p.FootprintYaw+(d->DepthM>d->WidthM?-Pi*.5:0.)+.38*(Unit(k^5ull)-.5);
                 Placement a;
                 if(!MakeRock(a,sample,h,*metrics,role,v,Mix(k),p.AssemblyId,x,y,yaw,.95+.55*Unit(k^6ull),Assembly::Bedrock,.28,.75,1.8,Contact::Obstacle))continue;
-                a.ParentId=p.Id;a.Geology=GeologyBand::Companion;bool blocked=!clear(a);
+                a.ParentId=p.Id;a.Geology=GeologyBand::Companion;bool blocked=!Accept(a);
                 for(const auto& c:crowns)if(PhysicalConflict(a,c)){blocked=true;break;}
                 for(const auto& m:midstory)if(PhysicalConflict(a,m)){blocked=true;break;}
                 for(const auto& b:bedrock)if(PhysicalConflict(a,b)){blocked=true;break;}
@@ -854,7 +895,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
         if(Safe(s,.48,1.5)&&Unit(c.Id^0xaa613ull)<.42+.35*s.Moisture)
         {
             Placement r{Mix(c.Id^0x1563ull),c.AssemblyId,Assembly::Canopy,Role::Root,Variant(Role::Root,c.Id,true),c.X,c.Y,0.,0.,0.,1.,c.Yaw,1.,1.55,.45,.11,Contact::None};
-            apply(r,s);if(clear(r))candidates.push_back(r);
+            apply(r,s);if(Accept(r))candidates.push_back(r);
         }
     }
     // Four metre parent lattice with deterministic jitter & landscape-level
@@ -886,7 +927,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
                 const double slope=c.How==Contact::Obstacle?.53:Rooted(c.Kind)?.57:Young(c.Kind)?.48:.70;
                 if(!Safe(h,slope,c.How==Contact::Obstacle?1.5:.9)){if(local)++plan.RejectedHabitat;continue;}
                 Placement p{ck,k,group.Group,Kind,Variant(Kind,ck,c.Interior),nx,ny,0.,0.,0.,1.,angular+.42*(Unit(ck^0x4ull)-.5),c.Scale*(.92+.15*Unit(ck^0x5ull)),(Ledge?2.35:c.Target)*(.90+.18*Unit(ck^0x6ull)),Ledge?.95:c.Heel,Ledge?.36:c.Embed,c.How};
-                apply(p,h);if(!clear(p)){if(local)++plan.RejectedClearance;continue;}
+                apply(p,h);if(!Accept(p)){if(local)++plan.RejectedClearance;continue;}
                 bool blocked=false;for(const auto& t:crowns)if(std::hypot(p.X-t.X,p.Y-t.Y)<Gap(p.Kind,t.Kind,p.Interaction,t.Interaction,p.HeelRadiusM,t.HeelRadiusM)){blocked=true;break;}
                 if(blocked){if(local)++plan.RejectedClearance;continue;}candidates.push_back(p);
             }
@@ -913,7 +954,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             return c;
         };
         const auto eligible=[&](const Placement& p,const Site& h,double slope,double gap){
-            if(!Safe(h,slope,gap)||h.Wet||h.WaterDepthM>.001||!clear(p)||overlapMid(p))return false;
+            if(!Safe(h,slope,gap)||h.Wet||h.WaterDepthM>.001||!Accept(p)||overlapMid(p))return false;
             for(const auto& t:crowns){if(p.ParentId==t.Id&&p.Interaction==Contact::None)continue;
                 if(PhysicalConflict(p,t))return false;}
             return true;
@@ -1094,7 +1135,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
                 if(!MakeRock(q,sample,h,*metrics,role,v,Mix(k),parent.AssemblyId,x,y,parent.FootprintYaw+2.*Pi*Unit(k^4ull),
                     .17+.26*Unit(k^5ull),Assembly::Scree,.47,.85,1.55,Contact::None))continue;
                 q.ParentId=parent.Id;q.Geology=GeologyBand::Scree;q.HabitatPriority=h.RockPotential;
-                bool blocked=!clear(q)||overlapMid(q);
+                bool blocked=!Accept(q)||overlapMid(q);
                 for(const auto& t:crowns)if(PhysicalConflict(q,t)){blocked=true;break;}
                 if(!blocked)candidates.push_back(q);
             }
@@ -1139,7 +1180,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             const double slopeAdmission=Smooth(std::clamp((patch-.31)/.50,0.,1.))*(.16+.40*fertility);
             if(roll>slopeAdmission||!StableSlopePocket(h,x,y,sample)||!SlopePocketPlant(p,k,parent,x,y,h,patch,*metrics))continue;
         }
-        if(!clear(p))continue;
+        if(!Accept(p))continue;
         bool blocked=false;
         for(const auto& t:crowns)if(std::hypot(p.X-t.X,p.Y-t.Y)<Gap(p.Kind,t.Kind,p.Interaction,t.Interaction,p.HeelRadiusM,t.HeelRadiusM)){blocked=true;break;}
         if(!blocked)candidates.push_back(p);
@@ -1167,7 +1208,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             const double scale=.93+.14*Unit(k^4ull);
             Placement q{Mix(k^0xcc023ull),k,Assembly::CC0Visual,Role::ShrubMiddle,v,x,y,0.,0.,0.,1.,2.*Pi*Unit(k^5ull),scale,0.,.33*std::max(d->WidthM,d->DepthM)*scale,.015,Contact::Rooted};
             q.HabitatPriority=.8+colony+.3*h.Moisture;q.GroundCanopyLight=canopyLight;apply(q,h);
-            bool blocked=!clear(q);for(const auto& t:crowns)if(PhysicalConflict(q,t)){blocked=true;break;}
+            bool blocked=!Accept(q);for(const auto& t:crowns)if(PhysicalConflict(q,t)){blocked=true;break;}
             if(!blocked)candidates.push_back(q);
           }
         // Tiny actual moss is concentrated around real trunks/deadfall; only
@@ -1195,7 +1236,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
                 const double scale=.92+.16*Unit(k^2ull);
                 Placement q{Mix(k^3ull),t.AssemblyId,Assembly::CC0Visual,role,v,x,y,0.,0.,0.,1.,2.*Pi*Unit(k^4ull),scale,0.,std::max(.012,.32*std::max(d->WidthM,d->DepthM)*scale),.002,Contact::Rooted,t.Id};
                 q.HabitatPriority=.2+qh.Moisture+.25*Unit(k^5ull);q.GroundCanopyLight=canopyLight;apply(q,qh);
-                bool blocked=!clear(q);for(const auto& other:crowns)if(other.Id!=t.Id&&PhysicalConflict(q,other)){blocked=true;break;}
+                bool blocked=!Accept(q);for(const auto& other:crowns)if(other.Id!=t.Id&&PhysicalConflict(q,other)){blocked=true;break;}
                 if(!blocked)candidates.push_back(q);
             }
         }
@@ -1279,7 +1320,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             Placement p{Mix(k^0x6a0763ull),k,Assembly::GroundAccent,role,choice.Variant,x,y,0.,0.,0.,1.,2.*Pi*ForestArt::Unit(k^4ull),
                 scale,0.,radius,embed,branch?Contact::None:Contact::Rooted};
             apply(p,h);
-            bool blocked=!clear(p);
+            bool blocked=!Accept(p);
             // Existing accepted geometry plus the complete cross-seam halo
             // reserve the actual footprint. New candidates cannot displace it.
             for(const auto& prior:crowns)if(PhysicalConflict(p,prior)){blocked=true;break;}
@@ -1309,7 +1350,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             plan.Items.push_back(p);++plan.GroundAccents;
         }
     }
-    if(denseGround&&ecology&&metrics&&metrics->MossColonies&&!farOnly)AppendMossColonies(plan,seed,sample,clear,*metrics,crowns);
+    if(denseGround&&ecology&&metrics&&metrics->MossColonies&&!farOnly)AppendMossColonies(plan,seed,sample,Accept,*metrics,crowns);
     if(denseGround&&ecology&&metrics&&metrics->GroundArtTrial&&metrics->GroundArtVariations&&!farOnly)
     {
         std::vector<std::size_t> order;order.reserve(plan.Items.size());
@@ -1320,7 +1361,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             auto& p=plan.Items[index];if(SelectGroundVisual(p,sample(p.X,p.Y),*metrics,seed))++plan.GroundVariantReplaced;
         }
     }
-    if(denseGround&&ecology&&metrics&&metrics->GrassSwardTier&&!farOnly)AppendGrassSward(plan,seed,sample,clear,*metrics,crowns,midstory);
+    if(denseGround&&ecology&&metrics&&metrics->GrassSwardTier&&!farOnly)AppendGrassSward(plan,seed,sample,Accept,*metrics,crowns,midstory);
     std::sort(plan.Items.begin(),plan.Items.end(),[](const Placement& a,const Placement& b){return a.Id<b.Id;});
     return plan;
 }

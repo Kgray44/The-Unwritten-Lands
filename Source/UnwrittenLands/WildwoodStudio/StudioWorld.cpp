@@ -1,6 +1,9 @@
 #include "../Horizon.h"
 #include "../CoastRunoff.h"
 #include "StudioTerrain.h"
+#include "StudioBiomePopulation.h"
+#include "Misc/FileHelper.h"
+#include "HAL/FileManager.h"
 #include "StudioAdaptiveField.h"
 #include "StudioSlopeFaceWitness.h"
 #include "StudioSurfaceWindNative.h"
@@ -46,6 +49,8 @@ static_assert(StudioN*StudioCell==2.*StudioExtent);
 struct FWildwoodStudioRun
 {
     WildwoodStudio::TerrainField Field;
+    WildwoodStudio::BiomePopulation::Frozen Biome;
+    uint64 PopulationSeed=StudioSeed;
     WildwoodStudio::AdaptiveMesh Mesh;
     WildwoodStudio::ForestArt::CrownMetrics Crowns;
     WildwoodStudio::ForestArt::FStudioWindModeLease WindMode;
@@ -89,7 +94,7 @@ bool Query(const FWildwoodStudioRun& Run,double X,double Y,FStudioPlane& Out)
     Out.H=Q.HeightM;Out.W=Q.WaterM;Out.Normal=FVector(Q.NX,Q.NY,Q.NZ);Out.Site=Q;
     return true;
 }
-WildwoodStudio::ForestArt::Site ArtSite(const FWildwoodStudioRun& Run,double X,double Y)
+WildwoodStudio::TerrainSample PhysicalSite(const FWildwoodStudioRun& Run,double X,double Y)
 {
     FStudioPlane P;
     if(!Query(Run,X,Y,P))return {};
@@ -101,8 +106,54 @@ WildwoodStudio::ForestArt::Site ArtSite(const FWildwoodStudioRun& Run,double X,d
     Q.Slope=FMath::Sqrt(S.NX*S.NX+S.NY*S.NY)/S.NZ;
     Q.Moisture=S.Moisture;Q.Exposure=S.Exposure;Q.CanopyPotential=S.Canopy;Q.FernPotential=S.Fern;
     Q.RockPotential=S.Rock;Q.DrainageDistanceM=S.DrainageM;
-    return WildwoodStudio::ForestArt::FromTerrain(Q);
+    return Q;
 }
+WildwoodStudio::ForestArt::Site ArtSite(const FWildwoodStudioRun& Run,double X,double Y)
+{
+    return WildwoodStudio::ForestArt::FromTerrain(PhysicalSite(Run,X,Y));
+}
+WildwoodStudio::ForestArt::Site PopulationSite(const FWildwoodStudioRun& Run,double X,double Y)
+{
+    const auto Physical=PhysicalSite(Run,X,Y);
+    return Run.Biome.Sample(Run.Field,X,Y,Physical);
+}
+bool BeginBiomePopulation(FWildwoodStudioRun& Run,const UWorld* World,const WildwoodStudio::TerrainRecipe& Spec)
+{
+    const TCHAR* Args=FCommandLine::Get();
+    if(!FParse::Param(Args,TEXT("StudioBiomePopulationTrial")))return true;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    FString Dir;
+    if(!WildwoodStudio::Visiting(World)||WildwoodStudio::LocalPreviewRequested()||!FApp::IsUnattended()||
+       !FParse::Param(Args,TEXT("WildwoodStudioCoverage"))||FParse::Param(Args,TEXT("WildwoodStudioReview"))||!FParse::Param(Args,TEXT("WaymarkTest"))||
+       !FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Value(Args,TEXT("UserDir="),Dir))return false;
+    FPaths::NormalizeDirectoryName(Dir);
+    if(!FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))||
+       !FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-Biome-")))return false;
+    // No competing experimental physical/placement recipe or altered material.
+    // Native CC0 admitted ordinary art and existing normal ground are required
+    // by their existing independent gates; this flag grants neither.
+    for(const TCHAR* Flag:{TEXT("StudioRockShelfReliefTrial"),TEXT("StudioRockShelfSiteWitness"),TEXT("StudioCanopyGroundResponse"),TEXT("StudioCanopyTransect"),TEXT("StudioGroundArtTrial"),TEXT("StudioGroundArtVariations"),TEXT("StudioGrassSwardPilot"),TEXT("StudioGrassSwardLush"),TEXT("StudioSlopePockets"),TEXT("StudioSlopeShelves"),TEXT("StudioMossColonies"),TEXT("StudioLitterDrifts"),TEXT("StudioGroundWetFilmTrial"),TEXT("StudioGroundEcologyV2"),TEXT("StudioGroundEcologyV3"),TEXT("StudioSteepSlopeMaterial"),TEXT("StudioSteepSlopeMaterialV2"),TEXT("StudioSteepSlopeMaterialV3"),TEXT("StudioCC0AssetsReview"),TEXT("StudioLeafTintWitness"),TEXT("StudioSurfaceReadback"),TEXT("StudioTemporal1600"),TEXT("StudioMaterialMatched")})
+        if(FParse::Param(Args,Flag))return false;
+    FString LeafEndpoint;if(FParse::Value(Args,TEXT("StudioLeafTintEndpoint="),LeafEndpoint))return false;
+    const FString File=Dir/TEXT("BiomeRecipe.txt");
+    const int64 Size=IFileManager::Get().FileSize(*File);
+    if(Size<=0||Size>32768)return false;
+    TArray<uint8> Bytes;
+    if(!FFileHelper::LoadFileToArray(Bytes,*File)||Bytes.Num()!=Size)return false;
+    std::string Text;Text.reserve(std::size_t(Bytes.Num()));
+    for(uint8 B:Bytes){if(B!=9&&B!=10&&B!=13&&(B<32||B>126))return false;Text.push_back(static_cast<char>(B));}
+    std::istringstream In(Text);const auto Data=WildwoodStudio::BiomeRecipe::Read(In);
+    if(!Data||!Run.Biome.Begin(*Data,Spec))return false;
+    Run.PopulationSeed=Run.Biome.Seed(Spec.Seed);
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_BIOME_POPULATION recipe=%s fingerprint=%016llx population_seed=%016llx terrain_seed=%016llx regions=%llu mature_palette=spruce_conifer,aspen_pioneer hardwood_unbound=1 wetwood_mature_unbound=1 signature_assets_unbound=1 disposable=1"),
+        UTF8_TO_TCHAR(Run.Biome.Name().c_str()),static_cast<uint64>(Run.Biome.Fingerprint()),Run.PopulationSeed,Spec.Seed,static_cast<uint64>(Data->Size));
+    return true;
+#else
+    (void)Run;(void)World;(void)Spec;
+    return false;
+#endif
+}
+
 bool ValidateAdaptiveCollision(const FWildwoodStudioRun& Run,const WildwoodStudio::AdaptivePlan& Plan,UGenesisTerrain& Surface)
 {
     if(!Surface.IsRegistered()||!Surface.IsPhysicsStateCreated()){
@@ -172,9 +223,9 @@ WildwoodStudio::ForestArt::TilePlan MakeStudioArtPlan(const FWildwoodStudioRun& 
 {
     // Read-only immutable adaptive mesh and admitted crown dimensions; no
     // UObject, component registration, physics trace, RNG or residency access.
-    const auto Sample=[&](double X,double Y){return ArtSite(Run,X,Y);};
+    const auto Sample=[&](double X,double Y){return PopulationSite(Run,X,Y);};
     const auto Clear=[&](const WildwoodStudio::ForestArt::Placement& P){return ClearStudioArt(Run,P);};
-    return WildwoodStudio::ForestArt::PlanTile(StudioSeed,Key.X,Key.Y,Sample,Clear,&Run.Crowns,!Canopy,true,Canopy);
+    return WildwoodStudio::ForestArt::PlanTile(Run.PopulationSeed,Key.X,Key.Y,Sample,Clear,&Run.Crowns,!Canopy,true,Canopy,Run.Biome.Active());
 }
 bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIntPoint Key,bool Canopy,FWildwoodStudioRun::FPreparedCanopy* Prepared=nullptr)
 {
@@ -182,7 +233,7 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
     auto& Failed=Canopy?Run.FailedCanopy:Run.FailedNear;
     if(Tiles.Contains(Key))return true;
     if(Failed.Contains(Key))return false;
-    const auto Sample=[&](double X,double Y){return ArtSite(Run,X,Y);};
+    const auto Sample=[&](double X,double Y){return PopulationSite(Run,X,Y);};
     const double TileStarted=FPlatformTime::Seconds();
     const bool Precomputed=Prepared&&Canopy&&Prepared->Key==Key&&Prepared->Plan.X==Key.X&&Prepared->Plan.Y==Key.Y;
     auto Plan=Precomputed?MoveTemp(Prepared->Plan):MakeStudioArtPlan(Run,Key,Canopy);
@@ -231,6 +282,13 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
         WildwoodStudio::ForestArt::RetireTile(Owner,*Tile);Failed.Add(Key);return false;
     }
     const double MaxSeat=Tile->MaxSeatDeltaCm;
+    if(Run.Biome.Active()){
+        const auto Proposal=PopulationSite(Run,(Key.X+.5)*16.,(Key.Y+.5)*16.);
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_BIOME_TILE fingerprint=%016llx tile=%d,%d canopy=%d proposed=%d unbound_mature=%.6f unbound_signature=%.6f actual_instances=%u id_digest=%016llx seat_cm=%.6f"),
+            static_cast<uint64>(Run.Biome.Fingerprint()),Key.X,Key.Y,int32(Canopy),int32(Proposal.Biome.Active),
+            WildwoodStudio::BiomePopulation::Frozen::UnboundMatureShare(Proposal),Proposal.Biome.SignatureUnbound,Tile->Instances,static_cast<uint64>(Tile->IdDigest),MaxSeat);
+    }
+
     if(!Canopy){
         const auto ClearLitter=[&](double X,double Y,double Radius){
             for(const auto& Art:Plan.Items)if(Art.Interaction==WildwoodStudio::ForestArt::Contact::Obstacle&&FVector2D::DistSquared(FVector2D(X,Y),FVector2D(Art.X,Art.Y))<FMath::Square(Radius+Art.HeelRadiusM))return false;
@@ -238,7 +296,7 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
             for(const auto& Rock:StructuralRock)if(WildwoodStudio::ForestArt::PhysicalConflict(Loose,Rock))return false;
             return true;
         };
-        if(auto* Physical=Cast<UPrimitiveComponent>(&Parent))Run.GroundLife.BuildTile(Owner,*Physical,Key,StudioSeed,Sample,ClearLitter,DriftShelters);
+        if(auto* Physical=Cast<UPrimitiveComponent>(&Parent))Run.GroundLife.BuildTile(Owner,*Physical,Key,Run.PopulationSeed,Sample,ClearLitter,DriftShelters);
         using namespace WildwoodStudio::ForestArt;
         if(Run.Crowns.GroundArtTrial){
             unsigned Branch=0,Tuft=0,Broad=0;
@@ -338,7 +396,10 @@ bool AIsland::BuildStudio()
 {
     if(!StudioWorld||!WildwoodStudio::Visiting(GetWorld())||!HasAuthority()||!WorldId.IsValid())return false;
     if(WildwoodStudio::LocalPreviewRequested()&&!WildwoodStudio::LocalPreviewEnabled(GetWorld()))return false;
-    if(WildwoodStudio::LocalPreviewEnabled(GetWorld()))UE_LOG(LogTemp,Display,TEXT("STUDIO_LOCAL_PREVIEW policy=V1 cc0=1 ground_art=0 experimental_ground=0 private_journey=1"));
+    if(WildwoodStudio::LocalPreviewEnabled(GetWorld())){
+        if(WildwoodStudio::ReviewedV2Requested()){UE_LOG(LogTemp,Display,TEXT("STUDIO_LOCAL_PREVIEW policy=V2 cc0=1 ground_art=0 typed_mask=%u private_journey=1"),WildwoodStudio::ReviewedV2CommandMask());}
+        else{UE_LOG(LogTemp,Display,TEXT("STUDIO_LOCAL_PREVIEW policy=V1 cc0=1 ground_art=0 experimental_ground=0 private_journey=1"));}
+    }
     const double EntryStarted=FPlatformTime::Seconds();
     Ready=false;
     ClearGenerated();Land->ClearAllMeshSections();Sea->ClearAllMeshSections();Surface=nullptr;
@@ -351,7 +412,7 @@ bool AIsland::BuildStudio()
     Spec.ReliefM=84.;Spec.MicroReliefM=.42;Spec.FineReliefM=.055;
     const bool RockShelfTrial=FParse::Param(FCommandLine::Get(),TEXT("StudioRockShelfReliefTrial"));
     if(RockShelfTrial)Spec.Version=WildwoodStudio::RockShelfTerrainVersion;
-    if(!Run.Field.Build(Spec))return false;
+    if(!Run.Field.Build(Spec)||!BeginBiomePopulation(Run,GetWorld(),Spec))return false;
     // Exact scanned ground material admission. Never use the old procedural
     // floor, vertex tint or a placeholder when the private package is absent.
     auto* ForestSoil=WildwoodStudio::GroundMaterial();
@@ -428,8 +489,8 @@ bool AIsland::BuildStudio()
     // Scenic but physically conservative arrival: same actual terrain/forest
     // sample authority as rendering and collision; no authored clearing or
     // changed geography selected just for favorable screenshots.
-    const auto ArrivalSample=[&](double X,double Y){return ArtSite(Run,X,Y);};
-    const auto Arrival=WildwoodStudio::RankStudioArrival(StudioSeed,ArrivalSample,Run.Crowns);
+    const auto ArrivalSample=[&](double X,double Y){return PopulationSite(Run,X,Y);};
+    const auto Arrival=WildwoodStudio::RankStudioArrival(Run.PopulationSeed,ArrivalSample,Run.Crowns,176,Run.Biome.Active());
     if(!Arrival.Valid)return false;
     Run.SpawnM=FVector2D(Arrival.X,Arrival.Y);Run.SpawnYaw=Arrival.YawDegrees;
     UE_LOG(LogTemp,Display,TEXT("STUDIO_ARRIVAL_PLAN scenic=%d xy_m=%.2f,%.2f height_m=%.3f heading=%.2f mature_near=%d mature_ahead=%d rooted_ahead=%d species_ahead=%d score=%.4f"),
@@ -629,7 +690,7 @@ void AIsland::AdvanceStudio(float Delta)
     if(Run.LocalAirTrial&&StreamWater)Run.LocalAirTexture.Tick(*this,Walker->GetActorLocation(),*StreamWater);
 #endif
     if(auto* Character=Cast<ACharacter>(Walker);Character&&Surface){
-        const auto Sample=[&](double X,double Y){return ArtSite(Run,X,Y);};
+        const auto Sample=[&](double X,double Y){return PopulationSite(Run,X,Y);};
         Run.GroundLife.Tick(*this,*Surface,Run.NearTiles,*Character,Sample,Delta,Now,GroundWetness(Now),RainAt(Walker->GetActorLocation(),Now),Run.CC0Trial.Active?&Run.CC0Trial.ContactGroups:nullptr,&Run.CanopyTiles);
     }
     if(Now<Run.NextTile)return;
@@ -746,7 +807,7 @@ bool AIsland::StudioCanopyTransectPlans(TArray<FStudioCanopyTransectCandidate>& 
 {
     Out.Reset();if(!StudioRun||!Ready)return false;
     const auto& Run=*StudioRun;using namespace WildwoodStudio::ForestArt;
-    const auto Sample=[&](double X,double Y){return ArtSite(Run,X,Y);};
+    const auto Sample=[&](double X,double Y){return PopulationSite(Run,X,Y);};
     const auto Clear=[&](const Placement& P){return ClearStudioArt(Run,P);};
     struct FCandidate{FVector2D Start,Dir;double Rank;};TArray<FCandidate> Candidates;
     const auto HabitatOK=[](const Site& H){return H.Valid&&!H.Wet&&!H.Channel&&H.WaterDepthM<=.001&&H.Slope<.36&&H.RockPotential<.65&&H.Moisture>.12;};
@@ -761,7 +822,7 @@ bool AIsland::StudioCanopyTransectPlans(TArray<FStudioCanopyTransectCandidate>& 
     Candidates.StableSort([](const FCandidate&A,const FCandidate&B){return A.Rank>B.Rank;});
     TMap<FIntPoint,std::vector<Placement>> Cache;
     const auto Crowns=[&](FIntPoint K)->const std::vector<Placement>&{if(const auto* Entry=Cache.Find(K))return *Entry;
-        auto Plan=PlanTile(StudioSeed,K.X,K.Y,Sample,Clear,&Run.Crowns,true,true,true);
+        auto Plan=PlanTile(Run.PopulationSeed,K.X,K.Y,Sample,Clear,&Run.Crowns,true,true,true,Run.Biome.Active());
         std::erase_if(Plan.Items,[](const Placement& P){return !Mature(P.Kind)&&!Young(P.Kind);});
         return Cache.Add(K,MoveTemp(Plan.Items));};
     const auto At=[&](const FVector2D& M){std::vector<Placement> Near;const auto K=TileAt(M);
@@ -868,7 +929,7 @@ bool AIsland::StudioCoverageProbe(int32 Kind,TArrayView<const FVector2D> Avoid,F
         Candidate.PlannedArtM=M;Candidates.Add({Rank,Candidate});
     }
     Candidates.Sort([](const FScored& A,const FScored& B){return A.Rank>B.Rank;});
-    const auto Sample=[&](double X,double Y){return ArtSite(Run,X,Y);};
+    const auto Sample=[&](double X,double Y){return PopulationSite(Run,X,Y);};
     const auto Clear=[&](const WildwoodStudio::ForestArt::Placement& P){
         return ClearStudioArt(Run,P);
     };
@@ -877,7 +938,7 @@ bool AIsland::StudioCoverageProbe(int32 Kind,TArrayView<const FVector2D> Avoid,F
         if(Kind==0||Kind==2){
             using namespace WildwoodStudio::ForestArt;
             const FIntPoint Tile=TileAt(Candidate.LocalM);
-            const auto Plan=PlanTile(StudioSeed,Tile.X,Tile.Y,Sample,Clear,&Run.Crowns);
+            const auto Plan=PlanTile(Run.PopulationSeed,Tile.X,Tile.Y,Sample,Clear,&Run.Crowns,true,true,false,Run.Biome.Active());
             const Placement* Match=nullptr;double Best=FMath::Square(6.);
             for(const auto& P:Plan.Items){
                 const bool RoleMatch=Kind==0?P.Kind==Role::Fern:(P.Kind==Role::Root||P.Kind==Role::Deadwood||P.Kind==Role::Stump);
@@ -888,6 +949,20 @@ bool AIsland::StudioCoverageProbe(int32 Kind,TArrayView<const FVector2D> Avoid,F
             if(!Match)continue;
             Candidate.PlannedArtM=FVector2D(Match->X,Match->Y);Candidate.PlannedRole=int32(Match->Kind);Candidate.PlannedArtId=Match->Id;
             const FVector2D D=Candidate.PlannedArtM-Candidate.LocalM;Candidate.LookYaw=FMath::RadiansToDegrees(FMath::Atan2(D.Y,D.X));
+        }
+        // The exact shelf comparison uses an unbiased deterministic
+        // off-trail candidate order. A point may satisfy the mathematical
+        // habitat normal threshold yet have no physically valid pawn seat
+        // within the existing corridor search. Never change the terrain,
+        // collision, radius, or seat thresholds to rescue a diagnostic.
+        if(Kind==4&&FParse::Param(FCommandLine::Get(),TEXT("StudioRockShelfSiteWitness"))){
+            FVector Seat;
+            if(!StudioCoverageSeat(Candidate.LocalM,nullptr,Seat)){
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_ROCK_SHELF_OFFTRAIL_SEAT rank=%d nominal_m=%.3f,%.3f admitted=0 reason=existing_actual_seat_rejected"),I,Candidate.LocalM.X,Candidate.LocalM.Y);
+                continue;
+            }
+            const FVector LocalSeat=GetActorTransform().InverseTransformPosition(Seat)*.01;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_ROCK_SHELF_OFFTRAIL_SEAT rank=%d nominal_m=%.3f,%.3f admitted=1 actual_seat_m=%.3f,%.3f"),I,Candidate.LocalM.X,Candidate.LocalM.Y,LocalSeat.X,LocalSeat.Y);
         }
         if(ShelfSite){
             double Raise=0.;std::size_t Face=0;
@@ -944,6 +1019,20 @@ bool AIsland::StudioCoverageArtWitness(const FStudioCoveragePoint& Point,const T
         FSeatProof Actual;
         if(!Surface||!ReadNearestSeat(Tile,*Surface,Probe,WildwoodStudio::ForestArt::Role(Point.PlannedRole),Actual,20.)||Actual.Id!=Point.PlannedArtId||!Actual.SurfaceReadback||!Actual.Seated)return false;
         if(StaticBounds){if(!Actual.ActualStaticBounds.IsValid)return false;*StaticBounds=Actual.ActualStaticBounds;}
+        if(Log&&FParse::Param(FCommandLine::Get(),TEXT("StudioGroundTransmissionWitness"))){
+            const auto* Item=Tile.SeatedItems.FindByPredicate([&](const FSeatedItem& GroundItem){return GroundItem.Id==Actual.Id;});
+            auto* Batch=Item?Cast<UHierarchicalInstancedStaticMeshComponent>(Item->Component.Get()):nullptr;
+            if(!Batch||!Batch->IsRegistered()||!Batch->GetStaticMesh()||!Actual.RootedContact||!Actual.WPOEnabled||
+                Item->StaticIndex<0||Batch->GetStaticMesh()->GetStaticMaterials().Num()!=1)return false;
+            FTransform Pose;if(!Batch->GetInstanceTransform(Item->StaticIndex,Pose,true))return false;
+            const auto* SourceMaterial=Batch->GetStaticMesh()->GetMaterial(0);const auto* EffectiveMaterial=Batch->GetMaterial(0);
+            const auto* Master=EffectiveMaterial?EffectiveMaterial->GetMaterial():nullptr;
+            if(!SourceMaterial||!EffectiveMaterial||!Master||!EffectiveMaterial->IsTwoSided()||
+                !EffectiveMaterial->GetShadingModels().HasShadingModel(MSM_TwoSidedFoliage))return false;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_TRANSMISSION_SLOT scene=%s id=%016llx source=%s slot=0 source_material=%s effective=%s master=%s same_source=%d blend=%d two_sided=1 foliage=1 rooted=1 wpo=1 actual_index=%d"),
+                Scene,Actual.Id,*Actual.Source,*SourceMaterial->GetPathName(),*EffectiveMaterial->GetPathName(),*Master->GetPathName(),
+                int32(SourceMaterial==EffectiveMaterial),int32(EffectiveMaterial->GetBlendMode()),Item->StaticIndex);
+        }
         if(Log){UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_ITEM scene=%s role=%d variant=%u id=%016llx source=%s heel_cm=%s floor_cm=%s burial_cm=%.4f error_cm=%.4f mesh_collision=%d proxy_collision=%d rooted=%d wpo=%d native=1"),
             Scene,int32(Actual.Kind),Actual.Variant,Actual.Id,*Actual.Source,*Actual.ActualHeelWorld.ToCompactString(),*Actual.TerrainWorld.ToCompactString(),Actual.BurialCm,Actual.SeatErrorCm,
             int32(Actual.MeshQueryCollision),int32(Actual.ProxyQueryCollision),int32(Actual.RootedContact),int32(Actual.WPOEnabled));}

@@ -8,7 +8,7 @@ def fields(line):return dict(re.findall(r'(\w+)=([^\s]+)',line))
 def nums(s):return tuple(map(float,s.split(',')))
 def distance(a,b):return math.dist(nums(a),nums(b))
 def inspect(raw,trial):
-    result={};shots={};lights={};residents={};tiles={};cross=[];plan=None;initial=None;candidate_count=None;preflight=[];rejected=[]
+    result={};shots={};lights={};residents={};tiles={};cross=[];plan=None;initial=None;candidate_count=None;preflight=[];rejected=[];capture_holds={}
     for line in raw.splitlines():
         if 'STUDIO_CANOPY_TRANSECT_' in line or 'STUDIO_CANOPY_TRANSECT PASS' in line:
             row=fields(line)
@@ -23,6 +23,8 @@ def inspect(raw,trial):
             elif 'STUDIO_CANOPY_TRANSECT_INITIAL ' in line:require(initial is None,'Duplicate initial seat');initial=row
             elif 'STUDIO_CANOPY_TRANSECT_SHOT ' in line:
                 i=int(row['sample']);require(initial is not None and i not in shots,'Pre-commit or duplicate capture');shots[i]=row
+            elif 'STUDIO_CANOPY_TRANSECT_CAPTURE_HOLD ' in line:
+                i=int(row['sample']);require(initial is not None and i in shots and i not in capture_holds and int(row['fresh_stable_frames'])>=3 and 0<=float(row['drift_m'])<=.08+1.e-6 and row['suppressed']=='1' and row['actual_owner']=='1','Missing actual settled stationary capture owner witness');capture_holds[i]=row
             elif 'STUDIO_CANOPY_TRANSECT_LIGHT ' in line:
                 i=int(row['sample']);require(initial is not None and i not in lights,'Pre-commit or duplicate lighting');lights[i]=row
             elif 'STUDIO_CANOPY_TRANSECT_RESIDENT ' in line:
@@ -38,15 +40,16 @@ def inspect(raw,trial):
     require(int(initial['actual_capsule_samples'])>=128 and float(initial['required_cm'])>=3200.,'Full 32m actual dry capsule corridor not witnessed')
     require(plan['origin']==preflight[-1]['origin'] and plan['direction']==preflight[-1]['direction'],'Committed route differs from admitted candidate')
     require(float(plan['dense'])<=.30 and float(plan['field'])>=.72 and int(plan['intermediate'])>=3,'No genuine planned gradient')
-    require(result['stations']=='5' and int(result['continuous_frames'])>=25 and float(result['walked_m'])>=30 and result['release']=='0','Insufficient uninterrupted walk proof')
+    require(result['stations']=='5' and int(result['continuous_frames'])>=25 and int(result['movement_owner_events'])>=25 and float(result['max_owner_sim_seconds'])>=0 and float(result['max_owner_move_m'])>=0 and float(result['walked_m'])>=30 and result['release']=='0','Insufficient uninterrupted walk proof')
     require(len(cross)==int(result['boundaries']) and len(cross)>=1,'Missing crossing evidence')
-    require(set(shots)==set(lights)==set(residents)==set(tiles)==set(range(5)),'Missing station evidence')
+    require(set(shots)==set(lights)==set(residents)==set(tiles)==set(capture_holds)==set(range(5)),'Missing station evidence')
     for i in range(5):
         s,r=shots[i],residents[i];require(abs(float(s['progress_m'])-8*i)<=1.15 and float(s['cross_m'])<=.6 and s['grounded']=='1' and int(s['actual_input'])==int(i>0),'Incorrect continuous station')
         require(int(r['signed_near'])==int(r['signed_far'])==len(tiles[i])==9 and r['actual_registered']=='1','Missing signed resident tile')
         require(len(nums(lights[i]['values']))==11,'Missing actual lighting owner values')
-        if i:require(float(s['walked_m'])>float(shots[i-1]['walked_m']),'No increasing travel')
-    return dict(plan=plan,shots=shots,lights=lights,residents=residents,tiles=tiles,cross=cross,result=result,initial=initial,candidate_count=candidate_count,preflight=preflight,rejections=rejected)
+        if i:require(float(s['walked_m'])>float(shots[i-1]['walked_m']) and int(capture_holds[i]['owner_events'])>int(capture_holds[i-1]['owner_events']),'No increasing actual movement owner travel')
+    require(int(result['movement_owner_events'])>=int(capture_holds[4]['owner_events']),'Invalid final owner event count')
+    return dict(plan=plan,shots=shots,lights=lights,residents=residents,tiles=tiles,cross=cross,result=result,initial=initial,candidate_count=candidate_count,preflight=preflight,rejections=rejected,capture_holds=capture_holds)
 
 def compare(a,b):
     require(a['plan']==b['plan'] and a['initial']['candidate']==b['initial']['candidate'] and a['preflight']==b['preflight'],'Different planned geography, crown gradient or committed candidate')
