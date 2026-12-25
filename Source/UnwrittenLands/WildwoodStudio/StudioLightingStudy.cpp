@@ -166,7 +166,12 @@ bool ConfigureLightTransport(UWorld& World,FSceneViewFamily& Family,FStudioTrans
         Flags.VisualizeBuffer&&(CurrentBuffer==FName(TEXT("BaseColor"))||CurrentBuffer==FName(TEXT("ShadingModel"))||CurrentBuffer==FName(TEXT("SubsurfaceColor"))||
             (FParse::Param(ReviewArgs,TEXT("StudioGroundMaterialPhysicsWitness"))&&(CurrentBuffer==FName(TEXT("Roughness"))||CurrentBuffer==FName(TEXT("WorldNormal")))))&&
         Mode==TEXT("baseline")&&HasFixed&&!Sequential;
-    if(!MaterialWeightView&&!GroundTransmissionView&&(!Flags.DirectLighting||!Flags.GlobalIllumination||!Flags.LumenGlobalIllumination||!Flags.SkyLighting||!Flags.Fog))return false;
+    FString FernMotionBuffer;
+    const bool FernMotionBufferView=FParse::Param(ReviewArgs,TEXT("StudioFernTransmissionMotion"))&&SSSTrial::FernCandidate(SSSArm)&&
+        FParse::Value(ReviewArgs,TEXT("StudioFernMotionBuffer="),FernMotionBuffer)&&
+        (FernMotionBuffer==TEXT("BaseColor")||FernMotionBuffer==TEXT("ShadingModel"))&&
+        Flags.VisualizeBuffer&&CurrentBuffer==FName(*FernMotionBuffer)&&Mode==TEXT("baseline")&&HasFixed&&!Sequential;
+    if(!MaterialWeightView&&!GroundTransmissionView&&!FernMotionBufferView&&(!Flags.DirectLighting||!Flags.GlobalIllumination||!Flags.LumenGlobalIllumination||!Flags.SkyLighting||!Flags.Fog))return false;
     if(Mode==TEXT("no-direct"))Flags.SetDirectLighting(false);
     if(Mode==TEXT("no-diffuse"))Flags.SetLumenGlobalIllumination(false);
     if(Mode==TEXT("no-sky"))Flags.SetSkyLighting(false);

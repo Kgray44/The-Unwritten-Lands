@@ -16,6 +16,10 @@ inline Arm Selection(const UWorld* World)
     const bool Clean=FParse::Param(Args,TEXT("StudioGroundSSSCleanControl"));
     const bool FernTrial=FParse::Param(Args,TEXT("StudioFernTransmissionTrial"));
     const bool FernMotion=FParse::Param(Args,TEXT("StudioFernTransmissionMotion"));
+    FString FernMotionBuffer;
+    const bool FernBufferRequested=FParse::Value(Args,TEXT("StudioFernMotionBuffer="),FernMotionBuffer);
+    if((FParse::Param(Args,TEXT("StudioFernMotionBuffer"))&&!FernBufferRequested)||
+        (FernBufferRequested&&(!FernTrial||!FernMotion||(FernMotionBuffer!=TEXT("BaseColor")&&FernMotionBuffer!=TEXT("ShadingModel")))))return Arm::Invalid;
     if(!FParse::Param(Args,TEXT("StudioGroundSSSControl")))return Clean||FernTrial||FernMotion?Arm::Invalid:Arm::Ordinary;
     FString Dir,Name;
     if(FernTrial){
@@ -37,6 +41,14 @@ inline Arm Selection(const UWorld* World)
         // package bytes, all dependencies and retained owner. Marker is a route seal only.
         static const bool FernReceipt=[&](){FString Token;return FFileHelper::LoadFileToString(Token,*FPaths::Combine(Dir,TEXT("FernTransmissionAdmission.txt")))&&
             Token.TrimStartAndEnd()==TEXT("b9bbb78b0ddce495978d5249e6c992f5ee2ae52040b542f5d6824706604e3017:cf413489e42c5ff73cf1290ab960b8dc0155e472b0dd1d47257afdb0a4ef75b3");}();
+        if(FernBufferRequested&&!FernMotion)return Arm::Invalid;
+        if(FernBufferRequested){
+            // The native Lit pair is real but optical tracking was held due to
+            // moving shadows. Admit only this separate buffer process + receipt.
+            static const bool FernBufferReceipt=[&](){FString Token;return FFileHelper::LoadFileToString(Token,*FPaths::Combine(Dir,TEXT("FernMotionBufferAdmission.txt")))&&
+                Token.TrimStartAndEnd()==FString(TEXT("e5bc2a21e5aab6dda4ce6d0d11ef3eebe1b563870e873b1f3f9501069647ff3a:a5d26a039f072fd9bd5a79fd555f6c051ee1b2bd1866b1b9d496b5d4fc135d39:"))+FernMotionBuffer;}();
+            if(!FernBufferReceipt)return Arm::Invalid;
+        }
         return !FernReceipt?Arm::Invalid:Name==TEXT("Reference")?Arm::FernReference:Arm::FernPositive;
     }
     if(FernMotion) return Arm::Invalid;

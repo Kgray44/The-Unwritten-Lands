@@ -89,6 +89,10 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     const bool GroundMacro=FParse::Param(Args,TEXT("StudioGroundAccentMacro"));
     const bool GroundMotion=FParse::Param(Args,TEXT("StudioGroundAccentMotion"));
     const bool FernMotion=FParse::Param(Args,TEXT("StudioFernTransmissionMotion"));
+    FString FernMotionBuffer;
+    const bool FernBufferRequested=FParse::Value(Args,TEXT("StudioFernMotionBuffer="),FernMotionBuffer);
+    if((FParse::Param(Args,TEXT("StudioFernMotionBuffer"))&&!FernBufferRequested)||
+        (FernBufferRequested&&(!FernMotion||(FernMotionBuffer!=TEXT("BaseColor")&&FernMotionBuffer!=TEXT("ShadingModel")))))return false;
     if(FernMotion&&(!GroundMacro||!GroundMotion||!WildwoodStudio::SSSTrial::FernCandidate(WildwoodStudio::SSSTrial::Selection(GetWorld()))))return false;
     const bool GroundTransmission=FParse::Param(Args,TEXT("StudioGroundTransmissionWitness"));
     const bool GroundMaterialPhysics=FParse::Param(Args,TEXT("StudioGroundMaterialPhysicsWitness"));
@@ -722,6 +726,12 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         static int32 TransmissionArm=0;static bool TransmissionPrepared=false;
         static FString TransmissionPendingShot;static uint64 TransmissionRequestFrame=0;static int64 TransmissionPendingBytes=-1;
         static FString FernMotionPendingShot;static uint64 FernMotionRequestFrame=0;static int64 FernMotionPendingBytes=-1;
+        static bool FernMotionBufferPrepared=false;
+        const auto RestoreFernMotionBuffer=[&](){
+            if(!FernMotionBufferPrepared)return;
+            if(auto* VP=GetWorld()->GetGameViewport())VP->SetViewMode(VMI_Lit);
+            FernMotionBufferPrepared=false;
+        };
         const TArray<const TCHAR*> TransmissionBuffers=GroundMaterialPhysics?
             TArray<const TCHAR*>{TEXT("Lit"),TEXT("BaseColor"),TEXT("ShadingModel"),TEXT("SubsurfaceColor"),TEXT("Roughness"),TEXT("WorldNormal")}:
             TArray<const TCHAR*>{TEXT("Lit"),TEXT("BaseColor"),TEXT("ShadingModel"),TEXT("SubsurfaceColor")};
@@ -741,7 +751,8 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         if(TargetIndex>=(FernMotion?1:GroundMaterialPhysics?4:GroundTransmission?3:GroundMotion?2:3))
         {
             if(GroundTransmission){RestoreTransmissionView();UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_TRANSMISSION_MACRO PASS targets=%d channels=%d matched_camera=1 matched_owner_light=1 optical_material_identity=0 release=0"),GroundMaterialPhysics?4:3,TransmissionBuffers.Num());}
-            else if(FernMotion){UE_LOG(LogTemp,Display,TEXT("STUDIO_FERN_TRANSMISSION_MOTION PASS targets=1 arms=4 samples=3 matched_camera=1 matched_light=1 optical_motion=0 release=0"));}
+            else if(FernMotion){RestoreFernMotionBuffer();if(FernBufferRequested)UE_LOG(LogTemp,Display,TEXT("STUDIO_FERN_SHADOW_MOTION PASS buffer=%s targets=1 arms=4 samples=3 matched_camera=1 matched_light=1 optical_motion=0 release=0"),*FernMotionBuffer);
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_FERN_TRANSMISSION_MOTION PASS targets=1 arms=4 samples=3 matched_camera=1 matched_light=1 optical_motion=0 release=0"));}
             else if(GroundMotion){UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_MOTION_CAPTURE PASS targets=2 arms=4 samples=3 matched_camera=1 matched_light=1 optical_motion=0 contact_claim=0 release=0"));}
             else{UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_MACRO_CAPTURE PASS targets=3 ordinary_view=1 optical_motion=0 foot_interaction_requires_readback=1 release=0"));}
             FPlatformMisc::RequestExit(false);return false;
@@ -767,7 +778,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             }
         };
         const auto MacroFail=[&](const TCHAR* Why){
-            RestoreTransmissionView();RestoreMotionFov();RestoreMotionWind();ReleaseMacroTextures();
+            RestoreTransmissionView();RestoreMotionFov();RestoreMotionWind();RestoreFernMotionBuffer();ReleaseMacroTextures();
             if(MacroStage==7)GameKey(EKeys::W,false);
             UE_LOG(LogTemp,Error,TEXT("STUDIO_GROUND_MACRO_CAPTURE FAIL target=%s stage=%d reason=%s"),T.Label,MacroStage,Why);
             return Fail(Why);
@@ -836,9 +847,10 @@ bool AWayfinderHUD::StudioCoverageStep(float)
                 }return false;
             };
             auto* VP=GetWorld()->GetGameViewport();
-            const bool ExpectedDebug=GroundTransmission&&TransmissionPrepared&&TransmissionArm>0;
+            const bool ExpectedDebug=(GroundTransmission&&TransmissionPrepared&&TransmissionArm>0)||FernMotionBufferPrepared;
+            const FName ExpectedSelector=FernMotionBufferPrepared?FName(*FernMotionBuffer):FName(TransmissionBuffers[TransmissionArm]);
             if(!VP||!VP->Viewport||!VP->GetEngineShowFlags()||VP->GetEngineShowFlags()->VisualizeBuffer!=ExpectedDebug||
-               (ExpectedDebug&&VP->GetCurrentBufferVisualizationMode()!=FName(TransmissionBuffers[TransmissionArm]))||
+               (ExpectedDebug&&VP->GetCurrentBufferVisualizationMode()!=ExpectedSelector)||
                !PC->PlayerCameraManager||!PC->ProjectWorldLocationToScreen(AimWorld,Pixel,false))return Reject(TEXT("viewport_or_center_projection"));
             const FIntPoint Extent=VP->Viewport->GetSizeXY();
             if(GroundMotion&&Extent!=FIntPoint(2560,1600))return Reject(TEXT("viewport_not_2560_1600"));
@@ -889,7 +901,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
                 if(!TransmissionPendingShot.IsEmpty()||FPaths::FileExists(ShotPath)||FScreenshotRequest::IsScreenshotRequested())return false;
                 TransmissionPendingShot=ShotPath;TransmissionRequestFrame=GFrameCounter;TransmissionPendingBytes=-1;
             }
-            FScreenshotRequest::RequestScreenshot(ShotPath,!GroundTransmission,false);return !GroundTransmission||FScreenshotRequest::IsScreenshotRequested();
+            FScreenshotRequest::RequestScreenshot(ShotPath,!GroundTransmission&&!FernBufferRequested,false);return !GroundTransmission||FScreenshotRequest::IsScreenshotRequested();
         };
         switch(MacroStage)
         {
@@ -1043,13 +1055,22 @@ bool AWayfinderHUD::StudioCoverageStep(float)
                     FMath::RadiansToDegrees(MacroRotation.Quaternion().AngularDistance(PendingCamera->GetCameraRotation().Quaternion()))>.025||FMath::Abs(WindFov-PendingCamera->GetFOVAngle())>.01)
                     return MacroFail(TEXT("fern motion screenshot owner changed before completion"));
                 const int64 ActualBytes=IFileManager::Get().FileSize(*FernMotionPendingShot);
-                if(FScreenshotRequest::IsScreenshotRequested()||GFrameCounter<=FernMotionRequestFrame||ActualBytes<=0||ActualBytes!=FernMotionPendingBytes){FernMotionPendingBytes=ActualBytes;ReviewAt=Now+.2;return true;}
+                if(FScreenshotRequest::IsScreenshotRequested()||GFrameCounter<=FernMotionRequestFrame||(FernBufferRequested&&GFrameCounter-FernMotionRequestFrame<4)||ActualBytes<=0||ActualBytes!=FernMotionPendingBytes){FernMotionPendingBytes=ActualBytes;ReviewAt=Now+.2;return true;}
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_FERN_TRANSMISSION_MOTION_COMPLETE target=%s id=%016llx phase=%s seq=%d request_frame=%llu complete_frame=%llu bytes=%lld actual_view=1"),
                     T.Label,T.Id,MotionNames[MotionArm],MacroWindSample,static_cast<unsigned long long>(FernMotionRequestFrame),static_cast<unsigned long long>(GFrameCounter),ActualBytes);
+                if(FernBufferRequested){auto* VP=GetWorld()->GetGameViewport();
+                    if(!VP||!VP->GetEngineShowFlags()->VisualizeBuffer||VP->GetCurrentBufferVisualizationMode()!=FName(*FernMotionBuffer))return MacroFail(TEXT("fern buffer completion selector changed"));
+                    UE_LOG(LogTemp,Display,TEXT("STUDIO_FERN_MOTION_BUFFER_COMPLETE target=%s id=%016llx phase=%s seq=%d request_frame=%llu complete_frame=%llu bytes=%lld visual=1 selector=%s"),
+                        T.Label,T.Id,MotionNames[MotionArm],MacroWindSample,static_cast<unsigned long long>(FernMotionRequestFrame),static_cast<unsigned long long>(GFrameCounter),ActualBytes,*VP->GetCurrentBufferVisualizationMode().ToString());}
                 FernMotionPendingShot.Reset();FernMotionRequestFrame=0;FernMotionPendingBytes=-1;
                 if(++MacroWindSample<3){ReviewAt=Now+.8;return true;}
                 if(++MotionArm<4){Advance(10,.5,15.);return true;}
-                RestoreMotionWind();Advance(6,.7,20.);return true;
+                RestoreFernMotionBuffer();RestoreMotionWind();Advance(6,.7,20.);return true;
+            }
+            if(FernBufferRequested&&!FernMotionBufferPrepared){
+                auto* VP=GetWorld()->GetGameViewport();auto* Target=IConsoleManager::Get().FindConsoleVariable(TEXT("r.BufferVisualizationTarget"));
+                if(!VP||!Target||!FernMotion)return MacroFail(TEXT("fern motion buffer owner unavailable"));
+                Target->Set(*FernMotionBuffer,ECVF_SetByCode);VP->SetViewMode(VMI_VisualizeBuffer);FernMotionBufferPrepared=true;ReviewAt=Now+.65;return true;
             }
             if(!TransmissionPendingShot.IsEmpty()){
                 auto* VP=GetWorld()->GetGameViewport();FVector2D PendingPixel;
