@@ -99,12 +99,13 @@ bool AWayfinderHUD::StudioLightTransportStep(float)
                     if(!Terrain||!Terrain->LineTraceComponent(Hit,Root+FVector(0,0,200),Root-FVector(0,0,400),FCollisionQueryParams(SCENE_QUERY_STAT(GIShadedGround),true))||Hit.GetComponent()!=Terrain)return Fail(TEXT("actual shaded physical terrain receiver unavailable"));
                     const FVector Normal=Hit.ImpactNormal.GetSafeNormal();
                     if(Normal.Z<.85){UE_LOG(LogTemp,Display,TEXT("STUDIO_GI_SHADE_REJECT candidate=%d reason=receiver_slope"),Avoid.Num()-1);AnchorStep=0;return true;}
-                    const FString Label=FString::Printf(TEXT("GIShadeCandidate%d"),Avoid.Num()-1);
+                    const FString Label=FString::Printf(TEXT("GIShadeCandidate%dHeading%d"),Avoid.Num()-1,Heading);
                     if(!WildwoodStudio::MeasureStudioSkyAt(*Site,*Walker,*(Label+TEXT("Eye")),Camera->GetCameraLocation(),FVector::UpVector,&EyeSky)||
                         !WildwoodStudio::MeasureStudioSkyAt(*Site,*Walker,*(Label+TEXT("Ground")),Hit.ImpactPoint+Normal*10.,Normal,&GroundSky))return Fail(TEXT("actual native canopy/ground angular depth unavailable"));
                     PhysicalShadeMeasured=true;
+                    const FVector ShadeEye=Camera->GetCameraLocation();
                     const bool Occluded=EyeSky.Fraction<=.25&&GroundSky.Fraction<=.25&&EyeSky.Blocked30>=.60&&GroundSky.Blocked30>=.60;
-                    UE_LOG(LogTemp,Display,TEXT("STUDIO_GI_SHADE_PHYSICAL candidate=%d eye_sky=%.9f ground_sky=%.9f eye_blocked30=%.9f ground_blocked30=%.9f rays_eye=%d rays_ground=%d admit=%d"),Avoid.Num()-1,EyeSky.Fraction,GroundSky.Fraction,EyeSky.Blocked30,GroundSky.Blocked30,EyeSky.Rays,GroundSky.Rays,int32(Occluded));
+                    UE_LOG(LogTemp,Display,TEXT("STUDIO_GI_SHADE_PHYSICAL candidate=%d heading=%d eye_cm=%.4f,%.4f,%.4f eye_sky=%.9f ground_sky=%.9f eye_blocked30=%.9f ground_blocked30=%.9f rays_eye=%d rays_ground=%d admit=%d"),Avoid.Num()-1,Heading,ShadeEye.X,ShadeEye.Y,ShadeEye.Z,EyeSky.Fraction,GroundSky.Fraction,EyeSky.Blocked30,GroundSky.Blocked30,EyeSky.Rays,GroundSky.Rays,int32(Occluded));
                     if(!Occluded){AnchorStep=0;return true;}
                 }
                 const auto Actual=Radiance::SampleForest();
@@ -121,7 +122,7 @@ bool AWayfinderHUD::StudioLightTransportStep(float)
                 if(!Dark){
                     if(++Heading>=4){AnchorStep=0;return true;}
                     constexpr double YawOffsets[]={180.,90.,-90.,0.};
-                    PC->SetControlRotation(FRotator(-4.,Anchor.LookYaw+YawOffsets[Heading],0.));AnchorFrame=GFrameCounter;
+                    PC->SetControlRotation(FRotator(-4.,Anchor.LookYaw+YawOffsets[Heading],0.));AnchorFrame=GFrameCounter;PhysicalShadeMeasured=false;
                     ShadeMid.Reset();ShadeHigh.Reset();ShadeGround.Reset();LastShadeFrame=0;return true;
                 }
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_GI_SHADE_ADMITTED candidate=%d heading=%d first_person=1 x_m=%.3f y_m=%.3f frozen_pose=1 before_arms=1"),Avoid.Num()-1,Heading,ActualLocal.X,ActualLocal.Y);
