@@ -28,7 +28,7 @@ struct GroundResponse
     double Grass=0.,Fern=0.,Flower=0.,Shrub=0.,Nettle=0.,Moss=0.,OpenLitter=1.;
     double RootedAdmission()const{return Grass+Fern+Flower;}
 };
-template<class H> GroundResponse GroundCommunity(const H& h,double light,double patch,double local)
+template<class H> GroundResponse GroundCommunity(const H& h,double light,double patch,double local,double baseline=0.)
 {
     GroundResponse r;
     if(!h.Valid||h.Wet||h.Channel||h.WaterDepthM>.001||h.Slope>.57||
@@ -51,6 +51,10 @@ template<class H> GroundResponse GroundCommunity(const H& h,double light,double 
     r.Shrub=(.15+.85*margin)*soil*moisture*(.38+.62*GroundCurve(.18,.76,patch));
     r.Nettle=(.18+.82*GroundCurve(.12,.70,h.Moisture))*(.25+.75*(1.-.58*open))*soil*(.40+.60*GroundUnit(local));
     r.Moss=(.14+.86*shade)*soil*GroundCurve(.48,.90,h.Moisture)*(1.-.55*GroundUnit(h.Exposure));
+    // Preserve the existing ecological mass budget on reasonable substrate; reinterpret its composition, not its abundance.
+    const double floorAdmission=GroundUnit(baseline)*(1.-.75*GroundCurve(.52,.88,h.RockPotential))*(1.-.70*GroundCurve(.42,.57,h.Slope))*(.80+.20*moisture);
+    const double raw=r.RootedAdmission();
+    if(raw>0.&&raw<floorAdmission){const double densityScale=floorAdmission/raw;r.Grass*=densityScale;r.Fern*=densityScale;r.Flower*=densityScale;}
     r.OpenLitter=1.-r.RootedAdmission();
     return r;
 }

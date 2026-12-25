@@ -1064,7 +1064,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
         double light=-1.,admission=MassHabitat(h,region,local,layered);Role selected=Role::Count;
         if(canopyResponse&&Safe(h,.57,1.4)&&!h.Wet&&h.WaterDepthM<=.001){
             light=GroundLightAt(x,y,h,*metrics,crowns,midstory);
-            const auto response=Ecology::GroundCommunity(h,light,region,local);
+            const auto response=Ecology::GroundCommunity(h,light,region,local,admission);
             admission=response.RootedAdmission();
             if(roll<response.Grass)selected=Role::Grass;
             else if(roll<response.Grass+response.Fern)selected=Role::Fern;
@@ -1082,8 +1082,8 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             if(!layered||!metrics->SlopePockets||h.Slope<=.57)continue;
             const double patch=Region(x+warpX,y+warpY,4.8,seed,0x1c41ull);
             const double fertility=std::clamp(.20+.65*h.Moisture+.20*h.FernPotential-.40*h.RockPotential,0.,1.);
-            const double admission=Smooth(std::clamp((patch-.31)/.50,0.,1.))*(.16+.40*fertility);
-            if(roll>admission||!StableSlopePocket(h,x,y,sample)||!SlopePocketPlant(p,k,parent,x,y,h,patch,*metrics))continue;
+            const double slopeAdmission=Smooth(std::clamp((patch-.31)/.50,0.,1.))*(.16+.40*fertility);
+            if(roll>slopeAdmission||!StableSlopePocket(h,x,y,sample)||!SlopePocketPlant(p,k,parent,x,y,h,patch,*metrics))continue;
         }
         if(!clear(p))continue;
         bool blocked=false;
