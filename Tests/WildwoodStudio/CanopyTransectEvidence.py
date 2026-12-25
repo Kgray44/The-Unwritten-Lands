@@ -8,24 +8,35 @@ def fields(line):return dict(re.findall(r'(\w+)=([^\s]+)',line))
 def nums(s):return tuple(map(float,s.split(',')))
 def distance(a,b):return math.dist(nums(a),nums(b))
 def inspect(raw,trial):
-    result={};shots={};lights={};residents={};tiles={};cross=[];plan=None;initial=None
+    result={};shots={};lights={};residents={};tiles={};cross=[];plan=None;initial=None;candidate_count=None;preflight=[];rejected=[]
     for line in raw.splitlines():
         if 'STUDIO_CANOPY_TRANSECT_' in line or 'STUDIO_CANOPY_TRANSECT PASS' in line:
             row=fields(line)
-            if 'STUDIO_CANOPY_TRANSECT_PLAN ' in line:require(plan is None,'Duplicate plan');plan=row
+            if 'STUDIO_CANOPY_TRANSECT_CANDIDATES ' in line:
+                require(candidate_count is None and initial is None,'Duplicate candidate roster');candidate_count=int(row['count']);require(1<=candidate_count<=12,'Unbounded candidate roster')
+            elif 'STUDIO_CANOPY_TRANSECT_PREFLIGHT ' in line:
+                require(initial is None and plan is None and candidate_count is not None and int(row['candidate'])==len(preflight) and len(preflight)<candidate_count,'Unexpected post-commit or out-of-order preflight');preflight.append(row)
+            elif 'STUDIO_CANOPY_TRANSECT_REJECT ' in line:
+                require(initial is None and plan is None and preflight and len(rejected)==len(preflight)-1 and int(row['candidate'])==len(rejected) and row['relocated'] in ('0','1') and row.get('reason'),'Unexplained/post-commit rejection');rejected.append(row)
+            elif 'STUDIO_CANOPY_TRANSECT_PLAN ' in line:
+                require(plan is None and preflight and len(rejected)==len(preflight)-1,'Missing actual accepted planned candidate');plan=row
             elif 'STUDIO_CANOPY_TRANSECT_INITIAL ' in line:require(initial is None,'Duplicate initial seat');initial=row
             elif 'STUDIO_CANOPY_TRANSECT_SHOT ' in line:
-                i=int(row['sample']);require(i not in shots,'Duplicate capture');shots[i]=row
+                i=int(row['sample']);require(initial is not None and i not in shots,'Pre-commit or duplicate capture');shots[i]=row
             elif 'STUDIO_CANOPY_TRANSECT_LIGHT ' in line:
-                i=int(row['sample']);require(i not in lights,'Duplicate lighting');lights[i]=row
+                i=int(row['sample']);require(initial is not None and i not in lights,'Pre-commit or duplicate lighting');lights[i]=row
             elif 'STUDIO_CANOPY_TRANSECT_RESIDENT ' in line:
-                i=int(row['sample']);require(i not in residents,'Duplicate resident');residents[i]=row
+                i=int(row['sample']);require(initial is not None and i not in residents,'Pre-commit or duplicate resident');residents[i]=row
             elif 'STUDIO_CANOPY_TRANSECT_TILE ' in line:
-                i=int(row['sample']);b=tiles.setdefault(i,{});require(row['tile'] not in b,'Duplicate signed tile');b[row['tile']]=row
-            elif 'STUDIO_CANOPY_TRANSECT_CROSS ' in line:cross.append(row)
+                require(initial is not None,'Pre-commit station tile');i=int(row['sample']);b=tiles.setdefault(i,{});require(row['tile'] not in b,'Duplicate signed tile');b[row['tile']]=row
+            elif 'STUDIO_CANOPY_TRANSECT_CROSS ' in line:require(initial is not None,'Pre-commit crossing');cross.append(row)
             elif 'STUDIO_CANOPY_TRANSECT PASS' in line:require(not result,'Duplicate terminal');result=row
     require(plan and initial and result,'Missing plan, one initial seat, or terminal')
-    require(initial['trial']==str(int(trial)) and initial['diagnostic_relocations']=='1' and result['diagnostic_relocations']=='1','Wrong route/relocations')
+    require(candidate_count and preflight and len(rejected)==len(preflight)-1,'Incomplete actual candidate admission sequence')
+    chosen=len(preflight)-1;relocations=1+sum(int(r['relocated']) for r in rejected)
+    require(initial['trial']==str(int(trial)) and int(initial['candidate'])==int(result['candidate'])==chosen and int(initial['preflight_attempts'])==len(preflight) and int(initial['diagnostic_relocations'])==int(result['diagnostic_relocations'])==relocations and initial['committed_start']=='1' and initial['post_commit_relocations']==result['post_commit_relocations']=='0','Wrong actual preflight/commit relocation authority')
+    require(int(initial['actual_capsule_samples'])>=128 and float(initial['required_cm'])>=3200.,'Full 32m actual dry capsule corridor not witnessed')
+    require(plan['origin']==preflight[-1]['origin'] and plan['direction']==preflight[-1]['direction'],'Committed route differs from admitted candidate')
     require(float(plan['dense'])<=.30 and float(plan['field'])>=.72 and int(plan['intermediate'])>=3,'No genuine planned gradient')
     require(result['stations']=='5' and int(result['continuous_frames'])>=25 and float(result['walked_m'])>=30 and result['release']=='0','Insufficient uninterrupted walk proof')
     require(len(cross)==int(result['boundaries']) and len(cross)>=1,'Missing crossing evidence')
@@ -35,10 +46,10 @@ def inspect(raw,trial):
         require(int(r['signed_near'])==int(r['signed_far'])==len(tiles[i])==9 and r['actual_registered']=='1','Missing signed resident tile')
         require(len(nums(lights[i]['values']))==11,'Missing actual lighting owner values')
         if i:require(float(s['walked_m'])>float(shots[i-1]['walked_m']),'No increasing travel')
-    return dict(plan=plan,shots=shots,lights=lights,residents=residents,tiles=tiles,cross=cross,result=result)
+    return dict(plan=plan,shots=shots,lights=lights,residents=residents,tiles=tiles,cross=cross,result=result,initial=initial,candidate_count=candidate_count,preflight=preflight,rejections=rejected)
 
 def compare(a,b):
-    require(a['plan']==b['plan'],'Different planned geography or crown gradient')
+    require(a['plan']==b['plan'] and a['initial']['candidate']==b['initial']['candidate'] and a['preflight']==b['preflight'],'Different planned geography, crown gradient or committed candidate')
     for i in range(5):
         av,bv=a['shots'][i],b['shots'][i];ar,br=a['residents'][i],b['residents'][i]
         require(distance(av['eye'],bv['eye'])<=35 and distance(av['rot'],bv['rot'])<=.15 and abs(float(av['fov'])-float(bv['fov']))<=.03,'Unmatched actual camera')

@@ -122,12 +122,12 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     // full held-input travel envelope with the actual walking capsule and
     // physical terrain/contact authority; water and blocking obstacles are
     // rejected along the entire footprint, not merely at a short endpoint.
-    const auto DryCorridor=[&](const FVector& Start,const FVector& Direction,double HoldSeconds,double& Required,int32& Samples){
+    const auto DryCorridor=[&](const FVector& Start,const FVector& Direction,double HoldSeconds,double& Required,int32& Samples,FString* Diagnostic=nullptr){
         const auto* Move=Walker->GetCharacterMovement();const auto* Capsule=Walker->GetCapsuleComponent();
-        if(!Move||!Capsule)return false;
+        if(!Move||!Capsule){if(Diagnostic)*Diagnostic=TEXT("missing_real_capsule");return false;}
         const double Radius=Capsule->GetScaledCapsuleRadius(),Half=Capsule->GetScaledCapsuleHalfHeight();
         const double Speed=Move->GetMaxSpeed();
-        if(!FMath::IsFinite(Speed)||Speed<=0.||Radius<=0.||Half<=0.)return false;
+        if(!FMath::IsFinite(Speed)||Speed<=0.||Radius<=0.||Half<=0.){if(Diagnostic)*Diagnostic=TEXT("invalid_real_capsule_speed");return false;}
         // Two frame/input latencies plus physical braking/sampling margin.
         Required=Speed*HoldSeconds+FMath::Max(50.,Radius*1.5);
         Samples=FMath::Max(1,FMath::CeilToInt(Required/25.));
@@ -137,19 +137,20 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         FVector Previous=FVector::ZeroVector;double PreviousFloor=0.;
         for(int32 I=0;I<=Samples;++I){
             const FVector XY=Start+Direction*(Required*double(I)/double(Samples));
+            const auto RejectSample=[&](const TCHAR* Why,const UObject* Blocker=nullptr){if(Diagnostic)*Diagnostic=FString::Printf(TEXT("%s sample=%d/%d world_cm=%.3f,%.3f blocker=%s"),Why,I,Samples,XY.X,XY.Y,*GetPathNameSafe(Blocker));return false;};
             FVector N;const auto Contact=Site->SampleContact(XY,&N);
-            if(!Contact.bValid||Contact.Water.Valid||N.Z<Move->GetWalkableFloorZ())return false;
+            if(!Contact.bValid||Contact.Water.Valid||N.Z<Move->GetWalkableFloorZ())return RejectSample(TEXT("contact_wet_or_grade"));
             for(double Sign:{-1.,1.}){
                 const auto Edge=Site->SampleEnvironment(XY+Side*(Sign*Radius));
-                if(!Edge.bValid||Edge.Water.Valid||FMath::Abs(Edge.FloorZ-Contact.FloorZ)>Move->MaxStepHeight)return false;
+                if(!Edge.bValid||Edge.Water.Valid||FMath::Abs(Edge.FloorZ-Contact.FloorZ)>Move->MaxStepHeight)return RejectSample(TEXT("capsule_edge_water_or_step"));
             }
-            if(I>0&&FMath::Abs(Contact.FloorZ-PreviousFloor)>Move->MaxStepHeight)return false;
+            if(I>0&&FMath::Abs(Contact.FloorZ-PreviousFloor)>Move->MaxStepHeight)return RejectSample(TEXT("successive_floor_step"));
             const double Grade=FMath::Sqrt(N.X*N.X+N.Y*N.Y)/FMath::Max(.01,N.Z);
             const double Lift=FMath::Min(double(Move->MaxStepHeight),FMath::Max(5.,Radius*Grade+2.));
             const FVector Centre(XY.X,XY.Y,Contact.FloorZ+Half+Lift);
-            if(GetWorld()->OverlapBlockingTestByChannel(Centre,FQuat::Identity,ECC_Pawn,Shape,Params))return false;
+            if(GetWorld()->OverlapBlockingTestByChannel(Centre,FQuat::Identity,ECC_Pawn,Shape,Params))return RejectSample(TEXT("capsule_overlap"));
             FHitResult Hit;
-            if(I>0&&GetWorld()->SweepSingleByChannel(Hit,Previous,Centre,FQuat::Identity,ECC_Pawn,Shape,Params))return false;
+            if(I>0&&GetWorld()->SweepSingleByChannel(Hit,Previous,Centre,FQuat::Identity,ECC_Pawn,Shape,Params))return RejectSample(TEXT("capsule_sweep"),Hit.GetComponent());
             Previous=Centre;PreviousFloor=Contact.FloorZ;
         }
         return true;
@@ -158,28 +159,45 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     {
         if(MatchedMaterial||WeightDebug||GroundMacro||Temporal1600||FParse::Param(Args,TEXT("StudioHydraulicWitness"))||FParse::Param(Args,TEXT("StudioHighlightContrastTrial"))||FParse::Param(Args,TEXT("StudioHighlightContrastWitness"))||
             !FParse::Param(Args,TEXT("WildwoodStudioProject"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||!FParse::Param(Args,TEXT("StudioSeatWitness"))||!FParse::Param(Args,TEXT("StudioCC0Production"))||FParse::Param(Args,TEXT("StudioGroundArtTrial"))||FParse::Param(Args,TEXT("StudioGroundArtVariations"))||!FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests")))return false;
-        static int32 TransectStage=0,TransectShot=0,TransectBoundaries=0;static uint64 TransectFrames=0;
-        static FVector2D Start,Direction,PriorLocal;static TArray<double> PlannedLight;static double Deadline=0.,WalkSum=0.,LastFrameWall=0.;
-        static bool InputHeld=false;static FIntPoint PriorTile;static WildwoodStudio::FStudioCaptureReadiness TransectReady;
+        static int32 TransectStage=0,TransectShot=0,TransectBoundaries=0,CandidateIndex=0,AdmissionRelocations=0;static uint64 TransectFrames=0;
+        static FVector2D Start,Direction,PriorLocal;static TArray<double> PlannedLight;static double Deadline=0.,AdmissionDeadline=0.,WalkSum=0.,LastFrameWall=0.;
+        static TArray<AIsland::FStudioCanopyTransectCandidate> CandidatePlans;
+        static bool InputHeld=false,RelocatedCandidate=false;static FIntPoint PriorTile;static WildwoodStudio::FStudioCaptureReadiness TransectReady;
         const auto Abort=[&](const TCHAR* Why){if(InputHeld){GameKey(EKeys::W,false);InputHeld=false;}return Fail(Why);};
-        if(Deadline>0.&&Now>Deadline)return Abort(TEXT("continuous canopy transect stage timed out"));
+        const auto RejectCandidate=[&](const TCHAR* Why){
+            if(TransectStage>=2||InputHeld)return Abort(TEXT("route selection cannot change after continuous walk commit"));
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_CANOPY_TRANSECT_REJECT candidate=%d relocated=%d reason=%s"),CandidateIndex,int32(RelocatedCandidate),Why);
+            ++CandidateIndex;RelocatedCandidate=false;TransectStage=0;Deadline=0.;return true;
+        };
+        if(TransectStage<2&&AdmissionDeadline>0.&&Now>AdmissionDeadline)return Abort(TEXT("bounded actual candidate admission exhausted"));
+        if(Deadline>0.&&Now>Deadline){if(TransectStage==1)return RejectCandidate(TEXT("resident_or_grounded_candidate_timeout"));return Abort(TEXT("continuous canopy transect stage timed out"));}
         const auto Local=[&](){const FVector P=Site->GetActorTransform().InverseTransformPosition(Walker->GetActorLocation())*.01;return FVector2D(P.X,P.Y);};
         const auto Tile=[](const FVector2D& P){return FIntPoint(FMath::FloorToInt(P.X/16.),FMath::FloorToInt(P.Y/16.));};
         if(TransectStage==0){
-            if(!Site->StudioCanopyTransectPlan(Start,Direction,PlannedLight))return Abort(TEXT("no genuine dry dense-to-field geometry candidate"));
-            FVector Seat;if(!Site->StudioCoverageSeat(Start,Walker,Seat)||!Walker->TeleportTo(Seat,FRotator(0,0,0),false,false))return Abort(TEXT("initial diagnostic seat unavailable"));
+            if(CandidatePlans.IsEmpty()){
+                if(!Site->StudioCanopyTransectPlans(CandidatePlans))return Abort(TEXT("no genuine dry dense-to-field geometry candidate"));
+                AdmissionDeadline=Now+480.;
+            }
+            if(!CandidatePlans.IsValidIndex(CandidateIndex))return Abort(TEXT("all bounded genuine canopy corridors blocked before walk commit"));
+            const auto& Candidate=CandidatePlans[CandidateIndex];Start=Candidate.Start;Direction=Candidate.Direction;PlannedLight=Candidate.Light;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_CANOPY_TRANSECT_PREFLIGHT candidate=%d origin=%.4f,%.4f direction=%.8f,%.8f extent_m=32"),CandidateIndex,Start.X,Start.Y,Direction.X,Direction.Y);
+            FVector Seat;if(!Site->StudioCoverageSeat(Start,Walker,Seat))return RejectCandidate(TEXT("initial_candidate_seat_unavailable"));
+            if(!Walker->TeleportTo(Seat,FRotator(0,0,0),false,false))return RejectCandidate(TEXT("initial_candidate_relocation_refused"));
+            RelocatedCandidate=true;++AdmissionRelocations;
             const FVector D=Site->GetActorTransform().TransformVectorNoScale(FVector(Direction.X,Direction.Y,0.));
             PC->SetControlRotation(FRotator(-12.,D.Rotation().Yaw,0.));
-            UE_LOG(LogTemp,Display,TEXT("STUDIO_CANOPY_TRANSECT_INITIAL diagnostic_relocations=1 trial=%d"),int32(FParse::Param(Args,TEXT("StudioCanopyGroundResponse"))));
-            TransectStage=1;Deadline=Now+180.;return true;
+            TransectStage=1;Deadline=Now+90.;return true;
         }
         const auto M=Local();const FVector2D Offset=M-Start;const double Progress=FVector2D::DotProduct(Offset,Direction),Cross=FMath::Abs(Offset.X*Direction.Y-Offset.Y*Direction.X);
         if(TransectStage==1){
-            int32 N=0,F=0;if(!Grounded()||!Site->StudioCoverageResident(M,N,F))return true;
-            if(Offset.Size()>.35)return Abort(TEXT("initial placement drift"));
+            int32 N=0,F=0;if(!Grounded()||Walker->GetVelocity().Size2D()>5.||!Site->StudioCoverageResident(M,N,F))return true;
+            if(Offset.Size()>.35)return RejectCandidate(TEXT("actual_candidate_seat_drift"));
             const double Speed=Walker->GetCharacterMovement()->GetMaxSpeed();if(Speed<=0.)return Abort(TEXT("walk speed unavailable"));
-            const FVector D=Site->GetActorTransform().TransformVectorNoScale(FVector(Direction.X,Direction.Y,0.));double Required=0.;int32 Samples=0;
-            if(!DryCorridor(Walker->GetActorLocation(),D,3200./Speed,Required,Samples))return Abort(TEXT("full dry capsule corridor blocked; no teleport fallback"));
+            const FVector D=Site->GetActorTransform().TransformVectorNoScale(FVector(Direction.X,Direction.Y,0.));double Required=0.;int32 Samples=0;FString Diagnostic;
+            if(!DryCorridor(Walker->GetActorLocation(),D,3200./Speed,Required,Samples,&Diagnostic))return RejectCandidate(*Diagnostic);
+            const auto& Candidate=CandidatePlans[CandidateIndex];
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_CANOPY_TRANSECT_PLAN origin=%.4f,%.4f direction=%.8f,%.8f dense=%.6f field=%.6f intermediate=%d boundaries=%d extent_m=32 planner_not_optical=1"),Start.X,Start.Y,Direction.X,Direction.Y,PlannedLight[0],PlannedLight[16],Candidate.Intermediate,Candidate.Boundaries);
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_CANOPY_TRANSECT_INITIAL diagnostic_relocations=%d trial=%d candidate=%d preflight_attempts=%d actual_capsule_samples=%d required_cm=%.4f committed_start=1 post_commit_relocations=0"),AdmissionRelocations,int32(FParse::Param(Args,TEXT("StudioCanopyGroundResponse"))),CandidateIndex,CandidateIndex+1,Samples,Required);
             PriorLocal=M;PriorTile=Tile(M);LastFrameWall=Now;TransectStage=2;Deadline=Now+60.;return true;
         }
         if(!Grounded()||Cross>.6||Progress<-.35||Progress>33.5)return Abort(TEXT("actual continuous route left dry corridor"));
@@ -206,7 +224,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         }
         if(TransectStage==4){
             if(TransectShot==4){if(WalkSum<30.||TransectBoundaries<1||TransectFrames<25)return Abort(TEXT("continuous dry route proof insufficient"));
-                UE_LOG(LogTemp,Display,TEXT("STUDIO_CANOPY_TRANSECT PASS stations=5 diagnostic_relocations=1 continuous_frames=%llu walked_m=%.6f boundaries=%d optical_cover=0 release=0"),TransectFrames,WalkSum,TransectBoundaries);FPlatformMisc::RequestExit(false);return false;}
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_CANOPY_TRANSECT PASS stations=5 diagnostic_relocations=%d candidate=%d post_commit_relocations=0 continuous_frames=%llu walked_m=%.6f boundaries=%d optical_cover=0 release=0"),AdmissionRelocations,CandidateIndex,TransectFrames,WalkSum,TransectBoundaries);FPlatformMisc::RequestExit(false);return false;}
             ++TransectShot;GameKey(EKeys::W,true);InputHeld=true;TransectStage=3;Deadline=Now+25.;return true;
         }
         return Abort(TEXT("unexpected continuous canopy transect state"));
