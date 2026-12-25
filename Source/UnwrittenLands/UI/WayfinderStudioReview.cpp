@@ -28,7 +28,11 @@ void AWayfinderHUD::StartStudioReview()
        !FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Value(Args,TEXT("UserDir="),Dir)||
        !FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-")))return;
     StudioReviewAt=FPlatformTime::Seconds()+3.;
-    FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this,&AWayfinderHUD::StudioReviewStep),.1f);
+    // The named local preview requires eight consecutive actual rendered frames.
+    // Its review runs every frame; explicit StudioReviewAt deadlines still govern
+    // input and menu actions. Older diagnostic review retains its 10Hz cadence.
+    const float ReviewInterval=WildwoodStudio::LocalPreviewCommandScope()?0.f:.1f;
+    FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this,&AWayfinderHUD::StudioReviewStep),ReviewInterval);
 }
 bool AWayfinderHUD::StudioReviewStep(float)
 {

@@ -41,6 +41,17 @@ class LocalPreview(unittest.TestCase):
         self.assertEqual(L.inspect_runtime(data,['ArrivalSettled'],1)['profile'],L.PROFILE)
         for bad in (data.replace('hwgi=1','hwgi=0'),data.replace('ready=22','ready=21'),data+'STUDIO_GROUND_ART_TRIAL admitted=13'):
             with self.assertRaises(RuntimeError):L.inspect_runtime(bad,['ArrivalSettled'],1)
+    def test_local_review_samples_every_render_frame(self):
+        review=(R/'Source/UnwrittenLands/UI/WayfinderStudioReview.cpp').read_text()
+        ready=(R/'Source/UnwrittenLands/WildwoodStudio/StudioCaptureReadiness.h').read_text()
+        self.assertIn('ReviewInterval=WildwoodStudio::LocalPreviewCommandScope()?0.f:.1f',review)
+        self.assertIn('CreateUObject(this,&AWayfinderHUD::StudioReviewStep),ReviewInterval)',review)
+        self.assertIn('Now<StudioReviewAt||FScreenshotRequest::IsScreenshotRequested()',review)
+        self.assertIn('StudioReviewAt=Now+.9',review)
+        self.assertIn('StudioResidentFrame+180',review)
+        self.assertIn('!LocalCapture.Poll(GroundStage)',review)
+        self.assertIn('Frame+1==GFrameCounter',ready)
+        self.assertIn('if(Consecutive<8)return false;',ready)
     def test_source_scope_and_native_cook(self):
         src=R/'Source/UnwrittenLands/WildwoodStudio'
         route=(src/'StudioRoute.h').read_text();forest=(src/'ForestArtNative.cpp').read_text();ground=(src/'StudioGroundNative.cpp').read_text();world=(src/'StudioWorld.cpp').read_text()
