@@ -2,6 +2,7 @@
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "WayfinderMenu.h"
 #include "../WildwoodStudio/StudioSSSTrial.h"
+#include "../WildwoodStudio/StudioBermudaTrialNative.h"
 #include "../WildwoodStudio/StudioRoute.h"
 #include "../WildwoodStudio/StudioLeafTintEndpoint.h"
 #include "../WildwoodStudio/ForestArtNative.h"
@@ -264,6 +265,101 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Screenshots")/(FString(TEXT("StudioCoverage"))+Names[Region]+Suffix+(SurfaceReadback?FString(TEXT("-Readback-"))+ActualBuffer:FString())+TEXT(".png")),!BufferDebug&&!SurfaceReadback,false);
     };
     const auto Grounded=[&](){const auto Read=Site->SampleEnvironment(Walker->GetActorLocation());return Walker->GetCharacterMovement()->IsMovingOnGround()&&Read.bValid&&!Read.Water.Valid;};
+    if(FParse::Param(Args,TEXT("StudioBermudaOpticalWitness")))
+    {
+        // Dedicated actual selected near-instance proof. No alternate camera,
+        // no new terrain/grass roles, no persistent profile or weather edit.
+        static int32 BStage=0,BArm=0,BSample=0,BAttempt=0;
+        static double BDeadline=0.;static uint64 BId=0;
+        static FVector2D BTarget=FVector2D::ZeroVector,BSeatM=FVector2D::ZeroVector;
+        static FVector BPawn=FVector::ZeroVector,BEye=FVector::ZeroVector;
+        static FRotator BAim=FRotator::ZeroRotator;static double BFov=0.;
+        static TArray<double> BLight;static TArray<int32> BOrdinals;
+        static TOptional<FVector2D> BOriginalWind;static TOptional<int32> BOriginalFov;
+        static FVector2D BReturnWind=FVector2D::ZeroVector;static int32 BReturnFov=0;static bool BCrouchRequested=false;
+        static TArray<TWeakObjectPtr<UTexture2D>> BTextures;
+        static FString BPendingShot;
+        const TCHAR* BNames[]={TEXT("CalmA"),TEXT("BreezeA"),TEXT("CalmB"),TEXT("BreezeB")};
+        const auto BRestore=[&](){
+            if(BOriginalWind.IsSet()){const FVector2D Prior=BOriginalWind.GetValue();Site->ApplyLocalWindEdit([&]{Site->WindVelocity=Prior;});BOriginalWind.Reset();}
+            if(BOriginalFov.IsSet()&&Session->Preferences.IsValid()){Session->Preferences->Options.FieldOfView=BOriginalFov.GetValue();BOriginalFov.Reset();}
+            for(auto& Weak:BTextures)if(auto* T=Weak.Get())T->SetForceMipLevelsToBeResident(0.f);BTextures.Reset();
+        };
+        const auto BFail=[&](const TCHAR* Why){BRestore();UE_LOG(LogTemp,Error,TEXT("STUDIO_BERMUDA_OPTICAL_FAILED stage=%d arm=%d sample=%d reason=%s"),BStage,BArm,BSample,Why);return Fail(Why);};
+        if(!FParse::Param(Args,TEXT("StudioBermudaNearTrial"))||!FParse::Param(Args,TEXT("WildwoodStudioGroundTrial"))||!FParse::Param(Args,TEXT("StudioReferenceVolume"))||!FParse::Param(Args,TEXT("StudioLightingReadback"))||
+           !FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))||!FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-Bermuda-"))||WildwoodStudio::LocalPreviewRequested()||Hydraulic||GroundMacro||MatchedMaterial||Temporal1600||!Site->HasAuthority()||GetWorld()->GetNetMode()!=NM_Standalone)return BFail(TEXT("private exact Bermuda optical scope unavailable"));
+        if(BDeadline==0.){BDeadline=Now+180.;FString IdText,XText,YText;double X=0.,Y=0.;
+            if(!FParse::Value(Args,TEXT("StudioBermudaTargetId="),IdText)||IdText.Len()!=16||!FParse::Value(Args,TEXT("StudioBermudaTargetX="),XText)||!FParse::Value(Args,TEXT("StudioBermudaTargetY="),YText)||!LexTryParseString(X,*XText)||!LexTryParseString(Y,*YText)||!FMath::IsFinite(X)||!FMath::IsFinite(Y)||FMath::Abs(X)>=256.||FMath::Abs(Y)>=256.)return BFail(TEXT("exact prior admitted instance ID and coordinates required"));
+            for(TCHAR C:IdText)if(!FChar::IsHexDigit(C))return BFail(TEXT("invalid actual instance ID"));
+            BId=FCString::Strtoui64(*IdText,nullptr,16);if(!BId||!Session->Preferences.IsValid())return BFail(TEXT("actual instance ID or lens owner absent"));
+            BTarget=FVector2D(X,Y);BOriginalFov=Session->Preferences->Options.FieldOfView;BReturnFov=BOriginalFov.GetValue();Session->Preferences->Options.FieldOfView=65;BOriginalWind=Site->WindVelocity;BReturnWind=BOriginalWind.GetValue();
+        }
+        if(Now>BDeadline)return BFail(TEXT("bounded actual Bermuda seat/capture deadline"));
+        if(!BPendingShot.IsEmpty()){if(!FPaths::FileExists(BPendingShot)||IFileManager::Get().FileSize(*BPendingShot)<=0)return BFail(TEXT("actual screenshot not written"));BPendingShot.Reset();}
+        const auto& BFrame=Site->GetActorTransform();
+        const auto BRead=[&](WildwoodStudio::FStudioBermudaOpticalWitness& W){if(!WildwoodStudio::ReadStudioBermudaOptical(*Site,BId,W))return false;const FVector P=BFrame.InverseTransformPosition(W.Pose.GetLocation())*.01;return FVector2D::Distance(FVector2D(P.X,P.Y),BTarget)<.001&&W.Blades.Num()==762;};
+        if(BStage==0){
+            if(!PC->FirstPersonWalk()){PC->ToggleView();ReviewAt=Now+.5;return true;}
+            bool Found=false;FVector ChosenSeat=FVector::ZeroVector;
+            for(double Radius:{1.0,1.2,1.4})for(int32 I=0;I<16&&!Found;++I){const double A=2.*PI*(I+BAttempt*5)/16.;const FVector2D Candidate=BTarget+FVector2D(FMath::Cos(A),FMath::Sin(A))*Radius;
+                if(!Site->StudioCoverageSeat(Candidate,Walker,ChosenSeat))continue;const FVector Local=BFrame.InverseTransformPosition(ChosenSeat)*.01;BSeatM=FVector2D(Local.X,Local.Y);Found=FVector2D::Distance(BTarget,BSeatM)>.8&&FVector2D::Distance(BTarget,BSeatM)<1.6;}
+            if(!Found)return BFail(TEXT("actual neighboring dry capsule seat unavailable"));
+            const FVector FocusWorld=BFrame.TransformPosition(FVector(BTarget.X*100.,BTarget.Y*100.,0.));const double Yaw=(FocusWorld-ChosenSeat).Rotation().Yaw;
+            if(!Walker->TeleportTo(ChosenSeat,FRotator(0,Yaw,0),false,false))return BFail(TEXT("private diagnostic relocation refused"));
+            Walker->GetCharacterMovement()->StopMovementImmediately();PC->SetControlRotation(FRotator(-20.,Yaw,0.));BCrouchRequested=ExplorerCrouch::Lowered(Walker);BStage=1;ReviewAt=Now+1.;return true;
+        }
+        if(BStage==1){int32 Near=0,Canopy=0;WildwoodStudio::FStudioBermudaOpticalWitness W;
+            if(!Grounded()||!Site->StudioCoverageResident(BSeatM,Near,Canopy)||!BRead(W)||!PC->PlayerCameraManager){ReviewAt=Now+.25;return true;}
+            if(!ExplorerCrouch::Lowered(Walker)){if(!BCrouchRequested){Tap(EKeys::C);BCrouchRequested=true;}ReviewAt=Now+.75;return true;}
+            PC->SetControlRotation((W.Bounds.GetCenter()-PC->PlayerCameraManager->GetCameraLocation()).Rotation());BStage=2;ReviewAt=Now+.6;return true;
+        }
+        if(BStage==2){WildwoodStudio::FStudioBermudaOpticalWitness W;const auto* Camera=PC->PlayerCameraManager.Get();
+            if(!Grounded()||!ExplorerCrouch::Lowered(Walker)||!PC->FirstPersonWalk()||!Camera||!BRead(W))return BFail(TEXT("actual chosen instance or crouched seat lost"));
+            const auto* VP=GetWorld()->GetGameViewport();if(!VP||!VP->Viewport||VP->Viewport->GetSizeXY()!=FIntPoint(2560,1600)||FMath::Abs(Camera->GetFOVAngle()-65.f)>.05f)return BFail(TEXT("actual optical viewport/lens not exact"));
+            struct FMark{int32 Ord;FVector2D Root,Tip;double Separation;};TArray<FMark> Marks;
+            for(const auto& B:W.Blades){FVector2D P,Q;if(!PC->ProjectWorldLocationToScreen(B.Root,P,false)||!PC->ProjectWorldLocationToScreen(B.Tip,Q,false))continue;
+                if(P.X<96.||P.X>2464.||P.Y<96.||P.Y>1504.||Q.X<96.||Q.X>2464.||Q.Y<96.||Q.Y>1504.||FVector2D::Distance(P,Q)<28.)continue;
+                FHitResult Hit;FCollisionQueryParams Params(SCENE_QUERY_STAT(StudioBermudaOpticalSight),true,Walker);
+                if(GetWorld()->LineTraceSingleByChannel(Hit,Camera->GetCameraLocation(),B.Tip,ECC_Visibility,Params)&&FVector::Dist(Hit.ImpactPoint,B.Tip)>1.)continue;
+                Marks.Add({B.Ordinal,P,Q,FVector2D::Distance(P,Q)});}
+            Marks.Sort([](const FMark& A,const FMark& B){return A.Separation==B.Separation?A.Ord<B.Ord:A.Separation>B.Separation;});
+            BOrdinals.Reset();TArray<FMark> ChosenMarks;
+            for(const auto& M:Marks){if(ChosenMarks.ContainsByPredicate([&](const FMark& P){return FVector2D::Distance(P.Root,M.Root)<42.||FVector2D::Distance(P.Tip,M.Tip)<42.;}))continue;ChosenMarks.Add(M);BOrdinals.Add(M.Ord);if(BOrdinals.Num()==3)break;}
+            if(BOrdinals.Num()!=3){if(++BAttempt>=3)return BFail(TEXT("actual three independent root/tip projections unresolved"));BStage=0;ReviewAt=Now+.3;return true;}
+            BPawn=Walker->GetActorLocation();BEye=Camera->GetCameraLocation();BAim=Camera->GetCameraRotation();BFov=Camera->GetFOVAngle();
+            const FString MaterialPath=TEXT("/Game/Foundry/StudioMeadowPrototype/grass_bermuda_01/Materials/M_grass_bermuda_01_RootWind.M_grass_bermuda_01_RootWind");auto* Mat=FindObject<UMaterialInterface>(nullptr,*MaterialPath);if(!Mat)return BFail(TEXT("actual matched material unloaded"));
+            TArray<UTexture*> Used;Mat->GetUsedTextures(Used);
+            for(const TCHAR* Name:{TEXT("T_ARM"),TEXT("T_Alpha"),TEXT("T_Diffuse"),TEXT("T_NormalDX")}){const FString Path=FString::Printf(TEXT("/Game/Foundry/StudioMeadowPrototype/grass_bermuda_01/Textures/%s.%s"),Name,Name);auto* T=FindObject<UTexture2D>(nullptr,*Path);if(!T||!Used.Contains(T)||T->GetImportedSize()!=FIntPoint(2048,2048))return BFail(TEXT("actual exact four source textures unavailable"));BTextures.Add(T);T->SetForceMipLevelsToBeResident(30.f);}
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_OPTICAL_TARGET id=%016llx x_m=%.6f y_m=%.6f seat_m=%.6f,%.6f root_count=762 projected_independent=3 diagnostic_relocation=1 wpo_geometry_claim=0"),BId,BTarget.X,BTarget.Y,BSeatM.X,BSeatM.Y);
+            BStage=3;ReviewAt=Now+.5;return true;
+        }
+        if(BStage==3){const FVector2D Wind=(BArm%2)?FVector2D(3.,1.):FVector2D::ZeroVector;Site->ApplyLocalWindEdit([&]{Site->WindVelocity=Wind;});
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_OPTICAL_ARM id=%016llx phase=%s requested_mps=%.6f,%.6f actual_base_mps=%.6f,%.6f"),BId,BNames[BArm],Wind.X,Wind.Y,Site->WindVelocity.X,Site->WindVelocity.Y);
+            BSample=0;BStage=4;ReviewAt=Now+2.;return true;}
+        if(BStage==4){WildwoodStudio::FStudioBermudaOpticalWitness W;const auto* Camera=PC->PlayerCameraManager.Get();
+            if(!Grounded()||!ExplorerCrouch::Lowered(Walker)||!Camera||!BRead(W)||FVector::Dist(BPawn,Walker->GetActorLocation())>.25||FVector::Dist(BEye,Camera->GetCameraLocation())>.25||FMath::RadiansToDegrees(BAim.Quaternion().AngularDistance(Camera->GetCameraRotation().Quaternion()))>.025||FMath::Abs(BFov-Camera->GetFOVAngle())>.01)return BFail(TEXT("actual selected source/fixed camera drifted"));
+            for(const auto& Weak:BTextures){const auto* T=Weak.Get();if(!T||!T->GetResource()||T->IsDefaultTexture()||T->GetNumMips()<=0||T->GetNumResidentMips()!=T->GetNumMips()){ReviewAt=Now+.25;return true;}}
+            if(!CaptureReady.Poll(FString(TEXT("Bermuda"))+BNames[BArm]+FString::FromInt(BSample)))return true;
+            const FVector2D Expected=(BArm%2)?FVector2D(3.,1.):FVector2D::ZeroVector,Actual=Site->WindAt(GetWorld()->GetTimeSeconds());
+            auto* Collection=FindObject<UMaterialParameterCollection>(nullptr,TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MPC_LivingGroundWind.MPC_LivingGroundWind"));auto* Live=Collection?GetWorld()->GetParameterCollectionInstance(Collection):nullptr;FLinearColor Provider;
+            if(FVector2D::Distance(Actual,Expected)>.03||!Live||!Live->GetVectorParameterValue(FName(TEXT("WindVelocity")),Provider)||FVector2D::Distance(FVector2D(Provider.R,Provider.G),Actual)>.03)return BFail(TEXT("actual shared wind provider did not match requested owner weather"));
+            TArray<double> Current;if(!Site->StudioMacroLighting(Current)||Current.Num()!=11)return BFail(TEXT("actual lighting owner unavailable"));const auto& Lens=Camera->GetCameraCacheView().PostProcessSettings;Current.Add(Lens.AutoExposureBias);Current.Add(Lens.bOverride_AutoExposureBias?1.:0.);
+            if(BLight.IsEmpty())BLight=Current;else{const double Limits[]={.02,.02,.02,.002,.1,.002,.00001,.1,.0001,.0001,.0001,.001,0.};for(int32 I=0;I<Current.Num();++I){const double Limit=(I==3||I==5)?Limits[I]*FMath::Max(1.,FMath::Abs(BLight[I])):Limits[I];if(FMath::Abs(Current[I]-BLight[I])>Limit)return BFail(TEXT("actual sunlight/sky/fog/lens state changed"));}}
+            FString Fields;for(double V:Current){if(!Fields.IsEmpty())Fields+=TEXT(",");Fields+=FString::Printf(TEXT("%.8f"),V);}
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_OPTICAL_FRAME id=%016llx phase=%s sample=%d frame=%llu wind_mps=%.6f,%.6f mpc_mps=%.6f,%.6f drift_cm=%.6f angle_deg=%.6f fov=%.6f light=%s actual_shader_ready=1"),BId,BNames[BArm],BSample,GFrameCounter,Actual.X,Actual.Y,Provider.R,Provider.G,FVector::Dist(BEye,Camera->GetCameraLocation()),FMath::RadiansToDegrees(BAim.Quaternion().AngularDistance(Camera->GetCameraRotation().Quaternion())),Camera->GetFOVAngle(),*Fields);
+            for(int32 Ord:BOrdinals){if(!W.Blades.IsValidIndex(Ord))return BFail(TEXT("actual root ordinal missing"));const auto& Blade=W.Blades[Ord];FVector2D R,T;if(!PC->ProjectWorldLocationToScreen(Blade.Root,R,false)||!PC->ProjectWorldLocationToScreen(Blade.Tip,T,false))return BFail(TEXT("actual projected root/tip unavailable"));
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_OPTICAL_MARK id=%016llx phase=%s sample=%d ordinal=%d root_px=%.4f,%.4f tip_px=%.4f,%.4f source_projection=1"),BId,BNames[BArm],BSample,Ord,R.X,R.Y,T.X,T.Y);}
+            BPendingShot=FPaths::ProjectSavedDir()/TEXT("Screenshots")/FString::Printf(TEXT("StudioBermuda%s%d.png"),BNames[BArm],BSample);if(FPaths::FileExists(BPendingShot))return BFail(TEXT("fresh screenshot path required"));FScreenshotRequest::RequestScreenshot(BPendingShot,false,false);
+            if(++BSample>=3){if(++BArm>=4){BRestore();BStage=5;ReviewAt=Now+1.;return true;}BStage=3;}ReviewAt=Now+.5;return true;
+        }
+        if(BStage==5){if(!Session->Preferences.IsValid()||Session->Preferences->Options.FieldOfView!=BReturnFov||FVector2D::Distance(Site->WindVelocity,BReturnWind)>.00001)return BFail(TEXT("original wind/lens owner restoration failed"));
+            auto* Collection=FindObject<UMaterialParameterCollection>(nullptr,TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MPC_LivingGroundWind.MPC_LivingGroundWind"));auto* Live=Collection?GetWorld()->GetParameterCollectionInstance(Collection):nullptr;FLinearColor Provider;const FVector2D Actual=Site->WindAt(GetWorld()->GetTimeSeconds());
+            if(!Live||!Live->GetVectorParameterValue(FName(TEXT("WindVelocity")),Provider)||FVector2D::Distance(FVector2D(Provider.R,Provider.G),Actual)>.03)return BFail(TEXT("restored actual shared wind provider mismatch"));
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_OPTICAL_RESTORE wind=%.6f,%.6f mpc_mps=%.6f,%.6f fov_option=%d persistent_write=0"),Site->WindVelocity.X,Site->WindVelocity.Y,Provider.R,Provider.G,BReturnFov);
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_OPTICAL_CAPTURE PASS id=%016llx arms=4 samples=3 independent_roots=3 actual_shared_wind=1 fixed_camera=1 optical_motion=0 release=0"),BId);FPlatformMisc::RequestExit(false);return false;}
+        return BFail(TEXT("unknown private optical stage"));
+    }
+
     // Private one-session mode sequence. Only the actual registered terrain's
     // retained diagnostic MID is eligible; never create or replace a material.
     static FString SequencePose,SequencePending;
@@ -631,7 +727,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
                 if(GetWorld()->LineTraceSingleByChannel(Hit,Seat+FVector(0,0,45.),RootWorld+FVector(0,0,8.),ECC_Visibility,Sight))continue;
                 MacroSeatM=FVector2D(Local.X,Local.Y);Found=true;
             }
-            if(!Found)return MacroFail(TEXT("no actual dry unblocked 1.5ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¦ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ2.5m macro seat"));
+            if(!Found)return MacroFail(TEXT("no actual dry unblocked 1.5ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¾ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¦ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¦ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ2.5m macro seat"));
             const double Yaw=(RootWorld-Seat).Rotation().Yaw;
             if(!Walker->TeleportTo(Seat,FRotator(0,Yaw,0),false,false))return MacroFail(TEXT("macro diagnostic relocation refused"));
             PC->SetControlRotation(FRotator(-20.,Yaw,0));
