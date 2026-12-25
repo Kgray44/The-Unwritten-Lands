@@ -19,6 +19,13 @@ class TestMediumSward(unittest.TestCase):
             self.assertGreater(M.field(x*M.STEP,y*M.STEP,318505603),0.)
         self.assertLess(M.field(.54,.39,318505603),0.)
         self.assertGreater(M.field(0.,0.,318505603),.2)
+    def test_true_bottom_spacing_not_nominal_only(self):
+        root=M.PhysicalRoots();root.add([(0.,0.),(.004,0.)])
+        self.assertTrue(root.clears([(.018,0.),(.014,0.)]))
+        self.assertFalse(root.clears([(.018,0.),(.010,0.)]))
+        self.assertFalse(root.clears([(-.003,0.)]))
+        self.assertTrue(root.clears([(-.012,0.)]))
+        self.assertEqual(M.ROOT_ORDINAL_DENOMINATOR,4096)
     def test_bounded_real_source_contract(self):
         self.assertEqual(len(M.NAMES),4)
         self.assertEqual(M.CELL_CAP*4,M.NEAR_CAP)

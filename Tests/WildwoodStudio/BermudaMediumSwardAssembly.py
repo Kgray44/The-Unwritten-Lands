@@ -16,6 +16,8 @@ PITCH_M = .014
 CELL_CAP = 30000
 NEAR_CAP = 120000
 GUARD_M = .080
+ROOT_SEPARATION_M = .008
+ROOT_ORDINAL_DENOMINATOR = 4096
 # Existing authenticated photographic forms; medium B & small D are cheaper
 # area contributors, but original A/E remain for leaf-angle diversity.
 ROSTER = ("medium_a", "medium_b", "medium_e", "small_d")
@@ -59,6 +61,34 @@ def make_candidates(seed):
     return sorted(out)
 
 
+class PhysicalRoots:
+    """8mm exclusion across distinct authored roots, BOTH nominal & real heel."""
+    def __init__(self):
+        self.grid = {}
+    def key(self, p):
+        return tuple(math.floor(float(v)/ROOT_SEPARATION_M) for v in p)
+    def clears(self, points):
+        for p in points:
+            x,y=self.key(p)
+            for dx in (-1,0,1):
+                for dy in (-1,0,1):
+                    for q in self.grid.get((x+dx,y+dy),()):
+                        if math.dist(p,q)<ROOT_SEPARATION_M:
+                            return False
+        return True
+    def add(self, points):
+        for p in points:
+            self.grid.setdefault(self.key(p),[]).append(tuple(map(float,p)))
+
+
+def actual_points(blade, X, Y, yaw):
+    V=blade.vertices
+    bottom=V[V[:,2]<=V[:,2].min()+1.e-9,:2]
+    B.require(len(bottom)>0,'actual source bottom unavailable')
+    nominal=np.array([X*STEP,Y*STEP]);actual=B.rotate(bottom,yaw)+nominal
+    return [tuple(nominal),*map(tuple,actual)]
+
+
 def assemble(seed, source, silhouettes, cap=CELL_CAP):
     B.require(0 < cap <= CELL_CAP and all(n in source for n in NAMES),
               "bounded actual source cell required")
@@ -68,6 +98,8 @@ def assemble(seed, source, silhouettes, cap=CELL_CAP):
     solid = np.zeros_like(union)
     rows, used, summed = [], 0, 0
     seen = set()
+    root_index=PhysicalRoots()
+    root_rejected=0
     variants = {n: 0 for n in NAMES}
     for _, key, X, Y in make_candidates(seed):
         if (X, Y) in seen:
@@ -87,6 +119,10 @@ def assemble(seed, source, silhouettes, cap=CELL_CAP):
             # marginal alpha coverage/cost while retaining all actual forms.
             for offset in range(3):
                 yaw = int(B.mix(key ^ (idx*32+offset+1000)) % B.YAW_COUNT)
+                points=actual_points(source[name],X,Y,yaw)
+                if not root_index.clears(points):
+                    root_rejected+=1
+                    continue
                 (lx, ly), S, M = silhouettes[name, yaw]
                 x, y = X+lx+hx+g, Y+ly+hy+g
                 h, w = M.shape
@@ -98,10 +134,11 @@ def assemble(seed, source, silhouettes, cap=CELL_CAP):
                 # percentages equal botanical prevalence. Raw geometry remains.
                 fraction = variants[name] / max(1, len(rows))
                 score = gain / cost / (1. + 1.8*max(0., fraction-.24))
-                choices.append((score, gain, -cost, name, yaw, x, y, S, M))
+                choices.append((score, gain, -cost, name, yaw, x, y, S, M, points))
         if not choices:
-            break
-        score, gain, negcost, name, yaw, x, y, S, M = max(
+            if min(len(source[n].tri) for n in NAMES)>cap-used:break
+            continue
+        score, gain, negcost, name, yaw, x, y, S, M, points = max(
             choices, key=lambda r:r[:5])
         if gain < 8:
             continue
@@ -111,6 +148,7 @@ def assemble(seed, source, silhouettes, cap=CELL_CAP):
         used -= negcost
         summed += int(M.sum())
         seen.add((X,Y))
+        root_index.add(points)
         variants[name] += 1
         rows.append(dict(id=f"{key:016x}",x_px=X,y_px=Y,yaw=yaw,source=name))
     rows.sort(key=lambda r:r["id"])
@@ -126,7 +164,12 @@ def assemble(seed, source, silhouettes, cap=CELL_CAP):
         bottoms=B.rotate(V[indices,:2],r["yaw"])+[r["x_px"]*STEP,r["y_px"]*STEP]
         r["nominal_root_m"]=[r["x_px"]*STEP,r["y_px"]*STEP]
         r["actual_bottom_vertices_m"]=bottoms.tolist()
-    B.require(len({r["id"] for r in rows}) == len(rows), "duplicate stable source root")
+    B.require(len({r["id"] for r in rows}) == len(rows) < ROOT_ORDINAL_DENOMINATOR, "duplicate or excess stable source root")
+    verify=PhysicalRoots()
+    for r in rows:
+        points=[r['nominal_root_m'],*r['actual_bottom_vertices_m']]
+        B.require(verify.clears(points),'cross-root nominal/bottom spacing')
+        verify.add(points)
     # Evaluate both whole nominal rectangle and inside genuine irregular field.
     x = (np.arange(2*hx)+.5-hx)*STEP
     y = (np.arange(2*hy)+.5-hy)*STEP
@@ -146,7 +189,7 @@ def assemble(seed, source, silhouettes, cap=CELL_CAP):
           masked_inside_support_fraction=float((core&F).sum()/F.sum()),
           opaque_union_m2=float(solid.sum()*STEP**2),
           overlap_fraction=float(1-union.sum()/summed) if summed else 0.,
-          source_variants=variants)
+          source_variants=variants,root_pair_separation_m=ROOT_SEPARATION_M, root_pair_conflicts=0, orientation_root_rejected=root_rejected)
     return rows,stats
 
 
@@ -167,7 +210,7 @@ def main():
         print(json.dumps(stats),flush=True)
     best=max(results,key=lambda r:r["stats"]["true_masked_top_union_m2"])
     a.out.mkdir(parents=True)
-    result=dict(status="ACTUAL_RAW_MASKED_MEDIUM_CELL_NATIVE_NOT_RUN",fbx_sha256=B.FBX_PIN,
+    result=dict(status="ACTUAL_RAW_ROOT_SEATED_MASKED_MEDIUM_CELL_NATIVE_NOT_RUN",fbx_sha256=B.FBX_PIN,
         alpha_sha256=B.ALPHA_PIN,scale=1.,width_m=WIDTH_M,height_m=HEIGHT_M,
         cell_triangle_cap=CELL_CAP,near_triangle_cap=NEAR_CAP,max_near_cells=NEAR_CAP//CELL_CAP,
         native_terrain_fit="NOT_RUN",native_optical="NOT_RUN",release_eligible=False,
