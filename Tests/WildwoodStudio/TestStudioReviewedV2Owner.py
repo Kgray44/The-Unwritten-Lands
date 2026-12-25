@@ -54,6 +54,29 @@ class ReviewedOwner(unittest.TestCase):
     self.assertIn('RouteReceipt=Narrow(Lines[8])',native)
     self.assertIn('Qualification Q{Exact,Supported,RouteReceipt,GeographyReceipt,Approval',native)
     self.assertNotIn('Geo=Narrow(',native)
+ def test_exact_native_directory_normalization_and_disposable_fail_fast(self):
+    import ntpath
+    native=(R/"Source/UnwrittenLands/WildwoodStudio/StudioReviewedPreviewNative.cpp").read_text(encoding="utf8")
+    # UE source contract: ProjectDir is trailing-slash suffixed, IsSamePath
+    # does not remove that suffix. Both operands must be directory-normalized
+    # before strict identity comparison, never prefix-based admission.
+    order=[native.index(t) for t in ("FString ActualProject=FPaths::ConvertRelativePathToFull(FPaths::ProjectDir());", "FString ExpectedProject=Root/TEXT(\"WildwoodStudioV2Runtime\")/Revision.Left(12)/TEXT(\"Project\");", "FPaths::NormalizeDirectoryName(ActualProject);", "FPaths::NormalizeDirectoryName(ExpectedProject);", "if(!FPaths::IsSamePath(ActualProject,ExpectedProject))return Reject(TEXT(\"project_directory\"));")]
+    self.assertEqual(order,sorted(order))
+    self.assertNotIn("ActualProject.StartsWith",native)
+    # A Windows directory path model exercises intended equivalence only;
+    # native admission still requires the actual compiled UE route.
+    expected=r"D:\UnwrittenLands\WildwoodStudioV2Runtime\77eadd1b4464\Project"
+    same=lambda candidate:ntpath.normcase(ntpath.normpath(candidate))==ntpath.normcase(ntpath.normpath(expected))
+    self.assertTrue(same(expected+"/"));self.assertTrue(same(expected.replace("\\","/")))
+    for bad in (expected+"Other",expected+"/Child",expected.replace("77eadd1b4464","31c6ad7d1a18"),expected.replace("WildwoodStudioV2Runtime","WildwoodStudioRuntime")):
+      self.assertFalse(same(bad))
+    self.assertIn("const bool FixtureFailFast=Fixture&&!Owner&&FApp::IsUnattended()",native)
+    self.assertIn('if(FixtureFailFast)FPlatformMisc::RequestExitWithStatus(false,1);',native)
+    self.assertIn('STUDIO_V2_ADMISSION REJECT reason=%s disposable_fail_fast=%d',native)
+    self.assertIn('STUDIO_V2_ADMISSION PASS kind=fixture typed_mask=%u',native)
+    self.assertIn('STUDIO_V2_ADMISSION PASS kind=owner typed_mask=%u',native)
+    self.assertIn('if(Admitted!=Supported)return Reject(TEXT("owner_contract"));',native)
+    self.assertEqual(native.count('RequestExitWithStatus('),1)
  def test_native_scope_real_mask_and_launcher_interlock(self):
     s=(R/"Source/UnwrittenLands/WildwoodStudio/StudioReviewedPreviewNative.cpp").read_text()
     for t in ("Supported=Bit(Feature::MossColonies)","Genesis::RunningBuild::Revision","GetModuleFilename","DigestFile(ActualModule","AdmitFixture(C,R)","AdmitOwner(C,R,Q)","StudioPlayerProfileV2","WayfinderTest-Studio-V2-Coverage-","WildwoodStudioV2Runtime","SeenKeys.Contains(Lower)","WITH_EDITOR && UE_BUILD_DEVELOPMENT"):
