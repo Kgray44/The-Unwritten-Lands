@@ -9,6 +9,7 @@
 #include "../Verdant/LanternRules.h"
 #include "ForestEcology.h"
 #include "GroundCanopyResponse.h"
+#include "GrassSward.h"
 #include "GroundArtCandidate.h"
 namespace WildwoodStudio::ForestArt
 {
@@ -19,7 +20,7 @@ using Verdant::Lantern::Rules::Unit;
 inline constexpr double TileM=16., PatchStepM=4.5, CanopyStepM=6.2, Pi=3.141592653589793;
 inline constexpr unsigned TileBudget=320, CanopyBudget=12;
 enum class Role:unsigned char { Spruce,Aspen,SpruceYoung,AspenYoung,Fern,Grass,Flower,Moss,Stone,Root,Deadwood,Stump,Cliff,AlderYoung,ShrubMiddle,ShrubFringe,Nettle,LivingMoss,ScanDeadfall,ScanRoot,GroundBranch,GroundTuft,GroundCelandine,Count };
-enum class Assembly:unsigned char { Canopy,FernBed,Deadfall,Regrowth,RockRidge,EdgeMeadow,GroundMass,TrunkGrove,GapSuccession,LargeDeadfall,RiverShelf,RockCompanion,CC0Visual,Midstory,Bedrock,Scree,GroundAccent };
+enum class Assembly:unsigned char { Canopy,FernBed,Deadfall,Regrowth,RockRidge,EdgeMeadow,GroundMass,TrunkGrove,GapSuccession,LargeDeadfall,RiverShelf,RockCompanion,CC0Visual,Midstory,Bedrock,Scree,GroundAccent,GrassSward };
 enum class Contact:unsigned char { None,Rooted,Trunk,Obstacle };
 enum class GeologyBand:unsigned char { None,Outcrop,SteepOutcrop,Shoulder,Companion,Scree };
 enum class MossNiche:unsigned char { None,Bank,RootEdge,DeadfallEdge,RockEdge };
@@ -45,6 +46,7 @@ struct Placement
     Role OriginalVisualRole=Role::Count;unsigned OriginalVisualVariant=0;double OriginalVisualScale=0.;
     bool SlopePocket=false; // optional physically supported rooted vegetation
     MossNiche MossColony=MossNiche::None; // append-only true native micro-geometry
+    double GrassSwardLight=-1.; // separate optional coverage layer, not ground mass opportunity
     double GroundCanopyLight=-1.; // optional actual planned crown response witness
     bool operator==(const Placement&)const=default;
 };
@@ -67,6 +69,7 @@ struct CrownMetrics
     bool GroundArtVariations=false; // separate private opt-in; default artwork unchanged
     std::array<std::array<ScanDimensions,17>,unsigned(Role::Count)> Scans{};
     bool MossColonies=false; // isolated source-approved native display trial
+    unsigned GrassSwardTier=0; // private capped near-only root children, zero ordinary
     bool CanopyGroundResponse=false; // private A/B, never ordinary field/forest identity
     const ScanDimensions* Scan(Role kind,unsigned variant)const
     {
@@ -103,6 +106,7 @@ struct TilePlan
     unsigned SlopePocketRequested=0,SlopePocketAccepted=0;
     unsigned GroundAccents=0,GroundAccentRejected=0,GroundVariantReplaced=0;
     unsigned GeologySampled=0,GeologyHabitat=0,GeologyRollRejected=0,GeologyFitRejected=0,GeologyClearanceRejected=0;
+    unsigned GrassSwardTier=0,GrassSwardTarget=0,GrassSwardRequested=0,GrassSwardAccepted=0,GrassSwardParents=0;double GrassSwardAreaM2=0.,GrassSwardEnvelopeM2=0.;
     unsigned MossColonyRequested=0,MossColonyAccepted=0,MossColonyRejected=0;
     std::array<unsigned,3> CanopyGroundOpportunity{},CanopyGroundUnplanted{};
 };
@@ -602,6 +606,56 @@ bool MakeRock(Placement& p,const Sampler& sample,const Site& h,const CrownMetric
         std::hypot(fit.HalfLengthM,fit.HalfWidthM),fit.EmbedM,contact};
     p.HalfLengthM=fit.HalfLengthM;p.HalfWidthM=fit.HalfWidthM;p.FootprintYaw=fit.Axis;
     return true;
+}
+// Append an independent dense, close-up grass stratum only on open habitat.
+// Existing rooted ferns, massive trees, physical IDs and ordinary tile cap are never changed.
+template<class Sampler,class Clear> void AppendGrassSward(TilePlan& Plan,std::uint64_t Seed,const Sampler& sample,const Clear& clear,const CrownMetrics& Metrics,const std::vector<Placement>& Crowns,const std::vector<Placement>& Midstory)
+{
+    const unsigned Tier=Metrics.GrassSwardTier;const unsigned Cap=Ecology::GrassSwardCap(Tier);
+    if(!Cap||!Metrics.CanopyGroundResponse||!Metrics.CC0Production||Metrics.GroundArtTrial)return;
+    Plan.GrassSwardTier=Tier;
+    const double MinX=Plan.X*TileM,MinY=Plan.Y*TileM,MaxX=MinX+TileM,MaxY=MinY+TileM;
+    const auto Patch=[&](double X,double Y){const double WX=2.*(Region(X,Y,13.,Seed,0xcad821ull)-.5),WY=2.*(Region(X,Y,13.,Seed,0xcad822ull)-.5);return .76*Region(X+WX,Y+WY,6.,Seed,0xcad823ull)+.24*Region(X,Y,2.4,Seed,0xcad824ull);};
+    const auto LightAt=[&](double X,double Y,const Site& H){return GroundLightAt(X,Y,H,Metrics,Crowns,Midstory);};
+    std::vector<Placement> Parents;for(const auto& P:Plan.Items)if(P.Kind==Role::Grass&&P.Group==Assembly::GroundMass&&P.GroundCanopyLight>=.60)Parents.push_back(P);
+    if(Parents.empty())return;
+    const auto NearParent=[&](double X,double Y)->const Placement*{const Placement* Best=nullptr;double Dist=1.45;for(const auto& P:Parents){const double D=std::hypot(P.X-X,P.Y-Y);if(D<Dist||(D==Dist&&Best&&P.Id<Best->Id)){Best=&P;Dist=D;}}return Best;};
+    // Independently measure patch area from sampled physical terrain, not a count or the tile's full 256 m2.
+    constexpr double AreaStep=.5;
+    for(double Y=MinY+.25;Y<MaxY;Y+=AreaStep)for(double X=MinX+.25;X<MaxX;X+=AreaStep){const Site H=sample(X,Y);if(NearParent(X,Y)&&Ecology::GrassSwardHabitat(H,LightAt(X,Y,H),Patch(X,Y)))Plan.GrassSwardAreaM2+=AreaStep*AreaStep;}
+    double Mean=0.;unsigned ValidSources=0;for(unsigned V=0;V<3;++V){const auto* D=Metrics.Scan(Role::Grass,V);if(!D)continue;Mean+=Ecology::GrassEnvelope(D->WidthM,D->DepthM,1.40);++ValidSources;}
+    if(!ValidSources)return;Mean/=ValidSources;
+    Plan.GrassSwardTarget=Ecology::GrassSwardTarget(Tier,Plan.GrassSwardAreaM2,Mean);
+    if(!Plan.GrassSwardTarget)return;
+    // Signed world-grid candidates jittered in coherent patches, with existing grass-root parent.
+    // Broad measured variants are never enlarged beyond the existing 1.65 uniform-scale limit.
+    struct FCandidate{Placement Item;double Rank,Envelope;};std::vector<FCandidate> Candidates;
+    constexpr double Step=.36;
+    for(int J=int(std::floor(MinY/Step));J<=int(std::floor(MaxY/Step));++J)for(int I=int(std::floor(MinX/Step));I<=int(std::floor(MaxX/Step));++I){
+        const auto K=Key(I,J,Seed,0xcad825ull);const double X=(I+.5)*Step+.16*(Unit(K^1ull)-.5),Y=(J+.5)*Step+.16*(Unit(K^2ull)-.5);
+        if(X<MinX+.20||X>=MaxX-.20||Y<MinY+.20||Y>=MaxY-.20)continue;
+        const auto* Parent=NearParent(X,Y);if(!Parent)continue;const Site H=sample(X,Y);const double L=LightAt(X,Y,H),R=Patch(X,Y);
+        if(!Ecology::GrassSwardHabitat(H,L,R)||!Safe(H,.40,1.4))continue;
+        unsigned V=unsigned(K%3);const auto* D=Metrics.Scan(Role::Grass,V);if(!D)continue;
+        const double Scale=1.16+.44*Unit(K^3ull),Radius=.09;
+        Placement P{Mix(K^0xcad826ull),Parent->Id,Assembly::GrassSward,Role::Grass,V,X,Y,H.HeightM-.01,H.NormalX,H.NormalY,H.NormalZ,2.*Pi*Unit(K^4ull),Scale,0.,Radius,.01,Contact::Rooted};
+        P.ParentId=Parent->Id;P.GrassSwardLight=L;
+        bool Fits=clear(P);for(unsigned A=0;A<8&&Fits;++A){const double Theta=2.*Pi*A/8.,DX=Radius*std::cos(Theta),DY=Radius*std::sin(Theta);const auto Q=sample(X+DX,Y+DY);const double Plane=H.HeightM-(H.NormalX*DX+H.NormalY*DY)/H.NormalZ;if(!Ecology::GrassSwardHabitat(Q,L,R)||std::abs(Q.HeightM-Plane)>.035)Fits=false;}
+        for(const auto& Old:Crowns)if(PhysicalConflict(P,Old)){Fits=false;break;}
+        for(const auto& Old:Midstory)if(PhysicalConflict(P,Old)){Fits=false;break;}
+        for(const auto& Old:Plan.Items){if(PhysicalConflict(P,Old)){Fits=false;break;}if(Old.Kind==Role::Fern){const auto* FD=Metrics.Scan(Old.Kind,Old.Variant);if(FD&&std::hypot(X-Old.X,Y-Old.Y)<.40*std::max(FD->WidthM,FD->DepthM)*Old.Scale){Fits=false;break;}}}
+        if(Fits)Candidates.push_back({P,.58*R+.26*L+.16*Unit(K^5ull),Ecology::GrassEnvelope(D->WidthM,D->DepthM,Scale)});
+    }
+    Plan.GrassSwardRequested=unsigned(Candidates.size());
+    std::sort(Candidates.begin(),Candidates.end(),[](const FCandidate& A,const FCandidate& B){return A.Rank!=B.Rank?A.Rank>B.Rank:A.Item.Id<B.Item.Id;});
+    std::vector<std::pair<std::uint64_t,unsigned>> ClusterCount;
+    for(const auto& C:Candidates){if(Plan.GrassSwardAccepted>=Plan.GrassSwardTarget)break;auto Existing=std::find_if(ClusterCount.begin(),ClusterCount.end(),[&](const auto& P){return P.first==C.Item.ParentId;});
+        if(Existing!=ClusterCount.end()&&Existing->second>=12)continue;
+        bool Blocked=false;for(const auto& Old:Plan.Items){if(Old.Id==C.Item.Id||PhysicalConflict(C.Item,Old)){Blocked=true;break;}}if(Blocked)continue;
+        Plan.Items.push_back(C.Item);++Plan.GrassSwardAccepted;Plan.GrassSwardEnvelopeM2+=C.Envelope;
+        if(Existing==ClusterCount.end())ClusterCount.emplace_back(C.Item.ParentId,1);else ++Existing->second;
+    }
+    Plan.GrassSwardParents=unsigned(ClusterCount.size());
 }
 template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint64_t seed,int tx,int ty,const Sampler& sample,const Clear& clear={},const CrownMetrics* metrics=nullptr,bool denseGround=true,bool ecology=true,bool farOnly=false)
 {
@@ -1266,6 +1320,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             auto& p=plan.Items[index];if(SelectGroundVisual(p,sample(p.X,p.Y),*metrics,seed))++plan.GroundVariantReplaced;
         }
     }
+    if(denseGround&&ecology&&metrics&&metrics->GrassSwardTier&&!farOnly)AppendGrassSward(plan,seed,sample,clear,*metrics,crowns,midstory);
     std::sort(plan.Items.begin(),plan.Items.end(),[](const Placement& a,const Placement& b){return a.Id<b.Id;});
     return plan;
 }
