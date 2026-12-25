@@ -2229,7 +2229,7 @@ void AIsland::ApplyWeather(double Time, double Now, float Elapsed)
     const FLinearColor Vector(Wind.X,Wind.Y,0);
     // Studio's zero-flow inland derivative consumes actual atmospheric wind
     // directly, not the legacy ocean surface list (which also owns swell/gust).
-    if (StudioRun && StreamWater && (FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterOpticsTrial"))||FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterOpticsV2Trial"))||FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterOpticsV3Trial"))||FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterLocalAirTrial"))||FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterLocalAirSpectrumTrial"))))
+    if (StudioRun && StreamWater && (FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterOpticsTrial"))||FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterOpticsV2Trial"))||FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterOpticsV3Trial"))||FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterLocalAirTrial"))||FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterLocalAirSpectrumTrial"))||FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterPixelFootprintTrial"))))
     {
         if (!WeatherApplied || AppliedWind!=Vector) StreamWater->SetVectorParameterValue(TEXT("WindVelocity"),Vector);
         if (!WeatherApplied || AppliedTimeOffset!=Offset) StreamWater->SetScalarParameterValue(TEXT("TimeOffset"),Offset);
