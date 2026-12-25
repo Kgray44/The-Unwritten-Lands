@@ -69,7 +69,7 @@ struct FStudioClovirenLifecycleWitness
         const FVector Player(P.Player.R,P.Player.G,P.Player.B);if(NoPawn){if(Player.Size()<1000000.)return Finish(PC,false,TEXT("actual_no_character_not_neutral"));}
         else{const auto* Capsule=C->GetCapsuleComponent();if(!Capsule)return Finish(PC,false,TEXT("actual_capsule_missing"));const FVector Foot=Capsule->GetComponentLocation()-FVector(0,0,Capsule->GetScaledCapsuleHalfHeight());if(FVector::Dist(Foot,Player)>.1)return true;
             const double Radius=FVector::Dist2D(Player,Patch.WorldCenter);if(Stage==3?Radius<150.:Radius>95.)return Finish(PC,false,TEXT("actual_player_outside_expected_influence"));}
-        auto* Lens=PC.PlayerCameraManager;if(!Lens||PC.GetViewTarget()!=Cam||!Lens->GetCameraLocation().Equals(Eye,.01)||!Lens->GetCameraRotation().Equals(Aim,.01))return true;
+        auto* Lens=PC.PlayerCameraManager.Get();if(!Lens||PC.GetViewTarget()!=Cam||!Lens->GetCameraLocation().Equals(Eye,.01)||!Lens->GetCameraRotation().Equals(Aim,.01))return true;
         const FString Name=FString::Printf(TEXT("ClovirenLifecycle-%d-%d"),Stage,Repeat);if(!CaptureReady.Poll(Name))return true;
         FVector2D Min(1.e9,1.e9),Max(-1.e9,-1.e9);for(int32 J=0;J<8;++J){const FVector Corner(J&1?P.Bounds.Max.X:P.Bounds.Min.X,J&2?P.Bounds.Max.Y:P.Bounds.Min.Y,J&4?P.Bounds.Max.Z:P.Bounds.Min.Z);FVector2D Q;if(!PC.ProjectWorldLocationToScreen(Corner,Q,false))return Finish(PC,false,TEXT("actual_projected_source_roi_missing"));Min.X=FMath::Min(Min.X,Q.X);Min.Y=FMath::Min(Min.Y,Q.Y);Max.X=FMath::Max(Max.X,Q.X);Max.Y=FMath::Max(Max.Y,Q.Y);}
         if(Max.X-Min.X<25.||Max.Y-Min.Y<25.)return Finish(PC,false,TEXT("actual_projected_source_too_small"));
@@ -92,8 +92,8 @@ private:
         for(const FVector2D Bearing:{FVector2D(1,0),FVector2D(0,1),FVector2D(-1,0),FVector2D(0,-1)}){
             const FVector2D Near=P.LocalM+Bearing*.70,Far=P.LocalM+Bearing*2.5;FVector N,F;
             if(!Site.StudioCoverageSeat(Near,&C,N)||!Site.StudioCoverageSeat(Far,&C,F)||FVector::Dist2D(N,F)>400.)continue;
-            const FVector Direction=Site.GetActorTransform().TransformVectorNoScale(FVector(Bearing.X,Bearing.Y,0.)).GetSafeNormal();
-            const FVector Target=P.WorldCenter+FVector(0,0,8),Candidate=Target-Direction*245.+FVector(0,0,175.);
+            const FVector SeatDirection=Site.GetActorTransform().TransformVectorNoScale(FVector(Bearing.X,Bearing.Y,0.)).GetSafeNormal();
+            const FVector Target=P.WorldCenter+FVector(0,0,8),Candidate=Target-SeatDirection*245.+FVector(0,0,175.);
             FCollisionQueryParams Params(SCENE_QUERY_STAT(ClovirenLifecycleCamera),true,&C);FHitResult Hit;
             if(Site.GetWorld()->LineTraceSingleByChannel(Hit,Candidate,Target,ECC_Visibility,Params)&&FVector::Dist(Hit.ImpactPoint,Target)>15.)continue;
             NearSeat=N;FarSeat=F;Eye=Candidate;Aim=(Target-Eye).Rotation();return true;
