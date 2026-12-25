@@ -3,6 +3,7 @@
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
+#include "Misc/App.h"
 
 namespace WildwoodStudio {
 inline constexpr TCHAR Level[]=TEXT("/Game/UnwrittenLands/Worlds/Maps/L_Windward");
@@ -25,4 +26,33 @@ inline bool ProjectEnabled(const UWorld* World)
     return Dedicated&&FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),Dir);
 }
 inline bool Visiting(const UWorld* World){return ProjectEnabled(World)&&World->URL.HasOption(Option);}
+inline bool LocalPreviewRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioLocalPreviewV1"));}
+// Separate actual local playable policy. It never grants experimental flags,
+// normal-release profile authority, or qualification merely by selecting it.
+inline bool LocalPreviewCommandScope()
+{
+#if UE_BUILD_DEVELOPMENT
+    const TCHAR* Args=FCommandLine::Get();FString Dir;
+    if(!LocalPreviewRequested()||!FParse::Param(Args,TEXT("WildwoodStudioProject"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||
+       !FParse::Value(Args,TEXT("UserDir="),Dir)||FPaths::IsRelative(Dir))return false;
+    // Private diagnostics remain distinct. Explicitly reject contradictory
+    // art, renderer perturbations, physics or material experiment switches.
+    for(const TCHAR* Flag:{TEXT("WildwoodStudioGroundTrial"),TEXT("StudioGroundEcologyV2"),TEXT("StudioGroundEcologyV3"),TEXT("StudioGroundWeightsA"),TEXT("StudioGroundWeightsB"),
+        TEXT("StudioGroundArtTrial"),TEXT("StudioGroundArtVariations"),TEXT("StudioGroundAccentPositions"),TEXT("StudioGroundAccentMacro"),TEXT("StudioMossColonies"),TEXT("StudioSlopePockets"),TEXT("StudioWaterWeatherWitness"),TEXT("StudioTemporal1600"),TEXT("WildwoodStudioWaterOpticsTrial"),TEXT("StudioReferenceKey"),TEXT("StudioReferenceGrade"),TEXT("StudioReferenceVolume"),
+        TEXT("StudioTransportSequence"),TEXT("StudioCC0Production"),TEXT("StudioWindOptical"),TEXT("StudioLumenGeometryDiagnostics"),TEXT("StudioWoodOcclusionTrial"),TEXT("StudioCC0AssetsReview"),TEXT("StudioMaterialMatched"),TEXT("StudioSlopeShelves")})if(FParse::Param(Args,Flag))return false;
+    FString Value;
+    if(FParse::Value(Args,TEXT("StudioLightTransport="),Value)||FParse::Value(Args,TEXT("StudioFixedEV="),Value))return false;
+    FPaths::NormalizeDirectoryName(Dir);
+    const FString Root=TEXT("D:/UnwrittenLands");
+    if(!FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),Dir))return false;
+    if(FPaths::IsSamePath(Dir,Root/TEXT("StudioPlayerProfile")))return !FApp::IsUnattended()&&!FParse::Param(Args,TEXT("WaymarkTest"))&&!FParse::Param(Args,TEXT("RenderOffscreen"));
+    const FString Name=FPaths::GetCleanFilename(Dir);
+    return FApp::IsUnattended()&&FParse::Param(Args,TEXT("WaymarkTest"))&&FParse::Param(Args,TEXT("RenderOffscreen"))&&
+        (FParse::Param(Args,TEXT("WildwoodStudioReview"))||FParse::Param(Args,TEXT("WildwoodStudioCoverage")))&&
+        FPaths::IsSamePath(FPaths::GetPath(Dir),Root/TEXT("Tests"))&&Name.StartsWith(TEXT("WayfinderTest-Studio-"));
+#else
+    return false;
+#endif
+}
+inline bool LocalPreviewEnabled(const UWorld* World){return Visiting(World)&&LocalPreviewCommandScope();}
 }

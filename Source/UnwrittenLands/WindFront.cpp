@@ -1,5 +1,6 @@
 #include "Horizon.h"
 #include "WindRamp.h"
+#include "WildwoodStudio/StudioWaterWeatherWitness.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "GameFramework/GameStateBase.h"
@@ -74,6 +75,11 @@ float AIsland::FrontProgress(double Time, bool SeaResponse) const
 
 FVector2D AIsland::WindAt(double ServerSeconds) const
 {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    // The same actual owner wind drives every consumer; never set only a
+    // material MID to a different pretend weather vector.
+    if(StudioRun)if(const auto Fixed=WildwoodStudio::WaterWeatherWitness::FixedWind(GetWorld(),HasAuthority());Fixed.IsSet())return Fixed.GetValue();
+#endif
     if (HasFace()) return WindVelocity*Climate.WindAt(ServerSeconds);
     const float Blend=FMath::SmoothStep(0.f,1.f,FrontProgress(ServerSeconds,false));
     return WindVelocity*FMath::Lerp(1.f,WindMultiplier,Blend);

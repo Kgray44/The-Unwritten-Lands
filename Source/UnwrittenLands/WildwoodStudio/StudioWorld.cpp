@@ -1,17 +1,37 @@
 #include "../Horizon.h"
+#include "../CoastRunoff.h"
 #include "StudioTerrain.h"
+#include "StudioAdaptiveField.h"
+#include "StudioWaterMesh.h"
+#include "StudioWaterNative.h"
+#include "StudioWaterWeatherWitness.h"
+#include "StudioHydraulicWitness.h"
+#include "StudioArrivalPlan.h"
 #include "StudioRoute.h"
 #include "StudioGroundNative.h"
 #include "ForestArtNative.h"
 #include "ForestArt.h"
+#include "StudioGroundLifeNative.h"
+#include "StudioLightingStudy.h"
+#include "StudioCC0TrialNative.h"
+#include "StudioCC0ProductionTextures.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Components/SkyLightComponent.h"
+#include "Components/ExponentialHeightFogComponent.h"
+#include "Camera/PlayerCameraManager.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInterface.h"
+#include "Materials/Material.h"
+#include "GameFramework/GameStateBase.h"
 #include "Misc/SecureHash.h"
+#include "Misc/App.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Kismet/GameplayStatics.h"
 #include "GameFramework/Character.h"
 
 namespace {
-constexpr int32 StudioN=512,StudioWidth=StudioN+1;
+constexpr int32 StudioN=512;
 constexpr double StudioExtent=256.,StudioCell=1.;
 constexpr uint64 StudioSeed=0x57494c44574f4f44ull;
 // Dedicated world recipe. No legacy WorldId, forest recipe or save key aliases.
@@ -20,46 +40,108 @@ static_assert(StudioN*StudioCell==2.*StudioExtent);
 struct FWildwoodStudioRun
 {
     WildwoodStudio::TerrainField Field;
+    WildwoodStudio::AdaptiveMesh Mesh;
     WildwoodStudio::ForestArt::CrownMetrics Crowns;
-    TArray<float> Heights,WaterLevels;
+    WildwoodStudio::ForestArt::FStudioWindModeLease WindMode;
+    WildwoodStudio::FStudioGroundLife GroundLife;
+    WildwoodStudio::FStudioReferenceKey Lighting;
+    WildwoodStudio::FStudioCC0Trial CC0Trial;
+    WildwoodStudio::FStudioCC0ProductionTextures CC0Textures;
     using FTileMap=TMap<FIntPoint,TUniquePtr<WildwoodStudio::ForestArt::FNativeTile>>;
     FTileMap NearTiles,CanopyTiles;
     TSet<FIntPoint> FailedNear,FailedCanopy;
     FVector2D SpawnM=FVector2D::ZeroVector;
+    double SpawnYaw=0.;
     double NextTile=0.;
 };
 namespace {
-struct FStudioPlane{double H=0.,W=0.;FVector Normal=FVector::UpVector;};
+struct FStudioPlane{double H=0.,W=0.;FVector Normal=FVector::UpVector;WildwoodStudio::AdaptiveQuery Site;};
 bool Query(const FWildwoodStudioRun& Run,double X,double Y,FStudioPlane& Out)
 {
     if(!FMath::IsFinite(X)||!FMath::IsFinite(Y)||FMath::Abs(X)>=StudioExtent||FMath::Abs(Y)>=StudioExtent)return false;
-    const double GX=(X+StudioExtent)/StudioCell,GY=(Y+StudioExtent)/StudioCell;
-    const int32 I=FMath::FloorToInt(GX),J=FMath::FloorToInt(GY),K=J*StudioWidth+I;
-    const double U=GX-I,V=GY-J;
-    if(!Run.Heights.IsValidIndex(K+StudioWidth+1)||!Run.WaterLevels.IsValidIndex(K+StudioWidth+1))return false;
-    const auto Plane=[&](const TArray<float>& A,double* DX=nullptr,double* DY=nullptr)
-    {
-        const double H00=A[K],H10=A[K+1],H01=A[K+StudioWidth],H11=A[K+StudioWidth+1];
-        const double XGrad=V<=U?H10-H00:H11-H01,YGrad=V<=U?H11-H10:H01-H00;
-        if(DX)*DX=XGrad/StudioCell;if(DY)*DY=YGrad/StudioCell;
-        return H00+XGrad*U+YGrad*V;
-    };
-    double DX,DY;Out.H=Plane(Run.Heights,&DX,&DY);Out.W=Plane(Run.WaterLevels);
-    Out.Normal=FVector(-DX,-DY,1.).GetSafeNormal();
+    const auto Q=Run.Mesh.Query(X,Y);
+    if(!Q.Valid)return false;
+    Out.H=Q.HeightM;Out.W=Q.WaterM;Out.Normal=FVector(Q.NX,Q.NY,Q.NZ);Out.Site=Q;
     return true;
 }
 WildwoodStudio::ForestArt::Site ArtSite(const FWildwoodStudioRun& Run,double X,double Y)
 {
-    auto Q=Run.Field.SampleMesh(X,Y,StudioCell);
     FStudioPlane P;
-    if(!Q.Valid||!Query(Run,X,Y,P))return {};
-    // Exactly the actual rendered/collision triangle. Reject wet near-bank
-    // scatter against the very same water plane queried by gameplay.
-    Q.HeightM=P.H;Q.WaterSurfaceM=P.W;Q.WaterDepthM=FMath::Max(0.,P.W-P.H);
-    Q.NormalX=P.Normal.X;Q.NormalY=P.Normal.Y;Q.NormalZ=P.Normal.Z;
-    Q.Slope=FMath::Sqrt(Q.NormalX*Q.NormalX+Q.NormalY*Q.NormalY)/Q.NormalZ;
-    Q.Wet=Q.WaterDepthM>.025;
+    if(!Query(Run,X,Y,P))return {};
+    // Material habitat fields are interpolated from the exact same vertices
+    // supplied to the mesh; physical normals are the real triangle planes.
+    const auto& S=P.Site;
+    WildwoodStudio::TerrainSample Q;Q.Valid=true;Q.HeightM=S.HeightM;Q.WaterSurfaceM=S.WaterM;
+    Q.WaterDepthM=S.DepthM;Q.Wet=S.Wet;Q.Channel=S.Channel;Q.NormalX=S.NX;Q.NormalY=S.NY;Q.NormalZ=S.NZ;
+    Q.Slope=FMath::Sqrt(S.NX*S.NX+S.NY*S.NY)/S.NZ;
+    Q.Moisture=S.Moisture;Q.Exposure=S.Exposure;Q.CanopyPotential=S.Canopy;Q.FernPotential=S.Fern;
+    Q.RockPotential=S.Rock;Q.DrainageDistanceM=S.DrainageM;
     return WildwoodStudio::ForestArt::FromTerrain(Q);
+}
+bool ValidateAdaptiveCollision(const FWildwoodStudioRun& Run,const WildwoodStudio::AdaptivePlan& Plan,UGenesisTerrain& Surface)
+{
+    if(!Surface.IsRegistered()||!Surface.IsPhysicsStateCreated()){
+        UE_LOG(LogTemp,Error,TEXT("STUDIO_ADAPTIVE_COLLISION rejected actual_surface_not_ready"));return false;
+    }
+    int32 Samples=0,Seams=0;double MaxDelta=0.,MinDot=1.;
+    std::array<std::size_t,3> Seen{},Tested{};
+    std::size_t SeamSeen=0;
+    const FTransform Frame=Surface.GetComponentTransform();
+    const auto Trace=[&](double X,double Y,bool bSeam){
+        FStudioPlane P;if(!Query(Run,X,Y,P))return false;
+        FHitResult Hit;
+        const FVector A=Frame.TransformPosition(FVector(X*100.,Y*100.,P.H*100.+200.));
+        const FVector B=Frame.TransformPosition(FVector(X*100.,Y*100.,P.H*100.-200.));
+        if(!Surface.LineTraceComponent(Hit,A,B,FCollisionQueryParams::DefaultQueryParam)||Hit.GetComponent()!=&Surface){
+            UE_LOG(LogTemp,Error,TEXT("STUDIO_ADAPTIVE_COLLISION rejected missing actual_surface_hit x=%.3f y=%.3f"),X,Y);return false;
+        }
+        const FVector Local=Frame.InverseTransformPosition(Hit.ImpactPoint);
+        const double Delta=FMath::Abs(Local.Z-P.H*100.);
+        const double Dot=FVector::DotProduct(Frame.InverseTransformVectorNoScale(Hit.ImpactNormal).GetSafeNormal(),P.Normal);
+        MaxDelta=FMath::Max(MaxDelta,Delta);
+        if(!bSeam)MinDot=FMath::Min(MinDot,Dot);
+        ++Samples;if(bSeam)++Seams;
+        if(Delta>1.5||(!bSeam&&Dot<.95)){
+            UE_LOG(LogTemp,Error,TEXT("STUDIO_ADAPTIVE_COLLISION rejected x=%.3f y=%.3f seam=%d delta_cm=%.6f normal_dot=%.6f"),
+                X,Y,int32(bSeam),Delta,Dot);return false;
+        }
+        return true;
+    };
+    for(int32 Y=0;Y<Plan.Width;++Y)for(int32 X=0;X<Plan.Width;++X)
+    {
+        const auto K=std::size_t(Y)*std::size_t(Plan.Width)+std::size_t(X);
+        const auto Level=Plan.Cell[K];const auto Count=++Seen[Level];
+        const auto Interval=FMath::Max(std::size_t(1),Plan.Levels[Level]/12);
+        if(Tested[Level]<12&&Count%Interval==1%Interval){
+            if(!Trace(double(X)-StudioExtent+.371,double(Y)-StudioExtent+.613,false))return false;
+            ++Tested[Level];
+        }
+        const bool Right=X+1<Plan.Width&&Plan.Cell[K+1]!=Level;
+        const bool Top=Y+1<Plan.Width&&Plan.Cell[K+std::size_t(Plan.Width)]!=Level;
+        if((Right||Top)&&++SeamSeen%97==1&&Seams<16){
+            const double SX=double(X)-StudioExtent,SY=double(Y)-StudioExtent;
+            if(!Trace(SX+(Right?1.:.371),SY+(Right?.613:1.),true))return false;
+        }
+    }
+    for(int32 L=0;L<3;++L)if(Plan.Levels[std::size_t(L)]>0&&Tested[std::size_t(L)]==0)return false;
+    if(SeamSeen&&Seams==0)return false;
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_ADAPTIVE_COLLISION samples=%d seams=%d max_delta_cm=%.6f min_normal_dot=%.6f"),
+        Samples,Seams,MaxDelta,MinDot);
+    return true;
+}
+bool ClearStudioArt(const FWildwoodStudioRun& Run,const WildwoodStudio::ForestArt::Placement& P)
+{
+    using namespace WildwoodStudio::ForestArt;
+    const FVector2D Delta=FVector2D(P.X,P.Y)-Run.SpawnM;
+    if(Delta.SizeSquared()<=FMath::Square(2.+P.HeelRadiusM))return false;
+    // New physical ecology parents may not obstruct the already-qualified
+    // scenic arrival heading. Low rooted foliage remains freely walkable.
+    if(Ecological(P.Group)&&(P.Interaction==Contact::Trunk||P.Interaction==Contact::Obstacle)){
+        const double Yaw=FMath::DegreesToRadians(Run.SpawnYaw);const FVector2D Forward(FMath::Cos(Yaw),FMath::Sin(Yaw));
+        const double Along=FVector2D::DotProduct(Delta,Forward),Across=FMath::Abs(Forward.X*Delta.Y-Forward.Y*Delta.X);
+        if(Along>-P.HeelRadiusM&&Along<12.+P.HeelRadiusM&&Across<.80+P.HeelRadiusM)return false;
+    }
+    return true;
 }
 bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIntPoint Key,bool Canopy)
 {
@@ -70,20 +152,117 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
     const auto Sample=[&](double X,double Y){return ArtSite(Run,X,Y);};
     const auto Clear=[&](const WildwoodStudio::ForestArt::Placement& P){
         // Keep an actual unobstructed arrival pocket (not a broad clear-cut).
-        return FVector2D::DistSquared(FVector2D(P.X,P.Y),Run.SpawnM)>FMath::Square(2.+P.HeelRadiusM);
+        return ClearStudioArt(Run,P);
     };
-    auto Plan=WildwoodStudio::ForestArt::PlanTile(StudioSeed,Key.X,Key.Y,Sample,Clear,&Run.Crowns);
+    const double TileStarted=FPlatformTime::Seconds();
+    // Far canopy never pays for the dense visual-only low layer; its
+    // mature deterministic plan is independent of this optional detail.
+    auto Plan=WildwoodStudio::ForestArt::PlanTile(StudioSeed,Key.X,Key.Y,Sample,Clear,&Run.Crowns,!Canopy,true,Canopy);
+    // Mandatory parent/child overflow is not a successful partial tile.
+    // Optional mass reduction is planned and separately counted.
+    if(Plan.Truncated){Failed.Add(Key);UE_LOG(LogTemp,Error,TEXT("STUDIO_ECOLOGY mandatory tile budget overflow tile=%d,%d count=%u"),Key.X,Key.Y,Plan.Truncated);return false;}
     // Two disjoint residency layers share one deterministic complete plan.
     // Never reselect a variant or duplicate physical stems in the foreground.
-    std::erase_if(Plan.Items,[Canopy](const auto& P){return WildwoodStudio::ForestArt::Mature(P.Kind)!=Canopy;});
+    // The near ground-litter owner must still know solid structural bedrock
+    // after the far/near instance split. Otherwise loose litter could be
+    // hidden inside real rocks or create false footstep contact.
+    std::vector<WildwoodStudio::ForestArt::Placement> StructuralRock;
+    if(!Canopy)for(const auto& P:Plan.Items)if(P.Group==WildwoodStudio::ForestArt::Assembly::Bedrock)StructuralRock.push_back(P);
+    std::erase_if(Plan.Items,[Canopy](const auto& P){return WildwoodStudio::ForestArt::FarLayer(P)!=Canopy;});
+    // Optional bounded private observation: source-bound projected geometric
+    // coverage of owned items, not an opaque-pixel or shadow claim. Native
+    // renderer/plant motion still requires matched visual review.
+    if(!Canopy&&FApp::IsUnattended()&&FParse::Param(FCommandLine::Get(),TEXT("StudioGroundFootprintWitness")))
+    {
+        const auto Coverage=WildwoodStudio::ForestArt::MeasureGroundCoverage(Key.X*16.,Key.Y*16.,16.,Plan.Items,Run.Crowns,Sample,1.);
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_FOOTPRINT tile=%d,%d dry=%u rooted=%u any=%u overlap=%u unknown=%u owned_only=1 step_m=1"),Key.X,Key.Y,Coverage.Dry,Coverage.Rooted,Coverage.Any,Coverage.Overlap,Coverage.Unknown);
+    }
     auto Tile=MakeUnique<WildwoodStudio::ForestArt::FNativeTile>();FString Error;
-    if(!WildwoodStudio::ForestArt::BuildTile(Owner,Parent,Plan,*Tile,Error)){
+    if(!WildwoodStudio::ForestArt::BuildTile(Owner,Parent,Plan,*Tile,Error,Run.WindMode)){
         Failed.Add(Key);
         UE_LOG(LogTemp,Error,TEXT("STUDIO_ART failed tile=%d,%d reason=%s"),Key.X,Key.Y,*Error);
         return false;
     }
+    if(Tile->MaxSeatDeltaCm>1.5){
+        UE_LOG(LogTemp,Error,TEXT("STUDIO_ADAPTIVE_ART rejected tile=%d,%d actual_query_collision_delta_cm=%.6f"),Key.X,Key.Y,Tile->MaxSeatDeltaCm);
+        WildwoodStudio::ForestArt::RetireTile(Owner,*Tile);Failed.Add(Key);return false;
+    }
+    const double MaxSeat=Tile->MaxSeatDeltaCm;
+    if(!Canopy){
+        const auto ClearLitter=[&](double X,double Y,double Radius){
+            for(const auto& Art:Plan.Items)if(Art.Interaction==WildwoodStudio::ForestArt::Contact::Obstacle&&FVector2D::DistSquared(FVector2D(X,Y),FVector2D(Art.X,Art.Y))<FMath::Square(Radius+Art.HeelRadiusM))return false;
+            WildwoodStudio::ForestArt::Placement Loose;Loose.X=X;Loose.Y=Y;Loose.HeelRadiusM=Radius;
+            for(const auto& Rock:StructuralRock)if(WildwoodStudio::ForestArt::PhysicalConflict(Loose,Rock))return false;
+            return true;
+        };
+        if(auto* Physical=Cast<UPrimitiveComponent>(&Parent))Run.GroundLife.BuildTile(Owner,*Physical,Key,StudioSeed,Sample,ClearLitter);
+        using namespace WildwoodStudio::ForestArt;
+        if(Run.Crowns.GroundArtTrial){
+            unsigned Branch=0,Tuft=0,Broad=0;
+            for(const auto& P:Plan.Items){Branch+=unsigned(P.Kind==Role::GroundBranch);Tuft+=unsigned(P.Kind==Role::GroundTuft);Broad+=unsigned(P.Kind==Role::GroundCelandine);}
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_ACCENT_TILE tile=%d,%d branch=%u tuft=%u broadleaf=%u admitted=%u rejected=%u pending_visual=1 added=%u replacements=%u"),Key.X,Key.Y,Branch,Tuft,Broad,Plan.GroundAccents+Plan.GroundVariantReplaced,Plan.GroundAccentRejected,Plan.GroundAccents,Plan.GroundVariantReplaced);
+        }
+        unsigned Parents=0,Children=0,Trunks=0,Logs=0,Rocks=0,Bank=0;
+        for(const auto& P:Plan.Items)if(Ecological(P.Group)){
+            Parents+=unsigned(P.ParentId==0);Children+=unsigned(P.ParentId!=0);
+            Trunks+=unsigned(Young(P.Kind));Logs+=unsigned(DeadfallRole(P.Kind));
+            Rocks+=unsigned(P.Kind==Role::Cliff);Bank+=unsigned(P.Group==Assembly::RiverShelf);
+        }
+        if(Run.Crowns.CC0Production){
+            unsigned Counts[unsigned(Role::Count)]={};
+            for(const auto& P:Plan.Items)++Counts[unsigned(P.Kind)];
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_CC0_TILE tile=%d,%d shrub_middle=%u shrub_fringe=%u nettle=%u moss=%u deadfall=%u root=%u requested=%u budget_rejected=%u"),Key.X,Key.Y,
+                Counts[unsigned(Role::ShrubMiddle)],Counts[unsigned(Role::ShrubFringe)],Counts[unsigned(Role::Nettle)],Counts[unsigned(Role::LivingMoss)],Counts[unsigned(Role::ScanDeadfall)],Counts[unsigned(Role::ScanRoot)],Plan.CC0Requested,Plan.CC0BudgetRejected);
+        }
+        if(Run.Crowns.MossColonies){
+            unsigned Count=0,ByNiche[5]={};std::uint64_t ColonyIds=0;
+            for(const auto& MossItem:Plan.Items)if(MossItem.MossColony!=MossNiche::None){
+                ++Count;++ByNiche[unsigned(MossItem.MossColony)];ColonyIds=Mix(ColonyIds^MossItem.Id);
+            }
+            if(Count!=Plan.MossColonyAccepted||Count>MossColonyTileBudget||Count+Plan.MossColonyRejected!=Plan.MossColonyRequested){WildwoodStudio::ForestArt::RetireTile(Owner,*Tile);Failed.Add(Key);return false;}
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_MOSS_COLONY_TILE tile=%d,%d requested=%u accepted=%u rejected=%u bank=%u root=%u deadfall=%u rock=%u ids=%016llx max_seat_cm=%.6f actual_tile_build=1"),Key.X,Key.Y,
+                Plan.MossColonyRequested,Count,Plan.MossColonyRejected,ByNiche[1],ByNiche[2],ByNiche[3],ByNiche[4],static_cast<unsigned long long>(ColonyIds),MaxSeat);
+        }
+        if(Run.Crowns.SlopePockets){
+            unsigned Pockets=0,Grasses=0,Ferns=0;double MinGrade=1.,MaxGrade=0.;std::uint64_t PocketIds=0;
+            for(const auto& P:Plan.Items)if(P.SlopePocket){
+                const auto H=Sample(P.X,P.Y);++Pockets;Grasses+=unsigned(P.Kind==Role::Grass);Ferns+=unsigned(P.Kind==Role::Fern);
+                MinGrade=FMath::Min(MinGrade,H.Slope);MaxGrade=FMath::Max(MaxGrade,H.Slope);PocketIds=Mix(PocketIds^P.Id);
+            }
+            if(Pockets!=Plan.SlopePocketAccepted||Grasses+Ferns!=Pockets||Pockets>24){WildwoodStudio::ForestArt::RetireTile(Owner,*Tile);Failed.Add(Key);return false;}
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_SLOPE_POCKETS tile=%d,%d requested=%u accepted=%u grasses=%u ferns=%u min_slope=%.6f max_slope=%.6f ids=%016llx max_tile_seat_cm=%.6f actual_tile_build=1"),
+                Key.X,Key.Y,Plan.SlopePocketRequested,Pockets,Grasses,Ferns,Pockets?MinGrade:0.,MaxGrade,static_cast<unsigned long long>(PocketIds),MaxSeat);
+        }
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_ECOLOGY_TILE tile=%d,%d parents=%u companions=%u young=%u deadfall=%u ledges=%u bank=%u mass_requested=%u mass_budget_rejected=%u mandatory_overflow=%u"),Key.X,Key.Y,Parents,Children,Trunks,Logs,Rocks,Bank,Plan.GroundMassRequested,Plan.GroundMassBudgetRejected,Plan.Truncated);
+    }
+    if(Canopy){
+        using namespace WildwoodStudio::ForestArt;
+        unsigned MatureCount=0,YoungCount=0,ShrubCount=0;
+        for(const auto& P:Plan.Items){MatureCount+=unsigned(Mature(P.Kind));YoungCount+=unsigned(P.Group==Assembly::Midstory&&Young(P.Kind));ShrubCount+=unsigned(P.Group==Assembly::Midstory&&P.Kind==Role::ShrubMiddle);}
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_SPATIAL_MIDSTORY tile=%d,%d mature=%u sapling=%u shrub=%u"),Key.X,Key.Y,MatureCount,YoungCount,ShrubCount);
+    }
+    {
+        using namespace WildwoodStudio::ForestArt;
+        unsigned BedrockCount=0,ScreeCount=0,CliffCount=0,MossCount=0,Shoulders=0,Outcrops=0,SteepOutcrops=0;double BurialMax=0.;
+        // Actual native BuildTile has accepted all these instances and poses.
+        // The group/role/contact split makes the shared visual asset batches
+        // auditable without guessing which decorative stones belong to scree.
+        unsigned GeologyRoles[2][unsigned(Role::Count)][17][4]={};
+        for(const auto& P:Plan.Items)if(P.Group==Assembly::Bedrock||P.Group==Assembly::Scree){
+            BedrockCount+=unsigned(P.Group==Assembly::Bedrock);ScreeCount+=unsigned(P.Group==Assembly::Scree);
+            if(P.Variant>=17||unsigned(P.Kind)>=unsigned(Role::Count)||unsigned(P.Interaction)>=4){WildwoodStudio::ForestArt::RetireTile(Owner,*Tile);return false;}
+            ++GeologyRoles[P.Group==Assembly::Bedrock?0:1][unsigned(P.Kind)][P.Variant][unsigned(P.Interaction)];
+            Shoulders+=unsigned(P.Geology==GeologyBand::Shoulder);Outcrops+=unsigned(P.Geology==GeologyBand::Outcrop);SteepOutcrops+=unsigned(P.Geology==GeologyBand::SteepOutcrop);
+            CliffCount+=unsigned(P.Kind==Role::Cliff);MossCount+=unsigned(P.Kind==Role::Moss);BurialMax=FMath::Max(BurialMax,P.EmbedM);}
+        for(unsigned G=0;G<2;++G)for(unsigned R=0;R<unsigned(Role::Count);++R)for(unsigned V=0;V<17;++V)for(unsigned C=0;C<4;++C)
+            if(const unsigned N=GeologyRoles[G][R][V][C])
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_GEOLOGY_ROLE tile=%d,%d canopy=%d group=%s role=%u variant=%u contact=%u count=%u"),Key.X,Key.Y,int32(Canopy),G==0?TEXT("bedrock"):TEXT("scree"),R,V,C,N);
+        if(BedrockCount||ScreeCount||Plan.ScreeRequested)UE_LOG(LogTemp,Display,TEXT("STUDIO_GEOLOGY_TILE tile=%d,%d structural=%u scree=%u cliff=%u moss_rock=%u shoulders=%u outcrops=%u steep_outcrops=%u burial_max_m=%.4f scree_requested=%u scree_budget_rejected=%u"),Key.X,Key.Y,BedrockCount,ScreeCount,CliffCount,MossCount,Shoulders,Outcrops,SteepOutcrops,BurialMax,Plan.ScreeRequested,Plan.ScreeBudgetRejected);
+        if(Canopy&&Run.Crowns.GeologicalLayers)UE_LOG(LogTemp,Display,TEXT("STUDIO_GEOLOGY_ADMISSION tile=%d,%d sampled=%u habitat=%u roll_rejected=%u fit_rejected=%u clearance_rejected=%u"),Key.X,Key.Y,Plan.GeologySampled,Plan.GeologyHabitat,Plan.GeologyRollRejected,Plan.GeologyFitRejected,Plan.GeologyClearanceRejected);
+    }
     Tiles.Add(Key,MoveTemp(Tile));
-    UE_LOG(LogTemp,Display,TEXT("STUDIO_ART tile=%d,%d canopy=%d placements=%d assemblies=%u"),Key.X,Key.Y,int32(Canopy),int32(Plan.Items.size()),Plan.AcceptedAssemblies);
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_ART tile=%d,%d canopy=%d placements=%d assemblies=%u max_seat_delta_cm=%.6f"),Key.X,Key.Y,int32(Canopy),int32(Plan.Items.size()),Plan.AcceptedAssemblies,MaxSeat);
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_ART_TIME tile=%d,%d canopy=%d build_ms=%.3f"),Key.X,Key.Y,int32(Canopy),1000.*(FPlatformTime::Seconds()-TileStarted));
     return true;
 }
 FIntPoint TileAt(const FVector2D& P){return FIntPoint(FMath::FloorToInt(P.X/16.),FMath::FloorToInt(P.Y/16.));}
@@ -91,99 +270,144 @@ FIntPoint TileAt(const FVector2D& P){return FIntPoint(FMath::FloorToInt(P.X/16.)
 bool AIsland::BuildStudio()
 {
     if(!StudioWorld||!WildwoodStudio::Visiting(GetWorld())||!HasAuthority()||!WorldId.IsValid())return false;
+    if(WildwoodStudio::LocalPreviewRequested()&&!WildwoodStudio::LocalPreviewEnabled(GetWorld()))return false;
+    if(WildwoodStudio::LocalPreviewEnabled(GetWorld()))UE_LOG(LogTemp,Display,TEXT("STUDIO_LOCAL_PREVIEW policy=V1 cc0=1 ground_art=0 experimental_ground=0 private_journey=1"));
+    const double EntryStarted=FPlatformTime::Seconds();
     Ready=false;
     ClearGenerated();Land->ClearAllMeshSections();Sea->ClearAllMeshSections();Surface=nullptr;
     StudioRun=MakeShared<FWildwoodStudioRun>();
     auto& Run=*StudioRun;
+    // FindSun already bound the existing map owner in AIsland::BeginPlay;
+    // AIsland::Tick retains ordinary clock/rain updates. No new light owner.
+    if(!Run.Lighting.Begin(*GetWorld(),Sun.Get(),Fill.Get(),Mist.Get(),{DayAngle,DayTemperature,DayUsesTemperature,DayIntensity,DayFill}))return false;
     WildwoodStudio::TerrainRecipe Spec;Spec.Seed=StudioSeed;Spec.HalfExtentM=StudioExtent;Spec.CellM=4.;
-    Spec.ReliefM=84.;Spec.MicroReliefM=.42;
+    Spec.ReliefM=84.;Spec.MicroReliefM=.42;Spec.FineReliefM=.055;
     if(!Run.Field.Build(Spec))return false;
     // Exact scanned ground material admission. Never use the old procedural
     // floor, vertex tint or a placeholder when the private package is absent.
     auto* ForestSoil=WildwoodStudio::GroundMaterial();
     if(!ForestSoil||!CreekMaterial)return false;
+    // This opt-in is only admitted after fresh native authoring of the exact
+    // original Single Layer Water graph. Existing Wildwood remains unchanged.
+    const bool WaterOpticsTrial=FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterOpticsTrial"));
+    UMaterialInterface* StudioWaterMaterial=CreekMaterial;
+    if(WaterOpticsTrial){
+        StudioWaterMaterial=LoadObject<UMaterialInterface>(nullptr,TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWater.M_WildwoodStudioInlandWater"));
+        if(!StudioWaterMaterial||!StudioWaterMaterial->GetShadingModels().HasShadingModel(MSM_SingleLayerWater))return false;
+    }
+    if(!Run.WindMode.Begin(*GetWorld()))return false;
     FString CrownError;
-    if(!WildwoodStudio::ForestArt::MeasureNativeCrowns(Run.Crowns,CrownError)){UE_LOG(LogTemp,Error,TEXT("STUDIO_ART crown admission failed: %s"),*CrownError);return false;}
+    if(!WildwoodStudio::ForestArt::MeasureNativeCrowns(Run.Crowns,CrownError,Run.WindMode)){UE_LOG(LogTemp,Error,TEXT("STUDIO_ART crown admission failed: %s"),*CrownError);Run.WindMode.End();return false;}
+#if UE_BUILD_DEVELOPMENT && !WITH_EDITOR
+    if(FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioCookProof"))&&FApp::IsUnattended()){
+        FString PaletteError;
+        if(!WildwoodStudio::ForestArt::VerifyPrivateCookedPalette(PaletteError)){UE_LOG(LogTemp,Error,TEXT("STUDIO_ART cooked admission failed: %s"),*PaletteError);return false;}
+    }
+#endif
     Recipe.Seed=int32(StudioSeed&0x7fffffffu);Recipe.Radius=float(StudioExtent);Recipe.Relief=float(Spec.ReliefM);Recipe.ForestVersion=0;Recipe.BankEdition=0;
     TArray<FVector> Pos,Normals;TArray<FVector2D> UV,Metres;
+    const bool LayeredGround=WildwoodStudio::LocalPreviewEnabled(GetWorld())||FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioGroundTrial"));
     TArray<FLinearColor> Colors;TArray<int32> Triangles;TArray<FProcMeshTangent> Tangents;
-    constexpr int32 Count=StudioWidth*StudioWidth;
-    Pos.Reserve(Count);Normals.Reserve(Count);UV.Reserve(Count);Metres.Reserve(Count);Colors.Reserve(Count);Tangents.Reserve(Count);
-    Run.Heights.Reserve(Count);Run.WaterLevels.Reserve(Count);Triangles.Reserve(StudioN*StudioN*6);
-    for(int32 Y=0;Y<StudioWidth;++Y)for(int32 X=0;X<StudioWidth;++X)
-    {
-        const double MX=X*StudioCell-StudioExtent,MY=Y*StudioCell-StudioExtent;
-        const auto Q=Run.Field.Sample(MX,MY);
-        if(!Q.Valid)return false;
-        const float H=float(Q.HeightM),W=float(Q.WaterSurfaceM);
-        Run.Heights.Add(H);Run.WaterLevels.Add(W);
-        Pos.Emplace(MX*100.,MY*100.,double(H)*100.);
-        UV.Emplace(MX*.5,MY*.5);Metres.Emplace(MX,MY);
-        Colors.Emplace(float(Q.Moisture),float(Q.CanopyPotential),float(Q.RockPotential),float(Q.Exposure));
-        Normals.Emplace(Q.NormalX,Q.NormalY,Q.NormalZ);
-        Tangents.Emplace(FVector(1.,0.,-Q.NormalX/Q.NormalZ).GetSafeNormal(),false);
-        const int32 K=Y*StudioWidth+X;
-        if(X<StudioN&&Y<StudioN)Triangles.Append({K,K+StudioWidth,K+StudioWidth+1,K,K+StudioWidth+1,K+1});
+    WildwoodStudio::AdaptivePlan Plan;
+    if(!WildwoodStudio::BuildStudioAdaptive(Run.Field,Run.Mesh,Plan)||Plan.Levels[1]==0||Plan.Levels[2]==0){
+        UE_LOG(LogTemp,Error,TEXT("STUDIO_ADAPTIVE_TERRAIN rejected invalid topology budget or missing finer levels"));return false;
     }
-    // Choose a real, gentle and dry arrival before vegetation is admitted.
-    bool Found=false;
-    for(int32 Radius=0;Radius<=96&&!Found;Radius+=4)
-        for(int32 Y=-Radius;Y<=Radius&&!Found;Y+=4)for(int32 X=-Radius;X<=Radius&&!Found;X+=4)
-        {
-            if(FMath::Max(FMath::Abs(X),FMath::Abs(Y))!=Radius)continue;
-            const auto Q=Run.Field.SampleMesh(X,Y,StudioCell);
-            if(!Q.Valid||Q.Wet||Q.Channel||Q.NormalZ<.92||Q.HeightM<2.||Q.DrainageDistanceM<5.)continue;
-            bool Clear=true;
-            for(const FVector2D& D:{FVector2D(1,0),FVector2D(-1,0),FVector2D(0,1),FVector2D(0,-1)}){
-                FStudioPlane P;if(!Query(Run,X+D.X,Y+D.Y,P)||P.W>P.H||P.Normal.Z<.9||FMath::Abs(P.H-Q.HeightM)>.45)Clear=false;
-            }
-            if(Clear){Run.SpawnM=FVector2D(X,Y);Found=true;}
-        }
-    if(!Found)return false;
+    const auto& MeshVertices=Run.Mesh.Vertices();const auto& MeshIndices=Run.Mesh.Indices();
+    if(MeshVertices.size()>std::size_t(MAX_int32)||MeshIndices.size()>std::size_t(MAX_int32))return false;
+    const int32 Count=int32(MeshVertices.size());
+    Pos.Reserve(Count);Normals.Reserve(Count);UV.Reserve(Count);Metres.Reserve(Count);Colors.Reserve(Count);Tangents.Reserve(Count);
+    Triangles.Reserve(int32(MeshIndices.size()));
+    for(const auto& V:MeshVertices)
+    {
+        const double MX=Run.Mesh.X(V),MY=Run.Mesh.Y(V);
+        Pos.Emplace(MX*100.,MY*100.,double(V.HeightM)*100.);
+        UV.Emplace(MX*.5,MY*.5);Metres.Emplace(MX,MY);
+        // Original scan material receives authored neutral vertex color; only our explicit layered trial consumes ecology RGBA.
+        Colors.Add(LayeredGround?FLinearColor(V.Moisture,V.Canopy,V.Rock,V.Exposure):FLinearColor::White);
+        Normals.Emplace(V.NX,V.NY,V.NZ);
+        Tangents.Emplace(FVector(1.,0.,-double(V.NX)/V.NZ).GetSafeNormal(),false);
+    }
+    for(const auto Index:MeshIndices)Triangles.Add(int32(Index));
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_VERTEX_COLOR ecological=%d neutral_reference=%d"),int32(LayeredGround),int32(!LayeredGround));
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_ADAPTIVE_TERRAIN coarse=%llu half=%llu quarter=%llu vertices=%d triangles=%d budget=%llu fine_relief_m=%.3f"),
+        uint64(Plan.Levels[0]),uint64(Plan.Levels[1]),uint64(Plan.Levels[2]),Pos.Num(),Triangles.Num()/3,uint64(Plan.Budget),Spec.FineReliefM);
+    // Scenic but physically conservative arrival: same actual terrain/forest
+    // sample authority as rendering and collision; no authored clearing or
+    // changed geography selected just for favorable screenshots.
+    const auto ArrivalSample=[&](double X,double Y){return ArtSite(Run,X,Y);};
+    const auto Arrival=WildwoodStudio::RankStudioArrival(StudioSeed,ArrivalSample,Run.Crowns);
+    if(!Arrival.Valid)return false;
+    Run.SpawnM=FVector2D(Arrival.X,Arrival.Y);Run.SpawnYaw=Arrival.YawDegrees;
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_ARRIVAL_PLAN scenic=%d xy_m=%.2f,%.2f height_m=%.3f heading=%.2f mature_near=%d mature_ahead=%d rooted_ahead=%d species_ahead=%d score=%.4f"),
+        int32(Arrival.Scenic),Arrival.X,Arrival.Y,Arrival.Height,Arrival.YawDegrees,Arrival.MatureNear,Arrival.MatureAhead,Arrival.RootedAhead,Arrival.SpeciesAhead,Arrival.Score);
     Surface=NewObject<UGenesisTerrain>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
     Surface->SetupAttachment(Land);Surface->SetCollisionProfileName(TEXT("BlockAll"));Surface->bUseAsyncCooking=false;
     Generated.Add(Surface);
     FSHA1 Hash;Hash.Update(reinterpret_cast<const uint8*>(Pos.GetData()),Pos.Num()*sizeof(FVector));
     Hash.Update(reinterpret_cast<const uint8*>(Triangles.GetData()),Triangles.Num()*sizeof(int32));Hash.Final();
-    uint8 Bytes[20];Hash.GetHash(Bytes);Surface->GeometryKey=TEXT("Studio01_")+BytesToHex(Bytes,20);
+    uint8 Bytes[20];Hash.GetHash(Bytes);Surface->GeometryKey=TEXT("Studio03Hydraulic_")+BytesToHex(Bytes,20);
     Digest=(uint32(Bytes[0])<<24)|(uint32(Bytes[1])<<16)|(uint32(Bytes[2])<<8)|uint32(Bytes[3]);
+    const double CollisionStarted=FPlatformTime::Seconds();
     Surface->CreateMeshSection_LinearColor(0,Pos,Triangles,Normals,UV,Metres,{},{},Colors,Tangents,true);
     Surface->SetMaterial(0,ForestSoil);Surface->RegisterComponent();
+    if(!ValidateAdaptiveCollision(Run,Plan,*Surface))return false;
     Soil=Surface->CreateDynamicMaterialInstance(0,ForestSoil);
+    const double CollisionFinished=FPlatformTime::Seconds();
 
-    // Water mesh and physical contact share one per-vertex signed depth:
-    // clip each triangle to wet ground; no invisible infinite plane.
-    TArray<FVector> WPos,WNorm;TArray<FVector2D> WUV;TArray<FLinearColor> WTints;
-    TArray<int32> WF;TArray<FProcMeshTangent> WAxis;
-    struct FWaterPoint{FVector Point;double Depth;};
-    for(int32 I=0;I<Triangles.Num();I+=3)
-    {
-        FWaterPoint Input[3];bool Wet=false;
-        for(int32 J=0;J<3;++J){const int32 K=Triangles[I+J];Input[J]={{Pos[K].X,Pos[K].Y,double(Run.WaterLevels[K])*100.},double(Run.WaterLevels[K])-double(Run.Heights[K])};Wet|=Input[J].Depth>0.;}
-        if(!Wet)continue;
-        TArray<FWaterPoint,TInlineAllocator<4>> Clip;
-        for(int32 J=0;J<3;++J){const auto A=Input[J],B=Input[(J+1)%3];
-            if(A.Depth>=0.)Clip.Add(A);
-            if((A.Depth<0.)!=(B.Depth<0.)){const double T=A.Depth/(A.Depth-B.Depth);Clip.Add({FMath::Lerp(A.Point,B.Point,T),0.});}
-        }
-        if(Clip.Num()<3)continue;
-        const FVector N=FVector::CrossProduct(Clip[2].Point-Clip[0].Point,Clip[1].Point-Clip[0].Point).GetSafeNormal();
-        if(N.Z<=0.)continue;
-        const int32 Base=WPos.Num();
-        for(const auto& P:Clip){WPos.Add(P.Point);WNorm.Add(N);WUV.Emplace(P.Point.X/400.,P.Point.Y/400.);WTints.Emplace(float(FMath::Clamp(P.Depth/2.,0.,1.)),.4f,0.f,1.f);WAxis.Emplace(FVector::ForwardVector,false);}
-        for(int32 J=1;J+1<Clip.Num();++J)WF.Append({Base,Base+J,Base+J+1});
+    // Exact shared hydraulic mesh, clipped at native terrain depth zero.
+    // Shared vertices remove faceted lighting without flattening real grade.
+    const auto HydraulicMesh=WildwoodStudio::BuildWaterMesh(Run.Mesh,true);
+    const auto HydraulicRoles=WildwoodStudio::SeparateRapids(Run.Field,Run.Mesh,HydraulicMesh);
+    int32 HydraulicSubmittedVertices=0,HydraulicSubmittedFaces=0;
+    if(!WildwoodStudio::BindHydraulicSections(*Sea,HydraulicMesh,HydraulicRoles,HydraulicSubmittedVertices,HydraulicSubmittedFaces))return false;
+    Sea->SetMaterial(0,StudioWaterMaterial);StreamWater=Sea->CreateDynamicMaterialInstance(0,StudioWaterMaterial);
+    if(!StreamWater)return false;
+    for(int32 HydraulicRoleIndex=1;HydraulicRoleIndex<WildwoodStudio::HydraulicSectionCount;++HydraulicRoleIndex)Sea->SetMaterial(HydraulicRoleIndex,StreamWater);
+    // No coastal tidal or runoff WPO on this shared physical inland surface.
+    StreamWater->SetScalarParameterValue(TEXT("Runoff"),0.f);
+    StreamWater->SetScalarParameterValue(TEXT("SwellGain"),0.f);
+    StreamWater->SetScalarParameterValue(TEXT("SwashReach"),0.f);
+    StreamWater->SetVectorParameterValue(TEXT("RiverJet"),FLinearColor(0.f,0.f,0.f,0.f));
+    if(WaterOpticsTrial){
+        const double LocalTime=GetWorld()->GetTimeSeconds();const auto* ClockState=GetWorld()->GetGameState();
+        const double ServerTime=ClockState?ClockState->GetServerWorldTimeSeconds():LocalTime;
+        const auto InitialWind=WindAt(ServerTime);
+        const FLinearColor WindVector(InitialWind.X,InitialWind.Y,0.f);
+        const float InitialOffset=float(ServerTime-LocalTime);
+        StreamWater->SetVectorParameterValue(TEXT("WindVelocity"),WindVector);
+        StreamWater->SetScalarParameterValue(TEXT("TimeOffset"),InitialOffset);
+        FLinearColor ReadWind;float ReadOffset=0.f;
+        if(!StreamWater->GetVectorParameterValue(FHashedMaterialParameterInfo(FName(TEXT("WindVelocity"))),ReadWind)||
+           !StreamWater->GetScalarParameterValue(FHashedMaterialParameterInfo(FName(TEXT("TimeOffset"))),ReadOffset)||
+           ReadWind!=WindVector||ReadOffset!=InitialOffset)return false;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_WATER_OPTICS_BIND material=%s abi=neutral_rg_depth_b_a0 wind_mps=%.5f,%.5f time_offset=%.5f water_model=single_layer flow_solved=0"),*StudioWaterMaterial->GetPathName(),ReadWind.R,ReadWind.G,ReadOffset);
     }
-    if(WF.IsEmpty())return false;
-    Sea->CreateMeshSection_LinearColor(0,WPos,WF,WNorm,WUV,WTints,WAxis,false);
-    Sea->SetMaterial(0,CreekMaterial);StreamWater=Sea->CreateDynamicMaterialInstance(0,CreekMaterial);
+    unsigned LoweredNodes=0,ChannelNodes=0,LoweredPondNodes=0;double MaximumDrop=0.,MaximumPondDrop=0.;
+    TSet<uint64> PondBasins;
+    for(const auto& N:Run.Field.Nodes()){
+        if(N.Channel){++ChannelNodes;const double Drop=N.WaterSurfaceM-N.MeshWaterStageM;if(Drop>1.e-9)++LoweredNodes;MaximumDrop=FMath::Max(MaximumDrop,Drop);}
+        if(N.PondBasin!=WildwoodStudio::NoReceiver){PondBasins.Add(uint64(N.PondBasin));const double Drop=N.FilledHeightM-N.MeshPondStageM;if(Drop>1.e-9)++LoweredPondNodes;MaximumPondDrop=FMath::Max(MaximumPondDrop,Drop);}
+    }
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_STAGE revision=1 design_channel_nodes=%u bankfull_lowered=%u max_drop_m=%.4f new_terrain_digest=%08x"),ChannelNodes,LoweredNodes,MaximumDrop,Digest);
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_PONDS basins=%d lowered_nodes=%u max_drop_m=%.4f connected_spill=1"),PondBasins.Num(),LoweredPondNodes,MaximumPondDrop);
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_MESH vertices=%d source_unique_vertices=%d faces=%d wet_area_m2=%.3f steep_area_m2=%.3f max_grade=%.6f material=%s inland_uv=1 flow_solved=0"),HydraulicSubmittedVertices,int32(HydraulicMesh.Vertices.size()),HydraulicSubmittedFaces,HydraulicMesh.AreaM2,HydraulicMesh.SteepAreaM2,HydraulicMesh.MaximumGrade,*StudioWaterMaterial->GetPathName());
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_RAPIDS ordinary_faces=%d rapid_faces=%u shallow_edge_faces=%u rapid_area_m2=%.6f shallow_area_m2=%.6f unsupported_faces=%u unsupported_steep_m2=%.6f design_width_m=%.6f actual_width_m=%.6f edge_overshoot_m=%.6f max_cross=%.6f max_grade=%.6f flow_solved=0"),
+        int32(HydraulicRoles.OrdinaryIndices.size()/3),HydraulicRoles.RapidFaceCount,HydraulicRoles.RapidEdgeFaceCount,HydraulicRoles.RapidAreaM2,HydraulicRoles.RapidEdgeAreaM2,
+        HydraulicRoles.UnsupportedFaceCount,HydraulicRoles.UnsupportedSteepAreaM2,HydraulicRoles.MaxRapidWidthM,HydraulicRoles.MaxRapidActualWidthM,HydraulicRoles.MaxRapidEdgeOvershootM,HydraulicRoles.MaxRapidCrossGrade,HydraulicRoles.MaxRapidGrade);
     const FIntPoint Key=TileAt(Run.SpawnM);
+    if(Surface)Run.GroundLife.Begin(*this,SprayMaterial,*Surface);
+    const double ArtStarted=FPlatformTime::Seconds();
     // Native assets in the arrival's nearest tiles must all be admitted. No
     // old procedural tree appears if the private palette failed.
     for(int32 DY=-1;DY<=1;++DY)for(int32 DX=-1;DX<=1;++DX)
         if(!BuildArt(*this,*Surface,Run,Key+FIntPoint(DX,DY),true)||!BuildArt(*this,*Surface,Run,Key+FIntPoint(DX,DY),false))return false;
+    if(!Run.CC0Textures.Begin(Run.Crowns.CC0Production))return false;
+    const auto TrialSample=[&](double X,double Y){return ArtSite(Run,X,Y);};
+    if(!Run.CC0Trial.Begin(*this,*Surface,Run.SpawnM,Run.SpawnYaw,TrialSample,Run.NearTiles))return false;
     Ready=true;
-    UE_LOG(LogTemp,Display,TEXT("STUDIO_WORLD ready=1 version=1 seed=%016llx digest=%08x mesh_vertices=%d triangles=%d water_triangles=%d arrival_m=%.1f,%.1f exact_scan=1"),
-        StudioSeed,Digest,Pos.Num(),Triangles.Num()/3,WF.Num()/3,Run.SpawnM.X,Run.SpawnM.Y);
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_WORLD_TIMING prepare_ms=%.3f physical_mesh_cook_register_ms=%.3f initial_art_ms=%.3f total_ms=%.3f"),1000.*(CollisionStarted-EntryStarted),1000.*(CollisionFinished-CollisionStarted),1000.*(FPlatformTime::Seconds()-ArtStarted),1000.*(FPlatformTime::Seconds()-EntryStarted));
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_WORLD ready=1 version=2 seed=%016llx digest=%08x mesh_vertices=%d triangles=%d water_triangles=%d arrival_m=%.1f,%.1f exact_scan=1"),
+        StudioSeed,Digest,Pos.Num(),Triangles.Num()/3,HydraulicSubmittedFaces,Run.SpawnM.X,Run.SpawnM.Y);
     return true;
 }
 bool AIsland::StudioGround(const FVector& WorldPosition,double& Height,FCoastalWater* Contact,FVector* Normal) const
@@ -205,6 +429,58 @@ float AIsland::StudioElevation(FVector2D M) const
 {
     FStudioPlane P;return StudioRun&&Query(*StudioRun,M.X,M.Y,P)?float(P.H):-24.f;
 }
+bool AIsland::StudioGroundTextureReadback(const FString& Stage,bool Log) const
+{
+    if(!StudioWorld||!Surface||!StudioRun)return false;
+    const bool ReadyGround=WildwoodStudio::GroundTextureReadback(Surface->GetMaterial(0),Stage,Log);
+    const bool CC0Ready=StudioRun->CC0Trial.TextureReady(Stage,Log)&&StudioRun->CC0Textures.Ready(Stage,Log);
+    bool ReadyWater=true;
+    if(FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterOpticsTrial"))){
+        FLinearColor WindRead=FLinearColor::Black,Jet=FLinearColor::Black;float TimeRead=0.f,RunoffRead=0.f,SwellRead=0.f,SwashRead=0.f;
+        const auto VectorRead=[&](const TCHAR* Key,FLinearColor& V){return StreamWater&&StreamWater->GetVectorParameterValue(FHashedMaterialParameterInfo(FName(Key)),V);};
+        const auto ScalarRead=[&](const TCHAR* Key,float& V){return StreamWater&&StreamWater->GetScalarParameterValue(FHashedMaterialParameterInfo(FName(Key)),V);};
+        const double LocalClock=GetWorld()->GetTimeSeconds();const auto* ClockState=GetWorld()->GetGameState();
+        const double ServerClock=ClockState?ClockState->GetServerWorldTimeSeconds():LocalClock;const auto OwnerWind=WindAt(ServerClock);
+        ReadyWater=StreamWater&&Sea->GetMaterial(0)==StreamWater&&StreamWater->GetMaterial()&&StreamWater->GetMaterial()->GetPathName()==TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWater.M_WildwoodStudioInlandWater")&&
+            VectorRead(TEXT("WindVelocity"),WindRead)&&ScalarRead(TEXT("TimeOffset"),TimeRead)&&VectorRead(TEXT("RiverJet"),Jet)&&
+            ScalarRead(TEXT("Runoff"),RunoffRead)&&ScalarRead(TEXT("SwellGain"),SwellRead)&&ScalarRead(TEXT("SwashReach"),SwashRead)&&
+            WindRead.Equals(FLinearColor(OwnerWind.X,OwnerWind.Y,0.f),.005f)&&FMath::IsNearlyEqual(TimeRead,float(ServerClock-LocalClock),.005f)&&
+            Jet==FLinearColor(0.f,0.f,0.f,0.f)&&RunoffRead==0.f&&SwellRead==0.f&&SwashRead==0.f;
+        if(Log)UE_LOG(LogTemp,Display,TEXT("STUDIO_WATER_OPTICS_READ stage=%s ready=%d wind_read=%.5f,%.5f wind_owner=%.5f,%.5f offset=%.5f runoff=%.5f swell=%.5f swash=%.5f jet=%.5f,%.5f,%.5f,%.5f flow_solved=0"),*Stage,int32(ReadyWater),WindRead.R,WindRead.G,OwnerWind.X,OwnerWind.Y,TimeRead,RunoffRead,SwellRead,SwashRead,Jet.R,Jet.G,Jet.B,Jet.A);
+    }
+    if(Log){
+        StudioRun->Lighting.Read(*this,Stage);
+        StudioRun->CC0Trial.Read(*Surface,Stage);
+        if(StudioRun->Lighting.IsDiagnostic()){
+            const double Now=GetWorld()->GetTimeSeconds();
+            const auto* View=UGameplayStatics::GetPlayerCameraManager(this,0);
+            const FVector Where=View?View->GetCameraLocation():GetActorLocation();
+            const auto Wind=WindAt(Now);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+            if(const auto Fixed=WildwoodStudio::WaterWeatherWitness::FixedWind(GetWorld(),HasAuthority());Fixed.IsSet()){
+                if(!Wind.Equals(Fixed.GetValue(),1.e-6))return false;
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_WATER_WEATHER_WITNESS stage=%s requested=%s wind_owner=%.6f,%.6f actual_owner=1"),*Stage,Fixed.GetValue().IsNearlyZero()?TEXT("calm"):TEXT("breeze"),Wind.X,Wind.Y);
+            }
+#endif
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_LIGHT_CLIMATE stage=%s time=%.4f rain=%.6f wet=%.6f wind=%.6f,%.6f"),
+                *Stage,Now,RainAt(Where,Now),GroundWetness(Now),Wind.X,Wind.Y);
+        }
+    }
+    return ReadyGround&&CC0Ready&&ReadyWater;
+}
+double AIsland::StudioArrivalYaw() const{return StudioRun?StudioRun->SpawnYaw:0.;}
+bool AIsland::StudioArrivalResident(int32& Near,int32& Canopy) const
+{
+    if(!StudioRun||!Ready)return false;
+    const auto& Run=*StudioRun;Near=Run.NearTiles.Num();Canopy=Run.CanopyTiles.Num();
+    const FIntPoint K=TileAt(Run.SpawnM);constexpr int32 Bound=int32(StudioExtent/16.);
+    for(int32 Y=-8;Y<=8;++Y)for(int32 X=-8;X<=8;++X){
+        const auto N=K+FIntPoint(X,Y);if(N.X< -Bound||N.X>=Bound||N.Y< -Bound||N.Y>=Bound)continue;
+        if(!Run.CanopyTiles.Contains(N))return false;
+        if(FMath::Max(FMath::Abs(X),FMath::Abs(Y))<=4&&!Run.NearTiles.Contains(N))return false;
+    }
+    return true;
+}
 bool AIsland::StudioLanding(FVector& Location,int32 Offset) const
 {
     if(!StudioRun||!Surface||!Ready||Offset<0||Offset>=8)return false;
@@ -217,12 +493,17 @@ bool AIsland::StudioLanding(FVector& Location,int32 Offset) const
     Location=Hit.ImpactPoint+FVector(0,0,112);
     return !GetWorld()->OverlapBlockingTestByChannel(Location,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeCapsule(44.f,100.f));
 }
-void AIsland::AdvanceStudio(float)
+void AIsland::AdvanceStudio(float Delta)
 {
     if(!StudioRun||!Ready)return;
-    auto& Run=*StudioRun;const auto* PC=UGameplayStatics::GetPlayerController(this,0);
-    const auto* Walker=PC?PC->GetPawn():nullptr;if(!Walker)return;
-    const double Now=GetWorld()->GetTimeSeconds();if(Now<Run.NextTile)return;
+    auto& Run=*StudioRun;APlayerController* PC=UGameplayStatics::GetPlayerController(this,0);
+    APawn* Walker=PC?PC->GetPawn().Get():nullptr;if(!Walker)return;
+    const double Now=GetWorld()->GetTimeSeconds();
+    if(auto* Character=Cast<ACharacter>(Walker);Character&&Surface){
+        const auto Sample=[&](double X,double Y){return ArtSite(Run,X,Y);};
+        Run.GroundLife.Tick(*this,*Surface,Run.NearTiles,*Character,Sample,Delta,Now,GroundWetness(Now),RainAt(Walker->GetActorLocation(),Now),Run.CC0Trial.Active?&Run.CC0Trial.ContactGroups:nullptr,&Run.CanopyTiles);
+    }
+    if(Now<Run.NextTile)return;
     Run.NextTile=Now+.025;
     WildwoodStudio::ForestArt::SetStudioWind(*GetWorld(),WindAt(Now));
     const FVector Local=GetActorTransform().InverseTransformPosition(Walker->GetActorLocation());
@@ -245,6 +526,9 @@ void AIsland::AdvanceStudio(float)
         for(auto It=Tiles.CreateIterator();It;++It)
         {
             const auto D=It.Key()-Focus;if(FMath::Max(FMath::Abs(D.X),FMath::Abs(D.Y))<=Radius)continue;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_ART_RETIRE tile=%d,%d canopy=%d pose=%08x ids=%016llx"),It.Key().X,It.Key().Y,int32(&Tiles==&Run.CanopyTiles),It.Value()->PoseDigest,It.Value()->IdDigest);
+            if(&Tiles==&Run.NearTiles)Run.GroundLife.RetireTile(It.Key(),*It.Value());
+            else Run.GroundLife.ReleaseArt(*It.Value());
             WildwoodStudio::ForestArt::RetireTile(*this,*It.Value());It.RemoveCurrent();return true;
         }
         return false;
@@ -259,7 +543,370 @@ void AIsland::AdvanceStudio(float)
 void AIsland::EndStudio()
 {
     if(!StudioRun)return;
+    StudioRun->GroundLife.End();
+    StudioRun->CC0Trial.End();
+    StudioRun->CC0Textures.End();
     for(auto* Tiles:{&StudioRun->NearTiles,&StudioRun->CanopyTiles})
         for(auto& Pair:*Tiles)if(Pair.Value)WildwoodStudio::ForestArt::RetireTile(*this,*Pair.Value);
+    StudioRun->WindMode.End();
+    StudioRun->Lighting.End({DayAngle,DayTemperature,DayUsesTemperature,DayIntensity,DayFill});
     StudioRun.Reset();
 }
+
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+// Private diagnostic geographic witness only. No altered terrain, tree pose,
+// world rules, actor spawn policy or saved journey is generated by this query.
+bool AIsland::StudioCoverageProbe(int32 Kind,TArrayView<const FVector2D> Avoid,FStudioCoveragePoint& Out) const
+{
+    if(!StudioWorld||!StudioRun||!Ready||!WildwoodStudio::Visiting(GetWorld())||Kind<0||Kind>4)return false;
+    const auto& Run=*StudioRun;struct FScored{double Rank;FStudioCoveragePoint Point;};TArray<FScored> Candidates;
+    for(int32 Y=-216;Y<=216;Y+=8)for(int32 X=-216;X<=216;X+=8)
+    {
+        const FVector2D M(X,Y);
+        if(FVector2D::DistSquared(M,Run.SpawnM)<FMath::Square(36.))continue;
+        if(Kind==4&&Avoid.Num()>0&&FVector2D::DistSquared(M,Avoid[0])<FMath::Square(128.))continue;
+        bool Separated=true;for(const auto& A:Avoid)if(FVector2D::DistSquared(M,A)<FMath::Square(28.)){Separated=false;break;}if(!Separated)continue;
+        const auto Q=ArtSite(Run,X,Y);
+        if(!Q.Valid||Q.Wet||Q.Channel||Q.WaterDepthM>.025||Q.NormalZ<.83||Q.HeightM<1.5)continue;
+        double Rank=0.,Wet=0.,LookYaw=Kind*37.;
+        if(Kind==0){if(Q.CanopyPotential<.5||Q.Moisture<.48||Q.FernPotential<.42)continue;Rank=Q.CanopyPotential+.45*Q.FernPotential+.20*Q.Moisture;}
+        if(Kind==1){
+            if(Q.DrainageDistanceM>16.)continue;
+            Wet=99.;
+            for(double D:{2.,4.,6.,8.,12.})for(const FVector2D V:{FVector2D(1,0),FVector2D(-1,0),FVector2D(0,1),FVector2D(0,-1),FVector2D(.707,.707),FVector2D(-.707,.707),FVector2D(.707,-.707),FVector2D(-.707,-.707)})
+            {
+                const auto W=ArtSite(Run,X+V.X*D,Y+V.Y*D);
+                if(W.Valid&&W.Channel&&W.WaterDepthM>.1&&D<Wet){Wet=D;LookYaw=FMath::RadiansToDegrees(FMath::Atan2(V.Y,V.X));}
+            }
+            if(Wet>12.)continue;Rank=1.-Wet/12.+.2*Q.Moisture;
+            if(FParse::Param(FCommandLine::Get(),TEXT("StudioHydraulicWitness"))&&X==32&&Y==24){
+                // Actual prior 59c Bank anchor; only the ordinary dry/wet
+                // habitat candidate path above can admit it. Previous view
+                // was toward negative Y; retain that heading if wet remains.
+                Rank+=100.;
+                for(double D:{2.,4.,6.,8.,12.}){const auto W=ArtSite(Run,X,Y-D);if(W.Valid&&W.Channel&&W.WaterDepthM>.1){LookYaw=-90.;break;}}
+            }
+        }
+        if(Kind==2){if(Q.Moisture>.60||Q.Slope<.05||Q.Slope>.60||Q.CanopyPotential<.35)continue;Rank=Q.CanopyPotential+.5*(1.-Q.Moisture)+.2*Q.Slope;}
+        if(Kind==3){if(Q.Slope<.16||Q.Slope>.65||Q.Exposure<.5||Q.CanopyPotential>.52)continue;Rank=Q.Exposure+.5*Q.Slope-.35*Q.CanopyPotential;}
+        if(Kind==4){
+            // Unbiased deterministic off-trail catalogue sample; do not rank
+            // by attractive art or favorable lighting.
+            Rank=double(WildwoodStudio::Mix64(StudioSeed^uint64(uint32(X))^(uint64(uint32(Y))<<32))>>11)*(1./9007199254740992.);
+        }
+        FStudioCoveragePoint Candidate;
+        Candidate.LocalM=M;Candidate.World=GetActorTransform().TransformPosition(FVector(X*100.,Y*100.,Q.HeightM*100.+112.));
+        Candidate.HeightM=Q.HeightM;Candidate.Canopy=Q.CanopyPotential;Candidate.Fern=Q.FernPotential;
+        Candidate.Rock=Q.RockPotential;Candidate.Moisture=Q.Moisture;Candidate.Exposure=Q.Exposure;
+        Candidate.Slope=Q.Slope;Candidate.WetDistanceM=Wet;Candidate.LookYaw=LookYaw;
+        Candidate.PlannedArtM=M;Candidates.Add({Rank,Candidate});
+    }
+    Candidates.Sort([](const FScored& A,const FScored& B){return A.Rank>B.Rank;});
+    const auto Sample=[&](double X,double Y){return ArtSite(Run,X,Y);};
+    const auto Clear=[&](const WildwoodStudio::ForestArt::Placement& P){
+        return ClearStudioArt(Run,P);
+    };
+    for(int32 I=0;I<FMath::Min(48,Candidates.Num());++I){
+        auto Candidate=Candidates[I].Point;
+        if(Kind==0||Kind==2){
+            using namespace WildwoodStudio::ForestArt;
+            const FIntPoint Tile=TileAt(Candidate.LocalM);
+            const auto Plan=PlanTile(StudioSeed,Tile.X,Tile.Y,Sample,Clear,&Run.Crowns);
+            const Placement* Match=nullptr;double Best=FMath::Square(6.);
+            for(const auto& P:Plan.Items){
+                const bool RoleMatch=Kind==0?P.Kind==Role::Fern:(P.Kind==Role::Root||P.Kind==Role::Deadwood||P.Kind==Role::Stump);
+                if(!RoleMatch)continue;
+                const double D=FVector2D::DistSquared(Candidate.LocalM,FVector2D(P.X,P.Y));
+                if(D>=1.&&D<Best){Best=D;Match=&P;}
+            }
+            if(!Match)continue;
+            Candidate.PlannedArtM=FVector2D(Match->X,Match->Y);Candidate.PlannedRole=int32(Match->Kind);Candidate.PlannedArtId=Match->Id;
+            const FVector2D D=Candidate.PlannedArtM-Candidate.LocalM;Candidate.LookYaw=FMath::RadiansToDegrees(FMath::Atan2(D.Y,D.X));
+        }
+        Out=Candidate;return true;
+    }
+    return false;
+}
+bool AIsland::StudioCoverageResident(const FVector2D& LocalM,int32& Near,int32& Canopy,bool LogMissing) const
+{
+    if(!StudioRun||!Ready)return false;
+    const auto& Run=*StudioRun;Near=Run.NearTiles.Num();Canopy=Run.CanopyTiles.Num();
+    const FIntPoint K=TileAt(LocalM);
+    constexpr int32 Bound=int32(StudioExtent/16.);
+    int32 Missing=0;
+    // A meaningful wide capture must not be the first sparse streaming frame.
+    // Require all foreground tiles in the playable region plus the actual
+    // mature canopy out to at least 128m before sampling the scene.
+    for(int32 Y=-8;Y<=8;++Y)for(int32 X=-8;X<=8;++X){
+        const auto N=K+FIntPoint(X,Y);if(N.X< -Bound||N.X>=Bound||N.Y< -Bound||N.Y>=Bound)continue;
+        if(!Run.CanopyTiles.Contains(N)){
+            if(!LogMissing)return false;
+            ++Missing;UE_LOG(LogTemp,Warning,TEXT("STUDIO_COVERAGE_MISSING_TILE focus=%d,%d tile=%d,%d canopy=1 failed=%d"),K.X,K.Y,N.X,N.Y,int32(Run.FailedCanopy.Contains(N)));
+        }
+        if(FMath::Max(FMath::Abs(X),FMath::Abs(Y))<=4&&!Run.NearTiles.Contains(N)){
+            if(!LogMissing)return false;
+            ++Missing;UE_LOG(LogTemp,Warning,TEXT("STUDIO_COVERAGE_MISSING_TILE focus=%d,%d tile=%d,%d canopy=0 failed=%d"),K.X,K.Y,N.X,N.Y,int32(Run.FailedNear.Contains(N)));
+        }
+    }
+    return Missing==0;
+}
+bool AIsland::StudioCoverageArtWitness(const FStudioCoveragePoint& Point,const TCHAR* Scene,FBox* StaticBounds,bool Log) const
+{
+    if(!StudioRun||!Ready)return false;
+    const auto& Run=*StudioRun;
+    const auto Q=ArtSite(Run,Point.PlannedArtM.X,Point.PlannedArtM.Y);
+    const auto Raw=Run.Field.Sample(Point.PlannedArtM.X,Point.PlannedArtM.Y);
+    const auto* Entry=Run.NearTiles.Find(TileAt(Point.PlannedArtM));if(!Q.Valid||!Raw.Valid||!Entry||!Entry->Get())return false;
+    const auto& Tile=**Entry;
+    // The source point is a planned stable ID. Native batch pose/ID and
+    // maximum per-instance actual collision seating delta are exact tile-level
+    // readbacks; these do not assert an individual rendered stem measurement.
+    if(Log){UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_SEAT scene=%s planned_role=%d planned_id=%016llx xy_m=%.4f,%.4f actual_floor_m=%.4f macro_m=%.4f mesh_relief_m=%.4f actual_tile_rooted=%u solid_scans=%u fallback_scans=%u seat_max_cm=%.4f pose=%08x ids=%016llx"),
+        Scene,Point.PlannedRole,Point.PlannedArtId,Point.PlannedArtM.X,Point.PlannedArtM.Y,Q.HeightM,Raw.MacroHeightM,Q.HeightM-Raw.MacroHeightM,
+        Tile.RootedGroundInstances,Tile.PhysicalScanInstances,Tile.FallbackScanColliders,Tile.MaxSeatDeltaCm,Tile.PoseDigest,Tile.IdDigest);}
+    if(Point.PlannedRole>=0){
+        using namespace WildwoodStudio::ForestArt;
+        const FVector Probe=GetActorTransform().TransformPosition(FVector(Point.PlannedArtM.X*100.,Point.PlannedArtM.Y*100.,Q.HeightM*100.));
+        FSeatProof Actual;
+        if(!Surface||!ReadNearestSeat(Tile,*Surface,Probe,WildwoodStudio::ForestArt::Role(Point.PlannedRole),Actual,20.)||Actual.Id!=Point.PlannedArtId||!Actual.SurfaceReadback||!Actual.Seated)return false;
+        if(StaticBounds){if(!Actual.ActualStaticBounds.IsValid)return false;*StaticBounds=Actual.ActualStaticBounds;}
+        if(Log){UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_ITEM scene=%s role=%d variant=%u id=%016llx source=%s heel_cm=%s floor_cm=%s burial_cm=%.4f error_cm=%.4f mesh_collision=%d proxy_collision=%d rooted=%d wpo=%d native=1"),
+            Scene,int32(Actual.Kind),Actual.Variant,Actual.Id,*Actual.Source,*Actual.ActualHeelWorld.ToCompactString(),*Actual.TerrainWorld.ToCompactString(),Actual.BurialCm,Actual.SeatErrorCm,
+            int32(Actual.MeshQueryCollision),int32(Actual.ProxyQueryCollision),int32(Actual.RootedContact),int32(Actual.WPOEnabled));}
+    }
+    if(FParse::Param(FCommandLine::Get(),TEXT("StudioHydraulicWitness"))&&!StudioHydraulicWaterWitness(Point,Scene))return false;
+    return true;
+}
+// Conservative sightline admission for the editor-only macro. Unlike collision
+// queries this includes actual registered nonblocking near-plant geometry.
+// An AABB can overestimate occlusion; it never establishes optical visibility.
+bool AIsland::StudioMacroClearView(const FVector& Eye,const FVector& Upper,uint64 TargetId) const
+{
+    if(!StudioRun||!Ready||!TargetId||Eye.ContainsNaN()||Upper.ContainsNaN()||
+       !FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("StudioGroundAccentMacro")))return false;
+    const auto Mid=GetActorTransform().InverseTransformPosition((Eye+Upper)*.5)*.01;
+    const auto Key=TileAt(FVector2D(Mid.X,Mid.Y));
+    const FVector D=Upper-Eye;
+    const auto Intersects=[&](const FBox& B){
+        double Enter=.05,Exit=.9;
+        for(int32 Axis=0;Axis<3;++Axis){
+            if(FMath::Abs(D[Axis])<1.e-6){if(Eye[Axis]<B.Min[Axis]||Eye[Axis]>B.Max[Axis])return false;continue;}
+            double A=(B.Min[Axis]-Eye[Axis])/D[Axis],C=(B.Max[Axis]-Eye[Axis])/D[Axis];
+            if(A>C)Swap(A,C);
+            Enter=FMath::Max(Enter,A);Exit=FMath::Min(Exit,C);if(Enter>Exit)return false;
+        }
+        return true;
+    };
+    for(int32 X=-1;X<=1;++X)for(int32 Y=-1;Y<=1;++Y){
+        const auto* Entry=StudioRun->NearTiles.Find(Key+FIntPoint(X,Y));
+        if(!Entry||!Entry->Get())continue;
+        for(const auto& Item:(**Entry).SeatedItems){
+            if(Item.Id==TargetId||FVector::DistSquared2D(Item.InitialHeelWorld,(Eye+Upper)*.5)>FMath::Square(400.))continue;
+            auto* Mesh=Cast<UHierarchicalInstancedStaticMeshComponent>(Item.Component.Get());
+            if(!Mesh||!Mesh->IsRegistered()||Mesh->IsQueryCollisionEnabled()||!Mesh->GetStaticMesh())continue;
+            FTransform Pose;if(Item.StaticIndex<0||!Mesh->GetInstanceTransform(Item.StaticIndex,Pose,true))continue;
+            const FBox Actual=Mesh->GetStaticMesh()->GetBoundingBox().TransformBy(Pose);
+            // Short surrounding leaf litter is not a foreground curtain.
+            if(Actual.IsValid&&Actual.GetSize().Z>=45.&&Intersects(Actual))return false;
+        }
+    }
+    return true;
+}
+bool AIsland::StudioHydraulicWaterWitness(const FStudioCoveragePoint& Point,const TCHAR* Scene) const
+{
+    if(!StudioRun||!Surface||!Sea||!Ready||!FApp::IsUnattended()||
+       !FParse::Param(FCommandLine::Get(),TEXT("StudioHydraulicWitness")))return false;
+    const auto& Run=*StudioRun;
+    const auto ReadContact=[&](const FVector& World,const WildwoodStudio::AdaptiveQuery& Q,double& MaxError){
+        FCoastalWater Actual{};double TerrainCm=0.;
+        if(!StudioGround(World,TerrainCm,&Actual,nullptr))return false;
+        const double HeightError=FMath::Abs(TerrainCm-Q.HeightM*100.);MaxError=FMath::Max(MaxError,HeightError);
+        if(HeightError>1.5)return false;
+        if(Q.DepthM<=.025)return !Actual.Valid;
+        const double Error=FMath::Max(FMath::Abs(Actual.SurfaceZ-World.Z),FMath::Abs(Actual.MeanDepth-Q.DepthM*100.));
+        MaxError=FMath::Max(MaxError,Error);
+        return Actual.Valid&&Actual.IsCreek&&!Actual.HasSwell&&Error<=1.5;
+    };
+    const auto Read=[&](const TCHAR* Label,const FVector2D& Center,bool Full){
+        const auto Anchor=Run.Mesh.Query(Center.X,Center.Y);
+        if(!Anchor.Valid)return false;
+        WildwoodStudio::FHydraulicReadback Result;
+        if(!WildwoodStudio::ReadHydraulicSection(*Sea,*Surface,GetActorTransform(),Run.Mesh,Run.Field,Center,Full,ReadContact,Result)){
+            UE_LOG(LogTemp,Error,TEXT("STUDIO_HYDRAULIC_WITNESS FAIL scene=%s actual_section_or_contact=0"),Label);return false;
+        }
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_REGION scene=%s xy_m=%.3f,%.3f dry=%d depth_m=%.6f faces=%d probes=%d wet_contacts=%d shallow=%d area_m2=%.6f steep_area_m2=%.6f wet_steep_m2=%.6f cross_steep_m2=%.6f max_grade=%.6f max_water_error_cm=%.6f max_ground_error_cm=%.6f max_contact_error_cm=%.6f material_abi=%d actual_section=1"),
+            Label,Center.X,Center.Y,int32(!Anchor.Wet),Anchor.DepthM,Result.RegionFaces,Result.ProbeCount,Result.ContactWet,Result.Shallow,
+            Result.LocalAreaM2,Result.LocalSteepM2,Result.LocalWetSteepM2,Result.LocalCrossSteepM2,Result.LocalGrade,Result.WaterErrorCm,Result.GroundErrorCm,Result.ContactErrorCm,int32(Result.FilmABI));
+        if(Full){
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_SECTION vertices=%d faces=%d wet_area_m2=%.6f steep_area_m2=%.6f max_grade=%.6f max_water_error_cm=%.6f actual_section=1 material_abi=1 sections=%d source_indices=%d"),
+                Result.Vertices,Result.Faces,Result.GlobalAreaM2,Result.GlobalSteepM2,Result.GlobalGrade,Result.WaterErrorCm,WildwoodStudio::HydraulicSectionCount,int32(Result.SourceVerified));
+            for(int32 HydraulicRoleIndex=0;HydraulicRoleIndex<WildwoodStudio::HydraulicSectionCount;++HydraulicRoleIndex)UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_ACTUAL_ROLE section=%d role=%s vertices=%d faces=%d area_m2=%.6f probes=%d wet_contacts=%d shallow=%d exact_source=1 actual_section=1 material_abi=1 flow_solved=0"),
+                HydraulicRoleIndex,WildwoodStudio::HydraulicSectionRole(HydraulicRoleIndex),Result.RoleVertices[HydraulicRoleIndex],Result.RoleFaces[HydraulicRoleIndex],Result.RoleAreaM2[HydraulicRoleIndex],Result.RoleProbes[HydraulicRoleIndex],Result.RoleWet[HydraulicRoleIndex],Result.RoleShallow[HydraulicRoleIndex]);
+        }
+        const bool RequiredWet=FCString::Strcmp(Label,TEXT("Bank"))==0||FCString::Strcmp(Label,TEXT("BankReference"))==0||FCString::Strcmp(Label,TEXT("Shore"))==0||FCString::Strcmp(Label,TEXT("PondOutlet"))==0;
+        if(RequiredWet&&(Anchor.Wet||Result.RegionFaces<10||Result.ContactWet<4))return false;
+        // The prior pathological Bank surface was not a genuine waterfall.
+        // Keep an explicit physical cross-grade gate for the matched anchor.
+        if(FCString::Strcmp(Label,TEXT("BankReference"))==0&&
+           (Result.LocalWetSteepM2>.01||Result.LocalCrossSteepM2>.10||Result.LocalGrade>1.0))return false;
+        return true;
+    };
+    const bool First=FCString::Strcmp(Scene,TEXT("Forest"))==0;
+    if(!Read(Scene,Point.LocalM,First))return false;
+    if(FCString::Strcmp(Scene,TEXT("Shore"))==0){
+        bool SeaWet=false;const FVector2D Dir(FMath::Cos(FMath::DegreesToRadians(Point.LookYaw)),FMath::Sin(FMath::DegreesToRadians(Point.LookYaw)));
+        for(double D:{2.,4.,6.,8.}){
+            const auto XY=Point.LocalM+Dir*D;const auto Q=Run.Mesh.Query(XY.X,XY.Y);
+            if(!Q.Valid||Q.DepthM<=.10||Q.WaterM>=.05)continue;
+            const FVector World=GetActorTransform().TransformPosition(FVector(XY.X*100.,XY.Y*100.,Q.WaterM*100.));
+            double Error=0.;if(!ReadContact(World,Q,Error))return false;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_SHORE_WET xy_m=%.3f,%.3f depth_m=%.6f surface_m=%.6f error_cm=%.6f actual_contact=1"),XY.X,XY.Y,Q.DepthM,Q.WaterM,Error);
+            SeaWet=true;break;
+        }
+        if(!SeaWet)return false;
+    }
+    if(First){
+        if(!Read(TEXT("BankReference"),FVector2D(32.,24.),false))return false;
+        if(!Read(TEXT("ArrivalReference"),FVector2D(-36.,-92.),false))return false;
+    }
+    return true;
+}
+bool AIsland::StudioHydraulicShoreProbe(FStudioCoveragePoint& Out) const
+{
+    if(!StudioRun||!Ready||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("StudioHydraulicWitness")))return false;
+    const auto& Run=*StudioRun;
+    double Best=-1.e9;
+    for(int32 Y=-248;Y<=248;Y+=4)for(int32 X=-248;X<=248;X+=4){
+        if(FMath::Max(FMath::Abs(X),FMath::Abs(Y))<200)continue;
+        const auto Q=ArtSite(Run,X,Y);
+        if(!Q.Valid||Q.Wet||Q.HeightM<.25||Q.HeightM>6.||Q.NormalZ<.90)continue;
+        double Wet=99.,Yaw=0.;
+        for(double D:{2.,4.,6.,8.})for(const FVector2D V:{FVector2D(1,0),FVector2D(-1,0),FVector2D(0,1),FVector2D(0,-1),FVector2D(.707,.707),FVector2D(-.707,.707),FVector2D(.707,-.707),FVector2D(-.707,-.707)}){
+            FStudioPlane W;if(Query(Run,X+V.X*D,Y+V.Y*D,W)&&W.W-W.H>.10&&W.W<.05&&D<Wet){Wet=D;Yaw=FMath::RadiansToDegrees(FMath::Atan2(V.Y,V.X));}
+        }
+        if(Wet>8.)continue;
+        // Prefer a genuinely navigable shore tangent in the physical
+        // terrain query before waiting for all authored art. The actual
+        // walking capsule is independently checked after native residency.
+        bool DryTangent=false;
+        for(double Offset:{90.,-90.,135.,-135.}){
+            const FVector2D Direction(FMath::Cos(FMath::DegreesToRadians(Yaw+Offset)),FMath::Sin(FMath::DegreesToRadians(Yaw+Offset)));
+            const FVector2D Side(-Direction.Y,Direction.X);bool Safe=true;
+            for(double D=0.;D<=8.&&Safe;D+=.5)for(double Edge:{-.5,0.,.5}){
+                const FVector2D M=FVector2D(X,Y)+Direction*D+Side*Edge;const auto Probe=ArtSite(Run,M.X,M.Y);
+                if(!Probe.Valid||Probe.Wet||Probe.NormalZ<.85){Safe=false;break;}
+            }
+            if(Safe){DryTangent=true;break;}
+        }
+        if(!DryTangent)continue;
+        const double Score=Q.NormalZ-.05*Wet-.02*Q.HeightM;if(Score<=Best)continue;
+        Best=Score;Out=FStudioCoveragePoint{};Out.LocalM=FVector2D(X,Y);Out.HeightM=Q.HeightM;Out.Slope=Q.Slope;Out.WetDistanceM=Wet;Out.LookYaw=Yaw;
+        Out.World=GetActorTransform().TransformPosition(FVector(X*100.,Y*100.,Q.HeightM*100.+112.));
+    }
+    return Best>-1.e8;
+}
+bool AIsland::StudioHydraulicOutletProbe(FStudioHydraulicOutlet& Out) const
+{
+    if(!StudioRun||!Ready||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("StudioHydraulicCloseWitness")))return false;
+    const auto& Run=*StudioRun;const auto& Nodes=Run.Field.Nodes();const auto& Spec=Run.Field.GetRecipe();
+    const auto N=Run.Field.Width();double Best=-1.e9;
+    for(std::size_t Index=0;Index<Nodes.size();++Index){
+        const auto& From=Nodes[Index];if(From.PondBasin==WildwoodStudio::NoReceiver||From.Receiver==WildwoodStudio::NoReceiver)continue;
+        const auto& To=Nodes[From.Receiver];if(!To.Channel||To.PondBasin==From.PondBasin||To.MeshWaterStageM!=From.MeshPondStageM)continue;
+        const auto XY=[&](std::size_t I){return FVector2D(double(I%N)*Spec.CellM-Spec.HalfExtentM,double(I/N)*Spec.CellM-Spec.HalfExtentM);};
+        FVector2D Spill=XY(From.Receiver);auto Wet=ArtSite(Run,Spill.X,Spill.Y);
+        if(!Wet.Valid||Wet.WaterDepthM<.10)continue;
+        for(double Radius:{2.,3.,4.,5.,6.,8.})for(unsigned D=0;D<16;++D){
+            const double Angle=double(D)*UE_PI/8.;const FVector2D M=Spill+FVector2D(FMath::Cos(Angle),FMath::Sin(Angle))*Radius;
+            const auto Q=ArtSite(Run,M.X,M.Y);if(!Q.Valid||Q.Wet||Q.NormalZ<.88||Q.HeightM<.25)continue;
+            const FVector2D Tangent(-FMath::Sin(Angle),FMath::Cos(Angle));bool Clear=false;
+            for(double Sign:{-1.,1.}){bool Dry=true;for(double S=0.;S<=3.5;S+=.5){const auto P=M+Tangent*(S*Sign);const auto T=ArtSite(Run,P.X,P.Y);if(!T.Valid||T.Wet||T.NormalZ<.85){Dry=false;break;}}Clear|=Dry;}
+            if(!Clear)continue;
+            const double Score=Q.NormalZ+.22*Q.FernPotential-.04*Radius-.08*Q.Moisture;if(Score<=Best)continue;
+            Best=Score;Out=FStudioHydraulicOutlet{};Out.OutletM=Spill;Out.Basin=From.PondBasin;Out.StageM=From.MeshPondStageM;
+            Out.View.LocalM=M;Out.View.HeightM=Q.HeightM;Out.View.Slope=Q.Slope;Out.View.WetDistanceM=Radius;
+            Out.View.LookYaw=FMath::RadiansToDegrees(FMath::Atan2(Spill.Y-M.Y,Spill.X-M.X));
+            Out.View.World=GetActorTransform().TransformPosition(FVector(M.X*100.,M.Y*100.,Q.HeightM*100.+112.));
+        }
+    }
+    return Best>-1.e8;
+}
+bool AIsland::StudioHydraulicOutletContact(const FStudioHydraulicOutlet& Point) const
+{
+    if(!StudioRun||!Ready)return false;
+    const auto Q=StudioRun->Mesh.Query(Point.OutletM.X,Point.OutletM.Y);
+    if(!Q.Valid||Q.DepthM<.10)return false;
+    const FVector Actual=GetActorTransform().TransformPosition(FVector(Point.OutletM.X*100.,Point.OutletM.Y*100.,Q.WaterM*100.));
+    FCoastalWater Contact{};double Height=0.;
+    if(!StudioGround(Actual,Height,&Contact,nullptr)||!Contact.Valid||!Contact.IsCreek||Contact.HasSwell)return false;
+    const double Error=FMath::Max(FMath::Abs(Contact.SurfaceZ-Actual.Z),FMath::Abs(Contact.MeanDepth-Q.DepthM*100.));
+    if(Error>1.5)return false;
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_OUTLET basin=%llu shared_stage_m=%.6f xy_m=%.3f,%.3f actual_surface_m=%.6f actual_depth_m=%.6f contact_error_cm=%.6f connected_spill=1 flow_solved=0"),static_cast<unsigned long long>(Point.Basin),Point.StageM,Point.OutletM.X,Point.OutletM.Y,Q.WaterM,Q.DepthM,Error);
+    // Signed transect from actual dry shore to the actual wet spill. No
+    // visual depth inference and no fabricated current.
+    for(unsigned I=0;I<=8;++I){
+        const FVector2D P=FMath::Lerp(Point.View.LocalM,Point.OutletM,double(I)/8.);
+        const auto V=StudioRun->Mesh.Query(P.X,P.Y);if(!V.Valid)return false;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_DEPTH_PROFILE index=%u xy_m=%.3f,%.3f terrain_m=%.6f stage_m=%.6f depth_m=%.6f wet=%d"),I,P.X,P.Y,V.HeightM,V.WaterM,V.DepthM,int32(V.Wet));
+    }
+    return StudioHydraulicWaterWitness(Point.View,TEXT("PondOutlet"));
+}
+bool AIsland::StudioHydraulicContactSettled() const
+{
+    return StudioRun&&StudioRun->GroundLife.Contact.Active.IsEmpty();
+}
+bool AIsland::StudioHydraulicContactOpportunity(const FVector& Start,const FVector& Direction,double Required,FStudioHydraulicOpportunity& Out) const
+{
+    Out=FStudioHydraulicOpportunity{};if(!StudioRun||!Ready||Required<=0.||Direction.IsNearlyZero())return false;
+    const auto& Run=*StudioRun;const double Now=GetWorld()->GetTimeSeconds();Out.Wet=GroundWetness(Now);Out.Rain=RainAt(Start,Now);
+    const FVector Flat=Direction.GetSafeNormal2D();
+    const auto Inspect=[&](UHierarchicalInstancedStaticMeshComponent* Group,bool Rooted){
+        if(!Group||!Group->IsRegistered()||!Group->GetStaticMesh())return;
+        const FString MeshName=Group->GetStaticMesh()->GetName();
+        const bool Leaf=MeshName==TEXT("SM_Litter_BirchTorn")||MeshName==TEXT("SM_Litter_NeedleCast");
+        const bool Twig=MeshName==TEXT("SM_Litter_ForkedTwig")||MeshName==TEXT("SM_Litter_StormStick");
+        if(!Rooted&&!Leaf&&!Twig)return;
+        for(int32 I=0;I<Group->GetInstanceCount();++I){FTransform Actual;if(!Group->GetInstanceTransform(I,Actual,true))continue;
+            const FVector Delta=Actual.GetLocation()-Start;const double Along=FVector::DotProduct(Delta,Flat);
+            if(Along<0.||Along>Required||(Delta-Flat*Along).Size2D()>(Rooted?53.:27.))continue;
+            const FVector Local=GetActorTransform().InverseTransformPosition(Actual.GetLocation());const auto Q=ArtSite(Run,Local.X*.01,Local.Y*.01);
+            if(!Q.Valid||Q.Wet||Q.WaterDepthM>.001)continue;
+            if(Rooted){++Out.Roots;continue;}
+            const double Rain=RainAt(Actual.GetLocation(),Now),Damp=WildwoodStudio::GroundLife::LitterDamp(Q.Moisture,Out.Wet,Rain);
+            if(Leaf){++Out.Leaves;if(Damp<.22&&Rain<.22)++Out.DryLeaves;}
+            if(Twig){++Out.Twigs;if(Damp<.22&&Rain<.22)++Out.DryTwigs;}
+        }
+    };
+    // Read only the exact registered local tile ownership, not spawned
+    // substitute clutter or manipulated contact inputs.
+    const FVector Local=GetActorTransform().InverseTransformPosition(Start);
+    const FIntPoint Focus(FMath::FloorToInt(Local.X/1600.),FMath::FloorToInt(Local.Y/1600.));
+    for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X){
+        const FIntPoint Key=Focus+FIntPoint(X,Y);
+        if(const auto* Loose=Run.GroundLife.LitterGroups.Find(Key))for(const auto& Entry:*Loose)Inspect(Entry.Get(),false);
+        for(const auto* Map:{&Run.NearTiles,&Run.CanopyTiles})if(const auto* Tile=Map->Find(Key);Tile&&Tile->IsValid()){
+            TArray<WildwoodStudio::FStudioGroundLife::Group*> Roots;WildwoodStudio::FStudioGroundLife::RootedGroups(**Tile,Roots);
+            for(auto* Group:Roots)Inspect(Group,true);
+        }
+    }
+    return true;
+}
+bool AIsland::StudioCoverageSeat(const FVector2D& LocalM,const AActor* Ignore,FVector& Location) const
+{
+    if(!StudioRun||!Surface||!Ready)return false;
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(StudioCoverage),true);if(Ignore)Params.AddIgnoredActor(Ignore);
+    for(double R:{0.,.8,1.6,2.4,3.2})for(const FVector2D V:{FVector2D(1,0),FVector2D(-1,0),FVector2D(0,1),FVector2D(0,-1),FVector2D(.707,.707),FVector2D(-.707,.707),FVector2D(.707,-.707),FVector2D(-.707,-.707)})
+    {
+        const FVector2D M=LocalM+V*R;const auto Q=ArtSite(*StudioRun,M.X,M.Y);
+        if(!Q.Valid||Q.Wet||Q.NormalZ<.85)continue;
+        const auto Center=GetActorTransform().TransformPosition(FVector(M.X*100.,M.Y*100.,Q.HeightM*100.));
+        FHitResult Hit;
+        if(!GetWorld()->LineTraceSingleByChannel(Hit,Center+FVector(0,0,400),Center-FVector(0,0,100),ECC_Visibility,Params)||
+           Hit.GetComponent()!=Surface||FMath::Abs(Hit.ImpactPoint.Z-Center.Z)>3.)continue;
+        const FVector Target=Hit.ImpactPoint+FVector(0,0,112);
+        if(GetWorld()->OverlapBlockingTestByChannel(Target,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeCapsule(44.f,100.f),Params))continue;
+        Location=Target;return true;
+    }
+    return false;
+}
+#endif

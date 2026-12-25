@@ -6,6 +6,8 @@
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 namespace Verdant::Zephyr
 {
 // A transient movable mesh borrows the exact artwork and material from one
@@ -29,11 +31,17 @@ struct FGroundContact
     TArray<Entry> Active,Resting;
     static constexpr int MaxResting=4;
     unsigned Serial{};
-    bool Audit{};
+    bool Audit{},Studio{};
     void Finish(Entry& E,bool Settle)
     {
-        if (auto* G=E.Group.Get())
-            G->UpdateInstanceTransform(E.Index,Settle ? E.End : E.Start,true,true,true);
+        if (auto* G=E.Group.Get()){
+            const auto& Expected=Settle?E.End:E.Start;
+            const bool Updated=G->UpdateInstanceTransform(E.Index,Expected,true,true,true);
+            if(Studio&&Audit){
+                FTransform Actual;const bool Read=Updated&&G->GetInstanceTransform(E.Index,Actual,true)&&Actual.Equals(Expected,.02);
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_LIFE_RESTORE index=%d settled=%d actual=%d rooted=%d"),E.Index,int32(Settle),int32(Read),int32(E.Rooted));
+            }
+        }
         if (auto* P=E.Proxy.Get()) P->DestroyComponent();
         if (auto* P=E.Left.Get()) P->DestroyComponent();
         if (auto* P=E.Right.Get()) P->DestroyComponent();
@@ -44,6 +52,13 @@ struct FGroundContact
         for (auto& E:Resting) Finish(E,true);
         Resting.Reset();
         Active.Reset();
+    }
+    // Streaming owner retires these exact groups after canceling live
+    // proxies; do not retain a weak source while its instance IDs disappear.
+    void ReleaseGroups(const TArray<UHierarchicalInstancedStaticMeshComponent*>& Groups)
+    {
+        for(int I=Active.Num()-1;I>=0;--I)if(Groups.Contains(Active[I].Group.Get())){Finish(Active[I],false);Active.RemoveAtSwap(I);}
+        for(int I=Resting.Num()-1;I>=0;--I)if(Groups.Contains(Resting[I].Group.Get())){Finish(Resting[I],false);Resting.RemoveAtSwap(I);}
     }
     template<size_t N,size_t M>
     static UProceduralMeshComponent* Piece(AIsland& Island,UMaterialInterface* Mat,
@@ -132,7 +147,7 @@ struct FGroundContact
                 FTransform Flex(Bend,E.Start.GetLocation(),E.Start.GetScale3D());
                 Flex.AddToTranslation(E.Start.TransformPosition(E.Heel)-Flex.TransformPosition(E.Heel));
                 P->SetWorldTransform(Flex);
-                E.PeakHeelError=FMath::Max(E.PeakHeelError,FVector::Dist(Flex.TransformPosition(E.Heel),E.Start.TransformPosition(E.Heel)));
+                E.PeakHeelError=FMath::Max(E.PeakHeelError,FVector::Dist(P->GetComponentTransform().TransformPosition(E.Heel),E.Start.TransformPosition(E.Heel)));
                 E.PeakBend=FMath::Max(E.PeakBend,Angle);
                 if (Audit && T>=1.) UE_LOG(LogTemp,Display,TEXT("GROUND_WITNESS_ROOT_RECOVER index=%d heel_error_cm=%.8f peak_bend_rad=%.6f end_bend_rad=%.6f"),E.Index,E.PeakHeelError,E.PeakBend,Angle);
             }
@@ -151,6 +166,10 @@ struct FGroundContact
             else P->SetWorldLocationAndRotation(Position,Q);
             if (T>=1.)
             {
+                if(Studio&&Audit){
+                    const double DeltaActual=E.Broken()?FVector::Dist(E.Left->GetComponentLocation(),E.Right->GetComponentLocation()):FVector::Dist(P->GetComponentLocation(),E.Start.GetLocation());
+                    UE_LOG(LogTemp,Display,TEXT("STUDIO_LIFE_SETTLE index=%d rooted=%d broken=%d actual_delta_or_gap_cm=%.6f"),E.Index,int32(E.Rooted),int32(E.Broken()),DeltaActual);
+                }
                 if (Audit) UE_LOG(LogTemp,Display,TEXT("GROUND_WITNESS_SETTLE index=%d displacement=%.3f broken=%d active=%d resting=%d"),E.Index,FVector::Dist(E.Start.GetLocation(),E.End.GetLocation()),int(E.Broken()),Active.Num(),Resting.Num());
                 if (E.Broken() && Resting.Num()<MaxResting) Resting.Add(MoveTemp(E));
                 else Finish(E,true);
@@ -159,11 +178,13 @@ struct FGroundContact
         }
     }
     unsigned Plant(AIsland& Island,const FVector& Point,const FVector& Heading,double Speed,double Landing,
-                    double Wet,double Rain,double Depth,double Time)
+                    double Wet,double Rain,double Depth,double Time,
+                    const TArray<UHierarchicalInstancedStaticMeshComponent*>* CandidateGroups=nullptr,bool StudioAudit=false,double LooseDamp=-1.)
     {
         if (Active.Num()>=GroundContact::MaxMoving || Depth>0. || (Speed<65. && Landing<140.) || Island.GetNetMode()!=NM_Standalone) return 0;
-        Audit=Witness::Enabled(Island.GetWorld());
-        TInlineComponentArray<UHierarchicalInstancedStaticMeshComponent*> Groups(&Island);
+        Studio=CandidateGroups!=nullptr;Audit=StudioAudit||Witness::Enabled(Island.GetWorld());
+        TInlineComponentArray<UHierarchicalInstancedStaticMeshComponent*> Groups;
+        if(CandidateGroups)Groups.Append(*CandidateGroups);else Island.GetComponents(Groups);
         struct Choice {UHierarchicalInstancedStaticMeshComponent* G; int32 Index; unsigned Code; FTransform Pose; double D2; bool Rooted; FVector Heel;};
         TArray<Choice,TInlineAllocator<2>> Best;
         for (auto* G:Groups)
@@ -184,7 +205,8 @@ struct FGroundContact
             const auto Indices=G->GetInstancesOverlappingSphere(Point,Rooted ? 75. : 27.,true);
             for (const int32 Index:Indices)
             {
-                if (Active.ContainsByPredicate([&](const Entry& E){return E.Group.Get()==G && E.Index==Index;})) continue;
+                if (Active.ContainsByPredicate([&](const Entry& E){return E.Group.Get()==G && E.Index==Index;}) ||
+                    Resting.ContainsByPredicate([&](const Entry& E){return E.Group.Get()==G && E.Index==Index;})) continue;
                 FTransform T;
                 if (!G->GetInstanceTransform(Index,T,true) || T.GetScale3D().IsNearlyZero()) continue;
                 const FVector D=T.TransformPosition(Heel)-Point;
@@ -202,8 +224,11 @@ struct FGroundContact
         {
             if (Active.Num()>=GroundContact::MaxMoving) break;
             const unsigned Key=Coast::Scramble(Island.Digest^unsigned(C.Index)^C.Code^(++Serial*0x91e10da5u));
+            // Optional separate exposed litter dampness; legacy callers and
+            // rooted plant bending retain exactly their existing wet input.
+            const double EffectiveWet=!C.Rooted&&LooseDamp>=0.?LooseDamp:Wet;
             const auto Motion=C.Rooted ? GroundContact::RootedPlan(Speed,Landing,Wet,Rain,Depth) :
-                GroundContact::Plan(C.Code,Speed,Landing,Wet,Rain,Depth,double(Key>>8)/16777216.);
+                GroundContact::Plan(C.Code,Speed,Landing,EffectiveWet,Rain,Depth,double(Key>>8)/16777216.);
             if (!(Motion.Duration>0.)) continue;
             auto Direction=(C.Pose.TransformPosition(C.Heel)-Point).GetSafeNormal2D()+Heading*.55;
             if (Direction.IsNearlyZero()) Direction=FVector::ForwardVector;
@@ -261,7 +286,15 @@ struct FGroundContact
             if (!C.G->UpdateInstanceTransform(C.Index,Hidden,true,true,true)) {Finish(Move,false); continue;}
             Active.Add(MoveTemp(Move));
             Snaps+=unsigned(Broken);
-            if (Audit) UE_LOG(LogTemp,Display,TEXT("GROUND_WITNESS_MOVE index=%d code=%u mesh=%s speed=%.3f landing=%.3f wet=%.3f rain=%.3f distance=%.3f lift=%.3f broken=%d pieces=%d active=%d resting=%d rooted=%d"),C.Index,C.Code,*C.G->GetStaticMesh()->GetPathName(),Speed,Landing,Wet,Rain,Motion.Distance,Motion.Height,int(Broken),Broken?2:1,Active.Num(),Resting.Num(),int(C.Rooted));
+            if(Audit&&C.Rooted&&Proxy&&Proxy->IsRegistered()&&FParse::Param(FCommandLine::Get(),TEXT("StudioGroundAccentPositions"))&&
+               C.G->GetStaticMesh()->GetPathName().StartsWith(TEXT("/Game/Foundry/StudioGroundArtCC0/")))
+            {
+                const auto& From=C.G->GetCustomPrimitiveData().Data;const auto& To=Proxy->GetCustomPrimitiveData().Data;
+                const bool Inputs=From.IsValidIndex(23)&&To.IsValidIndex(23)&&From[20]==To[20]&&From[21]==To[21]&&From[22]==To[22]&&From[23]==To[23];
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_ACCENT_CONTACT group_id=%u index=%d source=%s sole_cm=%.4f,%.4f,%.4f rooted=1 proxy=1 root_inputs=%d optical_motion=0"),
+                    C.G->GetUniqueID(),C.Index,*C.G->GetStaticMesh()->GetPathName(),Point.X,Point.Y,Point.Z,int32(Inputs));
+            }
+            if (Audit) UE_LOG(LogTemp,Display,TEXT("GROUND_WITNESS_MOVE index=%d code=%u mesh=%s speed=%.3f landing=%.3f wet=%.3f rain=%.3f distance=%.3f lift=%.3f broken=%d pieces=%d active=%d resting=%d rooted=%d"),C.Index,C.Code,*C.G->GetStaticMesh()->GetPathName(),Speed,Landing,EffectiveWet,Rain,Motion.Distance,Motion.Height,int(Broken),Broken?2:1,Active.Num(),Resting.Num(),int(C.Rooted));
         }
         return Snaps;
     }

@@ -72,7 +72,9 @@ void AHorizonMode::Admit(AHorizonController* Player)
     {
         FVector Location;
         if (!Island->Landing(Location,i)) continue;
-        RestartPlayerAtTransform(Player, FTransform(FRotator(0,0,0),Location));
+        const FRotator LandingFacing(0,Island->StudioWorld?Island->StudioArrivalYaw():0.,0);
+        RestartPlayerAtTransform(Player,FTransform(LandingFacing,Location));
+        if(Island->StudioWorld&&Player->GetPawn())Player->SetControlRotation(LandingFacing);
         if (Player->GetPawn()) return;
     }
     UE_LOG(LogTemp, Error, TEXT("Genesis could not find a clear landing"));

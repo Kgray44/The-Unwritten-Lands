@@ -2162,8 +2162,10 @@ void AIsland::ApplyWeather(double Time, double Now, float Elapsed)
             if (WetStone) WetStone->SetScalarParameterValue(TEXT("GroundWetness"),LastWetness);
             if (WetShingle) WetShingle->SetScalarParameterValue(TEXT("GroundWetness"),
                 FMath::Lerp(.28f*FMath::Clamp(ShingleWear,0.f,1.f),1.f,LastWetness));
-            if (StreamWater) StreamWater->SetScalarParameterValue(TEXT("Runoff"),LastWetness);
-            if (Outflow.Rate>0.)
+            // Studio has no dynamic runoff-height authority yet. Keep the exact
+            // shared mesh water stage; rain ripples still update below.
+            if (StreamWater&&!StudioRun) StreamWater->SetScalarParameterValue(TEXT("Runoff"),LastWetness);
+            if (Outflow.Rate>0.&&!StudioRun)
             {
                 const FLinearColor Jet(Outflow.U,Outflow.V,Outflow.WithRunoff(LastWetness).Rate);
                 if (Water)
@@ -2217,7 +2219,7 @@ void AIsland::ApplyWeather(double Time, double Now, float Elapsed)
         if (!WeatherApplied || AppliedSwell!=Gain) Water->SetScalarParameterValue(TEXT("SwellGain"),Gain);
         if (!WeatherApplied || AppliedChop!=Chop) Water->SetScalarParameterValue(TEXT("Choppiness"),Chop);
     }
-    if (StreamWater && !MouthDepth.IsEmpty())
+    if (StreamWater && !StudioRun && !MouthDepth.IsEmpty())
     {
         if (!WeatherApplied || AppliedSwell!=Gain)
             StreamWater->SetScalarParameterValue(TEXT("SwellGain"),HasSwell ? Gain : 0.f);
@@ -2225,6 +2227,13 @@ void AIsland::ApplyWeather(double Time, double Now, float Elapsed)
     }
     const FVector2D Wind=WindAt(Time);
     const FLinearColor Vector(Wind.X,Wind.Y,0);
+    // Studio's zero-flow inland derivative consumes actual atmospheric wind
+    // directly, not the legacy ocean surface list (which also owns swell/gust).
+    if (StudioRun && StreamWater && FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterOpticsTrial")))
+    {
+        if (!WeatherApplied || AppliedWind!=Vector) StreamWater->SetVectorParameterValue(TEXT("WindVelocity"),Vector);
+        if (!WeatherApplied || AppliedTimeOffset!=Offset) StreamWater->SetScalarParameterValue(TEXT("TimeOffset"),Offset);
+    }
     if (LanternComparison && (!WeatherApplied || AppliedWind!=Vector))
         Verdant::Lantern::ApplyWind(GetWorld(),Wind,WindVelocity.Size());
     for (int32 Index=0; Index<WindSurfaces.Num(); ++Index)

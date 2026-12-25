@@ -6,6 +6,7 @@
 #include "Equipment/FieldCamera.h"
 #include "Spindrift.h"
 #include "CoastStep.h"
+#include "WildwoodStudio/StudioShoreAuthority.h"
 #include "Verdant/Zephyr/GroundContactWitness.h"
 #include "CoastSwash.h"
 #include "Landscape/LivingLandscape.h"
@@ -87,7 +88,31 @@ void AIsland::UpdateShore(double Time)
         const double Feet=Relative.Z-Half;
         const bool Walking=Move->IsMovingOnGround();
         const bool Within=Relative.Size2D()<Recipe.Radius*98.;
-        if (Within && Feet>-WadeLimit)
+        // Studio has its own exact square registered triangle domain. The old
+        // island radius would return a real dry corner (e.g. -200,168m) to
+        // the previous shore even when the capsule and floor are valid.
+        const auto StudioPosition=[&](const FVector& Point){
+            WildwoodStudio::FShorePosition Result;
+            FCoastalWater Contact;double GroundHeight=0.;
+            Result.SampleValid=SampleGround(Point,GroundHeight,Time,&Contact);
+            FVector Local=GetActorTransform().InverseTransformPosition(Point);Local.Z=GroundHeight;
+            Result.FloorZ=GetActorTransform().TransformPosition(Local).Z;
+            Result.FeetZ=Point.Z-Half;
+            Result.Wet=Contact.Valid;Result.MeanSurfaceZ=Contact.SurfaceZ;Result.WadeLimitCm=WadeLimit;
+            return Result;
+        };
+        const auto StudioState=StudioWorld?StudioPosition(Location):WildwoodStudio::FShorePosition{};
+        if (StudioWorld && StudioState.Safe())
+        {
+            const auto& Floor=Move->CurrentFloor;
+            if (StudioState.DryGrounded(Walking,Floor.IsWalkableFloor()&&Floor.HitResult.GetComponent()==Surface,Floor.HitResult.ImpactNormal.Z))
+            {
+                Track.HasLanding=true;
+                Track.DryPosition=Location;
+            }
+            continue;
+        }
+        if (!StudioWorld && Within && Feet>-WadeLimit)
         {
             const auto& Floor=Move->CurrentFloor;
             if (Walking && Feet>=35. && Floor.IsWalkableFloor() && !CreekAt(Location,Time).Valid &&
@@ -108,7 +133,11 @@ void AIsland::UpdateShore(double Time)
             Params.AddIgnoredActor(Walker);
             const FVector Span(0,0,Half+35.);
             if (GetWorld()->LineTraceSingleByChannel(Hit,Track.DryPosition+Span,Track.DryPosition-Span,ECC_Visibility,Params)
-                && Hit.GetComponent()==Surface && Hit.ImpactPoint.Z>GetActorLocation().Z+24. && Hit.ImpactNormal.Z>.84)
+                && Hit.GetComponent()==Surface && Hit.ImpactNormal.Z>.84 &&
+                (StudioWorld ? [&]{
+                    const auto Dry=StudioPosition(Track.DryPosition);
+                    return Dry.Safe()&&!Dry.Wet&&FMath::Abs(Hit.ImpactPoint.Z-Dry.FloorZ)<=3.;
+                }() : Hit.ImpactPoint.Z>GetActorLocation().Z+24.))
             {
                 const FVector Target=Hit.ImpactPoint+FVector(0,0,Half+12.);
                 const float Radius=Walker->GetCapsuleComponent()->GetScaledCapsuleRadius();
@@ -131,6 +160,8 @@ void AIsland::UpdateShore(double Time)
         Track=Returned;
         if (auto* PC=Cast<AHorizonController>(Walker->GetController())) PC->ClientReturnToShore(Nearby);
         UE_LOG(LogTemp,Display,TEXT("GENESIS_RETURN nearby=%d feet_cm=%.1f"),Nearby,Feet);
+        if(StudioWorld)UE_LOG(LogTemp,Display,TEXT("STUDIO_SHORE_RETURN valid=%d wet=%d floor_world_cm=%.3f feet_world_cm=%.3f mean_surface_world_cm=%.3f limit_cm=%.3f nearby=%d"),
+            int32(StudioState.SampleValid),int32(StudioState.Wet),StudioState.FloorZ,StudioState.FeetZ,StudioState.MeanSurfaceZ,StudioState.WadeLimitCm,int32(Nearby));
     }
     // Authored levels can omit the spray material but retain water rings.
     if (!ShoreSpray.IsValid() && GetNetMode()!=NM_DedicatedServer)

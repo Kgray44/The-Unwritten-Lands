@@ -1,0 +1,93 @@
+{
+  "asset": "Moss001",
+  "technique": "Surface Photogrammetry",
+  "license": "CC0-1.0",
+  "source": "https://ambientcg.com/view?id=Moss001",
+  "license_source": "https://docs.ambientcg.com/license/",
+  "provider_api": "https://ambientcg.com/api/v2/full_json?id=Moss001&include=downloadData",
+  "provider_metadata_sha256": "ad8c6988cb80a25be96aa7f5f2f01c63ba6e98242784e13254429f14093602ad",
+  "download_url": "https://ambientcg.com/get?file=Moss001_2K-PNG.zip",
+  "archive_bytes": 72140801,
+  "archive_sha256": "98809c3f417c7390e633c46088298d0bb2ca2d3dc65b507d3e10be31a73a08b1",
+  "provider_archive_bytes": 72140801,
+  "source_metres": 0.45,
+  "raw": {
+    "Color": {
+      "file": "Moss001_2K-PNG_Color.png",
+      "sha256": "2497153412b0c21d160c8ba1f5cc6af24cc280a19e23fbbba7de27a7828409e1",
+      "bytes": 9648982,
+      "mode": "RGB",
+      "dimension": [
+        2048,
+        2048
+      ]
+    },
+    "NormalDX": {
+      "file": "Moss001_2K-PNG_NormalDX.png",
+      "sha256": "d50c0099f664359813660973851689f8d10e4e44e36da7b51557e0477df48a1c",
+      "bytes": 24315668,
+      "mode": "RGB",
+      "dimension": [
+        2048,
+        2048
+      ]
+    },
+    "AmbientOcclusion": {
+      "file": "Moss001_2K-PNG_AmbientOcclusion.png",
+      "sha256": "95f8f38616107b16d96154d46acc4eb242734a05321a74bb1ef0de63fece3226",
+      "bytes": 2260102,
+      "mode": "L",
+      "dimension": [
+        2048,
+        2048
+      ]
+    },
+    "Roughness": {
+      "file": "Moss001_2K-PNG_Roughness.png",
+      "sha256": "005e08c78b660e39ac8e7dde647c59e90c26adae9fef88d48284e18c1e2a0478",
+      "bytes": 3081774,
+      "mode": "L",
+      "dimension": [
+        2048,
+        2048
+      ]
+    },
+    "Displacement": {
+      "file": "Moss001_2K-PNG_Displacement.png",
+      "sha256": "aa75108a69697defdcd74e08a36535330da974e243fc9b58aa14ce0dba54abc0",
+      "bytes": 6966222,
+      "mode": "I;16",
+      "dimension": [
+        2048,
+        2048
+      ]
+    }
+  },
+  "packed_orh": {
+    "file": "Moss001_ORH.png",
+    "sha256": "8bd143e5200e094d1e28781f61e0339c75d7915e529b4dbebb6eb4654329613d",
+    "bytes": 8274196,
+    "channels": "R source AO, G source roughness, B source displacement, no synthetic values"
+  },
+  "raw_color_statistics_256_box": {
+    "median_srgb": [
+      0.49803921580314636,
+      0.4941176474094391,
+      0.3529411852359772
+    ],
+    "mean_srgb": [
+      0.5140278339385986,
+      0.5099799633026123,
+      0.36849653720855713
+    ],
+    "linear_mean_luma": 0.23195390232354499,
+    "linear_luma_p10_50_90": [
+      0.11134569868333638,
+      0.20495900025442243,
+      0.39124786280989643
+    ],
+    "green_dominant_fraction": 0.278411865234375
+  },
+  "private_only": true,
+  "provenance_sha256": "eabf0ec175f7e8bfe3f79b0665ec99c4a46b3e9093cabc0a09b115902cae66d0"
+}

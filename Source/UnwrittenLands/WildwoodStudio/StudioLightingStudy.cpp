@@ -1,0 +1,326 @@
+#include "StudioLightingStudy.h"
+#include "StudioRoute.h"
+#include "Components/DirectionalLightComponent.h"
+#include "Components/SkyLightComponent.h"
+#include "Components/ExponentialHeightFogComponent.h"
+#include "Components/MeshComponent.h"
+#include "GameFramework/Actor.h"
+#include "Engine/World.h"
+#include "Camera/PlayerCameraManager.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/Pawn.h"
+#include "Engine/GameViewportClient.h"
+#include "SceneView.h"
+#include "UnrealClient.h"
+#include "Kismet/GameplayStatics.h"
+#include "HAL/IConsoleManager.h"
+#include "Materials/MaterialInterface.h"
+#include "Misc/App.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+
+namespace WildwoodStudio
+{
+namespace
+{
+// Exact authored Lantern Hollow Foundry environment reference (not a claim
+// that these artistic lux values describe measured outdoor solar irradiance).
+constexpr float ReferenceKelvin=4750.f,ReferenceIntensity=9.6f,ReferenceSky=1.15f;
+const FRotator ReferenceAngle(-31.,142.,0.);
+bool PrivateReadback(UWorld& World)
+{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    const TCHAR* Args=FCommandLine::Get();FString Dir;
+    if(!Visiting(&World)||!FApp::IsUnattended()||!(FParse::Param(Args,TEXT("WildwoodStudioReview"))||FParse::Param(Args,TEXT("WildwoodStudioCoverage")))||
+        !FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Param(Args,TEXT("WaymarkTest"))||
+        !FParse::Param(Args,TEXT("StudioLightingReadback"))||!FParse::Value(Args,TEXT("UserDir="),Dir))return false;
+    FPaths::NormalizeDirectoryName(Dir);
+    return FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-"))&&
+        FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"));
+#else
+    return false;
+#endif
+}
+float CVar(const TCHAR* Name)
+{
+    const auto* V=IConsoleManager::Get().FindConsoleVariable(Name);return V?V->GetFloat():-1.f;
+}
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+struct FSequenceState
+{
+    TWeakObjectPtr<UWorld> World;
+    int32 Arm=INDEX_NONE;uint32 Epoch=0;uint64 Start=0;
+    TOptional<float> Fixed;
+};
+FSequenceState TransportSequence;
+const TCHAR* SequenceModes[]={TEXT("baseline"),TEXT("baseline"),TEXT("no-direct"),TEXT("no-diffuse"),TEXT("no-sky"),TEXT("no-fog"),TEXT("baseline"),TEXT("baseline")};
+bool SequenceEnabled(UWorld& World)
+{
+    const TCHAR* Args=FCommandLine::Get();
+    return IsInGameThread()&&PrivateReadback(World)&&FParse::Param(Args,TEXT("WildwoodStudioCoverage"))&&
+        FParse::Param(Args,TEXT("StudioTransportSequence"))&&!FParse::Param(Args,TEXT("StudioReferenceGrade"))&&
+        !FParse::Param(Args,TEXT("StudioReferenceKey"))&&!FParse::Param(Args,TEXT("StudioReferenceVolume"));
+}
+#endif
+bool ReferenceStillOwned(FStudioLightBaseline B)
+{
+    return B.Angle.Equals(ReferenceAngle,.001)&&B.Kelvin==ReferenceKelvin&&B.UsesTemperature&&
+        B.Intensity==ReferenceIntensity&&B.SkyIntensity==ReferenceSky;
+}
+}
+bool PreserveReferenceGrade(const APlayerController& PC,const FMinimalViewInfo& View,bool WalkingLens)
+{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    static const bool Requested=FParse::Param(FCommandLine::Get(),TEXT("StudioReferenceGrade"));
+    if(!Requested||!WalkingLens||!IsInGameThread()||!PC.IsLocalController()||!PC.GetWorld()||
+        !PC.GetPawn()||PC.GetViewTarget()!=PC.GetPawn()||!PrivateReadback(*PC.GetWorld()))return false;
+    // Foundry's authored level has no AIsland, so its walking lens receives
+    // no procedural daylight augmentation. Retain the actual incoming POV,
+    // not a guessed film curve or fixed exposure. User FieldVideo/optics work
+    // remains independent and is applied by their existing owners afterward.
+    if(GFrameCounter%60==0)
+    {
+        const auto& P=View.PostProcessSettings;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_REFERENCE_GRADE frame=%llu preserved_incoming=1 blend=%.4f bias=%.5f bias_override=%d highlight=%.5f highlight_override=%d shadow=%.5f shadow_override=%d bloom=%.5f bloom_override=%d"),
+            GFrameCounter,View.PostProcessBlendWeight,P.AutoExposureBias,int32(P.bOverride_AutoExposureBias),
+            P.LocalExposureHighlightContrastScale,int32(P.bOverride_LocalExposureHighlightContrastScale),
+            P.LocalExposureShadowContrastScale,int32(P.bOverride_LocalExposureShadowContrastScale),P.BloomIntensity,int32(P.bOverride_BloomIntensity));
+    }
+    return true;
+#else
+    (void)PC;(void)View;(void)WalkingLens;
+    return false;
+#endif
+}
+bool SetTransportSequence(UWorld& World,int32 Arm,TOptional<float> FixedEV,uint32& Epoch)
+{
+    Epoch=0;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if(!SequenceEnabled(World)||Arm<0||Arm>=int32(UE_ARRAY_COUNT(SequenceModes))||
+        (TransportSequence.World.IsValid()&&TransportSequence.World.Get()!=&World)||Arm!=TransportSequence.Arm+1||
+        (FixedEV.IsSet()!=(Arm>0&&Arm<7))||
+        (FixedEV.IsSet()&&(!FMath::IsFinite(FixedEV.GetValue())||FixedEV.GetValue()< -10.f||FixedEV.GetValue()>16.f))||
+        (Arm>1&&Arm<7&&TransportSequence.Fixed!=FixedEV))return false;
+    TransportSequence.World=&World;TransportSequence.Arm=Arm;TransportSequence.Fixed=FixedEV;
+    TransportSequence.Start=GFrameCounter+1;Epoch=++TransportSequence.Epoch;
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_TRANSPORT_SEQUENCE_ARM arm=%d epoch=%u start=%llu mode=%s fixed=%d ev=%.7g"),Arm,Epoch,TransportSequence.Start,SequenceModes[Arm],int32(FixedEV.IsSet()),FixedEV.Get(0.f));
+    return true;
+#else
+    (void)World;(void)Arm;(void)FixedEV;return false;
+#endif
+}
+void EndTransportSequence(UWorld& World)
+{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if(IsInGameThread()&&TransportSequence.World.Get()==&World){TransportSequence.World.Reset();TransportSequence.Arm=INDEX_NONE;TransportSequence.Fixed.Reset();TransportSequence.Start=0;}
+#else
+    (void)World;
+#endif
+}
+bool ConfigureLightTransport(UWorld& World,FSceneViewFamily& Family,FStudioTransportIdentity* Identity)
+{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    static const FString CommandMode=[](){FString Value;FParse::Value(FCommandLine::Get(),TEXT("StudioLightTransport="),Value);return Value;}();
+    static const bool Sequential=FParse::Param(FCommandLine::Get(),TEXT("StudioTransportSequence"));
+    if(Sequential&&(!SequenceEnabled(World)||!CommandMode.IsEmpty()||TransportSequence.World.Get()!=&World||TransportSequence.Arm<0||Family.FrameCounter<TransportSequence.Start))return false;
+    const FString Mode=Sequential?FString(SequenceModes[TransportSequence.Arm]):CommandMode;
+    if(Identity)*Identity=Sequential?FStudioTransportIdentity{TransportSequence.Epoch,TransportSequence.Start}:FStudioTransportIdentity{1,0};
+    if(Mode.IsEmpty()||!IsInGameThread()||!PrivateReadback(World)||!Family.bIsMainViewFamily||Family.Views.Num()!=1||
+        Family.Scene!=World.Scene||!World.GetGameViewport()||Family.RenderTarget!=World.GetGameViewport()->Viewport||
+        !Family.Views[0]||!Family.Views[0]->bIsGameView||Family.Views[0]->bIsSceneCapture||Family.bIsHDR)return false;
+    if(Mode!=TEXT("baseline")&&Mode!=TEXT("no-direct")&&Mode!=TEXT("no-diffuse")&&Mode!=TEXT("no-sky")&&Mode!=TEXT("no-fog"))return false;
+    const auto* PC=World.GetFirstPlayerController();
+    if(!PC||!PC->IsLocalController()||!PC->GetPawn()||PC->GetViewTarget()!=PC->GetPawn())return false;
+    float FixedEV=0.f;
+    FString FixedText;
+    const bool CommandFixed=FParse::Value(FCommandLine::Get(),TEXT("StudioFixedEV="),FixedText);
+    if(Sequential&&CommandFixed)return false;
+    const bool HasFixed=Sequential?TransportSequence.Fixed.IsSet():CommandFixed;
+    if(Sequential&&HasFixed)FixedEV=TransportSequence.Fixed.GetValue();
+    // No silent inferred exposure. Use actual measured baseline history to
+    // choose a documented calibrated fixed EV, or retain auto exposure.
+    if(HasFixed&&((!Sequential&&!LexTryParseString(FixedEV,*FixedText))||!FMath::IsFinite(FixedEV)||FixedEV< -10.f||FixedEV>16.f))return false;
+    if(Family.ExposureSettings.bFixed)return false; // another owner owns it
+    auto& Flags=Family.EngineShowFlags;
+    // BaseColor visualization intentionally suppresses lighting. Only the
+    // explicit matched V3 debug arm may retain its measured fixed EV without
+    // requiring lit-family flags; never turn those flags back on.
+    const bool MaterialWeightView=FParse::Param(FCommandLine::Get(),TEXT("StudioMaterialMatched"))&&
+        FParse::Param(FCommandLine::Get(),TEXT("StudioGroundEcologyV3"))&&
+        (FParse::Param(FCommandLine::Get(),TEXT("StudioGroundWeightsA"))||FParse::Param(FCommandLine::Get(),TEXT("StudioGroundWeightsB")))&&
+        Flags.VisualizeBuffer&&Family.Views[0]->CurrentBufferVisualizationMode==FName(TEXT("BaseColor"))&&Mode==TEXT("baseline")&&HasFixed&&!Sequential;
+    if(!MaterialWeightView&&(!Flags.DirectLighting||!Flags.GlobalIllumination||!Flags.LumenGlobalIllumination||!Flags.SkyLighting||!Flags.Fog))return false;
+    if(Mode==TEXT("no-direct"))Flags.SetDirectLighting(false);
+    if(Mode==TEXT("no-diffuse"))Flags.SetLumenGlobalIllumination(false);
+    if(Mode==TEXT("no-sky"))Flags.SetSkyLighting(false);
+    if(Mode==TEXT("no-fog"))Flags.SetFog(false);
+    if(HasFixed){Family.ExposureSettings.FixedEV100=FixedEV;Family.ExposureSettings.bFixed=true;}
+    if(Family.FrameCounter%24==1)
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_TRANSPORT_FAMILY frame=%llu mode=%s fixed=%d fixed_ev=%.6f direct=%d gi=%d lumen_diffuse=%d sky=%d fog=%d"),
+            Family.FrameCounter,*Mode,int32(Family.ExposureSettings.bFixed),Family.ExposureSettings.FixedEV100,int32(Flags.DirectLighting),
+            int32(Flags.GlobalIllumination),int32(Flags.LumenGlobalIllumination),int32(Flags.SkyLighting),int32(Flags.Fog));
+    return true;
+#else
+    (void)World;(void)Family;(void)Identity;return false;
+#endif
+}
+bool FStudioReferenceKey::Begin(UWorld& World,UDirectionalLightComponent* Sun,USkyLightComponent* Sky,
+    UExponentialHeightFogComponent* Fog,FStudioLightBaseline B)
+{
+    if(Active||VolumeActive||!IsInGameThread())return false;
+    Diagnostic=PrivateReadback(World);LocalPlayable=LocalPreviewEnabled(&World);
+    // Ordinary play and old destinations are unchanged even with stray flags.
+    if(!Diagnostic&&!LocalPlayable)return true;
+    WorldOwner=&World;SunOwner=Sun;SkyOwner=Sky;FogOwner=Fog;
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_LIGHT_BASE owner_angle=%.4f,%.4f kelvin=%.2f use_temperature=%d key=%.5f sky=%.5f"),
+        B.Angle.Pitch,B.Angle.Yaw,B.Kelvin,int32(B.UsesTemperature),B.Intensity,B.SkyIntensity);
+    if(LocalPlayable||FParse::Param(FCommandLine::Get(),TEXT("StudioReferenceVolume")))
+    {
+        const auto* Args=FCommandLine::Get();
+        // The local player's quality setting remains theirs to edit; do not
+        // force a global renderer override or refuse ordinary lower quality.
+        if(LocalPlayable&&(CVar(TEXT("r.Fog"))<=0.f||CVar(TEXT("r.VolumetricFog"))<=0.f)){
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_LOCAL_PREVIEW_VOLUME skipped=1 quality_disabled=1"));return true;
+        }
+        // Do not compete with existing Radiance shaft ownership or bypass
+        // live renderer quality. Re-enable only the authored component bit.
+        if(FParse::Param(Args,TEXT("RadianceForest"))||FParse::Param(Args,TEXT("RadianceShafts"))||
+            FParse::Param(Args,TEXT("RadianceCloudShadow"))||FParse::Param(Args,TEXT("NoRadianceForest"))||
+            CVar(TEXT("r.Fog"))<=0.f||CVar(TEXT("r.VolumetricFog"))<=0.f||
+            !Fog||!Sun||!Fog->IsRegistered()||!Sun->IsRegistered()||Fog->GetWorld()!=&World||Sun->GetWorld()!=&World||
+            !Fog->ShouldRender()||!Fog->ShouldComponentAddToScene()||!Fog->bRenderInMainPass||Fog->bHoldout||
+            !(Fog->FogDensity>0.f&&Fog->FogMaxOpacity>0.f&&Fog->VolumetricFogDistance>0.f&&Fog->VolumetricFogExtinctionScale>0.f)||
+            !Sun->CastShadows||!Sun->CastDynamicShadows||!Sun->bCastVolumetricShadow)
+        {UE_LOG(LogTemp,Error,TEXT("STUDIO_REFERENCE_VOLUME rejected owner_or_quality"));return false;}
+        const bool WasEnabled=Fog->bEnableVolumetricFog;
+        if(!WasEnabled)Fog->SetVolumetricFog(true);
+        VolumeActive=!WasEnabled&&Fog->bEnableVolumetricFog;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_REFERENCE_VOLUME admitted=%d changed=%d before=%d after=%d"),
+            int32(Fog->bEnableVolumetricFog),int32(VolumeActive),int32(WasEnabled),int32(Fog->bEnableVolumetricFog));
+        if(!Fog->bEnableVolumetricFog)return false;
+    }
+    if(!FParse::Param(FCommandLine::Get(),TEXT("StudioReferenceKey")))return true;
+    if(!Sun||!Sky||!Sun->IsRegistered()||!Sky->IsRegistered()||
+        Sun->GetWorld()!=&World||Sky->GetWorld()!=&World||
+        Sun->Mobility!=EComponentMobility::Movable||Sky->Mobility!=EComponentMobility::Movable||
+        !Sun->IsUsedAsAtmosphereSunLight()||Sun->GetAtmosphereSunLightIndex()!=0||
+        Sky->SourceType!=SLS_CapturedScene||!FMath::IsFinite(B.Kelvin)||!FMath::IsFinite(B.Intensity)||!FMath::IsFinite(B.SkyIntensity))
+    {
+        UE_LOG(LogTemp,Error,TEXT("STUDIO_REFERENCE_KEY rejected existing source owners unavailable"));End(B);return false;
+    }
+    OriginalAngle=B.Angle;OriginalKelvin=B.Kelvin;OriginalUsesTemperature=B.UsesTemperature;
+    OriginalIntensity=B.Intensity;OriginalSky=B.SkyIntensity;
+    OriginalActualAngle=Sun->GetComponentRotation();OriginalActualKelvin=Sun->Temperature;
+    OriginalActualUsesTemperature=Sun->bUseTemperature;OriginalActualIntensity=Sun->Intensity;
+    OriginalActualSky=Sky->Intensity;OriginalRealtime=Sky->bRealTimeCapture;
+    Active=true;
+    // Preserve normal time/rain computation; only change its initial
+    // authored key and physically captured sky base. No additional light,
+    // fog, exposure, postprocess, shadow or renderer setting is touched.
+    B.Angle=ReferenceAngle;B.Kelvin=ReferenceKelvin;B.UsesTemperature=true;
+    B.Intensity=ReferenceIntensity;B.SkyIntensity=ReferenceSky;
+    Sun->SetWorldRotation(B.Angle);Sun->SetUseTemperature(B.UsesTemperature);
+    Sun->SetTemperature(B.Kelvin);Sun->SetIntensity(B.Intensity);
+    Sky->SetIntensity(B.SkyIntensity);
+    if(!OriginalRealtime)Sky->SetRealTimeCaptureEnabled(true);
+    const bool Exact=Sun->GetComponentRotation().Equals(B.Angle,.001)&&Sun->bUseTemperature&&
+        FMath::IsNearlyEqual(Sun->Temperature,B.Kelvin)&&FMath::IsNearlyEqual(Sun->Intensity,B.Intensity)&&
+        FMath::IsNearlyEqual(Sky->Intensity,B.SkyIntensity)&&Sky->IsRealTimeCaptureEnabled();
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_REFERENCE_KEY admitted=%d key=%.5f kelvin=%.2f pitch=%.4f yaw=%.4f sky=%.5f capture=%d"),
+        int32(Exact),Sun->Intensity,Sun->Temperature,Sun->GetComponentRotation().Pitch,Sun->GetComponentRotation().Yaw,
+        Sky->Intensity,int32(Sky->IsRealTimeCaptureEnabled()));
+    if(!Exact){End(B);return false;}
+    return true;
+}
+void FStudioReferenceKey::Read(const AActor& Owner,const FString& Stage)const
+{
+    if(!IsInGameThread()||!Owner.GetWorld()||Owner.GetWorld()!=WorldOwner.Get()||Stage.IsEmpty())return;
+    if(LocalPlayable&&LocalPreviewEnabled(Owner.GetWorld())){
+        const auto* LocalFog=FogOwner.Get();const auto* LocalSun=SunOwner.Get();
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_LOCAL_PREVIEW_RENDERER stage=%s rt=%.0f rt_enabled=%.0f hwgi=%.0f gi=%.0f vsm=%.0f rt_sun=%d volume=%.0f component_volume=%d"),
+            *Stage,CVar(TEXT("r.RayTracing")),CVar(TEXT("r.RayTracing.Enable")),CVar(TEXT("r.Lumen.HardwareRayTracing")),CVar(TEXT("r.DynamicGlobalIlluminationMethod")),CVar(TEXT("r.Shadow.Virtual.Enable")),LocalSun?int32(LocalSun->GetCastRaytracedShadow()==ECastRayTracedShadow::Enabled):-1,CVar(TEXT("r.VolumetricFog")),int32(LocalFog&&LocalFog->bEnableVolumetricFog));
+    }
+    if(!Diagnostic||!PrivateReadback(*Owner.GetWorld()))return;
+    const auto* Sun=SunOwner.Get();const auto* Sky=SkyOwner.Get();const auto* Fog=FogOwner.Get();
+    const uint64 Frame=GFrameCounter;
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_LIGHT_STAGE stage=%s frame=%llu profile=%s gi_method=%.0f lumen_diffuse=%.0f hardware_lumen=%.0f vsm=%.0f volumetric=%.0f fog=%.0f"),
+        *Stage,Frame,Active?TEXT("reference_key"):TEXT("baseline"),CVar(TEXT("r.DynamicGlobalIlluminationMethod")),CVar(TEXT("r.Lumen.DiffuseIndirect.Allow")),
+        CVar(TEXT("r.Lumen.HardwareRayTracing")),CVar(TEXT("r.Shadow.Virtual.Enable")),CVar(TEXT("r.VolumetricFog")),CVar(TEXT("r.Fog")));
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_LIGHT_LENS_CALIBRATION stage=%s frame=%llu attenuation=%.8g extended=%.0f"),*Stage,Frame,CVar(TEXT("r.EyeAdaptation.LensAttenuation")),CVar(TEXT("r.DefaultFeature.AutoExposure.ExtendDefaultLuminanceRange")));
+    if(Sun)UE_LOG(LogTemp,Display,TEXT("STUDIO_LIGHT_KEY stage=%s frame=%llu component=%s pitch=%.5f yaw=%.5f lux=%.6f kelvin=%.2f use_temperature=%d cast_shadow=%d dynamic=%d volumetric_shadow=%d scatter=%.4f disk=%.4f"),
+        *Stage,Frame,*Sun->GetPathName(),Sun->GetComponentRotation().Pitch,Sun->GetComponentRotation().Yaw,Sun->Intensity,Sun->Temperature,int32(Sun->bUseTemperature),
+        int32(Sun->CastShadows),int32(Sun->CastDynamicShadows),int32(Sun->bCastVolumetricShadow),Sun->VolumetricScatteringIntensity,Sun->LightSourceAngle);
+    if(Sky)UE_LOG(LogTemp,Display,TEXT("STUDIO_LIGHT_SKY stage=%s frame=%llu component=%s intensity=%.6f indirect=%.5f scatter=%.5f shadow=%d realtime_requested=%d realtime_effective=%d source=%d"),
+        *Stage,Frame,*Sky->GetPathName(),Sky->Intensity,Sky->IndirectLightingIntensity,Sky->VolumetricScatteringIntensity,int32(Sky->CastShadows),
+        int32(Sky->bRealTimeCapture),int32(Sky->IsRealTimeCaptureEnabled()),int32(Sky->SourceType));
+    if(Fog)UE_LOG(LogTemp,Display,TEXT("STUDIO_LIGHT_FOG stage=%s frame=%llu density=%.7f falloff=%.5f start_cm=%.2f extinction=%.5f phase=%.5f volume=%d distance_cm=%.2f"),
+        *Stage,Frame,Fog->FogDensity,Fog->FogHeightFalloff,Fog->StartDistance,Fog->VolumetricFogExtinctionScale,Fog->VolumetricFogScatteringDistribution,
+        int32(Fog->bEnableVolumetricFog),Fog->VolumetricFogDistance);
+    if(const auto* Camera=UGameplayStatics::GetPlayerCameraManager(&Owner,0))
+    {
+        // Actual camera cache, distinct from the final family/GBuffer.
+        const auto& View=Camera->GetCameraCacheView();const auto& P=View.PostProcessSettings;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_LIGHT_CAMERA stage=%s frame=%llu eye=%.4f,%.4f,%.4f aim=%.5f,%.5f,%.5f fov=%.4f blend=%.4f bias=%.5f min=%.5f max=%.5f highlight=%.5f shadow=%.5f indirect=%.5f leak=%.5f"),
+            *Stage,Frame,View.Location.X,View.Location.Y,View.Location.Z,View.Rotation.Pitch,View.Rotation.Yaw,View.Rotation.Roll,View.FOV,View.PostProcessBlendWeight,
+            P.AutoExposureBias,P.AutoExposureMinBrightness,P.AutoExposureMaxBrightness,P.LocalExposureHighlightContrastScale,P.LocalExposureShadowContrastScale,P.IndirectLightingIntensity,P.LumenSkylightLeaking);
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_LIGHT_GRADE stage=%s frame=%llu reference_requested=%d bias_override=%d highlight_override=%d shadow_override=%d bloom=%.5f bloom_override=%d"),
+            *Stage,Frame,int32(FParse::Param(FCommandLine::Get(),TEXT("StudioReferenceGrade"))),int32(P.bOverride_AutoExposureBias),
+            int32(P.bOverride_LocalExposureHighlightContrastScale),int32(P.bOverride_LocalExposureShadowContrastScale),P.BloomIntensity,int32(P.bOverride_BloomIntensity));
+    }
+    // Actual registered material interfaces; named authored SSS parameters
+    // are logged only if they exist. A slot/model is not a GBuffer pixel.
+    TInlineComponentArray<UMeshComponent*> Components(&Owner);TSet<const UMaterialInterface*> Seen;
+    for(const auto* Mesh:Components)
+    {
+        if(!IsValid(Mesh)||!Mesh->IsRegistered()||!Mesh->ComponentHasTag(TEXT("WildwoodStudioArt")))continue;
+        for(int32 I=0;I<Mesh->GetNumMaterials();++I)
+        {
+            const auto* Mat=Mesh->GetMaterial(I);
+            if(!Mat||Seen.Contains(Mat)||Seen.Num()>=64)continue;
+            Seen.Add(Mat);
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_LIGHT_MAT stage=%s frame=%llu interface=%s models=%u two_sided=%d foliage=%d blend=%d"),
+                *Stage,Frame,*Mat->GetPathName(),uint32(Mat->GetShadingModels().GetShadingModelField()),int32(Mat->IsTwoSided()),
+                int32(Mat->GetShadingModels().HasShadingModel(MSM_TwoSidedFoliage)),int32(Mat->GetBlendMode()));
+            TArray<FMaterialParameterInfo> Params;TArray<FGuid> Ids;Mat->GetAllVectorParameterInfo(Params,Ids);
+            for(const auto& Param:Params)
+            {
+                const FString Name=Param.Name.ToString();
+                if(!Name.Contains(TEXT("Subsurface"),ESearchCase::IgnoreCase)&&!Name.Contains(TEXT("SSS"),ESearchCase::IgnoreCase))continue;
+                FLinearColor Value;
+                if(Mat->GetVectorParameterValue(FHashedMaterialParameterInfo(Param),Value))
+                    UE_LOG(LogTemp,Display,TEXT("STUDIO_LIGHT_SSS stage=%s frame=%llu interface=%s parameter=%s value=%.6f,%.6f,%.6f,%.6f"),
+                        *Stage,Frame,*Mat->GetPathName(),*Name,Value.R,Value.G,Value.B,Value.A);
+            }
+        }
+        if(Seen.Num()>=64)break;
+    }
+}
+void FStudioReferenceKey::End(FStudioLightBaseline B)
+{
+    if(Active&&IsInGameThread())
+    {
+        const bool Owned=ReferenceStillOwned(B);auto* Sun=SunOwner.Get();auto* Sky=SkyOwner.Get();
+        // Do not overwrite any unrelated owner replacing the base. Normal
+        // climate interpolation changes live components, not these base refs.
+        if(Owned)
+        {
+            B.Angle=OriginalAngle;B.Kelvin=OriginalKelvin;B.UsesTemperature=OriginalUsesTemperature;
+            B.Intensity=OriginalIntensity;B.SkyIntensity=OriginalSky;
+            if(Sun&&Sun->GetWorld()==WorldOwner.Get())
+            {Sun->SetWorldRotation(OriginalActualAngle);Sun->SetUseTemperature(OriginalActualUsesTemperature);Sun->SetTemperature(OriginalActualKelvin);Sun->SetIntensity(OriginalActualIntensity);}
+            if(Sky&&Sky->GetWorld()==WorldOwner.Get())
+            {Sky->SetIntensity(OriginalActualSky);if(Sky->bRealTimeCapture&&!OriginalRealtime)Sky->SetRealTimeCaptureEnabled(false);}
+        }
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_REFERENCE_KEY released owned=%d key=%.6f sky=%.6f"),int32(Owned),Sun?Sun->Intensity:-1.f,Sky?Sky->Intensity:-1.f);
+    }
+    if(VolumeActive&&IsInGameThread())
+    {
+        auto* Fog=FogOwner.Get();
+        if(Fog&&Fog->GetWorld()==WorldOwner.Get()&&Fog->bEnableVolumetricFog)Fog->SetVolumetricFog(false);
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_REFERENCE_VOLUME released=%d"),int32(Fog&&!Fog->bEnableVolumetricFog));
+    }
+    VolumeActive=false;
+    Active=Diagnostic=LocalPlayable=false;WorldOwner.Reset();SunOwner.Reset();SkyOwner.Reset();FogOwner.Reset();
+}
+}

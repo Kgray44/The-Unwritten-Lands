@@ -8,6 +8,7 @@ class SWayfinderMenu;
 namespace WayfinderII { struct FSubmittedGesture; class SWheel; class SWorkshop; class FOverlayAccess; class FPlacement; class FDevicePrompt; enum class EDeviceInput : uint8; }
 enum class EExplorerGesture : uint8;
 class FWayfinderSession;
+namespace WildwoodStudio::ForestArt { struct FStudioVisualReadiness; }
 
 // Selected explicitly by the test URL. Windward's normal mode remains Core's.
 UCLASS()
@@ -35,6 +36,7 @@ public:
     UFUNCTION(BlueprintCallable, Category="Wayfinder")
     void OpenFieldMenu();
     void OpenFieldActions();
+    bool StudioEntryBlocked() const{return StudioCurtainActive&&!IsFieldMenuOpen();}
     bool WorkshopOffer(FString& Hint) const;
     void EnterWorkshop();
     bool IsGestureWheelOpen() const { return Wheel.IsValid(); }
@@ -168,6 +170,15 @@ private:
     void PossessionChanged(APawn*);
     void ReleaseMenu(bool RestoreFocus);
     FTimerHandle ArrivalTimer;
+    void StartStudioArrivalCurtain();
+    void ReleaseStudioArrivalCurtain();
+    bool DrawStudioArrivalCurtain();
+    bool StudioCurtainActive=false,StudioCurtainOwnInput=false;
+    double StudioCurtainStarted=0.,StudioCurtainLastProbe=0.,StudioCurtainReveal=0.;
+    uint64 StudioCurtainResidentFrame=0;
+    int32 StudioCurtainCompleted=0,StudioCurtainReadyStreak=0;
+    bool StudioCurtainTexturesReady=false;
+    TSharedPtr<WildwoodStudio::ForestArt::FStudioVisualReadiness,ESPMode::ThreadSafe> StudioCurtainWitness;
     void DrawInstruments();
     void DrawAltitude(const AIsland& Land);
 #if UE_BUILD_DEVELOPMENT
@@ -192,10 +203,19 @@ private:
     FVector GustLevels = FVector::ZeroVector;
     float WindAngle = 0.f;
     bool HasWind = false;
+#if UE_BUILD_DEVELOPMENT
+    void StartStudioReview();
+    bool StudioReviewStep(float Dt);
+    int32 StudioReviewIndex=0;
+    double StudioReviewAt=0.;
+    uint64 StudioColdFrame=0,StudioResidentFrame=0;
+    FVector StudioWalkStart=FVector::ZeroVector;
+#endif
 #if WITH_EDITOR
     void StartReview();
     bool ReviewStep(float Dt);
-    bool StudioReviewStep(float Dt);
+    bool StudioCoverageStep(float Dt);
+    bool StudioLightTransportStep(float Dt);
     int32 ReviewIndex = 0;
     int32 FileWaits = 0;
     FVector WalkStart = FVector::ZeroVector;

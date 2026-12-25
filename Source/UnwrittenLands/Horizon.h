@@ -526,8 +526,33 @@ public:
     void AdvanceStudio(float Delta);
     void EndStudio();
     bool StudioLanding(FVector& Location,int32 Offset) const;
+    double StudioArrivalYaw() const;
+    bool StudioArrivalResident(int32& Near,int32& Canopy) const;
+    bool StudioGroundTextureReadback(const FString& Stage,bool Log) const;
     bool StudioGround(const FVector& WorldPosition,double& Height,FCoastalWater* Water,FVector* Normal) const;
     float StudioElevation(FVector2D Metres) const;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    struct FStudioCoveragePoint
+    {
+        FVector World=FVector::ZeroVector;
+        FVector2D LocalM=FVector2D::ZeroVector;
+        double HeightM=0.,Canopy=0.,Fern=0.,Rock=0.,Moisture=0.,Exposure=0.,Slope=0.,WetDistanceM=0.,LookYaw=0.;
+        FVector2D PlannedArtM=FVector2D::ZeroVector;uint64 PlannedArtId=0;int32 PlannedRole=-1;
+    };
+    bool StudioCoverageProbe(int32 Kind,TArrayView<const FVector2D> Avoid,FStudioCoveragePoint& Out) const;
+    bool StudioCoverageResident(const FVector2D& LocalM,int32& Near,int32& Canopy,bool LogMissing=false) const;
+    bool StudioCoverageSeat(const FVector2D& LocalM,const AActor* Ignore,FVector& Location) const;
+    bool StudioCoverageArtWitness(const FStudioCoveragePoint& Point,const TCHAR* Scene,FBox* StaticBounds=nullptr,bool Log=true) const;
+    bool StudioMacroClearView(const FVector& Eye,const FVector& Upper,uint64 TargetId) const;
+    bool StudioHydraulicWaterWitness(const FStudioCoveragePoint& Point,const TCHAR* Scene) const;
+    bool StudioHydraulicShoreProbe(FStudioCoveragePoint& Out) const;
+    struct FStudioHydraulicOutlet {FStudioCoveragePoint View;FVector2D OutletM=FVector2D::ZeroVector;uint64 Basin=0;double StageM=0.;};
+    struct FStudioHydraulicOpportunity {int32 Leaves=0,Twigs=0,Roots=0,DryLeaves=0,DryTwigs=0;double Wet=0.,Rain=0.;};
+    bool StudioHydraulicOutletProbe(FStudioHydraulicOutlet& Out) const;
+    bool StudioHydraulicOutletContact(const FStudioHydraulicOutlet& Point) const;
+    bool StudioHydraulicContactOpportunity(const FVector& Start,const FVector& Direction,double Required,FStudioHydraulicOpportunity& Out) const;
+    bool StudioHydraulicContactSettled() const;
+#endif
     // Presentation witness only: no authority to grant a physically calibrated clamp.
     struct FLanternStemVisual
     {

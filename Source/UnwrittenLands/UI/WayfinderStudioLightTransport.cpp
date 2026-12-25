@@ -1,0 +1,126 @@
+#include "WayfinderHUD.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "WayfinderMenu.h"
+#include "../WildwoodStudio/StudioRoute.h"
+#include "../WildwoodStudio/StudioLightingStudy.h"
+#include "../WildwoodStudio/StudioSkyVisibility.h"
+#include "../WildwoodStudio/StudioWoodOcclusion.h"
+#include "../WildwoodStudio/StudioCaptureReadiness.h"
+#include "../Radiance/Raster.h"
+#include "Camera/PlayerCameraManager.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "Engine/World.h"
+#include "HAL/IConsoleManager.h"
+#include "Misc/Paths.h"
+#include "UnrealClient.h"
+
+namespace
+{
+const TCHAR* ArmNames[]={TEXT("AutoBaseline"),TEXT("FixedBaseline"),TEXT("NoDirect"),TEXT("NoDiffuse"),TEXT("NoSky"),TEXT("NoFog"),TEXT("RestoredFixedBaseline"),TEXT("RestoredAuto")};
+constexpr uint32 ArmMasks[]={31,31,30,27,23,15,31,31};
+constexpr int32 Samples=12;
+float Median(TArray<float> Values){Values.Sort();return Values[Values.Num()/2];}
+float Setting(const TCHAR* Name){const auto* C=IConsoleManager::Get().FindConsoleVariable(Name);return C?C->GetFloat():-1.f;}
+}
+bool AWayfinderHUD::StudioLightTransportStep(float)
+{
+    static TWeakObjectPtr<UWorld> WorldOwner;static FVector Eye=FVector::ZeroVector,WalkerAt=FVector::ZeroVector;
+    static FRotator Aim=FRotator::ZeroRotator;static float FOV=0.f;
+    static int32 Arm=0;static uint32 Epoch=0;static bool Captured=false;
+    static uint64 Earliest=0,LastEye=0,LastScene=0;
+    static WildwoodStudio::FStudioCaptureReadiness CaptureReady;static TOptional<float> CalibratedEV; static AIsland::FStudioCoveragePoint Anchor; static int32 AnchorStep=0; static uint64 AnchorFrame=0;
+    static TArray<float> Exposure,Pre,RawMid;
+    static double Deadline=0.,AfterCapture=0.;
+    const double Now=FPlatformTime::Seconds();
+    if(!Session||!Session->IsReady()||!Session->PC.IsValid()){
+        if(Now<ReviewAt+180.)return true;
+        UE_LOG(LogTemp,Error,TEXT("STUDIO_TRANSPORT_SEQUENCE_FAIL actual player unavailable"));FPlatformMisc::RequestExitWithStatus(false,1);return false;
+    }
+    auto* PC=Session->PC.Get();auto* Walker=PC->GetCharacter();auto* Site=Session->Island();
+    const auto Fail=[&](const TCHAR* Why){if(GetWorld())WildwoodStudio::EndTransportSequence(*GetWorld());UE_LOG(LogTemp,Error,TEXT("STUDIO_TRANSPORT_SEQUENCE_FAIL arm=%d reason=%s"),Arm,Why);FPlatformMisc::RequestExitWithStatus(false,1);return false;};
+    if(!Walker||!Site||!Site->StudioWorld||!Site->HasAuthority()||!WildwoodStudio::Visiting(GetWorld())||Menu||PC->GetViewTarget()!=Walker||!PC->PlayerCameraManager)return Fail(TEXT("invalid actual private stationary walker owner"));
+    const auto* Camera=PC->PlayerCameraManager.Get();
+    if(!WorldOwner.IsValid()){
+        int32 Near=0,Canopy=0;
+        FString Region;
+        if(FParse::Value(FCommandLine::Get(),TEXT("StudioTransportRegion="),Region)){
+            const int32 Kind=Region==TEXT("Forest")?0:Region==TEXT("Slope")?3:-1;
+            if(Kind<0)return Fail(TEXT("unsupported transport region"));
+            if(AnchorStep==0){
+                if(!Site->StudioCoverageProbe(Kind,TArrayView<const FVector2D>(),Anchor))return Fail(TEXT("actual transport habitat anchor absent"));
+                FVector Seat;if(!Site->StudioCoverageSeat(Anchor.LocalM,Walker,Seat)||!Walker->TeleportTo(Seat,FRotator(0,Anchor.LookYaw,0),false,false))return Fail(TEXT("transport geographic seat refused"));
+                PC->SetControlRotation(FRotator(0,Anchor.LookYaw,0));AnchorStep=1;return true;
+            }
+            const FVector ActualLocal=Site->GetActorTransform().InverseTransformPosition(Walker->GetActorLocation())*.01;
+            if(!Site->StudioCoverageResident(FVector2D(ActualLocal.X,ActualLocal.Y),Near,Canopy)){
+                if(Now<ReviewAt+180.)return true;
+                Site->StudioCoverageResident(FVector2D(ActualLocal.X,ActualLocal.Y),Near,Canopy,true);
+                return Fail(TEXT("actual transport habitat residency"));
+            }
+            if(AnchorStep==1){
+                FVector Seat;if(!Site->StudioCoverageSeat(Anchor.LocalM,Walker,Seat)||!Walker->TeleportTo(Seat,FRotator(0,Anchor.LookYaw,0),false,false))return Fail(TEXT("transport resident seat refused"));
+                const bool GroundView=FParse::Param(FCommandLine::Get(),TEXT("StudioTransportGroundView"));PC->SetControlRotation(FRotator(GroundView?-48:-4,Anchor.LookYaw,0));AnchorStep=2;AnchorFrame=GFrameCounter;return true;
+            }
+            if(!Walker->GetCharacterMovement()->IsMovingOnGround()||GFrameCounter<AnchorFrame+180||!Site->StudioGroundTextureReadback(Region,false))return Now<ReviewAt+180.?true:Fail(TEXT("actual transport terrain and material not resident"));
+            if(!CaptureReady.Poll(Region+TEXT("TransportInitial")))return true;
+            if(FParse::Param(FCommandLine::Get(),TEXT("StudioGroundSkyReceiver"))){auto* Terrain=Site->FindComponentByClass<UGenesisTerrain>();if(!Terrain||!WildwoodStudio::MeasureStudioGroundSkyReceiver(*Site,*Walker,*Terrain,*Region))return Fail(TEXT("actual ground-normal transport receiver"));}
+            if(!WildwoodStudio::MeasureStudioSkyVisibility(*Site,*Walker,*Region))return Fail(TEXT("actual sky visibility measurement"));
+            WildwoodStudio::ReadStudioWoodRepresentation(*Site,Region);
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_TRANSPORT_REGION name=%s xy_m=%.3f,%.3f canopy=%.4f exposure=%.4f diagnostic=1"),*Region,Anchor.LocalM.X,Anchor.LocalM.Y,Anchor.Canopy,Anchor.Exposure);
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_TRANSPORT_SEAT_RESIDENCY region=%s nominal_m=%.3f,%.3f actual_seat_m=%.3f,%.3f near=%d canopy=%d required_near_radius=4 required_canopy_radius=8"),*Region,Anchor.LocalM.X,Anchor.LocalM.Y,ActualLocal.X,ActualLocal.Y,Near,Canopy);
+            Site->StudioGroundTextureReadback(Region,true);
+        }else if(!Walker->GetCharacterMovement()->IsMovingOnGround()||!Site->StudioArrivalResident(Near,Canopy))
+            return Now<ReviewAt+180.?true:Fail(TEXT("actual arrival art not resident"));
+        Walker->GetCharacterMovement()->StopMovementImmediately();WorldOwner=GetWorld();Eye=Camera->GetCameraLocation();Aim=Camera->GetCameraRotation();FOV=Camera->GetFOVAngle();WalkerAt=Walker->GetActorLocation();
+        if(!WildwoodStudio::SetTransportSequence(*GetWorld(),0,{},Epoch))return Fail(TEXT("automatic baseline arm admission"));
+        Earliest=GFrameCounter+240;Deadline=Now+150.;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_TRANSPORT_SEQUENCE_CAMERA eye=%.4f,%.4f,%.4f aim=%.6f,%.6f,%.6f fov=%.5f near=%d canopy=%d"),Eye.X,Eye.Y,Eye.Z,Aim.Pitch,Aim.Yaw,Aim.Roll,FOV,Near,Canopy);
+        return true;
+    }
+    if(WorldOwner.Get()!=GetWorld())return Fail(TEXT("world owner changed"));
+    if(Now>Deadline)return Fail(TEXT("actual renderer sample or capture timeout"));
+    if(FVector::Dist(Eye,Camera->GetCameraLocation())>1.||FMath::RadiansToDegrees(Aim.Quaternion().AngularDistance(Camera->GetCameraRotation().Quaternion()))>.05||
+        FMath::Abs(FOV-Camera->GetFOVAngle())>.01f||FVector::Dist(WalkerAt,Walker->GetActorLocation())>1.)return Fail(TEXT("stationary native camera changed"));
+    if(Captured){
+        if(FScreenshotRequest::IsScreenshotRequested()||Now<AfterCapture)return true;
+        if(++Arm>=int32(UE_ARRAY_COUNT(ArmNames))){WildwoodStudio::EndTransportSequence(*GetWorld());UE_LOG(LogTemp,Display,TEXT("STUDIO_TRANSPORT_SEQUENCE_COMPLETE arms=8 samples_per_arm=12 restored_auto=1"));FPlatformMisc::RequestExit(false);return false;}
+        const auto Fixed=Arm<7?CalibratedEV:TOptional<float>();
+        if(!WildwoodStudio::SetTransportSequence(*GetWorld(),Arm,Fixed,Epoch))return Fail(TEXT("next private arm admission"));
+        Captured=false;Exposure.Reset();Pre.Reset();RawMid.Reset();LastEye=LastScene=0;Earliest=GFrameCounter+240;Deadline=Now+150.;return true;
+    }
+    if(GFrameCounter<Earliest||!CaptureReady.Poll(FString(TEXT("TransportArm"))+FString::FromInt(Arm)))return true;
+    Radiance::FStudioTransportSample A;
+    if(!Radiance::ReadStudioTransport(Epoch,A)||A.EyeFrame<=LastEye||A.Scene.Frame<=LastScene||A.Scene.Frame<Earliest)return true;
+    if(A.Mask!=ArmMasks[Arm]||A.Fixed!=(Arm>0&&Arm<7)||(A.Fixed&&(!CalibratedEV.IsSet()||FMath::Abs(A.FixedEV-CalibratedEV.GetValue())>.0001f)))return Fail(TEXT("renderer actual flags/fixed exposure mismatch"));
+    const auto& S=A.Scene;
+    if(!FMath::IsFinite(A.Pre)||A.Pre<=0.f||!FMath::IsFinite(S.Pre)||S.Pre<=0.f||!FMath::IsFinite(A.PreviousExposure)||A.PreviousExposure<=0.f||
+        !FMath::IsFinite(S.Mid)||S.Mid<0.f||FVector::Dist(S.Eye,Eye)>1.||FVector::DotProduct(S.Aim,Aim.Vector())<.999999)return Fail(TEXT("actual scene/eye readback invalid"));
+    LastEye=A.EyeFrame;LastScene=S.Frame;Exposure.Add(A.PreviousExposure);Pre.Add(S.Pre);RawMid.Add(S.Mid);
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_TRANSPORT_SEQUENCE_SAMPLE arm=%d epoch=%u seq=%d eye_frame=%llu scene_frame=%llu mask=%u fixed=%d ev=%.7g previous_exposure=%.9g previous_luminance=%.9g eye_pre=%.9g scene_pre=%.9g p10=%.9g p50=%.9g p90=%.9g ground75=%.9g centre75=%.9g dark=%.6f open=%.6f lit=%.6f"),
+        Arm,Epoch,Exposure.Num()-1,A.EyeFrame,S.Frame,A.Mask,int32(A.Fixed),A.FixedEV,A.PreviousExposure,A.PreviousLuminance,A.Pre,S.Pre,S.Low,S.Mid,S.High,S.Ground,S.Centre,S.Dark,S.Open,S.Lit);
+    if(Exposure.Num()<Samples)return true;
+    const float E=Median(Exposure),P=Median(Pre),Mid=Median(RawMid);
+    if(Arm==0){
+        auto Ordered=Exposure;Ordered.Sort();const float Q=Setting(TEXT("r.EyeAdaptation.LensAttenuation")),Extended=Setting(TEXT("r.DefaultFeature.AutoExposure.ExtendDefaultLuminanceRange"));
+        if(Q<=0.f||Extended<0.f||!FMath::IsFinite(Q)||!FMath::IsFinite(Extended)||Ordered[10]>Ordered[1]*1.20f)return Fail(TEXT("automatic baseline exposure did not settle or lens calibration unavailable"));
+        const float Lmax=Extended>0.f?.78f/FMath::Max(Q,.01f):1.f;
+        const float EV=FMath::Log2(1.f/(E*Lmax));
+        if(!FMath::IsFinite(EV)||EV< -10.f||EV>16.f)return Fail(TEXT("measured fixed EV outside supported private range"));
+        CalibratedEV=EV;
+        float MatchedEV=0.f;
+        if(FParse::Value(FCommandLine::Get(),TEXT("StudioTransportMatchedEV="),MatchedEV)){
+            if(!WildwoodStudio::WoodOcclusionRequested()||!FMath::IsFinite(MatchedEV)||MatchedEV< -10.f||MatchedEV>16.f)return Fail(TEXT("invalid private matched baseline EV"));
+            CalibratedEV=MatchedEV;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_TRANSPORT_MATCHED_EV measured=%.7g baseline=%.7g"),EV,MatchedEV);
+        }
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_TRANSPORT_SEQUENCE_CALIBRATION measured_exposure=%.9g q=%.8g extended=%.0f lmax=%.8g ev=%.7g exposure_p10=%.9g exposure_p90=%.9g"),E,Q,Extended,Lmax,EV,Ordered[1],Ordered[10]);
+    }
+    const FString File=FString::Printf(TEXT("StudioLightTransport%02d_%s.png"),Arm,ArmNames[Arm]);
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_TRANSPORT_SEQUENCE_CAPTURE arm=%d epoch=%u name=%s mask=%u samples=12 eye_frame=%llu scene_frame=%llu fixed=%d ev=%.7g median_previous_exposure=%.9g median_scene_pre=%.9g median_scene_p50=%.9g file=%s"),Arm,Epoch,ArmNames[Arm],A.Mask,A.EyeFrame,S.Frame,int32(A.Fixed),A.FixedEV,E,P,Mid,*File);
+    FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Screenshots")/File,false,false);
+    Captured=true;AfterCapture=Now+.75;return true;
+}
+#elif WITH_EDITOR
+bool AWayfinderHUD::StudioLightTransportStep(float){return false;}
+#endif

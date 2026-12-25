@@ -6,6 +6,8 @@
 #include "Engine/World.h"
 #include "FXRenderingUtils.h"
 #include "HAL/CriticalSection.h"
+#include "HAL/IConsoleManager.h"
+#include "TemporalUpscaler.h"
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -16,6 +18,8 @@
 #include "UnrealClient.h"
 #include "RenderGraphUtils.h"
 #include "RenderGraphBuilder.h"
+#include "RenderingThread.h"
+#include "../WildwoodStudio/StudioLightingStudy.h"
 #include "ForestSampler.h"
 
 namespace Radiance
@@ -61,6 +65,9 @@ void Reference(FRDGBuilder& Graph,const FRenderTarget& Target,uint32 Values)
 struct FRasterSample
 {
     FForestReading Forest;
+#if WITH_EDITOR
+    FStudioTransportSample Transport;
+#endif
     float Luminance=-1.f;
     uint64 Frame=0;
     const FRenderTarget* Target=nullptr; // compare identities only
@@ -82,6 +89,15 @@ class FDeviceRaster final : public FSceneViewExtensionBase
     FCriticalSection Gate;
     FRasterSample Latest;
     FForestSampler Meter;
+#if WITH_EDITOR
+    // Render-thread only, submitted by value before corresponding family.
+    uint64 TransportFrame=0,TransportLastSample=0,TransportStart=0;
+    uint32 TransportEpoch=0;bool TransportReset=false;
+    const FSceneInterface* TransportScene=nullptr;
+    const FRenderTarget* TransportTarget=nullptr;
+    bool MatchesTransport(const FSceneViewFamily& Family)const
+    {return TransportFrame==Family.FrameCounter&&TransportScene==Family.Scene&&TransportTarget==Family.RenderTarget;}
+#endif
 
 public:
     explicit FDeviceRaster(const FAutoRegister& Key) : FSceneViewExtensionBase(Key) {}
@@ -91,6 +107,19 @@ public:
         if (!IsInGameThread() || !Context.Viewport) return false;
         const auto* Client=LocalViewport();
         return Client && Client->Viewport==Context.Viewport;
+    }
+
+    void BeginRenderViewFamily(FSceneViewFamily& Family) override
+    {
+#if WITH_EDITOR
+        auto* Client=LocalViewport();
+        WildwoodStudio::FStudioTransportIdentity Identity;
+        if(!Client||!Client->GetWorld()||!WildwoodStudio::ConfigureLightTransport(*Client->GetWorld(),Family,&Identity))return;
+        // The main family retains this extension through its render commands.
+        ENQUEUE_RENDER_COMMAND(SubmitStudioTransport)([this,Frame=Family.FrameCounter,Scene=Family.Scene,Target=Family.RenderTarget,Identity](FRHICommandListImmediate&)
+        {if(TransportEpoch!=Identity.Epoch||TransportScene!=Scene||TransportTarget!=Target){TransportReset=true;TransportLastSample=0;}
+            TransportFrame=Frame;TransportScene=Scene;TransportTarget=Target;TransportEpoch=Identity.Epoch;TransportStart=Identity.StartFrame;});
+#endif
     }
 
     void PrePostProcessPass_RenderThread(FRDGBuilder& Graph,const FSceneView& V,const FPostProcessingInputs&) override
@@ -105,7 +134,12 @@ public:
 #if WITH_EDITOR
         LanternReadback=FParse::Param(FCommandLine::Get(),TEXT("LanternLightingReadback"));
 #endif
-        if (Request || LanternReadback) Meter.Observe(Graph,V,LanternReadback || (Request>=V.Family->FrameCounter && Request<=V.Family->FrameCounter+4));
+        bool StudioTransport=false;
+#if WITH_EDITOR
+        StudioTransport=MatchesTransport(*V.Family);
+        if(StudioTransport&&TransportReset){Meter.Observe(Graph,V,false);TransportReset=false;return;}
+#endif
+        if (Request || LanternReadback || StudioTransport) Meter.Observe(Graph,V,LanternReadback || StudioTransport || (Request>=V.Family->FrameCounter && Request<=V.Family->FrameCounter+4));
     }
 
     void PostRenderViewFamily_RenderThread(FRDGBuilder& Graph,FSceneViewFamily& Family) override
@@ -113,6 +147,28 @@ public:
         if (!Family.bIsMainViewFamily) return;
         FRasterSample Next;
         const FSceneView* View=Family.Views.Num()==1 ? Family.Views[0] : nullptr;
+#if WITH_EDITOR
+                if(View&&View->Family==&Family&&View->bIsViewInfo&&View->bIsGameView&&!View->bIsSceneCapture&&!View->bIsReflectionCapture&&MatchesTransport(Family)&&FParse::Param(FCommandLine::Get(),TEXT("StudioMaterialMatched"))&&Family.FrameCounter%4==1){
+                    const FVector Eye=View->ViewLocation,Aim=View->GetViewDirection();
+                    UE_LOG(LogTemp,Display,TEXT("STUDIO_MATERIAL_RENDER_FAMILY frame=%llu visual=%d buffer=%s fixed=%d ev=%.6f eye=%.4f,%.4f,%.4f aim=%.7f,%.7f,%.7f"),
+                        Family.FrameCounter,int32(Family.EngineShowFlags.VisualizeBuffer),*View->CurrentBufferVisualizationMode.ToString(),int32(Family.ExposureSettings.bFixed),Family.ExposureSettings.FixedEV100,Eye.X,Eye.Y,Eye.Z,Aim.X,Aim.Y,Aim.Z);
+                }
+#endif
+#if WITH_EDITOR
+        if(View&&MatchesTransport(Family)&&View->bIsGameView&&!View->bIsSceneCapture&&!View->bIsReflectionCapture&&
+           FParse::Param(FCommandLine::Get(),TEXT("StudioTemporal1600"))&&Family.FrameCounter%12==1){
+            const auto Primary=UE::FXRenderingUtils::GetRawViewRectUnsafe(*View).Size();const auto Output=View->UnscaledViewRect.Size();
+            const auto Target=Family.RenderTarget?Family.RenderTarget->GetSizeXY():FIntPoint::ZeroValue;
+            const auto* Upscaler=Family.GetTemporalUpscalerInterface();const auto& P=View->FinalPostProcessSettings;const auto& Flags=Family.EngineShowFlags;
+            const auto ReadCVar=[](const TCHAR* Key){const auto* V=IConsoleManager::Get().FindConsoleVariable(Key);return V?V->GetFloat():-1.f;};
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_TEMPORAL_RENDER frame=%llu primary=%d,%d output=%d,%d target=%d,%d secondary=%.6f aa=%d method=%d upscaler=%s history_pct=%.4f blur=%.6f blur_max=%.6f blur_show=%d blur_quality=%.0f dof_show=%d dof_quality=%.0f cut=%d gi=%d diffuse=%d direct=%d sky=%d fog=%d fixed=%d ev=%.6f hdr=%d hdr_target=%d format=%d gamut=%d"),
+                Family.FrameCounter,Primary.X,Primary.Y,Output.X,Output.Y,Target.X,Target.Y,Family.SecondaryViewFraction,int32(View->AntiAliasingMethod),int32(View->PrimaryScreenPercentageMethod),
+                Upscaler?Upscaler->GetDebugName():TEXT("none"),ReadCVar(TEXT("r.TSR.History.ScreenPercentage")),P.MotionBlurAmount,P.MotionBlurMax,int32(Flags.MotionBlur),ReadCVar(TEXT("r.MotionBlurQuality")),
+                int32(Flags.DepthOfField),ReadCVar(TEXT("r.DepthOfFieldQuality")),int32(View->bCameraCut),int32(Flags.GlobalIllumination),int32(Flags.LumenGlobalIllumination),int32(Flags.DirectLighting),int32(Flags.SkyLighting),int32(Flags.Fog),
+                int32(Family.ExposureSettings.bFixed),Family.ExposureSettings.FixedEV100,int32(Family.bIsHDR),Family.RenderTarget?int32(Family.RenderTarget->GetSceneHDREnabled()):-1,
+                Family.RenderTarget?int32(Family.RenderTarget->GetDisplayOutputFormat()):-1,Family.RenderTarget?int32(Family.RenderTarget->GetDisplayColorGamut()):-1);
+        }
+#endif
         if (View && View->Family==&Family && Family.EngineShowFlags.Rendering &&
             !Family.EngineShowFlags.HitProxies && View->bIsViewInfo && View->bIsGameView &&
             !View->bIsSceneCapture && !View->bIsReflectionCapture && !View->bIsPlanarReflection &&
@@ -126,6 +182,32 @@ public:
             // Reuse the eye-adaptation history. No synchronous GPU readback.
             if (View->State) Next.Luminance=View->GetLastAverageSceneLuminance();
             Next.Forest=Meter.Get(*View);
+#if WITH_EDITOR
+            if(MatchesTransport(Family)&&View->State)
+            {
+                const auto& P=View->FinalPostProcessSettings;const auto& Flags=Family.EngineShowFlags;
+                if(Family.FrameCounter%24==1)
+                    UE_LOG(LogTemp,Display,TEXT("STUDIO_TRANSPORT_EYE frame=%llu fixed=%d fixed_ev=%.6f direct=%d gi=%d diffuse=%d sky=%d fog=%d method=%d bias=%.6f min=%.6f max=%.6f highlight=%.6f shadow=%.6f bloom=%.6f pre=%.9g previous_exposure=%.9g previous_luminance=%.9g"),
+                        Family.FrameCounter,int32(Family.ExposureSettings.bFixed),Family.ExposureSettings.FixedEV100,int32(Flags.DirectLighting),int32(Flags.GlobalIllumination),
+                        int32(Flags.LumenGlobalIllumination),int32(Flags.SkyLighting),int32(Flags.Fog),int32(P.AutoExposureMethod),P.AutoExposureBias,
+                        P.AutoExposureMinBrightness,P.AutoExposureMaxBrightness,P.LocalExposureHighlightContrastScale,P.LocalExposureShadowContrastScale,P.BloomIntensity,
+                        View->State->GetPreExposure(),View->GetLastEyeAdaptationExposure(),View->GetLastAverageSceneLuminance());
+                const auto& S=Next.Forest;
+                if(S.Frame&&S.Frame>=TransportStart&&S.Frame<=Family.FrameCounter&&Family.FrameCounter-S.Frame<=10)
+                {
+                    auto& A=Next.Transport;A.Epoch=TransportEpoch;A.EyeFrame=Family.FrameCounter;
+                    A.Mask=uint32(Flags.DirectLighting)|(uint32(Flags.GlobalIllumination)<<1)|(uint32(Flags.LumenGlobalIllumination)<<2)|(uint32(Flags.SkyLighting)<<3)|(uint32(Flags.Fog)<<4);
+                    A.Fixed=Family.ExposureSettings.bFixed;A.FixedEV=Family.ExposureSettings.FixedEV100;A.Pre=View->State->GetPreExposure();
+                    A.PreviousExposure=View->GetLastEyeAdaptationExposure();A.PreviousLuminance=View->GetLastAverageSceneLuminance();A.Scene=S;
+                }
+                if(S.Frame&&S.Frame>=TransportStart&&S.Frame>TransportLastSample&&S.Frame<=Family.FrameCounter&&Family.FrameCounter-S.Frame<=10)
+                {
+                    TransportLastSample=S.Frame;
+                    if(S.Frame%24<3)UE_LOG(LogTemp,Display,TEXT("STUDIO_TRANSPORT_SCENE frame=%llu observed=%llu pre=%.9g eye=%.4f,%.4f,%.4f aim=%.7f,%.7f,%.7f p10=%.9g p50=%.9g p90=%.9g ground75=%.9g centre75=%.9g dark=%.6f open=%.6f lit=%.6f"),
+                        S.Frame,Family.FrameCounter,S.Pre,S.Eye.X,S.Eye.Y,S.Eye.Z,S.Aim.X,S.Aim.Y,S.Aim.Z,S.Low,S.Mid,S.High,S.Ground,S.Centre,S.Dark,S.Open,S.Lit);
+                }
+            }
+#endif
             Next.Frame=Family.FrameCounter;
             Next.Target=Family.RenderTarget;
             Next.Scene=Family.Scene;
@@ -139,7 +221,11 @@ public:
         Gate.Unlock();
     }
 
-    bool Read(FIntPoint& Primary,FIntPoint& Output,float* Light=nullptr,FForestReading* Forest=nullptr)
+    bool Read(FIntPoint& Primary,FIntPoint& Output,float* Light=nullptr,FForestReading* Forest=nullptr
+#if WITH_EDITOR
+              ,FStudioTransportSample* Transport=nullptr
+#endif
+              )
     {
         const auto* Client=LocalViewport();
         if (!Client || !Gate.TryLock()) return false;
@@ -156,6 +242,9 @@ public:
         if (Light) *Light=Sample.Luminance;
         if (Forest && Sample.Forest.Frame && Sample.Forest.Frame<=Now && Now-Sample.Forest.Frame<=10)
             *Forest=Sample.Forest;
+#if WITH_EDITOR
+        if(Transport)*Transport=Sample.Transport;
+#endif
         Primary=Sample.Input;
         Output=Sample.Output;
         return true;
@@ -209,6 +298,13 @@ FForestReading SampleForest()
     return Result;
 }
 
+#if WITH_EDITOR
+bool ReadStudioTransport(uint32 ExpectedEpoch,FStudioTransportSample& Out)
+{
+    check(IsInGameThread());Out={};FIntPoint P,O;
+    return ExpectedEpoch&&DeviceRaster&&DeviceRaster->Read(P,O,nullptr,nullptr,&Out)&&Out.Epoch==ExpectedEpoch&&Out.Scene.Frame&&Out.EyeFrame>=Out.Scene.Frame;
+}
+#endif
 float LastLuminance()
 {
     check(IsInGameThread());

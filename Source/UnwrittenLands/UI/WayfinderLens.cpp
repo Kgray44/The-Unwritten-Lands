@@ -1,4 +1,5 @@
 #include "WayfinderLens.h"
+#include "../WildwoodStudio/StudioLightingStudy.h"
 #include "HighwoodSky.h"
 #include "../Radiance/Raster.h"
 #include "FieldVideo.h"
@@ -78,19 +79,6 @@ bool UWayfinderLens::ModifyCamera(float DeltaTime, FMinimalViewInfo& View)
         for (TActorIterator<AIsland> It(PC->GetWorld()); It; ++It) { Coast = *It; break; }
     const float Sun = Coast.IsValid() ? Coast->DaylightWeight() : 0.f;
     auto& Grade = View.PostProcessSettings;
-    if (Sun > 0.f)
-    {
-        View.PostProcessBlendWeight = 1.f;
-        Grade.bOverride_AutoExposureBias = true;
-        Grade.AutoExposureBias += Sun * Options.DaylightTenths * .1f;
-        Grade.bOverride_LocalExposureHighlightContrastScale = true;
-        Grade.LocalExposureHighlightContrastScale = FMath::Lerp(Grade.LocalExposureHighlightContrastScale,.60f,Sun);
-        Grade.bOverride_LocalExposureShadowContrastScale = true;
-        // Match the night meter at handoff so the canopy never snaps darker.
-        Grade.LocalExposureShadowContrastScale = FMath::Lerp(.67f,.73f,Sun);
-        Grade.bOverride_BloomIntensity = true;
-        Grade.BloomIntensity = FMath::Lerp(Grade.BloomIntensity,.15f,Sun);
-    }
     // Only change the transient view. The shared spring arm, camera component,
     // reference views and Core's inspection target retain their own values.
     const bool OnPawn = PC->GetPawn() && PC->GetViewTarget() == PC->GetPawn();
@@ -136,6 +124,19 @@ bool UWayfinderLens::ModifyCamera(float DeltaTime, FMinimalViewInfo& View)
     {
         const auto* Bench = PC->GetWorld()->GetSubsystem<UWindwardWorkshop>();
         if (Bench && Bench->OwnsView(*PC)) Target = EBlurView::Workshop;
+    }
+    if (Sun > 0.f && !WildwoodStudio::PreserveReferenceGrade(*PC,View,WalkingLens))
+    {
+        View.PostProcessBlendWeight = 1.f;
+        Grade.bOverride_AutoExposureBias = true;
+        Grade.AutoExposureBias += Sun * Options.DaylightTenths * .1f;
+        Grade.bOverride_LocalExposureHighlightContrastScale = true;
+        Grade.LocalExposureHighlightContrastScale = FMath::Lerp(Grade.LocalExposureHighlightContrastScale,.60f,Sun);
+        Grade.bOverride_LocalExposureShadowContrastScale = true;
+        // Match the night meter at handoff so the canopy never snaps darker.
+        Grade.LocalExposureShadowContrastScale = FMath::Lerp(.67f,.73f,Sun);
+        Grade.bOverride_BloomIntensity = true;
+        Grade.BloomIntensity = FMath::Lerp(Grade.BloomIntensity,.15f,Sun);
     }
     static const bool Shoulder=Radiance::ForestSun::Extra(TEXT("RadianceShoulder"));
     if (Shoulder && WalkingLens && Coast.IsValid() && Coast->IsWildwood() &&
