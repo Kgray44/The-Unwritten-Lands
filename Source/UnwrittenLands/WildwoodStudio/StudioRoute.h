@@ -38,7 +38,7 @@ inline bool LocalPreviewCommandScope()
     // Private diagnostics remain distinct. Explicitly reject contradictory
     // art, renderer perturbations, physics or material experiment switches.
     for(const TCHAR* Flag:{TEXT("WildwoodStudioGroundTrial"),TEXT("StudioGroundEcologyV2"),TEXT("StudioGroundEcologyV3"),TEXT("StudioGroundWeightsA"),TEXT("StudioGroundWeightsB"),
-        TEXT("StudioGroundArtTrial"),TEXT("StudioGroundArtVariations"),TEXT("StudioGroundAccentPositions"),TEXT("StudioGroundAccentMacro"),TEXT("StudioMossColonies"),TEXT("StudioLitterDrifts"),TEXT("StudioSlopePockets"),TEXT("StudioSteepSlopeMaterial"),TEXT("StudioWaterWeatherWitness"),TEXT("StudioTemporal1600"),TEXT("WildwoodStudioWaterOpticsTrial"),TEXT("StudioReferenceKey"),TEXT("StudioReferenceGrade"),TEXT("StudioReferenceVolume"),
+        TEXT("StudioGroundArtTrial"),TEXT("StudioGroundArtVariations"),TEXT("StudioGroundAccentPositions"),TEXT("StudioGroundAccentMacro"),TEXT("StudioMossColonies"),TEXT("StudioLitterDrifts"),TEXT("StudioSlopePockets"),TEXT("StudioSteepSlopeMaterial"),TEXT("StudioWaterWeatherWitness"),TEXT("StudioTemporal1600"),TEXT("WildwoodStudioWaterOpticsTrial"),TEXT("WildwoodStudioWaterOpticsV2Trial"),TEXT("StudioReferenceKey"),TEXT("StudioReferenceGrade"),TEXT("StudioReferenceVolume"),
         TEXT("StudioTransportSequence"),TEXT("StudioCC0Production"),TEXT("StudioWindOptical"),TEXT("StudioLumenGeometryDiagnostics"),TEXT("StudioWoodOcclusionTrial"),TEXT("StudioCC0AssetsReview"),TEXT("StudioMaterialMatched"),TEXT("StudioSlopeShelves")})if(FParse::Param(Args,Flag))return false;
     FString Value;
     if(FParse::Value(Args,TEXT("StudioLightTransport="),Value)||FParse::Value(Args,TEXT("StudioFixedEV="),Value))return false;
