@@ -35,8 +35,11 @@ def plan(report,source,alpha,expected):
         B.require(used==stats['triangles']==len(corners)<=M.CELL_CAP and all(n in stats['source_variants'] and stats['source_variants'][n]>0 for n in M.NAMES),'complete real triangle palette')
         lo=[min(c[0][i] for t in corners for c in t) for i in range(3)];hi=[max(c[0][i] for t in corners for c in t) for i in range(3)]
         B.require(abs(lo[2])<=1.e-10 and hi[2]<=9.7751,'actual source bounds')
+        radius=max(math.hypot(c[0][0],c[0][1])*.01 for t in corners for c in t)
+        max_offset=max(math.dist(r['nominal_m'],q) for r in roots for q in r['actual_bottom_m'])
+        B.require(radius+.003<=.80 and max_offset<=.028251,'same physical clearance/actual heel envelope')
         index=len(parts);name=f'SM_BermudaMediumSwardRootUV_CPU_{index:02d}'
-        spec=dict(name=name,package='/Game/Foundry/StudioMeadowPrototype/BermudaPatch/MediumSward/'+name,seed=result['seed'],stats=stats,reference=corners,attrs=attributes,roots=roots,source_vertices=len(distinct),bounds_min_cm=lo,bounds_max_cm=hi,root_denominator=DEN)
+        spec=dict(name=name,package='/Game/Foundry/StudioMeadowPrototype/BermudaPatch/MediumSward/'+name,seed=result['seed'],stats=stats,reference=corners,attrs=attributes,roots=roots,source_vertices=len(distinct),bounds_min_cm=lo,bounds_max_cm=hi,native_static_radius_m=radius,native_clearance_radius_m=radius+.003,max_actual_bottom_offset_m=max_offset,root_denominator=DEN)
         parts.append((spec,rows,blades))
     B.require(len(parts)==2,'exact two distinct source cells');return parts
 

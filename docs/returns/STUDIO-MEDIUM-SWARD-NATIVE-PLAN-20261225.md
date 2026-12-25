@@ -13,3 +13,7 @@ This is an opt-in source-only successor, not a new playable forest release. Prev
 5. Future wider coverage requires distinct real source-preserving lower-detail variants (intact blade subsets retaining root metadata and alpha/PBR) with measured projected coverage and transition. Do not simply enlarge cells, decimate roots, stretch mesh, add static opaque carpets or infer optical density from root counts. Exact renderer frame pacing/streaming and full geographic distribution remain separate acceptance gates.
 
 The C++ pilot fixture and native author are prepared but not compiled or run here. Python source and rejection tests only; synthetic tests are not native proof.
+
+## Actual corrected raw source (not native)
+
+2026-12-25 private raw report SHA256 789b0cf6ad7576506e1673585eddf5b43daf9786a3e51411e53c0aff556e82a6: actual corrected source 2498/2280 roots, 28,208/26,348 triangles, .33277225/.30556875 square metres projected masked union, 52.31%/52.12% over irregular support. Independent full spatial root-pair audit found zero below 8 mm, minima 8.00279288/8.00279240 mm. Source corner plan independently matched all 29,858/27,768 distinct positions, actual static radii .588542494/.582206858m and maximum true nominal-bottom offset .0282508625m. Conservative clearance adds 3mm; no native fit or render claimed. Loss vs rejected raw coverage 1.27%/7.65%, triangle cost reduced 5.92%/12.12%; four-cell near maximum remains only ~1.33m² raw projection, not a meadow. Native author still unrun.

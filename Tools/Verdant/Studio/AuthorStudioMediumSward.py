@@ -51,7 +51,9 @@ def verify(u,editor,m,old,native,mesh,mat,spec):
  req(roots==set(spec['roots'])==set(bottoms),'all actual zero-height source roots')
  for rid,points in bottoms.items():
   expected=spec['roots'][rid]['actual_bottom_m'];req(len(points)==len(expected) and all(any(math.dist(p,q)<=2.e-7 for q in expected) for p in points),'all actual bottom coordinates')
- dm.reset();return dict(package=mesh.get_path_name(),geometry=proof,actual_bounds_min_cm=lo,actual_bounds_max_cm=hi,root_count=len(roots),zero_height_roots=len(bottoms),root_denominator=DEN,max_root_uv_error=maxerr,allow_cpu_access=True,actual_runtime_cpu_render_buffer='NOT_RUN',actual_rendered_motion='NOT_RUN')
+ radius=max(math.hypot(c[0][0],c[0][1])*.01 for t in actual for c in t)
+ req(abs(radius-spec['native_static_radius_m'])<=2.e-7 and spec['native_clearance_radius_m']==spec['native_static_radius_m']+.003,'actual native clearance envelope')
+ dm.reset();return dict(package=mesh.get_path_name(),geometry=proof,native_static_radius_m=radius,clearance_radius_m=spec['native_clearance_radius_m'],actual_bounds_min_cm=lo,actual_bounds_max_cm=hi,root_count=len(roots),zero_height_roots=len(bottoms),root_denominator=DEN,max_root_uv_error=maxerr,allow_cpu_access=True,actual_runtime_cpu_render_buffer='NOT_RUN',actual_rendered_motion='NOT_RUN')
 
 def import_source(u,editor,m,native,old,spec,mat):
  req(not u.EditorAssetLibrary.does_asset_exist(spec['package']),'fresh native mesh only');ui=u.FbxImportUI()
