@@ -1,6 +1,6 @@
 #pragma once
 #include "BermudaMicroPatch.h"
-#include <map>
+#include <unordered_map>
 
 namespace WildwoodStudio::Ecology::BermudaOrganicBeds
 {
@@ -34,7 +34,8 @@ inline std::vector<Point> RootPoints(const BermudaMicroPatch::Seat& S,const Berm
 class RootIndex
 {
     using Key=std::pair<int,int>;
-    std::map<Key,std::vector<Point>> Cells;
+    struct KeyHash {std::size_t operator()(const Key& K)const noexcept{return std::size_t(ForestArt::Mix((std::uint64_t(std::uint32_t(K.first))<<32)|std::uint32_t(K.second)));}};
+    std::unordered_map<Key,std::vector<Point>,KeyHash> Cells;
     static Key Cell(const Point& P){return {int(std::floor(P[0]/MinRootSeparationM)),int(std::floor(P[1]/MinRootSeparationM))};}
 public:
     bool Clears(const std::vector<Point>& Points)const
@@ -47,6 +48,41 @@ public:
     }
     void Add(const std::vector<Point>& Points){for(const auto& P:Points)Cells[Cell(P)].push_back(P);}
 };
+// Conservative ordered canonical spatial broad phase. The actual clearance
+// callback still performs its original role/footprint/heel test. No unordered
+// iteration determines a candidate or first blocker; cells are append-only in
+// original canonical vector order and queried by exact signed coordinates.
+class CanonicalClearanceIndex
+{
+    using Key=std::pair<int,int>;
+    struct KeyHash {std::size_t operator()(const Key& K)const noexcept{return std::size_t(ForestArt::Mix((std::uint64_t(std::uint32_t(K.first))<<32)|std::uint32_t(K.second)));}};
+    std::unordered_map<Key,std::vector<std::size_t>,KeyHash> Cells;
+    std::vector<std::size_t> All,Empty;
+    double MaxR=0.;bool Use=false;
+    static constexpr double Step=2.;
+    static Key Cell(double X,double Y){return {int(std::floor(X/Step)),int(std::floor(Y/Step))};}
+public:
+    CanonicalClearanceIndex(const std::vector<ForestArt::Placement>& Plants,const ForestArt::CrownMetrics& Metrics,double Radius,bool Enabled):MaxR(Radius),Use(Enabled)
+    {
+        All.reserve(Plants.size());for(std::size_t I=0;I<Plants.size();++I)All.push_back(I);
+        if(!Use||!std::isfinite(MaxR)||MaxR<=0.||MaxR>.4){Use=false;return;}
+        for(std::size_t I=0;I<Plants.size();++I){const auto& P=Plants[I];double Foot=P.HeelRadiusM,Reach=Foot+.15;
+          if(!ForestArt::Mature(P.Kind)&&!ForestArt::Young(P.Kind)){
+            if(const auto* A=Metrics.Scan(P.Kind,P.Variant))Foot=std::max(Foot,.5*std::hypot(A->WidthM,A->DepthM)*P.Scale);
+            Foot=std::max(Foot,std::hypot(P.HalfLengthM,P.HalfWidthM));Reach=Foot+.025;
+          }
+          // Invalid/extreme values conservatively disable the optimization.
+          if(!std::isfinite(P.X+P.Y+P.HeelRadiusM+P.Scale+P.HalfLengthM+P.HalfWidthM+Reach)||std::abs(P.X)>256.||std::abs(P.Y)>256.||Reach<0.||Reach>32.){Use=false;Cells.clear();return;}
+          const double R=Reach+MaxR+.000001;const auto Lo=Cell(P.X-R,P.Y-R),Hi=Cell(P.X+R,P.Y+R);
+          for(int Y=Lo.second;Y<=Hi.second;++Y)for(int X=Lo.first;X<=Hi.first;++X)Cells[{X,Y}].push_back(I);
+        }
+    }
+    const std::vector<std::size_t>& Query(double X,double Y,double R)const
+    {
+        if(!Use||!std::isfinite(X+Y+R)||R<0.||R>MaxR||std::abs(X)>256.||std::abs(Y)>256.)return All;
+        const auto I=Cells.find(Cell(X,Y));return I==Cells.end()?Empty:I->second;
+    }
+};
 template<class Sampler,class LightAt,class PatchAt,class ClearPatch,class ClearRoot>
 Plan Build(int TileX,int TileY,std::uint64_t Seed,const BermudaMicroPatch::Source& Data,bool Enabled,const Sampler& Sample,const LightAt& Light,const PatchAt& Patch,const ClearPatch& Clear,const ClearRoot& RootClear)
 {
@@ -54,7 +90,7 @@ Plan Build(int TileX,int TileY,std::uint64_t Seed,const BermudaMicroPatch::Sourc
     Plan Out;if(!Enabled||!Valid(Data))return Out;auto& P=Out.Placement;
     if(TileX< -16||TileX>=16||TileY< -16||TileY>=16)return Out;
     const double MinX=TileX*ForestArt::TileM,MinY=TileY*ForestArt::TileM,MaxX=MinX+ForestArt::TileM,MaxY=MinY+ForestArt::TileM;
-    std::vector<Seat> Candidates;
+    struct Ranked {Seat Item;double Rank=0.;};std::vector<Ranked> Candidates;
     for(int J=int(std::ceil(MinY/PitchM));J*PitchM<MaxY;++J)for(int I=int(std::ceil(MinX/PitchM));I*PitchM<MaxX;++I){
       const auto Key=ForestArt::Mix(Seed^ForestArt::Mix(std::uint64_t(std::uint32_t(I)))^ForestArt::Mix(std::uint64_t(std::uint32_t(J))<<32)^0x13cd8920cfbd823full);
       // Native 25cm core cell, same 1:1 source scale and no invented blades.
@@ -69,13 +105,12 @@ Plan Build(int TileX,int TileY,std::uint64_t Seed,const BermudaMicroPatch::Sourc
       // with a separate random coin flip. Target is still the real habitat field.
       const double Yaw=2.*ForestArt::Pi*ForestArt::Region(X,Y,3.1,Seed,0xad849ull)+.08*(2.*ForestArt::Unit(Key^4ull)-1.);
       Seat S;const auto Status=FitAt(Part,Key?Key:1ull,X,Y,Yaw,Weight,Sample,Light,Patch,Clear,RootClear,S);
-      switch(Status){case Disposition::Accepted:Candidates.push_back(S);break;case Disposition::Habitat:++P.HabitatRejected;++Out.HardHabitatRejected;break;case Disposition::Fit:++P.FitRejected;break;case Disposition::Clearance:++P.ClearanceRejected;break;}
+      switch(Status){case Disposition::Accepted:Candidates.push_back({S,BedOccupancy(S.Pose.Habitat)-Field});break;case Disposition::Habitat:++P.HabitatRejected;++Out.HardHabitatRejected;break;case Disposition::Fit:++P.FitRejected;break;case Disposition::Clearance:++P.ClearanceRejected;break;}
     }
-    std::sort(Candidates.begin(),Candidates.end(),[&](const Seat& A,const Seat& B){
-      const double RA=BedOccupancy(A.Pose.Habitat)-BedField(A.Pose.X,A.Pose.Y,Seed),RB=BedOccupancy(B.Pose.Habitat)-BedField(B.Pose.X,B.Pose.Y,Seed);
-      return RA==RB?A.Pose.Id<B.Pose.Id:RA>RB;});
+    std::sort(Candidates.begin(),Candidates.end(),[](const Ranked& A,const Ranked& B){
+      return A.Rank==B.Rank?A.Item.Pose.Id<B.Item.Pose.Id:A.Rank>B.Rank;});
     RootIndex Roots;
-    for(const auto& S:Candidates){
+    for(const auto& Candidate:Candidates){const auto& S=Candidate.Item;
       const auto Points=RootPoints(S,Data.Part[S.Variant]);
       // Only same-species blade overhang may interleave. Every nominal AND
       // actual bottom root is spatially indexed; no root discs overlap.
