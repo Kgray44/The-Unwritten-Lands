@@ -1,0 +1,15 @@
+# Hanami authoring STUDY on an existing Studio terrain; not Rosewater Hollow's lake or a new destination.
+# Background stays canonical. The signature lineage ID 1001 is a proposal only, no admitted cherry asset.
+biome-map 1 hanami-sheltered-shore-study
+region 7 dark-woodland background 0 0 0 0 0 1 .65 -.8 .6 .28 86
+# Near the known physical Bank corridor. Terrain owner still decides dry contact, substrate, slope and shelter.
+region 9 sheltered-blossom local 32 24 16 84 8 2.5 .68 -.8 .6 .22 88
+# Exposed shoulder remains a legitimate thinning/open transition rather than blanket flowers.
+region 13 high-meadow-transition local -100 80 22 80 6 -1.3 .43 -.6 -.8 .84 40
+# Existing old growth still carries age/density/roots/moss; mature hardwood is deliberately unbound.
+family sheltered-blossom old-growth 26 65 7 2 95 88 92 47 14 34 98 80 77
+family sheltered-blossom hardwood 14 77 7 2 78 80 84 65 24 42 98 55 65
+family sheltered-blossom mixed 32 50 15 3 62 75 69 66 35 46 90 52 54
+family sheltered-blossom young 15 48 33 4 15 96 78 96 36 68 45 43 23
+family sheltered-blossom riparian 22 35 8 35 60 68 65 91 48 82 68 76 85
+accent sheltered-blossom 1001 .78 5 22 .25
