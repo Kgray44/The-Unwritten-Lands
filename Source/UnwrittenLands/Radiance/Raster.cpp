@@ -148,7 +148,8 @@ public:
         FRasterSample Next;
         const FSceneView* View=Family.Views.Num()==1 ? Family.Views[0] : nullptr;
 #if WITH_EDITOR
-                if(View&&View->Family==&Family&&View->bIsViewInfo&&View->bIsGameView&&!View->bIsSceneCapture&&!View->bIsReflectionCapture&&MatchesTransport(Family)&&(FParse::Param(FCommandLine::Get(),TEXT("StudioMaterialMatched"))||FParse::Param(FCommandLine::Get(),TEXT("StudioGroundTransmissionWitness")))&&Family.FrameCounter%4==1){
+                if(View&&View->Family==&Family&&View->bIsViewInfo&&View->bIsGameView&&!View->bIsSceneCapture&&!View->bIsReflectionCapture&&MatchesTransport(Family)&&(FParse::Param(FCommandLine::Get(),TEXT("StudioMaterialMatched"))||FParse::Param(FCommandLine::Get(),TEXT("StudioGroundTransmissionWitness"))||
+                    (FParse::Param(FCommandLine::Get(),TEXT("StudioFernTransmissionMotion"))&&FString(FCommandLine::Get()).Contains(TEXT("StudioFernMotionBuffer="))))&&Family.FrameCounter%4==1){
                     const FVector Eye=View->ViewLocation,Aim=View->GetViewDirection();
                     UE_LOG(LogTemp,Display,TEXT("STUDIO_MATERIAL_RENDER_FAMILY frame=%llu visual=%d buffer=%s fixed=%d ev=%.6f eye=%.4f,%.4f,%.4f aim=%.7f,%.7f,%.7f"),
                         Family.FrameCounter,int32(Family.EngineShowFlags.VisualizeBuffer),*View->CurrentBufferVisualizationMode.ToString(),int32(Family.ExposureSettings.bFixed),Family.ExposureSettings.FixedEV100,Eye.X,Eye.Y,Eye.Z,Aim.X,Aim.Y,Aim.Z);
