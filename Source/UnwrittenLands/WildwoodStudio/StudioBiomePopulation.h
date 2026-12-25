@@ -9,22 +9,25 @@ namespace WildwoodStudio::BiomePopulation
 class Frozen
 {
     std::optional<BiomeRecipe::Recipe> Data;
-    std::uint64_t Key=0;
+    std::uint64_t Key=0,MapSeedKey=0;
     std::uint32_t AdmittedSignature=0;
+    bool RootedCompetition=false;
 public:
-    bool Begin(const BiomeRecipe::Recipe& In,const TerrainRecipe& Terrain,std::uint32_t SignatureLineage=0){
+    bool Begin(const BiomeRecipe::Recipe& In,const TerrainRecipe& Terrain,std::uint32_t SignatureLineage=0,bool ExplicitRootedCompetition=false){
         if(Data||(SignatureLineage&&SignatureLineage!=BiomeRecipe::SignatureLineage::YoshinoCherry))return false; // no unknown lineage becomes Yoshino
         const auto Id=In.Fingerprint(Terrain);
         if(!Id)return false;
-        Data=In;Key=*Id;AdmittedSignature=SignatureLineage;return true;
+        if(ExplicitRootedCompetition&&(In.Name!="rosewater-hollow-v4"&&In.Name!="rosewater-hollow-v5"&&In.Name!="rosewater-hollow-v6"))return false;
+        if(ExplicitRootedCompetition&&SignatureLineage!=BiomeRecipe::SignatureLineage::YoshinoCherry)return false;
+        Data=In;MapSeedKey=*Id;Key=ExplicitRootedCompetition&&In.Name=="rosewater-hollow-v6"?Mix64(*Id^UINT64_C(0x48da31c5e2697fb1)):ExplicitRootedCompetition&&In.Name=="rosewater-hollow-v5"?Mix64(*Id^UINT64_C(0x52efd35117cb6591)):*Id;AdmittedSignature=SignatureLineage;RootedCompetition=ExplicitRootedCompetition;return true;
     }
     bool Active()const{return Data.has_value();}
     std::uint64_t Fingerprint()const{return Key;}
-    std::uint64_t Seed(std::uint64_t TerrainSeed)const{return Active()?Mix64(TerrainSeed^Key^UINT64_C(0x3f61d267aeee9813)):TerrainSeed;}
+    std::uint64_t Seed(std::uint64_t TerrainSeed)const{return Active()?Mix64(TerrainSeed^MapSeedKey^UINT64_C(0x3f61d267aeee9813)):TerrainSeed;}
     // Actual terrain contact/height/normal are never overwritten by ecology.
     // Moisture/exposure are the existing physical habitat; new canopy and
     // fern potentials are proposal signals only for the population sampler.
-    ForestArt::Site Sample(const TerrainField& Field,double X,double Y,const TerrainSample& Physical)const{
+    ForestArt::Site Sample(const TerrainField& Field,double X,double Y,const TerrainSample& Physical,bool ApplySpringFloor=true)const{
         auto Out=ForestArt::FromTerrain(Physical);
         if(!Active())return Out;
         const auto S=Data->Sample(Field,X,Y,Physical);
@@ -45,7 +48,7 @@ public:
             const double Light=std::clamp(double(C.Exposure)*(1.-double(C.Closure)*.55),0.,1.);
             const double Soil=std::clamp((1.-Physical.RockPotential)*(.45+.55*Physical.Moisture),0.,1.);
             Out.Biome.Flower=std::clamp(Soil*(.30+.70*Light),0.,1.);
-            if(HanamiSpringFloor::Named(Data->Name)){
+            if(ApplySpringFloor&&HanamiSpringFloor::Named(Data->Name)){
                 double Strength=0.;for(std::size_t I=0;I<S.RegionCount;++I)
                     Strength+=S.RegionWeights[I].Weight*HanamiSpringFloor::RegionStrength(S.RegionWeights[I].RegionId);
                 Strength=std::clamp(Strength,0.,1.);Out.Biome.HanamiFloor=Strength;
@@ -61,6 +64,27 @@ public:
                 Out.Biome.Shrub=Mix(Out.Biome.Shrub,std::clamp(.18+.82*W.Shrub,0.,1.),Strength);
                 Out.Biome.Moss=Mix(Out.Biome.Moss,std::clamp(.18+.82*W.Moss,0.,1.),Strength);
                 Out.Biome.Litter=Mix(Out.Biome.Litter,std::clamp(.20+.80*W.Litter,0.,1.),Strength);
+            }
+            if(RootedCompetition&&Admitted>0.&&C.Hardwood>0.){
+                // Separate continuous authored core influence from habitat
+                // viability. Competition may reserve available HARDWOOD
+                // only, never move wetwood/soil/water or manufacture biomass.
+                double Intent=0.;
+                for(std::size_t I=0;I<S.RegionCount;++I)for(std::size_t J=0;J<Data->Size;++J){
+                    const auto& D=Data->Regions[J].Definition;
+                    if(D.RegionId==S.RegionWeights[I].RegionId&&D.Accent.LineageId==AdmittedSignature&&D.Accent.ShareOfHardwood>=.95)
+                        Intent=std::max(Intent,S.RegionWeights[I].Weight);
+                }
+                const double Viable=std::clamp((Admitted/double(C.Hardwood)-.18)/.52,0.,1.);
+                const double Local=std::clamp((Intent-.42)/.33,0.,1.);
+                Out.Biome.SignatureCore=Local*Local*(3.-2.*Local)*Viable;
+                // Intent is separate from absolute hardwood mass; actual
+                // admitted lineage, woodland density and rooted seats remain required.
+                if(Data->Name=="rosewater-hollow-v6"){
+                    const double Habitat=std::clamp((Admitted/double(C.Hardwood)-.12)/.32,0.,1.);
+                    const double Woodland=std::clamp((double(C.Density)-.14)/.20,0.,1.);
+                    Out.Biome.SignatureGroveIntent=Intent*Habitat*Woodland;
+                }
             }
         }
         return Out;
