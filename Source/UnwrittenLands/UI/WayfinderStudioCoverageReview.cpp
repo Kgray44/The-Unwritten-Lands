@@ -87,6 +87,8 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     FString MaterialBuffer;const bool HasMaterialBuffer=FParse::Value(Args,TEXT("StudioMaterialBuffer="),MaterialBuffer);
     if(SurfaceReadback||HasMaterialBuffer){
         const FString ProfileName=FPaths::GetCleanFilename(Dir);
+        int32 SlopeMode=-1;const bool SlopeDiagnostic=FParse::Value(Args,TEXT("StudioSlopeDiagnosticMode="),SlopeMode);
+        const bool SlopeScope=ProfileName.StartsWith(TEXT("WayfinderTest-Studio-Coverage-SteepSlope-Diagnostic-"));
         const bool WaterSurface=ProfileName.StartsWith(TEXT("WayfinderTest-Studio-Coverage-WaterAB-SurfaceReadback-"));
         const bool LocalSpectrum=FParse::Param(Args,TEXT("WildwoodStudioWaterLocalAirSpectrumTrial"));
         const bool LocalAirWitness=FParse::Param(Args,TEXT("StudioWaterLocalAirWitness"));
@@ -106,6 +108,9 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             if(!FixedWaterWeather||!ExactWaterWeather||OtherWaterTrial||LocalSpectrum!=LocalAirWitness)AllowedTarget=false;
             FString LeafEndpoint;if(FParse::Param(Args,TEXT("StudioLeafTintWitness"))||FParse::Value(Args,TEXT("StudioLeafTintEndpoint="),LeafEndpoint))AllowedTarget=false;
         }else if(FixedWaterWeather||LocalSpectrum||LocalAirWitness||OtherWaterTrial)AllowedTarget=false;
+        if(SlopeDiagnostic||SlopeScope){
+            if(!SlopeDiagnostic||!SlopeScope||SlopeMode<0||SlopeMode>12||MaterialBuffer!=TEXT("BaseColor")||WaterSurface||FixedWaterWeather||LocalSpectrum||LocalAirWitness||OtherWaterTrial)AllowedTarget=false;
+        }
         FString Transport,FixedEV;
         const bool HasTransport=FParse::Value(Args,TEXT("StudioLightTransport="),Transport)&&Transport==TEXT("baseline");
         const bool HasFixedEV=FParse::Value(Args,TEXT("StudioFixedEV="),FixedEV)&&!FixedEV.IsEmpty();
@@ -113,7 +118,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         for(const TCHAR* Flag:{TEXT("StudioBiomePopulationTrial"),TEXT("StudioGroundEcologyV2"),TEXT("StudioGroundEcologyV3"),TEXT("StudioDirectKeyWitness"),TEXT("StudioHighlightContrastWitness"),TEXT("StudioGroundAccentMacro"),TEXT("StudioTemporal1600"),TEXT("StudioHydraulicWitness"),TEXT("StudioCanopyTransect"),TEXT("StudioSteepSlopeMaterial"),TEXT("StudioSteepSlopeMaterialV2"),TEXT("StudioSteepSlopeMaterialV3"),TEXT("StudioRockShelfReliefTrial"),TEXT("StudioSlopePockets"),TEXT("StudioGroundArtTrial")})UnrelatedTrial|=FParse::Param(Args,Flag);
         if(!SurfaceReadback||!HasMaterialBuffer||!AllowedTarget||!MatchedMaterial||WeightDebug||UnrelatedTrial||WildwoodStudio::LocalPreviewRequested()||
             !HasTransport||!HasFixedEV||!FParse::Param(Args,TEXT("WildwoodStudioGroundTrial"))||!FParse::Param(Args,TEXT("StudioLightingReadback"))||
-            !FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))||!(WaterSurface||ProfileName.StartsWith(TEXT("WayfinderTest-Studio-Coverage-SurfaceReadback-")))){
+            !FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))||!(SlopeScope||WaterSurface||ProfileName.StartsWith(TEXT("WayfinderTest-Studio-Coverage-SurfaceReadback-")))){
             UE_LOG(LogTemp,Error,TEXT("STUDIO_COVERAGE FAIL reason=invalid_surface_readback_scope"));FPlatformMisc::RequestExitWithStatus(false,1);return false;
         }
     }

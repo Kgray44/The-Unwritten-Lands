@@ -509,6 +509,17 @@ bool AIsland::BuildStudio()
     if(FParse::Param(FCommandLine::Get(),TEXT("StudioSlopeFaceWitness"))&&!WildwoodStudio::SlopeFaceWitness(Surface->GetProcMeshSection(0)))return false;
     if(!ValidateAdaptiveCollision(Run,Plan,*Surface))return false;
     Soil=Surface->CreateDynamicMaterialInstance(0,ForestSoil);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    int32 SlopeMode=-1;
+    if(FParse::Value(FCommandLine::Get(),TEXT("StudioSlopeDiagnosticMode="),SlopeMode)){
+        if(!Soil||SlopeMode<0||SlopeMode>12)return false;
+        Soil->SetScalarParameterValue(TEXT("StudioSlopeDiagnosticMode"),float(SlopeMode));
+        float ActualSlopeMode=-1.;
+        if(!Soil->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioSlopeDiagnosticMode")),ActualSlopeMode)||ActualSlopeMode!=float(SlopeMode))return false;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_SLOPE_DIAGNOSTIC_ACTUAL mode=%d actual_scalar=%.0f material=%s world_origin_cm=%.3f,%.3f,%.3f geometry=unchanged readback_only=1"),SlopeMode,ActualSlopeMode,*Soil->GetMaterial()->GetPathName(),GetActorLocation().X,GetActorLocation().Y,GetActorLocation().Z);
+    }
+#endif
+
     const double CollisionFinished=FPlatformTime::Seconds();
 
     // Exact shared hydraulic mesh, clipped at native terrain depth zero.
