@@ -65,15 +65,24 @@ struct FQueue
         for(int32 I=Pending.Num()-1;I>=0;--I)if(Pending[I]->Current.Frame<Frame&&Pending[I]->Ready()){Pending[I]->Commit();Pending.RemoveAtSwap(I);}
         if(!Requested())return;
         const uint32 Key=V.GetViewKey();
-        if(!Key||V.GetFeatureLevel()<ERHIFeatureLevel::SM5||!V.ViewMatrices.IsPerspectiveProjection()||V.StereoPass!=EStereoscopicPass::eSSP_FULL)return;
+        // Bounded early-window rejection diagnostics, not an altered admission rule.
+        const auto GateReason=[&](const TCHAR* Reason,uint64 PriorFrame=0){
+            if(Phase.Serial&&Frame>=Phase.Start&&Frame-Phase.Start<=16)
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_TEMPORAL_VELOCITY_ADMISSION phase=%s serial=%llu family_frame=%llu owner_frame=%llu start=%llu previous_observed=%llu key=%u stereo=%d perspective=%d feature=%d cut=%d visual=%d pending=%d captures=%d reason=%s"),
+                    *Phase.Label,Phase.Serial,Frame,Phase.Frame,Phase.Start,PriorFrame,Key,int32(V.StereoPass),int32(V.ViewMatrices.IsPerspectiveProjection()),int32(V.GetFeatureLevel()),int32(V.bCameraCut),int32(V.Family->EngineShowFlags.VisualizeBuffer),Pending.Num(),Captures,Reason);
+        };
+        if(!Key||V.GetFeatureLevel()<ERHIFeatureLevel::SM5||!V.ViewMatrices.IsPerspectiveProjection()||V.StereoPass!=EStereoscopicPass::eSSP_FULL){GateReason(TEXT("view_identity"));return;}
         if(History.Num()>=4&&!History.Contains(Key))History.Reset();
         const FCameraSample Current{Frame,Key,Rect,V.ViewMatrices.GetWorldToView()*V.ViewMatrices.GetViewToClipNoAA(),V.ViewMatrices.GetWorldToClip(),V.ViewMatrices.GetTemporalAAJitter(),V.ViewLocation};
         auto& Last=History.FindOrAdd(Key);const FCameraSample Previous=Last;Last=Current;
-        if(!Phase.Serial||Phase.Frame!=Frame||V.bCameraCut||Previous.Frame+1!=Frame||Previous.Rect!=Rect||V.Family->EngineShowFlags.VisualizeBuffer)return;
+        if(!Phase.Serial)return;
+        if(Phase.Frame!=Frame){GateReason(TEXT("owner_family_frame_mismatch"),Previous.Frame);return;}
+        if(V.bCameraCut||Previous.Frame+1!=Frame||Previous.Rect!=Rect||V.Family->EngineShowFlags.VisualizeBuffer){GateReason(TEXT("previous_view_or_cut"),Previous.Frame);return;}
         if(Serial!=Phase.Serial){Serial=Phase.Serial;Captures=0;}
         const uint64 Age=Frame-Phase.Start;
         // Six bounded reads, adjacent pairs at three actual primary-view heights.
-        if(Age<3||Age>12||!(Age==3||Age==4||Age==7||Age==8||Age==11||Age==12)||Captures>=6||Pending.Num()>=4)return;
+        if(Age<3||Age>12||!(Age==3||Age==4||Age==7||Age==8||Age==11||Age==12)||Captures>=6||Pending.Num()>=4){GateReason(TEXT("age_or_queue_capacity"),Previous.Frame);return;}
+        GateReason(TEXT("eligible"),Previous.Frame);
         const auto* Quality=IConsoleManager::Get().FindConsoleVariable(TEXT("r.MotionBlurQuality"));
         if(!Quality||Quality->GetInt()!=0||!FMath::IsNearlyZero(V.FinalPostProcessSettings.MotionBlurAmount)){
             UE_LOG(LogTemp,Error,TEXT("STUDIO_TEMPORAL_VELOCITY_DROP frame=%llu reason=motion_blur_not_zero"),Frame);return;}
