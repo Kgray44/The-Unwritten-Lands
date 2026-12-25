@@ -1160,6 +1160,68 @@ bool AIsland::StudioMixedWalkWitness(const FVector2D& LocalM,int32 SampleIndex) 
         const auto Top=Run.Mesh.Query(Layout.FallsTop.X,Layout.FallsTop.Y),Foot=Run.Mesh.Query(Layout.FallsFoot.X,Layout.FallsFoot.Y);
         if(!Top.Valid||!Foot.Valid||!Top.Wet||!Foot.Wet||Top.WaterM-Foot.WaterM<5.)return false;
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_WATER_HEAD top_m=%.6f foot_m=%.6f head_m=%.6f actual_contact=1 flow_solved=0"),Top.WaterM,Foot.WaterM,Top.WaterM-Foot.WaterM);
+        // Separate strict optional survey. First walk remains the short native
+        // approach/grove/bank/return; this is physical geography, NOT a claimed
+        // boat landing, water flow solution, island tree, or second walk.
+        if(FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiGeographySurvey"))){
+            if(!Sea||!Sea->IsRegistered()||Sea->GetNumSections()!=WildwoodStudio::HydraulicSectionCount)return false;
+            struct FSurveyPoint{FString Name;WildwoodStudio::Rosewater::Point P;bool Wet=false;WildwoodStudio::AdaptiveQuery Q;int32 NativeFaces=0;double NativeError=0.;};
+            TArray<FSurveyPoint> Samples;
+            const auto Add=[&](FString Name,WildwoodStudio::Rosewater::Point P,bool Wet){Samples.Add(FSurveyPoint{MoveTemp(Name),P,Wet,Run.Mesh.Query(P.X,P.Y),0,0.});};
+            Add(TEXT("IslandCrown"),Layout.IslandCrown,false);Add(TEXT("IslandLanding"),Layout.IslandLanding,false);
+            Add(TEXT("Meadow"),Layout.Meadow,false);Add(TEXT("Ridge"),Layout.Ridge,false);
+            for(int32 I=0;I<16;++I){const double Angle=2.*PI*I/16.;Add(FString::Printf(TEXT("IslandRing%02d"),I),
+                Layout.World(Layout.IX+1.35*Layout.IRX*FMath::Cos(Angle),Layout.IY+1.35*Layout.IRY*FMath::Sin(Angle)),true);}
+            for(int32 I=0;I<5;++I){
+                const double Up=(.30+.10*I)*Layout.E,Down=-(.30+.16*I)*Layout.E;
+                Add(FString::Printf(TEXT("Inlet%02d"),I),Layout.World(WildwoodStudio::Rosewater::CenterX(Layout,Up),Up),true);
+                Add(FString::Printf(TEXT("Outlet%02d"),I),Layout.World(WildwoodStudio::Rosewater::CenterX(Layout,Down),Down),true);
+            }
+            // Read every actual registered water triangle once and test XY
+            // coverage at fixed geographic points; do not substitute the
+            // source mesh/analytical water plane for rendered water geometry.
+            const FTransform ActorFrame=GetActorTransform(),SeaFrame=Sea->GetComponentTransform();
+            const auto CrossXY=[](FVector2D A,FVector2D B){return A.X*B.Y-A.Y*B.X;};
+            for(int32 SectionIndex=0;SectionIndex<WildwoodStudio::HydraulicSectionCount;++SectionIndex){
+                const auto* Section=Sea->GetProcMeshSection(SectionIndex);if(!Section||!Section->bSectionVisible||Section->bEnableCollision||Section->ProcIndexBuffer.Num()%3)return false;
+                TArray<FVector> V;V.Reserve(Section->ProcVertexBuffer.Num());
+                for(const auto& Vertex:Section->ProcVertexBuffer){const FVector P=ActorFrame.InverseTransformPosition(SeaFrame.TransformPosition(Vertex.Position))*.01;if(P.ContainsNaN())return false;V.Add(P);}
+                for(int32 I=0;I<Section->ProcIndexBuffer.Num();I+=3){
+                    const uint32 IA=Section->ProcIndexBuffer[I],IB=Section->ProcIndexBuffer[I+1],IC=Section->ProcIndexBuffer[I+2];
+                    if(IA>=uint32(V.Num())||IB>=uint32(V.Num())||IC>=uint32(V.Num()))return false;
+                    const FVector& A=V[int32(IA)];const FVector& B=V[int32(IB)];const FVector& C=V[int32(IC)];
+                    const FVector2D AB(B.X-A.X,B.Y-A.Y),AC(C.X-A.X,C.Y-A.Y);const double Det=CrossXY(AB,AC);
+                    if(FMath::Abs(Det)<1.e-12)continue;
+                    for(auto& Sample:Samples){
+                        if(Sample.P.X<FMath::Min3(A.X,B.X,C.X)-1.e-6||Sample.P.X>FMath::Max3(A.X,B.X,C.X)+1.e-6||Sample.P.Y<FMath::Min3(A.Y,B.Y,C.Y)-1.e-6||Sample.P.Y>FMath::Max3(A.Y,B.Y,C.Y)+1.e-6)continue;
+                        const FVector2D AP(Sample.P.X-A.X,Sample.P.Y-A.Y);const double U=CrossXY(AP,AC)/Det,VV=CrossXY(AB,AP)/Det;
+                        if(U< -1.e-7||VV< -1.e-7||U+VV>1.+1.e-7)continue;
+                        ++Sample.NativeFaces;Sample.NativeError=FMath::Max(Sample.NativeError,FMath::Abs(A.Z+U*(B.Z-A.Z)+VV*(C.Z-A.Z)-Sample.Q.WaterM)*100.);
+                    }
+                }
+            }
+            bool SurveyOK=true;double PreviousInlet=-1.e9,PreviousOutlet=1.e9;
+            for(const auto& Sample:Samples){
+                const auto& Q=Sample.Q;const auto& P=Sample.P;const FVector Floor=ActorFrame.TransformPosition(FVector(P.X*100.,P.Y*100.,Q.HeightM*100.));FHitResult Hit;
+                FCoastalWater Contact{};double GroundCm=0.;const bool FloorHit=Surface->LineTraceComponent(Hit,Floor+FVector(0,0,200.),Floor-FVector(0,0,200.),FCollisionQueryParams::DefaultQueryParam)&&Hit.GetComponent()==Surface.Get();
+                const double GroundError=FloorHit?FVector::Dist(Floor,Hit.ImpactPoint):1.e9;
+                const FVector At=ActorFrame.TransformPosition(FVector(P.X*100.,P.Y*100.,(Sample.Wet?Q.WaterM:Q.HeightM)*100.));
+                const bool OwnerValid=StudioGround(At,GroundCm,&Contact,nullptr);const double OwnerError=OwnerValid?FMath::Abs(GroundCm-Q.HeightM*100.):1.e9;
+                const double WaterError=Contact.Valid?FMath::Max(FMath::Abs(Contact.SurfaceZ-At.Z),FMath::Abs(Contact.MeanDepth-Q.DepthM*100.)):0.;
+                bool Good=Q.Valid&&FloorHit&&OwnerValid&&GroundError<=1.5&&OwnerError<=1.5;
+                if(Sample.Wet)Good=Good&&Q.Wet&&Q.DepthM>.20&&Sample.NativeFaces>0&&Sample.NativeError<=1.5&&Contact.Valid&&Contact.IsCreek&&!Contact.HasSwell&&WaterError<=1.5;
+                else Good=Good&&!Q.Wet&&Q.DepthM<=.001&&Sample.NativeFaces==0&&!Contact.Valid;
+                if(Sample.Name.StartsWith(TEXT("IslandRing")))Good=Good&&FMath::Abs(Q.WaterM-Layout.Stage)<=.015;
+                if(Sample.Name.StartsWith(TEXT("Inlet"))){Good=Good&&Q.WaterM>=PreviousInlet-.015;PreviousInlet=Q.WaterM;}
+                if(Sample.Name.StartsWith(TEXT("Outlet"))){Good=Good&&Q.WaterM<=PreviousOutlet+.015;PreviousOutlet=Q.WaterM;}
+                const double Grade=Q.NZ>0.?FMath::Sqrt(Q.NX*Q.NX+Q.NY*Q.NY)/Q.NZ:1.e9;
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_GEOGRAPHY_SURVEY_POINT name=%s xy_m=%.6f,%.6f expected_wet=%d actual_wet=%d height_m=%.6f water_m=%.6f depth_m=%.6f grade=%.6f native_water_faces=%d water_mesh_error_cm=%.6f terrain_error_cm=%.6f owner_error_cm=%.6f water_contact_error_cm=%.6f actual_collision=%d actual_contact=%d pass=%d access_qualified=0"),*Sample.Name,P.X,P.Y,int32(Sample.Wet),int32(Q.Wet),Q.HeightM,Q.WaterM,Q.DepthM,Grade,Sample.NativeFaces,Sample.NativeError,GroundError,OwnerError,WaterError,int32(FloorHit),int32(Contact.Valid),int32(Good));
+                SurveyOK=SurveyOK&&Good;
+            }
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_GEOGRAPHY_SURVEY_RESULT points=%d ring=16 dry=4 inlet=5 outlet=5 pass=%d physical_point_samples_only=1 walk_access=0 island_tree=0 optical_reveal=0 flow_solved=0 release=0"),Samples.Num(),int32(SurveyOK));
+            if(!SurveyOK)return false;
+        }
+
     }
     const auto K=TileAt(LocalM);unsigned Oaks=0,Props=0;double NearestOak=1.e9;TMap<FString,int32> Sources;TMap<FString,UTexture2D*> CherryTextures;
     for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X){
