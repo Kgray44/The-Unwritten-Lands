@@ -7,7 +7,7 @@ class BermudaNativeTrial(unittest.TestCase):
   self.native=(ROOT/'StudioBermudaTrialNative.cpp').read_text(encoding='utf-8-sig');self.world=(ROOT/'StudioWorld.cpp').read_text(encoding='utf-8-sig');self.scope=(ROOT/'StudioRoute.h').read_text(encoding='utf-8-sig');self.policy=(ROOT/'BermudaTrialSources.h').read_text(encoding='utf-8-sig');self.seat=(ROOT/'BermudaTerrainSeat.h').read_text(encoding='utf-8-sig')
  def test_private_default_and_native_scope(self):
   self.assertIn('SealCount=0',self.policy);self.assertIn('Roots(){return {};}',self.policy)
-  self.assertIn('if(!FParse::Param(FCommandLine::Get(),TEXT("StudioBermudaNearTrial")))return true',self.native)
+  self.assertIn('if(!FParse::Param(TrialArgs,TEXT("StudioBermudaNearTrial")))return !MeasuredPacking',self.native)
   self.assertIn('LocalPreviewRequested()',self.native);self.assertIn('WayfinderTest-Studio-Coverage-Bermuda-',self.native);self.assertIn('StudioBermudaNearTrial',self.scope)
   self.assertIn('StudioBermudaTrialReceipt.json',self.native);self.assertIn('SealCount!=UE_ARRAY_COUNT(ExactFiles)',self.native);self.assertIn('!ReadRootBuffer(*Art,RootData)',self.native)
  def test_native_mesh_and_root_readback(self):
@@ -24,7 +24,7 @@ class BermudaNativeTrial(unittest.TestCase):
  def test_only_small_measured_nonphysical_grass_interleaves(self):
   for token in ('P.Kind!=Role::Grass','P.Interaction!=Contact::Rooted','Metrics.Scan(P.Kind,P.Variant)','P.TargetLengthM!=0.','P.HeelRadiusM+.025'):
    self.assertIn(token,self.seat)
-  for token in ('if(Mature(P.Kind)||Young(P.Kind))','if(InterleaveGrass(P,Metrics))','ClearsGrassHeel(X,Y,R,*P)','STUDIO_BERMUDA_CLEARANCE','no_owner_mutation=1','ClearPatch,ClearRoot'):
+  for token in ('if(Mature(P.Kind)||Young(P.Kind))','if(InterleaveGrass(P,Metrics,MeasuredPacking))','ClearsGrassHeel(X,Y,R,*P)','STUDIO_BERMUDA_CLEARANCE','no_owner_mutation=1','ClearPatch,ClearRoot'):
    self.assertIn(token,self.native)
   self.assertIn('Probe(R.X,R.Y,true)',self.seat);self.assertIn('Probe(R.BottomX,R.BottomY,true)',self.seat)
   self.assertIn('RootResidualM=.008',self.seat);self.assertIn('TileCap=16, NearCap=64',self.seat)
@@ -69,4 +69,14 @@ class BermudaNativeTrial(unittest.TestCase):
   self.assertIn('BCommitted!=12||!BPendingShot.IsEmpty()||BOriginalWind.IsSet()||BOriginalFov.IsSet()',optical)
   self.assertIn('!PhysicallyExposed(B.Root)||!PhysicallyExposed(B.Tip)',optical)
   self.assertIn('source_projection=1',optical);self.assertIn('optical_motion=0 release=0',optical)
+ def test_measured_occupancy_scope_and_first_blocker_evidence(self):
+  for token in ('bool MeasuredVariants=false','P.Variant>=Variants(Role::Grass)','(!MeasuredVariants&&P.Variant>=3)','A->HeightM*P.Scale<=.45','std::max(A->WidthM,A->DepthM)*P.Scale<=.65','P.HeelRadiusM+.025'):
+   self.assertIn(token,self.seat)
+  for token in ('StudioBermudaMeasuredPacking','return !MeasuredPacking','MeasuredPacking&&(!FParse::Param(TrialArgs,TEXT("StudioCanopyTransect"))','FParse::Param(TrialArgs,TEXT("StudioBermudaOpticalWitness"))','InterleaveGrass(P,Metrics,true)&&!InterleaveGrass(P,Metrics)','InterleaveGrass(P,Metrics,MeasuredPacking)','++Stat(P).Physical','++Stat(P).Other','++Stat(*P).Heel','LegacyExtendedBlock','STUDIO_BERMUDA_BLOCK_ROLE','touch_is_candidate_total=0','no_owner_mutation=1'):
+   self.assertIn(token,self.native)
+  self.assertIn('TEXT("StudioBermudaMeasuredPacking")',self.scope)
+  self.assertIn('!Lane(X,Y,R)',self.native)
+  self.assertIn('std::hypot(X-P.X,Y-P.Y)<1.45',self.native)
+  self.assertIn('Probe(R.BottomX,R.BottomY,true)',self.seat)
+  self.assertIn('RootResidualM=.008',self.seat)
 if __name__=='__main__':unittest.main()

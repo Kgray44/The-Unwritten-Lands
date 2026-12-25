@@ -35,6 +35,7 @@ private:
     struct FResident {TWeakObjectPtr<UInstancedStaticMeshComponent> Component;TArray<uint64> Ids;};
     TMap<FIntPoint,FResident> Resident;
     double NextUpdate=0.;
+    bool MeasuredPacking=false;
     bool Register(AActor& Owner,UPrimitiveComponent& Surface,FIntPoint Key,const std::vector<FSeats>& Desired);
     void Retire(AActor& Owner,FIntPoint Key);
     void Fail(AActor& Owner,const TCHAR* Why);
