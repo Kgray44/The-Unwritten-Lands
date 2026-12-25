@@ -1,5 +1,5 @@
 #pragma once
-#include "HanamiFloralHabitat.h"
+#include "HanamiContinuity.h"
 #include <map>
 #include <tuple>
 namespace Unwritten::Hanami
@@ -16,10 +16,10 @@ struct CohortKey
 struct CrownStock
 {
     unsigned Initial=0,Remaining=0,Released=0;
-    std::uint64_t SourceIdentity=0;bool Active=true;
+    std::uint64_t SourceIdentity=0,AppearanceIdentity=0;bool Active=true;
 };
 enum class ContactStage:unsigned char {Air,Ground,Afloat,Retired};
-struct ContactRecord {CohortKey Owner{};unsigned Count=0;ContactStage Stage=ContactStage::Air;};
+struct ContactRecord {CohortKey Owner{};unsigned Count=0;ContactStage Stage=ContactStage::Air;std::uint64_t LastOwnerSequence=0;};
 struct PhysicalSource
 {
     std::uint64_t AppearanceIdentity=0,GeometryIdentity=0;
@@ -41,9 +41,28 @@ public:
     {
         if(!Key.Tree||!Key.Season||!Source.Ready())return false;
         const auto Existing=Crowns.find(Key);
-        if(Existing!=Crowns.end())return Existing->second.SourceIdentity==Source.GeometryIdentity&&Existing->second.Initial==Source.Count;
+        if(Existing!=Crowns.end())return Existing->second.SourceIdentity==Source.GeometryIdentity&&Existing->second.AppearanceIdentity==Source.AppearanceIdentity&&Existing->second.Initial==Source.Count;
         if(Crowns.size()>=MaxCohorts)return false;
-        Crowns.emplace(Key,CrownStock{Source.Count,Source.Count,0,Source.GeometryIdentity,true});Capacity+=Source.Count;return true;
+        Crowns.emplace(Key,CrownStock{Source.Count,Source.Count,0,Source.GeometryIdentity,Source.AppearanceIdentity,true});Capacity+=Source.Count;return true;
+    }
+    // Existing owner supplies the same persisted world/recipe identities.
+    // A first observed cohort may be admitted, but an additional cohort for
+    // this tree needs the earlier owner observation and a true new stock
+    // admission. A fixed spring or renderer restart cannot add another one.
+    bool AdmitObserved(CohortKey Key,const PhysicalSource& Source,const OwnerBloomObservation& Next,
+        const OwnerBloomObservation* Previous,bool ActualNewPhysicalStock,
+        std::uint64_t World,std::uint64_t Recipe)
+    {
+        if(!Valid(Next)||!Next.PhysicalCohortPresent||Next.World!=World||Next.Recipe!=Recipe||Next.Season!=Key.Season)return false;
+        if(Stock(Key))return Admit(Key,Source);
+        const auto I=Crowns.lower_bound(CohortKey{Key.Tree,0});
+        if(I!=Crowns.end()&&I->first.Tree==Key.Tree)
+        {
+            if(!Previous||!Stock(CohortKey{Key.Tree,Previous->Season})||
+               !CanAdmitNextSeason(*Previous,Next,ActualNewPhysicalStock))return false;
+        }
+        else if(!ActualNewPhysicalStock)return false;
+        return Admit(Key,Source);
     }
     // Zephyr reserves one actual existing batch event BEFORE committing;
     // a missing/failed physical owner reservation cannot consume blossom.
@@ -52,13 +71,42 @@ public:
         const auto It=Crowns.find(Key);if(!ActualZephyrAccepted||It==Crowns.end()||!It->second.Active||Opportunity.TreeId!=Key.Tree||Opportunity.Cohort!=Key.Season||Contacts.size()>=MaxEvents)return {};
         auto& Stock=It->second;Opportunity.Remaining=Stock.Remaining;
         const auto Grant=PotentialRelease(Opportunity);if(!Grant.ReleaseId||!Grant.Count||Contacts.count(Grant.ReleaseId))return {};
-        Contacts.emplace(Grant.ReleaseId,ContactRecord{Key,Grant.Count,ContactStage::Air});
+        Contacts.emplace(Grant.ReleaseId,ContactRecord{Key,Grant.Count,ContactStage::Air,0});
         Stock.Remaining-=Grant.Count;Stock.Released+=Grant.Count;Released+=Grant.Count;return Grant;
     }
+private:
     bool Contact(std::uint64_t Event,ContactStage From,ContactStage To,bool ActualContact)
     {
-        const auto It=Contacts.find(Event);if(!ActualContact||It==Contacts.end()||It->second.Stage!=From||From==ContactStage::Retired||From==To)return false;
+        const auto It=Contacts.find(Event);if(!ActualContact||It==Contacts.end()||It->second.Stage!=From||From==ContactStage::Retired||From==To||unsigned(To)>unsigned(ContactStage::Retired))return false;
         It->second.Stage=To;return true;
+    }
+public:
+    // Calls belong to the existing world/Zephyr owner. Sequence numbers
+    // survive tile residency and must advance with actual physical contacts.
+    bool ContactOnce(std::uint64_t Event,ContactStage From,ContactStage To,
+        std::uint64_t OwnerSequence,bool ActualContact)
+    {
+        const auto It=Contacts.find(Event);
+        if(It==Contacts.end()||!OwnerSequence||OwnerSequence<=It->second.LastOwnerSequence||
+           !Contact(Event,From,To,ActualContact))return false;
+        It->second.LastOwnerSequence=OwnerSequence;return true;
+    }
+    ShedGrant CommitObserved(CohortKey Key,ShedOpportunity Opportunity,
+        const OwnerBloomObservation& Observation,bool ActualZephyrAccepted,
+        std::uint64_t World,std::uint64_t Recipe)
+    {
+        if(!CanShed(Observation)||Observation.World!=World||Observation.Recipe!=Recipe||Observation.Season!=Key.Season)return {};
+        Opportunity.Ripe=Observation.Ripe;Opportunity.Wetness=Observation.Wetness;
+        return Commit(Key,Opportunity,ActualZephyrAccepted);
+    }
+    bool DisturbGround(const DepositContactObservation& Observation,
+        std::uint64_t World,std::uint64_t Recipe,std::uint32_t TerrainRevision,std::uint32_t WaterRevision)
+    {
+        const auto D=Disturbance(Observation,World,Recipe,TerrainRevision,WaterRevision);
+        if(D==DepositDisposition::Hold)return false;
+        return ContactOnce(Observation.Event,ContactStage::Ground,
+            D==DepositDisposition::Lift?ContactStage::Air:ContactStage::Afloat,
+            Observation.Sequence,true);
     }
     void Fell(CohortKey Key){const auto I=Crowns.find(Key);if(I!=Crowns.end())I->second.Active=false;}
     const CrownStock* Stock(CohortKey Key)const{const auto I=Crowns.find(Key);return I==Crowns.end()?nullptr:&I->second;}
