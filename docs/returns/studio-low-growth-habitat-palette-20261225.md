@@ -1,0 +1,14 @@
+# Low-growth habitat palette — source-authoring intake only
+
+The ecological registry already separates acquired/downloaded/reopened, integrated, rendered, qualified and preview. This companion consumes independently measured native family inventories and produces **unbound proposals**, never new runtime placement authority. It does not infer scientific species identity from a vendor label. Numeric limits are deliberately authored fictional starting constraints, not botanical measurements or claims about the native assets.
+
+- Woodland flowering and fruiting colonies: wood anemone (explicit spring context), bilberry and lingonberry (explicit acidic organic substrate), bracken fern. Their own lower-layer forms remain distinct from grass.
+- Open/disturbed meadows: dandelion, narrow-leaved pepperwort, dry exposed lavender. They do not fill closed forests by default.
+- Freshwater margins: bulrush and common reed are emergent-herb proposals, not lawn grass; willow is a larger shrub. Current native ForestArt dry-root authority remains unchanged. An underwater or standing-water root must **not** pass this policy; an independent aquatic-root owner and physical qualification are needed.
+- Coast: sand verbena and beach rose require explicit marine coastal sand/scrub context and natural scale. An inland lake cannot satisfy marine context.
+- Woodland edge/thicket: spindle, hazel, elder, nettle; acidic heath is an explicit heather niche. Dryland greasewood is held in the temperate woods. Small balsam and Japanese knotweed require an explicit contained research context rather than automatic spread.
+- No family is authorized by a name, population count, source bounds or metadata wind group. Native source geometry/material/wind, actual terrain support, clearance, authored coherent biological patches and independent visible coverage/motion must be verified before role binding.
+
+LowGrowthHabitatPalette.support checks a candidate against explicitly provided authored mapped context, actual terrain/contact and relevant habitat fields; missing/unknown variables fail closed. It consumes an existing context and measurement; it creates neither a map nor world instances. registry_proposal uses the existing ecological registry with role intentionally null. Distinct forb and emergent-herb are added to layer E's authoring vocabulary, but no new ForestArt role or integration gate is activated.
+
+The actual private intake can use separately sealed native family reports via python -B Tools/WildwoodStudio/LowGrowthHabitatPalette.py --native-report <path> <sha256> ... --output <new-private-json>. It preserves native registry object counts and separately measured representatives; it never copies provider packages or declares a variant measured from a filename. Do not commit the output or local donor identities. Native placement, performance and rendered motion remain unqualified, and public/default behavior is unchanged.
