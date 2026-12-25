@@ -1,4 +1,5 @@
 #include "StudioVendorGrassTrialNative.h"
+#include "VendorGrassDenseSources.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/World.h"
 #include "Engine/OverlapResult.h"
@@ -15,6 +16,7 @@ namespace WildwoodStudio
 namespace {
 namespace G=Ecology::AuthoredGrassFamily;
 constexpr unsigned UnitCap=384,RootCap=8192,TriangleCap=1200000,TileCap=128;
+constexpr unsigned DenseUnitCap=768,DenseRootCap=32000,DenseTriangleCap=6000000,DenseTileCap=320;
 bool FileMatches(const FString& Path,const TCHAR* Expected)
 {
     TArray<uint8> Bytes;if(!Expected||FCString::Strlen(Expected)!=40||!FFileHelper::LoadFileToArray(Bytes,*Path)||Bytes.IsEmpty())return false;
@@ -27,14 +29,19 @@ FTransform GrassPose(const G::Seat& Seat)
     return FTransform(FRotationMatrix::MakeFromXZ(U,N).ToQuat(),FVector(100.*Seat.X,100.*Seat.Y,100.*Seat.Z),FVector::OneVector);
 }
 }
-bool FStudioVendorGrassTrial::Begin(AActor& Owner,const FString& Dir)
+bool FStudioVendorGrassTrial::Begin(AActor& Owner,const FString& Dir,bool DenseRequested)
 {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-    using namespace VendorGrassApproved;
-    if(!FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-Bermuda-VendorGrass-"))||
-       FCString::Strlen(ReceiptSHA256)!=64||!SealCount||!FileMatches(Dir/TEXT("StudioVendorGrassTrialReceipt.json"),ReceiptSHA1))return false;
-    for(unsigned I=0;I<SealCount;++I){const auto& SealRow=Seals[I];if(!SealRow.File||!FString(SealRow.File).StartsWith(TEXT("Content/NaniteFoliageGrass/"))||!FileMatches(FPaths::ProjectDir()/SealRow.File,SealRow.SHA1))return false;}
-    const auto Data=VendorGrassApproved::Sources();if(Data.empty()||Data.size()>8)return false;
+    Dense=DenseRequested;
+    const TCHAR* Prefix=Dense?TEXT("WayfinderTest-Studio-Coverage-Bermuda-VendorGrassDense-"):TEXT("WayfinderTest-Studio-Coverage-Bermuda-VendorGrass-");
+    const TCHAR* Receipt=Dense?TEXT("StudioVendorGrassDenseTrialReceipt.json"):TEXT("StudioVendorGrassTrialReceipt.json");
+    const TCHAR* Digest=Dense?VendorGrassDenseApproved::ReceiptSHA256:VendorGrassApproved::ReceiptSHA256;
+    const TCHAR* Digest1=Dense?VendorGrassDenseApproved::ReceiptSHA1:VendorGrassApproved::ReceiptSHA1;
+    const unsigned Count=Dense?VendorGrassDenseApproved::SealCount:VendorGrassApproved::SealCount;
+    const auto* FileSeals=Dense?VendorGrassDenseApproved::Seals:VendorGrassApproved::Seals;
+    if(!FPaths::GetCleanFilename(Dir).StartsWith(Prefix)||FCString::Strlen(Digest)!=64||!Count||!FileMatches(Dir/Receipt,Digest1))return false;
+    for(unsigned I=0;I<Count;++I){const auto& SealRow=FileSeals[I];if(!SealRow.File||!FString(SealRow.File).StartsWith(TEXT("Content/NaniteFoliageGrass/"))||!FileMatches(FPaths::ProjectDir()/SealRow.File,SealRow.SHA1))return false;}
+    const auto Data=Dense?VendorGrassDenseApproved::Sources():VendorGrassApproved::Sources();if(Data.empty()||Data.size()>8||(Dense&&Data.size()!=6))return false;
     UMaterialInterface* Original=nullptr;
     for(const auto& S:Data){if(!G::TrialEligible(S.Data)||S.Data.Kind!=G::Family::ClovirenNanite||!S.Mesh||!S.Material||!S.FallbackTriangles)return false;
       auto* Art=LoadObject<UStaticMesh>(nullptr,S.Mesh);
@@ -49,7 +56,7 @@ bool FStudioVendorGrassTrial::Begin(AActor& Owner,const FString& Dir)
     if(!Original)return false;Material.Reset(UMaterialInstanceDynamic::Create(Original,&Owner));if(!Material.Get())return false;
     Material->SetScalarParameterValue(TEXT("03 - Wind Intensity"),0.f);return true;
 #else
-    (void)Owner;(void)Dir;return false;
+    (void)Owner;(void)Dir;(void)DenseRequested;return false;
 #endif
 }
 bool FStudioVendorGrassTrial::AdvanceWind(const FVector2D& WindOwner)
@@ -90,7 +97,7 @@ void FStudioVendorGrassTrial::Cull(AActor& Owner,FIntPoint Focus)
 void FStudioVendorGrassTrial::End(AActor& Owner)
 {
     TArray<FIntPoint> Keys;Tiles.GetKeys(Keys);for(const auto Key:Keys)Retire(Owner,Key);
-    Meshes.Reset();Sources.clear();Material.Reset();WindBound=false;
+    Meshes.Reset();Sources.clear();Material.Reset();WindBound=false;Dense=false;
 }
 bool FStudioVendorGrassTrial::AdvanceTile(AActor& Owner,UPrimitiveComponent& Surface,FIntPoint Key,const FVector2D& WalkerM,uint64 Seed,
         const TFunction<ForestArt::Site(double,double)>& Sample,const TFunction<double(double,double,const ForestArt::Site&)>& Light,
@@ -99,10 +106,11 @@ bool FStudioVendorGrassTrial::AdvanceTile(AActor& Owner,UPrimitiveComponent& Sur
     if(!Needs(Key,WalkerM))return true;
     Retire(Owner,Key);Ecology::BermudaOrganicBeds::RootIndex Index;unsigned Units=0,Roots=0,Tris=0;
     for(const auto& Pair:Tiles){Units+=unsigned(Pair.Value.Seats.size());Roots+=unsigned(Pair.Value.Roots.size());for(const auto& Seat:Pair.Value.Seats)Tris+=Seat.Triangles;if(!Pair.Value.Roots.empty()){if(!Index.Clears(Pair.Value.Roots))return false;Index.Add(Pair.Value.Roots);}}
-    if(Units>UnitCap||Roots>RootCap||Tris>TriangleCap)return false;
+    const unsigned UCap=Dense?DenseUnitCap:UnitCap,RCap=Dense?DenseRootCap:RootCap,TCap=Dense?DenseTriangleCap:TriangleCap,KCap=Dense?DenseTileCap:TileCap;
+    if(Units>UCap||Roots>RCap||Tris>TCap)return false;
     const auto Nearby=[&](double X,double Y,double R){return FVector2D::DistSquared(FVector2D(X,Y),WalkerM)<100.&&Clear(X,Y,R);};
     const double Start=FPlatformTime::Seconds();
-    auto Plan=G::Build(Key.X,Key.Y,Seed,Sources,{FMath::Min(TileCap,UnitCap-Units),RootCap-Roots,TriangleCap-Tris},3.,Sample,Light,Patch,Nearby,ClearRoot,Index);
+    auto Plan=G::Build(Key.X,Key.Y,Seed,Sources,{FMath::Min(KCap,UCap-Units),RCap-Roots,TCap-Tris},Dense?18.:3.,Sample,Light,Patch,Nearby,ClearRoot,Index,{Dense,WalkerM.X,WalkerM.Y,10.});
     const double PlannedMS=1000.*(FPlatformTime::Seconds()-Start);
     auto& Tile=Tiles.Add(Key);Tile.Walker=WalkerM;Tile.Seats=MoveTemp(Plan.Seats);
     const FTransform Frame=Surface.GetComponentTransform();

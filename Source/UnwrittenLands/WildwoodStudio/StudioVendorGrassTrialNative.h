@@ -9,7 +9,7 @@ namespace WildwoodStudio
 {
 struct FStudioVendorGrassTrial
 {
-    bool Begin(AActor& Owner,const FString& Dir);
+    bool Begin(AActor& Owner,const FString& Dir,bool DenseRequested);
     bool AdvanceWind(const FVector2D& WindOwner);
     bool AdvanceTile(AActor& Owner,UPrimitiveComponent& Surface,FIntPoint Key,const FVector2D& WalkerM,uint64 Seed,
         const TFunction<ForestArt::Site(double,double)>& Sample,const TFunction<double(double,double,const ForestArt::Site&)>& Light,
@@ -28,6 +28,6 @@ private:
     TArray<TStrongObjectPtr<UStaticMesh>> Meshes;
     TStrongObjectPtr<UMaterialInstanceDynamic> Material;
     FVector2D LastOwner=FVector2D::ZeroVector;
-    bool WindBound=false;
+    bool WindBound=false,Dense=false;
 };
 }
