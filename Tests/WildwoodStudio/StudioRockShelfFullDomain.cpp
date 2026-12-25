@@ -58,24 +58,31 @@ int main(){
     std::printf("SHELF REVISIONS old=%08x new=%08x old_vertices=%zu new_vertices=%zu old_faces=%zu new_faces=%zu old_levels=%zu,%zu,%zu new_levels=%zu,%zu,%zu\n",oldDigest,newDigest,oldMesh.Vertices().size(),newMesh.Vertices().size(),oldMesh.Indices().size()/3,newMesh.Indices().size()/3,oldPlan.Levels[0],oldPlan.Levels[1],oldPlan.Levels[2],newPlan.Levels[0],newPlan.Levels[1],newPlan.Levels[2]);std::fflush(stdout);
     // Preserve exact current V1, and demand a real independently identified physical change.
     assert(oldDigest==0xeb983d61u&&newDigest!=oldDigest&&oldPlan.Valid()&&newPlan.Valid()&&newMesh.Indices().size()/3<=1500000);
-    unsigned changed=0,wetChanged=0,unsupported=0;double maxRaise=0.,maxDrop=0.,maxWetStageDelta=0.,maxPhysicalDelta=0.;
-    for(const auto& v:newMesh.Vertices()){
+    // Identical baseline vertex lattice, adaptive cell levels, face indices,
+    // water scalar values and dry contact. Test actual physical mesh deltas,
+    // rather than counting analytic elevations no longer altered by design.
+    assert(oldPlan.Cell==newPlan.Cell&&oldMesh.Indices()==newMesh.Indices()&&oldMesh.CellFaceOffsets()==newMesh.CellFaceOffsets()&&oldMesh.Vertices().size()==newMesh.Vertices().size());
+    unsigned changed=0,wetChanged=0,unsupported=0,unsafeFaces=0;
+    double maxRaise=0.,maxDrop=0.,maxWetStageDelta=0.,maxPhysicalDelta=0.;
+    for(std::size_t i=0;i<newMesh.Vertices().size();++i){
+        const auto& v=newMesh.Vertices()[i];const auto& old=oldMesh.Vertices()[i];
         const double x=newMesh.X(v),y=newMesh.Y(v);const auto a=baseline.SurfaceSample(x,y),b=trial.SurfaceSample(x,y);
-        const double dh=b.HeightM-a.HeightM;maxRaise=std::max(maxRaise,dh);maxDrop=std::max(maxDrop,-dh);
-        if(std::abs(dh)>.00001){++changed;unsupported+=unsigned(a.Channel||a.Pond||a.DrainageDistanceM<8.||a.HeightM-a.WaterSurfaceM<2.);}
-        wetChanged+=unsigned((a.MeshWaterSurfaceM-a.HeightM>.025)!=(b.MeshWaterSurfaceM-b.HeightM>.025));
-        if(a.MeshWaterSurfaceM-a.HeightM>.025||b.MeshWaterSurfaceM-b.HeightM>.025)maxWetStageDelta=std::max(maxWetStageDelta,std::abs(a.MeshWaterSurfaceM-b.MeshWaterSurfaceM));
-        const auto old=oldMesh.Query(x,y);if(old.Valid)maxPhysicalDelta=std::max(maxPhysicalDelta,std::abs(double(v.HeightM)-old.HeightM));
-        assert(std::abs(double(v.HeightM)-b.HeightM)<.0001);
+        assert(old.X8==v.X8&&old.Y8==v.Y8&&old.WaterM==v.WaterM&&old.Channel==v.Channel&&old.DrainageM==v.DrainageM);
+        assert(a.HeightM==b.HeightM&&a.MeshWaterSurfaceM==b.MeshWaterSurfaceM&&a.WaterSurfaceM==b.WaterSurfaceM);
+        const double dh=double(v.HeightM)-old.HeightM;
+        maxRaise=std::max(maxRaise,dh);maxDrop=std::max(maxDrop,-dh);maxPhysicalDelta=std::max(maxPhysicalDelta,std::abs(dh));
+        if(std::abs(dh)>.00001){++changed;unsupported+=unsigned(a.Channel||a.Pond||a.Wet||a.MeshWaterChannel||a.MeshWaterSpill||a.MeshWaterConstrained||a.DrainageDistanceM<10.||a.HeightM-a.WaterSurfaceM<2.5||a.HeightM-a.MeshWaterSurfaceM<2.5);}
+        wetChanged+=unsigned((double(old.WaterM)-old.HeightM>.025)!=(double(v.WaterM)-v.HeightM>.025));
+        maxWetStageDelta=std::max(maxWetStageDelta,std::abs(double(old.WaterM)-v.WaterM));
+        assert(std::abs(double(old.HeightM)-a.HeightM)<.0001);
     }
-    // Also examine the old mesh vertex lattice because adaptive priority can
-    // reassign detail. Wet/dry and rendered mesh contact are independent gates.
-    for(const auto& v:oldMesh.Vertices()){
-        const double x=oldMesh.X(v),y=oldMesh.Y(v);const auto a=oldMesh.Query(x,y),b=newMesh.Query(x,y);
-        if(a.Valid&&b.Valid)wetChanged+=unsigned((a.DepthM>.025)!=(b.DepthM>.025));
+    for(std::size_t k=0;k<newMesh.Indices().size();k+=3){
+        bool moved=false,unsafe=false;
+        for(unsigned j=0;j<3;++j){const auto i=newMesh.Indices()[k+j];const auto& a=oldMesh.Vertices()[i];const auto& b=newMesh.Vertices()[i];moved=moved||a.HeightM!=b.HeightM;unsafe=unsafe||a.Channel||double(a.HeightM)-a.WaterM<2.5||a.DrainageM<10.f;}
+        unsafeFaces+=unsigned(moved&&unsafe);
     }
-    std::printf("SHELF SOURCE changed=%u max_raise=%.6fm max_drop=%.6fm unsupported=%u wet_changed=%u wet_stage_error=%.9fm max_sampled_mesh_delta=%.6fm\n",changed,maxRaise,maxDrop,unsupported,wetChanged,maxWetStageDelta,maxPhysicalDelta);std::fflush(stdout);
-    assert(changed>0&&maxRaise>.01&&maxRaise<=.240001&&maxDrop<=.000001&&unsupported==0&&wetChanged==0&&maxWetStageDelta<.00002);
+    std::printf("SHELF ACTUAL MESH changed=%u max_raise=%.6fm max_drop=%.6fm unauthorized=%u unsafe_changed_faces=%u wet_changed=%u wet_stage_error=%.9fm max_mesh_vertex_delta=%.6fm exact_topology=1\n",changed,maxRaise,maxDrop,unsupported,unsafeFaces,wetChanged,maxWetStageDelta,maxPhysicalDelta);std::fflush(stdout);
+    assert(changed>0&&maxRaise>.01&&maxRaise<=.24001&&maxDrop<=.000001&&unsupported==0&&unsafeFaces==0&&wetChanged==0&&maxWetStageDelta==0.);
     const auto oldWater=BuildWaterMesh(oldMesh,true),newWater=BuildWaterMesh(newMesh,true);
     const auto rapids=SeparateRapids(trial,newMesh,newWater);
     unsigned wetCentres=0;double contact=0.,depth=0.;
@@ -86,7 +93,8 @@ int main(){
     std::printf("SHELF HYDRAULICS old_vertices=%zu new_vertices=%zu old_faces=%u new_faces=%u old_wet=%.6f new_wet=%.6f wet_centres=%u contact=%.9f depth=%.9f unsupported=%u area=%.6f grade=%.6f cross=%.6f\n",oldWater.Vertices.size(),newWater.Vertices.size(),oldWater.Faces,newWater.Faces,oldWater.AreaM2,newWater.AreaM2,wetCentres,contact,depth,rapids.UnsupportedFaceCount,rapids.UnsupportedSteepAreaM2,newWater.MaximumGrade,rapids.MaxRapidCrossGrade);std::fflush(stdout);
     assert(wetCentres==300&&contact<.00002&&depth<.00002&&rapids.UnsupportedFaceCount==0&&rapids.UnsupportedSteepAreaM2<=.1&&newWater.MaximumGrade<=2.&&rapids.MaxRapidCrossGrade<=1.);
     // Distinct geometry must not silently modify wet footprint despite dry-only source.
-    assert(std::abs(newWater.AreaM2-oldWater.AreaM2)<=.1);
+    assert(newWater.AreaM2==oldWater.AreaM2&&newWater.Vertices.size()==oldWater.Vertices.size()&&newWater.Indices==oldWater.Indices&&newWater.SourceFaces==oldWater.SourceFaces);
+    for(std::size_t i=0;i<newWater.Vertices.size();++i){const auto& a=oldWater.Vertices[i];const auto& b=newWater.Vertices[i];assert(a.X==b.X&&a.Y==b.Y&&a.Z==b.Z&&a.Depth==b.Depth);}
     for(const auto xy:{std::pair{32.,24.},std::pair{-36.,-92.},std::pair{-200.,168.}}){
         const auto a=oldMesh.Query(xy.first,xy.second),b=newMesh.Query(xy.first,xy.second);
         std::printf("SHELF DRY ANCHOR %.0f,%.0f old_height=%.6f new_height=%.6f old_nz=%.6f new_nz=%.6f new_depth=%.6f\n",xy.first,xy.second,a.HeightM,b.HeightM,a.NZ,b.NZ,b.DepthM);std::fflush(stdout);

@@ -20,13 +20,10 @@ inline std::vector<AdaptiveIntent> StudioAdaptiveIntents(const TerrainField& Fie
             const double PX=double(I)+.5-R.HalfExtentM,PY=double(J)+.5-R.HalfExtentM;
             const double Patch=.5+.5*Noise(R.Seed,PX,PY,9.3,151);
             const double Score=.35*Q.CanopyPotential+.24*Q.FernPotential+.18*Q.RockPotential+.13*Q.Moisture+.10*Patch;
-            // New physical revision only: preserve global triangle cap while
-            // prioritizing genuine dry rocky slope relief, not uniform refinement.
-            const double ShelfBoost=R.Version==RockShelfTerrainVersion&&Q.Slope>.31&&Q.Slope<1.10&&Q.RockPotential>.40&&Q.DrainageDistanceM>8.?.28*Q.RockPotential:0.;
             auto& A=Intent[std::size_t(J)*std::size_t(Width)+std::size_t(I)];
-            A.Priority=int(std::lround(10000.*(Score+ShelfBoost)));
-            if(Q.CanopyPotential>.28||Q.RockPotential>.29||Q.Moisture>.44||ShelfBoost>0.)
-                A.FinePriority=int(std::lround(10000.*(.60*Score+.40*Patch+ShelfBoost)));
+            A.Priority=int(std::lround(10000.*Score));
+            if(Q.CanopyPotential>.28||Q.RockPotential>.29||Q.Moisture>.44)
+                A.FinePriority=int(std::lround(10000.*(.60*Score+.40*Patch)));
         }
     }
     return Intent;
@@ -46,6 +43,13 @@ inline bool BuildStudioAdaptive(const TerrainField& Field,AdaptiveMesh& Mesh,Ada
         const auto Q=Field.SurfaceSample(X,Y);if(!Q.Valid)return false;
         V.HeightM=float(Q.HeightM);V.WaterM=float(Q.MeshWaterSurfaceM);
         V.DrainageM=float(Q.DrainageDistanceM);V.Channel=Q.MeshWaterChannel&&Q.MeshWaterSurfaceM>Q.HeightM+.025;return true;
+    }))return false;
+    // Preserve identical baseline adaptive topology. The optional new physical
+    // revision modifies only safely dry actual vertices after authority sampling;
+    // no change to channel/pond stages, water vertices, or planner priorities.
+    if(Field.GetRecipe().Version==RockShelfTerrainVersion&&!New.ApplyDryRockRelief([&](const AdaptiveVertex& V){
+        const double grade=std::hypot(double(V.NX),double(V.NY))/double(V.NZ);
+        return Field.DryRockShelfRelief(New.X(V),New.Y(V),grade);
     }))return false;
     if(!New.ClassifyHabitat([&](const AdaptiveVertex& V,AdaptiveHabitat& H){
         TerrainSample Q;Q.Valid=true;Q.HeightM=V.HeightM;Q.WaterSurfaceM=V.WaterM;

@@ -93,7 +93,7 @@ struct AdaptiveQuery {
     std::size_t Face=0;
 };
 class AdaptiveMesh {
-    int Width=0;double Extent=0;
+    int Width=0;double Extent=0;bool DryReliefApplied=false;
     std::vector<AdaptiveVertex> V;
     std::vector<std::uint32_t> I;
     std::vector<std::size_t> Start;
@@ -105,7 +105,9 @@ public:
     double Y(const AdaptiveVertex& A)const{return double(A.Y8)/8.-Extent;}
     const std::vector<AdaptiveVertex>& Vertices()const{return V;}
     // The generated triangle positions, heights, water, and normals are
-    // immutable after Build. Only interpolated material/habitat fields may
+    // immutable after Build for standard terrain. A distinct physical revision
+    // may apply a one-time explicitly dry relief before material classification.
+    // Only interpolated material/habitat fields may
     // be classified against the final mesh's normals.
     template<class Fn> bool ClassifyHabitat(Fn Classify){
         if(V.empty())return false;
@@ -119,6 +121,42 @@ public:
             A.Moisture=H.Moisture;A.Canopy=H.Canopy;A.Fern=H.Fern;A.Rock=H.Rock;A.Exposure=H.Exposure;
         }
         return true;
+    }
+    template<class Fn> bool ApplyDryRockRelief(Fn Relief)
+    {
+        if(DryReliefApplied||V.empty()||I.empty()||I.size()%3!=0)return false;
+        std::vector<unsigned char> Protected(V.size(),0);
+        // Protect each vertex in every face that touches unsafe water proximity
+        // or coarse drainage. All changed faces have all three vertices dry
+        // above the exact existing interpolated stage by a large margin.
+        for(std::size_t K=0;K<I.size();K+=3){
+            bool Unsafe=false;
+            for(unsigned J=0;J<3;++J){const auto& A=V[I[K+J]];
+                Unsafe=Unsafe||A.Channel||double(A.HeightM)-A.WaterM<2.5||A.DrainageM<10.f;}
+            if(Unsafe)for(unsigned J=0;J<3;++J)Protected[I[K+J]]=1;
+        }
+        // Prepare all displacement before mutation. Retain every vertex, index
+        // and water value exactly. Recompute actual normals from changed faces.
+        std::vector<float> Raised(V.size());
+        for(std::size_t K=0;K<V.size();++K){
+            const double Delta=Protected[K]?0.:Relief(V[K]);
+            if(!std::isfinite(Delta)||Delta<0.||Delta>.24)return false;
+            Raised[K]=float(double(V[K].HeightM)+Delta);
+            if(double(Raised[K])-V[K].HeightM>.24001)return false;
+        }
+        for(std::size_t K=0;K<V.size();++K)V[K].HeightM=Raised[K];
+        std::vector<Vec> Norm(V.size());
+        for(std::size_t K=0;K<I.size();K+=3){
+            const auto& A=V[I[K]];const auto& B=V[I[K+1]];const auto& C=V[I[K+2]];
+            const Vec U{X(C)-X(A),Y(C)-Y(A),double(C.HeightM)-A.HeightM};
+            const Vec W{X(B)-X(A),Y(B)-Y(A),double(B.HeightM)-A.HeightM};
+            const Vec N{U.Y*W.Z-U.Z*W.Y,U.Z*W.X-U.X*W.Z,U.X*W.Y-U.Y*W.X};
+            if(!(N.Z>0))return false;
+            for(unsigned J=0;J<3;++J){auto& Q=Norm[I[K+J]];Q.X+=N.X;Q.Y+=N.Y;Q.Z+=N.Z;}
+        }
+        for(std::size_t K=0;K<V.size();++K){const auto N=Norm[K];const double L=std::sqrt(N.X*N.X+N.Y*N.Y+N.Z*N.Z);
+            if(!(L>0))return false;V[K].NX=float(N.X/L);V[K].NY=float(N.Y/L);V[K].NZ=float(N.Z/L);}
+        DryReliefApplied=true;return true;
     }
     const std::vector<std::uint32_t>& Indices()const{return I;}
     const std::vector<std::size_t>& CellFaceOffsets()const{return Start;}

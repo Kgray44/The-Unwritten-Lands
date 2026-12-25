@@ -206,24 +206,6 @@ class TerrainField {
             const double fine=.68*Noise(R.Seed,x,y,.82,109)+.32*Noise(R.Seed,x,y,.43,113);
             out.Fine=R.FineReliefM*fine*scale;
         }
-        if(R.Version==RockShelfTerrainVersion&&!out.Channel&&!out.Pond){
-            // Stable macro grade from the same seed, not a new random stream.
-            // The actual rendered and collision mesh both consume this height.
-            const double gx=(Macro(x+.5,y)-Macro(x-.5,y));
-            const double gy=(Macro(x,y+.5)-Macro(x,y-.5));
-            const double grade=std::hypot(gx,gy);
-            const double dryDistance=std::min(drain,nearest);
-            const double shelfPatch=Noise(R.Seed,x,y,7.8,571);
-            // Correlated anisotropic bedrock in a fixed seeded bedding
-            // direction (not local gradient multiplied by world position).
-            // Smooth rock shoulders, no steep discontinuous staircase.
-            const double strike=6.283185307179586*Hash(R.Seed,0,0,573);
-            const double beddingU=std::cos(strike)*x+std::sin(strike)*y;
-            const double beddingV=-std::sin(strike)*x+std::cos(strike)*y;
-            const double broad=.5+.5*Noise(R.Seed,beddingU,beddingV*.24,1.85,577);
-            const double fine=.5+.5*Noise(R.Seed,x,y,.64,579);
-            out.Fine+=StudioRockShelfRelief(grade,out.Height-out.Water,dryDistance,shelfPatch,broad,fine);
-        }
         out.CarvedHeight=out.Height;out.Micro+=out.Fine;out.Height+=out.Micro;
         if(!meshHydraulics)return out;
         if(!HydraulicTerrainReady){out.MeshWater=out.Water;out.MeshWaterChannel=out.Channel;return out;}
@@ -431,6 +413,20 @@ public:
         const auto surf=SurfaceAt(x,y);q.HeightM=surf.Height;q.MacroHeightM=surf.Macro;q.MicroHeightM=surf.Micro;q.FineHeightM=surf.Fine;q.WaterSurfaceM=surf.Water;q.MeshWaterSurfaceM=surf.MeshWater;q.MeshWaterStageDX=surf.MeshWaterDX;q.MeshWaterStageDY=surf.MeshWaterDY;q.MeshWaterConstrained=surf.MeshWaterConstrained;q.MeshWaterChannel=surf.MeshWaterChannel;q.MeshWaterSpill=surf.MeshWaterSpill;q.MeshWaterSourceNode=surf.MeshWaterSourceNode;q.MeshWaterSourceDistanceM=surf.MeshWaterSourceDistance;q.MeshWaterSourceWidthM=surf.MeshWaterSourceWidth;q.MeshWaterUnclampedStageM=surf.MeshWaterUnclampedStage;q.MeshWaterSourceBasin=surf.MeshWaterSourceBasin;q.WaterDepthM=std::max(0.,surf.Water-surf.Height);q.Channel=surf.Channel&&q.WaterDepthM>.025;q.Pond=surf.Pond&&q.WaterDepthM>.025;q.Wet=q.WaterDepthM>.025;
         q.FlowAreaM2=Blend(x,y,[](const TerrainNode& n){return n.FlowAreaM2;});q.DrainageDistanceM=Blend(x,y,[](const TerrainNode& n){return n.DrainageDistanceM;});
         return q;
+    }
+    double DryRockShelfRelief(double x,double y,double grade)const{
+        if(R.Version!=RockShelfTerrainVersion)return 0.;
+        const auto q=SurfaceSample(x,y);
+        if(!q.Valid||q.Channel||q.Pond||q.Wet||q.MeshWaterChannel||q.MeshWaterSpill||q.MeshWaterConstrained)return 0.;
+        const double clearance=std::min(q.HeightM-q.WaterSurfaceM,q.HeightM-q.MeshWaterSurfaceM);
+        if(clearance<2.5||q.DrainageDistanceM<10.)return 0.;
+        const double shelfPatch=Noise(R.Seed,x,y,7.8,571);
+        const double strike=6.283185307179586*Hash(R.Seed,0,0,573);
+        const double beddingU=std::cos(strike)*x+std::sin(strike)*y;
+        const double beddingV=-std::sin(strike)*x+std::cos(strike)*y;
+        const double broad=.5+.5*Noise(R.Seed,beddingU,beddingV*.24,1.85,577);
+        const double fine=.5+.5*Noise(R.Seed,x,y,.64,579);
+        return StudioRockShelfRelief(grade,clearance,q.DrainageDistanceM,shelfPatch,broad,fine);
     }
     bool ClassifySurface(TerrainSample& q,double x,double y)const{
         if(!q.Valid||!InBounds(x,y)||!std::isfinite(q.HeightM)||!std::isfinite(q.DrainageDistanceM)||
