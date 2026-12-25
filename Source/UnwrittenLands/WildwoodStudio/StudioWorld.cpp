@@ -829,7 +829,7 @@ void AIsland::AdvanceStudio(float Delta)
     }
     if(Run.BermudaTrial.Active&&Surface){
         const auto Sample=[&](double X,double Y){return ArtSite(Run,X,Y);};
-        Run.BermudaTrial.Advance(*this,*Surface,FVector2D(Local.X*.01,Local.Y*.01),Run.SpawnM,Run.SpawnYaw,Now,Run.PopulationSeed,Run.Crowns,Sample);
+        Run.BermudaTrial.Advance(*this,*Surface,FVector2D(Local.X*.01,Local.Y*.01),Run.SpawnM,Run.SpawnYaw,Now,Run.PopulationSeed,Run.Crowns,Sample,WindAt(Now));
     }
     constexpr int32 NearRadius=4,CanopyRadius=14,Bound=int32(StudioExtent/16.);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT

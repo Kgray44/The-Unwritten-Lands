@@ -6,6 +6,7 @@
 #include "OpenBladeGap.h"
 #include "BermudaMediumSwardPilot.h"
 #include "BermudaConformingSward.h"
+#include "StudioVendorGrassTrialNative.h"
 #include "UObject/StrongObjectPtr.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
@@ -29,7 +30,7 @@ struct FStudioBermudaTrial
     void Remember(FIntPoint Key,bool Canopy,const ForestArt::TilePlan& Plan);
     void Forget(AActor& Owner,FIntPoint Key,bool Canopy);
     void Advance(AActor& Owner,UPrimitiveComponent& Surface,const FVector2D& WalkerM,const FVector2D& SpawnM,double SpawnYaw,double Now,uint64 Seed,
-        const ForestArt::CrownMetrics& Metrics,const TFunction<ForestArt::Site(double,double)>& Sample);
+        const ForestArt::CrownMetrics& Metrics,const TFunction<ForestArt::Site(double,double)>& Sample,const FVector2D& WindOwner);
     void End(AActor& Owner);
 private:
     using FSeats=Ecology::BermudaSeat::Seat;
@@ -43,6 +44,7 @@ private:
     TMap<FIntPoint,FResident> Resident;
     double NextUpdate=0.;
     bool MeasuredPacking=false,MicroPacking=false,OrganicBeds=false,FeatheredBeds=false;
+    bool VendorGrass=false;FStudioVendorGrassTrial VendorGrassTrial;TSet<FIntPoint> VendorInvalid;
     Ecology::BermudaMicroPatch::Source MicroData;
     Ecology::BermudaFeatheredBeds::Source FeatheredData;
     std::array<TStrongObjectPtr<UStaticMesh>,Ecology::BermudaFeatheredBeds::Parts> MicroMeshes;
