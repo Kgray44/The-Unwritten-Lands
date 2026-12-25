@@ -6,6 +6,8 @@
 #include <cstdio>
 #include <map>
 #include <set>
+#include <bit>
+#include <unordered_map>
 namespace W=WildwoodStudio;namespace H=Unwritten::Hanami;namespace A=W::ForestArt;
 namespace P=Verdant::Zephyr::HanamiGround;
 // Exact actual d19f native STUDIO_GROUND_SOURCE dimensions, independent
@@ -15,7 +17,11 @@ namespace P=Verdant::Zephyr::HanamiGround;
 static A::CrownMetrics Metrics()
 {
     A::CrownMetrics M{{10.050,10.137,7.001},{5.304,3.927,2.764}};
-    M.SpatialLayers=true;M.CanopyGroundResponse=true;M.Yoshino=true;
+    M.SpatialLayers=true;M.GeologicalLayers=true;M.CC0Production=true;M.CanopyGroundResponse=true;M.Yoshino=true;
+    // Native crown and juvenile source dimensions from the same exact d19f log.
+    M.Scans[0][0]={10.022,10.078,28.845};M.Scans[0][1]={10.583,9.710,23.170};M.Scans[0][2]={7.118,6.886,18.087};
+    M.Scans[1][0]={5.430,5.181,14.632};M.Scans[1][1]={3.996,3.858,10.868};M.Scans[1][2]={2.816,2.712,7.682};
+    M.Scans[2][0]={3.21357,3.74560,7.70675};M.Scans[3][0]={1.78753,1.78271,4.99879};
     M.Scans[unsigned(A::Role::Yoshino)][0]={13.67588135,13.84561401,8.462453};
     M.YoshinoProxyRadiusM=.11;M.YoshinoProxyHalfHeightM=.18;M.YoshinoProxyEmbedM=.06;
     const A::ScanDimensions fern[]={
@@ -111,6 +117,22 @@ int main()
         }
         const auto Distance=[](double X,double Y,const H::Point& P,const H::Point& Q){const double DX=Q.X-P.X,DY=Q.Y-P.Y;const double U=std::clamp(((X-P.X)*DX+(Y-P.Y)*DY)/(DX*DX+DY*DY),0.,1.);return std::hypot(X-P.X-U*DX,Y-P.Y-U*DY);};
         const auto ClearPlacement=[&](const A::Placement& V){if(std::hypot(V.X-R.First.Approach.X,V.Y-R.First.Approach.Y)<=2.+V.HeelRadiusM)return false;return (V.Interaction!=A::Contact::Trunk&&V.Interaction!=A::Contact::Obstacle)||(Distance(V.X,V.Y,R.First.Approach,R.First.Grove)>=.9+V.HeelRadiusM&&Distance(V.X,V.Y,R.First.Grove,R.First.Bank)>=.9+V.HeelRadiusM);};
+        // Confirm the exact actual two-seed V7 whole-map source qualification
+        // before sampling paired floor tiles. Residency is still native-only.
+        struct Coord{std::uint64_t X,Y;bool operator==(const Coord&)const=default;};
+        struct Hash{std::size_t operator()(Coord K)const{return std::size_t(A::Mix(K.X^A::Mix(K.Y)));}};
+        std::unordered_map<Coord,A::Site,Hash> Cache;
+        const auto Cached=[&](double X,double Y){const Coord K{std::bit_cast<std::uint64_t>(X),std::bit_cast<std::uint64_t>(Y)};
+            if(const auto I=Cache.find(K);I!=Cache.end())return I->second;
+            const auto S=New(X,Y);Cache.emplace(K,S);return S;};
+        std::set<std::uint64_t> WholeIDs;unsigned WholeCherry=0;
+        for(int Y=-16;Y<16;++Y){for(int X=-16;X<16;++X){
+            const auto Plan=A::PlanTile(PopulationSeed,X,Y,Cached,ClearPlacement,&M,false,true,true,true);
+            for(const auto& P:Plan.Items)if(A::Mature(P.Kind)){assert(WholeIDs.insert(P.Id).second&&A::Owns(P,X,Y));WholeCherry+=unsigned(P.Kind==A::Role::Yoshino);}
+        }Cache.clear();}
+        const bool Seed32=seed==UINT64_C(0x48414e414d493032);
+        std::printf("HANAMI_V7_FLOOR_WHOLE_CANOPY seed=%llu mature=%zu cherry=%u native=0\\n",static_cast<unsigned long long>(seed),WholeIDs.size(),WholeCherry);
+        assert(WholeIDs.size()==(Seed32?752u:758u)&&WholeCherry==(Seed32?332u:353u));
         Counts OldCounts,NewCounts;std::map<std::uint64_t,A::Placement> Crowns;
         for(const auto& XY:Tiles){
             const auto B=A::PlanTile(PopulationSeed,XY.first,XY.second,Old,ClearPlacement,&M,true,true,false,true);
