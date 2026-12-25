@@ -11,6 +11,7 @@
 #include "Misc/Parse.h"
 #include "HAL/PlatformMisc.h"
 #include "MeshDescription.h"
+#include "Math/RotationMatrix.h"
 #if WITH_EDITOR
 #include "StaticMeshCompiler.h"
 #endif
@@ -32,7 +33,7 @@ bool ProfileScope(AActor& Owner,FString& Dir){
 }
 bool SamePlan(const DryPlan& A,const DryPlan& B){
  if(A.Seats.size()!=B.Seats.size())return false;
- for(std::size_t I=0;I<A.Seats.size();++I){const auto& P=A.Seats[I];const auto& Q=B.Seats[I];if(P.Id!=Q.Id||P.FormId!=Q.FormId||P.X!=Q.X||P.Y!=Q.Y||P.Z!=Q.Z||P.Yaw!=Q.Yaw)return false;}return true;
+ for(std::size_t I=0;I<A.Seats.size();++I){const auto& P=A.Seats[I];const auto& Q=B.Seats[I];if(P.Id!=Q.Id||P.FormId!=Q.FormId||P.X!=Q.X||P.Y!=Q.Y||P.Z!=Q.Z||P.Yaw!=Q.Yaw||P.OpenSheet!=Q.OpenSheet||P.XAxis.X!=Q.XAxis.X||P.XAxis.Y!=Q.XAxis.Y||P.XAxis.Z!=Q.XAxis.Z||P.YAxis.X!=Q.YAxis.X||P.YAxis.Y!=Q.YAxis.Y||P.YAxis.Z!=Q.YAxis.Z||P.Normal.X!=Q.Normal.X||P.Normal.Y!=Q.Normal.Y||P.Normal.Z!=Q.Normal.Z)return false;}return true;
 }
 }
 bool FStudioRiverDryOwner::Begin(AActor& Owner,bool NativeCC0){
@@ -64,14 +65,16 @@ bool FStudioRiverDryOwner::Begin(AActor& Owner,bool NativeCC0){
   if(Mesh->IsCompiling()||!Desc||Desc->Triangles().Num()!=Triangles||Mesh->GetNumTriangles(0)!=RenderTriangles||!Mesh->GetRenderData())return false;
   // The compiled receipt pins the original actual native source-column sidecar
   // and source package graph. Nothing is inferred from source names or AABBs.
-  const FString Columns=Dir/Row[2];if(!MatchFile(Columns,Row[3])||Row[4]!=TEXT("ACTUAL_SOLID_COLUMNS_OPTICALLY_REVIEWED_DRY"))return false;
+  const FString Columns=Dir/Row[2];const bool Open=Row[4]==TEXT("ACTUAL_OPEN_SHEET_OPTICALLY_REVIEWED_DRY");
+  if(!MatchFile(Columns,Row[3])||(!Open&&Row[4]!=TEXT("ACTUAL_SOLID_COLUMNS_OPTICALLY_REVIEWED_DRY"))||(Open&&Id>3))return false;
+  if(Open&&(!RiverRockApproval::OpenSheetOpticalEnabled||!MatchFile(Dir/TEXT("StudioRiverRockOpenNativeOptical.json"),RiverRockApproval::OpenSheetReceiptSHA1)))return false;
   FString Data;if(!FFileHelper::LoadFileToString(Data,*Columns))return false;TArray<FString> Points;Data.ParseIntoArrayLines(Points,true);
   if(Points.Num()<13||Points.Num()>513||Points[0]!=TEXT("x_m\ty_m\tlower_m\tupper_m"))return false;
   QualifiedForm FormData;FormData.Id=Id;FormData.Kind=NativeForm(Id);const FBox B=Mesh->GetBounds().GetBox();const FVector Size=B.GetSize()*.01;
   FormData.Envelope={Size.X,Size.Y,Size.Z,true};FormData.MinX=B.Min.X*.01;FormData.MaxX=B.Max.X*.01;FormData.MinY=B.Min.Y*.01;FormData.MaxY=B.Max.Y*.01;FormData.MaxZ=B.Max.Z*.01;
-  FormData.OwnerReview=FormData.OpticalReview=FormData.FullNativeGeometry=FormData.DrySupportReview=true;
+  FormData.OwnerReview=FormData.OpticalReview=FormData.FullNativeGeometry=FormData.DrySupportReview=true;FormData.OpenSheetReview=Open;
   for(int32 I=1;I<Points.Num();++I){TArray<FString> V;Points[I].ParseIntoArray(V,TEXT("\t"),false);OccupiedColumn C;
-   if(V.Num()!=4||!LexTryParseString(C.X,*V[0])||!LexTryParseString(C.Y,*V[1])||!LexTryParseString(C.Lower,*V[2])||!LexTryParseString(C.Upper,*V[3])||C.Upper-C.Lower<=.0001)return false;
+   if(V.Num()!=4||!LexTryParseString(C.X,*V[0])||!LexTryParseString(C.Y,*V[1])||!LexTryParseString(C.Lower,*V[2])||!LexTryParseString(C.Upper,*V[3])||(!Open&&C.Upper-C.Lower<=.0001)||(Open&&FMath::Abs(C.Upper-C.Lower)>.0001))return false;
    FormData.Columns.push_back(C);
   }
   if(!FormData.Valid())return false;Forms.push_back(MoveTemp(FormData));FSource S;S.Id=Id;S.Mesh.Reset(Mesh);Sources.Add(MoveTemp(S));
@@ -115,19 +118,39 @@ void FStudioRiverDryOwner::Advance(AActor& Owner,UPrimitiveComponent& Surface,co
   for(const auto& P:Desired.Seats){
    const auto FormIt=std::find_if(Forms.begin(),Forms.end(),[&](const QualifiedForm& F){return F.Id==P.FormId;});const auto* Src=Sources.FindByPredicate([&](const FSource& F){return F.Id==P.FormId;});
    if(FormIt==Forms.end()||!Src||!Src->Mesh.IsValid()){NativeOK=false;break;}
-   const double Co=FMath::Cos(P.Yaw),Si=FMath::Sin(P.Yaw);double MaxDelta=0.;
-   for(const auto& C:FormIt->Columns){const double X=P.X+Co*C.X-Si*C.Y,Y=P.Y+Si*C.X+Co*C.Y;const auto Q=Sample(X,Y);
-    const FTransform Frame=Owner.GetActorTransform();const FVector Point=Frame.TransformPosition(FVector(X*100.,Y*100.,Q.HeightM*100.));
-    FHitResult Hit;if(!Q.Valid||Q.Wet||Q.Channel||!Surface.LineTraceComponent(Hit,Point+FVector(0,0,50.),Point-FVector(0,0,50.),FCollisionQueryParams::DefaultQueryParam)){NativeOK=false;break;}
-    MaxDelta=FMath::Max(MaxDelta,FVector::Dist(Point,Hit.ImpactPoint));if(MaxDelta>1.5){NativeOK=false;break;}
+   const double Co=FMath::Cos(P.Yaw),Si=FMath::Sin(P.Yaw);double MaxDelta=0.;unsigned Visible=0,Interior=0;
+   const auto Points=P.OpenSheet?MarkNativeSheetRim(FormIt->Columns,FormIt->Envelope):std::vector<ThinSheetPoint>{};std::size_t ColumnIndex=0;if(P.OpenSheet&&Points.size()!=FormIt->Columns.size()){NativeOK=false;break;}
+   for(const auto& C:FormIt->Columns){const double X=P.X+Co*C.X-Si*C.Y,Y=P.Y+Si*C.X+Co*C.Y;
+    const FTransform Frame=Owner.GetActorTransform();
+    for(int32 Endpoint=0;Endpoint<2;++Endpoint){
+     const double H=Endpoint==0?C.Lower:C.Upper;
+     const double AX=P.OpenSheet?P.X+P.XAxis.X*C.X+P.YAxis.X*C.Y+P.Normal.X*H:X;
+     const double AY=P.OpenSheet?P.Y+P.XAxis.Y*C.X+P.YAxis.Y*C.Y+P.Normal.Y*H:Y;
+     const auto Actual=Sample(AX,AY);
+     const FVector Point=Frame.TransformPosition(FVector(AX*100.,AY*100.,Actual.HeightM*100.));
+     FHitResult Hit;if(!Actual.Valid||Actual.Wet||Actual.Channel||Actual.DepthM>.001||!Surface.LineTraceComponent(Hit,Point+FVector(0,0,50.),Point-FVector(0,0,50.),FCollisionQueryParams::DefaultQueryParam)){NativeOK=false;break;}
+     'MaxDelta=FMath::Max(MaxDelta,FVector::Dist(Point,Hit.ImpactPoint));if(MaxDelta>1.5){NativeOK=false;break;}
+     if(P.OpenSheet){
+      const double SheetHeight=P.Z+P.XAxis.Z*C.X+P.YAxis.Z*C.Y+P.Normal.Z*H;
+      const double Difference=SheetHeight-Frame.InverseTransformPosition(Hit.ImpactPoint).Z*.01;
+      const bool Rim=Points[ColumnIndex].Rim;
+      if(Difference< -.03000001||Difference>.10000001||(Rim&&Difference>.01000001)){NativeOK=false;break;}
+      if(!Rim&&Endpoint==1){++Interior;if(Difference>=.003)++Visible;}
+     }'
+    }
+    if(!NativeOK)break;
+    ++ColumnIndex;
    }
-   if(!NativeOK)break;
+   if(!NativeOK||(P.OpenSheet&&(Interior<24||Visible*2<Interior))){NativeOK=false;break;}
    auto* Component=NewObject<UStaticMeshComponent>(&Owner);if(!Component){NativeOK=false;break;}
    Owner.AddInstanceComponent(Component);Component->SetupAttachment(&Surface);Component->SetMobility(EComponentMobility::Movable);Component->SetStaticMesh(Src->Mesh.Get());Component->SetCollisionEnabled(ECollisionEnabled::NoCollision);Component->SetCanEverAffectNavigation(false);Component->RegisterComponent();
-   Component->SetWorldTransform(FTransform(FRotator(0.,FMath::RadiansToDegrees(P.Yaw),0.),FVector(P.X*100.,P.Y*100.,P.Z*100.))*Owner.GetActorTransform());
-   if(!Component->IsRegistered()||Component->GetCollisionEnabled()!=ECollisionEnabled::NoCollision||Component->CanEverAffectNavigation()){Owner.RemoveInstanceComponent(Component);Component->DestroyComponent();NativeOK=false;break;}
+   const auto Axis=[](ThinSheetAxis A){return FVector(A.X,A.Y,A.Z);};
+   const FQuat Rotation=P.OpenSheet?FRotationMatrix::MakeFromXY(Axis(P.XAxis),Axis(P.YAxis)).ToQuat():FRotator(0.,FMath::RadiansToDegrees(P.Yaw),0.).Quaternion();
+   const FTransform DesiredPose=FTransform(Rotation,FVector(P.X*100.,P.Y*100.,P.Z*100.))*Owner.GetActorTransform();
+   Component->SetWorldTransform(DesiredPose);
+   if(!Component->IsRegistered()||Component->GetCollisionEnabled()!=ECollisionEnabled::NoCollision||Component->CanEverAffectNavigation()||!Component->GetComponentTransform().Equals(DesiredPose,.001)){Owner.RemoveInstanceComponent(Component);Component->DestroyComponent();NativeOK=false;break;}
    Resident.Components.Add(Component);
-   UE_LOG(LogTemp,Display,TEXT("STUDIO_RIVERROCK_SEAT tile=%d,%d id=%016llx source=%u root_m=%.8f,%.8f,%.8f yaw=%.8f crest_m=%.8f terrain_delta_cm=%.8f no_collision=1 no_nav=1"),K.X,K.Y,static_cast<uint64>(P.Id),P.FormId,P.X,P.Y,P.Z,P.Yaw,P.MaxCrest,MaxDelta);
+   UE_LOG(LogTemp,Display,TEXT("STUDIO_RIVERROCK_SEAT tile=%d,%d id=%016llx source=%u root_m=%.8f,%.8f,%.8f yaw=%.8f crest_m=%.8f terrain_delta_cm=%.8f open_sheet=%d no_collision=1 no_nav=1"),K.X,K.Y,static_cast<uint64>(P.Id),P.FormId,P.X,P.Y,P.Z,P.Yaw,P.MaxCrest,MaxDelta,int32(P.OpenSheet));
   }
   if(!NativeOK){Retire(Owner,K);Failed=true;UE_LOG(LogTemp,Error,TEXT("STUDIO_RIVERROCK_FAIL physical registration tile=%d,%d"),K.X,K.Y);FPlatformMisc::RequestExitWithStatus(false,1);return;}
   UE_LOG(LogTemp,Display,TEXT("STUDIO_RIVERROCK_TILE tile=%d,%d habitat=%u clear_reject=%u support_reject=%u crest_reject=%u accepted=%d resident=%d reentry=%d dry_only=1"),K.X,K.Y,Desired.Habitat,Desired.ClearanceRejected,Desired.SupportRejected,Desired.CrestRejected,Resident.Components.Num(),Residents.Num(),Former!=nullptr);

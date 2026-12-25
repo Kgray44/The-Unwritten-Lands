@@ -4,6 +4,8 @@
 // the protected package hashes or owner-specific approvals.
 namespace WildwoodStudio::RiverRockApproval {
 inline constexpr bool Enabled=false;
+inline constexpr bool OpenSheetOpticalEnabled=false;
+inline constexpr const TCHAR* OpenSheetReceiptSHA1=TEXT("");
 inline constexpr const TCHAR* ReceiptSHA1=TEXT("");
 inline constexpr int32 QualifiedModels=0;
 }
