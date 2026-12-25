@@ -1,4 +1,5 @@
 #include "ForestArtNative.h"
+#include "StudioShrubOpticalNative.h"
 #include "StudioSSSTrial.h"
 #include "GrassBoundsTrial.h"
 #include "PrimitiveSceneProxy.h"
@@ -567,6 +568,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
     {Error=TEXT("Invalid isolated Studio tile owner or budget");return false;}
     Out=FNativeTile{};
     const bool SeatWitness=FParse::Param(FCommandLine::Get(),TEXT("StudioSeatWitness"));
+    FString ShrubDir;const bool CompleteShrubSeats=SeatWitness&&WildwoodStudio::ShrubOptical::Scope(Owner,ShrubDir);
     if(SeatWitness)Out.SeatedItems.Reserve(int32(Plan.Items.size()));
     if(!TerrainSurface)TerrainSurface=Cast<UPrimitiveComponent>(&Root);
     if(!TerrainSurface||!TerrainSurface->IsRegistered()||TerrainSurface->GetOwner()!=&Owner)
@@ -648,7 +650,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                 // capsule; never collide with the entire crown. Measured scale
                 // is explicit, art must still be visually qualified for fit.
                 const auto& P=Group.Items[I];
-                if(SeatWitness&&!Mature(P.Kind))
+                if(SeatWitness&&(!Mature(P.Kind)||CompleteShrubSeats))
                 {
                     FSeatedItem Item;Item.Id=P.Id;Item.AssemblyId=P.AssemblyId;Item.Kind=P.Kind;Item.Variant=P.Variant;Item.Component=Batch;Item.SkinId=Ids[I];
                     Item.SourceHeel=FVector(0,0,Bounds.Min.Z);Item.InitialHeelWorld=Batch->GetComponentTransform().TransformPosition(Actual.TransformPosition(Item.SourceHeel));Item.EmbedCm=P.EmbedM*100.;
@@ -662,7 +664,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                 Trunk->SetCapsuleSize(RadiusCm,FMath::Max(RadiusCm,HalfHeight));Trunk->SetRelativeLocation(FVector(P.X*100.,P.Y*100.,(P.Z+P.EmbedM)*100.+HalfHeight));
                 Trunk->SetCollisionEnabled(ECollisionEnabled::QueryOnly);Trunk->SetCollisionObjectType(ECC_WorldStatic);Trunk->SetCollisionResponseToAllChannels(ECR_Block);Trunk->SetGenerateOverlapEvents(false);Trunk->SetCanEverAffectNavigation(false);Trunk->SetHiddenInGame(true);Trunk->RegisterComponent();
                 if(!Trunk->IsRegistered())return Fail(TEXT("Tree trunk collider failed"));++Out.TreeColliders;
-                if(SeatWitness&&!Mature(P.Kind))Out.SeatedItems.Last().PhysicalCollider=Trunk;
+                if(SeatWitness&&(!Mature(P.Kind)||CompleteShrubSeats))Out.SeatedItems.Last().PhysicalCollider=Trunk;
             }
         }
         else
