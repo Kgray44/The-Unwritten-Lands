@@ -12,5 +12,6 @@ class LeafTintEndpoint(unittest.TestCase):
    with self.assertRaises(ValueError):inspect_alpha(raw,'SpruceNeutral')
  def test_source_safe_and_shared(self):
   w=ROOT/'Source/UnwrittenLands/WildwoodStudio';h=(w/'StudioLeafTintEndpoint.h').read_text(encoding='utf8');c=(w/'ForestArtNative.cpp').read_text(encoding='utf8');r=(w/'StudioRoute.h').read_text(encoding='utf8');section=c.split('bool FStudioWindModeLease::ApplyLeafTint')[1].split('void FStudioWindModeLease::End')[0]
+  self.assertIn('FLinearColor Tint(ForceInit),Controls(ForceInit);',section);self.assertIn('FLinearColor Actual(ForceInit),ActualControls(ForceInit);',section)
   self.assertEqual(section.count('SetVectorParameterValue'),1);self.assertIn('TEXT("BaseColor Tint"),EndpointTint(Tint,true)',section);self.assertIn('LeafTintMaterials.Find(SpeciesId)',section);self.assertIn('GetNaniteOverride()!=nullptr',section);self.assertIn('LeafTintMaterials.Empty()',c);self.assertIn('if(bNeutral)Source.A=0.f',h);self.assertIn('StudioLeafTintWitness',r);self.assertIn('StudioLeafTintEndpoint=',r)
 if __name__=='__main__':unittest.main()

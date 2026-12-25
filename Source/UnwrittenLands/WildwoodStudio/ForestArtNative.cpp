@@ -1616,7 +1616,11 @@ bool FStudioWindModeLease::ApplyLeafTint(UWorld& World,const USkeletalMesh& Mesh
         UMaterialInterface* Source=Mesh.GetMaterials()[SlotIndex].MaterialInterface;
         if(!Source){Error=TEXT("Missing actual source tree material");return false;}
         const int32 SpeciesId=Species(Source->GetPathName());if(!SpeciesId)continue;
-        ++Leaves;FLinearColor Tint,Controls;
+        ++Leaves;
+        // FLinearColor default construction leaves components uninitialized.
+        // An unsuccessful native getter still fails below; the initialized
+        // sentinel cannot equal any of the authenticated source colors.
+        FLinearColor Tint(ForceInit),Controls(ForceInit);
         if(!Source->GetMaterial()||Source->GetMaterial()->GetPathName()!=MasterMaterial||Source->GetNaniteOverride()!=nullptr||Batch.GetMaterial(SlotIndex)!=Source||
             !Source->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("BaseColor Tint")),Tint)||!Tint.Equals(Authored(SpeciesId),.00001f)||
             !Source->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("BaseColor Controls")),Controls)||!Controls.Equals(FLinearColor(1,1,1,0),.00001f)){
@@ -1628,7 +1632,7 @@ bool FStudioWindModeLease::ApplyLeafTint(UWorld& World,const USkeletalMesh& Mesh
             MID->SetVectorParameterValue(TEXT("BaseColor Tint"),EndpointTint(Tint,true));
             LeafTintMaterials.Add(SpeciesId,TStrongObjectPtr<UObject>(MID));
         }
-        FLinearColor Actual,ActualControls;
+        FLinearColor Actual(ForceInit),ActualControls(ForceInit);
         if(MID->Parent!=Source||MID->GetNaniteOverride()!=nullptr||MID->GetBlendMode()!=Source->GetBlendMode()||MID->IsTwoSided()!=Source->IsTwoSided()||MID->GetShadingModels()!=Source->GetShadingModels()||!MID->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("BaseColor Tint")),Actual)||!Actual.Equals(EndpointTint(Tint,true),.00001f)||
             !MID->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("BaseColor Controls")),ActualControls)||!ActualControls.Equals(Controls,.00001f)){
             Error=TEXT("Actual shared leaf MID provenance/value mismatch");return false;}
