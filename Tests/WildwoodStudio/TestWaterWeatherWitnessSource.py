@@ -18,7 +18,12 @@ class WaterWeatherWitnessSource(unittest.TestCase):
         route=(R/"UI/WayfinderStudioCoverageReview.cpp").read_text()
         witness=(R/"WildwoodStudio/StudioWaterWeatherWitness.h").read_text()
         self.assertIn('FPaths::GetCleanFilename(Dir).StartsWith(TEXT("'+COVERAGE_PREFIX+'"))',route)
-        self.assertIn('FPaths::GetCleanFilename(Directory).StartsWith(TEXT("'+PROFILE_PREFIX+'"))',witness)
+        self.assertIn('const FString Name=FPaths::GetCleanFilename(Directory);',witness)
+        self.assertIn('const bool ExactPrefix=Sightline?Name.StartsWith(TEXT("WayfinderTest-Studio-Coverage-Biome-HanamiNative-WaterClearFilm-")):Name.StartsWith(TEXT("'+PROFILE_PREFIX+'"));',witness)
+        self.assertIn('const bool Sightline=FParse::Param(Args,TEXT("StudioWaterClearFilmSightline"));',witness)
+        self.assertIn('||!ExactPrefix)return {};',witness)
+        for flag in ("StudioHanamiYoshinoTrial","StudioHanamiMappedV7","StudioHanamiWalk"):
+            self.assertIn('!FParse::Param(Args,TEXT("'+flag+'"))',witness)
         self.assertIn('FPaths::IsSamePath(FPaths::GetPath(Directory),TEXT("D:/UnwrittenLands/Tests"))',witness)
         self.assertTrue(PROFILE_PREFIX.startswith(COVERAGE_PREFIX))
         self.assertNotIn('WayfinderTest-Studio-WaterAB-',witness)
