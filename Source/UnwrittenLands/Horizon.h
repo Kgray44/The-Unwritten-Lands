@@ -544,6 +544,7 @@ public:
     bool StudioCoverageSeat(const FVector2D& LocalM,const AActor* Ignore,FVector& Location) const;
     bool StudioCoverageArtWitness(const FStudioCoveragePoint& Point,const TCHAR* Scene,FBox* StaticBounds=nullptr,bool Log=true) const;
     bool StudioMacroClearView(const FVector& Eye,const FVector& Upper,uint64 TargetId) const;
+    bool StudioMacroLighting(TArray<double>& Out) const;
     bool StudioHydraulicWaterWitness(const FStudioCoveragePoint& Point,const TCHAR* Scene) const;
     bool StudioHydraulicShoreProbe(FStudioCoveragePoint& Out) const;
     struct FStudioHydraulicOutlet {FStudioCoveragePoint View;FVector2D OutletM=FVector2D::ZeroVector;uint64 Basin=0;double StageM=0.;};
