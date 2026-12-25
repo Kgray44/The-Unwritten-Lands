@@ -173,7 +173,8 @@ void ReviewHighlightContrast(const APlayerController& PC,FMinimalViewInfo& View,
         !PC.GetWorld()||!PC.IsLocalController()||!PC.GetPawn()||PC.GetViewTarget()!=PC.GetPawn()||
         !PrivateReadback(*PC.GetWorld())||!FParse::Param(Args,TEXT("WildwoodStudioCoverage"))||
         FParse::Param(Args,TEXT("StudioReferenceGrade"))||FParse::Param(Args,TEXT("StudioReferenceKey"))||
-        FParse::Param(Args,TEXT("StudioTransportSequence"))||FParse::Param(Args,TEXT("StudioMaterialMatched")))return;
+        FParse::Param(Args,TEXT("StudioTransportSequence"))||!FParse::Param(Args,TEXT("StudioMaterialMatched"))||
+        FParse::Param(Args,TEXT("StudioGroundWeightsA"))||FParse::Param(Args,TEXT("StudioGroundWeightsB")))return;
     FString TransportMode,FixedText;float FixedEV=0.f;
     if(!FParse::Value(Args,TEXT("StudioLightTransport="),TransportMode)||TransportMode!=TEXT("baseline")||
         !FParse::Value(Args,TEXT("StudioFixedEV="),FixedText)||!LexTryParseString(FixedEV,*FixedText)||
