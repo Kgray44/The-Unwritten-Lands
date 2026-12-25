@@ -36,6 +36,8 @@
 #include "Materials/MaterialInterface.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Materials/MaterialParameterCollection.h"
+#include "Materials/MaterialParameterCollectionInstance.h"
 #include "GameFramework/GameStateBase.h"
 #include "Misc/SecureHash.h"
 #include "Misc/App.h"
@@ -1154,6 +1156,22 @@ bool AIsland::StudioCoverageArtWitness(const FStudioCoveragePoint& Point,const T
             if(!Batch||!Batch->IsRegistered()||!Batch->GetStaticMesh()||!Actual.RootedContact||!Actual.WPOEnabled||
                 Item->StaticIndex<0||Batch->GetStaticMesh()->GetStaticMaterials().Num()!=1)return false;
             FTransform Pose;if(!Batch->GetInstanceTransform(Item->StaticIndex,Pose,true))return false;
+            // Real registered primitive data, not an enabled-WPO tag or projected-root claim.
+            const FBox WindBounds=Batch->GetStaticMesh()->GetBoundingBox();
+            const FVector WindHeel(WindBounds.GetCenter().X,WindBounds.GetCenter().Y,WindBounds.Min.Z);
+            const auto& WindCPD=Batch->GetCustomPrimitiveData().Data;
+            if(!WindBounds.IsValid||WindBounds.GetSize().Z<1.||!WindCPD.IsValidIndex(23)||
+                WindCPD[20]!=float(WindHeel.Z)||WindCPD[21]!=float(WindBounds.GetSize().Z)||
+                WindCPD[22]!=float(WindHeel.X)||WindCPD[23]!=float(WindHeel.Y)||
+                !WindHeel.Equals(Item->SourceHeel,.001)||!Pose.TransformPosition(WindHeel).Equals(Actual.ActualHeelWorld,.01))return false;
+            auto* WindCollection=FindObject<UMaterialParameterCollection>(nullptr,TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MPC_LivingGroundWind.MPC_LivingGroundWind"));
+            auto* WindLive=WindCollection?GetWorld()->GetParameterCollectionInstance(WindCollection):nullptr;
+            FLinearColor WindActual;const FVector2D WindOwner=WindAt(GetWorld()->GetTimeSeconds());
+            if(!WindLive||!WindLive->GetVectorParameterValue(FName(TEXT("WindVelocity")),WindActual)||
+                FVector2D::Distance(WindOwner,FVector2D(WindActual.R,WindActual.G))>.03)return false;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_ROOT_WIND scene=%s id=%016llx role=%d index=%d frame=%llu root_z=%.6f height=%.6f root_x=%.6f root_y=%.6f pose_scale=%.6f,%.6f,%.6f owner_mps=%.6f,%.6f mpc_mps=%.6f,%.6f cpd_match=1 registered=1 heel_match=1 optical_motion=0"),
+                Scene,Actual.Id,int32(Actual.Kind),Item->StaticIndex,uint64(GFrameCounter),WindCPD[20],WindCPD[21],WindCPD[22],WindCPD[23],
+                Pose.GetScale3D().X,Pose.GetScale3D().Y,Pose.GetScale3D().Z,WindOwner.X,WindOwner.Y,WindActual.R,WindActual.G);
             const auto* SourceMaterial=Batch->GetStaticMesh()->GetMaterial(0);const auto* EffectiveMaterial=Batch->GetMaterial(0);
             const auto* Master=EffectiveMaterial?EffectiveMaterial->GetMaterial():nullptr;
             if(!SourceMaterial||!EffectiveMaterial||!Master||!EffectiveMaterial->IsTwoSided()||

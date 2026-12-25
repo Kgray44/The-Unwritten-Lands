@@ -1114,6 +1114,14 @@ bool AWayfinderHUD::StudioCoverageStep(float)
                     return MacroFail(TEXT("fern motion screenshot owner changed before completion"));
                 const int64 ActualBytes=IFileManager::Get().FileSize(*FernMotionPendingShot);
                 if(FScreenshotRequest::IsScreenshotRequested()||GFrameCounter<=FernMotionRequestFrame||(FernBufferRequested&&GFrameCounter-FernMotionRequestFrame<4)||ActualBytes<=0||ActualBytes!=FernMotionPendingBytes){FernMotionPendingBytes=ActualBytes;ReviewAt=Now+.2;return true;}
+                auto* FernRootCollection=FindObject<UMaterialParameterCollection>(nullptr,TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MPC_LivingGroundWind.MPC_LivingGroundWind"));
+                auto* FernRootLive=FernRootCollection?GetWorld()->GetParameterCollectionInstance(FernRootCollection):nullptr;
+                FLinearColor FernRootWind;
+                if(!FernRootLive||!FernRootLive->GetVectorParameterValue(FName(TEXT("WindVelocity")),FernRootWind)||
+                    FVector2D::Distance(FVector2D(FernRootWind.R,FernRootWind.G),ExpectedWind)>.03)
+                    return MacroFail(TEXT("fern actual shared MPC changed before screenshot completion"));
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_ROOT_MPC_COMPLETE target=%s id=%016llx request_frame=%llu complete_frame=%llu mpc_mps=%.6f,%.6f owner_mps=%.6f,%.6f"),
+                    T.Label,T.Id,static_cast<unsigned long long>(FernMotionRequestFrame),static_cast<unsigned long long>(GFrameCounter),FernRootWind.R,FernRootWind.G,ExpectedWind.X,ExpectedWind.Y);
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_FERN_TRANSMISSION_MOTION_COMPLETE target=%s id=%016llx phase=%s seq=%d request_frame=%llu complete_frame=%llu bytes=%lld actual_view=1"),
                     T.Label,T.Id,MotionNames[MotionArm],MacroWindSample,static_cast<unsigned long long>(FernMotionRequestFrame),static_cast<unsigned long long>(GFrameCounter),ActualBytes);
                 if(FernBufferRequested){auto* VP=GetWorld()->GetGameViewport();

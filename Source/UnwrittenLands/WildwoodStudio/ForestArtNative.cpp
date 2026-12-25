@@ -688,8 +688,13 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
             if(Alive){Batch->ComponentTags.Add(TEXT("GroundContactRooted"));Batch->SetBoundsScale(1.55f);Out.RootedGroundInstances+=unsigned(Group.Items.Num());}
             ApplyGrassBoundsWitness(*Batch,*Art,Owner.GetWorld(),Group.Kind,Group.Variant,Group.How);
             if(AuthoredSolid)Out.PhysicalScanInstances+=unsigned(Group.Items.Num());
-            if(CC0Living(Group.Kind)||GroundAccentLiving(Group.Kind)){
+            if(Alive){
+                // All native rooted materials share this actual mesh-local CPD ABI.
+                // In particular the scan Fern/Grass/Flower WPO returns zero if
+                // PlantHeight (CPD21) is left at its material default of zero.
                 const FVector Heel(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z),Size=Bounds.GetSize();
+                if((Group.Kind==Role::Fern||Group.Kind==Role::Grass||Group.Kind==Role::Flower)&&Size.Z<1.)
+                    return Fail(TEXT("Studio authentic scan has invalid living-ground root height"));
                 Batch->SetCustomPrimitiveDataFloat(20,float(Heel.Z));Batch->SetCustomPrimitiveDataFloat(21,float(Size.Z));
                 Batch->SetCustomPrimitiveDataFloat(22,float(Heel.X));Batch->SetCustomPrimitiveDataFloat(23,float(Heel.Y));
             }
@@ -731,18 +736,23 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
             Batch->InstancingRandomSeed=int32(Mix(uint64(uint32(Plan.X))<<32^uint32(Plan.Y)^Key)&0x7ffffffeull)+1;
             Batch->AddInstances(Poses,false,false,false);Batch->RegisterComponent();
             if(!Batch->IsRegistered()||Batch->GetInstanceCount()!=Poses.Num())return Fail(TEXT("Scanned assembly registration mismatch"));
-            if(CC0Living(Group.Kind)||GroundAccentLiving(Group.Kind)){
+            if(Alive){
                 const auto& D=Batch->GetCustomPrimitiveData().Data;
                 const FVector Heel(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z);
                 const bool Correct=D.IsValidIndex(23)&&D[20]==float(Heel.Z)&&D[21]==float(Bounds.GetSize().Z)&&D[22]==float(Heel.X)&&D[23]==float(Heel.Y)&&Batch->bEvaluateWorldPositionOffset;
-                if(!Correct)return Fail(TEXT("Studio CC0 actual rooted WPO data readback failed"));
+                if(!Correct)return Fail(TEXT("Studio actual rooted WPO data readback failed"));
                 if(GroundAccentLiving(Group.Kind))
                 {
                     UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_ACCENT_ROOTED_BATCH role=%u variant=%u count=%d heel_z=%.6f height=%.6f heel_x=%.6f heel_y=%.6f wpo=1"),unsigned(Group.Kind),Group.Variant,Batch->GetInstanceCount(),D[20],D[21],D[22],D[23]);
                 }
-                else
+                else if(CC0Living(Group.Kind))
                 {
                     UE_LOG(LogTemp,Display,TEXT("STUDIO_CC0_ROOTED_BATCH role=%u variant=%u count=%d heel_z=%.6f height=%.6f heel_x=%.6f heel_y=%.6f wpo=1"),unsigned(Group.Kind),Group.Variant,Batch->GetInstanceCount(),D[20],D[21],D[22],D[23]);
+                }
+                else if(FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioCoverage")))
+                {
+                    UE_LOG(LogTemp,Display,TEXT("STUDIO_SCAN_ROOTED_BATCH tile=%d,%d role=%u variant=%u count=%d heel_z=%.6f height=%.6f heel_x=%.6f heel_y=%.6f wpo=1 registered=1"),
+                        Plan.X,Plan.Y,unsigned(Group.Kind),Group.Variant,Batch->GetInstanceCount(),D[20],D[21],D[22],D[23]);
                 }
             }
             if(Alder)UE_LOG(LogTemp,Display,TEXT("STUDIO_ALDER_BATCH variant=%u source=%s material=%s wpo=%d actual_native_scale=1 count=%d"),
