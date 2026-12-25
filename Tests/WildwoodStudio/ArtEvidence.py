@@ -121,9 +121,13 @@ class GroundProof:
         if self.pending is not None or self.summary is not None or self.replacements or (self.sha and (not self.admissions or self.seen!=set(self.expected) or not self.prior)):raise ValueError("Incomplete private ground-art native evidence")
         if not self.sha:return {}
         return {"actual_ground_art_tiles":{"unique_near_tiles":len(self.prior),"actual_tile_events":self.events,"actual_sources":len(self.expected),"native_admissions":self.admissions,"actual_unique_visual_substitutions":len(self.replacement_history),"receipt_sha256":self.sha,"rendered_motion_contact":"NOT_RUN","release_eligible":False}}
-def inspect_art(text, tile_budget=232, production=False,spatial_layers=False,geology_layers=False,ground_art_receipt=None,grass_sward_tier=0):
+def inspect_art(text, tile_budget=232, production=False,spatial_layers=False,geology_layers=False,ground_art_receipt=None,grass_sward_tier=0,oak_receipt=None):
     if ground_art_receipt is not None and not production:raise ValueError('Private ground-art requires full admitted production palette')
-    ground=GroundProof(ground_art_receipt);names=NAMES+GROUND_NAMES if ground.sha else NAMES
+    from OakCohortEvidence import OakProof,ROLE as OAK_ROLE
+    oak=OakProof(oak_receipt);ground=GroundProof(ground_art_receipt);names=NAMES+GROUND_NAMES if (ground.sha or oak.sha) else NAMES
+    if oak.sha:
+        if not production or not spatial_layers or not geology_layers:raise ValueError("Oak private native production scope")
+        names=names+("OakCohort",)
     if geology_layers and not spatial_layers:raise ValueError('Geology requires disjoint spatial layers')
     if 'STUDIO_ART failed' in text:raise ValueError('Native Studio admission failed')
     if grass_sward_tier not in (0,1,2):raise ValueError("Invalid exact grass sward trial tier")
@@ -132,7 +136,7 @@ def inspect_art(text, tile_budget=232, production=False,spatial_layers=False,geo
     total=Counter();peak=0;alder_sources={};alder_pending=None;midstory_pending=None
     geology_roles={};geology_summary=None;geology_admission=None;geology_prior={};geology_total=Counter()
     for line in text.splitlines():
-        ground.line(line)
+        ground.line(line);oak.line(line)
         m=re.search(CROWN,line);b=re.search(BATCH,line);t=re.search(TILE,line);route=re.search(ROUTE,line)
         a=re.search(ALDER_SOURCE,line);ab=re.search(ALDER_BATCH,line)
         if a:
@@ -154,7 +158,8 @@ def inspect_art(text, tile_budget=232, production=False,spatial_layers=False,geo
             x,y,role,variant=map(int,b.groups()[:4]);path=b.group(5);count,contact=map(int,b.groups()[5:]);k=(x,y);slot=(role,variant,contact)
             if pending is not None or not 0<count<=tile_budget or contact not in range(4):raise ValueError('Invalid actual art source or pending tile')
             if role<20 and (not 0<=role<(len(LIMITS) if production else 14) or not 0<=variant<LIMITS[role] or path!=source(role,variant)):raise ValueError('Invalid actual art source or pending tile')
-            ground.batch(role,variant,path,count,contact)
+            if role==OAK_ROLE:oak.batch(role,variant,path,count,contact)
+            else:ground.batch(role,variant,path,count,contact)
             if rows and k!=next(iter(rows)):raise ValueError('Interleaved tile batch')
             if (role<=3 and contact!=2) or (role in (4,5,6) and contact!=1) or (role==9 and contact!=0) or (role==7 and contact not in ((0,3) if geology_layers else (0,))) or (role in (8,10,11,12) and contact not in (0,3)) or (role==13 and contact!=(2 if variant<2 else 0)) or (role in (14,15,16,17) and contact!=1) or (role in (18,19) and contact!=3):raise ValueError('Wrong exact role contact')
             if role==13:
@@ -227,13 +232,13 @@ def inspect_art(text, tile_budget=232, production=False,spatial_layers=False,geo
                         geology_total.update(sampled=sampled,habitat=habitat,roll_rejected=roll,fit_rejected=fit,clearance_rejected=clearance)
                 geology_roles={};geology_summary=None;geology_admission=None
             if spatial_layers and canopy:
-                mature=sum(n for (r,v,c),n in slots.items() if r in (0,1))
+                mature=sum(n for (r,v,c),n in slots.items() if r in (0,1,OAK_ROLE))
                 sapling=sum(n for (r,v,c),n in slots.items() if r in (2,3,13))
                 shrub=sum(n for (r,v,c),n in slots.items() if r==14)
                 if mature+sapling+shrub+structural!=count or midstory_pending!=(x,y,mature,sapling,shrub):raise ValueError("Actual far midstory role/count mismatch")
                 midstory_pending=None
-            elif midstory_pending is not None or any((r in (0,1))!=bool(canopy) for r,v,c in slots):raise ValueError('Canopy/ground overlap')
-            ground.tile(x,y,canopy,slots)
+            elif midstory_pending is not None or any((r in (0,1,OAK_ROLE))!=bool(canopy) for r,v,c in slots):raise ValueError('Canopy/ground overlap')
+            ground.tile(x,y,canopy,slots);oak.tile(x,y,canopy,slots)
             k=(x,y,canopy);visits+=1
             if k in prior:
                 if prior[k]!=pending:raise ValueError('Native tile reentry changed actual art identity')
@@ -244,7 +249,7 @@ def inspect_art(text, tile_budget=232, production=False,spatial_layers=False,geo
                 total.update(tree_collision=pending[3],physical_scans=pending[4],fallback_scan_collision=pending[5],rooted=pending[6])
             pending=None
     if geology_roles or geology_summary is not None or geology_admission is not None or rows or pending is not None or alder_pending is not None or midstory_pending is not None or (roles.get('AlderYoung',0)>0 and set(alder_sources)!={0,1,2}) or len(crowns)!=6 or not prior:raise ValueError('Incomplete native art/crown evidence')
-    ground_summary=ground.finish()
+    ground_summary=ground.finish();ground_summary.update(oak.finish())
     if "STUDIO_GROUND_ACCENT_POSITION " in text:
         # This additional explicit witness is never discarded by generic
         # accounting. Its dedicated parser proves every actual new stable ID.
