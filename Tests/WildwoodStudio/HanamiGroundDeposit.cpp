@@ -3,6 +3,7 @@
 #include <set>
 namespace H=Verdant::Zephyr::HanamiGround;
 int main(){
+    static_assert(H::IndividualPetalScale==.48);
     const std::vector<H::Crown> Roots{{1,15.,15.,true},{2,23.,23.,true},{3,8.,8.,false}};
     const auto Sample=[](double X,double Y){WildwoodStudio::TerrainSample S;S.Valid=true;S.NormalZ=1.;S.Slope=.1;S.Moisture=.7;S.Exposure=.3;S.RockPotential=.15;if(X>20.&&Y<15.){S.Wet=true;S.WaterDepthM=.2;}return S;};
     const auto Clear=[](double X,double Y){return X<30.&&Y>0.;};
