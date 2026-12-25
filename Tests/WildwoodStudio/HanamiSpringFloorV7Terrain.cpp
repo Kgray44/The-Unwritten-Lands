@@ -52,6 +52,7 @@ struct Counts
 };
 int main()
 {
+    std::setvbuf(stdout,nullptr,_IONBF,0);
     Counts TotalOld,TotalNew;unsigned TotalWet=0,TotalGrove=0,TotalBackground=0;
     for(std::uint64_t seed:{UINT64_C(0x48414e414d493031),UINT64_C(0x48414e414d493032)})
     {
@@ -141,6 +142,8 @@ int main()
         std::printf("HANAMI_REAL_TERRAIN_PETALS seed=%llu fixture_roots=%zu finite_tokens=%u natural_scale=%.2f native_registered=0 optical=0\n",
             static_cast<unsigned long long>(seed),Roots.size(),Deposits,P::IndividualPetalScale);
     }
+    std::printf("HANAMI_V7_FLOOR_PRE_GATE old_grass=%u old_fern=%u old_flowers=%u new_grass=%u new_fern=%u new_flowers=%u open_grass=%u/%u shade_grass=%u/%u wet=%u grove=%u background=%u portable_only=1\n",
+        TotalOld.Grass,TotalOld.Fern,TotalOld.Flowers,TotalNew.Grass,TotalNew.Fern,TotalNew.Flowers,TotalNew.OpenGrass,TotalNew.OpenTotal,TotalNew.ShadeGrass,TotalNew.ShadeTotal,TotalWet,TotalGrove,TotalBackground);
     assert(TotalNew.Flowers>TotalOld.Flowers&&TotalNew.Grass&&TotalNew.Fern&&TotalNew.OpenTotal>5&&TotalNew.ShadeTotal>5);
     assert(double(TotalNew.OpenGrass)/TotalNew.OpenTotal>double(TotalNew.ShadeGrass)/TotalNew.ShadeTotal);
     std::printf("HANAMI_V7_FLOOR_REAL_TERRAIN_TWO_SEED_PASS old_flowers=%u new_flowers=%u old_grass=%u new_grass=%u open_grass=%u/%u shade_grass=%u/%u wet=%u grove=%u background=%u portable_only=1\n",
