@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "BermudaTerrainSeat.h"
+#include "BermudaMicroPatch.h"
 #include "UObject/StrongObjectPtr.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
@@ -35,7 +36,16 @@ private:
     struct FResident {TWeakObjectPtr<UInstancedStaticMeshComponent> Component;TArray<uint64> Ids;};
     TMap<FIntPoint,FResident> Resident;
     double NextUpdate=0.;
-    bool MeasuredPacking=false;
+    bool MeasuredPacking=false,MicroPacking=false;
+    Ecology::BermudaMicroPatch::Source MicroData;
+    std::array<TStrongObjectPtr<UStaticMesh>,4> MicroMeshes;
+    TMap<FIntPoint,Ecology::BermudaMicroPatch::Plan> MicroPlanned;
+    struct FMicroResident {std::array<FResident,4> Parts;};
+    TMap<FIntPoint,FMicroResident> MicroResident;
+    bool BeginMicro(AActor& Owner,const FString& Dir);
+    void RetireMicro(AActor& Owner,FIntPoint Key);
+    bool RegisterMicro(AActor& Owner,UPrimitiveComponent& Surface,FIntPoint Key,const std::vector<Ecology::BermudaMicroPatch::Seat>& Desired);
+    void AdvanceMicro(AActor& Owner,UPrimitiveComponent& Surface,FIntPoint Focus,const FVector2D& WalkerM);
     bool Register(AActor& Owner,UPrimitiveComponent& Surface,FIntPoint Key,const std::vector<FSeats>& Desired);
     void Retire(AActor& Owner,FIntPoint Key);
     void Fail(AActor& Owner,const TCHAR* Why);
