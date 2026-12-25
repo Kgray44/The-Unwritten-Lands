@@ -52,6 +52,41 @@ def optical_lead(frame_intervals,roughness,front,baseline=8):
     lead=earliest_boat-latest_cue
     return {'threshold':gate,'cue_bracket_s':(frame_intervals[idx-1][0],latest_cue),'downstream_wind_bracket_s':front['onset_brackets_s'][2], 'conservative_lead_s':lead,'positive_lead_candidate':lead>0.,'manual_material_and_reflection_review_required':True,'sail_load_qualified':False}
 
+CORRIDOR_CANDIDATES=tuple((16.+2*x,8.+2*y) for r in range(7) for x in range(-r,r+1) for y in range(-r,r+1) if abs(x)==r or abs(y)==r)
+CORRIDOR_PROBES=3*13*13+65*13
+
+def corridor_evidence(rows):
+    candidates=rows("STUDIO_GUST_CORRIDOR_CANDIDATE")
+    selected=rows("STUDIO_GUST_CORRIDOR_SELECTED");hold=rows("STUDIO_GUST_CORRIDOR_HOLD")
+    if not candidates and not selected and not hold:return None,None
+    assert len(CORRIDOR_CANDIDATES)==169 and 1<=len(candidates)<=169
+    for i,row in enumerate(candidates):
+        assert int(row["index"])==i and tuple(map(float,row["start_m"].split(",")))==CORRIDOR_CANDIDATES[i]
+        wet,visible=int(row["wet"]),int(row["visible"]);n=int(row["probes"])
+        depth=float(row["min_depth_cm"]);rejected=tuple(map(float,row["rejected_m"].split(",")))
+        assert wet in (0,1) and visible in (0,1) and visible<=wet and math.isfinite(depth) and all(map(math.isfinite,rejected))
+        if wet:assert n==CORRIDOR_PROBES and depth>2.5 and row["reason"]==("admissible" if visible else "fixed_camera")
+        else:assert 1<=n<=CORRIDOR_PROBES and not visible and row["reason"]=="physical_water_probe" and (depth==0 or depth>2.5)
+        if i<len(candidates)-1:assert not visible
+    last=candidates[-1]
+    if hold:
+        assert len(hold)==1 and not selected
+        reason=hold[0]["reason"]
+        if reason=="no_physical_visible_corridor":assert len(candidates)==169 and last["visible"]=="0" and int(hold[0]["candidates"])==169
+        elif reason=="paired_candidate_mismatch":assert last["visible"]=="1" and int(hold[0]["actual"])==int(last["index"]) and 0<=int(hold[0]["expected"])<169 and hold[0]["expected"]!=hold[0]["actual"]
+        else:assert False,"Unexpected native corridor HOLD"
+        return None,{"status":"HOLD_NO_SUPPORTED_WET_CORRIDOR","reason":reason,"native_candidates":len(candidates)}
+    assert len(selected)==1 and last["visible"]==last["wet"]=="1"
+    v=selected[0];i=int(v["index"])
+    assert i==int(last["index"]) and v["start_m"]==last["start_m"] and int(v["probes"])==CORRIDOR_PROBES
+    assert v["min_depth_cm"]==last["min_depth_cm"] and v["direction"]=="3,1" and float(v["spacing_m"])==8 and float(v["patch_m"])==float(v["strip_m"])==3 and float(v["sample_m"])==.25 and v["actual_owner"]==v["fixed_camera"]=="1"
+    return {"index":i,"start_m":list(CORRIDOR_CANDIDATES[i]),"probes":CORRIDOR_PROBES,"min_depth_cm":float(v["min_depth_cm"]),"direction":[3,1],"spacing_m":8.,"patch_m":3.,"strip_m":3.,"sample_m":.25,"native_candidates":len(candidates)},None
+
+def corridor_stations(c):
+    x,y=c["start_m"]
+    return tuple((x+8*i*3/math.sqrt(10),y+8*i/math.sqrt(10)) for i in range(3))
+
+
 def parse_actual(log,profile):
     """Actual native logs and finished frame files, independent of screenshot request."""
     import re,hashlib
@@ -63,11 +98,18 @@ def parse_actual(log,profile):
     def rows(name):
         return [dict(re.findall(r"([a-zA-Z0-9_]+)=([^ ]+)",m)) for m in re.findall(name+r" ([^\r\n]+)",raw)]
     start,end=rows("STUDIO_GUST_SERIES_BEGIN"),rows("STUDIO_GUST_SERIES_END")
+    corridor,corridor_hold=corridor_evidence(rows)
+    if corridor_hold:
+        assert not start and not end and not rows("STUDIO_GUST_QUIET_FIRST") and not rows("STUDIO_GUST_WATER_MASK") and not rows("STUDIO_GUST_STATION")
+        return {**corridor_hold,"front_candidate":None,"optical_lead_candidate":None,"release_eligible":False}
+
     quiet=rows("STUDIO_GUST_QUIET_FIRST"); hold=rows("STUDIO_GUST_QUIET_HOLD")
     if hold:
         assert len(hold)==1 and not start and not end and not quiet
-        return {"status":"HOLD_NO_SIMULTANEOUS_QUIET_LEAD_IN","front_candidate":None,"optical_lead_candidate":None,"release_eligible":False}
+        return {"status":"HOLD_NO_SIMULTANEOUS_QUIET_LEAD_IN","front_candidate":None,"optical_lead_candidate":None,"corridor":corridor,"release_eligible":False}
     streamline=bool(quiet)
+    if corridor:assert streamline
+    expected_stations=corridor_stations(corridor) if corridor else STREAMLINE_STATIONS if streamline else STATIONS
     if streamline:
         assert len(quiet)==1 and quiet[0]["route_streamline"]=="1" and int(quiet[0]["samples"])>=10 and float(quiet[0]["clock"])-float(quiet[0]["start"])>=.899999
         assert max(map(float,quiet[0]["gust"].split(",")))<=.15
@@ -94,7 +136,7 @@ def parse_actual(log,profile):
         assert [x["station"] for x in tick]==["0","1","2"] and len({x["clock"] for x in tick})==1
         times.append(float(tick[0]["clock"]))
         for i,x in enumerate(tick):
-            assert all(abs(a-b)<=.00051 for a,b in zip(map(float,x["xy_m"].split(",")),(STREAMLINE_STATIONS if streamline else STATIONS)[i])) and x["gpu_pixels_verified"]==x["flow_solved"]=="0"
+            assert all(abs(a-b)<=.00051 for a,b in zip(map(float,x["xy_m"].split(",")),expected_stations[i])) and x["gpu_pixels_verified"]==x["flow_solved"]=="0"
             id_=tuple(x[k] for k in ("world","terrain","weather","canopy"));identity=identity or id_;assert id_==identity
             gust[i].append(float(x["owner_gust"]));speed[i].append(math.hypot(*map(float,x["owner_wind"].split(","))))
             if x["display_valid"]=="1":
@@ -105,6 +147,11 @@ def parse_actual(log,profile):
                 display[i].append(math.hypot(*map(float,x["display_wind"].split(","))))
             else:
                 assert x["fallback"]=="1";fallback+=1;display[i].append(None)
+    if corridor:
+        patches=rows("STUDIO_GUST_PATCH")
+        assert len(patches)==3
+        for i,row in enumerate(patches):
+            assert int(row["station"])==i and row["projected_only"]=="1" and all(abs(a-b)<=.00051 for a,b in zip(map(float,row["xy_m"].split(",")),expected_stations[i]))
     corners=rows("STUDIO_GUST_PATCH_CORNER");assert len(corners)==12
     polies=[]
     for i in range(3):
@@ -164,10 +211,11 @@ def parse_actual(log,profile):
         else:front["owner_speed_rise_ms"]=wind_deltas
     lead=optical_lead(intervals[1:],temporal[0],front) if streamline and fallback==0 else optical_lead(intervals,metrics[0],front) if fallback==0 else None
     if streamline and lead:lead["actual_water_masked_temporal_disruption"]=True;lead["calm_negative_control_required"]=True
-    return {"status":"ACTUAL_STATION_SERIES_PENDING_MANUAL_VISUAL_AND_CALM_CONTROL_REVIEW","identity":identity,"times_s":times,"gust":gust,"owner_speed_ms":speed,"display_speed_ms":display,"fallback_samples":fallback,"frame_intervals_s":intervals,"frame_sha256":frame_hash,"projected_wet_polygons":polies,"screen_gradient_rms":metrics,"streamline":streamline,"actual_water_mask_sha256":mask_hashes,"water_mask_coverage":mask_coverage,"actual_temporal_water_disruption":temporal,"front_candidate":front,"optical_lead_candidate":lead,"physical_wave_solved":False,"sail_load_qualified":False,"release_eligible":False,"actual_visible_water_pixel_review_required":True}
+    return {"status":"ACTUAL_STATION_SERIES_PENDING_MANUAL_VISUAL_AND_CALM_CONTROL_REVIEW","identity":identity,"times_s":times,"gust":gust,"owner_speed_ms":speed,"display_speed_ms":display,"fallback_samples":fallback,"frame_intervals_s":intervals,"frame_sha256":frame_hash,"projected_wet_polygons":polies,"screen_gradient_rms":metrics,"streamline":streamline,"corridor":corridor,"actual_water_mask_sha256":mask_hashes,"water_mask_coverage":mask_coverage,"actual_temporal_water_disruption":temporal,"front_candidate":front,"optical_lead_candidate":lead,"physical_wave_solved":False,"sail_load_qualified":False,"release_eligible":False,"actual_visible_water_pixel_review_required":True}
 def compare_streamline_calm(calm,breeze):
     """Pair actual calm with actual breeze; never qualifies a sail or physical wave."""
     assert calm["streamline"] and breeze["streamline"]
+    if calm.get("corridor") or breeze.get("corridor"):assert calm.get("corridor")==breeze.get("corridor"),"Actual native paired corridor mismatch"
     assert calm["projected_wet_polygons"]==breeze["projected_wet_polygons"] and all(v==0. for a in calm["gust"] for v in a)
     assert all(v==0. for a in calm["owner_speed_ms"] for v in a) and calm["fallback_samples"]==breeze["fallback_samples"]==0
     r=calm["actual_temporal_water_disruption"][0];times=[v[0] for v in calm["frame_intervals_s"]][1:]

@@ -2,14 +2,25 @@
 // Test-only station mapping. Identical paired calm/breeze locations;
 // actual prescribed breeze direction is checked against the live owner.
 #include "CoreMinimal.h"
+#include "StudioGustCorridor.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 namespace WildwoodStudio::GustStreamline {
 inline bool Requested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioGustStreamlineWitness"));}
+// Ephemeral private-process diagnostic selection: written once by the
+// authoritative HUD preflight, read by the existing native telemetry owner.
+inline bool CorridorSelected=false;
+inline unsigned CorridorIndex=GustCorridor::CandidateCount;
+inline bool HasCorridor(){return !Requested()||CorridorSelected;}
+inline bool SelectCorridor(unsigned Index){
+    if(!Requested()||CorridorSelected||Index>=GustCorridor::CandidateCount)return false;
+    CorridorIndex=Index;CorridorSelected=true;return true;
+}
 inline FVector2D Station(int32 Index)
 {
     if(!Requested()){constexpr double XY[3][2]={{16.,8.},{24.,8.},{32.,16.}};return FVector2D(XY[Index][0],XY[Index][1]);}
-    return FVector2D(16.,8.)+FVector2D(3.,1.).GetSafeNormal()*(8.*Index);
+    const auto S=GustCorridor::Station(GustCorridor::Start(CorridorIndex),static_cast<unsigned>(Index));
+    return FVector2D(S.X,S.Y);
 }
 inline bool MeanMatches(const FVector2D& Wind)
 {

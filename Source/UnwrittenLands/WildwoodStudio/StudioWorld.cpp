@@ -1116,6 +1116,9 @@ bool AIsland::StudioCoverageArtWitness(const FStudioCoveragePoint& Point,const T
                 if(RT!=1||RTEnable!=1||HW!=1||GI!=1||VSM!=1||Vol!=1||Fog!=1)return false;
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_SSS_CONTROL_RENDER target=%s id=%016llx arm=%s rt=%d rt_enable=%d lumen_hw=%d gi=%d vsm=%d volumetric=%d fog=%d asset_nanite=%d proxy_nanite=%d disallow_nanite=%d force_disable_nanite=%d effective_nanite_override=%s source_nanite_override=%s"),Scene,Actual.Id,WildwoodStudio::SSSTrial::Name(SSSArm),RT,RTEnable,HW,GI,VSM,Vol,Fog,
                     int32(Batch->GetStaticMesh()->GetNaniteSettings().bEnabled),int32(Proxy->IsNaniteMesh()),int32(Batch->IsDisallowNanite()),int32(Batch->IsForceDisableNanite()),*GetPathNameSafe(EffectiveMaterial->GetNaniteOverride()),*GetPathNameSafe(SourceMaterial->GetNaniteOverride()));
+                if(SSSArm==WildwoodStudio::SSSTrial::Arm::CleanReference||SSSArm==WildwoodStudio::SSSTrial::Arm::CleanPositive||SSSArm==WildwoodStudio::SSSTrial::Arm::CleanNegative)
+                    UE_LOG(LogTemp,Display,TEXT("STUDIO_SSS_CLEAN_PBR target=%s id=%016llx arm=%s effective_clip=%.6f source_clip=%.6f standalone_master=%d"),
+                        Scene,Actual.Id,WildwoodStudio::SSSTrial::Name(SSSArm),EffectiveMaterial->GetOpacityMaskClipValue(),SourceMaterial->GetOpacityMaskClipValue(),int32(EffectiveMaterial==Master));
             }
             UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_TRANSMISSION_SLOT scene=%s id=%016llx source=%s slot=0 source_material=%s effective=%s master=%s same_source=%d blend=%d two_sided=1 foliage=1 rooted=1 wpo=1 actual_index=%d"),
                 Scene,Actual.Id,*Actual.Source,*SourceMaterial->GetPathName(),*EffectiveMaterial->GetPathName(),*Master->GetPathName(),
@@ -1166,8 +1169,24 @@ bool AIsland::StudioMacroClearView(const FVector& Eye,const FVector& Upper,uint6
 bool AIsland::StudioMacroLighting(TArray<double>& Out) const
 {
     Out.Reset();
-    if(!StudioRun||!Ready||!FApp::IsUnattended()||(!FParse::Param(FCommandLine::Get(),TEXT("StudioGroundAccentMotion"))&&!FParse::Param(FCommandLine::Get(),TEXT("StudioCanopyTransect")))||
-       !Sun.IsValid()||!Fill.IsValid()||!Mist.IsValid())return false;
+    if(!StudioRun||!Ready||!FApp::IsUnattended()||!Sun.IsValid()||!Fill.IsValid()||!Mist.IsValid())return false;
+    const TCHAR* Args=FCommandLine::Get();
+    bool BermudaOptical=false;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    // This optical route cannot enable the separate ground/canopy probes.
+    // Admit only the already active, private, exact Bermuda trial owner.
+    if(FParse::Param(Args,TEXT("StudioBermudaOpticalWitness"))&&FParse::Param(Args,TEXT("StudioBermudaNearTrial"))&&
+       FParse::Param(Args,TEXT("StudioLightingReadback"))&&StudioRun->BermudaTrial.Active&&!StudioRun->BermudaTrial.Failed&&
+       HasAuthority()&&GetWorld()&&GetWorld()->GetNetMode()==NM_Standalone&&!WildwoodStudio::LocalPreviewRequested()){
+        FString OpticalDir;
+        if(FParse::Value(Args,TEXT("UserDir="),OpticalDir)){
+            FPaths::NormalizeDirectoryName(OpticalDir);
+            BermudaOptical=FPaths::IsSamePath(FPaths::GetPath(OpticalDir),TEXT("D:/UnwrittenLands/Tests"))&&
+                FPaths::GetCleanFilename(OpticalDir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-Bermuda-"));
+        }
+    }
+#endif
+    if(!BermudaOptical&&!FParse::Param(Args,TEXT("StudioGroundAccentMotion"))&&!FParse::Param(Args,TEXT("StudioCanopyTransect")))return false;
     const auto Ang=Sun->GetComponentRotation();const double Now=GetWorld()->GetTimeSeconds();
     Out={Ang.Pitch,Ang.Yaw,Ang.Roll,Sun->Intensity,Sun->Temperature,Fill->Intensity,Mist->FogDensity,Mist->StartDistance,
         DaylightWeight(),RainStrength(Now),GroundWetness(Now)};
