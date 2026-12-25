@@ -307,10 +307,10 @@ static bool AdmitYoshino(CrownMetrics& Measured,FString& Error,FStudioWindModeLe
     if(!B.IsValid||!Extended.Min.Equals(B.Min,.01)||!Extended.Max.Equals(B.Max,.01)||
        !B.Min.Equals(FVector(-679.656403,-647.785034,-2.150024),.2)||!B.Max.Equals(FVector(687.931732,736.776367,844.095276),.2)){Error=TEXT("Actual Yoshino exact native assembled source bounds differ");return false;}
     const auto& Mats=Mesh->GetMaterials();if(Mats.Num()!=2||!Mats[0].MaterialInterface||!Mats[1].MaterialInterface||Mats[0].MaterialInterface->GetPathName()!=TEXT("/Game/Megaplant_Library/Tree_Yoshino_Cherry/Materials/MI_Yoshino_Cherry_01_Bark.MI_Yoshino_Cherry_01_Bark")||Mats[1].MaterialInterface->GetPathName()!=TEXT("/Game/Megaplant_Library/Tree_Yoshino_Cherry/Materials/MI_Yoshino_Cherry_01_Foliage.MI_Yoshino_Cherry_01_Foliage")){Error=TEXT("Exact original Yoshino bark/foliage material differs");return false;}
-    const double Radius=YoshinoPrivate::ProxyRadiusM,Half=YoshinoPrivate::ProxyHalfHeightM;
-    if(!(Radius>=.04&&Radius<=.48&&Half>=Radius&&Half<=2.&&FMath::IsFinite(Radius+Half))||!Wind.AdmitAsset(*Mesh,Error))return false;
-    const FVector D=B.GetSize();Measured.Scans[unsigned(Role::Yoshino)][0]={D.X*.01,D.Y*.01,D.Z*.01};Measured.Yoshino=true;Measured.YoshinoProxyRadiusM=Radius;Measured.YoshinoProxyHalfHeightM=Half;
-    UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_YOSHINO_SOURCE source=%s bones=1958 groups=3 width_m=%.6f depth_m=%.6f height_m=%.6f root_cm=%.6f proxy_radius_m=%.6f proxy_half_m=%.6f receipt_sha1=%s original_materials=1"),*Mesh->GetPathName(),D.X*.01,D.Y*.01,D.Z*.01,B.Min.Z,Radius,Half,YoshinoPrivate::ReceiptSHA1);
+    const double Radius=YoshinoPrivate::ProxyRadiusM,Half=YoshinoPrivate::ProxyHalfHeightM,Embed=YoshinoPrivate::ProxyEmbedM;
+    if(!(Radius>=.04&&Radius<=.48&&Half>=Radius&&Half<=.45&&Embed>=.04&&Embed<=.20&&FMath::IsFinite(Radius+Half+Embed))||!Wind.AdmitAsset(*Mesh,Error))return false;
+    const FVector D=B.GetSize();Measured.Scans[unsigned(Role::Yoshino)][0]={D.X*.01,D.Y*.01,D.Z*.01};Measured.Yoshino=true;Measured.YoshinoProxyRadiusM=Radius;Measured.YoshinoProxyHalfHeightM=Half;Measured.YoshinoProxyEmbedM=Embed;
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_YOSHINO_SOURCE source=%s bones=1958 groups=3 width_m=%.6f depth_m=%.6f height_m=%.6f root_cm=%.6f proxy_radius_m=%.6f proxy_half_m=%.6f embed_m=%.6f receipt_sha1=%s original_materials=1"),*Mesh->GetPathName(),D.X*.01,D.Y*.01,D.Z*.01,B.Min.Z,Radius,Half,Embed,YoshinoPrivate::ReceiptSHA1);
     return true;
 #else
     (void)Measured;(void)Wind;Error=TEXT("No private actual Yoshino geometry/wood approval header");return false;
@@ -756,7 +756,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                 const bool Oak=P.Kind==Role::OakCohort,Cherry=P.Kind==Role::Yoshino;
                 const float RadiusCm=float(Cherry?100.*P.YoshinoProxyRadiusM:Oak?100.*P.OakProxyRadiusM:FMath::Clamp(Height*(Mature(P.Kind)?.014:.012),4.,Mature(P.Kind)?48.:17.));
                 const float HalfHeight=float(Cherry?100.*P.YoshinoProxyHalfHeightM:Oak?100.*P.OakProxyHalfHeightM:FMath::Clamp(Height*.15,25.,200.));
-                if((Oak||Cherry)&&(!(Cherry?HanamiYoshinoCommandScope():OakCohortCommandScope())||!FMath::IsNearlyEqual(P.Scale,1.,1.e-8)||RadiusCm<4.f||RadiusCm>48.f||HalfHeight<RadiusCm||HalfHeight>200.f))return Fail(TEXT("Exact reviewed mature broadleaf trunk proxy invalid"));
+                if((Oak||Cherry)&&(!(Cherry?HanamiYoshinoCommandScope():OakCohortCommandScope())||!FMath::IsNearlyEqual(P.Scale,1.,1.e-8)||RadiusCm<4.f||RadiusCm>48.f||HalfHeight<RadiusCm||HalfHeight>200.f||(Cherry&&(HalfHeight>45.f||P.EmbedM<.04||P.EmbedM>.20))))return Fail(TEXT("Exact reviewed mature broadleaf trunk proxy invalid"));
                 auto* Trunk=NewObject<UCapsuleComponent>(&Owner,NAME_None,RF_Transient|RF_DuplicateTransient);Attach(Trunk);
                 Trunk->SetCapsuleSize(RadiusCm,FMath::Max(RadiusCm,HalfHeight));Trunk->SetRelativeLocation(FVector(P.X*100.,P.Y*100.,(P.Z+P.EmbedM)*100.+HalfHeight));
                 Trunk->SetCollisionEnabled(ECollisionEnabled::QueryOnly);Trunk->SetCollisionObjectType(ECC_WorldStatic);Trunk->SetCollisionResponseToAllChannels(ECR_Block);Trunk->SetGenerateOverlapEvents(false);Trunk->SetCanEverAffectNavigation(false);Trunk->SetHiddenInGame(true);Trunk->RegisterComponent();
@@ -765,7 +765,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                     const FVector Centre=Trunk->GetComponentLocation(),Axis=FVector::ForwardVector*(RadiusCm+25.);
                     FHitResult ContactHit;const bool Physical=Trunk->LineTraceComponent(ContactHit,Centre+Axis,Centre-Axis,FCollisionQueryParams::DefaultQueryParam);
                     if(!Trunk->IsQueryCollisionEnabled()||Batch->IsQueryCollisionEnabled()||!Physical||!FMath::IsNearlyEqual(Trunk->GetScaledCapsuleRadius(),RadiusCm,.02f)||!FMath::IsNearlyEqual(Trunk->GetScaledCapsuleHalfHeight(),HalfHeight,.02f))return Fail(TEXT("Actual mature broadleaf trunk query/mesh collision readback differs"));
-                    UE_LOG(LogTemp,Display,TEXT("%s tile=%d,%d id=%016llx x_m=%.6f y_m=%.6f z_m=%.6f scale=1 proxy_radius_cm=%.6f proxy_half_cm=%.6f actual_registered=1 actual_pose=1 actual_trunk_query=1 mesh_query=0"),Cherry?TEXT("STUDIO_HANAMI_YOSHINO_INSTANCE"):TEXT("STUDIO_OAK_COHORT_INSTANCE"),Plan.X,Plan.Y,static_cast<unsigned long long>(P.Id),P.X,P.Y,P.Z+P.EmbedM,RadiusCm,HalfHeight);
+                    UE_LOG(LogTemp,Display,TEXT("%s tile=%d,%d id=%016llx x_m=%.6f y_m=%.6f z_m=%.6f scale=1 proxy_radius_cm=%.6f proxy_half_cm=%.6f embed_m=%.6f actual_registered=1 actual_pose=1 actual_trunk_query=1 mesh_query=0"),Cherry?TEXT("STUDIO_HANAMI_YOSHINO_INSTANCE"):TEXT("STUDIO_OAK_COHORT_INSTANCE"),Plan.X,Plan.Y,static_cast<unsigned long long>(P.Id),P.X,P.Y,P.Z+P.EmbedM,RadiusCm,HalfHeight,P.EmbedM);
                 }
                 if(SeatWitness&&(!Mature(P.Kind)||CompleteShrubSeats||P.Kind==Role::OakCohort||P.Kind==Role::Yoshino))Out.SeatedItems.Last().PhysicalCollider=Trunk;
             }

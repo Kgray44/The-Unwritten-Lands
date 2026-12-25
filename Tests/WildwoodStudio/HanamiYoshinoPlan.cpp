@@ -7,7 +7,7 @@ int main()
     // Synthetic admitted metadata fixture tests placement rules only. The
     // real private wood profile is not represented by these proxy dimensions.
     A::CrownMetrics M{{8.,6.,4.},{5.,3.,2.}};M.SpatialLayers=true;
-    M.Yoshino=true;M.YoshinoProxyRadiusM=.15;M.YoshinoProxyHalfHeightM=.65;
+    M.Yoshino=true;M.YoshinoProxyRadiusM=.15;M.YoshinoProxyHalfHeightM=.40;M.YoshinoProxyEmbedM=.08;
     M.Scans[unsigned(A::Role::Yoshino)][0]={13.68,13.85,8.46};
     const auto Sample=[](double,double){A::Site H;H.Valid=true;H.HeightM=10.;H.NormalZ=1.;H.Slope=.08;H.Moisture=.6;H.Exposure=.45;H.CanopyPotential=.8;H.FernPotential=.65;H.RockPotential=.15;H.DrainageDistanceM=8.;
         H.Biome.Active=true;H.Biome.Conifer=.2;H.Biome.Pioneer=.1;H.Biome.Hardwood=.7;H.Biome.YoshinoShare=.6;H.Biome.Density=.95;H.Biome.Closure=.85;H.Biome.Age=.8;return H;};
@@ -17,7 +17,7 @@ int main()
         const auto Replay=A::PlanTile(92461,X,Y,Sample,A::NoExtraClearance{},&M,false,true,true,true);
         assert(P.Items==Replay.Items);
         for(const auto& V:P.Items)if(V.Kind==A::Role::Yoshino){
-            assert(A::Owns(V,X,Y)&&V.Scale==1.&&V.Variant==0&&V.YoshinoProxyRadiusM==.15&&V.YoshinoProxyHalfHeightM==.65&&V.Interaction==A::Contact::Trunk);
+            assert(A::Owns(V,X,Y)&&V.Scale==1.&&V.Variant==0&&V.YoshinoProxyRadiusM==.15&&V.YoshinoProxyHalfHeightM==.40&&V.EmbedM==.08&&V.Interaction==A::Contact::Trunk);
             assert(Available.emplace(V.Id,V).second);
         }
     }

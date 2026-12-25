@@ -85,7 +85,7 @@ struct CrownMetrics
     bool FernNaturalScale=false; // isolated visual trial, never ordinary settings
     bool CanopyGroundResponse=false; // private A/B, never ordinary field/forest identity
     bool OakCohort=false; double OakProxyRadiusM=0.,OakProxyHalfHeightM=0.;
-    bool Yoshino=false;double YoshinoProxyRadiusM=0.,YoshinoProxyHalfHeightM=0.;
+    bool Yoshino=false;double YoshinoProxyRadiusM=0.,YoshinoProxyHalfHeightM=0.,YoshinoProxyEmbedM=0.;
     const ScanDimensions* Scan(Role kind,unsigned variant)const
     {
         const unsigned k=unsigned(kind);
@@ -750,8 +750,8 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
         Placement p{Mix(k),k,Assembly::Canopy,role,role==Role::Yoshino?0u:CrownVariant(role,k,s,factor,metrics),x,y,0.,0.,0.,1.,2.*Pi*Unit(k^0x8ull),role==Role::Yoshino?1.:factor,0.,.60,.035,Contact::Trunk};
         if(role==Role::Yoshino){
             if(!metrics->Scan(role,0)||!Safe(s,.26,3.))continue;
-            p.YoshinoProxyRadiusM=metrics->YoshinoProxyRadiusM;p.YoshinoProxyHalfHeightM=metrics->YoshinoProxyHalfHeightM;p.EmbedM=.018;
-            if(!(p.YoshinoProxyRadiusM>=.04&&p.YoshinoProxyRadiusM<=.48&&p.YoshinoProxyHalfHeightM>=p.YoshinoProxyRadiusM&&p.YoshinoProxyHalfHeightM<=2.))continue;
+            p.YoshinoProxyRadiusM=metrics->YoshinoProxyRadiusM;p.YoshinoProxyHalfHeightM=metrics->YoshinoProxyHalfHeightM;p.EmbedM=metrics->YoshinoProxyEmbedM;
+            if(!(p.YoshinoProxyRadiusM>=.04&&p.YoshinoProxyRadiusM<=.48&&p.YoshinoProxyHalfHeightM>=p.YoshinoProxyRadiusM&&p.YoshinoProxyHalfHeightM<=.45&&p.EmbedM>=.04&&p.EmbedM<=.20&&std::isfinite(p.EmbedM)))continue;
             bool Seat=true;for(unsigned Q=0;Q<8;++Q){const double A=Q*Pi/4.,R=std::max(.35,p.YoshinoProxyRadiusM);const auto H=sample(x+R*std::cos(A),y+R*std::sin(A));if(!Safe(H,.26,3.)||H.Wet||H.WaterDepthM>.001||std::abs(H.HeightM-s.HeightM)>.11)Seat=false;}if(!Seat)continue;
         }
         apply(p,s);if(Accept(p))crowns.push_back(p);

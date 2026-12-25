@@ -70,10 +70,10 @@ def inspect(raw,folder):
  residents=records("STUDIO_HANAMI_RESIDENT");req(len(residents)==5 and {int(x["station"]) for x in residents}==set(range(5)),"Exact native Hanami station rows")
  for x in residents:
   i=int(x["station"]);req(int(x["cherry_count"])==int(res[i]["oak_count"]) and float(x["nearest_cherry_m"])==float(res[i]["nearest_oak_m"]) and int(x["near"])>0 and int(x["far"])>0,"Actual family count same owner")
- instances=records("STUDIO_HANAMI_YOSHINO_INSTANCE");req(len(instances)>0 and all(x["scale"]=="1" and x["actual_registered"]==x["actual_pose"]==x["actual_trunk_query"]=="1" and x["mesh_query"]=="0" for x in instances),"Exact actual physical original cherry instance")
+ instances=records("STUDIO_HANAMI_YOSHINO_INSTANCE");req(len(instances)>0 and all(x["scale"]=="1" and x["actual_registered"]==x["actual_pose"]==x["actual_trunk_query"]=="1" and x["mesh_query"]=="0" and float(x["embed_m"])==float(source["embed_m"]) and abs(float(x["proxy_half_cm"])-100*float(source["proxy_half_m"]))<.001 for x in instances),"Exact actual physical original cherry instance")
  unique={}
  for x in instances:
-  key=x["id"];row=tuple(x[k] for k in ("tile","x_m","y_m","z_m","scale","proxy_radius_cm","proxy_half_cm"))
+  key=x["id"];row=tuple(x[k] for k in ("tile","x_m","y_m","z_m","scale","proxy_radius_cm","proxy_half_cm","embed_m"))
   req(key not in unique or unique[key]==row,"Stable physical Yoshino ID changed on streaming");unique[key]=row
  water=records("STUDIO_HYDRAULIC_REGION");w={x["scene"]:x for x in water}
  req(set(w)=={"HanamiLakeCenter","HanamiFallsTop","HanamiFallsFoot","HanamiOutlet","HanamiBank"} and len(water)==5,"Exact actual registered water geography")
