@@ -1230,7 +1230,11 @@ bool AIsland::StudioMixedWalkWitness(const FVector2D& LocalM,int32 SampleIndex) 
         for(const auto& W:(**F).Components){
             auto* C=Cast<UInstancedSkinnedMeshComponent>(W.Get());if(!C||!C->IsRegistered()||!C->ComponentHasTag(TEXT("StudioNativeTree"))||!C->GetSkinnedAsset())continue;
             Sources.FindOrAdd(C->GetSkinnedAsset()->GetPathName())+=C->GetInstanceCount();
-            if(Hanami&&CherryTextures.IsEmpty()&&C->GetSkinnedAsset()->GetPathName().EndsWith(TEXT("SK_Yoshino_Cherry_01_A.SK_Yoshino_Cherry_01_A"))){
+            bool CherrySource=C->GetSkinnedAsset()->GetPathName().EndsWith(TEXT("SK_Yoshino_Cherry_01_A.SK_Yoshino_Cherry_01_A"));
+            if(Hanami&&WildwoodStudio::HanamiYoshinoFormsCommandScope())for(unsigned V=1;V<4;++V){
+                const FString Package=WildwoodStudio::ForestArt::SourcePackage(WildwoodStudio::ForestArt::Role::Yoshino,V);
+                CherrySource|=C->GetSkinnedAsset()->GetPathName()==Package+TEXT(".")+FPaths::GetCleanFilename(Package);}
+            if(Hanami&&CherryTextures.IsEmpty()&&CherrySource){
                 const auto* Mesh=Cast<USkeletalMesh>(C->GetSkinnedAsset());if(!Mesh)return false;
                 for(const auto& Slot:Mesh->GetMaterials())if(auto* Material=Slot.MaterialInterface.Get()){
                     TArray<UTexture*> Used;Material->GetUsedTextures(Used);

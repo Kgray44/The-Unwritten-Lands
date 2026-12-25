@@ -57,9 +57,26 @@ inline bool HanamiYoshinoCommandScope()
     return false;
 #endif
 }
+inline bool HanamiYoshinoFormsRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiYoshinoForms"));}
+inline bool HanamiYoshinoFormsCommandScope()
+{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    const TCHAR* Args=FCommandLine::Get();FString Dir,Value;
+    if(!HanamiYoshinoFormsRequested()||!HanamiYoshinoCommandScope()||
+       FParse::Value(Args,TEXT("StudioHanamiYoshinoForms="),Value)||!FParse::Value(Args,TEXT("UserDir="),Dir))return false;
+    // A-only deposited petals and GPU anchors cannot be silently reused on
+    // another skeletal crown. Independent per-form petal source proof later.
+    if(FParse::Param(Args,TEXT("StudioHanamiPetalGroundTrial"))||FParse::Value(Args,TEXT("StudioHanamiPetalGroundTrial="),Value))return false;
+    FPaths::NormalizeDirectoryName(Dir);
+    return FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-Biome-HanamiNative-Forms-"));
+#else
+    return false;
+#endif
+}
 inline bool ProjectEnabled(const UWorld* World)
 {
     const TCHAR* Args=FCommandLine::Get();FString Dir;
+    FString FormsValue;if(FParse::Value(Args,TEXT("StudioHanamiYoshinoForms="),FormsValue)||(HanamiYoshinoFormsRequested()&&!HanamiYoshinoFormsCommandScope()))return false;
     FString GeographyValue;if(FParse::Value(Args,TEXT("StudioHanamiGeographySurvey="),GeographyValue)||(FParse::Param(Args,TEXT("StudioHanamiGeographySurvey"))&&!HanamiYoshinoCommandScope()))return false;
     FString NativeHanamiValue,NativePetalValue;if((HanamiYoshinoRequested()||FParse::Value(Args,TEXT("StudioHanamiYoshinoTrial="),NativeHanamiValue)||FParse::Param(Args,TEXT("StudioHanamiWalk"))||FParse::Param(Args,TEXT("StudioHanamiPetalGroundTrial"))||FParse::Value(Args,TEXT("StudioHanamiPetalGroundTrial="),NativePetalValue))&&!HanamiYoshinoCommandScope())return false;
     FString HanamiValue;if(FParse::Value(Args,TEXT("StudioHanamiSourceStudy="),HanamiValue))return false;

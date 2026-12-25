@@ -56,6 +56,12 @@
 #else
 #define STUDIO_YOSHINO_PIN 0
 #endif
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT && __has_include("StudioYoshinoFormsPrivate.h")
+#include "StudioYoshinoFormsPrivate.h"
+#define STUDIO_YOSHINO_FORMS_PIN 1
+#else
+#define STUDIO_YOSHINO_FORMS_PIN 0
+#endif
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT && __has_include("StudioOakCohortPrivate.h")
 #include "StudioOakCohortPrivate.h"
 #define STUDIO_OAK_COHORT_PIN 1
@@ -71,7 +77,10 @@ inline constexpr const TCHAR* Aspen[]={TEXT("/Game/Megaplant_Library/Tree_Europe
 inline constexpr const TCHAR* AlderYoung[]={TEXT("/Game/BlackAlder/Geometry/SimpleWind/SM_BlackAlder_Sapling_01"),TEXT("/Game/BlackAlder/Geometry/SimpleWind/SM_BlackAlder_Sapling_05"),TEXT("/Game/BlackAlder/Geometry/SimpleWind/SM_BlackAlder_Seedling_01")};
 inline constexpr const TCHAR* AlderWindMPC=TEXT("/Game/MSPresets/MS_Foliage_Material/MaterialParameterCollection/MPC_GlobalFoliageActor");
 inline constexpr const TCHAR* AlderWindLeaf=TEXT("/Game/BlackAlder/RuntimeWind/MI_BlackAlder_Sapling_TwoSided");
-inline constexpr const TCHAR* Yoshino=TEXT("/Game/Megaplant_Library/Tree_Yoshino_Cherry/Tree_Yoshino_Cherry_01/SK_Yoshino_Cherry_01_A");
+inline constexpr const TCHAR* Yoshino[]={TEXT("/Game/Megaplant_Library/Tree_Yoshino_Cherry/Tree_Yoshino_Cherry_01/SK_Yoshino_Cherry_01_A"),
+    TEXT("/Game/Megaplant_Library/Tree_Yoshino_Cherry/Tree_Yoshino_Cherry_01/SK_Yoshino_Cherry_01_B"),
+    TEXT("/Game/Megaplant_Library/Tree_Yoshino_Cherry/Tree_Yoshino_Cherry_01/SK_Yoshino_Cherry_01_C"),
+    TEXT("/Game/Megaplant_Library/Tree_Yoshino_Cherry/Tree_Yoshino_Cherry_01/SK_Yoshino_Cherry_01_D")};
 inline constexpr const TCHAR* OakCohort=TEXT("/Game/Megaplant_Library/Tree_English_Oak/Tree_English_Oak_Forest_01/SK_English_Oak_Forest_01_A");
 inline constexpr const TCHAR* AspenYoung[]={TEXT("/Game/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/Tree_European_Aspen_01_D")};
 }
@@ -154,7 +163,7 @@ const TCHAR* SourcePackage(Role K,unsigned VariantIndex)
     if(const auto* S=CC0Spec(K,VariantIndex))return S->Package;
     if(const auto* S=GroundSpec(K,VariantIndex))return S->Package;
     switch(K){
-    case Role::Spruce:return Sources::Spruce[VariantIndex];case Role::Aspen:return Sources::Aspen[VariantIndex];case Role::OakCohort:return Sources::OakCohort;case Role::Yoshino:return Sources::Yoshino;
+    case Role::Spruce:return Sources::Spruce[VariantIndex];case Role::Aspen:return Sources::Aspen[VariantIndex];case Role::OakCohort:return Sources::OakCohort;case Role::Yoshino:return Sources::Yoshino[VariantIndex];
     case Role::SpruceYoung:return Sources::SpruceSapling[VariantIndex];case Role::AspenYoung:return Sources::AspenYoung[VariantIndex];case Role::AlderYoung:return Sources::AlderYoung[VariantIndex];
     case Role::Fern:return Sources::Fern[VariantIndex];case Role::Grass:return Sources::Grass[VariantIndex];case Role::Flower:return Sources::Flower[VariantIndex];
     case Role::Moss:return Sources::Moss[VariantIndex];case Role::Stone:return Sources::Stone[VariantIndex];case Role::Root:return Sources::Roots[VariantIndex];
@@ -278,6 +287,54 @@ static bool AdmitOakCohort(CrownMetrics& Measured,FString& Error,FStudioWindMode
     (void)Measured;(void)Wind;Error=TEXT("No private actual Oak geometry/wood approval header");return false;
 #endif
 }
+static bool AdmitYoshinoForms(CrownMetrics& Measured,FString& Error,FStudioWindModeLease& Wind,const FString& Dir)
+{
+    if(!HanamiYoshinoFormsRequested())return true;
+#if STUDIO_YOSHINO_FORMS_PIN
+    using namespace YoshinoFormsPrivate;
+    if(!HanamiYoshinoFormsCommandScope()||!ApprovedDistinctForms||UE_ARRAY_COUNT(Forms)!=3||UE_ARRAY_COUNT(ContentFiles)!=6||UE_ARRAY_COUNT(ContentSHA1)!=6){Error=TEXT("Exact separate private B-D geometry/wood/GPU motion approvals required");return false;}
+    const auto Match=[](const FString& File,const TCHAR* Expected){
+        TArray<uint8> Bytes;if(!Expected||FCString::Strlen(Expected)!=40||!FFileHelper::LoadFileToArray(Bytes,*File)||Bytes.IsEmpty())return false;
+        uint8 Digest[20];FSHA1::HashBuffer(Bytes.GetData(),Bytes.Num(),Digest);return BytesToHex(Digest,20).Equals(Expected,ESearchCase::IgnoreCase);
+    };
+    if(!Match(Dir/TEXT("StudioYoshinoFormsReceipt.json"),ReceiptSHA1)){Error=TEXT("Exact private Yoshino form receipt mismatch");return false;}
+    TSet<FString> Seen;
+    for(int32 I=0;I<6;++I){
+        const FString File=ContentFiles[I];
+        bool Allowed=false;for(unsigned V=1;V<4;++V){
+            FString Package(Sources::Yoshino[V]);Package.RemoveFromStart(TEXT("/Game/"));
+            Allowed|=File==FString(TEXT("Content/"))+Package+TEXT(".uasset")||File==FString(TEXT("Content/"))+Package+TEXT("_Skeleton.uasset");}
+        if(!Allowed||Seen.Contains(File)||!Match(FPaths::Combine(FPaths::ProjectDir(),File),ContentSHA1[I])){Error=TEXT("Exact distinct native form package seal mismatch");return false;}Seen.Add(File);
+    }
+    Measured.YoshinoFit[0]={Measured.YoshinoProxyRadiusM,Measured.YoshinoProxyHalfHeightM,Measured.YoshinoProxyEmbedM,std::max(.35,Measured.YoshinoProxyRadiusM)};
+    for(unsigned V=1;V<4;++V){
+        const auto& F=Forms[V-1];if(F.Variant!=V){Error=TEXT("Exact independent native form order mismatch");return false;}
+        auto* Mesh=Resolve<USkeletalMesh>(Sources::Yoshino[V]);if(!EnsureSkinReady(Mesh,Role::Yoshino,V,Error))return false;
+        if(!Mesh->IsNaniteAssembly()||!Mesh->HasCachedNaniteAssemblyReferences()||Mesh->HasAnyDependenciesCompiling()||!Mesh->GetSkeleton()){Error=TEXT("Actual distinct Yoshino assembly unavailable");return false;}
+        auto* Meta=const_cast<UDynamicWindSkeletalData*>(Mesh->GetAssetUserData<UDynamicWindSkeletalData>());
+        const auto& Ref=Mesh->GetRefSkeleton();const int32 Bones=Ref.GetRawBoneNum();
+        if(!Meta||!Meta->bIsEnabled||Meta->GetOuter()!=Mesh||Meta->SimulationGroups.Num()!=3||Bones!=F.Bones||Bones<=0){Error=TEXT("Distinct native form wind skeleton differs");return false;}
+        TArray<int32> Children;Children.Init(0,Bones);for(int32 I=1;I<Bones;++I){const int32 Parent=Ref.GetParentIndex(I);if(Parent<0||Parent>=I){Error=TEXT("Invalid actual distinct source parent");return false;}++Children[Parent];}
+        int32 BranchParents=0;for(int32 N:Children)BranchParents+=N>1?1:0;
+        if(BranchParents!=F.BranchParents){Error=TEXT("Actual separate branch topology differs");return false;}
+        if(Meta->MeshBoneData.Num()!=Bones&&!Meta->IsCompiling())Meta->RegenerateMeshBoneDataIfNeeded();
+        int32 Trunks=0;for(const auto& G:Meta->SimulationGroups)Trunks+=G.bIsTrunkGroup?1:0;
+        const auto* Data=Mesh->GetResourceForRendering();if(Meta->IsCompiling()||Meta->MeshBoneData.Num()!=Bones||Trunks!=1||!Data||!Data->HasValidNaniteData()||!Data->NaniteResourcesPtr){Error=TEXT("Actual distinct source native derived wind unavailable");return false;}
+        const auto& Native=Data->NaniteResourcesPtr->MeshBounds;const FBox B(FVector(Native.Origin)-FVector(Native.BoxExtent),FVector(Native.Origin)+FVector(Native.BoxExtent)),Extended=Mesh->GetBounds().GetBox();
+        if(!B.IsValid||!Extended.Min.Equals(B.Min,.01)||!Extended.Max.Equals(B.Max,.01)||!B.Min.Equals(F.MinCm,.2)||!B.Max.Equals(F.MaxCm,.2)){Error=TEXT("Exact independently measured assembled form bounds differ");return false;}
+        const auto& Mats=Mesh->GetMaterials();const auto* Bark=Mats.Num()==2?Mats[0].MaterialInterface.Get():nullptr;const auto* Foliage=Mats.Num()==2?Mats[1].MaterialInterface.Get():nullptr;
+        auto* A=Resolve<USkeletalMesh>(Sources::Yoshino[0]);if(!A||A->GetMaterials().Num()!=2||!Bark||!Foliage||Bark!=A->GetMaterials()[0].MaterialInterface.Get()||Foliage!=A->GetMaterials()[1].MaterialInterface.Get()){Error=TEXT("Distinct cherry form does not reuse actual A source materials");return false;}
+        const YoshinoFormFit Fit{F.ProxyRadiusM,F.ProxyHalfHeightM,F.EmbedM,F.SeatRadiusM};if(!Fit.Valid()||!Wind.AdmitAsset(*Mesh,Error))return false;
+        const FVector D=B.GetSize();Measured.Scans[unsigned(Role::Yoshino)][V]={D.X*.01,D.Y*.01,D.Z*.01};Measured.YoshinoFit[V]=Fit;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_YOSHINO_FORM_SOURCE variant=%u source=%s bones=%d branch_parents=%d groups=3 width_m=%.6f depth_m=%.6f height_m=%.6f proxy_radius_m=%.6f proxy_half_m=%.6f embed_m=%.6f seat_radius_m=%.6f exact_A_materials=1 actual_size=1 native_scale=1 age_claim=0"),V,*Mesh->GetPathName(),Bones,BranchParents,D.X*.01,D.Y*.01,D.Z*.01,Fit.ProxyRadiusM,Fit.ProxyHalfHeightM,Fit.EmbedM,Fit.SeatRadiusM);
+    }
+    Measured.YoshinoForms=true;
+    if(!YoshinoFormsComplete(Measured)){Error=TEXT("Actual source forms do not provide approved large/compact crown distinctions");return false;}
+    return true;
+#else
+    (void)Measured;(void)Wind;(void)Dir;Error=TEXT("No separate private B-D form approvals");return false;
+#endif
+}
 static bool AdmitYoshino(CrownMetrics& Measured,FString& Error,FStudioWindModeLease& Wind)
 {
     if(!HanamiYoshinoRequested())return true;
@@ -294,7 +351,7 @@ static bool AdmitYoshino(CrownMetrics& Measured,FString& Error,FStudioWindModeLe
         const FString File=YoshinoPrivate::ContentFiles[I];
         if(!File.StartsWith(TEXT("Content/Megaplant_Library/Tree_Yoshino_Cherry/"))||File.Contains(TEXT(".."))||Seen.Contains(File)||!Match(FPaths::Combine(FPaths::ProjectDir(),File),YoshinoPrivate::ContentSHA1[I])){Error=TEXT("Exact Yoshino private source package seal differs");return false;}Seen.Add(File);
     }
-    auto* Mesh=Resolve<USkeletalMesh>(Sources::Yoshino);if(!EnsureSkinReady(Mesh,Role::Yoshino,0,Error))return false;
+    auto* Mesh=Resolve<USkeletalMesh>(Sources::Yoshino[0]);if(!EnsureSkinReady(Mesh,Role::Yoshino,0,Error))return false;
     if(!Mesh->IsNaniteAssembly()||!Mesh->HasCachedNaniteAssemblyReferences()||Mesh->HasAnyDependenciesCompiling()||!Mesh->GetSkeleton()){Error=TEXT("Actual Yoshino assembled source not ready");return false;}
     auto* Meta=const_cast<UDynamicWindSkeletalData*>(Mesh->GetAssetUserData<UDynamicWindSkeletalData>());
     if(!Meta||!Meta->bIsEnabled||Meta->GetOuter()!=Mesh||Meta->SimulationGroups.Num()!=3||Mesh->GetRefSkeleton().GetRawBoneNum()!=1958){Error=TEXT("Exact Yoshino native root/branch rig differs");return false;}
@@ -317,7 +374,7 @@ static bool AdmitYoshino(CrownMetrics& Measured,FString& Error,FStudioWindModeLe
     if(!(Radius>=.04&&Radius<=.48&&Half>=Radius&&Half<=.45&&Embed>=.04&&Embed<=.20&&FMath::IsFinite(Radius+Half+Embed))||!Wind.AdmitAsset(*Mesh,Error))return false;
     const FVector D=B.GetSize();Measured.Scans[unsigned(Role::Yoshino)][0]={D.X*.01,D.Y*.01,D.Z*.01};Measured.Yoshino=true;Measured.YoshinoProxyRadiusM=Radius;Measured.YoshinoProxyHalfHeightM=Half;Measured.YoshinoProxyEmbedM=Embed;
     UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_YOSHINO_SOURCE source=%s bones=1958 groups=3 width_m=%.6f depth_m=%.6f height_m=%.6f root_cm=%.6f proxy_radius_m=%.6f proxy_half_m=%.6f embed_m=%.6f receipt_sha1=%s exact_slot_paths=1 migrated_runtime_parent_readback=1 bark_parent=%s foliage_parent=%s bark_blend=%d foliage_blend=%d bark_two_sided=%d foliage_two_sided=%d bark_shading_mask=%u foliage_shading_mask=%u bark_opacity_clip=%.8f foliage_opacity_clip=%.8f"),*Mesh->GetPathName(),D.X*.01,D.Y*.01,D.Z*.01,B.Min.Z,Radius,Half,Embed,YoshinoPrivate::ReceiptSHA1,*BarkSurface.ParentPath,*FoliageSurface.ParentPath,BarkSurface.Blend,FoliageSurface.Blend,BarkSurface.TwoSided,FoliageSurface.TwoSided,BarkSurface.ShadingMask,FoliageSurface.ShadingMask,BarkSurface.OpacityMaskClip,FoliageSurface.OpacityMaskClip);
-    return true;
+    return AdmitYoshinoForms(Measured,Error,Wind,Dir);
 #else
     (void)Measured;(void)Wind;Error=TEXT("No private actual Yoshino geometry/wood approval header");return false;
 #endif
@@ -691,7 +748,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
     TSet<uint64> SeenIds;
     for(const auto& P:Plan.Items)
     {
-        if(SeenIds.Contains(P.Id)||!Owns(P,Plan.X,Plan.Y)||!SourcePackage(P.Kind,P.Variant)||!std::isfinite(P.X+P.Y+P.Z+P.Scale+P.NX+P.NY+P.NZ+P.Yaw)||P.Scale<=0.)
+        if((P.Kind==Role::Yoshino&&P.Variant>0&&!HanamiYoshinoFormsCommandScope())||SeenIds.Contains(P.Id)||!Owns(P,Plan.X,Plan.Y)||!SourcePackage(P.Kind,P.Variant)||!std::isfinite(P.X+P.Y+P.Z+P.Scale+P.NX+P.NY+P.NZ+P.Yaw)||P.Scale<=0.)
         {Error=TEXT("Invalid stable Studio assembly placement");Out=FNativeTile{};return false;}
         SeenIds.Add(P.Id);
         const bool Sward=P.Group==Assembly::GrassSward;
@@ -772,6 +829,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                     FHitResult ContactHit;const bool Physical=Trunk->LineTraceComponent(ContactHit,Centre+Axis,Centre-Axis,FCollisionQueryParams::DefaultQueryParam);
                     if(!Trunk->IsQueryCollisionEnabled()||Batch->IsQueryCollisionEnabled()||!Physical||!FMath::IsNearlyEqual(Trunk->GetScaledCapsuleRadius(),RadiusCm,.02f)||!FMath::IsNearlyEqual(Trunk->GetScaledCapsuleHalfHeight(),HalfHeight,.02f))return Fail(TEXT("Actual mature broadleaf trunk query/mesh collision readback differs"));
                     UE_LOG(LogTemp,Display,TEXT("%s tile=%d,%d id=%016llx x_m=%.6f y_m=%.6f z_m=%.6f scale=1 proxy_radius_cm=%.6f proxy_half_cm=%.6f embed_m=%.6f actual_registered=1 actual_pose=1 actual_trunk_query=1 mesh_query=0"),Cherry?TEXT("STUDIO_HANAMI_YOSHINO_INSTANCE"):TEXT("STUDIO_OAK_COHORT_INSTANCE"),Plan.X,Plan.Y,static_cast<unsigned long long>(P.Id),P.X,P.Y,P.Z+P.EmbedM,RadiusCm,HalfHeight,P.EmbedM);
+                    if(Cherry&&HanamiYoshinoFormsCommandScope())UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_YOSHINO_FORM_INSTANCE tile=%d,%d id=%016llx variant=%u source=%s x_m=%.6f y_m=%.6f scale=1 proxy_radius_cm=%.6f proxy_half_cm=%.6f embed_m=%.6f actual_registered=1 actual_pose=1 actual_trunk_query=1 mesh_query=0 age_claim=0"),Plan.X,Plan.Y,static_cast<unsigned long long>(P.Id),P.Variant,*Art->GetPathName(),P.X,P.Y,RadiusCm,HalfHeight,P.EmbedM);
                 }
                 if(SeatWitness&&(!Mature(P.Kind)||CompleteShrubSeats||P.Kind==Role::OakCohort||P.Kind==Role::Yoshino))Out.SeatedItems.Last().PhysicalCollider=Trunk;
             }
@@ -1141,7 +1199,7 @@ bool FStudioWindModeLease::AdmitAsset(USkeletalMesh& Mesh,FString& Error)
 }
 UTransformProviderData* FStudioWindModeLease::ProviderFor(UWorld& World,const USkeletalMesh& Mesh) const
 {
-    if(!IsInGameThread()||OwnerWorld.Get()!=&World||!Prior.IsSet()||Assets.Num()!=((OakCohortCommandScope()||HanamiYoshinoCommandScope())?9:8))return nullptr;
+    if(!IsInGameThread()||OwnerWorld.Get()!=&World||!Prior.IsSet()||Assets.Num()!=(HanamiYoshinoFormsCommandScope()?12:(OakCohortCommandScope()||HanamiYoshinoCommandScope())?9:8))return nullptr;
     const auto* Exact=Assets.Find(Mesh.GetUniqueID());auto* Provider=Cast<UTransformProviderData>(SharedProvider.Get());
     const auto* Mode=IConsoleManager::Get().FindConsoleVariable(TEXT("DynamicWind.Mode"));
     if(!Exact||Exact->Get()!=&Mesh||!Provider||!Mode||Mode->GetInt()!=0||!Provider->UsesSkeletonBatching()||!Provider->IsEnabled()||
