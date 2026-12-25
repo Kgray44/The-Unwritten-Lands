@@ -1166,8 +1166,24 @@ bool AIsland::StudioMacroClearView(const FVector& Eye,const FVector& Upper,uint6
 bool AIsland::StudioMacroLighting(TArray<double>& Out) const
 {
     Out.Reset();
-    if(!StudioRun||!Ready||!FApp::IsUnattended()||(!FParse::Param(FCommandLine::Get(),TEXT("StudioGroundAccentMotion"))&&!FParse::Param(FCommandLine::Get(),TEXT("StudioCanopyTransect")))||
-       !Sun.IsValid()||!Fill.IsValid()||!Mist.IsValid())return false;
+    if(!StudioRun||!Ready||!FApp::IsUnattended()||!Sun.IsValid()||!Fill.IsValid()||!Mist.IsValid())return false;
+    const TCHAR* Args=FCommandLine::Get();
+    bool BermudaOptical=false;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    // This optical route cannot enable the separate ground/canopy probes.
+    // Admit only the already active, private, exact Bermuda trial owner.
+    if(FParse::Param(Args,TEXT("StudioBermudaOpticalWitness"))&&FParse::Param(Args,TEXT("StudioBermudaNearTrial"))&&
+       FParse::Param(Args,TEXT("StudioLightingReadback"))&&StudioRun->BermudaTrial.Active&&!StudioRun->BermudaTrial.Failed&&
+       HasAuthority()&&GetWorld()&&GetWorld()->GetNetMode()==NM_Standalone&&!WildwoodStudio::LocalPreviewRequested()){
+        FString OpticalDir;
+        if(FParse::Value(Args,TEXT("UserDir="),OpticalDir)){
+            FPaths::NormalizeDirectoryName(OpticalDir);
+            BermudaOptical=FPaths::IsSamePath(FPaths::GetPath(OpticalDir),TEXT("D:/UnwrittenLands/Tests"))&&
+                FPaths::GetCleanFilename(OpticalDir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-Bermuda-"));
+        }
+    }
+#endif
+    if(!BermudaOptical&&!FParse::Param(Args,TEXT("StudioGroundAccentMotion"))&&!FParse::Param(Args,TEXT("StudioCanopyTransect")))return false;
     const auto Ang=Sun->GetComponentRotation();const double Now=GetWorld()->GetTimeSeconds();
     Out={Ang.Pitch,Ang.Yaw,Ang.Roll,Sun->Intensity,Sun->Temperature,Fill->Intensity,Mist->FogDensity,Mist->StartDistance,
         DaylightWeight(),RainStrength(Now),GroundWetness(Now)};
