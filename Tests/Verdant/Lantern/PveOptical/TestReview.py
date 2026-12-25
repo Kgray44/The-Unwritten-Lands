@@ -2,7 +2,7 @@ import unittest
 from pathlib import Path
 import numpy as np
 from PIL import Image,ImageFilter
-from Review import motion
+from Review import motion,actual_sm6
 ROOT=Path(__file__).resolve().parent
 class PveProofSourceTests(unittest.TestCase):
     def test_no_rigid_substitute_and_real_provider(self):
@@ -30,6 +30,11 @@ class PveProofSourceTests(unittest.TestCase):
         self.assertNotIn("MeshBoneData.SetNum",s)
         self.assertNotIn("MeshBoneData.Add",s)
         self.assertNotIn("SavePackage",s)
+    def test_installed_actual_sm6_not_commandline(self):
+        selected='RHI D3D12 with Feature Level SM6 is supported and will be used.\nCreating D3D12 RHI with Max Feature Level SM6\nrhifeaturelevel="SM6"\nshaderplatform="PCD3D_SM6"'
+        self.assertTrue(actual_sm6(selected))
+        self.assertFalse(actual_sm6("-dx12 -sm6"))
+        self.assertFalse(actual_sm6(selected.replace("PCD3D_SM6","PCD3D_SM5")))
     def test_disjoint_relative_motion_measured(self):
         rng=np.random.default_rng(24);a=np.asarray(Image.fromarray(np.uint8(rng.uniform(0,255,(400,400)))).filter(ImageFilter.GaussianBlur(1)),dtype=np.float32);a=np.clip((a-128)*3+128,0,255)
         b=a.copy();b[200:340,200:340]=np.roll(a[200:340,200:340],4,axis=1)

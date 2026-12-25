@@ -31,9 +31,15 @@ def motion(a,b,boxes):
     if any(len(v[0])<8 or len(v[0])<.25*v[1] for v in tracks.values()):return {'status':'INSUFFICIENT_WOOD_TEXTURE','matches':{k:[len(v[0]),v[1]] for k,v in tracks.items()}}
     points={k:np.asarray(v[0],float) for k,v in tracks.items()};anchor=points['anchor'] if 'anchor' in points else points['root'];global_fit=transform_fit(np.vstack(list(points.values())));local_fit=transform_fit(anchor)
     return {'status':'MEASURED','regions':{k:{'matches':len(v),'median_px':float(np.median(np.linalg.norm(v[:,2:4],axis=1))),'global_p90':float(np.percentile(residuals(v,global_fit),90)),'anchor_p90':float(np.percentile(residuals(v,local_fit),90))} for k,v in points.items()}}
+def actual_sm6(raw):
+    # Forced argument alone does not prove hardware use. Accept the actual
+    # selected format as emitted by this installed game/editor build.
+    return ('RHI D3D12 with Feature Level SM6 is supported and will be used.' in raw
+            and 'Creating D3D12 RHI with Max Feature Level SM6' in raw
+            and 'rhifeaturelevel="SM6"' in raw and 'shaderplatform="PCD3D_SM6"' in raw)
 def inspect(folder,log,metadata,annotation=None):
     folder,log,metadata=map(Path,(folder,log,metadata));require(sha(metadata)==RECEIPT,'Exact prior genuine native asset metadata changed');meta=json.loads(metadata.read_bytes());raw=log.read_text(errors='replace')
-    require('Using Highest Feature Level of D3D12: SM6' in raw and 'LogExit: Exiting.' in raw and not re.search(r'Fatal error|Ensure condition failed|Failed to compile Material|DXGI_ERROR_DEVICE_(?:HUNG|REMOVED)',raw),'Real SM6 clean actual viewport required')
+    require(actual_sm6(raw) and 'LogExit: Exiting.' in raw and not re.search(r'Fatal error|Ensure condition failed|Failed to compile Material|DXGI_ERROR_DEVICE_(?:HUNG|REMOVED)',raw),'Real SM6 clean actual viewport required')
     g,=rows(raw,'PVE_OPTICAL_GRAPH');require(g['source']==meta['asset'] and g['bones']=='1564' and g['branch_parents']=='401' and g['groups']=='3' and g['distinct_subtrees']=='1' and g['native_scale']=='1' and abs(float(g['height_cm'])-1139.0445)<=.2 and abs(float(g['root_cm']))<=.01,'Actual exact source native scale/branch roster')
     branches=rows(raw,'PVE_OPTICAL_BRANCH');require(len(branches)==2 and len({v['base'] for v in branches})==2 and len({v['tip'] for v in branches})==2,'Distinct actual branch parents required')
     for v in branches:require(v['parent_group']==g['trunk_group'] and v['tip_group']!=g['trunk_group'] and v['actual_reference_hierarchy']=='1' and float(v['reach_cm'])>=65 and float(v['length_m'])>.08 and 0<=float(v['leaf_area'])<.8*float(v['physical_area']),'Actual woody branch ancestry/source area invalid')
