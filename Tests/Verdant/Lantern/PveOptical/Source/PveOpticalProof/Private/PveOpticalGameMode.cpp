@@ -93,9 +93,28 @@ bool APveOpticalGameMode::Setup(APlayerController& PC){
  if(SourceMesh->IsCompiling()||!Data||!Data->HasValidNaniteData()||!Data->NaniteResourcesPtr||!Meta||Meta->IsCompiling()||!Meta->bIsEnabled||Meta->SimulationGroups.Num()!=3||!SourceMesh->GetSkeleton())return Reject(TEXT("native_mesh_or_metadata_readiness"));
  const auto& Ref=SourceMesh->GetRefSkeleton();const int32 N=Ref.GetRawBoneNum();if(N!=1564||Meta->MeshBoneData.Num()!=N)return Reject(TEXT("exact_bone_count"));
  int32 TrunkGroup=INDEX_NONE;for(int32 G=0;G<3;++G)if(Meta->SimulationGroups[G].bIsTrunkGroup){if(TrunkGroup!=INDEX_NONE)return Reject(TEXT("multiple_trunk_groups"));TrunkGroup=G;}if(TrunkGroup==INDEX_NONE)return Reject(TEXT("no_trunk_group"));
- const FBox B=SourceMesh->GetBounds().GetBox();const FVector Ext=B.GetSize();UE_LOG(LogTemp,Display,TEXT("PVE_OPTICAL_BOUNDS x_cm=%.6f y_cm=%.6f z_cm=%.6f min_z_cm=%.6f trunk_group=%d"),Ext.X,Ext.Y,Ext.Z,B.Min.Z,TrunkGroup);
- if(FMath::Abs(Ext.Z-1139.0445)>.2||FMath::Abs(Ext.X-800.174)>.2||FMath::Abs(Ext.Y-774.425)>.2)return Reject(TEXT("native_scale_bounds"));
+ // UE5.9 CalculateExtendedBounds uses built Nanite bounds for assemblies,
+ // then applies authored positive/negative extensions. Do not equate the
+ // earlier unloaded asset box to the actual post-cache assembly envelope.
+ const FBox Imported=SourceMesh->GetImportedBounds().GetBox(),Extended=SourceMesh->GetBounds().GetBox();
+ const FVector Negative=SourceMesh->GetNegativeBoundsExtension(),Positive=SourceMesh->GetPositiveBoundsExtension();
+ const auto& Nanite=Data->NaniteResourcesPtr->MeshBounds;
+ const FVector Centre(Nanite.Origin),Half(Nanite.BoxExtent);
+ const FBox B(Centre-Half,Centre+Half);
+ const FBox RecordedBefore(Imported.Min-Negative,Imported.Max+Positive),ExpectedAfter(B.Min-Negative,B.Max+Positive);
+ const FVector Ext=Extended.GetSize(),Prior=RecordedBefore.GetSize();
+ const auto BoxLog=[](const TCHAR* Kind,const FBox& Box){UE_LOG(LogTemp,Display,TEXT("PVE_OPTICAL_BOUND_SOURCE kind=%s min=%.6f,%.6f,%.6f max=%.6f,%.6f,%.6f"),Kind,Box.Min.X,Box.Min.Y,Box.Min.Z,Box.Max.X,Box.Max.Y,Box.Max.Z);};
+ BoxLog(TEXT("imported"),Imported);BoxLog(TEXT("nanite"),B);BoxLog(TEXT("extended"),Extended);
+ UE_LOG(LogTemp,Display,TEXT("PVE_OPTICAL_BOUND_EXTENSION negative=%.6f,%.6f,%.6f positive=%.6f,%.6f,%.6f assembly=%d"),Negative.X,Negative.Y,Negative.Z,Positive.X,Positive.Y,Positive.Z,int32(SourceMesh->IsNaniteAssembly()));
+ UE_LOG(LogTemp,Display,TEXT("PVE_OPTICAL_BOUNDS x_cm=%.6f y_cm=%.6f z_cm=%.6f min_z_cm=%.6f trunk_group=%d"),Ext.X,Ext.Y,Ext.Z,Extended.Min.Z,TrunkGroup);
+ // Preserve both independently observed boxes at the original 0.2 cm tolerance.
+ // Verify the installed engine equation to tighter 0.01 cm precision.
+ const bool PriorExact=Prior.Equals(FVector(800.173920,774.424530,1139.044506),.2)&&FMath::Abs(RecordedBefore.Min.Z+1.769482)<.2;
+ const bool ExtendedExact=Ext.Equals(FVector(949.954224,894.614136,1216.997925),.2)&&FMath::Abs(Extended.Min.Z+1.769531)<.2;
+ if(!SourceMesh->IsNaniteAssembly()||!Imported.IsValid||!B.IsValid||!Extended.IsValid||!PriorExact||!ExtendedExact||!ExpectedAfter.Min.Equals(Extended.Min,.01)||!ExpectedAfter.Max.Equals(Extended.Max,.01))return Reject(TEXT("native_scale_bounds_provenance"));
+ // Seat from the actual built geometry envelope, not its culling extension.
  NativePose=FTransform(FVector(0,0,-B.Min.Z));Root=NativePose.TransformPosition(FVector(0,0,B.Min.Z));
+ if(!NativePose.GetScale3D().Equals(FVector::OneVector,1.e-8)||FMath::Abs(Root.Z)>.01||FMath::Abs(B.Min.Z+1.769482)>.2)return Reject(TEXT("native_scale_bounds_seating"));
  TArray<FTransform> Global;Global.SetNum(N);TArray<int32> Parents,Groups,Top,BoneChildCounts;Parents.SetNum(N);Groups.SetNum(N);Top.Init(INDEX_NONE,N);BoneChildCounts.Init(0,N);
  const auto& Local=Ref.GetRawRefBonePose();int32 TrunkBone=INDEX_NONE;int32 GroupCounts[4]={0,0,0,0};double LowestTrunk=1.e20,HighestTrunk=-1.e20;double TrunkDistance=1.e20;
  for(int32 I=0;I<N;++I){const int32 P=Ref.GetRawParentIndex(I);if(P>=I||P<INDEX_NONE){UE_LOG(LogTemp,Display,TEXT("PVE_OPTICAL_BONE_REJECT bone=%d parent=%d"),I,P);return Reject(TEXT("invalid_parent"));}Parents[I]=P;Groups[I]=Meta->GetBoneSimulationGroupIndex(I);if(Groups[I]<INDEX_NONE||Groups[I]>=3){UE_LOG(LogTemp,Display,TEXT("PVE_OPTICAL_BONE_REJECT bone=%d group=%d"),I,Groups[I]);return Reject(TEXT("invalid_group"));}++GroupCounts[Groups[I]+1];if(P>=0)++BoneChildCounts[P];
@@ -116,7 +135,7 @@ bool APveOpticalGameMode::Setup(APlayerController& PC){
   const auto DX=Global[X.Tip].GetLocation()-Global[X.Base].GetLocation(),DY=Global[Y.Tip].GetLocation()-Global[Y.Base].GetLocation();if(FVector::DotProduct(DX.GetSafeNormal(),DY.GetSafeNormal())>.25)continue;
   const double D=FVector2D(Global[X.Tip].GetLocation()-Global[Y.Tip].GetLocation()).Size();if(D<150.)continue;const double R=D+X.Reach+Y.Reach;if(R>Score){Score=R;A=X;Other=Y;}}
  if(A.Tip<0||Other.Tip<0)return Reject(TEXT("two_independent_woody_branches"));const auto Pos=[&](int32 K){return NativePose.TransformPosition(Global[K].GetLocation());};AParent=Pos(A.Base);ATip=Pos(A.Tip);BParent=Pos(Other.Base);BTip=Pos(Other.Tip);const FVector Delta=ATip-BTip;ViewDirection=FVector(-Delta.Y,Delta.X,0).GetSafeNormal();if(ViewDirection.IsNearlyZero())return Reject(TEXT("branch_view_direction"));
- UE_LOG(LogTemp,Display,TEXT("PVE_OPTICAL_GRAPH source=%s bones=%d branch_parents=%d groups=3 trunk_group=%d trunk_bone=%d a_base=%d a_tip=%d b_base=%d b_tip=%d distinct_subtrees=1 native_scale=1 height_cm=%.6f root_cm=%.6f"),Package,N,BranchParents,TrunkGroup,TrunkBone,A.Base,A.Tip,Other.Base,Other.Tip,Ext.Z,Root.Z);
+ UE_LOG(LogTemp,Display,TEXT("PVE_OPTICAL_GRAPH source=%s bones=%d branch_parents=%d groups=3 trunk_group=%d trunk_bone=%d a_base=%d a_tip=%d b_base=%d b_tip=%d distinct_subtrees=1 native_scale=1 height_cm=%.6f root_cm=%.6f"),Package,N,BranchParents,TrunkGroup,TrunkBone,A.Base,A.Tip,Other.Base,Other.Tip,B.GetSize().Z,Root.Z);
  for(const auto& Bn:{A,Other}){const auto& Bone=Meta->MeshBoneData[Bn.Tip];UE_LOG(LogTemp,Display,TEXT("PVE_OPTICAL_BRANCH base=%d parent=%d parent_group=%d tip=%d tip_group=%d reach_cm=%.6f length_m=%.6f physical_area=%.6f leaf_area=%.6f actual_reference_hierarchy=1"),Bn.Base,Parents[Bn.Base],Groups[Parents[Bn.Base]],Bn.Tip,Groups[Bn.Tip],Bn.Reach,Bone.LengthInMeters,Bone.PhysicalArea,Bone.LeafArea);}
  for(const auto& S:SourceMesh->GetMaterials()){auto* M=S.MaterialInterface.Get();if(!M)return Reject(TEXT("post_graph_stage_2"));TArray<UTexture*> Used;M->GetUsedTextures(Used);for(auto* U:Used)if(auto* T=Cast<UTexture2D>(U))Textures.AddUnique(T);UE_LOG(LogTemp,Display,TEXT("PVE_OPTICAL_MATERIAL path=%s"),*M->GetPathName());}if(SourceMesh->GetMaterials().Num()!=3||Textures.IsEmpty())return Reject(TEXT("post_graph_stage_2"));
  for(const auto& Item:Textures)if(auto* T=Item.Get())T->SetForceMipLevelsToBeResident(600.f);

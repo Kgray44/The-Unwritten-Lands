@@ -2,7 +2,7 @@ import unittest
 from pathlib import Path
 import numpy as np
 from PIL import Image,ImageFilter
-from Review import motion,actual_sm6
+from Review import motion,actual_sm6,bound_provenance
 ROOT=Path(__file__).resolve().parent
 class PveProofSourceTests(unittest.TestCase):
     def test_no_rigid_substitute_and_real_provider(self):
@@ -39,8 +39,17 @@ class PveProofSourceTests(unittest.TestCase):
         s=(ROOT/'Source/PveOpticalProof/Private/PveOpticalGameMode.cpp').read_text()
         for v in ("PVE_OPTICAL_REJECT clause=","PVE_OPTICAL_BOUNDS","PVE_OPTICAL_GROUPS","PVE_OPTICAL_WOOD_CANDIDATES","two_independent_woody_branches","native_scale_bounds","branch_parent_count"):
             self.assertIn(v,s)
-        for v in ("FMath::Abs(Ext.Z-1139.0445)>.2","if(D<65.)","if(D<150.)","Bone.LeafArea<Bone.PhysicalArea*.8f"):
+        for v in ("Prior.Equals(FVector(800.173920,774.424530,1139.044506),.2)","Ext.Equals(FVector(949.954224,894.614136,1216.997925),.2)","ExpectedAfter.Min.Equals(Extended.Min,.01)","B.GetSize().Z,Root.Z","if(D<65.)","if(D<150.)","Bone.LeafArea<Bone.PhysicalArea*.8f"):
             self.assertIn(v,s)
+    def test_bound_provenance_arithmetic_rejects_mismatch(self):
+        # Synthetic only: validate the parser against exact prior measured dimensions.
+        raw="""PVE_OPTICAL_BOUND_SOURCE kind=imported min=0,0,-1.769482 max=800.173920,774.424530,1137.275024
+PVE_OPTICAL_BOUND_SOURCE kind=nanite min=0,0,-1.769531 max=949.954224,894.614136,1215.228394
+PVE_OPTICAL_BOUND_SOURCE kind=extended min=0,0,-1.769531 max=949.954224,894.614136,1215.228394
+PVE_OPTICAL_BOUND_EXTENSION negative=0,0,0 positive=0,0,0 assembly=1"""
+        self.assertAlmostEqual(bound_provenance(raw)['native_unextended_height_cm'],1216.997925)
+        for bad in (raw.replace('assembly=1','assembly=0'),raw.replace('positive=0,0,0','positive=0,0,1'),raw.replace('774.424530','775.424530'),raw.replace('kind=nanite','kind=other')):
+            with self.assertRaises(ValueError):bound_provenance(bad)
     def test_disjoint_relative_motion_measured(self):
         rng=np.random.default_rng(24);a=np.asarray(Image.fromarray(np.uint8(rng.uniform(0,255,(400,400)))).filter(ImageFilter.GaussianBlur(1)),dtype=np.float32);a=np.clip((a-128)*3+128,0,255)
         b=a.copy();b[200:340,200:340]=np.roll(a[200:340,200:340],4,axis=1)

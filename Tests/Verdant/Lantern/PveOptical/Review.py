@@ -37,10 +37,24 @@ def actual_sm6(raw):
     return ('RHI D3D12 with Feature Level SM6 is supported and will be used.' in raw
             and 'Creating D3D12 RHI with Max Feature Level SM6' in raw
             and 'rhifeaturelevel="SM6"' in raw and 'shaderplatform="PCD3D_SM6"' in raw)
+def bound_provenance(raw):
+    observed=rows(raw,'PVE_OPTICAL_BOUND_SOURCE');require(len(observed)==3 and {x['kind'] for x in observed}=={'imported','nanite','extended'},'Exact actual imported/built/extended bounds')
+    ext,=rows(raw,'PVE_OPTICAL_BOUND_EXTENSION');require(ext['assembly']=='1','Actual Nanite assembly bound owner')
+    def vec(x):
+        a=tuple(map(float,x.split(',')));require(len(a)==3 and all(map(math.isfinite,a)),'Finite exact bounds');return np.asarray(a)
+    values={x['kind']:(vec(x['min']),vec(x['max'])) for x in observed}
+    i0,i1=values['imported'];n0,n1=values['nanite'];e0,e1=values['extended'];negative=vec(ext['negative']);positive=vec(ext['positive'])
+    require(all(np.all(hi>lo) for lo,hi in values.values()),'Positive actual boxes')
+    same=lambda a,b,tol:np.all(np.abs(a-b)<=tol)
+    require(same(i1+positive-i0+negative,[800.173920,774.424530,1139.044506],.2) and abs(i0[2]-negative[2]+1.769482)<=.2,'Exact prior unloaded/imported-extended box')
+    require(same(e1-e0,[949.954224,894.614136,1216.997925],.2) and abs(e0[2]+1.769531)<=.2,'Exact prior post-cache assembly box')
+    require(same(n0-negative,e0,.01) and same(n1+positive,e1,.01),'Exact installed UE Nanite+extension equation')
+    require(abs(n0[2]+1.769482)<=.2,'Actual geometry root seating not culling extension')
+    return {'native_unextended_height_cm':float(n1[2]-n0[2]),'actual_sources':observed,'actual_extension':ext}
 def inspect(folder,log,metadata,annotation=None):
     folder,log,metadata=map(Path,(folder,log,metadata));require(sha(metadata)==RECEIPT,'Exact prior genuine native asset metadata changed');meta=json.loads(metadata.read_bytes());raw=log.read_text(errors='replace')
     require(actual_sm6(raw) and 'LogExit: Exiting.' in raw and not re.search(r'Fatal error|Ensure condition failed|Failed to compile Material|DXGI_ERROR_DEVICE_(?:HUNG|REMOVED)',raw),'Real SM6 clean actual viewport required')
-    g,=rows(raw,'PVE_OPTICAL_GRAPH');require(g['source']==meta['asset'] and g['bones']=='1564' and g['branch_parents']=='401' and g['groups']=='3' and g['distinct_subtrees']=='1' and g['native_scale']=='1' and abs(float(g['height_cm'])-1139.0445)<=.2 and abs(float(g['root_cm']))<=.01,'Actual exact source native scale/branch roster')
+    bounds=bound_provenance(raw);g,=rows(raw,'PVE_OPTICAL_GRAPH');require(g['source']==meta['asset'] and g['bones']=='1564' and g['branch_parents']=='401' and g['groups']=='3' and g['distinct_subtrees']=='1' and g['native_scale']=='1' and abs(float(g['height_cm'])-bounds['native_unextended_height_cm'])<=.01 and abs(float(g['root_cm']))<=.01,'Actual exact source native scale/branch roster')
     branches=rows(raw,'PVE_OPTICAL_BRANCH');require(len(branches)==2 and len({v['base'] for v in branches})==2 and len({v['tip'] for v in branches})==2,'Distinct actual branch parents required')
     for v in branches:require(v['parent_group']==g['trunk_group'] and v['tip_group']!=g['trunk_group'] and v['actual_reference_hierarchy']=='1' and float(v['reach_cm'])>=65 and float(v['length_m'])>.08 and 0<=float(v['leaf_area'])<.8*float(v['physical_area']),'Actual woody branch ancestry/source area invalid')
     require([(v['base'],v['tip']) for v in branches]==[(g['a_base'],g['a_tip']),(g['b_base'],g['b_tip'])],'Actual chosen branch identity changed')
@@ -59,7 +73,7 @@ def inspect(folder,log,metadata,annotation=None):
                 ident=(f['eye'],f['aim'],f['fov']);require(fixed is None or fixed==ident,'Actual fixed camera changed');fixed=ident
                 expected=set(range(6)) if view==0 else {2,3} if view==1 else {4,5};require(set(m)==expected and (positions is None or all(math.dist(m[i],positions[i])<=.02 for i in expected)),'Actual native reference marker stability');positions=m;source_marks[view]=m
                 file=folder/f'view{view}-arm{arm}-frame{sample}.png';with_image=Image.open(file);require(with_image.size==(2560,1600),'Actual raster dimensions');with_image.verify();with_image.close();capture[k]={'file':file.name,'sha256':sha(file),'frame':f,'readiness':r}
-    out={'status':'ACTUAL_PVE_RASTERS_PENDING_WOOD_VISUAL_REVIEW','actual_source':g,'actual_woody_branch_ancestry':branches,'actual_gpu_provider':proxy,'native_log_sha256':sha(log),'actual_captures':list(capture.values()),'actual_reference_markers':source_marks,'branch_motion_qualified':False,'release_eligible':False,'publication_authority':False}
+    out={'status':'ACTUAL_PVE_RASTERS_PENDING_WOOD_VISUAL_REVIEW','actual_source':g,'actual_bounds_provenance':bounds,'actual_woody_branch_ancestry':branches,'actual_gpu_provider':proxy,'native_log_sha256':sha(log),'actual_captures':list(capture.values()),'actual_reference_markers':source_marks,'branch_motion_qualified':False,'release_eligible':False,'publication_authority':False}
     if annotation is None:return out
     require(annotation['wood_only_manual_review'] is True and set(annotation['views'])=={'0','1','2'},'All actual root/trunk/independent woody branches must be manually reviewed');results={};passed=[]
     for view in range(3):
