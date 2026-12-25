@@ -737,6 +737,17 @@ bool AIsland::StudioMacroClearView(const FVector& Eye,const FVector& Upper,uint6
     }
     return true;
 }
+bool AIsland::StudioMacroLighting(TArray<double>& Out) const
+{
+    Out.Reset();
+    if(!StudioRun||!Ready||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("StudioGroundAccentMotion"))||
+       !Sun.IsValid()||!Fill.IsValid()||!Mist.IsValid())return false;
+    const auto Ang=Sun->GetComponentRotation();const double Now=GetWorld()->GetTimeSeconds();
+    Out={Ang.Pitch,Ang.Yaw,Ang.Roll,Sun->Intensity,Sun->Temperature,Fill->Intensity,Mist->FogDensity,Mist->StartDistance,
+        DaylightWeight(),RainStrength(Now),GroundWetness(Now)};
+    for(double Value:Out)if(!FMath::IsFinite(Value))return false;
+    return true;
+}
 bool AIsland::StudioHydraulicWaterWitness(const FStudioCoveragePoint& Point,const TCHAR* Scene) const
 {
     if(!StudioRun||!Surface||!Sea||!Ready||!FApp::IsUnattended()||
