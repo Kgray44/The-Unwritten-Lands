@@ -9,6 +9,22 @@ def rows(raw,marker):
     return [dict(re.findall(r"([a-z_0-9]+)=([^ ]+)",line.strip())) for line in raw.splitlines() if marker+" " in line]
 def sha(p):
     with p.open("rb") as f:return hashlib.file_digest(f,"sha256").hexdigest()
+def validate_capture_completion(q,target,buffer,sid,request,byte_count,matching_render_rows):
+    assert q['target']==target and q['buffer']==buffer and q['id']==sid and q['actual_view']=='1'
+    assert q['selector']==buffer and q['visual']==str(int(buffer!='Lit'))
+    assert int(q['request_frame'])==request and int(q['complete_frame'])>=request+4 and int(q['bytes'])==byte_count>0
+    assert any(request<=int(x['frame'])<=int(q['complete_frame']) for x in matching_render_rows),"No actual selected-family frame during screenshot ownership"
+
+
+def validate_world_normal_pixels(lit,normal):
+    # Additional content sanity only; actual owner/frame proof remains required.
+    import numpy as np
+    a=np.asarray(lit.convert('RGB')).astype(np.int16);b=np.asarray(normal.convert('RGB')).astype(np.int16)
+    assert a.shape==b.shape
+    delta=np.abs(a-b)
+    assert float(delta.mean())>8 and float((delta.max(axis=2)>12).mean())>.25,"WorldNormal is indistinguishable from Lit"
+
+
 def verify(log,folder,physics=False,sss_arm=None):
     assert sss_arm in (None,"Reference","Positive","Negative","CleanReference","CleanPositive","CleanNegative") and (sss_arm is None or physics)
     raw=Path(log).read_text(errors="replace")
@@ -22,6 +38,8 @@ def verify(log,folder,physics=False,sss_arm=None):
     assert raw.count(f"STUDIO_GROUND_TRANSMISSION_MACRO PASS targets={len(targets)} channels={len(channels)} matched_camera=1 matched_owner_light=1 optical_material_identity=0 release=0")==1
     views=rows(raw,"STUDIO_GROUND_TRANSMISSION_VIEW"); pixels=rows(raw,"STUDIO_GROUND_TRANSMISSION_PIXELS"); slots=rows(raw,"STUDIO_GROUND_TRANSMISSION_SLOT")
     assert len(views)==len(pixels)==len(targets)*len(channels) and len(slots)==len(targets)*(len(channels)+1)
+    completions=rows(raw,"STUDIO_GROUND_TRANSMISSION_CAPTURE_COMPLETE")
+    assert len(completions)==len(targets)*len(channels),"Actual screenshot completion evidence missing"
     control=rows(raw,"STUDIO_SSS_CONTROL_RENDER")
     clean=rows(raw,"STUDIO_SSS_CLEAN_PBR")
     if sss_arm and sss_arm.startswith("Clean"):assert len(clean)==len(targets)*(len(channels)+1)
@@ -76,11 +94,15 @@ def verify(log,folder,physics=False,sss_arm=None):
                       x["visual"]==str(int(buffer!="Lit")) and (x["buffer"]==buffer if buffer!="Lit" else x["buffer"] in ("None","WorldNormal","SubsurfaceColor")) and near(vec(x["eye"]),camera[0],2.) and near(vec(x["aim"]),aim,.01)]
             assert matching,"Actual frame-local render-family buffer/pose/fixed EV missing"
             path=Path(folder)/f"StudioGroundTransmission{target}{buffer}0.png"
+            c=[x for x in completions if x['target']==target and x['buffer']==buffer];assert len(c)==1
+            validate_capture_completion(c[0],target,buffer,sid,frame,path.stat().st_size,matching)
             with Image.open(path) as image:
                 assert image.size==(2560,1600)
                 # Zero subsurface is a valid failure observation, not a missing image.
                 if buffer!="SubsurfaceColor":assert any(high>low for low,high in image.convert("RGB").getextrema())
-            items[buffer]={"image":str(path),"sha256":sha(path),"projected_geometry":coords,"render_family_frames":[int(x["frame"]) for x in matching],"actual_fixed_ev":-4.614979,"actual_shot_frame":frame,"actual_eye":camera[0],"actual_aim":aim}
+                if buffer=="WorldNormal":
+                    with Image.open(items['Lit']['image']) as lit:validate_world_normal_pixels(lit,image)
+            items[buffer]={"image":str(path),"sha256":sha(path),"projected_geometry":coords,"render_family_frames":[int(x["frame"]) for x in matching],"actual_fixed_ev":-4.614979,"actual_shot_frame":frame,"actual_eye":camera[0],"actual_aim":aim,"capture_complete_frame":int(c[0]['complete_frame']),"capture_complete_bytes":int(c[0]['bytes'])}
         out[target]={"actual_slot":b,"buffers":items}
         if physics:out[target]["scene_linear_grid"]=scene_grid(raw,items)
         if sss_arm:out[target]["actual_sss_renderer"]=state

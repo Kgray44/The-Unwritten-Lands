@@ -5,6 +5,7 @@
 #include "Verdant/CreekTone.h"
 #include "CoastGust.h"
 #include "WildwoodStudio/StudioWaterWeatherWitness.h"
+#include "WildwoodStudio/StudioControlledGustFrontNative.h"
 #include "CoastTread.h"
 #include "Verdant/Biosphere/Woodland.h"
 #include "Verdant/WoodlandSound.h"
@@ -30,6 +31,9 @@ float AIsland::GustAt(FVector WorldPosition, double ServerSeconds, float LagSeco
     FVector2D SourceWind=WindVelocity;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     if(StudioRun)if(const auto Fixed=WildwoodStudio::WaterWeatherWitness::FixedWind(GetWorld(),HasAuthority());Fixed.IsSet())SourceWind=Fixed.GetValue();
+#endif
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if(StudioRun)if(const auto Pulse=WildwoodStudio::GustFrontWitness::OwnerEnvelope(GetWorld(),HasAuthority(),WorldPosition,ServerSeconds,LagSeconds);Pulse.IsSet())return Pulse.GetValue();
 #endif
     if (SourceWind.Size()<.001) return 0.f;
     const FVector2D Dir=SourceWind.GetSafeNormal();
