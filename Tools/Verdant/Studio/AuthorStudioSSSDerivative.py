@@ -29,7 +29,7 @@ def actual_surface(mi):
  return {k:str(effective_base(mi,k,u)) for k in ('shading_model','blend_mode','two_sided','opacity_mask_clip_value')}
 props=(P.MP_BASE_COLOR,P.MP_ROUGHNESS,P.MP_NORMAL,P.MP_OPACITY,P.MP_OPACITY_MASK,P.MP_WORLD_POSITION_OFFSET,P.MP_METALLIC,P.MP_SPECULAR,P.MP_AMBIENT_OCCLUSION,P.MP_EMISSIVE_COLOR)
 def root_signature(mat):
- return [(str(p),n.get_name() if n else None,o) for p in props for n,o in [inputs(mat,p)]]
+ return [[str(p),n.get_name() if n else None,o] for p in props for n,o in [inputs(mat,p)]]
 def check(original,derived,role,arm):
  m,c=chain(original);q,t=chain(derived);assert m!=q and len(c)==len(t)
  assert not m.get_editor_property('use_material_attributes') and not q.get_editor_property('use_material_attributes')
@@ -82,7 +82,12 @@ for role in ('Grass','Fern'):
   out[role+arm]=check(original,derived,role,arm)
 files=[{'path':p.relative_to(root).as_posix(),'bytes':p.stat().st_size,'sha256':sha(p)} for p in sorted(sink.rglob('*')) if p.is_file()]
 assert len(files)==12 and all(p['path'].endswith('.uasset') for p in files)
-if phase=='fresh':assert before==files and out==authored['controls']
+if phase=='fresh':
+ assert before==files, {'package_ledger_mismatch':True}
+ expected=authored['controls'];assert set(expected)==set(out), {'expected_controls':sorted(expected),'actual_controls':sorted(out)}
+ differences={k:{field:{'expected':expected[k].get(field),'actual':out[k].get(field)} for field in sorted(set(expected[k])|set(out[k])) if expected[k].get(field)!=out[k].get(field)} for k in out}
+ assert not any(differences.values()), differences
+ assert out==expected
 intact()
 with (d/(phase+'.json')).open('x',encoding='utf8') as f:json.dump({'phase':phase,'controls':out,'files':files,'source_unchanged':True,'publication_authority':False,'release_eligible':False,'rendered_pixels_qualified':False},f,indent=2)
 u.log('STUDIO_SSS_DERIVATIVE COMPLETE phase='+phase+' controls=4 packages=12 pixels=0 release=0')
