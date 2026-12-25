@@ -299,7 +299,8 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         // One real native variant per isolated process. Four separately pinned
         // executions, twelve committed images each; no ecological role or save.
         static int32 Variant=INDEX_NONE,Stage=0,Arm=0,Sample=0,Attempt=0,Committed=0;
-        static double Deadline=0.;static FVector2D AnchorM,TargetM,SeatM,ReturnWind;
+        static double Deadline=0.;static FVector2D AnchorM,AnchorSeatM,TargetM,SeatM,ReturnWind;
+        static TArray<FVector2D> AvoidShrubAnchors;
         static FVector Root,Pawn,Eye;static FRotator Aim;static int32 ReturnFov=0;
         static bool Owned=false,CrouchRequested=false;static TWeakObjectPtr<UStaticMeshComponent> Specimen;
         static TArray<TWeakObjectPtr<UTexture2D>> Textures;static TArray<double> Light;
@@ -316,9 +317,6 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         if(!Deadline){
             if(!FParse::Value(Args,TEXT("StudioShrubVariant="),Variant)||!Shrub::Source(Variant)||!Shrub::VerifyPrivateAssets(*Site))return SFail(TEXT("reviewed exact four asset graph pins missing"));
             Deadline=Now+240.;ReturnWind=Site->WindVelocity;ReturnFov=Session->Preferences->Options.FieldOfView;Owned=true;Session->Preferences->Options.FieldOfView=65;
-            AIsland::FStudioCoveragePoint Bank;TArray<FVector2D> Avoid;
-            if(!Site->StudioCoverageProbe(1,Avoid,Bank))return SFail(TEXT("actual bank anchor unavailable"));
-            AnchorM=Bank.LocalM;
         }
         if(Now>Deadline)return SFail(TEXT("bounded native shrub seat/capture timeout"));
         const auto* Src=Shrub::Source(Variant);if(!Src)return SFail(TEXT("exact variant unavailable"));
@@ -355,11 +353,18 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         }
         if(Stage==0){
             if(!PC->FirstPersonWalk()){PC->ToggleView();ReviewAt=Now+.5;return true;}
-            FVector Seat;if(!Site->StudioCoverageSeat(AnchorM,Walker,Seat)||!Walker->TeleportTo(Seat,FRotator::ZeroRotator,false,false))return SFail(TEXT("actual bank walker seat unavailable"));
+            if(AvoidShrubAnchors.Num()>=4)return SFail(TEXT("four actual habitat anchors exhausted without valid shrub seat"));
+            AIsland::FStudioCoveragePoint Candidate;if(!Site->StudioCoverageProbe(1,AvoidShrubAnchors,Candidate))return SFail(TEXT("actual shrub habitat anchor unavailable"));
+            AnchorM=Candidate.LocalM;FVector Seat;
+            if(!Site->StudioCoverageSeat(AnchorM,Walker,Seat)||!Walker->TeleportTo(Seat,FRotator::ZeroRotator,false,false)){
+                AvoidShrubAnchors.Add(AnchorM);UE_LOG(LogTemp,Display,TEXT("STUDIO_SHRUB_ANCHOR_EXHAUSTED variant=%d xy_m=%.3f,%.3f candidates=0 reason=walker_seat"),Variant,AnchorM.X,AnchorM.Y);ReviewAt=Now+.5;return true;}
+            const FVector LocalAnchorSeat=Frame.InverseTransformPosition(Walker->GetActorLocation())*.01;AnchorSeatM=FVector2D(LocalAnchorSeat.X,LocalAnchorSeat.Y);
+            Attempt=0;
             Walker->GetCharacterMovement()->StopMovementImmediately();Stage=1;ReviewAt=Now+1.;return true;
         }
         if(Stage==1){
-            int32 Near=0,Canopy=0;if(!Grounded()||!Site->StudioCoverageResident(AnchorM,Near,Canopy)){ReviewAt=Now+.4;return true;}
+            int32 Near=0,Canopy=0;if(!Grounded()||!Site->StudioCoverageResident(AnchorSeatM,Near,Canopy)){ReviewAt=Now+.4;return true;}
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_SHRUB_ANCHOR_RESIDENT variant=%d anchor_m=%.3f,%.3f walker_m=%.3f,%.3f near=%d canopy=%d"),Variant,AnchorM.X,AnchorM.Y,AnchorSeatM.X,AnchorSeatM.Y,Near,Canopy);
             // Bounded deterministic candidates around actual resident bank. No
             // relocation is ever accepted as the shrub's exact physical root.
             bool Found=false;FVector Seat;
@@ -370,8 +375,12 @@ bool AWayfinderHUD::StudioCoverageStep(float)
                     if(!Site->StudioCoverageSeat(Candidate,Walker,Seat))continue;const FVector Local=Frame.InverseTransformPosition(Seat)*.01;SeatM=FVector2D(Local.X,Local.Y);
                     if(FVector2D::Distance(M,SeatM)<.8||FVector2D::Distance(M,SeatM)>1.5)continue;
                     TargetM=M;Found=true;}
+                if(!Found){UE_LOG(LogTemp,Display,TEXT("STUDIO_SHRUB_NEIGHBOR_REJECT variant=%d xy_m=%.6f,%.6f reason=walker_distance_or_physical_seat"),Variant,M.X,M.Y);}
             }
-            if(!Found)return SFail(TEXT("no actual dry unobstructed shrub/neighbor seat"));
+            if(!Found){
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_SHRUB_ANCHOR_EXHAUSTED variant=%d xy_m=%.3f,%.3f candidates=%d reason=root_or_neighbor_seat"),Variant,AnchorM.X,AnchorM.Y,Attempt);
+                AvoidShrubAnchors.Add(AnchorM);Stage=0;ReviewAt=Now+.4;return true;
+            }
             if(!Walker->TeleportTo(Seat,FRotator(0,(Root-Seat).Rotation().Yaw,0),false,false))return SFail(TEXT("actual private relocation failed"));
             Walker->GetCharacterMovement()->StopMovementImmediately();Stage=2;CrouchRequested=ExplorerCrouch::Lowered(Walker);ReviewAt=Now+1.;return true;
         }
