@@ -18,6 +18,13 @@ class Test(unittest.TestCase):
         author=(TOOLS/"AuthorStudioTileableRock.py").read_text();fresh=(TOOLS/"VerifyStudioTileableRock.py").read_text()
         self.assertIn("replace_existing=False",author);self.assertIn("flip_green_channel",author);self.assertIn("verify_wires",author);self.assertIn("wire_receipt==r",fresh)
         self.assertIn("MP_WORLD_POSITION_OFFSET",fresh);self.assertIn("MP_PIXEL_DEPTH_OFFSET",fresh)
+    def test_height_provenance_preserves_original_author_and_actual_new_orh(self):
+        inputs=(TOOLS/"StudioTileableRockInputs.py").read_text();fresh=(TOOLS/"VerifyStudioTileableRock.py").read_text();author=(TOOLS/"AuthorStudioTileableRock.py").read_text()
+        self.assertIn('channels["mismatch_pixels"]=={"R":0,"G":0,"B":0}',inputs)
+        self.assertIn('effective_rock_sources(inputs,plan,bindings)',author)
+        self.assertIn('842129d3ee9fbdd9b9f10b7972dba645aea14bf29c1197550855c0066ad7e97f',fresh)
+        self.assertIn('actual["RockORH"].get_path_name()==FOLDER+"/T_MossyRockORH.T_MossyRockORH"',fresh)
+        self.assertIn('"source_height_provenance":effective',fresh)
     def test_runtime_scope_unchanged_default(self):
         src=(ROOT/"Source/UnwrittenLands/WildwoodStudio/StudioGroundNative.cpp").read_text();hud=(ROOT/"Source/UnwrittenLands/UI/WayfinderStudioCoverageReview.cpp").read_text();w=(ROOT/"Source/UnwrittenLands/WildwoodStudio/StudioGroundTextureWitness.h").read_text()
         self.assertIn("!bTileableWitness||!bTrial",src);self.assertIn("bTileable?TileableRock:bSlopeLayerDiagnostic",src);self.assertIn("bTileable?TileableRockBase:RockBase",src)

@@ -17,6 +17,25 @@ def verify_sources(root):
     bindings={**base["texture_bindings"],**{k:FOLDER+"/"+v["name"] for k,v in plan["bindings"].items()}}
     assert len(bindings)==15 and sum(bindings[k]!=base["texture_bindings"][k] for k in bindings)==3
     return base,plan,bindings
+# Imported 2K CC0 source channels are not inherited from the old atlas label.
+# This proof was measured across all 4,194,304 pixels per channel from the
+# provider's lossless source PNGs and the exact packed input.
+CHANNEL_PROOF_SHA="8895eefe09c3488d69a52d6a8ef94d71d957034722e3dad2692240ab0af0b953"
+def effective_rock_sources(base,plan,bindings):
+    proof_path=CACHE/"channel-proof.json"
+    assert sha(proof_path)==CHANNEL_PROOF_SHA
+    channels=json.loads(proof_path.read_bytes());prov=json.loads((CACHE/"provenance.json").read_bytes())
+    assert channels["status"]=="ACTUAL_CC0_ORH_CHANNEL_BYTES_VERIFIED" and channels["source_provenance_sha256"]==plan["provenance_sha256"]
+    assert channels["pixels_per_channel"]==4194304 and channels["mismatch_pixels"]=={"R":0,"G":0,"B":0}
+    assert channels["provider_arm_sha256"]==prov["raw"]["arm"]["sha256"] and channels["provider_displacement_sha256"]==prov["raw"]["Displacement"]["sha256"] and channels["packed_orh_sha256"]==prov["packed_orh"]["sha256"]
+    assert bindings["RockORH"]==FOLDER+"/T_MossyRockORH" and not channels["physical_displacement"] and not channels["metal_channel_used"]
+    rock={"asset":"mossy_rock","license":"CC0","source_page":plan["source_page"],"material_binding":bindings["RockORH"],"source_resolution":2048,"scale_m":3.0,
+          "channel_proof_sha256":CHANNEL_PROOF_SHA,"provider_arm_source_file":prov["raw"]["arm"]["file"],"provider_arm_sha256":channels["provider_arm_sha256"],
+          "provider_displacement_source_file":prov["raw"]["Displacement"]["file"],"provider_displacement_sha256":channels["provider_displacement_sha256"],
+          "packed_orh_source_file":prov["packed_orh"]["file"],"packed_orh_sha256":channels["packed_orh_sha256"],"channels":channels["actual_equal_pixel_channels"],
+          "mismatch_pixels":channels["mismatch_pixels"],"metal_channel_used":False,"physical_displacement":False}
+    return {**base["height_provenance"],"Rock":rock}
+
 def verify_wires(u,lib,master,custom,params,textures):
     names=[str(x) for x in lib.get_material_expression_input_names(custom)]
     nodes=list(lib.get_inputs_for_material_expression(master,custom));outputs=[str(x) for x in lib.get_input_node_output_names_for_material_expression(custom)]
