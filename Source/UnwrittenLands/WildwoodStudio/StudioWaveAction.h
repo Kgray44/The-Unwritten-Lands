@@ -171,6 +171,15 @@ std::optional<Snapshot> FromOwner(const Domain& D,const SurfaceWind::Field& Air,
     return S;
 }
 struct Ledger {double InitialJ=0.,BoundaryJ=0.,ShoreJ=0.,ViscousJ=0.,WindJ=0.,LinearSeedJ=0.,ExponentialWindJ=0.,SaturationJ=0.,FinalJ=0.,MaxStressWorkWm2=0.;};
+// Optional exact per-cell/band interval ledger; no change to physics.
+struct CellBandLedger {
+    double InitialJ=0.,FinalJ=0.,IncomingJ=0.,OutgoingJ=0.,BoundaryJ=0.,ShoreJ=0.,ViscousJ=0.,LinearJ=0.,ExponentialJ=0.,SaturationJ=0.;
+    bool Valid()const{
+        const double Expected=InitialJ+IncomingJ-OutgoingJ-BoundaryJ-ShoreJ-ViscousJ+LinearJ+ExponentialJ-SaturationJ;
+        return Finite(FinalJ)&&std::abs(FinalJ-Expected)<=1.e-8*std::max(1.,InitialJ+IncomingJ+LinearJ+ExponentialJ);
+    }
+};
+using CellBandGrid=std::vector<std::array<CellBandLedger,Bands>>;
 struct State {
     bool Valid=false;double Seconds=0.;std::uint64_t World=0,Terrain=0,CalibrationId=0,DomainId=0;
     std::vector<Spectrum> Action; // J s/mÃ‚Â² per represented directional-frequency bin
@@ -199,14 +208,16 @@ inline bool Compatible(const Domain& D,const Calibration& C,const State& S,const
     }
     return true;
 }
-inline std::optional<Ledger> Advance(const Domain& D,const Calibration& C,State& S,const Snapshot& W,double Dt){
+inline std::optional<Ledger> Advance(const Domain& D,const Calibration& C,State& S,const Snapshot& W,double Dt,CellBandGrid* Detail=nullptr){
     if(!Compatible(D,C,S,W,Dt))return {};
     const double Area=D.Dx*D.Dx;Ledger L;L.InitialJ=TotalEnergy(D,S.Action);
+    CellBandGrid Local;if(Detail)Local.resize(D.Cells.size());
     std::vector<Spectrum> Next(D.Cells.size()); // explicit finite volume transported action
     for(int Y=0;Y<D.Side;++Y)for(int X=0;X<D.Side;++X){
         const auto J=D.Index(X,Y);if(!D.Cells[J].Wet)continue;
         for(int I=0;I<Bins;++I){
             const auto Kx=std::size_t(I);const double N=S.Action[J][Kx];if(N<=0.)continue;
+            const auto Bx=std::size_t(Band(I));if(Detail)Local[J][Bx].InitialJ+=N*Omega(I)*Area;
             const double CX=Group(I)*std::cos(Angle(I)),CY=Group(I)*std::sin(Angle(I));
             const double AX=std::abs(CX)*Dt/D.Dx,AY=std::abs(CY)*Dt/D.Dx;
             if(AX+AY>1.)return {}; // CFL, no hidden time correction
@@ -214,10 +225,10 @@ inline std::optional<Ledger> Advance(const Domain& D,const Calibration& C,State&
             const auto Transfer=[&](int NX,int NY,double F){
                 const double V=N*F;if(V==0.)return;
                 const double EJ=V*Omega(I)*Area;
-                if(!D.Bounds(NX,NY)){L.BoundaryJ+=EJ;return;} // zero incoming action only
+                if(!D.Bounds(NX,NY)){L.BoundaryJ+=EJ;if(Detail)Local[J][Bx].BoundaryJ+=EJ;return;} // zero incoming action only
                 const auto KJ=D.Index(NX,NY);
-                if(!D.Face(X,Y,NX,NY)||!Deep(I,D.Cells[KJ].DepthM)){L.ShoreJ+=EJ;return;}
-                Next[KJ][Kx]+=V;
+                if(!D.Face(X,Y,NX,NY)||!Deep(I,D.Cells[KJ].DepthM)){L.ShoreJ+=EJ;if(Detail)Local[J][Bx].ShoreJ+=EJ;return;}
+                Next[KJ][Kx]+=V;if(Detail){Local[J][Bx].OutgoingJ+=EJ;Local[KJ][Bx].IncomingJ+=EJ;}
             };
             Transfer(X+(CX>=0.?1:-1),Y,AX);Transfer(X,Y+(CY>=0.?1:-1),AY);
         }
@@ -233,7 +244,7 @@ inline std::optional<Ledger> Advance(const Domain& D,const Calibration& C,State&
         for(int I=0;I<Bins;++I){
             const auto Kx=std::size_t(I);if(!Deep(I,D.Cells[J].DepthM))continue;
             const double W0=Next[J][Kx]*Omega(I),W1=W0*std::exp(-ViscousRate(I)*Dt);
-            L.ViscousJ+=(W0-W1)*Area;Next[J][Kx]=W1/Omega(I);
+            L.ViscousJ+=(W0-W1)*Area;if(Detail)Local[J][std::size_t(Band(I))].ViscousJ+=(W0-W1)*Area;Next[J][Kx]=W1/Omega(I);
             const double Beta=WindGrowth(I,*U,A.WX,A.WY);
             // Linear pressure seed is independent of exponential growth;
             // physical wind-work bound below still makes calm exactly zero.
@@ -242,7 +253,7 @@ inline std::optional<Ledger> Advance(const Domain& D,const Calibration& C,State&
         }
         const double Budget=Power*Dt;
         const double Factor=Sum>Budget&&Sum>0.?Budget/Sum:1.;
-        for(int I=0;I<Bins;++I){const auto Kx=std::size_t(I);const double EI=Input[Kx]*Factor;Next[J][Kx]+=EI/Omega(I);L.WindJ+=EI*Area;L.LinearSeedJ+=LinearPart[Kx]*Factor*Area;L.ExponentialWindJ+=(Input[Kx]-LinearPart[Kx])*Factor*Area;}
+        for(int I=0;I<Bins;++I){const auto Kx=std::size_t(I);const double EI=Input[Kx]*Factor;Next[J][Kx]+=EI/Omega(I);L.WindJ+=EI*Area;L.LinearSeedJ+=LinearPart[Kx]*Factor*Area;L.ExponentialWindJ+=(Input[Kx]-LinearPart[Kx])*Factor*Area;if(Detail){auto& Bx=Local[J][std::size_t(Band(I))];Bx.LinearJ+=LinearPart[Kx]*Factor*Area;Bx.ExponentialJ+=(Input[Kx]-LinearPart[Kx])*Factor*Area;}}
         // Explicit research cap from published dimensionless spectral
         // saturation range, not tuned for this pond. Sum directions once.
         // Excess recorded as an unresolved dissipation ledger, not foam.
@@ -250,13 +261,18 @@ inline std::optional<Ledger> Advance(const Domain& D,const Calibration& C,State&
             double M=0.;for(int I=B*Directions;I<(B+1)*Directions;++I)M+=SlopeVariance(I,Next[J][std::size_t(I)]);
             const double Cap=C.SaturationB*LogBandWidth(B);
             if(M>Cap){const double F=Cap/M;for(int I=B*Directions;I<(B+1)*Directions;++I){
-                auto& N=Next[J][std::size_t(I)];const double V=N*(1.-F);N*=F;L.SaturationJ+=V*Omega(I)*Area;
+                auto& N=Next[J][std::size_t(I)];const double V=N*(1.-F);N*=F;L.SaturationJ+=V*Omega(I)*Area;if(Detail)Local[J][std::size_t(B)].SaturationJ+=V*Omega(I)*Area;
             }}
         }
     }
     L.FinalJ=TotalEnergy(D,Next);
     const double Expected=L.InitialJ-L.BoundaryJ-L.ShoreJ-L.ViscousJ+L.WindJ-L.SaturationJ;
     if(!Finite(L.FinalJ)||std::abs(L.FinalJ-Expected)>1.e-8*std::max(1.,L.InitialJ+L.WindJ)||std::abs(L.WindJ-L.LinearSeedJ-L.ExponentialWindJ)>1.e-8*std::max(1.,L.WindJ))return {};
+    if(Detail){
+        for(std::size_t J=0;J<D.Cells.size();++J)for(int I=0;I<Bins;++I)Local[J][std::size_t(Band(I))].FinalJ+=Next[J][std::size_t(I)]*Omega(I)*Area;
+        for(const auto& CellRows:Local)for(const auto& Row:CellRows)if(!Row.Valid())return {};
+        *Detail=std::move(Local);
+    }
     S.Action.swap(Next);S.Seconds+=Dt;return L;
 }
 // Render handoff only: fixed phase synthesis and footprint filter must use these

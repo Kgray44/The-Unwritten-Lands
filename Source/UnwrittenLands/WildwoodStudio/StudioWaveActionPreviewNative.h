@@ -60,7 +60,7 @@ public:
             const auto D=WaveAction::BuildDomain(Air.Id.World,Air.Id.Terrain,11,12.,0.,2.,Hydro);
             if(!D){Hold(Air.Seconds,TEXT("hydraulic_domain"));return;}
             const auto Snap=WaveAction::FromOwner(*D,Air,C,Hydro,Seed);
-            if(!Snap||!Study.Begin(*D,*Snap,Mode)){Hold(Air.Seconds,TEXT("prior_or_shared_owner"));return;}
+            if(!Snap||!Study.Begin(*D,*Snap,Mode,FParse::Param(FCommandLine::Get(),TEXT("StudioWaveActionCPUStudy")))){Hold(Air.Seconds,TEXT("prior_or_shared_owner"));return;}
             bStarted=true;
             UE_LOG(LogTemp,Display,TEXT("STUDIO_WAVE_ACTION_PREVIEW_BEGIN seconds=%.6f side=11 spacing_m=2 prior=phillips_hwang_equilibrium_fetch initial_theoretical=1 measured_inland=0 seed_source=%d current_solved=0 renderer_bound=0"),Air.Seconds,int32(LinearSeedRequested()));
         }else{
@@ -89,7 +89,31 @@ public:
                 if(Peaks){for(double Peak:*Peaks)TotalVariance+=.5*Peak*Peak;
                     const auto Partition=WaveAction::Partition(*Peaks,.02,0.,0.,.02);
                     if(!Partition){Hold(Air.Seconds,TEXT("station_partition"));return;}
-                    ResolvedVariance=Partition->ResolvedVariance;UnresolvedVariance=Partition->UnresolvedVariance;}
+                    ResolvedVariance=Partition->ResolvedVariance;UnresolvedVariance=Partition->UnresolvedVariance;
+                    if(const auto* Local=Study.LocalInterval()){
+                        const auto* Forcing=Study.LocalForcing();if(!Forcing||Forcing->Winds.size()!=Domain.Cells.size()){Hold(Air.Seconds,TEXT("local_forcing_identity"));return;}
+                        // Same exact connected interpolation support as the CPU atlas.
+                        const double U=(StationXY.X-Domain.OriginX)/Domain.Dx,V=(StationXY.Y-Domain.OriginY)/Domain.Dx;
+                        const int CX=int(std::floor(U)),CY=int(std::floor(V)),DX=U-double(CX)>=.5?1:-1,DY=V-double(CY)>=.5?1:-1;
+                        const double FX=std::abs(U-double(CX)-.5),FY=std::abs(V-double(CY)-.5);
+                        const bool EX=Domain.Face(CX,CY,CX+DX,CY),EY=Domain.Face(CX,CY,CX,CY+DY);
+                        const bool EDiag=EX&&EY&&Domain.Face(CX+DX,CY,CX+DX,CY+DY)&&Domain.Face(CX,CY+DY,CX+DX,CY+DY);
+                        const std::array<double,4> Weights{(1.-FX)*(1.-FY),EX?FX*(1.-FY):0.,EY?FY*(1.-FX):0.,EDiag?FX*FY:0.};
+                        const std::array<int,4> Xs{CX,CX+DX,CX,CX+DX},Ys{CY,CY,CY+DY,CY+DY};
+                        for(int CellRole=0;CellRole<4;++CellRole){
+                            const auto Slot=std::size_t(CellRole);if(Weights[Slot]<=0.)continue;
+                            const auto CellIndex=Domain.Index(Xs[Slot],Ys[Slot]);const auto& Wind=Forcing->Winds[CellIndex];const auto& Cell=Domain.Cells[CellIndex];
+                            FString BandRows;
+                            for(int B=0;B<WaveAction::Bands;++B){const auto& R=(*Local)[CellIndex][std::size_t(B)];
+                                BandRows+=FString::Printf(TEXT("%s%d:%.12f,%.12f,%.12f,%.12f,%.12f,%.12f,%.12f,%.12f,%.12f,%.12f"),B?TEXT(";"):TEXT(""),B,R.InitialJ,R.FinalJ,R.IncomingJ,R.OutgoingJ,R.BoundaryJ,R.ShoreJ,R.ViscousJ,R.LinearJ,R.ExponentialJ,R.SaturationJ);}
+                            UE_LOG(LogTemp,Display,TEXT("STUDIO_WAVE_ACTION_CELL serial=%u station=%d cell=%d,%d weight=%.9f seconds=%.6f forcing_seconds=%.6f wet=%d depth_m=%.6f wind_mps=%.6f,%.6f fetch_m=%.6f band_j=%s"),Samples,StationIndex,Xs[Slot],Ys[Slot],Weights[Slot],P->Seconds,Forcing->Seconds,int32(Cell.Wet),Cell.DepthM,Wind.WX,Wind.WY,Wind.FetchM,*BandRows);
+                        }
+                        FString SlopeRows;
+                        for(int B=0;B<WaveAction::Bands;++B){double BV=0.,RV=0.;for(int I=B*WaveAction::Directions;I<(B+1)*WaveAction::Directions;++I){const auto J=std::size_t(I);BV+=.5*(*Peaks)[J]*(*Peaks)[J];RV+=.5*Partition->ResolvedPeakSlope[J]*Partition->ResolvedPeakSlope[J];}
+                            SlopeRows+=FString::Printf(TEXT("%s%d:%.6f,%.12f,%.12f,%.12f"),B?TEXT(";"):TEXT(""),B,WaveAction::Wavelength[std::size_t(B)],BV,RV,FMath::Max(0.,BV-RV));}
+                        UE_LOG(LogTemp,Display,TEXT("STUDIO_WAVE_ACTION_STATION_BAND serial=%u station=%d bands=%s hypothetical_footprint_m=.02 actual_gpu_pixels=0"),Samples,StationIndex,*SlopeRows);
+                    }
+                }
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_WAVE_ACTION_STATION serial=%u station=%d seconds=%.6f xy_m=%.6f,%.6f valid=%d slope_variance=%.12f resolved_variance=%.12f unresolved_variance=%.12f hypothetical_footprint_m=.02 actual_gpu_pixels=0"),Samples,StationIndex,P->Seconds,StationXY.X,StationXY.Y,int32(bool(Peaks)),TotalVariance,ResolvedVariance,UnresolvedVariance);
             }
         }
