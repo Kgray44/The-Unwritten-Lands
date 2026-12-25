@@ -989,6 +989,8 @@ void AIsland::AdvanceStudio(float Delta)
 {
     if(!StudioRun||!Ready)return;
     auto& Run=*StudioRun;APlayerController* PC=UGameplayStatics::GetPlayerController(this,0);
+    // The admitted shared character-MPC lease must clear even with no pawn.
+    if(!Run.BermudaTrial.AdvanceVendorInteraction(*this))return;
     APawn* Walker=PC?PC->GetPawn().Get():nullptr;if(!Walker)return;
     const double Now=GetWorld()->GetTimeSeconds();
     if(Run.Microclimate.Enabled){
@@ -1450,6 +1452,10 @@ bool AIsland::StudioMixedWalkWitness(const FVector2D& LocalM,int32 SampleIndex) 
     for(const auto& Pair:Sources)UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_SOURCE eye_station=%d source=%s instances=%d actual_registered=1"),SampleIndex,*Pair.Key,Pair.Value);
     UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_RESIDENT station=%d xy=%.6f,%.6f near=%d far=%d source_count=%d oak_count=%u nearest_oak_m=%.6f near_seated=%u habitat_canopy=%.6f moisture=%.6f ground=1 optical_visibility=0"),SampleIndex,LocalM.X,LocalM.Y,Near,Far,Sources.Num(),Oaks,NearestOak,Props,H.CanopyPotential,H.Moisture);
     return Sources.Num()>0;
+}
+bool AIsland::StudioVendorInteractionPatch(const FVector2D& NearM,uint64 Wanted,WildwoodStudio::FStudioVendorInteractionPatch& Out) const
+{
+    return StudioRun&&Ready&&StudioRun->BermudaTrial.VendorInteractionPatch(NearM,Wanted,Out);
 }
 bool AIsland::StudioCanopyTransectWitness(const FVector2D& LocalM,int32 SampleIndex) const
 {

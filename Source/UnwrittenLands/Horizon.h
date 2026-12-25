@@ -25,6 +25,7 @@
 namespace ReelHost { struct FAccess; struct FSession; }
 namespace Atmosphere { struct Result; }
 namespace WildwoodStudio::HanamiThe8FloorNative { struct FPlacement; }
+namespace WildwoodStudio { struct FStudioVendorInteractionPatch; }
 
 class UProceduralMeshComponent;
 class UInputMappingContext;
@@ -548,6 +549,7 @@ public:
     bool StudioMixedWalkWitness(const FVector2D& LocalM,int32 Sample) const;
     bool StudioCoverageProbe(int32 Kind,TArrayView<const FVector2D> Avoid,FStudioCoveragePoint& Out) const;
     bool StudioCoverageResident(const FVector2D& LocalM,int32& Near,int32& Canopy,bool LogMissing=false) const;
+    bool StudioVendorInteractionPatch(const FVector2D& NearM,uint64 Wanted,WildwoodStudio::FStudioVendorInteractionPatch& Out) const;
     bool StudioCoverageSeat(const FVector2D& LocalM,const AActor* Ignore,FVector& Location) const;
     bool StudioShrubRootSeat(const FVector2D& LocalM,int32 Variant,const AActor* Ignore,FVector& ActualRoot) const;
     bool StudioHanamiThe8Anchor(int32 Variant,FVector2D& AnchorM) const;

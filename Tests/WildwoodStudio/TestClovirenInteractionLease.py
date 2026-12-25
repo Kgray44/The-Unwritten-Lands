@@ -8,5 +8,5 @@ class Contract(unittest.TestCase):
  def test_conflict_and_restore(self):
   s=(W/'StudioClovirenInteractionLease.h').read_text();self.assertIn('!Current.Equals(Last,.0001f)',s);self.assertIn('Current.Equals(Prior,.0001f)',s);self.assertIn('World.Reset();Instance.Reset()',s);self.assertIn('optical_contact=0',s)
  def test_explicit_trial_only(self):
-  s=(W/'StudioVendorGrassTrialNative.cpp').read_text();self.assertLess(s.index('FileMatches(Dir/Receipt'),s.index('StudioVendorGrassPlayerInteraction'));self.assertIn('InteractionLease.Active()&&!InteractionLease.Advance()',s);self.assertIn('InteractionLease.End();Meshes.Reset()',s);self.assertIn('#if WITH_EDITOR && UE_BUILD_DEVELOPMENT',s)
+  s=(W/'StudioVendorGrassTrialNative.cpp').read_text();self.assertLess(s.index('FileMatches(Dir/Receipt'),s.index('StudioVendorGrassPlayerInteraction'));self.assertIn('InteractionLease.Active()||InteractionLease.Advance()', (W/'StudioVendorGrassTrialNative.h').read_text());self.assertIn('InteractionLease.End();Meshes.Reset()',s);self.assertIn('#if WITH_EDITOR && UE_BUILD_DEVELOPMENT',s)
 if __name__=='__main__':unittest.main()

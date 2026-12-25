@@ -60,6 +60,11 @@ struct FStudioClovirenInteractionLease
         if(!bReported||bLastGrounded!=Grounded){UE_LOG(LogTemp,Display,TEXT("STUDIO_CLOVIREN_INTERACTION_POSITION grounded=%d actual_local_player=%d actual_mpc_readback=1 position_cm=%.6f,%.6f,%.6f status_unchanged=1 moving_unchanged=1 no_character_sentinel=%d optical_contact=0"),int32(Grounded),int32(Grounded),Last.R,Last.G,Last.B,int32(!Grounded));bReported=true;bLastGrounded=Grounded;}
         return true;
     }
+    bool Read(FLinearColor& Position,bool& Grounded)const
+    {
+        auto* M=Instance.Get();if(!bActive||!M||!IsInGameThread()||!ReadIdle(*M)||!M->GetVectorParameterValue(TEXT("PlayerPosition"),Position)||!Position.Equals(Last,.0001f))return false;
+        Grounded=bLastGrounded;return bReported;
+    }
     void End()
     {
         if(!bActive)return;bool Restored=false;
