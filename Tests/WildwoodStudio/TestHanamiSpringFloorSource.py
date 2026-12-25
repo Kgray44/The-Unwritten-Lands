@@ -6,7 +6,7 @@ class SignatureFloor(unittest.TestCase):
   s=(R/"WildwoodStudio/StudioBiomePopulation.h").read_text(encoding="utf8")
   self.assertIn("HanamiSpringFloor::Named(Data->Name)",s)
   profile=(R/"WildwoodStudio/HanamiSpringFloor.h").read_text(encoding="utf8")
-  for v in range(2,7):self.assertIn(f' name=="rosewater-hollow-v{v}"',profile.replace('||name=', '|| name='))
+  for v in range(2,8):self.assertIn(f' name=="rosewater-hollow-v{v}"',profile.replace('||name=', '|| name='))
   self.assertIn("case 0x48410208u:return .95",profile)
   self.assertIn("case 0x48410309u:return .88",profile)
   self.assertIn("S.RegionWeights[I].Weight*HanamiSpringFloor::RegionStrength",s)
