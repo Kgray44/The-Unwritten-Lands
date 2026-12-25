@@ -9,7 +9,7 @@ namespace WildwoodStudio::BiomePopulation
 class Frozen
 {
     std::optional<BiomeRecipe::Recipe> Data;
-    std::uint64_t Key=0;
+    std::uint64_t Key=0,MapSeedKey=0;
     std::uint32_t AdmittedSignature=0;
     bool RootedCompetition=false;
 public:
@@ -17,12 +17,13 @@ public:
         if(Data||(SignatureLineage&&SignatureLineage!=BiomeRecipe::SignatureLineage::YoshinoCherry))return false; // no unknown lineage becomes Yoshino
         const auto Id=In.Fingerprint(Terrain);
         if(!Id)return false;
-        if(ExplicitRootedCompetition&&(In.Name!="rosewater-hollow-v4"||SignatureLineage!=BiomeRecipe::SignatureLineage::YoshinoCherry))return false;
-        Data=In;Key=*Id;AdmittedSignature=SignatureLineage;RootedCompetition=ExplicitRootedCompetition;return true;
+        if(ExplicitRootedCompetition&&(In.Name!="rosewater-hollow-v4"&&In.Name!="rosewater-hollow-v5"))return false;
+        if(ExplicitRootedCompetition&&SignatureLineage!=BiomeRecipe::SignatureLineage::YoshinoCherry)return false;
+        Data=In;MapSeedKey=*Id;Key=ExplicitRootedCompetition&&In.Name=="rosewater-hollow-v5"?Mix64(*Id^UINT64_C(0x52efd35117cb6591)):*Id;AdmittedSignature=SignatureLineage;RootedCompetition=ExplicitRootedCompetition;return true;
     }
     bool Active()const{return Data.has_value();}
     std::uint64_t Fingerprint()const{return Key;}
-    std::uint64_t Seed(std::uint64_t TerrainSeed)const{return Active()?Mix64(TerrainSeed^Key^UINT64_C(0x3f61d267aeee9813)):TerrainSeed;}
+    std::uint64_t Seed(std::uint64_t TerrainSeed)const{return Active()?Mix64(TerrainSeed^MapSeedKey^UINT64_C(0x3f61d267aeee9813)):TerrainSeed;}
     // Actual terrain contact/height/normal are never overwritten by ecology.
     // Moisture/exposure are the existing physical habitat; new canopy and
     // fern potentials are proposal signals only for the population sampler.

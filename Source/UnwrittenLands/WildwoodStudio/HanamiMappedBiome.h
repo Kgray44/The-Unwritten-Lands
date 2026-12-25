@@ -216,4 +216,13 @@ template<class Sample> std::optional<Map::Recipe> AuthorRosewaterRootedSignature
     return R.Fingerprint(Terrain)?Base:std::nullopt;
 }
 
+// V5 preserves the V4 region geometry exactly; it changes the signature
+// candidate search policy rather than expanding the flowering area.
+template<class Sample> std::optional<Map::Recipe> AuthorRosewaterRootedMicrocells(const TerrainRecipe& Terrain,const RegionAnchors& A,
+    const WildwoodStudio::Rosewater::Layout& L,const Sample& Surface)
+{
+    auto Base=AuthorRosewaterRootedSignature(Terrain,A,L,Surface);if(!Base)return {};
+    Base->Name="rosewater-hollow-v5";return Base;
+}
+
 }
