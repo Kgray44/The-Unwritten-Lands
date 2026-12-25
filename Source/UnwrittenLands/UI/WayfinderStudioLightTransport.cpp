@@ -20,6 +20,7 @@ namespace
 const TCHAR* ArmNames[]={TEXT("AutoBaseline"),TEXT("FixedBaseline"),TEXT("NoDirect"),TEXT("NoDiffuse"),TEXT("NoSky"),TEXT("NoFog"),TEXT("RestoredFixedBaseline"),TEXT("RestoredAuto")};
 constexpr uint32 ArmMasks[]={31,31,30,27,23,15,31,31};
 constexpr int32 Samples=12;
+const TCHAR* GINames[]={TEXT("Baseline"),TEXT("ExplicitOn"),TEXT("Off"),TEXT("RepeatOn"),TEXT("RestoredBaseline")};
 float Median(TArray<float> Values){Values.Sort();return Values[Values.Num()/2];}
 float Setting(const TCHAR* Name){const auto* C=IConsoleManager::Get().FindConsoleVariable(Name);return C?C->GetFloat():-1.f;}
 }
@@ -32,6 +33,8 @@ bool AWayfinderHUD::StudioLightTransportStep(float)
     static WildwoodStudio::FStudioCaptureReadiness CaptureReady;static TOptional<float> CalibratedEV; static AIsland::FStudioCoveragePoint Anchor; static int32 AnchorStep=0; static uint64 AnchorFrame=0;
     static TArray<float> Exposure,Pre,RawMid;
     static double Deadline=0.,AfterCapture=0.;
+    const bool GI=WildwoodStudio::GIScreenTraceSequenceRequested();
+    static TOptional<Radiance::FStudioTransportSample> Baseline;
     const double Now=FPlatformTime::Seconds();
     if(!Session||!Session->IsReady()||!Session->PC.IsValid()){
         if(Now<ReviewAt+180.)return true;
@@ -84,15 +87,26 @@ bool AWayfinderHUD::StudioLightTransportStep(float)
         FMath::Abs(FOV-Camera->GetFOVAngle())>.01f||FVector::Dist(WalkerAt,Walker->GetActorLocation())>1.)return Fail(TEXT("stationary native camera changed"));
     if(Captured){
         if(FScreenshotRequest::IsScreenshotRequested()||Now<AfterCapture)return true;
-        if(++Arm>=int32(UE_ARRAY_COUNT(ArmNames))){WildwoodStudio::EndTransportSequence(*GetWorld());UE_LOG(LogTemp,Display,TEXT("STUDIO_TRANSPORT_SEQUENCE_COMPLETE arms=8 samples_per_arm=12 restored_auto=1"));FPlatformMisc::RequestExit(false);return false;}
-        const auto Fixed=Arm<7?CalibratedEV:TOptional<float>();
+        if(++Arm>=(GI?5:int32(UE_ARRAY_COUNT(ArmNames)))){WildwoodStudio::EndTransportSequence(*GetWorld());UE_LOG(LogTemp,Display,TEXT("STUDIO_TRANSPORT_SEQUENCE_COMPLETE arms=%d samples_per_arm=12 restored_auto=1"),GI?5:8);FPlatformMisc::RequestExit(false);return false;}
+        const auto Fixed=!GI&&Arm<7?CalibratedEV:TOptional<float>();
         if(!WildwoodStudio::SetTransportSequence(*GetWorld(),Arm,Fixed,Epoch))return Fail(TEXT("next private arm admission"));
         Captured=false;Exposure.Reset();Pre.Reset();RawMid.Reset();LastEye=LastScene=0;Earliest=GFrameCounter+240;Deadline=Now+150.;return true;
     }
     if(GFrameCounter<Earliest||!CaptureReady.Poll(FString(TEXT("TransportArm"))+FString::FromInt(Arm)))return true;
     Radiance::FStudioTransportSample A;
     if(!Radiance::ReadStudioTransport(Epoch,A)||A.EyeFrame<=LastEye||A.Scene.Frame<=LastScene||A.Scene.Frame<Earliest)return true;
-    if(A.Mask!=ArmMasks[Arm]||A.Fixed!=(Arm>0&&Arm<7)||(A.Fixed&&(!CalibratedEV.IsSet()||FMath::Abs(A.FixedEV-CalibratedEV.GetValue())>.0001f)))return Fail(TEXT("renderer actual flags/fixed exposure mismatch"));
+    if((GI?A.Mask!=31u:A.Mask!=ArmMasks[Arm])||A.Fixed!=(!GI&&Arm>0&&Arm<7)||(A.Fixed&&(!CalibratedEV.IsSet()||FMath::Abs(A.FixedEV-CalibratedEV.GetValue())>.0001f)))return Fail(TEXT("renderer actual flags/fixed exposure mismatch"));
+    if(GI)
+    {
+        if(!Baseline.IsSet())Baseline=A;
+        const auto& B=Baseline.GetValue();const int32 Expected=(Arm==0||Arm==4)?B.GatherScreen:int32(Arm!=2);
+        if(A.GatherScreen!=Expected||A.ReflectionScreen!=B.ReflectionScreen||A.GlobalGather!=1||A.ScreenShow!=1||
+            A.HardwareGI!=1||A.VSM!=1||A.LightingMode!=0||A.RayTracing!=1||A.ISM!=1||
+            A.ExposureMethod!=B.ExposureMethod||A.Bias!=B.Bias||A.Min!=B.Min||A.Max!=B.Max||
+            A.Highlight!=B.Highlight||A.Shadow!=B.Shadow||A.Bloom!=B.Bloom)return Fail(TEXT("actual GI screen trace or baseline renderer/lens configuration mismatch"));
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_GI_SCREEN_SAMPLE arm=%d epoch=%u seq=%d eye_frame=%llu scene_frame=%llu gather=%d reflection=%d global=%d show=%d hwgi=%d vsm=%d mode=%d rt=%d ism=%d method=%d bias=%.9g min=%.9g max=%.9g highlight=%.9g shadow=%.9g bloom=%.9g"),
+            Arm,Epoch,Exposure.Num(),A.EyeFrame,A.Scene.Frame,A.GatherScreen,A.ReflectionScreen,A.GlobalGather,A.ScreenShow,A.HardwareGI,A.VSM,A.LightingMode,A.RayTracing,A.ISM,A.ExposureMethod,A.Bias,A.Min,A.Max,A.Highlight,A.Shadow,A.Bloom);
+    }
     const auto& S=A.Scene;
     if(!FMath::IsFinite(A.Pre)||A.Pre<=0.f||!FMath::IsFinite(S.Pre)||S.Pre<=0.f||!FMath::IsFinite(A.PreviousExposure)||A.PreviousExposure<=0.f||
         !FMath::IsFinite(S.Mid)||S.Mid<0.f||FVector::Dist(S.Eye,Eye)>1.||FVector::DotProduct(S.Aim,Aim.Vector())<.999999)return Fail(TEXT("actual scene/eye readback invalid"));
@@ -101,7 +115,7 @@ bool AWayfinderHUD::StudioLightTransportStep(float)
         Arm,Epoch,Exposure.Num()-1,A.EyeFrame,S.Frame,A.Mask,int32(A.Fixed),A.FixedEV,A.PreviousExposure,A.PreviousLuminance,A.Pre,S.Pre,S.Low,S.Mid,S.High,S.Ground,S.Centre,S.Dark,S.Open,S.Lit);
     if(Exposure.Num()<Samples)return true;
     const float E=Median(Exposure),P=Median(Pre),Mid=Median(RawMid);
-    if(Arm==0){
+    if(Arm==0&&!GI){
         auto Ordered=Exposure;Ordered.Sort();const float Q=Setting(TEXT("r.EyeAdaptation.LensAttenuation")),Extended=Setting(TEXT("r.DefaultFeature.AutoExposure.ExtendDefaultLuminanceRange"));
         if(Q<=0.f||Extended<0.f||!FMath::IsFinite(Q)||!FMath::IsFinite(Extended)||Ordered[10]>Ordered[1]*1.20f)return Fail(TEXT("automatic baseline exposure did not settle or lens calibration unavailable"));
         const float Lmax=Extended>0.f?.78f/FMath::Max(Q,.01f):1.f;
@@ -116,8 +130,9 @@ bool AWayfinderHUD::StudioLightTransportStep(float)
         }
         UE_LOG(LogTemp,Display,TEXT("STUDIO_TRANSPORT_SEQUENCE_CALIBRATION measured_exposure=%.9g q=%.8g extended=%.0f lmax=%.8g ev=%.7g exposure_p10=%.9g exposure_p90=%.9g"),E,Q,Extended,Lmax,EV,Ordered[1],Ordered[10]);
     }
-    const FString File=FString::Printf(TEXT("StudioLightTransport%02d_%s.png"),Arm,ArmNames[Arm]);
-    UE_LOG(LogTemp,Display,TEXT("STUDIO_TRANSPORT_SEQUENCE_CAPTURE arm=%d epoch=%u name=%s mask=%u samples=12 eye_frame=%llu scene_frame=%llu fixed=%d ev=%.7g median_previous_exposure=%.9g median_scene_pre=%.9g median_scene_p50=%.9g file=%s"),Arm,Epoch,ArmNames[Arm],A.Mask,A.EyeFrame,S.Frame,int32(A.Fixed),A.FixedEV,E,P,Mid,*File);
+    const TCHAR* Name=GI?GINames[Arm]:ArmNames[Arm];
+    const FString File=FString::Printf(GI?TEXT("StudioGIScreen%02d_%s.png"):TEXT("StudioLightTransport%02d_%s.png"),Arm,Name);
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_TRANSPORT_SEQUENCE_CAPTURE arm=%d epoch=%u name=%s mask=%u samples=12 eye_frame=%llu scene_frame=%llu fixed=%d ev=%.7g median_previous_exposure=%.9g median_scene_pre=%.9g median_scene_p50=%.9g file=%s"),Arm,Epoch,Name,A.Mask,A.EyeFrame,S.Frame,int32(A.Fixed),A.FixedEV,E,P,Mid,*File);
     FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Screenshots")/File,false,false);
     Captured=true;AfterCapture=Now+.75;return true;
 }
