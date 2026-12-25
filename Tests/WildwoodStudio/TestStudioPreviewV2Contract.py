@@ -2,9 +2,10 @@ from pathlib import Path
 import unittest
 R=Path(__file__).resolve().parents[2]
 class Contract(unittest.TestCase):
-    def test_dormant_route_and_legacy_v1_scope(self):
+    def test_explicit_gated_route_and_legacy_v1_scope(self):
         s=(R/'Source/UnwrittenLands/WildwoodStudio/StudioRoute.h').read_text()
-        self.assertIn('if(FParse::Param(Args,TEXT("StudioLocalPreviewV2")))return false;',s)
+        self.assertIn('if(ReviewedV2Requested())return ReviewedV2CommandMask()!=ReviewedPreview::PublicDefault;',s)
+        self.assertIn('Name.StartsWith(TEXT("WayfinderTest-Studio-V2-"))',s)
         self.assertIn('FPaths::IsSamePath(Dir,Root/TEXT("StudioPlayerProfile"))',s)
         self.assertIn('StudioLocalPreviewV1',s)
     def test_exact_owner_evidence_contract(self):

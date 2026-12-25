@@ -312,7 +312,9 @@ bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error,FStudioWindModeLease& 
         }
     }
     Measured.CC0Production=CC0Enabled();Measured.GroundArtTrial=GroundArtRequested();Measured.GroundArtVariations=Measured.GroundArtTrial&&FParse::Param(FCommandLine::Get(),TEXT("StudioGroundArtVariations"));Measured.SpatialLayers=true;Measured.GeologicalLayers=true;
-    Measured.MossColonies=Measured.CC0Production&&FParse::Param(FCommandLine::Get(),TEXT("StudioMossColonies"));
+    Measured.MossColonies=Measured.CC0Production&&(ReviewedV2Requested()?
+        (ReviewedV2CommandMask()&ReviewedPreview::Bit(ReviewedPreview::Feature::MossColonies))!=0:
+        FParse::Param(FCommandLine::Get(),TEXT("StudioMossColonies")));
     Measured.CanopyGroundResponse=Measured.CC0Production&&FApp::IsUnattended()&&FParse::Param(FCommandLine::Get(),TEXT("StudioCanopyGroundResponse"));
     const bool SwardPilot=FParse::Param(FCommandLine::Get(),TEXT("StudioGrassSwardPilot")),SwardLush=FParse::Param(FCommandLine::Get(),TEXT("StudioGrassSwardLush"));
     if((SwardPilot||SwardLush)&&(!Measured.CanopyGroundResponse||(SwardPilot&&SwardLush)||Measured.GroundArtTrial||!FParse::Param(FCommandLine::Get(),TEXT("StudioCC0Production"))||!FParse::Param(FCommandLine::Get(),TEXT("StudioSeatWitness")))){Error=TEXT("Grass sward requires exact isolated canopy response and one tier");return false;}

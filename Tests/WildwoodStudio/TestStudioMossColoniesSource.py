@@ -14,7 +14,9 @@ class Source(unittest.TestCase):
     self.assertNotRegex(h,r"\bcheck\s*\(")
  def test_exact_native_source_seating_and_no_collision(self):
     n=(ROOT/"ForestArtNative.cpp").read_text()
-    self.assertIn('Measured.MossColonies=Measured.CC0Production&&FParse::Param(FCommandLine::Get(),TEXT("StudioMossColonies"))',n)
+    self.assertIn('Measured.MossColonies=Measured.CC0Production&&(ReviewedV2Requested()?',n)
+    self.assertIn('ReviewedV2CommandMask()&ReviewedPreview::Bit(ReviewedPreview::Feature::MossColonies)',n)
+    self.assertIn('FParse::Param(FCommandLine::Get(),TEXT("StudioMossColonies"))',n)
     for x in ("Group.Kind!=Role::LivingMoss","Batch->GetCollisionEnabled()!=ECollisionEnabled::NoCollision","MossHit.ImpactPoint.Z","CornerDelta>.9","STUDIO_MOSS_COLONY_INSTANCE"):
       self.assertIn(x,n)
     w=(ROOT/"StudioWorld.cpp").read_text()

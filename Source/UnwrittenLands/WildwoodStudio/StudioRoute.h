@@ -4,6 +4,7 @@
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "Misc/App.h"
+#include "StudioReviewedPreviewNative.h"
 
 namespace WildwoodStudio {
 inline constexpr TCHAR Level[]=TEXT("/Game/UnwrittenLands/Worlds/Maps/L_Windward");
@@ -13,10 +14,6 @@ inline constexpr TCHAR Option[]=TEXT("WildwoodStudio01");
 inline bool ProjectEnabled(const UWorld* World)
 {
     const TCHAR* Args=FCommandLine::Get();FString Dir;
-    // Reviewed richer preview has no production owner integration yet. Refuse
-    // its explicit name (including V1+V2) rather than silently falling back to
-    // the ordinary Studio route or admitting private trial command-line flags.
-    if(FParse::Param(Args,TEXT("StudioLocalPreviewV2")))return false;
     if(!World||World->GetNetMode()!=NM_Standalone||!World->IsGameWorld()||
        !World->GetMapName().EndsWith(TEXT("L_Windward"))||
        !FParse::Param(Args,TEXT("WildwoodStudioProject"))||
@@ -25,17 +22,20 @@ inline bool ProjectEnabled(const UWorld* World)
     FPaths::NormalizeDirectoryName(Dir);
     const FString Root=TEXT("D:/UnwrittenLands");
     const FString Name=FPaths::GetCleanFilename(Dir);
+    if(ReviewedV2Requested())return ReviewedV2CommandMask()!=ReviewedPreview::PublicDefault;
+    if(Name.StartsWith(TEXT("WayfinderTest-Studio-V2-"))||FPaths::IsSamePath(Dir,Root/TEXT("StudioPlayerProfileV2")))return false;
     const bool Dedicated=FPaths::IsSamePath(Dir,Root/TEXT("StudioPlayerProfile"))||
        (Name.StartsWith(TEXT("WayfinderTest-Studio-"))&&FPaths::IsSamePath(FPaths::GetPath(Dir),Root/TEXT("Tests")));
     return Dedicated&&FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),Dir);
 }
 inline bool Visiting(const UWorld* World){return ProjectEnabled(World)&&World->URL.HasOption(Option);}
-inline bool LocalPreviewRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioLocalPreviewV1"));}
+inline bool LocalPreviewRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioLocalPreviewV1"))||ReviewedV2Requested();}
 // Separate actual local playable policy. It never grants experimental flags,
 // normal-release profile authority, or qualification merely by selecting it.
 inline bool LocalPreviewCommandScope()
 {
 #if UE_BUILD_DEVELOPMENT
+    if(ReviewedV2Requested())return ReviewedV2CommandMask()!=ReviewedPreview::PublicDefault;
     const TCHAR* Args=FCommandLine::Get();FString Dir;
     if(!LocalPreviewRequested()||!FParse::Param(Args,TEXT("WildwoodStudioProject"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||
        !FParse::Value(Args,TEXT("UserDir="),Dir)||FPaths::IsRelative(Dir))return false;

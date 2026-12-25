@@ -43,8 +43,10 @@ def verify_cc0(record,work,regular,mesh_sources):
     require({p for p in selected if '/StaticMeshes/' in p}==mesh_sources and sum('/Materials/' in p for p in selected)==6 and sum('/Textures/' in p for p in selected)==22,'Exact 28 meshes +6 material +22 texture dependency closure required')
     return sorted(selected),{'transfer_sha256':CC0_PIN,'verified_files':59,'selected_cook_roots':56,'excluded_alternate_meshes':sorted(alternates)}
 
-def inspect_runtime(data,stages,visits):
-    require(data.count('STUDIO_LOCAL_PREVIEW policy=V1 cc0=1 ground_art=0 experimental_ground=0 private_journey=1')==visits,'Exact runtime local preview policy visit count')
+def inspect_runtime(data,stages,visits,policy="V1"):
+    require(policy in ("V1","V2"),"Known exact preview policy")
+    marker='STUDIO_LOCAL_PREVIEW policy=V1 cc0=1 ground_art=0 experimental_ground=0 private_journey=1' if policy=="V1" else 'STUDIO_LOCAL_PREVIEW policy=V2 cc0=1 ground_art=0 typed_mask=4 private_journey=1'
+    require(data.count(marker)==visits and data.count("STUDIO_LOCAL_PREVIEW policy=")==visits,'Exact runtime local preview policy visit count')
     require(data.count('STUDIO_GROUND mode=private_height_blend_trial admitted=1 actual=MI_WildwoodStudioGround')==visits and 'STUDIO_GROUND_ART_TRIAL admitted=' not in data,'Exact verified V1 material only')
     from ArtEvidence import source,LIMITS
     expected=Counter({(str(role),str(v),source(role,v)):visits for role in range(14,20) for v in range(LIMITS[role])})
@@ -57,4 +59,4 @@ def inspect_runtime(data,stages,visits):
         tex=re.findall(r'STUDIO_CC0_PRODUCTION_TEXTURES stage='+re.escape(stage)+r' materials=(\d+) source=(\d+) ready=(\d+) full_2k=(\d+)',data)
         require(tex==[('6','22','22','1')],'Actual all 22 native texture resources not fully resident '+stage)
     require('Transform skinning buffer reached max capacity' not in data and 'Object-space skinning buffer reached max capacity' not in data and 'Bone hierarchy skinning buffer reached max capacity' not in data,'Actual native skinning overflow')
-    return {'profile':PROFILE,'actual_selected_scene_stages':list(stages),'actual_cc0_sources_per_visit':28,'actual_volumetric_component':True,'experimental_art_active':False,'local_private_only':True}
+    return {'profile':PROFILE if policy=='V1' else 'STUDIO_LOCAL_PLAYABLE_V2_MOSS','actual_selected_scene_stages':list(stages),'actual_cc0_sources_per_visit':28,'actual_volumetric_component':True,'experimental_art_active':False if policy=='V1' else True,'local_private_only':True}
