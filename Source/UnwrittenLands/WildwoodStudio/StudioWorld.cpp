@@ -1,7 +1,7 @@
+#include "../Horizon.h"
 #include "StudioSSSTrial.h"
 #include "PrimitiveSceneProxy.h"
 #include "HAL/IConsoleManager.h"
-#include "../Horizon.h"
 #include "../CoastRunoff.h"
 #include "StudioTerrain.h"
 #include "StudioBiomePopulation.h"
@@ -1107,9 +1107,9 @@ bool AIsland::StudioCoverageArtWitness(const FStudioCoveragePoint& Point,const T
             const auto SSSArm=WildwoodStudio::SSSTrial::Selection(GetWorld());
             if(SSSArm==WildwoodStudio::SSSTrial::Arm::Invalid)return false;
             if(SSSArm!=WildwoodStudio::SSSTrial::Arm::Ordinary){
-                const bool Grass=Point.PlannedRole==int32(WildwoodStudio::ForestArt::Role::Grass);
-                const bool Fern=Point.PlannedRole==int32(WildwoodStudio::ForestArt::Role::Fern);
-                if((Grass||Fern)&&EffectiveMaterial->GetPathName()!=WildwoodStudio::SSSTrial::ObjectPath(SSSArm,Grass))return false;
+                const bool SSSGrassRole=Point.PlannedRole==int32(WildwoodStudio::ForestArt::Role::Grass);
+                const bool SSSFernRole=Point.PlannedRole==int32(WildwoodStudio::ForestArt::Role::Fern);
+                if((SSSGrassRole||SSSFernRole)&&EffectiveMaterial->GetPathName()!=WildwoodStudio::SSSTrial::ObjectPath(SSSArm,SSSGrassRole))return false;
                 const auto* Proxy=Batch->GetSceneProxy();if(!Proxy)return false;
                 const auto ReadCVar=[](const TCHAR* Key){const auto* C=IConsoleManager::Get().FindConsoleVariable(Key);return C?C->GetInt():-1;};
                 const int32 RT=ReadCVar(TEXT("r.RayTracing")),RTEnable=ReadCVar(TEXT("r.RayTracing.Enable")),HW=ReadCVar(TEXT("r.Lumen.HardwareRayTracing")),GI=ReadCVar(TEXT("r.DynamicGlobalIlluminationMethod")),VSM=ReadCVar(TEXT("r.Shadow.Virtual.Enable")),Vol=ReadCVar(TEXT("r.VolumetricFog")),Fog=ReadCVar(TEXT("r.Fog"));
