@@ -2,6 +2,7 @@
 import math
 from statistics import mean,stdev
 STATIONS=((16.,8.),(24.,8.),(32.,16.))
+STREAMLINE_STATIONS=tuple((16+8*i*3/math.sqrt(10),8+8*i/math.sqrt(10)) for i in range(3))
 def crossing(t,v,baseline,threshold,hold=2):
     """Return bracket for first sustained threshold crossing, not point estimate."""
     for i in range(1,len(v)-hold+1):
@@ -62,7 +63,21 @@ def parse_actual(log,profile):
     def rows(name):
         return [dict(re.findall(r"([a-zA-Z0-9_]+)=([^ ]+)",m)) for m in re.findall(name+r" ([^\r\n]+)",raw)]
     start,end=rows("STUDIO_GUST_SERIES_BEGIN"),rows("STUDIO_GUST_SERIES_END")
+    quiet=rows("STUDIO_GUST_QUIET_FIRST"); hold=rows("STUDIO_GUST_QUIET_HOLD")
+    if hold:
+        assert len(hold)==1 and not start and not end and not quiet
+        return {"status":"HOLD_NO_SIMULTANEOUS_QUIET_LEAD_IN","front_candidate":None,"optical_lead_candidate":None,"release_eligible":False}
+    streamline=bool(quiet)
+    if streamline:
+        assert len(quiet)==1 and quiet[0]["route_streamline"]=="1" and int(quiet[0]["samples"])>=10 and float(quiet[0]["clock"])-float(quiet[0]["start"])>=.899999
+        assert max(map(float,quiet[0]["gust"].split(",")))<=.15
+        samples=rows("STUDIO_GUST_QUIET_SAMPLE");n=int(quiet[0]["samples"])
+        last=samples[-n:];assert len(last)==n and [int(v["consecutive"]) for v in last]==list(range(1,n+1))
+        qt=[float(v["clock"]) for v in last]
+        assert abs(qt[0]-float(quiet[0]["start"]))<=.001 and abs(qt[-1]-float(quiet[0]["clock"]))<=.001
+        assert all(.094999<=b-a<=.180001 for a,b in zip(qt,qt[1:])) and all(max(map(float,v["gust"].split(",")))<=.15 for v in last)
     assert len(start)==len(end)==1 and start[0]["fixed_camera"]==end[0]["fixed_camera"]=="1" and end[0]["visual_lead_qualified"]=="0"
+    if streamline:assert abs(float(quiet[0]["clock"])-float(start[0]["clock"]))<=.001
     uploads=rows("STUDIO_WATER_LOCAL_AIR_UPLOAD");assert len(uploads)>=2
     stations=rows("STUDIO_GUST_STATION")
     telemetry_start,telemetry_end=rows("STUDIO_GUST_TELEMETRY_BEGIN"),rows("STUDIO_GUST_TELEMETRY_END")
@@ -79,7 +94,7 @@ def parse_actual(log,profile):
         assert [x["station"] for x in tick]==["0","1","2"] and len({x["clock"] for x in tick})==1
         times.append(float(tick[0]["clock"]))
         for i,x in enumerate(tick):
-            assert tuple(map(float,x["xy_m"].split(",")))==STATIONS[i] and x["gpu_pixels_verified"]==x["flow_solved"]=="0"
+            assert all(abs(a-b)<=.00051 for a,b in zip(map(float,x["xy_m"].split(",")),(STREAMLINE_STATIONS if streamline else STATIONS)[i])) and x["gpu_pixels_verified"]==x["flow_solved"]=="0"
             id_=tuple(x[k] for k in ("world","terrain","weather","canopy"));identity=identity or id_;assert id_==identity
             gust[i].append(float(x["owner_gust"]));speed[i].append(math.hypot(*map(float,x["owner_wind"].split(","))))
             if x["display_valid"]=="1":
@@ -98,6 +113,25 @@ def parse_actual(log,profile):
     req,done=rows("STUDIO_GUST_FRAME_REQUEST"),rows("STUDIO_GUST_FRAME_COMPLETE")
     assert len(req)==len(done)==int(end[0]["completed"])==int(end[0]["captures"])<=120
     intervals=[];metrics=[[],[],[]];frame_hash=[]
+    temporal=[[],[],[]];previous=None;water_masks=[];mask_hashes=[];mask_coverage=[]
+    if streamline:
+        masks=rows("STUDIO_GUST_WATER_MASK")
+        assert len(masks)==2 and [v["stage"] for v in masks]==["Start","End"] and all(v["selector"]=="ShadingModel" and v["actual_view"]=="1" for v in masks)
+        mask_clock=[float(v["clock"]) for v in masks]
+        assert mask_clock[0]<float(start[0]["clock"])<float(end[0]["clock"])<mask_clock[1]
+        actual=[]
+        for name in ("Start","End"):
+            p=profile/"Saved/Screenshots"/f"StudioGustWaterMask{name}.png";mask_hashes.append(hashlib.sha256(p.read_bytes()).hexdigest())
+            im=Image.open(p).convert("RGB");assert im.size==(1280,720)
+            actual.append(np.all(np.asarray(im)==(186,186,255),axis=2))
+        both=actual[0]&actual[1]
+        for poly in polies:
+            im=Image.new("1",(1280,720));ImageDraw.Draw(im).polygon(poly,fill=1);m=np.asarray(im,dtype=bool)&both
+            # Erode actual class boundary and projected station polygon.
+            m=m&np.roll(m,1,0)&np.roll(m,-1,0)&np.roll(m,1,1)&np.roll(m,-1,1)
+            frac=float(m.sum()/max(1,np.asarray(im,dtype=bool).sum()))
+            assert m.sum()>=24 and frac>=.70,"Insufficient actual same-view SingleLayerWater interior"
+            water_masks.append(m);mask_coverage.append(frac)
     for i,(a,b) in enumerate(zip(req,done)):
         assert a["index"]==b["index"]==str(i) and a["clock"]==b["request_clock"] and int(b["frame"])>=int(a["frame"])
         intervals.append((float(a["clock"]),float(b["clock"])))
@@ -111,7 +145,15 @@ def parse_actual(log,profile):
             m=m&np.roll(m,1,0)&np.roll(m,-1,0)&np.roll(m,1,1)&np.roll(m,-1,1)
             assert int(m.sum())>=24,"Insufficient actual projected wet interior pixels"
             metrics[j].append(float(np.sqrt((gx[m]**2+gy[m]**2).mean())))
+            if streamline and previous is not None:
+                # Frame-to-frame luma disruption on actual water-only common mask. Fixed camera,
+                # no assumption that rising spatial gradients imply rougher water.
+                dt=intervals[-1][0]-intervals[-2][0];assert dt>0
+                z=(y-previous)[water_masks[j]]
+                temporal[j].append(float(np.sqrt(np.mean(z*z))/dt))
+        if streamline:previous=y
     front=first_front(times,gust)
+    if streamline and (not all(max(v[:10])<=.15 for v in gust)):front=None
     if front:
         # Gust envelope is not enough: accepted local horizontal velocity
         # must actually rise at each station vs its quiet baseline.
@@ -120,8 +162,22 @@ def parse_actual(log,profile):
             k=times.index(bracket[1]);wind_deltas.append(mean(speed[i][k:k+3])-mean(speed[i][:10]))
         if min(wind_deltas)<.05:front=None
         else:front["owner_speed_rise_ms"]=wind_deltas
-    lead=optical_lead(intervals,metrics[0],front) if fallback==0 else None
-    return {"status":"ACTUAL_STATION_SERIES_PENDING_MANUAL_VISUAL_AND_CALM_CONTROL_REVIEW","identity":identity,"times_s":times,"gust":gust,"owner_speed_ms":speed,"display_speed_ms":display,"fallback_samples":fallback,"frame_intervals_s":intervals,"frame_sha256":frame_hash,"projected_wet_polygons":polies,"screen_gradient_rms":metrics,"front_candidate":front,"optical_lead_candidate":lead,"physical_wave_solved":False,"sail_load_qualified":False,"release_eligible":False,"actual_visible_water_pixel_review_required":True}
+    lead=optical_lead(intervals[1:],temporal[0],front) if streamline and fallback==0 else optical_lead(intervals,metrics[0],front) if fallback==0 else None
+    if streamline and lead:lead["actual_water_masked_temporal_disruption"]=True;lead["calm_negative_control_required"]=True
+    return {"status":"ACTUAL_STATION_SERIES_PENDING_MANUAL_VISUAL_AND_CALM_CONTROL_REVIEW","identity":identity,"times_s":times,"gust":gust,"owner_speed_ms":speed,"display_speed_ms":display,"fallback_samples":fallback,"frame_intervals_s":intervals,"frame_sha256":frame_hash,"projected_wet_polygons":polies,"screen_gradient_rms":metrics,"streamline":streamline,"actual_water_mask_sha256":mask_hashes,"water_mask_coverage":mask_coverage,"actual_temporal_water_disruption":temporal,"front_candidate":front,"optical_lead_candidate":lead,"physical_wave_solved":False,"sail_load_qualified":False,"release_eligible":False,"actual_visible_water_pixel_review_required":True}
+def compare_streamline_calm(calm,breeze):
+    """Pair actual calm with actual breeze; never qualifies a sail or physical wave."""
+    assert calm["streamline"] and breeze["streamline"]
+    assert calm["projected_wet_polygons"]==breeze["projected_wet_polygons"] and all(v==0. for a in calm["gust"] for v in a)
+    assert all(v==0. for a in calm["owner_speed_ms"] for v in a) and calm["fallback_samples"]==breeze["fallback_samples"]==0
+    r=calm["actual_temporal_water_disruption"][0];times=[v[0] for v in calm["frame_intervals_s"]][1:]
+    assert len(r)==len(times) and len(r)>=13
+    gate=max(mean(r[:8])+3*stdev(r[:8]),mean(r[:8])*1.15,mean(r[:8])+.002)
+    calm_cross=crossing(times,r,8,gate,3)
+    lead=breeze["optical_lead_candidate"]
+    return {"status":"CANDIDATE_REQUIRES_MANUAL_WATER_REVIEW" if lead and lead["positive_lead_candidate"] and calm_cross is None else "HOLD_NO_COHERENT_POSITIVE_LEAD",
+            "calm_temporal_crossing":calm_cross,"calm_threshold":gate,"breeze_front":breeze["front_candidate"],"breeze_optical_candidate":lead,
+            "physical_wave_solved":False,"sail_load_qualified":False,"release_eligible":False}
 if __name__=="__main__":
     import argparse,json,hashlib
     from pathlib import Path
