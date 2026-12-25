@@ -3,6 +3,7 @@
 #include "StudioTerrain.h"
 #include "StudioAdaptiveField.h"
 #include "StudioSlopeFaceWitness.h"
+#include "StudioSurfaceWindNative.h"
 #include "StudioWaterMesh.h"
 #include "StudioWaterNative.h"
 #include "StudioWaterWeatherWitness.h"
@@ -528,6 +529,12 @@ bool AIsland::StudioGroundTextureReadback(const FString& Stage,bool Log) const
         if(Log)UE_LOG(LogTemp,Display,TEXT("STUDIO_WATER_OPTICS_READ stage=%s ready=%d wind_read=%.5f,%.5f wind_owner=%.5f,%.5f offset=%.5f runoff=%.5f swell=%.5f swash=%.5f jet=%.5f,%.5f,%.5f,%.5f flow_solved=0"),*Stage,int32(ReadyWater),WindRead.R,WindRead.G,OwnerWind.X,OwnerWind.Y,TimeRead,RunoffRead,SwellRead,SwashRead,Jet.R,Jet.G,Jet.B,Jet.A);
     }
     if(Log){
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if(Stage==TEXT("CoverageBank")&&FParse::Param(FCommandLine::Get(),TEXT("StudioWaterLocalAirWitness"))){
+            const auto* Walker=UGameplayStatics::GetPlayerPawn(this,0);
+            if(!Walker||!WildwoodStudio::SurfaceWind::Read(*this,Walker->GetActorLocation(),Stage))return false;
+        }
+#endif
         StudioRun->Lighting.Read(*this,Stage);
         StudioRun->CC0Trial.Read(*Surface,Stage);
         if(StudioRun->Lighting.IsDiagnostic()){
