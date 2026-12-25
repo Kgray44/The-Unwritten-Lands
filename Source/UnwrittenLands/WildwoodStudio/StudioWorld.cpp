@@ -5,6 +5,7 @@
 #include "../CoastRunoff.h"
 #include "StudioTerrain.h"
 #include "StudioMixedForestWalk.h"
+#include "StudioOakRuntimeMaterialEvidence.h"
 #include "StudioBiomePopulation.h"
 #include "HanamiFirstWalk.h"
 #include "HanamiMappedBiome.h"
@@ -1274,13 +1275,14 @@ bool AIsland::StudioMixedWalkWitness(const FVector2D& LocalM,int32 SampleIndex) 
         }
 
     }
-    const auto K=TileAt(LocalM);unsigned Oaks=0,Props=0;double NearestOak=1.e9;TMap<FString,int32> Sources;TMap<FString,UTexture2D*> CherryTextures;
+    const auto K=TileAt(LocalM);unsigned Oaks=0,Props=0;double NearestOak=1.e9;TMap<FString,int32> Sources;TMap<FString,UTexture2D*> CherryTextures,OakTextures;
     for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X){
         const auto Cell=K+FIntPoint(X,Y);const auto* N=Run.NearTiles.Find(Cell);const auto* F=Run.CanopyTiles.Find(Cell);
         if(!N||!F||!N->IsValid()||!F->IsValid())return false;
         for(const auto& W:(**F).Components){
             auto* C=Cast<UInstancedSkinnedMeshComponent>(W.Get());if(!C||!C->IsRegistered()||!C->ComponentHasTag(TEXT("StudioNativeTree"))||!C->GetSkinnedAsset())continue;
             Sources.FindOrAdd(C->GetSkinnedAsset()->GetPathName())+=C->GetInstanceCount();
+            if(!Hanami&&OakTextures.IsEmpty()&&C->GetSkinnedAsset()->GetPathName().EndsWith(TEXT("SK_English_Oak_Forest_01_A.SK_English_Oak_Forest_01_A"))){if(!WildwoodStudio::OakRuntimeMaterialEvidence::ReadPair(C->GetMaterial(0),C->GetMaterial(1),OakTextures))return false;}
             if(Hanami&&CherryTextures.IsEmpty()&&C->GetSkinnedAsset()->GetPathName().EndsWith(TEXT("SK_Yoshino_Cherry_01_A.SK_Yoshino_Cherry_01_A"))){
                 const auto* Mesh=Cast<USkeletalMesh>(C->GetSkinnedAsset());if(!Mesh)return false;
                 for(const auto& Slot:Mesh->GetMaterials())if(auto* Material=Slot.MaterialInterface.Get()){
@@ -1306,6 +1308,15 @@ bool AIsland::StudioMixedWalkWitness(const FVector2D& LocalM,int32 SampleIndex) 
                 if(!Valid)return false;const auto Size=Tex->GetImportedSize();
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_TEXTURE station=%d path=%s imported=%dx%d platform=%dx%d resident=%d available=%d default=0 actual_bound=1 fully=%d forced=0"),SampleIndex,*Pair.Key,Size.X,Size.Y,Tex->GetSizeX(),Tex->GetSizeY(),Tex->GetNumResidentMips(),Tex->GetNumMips(),int32(Tex->GetNumResidentMips()==Tex->GetNumMips()));
             }
+        }
+    }
+    if(!Hanami&&Oaks){
+        if(OakTextures.Num()!=4)return false;
+        for(const auto& Pair:OakTextures){const auto* Tex=Pair.Value;
+            if(!Tex||!Tex->GetResource()||Tex->IsDefaultTexture()||Tex->GetNumMips()<=0||Tex->GetNumResidentMips()<=0)return false;
+            const auto Size=Tex->GetImportedSize();
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_OAK_RUNTIME_TEXTURE station=%d path=%s imported=%dx%d platform=%dx%d resident=%d available=%d default=0 actual_bound=1 fully=%d forced=0"),
+                SampleIndex,*Pair.Key,Size.X,Size.Y,Tex->GetSizeX(),Tex->GetSizeY(),Tex->GetNumResidentMips(),Tex->GetNumMips(),int32(Tex->GetNumResidentMips()==Tex->GetNumMips()));
         }
     }
     for(const auto& Pair:Sources)UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_SOURCE eye_station=%d source=%s instances=%d actual_registered=1"),SampleIndex,*Pair.Key,Pair.Value);

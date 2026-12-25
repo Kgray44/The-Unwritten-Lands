@@ -1,5 +1,7 @@
 #include "ForestArtNative.h"
 #include "StudioHanamiMaterialEvidence.h"
+#include "StudioOakRuntimeMaterialEvidence.h"
+#include "StudioOakRuntimeMaterialPrivate.h"
 #include "StudioShrubOpticalNative.h"
 #include "StudioShrubPopulationNative.h"
 #include "StudioHanamiThe8FloorNative.h"
@@ -284,6 +286,8 @@ static bool AdmitOakCohort(CrownMetrics& Measured,FString& Error,FStudioWindMode
         TArray<uint8> Bytes;if(!Expected||FCString::Strlen(Expected)!=40||!FFileHelper::LoadFileToArray(Bytes,*File)||Bytes.IsEmpty())return false;
         uint8 Digest[20];FSHA1::HashBuffer(Bytes.GetData(),Bytes.Num(),Digest);return BytesToHex(Digest,20).Equals(Expected,ESearchCase::IgnoreCase);
     };
+    if(!OakRuntimeMaterialPrivate::Approved||!Match(Dir/TEXT("StudioOakRuntimeMaterialReceipt.json"),OakRuntimeMaterialPrivate::ReceiptSHA1)||UE_ARRAY_COUNT(OakRuntimeMaterialPrivate::GraphFiles)!=24||UE_ARRAY_COUNT(OakRuntimeMaterialPrivate::GraphSHA1)!=24){Error=TEXT("Private Oak fresh plugin-disabled runtime material approval required; do not render fallback oak");return false;}
+    TSet<FString> RuntimeGraphSeen;for(int32 GraphIndex=0;GraphIndex<24;++GraphIndex){const FString GraphFile=OakRuntimeMaterialPrivate::GraphFiles[GraphIndex];if(!GraphFile.StartsWith(TEXT("Content/Megaplant_Library/RuntimeMaterials/"))||GraphFile.Contains(TEXT(".."))||RuntimeGraphSeen.Contains(GraphFile)||!Match(FPaths::Combine(FPaths::ProjectDir(),GraphFile),OakRuntimeMaterialPrivate::GraphSHA1[GraphIndex])){Error=TEXT("Exact Oak shared runtime material graph seal differs");return false;}RuntimeGraphSeen.Add(GraphFile);}
     if(!Match(Dir/TEXT("StudioOakCohortReceipt.json"),OakCohortPrivate::ReceiptSHA1)||UE_ARRAY_COUNT(OakCohortPrivate::ContentFiles)!=46||UE_ARRAY_COUNT(OakCohortPrivate::ContentSHA1)!=46){Error=TEXT("Exact Oak cohort authority receipt differs");return false;}
     TSet<FString> Seen;
     for(int32 I=0;I<46;++I){
@@ -304,6 +308,8 @@ static bool AdmitOakCohort(CrownMetrics& Measured,FString& Error,FStudioWindMode
     if(!B.IsValid||!Extended.Min.Equals(B.Min,.01)||!Extended.Max.Equals(B.Max,.01)||
        !B.Min.Equals(FVector(-203.364594,-218.234665,-.279663),.2)||!B.Max.Equals(FVector(253.341034,206.963425,1768.402222),.2)){Error=TEXT("Actual Oak exact native assembled source bounds differ");return false;}
     const auto& Mats=Mesh->GetMaterials();if(Mats.Num()!=2||!Mats[0].MaterialInterface||!Mats[1].MaterialInterface||Mats[0].MaterialInterface->GetPathName()!=TEXT("/Game/Megaplant_Library/Tree_English_Oak/Materials/MI_English_Oak_Bark_01.MI_English_Oak_Bark_01")||Mats[1].MaterialInterface->GetPathName()!=TEXT("/Game/Megaplant_Library/Tree_English_Oak/Materials/MI_English_Oak_Foliage_01.MI_English_Oak_Foliage_01")){Error=TEXT("Exact original Oak bark/foliage material differs");return false;}
+    TMap<FString,UTexture2D*> ActualOakTextures;if(!OakRuntimeMaterialEvidence::ReadPair(Mats[0].MaterialInterface.Get(),Mats[1].MaterialInterface.Get(),ActualOakTextures)){Error=TEXT("Actual Oak runtime parent or original bark/foliage texture bindings missing");return false;}
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_OAK_RUNTIME_MATERIAL parent=%s bound_textures=%d exact_source=1 pve_editor_parent=0 fallback=0"),HanamiMaterialEvidence::RuntimeParent,ActualOakTextures.Num());
     const double Radius=OakCohortPrivate::ProxyRadiusM,Half=OakCohortPrivate::ProxyHalfHeightM;
     if(!(Radius>=.04&&Radius<=.48&&Half>=Radius&&Half<=2.&&FMath::IsFinite(Radius+Half))||!Wind.AdmitAsset(*Mesh,Error))return false;
     const FVector D=B.GetSize();Measured.Scans[unsigned(Role::OakCohort)][0]={D.X*.01,D.Y*.01,D.Z*.01};Measured.OakCohort=true;Measured.OakProxyRadiusM=Radius;Measured.OakProxyHalfHeightM=Half;
@@ -778,6 +784,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
             for(const auto& P:Group.Items){const FTransform Pose=Transform(P,Bounds,true);if(!Pose.IsValid()||Pose.GetScale3D().GetMin()<=0.)return Fail(TEXT("Invalid tree pose"));Poses.Add(Pose);}
             TArray<int32> Anim;Anim.Init(0,Poses.Num());const auto Ids=Batch->AddInstances(Poses,Anim,true,false);Batch->RegisterComponent();
             if(!Batch->IsRegistered()||Batch->GetInstanceCount()!=Poses.Num()||Ids.Num()!=Poses.Num()||Batch->GetTransformProvider()!=Provider)return Fail(TEXT("Skeletal instance/provider registration mismatch"));
+            if(Group.Kind==Role::OakCohort){TMap<FString,UTexture2D*> Actual;if(!OakRuntimeMaterialEvidence::ReadPair(Batch->GetMaterial(0),Batch->GetMaterial(1),Actual))return Fail(TEXT("Actual registered Oak runtime surface missing"));}
             if(WildwoodStudio::WoodOcclusionRequested()&&Mature(Group.Kind)){
                 auto* Wood=WildwoodStudio::MakeStudioWoodCarrier(Owner,*Art);
                 if(!Wood)return Fail(TEXT("Actual bark-only wood SDF admission absent"));
