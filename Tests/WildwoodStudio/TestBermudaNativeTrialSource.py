@@ -21,6 +21,15 @@ class BermudaNativeTrial(unittest.TestCase):
    self.assertIn(token,self.native)
   self.assertNotIn('Plan.Items.push_back',self.native);self.assertNotIn('GroundLife.BuildTile',self.native)
   self.assertIn('Probe(R.X,R.Y,true)',self.seat);self.assertIn('Probe(R.BottomX,R.BottomY,true)',self.seat)
+ def test_only_small_measured_nonphysical_grass_interleaves(self):
+  for token in ('P.Kind!=Role::Grass','P.Interaction!=Contact::Rooted','Metrics.Scan(P.Kind,P.Variant)','P.TargetLengthM!=0.','P.HeelRadiusM+.025'):
+   self.assertIn(token,self.seat)
+  for token in ('if(Mature(P.Kind)||Young(P.Kind))','if(InterleaveGrass(P,Metrics))','ClearsGrassHeel(X,Y,R,*P)','STUDIO_BERMUDA_CLEARANCE','no_owner_mutation=1','ClearPatch,ClearRoot'):
+   self.assertIn(token,self.native)
+  self.assertIn('Probe(R.X,R.Y,true)',self.seat);self.assertIn('Probe(R.BottomX,R.BottomY,true)',self.seat)
+  self.assertIn('RootResidualM=.008',self.seat);self.assertIn('TileCap=16, NearCap=64',self.seat)
+  art=(ROOT/'ForestArtNative.cpp').read_text(encoding='utf-8-sig')
+  self.assertIn('Solid=Group.How==Contact::Obstacle',art);self.assertIn('AuthoredSolid?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision',art)
  def test_checked_native_tile_coords(self):
   self.assertIn('TOptional<FIntPoint> TileOf',self.native)
   self.assertIn('!FMath::IsFinite(X)||!FMath::IsFinite(Y)||FMath::Abs(X)>=HalfExtentM||FMath::Abs(Y)>=HalfExtentM',self.native)

@@ -16,6 +16,22 @@ inline constexpr double MaxBottomOffsetM=.028251; // actual native source corres
 struct RootSet {std::array<Root,ExactRoots> Roots{}; bool ReceiptVerified=false;bool NativeBottomVerified=false;};
 struct Seat {std::uint64_t Id=0; double X=0.,Y=0.,Z=0.,NX=0.,NY=0.,NZ=1.,Yaw=0.,MaxResidualM=0.,Habitat=0.;};
 struct Plan {std::vector<Seat> Seats;unsigned Considered=0,HabitatRejected=0,FitRejected=0,ClearanceRejected=0,BudgetRejected=0;};
+// Only measured small native grass blades may interleave, never their rooted heel.
+// ForestArtNative creates Contact::Rooted grass as NoCollision (solid only for
+// Contact::Obstacle); this does not remove or change existing plant/contact owners.
+inline bool InterleaveGrass(const ForestArt::Placement& P,const ForestArt::CrownMetrics& Metrics)
+{
+    using namespace ForestArt;
+    if(P.Kind!=Role::Grass||P.Interaction!=Contact::Rooted||P.Variant>=3||
+       !std::isfinite(P.Scale+P.HeelRadiusM)||P.Scale<=0.||P.HeelRadiusM<=0.||
+       P.TargetLengthM!=0.||P.HalfLengthM!=0.||P.HalfWidthM!=0.)return false;
+    const auto* A=Metrics.Scan(P.Kind,P.Variant);
+    return A&&A->HeightM*P.Scale<=.45&&std::max(A->WidthM,A->DepthM)*P.Scale<=.65;
+}
+inline bool ClearsGrassHeel(double X,double Y,double Radius,const ForestArt::Placement& P)
+{
+    return std::hypot(X-P.X,Y-P.Y)>=Radius+P.HeelRadiusM+.025;
+}
 inline bool Valid(const RootSet& Source)
 {
     if(!Source.ReceiptVerified||!Source.NativeBottomVerified)return false;
