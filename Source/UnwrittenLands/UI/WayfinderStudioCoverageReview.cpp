@@ -824,7 +824,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         if(!Site->StudioGroundTextureReadback(Stage,false)||!IsCaptureReady(TEXT("Wide")))return true;
         if(!Site->StudioCoverageArtWitness(Anchor,Names[Region]))return Fail(TEXT("actual resident terrain/asset seat witness missing"));
         if(Hydraulic&&!HydraulicView(Names[Region]))return Fail(TEXT("actual hydraulic camera readback"));
-        Site->StudioGroundTextureReadback(Stage,true);
+        if(!Site->StudioGroundTextureReadback(Stage,true)&&FParse::Param(Args,TEXT("StudioWaterLocalAirWitness")))return Fail(TEXT("actual shared near-surface owner wind witness"));
         WildwoodStudio::ForestArt::LogNativeResidency(*Site,Stage);WildwoodStudio::ReadStudioWoodRepresentation(*Site,Stage);
         if((Region==0||Region==3)&&!WildwoodStudio::MeasureStudioSkyVisibility(*Site,*Walker,Names[Region]))return Fail(TEXT("actual sky depth calibration/hemisphere"));
         if((Region==0||Region==3)&&FParse::Param(Args,TEXT("StudioGroundSkyReceiver"))){auto* Terrain=Site->FindComponentByClass<UGenesisTerrain>();if(!Terrain||!WildwoodStudio::MeasureStudioGroundSkyReceiver(*Site,*Walker,*Terrain,Names[Region]))return Fail(TEXT("actual physical ground-normal sky receiver"));}
