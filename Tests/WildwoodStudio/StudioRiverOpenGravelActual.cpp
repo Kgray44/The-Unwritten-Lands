@@ -1,4 +1,5 @@
 #include "../../Source/UnwrittenLands/WildwoodStudio/StudioRiverOpenGravel.h"
+#include "../../Source/UnwrittenLands/WildwoodStudio/StudioAdaptiveField.h"
 #include <fstream>
 #include <cassert>
 #include <iostream>
