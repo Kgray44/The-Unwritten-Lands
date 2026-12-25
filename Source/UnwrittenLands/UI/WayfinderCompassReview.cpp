@@ -278,7 +278,13 @@ bool AWayfinderHUD::CompassReviewStep(float)
             UE_LOG(LogTemp,Display,TEXT("COMPASS_WINDOWED NOT_RUN foreground_or_monitor_lease_unavailable=1 actual_windowed_unchanged=1"));
             FPlatformMisc::RequestExit(false);return false;}
         // Never continue to timed preview/Keep in an explicitly negative route.
-        if(FocusSafetyRoute)return Fail(TEXT("negative windowed test unexpectedly admitted a preview; no Keep"));
+        if(FocusSafetyRoute){
+            // An OS focus race is a failed negative test, never an opportunity
+            // to Keep. Use the real Revert row, then observe the owner/watchdog.
+            ReviewDisplayDeadline=Menu->ReviewDisplayEnds();const bool RevertRequested=Go(TEXT("Revert"));
+            UE_LOG(LogTemp,Display,TEXT("COMPASS_FOCUS_SAFETY unexpected_preview=1 revert_requested=%d keep=0"),RevertRequested);
+            ReviewIndex=132;return true;
+        }
         ReviewDisplayDeadline=Menu->ReviewDisplayEnds();
         if(ReviewDisplayDeadline<=Now||ReviewDisplayDeadline>Now+15.||!FieldVideo::Previewing())return Fail(TEXT("actual display deadline missing"));
         UE_LOG(LogTemp,Display,TEXT("COMPASS_WINDOWED stage=lease expiry=%.6f"),ReviewDisplayDeadline);break;}
@@ -317,6 +323,12 @@ bool AWayfinderHUD::CompassReviewStep(float)
         if(!FocusSafetyRoute||!Menu||!S||!V||Menu->ReviewDisplayLease()||FieldVideo::Previewing()||V->GetWindowMode()!=EWindowMode::Windowed||V->GetSizeXY()!=FIntPoint(1280,720)||S->GetScreenResolution()!=ReviewDisplaySaved||S->GetLastConfirmedScreenResolution()!=ReviewDisplayConfirmed||!DefaultKeys())return Fail(TEXT("negative owner safety state did not remain restored"));
         UE_LOG(LogTemp,Display,TEXT("COMPASS_FOCUS_SAFETY PASS actual_offscreen_denial=1 native_keymap_unchanged=1 saved_confirmed_unchanged=1 positive_capture=NOT_RUN timeout=NOT_RUN keep=NOT_RUN physical_focus_loss=NOT_RUN hdr=NOT_RUN"));
         FPlatformMisc::RequestExit(false);return false;}
+    case 132:{
+        const auto* S=DisplaySettings();const auto* V=DisplaySurface();
+        if(!FocusSafetyRoute||!S||!V||S->GetScreenResolution()!=ReviewDisplaySaved||S->GetLastConfirmedScreenResolution()!=ReviewDisplayConfirmed)return Fail(TEXT("unexpected preview changed saved output"));
+        if(!Menu||Menu->ReviewDisplayLease()||FieldVideo::Previewing()||V->GetWindowMode()!=EWindowMode::Windowed||V->GetSizeXY()!=FIntPoint(1280,720)){
+            if(Now<ReviewDisplayDeadline+5.)return true;return Fail(TEXT("unexpected preview owner rollback not observed"));}
+        return Fail(TEXT("negative windowed test unexpectedly admitted a preview; real Revert restored; no Keep"));}
     default:return Fail(TEXT("unexpected private step"));
     }
     FileWaits=0;UE_LOG(LogTemp,Display,TEXT("COMPASS_REVIEW step=%d ok=1"),ReviewIndex++);return true;

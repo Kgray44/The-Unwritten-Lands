@@ -32,7 +32,8 @@ class NativeOwnerCapture(unittest.TestCase):
         self.assertIn('P->BindingListening||P->BindingCaptureId.IsSet()||P->Pending()!=0||!DefaultKeys()',route)
         self.assertIn('if(FocusSafetyRoute&&FApp::HasFocus())',route)
         self.assertIn('Menu->ReviewDisplayPending()!=FIntPoint(1280,720)',route)
-        self.assertIn('if(FocusSafetyRoute)return Fail(TEXT("negative windowed test unexpectedly admitted a preview; no Keep"))',route)
+        self.assertIn('const bool RevertRequested=Go(TEXT("Revert"))',route)
+        self.assertIn('negative windowed test unexpectedly admitted a preview; real Revert restored; no Keep',route)
         self.assertIn('positive_capture=NOT_RUN timeout=NOT_RUN keep=NOT_RUN physical_focus_loss=NOT_RUN hdr=NOT_RUN',route)
         self.assertNotIn('FApp::SetHasFocusFunction',route)
     def test_safe_display_owner_rechecks_real_state(self):
