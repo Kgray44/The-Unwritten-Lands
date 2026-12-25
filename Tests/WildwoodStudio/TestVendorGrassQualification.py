@@ -4,6 +4,14 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'Tools/Verdant/Studio'
 from VendorGrassQualification import inventory,qualified_trial
 PIN='a'*64
 class Evidence(unittest.TestCase):
+    def test_private_scope_union(self):
+        root=Path(__file__).resolve().parents[2]/'Source/UnwrittenLands/WildwoodStudio'
+        for n in ('StudioRoute.h','StudioWorld.cpp','StudioGroundNative.cpp','StudioSSSTrial.h','StudioShrubOpticalNative.cpp','StudioWaveActionPreviewNative.h','StudioControlledGustFrontNative.h','StudioDuffBedsScope.h'):
+            self.assertIn('TEXT("StudioVendorGrassTrial")',(root/n).read_text(),n)
+        text=(root/'StudioBermudaTrialNative.cpp').read_text().split('if(VendorGrass){',1)[1].split('Active=true;',1)[0]
+        for flag in ('StudioBermudaNearTrial','StudioCanopyTransect','StudioWaveActionPreview','StudioPveGapSurvey','StudioHanamiSourceStudy'):
+            self.assertIn('TEXT("'+flag+'")',text)
+        self.assertIn('SealCount=0',(root/'VendorGrassSources.h').read_text())
     def test_native_inventory_never_promotes(self):
         d=dict(status='PRIVATE_VENDOR_GRASS_NATIVE_INVENTORY_PENDING_ROOT_AND_RENDER',source_unchanged=True,root_roster_verified=False,rendered_motion=False,visual_acceptance=False,release_eligible=False,publication_authority=False,admission_sha256=PIN,content_manifest_sha256=PIN,
                dependency_edges={'/Game/A':['/Game/M']},materials={'/Game/M':{}},meshes={'/Game/A':dict(path='/Game/A.A',dimensions_cm=[1,2,3],native_lods=[dict(triangles=10,uv_channels=2)],materials=[dict(material='/Game/M')],native_nanite=True,preserve_area=True,actual_decoded_root_roster=False,actual_projection_measured=False,actual_rendering_qualified=False)})

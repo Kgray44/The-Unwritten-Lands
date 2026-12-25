@@ -39,7 +39,7 @@ inline bool CPUStudyScope(UWorld* World,bool Authority){
         !FParse::Value(Args,TEXT("StudioGustSurfaceBuffer="),Buffer)||Buffer!=TEXT("Lit")||
         !FParse::Value(Args,TEXT("UserDir="),Dir))return false;
     FPaths::NormalizeDirectoryName(Dir);const FString Name=FPaths::GetCleanFilename(Dir);
-    for(const TCHAR* Flag:{TEXT("StudioDuffBedsMaterial"),TEXT("StudioDuffBedsGeometry"),TEXT("StudioDuffTileableRockTrial"),TEXT("StudioPhotographicReliefTrial"),TEXT("StudioPhotographicReliefWitness"),TEXT("StudioPhotographicReliefUVRebase"),TEXT("StudioBermudaMediumSward"),TEXT("StudioBermudaConformingSward"),TEXT("StudioDuffHabitatOpticsWitness"),TEXT("StudioDuffHabitatOpticsTrial"),TEXT("StudioPveGapSurvey")})
+    for(const TCHAR* Flag:{TEXT("StudioDuffBedsMaterial"),TEXT("StudioDuffBedsGeometry"),TEXT("StudioDuffTileableRockTrial"),TEXT("StudioPhotographicReliefTrial"),TEXT("StudioPhotographicReliefWitness"),TEXT("StudioPhotographicReliefUVRebase"),TEXT("StudioBermudaMediumSward"),TEXT("StudioBermudaConformingSward"),TEXT("StudioVendorGrassTrial"),TEXT("StudioDuffHabitatOpticsWitness"),TEXT("StudioDuffHabitatOpticsTrial"),TEXT("StudioPveGapSurvey")})
         if(FParse::Param(Args,Flag))return false;
     return Name.Contains(TEXT("-WaveAction-"),ESearchCase::CaseSensitive)&&Name.Contains(TEXT("-LinearSeed-"),ESearchCase::CaseSensitive)&&
         Name.Contains(TEXT("-CPUStudy-"),ESearchCase::CaseSensitive)&&
