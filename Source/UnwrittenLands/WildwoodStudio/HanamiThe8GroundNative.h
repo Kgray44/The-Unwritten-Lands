@@ -10,10 +10,10 @@ namespace WildwoodStudio::HanamiThe8Ground
 // Only called by a private Hanami-qualified caller after canonical grass
 // placement. The future renderer consumes these exact same IDs atomically;
 // this function does not alter component, mesh, transform or save state.
-template<class Sample,class Patch>
+template<class Sample,class Patch,class ChildSeat>
 std::vector<PlantChoice> PlanActuallySeated(const ForestArt::TilePlan& Plan,
     const ForestArt::FNativeTile& Native,UPrimitiveComponent& Surface,
-    const SourceAdmission& Admission,const Sample& Query,const Patch& CoherentPatch)
+    const SourceAdmission& Admission,const Sample& Query,const Patch& CoherentPatch,const ChildSeat& SeatChild)
 {
     if(!Admission.NamedHanamiSpring||!Admission.ReceiptIdentity||!Admission.ActualMaterialAndMotion)return {};
     std::vector<ExistingVisual> Current;
@@ -37,12 +37,19 @@ std::vector<PlantChoice> PlanActuallySeated(const ForestArt::TilePlan& Plan,
            !Read.RootedContact||!Read.WPOEnabled||Read.SeatErrorCm>2.)continue;
         const auto H=Query(Item->X,Item->Y);
         if(!H.Biome.Active||H.Biome.HanamiFloor<=0.)continue;
-        const auto B=Batch->GetStaticMesh()->GetBoundingBox().GetSize()*.01;
+        const auto Box=Batch->GetStaticMesh()->GetBoundingBox();const auto B=Box.GetSize()*.01;
         if(!FMath::IsFinite(B.X+B.Y+B.Z)||FMath::Min3(B.X,B.Y,B.Z)<=0.)continue;
-        Current.push_back({Item->Id,Item->X,Item->Y,Item->Z,Item->Yaw,Item->Scale,{B.X,B.Y,B.Z},true,true});
+        const FVector Heel=Actual.SourceHeel;
+        const double HalfX=FMath::Max(0.,FMath::Min(Heel.X-Box.Min.X,Box.Max.X-Heel.X)*Item->Scale*.01);
+        const double HalfY=FMath::Max(0.,FMath::Min(Heel.Y-Box.Min.Y,Box.Max.Y-Heel.Y)*Item->Scale*.01);
+        Current.push_back({Item->Id,Item->X,Item->Y,Item->Z,Item->Yaw,Item->Scale,{B.X,B.Y,B.Z},true,true,HalfX,HalfY});
         Local.Add(Item->Id,{H.Valid,H.Wet,H.Channel,true,H.WaterDepthM,H.Slope,Item->GroundCanopyLight,
             H.Moisture,H.RockPotential,H.Biome.HanamiFloor,CoherentPatch(Item->X,Item->Y)});
     }
-    return HanamiThe8Ground::Plan(MoveTemp(Current),Admission,[&](const ExistingVisual& P){const auto* H=Local.Find(P.Id);return H?*H:Habitat{};});
+    // Caller supplies exact native canonical terrain/halo/root proof for
+    // each new child and checks its true transformed bounds inside the old
+    // parent envelope. No native approval callback, no low-cover assembly.
+    return HanamiThe8Ground::Plan(MoveTemp(Current),Admission,[&](const ExistingVisual& P){const auto* H=Local.Find(P.Id);return H?*H:Habitat{};},
+        [&](const ExistingVisual& Parent,const MicroChild& Child)->std::optional<double>{return SeatChild(Parent,Child);});
 }
 }
