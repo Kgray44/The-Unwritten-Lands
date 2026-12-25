@@ -17,8 +17,10 @@ namespace WildwoodStudio
 // foliage. This is an independent opaque-ray angular visibility witness,
 // NOT a calibrated radiance estimate or a production ambient multiplier.
 // Bounded private 128x128 depth captures, outside performance sampling.
-inline bool MeasureStudioSkyAt(AActor& Owner,AActor& Walker,const TCHAR* Stage,const FVector& Origin,const FVector& ReceiverNormal)
+struct FStudioSkyReading {double Fraction=1.,Blocked30=0.;int32 Rays=0;};
+inline bool MeasureStudioSkyAt(AActor& Owner,AActor& Walker,const TCHAR* Stage,const FVector& Origin,const FVector& ReceiverNormal,FStudioSkyReading* Reading=nullptr)
 {
+    if(Reading)*Reading={};
     if(Origin.ContainsNaN()||!ReceiverNormal.IsNormalized()||ReceiverNormal.Z<=0.)return false;
     constexpr int32 N=128;
     constexpr double Step=2./N,FarCm=60000.;
@@ -80,6 +82,7 @@ inline bool MeasureStudioSkyAt(AActor& Owner,AActor& Walker,const TCHAR* Stage,c
     }
     Capture->DestroyComponent();
     if(FMath::Abs(Total-UE_PI)>.01||Sky<0.||Sky>Total)return false;
+    if(Reading)*Reading={Sky/Total,Near30/Total,Rays};
     UE_LOG(LogTemp,Display,TEXT("STUDIO_SKY_VISIBILITY stage=%s origin=%s rays=%d hemisphere=%.9f sky_fraction=%.9f blocked10=%.9f blocked30=%.9f blocked100=%.9f actual_depth=1 normal=%s"),Stage,*Origin.ToCompactString(),Rays,Total,Sky/Total,Near10/Total,Near30/Total,Near100/Total,*ReceiverNormal.ToCompactString());
     return true;
 }
