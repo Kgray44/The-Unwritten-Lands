@@ -21,7 +21,7 @@ using Verdant::Lantern::Rules::Unit;
 inline constexpr double TileM=16., PatchStepM=4.5, CanopyStepM=6.2, Pi=3.141592653589793;
 inline constexpr unsigned TileBudget=320, CanopyBudget=12;
 enum class Role:unsigned char { Spruce,Aspen,SpruceYoung,AspenYoung,Fern,Grass,Flower,Moss,Stone,Root,Deadwood,Stump,Cliff,AlderYoung,ShrubMiddle,ShrubFringe,Nettle,LivingMoss,ScanDeadfall,ScanRoot,GroundBranch,GroundTuft,GroundCelandine,OakCohort,Yoshino,Count };
-enum class Assembly:unsigned char { Canopy,FernBed,Deadfall,Regrowth,RockRidge,EdgeMeadow,GroundMass,TrunkGrove,GapSuccession,LargeDeadfall,RiverShelf,RockCompanion,CC0Visual,Midstory,Bedrock,Scree,GroundAccent,GrassSward };
+enum class Assembly:unsigned char { Canopy,FernBed,Deadfall,Regrowth,RockRidge,EdgeMeadow,GroundMass,TrunkGrove,GapSuccession,LargeDeadfall,RiverShelf,RockCompanion,CC0Visual,Midstory,Bedrock,Scree,GroundAccent,GrassSward,ShadeUnderstory };
 enum class Contact:unsigned char { None,Rooted,Trunk,Obstacle };
 enum class GeologyBand:unsigned char { None,Outcrop,SteepOutcrop,Shoulder,Companion,Scree };
 enum class MossNiche:unsigned char { None,Bank,RootEdge,DeadfallEdge,RockEdge };
@@ -84,6 +84,7 @@ struct CrownMetrics
     unsigned GrassSwardTier=0; // private capped near-only root children, zero ordinary
     bool FernNaturalScale=false; // isolated visual trial, never ordinary settings
     bool CanopyGroundResponse=false; // private A/B, never ordinary field/forest identity
+    bool ShadeUnderstory=false; // isolated native visual trial, never default
     bool OakCohort=false; double OakProxyRadiusM=0.,OakProxyHalfHeightM=0.;
     bool Yoshino=false;double YoshinoProxyRadiusM=0.,YoshinoProxyHalfHeightM=0.,YoshinoProxyEmbedM=0.;
     const ScanDimensions* Scan(Role kind,unsigned variant)const
@@ -123,6 +124,7 @@ struct TilePlan
     unsigned GeologySampled=0,GeologyHabitat=0,GeologyRollRejected=0,GeologyFitRejected=0,GeologyClearanceRejected=0;
     unsigned GrassSwardTier=0,GrassSwardTarget=0,GrassSwardRequested=0,GrassSwardAccepted=0,GrassSwardParents=0;double GrassSwardAreaM2=0.,GrassSwardEnvelopeM2=0.;
     unsigned MossColonyRequested=0,MossColonyAccepted=0,MossColonyRejected=0;
+    unsigned ShadeUnderstoryRequested=0,ShadeUnderstoryAccepted=0;std::array<unsigned,4> ShadeUnderstoryRoles{};double ShadeUnderstoryEnvelopeM2=0.;
     unsigned OakSampled=0,OakHabitat=0,OakClearanceRejected=0,OakAccepted=0;
     unsigned FernNaturalSeen=0,FernNaturalAdjusted=0;std::array<unsigned,3> FernNaturalClasses{};double FernOldMaxWidth=0.,FernNewMaxWidth=0.;
     std::array<unsigned,3> CanopyGroundOpportunity{},CanopyGroundUnplanted{};
@@ -700,6 +702,86 @@ inline bool BiomeAdmits(const Site& S,const Placement& P)
     default: break; // geometry and real attached roots remain physical authority
     }
     return W>0.&&Unit(P.Id^0x9e238a6c4c1d3e37ull)<std::clamp(W,0.,1.);
+}
+// Shade-tolerant native ground community. The grass owner retains the inverse
+// canopy response unchanged; this fills actual low-canopy-envelope openings
+// under existing crowns with distinct fern, shrub and nettle niches.
+inline constexpr unsigned ShadeUnderstoryCap=32;
+inline unsigned ShadeRoleIndex(Role role){return role==Role::Fern?0u:role==Role::ShrubMiddle?1u:role==Role::ShrubFringe?2u:3u;}
+inline std::array<double,4> ShadeUnderstoryWeights(const Site& h,double light,double patch){
+    if(!Safe(h,.42,1.7)||h.Wet||h.WaterDepthM>.001||!std::isfinite(light+patch)||light<0.||light>1.||patch<0.||patch>1.)return {};
+    const auto ease=[](double a,double b,double x){return Smooth(std::clamp((x-a)/(b-a),0.,1.));};
+    const double moist=ease(.25,.68,h.Moisture),soil=(1.-ease(.26,.72,h.RockPotential))*(1.-ease(.28,.42,h.Slope));
+    const double shade=(1.-ease(.48,.74,light))*ease(.20,.53,h.CanopyPotential);
+    const double edge=ease(.12,.28,light)*(1.-ease(.61,.78,light));
+    const double bed=ease(.30,.68,patch);const double common=moist*soil*(1.-.50*h.Exposure)*bed;
+    // Ferns favour moist sheltered shade. Shrubs tolerate intermediate
+    // openings; nettle needs moisture/fertility and more light than ferns.
+    return {common*shade*(.38+.62*h.FernPotential),common*edge*.23,
+        common*(.48*shade+.52*edge)*.22,common*edge*ease(.50,.80,h.Moisture)*.16};
+}
+inline double ShadeSourceEnvelopeScale(const Placement& p,const ScanDimensions& d){
+    return p.TargetLengthM>0.?std::min(2.,p.TargetLengthM/std::max({d.WidthM,d.DepthM,d.HeightM})):p.Scale;
+}
+inline bool ShadeEnvelopeOccupied(double x,double y,const Placement& old,const CrownMetrics& metrics){
+    if(old.Kind!=Role::Fern&&old.Kind!=Role::ShrubMiddle&&old.Kind!=Role::ShrubFringe&&old.Kind!=Role::Nettle)return false;
+    const auto* d=metrics.Scan(old.Kind,old.Variant);if(!d)return false;
+    const double scale=ShadeSourceEnvelopeScale(old,*d),co=std::cos(old.Yaw),si=std::sin(old.Yaw),dx=x-old.X,dy=y-old.Y;
+    // Conservative geometric canopy-projection *proxy*, not actual leaf area.
+    const double a=(co*dx+si*dy)/(.40*d->WidthM*scale),b=(-si*dx+co*dy)/(.40*d->DepthM*scale);
+    return a*a+b*b<1.;
+}
+template<class Sampler,class Clear> void AppendShadeUnderstory(TilePlan& plan,std::uint64_t seed,const Sampler& sample,const Clear& clear,
+    const CrownMetrics& metrics,const std::vector<Placement>& crowns,const std::vector<Placement>& midstory){
+    if(!metrics.ShadeUnderstory||!metrics.CC0Production)return;
+    struct Candidate{Placement Item;double Priority,Area;};std::vector<Candidate> proposed;
+    const double x0=double(plan.X)*TileM,y0=double(plan.Y)*TileM;
+    // A signed 2m colony grid feeds irregular offsets, coherent across tiles.
+    // Keep natural bare microsites and explicit measured-root clearance.
+    for(int j=8*plan.Y;j<8*(plan.Y+1);++j)for(int i=8*plan.X;i<8*(plan.X+1);++i){
+        const auto parent=Key(i,j,seed,0x56ad210ull);
+        const double cx=(double(i)+.5)*2.+.46*(Unit(parent^1ull)-.5),cy=(double(j)+.5)*2.+.46*(Unit(parent^2ull)-.5);
+        const double patch=Region(cx,cy,4.8,seed,0x56ad211ull);
+        for(unsigned n=0;n<5;++n){
+            const auto k=Mix(parent^Mix(0x56ad212ull+n));const double angle=2.*Pi*Unit(k^3ull),distance=.32+.56*Unit(k^4ull);
+            const double x=cx+distance*std::cos(angle),y=cy+distance*std::sin(angle);
+            if(x<x0+.6||x>x0+TileM-.6||y<y0+.6||y>y0+TileM-.6)continue;
+            const auto h=sample(x,y);const double light=GroundLightAt(x,y,h,metrics,crowns,midstory);const auto weight=ShadeUnderstoryWeights(h,light,patch);
+            const double total=weight[0]+weight[1]+weight[2]+weight[3];double roll=Unit(k^5ull);
+            if(roll>=total)continue;
+            unsigned ri=0;for(;ri<3&&roll>=weight[ri];++ri)roll-=weight[ri];
+            constexpr Role roles[]={Role::Fern,Role::ShrubMiddle,Role::ShrubFringe,Role::Nettle};const Role role=roles[ri];
+            const unsigned v=unsigned(Mix(k^7ull)%Variants(role));const auto* d=metrics.Scan(role,v);if(!d)continue;
+            const double scale=.86+.18*Unit(k^11ull),ellipse=.25*Pi*d->WidthM*d->DepthM*scale*scale;
+            const double heel=std::max(.04,.20*std::hypot(d->WidthM,d->DepthM)*scale);
+            const double radius=.5*std::hypot(d->WidthM,d->DepthM)*scale;
+            if(x-radius<x0||x+radius>x0+TileM||y-radius<y0||y+radius>y0+TileM)continue;
+            Placement q{Mix(k^0x56ad213ull),parent,Assembly::ShadeUnderstory,role,v,x,y,h.HeightM-.004,h.NormalX,h.NormalY,h.NormalZ,angle,scale,0.,heel,.004,Contact::Rooted};
+            q.GroundCanopyLight=light;
+            ++plan.ShadeUnderstoryRequested;
+            if(!q.Id||!clear(q))continue;
+            bool safe=true;for(double a:{-1.,0.,1.})for(double b:{-1.,0.,1.}){
+                const auto p=sample(x+a*heel,y+b*heel);const double expected=h.HeightM-(h.NormalX*a*heel+h.NormalY*b*heel)/h.NormalZ;
+                if(!Safe(p,.48,1.55)||p.Wet||p.WaterDepthM>.001||std::abs(p.HeightM-expected)>.025)safe=false;
+            }
+            if(safe)proposed.push_back({q,weight[ri]+.15*patch+.10*(1.-light)+.06*std::min(1.,ellipse),ellipse});
+        }
+    }
+    std::sort(proposed.begin(),proposed.end(),[](const Candidate&a,const Candidate&b){return a.Priority!=b.Priority?a.Priority>b.Priority:a.Item.Id<b.Item.Id;});
+    constexpr unsigned limits[]={24,4,6,6};
+    for(const auto& c:proposed){
+        if(plan.ShadeUnderstoryAccepted>=ShadeUnderstoryCap||plan.Items.size()>=TileBudget)break;
+        const auto& q=c.Item;const unsigned index=ShadeRoleIndex(q.Kind);if(plan.ShadeUnderstoryRoles[index]>=limits[index])continue;
+        bool blocked=false;unsigned colony=0;
+        const auto reserve=[&](const Placement& old){
+            if(old.Id==q.Id||PhysicalConflict(q,old))blocked=true;
+            if(old.Group==Assembly::ShadeUnderstory&&old.AssemblyId==q.AssemblyId)++colony;
+            if(ShadeEnvelopeOccupied(q.X,q.Y,old,metrics))blocked=true;
+        };
+        for(const auto& old:plan.Items)reserve(old);for(const auto& old:crowns)reserve(old);for(const auto& old:midstory)reserve(old);
+        if(blocked||colony>=3)continue;
+        plan.Items.push_back(q);++plan.ShadeUnderstoryAccepted;++plan.ShadeUnderstoryRoles[index];plan.ShadeUnderstoryEnvelopeM2+=c.Area;
+    }
 }
 template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint64_t seed,int tx,int ty,const Sampler& sample,const Clear& clear={},const CrownMetrics* metrics=nullptr,bool denseGround=true,bool ecology=true,bool farOnly=false,bool mapped=false)
 {
@@ -1453,6 +1535,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             plan.FernNewMaxWidth=std::max(plan.FernNewMaxWidth,p.Scale*std::max(D[p.Variant].X,D[p.Variant].Y));
         }
     }
+    if(denseGround&&ecology&&metrics&&metrics->ShadeUnderstory&&!farOnly)AppendShadeUnderstory(plan,seed,sample,Accept,*metrics,crowns,midstory);
     std::sort(plan.Items.begin(),plan.Items.end(),[](const Placement& a,const Placement& b){return a.Id<b.Id;});
     return plan;
 }
