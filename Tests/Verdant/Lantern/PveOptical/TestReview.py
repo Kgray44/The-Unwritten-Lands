@@ -41,6 +41,11 @@ class PveProofSourceTests(unittest.TestCase):
             self.assertIn(v,s)
         for v in ("Prior.Equals(FVector(800.173920,774.424530,1139.044506),.2)","Ext.Equals(FVector(949.954224,894.614136,1216.997925),.2)","ExpectedAfter.Min.Equals(Extended.Min,.01)","B.GetSize().Z,Root.Z","if(D<65.)","if(D<150.)","Bone.LeafArea<Bone.PhysicalArea*.8f"):
             self.assertIn(v,s)
+    def test_nanite_bounds_identifier_distinct_from_proxy(self):
+        s=(ROOT/'Source/PveOpticalProof/Private/PveOpticalGameMode.cpp').read_text()
+        self.assertIn("const auto& NaniteAssemblyBounds=Data->NaniteResourcesPtr->MeshBounds;",s)
+        self.assertNotIn("const auto& Nanite=",s)
+        self.assertIn("bool Nanite=false;ENQUEUE_RENDER_COMMAND",s)
     def test_bound_provenance_arithmetic_rejects_mismatch(self):
         # Synthetic only: validate the parser against exact prior measured dimensions.
         raw="""PVE_OPTICAL_BOUND_SOURCE kind=imported min=0,0,-1.769482 max=800.173920,774.424530,1137.275024

@@ -98,8 +98,8 @@ bool APveOpticalGameMode::Setup(APlayerController& PC){
  // earlier unloaded asset box to the actual post-cache assembly envelope.
  const FBox Imported=SourceMesh->GetImportedBounds().GetBox(),Extended=SourceMesh->GetBounds().GetBox();
  const FVector Negative=SourceMesh->GetNegativeBoundsExtension(),Positive=SourceMesh->GetPositiveBoundsExtension();
- const auto& Nanite=Data->NaniteResourcesPtr->MeshBounds;
- const FVector Centre(Nanite.Origin),Half(Nanite.BoxExtent);
+ const auto& NaniteAssemblyBounds=Data->NaniteResourcesPtr->MeshBounds;
+ const FVector Centre(NaniteAssemblyBounds.Origin),Half(NaniteAssemblyBounds.BoxExtent);
  const FBox B(Centre-Half,Centre+Half);
  const FBox RecordedBefore(Imported.Min-Negative,Imported.Max+Positive),ExpectedAfter(B.Min-Negative,B.Max+Positive);
  const FVector Ext=Extended.GetSize(),Prior=RecordedBefore.GetSize();
