@@ -1,4 +1,5 @@
 #include "ForestArtNative.h"
+#include "StudioHanamiMaterialEvidence.h"
 #include "StudioShrubOpticalNative.h"
 #include "StudioShrubPopulationNative.h"
 #include "StudioSSSTrial.h"
@@ -291,7 +292,7 @@ static bool AdmitYoshino(CrownMetrics& Measured,FString& Error,FStudioWindModeLe
     TSet<FString> Seen;
     for(int32 I=0;I<38;++I){
         const FString File=YoshinoPrivate::ContentFiles[I];
-        if(!File.StartsWith(TEXT("Content/Megaplant_Library/Tree_Yoshino_Cherry/"))||File.Contains(TEXT(".."))||Seen.Contains(File)||!Match(FPaths::Combine(FPaths::ProjectDir(),File),YoshinoPrivate::ContentSHA1[I])){Error=TEXT("Exact Yoshino original source package seal differs");return false;}Seen.Add(File);
+        if(!File.StartsWith(TEXT("Content/Megaplant_Library/Tree_Yoshino_Cherry/"))||File.Contains(TEXT(".."))||Seen.Contains(File)||!Match(FPaths::Combine(FPaths::ProjectDir(),File),YoshinoPrivate::ContentSHA1[I])){Error=TEXT("Exact Yoshino private source package seal differs");return false;}Seen.Add(File);
     }
     auto* Mesh=Resolve<USkeletalMesh>(Sources::Yoshino);if(!EnsureSkinReady(Mesh,Role::Yoshino,0,Error))return false;
     if(!Mesh->IsNaniteAssembly()||!Mesh->HasCachedNaniteAssemblyReferences()||Mesh->HasAnyDependenciesCompiling()||!Mesh->GetSkeleton()){Error=TEXT("Actual Yoshino assembled source not ready");return false;}
@@ -306,11 +307,16 @@ static bool AdmitYoshino(CrownMetrics& Measured,FString& Error,FStudioWindModeLe
     const auto& A=Data->NaniteResourcesPtr->MeshBounds;const FBox B(FVector(A.Origin)-FVector(A.BoxExtent),FVector(A.Origin)+FVector(A.BoxExtent));const FBox Extended=Mesh->GetBounds().GetBox();
     if(!B.IsValid||!Extended.Min.Equals(B.Min,.01)||!Extended.Max.Equals(B.Max,.01)||
        !B.Min.Equals(FVector(-679.656403,-647.785034,-2.150024),.2)||!B.Max.Equals(FVector(687.931732,736.776367,844.095276),.2)){Error=TEXT("Actual Yoshino exact native assembled source bounds differ");return false;}
-    const auto& Mats=Mesh->GetMaterials();if(Mats.Num()!=2||!Mats[0].MaterialInterface||!Mats[1].MaterialInterface||Mats[0].MaterialInterface->GetPathName()!=TEXT("/Game/Megaplant_Library/Tree_Yoshino_Cherry/Materials/MI_Yoshino_Cherry_01_Bark.MI_Yoshino_Cherry_01_Bark")||Mats[1].MaterialInterface->GetPathName()!=TEXT("/Game/Megaplant_Library/Tree_Yoshino_Cherry/Materials/MI_Yoshino_Cherry_01_Foliage.MI_Yoshino_Cherry_01_Foliage")){Error=TEXT("Exact original Yoshino bark/foliage material differs");return false;}
+    const auto& Mats=Mesh->GetMaterials();if(Mats.Num()!=2||!Mats[0].MaterialInterface||!Mats[1].MaterialInterface||Mats[0].MaterialInterface->GetPathName()!=TEXT("/Game/Megaplant_Library/Tree_Yoshino_Cherry/Materials/MI_Yoshino_Cherry_01_Bark.MI_Yoshino_Cherry_01_Bark")||Mats[1].MaterialInterface->GetPathName()!=TEXT("/Game/Megaplant_Library/Tree_Yoshino_Cherry/Materials/MI_Yoshino_Cherry_01_Foliage.MI_Yoshino_Cherry_01_Foliage")){Error=TEXT("Exact Yoshino bark/foliage slot object identity differs");return false;}
+    HanamiMaterialEvidence::FSurface BarkSurface,FoliageSurface;
+    if(!HanamiMaterialEvidence::ReadRuntimeSurface(Mats[0].MaterialInterface.Get(),BarkSurface)||
+       !HanamiMaterialEvidence::ReadRuntimeSurface(Mats[1].MaterialInterface.Get(),FoliageSurface)||
+       BarkSurface.Blend!=int32(BLEND_Opaque)||BarkSurface.TwoSided!=0||
+       FoliageSurface.Blend!=int32(BLEND_Opaque)||FoliageSurface.TwoSided!=1){Error=TEXT("Exact Yoshino migrated native runtime surface parent/properties differ");return false;}
     const double Radius=YoshinoPrivate::ProxyRadiusM,Half=YoshinoPrivate::ProxyHalfHeightM,Embed=YoshinoPrivate::ProxyEmbedM;
     if(!(Radius>=.04&&Radius<=.48&&Half>=Radius&&Half<=.45&&Embed>=.04&&Embed<=.20&&FMath::IsFinite(Radius+Half+Embed))||!Wind.AdmitAsset(*Mesh,Error))return false;
     const FVector D=B.GetSize();Measured.Scans[unsigned(Role::Yoshino)][0]={D.X*.01,D.Y*.01,D.Z*.01};Measured.Yoshino=true;Measured.YoshinoProxyRadiusM=Radius;Measured.YoshinoProxyHalfHeightM=Half;Measured.YoshinoProxyEmbedM=Embed;
-    UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_YOSHINO_SOURCE source=%s bones=1958 groups=3 width_m=%.6f depth_m=%.6f height_m=%.6f root_cm=%.6f proxy_radius_m=%.6f proxy_half_m=%.6f embed_m=%.6f receipt_sha1=%s original_materials=1"),*Mesh->GetPathName(),D.X*.01,D.Y*.01,D.Z*.01,B.Min.Z,Radius,Half,Embed,YoshinoPrivate::ReceiptSHA1);
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_YOSHINO_SOURCE source=%s bones=1958 groups=3 width_m=%.6f depth_m=%.6f height_m=%.6f root_cm=%.6f proxy_radius_m=%.6f proxy_half_m=%.6f embed_m=%.6f receipt_sha1=%s exact_slot_paths=1 migrated_runtime_parent_readback=1 bark_parent=%s foliage_parent=%s bark_blend=%d foliage_blend=%d bark_two_sided=%d foliage_two_sided=%d bark_shading_mask=%u foliage_shading_mask=%u bark_opacity_clip=%.8f foliage_opacity_clip=%.8f"),*Mesh->GetPathName(),D.X*.01,D.Y*.01,D.Z*.01,B.Min.Z,Radius,Half,Embed,YoshinoPrivate::ReceiptSHA1,*BarkSurface.ParentPath,*FoliageSurface.ParentPath,BarkSurface.Blend,FoliageSurface.Blend,BarkSurface.TwoSided,FoliageSurface.TwoSided,BarkSurface.ShadingMask,FoliageSurface.ShadingMask,BarkSurface.OpacityMaskClip,FoliageSurface.OpacityMaskClip);
     return true;
 #else
     (void)Measured;(void)Wind;Error=TEXT("No private actual Yoshino geometry/wood approval header");return false;

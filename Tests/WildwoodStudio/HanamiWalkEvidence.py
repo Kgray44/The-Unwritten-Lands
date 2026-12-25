@@ -7,6 +7,11 @@ def req(ok,why):
 def fields(line):return dict(re.findall(r"(\w+)=([^\s]+)",line))
 def vec(s):return tuple(map(float,s.split(",")))
 def yaw(a,b):return abs((a-b+180)%360-180)
+RUNTIME_PARENT="/Game/Megaplant_Library/RuntimeMaterials/SampleAssets/Materials/MasterMaterials/MA_Foliage_Trees.MA_Foliage_Trees"
+def runtime_yoshino_surface(source):
+ return source["exact_slot_paths"]==source["migrated_runtime_parent_readback"]=="1" and source["bark_parent"]==source["foliage_parent"]==RUNTIME_PARENT and source["bark_blend"]==source["foliage_blend"]=="0" and source["bark_two_sided"]=="0" and source["foliage_two_sided"]=="1" and all(int(source[k+"_shading_mask"])>0 and 0<=float(source[k+"_opacity_clip"])<=1 for k in ("bark","foliage"))
+def runtime_petal_surface(x):
+ return x["two_sided"]==x["approved_source_geometry"]==x["exact_material_slot"]==x["migrated_runtime_parent_readback"]=="1" and x["material_parent"]==RUNTIME_PARENT and x["blend"]=="1" and int(x["shading_mask"])>0 and 0<=float(x["opacity_clip"])<=1
 def inspect(raw,folder,petal_trial=False):
  points={};segments={};res={};sources={};shots={};images={};commit=None;end=None
  for line in raw.splitlines():
@@ -65,7 +70,7 @@ def inspect(raw,folder,petal_trial=False):
   rows=records(marker);req(len(rows)==1,"Exact actual marker "+marker);return rows[0]
  plan=one("STUDIO_HANAMI_NATIVE_PLAN");geo=one("STUDIO_HANAMI_GEOGRAPHY_PLAN");native=one("STUDIO_HANAMI_NATIVE_WALK_PASS");source=one("STUDIO_HANAMI_YOSHINO_SOURCE")
  req(geo["revision"]=="3" and float(geo["lake_depth_m"])>.08 and geo["island_dry_sample"]=="1" and native["stations"]=="5" and native["post_commit_relocations"]=="0" and native["release"]=="0","Exact actual versioned route/geography")
- req(source["bones"]=="1958" and source["groups"]=="3" and source["original_materials"]=="1" and source["source"].endswith("SK_Yoshino_Cherry_01_A.SK_Yoshino_Cherry_01_A"),"Exact original source")
+ req(source["bones"]=="1958" and source["groups"]=="3" and runtime_yoshino_surface(source) and source["source"].endswith("SK_Yoshino_Cherry_01_A.SK_Yoshino_Cherry_01_A"),"Exact native source geometry/rig and migrated runtime parent")
  for i,k in enumerate(("approach","grove","bank","grove","approach")):req(math.dist(vec(plan[k]),points[i])<.01,"Exact source committed geography point "+k)
  residents=records("STUDIO_HANAMI_RESIDENT");req(len(residents)==5 and {int(x["station"]) for x in residents}==set(range(5)),"Exact native Hanami station rows")
  for x in residents:
@@ -99,7 +104,7 @@ def inspect(raw,folder,petal_trial=False):
  req(section["actual_section"]==section["material_abi"]==section["source_indices"]=="1" and len(roles)==3 and sum(int(x["faces"]) for x in roles)==int(section["faces"]) and any(x["role"]=="rapid" and int(x["faces"])>0 for x in roles),"Actual complete registered hydraulic partition")
  petal_source=records("STUDIO_HANAMI_PETAL_SOURCE");petal_tiles=records("STUDIO_HANAMI_PETAL_GROUND_TILE");petal_stations=records("STUDIO_HANAMI_PETAL_STATION")
  if petal_trial:
-  req(len(petal_source)==3 and {int(x["variant"]) for x in petal_source}=={0,1,2} and len({x["material"] for x in petal_source})==1 and all(x["two_sided"]==x["original_surface_approved"]=="1" and 1.3<=float(x["rendered_maximum_cm"])<=1.51 and float(x["scale"])==.48 and abs(float(x["rendered_maximum_cm"])-.48*float(x["native_maximum_cm"]))<.00001 for x in petal_source),"Actual three real loose petal assets and surface")
+  req(len(petal_source)==3 and {int(x["variant"]) for x in petal_source}=={0,1,2} and len({x["material"] for x in petal_source})==1 and all(runtime_petal_surface(x) and 1.3<=float(x["rendered_maximum_cm"])<=1.51 and float(x["scale"])==.48 and abs(float(x["rendered_maximum_cm"])-.48*float(x["native_maximum_cm"]))<.00001 for x in petal_source),"Actual three real loose petal assets and surface")
   req(petal_tiles and any(int(x["actual"])>0 for x in petal_tiles) and all(x["initial_game_prior"]==x["actual_registered"]==x["actual_terrain_support"]=="1" and x["measured_prior_shed"]==x["airborne"]==x["harvestable"]=="0" and int(x["reserve_per_tree"])==4096 and int(x["cap"])==2048 and float(x["scale"])==.48 and 0<=int(x["actual"])<=int(x["planned"])<=2048 for x in petal_tiles),"Actual finite registered historical-prior ground petals")
   by_tile={}
   for x in petal_tiles:
@@ -107,4 +112,4 @@ def inspect(raw,folder,petal_trial=False):
    req(key not in by_tile or by_tile[key]==value,"Ground petal stable signed tile changed after residency");by_tile[key]=value
   req(len(petal_stations)==5 and {int(x["station"]) for x in petal_stations}==set(range(5)) and all(x["initial_game_prior"]=="1" and x["airborne"]=="0" and x["optical_pending"]=="1" for x in petal_stations) and all(int(x["near"])>0 for x in petal_stations if int(x["station"]) in (1,2)),"Actual station deposit presence, not inferred optical")
  else:req(not petal_source and not petal_tiles and not petal_stations,"Unrequested petal trial")
- return dict(status="ACTUAL_HANAMI_MAPPED_WORLD_WALK_PENDING_OPTICAL_REVIEW",planned_m=length,walked_m=actual,stations=count,actual_registered_mixed=True,actual_near_cherry_stations=cherry_stations,actual_unique_cherry_geometry=len(unique),source_rows=sources,station_rows=res,images={f"{i}:{v}":x for (i,v),x in images.items()},depth_visualization_only=True,linear_metric_depth_qualified=False,actual_water_geometry=w,actual_dry_island=dry,actual_water_head=head,actual_hydraulic_section=section,actual_hydraulic_roles=roles,actual_hardware_lighting=lighting,actual_movement_performance=perf,actual_original_texture_residency=tex,all_cherry_textures_fully_resident=fully,boat_route_qualified=False,initial_ground_petal_registration=petal_trial,initial_ground_petal_source=petal_source,initial_ground_petal_tiles=petal_tiles,initial_ground_petal_stations=petal_stations,petals_qualified=False,optical_sightline_contrast_qualified=False,release_eligible=False)
+ return dict(status="ACTUAL_HANAMI_MAPPED_WORLD_WALK_PENDING_OPTICAL_REVIEW",planned_m=length,walked_m=actual,stations=count,actual_registered_mixed=True,actual_near_cherry_stations=cherry_stations,actual_unique_cherry_geometry=len(unique),source_rows=sources,station_rows=res,images={f"{i}:{v}":x for (i,v),x in images.items()},depth_visualization_only=True,linear_metric_depth_qualified=False,actual_water_geometry=w,actual_dry_island=dry,actual_water_head=head,actual_hydraulic_section=section,actual_hydraulic_roles=roles,actual_hardware_lighting=lighting,actual_movement_performance=perf,actual_original_texture_residency=tex,actual_yoshino_runtime_surface=source,original_material_graph_claimed=False,all_cherry_textures_fully_resident=fully,boat_route_qualified=False,initial_ground_petal_registration=petal_trial,initial_ground_petal_source=petal_source,initial_ground_petal_tiles=petal_tiles,initial_ground_petal_stations=petal_stations,petals_qualified=False,optical_sightline_contrast_qualified=False,release_eligible=False)

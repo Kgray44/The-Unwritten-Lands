@@ -4,6 +4,7 @@
 #include "CollisionQueryParams.h"
 #include "StudioRoute.h"
 #include "ForestArtNative.h"
+#include "StudioHanamiMaterialEvidence.h"
 #include "../Verdant/Zephyr/HanamiGroundDeposit.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/InstancedSkinnedMeshComponent.h"
@@ -76,8 +77,11 @@ struct FInitialGroundOwner
             const double NativeSpan=Bounds.GetSize().GetMax(),RenderedSpan=NativeSpan*IndividualPetalScale;
             if(RenderedSpan<1.3||RenderedSpan>1.51||Bounds.GetCenter().Size()>5.||
                Mat->GetPathName()!=HanamiPetalsPrivate::MaterialObject||int32(Mat->GetBlendMode())!=HanamiPetalsPrivate::ExpectedBlend||!Mat->IsTwoSided())return false;
+            WildwoodStudio::HanamiMaterialEvidence::FSurface SurfaceProof;
+            if(!WildwoodStudio::HanamiMaterialEvidence::ReadRuntimeSurface(Mat,SurfaceProof)||
+                SurfaceProof.Blend!=HanamiPetalsPrivate::ExpectedBlend||SurfaceProof.TwoSided!=1)return false;
             Palette[I].Reset(Mesh);
-            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PETAL_SOURCE variant=%u mesh=%s material=%s native_maximum_cm=%.6f rendered_maximum_cm=%.6f scale=%.6f blend=%d two_sided=1 original_surface_approved=1"),I,*Mesh->GetPathName(),*Mat->GetPathName(),NativeSpan,RenderedSpan,IndividualPetalScale,int32(Mat->GetBlendMode()));
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PETAL_SOURCE variant=%u mesh=%s material=%s native_maximum_cm=%.6f rendered_maximum_cm=%.6f scale=%.6f blend=%d two_sided=%d approved_source_geometry=1 exact_material_slot=1 migrated_runtime_parent_readback=1 material_parent=%s shading_mask=%u opacity_clip=%.8f"),I,*Mesh->GetPathName(),*Mat->GetPathName(),NativeSpan,RenderedSpan,IndividualPetalScale,SurfaceProof.Blend,SurfaceProof.TwoSided,*SurfaceProof.ParentPath,SurfaceProof.ShadingMask,SurfaceProof.OpacityMaskClip);
         }
         Active=true;return true;
 #else
