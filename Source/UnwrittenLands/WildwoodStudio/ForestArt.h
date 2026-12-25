@@ -20,7 +20,7 @@ using Verdant::Lantern::Rules::Mix;
 using Verdant::Lantern::Rules::Unit;
 inline constexpr double TileM=16., PatchStepM=4.5, CanopyStepM=6.2, Pi=3.141592653589793;
 inline constexpr unsigned TileBudget=320, CanopyBudget=12;
-enum class Role:unsigned char { Spruce,Aspen,SpruceYoung,AspenYoung,Fern,Grass,Flower,Moss,Stone,Root,Deadwood,Stump,Cliff,AlderYoung,ShrubMiddle,ShrubFringe,Nettle,LivingMoss,ScanDeadfall,ScanRoot,GroundBranch,GroundTuft,GroundCelandine,OakCohort,Yoshino,Count };
+enum class Role:unsigned char { Spruce,Aspen,SpruceYoung,AspenYoung,Fern,Grass,Flower,Moss,Stone,Root,Deadwood,Stump,Cliff,AlderYoung,ShrubMiddle,ShrubFringe,Nettle,LivingMoss,ScanDeadfall,ScanRoot,GroundBranch,GroundTuft,GroundCelandine,OakCohort,Yoshino,YoshinoCompact,Count };
 enum class Assembly:unsigned char { Canopy,FernBed,Deadfall,Regrowth,RockRidge,EdgeMeadow,GroundMass,TrunkGrove,GapSuccession,LargeDeadfall,RiverShelf,RockCompanion,CC0Visual,Midstory,Bedrock,Scree,GroundAccent,GrassSward };
 enum class Contact:unsigned char { None,Rooted,Trunk,Obstacle };
 enum class GeologyBand:unsigned char { None,Outcrop,SteepOutcrop,Shoulder,Companion,Scree };
@@ -79,6 +79,7 @@ struct YoshinoFormFit
     bool Valid()const{return std::isfinite(ProxyRadiusM+ProxyHalfHeightM+EmbedM+SeatRadiusM)&&
         ProxyRadiusM>=.04&&ProxyRadiusM<=.48&&ProxyHalfHeightM>=ProxyRadiusM&&ProxyHalfHeightM<=.45&&
         EmbedM>=.04&&EmbedM<=.20&&SeatRadiusM>=std::max(.35,ProxyRadiusM)&&SeatRadiusM<=1.50;}
+    bool ValidSoft()const{return std::isfinite(EmbedM+SeatRadiusM)&&ProxyRadiusM==0.&&ProxyHalfHeightM==0.&&EmbedM==.04&&SeatRadiusM==.35;}
 };
 struct CrownMetrics
 {
@@ -96,7 +97,8 @@ struct CrownMetrics
     bool CanopyGroundResponse=false; // private A/B, never ordinary field/forest identity
     bool OakCohort=false; double OakProxyRadiusM=0.,OakProxyHalfHeightM=0.;
     bool Yoshino=false;double YoshinoProxyRadiusM=0.,YoshinoProxyHalfHeightM=0.,YoshinoProxyEmbedM=0.;
-    bool YoshinoForms=false; // independently sealed native B-D, never ordinary A-only
+    bool YoshinoForms=false; // independently sealed native solid B, never ordinary A-only
+    bool YoshinoCompactForms=false; // distinct soft-contact C/D only after exact source root proof
     std::array<YoshinoFormFit,4> YoshinoFit{};
     const ScanDimensions* Scan(Role kind,unsigned variant)const
     {
@@ -127,31 +129,28 @@ inline unsigned CrownVariant(Role role,std::uint64_t key,const Site& site,double
     for(unsigned i=0;i<3u;++i){const double d=(widths[i]*scale-target)/std::max(1.,target);weight[i]=.24+1./(.35+4.*d*d);sum+=weight[i];}
     double choice=Unit(key^0x875bull)*sum;for(unsigned i=0;i<3u;++i){choice-=weight[i];if(choice<=0.)return i;}return 2u;
 }
-// Explicit trial only: a family with any absent or unqualified distinct source
-// is invalid as a whole. Never use A as a duplicate B/C/D substitute.
+// A/B solids and C/D compact sources are independently qualified lanes.
+// Never use A as a duplicate B/C/D substitute.
 inline bool YoshinoFormsComplete(const CrownMetrics& M)
 {
-    if(!M.Yoshino||!M.YoshinoForms)return false;
-    std::array<double,4> W{},H{};
-    for(unsigned V=0;V<4;++V){const auto* D=M.Scan(Role::Yoshino,V);if(!D||!M.YoshinoFit[V].Valid())return false;
-        W[V]=std::sqrt(D->WidthM*D->DepthM);H[V]=D->HeightM;}
-    return std::min(W[0],W[1])>std::max(W[2],W[3])&&std::min(H[0],H[1])>std::max(H[2],H[3]);
+    return M.Yoshino&&M.YoshinoForms&&M.Scan(Role::Yoshino,0)&&M.Scan(Role::Yoshino,1)&&M.YoshinoFit[0].Valid()&&M.YoshinoFit[1].Valid();
+}
+inline bool YoshinoCompactComplete(const CrownMetrics& M)
+{
+    if(!YoshinoFormsComplete(M)||!M.YoshinoCompactForms)return false;
+    const auto* C=M.Scan(Role::YoshinoCompact,0);const auto* D=M.Scan(Role::YoshinoCompact,1);
+    const auto* B=M.Scan(Role::Yoshino,1);
+    return C&&D&&M.YoshinoFit[2].ValidSoft()&&M.YoshinoFit[3].ValidSoft()&&C->HeightM<B->HeightM&&D->HeightM<C->HeightM;
 }
 inline unsigned YoshinoCrownForm(std::uint64_t K,const Site& S,const CrownMetrics& M)
 {
     if(!M.YoshinoForms)return 0u;
     if(!YoshinoFormsComplete(M))return 4u;
-    std::array<double,4> W{},Weight{};double Lo=1.e9,Hi=0.;
-    for(unsigned V=0;V<4;++V){const auto* D=M.Scan(Role::Yoshino,V);W[V]=std::sqrt(D->WidthM*D->DepthM);Lo=std::min(Lo,W[V]);Hi=std::max(Hi,W[V]);}
-    // Larger broad crowns favor closed grove habitat; compact real forms
-    // favor exposed edges. Every complete genuine form retains a nonzero
-    // opportunity. This does not label compact geometry as biological youth.
     const double Closed=std::clamp(.55*S.CanopyPotential+.35*S.Biome.Closure+.10*(1.-S.Exposure),0.,1.);
-    const double Target=Lo+(Hi-Lo)*(.14+.72*Closed),Span=std::max(1.,Hi-Lo);
-    double Sum=0.;for(unsigned V=0;V<4;++V){const double D=(W[V]-Target)/Span;
-        Weight[V]=.13+1./(.18+16.*D*D);Sum+=Weight[V];}
-    double Roll=Unit(K^0x594f5348494e4f56ull)*Sum;
-    for(unsigned V=0;V<4;++V){Roll-=Weight[V];if(Roll<=0.)return V;}return 3;
+    // Only actual solid A/B participate in mature canopy competition.
+    const auto* A=M.Scan(Role::Yoshino,0);const auto* B=M.Scan(Role::Yoshino,1);
+    const unsigned Larger=A->WidthM*A->DepthM>=B->WidthM*B->DepthM?0u:1u;
+    return Unit(K^0x594f5348494e4f56ull)<.22+.56*Closed?Larger:1u-Larger;
 }
 inline double YoshinoCrownPairGap(const Placement& A,const Placement& B,const CrownMetrics* M)
 {
@@ -159,7 +158,7 @@ inline double YoshinoCrownPairGap(const Placement& A,const Placement& B,const Cr
     const auto* X=M->Scan(Role::Yoshino,A.Variant);const auto* Y=M->Scan(Role::Yoshino,B.Variant);
     if(!X||!Y)return 1.e9; // closed on unqualified source
     // Shared canonical mature trunk gap stays >=4.4m; source-real canopy
-    // breadth distinguishes A/A, A/C and C/D competition without scaling.
+    // breadth distinguishes A/A, A/B and B/B competition without scaling.
     return std::max(4.4,.275*(std::max(X->WidthM,X->DepthM)+std::max(Y->WidthM,Y->DepthM)));
 }
 struct TilePlan
@@ -199,9 +198,9 @@ constexpr bool CC0Living(Role k){return k>=Role::ShrubMiddle&&k<=Role::LivingMos
 constexpr bool DeadfallRole(Role k){return k==Role::Deadwood||k==Role::ScanDeadfall||k==Role::ScanRoot;}
 constexpr bool GroundAccent(Role k){return k>=Role::GroundBranch&&k<=Role::GroundCelandine;}
 constexpr bool GroundAccentLiving(Role k){return k==Role::GroundTuft||k==Role::GroundCelandine;}
-constexpr bool Rooted(Role k){return GroundAccentLiving(k)|| k==Role::Fern||k==Role::Grass||k==Role::Flower||CC0Living(k);}
+constexpr bool Rooted(Role k){return GroundAccentLiving(k)||k==Role::YoshinoCompact|| k==Role::Fern||k==Role::Grass||k==Role::Flower||CC0Living(k);}
 constexpr bool Ecological(Assembly a){return a==Assembly::Bedrock||a==Assembly::Scree||a==Assembly::Midstory||a==Assembly::TrunkGrove||a==Assembly::GapSuccession||a==Assembly::LargeDeadfall||a==Assembly::RiverShelf||a==Assembly::RockCompanion;}
-constexpr unsigned Variants(Role k){switch(k){case Role::Spruce:case Role::Aspen:return 3;case Role::SpruceYoung:case Role::AspenYoung:case Role::OakCohort:return 1;case Role::Yoshino:return 4;case Role::AlderYoung:return 3;case Role::ShrubMiddle:case Role::ShrubFringe:return 4;case Role::GroundBranch:return 3;case Role::GroundTuft:case Role::GroundCelandine:return 5;case Role::Nettle:return 6;case Role::LivingMoss:return 12;case Role::ScanDeadfall:case Role::ScanRoot:return 1;case Role::Fern:return 4;case Role::Grass:return 17;case Role::Flower:return 5;case Role::Moss:return 6;case Role::Root:return 2;case Role::Stone:case Role::Deadwood:case Role::Stump:case Role::Cliff:return 1;default:return 0;}}
+constexpr unsigned Variants(Role k){switch(k){case Role::Spruce:case Role::Aspen:return 3;case Role::SpruceYoung:case Role::AspenYoung:case Role::OakCohort:return 1;case Role::Yoshino:return 4;case Role::YoshinoCompact:return 2;case Role::AlderYoung:return 3;case Role::ShrubMiddle:case Role::ShrubFringe:return 4;case Role::GroundBranch:return 3;case Role::GroundTuft:case Role::GroundCelandine:return 5;case Role::Nettle:return 6;case Role::LivingMoss:return 12;case Role::ScanDeadfall:case Role::ScanRoot:return 1;case Role::Fern:return 4;case Role::Grass:return 17;case Role::Flower:return 5;case Role::Moss:return 6;case Role::Root:return 2;case Role::Stone:case Role::Deadwood:case Role::Stump:case Role::Cliff:return 1;default:return 0;}}
 constexpr unsigned Variant(Role k,std::uint64_t seed,bool interior)
 {
     if(k==Role::Yoshino)return 0; // dedicated actual measured form selection only
@@ -735,6 +734,7 @@ inline bool BiomeAdmits(const Site& S,const Placement& P)
     case Role::Aspen: return B.Pioneer>0.;
     case Role::OakCohort: return B.Hardwood>0.&&B.Age>=.45;
     case Role::Yoshino:return B.YoshinoShare>0.;
+    case Role::YoshinoCompact:return B.YoshinoShare>.15&&B.Density>.15;
     case Role::SpruceYoung: W=B.Conifer*(.24+.76*(1.-B.Age));break;
     case Role::AspenYoung: W=B.Pioneer*(.24+.76*(1.-B.Age));break;
     case Role::AlderYoung: W=B.Wetwood*(.24+.76*(1.-B.Age));break;
@@ -800,7 +800,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             if(!metrics->Scan(role,p.Variant)||!Safe(s,.26,3.))continue;
             double SeatRadius=.35;
             if(metrics->YoshinoForms){
-                if(p.Variant>=4||!metrics->YoshinoFit[p.Variant].Valid())continue;
+                if(p.Variant>=2||!metrics->YoshinoFit[p.Variant].Valid())continue;
                 const auto& F=metrics->YoshinoFit[p.Variant];p.YoshinoProxyRadiusM=F.ProxyRadiusM;p.YoshinoProxyHalfHeightM=F.ProxyHalfHeightM;p.EmbedM=F.EmbedM;SeatRadius=F.SeatRadiusM;p.HeelRadiusM=std::max(p.HeelRadiusM,SeatRadius);
             }else{p.YoshinoProxyRadiusM=metrics->YoshinoProxyRadiusM;p.YoshinoProxyHalfHeightM=metrics->YoshinoProxyHalfHeightM;p.EmbedM=metrics->YoshinoProxyEmbedM;}
             if(!(p.YoshinoProxyRadiusM>=.04&&p.YoshinoProxyRadiusM<=.48&&p.YoshinoProxyHalfHeightM>=p.YoshinoProxyRadiusM&&p.YoshinoProxyHalfHeightM<=.45&&p.EmbedM>=.04&&p.EmbedM<=.20&&std::isfinite(p.EmbedM)))continue;
@@ -845,10 +845,21 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             const bool shrub=metrics->CC0Production&&Unit(k^5ull)<.64;
             if(shrub){const unsigned q=unsigned(k%Variants(Role::ShrubMiddle));if(metrics->Scan(Role::ShrubMiddle,q)){role=Role::ShrubMiddle;v=q;}}
             else if(role==Role::AspenYoung&&AlderHabitat(h,colony,metrics,unsigned(k%2u))&&Unit(k^6ull)<.60){role=Role::AlderYoung;v=unsigned(k%2u);}
+            const bool compact=YoshinoCompactComplete(*metrics)&&h.Biome.Active&&h.Biome.YoshinoShare>.15&&
+                h.Biome.Density>.15&&h.Exposure<.88&&h.Moisture>.20&&c.Light()>.24&&Safe(h,.26,3.)&&Unit(k^0x594f53ull)<.68*h.Biome.YoshinoShare;
+            if(compact){role=Role::YoshinoCompact;v=unsigned(k%2u);}
             const auto* d=metrics->Scan(role,v);if(!d)continue;
             const bool bush=role==Role::ShrubMiddle;
             const double scale=bush?.93+.14*Unit(k^7ull):StaticYoung(role)?AlderNativeScale(k):std::clamp((1.9+1.8*Unit(k^8ull))/d->HeightM,.82,1.20);
             Placement p{Mix(k),k,Assembly::Midstory,role,v,x,y,0.,0.,0.,1.,2.*Pi*Unit(k^9ull),scale,0.,bush?.33*std::max(d->WidthM,d->DepthM)*scale:.30,bush?.015:.025,bush?Contact::Rooted:Contact::Trunk};
+            if(compact){
+                const auto& Fit=metrics->YoshinoFit[2u+v];
+                p.Scale=1.;p.HeelRadiusM=std::max(Fit.SeatRadiusM,.25*std::max(d->WidthM,d->DepthM));p.EmbedM=Fit.EmbedM;p.Interaction=Contact::Rooted;
+                bool seated=true;for(unsigned Q=0;Q<8;++Q){const double A=Q*Pi/4.,R=Fit.SeatRadiusM;
+                    const auto H=sample(x+R*std::cos(A),y+R*std::sin(A));
+                    if(!Safe(H,.26,3.)||H.Wet||H.WaterDepthM>.001||std::abs(H.HeightM-h.HeightM)>.11)seated=false;}
+                if(!seated)continue;
+            }
             p.HabitatPriority=weight;apply(p,h);if(!Accept(p))continue;
             bool blocked=false;for(const auto& t:crowns)if(PhysicalConflict(p,t)){blocked=true;break;}
             // Stable lattice separation exceeds true heel dimensions.
