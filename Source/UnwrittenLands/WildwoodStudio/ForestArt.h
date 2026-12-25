@@ -13,6 +13,7 @@
 #include "FernNaturalSelection.h"
 #include "GroundArtCandidate.h"
 #include "HanamiSpringFloor.h"
+#include "HanamiSpringHabitatV8.h"
 namespace WildwoodStudio::ForestArt
 {
 // Authored assembly grammar, separate from the original Wildwood generation.
@@ -87,6 +88,7 @@ struct CrownMetrics
     bool CanopyGroundResponse=false; // private A/B, never ordinary field/forest identity
     bool ShadeCoverage=false; // independent bounded near presentation plan only
     bool ShadeUnderstory=false; // isolated native visual trial, never default
+    bool HanamiSpringHabitatV8=false; // private V7 mapped ground composition only
     bool OakCohort=false; double OakProxyRadiusM=0.,OakProxyHalfHeightM=0.;
     bool Yoshino=false;double YoshinoProxyRadiusM=0.,YoshinoProxyHalfHeightM=0.,YoshinoProxyEmbedM=0.;
     bool YoshinoRootedMicrocells=false;bool YoshinoConnectedGroves=false;bool YoshinoInteriorCohorts=false;bool YoshinoLandmark=false;double YoshinoLandmarkX=0.,YoshinoLandmarkY=0.;
@@ -134,6 +136,7 @@ struct TilePlan
     unsigned ShadeEligibleCells=0,ShadeTargetCells=0,ShadeBeforeCells=0,ShadeAfterCells=0;
     std::array<unsigned,4> ShadePresentationRoles{};
     unsigned OakSampled=0,OakHabitat=0,OakClearanceRejected=0,OakAccepted=0;
+    unsigned HanamiV8FernAdjusted=0;
     unsigned FernNaturalSeen=0,FernNaturalAdjusted=0;std::array<unsigned,3> FernNaturalClasses{};double FernOldMaxWidth=0.,FernNewMaxWidth=0.;
     std::array<unsigned,3> CanopyGroundOpportunity{},CanopyGroundUnplanted{};
 };
@@ -639,18 +642,20 @@ bool MakeRock(Placement& p,const Sampler& sample,const Site& h,const CrownMetric
 template<class Sampler,class Clear> void AppendGrassSward(TilePlan& Plan,std::uint64_t Seed,const Sampler& sample,const Clear& clear,const CrownMetrics& Metrics,const std::vector<Placement>& Crowns,const std::vector<Placement>& Midstory)
 {
     const unsigned Tier=Metrics.GrassSwardTier;const unsigned Cap=Ecology::GrassSwardCap(Tier);
-    if(!Cap||!Metrics.CanopyGroundResponse||!Metrics.CC0Production||Metrics.GroundArtTrial)return;
+    const bool V8=Metrics.HanamiSpringHabitatV8;
+    if(!Cap||(!Metrics.CanopyGroundResponse&&!V8)||!Metrics.CC0Production||Metrics.GroundArtTrial)return;
     Plan.GrassSwardTier=Tier;
     const double MinX=Plan.X*TileM,MinY=Plan.Y*TileM,MaxX=MinX+TileM,MaxY=MinY+TileM;
     const auto Patch=[&](double X,double Y){const double WX=2.*(Region(X,Y,13.,Seed,0xcad821ull)-.5),WY=2.*(Region(X,Y,13.,Seed,0xcad822ull)-.5);return .76*Region(X+WX,Y+WY,6.,Seed,0xcad823ull)+.24*Region(X,Y,2.4,Seed,0xcad824ull);};
     const auto LightAt=[&](double X,double Y,const Site& H){return GroundLightAt(X,Y,H,Metrics,Crowns,Midstory);};
+    const auto Habitat=[&](const Site& H,double L,double R){return Ecology::GrassSwardHabitat(H,L,R)&&(!V8||HanamiSpringHabitat::Meadow(H,L));};
     std::vector<Placement> Parents;for(const auto& P:Plan.Items)if(P.Kind==Role::Grass&&P.Group==Assembly::GroundMass&&P.GroundCanopyLight>=.60)Parents.push_back(P);
     if(Parents.empty())return;
     const auto NearParent=[&](double X,double Y)->const Placement*{const Placement* Best=nullptr;double Dist=1.45;for(const auto& P:Parents){const double D=std::hypot(P.X-X,P.Y-Y);if(D<Dist||(D==Dist&&Best&&P.Id<Best->Id)){Best=&P;Dist=D;}}return Best;};
     // Independently measure patch area from sampled physical terrain, not a count or the tile's full 256 m2.
     constexpr double AreaStep=.5;
-    for(double Y=MinY+.25;Y<MaxY;Y+=AreaStep)for(double X=MinX+.25;X<MaxX;X+=AreaStep){const Site H=sample(X,Y);if(NearParent(X,Y)&&Ecology::GrassSwardHabitat(H,LightAt(X,Y,H),Patch(X,Y)))Plan.GrassSwardAreaM2+=AreaStep*AreaStep;}
-    double Mean=0.;unsigned ValidSources=0;for(unsigned V=0;V<3;++V){const auto* D=Metrics.Scan(Role::Grass,V);if(!D)continue;Mean+=Ecology::GrassEnvelope(D->WidthM,D->DepthM,1.40);++ValidSources;}
+    for(double Y=MinY+.25;Y<MaxY;Y+=AreaStep)for(double X=MinX+.25;X<MaxX;X+=AreaStep){const Site H=sample(X,Y);if(NearParent(X,Y)&&Habitat(H,LightAt(X,Y,H),Patch(X,Y)))Plan.GrassSwardAreaM2+=AreaStep*AreaStep;}
+    double Mean=0.;unsigned ValidSources=0;for(unsigned V=0;V<3;++V){const auto* D=Metrics.Scan(Role::Grass,V);if(!D)continue;Mean+=Ecology::GrassEnvelope(D->WidthM,D->DepthM,V8?1.:1.40);++ValidSources;}
     if(!ValidSources)return;Mean/=ValidSources;
     Plan.GrassSwardTarget=Ecology::GrassSwardTarget(Tier,Plan.GrassSwardAreaM2,Mean);
     if(!Plan.GrassSwardTarget)return;
@@ -662,12 +667,12 @@ template<class Sampler,class Clear> void AppendGrassSward(TilePlan& Plan,std::ui
         const auto K=Key(I,J,Seed,0xcad825ull);const double X=(I+.5)*Step+.16*(Unit(K^1ull)-.5),Y=(J+.5)*Step+.16*(Unit(K^2ull)-.5);
         if(X<MinX+.20||X>=MaxX-.20||Y<MinY+.20||Y>=MaxY-.20)continue;
         const auto* Parent=NearParent(X,Y);if(!Parent)continue;const Site H=sample(X,Y);const double L=LightAt(X,Y,H),R=Patch(X,Y);
-        if(!Ecology::GrassSwardHabitat(H,L,R)||!Safe(H,.40,1.4))continue;
+        if(!Habitat(H,L,R)||!Safe(H,.40,1.4))continue;
         unsigned V=unsigned(K%3);const auto* D=Metrics.Scan(Role::Grass,V);if(!D)continue;
-        const double Scale=1.16+.44*Unit(K^3ull),Radius=.09;
+        const double Scale=V8?HanamiSpringHabitat::GrassScale(Unit(K^3ull)):1.16+.44*Unit(K^3ull),Radius=.09;
         Placement P{Mix(K^0xcad826ull),Parent->Id,Assembly::GrassSward,Role::Grass,V,X,Y,H.HeightM-.01,H.NormalX,H.NormalY,H.NormalZ,2.*Pi*Unit(K^4ull),Scale,0.,Radius,.01,Contact::Rooted};
         P.ParentId=Parent->Id;P.GrassSwardLight=L;
-        bool Fits=clear(P);for(unsigned A=0;A<8&&Fits;++A){const double Theta=2.*Pi*A/8.,DX=Radius*std::cos(Theta),DY=Radius*std::sin(Theta);const auto Q=sample(X+DX,Y+DY);const double Plane=H.HeightM-(H.NormalX*DX+H.NormalY*DY)/H.NormalZ;if(!Ecology::GrassSwardHabitat(Q,L,R)||std::abs(Q.HeightM-Plane)>.035)Fits=false;}
+        bool Fits=clear(P);for(unsigned A=0;A<8&&Fits;++A){const double Theta=2.*Pi*A/8.,DX=Radius*std::cos(Theta),DY=Radius*std::sin(Theta);const auto Q=sample(X+DX,Y+DY);const double Plane=H.HeightM-(H.NormalX*DX+H.NormalY*DY)/H.NormalZ;if(!Habitat(Q,L,R)||std::abs(Q.HeightM-Plane)>.035)Fits=false;}
         for(const auto& Old:Crowns)if(PhysicalConflict(P,Old)){Fits=false;break;}
         for(const auto& Old:Midstory)if(PhysicalConflict(P,Old)){Fits=false;break;}
         for(const auto& Old:Plan.Items){if(PhysicalConflict(P,Old)){Fits=false;break;}if(Old.Kind==Role::Fern){const auto* FD=Metrics.Scan(Old.Kind,Old.Variant);if(FD&&std::hypot(X-Old.X,Y-Old.Y)<.40*std::max(FD->WidthM,FD->DepthM)*Old.Scale){Fits=false;break;}}}
@@ -677,7 +682,7 @@ template<class Sampler,class Clear> void AppendGrassSward(TilePlan& Plan,std::ui
     std::sort(Candidates.begin(),Candidates.end(),[](const FCandidate& A,const FCandidate& B){return A.Rank!=B.Rank?A.Rank>B.Rank:A.Item.Id<B.Item.Id;});
     std::vector<std::pair<std::uint64_t,unsigned>> ClusterCount;
     for(const auto& C:Candidates){if(Plan.GrassSwardAccepted>=Plan.GrassSwardTarget)break;auto Existing=std::find_if(ClusterCount.begin(),ClusterCount.end(),[&](const auto& P){return P.first==C.Item.ParentId;});
-        if(Existing!=ClusterCount.end()&&Existing->second>=12)continue;
+        if(Existing!=ClusterCount.end()&&Existing->second>=(V8?HanamiSpringHabitat::PerGrassParent:12u))continue;
         bool Blocked=false;for(const auto& Old:Plan.Items){if(Old.Id==C.Item.Id||PhysicalConflict(C.Item,Old)){Blocked=true;break;}}if(Blocked)continue;
         Plan.Items.push_back(C.Item);++Plan.GrassSwardAccepted;Plan.GrassSwardEnvelopeM2+=C.Envelope;
         if(Existing==ClusterCount.end())ClusterCount.emplace_back(C.Item.ParentId,1);else ++Existing->second;
@@ -749,7 +754,8 @@ inline bool ShadeEnvelopeOccupied(double x,double y,const Placement& old,const C
 }
 template<class Sampler,class Clear> void AppendShadeUnderstory(TilePlan& plan,std::uint64_t seed,const Sampler& sample,const Clear& clear,
     const CrownMetrics& metrics,const std::vector<Placement>& crowns,const std::vector<Placement>& midstory){
-    if(!metrics.ShadeUnderstory||!metrics.CC0Production)return;
+    const bool V8=metrics.HanamiSpringHabitatV8;
+    if((!metrics.ShadeUnderstory&&!V8)||!metrics.CC0Production)return;
     struct Candidate{Placement Item;double Priority,Area;};std::vector<Candidate> proposed;
     const double x0=double(plan.X)*TileM,y0=double(plan.Y)*TileM;
     // A signed 2m colony grid feeds irregular offsets, coherent across tiles.
@@ -763,12 +769,14 @@ template<class Sampler,class Clear> void AppendShadeUnderstory(TilePlan& plan,st
             const double x=cx+distance*std::cos(angle),y=cy+distance*std::sin(angle);
             if(x<x0+.6||x>x0+TileM-.6||y<y0+.6||y>y0+TileM-.6)continue;
             const auto h=sample(x,y);const double light=GroundLightAt(x,y,h,metrics,crowns,midstory);const auto weight=ShadeUnderstoryWeights(h,light,patch);
+            if(V8&&!HanamiSpringHabitat::Shade(h,light))continue;
             const double total=weight[0]+weight[1]+weight[2]+weight[3];double roll=Unit(k^5ull);
             if(roll>=total)continue;
             unsigned ri=0;for(;ri<3&&roll>=weight[ri];++ri)roll-=weight[ri];
             constexpr Role roles[]={Role::Fern,Role::ShrubMiddle,Role::ShrubFringe,Role::Nettle};const Role role=roles[ri];
             const unsigned v=ShadeNativeVariant(role,Mix(k^7ull));const auto* d=metrics.Scan(role,v);if(!d)continue;
-            const double scale=.86+.18*Unit(k^11ull),ellipse=.25*Pi*d->WidthM*d->DepthM*scale*scale;
+            const double scale=V8?HanamiSpringHabitat::ShadeScale(Unit(k^11ull)):.86+.18*Unit(k^11ull),ellipse=.25*Pi*d->WidthM*d->DepthM*scale*scale;
+            if(V8&&d->HeightM*scale>.85)continue; // low native understory, never tall route obstruction
             const double heel=std::max(.04,.20*std::hypot(d->WidthM,d->DepthM)*scale);
             const double radius=.5*std::hypot(d->WidthM,d->DepthM)*scale;
             if(x-radius<x0||x+radius>x0+TileM||y-radius<y0||y+radius>y0+TileM)continue;
@@ -778,7 +786,7 @@ template<class Sampler,class Clear> void AppendShadeUnderstory(TilePlan& plan,st
             if(!q.Id||!clear(q))continue;
             bool safe=true;for(double a:{-1.,0.,1.})for(double b:{-1.,0.,1.}){
                 const auto p=sample(x+a*heel,y+b*heel);const double expected=h.HeightM-(h.NormalX*a*heel+h.NormalY*b*heel)/h.NormalZ;
-                if(!Safe(p,.48,1.55)||p.Wet||p.WaterDepthM>.001||std::abs(p.HeightM-expected)>.025)safe=false;
+                if(!Safe(p,.48,1.55)||p.Wet||p.WaterDepthM>.001||(V8&&!HanamiSpringHabitat::Eligible(p))||std::abs(p.HeightM-expected)>.025)safe=false;
             }
             if(safe)proposed.push_back({q,weight[ri]+.15*patch+.10*(1.-light)+.06*std::min(1.,ellipse),ellipse});
         }
@@ -786,7 +794,7 @@ template<class Sampler,class Clear> void AppendShadeUnderstory(TilePlan& plan,st
     std::sort(proposed.begin(),proposed.end(),[](const Candidate&a,const Candidate&b){return a.Priority!=b.Priority?a.Priority>b.Priority:a.Item.Id<b.Item.Id;});
     constexpr unsigned limits[]={24,4,6,6};
     for(const auto& c:proposed){
-        if(plan.ShadeUnderstoryAccepted>=ShadeUnderstoryCap||plan.Items.size()>=TileBudget)break;
+        if(plan.ShadeUnderstoryAccepted>=(V8?HanamiSpringHabitat::ShadeCap:ShadeUnderstoryCap)||plan.Items.size()>=TileBudget)break;
         const auto& q=c.Item;const unsigned index=ShadeRoleIndex(q.Kind);if(plan.ShadeUnderstoryRoles[index]>=limits[index])continue;
         bool blocked=false;unsigned colony=0;
         const auto reserve=[&](const Placement& old){
@@ -1733,7 +1741,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             auto& p=plan.Items[index];if(SelectGroundVisual(p,sample(p.X,p.Y),*metrics,seed))++plan.GroundVariantReplaced;
         }
     }
-    if(denseGround&&ecology&&metrics&&metrics->GrassSwardTier&&!farOnly)AppendGrassSward(plan,seed,sample,Accept,*metrics,crowns,midstory);
+    if(denseGround&&ecology&&metrics&&metrics->GrassSwardTier&&!farOnly&&!metrics->HanamiSpringHabitatV8)AppendGrassSward(plan,seed,sample,Accept,*metrics,crowns,midstory);
     // Final visual-only pass after canonical identity and clearance are committed.
     // Same role, physical root, heel envelope, orientation, assembly and contact.
     // Never expand any original source dimension or change nonfern placements.
@@ -1754,7 +1762,22 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             plan.FernNewMaxWidth=std::max(plan.FernNewMaxWidth,p.Scale*std::max(D[p.Variant].X,D[p.Variant].Y));
         }
     }
-    if(denseGround&&ecology&&metrics&&metrics->ShadeUnderstory&&!farOnly)AppendShadeUnderstory(plan,seed,sample,Accept,*metrics,crowns,midstory);
+    if(denseGround&&ecology&&metrics&&metrics->HanamiSpringHabitatV8&&!farOnly){
+        // Preserve every canonical placement ID, native variant, root, heel,
+        // parent and seat. Only reduce selected existing fern visual scale.
+        for(auto& p:plan.Items)if(p.Kind==Role::Fern&&p.TargetLengthM==0.){
+            const Site H=sample(p.X,p.Y);
+            if(!HanamiSpringHabitat::Eligible(H))continue;
+            const auto* D=metrics->Scan(p.Kind,p.Variant);if(!D)continue;
+            const double Light=GroundLightAt(p.X,p.Y,H,*metrics,crowns,midstory);
+            const double S=HanamiSpringHabitat::FernScale(p.Scale,std::max(D->WidthM,D->DepthM),Light,Unit(p.Id^0x48414e3801ull));
+            if(S<p.Scale){p.Scale=S;++plan.HanamiV8FernAdjusted;}
+        }
+        // Still the same canonical owners, caps and signed cells; create
+        // low shade children before the separate open-meadow sward budget.
+        AppendShadeUnderstory(plan,seed,sample,Accept,*metrics,crowns,midstory);
+        AppendGrassSward(plan,seed,sample,Accept,*metrics,crowns,midstory);
+    }else if(denseGround&&ecology&&metrics&&metrics->ShadeUnderstory&&!farOnly)AppendShadeUnderstory(plan,seed,sample,Accept,*metrics,crowns,midstory);
     if(denseGround&&ecology&&metrics&&metrics->ShadeCoverage&&!farOnly)PlanShadeCoverage(plan,seed,sample,Accept,*metrics,crowns,midstory);
     std::sort(plan.Items.begin(),plan.Items.end(),[](const Placement& a,const Placement& b){return a.Id<b.Id;});
     return plan;
