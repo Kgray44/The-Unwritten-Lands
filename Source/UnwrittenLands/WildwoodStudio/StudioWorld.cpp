@@ -56,6 +56,7 @@
 #include "StudioCC0TrialNative.h"
 #include "StudioCC0ProductionTextures.h"
 #include "StudioBermudaTrialNative.h"
+#include "StudioRiverDryNative.h"
 #include "StudioShrubOpticalNative.h"
 #include "StudioHanamiThe8FloorNative.h"
 #include "Math/RotationMatrix.h"
@@ -110,6 +111,7 @@ struct FWildwoodStudioRun
     WildwoodStudio::FStudioCC0Trial CC0Trial;
     WildwoodStudio::FStudioCC0ProductionTextures CC0Textures;
     WildwoodStudio::FStudioBermudaTrial BermudaTrial;
+    WildwoodStudio::RiverSuccession::FStudioRiverDryOwner RiverDry;
     WildwoodStudio::ShrubPopulation::FOwner ShrubPopulation;
     TMap<FIntPoint,WildwoodStudio::Ecology::Shrub03::PlanDiagnostics> ShrubOpportunities;
     using FTileMap=TMap<FIntPoint,TUniquePtr<WildwoodStudio::ForestArt::FNativeTile>>;
@@ -615,6 +617,7 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
     Tiles.Add(Key,MoveTemp(Tile));
     Run.PhotoRelief.Remember(Key,Canopy,Plan);
     Run.BermudaTrial.Remember(Key,Canopy,Plan);
+    Run.RiverDry.Remember(Key,Canopy,Plan);
     if(!Canopy&&Run.Crowns.HanamiSpringHabitatV8){
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_V8_GROUND_TILE tile=%d,%d fern_reduced=%u open_sward=%u shade_children=%u shade_requested=%u canopy_owner=1 existing_native_sources=1 actual_registered=1 optical_cover=0"),Key.X,Key.Y,Plan.HanamiV8FernAdjusted,Plan.GrassSwardAccepted,Plan.ShadeUnderstoryAccepted,Plan.ShadeUnderstoryRequested);
     }
@@ -724,6 +727,7 @@ bool AIsland::BuildStudio()
     }
     if(WildwoodStudio::HanamiMappedV4Requested()||WildwoodStudio::HanamiMappedV5Requested()||WildwoodStudio::HanamiMappedV6Requested()||WildwoodStudio::HanamiMappedV7Requested()){Run.Crowns.YoshinoInteriorCohorts=WildwoodStudio::HanamiMappedV7Requested();Run.Crowns.YoshinoConnectedGroves=WildwoodStudio::HanamiMappedV6Requested()||Run.Crowns.YoshinoInteriorCohorts;Run.Crowns.YoshinoRootedMicrocells=WildwoodStudio::HanamiMappedV5Requested()||Run.Crowns.YoshinoConnectedGroves;const auto& Crown=Run.Field.GetRosewaterLayout().IslandCrown;Run.Crowns.YoshinoLandmark=true;Run.Crowns.YoshinoLandmarkX=Crown.X;Run.Crowns.YoshinoLandmarkY=Crown.Y;}
     if(!Run.ShrubPopulation.Begin(*this,Run.Crowns.CC0Production)){UE_LOG(LogTemp,Error,TEXT("STUDIO_SHRUB_POPULATION_FAIL exact private variant approval, scope or graph unavailable"));return false;}
+    if(!Run.RiverDry.Begin(*this,Run.Crowns.CC0Production)){UE_LOG(LogTemp,Error,TEXT("STUDIO_RIVERROCK_LIVE_FAIL exact private gravel approval unavailable"));return false;}
     if(!Run.BermudaTrial.Begin(*this,Run.Crowns.CC0Production)){UE_LOG(LogTemp,Error,TEXT("STUDIO_BERMUDA_FAILED exact private approval, scope or asset/render UV unavailable"));return false;}
 #if UE_BUILD_DEVELOPMENT && !WITH_EDITOR
     if(FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioCookProof"))&&FApp::IsUnattended()){
@@ -1141,6 +1145,7 @@ void AIsland::AdvanceStudio(float Delta)
             else Run.GroundLife.ReleaseArt(*It.Value());
             Run.PhotoRelief.Forget(*this,It.Key(),&Tiles==&Run.CanopyTiles);
             Run.BermudaTrial.Forget(*this,It.Key(),&Tiles==&Run.CanopyTiles);
+            Run.RiverDry.Forget(*this,It.Key(),&Tiles==&Run.CanopyTiles);
             WildwoodStudio::ForestArt::RetireTile(*this,*It.Value());It.RemoveCurrent();return true;
         }
         return false;
@@ -1259,6 +1264,7 @@ void AIsland::AdvanceStudio(float Delta)
     }
     if(Trim(Run.NearTiles,NearRadius+2)||Trim(Run.CanopyTiles,CanopyRadius+2))return;
     if(BuildNearest(true,2)||BuildNearest(false,2))return;
+    if(Run.RiverDry.Active&&Surface)Run.RiverDry.Advance(*this,*Surface,FVector2D(Local.X*.01,Local.Y*.01),Run.SpawnM,Run.SpawnYaw,Now,Run.PopulationSeed,Run.Field,Run.Mesh,Run.NearTiles,Run.CanopyTiles);
     if(Run.StableStreamPacing&&StableMoving){
         namespace Pace=WildwoodStudio::StableStreaming;
         const bool NearReady=Pace::Complete(Focus.X,Focus.Y,Pace::NearSafe,Bound,[&](int X,int Y){return Run.NearTiles.Contains(FIntPoint(X,Y));});
@@ -1369,6 +1375,7 @@ void AIsland::EndStudio()
     if(!StudioRun)return;
     StudioRun->FinishCanopyPlanning();
     StudioRun->ShrubPopulation.End(*this);
+    StudioRun->RiverDry.End(*this);
     StudioRun->BermudaTrial.End(*this);
     StudioRun->PhotoRelief.End(*this);
     StudioRun->Microclimate.End(*this);

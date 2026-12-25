@@ -1,0 +1,84 @@
+#pragma once
+#include "StudioRiverNativeForms.h"
+#include "StudioRiverOpenGravel.h"
+namespace WildwoodStudio::RiverSuccession {
+inline constexpr unsigned DryTileCap=2,DryResidentTileCap=9;
+struct QualifiedForm{
+ unsigned Id=0;Form Kind=Form::ReferenceOnly;NativeEnvelope Envelope;
+ double MinX=0.,MaxX=0.,MinY=0.,MaxY=0.,MaxZ=0.;
+ bool OwnerReview=false,OpticalReview=false,FullNativeGeometry=false,DrySupportReview=false,OpenSheetReview=false;
+ std::vector<OccupiedColumn> Columns;
+ bool Valid()const{
+  const bool Base=Id&&OwnerReview&&OpticalReview&&FullNativeGeometry&&DrySupportReview&&
+    (Kind==Form::GravelSheet||Kind==Form::LowStoneAggregate||Kind==Form::ReliefStoneAggregate)&&ReferenceEnvelope(Kind,Envelope)&&
+    std::isfinite(MinX+MaxX+MinY+MaxY+MaxZ)&&MaxX>MinX&&MaxY>MinY&&Columns.size()>=12&&Columns.size()<=512&&
+    std::abs(MaxX-MinX-Envelope.SpanXM)<.02&&std::abs(MaxY-MinY-Envelope.SpanYM)<.02&&
+    std::all_of(Columns.begin(),Columns.end(),[&](const OccupiedColumn&p){return std::isfinite(p.X+p.Y+p.Upper+p.Lower)&&p.X>=MinX&&p.X<=MaxX&&p.Y>=MinY&&p.Y<=MaxY&&p.Upper>=p.Lower&&p.Upper<=MaxZ+.005;});
+  if(!Base)return false;
+  if(OpenSheetReview)return Id<=3&&Kind==Form::GravelSheet&&Columns.size()>=64&&std::all_of(Columns.begin(),Columns.end(),[](const OccupiedColumn& P){return std::abs(P.Upper-P.Lower)<=.0001;})&&MarkNativeSheetRim(Columns,Envelope).size()==Columns.size();
+  return std::all_of(Columns.begin(),Columns.end(),[](const OccupiedColumn& P){return P.Upper>P.Lower;});
+ }
+ double Radius()const{return std::hypot(std::max(std::abs(MinX),std::abs(MaxX)),std::max(std::abs(MinY),std::abs(MaxY)));}
+};
+struct DryPlacement {std::uint64_t Id=0;unsigned FormId=0;double X=0.,Y=0.,Z=0.,Yaw=0.,Radius=0.,MaxCrest=0.;bool OpenSheet=false;ThinSheetAxis XAxis,YAxis,Normal;};
+struct DryPlan{unsigned Habitat=0,ClearanceRejected=0,SupportRejected=0,CrestRejected=0;std::vector<DryPlacement> Seats;};
+inline std::uint64_t Mix64(std::uint64_t q){q^=q>>30;q*=0xbf58476d1ce4e5b9ull;q^=q>>27;q*=0x94d049bb133111ebull;return q^(q>>31);}
+inline double Rand01(std::uint64_t q){return double(Mix64(q)>>11)*0x1.0p-53;}
+template<class HabitatSample,class PhysicalSample,class Clear>
+DryPlan PlanDryTile(std::uint64_t Seed,int TX,int TY,const std::vector<QualifiedForm>& forms,const HabitatSample& habitat,const PhysicalSample& sample,const Clear& clear){
+ DryPlan out;if(TX< -16||TY< -16||TX>=16||TY>=16||forms.empty()||forms.size()>24)return out;
+ if(!std::all_of(forms.begin(),forms.end(),[](const QualifiedForm& f){return f.Valid();}))return out;
+ std::vector<const QualifiedForm*> Sorted;for(const auto& F:forms)Sorted.push_back(&F);
+ std::sort(Sorted.begin(),Sorted.end(),[](const auto* a,const auto* b){return a->Id<b->Id;});
+ for(std::size_t I=1;I<Sorted.size();++I)if(Sorted[I-1]->Id==Sorted[I]->Id)return out;
+ const std::size_t Count=std::max<std::size_t>(1,Sorted.size());
+ std::vector<std::vector<ThinSheetPoint>> Sheets;Sheets.reserve(Sorted.size());
+ for(const auto* F:Sorted)Sheets.push_back(F->OpenSheetReview?MarkNativeSheetRim(F->Columns,F->Envelope):std::vector<ThinSheetPoint>{});
+ const auto Key=Mix64(Seed^0xe82b5b01dff43127ull^(std::uint64_t(std::uint32_t(TX))<<32)^std::uint32_t(TY));
+ for(unsigned slot=0;slot<16&&out.Seats.size()<DryTileCap;++slot){
+  const auto H=Mix64(Key+std::uint64_t(slot)*0x9e3779b97f4a7c15ull);
+  const double X=16.*TX+2.+4.*double(slot%4)+(Rand01(H^17)-.5)*1.1,Y=16.*TY+2.+4.*double(slot/4)+(Rand01(H^29)-.5)*1.1;
+  const auto C=habitat(X,Y);const auto W=DryBankOpportunity(C,Rand01(H^43),Rand01(H^47));
+  if(W.Gravel<=.04&&W.LowStone<=.04&&W.ReliefStone<=.04)continue;++out.Habitat;
+  for(std::size_t j=0;j<Sorted.size();++j){
+   const std::size_t FormIndex=(std::size_t(H%Count)+j)%Count;const auto& F=*Sorted[FormIndex];
+   const double Weight=F.Kind==Form::GravelSheet?W.Gravel:F.Kind==Form::LowStoneAggregate?W.LowStone:W.ReliefStone;
+   if(Weight<.04||Rand01(H^Mix64(F.Id))>Weight)continue;
+   const double Radius=F.Radius()+.35;
+   // Stable cross-tile nonoverlap by entire source pivot-relative envelope.
+   if(Radius>3.8||X-Radius<16.*TX||X+Radius>16.*(TX+1)||Y-Radius<16.*TY||Y+Radius>16.*(TY+1)||!clear(X,Y,Radius)){
+    ++out.ClearanceRejected;continue;
+   }
+   if(std::any_of(out.Seats.begin(),out.Seats.end(),[&](const DryPlacement&P){return std::hypot(X-P.X,Y-P.Y)<Radius+P.Radius;})){++out.ClearanceRejected;continue;}
+   const double Yaw=Rand01(H^61)*6.283185307179586;
+   const auto SmallClear=[&](double A,double B){return clear(A,B,.04);};
+   RockSeat Fit;ThinSheetSeat Sheet;
+   if(F.OpenSheetReview){
+    Sheet=SeatOpenGravel(F.Envelope,Sheets[FormIndex],X,Y,Yaw,sample,SmallClear);
+    if(!Sheet.Valid){++out.SupportRejected;continue;}
+    Fit={true,Sheet.Z,Sheet.MaxRimGap,Sheet.MaxBurial,Sheet.VisibleInterior};
+   }else Fit=SeatDryScan(F.Envelope,F.Kind,F.Columns,X,Y,Yaw,sample,SmallClear);
+   if(!Fit.Valid){++out.SupportRejected;continue;}
+   // No collision on these cosmetic trials: hold any exposed ledge/hazard taller
+   // than 10cm even if source contact is otherwise plausible. Use the actual
+   // top contour's conservative global height over the whole source rectangle.
+   double Crest=0.;bool Dry=true;const double Co=std::cos(Yaw),Si=std::sin(Yaw);
+   const unsigned NX=unsigned(std::ceil((F.MaxX-F.MinX)/.20)),NY=unsigned(std::ceil((F.MaxY-F.MinY)/.20));
+   if(!NX||!NY||NX>40||NY>40){++out.SupportRejected;continue;}
+   for(unsigned V=0;V<=NY&&Dry;++V)for(unsigned U=0;U<=NX;++U){
+    const double A=F.MinX+(F.MaxX-F.MinX)*U/NX,B=F.MinY+(F.MaxY-F.MinY)*V/NY;
+    const double PX=F.OpenSheetReview?X+Sheet.XAxis.X*A+Sheet.YAxis.X*B+Sheet.Normal.X*F.MaxZ:X+Co*A-Si*B;
+    const double PY=F.OpenSheetReview?Y+Sheet.XAxis.Y*A+Sheet.YAxis.Y*B+Sheet.Normal.Y*F.MaxZ:Y+Si*A+Co*B;
+    const auto Q=sample(PX,PY);
+    if(!Q.Valid||Q.Wet||Q.Channel||Q.DepthM>.001||Q.NZ<=.02||std::hypot(Q.NX,Q.NY)/Q.NZ>.30){Dry=false;break;}
+    const double Top=F.OpenSheetReview?Sheet.XAxis.Z*A+Sheet.YAxis.Z*B+Sheet.Normal.Z*F.MaxZ:F.MaxZ;
+    Crest=std::max(Crest,Fit.Z+Top-Q.HeightM);
+   }
+   if(!Dry){++out.SupportRejected;continue;}if(Crest>.10){++out.CrestRejected;continue;}
+   const auto Id=Mix64(Key^Mix64(std::uint64_t(slot)+0x52495645524f434bull)^Mix64(F.Id));if(!Id)continue;
+   out.Seats.push_back({Id,F.Id,X,Y,Fit.Z,Yaw,Radius,Crest,F.OpenSheetReview,Sheet.XAxis,Sheet.YAxis,Sheet.Normal});break;
+  }
+ }
+ return out;
+}
+}
