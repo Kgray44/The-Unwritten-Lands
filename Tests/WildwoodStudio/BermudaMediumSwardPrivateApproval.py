@@ -15,6 +15,14 @@ EXPECTED={
 'Content/Foundry/StudioMeadowPrototype/BermudaPatch/MediumSward/M_BermudaMediumSwardRootWind.uasset',
 *('Content/Foundry/StudioMeadowPrototype/BermudaPatch/MediumSward/SM_BermudaMediumSwardRootUV_CPU_'+x+'.uasset' for x in ('00','01'))}
 
+# Historical author-stage geometry/base material were not runtime dependencies.
+# Preserve complete donor provenance but never require/copy unused intermediates.
+HISTORICAL={
+'Content/Foundry/StudioMeadowPrototype/BermudaPatch/SM_BermudaPatchNative.uasset',
+'Content/Foundry/StudioMeadowPrototype/BermudaPatch/SM_BermudaPatchRootUV.uasset',
+'Content/Foundry/StudioMeadowPrototype/grass_bermuda_01/Materials/M_grass_bermuda_01.uasset'}
+RUNTIME=EXPECTED-HISTORICAL
+
 def req(x,m):
  if not x:raise RuntimeError(m)
 def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
@@ -29,7 +37,11 @@ def plan(result,result_sha,source_plan,plan_sha,runtime):
  req(set(x['package'] for x in q['files'])==EXPECTED and len(q['files'])==13,'exact 13 source/material packages')
  files=[]
  for row in q['files']:
-  path=runtime/row['package'];exact(path,row['sha256']);exact(STAGE/row['package'],row['sha256']);req(path.stat().st_size==row['bytes'],'exact transferred package size');files.append({**row,'sha1':hashlib.sha1(path.read_bytes()).hexdigest()})
+  exact(STAGE/row['package'],row['sha256'])
+  path=runtime/row['package']
+  if row['package'] in HISTORICAL:continue # native author evidence only, not runtime dependency
+  exact(path,row['sha256']);req(path.stat().st_size==row['bytes'],'exact transferred package size');files.append({**row,'sha1':hashlib.sha1(path.read_bytes()).hexdigest()})
+ req(len(files)==10 and set(r['package'] for r in files)==RUNTIME,'exact seven existing carrier and three new actual packages')
  parts=[]
  for i,(row,n) in enumerate(zip(p['parts'],q['proof'])):
   raw=Path(row['spec_path']);exact(raw,row['spec_sha256']);s=read(raw);roots=s['roots'];count=s['stats']['roots'];t=s['stats']['triangles'];req(n['package']==s['package']+'.'+s['name'] and n['geometry']['triangles']==t and n['geometry']['corners']==3*t and n['geometry']['distinct_positions']==s['source_vertices'] and n['geometry']['max_position_cm']<=.00002 and n['geometry']['max_uv0_error']<=.000002 and n['geometry']['max_normal_1_minus_dot']<=.00001 and n['root_count']==n['zero_height_roots']==len(roots)==count and n['allow_cpu_access'] and n['root_denominator']==DEN and n['max_root_uv_error']<=2.e-7 and abs(n['native_static_radius_m']-s['native_static_radius_m'])<=2.e-7 and n['clearance_radius_m']==s['native_clearance_radius_m'],'all actual native geometry/source root proof')
@@ -37,7 +49,7 @@ def plan(result,result_sha,source_plan,plan_sha,runtime):
   parts.append(dict(variant=i,triangles=t,static_radius_m=n['native_static_radius_m'],clearance_radius_m=n['clearance_radius_m'],source_spec_sha256=row['spec_sha256'],roots=roots))
  return dict(status='PRIVATE_MEDIUM_SWARD_NATIVE_FRESH_OPT_IN_ONLY',fresh_result_sha256=result_sha,source_plan_sha256=plan_sha,fresh_native_receipt_sha256=v['fresh_receipt_sha256'],files=files,parts=parts,actual_runtime_cpu_render_buffer=False,actual_rendered_motion=False,default_enable=False,release_eligible=False)
 def header(doc,receipt_bytes):
- lines=['#pragma once','#include "CoreMinimal.h"','#include "BermudaMediumSwardPilot.h"','namespace WildwoodStudio::BermudaMediumSwardApproved','{',f'inline constexpr TCHAR ReceiptSHA1[]=TEXT("{hashlib.sha1(receipt_bytes).hexdigest()}");',f'inline constexpr TCHAR ReceiptSHA256[]=TEXT("{hashlib.sha256(receipt_bytes).hexdigest()}");','inline constexpr unsigned SealCount=13;','struct Seal {const TCHAR* File;const TCHAR* SHA1;};','inline constexpr Seal Seals[13]={']
+ lines=['#pragma once','#include "CoreMinimal.h"','#include "BermudaMediumSwardPilot.h"','namespace WildwoodStudio::BermudaMediumSwardApproved','{',f'inline constexpr TCHAR ReceiptSHA1[]=TEXT("{hashlib.sha1(receipt_bytes).hexdigest()}");',f'inline constexpr TCHAR ReceiptSHA256[]=TEXT("{hashlib.sha256(receipt_bytes).hexdigest()}");','inline constexpr unsigned SealCount=10;','struct Seal {const TCHAR* File;const TCHAR* SHA1;};','inline constexpr Seal Seals[10]={']
  for row in doc['files']:lines.append(f'    {{TEXT("{row["package"]}"),TEXT("{row["sha1"]}")}},')
  lines+=['};','inline Ecology::BermudaMediumSwardPilot::Source Source(){','    Ecology::BermudaMediumSwardPilot::Source Data;Data.SourceGeometryVerified=true;Data.SourceRootSeparationVerified=true;']
  for p in doc['parts']:

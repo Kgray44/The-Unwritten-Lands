@@ -650,10 +650,10 @@ bool FStudioBermudaTrial::BeginMedium(const FString& Dir)
     namespace G=Ecology::BermudaMediumSwardPilot;
     constexpr TCHAR Prefix[]=TEXT("WayfinderTest-Studio-Coverage-Bermuda-MediumSward-");
     constexpr TCHAR MediumPath[]=TEXT("/Game/Foundry/StudioMeadowPrototype/BermudaPatch/MediumSward/M_BermudaMediumSwardRootWind.M_BermudaMediumSwardRootWind");
-    if(!FPaths::GetCleanFilename(Dir).StartsWith(Prefix)||BermudaMediumSwardApproved::SealCount!=13||FCString::Strlen(BermudaMediumSwardApproved::ReceiptSHA256)!=64||
+    if(!FPaths::GetCleanFilename(Dir).StartsWith(Prefix)||BermudaMediumSwardApproved::SealCount!=10||FCString::Strlen(BermudaMediumSwardApproved::ReceiptSHA256)!=64||
        !Match(Dir/TEXT("StudioBermudaMediumSwardRuntimeAdmission.json"),BermudaMediumSwardApproved::ReceiptSHA1))return false;
     TSet<FString> Allowed;for(const auto* P:ExactFiles)Allowed.Add(P);
-    for(const auto* P:{TEXT("Content/Foundry/StudioMeadowPrototype/BermudaPatch/SM_BermudaPatchNative.uasset"),TEXT("Content/Foundry/StudioMeadowPrototype/BermudaPatch/SM_BermudaPatchRootUV.uasset"),TEXT("Content/Foundry/StudioMeadowPrototype/grass_bermuda_01/Materials/M_grass_bermuda_01.uasset"),TEXT("Content/Foundry/StudioMeadowPrototype/BermudaPatch/MediumSward/M_BermudaMediumSwardRootWind.uasset"),TEXT("Content/Foundry/StudioMeadowPrototype/BermudaPatch/MediumSward/SM_BermudaMediumSwardRootUV_CPU_00.uasset"),TEXT("Content/Foundry/StudioMeadowPrototype/BermudaPatch/MediumSward/SM_BermudaMediumSwardRootUV_CPU_01.uasset")})Allowed.Add(P);
+    for(const auto* P:{TEXT("Content/Foundry/StudioMeadowPrototype/BermudaPatch/MediumSward/M_BermudaMediumSwardRootWind.uasset"),TEXT("Content/Foundry/StudioMeadowPrototype/BermudaPatch/MediumSward/SM_BermudaMediumSwardRootUV_CPU_00.uasset"),TEXT("Content/Foundry/StudioMeadowPrototype/BermudaPatch/MediumSward/SM_BermudaMediumSwardRootUV_CPU_01.uasset")})Allowed.Add(P);
     TSet<FString> Seen;for(const auto& Seal:BermudaMediumSwardApproved::Seals){if(!Seal.File)return false;const FString File=Seal.File;if(!Allowed.Contains(File)||Seen.Contains(File)||!Match(FPaths::ProjectDir()/File,Seal.SHA1))return false;Seen.Add(File);}
     if(Seen.Num()!=Allowed.Num())return false;
     MediumData=BermudaMediumSwardApproved::Source();if(!G::Valid(MediumData))return false;

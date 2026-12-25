@@ -1,7 +1,7 @@
 import unittest
 from pathlib import Path
 from BermudaMediumSwardEvidence import inspect
-from BermudaMediumSwardPrivateApproval import header,EXPECTED
+from BermudaMediumSwardPrivateApproval import header,RUNTIME
 PIN='a'*64;I='0000000000000001'
 DOC={'parts':[{'roots':[0,1],'triangles':10},{'roots':[0],'triangles':8}]}
 ROUTE={'transect':{'residents':{i:{'xy':'0,0'} for i in range(5)}}}
@@ -22,8 +22,8 @@ class TestMediumRuntime(unittest.TestCase):
             with self.subTest(old=old):
                 with self.assertRaises(RuntimeError):inspect(FIX.replace(old,new),ROUTE,DOC,PIN)
     def test_private_header_format_only(self):
-        doc={'files':[dict(package=p,sha1='0'*40) for p in sorted(EXPECTED)],'parts':[{'variant':0,'triangles':10,'static_radius_m':.5,'clearance_radius_m':.503,'roots':[{'ordinal':0,'nominal_m':[0,0],'actual_bottom_m':[[0,0]]}]}]}
-        text=header(doc,b'fixture');self.assertIn('SealCount=13',text);self.assertIn('Data.Part[0]={0,10,0.5,',text);self.assertIn('{0,{0,0,0,0}},',text)
+        doc={'files':[dict(package=p,sha1='0'*40) for p in sorted(RUNTIME)],'parts':[{'variant':0,'triangles':10,'static_radius_m':.5,'clearance_radius_m':.503,'roots':[{'ordinal':0,'nominal_m':[0,0],'actual_bottom_m':[[0,0]]}]}]}
+        text=header(doc,b'fixture');self.assertIn('SealCount=10',text);self.assertIn('Data.Part[0]={0,10,0.5,',text);self.assertIn('{0,{0,0,0,0}},',text)
     def test_source_scope(self):
         root=Path(__file__).resolve().parents[2]/'Source/UnwrittenLands/WildwoodStudio';s=(root/'StudioBermudaTrialNative.cpp').read_text();h=(root/'BermudaMediumSwardSources.h').read_text();route=(root/'StudioRoute.h').read_text()
         for v in ['ReadNativeAlternativeBuffer<G::RootDenominator>','MediumProjectedRoots(Part,Pose(Seat.Pose))','MediumProjectedRoots(MediumData.Part[S.Variant],T,&Index)','2*S.Roots','StudioBermudaMediumSwardRuntimeAdmission.json','MediumCandidates.Remove(A);MediumSeats.Remove(A);MediumTried.Remove(A)']:self.assertIn(v,s)
