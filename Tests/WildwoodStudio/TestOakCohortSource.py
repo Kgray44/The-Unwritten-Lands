@@ -6,10 +6,10 @@ class OakSource(unittest.TestCase):
   p=(ROOT/"Source/UnwrittenLands/WildwoodStudio/ForestArt.h").read_text(encoding="utf8")
   n=(ROOT/"Source/UnwrittenLands/WildwoodStudio/ForestArtNative.cpp").read_text(encoding="utf8")
   r=(ROOT/"Source/UnwrittenLands/WildwoodStudio/StudioRoute.h").read_text(encoding="utf8")
-  self.assertIn("GroundCelandine,OakCohort,Count",p);self.assertIn("if(geological&&metrics->OakCohort)",p)
-  self.assertIn("crowns.insert(crowns.end(),Extra.begin(),Extra.end())",p);self.assertIn("if(c.Kind==Role::OakCohort)continue",p)
+  self.assertIn("GroundCelandine,OakCohort,Yoshino,Count",p);self.assertIn("if(geological&&metrics->OakCohort)",p)
+  self.assertIn("crowns.insert(crowns.end(),Extra.begin(),Extra.end())",p);self.assertIn("if(c.Kind==Role::OakCohort||c.Kind==Role::Yoshino)continue",p)
   self.assertIn("ApprovedWoodProfile",n);self.assertIn("actual_trunk_query=1 mesh_query=0",n);self.assertIn("ProviderFor",n);self.assertIn("AdmitOakCohort(Measured,Error,Wind)",n);self.assertNotIn("AdmitOakCohort(Measured,Error)",n)
-  self.assertIn("if(PveGapSurveyRequested()||OakCohortRequested())return false",r)
+  self.assertIn("if(PveGapSurveyRequested()||OakCohortRequested()||HanamiYoshinoRequested())return false",r)
  def test_unapproved(self):
   p=OakProof()
   with self.assertRaises(ValueError):p.line("STUDIO_OAK_COHORT_TILE tile=0,0 sampled=9 habitat=1 clearance_rejected=0 accepted=1")
