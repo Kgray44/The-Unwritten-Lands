@@ -756,7 +756,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         int32 Near=0,Canopy=0;
         // Full 4/8-radius gate around actual player/camera seat, not the
         // nearby nominal probe which may cross a signed tile boundary.
-        if(FVector2D::DistSquared(FVector2D(ActualLocal.X,ActualLocal.Y),Anchor.LocalM)>3.3*3.3)return Fail(TEXT("actual seat left requested terrain neighborhood"));
+        if(FVector2D::DistSquared(FVector2D(ActualLocal.X,ActualLocal.Y),Anchor.LocalM)>FMath::Square(Region==3&&FParse::Param(Args,TEXT("StudioRockShelfSiteWitness"))?.10:3.3))return Fail(TEXT("actual seat left requested terrain neighborhood"));
         if(!Site->StudioCoverageResident(FVector2D(ActualLocal.X,ActualLocal.Y),Near,Canopy))return true;
         if(!ResidentReseated){
             FVector Seat;if(!Site->StudioCoverageSeat(Anchor.LocalM,Walker,Seat))return Fail(TEXT("actual collision after resident art"));
@@ -772,7 +772,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     case 2:
         if(!Grounded()||GFrameCounter<ResidentFrame+180)return true;
         {const FVector ActualLocal=Site->GetActorTransform().InverseTransformPosition(Walker->GetActorLocation())*.01;
-         if(FVector2D::DistSquared(FVector2D(ActualLocal.X,ActualLocal.Y),Anchor.LocalM)>3.3*3.3)return Fail(TEXT("settled seat left requested terrain neighborhood"));}
+         if(FVector2D::DistSquared(FVector2D(ActualLocal.X,ActualLocal.Y),Anchor.LocalM)>FMath::Square(Region==3&&FParse::Param(Args,TEXT("StudioRockShelfSiteWitness"))?.10:3.3))return Fail(TEXT("settled seat left requested terrain neighborhood"));}
         if(!WideDiagnosticsDone){const FString Stage=FString(TEXT("Coverage"))+Names[Region];
         if(!Site->StudioGroundTextureReadback(Stage,false)||!IsCaptureReady(TEXT("Wide")))return true;
         if(!Site->StudioCoverageArtWitness(Anchor,Names[Region]))return Fail(TEXT("actual resident terrain/asset seat witness missing"));
