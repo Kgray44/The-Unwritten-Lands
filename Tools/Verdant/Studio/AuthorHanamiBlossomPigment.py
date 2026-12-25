@@ -39,15 +39,27 @@ SETTINGS=("srgb","compression_settings","compression_no_alpha","max_texture_size
 def settings(t):return {k:str(t.get_editor_property(k)) for k in SETTINGS}
 def tags(t):
     keys=("Dimensions","HasAlphaChannel","Format","SourceFormat","IsSourceValid","PowerOfTwoMode","MipGenSettings","MaxTextureSize")
+    reg=u.AssetRegistryHelpers.get_asset_registry();reg.scan_paths_synchronous([t.get_path_name().rsplit("/",1)[0]],True)
     v={str(k):str(x) for k,x in ea.get_tag_values(t.get_path_name()).items()}
+    assert all(k in v and v[k] not in ("","Unknown","PF_Unknown") for k in keys)
     result={k:v[k] for k in keys}
     assert result["Dimensions"]=="4096x4096" and result["IsSourceValid"]=="True" and result["HasAlphaChannel"]=="True"
-    assert t.blueprint_get_size_x()==t.blueprint_get_size_y()==4096
+    x=getattr(t,"blueprint_get_size_x",None) or getattr(t,"get_size_x",None)
+    y=getattr(t,"blueprint_get_size_y",None) or getattr(t,"get_size_y",None)
+    assert callable(x) and callable(y) and x()==y()==4096
     return result
 def stable_tags(t):
     # Compare genuine synchronous platform state, never normalize format.
-    a=tags(t);b=tags(t);assert a==b
-    return a
+    world=u.get_editor_subsystem(u.UnrealEditorSubsystem).get_editor_world()
+    rows=[]
+    for i in range(3):
+        assert u.SystemLibrary.get_console_variable_string_value("Editor.AsyncTextureCompilation")=="0" and u.SystemLibrary.get_console_variable_int_value("Editor.AsyncTextureCompilation")==0
+        u.SystemLibrary.execute_console_command(world,"Editor.AsyncTextureCompilationFinishAll")
+        assert u.SystemLibrary.get_console_variable_int_value("Editor.AsyncTextureCompilation")==0
+        row=tags(t);rows.append(row)
+        u.log("STUDIO_HANAMI_PIGMENT_SETTLED_NATIVE "+json.dumps(dict(texture=t.get_path_name(),sample=i,tags=row),sort_keys=True))
+    assert rows[0]==rows[1]==rows[2]
+    return rows[0]
 source_settings=settings(source_texture);source_tags=stable_tags(source_texture)
 def sig(mi):
     assert mi.get_editor_property("parent").get_path_name()==parent
