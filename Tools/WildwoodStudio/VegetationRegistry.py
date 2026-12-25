@@ -7,7 +7,7 @@ from collections import Counter
 STAGES=("owned","downloaded","imported","reopened","integrated","rendered","qualified","preview")
 LAYERS={
 "A":("emergent",("tree",)),"B":("mature-canopy",("tree",)),"C":("secondary-canopy",("tree",)),
-"D":("saplings-understory",("sapling","shrub")),"E":("herbaceous",("fern","grass","flower","berry","nettle")),
+"D":("saplings-understory",("sapling","shrub")),"E":("herbaceous",("fern","grass","flower","berry","nettle","forb","emergent-herb")),
 "F":("ground-cover",("moss","litter","needle","soil","grass")),"G":("physical-features",("stick","log","root","stone","stump")),
 "H":("atmospheric-detail",("leaf","pollen","seed","moisture","wildlife"))}
 ROLE_LAYER={"Spruce":("A","B","C"),"Aspen":("A","B","C"),"SpruceYoung":("C","D"),"AspenYoung":("C","D"),"AlderYoung":("D",),
