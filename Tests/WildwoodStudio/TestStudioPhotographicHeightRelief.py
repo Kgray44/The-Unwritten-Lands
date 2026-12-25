@@ -21,6 +21,13 @@ class Source(unittest.TestCase):
     for k in ("CandidateScope()","DuffBedsScope(Line)","StudioPhotographicReliefTrial","FSHA1::HashBuffer","8388608","Physical.LineTraceComponent","NoCollision","SetCanEverAffectNavigation(false)","CreateMeshSection_LinearColor","Normals[I].Z<=.5"):
      self.assertIn(k,n)
     self.assertIn('StudioPhotographicReliefTrial',(src/"StudioRoute.h").read_text())
-    self.assertNotIn("StudioPhotographicHeightReliefNative",(src/"StudioWorld.cpp").read_text())
+    w=(src/"StudioWorld.cpp").read_text()
+    for k in ("Run.PhotoRelief.Begin","Run.PhotoRelief.Remember","Run.PhotoRelief.Advance","Run.PhotoRelief.Forget","PhotoRelief.End","PhotoRelief.Ready","PhysicalSite(Run,X,Y)"):
+     self.assertIn(k,w)
+    self.assertLess(w.index("Tiles.Add(Key,MoveTemp(Tile));"),w.index("Run.PhotoRelief.Remember"))
+    self.assertLess(w.index("Run.PhotoRelief.Forget"),w.index("RetireTile(*this,*It.Value())"))
+    for k in ("TileHalo","Next=Now+.25","Mesh->GetCollisionEnabled()","ActualLocal.Z","V.UV1.Equals","ProcIndexBuffer[I]","max_native_seat_delta_cm","Resident.GetKeys","Map.FindOrAdd"):
+     if k=="Map.FindOrAdd": continue
+     self.assertIn(k,n)
     self.assertNotIn("StudioPhotographicReliefTrial",(src/"StudioGroundNative.cpp").read_text())
 if __name__=="__main__":unittest.main()

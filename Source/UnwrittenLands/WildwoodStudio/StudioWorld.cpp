@@ -21,6 +21,7 @@
 #include "ForestArtNative.h"
 #include "ForestArt.h"
 #include "StudioGroundLifeNative.h"
+#include "StudioPhotographicHeightReliefNative.h"
 #include "StudioLightingStudy.h"
 #include "StudioCC0TrialNative.h"
 #include "StudioCC0ProductionTextures.h"
@@ -65,6 +66,7 @@ struct FWildwoodStudioRun
     WildwoodStudio::ForestArt::CrownMetrics Crowns;
     WildwoodStudio::ForestArt::FStudioWindModeLease WindMode;
     WildwoodStudio::FStudioGroundLife GroundLife;
+    WildwoodStudio::PhotographicRelief::FOwner PhotoRelief;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     WildwoodStudio::SurfaceWind::FTextureOwner LocalAirTexture;
     bool LocalAirTrial=false;
@@ -445,6 +447,7 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
             *WildwoodStudio::SSSTrial::ObjectPath(FernMaterialArm,false),*WildwoodStudio::SSSTrial::ObjectPath(FernMaterialArm,true));
     }
     Tiles.Add(Key,MoveTemp(Tile));
+    Run.PhotoRelief.Remember(Key,Canopy,Plan);
     Run.BermudaTrial.Remember(Key,Canopy,Plan);
     if(!Canopy&&Plan.GrassSwardTier){
         UE_LOG(LogTemp,Display,TEXT("STUDIO_GRASS_SWARD_TILE tile=%d,%d tier=%u target=%u requested=%u actual=%u parents=%u suitable_m2=%.6f ellipse_sum_m2=%.6f ordinary=%d total=%d cap=%u actual_tile_build=1 optical_cover=0"),Key.X,Key.Y,Plan.GrassSwardTier,Plan.GrassSwardTarget,Plan.GrassSwardRequested,Plan.GrassSwardAccepted,Plan.GrassSwardParents,Plan.GrassSwardAreaM2,Plan.GrassSwardEnvelopeM2,int32(Plan.Items.size()-Plan.GrassSwardAccepted),int32(Plan.Items.size()),WildwoodStudio::Ecology::GrassSwardCap(Plan.GrassSwardTier));
@@ -639,6 +642,7 @@ bool AIsland::BuildStudio()
         HydraulicRoles.UnsupportedFaceCount,HydraulicRoles.UnsupportedSteepAreaM2,HydraulicRoles.MaxRapidWidthM,HydraulicRoles.MaxRapidActualWidthM,HydraulicRoles.MaxRapidEdgeOvershootM,HydraulicRoles.MaxRapidCrossGrade,HydraulicRoles.MaxRapidGrade);
     const FIntPoint Key=TileAt(Run.SpawnM);
     if(Surface){const bool GroundLifeReady=Run.GroundLife.Begin(*this,SprayMaterial,*Surface);if(Run.GroundLife.Duff&&!GroundLifeReady)return false;}
+    if(!Run.PhotoRelief.Begin(*this,*ForestSoil))return false;
     const double ArtStarted=FPlatformTime::Seconds();
     // Native assets in the arrival's nearest tiles must all be admitted. No
     // old procedural tree appears if the private palette failed.
@@ -745,7 +749,14 @@ bool AIsland::StudioGroundTextureReadback(const FString& Stage,bool Log) const
                 *Stage,Now,RainAt(Where,Now),GroundWetness(Now),Wind.X,Wind.Y);
         }
     }
-    return ReadyGround&&CC0Ready&&ReadyWater;
+    if(StudioRun->PhotoRelief.Witness&&Log){
+        const auto* Cam=UGameplayStatics::GetPlayerCameraManager(this,0);
+        if(!Cam)return false;
+        const FVector C=Cam->GetCameraLocation();const FRotator R=Cam->GetCameraRotation();
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_PHOTOGRAPHIC_RELIEF_VIEW stage=%s geometry=%s location_cm=%.6f,%.6f,%.6f rotation_deg=%.6f,%.6f,%.6f fov=%.6f trial=%d"),
+            *Stage,*Surface->GeometryKey,C.X,C.Y,C.Z,R.Pitch,R.Yaw,R.Roll,Cam->GetFOVAngle(),int32(StudioRun->PhotoRelief.Active));
+    }
+    return ReadyGround&&CC0Ready&&ReadyWater&&StudioRun->PhotoRelief.Ready(Stage,Log);
 }
 double AIsland::StudioArrivalYaw() const{return StudioRun?StudioRun->SpawnYaw:0.;}
 bool AIsland::StudioArrivalResident(int32& Near,int32& Canopy) const
@@ -790,6 +801,10 @@ void AIsland::AdvanceStudio(float Delta)
     WildwoodStudio::ForestArt::SetStudioWind(*GetWorld(),WindAt(Now));
     const FVector Local=GetActorTransform().InverseTransformPosition(Walker->GetActorLocation());
     const FIntPoint Focus=TileAt(FVector2D(Local.X*.01,Local.Y*.01));
+    if(Run.PhotoRelief.Active&&Surface){
+        const auto Sample=[&](double X,double Y){return PhysicalSite(Run,X,Y);};
+        Run.PhotoRelief.Advance(*this,*Surface,FVector2D(Local.X*.01,Local.Y*.01),Run.SpawnM,Run.SpawnYaw,Now,Run.PopulationSeed,Sample);
+    }
     if(Run.BermudaTrial.Active&&Surface){
         const auto Sample=[&](double X,double Y){return ArtSite(Run,X,Y);};
         Run.BermudaTrial.Advance(*this,*Surface,FVector2D(Local.X*.01,Local.Y*.01),Run.SpawnM,Run.SpawnYaw,Now,Run.PopulationSeed,Run.Crowns,Sample);
@@ -871,6 +886,7 @@ void AIsland::AdvanceStudio(float Delta)
             UE_LOG(LogTemp,Display,TEXT("STUDIO_ART_RETIRE tile=%d,%d canopy=%d pose=%08x ids=%016llx"),It.Key().X,It.Key().Y,int32(&Tiles==&Run.CanopyTiles),It.Value()->PoseDigest,It.Value()->IdDigest);
             if(&Tiles==&Run.NearTiles)Run.GroundLife.RetireTile(It.Key(),*It.Value());
             else Run.GroundLife.ReleaseArt(*It.Value());
+            Run.PhotoRelief.Forget(*this,It.Key(),&Tiles==&Run.CanopyTiles);
             Run.BermudaTrial.Forget(*this,It.Key(),&Tiles==&Run.CanopyTiles);
             WildwoodStudio::ForestArt::RetireTile(*this,*It.Value());It.RemoveCurrent();return true;
         }
@@ -940,6 +956,7 @@ void AIsland::EndStudio()
     StudioRun->FinishCanopyPlanning();
     StudioRun->ShrubPopulation.End(*this);
     StudioRun->BermudaTrial.End(*this);
+    StudioRun->PhotoRelief.End(*this);
     StudioRun->GroundLife.End();
     StudioRun->CC0Trial.End();
     StudioRun->CC0Textures.End();
