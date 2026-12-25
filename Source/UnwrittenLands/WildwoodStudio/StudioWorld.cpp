@@ -35,6 +35,7 @@
 #include "StudioHydraulicWitness.h"
 #include "StudioArrivalPlan.h"
 #include "StudioRoute.h"
+#include "StudioStableStreamPacing.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/Texture2D.h"
 #include "StudioGroundNative.h"
@@ -118,7 +119,9 @@ struct FWildwoodStudioRun
         WildwoodStudio::ForestArt::TilePlan Plan;
         double PlanMs=0.;
     };
-    bool StreamWitness=false,StreamPrefetch=false;
+    bool StreamWitness=false,StreamPrefetch=false,StableStreamPacing=false;
+    WildwoodStudio::StableStreaming::MotionLease StableMotion;
+    double LastStableStreamLog=0.;
     TFuture<FPreparedCanopy> PendingCanopy;
     FIntPoint PendingCanopyKey=FIntPoint::ZeroValue;
     double PendingCanopyIssued=0.;
@@ -243,6 +246,14 @@ bool BeginBiomePopulation(FWildwoodStudioRun& Run,const UWorld* World,const Wild
 #else
                 return false;
 #endif
+            }
+            const TCHAR* StreamArgs=FCommandLine::Get();
+            if(FParse::Param(StreamArgs,TEXT("StudioHanamiStableStreamPacing"))){
+                FString StreamDir;if(!FApp::IsUnattended()||!FParse::Param(StreamArgs,TEXT("WildwoodStudioCoverage"))||!FParse::Param(StreamArgs,TEXT("SaveToUserDir"))||
+                    !FParse::Param(StreamArgs,TEXT("RenderOffscreen"))||!FParse::Value(StreamArgs,TEXT("UserDir="),StreamDir)||
+                    !FPaths::IsSamePath(FPaths::GetPath(StreamDir),TEXT("D:/UnwrittenLands/Tests"))||!FPaths::GetCleanFilename(StreamDir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-")))return false;
+                Run.StableStreamPacing=true;
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_STABLE_STREAM admitted=1 full_near=4 full_canopy=14 moving_near=3 moving_canopy=8 existing_density_unchanged=1 ordinary_defaults_unchanged=1"));
             }
             Run.HanamiWalk=Walk;UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_NATIVE_PLAN approach=%.6f,%.6f grove=%.6f,%.6f bank=%.6f,%.6f wet=%.6f,%.6f meadow=%d geography=rosewater_lake_candidate lake_qualified=0 island_qualified=0 petals_qualified=0"),Walk.Approach.X,Walk.Approach.Y,Walk.Grove.X,Walk.Grove.Y,Walk.Bank.X,Walk.Bank.Y,Walk.WetReach.X,Walk.WetReach.Y,int32(Walk.MeadowFound));return true;}
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SOURCE_STUDY recipe=%s fingerprint=%016llx population_seed=%016llx terrain_seed=%016llx approach_m=%.3f,%.3f grove_m=%.3f,%.3f bank_m=%.3f,%.3f water_m=%.3f,%.3f meadow=%d lineage=%u native_cherry_assets=0 native_walk_qualified=0 lake_qualified=0 island_qualified=0 petals=0 release=0"),UTF8_TO_TCHAR(Data->Name.c_str()),static_cast<uint64>(Run.Biome.Fingerprint()),Run.PopulationSeed,Spec.Seed,Walk.Approach.X,Walk.Approach.Y,Walk.Grove.X,Walk.Grove.Y,Walk.Bank.X,Walk.Bank.Y,Walk.WetReach.X,Walk.WetReach.Y,int32(Walk.MeadowFound),Unwritten::Hanami::YoshinoLineage);
@@ -385,7 +396,7 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
     const bool Precomputed=Prepared&&Canopy&&Prepared->Key==Key&&Prepared->Plan.X==Key.X&&Prepared->Plan.Y==Key.Y;
     auto Plan=Precomputed?MoveTemp(Prepared->Plan):MakeStudioArtPlan(Run,Key,Canopy);
     const double PlanFinished=FPlatformTime::Seconds();
-    if(Run.StreamWitness)UE_LOG(LogTemp,Display,TEXT("STUDIO_STREAM_PLAN frame=%llu tile=%d,%d canopy=%d async=%d pure_ms=%.3f game_plan_ms=%.3f"),
+    if(Run.StreamWitness||Run.StableStreamPacing)UE_LOG(LogTemp,Display,TEXT("STUDIO_STREAM_PLAN frame=%llu tile=%d,%d canopy=%d async=%d pure_ms=%.3f game_plan_ms=%.3f"),
         GFrameCounter,Key.X,Key.Y,int32(Canopy),int32(Precomputed),Precomputed?Prepared->PlanMs:1000.*(PlanFinished-TileStarted),1000.*(PlanFinished-TileStarted));
     // Mandatory parent/child overflow is not a successful partial tile.
     // Optional mass reduction is planned and separately counted.
@@ -421,6 +432,7 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
         UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_FOOTPRINT tile=%d,%d dry=%u rooted=%u any=%u overlap=%u unknown=%u owned_only=1 step_m=1"),Key.X,Key.Y,Coverage.Dry,Coverage.Rooted,Coverage.Any,Coverage.Overlap,Coverage.Unknown);
     }
     auto Tile=MakeUnique<WildwoodStudio::ForestArt::FNativeTile>();FString Error;
+    const double NativeStarted=FPlatformTime::Seconds();double GroundLifeMs=0.;
     if(!WildwoodStudio::ForestArt::BuildTile(Owner,Parent,Plan,*Tile,Error,Run.WindMode)){
         Failed.Add(Key);
         UE_LOG(LogTemp,Error,TEXT("STUDIO_ART failed tile=%d,%d reason=%s"),Key.X,Key.Y,*Error);
@@ -430,6 +442,7 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
         UE_LOG(LogTemp,Error,TEXT("STUDIO_ADAPTIVE_ART rejected tile=%d,%d actual_query_collision_delta_cm=%.6f"),Key.X,Key.Y,Tile->MaxSeatDeltaCm);
         WildwoodStudio::ForestArt::RetireTile(Owner,*Tile);Failed.Add(Key);return false;
     }
+    const double NativeFinished=FPlatformTime::Seconds();
     const double MaxSeat=Tile->MaxSeatDeltaCm;
     if(Run.Biome.Active()){
         const auto Proposal=PopulationSite(Run,(Key.X+.5)*16.,(Key.Y+.5)*16.);
@@ -457,7 +470,7 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
             for(const auto& Art:DuffPhysical)if(PhysicalConflict(Loose,Art))return false;
             return true;
         };
-        if(auto* Physical=Cast<UPrimitiveComponent>(&Parent))Run.GroundLife.BuildTile(Owner,*Physical,Key,Run.PopulationSeed,Sample,ClearLitter,DriftShelters,ClearDuff);
+        if(auto* Physical=Cast<UPrimitiveComponent>(&Parent)){const double GroundStarted=FPlatformTime::Seconds();Run.GroundLife.BuildTile(Owner,*Physical,Key,Run.PopulationSeed,Sample,ClearLitter,DriftShelters,ClearDuff);GroundLifeMs=1000.*(FPlatformTime::Seconds()-GroundStarted);}
         using namespace WildwoodStudio::ForestArt;
         if(Run.Crowns.GroundArtTrial){
             unsigned Branch=0,Tuft=0,Broad=0;
@@ -586,6 +599,9 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
     }
     UE_LOG(LogTemp,Display,TEXT("STUDIO_ART tile=%d,%d canopy=%d placements=%d assemblies=%u max_seat_delta_cm=%.6f"),Key.X,Key.Y,int32(Canopy),int32(Plan.Items.size()),Plan.AcceptedAssemblies,MaxSeat);
     UE_LOG(LogTemp,Display,TEXT("STUDIO_ART_TIME tile=%d,%d canopy=%d build_ms=%.3f"),Key.X,Key.Y,int32(Canopy),1000.*(FPlatformTime::Seconds()-TileStarted));
+    if(Run.StableStreamPacing)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_STREAM_BUILD frame=%llu tile=%d,%d canopy=%d plan_ms=%.3f native_register_seat_ms=%.3f ground_life_ms=%.3f total_ms=%.3f"),
+        GFrameCounter,Key.X,Key.Y,int32(Canopy),1000.*(PlanFinished-TileStarted),1000.*(NativeFinished-NativeStarted),GroundLifeMs,1000.*(FPlatformTime::Seconds()-TileStarted));
+
     if(Run.StreamWitness)UE_LOG(LogTemp,Display,TEXT("STUDIO_STREAM_REGISTER frame=%llu tile=%d,%d canopy=%d ms=%.3f total_game_ms=%.3f"),GFrameCounter,Key.X,Key.Y,int32(Canopy),1000.*(FPlatformTime::Seconds()-PlanFinished),1000.*(FPlatformTime::Seconds()-TileStarted));
     return true;
 }
@@ -935,7 +951,8 @@ bool AIsland::StudioArrivalResident(int32& Near,int32& Canopy) const
     if(!StudioRun||!Ready)return false;
     const auto& Run=*StudioRun;Near=Run.NearTiles.Num();Canopy=Run.CanopyTiles.Num();
     const FIntPoint K=TileAt(Run.SpawnM);constexpr int32 Bound=int32(StudioExtent/16.);
-    for(int32 Y=-8;Y<=8;++Y)for(int32 X=-8;X<=8;++X){
+    const int32 ReadyRadius=Run.StableStreamPacing?WildwoodStudio::StableStreaming::CanopyFull:8;
+    for(int32 Y=-ReadyRadius;Y<=ReadyRadius;++Y)for(int32 X=-ReadyRadius;X<=ReadyRadius;++X){
         const auto N=K+FIntPoint(X,Y);if(N.X< -Bound||N.X>=Bound||N.Y< -Bound||N.Y>=Bound)continue;
         if(!Run.CanopyTiles.Contains(N))return false;
         if(FMath::Max(FMath::Abs(X),FMath::Abs(Y))<=4&&!Run.NearTiles.Contains(N))return false;
@@ -971,6 +988,7 @@ void AIsland::AdvanceStudio(float Delta)
         const auto Sample=[&](double X,double Y){return PopulationSite(Run,X,Y);};
         Run.GroundLife.Tick(*this,*Surface,Run.NearTiles,*Character,Sample,Delta,Now,GroundWetness(Now),RainAt(Walker->GetActorLocation(),Now),Run.CC0Trial.Active?&Run.CC0Trial.ContactGroups:nullptr,&Run.CanopyTiles);
     }
+    const bool StableMoving=Run.StableStreamPacing&&Run.StableMotion.Update(Now,Walker->GetVelocity().Size2D());
     if(Now<Run.NextTile)return;
     Run.NextTile=Now+.025;
     WildwoodStudio::ForestArt::SetStudioWind(*GetWorld(),WindAt(Now));
@@ -1077,6 +1095,20 @@ void AIsland::AdvanceStudio(float Delta)
     }
     if(Trim(Run.NearTiles,NearRadius+2)||Trim(Run.CanopyTiles,CanopyRadius+2))return;
     if(BuildNearest(true,2)||BuildNearest(false,2))return;
+    if(Run.StableStreamPacing&&StableMoving){
+        namespace Pace=WildwoodStudio::StableStreaming;
+        const bool NearReady=Pace::Complete(Focus.X,Focus.Y,Pace::NearSafe,Bound,[&](int X,int Y){return Run.NearTiles.Contains(FIntPoint(X,Y));});
+        const bool CanopyReady=Pace::Complete(Focus.X,Focus.Y,Pace::CanopySafe,Bound,[&](int X,int Y){return Run.CanopyTiles.Contains(FIntPoint(X,Y));});
+        const auto Action=Pace::Choose(true,true,NearReady,CanopyReady);
+        if(Action==Pace::Work::CriticalNear){BuildNearest(false,Pace::NearSafe);return;}
+        if(Action==Pace::Work::CriticalCanopy){BuildNearest(true,Pace::CanopySafe);return;}
+        if(Action==Pace::Work::DeferOuter){
+            if(Now-Run.LastStableStreamLog>=.5){Run.LastStableStreamLog=Now;UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_STREAM_DEFER frame=%llu focus=%d,%d actual_speed_cmps=%.4f near_safe=1 canopy_safe=1 resident_near=%d resident_canopy=%d deferred_outer_only=1"),
+                GFrameCounter,Focus.X,Focus.Y,Walker->GetVelocity().Size2D(),Run.NearTiles.Num(),Run.CanopyTiles.Num());}
+            return;
+        }
+    }
+
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     if(Run.Crowns.ShadeCoverage&&Surface){
         using namespace WildwoodStudio::ForestArt;
@@ -1567,7 +1599,8 @@ bool AIsland::StudioCoverageResident(const FVector2D& LocalM,int32& Near,int32& 
     // A meaningful wide capture must not be the first sparse streaming frame.
     // Require all foreground tiles in the playable region plus the actual
     // mature canopy out to at least 128m before sampling the scene.
-    for(int32 Y=-8;Y<=8;++Y)for(int32 X=-8;X<=8;++X){
+    const int32 ReadyRadius=Run.StableStreamPacing?WildwoodStudio::StableStreaming::CanopyFull:8;
+    for(int32 Y=-ReadyRadius;Y<=ReadyRadius;++Y)for(int32 X=-ReadyRadius;X<=ReadyRadius;++X){
         const auto N=K+FIntPoint(X,Y);if(N.X< -Bound||N.X>=Bound||N.Y< -Bound||N.Y>=Bound)continue;
         if(!Run.CanopyTiles.Contains(N)){
             if(!LogMissing)return false;
