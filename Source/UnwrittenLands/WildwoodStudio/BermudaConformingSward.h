@@ -20,7 +20,7 @@ inline constexpr double MeasuredMaxBladeRadiusM=.047719; // private measured max
 static_assert(MinRootSeparationM==BermudaOrganicBeds::MinRootSeparationM);
 struct Vec {double X=0.,Y=0.,Z=0.;};
 struct UV {double U=0.,V=0.;};
-struct Vertex {Vec Position,Normal,Tangent;UV Tex,RootUV,HeightOrdinal;double Handedness=1.;};
+struct Vertex {Vec Position,Normal,Tangent;UV Tex,RootUV,HeightOrdinal;double Handedness=1.;std::array<std::uint8_t,4> Color{255,255,255,255};};
 struct Blade {unsigned Ordinal=0;BermudaSeat::Root Root;double RadiusM=0.;std::vector<unsigned> Vertices,Indices;};
 struct Source {std::vector<Vertex> Vertices;std::vector<Blade> Blades;unsigned Triangles=0;};
 struct RootSeat {unsigned Ordinal=0;double NominalX=0.,NominalY=0.,BottomX=0.,BottomY=0.,BottomZ=0.,NominalResidualM=0.;};
@@ -75,7 +75,7 @@ Mesh Build(const Source& S,double X,double Y,double Yaw,Vec ComponentOrigin,unsi
         if(!std::isfinite(H.HeightM)||!std::isfinite(Nominal.HeightM)||BermudaSeat::Habitat(H,Light(BX,BY,H),Patch(BX,BY))<=0.||BermudaSeat::Habitat(Nominal,Light(NX,NY,Nominal),Patch(NX,NY))<=0.){++Out.HabitatRejected;continue;}
         const double Residual=std::abs(H.HeightM-Nominal.HeightM);
         if(Residual>MaxNominalResidualM){++Out.ResidualRejected;continue;}
-        if(!Clear(BX,BY,B.RadiusM+.025)||!RootClear(BX,BY,.004)||!RootClear(NX,NY,.004)){++Out.ClearanceRejected;continue;}
+        if(!Clear(BX,BY,std::max(B.RadiusM,std::hypot(B.Root.X-B.Root.BottomX,B.Root.Y-B.Root.BottomY)))||!RootClear(BX,BY,.004)||!RootClear(NX,NY,.004)){++Out.ClearanceRejected;continue;}
         // Match existing same-species root-index payload: nominal plus actual
         // bottom are one owner, different accepted blades must stay separated.
         const std::vector<BermudaOrganicBeds::Point> Points{{NX,NY},{BX,BY}};

@@ -5,10 +5,11 @@
 #include "BermudaFeatheredBeds.h"
 #include "OpenBladeGap.h"
 #include "BermudaMediumSwardPilot.h"
+#include "BermudaConformingSward.h"
 #include "UObject/StrongObjectPtr.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
-class AActor;class UPrimitiveComponent;class UStaticMesh;class UMaterialInterface;class UInstancedStaticMeshComponent;
+class AActor;class UPrimitiveComponent;class UStaticMesh;class UMaterialInterface;class UInstancedStaticMeshComponent;class UStaticMeshComponent;
 namespace WildwoodStudio
 {
 struct FStudioBermudaBladeWitness {int32 Ordinal=INDEX_NONE;FVector Root=FVector::ZeroVector,Tip=FVector::ZeroVector;};
@@ -48,7 +49,15 @@ private:
     unsigned VariantCount()const{return FeatheredBeds?Ecology::BermudaFeatheredBeds::Parts:Ecology::BermudaMicroPatch::Parts;}
     const Ecology::BermudaMicroPatch::SourcePart& ActivePart(unsigned V)const{return FeatheredBeds?FeatheredData.Mesh[V]:MicroData.Part[V];}
     bool BeginFeathered(const FString& Dir);
-    bool MediumSward=false;
+    bool MediumSward=false,ConformingSward=false;
+    using ConformingMesh=Ecology::BermudaConformingSward::Mesh;
+    std::array<Ecology::BermudaConformingSward::Source,Ecology::BermudaMediumSwardPilot::Parts> ConformingSource;
+    struct FConformingResident{TWeakObjectPtr<UStaticMeshComponent> Component;TStrongObjectPtr<UStaticMesh> Art;FIntPoint Tile;FVector2D Center;FTransform Pose;std::vector<Ecology::BermudaConformingSward::RootSeat> Roots;unsigned Triangles=0;};
+    TMap<uint64,FConformingResident> ConformingResident;
+    TSet<FIntPoint> ConformingInvalid;bool ConformingIndexDirty=false;
+    void RetireConforming(AActor& Owner,uint64 Id);
+    bool RegisterConforming(AActor& Owner,UPrimitiveComponent& Surface,FIntPoint Key,uint64 Id,const FVector2D& Center,const ConformingMesh& MeshData);
+    bool CullConforming(AActor& Owner,const FVector2D& WalkerM,FIntPoint Focus);
     Ecology::BermudaMediumSwardPilot::Source MediumData;
     std::array<TStrongObjectPtr<UStaticMesh>,Ecology::BermudaMediumSwardPilot::Parts> MediumMeshes;
     TStrongObjectPtr<UMaterialInterface> MediumMaterial;
