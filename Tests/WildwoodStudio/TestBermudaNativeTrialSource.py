@@ -11,7 +11,7 @@ class BermudaNativeTrial(unittest.TestCase):
   self.assertIn('LocalPreviewRequested()',self.native);self.assertIn('WayfinderTest-Studio-Coverage-Bermuda-',self.native);self.assertIn('StudioBermudaNearTrial',self.scope)
   self.assertIn('StudioBermudaTrialReceipt.json',self.native);self.assertIn('SealCount!=UE_ARRAY_COUNT(ExactFiles)',self.native);self.assertIn('!ReadRootBuffer(*Art,RootData)',self.native)
  def test_native_mesh_and_root_readback(self):
-  for token in ('SM_BermudaPatchRootUV.SM_BermudaPatchRootUV','M_grass_bermuda_01_RootWind.M_grass_bermuda_01_RootWind','GetUseFullPrecisionUVs()','GetAllowCPUAccess()','GetVertexUV(I,1)','GetVertexUV(I,2)','Root.BottomX','Root.BottomY','!Seen[I]||!Bottom[I]','actual_cpu_render_buffer=1'):
+  for token in ('SM_BermudaPatchRootUV_CPU.SM_BermudaPatchRootUV_CPU','M_grass_bermuda_01_RootWind.M_grass_bermuda_01_RootWind','!Art->bAllowCPUAccess','GetUseFullPrecisionUVs()','GetAllowCPUAccess()','GetVertexUV(I,1)','GetVertexUV(I,2)','Root.BottomX','Root.BottomY','!Seen[I]||!Bottom[I]','actual_cpu_render_buffer=1'):
    self.assertIn(token,self.native)
  def test_actual_placement_isolated(self):
   self.assertLess(self.world.index('Tiles.Add(Key,MoveTemp(Tile))'),self.world.index('Run.BermudaTrial.Remember'))
