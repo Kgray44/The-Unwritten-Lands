@@ -10,6 +10,10 @@ class OrganicBeds(unittest.TestCase):
   self.assertIn("StudioBermudaOrganicBeds",(S/"StudioRoute.h").read_text())
   self.assertIn("MicroData,true,Sample,Light,Patch,ClearPatch,ClearRoot",n)
   self.assertIn("STUDIO_BERMUDA_ORGANIC_BLOCK_ROLE",n)
+ def test_mutual_private_scope_union(self):
+  for path in ("StudioGroundNative.cpp","StudioShrubOpticalNative.cpp","StudioSSSTrial.h"):
+   self.assertIn('TEXT("StudioBermudaOrganicBeds")',(S/path).read_text())
+  self.assertNotIn('TEXT("StudioBermudaOrganicBeds")',(S/"StudioReviewedPreviewNative.cpp").read_text())
  def test_root_geometry_and_budget(self):
   s=(S/"BermudaOrganicBeds.h").read_text()
   for token in ("PitchM=.25","MinRootSeparationM=.008","SourceCoreMaskedFraction=.402997","R.Local","A.BottomX","A.BottomY","Roots.Clears(Points)","Roots.Add(Points)","{TileUnits,TileTriangles,TileRoots}","FitAt(Part"):
