@@ -11,7 +11,7 @@ class DirectKeyStudy(unittest.TestCase):
   end=s.split('void FStudioReferenceKey::End',1)[1];self.assertIn('B.Intensity=DirectKeyOriginalBase',end);self.assertIn('Sun->SetIntensity(DirectKeyOriginalActual)',end);self.assertIn('B.Intensity,6.f',end)
   self.assertIn('STUDIO_DIRECT_KEY_STAGE',s)
  def test_shaft_view_uses_existing_unique_key_and_restores(self):
-  t=(ROOT/'UI/WayfinderStudioCoverageReview.cpp').read_text();f=t.split('case 110:',1)[1].split('case 100:',1)[0]
+  t=(ROOT/'UI/WayfinderStudioCoverageReview.cpp').read_text();f=t.split('case 210:',1)[1].split('case 100:',1)[0]
   for token in ('TActorIterator<ADirectionalLight>','IsUsedAsAtmosphereSunLight()','if(KeyLight)return Fail','bCastVolumetricShadow','(-KeyLight->GetForwardVector()).Rotation()','PC->SetControlRotation(DirectShaftAim)','IsCaptureReady(TEXT("Shaft"))','Shot(TEXT("Shaft"))','PC->SetControlRotation(FRotator(-4,Anchor.LookYaw,0))'):
    self.assertIn(token,f)
   self.assertNotIn('SpawnActor',f);self.assertNotIn('TeleportTo',f)

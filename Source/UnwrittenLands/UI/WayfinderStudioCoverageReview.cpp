@@ -775,9 +775,9 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             ReviewIndex=100;ReviewAt=0.;StageDeadline=Now+20.;return true;
         }
         Shot(TEXT("Wide"));
-        if(DirectKeyStudy&&Region==0){ReviewIndex=110;ReviewAt=Now+.7;StageDeadline=Now+25.;return true;}
+        if(DirectKeyStudy&&Region==0){ReviewIndex=210;ReviewAt=Now+.7;StageDeadline=Now+25.;return true;}
         Next(.7);break;
-    case 110:
+    case 210:
     {
         // Real existing atmosphere key, no invented light direction or second
         // camera. Aim below the actual solar disk through the existing canopy.
@@ -791,13 +791,13 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         const FRotator Solar=(-KeyLight->GetForwardVector()).Rotation();DirectShaftAim=FRotator(Solar.Pitch*.5,Solar.Yaw,0.);
         PC->SetControlRotation(DirectShaftAim);
         UE_LOG(LogTemp,Display,TEXT("STUDIO_DIRECT_SHAFT_AIM key=%s sun=%.6f,%.6f target=%.6f,%.6f"),*KeyLight->GetPathName(),Solar.Pitch,Solar.Yaw,DirectShaftAim.Pitch,DirectShaftAim.Yaw);
-        ReviewIndex=111;ReviewAt=Now+.8;return true;
+        ReviewIndex=211;ReviewAt=Now+.8;return true;
     }
-    case 111:
+    case 211:
         if(!PC->PlayerCameraManager||!Grounded())return Fail(TEXT("actual shaft camera lost"));
         if(!PC->PlayerCameraManager->GetCameraRotation().Equals(DirectShaftAim,.3)||!IsCaptureReady(TEXT("Shaft")))return true;
-        Shot(TEXT("Shaft"));ReviewIndex=112;ReviewAt=Now+.5;return true;
-    case 112:
+        Shot(TEXT("Shaft"));ReviewIndex=212;ReviewAt=Now+.5;return true;
+    case 212:
         PC->SetControlRotation(FRotator(-4,Anchor.LookYaw,0));ReviewIndex=3;ReviewAt=Now+.8;StageDeadline=Now+150.;return true;
     case 100:
     {
