@@ -46,4 +46,12 @@ class BermudaNativeTrial(unittest.TestCase):
   hud=(ROOT.parent/'UI/WayfinderStudioCoverageReview.cpp').read_text(encoding='utf-8-sig')
   for text in ('StudioBermudaTargetId=', 'Grounded()', 'ReadStudioBermudaOptical', 'actual three independent root/tip projections', 'GetVectorParameterValue(FName(TEXT("WindVelocity")),Provider)', 'STUDIO_BERMUDA_OPTICAL_MARK','STUDIO_BERMUDA_OPTICAL_CAPTURE PASS','optical_motion=0 release=0','STUDIO_BERMUDA_OPTICAL_RESTORE'):
    self.assertIn(text,hud)
+ def test_optical_lighting_admission_keeps_actual_owner(self):
+  light=self.world.split('bool AIsland::StudioMacroLighting(',1)[1].split('bool AIsland::StudioHydraulicWaterWitness(',1)[0]
+  for token in ('#if WITH_EDITOR && UE_BUILD_DEVELOPMENT','StudioBermudaOpticalWitness','StudioBermudaNearTrial','StudioLightingReadback','StudioRun->BermudaTrial.Active','!StudioRun->BermudaTrial.Failed','HasAuthority()','NM_Standalone','!WildwoodStudio::LocalPreviewRequested()','D:/UnwrittenLands/Tests','WayfinderTest-Studio-Coverage-Bermuda-','!Sun.IsValid()','!Fill.IsValid()','!Mist.IsValid()','!FMath::IsFinite(Value)','Sun->Intensity','Fill->Intensity','Mist->FogDensity','GroundWetness(Now)'):
+   self.assertIn(token,light)
+  self.assertIn('if(!BermudaOptical&&!FParse::Param(Args,TEXT("StudioGroundAccentMotion"))&&!FParse::Param(Args,TEXT("StudioCanopyTransect")))return false;',light)
+  hud=(ROOT.parent/'UI/WayfinderStudioCoverageReview.cpp').read_text(encoding='utf-8-sig')
+  self.assertIn('!Site->StudioMacroLighting(Current)||Current.Num()!=11',hud)
+  self.assertIn('actual sunlight/sky/fog/lens state changed',hud)
 if __name__=='__main__':unittest.main()
