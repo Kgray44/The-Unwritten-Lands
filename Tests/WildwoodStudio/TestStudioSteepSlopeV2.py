@@ -38,8 +38,8 @@ class Candidate(unittest.TestCase):
     def test_source_trial_isolation(self):
         d=ROOT/'Source/UnwrittenLands/WildwoodStudio'
         n=(d/'StudioGroundNative.cpp').read_text();w=(d/'StudioWorld.cpp').read_text();r=(d/'StudioRoute.h').read_text()
-        self.assertIn('bRockShelf&&(bSteep||bSteepV2)',n)
-        self.assertIn('if(bSteep&&bSteepV2)',n)
+        self.assertIn('bRockShelf&&(bSteep||bSteepV2||bSteepV3)',n)
+        self.assertIn('if(int(bSteep)+int(bSteepV2)+int(bSteepV3)>1)',n)
         self.assertIn('WayfinderTest-Studio-Coverage-SteepSlope-',n)
         self.assertIn('StudioSlopeFaceWitness',r)
         self.assertIn('Surface->GetProcMeshSection(0)',w)

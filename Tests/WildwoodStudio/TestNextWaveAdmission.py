@@ -8,7 +8,7 @@ class NextWaveAdmission(unittest.TestCase):
     def test_normal_preview_rejects_all_private_additions(self):
         route=(R/"WildwoodStudio/StudioRoute.h").read_text()
         scope=route.split("inline bool LocalPreviewCommandScope()",1)[1].split("FPaths::NormalizeDirectoryName(Dir);",1)[0]
-        for flag in ("StudioCanopyTransect","StudioRockShelfSiteWitness","StudioRockShelfReliefTrial","StudioGroundWetFilmWitness","StudioGroundWetFilmTrial","StudioSurfaceReadback","StudioWaterLocalAirWitness","WildwoodStudioWaterLocalAirTrial","WildwoodStudioWaterLocalAirSpectrumTrial"):
+        for flag in ("StudioCanopyTransect","StudioRockShelfSiteWitness","StudioRockShelfReliefTrial","StudioGroundWetFilmWitness","StudioGroundWetFilmTrial","StudioSteepSlopeMaterialV3","StudioSurfaceReadback","StudioWaterLocalAirWitness","WildwoodStudioWaterLocalAirTrial","WildwoodStudioWaterLocalAirSpectrumTrial"):
             self.assertEqual(scope.count('TEXT("'+flag+'")'),1)
         self.assertIn('TEXT("StudioMaterialBuffer=")',scope)
         self.assertIn('if(FParse::Param(Args,Flag))return false',scope)
