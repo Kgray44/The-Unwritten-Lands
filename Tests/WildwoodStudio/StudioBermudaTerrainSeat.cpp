@@ -6,6 +6,17 @@ using namespace WildwoodStudio;
 using namespace WildwoodStudio::Ecology::BermudaSeat;
 int main(){
   const auto RootData=ExactBermudaRoots();assert(Valid(RootData));
+  // Same exact native ground-role policy: small rooted grass may interleave
+  // blade envelopes but its actual heel remains excluded at both root probes.
+  ForestArt::CrownMetrics Metrics;Metrics.Scans[unsigned(ForestArt::Role::Grass)][0]={.21,.36,.18};
+  ForestArt::Placement Existing;Existing.Kind=ForestArt::Role::Grass;Existing.Interaction=ForestArt::Contact::Rooted;Existing.HeelRadiusM=.12;Existing.Scale=1.;
+  assert(InterleaveGrass(Existing,Metrics));assert(!ClearsGrassHeel(.14,0.,.004,Existing));assert(ClearsGrassHeel(.16,0.,.004,Existing));
+  auto Other=Existing;Other.Kind=ForestArt::Role::Fern;assert(!InterleaveGrass(Other,Metrics));
+  Other=Existing;Other.Interaction=ForestArt::Contact::Obstacle;assert(!InterleaveGrass(Other,Metrics));
+  Other=Existing;Other.Interaction=ForestArt::Contact::Trunk;assert(!InterleaveGrass(Other,Metrics));
+  Other=Existing;Other.Scale=3.;assert(!InterleaveGrass(Other,Metrics));
+  Other=Existing;Other.Variant=1;assert(!InterleaveGrass(Other,Metrics));
+  Other=Existing;Other.HalfLengthM=.1;assert(!InterleaveGrass(Other,Metrics));
   auto Flat=[](double,double){ForestArt::Site H;H.Valid=true;H.HeightM=1.;H.Moisture=.8;H.RockPotential=.05;H.DrainageDistanceM=20.;return H;};
   const auto Light=[](double,double,const ForestArt::Site&){return .97;};
   const auto Patch=[](double,double){return .95;};

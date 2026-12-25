@@ -1,6 +1,7 @@
 #pragma once
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "StudioSurfaceWindNative.h"
+#include "StudioGustStreamline.h"
 #include "Engine/Texture2D.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "RenderCommandFence.h"
@@ -122,7 +123,7 @@ public:
     // actual AIsland owner separately, never reapplies gust or predicts.
     bool StationSeries(const AIsland& Isle,const UMaterialInstanceDynamic& MID,double Now) const{
         const auto Mean=Isle.WindAt(Now);
-        constexpr double XY[3][2]={{16.,8.},{24.,8.},{32.,16.}};
+        if(!GustStreamline::MeanMatches(Mean))return false;
         if(!WitnessScope(Isle.GetWorld(),Isle.HasAuthority()))return false;
         const bool PairAvailable=bBound&&Before!=INDEX_NONE&&After!=INDEX_NONE;
         double BlendExpected=0.;
@@ -138,9 +139,10 @@ public:
                 MID.GetScalarParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirBlend"))),Blend)&&FMath::IsNearlyEqual(double(Blend),BlendExpected,.15);
         }
         for(int32 I=0;I<3;++I){
-            const auto Wet=Isle.WaterAt(FVector(XY[I][0]*100.,XY[I][1]*100.,0.),Now);
+            const FVector2D XY=GustStreamline::Station(I);
+            const auto Wet=Isle.WaterAt(FVector(XY.X*100.,XY.Y*100.,0.),Now);
             if(!Wet.Valid)return false;
-            const auto Live=SampleOwnerNode(Isle,XY[I][0],XY[I][1],Now,Wet.SurfaceZ+50.,Mean);
+            const auto Live=SampleOwnerNode(Isle,XY.X,XY.Y,Now,Wet.SurfaceZ+50.,Mean);
             if(!Live.Valid||!Live.Wet)return false;
             Node Display;double ATime=0.,BTime=0.;uint32 ACRC=0,BCRC=0;double GX=0.,GY=0.;
             if(PairBound){

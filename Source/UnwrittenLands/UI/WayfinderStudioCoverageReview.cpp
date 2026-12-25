@@ -1,6 +1,7 @@
 #include "WayfinderHUD.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "WayfinderMenu.h"
+#include "../WildwoodStudio/StudioGustStreamline.h"
 #include "../WildwoodStudio/StudioSSSTrial.h"
 #include "../WildwoodStudio/StudioBermudaTrialNative.h"
 #include "../WildwoodStudio/StudioRoute.h"
@@ -60,6 +61,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         return StudioLightTransportStep(0.f);
     }
     const bool GustSeries=FParse::Param(Args,TEXT("StudioWaterGustSeries"));
+    if(WildwoodStudio::GustStreamline::Requested()&&!GustSeries)return false;
     if(GustSeries){
         FString WeatherMode;
         if(WildwoodStudio::LocalPreviewRequested()||!FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-WaterAB-GustSeries-"))||
@@ -109,6 +111,9 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         const FString ProfileName=FPaths::GetCleanFilename(Dir);
         int32 SlopeMode=-1;const bool SlopeDiagnostic=FParse::Value(Args,TEXT("StudioSlopeDiagnosticMode="),SlopeMode);
         const bool SlopeScope=ProfileName.StartsWith(TEXT("WayfinderTest-Studio-Coverage-SteepSlope-Diagnostic-"));
+        const bool TileableRockScope=ProfileName.StartsWith(TEXT("WayfinderTest-Studio-Coverage-SteepSlope-TileableRock-"));
+        const bool TileableRockWitness=FParse::Param(Args,TEXT("StudioTileableRockWitness"));
+        const bool TileableRockTrial=FParse::Param(Args,TEXT("StudioTileableRockTrial"));
         const bool WaterSurface=ProfileName.StartsWith(TEXT("WayfinderTest-Studio-Coverage-WaterAB-SurfaceReadback-"));
         const bool LocalSpectrum=FParse::Param(Args,TEXT("WildwoodStudioWaterLocalAirSpectrumTrial"));
         const bool LocalAirWitness=FParse::Param(Args,TEXT("StudioWaterLocalAirWitness"));
@@ -131,6 +136,11 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         if(SlopeDiagnostic||SlopeScope){
             if(!SlopeDiagnostic||!SlopeScope||SlopeMode<0||SlopeMode>12||MaterialBuffer!=TEXT("BaseColor")||WaterSurface||FixedWaterWeather||LocalSpectrum||LocalAirWitness||OtherWaterTrial)AllowedTarget=false;
         }
+        if(TileableRockScope||TileableRockWitness||TileableRockTrial){
+            if(!TileableRockScope||!TileableRockWitness||SlopeDiagnostic||SlopeSequenceRequested||
+                (MaterialBuffer!=TEXT("Lit")&&MaterialBuffer!=TEXT("BaseColor"))||
+                !FParse::Param(Args,TEXT("StudioSlopeFaceWitness"))||!FParse::Param(Args,TEXT("StudioSeatWitness")))AllowedTarget=false;
+        }
         FString Transport,FixedEV;
         const bool HasTransport=FParse::Value(Args,TEXT("StudioLightTransport="),Transport)&&Transport==TEXT("baseline");
         const bool HasFixedEV=FParse::Value(Args,TEXT("StudioFixedEV="),FixedEV)&&!FixedEV.IsEmpty();
@@ -138,7 +148,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         for(const TCHAR* Flag:{TEXT("StudioBiomePopulationTrial"),TEXT("StudioGroundEcologyV2"),TEXT("StudioGroundEcologyV3"),TEXT("StudioDirectKeyWitness"),TEXT("StudioHighlightContrastWitness"),TEXT("StudioGroundAccentMacro"),TEXT("StudioTemporal1600"),TEXT("StudioHydraulicWitness"),TEXT("StudioCanopyTransect"),TEXT("StudioSteepSlopeMaterial"),TEXT("StudioSteepSlopeMaterialV2"),TEXT("StudioSteepSlopeMaterialV3"),TEXT("StudioRockShelfReliefTrial"),TEXT("StudioSlopePockets"),TEXT("StudioGroundArtTrial")})UnrelatedTrial|=FParse::Param(Args,Flag);
         if(!SurfaceReadback||!HasMaterialBuffer||!AllowedTarget||!MatchedMaterial||WeightDebug||UnrelatedTrial||WildwoodStudio::LocalPreviewRequested()||
             !HasTransport||!HasFixedEV||!FParse::Param(Args,TEXT("WildwoodStudioGroundTrial"))||!FParse::Param(Args,TEXT("StudioLightingReadback"))||
-            !FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))||!(SlopeScope||WaterSurface||ProfileName.StartsWith(TEXT("WayfinderTest-Studio-Coverage-SurfaceReadback-")))){
+            !FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))||!(SlopeScope||TileableRockScope||WaterSurface||ProfileName.StartsWith(TEXT("WayfinderTest-Studio-Coverage-SurfaceReadback-")))){
             UE_LOG(LogTemp,Error,TEXT("STUDIO_COVERAGE FAIL reason=invalid_surface_readback_scope"));FPlatformMisc::RequestExitWithStatus(false,1);return false;
         }
     }
@@ -732,7 +742,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
                 if(GetWorld()->LineTraceSingleByChannel(Hit,Seat+FVector(0,0,45.),RootWorld+FVector(0,0,8.),ECC_Visibility,Sight))continue;
                 MacroSeatM=FVector2D(Local.X,Local.Y);Found=true;
             }
-            if(!Found)return MacroFail(TEXT("no actual dry unblocked 1.5ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¦ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ2.5m macro seat"));
+            if(!Found)return MacroFail(TEXT("no actual dry unblocked 1.5ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¾Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¦ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¦ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“2.5m macro seat"));
             const double Yaw=(RootWorld-Seat).Rotation().Yaw;
             if(!Walker->TeleportTo(Seat,FRotator(0,Yaw,0),false,false))return MacroFail(TEXT("macro diagnostic relocation refused"));
             PC->SetControlRotation(FRotator(-20.,Yaw,0));
@@ -1219,6 +1229,9 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         // controller and no weather or material modifications during series.
         static double Start=-1.,NextShot=0.,RequestedAt=0.;
         static bool GustViewRequested=false;
+        static bool StreamlineStationReady=false,MaskRequested=false,MaskReady=false,EndMaskRequested=false,TelemetryEnded=false;
+        static double MaskWarmUntil=0.;
+        static WildwoodStudio::GustStreamline::QuietLeadIn Quiet;
         static int32 Shots=0,Completed=0;
         static FString Pending;
         static FVector Eye,Pawn;static FRotator Aim;static float Fov=0.;
@@ -1235,15 +1248,18 @@ bool AWayfinderHUD::StudioCoverageStep(float)
                 PC->SetControlRotation(FRotator(-4.,-105.,0.));GustViewRequested=true;ReviewAt=Now+1.;return true;
             }
             if(!PC->FirstPersonWalk())return Fail(TEXT("actual first-person gust viewpoint unavailable"));
-            if(!IsCaptureReady(TEXT("GustSeries")))return true;
+            if(!StreamlineStationReady&&!IsCaptureReady(TEXT("GustSeries")))return true;
+            const bool Streamline=WildwoodStudio::GustStreamline::Requested();
+            if(!StreamlineStationReady){
             Eye=View->GetCameraLocation();Aim=View->GetCameraRotation();Pawn=Walker->GetActorLocation();Fov=View->GetFOVAngle();
-            constexpr double Stations[3][2]={{16.,8.},{24.,8.},{32.,16.}};
+            if(!WildwoodStudio::GustStreamline::MeanMatches(Site->WindAt(Clock)))return Fail(TEXT("gust streamline actual owner direction mismatch"));
             for(int32 I=0;I<3;++I){
+                const FVector2D Station=WildwoodStudio::GustStreamline::Station(I);
                 // Four physical water patch corners, projected onto actual
                 // camera. Never infer pixel ownership from texture slots.
                 FVector2D Min(1.e9,1.e9),Max(-1.e9,-1.e9);
                 for(double DX:{-1.5,1.5})for(double DY:{-1.5,1.5}){
-                    const FVector XY((Stations[I][0]+DX)*100.,(Stations[I][1]+DY)*100.,0.);
+                    const FVector XY((Station.X+DX)*100.,(Station.Y+DY)*100.,0.);
                     const auto Contact=Site->WaterAt(XY,Clock);if(!Contact.Valid)return Fail(TEXT("gust station patch not entirely wet"));
                     const FVector P(XY.X,XY.Y,Contact.SurfaceZ);
                     FCollisionQueryParams Params(SCENE_QUERY_STAT(StudioGustVisibility),true);Params.AddIgnoredActor(Walker);
@@ -1260,7 +1276,41 @@ bool AWayfinderHUD::StudioCoverageStep(float)
                 const FIntPoint Size=VP->Viewport->GetSizeXY();
                 if(Min.X<2.||Min.Y<2.||Max.X>Size.X-2.||Max.Y>Size.Y-2.||(Max.X-Min.X)*(Max.Y-Min.Y)<24.)
                     return Fail(TEXT("actual gust station patch outside viewport or too small"));
-                UE_LOG(LogTemp,Display,TEXT("STUDIO_GUST_PATCH station=%d xy_m=%.3f,%.3f roi_bounds=%.3f,%.3f,%.3f,%.3f viewport=%d,%d projected_only=1"),I,Stations[I][0],Stations[I][1],Min.X,Min.Y,Max.X,Max.Y,Size.X,Size.Y);
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_GUST_PATCH station=%d xy_m=%.3f,%.3f roi_bounds=%.3f,%.3f,%.3f,%.3f viewport=%d,%d projected_only=1"),I,Station.X,Station.Y,Min.X,Min.Y,Max.X,Max.Y,Size.X,Size.Y);
+            }
+            StreamlineStationReady=true;
+            }
+            if(Streamline){
+                if(FVector::Dist(Eye,View->GetCameraLocation())>1.||FVector::Dist(Pawn,Walker->GetActorLocation())>1.||
+                   !Aim.Equals(View->GetCameraRotation(),.02)||!FMath::IsNearlyEqual(Fov,View->GetFOVAngle(),.01f))return Fail(TEXT("gust preflight camera moved"));
+                auto* VP=GetWorld()->GetGameViewport();auto* Target=IConsoleManager::Get().FindConsoleVariable(TEXT("r.BufferVisualizationTarget"));
+                if(!VP||!Target||!VP->GetEngineShowFlags())return Fail(TEXT("gust water mask viewport absent"));
+                const FString MaskPath=FPaths::ProjectSavedDir()/TEXT("Screenshots/StudioGustWaterMaskStart.png");
+                if(!MaskReady){
+                    if(MaskWarmUntil==0.){Target->Set(TEXT("ShadingModel"),ECVF_SetByCode);VP->SetViewMode(VMI_VisualizeBuffer);MaskWarmUntil=Clock+.6;return true;}
+                    if(Clock<MaskWarmUntil)return true;
+                    if(!VP->GetEngineShowFlags()->VisualizeBuffer||VP->GetCurrentBufferVisualizationMode()!=FName(TEXT("ShadingModel")))return Fail(TEXT("actual water ShadingModel selector absent"));
+                    if(!MaskRequested){if(FPaths::FileExists(MaskPath))return Fail(TEXT("gust water mask exists"));FScreenshotRequest::RequestScreenshot(MaskPath,false,false);MaskRequested=true;return true;}
+                    if(!FPaths::FileExists(MaskPath))return true;
+                    UE_LOG(LogTemp,Display,TEXT("STUDIO_GUST_WATER_MASK stage=Start selector=ShadingModel actual_view=1 clock=%.6f frame=%llu"),Clock,uint64(GFrameCounter));
+                    VP->SetViewMode(VMI_Lit);MaskReady=true;ReviewAt=Now+.6;return true;
+                }
+                if(VP->GetEngineShowFlags()->VisualizeBuffer)return Fail(TEXT("gust Lit restore failed"));
+                bool AllQuiet=true;double Values[3]={0.,0.,0.};
+                for(int32 I=0;I<3;++I){const FVector2D Station=WildwoodStudio::GustStreamline::Station(I);const auto Water=Site->WaterAt(FVector(Station.X*100.,Station.Y*100.,0.),Clock);
+                    if(!Water.Valid)return Fail(TEXT("gust quiet actual wet station lost"));
+                    Values[I]=Site->GustAt(FVector(Station.X*100.,Station.Y*100.,Water.SurfaceZ+50.),Clock);
+                    AllQuiet=AllQuiet&&FMath::IsFinite(Values[I])&&Values[I]<=.15;}
+                const double PriorQuietSample=Quiet.Previous;
+                const bool FirstQuiet=Quiet.Observe(Clock,AllQuiet);
+                if(Quiet.Previous!=PriorQuietSample&&Quiet.Previous>=0.)
+                    UE_LOG(LogTemp,Display,TEXT("STUDIO_GUST_QUIET_SAMPLE clock=%.6f consecutive=%d gust=%.6f,%.6f,%.6f"),Clock,Quiet.Count,Values[0],Values[1],Values[2]);
+                if(FirstQuiet){
+                    UE_LOG(LogTemp,Display,TEXT("STUDIO_GUST_QUIET_FIRST start=%.6f clock=%.6f samples=%d gust=%.6f,%.6f,%.6f route_streamline=1"),Quiet.First,Clock,Quiet.Count,Values[0],Values[1],Values[2]);
+                }else{
+                    if(Quiet.Expired(Clock)){UE_LOG(LogTemp,Warning,TEXT("STUDIO_GUST_QUIET_HOLD clock=%.6f no_simultaneous_quiet=1"),Clock);FPlatformMisc::RequestExit(false);return false;}
+                    return true;
+                }
             }
             if(!Site->StudioGroundTextureReadback(TEXT("WaterGustSeriesBegin"),true))return Fail(TEXT("actual gust telemetry begin rejected"));
             Start=Clock;NextShot=Clock;
@@ -1274,9 +1324,23 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         }
         if(Clock>=Start+24.){
             if(!Pending.IsEmpty())return true;
-            if(!Site->StudioGroundTextureReadback(TEXT("WaterGustSeriesEnd"),true))return Fail(TEXT("actual gust telemetry end rejected"));
-            UE_LOG(LogTemp,Display,TEXT("STUDIO_GUST_SERIES_END clock=%.6f captures=%d completed=%d fixed_camera=1 visual_lead_qualified=0"),Clock,Shots,Completed);
-            FPlatformMisc::RequestExit(false);return false;
+            if(!TelemetryEnded){
+                if(!Site->StudioGroundTextureReadback(TEXT("WaterGustSeriesEnd"),true))return Fail(TEXT("actual gust telemetry end rejected"));
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_GUST_SERIES_END clock=%.6f captures=%d completed=%d fixed_camera=1 visual_lead_qualified=0"),Clock,Shots,Completed);
+                TelemetryEnded=true;
+                if(!WildwoodStudio::GustStreamline::Requested()){FPlatformMisc::RequestExit(false);return false;}
+                auto* VP=GetWorld()->GetGameViewport();auto* Target=IConsoleManager::Get().FindConsoleVariable(TEXT("r.BufferVisualizationTarget"));
+                if(!VP||!Target)return Fail(TEXT("end gust water mask viewport absent"));
+                Target->Set(TEXT("ShadingModel"),ECVF_SetByCode);VP->SetViewMode(VMI_VisualizeBuffer);MaskWarmUntil=Clock+.6;return true;
+            }
+            auto* VP=GetWorld()->GetGameViewport();if(!VP||!VP->GetEngineShowFlags())return Fail(TEXT("end gust water mask viewport absent"));
+            if(Clock<MaskWarmUntil)return true;
+            if(!VP->GetEngineShowFlags()->VisualizeBuffer||VP->GetCurrentBufferVisualizationMode()!=FName(TEXT("ShadingModel")))return Fail(TEXT("end water ShadingModel selector absent"));
+            const FString MaskPath=FPaths::ProjectSavedDir()/TEXT("Screenshots/StudioGustWaterMaskEnd.png");
+            if(!EndMaskRequested){if(FPaths::FileExists(MaskPath))return Fail(TEXT("end gust water mask exists"));FScreenshotRequest::RequestScreenshot(MaskPath,false,false);EndMaskRequested=true;return true;}
+            if(!FPaths::FileExists(MaskPath))return true;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_GUST_WATER_MASK stage=End selector=ShadingModel actual_view=1 clock=%.6f frame=%llu"),Clock,uint64(GFrameCounter));
+            VP->SetViewMode(VMI_Lit);FPlatformMisc::RequestExit(false);return false;
         }
         if(Clock>=NextShot&&Pending.IsEmpty()&&Shots<120){
             Pending=FPaths::ProjectSavedDir()/TEXT("Screenshots")/FString::Printf(TEXT("StudioGustSeries%03d.png"),Shots);
@@ -1402,7 +1466,13 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_GROUND scene=%s crouch=1 camera_world_cm=%s"),Names[Region],*CameraPose().ToCompactString());
         if(MatchedMaterial)MatchedLowHalf=Walker->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
         if(SlopeSequenceRequested&&Region==3)return StartSlopeSequence(TEXT("Ground"),5);
-        Shot(TEXT("Ground"));Next(.7);break;
+        Shot(TEXT("Ground"));
+        if(Region==3&&FParse::Param(Args,TEXT("StudioTileableRockWitness"))){ReviewIndex=261;ReviewAt=Now+.7;StageDeadline=Now+30.;return true;}
+        Next(.7);break;
+    case 261:
+        if(!FParse::Param(Args,TEXT("StudioTileableRockWitness"))||Region!=3||!Grounded()||!ExplorerCrouch::Lowered(Walker))return Fail(TEXT("actual tileable rock final close camera refused"));
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_TILEABLE_ROCK_WITNESS COMPLETE poses=2 wide=1 ground=1 actual_dry_crouch=1 diagnostic_only=1"));
+        FPlatformMisc::RequestExit(false);return false;
     case 5:
     {
         if(HydraulicClose&&Region==1&&!Site->StudioHydraulicContactSettled())return true;

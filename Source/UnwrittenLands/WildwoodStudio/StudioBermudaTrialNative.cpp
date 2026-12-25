@@ -42,7 +42,7 @@ bool Scope(AActor& Owner,FString& Dir)
        !FParse::Param(Args,TEXT("WaymarkTest"))||!FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Value(Args,TEXT("UserDir="),Dir))return false;
     FPaths::NormalizeDirectoryName(Dir);
     if(!FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))||!FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-Bermuda-")))return false;
-    for(const TCHAR* Flag:{TEXT("WildwoodStudioReview"),TEXT("StudioBiomePopulationTrial"),TEXT("StudioGroundArtTrial"),TEXT("StudioCanopyGroundResponse"),TEXT("StudioGrassSwardPilot"),TEXT("StudioGrassSwardLush"),TEXT("StudioFernNaturalScale"),TEXT("StudioMossColonies"),TEXT("StudioSlopePockets"),TEXT("StudioSlopeShelves"),TEXT("StudioLitterDrifts"),TEXT("StudioCC0AssetsReview"),TEXT("StudioGroundEcologyV2"),TEXT("StudioGroundEcologyV3"),TEXT("StudioGroundWetFilmTrial"),TEXT("StudioMaterialMatched"),TEXT("StudioTemporal1600"),TEXT("StudioRockShelfReliefTrial"),TEXT("StudioGroundAccentMacro"),TEXT("StudioGroundAccentMotion"),TEXT("StudioWaterWeatherWitness"),TEXT("StudioSteepSlopeMaterial"),TEXT("StudioSteepSlopeMaterialV2"),TEXT("StudioSteepSlopeMaterialV3"),TEXT("WildwoodStudioWaterOpticsTrial"),TEXT("WildwoodStudioWaterOpticsV2Trial"),TEXT("WildwoodStudioWaterOpticsV3Trial"),TEXT("WildwoodStudioWaterLocalAirTrial"),TEXT("WildwoodStudioWaterLocalAirSpectrumTrial"),TEXT("StudioReferenceKey"),TEXT("StudioReferenceGrade"),TEXT("StudioWoodOcclusionTrial"),TEXT("StudioTransportSequence")})if(FParse::Param(Args,Flag))return false;
+    for(const TCHAR* Flag:{TEXT("WildwoodStudioReview"),TEXT("StudioBiomePopulationTrial"),TEXT("StudioGroundArtTrial"),TEXT("StudioCanopyGroundResponse"),TEXT("StudioGrassSwardPilot"),TEXT("StudioGrassSwardLush"),TEXT("StudioFernNaturalScale"),TEXT("StudioMossColonies"),TEXT("StudioSlopePockets"),TEXT("StudioSlopeShelves"),TEXT("StudioLitterDrifts"),TEXT("StudioCC0AssetsReview"),TEXT("StudioGroundEcologyV2"),TEXT("StudioGroundEcologyV3"),TEXT("StudioGroundWetFilmTrial"),TEXT("StudioMaterialMatched"),TEXT("StudioTemporal1600"),TEXT("StudioRockShelfReliefTrial"),TEXT("StudioGroundAccentMacro"),TEXT("StudioGroundAccentMotion"),TEXT("StudioWaterWeatherWitness"),TEXT("StudioWaterGustSeries"),TEXT("StudioGustStreamlineWitness"),TEXT("StudioTileableRockTrial"),TEXT("StudioTileableRockWitness"),TEXT("StudioSteepSlopeMaterial"),TEXT("StudioSteepSlopeMaterialV2"),TEXT("StudioSteepSlopeMaterialV3"),TEXT("WildwoodStudioWaterOpticsTrial"),TEXT("WildwoodStudioWaterOpticsV2Trial"),TEXT("WildwoodStudioWaterOpticsV3Trial"),TEXT("WildwoodStudioWaterLocalAirTrial"),TEXT("WildwoodStudioWaterLocalAirSpectrumTrial"),TEXT("StudioReferenceKey"),TEXT("StudioReferenceGrade"),TEXT("StudioWoodOcclusionTrial"),TEXT("StudioTransportSequence")})if(FParse::Param(Args,Flag))return false;
     return true;
 #else
     (void)Owner;(void)Dir;return false;
@@ -208,16 +208,28 @@ void FStudioBermudaTrial::Advance(AActor& Owner,UPrimitiveComponent& Surface,con
       const auto Patch=[&](double X,double Y){const double WX=2.*(Region(X,Y,13.,Seed,0xcad821ull)-.5),WY=2.*(Region(X,Y,13.,Seed,0xcad822ull)-.5);return .76*Region(X+WX,Y+WY,6.,Seed,0xcad823ull)+.24*Region(X,Y,2.4,Seed,0xcad824ull);};
       const FVector2D Forward(FMath::Cos(FMath::DegreesToRadians(SpawnYaw)),FMath::Sin(FMath::DegreesToRadians(SpawnYaw)));
       const auto Lane=[&](double X,double Y,double R){const FVector2D Delta=FVector2D(X,Y)-SpawnM;if(Delta.SizeSquared()<=FMath::Square(2.+R))return false;const double Along=FVector2D::DotProduct(Delta,Forward),Across=FMath::Abs(Forward.X*Delta.Y-Forward.Y*Delta.X);return !(Along>-R&&Along<12.+R&&Across<.8+R);};
-      const auto ClearPatch=[&](double X,double Y,double R){if(!Lane(X,Y,R))return false;bool NearbyGrass=false;for(const auto& P:GrassParents)if(std::hypot(X-P.X,Y-P.Y)<1.45){NearbyGrass=true;break;}if(!NearbyGrass)return false;
-        for(const auto& P:Plants){const double D=std::hypot(X-P.X,Y-P.Y);if(Mature(P.Kind)||Young(P.Kind)){if(D<R+P.HeelRadiusM+.15)return false;continue;}
+      unsigned LaneRejected=0,ParentRejected=0,PhysicalRejected=0,OtherPlantRejected=0,GrassHeelRejected=0,InterleaveCandidates=0;
+      std::vector<const Placement*> GrassHeels;
+      const auto ClearPatch=[&](double X,double Y,double R){GrassHeels.clear();if(!Lane(X,Y,R)){++LaneRejected;return false;}bool NearbyGrass=false;for(const auto& P:GrassParents)if(std::hypot(X-P.X,Y-P.Y)<1.45){NearbyGrass=true;break;}if(!NearbyGrass){++ParentRejected;return false;}
+        for(const auto& P:Plants){const double D=std::hypot(X-P.X,Y-P.Y);if(Mature(P.Kind)||Young(P.Kind)){if(D<R+P.HeelRadiusM+.15){++PhysicalRejected;return false;}continue;}
           double Foot=P.HeelRadiusM;
           if(const auto* Art=Metrics.Scan(P.Kind,P.Variant))Foot=FMath::Max(Foot,.5*std::hypot(Art->WidthM,Art->DepthM)*P.Scale);
-          Foot=FMath::Max(Foot,std::hypot(P.HalfLengthM,P.HalfWidthM));if(D<R+Foot+.025)return false;
-        }return true;};
-      // Aggregate conservative disk already excludes all canonical physical and
-      // existing rooted plants, so per-root clearance only repeats exact lane gate.
-      const double Begin=FPlatformTime::Seconds();auto NewPlan=Build(Key.X,Key.Y,Seed,RootData,true,Sample,Light,Patch,ClearPatch,Lane);
+          Foot=FMath::Max(Foot,std::hypot(P.HalfLengthM,P.HalfWidthM));
+          if(D>=R+Foot+.025)continue;
+          if(InterleaveGrass(P,Metrics)){GrassHeels.push_back(&P);continue;}
+          if(P.Interaction==Contact::Obstacle||P.Interaction==Contact::Trunk){++PhysicalRejected;}else{++OtherPlantRejected;}return false;
+        }if(!GrassHeels.empty())++InterleaveCandidates;return true;};
+      // All physical obstacles and every non-grass plant retain original full
+      // disk exclusion. Only real small rooted grass blades may interleave;
+      // every actual nominal and bottom root still clears all existing heels.
+      const auto ClearRoot=[&](double X,double Y,double R){if(!Lane(X,Y,R)){++LaneRejected;return false;}for(const auto* P:GrassHeels)if(!ClearsGrassHeel(X,Y,R,*P)){++GrassHeelRejected;return false;}return true;};
+      const double Begin=FPlatformTime::Seconds();auto NewPlan=Build(Key.X,Key.Y,Seed,RootData,true,Sample,Light,Patch,ClearPatch,ClearRoot);
       UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_PLAN tile=%d,%d considered=%u habitat_rejected=%u fit_rejected=%u clearance_rejected=%u budget_rejected=%u seats=%d canonical_neighbors=9 root_source=762 native_bottoms=762 plan_ms=%.3f"),Key.X,Key.Y,NewPlan.Considered,NewPlan.HabitatRejected,NewPlan.FitRejected,NewPlan.ClearanceRejected,NewPlan.BudgetRejected,int32(NewPlan.Seats.size()),1000.*(FPlatformTime::Seconds()-Begin));
+      UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_CLEARANCE tile=%d,%d lane=%u missing_grass_parent=%u physical=%u other_plant=%u grass_heel=%u interleave_candidates=%u no_owner_mutation=1"),Key.X,Key.Y,LaneRejected,ParentRejected,PhysicalRejected,OtherPlantRejected,GrassHeelRejected,InterleaveCandidates);
+      for(const auto& PlannedSeat:NewPlan.Seats)
+      {
+          UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_PLANNED_SEAT tile=%d,%d id=%016llx x_m=%.6f y_m=%.6f walker_x_m=%.6f walker_y_m=%.6f range_m=%.6f eligible_now=%d registration=0"),Key.X,Key.Y,static_cast<uint64>(PlannedSeat.Id),PlannedSeat.X,PlannedSeat.Y,WalkerM.X,WalkerM.Y,std::hypot(PlannedSeat.X-WalkerM.X,PlannedSeat.Y-WalkerM.Y),int32(std::hypot(PlannedSeat.X-WalkerM.X,PlannedSeat.Y-WalkerM.Y)<=NearM));
+      }
       Planned.Add(Key,MoveTemp(NewPlan));break;
     }
     std::vector<Seat> Candidates;for(const auto& Pair:Planned){const auto D=Pair.Key-Focus;if(FMath::Max(FMath::Abs(D.X),FMath::Abs(D.Y))<=1)Candidates.insert(Candidates.end(),Pair.Value.Seats.begin(),Pair.Value.Seats.end());}

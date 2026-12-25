@@ -1,0 +1,56 @@
+{
+  "asset": "mossy_rock",
+  "license": "CC0",
+  "source_page": "https://polyhaven.com/a/mossy_rock",
+  "scale_m": 3.0,
+  "resolution": 2048,
+  "provenance_sha256": "ce0034666489d52c93d36e3012a6b39a052b41cf125e1997575a8caf1cfc0e85",
+  "source_continuity_sha256": "6f0571b56b144ce0df870719b4391e975bfa2a314f00d654eeab0dfe641c6c6a",
+  "source_atlas_uv_occupancy_sha256": "3f7002f1d07d5c47eb0b4e6f451c9fe5448c3a1ebae69e093ef8940e53d30a3b",
+  "actual_previous_sequence_sha256": "5447ca6b9f20d4a4c73f60ecad78c0bb97704fd1fe43cf7102c6e6baffcd5f91",
+  "bindings": {
+    "RockBase": {
+      "source": {
+        "file": "mossy_rock_diff_2k.png",
+        "bytes": 9204163,
+        "sha256": "7a5cf7886fb46f71ff76d822939b0eb4169f7d29ef504918fe7526f948511302",
+        "provider": {
+          "size": 9204163,
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/mossy_rock/mossy_rock_diff_2k.png",
+          "md5": "8df6ca9f9ca64ab7279c52618a5ebc04"
+        },
+        "mode": "RGB"
+      },
+      "name": "T_MossyRockBase"
+    },
+    "RockNormal": {
+      "source": {
+        "file": "mossy_rock_nor_dx_2k.png",
+        "bytes": 8715119,
+        "sha256": "92fd7266d5e955f3d516fa39fa39082a16959c18dbf512fd999f7dbe7eb16602",
+        "provider": {
+          "size": 8715119,
+          "url": "https://dl.polyhaven.org/file/ph-assets/Textures/png/2k/mossy_rock/mossy_rock_nor_dx_2k.png",
+          "md5": "ca65ac801dcea3ae2e13011b433450c3"
+        },
+        "mode": "RGB"
+      },
+      "name": "T_MossyRockNormal"
+    },
+    "RockORH": {
+      "source": {
+        "file": "mossy_rock_ORH_2k.png",
+        "bytes": 7207677,
+        "sha256": "45acd6e87d05f7eb7376c5e10c882cf53cda56e6d41ca45e2fa3c0f95ac0166d",
+        "channels": {
+          "R": "provider ARM.R ambient occlusion",
+          "G": "provider ARM.G roughness",
+          "B": "provider displacement normalized full source code range to 8bit, not physical displacement"
+        },
+        "displacement_source_dtype": "uint8",
+        "metal_unused": true
+      },
+      "name": "T_MossyRockORH"
+    }
+  }
+}

@@ -29,7 +29,7 @@ inline bool Scope(const TCHAR* Args,const FString& ProfileName,int32 StartupMode
     for(const TCHAR* Flag:{TEXT("StudioTransportSequence"),TEXT("StudioWaterGustSeries"),TEXT("StudioGroundAccentMacro"),
         TEXT("StudioGroundTransmissionWitness"),TEXT("StudioDirectKeyWitness"),TEXT("StudioHighlightContrastWitness"),
         TEXT("StudioTemporal1600"),TEXT("StudioGroundWetFilmWitness"),TEXT("StudioGroundWetFilmTrial"),
-        TEXT("StudioGroundArtTrial"),TEXT("StudioSlopePockets"),TEXT("StudioRockShelfReliefTrial"),
+        TEXT("StudioGroundArtTrial"),TEXT("StudioTileableRockTrial"),TEXT("StudioTileableRockWitness"),TEXT("StudioSlopePockets"),TEXT("StudioRockShelfReliefTrial"),
         TEXT("StudioHydraulicWitness"),TEXT("StudioCanopyTransect"),TEXT("StudioGroundEcologyV2"),TEXT("StudioGroundEcologyV3")})
         if(FParse::Param(Args,Flag))return false;
     return StartupMode==0&&ProfileName.StartsWith(TEXT("WayfinderTest-Studio-Coverage-SteepSlope-Diagnostic-Sequence-"))&&
