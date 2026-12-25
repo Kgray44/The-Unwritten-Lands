@@ -40,6 +40,22 @@ class TestShrub03OpticalSource(unittest.TestCase):
   b=copy.deepcopy(base);b['buffer']='BaseColor';self.assertTrue(matched_view(base,b))
   b['camera']['opposite']='1';self.assertFalse(matched_view(base,b))
   b['camera']['opposite']='0';b['target']['seat_m']='2,3.2';self.assertFalse(matched_view(base,b))
+ def test_independent_precision_scope(self):
+  s=(R/'UI/WayfinderStudioCoverageReview.cpp').read_text();a=s[s.index('    if(FParse::Param(Args,TEXT("StudioShrub03OpticalWitness")))'):s.index('    if(FParse::Param(Args,TEXT("StudioBermudaOpticalWitness")))')]
+  for k in ('StudioShrubPrecisionFov','TargetFov','PrecisionAimAttempts<4','STUDIO_SHRUB_PRECISION_AIM','STUDIO_SHRUB_PRECISION_VIEW','STUDIO_SHRUB_PRECISION_FRAME','FVector2D::Distance(RootPx,Low)>=12.','FVector2D::Distance(Low,High[0])>=90.','FVector2D::Distance(High[0],High[1])>=28.','Options.FieldOfView=ReturnFov','FVector2D(4.,0.)','RootDistance>=.8&&RootDistance<=1.5'):
+   self.assertIn(k,a)
+  self.assertIn('Precision?(PrecisionFov==TEXT("45")?45:50):65',a)
+  for path in ('StudioRoute.h','StudioBermudaTrialNative.cpp','StudioGroundNative.cpp','StudioSSSTrial.h','StudioShrubOpticalNative.cpp'):
+   native=(R/'WildwoodStudio'/path).read_text()
+   self.assertIn('TEXT("StudioShrubPrecisionFov")',native)
+   self.assertIn('TEXT("StudioShrubPrecisionFov=")',native)
+  from Shrub03OpticalEvidence import inspect,matched_view
+  for fov in (44,46,51,64,66):
+   with self.assertRaises(ValueError):inspect('',Path('.'),1,'BaseColor',True,fov)
+  for variant,buffer,opposite in ((0,'BaseColor',True),(1,'Lit',True),(2,'BaseColor',False)):
+   with self.assertRaises(ValueError):inspect('',Path('.'),variant,buffer,opposite,45)
+  # Actual 65-degree source defaults are unchanged; precision is never silently admitted.
+  self.assertIn("expected_fov=65",(Path(__file__).parent/'Shrub03OpticalEvidence.py').read_text())
  def test_empty_or_failed_raster_rejected(self):
   from Shrub03OpticalEvidence import inspect
   for raw in ('','STUDIO_SHRUB_OPTICAL_FAIL variant=0','STUDIO_SHRUB_OPTICAL_CAPTURE PASS variant=0'):

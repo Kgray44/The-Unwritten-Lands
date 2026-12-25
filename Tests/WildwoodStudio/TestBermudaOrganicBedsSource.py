@@ -17,7 +17,7 @@ class OrganicBeds(unittest.TestCase):
  def test_independent_shrub_selectors_excluded(self):
   for name in ("StudioBermudaTrialNative.cpp","StudioGroundNative.cpp","StudioSSSTrial.h"):
    source=(S/name).read_text()
-   for flag in ("StudioShrubMotionBuffer","StudioShrubStemBearing"):
+   for flag in ("StudioShrubMotionBuffer","StudioShrubStemBearing","StudioShrubPrecisionFov"):
     self.assertIn('TEXT("'+flag+'=")',source)
     self.assertIn('TEXT("'+flag+'")',source)
  def test_root_geometry_and_budget(self):
