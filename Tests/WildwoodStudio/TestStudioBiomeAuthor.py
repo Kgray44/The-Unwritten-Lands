@@ -99,6 +99,59 @@ class Authoring(unittest.TestCase):
             self.assertEqual((t/"second.txt").read_bytes(),raw)
             run("region-add",t/"2.json",t/"bad.json","duplicate",9,"--geometry",32,24,16,84,8,expected=2)
             self.assertFalse((t/"bad.json").exists())
+            run("region-clone",t/"5.json",t/"clone.json","sheltered","another",10,"--geometry",-32,24,16,84,8)
+            clone=A.load(t/"clone.json")
+            self.assertEqual(A.find(clone,"another")["accent"],A.find(clone,"sheltered")["accent"])
+            self.assertEqual(A.find(clone,"another")["id"],10)
+            q=run("inspect",t/"clone.json","--half-extent-m",256)
+            self.assertEqual(json.loads(q.stdout)["geometry_preflight"]["qualification"],"AUTHOR_GEOMETRY_BOUNDS_ONLY")
+            run("region-remove",t/"clone.json",t/"removed.json","another")
+            self.assertEqual(A.encode(A.load(t/"removed.json")),raw)
+            run("region-remove",t/"clone.json",t/"badbackground.json","temperate",expected=2)
+            self.assertFalse((t/"badbackground.json").exists())
+            run("region-clone",t/"clone.json",t/"duplicate.json","sheltered","duplicate",10,"--geometry",-32,24,16,84,8,expected=2)
+            self.assertFalse((t/"duplicate.json").exists())
+
+
+    def test_conservative_geometry_preflight_does_not_claim_ecology(self):
+        d=A.make_new("test","background",1)
+        c=[A.catalogue()[2][k] for k in A.CLIMATE]
+        d["regions"].extend([
+            A.new_region(2,"outside","local",[400,0,10,100,10],c),
+            A.new_region(3,"edge","local",[250,0,12,40,5],c),
+            A.new_region(4,"inside","local",[0,0,20,90,10],c),
+            A.new_region(5,"edge-overlap","local",[225,10,0,45,8],c)])
+        raw=A.encode(d)
+        audit=A.geometry_preflight(d,256)
+        self.assertEqual(audit["qualification"],"AUTHOR_GEOMETRY_BOUNDS_ONLY")
+        self.assertFalse(audit["native_population_sampled"])
+        items={r["name"]:r for r in audit["local_regions"]}
+        self.assertEqual(items["outside"]["domain_relation"],"NO_POSSIBLE_INFLUENCE")
+        self.assertEqual(items["edge"]["domain_relation"],"MAY_CROSS_DOMAIN_EDGE")
+        self.assertEqual(items["inside"]["domain_relation"],"POSSIBLE_SUPPORT_INSIDE")
+        self.assertEqual(items["inside"]["guaranteed_full_core_radius_m"],10)
+        self.assertIsNone(items["edge-overlap"]["guaranteed_full_core_radius_m"])
+        self.assertIn([3,5],audit["possible_overlap_pairs"])
+        self.assertNotIn([2,4],audit["possible_overlap_pairs"])
+        self.assertEqual(A.encode(d),raw)
+        d["regions"][-1]=A.new_region(5,"large","local",[0,0,410,490,20],c)
+        self.assertTrue(A.geometry_preflight(d,256)["background_may_be_globally_suppressed"])
+        with self.assertRaises(A.RecipeError):A.geometry_preflight(d,95)
+
+    def test_clone_remove_preserves_stable_ids_and_native_export(self):
+        d=A.load(HANAMI);before=A.encode(d)
+        original=A.find(d,"sheltered-blossom")
+        clone=A.clone_region(d,"sheltered-blossom","second-hollow",99,[-40,50,12,55,4])
+        r=A.find(clone,"second-hollow")
+        self.assertEqual(r["id"],99)
+        self.assertEqual(r["families"],original["families"])
+        self.assertEqual(r["accent"],original["accent"])
+        self.assertEqual(r["climate"],original["climate"])
+        self.assertEqual(A.encode(d),before)
+        self.assertEqual(A.encode(A.remove_region(clone,"second-hollow")),before)
+        with self.assertRaises(A.RecipeError):A.clone_region(d,"sheltered-blossom","duplicate",original["id"],[0,0,12,55,4])
+        with self.assertRaises(A.RecipeError):A.remove_region(d,next(x["name"] for x in d["regions"] if x["mode"]=="background"))
+        self.assertEqual(A.encode(A.parse_native(A.encode(clone))),A.encode(clone))
 
     def test_json_duplicate_keys_rejected(self):
         with self.assertRaises(A.RecipeError):
