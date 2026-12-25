@@ -166,6 +166,18 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
     // The near ground-litter owner must still know solid structural bedrock
     // after the far/near instance split. Otherwise loose litter could be
     // hidden inside real rocks or create false footstep contact.
+    std::vector<WildwoodStudio::GroundLife::DriftShelter> DriftShelters;
+    if(!Canopy&&Run.GroundLife.Drifts){
+        using namespace WildwoodStudio::ForestArt;
+        for(const auto& P:Plan.Items){
+            const unsigned Kind=Mature(P.Kind)||Young(P.Kind)||P.Kind==Role::Root||P.Kind==Role::ScanRoot||P.Kind==Role::Stump?1u:
+                P.Kind==Role::Deadwood||P.Kind==Role::ScanDeadfall?2u:
+                P.Kind==Role::Moss||P.Kind==Role::Stone||P.Kind==Role::Cliff?3u:0u;
+            if(!Kind)continue;
+            const double Radius=FMath::Clamp(P.HeelRadiusM,.10,2.0),Length=FittedLong(P)?P.HalfLengthM:Radius,Width=FittedLong(P)?P.HalfWidthM:Radius;
+            DriftShelters.push_back({P.Id,Kind,P.X,P.Y,FittedLong(P)?P.FootprintYaw:P.Yaw,Length,Width});
+        }
+    }
     std::vector<WildwoodStudio::ForestArt::Placement> StructuralRock;
     if(!Canopy)for(const auto& P:Plan.Items)if(P.Group==WildwoodStudio::ForestArt::Assembly::Bedrock)StructuralRock.push_back(P);
     std::erase_if(Plan.Items,[Canopy](const auto& P){return WildwoodStudio::ForestArt::FarLayer(P)!=Canopy;});
@@ -195,7 +207,7 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
             for(const auto& Rock:StructuralRock)if(WildwoodStudio::ForestArt::PhysicalConflict(Loose,Rock))return false;
             return true;
         };
-        if(auto* Physical=Cast<UPrimitiveComponent>(&Parent))Run.GroundLife.BuildTile(Owner,*Physical,Key,StudioSeed,Sample,ClearLitter);
+        if(auto* Physical=Cast<UPrimitiveComponent>(&Parent))Run.GroundLife.BuildTile(Owner,*Physical,Key,StudioSeed,Sample,ClearLitter,DriftShelters);
         using namespace WildwoodStudio::ForestArt;
         if(Run.Crowns.GroundArtTrial){
             unsigned Branch=0,Tuft=0,Broad=0;
