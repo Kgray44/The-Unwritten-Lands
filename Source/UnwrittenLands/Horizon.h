@@ -546,6 +546,9 @@ public:
     bool StudioCoverageResident(const FVector2D& LocalM,int32& Near,int32& Canopy,bool LogMissing=false) const;
     bool StudioCoverageSeat(const FVector2D& LocalM,const AActor* Ignore,FVector& Location) const;
     bool StudioShrubRootSeat(const FVector2D& LocalM,int32 Variant,const AActor* Ignore,FVector& ActualRoot) const;
+    bool StudioShrubPopulationHabitat(FVector2D& AnchorM,FVector& Seat,const AActor* Ignore) const;
+    bool StudioShrubPopulationTarget(const FVector2D& AnchorM,const AActor* Ignore,FVector& Seat,FVector& Root,uint64& Id,TArrayView<const FVector> AvoidSeats={}) const;
+    bool StudioShrubPopulationReadTarget(uint64 Id,FVector& Root) const;
     bool StudioCoverageArtWitness(const FStudioCoveragePoint& Point,const TCHAR* Scene,FBox* StaticBounds=nullptr,bool Log=true) const;
     bool StudioGroundPhysicsGrassTarget(const FVector2D& Around,FStudioCoveragePoint& Out) const;
     bool StudioMacroClearView(const FVector& Eye,const FVector& Upper,uint64 TargetId) const;

@@ -32,7 +32,7 @@ class TestShrub03OpticalSource(unittest.TestCase):
   self.assertIn('ShrubBuffer!=TEXT("BaseColor")',scope);self.assertIn('StemBearing!=TEXT("opposite")',scope)
   route=(R/'WildwoodStudio/StudioRoute.h').read_text();self.assertIn('StudioShrubMotionBuffer',route);self.assertIn('StudioShrubStemBearing',route)
   admission=(R/'WildwoodStudio/Shrub03Accent.h').read_text()
-  for k in ('ReviewedVariant==V','NativeReceiptSHA256','OpticalReviewSHA256','VisibleLowerStemStationary','IndependentLeavesRepeat','if(!A.Ready(variant))continue'):self.assertIn(k,admission)
+  for k in ('ReviewedVariant==V','NativeReceiptSHA256','OpticalReviewSHA256','VisibleLowerStemStationary','IndependentLeavesRepeat','if(!A.Ready(variant)){++stats.VariantRejected;continue;}'):self.assertIn(k,admission)
   from Shrub03OpticalEvidence import matched_view
   self.assertFalse(matched_view({},{}))
   base=dict(variant=0,buffer='Lit',light='fixed',target=dict(mesh='m',material='p',cpd='c',root_m='1,2',seat_m='2,3',root_px='10,10',stem_px='10,20',upper0_px='20,20',upper1_px='30,20'),camera=dict(opposite='0',eye_cm='1,2,3',pawn_cm='1,2,3',aim='4,5,0',fov='65'))

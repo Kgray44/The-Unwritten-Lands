@@ -86,29 +86,58 @@ inline double Habitat(const Site& s){
 // exclusion); spareCapacity = already accepted canonical tile budget remainder.
 // No existing item may be evicted, retyped or resized. Candidate IDs and roots
 // depend on signed world cells, not stream order or random game sequence.
-template<class Sampler,class Clear> std::vector<Accent> Plan(std::uint64_t Seed,int Tx,int Ty,const Admission& A,const std::array<SourceBounds,4>& Native,unsigned spareCapacity,Sampler sample,Clear clear,bool exactNativePose=false){
-    std::vector<Accent> out;if(!A.Mask()||!ExactBounds(Native)||!spareCapacity||Tx< -16||Tx>=16||Ty< -16||Ty>=16)return out;
+struct PlanDiagnostics {
+    unsigned Sampled=0,HabitatEligible=0,VariantRejected=0,PatchRejected=0,Ranked=0,FitRejected=0;
+    unsigned Desired=0,SupportRejected=0,PhysicalAttempted=0,PhysicalRejected=0,Accepted=0,Untried=0;
+    bool operator==(const PlanDiagnostics&)const=default;
+};
+inline constexpr unsigned MaxPhysicalClearance=24;
+template<class Sampler,class Clear> std::vector<Accent> Plan(std::uint64_t Seed,int Tx,int Ty,const Admission& A,const std::array<SourceBounds,4>& Native,unsigned spareCapacity,Sampler sample,Clear clear,bool exactNativePose=false,PlanDiagnostics* evidence=nullptr){
+    PlanDiagnostics stats;std::vector<Accent> out;
+    const auto finish=[&](){stats.Accepted=unsigned(out.size());if(evidence)*evidence=stats;return out;};
+    if(!A.Mask()||!ExactBounds(Native)||!spareCapacity||Tx< -16||Tx>=16||Ty< -16||Ty>=16)return finish();
+    struct Ranked {Accent Item;double Height,Score;};
+    std::vector<Ranked> candidates;double sumWeight=0.;
     for(int cy=Ty*(TileM/CellM);cy<(Ty+1)*(TileM/CellM);++cy)for(int cx=Tx*(TileM/CellM);cx<(Tx+1)*(TileM/CellM);++cx){
+        ++stats.Sampled;
         const auto k=Key(Seed,cx,cy);const double x=(cx+.5)*CellM+.65*(Unit(k^1)-.5),y=(cy+.5)*CellM+.65*(Unit(k^2)-.5);
         const auto h=sample(x,y);const double habitat=Habitat(h);if(habitat<=0.)continue;
-        // Coherent 6m parent patches, many rejected cells, no grass carpet.
+        ++stats.HabitatEligible;
+        // Preserve the canonical variant and ID. An unqualified B/C/D cell is
+        // OMITTED, never repurposed as an A clone.
+        const unsigned variant=unsigned(Mix(k^4)%4);if(!A.Ready(variant)){++stats.VariantRejected;continue;}
         const double patch=Patch(Seed^0x61eafe1ull,x,y,6.),band=Patch(Seed^0x61eafe2ull,x,y,24.);
-        const double chance=.30*habitat*Smooth((patch-.40)/.35)*Smooth((band-.36)/.32);
-        if(Unit(k^3)>=chance)continue;
-        const unsigned variant=unsigned(Mix(k^4)%4);if(!A.Ready(variant))continue;const auto& b=Native[variant];const double scale=exactNativePose?1.:.90+.15*Unit(k^5),angle=exactNativePose?0.:2.*Pi*Unit(k^6),co=std::cos(angle),si=std::sin(angle);
-        const double r=scale*std::hypot(std::max(std::abs(b.MinX-b.RootX),std::abs(b.MaxX-b.RootX)),std::max(std::abs(b.MinY-b.RootY),std::abs(b.MaxY-b.RootY)));
-        if(!std::isfinite(r)||r<=0.||r>.18||!clear(x,y,r+.07))continue;
-        // Exact lowest vertex, not bounding-box centre: preserve original plant
-        // upright habit, root point at actual terrain minus 3mm seating. The
-        // small six-vertex basal group still needs native support readback.
+        // Two coherent spatial scales favor clusters. The previous product
+        // of narrow habitat factors and two hard-zero ramps gave almost no
+        // opportunities even in genuine habitat; rank the eligible sites
+        // instead of repeatedly discarding them before real physical checks.
+        if(patch<.25&&band<.30){++stats.PatchRejected;continue;}
+        const auto& b=Native[variant];const double scale=exactNativePose?1.:.90+.15*Unit(k^5),angle=exactNativePose?0.:2.*Pi*Unit(k^6),co=std::cos(angle),si=std::sin(angle);
+        const double radius=scale*std::hypot(std::max(std::abs(b.MinX-b.RootX),std::abs(b.MaxX-b.RootX)),std::max(std::abs(b.MinY-b.RootY),std::abs(b.MaxY-b.RootY)));
+        if(!std::isfinite(radius)||radius<=0.||radius>.18){++stats.FitRejected;continue;}
         const double rx=scale*(co*b.RootX-si*b.RootY),ry=scale*(si*b.RootX+co*b.RootY);
-        bool support=true;for(int j=0;j<8;++j){const double q=2.*Pi*j/8.;const auto s=sample(x+.025*std::cos(q),y+.025*std::sin(q));if(!Dry(s)||std::abs(s.TerrainM-h.TerrainM)>.018){support=false;break;}}
-        if(!support)continue;
-        out.push_back({Mix(k^0x6a045d9ull),variant,x,y,x-rx,y-ry,h.TerrainM-scale*b.MinZ-.003,angle,scale,r});
+        const double priority=.60*habitat+.25*patch+.15*band+.0001*Unit(k^3);
+        const double weight=(.15+.50*habitat)*(.35+.65*patch)*(.45+.55*band);
+        sumWeight+=weight;++stats.Ranked;
+        candidates.push_back({{Mix(k^0x6a045d9ull),variant,x,y,x-rx,y-ry,h.TerrainM-scale*b.MinZ-.003,angle,scale,radius},h.TerrainM,priority});
     }
-    // Cell centres remain at least 1.35m apart, above the worst-case actual
-    // two foliage envelopes. Tile clipping is therefore order-independent.
+    // At most six native opportunities per eligible tile; density follows
+    // physical habitat opportunity + coherent patch weights, never a quota
+    // for wetlands, deep shade, arrival lanes, open meadow or bare hillside.
+    stats.Desired=std::min({PerTile,spareCapacity,unsigned(candidates.size()),unsigned(std::ceil(sumWeight))});
+    std::sort(candidates.begin(),candidates.end(),[](const Ranked& L,const Ranked& R){return L.Score!=R.Score?L.Score>R.Score:L.Item.Id<R.Item.Id;});
+    unsigned examined=0;
+    for(const auto& c:candidates){
+        if(out.size()>=stats.Desired||stats.PhysicalAttempted>=MaxPhysicalClearance)break;
+        ++examined;const auto& a=c.Item;
+        bool support=true;for(int j=0;j<8;++j){const double q=2.*Pi*j/8.;const auto t=sample(a.RootX+.025*std::cos(q),a.RootY+.025*std::sin(q));if(!Dry(t)||std::abs(t.TerrainM-c.Height)>.018){support=false;break;}}
+        if(!support){++stats.SupportRejected;continue;}
+        ++stats.PhysicalAttempted;if(!clear(a.RootX,a.RootY,a.RadiusM+.07)){++stats.PhysicalRejected;continue;}
+        out.push_back(a);
+    }
+    stats.Untried=unsigned(candidates.size())-examined;
     std::sort(out.begin(),out.end(),[](const Accent&a,const Accent&b){return a.Id<b.Id;});
-    out.resize(std::min<std::size_t>(out.size(),std::min(PerTile,spareCapacity)));return out;
+    return finish();
+
 }
 }
