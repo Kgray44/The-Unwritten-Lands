@@ -21,6 +21,7 @@
 #include "StudioArrivalPlan.h"
 #include "StudioRoute.h"
 #include "Engine/SkeletalMesh.h"
+#include "Engine/Texture2D.h"
 #include "StudioGroundNative.h"
 #include "StudioDuffBedsScope.h"
 #include "ForestArtNative.h"
@@ -1151,20 +1152,38 @@ bool AIsland::StudioMixedWalkWitness(const FVector2D& LocalM,int32 SampleIndex) 
         if(!Top.Valid||!Foot.Valid||!Top.Wet||!Foot.Wet||Top.WaterM-Foot.WaterM<5.)return false;
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_WATER_HEAD top_m=%.6f foot_m=%.6f head_m=%.6f actual_contact=1 flow_solved=0"),Top.WaterM,Foot.WaterM,Top.WaterM-Foot.WaterM);
     }
-    const auto K=TileAt(LocalM);unsigned Oaks=0,Props=0;double NearestOak=1.e9;TMap<FString,int32> Sources;
+    const auto K=TileAt(LocalM);unsigned Oaks=0,Props=0;double NearestOak=1.e9;TMap<FString,int32> Sources;TMap<FString,UTexture2D*> CherryTextures;
     for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X){
         const auto Cell=K+FIntPoint(X,Y);const auto* N=Run.NearTiles.Find(Cell);const auto* F=Run.CanopyTiles.Find(Cell);
         if(!N||!F||!N->IsValid()||!F->IsValid())return false;
         for(const auto& W:(**F).Components){
             auto* C=Cast<UInstancedSkinnedMeshComponent>(W.Get());if(!C||!C->IsRegistered()||!C->ComponentHasTag(TEXT("StudioNativeTree"))||!C->GetSkinnedAsset())continue;
             Sources.FindOrAdd(C->GetSkinnedAsset()->GetPathName())+=C->GetInstanceCount();
+            if(Hanami&&CherryTextures.IsEmpty()&&C->GetSkinnedAsset()->GetPathName().EndsWith(TEXT("SK_Yoshino_Cherry_01_A.SK_Yoshino_Cherry_01_A"))){
+                const auto* Mesh=Cast<USkeletalMesh>(C->GetSkinnedAsset());if(!Mesh)return false;
+                for(const auto& Slot:Mesh->GetMaterials())if(auto* Material=Slot.MaterialInterface.Get()){
+                    TArray<UTexture*> Used;Material->GetUsedTextures(Used);
+                    for(auto* T:Used)if(auto* Tex=Cast<UTexture2D>(T)){const FString Path=Tex->GetPathName();
+                        if(Path.StartsWith(TEXT("/Game/Megaplant_Library/Tree_Yoshino_Cherry/"))&&Path.Contains(TEXT("T_Yoshino_Cherry_01_")))CherryTextures.FindOrAdd(Path)=Tex;}
+                }
+            }
         }
         for(const auto& Item:(**F).SeatedItems)if(Item.Kind==(Hanami?WildwoodStudio::ForestArt::Role::Yoshino:WildwoodStudio::ForestArt::Role::OakCohort)){
             if(!Item.Component.IsValid()||!Item.PhysicalCollider.IsValid())return false;
             const auto P=GetActorTransform().InverseTransformPosition(Item.InitialHeelWorld)*.01;NearestOak=FMath::Min(NearestOak,FVector2D::Distance(LocalM,FVector2D(P.X,P.Y)));++Oaks;}
         Props+=unsigned((**N).SeatedItems.Num());
     }
-    if(Hanami)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_RESIDENT station=%d cherry_count=%u nearest_cherry_m=%.6f near=%d far=%d"),SampleIndex,Oaks,NearestOak,Near,Far);
+    if(Hanami){
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_RESIDENT station=%d cherry_count=%u nearest_cherry_m=%.6f near=%d far=%d"),SampleIndex,Oaks,NearestOak,Near,Far);
+        if(Oaks){
+            if(CherryTextures.Num()!=4)return false;
+            for(const auto& Pair:CherryTextures){
+                const auto* Tex=Pair.Value;const bool Valid=Tex&&Tex->GetResource()&&!Tex->IsDefaultTexture()&&Tex->GetNumMips()>0&&Tex->GetNumResidentMips()>0;
+                if(!Valid)return false;const auto Size=Tex->GetImportedSize();
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_TEXTURE station=%d path=%s imported=%dx%d platform=%dx%d resident=%d available=%d default=0 actual_bound=1 fully=%d forced=0"),SampleIndex,*Pair.Key,Size.X,Size.Y,Tex->GetSizeX(),Tex->GetSizeY(),Tex->GetNumResidentMips(),Tex->GetNumMips(),int32(Tex->GetNumResidentMips()==Tex->GetNumMips()));
+            }
+        }
+    }
     for(const auto& Pair:Sources)UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_SOURCE eye_station=%d source=%s instances=%d actual_registered=1"),SampleIndex,*Pair.Key,Pair.Value);
     UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_RESIDENT station=%d xy=%.6f,%.6f near=%d far=%d source_count=%d oak_count=%u nearest_oak_m=%.6f near_seated=%u habitat_canopy=%.6f moisture=%.6f ground=1 optical_visibility=0"),SampleIndex,LocalM.X,LocalM.Y,Near,Far,Sources.Num(),Oaks,NearestOak,Props,H.CanopyPotential,H.Moisture);
     return Sources.Num()>0;
@@ -1603,7 +1622,7 @@ bool AIsland::StudioMacroLighting(TArray<double>& Out) const
     }
 #endif
     FString ShrubDir;const bool ShrubOptical=WildwoodStudio::ShrubOptical::Scope(*const_cast<AIsland*>(this),ShrubDir);
-    if(!BermudaOptical&&!ShrubOptical&&!FParse::Param(Args,TEXT("StudioGroundAccentMotion"))&&!FParse::Param(Args,TEXT("StudioCanopyTransect")))return false;
+    if(!BermudaOptical&&!ShrubOptical&&!WildwoodStudio::HanamiYoshinoCommandScope()&&!FParse::Param(Args,TEXT("StudioGroundAccentMotion"))&&!FParse::Param(Args,TEXT("StudioCanopyTransect")))return false;
     const auto Ang=Sun->GetComponentRotation();const double Now=GetWorld()->GetTimeSeconds();
     Out={Ang.Pitch,Ang.Yaw,Ang.Roll,Sun->Intensity,Sun->Temperature,Fill->Intensity,Mist->FogDensity,Mist->StartDistance,
         DaylightWeight(),RainStrength(Now),GroundWetness(Now)};

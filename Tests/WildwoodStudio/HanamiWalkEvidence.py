@@ -70,6 +70,19 @@ def inspect(raw,folder):
  residents=records("STUDIO_HANAMI_RESIDENT");req(len(residents)==5 and {int(x["station"]) for x in residents}==set(range(5)),"Exact native Hanami station rows")
  for x in residents:
   i=int(x["station"]);req(int(x["cherry_count"])==int(res[i]["oak_count"]) and float(x["nearest_cherry_m"])==float(res[i]["nearest_oak_m"]) and int(x["near"])>0 and int(x["far"])>0,"Actual family count same owner")
+ lighting=records("STUDIO_HANAMI_LIGHT")
+ req(len(lighting)==5 and {int(x["station"]) for x in lighting}==set(range(5)) and all(all(x[k]=="1" for k in ("rt","rt_enable","lumen_hw","gi_method","vsm","fog")) and len(vec(x["values"]))==11 and all(math.isfinite(v) for v in vec(x["values"])) for x in lighting),"Actual hardware GI and physical light owner stations")
+ perf=records("STUDIO_HANAMI_PERF")
+ req(len(perf)==4 and {int(x["leg"]) for x in perf}==set(range(4)) and all(int(x["frames"])>=10 and 0<int(x["gpu_samples"])<=int(x["frames"]) and x["capture"]=="0" and float(x["wall_fps"])>0 and float(x["gpu_p99_ms"])>0 and int(x["graphics_budget_bytes"])>0 for x in perf),"Actual native movement-only CPU/GPU/memory samples")
+ tex=records("STUDIO_HANAMI_TEXTURE");by_station={}
+ suffixes={"T_Yoshino_Cherry_01_Foliage_CA","T_Yoshino_Cherry_01_Foliage_NT","T_Yoshino_Cherry_01_Bark_C","T_Yoshino_Cherry_01_Bark_NAH"}
+ for x in tex:
+  i=int(x["station"]);k=x["path"].rsplit(".",1)[-1];S=by_station.setdefault(i,{})
+  req(k in suffixes and k not in S and x["actual_bound"]=="1" and x["default"]=="0" and x["forced"]=="0" and 0<int(x["resident"])<=int(x["available"]) and (x["fully"]=="1")== (int(x["resident"])==int(x["available"])),"Actual original source texture residency");S[k]=x
+ for x in residents:
+  i=int(x["station"]);
+  if int(x["cherry_count"])>0:req(set(by_station.get(i,{}))==suffixes,"Actual four original texture sources "+str(i))
+ fully=all(x["fully"]=="1" for x in tex)
  instances=records("STUDIO_HANAMI_YOSHINO_INSTANCE");req(len(instances)>0 and all(x["scale"]=="1" and x["actual_registered"]==x["actual_pose"]==x["actual_trunk_query"]=="1" and x["mesh_query"]=="0" and float(x["embed_m"])==float(source["embed_m"]) and abs(float(x["proxy_half_cm"])-100*float(source["proxy_half_m"]))<.001 for x in instances),"Exact actual physical original cherry instance")
  unique={}
  for x in instances:
@@ -84,4 +97,4 @@ def inspect(raw,folder):
  head=one("STUDIO_HANAMI_WATER_HEAD");req(float(head["head_m"])>=5. and head["actual_contact"]=="1" and head["flow_solved"]=="0","Actual source stage head, not discharge")
  section=one("STUDIO_HYDRAULIC_SECTION");roles=records("STUDIO_HYDRAULIC_ACTUAL_ROLE")
  req(section["actual_section"]==section["material_abi"]==section["source_indices"]=="1" and len(roles)==3 and sum(int(x["faces"]) for x in roles)==int(section["faces"]) and any(x["role"]=="rapid" and int(x["faces"])>0 for x in roles),"Actual complete registered hydraulic partition")
- return dict(status="ACTUAL_HANAMI_MAPPED_WORLD_WALK_PENDING_OPTICAL_REVIEW",planned_m=length,walked_m=actual,stations=count,actual_registered_mixed=True,actual_near_cherry_stations=cherry_stations,actual_unique_cherry_geometry=len(unique),source_rows=sources,station_rows=res,images={f"{i}:{v}":x for (i,v),x in images.items()},depth_visualization_only=True,linear_metric_depth_qualified=False,actual_water_geometry=w,actual_dry_island=dry,actual_water_head=head,actual_hydraulic_section=section,actual_hydraulic_roles=roles,boat_route_qualified=False,petals_qualified=False,optical_sightline_contrast_qualified=False,release_eligible=False)
+ return dict(status="ACTUAL_HANAMI_MAPPED_WORLD_WALK_PENDING_OPTICAL_REVIEW",planned_m=length,walked_m=actual,stations=count,actual_registered_mixed=True,actual_near_cherry_stations=cherry_stations,actual_unique_cherry_geometry=len(unique),source_rows=sources,station_rows=res,images={f"{i}:{v}":x for (i,v),x in images.items()},depth_visualization_only=True,linear_metric_depth_qualified=False,actual_water_geometry=w,actual_dry_island=dry,actual_water_head=head,actual_hydraulic_section=section,actual_hydraulic_roles=roles,actual_hardware_lighting=lighting,actual_movement_performance=perf,actual_original_texture_residency=tex,all_cherry_textures_fully_resident=fully,boat_route_qualified=False,petals_qualified=False,optical_sightline_contrast_qualified=False,release_eligible=False)
