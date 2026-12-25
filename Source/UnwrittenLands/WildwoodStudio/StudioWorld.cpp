@@ -2,6 +2,7 @@
 #include "../CoastRunoff.h"
 #include "StudioTerrain.h"
 #include "StudioAdaptiveField.h"
+#include "StudioSlopeFaceWitness.h"
 #include "StudioWaterMesh.h"
 #include "StudioWaterNative.h"
 #include "StudioWaterWeatherWitness.h"
@@ -338,6 +339,8 @@ bool AIsland::BuildStudio()
     if(!Run.Lighting.Begin(*GetWorld(),Sun.Get(),Fill.Get(),Mist.Get(),{DayAngle,DayTemperature,DayUsesTemperature,DayIntensity,DayFill}))return false;
     WildwoodStudio::TerrainRecipe Spec;Spec.Seed=StudioSeed;Spec.HalfExtentM=StudioExtent;Spec.CellM=4.;
     Spec.ReliefM=84.;Spec.MicroReliefM=.42;Spec.FineReliefM=.055;
+    const bool RockShelfTrial=FParse::Param(FCommandLine::Get(),TEXT("StudioRockShelfReliefTrial"));
+    if(RockShelfTrial)Spec.Version=WildwoodStudio::RockShelfTerrainVersion;
     if(!Run.Field.Build(Spec))return false;
     // Exact scanned ground material admission. Never use the old procedural
     // floor, vertex tint or a placeholder when the private package is absent.
@@ -415,9 +418,11 @@ bool AIsland::BuildStudio()
     Hash.Update(reinterpret_cast<const uint8*>(Triangles.GetData()),Triangles.Num()*sizeof(int32));Hash.Final();
     uint8 Bytes[20];Hash.GetHash(Bytes);Surface->GeometryKey=TEXT("Studio03Hydraulic_")+BytesToHex(Bytes,20);
     Digest=(uint32(Bytes[0])<<24)|(uint32(Bytes[1])<<16)|(uint32(Bytes[2])<<8)|uint32(Bytes[3]);
+    if(RockShelfTrial)UE_LOG(LogTemp,Display,TEXT("STUDIO_ROCK_SHELF_REVISION revision=%u geometry_digest=%08x max_added_relief_m=.24 physical_geometry=1 distinct_revision=1"),Spec.Version,Digest);
     const double CollisionStarted=FPlatformTime::Seconds();
     Surface->CreateMeshSection_LinearColor(0,Pos,Triangles,Normals,UV,Metres,{},{},Colors,Tangents,true);
     Surface->SetMaterial(0,ForestSoil);Surface->RegisterComponent();
+    if(FParse::Param(FCommandLine::Get(),TEXT("StudioSlopeFaceWitness"))&&!WildwoodStudio::SlopeFaceWitness(Surface->GetProcMeshSection(0)))return false;
     if(!ValidateAdaptiveCollision(Run,Plan,*Surface))return false;
     Soil=Surface->CreateDynamicMaterialInstance(0,ForestSoil);
     const double CollisionFinished=FPlatformTime::Seconds();
