@@ -4,7 +4,7 @@ R=Path(__file__).resolve().parents[2]/"Source/UnwrittenLands"
 class SignatureFloor(unittest.TestCase):
  def test_named_map_and_existing_owner(self):
   s=(R/"WildwoodStudio/StudioBiomePopulation.h").read_text(encoding="utf8")
-  self.assertIn("HanamiSpringFloor::Named(Data->Name)",s)
+  self.assertIn("HanamiSpringFloor::Named(Data->Name)&&!Physical.Wet&&!Physical.Channel&&Physical.WaterDepthM<=.001",s)
   profile=(R/"WildwoodStudio/HanamiSpringFloor.h").read_text(encoding="utf8")
   for v in range(2,8):self.assertIn(f' name=="rosewater-hollow-v{v}"',profile.replace('||name=', '|| name='))
   self.assertIn("case 0x48410208u:return .95",profile)

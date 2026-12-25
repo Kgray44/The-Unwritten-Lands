@@ -48,7 +48,9 @@ public:
             const double Light=std::clamp(double(C.Exposure)*(1.-double(C.Closure)*.55),0.,1.);
             const double Soil=std::clamp((1.-Physical.RockPotential)*(.45+.55*Physical.Moisture),0.,1.);
             Out.Biome.Flower=std::clamp(Soil*(.30+.70*Light),0.,1.);
-            if(ApplySpringFloor&&HanamiSpringFloor::Named(Data->Name)){
+            // The map can classify a dry channel margin as Dry while the physical owner
+            // still marks Channel. Never apply the signature floor in any physical water/channel seat.
+            if(ApplySpringFloor&&HanamiSpringFloor::Named(Data->Name)&&!Physical.Wet&&!Physical.Channel&&Physical.WaterDepthM<=.001){
                 double Strength=0.;for(std::size_t I=0;I<S.RegionCount;++I)
                     Strength+=S.RegionWeights[I].Weight*HanamiSpringFloor::RegionStrength(S.RegionWeights[I].RegionId);
                 Strength=std::clamp(Strength,0.,1.);Out.Biome.HanamiFloor=Strength;
