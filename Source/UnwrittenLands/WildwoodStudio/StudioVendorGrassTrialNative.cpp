@@ -90,7 +90,7 @@ bool FStudioVendorGrassTrial::InteractionPatch(const FVector2D& NearM,uint64 Wan
     if(SourceIndex==INDEX_NONE)return false;int32 Ordinal=0;for(const auto& Seat:ChosenTile->Seats){if(Seat.Id==Chosen->Id)break;if(Seat.SourceId==Chosen->SourceId)++Ordinal;}
     UInstancedStaticMeshComponent* Batch=nullptr;for(const auto& Weak:ChosenTile->Batches)if(auto* Candidate=Weak.Get();Candidate&&Candidate->GetStaticMesh()==Meshes[SourceIndex].Get()){if(Batch)return false;Batch=Candidate;}
     FTransform Local;if(!Batch||!Batch->IsRegistered()||Batch->GetMaterial(0)!=Material.Get()||Batch->GetCollisionEnabled()!=ECollisionEnabled::NoCollision||!Batch->GetInstanceTransform(Ordinal,Local,false)||!Local.Equals(GrassPose(*Chosen),.001)||!Batch->GetInstanceTransform(Ordinal,Out.Actual,true))return false;
-    Out.Id=Chosen->Id;Out.Source=Chosen->SourceId;Out.LocalM=FVector2D(Chosen->X,Chosen->Y);Out.WorldCenter=Out.Actual.GetLocation();Out.Bounds=Meshes[SourceIndex]->GetBoundingBox().TransformBy(Out.Actual);return Out.Bounds.IsValid;
+    Out.Id=Chosen->Id;Out.Source=Chosen->SourceId;Out.LocalM=FVector2D(Chosen->X,Chosen->Y);Out.WorldCenter=Out.Actual.GetLocation();Out.Bounds=Meshes[SourceIndex]->GetBoundingBox().TransformBy(Out.Actual);return Out.Bounds.IsValid!=0;
 }
 bool FStudioVendorGrassTrial::Needs(FIntPoint Key,const FVector2D& WalkerM)const
 {
