@@ -139,6 +139,7 @@ template<class Seat> PlantChoice ChooseMicro(const ExistingVisual& p,const Habit
             if(Proposal.size()>=MicroChildrenPerParent)continue;
             const auto Token=Hash(p.Id^Hash(0x8a826ull+Layout*128u+unsigned(YCell+4)*9u+unsigned(XCell+4)));
             const unsigned V=Mode==0?3u:Mode==1?4u:3u+unsigned(Token&1u);
+            if(!a.Rooted(V))continue;
             const double Scale=.95+.08*Unit(Token^0xca421ull);
             const double Radius=.5*std::hypot(Plants[V].Width,Plants[V].Depth)*Scale;
             const double Phase=Layout%2u?.5:0.;
