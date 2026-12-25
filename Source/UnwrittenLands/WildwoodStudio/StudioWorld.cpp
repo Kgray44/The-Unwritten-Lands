@@ -17,6 +17,7 @@
 #include "StudioHydraulicWitness.h"
 #include "StudioArrivalPlan.h"
 #include "StudioRoute.h"
+#include "Engine/SkeletalMesh.h"
 #include "StudioGroundNative.h"
 #include "StudioDuffBedsScope.h"
 #include "ForestArtNative.h"
@@ -1243,10 +1244,90 @@ bool AIsland::StudioGroundPhysicsGrassTarget(const FVector2D& Around,FStudioCove
         BestId,*SelectedSource,Out.PlannedArtM.X,Out.PlannedArtM.Y);
     return true;
 }
+namespace {
+// Read-only candidate survey. Never call PveGapPilot::Admit from here: route
+// clearance and physical compound collision remain unqualified.
+bool SurveyPveGap(const AIsland& Owner,const FWildwoodStudioRun& Run,UPrimitiveComponent& Terrain,const FVector2D& AnchorM,int32 Station)
+{
+    using namespace WildwoodStudio;using namespace WildwoodStudio::ForestArt;
+    if(!PveGapSurveyCommandScope()||!Owner.HasAuthority()||Station<0||Station>=4)return false;
+    int32 N=0,F=0;if(!Owner.StudioCoverageResident(AnchorM,N,F))return false;
+    const auto Frame=Owner.GetActorTransform();FCollisionQueryParams Params(SCENE_QUERY_STAT(StudioPveGapSurvey),true);
+    if(const auto* Walker=UGameplayStatics::GetPlayerPawn(&Owner,0))Params.AddIgnoredActor(Walker);
+    int32 GeometricCandidates=0,Checked=0;
+    // Per tile, actual registered components and all native instance transforms
+    // are read back. Existing stable plan IDs are separately reconstructed and
+    // verified against the native published tile digest/count; never infer a
+    // per-instance gameplay ID from the GPU instance ordinal.
+    struct FObserved {bool Complete=false; TArray<FBox> Crowns,Ground,Physical;TSet<uint64> CanonicalIds;int32 Rows=0;};
+    TMap<FIntPoint,FObserved> NearCache,FarCache;
+    const auto Observe=[&](FIntPoint Key,bool Far)->const FObserved&{
+        auto& Cache=Far?FarCache:NearCache;if(const auto* Found=Cache.Find(Key))return *Found;
+        FObserved Native;const auto& Tiles=Far?Run.CanopyTiles:Run.NearTiles;const auto* Entry=Tiles.Find(Key);
+        if(!Entry||!Entry->IsValid())return Cache.Add(Key,MoveTemp(Native));const auto& Tile=**Entry;
+        auto Plan=MakeStudioArtPlan(Run,Key,Far);std::erase_if(Plan.Items,[Far](const auto& P){return FarLayer(P)!=Far;});
+        uint64 Digest=0;for(const auto& P:Plan.Items){if(!P.Id||Native.CanonicalIds.Contains(P.Id))return Cache.Add(Key,MoveTemp(Native));Native.CanonicalIds.Add(P.Id);Digest=Mix(Digest^P.Id);}
+        if(Plan.Truncated||Digest!=Tile.IdDigest||Plan.Items.size()!=Tile.Instances)return Cache.Add(Key,MoveTemp(Native));
+        for(const auto& Weak:Tile.Components){const auto* C=Weak.Get();if(!C||!C->IsRegistered())return Cache.Add(Key,MoveTemp(Native));
+            if(const auto* Batch=Cast<UInstancedSkinnedMeshComponent>(C)){
+                const auto* Asset=Cast<USkeletalMesh>(Batch->GetSkinnedAsset());if(!Asset||Batch->GetInstanceCountGPUOnly()!=0)return Cache.Add(Key,MoveTemp(Native));
+                for(int32 I=0;I<Batch->GetInstanceCount();++I){const auto Handle=Batch->GetInstanceId(I);FTransform Pose;
+                    if(!Handle.IsValid()||!Batch->GetInstanceTransform(Handle,Pose,true))return Cache.Add(Key,MoveTemp(Native));
+                    const FBox B=Asset->GetBounds().GetBox().TransformBy(Pose);if(!B.IsValid)return Cache.Add(Key,MoveTemp(Native));Native.Crowns.Add(B);++Native.Rows;}
+            }else if(const auto* StaticBatch=Cast<UHierarchicalInstancedStaticMeshComponent>(C)){
+                if(!StaticBatch->GetStaticMesh())return Cache.Add(Key,MoveTemp(Native));
+                for(int32 I=0;I<StaticBatch->GetInstanceCount();++I){FTransform Pose;if(!StaticBatch->GetInstanceTransform(I,Pose,true))return Cache.Add(Key,MoveTemp(Native));const FBox B=StaticBatch->GetStaticMesh()->GetBoundingBox().TransformBy(Pose);if(!B.IsValid)return Cache.Add(Key,MoveTemp(Native));Native.Ground.Add(B);++Native.Rows;}
+            }else if(const auto* Proxy=Cast<UPrimitiveComponent>(C)){
+                if(Proxy->GetCollisionEnabled()==ECollisionEnabled::NoCollision||!Proxy->Bounds.GetBox().IsValid)return Cache.Add(Key,MoveTemp(Native));Native.Physical.Add(Proxy->Bounds.GetBox());
+            }else return Cache.Add(Key,MoveTemp(Native));
+        }
+        Native.Complete=unsigned(Native.Rows)==Tile.Instances;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_PVE_GAP_HALO station=%d tile=%d,%d far=%d native_rows=%d canonical_rows=%d ids=%016llx digest_match=1 complete=%d"),Station,Key.X,Key.Y,int32(Far),Native.Rows,Native.CanonicalIds.Num(),static_cast<unsigned long long>(Digest),int32(Native.Complete));
+        return Cache.Add(Key,MoveTemp(Native));
+    };
+    // 25 exact signed metre-grid positions per actual resident station. The
+    // nearest 5x5 tile halo includes all current actual native source bounds.
+    const FIntPoint Base(FMath::RoundToInt(AnchorM.X),FMath::RoundToInt(AnchorM.Y));
+    for(int32 Y=-2;Y<=2;++Y)for(int32 X=-2;X<=2;++X){
+        const FIntPoint Cell=Base+FIntPoint(X*4,Y*4);const FVector2D M(Cell.X,Cell.Y);++Checked;
+        const auto Q=ArtSite(Run,M.X,M.Y);const auto Id=Mix(Run.PopulationSeed^0x5056454741503031ull^Mix((uint64(uint32(Cell.X))<<32)|uint32(Cell.Y)));
+        const double Arrival=FVector2D::Distance(M,Run.SpawnM);
+        const FVector Center=Frame.TransformPosition(FVector(M.X*100.,M.Y*100.,Q.HeightM*100.));
+        const auto Emit=[&](const TCHAR* Reason,double Crown,double Physical,int32 Rows){UE_LOG(LogTemp,Display,TEXT("STUDIO_PVE_GAP_CANDIDATE station=%d id=%016llx xy=%d,%d z_m=%.6f moisture=%.6f exposure=%.6f canopy=%.6f slope=%.6f arrival_m=%.6f crown_edge_m=%.6f physical_edge_m=%.6f live_rows=%d result=%s route_clearance_proven=0 collision_qualified=0 placement=0"),Station,static_cast<unsigned long long>(Id),Cell.X,Cell.Y,Q.HeightM,Q.Moisture,Q.Exposure,Q.CanopyPotential,Q.Slope,Arrival,Crown,Physical,Rows,Reason);};
+        if(!Q.Valid||Q.Wet||Q.Channel||Q.WaterDepthM<0.||Q.WaterDepthM>.001||Q.Slope<0.||Q.Slope>.20||Q.Moisture<.30||Q.Moisture>.82||Q.Exposure<.25||Q.Exposure>.80||Q.CanopyPotential<.20||Q.CanopyPotential>.80||Q.DrainageDistanceM<3.||Arrival<36.){Emit(TEXT("habitat"),0.,0.,0);continue;}
+        bool Ground=true;
+        for(int32 I=-1;I<8;++I){const double A=I*PI/4.;const FVector2D P=I<0?M:M+FVector2D(FMath::Cos(A),FMath::Sin(A))*.5;const auto S=ArtSite(Run,P.X,P.Y);
+            if(!S.Valid||S.Wet||S.Channel||S.WaterDepthM<0.||S.WaterDepthM>.001||S.Slope>.20){Ground=false;break;}
+            const FVector W=Frame.TransformPosition(FVector(P.X*100.,P.Y*100.,S.HeightM*100.));FHitResult Hit;
+            if(!Owner.GetWorld()->LineTraceSingleByChannel(Hit,W+FVector(0,0,50.),W-FVector(0,0,50.),ECC_Visibility,Params)||Hit.GetComponent()!=&Terrain||FMath::Abs(Hit.ImpactPoint.Z-W.Z)>1.){Ground=false;break;}}
+        if(!Ground){Emit(TEXT("dry_root_ring"),0.,0.,0);continue;}
+        const auto Key=TileAt(M);double Crown=100.,Physical=100.;int32 Rows=0;bool Complete=true;TSet<uint64> IDs;
+        const auto BoxDistance=[&](const FBox& B){return .01*FMath::Sqrt(FMath::Square(FMath::Max3(B.Min.X-Center.X,Center.X-B.Max.X,0.))+FMath::Square(FMath::Max3(B.Min.Y-Center.Y,Center.Y-B.Max.Y,0.)));};
+        for(bool Far:{false,true})for(int32 DY=-2;DY<=2&&Complete;++DY)for(int32 DX=-2;DX<=2&&Complete;++DX){
+            const auto& Tile=Observe(Key+FIntPoint(DX,DY),Far);if(!Tile.Complete){Complete=false;break;}
+            for(uint64 CanonicalId:Tile.CanonicalIds){if(CanonicalId==Id||IDs.Contains(CanonicalId)){Complete=false;break;}IDs.Add(CanonicalId);}
+            if(!Complete)break;Rows+=Tile.Rows;
+            for(const auto& B:Tile.Crowns)Crown=FMath::Min(Crown,BoxDistance(B));
+            for(const auto& B:Tile.Ground)if(BoxDistance(B)<.5){Complete=false;break;}
+            for(const auto& B:Tile.Physical)Physical=FMath::Min(Physical,BoxDistance(B));
+        }
+        if(!Complete){Emit(TEXT("halo_or_existing_art"),Crown,Physical,Rows);continue;}
+        if(Crown<(.5*FMath::Sqrt(FMath::Square(9.49954224)+FMath::Square(8.94614136))+.50)||Physical<1.5){Emit(TEXT("native_clearance"),Crown,Physical,Rows);continue;}
+        if(Owner.GetWorld()->OverlapBlockingTestByChannel(Center+FVector(0,0,100.),FQuat::Identity,ECC_Pawn,FCollisionShape::MakeCapsule(50.,90.),Params)){Emit(TEXT("physical_overlap"),Crown,Physical,Rows);continue;}
+        ++GeometricCandidates;Emit(TEXT("geometric_candidate_pending_route_and_collider"),Crown,Physical,Rows);
+    }
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_PVE_GAP_STATION station=%d checked=%d geometric=%d actual_live=1 terrain_mutation=0 asset_loaded=0 route_clearance_proven=0 collision_qualified=0 placement=0"),Station,Checked,GeometricCandidates);return Checked==25;
+}
+}
 bool AIsland::StudioCoverageArtWitness(const FStudioCoveragePoint& Point,const TCHAR* Scene,FBox* StaticBounds,bool Log) const
 {
     if(!StudioRun||!Ready)return false;
     const auto& Run=*StudioRun;
+    if(WildwoodStudio::PveGapSurveyRequested()){
+        const FString Name(Scene);const FString Prefix(TEXT("PveGapStation"));
+        int32 Station=-1;if(!WildwoodStudio::PveGapSurveyCommandScope()||!Surface||!Name.StartsWith(Prefix)||!LexTryParseString(Station,*Name.Mid(Prefix.Len()))||Station<0||Station>=4)return false;
+        return SurveyPveGap(*this,Run,*Surface,Point.LocalM,Station);
+    }
     const auto Q=ArtSite(Run,Point.PlannedArtM.X,Point.PlannedArtM.Y);
     const auto Raw=Run.Field.Sample(Point.PlannedArtM.X,Point.PlannedArtM.Y);
     const auto* Entry=Run.NearTiles.Find(TileAt(Point.PlannedArtM));if(!Q.Valid||!Raw.Valid||!Entry||!Entry->Get())return false;

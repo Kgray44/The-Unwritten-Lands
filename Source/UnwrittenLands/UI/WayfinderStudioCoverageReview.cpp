@@ -348,6 +348,19 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         FScreenshotRequest::RequestScreenshot(CapturePath,!BufferDebug&&!SurfaceReadback,false);
     };
     const auto Grounded=[&](){const auto Read=Site->SampleEnvironment(Walker->GetActorLocation());return Walker->GetCharacterMovement()->IsMovingOnGround()&&Read.bValid&&!Read.Water.Valid;};
+    if(WildwoodStudio::PveGapSurveyRequested())
+    {
+        if(!WildwoodStudio::PveGapSurveyCommandScope())return Fail(TEXT("invalid isolated PVE gap survey scope"));
+        static int32 SurveyStation=0;static bool SurveySeated=false;static double SurveyDeadline=0.;static FVector2D SurveyAnchor;static TArray<FVector2D> SurveyAvoid;
+        if(SurveyStation>=4){UE_LOG(LogTemp,Display,TEXT("STUDIO_PVE_GAP_SURVEY PASS stations=4 checked=100 terrain_mutation=0 placement=0 collision_qualified=0 release=0"));FPlatformMisc::RequestExit(false);return false;}
+        if(!SurveySeated){AIsland::FStudioCoveragePoint Point;const int32 Kinds[4]={0,2,4,4};FVector Seat;
+            if(!Site->StudioCoverageProbe(Kinds[SurveyStation],SurveyAvoid,Point)||!Site->StudioCoverageSeat(Point.LocalM,Walker,Seat)||!Walker->TeleportTo(Seat,FRotator::ZeroRotator,false,false))return Fail(TEXT("PVE survey actual region seat unavailable"));
+            Walker->GetCharacterMovement()->StopMovementImmediately();const FVector Local=Site->GetActorTransform().InverseTransformPosition(Seat)*.01;SurveyAnchor=FVector2D(Local.X,Local.Y);SurveyAvoid.Add(Point.LocalM);SurveySeated=true;SurveyDeadline=Now+60.;ReviewAt=Now+1.;return true;}
+        int32 Near=0,Canopy=0;if(!Grounded()||!Site->StudioCoverageResident(SurveyAnchor,Near,Canopy)){if(Now>SurveyDeadline)return Fail(TEXT("PVE gap survey actual region residency deadline"));ReviewAt=Now+.5;return true;}
+        AIsland::FStudioCoveragePoint SurveyPoint;SurveyPoint.LocalM=SurveyAnchor;
+        if(!Site->StudioCoverageArtWitness(SurveyPoint,*FString::Printf(TEXT("PveGapStation%d"),SurveyStation)))return Fail(TEXT("actual bounded gap survey failed"));
+        ++SurveyStation;SurveySeated=false;ReviewAt=Now+.25;return true;
+    }
     if(FParse::Param(Args,TEXT("StudioShrub03OpticalWitness")))
     {
         // One real native variant per isolated process. Four separately pinned
