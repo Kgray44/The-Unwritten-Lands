@@ -41,6 +41,8 @@
 #include "StudioArrivalPlan.h"
 #include "StudioRoute.h"
 #include "StudioStableStreamPacing.h"
+#include "StudioAttendedAsyncStream.h"
+#include <array>
 #include "Engine/SkeletalMesh.h"
 #include "Engine/Texture2D.h"
 #include "StudioGroundNative.h"
@@ -123,7 +125,17 @@ struct FWildwoodStudioRun
         FIntPoint Key;
         WildwoodStudio::ForestArt::TilePlan Plan;
         double PlanMs=0.;
+        bool Canopy=true;
     };
+    // Attended-only bounded asynchronous planning. The immutable recipe fields
+    // above outlive every task; only game thread owns native tiles/components.
+    struct FAttendedPlanSlot { FIntPoint Key=FIntPoint::ZeroValue; TFuture<FPreparedCanopy> Result; };
+    std::array<FAttendedPlanSlot,WildwoodStudio::AttendedAsyncStream::NearJobs> AttendedNearJobs;
+    std::array<FAttendedPlanSlot,WildwoodStudio::AttendedAsyncStream::CanopyJobs> AttendedCanopyJobs;
+    TMap<FIntPoint,FPreparedCanopy> AttendedNearCache,AttendedCanopyCache;
+    bool AttendedAsyncStarted=false,AttendedAsyncDiagnostic=false;
+    double LastAttendedAsyncLog=0.;
+    uint32 AttendedIssued=0,AttendedConsumed=0,AttendedDiscarded=0;
     bool StreamWitness=false,StreamPrefetch=false,StableStreamPacing=false;
     WildwoodStudio::StableStreaming::MotionLease StableMotion;
     double LastStableStreamLog=0.;
@@ -131,7 +143,12 @@ struct FWildwoodStudioRun
     FIntPoint PendingCanopyKey=FIntPoint::ZeroValue;
     double PendingCanopyIssued=0.;
     uint32 StreamIssued=0,StreamConsumed=0,StreamDiscarded=0,StreamFallback=0;
-    void FinishCanopyPlanning(){if(PendingCanopy.IsValid()){PendingCanopy.Wait();PendingCanopy.Reset();}}
+    void FinishCanopyPlanning(){
+        if(PendingCanopy.IsValid()){PendingCanopy.Wait();PendingCanopy.Reset();}
+        const auto Finish=[](auto& Jobs){for(auto& Job:Jobs)if(Job.Result.IsValid()){Job.Result.Wait();Job.Result.Reset();}};
+        Finish(AttendedNearJobs);Finish(AttendedCanopyJobs);
+        AttendedNearCache.Empty();AttendedCanopyCache.Empty();
+    }
     // Defensive on every lifetime path, including an unsuccessful world entry.
     ~FWildwoodStudioRun(){FinishCanopyPlanning();}
 };
@@ -261,6 +278,9 @@ bool BeginBiomePopulation(FWildwoodStudioRun& Run,const UWorld* World,const Wild
                     !FParse::Param(StreamArgs,TEXT("RenderOffscreen"))||!FParse::Value(StreamArgs,TEXT("UserDir="),StreamDir)||
                     !FPaths::IsSamePath(FPaths::GetPath(StreamDir),TEXT("D:/UnwrittenLands/Tests"))||!FPaths::GetCleanFilename(StreamDir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-"))))return false;
                 Run.StableStreamPacing=true;
+                // The original exact offscreen scope above is mandatory for
+                // this explicit non-attended replay of the new scheduler.
+                Run.AttendedAsyncDiagnostic=FParse::Param(StreamArgs,TEXT("StudioHanamiAsyncStreamPacing"))&&!WildwoodStudio::HanamiAttendedPreviewEnabled(World);
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_STABLE_STREAM admitted=1 full_near=4 full_canopy=14 moving_near=3 moving_canopy=8 existing_density_unchanged=1 ordinary_defaults_unchanged=1"));
             }
             Run.HanamiWalk=Walk;UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_NATIVE_PLAN approach=%.6f,%.6f grove=%.6f,%.6f bank=%.6f,%.6f wet=%.6f,%.6f meadow=%d geography=rosewater_lake_candidate lake_qualified=0 island_qualified=0 petals_qualified=0"),Walk.Approach.X,Walk.Approach.Y,Walk.Grove.X,Walk.Grove.Y,Walk.Bank.X,Walk.Bank.Y,Walk.WetReach.X,Walk.WetReach.Y,int32(Walk.MeadowFound));return true;}
@@ -401,7 +421,9 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
     if(Failed.Contains(Key))return false;
     const auto Sample=[&](double X,double Y){return PopulationSite(Run,X,Y);};
     const double TileStarted=FPlatformTime::Seconds();
-    const bool Precomputed=Prepared&&Canopy&&Prepared->Key==Key&&Prepared->Plan.X==Key.X&&Prepared->Plan.Y==Key.Y;
+    const bool Precomputed=Prepared&&Prepared->Canopy==Canopy&&Prepared->Key==Key&&Prepared->Plan.X==Key.X&&Prepared->Plan.Y==Key.Y;
+    // Never let a live attended request fall back to a blocking pure planner.
+    if(Run.AttendedAsyncStarted&&!Precomputed){UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_ASYNC invalid_prepared tile=%d,%d canopy=%d"),Key.X,Key.Y,int32(Canopy));return false;}
     auto Plan=Precomputed?MoveTemp(Prepared->Plan):MakeStudioArtPlan(Run,Key,Canopy);
     const double PlanFinished=FPlatformTime::Seconds();
     if(Run.StreamWitness||Run.StableStreamPacing)UE_LOG(LogTemp,Display,TEXT("STUDIO_STREAM_PLAN frame=%llu tile=%d,%d canopy=%d async=%d pure_ms=%.3f game_plan_ms=%.3f"),
@@ -1108,6 +1130,110 @@ void AIsland::AdvanceStudio(float Delta)
         }
         return false;
     };
+
+    // Only the explicitly admitted private attended scene changes scheduling.
+    // Ordinary geography and the historical offscreen diagnostic keep their
+    // original admission and evidence; no authored placement/radius is changed.
+    if(Run.StableStreamPacing&&(WildwoodStudio::HanamiAttendedPreviewEnabled(GetWorld())||Run.AttendedAsyncDiagnostic)){
+        namespace AsyncPace=WildwoodStudio::AttendedAsyncStream;
+        using AK=AsyncPace::Key;
+        if(!Run.AttendedAsyncStarted){
+            const auto Complete=[&](bool Canopy,int32 Radius){
+                const auto& Tiles=Canopy?Run.CanopyTiles:Run.NearTiles;
+                return WildwoodStudio::StableStreaming::Complete(Focus.X,Focus.Y,Radius,Bound,[&](int X,int Y){return Tiles.Contains(FIntPoint(X,Y));});
+            };
+            // The original full arrival ring must exist before handing off.
+            // No live synchronous fallback once that initial ring is registered.
+            if(Complete(false,NearRadius)&&Complete(true,CanopyRadius)){
+                Run.AttendedAsyncStarted=true;
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_ASYNC begin frame=%llu near=%d canopy=%d near_jobs=%d canopy_jobs=%d near_cache=%d canopy_cache=%d no_live_sync=1"),GFrameCounter,Run.NearTiles.Num(),Run.CanopyTiles.Num(),AsyncPace::NearJobs,AsyncPace::CanopyJobs,AsyncPace::NearCache,AsyncPace::CanopyCache);
+            }
+        }
+        if(Run.AttendedAsyncStarted){
+            const AK Here{Focus.X,Focus.Y};
+            const FVector LV=GetActorTransform().InverseTransformVectorNoScale(Walker->GetVelocity())*.01;
+            const AK Ahead=AsyncPace::Predict(Here,Local.X*.01,Local.Y*.01,LV.X,LV.Y,Bound);
+            const auto ToUE=[](AK K){return FIntPoint(K.X,K.Y);};
+            const auto ToKey=[](FIntPoint K){return AK{K.X,K.Y};};
+            const auto Prepare=[&](bool Canopy,auto& Jobs,auto& Cache,int Radius,int SafeRadius,int CacheCap){
+                const auto& Tiles=Canopy?Run.CanopyTiles:Run.NearTiles;
+                const auto& Failed=Canopy?Run.FailedCanopy:Run.FailedNear;
+                const auto Wanted=[&](FIntPoint K){return AsyncPace::Wanted(ToKey(K),Here,Ahead,Radius,Bound);};
+                // Stale completions are discarded only after they actually finish.
+                // No cancellation races with the read-only world recipe.
+                for(auto It=Cache.CreateIterator();It;++It)if(!Wanted(It.Key())||Tiles.Contains(It.Key())||Failed.Contains(It.Key())){It.RemoveCurrent();++Run.AttendedDiscarded;}
+                for(auto& Job:Jobs)if(Job.Result.IsValid()&&Job.Result.IsReady()){
+                    auto Prepared=Job.Result.Consume();
+                    if(Prepared.Key!=Job.Key||Prepared.Canopy!=Canopy||Prepared.Plan.X!=Job.Key.X||Prepared.Plan.Y!=Job.Key.Y){
+                        UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_ASYNC invalid_completion tile=%d,%d canopy=%d"),Job.Key.X,Job.Key.Y,int32(Canopy));++Run.AttendedDiscarded;continue;}
+                    if(Wanted(Job.Key)&&!Tiles.Contains(Job.Key)&&!Failed.Contains(Job.Key)&&!Cache.Contains(Job.Key)&&Cache.Num()<CacheCap)Cache.Add(Job.Key,MoveTemp(Prepared));
+                    else ++Run.AttendedDiscarded;
+                }
+                const auto Eligible=[&](AK A){
+                    const auto K=ToUE(A);
+                    if(Tiles.Contains(K)||Failed.Contains(K)||Cache.Contains(K))return false;
+                    for(const auto& Job:Jobs)if(Job.Result.IsValid()&&Job.Key==K)return false;
+                    return true;
+                };
+                // Bound both running jobs AND total retained results. The pool
+                // never has an unbounded queue even on fast turns/teleports.
+                for(auto& Job:Jobs)if(!Job.Result.IsValid()){
+                    int Reserved=Cache.Num();for(const auto& Other:Jobs)Reserved+=int(Other.Result.IsValid());
+                    if(Reserved>=CacheCap)break;
+                    auto Candidate=AsyncPace::Next(Here,Ahead,SafeRadius,Bound,Eligible);
+                    if(!Candidate)Candidate=AsyncPace::Next(Here,Ahead,Radius,Bound,Eligible);
+                    if(!Candidate)break;
+                    Job.Key=ToUE(*Candidate);const auto* State=&Run;const FIntPoint Key=Job.Key;
+                    ++Run.AttendedIssued;
+                    Job.Result=Async(EAsyncExecution::ThreadPool,[State,Key,Canopy](){
+                        const double Started=FPlatformTime::Seconds();auto Plan=MakeStudioArtPlan(*State,Key,Canopy);
+                        return FWildwoodStudioRun::FPreparedCanopy{Key,MoveTemp(Plan),1000.*(FPlatformTime::Seconds()-Started),Canopy};
+                    });
+                }
+            };
+            // Prioritize current/predicted safety ring, then replenish the
+            // original full visual ring even in motion. No extra density or
+            // reduced far radius: only planning and registration order change.
+            Prepare(false,Run.AttendedNearJobs,Run.AttendedNearCache,NearRadius,AsyncPace::NearSafe,AsyncPace::NearCache);
+            Prepare(true,Run.AttendedCanopyJobs,Run.AttendedCanopyCache,CanopyRadius,AsyncPace::CanopySafe,AsyncPace::CanopyCache);
+            const auto Missing=[&](bool Canopy,int Radius){
+                const auto& Tiles=Canopy?Run.CanopyTiles:Run.NearTiles;int Count=0;
+                for(int DY=-Radius;DY<=Radius;++DY)for(int DX=-Radius;DX<=Radius;++DX){
+                    const auto K=Focus+FIntPoint(DX,DY);if(AsyncPace::InWorld(ToKey(K),Bound)&&!Tiles.Contains(K))++Count;
+                }return Count;
+            };
+            const auto Pending=[](const auto& Jobs){int N=0;for(const auto& Job:Jobs)N+=int(Job.Result.IsValid());return N;};
+            if(Now-Run.LastAttendedAsyncLog>=.25){
+                Run.LastAttendedAsyncLog=Now;
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_ASYNC state frame=%llu focus=%d,%d ahead=%d,%d speed_cmps=%.3f near_missing2=%d near_missing3=%d near_missing4=%d canopy_missing2=%d canopy_missing8=%d canopy_missing14=%d near_jobs=%d canopy_jobs=%d near_cache=%d canopy_cache=%d issued=%u consumed=%u discarded=%u game_plan_fallback=0"),
+                    GFrameCounter,Focus.X,Focus.Y,Ahead.X,Ahead.Y,Walker->GetVelocity().Size2D(),Missing(false,2),Missing(false,3),Missing(false,4),Missing(true,2),Missing(true,8),Missing(true,14),Pending(Run.AttendedNearJobs),Pending(Run.AttendedCanopyJobs),Run.AttendedNearCache.Num(),Run.AttendedCanopyCache.Num(),Run.AttendedIssued,Run.AttendedConsumed,Run.AttendedDiscarded);
+            }
+            // Existing hard residency bounds and actual game-thread BuildArt.
+            // Commit at most one complete tile per existing 25ms stream slice.
+            // Do not wait on a future or fabricate a resident safety tile.
+            const auto Consume=[&](bool Canopy,int Radius){
+                auto& Cache=Canopy?Run.AttendedCanopyCache:Run.AttendedNearCache;
+                const auto& Tiles=Canopy?Run.CanopyTiles:Run.NearTiles;
+                const int Retain=Canopy?CanopyRadius+2:NearRadius+2;
+                if(Tiles.Num()>=(2*Retain+1)*(2*Retain+1))return false;
+                const auto Candidate=AsyncPace::Pick(Here,Radius,Bound,[&](AK A){return Cache.Contains(ToUE(A));});
+                if(!Candidate)return false;
+                const FIntPoint K=ToUE(*Candidate);auto Prepared=MoveTemp(Cache.FindChecked(K));Cache.Remove(K);
+                ++Run.AttendedConsumed;SliceAction=Canopy?2:1;
+                const double Started=FPlatformTime::Seconds();
+                const bool Registered=BuildArt(*this,*Surface,Run,K,Canopy,&Prepared);
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_ASYNC commit frame=%llu tile=%d,%d canopy=%d pure_ms=%.3f game_ms=%.3f registered=%d"),GFrameCounter,K.X,K.Y,int32(Canopy),Prepared.PlanMs,1000.*(FPlatformTime::Seconds()-Started),int32(Registered));
+                return true;
+            };
+            // Physical inner ring, safe rings, then outer near. Keep retirement
+            // bounded and allow only one register OR retirement in a slice.
+            if(Consume(true,2)||Consume(false,2)||Consume(false,AsyncPace::NearSafe)||Consume(true,AsyncPace::CanopySafe)||Consume(false,NearRadius))return;
+            if(Trim(Run.NearTiles,NearRadius+2)||Trim(Run.CanopyTiles,CanopyRadius+2))return;
+            Consume(true,CanopyRadius);
+            return;
+        }
+    }
+
     if(Run.ShrubPopulation.Active){TOptional<FIntPoint> RetireKey;for(const auto& Pair:Run.ShrubPopulation.Tiles)if(RadiusFromFocus(Pair.Key)>1){RetireKey=Pair.Key;break;}
         if(RetireKey.IsSet()){Run.ShrubPopulation.Retire(*this,RetireKey.GetValue());return;}}
     if(Run.Crowns.ShadeCoverage){
