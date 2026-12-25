@@ -12,15 +12,15 @@ def inspect(text,async_enabled,owner_trace=False):
  commit=fields(text,'STUDIO_HANAMI_LONG_COMMIT');end=fields(text,'STUDIO_HANAMI_LONG_PASS')
  req(len(commit)==len(end)==1,'Actual unique long route commit/end required')
  c,e=commit[0],end[0];points=int(c['points']);legs=int(e['legs'])
- lo,hi=(100,110)if owner_trace else(200,300)
+ lo,hi=(120,135)if owner_trace else(200,300)
  req(points==legs+1 and legs>=8 and lo<=num(c,'planned_m')<=hi and lo<=num(e,'walked_m')<=hi and .9<=num(e,'walked_m')/num(c,'planned_m')<=1.1 and int(e['owner_events'])>=100 and c['async']==str(int(async_enabled)) and c['capture']==e['capture']=='0' and c['post_commit_relocations']==e['post_commit_relocations']=='0','Actual long route movement and no screenshot/teleport')
  route=fields(text,'STUDIO_MIXED_WALK_POINT');check=fields(text,'STUDIO_HANAMI_LONG_CHECKPOINT');begin=fields(text,'STUDIO_HANAMI_LONG_LEG_BEGIN');stop=fields(text,'STUDIO_HANAMI_LONG_LEG_END');perf=fields(text,'STUDIO_HANAMI_PERF')
  req(len(route)==len(check)==points and len(begin)==len(stop)==len(perf)==legs,'Actual route/checkpoint/timing count')
  if owner_trace:
   tr=fields(text,'STUDIO_HANAMI_OWNER_TRACE_ADMITTED');tp=fields(text,'STUDIO_HANAMI_OWNER_TRACE_POINT')
-  req(points==50 and len(tr)==1 and len(tp)==50 and tr[0]['sha1'].lower()=='20798b4b1c2d8fc6384b01b406cfb9123a3a4144' and tr[0]['historical_play_sample']=='1' and tr[0]['native_corridor_pending']=='1','Exact admitted real owner trace')
+  req(points==58 and len(tr)==1 and len(tp)==58 and tr[0]['sha1'].lower()=='1b39ca7af06ef629a6fea4a16c3fb0dd0fdce54e' and tr[0]['historical_play_sample']=='1' and tr[0]['dry_endpoint_route']=='1' and tr[0]['native_corridor_pending']=='1','Exact admitted real owner trace')
   req(all(int(x['index'])==i and .5<=num(x,'source_floor_delta_m')<=1.8 and x['local_m']==route[i]['xy']for i,x in enumerate(tp)),'Exact actual transformed source and route match')
-  req(all(int(tp[i]['source_frame'])<int(tp[i+1]['source_frame'])for i in range(49)),'Actual original sample order')
+  req(all(int(tp[i]['source_frame'])<int(tp[i+1]['source_frame'])for i in range(57)),'Actual original sample order')
 
  req([int(x['index']) for x in route]==[int(x['index']) for x in check]==list(range(points)) and [int(x['leg'])for x in begin]==[int(x['leg'])for x in stop]==[int(x['leg'])for x in perf]==list(range(legs)),'Actual ordered continuous route')
  point=lambda x,k:tuple(float(z)for z in x[k].split(','))
