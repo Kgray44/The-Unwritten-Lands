@@ -311,6 +311,9 @@ bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error,FStudioWindModeLease& 
     Measured.CC0Production=CC0Enabled();Measured.GroundArtTrial=GroundArtRequested();Measured.GroundArtVariations=Measured.GroundArtTrial&&FParse::Param(FCommandLine::Get(),TEXT("StudioGroundArtVariations"));Measured.SpatialLayers=true;Measured.GeologicalLayers=true;
     Measured.MossColonies=Measured.CC0Production&&FParse::Param(FCommandLine::Get(),TEXT("StudioMossColonies"));
     Measured.CanopyGroundResponse=Measured.CC0Production&&FApp::IsUnattended()&&FParse::Param(FCommandLine::Get(),TEXT("StudioCanopyGroundResponse"));
+    const bool SwardPilot=FParse::Param(FCommandLine::Get(),TEXT("StudioGrassSwardPilot")),SwardLush=FParse::Param(FCommandLine::Get(),TEXT("StudioGrassSwardLush"));
+    if((SwardPilot||SwardLush)&&(!Measured.CanopyGroundResponse||(SwardPilot&&SwardLush)||Measured.GroundArtTrial||!FParse::Param(FCommandLine::Get(),TEXT("StudioCC0Production"))||!FParse::Param(FCommandLine::Get(),TEXT("StudioSeatWitness")))){Error=TEXT("Grass sward requires exact isolated canopy response and one tier");return false;}
+    Measured.GrassSwardTier=SwardLush?2u:SwardPilot?1u:0u;
     Measured.SlopePockets=Measured.CC0Production&&FParse::Param(FCommandLine::Get(),TEXT("StudioSlopePockets"));Out=Measured;return true;
 }
 #if UE_BUILD_DEVELOPMENT
@@ -528,7 +531,8 @@ static void LogGrassBoundsWitness(AActor& Owner,const FString& Stage)
 
 bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeTile& Out,FString& Error,FStudioWindModeLease& Wind,UPrimitiveComponent* TerrainSurface)
 {
-    if(!Out.Components.IsEmpty()||!Root.IsRegistered()||Root.GetOwner()!=&Owner||Plan.Items.size()>TileBudget)
+    const std::size_t SwardCount=std::size_t(std::count_if(Plan.Items.begin(),Plan.Items.end(),[](const Placement& P){return P.Group==Assembly::GrassSward;}));
+    if(SwardCount!=Plan.GrassSwardAccepted||SwardCount>Ecology::GrassSwardCap(Plan.GrassSwardTier)||Plan.Items.size()-SwardCount>TileBudget||!Out.Components.IsEmpty()||!Root.IsRegistered()||Root.GetOwner()!=&Owner)
     {Error=TEXT("Invalid isolated Studio tile owner or budget");return false;}
     Out=FNativeTile{};
     const bool SeatWitness=FParse::Param(FCommandLine::Get(),TEXT("StudioSeatWitness"));
@@ -548,7 +552,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
     };
     // Index by exact mesh variant and collision class. Material-only variants
     // are never silently substituted for missing owned source assets.
-    struct FGroup {Role Kind;unsigned Variant;Contact How;TArray<Placement> Items;};
+    struct FGroup {Role Kind;unsigned Variant;Contact How;bool Sward;TArray<Placement> Items;};
     TMap<uint32,FGroup> Groups;
     TSet<uint64> SeenIds;
     for(const auto& P:Plan.Items)
@@ -556,8 +560,10 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
         if(SeenIds.Contains(P.Id)||!Owns(P,Plan.X,Plan.Y)||!SourcePackage(P.Kind,P.Variant)||!std::isfinite(P.X+P.Y+P.Z+P.Scale+P.NX+P.NY+P.NZ+P.Yaw)||P.Scale<=0.)
         {Error=TEXT("Invalid stable Studio assembly placement");Out=FNativeTile{};return false;}
         SeenIds.Add(P.Id);
-        const uint32 Key=(uint32(P.Kind)<<16)|(uint32(P.Variant)<<8)|uint32(P.Interaction);
-        auto* Existing=Groups.Find(Key);if(!Existing)Existing=&Groups.Add(Key,FGroup{P.Kind,P.Variant,P.Interaction,{}});
+        const bool Sward=P.Group==Assembly::GrassSward;
+        if(Sward&&(P.Kind!=Role::Grass||P.Interaction!=Contact::Rooted||P.Variant>=3||!P.ParentId||P.GrassSwardLight<.62)){Error=TEXT("Invalid isolated grass sward child");return false;}
+        const uint32 Key=(uint32(P.Kind)<<16)|(uint32(P.Variant)<<8)|uint32(P.Interaction)|(Sward?0x80000000u:0u);
+        auto* Existing=Groups.Find(Key);if(!Existing)Existing=&Groups.Add(Key,FGroup{P.Kind,P.Variant,P.Interaction,Sward,{}});
         Placement Seated=P;if(!Seat(Seated)){Error=TEXT("Studio actual terrain seat differs from physical field or is unavailable");Out=FNativeTile{};return false;}
         Existing->Items.Add(Seated);Out.IdDigest=Mix(Out.IdDigest^P.Id);
     }
@@ -653,7 +659,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                 Batch->SetCustomPrimitiveDataFloat(20,float(Heel.Z));Batch->SetCustomPrimitiveDataFloat(21,float(Size.Z));
                 Batch->SetCustomPrimitiveDataFloat(22,float(Heel.X));Batch->SetCustomPrimitiveDataFloat(23,float(Heel.Y));
             }
-            const int32 End=Alder||Group.Kind==Role::ShrubMiddle?14500:Solid?(GeologicalRock(Group.Kind)?17200:13000):Group.Kind==Role::LivingMoss?1100:(CC0Living(Group.Kind)||GroundAccentLiving(Group.Kind))?2400:Alive?5300:3300;Batch->SetCullDistances(End*4/5,End);Batch->SetWorldPositionOffsetDisableDistance(End);
+            const int32 End=Group.Sward?2300:Alder||Group.Kind==Role::ShrubMiddle?14500:Solid?(GeologicalRock(Group.Kind)?17200:13000):Group.Kind==Role::LivingMoss?1100:(CC0Living(Group.Kind)||GroundAccentLiving(Group.Kind))?2400:Alive?5300:3300;Batch->SetCullDistances(Group.Sward?1100:End*4/5,End);Batch->SetWorldPositionOffsetDisableDistance(End);
             TArray<TWeakObjectPtr<UPrimitiveComponent>> Colliders;if(SeatWitness)Colliders.Reserve(Group.Items.Num());
             for(const auto& P:Group.Items)
             {
@@ -752,7 +758,9 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
             }
         }
         Out.Instances+=unsigned(Poses.Num());
-        UE_LOG(LogTemp,Display,TEXT("STUDIO_ART_BATCH tile=%d,%d role=%u variant=%u source=%s count=%d interaction=%u"),Plan.X,Plan.Y,unsigned(Group.Kind),Group.Variant,Package,Poses.Num(),unsigned(Group.How));
+        if(Group.Sward){UE_LOG(LogTemp,Display,TEXT("STUDIO_GRASS_SWARD_BATCH tile=%d,%d role=5 variant=%u source=%s count=%d interaction=1 start_cull_cm=1100 end_cull_cm=2300 actual_registered=1"),Plan.X,Plan.Y,Group.Variant,Package,Poses.Num());}
+        if(Group.Sward){UE_LOG(LogTemp,Display,TEXT("STUDIO_ART_BATCH tile=%d,%d role=%u variant=%u source=%s count=%d interaction=%u sward=1"),Plan.X,Plan.Y,unsigned(Group.Kind),Group.Variant,Package,Poses.Num(),unsigned(Group.How));}
+        else{UE_LOG(LogTemp,Display,TEXT("STUDIO_ART_BATCH tile=%d,%d role=%u variant=%u source=%s count=%d interaction=%u"),Plan.X,Plan.Y,unsigned(Group.Kind),Group.Variant,Package,Poses.Num(),unsigned(Group.How));}
     }
     if(std::size_t(Out.Instances)!=Plan.Items.size())return Fail(TEXT("Studio placement total mismatch"));
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT

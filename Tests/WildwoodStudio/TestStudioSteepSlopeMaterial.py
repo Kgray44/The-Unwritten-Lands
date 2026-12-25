@@ -37,7 +37,7 @@ class Steep(unittest.TestCase):
         body=(ROOT/'Source/UnwrittenLands/WildwoodStudio/StudioGroundNative.cpp').read_text()
         self.assertIn("bSteep?SteepSlope:bTrial?Trial:Reference",body)
         self.assertIn('WayfinderTest-Studio-Coverage-SteepSlope-',body)
-        self.assertIn('bSteep&&(!bTrial||bEcology||LocalPreviewRequested()',body)
+        self.assertRegex(body,r'if\(\(bSteep\|\|bSteepV2\|\|bSlopeWitness\|\|bRockShelf\)&&\(!bTrial\|\|bEcology\|\|LocalPreviewRequested\(\)')
         route=(ROOT/'Source/UnwrittenLands/WildwoodStudio/StudioRoute.h').read_text()
         self.assertIn('TEXT("StudioSteepSlopeMaterial")',route)
         for name in ('Author','Verify'):

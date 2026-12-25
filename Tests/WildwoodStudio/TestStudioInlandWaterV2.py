@@ -61,7 +61,7 @@ class WaterOpticsV2(unittest.TestCase):
     def test_new_package_and_private_selector_preserve_v1(self):
         self.assertNotEqual(DERIVATIVE_PACKAGE,ORIGINAL_PACKAGE)
         r=ROOT/'Source/UnwrittenLands';world=(r/'WildwoodStudio/StudioWorld.cpp').read_text();island=(r/'Island.cpp').read_text();route=(r/'WildwoodStudio/StudioRoute.h').read_text()
-        self.assertIn('WaterOpticsV1Trial&&WaterOpticsV2Trial',world)
+        self.assertIn('int(WaterOpticsV1Trial)+int(WaterOpticsV2Trial)+int(WaterOpticsV3Trial)>1',world)
         self.assertIn('WaterWeatherWitness::FixedWind(GetWorld(),HasAuthority()).IsSet()',world)
         self.assertIn('M_WildwoodStudioInlandWaterV2.M_WildwoodStudioInlandWaterV2',world)
         self.assertIn('M_WildwoodStudioInlandWater.M_WildwoodStudioInlandWater',world)

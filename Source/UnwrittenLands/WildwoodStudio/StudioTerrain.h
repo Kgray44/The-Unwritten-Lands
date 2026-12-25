@@ -1,4 +1,5 @@
 #pragma once
+#include "StudioRockShelfRelief.h"
 // Independent new forest terrain/habitat model. All positions, elevation and
 // distances in SI metres. No UE, asset, old Wildwood recipe or global RNG dependency.
 #include <algorithm>
@@ -13,6 +14,7 @@
 
 namespace WildwoodStudio {
 inline constexpr std::uint32_t TerrainVersion=1;
+inline constexpr std::uint32_t RockShelfTerrainVersion=2;
 inline constexpr std::size_t NoReceiver=std::numeric_limits<std::size_t>::max();
 inline double Sat(double x){return std::clamp(x,0.,1.);}
 inline double Smooth(double a,double b,double x){const double t=Sat((x-a)/(b-a));return t*t*(3.-2.*t);}
@@ -33,7 +35,7 @@ struct TerrainRecipe {
     double ChannelThresholdM2=2400.,MicroReliefM=.42,FineReliefM=0.;
     std::uint32_t Version=TerrainVersion;
     bool Valid()const{
-        if(Version!=TerrainVersion||!std::isfinite(HalfExtentM)||!std::isfinite(CellM)||!std::isfinite(SeaLevelM)||!std::isfinite(ReliefM)||!std::isfinite(ChannelThresholdM2)||!std::isfinite(MicroReliefM)||!std::isfinite(FineReliefM))return false;
+        if((Version!=TerrainVersion&&Version!=RockShelfTerrainVersion)||!std::isfinite(HalfExtentM)||!std::isfinite(CellM)||!std::isfinite(SeaLevelM)||!std::isfinite(ReliefM)||!std::isfinite(ChannelThresholdM2)||!std::isfinite(MicroReliefM)||!std::isfinite(FineReliefM))return false;
         if(HalfExtentM<96.||HalfExtentM>2048.||CellM<1.||CellM>16.||std::abs(SeaLevelM)>1000.||ReliefM<20.||ReliefM>180.||ChannelThresholdM2<CellM*CellM*4.||ChannelThresholdM2>HalfExtentM*HalfExtentM*.2||MicroReliefM<0.||MicroReliefM>1.||FineReliefM<0.||FineReliefM>.08)return false;
         const double cells=2.*HalfExtentM/CellM;
         return cells>=24.&&cells<=512.&&std::abs(cells-std::round(cells))<1.e-8;
@@ -411,6 +413,20 @@ public:
         const auto surf=SurfaceAt(x,y);q.HeightM=surf.Height;q.MacroHeightM=surf.Macro;q.MicroHeightM=surf.Micro;q.FineHeightM=surf.Fine;q.WaterSurfaceM=surf.Water;q.MeshWaterSurfaceM=surf.MeshWater;q.MeshWaterStageDX=surf.MeshWaterDX;q.MeshWaterStageDY=surf.MeshWaterDY;q.MeshWaterConstrained=surf.MeshWaterConstrained;q.MeshWaterChannel=surf.MeshWaterChannel;q.MeshWaterSpill=surf.MeshWaterSpill;q.MeshWaterSourceNode=surf.MeshWaterSourceNode;q.MeshWaterSourceDistanceM=surf.MeshWaterSourceDistance;q.MeshWaterSourceWidthM=surf.MeshWaterSourceWidth;q.MeshWaterUnclampedStageM=surf.MeshWaterUnclampedStage;q.MeshWaterSourceBasin=surf.MeshWaterSourceBasin;q.WaterDepthM=std::max(0.,surf.Water-surf.Height);q.Channel=surf.Channel&&q.WaterDepthM>.025;q.Pond=surf.Pond&&q.WaterDepthM>.025;q.Wet=q.WaterDepthM>.025;
         q.FlowAreaM2=Blend(x,y,[](const TerrainNode& n){return n.FlowAreaM2;});q.DrainageDistanceM=Blend(x,y,[](const TerrainNode& n){return n.DrainageDistanceM;});
         return q;
+    }
+    double DryRockShelfRelief(double x,double y,double grade)const{
+        if(R.Version!=RockShelfTerrainVersion)return 0.;
+        const auto q=SurfaceSample(x,y);
+        if(!q.Valid||q.Channel||q.Pond||q.Wet||q.MeshWaterChannel||q.MeshWaterSpill||q.MeshWaterConstrained)return 0.;
+        const double clearance=std::min(q.HeightM-q.WaterSurfaceM,q.HeightM-q.MeshWaterSurfaceM);
+        if(clearance<2.5||q.DrainageDistanceM<10.)return 0.;
+        const double shelfPatch=Noise(R.Seed,x,y,7.8,571);
+        const double strike=6.283185307179586*Hash(R.Seed,0,0,573);
+        const double beddingU=std::cos(strike)*x+std::sin(strike)*y;
+        const double beddingV=-std::sin(strike)*x+std::cos(strike)*y;
+        const double broad=.5+.5*Noise(R.Seed,beddingU,beddingV*.24,1.85,577);
+        const double fine=.5+.5*Noise(R.Seed,x,y,.64,579);
+        return StudioRockShelfRelief(grade,clearance,q.DrainageDistanceM,shelfPatch,broad,fine);
     }
     bool ClassifySurface(TerrainSample& q,double x,double y)const{
         if(!q.Valid||!InBounds(x,y)||!std::isfinite(q.HeightM)||!std::isfinite(q.DrainageDistanceM)||

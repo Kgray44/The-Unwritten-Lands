@@ -207,7 +207,7 @@ void ReviewHighlightContrast(const APlayerController& PC,FMinimalViewInfo& View,
 bool FStudioReferenceKey::Begin(UWorld& World,UDirectionalLightComponent* Sun,USkyLightComponent* Sky,
     UExponentialHeightFogComponent* Fog,FStudioLightBaseline B)
 {
-    if(Active||VolumeActive||!IsInGameThread())return false;
+    if(Active||VolumeActive||DirectKeyActive||!IsInGameThread())return false;
     Diagnostic=PrivateReadback(World);LocalPlayable=LocalPreviewEnabled(&World);
     // Ordinary play and old destinations are unchanged even with stray flags.
     if(!Diagnostic&&!LocalPlayable)return true;
@@ -239,6 +239,36 @@ bool FStudioReferenceKey::Begin(UWorld& World,UDirectionalLightComponent* Sun,US
             int32(Fog->bEnableVolumetricFog),int32(VolumeActive),int32(WasEnabled),int32(Fog->bEnableVolumetricFog));
         if(!Fog->bEnableVolumetricFog)return false;
     }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if(FParse::Param(FCommandLine::Get(),TEXT("StudioDirectKeyWitness"))||FParse::Param(FCommandLine::Get(),TEXT("StudioDirectKeyTrial")))
+    {
+        const TCHAR* StudyArgs=FCommandLine::Get();FString Mode,EVText;float FixedEV=0.f;
+        const bool Trial=FParse::Param(StudyArgs,TEXT("StudioDirectKeyTrial"));
+        // Exactly the actual 020e clear-day physical baseline, not a general
+        // lighting or post-process owner. Leave the sky multiplier and actual
+        // realtime capture untouched: the captured sky may respond to the sun.
+        if(!Diagnostic||LocalPlayable||!FParse::Param(StudyArgs,TEXT("StudioDirectKeyWitness"))||
+            !FParse::Param(StudyArgs,TEXT("StudioMaterialMatched"))||!FParse::Param(StudyArgs,TEXT("WildwoodStudioCoverage"))||
+            FParse::Param(StudyArgs,TEXT("StudioGroundWeightsA"))||FParse::Param(StudyArgs,TEXT("StudioGroundWeightsB"))||
+            FParse::Param(StudyArgs,TEXT("StudioReferenceKey"))||FParse::Param(StudyArgs,TEXT("StudioReferenceGrade"))||
+            FParse::Param(StudyArgs,TEXT("StudioHighlightContrastWitness"))||FParse::Param(StudyArgs,TEXT("StudioHighlightContrastTrial"))||
+            FParse::Param(StudyArgs,TEXT("StudioTransportSequence"))||!FParse::Value(StudyArgs,TEXT("StudioLightTransport="),Mode)||Mode!=TEXT("baseline")||
+            !FParse::Value(StudyArgs,TEXT("StudioFixedEV="),EVText)||!LexTryParseString(FixedEV,*EVText)||!FMath::IsNearlyEqual(FixedEV,-4.614979f,.00001f)||
+            !Sun||!Sky||!Sun->IsRegistered()||!Sky->IsRegistered()||Sun->GetWorld()!=&World||Sky->GetWorld()!=&World||
+            Sun->Mobility!=EComponentMobility::Movable||Sky->Mobility!=EComponentMobility::Movable||!Sun->IsUsedAsAtmosphereSunLight()||Sun->GetAtmosphereSunLightIndex()!=0||
+            Sky->SourceType!=SLS_CapturedScene||!Sky->IsRealTimeCaptureEnabled()||!Sun->CastShadows||!Sun->CastDynamicShadows||!Sun->bCastVolumetricShadow||
+            !FMath::IsNearlyEqual(B.Intensity,8.f)||!FMath::IsNearlyEqual(B.SkyIntensity,1.f)||!FMath::IsNearlyEqual(B.Kelvin,4900.f)||!B.UsesTemperature||
+            !FMath::IsNearlyEqual(Sun->Intensity,8.f)||!FMath::IsNearlyEqual(Sky->Intensity,1.f))
+        {UE_LOG(LogTemp,Error,TEXT("STUDIO_DIRECT_KEY rejected owner_or_scope"));End(B);return false;}
+        DirectKeyWitness=true;DirectKeyOriginalBase=B.Intensity;DirectKeyOriginalActual=Sun->Intensity;
+        if(Trial){DirectKeyActive=true;B.Intensity=6.f;Sun->SetIntensity(B.Intensity);}
+        const bool Exact=FMath::IsNearlyEqual(Sun->Intensity,Trial?6.f:8.f)&&FMath::IsNearlyEqual(Sky->Intensity,1.f)&&Sky->IsRealTimeCaptureEnabled();
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_DIRECT_KEY admitted=%d trial=%d original_lux=%.6f actual_lux=%.6f sky_multiplier=%.6f fixed_ev=%.6f captured_sky_unlocked=1"),
+            int32(Exact),int32(Trial),DirectKeyOriginalActual,Sun->Intensity,Sky->Intensity,FixedEV);
+        if(!Exact){End(B);return false;}
+        return true;
+    }
+#endif
     if(!FParse::Param(FCommandLine::Get(),TEXT("StudioReferenceKey")))return true;
     if(!Sun||!Sky||!Sun->IsRegistered()||!Sky->IsRegistered()||
         Sun->GetWorld()!=&World||Sky->GetWorld()!=&World||
@@ -293,6 +323,9 @@ void FStudioReferenceKey::Read(const AActor& Owner,const FString& Stage)const
     if(Sky)UE_LOG(LogTemp,Display,TEXT("STUDIO_LIGHT_SKY stage=%s frame=%llu component=%s intensity=%.6f indirect=%.5f scatter=%.5f shadow=%d realtime_requested=%d realtime_effective=%d source=%d"),
         *Stage,Frame,*Sky->GetPathName(),Sky->Intensity,Sky->IndirectLightingIntensity,Sky->VolumetricScatteringIntensity,int32(Sky->CastShadows),
         int32(Sky->bRealTimeCapture),int32(Sky->IsRealTimeCaptureEnabled()),int32(Sky->SourceType));
+    if(DirectKeyWitness&&Sun&&Sky)UE_LOG(LogTemp,Display,TEXT("STUDIO_DIRECT_KEY_STAGE stage=%s frame=%llu trial=%d actual_lux=%.6f expected_clear_lux=%.6f sky_multiplier=%.6f capture=%d rt_enable=%.0f hwgi=%.0f vsm=%.0f lighting=%.0f"),
+        *Stage,Frame,int32(DirectKeyActive),Sun->Intensity,DirectKeyActive?6.f:8.f,Sky->Intensity,int32(Sky->IsRealTimeCaptureEnabled()),
+        CVar(TEXT("r.RayTracing.Enable")),CVar(TEXT("r.Lumen.HardwareRayTracing")),CVar(TEXT("r.Shadow.Virtual.Enable")),CVar(TEXT("r.Lumen.HardwareRayTracing.LightingMode")));
     if(Fog)UE_LOG(LogTemp,Display,TEXT("STUDIO_LIGHT_FOG stage=%s frame=%llu density=%.7f falloff=%.5f start_cm=%.2f extinction=%.5f phase=%.5f volume=%d distance_cm=%.2f"),
         *Stage,Frame,Fog->FogDensity,Fog->FogHeightFalloff,Fog->StartDistance,Fog->VolumetricFogExtinctionScale,Fog->VolumetricFogScatteringDistribution,
         int32(Fog->bEnableVolumetricFog),Fog->VolumetricFogDistance);
@@ -337,6 +370,12 @@ void FStudioReferenceKey::Read(const AActor& Owner,const FString& Stage)const
 }
 void FStudioReferenceKey::End(FStudioLightBaseline B)
 {
+    if(DirectKeyActive&&IsInGameThread()){
+        const bool Owned=FMath::IsNearlyEqual(B.Intensity,6.f);auto* Sun=SunOwner.Get();
+        if(Owned){B.Intensity=DirectKeyOriginalBase;if(Sun&&Sun->GetWorld()==WorldOwner.Get())Sun->SetIntensity(DirectKeyOriginalActual);}
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_DIRECT_KEY released owned=%d"),int32(Owned));
+    }
+    DirectKeyActive=DirectKeyWitness=false;
     if(Active&&IsInGameThread())
     {
         const bool Owned=ReferenceStillOwned(B);auto* Sun=SunOwner.Get();auto* Sky=SkyOwner.Get();

@@ -44,6 +44,13 @@ inline bool BuildStudioAdaptive(const TerrainField& Field,AdaptiveMesh& Mesh,Ada
         V.HeightM=float(Q.HeightM);V.WaterM=float(Q.MeshWaterSurfaceM);
         V.DrainageM=float(Q.DrainageDistanceM);V.Channel=Q.MeshWaterChannel&&Q.MeshWaterSurfaceM>Q.HeightM+.025;return true;
     }))return false;
+    // Preserve identical baseline adaptive topology. The optional new physical
+    // revision modifies only safely dry actual vertices after authority sampling;
+    // no change to channel/pond stages, water vertices, or planner priorities.
+    if(Field.GetRecipe().Version==RockShelfTerrainVersion&&!New.ApplyDryRockRelief([&](const AdaptiveVertex& V){
+        const double grade=std::hypot(double(V.NX),double(V.NY))/double(V.NZ);
+        return Field.DryRockShelfRelief(New.X(V),New.Y(V),grade);
+    }))return false;
     if(!New.ClassifyHabitat([&](const AdaptiveVertex& V,AdaptiveHabitat& H){
         TerrainSample Q;Q.Valid=true;Q.HeightM=V.HeightM;Q.WaterSurfaceM=V.WaterM;
         Q.WaterDepthM=std::max(0.,Q.WaterSurfaceM-Q.HeightM);Q.Wet=Q.WaterDepthM>.025;

@@ -13,6 +13,10 @@ inline constexpr TCHAR Option[]=TEXT("WildwoodStudio01");
 inline bool ProjectEnabled(const UWorld* World)
 {
     const TCHAR* Args=FCommandLine::Get();FString Dir;
+    // Reviewed richer preview has no production owner integration yet. Refuse
+    // its explicit name (including V1+V2) rather than silently falling back to
+    // the ordinary Studio route or admitting private trial command-line flags.
+    if(FParse::Param(Args,TEXT("StudioLocalPreviewV2")))return false;
     if(!World||World->GetNetMode()!=NM_Standalone||!World->IsGameWorld()||
        !World->GetMapName().EndsWith(TEXT("L_Windward"))||
        !FParse::Param(Args,TEXT("WildwoodStudioProject"))||
@@ -38,7 +42,7 @@ inline bool LocalPreviewCommandScope()
     // Private diagnostics remain distinct. Explicitly reject contradictory
     // art, renderer perturbations, physics or material experiment switches.
     for(const TCHAR* Flag:{TEXT("WildwoodStudioGroundTrial"),TEXT("StudioGroundEcologyV2"),TEXT("StudioGroundEcologyV3"),TEXT("StudioGroundWeightsA"),TEXT("StudioGroundWeightsB"),
-        TEXT("StudioGroundArtTrial"),TEXT("StudioGroundArtVariations"),TEXT("StudioGroundAccentPositions"),TEXT("StudioGroundAccentMacro"),TEXT("StudioGroundAccentMotion"),TEXT("StudioMossColonies"),TEXT("StudioCanopyGroundResponse"),TEXT("StudioLitterDrifts"),TEXT("StudioGrassBoundsWitness"),TEXT("StudioGrassTightBounds"),TEXT("StudioSlopePockets"),TEXT("StudioSteepSlopeMaterial"),TEXT("StudioWaterWeatherWitness"),TEXT("StudioTemporal1600"),TEXT("WildwoodStudioWaterOpticsTrial"),TEXT("WildwoodStudioWaterOpticsV2Trial"),TEXT("StudioReferenceKey"),TEXT("StudioReferenceGrade"),TEXT("StudioHighlightContrastWitness"),TEXT("StudioHighlightContrastTrial"),TEXT("StudioReferenceVolume"),
+        TEXT("StudioGroundArtTrial"),TEXT("StudioGroundArtVariations"),TEXT("StudioGroundAccentPositions"),TEXT("StudioGroundAccentMacro"),TEXT("StudioGroundAccentMotion"),TEXT("StudioMossColonies"),TEXT("StudioCanopyGroundResponse"),TEXT("StudioGrassSwardPilot"),TEXT("StudioGrassSwardLush"),TEXT("StudioCanopyTransect"),TEXT("StudioLitterDrifts"),TEXT("StudioGrassBoundsWitness"),TEXT("StudioGrassTightBounds"),TEXT("StudioSlopePockets"),TEXT("StudioSteepSlopeMaterial"),TEXT("StudioSteepSlopeMaterialV2"),TEXT("StudioSlopeFaceWitness"),TEXT("StudioRockShelfReliefTrial"),TEXT("StudioWaterWeatherWitness"),TEXT("StudioTemporal1600"),TEXT("StudioCanopyStreamWitness"),TEXT("StudioCanopyPlanPrefetch"),TEXT("WildwoodStudioWaterOpticsTrial"),TEXT("WildwoodStudioWaterOpticsV2Trial"),TEXT("WildwoodStudioWaterOpticsV3Trial"),TEXT("StudioReferenceKey"),TEXT("StudioReferenceGrade"),TEXT("StudioHighlightContrastWitness"),TEXT("StudioHighlightContrastTrial"),TEXT("StudioDirectKeyWitness"),TEXT("StudioDirectKeyTrial"),TEXT("StudioReferenceVolume"),
         TEXT("StudioTransportSequence"),TEXT("StudioCC0Production"),TEXT("StudioWindOptical"),TEXT("StudioLumenGeometryDiagnostics"),TEXT("StudioWoodOcclusionTrial"),TEXT("StudioCC0AssetsReview"),TEXT("StudioMaterialMatched"),TEXT("StudioSlopeShelves")})if(FParse::Param(Args,Flag))return false;
     FString Value;
     if(FParse::Value(Args,TEXT("StudioLightTransport="),Value)||FParse::Value(Args,TEXT("StudioFixedEV="),Value))return false;
