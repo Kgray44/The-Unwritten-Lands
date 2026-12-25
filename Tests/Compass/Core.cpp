@@ -86,6 +86,20 @@ int main(){
     // Explicit factory override and inherited reset are not synonymous.
     assert(s.Reset(sail.Id,false)&&s.Dirty());assert(s.Apply("explicit-factory")&&!s.Current(sail.Id).Inherited);
     assert(s.Reset(sail.Id,true)&&s.Dirty());assert(s.Apply("inherit-factory")&&s.Current(sail.Id).Inherited);
+    const auto revisionBeforeReplay=p.Revision;const auto writesBeforeReplay=local.Writes;
+    assert(s.Reset(sail.Id,false)&&s.Dirty()); // same raw value, different metadata intent
+    const auto wrongIntent=s.Apply("inherit-factory");
+    assert(!wrongIntent&&!wrongIntent.Replayed&&s.Dirty()&&s.Current(sail.Id).Inherited);
+    const auto selectedReplay=s.ApplySelected("explicit-factory",{sail.Id});
+    assert(selectedReplay&&selectedReplay.Replayed&&s.Dirty()&&s.Pending().count(sail.Id));
+    assert(p.Revision==revisionBeforeReplay&&local.Writes==writesBeforeReplay);
+    assert(s.ApplySelected("explicit-factory-new",{sail.Id})&&!s.Dirty()&&!s.Current(sail.Id).Inherited);
+    assert(s.Reset(sail.Id,true)&&s.Apply("inherit-factory-new")&&s.Current(sail.Id).Inherited);
+    auto changedContext=context;changedContext.WorldId="another-world";s.UpdateContext(changedContext);
+    assert(!s.Apply("inherit-factory-new")&&!s.Dirty());s.UpdateContext(context);
+    changedContext=context;changedContext.AuthorityCheck=[](const Definition&){return false;};s.UpdateContext(changedContext);
+    assert(!s.Apply("inherit-factory-new"));s.UpdateContext(context);
+    assert(s.Apply("inherit-factory-new").Replayed);
     assert(s.SetPinGroup("Travel",{nav.Id,sail.Id}));assert(!s.SetPinGroup("Bad",{privateConsent.Id}));assert(!s.SetPinGroup("Bad",{nav.Id,nav.Id}));
     assert(s.RemovePinGroup("Travel"));
     const auto reset=s.PreviewReset("Gameplay");assert(std::any_of(reset.Rows.begin(),reset.Rows.end(),[&](const auto& row){return row.Field==nav.Id&&row.Eligible;}));
