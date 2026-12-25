@@ -17,6 +17,27 @@ struct FSingleBoneAnchorBinding
 CANOPYREVIEW_API bool ResolveCookedSingleBoneAnchor(const USkeletalMesh& Mesh,int32 NativeSourceNode,
     const FString& ExactPartObject,FVector3f ActualNativePartPointCm,FSingleBoneAnchorBinding& Out);
 
+struct FNativeSurfacePoint
+{
+    uint64 SourcePointIdentity=0;
+    FVector3f NativePartCm=FVector3f::ZeroVector;
+};
+struct FCookedPartWitness
+{
+    uint64 SourcePointIdentity=0;
+    FSingleBoneAnchorBinding Binding;
+};
+struct FCookedPartWitnessSet
+{
+    int32 MatchingSourceNodes=0,ExaminedSourceNodes=0,VerifiedNodes=0;
+    int32 RejectedSourceNodes=0,DuplicateBones=0;
+    TArray<FCookedPartWitness> Points;
+};
+// Native original triangle/UV receipt supplies the input coordinates. Scan
+// actual assembly nodes, take only exact unique cooked mappings, and require
+// two distinct authored bone indices. No nearest/guessed node fallback.
+CANOPYREVIEW_API bool ResolveCookedPartWitness(const USkeletalMesh& Mesh,const FString& ExactPartObject,
+    TConstArrayView<FNativeSurfacePoint> NativePoints,FCookedPartWitnessSet& Out);
 struct FAttachedPointSlot
 {
     FSlot Tree;

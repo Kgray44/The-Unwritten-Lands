@@ -11,4 +11,7 @@ class HanamiGpuAnchor(unittest.TestCase):
  def test_actual_owner_time_and_generation_required(self):
   p=(ROOT/'Source/UnwrittenLands/WildwoodStudio/HanamiGpuAnchorContract.h').read_text()
   for x in ('ExactTimeAssociation','CurrentInstanceRevalidated','NativeSourcePoint','B.InstanceGeneration','B.RenderFrame!=A.RenderFrame+1','B.PreviousWorldM','Now-B.ActualOwnerTime>.12'):self.assertIn(x,p)
+ def test_actual_source_part_witness_bounded_distinct_bones(self):
+  n=(ROOT/'Source/CanopyReview/Private/HanamiAnchorReadback.cpp').read_text()
+  for x in ('Out.MatchingSourceNodes','Out.ExaminedSourceNodes>=64','Out.Points.Num()>=8','ResolveCookedSingleBoneAnchor(Mesh,I,ExactPartObject,Point.NativePartCm,B)','SelectedBones.Contains(B.BoneIndex)','Out.Points.Num()>=2','Identities.Contains(P.SourcePointIdentity)'):self.assertIn(x,n)
 if __name__=='__main__':unittest.main()

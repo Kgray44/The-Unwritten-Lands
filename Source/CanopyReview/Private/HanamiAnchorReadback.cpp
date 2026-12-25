@@ -63,6 +63,36 @@ bool ResolveCookedSingleBoneAnchor(const USkeletalMesh& Mesh,int32 NativeSourceN
     return true;
 }
 
+bool ResolveCookedPartWitness(const USkeletalMesh& Mesh,const FString& ExactPartObject,
+    TConstArrayView<FNativeSurfacePoint> NativePoints,FCookedPartWitnessSet& Out)
+{
+    Out={};
+    if(Mesh.IsCompiling()||Mesh.HasAnyDependenciesCompiling()||!Mesh.IsNaniteAssembly()||!Mesh.HasCachedNaniteAssemblyReferences()||
+       NativePoints.IsEmpty()||NativePoints.Num()>4||ExactPartObject.IsEmpty())return false;
+    TSet<uint64> Identities;
+    for(const auto& P:NativePoints){if(!P.SourcePointIdentity||P.NativePartCm.ContainsNaN()||Identities.Contains(P.SourcePointIdentity))return false;Identities.Add(P.SourcePointIdentity);}
+    const auto& Authored=Mesh.GetNaniteSettings().NaniteAssemblyData;
+    const auto& Parts=Mesh.GetCachedNaniteAssemblyReferences();
+    if(!Authored.IsValid()||Parts.Num()!=Authored.Parts.Num())return false;
+    TSet<int32> SelectedBones;
+    for(int32 I=0;I<Authored.Nodes.Num();++I){
+        const auto& Node=Authored.Nodes[I];
+        if(!Parts.IsValidIndex(Node.PartIndex)||!Parts[Node.PartIndex]||Parts[Node.PartIndex]->GetPathName()!=ExactPartObject)continue;
+        ++Out.MatchingSourceNodes;
+        // Cap actual source resolution work independently of total assembly
+        // size. Counts retain all matched original source nodes; not all have
+        // been checked for encoded single-bone suitability.
+        if(Out.ExaminedSourceNodes>=64||Out.Points.Num()>=8)continue;
+        ++Out.ExaminedSourceNodes;
+        const auto& Point=NativePoints[Out.Points.Num()%NativePoints.Num()];
+        FSingleBoneAnchorBinding B;
+        if(!ResolveCookedSingleBoneAnchor(Mesh,I,ExactPartObject,Point.NativePartCm,B)){++Out.RejectedSourceNodes;continue;}
+        ++Out.VerifiedNodes;
+        if(SelectedBones.Contains(B.BoneIndex)){++Out.DuplicateBones;continue;}
+        SelectedBones.Add(B.BoneIndex);Out.Points.Add({Point.SourcePointIdentity,B});
+    }
+    return Out.Points.Num()>=2&&SelectedBones.Num()==Out.Points.Num();
+}
 class FHanamiAnchorCS final:public FGlobalShader
 {
     DECLARE_GLOBAL_SHADER(FHanamiAnchorCS);
