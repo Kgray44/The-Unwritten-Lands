@@ -5,7 +5,7 @@ ROOT=Path(__file__).resolve().parents[2]/'Source/UnwrittenLands'
 class HighlightContrast(unittest.TestCase):
  def test_single_owner_change_guarded(self):
   s=(ROOT/'WildwoodStudio/StudioLightingStudy.cpp').read_text(encoding='utf8'); h=s.split('void ReviewHighlightContrast',1)[1].split('bool FStudioReferenceKey::Begin',1)[0]
-  for needle in ('WITH_EDITOR && UE_BUILD_DEVELOPMENT','StudioHighlightContrastWitness','StudioHighlightContrastTrial','PrivateReadback','WildwoodStudioCoverage','StudioFixedEV=','TransportMode!=TEXT("baseline")','IsHDRViewport()','ELocalExposureMethod::Bilateral','!P.LocalExposureHighlightContrastCurve','!P.LocalExposureShadowContrastCurve','Before,.60f','P.LocalExposureShadowContrastScale,.73f','if(Trial&&Exact)P.LocalExposureHighlightContrastScale=.85f'):
+  for needle in ('WITH_EDITOR && UE_BUILD_DEVELOPMENT','StudioHighlightContrastWitness','StudioHighlightContrastTrial','PrivateReadback','WildwoodStudioCoverage','!FParse::Param(Args,TEXT("StudioMaterialMatched"))','StudioGroundWeightsA','StudioGroundWeightsB','StudioFixedEV=','TransportMode!=TEXT("baseline")','IsHDRViewport()','ELocalExposureMethod::Bilateral','!P.LocalExposureHighlightContrastCurve','!P.LocalExposureShadowContrastCurve','Before,.60f','P.LocalExposureShadowContrastScale,.73f','if(Trial&&Exact)P.LocalExposureHighlightContrastScale=.85f'):
    self.assertIn(needle,h)
   for forbidden in ('P.AutoExposureBias=','P.LocalExposureShadowContrastScale=','SetIntensity(','SetFog','ColorSaturation','SaveConfig(','SetWithCurrentPriority'):
    self.assertNotIn(forbidden,h)
