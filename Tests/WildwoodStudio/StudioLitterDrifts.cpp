@@ -14,10 +14,14 @@ static TerrainSample DryPlane(double x,double y){
 int main(){
     constexpr auto seed=UINT64_C(0x57494c44574f4f44);
     std::setvbuf(stdout,nullptr,_IONBF,0);
-    const auto clear=[](double,double,double){return true;};
+    const auto fullClear=[](double,double,double){return true;};
+    const auto clear=[](double,double y,double radius){return y-radius>6.;};
     std::vector<GroundLife::DriftShelter> shelters={{31,1,4.,4.,.4,.8,.6},{32,2,9.,9.,1.5,2.1,.5},{33,3,12.,4.,.9,.6,.4}};
+    auto saturated=GroundLife::Plan(seed,0,0,DryPlane,fullClear);const auto saturatedBefore=saturated;
+    assert(saturated.size()==GroundLife::TileCap&&GroundLife::AppendDrifts(seed,0,0,DryPlane,fullClear,shelters,saturated).Accepted==0&&saturated==saturatedBefore);
     auto old=GroundLife::Plan(seed,0,0,DryPlane,clear),next=old;
     auto proof=GroundLife::AppendDrifts(seed,0,0,DryPlane,clear,shelters,next);
+    std::printf("Initial fixture baseline=%zu accepted=%u requested=%u rejected=%u\n",old.size(),proof.Accepted,proof.Requested,proof.Rejected);
     assert(proof.Accepted>0&&proof.Accepted+proof.Rejected==proof.Requested&&proof.Accepted<=GroundLife::DriftTileCap&&next.size()<=GroundLife::TileCap);
     assert(std::equal(old.begin(),old.end(),next.begin())&&next.size()==old.size()+proof.Accepted);
     auto repeat=old;const auto proof2=GroundLife::AppendDrifts(seed,0,0,DryPlane,clear,shelters,repeat);assert(repeat==next&&proof2.Accepted==proof.Accepted);
