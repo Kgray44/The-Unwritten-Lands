@@ -4,6 +4,7 @@
 #include "StudioAdaptiveField.h"
 #include "StudioSlopeFaceWitness.h"
 #include "StudioSurfaceWindNative.h"
+#include "StudioSurfaceWindTextureNative.h"
 #include "StudioWaterMesh.h"
 #include "StudioWaterNative.h"
 #include "StudioWaterWeatherWitness.h"
@@ -49,6 +50,10 @@ struct FWildwoodStudioRun
     WildwoodStudio::ForestArt::CrownMetrics Crowns;
     WildwoodStudio::ForestArt::FStudioWindModeLease WindMode;
     WildwoodStudio::FStudioGroundLife GroundLife;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    WildwoodStudio::SurfaceWind::FTextureOwner LocalAirTexture;
+    bool LocalAirTrial=false;
+#endif
     WildwoodStudio::FStudioReferenceKey Lighting;
     WildwoodStudio::FStudioCC0Trial CC0Trial;
     WildwoodStudio::FStudioCC0ProductionTextures CC0Textures;
@@ -356,7 +361,16 @@ bool AIsland::BuildStudio()
     const bool WaterOpticsV1Trial=FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterOpticsTrial"));
     const bool WaterOpticsV2Trial=FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterOpticsV2Trial"));
     const bool WaterOpticsV3Trial=FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterOpticsV3Trial"));
-    if(int(WaterOpticsV1Trial)+int(WaterOpticsV2Trial)+int(WaterOpticsV3Trial)>1)return false;
+    const bool WaterLocalAirTrial=FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterLocalAirTrial"));
+    if(int(WaterOpticsV1Trial)+int(WaterOpticsV2Trial)+int(WaterOpticsV3Trial)+int(WaterLocalAirTrial)>1)return false;
+    if(WaterLocalAirTrial){
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if(!WildwoodStudio::SurfaceWind::WitnessScope(GetWorld(),HasAuthority())||WildwoodStudio::LocalPreviewRequested())return false;
+        Run.LocalAirTrial=true;
+#else
+        return false;
+#endif
+    }
     if(WaterOpticsV2Trial||WaterOpticsV3Trial){
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         // Separate candidate, allowed only in the actual fixed-weather
@@ -366,10 +380,10 @@ bool AIsland::BuildStudio()
         return false;
 #endif
     }
-    const bool WaterOpticsTrial=WaterOpticsV1Trial||WaterOpticsV2Trial||WaterOpticsV3Trial;
+    const bool WaterOpticsTrial=WaterOpticsV1Trial||WaterOpticsV2Trial||WaterOpticsV3Trial||WaterLocalAirTrial;
     UMaterialInterface* StudioWaterMaterial=CreekMaterial;
     if(WaterOpticsTrial){
-        StudioWaterMaterial=LoadObject<UMaterialInterface>(nullptr,WaterOpticsV3Trial?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterV3.M_WildwoodStudioInlandWaterV3"):WaterOpticsV2Trial?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterV2.M_WildwoodStudioInlandWaterV2"):TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWater.M_WildwoodStudioInlandWater"));
+        StudioWaterMaterial=LoadObject<UMaterialInterface>(nullptr,WaterLocalAirTrial?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterLocalAir.M_WildwoodStudioInlandWaterLocalAir"):WaterOpticsV3Trial?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterV3.M_WildwoodStudioInlandWaterV3"):WaterOpticsV2Trial?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterV2.M_WildwoodStudioInlandWaterV2"):TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWater.M_WildwoodStudioInlandWater"));
         if(!StudioWaterMaterial||!StudioWaterMaterial->GetShadingModels().HasShadingModel(MSM_SingleLayerWater))return false;
     }
     if(!Run.WindMode.Begin(*GetWorld()))return false;
@@ -461,6 +475,9 @@ bool AIsland::BuildStudio()
            ReadWind!=WindVector||ReadOffset!=InitialOffset)return false;
         UE_LOG(LogTemp,Display,TEXT("STUDIO_WATER_OPTICS_BIND material=%s abi=neutral_rg_depth_b_a0 wind_mps=%.5f,%.5f time_offset=%.5f water_model=single_layer flow_solved=0"),*StudioWaterMaterial->GetPathName(),ReadWind.R,ReadWind.G,ReadOffset);
     }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if(Run.LocalAirTrial&&!Run.LocalAirTexture.Begin(*StreamWater))return false;
+#endif
     unsigned LoweredNodes=0,ChannelNodes=0,LoweredPondNodes=0;double MaximumDrop=0.,MaximumPondDrop=0.;
     TSet<uint64> PondBasins;
     for(const auto& N:Run.Field.Nodes()){
@@ -529,17 +546,22 @@ bool AIsland::StudioGroundTextureReadback(const FString& Stage,bool Log) const
     bool ReadyWater=true;
     const bool WaterOpticsV2Read=FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterOpticsV2Trial"));
     const bool WaterOpticsV3Read=FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterOpticsV3Trial"));
-    if(WaterOpticsV3Read||WaterOpticsV2Read||FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterOpticsTrial"))){
+    const bool WaterLocalAirRead=FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterLocalAirTrial"));
+    if(WaterLocalAirRead||WaterOpticsV3Read||WaterOpticsV2Read||FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterOpticsTrial"))){
         FLinearColor WindRead=FLinearColor::Black,Jet=FLinearColor::Black;float TimeRead=0.f,RunoffRead=0.f,SwellRead=0.f,SwashRead=0.f;
         const auto VectorRead=[&](const TCHAR* Key,FLinearColor& V){return StreamWater&&StreamWater->GetVectorParameterValue(FHashedMaterialParameterInfo(FName(Key)),V);};
         const auto ScalarRead=[&](const TCHAR* Key,float& V){return StreamWater&&StreamWater->GetScalarParameterValue(FHashedMaterialParameterInfo(FName(Key)),V);};
         const double LocalClock=GetWorld()->GetTimeSeconds();const auto* ClockState=GetWorld()->GetGameState();
         const double ServerClock=ClockState?ClockState->GetServerWorldTimeSeconds():LocalClock;const auto OwnerWind=WindAt(ServerClock);
-        ReadyWater=StreamWater&&Sea->GetMaterial(0)==StreamWater&&StreamWater->GetMaterial()&&StreamWater->GetMaterial()->GetPathName()==(WaterOpticsV3Read?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterV3.M_WildwoodStudioInlandWaterV3"):WaterOpticsV2Read?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterV2.M_WildwoodStudioInlandWaterV2"):TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWater.M_WildwoodStudioInlandWater"))&&
+        ReadyWater=StreamWater&&Sea->GetMaterial(0)==StreamWater&&StreamWater->GetMaterial()&&StreamWater->GetMaterial()->GetPathName()==(WaterLocalAirRead?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterLocalAir.M_WildwoodStudioInlandWaterLocalAir"):WaterOpticsV3Read?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterV3.M_WildwoodStudioInlandWaterV3"):WaterOpticsV2Read?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterV2.M_WildwoodStudioInlandWaterV2"):TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWater.M_WildwoodStudioInlandWater"))&&
             VectorRead(TEXT("WindVelocity"),WindRead)&&ScalarRead(TEXT("TimeOffset"),TimeRead)&&VectorRead(TEXT("RiverJet"),Jet)&&
             ScalarRead(TEXT("Runoff"),RunoffRead)&&ScalarRead(TEXT("SwellGain"),SwellRead)&&ScalarRead(TEXT("SwashReach"),SwashRead)&&
             WindRead.Equals(FLinearColor(OwnerWind.X,OwnerWind.Y,0.f),.005f)&&FMath::IsNearlyEqual(TimeRead,float(ServerClock-LocalClock),.005f)&&
             Jet==FLinearColor(0.f,0.f,0.f,0.f)&&RunoffRead==0.f&&SwellRead==0.f&&SwashRead==0.f;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if(WaterLocalAirRead&&Stage==TEXT("CoverageBank")&&Log)
+            ReadyWater=ReadyWater&&StudioRun->LocalAirTexture.Readback(*StreamWater,ServerClock,Stage);
+#endif
         if(Log)UE_LOG(LogTemp,Display,TEXT("STUDIO_WATER_OPTICS_READ stage=%s ready=%d wind_read=%.5f,%.5f wind_owner=%.5f,%.5f offset=%.5f runoff=%.5f swell=%.5f swash=%.5f jet=%.5f,%.5f,%.5f,%.5f flow_solved=0"),*Stage,int32(ReadyWater),WindRead.R,WindRead.G,OwnerWind.X,OwnerWind.Y,TimeRead,RunoffRead,SwellRead,SwashRead,Jet.R,Jet.G,Jet.B,Jet.A);
     }
     if(Log){
@@ -599,6 +621,9 @@ void AIsland::AdvanceStudio(float Delta)
     auto& Run=*StudioRun;APlayerController* PC=UGameplayStatics::GetPlayerController(this,0);
     APawn* Walker=PC?PC->GetPawn().Get():nullptr;if(!Walker)return;
     const double Now=GetWorld()->GetTimeSeconds();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if(Run.LocalAirTrial&&StreamWater)Run.LocalAirTexture.Tick(*this,Walker->GetActorLocation(),*StreamWater);
+#endif
     if(auto* Character=Cast<ACharacter>(Walker);Character&&Surface){
         const auto Sample=[&](double X,double Y){return ArtSite(Run,X,Y);};
         Run.GroundLife.Tick(*this,*Surface,Run.NearTiles,*Character,Sample,Delta,Now,GroundWetness(Now),RainAt(Walker->GetActorLocation(),Now),Run.CC0Trial.Active?&Run.CC0Trial.ContactGroups:nullptr,&Run.CanopyTiles);
