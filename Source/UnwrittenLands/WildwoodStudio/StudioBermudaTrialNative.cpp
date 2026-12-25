@@ -1,4 +1,5 @@
 #include "StudioBermudaTrialNative.h"
+#include "StudioBermudaAlphaEdge.h"
 #include "BermudaTrialSources.h"
 #include "BermudaMicroPatchSources.h"
 #include "BermudaOrganicBeds.h"
@@ -123,7 +124,8 @@ bool ReadStudioBermudaOptical(AActor& Owner,uint64 Id,FStudioBermudaOpticalWitne
     UInstancedStaticMeshComponent* Selected=nullptr;int32 Instance=INDEX_NONE;
     for(auto* Batch:Batches){if(!IsValid(Batch)||!Batch->IsRegistered()||!Batch->ComponentHasTag(TEXT("StudioBermudaVisualTrial")))continue;
       for(int32 I=0;I<Batch->GetInstanceCount();++I)if(Batch->ComponentHasTag(FName(*FString::Printf(TEXT("StudioBermudaId_%d_%016llx"),I,Id)))){if(Selected)return false;Selected=Batch;Instance=I;}}
-    if(!Selected||Selected->GetCollisionEnabled()!=ECollisionEnabled::NoCollision||Selected->CanEverAffectNavigation()||!Selected->GetStaticMesh()||Selected->GetStaticMesh()->GetPathName()!=MeshPath||!Selected->GetMaterial(0)||Selected->GetMaterial(0)->GetPathName()!=MaterialPath||!Selected->GetInstanceTransform(Instance,Out.Pose,true))return false;
+    const TCHAR* ExpectedAlphaMaterial=BermudaAlphaEdge::Material(BermudaAlphaEdge::Selection());if(!ExpectedAlphaMaterial)return false;
+    if(!Selected||Selected->GetCollisionEnabled()!=ECollisionEnabled::NoCollision||Selected->CanEverAffectNavigation()||!Selected->GetStaticMesh()||Selected->GetStaticMesh()->GetPathName()!=MeshPath||!Selected->GetMaterial(0)||Selected->GetMaterial(0)->GetPathName()!=ExpectedAlphaMaterial||!Selected->GetInstanceTransform(Instance,Out.Pose,true))return false;
     const auto* Data=Selected->GetStaticMesh()->GetRenderData();if(!Data||Data->LODResources.Num()<1)return false;
     const auto& L=Data->LODResources[0];const auto& UV=L.VertexBuffers.StaticMeshVertexBuffer;const auto& Position=L.VertexBuffers.PositionVertexBuffer;
     if(!UV.GetAllowCPUAccess()||!Position.GetAllowCPUAccess()||!UV.GetTexCoordData()||!Position.GetVertexData()||UV.GetNumTexCoords()<3||!UV.GetUseFullPrecisionUVs())return false;
@@ -140,7 +142,9 @@ bool ReadStudioBermudaOptical(AActor& Owner,uint64 Id,FStudioBermudaOpticalWitne
 }
 bool FStudioBermudaTrial::Begin(AActor& Owner,bool NativeCC0)
 {
-    const TCHAR* TrialArgs=FCommandLine::Get();MeasuredPacking=FParse::Param(TrialArgs,TEXT("StudioBermudaMeasuredPacking"));
+    const TCHAR* TrialArgs=FCommandLine::Get();const auto AlphaArm=BermudaAlphaEdge::Selection(TrialArgs);
+    if(AlphaArm!=BermudaAlphaEdge::Arm::Ordinary&&!FParse::Param(TrialArgs,TEXT("StudioBermudaNearTrial")))return false;
+    MeasuredPacking=FParse::Param(TrialArgs,TEXT("StudioBermudaMeasuredPacking"));
     MicroPacking=FParse::Param(TrialArgs,TEXT("StudioBermudaMicroPacking"));
     OrganicBeds=FParse::Param(TrialArgs,TEXT("StudioBermudaOrganicBeds"));if(OrganicBeds&&!MicroPacking)return false;
     FeatheredBeds=FParse::Param(TrialArgs,TEXT("StudioBermudaFeatheredBeds"));if(FeatheredBeds&&!OrganicBeds)return false;
@@ -150,20 +154,25 @@ bool FStudioBermudaTrial::Begin(AActor& Owner,bool NativeCC0)
     FString Dir;RootData=BermudaTrialApproved::Roots();
     if(!NativeCC0||!Scope(Owner,Dir)||!Valid(RootData)||BermudaTrialApproved::SealCount!=UE_ARRAY_COUNT(ExactFiles)||FCString::Strlen(BermudaTrialApproved::ReceiptSHA256)!=64||
        !Match(Dir/TEXT("StudioBermudaTrialReceipt.json"),BermudaTrialApproved::ReceiptSHA1))return false;
+    if(!BermudaAlphaEdge::Scoped(AlphaArm,TrialArgs,FPaths::GetCleanFilename(Dir)))return false;
+    if(AlphaArm!=BermudaAlphaEdge::Arm::Ordinary)
+        for(const auto& Seal:BermudaAlphaEdge::Seals)if(!Match(FPaths::ProjectDir()/Seal.File,Seal.SHA1))return false;
     TSet<FString> Seen;
     for(unsigned I=0;I<BermudaTrialApproved::SealCount;++I){const auto& Seal=BermudaTrialApproved::Seals[I];if(!Seal.File)return false;const FString File=Seal.File;
       bool Allowed=false;for(const TCHAR* Exact:ExactFiles)if(File==Exact)Allowed=true;
       if(!Allowed||Seen.Contains(File)||!Match(FPaths::ProjectDir()/File,Seal.SHA1))return false;Seen.Add(File);}
-    auto* Art=LoadObject<UStaticMesh>(nullptr,MeshPath);auto* Mat=LoadObject<UMaterialInterface>(nullptr,MaterialPath);
+    auto* Art=LoadObject<UStaticMesh>(nullptr,MeshPath);const TCHAR* AlphaMaterial=BermudaAlphaEdge::Material(AlphaArm);auto* Mat=LoadObject<UMaterialInterface>(nullptr,AlphaMaterial);
 #if WITH_EDITOR
     if(Art&&Art->IsCompiling()){TStrongObjectPtr<UStaticMesh> Keep(Art);TArray<UStaticMesh*> Pending={Art};FStaticMeshCompilingManager::Get().FinishCompilation(Pending);}
 #endif
     if(!Art||Art->GetPathName()!=MeshPath||Art->IsCompiling()||!Art->bAllowCPUAccess||!Art->HasValidRenderData(true)||uint32(Art->GetNumTriangles(0))!=ExactTriangles||Art->GetStaticMaterials().Num()!=1||!Art->GetMaterial(0)||Art->GetMaterial(0)->GetPathName()!=MaterialPath||
-       !Mat||Mat->GetPathName()!=MaterialPath||Mat->GetBlendMode()!=BLEND_Masked||!Mat->IsTwoSided()||!Mat->GetShadingModels().HasShadingModel(MSM_TwoSidedFoliage)||!FMath::IsNearlyEqual(Mat->GetOpacityMaskClipValue(),.333f,.00001f)||!ReadRootBuffer(*Art,RootData))return false;
+       !Mat||Mat->GetPathName()!=AlphaMaterial||Mat->GetBlendMode()!=BLEND_Masked||!Mat->IsTwoSided()||!Mat->GetShadingModels().HasShadingModel(MSM_TwoSidedFoliage)||!FMath::IsNearlyEqual(Mat->GetOpacityMaskClipValue(),.333f,.00001f)||!ReadRootBuffer(*Art,RootData))return false;
+    if(AlphaArm!=BermudaAlphaEdge::Arm::Ordinary)
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_ALPHA_EDGE_BIND arm=%s material=%s diffuse=%s geometry_original=1 root_uv=1,2 original_mask=1 native_render_qualified=0"),BermudaAlphaEdge::Name(AlphaArm),AlphaMaterial,BermudaAlphaEdge::Diffuse(AlphaArm));
     Mesh.Reset(Art);Material.Reset(Mat);
     if(MicroPacking&&!BeginMicro(Owner,Dir)){Mesh.Reset();Material.Reset();return false;}
     Active=true;
-    UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_BEGIN trial=1 mesh=%s material=%s receipt=%s roots=%u tile_cap=%u near_cap=%u source_triangles_cap=%u far_replacement=0 gameplay_authority=0 optical_motion=0"),MeshPath,MaterialPath,BermudaTrialApproved::ReceiptSHA256,ExactRoots,TileCap,NearCap,NearCap*ExactTriangles);
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_BEGIN trial=1 mesh=%s material=%s receipt=%s roots=%u tile_cap=%u near_cap=%u source_triangles_cap=%u far_replacement=0 gameplay_authority=0 optical_motion=0"),MeshPath,AlphaMaterial,BermudaTrialApproved::ReceiptSHA256,ExactRoots,TileCap,NearCap,NearCap*ExactTriangles);
     UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_PACKING measured_variants=%d original_heel_clearance_m=.025 root_radius_m=.004 root_residual_m=.008 far_replacement=0 gameplay_authority=0"),int32(MeasuredPacking));
     return true;
 }
