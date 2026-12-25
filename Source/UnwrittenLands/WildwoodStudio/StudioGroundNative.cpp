@@ -1,4 +1,5 @@
 #include "StudioGroundNative.h"
+#include "StudioSlopeSequence.h"
 #include "StudioRoute.h"
 #include "CoreMinimal.h"
 #include "Engine/Texture.h"
@@ -119,6 +120,9 @@ UMaterialInterface* GroundMaterial()
     FString Dir;
     const bool HasDir=FParse::Value(Args,TEXT("UserDir="),Dir);
     FPaths::NormalizeDirectoryName(Dir);
+    TArray<int32> SlopeModes;bool SequenceRequested=false;
+    if(!SlopeSequence::Parse(Args,SlopeModes,SequenceRequested)||
+        (SequenceRequested&&(!bSlopeLayerDiagnostic||!SlopeSequence::Scope(Args,FPaths::GetCleanFilename(Dir),SlopeMode))))return nullptr;
     if(bEcology&&(!bTrial||!FApp::IsUnattended()||!FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Param(Args,TEXT("WildwoodStudioProject"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||!FParse::Param(Args,TEXT("WaymarkTest"))||
         !(FParse::Param(Args,TEXT("WildwoodStudioReview"))||FParse::Param(Args,TEXT("WildwoodStudioCoverage")))||
         !HasDir||!FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-"))||!FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))))return nullptr;
