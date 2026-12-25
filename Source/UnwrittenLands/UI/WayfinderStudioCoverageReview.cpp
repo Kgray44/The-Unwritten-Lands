@@ -7,6 +7,8 @@
 #include "../WildwoodStudio/StudioSkyVisibility.h"
 #include "../WildwoodStudio/StudioWoodOcclusion.h"
 #include "../WildwoodStudio/StudioCaptureReadiness.h"
+#include "../WildwoodStudio/StudioSlopeSequence.h"
+#include "HAL/FileManager.h"
 #include "../WildwoodStudio/StudioTemporalMotion.h"
 #include "../WildwoodStudio/StudioTransectMovementWitness.h"
 #include "UObject/StrongObjectPtr.h"
@@ -49,7 +51,12 @@ bool AWayfinderHUD::StudioCoverageStep(float)
        !(FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-"))||
          (WildwoodStudio::ReviewedV2Requested()&&WildwoodStudio::ReviewedV2CommandMask()==WildwoodStudio::ReviewedPreview::Bit(WildwoodStudio::ReviewedPreview::Feature::MossColonies)&&
           FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-V2-Coverage-")))))return false;
-    if(FParse::Param(Args,TEXT("StudioTransportSequence")))return StudioLightTransportStep(0.f);
+    if(FParse::Param(Args,TEXT("StudioTransportSequence"))){
+        TArray<int32> ConflictingSlopeModes;bool ConflictingSlopeSequence=false;
+        if(!WildwoodStudio::SlopeSequence::Parse(Args,ConflictingSlopeModes,ConflictingSlopeSequence)||ConflictingSlopeSequence){
+            UE_LOG(LogTemp,Error,TEXT("STUDIO_COVERAGE FAIL reason=invalid_slope_sequence_transport_conflict"));FPlatformMisc::RequestExitWithStatus(false,1);return false;}
+        return StudioLightTransportStep(0.f);
+    }
     const bool GustSeries=FParse::Param(Args,TEXT("StudioWaterGustSeries"));
     if(GustSeries){
         FString WeatherMode;
@@ -83,9 +90,15 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     if(GroundMotion&&(!GroundMacro||FParse::Param(Args,TEXT("StudioWaterWeatherWitness"))))return false;
     const bool WeightDebug=FParse::Param(Args,TEXT("StudioGroundWeightsA"))||FParse::Param(Args,TEXT("StudioGroundWeightsB"));
     FPaths::NormalizeDirectoryName(Dir);
+    TArray<int32> SlopeModes;bool SlopeSequenceRequested=false;
+    int32 SequenceStartupMode=-1;FParse::Value(Args,TEXT("StudioSlopeDiagnosticMode="),SequenceStartupMode);
+    if(!WildwoodStudio::SlopeSequence::Parse(Args,SlopeModes,SlopeSequenceRequested)||
+        (SlopeSequenceRequested&&(!WildwoodStudio::SlopeSequence::Scope(Args,FPaths::GetCleanFilename(Dir),SequenceStartupMode)||!MatchedMaterial))){
+        UE_LOG(LogTemp,Error,TEXT("STUDIO_COVERAGE FAIL reason=invalid_slope_sequence_scope"));FPlatformMisc::RequestExitWithStatus(false,1);return false;
+    }
     const bool SurfaceReadback=FParse::Param(Args,TEXT("StudioSurfaceReadback"));
     FString MaterialBuffer;const bool HasMaterialBuffer=FParse::Value(Args,TEXT("StudioMaterialBuffer="),MaterialBuffer);
-    if(SurfaceReadback||HasMaterialBuffer){
+    if(SurfaceReadback||HasMaterialBuffer||SlopeSequenceRequested){
         const FString ProfileName=FPaths::GetCleanFilename(Dir);
         int32 SlopeMode=-1;const bool SlopeDiagnostic=FParse::Value(Args,TEXT("StudioSlopeDiagnosticMode="),SlopeMode);
         const bool SlopeScope=ProfileName.StartsWith(TEXT("WayfinderTest-Studio-Coverage-SteepSlope-Diagnostic-"));
@@ -250,6 +263,41 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Screenshots")/(FString(TEXT("StudioCoverage"))+Names[Region]+Suffix+(SurfaceReadback?FString(TEXT("-Readback-"))+ActualBuffer:FString())+TEXT(".png")),!BufferDebug&&!SurfaceReadback,false);
     };
     const auto Grounded=[&](){const auto Read=Site->SampleEnvironment(Walker->GetActorLocation());return Walker->GetCharacterMovement()->IsMovingOnGround()&&Read.bValid&&!Read.Water.Valid;};
+    // Private one-session mode sequence. Only the actual registered terrain's
+    // retained diagnostic MID is eligible; never create or replace a material.
+    static FString SequencePose,SequencePending;
+    static int32 SequenceModeIndex=0,SequenceReturn=0,SequenceCompleted=0,SequencePoses=0;
+    static uint64 SequenceWriteFrame=0,SequenceRequestFrame=0;static int64 SequenceBytes=-1;
+    static bool SequenceWritten=false;
+    static FVector SequenceEye,SequencePawn;static FRotator SequenceAim;static float SequenceFov=0.f;
+    static TWeakObjectPtr<UMaterialInstanceDynamic> SequenceMaterial;
+    const auto FindSequenceMaterial=[&]()->UMaterialInstanceDynamic*{
+        TInlineComponentArray<UGenesisTerrain*> TerrainComponents(Site);
+        UMaterialInstanceDynamic* Result=nullptr;
+        for(auto* Terrain:TerrainComponents){
+            if(!IsValid(Terrain)||Terrain->GetOwner()!=Site||!Terrain->IsRegistered()||Terrain->GetNumSections()!=1)continue;
+            auto* MID=Cast<UMaterialInstanceDynamic>(Terrain->GetMaterial(0));
+            if(!MID||!MID->Parent||!MID->GetMaterial()||
+                MID->Parent->GetPathName()!=TEXT("/Game/Foundry/StudioTerrain/SlopeLayerDiagnostic/MI_WildwoodStudioGroundSlopeLayerDiagnostic.MI_WildwoodStudioGroundSlopeLayerDiagnostic")||
+                MID->GetMaterial()->GetPathName()!=TEXT("/Game/Foundry/StudioTerrain/SlopeLayerDiagnostic/M_WildwoodStudioGroundSlopeLayerDiagnostic.M_WildwoodStudioGroundSlopeLayerDiagnostic"))continue;
+            if(Result)return nullptr;
+            Result=MID;
+        }
+        return Result;
+    };
+    const auto ReadSequenceScalar=[&](UMaterialInstanceDynamic* MID,int32 Mode){
+        float ActualMode=-1.f;return MID&&MID->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioSlopeDiagnosticMode")),ActualMode)&&ActualMode==float(Mode);
+    };
+    const auto StartSlopeSequence=[&](const TCHAR* Pose,int32 Return){
+        auto* View=PC->PlayerCameraManager.Get();auto* MID=FindSequenceMaterial();
+        if(!SlopeSequenceRequested||Region!=3||!SurfaceReadback||ActualBuffer!=TEXT("BaseColor")||!View||!Grounded()||
+            !ReadSequenceScalar(MID,0)||!SequencePending.IsEmpty()||SequencePoses>=3)return Fail(TEXT("actual slope sequence start refused"));
+        SequencePose=Pose;SequenceReturn=Return;SequenceModeIndex=0;SequenceWritten=false;SequenceWriteFrame=0;SequenceRequestFrame=0;SequenceBytes=-1;
+        SequenceEye=View->GetCameraLocation();SequenceAim=View->GetCameraRotation();SequencePawn=Walker->GetActorLocation();SequenceFov=View->GetFOVAngle();SequenceMaterial=MID;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_SLOPE_SEQUENCE_BEGIN pose=%s count=%d mid=%u frame=%llu eye=%.4f,%.4f,%.4f rotation=%.5f,%.5f,%.5f fov=%.4f pawn_world_cm=%.4f,%.4f,%.4f fixed_camera=1 geometry=unchanged"),
+            Pose,SlopeModes.Num(),MID->GetUniqueID(),uint64(GFrameCounter),SequenceEye.X,SequenceEye.Y,SequenceEye.Z,SequenceAim.Pitch,SequenceAim.Yaw,SequenceAim.Roll,SequenceFov,SequencePawn.X,SequencePawn.Y,SequencePawn.Z);
+        ReviewIndex=260;ReviewAt=0.;StageDeadline=Now+90.;return true;
+    };
     // A coverage walk is not a teleport or a reduced threshold. Probe the
     // full held-input travel envelope with the actual walking capsule and
     // physical terrain/contact authority; water and blocking obstacles are
@@ -582,7 +630,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
                 if(GetWorld()->LineTraceSingleByChannel(Hit,Seat+FVector(0,0,45.),RootWorld+FVector(0,0,8.),ECC_Visibility,Sight))continue;
                 MacroSeatM=FVector2D(Local.X,Local.Y);Found=true;
             }
-            if(!Found)return MacroFail(TEXT("no actual dry unblocked 1.5ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“2.5m macro seat"));
+            if(!Found)return MacroFail(TEXT("no actual dry unblocked 1.5ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬ÃƒÂ¢Ã¢â‚¬Å¾Ã‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã‚Â¦ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Â ÃƒÂ¢Ã¢â€šÂ¬Ã¢â€žÂ¢ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦Ãƒâ€šÃ‚Â¡ÃƒÆ’Ã†â€™ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡ÃƒÆ’Ã¢â‚¬Å¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã†â€™Ãƒâ€ Ã¢â‚¬â„¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¦ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã¢â‚¬Â¦ÃƒÂ¢Ã¢â€šÂ¬Ã…â€œ2.5m macro seat"));
             const double Yaw=(RootWorld-Seat).Rotation().Yaw;
             if(!Walker->TeleportTo(Seat,FRotator(0,Yaw,0),false,false))return MacroFail(TEXT("macro diagnostic relocation refused"));
             PC->SetControlRotation(FRotator(-20.,Yaw,0));
@@ -1010,9 +1058,59 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             MotionSeat=Walker->GetActorLocation();MotionWindow.Begin(TEXT("Pan"),Now);
             ReviewIndex=100;ReviewAt=0.;StageDeadline=Now+20.;return true;
         }
+        if(SlopeSequenceRequested&&Region==3)return StartSlopeSequence(TEXT("Wide"),3);
         Shot(TEXT("Wide"));
         if(DirectKeyStudy&&Region==0){ReviewIndex=210;ReviewAt=Now+.7;StageDeadline=Now+25.;return true;}
         Next(.7);break;
+    case 260:
+    {
+        auto* View=PC->PlayerCameraManager.Get();auto* MID=FindSequenceMaterial();
+        auto* VP=GetWorld()->GetGameViewport();const auto* Flags=VP?VP->GetEngineShowFlags():nullptr;
+        if(!SlopeSequenceRequested||Region!=3||!View||!Grounded()||!MID||MID!=SequenceMaterial.Get()||
+            !Flags||!Flags->VisualizeBuffer||VP->GetCurrentBufferVisualizationMode()!=FName(TEXT("BaseColor"))||
+            FVector::Dist(SequenceEye,View->GetCameraLocation())>2.||FVector::Dist(SequencePawn,Walker->GetActorLocation())>2.||
+            !SequenceAim.Equals(View->GetCameraRotation(),.05)||!FMath::IsNearlyEqual(SequenceFov,View->GetFOVAngle(),.01f))
+            return Fail(TEXT("actual slope sequence camera/owner/viewport drift"));
+        if(SequenceModeIndex>=SlopeModes.Num()){
+            if(!SequencePending.IsEmpty())return Fail(TEXT("slope sequence pending image at end"));
+            MID->SetScalarParameterValue(TEXT("StudioSlopeDiagnosticMode"),0.f);
+            if(!ReadSequenceScalar(MID,0))return Fail(TEXT("actual slope sequence baseline restore failed"));
+            ++SequencePoses;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_SLOPE_SEQUENCE_POSE_END pose=%s count=%d completed_total=%d mid=%u restored=0 fixed_camera=1"),*SequencePose,SlopeModes.Num(),SequenceCompleted,MID->GetUniqueID());
+            if(SequencePoses==3){
+                if(SequenceCompleted!=3*SlopeModes.Num())return Fail(TEXT("actual slope sequence incomplete"));
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_SLOPE_SEQUENCE_COMPLETE poses=3 modes=%d completed=%d baseline_restored=1 diagnostic_only=1 visual_review_required=1"),SlopeModes.Num(),SequenceCompleted);
+                FPlatformMisc::RequestExit(false);return false;
+            }
+            ReviewIndex=SequenceReturn;ReviewAt=Now+.7;StageDeadline=Now+150.;return true;
+        }
+        const int32 Mode=SlopeModes[SequenceModeIndex];
+        const FString Suffix=FString::Printf(TEXT("Sequence%sMode%02d"),*SequencePose,Mode);
+        if(!SequenceWritten){
+            MID->SetScalarParameterValue(TEXT("StudioSlopeDiagnosticMode"),float(Mode));
+            if(!ReadSequenceScalar(MID,Mode))return Fail(TEXT("actual slope sequence scalar set refused"));
+            SequenceWriteFrame=GFrameCounter;SequenceWritten=true;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_SLOPE_SEQUENCE_WRITE pose=%s mode=%d index=%d actual_scalar=%d mid=%u frame=%llu material=%s"),*SequencePose,Mode,SequenceModeIndex,Mode,MID->GetUniqueID(),SequenceWriteFrame,*MID->GetMaterial()->GetPathName());
+            return true;
+        }
+        if(!ReadSequenceScalar(MID,Mode))return Fail(TEXT("actual slope sequence scalar changed unexpectedly"));
+        if(!SequencePending.IsEmpty()){
+            const int64 ActualBytes=IFileManager::Get().FileSize(*SequencePending);
+            if(ActualBytes<=8192||ActualBytes!=SequenceBytes){SequenceBytes=ActualBytes;return true;}
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_SLOPE_SEQUENCE_FRAME_COMPLETE pose=%s mode=%d index=%d request_frame=%llu complete_frame=%llu mid=%u bytes=%lld"),*SequencePose,Mode,SequenceModeIndex,SequenceRequestFrame,uint64(GFrameCounter),MID->GetUniqueID(),ActualBytes);
+            ++SequenceCompleted;++SequenceModeIndex;SequencePending.Empty();SequenceWritten=false;SequenceBytes=-1;return true;
+        }
+        if(GFrameCounter<SequenceWriteFrame+8||!CaptureReady.Poll(FString(TEXT("Slope"))+Suffix))return true;
+        if(!Site->StudioGroundTextureReadback(TEXT("CoverageSlope"),false))return true;
+        if(!Site->StudioGroundTextureReadback(FString(TEXT("CoverageSlope"))+Suffix,true))return Fail(TEXT("actual slope sequence texture readback refused"));
+        SequencePending=FPaths::ProjectSavedDir()/TEXT("Screenshots")/(FString(TEXT("StudioCoverageSlope"))+Suffix+TEXT("-Readback-BaseColor.png"));
+        if(FPaths::FileExists(SequencePending))return Fail(TEXT("actual slope sequence stale image"));
+        SequenceRequestFrame=GFrameCounter;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_SLOPE_SEQUENCE_FRAME_REQUEST pose=%s mode=%d index=%d actual_scalar=%d write_frame=%llu request_frame=%llu mid=%u fixed_camera=1"),*SequencePose,Mode,SequenceModeIndex,Mode,SequenceWriteFrame,SequenceRequestFrame,MID->GetUniqueID());
+        Shot(*Suffix);
+        if(!FScreenshotRequest::IsScreenshotRequested())return Fail(TEXT("actual slope sequence screenshot not requested"));
+        return true;
+    }
     case 250:
     {
         // Actual stationary Bank camera, fixed world stations, no following
@@ -1194,6 +1292,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         if(!Site->SampleEnvironment(Walker->GetActorLocation()).bValid)return Fail(TEXT("close ground contact unavailable"));
         UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_GROUND scene=%s crouch=1 camera_world_cm=%s"),Names[Region],*CameraPose().ToCompactString());
         if(MatchedMaterial)MatchedLowHalf=Walker->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+        if(SlopeSequenceRequested&&Region==3)return StartSlopeSequence(TEXT("Ground"),5);
         Shot(TEXT("Ground"));Next(.7);break;
     case 5:
     {
@@ -1232,9 +1331,22 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             UE_LOG(LogTemp,Display,TEXT("STUDIO_MATERIAL_NEIGHBOR scene=%s local_cm=%.4f,%.4f,%.4f diagnostic_reseat=1 crouch=1 grounded=1 half_cm=%.3f initial_half_cm=%.3f"),Names[Region],Local.X,Local.Y,Local.Z,Capsule->GetScaledCapsuleHalfHeight(),MatchedLowHalf);
             Shot(TEXT("GroundShifted"));Next(.7);break;
         }
+        if(SlopeSequenceRequested&&Region==3&&Walker->GetVelocity().Size2D()>1.)return true;
         const double Moved=FVector::Dist2D(GroundWalkStart,Walker->GetActorLocation());
         if(Moved<25.||!Grounded()||!ExplorerCrouch::Lowered(Walker))return Fail(TEXT("actual low lateral motion"));
         UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_GROUND_MOVE scene=%s actual_cm=%.2f camera_world_cm=%s"),Names[Region],Moved,*CameraPose().ToCompactString());
+        if(SlopeSequenceRequested&&Region==3){
+            // Unlike the multi-process comparison, all modes share the same
+            // actual post-walk dry crouched endpoint. Do not stand or teleport
+            // to a synthetic 1.2m seat on this steep terrain.
+            const FVector End=Walker->GetActorLocation();
+            const double Half=Walker->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+            if(Moved<120.||!Grounded()||!ExplorerCrouch::Lowered(Walker)||!Walker->GetCharacterMovement()->IsCrouching()||
+                FMath::Abs(Half-MatchedLowHalf)>.2)return Fail(TEXT("actual slope sequence shifted dry crouch witness refused"));
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_SLOPE_SEQUENCE_NEIGHBOR actual_cm=%.4f start_world_cm=%.4f,%.4f,%.4f end_world_cm=%.4f,%.4f,%.4f half_cm=%.3f initial_half_cm=%.3f grounded=1 dry=1 crouch=1 actual_input=1 synthetic_reseat=0"),
+                Moved,GroundWalkStart.X,GroundWalkStart.Y,GroundWalkStart.Z,End.X,End.Y,End.Z,Half,MatchedLowHalf);
+            return StartSlopeSequence(TEXT("GroundShifted"),7);
+        }
         if(MatchedMaterial){
             // Preserve the real lateral walk receipt first. Reposition only
             // this isolated comparison camera to the exact same neighbor
