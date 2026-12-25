@@ -170,7 +170,7 @@ std::optional<Snapshot> FromOwner(const Domain& D,const SurfaceWind::Field& Air,
     }
     return S;
 }
-struct Ledger {double InitialJ=0.,BoundaryJ=0.,ShoreJ=0.,ViscousJ=0.,WindJ=0.,SaturationJ=0.,FinalJ=0.,MaxStressWorkWm2=0.;};
+struct Ledger {double InitialJ=0.,BoundaryJ=0.,ShoreJ=0.,ViscousJ=0.,WindJ=0.,LinearSeedJ=0.,ExponentialWindJ=0.,SaturationJ=0.,FinalJ=0.,MaxStressWorkWm2=0.;};
 struct State {
     bool Valid=false;double Seconds=0.;std::uint64_t World=0,Terrain=0,CalibrationId=0,DomainId=0;
     std::vector<Spectrum> Action; // J s/mÃ‚Â² per represented directional-frequency bin
@@ -229,18 +229,20 @@ inline std::optional<Ledger> Advance(const Domain& D,const Calibration& C,State&
         // a claim all stress actually transfers to waves. No positive source
         // without a resolved minimum 0.5m connected upwind wet path.
         const double Power=A.FetchM>=.5?RhoA*(*U)*(*U)*Speed:0.;
-        L.MaxStressWorkWm2=std::max(L.MaxStressWorkWm2,Power);Spectrum Input{};double Sum=0.;
+        L.MaxStressWorkWm2=std::max(L.MaxStressWorkWm2,Power);Spectrum Input{},LinearPart{};double Sum=0.;
         for(int I=0;I<Bins;++I){
             const auto Kx=std::size_t(I);if(!Deep(I,D.Cells[J].DepthM))continue;
             const double W0=Next[J][Kx]*Omega(I),W1=W0*std::exp(-ViscousRate(I)*Dt);
             L.ViscousJ+=(W0-W1)*Area;Next[J][Kx]=W1/Omega(I);
             const double Beta=WindGrowth(I,*U,A.WX,A.WY);
-            const double Seed=(Beta>0.)?A.SeedEnergyRate[Kx]*Dt:0.;
-            Input[Kx]=W1*std::expm1(Beta*Dt)+Seed;Sum+=Input[Kx];
+            // Linear pressure seed is independent of exponential growth;
+            // physical wind-work bound below still makes calm exactly zero.
+            const double Seed=A.SeedEnergyRate[Kx]*Dt;
+            LinearPart[Kx]=Seed;Input[Kx]=W1*std::expm1(Beta*Dt)+Seed;Sum+=Input[Kx];
         }
         const double Budget=Power*Dt;
         const double Factor=Sum>Budget&&Sum>0.?Budget/Sum:1.;
-        for(int I=0;I<Bins;++I){const auto Kx=std::size_t(I);const double EI=Input[Kx]*Factor;Next[J][Kx]+=EI/Omega(I);L.WindJ+=EI*Area;}
+        for(int I=0;I<Bins;++I){const auto Kx=std::size_t(I);const double EI=Input[Kx]*Factor;Next[J][Kx]+=EI/Omega(I);L.WindJ+=EI*Area;L.LinearSeedJ+=LinearPart[Kx]*Factor*Area;L.ExponentialWindJ+=(Input[Kx]-LinearPart[Kx])*Factor*Area;}
         // Explicit research cap from published dimensionless spectral
         // saturation range, not tuned for this pond. Sum directions once.
         // Excess recorded as an unresolved dissipation ledger, not foam.
@@ -254,7 +256,7 @@ inline std::optional<Ledger> Advance(const Domain& D,const Calibration& C,State&
     }
     L.FinalJ=TotalEnergy(D,Next);
     const double Expected=L.InitialJ-L.BoundaryJ-L.ShoreJ-L.ViscousJ+L.WindJ-L.SaturationJ;
-    if(!Finite(L.FinalJ)||std::abs(L.FinalJ-Expected)>1.e-8*std::max(1.,L.InitialJ+L.WindJ))return {};
+    if(!Finite(L.FinalJ)||std::abs(L.FinalJ-Expected)>1.e-8*std::max(1.,L.InitialJ+L.WindJ)||std::abs(L.WindJ-L.LinearSeedJ-L.ExponentialWindJ)>1.e-8*std::max(1.,L.WindJ))return {};
     S.Action.swap(Next);S.Seconds+=Dt;return L;
 }
 // Render handoff only: fixed phase synthesis and footprint filter must use these
