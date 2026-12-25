@@ -1,0 +1,67 @@
+#pragma once
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "../Horizon.h"
+#include "../Atmosphere/LivingField.h"
+#include "StudioSurfaceWindField.h"
+#include "Engine/World.h"
+#include "GameFramework/GameStateBase.h"
+#include "Misc/App.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "Misc/Paths.h"
+namespace WildwoodStudio::SurfaceWind {
+// A native read-only bridge, not a second weather model. Diagnostic scope
+// intentionally has no material writes until real texture/MSAA qualification.
+inline bool WitnessScope(const UWorld* World,bool Authority){
+    if(!World||!World->IsGameWorld()||World->GetNetMode()!=NM_Standalone||!Authority||!FApp::IsUnattended()||IsRunningCommandlet())return false;
+    FString Profile;const auto* Args=FCommandLine::Get();
+    for(const TCHAR* Flag:{TEXT("game"),TEXT("RenderOffscreen"),TEXT("WaymarkTest"),TEXT("WayfinderReview"),TEXT("WildwoodStudioProject"),TEXT("WildwoodStudioCoverage"),TEXT("StudioWaterLocalAirWitness"),TEXT("SaveToUserDir")})if(!FParse::Param(Args,Flag))return false;
+    if(!FParse::Value(Args,TEXT("UserDir="),Profile)||FPaths::IsRelative(Profile))return false;
+    FPaths::NormalizeDirectoryName(Profile);
+    return FPaths::IsSamePath(FPaths::GetPath(Profile),TEXT("D:/UnwrittenLands/Tests"))&&FPaths::GetCleanFilename(Profile).StartsWith(TEXT("WayfinderTest-Studio-Coverage-WaterAB-"));
+}
+inline bool BuildOwnerGrid(const AIsland& Isle,const FVector& WorldCenter,Field& Grid){
+    if(!WitnessScope(Isle.GetWorld(),Isle.HasAuthority()))return false;
+    const auto* Clock=Isle.GetWorld()->GetGameState();
+    const double Time=Clock?Clock->GetServerWorldTimeSeconds():Isle.GetWorld()->GetTimeSeconds();
+    const auto OwnerMean=Isle.WindAt(Time);
+    const auto Sample=[&](double X,double Y,double T){
+        Node N;N.X=X;N.Y=Y;N.Seconds=T;
+        FVector P(X*100.,Y*100.,WorldCenter.Z);
+        const auto Contact=Isle.SampleEnvironment(P);
+        if(!Contact.bValid||!FMath::IsNearlyEqual(Contact.ServerSeconds,T,.001))return N;
+        // True water stage plus half a metre (near-surface air), or actual
+        // land surface plus half a metre for the interpolant's shore halo.
+        P.Z=(Contact.Water.Valid?Contact.Water.SurfaceZ:Contact.FloorZ)+50.;
+        auto Here=Isle.SampleEnvironment(P);
+        if(!Here.bValid||!FMath::IsNearlyEqual(Here.ServerSeconds,T,.001))return N;
+        Here.ServerSeconds=T;Here.Wind=OwnerMean;Here.Gust=Isle.GustAt(P,T);
+        Here.Rain=Isle.RainAt(P,T);Here.Wetness=Isle.GroundWetness(T);Here.Climate=Isle.ClimateAt(T);
+        const auto Air=Isle.SampleAtmosphere(P,Here);
+        if(!Air.Valid)return N;
+        N.Id={Air.Id.World,Air.Id.TerrainRevision,Air.Id.WeatherRevision,Air.Id.CanopyRevision};
+        N.Seconds=Air.Seconds;N.WindX=Air.Wind.x;N.WindY=Air.Wind.y;N.Gust=Air.GustEnvelope;N.Wet=Contact.Water.Valid;
+        N.FetchM=UpwindFetch(X,Y,N.WindX,N.WindY,{N.Wet,Contact.Water.SurfaceZ*.01},[&](double FX,double FY){
+            const auto Actual=Isle.WaterAt(FVector(FX*100.,FY*100.,P.Z),T);
+            return FetchContact{Actual.Valid,Actual.SurfaceZ*.01};
+        });
+        N.Valid=true;return N;
+    };
+    return Grid.Build(WorldCenter.X*.01,WorldCenter.Y*.01,Time,Sample);
+}
+inline bool Read(const AIsland& Isle,const FVector& WorldCenter,const FString& Stage){
+    Field Grid;if(!BuildOwnerGrid(Isle,WorldCenter,Grid))return false;
+    const double Time=Grid.Seconds;
+    double Min=50.,Max=0.,GMin=1.,GMax=0.,KnotError=0.;unsigned Wet=0;
+    for(const auto& N:Grid.Nodes)if(N.Valid&&N.Wet){
+        ++Wet;const double Speed=std::hypot(N.WindX,N.WindY);
+        Min=std::min(Min,Speed);Max=std::max(Max,Speed);GMin=std::min(GMin,N.Gust);GMax=std::max(GMax,N.Gust);
+        const auto Q=Grid.Query(N.X,N.Y,Time,Grid.Id);if(!Q.Valid)return false;
+        KnotError=std::max(KnotError,std::hypot(Q.WindX-N.WindX,Q.WindY-N.WindY));
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_WATER_LOCAL_AIR_NODE stage=%s xy_m=%.3f,%.3f wind_ms=%.6f,%.6f gust=%.6f measured_fetch_m=%.3f optical_response=%.6f near_surface_m=.5 actual_owner=1"),*Stage,N.X,N.Y,N.WindX,N.WindY,N.Gust,N.FetchM,OpticalResponse(N));
+    }
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_WATER_LOCAL_AIR stage=%s clock=%.6f wet_nodes=%u valid_nodes=%u wind_min_ms=%.6f wind_max_ms=%.6f gust_min=%.6f gust_max=%.6f knot_error_ms=%.9f actual_owner=1 material_bound=0 flow_solved=0"),*Stage,Time,Wet,Grid.ValidCount,Min,Max,GMin,GMax,KnotError);
+    return Wet>=2&&KnotError<=.000001;
+}
+}
+#endif

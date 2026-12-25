@@ -1,0 +1,122 @@
+#pragma once
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+#include "StudioSurfaceWindNative.h"
+#include "Engine/Texture2D.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "RenderCommandFence.h"
+#include "UObject/StrongObjectPtr.h"
+#include "Misc/Crc.h"
+namespace WildwoodStudio::SurfaceWind {
+// Private, bounded triple buffer. Never writes physical water/air or any
+// persistent asset. Game thread samples; render commands own frozen bytes.
+class FTextureOwner {
+    struct FUpload {
+        FUpdateTextureRegion2D Region{0,0,0,0,Field::Side,Field::Side};
+        std::array<Pixel,Field::Side*Field::Side> Data{};
+    };
+    struct FSlot {
+        TStrongObjectPtr<UTexture2D> Texture;
+        Field Owner;
+        uint32 CRC=0;
+    };
+    FSlot Slots[3];
+    FRenderCommandFence UploadFence;
+    int32 Before=INDEX_NONE,After=INDEX_NONE,Pending=INDEX_NONE,BoundBefore=INDEX_NONE,BoundAfter=INDEX_NONE;
+    double Next=0.;
+    uint32 Uploads=0;
+    bool bBound=false;
+    static constexpr double Period=.5;
+    static bool TextureReady(UTexture2D* T){
+        return T&&T->GetResource()&&!T->HasPendingInitOrStreaming()&&!T->IsDefaultTexture()&&T->GetSizeX()==Field::Side&&T->GetSizeY()==Field::Side;
+    }
+    static UTexture2D* Create(){
+        static_assert(sizeof(Pixel)==sizeof(float)*4);
+        const std::array<Pixel,Field::Side*Field::Side> Zero{};
+        auto* T=UTexture2D::CreateTransient(Field::Side,Field::Side,PF_A32B32G32R32F,NAME_None,TConstArrayView64<uint8>(reinterpret_cast<const uint8*>(Zero.data()),sizeof(Zero)));
+        if(T){T->SRGB=false;T->NeverStream=true;T->Filter=TF_Nearest;T->AddressX=TA_Clamp;T->AddressY=TA_Clamp;T->UpdateResource();}
+        return T;
+    }
+    void Disable(UMaterialInstanceDynamic& MID){if(bBound)MID.SetScalarParameterValue(TEXT("StudioLocalAirValid"),0.f);bBound=false;}
+    void PublishPending(){
+        if(Pending==INDEX_NONE||!UploadFence.IsFenceComplete())return;
+        if(After!=INDEX_NONE&&Compatible(Slots[After].Owner,Slots[Pending].Owner))Before=After;
+        else Before=INDEX_NONE;
+        After=Pending;Pending=INDEX_NONE;
+    }
+public:
+    ~FTextureOwner(){if(Pending!=INDEX_NONE)UploadFence.Wait();}
+    bool Begin(UMaterialInstanceDynamic& MID){
+        // Graph parameters must exist; fail closed without exact graph author.
+        float Valid=1.f,Blend=1.f;FLinearColor Grid;
+        UTexture* Found=nullptr;
+        if(!MID.GetScalarParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirValid"))),Valid)||Valid!=0.f||
+           !MID.GetScalarParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirBlend"))),Blend)||
+           !MID.GetVectorParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirGrid"))),Grid)||
+           !MID.GetTextureParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirBefore"))),Found)||
+           !MID.GetTextureParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirAfter"))),Found))return false;
+        for(auto& Slot:Slots){Slot.Texture.Reset(Create());if(!Slot.Texture.IsValid())return false;}
+        MID.SetScalarParameterValue(TEXT("StudioLocalAirValid"),0.f);return true;
+    }
+    void Tick(const AIsland& Isle,const FVector& Center,UMaterialInstanceDynamic& MID){
+        if(!WitnessScope(Isle.GetWorld(),Isle.HasAuthority())){Disable(MID);return;}
+        const auto* Clock=Isle.GetWorld()->GetGameState();
+        const double Now=Clock?Clock->GetServerWorldTimeSeconds():Isle.GetWorld()->GetTimeSeconds();
+        PublishPending();
+        double Blend=0.;
+        if(Before==INDEX_NONE||After==INDEX_NONE||!TextureReady(Slots[Before].Texture.Get())||!TextureReady(Slots[After].Texture.Get())||
+           !BlendAt(Slots[Before].Owner,Slots[After].Owner,Now,Blend)){Disable(MID);}
+        else {const auto& Grid=Slots[After].Owner;
+        if(BoundBefore!=Before||BoundAfter!=After||!bBound){
+            MID.SetTextureParameterValue(TEXT("StudioLocalAirBefore"),Slots[Before].Texture.Get());
+            MID.SetTextureParameterValue(TEXT("StudioLocalAirAfter"),Slots[After].Texture.Get());
+            MID.SetVectorParameterValue(TEXT("StudioLocalAirGrid"),FLinearColor(float(Grid.OriginX),float(Grid.OriginY),float(Field::SpacingM),float(Field::Side)));
+            BoundBefore=Before;BoundAfter=After;
+        }
+        MID.SetScalarParameterValue(TEXT("StudioLocalAirBlend"),float(Blend));
+        MID.SetScalarParameterValue(TEXT("StudioLocalAirValid"),1.f);bBound=true;}
+
+        if(Pending==INDEX_NONE&&Now>=Next){
+            Next=Now+Period;int32 Free=INDEX_NONE;
+            for(int32 I=0;I<3;++I)if(I!=Before&&I!=After){Free=I;break;}
+            if(Free!=INDEX_NONE&&TextureReady(Slots[Free].Texture.Get())){
+                FVector Focus=Center;
+                // Keep the prior world grid until crossing its central 32m.
+                if(After!=INDEX_NONE){const auto& Old=Slots[After].Owner;
+                    const double X=Old.OriginX+4.*Field::SpacingM,Y=Old.OriginY+4.*Field::SpacingM;
+                    if(FMath::Abs(Center.X*.01-X)<=16.&&FMath::Abs(Center.Y*.01-Y)<=16.){Focus.X=(X+.1)*100.;Focus.Y=(Y+.1)*100.;}}
+                const double Began=FPlatformTime::Seconds();Field New;
+                if(BuildOwnerGrid(Isle,Focus,New)){
+                    auto Bytes=MakeShared<FUpload,ESPMode::ThreadSafe>();Bytes->Data=Pixels(New);
+                    auto& Slot=Slots[Free];Slot.Owner=New;Slot.CRC=FCrc::MemCrc32(Bytes->Data.data(),int32(sizeof(Bytes->Data)));
+                    Slot.Texture->UpdateTextureRegions(0,1,&Bytes->Region,Field::Side*sizeof(Pixel),sizeof(Pixel),reinterpret_cast<uint8*>(Bytes->Data.data()),[Bytes](uint8*,const FUpdateTextureRegion2D*){(void)Bytes;});
+                    UploadFence.BeginFence();Pending=Free;++Uploads;
+                    UE_LOG(LogTemp,Display,TEXT("STUDIO_WATER_LOCAL_AIR_UPLOAD serial=%u seconds=%.6f grid_origin=%.3f,%.3f valid_nodes=%u wet_nodes=%u cpu_crc=%08x sample_ms=%.3f signed_rgba32f=1"),Uploads,New.Seconds,New.OriginX,New.OriginY,New.ValidCount,New.WetCount,Slot.CRC,1000.*(FPlatformTime::Seconds()-Began));
+                }
+            }
+        }
+    }
+    bool Readback(const UMaterialInstanceDynamic& MID,double Now,const FString& Stage) const{
+        if(!bBound||Before==INDEX_NONE||After==INDEX_NONE)return false;
+        const auto& A=Slots[Before];const auto& B=Slots[After];double Expected=0.;
+        if(!BlendAt(A.Owner,B.Owner,Now,Expected))return false;
+        const auto& Grid=B.Owner;FLinearColor P;float Valid=0.f,Blend=0.f;UTexture* ReadA=nullptr;UTexture* ReadB=nullptr;
+        const bool Bound=MID.GetTextureParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirBefore"))),ReadA)&&
+            MID.GetTextureParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirAfter"))),ReadB)&&ReadA==A.Texture.Get()&&ReadB==B.Texture.Get()&&
+            MID.GetVectorParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirGrid"))),P)&&P.Equals(FLinearColor(float(Grid.OriginX),float(Grid.OriginY),float(Field::SpacingM),float(Field::Side)),.001)&&
+            MID.GetScalarParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirValid"))),Valid)&&Valid==1.f&&
+            MID.GetScalarParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirBlend"))),Blend)&&FMath::IsNearlyEqual(double(Blend),Expected,.15);
+        unsigned Wet=0,Changed=0;double MaxWind=0.,MaxDelta=0.,MaxGust=0.;
+        for(std::size_t K=0;K<Grid.Nodes.size();++K){
+            const auto& X=A.Owner.Nodes[K];const auto& Y=Grid.Nodes[K];
+            if(!X.Valid||!Y.Valid||!X.Wet||!Y.Wet)continue;
+            ++Wet;const double Delta=std::hypot(X.WindX-Y.WindX,X.WindY-Y.WindY);
+            Changed+=unsigned(Delta>.001);
+            MaxDelta=std::max(MaxDelta,Delta);MaxWind=std::max(MaxWind,std::hypot(Y.WindX,Y.WindY));MaxGust=std::max(MaxGust,std::abs(X.Gust-Y.Gust));
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_WATER_LOCAL_AIR_PAIR_NODE stage=%s xy_m=%.3f,%.3f t0=%.6f t1=%.6f wind0=%.6f,%.6f wind1=%.6f,%.6f gust0=%.6f gust1=%.6f fetch0_m=%.3f fetch1_m=%.3f"),*Stage,X.X,X.Y,A.Owner.Seconds,Grid.Seconds,X.WindX,X.WindY,Y.WindX,Y.WindY,X.Gust,Y.Gust,X.FetchM,Y.FetchM);
+        }
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_WATER_LOCAL_AIR_TEXTURE stage=%s bound=%d uploads=%u before_crc=%08x after_crc=%08x blend=%.6f wet_pairs=%u changed_pairs=%u max_wind_ms=%.6f max_delta_ms=%.6f max_gust_delta=%.6f cpu_render_enqueue=1 gpu_pixels_verified=0 flow_solved=0"),*Stage,int32(Bound),Uploads,A.CRC,B.CRC,Blend,Wet,Changed,MaxWind,MaxDelta,MaxGust);
+        return Bound&&Wet>=2&&Uploads>=2;
+    }
+};
+}
+#endif

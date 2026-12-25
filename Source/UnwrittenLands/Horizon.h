@@ -539,7 +539,8 @@ public:
         double HeightM=0.,Canopy=0.,Fern=0.,Rock=0.,Moisture=0.,Exposure=0.,Slope=0.,WetDistanceM=0.,LookYaw=0.;
         FVector2D PlannedArtM=FVector2D::ZeroVector;uint64 PlannedArtId=0;int32 PlannedRole=-1;
     };
-    bool StudioCanopyTransectPlan(FVector2D& Start,FVector2D& Direction,TArray<double>& Light) const;
+    struct FStudioCanopyTransectCandidate{FVector2D Start,Direction;TArray<double> Light;int32 Intermediate=0,Boundaries=0;};
+    bool StudioCanopyTransectPlans(TArray<FStudioCanopyTransectCandidate>& Out) const;
     bool StudioCanopyTransectWitness(const FVector2D& LocalM,int32 Sample) const;
     bool StudioCoverageProbe(int32 Kind,TArrayView<const FVector2D> Avoid,FStudioCoveragePoint& Out) const;
     bool StudioCoverageResident(const FVector2D& LocalM,int32& Near,int32& Canopy,bool LogMissing=false) const;
