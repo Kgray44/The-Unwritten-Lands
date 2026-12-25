@@ -293,7 +293,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         static TOptional<FVector2D> BOriginalWind;static TOptional<int32> BOriginalFov;
         static FVector2D BReturnWind=FVector2D::ZeroVector;static int32 BReturnFov=0;static bool BCrouchRequested=false;
         static TArray<TWeakObjectPtr<UTexture2D>> BTextures;
-        static FString BPendingShot;
+        static FString BPendingShot;static uint64 BRequestFrame=0;static int64 BPendingBytes=-1;static int32 BCommitted=0;
         const TCHAR* BNames[]={TEXT("CalmA"),TEXT("BreezeA"),TEXT("CalmB"),TEXT("BreezeB")};
         const auto BRestore=[&](){
             if(BOriginalWind.IsSet()){const FVector2D Prior=BOriginalWind.GetValue();Site->ApplyLocalWindEdit([&]{Site->WindVelocity=Prior;});BOriginalWind.Reset();}
@@ -310,9 +310,36 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             BTarget=FVector2D(X,Y);BOriginalFov=Session->Preferences->Options.FieldOfView;BReturnFov=BOriginalFov.GetValue();Session->Preferences->Options.FieldOfView=65;BOriginalWind=Site->WindVelocity;BReturnWind=BOriginalWind.GetValue();
         }
         if(Now>BDeadline)return BFail(TEXT("bounded actual Bermuda seat/capture deadline"));
-        if(!BPendingShot.IsEmpty()){if(!FPaths::FileExists(BPendingShot)||IFileManager::Get().FileSize(*BPendingShot)<=0)return BFail(TEXT("actual screenshot not written"));BPendingShot.Reset();}
         const auto& BFrame=Site->GetActorTransform();
         const auto BRead=[&](WildwoodStudio::FStudioBermudaOpticalWitness& W){if(!WildwoodStudio::ReadStudioBermudaOptical(*Site,BId,W))return false;const FVector P=BFrame.InverseTransformPosition(W.Pose.GetLocation())*.01;return FVector2D::Distance(FVector2D(P.X,P.Y),BTarget)<.001&&W.Blades.Num()==762;};
+        const auto BLightMatches=[&](const TArray<double>& Current){
+            if(Current.Num()!=13||BLight.Num()!=13)return false;
+            const double Limits[]={.02,.02,.02,.002,.1,.002,.00001,.1,.0001,.0001,.0001,.001,0.};
+            for(int32 I=0;I<Current.Num();++I){const double Limit=(I==3||I==5)?Limits[I]*FMath::Max(1.,FMath::Abs(BLight[I])):Limits[I];
+                if(!FMath::IsFinite(Current[I])||!FMath::IsFinite(BLight[I])||FMath::Abs(Current[I]-BLight[I])>Limit)return false;}
+            return true;
+        };
+        // Do not advance an arm or restore any owner state at screenshot request.
+        // The renderer processes the queued capture later; positive same-size
+        // file readback on two distinct ticks and a fresh owner readback close
+        // each actual capture interval. Static source markers are not WPO proof.
+        if(!BPendingShot.IsEmpty()){
+            WildwoodStudio::FStudioBermudaOpticalWitness W;const auto* Camera=PC->PlayerCameraManager.Get();
+            if(BStage!=4||BArm<0||BArm>=4||BSample<0||BSample>=3||!Grounded()||!ExplorerCrouch::Lowered(Walker)||!PC->FirstPersonWalk()||!Camera||!BRead(W)||
+               FVector::Dist(BPawn,Walker->GetActorLocation())>.25||FVector::Dist(BEye,Camera->GetCameraLocation())>.25||FMath::RadiansToDegrees(BAim.Quaternion().AngularDistance(Camera->GetCameraRotation().Quaternion()))>.025||FMath::Abs(BFov-Camera->GetFOVAngle())>.01)return BFail(TEXT("actual committed capture source/fixed camera drifted"));
+            const FVector2D Expected=(BArm%2)?FVector2D(3.,1.):FVector2D::ZeroVector,Actual=Site->WindAt(GetWorld()->GetTimeSeconds());
+            auto* Collection=FindObject<UMaterialParameterCollection>(nullptr,TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MPC_LivingGroundWind.MPC_LivingGroundWind"));auto* Live=Collection?GetWorld()->GetParameterCollectionInstance(Collection):nullptr;FLinearColor Provider;
+            if(FVector2D::Distance(Actual,Expected)>.03||!Live||!Live->GetVectorParameterValue(FName(TEXT("WindVelocity")),Provider)||FVector2D::Distance(FVector2D(Provider.R,Provider.G),Actual)>.03)return BFail(TEXT("actual committed capture wind owner changed"));
+            TArray<double> Current;if(!Site->StudioMacroLighting(Current)||Current.Num()!=11)return BFail(TEXT("actual committed capture lighting unavailable"));const auto& Lens=Camera->GetCameraCacheView().PostProcessSettings;Current.Add(Lens.AutoExposureBias);Current.Add(Lens.bOverride_AutoExposureBias?1.:0.);
+            if(!BLightMatches(Current))return BFail(TEXT("actual committed capture light/lens changed"));
+            for(const auto& Weak:BTextures){const auto* T=Weak.Get();if(!T||!T->GetResource()||T->IsDefaultTexture()||T->GetNumMips()<=0||T->GetNumResidentMips()!=T->GetNumMips())return BFail(TEXT("actual committed capture texture residency lost"));}
+            const int64 ActualBytes=IFileManager::Get().FileSize(*BPendingShot);
+            if(FScreenshotRequest::IsScreenshotRequested()||GFrameCounter<=BRequestFrame||ActualBytes<=8192||ActualBytes!=BPendingBytes){BPendingBytes=ActualBytes;ReviewAt=Now+.2;return true;}
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_OPTICAL_FRAME_COMMITTED id=%016llx phase=%s sample=%d request_frame=%llu complete_frame=%llu bytes=%lld fov=%.6f wind_mps=%.6f,%.6f mpc_mps=%.6f,%.6f actual_owner_held=1"),BId,BNames[BArm],BSample,BRequestFrame,uint64(GFrameCounter),ActualBytes,Camera->GetFOVAngle(),Actual.X,Actual.Y,Provider.R,Provider.G);
+            ++BCommitted;BPendingShot.Reset();BPendingBytes=-1;BRequestFrame=0;
+            if(++BSample>=3){if(++BArm>=4){if(BCommitted!=12)return BFail(TEXT("actual twelve committed captures required"));BRestore();BStage=5;ReviewAt=Now+1.;return true;}BStage=3;}
+            ReviewAt=Now+.2;return true;
+        }
         if(BStage==0){
             if(!PC->FirstPersonWalk()){PC->ToggleView();ReviewAt=Now+.5;return true;}
             bool Found=false;FVector ChosenSeat=FVector::ZeroVector;
@@ -334,8 +361,12 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             struct FMark{int32 Ord;FVector2D Root,Tip;double Separation;};TArray<FMark> Marks;
             for(const auto& B:W.Blades){FVector2D P,Q;if(!PC->ProjectWorldLocationToScreen(B.Root,P,false)||!PC->ProjectWorldLocationToScreen(B.Tip,Q,false))continue;
                 if(P.X<96.||P.X>2464.||P.Y<96.||P.Y>1504.||Q.X<96.||Q.X>2464.||Q.Y<96.||Q.Y>1504.||FVector2D::Distance(P,Q)<28.)continue;
-                FHitResult Hit;FCollisionQueryParams Params(SCENE_QUERY_STAT(StudioBermudaOpticalSight),true,Walker);
-                if(GetWorld()->LineTraceSingleByChannel(Hit,Camera->GetCameraLocation(),B.Tip,ECC_Visibility,Params)&&FVector::Dist(Hit.ImpactPoint,B.Tip)>1.)continue;
+                FCollisionQueryParams Params(SCENE_QUERY_STAT(StudioBermudaOpticalSight),true,Walker);
+                const auto PhysicallyExposed=[&](const FVector& Point){FHitResult Hit;return !GetWorld()->LineTraceSingleByChannel(Hit,Camera->GetCameraLocation(),Point,ECC_Visibility,Params)||FVector::Dist(Hit.ImpactPoint,Point)<=1.;};
+                // The original test checked only tips. Reject physical occluders
+                // at both endpoints, but no-query leaves and raster texture can
+                // still obscure identity; the actual optical analysis must hold.
+                if(!PhysicallyExposed(B.Root)||!PhysicallyExposed(B.Tip))continue;
                 Marks.Add({B.Ordinal,P,Q,FVector2D::Distance(P,Q)});}
             Marks.Sort([](const FMark& A,const FMark& B){return A.Separation==B.Separation?A.Ord<B.Ord:A.Separation>B.Separation;});
             BOrdinals.Reset();TArray<FMark> ChosenMarks;
@@ -359,15 +390,18 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             auto* Collection=FindObject<UMaterialParameterCollection>(nullptr,TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MPC_LivingGroundWind.MPC_LivingGroundWind"));auto* Live=Collection?GetWorld()->GetParameterCollectionInstance(Collection):nullptr;FLinearColor Provider;
             if(FVector2D::Distance(Actual,Expected)>.03||!Live||!Live->GetVectorParameterValue(FName(TEXT("WindVelocity")),Provider)||FVector2D::Distance(FVector2D(Provider.R,Provider.G),Actual)>.03)return BFail(TEXT("actual shared wind provider did not match requested owner weather"));
             TArray<double> Current;if(!Site->StudioMacroLighting(Current)||Current.Num()!=11)return BFail(TEXT("actual lighting owner unavailable"));const auto& Lens=Camera->GetCameraCacheView().PostProcessSettings;Current.Add(Lens.AutoExposureBias);Current.Add(Lens.bOverride_AutoExposureBias?1.:0.);
-            if(BLight.IsEmpty())BLight=Current;else{const double Limits[]={.02,.02,.02,.002,.1,.002,.00001,.1,.0001,.0001,.0001,.001,0.};for(int32 I=0;I<Current.Num();++I){const double Limit=(I==3||I==5)?Limits[I]*FMath::Max(1.,FMath::Abs(BLight[I])):Limits[I];if(FMath::Abs(Current[I]-BLight[I])>Limit)return BFail(TEXT("actual sunlight/sky/fog/lens state changed"));}}
+            if(BLight.IsEmpty())BLight=Current;
+            if(!BLightMatches(Current))return BFail(TEXT("actual sunlight/sky/fog/lens state changed"));
             FString Fields;for(double V:Current){if(!Fields.IsEmpty())Fields+=TEXT(",");Fields+=FString::Printf(TEXT("%.8f"),V);}
             UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_OPTICAL_FRAME id=%016llx phase=%s sample=%d frame=%llu wind_mps=%.6f,%.6f mpc_mps=%.6f,%.6f drift_cm=%.6f angle_deg=%.6f fov=%.6f light=%s actual_shader_ready=1"),BId,BNames[BArm],BSample,GFrameCounter,Actual.X,Actual.Y,Provider.R,Provider.G,FVector::Dist(BEye,Camera->GetCameraLocation()),FMath::RadiansToDegrees(BAim.Quaternion().AngularDistance(Camera->GetCameraRotation().Quaternion())),Camera->GetFOVAngle(),*Fields);
             for(int32 Ord:BOrdinals){if(!W.Blades.IsValidIndex(Ord))return BFail(TEXT("actual root ordinal missing"));const auto& Blade=W.Blades[Ord];FVector2D R,T;if(!PC->ProjectWorldLocationToScreen(Blade.Root,R,false)||!PC->ProjectWorldLocationToScreen(Blade.Tip,T,false))return BFail(TEXT("actual projected root/tip unavailable"));
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_OPTICAL_MARK id=%016llx phase=%s sample=%d ordinal=%d root_px=%.4f,%.4f tip_px=%.4f,%.4f source_projection=1"),BId,BNames[BArm],BSample,Ord,R.X,R.Y,T.X,T.Y);}
-            BPendingShot=FPaths::ProjectSavedDir()/TEXT("Screenshots")/FString::Printf(TEXT("StudioBermuda%s%d.png"),BNames[BArm],BSample);if(FPaths::FileExists(BPendingShot))return BFail(TEXT("fresh screenshot path required"));FScreenshotRequest::RequestScreenshot(BPendingShot,false,false);
-            if(++BSample>=3){if(++BArm>=4){BRestore();BStage=5;ReviewAt=Now+1.;return true;}BStage=3;}ReviewAt=Now+.5;return true;
+            BPendingShot=FPaths::ProjectSavedDir()/TEXT("Screenshots")/FString::Printf(TEXT("StudioBermuda%s%d.png"),BNames[BArm],BSample);if(FPaths::FileExists(BPendingShot))return BFail(TEXT("fresh screenshot path required"));
+            BRequestFrame=GFrameCounter;BPendingBytes=-1;FScreenshotRequest::RequestScreenshot(BPendingShot,false,false);
+            if(!FScreenshotRequest::IsScreenshotRequested())return BFail(TEXT("actual Bermuda screenshot not requested"));
+            ReviewAt=Now+.5;return true;
         }
-        if(BStage==5){if(!Session->Preferences.IsValid()||Session->Preferences->Options.FieldOfView!=BReturnFov||FVector2D::Distance(Site->WindVelocity,BReturnWind)>.00001)return BFail(TEXT("original wind/lens owner restoration failed"));
+        if(BStage==5){if(BCommitted!=12||!BPendingShot.IsEmpty()||BOriginalWind.IsSet()||BOriginalFov.IsSet()||!Session->Preferences.IsValid()||Session->Preferences->Options.FieldOfView!=BReturnFov||FVector2D::Distance(Site->WindVelocity,BReturnWind)>.00001)return BFail(TEXT("original wind/lens owner restoration failed"));
             auto* Collection=FindObject<UMaterialParameterCollection>(nullptr,TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MPC_LivingGroundWind.MPC_LivingGroundWind"));auto* Live=Collection?GetWorld()->GetParameterCollectionInstance(Collection):nullptr;FLinearColor Provider;const FVector2D Actual=Site->WindAt(GetWorld()->GetTimeSeconds());
             if(!Live||!Live->GetVectorParameterValue(FName(TEXT("WindVelocity")),Provider)||FVector2D::Distance(FVector2D(Provider.R,Provider.G),Actual)>.03)return BFail(TEXT("restored actual shared wind provider mismatch"));
             UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_OPTICAL_RESTORE wind=%.6f,%.6f mpc_mps=%.6f,%.6f fov_option=%d persistent_write=0"),Site->WindVelocity.X,Site->WindVelocity.Y,Provider.R,Provider.G,BReturnFov);
