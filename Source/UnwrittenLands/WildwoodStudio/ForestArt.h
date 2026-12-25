@@ -714,6 +714,14 @@ inline bool BiomeAdmits(const Site& S,const Placement& P)
 // under existing crowns with distinct fern, shrub and nettle niches.
 inline constexpr unsigned ShadeUnderstoryCap=32;
 inline unsigned ShadeRoleIndex(Role role){return role==Role::Fern?0u:role==Role::ShrubMiddle?1u:role==Role::ShrubFringe?2u:3u;}
+// Explicit nonzero compile-time denominators preserve the exact role mapping;
+// invalid role fails closed instead of relying on Variants' zero fallback.
+inline unsigned ShadeNativeVariant(Role role,std::uint64_t key){
+    static_assert(Variants(Role::Fern)==4&&Variants(Role::ShrubMiddle)==4&&Variants(Role::ShrubFringe)==4&&Variants(Role::Nettle)==6);
+    switch(role){case Role::Fern:case Role::ShrubMiddle:case Role::ShrubFringe:return unsigned(key%4u);
+        case Role::Nettle:return unsigned(key%6u);default:return 17u;}
+}
+
 inline std::array<double,4> ShadeUnderstoryWeights(const Site& h,double light,double patch){
     if(!Safe(h,.42,1.7)||h.Wet||h.WaterDepthM>.001||!std::isfinite(light+patch)||light<0.||light>1.||patch<0.||patch>1.)return {};
     const auto ease=[](double a,double b,double x){return Smooth(std::clamp((x-a)/(b-a),0.,1.));};
@@ -757,7 +765,7 @@ template<class Sampler,class Clear> void AppendShadeUnderstory(TilePlan& plan,st
             if(roll>=total)continue;
             unsigned ri=0;for(;ri<3&&roll>=weight[ri];++ri)roll-=weight[ri];
             constexpr Role roles[]={Role::Fern,Role::ShrubMiddle,Role::ShrubFringe,Role::Nettle};const Role role=roles[ri];
-            const unsigned v=unsigned(Mix(k^7ull)%Variants(role));const auto* d=metrics.Scan(role,v);if(!d)continue;
+            const unsigned v=ShadeNativeVariant(role,Mix(k^7ull));const auto* d=metrics.Scan(role,v);if(!d)continue;
             const double scale=.86+.18*Unit(k^11ull),ellipse=.25*Pi*d->WidthM*d->DepthM*scale*scale;
             const double heel=std::max(.04,.20*std::hypot(d->WidthM,d->DepthM)*scale);
             const double radius=.5*std::hypot(d->WidthM,d->DepthM)*scale;
@@ -838,7 +846,7 @@ template<class Sampler,class Clear> void PlanShadeCoverage(TilePlan& plan,std::u
         const auto w=ShadeUnderstoryWeights(h,light,patch);const double total=w[0]+w[1]+w[2]+w[3];if(total<=0.)continue;
         double pick=Unit(key^3ull)*total;unsigned ri=0;for(;ri<3&&pick>=w[ri];++ri)pick-=w[ri];
         constexpr Role roles[]={Role::Fern,Role::ShrubMiddle,Role::ShrubFringe,Role::Nettle};const auto role=roles[ri];
-        const unsigned v=unsigned(Mix(key^4ull)%Variants(role));const auto* d=metrics.Scan(role,v);if(!d)continue;
+        const unsigned v=ShadeNativeVariant(role,Mix(key^4ull));const auto* d=metrics.Scan(role,v);if(!d)continue;
         const double scale=.86+.18*Unit(key^5ull),radius=.5*std::hypot(d->WidthM,d->DepthM)*scale,heel=std::max(.04,.20*std::hypot(d->WidthM,d->DepthM)*scale);
         if(x-radius<X0||x+radius>X0+TileM||y-radius<Y0||y+radius>Y0+TileM)continue;
         Placement p{Mix(key^0x56ad221ull),Key(int(std::floor(x/2.)),int(std::floor(y/2.)),seed,0x56ad222ull),Assembly::ShadeCoverage,role,v,x,y,h.HeightM-.004,h.NormalX,h.NormalY,h.NormalZ,2.*Pi*Unit(key^6ull),scale,0.,heel,.004,Contact::Rooted};

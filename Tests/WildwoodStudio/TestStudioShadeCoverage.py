@@ -6,7 +6,7 @@ class ShadeArea(unittest.TestCase):
         h=(R/'ForestArt.h').read_text();n=h[h.index('inline constexpr unsigned ShadeCoverageCap'):h.index('template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile')]
         for x in ('ShadeCoverageCap=96','ShadeRasterN=64','ShadeResidentTileCap=9','goal+=.20+.15','ShadeCoverageBeforeMask=covered','ShadeCoverageFootprints.push_back','plan.ShadePresentation.push_back','pass<2','cluster>=6','ShadeUnderstoryWeights','GroundLightAt'):
             self.assertIn(x,n)
-        self.assertNotIn('plan.Items.push_back',n);self.assertIn('TileBudget=320',h)
+        self.assertNotIn('plan.Items.push_back',n);self.assertNotIn('%Variants(role)',n);self.assertIn('key%4u',h);self.assertIn('key%6u',h);self.assertIn('TileBudget=320',h)
     def test_real_native_owner_and_no_default(self):
         s=(R/'StudioWorld.cpp').read_text();n=(R/'ForestArtNative.cpp').read_text()
         for x in ('ShadeAreaTiles','Run.Crowns.ShadeCoverage','Run.NearTiles.Contains(H)&&Run.CanopyTiles.Contains(H)','ShadeCoverageFootprints','OverlapBlockingTestByChannel','Hit.GetComponent()!=Surface','ShadeAreaFrozenIds','STUDIO_SHADE_AREA_TILE','canonical_unchanged=1','ShadeResidentTileCap','&StudioRun->ShadeAreaTiles'):
