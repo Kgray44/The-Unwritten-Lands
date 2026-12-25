@@ -131,7 +131,7 @@ bool AWayfinderHUD::StudioLightTransportStep(float)
         UE_LOG(LogTemp,Display,TEXT("STUDIO_TRANSPORT_SEQUENCE_CALIBRATION measured_exposure=%.9g q=%.8g extended=%.0f lmax=%.8g ev=%.7g exposure_p10=%.9g exposure_p90=%.9g"),E,Q,Extended,Lmax,EV,Ordered[1],Ordered[10]);
     }
     const TCHAR* Name=GI?GINames[Arm]:ArmNames[Arm];
-    const FString File=FString::Printf(GI?TEXT("StudioGIScreen%02d_%s.png"):TEXT("StudioLightTransport%02d_%s.png"),Arm,Name);
+    const FString File=GI?FString::Printf(TEXT("StudioGIScreen%02d_%s.png"),Arm,Name):FString::Printf(TEXT("StudioLightTransport%02d_%s.png"),Arm,Name);
     UE_LOG(LogTemp,Display,TEXT("STUDIO_TRANSPORT_SEQUENCE_CAPTURE arm=%d epoch=%u name=%s mask=%u samples=12 eye_frame=%llu scene_frame=%llu fixed=%d ev=%.7g median_previous_exposure=%.9g median_scene_pre=%.9g median_scene_p50=%.9g file=%s"),Arm,Epoch,Name,A.Mask,A.EyeFrame,S.Frame,int32(A.Fixed),A.FixedEV,E,P,Mid,*File);
     FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Screenshots")/File,false,false);
     Captured=true;AfterCapture=Now+.75;return true;
