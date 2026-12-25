@@ -86,7 +86,7 @@ inline double Habitat(const Site& s){
 // exclusion); spareCapacity = already accepted canonical tile budget remainder.
 // No existing item may be evicted, retyped or resized. Candidate IDs and roots
 // depend on signed world cells, not stream order or random game sequence.
-template<class Sampler,class Clear> std::vector<Accent> Plan(std::uint64_t Seed,int Tx,int Ty,const Admission& A,const std::array<SourceBounds,4>& Native,unsigned spareCapacity,Sampler sample,Clear clear){
+template<class Sampler,class Clear> std::vector<Accent> Plan(std::uint64_t Seed,int Tx,int Ty,const Admission& A,const std::array<SourceBounds,4>& Native,unsigned spareCapacity,Sampler sample,Clear clear,bool exactNativePose=false){
     std::vector<Accent> out;if(!A.Mask()||!ExactBounds(Native)||!spareCapacity||Tx< -16||Tx>=16||Ty< -16||Ty>=16)return out;
     for(int cy=Ty*(TileM/CellM);cy<(Ty+1)*(TileM/CellM);++cy)for(int cx=Tx*(TileM/CellM);cx<(Tx+1)*(TileM/CellM);++cx){
         const auto k=Key(Seed,cx,cy);const double x=(cx+.5)*CellM+.65*(Unit(k^1)-.5),y=(cy+.5)*CellM+.65*(Unit(k^2)-.5);
@@ -95,7 +95,7 @@ template<class Sampler,class Clear> std::vector<Accent> Plan(std::uint64_t Seed,
         const double patch=Patch(Seed^0x61eafe1ull,x,y,6.),band=Patch(Seed^0x61eafe2ull,x,y,24.);
         const double chance=.30*habitat*Smooth((patch-.40)/.35)*Smooth((band-.36)/.32);
         if(Unit(k^3)>=chance)continue;
-        const unsigned variant=unsigned(Mix(k^4)%4);if(!A.Ready(variant))continue;const auto& b=Native[variant];const double scale=.90+.15*Unit(k^5),angle=2.*Pi*Unit(k^6),co=std::cos(angle),si=std::sin(angle);
+        const unsigned variant=unsigned(Mix(k^4)%4);if(!A.Ready(variant))continue;const auto& b=Native[variant];const double scale=exactNativePose?1.:.90+.15*Unit(k^5),angle=exactNativePose?0.:2.*Pi*Unit(k^6),co=std::cos(angle),si=std::sin(angle);
         const double r=scale*std::hypot(std::max(std::abs(b.MinX-b.RootX),std::abs(b.MaxX-b.RootX)),std::max(std::abs(b.MinY-b.RootY),std::abs(b.MaxY-b.RootY)));
         if(!std::isfinite(r)||r<=0.||r>.18||!clear(x,y,r+.07))continue;
         // Exact lowest vertex, not bounding-box centre: preserve original plant

@@ -18,6 +18,7 @@ int main(){
         auto a=Plan(42,x,y,admitted,RawExpected,320,full,clear);assert(a==Plan(42,x,y,admitted,RawExpected,320,full,clear)&&a.size()<=PerTile);
         auto limited=Plan(42,x,y,admitted,RawExpected,1,full,clear);assert(limited.size()<=1&&std::equal(limited.begin(),limited.end(),a.begin()));
         auto individual=Plan(42,x,y,onlyA,RawExpected,320,full,clear);totalA+=unsigned(individual.size());
+        const auto native=Plan(42,x,y,onlyA,RawExpected,320,full,clear,true);for(const auto& q:native){assert(q.Variant==0&&q.Scale==1.&&q.Yaw==0.);assert(std::abs(q.OriginZ+RawExpected[0].MinZ-17.997)<1.e-8);}
         // No remapping: an unqualified candidate is omitted, not silently replaced.
         for(const auto& q:individual){assert(q.Variant==0);auto fullSame=Plan(42,x,y,admitted,RawExpected,320,full,clear);if(auto it=std::find_if(fullSame.begin(),fullSame.end(),[&](const Accent& z){return z.Id==q.Id;});it!=fullSame.end())assert(*it==q);}
         total+=unsigned(a.size());empty+=unsigned(a.empty());
