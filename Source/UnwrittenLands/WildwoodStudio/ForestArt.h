@@ -15,6 +15,7 @@
 #include "HanamiSpringFloor.h"
 #include "HanamiSpringHabitatV8.h"
 #include "HanamiMeadowV9.h"
+#include "HanamiMeadowCResearch.h"
 namespace WildwoodStudio::ForestArt
 {
 // Authored assembly grammar, separate from the original Wildwood generation.
@@ -64,6 +65,7 @@ struct Placement
     double GroundCanopyLight=-1.; // optional actual planned crown response witness
     double OakProxyRadiusM=0.,OakProxyHalfHeightM=0.; // only exact native reviewed wood profile
     double YoshinoProxyRadiusM=0.,YoshinoProxyHalfHeightM=0.;
+    bool The8CResearch=false; // same V9 child root identity, exact one source visual research
     bool operator==(const Placement&)const=default;
 };
 // Measured native horizontal source extents (geometric mean of X/Y, metres).
@@ -91,6 +93,7 @@ struct CrownMetrics
     bool ShadeCoverage=false; // independent bounded near presentation plan only
     bool ShadeUnderstory=false; // isolated native visual trial, never default
     bool HanamiSpringHabitatV8=false; // private V7 mapped ground composition only
+    bool HanamiThe8CResearch=false; // isolated exact static+directional source, no calibrated SI
     bool HanamiMeadowV9=false; // separate coverage-directed near-only patch revision
     bool OakCohort=false; double OakProxyRadiusM=0.,OakProxyHalfHeightM=0.;
     bool Yoshino=false;double YoshinoProxyRadiusM=0.,YoshinoProxyHalfHeightM=0.,YoshinoProxyEmbedM=0.;
@@ -132,7 +135,7 @@ struct TilePlan
     unsigned GroundAccents=0,GroundAccentRejected=0,GroundVariantReplaced=0;
     unsigned GeologySampled=0,GeologyHabitat=0,GeologyRollRejected=0,GeologyFitRejected=0,GeologyClearanceRejected=0;
     unsigned GrassSwardTier=0,GrassSwardTarget=0,GrassSwardRequested=0,GrassSwardAccepted=0,GrassSwardParents=0;double GrassSwardAreaM2=0.,GrassSwardEnvelopeM2=0.;
-    unsigned HanamiV9Patches=0,HanamiV9ReachedEnvelopeGoal=0;
+    unsigned HanamiV9Patches=0,HanamiV9ReachedEnvelopeGoal=0,HanamiV9CResearch=0;
     unsigned MossColonyRequested=0,MossColonyAccepted=0,MossColonyRejected=0;
     unsigned ShadeUnderstoryRequested=0,ShadeUnderstoryAccepted=0;std::array<unsigned,4> ShadeUnderstoryRoles{};double ShadeUnderstoryEnvelopeM2=0.;
     std::vector<Placement> ShadePresentation;
@@ -751,13 +754,32 @@ template<class Sampler,class Clear> void AppendHanamiMeadowV9(TilePlan& Plan,std
             bool Blocked=false;for(const auto& Prior:Accepted)if(Prior.Item.Id==C.Item.Id||PhysicalConflict(C.Item,Prior.Item)){Blocked=true;break;}if(Blocked)continue;
             Accepted.push_back(C);Sum+=C.Envelope;
         }
+        // One optional original C tall accent is substituted into a new V9
+        // child slot only. Its wider measured footprint replaces the other
+        // prospective children in that envelope; no already committed root is
+        // removed, no additional stable ID or stock is created.
+        if(Metrics.HanamiThe8CResearch&&Accepted.size()>=12){
+            namespace C=HanamiMeadowCResearch;
+            for(std::size_t I=0;I<Accepted.size();++I){
+                const auto Old=Accepted[I];auto P=Old.Item;const Site H=sample(P.X,P.Y);
+                if(P.GrassSwardLight<.72||P.X<Cell.X+.62||P.X>Cell.X+M::PatchM-.62||P.Y<Cell.Y+.62||P.Y>Cell.Y+M::PatchM-.62||!C::Fits(H,P.X,P.Y,P.Yaw,sample))continue;
+                P.Scale=1.;P.EmbedM=C::EmbedM;P.Z=H.HeightM-C::EmbedM;P.HeelRadiusM=C::ReserveM;P.The8CResearch=true;
+                const auto Near=[&](const Placement& Other){return std::hypot(P.X-Other.X,P.Y-Other.Y)<C::ReserveM+Other.HeelRadiusM||PhysicalConflict(P,Other);};
+                if(!clear(P)||std::any_of(Plan.Items.begin(),Plan.Items.end(),Near)||std::any_of(Crowns.begin(),Crowns.end(),Near)||std::any_of(Midstory.begin(),Midstory.end(),Near))continue;
+                std::vector<FCandidate> Reduced;double NewSum=0.;
+                for(std::size_t J=0;J<Accepted.size();++J)if(J!=I&&!Near(Accepted[J].Item)){Reduced.push_back(Accepted[J]);NewSum+=Accepted[J].Envelope;}
+                const double Env=Ecology::GrassEnvelope(C::WidthM,C::DepthM,1.);
+                if(Reduced.size()+1<12||NewSum+Env<Area*.30)continue;
+                Reduced.push_back({P,Old.Rank,Env});Accepted=std::move(Reduced);Sum=NewSum+Env;break;
+            }
+        }
         // No isolated dots: accept a coherent physical patch only when at
         // least 12 roots and a meaningful lower envelope proxy are achieved.
         if(Accepted.size()<12||Sum<Area*.30)continue;
         ++Plan.HanamiV9Patches;Plan.GrassSwardAreaM2+=Area;
         if(Sum>=Area*M::FootprintGoal)++Plan.HanamiV9ReachedEnvelopeGoal;
         Plan.GrassSwardTarget+=Target;
-        for(const auto& C:Accepted){Plan.Items.push_back(C.Item);++Plan.GrassSwardAccepted;Plan.GrassSwardEnvelopeM2+=C.Envelope;if(std::find(UsedParents.begin(),UsedParents.end(),C.Item.ParentId)==UsedParents.end())UsedParents.push_back(C.Item.ParentId);}
+        for(const auto& C:Accepted){Plan.Items.push_back(C.Item);if(C.Item.The8CResearch)++Plan.HanamiV9CResearch;++Plan.GrassSwardAccepted;Plan.GrassSwardEnvelopeM2+=C.Envelope;if(std::find(UsedParents.begin(),UsedParents.end(),C.Item.ParentId)==UsedParents.end())UsedParents.push_back(C.Item.ParentId);}
     }
     Plan.GrassSwardTarget=std::min(M::RootCap,Plan.GrassSwardTarget);Plan.GrassSwardParents=unsigned(UsedParents.size());
 }

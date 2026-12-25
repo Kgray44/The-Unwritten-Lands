@@ -659,6 +659,7 @@ bool AIsland::BuildStudio()
         if(!Run.HanamiWalk.Found||!Run.Crowns.Yoshino||!Run.Crowns.CC0Production||!Run.Crowns.Valid())return false;
         Run.Crowns.HanamiSpringHabitatV8=true;
         Run.Crowns.HanamiMeadowV9=WildwoodStudio::HanamiMeadowV9Scope();
+        Run.Crowns.HanamiThe8CResearch=WildwoodStudio::HanamiThe8CResearchScope();
         Run.Crowns.GrassSwardTier=WildwoodStudio::HanamiSpringHabitat::SwardTier;
         if(Run.Crowns.HanamiMeadowV9)Run.Crowns.GrassSwardTier=3u;
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_V8_HABITAT scope=v7_named root_owner=1 existing_sources=1 sward_cap=%u shade_cap=%u topology_unchanged=1 material_unchanged=1 release=0"),WildwoodStudio::Ecology::GrassSwardCap(Run.Crowns.GrassSwardTier),WildwoodStudio::HanamiSpringHabitat::ShadeCap);

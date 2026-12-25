@@ -5,6 +5,15 @@
 #include "StudioShrubOpticalNative.h"
 #include "StudioShrubPopulationNative.h"
 #include "StudioHanamiThe8FloorNative.h"
+#include "../Horizon.h"
+#include "GameFramework/GameStateBase.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT && __has_include("StudioHanamiThe8FloorPrivate.h") && __has_include("StudioHanamiThe8CResearchPrivate.h")
+#include "StudioHanamiThe8FloorPrivate.h"
+#include "StudioHanamiThe8CResearchPrivate.h"
+#define STUDIO_HANAMI_C_RESEARCH_PIN 1
+#else
+#define STUDIO_HANAMI_C_RESEARCH_PIN 0
+#endif
 #include "StudioSSSTrial.h"
 #include "GrassBoundsTrial.h"
 #include "PrimitiveSceneProxy.h"
@@ -412,6 +421,20 @@ static bool AdmitIndyAdult(CrownMetrics& Measured,FString& Error,FStudioWindMode
     (void)Measured;(void)Wind;Error=TEXT("No exact private Indy adult independent approval header");return false;
 #endif
 }
+static bool AdmitHanamiCResearch(FString& Error){
+    if(!FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiThe8CResearch")))return true;
+#if STUDIO_HANAMI_C_RESEARCH_PIN
+    FString Dir;if(!HanamiThe8CResearchScope()||!FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir)||!HanamiCResearchPrivate::ApprovedResearch||UE_ARRAY_COUNT(HanamiThe8FloorPrivate::Paths)!=42||UE_ARRAY_COUNT(HanamiThe8FloorPrivate::SHA1)!=42)return false;
+    const auto Match=[](const FString& File,const TCHAR* Wanted){TArray<uint8> Bytes;if(!Wanted||FCString::Strlen(Wanted)!=40||!FFileHelper::LoadFileToArray(Bytes,*File)||Bytes.IsEmpty())return false;uint8 Digest[20];FSHA1::HashBuffer(Bytes.GetData(),Bytes.Num(),Digest);return BytesToHex(Digest,20).Equals(Wanted,ESearchCase::IgnoreCase);};
+    if(!Match(Dir/TEXT("StudioHanamiThe8CResearchReceipt.json"),HanamiCResearchPrivate::ReceiptSHA1)){Error=TEXT("Exact C research receipt absent");return false;}
+    for(int32 I=0;I<42;++I)if(!Match(FPaths::Combine(FPaths::ProjectDir(),HanamiThe8FloorPrivate::Paths[I]),HanamiThe8FloorPrivate::SHA1[I])){Error=TEXT("Exact C research original package seal differs");return false;}
+    const auto* S=HanamiThe8FloorNative::Source(2);auto* Mesh=LoadObject<UStaticMesh>(nullptr,S->Mesh);auto* Mat=Mesh?Mesh->GetMaterial(0):nullptr;
+    if(!Mesh||!Mat||Mesh->IsCompiling()||!Mesh->HasValidRenderData(true)||Mesh->GetPathName()!=S->Mesh||Mat->GetPathName()!=S->Material||!Mat->IsTwoSided()||Mesh->GetStaticMaterials().Num()!=1||!Mesh->GetBoundingBox().Min.Equals(S->Min,.25)||!Mesh->GetBoundingBox().Max.Equals(S->Max,.25)){Error=TEXT("Exact C research native source geometry/material absent");return false;}
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_C_RESEARCH_SOURCE variant=2 supports=66 natural_scale=1 directional_source_review=1 final_root_motion_qualified=0 amplitude_si_calibrated=0 production=0"));return true;
+#else
+    Error=TEXT("Private C research approval absent");return false;
+#endif
+}
 bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error,FStudioWindModeLease& Wind)
 {
     Out=CrownMetrics{};
@@ -515,6 +538,7 @@ bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error,FStudioWindModeLease& 
     const bool SwardPilot=FParse::Param(FCommandLine::Get(),TEXT("StudioGrassSwardPilot")),SwardLush=FParse::Param(FCommandLine::Get(),TEXT("StudioGrassSwardLush"));
     if((SwardPilot||SwardLush)&&(!Measured.CanopyGroundResponse||(SwardPilot&&SwardLush)||Measured.GroundArtTrial||!FParse::Param(FCommandLine::Get(),TEXT("StudioCC0Production"))||!FParse::Param(FCommandLine::Get(),TEXT("StudioSeatWitness")))){Error=TEXT("Grass sward requires exact isolated canopy response and one tier");return false;}
     Measured.GrassSwardTier=SwardLush?2u:SwardPilot?1u:0u;
+    if(!AdmitHanamiCResearch(Error))return false;
     const TCHAR* Args=FCommandLine::Get();
     const bool FernTrial=FParse::Param(Args,TEXT("StudioFernNaturalScale")),FernReadback=FParse::Param(Args,TEXT("StudioFernScaleReadback"));
     if(FernTrial||FernReadback){
@@ -591,7 +615,7 @@ static FTransform Transform(const Placement& P,const FBox& Bounds,bool Tree)
     const FVector N=Tree?FVector::UpVector:FVector(P.NX,P.NY,P.NZ).GetSafeNormal();
     const auto Rot=FRotationMatrix::MakeFromZX(N,FVector(FMath::Cos(P.Yaw),FMath::Sin(P.Yaw),0.)).ToQuat();
     FTransform Pose(Rot,FVector(P.X*100.,P.Y*100.,P.Z*100.),FVector(Scale));
-    const FVector Heel=Tree?FVector(0.,0.,Bounds.Min.Z):FVector(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z);
+    const FVector Heel=P.The8CResearch?FVector(0.,0.,HanamiMeadowCResearch::RootPlaneCm):Tree?FVector(0.,0.,Bounds.Min.Z):FVector(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z);
     Pose.AddToTranslation(-Pose.TransformVector(Heel));return Pose;
 }
 static bool BindMaterial(UHierarchicalInstancedStaticMeshComponent& Batch,UStaticMesh& Mesh,Role K,unsigned V)
@@ -789,7 +813,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
     };
     // Index by exact mesh variant and collision class. Material-only variants
     // are never silently substituted for missing owned source assets.
-    struct FGroup {Role Kind;unsigned Variant;Contact How;bool Sward;TArray<Placement> Items;};
+    struct FGroup {Role Kind;unsigned Variant;Contact How;bool Sward,The8C;TArray<Placement> Items;};
     TMap<uint32,FGroup> Groups;
     unsigned ActualShadeUnderstory=0;std::array<unsigned,4> ActualShadeRoles{};
     TSet<uint64> SeenIds;
@@ -799,9 +823,10 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
         {Error=TEXT("Invalid stable Studio assembly placement");Out=FNativeTile{};return false;}
         SeenIds.Add(P.Id);
         const bool Sward=P.Group==Assembly::GrassSward;
+        if(P.The8CResearch&&(!Sward||!HanamiThe8CResearchScope()||P.Scale!=1.||P.EmbedM!=HanamiMeadowCResearch::EmbedM||P.HeelRadiusM!=HanamiMeadowCResearch::ReserveM)){Error=TEXT("Invalid C research root");return false;}
         if(Sward&&(P.Kind!=Role::Grass||P.Interaction!=Contact::Rooted||P.Variant>=3||!P.ParentId||P.GrassSwardLight<.62)){Error=TEXT("Invalid isolated grass sward child");return false;}
-        const uint32 Key=(uint32(P.Kind)<<16)|(uint32(P.Variant)<<8)|uint32(P.Interaction)|(Sward?0x80000000u:0u);
-        auto* Existing=Groups.Find(Key);if(!Existing)Existing=&Groups.Add(Key,FGroup{P.Kind,P.Variant,P.Interaction,Sward,{}});
+        const uint32 Key=(uint32(P.Kind)<<16)|(uint32(P.Variant)<<8)|uint32(P.Interaction)|(Sward?0x80000000u:0u)|(P.The8CResearch?0x40000000u:0u);
+        auto* Existing=Groups.Find(Key);if(!Existing)Existing=&Groups.Add(Key,FGroup{P.Kind,P.Variant,P.Interaction,Sward,P.The8CResearch,{}});
         Placement Seated=P;if(!Seat(Seated)){Error=TEXT("Studio actual terrain seat differs from physical field or is unavailable");Out=FNativeTile{};return false;}
         Existing->Items.Add(Seated);Out.IdDigest=Mix(Out.IdDigest^P.Id);
     }
@@ -815,7 +840,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
     for(uint32 Key:Keys)
     {
         const auto& Group=Groups.FindChecked(Key);const bool Alder=StaticYoung(Group.Kind);const bool Tree=Mature(Group.Kind)||(Young(Group.Kind)&&!Alder);
-        const TCHAR* Package=SourcePackage(Group.Kind,Group.Variant);TArray<FTransform> Poses;Poses.Reserve(Group.Items.Num());
+        const TCHAR* Package=Group.The8C?TEXT("/Game/CherryBlossom/Meshs/Plants/Grass/SM_grass_C"):SourcePackage(Group.Kind,Group.Variant);TArray<FTransform> Poses;Poses.Reserve(Group.Items.Num());
         if(Tree)
         {
             auto* Art=Resolve<USkeletalMesh>(Package);
@@ -888,7 +913,9 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
         }
         else
         {
-            auto* Art=Resolve<UStaticMesh>(Package);FString Readiness;if(!EnsureScanReady(Art,Group.Kind,Group.Variant,Readiness))return Fail(Readiness);
+            auto* Art=Resolve<UStaticMesh>(Package);FString Readiness;
+            if(Group.The8C){const auto* S=HanamiThe8FloorNative::Source(2);if(!Art||Art->GetPathName()!=S->Mesh||Art->IsCompiling()||!Art->HasValidRenderData(true)||!Art->GetBoundingBox().Min.Equals(S->Min,.25)||!Art->GetBoundingBox().Max.Equals(S->Max,.25))return Fail(TEXT("Exact C research source changed"));}
+            else if(!EnsureScanReady(Art,Group.Kind,Group.Variant,Readiness))return Fail(Readiness);
             const FBox Bounds=Art->GetBoundingBox();if(!Bounds.IsValid||Bounds.GetSize().GetMin()<=0.)return Fail(TEXT("Invalid scanned bounds"));
             const bool Alive=Rooted(Group.Kind),Solid=Group.How==Contact::Obstacle;
             const auto* Body=Art->GetBodySetup();
@@ -899,7 +926,29 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
             // fit requiring rendered/physical review, not source collision.
             auto* Batch=NewObject<UHierarchicalInstancedStaticMeshComponent>(&Owner,NAME_None,RF_Transient|RF_DuplicateTransient);Attach(Batch);
             Verdant::Lantern::ConfigureStaticRendering(*Batch,Art);Batch->SetStaticMesh(Art);
-            if(!BindMaterial(*Batch,*Art,Group.Kind,Group.Variant))return Fail(FString::Printf(TEXT("Source scan material mapping failed: %s"),Package));
+            if(Group.The8C){
+                auto* Mat=Art->GetMaterial(0);auto* Island=Cast<AIsland>(&Owner);
+                if(!Island||!Mat||Batch->GetMaterial(0)!=Mat||Mat->GetPathName()!=HanamiThe8FloorNative::Source(2)->Material||!Mat->IsTwoSided())return Fail(TEXT("Exact authored C research material changed"));
+                const auto* Clock=Owner.GetWorld()->GetGameState();const double Now=Clock?Clock->GetServerWorldTimeSeconds():Owner.GetWorld()->GetTimeSeconds();const auto Actual=Island->WindAt(Now);
+                if(Actual.ContainsNaN())return Fail(TEXT("Actual C research owner wind unavailable"));const bool Calm=Actual.Size()<.03;const auto Basis=Calm?FVector2D(1.,0.):Actual.GetSafeNormal();
+                const TCHAR* Axis[]={TEXT("Normalized Wind Direction X Axis"),TEXT("Normalized Wind Direction Y Axis")};
+                const TCHAR* Rot[]={TEXT("Max Rotation 1"),TEXT("Max Rotation 2"),TEXT("Max Rotation 3"),TEXT("Max Rotation 4")};
+                const float Authored[]={.03f,0.f,10.f,.009174f};
+                const auto Scalar=[](UMaterialInterface* M,const TCHAR* Name,float& Out){return M->GetScalarParameterValue(FHashedMaterialParameterInfo(Name),Out);};
+                const auto Vector=[](UMaterialInterface* M,const TCHAR* Name,FLinearColor& Out){return M->GetVectorParameterValue(FHashedMaterialParameterInfo(Name),Out);};
+                float Phase=0,Horizontal=0;if(!Scalar(Mat,TEXT("Wind Speed"),Phase)||!Scalar(Mat,TEXT("Wind Horizontal Speed "),Horizontal)||!FMath::IsNearlyEqual(Phase,.25f,.00001f)||!FMath::IsNearlyEqual(Horizontal,0.f,.00001f))return Fail(TEXT("Exact authored C phase changed"));
+                for(int32 I=0;I<4;++I){float V=0;if(!Scalar(Mat,Rot[I],V)||!FMath::IsNearlyEqual(V,Authored[I],.00001f))return Fail(TEXT("Exact authored C rotation changed"));}
+                FLinearColor X,Y;if(!Vector(Mat,Axis[0],X)||!Vector(Mat,Axis[1],Y)||!X.Equals(FLinearColor(1,0,0,1),.00001f)||!Y.Equals(FLinearColor(0,1,0,1),.00001f))return Fail(TEXT("Actual original C basis changed"));
+                auto* MID=UMaterialInstanceDynamic::Create(Mat,Batch);if(!MID)return Fail(TEXT("Actual C research MID unavailable"));
+                const FLinearColor BX(float(Basis.X),float(Basis.Y),X.B,X.A),BY(float(-Basis.Y),float(Basis.X),Y.B,Y.A);
+                MID->SetVectorParameterValue(Axis[0],BX);MID->SetVectorParameterValue(Axis[1],BY);if(Calm)MID->SetScalarParameterValue(Rot[0],0.f);
+                Batch->SetMaterial(0,MID);float ActualPhase=0,ActualHorizontal=0;
+                if(Batch->GetMaterial(0)!=MID||MID->Parent!=Mat||!Vector(MID,Axis[0],X)||!Vector(MID,Axis[1],Y)||!X.Equals(BX,.00001f)||!Y.Equals(BY,.00001f)||!Scalar(MID,TEXT("Wind Speed"),ActualPhase)||!Scalar(MID,TEXT("Wind Horizontal Speed "),ActualHorizontal)||!FMath::IsNearlyEqual(ActualPhase,Phase,.00001f)||!FMath::IsNearlyEqual(ActualHorizontal,Horizontal,.00001f))return Fail(TEXT("Exact C research MID readback differs"));
+                for(int32 I=0;I<4;++I){float V=0;if(!Scalar(MID,Rot[I],V)||!FMath::IsNearlyEqual(V,I==0&&Calm?0.f:Authored[I],.00001f))return Fail(TEXT("Actual C authored rotation readback differs"));}
+                Batch->ComponentTags.Add(TEXT("HanamiCResearch"));
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_C_RESEARCH_OWNER clock=%.6f owner_mps=%.6f,%.6f fixed_admission_basis=%.6f,%.6f authored_phase=%.6f,%.6f source_rotation=%.6f continual_direction_not_qualified=1 amplitude_si_calibrated=0"),Now,Actual.X,Actual.Y,Basis.X,Basis.Y,double(Phase),double(Horizontal),Calm?0.:double(Authored[0]));
+            }
+            else if(!BindMaterial(*Batch,*Art,Group.Kind,Group.Variant))return Fail(FString::Printf(TEXT("Source scan material mapping failed: %s"),Package));
             Batch->SetCollisionEnabled(AuthoredSolid?ECollisionEnabled::QueryOnly:ECollisionEnabled::NoCollision);
             if(AuthoredSolid){Batch->SetCollisionObjectType(ECC_WorldStatic);Batch->SetCollisionResponseToAllChannels(ECR_Block);}
             Batch->SetCanEverAffectNavigation(false);Batch->SetGenerateOverlapEvents(false);Batch->SetCastShadow(true);Batch->SetEvaluateWorldPositionOffset(Alive||Alder);
@@ -924,6 +973,11 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
             {
                 if(SeatWitness)Colliders.AddDefaulted();
                 const FTransform Pose=Transform(P,Bounds,Alder);if(!Pose.IsValid()||Pose.GetScale3D().GetMin()<=0.)return Fail(TEXT("Invalid scan pose"));Poses.Add(Pose);
+                if(Group.The8C){
+                    const auto* S=HanamiThe8FloorNative::Source(2);if(!TerrainSurface||S->SupportCount!=66||!P.The8CResearch)return Fail(TEXT("C research root source support unavailable"));
+                    for(int32 I=0;I<S->SupportCount;++I){const FVector V=Frame.TransformPosition(Pose.TransformPosition(S->Support[I]));FHitResult Hit;
+                        if(!TerrainSurface->LineTraceComponent(Hit,V+FVector(0,0,8.),V-FVector(0,0,8.),FCollisionQueryParams::DefaultQueryParam)||Hit.GetComponent()!=TerrainSurface||V.Z-Hit.ImpactPoint.Z>S->GapCm||Hit.ImpactPoint.Z-V.Z>S->BuryCm)return Fail(TEXT("C research actual 66-point root support failed"));}
+                }
                 if(Alder&&P.Interaction==Contact::Trunk)
                 {
                     // Same conservative young trunk-only proxy as native
@@ -1037,7 +1091,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                 if(SeatWitness)
                 {
                     FSeatedItem Item;Item.Id=P.Id;Item.AssemblyId=P.AssemblyId;Item.Kind=P.Kind;Item.Variant=P.Variant;Item.Component=Batch;Item.StaticIndex=I;Item.PhysicalCollider=Colliders[I];
-                    Item.SourceHeel=Alder?FVector(0,0,Bounds.Min.Z):FVector(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z);Item.InitialHeelWorld=Batch->GetComponentTransform().TransformPosition(Actual.TransformPosition(Item.SourceHeel));Item.EmbedCm=P.EmbedM*100.;
+                    Item.SourceHeel=P.The8CResearch?FVector(0.,0.,HanamiMeadowCResearch::RootPlaneCm):Alder?FVector(0,0,Bounds.Min.Z):FVector(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z);Item.InitialHeelWorld=Batch->GetComponentTransform().TransformPosition(Actual.TransformPosition(Item.SourceHeel));Item.EmbedCm=P.EmbedM*100.;
                     Out.SeatedItems.Add(MoveTemp(Item));
                 }
                 const FMatrix44f Matrix(Actual.ToMatrixWithScale());Out.PoseDigest=FCrc::MemCrc32(&Matrix,sizeof(Matrix),Out.PoseDigest);
@@ -1048,6 +1102,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                     Plan.X,Plan.Y,Group.Variant,FernPoseCount,FernMinScale,FernMaxScale,FernMeanScale/double(FernPoseCount),Bounds.GetSize().X*.01*FernMaxScale,Bounds.GetSize().Y*.01*FernMaxScale,Bounds.GetSize().Z*.01*FernMaxScale);
             }
         }
+        if(Group.The8C)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_C_RESEARCH_TILE tile=%d,%d source=%s actual_registered=%d actual_support_per_root=66 native_scale=1 original_material_parent=1 wpo_authored=1 amplitude_si_calibrated=0 world_motion_qualified=0 stock_added=0 release=0"),Plan.X,Plan.Y,Package,Poses.Num());
         Out.Instances+=unsigned(Poses.Num());
         if(Group.Sward){UE_LOG(LogTemp,Display,TEXT("STUDIO_GRASS_SWARD_BATCH tile=%d,%d role=5 variant=%u source=%s count=%d interaction=1 start_cull_cm=1100 end_cull_cm=2300 actual_registered=1"),Plan.X,Plan.Y,Group.Variant,Package,Poses.Num());}
         if(AreaCount){UE_LOG(LogTemp,Display,TEXT("STUDIO_SHADE_AREA_BATCH tile=%d,%d role=%u variant=%u source=%s count=%d"),Plan.X,Plan.Y,unsigned(Group.Kind),Group.Variant,Package,Poses.Num());}
