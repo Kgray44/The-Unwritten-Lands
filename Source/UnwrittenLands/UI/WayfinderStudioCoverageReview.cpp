@@ -410,7 +410,8 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         static FTarget ActualGrassTarget{TEXT("ForestGrass"),FVector2D::ZeroVector,0,5};
         if(GroundMaterialPhysics&&TargetIndex==3&&!ActualGrassTarget.Id){
             AIsland::FStudioCoveragePoint GrassWitness;
-            if(!Site->StudioGroundPhysicsGrassTarget(Targets[3].M,GrassWitness))return Fail(TEXT("actual resident ordinary large grass specimen unavailable"));
+            const TArray<FVector2D> PriorAcceptedTarget{Targets[3].M};
+            if(!Site->StudioCoverageProbe(5,PriorAcceptedTarget,GrassWitness))return Fail(TEXT("actual resident ordinary large grass specimen unavailable"));
             ActualGrassTarget.M=GrassWitness.PlannedArtM;ActualGrassTarget.Id=GrassWitness.PlannedArtId;ActualGrassTarget.Role=GrassWitness.PlannedRole;
         }
         const auto& T=GroundMaterialPhysics&&TargetIndex==3?ActualGrassTarget:Targets[GroundTransmission&&TargetIndex==2?3:TargetIndex];

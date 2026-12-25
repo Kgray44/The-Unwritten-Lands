@@ -13,7 +13,11 @@ class Source(unittest.TestCase):
  def test_actual_targets_and_identity(self):
     for sid in ('eb21d94886ba946f','665a67b552c794ad','3a15379f686eec2d'):self.assertIn(sid,ui)
     self.assertIn('GroundTransmission&&TargetIndex==2?3:TargetIndex',ui)
-    self.assertIn('StudioGroundPhysicsGrassTarget',world)
+    self.assertIn('if(Kind==5)',world)
+    self.assertIn('Avoid.Num()!=1',world)
+    self.assertIn('StudioCoverageProbe(5,PriorAcceptedTarget,GrassWitness)',ui)
+    horizon=(r/'Source/UnwrittenLands/Horizon.h').read_text()
+    self.assertNotIn('StudioGroundPhysicsGrassTarget',horizon)
     self.assertIn('GrassItem.Variant>=3',world)
     self.assertIn('MI_LivingGrass.MI_LivingGrass',world)
     self.assertIn('ActualGrassTarget.Id=GrassWitness.PlannedArtId',ui)
