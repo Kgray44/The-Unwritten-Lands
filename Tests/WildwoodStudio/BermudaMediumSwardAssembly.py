@@ -1,0 +1,182 @@
+"""Private-source medium sward assembly, no native or game mutation.
+
+Exact original Bermuda blades only. Native scale/UV/normals; no texture
+replacement. Compare true masked projected union under the existing near
+triangle allowance, not root count or bounding-ellipse area.
+"""
+import argparse
+import json
+import math
+from pathlib import Path
+import numpy as np
+import BermudaPatchAssembly as B
+
+WIDTH_M, HEIGHT_M = 1.10, .80
+PITCH_M = .014
+CELL_CAP = 30000
+NEAR_CAP = 120000
+GUARD_M = .080
+# Existing authenticated photographic forms; medium B & small D are cheaper
+# area contributors, but original A/E remain for leaf-angle diversity.
+ROSTER = ("medium_a", "medium_b", "medium_e", "small_d")
+NAMES = tuple("grass_bermuda_01_" + x for x in ROSTER)
+# Integer raster cells, all roots exactly compatible with the source exporter.
+STEP = B.STEP_M
+
+
+def field(x, y, seed):
+    """Irregular elongated, overlapping lobes with coherent thin margins."""
+    t = (2 * B.unit(seed ^ 23) - 1) * .06
+    q = (2 * B.unit(seed ^ 41) - 1) * .035
+    lobes = (
+        1. - ((x + .19) / .36)**2 - ((y - t) / .31)**2,
+        1. - ((x - .16) / .37)**2 - ((y + t + q) / .30)**2,
+        .66 - ((x - .32) / .25)**2 - ((y - .18 + q) / .21)**2,
+    )
+    s = max(lobes)
+    # Perturb the edge coherently; not an independent coin flip per blade.
+    s += .075 * math.sin(15 * x + 8 * y + 6 * B.unit(seed ^ 7))
+    return s
+
+
+def make_candidates(seed):
+    nx, ny = round(WIDTH_M / PITCH_M), round(HEIGHT_M / PITCH_M)
+    out = []
+    for j in range(ny):
+        for i in range(nx):
+            k = B.mix(seed ^ B.mix(i+557) ^ B.mix(j+34601))
+            x = (i+.5-nx/2)*PITCH_M + .18*PITCH_M*(2*B.unit(k^1)-1)
+            y = (j+.5-ny/2)*PITCH_M + .18*PITCH_M*(2*B.unit(k^2)-1)
+            X, Y = round(x/STEP), round(y/STEP)
+            x, y = X*STEP, Y*STEP
+            s = field(x, y, seed)
+            if s <= 0 or abs(x) >= WIDTH_M/2 or abs(y) >= HEIGHT_M/2:
+                continue
+            # Sparse coherent edge, central patch remains dense. Never a lawn.
+            if B.unit(k^3) > min(.98, .40 + 1.25*s):
+                continue
+            out.append((-(.65*min(s, 1.) + .35*B.unit(k^4)), k, X, Y))
+    return sorted(out)
+
+
+def assemble(seed, source, silhouettes, cap=CELL_CAP):
+    B.require(0 < cap <= CELL_CAP and all(n in source for n in NAMES),
+              "bounded actual source cell required")
+    hx, hy = round(WIDTH_M/(2*STEP)), round(HEIGHT_M/(2*STEP))
+    g = round(GUARD_M/STEP)
+    union = np.zeros((2*(hy+g), 2*(hx+g)), dtype=bool)
+    solid = np.zeros_like(union)
+    rows, used, summed = [], 0, 0
+    seen = set()
+    variants = {n: 0 for n in NAMES}
+    for _, key, X, Y in make_candidates(seed):
+        if (X, Y) in seen:
+            continue
+        choices = []
+        # Reserve actual contrasting A/E source shapes; greedy area alone
+        # collapses to two cheap forms (observed first offline pilot).
+        variant_ticket = B.unit(key ^ 0xA812)
+        allowed = (NAMES[0],) if variant_ticket < .12 else (NAMES[2],) if variant_ticket < .24 else (NAMES[1], NAMES[3])
+        for idx, name in enumerate(NAMES):
+            if name not in allowed:
+                continue
+            cost = len(source[name].tri)
+            if used + cost > cap:
+                continue
+            # Deterministic real silhouette orientation candidates; favor
+            # marginal alpha coverage/cost while retaining all actual forms.
+            for offset in range(3):
+                yaw = int(B.mix(key ^ (idx*32+offset+1000)) % B.YAW_COUNT)
+                (lx, ly), S, M = silhouettes[name, yaw]
+                x, y = X+lx+hx+g, Y+ly+hy+g
+                h, w = M.shape
+                B.require(x >= 0 and y >= 0 and x+w <= union.shape[1]
+                          and y+h <= union.shape[0], "physical blade exceeds guard")
+                view = union[y:y+h, x:x+w]
+                gain = int(np.count_nonzero(M & ~view))
+                # Soft diversity penalty; no claim that synthetic target
+                # percentages equal botanical prevalence. Raw geometry remains.
+                fraction = variants[name] / max(1, len(rows))
+                score = gain / cost / (1. + 1.8*max(0., fraction-.24))
+                choices.append((score, gain, -cost, name, yaw, x, y, S, M))
+        if not choices:
+            break
+        score, gain, negcost, name, yaw, x, y, S, M = max(
+            choices, key=lambda r:r[:5])
+        if gain < 8:
+            continue
+        h, w = M.shape
+        union[y:y+h, x:x+w] |= M
+        solid[y:y+h, x:x+w] |= S
+        used -= negcost
+        summed += int(M.sum())
+        seen.add((X,Y))
+        variants[name] += 1
+        rows.append(dict(id=f"{key:016x}",x_px=X,y_px=Y,yaw=yaw,source=name))
+    rows.sort(key=lambda r:r["id"])
+    # Nominal and actual lowest authored vertex XY are distinct. Native
+    # later proves CPU buffer/source correspondence and traces BOTH,
+    # plus native terrain/collision/heel/patch/rim independently.
+    for r in rows:
+        blade=source[r["source"]]
+        V=blade.vertices
+        minimum=V[:,2].min()
+        indices=np.flatnonzero(V[:,2] <= minimum + 1.e-9)
+        B.require(len(indices)>0,"missing actual blade bottom")
+        bottoms=B.rotate(V[indices,:2],r["yaw"])+[r["x_px"]*STEP,r["y_px"]*STEP]
+        r["nominal_root_m"]=[r["x_px"]*STEP,r["y_px"]*STEP]
+        r["actual_bottom_vertices_m"]=bottoms.tolist()
+    B.require(len({r["id"] for r in rows}) == len(rows), "duplicate stable source root")
+    # Evaluate both whole nominal rectangle and inside genuine irregular field.
+    x = (np.arange(2*hx)+.5-hx)*STEP
+    y = (np.arange(2*hy)+.5-hy)*STEP
+    X,Y = np.meshgrid(x,y)
+    # The field's geometric support is a planning denominator, not actual terrain.
+    F = (np.maximum.reduce([
+        1.-((X+.19)/.36)**2-((Y-(2*B.unit(seed^23)-1)*.06)/.31)**2,
+        1.-((X-.16)/.37)**2-((Y+(2*B.unit(seed^23)-1)*.06+(2*B.unit(seed^41)-1)*.035)/.30)**2,
+        .66-((X-.32)/.25)**2-((Y-.18+(2*B.unit(seed^41)-1)*.035)/.21)**2,
+    ]) + .075*np.sin(15*X+8*Y+6*B.unit(seed^7))) > 0
+    core = union[g:g+2*hy,g:g+2*hx]
+    stats = dict(roots=len(rows),triangles=used,
+          true_masked_top_union_m2=float(union.sum()*STEP**2),
+          masked_nominal_core_m2=float(core.sum()*STEP**2),
+          masked_nominal_fraction=float(core.mean()),
+          irregular_support_m2=float(F.sum()*STEP**2),
+          masked_inside_support_fraction=float((core&F).sum()/F.sum()),
+          opaque_union_m2=float(solid.sum()*STEP**2),
+          overlap_fraction=float(1-union.sum()/summed) if summed else 0.,
+          source_variants=variants)
+    return rows,stats
+
+
+def main():
+    ap=argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--fbx",type=Path,required=True)
+    ap.add_argument("--alpha",type=Path,required=True)
+    ap.add_argument("--out",type=Path,required=True)
+    ap.add_argument("--export-candidate",action="store_true")
+    a=ap.parse_args()
+    B.require(not a.out.exists(),"fresh isolated output only")
+    source,alpha=B.blades(a.fbx,a.alpha)
+    silhouettes={(n,y):B.silhouette(source[n],alpha,y) for n in NAMES for y in range(B.YAW_COUNT)}
+    results=[]
+    for seed in (318505603, 0x5ad3341):
+        rows, stats=assemble(seed,source,silhouettes)
+        results.append(dict(seed=seed,stats=stats,rows=rows))
+        print(json.dumps(stats),flush=True)
+    best=max(results,key=lambda r:r["stats"]["true_masked_top_union_m2"])
+    a.out.mkdir(parents=True)
+    result=dict(status="ACTUAL_RAW_MASKED_MEDIUM_CELL_NATIVE_NOT_RUN",fbx_sha256=B.FBX_PIN,
+        alpha_sha256=B.ALPHA_PIN,scale=1.,width_m=WIDTH_M,height_m=HEIGHT_M,
+        cell_triangle_cap=CELL_CAP,near_triangle_cap=NEAR_CAP,max_near_cells=NEAR_CAP//CELL_CAP,
+        native_terrain_fit="NOT_RUN",native_optical="NOT_RUN",release_eligible=False,
+        results=results)
+    if a.export_candidate:
+        path=a.out/"BermudaMediumSward_candidate.obj"
+        B.write_obj(path,best["rows"],source,best["stats"]["triangles"])
+        result["private_candidate_sha256"]=B.digest(path.read_bytes())
+    (a.out/"report.json").write_text(json.dumps(result,indent=2),encoding="utf8")
+
+if __name__=="__main__":
+    main()
