@@ -23,6 +23,7 @@
 #include "Engine/World.h"
 #include "Materials/MaterialInterface.h"
 #include "Materials/Material.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "GameFramework/GameStateBase.h"
 #include "Misc/SecureHash.h"
 #include "Misc/App.h"
@@ -509,7 +510,20 @@ float AIsland::StudioElevation(FVector2D M) const
 bool AIsland::StudioGroundTextureReadback(const FString& Stage,bool Log) const
 {
     if(!StudioWorld||!Surface||!StudioRun)return false;
-    const bool ReadyGround=WildwoodStudio::GroundTextureReadback(Surface->GetMaterial(0),Stage,Log);
+    bool ReadyGround=WildwoodStudio::GroundTextureReadback(Surface->GetMaterial(0),Stage,Log);
+    if(FParse::Param(FCommandLine::Get(),TEXT("StudioGroundWetFilmWitness"))){
+        const bool bWetFilmTrial=FParse::Param(FCommandLine::Get(),TEXT("StudioGroundWetFilmTrial"));
+        const auto* WeatherClock=GetWorld()->GetGameState();
+        const double WeatherTime=WeatherClock?WeatherClock->GetServerWorldTimeSeconds():GetWorld()->GetTimeSeconds();
+        const float OwnerFilm=GroundWetness(WeatherTime);float ReadFilm=-1.f;
+        const FString BasePath=Soil&&Soil->GetMaterial()?Soil->GetMaterial()->GetPathName():FString();
+        const bool HasFilm=Soil&&Soil->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("GroundWetness")),ReadFilm);
+        const bool FilmReady=Soil&&Surface->GetMaterial(0)==Soil&&LastWetness>=0.f&&FMath::IsNearlyEqual(LastWetness,OwnerFilm,.002f)&&
+            BasePath==(bWetFilmTrial?TEXT("/Game/Foundry/StudioTerrain/WetFilm/M_WildwoodStudioGroundWetFilm.M_WildwoodStudioGroundWetFilm"):TEXT("/Game/Foundry/StudioTerrain/M_WildwoodStudioGround.M_WildwoodStudioGround"))&&
+            (!bWetFilmTrial||(HasFilm&&FMath::IsNearlyEqual(ReadFilm,LastWetness,.0001f)));
+        if(Log)UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_WET_FILM stage=%s trial=%d ready=%d has_scalar=%d scalar=%.6f owner=%.6f written=%.6f rain=%.6f base=%s"),*Stage,int32(bWetFilmTrial),int32(FilmReady),int32(HasFilm),ReadFilm,OwnerFilm,LastWetness,RainStrength(WeatherTime),*BasePath);
+        ReadyGround=ReadyGround&&FilmReady;
+    }
     const bool CC0Ready=StudioRun->CC0Trial.TextureReady(Stage,Log)&&StudioRun->CC0Textures.Ready(Stage,Log);
     bool ReadyWater=true;
     const bool WaterOpticsV2Read=FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterOpticsV2Trial"));
