@@ -26,6 +26,12 @@ class Source(unittest.TestCase):
             self.assertIn(f'StartSlopeSequence(TEXT("{pose}"),{nxt})',HUD)
         self.assertIn('SequenceCompleted!=3*SlopeModes.Num()',HUD)
         self.assertIn('actual slope sequence baseline restore failed',HUD)
+    def test_walk_endpoint_local_not_shadowed_by_pose_events(self):
+        tree=ast.parse(PARSER)
+        writes=[n for n in ast.walk(tree) if isinstance(n,ast.Name) and n.id=="end" and isinstance(n.ctx,ast.Store)]
+        self.assertEqual(len(writes),1)
+        self.assertIn("pose_end=select(raw,'STUDIO_SLOPE_SEQUENCE_POSE_END',pose)",PARSER)
+        self.assertIn("B.close(B.vector(begin['pawn_world_cm']),end,2.)",PARSER)
     def test_independent_real_frame_and_complete_capture(self):
         for x in ('GFrameCounter<SequenceWriteFrame+8','CaptureReady.Poll(FString(TEXT("Slope"))+Suffix)','StudioGroundTextureReadback(FString(TEXT("CoverageSlope"))+Suffix,true)','SequenceEye,View->GetCameraLocation())>2.','SequencePawn,Walker->GetActorLocation())>2.','ActualBytes!=SequenceBytes','FScreenshotRequest::IsScreenshotRequested()','STUDIO_SLOPE_SEQUENCE_FRAME_REQUEST','STUDIO_SLOPE_SEQUENCE_FRAME_COMPLETE'):
             self.assertIn(x,HUD)
