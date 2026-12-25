@@ -107,7 +107,10 @@ public:
         // Independent actual world owner tick. No screenshot/HUD throttle,
         // no interpolated or synthetic catch-up samples when a frame hitches.
         if(bStationSeriesActive&&Now<StationSeriesStart+24.&&Now>=StationSeriesNext){
-            StationSeriesNext=Now+.1;
+            // More headroom for the existing <=.18 s evidence cadence.
+            // Real world tick timestamps only, no catch-up or fake samples.
+            const double SamplePeriod=GustFrontWitness::CPUStudyScope(Isle.GetWorld(),Isle.HasAuthority())?.06:.1;
+            StationSeriesNext=Now+SamplePeriod;
             if(!StationSeries(Isle,MID,Now)){
                 bStationSeriesFailed=true;bStationSeriesActive=false;
                 UE_LOG(LogTemp,Error,TEXT("STUDIO_GUST_TELEMETRY_REJECT clock=%.6f"),Now);
