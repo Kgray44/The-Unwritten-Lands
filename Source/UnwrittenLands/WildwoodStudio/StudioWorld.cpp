@@ -132,7 +132,7 @@ bool BeginBiomePopulation(FWildwoodStudioRun& Run,const UWorld* World,const Wild
     // No competing experimental physical/placement recipe or altered material.
     // Native CC0 admitted ordinary art and existing normal ground are required
     // by their existing independent gates; this flag grants neither.
-    for(const TCHAR* Flag:{TEXT("StudioRockShelfReliefTrial"),TEXT("StudioRockShelfSiteWitness"),TEXT("StudioCanopyGroundResponse"),TEXT("StudioCanopyTransect"),TEXT("StudioGroundArtTrial"),TEXT("StudioGroundArtVariations"),TEXT("StudioGrassSwardPilot"),TEXT("StudioGrassSwardLush"),TEXT("StudioSlopePockets"),TEXT("StudioSlopeShelves"),TEXT("StudioMossColonies"),TEXT("StudioLitterDrifts"),TEXT("StudioGroundWetFilmTrial"),TEXT("StudioGroundEcologyV2"),TEXT("StudioGroundEcologyV3"),TEXT("StudioSteepSlopeMaterial"),TEXT("StudioSteepSlopeMaterialV2"),TEXT("StudioSteepSlopeMaterialV3"),TEXT("StudioCC0AssetsReview"),TEXT("StudioLeafTintWitness"),TEXT("StudioSurfaceReadback"),TEXT("StudioTemporal1600"),TEXT("StudioMaterialMatched")})
+    for(const TCHAR* Flag:{TEXT("StudioRockShelfReliefTrial"),TEXT("StudioRockShelfSiteWitness"),TEXT("StudioCanopyGroundResponse"),TEXT("StudioCanopyTransect"),TEXT("StudioGroundArtTrial"),TEXT("StudioGroundArtVariations"),TEXT("StudioGrassSwardPilot"),TEXT("StudioGrassSwardLush"),TEXT("StudioFernNaturalScale"),TEXT("StudioFernScaleReadback"),TEXT("StudioSlopePockets"),TEXT("StudioSlopeShelves"),TEXT("StudioMossColonies"),TEXT("StudioLitterDrifts"),TEXT("StudioGroundWetFilmTrial"),TEXT("StudioGroundEcologyV2"),TEXT("StudioGroundEcologyV3"),TEXT("StudioSteepSlopeMaterial"),TEXT("StudioSteepSlopeMaterialV2"),TEXT("StudioSteepSlopeMaterialV3"),TEXT("StudioCC0AssetsReview"),TEXT("StudioLeafTintWitness"),TEXT("StudioSurfaceReadback"),TEXT("StudioTemporal1600"),TEXT("StudioMaterialMatched")})
         if(FParse::Param(Args,Flag))return false;
     FString LeafEndpoint;if(FParse::Value(Args,TEXT("StudioLeafTintEndpoint="),LeafEndpoint))return false;
     const FString File=Dir/TEXT("BiomeRecipe.txt");
@@ -384,6 +384,10 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
     Tiles.Add(Key,MoveTemp(Tile));
     if(!Canopy&&Plan.GrassSwardTier){
         UE_LOG(LogTemp,Display,TEXT("STUDIO_GRASS_SWARD_TILE tile=%d,%d tier=%u target=%u requested=%u actual=%u parents=%u suitable_m2=%.6f ellipse_sum_m2=%.6f ordinary=%d total=%d cap=%u actual_tile_build=1 optical_cover=0"),Key.X,Key.Y,Plan.GrassSwardTier,Plan.GrassSwardTarget,Plan.GrassSwardRequested,Plan.GrassSwardAccepted,Plan.GrassSwardParents,Plan.GrassSwardAreaM2,Plan.GrassSwardEnvelopeM2,int32(Plan.Items.size()-Plan.GrassSwardAccepted),int32(Plan.Items.size()),WildwoodStudio::Ecology::GrassSwardCap(Plan.GrassSwardTier));
+    }
+    if(!Canopy&&Run.Crowns.FernNaturalScale){
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_FERN_NATIVE_SCALE tile=%d,%d seen=%u changed=%u planned_juvenile=%u planned_mature=%u planned_hero=%u planned_prior_max_width=%.5f planned_final_max_width=%.5f actual_tile_registered=1 visual_only=1"),
+            Key.X,Key.Y,Plan.FernNaturalSeen,Plan.FernNaturalAdjusted,Plan.FernNaturalClasses[0],Plan.FernNaturalClasses[1],Plan.FernNaturalClasses[2],Plan.FernOldMaxWidth,Plan.FernNewMaxWidth);
     }
     UE_LOG(LogTemp,Display,TEXT("STUDIO_ART tile=%d,%d canopy=%d placements=%d assemblies=%u max_seat_delta_cm=%.6f"),Key.X,Key.Y,int32(Canopy),int32(Plan.Items.size()),Plan.AcceptedAssemblies,MaxSeat);
     UE_LOG(LogTemp,Display,TEXT("STUDIO_ART_TIME tile=%d,%d canopy=%d build_ms=%.3f"),Key.X,Key.Y,int32(Canopy),1000.*(FPlatformTime::Seconds()-TileStarted));
