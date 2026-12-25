@@ -42,7 +42,7 @@ def render(rows, field):
            f'<text x="24" y="41" font-size="12">X {xs[0]} to {xs[-1]}m, Y {ys[0]} to {ys[-1]}m; north up (positive Y)</text>']
     for (x,y), color in sorted(cells.items()):
         svg.append(f'<rect x="{24+px[x]*cell}" y="{52+py[y]*cell}" width="{cell}" height="{cell}" fill="{color}"/>')
-    svg.append(f'<text x="24" y="{height+77}" font-size="12">Pale 0 → green 1; blue water; grey missing. Proposed habitat, not occupied assets.</text>')
+    svg.append(f'<text x="24" y="{height+77}" font-size="12">Pale 0 â†’ green 1; blue water; grey missing. Proposed habitat, not occupied assets.</text>')
     return "\n".join(svg+["</svg>"])
 
 
@@ -53,7 +53,10 @@ def main():
     parser.add_argument("svg", type=Path)
     args = parser.parse_args()
     with args.csv.open(newline="", encoding="utf-8") as src:
-        rows = list(csv.DictReader(src))
+        reader = csv.DictReader(src)
+        if not reader.fieldnames or len(set(reader.fieldnames)) != len(reader.fieldnames):
+            raise ValueError("duplicate or missing CSV column names")
+        rows = list(reader)
     result = render(rows,args.field)
     with args.svg.open("x", encoding="utf-8") as dest:
         dest.write(result)

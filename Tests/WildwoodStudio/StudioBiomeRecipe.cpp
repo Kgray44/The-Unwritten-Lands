@@ -19,7 +19,7 @@ int main(int argc,char** argv){
     assert(!Admit((std::string(Good)+"region 2 b local 0 0 10 12 2 1 .65 -.8 .6 .28 86\n").c_str()));
     W::TerrainRecipe Terrain;Terrain.Seed=92461;Terrain.HalfExtentM=256.;W::TerrainField Field;assert(Field.Build(Terrain));
     const auto Identity=Copy.Fingerprint(Terrain);assert(Identity);auto Reordered=Copy;std::swap(Reordered.Regions[0],Reordered.Regions[2]);assert(Reordered.Fingerprint(Terrain)==Identity);
-    unsigned Dry=0,Cross=0,Water=0;std::ofstream CSV;if(argc==3){CSV.open(argv[2]);assert(CSV);CSV<<"x_m,y_m,status,region7,region9,region13,conifer,hardwood,pioneer,wetwood,density,closure,shrub,grass,moss,litter,deadwood";for(auto Name:R::FamilyNames)CSV<<','<<Name;CSV<<"\n";CSV<<std::setprecision(9);}
+    unsigned Dry=0,Cross=0,Water=0;std::ofstream CSV;if(argc==3){CSV.open(argv[2]);assert(CSV);CSV<<"x_m,y_m,status,region7,region9,region13,conifer,hardwood,pioneer,wetwood,density,closure,shrub,grass,moss,litter,deadwood";for(auto Name:R::FamilyNames)CSV<<",family-"<<Name;CSV<<"\n";CSV<<std::setprecision(9);}
     for(int y=-240;y<=240;y+=8)for(int x=-240;x<=240;x+=8){
         const auto Ground=Field.SampleMesh(x,y,1.);const auto S=Copy.Sample(Field,x,y,Ground);if(S.State==Status::Water)++Water;
         if(S.State!=Status::Dry){if(CSV)CSV<<x<<','<<y<<','<<(S.State==Status::Water?"water":"missing")<<"\n";continue;}

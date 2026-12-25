@@ -47,7 +47,7 @@ class Water(unittest.TestCase):
         r=(R/'Source/UnwrittenLands/WildwoodStudio/StudioRoute.h').read_text()
         self.assertIn('WildwoodStudioWaterOpticsV3Trial',r)
         w=(R/'Source/UnwrittenLands/WildwoodStudio/StudioWorld.cpp').read_text()
-        self.assertIn('int(WaterOpticsV1Trial)+int(WaterOpticsV2Trial)+int(WaterOpticsV3Trial)>1',w)
+        self.assertIn('int(WaterOpticsV1Trial)+int(WaterOpticsV2Trial)+int(WaterOpticsV3Trial)+int(WaterLocalAirTrial)>1',w)
     def test_held_actual_rejection(self):
         path=os.environ.get('STUDIO_WATER_V2_ROI')
         if not path:self.skipTest('actual held V2 ROI unavailable')

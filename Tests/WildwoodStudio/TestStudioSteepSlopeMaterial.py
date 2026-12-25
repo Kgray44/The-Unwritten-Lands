@@ -35,9 +35,9 @@ class Steep(unittest.TestCase):
         self.assertTrue(all(.8<=x<=1.2 for x in DETAIL_METRES.values()))
     def test_private_gate(self):
         body=(ROOT/'Source/UnwrittenLands/WildwoodStudio/StudioGroundNative.cpp').read_text()
-        self.assertIn("bSteep?SteepSlope:bTrial?Trial:Reference",body)
+        self.assertIn("bSteep?SteepSlope:bWetTrial?WetFilm:bTrial?Trial:Reference",body)
         self.assertIn('WayfinderTest-Studio-Coverage-SteepSlope-',body)
-        self.assertRegex(body,r'if\(\(bSteep\|\|bSteepV2\|\|bSlopeWitness\|\|bRockShelf\)&&\(!bTrial\|\|bEcology\|\|LocalPreviewRequested\(\)')
+        self.assertRegex(body,r'if\(\(bSteep\|\|bSteepV2\|\|bSlopeWitness\|\|bRockShelf\|\|bShelfSite\)&&\(!bTrial\|\|bEcology\|\|LocalPreviewRequested\(\)')
         route=(ROOT/'Source/UnwrittenLands/WildwoodStudio/StudioRoute.h').read_text()
         self.assertIn('TEXT("StudioSteepSlopeMaterial")',route)
         for name in ('Author','Verify'):
