@@ -27,10 +27,12 @@ class MotorFixtureSource(unittest.TestCase):
         for required in ("Fixture.Open(Mode,true)", "Fixture.Advance(Count)",
                          "Fixture.ToggleContact()", "Fixture.ToggleCrank()",
                          "Fixture.Reset(true)", "Fixture.Close(true)", "Fixture.Latest()",
-                         "Actual production solver", "memory-only", "no idle advancement"):
+                         "Private production workbench", "Memory only", "no idle advancement"):
             self.assertIn(required, widget)
-        for forbidden in ("GetWorld(", "SaveGame", "FPlatformProcess", "Tick(", "Async("):
+        for forbidden in ("GetWorld(", "SaveGame", "FPlatformProcess", "Async("):
             self.assertNotIn(forbidden, widget)
+        self.assertNotRegex(widget, r"\b(?:void|FReply)\s+Tick\s*\(")
+        self.assertEqual(widget.count("SetCanTick(false)"), 2)
 
 
 if __name__ == "__main__":

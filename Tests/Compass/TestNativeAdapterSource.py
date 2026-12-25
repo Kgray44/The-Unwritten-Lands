@@ -58,7 +58,7 @@ class NativeAdapterSource(unittest.TestCase):
         self.assertNotIn('RequestResolutionChange(',BRIDGE)
         self.assertNotIn('FieldVideo::Present(',BRIDGE)
         self.assertNotIn('FieldVideo::Confirm(',BRIDGE)
-        self.assertIn('PreviewEnds = FPlatformTime::Seconds() + 15.',VIDEO)
+        self.assertRegex(VIDEO,r'PreviewEnds\s*=\s*FPlatformTime::Seconds\(\)\s*\+\s*15\.;')
         self.assertIn('FinishPreview(false)',VIDEO)
         self.assertIn('FieldVideo::Good(Now,HDRDraft)',VIDEO)
         self.assertIn('NeedsConfirmedDisplayRoute',BRIDGE)
