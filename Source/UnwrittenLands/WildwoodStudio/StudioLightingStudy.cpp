@@ -83,7 +83,7 @@ bool AerosolStudyScope(UWorld& World,const FString& Arm)
 {
     const TCHAR* Args=FCommandLine::Get();FString Dir,EVText,Mode,Unused;float EV=0.f;
     if((Arm!=TEXT("baseline")&&Arm!=TEXT("clear65"))||!PrivateReadback(World)||!HanamiYoshinoCommandScope()||
-        HanamiAttendedPreviewRequested()||LocalPreviewRequested()||!FParse::Value(Args,TEXT("UserDir="),Dir)||
+        HanamiAttendedPreviewRequested()||LocalPreviewRequested()||FParse::Param(Args,TEXT("StudioHanamiMeadowEcotone"))||FParse::Value(Args,TEXT("StudioHanamiMeadowEcotone="),Unused)||!FParse::Value(Args,TEXT("UserDir="),Dir)||
         !FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-Biome-HanamiNative-Aerosol-"))||
         !FParse::Value(Args,TEXT("StudioLightTransport="),Mode)||Mode!=TEXT("baseline")||
         !FParse::Value(Args,TEXT("StudioFixedEV="),EVText)||!LexTryParseString(EV,*EVText)||!FMath::IsNearlyEqual(EV,-4.614979f,.00001f)||
