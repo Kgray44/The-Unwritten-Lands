@@ -10,15 +10,15 @@ from StudioSlopeLayerDiagnosticMaterial import HLSL,PARAMS,TILE_METRES,STEEP_TIL
 from StudioSlopeLayerDiagnosticGraph import verify_wires
 root=Path(u.Paths.convert_relative_path_to_full(u.Paths.project_dir())).resolve()
 before=verify_stage(root)
-assert root.name=="WildwoodStudioSlopeLayerDiagnosticAuthor"
+assert root.name=="WildwoodStudioSlopeLayerDiagnosticAuthorRetry1"
 folder=root/"Saved/StudioSlopeLayerDiagnostic";receipt=folder/"author.json";out=folder/"fresh.json"
 assert not out.exists()
 r=json.loads(receipt.read_text(encoding="utf8"))
 assert r["status"]=="AUTHORED_PENDING_FRESH_NATIVE" and r["native_compile_errors"]==[]
-assert r["source_plan_sha266"]==before["plan_sha266"] and r["texture_bindings"]==before["texture_bindings"]
-assert r["shader_sha266"]==hashlib.sha266(HLSL.encode()).hexdigest()
+assert r["source_plan_sha256"]==before["plan_sha256"] and r["texture_bindings"]==before["texture_bindings"]
+assert r["shader_sha256"]==hashlib.sha256(HLSL.encode()).hexdigest()
 for row in r["files"]:
-    p=root/row["package"];assert sha(p)==row["sha266"] and p.stat().st_size==row["bytes"]
+    p=root/row["package"];assert sha(p)==row["sha256"] and p.stat().st_size==row["bytes"]
 master=u.load_asset("/Game/Foundry/StudioTerrain/SlopeLayerDiagnostic/M_WildwoodStudioGroundSlopeLayerDiagnostic")
 mi=u.load_asset("/Game/Foundry/StudioTerrain/SlopeLayerDiagnostic/MI_WildwoodStudioGroundSlopeLayerDiagnostic")
 lib=u.MaterialEditingLibrary;props=u.MaterialProperty
@@ -50,9 +50,9 @@ for name,path in before["texture_bindings"].items():
 errors=list(lib.recompile_material(master));assert not errors
 assert verify_stage(root)==before
 # No save in fresh process. Files must still match actual author receipt.
-for row in r["files"]:assert sha(root/row["package"])==row["sha266"]
-result={"status":"FRESH_NATIVE_GRAPH_VERIFIED_PENDING_RENDER","author_sha266":sha(receipt),"texture_count":15,
-        "native_wires":wires,"native_texture_dimensions":dimensions,"parameters":PARAMS,"shader_sha266":r["shader_sha266"],"tile_metres":TILE_METRES,"steep_tile_metres":STEEP_TILE_METRES,"native_compile_errors":errors,
+for row in r["files"]:assert sha(root/row["package"])==row["sha256"]
+result={"status":"FRESH_NATIVE_GRAPH_VERIFIED_PENDING_RENDER","author_sha256":sha(receipt),"texture_count":15,
+        "native_wires":wires,"native_texture_dimensions":dimensions,"parameters":PARAMS,"shader_sha256":r["shader_sha256"],"tile_metres":TILE_METRES,"steep_tile_metres":STEEP_TILE_METRES,"native_compile_errors":errors,
         "publication_authority":False,"release_eligible":False}
 with out.open("x",encoding="utf8") as stream:json.dump(result,stream,indent=2)
 u.log("STUDIO_SLOPE_LAYER_DIAGNOSTIC_FRESH VERIFIED actual_texture_count=15 gameplay_render_pending=1")
