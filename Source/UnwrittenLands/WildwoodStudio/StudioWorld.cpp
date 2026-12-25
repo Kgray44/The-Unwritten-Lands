@@ -1144,9 +1144,9 @@ bool AIsland::StudioMixedWalkWitness(const FVector2D& LocalM,int32 SampleIndex) 
         const auto& Layout=Run.Field.GetRosewaterLayout();
         // Read the actual registered water section and terrain collision from
         // the shared native witness. No independent landscape or fake stage.
-        const auto Water=[&](const WildwoodStudio::Rosewater::Point& P,const TCHAR* Label){FStudioCoveragePoint Q;Q.LocalM=FVector2D(P.X,P.Y);return StudioHydraulicWaterWitness(Q,Label);};
-        if(!Water(Layout.LakeCenter,TEXT("HanamiLakeCenter"))||!Water(Layout.FallsTop,TEXT("HanamiFallsTop"))||!Water(Layout.FallsFoot,TEXT("HanamiFallsFoot"))||!Water(Layout.OutletSill,TEXT("HanamiOutlet"))||
-           !Water({LocalM.X,LocalM.Y,H.HeightM},TEXT("HanamiBank")))return false;
+        const auto HanamiWaterWitness=[&](const WildwoodStudio::Rosewater::Point& P,const TCHAR* Label){FStudioCoveragePoint Q;Q.LocalM=FVector2D(P.X,P.Y);return StudioHydraulicWaterWitness(Q,Label);};
+        if(!HanamiWaterWitness(Layout.LakeCenter,TEXT("HanamiLakeCenter"))||!HanamiWaterWitness(Layout.FallsTop,TEXT("HanamiFallsTop"))||!HanamiWaterWitness(Layout.FallsFoot,TEXT("HanamiFallsFoot"))||!HanamiWaterWitness(Layout.OutletSill,TEXT("HanamiOutlet"))||
+           !HanamiWaterWitness({LocalM.X,LocalM.Y,H.HeightM},TEXT("HanamiBank")))return false;
         const auto Seat=[&](const WildwoodStudio::Rosewater::Point& P,const TCHAR* Label){
             const auto Q=Run.Mesh.Query(P.X,P.Y);if(!Q.Valid||Q.Wet||Q.DepthM>.001||!Surface)return false;
             const FVector Floor=GetActorTransform().TransformPosition(FVector(P.X*100.,P.Y*100.,Q.HeightM*100.));FHitResult Hit;

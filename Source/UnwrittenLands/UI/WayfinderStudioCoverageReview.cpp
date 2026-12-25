@@ -883,7 +883,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             const auto Contact=Site->SampleEnvironment(Eye);const double EyeHeight=Eye.Z-Contact.FloorZ;
             if(!Contact.bValid||EyeHeight<115.||EyeHeight>215.)return Abort(TEXT("actual eye-level first person camera not physical"));
             const bool Depth=View>=4&&!(Hanami&&View==7);if(Depth&&(!BufferHeld||Buffer->GetString()!=TEXT("SceneDepthWorldUnits")||VP->ViewModeIndex!=VMI_VisualizeBuffer))return Abort(TEXT("native depth buffer owner changed"));
-            const FString Label=FString::Printf(Hanami?TEXT("HanamiWalk%02dView%d"):TEXT("MixedWalk%02dView%d"),Station,View);if(!Ready.Poll(Label))return true;
+            const FString Label=(Hanami?FString::Printf(TEXT("HanamiWalk%02dView%d"),Station,View):FString::Printf(TEXT("MixedWalk%02dView%d"),Station,View));if(!Ready.Poll(Label))return true;
             Pending=FPaths::ProjectSavedDir()/TEXT("Screenshots")/(Label+TEXT(".png"));if(FPaths::FileExists(Pending)||FScreenshotRequest::IsScreenshotRequested())return Abort(TEXT("fresh mixed forest raster required"));
             UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_SHOT station=%d view=%d leg=%d walked_m=%.6f first_person=1 eye_cm=%.5f,%.5f,%.5f eye_height_cm=%.5f aim=%.5f,%.5f,%.5f fov=%.5f buffer=%s frame=%llu"),Station,View,Leg,Walk,Eye.X,Eye.Y,Eye.Z,EyeHeight,Aim.Pitch,Aim.Yaw,Aim.Roll,PC->PlayerCameraManager->GetFOVAngle(),Depth?TEXT("SceneDepthWorldUnits"):TEXT("Lit"),GFrameCounter);
             ShotEye=Eye;ShotFov=PC->PlayerCameraManager->GetFOVAngle();RequestFrame=GFrameCounter;PriorBytes=-1;FScreenshotRequest::RequestScreenshot(Pending,false,false);SetStage(6);return true;

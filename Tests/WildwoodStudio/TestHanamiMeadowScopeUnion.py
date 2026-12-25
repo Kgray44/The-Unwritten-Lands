@@ -13,4 +13,10 @@ class Source(unittest.TestCase):
   for flag in ("StudioHanamiYoshinoTrial","StudioHanamiWalk","StudioHanamiPetalGroundTrial","StudioVendorGrassMeadowTrial","StudioOakCohort"):
    self.assertIn('TEXT("'+flag+'")',h)
   self.assertIn('VendorGrassMeadow&&!VendorGrassDense',(R/"StudioBermudaTrialNative.cpp").read_text(encoding="utf8"))
+ def test_known_native_compile_repairs(self):
+  world=(R/"StudioWorld.cpp").read_text(encoding="utf8")
+  self.assertIn("const auto HanamiWaterWitness=",world);self.assertIn('!HanamiWaterWitness(Layout.LakeCenter',world)
+  self.assertNotIn("const auto Water=[&](const WildwoodStudio::Rosewater::Point",world)
+  hud=(R.parent/"UI/WayfinderStudioCoverageReview.cpp").read_text(encoding="utf8")
+  self.assertIn('Hanami?FString::Printf(TEXT("HanamiWalk%02dView%d"),Station,View):FString::Printf(TEXT("MixedWalk%02dView%d"),Station,View)',hud)
 if __name__=="__main__":unittest.main()
