@@ -5,7 +5,7 @@ ROOT=Path(__file__).resolve().parents[2]/'Source/UnwrittenLands/WildwoodStudio'
 class CanopyPrefetch(unittest.TestCase):
  def test_guard_and_exact_async_only_reading_plan(self):
   s=(ROOT/'StudioWorld.cpp').read_text();f=s.split('WildwoodStudio::ForestArt::TilePlan MakeStudioArtPlan',1)[1].split('bool BuildArt',1)[0]
-  self.assertIn('const FWildwoodStudioRun& Run',f);self.assertIn('PlanTile(StudioSeed,Key.X,Key.Y,Sample,Clear,&Run.Crowns,!Canopy,true,Canopy)',f)
+  self.assertIn('const FWildwoodStudioRun& Run',f);self.assertIn('PlanTile(Run.PopulationSeed,Key.X,Key.Y,Sample,Clear,&Run.Crowns,!Canopy,true,Canopy,Run.Biome.Active())',f)
   for x in ('RegisterComponent','Owner.','LineTrace','GetWorld()','Run.NearTiles','Run.CanopyTiles'):self.assertNotIn(x,f.split('// UObject, component registration, physics trace, RNG or residency access.')[-1])
   for x in ('Run.PendingCanopy.IsReady()','Run.PendingCanopyKey==Key','RadiusFromFocus(Key)>8','Run.PendingCanopy.Consume()','BuildArt(*this,*Surface,Run,Key,Canopy)','!FindNearest(false,NearRadius).IsSet()','Async(EAsyncExecution::ThreadPool','PendingCanopy.Wait();PendingCanopy.Reset()','~FWildwoodStudioRun(){FinishCanopyPlanning();}','StudioRun->FinishCanopyPlanning();'):
    self.assertIn(x,s)

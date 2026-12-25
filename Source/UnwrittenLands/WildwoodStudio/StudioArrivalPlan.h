@@ -14,7 +14,7 @@ struct ArrivalPlan {
 // Art counts are planned geometric context, not a rendered canopy-coverage claim.
 // The real native spawn capsule and walking route remain independent gates.
 template<class Sampler>
-ArrivalPlan RankStudioArrival(std::uint64_t seed,const Sampler& sample,const ForestArt::CrownMetrics& crowns,int reach=176)
+ArrivalPlan RankStudioArrival(std::uint64_t seed,const Sampler& sample,const ForestArt::CrownMetrics& crowns,int reach=176,bool mapped=false)
 {
     using namespace ForestArt;
     struct Point {double X,Y,H,Rank;};std::vector<Point> possible;
@@ -45,7 +45,7 @@ ArrivalPlan RankStudioArrival(std::uint64_t seed,const Sampler& sample,const For
         for(int dy=-2;dy<=2;++dy)for(int dx=-2;dx<=2;++dx){
             // Preserve scenic launch ranking from the canonical macro art; the
             // new nonblocking low layer must not relocate an existing arrival.
-            const auto plan=PlanTile(seed,tx+dx,ty+dy,sample,Clear,&crowns,false);
+            const auto plan=PlanTile(seed,tx+dx,ty+dy,sample,Clear,&crowns,false,true,false,mapped);
             for(const auto& a:plan.Items)if(std::hypot(a.X-p.X,a.Y-p.Y)<36.)all.push_back(a);
         }
         for(int h=0;h<16;++h){

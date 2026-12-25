@@ -13,7 +13,7 @@ class Test(unittest.TestCase):
     with self.assertRaises(ValueError):inspect(f)
  def test_native_scope(self):
     f=(ROOT/'ForestArt.h').read_text();n=(ROOT/'ForestArtNative.cpp').read_text();route=(ROOT/'StudioRoute.h').read_text();w=(ROOT/'StudioWorld.cpp').read_text()
-    self.assertIn('GrassSwardTier=0',f);self.assertIn('AppendGrassSward(plan,seed,sample,clear,*metrics,crowns,midstory)',f)
+    self.assertIn('GrassSwardTier=0',f);self.assertIn('AppendGrassSward(plan,seed,sample,Accept,*metrics,crowns,midstory)',f)
     self.assertIn('Group.Sward?1100:End*4/5',n);self.assertIn('Group.Sward?2300:',n);self.assertIn('Plan.Items.size()-SwardCount>TileBudget',n)
     self.assertIn('StudioGrassSwardPilot',route);self.assertIn('StudioGrassSwardLush',route);self.assertIn('STUDIO_GRASS_SWARD_TILE',w)
 if __name__=='__main__':unittest.main()
