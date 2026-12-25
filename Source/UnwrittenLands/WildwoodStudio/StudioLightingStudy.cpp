@@ -3,6 +3,8 @@
 #include "StudioRoute.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/SkyLightComponent.h"
+#include "Components/SkyAtmosphereComponent.h"
+#include "EngineUtils.h"
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/MeshComponent.h"
 #include "GameFramework/Actor.h"
@@ -66,6 +68,61 @@ struct FShaftPhaseState
     float Original=.2f,Expected=.2f;
 };
 FShaftPhaseState ShaftPhase;
+// Private optical concentration experiment. One physical aerosol population
+// scale changes both its scattering and absorption; never adjust sky color,
+// participating local fog, Rayleigh, exposure or the captured-sky multiplier.
+struct FAerosolStudyState
+{
+    const FStudioReferenceKey* Lease=nullptr;
+    TWeakObjectPtr<UWorld> World;
+    TWeakObjectPtr<USkyAtmosphereComponent> Atmosphere;
+    float OriginalScatter=0.f,OriginalAbsorb=0.f,Factor=1.f;
+};
+FAerosolStudyState AerosolStudy;
+bool AerosolStudyScope(UWorld& World,const FString& Arm)
+{
+    const TCHAR* Args=FCommandLine::Get();FString Dir,EVText,Mode,Unused;float EV=0.f;
+    if((Arm!=TEXT("baseline")&&Arm!=TEXT("clear65"))||!PrivateReadback(World)||!HanamiYoshinoCommandScope()||
+        HanamiAttendedPreviewRequested()||LocalPreviewRequested()||!FParse::Value(Args,TEXT("UserDir="),Dir)||
+        !FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-Biome-HanamiNative-Aerosol-"))||
+        !FParse::Value(Args,TEXT("StudioLightTransport="),Mode)||Mode!=TEXT("baseline")||
+        !FParse::Value(Args,TEXT("StudioFixedEV="),EVText)||!LexTryParseString(EV,*EVText)||!FMath::IsNearlyEqual(EV,-4.614979f,.00001f)||
+        FParse::Value(Args,TEXT("StudioShaftPhaseStudy="),Unused))return false;
+    // Same actual combined spring art/geometry as the reviewed 9d08 source.
+    for(const TCHAR* Flag:{TEXT("StudioReferenceVolume"),TEXT("StudioHanamiMappedV7"),TEXT("StudioHanamiPrimaryDepth"),
+        TEXT("StudioHanamiSpringFloorTrial"),TEXT("StudioHanamiSpringHabitatV8"),TEXT("StudioHanamiNaturalPassageTrial"),TEXT("StudioHanamiIndyAdultTrial"),
+        TEXT("StudioHanamiMeadowV9"),TEXT("StudioHanamiThe8CResearch"),TEXT("StudioHanamiMeadowIrregular"),TEXT("StudioHanamiStableStreamPacing"),
+        TEXT("StudioHanamiPetalGroundTrial"),TEXT("WildwoodStudioGroundTrial")})
+        if(!FParse::Param(Args,Flag))return false;
+    for(const TCHAR* Flag:{TEXT("StudioDirectKeyWitness"),TEXT("StudioDirectKeyTrial"),TEXT("StudioReferenceKey"),TEXT("StudioReferenceGrade"),
+        TEXT("StudioHighlightContrastWitness"),TEXT("StudioHighlightContrastTrial"),TEXT("StudioTransportSequence"),TEXT("StudioGIScreenTraceSequence"),
+        TEXT("StudioMicroclimateFogTrial"),TEXT("StudioWaterClearFilmSightline"),TEXT("StudioRayFogInjectionWitness"),TEXT("StudioMaterialMatched")})
+        if(FParse::Param(Args,Flag))return false;
+    return true;
+}
+void ReadAerosolSource(const USkyAtmosphereComponent& SkyAtmosphere,const TCHAR* Stage,uint64 Frame)
+{
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_AEROSOL_SOURCE stage=%s frame=%llu component=%s mie_scatter=%.9g mie_absorb=%.9g mie_s_rgb=%.9g,%.9g,%.9g mie_a_rgb=%.9g,%.9g,%.9g mie_g=%.9g mie_height=%.9g rayleigh_scale=%.9g rayleigh_rgb=%.9g,%.9g,%.9g rayleigh_height=%.9g ozone_scale=%.9g ozone_rgb=%.9g,%.9g,%.9g radius_km=%.9g atmosphere_km=%.9g multi=%.9g sky_factor=%.9g,%.9g,%.9g sky_aerial_factor=%.9g,%.9g,%.9g aerial_distance=%.9g aerial_start=%.9g fog_contribution=%.9g ground_rgb=%d,%d,%d ozone_tent=%.9g,%.9g,%.9g transmittance_min_elevation=%.9g samples=%.9g transform_mode=%d cooked_luts=%.0f"),
+        Stage,Frame,*SkyAtmosphere.GetPathName(),SkyAtmosphere.MieScatteringScale,SkyAtmosphere.MieAbsorptionScale,
+        SkyAtmosphere.MieScattering.R,SkyAtmosphere.MieScattering.G,SkyAtmosphere.MieScattering.B,
+        SkyAtmosphere.MieAbsorption.R,SkyAtmosphere.MieAbsorption.G,SkyAtmosphere.MieAbsorption.B,SkyAtmosphere.MieAnisotropy,SkyAtmosphere.MieExponentialDistribution,
+        SkyAtmosphere.RayleighScatteringScale,SkyAtmosphere.RayleighScattering.R,SkyAtmosphere.RayleighScattering.G,SkyAtmosphere.RayleighScattering.B,SkyAtmosphere.RayleighExponentialDistribution,
+        SkyAtmosphere.OtherAbsorptionScale,SkyAtmosphere.OtherAbsorption.R,SkyAtmosphere.OtherAbsorption.G,SkyAtmosphere.OtherAbsorption.B,
+        SkyAtmosphere.BottomRadius,SkyAtmosphere.AtmosphereHeight,SkyAtmosphere.MultiScatteringFactor,
+        SkyAtmosphere.SkyLuminanceFactor.R,SkyAtmosphere.SkyLuminanceFactor.G,SkyAtmosphere.SkyLuminanceFactor.B,
+        SkyAtmosphere.SkyAndAerialPerspectiveLuminanceFactor.R,SkyAtmosphere.SkyAndAerialPerspectiveLuminanceFactor.G,SkyAtmosphere.SkyAndAerialPerspectiveLuminanceFactor.B,
+        SkyAtmosphere.AerialPespectiveViewDistanceScale,SkyAtmosphere.AerialPerspectiveStartDepth,SkyAtmosphere.HeightFogContribution,
+        int32(SkyAtmosphere.GroundAlbedo.R),int32(SkyAtmosphere.GroundAlbedo.G),int32(SkyAtmosphere.GroundAlbedo.B),
+        SkyAtmosphere.OtherTentDistribution.TipAltitude,SkyAtmosphere.OtherTentDistribution.TipValue,SkyAtmosphere.OtherTentDistribution.Width,
+        SkyAtmosphere.TransmittanceMinLightElevationAngle,SkyAtmosphere.TraceSampleCountScale,int32(SkyAtmosphere.TransformMode),CVar(TEXT("r.SkyAtmosphere.UseCookedLUTs")));
+}
+bool AerosolOwned()
+{
+    const auto* Atm=AerosolStudy.Atmosphere.Get();
+    return Atm&&Atm->GetWorld()==AerosolStudy.World.Get()&&Atm->IsRegistered()&&
+        FMath::IsNearlyEqual(Atm->MieScatteringScale,AerosolStudy.OriginalScatter*AerosolStudy.Factor,1.e-8f)&&
+        FMath::IsNearlyEqual(Atm->MieAbsorptionScale,AerosolStudy.OriginalAbsorb*AerosolStudy.Factor,1.e-8f);
+}
 
 const TCHAR* SequenceModes[]={TEXT("baseline"),TEXT("baseline"),TEXT("no-direct"),TEXT("no-diffuse"),TEXT("no-sky"),TEXT("no-fog"),TEXT("baseline"),TEXT("baseline")};
 bool GIScope(UWorld& World)
@@ -260,6 +317,11 @@ bool ConfigureLightTransport(UWorld& World,FSceneViewFamily& Family,FStudioTrans
     if(Mode==TEXT("no-sky"))Flags.SetSkyLighting(false);
     if(Mode==TEXT("no-fog"))Flags.SetFog(false);
     if(HasFixed){Family.ExposureSettings.FixedEV100=FixedEV;Family.ExposureSettings.bFixed=true;}
+    if(AerosolStudy.Lease&&AerosolStudy.World.Get()==&World&&Family.FrameCounter%24==1)
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_AEROSOL_RENDER frame=%llu atmosphere=%d sky_cvar=%.0f clouds=%d direct=%d gi=%d sky=%d fog=%d hwgi=%.0f mode=%.0f vsm=%.0f fixed=%d ev=%.6f"),
+            Family.FrameCounter,int32(Flags.Atmosphere),CVar(TEXT("r.SkyAtmosphere")),int32(Flags.Cloud),int32(Flags.DirectLighting),int32(Flags.LumenGlobalIllumination),
+            int32(Flags.SkyLighting),int32(Flags.Fog),CVar(TEXT("r.Lumen.HardwareRayTracing")),CVar(TEXT("r.Lumen.HardwareRayTracing.LightingMode")),CVar(TEXT("r.Shadow.Virtual.Enable")),
+            int32(Family.ExposureSettings.bFixed),Family.ExposureSettings.FixedEV100);
     if(Family.FrameCounter%24==1)
         UE_LOG(LogTemp,Display,TEXT("STUDIO_TRANSPORT_FAMILY frame=%llu mode=%s fixed=%d fixed_ev=%.6f direct=%d gi=%d lumen_diffuse=%d sky=%d fog=%d"),
             Family.FrameCounter,*Mode,int32(Family.ExposureSettings.bFixed),Family.ExposureSettings.FixedEV100,int32(Flags.DirectLighting),
@@ -344,6 +406,48 @@ bool FStudioReferenceKey::Begin(UWorld& World,UDirectionalLightComponent* Sun,US
         if(!Fog->bEnableVolumetricFog)return false;
     }
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    FString AerosolArm;
+    if(FParse::Value(FCommandLine::Get(),TEXT("StudioAtmosphereAerosol="),AerosolArm))
+    {
+        if(AerosolStudy.Lease||!Diagnostic||LocalPlayable||!AerosolStudyScope(World,AerosolArm)||!Sun||!Sky||!Fog||
+            !Sky->IsRegistered()||Sky->GetWorld()!=&World||!Sky->IsRealTimeCaptureEnabled()||Sky->SourceType!=SLS_CapturedScene||
+            !Sun->IsUsedAsAtmosphereSunLight()||Sun->GetAtmosphereSunLightIndex()!=0||!Fog->bEnableVolumetricFog||
+            !FMath::IsNearlyEqual(B.Intensity,8.f)||!FMath::IsNearlyEqual(B.Kelvin,4900.f)||!FMath::IsNearlyEqual(B.SkyIntensity,1.f)||
+            !FMath::IsNearlyEqual(Fog->FogDensity,.0096f,.000001f)||!FMath::IsNearlyEqual(Fog->VolumetricFogScatteringDistribution,.2f)||
+            !FMath::IsNearlyEqual(Fog->VolumetricFogExtinctionScale,1.f)||!FMath::IsNearlyEqual(Sun->VolumetricScatteringIntensity,1.f))
+        {UE_LOG(LogTemp,Error,TEXT("STUDIO_AEROSOL rejected owner_or_scope"));End(B);return false;}
+        USkyAtmosphereComponent* Atm=nullptr;
+        for(TActorIterator<ASkyAtmosphere> It(&World);It;++It)
+        {
+            auto* Candidate=It->FindComponentByClass<USkyAtmosphereComponent>();
+            if(!Candidate||!Candidate->IsRegistered()||!Candidate->IsVisible()||Candidate->bHiddenInGame||It->IsHidden())continue;
+            if(Atm){UE_LOG(LogTemp,Error,TEXT("STUDIO_AEROSOL rejected multiple_visible_atmospheres"));End(B);return false;}
+            Atm=Candidate;
+        }
+        if(!Atm){UE_LOG(LogTemp,Error,TEXT("STUDIO_AEROSOL rejected no_visible_atmosphere"));End(B);return false;}
+        ReadAerosolSource(*Atm,TEXT("AuthoredBefore"),GFrameCounter);
+        // Do not treat an authored luminance tint or disabled aerosol as a
+        // physically neutral atmosphere. Its real before readback is retained.
+        if(!FMath::IsFinite(Atm->MieScatteringScale)||Atm->MieScatteringScale<=0.f||
+           !FMath::IsFinite(Atm->MieAbsorptionScale)||Atm->MieAbsorptionScale<0.f||
+           !Atm->SkyLuminanceFactor.Equals(FLinearColor::White,.0001f)||
+           !Atm->SkyAndAerialPerspectiveLuminanceFactor.Equals(FLinearColor::White,.0001f)||
+           !FMath::IsNearlyEqual(Atm->AerialPespectiveViewDistanceScale,1.f,.0001f)||!Atm->bRenderInMainPass||Atm->bHoldout||CVar(TEXT("r.SkyAtmosphere"))!=1.f||CVar(TEXT("r.SkyAtmosphere.UseCookedLUTs"))!=0.f)
+        {UE_LOG(LogTemp,Error,TEXT("STUDIO_AEROSOL rejected authored_art_direction_or_invalid_aerosol"));End(B);return false;}
+        AerosolStudy.Lease=this;AerosolStudy.World=&World;AerosolStudy.Atmosphere=Atm;
+        AerosolStudy.OriginalScatter=Atm->MieScatteringScale;AerosolStudy.OriginalAbsorb=Atm->MieAbsorptionScale;
+        AerosolStudy.Factor=AerosolArm==TEXT("clear65")?.65f:1.f;
+        if(AerosolStudy.Factor!=1.f)
+        {
+            Atm->SetMieScatteringScale(AerosolStudy.OriginalScatter*AerosolStudy.Factor);
+            Atm->SetMieAbsorptionScale(AerosolStudy.OriginalAbsorb*AerosolStudy.Factor);
+        }
+        const bool Exact=AerosolOwned();
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_AEROSOL admitted=%d arm=%s factor=%.6f weather_measured=0 fixed_ev=-4.614979"),
+            int32(Exact),*AerosolArm,AerosolStudy.Factor);
+        if(!Exact){End(B);return false;}
+        return true;
+    }
     FString ShaftArm;
     if(FParse::Value(FCommandLine::Get(),TEXT("StudioShaftPhaseStudy="),ShaftArm))
     {
@@ -465,6 +569,12 @@ void FStudioReferenceKey::Read(const AActor& Owner,const FString& Stage)const
         *Stage,Frame,Fog->FogDensity,Fog->FogHeightFalloff,Fog->StartDistance,Fog->VolumetricFogExtinctionScale,Fog->VolumetricFogScatteringDistribution,
         int32(Fog->bEnableVolumetricFog),Fog->VolumetricFogDistance);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if(AerosolStudy.Lease==this&&AerosolStudy.World.Get()==Owner.GetWorld())
+    {
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_AEROSOL_STAGE stage=%s frame=%llu ready=%d actual_capture=%d sky_lower_black=%d lower_rgb=%.9g,%.9g,%.9g"),*Stage,Frame,int32(AerosolOwned()),int32(Sky&&Sky->IsRealTimeCaptureEnabled()),
+            Sky?int32(Sky->bLowerHemisphereIsBlack):-1,Sky?Sky->LowerHemisphereColor.R:-1.f,Sky?Sky->LowerHemisphereColor.G:-1.f,Sky?Sky->LowerHemisphereColor.B:-1.f);
+        if(const auto* Atm=AerosolStudy.Atmosphere.Get())ReadAerosolSource(*Atm,*Stage,Frame);
+    }
     if(ShaftPhase.Lease==this&&ShaftPhase.World.Get()==Owner.GetWorld()&&Fog&&Sun&&Sky)
     {
         const auto* Camera=UGameplayStatics::GetPlayerCameraManager(&Owner,0);
@@ -527,6 +637,23 @@ void FStudioReferenceKey::Read(const AActor& Owner,const FString& Stage)const
 void FStudioReferenceKey::End(FStudioLightBaseline B)
 {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if(AerosolStudy.Lease==this&&IsInGameThread())
+    {
+        const bool Owned=AerosolOwned();
+        auto* Atm=AerosolStudy.Atmosphere.Get();
+        if(Atm&&Atm->GetWorld()==AerosolStudy.World.Get()&&AerosolStudy.Factor!=1.f)
+        {
+            // If a setter failed midway, return the still-owned field only;
+            // never overwrite a different owner changing its component.
+            if(FMath::IsNearlyEqual(Atm->MieScatteringScale,AerosolStudy.OriginalScatter*AerosolStudy.Factor,1.e-8f))
+                Atm->SetMieScatteringScale(AerosolStudy.OriginalScatter);
+            if(FMath::IsNearlyEqual(Atm->MieAbsorptionScale,AerosolStudy.OriginalAbsorb*AerosolStudy.Factor,1.e-8f))
+                Atm->SetMieAbsorptionScale(AerosolStudy.OriginalAbsorb);
+        }
+        const bool Restored=Owned&&Atm&&FMath::IsNearlyEqual(Atm->MieScatteringScale,AerosolStudy.OriginalScatter,1.e-8f)&&FMath::IsNearlyEqual(Atm->MieAbsorptionScale,AerosolStudy.OriginalAbsorb,1.e-8f);
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_AEROSOL released owned=%d restored=%d"),int32(Owned),int32(Restored));
+        AerosolStudy=FAerosolStudyState{};
+    }
     if(ShaftPhase.Lease==this&&IsInGameThread())
     {
         auto* Fog=FogOwner.Get();
