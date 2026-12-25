@@ -14,6 +14,9 @@
 #include "Components/CapsuleComponent.h"
 #include "Engine/World.h"
 #include "Engine/GameViewportClient.h"
+#include "Engine/DirectionalLight.h"
+#include "Components/DirectionalLightComponent.h"
+#include "EngineUtils.h"
 #include "Engine/Texture2D.h"
 #include "Materials/MaterialInterface.h"
 #include "InputKeyEventArgs.h"
@@ -49,6 +52,10 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         !FParse::Param(Args,TEXT("StudioGroundAccentPositions"))||!FParse::Param(Args,TEXT("StudioSeatWitness"))||
         !FParse::Param(Args,TEXT("StudioGroundLifeWitness"))||!FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))))return false;
 
+    const bool DirectKeyStudy=FParse::Param(Args,TEXT("StudioDirectKeyWitness"));
+    if(DirectKeyStudy&&(!MatchedMaterial||WeightDebug||GroundMacro||Temporal1600||FParse::Param(Args,TEXT("StudioHydraulicWitness"))||
+        FParse::Param(Args,TEXT("StudioTransportSequence"))||FParse::Param(Args,TEXT("StudioHighlightContrastWitness"))))return false;
+    static FRotator DirectShaftAim=FRotator::ZeroRotator;
     if(Temporal1600&&(!MatchedMaterial||WeightDebug||FParse::Param(Args,TEXT("StudioHydraulicWitness"))||!FParse::Param(Args,TEXT("StudioLightingReadback"))||!FParse::Param(Args,TEXT("WildwoodStudioProject"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||!FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))))return false;
     static WildwoodStudio::FStudioTemporalMotionWindow MotionWindow;
     static FVector MotionSeat=FVector::ZeroVector;
@@ -648,7 +655,31 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             MotionSeat=Walker->GetActorLocation();MotionWindow.Begin(TEXT("Pan"),Now);
             ReviewIndex=100;ReviewAt=0.;StageDeadline=Now+20.;return true;
         }
-        Shot(TEXT("Wide"));Next(.7);break;
+        Shot(TEXT("Wide"));
+        if(DirectKeyStudy&&Region==0){ReviewIndex=110;ReviewAt=Now+.7;StageDeadline=Now+25.;return true;}
+        Next(.7);break;
+    case 110:
+    {
+        // Real existing atmosphere key, no invented light direction or second
+        // camera. Aim below the actual solar disk through the existing canopy.
+        UDirectionalLightComponent* KeyLight=nullptr;
+        for(TActorIterator<ADirectionalLight> It(GetWorld());It;++It){
+            auto* Light=It->FindComponentByClass<UDirectionalLightComponent>();
+            if(!Light||!Light->IsRegistered()||!Light->IsUsedAsAtmosphereSunLight()||Light->GetAtmosphereSunLightIndex()!=0)continue;
+            if(KeyLight)return Fail(TEXT("ambiguous actual atmosphere key for shaft view"));KeyLight=Light;
+        }
+        if(!KeyLight||!Grounded()||!KeyLight->bCastVolumetricShadow)return Fail(TEXT("actual shadowed key or grounded shaft view unavailable"));
+        const FRotator Solar=(-KeyLight->GetForwardVector()).Rotation();DirectShaftAim=FRotator(Solar.Pitch*.5,Solar.Yaw,0.);
+        PC->SetControlRotation(DirectShaftAim);
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_DIRECT_SHAFT_AIM key=%s sun=%.6f,%.6f target=%.6f,%.6f"),*KeyLight->GetPathName(),Solar.Pitch,Solar.Yaw,DirectShaftAim.Pitch,DirectShaftAim.Yaw);
+        ReviewIndex=111;ReviewAt=Now+.8;return true;
+    }
+    case 111:
+        if(!PC->PlayerCameraManager||!Grounded())return Fail(TEXT("actual shaft camera lost"));
+        if(!PC->PlayerCameraManager->GetCameraRotation().Equals(DirectShaftAim,.3)||!IsCaptureReady(TEXT("Shaft")))return true;
+        Shot(TEXT("Shaft"));ReviewIndex=112;ReviewAt=Now+.5;return true;
+    case 112:
+        PC->SetControlRotation(FRotator(-4,Anchor.LookYaw,0));ReviewIndex=3;ReviewAt=Now+.8;StageDeadline=Now+150.;return true;
     case 100:
     {
         if(!Temporal1600||!PC->PlayerCameraManager||!Grounded()||FScreenshotRequest::IsScreenshotRequested())return Fail(TEXT("actual pan interval unavailable"));
