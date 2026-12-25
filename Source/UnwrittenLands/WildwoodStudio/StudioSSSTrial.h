@@ -8,12 +8,13 @@
 #include "Misc/FileHelper.h"
 #include "Engine/World.h"
 namespace WildwoodStudio::SSSTrial {
-enum class Arm { Ordinary,Reference,Positive,Negative,Invalid };
+enum class Arm { Ordinary,Reference,Positive,Negative,CleanReference,CleanPositive,CleanNegative,Invalid };
 inline Arm Selection(const UWorld* World)
 {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     const TCHAR* Args=FCommandLine::Get();
-    if(!FParse::Param(Args,TEXT("StudioGroundSSSControl")))return Arm::Ordinary;
+    const bool Clean=FParse::Param(Args,TEXT("StudioGroundSSSCleanControl"));
+    if(!FParse::Param(Args,TEXT("StudioGroundSSSControl")))return Clean?Arm::Invalid:Arm::Ordinary;
     FString Dir,Name;
     if(!World||!World->IsGameWorld()||World->GetNetMode()!=NM_Standalone||!FApp::IsUnattended()||
         !FParse::Param(Args,TEXT("WaymarkTest"))||!FParse::Param(Args,TEXT("RenderOffscreen"))||
@@ -27,10 +28,24 @@ inline Arm Selection(const UWorld* World)
     // Root driver independently seals 12 exact authored packages and their existing dependencies.
     // Admission marker is not a cryptographic package check; it binds the private process to that review.
     static const bool Receipt=[&](){
-        FString Token;return FFileHelper::LoadFileToString(Token,*(FPaths::Combine(Dir,TEXT("StudioSSSControlAdmission.txt"))))&&
+        FString Token;
+        if(Clean){
+            // The isolated author/fresh receipt does not exist at source preparation.
+            // A separate native driver MUST independently seal its four actual packages
+            // and original dependencies. This marker only binds that exact receipt/route.
+            FString Fresh;
+            if(!FParse::Value(Args,TEXT("StudioGroundSSSCleanFreshSHA="),Fresh)||Fresh.Len()!=64)return false;
+            for(TCHAR Ch:Fresh)if(!((Ch>=TEXT('0')&&Ch<=TEXT('9'))||(Ch>=TEXT('a')&&Ch<=TEXT('f'))))return false;
+            if(!FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-SSSControl-Clean-")))return false;
+            return FFileHelper::LoadFileToString(Token,*(FPaths::Combine(Dir,TEXT("StudioSSSCleanControlAdmission.txt"))))&&
+                Token.TrimStartAndEnd()==FString(TEXT("7a527225c0d95b8fb51a1fbe2e48d7cad92b7218:"))+Fresh;
+        }
+        return !FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-SSSControl-Clean-"))&&
+            FFileHelper::LoadFileToString(Token,*(FPaths::Combine(Dir,TEXT("StudioSSSControlAdmission.txt"))))&&
           Token.TrimStartAndEnd()==TEXT("83d9efd04c787252422cf9b351fda92638bd4a3b16019c8557da10829a5391d8");
     }();
     if(!Receipt)return Arm::Invalid;
+    if(Clean)return Name==TEXT("Reference")?Arm::CleanReference:Name==TEXT("Positive")?Arm::CleanPositive:Arm::CleanNegative;
     return Name==TEXT("Reference")?Arm::Reference:Name==TEXT("Positive")?Arm::Positive:Arm::Negative;
 #else
     return Arm::Ordinary;
@@ -38,11 +53,13 @@ inline Arm Selection(const UWorld* World)
 }
 inline const TCHAR* Name(Arm A)
 {
-    switch(A){case Arm::Reference:return TEXT("Reference");case Arm::Positive:return TEXT("Positive");case Arm::Negative:return TEXT("Negative");case Arm::Ordinary:return TEXT("Ordinary");default:return TEXT("Invalid");}
+    switch(A){case Arm::Reference:return TEXT("Reference");case Arm::Positive:return TEXT("Positive");case Arm::Negative:return TEXT("Negative");case Arm::CleanReference:return TEXT("CleanReference");case Arm::CleanPositive:return TEXT("CleanPositive");case Arm::CleanNegative:return TEXT("CleanNegative");case Arm::Ordinary:return TEXT("Ordinary");default:return TEXT("Invalid");}
 }
 inline const TCHAR* Package(Arm A,bool Grass)
 {
     if(A==Arm::Invalid)return nullptr;
+    if(A==Arm::CleanPositive)return Grass?TEXT("/Game/Foundry/StudioSSSCleanGraph/M_GrassPositive"):TEXT("/Game/Foundry/StudioSSSCleanGraph/M_FernPositive");
+    if(A==Arm::CleanNegative)return Grass?TEXT("/Game/Foundry/StudioSSSCleanGraph/M_GrassNegative"):TEXT("/Game/Foundry/StudioSSSCleanGraph/M_FernNegative");
     if(A==Arm::Positive)return Grass?TEXT("/Game/Foundry/StudioSSSDerivative/MI_GrassPositive"):TEXT("/Game/Foundry/StudioSSSDerivative/MI_FernPositive");
     if(A==Arm::Negative)return Grass?TEXT("/Game/Foundry/StudioSSSDerivative/MI_GrassNegative"):TEXT("/Game/Foundry/StudioSSSDerivative/MI_FernNegative");
     return Grass?TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MI_LivingGrass"):TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MI_LivingFern");

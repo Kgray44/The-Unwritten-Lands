@@ -10,7 +10,7 @@ def rows(raw,marker):
 def sha(p):
     with p.open("rb") as f:return hashlib.file_digest(f,"sha256").hexdigest()
 def verify(log,folder,physics=False,sss_arm=None):
-    assert sss_arm in (None,"Reference","Positive","Negative") and (sss_arm is None or physics)
+    assert sss_arm in (None,"Reference","Positive","Negative","CleanReference","CleanPositive","CleanNegative") and (sss_arm is None or physics)
     raw=Path(log).read_text(errors="replace")
     channels=PHYSICS_BUFFERS if physics else BUFFERS
     targets=dict(TARGETS)
@@ -23,6 +23,8 @@ def verify(log,folder,physics=False,sss_arm=None):
     views=rows(raw,"STUDIO_GROUND_TRANSMISSION_VIEW"); pixels=rows(raw,"STUDIO_GROUND_TRANSMISSION_PIXELS"); slots=rows(raw,"STUDIO_GROUND_TRANSMISSION_SLOT")
     assert len(views)==len(pixels)==len(targets)*len(channels) and len(slots)==len(targets)*(len(channels)+1)
     control=rows(raw,"STUDIO_SSS_CONTROL_RENDER")
+    clean=rows(raw,"STUDIO_SSS_CLEAN_PBR")
+    if sss_arm and sss_arm.startswith("Clean"):assert len(clean)==len(targets)*(len(channels)+1)
     if sss_arm:assert len(control)==len(targets)*(len(channels)+1)
     out={}
     for target,(sid,fragment) in targets.items():
@@ -32,7 +34,7 @@ def verify(log,folder,physics=False,sss_arm=None):
         b=next(iter(binding));assert b[0]==sid and fragment in b[1] and b[2]=="0" and b[8:12]==("1","1","1","1")
         if target in ("ForestFern","ForestGrass"):
             role=target.removeprefix("Forest")
-            intended=("RuntimeFoliage/LivingGround/MI_Living"+role) if sss_arm in (None,"Reference") else ("StudioSSSDerivative/MI_"+role+sss_arm)
+            intended=("RuntimeFoliage/LivingGround/MI_Living"+role) if sss_arm in (None,"Reference","CleanReference") else ("StudioSSSCleanGraph/M_"+role+sss_arm.removeprefix("Clean") if sss_arm.startswith("Clean") else "StudioSSSDerivative/MI_"+role+sss_arm)
             material="/Game/Foundry/"+intended
             assert b[4]==material+"."+material.rsplit("/",1)[-1]
             if target=="ForestGrass":assert b[1]==selected[0]["source"]
@@ -44,6 +46,14 @@ def verify(log,folder,physics=False,sss_arm=None):
             fields=("asset_nanite","proxy_nanite","disallow_nanite","force_disable_nanite","effective_nanite_override","source_nanite_override")
             states={tuple(v[k] for k in fields) for v in actual};assert len(states)==1
             state=dict(zip(fields,next(iter(states))))
+            if sss_arm.startswith("Clean"):
+                c=[v for v in clean if v["target"]==target]
+                assert len(c)==len(actual) and all(v["id"]==sid and v["arm"]==sss_arm for v in c)
+                clips={tuple(v[k] for k in ("effective_clip","source_clip","standalone_master")) for v in c};assert len(clips)==1
+                clip=next(iter(clips))
+                if target in ("ForestGrass","ForestFern") and sss_arm!="CleanReference":
+                    assert clip[2]=="1" and b[4]==b[5] and (target=="ForestGrass" or abs(float(clip[0])-.5)<1e-6)
+                else:assert all(math.isfinite(float(v)) for v in clip[:2])
         items={};first=None;camera_ref=None
         shot_rows=rows(raw,"STUDIO_GROUND_MACRO_SHOT")
         render_rows=rows(raw,"STUDIO_MATERIAL_RENDER_FAMILY")
@@ -74,6 +84,7 @@ def verify(log,folder,physics=False,sss_arm=None):
         out[target]={"actual_slot":b,"buffers":items}
         if physics:out[target]["scene_linear_grid"]=scene_grid(raw,items)
         if sss_arm:out[target]["actual_sss_renderer"]=state
+        if sss_arm and sss_arm.startswith("Clean"):out[target]["actual_opacity_clip"]=clip
     return {"status":"ACTUAL_MATCHED_CLOSE_GROUND_BUFFERS_PENDING_PIXEL_REVIEW","log_sha256":sha(Path(log)),"targets":out,"pixel_material_association":False,"fixed_ev_render_family_verified":True,"physical_grid_measured":physics,"sss_arm":sss_arm,"incident_irradiance_claim":False,"release_eligible":False}
 
 
@@ -123,7 +134,8 @@ def compare_sss_controls(reference,positive,negative):
     """No optical material ID: compare co-registered shading-class core only."""
     import numpy as np
     arms=(reference,positive,negative)
-    assert [a["sss_arm"] for a in arms]==["Reference","Positive","Negative"]
+    names=[a["sss_arm"] for a in arms]
+    assert names in (["Reference","Positive","Negative"],["CleanReference","CleanPositive","CleanNegative"])
     assert all(a["fixed_ev_render_family_verified"] and a["physical_grid_measured"] for a in arms)
     result={}
     def patch(mask):
@@ -150,4 +162,18 @@ def compare_sss_controls(reference,positive,negative):
                  "median_abs_difference_vs_reference":[float(np.median(np.abs(v.astype(float)-vals[0].astype(float)))) for v in vals]}
         result[name]={"status":"MATCHED_CLASS_CORE_MEASURED","pixels":count,"class_jaccard":float(np.logical_and.reduce(masks).sum()/union.sum()),"encoded":encoded,
                       "pixel_material_association":False}
-    return {"status":"ACTUAL_CONTROL_PIXEL_REVIEW_REQUIRED","ordered_arms":["Reference","Positive","Negative"],"targets":result,"pixel_material_association":False,"incident_irradiance_claim":False,"release_eligible":False}
+    result_record={"status":"ACTUAL_CONTROL_PIXEL_REVIEW_REQUIRED","ordered_arms":names,"targets":result,"pixel_material_association":False,"incident_irradiance_claim":False,"release_eligible":False}
+    if names[0]=="CleanReference":
+        checks={}
+        for target in ("ForestGrass","ForestFern"):
+            item=result[target]
+            if item["status"]!="MATCHED_CLASS_CORE_MEASURED":
+                checks[target]={"source_pbr_parity":False,"transmission_positive_vs_zero":False};continue
+            encoded=item["encoded"]
+            ss=encoded["SubsurfaceColor"]["nonzero_fraction"]
+            # A true material restoration still needs an independent visual/motion check.
+            parity=item["class_jaccard"]>=.90 and all(max(encoded[k]["median_abs_difference_vs_reference"])<=3. for k in ("BaseColor","Roughness","WorldNormal"))
+            checks[target]={"source_pbr_parity":parity,"transmission_positive_vs_zero":ss[1]>=.95 and ss[2]<=.02,
+                            "actual_clip_arms":[a["targets"][target]["actual_opacity_clip"] for a in arms]}
+        result_record["clean_graph_checks"]=checks
+    return result_record

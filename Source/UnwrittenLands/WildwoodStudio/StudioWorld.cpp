@@ -1116,6 +1116,9 @@ bool AIsland::StudioCoverageArtWitness(const FStudioCoveragePoint& Point,const T
                 if(RT!=1||RTEnable!=1||HW!=1||GI!=1||VSM!=1||Vol!=1||Fog!=1)return false;
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_SSS_CONTROL_RENDER target=%s id=%016llx arm=%s rt=%d rt_enable=%d lumen_hw=%d gi=%d vsm=%d volumetric=%d fog=%d asset_nanite=%d proxy_nanite=%d disallow_nanite=%d force_disable_nanite=%d effective_nanite_override=%s source_nanite_override=%s"),Scene,Actual.Id,WildwoodStudio::SSSTrial::Name(SSSArm),RT,RTEnable,HW,GI,VSM,Vol,Fog,
                     int32(Batch->GetStaticMesh()->GetNaniteSettings().bEnabled),int32(Proxy->IsNaniteMesh()),int32(Batch->IsDisallowNanite()),int32(Batch->IsForceDisableNanite()),*GetPathNameSafe(EffectiveMaterial->GetNaniteOverride()),*GetPathNameSafe(SourceMaterial->GetNaniteOverride()));
+                if(SSSArm==WildwoodStudio::SSSTrial::Arm::CleanReference||SSSArm==WildwoodStudio::SSSTrial::Arm::CleanPositive||SSSArm==WildwoodStudio::SSSTrial::Arm::CleanNegative)
+                    UE_LOG(LogTemp,Display,TEXT("STUDIO_SSS_CLEAN_PBR target=%s id=%016llx arm=%s effective_clip=%.6f source_clip=%.6f standalone_master=%d"),
+                        Scene,Actual.Id,WildwoodStudio::SSSTrial::Name(SSSArm),EffectiveMaterial->GetOpacityMaskClipValue(),SourceMaterial->GetOpacityMaskClipValue(),int32(EffectiveMaterial==Master));
             }
             UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_TRANSMISSION_SLOT scene=%s id=%016llx source=%s slot=0 source_material=%s effective=%s master=%s same_source=%d blend=%d two_sided=1 foliage=1 rooted=1 wpo=1 actual_index=%d"),
                 Scene,Actual.Id,*Actual.Source,*SourceMaterial->GetPathName(),*EffectiveMaterial->GetPathName(),*Master->GetPathName(),
