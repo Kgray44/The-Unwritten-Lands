@@ -611,11 +611,11 @@ bool AIsland::StudioGroundTextureReadback(const FString& Stage,bool Log) const
 {
     if(!StudioWorld||!Surface||!StudioRun)return false;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-    if(Stage==TEXT("WaterGustSeries")){
+    if(Stage==TEXT("WaterGustSeriesBegin")||Stage==TEXT("WaterGustSeriesEnd")){
         if(!Log||!FParse::Param(FCommandLine::Get(),TEXT("StudioWaterGustSeries"))||!StudioRun->LocalAirTrial||!StreamWater)return false;
         const auto* Clock=GetWorld()->GetGameState();
         const double ServerNow=Clock?Clock->GetServerWorldTimeSeconds():GetWorld()->GetTimeSeconds();
-        return StudioRun->LocalAirTexture.StationSeries(*this,*StreamWater,ServerNow);
+        return Stage==TEXT("WaterGustSeriesBegin")?StudioRun->LocalAirTexture.BeginStationSeries(ServerNow):StudioRun->LocalAirTexture.EndStationSeries(ServerNow);
     }
 #endif
     bool ReadyGround=WildwoodStudio::GroundTextureReadback(Surface->GetMaterial(0),Stage,Log);

@@ -25,6 +25,9 @@ class FTextureOwner {
     double Next=0.;
     uint32 Uploads=0;
     bool bBound=false;
+    bool bStationSeriesActive=false,bStationSeriesFailed=false;
+    double StationSeriesNext=0.,StationSeriesStart=0.;
+    uint32 StationSeriesCount=0;
     static constexpr double Period=.5;
     static bool TextureReady(UTexture2D* T){
         return T&&T->GetResource()&&!T->HasPendingInitOrStreaming()&&!T->IsDefaultTexture()&&T->GetSizeX()==Field::Side&&T->GetSizeY()==Field::Side;
@@ -94,6 +97,26 @@ public:
                 }
             }
         }
+        // Independent actual world owner tick. No screenshot/HUD throttle,
+        // no interpolated or synthetic catch-up samples when a frame hitches.
+        if(bStationSeriesActive&&Now<StationSeriesStart+24.&&Now>=StationSeriesNext){
+            StationSeriesNext=Now+.1;
+            if(!StationSeries(Isle,MID,Now)){
+                bStationSeriesFailed=true;bStationSeriesActive=false;
+                UE_LOG(LogTemp,Error,TEXT("STUDIO_GUST_TELEMETRY_REJECT clock=%.6f"),Now);
+            }else ++StationSeriesCount;
+        }
+    }
+    bool BeginStationSeries(double Now){
+        if(bStationSeriesActive||bStationSeriesFailed||StationSeriesCount||!bBound||!Finite(Now))return false;
+        bStationSeriesActive=true;StationSeriesStart=StationSeriesNext=Now;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_GUST_TELEMETRY_BEGIN clock=%.6f authoritative_world_tick=1"),Now);return true;
+    }
+    bool EndStationSeries(double Now){
+        if(!bStationSeriesActive||bStationSeriesFailed||Now<StationSeriesStart+24.)return false;
+        bStationSeriesActive=false;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_GUST_TELEMETRY_END clock=%.6f samples=%u authoritative_world_tick=1"),Now,StationSeriesCount);
+        return StationSeriesCount>0;
     }
     // Fixed actual wet stations. This reads the existing uploaded pair and
     // actual AIsland owner separately, never reapplies gust or predicts.
