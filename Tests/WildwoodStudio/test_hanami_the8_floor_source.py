@@ -26,4 +26,19 @@ class The8FloorSource(unittest.TestCase):
   self.assertIn('for(const auto& W:Textures){auto* T=W.Get();',t)
   self.assertIn('!T->IsFullyStreamedIn()',t)
   self.assertIn('StudioHanamiThe8FloorWitness',(W/'StudioRoute.h').read_text())
+ def test_exact_the8_halo_has_all_registered_art_not_only_selected_mature(self):
+  f=(W/'ForestArtNative.cpp').read_text()
+  self.assertIn('CompleteThe8Seats=SeatWitness&&WildwoodStudio::HanamiThe8FloorNative::Scope(Owner,The8Dir)',f)
+  self.assertEqual(f.count('!Mature(P.Kind)||CompleteShrubSeats||CompleteThe8Seats||P.Kind==Role::OakCohort||P.Kind==Role::Yoshino'),2)
+  self.assertIn('if(CompleteThe8Seats&&unsigned(Out.SeatedItems.Num())!=Out.Instances)',f)
+  s=(W/'StudioWorld.cpp').read_text().split('bool AIsland::StudioHanamiThe8Placement',1)[1].split('bool AIsland::StudioCoverageSeat',1)[0]
+  self.assertIn('unsigned((**Entry).SeatedItems.Num())!=(**Entry).Instances',s)
+  self.assertIn('if(Incomplete){++HaloReject;continue;}',s)
+  # Candidate radius <=8m, tile16m, complete candidate halo extends
+  # at most two tiles from observer anchor; readiness requires four.
+  for fractional_tile_m in range(16):
+   for delta in (-8,8):
+    candidate_tile=(fractional_tile_m+delta)//16
+    self.assertLessEqual(max(abs(candidate_tile-1),abs(candidate_tile+1)),2)
+
 if __name__=='__main__':unittest.main()
