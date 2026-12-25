@@ -997,7 +997,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                 }
                 if(P.Group==Assembly::ShadeUnderstory||P.Group==Assembly::ShadeCoverage)
                 {
-                    if(!(P.Group==Assembly::ShadeCoverage?ShadeCoverageScope(FCommandLine::Get()):ShadeUnderstoryScope(FCommandLine::Get()))||!P.Id||P.Interaction!=Contact::Rooted||P.GroundCanopyLight<0.||P.GroundCanopyLight>.78||P.Scale<.86||P.Scale>1.040001||
+                    if(!(P.Group==Assembly::ShadeCoverage?ShadeCoverageScope(FCommandLine::Get()):(ShadeUnderstoryScope(FCommandLine::Get())||HanamiSpringHabitatV8Scope()))||!P.Id||P.Interaction!=Contact::Rooted||P.GroundCanopyLight<0.||P.GroundCanopyLight>.78||P.Scale<.86||P.Scale>1.040001||
                         (P.Kind!=Role::Fern&&P.Kind!=Role::ShrubMiddle&&P.Kind!=Role::ShrubFringe&&P.Kind!=Role::Nettle)||Batch->GetCollisionEnabled()!=ECollisionEnabled::NoCollision||!Batch->bEvaluateWorldPositionOffset||Batch->CanEverAffectNavigation())
                         return Fail(TEXT("Shade understory actual rooted nonblocking source differs"));
                     const FVector Heel(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z);
