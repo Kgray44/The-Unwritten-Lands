@@ -48,7 +48,7 @@ def image(path):
     require(struct.unpack(">II",b[16:24])==(1280,720),"wrong actual screenshot dimensions")
     return {"path":str(path),"sha256":hashlib.sha256(b).hexdigest(),"bytes":len(b)}
 
-def inspect(data,profile,close=False):
+def inspect(data,profile,close=False,rock_shelf=False):
     require(data.count("STUDIO_COVERAGE_LOCAL PASS regions=6 diagnostic_relocations=1 local_walks=6 close_ground=6")==1,
             "existing six actual geographic corridors are required")
     require("STUDIO_HYDRAULIC_WITNESS FAIL" not in data and "STUDIO_COVERAGE FAIL" not in data,"native hydraulic/coverage failure")
@@ -62,7 +62,14 @@ def inspect(data,profile,close=False):
     require(re.fullmatch(r"[0-9a-f]{8}",digest or "") and digest==world.get("digest") and digest!=BASELINE["terrain_digest"],"new full native terrain digest not observed")
     require(integer(stage,"revision")==1 and integer(stage,"design_channel_nodes")>=300 and integer(stage,"bankfull_lowered")>0 and num(stage,"max_drop_m")>0,"actual bankfull stage missing")
     require(integer(ponds,"basins")>0 and integer(ponds,"lowered_nodes")>0 and num(ponds,"max_drop_m")>0 and integer(ponds,"connected_spill")==1,"actual connected pond spill missing")
-    require(digest=="eb983d61" and integer(mesh,"source_unique_vertices")==51548 and
+    # Distinct opt-in dry physical revision ONLY. Normal callers retain the
+    # exact current terrain digest, with every hydraulic predicate unchanged.
+    if rock_shelf:
+        shelf=one(data,"STUDIO_ROCK_SHELF_REVISION")
+        require(integer(shelf,"revision")==2 and shelf.get("geometry_digest")==digest=="98e99820" and integer(shelf,"physical_geometry")==integer(shelf,"distinct_revision")==1,"actual distinct dry physical terrain revision missing")
+    else:
+        require(not rows(data,"STUDIO_ROCK_SHELF_REVISION"),"unexpected experimental physical terrain")
+    require(digest==("98e99820" if rock_shelf else "eb983d61") and integer(mesh,"source_unique_vertices")==51548 and
             integer(mesh,"vertices")==integer(section,"vertices")>=integer(mesh,"source_unique_vertices") and
             integer(mesh,"faces")==integer(section,"faces")==integer(world,"water_triangles")==87131,
             "exact native hydraulic source/section topology mismatch")
