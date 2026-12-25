@@ -19,7 +19,7 @@ class Source(unittest.TestCase):
     # and exact object path; the existing actual-instance selector must use it.
     self.assertIn('Material->GetPathName()!=WildwoodStudio::SSSTrial::ObjectPath(WildwoodStudio::SSSTrial::Selection(GetWorld()),true)',world)
     control=(r/'Source/UnwrittenLands/WildwoodStudio/StudioSSSTrial.h').read_text()
-    self.assertIn('if(!FParse::Param(Args,TEXT("StudioGroundSSSControl")))return Clean?Arm::Invalid:Arm::Ordinary;',control)
+    self.assertIn('if(!FParse::Param(Args,TEXT("StudioGroundSSSControl")))return Clean||FernTrial||FernMotion?Arm::Invalid:Arm::Ordinary;',control)
     self.assertIn('return Grass?TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MI_LivingGrass"):TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MI_LivingFern");',control)
     self.assertIn('FString(P)+TEXT(".")+FPaths::GetCleanFilename(P)',control)
     self.assertIn('ActualGrassTarget.Id=GrassWitness.PlannedArtId',ui)

@@ -8,14 +8,38 @@
 #include "Misc/FileHelper.h"
 #include "Engine/World.h"
 namespace WildwoodStudio::SSSTrial {
-enum class Arm { Ordinary,Reference,Positive,Negative,CleanReference,CleanPositive,CleanNegative,Invalid };
+enum class Arm { Ordinary,Reference,Positive,Negative,CleanReference,CleanPositive,CleanNegative,FernReference,FernPositive,Invalid };
 inline Arm Selection(const UWorld* World)
 {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     const TCHAR* Args=FCommandLine::Get();
     const bool Clean=FParse::Param(Args,TEXT("StudioGroundSSSCleanControl"));
-    if(!FParse::Param(Args,TEXT("StudioGroundSSSControl")))return Clean?Arm::Invalid:Arm::Ordinary;
+    const bool FernTrial=FParse::Param(Args,TEXT("StudioFernTransmissionTrial"));
+    const bool FernMotion=FParse::Param(Args,TEXT("StudioFernTransmissionMotion"));
+    if(!FParse::Param(Args,TEXT("StudioGroundSSSControl")))return Clean||FernTrial||FernMotion?Arm::Invalid:Arm::Ordinary;
     FString Dir,Name;
+    if(FernTrial){
+        FString EV,Transport;
+        if(Clean||!World||!World->IsGameWorld()||World->GetNetMode()!=NM_Standalone||!FApp::IsUnattended()||
+            !FParse::Param(Args,TEXT("WaymarkTest"))||!FParse::Param(Args,TEXT("RenderOffscreen"))||
+            !FParse::Param(Args,TEXT("WildwoodStudioProject"))||!FParse::Param(Args,TEXT("WildwoodStudioCoverage"))||
+            !FParse::Param(Args,TEXT("StudioSeatWitness"))||!FParse::Param(Args,TEXT("StudioLightingReadback"))||
+            !FParse::Param(Args,TEXT("SaveToUserDir"))||!FParse::Value(Args,TEXT("UserDir="),Dir)||
+            !FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))||
+            !FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-FernTransmission-"))||
+            FParse::Param(Args,TEXT("StudioGroundTransmissionWitness"))||FParse::Param(Args,TEXT("StudioGroundMaterialPhysicsWitness"))||
+            FParse::Param(Args,TEXT("StudioGroundAccentMotion"))!=FernMotion||FParse::Param(Args,TEXT("StudioGroundAccentMacro"))!=FernMotion||
+            (FernMotion&&FParse::Param(Args,TEXT("StudioTemporal1600")))||
+            !FParse::Value(Args,TEXT("StudioGroundSSSArm="),Name)||(Name!=TEXT("Reference")&&Name!=TEXT("Positive"))||
+            !FParse::Value(Args,TEXT("StudioLightTransport="),Transport)||Transport!=TEXT("baseline")||
+            !FParse::Value(Args,TEXT("StudioFixedEV="),EV)||EV!=TEXT("-4.614979"))return Arm::Invalid;
+        // Driver separately verifies actual 6f75 true-normal review, author/fresh
+        // package bytes, all dependencies and retained owner. Marker is a route seal only.
+        static const bool FernReceipt=[&](){FString Token;return FFileHelper::LoadFileToString(Token,*FPaths::Combine(Dir,TEXT("FernTransmissionAdmission.txt")))&&
+            Token.TrimStartAndEnd()==TEXT("b9bbb78b0ddce495978d5249e6c992f5ee2ae52040b542f5d6824706604e3017:cf413489e42c5ff73cf1290ab960b8dc0155e472b0dd1d47257afdb0a4ef75b3");}();
+        return !FernReceipt?Arm::Invalid:Name==TEXT("Reference")?Arm::FernReference:Arm::FernPositive;
+    }
+    if(FernMotion) return Arm::Invalid;
     if(!World||!World->IsGameWorld()||World->GetNetMode()!=NM_Standalone||!FApp::IsUnattended()||
         !FParse::Param(Args,TEXT("WaymarkTest"))||!FParse::Param(Args,TEXT("RenderOffscreen"))||
         !FParse::Param(Args,TEXT("WildwoodStudioProject"))||!FParse::Param(Args,TEXT("WildwoodStudioCoverage"))||
@@ -53,11 +77,13 @@ inline Arm Selection(const UWorld* World)
 }
 inline const TCHAR* Name(Arm A)
 {
-    switch(A){case Arm::Reference:return TEXT("Reference");case Arm::Positive:return TEXT("Positive");case Arm::Negative:return TEXT("Negative");case Arm::CleanReference:return TEXT("CleanReference");case Arm::CleanPositive:return TEXT("CleanPositive");case Arm::CleanNegative:return TEXT("CleanNegative");case Arm::Ordinary:return TEXT("Ordinary");default:return TEXT("Invalid");}
+    switch(A){case Arm::Reference:return TEXT("Reference");case Arm::Positive:return TEXT("Positive");case Arm::Negative:return TEXT("Negative");case Arm::CleanReference:return TEXT("CleanReference");case Arm::CleanPositive:return TEXT("CleanPositive");case Arm::CleanNegative:return TEXT("CleanNegative");case Arm::FernReference:return TEXT("FernReference");case Arm::FernPositive:return TEXT("FernPositive");case Arm::Ordinary:return TEXT("Ordinary");default:return TEXT("Invalid");}
 }
+inline bool FernCandidate(Arm A){return A==Arm::FernReference||A==Arm::FernPositive;}
 inline const TCHAR* Package(Arm A,bool Grass)
 {
     if(A==Arm::Invalid)return nullptr;
+    if(A==Arm::FernPositive&&!Grass)return TEXT("/Game/Foundry/StudioSSSCleanGraph/M_FernPositive");
     if(A==Arm::CleanPositive)return Grass?TEXT("/Game/Foundry/StudioSSSCleanGraph/M_GrassPositive"):TEXT("/Game/Foundry/StudioSSSCleanGraph/M_FernPositive");
     if(A==Arm::CleanNegative)return Grass?TEXT("/Game/Foundry/StudioSSSCleanGraph/M_GrassNegative"):TEXT("/Game/Foundry/StudioSSSCleanGraph/M_FernNegative");
     if(A==Arm::Positive)return Grass?TEXT("/Game/Foundry/StudioSSSDerivative/MI_GrassPositive"):TEXT("/Game/Foundry/StudioSSSDerivative/MI_FernPositive");

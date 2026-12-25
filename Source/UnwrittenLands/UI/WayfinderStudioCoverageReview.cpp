@@ -79,6 +79,8 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     const bool MatchedMaterial=FParse::Param(Args,TEXT("StudioMaterialMatched"));
     const bool GroundMacro=FParse::Param(Args,TEXT("StudioGroundAccentMacro"));
     const bool GroundMotion=FParse::Param(Args,TEXT("StudioGroundAccentMotion"));
+    const bool FernMotion=FParse::Param(Args,TEXT("StudioFernTransmissionMotion"));
+    if(FernMotion&&(!GroundMacro||!GroundMotion||!WildwoodStudio::SSSTrial::FernCandidate(WildwoodStudio::SSSTrial::Selection(GetWorld()))))return false;
     const bool GroundTransmission=FParse::Param(Args,TEXT("StudioGroundTransmissionWitness"));
     const bool GroundMaterialPhysics=FParse::Param(Args,TEXT("StudioGroundMaterialPhysicsWitness"));
     if(GroundMaterialPhysics&&!GroundTransmission)return false;
@@ -587,6 +589,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         static FBox TargetBounds(ForceInit);static TArray<FVector2D> RejectedSeats;
         static int32 TransmissionArm=0;static bool TransmissionPrepared=false;
         static FString TransmissionPendingShot;static uint64 TransmissionRequestFrame=0;static int64 TransmissionPendingBytes=-1;
+        static FString FernMotionPendingShot;static uint64 FernMotionRequestFrame=0;static int64 FernMotionPendingBytes=-1;
         const TArray<const TCHAR*> TransmissionBuffers=GroundMaterialPhysics?
             TArray<const TCHAR*>{TEXT("Lit"),TEXT("BaseColor"),TEXT("ShadingModel"),TEXT("SubsurfaceColor"),TEXT("Roughness"),TEXT("WorldNormal")}:
             TArray<const TCHAR*>{TEXT("Lit"),TEXT("BaseColor"),TEXT("ShadingModel"),TEXT("SubsurfaceColor")};
@@ -603,9 +606,10 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         static FVector2D MacroSeatM=FVector2D::ZeroVector;
         static uint64 MacroResidentFrame=0;
         static TArray<TWeakObjectPtr<UTexture2D>> MacroTextures;
-        if(TargetIndex>=(GroundMaterialPhysics?4:GroundTransmission?3:GroundMotion?2:3))
+        if(TargetIndex>=(FernMotion?1:GroundMaterialPhysics?4:GroundTransmission?3:GroundMotion?2:3))
         {
             if(GroundTransmission){RestoreTransmissionView();UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_TRANSMISSION_MACRO PASS targets=%d channels=%d matched_camera=1 matched_owner_light=1 optical_material_identity=0 release=0"),GroundMaterialPhysics?4:3,TransmissionBuffers.Num());}
+            else if(FernMotion){UE_LOG(LogTemp,Display,TEXT("STUDIO_FERN_TRANSMISSION_MOTION PASS targets=1 arms=4 samples=3 matched_camera=1 matched_light=1 optical_motion=0 release=0"));}
             else if(GroundMotion){UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_MOTION_CAPTURE PASS targets=2 arms=4 samples=3 matched_camera=1 matched_light=1 optical_motion=0 contact_claim=0 release=0"));}
             else{UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_MACRO_CAPTURE PASS targets=3 ordinary_view=1 optical_motion=0 foot_interaction_requires_readback=1 release=0"));}
             FPlatformMisc::RequestExit(false);return false;
@@ -616,7 +620,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             if(!Site->StudioGroundPhysicsGrassTarget(Targets[3].M,GrassWitness))return Fail(TEXT("actual resident ordinary large grass specimen unavailable"));
             ActualGrassTarget.M=GrassWitness.PlannedArtM;ActualGrassTarget.Id=GrassWitness.PlannedArtId;ActualGrassTarget.Role=GrassWitness.PlannedRole;
         }
-        const auto& T=GroundMaterialPhysics&&TargetIndex==3?ActualGrassTarget:Targets[GroundTransmission&&TargetIndex==2?3:TargetIndex];
+        const auto& T=GroundMaterialPhysics&&TargetIndex==3?ActualGrassTarget:Targets[FernMotion?3:GroundTransmission&&TargetIndex==2?3:TargetIndex];
         const auto ReleaseMacroTextures=[&](){for(auto& Weak:MacroTextures)if(auto* Texture=Weak.Get())Texture->SetForceMipLevelsToBeResident(0.f);MacroTextures.Reset();};
         const auto RestoreMotionWind=[&](){if(MotionOriginalWind.IsSet()){const FVector2D Prior=MotionOriginalWind.GetValue();Site->ApplyLocalWindEdit([&]{Site->WindVelocity=Prior;});
             UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_MOTION_RESTORE target=%s wind=%.6f,%.6f"),T.Label,Site->WindVelocity.X,Site->WindVelocity.Y);MotionOriginalWind.Reset();}};
@@ -654,7 +658,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             // Exact target source only; real 2K texture resources, not source
             // import metadata or default gray placeholder. No global pool edits.
             const TCHAR* Asset=T.Role==20?TEXT("dry_branches_medium_01"):T.Role==21?TEXT("grass_medium_02"):TEXT("celandine_01");
-            const bool ActualFern=GroundTransmission&&T.Role==4,ActualGrass=GroundMaterialPhysics&&T.Role==5;
+            const bool ActualFern=(GroundTransmission||FernMotion)&&T.Role==4,ActualGrass=GroundMaterialPhysics&&T.Role==5;
             const FString Folder=ActualGrass?FString(TEXT("/Game/Foundry/Scans/Grass/grass_medium_01_2k")):ActualFern?FString(TEXT("/Game/Foundry/Scans/Fern/fern_02_2k")):FString::Printf(TEXT("/Game/Foundry/StudioGroundArtCC0/%s"),Asset);
             const FString MaterialPath=(ActualGrass||ActualFern)?WildwoodStudio::SSSTrial::ObjectPath(WildwoodStudio::SSSTrial::Selection(GetWorld()),ActualGrass):Folder+FString::Printf(TEXT("/Materials/M_%s.M_%s"),Asset,Asset);
             auto* Material=FindObject<UMaterialInterface>(nullptr,*MaterialPath);
@@ -721,7 +725,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             for(const auto& P:{RootPixel,UpperPixel})if(P.X<Extent.X*.08||P.Y<Extent.Y*.08||P.X>Extent.X*.92||P.Y>Extent.Y*.92)return Reject(TEXT("root_or_upper_clipped"));
             for(const auto& Point:{RootWorld+FVector(0,0,2.),AimWorld,Upper})if(GetWorld()->LineTraceSingleByChannel(Occlusion,Eye,Point,ECC_Visibility,Params))return Reject(TEXT("actual_physical_ray_blocked"));
             if(!Site->StudioMacroClearView(Eye,Upper,T.Id))return Reject(TEXT("actual_nonblocking_near_bounds_blocked"));
-            if(GroundTransmission){
+            if(GroundTransmission||FernMotion){
                 FVector2D MinPixel,MaxPixel;
                 if(!TransmissionBox(MinPixel,MaxPixel)){
                     UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_TRANSMISSION_BOX_REJECT target=%s stage=%d attempt=%d projected_box=%.3f,%.3f,%.3f,%.3f"),
@@ -774,7 +778,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             // 183cm eye/root and 325px root/upper span. Start farther back only
             // for that exact broad native specimen; retain all close projection,
             // dry corridor, visibility and maximum eye distance requirements.
-            const bool BroadFern=GroundTransmission&&T.Role==4;
+            const bool BroadFern=(GroundTransmission||FernMotion)&&T.Role==4;
             const TArray<double> Radii=BroadFern?TArray<double>{1.80,1.95,1.65,2.10}:GroundMotion?TArray<double>{1.30,1.45,1.15,1.0}:TArray<double>{1.55,1.8,2.1,2.4};
             for(double Radius:Radii)for(int32 I=0;I<16&&!Found;++I){
                 const double A=2.*PI*(I+4+SeatAttempt*5)/16.;const FVector2D Candidate=T.M+FVector2D(FMath::Cos(A),FMath::Sin(A))*Radius;
@@ -882,7 +886,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             if(!GroundMotion||!Grounded()||Walker->bIsCrouched)return MacroFail(TEXT("actual standing context lost"));
             FVector2D Pixel;if(!CheckVisible(Pixel))return MacroFail(TEXT("actual standing context target projection lost"));
             if(!TextureReady(false)||!CaptureReady.Poll(FString(T.Label)+TEXT("StandContext")))return true;
-            if(!GroundTransmission&&!Capture(TEXT("Stand"),0,Pixel))return MacroFail(TEXT("actual standing context screenshot failed"));
+            if(!GroundTransmission&&!FernMotion&&!Capture(TEXT("Stand"),0,Pixel))return MacroFail(TEXT("actual standing context screenshot failed"));
             RestoreMotionFov();ReleaseMacroTextures();++TargetIndex;SeatAttempt=0;RejectedSeats.Reset();TargetBounds=FBox(ForceInit);Advance(0,.4,150.);return true;
         }
         case 10:
@@ -899,6 +903,22 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             // FScreenshotRequest queues extraction in viewport Draw, not here. Keep
             // the exact buffer and pose through confirmed completion, especially
             // WorldNormal (the last channel previously restored Lit in this tick).
+            if(!FernMotionPendingShot.IsEmpty()){
+                FVector2D PendingPixel;const auto* PendingCamera=PC->PlayerCameraManager.Get();
+                const FVector2D ExpectedWind=(MotionArm%2)?FVector2D(6.,2.):FVector2D::ZeroVector;
+                if(!FernMotion||!PendingCamera||!CheckVisible(PendingPixel)||FVector2D::Distance(Site->WindAt(GetWorld()->GetTimeSeconds()),ExpectedWind)>.03||
+                    FVector::Dist(MacroPawn,Walker->GetActorLocation())>.25||FVector::Dist(MacroEye,PendingCamera->GetCameraLocation())>.25||
+                    FMath::RadiansToDegrees(MacroRotation.Quaternion().AngularDistance(PendingCamera->GetCameraRotation().Quaternion()))>.025||FMath::Abs(WindFov-PendingCamera->GetFOVAngle())>.01)
+                    return MacroFail(TEXT("fern motion screenshot owner changed before completion"));
+                const int64 ActualBytes=IFileManager::Get().FileSize(*FernMotionPendingShot);
+                if(FScreenshotRequest::IsScreenshotRequested()||GFrameCounter<=FernMotionRequestFrame||ActualBytes<=0||ActualBytes!=FernMotionPendingBytes){FernMotionPendingBytes=ActualBytes;ReviewAt=Now+.2;return true;}
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_FERN_TRANSMISSION_MOTION_COMPLETE target=%s id=%016llx phase=%s seq=%d request_frame=%llu complete_frame=%llu bytes=%lld actual_view=1"),
+                    T.Label,T.Id,MotionNames[MotionArm],MacroWindSample,static_cast<unsigned long long>(FernMotionRequestFrame),static_cast<unsigned long long>(GFrameCounter),ActualBytes);
+                FernMotionPendingShot.Reset();FernMotionRequestFrame=0;FernMotionPendingBytes=-1;
+                if(++MacroWindSample<3){ReviewAt=Now+.8;return true;}
+                if(++MotionArm<4){Advance(10,.5,15.);return true;}
+                RestoreMotionWind();Advance(6,.7,20.);return true;
+            }
             if(!TransmissionPendingShot.IsEmpty()){
                 auto* VP=GetWorld()->GetGameViewport();FVector2D PendingPixel;
                 if(!GroundTransmission||!TransmissionPrepared||!VP||!CheckVisible(PendingPixel))return MacroFail(TEXT("pending ground transmission view changed"));
@@ -949,6 +969,13 @@ bool AWayfinderHUD::StudioCoverageStep(float)
                 if(!SelectedNative(true)||!Capture(CurrentCapture,0,Pixel))return MacroFail(TEXT("exact ground transmission native material / screenshot refused"));
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_TRANSMISSION_VIEW target=%s buffer=%s id=%016llx actual_view=1 calm=1"),T.Label,CurrentCapture,T.Id);
                 ReviewAt=Now+.2;return true; // pending request retains the actual view until completion
+            }
+            if(FernMotion){
+                const FString PendingPath=FPaths::ProjectSavedDir()/TEXT("Screenshots")/FString::Printf(TEXT("StudioGroundMacro%s%s%d.png"),T.Label,MotionNames[MotionArm],MacroWindSample);
+                FVector2D FernMinPixel,FernMaxPixel;if(!TransmissionBox(FernMinPixel,FernMaxPixel))return MacroFail(TEXT("exact fern motion native bounds refused"));
+                if(FPaths::FileExists(PendingPath)||!SelectedNative(true)||!Capture(MotionNames[MotionArm],MacroWindSample,Pixel)||!FScreenshotRequest::IsScreenshotRequested())return MacroFail(TEXT("exact fern motion native capture refused"));
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_FERN_TRANSMISSION_MOTION_BOX target=%s id=%016llx phase=%s seq=%d projected_box=%.3f,%.3f,%.3f,%.3f optical_identity=0"),T.Label,T.Id,MotionNames[MotionArm],MacroWindSample,FernMinPixel.X,FernMinPixel.Y,FernMaxPixel.X,FernMaxPixel.Y);
+                FernMotionPendingShot=PendingPath;FernMotionRequestFrame=GFrameCounter;FernMotionPendingBytes=-1;ReviewAt=Now+.2;return true;
             }
             if(!Capture(MotionNames[MotionArm],MacroWindSample,Pixel))return MacroFail(TEXT("matched high-resolution frame refused"));
             if(++MacroWindSample<3){ReviewAt=Now+.8;return true;}
