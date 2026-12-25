@@ -17,18 +17,21 @@ def actual_movement(rows,edges):
     for z in edges:
         if z.get("automation")!="0" or z.get("forwarded")!="1":raise ValueError("Not actual forwarded edge")
         if z.get("logical") not in KEYS or not z.get("physical"):raise ValueError("Not native movement key")
-        if not all(z.get(k)=="1" for k in ("local","grounded","eligible")):continue
+        eligible=all(z.get(k)=="1" for k in ("local","grounded","eligible"))
         t=float(z["time"]);frame=int(z["frame"]);pos(z)
         if not math.isfinite(t):raise ValueError("Nonfinite native time")
         key=(z["physical"],z["logical"])
         if z["edge"]=="pressed":
             if key in pending:raise ValueError("Duplicate native press without release")
-            pending[key]=(t,frame)
+            if eligible:pending[key]=(t,frame)
         elif z["edge"]=="released":
             if key not in pending:continue # focus flush before eligible entry
+            # A real forwarded release always terminates its matching press.
+            # Airborne/menu/otherwise ineligible release cancels the pair;
+            # it is not an eligible completed key interval or fallback proof.
             start=pending.pop(key)
             if t<start[0] or frame<start[1]:raise ValueError("Native release precedes press")
-            presses.append(start)
+            if eligible:presses.append(start)
         else:raise ValueError("Unexpected native edge")
     if len(presses)<2:raise ValueError("Two actual eligible complete press/release pairs required")
     good=[]
