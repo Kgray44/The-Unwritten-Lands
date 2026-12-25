@@ -6,6 +6,7 @@
 #include "BermudaPlanFingerprint.h"
 #include "BermudaFeatheredSources.h"
 #include "OpenBladeGapSources.h"
+#include "BermudaMediumSwardSources.h"
 #include "StudioRoute.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -76,19 +77,20 @@ bool ReadRootBuffer(UStaticMesh& Art,const RootSet& Source)
     UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_RENDER_UV triangles=%u vertices=%u roots=%u bottoms=%u uv_error_m=%.9f bottom_error_m=%.9f actual_cpu_render_buffer=1 optical_motion=0"),ExactTriangles,Corners,ExactRoots,ExactRoots,MaxRootError,MaxBottomError);
     return true;
 }
-bool ReadNativeAlternativeBuffer(UStaticMesh& Art,const Ecology::BermudaMicroPatch::SourcePart& Part,uint32& Vertices,double& MaxUV,double& MaxBottom)
+template<unsigned Denominator=ExactRoots>
+bool ReadNativeAlternativeBuffer(UStaticMesh& Art,const Ecology::BermudaMicroPatch::SourcePart& Part,uint32& Vertices,double& MaxUV,double& MaxBottom,double HeightLimit=.153f)
 {
       const auto* Render=Art.GetRenderData();if(!Render||Render->LODResources.Num()!=1)return false;
       const auto& L=Render->LODResources[0];const auto& UV=L.VertexBuffers.StaticMeshVertexBuffer;const auto& Positions=L.VertexBuffers.PositionVertexBuffer;
       if(uint32(L.GetNumTriangles())!=Part.Triangles||!L.IndexBuffer.GetAllowCPUAccess()||UV.GetNumTexCoords()<3||!UV.GetUseFullPrecisionUVs()||!UV.GetAllowCPUAccess()||!Positions.GetAllowCPUAccess()||!UV.GetTexCoordData()||!Positions.GetVertexData()||UV.GetNumVertices()!=Positions.GetNumVertices())return false;
-      std::array<const Ecology::BermudaMicroPatch::Root*,ExactRoots> RootById{};TBitArray<> Seen(false,int32(ExactRoots)),Bottom(false,int32(ExactRoots)),CornerSeen(false,int32(ExactRoots));
-      for(const auto& Root:Part.Roots)RootById[Root.OriginalOrdinal]=&Root;
+      std::array<const Ecology::BermudaMicroPatch::Root*,Denominator> RootById{};TBitArray<> Seen(false,int32(Denominator)),Bottom(false,int32(Denominator)),CornerSeen(false,int32(Denominator));
+      for(const auto& Root:Part.Roots){if(Root.OriginalOrdinal>=Denominator||RootById[Root.OriginalOrdinal])return false;RootById[Root.OriginalOrdinal]=&Root;}
       TArray<int32> Ordinals;Ordinals.SetNumUninitialized(int32(UV.GetNumVertices()));
       MaxUV=0.;MaxBottom=0.;
       for(uint32 I=0;I<UV.GetNumVertices();++I){
         const auto R=UV.GetVertexUV(I,1),H=UV.GetVertexUV(I,2);const auto P=Positions.VertexPosition(I);
-        if(!FMath::IsFinite(H.X)||!FMath::IsFinite(H.Y)||H.X<0.f||H.X>.153f||H.Y<0.f||H.Y>=1.f)return false;
-        const int32 Ord=FMath::FloorToInt(H.Y*ExactRoots);if(Ord<0||Ord>=int32(ExactRoots)||!RootById[Ord]||FMath::Abs(double(H.Y)-(Ord+.5)/ExactRoots)>2.e-7)return false;
+        if(!FMath::IsFinite(H.X)||!FMath::IsFinite(H.Y)||H.X<0.f||H.X>HeightLimit||H.Y<0.f||H.Y>=1.f)return false;
+        const int32 Ord=FMath::FloorToInt(H.Y*Denominator);if(Ord<0||Ord>=int32(Denominator)||!RootById[Ord]||FMath::Abs(double(H.Y)-(Ord+.5)/Denominator)>2.e-7)return false;
         const auto& Root=RootById[Ord]->Local;const double E=FMath::Max(FMath::Abs(double(R.X)-Root.X),FMath::Abs(double(R.Y)-Root.Y));
         if(!FMath::IsFinite(E)||E>2.e-7||FMath::Abs(double(P.Z)*.01-double(H.X))>2.e-7||std::hypot(double(P.X)*.01,double(P.Y)*.01)>Part.StaticRadiusM+2.e-7)return false;
         Ordinals[I]=Ord;Seen[Ord]=true;MaxUV=FMath::Max(MaxUV,E);
@@ -96,8 +98,17 @@ bool ReadNativeAlternativeBuffer(UStaticMesh& Art,const Ecology::BermudaMicroPat
       }
       const auto Indices=L.IndexBuffer.GetArrayView();if(Indices.Num()!=int32(3*Part.Triangles))return false;
       for(int32 I=0;I<Indices.Num();I+=3){const uint32 A=Indices[I],B=Indices[I+1],C=Indices[I+2];if(A>=uint32(Ordinals.Num())||B>=uint32(Ordinals.Num())||C>=uint32(Ordinals.Num())||Ordinals[A]!=Ordinals[B]||Ordinals[A]!=Ordinals[C])return false;CornerSeen[Ordinals[A]]=true;}
-      for(int32 I=0;I<int32(ExactRoots);++I)if(Seen[I]!=(RootById[I]!=nullptr)||Bottom[I]!=Seen[I]||CornerSeen[I]!=Seen[I])return false;
+      for(int32 I=0;I<int32(Denominator);++I)if(Seen[I]!=(RootById[I]!=nullptr)||Bottom[I]!=Seen[I]||CornerSeen[I]!=Seen[I])return false;
       Vertices=UV.GetNumVertices();return true;
+}
+// Root index uses actual native tangent-projected horizontal locations. A
+// genuine rigid source can still fail 8mm on slopes; do not relax that gate.
+bool MediumProjectedRoots(const Ecology::BermudaMicroPatch::SourcePart& Part,const FTransform& Transform,Ecology::BermudaOrganicBeds::RootIndex* Across=nullptr)
+{
+    Ecology::BermudaOrganicBeds::RootIndex Local;auto& Index=Across?*Across:Local;
+    for(const auto& R:Part.Roots){const auto A=Transform.TransformPosition(FVector(R.Local.X*100.,R.Local.Y*100.,0.)),B=Transform.TransformPosition(FVector(R.Local.BottomX*100.,R.Local.BottomY*100.,0.));const std::vector<Ecology::BermudaOrganicBeds::Point> Points={{A.X*.01,A.Y*.01},{B.X*.01,B.Y*.01}};
+      if(!Index.Clears(Points))return false;Index.Add(Points);}
+    return true;
 }
 TOptional<FIntPoint> TileOf(double X,double Y)
 {
@@ -169,6 +180,10 @@ bool FStudioBermudaTrial::Begin(AActor& Owner,bool NativeCC0)
     MicroPacking=FParse::Param(TrialArgs,TEXT("StudioBermudaMicroPacking"));
     OrganicBeds=FParse::Param(TrialArgs,TEXT("StudioBermudaOrganicBeds"));if(OrganicBeds&&!MicroPacking)return false;
     FeatheredBeds=FParse::Param(TrialArgs,TEXT("StudioBermudaFeatheredBeds"));if(FeatheredBeds&&!OrganicBeds)return false;
+    MediumSward=FParse::Param(TrialArgs,TEXT("StudioBermudaMediumSward"));
+    if(MediumSward&&(MeasuredPacking||MicroPacking||OrganicBeds||FeatheredBeds||AlphaArm!=BermudaAlphaEdge::Arm::Ordinary||
+       !FParse::Param(TrialArgs,TEXT("StudioBermudaNearTrial"))||!FParse::Param(TrialArgs,TEXT("StudioCanopyTransect"))||FParse::Param(TrialArgs,TEXT("StudioBermudaOpticalWitness"))||
+       FParse::Param(TrialArgs,TEXT("StudioOpenBladeGap"))||FParse::Param(TrialArgs,TEXT("StudioDuffBedsMaterial"))||FParse::Param(TrialArgs,TEXT("StudioDuffBedsGeometry"))||FParse::Param(TrialArgs,TEXT("StudioDuffFootWitness"))||FParse::Param(TrialArgs,TEXT("StudioPhotographicReliefTrial"))||FParse::Param(TrialArgs,TEXT("StudioPhotographicReliefWitness"))))return false;
     OpenBlades=FParse::Param(TrialArgs,TEXT("StudioOpenBladeGap"));if(OpenBlades&&(!FeatheredBeds||AlphaArm!=BermudaAlphaEdge::Arm::Ordinary||FParse::Param(TrialArgs,TEXT("StudioDuffBedsMaterial"))||FParse::Param(TrialArgs,TEXT("StudioDuffBedsGeometry"))))return false;
     if(!FParse::Param(TrialArgs,TEXT("StudioBermudaNearTrial")))return !MeasuredPacking&&!MicroPacking;
     if(MicroPacking&&(MeasuredPacking||!FParse::Param(TrialArgs,TEXT("StudioCanopyTransect"))||FParse::Param(TrialArgs,TEXT("StudioBermudaOpticalWitness"))))return false;
@@ -194,6 +209,7 @@ bool FStudioBermudaTrial::Begin(AActor& Owner,bool NativeCC0)
     Mesh.Reset(Art);Material.Reset(Mat);
     if(MicroPacking&&!BeginMicro(Owner,Dir)){Mesh.Reset();Material.Reset();return false;}
     if(OpenBlades&&!BeginOpenBlades(Dir)){End(Owner);return false;}
+    if(MediumSward&&!BeginMedium(Dir)){End(Owner);return false;}
     Active=true;
     UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_BEGIN trial=1 mesh=%s material=%s receipt=%s roots=%u tile_cap=%u near_cap=%u source_triangles_cap=%u far_replacement=0 gameplay_authority=0 optical_motion=0"),MeshPath,AlphaMaterial,BermudaTrialApproved::ReceiptSHA256,ExactRoots,TileCap,NearCap,NearCap*ExactTriangles);
     UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_PACKING measured_variants=%d original_heel_clearance_m=.025 root_radius_m=.004 root_residual_m=.008 far_replacement=0 gameplay_authority=0"),int32(MeasuredPacking));
@@ -201,7 +217,10 @@ bool FStudioBermudaTrial::Begin(AActor& Owner,bool NativeCC0)
 }
 void FStudioBermudaTrial::Remember(FIntPoint Key,bool Canopy,const ForestArt::TilePlan& Plan)
 {
-    if(!Active||Failed)return;(Canopy?CanopyCanonical:NearCanonical).Add(Key,Plan.Items);
+    if(!Active||Failed)return;
+    auto& Canonical=Canopy?CanopyCanonical:NearCanonical;
+    if(MediumSward&&Canonical.Contains(Key))for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X){const auto K=Key+FIntPoint(X,Y);MediumCandidates.Remove(K);MediumSeats.Remove(K);MediumTried.Remove(K);}
+    Canonical.Add(Key,Plan.Items);
 }
 void FStudioBermudaTrial::Retire(AActor& Owner,FIntPoint Key)
 {
@@ -211,7 +230,9 @@ void FStudioBermudaTrial::Retire(AActor& Owner,FIntPoint Key)
 void FStudioBermudaTrial::Forget(AActor& Owner,FIntPoint Key,bool Canopy)
 {
     if(!Active)return;(Canopy?CanopyCanonical:NearCanonical).Remove(Key);
-    for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X){const FIntPoint A=Key+FIntPoint(X,Y);Planned.Remove(A);Retire(Owner,A);MicroPlanned.Remove(A);RetireMicro(Owner,A);OpenPlanned.Remove(A);RetireOpenBlades(Owner,A);LastMixedRootFingerprint=0;}
+    for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X){const FIntPoint A=Key+FIntPoint(X,Y);Planned.Remove(A);Retire(Owner,A);MicroPlanned.Remove(A);RetireMicro(Owner,A);OpenPlanned.Remove(A);RetireOpenBlades(Owner,A);LastMixedRootFingerprint=0;
+      MediumCandidates.Remove(A);MediumSeats.Remove(A);MediumTried.Remove(A);
+      if(MediumSward){TArray<uint64> Lost;for(const auto& Pair:MediumResident){const auto& P=Pair.Value.Seat.Pose;const auto T=TileOf(P.X,P.Y);if(T.IsSet()&&T.GetValue()==A)Lost.Add(Pair.Key);}for(uint64 Id:Lost)RetireMedium(Owner,Id);}}
 }
 void FStudioBermudaTrial::Fail(AActor& Owner,const TCHAR* Why)
 {
@@ -222,6 +243,8 @@ void FStudioBermudaTrial::End(AActor& Owner)
     TArray<FIntPoint> Keys;Resident.GetKeys(Keys);for(const auto Key:Keys)Retire(Owner,Key);
     TArray<FIntPoint> MicroKeys;MicroResident.GetKeys(MicroKeys);for(const auto Key:MicroKeys)RetireMicro(Owner,Key);
     TArray<FIntPoint> OpenKeys;OpenResident.GetKeys(OpenKeys);for(const auto Key:OpenKeys)RetireOpenBlades(Owner,Key);
+    TArray<uint64> MediumKeys;MediumResident.GetKeys(MediumKeys);for(uint64 Id:MediumKeys)RetireMedium(Owner,Id);
+    MediumCandidates.Reset();MediumSeats.Reset();MediumTried.Reset();for(auto& Art:MediumMeshes)Art.Reset();MediumMaterial.Reset();MediumData={};MediumSward=false;MediumRootIndexDirty=false;
     OpenPlanned.Reset();for(auto& Art:OpenMeshes)Art.Reset();OpenMaterial.Reset();OpenData={};OpenBlades=false;LastMixedRootFingerprint=0;
     MicroPlanned.Reset();for(auto& Part:MicroMeshes)Part.Reset();MicroData={};FeatheredData={};MicroPacking=false;OrganicBeds=false;FeatheredBeds=false;
     Planned.Reset();NearCanonical.Reset();CanopyCanonical.Reset();Material.Reset();Mesh.Reset();Active=false;MeasuredPacking=false;
@@ -269,7 +292,12 @@ void FStudioBermudaTrial::Advance(AActor& Owner,UPrimitiveComponent& Surface,con
     // for all nine neighboring tiles must already be genuinely registered.
     TArray<FIntPoint> Work;for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X)Work.Add(Focus+FIntPoint(X,Y));
     Work.Sort([&](const FIntPoint& A,const FIntPoint& B){const double DA=FVector2D::DistSquared(FVector2D((A.X+.5)*TileM,(A.Y+.5)*TileM),WalkerM),DB=FVector2D::DistSquared(FVector2D((B.X+.5)*TileM,(B.Y+.5)*TileM),WalkerM);return DA==DB?(A.X==B.X?A.Y<B.Y:A.X<B.X):DA<DB;});
-    for(const auto Key:Work){if(MicroPacking?MicroPlanned.Contains(Key):Planned.Contains(Key))continue;
+    const auto MediumNeeds=[&](FIntPoint Key){
+      const auto* List=MediumCandidates.Find(Key);if(!List)return true;
+      const auto* Tried=MediumTried.Find(Key);double Limit=NearM;
+      if(MediumResident.Num()>=int32(Ecology::BermudaMediumSwardPilot::NearUnits)){Limit=0.;for(const auto& Pair:MediumResident){const auto& P=Pair.Value.Seat.Pose;Limit=FMath::Max(Limit,std::hypot(P.X-WalkerM.X,P.Y-WalkerM.Y));}Limit=FMath::Min(Limit,NearM);}
+      return std::any_of(List->begin(),List->end(),[&](const auto& C){return (!Tried||!Tried->Contains(C.Id))&&std::hypot(C.X-WalkerM.X,C.Y-WalkerM.Y)<=Limit;});};
+    for(const auto Key:Work){if(MediumSward?!MediumNeeds(Key):(MicroPacking?MicroPlanned.Contains(Key):Planned.Contains(Key)))continue;
       std::vector<Placement> Plants,Crowns,Midstory,GrassParents;bool Complete=true;
       for(int32 DY=-1;DY<=1;++DY)for(int32 DX=-1;DX<=1;++DX){const FIntPoint K=Key+FIntPoint(DX,DY);const auto* NearItems=NearCanonical.Find(K);const auto* CanopyItems=CanopyCanonical.Find(K);
         if(!NearItems||!CanopyItems){Complete=false;continue;}
@@ -289,7 +317,8 @@ void FStudioBermudaTrial::Advance(AActor& Owner,UPrimitiveComponent& Surface,con
       std::array<std::array<FBlockStats,18>,unsigned(Role::Count)+1> Blocks{};
       const auto Stat=[&](const Placement& P)->FBlockStats&{return Blocks[std::min(unsigned(P.Kind),unsigned(Role::Count))][std::min(P.Variant,17u)];};
       double MaxMicroRadius=0.;if(OrganicBeds)for(unsigned V=0;V<VariantCount();++V)MaxMicroRadius=FMath::Max(MaxMicroRadius,ActivePart(V).ClearanceRadiusM);
-      const Ecology::BermudaOrganicBeds::CanonicalClearanceIndex CanonicalIndex(Plants,Metrics,MaxMicroRadius,OrganicBeds);
+      if(MediumSward)for(const auto& P:MediumData.Part)MaxMicroRadius=FMath::Max(MaxMicroRadius,P.ClearanceRadiusM);
+      const Ecology::BermudaOrganicBeds::CanonicalClearanceIndex CanonicalIndex(Plants,Metrics,MaxMicroRadius,OrganicBeds||MediumSward);
       const auto ClearPatch=[&](double X,double Y,double R){GrassHeels.clear();if(!Lane(X,Y,R)){++LaneRejected;return false;}bool NearbyGrass=false;for(const auto& P:GrassParents)if(std::hypot(X-P.X,Y-P.Y)<1.45){NearbyGrass=true;break;}if(!NearbyGrass){++ParentRejected;return false;}
         for(const std::size_t PlantIndex:CanonicalIndex.Query(X,Y,R)){const auto& P=Plants[PlantIndex];const double D=std::hypot(X-P.X,Y-P.Y);if(Mature(P.Kind)||Young(P.Kind)){if(D<R+P.HeelRadiusM+.15){++PhysicalRejected;++Stat(P).Physical;return false;}continue;}
           double Foot=P.HeelRadiusM;
@@ -299,7 +328,7 @@ void FStudioBermudaTrial::Advance(AActor& Owner,UPrimitiveComponent& Surface,con
           const bool Extended=InterleaveGrass(P,Metrics,true)&&!InterleaveGrass(P,Metrics);
           if(Extended)++Stat(P).ExtendedTouch;
           if(InterleaveGrass(P,Metrics,MeasuredPacking)){++Stat(P).EligibleTouch;GrassHeels.push_back(&P);continue;}
-          if(MicroPacking&&InterleaveGrass(P,Metrics,true)){++Stat(P).EligibleTouch;GrassHeels.push_back(&P);continue;}
+          if((MicroPacking||MediumSward)&&InterleaveGrass(P,Metrics,true)){++Stat(P).EligibleTouch;GrassHeels.push_back(&P);continue;}
           if(P.Interaction==Contact::Obstacle||P.Interaction==Contact::Trunk){++PhysicalRejected;++Stat(P).Physical;}else{++OtherPlantRejected;++Stat(P).Other;if(Extended)++Stat(P).LegacyExtendedBlock;}return false;
         }if(!GrassHeels.empty())++InterleaveCandidates;return true;};
       // All physical obstacles and every non-grass plant retain original full
@@ -307,6 +336,20 @@ void FStudioBermudaTrial::Advance(AActor& Owner,UPrimitiveComponent& Surface,con
       // every actual nominal and bottom root still clears all existing heels.
       const auto ClearRoot=[&](double X,double Y,double R){if(!Lane(X,Y,R)){++LaneRejected;return false;}for(const auto* P:GrassHeels)if(!ClearsGrassHeel(X,Y,R,*P)){++GrassHeelRejected;++Stat(*P).Heel;return false;}return true;};
       const double Begin=FPlatformTime::Seconds();
+      if(MediumSward){
+        namespace G=Ecology::BermudaMediumSwardPilot;namespace M=Ecology::BermudaMicroPatch;
+        if(!MediumCandidates.Contains(Key)){auto Candidates=G::Discover(Key.X,Key.Y,Seed,MediumData,true,Sample,Light,Patch,ClearPatch);
+          UE_LOG(LogTemp,Display,TEXT("STUDIO_MEDIUM_SWARD_DISCOVER tile=%d,%d candidates=%u canonical_neighbors=9 plan_ms=%.3f no_owner_mutation=1"),Key.X,Key.Y,unsigned(Candidates.size()),1000.*(FPlatformTime::Seconds()-Begin));MediumCandidates.Add(Key,MoveTemp(Candidates));}
+        const auto* List=MediumCandidates.Find(Key);auto& Tried=MediumTried.FindOrAdd(Key);const G::Candidate* Pick=nullptr;double Best=NearM;
+        if(List)for(const auto& C:*List){if(Tried.Contains(C.Id))continue;const double D=std::hypot(C.X-WalkerM.X,C.Y-WalkerM.Y);if(D<=NearM&&(!Pick||D<Best||(D==Best&&C.Id<Pick->Id))){Pick=&C;Best=D;}}
+        if(Pick){Tried.Add(Pick->Id);const double FitStart=FPlatformTime::Seconds();const auto& Part=MediumData.Part[Pick->Variant];M::Seat Seat;
+          const auto AlreadyVerified=[](const M::SourcePart&){return true;}; // source Valid + actual native CPU buffer at BeginMedium
+          const auto Fit=M::FitAtChecked(Part,Pick->Id,Pick->X,Pick->Y,Pick->Yaw,Pick->Weight,Sample,Light,Patch,ClearPatch,ClearRoot,Seat,AlreadyVerified);
+          bool Projection=false;
+          if(Fit==M::Disposition::Accepted){Projection=MediumProjectedRoots(Part,Pose(Seat.Pose));if(Projection)MediumSeats.FindOrAdd(Key).push_back(Seat);}
+          UE_LOG(LogTemp,Display,TEXT("STUDIO_MEDIUM_SWARD_FIT tile=%d,%d id=%016llx variant=%u habitat_rejected=%d fit_rejected=%d clearance_rejected=%d projected_spacing_rejected=%d accepted=%d actual_root_samples=%u fit_ms=%.3f native_scale=1"),Key.X,Key.Y,static_cast<uint64>(Pick->Id),Pick->Variant,int32(Fit==M::Disposition::Habitat),int32(Fit==M::Disposition::Fit),int32(Fit==M::Disposition::Clearance),int32(Fit==M::Disposition::Accepted&&!Projection),int32(Projection),Projection?2*Seat.Roots:0,1000.*(FPlatformTime::Seconds()-FitStart));}
+        break; // one complete new physical fit at most per .25s owner refresh
+      }
       if(MicroPacking){
         Ecology::BermudaMicroPatch::Plan MicroPlan;
         if(FeatheredBeds){
@@ -344,6 +387,7 @@ void FStudioBermudaTrial::Advance(AActor& Owner,UPrimitiveComponent& Surface,con
       }
       Planned.Add(Key,MoveTemp(NewPlan));break;
     }
+    if(MediumSward){if(!AdvanceMedium(Owner,Surface,Focus,WalkerM))Fail(Owner,TEXT("medium native registration/root/near budget failure"));return;}
     if(MicroPacking){AdvanceMicro(Owner,Surface,Focus,WalkerM);return;}
     std::vector<Seat> Candidates;for(const auto& Pair:Planned){const auto D=Pair.Key-Focus;if(FMath::Max(FMath::Abs(D.X),FMath::Abs(D.Y))<=1)Candidates.insert(Candidates.end(),Pair.Value.Seats.begin(),Pair.Value.Seats.end());}
     std::vector<uint64> Previous;for(const auto& Pair:Resident)for(uint64 Id:Pair.Value.Ids)Previous.push_back(Id);
@@ -601,4 +645,78 @@ bool FStudioBermudaTrial::AdvanceOpenBlades(AActor& Owner,UPrimitiveComponent& S
     UE_LOG(LogTemp,Display,TEXT("STUDIO_OPEN_BLADE_RESIDENCY units=%u roots=%u triangles=%u tiles=%d no_owner_mutation=1 optical_cover=0"),Actual.Units,Actual.Roots,Actual.Triangles,OpenResident.Num());
     return true;
 }
+bool FStudioBermudaTrial::BeginMedium(const FString& Dir)
+{
+    namespace G=Ecology::BermudaMediumSwardPilot;
+    constexpr TCHAR Prefix[]=TEXT("WayfinderTest-Studio-Coverage-Bermuda-MediumSward-");
+    constexpr TCHAR MediumPath[]=TEXT("/Game/Foundry/StudioMeadowPrototype/BermudaPatch/MediumSward/M_BermudaMediumSwardRootWind.M_BermudaMediumSwardRootWind");
+    if(!FPaths::GetCleanFilename(Dir).StartsWith(Prefix)||BermudaMediumSwardApproved::SealCount!=13||FCString::Strlen(BermudaMediumSwardApproved::ReceiptSHA256)!=64||
+       !Match(Dir/TEXT("StudioBermudaMediumSwardRuntimeAdmission.json"),BermudaMediumSwardApproved::ReceiptSHA1))return false;
+    TSet<FString> Allowed;for(const auto* P:ExactFiles)Allowed.Add(P);
+    for(const auto* P:{TEXT("Content/Foundry/StudioMeadowPrototype/BermudaPatch/SM_BermudaPatchNative.uasset"),TEXT("Content/Foundry/StudioMeadowPrototype/BermudaPatch/SM_BermudaPatchRootUV.uasset"),TEXT("Content/Foundry/StudioMeadowPrototype/grass_bermuda_01/Materials/M_grass_bermuda_01.uasset"),TEXT("Content/Foundry/StudioMeadowPrototype/BermudaPatch/MediumSward/M_BermudaMediumSwardRootWind.uasset"),TEXT("Content/Foundry/StudioMeadowPrototype/BermudaPatch/MediumSward/SM_BermudaMediumSwardRootUV_CPU_00.uasset"),TEXT("Content/Foundry/StudioMeadowPrototype/BermudaPatch/MediumSward/SM_BermudaMediumSwardRootUV_CPU_01.uasset")})Allowed.Add(P);
+    TSet<FString> Seen;for(const auto& Seal:BermudaMediumSwardApproved::Seals){if(!Seal.File)return false;const FString File=Seal.File;if(!Allowed.Contains(File)||Seen.Contains(File)||!Match(FPaths::ProjectDir()/File,Seal.SHA1))return false;Seen.Add(File);}
+    if(Seen.Num()!=Allowed.Num())return false;
+    MediumData=BermudaMediumSwardApproved::Source();if(!G::Valid(MediumData))return false;
+    auto* Mat=LoadObject<UMaterialInterface>(nullptr,MediumPath);if(!Mat||Mat->GetPathName()!=MediumPath||Mat->GetBlendMode()!=BLEND_Masked||!Mat->IsTwoSided()||!Mat->GetShadingModels().HasShadingModel(MSM_TwoSidedFoliage)||!FMath::IsNearlyEqual(Mat->GetOpacityMaskClipValue(),.333f,.00001f))return false;
+    MediumMaterial.Reset(Mat);
+    for(unsigned V=0;V<G::Parts;++V){
+      const FString Name=FString::Printf(TEXT("SM_BermudaMediumSwardRootUV_CPU_%02u"),V),Path=TEXT("/Game/Foundry/StudioMeadowPrototype/BermudaPatch/MediumSward/")+Name+TEXT(".")+Name;
+      auto* Art=LoadObject<UStaticMesh>(nullptr,*Path);
+#if WITH_EDITOR
+      if(Art&&Art->IsCompiling()){TStrongObjectPtr<UStaticMesh> Keep(Art);TArray<UStaticMesh*> Pending={Art};FStaticMeshCompilingManager::Get().FinishCompilation(Pending);}
+#endif
+      if(!Art||Art->GetPathName()!=Path||Art->IsCompiling()||!Art->bAllowCPUAccess||!Art->HasValidRenderData(true)||Art->GetStaticMaterials().Num()!=1||Art->GetMaterial(0)!=Mat)return false;
+      const auto& Part=MediumData.Part[V];uint32 Vertices=0;double MaxUV=0.,MaxBottom=0.;
+      if(!ReadNativeAlternativeBuffer<G::RootDenominator>(*Art,Part,Vertices,MaxUV,MaxBottom,.097751)||!MediumProjectedRoots(Part,FTransform::Identity))return false;
+      MediumMeshes[V].Reset(Art);
+      UE_LOG(LogTemp,Display,TEXT("STUDIO_MEDIUM_SWARD_BUFFER variant=%u triangles=%u vertices=%u roots=%u bottoms=%u original_ordinal_denominator=4096 corner_owner=1 uv_error_m=%.9f bottom_error_m=%.9f actual_cpu_render_buffer=1 source_root_separation_m=.008 optical_motion=0"),V,Part.Triangles,Vertices,unsigned(Part.Roots.size()),unsigned(Part.Roots.size()),MaxUV,MaxBottom);
+    }
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_MEDIUM_SWARD_BEGIN source=%s alternatives=2 near_units=%u near_roots=%u near_triangles=%u max_new_fit_per_refresh=1 max_new_draw_per_refresh=1 native_scale=1 original_canonical=1 no_far_replacement=1 optical_cover=0"),BermudaMediumSwardApproved::ReceiptSHA256,G::NearUnits,G::NearRoots,G::NearTriangles);
+    return true;
+}
+void FStudioBermudaTrial::RetireMedium(AActor& Owner,uint64 Id)
+{
+    if(auto* R=MediumResident.Find(Id)){bool Removed=false;if(auto* C=R->Component.Get()){const bool Registered=C->IsRegistered();C->ClearInstances();C->UnregisterComponent();Removed=Registered&&!C->IsRegistered()&&C->GetInstanceCount()==0;Owner.RemoveInstanceComponent(C);C->DestroyComponent();}
+      UE_LOG(LogTemp,Display,TEXT("STUDIO_MEDIUM_SWARD_RETIRE id=%016llx variant=%u actual=%d"),Id,R->Seat.Variant,int32(Removed));MediumResident.Remove(Id);MediumRootIndexDirty=true;}
+}
+bool FStudioBermudaTrial::RegisterMedium(AActor& Owner,UPrimitiveComponent& Surface,const Ecology::BermudaMicroPatch::Seat& S)
+{
+    namespace G=Ecology::BermudaMediumSwardPilot;
+    const auto Key=TileOf(S.Pose.X,S.Pose.Y);if(!Key.IsSet()||S.Variant>=G::Parts||MediumResident.Contains(S.Pose.Id)||!MediumMaterial.Get()||S.Pose.MaxResidualM>Ecology::BermudaSeat::RootResidualM)return false;
+    auto* Art=MediumMeshes[S.Variant].Get();if(!Art)return false;const auto& Part=MediumData.Part[S.Variant];if(S.Roots!=Part.Roots.size()||S.Triangles!=Part.Triangles)return false;
+    const double Start=FPlatformTime::Seconds();auto* Batch=NewObject<UInstancedStaticMeshComponent>(&Owner,NAME_None,RF_Transient|RF_DuplicateTransient);if(!Batch)return false;
+    Batch->SetupAttachment(&Surface);Owner.AddInstanceComponent(Batch);auto& Entry=MediumResident.Add(S.Pose.Id);Entry.Component=Batch;Entry.Seat=S;
+    Batch->ComponentTags.Add(TEXT("StudioMediumSwardVisualTrial"));Batch->ComponentTags.Add(FName(*FString::Printf(TEXT("StudioMediumSwardId_%016llx"),S.Pose.Id)));
+    Batch->SetStaticMesh(Art);Batch->SetMaterial(0,MediumMaterial.Get());Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);Batch->SetCollisionResponseToAllChannels(ECR_Ignore);Batch->SetCanEverAffectNavigation(false);Batch->SetGenerateOverlapEvents(false);Batch->SetCastShadow(true);Batch->SetEvaluateWorldPositionOffset(true);Batch->SetMobility(EComponentMobility::Movable);Batch->SetCullDistances(0,0);
+    const FTransform Desired=Pose(S.Pose);TArray<FTransform> Transforms;Transforms.Add(Desired);Batch->AddInstances(Transforms,false,false,false);Batch->RegisterComponent();FTransform Actual;
+    if(!Batch->IsRegistered()||Batch->GetInstanceCount()!=1||Batch->GetStaticMesh()!=Art||Batch->GetMaterial(0)!=MediumMaterial.Get()||Batch->GetCollisionEnabled()!=ECollisionEnabled::NoCollision||Batch->CanEverAffectNavigation()||Batch->GetGenerateOverlapEvents()||Batch->GetCollisionResponseToChannel(ECC_Pawn)!=ECR_Ignore||Batch->GetCollisionResponseToChannel(ECC_Visibility)!=ECR_Ignore||!Batch->GetInstanceTransform(0,Actual,false)||!Actual.Equals(Desired,.001)||!Actual.GetScale3D().Equals(FVector::OneVector,.00001)||!MediumProjectedRoots(Part,Actual))return false;
+    const auto Frame=Surface.GetComponentTransform();if(!Frame.GetScale3D().Equals(FVector::OneVector,.00001))return false;unsigned Rays=0;double MaxRay=0.;
+    for(const auto& Root:Part.Roots){const auto& P=Root.Local;for(const FVector& Q:{FVector(P.X*100.,P.Y*100.,0.),FVector(P.BottomX*100.,P.BottomY*100.,0.)}){
+        const FVector Point=Frame.TransformPosition(Actual.TransformPosition(Q));FHitResult Hit;
+        if(!Surface.LineTraceComponent(Hit,Point+FVector(0,0,20.),Point-FVector(0,0,20.),FCollisionQueryParams::DefaultQueryParam)||FVector::Dist(Hit.ImpactPoint,Point)>1.6)return false;
+        MaxRay=FMath::Max(MaxRay,FVector::Dist(Hit.ImpactPoint,Point));++Rays;}}
+    const auto& Root=Part.Roots[unsigned(S.Pose.Id%Part.Roots.size())].Local;const FVector QueryPoint=Frame.TransformPosition(Actual.TransformPosition(FVector(Root.BottomX*100.,Root.BottomY*100.,0.)));TArray<FOverlapResult> Hits;Owner.GetWorld()->OverlapMultiByChannel(Hits,QueryPoint+FVector(0,0,4.),FQuat::Identity,ECC_Pawn,FCollisionShape::MakeSphere(8.f));for(const auto& H:Hits)if(H.GetComponent()==Batch)return false;
+    const FVector Translation=Actual.GetTranslation();const FQuat Rotation=Actual.GetRotation();
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_MEDIUM_SWARD_TRANSFORM id=%016llx translation_cm=%.9f,%.9f,%.9f rotation=%.9f,%.9f,%.9f,%.9f actual_registered=1 scale=1"),S.Pose.Id,Translation.X,Translation.Y,Translation.Z,Rotation.X,Rotation.Y,Rotation.Z,Rotation.W);
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_MEDIUM_SWARD_INSTANCE tile=%d,%d id=%016llx variant=%u x_m=%.8f y_m=%.8f z_m=%.8f yaw=%.8f fit_max_m=%.8f roots=%u triangles=%u actual_nominal_bottom_rays=%u max_collision_ray_cm=%.6f query_hit=0 collision=0 nav=0 overlap=0 scale=1 exact_material=1 registration_ms=%.3f"),Key.GetValue().X,Key.GetValue().Y,S.Pose.Id,S.Variant,S.Pose.X,S.Pose.Y,S.Pose.Z,S.Pose.Yaw,S.Pose.MaxResidualM,S.Roots,S.Triangles,Rays,MaxRay,1000.*(FPlatformTime::Seconds()-Start));
+    MediumRootIndexDirty=true;return Rays==2*S.Roots;
+}
+bool FStudioBermudaTrial::AdvanceMedium(AActor& Owner,UPrimitiveComponent& Surface,FIntPoint Focus,const FVector2D& WalkerM)
+{
+    namespace G=Ecology::BermudaMediumSwardPilot;namespace M=Ecology::BermudaMicroPatch;
+    std::vector<M::Seat> Order,Chosen;for(const auto& Pair:MediumSeats){const auto D=Pair.Key-Focus;if(FMath::Max(FMath::Abs(D.X),FMath::Abs(D.Y))>1)continue;
+      for(const auto& S:Pair.Value){const bool Was=MediumResident.Contains(S.Pose.Id);if(std::hypot(S.Pose.X-WalkerM.X,S.Pose.Y-WalkerM.Y)<=(Was?ExitM:NearM))Order.push_back(S);}}
+    std::sort(Order.begin(),Order.end(),[&](const auto& A,const auto& B){const double DA=std::hypot(A.Pose.X-WalkerM.X,A.Pose.Y-WalkerM.Y),DB=std::hypot(B.Pose.X-WalkerM.X,B.Pose.Y-WalkerM.Y);return DA==DB?A.Pose.Id<B.Pose.Id:DA<DB;});
+    M::Budget Wanted{};for(const auto& S:Order){if(std::any_of(Chosen.begin(),Chosen.end(),[&](const auto& P){return std::hypot(P.Pose.X-S.Pose.X,P.Pose.Y-S.Pose.Y)<P.RadiusM+S.RadiusM;}))continue;if(M::Admit(Wanted,S,{G::NearUnits,G::NearTriangles,G::NearRoots}))Chosen.push_back(S);}
+    TSet<uint64> Desired;for(const auto& S:Chosen)Desired.Add(S.Pose.Id);TArray<uint64> Old;MediumResident.GetKeys(Old);for(uint64 Id:Old){const auto* R=MediumResident.Find(Id);const auto Target=std::find_if(Chosen.begin(),Chosen.end(),[&](const auto& S){return S.Pose.Id==Id;});if(!R||Target==Chosen.end()||R->Seat.Variant!=Target->Variant||!Pose(R->Seat.Pose).Equals(Pose(Target->Pose),.001))RetireMedium(Owner,Id);}
+    unsigned Newly=0;for(const auto& S:Chosen)if(!MediumResident.Contains(S.Pose.Id)){if(!RegisterMedium(Owner,Surface,S))return false;++Newly;break;}
+    M::Budget Actual{};for(const auto& Pair:MediumResident){const auto& S=Pair.Value.Seat;auto* Batch=Pair.Value.Component.Get();if(!Desired.Contains(Pair.Key)||!Batch||!Batch->IsRegistered()||Batch->GetInstanceCount()!=1||S.Pose.Id!=Pair.Key||!M::Admit(Actual,S,{G::NearUnits,G::NearTriangles,G::NearRoots}))return false;}
+    if(Actual.Units>Wanted.Units||Actual.Roots>Wanted.Roots||Actual.Triangles>Wanted.Triangles)return false;
+    if(MediumRootIndexDirty){const double Start=FPlatformTime::Seconds();Ecology::BermudaOrganicBeds::RootIndex Index;unsigned Count=0;
+      for(const auto& Pair:MediumResident){const auto& S=Pair.Value.Seat;auto* Batch=Pair.Value.Component.Get();FTransform T;if(!Batch||!Batch->GetInstanceTransform(0,T,false)||!MediumProjectedRoots(MediumData.Part[S.Variant],T,&Index))return false;Count+=2*S.Roots;}
+      if(Count!=2*Actual.Roots)return false;MediumRootIndexDirty=false;UE_LOG(LogTemp,Display,TEXT("STUDIO_MEDIUM_SWARD_ROOT_INDEX actual_instances=%u actual_nominal_bottom_points=%u root_separation_m=.008 across_resident_cells=1 actual_instance_transform=1 check_ms=%.3f"),Actual.Units,Count,1000.*(FPlatformTime::Seconds()-Start));}
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_MEDIUM_SWARD_RESIDENCY units=%u roots=%u triangles=%u desired=%u pending=%u new_draws=%u no_owner_mutation=1 optical_cover=0"),Actual.Units,Actual.Roots,Actual.Triangles,Wanted.Units,Wanted.Units-Actual.Units,Newly);
+    return true;
+}
+
 }

@@ -4,6 +4,7 @@
 #include "BermudaMicroPatch.h"
 #include "BermudaFeatheredBeds.h"
 #include "OpenBladeGap.h"
+#include "BermudaMediumSwardPilot.h"
 #include "UObject/StrongObjectPtr.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
@@ -47,6 +48,20 @@ private:
     unsigned VariantCount()const{return FeatheredBeds?Ecology::BermudaFeatheredBeds::Parts:Ecology::BermudaMicroPatch::Parts;}
     const Ecology::BermudaMicroPatch::SourcePart& ActivePart(unsigned V)const{return FeatheredBeds?FeatheredData.Mesh[V]:MicroData.Part[V];}
     bool BeginFeathered(const FString& Dir);
+    bool MediumSward=false;
+    Ecology::BermudaMediumSwardPilot::Source MediumData;
+    std::array<TStrongObjectPtr<UStaticMesh>,Ecology::BermudaMediumSwardPilot::Parts> MediumMeshes;
+    TStrongObjectPtr<UMaterialInterface> MediumMaterial;
+    TMap<FIntPoint,std::vector<Ecology::BermudaMediumSwardPilot::Candidate>> MediumCandidates;
+    TMap<FIntPoint,std::vector<Ecology::BermudaMicroPatch::Seat>> MediumSeats;
+    TMap<FIntPoint,TSet<uint64>> MediumTried;
+    struct FMediumResident {TWeakObjectPtr<UInstancedStaticMeshComponent> Component;Ecology::BermudaMicroPatch::Seat Seat;};
+    TMap<uint64,FMediumResident> MediumResident;
+    bool MediumRootIndexDirty=false;
+    bool BeginMedium(const FString& Dir);
+    void RetireMedium(AActor& Owner,uint64 Id);
+    bool RegisterMedium(AActor& Owner,UPrimitiveComponent& Surface,const Ecology::BermudaMicroPatch::Seat& Seat);
+    bool AdvanceMedium(AActor& Owner,UPrimitiveComponent& Surface,FIntPoint Focus,const FVector2D& WalkerM);
     bool OpenBlades=false;
     Ecology::OpenBladeGap::Source OpenData;
     std::array<TStrongObjectPtr<UStaticMesh>,Ecology::OpenBladeGap::Parts> OpenMeshes;
