@@ -3,6 +3,7 @@
 #include "../CoastField.h"
 #include "Engine/World.h"
 #include "StudioGroundLife.h"
+#include "StudioHanamiPetalGroundNative.h"
 #include "StudioDuffBedsScope.h"
 #include "ForestArtNative.h"
 #include "../Verdant/Zephyr/GroundContactUE.h"
@@ -32,6 +33,7 @@ struct FStudioGroundLife
     using Group=UHierarchicalInstancedStaticMeshComponent;
     using TileMap=TMap<FIntPoint,TUniquePtr<ForestArt::FNativeTile>>;
     Verdant::Zephyr::FGroundContact Contact;
+    Verdant::Zephyr::HanamiGround::FInitialGroundOwner HanamiPetals;
     TMap<FIntPoint,TArray<TWeakObjectPtr<Group>>> LitterGroups;
     TMap<unsigned,TStrongObjectPtr<UStaticMesh>> Palette;
     TWeakObjectPtr<UExplorerMotion> Observer;
@@ -46,6 +48,7 @@ struct FStudioGroundLife
 
     bool Begin(AIsland& Island,UMaterialInterface* Spray,USceneComponent& Surface)
     {
+        if(!HanamiPetals.Begin())return false;
         const TCHAR* Line=FCommandLine::Get();
         Audit=FApp::IsUnattended()&&FParse::Param(Line,TEXT("StudioGroundLifeWitness"))&&FParse::Param(Line,TEXT("WildwoodStudioProject"))&&FParse::Param(Line,TEXT("WaymarkTest"))&&FParse::Param(Line,TEXT("SaveToUserDir"))&&FParse::Param(Line,TEXT("RenderOffscreen"));
         FString UserDir;
@@ -176,11 +179,11 @@ struct FStudioGroundLife
         if(auto* Owned=LitterGroups.Find(Key))for(auto& Entry:*Owned)if(auto* G=Entry.Get())Groups.Add(G);
         Contact.ReleaseGroups(Groups);
         if(auto* Owned=LitterGroups.Find(Key))for(auto& Entry:*Owned)if(auto* G=Entry.Get())Destroy(G);
-        LitterGroups.Remove(Key);
+        LitterGroups.Remove(Key);HanamiPetals.Retire(Key);
     }
     void End()
     {
-        Contact.Release();
+        Contact.Release();HanamiPetals.End();
         for(auto& Pair:LitterGroups)for(auto& Entry:Pair.Value)if(auto* G=Entry.Get())Destroy(G);
         LitterGroups.Reset();Palette.Reset();if(auto* P=Dust.Get())Destroy(P);Dust.Reset();Observer.Reset();
         if(Audit)UE_LOG(LogTemp,Display,TEXT("STUDIO_LIFE_END active=%d resting=%d tiles=%d dust_owner=%d"),Contact.Active.Num(),Contact.Resting.Num(),LitterGroups.Num(),int32(Dust.IsValid()));
@@ -190,6 +193,7 @@ struct FStudioGroundLife
     void Tick(AIsland& Island,UPrimitiveComponent& Surface,const TileMap& Near,ACharacter& Walker,const Sample& Query,float Delta,double Now,double Wet,double Rain,const TArray<Group*>* TrialGroups=nullptr,const TileMap* Structural=nullptr)
     {
         Contact.Tick(Delta,Walker.GetActorLocation());
+        if(Structural)HanamiPetals.Tick(Island,Surface,Near,*Structural,Walker.GetActorLocation(),Query,Now);
         UExplorerMotion* Motion=Walker.FindComponentByClass<UExplorerMotion>();
         auto* Movement=Walker.GetCharacterMovement();
         if(!Motion||!Movement||!Walker.IsLocallyControlled()||Island.GetNetMode()!=NM_Standalone)return;

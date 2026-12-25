@@ -7,6 +7,7 @@
 #include "StudioMixedForestWalk.h"
 #include "StudioBiomePopulation.h"
 #include "HanamiFirstWalk.h"
+#include "HanamiMappedBiome.h"
 #include "Misc/FileHelper.h"
 #include "HAL/FileManager.h"
 #include "StudioAdaptiveField.h"
@@ -20,6 +21,7 @@
 #include "StudioArrivalPlan.h"
 #include "StudioRoute.h"
 #include "Engine/SkeletalMesh.h"
+#include "Engine/Texture2D.h"
 #include "StudioGroundNative.h"
 #include "StudioDuffBedsScope.h"
 #include "ForestArtNative.h"
@@ -65,6 +67,7 @@ struct FWildwoodStudioRun
 {
     WildwoodStudio::TerrainField Field;
     WildwoodStudio::BiomePopulation::Frozen Biome;
+    Unwritten::Hanami::Walk HanamiWalk;
     uint64 PopulationSeed=StudioSeed;
     WildwoodStudio::AdaptiveMesh Mesh;
     WildwoodStudio::ForestArt::CrownMetrics Crowns;
@@ -150,8 +153,9 @@ bool BeginBiomePopulation(FWildwoodStudioRun& Run,const UWorld* World,const Wild
 {
     const TCHAR* Args=FCommandLine::Get();FString HanamiValue;
     const bool HanamiStudy=FParse::Param(Args,TEXT("StudioHanamiSourceStudy"));
+    const bool HanamiNative=WildwoodStudio::HanamiYoshinoCommandScope();
     if(FParse::Value(Args,TEXT("StudioHanamiSourceStudy="),HanamiValue))return false;
-    if(!FParse::Param(Args,TEXT("StudioBiomePopulationTrial")))return !HanamiStudy;
+    if(!FParse::Param(Args,TEXT("StudioBiomePopulationTrial")))return !HanamiStudy&&!HanamiNative;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     FString Dir;
     if(!WildwoodStudio::Visiting(World)||WildwoodStudio::LocalPreviewRequested()||!FApp::IsUnattended()||
@@ -166,16 +170,38 @@ bool BeginBiomePopulation(FWildwoodStudioRun& Run,const UWorld* World,const Wild
     for(const TCHAR* Flag:{TEXT("StudioRockShelfReliefTrial"),TEXT("StudioRockShelfSiteWitness"),TEXT("StudioCanopyGroundResponse"),TEXT("StudioCanopyTransect"),TEXT("StudioGroundArtTrial"),TEXT("StudioGroundArtVariations"),TEXT("StudioGrassSwardPilot"),TEXT("StudioGrassSwardLush"),TEXT("StudioFernNaturalScale"),TEXT("StudioFernScaleReadback"),TEXT("StudioBermudaNearTrial"),TEXT("StudioBermudaMicroPacking"),TEXT("StudioBermudaOrganicBeds"),TEXT("StudioBermudaFeatheredBeds"),TEXT("StudioOpenBladeGap"),TEXT("StudioBermudaMediumSward"),TEXT("StudioBermudaConformingSward"),TEXT("StudioVendorGrassTrial"),TEXT("StudioSlopePockets"),TEXT("StudioSlopeShelves"),TEXT("StudioMossColonies"),TEXT("StudioLitterDrifts"),TEXT("StudioGroundWetFilmTrial"),TEXT("StudioGroundEcologyV2"),TEXT("StudioGroundEcologyV3"),TEXT("StudioSteepSlopeMaterial"),TEXT("StudioSteepSlopeMaterialV2"),TEXT("StudioSteepSlopeMaterialV3"),TEXT("StudioCC0AssetsReview"),TEXT("StudioLeafTintWitness"),TEXT("StudioSurfaceReadback"),TEXT("StudioTemporal1600"),TEXT("StudioMaterialMatched")})
         if(FParse::Param(Args,Flag))return false;
     FString LeafEndpoint;if(FParse::Value(Args,TEXT("StudioLeafTintEndpoint="),LeafEndpoint))return false;
-    if(HanamiStudy){
+    if(HanamiStudy||HanamiNative){
         // Source-terrain study only. Existing population owner has no admitted
         // native Yoshino forms yet; do not call this a visible cherry biome.
-        if(!FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-Biome-HanamiSource-"))||
+        if(!FPaths::GetCleanFilename(Dir).StartsWith(HanamiNative?TEXT("WayfinderTest-Studio-Coverage-Biome-HanamiNative-"):TEXT("WayfinderTest-Studio-Coverage-Biome-HanamiSource-"))||
            FParse::Param(Args,TEXT("StudioPveGapSurvey"))||FParse::Param(Args,TEXT("StudioDuffHabitatOpticsWitness"))||
            FParse::Param(Args,TEXT("StudioWaveActionPreview"))||FParse::Param(Args,TEXT("StudioShrubPopulationTrial")))return false;
-        const auto Walk=Unwritten::Hanami::Discover(Spec,[&](double X,double Y){return Run.Field.SampleMesh(X,Y,1.);});
-        const auto Data=Unwritten::Hanami::AuthorRecipe(Spec,Walk);
-        if(!Data||!Run.Biome.Begin(*Data,Spec)){UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_SOURCE_HOLD no compatible source-terrain stream approach and grove"));return false;}
+        const auto Sample=[&](double X,double Y){return Run.Field.SampleMesh(X,Y,1.);};
+        Unwritten::Hanami::Walk Walk;std::optional<WildwoodStudio::BiomeRecipe::Recipe> Data;
+        if(HanamiNative){
+            // Geography owner is shared Studio TerrainField, versioned; map
+            // defines ecology only. No biome-specific terrain or scatter here.
+            const auto& Layout=Run.Field.GetRosewaterLayout();
+            const auto PhysicalWalk=WildwoodStudio::Rosewater::FindWalk(Layout,Sample);
+            const auto Point=[](const WildwoodStudio::Rosewater::Point& P){return Unwritten::Hanami::Point{P.X,P.Y,P.Z};};
+            Walk.Approach=Point(PhysicalWalk.Approach);Walk.Grove=Point(PhysicalWalk.Grove);Walk.Bank=Point(PhysicalWalk.Bank);Walk.WetReach=Point(PhysicalWalk.WetReach);
+            Walk.Meadow=Point(PhysicalWalk.Meadow);Walk.Found=PhysicalWalk.Found;Walk.MeadowFound=PhysicalWalk.MeadowFound;
+            Unwritten::Hanami::RegionAnchors Anchors;Anchors.First=Walk;
+            Anchors.IslandCrown=Point(Layout.IslandCrown);Anchors.Ridge=Point(Layout.Ridge);
+            const auto Island=Sample(Anchors.IslandCrown.X,Anchors.IslandCrown.Y),Ridge=Sample(Anchors.Ridge.X,Anchors.Ridge.Y),Lake=Sample(Layout.LakeCenter.X,Layout.LakeCenter.Y);
+            Anchors.ActualIslandDry=Unwritten::Hanami::Dry(Island);
+            Anchors.ActualRidgeDry=Unwritten::Hanami::Dry(Ridge);
+            const auto OutletLocal=Layout.Local(Layout.OutletSill.X,Layout.OutletSill.Y);
+            for(double Offset:{6.,-6.,9.,-9.,12.,-12.}){const auto Q=Layout.World(OutletLocal.X+Offset,OutletLocal.Y);const auto Surface=Sample(Q.X,Q.Y);if(Unwritten::Hanami::Dry(Surface)){Anchors.OutletBank={Q.X,Q.Y,Surface.HeightM};Anchors.ActualOutletDry=true;break;}}
+            if(!Layout.Valid||!Walk.Found||!Lake.Valid||!Lake.Pond||!Lake.Wet||Lake.WaterDepthM<=.08||!Anchors.ActualIslandDry)return false;
+            Data=Unwritten::Hanami::AuthorRosewaterMap(Spec,Anchors,Sample);
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_GEOGRAPHY_PLAN revision=%u layout_seed=%016llx lake_center=%.6f,%.6f lake_depth_m=%.6f lake_stage_m=%.6f island=%.6f,%.6f island_dry_sample=1 ridge_dry_sample=%d outlet_dry_sample=%d falls_top=%.6f,%.6f falls_foot=%.6f,%.6f native_collision_pending=1 lake_qualified=0 island_qualified=0"),Spec.Version,Spec.Seed,Layout.LakeCenter.X,Layout.LakeCenter.Y,Lake.WaterDepthM,Lake.WaterSurfaceM,Anchors.IslandCrown.X,Anchors.IslandCrown.Y,int32(Anchors.ActualRidgeDry),int32(Anchors.ActualOutletDry),Layout.FallsTop.X,Layout.FallsTop.Y,Layout.FallsFoot.X,Layout.FallsFoot.Y);
+        }else{
+            Walk=Unwritten::Hanami::Discover(Spec,Sample);Data=Unwritten::Hanami::AuthorRecipe(Spec,Walk);
+        }
+        if(!Data||!Run.Biome.Begin(*Data,Spec,HanamiNative?Unwritten::Hanami::YoshinoLineage:0u)){UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_SOURCE_HOLD no compatible source-terrain stream approach and grove"));return false;}
         Run.PopulationSeed=Run.Biome.Seed(Spec.Seed);
+        if(HanamiNative){Run.HanamiWalk=Walk;UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_NATIVE_PLAN approach=%.6f,%.6f grove=%.6f,%.6f bank=%.6f,%.6f wet=%.6f,%.6f meadow=%d geography=rosewater_lake_candidate lake_qualified=0 island_qualified=0 petals_qualified=0"),Walk.Approach.X,Walk.Approach.Y,Walk.Grove.X,Walk.Grove.Y,Walk.Bank.X,Walk.Bank.Y,Walk.WetReach.X,Walk.WetReach.Y,int32(Walk.MeadowFound));return true;}
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SOURCE_STUDY recipe=%s fingerprint=%016llx population_seed=%016llx terrain_seed=%016llx approach_m=%.3f,%.3f grove_m=%.3f,%.3f bank_m=%.3f,%.3f water_m=%.3f,%.3f meadow=%d lineage=%u native_cherry_assets=0 native_walk_qualified=0 lake_qualified=0 island_qualified=0 petals=0 release=0"),UTF8_TO_TCHAR(Data->Name.c_str()),static_cast<uint64>(Run.Biome.Fingerprint()),Run.PopulationSeed,Spec.Seed,Walk.Approach.X,Walk.Approach.Y,Walk.Grove.X,Walk.Grove.Y,Walk.Bank.X,Walk.Bank.Y,Walk.WetReach.X,Walk.WetReach.Y,int32(Walk.MeadowFound),Unwritten::Hanami::YoshinoLineage);
         UE_LOG(LogTemp,Display,TEXT("STUDIO_BIOME_POPULATION recipe=%s fingerprint=%016llx population_seed=%016llx terrain_seed=%016llx regions=%llu mature_palette=spruce_conifer,aspen_pioneer hardwood_unbound=1 wetwood_mature_unbound=1 signature_assets_unbound=1 disposable=1"),UTF8_TO_TCHAR(Data->Name.c_str()),static_cast<uint64>(Run.Biome.Fingerprint()),Run.PopulationSeed,Spec.Seed,static_cast<uint64>(Data->Size));
         return true;
@@ -257,6 +283,14 @@ bool ClearStudioArt(const FWildwoodStudioRun& Run,const WildwoodStudio::ForestAr
     if(Delta.SizeSquared()<=FMath::Square(2.+P.HeelRadiusM))return false;
     // New physical ecology parents may not obstruct the already-qualified
     // scenic arrival heading. Low rooted foliage remains freely walkable.
+    if(Run.HanamiWalk.Found&&(P.Interaction==Contact::Trunk||P.Interaction==Contact::Obstacle)){
+        const auto NearSegment=[&](const Unwritten::Hanami::Point& A,const Unwritten::Hanami::Point& B){
+            const FVector2D Start(A.X,A.Y),Direction(B.X-A.X,B.Y-A.Y),V=FVector2D(P.X,P.Y)-Start;
+            const double Q=FMath::Clamp(FVector2D::DotProduct(V,Direction)/Direction.SizeSquared(),0.,1.);
+            return (V-Q*Direction).SizeSquared()<FMath::Square(.90+P.HeelRadiusM);
+        };
+        if(NearSegment(Run.HanamiWalk.Approach,Run.HanamiWalk.Grove)||NearSegment(Run.HanamiWalk.Grove,Run.HanamiWalk.Bank))return false;
+    }
     if((Ecological(P.Group)||P.Kind==Role::OakCohort)&&(P.Interaction==Contact::Trunk||P.Interaction==Contact::Obstacle)){
         const double Yaw=FMath::DegreesToRadians(Run.SpawnYaw);const FVector2D Forward(FMath::Cos(Yaw),FMath::Sin(Yaw));
         const double Along=FVector2D::DotProduct(Delta,Forward),Across=FMath::Abs(Forward.X*Delta.Y-Forward.Y*Delta.X);
@@ -504,6 +538,7 @@ bool AIsland::BuildStudio()
     Spec.ReliefM=84.;Spec.MicroReliefM=.42;Spec.FineReliefM=.055;
     const bool RockShelfTrial=FParse::Param(FCommandLine::Get(),TEXT("StudioRockShelfReliefTrial"));
     if(RockShelfTrial)Spec.Version=WildwoodStudio::RockShelfTerrainVersion;
+    if(WildwoodStudio::HanamiYoshinoCommandScope()){if(RockShelfTrial)return false;Spec.Version=WildwoodStudio::RosewaterTerrainVersion;Spec.Seed=0x48414e414d493031ull;}
     if(!Run.Field.Build(Spec)||!BeginBiomePopulation(Run,GetWorld(),Spec))return false;
     // Exact scanned ground material admission. Never use the old procedural
     // floor, vertex tint or a placeholder when the private package is absent.
@@ -547,6 +582,7 @@ bool AIsland::BuildStudio()
     if(!Run.WindMode.Begin(*GetWorld()))return false;
     FString CrownError;
     if(!WildwoodStudio::ForestArt::MeasureNativeCrowns(Run.Crowns,CrownError,Run.WindMode)){UE_LOG(LogTemp,Error,TEXT("STUDIO_ART crown admission failed: %s"),*CrownError);Run.WindMode.End();return false;}
+    if(Run.HanamiWalk.Found&&!Run.Crowns.Yoshino)return false;
     if(!Run.ShrubPopulation.Begin(*this,Run.Crowns.CC0Production)){UE_LOG(LogTemp,Error,TEXT("STUDIO_SHRUB_POPULATION_FAIL exact private variant approval, scope or graph unavailable"));return false;}
     if(!Run.BermudaTrial.Begin(*this,Run.Crowns.CC0Production)){UE_LOG(LogTemp,Error,TEXT("STUDIO_BERMUDA_FAILED exact private approval, scope or asset/render UV unavailable"));return false;}
 #if UE_BUILD_DEVELOPMENT && !WITH_EDITOR
@@ -555,7 +591,7 @@ bool AIsland::BuildStudio()
         if(!WildwoodStudio::ForestArt::VerifyPrivateCookedPalette(PaletteError)){UE_LOG(LogTemp,Error,TEXT("STUDIO_ART cooked admission failed: %s"),*PaletteError);return false;}
     }
 #endif
-    Recipe.Seed=int32(StudioSeed&0x7fffffffu);Recipe.Radius=float(StudioExtent);Recipe.Relief=float(Spec.ReliefM);Recipe.ForestVersion=0;Recipe.BankEdition=0;
+    Recipe.Seed=int32(Spec.Seed&0x7fffffffu);Recipe.Radius=float(StudioExtent);Recipe.Relief=float(Spec.ReliefM);Recipe.ForestVersion=0;Recipe.BankEdition=0;
     TArray<FVector> Pos,Normals;TArray<FVector2D> UV,Metres;
     const bool LayeredGround=WildwoodStudio::LocalPreviewEnabled(GetWorld())||FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioGroundTrial"));
     TArray<FLinearColor> Colors;TArray<int32> Triangles;TArray<FProcMeshTangent> Tangents;
@@ -586,7 +622,9 @@ bool AIsland::BuildStudio()
     // sample authority as rendering and collision; no authored clearing or
     // changed geography selected just for favorable screenshots.
     const auto ArrivalSample=[&](double X,double Y){return PopulationSite(Run,X,Y);};
-    const auto Arrival=WildwoodStudio::RankStudioArrival(Run.PopulationSeed,ArrivalSample,Run.Crowns,176,Run.Biome.Active());
+    WildwoodStudio::ArrivalPlan Arrival;
+    if(Run.HanamiWalk.Found){const auto& W=Run.HanamiWalk;Arrival.Valid=true;Arrival.X=W.Approach.X;Arrival.Y=W.Approach.Y;Arrival.Height=W.Approach.Z;Arrival.Score=0.;Arrival.YawDegrees=FMath::RadiansToDegrees(FMath::Atan2(W.Grove.Y-W.Approach.Y,W.Grove.X-W.Approach.X));}
+    else Arrival=WildwoodStudio::RankStudioArrival(Run.PopulationSeed,ArrivalSample,Run.Crowns,176,Run.Biome.Active());
     if(!Arrival.Valid)return false;
     Run.SpawnM=FVector2D(Arrival.X,Arrival.Y);Run.SpawnYaw=Arrival.YawDegrees;
     UE_LOG(LogTemp,Display,TEXT("STUDIO_ARRIVAL_PLAN scenic=%d xy_m=%.2f,%.2f height_m=%.3f heading=%.2f mature_near=%d mature_ahead=%d rooted_ahead=%d species_ahead=%d score=%.4f"),
@@ -662,7 +700,7 @@ bool AIsland::BuildStudio()
         int32(HydraulicRoles.OrdinaryIndices.size()/3),HydraulicRoles.RapidFaceCount,HydraulicRoles.RapidEdgeFaceCount,HydraulicRoles.RapidAreaM2,HydraulicRoles.RapidEdgeAreaM2,
         HydraulicRoles.UnsupportedFaceCount,HydraulicRoles.UnsupportedSteepAreaM2,HydraulicRoles.MaxRapidWidthM,HydraulicRoles.MaxRapidActualWidthM,HydraulicRoles.MaxRapidEdgeOvershootM,HydraulicRoles.MaxRapidCrossGrade,HydraulicRoles.MaxRapidGrade);
     const FIntPoint Key=TileAt(Run.SpawnM);
-    if(Surface){const bool GroundLifeReady=Run.GroundLife.Begin(*this,SprayMaterial,*Surface);if(Run.GroundLife.Duff&&!GroundLifeReady)return false;}
+    if(Surface){const bool GroundLifeReady=Run.GroundLife.Begin(*this,SprayMaterial,*Surface);if((Run.GroundLife.Duff||Run.GroundLife.HanamiPetals.Requested)&&!GroundLifeReady)return false;}
     if(!Run.PhotoRelief.Begin(*this,*ForestSoil))return false;
     const double ArtStarted=FPlatformTime::Seconds();
     // Native assets in the arrival's nearest tiles must all be admitted. No
@@ -675,7 +713,7 @@ bool AIsland::BuildStudio()
     Ready=true;
     UE_LOG(LogTemp,Display,TEXT("STUDIO_WORLD_TIMING prepare_ms=%.3f physical_mesh_cook_register_ms=%.3f initial_art_ms=%.3f total_ms=%.3f"),1000.*(CollisionStarted-EntryStarted),1000.*(CollisionFinished-CollisionStarted),1000.*(FPlatformTime::Seconds()-ArtStarted),1000.*(FPlatformTime::Seconds()-EntryStarted));
     UE_LOG(LogTemp,Display,TEXT("STUDIO_WORLD ready=1 version=2 seed=%016llx digest=%08x mesh_vertices=%d triangles=%d water_triangles=%d arrival_m=%.1f,%.1f exact_scan=1"),
-        StudioSeed,Digest,Pos.Num(),Triangles.Num()/3,HydraulicSubmittedFaces,Run.SpawnM.X,Run.SpawnM.Y);
+        Spec.Seed,Digest,Pos.Num(),Triangles.Num()/3,HydraulicSubmittedFaces,Run.SpawnM.X,Run.SpawnM.Y);
     return true;
 }
 bool AIsland::StudioGround(const FVector& WorldPosition,double& Height,FCoastalWater* Contact,FVector* Normal) const
@@ -709,6 +747,12 @@ bool AIsland::StudioGroundTextureReadback(const FString& Stage,bool Log) const
     }
 #endif
     bool ReadyGround=WildwoodStudio::GroundTextureReadback(Surface->GetMaterial(0),Stage,Log);
+    if(Stage.StartsWith(TEXT("HanamiStation"))&&StudioRun->GroundLife.HanamiPetals.Requested){
+        const auto* PC=GetWorld()->GetFirstPlayerController();const auto* Pawn=PC?PC->GetPawn().Get():nullptr;
+        if(!Pawn||StudioRun->GroundLife.HanamiPetals.Failed)return false;
+        const FVector Local=Surface->GetComponentTransform().InverseTransformPosition(Pawn->GetActorLocation())*.01;
+        ReadyGround&=StudioRun->GroundLife.HanamiPetals.ReadyAt(TileAt(FVector2D(Local.X,Local.Y)));
+    }
     if(FParse::Param(FCommandLine::Get(),TEXT("StudioGroundWetFilmWitness"))){
         const bool bWetFilmTrial=FParse::Param(FCommandLine::Get(),TEXT("StudioGroundWetFilmTrial"));
         const auto* WeatherClock=GetWorld()->GetGameState();
@@ -1051,7 +1095,14 @@ bool AIsland::StudioCanopyTransectPlans(TArray<FStudioCanopyTransectCandidate>& 
 namespace MW=WildwoodStudio::MixedWalk;
 bool AIsland::StudioMixedWalkPlans(TArray<FStudioMixedWalkRoute>& Out) const
 {
-    Out.Reset();if(!StudioRun||!Ready||!WildwoodStudio::OakCohortCommandScope()||!StudioRun->Crowns.OakCohort)return false;
+    Out.Reset();if(!StudioRun||!Ready)return false;
+    if(WildwoodStudio::HanamiYoshinoCommandScope()){
+        const auto& W=StudioRun->HanamiWalk;if(!W.Found||!StudioRun->Crowns.Yoshino)return false;
+        FStudioMixedWalkRoute R;R.Points.Add(FVector2D(W.Approach.X,W.Approach.Y));R.Points.Add(FVector2D(W.Grove.X,W.Grove.Y));R.Points.Add(FVector2D(W.Bank.X,W.Bank.Y));R.Points.Add(FVector2D(W.Grove.X,W.Grove.Y));R.Points.Add(FVector2D(W.Approach.X,W.Approach.Y));
+        for(int32 I=1;I<R.Points.Num();++I)R.Length+=FVector2D::Distance(R.Points[I-1],R.Points[I]);
+        Out.Add(MoveTemp(R));return true;
+    }
+    if(!WildwoodStudio::OakCohortCommandScope()||!StudioRun->Crowns.OakCohort)return false;
     const auto& Run=*StudioRun;using namespace WildwoodStudio::ForestArt;
     const auto Sample=[&](double X,double Y){return PopulationSite(Run,X,Y);};
     const auto Habitat=[&](MW::Point P){const auto H=Sample(P.X,P.Y);
@@ -1085,21 +1136,62 @@ bool AIsland::StudioMixedWalkPlans(TArray<FStudioMixedWalkRoute>& Out) const
 }
 bool AIsland::StudioMixedWalkWitness(const FVector2D& LocalM,int32 SampleIndex) const
 {
-    if(!StudioRun||!Ready||!WildwoodStudio::OakCohortCommandScope())return false;
+    const bool Hanami=WildwoodStudio::HanamiYoshinoCommandScope();
+    if(!StudioRun||!Ready||(!Hanami&&!WildwoodStudio::OakCohortCommandScope()))return false;
     int32 Near=0,Far=0;if(!StudioCoverageResident(LocalM,Near,Far))return false;
     const auto& Run=*StudioRun;const auto H=ArtSite(Run,LocalM.X,LocalM.Y);if(!H.Valid||H.Wet||H.Channel||H.WaterDepthM>.001)return false;
-    const auto K=TileAt(LocalM);unsigned Oaks=0,Props=0;double NearestOak=1.e9;TMap<FString,int32> Sources;
+    if(Hanami&&SampleIndex==2){
+        const auto& Layout=Run.Field.GetRosewaterLayout();
+        // Read the actual registered water section and terrain collision from
+        // the shared native witness. No independent landscape or fake stage.
+        const auto Water=[&](const WildwoodStudio::Rosewater::Point& P,const TCHAR* Label){FStudioCoveragePoint Q;Q.LocalM=FVector2D(P.X,P.Y);return StudioHydraulicWaterWitness(Q,Label);};
+        if(!Water(Layout.LakeCenter,TEXT("HanamiLakeCenter"))||!Water(Layout.FallsTop,TEXT("HanamiFallsTop"))||!Water(Layout.FallsFoot,TEXT("HanamiFallsFoot"))||!Water(Layout.OutletSill,TEXT("HanamiOutlet"))||
+           !Water({LocalM.X,LocalM.Y,H.HeightM},TEXT("HanamiBank")))return false;
+        const auto Seat=[&](const WildwoodStudio::Rosewater::Point& P,const TCHAR* Label){
+            const auto Q=Run.Mesh.Query(P.X,P.Y);if(!Q.Valid||Q.Wet||Q.DepthM>.001||!Surface)return false;
+            const FVector Floor=GetActorTransform().TransformPosition(FVector(P.X*100.,P.Y*100.,Q.HeightM*100.));FHitResult Hit;
+            if(!Surface->LineTraceComponent(Hit,Floor+FVector(0,0,200.),Floor-FVector(0,0,200.),FCollisionQueryParams::DefaultQueryParam)||Hit.GetComponent()!=Surface.Get())return false;
+            const double Delta=FVector::Dist(Floor,Hit.ImpactPoint);FCoastalWater Contact{};double GroundCm=0.;
+            if(Delta>1.5||!StudioGround(Floor,GroundCm,&Contact,nullptr)||Contact.Valid||FMath::Abs(GroundCm-Q.HeightM*100.)>1.5)return false;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_DRY_GEOGRAPHY scene=%s xy_m=%.6f,%.6f height_m=%.6f error_cm=%.6f actual_collision=1 actual_dry=1 access_qualified=0"),Label,P.X,P.Y,Q.HeightM,Delta);return true;};
+        if(!Seat(Layout.IslandCrown,TEXT("IslandCrown")))return false;
+        const auto Top=Run.Mesh.Query(Layout.FallsTop.X,Layout.FallsTop.Y),Foot=Run.Mesh.Query(Layout.FallsFoot.X,Layout.FallsFoot.Y);
+        if(!Top.Valid||!Foot.Valid||!Top.Wet||!Foot.Wet||Top.WaterM-Foot.WaterM<5.)return false;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_WATER_HEAD top_m=%.6f foot_m=%.6f head_m=%.6f actual_contact=1 flow_solved=0"),Top.WaterM,Foot.WaterM,Top.WaterM-Foot.WaterM);
+    }
+    const auto K=TileAt(LocalM);unsigned Oaks=0,Props=0;double NearestOak=1.e9;TMap<FString,int32> Sources;TMap<FString,UTexture2D*> CherryTextures;
     for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X){
         const auto Cell=K+FIntPoint(X,Y);const auto* N=Run.NearTiles.Find(Cell);const auto* F=Run.CanopyTiles.Find(Cell);
         if(!N||!F||!N->IsValid()||!F->IsValid())return false;
         for(const auto& W:(**F).Components){
             auto* C=Cast<UInstancedSkinnedMeshComponent>(W.Get());if(!C||!C->IsRegistered()||!C->ComponentHasTag(TEXT("StudioNativeTree"))||!C->GetSkinnedAsset())continue;
             Sources.FindOrAdd(C->GetSkinnedAsset()->GetPathName())+=C->GetInstanceCount();
+            if(Hanami&&CherryTextures.IsEmpty()&&C->GetSkinnedAsset()->GetPathName().EndsWith(TEXT("SK_Yoshino_Cherry_01_A.SK_Yoshino_Cherry_01_A"))){
+                const auto* Mesh=Cast<USkeletalMesh>(C->GetSkinnedAsset());if(!Mesh)return false;
+                for(const auto& Slot:Mesh->GetMaterials())if(auto* Material=Slot.MaterialInterface.Get()){
+                    TArray<UTexture*> Used;Material->GetUsedTextures(Used);
+                    for(auto* T:Used)if(auto* Tex=Cast<UTexture2D>(T)){const FString Path=Tex->GetPathName();
+                        if(Path.StartsWith(TEXT("/Game/Megaplant_Library/Tree_Yoshino_Cherry/"))&&Path.Contains(TEXT("T_Yoshino_Cherry_01_")))CherryTextures.FindOrAdd(Path)=Tex;}
+                }
+            }
         }
-        for(const auto& Item:(**F).SeatedItems)if(Item.Kind==WildwoodStudio::ForestArt::Role::OakCohort){
+        for(const auto& Item:(**F).SeatedItems)if(Item.Kind==(Hanami?WildwoodStudio::ForestArt::Role::Yoshino:WildwoodStudio::ForestArt::Role::OakCohort)){
             if(!Item.Component.IsValid()||!Item.PhysicalCollider.IsValid())return false;
             const auto P=GetActorTransform().InverseTransformPosition(Item.InitialHeelWorld)*.01;NearestOak=FMath::Min(NearestOak,FVector2D::Distance(LocalM,FVector2D(P.X,P.Y)));++Oaks;}
         Props+=unsigned((**N).SeatedItems.Num());
+    }
+    if(Hanami){
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_RESIDENT station=%d cherry_count=%u nearest_cherry_m=%.6f near=%d far=%d"),SampleIndex,Oaks,NearestOak,Near,Far);
+        if(Run.GroundLife.HanamiPetals.Requested){const auto& Petals=Run.GroundLife.HanamiPetals;if(!Petals.ReadyAt(K))return false;unsigned Count=0;for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X)Count+=Petals.CountAt(K+FIntPoint(X,Y));
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PETAL_STATION station=%d local=%u near=%u initial_game_prior=1 airborne=0 optical_pending=1"),SampleIndex,Petals.CountAt(K),Count);}
+        if(Oaks){
+            if(CherryTextures.Num()!=4)return false;
+            for(const auto& Pair:CherryTextures){
+                const auto* Tex=Pair.Value;const bool Valid=Tex&&Tex->GetResource()&&!Tex->IsDefaultTexture()&&Tex->GetNumMips()>0&&Tex->GetNumResidentMips()>0;
+                if(!Valid)return false;const auto Size=Tex->GetImportedSize();
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_TEXTURE station=%d path=%s imported=%dx%d platform=%dx%d resident=%d available=%d default=0 actual_bound=1 fully=%d forced=0"),SampleIndex,*Pair.Key,Size.X,Size.Y,Tex->GetSizeX(),Tex->GetSizeY(),Tex->GetNumResidentMips(),Tex->GetNumMips(),int32(Tex->GetNumResidentMips()==Tex->GetNumMips()));
+            }
+        }
     }
     for(const auto& Pair:Sources)UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_SOURCE eye_station=%d source=%s instances=%d actual_registered=1"),SampleIndex,*Pair.Key,Pair.Value);
     UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_RESIDENT station=%d xy=%.6f,%.6f near=%d far=%d source_count=%d oak_count=%u nearest_oak_m=%.6f near_seated=%u habitat_canopy=%.6f moisture=%.6f ground=1 optical_visibility=0"),SampleIndex,LocalM.X,LocalM.Y,Near,Far,Sources.Num(),Oaks,NearestOak,Props,H.CanopyPotential,H.Moisture);
@@ -1539,7 +1631,7 @@ bool AIsland::StudioMacroLighting(TArray<double>& Out) const
     }
 #endif
     FString ShrubDir;const bool ShrubOptical=WildwoodStudio::ShrubOptical::Scope(*const_cast<AIsland*>(this),ShrubDir);
-    if(!BermudaOptical&&!ShrubOptical&&!FParse::Param(Args,TEXT("StudioGroundAccentMotion"))&&!FParse::Param(Args,TEXT("StudioCanopyTransect")))return false;
+    if(!BermudaOptical&&!ShrubOptical&&!WildwoodStudio::HanamiYoshinoCommandScope()&&!FParse::Param(Args,TEXT("StudioGroundAccentMotion"))&&!FParse::Param(Args,TEXT("StudioCanopyTransect")))return false;
     const auto Ang=Sun->GetComponentRotation();const double Now=GetWorld()->GetTimeSeconds();
     Out={Ang.Pitch,Ang.Yaw,Ang.Roll,Sun->Intensity,Sun->Temperature,Fill->Intensity,Mist->FogDensity,Mist->StartDistance,
         DaylightWeight(),RainStrength(Now),GroundWetness(Now)};
@@ -1586,7 +1678,11 @@ bool AIsland::StudioHydraulicWaterWitness(const FStudioCoveragePoint& Point,cons
         return true;
     };
     const bool First=FCString::Strcmp(Scene,TEXT("Forest"))==0;
-    if(!Read(Scene,Point.LocalM,First))return false;
+    const bool HanamiLake=WildwoodStudio::HanamiYoshinoCommandScope()&&FCString::Strcmp(Scene,TEXT("HanamiLakeCenter"))==0;
+    if(!Read(Scene,Point.LocalM,First||HanamiLake))return false;
+    if(WildwoodStudio::HanamiYoshinoCommandScope()&&(HanamiLake||FCString::Strcmp(Scene,TEXT("HanamiFallsTop"))==0||FCString::Strcmp(Scene,TEXT("HanamiFallsFoot"))==0||FCString::Strcmp(Scene,TEXT("HanamiOutlet"))==0)){
+        const auto Q=Run.Mesh.Query(Point.LocalM.X,Point.LocalM.Y);if(!Q.Valid||!Q.Wet||Q.DepthM<=.025)return false;
+    }
     if(FCString::Strcmp(Scene,TEXT("Shore"))==0){
         bool SeaWet=false;const FVector2D Dir(FMath::Cos(FMath::DegreesToRadians(Point.LookYaw)),FMath::Sin(FMath::DegreesToRadians(Point.LookYaw)));
         for(double D:{2.,4.,6.,8.}){

@@ -20,7 +20,7 @@ using Verdant::Lantern::Rules::Mix;
 using Verdant::Lantern::Rules::Unit;
 inline constexpr double TileM=16., PatchStepM=4.5, CanopyStepM=6.2, Pi=3.141592653589793;
 inline constexpr unsigned TileBudget=320, CanopyBudget=12;
-enum class Role:unsigned char { Spruce,Aspen,SpruceYoung,AspenYoung,Fern,Grass,Flower,Moss,Stone,Root,Deadwood,Stump,Cliff,AlderYoung,ShrubMiddle,ShrubFringe,Nettle,LivingMoss,ScanDeadfall,ScanRoot,GroundBranch,GroundTuft,GroundCelandine,OakCohort,Count };
+enum class Role:unsigned char { Spruce,Aspen,SpruceYoung,AspenYoung,Fern,Grass,Flower,Moss,Stone,Root,Deadwood,Stump,Cliff,AlderYoung,ShrubMiddle,ShrubFringe,Nettle,LivingMoss,ScanDeadfall,ScanRoot,GroundBranch,GroundTuft,GroundCelandine,OakCohort,Yoshino,Count };
 enum class Assembly:unsigned char { Canopy,FernBed,Deadfall,Regrowth,RockRidge,EdgeMeadow,GroundMass,TrunkGrove,GapSuccession,LargeDeadfall,RiverShelf,RockCompanion,CC0Visual,Midstory,Bedrock,Scree,GroundAccent,GrassSward };
 enum class Contact:unsigned char { None,Rooted,Trunk,Obstacle };
 enum class GeologyBand:unsigned char { None,Outcrop,SteepOutcrop,Shoulder,Companion,Scree };
@@ -31,7 +31,7 @@ struct BiomeTargets
 {
     bool Active=false;
     double Conifer=0.,Hardwood=0.,Pioneer=0.,Wetwood=0.,Density=0.,Closure=0.,Age=0.;
-    double Shrub=0.,Grass=0.,Fern=0.,Moss=0.,Litter=0.,Deadwood=0.,SignatureUnbound=0.;
+    double Shrub=0.,Grass=0.,Fern=0.,Moss=0.,Litter=0.,Deadwood=0.,SignatureUnbound=0.,YoshinoShare=0.,Flower=-1.; // negative = legacy map grammar; non-negative = explicit floral habitat
 };
 struct Site
 {
@@ -59,6 +59,7 @@ struct Placement
     double GrassSwardLight=-1.; // separate optional coverage layer, not ground mass opportunity
     double GroundCanopyLight=-1.; // optional actual planned crown response witness
     double OakProxyRadiusM=0.,OakProxyHalfHeightM=0.; // only exact native reviewed wood profile
+    double YoshinoProxyRadiusM=0.,YoshinoProxyHalfHeightM=0.;
     bool operator==(const Placement&)const=default;
 };
 // Measured native horizontal source extents (geometric mean of X/Y, metres).
@@ -84,6 +85,7 @@ struct CrownMetrics
     bool FernNaturalScale=false; // isolated visual trial, never ordinary settings
     bool CanopyGroundResponse=false; // private A/B, never ordinary field/forest identity
     bool OakCohort=false; double OakProxyRadiusM=0.,OakProxyHalfHeightM=0.;
+    bool Yoshino=false;double YoshinoProxyRadiusM=0.,YoshinoProxyHalfHeightM=0.,YoshinoProxyEmbedM=0.;
     const ScanDimensions* Scan(Role kind,unsigned variant)const
     {
         const unsigned k=unsigned(kind);
@@ -141,7 +143,7 @@ inline bool Safe(const Site& s,double slope,double channelGap)
         s.WaterDepthM>=0.&&s.WaterDepthM<.05&&!s.Channel&&s.DrainageDistanceM>=channelGap&&s.Slope>=0.&&s.Slope<=slope&&n>.98&&n<1.02&&s.NormalZ>.5&&
         s.Moisture>=0.&&s.Moisture<=1.&&s.Exposure>=0.&&s.Exposure<=1.&&s.CanopyPotential>=0.&&s.CanopyPotential<=1.&&s.FernPotential>=0.&&s.FernPotential<=1.&&s.RockPotential>=0.&&s.RockPotential<=1.;
 }
-constexpr bool Mature(Role k){return k==Role::Spruce||k==Role::Aspen||k==Role::OakCohort;}
+constexpr bool Mature(Role k){return k==Role::Spruce||k==Role::Aspen||k==Role::OakCohort||k==Role::Yoshino;}
 inline bool FarLayer(const Placement& p){return Mature(p.Kind)||p.Group==Assembly::Midstory||p.Group==Assembly::Bedrock;}
 constexpr bool StaticYoung(Role k){return k==Role::AlderYoung;}
 constexpr bool Young(Role k){return k==Role::SpruceYoung||k==Role::AspenYoung||StaticYoung(k);}
@@ -152,7 +154,7 @@ constexpr bool GroundAccent(Role k){return k>=Role::GroundBranch&&k<=Role::Groun
 constexpr bool GroundAccentLiving(Role k){return k==Role::GroundTuft||k==Role::GroundCelandine;}
 constexpr bool Rooted(Role k){return GroundAccentLiving(k)|| k==Role::Fern||k==Role::Grass||k==Role::Flower||CC0Living(k);}
 constexpr bool Ecological(Assembly a){return a==Assembly::Bedrock||a==Assembly::Scree||a==Assembly::Midstory||a==Assembly::TrunkGrove||a==Assembly::GapSuccession||a==Assembly::LargeDeadfall||a==Assembly::RiverShelf||a==Assembly::RockCompanion;}
-constexpr unsigned Variants(Role k){switch(k){case Role::Spruce:case Role::Aspen:return 3;case Role::SpruceYoung:case Role::AspenYoung:case Role::OakCohort:return 1;case Role::AlderYoung:return 3;case Role::ShrubMiddle:case Role::ShrubFringe:return 4;case Role::GroundBranch:return 3;case Role::GroundTuft:case Role::GroundCelandine:return 5;case Role::Nettle:return 6;case Role::LivingMoss:return 12;case Role::ScanDeadfall:case Role::ScanRoot:return 1;case Role::Fern:return 4;case Role::Grass:return 17;case Role::Flower:return 5;case Role::Moss:return 6;case Role::Root:return 2;case Role::Stone:case Role::Deadwood:case Role::Stump:case Role::Cliff:return 1;default:return 0;}}
+constexpr unsigned Variants(Role k){switch(k){case Role::Spruce:case Role::Aspen:return 3;case Role::SpruceYoung:case Role::AspenYoung:case Role::OakCohort:case Role::Yoshino:return 1;case Role::AlderYoung:return 3;case Role::ShrubMiddle:case Role::ShrubFringe:return 4;case Role::GroundBranch:return 3;case Role::GroundTuft:case Role::GroundCelandine:return 5;case Role::Nettle:return 6;case Role::LivingMoss:return 12;case Role::ScanDeadfall:case Role::ScanRoot:return 1;case Role::Fern:return 4;case Role::Grass:return 17;case Role::Flower:return 5;case Role::Moss:return 6;case Role::Root:return 2;case Role::Stone:case Role::Deadwood:case Role::Stump:case Role::Cliff:return 1;default:return 0;}}
 constexpr unsigned Variant(Role k,std::uint64_t seed,bool interior)
 {
     if(k==Role::Fern){constexpr unsigned large[]={1,2},small[]={0,3};return interior?large[seed%2]:small[seed%2];}
@@ -412,7 +414,7 @@ inline double GroundLightAt(double x,double y,const Site& habitat,const CrownMet
     Ecology::GroundCrownLight light;
     const auto Accumulate=[&](const Placement& p){
         const auto* dims=metrics.Scan(p.Kind,p.Variant);if(!dims)return;
-        const double opacity=p.Kind==Role::Spruce?.87:(p.Kind==Role::Aspen||p.Kind==Role::OakCohort)?.70:Young(p.Kind)?.48:.20;
+        const double opacity=p.Kind==Role::Spruce?.87:(p.Kind==Role::Aspen||p.Kind==Role::OakCohort||p.Kind==Role::Yoshino)?.70:Young(p.Kind)?.48:.20;
         light.Add(x-p.X,y-p.Y,dims->WidthM*p.Scale,dims->DepthM*p.Scale,p.Yaw,opacity);
     };
     for(const auto& p:mature)Accumulate(p);
@@ -684,12 +686,14 @@ inline bool BiomeAdmits(const Site& S,const Placement& P)
     case Role::Spruce: return B.Conifer>0.;
     case Role::Aspen: return B.Pioneer>0.;
     case Role::OakCohort: return B.Hardwood>0.&&B.Age>=.45;
+    case Role::Yoshino:return B.YoshinoShare>0.;
     case Role::SpruceYoung: W=B.Conifer*(.24+.76*(1.-B.Age));break;
     case Role::AspenYoung: W=B.Pioneer*(.24+.76*(1.-B.Age));break;
     case Role::AlderYoung: W=B.Wetwood*(.24+.76*(1.-B.Age));break;
     case Role::ShrubMiddle: case Role::ShrubFringe: case Role::Nettle: W=B.Shrub;break;
     case Role::Fern: W=B.Fern;break;
-    case Role::Grass: case Role::Flower: case Role::GroundTuft: case Role::GroundCelandine: W=B.Grass;break;
+    case Role::Grass: case Role::GroundTuft: W=B.Grass;break;
+    case Role::Flower: case Role::GroundCelandine: W=B.Flower>=0.?B.Flower:B.Grass;break;
     case Role::Moss: case Role::LivingMoss: W=P.Interaction==Contact::Obstacle?1.:B.Moss;break;
     case Role::Deadwood: case Role::Stump: case Role::ScanDeadfall: case Role::ScanRoot: W=B.Deadwood;break;
     case Role::GroundBranch: W=B.Litter;break;
@@ -732,16 +736,24 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             const double clearing=Ecology::Curve((s.CanopyPotential-.12)/.47);
             admission=std::clamp(admission*(.84+.36*grove)+.13*clearing*(1.-s.Exposure)*(1.-s.RockPotential),0.,.98);
         }
-        const double admittedSpecies=s.Biome.Conifer+s.Biome.Pioneer;
+        const double cherry=metrics&&metrics->Yoshino?s.Biome.YoshinoShare:0.;
+        const double admittedSpecies=s.Biome.Conifer+s.Biome.Pioneer+cherry;
         if(s.Biome.Active)admission=std::clamp(s.Biome.Density*admittedSpecies*(.55+.45*s.Biome.Closure),0.,.98);
         if(!Safe(s,.60,1.9)||(layered&&(s.Wet||s.WaterDepthM>.001))||Unit(k^0x3ull)>admission)continue;
         const double river=1.-std::clamp((s.DrainageDistanceM-2.)/10.,0.,1.);
         const double broad=std::clamp(.16+.44*s.Moisture+.30*Region(x,y,32.,seed,0xe28bull)-.20*s.Exposure+.18*river,.18,.84);
         if(s.Biome.Active&&!(admittedSpecies>0.))continue;
         const double mappedBroad=s.Biome.Active?s.Biome.Pioneer/admittedSpecies:broad;
-        const Role role=Unit(k^0x4ull)<mappedBroad?Role::Aspen:Role::Spruce;
+        const double Choice=Unit(k^0x4ull);
+        const Role role=cherry>0.&&Choice>=mappedBroad&&Choice<mappedBroad+cherry/admittedSpecies?Role::Yoshino:Choice<mappedBroad?Role::Aspen:Role::Spruce;
         const double factor=Unit(k^0x5ull)>.95?1.12+.24*Unit(k^0x6ull):.90+.18*Unit(k^0x7ull);
-        Placement p{Mix(k),k,Assembly::Canopy,role,CrownVariant(role,k,s,factor,metrics),x,y,0.,0.,0.,1.,2.*Pi*Unit(k^0x8ull),factor,0.,.60,.035,Contact::Trunk};
+        Placement p{Mix(k),k,Assembly::Canopy,role,role==Role::Yoshino?0u:CrownVariant(role,k,s,factor,metrics),x,y,0.,0.,0.,1.,2.*Pi*Unit(k^0x8ull),role==Role::Yoshino?1.:factor,0.,.60,.035,Contact::Trunk};
+        if(role==Role::Yoshino){
+            if(!metrics->Scan(role,0)||!Safe(s,.26,3.))continue;
+            p.YoshinoProxyRadiusM=metrics->YoshinoProxyRadiusM;p.YoshinoProxyHalfHeightM=metrics->YoshinoProxyHalfHeightM;p.EmbedM=metrics->YoshinoProxyEmbedM;
+            if(!(p.YoshinoProxyRadiusM>=.04&&p.YoshinoProxyRadiusM<=.48&&p.YoshinoProxyHalfHeightM>=p.YoshinoProxyRadiusM&&p.YoshinoProxyHalfHeightM<=.45&&p.EmbedM>=.04&&p.EmbedM<=.20&&std::isfinite(p.EmbedM)))continue;
+            bool Seat=true;for(unsigned Q=0;Q<8;++Q){const double A=Q*Pi/4.,R=std::max(.35,p.YoshinoProxyRadiusM);const auto H=sample(x+R*std::cos(A),y+R*std::sin(A));if(!Safe(H,.26,3.)||H.Wet||H.WaterDepthM>.001||std::abs(H.HeightM-s.HeightM)>.11)Seat=false;}if(!Seat)continue;
+        }
         apply(p,s);if(Accept(p))crowns.push_back(p);
       }
     // Staggered, smoothly warped anchors break obvious straight rows. A
@@ -749,7 +761,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
     // use the unthinned complete halo for the suppression so seams agree.
     if(layered){
         const auto all=crowns;
-        std::erase_if(crowns,[&](const Placement&p){for(const auto& other:all)if(other.Id<p.Id&&PhysicalConflict(p,other))return true;return false;});
+        std::erase_if(crowns,[&](const Placement&p){for(const auto& other:all)if(other.Id<p.Id&&(PhysicalConflict(p,other)||(p.Kind==Role::Yoshino&&other.Kind==Role::Yoshino&&std::hypot(p.X-other.X,p.Y-other.Y)<7.5)))return true;return false;});
     }
     for(const auto& c:crowns)if(Owns(c,tx,ty)&&plan.Items.size()<(layered?20u:CanopyBudget))plan.Items.push_back(c);
     // Stable midstory scaffold belongs to BOTH the distant silhouette and
@@ -769,8 +781,9 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             if(!Safe(h,.57,1.8)||h.Wet||h.WaterDepthM>.001)continue;
             Ecology::CanopyContext c;
             for(const auto& t:crowns){const double dx=x-t.X,dy=y-t.Y;if(std::abs(dx)>10.||std::abs(dy)>10.)continue;const double d=std::hypot(dx,dy);if(d>10.)continue;
-                const double w=metrics->Valid()?(t.Kind==Role::Aspen?metrics->AspenWidthM[t.Variant]:metrics->SpruceWidthM[t.Variant])*t.Scale:5.*t.Scale;
-                c.Add(d,w,t.Kind==Role::Aspen);}
+                const auto* Native=metrics->Scan(t.Kind,t.Variant);
+                const double w=t.Kind==Role::Yoshino&&Native?std::sqrt(Native->WidthM*Native->DepthM)*t.Scale:metrics->Valid()?(t.Kind==Role::Aspen?metrics->AspenWidthM[t.Variant]:metrics->SpruceWidthM[t.Variant])*t.Scale:5.*t.Scale;
+                c.Add(d,w,t.Kind==Role::Aspen||t.Kind==Role::Yoshino);}
             const double colony=Region(x,y,15.,seed,0x993e2ull),edge=Ecology::Curve((h.CanopyPotential-.10)/.42);
             const double light=.42+.58*c.Light();
             const double weight=edge*(.28+.72*Ecology::Curve((colony-.15)/.62))*(.38+.62*h.Moisture)*light*(1.-.62*h.RockPotential);
@@ -946,7 +959,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
     // unrelated scatter point nor a collision envelope around the crown.
     for(const auto& c:crowns)
     {
-        if(c.Kind==Role::OakCohort)continue; // never add unrelated procedural root collar to authored oak
+        if(c.Kind==Role::OakCohort||c.Kind==Role::Yoshino)continue; // never add unrelated procedural root collar to authored oak
         if(c.X<minX-patchHalo||c.X>maxX+patchHalo||c.Y<minY-patchHalo||c.Y>maxY+patchHalo)continue;
         const auto s=sample(c.X,c.Y);
         if(Safe(s,.48,1.5)&&Unit(c.Id^0xaa613ull)<.42+.35*s.Moisture)
@@ -1006,8 +1019,9 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
         const auto context=[&](double x,double y){
             Ecology::CanopyContext c;
             for(const auto& tree:crowns){const double dx=tree.X-x,dy=tree.Y-y;if(std::abs(dx)>10.||std::abs(dy)>10.)continue;const double d=std::hypot(dx,dy);if(d>10.)continue;
-                const double w=metrics&&metrics->Valid()?(tree.Kind==Role::Aspen?metrics->AspenWidthM[tree.Variant]:metrics->SpruceWidthM[tree.Variant])*tree.Scale:5.*tree.Scale;
-                c.Add(d,w,tree.Kind==Role::Aspen);}
+                const auto* CherryScan=metrics&&tree.Kind==Role::Yoshino?metrics->Scan(tree.Kind,tree.Variant):nullptr;
+                const double w=CherryScan?std::sqrt(CherryScan->WidthM*CherryScan->DepthM)*tree.Scale:metrics&&metrics->Valid()?(tree.Kind==Role::Aspen?metrics->AspenWidthM[tree.Variant]:metrics->SpruceWidthM[tree.Variant])*tree.Scale:5.*tree.Scale;
+                c.Add(d,w,tree.Kind==Role::Aspen||tree.Kind==Role::Yoshino);}
             return c;
         };
         const auto eligible=[&](const Placement& p,const Site& h,double slope,double gap){

@@ -9,6 +9,7 @@
 namespace WildwoodStudio {
 inline constexpr TCHAR Level[]=TEXT("/Game/UnwrittenLands/Worlds/Maps/L_Windward");
 inline constexpr TCHAR Option[]=TEXT("WildwoodStudio01");
+inline constexpr TCHAR HanamiOption[]=TEXT("HanamiStudio01");
 // This route is admitted only inside the dedicated D: project profile.
 // Never admit an ordinary player profile, network session or arbitrary UserDir.
 inline bool PveGapSurveyRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioPveGapSurvey"));}
@@ -41,9 +42,25 @@ inline bool OakCohortCommandScope()
     return false;
 #endif
 }
+inline bool HanamiYoshinoRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiYoshinoTrial"));}
+inline bool HanamiYoshinoCommandScope()
+{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    const TCHAR* Args=FCommandLine::Get();FString Dir,Value;
+    if(!HanamiYoshinoRequested()||!FApp::IsUnattended()||ReviewedV2Requested()||FParse::Param(Args,TEXT("StudioLocalPreviewV1"))||
+       FParse::Value(Args,TEXT("StudioHanamiYoshinoTrial="),Value)||!FParse::Value(Args,TEXT("UserDir="),Dir))return false;
+    for(const TCHAR* F:{TEXT("WildwoodStudioProject"),TEXT("WildwoodStudioCoverage"),TEXT("StudioSeatWitness"),TEXT("StudioCC0Production"),TEXT("WaymarkTest"),TEXT("WayfinderReview"),TEXT("RenderOffscreen"),TEXT("SaveToUserDir"),TEXT("StudioBiomePopulationTrial"),TEXT("StudioHanamiWalk"),TEXT("StudioHydraulicWitness")})if(!FParse::Param(Args,F))return false;
+    for(const TCHAR* F:{TEXT("StudioHanamiSourceStudy"),TEXT("StudioMixedForestWalk"),TEXT("StudioOakCohort"),TEXT("StudioPveGapSurvey"),TEXT("StudioWoodOcclusionTrial"),TEXT("StudioLeafTintWitness"),TEXT("StudioVendorGrassTrial"),TEXT("StudioGroundArtTrial"),TEXT("StudioShrubPopulationTrial"),TEXT("StudioControlledGustStrong"),TEXT("StudioWaveActionPreview")})if(FParse::Param(Args,F))return false;
+    FPaths::NormalizeDirectoryName(Dir);
+    return !FPaths::IsRelative(Dir)&&FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))&&FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-Biome-HanamiNative-"));
+#else
+    return false;
+#endif
+}
 inline bool ProjectEnabled(const UWorld* World)
 {
     const TCHAR* Args=FCommandLine::Get();FString Dir;
+    FString NativeHanamiValue,NativePetalValue;if((HanamiYoshinoRequested()||FParse::Value(Args,TEXT("StudioHanamiYoshinoTrial="),NativeHanamiValue)||FParse::Param(Args,TEXT("StudioHanamiWalk"))||FParse::Param(Args,TEXT("StudioHanamiPetalGroundTrial"))||FParse::Value(Args,TEXT("StudioHanamiPetalGroundTrial="),NativePetalValue))&&!HanamiYoshinoCommandScope())return false;
     FString HanamiValue;if(FParse::Value(Args,TEXT("StudioHanamiSourceStudy="),HanamiValue))return false;
     if(FParse::Param(Args,TEXT("StudioHanamiSourceStudy"))){
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
@@ -71,14 +88,14 @@ inline bool ProjectEnabled(const UWorld* World)
        (Name.StartsWith(TEXT("WayfinderTest-Studio-"))&&FPaths::IsSamePath(FPaths::GetPath(Dir),Root/TEXT("Tests")));
     return Dedicated&&FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),Dir);
 }
-inline bool Visiting(const UWorld* World){return ProjectEnabled(World)&&World->URL.HasOption(Option);}
+inline bool Visiting(const UWorld* World){return ProjectEnabled(World)&&(HanamiYoshinoCommandScope()?World->URL.HasOption(HanamiOption)&&!World->URL.HasOption(Option):World->URL.HasOption(Option)&&!World->URL.HasOption(HanamiOption));}
 inline bool LocalPreviewRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioLocalPreviewV1"))||ReviewedV2Requested();}
 // Separate actual local playable policy. It never grants experimental flags,
 // normal-release profile authority, or qualification merely by selecting it.
 inline bool LocalPreviewCommandScope()
 {
 #if UE_BUILD_DEVELOPMENT
-    if(PveGapSurveyRequested()||OakCohortRequested())return false;
+    if(PveGapSurveyRequested()||OakCohortRequested()||HanamiYoshinoRequested())return false;
     if(FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiSourceStudy")))return false;
     if(ReviewedV2Requested())return ReviewedV2CommandMask()!=ReviewedPreview::PublicDefault;
     const TCHAR* Args=FCommandLine::Get();FString Dir;
