@@ -3,6 +3,7 @@
 #include "BermudaTerrainSeat.h"
 #include "BermudaMicroPatch.h"
 #include "BermudaFeatheredBeds.h"
+#include "OpenBladeGap.h"
 #include "UObject/StrongObjectPtr.h"
 #include "Engine/StaticMesh.h"
 #include "Materials/MaterialInterface.h"
@@ -14,6 +15,8 @@ struct FStudioBermudaOpticalWitness {uint64 Id=0;FTransform Pose=FTransform::Ide
 // Actual registered instance render-buffer source geometry only, before WPO.
 // Native pixels are a separate witness, never inferred from static root geometry.
 bool ReadStudioBermudaOptical(AActor& Owner,uint64 Id,FStudioBermudaOpticalWitness& Out);
+// Original native mesh source/packed-render fresh metadata + actual instance transform, not runtime CPU buffer.
+bool ReadStudioOpenBladeOptical(AActor& Owner,uint64 Id,FStudioBermudaOpticalWitness& Out);
 // Purely visual extra private near field. Canonical ForestArt plans and existing
 // RootedContact remain untouched. World owner calls Remember only after actual
 // normal tile registration, and Forget on actual retirement.
@@ -44,6 +47,18 @@ private:
     unsigned VariantCount()const{return FeatheredBeds?Ecology::BermudaFeatheredBeds::Parts:Ecology::BermudaMicroPatch::Parts;}
     const Ecology::BermudaMicroPatch::SourcePart& ActivePart(unsigned V)const{return FeatheredBeds?FeatheredData.Mesh[V]:MicroData.Part[V];}
     bool BeginFeathered(const FString& Dir);
+    bool OpenBlades=false;
+    Ecology::OpenBladeGap::Source OpenData;
+    std::array<TStrongObjectPtr<UStaticMesh>,Ecology::OpenBladeGap::Parts> OpenMeshes;
+    TStrongObjectPtr<UMaterialInterface> OpenMaterial;
+    TMap<FIntPoint,Ecology::OpenBladeGap::Plan> OpenPlanned;
+    struct FOpenResident{std::array<FResident,Ecology::OpenBladeGap::Parts> Parts;};
+    TMap<FIntPoint,FOpenResident> OpenResident;
+    uint64 LastMixedRootFingerprint=0;
+    bool BeginOpenBlades(const FString& Dir);
+    void RetireOpenBlades(AActor& Owner,FIntPoint Key);
+    bool RegisterOpenBlades(AActor& Owner,UPrimitiveComponent& Surface,FIntPoint Key,const std::vector<Ecology::OpenBladeGap::Unit>& Desired);
+    bool AdvanceOpenBlades(AActor& Owner,UPrimitiveComponent& Surface,FIntPoint Focus,const FVector2D& WalkerM,uint64 MicroFingerprint);
     TMap<FIntPoint,Ecology::BermudaMicroPatch::Plan> MicroPlanned;
     struct FMicroResident {std::array<FResident,Ecology::BermudaFeatheredBeds::Parts> Parts;};
     TMap<FIntPoint,FMicroResident> MicroResident;
