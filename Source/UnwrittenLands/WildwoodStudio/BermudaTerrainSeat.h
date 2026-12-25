@@ -11,14 +11,15 @@ namespace WildwoodStudio::Ecology::BermudaSeat
 // Independent opt-in visual planning. No production owner or asset is enabled.
 inline constexpr unsigned ExactRoots=762, ExactTriangles=9995, TileCap=16, NearCap=64;
 inline constexpr double CoreM=.50, SpacingM=.65, OuterRadiusM=.395, NearM=10., ExitM=12., RootResidualM=.008;
-struct Root {double X=0.,Y=0.;}; // actual candidate raw root coordinates, metres at scale 1
-struct RootSet {std::array<Root,ExactRoots> Roots{}; bool ReceiptVerified=false;};
+struct Root {double X=0.,Y=0.,BottomX=0.,BottomY=0.;}; // native UE-handed metres: UV1 nominal and exact zero-height geometry bottom
+inline constexpr double MaxBottomOffsetM=.028251; // actual native source correspondence upper bound, not a guessed offset
+struct RootSet {std::array<Root,ExactRoots> Roots{}; bool ReceiptVerified=false;bool NativeBottomVerified=false;};
 struct Seat {std::uint64_t Id=0; double X=0.,Y=0.,Z=0.,NX=0.,NY=0.,NZ=1.,Yaw=0.,MaxResidualM=0.,Habitat=0.;};
 struct Plan {std::vector<Seat> Seats;unsigned Considered=0,HabitatRejected=0,FitRejected=0,ClearanceRejected=0,BudgetRejected=0;};
 inline bool Valid(const RootSet& Source)
 {
-    if(!Source.ReceiptVerified)return false;
-    for(unsigned I=0;I<ExactRoots;++I){const auto A=Source.Roots[I];if(!std::isfinite(A.X+A.Y)||std::abs(A.X)>.25||std::abs(A.Y)>.25)return false;
+    if(!Source.ReceiptVerified||!Source.NativeBottomVerified)return false;
+    for(unsigned I=0;I<ExactRoots;++I){const auto A=Source.Roots[I];if(!std::isfinite(A.X+A.Y+A.BottomX+A.BottomY)||std::abs(A.X)>.25||std::abs(A.Y)>.25||std::hypot(A.BottomX,A.BottomY)>=OuterRadiusM||std::hypot(A.X-A.BottomX,A.Y-A.BottomY)>MaxBottomOffsetM)return false;
       for(unsigned J=0;J<I;++J)if(A.X==Source.Roots[J].X&&A.Y==Source.Roots[J].Y)return false;}
     return true;
 }
@@ -61,7 +62,7 @@ Plan Build(int TileX,int TileY,std::uint64_t Seed,const RootSet& Source,bool Ena
         const double Residual=Q.HeightM-Plane;Low=std::min(Low,Residual);High=std::max(High,Residual);
         if(RootProbe&&!RootClear(RX,RY,.004)){ClearFit=false;}
       };
-      for(const auto& R:Source.Roots){Probe(R.X,R.Y,true);if(!Fit||!ClearFit)break;}
+      for(const auto& R:Source.Roots){Probe(R.X,R.Y,true);if(!Fit||!ClearFit)break;Probe(R.BottomX,R.BottomY,true);if(!Fit||!ClearFit)break;}
       // Guard the real protruding blade geometry beyond the .5 m root square.
       for(unsigned A=0;A<8&&Fit&&ClearFit;++A){const double Phi=ForestArt::Pi*A/4.;Probe(OuterRadiusM*std::cos(Phi),OuterRadiusM*std::sin(Phi),false);}
       // Vertical shift of the rigid patch cannot correct local terrain curvature. Midrange shift
