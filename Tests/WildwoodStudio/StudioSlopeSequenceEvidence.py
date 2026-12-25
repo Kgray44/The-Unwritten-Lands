@@ -59,8 +59,8 @@ def inspect(raw,profile,modes,ev,expected_build):
                 req(im.format=='PNG' and im.size==(1280,720),'actual native screenshot dimension');im.load()
             proof.update(image=str(image),image_sha256=hashlib.sha256(image.read_bytes()).hexdigest(),write_frame=wf,complete_frame=cf,actual_mid=int(mid),textures=t)
             result['poses'].setdefault(pose,{})[str(mode)]=proof
-        end=select(raw,'STUDIO_SLOPE_SEQUENCE_POSE_END',pose)
-        req(end['mid']==mid and end['restored']=='0' and end['fixed_camera']=='1' and int(end['count'])==len(modes) and int(end['completed_total'])==(pos+1)*len(modes),'actual complete restored pose')
+        pose_end=select(raw,'STUDIO_SLOPE_SEQUENCE_POSE_END',pose)
+        req(pose_end['mid']==mid and pose_end['restored']=='0' and pose_end['fixed_camera']=='1' and int(pose_end['count'])==len(modes) and int(pose_end['completed_total'])==(pos+1)*len(modes),'actual complete restored pose')
     req(not list((Path(profile)/'Saved/SaveGames').glob('*.sav')),'no actual diagnostic saves')
     result['status']='MATCHED_ACTUAL_SINGLE_SESSION_SLOPE_SEQUENCE_PENDING_PIXEL_ROI_REVIEW'
     return result
