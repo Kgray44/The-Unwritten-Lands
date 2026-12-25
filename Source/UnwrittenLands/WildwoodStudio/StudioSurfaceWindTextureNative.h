@@ -112,7 +112,7 @@ public:
             ++Wet;const double Delta=std::hypot(X.WindX-Y.WindX,X.WindY-Y.WindY);
             Changed+=unsigned(Delta>.001);
             MaxDelta=std::max(MaxDelta,Delta);MaxWind=std::max(MaxWind,std::hypot(Y.WindX,Y.WindY));MaxGust=std::max(MaxGust,std::abs(X.Gust-Y.Gust));
-            UE_LOG(LogTemp,Display,TEXT("STUDIO_WATER_LOCAL_AIR_PAIR_NODE stage=%s xy_m=%.3f,%.3f t0=%.6f t1=%.6f wind0=%.6f,%.6f wind1=%.6f,%.6f gust0=%.6f gust1=%.6f"),*Stage,X.X,X.Y,A.Owner.Seconds,Grid.Seconds,X.WindX,X.WindY,Y.WindX,Y.WindY,X.Gust,Y.Gust);
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_WATER_LOCAL_AIR_PAIR_NODE stage=%s xy_m=%.3f,%.3f t0=%.6f t1=%.6f wind0=%.6f,%.6f wind1=%.6f,%.6f gust0=%.6f gust1=%.6f fetch0_m=%.3f fetch1_m=%.3f"),*Stage,X.X,X.Y,A.Owner.Seconds,Grid.Seconds,X.WindX,X.WindY,Y.WindX,Y.WindY,X.Gust,Y.Gust,X.FetchM,Y.FetchM);
         }
         UE_LOG(LogTemp,Display,TEXT("STUDIO_WATER_LOCAL_AIR_TEXTURE stage=%s bound=%d uploads=%u before_crc=%08x after_crc=%08x blend=%.6f wet_pairs=%u changed_pairs=%u max_wind_ms=%.6f max_delta_ms=%.6f max_gust_delta=%.6f cpu_render_enqueue=1 gpu_pixels_verified=0 flow_solved=0"),*Stage,int32(Bound),Uploads,A.CRC,B.CRC,Blend,Wet,Changed,MaxWind,MaxDelta,MaxGust);
         return Bound&&Wet>=2&&Uploads>=2;

@@ -14,14 +14,14 @@ struct Identity {
 struct Node {
     bool Valid=false,Wet=false;
     Identity Id{};
-    double Seconds=0,X=0,Y=0,WindX=0,WindY=0,Gust=0;
+    double Seconds=0,X=0,Y=0,WindX=0,WindY=0,Gust=0,FetchM=0;
 };
 inline bool Finite(double V){return std::isfinite(V);}
 inline bool Accepted(const Node& N,double X,double Y,double T){
     return N.Valid&&N.Id.Valid()&&Finite(N.Seconds)&&std::abs(N.Seconds-T)<=.001&&
         Finite(N.X)&&Finite(N.Y)&&std::abs(N.X-X)<=.001&&std::abs(N.Y-Y)<=.001&&
         Finite(N.WindX)&&Finite(N.WindY)&&std::hypot(N.WindX,N.WindY)<=50.&&
-        Finite(N.Gust)&&N.Gust>=0.&&N.Gust<=1.;
+        Finite(N.Gust)&&N.Gust>=0.&&N.Gust<=1.&&Finite(N.FetchM)&&N.FetchM>=0.&&N.FetchM<=24.;
 }
 struct Field {
     static constexpr int Side=9;
@@ -61,7 +61,7 @@ struct Field {
             if(Weights[K]<=1.e-12)continue;
             const auto& N=Nodes[std::size_t(Indices[K])];
             if(!N.Valid||!(N.Id==Id))return {};
-            Out.WindX+=Weights[K]*N.WindX;Out.WindY+=Weights[K]*N.WindY;Out.Gust+=Weights[K]*N.Gust;
+            Out.WindX+=Weights[K]*N.WindX;Out.WindY+=Weights[K]*N.WindY;Out.Gust+=Weights[K]*N.Gust;Out.FetchM+=Weights[K]*N.FetchM;
             SupportWet+=Weights[K]*double(N.Wet);
         }
         // Wet is support provenance only. Actual hydraulic contact still owns
@@ -86,9 +86,25 @@ inline std::array<Pixel,Field::Side*Field::Side> Pixels(const Field& F){
     if(!F.Valid)return Out;
     for(std::size_t K=0;K<Out.size();++K){
         const auto& N=F.Nodes[K];if(!N.Valid||!(N.Id==F.Id))continue;
-        Out[K]={float(N.WindX),float(N.WindY),float(N.Gust),1.f};
+        Out[K]={float(N.WindX),float(N.WindY),float(N.FetchM),1.f};
     }
     return Out;
+}
+// Conservative bounded, horizontal upwind connected wet path. The callback
+// reads actual water contact and stage (metres); this does not solve fetch
+// growth, moving water, a waterfall, or waves. No direction in calm.
+struct FetchContact {bool Wet=false;double StageM=0.;};
+template<class Contact> double UpwindFetch(double X,double Y,double WX,double WY,FetchContact Start,Contact Read){
+    const double Speed=std::hypot(WX,WY);
+    if(!Start.Wet||!Finite(Start.StageM)||!Finite(Speed)||Speed<=.25)return 0.;
+    constexpr double Step=.5;
+    double Reach=0.,Last=Start.StageM;
+    for(unsigned K=1;K<=48;++K){
+        const double D=K*Step;const auto Q=Read(X-D*WX/Speed,Y-D*WY/Speed);
+        if(!Q.Wet||!Finite(Q.StageM)||std::abs(Q.StageM-Last)>.25)break;
+        Reach=D;Last=Q.StageM;
+    }
+    return Reach;
 }
 // Consumer-side response is based on actual horizontal velocity once;
 // Gust is diagnostic only (already included by Living Air), not a multiplier.
@@ -101,6 +117,6 @@ inline Node Interpolate(const Node& A,const Node& B,double Time){
     if(!A.Valid||!B.Valid||!(A.Id==B.Id)||std::abs(A.X-B.X)>.001||std::abs(A.Y-B.Y)>.001||
        !Finite(Time)||B.Seconds<=A.Seconds||B.Seconds-A.Seconds>Field::MaxAgeS||Time<A.Seconds||Time>B.Seconds)return {};
     const double F=(Time-A.Seconds)/(B.Seconds-A.Seconds);
-    Node R=A;R.Seconds=Time;R.WindX=std::lerp(A.WindX,B.WindX,F);R.WindY=std::lerp(A.WindY,B.WindY,F);R.Gust=std::lerp(A.Gust,B.Gust,F);R.Wet=A.Wet&&B.Wet;return R;
+    Node R=A;R.Seconds=Time;R.WindX=std::lerp(A.WindX,B.WindX,F);R.WindY=std::lerp(A.WindY,B.WindY,F);R.Gust=std::lerp(A.Gust,B.Gust,F);R.FetchM=std::lerp(A.FetchM,B.FetchM,F);R.Wet=A.Wet&&B.Wet;return R;
 }
 }
