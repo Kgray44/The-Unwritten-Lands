@@ -20,11 +20,10 @@ inline bool WitnessScope(const UWorld* World,bool Authority){
     FPaths::NormalizeDirectoryName(Profile);
     return FPaths::IsSamePath(FPaths::GetPath(Profile),TEXT("D:/UnwrittenLands/Tests"))&&FPaths::GetCleanFilename(Profile).StartsWith(TEXT("WayfinderTest-Studio-Coverage-WaterAB-"));
 }
-inline bool Read(const AIsland& Isle,const FVector& WorldCenter,const FString& Stage){
+inline bool BuildOwnerGrid(const AIsland& Isle,const FVector& WorldCenter,Field& Grid){
     if(!WitnessScope(Isle.GetWorld(),Isle.HasAuthority()))return false;
     const auto* Clock=Isle.GetWorld()->GetGameState();
     const double Time=Clock?Clock->GetServerWorldTimeSeconds():Isle.GetWorld()->GetTimeSeconds();
-    Field Grid;
     const auto OwnerMean=Isle.WindAt(Time);
     const auto Sample=[&](double X,double Y,double T){
         Node N;N.X=X;N.Y=Y;N.Seconds=T;
@@ -44,7 +43,11 @@ inline bool Read(const AIsland& Isle,const FVector& WorldCenter,const FString& S
         N.Seconds=Air.Seconds;N.WindX=Air.Wind.x;N.WindY=Air.Wind.y;N.Gust=Air.GustEnvelope;N.Wet=Contact.Water.Valid;
         N.Valid=true;return N;
     };
-    if(!Grid.Build(WorldCenter.X*.01,WorldCenter.Y*.01,Time,Sample))return false;
+    return Grid.Build(WorldCenter.X*.01,WorldCenter.Y*.01,Time,Sample);
+}
+inline bool Read(const AIsland& Isle,const FVector& WorldCenter,const FString& Stage){
+    Field Grid;if(!BuildOwnerGrid(Isle,WorldCenter,Grid))return false;
+    const double Time=Grid.Seconds;
     double Min=50.,Max=0.,GMin=1.,GMax=0.,KnotError=0.;unsigned Wet=0;
     for(const auto& N:Grid.Nodes)if(N.Valid&&N.Wet){
         ++Wet;const double Speed=std::hypot(N.WindX,N.WindY);

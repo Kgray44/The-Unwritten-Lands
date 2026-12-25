@@ -69,6 +69,27 @@ struct Field {
         Out.Wet=SupportWet>0.;Out.Valid=true;return Out;
     }
 };
+// Only same-grid, same-owner-revision, sequential accepted snapshots.
+inline bool Compatible(const Field& A,const Field& B){
+    return A.Valid&&B.Valid&&A.Id==B.Id&&A.OriginX==B.OriginX&&A.OriginY==B.OriginY&&
+        B.Seconds>A.Seconds&&B.Seconds-A.Seconds<=Field::MaxAgeS;
+}
+inline bool BlendAt(const Field& A,const Field& B,double Now,double& Blend){
+    if(!Compatible(A,B)||!Finite(Now)||Now<B.Seconds||Now-B.Seconds>Field::MaxAgeS)return false;
+    // A deliberate half-second visual readback latency; no future weather
+    // prediction, no extrapolation. Slight cadence jitter may hold an endpoint.
+    Blend=std::clamp((Now-.5-A.Seconds)/(B.Seconds-A.Seconds),0.,1.);return true;
+}
+using Pixel=std::array<float,4>;
+inline std::array<Pixel,Field::Side*Field::Side> Pixels(const Field& F){
+    std::array<Pixel,Field::Side*Field::Side> Out{};
+    if(!F.Valid)return Out;
+    for(std::size_t K=0;K<Out.size();++K){
+        const auto& N=F.Nodes[K];if(!N.Valid||!(N.Id==F.Id))continue;
+        Out[K]={float(N.WindX),float(N.WindY),float(N.Gust),1.f};
+    }
+    return Out;
+}
 // Consumer-side response is based on actual horizontal velocity once;
 // Gust is diagnostic only (already included by Living Air), not a multiplier.
 inline double OpticalResponse(const Node& N){

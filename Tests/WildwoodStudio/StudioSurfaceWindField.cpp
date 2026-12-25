@@ -23,5 +23,13 @@ int main(){
     Field Gap;assert(Gap.Build(0.,0.,2.,[&](double X,double Y,double T){auto N=Admitted(X,Y,T);if(X==0.&&Y==0.)N.Valid=false;return N;}));
     assert(!Gap.Query(-4.,-4.,2.,Id).Valid);
     assert(!Interpolate(Off,G2,2.).Valid);
+    assert(Compatible(A,B));double Blend=-1.;
+    assert(BlendAt(A,B,2.75,Blend)&&std::abs(Blend-.5)<1.e-10);
+    assert(!BlendAt(A,B,3.51,Blend));
+    const auto Packed=Pixels(A);const auto& N=A.Nodes[0];
+    assert(Packed[0][0]==float(N.WindX)&&Packed[0][1]==float(N.WindY)&&Packed[0][2]==float(N.Gust)&&Packed[0][3]==1.f);
+    const auto Gapped=Pixels(Gap);assert(Gapped[40][3]==0.f&&Gapped[40][0]==0.f);
+    Field Shifted;assert(Shifted.Build(32.,0.,2.5,Admitted)&&!Compatible(A,Shifted));
+    auto Replaced=B;Replaced.Id.Weather++;assert(!Compatible(A,Replaced));
     std::printf("STUDIO SURFACE WIND PORTABLE PASS cells=%u wet=%u front=%.6f behind=%.6f response_front=%.6f response_behind=%.6f\n",A.ValidCount,A.WetCount,Front.WindX,Behind.WindX,OpticalResponse(Front),OpticalResponse(Behind));
 }
