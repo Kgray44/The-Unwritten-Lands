@@ -150,6 +150,7 @@ UMaterialInterface* GroundMaterial()
             TEXT("WildwoodStudioCoverage"),TEXT("StudioLightingReadback"),TEXT("StudioHydraulicWitness"),TEXT("StudioHydraulicCloseWitness"),TEXT("StudioSeatWitness")})
             if(!FParse::Param(Args,Flag))return nullptr;
         FString FernBuffer;if(FParse::Value(Args,TEXT("StudioFernMotionBuffer="),FernBuffer))return nullptr;
+        if(FParse::Param(Args,TEXT("StudioBermudaAlphaArm"))||FParse::Value(Args,TEXT("StudioBermudaAlphaArm="),FernBuffer)||FParse::Param(Args,TEXT("StudioBermudaAlphaBuffer"))||FParse::Value(Args,TEXT("StudioBermudaAlphaBuffer="),FernBuffer))return nullptr;
         if(FParse::Param(Args,TEXT("StudioShrubMotionBuffer"))||FParse::Value(Args,TEXT("StudioShrubMotionBuffer="),FernBuffer)||FParse::Param(Args,TEXT("StudioShrubStemBearing"))||FParse::Value(Args,TEXT("StudioShrubStemBearing="),FernBuffer))return nullptr;
         for(const TCHAR* Flag:{TEXT("StudioMaterialMatched"),TEXT("StudioSurfaceReadback"),TEXT("StudioGroundWetFilmWitness"),TEXT("StudioGroundWetFilmTrial"),
             TEXT("StudioGroundArtTrial"),TEXT("StudioGroundArtVariations"),TEXT("StudioGroundAccentMacro"),TEXT("StudioGroundAccentMotion"),TEXT("StudioSlopePockets"),

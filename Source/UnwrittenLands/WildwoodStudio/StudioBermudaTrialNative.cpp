@@ -144,6 +144,7 @@ bool FStudioBermudaTrial::Begin(AActor& Owner,bool NativeCC0)
 {
     const TCHAR* TrialArgs=FCommandLine::Get();const auto AlphaArm=BermudaAlphaEdge::Selection(TrialArgs);
     if(AlphaArm!=BermudaAlphaEdge::Arm::Ordinary&&!FParse::Param(TrialArgs,TEXT("StudioBermudaNearTrial")))return false;
+    if(AlphaArm==BermudaAlphaEdge::Arm::Ordinary&&!BermudaAlphaEdge::Scoped(AlphaArm,TrialArgs,FString()))return false;
     MeasuredPacking=FParse::Param(TrialArgs,TEXT("StudioBermudaMeasuredPacking"));
     MicroPacking=FParse::Param(TrialArgs,TEXT("StudioBermudaMicroPacking"));
     OrganicBeds=FParse::Param(TrialArgs,TEXT("StudioBermudaOrganicBeds"));if(OrganicBeds&&!MicroPacking)return false;

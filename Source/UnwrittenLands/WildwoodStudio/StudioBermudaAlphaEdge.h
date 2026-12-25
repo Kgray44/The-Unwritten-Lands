@@ -43,7 +43,7 @@ inline bool Scoped(Arm A,const TCHAR* Args,const FString& Profile){
     return A!=Arm::Invalid&&Profile.StartsWith(TEXT("WayfinderTest-Studio-Coverage-Bermuda-AlphaEdge-"))&&
         FParse::Param(Args,TEXT("StudioBermudaNearTrial"))&&FParse::Param(Args,TEXT("StudioBermudaOpticalWitness"))&&
         !FParse::Param(Args,TEXT("StudioBermudaMicroPacking"))&&!FParse::Param(Args,TEXT("StudioBermudaMeasuredPacking"))&&
-        !FParse::Param(Args,TEXT("StudioBermudaOrganicBeds"))&&!FParse::Param(Args,TEXT("StudioCanopyTransect"));
+        !FParse::Param(Args,TEXT("StudioBermudaOrganicBeds"))&&!FParse::Param(Args,TEXT("StudioBermudaFeatheredBeds"))&&!FParse::Param(Args,TEXT("StudioCanopyTransect"));
 #else
     return false;
 #endif
