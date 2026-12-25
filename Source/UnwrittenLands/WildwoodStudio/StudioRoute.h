@@ -29,6 +29,16 @@ inline bool PveGapSurveyCommandScope()
 inline bool ProjectEnabled(const UWorld* World)
 {
     const TCHAR* Args=FCommandLine::Get();FString Dir;
+    FString HanamiValue;if(FParse::Value(Args,TEXT("StudioHanamiSourceStudy="),HanamiValue))return false;
+    if(FParse::Param(Args,TEXT("StudioHanamiSourceStudy"))){
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        FString HD;if(!FApp::IsUnattended()||ReviewedV2Requested()||FParse::Param(Args,TEXT("StudioLocalPreviewV1"))||!FParse::Param(Args,TEXT("StudioBiomePopulationTrial"))||!FParse::Value(Args,TEXT("UserDir="),HD))return false;
+        FPaths::NormalizeDirectoryName(HD);
+        if(!FPaths::IsSamePath(FPaths::GetPath(HD),TEXT("D:/UnwrittenLands/Tests"))||!FPaths::GetCleanFilename(HD).StartsWith(TEXT("WayfinderTest-Studio-Coverage-Biome-HanamiSource-")))return false;
+#else
+        return false;
+#endif
+    }
     FString SurveyValue;if((PveGapSurveyRequested()||FParse::Value(Args,TEXT("StudioPveGapSurvey="),SurveyValue))&&!PveGapSurveyCommandScope())return false;
     if(!World||World->GetNetMode()!=NM_Standalone||!World->IsGameWorld()||
        !World->GetMapName().EndsWith(TEXT("L_Windward"))||
@@ -51,7 +61,7 @@ inline bool LocalPreviewRequested(){return FParse::Param(FCommandLine::Get(),TEX
 inline bool LocalPreviewCommandScope()
 {
 #if UE_BUILD_DEVELOPMENT
-    if(PveGapSurveyRequested())return false;
+    if(PveGapSurveyRequested()||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiSourceStudy")))return false;
     if(ReviewedV2Requested())return ReviewedV2CommandMask()!=ReviewedPreview::PublicDefault;
     const TCHAR* Args=FCommandLine::Get();FString Dir;
     if(!LocalPreviewRequested()||!FParse::Param(Args,TEXT("WildwoodStudioProject"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||

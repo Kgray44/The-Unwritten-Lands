@@ -5,6 +5,7 @@
 #include "../CoastRunoff.h"
 #include "StudioTerrain.h"
 #include "StudioBiomePopulation.h"
+#include "HanamiFirstWalk.h"
 #include "Misc/FileHelper.h"
 #include "HAL/FileManager.h"
 #include "StudioAdaptiveField.h"
@@ -146,8 +147,10 @@ WildwoodStudio::ForestArt::Site PopulationSite(const FWildwoodStudioRun& Run,dou
 }
 bool BeginBiomePopulation(FWildwoodStudioRun& Run,const UWorld* World,const WildwoodStudio::TerrainRecipe& Spec)
 {
-    const TCHAR* Args=FCommandLine::Get();
-    if(!FParse::Param(Args,TEXT("StudioBiomePopulationTrial")))return true;
+    const TCHAR* Args=FCommandLine::Get();FString HanamiValue;
+    const bool HanamiStudy=FParse::Param(Args,TEXT("StudioHanamiSourceStudy"));
+    if(FParse::Value(Args,TEXT("StudioHanamiSourceStudy="),HanamiValue))return false;
+    if(!FParse::Param(Args,TEXT("StudioBiomePopulationTrial")))return !HanamiStudy;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     FString Dir;
     if(!WildwoodStudio::Visiting(World)||WildwoodStudio::LocalPreviewRequested()||!FApp::IsUnattended()||
@@ -162,6 +165,20 @@ bool BeginBiomePopulation(FWildwoodStudioRun& Run,const UWorld* World,const Wild
     for(const TCHAR* Flag:{TEXT("StudioRockShelfReliefTrial"),TEXT("StudioRockShelfSiteWitness"),TEXT("StudioCanopyGroundResponse"),TEXT("StudioCanopyTransect"),TEXT("StudioGroundArtTrial"),TEXT("StudioGroundArtVariations"),TEXT("StudioGrassSwardPilot"),TEXT("StudioGrassSwardLush"),TEXT("StudioFernNaturalScale"),TEXT("StudioFernScaleReadback"),TEXT("StudioBermudaNearTrial"),TEXT("StudioBermudaMicroPacking"),TEXT("StudioBermudaOrganicBeds"),TEXT("StudioBermudaFeatheredBeds"),TEXT("StudioOpenBladeGap"),TEXT("StudioBermudaMediumSward"),TEXT("StudioBermudaConformingSward"),TEXT("StudioSlopePockets"),TEXT("StudioSlopeShelves"),TEXT("StudioMossColonies"),TEXT("StudioLitterDrifts"),TEXT("StudioGroundWetFilmTrial"),TEXT("StudioGroundEcologyV2"),TEXT("StudioGroundEcologyV3"),TEXT("StudioSteepSlopeMaterial"),TEXT("StudioSteepSlopeMaterialV2"),TEXT("StudioSteepSlopeMaterialV3"),TEXT("StudioCC0AssetsReview"),TEXT("StudioLeafTintWitness"),TEXT("StudioSurfaceReadback"),TEXT("StudioTemporal1600"),TEXT("StudioMaterialMatched")})
         if(FParse::Param(Args,Flag))return false;
     FString LeafEndpoint;if(FParse::Value(Args,TEXT("StudioLeafTintEndpoint="),LeafEndpoint))return false;
+    if(HanamiStudy){
+        // Source-terrain study only. Existing population owner has no admitted
+        // native Yoshino forms yet; do not call this a visible cherry biome.
+        if(!FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-Biome-HanamiSource-"))||
+           FParse::Param(Args,TEXT("StudioPveGapSurvey"))||FParse::Param(Args,TEXT("StudioDuffHabitatOpticsWitness"))||
+           FParse::Param(Args,TEXT("StudioWaveActionPreview"))||FParse::Param(Args,TEXT("StudioShrubPopulationTrial")))return false;
+        const auto Walk=Unwritten::Hanami::Discover(Spec,[&](double X,double Y){return Run.Field.SampleMesh(X,Y,1.);});
+        const auto Data=Unwritten::Hanami::AuthorRecipe(Spec,Walk);
+        if(!Data||!Run.Biome.Begin(*Data,Spec)){UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_SOURCE_HOLD no compatible source-terrain stream approach and grove"));return false;}
+        Run.PopulationSeed=Run.Biome.Seed(Spec.Seed);
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SOURCE_STUDY recipe=%s fingerprint=%016llx population_seed=%016llx terrain_seed=%016llx approach_m=%.3f,%.3f grove_m=%.3f,%.3f bank_m=%.3f,%.3f water_m=%.3f,%.3f meadow=%d lineage=%u native_cherry_assets=0 native_walk_qualified=0 lake_qualified=0 island_qualified=0 petals=0 release=0"),UTF8_TO_TCHAR(Data->Name.c_str()),static_cast<uint64>(Run.Biome.Fingerprint()),Run.PopulationSeed,Spec.Seed,Walk.Approach.X,Walk.Approach.Y,Walk.Grove.X,Walk.Grove.Y,Walk.Bank.X,Walk.Bank.Y,Walk.WetReach.X,Walk.WetReach.Y,int32(Walk.MeadowFound),Unwritten::Hanami::YoshinoLineage);
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_BIOME_POPULATION recipe=%s fingerprint=%016llx population_seed=%016llx terrain_seed=%016llx regions=%llu mature_palette=spruce_conifer,aspen_pioneer hardwood_unbound=1 wetwood_mature_unbound=1 signature_assets_unbound=1 disposable=1"),UTF8_TO_TCHAR(Data->Name.c_str()),static_cast<uint64>(Run.Biome.Fingerprint()),Run.PopulationSeed,Spec.Seed,static_cast<uint64>(Data->Size));
+        return true;
+    }
     const FString File=Dir/TEXT("BiomeRecipe.txt");
     const int64 Size=IFileManager::Get().FileSize(*File);
     if(Size<=0||Size>32768)return false;
