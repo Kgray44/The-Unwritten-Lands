@@ -64,7 +64,15 @@ def parse_actual(log,profile):
     start,end=rows("STUDIO_GUST_SERIES_BEGIN"),rows("STUDIO_GUST_SERIES_END")
     assert len(start)==len(end)==1 and start[0]["fixed_camera"]==end[0]["fixed_camera"]=="1" and end[0]["visual_lead_qualified"]=="0"
     uploads=rows("STUDIO_WATER_LOCAL_AIR_UPLOAD");assert len(uploads)>=2
-    stations=rows("STUDIO_GUST_STATION");assert len(stations)==3*int(end[0]["samples"])
+    stations=rows("STUDIO_GUST_STATION")
+    telemetry_start,telemetry_end=rows("STUDIO_GUST_TELEMETRY_BEGIN"),rows("STUDIO_GUST_TELEMETRY_END")
+    if telemetry_start or telemetry_end:
+        assert len(telemetry_start)==len(telemetry_end)==1 and telemetry_start[0]["authoritative_world_tick"]==telemetry_end[0]["authoritative_world_tick"]=="1"
+        assert not rows("STUDIO_GUST_TELEMETRY_REJECT") and start[0].get("first_person")=="1"
+        assert abs(float(telemetry_start[0]["clock"])-float(start[0]["clock"]))<=.001 and abs(float(telemetry_end[0]["clock"])-float(end[0]["clock"]))<=.001
+        assert len(stations)==3*int(telemetry_end[0]["samples"])
+    else:
+        assert len(stations)==3*int(end[0]["samples"])
     ticks=[stations[i:i+3] for i in range(0,len(stations),3)]
     times=[];gust=[[],[],[]];speed=[[],[],[]];display=[[],[],[]];identity=None;origin=None;fallback=0
     for tick in ticks:
@@ -113,7 +121,7 @@ def parse_actual(log,profile):
         if min(wind_deltas)<.05:front=None
         else:front["owner_speed_rise_ms"]=wind_deltas
     lead=optical_lead(intervals,metrics[0],front) if fallback==0 else None
-    return {"status":"ACTUAL_STATION_SERIES_PENDING_MANUAL_VISUAL_AND_CALM_CONTROL_REVIEW","identity":identity,"times_s":times,"gust":gust,"owner_speed_ms":speed,"display_speed_ms":display,"fallback_samples":fallback,"frame_intervals_s":intervals,"frame_sha256":frame_hash,"projected_wet_polygons":polies,"screen_gradient_rms":metrics,"front_candidate":front,"optical_lead_candidate":lead,"physical_wave_solved":False,"sail_load_qualified":False,"release_eligible":False}
+    return {"status":"ACTUAL_STATION_SERIES_PENDING_MANUAL_VISUAL_AND_CALM_CONTROL_REVIEW","identity":identity,"times_s":times,"gust":gust,"owner_speed_ms":speed,"display_speed_ms":display,"fallback_samples":fallback,"frame_intervals_s":intervals,"frame_sha256":frame_hash,"projected_wet_polygons":polies,"screen_gradient_rms":metrics,"front_candidate":front,"optical_lead_candidate":lead,"physical_wave_solved":False,"sail_load_qualified":False,"release_eligible":False,"actual_visible_water_pixel_review_required":True}
 if __name__=="__main__":
     import argparse,json,hashlib
     from pathlib import Path

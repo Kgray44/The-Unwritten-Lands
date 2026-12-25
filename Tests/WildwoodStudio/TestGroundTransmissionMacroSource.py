@@ -15,7 +15,13 @@ class Source(unittest.TestCase):
     self.assertIn('GroundTransmission&&TargetIndex==2?3:TargetIndex',ui)
     self.assertIn('StudioGroundPhysicsGrassTarget',world)
     self.assertIn('GrassItem.Variant>=3',world)
-    self.assertIn('MI_LivingGrass.MI_LivingGrass',world)
+    # The new typed control helper carries the same ordinary material package
+    # and exact object path; the existing actual-instance selector must use it.
+    self.assertIn('Material->GetPathName()!=WildwoodStudio::SSSTrial::ObjectPath(WildwoodStudio::SSSTrial::Selection(GetWorld()),true)',world)
+    control=(r/'Source/UnwrittenLands/WildwoodStudio/StudioSSSTrial.h').read_text()
+    self.assertIn('if(!FParse::Param(Args,TEXT("StudioGroundSSSControl")))return Arm::Ordinary;',control)
+    self.assertIn('return Grass?TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MI_LivingGrass"):TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MI_LivingFern");',control)
+    self.assertIn('FString(P)+TEXT(".")+FPaths::GetCleanFilename(P)',control)
     self.assertIn('ActualGrassTarget.Id=GrassWitness.PlannedArtId',ui)
     self.assertIn('Item->StaticIndex,Pose,true',world)
     self.assertIn('Batch->GetMaterial(0)',world)
