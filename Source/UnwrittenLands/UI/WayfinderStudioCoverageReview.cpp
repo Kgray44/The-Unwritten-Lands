@@ -155,7 +155,8 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             {TEXT("BankCelandine"),FVector2D(72.98624,65.36767),0xeb21d94886ba946full,22},
             {TEXT("BankTuft"),FVector2D(72.92308,65.64318),0x665a67b552c794adull,21},
             {TEXT("ForestBranch"),FVector2D(-71.25290,-117.89771),0xf8b93dd8ec9107a1ull,20}};
-        static int32 TargetIndex=0,MacroStage=0,MacroWindSample=0,AimAttempts=0;
+        static int32 TargetIndex=0,MacroStage=0,MacroWindSample=0,AimAttempts=0,SeatAttempt=0;
+        static FBox TargetBounds(ForceInit);static TArray<FVector2D> RejectedSeats;
         static double MacroDeadline=0.,HoldUntil=0.,MinWalkDistance=0.,WindFov=0.;
         static FVector MacroPawn=FVector::ZeroVector,MacroEye=FVector::ZeroVector,WalkOrigin=FVector::ZeroVector;
         static FRotator MacroRotation=FRotator::ZeroRotator;
@@ -184,10 +185,10 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         double TargetHeight=0.;FCoastalWater Water{};
         if(!Site->StudioGround(Seed,TargetHeight,&Water,nullptr)||Water.Valid)return MacroFail(TEXT("exact target is not dry native ground"));
         const FVector RootWorld=Frame.TransformPosition(FVector(T.M.X*100.,T.M.Y*100.,TargetHeight));
-        const FVector AimWorld=RootWorld+FVector(0,0,T.Role==20?4.:10.);
-        const auto SelectedNative=[&](){
+        const FVector AimWorld=TargetBounds.IsValid?TargetBounds.GetCenter():RootWorld+FVector(0,0,T.Role==20?4.:10.);
+        const auto SelectedNative=[&](bool Log){
             AIsland::FStudioCoveragePoint P;P.LocalM=MacroSeatM;P.PlannedArtM=T.M;P.PlannedArtId=T.Id;P.PlannedRole=T.Role;
-            return Site->StudioCoverageArtWitness(P,T.Label);
+            return Site->StudioCoverageArtWitness(P,T.Label,&TargetBounds,Log);
         };
         const auto TextureReady=[&](bool Log){
             // Exact target source only; real 2K texture resources, not source
@@ -224,7 +225,15 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             if(Pixel.X<Extent.X*.08||Pixel.Y<Extent.Y*.08||Pixel.X>Extent.X*.92||Pixel.Y>Extent.Y*.92)return false;
             FHitResult Occlusion;FCollisionQueryParams Params(SCENE_QUERY_STAT(StudioAccentMacroSight),true,Walker);
             const FVector Eye=PC->PlayerCameraManager->GetCameraLocation();
-            return !GetWorld()->LineTraceSingleByChannel(Occlusion,Eye,AimWorld,ECC_Visibility,Params);
+            if(!PC->FirstPersonWalk()||!TargetBounds.IsValid||FVector::Dist(Eye,RootWorld)>330.)return false;
+            // Registered instance bounds, not an invented plant height. Project
+            // root and all upper corners; physical visibility is NOT optical visibility.
+            FVector2D RootPixel,UpperPixel;const FVector Upper(TargetBounds.GetCenter().X,TargetBounds.GetCenter().Y,TargetBounds.Max.Z);
+            if(!PC->ProjectWorldLocationToScreen(RootWorld,RootPixel,false)||!PC->ProjectWorldLocationToScreen(Upper,UpperPixel,false)||
+               FVector2D::Distance(RootPixel,UpperPixel)<3.)return false;
+            for(const auto& P:{RootPixel,UpperPixel})if(P.X<Extent.X*.08||P.Y<Extent.Y*.08||P.X>Extent.X*.92||P.Y>Extent.Y*.92)return false;
+            for(const auto& Point:{RootWorld+FVector(0,0,2.),AimWorld,Upper})if(GetWorld()->LineTraceSingleByChannel(Occlusion,Eye,Point,ECC_Visibility,Params))return false;
+            return Site->StudioMacroClearView(Eye,Upper,T.Id);
         };
         const auto Capture=[&](const TCHAR* Phase,int32 Sample,FVector2D Pixel){
             const auto* Camera=PC->PlayerCameraManager.Get();if(!Camera)return false;
@@ -234,6 +243,9 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_MACRO_SHOT target=%s phase=%s seq=%d id=%016llx role=%d frame=%llu time=%.6f wind_mps=%.6f,%.6f gust=%.6f eye_cm=%.4f,%.4f,%.4f rotation=%.5f,%.5f,%.5f fov=%.4f root_pixel=%.3f,%.3f grounded=%d crouch=%d optical_motion=0"),
                 T.Label,Phase,Sample,T.Id,T.Role,static_cast<unsigned long long>(GFrameCounter),Time,ActualWind.X,ActualWind.Y,Gust,
                 Eye.X,Eye.Y,Eye.Z,Rotation.Pitch,Rotation.Yaw,Rotation.Roll,Camera->GetFOVAngle(),Pixel.X,Pixel.Y,int32(Grounded()),int32(ExplorerCrouch::Lowered(Walker)));
+            FVector2D RootPixel,UpperPixel;const FVector Upper(TargetBounds.GetCenter().X,TargetBounds.GetCenter().Y,TargetBounds.Max.Z);
+            if(!PC->ProjectWorldLocationToScreen(RootWorld,RootPixel,false)||!PC->ProjectWorldLocationToScreen(Upper,UpperPixel,false))return false;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_MACRO_FRAMING target=%s phase=%s seq=%d first_person=%d near_nonblocking_corridor=1 root_pixel=%.3f,%.3f upper_pixel=%.3f,%.3f height_cm=%.4f eye_distance_cm=%.4f optical_visibility=0"),T.Label,Phase,Sample,int32(PC->FirstPersonWalk()),RootPixel.X,RootPixel.Y,UpperPixel.X,UpperPixel.Y,TargetBounds.GetSize().Z,FVector::Dist(Eye,RootWorld));
             const FString Filename=FString::Printf(TEXT("StudioGroundMacro%s%s%d.png"),T.Label,Phase,Sample);
             FScreenshotRequest::RequestScreenshot(FPaths::ProjectSavedDir()/TEXT("Screenshots")/Filename,true,false);return true;
         };
@@ -243,19 +255,23 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         {
             ReleaseMacroTextures();
             if(Walker->bIsCrouched||Walker->GetCharacterMovement()->bWantsToCrouch)return MacroFail(TEXT("macro start requires ordinary standing player"));
+            if(!PC->FirstPersonWalk())PC->ToggleView();
+            if(!PC->FirstPersonWalk()){ReviewAt=Now+.25;return true;}
             bool Found=false;FVector Seat;
-            for(double Radius:{1.8,2.1,2.4})for(int32 I=0;I<16&&!Found;++I){
-                const double A=2.*PI*I/16.;const FVector2D Candidate=T.M+FVector2D(FMath::Cos(A),FMath::Sin(A))*Radius;
+            for(double Radius:{1.55,1.8,2.1,2.4})for(int32 I=0;I<16&&!Found;++I){
+                const double A=2.*PI*(I+4+SeatAttempt*5)/16.;const FVector2D Candidate=T.M+FVector2D(FMath::Cos(A),FMath::Sin(A))*Radius;
                 if(!Site->StudioCoverageSeat(Candidate,Walker,Seat))continue;
                 const FVector Local=Frame.InverseTransformPosition(Seat)*.01;const double Distance=FVector2D::Distance(T.M,FVector2D(Local.X,Local.Y));
-                if(Distance<1.5||Distance>2.5)continue;
+                if(Distance<1.5||Distance>2.5||RejectedSeats.ContainsByPredicate([&](const FVector2D& Old){return FVector2D::Distance(Old,FVector2D(Local.X,Local.Y))<.55;}))continue;
+                FCollisionQueryParams Sight(SCENE_QUERY_STAT(StudioAccentSeatSight),true,Walker);FHitResult Hit;
+                if(GetWorld()->LineTraceSingleByChannel(Hit,Seat+FVector(0,0,45.),RootWorld+FVector(0,0,8.),ECC_Visibility,Sight))continue;
                 MacroSeatM=FVector2D(Local.X,Local.Y);Found=true;
             }
-            if(!Found)return MacroFail(TEXT("no actual dry unblocked 1.5–2.5m macro seat"));
+            if(!Found)return MacroFail(TEXT("no actual dry unblocked 1.5ÃƒÂ¢Ã¢â€šÂ¬Ã¢â‚¬Å“2.5m macro seat"));
             const double Yaw=(RootWorld-Seat).Rotation().Yaw;
             if(!Walker->TeleportTo(Seat,FRotator(0,Yaw,0),false,false))return MacroFail(TEXT("macro diagnostic relocation refused"));
             PC->SetControlRotation(FRotator(-20.,Yaw,0));
-            UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_MACRO_SEAT target=%s id=%016llx root_xy_m=%.5f,%.5f seat_xy_m=%.5f,%.5f diagnostic_relocation=1"),T.Label,T.Id,T.M.X,T.M.Y,MacroSeatM.X,MacroSeatM.Y);
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_MACRO_SEAT_CANDIDATE target=%s attempt=%d seat_m=%.5f,%.5f"),T.Label,SeatAttempt,MacroSeatM.X,MacroSeatM.Y);
             MacroResidentFrame=GFrameCounter;AimAttempts=0;Advance(1,1.,150.);return true;
         }
         case 1:
@@ -266,21 +282,22 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             FVector Seat;if(!Site->StudioCoverageSeat(MacroSeatM,Walker,Seat))return MacroFail(TEXT("resident macro seat refused"));
             const FVector Local=Frame.InverseTransformPosition(Seat)*.01;
             if(FVector2D::Distance(MacroSeatM,FVector2D(Local.X,Local.Y))>.15||
-               !SelectedNative())return MacroFail(TEXT("native target stable ID/source/seat not proven"));
+               !SelectedNative(false))return MacroFail(TEXT("native target stable ID/source/seat not proven"));
             if(!Site->StudioGroundTextureReadback(FString(TEXT("Macro"))+T.Label,false)||!TextureReady(false))return true;
             if(!PC->PlayerCameraManager)return MacroFail(TEXT("macro ordinary camera missing"));
-            PC->SetControlRotation((AimWorld-PC->PlayerCameraManager->GetCameraLocation()).Rotation());Advance(2,.5,20.);return true;
+            PC->SetControlRotation((TargetBounds.GetCenter()-PC->PlayerCameraManager->GetCameraLocation()).Rotation());Advance(2,.5,20.);return true;
         }
         case 2:
         {
             if(!Grounded())return MacroFail(TEXT("macro standing floor lost"));
             FVector2D Pixel;
             if(!CheckVisible(Pixel)){
-                if(++AimAttempts>4)return MacroFail(TEXT("actual normal camera root not in unobstructed frame"));
+                if(++AimAttempts>4){RejectedSeats.Add(MacroSeatM);if(++SeatAttempt>=3)return MacroFail(TEXT("actual first-person target framing blocked after bounded alternate dry seats"));Advance(0,.3,150.);return true;}
                 PC->SetControlRotation((AimWorld-PC->PlayerCameraManager->GetCameraLocation()).Rotation());ReviewAt=Now+.35;return true;
             }
             if(!TextureReady(false)||!CaptureReady.Poll(FString(T.Label)+TEXT("Stand")))return true;
-            TextureReady(true);
+            if(!TextureReady(true)||!SelectedNative(true))return MacroFail(TEXT("final exact target source/texture witness missing"));
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_MACRO_SEAT target=%s id=%016llx root_xy_m=%.5f,%.5f seat_xy_m=%.5f,%.5f diagnostic_relocation=1"),T.Label,T.Id,T.M.X,T.M.Y,MacroSeatM.X,MacroSeatM.Y);
             if(!Capture(TEXT("Stand"),0,Pixel))return MacroFail(TEXT("macro normal screenshot refused"));
             Advance(3,.7,15.);return true;
         }
@@ -320,7 +337,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         case 8:
         {
             if(!Grounded()||Walker->bIsCrouched||Walker->GetCharacterMovement()->bWantsToCrouch)return true;
-            if(T.Role==20){ReleaseMacroTextures();UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_MACRO_FOOT target=%s id=%016llx eligible=0 static_branch=1 contact_claim=0"),T.Label,T.Id);++TargetIndex;Advance(0,.4,150.);return true;}
+            if(T.Role==20){ReleaseMacroTextures();UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_MACRO_FOOT target=%s id=%016llx eligible=0 static_branch=1 contact_claim=0"),T.Label,T.Id);++TargetIndex;SeatAttempt=0;RejectedSeats.Reset();TargetBounds=FBox(ForceInit);Advance(0,.4,150.);return true;}
             WalkOrigin=Walker->GetActorLocation();
             const FVector Direction=(RootWorld-WalkOrigin).GetSafeNormal2D();
             const double Speed=Walker->GetCharacterMovement()->GetMaxSpeed(),Distance=FVector::Dist2D(RootWorld,WalkOrigin);
@@ -328,7 +345,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             const double Hold=Speed>0.?FMath::Clamp((Distance+35.)/Speed,.4,2.):0.;
             if(Direction.IsNearlyZero()||Hold<=0.||!DryCorridor(WalkOrigin,Direction,Hold,Required,Samples)){
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_MACRO_FOOT target=%s id=%016llx eligible=0 dry_corridor=0 contact_claim=0"),T.Label,T.Id);
-                ReleaseMacroTextures();++TargetIndex;Advance(0,.4,150.);return true;}
+                ReleaseMacroTextures();++TargetIndex;SeatAttempt=0;RejectedSeats.Reset();TargetBounds=FBox(ForceInit);Advance(0,.4,150.);return true;}
             PC->SetControlRotation(Direction.Rotation());MinWalkDistance=Distance;HoldUntil=Now+Hold;
             UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_MACRO_FOOT_BEGIN target=%s id=%016llx eligible=1 dry_corridor=1 required_cm=%.3f samples=%d ordinary_input=1"),T.Label,T.Id,Required,Samples);
             GameKey(EKeys::W,true);Advance(7,0.,10.);return true;
@@ -344,7 +361,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_MACRO_FOOT target=%s id=%016llx eligible=1 moved_cm=%.4f nearest_pawn_cm=%.4f grounded=1 contact_claim=0"),T.Label,T.Id,Moved,MinWalkDistance);
             // GroundLife's independent exact stable native proxy readback, not
             // pawn distance or a synthetic effect, is authoritative for contact.
-            ReleaseMacroTextures();++TargetIndex;Advance(0,.5,150.);return true;
+            ReleaseMacroTextures();++TargetIndex;SeatAttempt=0;RejectedSeats.Reset();TargetBounds=FBox(ForceInit);Advance(0,.5,150.);return true;
         }
         default:return MacroFail(TEXT("unexpected macro state"));
         }

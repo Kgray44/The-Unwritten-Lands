@@ -29,6 +29,7 @@ struct FSeatProof
     uint64 Id=0,AssemblyId=0;Role Kind=Role::Fern;unsigned Variant=0;
     FString Source;
     FVector ActualHeelWorld=FVector::ZeroVector,TerrainWorld=FVector::ZeroVector;
+    FBox ActualStaticBounds=FBox(ForceInit);
     double DistanceCm=0.,BurialCm=0.,SeatErrorCm=0.;
     bool NativeInstance=false,SurfaceReadback=false,Seated=false,MeshQueryCollision=false,ProxyQueryCollision=false,RootedContact=false,WPOEnabled=false;
 };

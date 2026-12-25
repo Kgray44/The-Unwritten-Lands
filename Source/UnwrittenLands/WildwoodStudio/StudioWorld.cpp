@@ -650,7 +650,7 @@ bool AIsland::StudioCoverageResident(const FVector2D& LocalM,int32& Near,int32& 
     }
     return Missing==0;
 }
-bool AIsland::StudioCoverageArtWitness(const FStudioCoveragePoint& Point,const TCHAR* Scene) const
+bool AIsland::StudioCoverageArtWitness(const FStudioCoveragePoint& Point,const TCHAR* Scene,FBox* StaticBounds,bool Log) const
 {
     if(!StudioRun||!Ready)return false;
     const auto& Run=*StudioRun;
@@ -661,19 +661,55 @@ bool AIsland::StudioCoverageArtWitness(const FStudioCoveragePoint& Point,const T
     // The source point is a planned stable ID. Native batch pose/ID and
     // maximum per-instance actual collision seating delta are exact tile-level
     // readbacks; these do not assert an individual rendered stem measurement.
-    UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_SEAT scene=%s planned_role=%d planned_id=%016llx xy_m=%.4f,%.4f actual_floor_m=%.4f macro_m=%.4f mesh_relief_m=%.4f actual_tile_rooted=%u solid_scans=%u fallback_scans=%u seat_max_cm=%.4f pose=%08x ids=%016llx"),
+    if(Log){UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_SEAT scene=%s planned_role=%d planned_id=%016llx xy_m=%.4f,%.4f actual_floor_m=%.4f macro_m=%.4f mesh_relief_m=%.4f actual_tile_rooted=%u solid_scans=%u fallback_scans=%u seat_max_cm=%.4f pose=%08x ids=%016llx"),
         Scene,Point.PlannedRole,Point.PlannedArtId,Point.PlannedArtM.X,Point.PlannedArtM.Y,Q.HeightM,Raw.MacroHeightM,Q.HeightM-Raw.MacroHeightM,
-        Tile.RootedGroundInstances,Tile.PhysicalScanInstances,Tile.FallbackScanColliders,Tile.MaxSeatDeltaCm,Tile.PoseDigest,Tile.IdDigest);
+        Tile.RootedGroundInstances,Tile.PhysicalScanInstances,Tile.FallbackScanColliders,Tile.MaxSeatDeltaCm,Tile.PoseDigest,Tile.IdDigest);}
     if(Point.PlannedRole>=0){
         using namespace WildwoodStudio::ForestArt;
         const FVector Probe=GetActorTransform().TransformPosition(FVector(Point.PlannedArtM.X*100.,Point.PlannedArtM.Y*100.,Q.HeightM*100.));
         FSeatProof Actual;
         if(!Surface||!ReadNearestSeat(Tile,*Surface,Probe,WildwoodStudio::ForestArt::Role(Point.PlannedRole),Actual,20.)||Actual.Id!=Point.PlannedArtId||!Actual.SurfaceReadback||!Actual.Seated)return false;
-        UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_ITEM scene=%s role=%d variant=%u id=%016llx source=%s heel_cm=%s floor_cm=%s burial_cm=%.4f error_cm=%.4f mesh_collision=%d proxy_collision=%d rooted=%d wpo=%d native=1"),
+        if(StaticBounds){if(!Actual.ActualStaticBounds.IsValid)return false;*StaticBounds=Actual.ActualStaticBounds;}
+        if(Log){UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_ITEM scene=%s role=%d variant=%u id=%016llx source=%s heel_cm=%s floor_cm=%s burial_cm=%.4f error_cm=%.4f mesh_collision=%d proxy_collision=%d rooted=%d wpo=%d native=1"),
             Scene,int32(Actual.Kind),Actual.Variant,Actual.Id,*Actual.Source,*Actual.ActualHeelWorld.ToCompactString(),*Actual.TerrainWorld.ToCompactString(),Actual.BurialCm,Actual.SeatErrorCm,
-            int32(Actual.MeshQueryCollision),int32(Actual.ProxyQueryCollision),int32(Actual.RootedContact),int32(Actual.WPOEnabled));
+            int32(Actual.MeshQueryCollision),int32(Actual.ProxyQueryCollision),int32(Actual.RootedContact),int32(Actual.WPOEnabled));}
     }
     if(FParse::Param(FCommandLine::Get(),TEXT("StudioHydraulicWitness"))&&!StudioHydraulicWaterWitness(Point,Scene))return false;
+    return true;
+}
+// Conservative sightline admission for the editor-only macro. Unlike collision
+// queries this includes actual registered nonblocking near-plant geometry.
+// An AABB can overestimate occlusion; it never establishes optical visibility.
+bool AIsland::StudioMacroClearView(const FVector& Eye,const FVector& Upper,uint64 TargetId) const
+{
+    if(!StudioRun||!Ready||!TargetId||Eye.ContainsNaN()||Upper.ContainsNaN()||
+       !FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("StudioGroundAccentMacro")))return false;
+    const auto Mid=GetActorTransform().InverseTransformPosition((Eye+Upper)*.5)*.01;
+    const auto Key=TileAt(FVector2D(Mid.X,Mid.Y));
+    const FVector D=Upper-Eye;
+    const auto Intersects=[&](const FBox& B){
+        double Enter=.05,Exit=.9;
+        for(int32 Axis=0;Axis<3;++Axis){
+            if(FMath::Abs(D[Axis])<1.e-6){if(Eye[Axis]<B.Min[Axis]||Eye[Axis]>B.Max[Axis])return false;continue;}
+            double A=(B.Min[Axis]-Eye[Axis])/D[Axis],C=(B.Max[Axis]-Eye[Axis])/D[Axis];
+            if(A>C)Swap(A,C);
+            Enter=FMath::Max(Enter,A);Exit=FMath::Min(Exit,C);if(Enter>Exit)return false;
+        }
+        return true;
+    };
+    for(int32 X=-1;X<=1;++X)for(int32 Y=-1;Y<=1;++Y){
+        const auto* Entry=StudioRun->NearTiles.Find(Key+FIntPoint(X,Y));
+        if(!Entry||!Entry->Get())continue;
+        for(const auto& Item:(**Entry).SeatedItems){
+            if(Item.Id==TargetId||FVector::DistSquared2D(Item.InitialHeelWorld,(Eye+Upper)*.5)>FMath::Square(400.))continue;
+            auto* Mesh=Cast<UHierarchicalInstancedStaticMeshComponent>(Item.Component.Get());
+            if(!Mesh||!Mesh->IsRegistered()||Mesh->IsQueryCollisionEnabled()||!Mesh->GetStaticMesh())continue;
+            FTransform Pose;if(Item.StaticIndex<0||!Mesh->GetInstanceTransform(Item.StaticIndex,Pose,true))continue;
+            const FBox Actual=Mesh->GetStaticMesh()->GetBoundingBox().TransformBy(Pose);
+            // Short surrounding leaf litter is not a foreground curtain.
+            if(Actual.IsValid&&Actual.GetSize().Z>=45.&&Intersects(Actual))return false;
+        }
+    }
     return true;
 }
 bool AIsland::StudioHydraulicWaterWitness(const FStudioCoveragePoint& Point,const TCHAR* Scene) const

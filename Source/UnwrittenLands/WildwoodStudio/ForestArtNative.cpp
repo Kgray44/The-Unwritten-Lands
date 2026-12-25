@@ -700,7 +700,7 @@ bool ReadNearestSeat(const FNativeTile& Tile,UPrimitiveComponent& Surface,const 
         // itself uses current native transform, not cached procedural data.
         if(FVector::DistSquared2D(Item.InitialHeelWorld,WorldProbe)>FMath::Square(MaxDistanceCm+100.))continue;
         auto* Owner=Item.Component.Get();if(!Owner||!Owner->IsRegistered()||Owner->GetOwner()!=Surface.GetOwner())continue;
-        FTransform Actual;FString Source;bool Query=false,RootedTag=false,WPO=false;
+        FTransform Actual;FString Source;FBox StaticBounds(ForceInit);bool Query=false,RootedTag=false,WPO=false;
         if(auto* Skin=Cast<UInstancedSkinnedMeshComponent>(Owner))
         {
             if(!Item.SkinId.IsValid()||!Skin->GetInstanceTransform(Item.SkinId,Actual,true)||!Skin->GetSkinnedAsset())continue;
@@ -709,14 +709,14 @@ bool ReadNearestSeat(const FNativeTile& Tile,UPrimitiveComponent& Surface,const 
         else if(auto* HISM=Cast<UHierarchicalInstancedStaticMeshComponent>(Owner))
         {
             if(Item.StaticIndex<0||!HISM->GetInstanceTransform(Item.StaticIndex,Actual,true)||!HISM->GetStaticMesh())continue;
-            Source=HISM->GetStaticMesh()->GetPathName();Query=HISM->IsQueryCollisionEnabled();RootedTag=HISM->ComponentHasTag(TEXT("GroundContactRooted"));WPO=HISM->bEvaluateWorldPositionOffset;
+            Source=HISM->GetStaticMesh()->GetPathName();StaticBounds=HISM->GetStaticMesh()->GetBoundingBox().TransformBy(Actual);Query=HISM->IsQueryCollisionEnabled();RootedTag=HISM->ComponentHasTag(TEXT("GroundContactRooted"));WPO=HISM->bEvaluateWorldPositionOffset;
         }
         else continue;
         if(Source!=ExactObjectPath(SourcePackage(Item.Kind,Item.Variant)))continue;
         const FVector Heel=Actual.TransformPosition(Item.SourceHeel);const double Distance=FVector::Dist2D(Heel,WorldProbe);
         if(Heel.ContainsNaN()||Distance>=Best)continue;
         FSeatProof Candidate;Candidate.Id=Item.Id;Candidate.AssemblyId=Item.AssemblyId;Candidate.Kind=Item.Kind;Candidate.Variant=Item.Variant;Candidate.Source=Source;
-        Candidate.DistanceCm=Distance;Candidate.ActualHeelWorld=Heel;Candidate.NativeInstance=true;Candidate.MeshQueryCollision=Query;Candidate.RootedContact=RootedTag;Candidate.WPOEnabled=WPO;
+        Candidate.ActualStaticBounds=StaticBounds;Candidate.DistanceCm=Distance;Candidate.ActualHeelWorld=Heel;Candidate.NativeInstance=true;Candidate.MeshQueryCollision=Query;Candidate.RootedContact=RootedTag;Candidate.WPOEnabled=WPO;
         if(auto* Proxy=Item.PhysicalCollider.Get();Proxy&&Proxy->IsRegistered())Candidate.ProxyQueryCollision=Proxy->IsQueryCollisionEnabled();
         Candidate.BurialCm=Owner->GetComponentTransform().TransformVector(FVector(0,0,Item.EmbedCm)).Z;
         FHitResult Hit;
