@@ -1,5 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
+#include "GameFramework/Actor.h"
+#include "CollisionQueryParams.h"
 #include "StudioRoute.h"
 #include "ForestArtNative.h"
 #include "../Verdant/Zephyr/HanamiGroundDeposit.h"

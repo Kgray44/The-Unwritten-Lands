@@ -41,7 +41,7 @@ def inspect(raw,folder,petal_trial=False):
  req(abs(sum(math.dist(points[i],points[i+1])for i in range(len(points)-1))-length)<.01,"Exact planned path length")
  for i,x in segments.items():
   req(math.dist(vec(x["from"]),points[i])<=1.3 and math.dist(vec(x["to"]),points[i+1])<.01,"Actual segment differs from committed route")
- req(set(res)==set(sources)==set(range(count)) and set(shots)==set(images)=={(i,v)for i in range(count)for v in range(7)},"Exact complete eye/canopy/depth captures")
+ req(set(res)==set(sources)==set(range(count)) and set(shots)==set(images)=={(i,v)for i in range(count)for v in range(8)},"Exact complete eye/canopy/depth captures")
  cherry_stations=[];mixed=False
  for i in range(count):
   q=res[i];ss=sources[i]
@@ -52,12 +52,12 @@ def inspect(raw,folder,petal_trial=False):
   mixed|=cherry and (spruce or aspen)
   eye=vec(shots[i,0]["eye_cm"]);forward=vec(shots[i,0]["aim"]);w=float(shots[i,0]["walked_m"])
   if i:req(w>float(shots[i-1,0]["walked_m"]),"Actual station travel must increase")
-  for v in range(7):
+  for v in range(8):
    a=shots[i,v];rot=vec(a["aim"]);req(math.dist(eye,vec(a["eye_cm"]))<=8. and abs(float(a["fov"])-float(shots[i,0]["fov"]))<=.03 and abs(float(a["walked_m"])-w)<=.08,"Native same-station camera or pawn mismatch")
-   req(a["buffer"]==("Lit" if v<4 else "SceneDepthWorldUnits"),"Actual depth owner")
-   bearing=v if v<4 else v-4
-   req(abs(rot[0]-(60 if bearing==3 else 0))<=.15 and yaw(rot[1],forward[1]+(180 if bearing==1 else 90 if bearing==2 else 0))<=.15,"Eye bearings/upward canopy distinct")
-   if v>=4:req(math.dist(vec(a["eye_cm"]),vec(shots[i,bearing]["eye_cm"]))<=.25 and math.dist(vec(a["aim"]),vec(shots[i,bearing]["aim"]))<=.15,"Matched Lit/depth eye pose")
+   req(a["buffer"]==("Lit" if v<4 or v==7 else "SceneDepthWorldUnits"),"Actual depth owner")
+   bearing=0 if v==7 else v if v<4 else v-4
+   req(abs(rot[0]-(-58 if v==7 else 60 if bearing==3 else 0))<=.15 and yaw(rot[1],forward[1]+(180 if bearing==1 else 90 if bearing==2 else 0))<=.15,"Eye bearings/upward canopy distinct")
+   if 4<=v<7:req(math.dist(vec(a["eye_cm"]),vec(shots[i,bearing]["eye_cm"]))<=.25 and math.dist(vec(a["aim"]),vec(shots[i,bearing]["aim"]))<=.15,"Matched Lit/depth eye pose")
    req(images[i,v]["size"]==images[0,0]["size"],"Actual raster dimensions consistent")
  req({1,2}.issubset(cherry_stations) and mixed,"Actual nearby native Yoshino at grove/bank and mixed woodland absent")
  def records(marker):return [fields(l) for l in raw.splitlines() if marker+" " in l]

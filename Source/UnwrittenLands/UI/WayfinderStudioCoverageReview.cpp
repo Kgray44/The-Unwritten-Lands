@@ -869,11 +869,11 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             const auto Direction=Site->GetActorTransform().TransformVectorNoScale(FVector(D.X,D.Y,0.));
             // Lit views 0..3, then matched native depth buffer at the same
             // three eye-level orientations. Upward canopy is explicitly separate.
-            const int32 Bearing=View<4?View:View-4;const bool Depth=View>=4;
+            const bool GroundView=Hanami&&View==7;const int32 Bearing=GroundView?0:(View<4?View:View-4);const bool Depth=View>=4&&!GroundView;
             if(!VP||!Buffer)return Abort(TEXT("actual installed depth buffer target unavailable"));
             if(Depth&&!BufferHeld){PreviousBuffer=Buffer->GetString();Buffer->Set(TEXT("SceneDepthWorldUnits"),ECVF_SetByCode);VP->SetViewMode(VMI_VisualizeBuffer);BufferHeld=true;}
             if(!Depth){RestoreBuffer();if(VP->ViewModeIndex!=VMI_Lit)return Abort(TEXT("ordinary Lit view missing"));}
-            ShotAim=FRotator(Bearing==3?60.:0.,Direction.Rotation().Yaw+(Bearing==1?180.:Bearing==2?90.:0.),0.);
+            ShotAim=FRotator(GroundView?-58.:(Bearing==3?60.:0.),Direction.Rotation().Yaw+(Bearing==1?180.:Bearing==2?90.:0.),0.);
             PC->SetControlRotation(ShotAim);SetStage(5,60.);return true;
         }
         if(Stage==5){
@@ -882,7 +882,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             if(FMath::RadiansToDegrees(Aim.Quaternion().AngularDistance(ShotAim.Quaternion()))>.1)return true;
             const auto Contact=Site->SampleEnvironment(Eye);const double EyeHeight=Eye.Z-Contact.FloorZ;
             if(!Contact.bValid||EyeHeight<115.||EyeHeight>215.)return Abort(TEXT("actual eye-level first person camera not physical"));
-            const bool Depth=View>=4;if(Depth&&(!BufferHeld||Buffer->GetString()!=TEXT("SceneDepthWorldUnits")||VP->ViewModeIndex!=VMI_VisualizeBuffer))return Abort(TEXT("native depth buffer owner changed"));
+            const bool Depth=View>=4&&!(Hanami&&View==7);if(Depth&&(!BufferHeld||Buffer->GetString()!=TEXT("SceneDepthWorldUnits")||VP->ViewModeIndex!=VMI_VisualizeBuffer))return Abort(TEXT("native depth buffer owner changed"));
             const FString Label=FString::Printf(Hanami?TEXT("HanamiWalk%02dView%d"):TEXT("MixedWalk%02dView%d"),Station,View);if(!Ready.Poll(Label))return true;
             Pending=FPaths::ProjectSavedDir()/TEXT("Screenshots")/(Label+TEXT(".png"));if(FPaths::FileExists(Pending)||FScreenshotRequest::IsScreenshotRequested())return Abort(TEXT("fresh mixed forest raster required"));
             UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_SHOT station=%d view=%d leg=%d walked_m=%.6f first_person=1 eye_cm=%.5f,%.5f,%.5f eye_height_cm=%.5f aim=%.5f,%.5f,%.5f fov=%.5f buffer=%s frame=%llu"),Station,View,Leg,Walk,Eye.X,Eye.Y,Eye.Z,EyeHeight,Aim.Pitch,Aim.Yaw,Aim.Roll,PC->PlayerCameraManager->GetFOVAngle(),Depth?TEXT("SceneDepthWorldUnits"):TEXT("Lit"),GFrameCounter);
@@ -895,7 +895,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             const int64 Bytes=IFileManager::Get().FileSize(*Pending);
             if(FScreenshotRequest::IsScreenshotRequested()||Bytes<=8192||Bytes!=PriorBytes||GFrameCounter<=RequestFrame){PriorBytes=Bytes;return true;}
             UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_IMAGE station=%d view=%d bytes=%lld completion_frame=%llu"),Station,View,Bytes,GFrameCounter);
-            if(++View<7){SetStage(4);return true;}
+            if(++View<(Hanami?8:7)){SetStage(4);return true;}
             RestoreBuffer();Motion->UnlockCapture();
             ++Station;NextStation=Station*28.;
             if(Leg==Route.Points.Num()-1){
