@@ -43,6 +43,7 @@ struct Definition
 struct Signals {double ClimateBand=0.,Drift=0.,Patch=0.,Grove=0.,Succession=0.,Storm=0.;};
 struct Influence {const Definition* Region=nullptr;double Weight=0.;Signals Stable;};
 inline constexpr std::size_t MaxRegions=8;
+struct RegionalWeight {std::uint32_t RegionId=0;double Weight=0.;};
 struct SignatureShare {std::uint32_t LineageId=0;double Share=0.;};
 struct Sample
 {
@@ -53,6 +54,8 @@ struct Sample
     bool HasCurvature=false,SubstrateProxy=false,HistoryProceduralPrior=true;
     std::array<SignatureShare,MaxRegions> ProposedLineages{};
     std::size_t LineageCount=0;
+    std::array<RegionalWeight,MaxRegions> RegionWeights{};
+    std::size_t RegionCount=0;
 };
 inline bool Unit(double x){return std::isfinite(x)&&x>=0.&&x<=1.;}
 inline bool Valid(const Site& S){
@@ -116,7 +119,7 @@ inline Sample Evaluate(const Site& S,std::span<const Influence> Regions,std::opt
     if(!(Mass>0.))return Out;
     constexpr auto Members=std::array{&Community::TemperatureC,&Community::Rainfall,&Community::Humidity,&Community::Moisture,&Community::Exposure,&Community::Solar,&Community::Salt,&Community::Flood,&Community::Conifer,&Community::Hardwood,&Community::Pioneer,&Community::Wetwood,&Community::Age,&Community::Disturbance,&Community::Density,&Community::Closure,&Community::Canopy,&Community::Shrub,&Community::Grass,&Community::TuftHeight,&Community::Litter,&Community::Moss,&Community::Deadwood,&Community::Fungi,&Community::Shelter,&Community::Insects,&Community::Rustle,&Community::Creak,&Community::Crunch,&Community::Mud};
     std::array<double,Members.size()> Values{};std::array<double,FamilyCount> Families{};
-    for(std::size_t I=0;I<Regions.size();++I){const auto& V=Regions[Order[I]];if(V.Weight==0.)continue;const double W=V.Weight/Mass;const auto C=FromRegion(S,*V.Region,V.Stable,ActualCanopy);
+    for(std::size_t I=0;I<Regions.size();++I){const auto& V=Regions[Order[I]];if(V.Weight==0.)continue;const double W=V.Weight/Mass;Out.RegionWeights[Out.RegionCount++]={V.Region->RegionId,W};const auto C=FromRegion(S,*V.Region,V.Stable,ActualCanopy);
         for(std::size_t J=0;J<Members.size();++J)Values[J]+=W*(C.*Members[J]);
         for(std::size_t J=0;J<FamilyCount;++J)Families[J]+=W*C.Weights[J];
         const double Accent=W*SignaturePotential(S,*V.Region,C);if(Accent>0.){const auto Id=V.Region->Accent.LineageId;std::size_t J=0;for(;J<Out.LineageCount;++J)if(Out.ProposedLineages[J].LineageId==Id)break;if(J==Out.LineageCount){Out.ProposedLineages[J].LineageId=Id;++Out.LineageCount;}Out.ProposedLineages[J].Share+=Accent;}

@@ -1,0 +1,11 @@
+# Version 1 named authoring example, not an admitted playable world.
+biome-map 1 blossom-and-ridge-study
+# region ID name mode X Y inner outer jitter offsetC rainfall windX windY storminess treelineM
+region 7 temperate background 0 0 0 0 0 1 .65 -.8 .6 .28 86
+region 9 blossom local 15 15 30 100 8 3 .65 -.8 .6 .28 86
+region 13 exposed-ridge local -100 80 20 80 6 -1.3 .43 -.6 -.8 .84 40
+# family region name conifer hardwood pioneer wetwood age density closure shrub grass tuft litter deadwood moss
+family blossom hardwood 5 90 4 1 75 78 82 55 14 34 98 46 39
+family blossom mixed 10 78 10 2 62 75 69 57 24 42 90 52 54
+# accent region lineageID share-of-hardwood minC maxC min-soil
+accent blossom 1001 .8 3 22 .15
