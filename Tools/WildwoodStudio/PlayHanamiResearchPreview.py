@@ -28,13 +28,15 @@ def main():
     approval=Path(o['native_admission_receipt']).resolve();req(approval.is_relative_to(E),'Private native admission')
     native=pin(approval,o['native_admission_sha256'])
     req(native['status']=='ROOT_REVIEWED_HANAMI_ATTENDED_NATIVE_ADMISSION' and native['visual_accepted'] and native['actual_performance_accepted'] and native['approved_c_research']==o['approved_c_research'] and not native['release_eligible'],'Exact compiled private native approval')
+    req(type(o['approved_v9_meadow']) is bool and native['approved_v9_meadow'] is o['approved_v9_meadow'] and (o['approved_v9_meadow'] or not(o['approved_c_research'] or o['approved_irregular_meadow'])),'Exact V8/V9 private arm')
     for key,label in (('approved_irregular_meadow','irregular_visual'),('approved_stable_stream_pacing','stable_stream_performance')):
         req(type(o[key]) is bool and native[key] is o[key],'Exact selected private compiled option')
         if o[key]:
             row=o[label+'_receipt'];p=Path(row['file']).resolve();req(p.is_relative_to(E),'Actual option review location')
             reviewed=pin(p,row['sha256'])
             req(native[label+'_sha256']==row['sha256'] and reviewed['actual_native_qualification'] and reviewed['independent_review_accepted'],'Actual selected option independently verified')
-    namesuffix='Hanami-SpringFloor-V8Habitat-V9Meadow'
+    namesuffix='Hanami-SpringFloor-V8Habitat'
+    if o['approved_v9_meadow']:namesuffix+='-V9Meadow'
     if o['approved_c_research']:namesuffix+='-CResearch'
     if o['approved_irregular_meadow']:namesuffix+='-IrregularMeadow'
     if o['approved_stable_stream_pacing']:namesuffix+='-StableStream'
@@ -59,7 +61,8 @@ def main():
         if dst.exists():req(sha(dst)==row['sha256'],'Existing profile approval differs')
         else:
             with dst.open('xb') as f:f.write(src.read_bytes())
-    flags=['-game','-StudioHanamiAttendedPreview','-WildwoodStudioProject','-SaveToUserDir',f'-UserDir={profile}','-StudioCC0Production','-WildwoodStudioGroundTrial','-StudioSeatWitness','-StudioBiomePopulationTrial','-StudioHanamiYoshinoTrial','-StudioHanamiMappedV7','-StudioHanamiSpringHabitatV8','-StudioHanamiMeadowV9','-StudioHanamiNaturalPassageTrial','-StudioHanamiIndyAdultTrial','-StudioHanamiSpringFloorTrial','-StudioHanamiPetalGroundTrial','-StudioReferenceVolume','-StudioLightingReadback','-StudioLightTransport=baseline','-StudioFixedEV=-4.614979']
+    flags=['-game','-StudioHanamiAttendedPreview','-WildwoodStudioProject','-SaveToUserDir',f'-UserDir={profile}','-StudioCC0Production','-WildwoodStudioGroundTrial','-StudioSeatWitness','-StudioBiomePopulationTrial','-StudioHanamiYoshinoTrial','-StudioHanamiMappedV7','-StudioHanamiSpringHabitatV8','-StudioHanamiNaturalPassageTrial','-StudioHanamiIndyAdultTrial','-StudioHanamiSpringFloorTrial','-StudioHanamiPetalGroundTrial','-StudioReferenceVolume','-StudioLightingReadback','-StudioLightTransport=baseline','-StudioFixedEV=-4.614979']
+    if o['approved_v9_meadow']:flags.append('-StudioHanamiMeadowV9')
     if o['approved_c_research']:flags.append('-StudioHanamiThe8CResearch')
     if o['approved_irregular_meadow']:flags.append('-StudioHanamiMeadowIrregular')
     if o['approved_stable_stream_pacing']:flags.append('-StudioHanamiStableStreamPacing')
