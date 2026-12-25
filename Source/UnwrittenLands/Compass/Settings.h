@@ -105,7 +105,13 @@ class Session {
     std::set<Id> Inherit;
     struct EditState { Values Draft,Base;std::set<Id> Inherit; };
     std::deque<EditState> Back,Forward;
-    struct Receipt {Values Payload;ApplyResult Result;};
+    struct Receipt {
+        Values Payload;
+        std::set<Id> Inherited;
+        std::string ProfileId, WorldId;
+        Scope ActiveScope, ProfileScope;
+        ApplyResult Result;
+    };
     std::map<std::string,Receipt> Receipts;
     std::deque<std::string> ReceiptOrder;
     std::uint64_t ObservedRevision;
@@ -144,7 +150,7 @@ class Session {
     }
     void Cache(std::string id,Values p,const ApplyResult& r){
         if(Receipts.size()>=MaxReceipts){Receipts.erase(ReceiptOrder.front());ReceiptOrder.pop_front();}
-        ReceiptOrder.push_back(id);Receipts.emplace(std::move(id),Receipt{std::move(p),r});
+        ReceiptOrder.push_back(id);Receipts.emplace(std::move(id),Receipt{std::move(p),Inherit,State.ProfileId,State.WorldId,State.ActiveScope,Personal.Storage,r});
     }
 public:
     Session(const Registry& catalog,Adapters& adapters,Profile& profile,Context context)
@@ -346,18 +352,31 @@ public:
             else{Base.erase(i->first);Inherit.erase(i->first);i=Draft.erase(i);}
         }
         auto result=Apply(std::move(operation),std::move(source));
-        if(result.Ok)Restore(std::move(remaining));else Restore(std::move(previous));
+        // A replay is an old receipt, not this staged selection's commit.
+        // Preserve the current draft (including unselected fields) on replay.
+        if(result.Ok&&!result.Replayed)Restore(std::move(remaining));else Restore(std::move(previous));
         return result;
     }
     ApplyResult Apply(std::string operation,std::string source="Manual"){
         ApplyResult result;result.Revision=Personal.Revision;
         if(!BoundedText(operation,128)||operation.empty()){result.Reason="Operation identity required";return result;}
         auto previous=Receipts.find(operation);
-        if(previous!=Receipts.end()){
-            if(!Draft.empty()&&Draft!=previous->second.Payload){result.Reason="Operation identity reused with different payload";return result;}
-            result=previous->second.Result;result.Replayed=true;return result;
-        }
         if(RecoveryNeeded){result.Reason="Recovery required";result.RecoveryRequired=true;return result;}
+        if(previous!=Receipts.end()){
+            const auto& receipt=previous->second;
+            if(State.ProfileId!=Personal.Key||State.ProfileId!=receipt.ProfileId||State.WorldId!=receipt.WorldId||
+                State.ActiveScope!=receipt.ActiveScope||Personal.Storage!=receipt.ProfileScope){
+                result.Reason="Operation identity belongs to a different owner context";return result;
+            }
+            if(!Draft.empty()&&(Draft!=receipt.Payload||Inherit!=receipt.Inherited)){
+                result.Reason="Operation identity reused with different value or inheritance intent";return result;
+            }
+            for(const auto& p:receipt.Payload){
+                const auto* d=Catalog.Find(p.first);
+                if(!d||!Authorized(*d,State,false)){result.Reason="Operation receipt authority changed";return result;}
+            }
+            result=receipt.Result;result.Replayed=true;return result;
+        }
         if(Personal.Revision!=ObservedRevision){result.Reason="Stale profile or rules revision";return result;}
         if(Draft.empty()){result.Ok=true;return result;}
         struct Group {std::string Owner;Values Next,Prior,PriorEffective;};
