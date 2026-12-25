@@ -28,6 +28,8 @@ def read_meta(p):
     req(m["engine_previous_camera_claim"]=="0" and m["zero_clear_not_zero_motion"]=="1" and
         m["raw_velocity_contains_camera_and_object"]=="1" and m["prepost_scene_color_not_final_output"]=="1","Exact raw diagnostic semantics")
     req(int(m["frame"])==int(m["previous_observed_frame"])+1 and int(m["channels"]) in (2,4),"Actual adjacent renderer observation, supported raw velocity format")
+    if "owner_tick_frame" in m:
+        req(m["owner_tick_lag"]=="1" and m["owner_tick_same_as_gpu_constant"]=="0" and int(m["owner_tick_frame"])+1==int(m["submitted_frame"])==int(m["frame"]),"Actual late owner ticker to exact next submitted view")
     if "collection_current_valid" in m:
         req(m["collection_gpu_constant_claim"]=="0" and m["collection_current_valid"] in ("0","1") and m["collection_previous_valid"] in ("0","1"),"CPU collection readback only")
         if m["collection_current_valid"]=="1":req(int(m["collection_current_frame"])==int(m["frame"]),"Exact actual submitted collection frame")
@@ -63,6 +65,8 @@ def summarize(meta,logrows):
     req(match in logrows,"Actual native commit marker")
     rr=logrows[match]
     req(rr["phase"]==m["phase"] and int(rr["previous_observed"])==int(m["previous_observed_frame"]) and int(rr["channels"])==ch and tuple(map(int,m["crop"].split(",")[:2]))==(int(rr["x"]),int(rr["y"])),"Actual native crop marker identity")
+    if "owner_tick_frame" in m:
+        req(rr["owner_tick_frame"]==m["owner_tick_frame"] and rr["submitted_frame"]==m["submitted_frame"] and rr["owner_tick_lag"]=="1","Actual independent native owner tick association")
     raw=np.fromfile(v,dtype="<u2").reshape(128,128,ch);depth=np.fromfile(z,dtype="<f4").reshape(128,128)
     color=np.fromfile(c,dtype="<f2").reshape(128,128,4)
     stored,ndc=decode(raw);valid,cam,shape=camera_only(m,depth)
@@ -71,7 +75,7 @@ def summarize(meta,logrows):
     uq=np.linalg.norm(observed,axis=-1);cq=np.linalg.norm(cam,axis=-1)
     def stat(values,mask):
         a=values[mask];return dict(count=int(len(a)),median=float(np.median(a)),p95=float(np.percentile(a,95)))if len(a)else dict(count=0,median=None,p95=None)
-    return dict(serial=match[0],frame=match[1],phase=m["phase"],crop=int(rr["crop"]),native_owner_wind=vector(m,"owner_wind",2).tolist(),native_gust=float(m["owner_gust"]),
+    return dict(serial=match[0],frame=match[1],phase=m["phase"],crop=int(rr["crop"]),native_owner_wind=vector(m,"owner_wind",2).tolist(),native_gust=float(m["owner_gust"]),owner_tick_frame=int(m["owner_tick_frame"]) if "owner_tick_frame" in m else None,owner_tick_same_as_gpu_constant=False,
         actual_collection_readback={k:(vector(m,"collection_"+k,2).tolist() if m.get("collection_"+k+"_valid")=="1" else None) for k in ("current","previous")},collection_gpu_constant_claim=False,
         actual_payloads={p.name:sha(p)for p in (meta,v,z,c)},clear_missing_pixels=int((~stored).sum()),stored_pixels=int(stored.sum()),
         finite_prepost_scene_color_pixels=int(np.isfinite(color).all(axis=-1).sum()),valid_depth_stored_pixels=int(valid.sum()),

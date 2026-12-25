@@ -271,6 +271,11 @@ public:
         ReviewScale(GEngine->GameViewport->GetWorld(), Next.Frame);
         Next.VelocityPhase=TemporalVelocity::Snapshot();
         if(TemporalVelocity::Requested()){
+            // Actual core ticker is after GEngine->Tick/viewport submission in
+            // UE5.9; admit only its exact next main-view family. Retain both
+            // independent frame identities, no synthetic owner interpolation.
+            Next.VelocityPhase.ValidSubmission=Next.VelocityPhase.Serial!=0&&TemporalVelocity::OwnerTickForFamily(Next.VelocityPhase.Frame,Next.Frame);
+            Next.VelocityPhase.SubmittedFrame=Next.VelocityPhase.ValidSubmission?Next.Frame:0;
             UWorld* ViewWorld=GEngine->GameViewport->GetWorld();
             if(CollectionWindWorld.Get()!=ViewWorld){CollectionWindHistory={};CollectionWindWorld=ViewWorld;}
             FLinearColor CollectionValue=FLinearColor::Black;bool ReadCollection=false;

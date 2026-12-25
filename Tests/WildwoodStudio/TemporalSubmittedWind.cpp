@@ -3,6 +3,12 @@
 #include <limits>
 int main()
 {
+    using Radiance::TemporalVelocity::OwnerTickForFamily;
+    static_assert(OwnerTickForFamily(580,581));
+    static_assert(!OwnerTickForFamily(580,580));
+    static_assert(!OwnerTickForFamily(580,582));
+    static_assert(!OwnerTickForFamily(581,580));
+    static_assert(!OwnerTickForFamily(std::numeric_limits<std::uint64_t>::max(),0));
     Radiance::TemporalVelocity::FWindHistory H;
     auto A=H.Observe(80,1,true,3.,2.);assert(A.Current.Valid&&!A.Previous.Valid);
     auto B=H.Observe(81,1,true,3.,2.);assert(B.Previous.Valid&&B.Previous.Frame==80&&B.Previous.X==3.);
