@@ -85,7 +85,8 @@ struct FWildwoodStudioRun
     WildwoodStudio::ShrubPopulation::FOwner ShrubPopulation;
     TMap<FIntPoint,WildwoodStudio::Ecology::Shrub03::PlanDiagnostics> ShrubOpportunities;
     using FTileMap=TMap<FIntPoint,TUniquePtr<WildwoodStudio::ForestArt::FNativeTile>>;
-    FTileMap NearTiles,CanopyTiles;
+    FTileMap NearTiles,CanopyTiles,ShadeAreaTiles;
+    TMap<FIntPoint,uint64> ShadeAreaFrozenIds;
     TSet<FIntPoint> FailedNear,FailedCanopy;
     FVector2D SpawnM=FVector2D::ZeroVector;
     double SpawnYaw=0.;
@@ -298,12 +299,14 @@ bool ClearStudioArt(const FWildwoodStudioRun& Run,const WildwoodStudio::ForestAr
     }
     return true;
 }
-WildwoodStudio::ForestArt::TilePlan MakeStudioArtPlan(const FWildwoodStudioRun& Run,FIntPoint Key,bool Canopy)
+WildwoodStudio::ForestArt::TilePlan MakeStudioArtPlan(const FWildwoodStudioRun& Run,FIntPoint Key,bool Canopy,bool ShadeArea=false)
 {
     // Read-only immutable adaptive mesh and admitted crown dimensions; no
     // UObject, component registration, physics trace, RNG or residency access.
     const auto Sample=[&](double X,double Y){return PopulationSite(Run,X,Y);};
     const auto Clear=[&](const WildwoodStudio::ForestArt::Placement& P){return ClearStudioArt(Run,P);};
+    if(Run.Crowns.ShadeCoverage){auto Local=Run.Crowns;Local.ShadeCoverage=ShadeArea&&!Canopy;
+        return WildwoodStudio::ForestArt::PlanTile(Run.PopulationSeed,Key.X,Key.Y,Sample,Clear,&Local,!Canopy,true,Canopy,Run.Biome.Active());}
     return WildwoodStudio::ForestArt::PlanTile(Run.PopulationSeed,Key.X,Key.Y,Sample,Clear,&Run.Crowns,!Canopy,true,Canopy,Run.Biome.Active());
 }
 bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIntPoint Key,bool Canopy,FWildwoodStudioRun::FPreparedCanopy* Prepared=nullptr)
@@ -979,8 +982,51 @@ void AIsland::AdvanceStudio(float Delta)
     };
     if(Run.ShrubPopulation.Active){TOptional<FIntPoint> RetireKey;for(const auto& Pair:Run.ShrubPopulation.Tiles)if(RadiusFromFocus(Pair.Key)>1){RetireKey=Pair.Key;break;}
         if(RetireKey.IsSet()){Run.ShrubPopulation.Retire(*this,RetireKey.GetValue());return;}}
+    if(Run.Crowns.ShadeCoverage){
+        for(auto It=Run.ShadeAreaTiles.CreateIterator();It;++It)if(RadiusFromFocus(It.Key())>1){
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_SHADE_AREA_RETIRE tile=%d,%d id_digest=%016llx"),It.Key().X,It.Key().Y,static_cast<uint64>(It.Value()->IdDigest));
+            WildwoodStudio::ForestArt::RetireTile(*this,*It.Value());It.RemoveCurrent();return;
+        }
+    }
     if(Trim(Run.NearTiles,NearRadius+2)||Trim(Run.CanopyTiles,CanopyRadius+2))return;
     if(BuildNearest(true,2)||BuildNearest(false,2))return;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if(Run.Crowns.ShadeCoverage&&Surface){
+        using namespace WildwoodStudio::ForestArt;
+        // Nine separately owned presentation tiles max; one serial submission
+        // per existing stream slice, canonical near/far always have priority.
+        for(int32 R=0;R<=1;++R)for(int32 Y=-R;Y<=R;++Y)for(int32 X=-R;X<=R;++X){
+            if(FMath::Max(FMath::Abs(X),FMath::Abs(Y))!=R)continue;
+            const FIntPoint K=Focus+FIntPoint(X,Y);if(K.X<=-Bound||K.X>=Bound-1||K.Y<=-Bound||K.Y>=Bound-1||Run.ShadeAreaTiles.Contains(K))continue;
+            bool Resident=true;for(int32 DY=-1;DY<=1;++DY)for(int32 DX=-1;DX<=1;++DX){const auto H=K+FIntPoint(DX,DY);Resident=Resident&&Run.NearTiles.Contains(H)&&Run.CanopyTiles.Contains(H);}
+            if(!Resident)continue;
+            if(Run.ShadeAreaTiles.Num()>=int32(ShadeResidentTileCap)){UE_LOG(LogTemp,Error,TEXT("STUDIO_SHADE_AREA_FAIL native owner cap"));FPlatformMisc::RequestExitWithStatus(false,1);return;}
+            const double Started=FPlatformTime::Seconds();auto Trial=MakeStudioArtPlan(Run,K,false,true);
+            if(Trial.Truncated||Trial.ShadePresentation.size()!=Trial.ShadeCoverageFootprints.size()||Trial.ShadePresentation.size()>ShadeCoverageCap){UE_LOG(LogTemp,Error,TEXT("STUDIO_SHADE_AREA_FAIL invalid portable plan"));FPlatformMisc::RequestExitWithStatus(false,1);return;}
+            TilePlan Extra;Extra.X=K.X;Extra.Y=K.Y;Extra.ShadeUnderstoryRequested=unsigned(Trial.ShadePresentation.size());
+            auto Covered=Trial.ShadeCoverageBeforeMask;unsigned After=Trial.ShadeBeforeCells,Rejected=0;
+            const auto Frame=Surface->GetComponentTransform();FCollisionQueryParams QueryParams(SCENE_QUERY_STAT(StudioShadeAreaSeat),true);if(Walker)QueryParams.AddIgnoredActor(Walker);
+            for(std::size_t I=0;I<Trial.ShadePresentation.size();++I){const auto& P=Trial.ShadePresentation[I];
+                const FVector Predicted=Frame.TransformPosition(FVector(P.X*100.,P.Y*100.,(P.Z+P.EmbedM)*100.));FHitResult Hit;
+                // Required actual first hit is terrain, not a root/rock proxy.
+                // Distinct native body query catches physical geometry even if
+                // it was not present in the portable placement neighborhood.
+                if(!GetWorld()->LineTraceSingleByChannel(Hit,Predicted+FVector(0,0,35),Predicted-FVector(0,0,35),ECC_Visibility,QueryParams)||Hit.GetComponent()!=Surface||FVector::Dist(Hit.ImpactPoint,Predicted)>1.5||
+                    GetWorld()->OverlapBlockingTestByChannel(Predicted+FVector(0,0,30),FQuat::Identity,ECC_Pawn,FCollisionShape::MakeSphere(float(FMath::Clamp(P.HeelRadiusM*100.,4.,16.))),QueryParams)){++Rejected;continue;}
+                Extra.Items.push_back(P);++Extra.ShadeUnderstoryAccepted;++Extra.ShadeUnderstoryRoles[ShadeRoleIndex(P.Kind)];
+                for(unsigned Cell:Trial.ShadeCoverageFootprints[I])if(Cell<Covered.size()&&!Covered[Cell]){Covered[Cell]=true;++After;}
+            }
+            auto Native=MakeUnique<FNativeTile>();FString Failure;
+            if(!Extra.Items.empty()&&(!BuildTile(*this,*Surface,Extra,*Native,Failure,Run.WindMode)||Native->Instances!=Extra.Items.size()||Native->TreeColliders||Native->PhysicalScanInstances||Native->FallbackScanColliders||Native->MaxSeatDeltaCm>1.5)){
+                RetireTile(*this,*Native);UE_LOG(LogTemp,Error,TEXT("STUDIO_SHADE_AREA_FAIL native registration tile=%d,%d reason=%s"),K.X,K.Y,*Failure);FPlatformMisc::RequestExitWithStatus(false,1);return;}
+            if(const auto* Previous=Run.ShadeAreaFrozenIds.Find(K);Previous&&*Previous!=Native->IdDigest){RetireTile(*this,*Native);UE_LOG(LogTemp,Error,TEXT("STUDIO_SHADE_AREA_FAIL reentry ids differ"));FPlatformMisc::RequestExitWithStatus(false,1);return;}
+            Run.ShadeAreaFrozenIds.FindOrAdd(K)=Native->IdDigest;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_SHADE_AREA_TILE tile=%d,%d eligible_cells=%u target_cells=%u before_cells=%u planned_after_cells=%u registered_after_cells=%u cell_m2=0.0625 planned=%u native=%u physical_rejected=%u fern=%u shrub=%u fringe=%u nettle=%u resident=%d cap=96 cull_start_cm=900 cull_end_cm=1400 optical_area_measured=0 canonical_unchanged=1 build_ms=%.3f"),K.X,K.Y,Trial.ShadeEligibleCells,Trial.ShadeTargetCells,Trial.ShadeBeforeCells,Trial.ShadeAfterCells,After,unsigned(Trial.ShadePresentation.size()),Native->Instances,Rejected,Extra.ShadeUnderstoryRoles[0],Extra.ShadeUnderstoryRoles[1],Extra.ShadeUnderstoryRoles[2],Extra.ShadeUnderstoryRoles[3],Run.ShadeAreaTiles.Num()+1,1000.*(FPlatformTime::Seconds()-Started));
+            Run.ShadeAreaTiles.Add(K,MoveTemp(Native));return;
+        }
+    }
+#endif
+
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     if(Run.ShrubPopulation.Active&&Surface){
         using namespace WildwoodStudio::Ecology::Shrub03;
@@ -1045,7 +1091,7 @@ void AIsland::EndStudio()
     StudioRun->GroundLife.End();
     StudioRun->CC0Trial.End();
     StudioRun->CC0Textures.End();
-    for(auto* Tiles:{&StudioRun->NearTiles,&StudioRun->CanopyTiles})
+    for(auto* Tiles:{&StudioRun->ShadeAreaTiles,&StudioRun->NearTiles,&StudioRun->CanopyTiles})
         for(auto& Pair:*Tiles)if(Pair.Value)WildwoodStudio::ForestArt::RetireTile(*this,*Pair.Value);
     StudioRun->WindMode.End();
     StudioRun->Lighting.End({DayAngle,DayTemperature,DayUsesTemperature,DayIntensity,DayFill});
