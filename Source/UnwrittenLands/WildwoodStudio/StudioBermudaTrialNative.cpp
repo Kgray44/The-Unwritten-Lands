@@ -68,7 +68,18 @@ bool ReadRootBuffer(UStaticMesh& Art,const RootSet& Source)
     UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_RENDER_UV triangles=%u vertices=%u roots=%u bottoms=%u uv_error_m=%.9f bottom_error_m=%.9f actual_cpu_render_buffer=1 optical_motion=0"),ExactTriangles,Corners,ExactRoots,ExactRoots,MaxRootError,MaxBottomError);
     return true;
 }
-FIntPoint TileOf(double X,double Y){return {FMath::FloorToInt(X/ForestArt::TileM),FMath::FloorToInt(Y/ForestArt::TileM)};}
+TOptional<FIntPoint> TileOf(double X,double Y)
+{
+    // Same physical Studio extent as the actual adaptive terrain owner. Check
+    // finite domain BEFORE selecting the explicit 32-bit floor overload.
+    constexpr double HalfExtentM=256.;
+    constexpr int32 Bound=int32(HalfExtentM/ForestArt::TileM);
+    static_assert(Bound==16);
+    if(!FMath::IsFinite(X)||!FMath::IsFinite(Y)||FMath::Abs(X)>=HalfExtentM||FMath::Abs(Y)>=HalfExtentM)return {};
+    const int32 TX=FMath::FloorToInt32(X/ForestArt::TileM),TY=FMath::FloorToInt32(Y/ForestArt::TileM);
+    if(TX< -Bound||TX>=Bound||TY< -Bound||TY>=Bound)return {};
+    return FIntPoint(TX,TY);
+}
 FTransform Pose(const Seat& S)
 {
     const FVector N(S.NX,S.NY,S.NZ),Direction(FMath::Cos(S.Yaw),FMath::Sin(S.Yaw),0.);
@@ -155,7 +166,9 @@ void FStudioBermudaTrial::Advance(AActor& Owner,UPrimitiveComponent& Surface,con
     using namespace ForestArt;
     if(!Active||Failed||Now<NextUpdate)return;NextUpdate=Now+.25;
     if(!Surface.IsRegistered()||Surface.GetOwner()!=&Owner||!Owner.GetWorld()){Fail(Owner,TEXT("actual terrain owner unavailable"));return;}
-    const FIntPoint Focus=TileOf(WalkerM.X,WalkerM.Y);
+    const auto FocusTile=TileOf(WalkerM.X,WalkerM.Y);
+    if(!FocusTile.IsSet()){Fail(Owner,TEXT("walker outside finite Studio terrain tile domain"));return;}
+    const FIntPoint Focus=FocusTile.GetValue();
     // Only plan one newly needed tile per slice. Immutable canonical owner snapshots
     // for all nine neighboring tiles must already be genuinely registered.
     TArray<FIntPoint> Work;for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X)Work.Add(Focus+FIntPoint(X,Y));
@@ -187,7 +200,7 @@ void FStudioBermudaTrial::Advance(AActor& Owner,UPrimitiveComponent& Surface,con
     std::vector<Seat> Candidates;for(const auto& Pair:Planned){const auto D=Pair.Key-Focus;if(FMath::Max(FMath::Abs(D.X),FMath::Abs(D.Y))<=1)Candidates.insert(Candidates.end(),Pair.Value.Seats.begin(),Pair.Value.Seats.end());}
     std::vector<uint64> Previous;for(const auto& Pair:Resident)for(uint64 Id:Pair.Value.Ids)Previous.push_back(Id);
     const auto Chosen=Near(Candidates,WalkerM.X,WalkerM.Y,Previous);TMap<FIntPoint,std::vector<Seat>> Desired;
-    for(const auto& P:Chosen)Desired.FindOrAdd(TileOf(P.X,P.Y)).push_back(P);
+    for(const auto& P:Chosen){const auto Key=TileOf(P.X,P.Y);if(!Key.IsSet()){Fail(Owner,TEXT("candidate outside finite Studio terrain tile domain"));return;}Desired.FindOrAdd(Key.GetValue()).push_back(P);}
     for(auto& Pair:Desired)std::sort(Pair.Value.begin(),Pair.Value.end(),[](const Seat& A,const Seat& B){return A.Id<B.Id;});
     TArray<FIntPoint> Old;Resident.GetKeys(Old);for(const auto K:Old)if(!Desired.Contains(K))Retire(Owner,K);
     // Retire changed batches before new draws: global cap never temporarily exceeded.

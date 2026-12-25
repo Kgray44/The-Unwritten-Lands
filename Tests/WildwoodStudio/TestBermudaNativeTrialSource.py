@@ -21,4 +21,10 @@ class BermudaNativeTrial(unittest.TestCase):
    self.assertIn(token,self.native)
   self.assertNotIn('Plan.Items.push_back',self.native);self.assertNotIn('GroundLife.BuildTile',self.native)
   self.assertIn('Probe(R.X,R.Y,true)',self.seat);self.assertIn('Probe(R.BottomX,R.BottomY,true)',self.seat)
+ def test_checked_native_tile_coords(self):
+  self.assertIn('TOptional<FIntPoint> TileOf',self.native)
+  self.assertIn('!FMath::IsFinite(X)||!FMath::IsFinite(Y)||FMath::Abs(X)>=HalfExtentM||FMath::Abs(Y)>=HalfExtentM',self.native)
+  self.assertIn('FMath::FloorToInt32(X/ForestArt::TileM)',self.native)
+  self.assertIn('TX< -Bound||TX>=Bound||TY< -Bound||TY>=Bound',self.native)
+  self.assertIn('!FocusTile.IsSet()',self.native);self.assertIn('!Key.IsSet()',self.native)
 if __name__=='__main__':unittest.main()
