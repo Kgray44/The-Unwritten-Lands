@@ -350,8 +350,9 @@ bool AIsland::BuildStudio()
     // original Single Layer Water graph. Existing Wildwood remains unchanged.
     const bool WaterOpticsV1Trial=FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterOpticsTrial"));
     const bool WaterOpticsV2Trial=FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterOpticsV2Trial"));
-    if(WaterOpticsV1Trial&&WaterOpticsV2Trial)return false;
-    if(WaterOpticsV2Trial){
+    const bool WaterOpticsV3Trial=FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterOpticsV3Trial"));
+    if(int(WaterOpticsV1Trial)+int(WaterOpticsV2Trial)+int(WaterOpticsV3Trial)>1)return false;
+    if(WaterOpticsV2Trial||WaterOpticsV3Trial){
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         // Separate candidate, allowed only in the actual fixed-weather
         // private coverage A/B. Ordinary local preview and V1 remain intact.
@@ -360,10 +361,10 @@ bool AIsland::BuildStudio()
         return false;
 #endif
     }
-    const bool WaterOpticsTrial=WaterOpticsV1Trial||WaterOpticsV2Trial;
+    const bool WaterOpticsTrial=WaterOpticsV1Trial||WaterOpticsV2Trial||WaterOpticsV3Trial;
     UMaterialInterface* StudioWaterMaterial=CreekMaterial;
     if(WaterOpticsTrial){
-        StudioWaterMaterial=LoadObject<UMaterialInterface>(nullptr,WaterOpticsV2Trial?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterV2.M_WildwoodStudioInlandWaterV2"):TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWater.M_WildwoodStudioInlandWater"));
+        StudioWaterMaterial=LoadObject<UMaterialInterface>(nullptr,WaterOpticsV3Trial?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterV3.M_WildwoodStudioInlandWaterV3"):WaterOpticsV2Trial?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterV2.M_WildwoodStudioInlandWaterV2"):TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWater.M_WildwoodStudioInlandWater"));
         if(!StudioWaterMaterial||!StudioWaterMaterial->GetShadingModels().HasShadingModel(MSM_SingleLayerWater))return false;
     }
     if(!Run.WindMode.Begin(*GetWorld()))return false;
@@ -509,13 +510,14 @@ bool AIsland::StudioGroundTextureReadback(const FString& Stage,bool Log) const
     const bool CC0Ready=StudioRun->CC0Trial.TextureReady(Stage,Log)&&StudioRun->CC0Textures.Ready(Stage,Log);
     bool ReadyWater=true;
     const bool WaterOpticsV2Read=FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterOpticsV2Trial"));
-    if(WaterOpticsV2Read||FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterOpticsTrial"))){
+    const bool WaterOpticsV3Read=FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterOpticsV3Trial"));
+    if(WaterOpticsV3Read||WaterOpticsV2Read||FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterOpticsTrial"))){
         FLinearColor WindRead=FLinearColor::Black,Jet=FLinearColor::Black;float TimeRead=0.f,RunoffRead=0.f,SwellRead=0.f,SwashRead=0.f;
         const auto VectorRead=[&](const TCHAR* Key,FLinearColor& V){return StreamWater&&StreamWater->GetVectorParameterValue(FHashedMaterialParameterInfo(FName(Key)),V);};
         const auto ScalarRead=[&](const TCHAR* Key,float& V){return StreamWater&&StreamWater->GetScalarParameterValue(FHashedMaterialParameterInfo(FName(Key)),V);};
         const double LocalClock=GetWorld()->GetTimeSeconds();const auto* ClockState=GetWorld()->GetGameState();
         const double ServerClock=ClockState?ClockState->GetServerWorldTimeSeconds():LocalClock;const auto OwnerWind=WindAt(ServerClock);
-        ReadyWater=StreamWater&&Sea->GetMaterial(0)==StreamWater&&StreamWater->GetMaterial()&&StreamWater->GetMaterial()->GetPathName()==(WaterOpticsV2Read?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterV2.M_WildwoodStudioInlandWaterV2"):TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWater.M_WildwoodStudioInlandWater"))&&
+        ReadyWater=StreamWater&&Sea->GetMaterial(0)==StreamWater&&StreamWater->GetMaterial()&&StreamWater->GetMaterial()->GetPathName()==(WaterOpticsV3Read?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterV3.M_WildwoodStudioInlandWaterV3"):WaterOpticsV2Read?TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterV2.M_WildwoodStudioInlandWaterV2"):TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWater.M_WildwoodStudioInlandWater"))&&
             VectorRead(TEXT("WindVelocity"),WindRead)&&ScalarRead(TEXT("TimeOffset"),TimeRead)&&VectorRead(TEXT("RiverJet"),Jet)&&
             ScalarRead(TEXT("Runoff"),RunoffRead)&&ScalarRead(TEXT("SwellGain"),SwellRead)&&ScalarRead(TEXT("SwashReach"),SwashRead)&&
             WindRead.Equals(FLinearColor(OwnerWind.X,OwnerWind.Y,0.f),.005f)&&FMath::IsNearlyEqual(TimeRead,float(ServerClock-LocalClock),.005f)&&
