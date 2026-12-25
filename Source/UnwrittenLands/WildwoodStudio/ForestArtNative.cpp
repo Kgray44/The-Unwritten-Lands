@@ -60,6 +60,7 @@
 #if WITH_EDITOR
 #include "SkinnedAssetCompiler.h"
 #include "AssetCompilingManager.h"
+#include "IAssetCompilingManager.h"
 #include "StaticMeshCompiler.h"
 #endif
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT && __has_include("StudioYoshinoPrivate.h")
@@ -292,6 +293,29 @@ bool EnsureScanReady(UStaticMesh* Mesh,Role K,unsigned V,FString& Error)
     Error=FString::Printf(TEXT("Studio scan rejected: %s loaded=%d compiling=%d render_data=%d"),SourcePackage(K,V),int32(Mesh!=nullptr),int32(Compiling),int32(Data));return false;
 }
 }
+#if WITH_EDITOR
+// UE5.9 exposes the registered DynamicWind manager via the public engine
+// interface. Its object-specific override is not implemented. Finish only
+// this manager, not unrelated static/skeletal/material/shader compilation.
+// Exact requested metadata still must independently report ready afterwards.
+static bool FinishDynamicWindMetadata(UDynamicWindSkeletalData& Meta,FString& Error)
+{
+    if(!Meta.IsCompiling())return true;
+    IAssetCompilingManager* WindManager=nullptr;
+    for(auto* Manager:FAssetCompilingManager::Get().GetRegisteredManagers())
+        if(Manager&&Manager->GetAssetTypeName()==FName(TEXT("UE-DynamicWindMeshBoneData"))){
+            if(WindManager){Error=TEXT("Ambiguous DynamicWind compiling manager");return false;}
+            WindManager=Manager;
+        }
+    if(!WindManager){Error=TEXT("Missing exact DynamicWind compiling manager");return false;}
+    const int32 Before=WindManager->GetNumRemainingAssets();
+    WindManager->FinishAllCompilation();
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_WIND_METADATA_FINISH manager=UE-DynamicWindMeshBoneData before=%d after=%d exact_ready=%d unrelated_finish=0"),
+        Before,WindManager->GetNumRemainingAssets(),int32(!Meta.IsCompiling()));
+    if(Meta.IsCompiling()){Error=TEXT("Exact DynamicWind metadata still compiling");return false;}
+    return true;
+}
+#endif
 static bool AdmitOakCohort(CrownMetrics& Measured,FString& Error,FStudioWindModeLease& Wind)
 {
     if(!OakCohortRequested())return true;
@@ -317,7 +341,7 @@ static bool AdmitOakCohort(CrownMetrics& Measured,FString& Error,FStudioWindMode
     if(Meta->MeshBoneData.Num()!=636&&!Meta->IsCompiling())Meta->RegenerateMeshBoneDataIfNeeded();
     // Only the explicit isolated fixture admits this cold source. Actual engine
     // derived cache readiness is required, with no authoring asset save.
-    if(Meta->IsCompiling())FAssetCompilingManager::Get().FinishAllCompilation();
+    if(Meta->IsCompiling()&&!FinishDynamicWindMetadata(*Meta,Error))return false;
     int32 Trunks=0;for(const auto& G:Meta->SimulationGroups)Trunks+=G.bIsTrunkGroup?1:0;
     const auto* Data=Mesh->GetResourceForRendering();if(Meta->IsCompiling()||Meta->MeshBoneData.Num()!=636||Trunks!=1||!Data||!Data->HasValidNaniteData()||!Data->NaniteResourcesPtr){Error=TEXT("Actual Oak native derived wind source unavailable");return false;}
     const auto& A=Data->NaniteResourcesPtr->MeshBounds;const FBox B(FVector(A.Origin)-FVector(A.BoxExtent),FVector(A.Origin)+FVector(A.BoxExtent));const FBox Extended=Mesh->GetBounds().GetBox();
@@ -358,7 +382,7 @@ static bool AdmitYoshino(CrownMetrics& Measured,FString& Error,FStudioWindModeLe
     if(Meta->MeshBoneData.Num()!=1958&&!Meta->IsCompiling())Meta->RegenerateMeshBoneDataIfNeeded();
     // Only the explicit isolated fixture admits this cold source. Actual engine
     // derived cache readiness is required, with no authoring asset save.
-    if(Meta->IsCompiling())FAssetCompilingManager::Get().FinishAllCompilation();
+    if(Meta->IsCompiling()&&!FinishDynamicWindMetadata(*Meta,Error))return false;
     int32 Trunks=0;for(const auto& G:Meta->SimulationGroups)Trunks+=G.bIsTrunkGroup?1:0;
     const auto* Data=Mesh->GetResourceForRendering();if(Meta->IsCompiling()||Meta->MeshBoneData.Num()!=1958||Trunks!=1||!Data||!Data->HasValidNaniteData()||!Data->NaniteResourcesPtr){Error=TEXT("Actual Yoshino native derived wind source unavailable");return false;}
     const auto& A=Data->NaniteResourcesPtr->MeshBounds;const FBox B(FVector(A.Origin)-FVector(A.BoxExtent),FVector(A.Origin)+FVector(A.BoxExtent));const FBox Extended=Mesh->GetBounds().GetBox();
@@ -404,7 +428,7 @@ static bool AdmitIndyAdult(CrownMetrics& Measured,FString& Error,FStudioWindMode
     TArray<int32> Children;Children.Init(0,1044);for(int32 I=1;I<1044;++I){const int32 Parent=Ref.GetParentIndex(I);if(Parent<0||Parent>=I)return false;++Children[Parent];}
     int32 BranchParents=0;for(int32 N:Children)BranchParents+=N>1?1:0;if(BranchParents!=254)return false;
     if(Meta->MeshBoneData.Num()!=1044&&!Meta->IsCompiling())Meta->RegenerateMeshBoneDataIfNeeded();
-    if(Meta->IsCompiling())FAssetCompilingManager::Get().FinishAllCompilation();
+    if(Meta->IsCompiling()&&!FinishDynamicWindMetadata(*Meta,Error))return false;
     int32 Trunks=0;for(const auto& G:Meta->SimulationGroups)Trunks+=G.bIsTrunkGroup?1:0;
     const auto* Data=Mesh->GetResourceForRendering();if(Meta->IsCompiling()||Meta->MeshBoneData.Num()!=1044||Trunks!=1||!Data||!Data->HasValidNaniteData()||!Data->NaniteResourcesPtr)return false;
     const auto& Native=Data->NaniteResourcesPtr->MeshBounds;const FBox B(FVector(Native.Origin)-FVector(Native.BoxExtent),FVector(Native.Origin)+FVector(Native.BoxExtent)),Extended=Mesh->GetBounds().GetBox();

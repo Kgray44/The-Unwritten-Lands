@@ -38,7 +38,7 @@ struct FInitialGroundOwner
     TStrongObjectPtr<UStaticMesh> Palette[3];
     TMap<FIntPoint,TArray<TWeakObjectPtr<Group>>> Resident;
     TMap<FIntPoint,unsigned> Counts;
-    // Stable source token Ã¢â€ â€™ actual settled local pose, not component/index
+    // Stable source token ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ actual settled local pose, not component/index
     // identity. Bounded per-session continuity; existing save owner not bound.
     static constexpr int32 MaxSettled=8192;
     TMap<uint64,FTransform> Settled;
@@ -168,7 +168,8 @@ struct FInitialGroundOwner
                 for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X){const auto Cell=Key+FIntPoint(X,Y);const auto* C=Structural.Find(Cell);const auto* N=Near.Find(Cell);Complete&=C&&C->IsValid()&&N&&N->IsValid();}
                 if(!Complete)continue;const auto Local=Frame.InverseTransformPosition(Eye);
                 const double D=FMath::Square((Key.X+.5)*1600.-Local.X)+FMath::Square((Key.Y+.5)*1600.-Local.Y);
-                if(D<Best||(D==Best&&(Key.Y<Choice.Y||(Key.Y==Choice.Y&&Key.X<Choice.X)))){Best=D;Choice=Key;Found=true;}}
+                if(!FMath::IsFinite(D))continue;
+                if(!Found||D<Best||(D==Best&&(Key.Y<Choice.Y||(Key.Y==Choice.Y&&Key.X<Choice.X)))){Best=D;Choice=Key;Found=true;}}
             if(!Found)return;
             std::vector<Crown> Roots;TSet<uint64> Ids;TArray<FBox> Obstacles;
             const auto Add=[&](const WildwoodStudio::ForestArt::FNativeTile& Tile,bool Canopy){
