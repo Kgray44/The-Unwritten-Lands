@@ -9,7 +9,9 @@ namespace M=BermudaMicroPatch;
 // neither this 4-cell envelope nor an unverified alpha proxy proves meadow coverage.
 inline constexpr unsigned Parts=2,RootDenominator=4096,CellTriangles=30000,NearTriangles=120000,NearUnits=4,NearRoots=NearUnits*RootDenominator;
 inline constexpr unsigned MaximumNewFitAttempts=12; // globally per refresh, not per tile
-inline constexpr double SpacingM=1.25,JitterM=.035;
+inline constexpr double SpacingM=1.25,SearchSpacingM=SpacingM/2.,JitterM=.035;
+inline constexpr unsigned MaxDiscoveryTilesPerRefresh=2;
+struct DiscoveryObservation {unsigned Centers=0,HabitatRejected=0,ClearanceRejected=0,RimRejected=0;};
 struct Source{std::array<M::SourcePart,Parts> Part;bool SourceGeometryVerified=false,SourceRootSeparationVerified=false;};
 struct Candidate{std::uint64_t Id;unsigned Variant;double X,Y,Yaw,Weight;};
 struct Result{std::vector<M::Seat> Seats;M::Budget Actual{};unsigned CheapCandidates=0,Cached=0,FitAttempts=0,ClearanceRejected=0,FitRejected=0,HabitatRejected=0,BudgetRejected=0,Deferred=0;};
@@ -28,17 +30,30 @@ inline bool Valid(const Source& Data)
 // Cheap global signed lattice: actual habitat and full-footprint canonical
 // clearance only. Expensive true-root samples are delayed until near selection.
 template<class Sampler,class LightAt,class PatchAt,class ClearPatch>
-std::vector<Candidate> Discover(int TX,int TY,std::uint64_t Seed,const Source& Data,bool Enabled,const Sampler& Sample,const LightAt& Light,const PatchAt& Patch,const ClearPatch& Clear)
+std::vector<Candidate> Discover(int TX,int TY,std::uint64_t Seed,const Source& Data,bool Enabled,const Sampler& Sample,const LightAt& Light,const PatchAt& Patch,const ClearPatch& Clear,DiscoveryObservation* Observation=nullptr)
 {
+    if(Observation)*Observation={};
     std::vector<Candidate> Out;if(!Enabled||!Valid(Data))return Out;
     const double MinX=TX*ForestArt::TileM,MinY=TY*ForestArt::TileM,MaxX=MinX+ForestArt::TileM,MaxY=MinY+ForestArt::TileM;
-    for(int J=int(std::ceil(MinY/SpacingM));J*SpacingM<MaxY;++J)for(int I=int(std::ceil(MinX/SpacingM));I*SpacingM<MaxX;++I){
-        const auto K=ForestArt::Mix(Seed^ForestArt::Mix(std::uint64_t(std::uint32_t(I)))^(ForestArt::Mix(std::uint64_t(std::uint32_t(J)))<<32)^0x71349edb764fc3a1ull);const auto V=unsigned(K%Parts);const auto R=Data.Part[V].ClearanceRadiusM;
-        const double X=I*SpacingM+JitterM*(2.*ForestArt::Unit(K^1ull)-1.),Y=J*SpacingM+JitterM*(2.*ForestArt::Unit(K^2ull)-1.);
+    for(int J=int(std::ceil(MinY/SearchSpacingM));J*SearchSpacingM<MaxY;++J)for(int I=int(std::ceil(MinX/SearchSpacingM));I*SearchSpacingM<MaxX;++I){
+        // Original grid candidates keep their IDs, yaw and offset. Additional
+        // interstitial search points are alternatives, not spatial density.
+        const bool Original=(I%2==0&&J%2==0);
+        const auto K=ForestArt::Mix(Seed^ForestArt::Mix(std::uint64_t(std::uint32_t(Original?I/2:I)))^(ForestArt::Mix(std::uint64_t(std::uint32_t(Original?J/2:J)))<<32)^(Original?0x71349edb764fc3a1ull:0x8a68347b5c129e0full));const auto V=unsigned(K%Parts);const auto R=Data.Part[V].ClearanceRadiusM;
+        const double X=I*SearchSpacingM+JitterM*(2.*ForestArt::Unit(K^1ull)-1.),Y=J*SearchSpacingM+JitterM*(2.*ForestArt::Unit(K^2ull)-1.);
         if(X-R<MinX||X+R>=MaxX||Y-R<MinY||Y+R>=MaxY)continue;
+        if(Observation)++Observation->Centers;
         const auto H=Sample(X,Y);const double W=BermudaSeat::Habitat(H,Light(X,Y,H),Patch(X,Y));
-        if(W<=0.||ForestArt::Unit(K^3ull)>W||!Clear(X,Y,R))continue;
-        Out.push_back({K?K:1ull,V,X,Y,2.*ForestArt::Pi*ForestArt::Unit(K^4ull),W});
+        if(W<=0.||ForestArt::Unit(K^3ull)>W){if(Observation)++Observation->HabitatRejected;continue;}
+        if(!Clear(X,Y,R)){if(Observation)++Observation->ClearanceRejected;continue;}
+        const double Yaw=2.*ForestArt::Pi*ForestArt::Unit(K^4ull);
+        // Only a necessary test: exact original fit math on its existing eight
+        // mandatory rim samples. No source roots are used in this cheap pass;
+        // all nominal/bottom roots and heel clearance remain mandatory later.
+        M::SourcePart Rim;Rim.Variant=V;Rim.ClearanceRadiusM=R;
+        M::Seat RimSeat;const auto Allow=[](double,double,double){return true;};const auto Known=[](const M::SourcePart&){return true;};
+        if(M::FitAtChecked(Rim,K?K:1ull,X,Y,Yaw,W,Sample,Light,Patch,Allow,Allow,RimSeat,Known)!=M::Disposition::Accepted){if(Observation)++Observation->RimRejected;continue;}
+        Out.push_back({K?K:1ull,V,X,Y,Yaw,W});
     }
     return Out;
 }
