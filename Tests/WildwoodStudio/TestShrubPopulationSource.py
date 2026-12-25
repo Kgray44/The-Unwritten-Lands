@@ -28,6 +28,10 @@ class TestShrubPopulationSource(unittest.TestCase):
   good='\n'.join(lines);self.assertEqual(inspect(good,'n','o')['unique_registered'],1)
   for bad in (good.replace('variant=0 root_m','variant=1 root_m'),good.replace('query_equal=1','query_equal=0'),good.replace('canonical_near=40','canonical_near=320'),good.replace(retire,''),good.replace('scene=PondOutlet','scene=Other'),good.replace('ids=abcd','ids=bad',1)):
    with self.assertRaises(ValueError):inspect(bad,'n','o')
+ def test_population_private_scope_union(self):
+  for name in ("StudioRoute.h","StudioBermudaTrialNative.cpp","StudioGroundNative.cpp","StudioSSSTrial.h","StudioShrubOpticalNative.cpp"):
+   self.assertIn('TEXT("StudioShrubPopulationTrial")',(R/"WildwoodStudio"/name).read_text())
+  self.assertNotIn('TEXT("StudioShrubPopulationTrial")',(R/"WildwoodStudio/StudioReviewedPreviewNative.cpp").read_text())
  def test_failure_not_admission(self):
   for raw in ('','STUDIO_SHRUB_POPULATION_FAIL reason=seat','STUDIO_SHRUB_POPULATION_ADMITTED mask=2 variant=1 actual_graph=1 default=0 release=0 native_sha256=n optical_sha256=o'):
    with self.assertRaises(ValueError):inspect(raw,'n','o')
