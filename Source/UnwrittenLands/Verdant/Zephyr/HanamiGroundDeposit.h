@@ -8,7 +8,7 @@ namespace Verdant::Zephyr::HanamiGround
 // registered flowering tree. No independent timer or second wind owner.
 inline constexpr unsigned InitialSeasonReserve=4096,TileVisualCap=2048;
 inline constexpr double SignedTileM=16.;
-// FNA Yoshino petals about 13–15 mm long; reviewed source forms ~30 mm.
+// FNA Yoshino petals about 13-15 mm long; reviewed source forms ~30 mm.
 // One uniform runtime instance scale preserves authored geometry/UV normals.
 inline constexpr double IndividualPetalScale=.48;
 struct Crown{std::uint64_t Tree=0;double X=0.,Y=0.;bool ActualRegistered=false;};
