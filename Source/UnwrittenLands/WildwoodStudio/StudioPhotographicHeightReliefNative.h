@@ -8,21 +8,23 @@
 #include "Misc/Paths.h"
 #include "Engine/World.h"
 #include "Materials/MaterialInterface.h"
+#include "StudioGroundNative.h"
+#include "ForestArt.h"
+#include "Engine/Texture.h"
 
 namespace WildwoodStudio::PhotographicRelief {
-// Candidate owner seam only. Not wired into default generation or menu.
-// Future isolated native route must verify private scope, true source material,
-// physical surface, actual receiver contacts and bounded resident scene first.
+// Explicit disposable diagnostic, never normal gameplay or menu authority.
 inline constexpr TCHAR SourceFieldSHA1[]=TEXT("bc9dcd8268ce59af84a054e71f0a47dc63ca7735");
-inline bool CandidateScope(){
+inline bool WitnessScope(){
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     const TCHAR* Line=FCommandLine::Get();FString Dir;
-    return DuffBedsScope(Line)&&FParse::Param(Line,TEXT("StudioPhotographicReliefTrial"))&&FParse::Param(Line,TEXT("StudioDuffBedsMaterial"))&&
+    return DuffBedsScope(Line)&&FParse::Param(Line,TEXT("StudioPhotographicReliefWitness"))&&FParse::Param(Line,TEXT("StudioDuffBedsMaterial"))&&!FParse::Param(Line,TEXT("StudioDuffBedsGeometry"))&&
         FParse::Value(Line,TEXT("UserDir="),Dir)&&FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-DuffBeds-PhotoRelief-"));
 #else
     return false;
 #endif
 }
+inline bool CandidateScope(){return WitnessScope()&&FParse::Param(FCommandLine::Get(),TEXT("StudioPhotographicReliefTrial"));}
 struct NativeHeightField{
     TArray<uint8> Bytes;
     bool ReadExactPrivateField(const FString& Path){
@@ -44,8 +46,9 @@ struct NativeHeightField{
 inline UProceduralMeshComponent* SubmitCandidate(AActor& Actor,UPrimitiveComponent& Physical,const std::vector<Patch>& Patches,UMaterialInterface& PrivateDuffMaterial){
     if(!CandidateScope()||Patches.empty()||Patches.size()>NearPatchCap||
       PrivateDuffMaterial.GetPathName()!=TEXT("/Game/Foundry/StudioTerrain/DuffBeds/MI_WildwoodStudioGroundDuffBeds.MI_WildwoodStudioGroundDuffBeds"))return nullptr;
-    TArray<FVector> Pos,Normals;TArray<FVector2D> UV;TArray<int32> Tri;TArray<FLinearColor> Color;TArray<FProcMeshTangent> Tangents;
+    TArray<FVector> Pos,Normals;TArray<FVector2D> UV,Metres;TArray<int32> Tri;TArray<FLinearColor> Color;TArray<FProcMeshTangent> Tangents;
     const auto Frame=Physical.GetComponentTransform();
+    double MaxNativeSeatDeltaCm=0.;
     for(const auto& Entry: Patches){
         if(Entry.Indices.empty()||Entry.Indices.size()%3||Entry.MaxRise>MaxRiseM+.000001||Entry.Vertices.size()>(Steps+1)*(Steps+1))return nullptr;
         const int32 Begin=Pos.Num();
@@ -54,7 +57,9 @@ inline UProceduralMeshComponent* SubmitCandidate(AActor& Actor,UPrimitiveCompone
             const FVector Local(V.X*100.,V.Y*100.,V.ActualFloor*100.);const FVector World=Frame.TransformPosition(Local);
             FHitResult Hit;FCollisionQueryParams Params(SCENE_QUERY_STAT(PhotoDuffSurface),false);
             if(!Physical.LineTraceComponent(Hit,World+FVector(0,0,5.),World-FVector(0,0,5.),Params)||FVector::Dist(Hit.ImpactPoint,World)>.4)return nullptr;
-            Pos.Emplace(V.X*100.,V.Y*100.,V.Z*100.);UV.Emplace(V.U,V.V);Color.Emplace(float(V.Moisture),float(V.Canopy),float(V.Rock),float(V.Exposure));
+            MaxNativeSeatDeltaCm=FMath::Max(MaxNativeSeatDeltaCm,FVector::Dist(Hit.ImpactPoint,World));
+            const FVector ActualLocal=Frame.InverseTransformPosition(Hit.ImpactPoint);
+            Pos.Emplace(V.X*100.,V.Y*100.,ActualLocal.Z+(V.Z-V.ActualFloor)*100.);UV.Emplace(V.U,V.V);Metres.Emplace(V.X,V.Y);Color.Emplace(float(V.Moisture),float(V.Canopy),float(V.Rock),float(V.Exposure));
         }
         for(const unsigned I:Entry.Indices){if(I>=Entry.Vertices.size())return nullptr;Tri.Add(Begin+int32(I));}
     }
@@ -74,14 +79,157 @@ inline UProceduralMeshComponent* SubmitCandidate(AActor& Actor,UPrimitiveCompone
     if(!Mesh)return nullptr;
     Actor.AddInstanceComponent(Mesh);Mesh->SetupAttachment(&Physical);Mesh->SetMobility(EComponentMobility::Movable);
     Mesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);Mesh->SetGenerateOverlapEvents(false);Mesh->SetCanEverAffectNavigation(false);Mesh->SetCastShadow(true);
-    Mesh->CreateMeshSection_LinearColor(0,Pos,Tri,Normals,UV,Color,Tangents,false,false);
+    Mesh->CreateMeshSection_LinearColor(0,Pos,Tri,Normals,UV,Metres,{},{},Color,Tangents,false,false);
     Mesh->SetMaterial(0,&PrivateDuffMaterial);Mesh->RegisterComponent();
     const auto* Section=Mesh->GetProcMeshSection(0);
-    if(!Mesh->IsRegistered()||!Section||Section->ProcVertexBuffer.Num()!=Pos.Num()||Section->ProcIndexBuffer.Num()!=Tri.Num()||Mesh->GetCollisionEnabled()!=ECollisionEnabled::NoCollision||Mesh->CanEverAffectNavigation()){
+    if(!Mesh->IsRegistered()||!Section||Section->ProcVertexBuffer.Num()!=Pos.Num()||Section->ProcIndexBuffer.Num()!=Tri.Num()||Mesh->GetCollisionEnabled()!=ECollisionEnabled::NoCollision||Mesh->CanEverAffectNavigation()||Mesh->GetGenerateOverlapEvents()||Mesh->GetMaterial(0)!=&PrivateDuffMaterial){
+        Actor.RemoveInstanceComponent(Mesh);Mesh->DestroyComponent();return nullptr;
+    }
+    for(int32 I=0;I<Pos.Num();++I){
+        const auto& V=Section->ProcVertexBuffer[I];
+        if(!V.Position.Equals(Pos[I],.001)||!V.UV0.Equals(UV[I],.00001)||!V.UV1.Equals(Metres[I],.00001)){
+            Actor.RemoveInstanceComponent(Mesh);Mesh->DestroyComponent();return nullptr;
+        }
+    }
+    for(int32 I=0;I<Tri.Num();++I)if(Section->ProcIndexBuffer[I]!=unsigned(Tri[I])){
         Actor.RemoveInstanceComponent(Mesh);Mesh->DestroyComponent();return nullptr;
     }
     for(const auto& Entry:Patches){UE_LOG(LogTemp,Display,TEXT("STUDIO_PHOTOGRAPHIC_RELIEF_PATCH id=%016llx parent=%016llx parent_kind=%u x_m=%.6f y_m=%.6f triangles=%d envelope_m2=%.6f max_rise_m=%.6f"),static_cast<unsigned long long>(Entry.Anchor.Id),static_cast<unsigned long long>(Entry.Anchor.ParentId),Entry.Anchor.ParentKind,Entry.Anchor.X,Entry.Anchor.Y,int32(Entry.Indices.size()/3),Entry.SurfaceEnvelopeM2,Entry.MaxRise);}
-    UE_LOG(LogTemp,Display,TEXT("STUDIO_PHOTOGRAPHIC_RELIEF_CANDIDATE actual_component=1 vertices=%d triangles=%d patches=%d no_collision=1 no_navigation=1 exact_material=%s"),Pos.Num(),Tri.Num()/3,int32(Patches.size()),*PrivateDuffMaterial.GetPathName());
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_PHOTOGRAPHIC_RELIEF_CANDIDATE actual_component=1 vertices=%d triangles=%d patches=%d no_collision=1 no_navigation=1 exact_buffer=1 native_vertex_seats=%d max_native_seat_delta_cm=%.6f exact_material=%s"),Pos.Num(),Tri.Num()/3,int32(Patches.size()),Pos.Num(),MaxNativeSeatDeltaCm,*PrivateDuffMaterial.GetPathName());
     return Mesh;
 }
+
+// Per-world opt-in owner. Entries are copied only AFTER real successful native
+// tile registration and count reconciliation. Cache no default-world data.
+struct FOwner{
+    bool Active=false,Witness=false,Settled=false;
+    double Next=0.;
+    FVector2D LastFocus=FVector2D(1.e8,1.e8);
+    TWeakObjectPtr<UMaterialInterface> ExactMaterial;
+    NativeHeightField Field;
+    using FPhysicalMap=TMap<FIntPoint,std::vector<ForestArt::Placement>>;
+    FPhysicalMap Near,Far;
+    struct FResident{Candidate Anchor;TWeakObjectPtr<UProceduralMeshComponent> Mesh;unsigned Faces=0;};
+    TMap<uint64,FResident> Resident;
+    TSet<uint64> Attempted;
+    unsigned Selected=0,Rejected=0,Retired=0,Registered=0;
+
+    bool Begin(AActor& Actor,UMaterialInterface& Ground){
+        const bool Trial=FParse::Param(FCommandLine::Get(),TEXT("StudioPhotographicReliefTrial"));
+        const bool Check=FParse::Param(FCommandLine::Get(),TEXT("StudioPhotographicReliefWitness"));
+        if(!Trial&&!Check)return true;
+        if(!WitnessScope()||!Actor.HasAuthority()||!Actor.GetWorld()||Actor.GetWorld()->GetNetMode()!=NM_Standalone||
+           Ground.GetPathName()!=TEXT("/Game/Foundry/StudioTerrain/DuffBeds/MI_WildwoodStudioGroundDuffBeds.MI_WildwoodStudioGroundDuffBeds"))return false;
+        Witness=true;ExactMaterial=&Ground;
+        if(!Trial){Settled=true;UE_LOG(LogTemp,Display,TEXT("STUDIO_PHOTOGRAPHIC_RELIEF_CONTROL exact_material=%s source_geometry=0"),*Ground.GetPathName());return true;}
+        if(!Field.ReadExactPrivateField(FPaths::ProjectSavedDir()/TEXT("StudioPhotographicReliefHeight16.raw")))return false;
+        Active=true;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_PHOTOGRAPHIC_RELIEF_ADMISSION source_sha1=%s bytes=%d source_relative=1 authored_max_m=%.6f material=%s near_cap=%u triangle_cap=%u physical_terrain_mutation=0"),
+            SourceFieldSHA1,Field.Bytes.Num(),MaxRiseM,*Ground.GetPathName(),NearPatchCap,TriangleCap);
+        return true;
+    }
+    void Remember(FIntPoint Key,bool Canopy,const ForestArt::TilePlan& Plan){
+        if(!Active)return;
+        auto& Items=(Canopy?Far:Near).FindOrAdd(Key);
+        Items.clear();
+        for(const auto& P:Plan.Items)if(P.Interaction==ForestArt::Contact::Trunk||P.Interaction==ForestArt::Contact::Obstacle)Items.push_back(P);
+    }
+    void Remove(AActor& Actor,uint64 Id){
+        if(auto* Entry=Resident.Find(Id)){
+            if(auto* Mesh=Entry->Mesh.Get()){Actor.RemoveInstanceComponent(Mesh);Mesh->DestroyComponent();}
+            Resident.Remove(Id);++Retired;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_PHOTOGRAPHIC_RELIEF_RETIRE id=%016llx remaining=%d"),static_cast<unsigned long long>(Id),Resident.Num());
+        }
+    }
+    void Forget(AActor& Actor,FIntPoint Key,bool Canopy){
+        if(!Active)return;
+        (Canopy?Far:Near).Remove(Key);
+        TArray<uint64> RemoveIds;
+        for(const auto& E:Resident)if(FMath::Abs(E.Value.Anchor.TX-Key.X)<=1&&FMath::Abs(E.Value.Anchor.TY-Key.Y)<=1)RemoveIds.Add(E.Key);
+        for(uint64 Id:RemoveIds){Remove(Actor,Id);Attempted.Remove(Id);}
+        Settled=false;
+    }
+    bool TileHalo(double X,double Y)const{
+        if(!std::isfinite(X+Y)||std::abs(X)>=256.||std::abs(Y)>=256.)return false;
+        const int32 TX=int32(std::floor(X/16.)),TY=int32(std::floor(Y/16.));
+        for(int32 DY=-1;DY<=1;++DY)for(int32 DX=-1;DX<=1;++DX){
+            const FIntPoint K(TX+DX,TY+DY);
+            if(!Near.Contains(K)||!Far.Contains(K))return false;
+        }
+        return true;
+    }
+    template<class Sampler>
+    void Advance(AActor& Actor,UPrimitiveComponent& Physical,const FVector2D& Focus,const FVector2D& Spawn,double SpawnYaw,double Now,uint64 Seed,const Sampler& Sample){
+        if(!Active||Now<Next)return;
+        Next=Now+.25;Settled=false;
+        if(!ExactMaterial.IsValid()||!CandidateScope())return;
+        if(FVector2D::DistSquared(Focus,LastFocus)>FMath::Square(1.5)){Attempted.Reset();LastFocus=Focus;}
+        std::vector<ForestArt::Placement> Obstacles;
+        std::vector<Shelter> Shelters;
+        const auto Gather=[&](const FPhysicalMap& Map){
+            for(const auto& Cell:Map)for(const auto& P:Cell.Value){
+                if(std::hypot(P.X-Focus.X,P.Y-Focus.Y)>NearM+10.)continue;
+                Obstacles.push_back(P);
+                const unsigned Kind=P.Kind==ForestArt::Role::Stump?3u:ForestArt::DeadfallRole(P.Kind)?2u:P.Interaction==ForestArt::Contact::Trunk?1u:0u;
+                if(Kind&&P.Id)Shelters.push_back({P.Id,Kind,P.X,P.Y,std::max(P.HeelRadiusM,std::hypot(P.HalfLengthM,P.HalfWidthM))});
+            }
+        };Gather(Near);Gather(Far);
+        const double Yaw=FMath::DegreesToRadians(SpawnYaw);
+        const FVector2D Fwd(FMath::Cos(Yaw),FMath::Sin(Yaw));
+        const auto Clear=[&](double X,double Y,double Radius){
+            if(!TileHalo(X,Y))return false;
+            const FVector2D D=FVector2D(X,Y)-Spawn;
+            if(D.SizeSquared()<FMath::Square(2.+Radius)||
+                (FVector2D::DotProduct(D,Fwd)>-Radius&&FVector2D::DotProduct(D,Fwd)<12.+Radius&&FMath::Abs(Fwd.X*D.Y-Fwd.Y*D.X)<.80+Radius))return false;
+            ForestArt::Placement Loose;Loose.X=X;Loose.Y=Y;Loose.HeelRadiusM=Radius;
+            for(const auto& Old:Obstacles)if(ForestArt::PhysicalConflict(Loose,Old))return false;
+            return true;
+        };
+        const auto Wanted=SelectNearby(Seed,Focus.X,Focus.Y,Sample,Clear,Shelters);
+        Selected=unsigned(Wanted.size());
+        TSet<uint64> Desired;for(const auto& A:Wanted)Desired.Add(A.Id);
+        TArray<uint64> Away;for(const auto& E:Resident)if(!Desired.Contains(E.Key))Away.Add(E.Key);
+        for(uint64 Id:Away){Remove(Actor,Id);Attempted.Remove(Id);}
+        for(const auto& A:Wanted){
+            if(Resident.Contains(A.Id)||Attempted.Contains(A.Id))continue;
+            Attempted.Add(A.Id);
+            const double Started=FPlatformTime::Seconds();
+            auto P=Build(A,Sample,Clear,[&](double U,double V){return Field.Sample(U,V);});
+            const unsigned Faces=unsigned(P.Indices.size()/3);
+            UProceduralMeshComponent* Mesh=nullptr;
+            if(Faces){std::vector<Patch> One;One.push_back(std::move(P));Mesh=SubmitCandidate(Actor,Physical,One,*ExactMaterial.Get());}
+            if(Mesh){Resident.Add(A.Id,FResident{A,Mesh,Faces});++Registered;}
+            else{++Rejected;UE_LOG(LogTemp,Display,TEXT("STUDIO_PHOTOGRAPHIC_RELIEF_REJECT id=%016llx portable_faces=%u native_registered=0"),
+                static_cast<unsigned long long>(A.Id),Faces);}
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_PHOTOGRAPHIC_RELIEF_COST id=%016llx total_ms=%.3f portable_faces=%u actual_registered=%d"),
+                static_cast<unsigned long long>(A.Id),1000.*(FPlatformTime::Seconds()-Started),Faces,int32(Mesh!=nullptr));
+            // One new patch, including true physical traces, per bounded slice.
+            return;
+        }
+        Settled=true;
+    }
+    bool Ready(const FString& Stage,bool Log)const{
+        if(!Witness)return true;
+        unsigned Faces=0;
+        bool bGood=ExactMaterial.IsValid()&&Resident.Num()<=int32(NearPatchCap);
+        for(const auto& E:Resident){
+            auto* Mesh=E.Value.Mesh.Get();const auto* S=Mesh?Mesh->GetProcMeshSection(0):nullptr;
+            bGood=bGood&&Mesh&&Mesh->IsRegistered()&&S&&Mesh->GetCollisionEnabled()==ECollisionEnabled::NoCollision&&
+                !Mesh->CanEverAffectNavigation()&&!Mesh->GetGenerateOverlapEvents()&&Mesh->GetMaterial(0)==ExactMaterial.Get()&&S->ProcIndexBuffer.Num()==int32(E.Value.Faces*3);
+            Faces+=E.Value.Faces;
+        }
+        bGood=bGood&&Faces<=TriangleCap;
+        if(Log)UE_LOG(LogTemp,Display,TEXT("STUDIO_PHOTOGRAPHIC_RELIEF_RESIDENCY stage=%s ready=%d settled=%d selected=%u resident=%d triangles=%u registered_total=%u rejected_total=%u retired_total=%u verified_buffers=%d physical_owner_unchanged=1"),
+            *Stage,int32(bGood),int32(Settled),Selected,Resident.Num(),Faces,Registered,Rejected,Retired,int32(bGood));
+        return bGood&&Settled;
+    }
+    void End(AActor& Actor){
+        if(!Witness)return;
+        TArray<uint64> Ids;Resident.GetKeys(Ids);for(uint64 Id:Ids)Remove(Actor,Id);
+        Near.Reset();Far.Reset();Attempted.Reset();Field.Bytes.Reset();ExactMaterial.Reset();
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_PHOTOGRAPHIC_RELIEF_END resident=%d registered_total=%u rejected_total=%u retired_total=%u"),Resident.Num(),Registered,Rejected,Retired);
+        Active=false;Witness=false;Settled=false;
+    }
+};
+
 }
