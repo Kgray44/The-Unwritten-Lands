@@ -32,6 +32,8 @@ bool Scope(AActor& Owner,FString& Dir)
     FString Value,Transport,EV;float Fixed=0.f;if(FParse::Value(Args,TEXT("StudioHanamiThe8FloorWitness="),Value)||!FParse::Param(Args,TEXT("StudioLightingReadback"))||!FParse::Value(Args,TEXT("StudioLightTransport="),Transport)||Transport!=TEXT("baseline")||!FParse::Value(Args,TEXT("StudioFixedEV="),EV)||!LexTryParseString(Fixed,*EV)||!FMath::IsNearlyEqual(Fixed,-4.614979f,.0001f)||!FParse::Value(Args,TEXT("UserDir="),Dir))return false;
     for(const auto* F:{TEXT("StudioHanamiPetalGroundTrial"),TEXT("StudioHanamiSpringFloorTrial"),TEXT("StudioHanamiBlossomfall"),TEXT("StudioGroundAccentMacro"),TEXT("StudioGroundAccentMotion"),TEXT("StudioShrub03OpticalWitness"),TEXT("StudioGroundArtTrial"),TEXT("StudioBermudaNearTrial"),TEXT("StudioMaterialMatched"),TEXT("StudioSurfaceReadback"),TEXT("StudioHanamiPrimaryDepth"),TEXT("StudioHanamiGeographySurvey")})if(FParse::Param(Args,F))return false;
     FPaths::NormalizeDirectoryName(Dir);
+    const bool Motion=FParse::Param(Args,TEXT("StudioHanamiThe8MotionWitness"));FString MotionArm;
+    if(Motion!=FParse::Value(Args,TEXT("StudioHanamiThe8MotionArm="),MotionArm)||(!Motion&&FParse::Param(Args,TEXT("StudioHanamiThe8MotionArm")))||(Motion&&(!FPaths::GetCleanFilename(Dir).Contains(TEXT("-Motion-"))||(MotionArm!=TEXT("Calm")&&MotionArm!=TEXT("East")&&MotionArm!=TEXT("West")))))return false;
     return FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))&&FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-Biome-HanamiNative-The8Floor-"));
 #else
     (void)Owner;(void)Dir;return false;

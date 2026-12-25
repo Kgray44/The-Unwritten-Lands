@@ -21,7 +21,9 @@ class The8FloorSource(unittest.TestCase):
   t=u.split('if(WildwoodStudio::HanamiThe8FloorNative::Requested())',1)[1].split('if(FParse::Param(Args,TEXT("StudioMixedForestWalk"))',1)[0]
   for x in ('VerifyPrivateAssets','StudioCoverageResident','StudioHanamiThe8Placement','GetViewTarget()!=C','FScreenshotRequest::RequestScreenshot','cohort_stock=0','StudioHanamiThe8GrassACorrection'):
    self.assertIn(x,t)
-  self.assertNotIn('ApplyLocalWindEdit',t)
+  self.assertIn('if(Motion){',t)
+  self.assertIn('PriorMotionWind=Site->WindVelocity',t)
+  self.assertIn('if(!Motion)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_THE8_FLOOR_FRAME',t)
   # UE 5.9 UStreamableRenderAsset::IsFullyStreamedIn() is non-const.
   self.assertIn('for(const auto& W:Textures){auto* T=W.Get();',t)
   self.assertIn('!T->IsFullyStreamedIn()',t)
