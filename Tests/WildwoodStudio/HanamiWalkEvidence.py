@@ -2,6 +2,7 @@
 import hashlib,math,re,struct
 from pathlib import Path
 from PIL import Image
+from MixedForestWalkEvidence import rig_pivot,RIG_LEAD_CM,RIG_PIVOT_TOL_CM
 def req(ok,why):
  if not ok:raise ValueError(why)
 def fields(line):return dict(re.findall(r"(\w+)=([^\s]+)",line))
@@ -79,7 +80,7 @@ def inspect(raw,folder,petal_trial=False,primary_depth=False):
  for i,x in segments.items():
   req(math.dist(vec(x["from"]),points[i])<=1.3 and math.dist(vec(x["to"]),points[i+1])<.01,"Actual segment differs from committed route")
  req(set(res)==set(sources)==set(range(count)) and set(shots)==set(images)=={(i,v)for i in range(count)for v in range(8)},"Exact complete eye/canopy/depth captures")
- cherry_stations=[];mixed=False
+ cherry_stations=[];mixed=False;camera_model={}
  for i in range(count):
   q=res[i];ss=sources[i]
   req(len(ss)==int(q["source_count"]),"Exact actual registered source count")
@@ -87,15 +88,19 @@ def inspect(raw,folder,petal_trial=False,primary_depth=False):
   spruce=any("Norway_Spruce" in k for k in ss);aspen=any("European_Aspen" in k for k in ss)
   if cherry and float(q["nearest_oak_m"])<=15.:cherry_stations.append(i)
   mixed|=cherry and (spruce or aspen)
-  eye=vec(shots[i,0]["eye_cm"]);forward=vec(shots[i,0]["aim"]);w=float(shots[i,0]["walked_m"])
+  eye=vec(shots[i,0]["eye_cm"]);pivot,seat_error=rig_pivot(shots[i,0],q);forward=vec(shots[i,0]["aim"]);w=float(shots[i,0]["walked_m"]);model={"max_pivot_delta_cm":0.,"max_station_error_cm":seat_error,"max_raw_eye_delta_cm":0.,"max_matched_lit_depth_eye_delta_cm":0.}
   if i:req(w>float(shots[i-1,0]["walked_m"]),"Actual station travel must increase")
   for v in range(8):
-   a=shots[i,v];rot=vec(a["aim"]);req(math.dist(eye,vec(a["eye_cm"]))<=8. and abs(float(a["fov"])-float(shots[i,0]["fov"]))<=.03 and abs(float(a["walked_m"])-w)<=.08,"Native same-station camera or pawn mismatch")
+   a=shots[i,v];rot=vec(a["aim"]);other,error=rig_pivot(a,q);drift=math.dist(pivot,other);raw_eye_delta=math.dist(eye,vec(a["eye_cm"]))
+   req(drift<=RIG_PIVOT_TOL_CM and abs(float(a["fov"])-float(shots[i,0]["fov"]))<=.03 and abs(float(a["walked_m"])-w)<=.08,"Native same-station yaw-relative rig or pawn mismatch")
+   model["max_pivot_delta_cm"]=max(model["max_pivot_delta_cm"],drift);model["max_station_error_cm"]=max(model["max_station_error_cm"],error);model["max_raw_eye_delta_cm"]=max(model["max_raw_eye_delta_cm"],raw_eye_delta)
    req(a["buffer"]==("Lit" if v<4 or v==7 else ("PrimaryDeviceDepthR32" if primary_depth else "SceneDepthWorldUnits")),"Actual depth owner")
    bearing=0 if v==7 else v if v<4 else v-4
    req(abs(rot[0]-(-58 if v==7 else 60 if bearing==3 else 0))<=.15 and yaw(rot[1],forward[1]+(180 if bearing==1 else 90 if bearing==2 else 0))<=.15,"Eye bearings/upward canopy distinct")
-   if 4<=v<7:req(math.dist(vec(a["eye_cm"]),vec(shots[i,bearing]["eye_cm"]))<=.25 and math.dist(vec(a["aim"]),vec(shots[i,bearing]["aim"]))<=.15,"Matched Lit/depth eye pose")
+   if 4<=v<7:
+    matched_eye=math.dist(vec(a["eye_cm"]),vec(shots[i,bearing]["eye_cm"]));req(matched_eye<=.25 and math.dist(vec(a["aim"]),vec(shots[i,bearing]["aim"]))<=.15,"Matched Lit/depth eye pose");model["max_matched_lit_depth_eye_delta_cm"]=max(model["max_matched_lit_depth_eye_delta_cm"],matched_eye)
    req(images[i,v]["size"]==images[0,0]["size"],"Actual raster dimensions consistent")
+  camera_model[i]=model
  if primary_depth:
   frames=[images[i,v]["render_frame"]for i in range(5)for v in range(4,7)]
   req(frames==sorted(set(frames)),"Actual distinct ordered primary render frames")
@@ -147,4 +152,4 @@ def inspect(raw,folder,petal_trial=False,primary_depth=False):
    req(key not in by_tile or by_tile[key]==value,"Ground petal stable signed tile changed after residency");by_tile[key]=value
   req(len(petal_stations)==5 and {int(x["station"]) for x in petal_stations}==set(range(5)) and all(x["initial_game_prior"]=="1" and x["airborne"]=="0" and x["optical_pending"]=="1" for x in petal_stations) and all(int(x["near"])>0 for x in petal_stations if int(x["station"]) in (1,2)),"Actual station deposit presence, not inferred optical")
  else:req(not petal_source and not petal_tiles and not petal_stations,"Unrequested petal trial")
- return dict(status="ACTUAL_HANAMI_MAPPED_WORLD_WALK_PENDING_OPTICAL_REVIEW",planned_m=length,walked_m=actual,stations=count,actual_registered_mixed=True,actual_near_cherry_stations=cherry_stations,actual_unique_cherry_geometry=len(unique),source_rows=sources,station_rows=res,images={f"{i}:{v}":x for (i,v),x in images.items()},depth_visualization_only=not primary_depth,linear_metric_depth_qualified=False,actual_primary_device_depth=primary_depth,actual_linear_view_depth_reconstructed=primary_depth,actual_water_geometry=w,actual_dry_island=dry,actual_water_head=head,actual_hydraulic_section=section,actual_hydraulic_roles=roles,actual_hardware_lighting=lighting,actual_movement_performance=perf,actual_original_texture_residency=tex,actual_yoshino_runtime_surface=source,original_material_graph_claimed=False,all_cherry_textures_fully_resident=fully,boat_route_qualified=False,initial_ground_petal_registration=petal_trial,initial_ground_petal_source=petal_source,initial_ground_petal_tiles=petal_tiles,initial_ground_petal_stations=petal_stations,petals_qualified=False,optical_sightline_contrast_qualified=False,release_eligible=False)
+ return dict(status="ACTUAL_HANAMI_MAPPED_WORLD_WALK_PENDING_OPTICAL_REVIEW",planned_m=length,walked_m=actual,stations=count,actual_registered_mixed=True,actual_near_cherry_stations=cherry_stations,actual_unique_cherry_geometry=len(unique),source_rows=sources,station_rows=res,images={f"{i}:{v}":x for (i,v),x in images.items()},depth_visualization_only=not primary_depth,linear_metric_depth_qualified=False,camera_model={"neutral_eye_lead_cm":RIG_LEAD_CM,"max_pivot_tolerance_cm":RIG_PIVOT_TOL_CM,"per_station":camera_model},actual_primary_device_depth=primary_depth,actual_linear_view_depth_reconstructed=primary_depth,actual_water_geometry=w,actual_dry_island=dry,actual_water_head=head,actual_hydraulic_section=section,actual_hydraulic_roles=roles,actual_hardware_lighting=lighting,actual_movement_performance=perf,actual_original_texture_residency=tex,actual_yoshino_runtime_surface=source,original_material_graph_claimed=False,all_cherry_textures_fully_resident=fully,boat_route_qualified=False,initial_ground_petal_registration=petal_trial,initial_ground_petal_source=petal_source,initial_ground_petal_tiles=petal_tiles,initial_ground_petal_stations=petal_stations,petals_qualified=False,optical_sightline_contrast_qualified=False,release_eligible=False)
