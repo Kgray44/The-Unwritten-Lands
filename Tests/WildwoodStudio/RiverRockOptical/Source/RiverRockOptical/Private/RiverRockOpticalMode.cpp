@@ -7,6 +7,9 @@
 #include "Engine/SkyLight.h"
 #include "Components/SkyAtmosphereComponent.h"
 #include "Engine/StaticMeshActor.h"
+#include "Components/StaticMeshComponent.h"
+#include "StaticMeshResources.h"
+#include "PrimitiveSceneProxy.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
 #include "Engine/GameViewportClient.h"
@@ -87,7 +90,7 @@ FSeat SelectDry(const R::NativeEnvelope& Env,R::Form Form,const FReadback& Read)
  auto& S=Study();const auto Sample=[&](double X,double Y){return S.Mesh.Query(X,Y);};
  // No world actors or occupancy in this isolated geographic specimen.
  // Reserve a full dry footprint plus margin; this does NOT prove live-world traversal clearance.
- const auto Clear=[&](double X,double Y){const auto P=S.Mesh.Query(X,Y);return P.Valid&&!P.Wet&&!P.Channel&&P.Depth<=.001&&P.DrainageM>.35;};
+ const auto Clear=[&](double X,double Y){const auto P=S.Mesh.Query(X,Y);return P.Valid&&!P.Wet&&!P.Channel&&P.DepthM<=.001&&P.DrainageM>.35;};
  for(int32 Y=-232;Y<=232;Y+=4)for(int32 X=-232;X<=232;X+=4){
   const auto Context=R::Read(S.Field,S.Mesh,X,Y);const auto Weight=R::DryBankOpportunity(Context,.85,.15);
   const double W=Form==R::Form::GravelSheet?Weight.Gravel:Form==R::Form::LowStoneAggregate?Weight.LowStone:Weight.ReliefStone;
@@ -116,7 +119,7 @@ bool ARiverRockOpticalMode::SetupSpecimen(){
  if(Specimen){Specimen->Destroy();}if(Ground){Ground->Destroy();}GroundMesh=nullptr;Textures.Empty();
  const FSource Src=Sources[Index];const FString Path=FString::Printf(TEXT("/Game/Realistic_RiverRock/Meshs/Rocks/%s.%s"),Src.Name,Src.Name);
  SourceMesh=LoadObject<UStaticMesh>(nullptr,*Path);if(!SourceMesh||SourceMesh->GetPathName()!=Path)return false;
- FAssetCompilingManager::Get().FinishAllCompilation();if(SourceMesh->IsCompiling()||!SourceMesh->GetRenderData())return false;
+ FAssetCompilingManager::Get().FinishAllCompilation();if(SourceMesh->IsCompiling()||!SourceMesh->GetRenderData()||!SourceMesh->GetRenderData()->HasValidNaniteData()||!SourceMesh->GetRenderData()->NaniteResourcesPtr)return false;
  FReadback Read;if(!ReadGeometry(*SourceMesh,Read))return false;
  const FVector Span=SourceMesh->GetBounds().GetBox().GetSize()*.01;
  const R::NativeEnvelope Env{Span.X,Span.Y,Span.Z,true};if(!R::ReferenceEnvelope(Src.Form,Env))return false;
@@ -148,22 +151,31 @@ bool ARiverRockOpticalMode::SetupSpecimen(){
  }
  if(Textures.IsEmpty())return false;
  UE_LOG(LogTemp,Display,TEXT("RIVERROCK_REGISTER index=%d no_collision=%d no_nav=%d textures=%d actual_terrain=%d ordinary_world_mutation=0"),Index,Component->GetCollisionEnabled()==ECollisionEnabled::NoCollision,!Component->CanEverAffectNavigation(),Textures.Num(),int32(Fit));
- View=0;Stable=0;LastFrame=0;return true;
+ View=0;Stable=0;LastFrame=0;return ConfigureView();
 }
 bool ARiverRockOpticalMode::PollReady(){
  if(LastFrame==GFrameCounter)return false;const bool Consecutive=LastFrame&&LastFrame+1==GFrameCounter;LastFrame=GFrameCounter;
  if(!GShaderCompilingManager||GShaderCompilingManager->GetNumRemainingJobs()||GShaderCompilingManager->IsCompiling()||FAssetCompilingManager::Get().GetNumRemainingAssets()){Stable=0;return false;}
  for(auto& T:Textures)if(!T||T->IsCompiling()||T->IsDefaultTexture()||!T->IsFullyStreamedIn()||T->GetNumResidentMips()<=0){Stable=0;return false;}
+ const auto* Render=SourceMesh->GetRenderData();const auto* Resource=Render?Render->NaniteResourcesPtr.Get():nullptr;const auto* Proxy=Specimen->GetStaticMeshComponent()->GetSceneProxy();
+ if(!Resource||!Proxy){Stable=0;return false;}
+ bool Ready=false,NativeNanite=false;uint32 Clusters=0,Total=0,RootPages=0;
+ ENQUEUE_RENDER_COMMAND(RiverRockActualResidency)([Resource,Proxy,&Ready,&NativeNanite,&Clusters,&Total,&RootPages](FRHICommandListImmediate&){
+  NativeNanite=Proxy->IsNaniteMesh();if(!NativeNanite||!Nanite::GStreamingManager.IsInitialized()||Nanite::GStreamingManager.IsAsyncUpdateInProgress())return;
+  Clusters=Resource->NumResidentClusters;Total=Resource->NumClusters;RootPages=Resource->NumRootPages;Ready=Total>0&&Clusters>=FMath::Min(Total,FMath::Max(32u,RootPages*16u));
+ });FlushRenderingCommands();if(!Ready||!NativeNanite||FPlatformTime::Seconds()<NewAt){Stable=0;return false;}
  Stable=Consecutive?Stable+1:1;if(Stable<12)return false;
- UE_LOG(LogTemp,Display,TEXT("RIVERROCK_READY index=%d view=%d shaders=0 assets=0 textures=%d stable_frames=%d"),Index,View,Textures.Num(),Stable);return true;
+ UE_LOG(LogTemp,Display,TEXT("RIVERROCK_READY index=%d view=%d shaders=0 assets=0 textures=%d stable_frames=%d resident_clusters=%u total_clusters=%u root_pages=%u proxy_nanite=1"),Index,View,Textures.Num(),Stable,Clusters,Total,RootPages);return true;
 }
-bool ARiverRockOpticalMode::Capture(){
- auto* PC=GetWorld()->GetFirstPlayerController();if(!PC||!Camera||!GetWorld()->GetGameViewport())return false;
+bool ARiverRockOpticalMode::ConfigureView(){
+ auto* PC=GetWorld()->GetFirstPlayerController();if(!PC||!Camera||!Specimen||!GetWorld()->GetGameViewport())return false;
  const auto Bounds=Specimen->GetStaticMeshComponent()->Bounds;const double D=FMath::Max(300.,Bounds.SphereRadius*3.4);
  const FVector Target=Bounds.Origin;const FVector Direction=View==0?FVector(1.,-1.,.72).GetSafeNormal():FVector(1.,-1.,.12).GetSafeNormal();
  Eye=Target+Direction*D;Aim=(Target-Eye).Rotation();Camera->SetActorLocationAndRotation(Eye,Aim);Camera->GetCameraComponent()->SetFieldOfView(54.f);PC->SetViewTarget(Camera);
- if(NewAt<=0.){NewAt=FPlatformTime::Seconds()+1.;Stable=0;return true;}
- if(FPlatformTime::Seconds()<NewAt)return true;
+ NewAt=FPlatformTime::Seconds()+1.;Stable=0;LastFrame=0;return true;
+}
+bool ARiverRockOpticalMode::Capture(){
+ auto* PC=GetWorld()->GetFirstPlayerController();if(!PC||!Camera||!GetWorld()->GetGameViewport())return false;
  FVector ActualEye;FRotator ActualAim;PC->GetPlayerViewPoint(ActualEye,ActualAim);FVector2D Size;GetWorld()->GetGameViewport()->GetViewportSize(Size);
  if(!ActualEye.Equals(Eye,.1)||!ActualAim.Equals(Aim,.01)||Size.X!=Width||Size.Y!=Height||FScreenshotRequest::IsScreenshotRequested())return false;
  Pending=Folder/FString::Printf(TEXT("%02d-view%d.png"),Index,View);if(IFileManager::Get().FileExists(*Pending))return false;
@@ -173,13 +185,13 @@ bool ARiverRockOpticalMode::Capture(){
 void ARiverRockOpticalMode::Tick(float Dt){
  Super::Tick(Dt);if(bStopped)return;if(FPlatformTime::Seconds()-Started>900.){End(6,TEXT("Bounded fixture timeout"));return;}
  if(!GetWorld()->GetFirstPlayerController()||!GetWorld()->GetGameViewport())return;
- if(!bSetup){if(!SetupSpecimen()){End(7,TEXT("Actual source admission failed"));return;}bSetup=true;NewAt=0.;return;}
+ if(!bSetup){if(!SetupSpecimen()){End(7,TEXT("Actual source admission failed"));return;}bSetup=true;return;}
  if(bPending){
   if(FScreenshotRequest::IsScreenshotRequested()||GFrameCounter<=CaptureFrame||!IFileManager::Get().FileExists(*Pending))return;
   FImage Img;if(!FImageUtils::LoadImage(*Pending,Img)||Img.SizeX!=Width||Img.SizeY!=Height){End(8,TEXT("Actual raster unavailable"));return;}
   Img.ChangeFormat(ERawImageFormat::BGRA8,EGammaSpace::sRGB);uint8 Low=255,High=0;for(const FColor& C:Img.AsBGRA8()){const uint8 V=FMath::Max3(C.R,C.G,C.B);Low=FMath::Min(Low,V);High=FMath::Max(High,V);}
   if(High-Low<20){End(9,TEXT("Blank raster"));return;}UE_LOG(LogTemp,Display,TEXT("RIVERROCK_RASTER index=%d view=%d nonblank=1"),Index,View);
-  bPending=false;NewAt=0.;Stable=0;LastFrame=0;if(++View>=2){if(++Index>=Count){End(0,TEXT("Actual isolated source geometry/optical witness; manual qualification pending"));return;}bSetup=false;}return;
+  bPending=false;NewAt=0.;Stable=0;LastFrame=0;if(++View>=2){if(++Index>=Count){End(0,TEXT("Actual isolated source geometry/optical witness; manual qualification pending"));return;}bSetup=false;}else if(!ConfigureView()){End(10,TEXT("Actual next camera unavailable"));return;}return;
  }
  if(PollReady()&&!Capture())End(10,TEXT("Actual fixed camera unavailable"));
 }

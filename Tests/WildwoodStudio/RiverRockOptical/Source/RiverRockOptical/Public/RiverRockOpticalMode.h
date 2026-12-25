@@ -16,6 +16,7 @@ public:
  void Tick(float Dt) override;
 private:
  bool SetupSpecimen();
+ bool ConfigureView();
  bool PollReady();
  bool Capture();
  void End(int32 Code,const TCHAR* Why);
