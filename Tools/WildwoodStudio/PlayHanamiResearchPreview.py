@@ -12,7 +12,7 @@ def pin(p,h):
     req(re.fullmatch('[0-9a-f]{64}',h) and sha(p)==h,'Exact proof mismatch: '+str(p))
     return json.loads(p.read_bytes()) if p.suffix=='.json' else None
 def main():
-    a=argparse.ArgumentParser(description=__doc__);a.add_argument('--approval',type=Path,required=True);a.add_argument('--approval-sha',required=True);a.add_argument('--launch',action='store_true');a.add_argument('--owner-attended-smoke',action='store_true');args=a.parse_args()
+    a=argparse.ArgumentParser(description=__doc__);a.add_argument('--approval',type=Path,required=True);a.add_argument('--approval-sha',required=True);a.add_argument('--launch',action='store_true');a.add_argument('--owner-attended-smoke',action='store_true');a.add_argument('--smoke-attempt');args=a.parse_args()
     q=args.approval.resolve();req(q.is_relative_to(E),'Private evidence approval only');o=pin(q,args.approval_sha)
     req(o['status']=='ROOT_APPROVED_HANAMI_ATTENDED_RESEARCH' and not o['release_eligible'] and not o['publication_authority'] and o['visual_accepted'] and o['actual_performance_accepted'],'Explicit actual optical/performance approval required')
     source=o['source'];req(re.fullmatch('[0-9a-f]{40}',source),'Exact source identity')
@@ -43,6 +43,7 @@ def main():
     profile=ROOT/'StudioHanamiResearchProfiles'/(namesuffix+'-Owner01')
     req(profile.resolve()==profile and not any((ROOT/n).exists() for n in ('active.json','pending.json','gaming-mode.gate')),'Native or gaming gate active')
     req(not args.launch or args.owner_attended_smoke or o['actual_attended_smoke_pass'],'Actual attended smoke proof required for player launch')
+    req((args.owner_attended_smoke and args.launch and args.smoke_attempt and re.fullmatch('[a-z0-9-]{1,24}',args.smoke_attempt)) or (not args.owner_attended_smoke and not args.smoke_attempt),'Explicit fresh root-owned attended smoke attempt')
     if o['actual_attended_smoke_pass']:
         smoke=Path(o['attended_smoke_file']).resolve();req(smoke.is_relative_to(E),'Exact attended smoke receipt');x=pin(smoke,o['attended_smoke_sha256'])
         req(x['source']==source and x['dll_sha256']==o['dll_sha256'] and x['actual_user_control'] and x['actual_return_reentry'] and x['actual_no_ordinary_save_mutation'],'Actual attended movement and isolated return/reentry')
@@ -68,5 +69,26 @@ def main():
     if o['approved_stable_stream_pacing']:flags.append('-StudioHanamiStableStreamPacing')
     editor=Path.home()/'Epic Games/UE_5.9/Engine/Binaries/Win64/UnrealEditor.exe'
     req(editor.is_file(),'Installed editor required')
-    subprocess.Popen([str(editor),str(WORK/'UnwrittenLands.uproject'),'/Game/UnwrittenLands/Worlds/Maps/L_Windward?game=/Script/UnwrittenLands.HorizonMode?HanamiPrivatePreview01',*flags],cwd=WORK)
+    if args.owner_attended_smoke:
+        # Root-controlled actual keyboard/mouse session, not a test route.
+        # No foreground owner interaction is required from KG; the root may
+        # perform the actual inputs while the game owns the local player.
+        logs=profile/'Saved/Logs';logs.mkdir(parents=True,exist_ok=True)
+        log=logs/f'HanamiAttendedSmoke-{args.smoke_attempt}.log';receipt=E/f'hanami-attended-{source[:8]}-{args.smoke_attempt}-actual-runtime.json'
+        req(not log.exists() and not receipt.exists(),'Fresh immutable attended native smoke paths')
+        flags.append(f'-ABSLOG={log}')
+        def retained():
+            roots=(ROOT/'StudioPlayerProfile',ROOT/'StudioPlayerProfileV2')
+            saves={str(p):sha(p)for d in roots for p in (d/'Saved/SaveGames').rglob('*')if p.is_file()}
+            return {'latest':sha(ROOT/'latest.json'),'preview':sha(ROOT/'lantern-preview.json'),'v1_copy':sha(ROOT/'WildwoodStudioRuntime/5289585ea13d/studio-copy.json'),'v2_copy':sha(ROOT/'WildwoodStudioV2Runtime/b904c3acad5e/studio-copy.json'),'existing_studio_saves':saves,'experimental_copy':sha(COPY/'studio-copy.json'),'experimental_dll':sha(WORK/'Binaries/Win64/UnrealEditor-UnwrittenLands.dll')}
+        before=retained()
+        process=subprocess.Popen([str(editor),str(WORK/'UnwrittenLands.uproject'),'/Game/UnwrittenLands/Worlds/Maps/L_Windward?game=/Script/UnwrittenLands.HorizonMode?HanamiPrivatePreview01',*flags],cwd=WORK)
+        print(json.dumps({'status':'ATTENDED_NATIVE_SMOKE_RUNNING','pid':process.pid,'log':str(log)}),flush=True)
+        exitcode=process.wait()
+        after=retained();payload=dict(status='ACTUAL_ATTENDED_SMOKE_RUNTIME_TERMINAL_PENDING_CONTROL_REVIEW',source=source,dll_sha256=o['dll_sha256'],copy_sha256=o['copy_sha256'],launch_approval_sha256=args.approval_sha,profile=str(profile),actual_game_exit=exitcode,actual_log=str(log),actual_log_sha256=sha(log),retention_before=before,retention_after=after,ordinary_save_mutation=before!=after,grass_interaction_activated=False,release_eligible=False)
+        with receipt.open('x',encoding='utf-8')as f:json.dump(payload,f,indent=2)
+        print(json.dumps(dict(receipt=str(receipt),sha256=sha(receipt),actual_exit=exitcode,retention_unchanged=before==after)),flush=True)
+        req(exitcode==0 and before==after,'Actual attended smoke terminal held')
+    else:
+        subprocess.Popen([str(editor),str(WORK/'UnwrittenLands.uproject'),'/Game/UnwrittenLands/Worlds/Maps/L_Windward?game=/Script/UnwrittenLands.HorizonMode?HanamiPrivatePreview01',*flags],cwd=WORK)
 if __name__=='__main__':main()
