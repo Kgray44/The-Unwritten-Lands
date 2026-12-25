@@ -774,9 +774,10 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     };
     // A real open-world walk, separate from the 32m station transect. All
     // post-commit movement is ordinary W input through the existing owner.
-    if(FParse::Param(Args,TEXT("StudioMixedForestWalk")))
+    if(FParse::Param(Args,TEXT("StudioMixedForestWalk"))||FParse::Param(Args,TEXT("StudioHanamiWalk")))
     {
-        if(!WildwoodStudio::OakCohortCommandScope()||MatchedMaterial||WeightDebug||GroundMacro||Temporal1600||FParse::Param(Args,TEXT("StudioCanopyTransect")))return Fail(TEXT("invalid mixed forest walk scope"));
+        const bool Hanami=WildwoodStudio::HanamiYoshinoCommandScope();
+        if((!Hanami&&!WildwoodStudio::OakCohortCommandScope())||MatchedMaterial||WeightDebug||GroundMacro||Temporal1600||FParse::Param(Args,TEXT("StudioCanopyTransect")))return Fail(TEXT("invalid mixed forest walk scope"));
         static int32 Stage=0,Leg=0,Station=0,View=0;static uint64 RequestFrame=0,StableFrame=0;static int32 Stable=0;
         static double Deadline=0.,NextStation=0.,SegmentLength=0.;static FVector2D SegmentStart,SegmentDir;static FVector StationPawn,ShotEye;static FRotator ShotAim;static double ShotFov=0.;
         static bool Suppressed=false,Held=false,InitialFirstPerson=false,ViewChanged=false,BufferHeld=false;
@@ -796,7 +797,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         if(Deadline>0.&&Now>Deadline)return Abort(TEXT("mixed forest walk stage timed out"));
         if(Stage==0){
             Release();MoveLease(true);TArray<AIsland::FStudioMixedWalkRoute> Plans;if(!Site->StudioMixedWalkPlans(Plans))return Abort(TEXT("no source planned dry mixed hardwood walk"));
-            Route=Plans[0];if(Route.Points.Num()<3||Route.Length<200.||Route.Length>300.)return Abort(TEXT("invalid actual planned walk length"));
+            Route=Plans[0];if(Route.Points.Num()<3||(Hanami?(Route.Points.Num()!=5||Route.Length<28.||Route.Length>120.):(Route.Length<200.||Route.Length>300.)))return Abort(TEXT("invalid actual planned walk length"));
             FVector Seat;if(!Site->StudioCoverageSeat(Route.Points[0],Walker,Seat)||!Walker->TeleportTo(Seat,FRotator::ZeroRotator,false,false))return Abort(TEXT("initial mixed route physical seat failed"));
             InitialFirstPerson=PC->FirstPersonWalk();if(!InitialFirstPerson){PC->ToggleView();ViewChanged=true;}
             Walker->GetCharacterMovement()->StopMovementImmediately();SetStage(1,120.);return true;
@@ -814,7 +815,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         const double Walk=Motion->TravelM();
         if(Stage==2){
             if(!Suppressed||Held||!Settled()||!Site->StudioCoverageResident(M,Near,Far))return true;
-            if(Walk>=NextStation||Leg==Route.Points.Num()-1){
+            if((Hanami?Station<=Leg:Walk>=NextStation)||Leg==Route.Points.Num()-1){
                 if(!Site->StudioMixedWalkWitness(M,Station))return Abort(TEXT("actual signed mixed habitat station unavailable"));
                 StationPawn=Walker->GetActorLocation();Motion->LockCapture();View=0;SetStage(4);return true;
             }
@@ -854,7 +855,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             const auto Contact=Site->SampleEnvironment(Eye);const double EyeHeight=Eye.Z-Contact.FloorZ;
             if(!Contact.bValid||EyeHeight<115.||EyeHeight>215.)return Abort(TEXT("actual eye-level first person camera not physical"));
             const bool Depth=View>=4;if(Depth&&(!BufferHeld||Buffer->GetString()!=TEXT("SceneDepthWorldUnits")||VP->ViewModeIndex!=VMI_VisualizeBuffer))return Abort(TEXT("native depth buffer owner changed"));
-            const FString Label=FString::Printf(TEXT("MixedWalk%02dView%d"),Station,View);if(!Ready.Poll(Label))return true;
+            const FString Label=FString::Printf(Hanami?TEXT("HanamiWalk%02dView%d"):TEXT("MixedWalk%02dView%d"),Station,View);if(!Ready.Poll(Label))return true;
             Pending=FPaths::ProjectSavedDir()/TEXT("Screenshots")/(Label+TEXT(".png"));if(FPaths::FileExists(Pending)||FScreenshotRequest::IsScreenshotRequested())return Abort(TEXT("fresh mixed forest raster required"));
             UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_SHOT station=%d view=%d leg=%d walked_m=%.6f first_person=1 eye_cm=%.5f,%.5f,%.5f eye_height_cm=%.5f aim=%.5f,%.5f,%.5f fov=%.5f buffer=%s frame=%llu"),Station,View,Leg,Walk,Eye.X,Eye.Y,Eye.Z,EyeHeight,Aim.Pitch,Aim.Yaw,Aim.Roll,PC->PlayerCameraManager->GetFOVAngle(),Depth?TEXT("SceneDepthWorldUnits"):TEXT("Lit"),GFrameCounter);
             ShotEye=Eye;ShotFov=PC->PlayerCameraManager->GetFOVAngle();RequestFrame=GFrameCounter;PriorBytes=-1;FScreenshotRequest::RequestScreenshot(Pending,false,false);SetStage(6);return true;
@@ -870,7 +871,8 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             RestoreBuffer();Motion->UnlockCapture();
             ++Station;NextStation=Station*28.;
             if(Leg==Route.Points.Num()-1){
-                if(Walk<200.||Walk>300.||Station<7||Motion->Events()<100)return Abort(TEXT("actual mixed forest walk insufficient"));
+                if(Hanami?(Walk<Route.Length*.90||Walk>Route.Length*1.1||Station!=5||Motion->Events()<40):(Walk<200.||Walk>300.||Station<7||Motion->Events()<100))return Abort(TEXT("actual mixed forest walk insufficient"));
+                if(Hanami)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_NATIVE_WALK_PASS stations=%d walked_m=%.6f source_route=1 post_commit_relocations=0 geography=stream_bench release=0"),Station,Walk);
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_PASS stations=%d walked_m=%.6f legs=%d owner_events=%llu post_commit_relocations=0 depth_visualization_only=1 release=0"),Station,Walk,Leg,Motion->Events());Stop();FPlatformMisc::RequestExit(false);return false;}
             SetStage(2);return true;
         }

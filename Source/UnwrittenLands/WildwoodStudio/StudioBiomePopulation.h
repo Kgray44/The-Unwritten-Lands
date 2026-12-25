@@ -10,12 +10,13 @@ class Frozen
 {
     std::optional<BiomeRecipe::Recipe> Data;
     std::uint64_t Key=0;
+    std::uint32_t AdmittedSignature=0;
 public:
-    bool Begin(const BiomeRecipe::Recipe& In,const TerrainRecipe& Terrain){
+    bool Begin(const BiomeRecipe::Recipe& In,const TerrainRecipe& Terrain,std::uint32_t SignatureLineage=0){
         if(Data)return false;
         const auto Id=In.Fingerprint(Terrain);
         if(!Id)return false;
-        Data=In;Key=*Id;return true;
+        Data=In;Key=*Id;AdmittedSignature=SignatureLineage;return true;
     }
     bool Active()const{return Data.has_value();}
     std::uint64_t Fingerprint()const{return Key;}
@@ -33,16 +34,17 @@ public:
         const double Fern=std::clamp(double(C.Shrub)*(.35+.65*double(C.Moisture))*(1.-.65*double(C.Exposure)),0.,1.);
         // Density is proposed; actual admitted species share may leave genuine
         // open gaps until suitable additional species assets are qualified.
-        Out.CanopyPotential=std::clamp(double(C.Closure)*(C.Conifer+C.Pioneer),0.,1.);
+        double Admitted=0.,Signature=0.;for(std::size_t I=0;I<S.LineageCount;++I){const auto& L=S.ProposedLineages[I];if(AdmittedSignature&&L.LineageId==AdmittedSignature)Admitted+=L.Share;else Signature+=L.Share;}
+        Admitted=std::clamp(Admitted,0.,double(C.Hardwood)); // lineage is a subset of existing hardwood, never extra biomass
+        Out.CanopyPotential=std::clamp(double(C.Closure)*(C.Conifer+C.Pioneer+Admitted),0.,1.);
         Out.FernPotential=Fern;
-        double Signature=0.;for(std::size_t I=0;I<S.LineageCount;++I)Signature+=S.ProposedLineages[I].Share;
-        Out.Biome={true,C.Conifer,C.Hardwood,C.Pioneer,C.Wetwood,C.Density,C.Closure,C.Age,C.Shrub,C.Grass,Fern,C.Moss,C.Litter,C.Deadwood,Signature};
+        Out.Biome={true,C.Conifer,C.Hardwood,C.Pioneer,C.Wetwood,C.Density,C.Closure,C.Age,C.Shrub,C.Grass,Fern,C.Moss,C.Litter,C.Deadwood,Signature,Admitted};
         return Out;
     }
     const std::string& Name()const{return Data->Name;}
     // Portable evidence of missing mature resource roles. Aspen is an admitted
     // pioneer, not a stand-in for the entire mature hardwood functional group;
     // alder remains approved young underwood only.
-    static double UnboundMatureShare(const ForestArt::Site& S){return S.Biome.Active?double(S.Biome.Hardwood+S.Biome.Wetwood):0.;}
+    static double UnboundMatureShare(const ForestArt::Site& S){return S.Biome.Active?double(S.Biome.Hardwood+S.Biome.Wetwood-S.Biome.YoshinoShare):0.;}
 };
 }
