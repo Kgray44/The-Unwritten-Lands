@@ -14,4 +14,10 @@ class HanamiGpuAnchor(unittest.TestCase):
  def test_actual_source_part_witness_bounded_distinct_bones(self):
   n=(ROOT/'Source/CanopyReview/Private/HanamiAnchorReadback.cpp').read_text()
   for x in ('Out.MatchingSourceNodes','Out.ExaminedSourceNodes>=64','Out.Points.Num()>=8','ResolveCookedSingleBoneAnchor(Mesh,I,ExactPartObject,Point.NativePartCm,B)','SelectedBones.Contains(B.BoneIndex)','Out.Points.Num()>=2','Identities.Contains(P.SourcePointIdentity)'):self.assertIn(x,n)
+ def test_actual_gpu_row_not_cpu_index_and_same_pass_root_identity(self):
+  n=(ROOT/'Source/CanopyReview/Private/HanamiAnchorReadback.cpp').read_text()
+  shader=(ROOT/'Shaders/HanamiAnchorRead.usf').read_text()
+  for x in ('Batch.GetInstanceId(I)==SkinId','Batch.GetInstanceTransform(SkinId,NativeRoot,true)','Count>64','Read(World->Scene,MoveTemp(Candidates)','SameAnchorRoot(Poses[Row],ExpectedRoot)','ExactRow!=INDEX_NONE','Current->GetPrimitiveSceneId()==Component','Current->GetInstanceTransform(SkinId,Root,true)','SameAnchorRoot(S.ActualGpuInstanceToWorld,ExpectedRoot)','P->Count*9','Data+I*9','V[8].W!=1.f'):self.assertIn(x,n)
+  for x in ('Start=9*Id.x','Frames[Start+4]','Frames[Start+8]=float4(Tree.LocalToWorld.PostTranslation,1)'):self.assertIn(x,shader)
+  self.assertNotIn('ExactRow=SkinId.GetAsIndex()',n)
 if __name__=='__main__':unittest.main()

@@ -1,6 +1,8 @@
 #include "HanamiAnchorReadback.h"
 #include "Containers/Ticker.h"
 #include "Engine/SkeletalMesh.h"
+#include "Components/InstancedSkinnedMeshComponent.h"
+#include "Engine/World.h"
 #include "Engine/NaniteAssemblyData.h"
 #include "FXRenderingUtils.h"
 #include "GlobalShader.h"
@@ -125,7 +127,7 @@ void ReadAttachedPoints(FSceneInterface* Scene,TArray<FAttachedPointSlot> Slots,
 {
     check(IsInGameThread());
     if(!Scene||Slots.IsEmpty()||Slots.Num()>64||Scene->GetFeatureLevel()!=ERHIFeatureLevel::SM6||!IsPCPlatform(Scene->GetShaderPlatform())){Finish({});return;}
-    for(const auto& S:Slots)if(!S.StableTreeId||S.Binding.SourceNode<0||S.Binding.EncodedPart<0||S.Binding.BoneIndex<0||S.Binding.BindLocalCm.ContainsNaN()||S.Binding.PartLocalCm.ContainsNaN()){Finish({});return;}
+    for(const auto& S:Slots)if(!S.StableTreeId||!S.SourcePointIdentity||S.Binding.SourceNode<0||S.Binding.EncodedPart<0||S.Binding.BoneIndex<0||S.Binding.BindLocalCm.ContainsNaN()||S.Binding.PartLocalCm.ContainsNaN()){Finish({});return;}
     auto Work=MakeShared<FAnchorWork>();Work->Source=MoveTemp(Slots);
     ENQUEUE_RENDER_COMMAND(ReadHanamiAnchor)([Scene,Work](FRHICommandListImmediate& Cmd)
     {
@@ -145,7 +147,7 @@ void ReadAttachedPoints(FSceneInterface* Scene,TArray<FAttachedPointSlot> Slots,
         P->Trees=Graph.CreateSRV(CreateStructuredBuffer(Graph,TEXT("Hanami.Anchor.InstanceIds"),Rows));
         P->Anchors=Graph.CreateSRV(CreateStructuredBuffer(Graph,TEXT("Hanami.Anchor.BindPoints"),Anchors));
         P->Bones=Graph.CreateSRV(CreateStructuredBuffer(Graph,TEXT("Hanami.Anchor.Bones"),Bones));
-        auto* Out=Graph.CreateBuffer(FRDGBufferDesc::CreateStructuredDesc(sizeof(FVector4f),P->Count*4),TEXT("Hanami.Anchor.PosedPositions"));P->Frames=Graph.CreateUAV(Out);
+        auto* Out=Graph.CreateBuffer(FRDGBufferDesc::CreateStructuredDesc(sizeof(FVector4f),P->Count*9),TEXT("Hanami.Anchor.PosedPositions"));P->Frames=Graph.CreateUAV(Out);
         TShaderMapRef<FHanamiAnchorCS> Shader(GetGlobalShaderMap(Scene->GetFeatureLevel()));
         FComputeShaderUtils::AddPass(Graph,RDG_EVENT_NAME("HanamiAnchorRead"),Shader,P,FIntVector(FMath::DivideAndRoundUp(Rows.Num(),64),1,1));
         Work->Copy=MakeUnique<FRHIGPUBufferReadback>(TEXT("Hanami.Anchor.Readback"));AddEnqueueCopyPass(Graph,Work->Copy.Get(),Out,0);Graph.Execute();
@@ -158,15 +160,16 @@ void ReadAttachedPoints(FSceneInterface* Scene,TArray<FAttachedPointSlot> Slots,
             if(Work->Done.Load())return;
             if(!Work->Copy||++Work->Age>120){Work->Copy.Reset();Work->Done.Store(true);return;}
             if(!Work->Copy->IsReady())return;
-            const auto* Data=static_cast<const FVector4f*>(Work->Copy->Lock(uint32(Work->Source.Num()*4*sizeof(FVector4f))));
+            const auto* Data=static_cast<const FVector4f*>(Work->Copy->Lock(uint32(Work->Source.Num()*9*sizeof(FVector4f))));
             if(Data){
                 const auto Vec=[](const FVector4f& P){return FVector(P.X,P.Y,P.Z);};
                 for(int32 I=0;I<Work->Source.Num();++I){
-                    const auto* V=Data+I*4;const auto& Source=Work->Source[I];
-                    if(V[0].W!=1.f||V[2].W!=1.f){Work->Results.Reset();break;}
+                    const auto* V=Data+I*9;const auto& Source=Work->Source[I];
+                    if(V[0].W!=1.f||V[2].W!=1.f||V[8].W!=1.f){Work->Results.Reset();break;}
                     const FVector Current=Vec(V[0])+Vec(V[1]),Previous=Vec(V[2])+Vec(V[3]);
-                    if(Current.ContainsNaN()||Previous.ContainsNaN()){Work->Results.Reset();break;}
-                    Work->Results.Add({Source.StableTreeId,Source.Binding.SourceNode,Source.Binding.BoneIndex,Current,Previous,Work->RenderFrame,Work->CaptureSeconds});
+                    const FMatrix GpuRoot(Vec(V[4]),Vec(V[5]),Vec(V[6]),Vec(V[7])+Vec(V[8]));
+                    if(Current.ContainsNaN()||Previous.ContainsNaN()||GpuRoot.ContainsNaN()){Work->Results.Reset();break;}
+                    Work->Results.Add({Source.StableTreeId,Source.SourcePointIdentity,Source.Binding.SourceNode,Source.Binding.EncodedPart,Source.Binding.BoneIndex,Current,Previous,GpuRoot,Work->RenderFrame,Work->CaptureSeconds});
                 }
                 Work->Copy->Unlock();
             }
@@ -174,5 +177,60 @@ void ReadAttachedPoints(FSceneInterface* Scene,TArray<FAttachedPointSlot> Slots,
         });
         return true;
     }));
+}
+namespace
+{
+bool SameAnchorRoot(const FMatrix& Actual,const FMatrix& Expected)
+{
+    if(Actual.ContainsNaN()||Expected.ContainsNaN()||FVector::Dist(Actual.GetOrigin(),Expected.GetOrigin())>.01)return false;
+    for(EAxis::Type Axis:{EAxis::X,EAxis::Y,EAxis::Z})
+        if(FVector::Dist(Actual.GetScaledAxis(Axis),Expected.GetScaledAxis(Axis))>.0001)return false;
+    return true;
+}
+}
+void ReadSkinnedPartWitness(UInstancedSkinnedMeshComponent& Batch,FPrimitiveInstanceId SkinId,
+    uint64 StableTreeId,const FString& ExactPartObject,TConstArrayView<FNativeSurfacePoint> NativePoints,
+    TFunction<void(TArray<FAttachedPointSample>)> Finish)
+{
+    check(IsInGameThread());
+    auto* Mesh=Cast<USkeletalMesh>(Batch.GetSkinnedAsset());auto* World=Batch.GetWorld();
+    const int32 Count=Batch.GetInstanceCount();
+    FTransform NativeRoot;
+    if(!StableTreeId||!SkinId.IsValid()||!Mesh||!World||!World->Scene||!Batch.IsRegistered()||
+       !Batch.GetPrimitiveSceneId().IsValid()||Count<1||Count>64||Batch.GetInstanceCountGPUOnly()!=0||
+       !Batch.GetInstanceTransform(SkinId,NativeRoot,true)||!NativeRoot.IsValid()){Finish({});return;}
+    // CPU index may differ from renderer scene row (UE supports Optimize).
+    // Verify exact source instance identity via same authoritative transform.
+    int32 NativeMatches=0;
+    for(int32 I=0;I<Count;++I)if(Batch.GetInstanceId(I)==SkinId)++NativeMatches;
+    FCookedPartWitnessSet Bindings;
+    if(NativeMatches!=1||!ResolveCookedPartWitness(*Mesh,ExactPartObject,NativePoints,Bindings)){Finish({});return;}
+    const auto Component=Batch.GetPrimitiveSceneId();const auto ExpectedRoot=NativeRoot.ToMatrixWithScale();
+    const TWeakObjectPtr<UInstancedSkinnedMeshComponent> WeakBatch(&Batch);
+    const TWeakObjectPtr<USkeletalMesh> WeakMesh(Mesh);
+    const auto Revalidate=[WeakBatch,WeakMesh,Component,Count,SkinId,ExpectedRoot](){
+        const auto* Current=WeakBatch.Get();FTransform Root;
+        return Current&&WeakMesh.IsValid()&&Current->GetSkinnedAsset()==WeakMesh.Get()&&Current->IsRegistered()&&
+            Current->GetPrimitiveSceneId()==Component&&Current->GetInstanceCount()==Count&&Current->GetInstanceCountGPUOnly()==0&&
+            Current->GetInstanceTransform(SkinId,Root,true)&&Root.IsValid()&&SameAnchorRoot(Root.ToMatrixWithScale(),ExpectedRoot);
+    };
+    TArray<FSlot> Candidates;
+    for(int32 Row=0;Row<Count;++Row)Candidates.Add({Component,Row,Count});
+    Read(World->Scene,MoveTemp(Candidates),[WeakBatch,Component,Count,StableTreeId,ExpectedRoot,Bindings=MoveTemp(Bindings),Revalidate,Finish=MoveTemp(Finish)](TArray<FMatrix> Poses)mutable{
+        if(!Revalidate()||Poses.Num()!=Count){Finish({});return;}
+        int32 ExactRow=INDEX_NONE;
+        for(int32 Row=0;Row<Poses.Num();++Row)if(SameAnchorRoot(Poses[Row],ExpectedRoot)){if(ExactRow!=INDEX_NONE){Finish({});return;}ExactRow=Row;}
+        if(ExactRow==INDEX_NONE){Finish({});return;}
+        auto* Current=WeakBatch.Get();auto* CurrentWorld=Current?Current->GetWorld():nullptr;
+        if(!CurrentWorld||!CurrentWorld->Scene){Finish({});return;}
+        TArray<FAttachedPointSlot> Slots;
+        for(const auto& Witness:Bindings.Points)Slots.Add({{Component,ExactRow,Count},StableTreeId,Witness.SourcePointIdentity,Witness.Binding});
+        const int32 ExpectedCount=Slots.Num();
+        ReadAttachedPoints(CurrentWorld->Scene,MoveTemp(Slots),[Revalidate,ExpectedCount,ExpectedRoot,Finish=MoveTemp(Finish)](TArray<FAttachedPointSample> Samples)mutable{
+            if(!Revalidate()||Samples.Num()!=ExpectedCount){Finish({});return;}
+            for(const auto& S:Samples)if(!SameAnchorRoot(S.ActualGpuInstanceToWorld,ExpectedRoot)){Finish({});return;}
+            Finish(MoveTemp(Samples));
+        });
+    });
 }
 }

@@ -1,8 +1,10 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "CanopyReadback.h"
+#include "InstanceDataTypes.h"
 
 class USkeletalMesh;
+class UInstancedSkinnedMeshComponent;
 namespace CanopyReview
 {
 // Bounded private renderer witness only. The native original part point must
@@ -41,14 +43,15 @@ CANOPYREVIEW_API bool ResolveCookedPartWitness(const USkeletalMesh& Mesh,const F
 struct FAttachedPointSlot
 {
     FSlot Tree;
-    uint64 StableTreeId=0;
+    uint64 StableTreeId=0,SourcePointIdentity=0;
     FSingleBoneAnchorBinding Binding;
 };
 struct FAttachedPointSample
 {
-    uint64 StableTreeId=0;
-    int32 SourceNode=INDEX_NONE,BoneIndex=INDEX_NONE;
+    uint64 StableTreeId=0,SourcePointIdentity=0;
+    int32 SourceNode=INDEX_NONE,EncodedPart=INDEX_NONE,BoneIndex=INDEX_NONE;
     FVector CurrentWorldCm=FVector::ZeroVector,PreviousWorldCm=FVector::ZeroVector;
+    FMatrix ActualGpuInstanceToWorld=FMatrix::Identity;
     uint32 RenderFrame=0;
     double CapturedSeconds=0.;
 };
@@ -56,5 +59,12 @@ struct FAttachedPointSample
 // Empty means unproved; callback consumer must revalidate source instance
 // generation, residency and time before a future Zephyr release.
 CANOPYREVIEW_API void ReadAttachedPoints(FSceneInterface* Scene,TArray<FAttachedPointSlot> Slots,
+    TFunction<void(TArray<FAttachedPointSample>)> Finish);
+// Exact game-thread stable native instance binding, independent of skinned
+// CPU index order. Read all actual GPU rows (up to64), uniquely match the
+// authoritative root affine, verify it again in the same anchor readback.
+// No viewport/material WPO, world-time or inherited velocity claim.
+CANOPYREVIEW_API void ReadSkinnedPartWitness(UInstancedSkinnedMeshComponent& Batch,FPrimitiveInstanceId SkinId,
+    uint64 StableTreeId,const FString& ExactPartObject,TConstArrayView<FNativeSurfacePoint> NativePoints,
     TFunction<void(TArray<FAttachedPointSample>)> Finish);
 }

@@ -23,3 +23,26 @@ ReadAttachedPoints extends the existing render-thread asynchronous buffer readba
 5. Only then hand one actual finite BlossomLedger release to the existing Zephyr world owner and genuine petal rendering; measure actual leaf contact, ground/water transfer, culling/residency, perf, and the visual naturalness.
 
 No airborne petal or release qualification is claimed here. Ordinary Hanami initial ground deposits remain independent, authored seasonal prior, no false historical shedding.
+
+## Actual instance selection bridge
+
+UE5.9 instanced skinned meshes expose a stable native instance ID and actual
+transform, but the component may Optimize/reorder CPU indices. No public
+skinned render-row index is assumed. ReadSkinnedPartWitness reads every
+actual GPU scene row for a small registered batch (maximum 64), uniquely
+matches the authoritative native root affine, then captures the selected
+anchor(s) with current and previous real skinning transforms and the full
+current GPU root affine in the **same** readback. Revalidate weak component,
+native skeletal source, scene ID, row count and stable source instance's
+actual transform after both async stages. Ambiguous root, retired row,
+GPU-only storage, missing actual skinning, or root drift all HOLD. Exact
+source stable tree ID, source-point ID, cooked node and bone IDs accompany
+each measured point. Distinct actual branch bones are mandatory.
+
+The source/native geometry receipt establishes the genuine surface point
+in the original native part. The renderer readback is of the skeletal
+skinning transform, not a material post-WPO/opacity raster coordinate;
+actual visible motion and same fixed root controls remain native tests.
+A later synchronized view-family owner-time witness is still required before
+physical inherited velocity or releasing a particle. No world/profile/default
+changes, no claim of native rendering or a living airborne petal yet.
