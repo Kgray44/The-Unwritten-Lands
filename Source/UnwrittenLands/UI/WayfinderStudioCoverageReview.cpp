@@ -2,6 +2,7 @@
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "WayfinderMenu.h"
 #include "../WildwoodStudio/StudioRoute.h"
+#include "../WildwoodStudio/StudioLeafTintEndpoint.h"
 #include "../WildwoodStudio/ForestArtNative.h"
 #include "../WildwoodStudio/StudioSkyVisibility.h"
 #include "../WildwoodStudio/StudioWoodOcclusion.h"
@@ -22,6 +23,7 @@
 #include "Engine/Texture2D.h"
 #include "Materials/MaterialInterface.h"
 #include "Materials/Material.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Materials/MaterialParameterCollection.h"
 #include "Materials/MaterialParameterCollectionInstance.h"
 #include "Engine/SkeletalMesh.h"
@@ -159,6 +161,20 @@ bool AWayfinderHUD::StudioCoverageStep(float)
                 const FString Key=FString::Printf(TEXT("%s:%d:%s"),*Skin->GetPathName(),SlotIndex,*EffectiveMaterial->GetPathName());
                 if(Observed.Contains(Key))continue;Observed.Add(Key);
                 const auto Models=EffectiveMaterial->GetShadingModels();
+                const auto TintChoice=WildwoodStudio::LeafTint::Selection();
+                if(TintChoice!=WildwoodStudio::LeafTint::EEndpoint::Absent){
+                    if(TintChoice==WildwoodStudio::LeafTint::EEndpoint::Invalid)return false;
+                    const int32 SpeciesId=WildwoodStudio::LeafTint::Species(SourceMaterial->GetPathName());
+                    if(SpeciesId){
+                        FLinearColor SourceTint,EffectiveTint;const bool bNeutral=WildwoodStudio::LeafTint::Neutral(TintChoice,SpeciesId);
+                        const auto* MID=Cast<UMaterialInstanceDynamic>(EffectiveMaterial);
+                        if(!SourceMaterial->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("BaseColor Tint")),SourceTint)||!EffectiveMaterial->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("BaseColor Tint")),EffectiveTint)||
+                            !SourceTint.Equals(WildwoodStudio::LeafTint::Authored(SpeciesId),.00001f)||!EffectiveTint.Equals(WildwoodStudio::LeafTint::EndpointTint(SourceTint,bNeutral),.00001f)||
+                            SourceMaterial->GetNaniteOverride()!=nullptr||EffectiveMaterial->GetNaniteOverride()!=nullptr||
+                            (bNeutral?(!MID||MID->Parent!=SourceMaterial):EffectiveMaterial!=SourceMaterial))return false;
+                        UE_LOG(LogTemp,Display,TEXT("STUDIO_SURFACE_LEAF_TINT scene=%s shot=%s source=%s slot=%d species=%d neutral=%d authored=%.8f,%.8f,%.8f,%.8f actual=%.8f,%.8f,%.8f,%.8f shared_mid=%u parent_exact=1"),SceneName,Suffix,*Skin->GetPathName(),SlotIndex,SpeciesId,int32(bNeutral),SourceTint.R,SourceTint.G,SourceTint.B,SourceTint.A,EffectiveTint.R,EffectiveTint.G,EffectiveTint.B,EffectiveTint.A,MID?MID->GetUniqueID():0u);
+                    }else if(EffectiveMaterial!=SourceMaterial)return false;
+                }
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_SURFACE_SLOT scene=%s shot=%s source=%s slot=%d source_material=%s effective=%s master=%s same_source=%d blend=%d two_sided=%d default_lit=%d foliage=%d"),
                     SceneName,Suffix,*Skin->GetPathName(),SlotIndex,*SourceMaterial->GetPathName(),*EffectiveMaterial->GetPathName(),*Master->GetPathName(),int32(SourceMaterial==EffectiveMaterial),int32(EffectiveMaterial->GetBlendMode()),int32(EffectiveMaterial->IsTwoSided()),int32(Models.HasShadingModel(MSM_DefaultLit)),int32(Models.HasShadingModel(MSM_TwoSidedFoliage)));
             }
