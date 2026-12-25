@@ -24,7 +24,7 @@ class Test(unittest.TestCase):
   s=(R/'Tools/Verdant/Studio/StudioGroundTransmissionMacroEvidence.py').read_text();ast.parse(s)
   self.assertIn('assert len(actual)==len(channels)+1',s)
   self.assertIn('assert len(states)==1',s)
-  self.assertIn('assert [a["sss_arm"] for a in arms]==["Reference","Positive","Negative"]',s)
+  self.assertIn('assert names in (["Reference","Positive","Negative"],["CleanReference","CleanPositive","CleanNegative"])',s)
   self.assertIn('different exact source instance',s)
   self.assertIn('different actual camera or specimen projection',s)
   self.assertIn('"pixel_material_association":False',s)
