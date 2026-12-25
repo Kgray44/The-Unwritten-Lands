@@ -779,7 +779,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         const bool Hanami=WildwoodStudio::HanamiYoshinoCommandScope();
         if((!Hanami&&!WildwoodStudio::OakCohortCommandScope())||MatchedMaterial||WeightDebug||GroundMacro||Temporal1600||FParse::Param(Args,TEXT("StudioCanopyTransect")))return Fail(TEXT("invalid mixed forest walk scope"));
         static int32 Stage=0,Leg=0,Station=0,View=0;static uint64 RequestFrame=0,StableFrame=0;static int32 Stable=0;
-        static double Deadline=0.,NextStation=0.,SegmentLength=0.;static FVector2D SegmentStart,SegmentDir;static FVector StationPawn,ShotEye;static FRotator ShotAim;static double ShotFov=0.;
+        static double Deadline=0.,NextStation=0.,SegmentLength=0.,GateLogAt=0.,ViewRetryAt=0.;static FVector2D SegmentStart,SegmentDir;static FVector StationPawn,ShotEye;static FRotator ShotAim;static double ShotFov=0.;
         static bool Suppressed=false,Held=false,InitialFirstPerson=false,ViewChanged=false,BufferHeld=false;
         static FString PreviousBuffer,Pending;static int64 PriorBytes=-1;
         static AIsland::FStudioMixedWalkRoute Route;static TStrongObjectPtr<UStudioTransectMovementWitness> Motion;
@@ -789,23 +789,50 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         const auto MoveLease=[&](bool Ignore){if(Suppressed!=Ignore){PC->SetIgnoreMoveInput(Ignore);Suppressed=Ignore;}};
         const auto Release=[&](){for(const auto& Key:{EKeys::W,EKeys::A,EKeys::S,EKeys::D})GameKey(Key,false);Held=false;};
         const auto RestoreBuffer=[&](){if(BufferHeld&&VP&&Buffer){Buffer->Set(*PreviousBuffer,ECVF_SetByCode);VP->SetViewMode(VMI_Lit);BufferHeld=false;}};
-        const auto Stop=[&](){RestoreBuffer();Release();MoveLease(false);if(Motion.IsValid()){Motion->End();Motion.Reset();}if(ViewChanged&&PC->FirstPersonWalk()!=InitialFirstPerson)PC->ToggleView();};
+        const auto Stop=[&](){RestoreBuffer();Release();MoveLease(false);if(Motion.IsValid()){Motion->End();Motion.Reset();}if(ViewChanged&&PC->ProvinceFirstPerson()!=InitialFirstPerson)PC->ToggleView();};
         const auto Abort=[&](const TCHAR* Why){Stop();return Fail(Why);};
         const auto Local=[&](){const auto P=Site->GetActorTransform().InverseTransformPosition(Walker->GetActorLocation())*.01;return FVector2D(P.X,P.Y);};
         const auto SetStage=[&](int32 S,double Timeout=90.){Stage=S;Deadline=Now+Timeout;Stable=0;StableFrame=0;};
         const auto Settled=[&](){if(StableFrame==GFrameCounter)return false;const bool Seq=StableFrame&&StableFrame+1==GFrameCounter;StableFrame=GFrameCounter;
             if(Walker->GetVelocity().Size2D()>5.||GetWorld()->GetDeltaSeconds()>.08){Stable=0;return false;}Stable=Seq?Stable+1:1;return Stable>=3;};
-        if(Deadline>0.&&Now>Deadline)return Abort(TEXT("mixed forest walk stage timed out"));
+        if(Deadline>0.&&Now>Deadline){
+            const auto Position=Local();int32 ActualNear=0,ActualFar=0;
+            const bool Resident=Site->StudioCoverageResident(Position,ActualNear,ActualFar,true);
+            const auto Contact=Site->SampleEnvironment(Walker->GetActorLocation());const auto* Move=Walker->GetCharacterMovement();
+            UE_LOG(LogTemp,Warning,TEXT("STUDIO_MIXED_WALK_TIMEOUT stage=%d leg=%d station=%d view=%d local_m=%.6f,%.6f movement_mode=%d contact_valid=%d contact_water=%d first_requested=%d first_actual=%d pawn_view=%d stable=%d resident=%d near=%d far=%d dt=%.6f velocity_cmps=%.6f"),
+                Stage,Leg,Station,View,Position.X,Position.Y,(Move?int32(Move->MovementMode.GetValue()):int32(MOVE_None)),int32(Contact.bValid),int32(Contact.Water.Valid),int32(PC->ProvinceFirstPerson()),int32(PC->FirstPersonWalk()),int32(PC->GetViewTarget()==Walker),Stable,int32(Resident),ActualNear,ActualFar,GetWorld()->GetDeltaSeconds(),Walker->GetVelocity().Size2D());
+            return Abort(TEXT("mixed forest walk stage timed out"));
+        }
         if(Stage==0){
             Release();MoveLease(true);TArray<AIsland::FStudioMixedWalkRoute> Plans;if(!Site->StudioMixedWalkPlans(Plans))return Abort(TEXT("no source planned dry mixed hardwood walk"));
             Route=Plans[0];if(Route.Points.Num()<3||(Hanami?(Route.Points.Num()!=5||Route.Length<28.||Route.Length>120.):(Route.Length<200.||Route.Length>300.)))return Abort(TEXT("invalid actual planned walk length"));
             FVector Seat;if(!Site->StudioCoverageSeat(Route.Points[0],Walker,Seat)||!Walker->TeleportTo(Seat,FRotator::ZeroRotator,false,false))return Abort(TEXT("initial mixed route physical seat failed"));
-            InitialFirstPerson=PC->FirstPersonWalk();if(!InitialFirstPerson){PC->ToggleView();ViewChanged=true;}
+            InitialFirstPerson=PC->ProvinceFirstPerson();ViewRetryAt=0.;GateLogAt=0.;
             Walker->GetCharacterMovement()->StopMovementImmediately();SetStage(1,120.);return true;
         }
         const auto M=Local();int32 Near=0,Far=0;
         if(Stage==1){
-            if(!Grounded()||!PC->FirstPersonWalk()||!Settled()||!Site->StudioCoverageResident(M,Near,Far))return true;
+            const bool ActualGround=Grounded();
+            const bool PawnView=PC->GetViewTarget()==Walker;
+            // The first review tick may precede the normal camera/boom owner
+            // binding. ToggleView can legitimately decline that input. Retry
+            // only while the actual first-person mode is still off and this
+            // controller already owns the real player pawn view; never toggle
+            // an enabled mode back off merely because its target is pending.
+            if(ActualGround&&PawnView&&PC->IsLocalController()&&!PC->ProvinceFirstPerson()&&Now>=ViewRetryAt){
+                ViewRetryAt=Now+.5;PC->ToggleView();
+                ViewChanged|=PC->ProvinceFirstPerson()!=InitialFirstPerson;
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_VIEW_REQUEST initial_first=%d requested_first=%d actual_first=%d pawn_view=%d"),
+                    int32(InitialFirstPerson),int32(PC->ProvinceFirstPerson()),int32(PC->FirstPersonWalk()),int32(PC->GetViewTarget()==Walker));
+            }
+            const bool ActualFirst=PC->FirstPersonWalk(),ActualSettled=ActualGround&&ActualFirst&&Settled();
+            const bool Resident=Site->StudioCoverageResident(M,Near,Far);
+            if(Now>=GateLogAt){
+                GateLogAt=Now+2.;const auto Contact=Site->SampleEnvironment(Walker->GetActorLocation());const auto* Move=Walker->GetCharacterMovement();
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_READY stage=1 local_m=%.6f,%.6f nominal_m=%.6f,%.6f grounded=%d movement_mode=%d contact_valid=%d contact_water=%d requested_first=%d actual_first=%d pawn_view=%d settled=%d stable=%d resident=%d near=%d far=%d dt=%.6f velocity_cmps=%.6f"),
+                    M.X,M.Y,Route.Points[0].X,Route.Points[0].Y,int32(ActualGround),(Move?int32(Move->MovementMode.GetValue()):int32(MOVE_None)),int32(Contact.bValid),int32(Contact.Water.Valid),int32(PC->ProvinceFirstPerson()),int32(ActualFirst),int32(PC->GetViewTarget()==Walker),int32(ActualSettled),Stable,int32(Resident),Near,Far,GetWorld()->GetDeltaSeconds(),Walker->GetVelocity().Size2D());
+            }
+            if(!ActualGround||!ActualFirst||!ActualSettled||!Resident)return true;
             if(FVector2D::Distance(M,Route.Points[0])>.35)return Abort(TEXT("initial actual mixed walk drift"));
             Motion.Reset(NewObject<UStudioTransectMovementWitness>(this));if(!Motion.IsValid()||!Motion->Begin(*Walker))return Abort(TEXT("actual movement witness unavailable"));
             UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_COMMIT planned_m=%.6f points=%d planned_oak_stations=%d initial_relocations=1 post_commit_relocations=0"),Route.Length,Route.Points.Num(),Route.OakStations);
