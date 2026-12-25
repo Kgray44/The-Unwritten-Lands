@@ -33,6 +33,8 @@
 #include "StudioCC0ProductionTextures.h"
 #include "StudioBermudaTrialNative.h"
 #include "StudioShrubOpticalNative.h"
+#include "StudioHanamiThe8FloorNative.h"
+#include "Math/RotationMatrix.h"
 #include "StudioShrubPopulationNative.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/InstancedSkinnedMeshComponent.h"
@@ -1692,9 +1694,10 @@ bool AIsland::StudioCoverageArtWitness(const FStudioCoveragePoint& Point,const T
 bool AIsland::StudioMacroClearView(const FVector& Eye,const FVector& Upper,uint64 TargetId) const
 {
     FString ShrubDir;const bool Shrub=WildwoodStudio::ShrubOptical::Scope(*const_cast<AIsland*>(this),ShrubDir);
+    FString The8Dir;const bool The8=WildwoodStudio::HanamiThe8FloorNative::Scope(*const_cast<AIsland*>(this),The8Dir);
     FVector PopulationRoot;const bool Population=TargetId&&StudioShrubPopulationReadTarget(TargetId,PopulationRoot);
-    if(!StudioRun||!Ready||(!TargetId&&!Shrub)||Eye.ContainsNaN()||Upper.ContainsNaN()||
-       !FApp::IsUnattended()||(!Shrub&&!Population&&!FParse::Param(FCommandLine::Get(),TEXT("StudioGroundAccentMacro"))))return false;
+    if(!StudioRun||!Ready||(!TargetId&&!Shrub&&!The8)||Eye.ContainsNaN()||Upper.ContainsNaN()||
+       !FApp::IsUnattended()||(!Shrub&&!The8&&!Population&&!FParse::Param(FCommandLine::Get(),TEXT("StudioGroundAccentMacro"))))return false;
     const auto Mid=GetActorTransform().InverseTransformPosition((Eye+Upper)*.5)*.01;
     const auto Key=TileAt(FVector2D(Mid.X,Mid.Y));
     const FVector D=Upper-Eye;
@@ -2026,6 +2029,90 @@ bool AIsland::StudioShrubRootSeat(const FVector2D& LocalM,int32 Variant,const AA
     // Collision query is independent of the material-only visual envelope.
     if(GetWorld()->OverlapBlockingTestByChannel(ActualRoot+FVector(0,0,S->HeightCm*.5+5.),FQuat::Identity,ECC_Pawn,FCollisionShape::MakeSphere(12.),Params))return Reject(TEXT("physical_overlap"));
     return true;
+}
+bool AIsland::StudioHanamiThe8Anchor(int32 Variant,FVector2D& AnchorM) const
+{
+    using namespace WildwoodStudio::HanamiThe8FloorNative;
+    FString Dir;if(!StudioRun||!Ready||!Source(Variant)||!Scope(*const_cast<AIsland*>(this),Dir))return false;
+    const auto& Walk=StudioRun->HanamiWalk;
+    if(!Walk.Found)return false;
+    const auto& P=Variant<3&&Walk.MeadowFound?Walk.Meadow:Variant<5?Walk.Approach:Walk.Grove;
+    AnchorM=FVector2D(P.X,P.Y);return true;
+}
+bool AIsland::StudioHanamiThe8Placement(int32 Variant,const FVector2D& AnchorM,const AActor* Ignore,WildwoodStudio::HanamiThe8FloorNative::FPlacement& Out) const
+{
+    using namespace WildwoodStudio::HanamiThe8FloorNative;
+    FString Dir;const auto* S=Source(Variant);
+    if(!StudioRun||!Surface||!Ready||!S||!Scope(*const_cast<AIsland*>(this),Dir))return false;
+    const auto& Run=*StudioRun;const FTransform Frame=GetActorTransform();
+    FCollisionQueryParams Params(SCENE_QUERY_STAT(StudioHanamiThe8ExactFloor),true);if(Ignore)Params.AddIgnoredActor(Ignore);
+    const auto Dry=[](const WildwoodStudio::ForestArt::Site& Q){return Q.Valid&&!Q.Wet&&!Q.Channel&&Q.WaterDepthM>=0.&&Q.WaterDepthM<=.001&&Q.DrainageDistanceM>=1.8&&Q.Slope<=.35;};
+    const auto Floor=[&](const FVector2D& M,FHitResult& Hit){
+        const auto Q=ArtSite(Run,M.X,M.Y);if(!Dry(Q))return false;
+        const FVector C=Frame.TransformPosition(FVector(M.X*100.,M.Y*100.,Q.HeightM*100.));
+        return GetWorld()->LineTraceSingleByChannel(Hit,C+FVector(0,0,100),C-FVector(0,0,70),ECC_Visibility,Params)&&Hit.GetComponent()==Surface&&FMath::Abs(Hit.ImpactPoint.Z-C.Z)<=1.5;
+    };
+    int32 HabitatReject=0,PhysicalReject=0,SupportReject=0,ClearanceReject=0,HaloReject=0,CameraReject=0;
+    // Bounded deterministic search of real mapped ground, not a fabricated
+    // plane. At least 2.5% actual grade; source still must seat individual
+    // known basal vertices on the canonical collision surface.
+    for(double Radius:{1.6,2.4,3.2,4.0,4.8,5.6,6.4,7.2,8.0})
+    for(int32 Bearing=0;Bearing<16;++Bearing){
+        const double Angle=double(Bearing)*PI/8.;const FVector2D M=AnchorM+Radius*FVector2D(FMath::Cos(Angle),FMath::Sin(Angle));
+        const auto H=PopulationSite(Run,M.X,M.Y);
+        if(!Dry(H)||!H.Biome.Active||H.Biome.HanamiFloor<.25||H.RockPotential>.60||H.Slope<.025||H.Slope>.24||
+           FVector2D::Distance(M,Run.SpawnM)<3.||(Variant<3&&H.Exposure<.30)){++HabitatReject;continue;}
+        FHitResult Center;if(!Floor(M,Center)||Center.ImpactNormal.Z<.95){++PhysicalReject;continue;}
+        const FVector Normal=Center.ImpactNormal.GetSafeNormal();
+        const double ActualSlope=FMath::Sqrt(Normal.X*Normal.X+Normal.Y*Normal.Y)/FMath::Max(.001,Normal.Z);
+        if(ActualSlope<.025||ActualSlope>.24){++PhysicalReject;continue;}
+        const FQuat Rotation=FRotationMatrix::MakeFromZX(Normal,FVector(FMath::Cos(Angle),FMath::Sin(Angle),0)).ToQuat();
+        const FVector Root=Center.ImpactPoint-Normal*.03;
+        const FTransform Pose(Rotation,Root-Rotation.RotateVector(FVector(0,0,S->RootPlaneCm)*S->Scale),FVector(S->Scale));
+        const FBox Envelope=FBox(S->Min,S->Max).TransformBy(Pose);
+        if(!Envelope.IsValid){++PhysicalReject;continue;}
+        double Gap=0.,Bury=0.;bool Supports=true;
+        for(int32 I=0;I<S->SupportCount;++I){
+            const FVector V=Pose.TransformPosition(S->Support[I]);const FVector L=Frame.InverseTransformPosition(V)*.01;FHitResult Actual;
+            if(!Floor(FVector2D(L.X,L.Y),Actual)){Supports=false;break;}
+            const double Delta=V.Z-Actual.ImpactPoint.Z;Gap=FMath::Max(Gap,Delta);Bury=FMath::Max(Bury,-Delta);
+            if(Gap>S->GapCm||Bury>S->BuryCm){Supports=false;break;}
+        }
+        if(!Supports){++SupportReject;continue;}
+        // Actual complete live near/canopy halo; no preexisting plant removed.
+        const FIntPoint Key=TileAt(M);bool Blocked=false,Incomplete=false;
+        for(const auto* Map:{&Run.NearTiles,&Run.CanopyTiles})for(int32 DY=-1;DY<=1;++DY)for(int32 DX=-1;DX<=1;++DX){
+            const auto* Entry=Map->Find(Key+FIntPoint(DX,DY));if(!Entry||!Entry->IsValid()||unsigned((**Entry).SeatedItems.Num())!=(**Entry).Instances){Incomplete=true;continue;}
+            for(const auto& Item:(**Entry).SeatedItems){
+                auto* C=Item.Component.Get();if(!C||!C->IsRegistered()){Incomplete=true;continue;}
+                if(auto* Static=Cast<UHierarchicalInstancedStaticMeshComponent>(C)){
+                    FTransform T;if(Item.StaticIndex<0||!Static->GetStaticMesh()||!Static->GetInstanceTransform(Item.StaticIndex,T,true)){Incomplete=true;continue;}
+                    if(Static->GetStaticMesh()->GetBoundingBox().TransformBy(T).Intersect(Envelope))Blocked=true;
+                }else if(auto* Skin=Cast<UInstancedSkinnedMeshComponent>(C)){
+                    FTransform T;if(!Item.SkinId.IsValid()||!Skin->GetInstanceTransform(Item.SkinId,T,true)||!Skin->GetSkinnedAsset()){Incomplete=true;continue;}
+                    if(FVector::Dist2D(T.TransformPosition(Item.SourceHeel),Root)<180.)Blocked=true;
+                }else Incomplete=true;
+                if(auto* Proxy=Item.PhysicalCollider.Get();Proxy&&Proxy->IsRegistered()&&Proxy->Bounds.GetBox().Intersect(Envelope))Blocked=true;
+            }
+        }
+        if(Incomplete){++HaloReject;continue;}if(Blocked){++ClearanceReject;continue;}
+        // Diagnostic camera is physically above real dry terrain, not a UI
+        // or synthetic render. Choose a clear true ray and preserve all art.
+        const double Extent=FMath::Max3(Envelope.GetSize().X,Envelope.GetSize().Y,Envelope.GetSize().Z);
+        const FVector Target=Envelope.GetCenter();bool EyeFound=false;FVector Eye;
+        for(int32 View=0;View<8;++View){const double A=Angle+View*PI/4.;
+            const double Distance=FMath::Clamp(Extent*2.8,22.,170.);
+            const FVector Candidate=Target+FVector(FMath::Cos(A)*Distance,FMath::Sin(A)*Distance,FMath::Clamp(Extent*.85,10.,65.));
+            const FVector Local=Frame.InverseTransformPosition(Candidate)*.01;FHitResult FloorHit;if(!Floor(FVector2D(Local.X,Local.Y),FloorHit)||Candidate.Z-FloorHit.ImpactPoint.Z<8.)continue;
+            FHitResult Occlusion;if(GetWorld()->LineTraceSingleByChannel(Occlusion,Candidate,Target,ECC_Visibility,Params))continue;
+            if(!StudioMacroClearView(Candidate,Target,0))continue;Eye=Candidate;EyeFound=true;break;
+        }
+        if(!EyeFound){++CameraReject;continue;}
+        Out.Variant=Variant;Out.LocalM=M;Out.ActualPose=Pose;Out.Floor=Center.ImpactPoint;Out.Eye=Eye;Out.LookAt=Target;Out.Slope=ActualSlope;Out.MaxGapCm=Gap;Out.MaxBurialCm=Bury;Out.ActualSupports=S->SupportCount;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_THE8_FLOOR_SEAT variant=%d xy_m=%.6f,%.6f slope=%.6f support_points=%d max_gap_cm=%.6f max_bury_cm=%.6f native_scale=%.6f dry=1 actual_surface=1 halo_complete=1 existing_art_removed=0 actual_model_root_plane_cm=%.6f"),Variant,M.X,M.Y,ActualSlope,S->SupportCount,Gap,Bury,S->Scale,S->RootPlaneCm);
+        return true;
+    }
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_THE8_FLOOR_SEARCH variant=%d habitat_reject=%d physical_reject=%d support_reject=%d clearance_reject=%d halo_reject=%d camera_reject=%d found=0"),Variant,HabitatReject,PhysicalReject,SupportReject,ClearanceReject,HaloReject,CameraReject);return false;
 }
 bool AIsland::StudioCoverageSeat(const FVector2D& LocalM,const AActor* Ignore,FVector& Location) const
 {
