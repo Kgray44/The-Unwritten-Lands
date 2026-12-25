@@ -68,6 +68,22 @@ inline constexpr const TCHAR* OakCohort=TEXT("/Game/Megaplant_Library/Tree_Engli
 inline constexpr const TCHAR* AspenYoung[]={TEXT("/Game/Megaplant_Library/Tree_European_Aspen/Tree_European_Aspen_01/Tree_European_Aspen_01_D")};
 }
 static_assert(UE_ARRAY_COUNT(CC0ShrubMiddle)==Variants(Role::ShrubMiddle)&&UE_ARRAY_COUNT(CC0ShrubFringe)==Variants(Role::ShrubFringe)&&UE_ARRAY_COUNT(CC0Nettle)==Variants(Role::Nettle)&&UE_ARRAY_COUNT(CC0LivingMoss)==Variants(Role::LivingMoss)&&UE_ARRAY_COUNT(CC0ScanDeadfall)==Variants(Role::ScanDeadfall)&&UE_ARRAY_COUNT(CC0ScanRoot)==Variants(Role::ScanRoot));
+static bool RootApronCommandScope()
+{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    const TCHAR* Args=FCommandLine::Get();FString Dir,Value,Transport,EVText;float EV=0.f;
+    if(!FParse::Param(Args,TEXT("StudioRootLitterAprons"))||FParse::Value(Args,TEXT("StudioRootLitterAprons="),Value)||!FApp::IsUnattended()||
+        LocalPreviewRequested()||ReviewedV2Requested()||!FParse::Value(Args,TEXT("UserDir="),Dir)||!FParse::Value(Args,TEXT("StudioLightTransport="),Transport)||Transport!=TEXT("baseline")||
+        !FParse::Value(Args,TEXT("StudioFixedEV="),EVText)||!LexTryParseString(EV,*EVText)||!FMath::IsNearlyEqual(EV,-4.614979f,.0001f))return false;
+    FPaths::NormalizeDirectoryName(Dir);
+    if(FPaths::IsRelative(Dir)||!FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))||!FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-RootAprons-")))return false;
+    for(const TCHAR* F:{TEXT("WildwoodStudioProject"),TEXT("WildwoodStudioGroundTrial"),TEXT("WildwoodStudioCoverage"),TEXT("StudioCC0Production"),TEXT("StudioReferenceVolume"),TEXT("StudioLightingReadback"),TEXT("StudioSeatWitness"),TEXT("StudioGroundFootprintWitness"),TEXT("StudioGroundLifeWitness"),TEXT("StudioHydraulicWitness"),TEXT("StudioHydraulicCloseWitness"),TEXT("WaymarkTest"),TEXT("WayfinderReview"),TEXT("RenderOffscreen"),TEXT("SaveToUserDir")})if(!FParse::Param(Args,F))return false;
+    for(const TCHAR* F:{TEXT("StudioHumidForestFloorTrial"),TEXT("StudioGroundArtTrial"),TEXT("StudioMossColonies"),TEXT("StudioPhotographicReliefTrial"),TEXT("StudioDuffBedsGeometry"),TEXT("StudioDuffBedsMaterial"),TEXT("StudioGroundEcologyV2"),TEXT("StudioGroundEcologyV3"),TEXT("StudioCanopyGroundResponse"),TEXT("StudioCanopyTransect"),TEXT("StudioVendorGrassTrial"),TEXT("StudioBiomePopulationTrial"),TEXT("StudioHanamiSourceStudy"),TEXT("StudioOakCohort"),TEXT("StudioPveGapSurvey"),TEXT("StudioSlopePockets"),TEXT("StudioMaterialMatched")})if(FParse::Param(Args,F))return false;
+    return !FParse::Value(Args,TEXT("StudioMaterialBuffer="),Value);
+#else
+    return false;
+#endif
+}
 static bool CC0Enabled()
 {
     if(WildwoodStudio::LocalPreviewCommandScope())return true;
@@ -362,6 +378,8 @@ bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error,FStudioWindModeLease& 
         }
     }
     Measured.CC0Production=CC0Enabled();Measured.GroundArtTrial=GroundArtRequested();Measured.GroundArtVariations=Measured.GroundArtTrial&&FParse::Param(FCommandLine::Get(),TEXT("StudioGroundArtVariations"));Measured.SpatialLayers=true;Measured.GeologicalLayers=true;
+    if(FParse::Param(FCommandLine::Get(),TEXT("StudioRootLitterAprons"))&&!RootApronCommandScope()){Error=TEXT("Root apron exact disposable scope refused");return false;}
+    Measured.RootLitterAprons=RootApronCommandScope();
     Measured.MossColonies=Measured.CC0Production&&(ReviewedV2Requested()?
         (ReviewedV2CommandMask()&ReviewedPreview::Bit(ReviewedPreview::Feature::MossColonies))!=0:
         FParse::Param(FCommandLine::Get(),TEXT("StudioMossColonies")));
@@ -635,6 +653,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
     // are never silently substituted for missing owned source assets.
     struct FGroup {Role Kind;unsigned Variant;Contact How;bool Sward;TArray<Placement> Items;};
     TMap<uint32,FGroup> Groups;
+    unsigned ActualRootAprons=0;
     TSet<uint64> SeenIds;
     for(const auto& P:Plan.Items)
     {
@@ -837,6 +856,26 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                     UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_ACCENT_REPLACEMENT tile=%d,%d id=%016llx old_role=%u old_variant=%u new_role=%u new_variant=%u xy_m=%.5f,%.5f old_scale=%.6f new_scale=%.6f same_root=1 native=1"),
                         Plan.X,Plan.Y,P.Id,unsigned(P.OriginalVisualRole),P.OriginalVisualVariant,unsigned(P.Kind),P.Variant,P.X,P.Y,P.OriginalVisualScale,P.Scale);
                 }
+                if(P.Group==Assembly::RootApron)
+                {
+                    const FVector Heel(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z);
+                    const FVector HeelWorld=Frame.TransformPosition(Actual.TransformPosition(Heel));
+                    const FVector Vertical=Frame.TransformVectorNoScale(FVector::UpVector);
+                    const double ExposedM=Bounds.GetSize().Z*.01*P.Scale-P.EmbedM;
+                    if(!RootApronCommandScope()||Group.Kind!=Role::Root||!P.ParentId||P.Interaction!=Contact::None||P.Scale<.78||P.Scale>1.||ExposedM<.032||ExposedM>.050001||Batch->GetCollisionEnabled()!=ECollisionEnabled::NoCollision||Batch->CanEverAffectNavigation())
+                        return Fail(TEXT("Root apron exact source or nonblocking height differs"));
+                    double SeatErrorCm=0.;
+                    for(double U:{-1.,0.,1.})for(double V:{-1.,0.,1.}){
+                        const FVector Point=Frame.TransformPosition(Actual.TransformPosition(Heel+FVector(U*Bounds.GetExtent().X,V*Bounds.GetExtent().Y,0.)))+Vertical*(P.EmbedM*100.);
+                        FHitResult RootHit;
+                        if(!TerrainSurface->LineTraceComponent(RootHit,Point+FVector(0,0,12.),Point-FVector(0,0,12.),FCollisionQueryParams::DefaultQueryParam)||RootHit.ImpactNormal.Z<.82)
+                            return Fail(TEXT("Root apron actual physical support absent"));
+                        SeatErrorCm=FMath::Max(SeatErrorCm,FMath::Abs(Point.Z-RootHit.ImpactPoint.Z));
+                    }
+                    if(SeatErrorCm>1.3)return Fail(TEXT("Root apron actual physical corner differs"));
+                    ++ActualRootAprons;
+                    UE_LOG(LogTemp,Display,TEXT("STUDIO_ROOT_APRON_INSTANCE tile=%d,%d id=%016llx parent=%016llx variant=%u source=%s scale=%.6f heel_cm=%.5f,%.5f,%.5f crest_m=%.6f max_support_cm=%.6f native_collision=0 nav=0 actual_pose=1"),Plan.X,Plan.Y,static_cast<unsigned long long>(P.Id),static_cast<unsigned long long>(P.ParentId),P.Variant,Package,P.Scale,HeelWorld.X,HeelWorld.Y,HeelWorld.Z,ExposedM,SeatErrorCm);
+                }
                 if(Group.Items[I].MossColony!=MossNiche::None)
                 {
                     const auto& MossItem=Group.Items[I];const FVector Heel(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z);
@@ -908,6 +947,10 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
     }
 #endif
 
+    if(RootApronCommandScope()){
+        if(ActualRootAprons!=Plan.RootApronAccepted||ActualRootAprons>RootApronCap)return Fail(TEXT("Root apron actual planned/registered count differs"));
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_ROOT_APRON_TILE tile=%d,%d requested=%u actual=%u native_bounds_envelope_m2=%.6f cap=%u optical_area_measured=0"),Plan.X,Plan.Y,Plan.RootApronRequested,ActualRootAprons,Plan.RootApronEnvelopeM2,RootApronCap);
+    }
     UE_LOG(LogTemp,Display,TEXT("STUDIO_ART_TILE tile=%d,%d instances=%u assemblies=%u tree_collision=%u physical_scans=%u fallback_scan_collision=%u rooted=%u pose=%08x ids=%016llx max_seat_delta_cm=%.3f"),Plan.X,Plan.Y,Out.Instances,Plan.AcceptedAssemblies,Out.TreeColliders,Out.PhysicalScanInstances,Out.FallbackScanColliders,Out.RootedGroundInstances,Out.PoseDigest,static_cast<unsigned long long>(Out.IdDigest),Out.MaxSeatDeltaCm);
     return true;
 }

@@ -21,7 +21,7 @@ using Verdant::Lantern::Rules::Unit;
 inline constexpr double TileM=16., PatchStepM=4.5, CanopyStepM=6.2, Pi=3.141592653589793;
 inline constexpr unsigned TileBudget=320, CanopyBudget=12;
 enum class Role:unsigned char { Spruce,Aspen,SpruceYoung,AspenYoung,Fern,Grass,Flower,Moss,Stone,Root,Deadwood,Stump,Cliff,AlderYoung,ShrubMiddle,ShrubFringe,Nettle,LivingMoss,ScanDeadfall,ScanRoot,GroundBranch,GroundTuft,GroundCelandine,OakCohort,Count };
-enum class Assembly:unsigned char { Canopy,FernBed,Deadfall,Regrowth,RockRidge,EdgeMeadow,GroundMass,TrunkGrove,GapSuccession,LargeDeadfall,RiverShelf,RockCompanion,CC0Visual,Midstory,Bedrock,Scree,GroundAccent,GrassSward };
+enum class Assembly:unsigned char { Canopy,FernBed,Deadfall,Regrowth,RockRidge,EdgeMeadow,GroundMass,TrunkGrove,GapSuccession,LargeDeadfall,RiverShelf,RockCompanion,CC0Visual,Midstory,Bedrock,Scree,GroundAccent,GrassSward,RootApron };
 enum class Contact:unsigned char { None,Rooted,Trunk,Obstacle };
 enum class GeologyBand:unsigned char { None,Outcrop,SteepOutcrop,Shoulder,Companion,Scree };
 enum class MossNiche:unsigned char { None,Bank,RootEdge,DeadfallEdge,RockEdge };
@@ -83,6 +83,7 @@ struct CrownMetrics
     unsigned GrassSwardTier=0; // private capped near-only root children, zero ordinary
     bool FernNaturalScale=false; // isolated visual trial, never ordinary settings
     bool CanopyGroundResponse=false; // private A/B, never ordinary field/forest identity
+    bool RootLitterAprons=false; // disposable native visual-only trial
     bool OakCohort=false; double OakProxyRadiusM=0.,OakProxyHalfHeightM=0.;
     const ScanDimensions* Scan(Role kind,unsigned variant)const
     {
@@ -121,6 +122,7 @@ struct TilePlan
     unsigned GeologySampled=0,GeologyHabitat=0,GeologyRollRejected=0,GeologyFitRejected=0,GeologyClearanceRejected=0;
     unsigned GrassSwardTier=0,GrassSwardTarget=0,GrassSwardRequested=0,GrassSwardAccepted=0,GrassSwardParents=0;double GrassSwardAreaM2=0.,GrassSwardEnvelopeM2=0.;
     unsigned MossColonyRequested=0,MossColonyAccepted=0,MossColonyRejected=0;
+    unsigned RootApronRequested=0,RootApronAccepted=0;double RootApronEnvelopeM2=0.;
     unsigned OakSampled=0,OakHabitat=0,OakClearanceRejected=0,OakAccepted=0;
     unsigned FernNaturalSeen=0,FernNaturalAdjusted=0;std::array<unsigned,3> FernNaturalClasses{};double FernOldMaxWidth=0.,FernNewMaxWidth=0.;
     std::array<unsigned,3> CanopyGroundOpportunity{},CanopyGroundUnplanted{};
@@ -696,6 +698,78 @@ inline bool BiomeAdmits(const Site& S,const Placement& P)
     default: break; // geometry and real attached roots remain physical authority
     }
     return W>0.&&Unit(P.Id^0x9e238a6c4c1d3e37ull)<std::clamp(W,0.,1.);
+}
+// Native photographic pine-root plates: two real measured source variants,
+// low exposed portions of roots near accepted spruce, logs or stumps. No fake
+// terrain mounds, new physical obstacles, removal or replacement. The native
+// seat witness checks the same nine support sites against the collision owner.
+inline constexpr unsigned RootApronCap=10;
+inline bool RootApronHabitat(const Site& h){
+    return Safe(h,.28,2.)&&!h.Wet&&h.WaterDepthM<=.001&&h.CanopyPotential>=.38&&
+        h.Moisture>=.24&&h.Exposure<=.69&&h.RockPotential<=.58;
+}
+template<class Sampler> bool RootApronSupport(const Placement& p,const ScanDimensions& d,const Sampler& sample){
+    const auto h=sample(p.X,p.Y);if(!RootApronHabitat(h))return false;
+    const double co=std::cos(p.Yaw),si=std::sin(p.Yaw),dot=co*h.NormalX+si*h.NormalY;
+    const double ax=co-dot*h.NormalX,ay=si-dot*h.NormalY,az=-dot*h.NormalZ;
+    const double len=std::sqrt(ax*ax+ay*ay+az*az);if(len<1.e-8)return false;
+    const double ux=ax/len,uy=ay/len,uz=az/len;
+    const double vx=h.NormalY*uz-h.NormalZ*uy,vy=h.NormalZ*ux-h.NormalX*uz,vz=h.NormalX*uy-h.NormalY*ux;
+    for(double a:{-1.,0.,1.})for(double b:{-1.,0.,1.}){
+        const double xx=a*.5*d.WidthM*p.Scale,yy=b*.5*d.DepthM*p.Scale;
+        const auto q=sample(p.X+ux*xx+vx*yy,p.Y+uy*xx+vy*yy);
+        if(!RootApronHabitat(q)||std::abs(q.HeightM-(h.HeightM+uz*xx+vz*yy))>.012)return false;
+    }
+    return true;
+}
+template<class Sampler,class Clear> void AppendRootAprons(TilePlan& plan,std::uint64_t seed,const Sampler& sampler,const Clear& clear,
+        const CrownMetrics& metrics,const std::vector<Placement>& crowns,const std::vector<Placement>& midstory){
+    if(!metrics.RootLitterAprons||!metrics.CC0Production)return;
+    struct Candidate {Placement Item;double Priority;};std::vector<Candidate> proposed;
+    const double X0=double(plan.X)*TileM,Y0=double(plan.Y)*TileM;
+    const auto inspect=[&](const Placement& parent){
+        if(!parent.Id||(parent.Kind!=Role::Spruce&&parent.Kind!=Role::SpruceYoung&&parent.Kind!=Role::Deadwood&&parent.Kind!=Role::ScanDeadfall&&parent.Kind!=Role::Stump))return;
+        if(parent.Interaction!=Contact::Trunk&&parent.Interaction!=Contact::Obstacle)return;
+        for(unsigned i=0;i<7;++i){
+            const auto key=Mix(seed^parent.Id^Mix(0xf37ab810ull+i));
+            const unsigned variant=unsigned(key%2u);const auto* d=metrics.Scan(Role::Root,variant);
+            if(!d||d->WidthM<1.5||d->WidthM>1.9||d->DepthM<.7||d->DepthM>1.1||d->HeightM<.13||d->HeightM>.16)continue;
+            const double scale=.78+.22*Unit(key^17ull),radius=.5*std::hypot(d->WidthM,d->DepthM)*scale;
+            const double angle=2.*Pi*(double(i)+.45*Unit(key^19ull))/7.;
+            const double dist=parent.HeelRadiusM+radius+.10+.38*Unit(key^29ull);
+            const double x=parent.X+dist*std::cos(angle),y=parent.Y+dist*std::sin(angle);
+            if(x-radius<X0||x+radius>X0+TileM||y-radius<Y0||y+radius>Y0+TileM)continue;
+            const auto h=sampler(x,y);if(!RootApronHabitat(h))continue;
+            const double patch=Region(x,y,4.7,seed,0xf37ab811ull);
+            if(patch<.29||Unit(key^23ull)>.40+.40*patch)continue;
+            // Expose only shallow natural crest. Maximum source top is 5 cm
+            // above the fitted tangent; physical support tolerance <=1.2 cm.
+            const double embed=d->HeightM*scale-(.033+.017*Unit(key^31ull));
+            Placement p{Mix(key^0xf37ab812ull),Mix(parent.Id^0xf37ab813ull),Assembly::RootApron,Role::Root,variant,
+                x,y,h.HeightM-embed,h.NormalX,h.NormalY,h.NormalZ,angle+.42*(Unit(key^37ull)-.5),scale,0.,radius,embed,Contact::None,parent.Id};
+            ++plan.RootApronRequested;
+            if(!p.Id||!clear(p)||!RootApronSupport(p,*d,sampler))continue;
+            proposed.push_back({p,h.CanopyPotential+.4*h.Moisture+.25*patch});
+        }
+    };
+    for(const auto& p:crowns)inspect(p);for(const auto& p:midstory)inspect(p);for(const auto& p:plan.Items)inspect(p);
+    std::sort(proposed.begin(),proposed.end(),[](const Candidate&a,const Candidate&b){return a.Priority!=b.Priority?a.Priority>b.Priority:a.Item.Id<b.Item.Id;});
+    for(const auto& c:proposed){
+        if(plan.RootApronAccepted>=RootApronCap||plan.Items.size()>=TileBudget)break;
+        const auto& p=c.Item;unsigned parentCount=0;bool blocked=false;
+        const auto reserve=[&](const Placement& old){
+            if(old.Id==p.Id||PhysicalConflict(p,old))blocked=true;
+            if(old.Group==Assembly::RootApron&&old.ParentId==p.ParentId)++parentCount;
+            // Full circle exclusion for other shallow scans, not merely
+            // physics collision. Preserve rooted plants and existing litter.
+            if(old.Kind==Role::Root||old.Kind==Role::GroundBranch||old.Kind==Role::Moss||old.Kind==Role::Stone)
+                if(std::hypot(old.X-p.X,old.Y-p.Y)<old.HeelRadiusM+p.HeelRadiusM+.04)blocked=true;
+        };
+        for(const auto& q:plan.Items)reserve(q);for(const auto& q:crowns)reserve(q);for(const auto& q:midstory)reserve(q);
+        if(blocked||parentCount>=3)continue;
+        const auto* d=metrics.Scan(p.Kind,p.Variant);if(!d)continue;
+        plan.Items.push_back(p);++plan.RootApronAccepted;plan.RootApronEnvelopeM2+=d->WidthM*d->DepthM*p.Scale*p.Scale;
+    }
 }
 template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint64_t seed,int tx,int ty,const Sampler& sample,const Clear& clear={},const CrownMetrics* metrics=nullptr,bool denseGround=true,bool ecology=true,bool farOnly=false,bool mapped=false)
 {
@@ -1439,6 +1513,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             plan.FernNewMaxWidth=std::max(plan.FernNewMaxWidth,p.Scale*std::max(D[p.Variant].X,D[p.Variant].Y));
         }
     }
+    if(denseGround&&ecology&&metrics&&metrics->RootLitterAprons&&!farOnly)AppendRootAprons(plan,seed,sample,Accept,*metrics,crowns,midstory);
     std::sort(plan.Items.begin(),plan.Items.end(),[](const Placement& a,const Placement& b){return a.Id<b.Id;});
     return plan;
 }
