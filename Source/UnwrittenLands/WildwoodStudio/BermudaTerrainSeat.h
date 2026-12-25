@@ -19,12 +19,14 @@ struct Plan {std::vector<Seat> Seats;unsigned Considered=0,HabitatRejected=0,Fit
 // Only measured small native grass blades may interleave, never their rooted heel.
 // ForestArtNative creates Contact::Rooted grass as NoCollision (solid only for
 // Contact::Obstacle); this does not remove or change existing plant/contact owners.
-inline bool InterleaveGrass(const ForestArt::Placement& P,const ForestArt::CrownMetrics& Metrics)
+inline bool InterleaveGrass(const ForestArt::Placement& P,const ForestArt::CrownMetrics& Metrics,bool MeasuredVariants=false)
 {
     using namespace ForestArt;
-    if(P.Kind!=Role::Grass||P.Interaction!=Contact::Rooted||P.Variant>=3||
+    if(P.Kind!=Role::Grass||P.Interaction!=Contact::Rooted||P.Variant>=Variants(Role::Grass)||(!MeasuredVariants&&P.Variant>=3)||
        !std::isfinite(P.Scale+P.HeelRadiusM)||P.Scale<=0.||P.HeelRadiusM<=0.||
        P.TargetLengthM!=0.||P.HalfLengthM!=0.||P.HalfWidthM!=0.)return false;
+    // All variants in the reviewed opt-in are actual native dimensions, not
+    // guessed silhouettes. The original scope still admits only variants 0–2.
     const auto* A=Metrics.Scan(P.Kind,P.Variant);
     return A&&A->HeightM*P.Scale<=.45&&std::max(A->WidthM,A->DepthM)*P.Scale<=.65;
 }

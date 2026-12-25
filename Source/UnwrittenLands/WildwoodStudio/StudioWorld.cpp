@@ -386,6 +386,32 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
         if(BedrockCount||ScreeCount||Plan.ScreeRequested)UE_LOG(LogTemp,Display,TEXT("STUDIO_GEOLOGY_TILE tile=%d,%d structural=%u scree=%u cliff=%u moss_rock=%u shoulders=%u outcrops=%u steep_outcrops=%u burial_max_m=%.4f scree_requested=%u scree_budget_rejected=%u"),Key.X,Key.Y,BedrockCount,ScreeCount,CliffCount,MossCount,Shoulders,Outcrops,SteepOutcrops,BurialMax,Plan.ScreeRequested,Plan.ScreeBudgetRejected);
         if(Canopy&&Run.Crowns.GeologicalLayers)UE_LOG(LogTemp,Display,TEXT("STUDIO_GEOLOGY_ADMISSION tile=%d,%d sampled=%u habitat=%u roll_rejected=%u fit_rejected=%u clearance_rejected=%u"),Key.X,Key.Y,Plan.GeologySampled,Plan.GeologyHabitat,Plan.GeologyRollRejected,Plan.GeologyFitRejected,Plan.GeologyClearanceRejected);
     }
+    // Private whole-world candidate: attest every registered fern/grass
+    // instance, not a screenshot or merely a planned material allocation.
+    const auto FernMaterialArm=WildwoodStudio::SSSTrial::Selection(Owner.GetWorld());
+    if(!Canopy&&WildwoodStudio::SSSTrial::FernCandidate(FernMaterialArm)){
+        using namespace WildwoodStudio::ForestArt;
+        const unsigned FernExpectedCount=unsigned(std::count_if(Plan.Items.begin(),Plan.Items.end(),[](const Placement& P){return P.Kind==Role::Fern;}));
+        const unsigned GrassExpectedCount=unsigned(std::count_if(Plan.Items.begin(),Plan.Items.end(),[](const Placement& P){return P.Kind==Role::Grass;}));
+        unsigned FernCount=0,GrassCount=0;bool Valid=true;
+        for(const auto& Item:Tile->SeatedItems){
+            if(Item.Kind!=Role::Fern&&Item.Kind!=Role::Grass)continue;
+            const bool IsGrass=Item.Kind==Role::Grass;IsGrass?++GrassCount:++FernCount;
+            auto* Component=Cast<UHierarchicalInstancedStaticMeshComponent>(Item.Component.Get());FTransform ActualPose;
+            const auto* Material=Component?Component->GetMaterial(0):nullptr;
+            if(!Component||!Component->IsRegistered()||Item.StaticIndex<0||!Component->GetInstanceTransform(Item.StaticIndex,ActualPose,true)||!Component->GetStaticMesh()||
+                !Component->ComponentHasTag(TEXT("GroundContactRooted"))||!Component->bEvaluateWorldPositionOffset||!Material||
+                Material->GetPathName()!=WildwoodStudio::SSSTrial::ObjectPath(FernMaterialArm,IsGrass)||
+                !Material->IsTwoSided()||!Material->GetShadingModels().HasShadingModel(MSM_TwoSidedFoliage)||
+                !FMath::IsNearlyEqual(Material->GetMaxWorldPositionOffsetDisplacement(),45.f)||
+                (IsGrass?Material->GetBlendMode()!=BLEND_Opaque:Material->GetBlendMode()!=BLEND_Masked)||
+                (!IsGrass&&FernMaterialArm==WildwoodStudio::SSSTrial::Arm::FernPositive&&!FMath::IsNearlyEqual(Material->GetOpacityMaskClipValue(),.5f))){Valid=false;break;}
+        }
+        if(!Valid||FernCount!=FernExpectedCount||GrassCount!=GrassExpectedCount){WildwoodStudio::ForestArt::RetireTile(Owner,*Tile);Failed.Add(Key);UE_LOG(LogTemp,Error,TEXT("STUDIO_FERN_TRANSMISSION_TILE_FAIL tile=%d,%d"),Key.X,Key.Y);return false;}
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_FERN_TRANSMISSION_TILE tile=%d,%d arm=%s fern=%u grass=%u ids=%016llx pose=%08x fern_material=%s grass_material=%s actual_registered=1 rooted_wpo=1"),
+            Key.X,Key.Y,WildwoodStudio::SSSTrial::Name(FernMaterialArm),FernCount,GrassCount,Tile->IdDigest,Tile->PoseDigest,
+            *WildwoodStudio::SSSTrial::ObjectPath(FernMaterialArm,false),*WildwoodStudio::SSSTrial::ObjectPath(FernMaterialArm,true));
+    }
     Tiles.Add(Key,MoveTemp(Tile));
     Run.BermudaTrial.Remember(Key,Canopy,Plan);
     if(!Canopy&&Plan.GrassSwardTier){
@@ -1094,7 +1120,7 @@ bool AIsland::StudioCoverageArtWitness(const FStudioCoveragePoint& Point,const T
         FSeatProof Actual;
         if(!Surface||!ReadNearestSeat(Tile,*Surface,Probe,WildwoodStudio::ForestArt::Role(Point.PlannedRole),Actual,20.)||Actual.Id!=Point.PlannedArtId||!Actual.SurfaceReadback||!Actual.Seated)return false;
         if(StaticBounds){if(!Actual.ActualStaticBounds.IsValid)return false;*StaticBounds=Actual.ActualStaticBounds;}
-        if(Log&&FParse::Param(FCommandLine::Get(),TEXT("StudioGroundTransmissionWitness"))){
+        if(Log&&(FParse::Param(FCommandLine::Get(),TEXT("StudioGroundTransmissionWitness"))||FParse::Param(FCommandLine::Get(),TEXT("StudioFernTransmissionMotion")))){
             const auto* Item=Tile.SeatedItems.FindByPredicate([&](const FSeatedItem& GroundItem){return GroundItem.Id==Actual.Id;});
             auto* Batch=Item?Cast<UHierarchicalInstancedStaticMeshComponent>(Item->Component.Get()):nullptr;
             if(!Batch||!Batch->IsRegistered()||!Batch->GetStaticMesh()||!Actual.RootedContact||!Actual.WPOEnabled||
