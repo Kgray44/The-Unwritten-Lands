@@ -475,6 +475,14 @@ void FStudioReferenceKey::Read(const AActor& Owner,const FString& Stage)const
             CVar(TEXT("r.DynamicGlobalIlluminationMethod")),CVar(TEXT("r.Shadow.Virtual.Enable")),CVar(TEXT("r.Lumen.HardwareRayTracing.LightingMode")),
             int32(Sun->GetCastRaytracedShadow()==ECastRayTracedShadow::Enabled),CVar(TEXT("r.VolumetricFog.InjectRaytracedLights")),
             CVar(TEXT("r.VolumetricFog.GridPixelSize")),CVar(TEXT("r.VolumetricFog.GridSizeZ")));
+        // Native renderer pass execution is independently qualified by GPU trace;
+        // component eligibility alone is not proof of the selected forward proxy.
+        if(FParse::Param(FCommandLine::Get(),TEXT("StudioRayFogInjectionWitness")))
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_RAY_FOG_ELIGIBILITY stage=%s frame=%llu support=%.0f rt_enable=%d atmosphere=%d movable=%d shadow=%d dynamic=%d volumetric_shadow=%d ray_sun=%d injection=%.0f"),
+                *Stage,Frame,CVar(TEXT("r.RayTracing.Shadows.Supported")),int32(CVar(TEXT("r.RayTracing.Enable"))==1.f),
+                int32(Sun->IsUsedAsAtmosphereSunLight()),int32(Sun->Mobility==EComponentMobility::Movable),int32(Sun->CastShadows),
+                int32(Sun->CastDynamicShadows),int32(Sun->bCastVolumetricShadow),
+                int32(Sun->GetCastRaytracedShadow()==ECastRayTracedShadow::Enabled),CVar(TEXT("r.VolumetricFog.InjectRaytracedLights")));
     }
 #endif
     if(const auto* Camera=UGameplayStatics::GetPlayerCameraManager(&Owner,0))
