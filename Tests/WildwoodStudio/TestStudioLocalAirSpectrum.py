@@ -65,4 +65,3 @@ class Spectrum(unittest.TestCase):
             a=spec.witness((3.,1.),t,(x-eps,y),8.)['slope'];b=spec.witness((3.,1.),t,(x+eps,y),8.)['slope']
             self.assertLess(math.dist(a,b),.00015)
 if __name__=='__main__':unittest.main()
-
