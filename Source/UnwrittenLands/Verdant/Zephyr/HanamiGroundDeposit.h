@@ -22,12 +22,20 @@ template<class Surface,class Clear> std::vector<Token> Plan(int TX,int TY,const 
         const double MinX=TX*SignedTileM,MinY=TY*SignedTileM;
         if(C.X+7.<MinX||C.X-7.>MinX+SignedTileM||C.Y+7.<MinY||C.Y-7.>MinY+SignedTileM)continue;
         // Distinct irregular drifts rather than a uniform pink floor. Petals
-        // follow sheltered local ground, not grass availability.
+        // follow sheltered local ground, not grass availability. Only an
+        // actual registered cherry in the private named spring profile gets
+        // compact drifts. Ordinary source study remains byte-equivalent.
+        double Spring=0.;
+        if constexpr(requires{Sample(C.X,C.Y).Biome.HanamiFloor;})Spring=std::clamp(Sample(C.X,C.Y).Biome.HanamiFloor,0.,1.);
         for(unsigned I=0;I<InitialSeasonReserve;++I){
             const auto Id=WildwoodStudio::Mix64(C.Tree^WildwoodStudio::Mix64(0x48414e414d49ull+I));if(!Id)continue;
-            const unsigned Patch=I%7u;const auto Key=WildwoodStudio::Mix64(C.Tree^WildwoodStudio::Mix64(0x504554414cull+Patch));
-            const double A=6.283185307179586*U(Key^1),Radius=.7+3.7*U(Key^2);
-            const double Spread=(.12+2.25*std::sqrt(U(Id^3))),Theta=6.283185307179586*U(Id^4);
+            const bool Compact=Spring>.25&&U(Id^8)<.76*Spring;
+            const unsigned Patch=Compact?I%5u:I%7u;const auto Key=WildwoodStudio::Mix64(C.Tree^WildwoodStudio::Mix64(0x504554414cull+Patch));
+            const double A=6.283185307179586*U(Key^1),Radius=Compact?.90+2.55*U(Key^2):.7+3.7*U(Key^2);
+            // Same finite IDs and actual 14-15 mm meshes. Small irregular
+            // pockets keep visible pink drifts without a synthetic decal or
+            // uniformly increasing the number of petals.
+            const double Spread=Compact?.06+(.25+.48*U(Key^9))*std::sqrt(U(Id^3)):.12+2.25*std::sqrt(U(Id^3)),Theta=6.283185307179586*U(Id^4);
             const double X=C.X+std::cos(A)*Radius+std::cos(Theta)*Spread,Y=C.Y+std::sin(A)*Radius+std::sin(Theta)*Spread;
             if(std::floor(X/SignedTileM)!=TX||std::floor(Y/SignedTileM)!=TY||std::hypot(X-C.X,Y-C.Y)<.55||!Allowed(X,Y))continue;
             const auto H=Sample(X,Y);
