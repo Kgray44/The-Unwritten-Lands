@@ -18,7 +18,7 @@ class Test(unittest.TestCase):
         self.assertIn('automatic_walk=0 publication=0',w)
     def test_qualified_options(self):
         h=(S/'StudioHanamiAttendedPreview.h').read_text(encoding='utf-8')
-        for x in ('Irregular!=HanamiAttendedPrivate::ApprovedIrregularMeadow','Stable!=HanamiAttendedPrivate::ApprovedStableStreamPacing','-IrregularMeadow','-StableStream'):self.assertIn(x,h)
+        for x in ('V9!=HanamiAttendedPrivate::ApprovedV9Meadow','((C||Irregular)&&!V9)','Irregular!=HanamiAttendedPrivate::ApprovedIrregularMeadow','Stable!=HanamiAttendedPrivate::ApprovedStableStreamPacing','-IrregularMeadow','-StableStream'):self.assertIn(x,h)
         w=(S/'StudioWorld.cpp').read_text(encoding='utf-8')
         self.assertIn('!WildwoodStudio::HanamiAttendedPreviewEnabled(World)&&(!FApp::IsUnattended()',w)
         p=(ROOT/'Tools/WildwoodStudio/PlayHanamiResearchPreview.py').read_text(encoding='utf-8')
