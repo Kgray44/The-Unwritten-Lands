@@ -105,12 +105,14 @@ bool FStudioWildGrass::Begin(AActor& Owner,bool ExplicitArt){
  if(Next->BroadRosettes){
   FString Value;if(FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPNBroadRosettes="),Value)||!HanamiPreview02ArtOverhaul()||!Next->ConnectedInfill||!Next->SettledPrefix||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-BroadRosettes-"),ESearchCase::CaseSensitive))return false;
   namespace RB=PNBroadRosetteApproved;
-  if(!RB::NativeRootOpticalPassed||!RB::ExactSharedWindGraph||RB::SealCount!=18||!Exact(Dir/TEXT("StudioPNBroadRosetteTrialReceipt.json"),RB::ReceiptSHA1))return false;
+  const unsigned ApprovedMask=RB::QualifiedVariantMask;if(ApprovedMask!=1&&ApprovedMask!=3)return false;
+  const unsigned ExactSourceCount=ApprovedMask==1?1u:2u;const unsigned ExactClosureCount=ApprovedMask==1?14u:18u;
+  if(!RB::NativeRootOpticalPassed||!RB::ExactSharedWindGraph||RB::SealCount!=ExactClosureCount||!Exact(Dir/TEXT("StudioPNBroadRosetteTrialReceipt.json"),RB::ReceiptSHA1))return false;
   for(unsigned I=0;I<RB::SealCount;++I){const auto& Z=RB::Seals[I];if(!Z.File||!FString(Z.File).StartsWith(TEXT("Content/PN_FoliageCollection/"))||!Exact(FPaths::ProjectDir()/Z.File,Z.SHA1))return false;}
-  const auto Rows=RB::Sources();if(Rows.size()!=2)return false;
+  const auto Rows=RB::Sources();if(Rows.size()!=ExactSourceCount)return false;
   const TCHAR* Names[]={TEXT("/Game/PN_FoliageCollection/Meshes/groundPlantMesh/ground_06_05.ground_06_05"),TEXT("/Game/PN_FoliageCollection/Meshes/groundPlantMesh/ground_06_04.ground_06_04")};
   const TCHAR* Mats[]={TEXT("/Game/PN_FoliageCollection/Materials/groundPlantMaterials/GroundFoilageMaterials/ground_06_05_Mat.ground_06_05_Mat"),TEXT("/Game/PN_FoliageCollection/Materials/groundPlantMaterials/GroundFoilageMaterials/ground_06_04_Mat.ground_06_04_Mat")};
-  if(Rows[0].Source.Data.Id==Rows[1].Source.Data.Id)return false;
+  if(Rows.size()==2&&Rows[0].Source.Data.Id==Rows[1].Source.Data.Id)return false;
   for(unsigned I=0;I<Rows.size();++I){const auto& R=Rows[I];const auto& Src=R.Source;if(!R.Mesh||!R.Material||FString(R.Mesh)!=Names[I]||FString(R.Material)!=Mats[I]||!BR::Valid(Src,I)||std::any_of(Next->Sources.begin(),Next->Sources.end(),[&](const auto& Prior){return Prior.Data.Id==Src.Data.Id;}))return false;
    auto* Art=LoadObject<UStaticMesh>(nullptr,R.Mesh);
    if(Art&&Art->IsCompiling()){TStrongObjectPtr<UStaticMesh> Keep(Art);TArray<UStaticMesh*> Work={Art};FStaticMeshCompilingManager::Get().FinishCompilation(Work);}

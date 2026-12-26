@@ -26,7 +26,7 @@ struct Result{bool Valid=true;unsigned Pockets=0,Considered=0,HabitatRejected=0,
 // preserved exactly and debit the same global cap before a new leaf is chosen.
 template<class Sample,class Light,class Foot,class Heel>
 Result Append(int TX,int TY,std::uint64_t Seed,const std::vector<W::Source>& All,unsigned Start,W::Plan& Plan,W::Budget Existing,W::Budget SharedLimit,const A::CrownMetrics& Metrics,const std::vector<A::Placement>& Crowns,const Sample& Query,const Light& Sun,const Foot& Clear,const Heel& RootClear){
- Result Out;if(Start+2!=All.size()||!Valid(All[Start],0)||!Valid(All[Start+1],1)||All[Start].Data.Id==All[Start+1].Data.Id){Out.Valid=false;return Out;}
+ Result Out;if(Start>=All.size()||All.size()-Start>2||!Valid(All[Start],0)){Out.Valid=false;return Out;}const bool Two=All.size()-Start==2;if(Two&&(!Valid(All[Start+1],1)||All[Start].Data.Id==All[Start+1].Data.Id)){Out.Valid=false;return Out;}
  W::Budget Added{},Total{Existing.Units+Plan.Cost.Units,Existing.Roots+Plan.Cost.Roots,Existing.Fallback+Plan.Cost.Fallback,Existing.Source+Plan.Cost.Source};
  const double x0=TX*A::TileM,y0=TY*A::TileM;struct Pocket{std::uint64_t Id;double X,Y,Weight;};std::vector<Pocket> Pockets;
  const auto Parent=[&](double X,double Y){for(const auto& C:Crowns){if(!A::Mature(C.Kind))continue;const auto* D=Metrics.Scan(C.Kind,C.Variant);if(!D)continue;const double Distance=std::hypot(X-C.X,Y-C.Y);if(Distance>=1.0&&Distance<=.5*std::max(D->WidthM,D->DepthM)*C.Scale)return true;}return false;};
@@ -43,7 +43,7 @@ Result Append(int TX,int TY,std::uint64_t Seed,const std::vector<W::Source>& All
   if(X<x0+EdgeM||X>x0+A::TileM-EdgeM||Y<y0+EdgeM||Y>y0+A::TileM-EdgeM)continue;
   const auto H=Query(X,Y);const double L=Sun(X,Y,H);if(!Habitat(H,L)||!Parent(X,Y)){++Out.HabitatRejected;continue;}
   if(std::any_of(Centers.begin(),Centers.end(),[&](const auto& C){return std::hypot(X-C[0],Y-C[1])<MinCenterM;})){++Out.SpacingRejected;continue;}
-  const unsigned Variant=A::Unit(K^5)<.63?0u:1u;const auto& S=All[Start+Variant];auto Next=Total,Local=Added;
+  const unsigned Variant=!Two||A::Unit(K^5)<.63?0u:1u;const auto& S=All[Start+Variant];auto Next=Total,Local=Added;
   if(!W::Spend(Next,SharedLimit,S)||!W::Spend(Local,{MaxUnits,MaxRootPairs,MaxTriangles,MaxTriangles},S))continue;
   if(!Clear(X,Y,S.Data.NativeRadiusM)){++Out.ClearanceRejected;continue;}
   const double Yaw=2.*A::Pi*A::Unit(K^6);const auto Basis=W::Frame(H,Yaw);if(!Basis.Valid){++Out.SupportRejected;continue;}
