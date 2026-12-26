@@ -287,7 +287,9 @@ bool ConfigureLightTransport(UWorld& World,FSceneViewFamily& Family,FStudioTrans
     // No silent inferred exposure. Use actual measured baseline history to
     // choose a documented calibrated fixed EV, or retain auto exposure.
     if(HasFixed&&((!Sequential&&!LexTryParseString(FixedEV,*FixedText))||!FMath::IsFinite(FixedEV)||FixedEV< -10.f||FixedEV>16.f))return false;
-    if(Canonical&&(!HasFixed||!FMath::IsNearlyEqual(FixedEV,-4.614979f,.00001f)))return false;
+    const bool AutoEye=HanamiAutoEyeRequested();
+    if(AutoEye&&(!HanamiAutoEyeScope(FCommandLine::Get())||HasFixed||Sequential||Mode!=TEXT("baseline")))return false;
+    if(!AutoEye){if(Canonical&&(!HasFixed||!FMath::IsNearlyEqual(FixedEV,-4.614979f,.00001f)))return false;}
     if(Family.ExposureSettings.bFixed)return false; // another owner owns it
     auto& Flags=Family.EngineShowFlags;
     // BaseColor visualization intentionally suppresses lighting. Only the

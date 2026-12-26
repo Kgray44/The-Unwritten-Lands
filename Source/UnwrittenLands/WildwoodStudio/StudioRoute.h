@@ -265,10 +265,29 @@ inline bool HanamiCloverKnownSiteScope(){
  return false;
 #endif
 }
+// Dedicated measurement only; automatic engine eye history, not a change
+// to the user's saved exposure policy or existing fixed qualification.
+inline bool HanamiAutoEyeRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiAutoEye"));}
+inline bool HanamiAutoEyeScope(const TCHAR* Args){
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    FString Dir,Invalid,Mode;
+    if(!HanamiAutoEyeRequested()||FParse::Value(Args,TEXT("StudioHanamiAutoEye="),Invalid)||
+       !HanamiYoshinoCommandScope()||!HanamiMappedV7Requested()||!FApp::IsUnattended()||HanamiAttendedPreviewRequested()||
+       !FParse::Value(Args,TEXT("UserDir="),Dir)||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-AutoEye-"))||
+       !FParse::Value(Args,TEXT("StudioLightTransport="),Mode)||Mode!=TEXT("baseline")||
+       FParse::Value(Args,TEXT("StudioFixedEV="),Invalid)||FParse::Param(Args,TEXT("StudioFixedEV")))return false;
+    for(const TCHAR* Flag:{TEXT("StudioHanamiCanonicalEye"),TEXT("StudioHanamiPrimaryDepth"),TEXT("StudioHanamiSpringFloorTrial"),TEXT("StudioReferenceVolume"),TEXT("StudioLightingReadback")})if(!FParse::Param(Args,Flag))return false;
+    for(const TCHAR* Flag:{TEXT("StudioHanamiAsyncLongWalk"),TEXT("StudioTransportSequence"),TEXT("StudioGIScreenTraceSequence"),TEXT("StudioReferenceGrade"),TEXT("StudioReferenceKey"),TEXT("StudioDirectKeyTrial"),TEXT("StudioHighlightContrastTrial"),TEXT("StudioRayFogInjectionWitness"),TEXT("StudioMicroclimateFogTrial"),TEXT("StudioMaterialMatched"),TEXT("StudioSurfaceReadback"),TEXT("StudioHanamiDecorativeCloverPocketTrial"),TEXT("StudioHanamiCloverSiteSurvey"),TEXT("StudioHanamiGeographySurvey")})if(FParse::Param(Args,Flag))return false;
+    return !FParse::Value(Args,TEXT("StudioAtmosphereAerosol="),Invalid)&&!FParse::Value(Args,TEXT("StudioShaftPhaseStudy="),Invalid);
+#else
+    return false;
+#endif
+}
 inline bool ProjectEnabled(const UWorld* World)
 {
     const TCHAR* Args=FCommandLine::Get();FString Dir;
     FString OpticalValue,OpticalDir,MappedValue;
+    if(FParse::Value(Args,TEXT("StudioHanamiAutoEye="),OpticalValue)||(HanamiAutoEyeRequested()&&!HanamiAutoEyeScope(Args)))return false;
     const bool CanonicalDiagnostic=FParse::Param(Args,TEXT("StudioHanamiCanonicalEye"));
     const bool MappedDiagnostic=FParse::Value(Args,TEXT("StudioHanamiMappedPigment="),MappedValue);
     const bool HabitatMosaic=FParse::Param(Args,TEXT("StudioHanamiHabitatMosaic")),HabitatDuff=FParse::Param(Args,TEXT("StudioHanamiHabitatDuff"));
@@ -411,7 +430,7 @@ inline bool LocalPreviewCommandScope()
 #if UE_BUILD_DEVELOPMENT
     if(PveGapSurveyRequested()||OakCohortRequested()||HanamiYoshinoRequested())return false;
     const TCHAR* NewArgs=FCommandLine::Get();FString NewValue;
-    for(const TCHAR* Flag:{TEXT("StudioHanamiDecorativeCloverPocketTrial"),TEXT("StudioYoungGrowthTrial"),TEXT("StudioHanamiCloverSiteSurvey"),TEXT("StudioHanamiCloverKnownSite"),TEXT("StudioHanamiUnderstoryGuildTrial"),TEXT("StudioHanamiBeachRoseTrial"),TEXT("StudioHanamiFrameAttribution"),TEXT("StudioHanamiMappedPigment"),TEXT("StudioHanamiCanonicalEye"),TEXT("StudioHanamiHabitatMosaic"),TEXT("StudioHanamiHabitatDuff"),TEXT("StudioHanamiPhysicalGroundRelief"),TEXT("StudioHanamiMeadowSurface"),TEXT("StudioHanamiBroadField"),TEXT("StudioOpenFieldOnly"),TEXT("StudioHanamiYoshinoBCTrial"),TEXT("StudioHanamiDenseLitter")})
+    for(const TCHAR* Flag:{TEXT("StudioHanamiDecorativeCloverPocketTrial"),TEXT("StudioYoungGrowthTrial"),TEXT("StudioHanamiCloverSiteSurvey"),TEXT("StudioHanamiCloverKnownSite"),TEXT("StudioHanamiUnderstoryGuildTrial"),TEXT("StudioHanamiBeachRoseTrial"),TEXT("StudioHanamiFrameAttribution"),TEXT("StudioHanamiMappedPigment"),TEXT("StudioHanamiCanonicalEye"),TEXT("StudioHanamiHabitatMosaic"),TEXT("StudioHanamiHabitatDuff"),TEXT("StudioHanamiPhysicalGroundRelief"),TEXT("StudioHanamiMeadowSurface"),TEXT("StudioHanamiBroadField"),TEXT("StudioOpenFieldOnly"),TEXT("StudioHanamiYoshinoBCTrial"),TEXT("StudioHanamiDenseLitter"),TEXT("StudioHanamiAutoEye")})
         if(FParse::Param(NewArgs,Flag)||FParse::Value(NewArgs,*(FString(Flag)+TEXT("=")),NewValue))return false;
     if(HanamiAttendedPreviewRequested()||RiverRockDryRequested()||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiMeadowEcotone")))return false;
     if(FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiSourceStudy")))return false;

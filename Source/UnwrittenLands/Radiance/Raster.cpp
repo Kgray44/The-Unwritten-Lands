@@ -152,6 +152,9 @@ public:
         if(StudioTransport&&CanonicalTransportFrame&&V.Family->ExposureSettings.bFixed&&
            FMath::IsNearlyEqual(V.Family->ExposureSettings.FixedEV100,-4.614979f,.00001f)&&!V.Family->EngineShowFlags.VisualizeBuffer)
             WildwoodStudio::CanonicalTransport::Publish(V);
+        else if(StudioTransport&&CanonicalTransportFrame&&!V.Family->EngineShowFlags.VisualizeBuffer&&
+            FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiAutoEye"))&&!V.Family->ExposureSettings.bFixed)
+            WildwoodStudio::CanonicalTransport::Publish(V);
         if(StudioTransport&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPrimaryDepth")))HanamiDepthQueue.Observe(Graph,V);
         if(StudioTransport&&TransportReset){Meter.Observe(Graph,V,false);TransportReset=false;return;}
 #endif
@@ -217,7 +220,7 @@ public:
                     A.Mask=uint32(Flags.DirectLighting)|(uint32(Flags.GlobalIllumination)<<1)|(uint32(Flags.LumenGlobalIllumination)<<2)|(uint32(Flags.SkyLighting)<<3)|(uint32(Flags.Fog)<<4);
                     A.Fixed=Family.ExposureSettings.bFixed;A.FixedEV=Family.ExposureSettings.FixedEV100;A.Pre=View->State->GetPreExposure();
                     A.PreviousExposure=View->GetLastEyeAdaptationExposure();A.PreviousLuminance=View->GetLastAverageSceneLuminance();A.Scene=S;
-                    if(WildwoodStudio::GIScreenTraceSequenceRequested())
+                    if(WildwoodStudio::GIScreenTraceSequenceRequested()||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiAutoEye")))
                     {
                         const auto ReadInt=[](const TCHAR* K){const auto* C=IConsoleManager::Get().FindConsoleVariable(K);return C?C->GetInt():-1;};
                         A.GatherScreen=int32(P.LumenFinalGatherScreenTraces);A.ReflectionScreen=int32(P.LumenReflectionsScreenTraces);
