@@ -9,6 +9,7 @@
 #include "HanamiBloomPockets.h"
 #include "StudioHanamiSpringCarpetNative.h"
 #include "StudioHanamiPetalDepositMaskNative.h"
+#include "HanamiCrownFallFloor.h"
 #include "Async/Async.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/InstancedSkinnedMeshComponent.h"
@@ -43,8 +44,9 @@ struct FInitialGroundOwner
     SpringCarpet::FNative Carpet;
     SpringCarpet::DepositUndercoat::FMaskOwner DepositMask;
     using FDepositMask=SpringCarpet::DepositUndercoat::Mask;
+    using FCrownFootprint=SpringCarpet::DepositUndercoat::CrownFall::CrownFootprint;
     TFuture<std::optional<FDepositMask>> DepositPlanning;
-    bool DepositEnabled=false,DepositDiscarded=false;
+    bool DepositEnabled=false,DepositDiscarded=false,CrownFallEnabled=false;
     TMap<FIntPoint,TArray<TWeakObjectPtr<Group>>> Resident;
     TMap<FIntPoint,unsigned> Counts;
     // Stable source token and actual settled local pose, not component/index
@@ -56,12 +58,12 @@ struct FInitialGroundOwner
     struct FWork
     {
         FIntPoint Key;std::vector<Token> Plan;std::size_t Index=0;SpringCarpet::FNative::Work CarpetWork;bool CarpetComplete=false,DepositSubmitted=false;
-        TArray<FBox> DepositObstacles;std::vector<Bloom::CoverRect> DepositCover,DepositSolid;
+        TArray<FBox> DepositObstacles;std::vector<Bloom::CoverRect> DepositCover,DepositSolid;std::vector<FCrownFootprint> DepositCrowns;
         TArray<FTransform> Poses[3];TArray<uint64> Ids[3];uint64 Digest=0;unsigned Sources=0,Reentry=0;
         unsigned CommitIndex=0,Committed=0,ActualCore=0;double Area=0.;TMap<uint64,unsigned> CoreCounts;TMap<uint64,double> CoreAreas;
         TArray<TWeakObjectPtr<Group>> Groups;unsigned SourcePockets=0,RejectedSpacing=0,RejectedHabitat=0,RejectedCover=0,CoverBoxes=0,SolidBoxes=0;
     };
-    struct FPlanJob {FIntPoint Key;std::vector<Token> Tokens;SpringCarpet::Plan CarpetPlan;TArray<FBox> DepositObstacles;std::vector<Bloom::CoverRect> DepositCover,DepositSolid;unsigned Sources=0,Pockets=0,RejectedSpacing=0,RejectedHabitat=0,RejectedCover=0,CoverBoxes=0,SolidBoxes=0;};
+    struct FPlanJob {FIntPoint Key;std::vector<Token> Tokens;SpringCarpet::Plan CarpetPlan;TArray<FBox> DepositObstacles;std::vector<Bloom::CoverRect> DepositCover,DepositSolid;std::vector<FCrownFootprint> DepositCrowns;unsigned Sources=0,Pockets=0,RejectedSpacing=0,RejectedHabitat=0,RejectedCover=0,CoverBoxes=0,SolidBoxes=0;};
     TFuture<FPlanJob> Planning;
     TUniquePtr<FWork> Pending;
     bool Active=false,Requested=false,Failed=false,BloomTrial=false,BloomCandidate=false,VisibleGap=false;
@@ -71,7 +73,7 @@ struct FInitialGroundOwner
     // Caller must first establish exact typed fixture and fresh private derivative receipt.
     bool BeginUndercoat(UMaterialInstanceDynamic& Material,bool ReviewedNativeDerivative){
         if(!ReviewedNativeDerivative||!Active||!Carpet.Active||DepositEnabled||Pending||!Counts.IsEmpty())return false;
-        if(!DepositMask.Begin(Material))return false;Carpet.CaptureDepositSeats=DepositEnabled=true;return true;
+        if(!DepositMask.Begin(Material))return false;Carpet.CaptureDepositSeats=DepositEnabled=true;CrownFallEnabled=WildwoodStudio::HanamiPreview02CrownFallUndercoat();return true;
     }
     void FinishDepositPlanning(){if(DepositPlanning.IsValid()){DepositPlanning.Wait();DepositPlanning.Reset();}}
     void FinishPlanning(){if(Planning.IsValid()){Planning.Wait();Planning.Reset();}}
@@ -192,7 +194,7 @@ struct FInitialGroundOwner
             if(!stale.IsSet()||q.Key.X<stale.GetValue().X||(q.Key.X==stale.GetValue().X&&q.Key.Y<stale.GetValue().Y))stale=q.Key;
         if(stale.IsSet()){TArray<Group*> groups;AddContactGroups(stale.GetValue(),groups);Contact.ReleaseGroups(groups);Retire(stale.GetValue());}
     }
-    void End(){FinishPlanning();ResetPending();FinishDepositPlanning();DepositDiscarded=false;DepositMask.End();DepositEnabled=false;Carpet.End();for(auto& P:Resident)for(const auto& W:P.Value)Destroy(W.Get());Resident.Reset();Counts.Reset();GroupIds.Reset();GroupTiles.Reset();Settled.Reset();for(auto& M:Palette)M.Reset();Active=false;}
+    void End(){FinishPlanning();ResetPending();FinishDepositPlanning();DepositDiscarded=false;DepositMask.End();DepositEnabled=false;CrownFallEnabled=false;Carpet.End();for(auto& P:Resident)for(const auto& W:P.Value)Destroy(W.Get());Resident.Reset();Counts.Reset();GroupIds.Reset();GroupTiles.Reset();Settled.Reset();for(auto& M:Palette)M.Reset();Active=false;}
     bool ReadyAt(FIntPoint Key)const{
         if(!Requested)return true;if(!Active||Failed)return false;
         for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X)if(!Counts.Contains(Key+FIntPoint(X,Y))||(DepositEnabled&&!DepositMask.IdleAt(Key+FIntPoint(X,Y))))return false;
@@ -216,7 +218,7 @@ struct FInitialGroundOwner
             if(Outside(job.Key)||!Near.Contains(job.Key))return;
             if(Counts.Num()>=int32(Bloom::ResidentCap)){Failed=true;return;}
             Pending=MakeUnique<FWork>();Pending->Key=job.Key;Pending->Sources=job.Sources;Pending->Plan=MoveTemp(job.Tokens);Pending->CarpetWork.Source=MoveTemp(job.CarpetPlan);
-            Pending->DepositObstacles=MoveTemp(job.DepositObstacles);Pending->DepositCover=MoveTemp(job.DepositCover);Pending->DepositSolid=MoveTemp(job.DepositSolid);
+            Pending->DepositObstacles=MoveTemp(job.DepositObstacles);Pending->DepositCover=MoveTemp(job.DepositCover);Pending->DepositSolid=MoveTemp(job.DepositSolid);Pending->DepositCrowns=MoveTemp(job.DepositCrowns);
             Pending->SourcePockets=job.Pockets;Pending->RejectedSpacing=job.RejectedSpacing;Pending->RejectedHabitat=job.RejectedHabitat;Pending->RejectedCover=job.RejectedCover;Pending->CoverBoxes=job.CoverBoxes;Pending->SolidBoxes=job.SolidBoxes;
         }
         if(!Pending){
@@ -233,7 +235,7 @@ struct FInitialGroundOwner
                 if(!Found||D<Best||(D==Best&&(Key.Y<Choice.Y||(Key.Y==Choice.Y&&Key.X<Choice.X)))){Best=D;Choice=Key;Found=true;}}
             if(!Found)return;
             const double SnapshotStart=VisibleGap?FPlatformTime::Seconds():0.;
-            std::vector<Crown> Roots;TSet<uint64> Ids;TArray<FBox> Obstacles;
+            std::vector<Crown> Roots;std::vector<FCrownFootprint> CrownFootprints;TSet<uint64> Ids;TArray<FBox> Obstacles;
             std::vector<Bloom::CoverRect> CoverBoxes,SolidBoxes;bool SnapshotOK=true;unsigned StaticCoverRead=0,SkinCoverRead=0;
             const auto ToRect=[&](const FBox& Local,std::vector<Bloom::CoverRect>& Out){
                 if(!Local.IsValid||Local.Min.ContainsNaN()||Local.Max.ContainsNaN()){SnapshotOK=false;return;}
@@ -280,6 +282,16 @@ struct FInitialGroundOwner
                     auto* C=Cast<UInstancedSkinnedMeshComponent>(Item.Component.Get());
                     if(!C||!C->IsRegistered()||!Item.PhysicalCollider.IsValid()||!C->GetSkinnedAsset()||!C->GetSkinnedAsset()->GetPathName().EndsWith(TEXT("SK_Yoshino_Cherry_01_A.SK_Yoshino_Cherry_01_A")))continue;
                     const auto P=Frame.InverseTransformPosition(Item.InitialHeelWorld)*.01;Ids.Add(Item.Id);Roots.push_back({Item.Id,P.X,P.Y,true});
+                    if(CrownFallEnabled){
+                        const auto* Mesh=Cast<USkeletalMesh>(C->GetSkinnedAsset());FTransform CrownPose;
+                        if(!Mesh||!Item.SkinId.IsValid()||!C->GetInstanceTransform(Item.SkinId,CrownPose,true)||CrownPose.ContainsNaN()||
+                           FVector::Dist(CrownPose.TransformPosition(Item.SourceHeel),Item.InitialHeelWorld)>.20){SnapshotOK=false;continue;}
+                        const auto LocalPose=CrownPose.GetRelativeTransform(Frame);const auto Bounds=Mesh->GetBounds();
+                        const FVector Center=LocalPose.TransformPosition(Bounds.Origin)*.01,Scale=LocalPose.GetScale3D(),Axis=LocalPose.GetRotation().GetAxisX();
+                        const double RX=Bounds.BoxExtent.X*FMath::Abs(Scale.X)*.01,RY=Bounds.BoxExtent.Y*FMath::Abs(Scale.Y)*.01;
+                        if(!FMath::IsFinite(RX+RY)||RX<.2||RY<.2||RX>12.||RY>12.||!FMath::IsNearlyEqual(Axis.Z,0.,.02)||CrownFootprints.size()>=SpringCarpet::DepositUndercoat::CrownFall::CrownCap){SnapshotOK=false;continue;}
+                        CrownFootprints.push_back({Item.Id,Center.X,Center.Y,RX,RY,FMath::Atan2(Axis.Y,Axis.X),P.X,P.Y,true});
+                    }
                 }
             };
             for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X){const auto Key=Choice+FIntPoint(X,Y);Add(**Structural.Find(Key),true);if(const auto* N=Near.Find(Key);N&&N->IsValid())Add(**N,false);}
@@ -288,16 +300,17 @@ struct FInitialGroundOwner
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PETAL_GAP_SNAPSHOT tile=%d,%d actual_cover_bounds=%d actual_solid_bounds=%d snapshot_ms=%.3f actual_static_read=%u actual_skin_read=%u complete_registered_halo=1 camera_independent=1 optical=0"),Choice.X,Choice.Y,int32(CoverBoxes.size()),int32(SolidBoxes.size()),(FPlatformTime::Seconds()-SnapshotStart)*1000.,StaticCoverRead,SkinCoverRead);
             }
             const auto Clear=[&](double X,double Y){const auto W=Frame.TransformPosition(FVector(X*100.,Y*100.,0.));for(const auto& B:Obstacles)if(W.X>=B.Min.X-3.&&W.X<=B.Max.X+3.&&W.Y>=B.Min.Y-3.&&W.Y<=B.Max.Y+3.)return false;return true;};
+            if(CrownFallEnabled){uint64 CrownDigest=0;for(const auto& CrownSource:CrownFootprints)CrownDigest=WildwoodStudio::Mix64(CrownDigest^CrownSource.Id);UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_CROWN_FALL_HALO tile=%d,%d actual_crowns=%u ids=%016llx exact_mesh_pose_bounds=1 prior_spring_layer=1 new_stock=0 release=0"),Choice.X,Choice.Y,unsigned(CrownFootprints.size()),static_cast<unsigned long long>(CrownDigest));}
             if(BloomTrial){
                 // Immutable physical world sampler plus actual registered
                 // root/obstacle snapshot; all UObject work stays on game thread.
-                const bool candidate=BloomCandidate,gap=VisibleGap,carpet=Carpet.Active,deposit=DepositEnabled;
-                Planning=Async(EAsyncExecution::ThreadPool,[Choice,Frame,Query,Roots=MoveTemp(Roots),Obstacles=MoveTemp(Obstacles),CoverBoxes=MoveTemp(CoverBoxes),SolidBoxes=MoveTemp(SolidBoxes),candidate,gap,carpet,deposit]() mutable {
+                const bool candidate=BloomCandidate,gap=VisibleGap,carpet=Carpet.Active,deposit=DepositEnabled,crownFall=CrownFallEnabled;
+                Planning=Async(EAsyncExecution::ThreadPool,[Choice,Frame,Query,Roots=MoveTemp(Roots),CrownFootprints=MoveTemp(CrownFootprints),Obstacles=MoveTemp(Obstacles),CoverBoxes=MoveTemp(CoverBoxes),SolidBoxes=MoveTemp(SolidBoxes),candidate,gap,carpet,deposit,crownFall]() mutable {
                     const auto Allowed=[&](double X,double Y){const auto W=Frame.TransformPosition(FVector(X*100.,Y*100.,0.));for(const auto& B:Obstacles)if(W.X>=B.Min.X-3.&&W.X<=B.Max.X+3.&&W.Y>=B.Min.Y-3.&&W.Y<=B.Max.Y+3.)return false;return true;};
                     FPlanJob job;job.Key=Choice;job.Sources=unsigned(Roots.size());
                     if(candidate){const Bloom::CoverField Cover(CoverBoxes,SolidBoxes);auto proposal=Bloom::PlanPockets(Choice.X,Choice.Y,Roots,Query,Allowed,gap?&Cover:nullptr,carpet?SpringCarpet::LooseCap:Bloom::TileCap);if(carpet)job.CarpetPlan=SpringCarpet::Build(Choice.X,Choice.Y,Roots,Query,Allowed,Cover);job.Tokens=MoveTemp(proposal.Tokens);job.Pockets=proposal.Pockets;job.RejectedSpacing=proposal.RejectedSpacing;job.RejectedHabitat=proposal.RejectedHabitat;job.RejectedCover=proposal.RejectedCover;job.CoverBoxes=unsigned(Cover.CoverCount());job.SolidBoxes=unsigned(Cover.SolidCount());}
                     else job.Tokens=Plan(Choice.X,Choice.Y,Roots,Query,Allowed);
-                    if(deposit){job.DepositObstacles=MoveTemp(Obstacles);job.DepositCover=MoveTemp(CoverBoxes);job.DepositSolid=MoveTemp(SolidBoxes);}
+                    if(deposit){job.DepositObstacles=MoveTemp(Obstacles);job.DepositCover=MoveTemp(CoverBoxes);job.DepositSolid=MoveTemp(SolidBoxes);if(crownFall)job.DepositCrowns=MoveTemp(CrownFootprints);}
                     return job;
                 });NextBuild=Now+.20;return;
             }
@@ -312,10 +325,11 @@ struct FInitialGroundOwner
             if(!DepositPlanning.IsValid()){
                 const auto K=Pending->Key;
                 auto Accepted=MoveTemp(Pending->CarpetWork.Accepted);
-                auto Obstacles=MoveTemp(Pending->DepositObstacles);auto Covers=MoveTemp(Pending->DepositCover);auto Solids=MoveTemp(Pending->DepositSolid);
-                DepositPlanning=Async(EAsyncExecution::ThreadPool,[K,Frame,Query,Accepted=MoveTemp(Accepted),Obstacles=MoveTemp(Obstacles),Covers=MoveTemp(Covers),Solids=MoveTemp(Solids)](){
+                auto Obstacles=MoveTemp(Pending->DepositObstacles);auto Covers=MoveTemp(Pending->DepositCover);auto Solids=MoveTemp(Pending->DepositSolid);auto CrownFootprints=MoveTemp(Pending->DepositCrowns);const bool CrownFall=CrownFallEnabled;
+                DepositPlanning=Async(EAsyncExecution::ThreadPool,[K,Frame,Query,Accepted=MoveTemp(Accepted),Obstacles=MoveTemp(Obstacles),Covers=MoveTemp(Covers),Solids=MoveTemp(Solids),CrownFootprints=MoveTemp(CrownFootprints),CrownFall]() mutable {
                     const auto Allowed=[&](double X,double Y){const auto P=Frame.TransformPosition(FVector(X*100.,Y*100.,0.));for(const auto& B:Obstacles)if(P.X>=B.Min.X-3.&&P.X<=B.Max.X+3.&&P.Y>=B.Min.Y-3.&&P.Y<=B.Max.Y+3.)return false;return true;};
                     const Bloom::CoverField Cover(Covers,Solids);
+                    if(CrownFall)return SpringCarpet::DepositUndercoat::CrownFall::Build(K.X,K.Y,Accepted,MoveTemp(CrownFootprints),Query,Allowed,Cover);
                     return SpringCarpet::DepositUndercoat::Build(K.X,K.Y,Accepted,Query,Allowed,Cover);
                 });return;
             }
