@@ -74,8 +74,8 @@ public:
         if(!Clearing&&!VisualActive){Material->SetScalarParameterValue(TEXT("StudioPetalDepositActive"),1.f);VisualActive=true;}
         if(Pending.IsSet()){
             if(!Fence.IsFenceComplete())return true;
-            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PETAL_MASK_APPLIED tile=%d,%d retired=%d actual_groups=%u positive=%u strong=%u area_m2=%.6f gpu_region_complete=1 stock=0 release=0"),
-                 Pending->Key.X,Pending->Key.Y,int32(Pending->Clear),Pending->Field.AcceptedGroups,Pending->Field.Positive,Pending->Field.Strong,Pending->Field.WeightedAreaM2);
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PETAL_MASK_APPLIED tile=%d,%d retired=%d actual_groups=%u positive=%u strong=%u area_m2=%.6f crown_sources=%u crown_eligible=%u crown_positive=%u crown_strong=%u crown_weighted_m2=%.6f gpu_region_complete=1 stock=0 release=0"),
+                 Pending->Key.X,Pending->Key.Y,int32(Pending->Clear),Pending->Field.AcceptedGroups,Pending->Field.Positive,Pending->Field.Strong,Pending->Field.WeightedAreaM2,Pending->Field.CrownSources,Pending->Field.CrownEligible,Pending->Field.CrownPositive,Pending->Field.CrownStrong,Pending->Field.CrownWeightedAreaM2);
             Pending.Reset();
             return true; // at most one independent queue operation per owner slice
         }

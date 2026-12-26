@@ -11,7 +11,7 @@ inline constexpr int TilePixels=128;inline constexpr double PixelM=.125;
 inline constexpr double KernelRadiusM=.34,MaximumTransfer=.78,AtlasPeriodM=.28;
 static_assert(TilePixels*PixelM==SignedTileM);
 struct Mask{
-    int TileX=0,TileY=0;std::vector<std::uint8_t> Pixels;unsigned AcceptedGroups=0,Positive=0,Strong=0;double WeightedAreaM2=0.;
+    int TileX=0,TileY=0;std::vector<std::uint8_t> Pixels;unsigned AcceptedGroups=0,Positive=0,Strong=0;double WeightedAreaM2=0.;unsigned CrownSources=0,CrownEligible=0,CrownPositive=0,CrownStrong=0;double CrownWeightedAreaM2=0.;
 };
 template<class Sample,class Clear> std::optional<Mask> Build(int tx,int ty,const std::vector<GroupToken>& nativeAccepted,const Sample& sample,const Clear& clear,const Bloom::CoverField& cover)
 {
