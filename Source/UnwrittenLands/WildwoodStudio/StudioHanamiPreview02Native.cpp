@@ -4,6 +4,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/SecureHash.h"
 #include "Modules/ModuleManager.h"
+#include <atomic>
 namespace WildwoodStudio {
 namespace {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
@@ -39,13 +40,17 @@ HanamiPreview02::Mask ReadPreview02(){
  for(const FString& S:Switches){FString Key,V;const bool HasValue=S.Split(TEXT("="),&Key,&V);if(!HasValue)Key=S;
   const FString Lower=Key.ToLower();const auto Has=[&](const TArray<FString>& A){return A.ContainsByPredicate([&](const FString& K){return K.Equals(Key,ESearchCase::IgnoreCase);});};
   const bool SurveyValue=bFixtureProfile&&HasValue&&Key.Equals(TEXT("StudioHanamiPreview02Survey"),ESearchCase::IgnoreCase)&&(V==TEXT("forest")||V==TEXT("field"));
-  if(Seen.Contains(Lower)||(HasValue?(!SurveyValue&&(!Has(Valued)||V.IsEmpty())):(!Has(Required)&&!Has(Optional)&&!(bFixtureProfile&&Has(FixtureOnly)))))return Off;
+  const bool GroupValue=bFixtureProfile&&HasValue&&Key.Equals(TEXT("StudioHanamiPreview02Grouped"),ESearchCase::IgnoreCase)&&(V==TEXT("control")||V==TEXT("composed"));
+  if(Seen.Contains(Lower)||(HasValue?(!SurveyValue&&!GroupValue&&(!Has(Valued)||V.IsEmpty())):(!Has(Required)&&!Has(Optional)&&!(bFixtureProfile&&Has(FixtureOnly)))))return Off;
   Seen.Add(Lower);
  }
  for(const auto& Flag:Required)if(!Seen.Contains(Flag.ToLower()))return Off;
  if(bFixtureProfile){
   const bool Coverage=FParse::Param(Args,TEXT("WildwoodStudioCoverage")),Menu=FParse::Param(Args,TEXT("WildwoodStudioReview"));
-  FString Survey;
+  FString Survey,Group;
+  if(FParse::Value(Args,TEXT("StudioHanamiPreview02Grouped="),Group)&&(!Coverage||FParse::Param(Args,TEXT("StudioHanamiWalk"))||
+       FParse::Value(Args,TEXT("StudioHanamiPreview02Survey="),Survey)||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-Grouped-"))||
+       !FParse::Param(Args,TEXT("StudioHydraulicWitness"))||!FParse::Param(Args,TEXT("StudioHydraulicCloseWitness"))))return Off;
   if(FParse::Value(Args,TEXT("StudioHanamiPreview02Survey="),Survey)&&(!Coverage||!FParse::Param(Args,TEXT("StudioHanamiWalk"))||!FPaths::GetCleanFilename(Dir).Contains(Survey==TEXT("field")?TEXT("-FieldSurvey-"):TEXT("-ForestSurvey-"))))return Off;
   if(!FParse::Param(Args,TEXT("WaymarkTest"))||!FParse::Param(Args,TEXT("RenderOffscreen"))||Coverage==Menu||(!Coverage&&FParse::Param(Args,TEXT("StudioHanamiWalk")))||
      !FPaths::GetCleanFilename(Dir).StartsWith(Coverage?TEXT("WayfinderTest-Studio-Coverage-Biome-HanamiNative-Preview02-"):TEXT("WayfinderTest-Studio-Review-Preview02-")))return Off;
@@ -61,6 +66,8 @@ HanamiPreview02::Mask ReadPreview02(){
  const FString Module=FModuleManager::Get().GetModuleFilename(FName(TEXT("UnwrittenLands")));
  const bool SameDLL=!Module.IsEmpty()&&FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(Module),Project/TEXT("Binaries/Win64"))&&Preview02Digest(Module,512ll*1024*1024)==Lines[3];
  const Mask Requested=Lines[6]==TEXT("15")?Composed:Lines[6]==TEXT("1")?Control:Off;
+ FString GroupMode;if(FParse::Value(Args,TEXT("StudioHanamiPreview02Grouped="),GroupMode)&&(!bFixtureProfile||
+    !((GroupMode==TEXT("control")&&Requested==Control)||(GroupMode==TEXT("composed")&&Requested==Composed))))return Off;
  // bOwnerProfile manifests are produced ONLY by the official external exact-candidate
  // review/launcher after combined native visual/route/physical proof. No owner
  // receipt can be produced by this native source or a fixture profile.
@@ -90,6 +97,45 @@ HanamiPreview02::Mask HanamiPreview02Mask(){
  static const auto Admitted=ReadPreview02();return Admitted;
 #else
  return HanamiPreview02::Off;
+#endif
+}
+namespace {
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+std::atomic<unsigned>& Preview02PhaseOwner(){static std::atomic<unsigned> Stage{unsigned(HanamiPreview02::GroupPhase::Long)};return Stage;}
+bool Preview02HasGroup(){
+    if(!FApp::IsUnattended()||!HanamiPreview02Scope())return false;
+    static const bool Group=[](){FString Value;return FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPreview02Grouped="),Value)&&(Value==TEXT("control")||Value==TEXT("composed"));}();
+    return Group;
+}
+#endif
+}
+HanamiPreview02::GroupPhase HanamiPreview02GroupPhase(){
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    return Preview02HasGroup()?HanamiPreview02::GroupPhase(Preview02PhaseOwner().load()):HanamiPreview02::GroupPhase::None;
+#else
+    return HanamiPreview02::GroupPhase::None;
+#endif
+}
+bool HanamiPreview02StartGrouped(uint64 Frame){
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if(!IsInGameThread()||!Preview02HasGroup())return false;
+    static bool Started=false;if(!Started){Started=true;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW02_GROUP_START phase=1 mask=%u frame=%llu single_world=1 release=0"),HanamiPreview02Mask(),Frame);}
+    return true;
+#else
+    (void)Frame;return false;
+#endif
+}
+bool HanamiPreview02AdvanceGrouped(HanamiPreview02::GroupPhase Expected,uint64 Frame){
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if(!IsInGameThread()||!Preview02HasGroup())return false;
+    const auto Next=HanamiPreview02::NextGroupPhase(HanamiPreview02Mask(),Expected);
+    if(Next==HanamiPreview02::GroupPhase::None)return false;
+    unsigned Stage=unsigned(Expected);if(!Preview02PhaseOwner().compare_exchange_strong(Stage,unsigned(Next)))return false;
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW02_GROUP_ADVANCE from=%u to=%u frame=%llu actual_prior_pass=1 release=0"),unsigned(Expected),unsigned(Next),Frame);
+    return true;
+#else
+    (void)Expected;(void)Frame;return false;
 #endif
 }
 }

@@ -13,4 +13,16 @@ constexpr Mask Admit(const Request& r){
  return Off;
 }
 constexpr bool Has(Mask m,Feature f){return (m&f)!=0;}
+// Qualification sequencing is a fixture route, not another feature bit.
+enum class GroupPhase:unsigned {None,Long,Geography,Forest,Field,Done};
+constexpr GroupPhase NextGroupPhase(Mask Features,GroupPhase Phase){
+    if(Features!=Control&&Features!=Composed)return GroupPhase::None;
+    switch(Phase){
+    case GroupPhase::Long:return Features==Composed?GroupPhase::Geography:GroupPhase::Forest;
+    case GroupPhase::Geography:return Features==Composed?GroupPhase::Forest:GroupPhase::None;
+    case GroupPhase::Forest:return GroupPhase::Field;
+    case GroupPhase::Field:return GroupPhase::Done;
+    default:return GroupPhase::None;
+    }
+}
 }
