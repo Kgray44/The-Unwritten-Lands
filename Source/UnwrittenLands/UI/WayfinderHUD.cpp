@@ -1,6 +1,7 @@
 #include "WayfinderHUD.h"
 #include "WayfinderMenu.h"
 #if UE_BUILD_DEVELOPMENT
+#include "../Integration/FoundrySession.h"
 #include "../Integration/MaterialPractice.h"
 #include "../Quartermaster/QuartermasterPracticeBank.h"
 #include "../Artisan/ArtisanBasketPreview.h"
@@ -220,10 +221,13 @@ void AWayfinderHUD::BeginPlay()
     Session->Preferences->ReadProfile();
     Session->LoadGestureInput();
 #if UE_BUILD_DEVELOPMENT
-    if(RunMaterialPracticePackageProbe())return;
-    StartKestrelPackageProbe(OwnerPC,this);
-    StartQuartermasterPackageProbe(OwnerPC,this);
-    StartArtisanBasketPackageProbe(OwnerPC,this);
+    if (!FoundrySession::Begin(OwnerPC,this))
+    {
+        if(RunMaterialPracticePackageProbe())return;
+        StartKestrelPackageProbe(OwnerPC,this);
+        StartQuartermasterPackageProbe(OwnerPC,this);
+        StartArtisanBasketPackageProbe(OwnerPC,this);
+    }
 #endif
     ConfigureDevices(FieldDeviceKeys());
     if (GetNetMode()==NM_Standalone)
@@ -326,7 +330,7 @@ bool AWayfinderHUD::ProbeGliderSettings()
 }
 bool AWayfinderHUD::ProbeGameplayInventory()
 {
-    if(!Session||!Session->Solo()||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("GenesisArtisanBasketProbe"))||!FParse::Param(FCommandLine::Get(),TEXT("GenesisPackageSmoke")))return false;
+    if(!Session||!Session->Solo()||!FApp::IsUnattended()||(!FoundrySession::Running(TEXT("Artisan"))&&!FParse::Param(FCommandLine::Get(),TEXT("GenesisArtisanBasketProbe")))||!FParse::Param(FCommandLine::Get(),TEXT("GenesisPackageSmoke")))return false;
     if(!Menu)OpenFieldMenu();if(!Menu)return false;Menu->Show(EFieldPage::Home);
     const auto Select=[this](const TCHAR* Label){const int32 I=Menu->Rows.IndexOfByPredicate([Label](const FFieldRow& R){return R.Label==Label&&bool(R.Execute);});if(I==INDEX_NONE)return false;Menu->Choose(I);return true;};
     if(!Select(TEXT("Field inventory"))||Menu->Page!=EFieldPage::FieldInventory||!Select(TEXT("Twig #103")))return false;
@@ -363,7 +367,7 @@ bool AWayfinderHUD::ProbeCraftGameplayStation()
 }
 bool AWayfinderHUD::ProbeResetGameplayStation()
 {
-    if(!Session||!Session->MaterialPracticeState||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("GenesisArtisanBasketProbe")))return false;
+    if(!Session||!Session->MaterialPracticeState||!FApp::IsUnattended()||(!FoundrySession::Running(TEXT("Artisan"))&&!FParse::Param(FCommandLine::Get(),TEXT("GenesisArtisanBasketProbe"))))return false;
     CloseFieldMenu();auto* C=Session->PC->GetCharacter();if(!C)return false;
     if(auto* B=AQuartermasterPracticeBank::Find(*C))B->Destroy();
     for(TActorIterator<AArtisanBasketPreview> It(C->GetWorld());It;++It)It->Destroy();
@@ -371,7 +375,7 @@ bool AWayfinderHUD::ProbeResetGameplayStation()
 }
 bool AWayfinderHUD::ProbeOpenMaterialBrowser()
 {
-    if(!Session||!Session->Solo()||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("GenesisArtisanBasketProbe"))||!FParse::Param(FCommandLine::Get(),TEXT("GenesisPackageSmoke")))return false;
+    if(!Session||!Session->Solo()||!FApp::IsUnattended()||(!FoundrySession::Running(TEXT("Artisan"))&&!FParse::Param(FCommandLine::Get(),TEXT("GenesisArtisanBasketProbe")))||!FParse::Param(FCommandLine::Get(),TEXT("GenesisPackageSmoke")))return false;
     if(!Menu)OpenFieldMenu();
     if(!Menu)return false;
     Menu->Show(EFieldPage::MaterialPractice);
@@ -383,7 +387,7 @@ bool AWayfinderHUD::ProbeOpenMaterialBrowser()
 }
 bool AWayfinderHUD::ProbeSelectAndCraftMaterial()
 {
-    if(!Menu||!Session||!Session->MaterialPracticeState||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("GenesisArtisanBasketProbe")))return false;
+    if(!Menu||!Session||!Session->MaterialPracticeState||!FApp::IsUnattended()||(!FoundrySession::Running(TEXT("Artisan"))&&!FParse::Param(FCommandLine::Get(),TEXT("GenesisArtisanBasketProbe"))))return false;
     const int32 Row=Menu->Rows.IndexOfByPredicate([](const FFieldRow& R){return R.Label.StartsWith(TEXT("Twig #103 |"))&&bool(R.Execute);});
     if(Row==INDEX_NONE)return false;
     Menu->Choose(Row);auto& S=*Session->MaterialPracticeState;
@@ -428,7 +432,7 @@ bool AWayfinderHUD::ProbeVerifyMaterialBasket() const
 bool AWayfinderHUD::ProbeResumeMaterialHistory()
 {
     FString Mode;
-    if(!Session||!Session->Solo()||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("GenesisPackageSmoke"))||!FParse::Value(FCommandLine::Get(),TEXT("GenesisArtisanBasketProbe="),Mode)||Mode!=TEXT("Resume"))return false;
+    if(!Session||!Session->Solo()||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("GenesisPackageSmoke"))||(!(FoundrySession::Running(TEXT("Artisan"))&&FoundrySession::Reading())&&(!FParse::Value(FCommandLine::Get(),TEXT("GenesisArtisanBasketProbe="),Mode)||Mode!=TEXT("Resume"))))return false;
     if(!Menu)OpenFieldMenu();if(!Menu)return false;
     Menu->Show(EFieldPage::MaterialPractice);
     return ProbeVerifyMaterialBasket()&&ProbeFollowMaterialHistory();
