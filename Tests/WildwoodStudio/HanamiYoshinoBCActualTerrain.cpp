@@ -44,19 +44,19 @@ int main(int argc,char** argv){
    bool PhysicalSeat=A::Safe(S,.10,3.)&&!S.Wet&&!S.Channel&&S.WaterDepthM<=.001&&S.NormalZ>=.995&&Clear(P);
    for(unsigned Q=0;PhysicalSeat&&Q<8;++Q){const double Ang=Q*A::Pi/4.;const auto Rm=Sample(P.X+.35*std::cos(Ang),P.Y+.35*std::sin(Ang));PhysicalSeat=A::Safe(Rm,.10,3.)&&!Rm.Wet&&!Rm.Channel&&Rm.WaterDepthM<=.001&&Rm.NormalZ>=.995&&std::abs(Rm.HeightM-S.HeightM)<=.025;}
    if(PhysicalSeat){++G.PhysicalOnly;std::printf("BC_ACTUAL_PHYSICAL_ONLY role=%s id=%llu xy=%.6f,%.6f share=%.6f age=%.6f interior=%.6f core=%.6f exposure=%.6f moisture=%.6f rock=%.6f normal=%.9f\n",IsB?"B":"C",static_cast<unsigned long long>(P.Id),P.X,P.Y,S.Biome.YoshinoShare,S.Biome.Age,S.Biome.SignatureDistrictInterior,S.Biome.SignatureCore,S.Exposure,S.Moisture,S.RockPotential,S.NormalZ);}
-   if(!S.Biome.Active||S.Biome.YoshinoShare<.30)return;++G.Habitat;
+   if(!S.Biome.Active||!Y::LineageHabitat(IsB?Y::B:Y::C,S.Biome.YoshinoShare,S.Biome.Age,S.Biome.SignatureDistrictInterior,S.Biome.SignatureCore))return;++G.Habitat;
    if(!A::Safe(S,.10,3.)||S.Wet||S.Channel||S.WaterDepthM>.001)return;++G.Dry;
    if(S.NormalZ<.995)return;++G.Flat;
    if(S.Moisture<.28||S.Moisture>.90||S.RockPotential>.52)return;++G.Moisture;
    if(S.Biome.Age>.72||(IsB&&S.Biome.Age<.20))return;++G.Age;
-   if(IsB&&(S.Biome.SignatureDistrictInterior>=.50||S.Biome.SignatureCore>=.40))return;++G.Peripheral;
+   if(IsB&&(S.Biome.SignatureDistrictInterior>=.50||S.Biome.SignatureCore>=.40)&&!Y::InteriorCohort(Y::B,S.Biome.YoshinoShare,S.Biome.Age,S.Biome.SignatureDistrictInterior,S.Biome.SignatureCore))return;++G.Peripheral;
    if(IsB&&(S.Exposure<.18||S.Exposure>.78))return;++G.Exposure;
    for(unsigned Q=0;Q<8;++Q){const double Ang=Q*A::Pi/4.;const auto Rm=Sample(P.X+.35*std::cos(Ang),P.Y+.35*std::sin(Ang));if(!A::Safe(Rm,.10,3.)||Rm.Wet||Rm.Channel||Rm.WaterDepthM>.001||Rm.NormalZ<.995||std::abs(Rm.HeightM-S.HeightM)>.025)return;}
    ++G.Seat;
    if(IsB?A::Unit(P.Id^UINT64_C(0x594f5348494e4f42))>=.32:A::Unit(P.AssemblyId^UINT64_C(0x594f5348494e4f43))>=.46)return;
    ++G.Lottery;std::printf("BC_ACTUAL_BASELINE_SEAT variant=%u id=%llu xy=%.6f,%.6f age=%.4f share=%.4f normal=%.6f\n",IsB?Y::B:Y::C,static_cast<unsigned long long>(P.Id),P.X,P.Y,S.Biome.Age,S.Biome.YoshinoShare,S.NormalZ);
  };
- const auto Print=[](const char* Name,const Gates& G){std::printf("BC_ACTUAL_GATE %s stock=%u share=%u safe=%u flat=%u moisture=%u age=%u peripheral=%u exposure=%u seat=%u lottery=%u physical_only=%u\n",Name,G.Stock,G.Habitat,G.Dry,G.Flat,G.Moisture,G.Age,G.Peripheral,G.Exposure,G.Seat,G.Lottery,G.PhysicalOnly);};std::set<std::uint64_t> IDs;unsigned Processed=0;
+ const auto Print=[](const char* Name,const Gates& G){std::printf("BC_ACTUAL_GATE %s stock=%u share=%u safe=%u flat=%u moisture=%u age=%u cohort=%u exposure=%u seat=%u lottery=%u physical_only=%u\n",Name,G.Stock,G.Habitat,G.Dry,G.Flat,G.Moisture,G.Age,G.Peripheral,G.Exposure,G.Seat,G.Lottery,G.PhysicalOnly);};std::set<std::uint64_t> IDs;unsigned Processed=0;
  for(const auto& Tile:Tiles){const auto Before=A::PlanTile(Population.Seed(T.Seed),Tile.first,Tile.second,Sample,Clear,&M,true,true,true,true);const auto After=A::PlanTile(Population.Seed(T.Seed),Tile.first,Tile.second,Sample,Clear,&Trial,true,true,true,true);
   std::map<std::uint64_t,A::Placement> Old;for(const auto& P:Before.Items)if(P.Group==A::Assembly::Canopy||P.Group==A::Assembly::Midstory){Old.emplace(P.Id,P);if(P.Kind==A::Role::Yoshino&&P.Variant==0)Inspect(P,BG,true);else if(P.Kind==A::Role::AspenYoung)Inspect(P,CG,false);}
   unsigned Count=0;for(const auto& P:After.Items)if(P.Group==A::Assembly::Canopy||P.Group==A::Assembly::Midstory){++Count;assert(Old.contains(P.Id));const auto& Prior=Old.at(P.Id);assert(P.X==Prior.X&&P.Y==Prior.Y&&P.Yaw==Prior.Yaw&&P.Group==Prior.Group);if(P.Kind!=A::Role::Yoshino||!Y::Variant(P.Variant)){if(P.Kind==A::Role::Yoshino)++OriginalA;continue;}

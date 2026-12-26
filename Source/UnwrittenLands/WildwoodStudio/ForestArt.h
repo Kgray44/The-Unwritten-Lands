@@ -1158,7 +1158,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
     // BC uses the same stable root, no added stems or hidden density change.
     const auto BCSeat=[&](const Placement& Old,const Site& H,unsigned V,Placement& P){
         if(!metrics||!metrics->YoshinoBC||!metrics->Scan(Role::Yoshino,V)||!YoshinoBC::Variant(V)||
-           !H.Biome.Active||H.Biome.YoshinoShare<.30||!Safe(H,.10,3.)||H.Wet||H.Channel||H.WaterDepthM>.001||
+           !H.Biome.Active||!YoshinoBC::LineageHabitat(V,H.Biome.YoshinoShare,H.Biome.Age,H.Biome.SignatureDistrictInterior,H.Biome.SignatureCore)||!Safe(H,.10,3.)||H.Wet||H.Channel||H.WaterDepthM>.001||
            H.NormalZ<.995||H.Moisture<.28||H.Moisture>.90||H.RockPotential>.52)return false;
         const auto F=V==YoshinoBC::B?YoshinoBC::MeasuredB:YoshinoBC::MeasuredC;
         if(!YoshinoBC::Exact(V,F))return false;
@@ -1175,9 +1175,10 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
     const auto AdmitCherryVisual=[&](Placement& P,const Site& H){
         if(P.Kind==Role::Yoshino&&metrics&&metrics->YoshinoBC){
             // Actual B is 7m young canopy, not an invented sapling. Only an
-            // established peripheral root; mature signature interior remains A.
+            // established peripheral root or genuinely younger-class V7 interior root.
+          // Existing fixed lottery preserves mature A majority; landmark remains A.
             const auto& B=H.Biome;Placement Q;
-            if(B.Active&&B.Age>=.20&&B.Age<=.72&&B.SignatureDistrictInterior<.50&&B.SignatureCore<.40&&
+            if(B.Active&&B.Age>=.20&&B.Age<=.72&&((B.SignatureDistrictInterior<.50&&B.SignatureCore<.40)||YoshinoBC::InteriorCohort(YoshinoBC::B,B.YoshinoShare,B.Age,B.SignatureDistrictInterior,B.SignatureCore))&&
                H.Exposure>=.18&&H.Exposure<=.78&&Unit(P.Id^UINT64_C(0x594f5348494e4f42))<.32&&BCSeat(P,H,YoshinoBC::B,Q)){P=Q;return true;}
         }
         if(P.Kind!=Role::Yoshino||!metrics||!metrics->IndyAdult)return Accept(P);
