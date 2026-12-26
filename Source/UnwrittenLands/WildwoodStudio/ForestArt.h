@@ -1817,38 +1817,52 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             // Distance is only a broad candidate limiter, NEVER wet proof.
             if(!Center.Valid||(!Center.Wet&&Center.DrainageDistanceM>6.5))continue;
             const auto K=Key(I,J,seed,UINT64_C(0x524950415249414e));
-            double Best=-1.,Probability=0.;Placement Chosen;
-            for(double DY:{-3.,-1.5,0.,1.5,3.})for(double DX:{-3.,-1.5,0.,1.5,3.}){
+            double Best=-1.;Placement Chosen;
+            // One physically suitable local bank nomination per signed cell.
+            // Finer deterministic seat search is confined to the near-drainage
+            // cells; no broad landscape density increase.
+            for(double DY:{-3.,-2.,-1.,0.,1.,2.,3.})for(double DX:{-3.,-2.,-1.,0.,1.,2.,3.}){
                 const double X=CX+DX,Y=CY+DY;const auto H=sample(X,Y);const auto& B=H.Biome;
-                if(!Safe(H,.38,0.)||H.Wet||H.WaterDepthM>.001||H.DrainageDistanceM>=1.9||!B.Active||
-                   B.SignatureCore>.18||B.SignatureGroveIntent>.35||B.SignatureDistrictInterior>.42||
-                   B.Density<=0.||!std::isfinite(B.Density+B.Closure+B.Pioneer+B.Conifer))continue;
-                const double Aspen=HanamiBankTreeSeats::DrySupport(H,HanamiBankTreeSeats::Species::Aspen)?B.Pioneer:0.;
-                const double Spruce=HanamiBankTreeSeats::DrySupport(H,HanamiBankTreeSeats::Species::Spruce)?B.Conifer:0.;
-                const double Mass=Aspen+Spruce;if(Mass<=0.)continue;
-                const Role Kind=Unit(K^UINT64_C(0x415350454e))<Aspen/Mass?Role::Aspen:Role::Spruce;
-                const unsigned V=CrownVariant(Kind,K,H,1.,metrics);const auto* D=metrics->Scan(Kind,V);if(!D)continue;
-                Placement P{Mix(K),K,Assembly::Canopy,Kind,V,X,Y,0.,0.,0.,1.,2.*Pi*Unit(K^8u),1.,0.,.60,.035,Contact::Trunk};
-                P.BankSeat=HanamiBankTreeSeats::Admit(X,Y,H,Kind==Role::Aspen?HanamiBankTreeSeats::Species::Aspen:HanamiBankTreeSeats::Species::Spruce,
-                    P.HeelRadiusM,P.Scale,D->WidthM,D->DepthM,D->HeightM,sample);
-                if(!P.BankSeat.Valid)continue;
-                apply(P,H);if(!Accept(P))continue;
-                bool Blocked=false;for(const auto& C:crowns){
-                    const double Sep=std::max(CanonicalSpacing,C.HeelRadiusM+P.HeelRadiusM);
-                    if(std::abs(C.X-X)>=Sep||std::abs(C.Y-Y)>=Sep)continue;
-                    if(std::hypot(C.X-X,C.Y-Y)<Sep||PhysicalConflict(C,P)){Blocked=true;break;}
+                if(!Safe(H,.38,0.)||H.Wet||H.WaterDepthM>.001||H.DrainageDistanceM>=1.9||
+                   (B.Active&&(B.SignatureCore>.18||B.SignatureGroveIntent>.35||B.SignatureDistrictInterior>.42)))continue;
+                // Dedicated riparian habitat responds to the actual dry bank,
+                // not B.Density/B.Pioneer/B.Conifer (upland map can assign zero).
+                for(const Role Kind:{Role::Aspen,Role::Spruce}){
+                    const auto Species=Kind==Role::Aspen?HanamiBankTreeSeats::Species::Aspen:HanamiBankTreeSeats::Species::Spruce;
+                    const double Opportunity=HanamiBankTreeSeats::RiparianOpportunity(H,Species);
+                    if(Opportunity<=0.)continue;
+                    const unsigned First=CrownVariant(Kind,K,H,1.,metrics);
+                    // Existing approved native-scale forms only; if selected
+                    // form lacks exact bank fit, try the same species' other
+                    // forms in its stable sequence, never scale the source.
+                    for(unsigned Attempt=0;Attempt<3;++Attempt){
+                        const unsigned V=(First+Attempt)%3;const auto* D=metrics->Scan(Kind,V);if(!D)continue;
+                        Placement P{Mix(K),K,Assembly::Canopy,Kind,V,X,Y,0.,0.,0.,1.,2.*Pi*Unit(K^8u),1.,0.,.60,.035,Contact::Trunk};
+                        P.BankSeat=HanamiBankTreeSeats::Admit(X,Y,H,Species,P.HeelRadiusM,P.Scale,D->WidthM,D->DepthM,D->HeightM,sample);
+                        if(!P.BankSeat.Valid)continue;
+                        // Keep the actual route and physical owner clearance;
+                        // the dedicated riparian guild alone does not consume
+                        // upland BiomeAdmits. No other role bypasses that gate.
+                        apply(P,H);if(!ArtClear(P))continue;
+                        bool Blocked=false;for(const auto& C:crowns){
+                            const double Sep=std::max(CanonicalSpacing,C.HeelRadiusM+P.HeelRadiusM);
+                            if(std::abs(C.X-X)>=Sep||std::abs(C.Y-Y)>=Sep)continue;
+                            if(std::hypot(C.X-X,C.Y-Y)<Sep||PhysicalConflict(C,P)){Blocked=true;break;}
+                        }
+                        for(const auto& C:midstory)if(PhysicalConflict(C,P)){Blocked=true;break;}
+                        for(const auto& C:bedrock)if(PhysicalConflict(C,P)){Blocked=true;break;}
+                        if(Blocked)break;
+                        // Actual substrate quality and proximity select the
+                        // cell's one candidate; variation is bounded and
+                        // deterministic, not a second upland lottery.
+                        const double Rank=Opportunity+.14*(1.-P.BankSeat.WetProbeM/P.BankSeat.EnvelopeRadiusM)+
+                            .025*Unit(K^std::uint64_t(unsigned(Kind)+1u));
+                        if(Rank>Best){Best=Rank;Chosen=P;}
+                        break;
+                    }
                 }
-                for(const auto& C:midstory)if(PhysicalConflict(C,P)){Blocked=true;break;}
-                for(const auto& C:bedrock)if(PhysicalConflict(C,P)){Blocked=true;break;}
-                if(Blocked)continue;
-                // One lottery for the signed CELL, after exact dry/shore fit.
-                // Admitted conifer/pioneer mass controls opportunity; never
-                // transfer wetwood/signature mass to another species.
-                const double Chance=std::clamp(Mass*std::sqrt(std::clamp(B.Density,0.,1.))*(.6+.4*std::clamp(B.Closure,0.,1.)),0.,.90);
-                const double Rank=Chance+.14*(1.-P.BankSeat.WetProbeM/P.BankSeat.EnvelopeRadiusM)+.04*(1.-H.Slope/.38);
-                if(Rank>Best){Best=Rank;Probability=Chance;Chosen=P;}
             }
-            if(Best>=0.&&Unit(K^UINT64_C(0x42414e4b524f4c4c))<=Probability)Banks.push_back(Chosen);
+            if(Best>=0.)Banks.push_back(Chosen);
         }
         // Resolve the immutable nominations once, not a streaming-order
         // cascade. existing canonical halo and adjacent Oak cells cover each

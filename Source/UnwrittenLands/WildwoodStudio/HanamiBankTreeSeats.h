@@ -15,6 +15,20 @@ template<class Site> bool DrySupport(const Site& H,Species S){
         H.Slope>=0.&&H.Slope<=(Aspen?.38:.30)&&H.Moisture>=(Aspen?.32:.28)&&H.Moisture<=(Aspen?.86:.78)&&
         H.RockPotential>=0.&&H.RockPotential<=(Aspen?.54:.62);
 }
+// Independent riparian opportunity, not upland mature biomass. These are
+// conservative art habitat weights over actual mapped physical substrate;
+// neither wetwood nor the original upland allocation is consumed or rewritten.
+// Actual dry support and wet-over-envelope proof remain mandatory.
+template<class Site> double RiparianOpportunity(const Site& H,Species S){
+    if(!DrySupport(H,S)||!std::isfinite(H.Exposure)||H.Exposure<0.||H.Exposure>1.)return 0.;
+    const bool Aspen=S==Species::Aspen;
+    const double Preferred=Aspen?.67:.50;
+    const double Moist=1.-.65*std::clamp(std::abs(H.Moisture-Preferred)/(Aspen?.35:.28),0.,1.);
+    const double Substrate=1.-.50*H.RockPotential;
+    const double Grade=1.-.45*H.Slope/(Aspen?.38:.30);
+    const double Light=Aspen?.65+.35*H.Exposure:1.-.30*H.Exposure;
+    return std::clamp(Moist*Substrate*Grade*Light,0.,1.);
+}
 // Separate read-only probe of existing admitted native crown envelope.
 // This does not certify the existing root footprint or optical branches.
 template<class Sampler> double ExistingWetEnvelope(double X,double Y,double Heel,double Envelope,const Sampler& Sample){
