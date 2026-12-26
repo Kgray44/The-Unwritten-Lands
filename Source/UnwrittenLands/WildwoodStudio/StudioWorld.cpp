@@ -1849,7 +1849,7 @@ void AIsland::AdvanceStudio(float Delta)
     if(Run.SharedSward.Active()&&Surface){
         // Shared sward requires the same frozen mapped biome as canonical
         // population, over the unchanged actual physical terrain sample.
-        const auto Sample=[&](double X,double Y){return PopulationSite(Run,X,Y);};
+        const auto Sample=[State=&Run](double X,double Y){return PopulationSite(*State,X,Y);};
         Run.SharedSward.Advance(*this,*Surface,FVector2D(Local.X*.01,Local.Y*.01),Run.SpawnM,Run.SpawnYaw,Now,Run.PopulationSeed,Run.Crowns,Sample);
     }
     if(Run.BermudaTrial.Active&&Surface){
