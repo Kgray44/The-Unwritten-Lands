@@ -1,6 +1,7 @@
 #pragma once
 #include "StudioRiverNativeForms.h"
 #include "StudioRiverOpenGravel.h"
+#include "StudioRiverShoreDeposition.h"
 #include <type_traits>
 #include <cstddef>
 #include <array>
@@ -24,7 +25,7 @@ struct QualifiedForm{
  double Radius()const{return std::hypot(std::max(std::abs(MinX),std::abs(MaxX)),std::max(std::abs(MinY),std::abs(MaxY)));}
 };
 struct DryPlacement {std::uint64_t Id=0;unsigned FormId=0;double X=0.,Y=0.,Z=0.,Yaw=0.,Radius=0.,MaxCrest=0.;bool OpenSheet=false;ThinSheetAxis XAxis,YAxis,Normal;double Scale=1.;bool FittedPlane=false;};
-struct DryPlan{unsigned Habitat=0,ClearanceRejected=0,SupportRejected=0,CrestRejected=0,TileEdgeRejected=0,HardEnvelopeRejected=0,SlotOverlapRejected=0,FitAttempts=0,CandidateChecks=0,ScaledAccepted=0,FittedPlaneAccepted=0;std::array<unsigned,unsigned(ThinSheetReject::Count)> FitRejects{};double LargestSupportDeficitM=0.;std::vector<DryPlacement> Seats;};
+struct DryPlan{unsigned Habitat=0,ClearanceRejected=0,SupportRejected=0,CrestRejected=0,TileEdgeRejected=0,HardEnvelopeRejected=0,SlotOverlapRejected=0,FitAttempts=0,CandidateChecks=0,ScaledAccepted=0,FittedPlaneAccepted=0;std::array<unsigned,unsigned(ThinSheetReject::Count)> FitRejects{};double LargestSupportDeficitM=0.;unsigned BandCandidates=0,BandParentCandidates=0;double BandOccupiedGridAreaProxyM2=0.;std::vector<DryPlacement> Seats;};
 inline std::uint64_t Mix64(std::uint64_t q){q^=q>>30;q*=0xbf58476d1ce4e5b9ull;q^=q>>27;q*=0x94d049bb133111ebull;return q^(q>>31);}
 inline double Rand01(std::uint64_t q){return double(Mix64(q)>>11)*0x1.0p-53;}
 // Authenticated source rectangle, not invented circle. Margin is unchanged
@@ -49,9 +50,9 @@ inline ShoreFootprint SourceFootprint(const QualifiedForm& F,double X,double Y,d
  constexpr double Margin=.35;
  return {X,Y,Yaw,Scale*F.MinX-Margin,Scale*F.MaxX+Margin,Scale*F.MinY-Margin,Scale*F.MaxY+Margin,Scale*F.Radius()+Margin,std::cos(Yaw),std::sin(Yaw)};
 }
-template<class HabitatSample,class PhysicalSample,class Clear,class FootprintClear=std::nullptr_t>
-DryPlan PlanDryTile(std::uint64_t Seed,int TX,int TY,const std::vector<QualifiedForm>& forms,const HabitatSample& habitat,const PhysicalSample& sample,const Clear& clear,bool shoreArt=false,const FootprintClear& footprintClear=nullptr){
- DryPlan out;if(TX< -16||TY< -16||TX>=16||TY>=16||forms.empty()||forms.size()>24)return out;
+template<class HabitatSample,class PhysicalSample,class Clear,class FootprintClear=std::nullptr_t,class ParentHint=std::nullptr_t>
+DryPlan PlanDryTile(std::uint64_t Seed,int TX,int TY,const std::vector<QualifiedForm>& forms,const HabitatSample& habitat,const PhysicalSample& sample,const Clear& clear,bool shoreArt=false,const FootprintClear& footprintClear=nullptr,bool shoreBands=false,const ParentHint& parentHint=nullptr){
+ DryPlan out;if(shoreBands&&!shoreArt)return out;if(TX< -16||TY< -16||TX>=16||TY>=16||forms.empty()||forms.size()>24)return out;
  if(!std::all_of(forms.begin(),forms.end(),[](const QualifiedForm& f){return f.Valid();}))return out;
  std::vector<const QualifiedForm*> Sorted;for(const auto& F:forms)Sorted.push_back(&F);
  std::sort(Sorted.begin(),Sorted.end(),[](const auto* a,const auto* b){return a->Id<b->Id;});
@@ -59,13 +60,18 @@ DryPlan PlanDryTile(std::uint64_t Seed,int TX,int TY,const std::vector<Qualified
  const std::size_t Count=std::max<std::size_t>(1,Sorted.size());
  std::vector<std::vector<ThinSheetPoint>> Sheets;Sheets.reserve(Sorted.size());
  for(const auto* F:Sorted)Sheets.push_back(F->OpenSheetReview?MarkNativeSheetRim(F->Columns,F->Envelope):std::vector<ThinSheetPoint>{});
- const auto Key=Mix64(Seed^0xe82b5b01dff43127ull^(shoreArt?0x53484f5245415254ull:0ull)^(std::uint64_t(std::uint32_t(TX))<<32)^std::uint32_t(TY));
+ const auto Key=Mix64(Seed^0xe82b5b01dff43127ull^(shoreArt?0x53484f5245415254ull:0ull)^(shoreBands?0x53484f524542414eull:0ull)^(std::uint64_t(std::uint32_t(TX))<<32)^std::uint32_t(TY));
  const unsigned ShoreCandidateGridSide=shoreArt?8u:4u;const double Step=16./ShoreCandidateGridSide;
- for(unsigned slot=0;slot<ShoreCandidateGridSide*ShoreCandidateGridSide&&out.Seats.size()<(shoreArt?ShoreTileCap:DryTileCap)&&(!shoreArt||(out.FitAttempts<ShoreFitAttemptCap&&out.CandidateChecks<ShoreCandidateCheckCap));++slot){
+ const auto Bands=shoreBands?BuildShoreBandCandidates(Seed,TX,TY,sample,parentHint):std::vector<ShoreBandCandidate>{};
+ out.BandCandidates=unsigned(Bands.size());for(const auto& C:Bands)out.BandParentCandidates+=unsigned(C.Parent>0.);
+ const unsigned SlotCount=shoreBands?unsigned(Bands.size()):ShoreCandidateGridSide*ShoreCandidateGridSide;
+ for(unsigned index=0;index<SlotCount&&out.Seats.size()<(shoreArt?ShoreTileCap:DryTileCap)&&(!shoreArt||(out.FitAttempts<ShoreFitAttemptCap&&out.CandidateChecks<ShoreCandidateCheckCap));++index){
+  const unsigned slot=shoreBands?Bands[index].Slot:index;
   const auto H=Mix64(Key+std::uint64_t(slot)*0x9e3779b97f4a7c15ull);
-  const double X=16.*TX+Step*.5+Step*double(slot%ShoreCandidateGridSide)+(Rand01(H^17)-.5)*1.1,Y=16.*TY+Step*.5+Step*double(slot/ShoreCandidateGridSide)+(Rand01(H^29)-.5)*1.1;
+  const double X=shoreBands?Bands[index].X:16.*TX+Step*.5+Step*double(slot%ShoreCandidateGridSide)+(Rand01(H^17)-.5)*1.1,Y=shoreBands?Bands[index].Y:16.*TY+Step*.5+Step*double(slot/ShoreCandidateGridSide)+(Rand01(H^29)-.5)*1.1;
   DryFormOpportunity W;double BankYaw=0.;
-  if(shoreArt){
+  if(shoreBands){W.Gravel=Bands[index].Weight;BankYaw=Bands[index].Yaw;}
+  else if(shoreArt){
    // A real dry deposit beside actual wet terrain; never manufacture a shore from a noise mask.
    const auto G=sample(X,Y);if(!G.Valid||G.Wet||G.Channel||G.DepthM>.001||G.DrainageM<=.35||G.NZ<=.02||std::hypot(G.NX,G.NY)/G.NZ>.25)continue;
    double Nearest=7.;for(double D:{1.5,3.,4.5,6.})for(unsigned K=0;K<8;++K){const double A=6.283185307179586*K/8.;const auto Z=sample(X+D*std::cos(A),Y+D*std::sin(A));
@@ -138,6 +144,7 @@ DryPlan PlanDryTile(std::uint64_t Seed,int TX,int TY,const std::vector<Qualified
    if(!Dry){++out.SupportRejected;continue;}if(Crest>.10){++out.CrestRejected;continue;}
    const auto Id=Mix64(Key^Mix64(std::uint64_t(slot)+0x52495645524f434bull)^Mix64(F.Id)^(Tier?Mix64(0x5343414c45464954ull+Tier):0ull));if(!Id)continue;
    out.Seats.push_back({Id,F.Id,X,Y,Fit.Z,Yaw,Radius,Crest,F.OpenSheetReview,Sheet.XAxis,Sheet.YAxis,Sheet.Normal,Scale,FittedPlane});
+   if(shoreBands)out.BandOccupiedGridAreaProxyM2+=F.Envelope.SpanXM*F.Envelope.SpanYM*Scale*Scale*double(F.Columns.size())/(19.*19.);
    if(Tier)++out.ScaledAccepted;if(FittedPlane)++out.FittedPlaneAccepted;AcceptedForm=true;break;
    }
    if(AcceptedForm)break;

@@ -22,6 +22,7 @@ namespace WildwoodStudio::RiverSuccession::Small008Approval {inline constexpr bo
 #include "Misc/Paths.h"
 #include "Misc/Parse.h"
 #include "Misc/App.h"
+#include "HAL/PlatformTime.h"
 #include <iterator>
 #include "HAL/PlatformMisc.h"
 #include "MeshDescription.h"
@@ -175,6 +176,8 @@ bool SamePlan(const DryPlan& A,const DryPlan& B){
 }
 bool FStudioRiverDryOwner::Begin(AActor& Owner,bool NativeCC0){
  ShoreArt=WildwoodStudio::HanamiPreview02ArtOverhaul();
+ ShoreBands=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiShoreDepositBands"));
+ if(ShoreBands){FString Dir,Value;if(!ShoreArt||!FApp::IsUnattended()||FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiShoreDepositBands="),Value)||!FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir))return false;FPaths::NormalizeDirectoryName(Dir);if(FPaths::IsRelative(Dir)||!FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-ShoreBands-"),ESearchCase::CaseSensitive))return false;}
  if(!FParse::Param(FCommandLine::Get(),TEXT("StudioRiverRockDryTrial"))&&!ShoreArt)return true;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
  FString Dir;if(!NativeCC0||!ProfileScope(Owner,Dir)||!RiverRockApproval::Enabled||RiverRockApproval::QualifiedModels<1||RiverRockApproval::QualifiedModels>3||!RiverRockApproval::OpenSheetOpticalEnabled)return false;
@@ -301,7 +304,22 @@ bool FStudioRiverDryOwner::Advance(AActor& Owner,UPrimitiveComponent& Surface,co
 #endif
   const auto Habitat=[&](double X,double Y){return Read(Field,Terrain,X,Y);};
   const auto Sample=[&](double X,double Y){return Terrain.Query(X,Y);};
-  DryPlan Desired=PlanDryTile(Seed,K.X,K.Y,Forms,Habitat,Sample,Clear,ShoreArt,ClearTrueFootprint);
+  struct RockParent {double X,Y,Radius;uint64 Id;};std::vector<RockParent> Parents;
+  if(ShoreBands){for(int32 J=-1;J<=1;++J)for(int32 I=-1;I<=1;++I){const auto Tile=K+FIntPoint(I,J);
+   for(const auto* Map:{&LiveNear,&LiveCanopy}){const auto* Live=Map->Find(Tile);const auto* Plans=(Map==&LiveNear?Near:CanopyPlans).Find(Tile);if(!Live||!Live->IsValid()||!Plans)continue;
+    for(const auto& Item:(**Live).SeatedItems){if(Item.Kind!=ForestArt::Role::Stone&&Item.Kind!=ForestArt::Role::Moss)continue;auto* Native=Cast<UHierarchicalInstancedStaticMeshComponent>(Item.Component.Get());if(!Native||!Native->IsRegistered()||!Native->GetStaticMesh()||Item.StaticIndex<0)continue;
+     FTransform NativePose;if(!Native->GetInstanceTransform(Item.StaticIndex,NativePose,true))continue;
+     const auto P=std::find_if(Plans->begin(),Plans->end(),[&](const auto& S){return S.Id==Item.Id&&S.Kind==Item.Kind&&S.Variant==Item.Variant;});if(P==Plans->end())continue;
+     const FTransform Frame=Owner.GetActorTransform();const auto Heel=Frame.InverseTransformPosition(NativePose.TransformPosition(Item.SourceHeel))*.01;
+     if(FVector2D::Distance(FVector2D(Heel.X,Heel.Y),FVector2D(P->X,P->Y))>.02)continue;
+     if(std::none_of(Parents.begin(),Parents.end(),[&](const auto& Q){return Q.Id==Item.Id;}))Parents.push_back({P->X,P->Y,std::clamp(P->HeelRadiusM,.05,3.8),Item.Id});
+    }
+   }
+  }}
+  const auto ParentHint=[&](double X,double Y){double Score=0.;for(const auto& P:Parents){const double D=std::hypot(X-P.X,Y-P.Y)-P.Radius;if(D<.35||D>4.)continue;Score=std::max(Score,std::clamp(1.-std::abs(D-1.65)/2.35,0.,1.));}return Score;};
+  const auto PlanStarted=FPlatformTime::Seconds();
+  DryPlan Desired=PlanDryTile(Seed,K.X,K.Y,Forms,Habitat,Sample,Clear,ShoreArt,ClearTrueFootprint,ShoreBands,ParentHint);
+  if(ShoreBands){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SHORE_BANDS_PLAN tile=%d,%d candidates=%u parent_candidates=%u actual_stone_moss_parents=%llu planned=%llu occupied_grid_area_proxy_m2=%.6f planning_ms=%.6f actual_terrain=1 release=0"),K.X,K.Y,Desired.BandCandidates,Desired.BandParentCandidates,static_cast<uint64>(Parents.size()),static_cast<uint64>(Desired.Seats.size()),Desired.BandOccupiedGridAreaProxyM2,1000.*(FPlatformTime::Seconds()-PlanStarted));}
   const DryPlan* Former=Frozen.Find(K);if(Former&&!SamePlan(*Former,Desired)){Failed=true;UE_LOG(LogTemp,Error,TEXT("STUDIO_RIVERROCK_FAIL deterministic reentry tile=%d,%d"),K.X,K.Y);FPlatformMisc::RequestExitWithStatus(false,1);return true;}
   if(!Former)Frozen.Add(K,Desired);
   auto& Resident=Residents.Add(K);bool NativeOK=true;unsigned ActualClearanceHeld=0,SoftRootsAccepted=0,SoftRootRejects=0;
@@ -386,5 +404,5 @@ bool FStudioRiverDryOwner::Advance(AActor& Owner,UPrimitiveComponent& Surface,co
  if(ShoreArt&&HaloNotReady&&Now>=NextHaloLog){NextHaloLog=Now+1.;UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SHORE_HALO_DEFER focus=%d,%d unavailable=%u"),Focus.X,Focus.Y,HaloNotReady);}
  return false;
 }
-void FStudioRiverDryOwner::End(AActor& Owner){TArray<FIntPoint> Keys;Residents.GetKeys(Keys);for(const auto& Key:Keys)Retire(Owner,Key);Near.Empty();CanopyPlans.Empty();Frozen.Empty();Forms.clear();Sources.Empty();if(Small008.IsValid()){UE_LOG(LogTemp,Display,TEXT("STUDIO_SHORE_SMALL008_END attempted=%d pass=%d persisted=0 release=0"),int32(Small008Attempted),int32(Small008Passed));}Small008.Reset();Small008Attempted=false;Small008Passed=false;Active=false;ShoreArt=false;}
+void FStudioRiverDryOwner::End(AActor& Owner){TArray<FIntPoint> Keys;Residents.GetKeys(Keys);for(const auto& Key:Keys)Retire(Owner,Key);Near.Empty();CanopyPlans.Empty();Frozen.Empty();Forms.clear();Sources.Empty();if(Small008.IsValid()){UE_LOG(LogTemp,Display,TEXT("STUDIO_SHORE_SMALL008_END attempted=%d pass=%d persisted=0 release=0"),int32(Small008Attempted),int32(Small008Passed));}Small008.Reset();Small008Attempted=false;Small008Passed=false;Active=false;ShoreArt=false;ShoreBands=false;}
 }
