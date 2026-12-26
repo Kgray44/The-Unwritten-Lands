@@ -27,7 +27,7 @@ inline WingPose Pose(const Rig& R,double Open,VisualLoad Load={}){
     // Piecewise linear taper. Exactly the rig's planform at full deployment.
     constexpr std::array<double,4> Taper{1.,.94,.72,.38};
     const double Weighted=Root+SpanStep*((Taper[0]+Taper[1]+Taper[1]+Taper[2]+Taper[2]+Taper[3])*.5);
-    P.RootChord=R.AreaM2*10000./(2.*Weighted);P.Lift=95.*P.Openness;
+    P.RootChord=R.AreaM2*10000./(2.*Weighted);P.Lift=55.*P.Openness;
     P.Tension=std::clamp(Load.PressurePa/420.+Load.LoadFactor*.12,0.,1.);
     P.Flutter=P.Openness*(.11+.89*(1.-P.Tension))*std::clamp(Load.Gust*.8+Load.PressurePa/800.,0.,1.);
     P.Seconds=std::remainder(Load.Seconds,10000.);P.FlapRadians=Load.FlapRadians*P.Openness;
@@ -176,32 +176,30 @@ inline MeshSet Wing(const WingPose& P){
     }
     return M;
 }
-// Three real folding load stays: left, right and aft centre. An equal-length
-// three-link Z mechanism has two hinge knees. The middle link stays parallel
-// to the line between the physical pivots, while the outer links articulate
-// through a continuous solution. Link lengths are derived once from the
-// rig's geometric reach envelope, never from the current deployment.
-struct LoadStay{Vec Base,Knee1,Knee2,Tip;double LinkLength=0.;};
+// Three compact two-link folding stays with a single visible knee each.
+// A fixed-length symmetric linkage solves the actual two attachment points
+// throughout the opening, flex and closing envelope; no telescoping poles.
+struct LoadStay{Vec Base,Knee,Tip;double LinkLength=0.;};
 inline Vec SupportCollar(const WingPose& P){return {-20,0,60+P.Lift};}
 inline LoadStay FoldStay(Vec Base,Vec Tip,double L,Vec Bias){
     const Vec Delta=Tip-Base,Axis=Unit(Delta);const double D=Delta.Length();
-    const double Along=(D-L)*.5;
+    const double Along=D*.5;
     const Vec Normal=Unit(Bias-Axis*Bias.Dot(Axis));
     const double Height=std::sqrt(std::max(0.,L*L-Along*Along));
-    const Vec K1=Base+Axis*Along+Normal*Height;
-    return {Base,K1,K1+Axis*L,Tip,L};
+    return {Base,Base+Axis*Along+Normal*Height,Tip,L};
 }
 inline std::array<LoadStay,3> Supports(const WingPose& P){
     std::array<LoadStay,3> S{};
     const double Root=std::min(16.,P.Span*.5*.08),Segment=(P.Span*.5-Root)/3./std::sqrt(1.-.11*.11),Reach=.52*Segment;
-    // Conservative maximum over the spar's sweep and bounded load flex.
-    const double OuterLength=(std::hypot(std::hypot(12.+.11*Reach,std::abs(Root-15.)+Reach),std::max(17.+Reach,112.+.18*Reach))+5.)/3.;
+    // Conservative maximum over the shorter 55cm carrier lift, folded
+    // spar trajectory and bounded dynamic flex, not the instantaneous pose.
+    const double OuterLength=(std::hypot(std::hypot(12.+.11*Reach,std::abs(Root-15.)+Reach),std::max(17.+Reach,72.+.18*Reach))+5.)/2.;
     for(std::size_t I=0;I<2;++I){
         const double Side=I?1.:-1.;
         S[I]=FoldStay({-32,Side*15,43},SupportCollar(P)+Skin(P,I,0,.52,0.),OuterLength,{-1,Side*.18,-.12});
     }
     const double Aft=P.RootChord*FlapHinge;
-    const double RearLength=(std::hypot(std::max(12.,std::abs(12.-Aft)),std::max(145.+.065*P.RootChord,std::abs(50.-.35*Aft)))+5.)/3.;
+    const double RearLength=(std::hypot(std::max(12.,std::abs(12.-Aft)),std::max(105.+.065*P.RootChord,std::abs(50.-.35*Aft)))+5.)/2.;
     S[2]=FoldStay({-32,0,10},SupportCollar(P)+SpineHinge(P),RearLength,{-1,0,-.18});
     return S;
 }
@@ -264,20 +262,15 @@ inline MeshSet Harness(const WingPose& P,const HarnessBody& Fit={}){
         Box(Brass,Fit.Shoulder[I][4],{1.3,3.4,2.6});Box(Brass,Fit.Leg[I][5],{1.3,3.,2.1});
     }
     for(const auto& S:Supports(P)){
-        // Fixed wooden links with actual brass/iron pivot hardware. No nested
-        // piston geometry; each hinge is the endpoint of both adjacent links.
-        Tube(Wood,S.Base,S.Knee1,2.7,10);
-        Tube(Iron,S.Knee1,S.Knee2,2.05,10);
-        Tube(Wood,S.Knee2,S.Tip,2.5,10);
-        const Vec Pin=Unit((S.Knee1-S.Base).Cross(S.Knee2-S.Knee1));
+        // Two rigid links meet at precisely one folding hinge.
+        Tube(Wood,S.Base,S.Knee,2.7,10);
+        Tube(Wood,S.Knee,S.Tip,2.5,10);
+        const Vec Pin=Unit((S.Knee-S.Base).Cross(S.Tip-S.Knee));
         Tube(Iron,S.Base-Pin*4.,S.Base+Pin*4.,3.2,12);
-        Tube(Brass,S.Knee1-Pin*4.,S.Knee1+Pin*4.,3.8,12);
-        Tube(Brass,S.Knee2-Pin*4.,S.Knee2+Pin*4.,3.8,12);
+        Tube(Brass,S.Knee-Pin*4.,S.Knee+Pin*4.,3.8,12);
         Tube(Iron,S.Tip-Pin*3.2,S.Tip+Pin*3.2,2.9,12);
-        for(const Vec K:{S.Knee1,S.Knee2}){
-            Tube(Iron,K-Pin*4.7,K-Pin*3.6,2.0,10);
-            Tube(Iron,K+Pin*3.6,K+Pin*4.7,2.0,10);
-        }
+        Tube(Iron,S.Knee-Pin*4.7,S.Knee-Pin*3.6,2.0,10);
+        Tube(Iron,S.Knee+Pin*3.6,S.Knee+Pin*4.7,2.0,10);
     }
     // Wing's nose collar is a joint on the wing, not a fourth backpack stay.
     Box(Brass,SupportCollar(P),{5,7,3.4});

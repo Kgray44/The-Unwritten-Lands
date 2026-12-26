@@ -1,4 +1,5 @@
 #include "WayfinderHUD.h"
+#include "../Atmosphere/LivingField.h"
 #include "WayfinderII/GrappleHint.h"
 #include "WayfinderMenu.h"
 #include "Camera/PlayerCameraManager.h"
@@ -60,6 +61,10 @@ void AWayfinderHUD::SampleField()
         GustLevels = FVector(Island->GustAt(Here-Step,Time), Sample.Gust, Island->GustAt(Here+Step,Time));
     }
     else GustLevels = FVector::ZeroVector;
+    const auto Air=Island->SampleAtmosphere(Here,Sample);
+    if(Air.Valid&&Air.TerrainAvailable)
+        Readings.Add(FString::Printf(TEXT("Air model %+.1f m/s up | %.0f%% exposure"),Air.Wind.z,Air.Exposure*100.));
+    else Readings.Add(TEXT("Local vertical air unavailable"));
     Readings.Add(FString::Printf(TEXT("Rain %.0f%%    Wetness %.0f%%"), Sample.Rain*100., Sample.Wetness*100.));
     Readings.Add(FString::Printf(TEXT("Swell gain %.2f    /    %s"), Island->SwellAt(Time),
         Walking ? TEXT("Walker") : TEXT("Camera")));

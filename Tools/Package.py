@@ -446,6 +446,26 @@ def enqueue(summary, level, limitations, *, checkpoint=None):
             job["controls"] += " Solo F3 equips or stows Sparrow glider on foot (also G > Field actions); press F4 (default; Settings > Keybinds > Glider) or LMB to arm before jumping, deploy or fold; W/S articulate flaps, hold S near ground to flare, A/D bank. Settings > Glider mouse steering optionally follows mouse yaw/pitch; look up to flare. Material history workshop: inspect an individual twig and weave a basket with exact lineage. Practice only, no persistent inventory/save changes."
         if D_ONLY and sp.run(["git","cat-file","-e",revision+":Tools/PracticeQualification.py"]).returncode==0:
             job["practice_gate"]=True
+            if sp.run(["git","cat-file","-e",revision+":Tests/Kestrel/StallRecovery.cpp"]).returncode==0:
+                job["stall_witness_gate"]=True
+            if os.environ.get("UNWRITTEN_LIVING_AIR_DIAGNOSTICS")=="1" and sp.run(["git","cat-file","-e",revision+":Tools/LivingAirQualification.py"]).returncode==0:
+                job["living_air_diagnostics"]=True
+                selected=os.environ.get("UNWRITTEN_LIVING_AIR_DIAGNOSTIC_MODES","")
+                if selected:
+                    from LivingAirQualification import diagnostic_modes
+                    job["living_air_diagnostic_modes"]=list(diagnostic_modes({"living_air_diagnostic_modes":selected.split(",")}))
+        if not job.get("lantern_test_preview"):
+            from EditorFlightQualification import admission,source_has_plan
+            stable=load(LATEST).get("sha")
+            required,changed=admission(stable,revision,explicit=os.environ.get("UNWRITTEN_EDITOR_FLIGHT_GATE")=="1")
+            if required:
+                if not D_ONLY or not job.get("practice_gate"):
+                    raise RuntimeError("Flight-relevant release requires D-only early real flight qualification")
+                if not source_has_plan(revision):
+                    raise RuntimeError("Exact revision lacks required native stall/swoop flight probes")
+                job["editor_flight_gate"]=True
+                job["editor_flight_baseline_sha"]=stable
+                job["editor_flight_changed_paths"]=list(changed)
         if PENDING.exists():
             write(LOG / f"{seq:03}-superseded.json", load(PENDING))
         write(LOG / f"{seq:03}-request.json", job)
@@ -558,6 +578,47 @@ def retire_editor_compile_failure(job,error):
     return True
 
 
+def retire_editor_flight_failure(job):
+    """Release only an attested failed native editor flight, never staged or live data."""
+    seq=job["id"];key=f"{seq:03}";slot=SLOTS/str(seq)
+    gate=LOG/(key+"-editor-flight-gate.json")
+    if not D_ONLY or job.get("editor_flight_gate") is not True or not gate.is_file():return False
+    try:
+        proof=load(gate)
+        last=next(r for r in reversed(proof["results"]) if r.get("status")=="fail")
+        native=Path(last["log"])
+        if (proof.get("id")!=seq or proof.get("sha")!=job["sha"] or proof.get("runtime")!="editor_game"
+                or proof.get("status")!="fail" or last.get("status")!="fail" or last.get("runtime")!="editor_game"
+                or native.parent!=LOG or not native.name.startswith(key+"-Kestrel") or not native.is_file()
+                or not matches_build(native.read_text(errors="replace"),job)):
+            return False
+    except (OSError,ValueError,KeyError,TypeError,IndexError,StopIteration):return False
+    preflight()
+    with lock("registry"):
+        try:
+            for path in (ROOT,SLOTS,LOG,slot,slot/"receipt.json",ACTIVE,gate,native):Retention.regular(path)
+            if (type(seq) is not int or seq<=load(LATEST)["id"] or slot.resolve()!=ROOT.resolve()/"Slots"/str(seq)
+                    or load(ACTIVE)!=job or load(slot/"receipt.json")!=job or load(LOG/(key+"-request.json"))!=job
+                    or {p.name for p in slot.iterdir()}!={"receipt.json"} or (ROOT/"lantern-private-installed.json").exists()
+                    or any((LOG/(key+suffix)).exists() for suffix in
+                           ("-Game.log","-UAT.log","-verified.json","-files.json","-failed.json","-result.json"))
+                    or playing() or list(ROOT.glob("lease-*"))):
+                return False
+        except (OSError,ValueError,KeyError,TypeError,RuntimeError):return False
+        write(LOG/(key+"-files.json"),Retention.manifest(slot))
+        write(LOG/(key+"-result.json"),{"result":"Terminal early native editor flight failure before cook",
+            "gate":gate.name,"native":native.name,"failed_probe":last["name"],"exit":last.get("exit")})
+        Retention.release(ROOT,seq,playing,failed=True)
+        Retention.release(ROOT,seq,playing,failed=True,dry_run=False)
+        os.replace(ACTIVE,LOG/(key+"-failed.json"))
+    print("Failed early editor flight candidate retired; no package cooked",key,flush=True)
+    return True
+
+
+class EditorFlightRejected(RuntimeError):
+    pass
+
+
 def worker(resume=False, *, interrupted_editor=None):
     if interrupted_editor is not None and not resume:
         raise ValueError("Editor recovery requires the active job")
@@ -635,6 +696,16 @@ def cook(job, *, serial=False):
     if (slot / "Windows").exists():
         raise RuntimeError("Slot is already staged")
     player_window()
+    if job.get("editor_flight_gate"):
+        import EditorFlightQualification
+        while True:
+            passed=EditorFlightQualification.qualify(job,sys.modules[__name__])
+            if passed is True:break
+            if passed is False:
+                retire_editor_flight_failure(job)
+                raise EditorFlightRejected("TERMINAL early editor flight qualification failed; exact receipt preserved; UAT not started")
+            print("Early editor native flight yielded; waiting for player, then retrying fresh profiles.",flush=True)
+            player_window()
     run(
         [
             build / "Build.bat",
@@ -1647,6 +1718,15 @@ def smoke(job, *, resume_return=False):
     if job.get("practice_gate"):
         import PracticeQualification
         if not PracticeQualification.qualify_staged(job,sys.modules[__name__]):
+            if job.get("living_air_diagnostics") is True:
+                # The failed required gate remains terminal; this is a
+                # bounded, isolated supplementary evidence path, never a
+                # verified receipt or a new publication route.
+                try:
+                    import LivingAirQualification
+                    LivingAirQualification.qualify_failed_stage(job,sys.modules[__name__])
+                except Exception as error:
+                    print("Separate staged Living Air diagnostic interrupted:",str(error),flush=True)
             raise SmokeFailed("Required exact native practice proof failed; pointer unchanged")
     banks=job["map"].endswith("/L_Windward") and "Windward banks" in job.get("dependencies","")
     run_smoke(

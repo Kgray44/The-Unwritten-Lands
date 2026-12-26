@@ -1,0 +1,73 @@
+#include "../Horizon.h"
+#include "LivingField.h"
+#include "../Verdant/Biosphere/Woodland.h"
+#include "Engine/World.h"
+#include "ProfilingDebugging/CpuProfilerTrace.h"
+#include <bit>
+
+namespace {
+std::uint64_t Tag(const FGuid& g){return Atmosphere::Mix((std::uint64_t(g.A)<<32)|g.B)^Atmosphere::Mix((std::uint64_t(g.C)<<32)|g.D);}
+std::uint64_t Stamp(double a){return Atmosphere::Mix(std::bit_cast<std::uint64_t>(a));}
+Kestrel::Vec Metres(const FVector& v){return {v.X*.01,v.Y*.01,v.Z*.01};}
+Kestrel::Vec Velocity(const FVector& v){return {v.X,v.Y,v.Z};}
+}
+Atmosphere::Result AIsland::SampleAtmosphere(FVector WorldPosition) const
+{
+    return SampleAtmosphere(WorldPosition,SampleEnvironment(WorldPosition));
+}
+Atmosphere::Result AIsland::SampleAtmosphere(FVector WorldPosition,const FIslandSample& Coherent) const
+{
+    TRACE_CPUPROFILER_EVENT_SCOPE(LivingAir_Sample);
+    if(!Ready||!WorldId.IsValid()||!Coherent.bValid||WorldPosition.ContainsNaN()||!GetWorld())return {};
+    const auto Pose=GetActorTransform();
+    const auto Local=Metres(Pose.InverseTransformPosition(WorldPosition));
+    const auto Mean=Pose.InverseTransformVectorNoScale(FVector(Coherent.Wind,0.));
+    const auto Prevailing=Pose.InverseTransformVectorNoScale(FVector(WindVelocity,0.));
+    // Weather transitions and the accepted world identity are observed, never
+    // rewritten here. Snapshot revision stays stable during a ramp.
+    Atmosphere::Query q;
+    std::uint64_t Weather=1;
+    for(double V:{Climate.Epoch,Climate.WindEpoch,Climate.RainEpoch,WindFront.X,WindFront.Y,WindFront.Z,WindFront.W,WindVelocity.X,WindVelocity.Y})Weather=Atmosphere::Mix(Weather^Stamp(V));
+    q.Id={Tag(WorldId)|1ull,Atmosphere::Mix(std::uint64_t(Digest)^(std::uint64_t(AuthoredRevision)<<32))|1ull,Weather|1ull};
+    q.Seed=Atmosphere::Mix(std::uint32_t(Recipe.Seed));q.Seconds=Coherent.ServerSeconds;q.Position=Local;
+    q.Horizontal={Mean.X,Mean.Y,0.};q.Prevailing={Prevailing.X,Prevailing.Y,0.};
+    q.Gust=FMath::Clamp(double(Coherent.Gust),0.,1.);
+    const auto* Valley=ReadyValley();const auto* Canopy=ReadyCanopy();
+    if(Canopy)q.Id.CanopyRevision=Canopy->Snapshot();
+    if(Valley){
+        if(const auto Site=Valley->At(Local.x,Local.y)){
+            // Existing modeled ecological temperature (not a weather sensor).
+            q.TemperatureKnown=true;q.TemperatureC=Site->TemperatureC-.0065*FMath::Max(0.,Local.z-Site->ElevationM);
+        }
+        if(Canopy)if(const auto Floor=Canopy->At(*Valley,Local.x,Local.y)){
+            q.CanopyKnown=true;q.CanopyShade=FMath::Clamp(Floor->Shade,0.,1.);
+            q.CanopyHeightM=18.; // documented coarse vertical shelter, not rendered tree count
+        }
+    }
+    // CloudCover is an authored signed material parameter, not a measured
+    // fraction. Use a bounded heating proxy and retain absent P/RH flags.
+    const double Cloud=FMath::Clamp((double(Coherent.Climate.CloudCover)+1.)*.5,0.,1.);
+    q.Heat=Atmosphere::HeatFactor(Coherent.Climate.Elevation,Cloud,
+        FMath::Clamp(double(Coherent.Wetness),0.,1.),0.,0.);
+    const auto Height=[&](double X,double Y)->std::optional<double>{
+        double H=0.;const FVector At=Pose.TransformPosition(FVector(X*100.,Y*100.,0.));
+        if(!SampleGround(At,H,Coherent.ServerSeconds,nullptr)||!FMath::IsFinite(H))return {};
+        return H*.01;
+    };
+    // A drifting core retains the properties of its origin. Observer shade
+    // still controls local shelter but cannot suddenly extinguish the core.
+    const auto Sunward=Pose.InverseTransformVectorNoScale(-FRotator(-Coherent.Climate.Elevation,Coherent.Climate.Yaw,0.).Vector());
+    const auto SourceHeat=[&](double X,double Y){
+        double shade=0.;if(Valley&&Canopy)if(const auto Floor=Canopy->At(*Valley,X,Y))shade=FMath::Clamp(Floor->Shade,0.,1.);
+        const auto G=Atmosphere::GroundGradient({X,Y,0.},Height);
+        const double aspect=G.Valid?Atmosphere::SourceInsolation({Sunward.X,Sunward.Y,Sunward.Z},G.X,G.Y):1.;
+        // Rain is spatially varying; sample it at the source rather than
+        // suppressing an entire moving core when its observer enters a shower.
+        const auto SourceWorld=Pose.TransformPosition(FVector(X*100.,Y*100.,0.));
+        const double WetAir=FMath::Clamp(double(RainAt(SourceWorld,Coherent.ServerSeconds)),0.,1.);
+        return (1.-.8*shade)*aspect*(1.-WetAir);
+    };
+    auto Out=Atmosphere::Sample(q,Height,SourceHeat);
+    if(Out.Valid){Out.Wind=Velocity(Pose.TransformVectorNoScale(FVector(Out.Wind.x,Out.Wind.y,Out.Wind.z)));Out.ReferenceWind=Velocity(Pose.TransformVectorNoScale(FVector(Out.ReferenceWind.x,Out.ReferenceWind.y,Out.ReferenceWind.z)));Out.Position=Metres(WorldPosition);if(Out.PrimaryThermalId)Out.PrimaryThermalCenterM=Metres(Pose.TransformPosition(FVector(100.*Out.PrimaryThermalCenterM.x,100.*Out.PrimaryThermalCenterM.y,100.*Out.PrimaryThermalCenterM.z)));}
+    return Out;
+}

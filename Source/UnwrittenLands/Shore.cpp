@@ -22,6 +22,7 @@
 
 void AHorizonController::ClientReturnToShore_Implementation(bool Nearby)
 {
+    ++ShoreRecoverySerial;
     if (FieldTrial() && GetPawn())
         if (auto* Kit=GetPawn()->FindComponentByClass<UFieldCamera>()) Kit->Interrupt();
     if (auto* Gaze=UFreeGazeCamera::Find(this)) Gaze->Discontinuity();

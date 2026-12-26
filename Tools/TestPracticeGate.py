@@ -8,7 +8,7 @@ from unittest.mock import Mock,patch
 import Retention
 import PracticeQualification as Q
 JOB={"id":42,"sha":"a"*40}
-NAMES=["KestrelCruise","KestrelFlare","KestrelNatural","KestrelBank","KestrelWearable","KestrelMouse","MaterialWrite","MaterialRead","KestrelFlight","KestrelLowJump","QuartermasterBank","QuartermasterResume","ArtisanBasket","ArtisanResume"]
+NAMES=["KestrelAtmosphere","KestrelCruise","KestrelFlare","KestrelNatural","KestrelBank","KestrelWearable","KestrelMouse","MaterialWrite","MaterialRead","KestrelFlight","KestrelLowJump","QuartermasterBank","QuartermasterResume","ArtisanBasket","ArtisanResume"]
 def receipt(names=NAMES,sha=JOB["sha"],statuses=None):
     return {"id":42,"sha":sha,"results":[{"name":n,"status":s,"exit":0,"token":next((x[3] for x in Q.PLANS if x[0]==n),""),**({"natural_landing_verified":True,"natural_landing":{"candidate":1,"range_m":154.16,"airborne_seconds":13.54,"loaded_seconds":12.84,"rejected_attempts":1,"rescued_attempts":1,"unassisted":True}} if n=="KestrelNatural" else {})} for n,s in zip(names,statuses or ["pass"]*len(names))]}
 class GateProof(unittest.TestCase):
@@ -39,11 +39,11 @@ class GateProof(unittest.TestCase):
         self.assertFalse(Q.natural_landing_verified(log(start,land.replace("154.16","4.07"),passed)))
         self.assertFalse(Q.natural_landing_verified(log(start,land.replace("154.16","9"*400),passed)))
         self.assertFalse(Q.natural_landing_verified(log(start,land,passed,passed)))
-        proof=receipt();proof["results"][2].pop("natural_landing_verified")
+        proof=receipt();next(r for r in proof["results"] if r["name"]=="KestrelNatural").pop("natural_landing_verified")
         self.assertFalse(Q.proof_passed(JOB,proof))
-        proof=receipt();proof["results"][2]["natural_landing"]["range_m"]=4.07
+        proof=receipt();next(r for r in proof["results"] if r["name"]=="KestrelNatural")["natural_landing"]["range_m"]=4.07
         self.assertFalse(Q.proof_passed(JOB,proof))
-        proof=receipt();proof["results"][2]["natural_landing"]["unassisted"]=False
+        proof=receipt();next(r for r in proof["results"] if r["name"]=="KestrelNatural")["natural_landing"]["unassisted"]=False
         self.assertFalse(Q.proof_passed(JOB,proof))
     def test_natural_landing_receipt_contains_measured_trial(self):
         log="\n".join((
@@ -77,6 +77,16 @@ class GateProof(unittest.TestCase):
             (slot/"foreign.txt").write_text("unverified")
             with self.assertRaisesRegex(RuntimeError,"manifest"):
                 Q.qualify_staged(JOB,P)
+    def test_stall_witness_uses_distinct_real_released_inputs(self):
+        log="LIVING_STALL_WITNESS turn=1 release=1 bank_release=1 after_s=5.2 zero_s=0.05 alpha_max=24.2 bank_max=22.5 recovery_s=3.5 vertical_air=0.7 range_m=69.2\nLIVING_STALL_RECOVERY PASS"
+        m=Q.stall_witness(log,True)
+        self.assertIsNotNone(m)
+        self.assertTrue(Q.valid_stall_receipt({"stall_witness":m},True))
+        self.assertIsNone(Q.stall_witness(log,False))
+        for old,new in (("release=1","release=0"),("bank_max=22.5","bank_max=1.0"),("zero_s=0.05","zero_s=0.8"),("vertical_air=0.7","vertical_air=0.0")):
+            self.assertIsNone(Q.stall_witness(log.replace(old,new),True))
+        self.assertEqual(len(Q.plans_for({**JOB,"stall_witness_gate":True})),len(Q.PLANS)+2)
+        self.assertFalse(Q.proof_passed({**JOB,"stall_witness_gate":True},receipt()))
     def test_canonical_package_checks_before_latest_publish(self):
         from pathlib import Path
         s=Path(__file__).with_name("Package.py").read_text(encoding="utf8")

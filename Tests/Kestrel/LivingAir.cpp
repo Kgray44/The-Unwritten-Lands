@@ -15,6 +15,7 @@ int main(){
     auto center=SampleAir(A,{10,0,50},true,{&t,1});
     auto apart=SampleAir(A,{300,0,50},true,{&t,1});
     Check(center.Valid&&center.Wind.z>apart.Wind.z,"finite rising core");
+    Check(center.PrimaryThermalId==4&&center.PrimaryCenterM.x==10&&center.PrimaryAgeS==10&&center.PrimaryRadiusM==30&&!apart.PrimaryThermalId,"stable moving core identity and provenance");
     Check(!SampleAir(A,{0,0,0},false,{}).Valid,"unavailable air is explicit");
     auto c=Coverage({30,4,-10},8,1.2,1.5,80,10);
     Check(c.Valid&&c.ForwardM>=30*1.2+8&&c.TimeToGroundS==8,"descent readiness");

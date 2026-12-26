@@ -18,7 +18,7 @@ struct Thermal
     std::uint64_t Id=0;Vec OriginM{},DriftMs{};
     double Start=0,LifetimeS=0,RadiusM=0,HeightM=0,PeakMs=0;
 };
-struct AirResult{bool Valid=false;Vec Wind{};double RidgeMs=0,ThermalMs=0;};
+struct AirResult{bool Valid=false;Vec Wind{};double RidgeMs=0,ThermalMs=0;std::uint64_t PrimaryThermalId=0;Vec PrimaryCenterM{};double PrimaryRadiusM=0,PrimaryAgeS=0,PrimaryContributionMs=0;};
 inline AirResult SampleAir(const AirFacts& A,Vec P,bool Current,std::span<const Thermal> Thermals)
 {
     const auto In=[](double V,double L,double H){return std::isfinite(V)&&V>=L&&V<=H;};
@@ -42,7 +42,9 @@ inline AirResult SampleAir(const AirFacts& A,Vec P,bool Current,std::span<const 
         const auto Core=std::exp(-Dist*Dist);
         const auto Ring=.15*std::exp(-std::pow((Dist-1.7)/.55,2));
         const auto Edge=1-Smooth01((Dist-2.5)/.5);
-        R.ThermalMs+=T.PeakMs*A.Heating*Life*Vertical*Edge*(Core-Ring);
+        const double contribution=T.PeakMs*A.Heating*Life*Vertical*Edge*(Core-Ring);
+        R.ThermalMs+=contribution;
+        if(contribution>R.PrimaryContributionMs){R.PrimaryThermalId=T.Id;R.PrimaryCenterM=Center;R.PrimaryRadiusM=T.RadiusM;R.PrimaryAgeS=Age;R.PrimaryContributionMs=contribution;}
     }
     R.ThermalMs=std::clamp(R.ThermalMs,-4.,8.);
     R.Wind.z=std::clamp(R.RidgeMs+R.ThermalMs,-8.,10.);return R;

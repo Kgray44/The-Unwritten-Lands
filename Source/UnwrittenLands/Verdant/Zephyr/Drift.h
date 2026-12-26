@@ -33,6 +33,10 @@ struct Breeze
 {
     V Wind{};
     double Gust{},Rain{},Wet{};
+    // Local shared atmospheric vertical velocity, sampled once for this
+    // visible particle batch. Zero preserves the legacy path when unavailable.
+    double VerticalMs{};
+    V VerticalOrigin{};
 };
 
 enum class Kind { Maple, Birch, Needle, Samara, Twig, Drop, Tuft, Pollen, Dust, Grit, Gnat, Bee };
@@ -205,6 +209,21 @@ inline double LeeWind(double speed,double shelter)
     return speed*(1.-.72*std::clamp(shelter,0.,1.));
 }
 
+inline double SharedVerticalDrift(const Flake& f,const Breeze& air)
+{
+    if(f.State!=Phase::Air||!std::isfinite(air.VerticalMs))return 0.;
+    double response=0.;
+    switch(f.Type){case Kind::Dust:case Kind::Pollen:response=1.;break;
+        case Kind::Tuft:response=.95;break;case Kind::Samara:response=.82;break;
+        case Kind::Maple:case Kind::Birch:response=.65;break;case Kind::Needle:response=.35;break;
+        default:return 0.;}
+    // Avoid pretending the camera's sample describes a distant core. Only
+    // cue nearby real material; farther particles retain their own dynamics.
+    const double distance=(f.P-air.VerticalOrigin).Squared();
+    if(!std::isfinite(distance)||distance>=100.)return 0.;
+    return std::clamp(air.VerticalMs,-4.5,4.5)*response*(1.-Coast::Ramp(25.,100.,distance));
+}
+
 inline void Move(Flake& f,Breeze air,double dt)
 {
     f.Age+=dt;
@@ -272,7 +291,7 @@ inline void Move(Flake& f,Breeze air,double dt)
             const double carry=grit ? .23 : tuft ? .21 : f.Type==Kind::Dust ? .15 : .24;
             const double cross=grit ? 0. : (.028+.049*air.Gust)*std::cos(phase*.79+f.PhaseRad);
             const V side{-air.Wind.Y,air.Wind.X,0.};
-            const V target=(air.Wind*(carry*(.65+air.Gust))+side*cross)*LeeWind(1.,f.Shelter)+V{0.,0.,lift};
+            const V target=(air.Wind*(carry*(.65+air.Gust))+side*cross)*LeeWind(1.,f.Shelter)+V{0.,0.,lift+SharedVerticalDrift(f,air)};
             f.Velocity=f.Velocity+(target-f.Velocity)*(1.-std::exp(-dt*(tuft ? 3.8 : 5.)));
         }
         if (f.Type!=Kind::Bee) f.Angle+=dt*(1.+f.Tint*3.);
@@ -285,7 +304,7 @@ inline void Move(Flake& f,Breeze air,double dt)
         const double fall=(needle ? 1.98 : seed ? .81 : 1.21+.22*swing)*(1.+.3*air.Rain);
         const double carry=(needle ? .14 : seed ? .41 : .24)*(.58+.81*air.Gust);
         const V across{-air.Wind.Y,air.Wind.X,0.};
-        const V target=air.Wind*carry+across*(.087*swing)+V{0.,0.,-fall};
+        const V target=air.Wind*carry+across*(.087*swing)+V{0.,0.,-fall+SharedVerticalDrift(f,air)};
         f.Velocity=f.Velocity+(target-f.Velocity)*(1.-std::exp(-dt*(f.Lifted ? 4. : 6.)));
         f.Angle+=dt*(seed ? 19. : 1.6+2.5*swing)*(f.Tint>.5 ? 1. : -1.);
     }

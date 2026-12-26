@@ -19,7 +19,7 @@ struct MovementState
     Session Equipment{};
     Attitude Wing{};
     std::uint64_t LastFrame=0;
-    double NextSeconds=0;
+    double NextSeconds=0,RecoveryRemaining=0;
 };
 struct MovementProposal
 {
@@ -37,7 +37,10 @@ inline MovementProposal ProposeMovement(const Rig& R,const MovementState& S,cons
     auto N=S;
     if(!StepDeployment(N.Equipment,R,F.Delta,F.Allowed))return {};
     const auto V=F.VelocityCmS*.01;
-    N.Wing=Control(R,N.Wing,V,F.WindMs,F.Input,F.Delta);
+    auto Input=F.Input;
+    N.RecoveryRemaining=Input.RecoverStall?StallRecoveryMemory(R,N.Wing,V-F.WindMs,F.Density,S.RecoveryRemaining,F.Delta):0.;
+    Input.RecoveryAssist=N.RecoveryRemaining;
+    N.Wing=Control(R,N.Wing,V,F.WindMs,Input,F.Delta,F.Density);
     const auto Aero=Forces(R,V,F.WindMs,F.Density,N.Wing,N.Equipment.Open,F.Input.FlapDrag);
     if(!Aero.Valid)return {};
     N.LastFrame=F.Frame;N.NextSeconds=F.Seconds+F.Delta;

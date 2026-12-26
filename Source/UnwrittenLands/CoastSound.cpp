@@ -1,4 +1,6 @@
 #include "Horizon.h"
+#include "Atmosphere/WindAudio.h"
+#include "Kestrel/KestrelPractice.h"
 #include "CoastField.h"
 #include "Verdant/CreekTone.h"
 #include "CoastGust.h"
@@ -446,7 +448,15 @@ void AHorizonController::Listen(ACharacter* Walker, float Delta)
     PoolTone+=Fade*((Surface.Valid ? 1.f : 0.f)-PoolTone);
     const float WindGain=(RegionalMix || TimberMix) ? WindTransfer : 1.f-.24f*WoodTone;
     const float Shelter=Exposure*WindGain;
-    WindLevel=FMath::Lerp(WindLevel,Shelter*Speed*(.48f+.52f*Gust),1.f-FMath::Exp(-Dt/.35f));
+    float WindTarget=Shelter*Speed*(.48f+.52f*Gust);
+    // The existing listener cadence/smoothing owns the sound. The glider
+    // readout already contains air-relative speed from the shared solved field;
+    // no second atmosphere query or physical gust multiplier is introduced.
+    if(!AtView)if(const auto* Glider=Walker->FindComponentByClass<UKestrelPractice>()){
+        const auto Flight=Glider->FieldReadout();
+        WindTarget=float(Atmosphere::FlightWindVoice(WindTarget,Flight.AirspeedMs,Flight.Mode==Kestrel::ReadoutMode::Flying));
+    }
+    WindLevel=FMath::Lerp(WindLevel,WindTarget,1.f-FMath::Exp(-Dt/.35f));
     // Use the actual rising swash close to shore. Let the wash outlast
     // a retreating wave without playing the same pulse on dry inland banks.
     const float Strike=Surface.Valid && !Surface.IsCreek && Surface.HasSwell ?

@@ -23,5 +23,10 @@ int main(){
     S.Mode=Phase::Loaded;S.Open=1;
     Check(FlightReadout(true,S,1,true,NAN,0,0).Mode==ReadoutMode::Hidden,"bad observation never drawn");
     Check(FlightReadout(true,S,1,false,16,0,600).Mode==ReadoutMode::Hidden,"inconsistent grounded loaded state hidden");
+    auto rig=StockRig();auto safe=StallMargin(rig,20,1.2,0,.1,false);
+    auto turn=StallMargin(rig,10,1.2,.7,.23,false),straight=StallMargin(rig,10,1.2,0,.23,false);
+    Check(safe.Valid&&safe.Risk<.2&&turn.LimitMs>straight.LimitMs&&turn.Risk>=straight.Risk,"stall margin follows actual airspeed and bank load");
+    Check(StallMargin(rig,25,1.2,0,.5,true).Stalled&&StallMargin(rig,25,1.2,0,.5,true).Risk==1.,"actual stall red even at high speed");
+    Check(!StallMargin(rig,NAN,1.2,0,0,false).Valid,"invalid samples not drawn");
     std::puts("Flight cues: actual motion phase, active telemetry, folding and stale-data safeguards passed.");
 }
