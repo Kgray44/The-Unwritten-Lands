@@ -186,6 +186,8 @@ inline bool ProjectEnabled(const UWorld* World)
     const bool CanonicalDiagnostic=FParse::Param(Args,TEXT("StudioHanamiCanonicalEye"));
     const bool MappedDiagnostic=FParse::Value(Args,TEXT("StudioHanamiMappedPigment="),MappedValue);
     const bool HabitatMosaic=FParse::Param(Args,TEXT("StudioHanamiHabitatMosaic")),HabitatDuff=FParse::Param(Args,TEXT("StudioHanamiHabitatDuff"));
+    FString MeadowValue;const bool MeadowSurface=FParse::Value(Args,TEXT("StudioHanamiMeadowSurface="),MeadowValue);
+    if((FParse::Param(Args,TEXT("StudioHanamiMeadowSurface"))&&!MeadowSurface)||(MeadowSurface&&(!HabitatMosaic||HabitatDuff||!MappedDiagnostic||(MeadowValue!=TEXT("control")&&MeadowValue!=TEXT("candidate")))))return false;
     if(FParse::Value(Args,TEXT("StudioHanamiHabitatMosaic="),OpticalValue)||FParse::Value(Args,TEXT("StudioHanamiHabitatDuff="),OpticalValue)||(HabitatMosaic&&!MappedDiagnostic)||(HabitatDuff&&!HabitatMosaic))return false;
     if(FParse::Value(Args,TEXT("StudioHanamiCanonicalEye="),OpticalValue)||
        (FParse::Param(Args,TEXT("StudioHanamiMappedPigment"))&&!MappedDiagnostic))return false;
@@ -268,7 +270,7 @@ inline bool LocalPreviewCommandScope()
 #if UE_BUILD_DEVELOPMENT
     if(PveGapSurveyRequested()||OakCohortRequested()||HanamiYoshinoRequested())return false;
     const TCHAR* NewArgs=FCommandLine::Get();FString NewValue;
-    for(const TCHAR* Flag:{TEXT("StudioHanamiDecorativeCloverPocketTrial"),TEXT("StudioYoungGrowthTrial"),TEXT("StudioHanamiUnderstoryGuildTrial"),TEXT("StudioHanamiBeachRoseTrial"),TEXT("StudioHanamiFrameAttribution"),TEXT("StudioHanamiMappedPigment"),TEXT("StudioHanamiCanonicalEye"),TEXT("StudioHanamiHabitatMosaic"),TEXT("StudioHanamiHabitatDuff")})
+    for(const TCHAR* Flag:{TEXT("StudioHanamiDecorativeCloverPocketTrial"),TEXT("StudioYoungGrowthTrial"),TEXT("StudioHanamiUnderstoryGuildTrial"),TEXT("StudioHanamiBeachRoseTrial"),TEXT("StudioHanamiFrameAttribution"),TEXT("StudioHanamiMappedPigment"),TEXT("StudioHanamiCanonicalEye"),TEXT("StudioHanamiHabitatMosaic"),TEXT("StudioHanamiHabitatDuff"),TEXT("StudioHanamiMeadowSurface")})
         if(FParse::Param(NewArgs,Flag)||FParse::Value(NewArgs,*(FString(Flag)+TEXT("=")),NewValue))return false;
     if(HanamiAttendedPreviewRequested()||RiverRockDryRequested()||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiMeadowEcotone")))return false;
     if(FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiSourceStudy")))return false;
