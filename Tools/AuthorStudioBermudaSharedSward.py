@@ -1,7 +1,8 @@
 """Run only in an explicitly admitted separate UE editor source stage.
 Duplicate one private material; original meshes, WPO and source textures untouched."""
 from pathlib import Path
-import hashlib,json,os,importlib.util
+import hashlib,json,os,sys
+sys.path.insert(0,str(Path(__file__).resolve().parent))
 from StudioBermudaSharedSeatAtlas import HLSL
 ORIGINAL="/Game/Foundry/StudioMeadowPrototype/BermudaPatch/MediumSward/M_BermudaMediumSwardRootWind"
 DERIV="/Game/Foundry/StudioMeadowPrototype/BermudaPatch/MediumSward/M_BermudaSharedSeatAtlas"
