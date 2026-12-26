@@ -369,10 +369,10 @@ bool FStudioSharedSward::StripWitness(const AActor& Owner,UPrimitiveComponent& S
         }
         G::Clearance Clear(Plants,Metrics);const auto* CenterPlan=S.Near.Find(Key);
         for(const auto& V:Pair.Value){
-            const double X=V.P.X,Y=V.P.Y;const auto H=Sample(X,Y);double Contact=-1.;
+            const double X=V.P.X,Y=V.P.Y;const auto H=Sample(X,Y);double Contact=-1.;FVector GroundWorld=FVector::ZeroVector;
             if(H.Valid&&std::isfinite(H.HeightM)){
                 const FVector Floor=Owner.GetActorTransform().TransformPosition(FVector(X*100.,Y*100.,H.HeightM*100.));FHitResult Hit;
-                if(Surface.LineTraceComponent(Hit,Floor+FVector(0,0,200.),Floor-FVector(0,0,200.),FCollisionQueryParams::DefaultQueryParam)&&Hit.GetComponent()==&Surface){Contact=FVector::Dist(Floor,Hit.ImpactPoint);++Rays;}
+                if(Surface.LineTraceComponent(Hit,Floor+FVector(0,0,200.),Floor-FVector(0,0,200.),FCollisionQueryParams::DefaultQueryParam)&&Hit.GetComponent()==&Surface){Contact=FVector::Dist(Floor,Hit.ImpactPoint);GroundWorld=Hit.ImpactPoint;++Rays;}
             }
             const bool KnownPoint=Complete&&CenterPlan&&H.Valid&&Contact>=0.&&Contact<=1.5;
             if(!KnownPoint){++Unknown;UE_LOG(LogTemp,Display,TEXT("STUDIO_MEADOW_STRIP_SAMPLE station=%d bin=%u sample=%u x_m=%.9f y_m=%.9f known=0 halo=%d valid=%d contact_cm=%.9f"),Station,V.Bin,V.Sub,X,Y,int32(Complete),int32(H.Valid),Contact);continue;}
@@ -387,8 +387,8 @@ bool FStudioSharedSward::StripWitness(const AActor& Owner,UPrimitiveComponent& S
             const bool Broad=Metrics.HanamiBroadField&&Metrics.HanamiMeadowEcotone&&Metrics.HanamiMeadowIrregular&&Metrics.HanamiMeadowV9&&Metrics.CC0Production&&B::PilotTile(Key.X,Key.Y,Metrics.HanamiBroadFieldX,Metrics.HanamiBroadFieldY)&&Parent&&A::Safe(H,.40,1.4)&&BroadScore>=E::OpenMinimumOpportunity;
             AtlasOpportunity[V.Bin]+=Atlas;BroadOpportunity[V.Bin]+=Broad;Wet[V.Bin]+=!Dry;Shade[V.Bin]+=Dry&&Light<G::MinLight;
             PhysicalReject[V.Bin]+=Dry&&Light>=G::MinLight&&!AtlasHabitat;ClearanceReject[V.Bin]+=AtlasHabitat&&!CenterClear;
-            UE_LOG(LogTemp,Display,TEXT("STUDIO_MEADOW_STRIP_SAMPLE station=%d bin=%u sample=%u x_m=%.9f y_m=%.9f known=1 halo=1 valid=1 contact_cm=%.9f wet=%d channel=%d depth_m=%.9f slope=%.9f rock=%.9f moisture=%.9f exposure=%.9f canopy=%.9f crown_light=%.9f patch=%.9f map_active=%d map_grass=%.9f atlas_habitat=%d atlas_center_clear=%d atlas_heel_center_clear=%d atlas_discover_eligible=%d broad_opportunity=%.9f broad_parent=%d broad_center_eligible=%d full_blade_seat=0 optical=0"),
-                Station,V.Bin,V.Sub,X,Y,Contact,int32(H.Wet),int32(H.Channel),H.WaterDepthM,H.Slope,H.RockPotential,H.Moisture,H.Exposure,H.CanopyPotential,Light,Patch,int32(H.Biome.Active),H.Biome.Grass,int32(AtlasHabitat),int32(CenterClear),int32(HeelClear),int32(Atlas),BroadScore,int32(Parent),int32(Broad));
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_MEADOW_STRIP_SAMPLE station=%d bin=%u sample=%u x_m=%.9f y_m=%.9f known=1 halo=1 valid=1 contact_cm=%.9f height_m=%.9f ground_world_cm=%.9f,%.9f,%.9f wet=%d channel=%d depth_m=%.9f slope=%.9f rock=%.9f moisture=%.9f exposure=%.9f canopy=%.9f crown_light=%.9f patch=%.9f map_active=%d map_grass=%.9f atlas_habitat=%d atlas_center_clear=%d atlas_heel_center_clear=%d atlas_discover_eligible=%d broad_opportunity=%.9f broad_parent=%d broad_center_eligible=%d full_blade_seat=0 optical=0"),
+                Station,V.Bin,V.Sub,X,Y,Contact,H.HeightM,GroundWorld.X,GroundWorld.Y,GroundWorld.Z,int32(H.Wet),int32(H.Channel),H.WaterDepthM,H.Slope,H.RockPotential,H.Moisture,H.Exposure,H.CanopyPotential,Light,Patch,int32(H.Biome.Active),H.Biome.Grass,int32(AtlasHabitat),int32(CenterClear),int32(HeelClear),int32(Atlas),BroadScore,int32(Parent),int32(Broad));
         }
     }
     // Native HISM custom data, transforms, exact actual GPU rows and root
@@ -414,7 +414,8 @@ bool FStudioSharedSward::StripWitness(const AActor& Owner,UPrimitiveComponent& S
     for(unsigned I=0;I<D::Bins;++I){
         const auto& R=Stock[I];UE_LOG(LogTemp,Display,TEXT("STUDIO_MEADOW_STRIP_BIN station=%d bin=%u known=%u samples=4 sample_area_m2=%.9f atlas_discover_eligible=%u broad_center_eligible=%u wet=%u shade=%u physical_reject=%u clearance_reject=%u ordinary_or_v9=%u broad=%u habitat_recovery=%u horizon=%u atlas_blades=%u raw_source_projection_known_sum_m2=%.9f raw_projection_unknown=%u native_aabb_envelope_known_sum_m2=%.9f envelope_unknown=%u root_centred_unclipped_sum=1 optical=0"),Station,I,Known[I],Area,AtlasOpportunity[I],BroadOpportunity[I],Wet[I],Shade[I],PhysicalReject[I],ClearanceReject[I],R.Counts[0],R.Counts[1],R.Counts[2],R.Counts[3],R.Counts[4],R.RawProjectionKnownSum,R.RawProjectionUnknown,R.EnvelopeKnownSum,R.EnvelopeUnknown);
     }
-    UE_LOG(LogTemp,Display,TEXT("STUDIO_MEADOW_STRIP_COMPLETE station=%d frame=%llu station_m=%.9f,%.9f start_m=%.9f,%.9f end_m=%.9f,%.9f length_m=%.9f width_m=1 bins=16 samples=64 ground_rays=%u unknown_samples=%u ordinary_complete=%d records=%u bytes=%d root_file=%s sha1=%s actual_committed=1 fixed_route=1 raster_frame_claim=0 optical=0 release=0"),Station,GFrameCounter,StationM.X,StationM.Y,Strip.Start.X,Strip.Start.Y,Strip.End.X,Strip.End.Y,Strip.LengthM,Rays,Unknown,int32(OrdinaryComplete),unsigned(Roots.size()),Readback.Num(),*Name,*SHA);
+    const FTransform OwnerPose=Owner.GetActorTransform();const FVector Origin=OwnerPose.GetLocation(),Scale=OwnerPose.GetScale3D();const FQuat Rotation=OwnerPose.GetRotation();
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_MEADOW_STRIP_COMPLETE station=%d frame=%llu station_m=%.9f,%.9f start_m=%.9f,%.9f end_m=%.9f,%.9f length_m=%.9f width_m=1 bins=16 samples=64 ground_rays=%u unknown_samples=%u ordinary_complete=%d records=%u bytes=%d root_file=%s sha1=%s actual_committed=1 fixed_route=1 actor_origin_cm=%.9f,%.9f,%.9f actor_quat=%.12f,%.12f,%.12f,%.12f actor_scale=%.9f,%.9f,%.9f raster_frame_claim=0 optical=0 release=0"),Station,GFrameCounter,StationM.X,StationM.Y,Strip.Start.X,Strip.Start.Y,Strip.End.X,Strip.End.Y,Strip.LengthM,Rays,Unknown,int32(OrdinaryComplete),unsigned(Roots.size()),Readback.Num(),*Name,*SHA,Origin.X,Origin.Y,Origin.Z,Rotation.X,Rotation.Y,Rotation.Z,Rotation.W,Scale.X,Scale.Y,Scale.Z);
     return true;
 }
 void FStudioSharedSward::End(AActor& Owner){
