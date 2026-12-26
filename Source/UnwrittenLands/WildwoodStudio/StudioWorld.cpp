@@ -971,19 +971,23 @@ bool AIsland::BuildStudio()
     // One mapped ecology sample per 4m lattice node, not per fine vertex.
     // This is authored habitat potential, never measured visible canopy.
     constexpr int32 PigmentGrid=129;
-    TArray<FVector2D> PigmentSamples;int32 PigmentDryNodes=0,PigmentPositiveVertices=0;
+    TArray<FVector2D> PigmentSamples,LitterSamples,MapLitterUV;int32 PigmentDryNodes=0,PigmentPositiveVertices=0;
+    const int32 LitterCoatArm=WildwoodStudio::HanamiLitterCoatArm(FCommandLine::Get());
+    if(LitterCoatArm>=0){if(MappedPigmentArm!=1)return false;LitterSamples.SetNum(PigmentGrid*PigmentGrid);MapLitterUV.Reserve(Count);}
     if(MappedPigmentArm>=0){
         if(!Run.Biome.Active()||Spec.HalfExtentM!=256.||!Run.HanamiWalk.Found)return false;
         PigmentSamples.SetNum(PigmentGrid*PigmentGrid);MapPigmentUV.Reserve(Count);
         for(int32 Y=0;Y<PigmentGrid;++Y)for(int32 X=0;X<PigmentGrid;++X){
             const auto Site=PopulationSite(Run,X*4.-256.,Y*4.-256.);
-            FVector2D Data=FVector2D::ZeroVector;
+            FVector2D Data=FVector2D::ZeroVector,LitterData=FVector2D::ZeroVector;
             if(Site.Valid&&Site.Biome.Active&&!Site.Wet&&!Site.Channel&&Site.WaterDepthM<=.001){
                 if(!FMath::IsFinite(Site.Biome.HanamiFloor)||!FMath::IsFinite(Site.Biome.Grass))return false;
                 Data=FVector2D(FMath::Clamp(Site.Biome.HanamiFloor,0.,1.),FMath::Clamp(Site.Biome.Grass,0.,1.));
+                if(LitterCoatArm>=0){if(!FMath::IsFinite(Site.Biome.Litter)||!FMath::IsFinite(Site.CanopyPotential))return false;
+                    LitterData=FVector2D(FMath::Clamp(Site.Biome.Litter,0.,1.),FMath::Clamp(Site.CanopyPotential,0.,1.));}
                 ++PigmentDryNodes;
             }
-            PigmentSamples[Y*PigmentGrid+X]=Data;
+            PigmentSamples[Y*PigmentGrid+X]=Data;if(LitterCoatArm>=0)LitterSamples[Y*PigmentGrid+X]=LitterData;
         }
     }
     for(const auto& V:MeshVertices)
@@ -998,6 +1002,8 @@ bool AIsland::BuildStudio()
             const FVector2D Pigment=V.Channel||V.WaterM>V.HeightM+.001f?FVector2D::ZeroVector:FMath::Lerp(LerpAt(IY),LerpAt(IY+1),GY-IY);
             if(Pigment.X>.01)++PigmentPositiveVertices;
             MapPigmentUV.Add(Pigment);
+            if(LitterCoatArm>=0){const auto At=[&](int32 Y){return FMath::Lerp(LitterSamples[Y*PigmentGrid+IX],LitterSamples[Y*PigmentGrid+IX+1],GX-IX);};
+                MapLitterUV.Add(V.Channel||V.WaterM>V.HeightM+.001f?FVector2D::ZeroVector:FMath::Lerp(At(IY),At(IY+1),GY-IY));}
         }
         // Original scan material receives authored neutral vertex color; only our explicit layered trial consumes ecology RGBA.
         Colors.Add(LayeredGround?FLinearColor(V.Moisture,V.Canopy,V.Rock,V.Exposure):FLinearColor::White);
@@ -1032,7 +1038,7 @@ bool AIsland::BuildStudio()
     Digest=(uint32(Bytes[0])<<24)|(uint32(Bytes[1])<<16)|(uint32(Bytes[2])<<8)|uint32(Bytes[3]);
     if(RockShelfTrial)UE_LOG(LogTemp,Display,TEXT("STUDIO_ROCK_SHELF_REVISION revision=%u geometry_digest=%08x max_added_relief_m=.24 physical_geometry=1 distinct_revision=1"),Spec.Version,Digest);
     const double CollisionStarted=FPlatformTime::Seconds();
-    Surface->CreateMeshSection_LinearColor(0,Pos,Triangles,Normals,UV,Metres,MapPigmentUV,{},Colors,Tangents,true);
+    Surface->CreateMeshSection_LinearColor(0,Pos,Triangles,Normals,UV,Metres,MapPigmentUV,MapLitterUV,Colors,Tangents,true);
     Surface->SetMaterial(0,ForestSoil);Surface->RegisterComponent();
     if(FParse::Param(FCommandLine::Get(),TEXT("StudioSlopeFaceWitness"))&&!WildwoodStudio::SlopeFaceWitness(Surface->GetProcMeshSection(0)))return false;
     if(!ValidateAdaptiveCollision(Run,Plan,*Surface))return false;
@@ -1043,6 +1049,19 @@ bool AIsland::BuildStudio()
     if(ForestHummockWitness||PreviewHummocks)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_FOREST_HUMMOCKS candidate=%d features=%llu raised=%llu lowered=%llu above_ten_cm=%llu below_five_cm=%llu protected_faces=%llu max_rise_m=%.6f max_cut_m=%.6f rms_m=%.6f max_added_face_grade=%.6f max_changed_face_grade=%.6f signed_volume_m3=%.6f fine_vertices=%llu mid_vertices=%llu coarse_vertices=%llu geometry_digest=%08x physical_shared_collision=1 fixed_world_mesh=1 topology_unchanged=1 actual_terrain_erosion_history=0 actual_root_cause=0 release=0"),
         int32(ForestHummockCandidate),uint64(ForestHummockStats.Features),uint64(ForestHummockStats.Raised),uint64(ForestHummockStats.Lowered),uint64(ForestHummockStats.AboveTenCm),uint64(ForestHummockStats.BelowFiveCm),uint64(ForestHummockStats.ProtectedFaces),ForestHummockStats.MaxRiseM,ForestHummockStats.MaxCutM,ForestHummockStats.RmsM,ForestHummockStats.MaxAddedGrade,ForestHummockStats.MaxChangedFaceGrade,ForestHummockStats.SignedVolumeM3,uint64(ForestHummockStats.ChangedByLargestEdge[0]),uint64(ForestHummockStats.ChangedByLargestEdge[1]),uint64(ForestHummockStats.ChangedByLargestEdge[2]),Digest);
     Soil=Surface->CreateDynamicMaterialInstance(0,ForestSoil);
+    if(LitterCoatArm>=0){
+        if(!Soil||MapLitterUV.Num()!=Count)return false;
+        Soil->SetScalarParameterValue(TEXT("StudioLitterCoatActive"),float(LitterCoatArm));
+        float Actual=-1.f;const auto* Sec=Surface->GetProcMeshSection(0);
+        if(!Sec||Sec->ProcVertexBuffer.Num()!=Count||!Soil->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioLitterCoatActive")),Actual)||Actual!=float(LitterCoatArm))return false;
+        int32 Exact=0,WetZero=0,DryPositive=0;
+        for(int32 i=0;i<Count;++i){const auto& V=MeshVertices[i];if(Sec->ProcVertexBuffer[i].UV3.Equals(MapLitterUV[i],.00001))++Exact;
+            if(V.Channel||V.WaterM>V.HeightM+.001f){if(!MapLitterUV[i].IsNearlyZero(.00001))return false;++WetZero;}
+            else if(MapLitterUV[i].X>.01)++DryPositive;}
+        if(Exact!=Count||WetZero<=0||DryPositive<=0)return false;
+        FSHA1 CoatHash;CoatHash.Update(reinterpret_cast<const uint8*>(MapLitterUV.GetData()),MapLitterUV.Num()*sizeof(FVector2D));CoatHash.Final();uint8 CoatBytes[20];CoatHash.GetHash(CoatBytes);
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LITTER_COAT arm=%d actual_scalar=%.0f uv3_exact=%d vertices=%d wet_zero=%d dry_positive=%d uv3_sha1=%s geometry_digest=%08x source=authored_litter_and_canopy_proposal same_pbr=1 geometry_unchanged=1 optical_cover=0 release=0"),LitterCoatArm,Actual,Exact,Count,WetZero,DryPositive,*BytesToHex(CoatBytes,20),Digest);
+    }
     if(MappedPigmentArm>=0){
         if(!Soil||MapPigmentUV.Num()!=Count||PigmentDryNodes<=0||PigmentPositiveVertices<=0)return false;
         Soil->SetScalarParameterValue(TEXT("StudioMappedPigmentActive"),float(MappedPigmentArm));
