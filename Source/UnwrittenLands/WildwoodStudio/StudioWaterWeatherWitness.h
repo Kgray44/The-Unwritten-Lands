@@ -1,6 +1,7 @@
 #pragma once
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "CoreMinimal.h"
+#include "StudioMappedWaveNative.h"
 #include "Engine/World.h"
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
@@ -12,6 +13,7 @@ namespace WildwoodStudio::WaterWeatherWitness {
 // is never modified. Caller additionally verifies actual StudioRun owner.
 inline TOptional<FVector2D> FixedWind(const UWorld* World,bool Authority){
     if(!World||!World->IsGameWorld()||World->GetNetMode()!=NM_Standalone||!Authority||!FApp::IsUnattended()||IsRunningCommandlet())return {};
+    if(MappedWaveNative::Scope(World,Authority))return FVector2D(3.,1.);
     static const TOptional<FVector2D> Approved=[]()->TOptional<FVector2D>{
         const auto* Args=FCommandLine::Get();
         for(const TCHAR* Required:{TEXT("game"),TEXT("unattended"),TEXT("RenderOffscreen"),TEXT("WaymarkTest"),TEXT("WayfinderReview"),TEXT("WildwoodStudioProject"),TEXT("WildwoodStudioCoverage"),TEXT("StudioWaterWeatherWitness"),TEXT("SaveToUserDir")})

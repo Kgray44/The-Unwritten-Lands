@@ -50,6 +50,11 @@ inline bool HanamiPreview02LushGuildCandidate(){
     if(HanamiPreview02RichVisual())return true;
     static const bool Active=[](){FString Value;return FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPreview02LushGuild="),Value)&&Value==TEXT("candidate");}();return Active;
 }
+inline int32 HanamiPreview02MappedWaveArm(){
+    if(!HanamiPreview02Scope()||!FApp::IsUnattended())return 0;
+    static const int32 Arm=[](){FString V;if(!FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPreview02MappedWave="),V))return 0;
+        return V==TEXT("gust")?1:V==TEXT("steady")?2:0;}();return Arm;
+}
 inline bool HanamiPreview02HorizonCandidate(){
     if(HanamiPreview02LandscapeArm()!=HanamiPreview02::LandscapeArm::Candidate||!FApp::IsUnattended())return false;
     if(HanamiPreview02RichVisual())return true;

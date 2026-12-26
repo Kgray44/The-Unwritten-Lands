@@ -14,8 +14,11 @@ class Contract(unittest.TestCase):
         self.assertIn("Coast::Air(float(P|Dir)",owner)
     def test_actual_arm_only_after_first_quiet(self):
         s=(R/"UI/WayfinderStudioCoverageReview.cpp").read_text()
-        self.assertLess(s.index("STUDIO_GUST_QUIET_FIRST"),s.index("GustFrontWitness::Arm("))
-        self.assertLess(s.index("GustFrontWitness::Arm("),s.index("WaterGustSeriesBegin",s.index("GustFrontWitness::Arm(")))
+        self.assertLess(s.index("STUDIO_GUST_QUIET_FIRST"),s.index("GustFrontWitness::Arm(",s.index("STUDIO_GUST_QUIET_FIRST")))
+        legacy=s.index("GustFrontWitness::Arm(",s.index("STUDIO_GUST_QUIET_FIRST"))
+        self.assertLess(legacy,s.index("WaterGustSeriesBegin",legacy))
+        mapped=s.index("WaveBaseline>=8&&Spin>=60.")
+        self.assertLess(mapped,s.index("GustFrontWitness::Arm(",mapped))
         route=(R/"WildwoodStudio/StudioRoute.h").read_text()
         self.assertIn('TEXT("StudioControlledGustFront")',route)
     def test_seeded_profile_and_strict_replay(self):
