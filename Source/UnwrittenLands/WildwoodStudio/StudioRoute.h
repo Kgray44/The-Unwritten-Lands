@@ -475,6 +475,8 @@ inline bool ProjectEnabled(const UWorld* World)
 }
 inline bool Visiting(const UWorld* World){
     if(!ProjectEnabled(World))return false;
+    if(HanamiPreview04Requested())return HanamiPreview04Owner()&&World->URL.HasOption(HanamiPreview04Option)&&!World->URL.HasOption(HanamiPreview02Option)&&!World->URL.HasOption(HanamiAttendedOption)&&!World->URL.HasOption(HanamiOption)&&!World->URL.HasOption(Option);
+    if(World->URL.HasOption(HanamiPreview04Option))return false;
     if(HanamiPreview02Requested())return HanamiPreview02Scope()&&World->URL.HasOption(HanamiPreview02Option)&&!World->URL.HasOption(HanamiAttendedOption)&&!World->URL.HasOption(HanamiOption)&&!World->URL.HasOption(Option);
     if(World->URL.HasOption(HanamiPreview02Option))return false;
     if(HanamiAttendedPreviewRequested())return HanamiAttendedPreviewCommandScope()&&World->URL.HasOption(HanamiAttendedOption)&&!World->URL.HasOption(HanamiOption)&&!World->URL.HasOption(Option);
@@ -488,7 +490,7 @@ inline double Preview02ClimateTime(const UWorld* World,bool Authority,double Liv
     return Authority&&HanamiPreview02SurveyScope()&&Visiting(World)?Preview02SurveyClimateSeconds:Live;
 }
 inline bool HanamiLocalAttendedCommandScope(){return HanamiPreview02Scope()||HanamiAttendedPreviewCommandScope();}
-inline const TCHAR* HanamiLocalVisitOption(){return HanamiPreview02Scope()?HanamiPreview02Option:HanamiAttendedPreviewCommandScope()?HanamiAttendedOption:HanamiOption;}
+inline const TCHAR* HanamiLocalVisitOption(){return HanamiPreview04Owner()?HanamiPreview04Option:HanamiPreview02Scope()?HanamiPreview02Option:HanamiAttendedPreviewCommandScope()?HanamiAttendedOption:HanamiOption;}
 inline bool HanamiAttendedPreviewEnabled(const UWorld* World){return HanamiLocalAttendedCommandScope()&&Visiting(World);}
 inline bool LocalPreviewRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioLocalPreviewV1"))||ReviewedV2Requested();}
 // Separate actual local playable policy. It never grants experimental flags,

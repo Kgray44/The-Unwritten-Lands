@@ -283,7 +283,7 @@ void SWayfinderMenu::BuildPage()
         if(WildwoodStudio::Visiting(Session->PC->GetWorld()))
         {
             const auto* Site=Session->Island();
-            Title=WildwoodStudio::HanamiAttendedPreviewEnabled(Session->PC->GetWorld())?TEXT("Hanami - Rosewater research preview"):WildwoodStudio::HanamiYoshinoCommandScope()?TEXT("Hanami - Rosewater first walk"):TEXT("Wildwood Studio");
+            Title=WildwoodStudio::HanamiPreview04Owner()?TEXT("Hanami - Rosewater feedback preview 04"):WildwoodStudio::HanamiAttendedPreviewEnabled(Session->PC->GetWorld())?TEXT("Hanami - Rosewater research preview"):WildwoodStudio::HanamiYoshinoCommandScope()?TEXT("Hanami - Rosewater first walk"):TEXT("Wildwood Studio");
             Detail=Site&&Site->Ready?TEXT("Independent procedural woodland. This studio visit never writes a journey."):TEXT("Studio terrain or artwork could not be admitted. Return safely to Windward.");
             if(Site&&Site->Ready&&Session->IsReady())Add(TEXT("Resume"),[this]{Session->HUD->CloseFieldMenu();});
             Add(TEXT("Return to Windward"),[this]{Ask(TEXT("Leave this independent studio visit? Earlier journeys stay intact."),
@@ -600,7 +600,7 @@ void SWayfinderMenu::BuildPage()
         WoodlandRow=Rows.Num();
         Add(TEXT("Wildwood"), [this]{ RunVisit(EWayfinderVisit::Wildwood); }, TEXT("Mixed forest"));
         if(WildwoodStudio::ProjectEnabled(Session->PC->GetWorld())&&WildwoodStudio::HanamiYoshinoCommandScope())
-            Add(WildwoodStudio::HanamiLocalAttendedCommandScope()?TEXT("Hanami - Rosewater"):TEXT("Hanami - Rosewater first walk"),[this]{Ask(TEXT("Visit the isolated flowering grove? This is a private qualification of the mapped Rosewater Hollow candidate, not a finished biome. The visit is not saved."),
+            Add(WildwoodStudio::HanamiPreview04Owner()?TEXT("Hanami - Rosewater Feedback Preview 04"):WildwoodStudio::HanamiLocalAttendedCommandScope()?TEXT("Hanami - Rosewater"):TEXT("Hanami - Rosewater first walk"),[this]{Ask(TEXT("Visit the isolated flowering grove? This is a private qualification of the mapped Rosewater Hollow candidate, not a finished biome. The visit is not saved."),
                 TEXT("Enter Hanami"),[this]{auto* PC=Session->PC.Get();if(!PC||!WildwoodStudio::ProjectEnabled(PC->GetWorld())||!WildwoodStudio::HanamiYoshinoCommandScope()||!PC->CanExploreCove())return;
                     Session->HUD->CloseFieldMenu();UGameplayStatics::OpenLevel(PC,WildwoodStudio::Level,true,WildwoodStudio::HanamiLocalVisitOption());});},
                 TEXT("Flowering grove / independent no save"));

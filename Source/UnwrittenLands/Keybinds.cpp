@@ -504,7 +504,7 @@ bool AHorizonController::InputKey(const FInputKeyEventArgs& Params)
     const auto ForwardNative=[&](const FInputKeyEventArgs& Routed){
         const bool Handled=Super::InputKey(Routed);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-        if(WildwoodStudio::HanamiAttendedPreviewEnabled(GetWorld())&&
+        if(WildwoodStudio::HanamiAttendedPreviewEnabled(GetWorld())&&(!WildwoodStudio::HanamiPreview04Owner()||WildwoodStudio::HanamiPreview04Smoke())&&
            (Routed.Key==EKeys::W||Routed.Key==EKeys::A||Routed.Key==EKeys::S||Routed.Key==EKeys::D)&&
            (Routed.Event==IE_Pressed||Routed.Event==IE_Released)&&!Routed.bIsTouchEvent&&!Routed.IsGamepad()&&!Routed.Key.IsAnalog()){
             const auto* FieldHUD=Cast<AWayfinderHUD>(GetHUD());const auto* Pawn=Cast<ACharacter>(GetPawn());

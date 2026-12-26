@@ -172,6 +172,11 @@ inline bool VerifyRow(const Cell& C0,const std::vector<Pixel>& GPU){
 // collision rays for every accepted bottom/nominal, in bounded tick slices,
 // followed by GPU atlas/vertex-factory readback and immutable row generation.
 // Never re-use the same row while a visible or previous-frame owner references it.
+struct OwnerUploadLease{std::uint64_t Id=0;unsigned Generation=0,VerifiedRoots=0,AcceptedRoots=0;bool ResourceValidated=false,FenceComplete=false,Visible=false;};
+inline bool CommitOwnerUpload(OwnerUploadLease& R,unsigned Generation,std::uint64_t Id){
+    if(R.Visible||R.Generation!=Generation||R.Id!=Id||!R.ResourceValidated||!R.FenceComplete||!R.AcceptedRoots||R.VerifiedRoots!=R.AcceptedRoots)return false;
+    R.Visible=true;return true;
+}
 struct RowLease{std::uint64_t Id=0;unsigned Generation=0,VerifiedRoots=0,AcceptedRoots=0;bool GPUVerified=false,Visible=false;};
 inline bool Commit(RowLease& R,unsigned Generation,std::uint64_t Id){
     if(R.Visible||R.Generation!=Generation||R.Id!=Id||!R.GPUVerified||!R.AcceptedRoots||R.VerifiedRoots!=R.AcceptedRoots)return false;
