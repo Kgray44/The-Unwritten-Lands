@@ -1,5 +1,6 @@
 #pragma once
 #include "YoshinoBCPhysical.h"
+#include "HanamiScenicCherryForms.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -130,6 +131,7 @@ struct CrownMetrics
     bool OakCohort=false; double OakProxyRadiusM=0.,OakProxyHalfHeightM=0.;
     bool Yoshino=false;double YoshinoProxyRadiusM=0.,YoshinoProxyHalfHeightM=0.,YoshinoProxyEmbedM=0.;
     bool YoshinoBC=false; // explicit opt-in younger cohort, source actual B/C only
+    bool HanamiScenicForms=false;HanamiScenicCherry::Anchors ScenicAnchors;
     bool YoshinoCGapStock=false; // independent juvenile stock; never replace canonical Aspen
     bool IndyAdult=false;double IndyAdultRadiusM=0.,IndyAdultHalfM=0.,IndyAdultEmbedM=0.,IndyAdultSeatM=0.;
     bool YoshinoRootedMicrocells=false;bool YoshinoConnectedGroves=false;bool YoshinoInteriorCohorts=false;bool YoshinoLandmark=false;double YoshinoLandmarkX=0.,YoshinoLandmarkY=0.;
@@ -245,7 +247,7 @@ constexpr unsigned Variant(Role k,std::uint64_t seed,bool interior)
 }
 // Source eligibility is actual measured dimensions; portable callers without
 // them leave old plans unchanged. Alder only occupies new, humid dry-bank and
-// gap successionâ€”not mature canopy or old canonical Wildwood.
+// gap succession├óΓé¼ΓÇ¥not mature canopy or old canonical Wildwood.
 inline bool AlderHabitat(const Site& h,double regional,const CrownMetrics* metrics,unsigned variant)
 {
     return metrics&&metrics->Scan(Role::AlderYoung,variant)&&!h.Wet&&!h.Channel&&h.WaterDepthM<=.001&&
@@ -888,7 +890,7 @@ template<class Sampler,class Clear> void AppendHanamiBroadField(TilePlan& Plan,s
     }
     std::sort(Cells.begin(),Cells.end(),[](const Cell& A,const Cell& C){return A.Rank!=C.Rank?A.Rank>C.Rank:A.Id<C.Id;});
     // Canonical obstacle/fern/grass list never changes; field candidates use
-    // global 20cm lattice (±.008m jitter gives ≥.184m adjacent root separation).
+    // global 20cm lattice (┬▒.008m jitter gives ΓëÑ.184m adjacent root separation).
     // Thus new-new root conflicts require no quadratic scan; existing geometry
     // still passes the original exact physical conflict and eight-point seat.
     const auto Old=Plan.Items;
@@ -1320,7 +1322,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
     // The original stable identity, yaw, native scale, assembly and heel reserve
     // survive. Actual source fit and separate habitat are hard gates.
     const auto AdmitCherryVisual=[&](Placement& P,const Site& H){
-        if(P.Kind==Role::Yoshino&&metrics&&metrics->YoshinoBC){
+        if(P.Kind==Role::Yoshino&&metrics&&metrics->YoshinoBC&&!metrics->HanamiScenicForms){
             // Actual B is 7m young canopy, not an invented sapling. Only an
             // established peripheral root or genuinely younger-class V7 interior root.
           // Existing fixed lottery preserves mature A majority; landmark remains A.
@@ -1524,6 +1526,20 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
         if(Neighbor<=0.||std::hypot(DX,DY)<.45*(Width+Neighbor)){Room=false;break;}
       }if(Room)C.Variant=Preferred;
     }
+    // Scenic form selection occurs only AFTER canonical root reservation,
+    // conflict reduction and landmark admission. Never changes the root
+    // lottery, original signed IDs, spacing or non-cherry mature roster.
+    if(metrics&&metrics->HanamiScenicForms&&metrics->YoshinoBC&&metrics->ScenicAnchors.Valid()){
+        const std::uint64_t LandmarkId=Mix(Mix(seed^UINT64_C(0x35e827a8b6c0db21)));
+        for(auto& P:crowns){
+            if(P.Kind!=Role::Yoshino||P.Variant!=0||P.Id==LandmarkId)continue;
+            const auto H=sample(P.X,P.Y);const auto& B=H.Biome;
+            const auto Relationship=HanamiScenicCherry::At(metrics->ScenicAnchors,P.X,P.Y);
+            const double Patch=Region(P.X,P.Y,13.,seed,UINT64_C(0x7363656e696362));
+            if(!HanamiScenicCherry::SecondaryB(Relationship,B.YoshinoShare,B.Age,B.SignatureDistrictInterior,B.SignatureCore,H.Exposure,H.CanopyPotential,Patch,Unit(P.Id^UINT64_C(0x7363656e696342))))continue;
+            Placement Q;if(BCSeat(P,H,YoshinoBC::B,Q))P=Q;
+        }
+    }
     for(const auto& c:crowns)if(Owns(c,tx,ty)&&plan.Items.size()<(layered?20u:CanopyBudget))plan.Items.push_back(c);
     // Stable midstory scaffold belongs to BOTH the distant silhouette and
     // near physical scene, exactly once. No per-camera duplicate generation.
@@ -1563,7 +1579,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             p.HabitatPriority=weight;apply(p,h);if(!Accept(p))continue;
             // C is real 3.8m juvenile canopy. Reuse only a canonical woody
             // midstory anchor; never convert shrub/fern/litter/grass or add a root.
-            if(metrics->YoshinoBC&&!metrics->YoshinoCGapStock&&role==Role::AspenYoung&&h.Biome.Active&&h.Biome.Age<=.72&&
+            if(metrics->YoshinoBC&&!metrics->YoshinoCGapStock&&!metrics->HanamiScenicForms&&role==Role::AspenYoung&&h.Biome.Active&&h.Biome.Age<=.72&&
                c.Light()>=.23&&Unit(k^UINT64_C(0x594f5348494e4f43))<.46){
                 Placement Q;if(BCSeat(p,h,YoshinoBC::C,Q)){
                     bool Fits=true;for(const auto& T:crowns)if(PhysicalConflict(Q,T)||std::hypot(Q.X-T.X,Q.Y-T.Y)<2.4){Fits=false;break;}
