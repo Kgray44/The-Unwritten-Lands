@@ -2,6 +2,7 @@
 #include "../Hydrology/WaterQuery.h"
 #include "../Verdant/Wildwood.h"
 #include "../Verdant/Biosphere/Vale.h"
+#include "../Verdant/LanternMaterialAdmission.h"
 #include "../Verdant/Lupine.h"
 #include "ReefSites.h"
 #include "Riffle.h"
@@ -52,6 +53,7 @@ static_assert(Verdant::Ecoregions::Regional::Revision==1);
 #include "PinePreview.inl"
 #endif
 #include "Underbrush.h"
+#include "../Verdant/LanternPalette.h"
 #include "WoodlandWalk.h"
 #include "BranchFloor.h"
 
@@ -332,7 +334,7 @@ struct FWindwardStand
         for (auto* B:Groups)
         {
             if (B->GetStaticMesh()==A->Boulder && B->HasAnyFlags(RF_Transient) &&
-                B->GetInstanceCount()>0) Boulders.Add(B);
+                !B->ComponentHasTag(TEXT("LanternVisual")) && B->GetInstanceCount()>0) Boulders.Add(B);
             if (B->GetStaticMesh()==A->Spruce && B->HasAnyFlags(RF_Transient) &&
                 (Wild ? B==A->WildwoodCarrier() && !B->IsVisible() : B->IsVisible()) &&
                 B->IsQueryCollisionEnabled() && B->GetInstanceCount()>0 && B->GetInstanceCount()<=32768)
@@ -1162,13 +1164,23 @@ struct FWindwardStand
         BatchKeys.Add(Variant ? DisplayCount+FaceIndex : K);
 #endif
         B->SetupAttachment(Owner->GetRootComponent());
-        B->SetStaticMesh(Art);
-        if (!K)
+        const auto LanternRole=Verdant::Lantern::ForName(BatchName(K));
+        UStaticMesh* LanternArt=Owner->LanternComparison && K>=Floor ?
+            (LanternRole==Verdant::Lantern::Kind::Sapling ? Verdant::Lantern::StaticYoung(Art->GetBoundingBox().GetSize().Z,uint64(Field.Seed)^uint64(K)*0x9e3779b9u) : Verdant::Lantern::Static(LanternRole,uint64(Field.Seed)^uint64(K)*0x9e3779b9u)) : nullptr;
+        if (Owner->LanternComparison && K>=Floor && LanternRole!=Verdant::Lantern::Kind::Unsupported) B->ComponentTags.Add(TEXT("LanternRequired"));
+        if (LanternArt) Verdant::Lantern::ConfigureStaticRendering(*B,LanternArt);
+        B->SetStaticMesh(LanternArt ? LanternArt : Art);
+        if (LanternArt && !Verdant::Lantern::BindStaticSourceMaterials(*B)) return nullptr;
+        if (LanternArt) B->ComponentTags.Add(TEXT("LanternArt"));
+        if (LanternArt && LanternRole==Verdant::Lantern::Kind::Fern)
+            B->ComponentTags.Add(TEXT("GroundContactRooted"));
+
+        if (!LanternArt && !K)
         {
             B->SetMaterial(0,Stock->GetMaterial(0));
             B->SetLODDistanceScale(.72f);
         }
-        else
+        else if (!LanternArt)
         {
             const int Stem=Motion[K];
             auto* Parent=Stem ? HerbBase.Get() : Art->GetMaterial(0);
@@ -1196,7 +1208,7 @@ struct FWindwardStand
         }
         B->SetCollisionEnabled(ECollisionEnabled::NoCollision);
         B->SetCanEverAffectNavigation(false);
-        B->SetCastShadow(K<Floor || K==Arch || K==Stack);
+        B->SetCastShadow(K<Floor || K==Arch || K==Stack || (LanternArt && LanternRole!=Verdant::Lantern::Kind::Grass && LanternRole!=Verdant::Lantern::Kind::Flower));
         B->SetEvaluateWorldPositionOffset(!RigidMat && (K<Arch-1 || K>=Total));
         // M_HerbWind supplies the per-instance 36 cm displacement bound.
         if (Motion[K])
@@ -1340,7 +1352,7 @@ struct FWindwardStand
         const double BeforeSubmit=FPlatformTime::Seconds();
         auto& Patch=First[K];
         const int N=Group.Num();
-        if (!Early && !Patch.Prefix && K==Scarp && !FacePaths.IsEmpty())
+        if (!Owner->LanternComparison && !Early && !Patch.Prefix && K==Scarp && !FacePaths.IsEmpty())
         {
             if (SubmitScarps(BeforeSubmit)) return true;
             UE_LOG(LogTemp,Display,TEXT("WILDWOOD_SCARPS fallback=stock accepted=%d"),N);
@@ -1369,9 +1381,34 @@ struct FWindwardStand
             }
             UE_LOG(LogTemp,Display,TEXT("WILDWOOD_TREAD cushions=%d"),Worn);
         }
-        if (!Group.IsEmpty()) B->AddInstances(Group,false,false,false);
+        if (!Group.IsEmpty())
+        {
+            if (B->ComponentHasTag(TEXT("LanternArt")))
+            {
+                UStaticMesh* Old=ArtFor(K); UStaticMesh* New=B->GetStaticMesh();
+                if (!Old || !New) return false;
+                TArray<FTransform> ArtPoses; ArtPoses.Reserve(Group.Num());
+                for (const auto& Pose:Group)
+                {
+                    if (Verdant::Lantern::ForName(BatchName(K))==Verdant::Lantern::Kind::Sapling) { auto Native=Pose; Native.SetScale3D(FVector::OneVector); ArtPoses.Add(Native); }
+                    else ArtPoses.Add(Verdant::Lantern::Fit(Pose,Old->GetBoundingBox(),New->GetBoundingBox(),false));
+                }
+                B->AddInstances(ArtPoses,false,false,false);
+                UE_LOG(LogTemp,Display,TEXT("LANTERN_LANDSCAPE role=%s mesh=%s added=%d"),*BatchName(K),*New->GetPathName(),ArtPoses.Num());
+                Verdant::Lantern::Record(BatchName(K),New->GetPathName(),ArtPoses);
+            }
+            else
+            {
+                B->AddInstances(Group,false,false,false);
+                if (Owner->LanternComparison && K>=Floor)
+                {
+                    if (B->ComponentHasTag(TEXT("LanternRequired"))) { UE_LOG(LogTemp,Warning,TEXT("LANTERN_GAP landscape=%s count=%d"),*BatchName(K),Group.Num()); }
+                    else { UE_LOG(LogTemp,Display,TEXT("LANTERN_LEGACY landscape=%s count=%d"),*BatchName(K),Group.Num()); }
+                }
+            }
+        }
         if (N!=B->GetInstanceCount()) return false;
-        if (!Early && UseLowbush(K))
+        if (!Owner->LanternComparison && !Early && UseLowbush(K))
         {
             if (B->GetStaticMesh()!=Lowbush[int(K==Cushion)].ResolveObject() ||
                 B->GetMaterial(0)!=(K==Cushion ? DryMatter.Get() : Stems[0].Get())) return false;
@@ -1390,7 +1427,14 @@ struct FWindwardStand
         if (K>=Total)
         {
             const auto& Form=Vale::Forms[K-Total];
-            if (B->GetMaterial(0)!=Stems[Form.StemClass-1].Get()) return false;
+            const bool Scan=B->ComponentHasTag(TEXT("LanternArt"));
+            if (!Verdant::Lantern::MaterialAdmission::Accept(Scan,B->GetMaterial(0)!=nullptr,
+                Verdant::Lantern::StaticSourceMaterialsMatch(*B),B->GetMaterial(0)==Stems[Form.StemClass-1].Get()))
+            {
+                if (Owner->LanternComparison) UE_LOG(LogTemp,Warning,TEXT("LANTERN_VALE_REJECT code=%u mesh=%s source=%d reason=bound_material_contract"),Form.Code,*B->GetStaticMesh()->GetPathName(),int(Scan));
+                return false;
+            }
+            if (Owner->LanternComparison) UE_LOG(LogTemp,Display,TEXT("LANTERN_VALE_LIVE code=%u mesh=%s count=%d material=%s"),Form.Code,*B->GetStaticMesh()->GetPathName(),N,Scan?TEXT("source"):TEXT("stock"));
             UE_LOG(LogTemp,Display,TEXT("WILDWOOD_HERB code=%u form=%s stems=%d class=%d lod=%d"),
                 Form.Code,UTF8_TO_TCHAR(Form.Name),N,Form.StemClass,B->GetStaticMesh()->GetNumLODs());
         }
@@ -1503,6 +1547,8 @@ struct FWindwardStand
                     {
                         B->SetVisibility(true);
                         Batches.Add(B);
+                        if (Owner->LanternComparison && B->IsRegistered() && B->IsVisible() && !B->bHiddenInGame)
+                            UE_LOG(LogTemp,Display,TEXT("LANTERN_UNDERWOOD_LIVE code=%u mesh=%s count=%d visible=1 registered=1"),U::Code(K),*B->GetStaticMesh()->GetPathName(),B->GetInstanceCount());
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
                         BatchKeys.Add(DisplayCount+FaceCount+K);
 #endif

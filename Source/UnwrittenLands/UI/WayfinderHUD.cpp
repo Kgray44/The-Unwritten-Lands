@@ -1,4 +1,5 @@
 #include "WayfinderHUD.h"
+#include "../LanternHollow.h"
 #include "WayfinderMenu.h"
 #if UE_BUILD_DEVELOPMENT
 #include "../Integration/MaterialPractice.h"
@@ -261,7 +262,7 @@ void AWayfinderHUD::BeginPlay()
 
 void AWayfinderHUD::TryFrontDoor()
 {
-    if (Session && Session->Island() && Session->Island()->FirstValley)
+    if (LanternHollow::Visiting(GetWorld()) || (Session && Session->Island() && Session->Island()->FirstValley))
     {
         GetWorldTimerManager().ClearTimer(ArrivalTimer);
         return;
@@ -668,6 +669,7 @@ void FWayfinderSession::Visit(EWayfinderVisit Operation, const FString& Slot,FWo
     case EWayfinderVisit::Corrie: PC->ExploreCove(ECoveRoute::Corrie,Draft); break;
     case EWayfinderVisit::Riverbank: PC->ExploreCove(ECoveRoute::Riverbank,Draft); break;
     case EWayfinderVisit::Wildwood: PC->ExploreCove(ECoveRoute::Wildwood,Draft); break;
+    case EWayfinderVisit::WildwoodLantern: PC->ExploreCove(ECoveRoute::WildwoodLantern,Draft); break;
     case EWayfinderVisit::New: PC->NewIsland(); break;
     case EWayfinderVisit::Latest: PC->ContinueWalk(); break;
     case EWayfinderVisit::Earlier: PC->EarlierWalk(); break;

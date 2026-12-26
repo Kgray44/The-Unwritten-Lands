@@ -1,0 +1,8 @@
+{
+  "FileVersion": 3,
+  "Version": 1,
+  "FriendlyName": "Lantern exact PivotPainter preflight",
+  "CanContainContent": false,
+  "Modules": [{"Name": "LanternPivotAudit", "Type": "Editor", "LoadingPhase": "Default"}],
+  "Plugins": [{"Name": "DynamicWind", "Enabled": true}]
+}

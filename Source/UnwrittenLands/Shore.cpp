@@ -6,6 +6,7 @@
 #include "Equipment/FieldCamera.h"
 #include "Spindrift.h"
 #include "CoastStep.h"
+#include "Verdant/Zephyr/GroundContactWitness.h"
 #include "CoastSwash.h"
 #include "Landscape/LivingLandscape.h"
 #include "Character/ExplorerGear.h"
@@ -515,16 +516,18 @@ void AIsland::UpdateFooting(double Time, USpindrift* Spray)
             // soles in this update. The controller coalesces their sound.
             if (Continuous && Walker->IsLocallyControlled())
             {
+                const unsigned Snaps=ZephyrLocal && !Stone && !Verdant::Wildwood::ReviewLayer(TEXT("ZephyrOff")) ?
+                    Verdant::Zephyr::Plant(*this,ZephyrLocal,PlantPos,Heading,Speed,Landing,WetDepth,F.Sole.Wetness,Time) : 0;
                 if (auto* PC=Cast<AHorizonController>(Walker->GetController()))
-                    PC->PlayPlant(*this,Local,Site,Fx,F.Sole.Wetness,WetDepth,Speed,Landing,Time,I);
-#if WITH_EDITOR && UE_BUILD_DEVELOPMENT && defined(VERDANT_ZEPHYR_PLANT) && VERDANT_ZEPHYR_PLANT
-                static const bool TrialPlant=Verdant::Wildwood::ReviewLayer(TEXT("ZephyrPlant")) &&
-                    !Verdant::Wildwood::ReviewLayer(TEXT("ZephyrOff"));
-                if (TrialPlant && ZephyrLocal && !Stone)
-                    Verdant::Zephyr::Plant(ZephyrLocal,PlantPos,Heading,Speed,WetDepth,F.Sole.Wetness);
-#endif
+                    PC->PlayPlant(*this,Local,Site,Fx,F.Sole.Wetness,WetDepth,Speed,Landing,Time,I,Snaps!=0);
             }
-            if (Spray && (Fx.Dust>.04 || Fx.Droplets>.04)) Spray->ScatterFoot(PlantPos,Heading,Fx.Dust,Fx.Droplets);
+            // Preserve coastal dust and wet spray; woodland soil dust is small and
+            // strictly suppressed during wet ground or measurable local rain.
+            const double GroundDust=IsWildwood() ? (Site.Soil>.10 && GroundWetness(Time)<.16 &&
+                RainAt(PlantPos,Time)<.025 ? Fx.Dust*.55 : 0.) : Fx.Dust;
+            if (Spray && (GroundDust>.04 || Fx.Droplets>.04)) Spray->ScatterFoot(PlantPos,Heading,GroundDust,Fx.Droplets);
+            if (Walker->IsLocallyControlled() && Verdant::Zephyr::Witness::Enabled(GetWorld()))
+                UE_LOG(LogTemp,Display,TEXT("GROUND_WITNESS_SOLE side=%d speed=%.3f landing=%.3f wet=%.3f rain=%.3f soil=%.3f depth=%.3f dust=%.3f spray=%d"),I,Speed,Landing,GroundWetness(Time),RainAt(PlantPos,Time),Site.Soil,WetDepth,GroundDust,int(Spray!=nullptr));
             if (!Stone && (Fx.Imprint>0. || Fx.Bend>0.))
             {
                 if (BootMarks.Num()==8) BootMarks.RemoveAt(0,1,EAllowShrinking::No);

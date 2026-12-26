@@ -1,4 +1,5 @@
 #include "Horizon.h"
+#include "LanternHollow.h"
 #include "Kestrel/KestrelPractice.h"
 #include "Components/InputComponent.h"
 #include "Character/ExplorerCrouch.h"
@@ -57,6 +58,14 @@ void AHorizonMode::StartPlay()
 void AHorizonMode::Admit(AHorizonController* Player)
 {
     if (!Player || Player->GetPawn() || (!Player->IsLocalController() && !Player->ClientReady)) return;
+    if (LanternHollow::Visiting(GetWorld()))
+    {
+        if (!GetWorld()->HasBegunPlay()) return;
+        RestartPlayer(Player);
+        if (APawn* Visitor=Player->GetPawn()) ExplorerArrival::Fit(Visitor);
+        else UE_LOG(LogTemp,Error,TEXT("Lantern Hollow needs a clear PlayerStart"));
+        return;
+    }
     AIsland* Island = FindIsland(GetWorld());
     if (!Island || !Island->Ready) return;
     for (int32 i=0; i<8; ++i)

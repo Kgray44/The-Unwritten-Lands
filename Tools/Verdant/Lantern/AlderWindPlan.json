@@ -1,0 +1,27 @@
+{
+  "simple_sha256": "79fa936c40176ea65e81cc8d64d0b1196d3bbdbadc9dd08d81f52febf896793f",
+  "output": {
+    "node": "MaterialExpressionFunctionOutput_1",
+    "class": "MaterialExpressionFunctionOutput",
+    "input": "None",
+    "source": "MaterialExpressionCustom_3",
+    "source_pin": ""
+  },
+  "branch": {
+    "node": "MaterialExpressionVertexColor_4",
+    "class": "MaterialExpressionVertexColor",
+    "pin": "G"
+  },
+  "direction": {
+    "node": "MaterialExpressionAppendVector_4",
+    "class": "MaterialExpressionAppendVector",
+    "pin": ""
+  },
+  "strength": {
+    "node": "MaterialExpressionCollectionParameter_5",
+    "class": "MaterialExpressionCollectionParameter",
+    "pin": ""
+  },
+  "direction_units": "turns",
+  "author_strength_default": 2.0
+}

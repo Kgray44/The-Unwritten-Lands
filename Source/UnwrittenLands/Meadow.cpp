@@ -2,6 +2,7 @@
 #include "Habitat.h"
 #include "Wildlife/MarramCuts.h"
 #include "Verdant/Wildwood.h"
+#include "Verdant/LanternPalette.h"
 #include "Verdant/WoodlandGrass.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "Verdant/Terra/CorriesFloor.h"
@@ -873,6 +874,8 @@ void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
     }
 #endif
     if (Plants.IsEmpty()) return;
+    if (IsWildwood() && FParse::Param(FCommandLine::Get(),TEXT("LanternTwinSmoke")))
+        UE_LOG(LogTemp,Display,TEXT("LANTERN_MEADOW_CANONICAL tile=%d,%d count=%d"),Key.X,Key.Y,Plants.Num());
     auto* Batch=NewObject<UHierarchicalInstancedStaticMeshComponent>(this,NAME_None,RF_Transient|RF_DuplicateTransient);
     Generated.Add(Batch);
     Handle=Batch;
@@ -881,13 +884,19 @@ void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     if (MeadowStudyGrass) DisplayGrass=MeadowStudyGrass.Get();
 #endif
-    Batch->SetStaticMesh(DisplayGrass);
+    UStaticMesh* LanternGrass=LanternComparison ? Verdant::Lantern::Static(Verdant::Lantern::Kind::Grass,(uint64(uint32(Key.X))<<32)^uint32(Key.Y)) : nullptr;
+    if (LanternGrass) Verdant::Lantern::ConfigureStaticRendering(*Batch,LanternGrass);
+    Batch->SetStaticMesh(LanternGrass ? LanternGrass : DisplayGrass);
     Batch->SetLODDistanceScale(MeadowLODScale(Grass.Get()));
-    if (MeadowWind) Batch->SetMaterial(0,MeadowWind);
-    else if (GrassOverride) Batch->SetMaterial(0,GrassOverride);
+    if (!LanternGrass)
+    {
+        if (MeadowWind) Batch->SetMaterial(0,MeadowWind);
+        else if (GrassOverride) Batch->SetMaterial(0,GrassOverride);
+        if (LanternComparison) UE_LOG(LogTemp,Warning,TEXT("LANTERN_GAP meadow tile=%d,%d count=%d"),Key.X,Key.Y,Plants.Num());
+    }
     Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Batch->SetCanEverAffectNavigation(false);
-    Batch->SetCastShadow(false);
+    Batch->SetCastShadow(LanternGrass!=nullptr); // reference grass casts real near-ground shadows
     Batch->SetEvaluateWorldPositionOffset(true);
     Batch->SetWorldPositionOffsetDisableDistance(0);
     Batch->SetBoundsScale(1.55f);
@@ -948,6 +957,15 @@ void AIsland::AddMeadowTile(const FProcMeshSection& Grid,FIntPoint Key)
             Key.X,Key.Y,Plants.Num(),Changed,Peak,int(Valid),(FPlatformTime::Seconds()-Started)*1000.);
     }
 #endif
+    TArray<FTransform> LanternPoses;
+    if (LanternGrass)
+    {
+        LanternPoses.Reserve(Display->Num());
+        for (const auto& Pose:*Display) LanternPoses.Add(Verdant::Lantern::Fit(Pose,DisplayGrass->GetBoundingBox(),LanternGrass->GetBoundingBox(),false));
+        Display=&LanternPoses;
+        if (FParse::Param(FCommandLine::Get(),TEXT("LanternTwinSmoke")))
+            UE_LOG(LogTemp,Display,TEXT("LANTERN_MEADOW tile=%d,%d mesh=%s count=%d"),Key.X,Key.Y,*LanternGrass->GetPathName(),Display->Num());
+    }
     Batch->AddInstances(*Display,false,false,false);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     // Hash the transforms actually returned by the component, including cached

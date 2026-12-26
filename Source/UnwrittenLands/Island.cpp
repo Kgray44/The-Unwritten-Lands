@@ -1,4 +1,5 @@
 #include "Horizon.h"
+#include "LanternHollow.h"
 #include "Homestead/Homestead.h"
 #include "Verdant/Zephyr/Zephyr.h"
 #include "Verdant/CanopyWind.h"
@@ -7,6 +8,8 @@
 #include "Landscape/LivingLandscape.h"
 #include "Verdant/CoveSelection.h"
 #include "Verdant/Wildwood.h"
+#include "Verdant/LanternPalette.h"
+#include "Verdant/LanternRules.h"
 #include "Verdant/WoodlandDisplay.h"
 #include "Verdant/ForestAssets.h"
 #include "Verdant/Aesthetica/Catchment.h"
@@ -393,6 +396,11 @@ void AIsland::BeginPlay()
 void AIsland::AttachExplorer(APawn* Pawn)
 {
     if (!IsValid(Pawn) || Pawn->GetWorld()!=GetWorld() || !GetWorld()->IsGameWorld()) return;
+    ExplorerArrival::Fit(Pawn);
+}
+
+void ExplorerArrival::Fit(APawn* Pawn)
+{
     if (Pawn->GetClass()->GetPathName()!=TEXT("/Game/ThirdPerson/Blueprints/BP_ThirdPersonCharacter.BP_ThirdPersonCharacter_C")) return;
     auto* Walker=Cast<ACharacter>(Pawn);
     if (!UExplorerPresence::Install(Walker)) return;
@@ -407,7 +415,7 @@ void AIsland::AttachExplorer(APawn* Pawn)
             NewObject<UExplorerAttire>(Walker,NAME_None,RF_Transient)->RegisterComponent();
         UExplorerExpression::Install(Walker);
     }
-    if (GetNetMode()==NM_DedicatedServer) return;
+    if (Pawn->GetNetMode()==NM_DedicatedServer) return;
     if (!Walker->FindComponentByClass<UExplorerMotion>())
         NewObject<UExplorerMotion>(Walker,NAME_None,RF_Transient)->RegisterComponent();
     if (Walker->FindComponentByClass<UExplorerGear>()) return;
@@ -575,6 +583,7 @@ void AIsland::ClearGenerated()
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     ReliefJob.Reset();
 #endif
+    LanternStemVisuals.Reset();
     WildwoodTrunks.Reset();
     WoodlandWind.Reset();
     ValleyOwnerId.Invalidate();
@@ -870,6 +879,8 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley,
 #endif
         ValleyOwnerId=WorldId;
         Prepared=Verdant::FValleyGrid::Prepare(Field,*ValleyWorld);
+        if (LanternComparison && (!Prepared || !Verdant::Lantern::Rules::Control(Recipe.Seed,Prepared->Digest(),Recipe.ForestVersion,Recipe.BankEdition,ValleyWorld->Producer)))
+        { UE_LOG(LogTemp,Error,TEXT("LANTERN_CONTROL rejected mismatched terrain producer")); ValleyWorld.Reset(); return; }
         if (!Prepared || Prepared->Digest()!=ValleyWorld->Digest ||
             (Cove && ExpectedTerrain && ExpectedTerrain!=Prepared->Digest()) ||
             (Cove && !Verdant::CoveSelection::MatchesProducer(Field,Recipe.Version,ValleyWorld->Producer,Prepared->Digest())))
@@ -1392,6 +1403,11 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley,
     }
     const double SoilStart=Probe.Now();
     auto* SoilMaterial=!Bed.IsEmpty() && BankMaterial ? BankMaterial.Get() : TerrainMaterial.Get();
+    if (LanternComparison)
+    {
+        SoilMaterial=Verdant::Lantern::ComparisonFloor(SoilMaterial);
+        if (!SoilMaterial) { UE_LOG(LogTemp,Error,TEXT("LANTERN_FLOOR missing exact private ground variant")); ClearGenerated(); return; }
+    }
     if (SoilMaterial)
     {
         GroundMesh->SetMaterial(0,SoilMaterial);
@@ -1399,6 +1415,8 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley,
         if (GetWorld()->IsGameWorld() && GetNetMode()!=NM_DedicatedServer &&
             SoilMaterial->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("GroundWetness")),DefaultWetness))
             Soil=GroundMesh->CreateDynamicMaterialInstance(0,SoilMaterial);
+        if (LanternComparison && !Verdant::Lantern::ConfigureFloor(Soil.Get()))
+        { UE_LOG(LogTemp,Error,TEXT("LANTERN_FLOOR missing scanned surface or compatible parameters")); ClearGenerated(); return; }
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         if (IsWildwood() && Soil && GetNetMode()==NM_Standalone &&
             Verdant::Wildwood::ReviewLayer(TEXT("WildwoodMassif")) &&
@@ -1543,7 +1561,9 @@ void AIsland::Build(bool FirstSurvey,TSharedPtr<Terra::Valley::World> DryValley,
         else OceanMesh->SetMaterial(0,OceanMaterial);
     }
     if (Probe.Audit) Probe.AtPopulate=GroundBytes();
+    LanternVisualFailed=false;
     Populate(P);
+    if (LanternVisualFailed) { ClearGenerated(); return; }
     if (IsWildwood())
     {
         const bool Resident=ForestLoad && ForestLoad->HasLoadCompleted();
@@ -1857,6 +1877,12 @@ void AIsland::Populate(const TArray<FVector>& Points)
         Batch->SetCullDistances(Cull*8/10,Cull);
         Batch->RegisterComponent();
         Batch->AddInstances(Instances,false,false,false);
+        if (Layer==2) Verdant::Lantern::Record(TEXT("canonical_form0"),Mesh->GetPathName(),Instances);
+        if (Layer==2 && LanternComparison && !ReplaceLanternBatch(*Batch))
+        {
+            LanternVisualFailed=true;
+            UE_LOG(LogTemp,Error,TEXT("LANTERN_GAP rock replacement failed count=%d"),Instances.Num());
+        }
         if (Layer==2 && BoulderOverride && GetWorld()->IsGameWorld())
         {
             float Value=0.f;
@@ -2145,6 +2171,8 @@ void AIsland::ApplyWeather(double Time, double Now, float Elapsed)
     }
     const FVector2D Wind=WindAt(Time);
     const FLinearColor Vector(Wind.X,Wind.Y,0);
+    if (LanternComparison && (!WeatherApplied || AppliedWind!=Vector))
+        Verdant::Lantern::ApplyWind(GetWorld(),Wind,WindVelocity.Size());
     for (int32 Index=0; Index<WindSurfaces.Num(); ++Index)
     {
         UMaterialInstanceDynamic* Material=WindSurfaces[Index];

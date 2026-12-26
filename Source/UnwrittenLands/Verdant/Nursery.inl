@@ -9,6 +9,7 @@ struct FNursery
     bool UseBrushwood=false;
     TArray<FTransform> Sprouts[FPlan::Kinds];
     TWeakObjectPtr<Batch> Meshes[FPlan::Kinds];
+    TWeakObjectPtr<UPrimitiveComponent> LanternArt[FPlan::Kinds];
     int Frames=0,GroupIndex=0,Patches=0,Remote=0;
     TMap<FIntPoint,TArray<int32>> TallCells;
     size_t Cursor=0;
@@ -161,6 +162,7 @@ struct FNursery
         for (int I=0;I<FPlan::Kinds;++I)
         {
             Meshes[I].Reset();
+            LanternArt[I].Reset();
             Sprouts[I].Reset();
         }
         Cursor=0;
@@ -210,8 +212,10 @@ struct FNursery
     void Retire()
     {
         if (!Published)
-            for (auto& Ref:Meshes)
-                if (auto* B=Ref.Get()) B->DestroyComponent();
+        {
+            for (auto& Ref:Meshes) if (auto* B=Ref.Get()) B->DestroyComponent();
+            for (auto& Ref:LanternArt) if (auto* B=Ref.Get()) B->DestroyComponent();
+        }
     }
 
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
@@ -446,6 +450,11 @@ struct FNursery
             S.Brush.Shape(*B);
             B->AddInstances(Sprouts[I],false,false,false);
             B->RegisterComponent();
+            if (A->LanternComparison && B->IsRegistered())
+            {
+                LanternArt[I]=A->LanternYoungBatch(*B,uint64(S.Digest)^Art.Code,Art.Code<300);
+                if (!LanternArt[I].IsValid()) UE_LOG(LogTemp,Warning,TEXT("LANTERN_GAP nursery=%u count=%d"),Art.Code,Sprouts[I].Num());
+            }
             return B->IsRegistered() ? Result::Pending : Result::Failed;
         }
         for (int I=0;I<FPlan::Kinds;++I)
@@ -465,10 +474,12 @@ struct FNursery
                 if (Current[I].Id!=Lanes[I].Id || Current[I].X!=Lanes[I].X || Current[I].Y!=Lanes[I].Y ||
                     Current[I].OutX!=Lanes[I].OutX || Current[I].OutY!=Lanes[I].OutY) return Result::Failed;
         }
-        for (auto& Ref:Meshes)
+        for (int I=0;I<FPlan::Kinds;++I)
         {
+            auto& Ref=Meshes[I];
             if (Late && !Ref.IsValid()) continue;
             Ref->SetVisibility(true);
+            if (auto* Art=LanternArt[I].Get()) Art->SetVisibility(true);
             S.YoungBatches.Add(Ref);
         }
         Published=true;

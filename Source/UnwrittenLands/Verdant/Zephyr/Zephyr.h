@@ -31,7 +31,7 @@ FStats Update(TSharedPtr<FLocal>& Local,AIsland& Island,double Time,float DeltaS
 void Brush(const TSharedPtr<FLocal>& Local,FVector PointCm,FVector Heading,double Pressure);
 #define VERDANT_ZEPHYR_PLANT 1
 // Once per local grounded plant, using the same sole event as PlayPlant.
-void Plant(const TSharedPtr<FLocal>& Local,FVector PointCm,FVector Heading,double SpeedCmS,double DepthCm,double SoleWetness);
+unsigned Plant(AIsland& Island,const TSharedPtr<FLocal>& Local,FVector PointCm,FVector Heading,double SpeedCmS,double Landing,double DepthCm,double SoleWetness,double Time);
 #define VERDANT_ZEPHYR_BLOOM 1
 // Optional registered lupine flower joins in island-local centimetres.
 void Bloom(AIsland& Island,UProceduralMeshComponent* Mesh,FVector BudLocalCm);
