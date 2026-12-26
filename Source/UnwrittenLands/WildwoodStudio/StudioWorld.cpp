@@ -435,6 +435,13 @@ bool ClearStudioArt(const FWildwoodStudioRun& Run,const WildwoodStudio::ForestAr
     using namespace WildwoodStudio::ForestArt;
     const FVector2D Delta=FVector2D(P.X,P.Y)-Run.SpawnM;
     if(Delta.SizeSquared()<=FMath::Square(2.+P.HeelRadiusM))return false;
+    if(Run.Crowns.HanamiDryBranches&&P.Kind==Role::GroundBranch){
+        if(!Run.HanamiWalk.Found||P.Scale!=1.||P.Interaction!=Contact::None)return false;
+        const double Heading=FMath::DegreesToRadians(Run.SpawnYaw);const auto& Walk=Run.HanamiWalk;
+        if(!WildwoodStudio::HanamiSpringHabitat::MediumShrubRouteClear({P.X,P.Y},P.HeelRadiusM,{Run.SpawnM.X,Run.SpawnM.Y},
+            {Run.SpawnM.X+12.*FMath::Cos(Heading),Run.SpawnM.Y+12.*FMath::Sin(Heading)},
+            {Walk.Approach.X,Walk.Approach.Y},{Walk.Grove.X,Walk.Grove.Y},{Walk.Bank.X,Walk.Bank.Y}))return false;
+    }
     if(P.Kind==Role::BeachRose){
         if(!Run.Crowns.BeachRoseTrial||P.Variant>=Run.Crowns.BeachRoseForms.size()||!Run.HanamiWalk.Found)return false;
         const auto& Form=Run.Crowns.BeachRoseForms[P.Variant];if(!Form.Valid()||P.Scale!=1.)return false;
@@ -931,10 +938,11 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
         };
         if(auto* Physical=Cast<UPrimitiveComponent>(&Parent)){const double GroundStarted=FPlatformTime::Seconds();Run.GroundLife.BuildTile(Owner,*Physical,Key,Run.PopulationSeed,Sample,ClearLitter,DriftShelters,ClearDuff,Prepared&&Prepared->GroundLitter.IsSet()?&Prepared->GroundLitter.GetValue():nullptr);GroundLifeMs=1000.*(FPlatformTime::Seconds()-GroundStarted);}
         using namespace WildwoodStudio::ForestArt;
-        if(Run.Crowns.GroundArtTrial){
+        if(Run.Crowns.GroundArtTrial||Run.Crowns.HanamiDryBranches){
             unsigned Branch=0,Tuft=0,Broad=0;
             for(const auto& P:Plan.Items){Branch+=unsigned(P.Kind==Role::GroundBranch);Tuft+=unsigned(P.Kind==Role::GroundTuft);Broad+=unsigned(P.Kind==Role::GroundCelandine);}
-            UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_ACCENT_TILE tile=%d,%d branch=%u tuft=%u broadleaf=%u admitted=%u rejected=%u pending_visual=1 added=%u replacements=%u"),Key.X,Key.Y,Branch,Tuft,Broad,Plan.GroundAccents+Plan.GroundVariantReplaced,Plan.GroundAccentRejected,Plan.GroundAccents,Plan.GroundVariantReplaced);
+            if(Run.Crowns.HanamiDryBranches){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_DRY_BRANCH_TILE tile=%d,%d actual=%u planned=%u rejected=%u tuft=%u broadleaf=%u replacements=%u near_only=1 optical=0 release=0"),Key.X,Key.Y,Branch,Plan.GroundAccents,Plan.GroundAccentRejected,Tuft,Broad,Plan.GroundVariantReplaced);}
+            else {UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_ACCENT_TILE tile=%d,%d branch=%u tuft=%u broadleaf=%u admitted=%u rejected=%u pending_visual=1 added=%u replacements=%u"),Key.X,Key.Y,Branch,Tuft,Broad,Plan.GroundAccents+Plan.GroundVariantReplaced,Plan.GroundAccentRejected,Plan.GroundAccents,Plan.GroundVariantReplaced);}
         }
         unsigned Parents=0,Children=0,Trunks=0,Logs=0,Rocks=0,Bank=0;
         for(const auto& P:Plan.Items)if(Ecological(P.Group)){

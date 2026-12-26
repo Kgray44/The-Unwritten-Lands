@@ -168,9 +168,20 @@ static bool GroundArtRequested()
 {
     return FParse::Param(FCommandLine::Get(),TEXT("StudioGroundArtTrial"));
 }
+static bool DryBranchesRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02DryBranches"));}
+static bool DryBranchesScope(){
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    FString Dir;
+    return DryBranchesRequested()&&!GroundArtRequested()&&FApp::IsUnattended()&&HanamiPreview02Scope()&&HanamiPreview02RichMapComposite()&&
+      FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir)&&FPaths::GetCleanFilename(Dir).Contains(TEXT("-DryBranches-"),ESearchCase::CaseSensitive);
+#else
+    return false;
+#endif
+}
+static bool GroundArtSourceRequested(Role K){return GroundArtRequested()||(K==Role::GroundBranch&&DryBranchesScope());}
 static bool GroundArtExactAdmission(FString& Error)
 {
-    if(!GroundArtRequested())return false;
+    if(!GroundArtRequested()&&!DryBranchesScope())return false;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     const TCHAR* Args=FCommandLine::Get();FString Dir;
     if(!FApp::IsUnattended()||!FParse::Param(Args,TEXT("WildwoodStudioProject"))||
@@ -204,7 +215,8 @@ static bool GroundArtExactAdmission(FString& Error)
         if(!S.Package||!S.Material||!S.Triangles||!S.Slots||S.WidthM<=0.||S.DepthM<=0.||S.HeightM<=0.)
         {Error=TEXT("Ground art exact approved source table invalid");return false;}
     }
-    UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_ART_TRIAL admitted=13 fresh_receipt_sha256=%s actual_visual_pending=1"),GroundArtTrial::ReceiptSHA256);
+    if(DryBranchesScope()){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_DRY_BRANCH_SOURCE_SEALS exact_table=13 source_forms=3 low_candidates=2 receipt_sha256=%s owner=0 release=0"),GroundArtTrial::ReceiptSHA256);}
+    else {UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_ART_TRIAL admitted=13 fresh_receipt_sha256=%s actual_visual_pending=1"),GroundArtTrial::ReceiptSHA256);}
     return true;
 #else
     Error=TEXT("Ground art trial cannot run in ordinary gameplay or shipping");return false;
@@ -566,7 +578,7 @@ static bool AdmitHanamiCResearch(FString& Error){
 bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error,FStudioWindModeLease& Wind)
 {
     Out=CrownMetrics{};
-    if(GroundArtRequested()&&!GroundArtExactAdmission(Error))return false;
+    if((GroundArtRequested()||DryBranchesRequested())&&!GroundArtExactAdmission(Error))return false;
     if(FParse::Param(FCommandLine::Get(),TEXT("StudioGroundArtVariations"))&&!GroundArtRequested()){Error=TEXT("Ground art visual variations require exact private asset admission");return false;}
     if(!IsInGameThread()){Error=TEXT("Native crown admission requires the game thread.");return false;}
     struct FSource{Role Kind;unsigned Variant;TStrongObjectPtr<USkeletalMesh> Asset;};
@@ -619,7 +631,7 @@ bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error,FStudioWindModeLease& 
     // and projected coverage. Existing material/Nanite admission unchanged.
     for(unsigned R=0;R<unsigned(Role::Count);++R)
     {
-        const Role K=Role(R);if(K==Role::BeachRose||Mature(K)||(Young(K)&&!StaticYoung(K))||(CC0(K)&&!CC0Enabled())||(GroundAccent(K)&&!GroundArtRequested()))continue;
+        const Role K=Role(R);if(K==Role::BeachRose||Mature(K)||(Young(K)&&!StaticYoung(K))||(CC0(K)&&!CC0Enabled())||(GroundAccent(K)&&!GroundArtSourceRequested(K)))continue;
         for(unsigned V=0;V<Variants(K);++V)
         {
             auto* Mesh=Resolve<UStaticMesh>(SourcePackage(K,V));
@@ -657,7 +669,7 @@ bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error,FStudioWindModeLease& 
             }else if(!CC0(K)){ UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_SOURCE role=%u variant=%u source=%s width_m=%.5f depth_m=%.5f height_m=%.5f"),R,V,*Mesh->GetPathName(),Size.WidthM,Size.DepthM,Size.HeightM);}
         }
     }
-    Measured.CC0Production=CC0Enabled();Measured.GroundArtTrial=GroundArtRequested();Measured.GroundArtVariations=Measured.GroundArtTrial&&FParse::Param(FCommandLine::Get(),TEXT("StudioGroundArtVariations"));Measured.SpatialLayers=true;Measured.GeologicalLayers=true;
+    Measured.CC0Production=CC0Enabled();Measured.GroundArtTrial=GroundArtRequested();Measured.HanamiDryBranches=DryBranchesScope();Measured.GroundArtVariations=Measured.GroundArtTrial&&FParse::Param(FCommandLine::Get(),TEXT("StudioGroundArtVariations"));Measured.SpatialLayers=true;Measured.GeologicalLayers=true;
     Measured.MossColonies=Measured.CC0Production&&(ReviewedV2Requested()?
         (ReviewedV2CommandMask()&ReviewedPreview::Bit(ReviewedPreview::Feature::MossColonies))!=0:
         FParse::Param(FCommandLine::Get(),TEXT("StudioMossColonies")));
@@ -760,7 +772,7 @@ static bool BindMaterial(UHierarchicalInstancedStaticMeshComponent& Batch,UStati
     }
     if(const auto* S=GroundSpec(K,V))
     {
-        if(!GroundArtRequested()||uint32(Mesh.GetStaticMaterials().Num())!=S->Slots)return false;
+        if(!GroundArtSourceRequested(K)||uint32(Mesh.GetStaticMaterials().Num())!=S->Slots)return false;
         for(int32 I=0;I<Mesh.GetStaticMaterials().Num();++I)
         {
             const auto* M=Mesh.GetMaterial(I);
@@ -1278,6 +1290,22 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                     if(P.HabitatLushRoot){if(!Plan.HabitatLush||!WildwoodStudio::HanamiPreview02LushGuildCandidate()||P.HabitatRecoveryTriangles>HanamiLushGuild::ExtraTriangles-ActualLushTriangles)return Fail(TEXT("Lush guild native scope or budget mismatch"));++ActualLushRoots;ActualLushTriangles+=P.HabitatRecoveryTriangles;++ActualLushGuilds[Guild];}
                     ++ActualRecoveryRoots;ActualRecoveryTriangles+=P.HabitatRecoveryTriangles;++ActualRecoveryGuilds[Guild];
                 }
+                if(P.Kind==Role::GroundBranch&&DryBranchesScope()){
+                    if(!SeatWitness||!TerrainSurface||P.Variant<1||P.Variant>2||P.Scale!=1.||P.Interaction!=Contact::None||
+                       P.EmbedM>.065||P.EmbedM<.012||!Actual.GetScale3D().Equals(FVector(1.),.0001)||
+                       Batch->GetCollisionEnabled()!=ECollisionEnabled::NoCollision||Batch->CanEverAffectNavigation()||Batch->GetGenerateOverlapEvents()||Batch->bEvaluateWorldPositionOffset)return Fail(TEXT("Dry branch native scope/low source differs"));
+                    const FVector BranchExtent=Bounds.GetExtent(),BranchCenter=Bounds.GetCenter();double BranchMaxError=0.;
+                    if(Bounds.GetSize().Z-P.EmbedM*100.>8.001)return Fail(TEXT("Dry branch exceeds nonblocking height"));
+                    for(double BranchDX:{-1.,1.})for(double BranchDY:{-1.,1.}){
+                        const FVector BranchLocal(BranchCenter.X+BranchDX*BranchExtent.X,BranchCenter.Y+BranchDY*BranchExtent.Y,Bounds.Min.Z);
+                        const FVector BranchExpected=Batch->GetComponentTransform().TransformPosition(Actual.TransformPosition(BranchLocal))+Frame.TransformVector(FVector(0.,0.,P.EmbedM*100.));
+                        FHitResult BranchGround;
+                        if(!TerrainSurface->LineTraceComponent(BranchGround,BranchExpected+FVector(0,0,15.),BranchExpected-FVector(0,0,15.),FCollisionQueryParams::DefaultQueryParam)||BranchGround.GetComponent()!=TerrainSurface)return Fail(TEXT("Dry branch actual corner terrain support missing"));
+                        const double BranchErrorCm=FMath::Abs(BranchGround.ImpactPoint.Z-BranchExpected.Z);BranchMaxError=FMath::Max(BranchMaxError,BranchErrorCm);
+                        if(BranchErrorCm>2.2)return Fail(TEXT("Dry branch actual corner terrain residual exceeds source gate"));
+                    }
+                    UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_DRY_BRANCH_SEAT tile=%d,%d id=%016llx variant=%u source=%s actual_rays=4 max_error_cm=%.6f scale=1 no_collision=1 no_nav=1 wpo=0 optical=0"),Plan.X,Plan.Y,P.Id,P.Variant,Package,BranchMaxError);
+                }
                 if(P.OriginalVisualRole!=Role::Count)
                 {
                     // Actual registered replacement only; preserve physical root/ID,
@@ -1377,12 +1405,12 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
     if(CompleteDenseSeats&&unsigned(Out.SeatedItems.Num())!=Out.Instances)return Fail(TEXT("Dense litter complete native seat halo roster mismatch"));
     if(CompleteBloomSeats&&unsigned(Out.SeatedItems.Num())!=Out.Instances)return Fail(TEXT("Bloom pocket complete native seat halo roster mismatch"));
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-    if(FParse::Param(FCommandLine::Get(),TEXT("StudioGroundAccentPositions")))
+    if(FParse::Param(FCommandLine::Get(),TEXT("StudioGroundAccentPositions"))||DryBranchesScope())
     {
         // Explicit read-only private witness; no new actor, transform, material
         // or biome selection. Keep exact accepted ID and ownership, not a
         // guessed candidate tile center or procedural bounds-only position.
-        if(!SeatWitness||!GroundArtRequested()||!FApp::IsUnattended()||
+        if(!SeatWitness||(!GroundArtRequested()&&!DryBranchesScope())||!FApp::IsUnattended()||
            !FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioCoverage")))
             return Fail(TEXT("Ground accent position witness needs exact private admitted coverage"));
         unsigned Count=0;

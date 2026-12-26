@@ -97,6 +97,7 @@ struct CrownMetrics
     bool HanamiCoherentGeology=false; // disposable same-valley formation trial only
     bool SlopePockets=false; // private opt-in until matched actual render
     bool GroundArtTrial=false; // private author and fresh receipt only
+    bool HanamiDryBranches=false; // independent near-only source trial, no grass substitution
     bool GroundArtVariations=false; // separate private opt-in; default artwork unchanged
     std::array<std::array<ScanDimensions,17>,unsigned(Role::Count)> Scans{};
     bool MossColonies=false; // isolated source-approved native display trial
@@ -2239,6 +2240,54 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
     if(denseGround&&ecology&&metrics&&metrics->HanamiBroadField&&!farOnly)AppendHanamiBroadField(plan,seed,sample,Accept,*metrics,crowns,midstory);
     if(mapped&&denseGround&&ecology&&metrics&&metrics->HanamiGroundGuildRecovery&&!farOnly)AppendHabitatGuildRecovery(plan,seed,sample,clear,*metrics,crowns,midstory);
     if(mapped&&denseGround&&ecology&&metrics&&metrics->HanamiLushGuild&&!farOnly)AppendLushGuild(plan,seed,sample,clear,*metrics,crowns,midstory);
+    // Last, spare ordinary budget only: genuine low woody debris below real
+    // crown cover. Never displace or rescale the existing living stock.
+    if(mapped&&denseGround&&ecology&&metrics&&metrics->HanamiDryBranches&&!metrics->GroundArtTrial&&!farOnly){
+        struct BranchChoice{Placement Item;double Weight;};std::vector<BranchChoice> Branchchoices;
+        constexpr double BranchPitch=3.2;constexpr unsigned BranchCap=4;
+        for(int Branchj=int(std::floor(minY/BranchPitch));Branchj<=int(std::floor(maxY/BranchPitch));++Branchj)
+        for(int Branchi=int(std::floor(minX/BranchPitch));Branchi<=int(std::floor(maxX/BranchPitch));++Branchi){
+            const auto Branchk=Key(Branchi,Branchj,seed,0x48444252414eull);
+            const double Branchx=(Branchi+.5)*BranchPitch+.8*(Unit(Branchk^1ull)-.5),Branchy=(Branchj+.5)*BranchPitch+.8*(Unit(Branchk^2ull)-.5);
+            if(Branchx<minX+1.2||Branchx>maxX-1.2||Branchy<minY+1.2||Branchy>maxY-1.2)continue;
+            const auto BranchH=sample(Branchx,Branchy);if(!Safe(BranchH,.24,2.)||BranchH.Wet||BranchH.WaterDepthM>.001||!BranchH.Biome.Active||BranchH.Biome.Litter<=0.||
+                BranchH.CanopyPotential<.20||BranchH.Moisture<.22||BranchH.Moisture>.88||BranchH.RockPotential>.42)continue;
+            const double BranchLight=GroundLightAt(Branchx,Branchy,BranchH,*metrics,crowns,midstory),BranchPatch=Region(Branchx,Branchy,7.6,seed,0x48444252ull);
+            if(BranchLight>.68||BranchPatch<.35||Unit(Branchk^3ull)>.55)continue;
+            double BranchNearest=1.e20;for(const auto& BranchCrown:crowns)if(Mature(BranchCrown.Kind))BranchNearest=std::min(BranchNearest,std::hypot(BranchCrown.X-Branchx,BranchCrown.Y-Branchy));
+            if(BranchNearest<1.4||BranchNearest>8.5)continue;
+            // Native B/C low branches only; source A is 34cm tall and lacks
+            // an independently qualified real obstacle/contact body.
+            const unsigned BranchVariantIndex=Unit(Branchk^4ull)<.33?1u:2u;
+            const auto* BranchD=metrics->Scan(Role::GroundBranch,BranchVariantIndex);if(!BranchD){++plan.GroundAccentRejected;continue;}
+            const double BranchRadius=.5*std::hypot(BranchD->WidthM,BranchD->DepthM),BranchEmbed=std::max(.012,BranchD->HeightM-.08);
+            if(BranchRadius>.78||BranchEmbed>.065){++plan.GroundAccentRejected;continue;}
+            Placement BranchP{Mix(Branchk^0x484442524944ull),Branchk,Assembly::GroundAccent,Role::GroundBranch,BranchVariantIndex,Branchx,Branchy,0.,0.,0.,1.,2.*Pi*Unit(Branchk^5ull),1.,0.,BranchRadius,BranchEmbed,Contact::None};
+            apply(BranchP,BranchH);bool Branchblocked=!Accept(BranchP);
+            for(const auto& BranchPrior:crowns)if(PhysicalConflict(BranchP,BranchPrior)){Branchblocked=true;break;}
+            for(const auto& BranchPrior:candidates)if(PhysicalConflict(BranchP,BranchPrior)){Branchblocked=true;break;}
+            // Exact same original four-corner physical plane residual for
+            // low nonblocking dry branches, no terrain or collision rewrite.
+            const double BranchCo=std::cos(BranchP.Yaw),BranchSi=std::sin(BranchP.Yaw),BranchDot=BranchCo*BranchH.NormalX+BranchSi*BranchH.NormalY;
+            const double BranchAX=BranchCo-BranchDot*BranchH.NormalX,BranchAY=BranchSi-BranchDot*BranchH.NormalY,BranchAZ=-BranchDot*BranchH.NormalZ;
+            const double BranchLen=std::sqrt(BranchAX*BranchAX+BranchAY*BranchAY+BranchAZ*BranchAZ);if(BranchLen<1.e-8){++plan.GroundAccentRejected;continue;}
+            const double BranchUX=BranchAX/BranchLen,BranchUY=BranchAY/BranchLen,BranchUZ=BranchAZ/BranchLen,BranchVX=BranchH.NormalY*BranchUZ-BranchH.NormalZ*BranchUY,BranchVY=BranchH.NormalZ*BranchUX-BranchH.NormalX*BranchUZ,BranchVZ=BranchH.NormalX*BranchUY-BranchH.NormalY*BranchUX;
+            for(double BranchA0:{-1.,1.})for(double BranchB0:{-1.,1.}){
+                const double BranchXX=BranchA0*.5*BranchD->WidthM,BranchYY=BranchB0*.5*BranchD->DepthM;const auto BranchQ=sample(Branchx+BranchUX*BranchXX+BranchVX*BranchYY,Branchy+BranchUY*BranchXX+BranchVY*BranchYY);
+                if(!Safe(BranchQ,.46,2.)||BranchQ.Wet||BranchQ.WaterDepthM>.001||std::abs(BranchQ.HeightM-(BranchH.HeightM+BranchUZ*BranchXX+BranchVZ*BranchYY))>.022)Branchblocked=true;
+            }
+            if(Branchblocked){++plan.GroundAccentRejected;continue;}
+            Branchchoices.push_back({BranchP,(1.-BranchLight)*(.45+.55*BranchPatch)});
+        }
+        std::sort(Branchchoices.begin(),Branchchoices.end(),[](const BranchChoice& BranchL,const BranchChoice& BranchR){return BranchL.Weight!=BranchR.Weight?BranchL.Weight>BranchR.Weight:BranchL.Item.Id<BranchR.Item.Id;});
+        for(const auto& BranchPick:Branchchoices){
+            const auto BranchOrdinary=plan.Items.size()-plan.GrassSwardAccepted-plan.HanamiFieldRoots;
+            if(plan.GroundAccents>=BranchCap||BranchOrdinary>=TileBudget)break;
+            bool Branchblocked=false;for(const auto& BranchPrior:plan.Items)if(BranchPrior.Id==BranchPick.Item.Id||PhysicalConflict(BranchPick.Item,BranchPrior)){Branchblocked=true;break;}
+            if(Branchblocked){++plan.GroundAccentRejected;continue;}
+            plan.Items.push_back(BranchPick.Item);++plan.GroundAccents;
+        }
+    }
     std::sort(plan.Items.begin(),plan.Items.end(),[](const Placement& a,const Placement& b){return a.Id<b.Id;});
     return plan;
 }
