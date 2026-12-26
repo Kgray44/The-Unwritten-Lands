@@ -982,7 +982,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
     // are never silently substituted for missing owned source assets.
     struct FGroup {Role Kind;unsigned Variant;Contact How;bool Sward,The8C,Field,Horizon;TArray<Placement> Items;};
     TMap<uint32,FGroup> Groups;
-    unsigned ActualShadeUnderstory=0;std::array<unsigned,4> ActualShadeRoles{};unsigned ActualRecoveryRoots=0,ActualRecoveryTriangles=0,ActualLushRoots=0,ActualLushTriangles=0;std::array<unsigned,3> ActualRecoveryGuilds{};
+    unsigned ActualShadeUnderstory=0;std::array<unsigned,4> ActualShadeRoles{};unsigned ActualRecoveryRoots=0,ActualRecoveryTriangles=0,ActualLushRoots=0,ActualLushTriangles=0;std::array<unsigned,3> ActualRecoveryGuilds{},ActualLushGuilds{};
     TSet<uint64> SeenIds;
     for(const auto& P:Plan.Items)
     {
@@ -1274,7 +1274,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                     const FVector RecoverySourceHeel(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z);
                     const FVector RecoveryHeel=Batch->GetComponentTransform().TransformPosition(Actual.TransformPosition(RecoverySourceHeel));FHitResult RecoveryHit;
                     if(!TerrainSurface->LineTraceComponent(RecoveryHit,RecoveryHeel+FVector(0,0,20.),RecoveryHeel-FVector(0,0,20.),FCollisionQueryParams::DefaultQueryParam)||RecoveryHit.GetComponent()!=TerrainSurface||RecoveryHit.ImpactNormal.Z<.90||FMath::Abs(RecoveryHit.ImpactPoint.Z-RecoveryHeel.Z-P.EmbedM*100.)>1.5)return Fail(TEXT("Ground guild native terrain heel contact failed"));
-                    if(P.HabitatLushRoot){if(!Plan.HabitatLush||!WildwoodStudio::HanamiPreview02LushGuildCandidate()||P.HabitatRecoveryTriangles>HanamiLushGuild::ExtraTriangles-ActualLushTriangles)return Fail(TEXT("Lush guild native scope or budget mismatch"));++ActualLushRoots;ActualLushTriangles+=P.HabitatRecoveryTriangles;}
+                    if(P.HabitatLushRoot){if(!Plan.HabitatLush||!WildwoodStudio::HanamiPreview02LushGuildCandidate()||P.HabitatRecoveryTriangles>HanamiLushGuild::ExtraTriangles-ActualLushTriangles)return Fail(TEXT("Lush guild native scope or budget mismatch"));++ActualLushRoots;ActualLushTriangles+=P.HabitatRecoveryTriangles;++ActualLushGuilds[Guild];}
                     ++ActualRecoveryRoots;ActualRecoveryTriangles+=P.HabitatRecoveryTriangles;++ActualRecoveryGuilds[Guild];
                 }
                 if(P.OriginalVisualRole!=Role::Count)
@@ -1360,7 +1360,13 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
     if(WildwoodStudio::HanamiPreview02Has(WildwoodStudio::HanamiPreview02::GroundGuildRecovery)){
         namespace G=WildwoodStudio::HanamiGroundGuildRecovery;
         if(ActualRecoveryRoots!=Plan.HabitatRecoveryRoots||ActualRecoveryTriangles!=Plan.HabitatRecoveryTriangles||ActualRecoveryGuilds!=Plan.HabitatRecoveryGuilds||ActualRecoveryRoots>G::RootCap+(Plan.HabitatLush?HanamiLushGuild::ExtraRoots:0u)||ActualRecoveryTriangles>G::TriangleCap+(Plan.HabitatLush?HanamiLushGuild::ExtraTriangles:0u)||ActualRecoveryRoots<ActualLushRoots||ActualRecoveryTriangles<ActualLushTriangles||ActualRecoveryRoots-ActualLushRoots>G::RootCap||ActualRecoveryTriangles-ActualLushTriangles>G::TriangleCap||ActualLushRoots!=Plan.HabitatLushRoots||ActualLushTriangles!=Plan.HabitatLushTriangles||ActualLushRoots>HanamiLushGuild::ExtraRoots||ActualLushTriangles>HanamiLushGuild::ExtraTriangles)return Fail(TEXT("Actual ground guild recovery budget/role mismatch"));
-        if(Plan.HabitatLush){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LUSH_GUILD_TILE tile=%d,%d eligible_cells=%u before_cells=%u after_cells=%u actual_extra=%u actual_extra_lod0_triangles=%u source_proxy_only=1 original_stock_retained=1 release=0"),Plan.X,Plan.Y,Plan.HabitatLushEligibleCells,Plan.HabitatLushBeforeCells,Plan.HabitatLushAfterCells,ActualLushRoots,ActualLushTriangles);}
+        constexpr std::array<unsigned,3> BaseGuildCaps{G::GrassCap,G::FernCap,G::ShrubCap},LushGuildCaps{72u,48u,12u};
+        if(ActualLushGuilds[0]+ActualLushGuilds[1]+ActualLushGuilds[2]!=ActualLushRoots)return Fail(TEXT("Actual lush role count mismatch"));
+        for(unsigned GuildIndex=0;GuildIndex<3;++GuildIndex){
+            if(ActualLushGuilds[GuildIndex]>ActualRecoveryGuilds[GuildIndex]||ActualLushGuilds[GuildIndex]>LushGuildCaps[GuildIndex]||
+               ActualRecoveryGuilds[GuildIndex]-ActualLushGuilds[GuildIndex]>BaseGuildCaps[GuildIndex])return Fail(TEXT("Actual independent lush/base role cap mismatch"));
+        }
+        if(Plan.HabitatLush){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LUSH_GUILD_TILE tile=%d,%d eligible_cells=%u before_cells=%u after_cells=%u actual_extra=%u actual_extra_lod0_triangles=%u actual_extra_grass=%u actual_extra_fern=%u actual_extra_shrub=%u source_proxy_only=1 original_stock_retained=1 release=0"),Plan.X,Plan.Y,Plan.HabitatLushEligibleCells,Plan.HabitatLushBeforeCells,Plan.HabitatLushAfterCells,ActualLushRoots,ActualLushTriangles,ActualLushGuilds[0],ActualLushGuilds[1],ActualLushGuilds[2]);}
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_GUILD_RECOVERY_TILE tile=%d,%d eligible=%u actual=%u grass=%u fern=%u shrub=%u actual_lod0_triangles=%u source_scale=1 physical_seat=1 existing_stock_retained=1 optical_cover=0 release=0"),Plan.X,Plan.Y,Plan.HabitatRecoveryEligible,ActualRecoveryRoots,ActualRecoveryGuilds[0],ActualRecoveryGuilds[1],ActualRecoveryGuilds[2],ActualRecoveryTriangles);
     }
 

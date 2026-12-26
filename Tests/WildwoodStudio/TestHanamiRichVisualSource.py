@@ -15,4 +15,10 @@ class TestRich(unittest.TestCase):
   self.assertIn("HanamiCoherentGeology=WildwoodStudio::HanamiPreview02RichVisual()||",w)
   self.assertIn("HanamiLushGuild=WildwoodStudio::HanamiPreview02LushGuildCandidate()",w)
   self.assertIn("if(!HanamiPreview02HorizonCandidate())return true;",w)
+  self.assertIn("RichSubstrate=WildwoodStudio::HanamiPreview02RichVisual()",w)
+  self.assertIn("if(RichSubstrate&&RawSubstrateRequested)return false;",w)
+  self.assertIn("SubstrateArm=RichSubstrate?1:",w)
+  native=(R/"ForestArtNative.cpp").read_text(encoding="utf8")
+  for exact in ("++ActualLushGuilds[Guild]","ActualRecoveryGuilds[GuildIndex]-ActualLushGuilds[GuildIndex]>BaseGuildCaps[GuildIndex]","actual_extra_grass=%u actual_extra_fern=%u actual_extra_shrub=%u"):
+   self.assertIn(exact,native)
 if __name__=="__main__":unittest.main()

@@ -1096,8 +1096,11 @@ bool AIsland::BuildStudio()
     // This is authored habitat potential, never measured visible canopy.
     constexpr int32 PigmentGrid=129;
     TArray<FVector2D> PigmentSamples,LitterSamples,MapLitterUV,FarSamples,MapFarUV;int32 PigmentDryNodes=0,PigmentPositiveVertices=0;
-    FString SubstrateValue;const bool SubstrateRequested=FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPreview02TerrainSubstrate="),SubstrateValue);
-    const int32 SubstrateArm=!SubstrateRequested?-1:SubstrateValue==TEXT("reference")?0:SubstrateValue==TEXT("candidate")?1:-2;
+    FString SubstrateValue;const bool RawSubstrateRequested=FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPreview02TerrainSubstrate="),SubstrateValue);
+    const bool RichSubstrate=WildwoodStudio::HanamiPreview02RichVisual();
+    if(RichSubstrate&&RawSubstrateRequested)return false;
+    const bool SubstrateRequested=RichSubstrate||RawSubstrateRequested;
+    const int32 SubstrateArm=RichSubstrate?1:!SubstrateRequested?-1:SubstrateValue==TEXT("reference")?0:SubstrateValue==TEXT("candidate")?1:-2;
     if(SubstrateRequested&&(SubstrateArm<0||!WildwoodStudio::HanamiPreview02Scope()||!FApp::IsUnattended()||!WildwoodStudio::HanamiPreview02GroupedScope()||WildwoodStudio::HanamiPreview02LandscapeArm()!=WildwoodStudio::HanamiPreview02::LandscapeArm::Candidate))return false;
     int32 PhysDryNodes=0,SubstrateUnmappedDry=0,MeadowQuarter=0,MeadowHalf=0,ForestQuarter=0,ForestHalf=0;
     double MeadowSum=0.,ForestSum=0.;
