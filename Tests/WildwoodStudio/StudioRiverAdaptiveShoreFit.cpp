@@ -49,13 +49,13 @@ int main(int argc,char** argv){
  W::TerrainField Historical,Field;assert(Historical.Build(Recipe));Recipe.ContinuousDryValley=true;Recipe.NaturalInletBanks=true;Recipe.NaturalDryLandforms=true;assert(Field.Build(Recipe));
  W::AdaptiveMesh Mesh;W::AdaptivePlan Plan;W::PhysicalGroundRelief::Stats G;W::ForestHummocks::Stats H;W::PhysicalMeso::Stats M;W::MesoHummockComposition::Stats Compose;
  assert(W::BuildStudioAdaptive(Field,Mesh,Plan,W::StudioAdaptiveTriangleBudget,&G,&Src,&M,&H,&Historical,true,&Compose,true));
- const auto Habitat=[&](double X,double Y){return R::Read(Field,Mesh,X,Y);};const auto Sample=[&](double X,double Y){return Mesh.Query(X,Y);};const auto Foot=[](const R::ShoreFootprint&){return true;};
+ const auto Habitat=[&](double X,double Y){return R::Read(Field,Mesh,X,Y);};const auto Sample=[&](double X,double Y){return Mesh.Query(X,Y);};const auto Foot=[](const R::ShoreFootprint&){return true;};const auto PlanClear=[](double,double,double){return true;};
  unsigned Accepted=0,BankNeighborhood=0,Attempts=0,Scaled=0,Fitted=0,Support=0;
  // Native actual Bank focus (0,-6), current published layout/population seed.
  // This physical-only fixture deliberately has no plant/obstacle registration;
  // native clearance must still prove every chosen source instance.
  for(int Y=-8;Y<=-4;++Y)for(int X=-2;X<=2;++X){
-  const auto P=R::PlanDryTile(UINT64_C(0x732c0925086de310),X,Y,Models,Habitat,Sample,Clear,true,Foot);
+  const auto P=R::PlanDryTile(UINT64_C(0x732c0925086de310),X,Y,Models,Habitat,Sample,PlanClear,true,Foot);
   assert(P.FitAttempts<=R::ShoreFitAttemptCap&&P.CandidateChecks<=R::ShoreCandidateCheckCap);
   Accepted+=unsigned(P.Seats.size());Attempts+=P.FitAttempts;Scaled+=P.ScaledAccepted;Fitted+=P.FittedPlaneAccepted;Support+=P.SupportRejected;
   if(std::abs(X)<=1&&std::abs(Y+6)<=1)BankNeighborhood+=unsigned(P.Seats.size());
