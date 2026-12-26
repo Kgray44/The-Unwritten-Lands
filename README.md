@@ -10,7 +10,7 @@
 
 **[Project Foundry](docs/Foundry/README.md)** · [Hand off a change to Core](docs/Foundry/Handoff.md#submit-today) for combined development builds and shared Unreal testing. The automated queue and runner are planned.
 
-[Where the Ink Begins](Soundtrack/README.md) · Main theme, orchestral score, editable MIDI and production workflow.
+[Project Soundtrack](docs/Soundtrack/README.md) · [Five volumes and 47 compositions](docs/Soundtrack/Catalogue.md) · [Where the Ink Begins](Soundtrack/README.md) · Approved main theme, orchestral score and editable MIDI.
 
 ## Windward build notes
 
