@@ -6,6 +6,7 @@
 #include "StudioTerrain.h"
 #include "StudioMixedForestWalk.h"
 #include "StudioYoungGrowthNative.h"
+#include "StudioHanamiCloverPocketNative.h"
 #include "StudioOakRuntimeMaterialEvidence.h"
 #include "StudioBiomePopulation.h"
 #include "HanamiFirstWalk.h"
@@ -117,7 +118,7 @@ struct FWildwoodStudioRun
     TMap<FIntPoint,WildwoodStudio::Ecology::Shrub03::PlanDiagnostics> ShrubOpportunities;
     using FTileMap=TMap<FIntPoint,TUniquePtr<WildwoodStudio::ForestArt::FNativeTile>>;
     FTileMap NearTiles,CanopyTiles,ShadeAreaTiles;
-    TMap<FIntPoint,uint64> ShadeAreaFrozenIds;
+    TMap<FIntPoint,uint64> ShadeAreaFrozenIds,CloverPocketFrozenIds;
     TSet<FIntPoint> FailedNear,FailedCanopy;
     FVector2D SpawnM=FVector2D::ZeroVector;
     double SpawnYaw=0.;
@@ -772,6 +773,7 @@ bool AIsland::BuildStudio()
     }
     if(!Run.WindMode.Begin(*GetWorld()))return false;
     FString CrownError;
+    if(!WildwoodStudio::CloverPocket::Admit()){UE_LOG(LogTemp,Error,TEXT("STUDIO_CLOVER_POCKET_FAIL private exact static source approval"));return false;}
     if(!WildwoodStudio::ForestArt::MeasureNativeCrowns(Run.Crowns,CrownError,Run.WindMode)){UE_LOG(LogTemp,Error,TEXT("STUDIO_ART crown admission failed: %s"),*CrownError);Run.WindMode.End();return false;}
     if(Run.HanamiWalk.Found&&!Run.Crowns.Yoshino)return false;
     if(WildwoodStudio::HanamiSpringHabitatV8Scope()){
@@ -1350,6 +1352,54 @@ void AIsland::AdvanceStudio(float Delta)
     }
 
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if(WildwoodStudio::HanamiCloverPocketScope()&&Surface){
+        using namespace WildwoodStudio::ForestArt;
+        namespace CP=WildwoodStudio::CloverPocket;
+        if(Run.Biome.Name()!="rosewater-hollow-v7"||!Run.HanamiWalk.Found){FPlatformMisc::RequestExitWithStatus(false,1);return;}
+        // At most 5x5 decorative pockets retained (800 source instances);
+        // canonical near/canopy ownership and streaming radii are unchanged.
+        for(auto& Pair:Run.NearTiles)if(Pair.Value.IsValid()&&Pair.Value->CloverPocketProcessed&&RadiusFromFocus(Pair.Key)>2){CP::Retire(*this,*Pair.Value);return;}
+        int32 Retained=0;for(const auto& Pair:Run.NearTiles)if(Pair.Value.IsValid()&&Pair.Value->CloverPocketProcessed)++Retained;
+        for(int32 R=0;R<=1;++R)for(int32 Y=-R;Y<=R;++Y)for(int32 X=-R;X<=R;++X){
+            if(FMath::Max(FMath::Abs(X),FMath::Abs(Y))!=R)continue;
+            const FIntPoint K=Focus+FIntPoint(X,Y);if(K.X<=-Bound||K.X>=Bound-1||K.Y<=-Bound||K.Y>=Bound-1)continue;
+            auto* Target=Run.NearTiles.Find(K);if(!Target||!Target->IsValid()||(*Target)->CloverPocketProcessed)continue;
+            bool Resident=true;TArray<FVector> ActualRoots;
+            for(int32 DY=-1;DY<=1;++DY)for(int32 DX=-1;DX<=1;++DX){
+                const auto H=K+FIntPoint(DX,DY);const auto* N=Run.NearTiles.Find(H);const auto* F=Run.CanopyTiles.Find(H);
+                if(!N||!F||!N->IsValid()||!F->IsValid()){Resident=false;continue;}
+                for(const auto* T:{N->Get(),F->Get()}){
+                    for(const auto& C:T->Components)if(!C.IsValid()||!C->IsRegistered())Resident=false;
+                    if(T->Instances>0&&T->SeatedItems.IsEmpty())Resident=false;
+                    for(const auto& Item:T->SeatedItems){if(!Item.Component.IsValid()||!Item.Component->IsRegistered()){Resident=false;continue;}ActualRoots.Add(GetActorTransform().InverseTransformPosition(Item.InitialHeelWorld)*.01);}
+                }
+            }
+            if(!Resident)continue;
+            if(Retained>=25){UE_LOG(LogTemp,Error,TEXT("STUDIO_CLOVER_POCKET_FAIL resident cap"));FPlatformMisc::RequestExitWithStatus(false,1);return;}
+            std::vector<Placement> Occupied,Crowns,Midstory;
+            for(int32 DY=-1;DY<=1;++DY)for(int32 DX=-1;DX<=1;++DX)for(bool Far:{false,true}){
+                const auto H=K+FIntPoint(DX,DY);const auto P=MakeStudioArtPlan(Run,H,Far);
+                if(P.Truncated){FPlatformMisc::RequestExitWithStatus(false,1);return;}
+                for(const auto& A:P.Items)if(FarLayer(A)==Far){Occupied.push_back(A);if(Mature(A.Kind))Crowns.push_back(A);else if(A.Group==Assembly::Midstory)Midstory.push_back(A);}
+            }
+            const auto Q=[&](double A,double B){return PopulationSite(Run,A,B);};
+            const auto Light=[&](double A,double B){return GroundLightAt(A,B,Q(A,B),Run.Crowns,Crowns,Midstory);};
+            const auto Clear=[&](double A,double B,double Radius,uint64 Id){
+                Placement P;P.Id=Id;P.X=A;P.Y=B;P.HeelRadiusM=Radius;
+                if(!ClearStudioArt(Run,P))return false;
+                const auto& W=Run.HanamiWalk;const double H=FMath::DegreesToRadians(Run.SpawnYaw);
+                if(!WildwoodStudio::HanamiSpringHabitat::MediumShrubRouteClear({A,B},Radius,{Run.SpawnM.X,Run.SpawnM.Y},
+                   {Run.SpawnM.X+12.*FMath::Cos(H),Run.SpawnM.Y+12.*FMath::Sin(H)},{W.Approach.X,W.Approach.Y},{W.Grove.X,W.Grove.Y},{W.Bank.X,W.Bank.Y}))return false;
+                for(const auto& E:Occupied)if(E.Id==Id||PhysicalConflict(P,E)||FMath::Square(A-E.X)+FMath::Square(B-E.Y)<FMath::Square(Radius+FMath::Max(.08,E.HeelRadiusM)))return false;
+                for(const auto& E:ActualRoots)if(FMath::Square(A-E.X)+FMath::Square(B-E.Y)<FMath::Square(Radius+.08))return false;
+                const FVector PWorld=GetActorTransform().TransformPosition(FVector(A*100.,B*100.,Q(A,B).HeightM*100.+8.));
+                return !GetWorld()->OverlapBlockingTestByChannel(PWorld,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeSphere(float(Radius*100.)),FCollisionQueryParams::DefaultQueryParam);
+            };
+            if(!CP::Register(*this,*Surface,K,Run.PopulationSeed,Q,Light,Clear,**Target)){FPlatformMisc::RequestExitWithStatus(false,1);return;}
+            const auto* Prev=Run.CloverPocketFrozenIds.Find(K);if(Prev&&*Prev!=(*Target)->CloverPocketIds){UE_LOG(LogTemp,Error,TEXT("STUDIO_CLOVER_POCKET_FAIL reentry ids differ"));FPlatformMisc::RequestExitWithStatus(false,1);return;}
+            Run.CloverPocketFrozenIds.FindOrAdd(K)=(*Target)->CloverPocketIds;return;
+        }
+    }
     if(Run.Crowns.ShadeCoverage&&Surface){
         using namespace WildwoodStudio::ForestArt;
         // Nine separately owned presentation tiles max; one serial submission
@@ -1895,6 +1945,12 @@ bool AIsland::StudioCoverageResident(const FVector2D& LocalM,int32& Near,int32& 
             if(!LogMissing)return false;
             ++Missing;UE_LOG(LogTemp,Warning,TEXT("STUDIO_COVERAGE_MISSING_TILE focus=%d,%d tile=%d,%d canopy=0 failed=%d"),K.X,K.Y,N.X,N.Y,int32(Run.FailedNear.Contains(N)));
         }
+    }
+    if(WildwoodStudio::HanamiCloverPocketScope()){
+        unsigned Clover=0;int32 Tiles=0;
+        for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X){const auto N=K+FIntPoint(X,Y);if(N.X<=-Bound||N.X>=Bound-1||N.Y<=-Bound||N.Y>=Bound-1)continue;
+            const auto* T=Run.NearTiles.Find(N);if(!T||!T->IsValid()||!(*T)->CloverPocketProcessed){if(!LogMissing)return false;++Missing;}else{++Tiles;Clover+=(*T)->CloverPocketCount;}}
+        if(Missing==0)UE_LOG(LogTemp,Display,TEXT("STUDIO_CLOVER_POCKET_RESIDENT tile=%d,%d processed=%d actual=%u static_only=1 canonical_unchanged=1 optical_pending=1"),K.X,K.Y,Tiles,Clover);
     }
     if(Run.ShrubPopulation.Active){
         int32 ShrubTiles=0,ShrubCount=0;
