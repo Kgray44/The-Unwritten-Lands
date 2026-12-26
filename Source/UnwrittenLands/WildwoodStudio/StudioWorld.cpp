@@ -1109,6 +1109,9 @@ bool AIsland::BuildStudio()
     const bool MappedWaterDryOwner=WildwoodStudio::HanamiPreview02MappedWaveArm()!=0&&WildwoodStudio::HanamiPreview02LandscapeArm()==WildwoodStudio::HanamiPreview02::LandscapeArm::Candidate&&WildwoodStudio::HanamiPreview02Mask()==WildwoodStudio::HanamiPreview02::GroundGuildCandidate&&FApp::IsUnattended();
     const bool DryValleyWitness=WildwoodStudio::HanamiPreview02Scope()&&(WildwoodStudio::HanamiPreview02GroupedScope()||MappedWaterDryOwner)&&FApp::IsUnattended()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02DryValleyWitness"));
     Spec.ContinuousDryValley=DryValleyWitness&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02ContinuousDryValley"));
+    const bool NaturalInletRequested=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02NaturalInletBanks"));
+    if(NaturalInletRequested&&(!DryValleyWitness||!Spec.ContinuousDryValley||MappedWaterDryOwner||!WildwoodStudio::HanamiPreview02RichVisual()||!WildwoodStudio::HanamiPreview02MappedWoodlandScope()||!WildwoodStudio::HanamiPreview02GroupedScope()))return false;
+    Spec.NaturalInletBanks=NaturalInletRequested;
     if(WildwoodStudio::HanamiPreview02MappedWaveArm()!=0&&(!MappedWaterDryOwner||!DryValleyWitness||!Spec.ContinuousDryValley||WildwoodStudio::HanamiPreview02GroupedScope())){UE_LOG(LogTemp,Error,TEXT("STUDIO_MAPPED_WAVE_DRY_OWNER_HOLD missing exact independent candidate owner"));return false;}
     if(!Run.Field.Build(Spec)||!BeginBiomePopulation(Run,GetWorld(),Spec))return false;
     // Exact scanned ground material admission. Never use the old procedural
@@ -1235,7 +1238,7 @@ bool AIsland::BuildStudio()
     if(ForestHummockWitness&&(!PhysicalGroundReliefTrial||PhysicalMesoTrial||(!ForestHummockCandidate&&ForestHummockValue!=TEXT("control"))))return false;
     WildwoodStudio::TerrainField HistoricalTopology;
     if(Spec.ContinuousDryValley){
-        auto OldSpec=Spec;OldSpec.ContinuousDryValley=false;
+        auto OldSpec=Spec;OldSpec.ContinuousDryValley=false;OldSpec.NaturalInletBanks=false;
         if(!HistoricalTopology.Build(OldSpec)||ForestHummockWitness)return false;
     }
     if(!WildwoodStudio::BuildStudioAdaptive(Run.Field,Run.Mesh,Plan,WildwoodStudio::StudioAdaptiveTriangleBudget,
@@ -1398,6 +1401,27 @@ bool AIsland::BuildStudio()
             }
         }
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_CONTINUOUS_DRY_VALLEY candidate=%d baseline_topology_intents=1 single_collision_owner=1 wet_source_retained=1 actual_sections=3 actual_samples=291 geometry_digest=%08x native_geometry=1 release=0"),int32(Spec.ContinuousDryValley),Digest);
+        if(Spec.NaturalInletBanks){
+            constexpr std::array<double,3> InletSections{.40,.52,.64};
+            unsigned InletContacts=0;double InletMaxError=0.;
+            for(unsigned InletSection=0;InletSection<InletSections.size();++InletSection){
+                const double InletY=InletSections[InletSection]*ValleyLayout.E;
+                const double InletCenter=WildwoodStudio::Rosewater::CenterX(ValleyLayout,InletY);
+                const double InletWidth=WildwoodStudio::Rosewater::ChannelHalfWidth(ValleyLayout,InletY);
+                for(const int InletSide:{-1,1})for(int InletOffset=2;InletOffset<=22;InletOffset+=2){
+                    const auto InletPoint=ValleyLayout.World(InletCenter+InletSide*(InletWidth+InletOffset),InletY);
+                    const auto InletSample=Run.Mesh.Query(InletPoint.X,InletPoint.Y);
+                    if(!InletSample.Valid||InletSample.Wet||InletSample.Channel||InletSample.DepthM>.001||InletSample.NZ<=0.)return false;
+                    const FVector InletFloor(InletPoint.X*100.,InletPoint.Y*100.,InletSample.HeightM*100.);FHitResult InletHit;
+                    if(!Surface->LineTraceComponent(InletHit,ValleyFrame.TransformPosition(InletFloor+FVector(0,0,200.)),ValleyFrame.TransformPosition(InletFloor-FVector(0,0,200.)),FCollisionQueryParams::DefaultQueryParam)||InletHit.GetComponent()!=Surface.Get())return false;
+                    const double InletError=FMath::Abs(ValleyFrame.InverseTransformPosition(InletHit.ImpactPoint).Z-InletFloor.Z);if(InletError>1.5)return false;
+                    ++InletContacts;InletMaxError=FMath::Max(InletMaxError,InletError);
+                    UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_NATURAL_INLET_CONTACT section=%u side=%d offset_m=%d xy_m=%.9f,%.9f height_m=%.9f grade=%.9f contact_error_cm=%.9f dry=1 actual_collision=1 release=0"),InletSection,InletSide,InletOffset,InletPoint.X,InletPoint.Y,InletSample.HeightM,std::hypot(InletSample.NX,InletSample.NY)/InletSample.NZ,InletError);
+                }
+            }
+            if(InletContacts!=66)return false;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_NATURAL_INLET_BANKS candidate=1 sections=3 contacts=%u max_contact_cm=%.9f geometry_digest=%08x single_collision_owner=1 physical_native=1 same_camera_claim=0 release=0"),InletContacts,InletMaxError,Digest);
+        }
     }
     if(PhysicalGroundReliefTrial)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PHYSICAL_GROUND_RELIEF raised=%llu vertices=%llu triangles=%llu max_rise_m=%.6f rms_m=%.6f max_added_edge_grade=%.6f geometry_digest=%08x shared_collision=1 deformed_before_placement=1 water_stage_unchanged=1 release=0"),
         uint64(GroundReliefStats.Raised),uint64(MeshVertices.size()),uint64(MeshIndices.size()/3),GroundReliefStats.MaximumM,GroundReliefStats.RmsM,GroundReliefStats.AddedGrade,Digest);
@@ -1505,6 +1529,10 @@ bool AIsland::BuildStudio()
         for(const auto VFace:HydraulicMesh.SourceFaces)AddValleyWater(VFace);
         ValleyWaterHash.Final();uint8 ValleyWaterBytes[20];ValleyWaterHash.GetHash(ValleyWaterBytes);
         const FString ValleyWaterIdentity=BytesToHex(ValleyWaterBytes,20);
+        if(Spec.NaturalInletBanks){
+            if(ValleyWaterIdentity!=TEXT("883973368DF7A46EC57C16D1F9A4AC8F87D69941")||HydraulicMesh.Vertices.size()!=38028||HydraulicMesh.Faces!=66511)return false;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_NATURAL_INLET_WATER source_sha1=%s source_vertices=%llu source_faces=%u exact_previous_wet_source=1 release=0"),*ValleyWaterIdentity,uint64(HydraulicMesh.Vertices.size()),HydraulicMesh.Faces);
+        }
         if(MappedWaterDryOwner){
             if(ValleyWaterIdentity!=TEXT("883973368DF7A46EC57C16D1F9A4AC8F87D69941")||HydraulicMesh.Vertices.size()!=38028||HydraulicMesh.Faces!=66511){UE_LOG(LogTemp,Error,TEXT("STUDIO_MAPPED_WAVE_DRY_OWNER_HOLD water_sha1=%s"),*ValleyWaterIdentity);return false;}
             UE_LOG(LogTemp,Display,TEXT("STUDIO_MAPPED_WAVE_DRY_OWNER geometry=%08x source_sha1=%s source_vertices=%llu source_faces=%u continuous_candidate=1 full_group=0 actual_owner=1 release=0"),Digest,*ValleyWaterIdentity,uint64(HydraulicMesh.Vertices.size()),HydraulicMesh.Faces);
