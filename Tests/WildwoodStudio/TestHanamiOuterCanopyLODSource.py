@@ -17,7 +17,7 @@ class TestLODStudy(unittest.TestCase):
   self.assertNotIn("AddInstances",f)
  def test_separate_typed_fixture(self):
   s=(R/"StudioHanamiPreview02Native.cpp").read_text()
-  self.assertIn("Outer-PBR-LODStudy-r01",s)
-  self.assertIn('Seen.Contains(TEXT("studiohanamioutercanopylodstudy"))!=OuterLODNamed',s)
-  self.assertIn("ESearchCase::CaseSensitive)||OuterLODNamed",s)
+  self.assertIn("Outer-HAF-r01",s)
+  self.assertIn('Seen.Contains(TEXT("studiohanamioutercanopylodstudy"))&&!HumanAirNamed',s)
+  self.assertIn("ESearchCase::CaseSensitive)||HumanAirNamed",s)
 if __name__=="__main__":unittest.main()
