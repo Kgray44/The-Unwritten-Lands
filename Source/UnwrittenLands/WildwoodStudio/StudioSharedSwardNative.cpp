@@ -357,9 +357,9 @@ void FStudioSharedSward::Advance(AActor& Owner,UPrimitiveComponent& Surface,cons
                 FPreparedSwardPlan Result;const double IndexStart=FPlatformTime::Seconds();G::O::RootIndex Roots;
                 for(const auto& Root:ResidentRoots){const std::vector<G::O::Point> Pair{{Root.NominalX,Root.NominalY},{Root.BottomX,Root.BottomY}};if(!Roots.Clears(Pair)){Result.RootSpacingOK=false;return Result;}Roots.Add(Pair);}
                 const auto JobLight=[&](double PX,double PY,const A::Site& Site){return A::GroundLightAt(PX,PY,Site,Metrics,Crowns,Midstory);};
-                const auto JobPatch=[&](double PX,double PY){const double WX=2.*(A::Region(PX,PY,13.,Seed,0xcad821ull)-.5),WY=2.*(A::Region(PX,PY,13.,Seed,0xcad822ull)-.5);return .76*A::Region(PX+WX,PY+WY,6.,Seed,0xcad823ull)+.24*A::Region(PX,PY,2.4,Seed,0xcad824ull);};
+                const auto JobPatch=[&](double PX,double PY){return SwardPatch(PX,PY,Seed);};
                 const FVector2D JobForward(FMath::Cos(FMath::DegreesToRadians(SpawnYaw)),FMath::Sin(FMath::DegreesToRadians(SpawnYaw)));
-                const auto JobLane=[&](double PX,double PY,double R){const FVector2D D=FVector2D(PX,PY)-Spawn;if(D.SizeSquared()<=FMath::Square(2.+R))return false;const double Along=FVector2D::DotProduct(D,JobForward),Cross=FMath::Abs(JobForward.X*D.Y-JobForward.Y*D.X);return !(Along>-R&&Along<12.+R&&Cross<.8+R);};
+                const auto JobLane=[&](double PX,double PY,double R){return SwardLane(PX,PY,R,Spawn,JobForward);};
                 G::Clearance JobClear(Plants,Metrics);
                 const auto JobBladeClear=[&](double PX,double PY,double R){return JobLane(PX,PY,R)&&JobClear.Blade(PX,PY,R);};
                 const auto JobRootClear=[&](double PX,double PY,double R){return JobLane(PX,PY,R)&&JobClear.Root(PX,PY,R);};
