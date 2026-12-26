@@ -43,7 +43,7 @@ inline std::optional<std::uint64_t> MapFingerprint(const TerrainRecipe& R,std::s
 // Use continuous terrain climate fields, but actual mesh/physical contact for
 // water admission. Studio does not yet own a surveyed soil profile. Its
 // RockPotential is explicitly a substrate/soil proxy; no invented coast.
-inline Eco::Sample SampleInland(const TerrainField& Field,double X,double Y,const TerrainSample& Physical,std::span<const RegionVolume> Volumes,std::optional<double> MeasuredCanopy={})
+inline Eco::Sample SampleInland(const TerrainField& Field,double X,double Y,const TerrainSample& Physical,std::span<const RegionVolume> Volumes,std::optional<double> MeasuredCanopy={},std::uint32_t PhysicalMeadowRegion=0)
 {
     if(!Physical.Valid||!std::isfinite(Physical.WaterDepthM)||Physical.WaterDepthM<0.)return {};
     if(Physical.Wet||Physical.Channel||Physical.Pond||Physical.WaterDepthM>.025){Eco::Sample Out;Out.State=Eco::Status::Water;return Out;}
@@ -51,8 +51,8 @@ inline Eco::Sample SampleInland(const TerrainField& Field,double X,double Y,cons
     const auto& R=Field.GetRecipe();Eco::Site S;S.WaterContact=Eco::Contact::Dry;S.SoilEvidence=Eco::SoilSource::Proxy;S.CoastEvidence=Eco::CoastSource::Inland;S.SubstrateProxy=true;
     S.ElevationM=Climate.HeightM-R.SeaLevelM;S.GradeX=-Climate.NormalX/Climate.NormalZ;S.GradeY=-Climate.NormalY/Climate.NormalZ;
     S.Moisture=Climate.Moisture;S.Exposure=Climate.Exposure;S.Rock=Climate.RockPotential;S.Soil=1.-Climate.RockPotential;S.DrainageDistanceM=Climate.DrainageDistanceM;S.FlowAreaM2=Climate.FlowAreaM2;
-    std::array<Eco::Influence,Eco::MaxRegions> I{};std::size_t Background=Volumes.size();double Largest=0.;
-    for(std::size_t N=0;N<Volumes.size();++N){const auto& V=Volumes[N];if(!Valid(V))return {};if(V.Background){if(Background!=Volumes.size())return {};Background=N;}
+    std::array<Eco::Influence,Eco::MaxRegions> I{};std::size_t Background=Volumes.size(),Meadow=Volumes.size();double Largest=0.;
+    for(std::size_t N=0;N<Volumes.size();++N){const auto& V=Volumes[N];if(!Valid(V))return {};if(PhysicalMeadowRegion&&V.Definition->RegionId==PhysicalMeadowRegion)Meadow=N;if(V.Background){if(Background!=Volumes.size())return {};Background=N;}
         const auto Seed=R.Seed^Mix64(std::uint64_t(V.Definition->RegionId)^Mix64(Eco::RecipeRevision)^UINT64_C(0x3e9c0134ab47d862));const auto& C=V.Definition->Normal;
         const double Edge=V.EdgeJitterM*Noise(Seed,X,Y,64.,901);const double Radius=std::hypot(X-V.X,Y-V.Y)+Edge;
         const double Weight=V.Background?0.:1.-Smooth(V.InnerM,V.OuterM,Radius);Largest=std::max(Largest,Weight);
@@ -62,6 +62,16 @@ inline Eco::Sample SampleInland(const TerrainField& Field,double X,double Y,cons
     }
     if(Background==Volumes.size())return {};
     I[Background].Weight=1.-Largest;
+    // Only the explicit alternate Rosewater recipe gives an authored open
+    // region priority over overlapping woodland, and only within its actual
+    // physically graded dry shoulder. No map override on steep or wet ground.
+    if(R.Version==RosewaterWideMeadowTerrainVersion&&PhysicalMeadowRegion){
+        if(Meadow==Volumes.size()||Meadow==Background)return {};
+        const auto& L=Field.GetRosewaterLayout();const auto P=L.Local(X,Y);
+        const double W=Rosewater::WideMeadowWeight(L,P.X,P.Y)*(1.-Smooth(.16,.30,Physical.Slope))*Smooth(6.,12.,Physical.DrainageDistanceM);
+        for(std::size_t N=0;N<Volumes.size();++N)if(N!=Meadow)I[N].Weight*=1.-W;
+        I[Meadow].Weight=std::max(I[Meadow].Weight,W);
+    }
     return Eco::Evaluate(S,std::span<const Eco::Influence>(I.data(),Volumes.size()),MeasuredCanopy);
 }
 }

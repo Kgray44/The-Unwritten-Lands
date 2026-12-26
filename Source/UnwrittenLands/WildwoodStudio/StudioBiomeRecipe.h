@@ -45,7 +45,7 @@ struct Recipe
     }
     Eco::Sample Sample(const TerrainField& Terrain,double X,double Y,const TerrainSample& Ground,std::optional<double> Canopy={}) const{
         if(Size>Regions.size())return {};
-        const auto V=Views();return BiomeField::SampleInland(Terrain,X,Y,Ground,std::span(V.data(),Size),Canopy);
+        const auto V=Views();return BiomeField::SampleInland(Terrain,X,Y,Ground,std::span(V.data(),Size),Canopy,Name=="rosewater-wide-meadow-v1"?0x48410114u:0u);
     }
 };
 // Text grammar documented alongside sample. Default profiles are canonical;

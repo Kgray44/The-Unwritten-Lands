@@ -84,7 +84,7 @@ inline Layout MakeLayout(std::uint64_t Seed,double HalfExtent,double Sea,double 
     if(WideMeadow){
         // A physically wider gently graded east bench, not a terrain decal.
         // The old shoreline bench and all water landmarks remain authoritative.
-        L.Meadow=L.World(L.LakeX+L.RX+L.E*.21,-L.RY*.25,L.Stage+9.);
+        L.Meadow=L.World(L.LakeX+L.RX+L.E*.24,-L.RY*.25,L.Stage+9.);
         L.Ridge=L.World(L.LakeX+L.RX+L.E*.24,L.RY*.95+L.E*.20,L.Stage+27.);
     }
     L.LakeCenter=L.World(L.LakeX,0.,L.Stage);L.IslandCrown=L.World(L.IX,L.IY,L.Stage+3.1);L.IslandLanding=L.World(L.IX-L.IRX*.82,L.IY,L.Stage+.45);
@@ -100,16 +100,22 @@ inline double WideMeadowWeight(const Layout& L,double X,double Y){
     if(!L.Valid||!L.WideMeadow)return 0.;
     const auto M=L.Local(L.Meadow.X,L.Meadow.Y);
     const double D=std::hypot((X-M.X)/(.28*L.E),(Y-M.Y)/(.39*L.E));
-    const double Shore=Smooth(1.22,1.39,LakeRadius(L,X,Y));
-    const double Coast=1.-Smooth(.70,.79,std::max(std::abs(X),std::abs(Y))/L.E);
+    const double Shore=Smooth(1.22,1.55,LakeRadius(L,X,Y));
+    const double Coast=1.-Smooth(.68,.79,std::max(std::abs(X),std::abs(Y))/L.E);
     const double Channel=Smooth(ChannelHalfWidth(L,Y)+10.,ChannelHalfWidth(L,Y)+18.,std::abs(X-CenterX(L,Y)));
-    return (1.-Smooth(.58,1.,D))*Shore*Coast*Channel;
+    return (1.-Smooth(.55,1.,D))*Shore*Coast*Channel;
 }
 inline double WideMeadowGradeHeight(const Layout& L,double X,double Y){
     const auto M=L.Local(L.Meadow.X,L.Meadow.Y);
     // Constant positive outward grade drains back toward the catchment;
     // broad small-scale curvature/noise has no enclosed flat artificial pad.
-    return L.Stage+9.+.065*(X-M.X)+.012*(Y-M.Y)+.45*Noise(L.Seed,X,Y,48.,0x7721ull);
+    const double R=LakeRadius(L,M.X,M.Y),ShoreM=std::min(L.RX,L.RY);
+    // Keep the new shoulder near its natural elevation: no deep excavation
+    // to an arbitrary near-lake datum. A small cross-slope convexity drains
+    // toward the same lake, while avoiding a perfectly planar platform.
+    const double Center=L.Stage+.13*(R-1.)*ShoreM+std::min(44.,L.Relief*.52)*Smooth(1.10,2.55,R);
+    const double DY=Y-M.Y;
+    return Center+.15*(X-M.X)+.025*DY+.0008*DY*DY+.35*Noise(L.Seed,X,Y,48.,0x7721ull);
 }
 struct Geometry
 {
@@ -137,7 +143,12 @@ inline Geometry Evaluate(const Layout& L,double WX,double WY,double MicroRelief=
     const auto M=L.WideMeadow?Point{L.LakeX+L.RX+L.E*.075,-L.RY*.45,0.}:L.Local(L.Meadow.X,L.Meadow.Y);
     const double MeadowR=std::hypot((X-M.X)/25.,(Y-M.Y)/32.);
     if(r>1.06)H=MixValue(H,L.Stage+8.+.04*(X-M.X),1.-Smooth(.52,1.,MeadowR));
-    if(L.WideMeadow)H=MixValue(H,WideMeadowGradeHeight(L,X,Y),WideMeadowWeight(L,X,Y));
+    if(L.WideMeadow){
+        // A C1 bounded alteration gives the original hill a broad shoulder,
+        // with no large vertical excavation or sharp clipping discontinuity.
+        const double Delta=WideMeadowGradeHeight(L,X,Y)-H;
+        H+=WideMeadowWeight(L,X,Y)*16.*std::tanh(Delta/16.);
+    }
     // Complete catchment opens to a lower coastal boundary, rather than an
     // infinite disconnected pond. No shoreline inferred from a shader.
     const double Outer=Smooth(.79,1.,std::max(std::abs(X),std::abs(Y))/L.E);

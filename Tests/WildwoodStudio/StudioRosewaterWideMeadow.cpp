@@ -62,7 +62,7 @@ void Validate(std::uint64_t Seed,bool Full){
         if(V.Receiver==NoReceiver){Check(I%W==0||I%W==W-1||I/W==0||I/W==W-1,"boundary drainage sink");Out+=V.FlowAreaM2;}
         else{const auto& D=After.Nodes()[V.Receiver];Check(D.DrainRank<V.DrainRank&&D.FlowAreaM2>=V.FlowAreaM2&&std::abs(int(I%W)-int(V.Receiver%W))<=1&&std::abs(int(I/W)-int(V.Receiver/W))<=1,"actual adjacent acyclic downstream drainage");}
     }
-    Check(Changed>100&&std::abs(In-Out)<.001,"actual changed dry landform and conserved drainage area");
+    Check(Changed>100&&MaxDelta<=16.5&&std::abs(In-Out)<.001,"actual changed dry landform and conserved drainage area");
     // Entire analytical geographic classification fixed, including every
     // shoreline/channel support, lake/sea stage and wet terrain contact.
     unsigned Wet=0,Support=0;
@@ -78,16 +78,16 @@ void Validate(std::uint64_t Seed,bool Full){
     Check(MA&&MB&&MA->Name=="rosewater-hollow-v7"&&MB->Name=="rosewater-wide-meadow-v1","distinct physical and mapped area recipe");
     BiomePopulation::Frozen OldMap,NewMap;Check(OldMap.Begin(*MA,Old,H::YoshinoLineage,true)&&NewMap.Begin(*MB,New,H::YoshinoLineage,true)&&OldMap.Fingerprint()!=NewMap.Fingerprint(),"actual unique deterministic biome source");
     constexpr int N=81;std::vector<unsigned char> OldMask(N*N),NewMask(N*N);
-    unsigned Mapped=0,OpenCount=0;double CoreGrade=0.;
+    unsigned Mapped=0,OpenCount=0;double CoreGrade=0.,CoreX=0.,CoreY=0.;
     const auto M=B.Local(B.Meadow.X,B.Meadow.Y);
     for(int J=0;J<N;++J)for(int I=0;I<N;++I){
         const auto P=B.World(M.X+2.*(I-40),M.Y+2.*(J-40));const auto U=AS(P.X,P.Y),V=BS(P.X,P.Y);
         OldMask[std::size_t(J*N+I)]=Open(U);NewMask[std::size_t(J*N+I)]=Open(V);
         if(Open(V)){++OpenCount;const auto Site=NewMap.Sample(After,P.X,P.Y,V,true);if(Site.Valid&&Site.Biome.Grass>=.50&&Site.CanopyPotential<=.50)++Mapped;}
-        const auto L=B.Local(P.X,P.Y);if(Rosewater::WideMeadowWeight(B,L.X,L.Y)>.90)CoreGrade=std::max(CoreGrade,V.Slope);
+        const auto L=B.Local(P.X,P.Y);if(Rosewater::WideMeadowWeight(B,L.X,L.Y)>.90&&V.Slope>CoreGrade){CoreGrade=V.Slope;CoreX=L.X;CoreY=L.Y;}
     }
     const auto C0=Connected(OldMask,N),C1=Connected(NewMask,N);
-    std::printf("WIDE_MEADOW seed=%llx changed_nodes=%u max_delta_m=%.3f receiver_changes=%u unchanged_wet=%u support=%u old_connected_m2=%u new_connected_m2=%u span_m=%ux%u mapped=%u/%u core_max_grade=%.4f\n",static_cast<unsigned long long>(Seed),Changed,MaxDelta,ReceiverChanges,Wet,Support,C0.Count*4,C1.Count*4,C1.Width*2,C1.Depth*2,Mapped,OpenCount,CoreGrade);
+    std::printf("WIDE_MEADOW seed=%llx changed_nodes=%u max_delta_m=%.3f receiver_changes=%u unchanged_wet=%u support=%u old_connected_m2=%u new_connected_m2=%u span_m=%ux%u mapped=%u/%u core_max_grade=%.4f core_local_xy=%.3f,%.3f\n",static_cast<unsigned long long>(Seed),Changed,MaxDelta,ReceiverChanges,Wet,Support,C0.Count*4,C1.Count*4,C1.Width*2,C1.Depth*2,Mapped,OpenCount,CoreGrade,CoreX,CoreY);
     std::fflush(stdout);
     Check(C1.Count*4>=3000&&C1.Count>=2*C0.Count&&C1.Width*2>=48&&C1.Depth*2>=48&&CoreGrade<=.35&&Mapped*10>=OpenCount*7,"broad connected actual open meadow and mapped habitat, not artificial scatter");
     if(!Full)return;
