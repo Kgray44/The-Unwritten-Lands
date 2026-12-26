@@ -110,16 +110,25 @@ inline bool HanamiMeadowEcotoneScope(){
 }
 inline bool HanamiOpenMeadowWalkScope(){
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-    const TCHAR* Args=FCommandLine::Get();FString Invalid,Dir;
-    return !HanamiAttendedPreviewRequested()&&FApp::IsUnattended()&&FParse::Param(Args,TEXT("RenderOffscreen"))&&
+    const TCHAR* Args=FCommandLine::Get();FString Invalid,Dir,MeadowArm,MappedArm;
+    const bool MeadowSurface=FParse::Value(Args,TEXT("StudioHanamiMeadowSurface="),MeadowArm);
+    const bool Mapped=FParse::Value(Args,TEXT("StudioHanamiMappedPigment="),MappedArm);
+    const bool Mosaic=FParse::Param(Args,TEXT("StudioHanamiHabitatMosaic"));
+    // The ordinary open-meadow route still rejects all mapped material arms.
+    // Only the new explicit green source comparison uses the same existing
+    // mosaic scalar=1 in both arms, without a physical overlay or population changes.
+    const bool OrdinarySurface=!MeadowSurface&&!FParse::Param(Args,TEXT("StudioHanamiMeadowSurface"))&&!Mapped&&!FParse::Param(Args,TEXT("StudioHanamiMappedPigment"))&&!Mosaic;
+    const bool GreenSurface=MeadowSurface&&(MeadowArm==TEXT("control")||MeadowArm==TEXT("candidate"))&&Mapped&&MappedArm==TEXT("candidate")&&Mosaic;
+    return (OrdinarySurface||GreenSurface)&&!FParse::Param(Args,TEXT("StudioHanamiPhysicalGroundRelief"))&&
+        !HanamiAttendedPreviewRequested()&&FApp::IsUnattended()&&FParse::Param(Args,TEXT("RenderOffscreen"))&&
         FParse::Param(Args,TEXT("StudioHanamiOpenMeadowWalk"))&&!FParse::Value(Args,TEXT("StudioHanamiOpenMeadowWalk="),Invalid)&&
         HanamiMeadowIrregularScope()&&FParse::Param(Args,TEXT("StudioHanamiWalk"))&&FParse::Param(Args,TEXT("StudioHanamiPrimaryDepth"))&&
         FParse::Param(Args,TEXT("StudioHanamiCanonicalEye"))&&!FParse::Param(Args,TEXT("StudioHanamiAsyncLongWalk"))&&
         !FParse::Param(Args,TEXT("StudioHanamiThe8CResearch"))&&!FParse::Param(Args,TEXT("StudioHanamiGeographySurvey"))&&
         !FParse::Param(Args,TEXT("StudioHanamiDecorativeCloverPocketTrial"))&&!FParse::Param(Args,TEXT("StudioHanamiUnderstoryGuildTrial"))&&
-        !FParse::Param(Args,TEXT("StudioHanamiBeachRoseTrial"))&&!FParse::Param(Args,TEXT("StudioHanamiMappedPigment"))&&!FParse::Value(Args,TEXT("StudioHanamiMappedPigment="),Invalid)&&
-        !FParse::Param(Args,TEXT("StudioHanamiHabitatMosaic"))&&!FParse::Param(Args,TEXT("StudioHanamiHabitatDuff"))&&
-        FParse::Value(Args,TEXT("UserDir="),Dir)&&FPaths::GetCleanFilename(Dir).Contains(TEXT("-OpenMeadowWalk-"),ESearchCase::CaseSensitive);
+        !FParse::Param(Args,TEXT("StudioHanamiBeachRoseTrial"))&&!FParse::Param(Args,TEXT("StudioHanamiHabitatDuff"))&&
+        FParse::Value(Args,TEXT("UserDir="),Dir)&&FPaths::GetCleanFilename(Dir).Contains(TEXT("-OpenMeadowWalk-"),ESearchCase::CaseSensitive)&&
+        (!GreenSurface||(FPaths::GetCleanFilename(Dir).Contains(TEXT("-MeadowSurface-"))&&FPaths::GetCleanFilename(Dir).Contains(TEXT("-MappedPigment-"))&&FPaths::GetCleanFilename(Dir).Contains(TEXT("-HabitatMosaic-"))));
 #else
     return false;
 #endif

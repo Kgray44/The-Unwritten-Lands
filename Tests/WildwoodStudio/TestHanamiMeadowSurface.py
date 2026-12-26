@@ -25,4 +25,10 @@ class MeadowSurface(unittest.TestCase):
   for x in ('MeadowMatches(Current,float(MeadowArm))','Witness.Bindings==(MeadowArm>=0?24:21)','T_Grass001Base.T_Grass001Base','T_Grass001Normal.T_Grass001Normal','T_Grass001ORH.T_Grass001ORH'):
    self.assertIn(x,g)
   scope=(root/'StudioHanamiSpringFloorScope.h').read_text();self.assertIn('MeadowSurfaceArm>=0&&(Arm!=1',scope);self.assertIn('!Mosaic||Duff',scope)
+ def test_open_meadow_optics_keep_population_scope(self):
+  route=(R/'Source/UnwrittenLands/WildwoodStudio/StudioRoute.h').read_text()
+  scope=route.split('inline bool HanamiOpenMeadowWalkScope()',1)[1].split('inline bool HanamiThe8CResearchScope()',1)[0]
+  for x in ('OrdinarySurface=!MeadowSurface','!Mapped','!Mosaic','GreenSurface=MeadowSurface','MappedArm==TEXT("candidate")','MeadowArm==TEXT("control")','MeadowArm==TEXT("candidate")','OrdinarySurface||GreenSurface','!FParse::Param(Args,TEXT("StudioHanamiPhysicalGroundRelief"))','!FParse::Param(Args,TEXT("StudioHanamiHabitatDuff"))','!FParse::Param(Args,TEXT("StudioHanamiThe8CResearch"))','-OpenMeadowWalk-','-MeadowSurface-','-MappedPigment-','-HabitatMosaic-'):
+   self.assertIn(x,scope)
+  self.assertIn('HanamiMeadowIrregularScope()',scope)
 if __name__=='__main__':unittest.main()
