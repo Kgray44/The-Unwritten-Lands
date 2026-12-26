@@ -3090,6 +3090,8 @@ bool AIsland::StudioMixedWalkPlans(TArray<FStudioMixedWalkRoute>& Out) const
         auto Plan=RoutePlan();
         std::erase_if(Plan.Items,[&](const Placement& P){return P.Interaction!=Contact::Trunk&&P.Interaction!=Contact::Obstacle&&!(OpenMeadow&&(Mature(P.Kind)||Young(P.Kind)||P.Group==Assembly::Midstory));});
         return Layer.Add(K,MoveTemp(Plan.Items));};
+    const bool FrozenHumanFieldReplay=OpenMeadow&&WildwoodStudio::HanamiPreview02HumanLandforms()&&Run.Field.GetRecipe().Seed==WildwoodStudio::HanamiHumanLandforms::FrozenFieldSeed;
+    const auto FrozenFieldTerrainReject=[&](const TCHAR* Reason,MW::Point P){if(!FrozenHumanFieldReplay)return;const auto Q=Sample(P.X,P.Y);UE_LOG(LogTemp,Warning,TEXT("STUDIO_HANAMI_HUMAN_FROZEN_FIELD_REJECT reason=%s xy_m=%.6f,%.6f valid=%d wet=%d channel=%d depth=%.6f slope=%.6f rock=%.6f drainage=%.6f normal_z=%.6f exposure=%.6f release=0"),Reason,P.X,P.Y,int32(Q.Valid),int32(Q.Wet),int32(Q.Channel),Q.WaterDepthM,Q.Slope,Q.RockPotential,Q.DrainageDistanceM,Q.NormalZ,Q.Exposure);};
     uint32 DryReject=0,HeightReject=0,SideReject=0,ObstacleReject=0;
     const auto Edge=[&](MW::Point A,MW::Point B){
         const double Distance=MW::Distance(A,B);if(Distance<=0.)return false;
@@ -3097,11 +3099,11 @@ bool AIsland::StudioMixedWalkPlans(TArray<FStudioMixedWalkRoute>& Out) const
         const int32 Samples=FMath::CeilToInt(Distance);double Previous=Habitat(A).Height;
         for(int32 I=0;I<=Samples;++I){
             const MW::Point P{A.X+DX*Distance*I/Samples,A.Y+DY*Distance*I/Samples};const auto H=Habitat(P);
-            if(!H.Dry){++DryReject;return false;}if(FMath::Abs(H.Height-Previous)>.35){++HeightReject;return false;}Previous=H.Height;
-            for(double Side:{-.65,.65})if(!Habitat({P.X-DY*Side,P.Y+DX*Side}).Dry){++SideReject;return false;}
+            if(!H.Dry){++DryReject;FrozenFieldTerrainReject(TEXT("center_dry"),P);return false;}if(FMath::Abs(H.Height-Previous)>.35){++HeightReject;FrozenFieldTerrainReject(TEXT("height_step"),P);return false;}Previous=H.Height;
+            for(double Side:{-.65,.65})if(!Habitat({P.X-DY*Side,P.Y+DX*Side}).Dry){++SideReject;FrozenFieldTerrainReject(TEXT("shoulder_dry"),{P.X-DY*Side,P.Y+DX*Side});return false;}
             Placement Probe;Probe.X=P.X;Probe.Y=P.Y;Probe.HeelRadiusM=.75;Probe.Kind=Role::Grass;Probe.Interaction=Contact::Obstacle;
             const auto Cell=TileAt(FVector2D(P.X,P.Y));
-            for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X)for(bool Canopy:{true,false})for(const auto& Art:At(Cell+FIntPoint(X,Y),Canopy))if((Art.Interaction==Contact::Trunk||Art.Interaction==Contact::Obstacle)&&PhysicalConflict(Probe,Art)){++ObstacleReject;return false;}
+            for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X)for(bool Canopy:{true,false})for(const auto& Art:At(Cell+FIntPoint(X,Y),Canopy))if((Art.Interaction==Contact::Trunk||Art.Interaction==Contact::Obstacle)&&PhysicalConflict(Probe,Art)){++ObstacleReject;if(FrozenHumanFieldReplay)UE_LOG(LogTemp,Warning,TEXT("STUDIO_HANAMI_HUMAN_FROZEN_FIELD_OBSTACLE id=%016llx role=%u xy_m=%.6f,%.6f probe_xy_m=%.6f,%.6f release=0"),Art.Id,unsigned(Art.Kind),Art.X,Art.Y,P.X,P.Y);return false;}
         }
         return true;
     };
@@ -3126,20 +3128,20 @@ bool AIsland::StudioMixedWalkPlans(TArray<FStudioMixedWalkRoute>& Out) const
         // Fixed signed angles and physical path lengths, ranked before optical
         // rendering; root/plant population flags cannot choose a nicer camera.
         const auto SearchFieldOpen=[&](MW::Point Open,int32 Radius,double HeadingPhase,int32 FixedDirection){
-            const auto OpenSite=Sample(Open.X,Open.Y);if(!Habitat(Open).Dry||OpenSite.Exposure<.48)return;
-            const double EndLight=LightAt(Open);if(EndLight<.82||!WildwoodStudio::HanamiSpringHabitat::Meadow(OpenSite,EndLight))return;
+            const auto OpenSite=Sample(Open.X,Open.Y);if(!Habitat(Open).Dry||OpenSite.Exposure<.48){FrozenFieldTerrainReject(TEXT("endpoint_dry_exposure"),Open);return;}
+            const double EndLight=LightAt(Open);if(EndLight<.82||!WildwoodStudio::HanamiSpringHabitat::Meadow(OpenSite,EndLight)){if(FrozenHumanFieldReplay)UE_LOG(LogTemp,Warning,TEXT("STUDIO_HANAMI_HUMAN_FROZEN_FIELD_LIGHT reason=endpoint light=%.6f release=0"),EndLight);return;}
             int32 OpenSamples=0;
             for(double OY:{-1.,0.,1.})for(double OX:{-1.,0.,1.}){
                 const MW::Point Probe{Open.X+OX,Open.Y+OY};const auto ProbeSite=Sample(Probe.X,Probe.Y);
                 if(WildwoodStudio::HanamiMeadowEcotone::OpenOpportunity(ProbeSite,LightAt(Probe),.5)>=WildwoodStudio::HanamiMeadowEcotone::OpenMinimumOpportunity)++OpenSamples;
             }
-            if(OpenSamples<5)return;
+            if(OpenSamples<5){if(FrozenHumanFieldReplay)UE_LOG(LogTemp,Warning,TEXT("STUDIO_HANAMI_HUMAN_FROZEN_FIELD_LIGHT reason=open_opportunity samples=%d release=0"),OpenSamples);return;}
             const auto TryDirection=[&](double Theta){
                 const double VX=FMath::Cos(Theta),VY=FMath::Sin(Theta);
                 const MW::Point Start{Open.X-16.*VX,Open.Y-16.*VY},Middle{Open.X-8.*VX,Open.Y-8.*VY};
-                if(!Habitat(Start).Dry||!Habitat(Middle).Dry)return;
+                if(!Habitat(Start).Dry||!Habitat(Middle).Dry){FrozenFieldTerrainReject(TEXT("start_middle_dry"),!Habitat(Start).Dry?Start:Middle);return;}
                 const double BeginLight=LightAt(Start),MiddleLight=LightAt(Middle);
-                if(BeginLight>.77||EndLight-BeginLight<.16||MiddleLight<BeginLight-.06||MiddleLight>EndLight+.06)return;
+                if(BeginLight>.77||EndLight-BeginLight<.16||MiddleLight<BeginLight-.06||MiddleLight>EndLight+.06){if(FrozenHumanFieldReplay)UE_LOG(LogTemp,Warning,TEXT("STUDIO_HANAMI_HUMAN_FROZEN_FIELD_LIGHT reason=transition start=%.6f middle=%.6f end=%.6f release=0"),BeginLight,MiddleLight,EndLight);return;}
                 ++Tried;if(!Edge(Start,Middle)||!Edge(Middle,Open))return;
                 const double Score=EndLight-BeginLight-.01*Radius;
                 if(Score>BestScore){BestScore=Score;BestStart=Start;BestMiddle=Middle;BestOpen=Open;}
@@ -3157,7 +3159,7 @@ bool AIsland::StudioMixedWalkPlans(TArray<FStudioMixedWalkRoute>& Out) const
         // Exact previously native path for this fixed mapped seed, not a new
         // route chosen after visual-only role changes. Re-admit its actual
         // current physical shoulders, root obstacles and crown light first.
-        if(WildwoodStudio::HanamiPreview02HumanLandforms()&&Run.Field.GetRecipe().Seed==WildwoodStudio::HanamiHumanLandforms::FrozenFieldSeed){
+        if(FrozenHumanFieldReplay){
             namespace H=WildwoodStudio::HanamiHumanLandforms;
             SearchFieldOpen({H::FrozenFieldOpen.X,H::FrozenFieldOpen.Y},4,0.,9);
             UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_HUMAN_FROZEN_FIELD_ROUTE candidates=%d dry_reject=%u height_reject=%u side_reject=%u obstacle_reject=%u found=%d same_corridor=1 same_source_checks=1 release=0"),Tried,DryReject,HeightReject,SideReject,ObstacleReject,int32(BestScore>=0.));
