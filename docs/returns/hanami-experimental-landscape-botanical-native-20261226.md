@@ -1,0 +1,19 @@
+# Hanami landscape and botanical research — native qualification update
+
+**Scope:** explicitly disposable private UE 5.9 research, never the ordinary destination or an owner/release activation. This is a source/evidence update for the existing draft; no licensed assets, raw screenshots, private approvals, user save data, package or launcher are included.
+
+## Native execution
+
+- Public source through `594cf301`: exact isolated fixture/project admission, signed grass-follow scope, and qualified B/C names in the native rooted passage path. Original cold compilation initially failed on those two unqualified C++ references; the corrective incremental compilation and ordinary menu/travel/return/re-entry regression passed. No ordinary geography or visual acceptance is inferred from that menu run.
+- One subsequent same-DLL disposable landscape instance completed all eight physical geography seats (six local walks and two hydraulic seats), 291 terrain/collision samples and two separate native five-station walks (42.604689 m cherry grove and 31.639387 m meadow). Native game exit 0. The two walks intentionally distinguish signature cherry habitat from independently confirmed mixed woodland; no artificial same-camera comparison against a differently planted world and no new long-route or full-group claim.
+- The independent parser initially held on one exact broad-field baseline count. At the affected tile, original native ordinary+sward count was 312+404, broad-field count 482, native art instances 1198. One physically registered Bracken D replacement restored the original anchor removed before native art build, producing final instances 1199 and final baseline 717. The exact native extraction and registration sequence was verified for every positive field event. Offline correction added only the actual one-for-one replacement count to the pre-existing strict equation, preserved the original held receipt, and re-ran the entire strict grouped physical/walk parser successfully. No native rerun, synthetic row or tolerance change.
+
+## Independently observed feature evidence
+
+- 20 unique actual Bracken D root IDs, with visible articulated-source pilot and physical seat/registered shared provider, not a progressive full-world branch-motion claim. Two of the forest survey stations had one D root within 6 m.
+- 184 verified actual grass GPU seat-row records; 10 actual proximity-follow commits, with prior row retained during staging and actual replacement/readback. Field stations had 21,936, 4,362 and 25,542 near roots within 6 m at three stations; other stations had zero. These are native seated roots, not rendered pixel coverage.
+- Rock/moss derivative actual scalar and wet/habitat gate, original geometry/PBR bindings; the Offtrail render captured encoded primary depth and precise same-frame jittered clip-to-world matrix. Actual native data is retained privately for optical review, not decoded surface or final beauty claims.
+- Walk frame measurements: 60.465–82.962 average wall FPS per leg, 13.967–19.976 ms p95, 16.170–33.274 FPS 1% lows. Frame tails remain poor at some legs; final crisp-motion or stable performance acceptance is **not** established.
+- Source-only or separately qualified experimental changes remain explicit opt-ins. Water/gust optical study, calibrated photometric comparison, meadow relief, juvenile source variants, and far vegetation render are separate gates. No production activation or declaration of final environmental fidelity.
+
+**Disposition:** strict technical physical/registration/raster evidence is available, with prior parser HOLD intentionally retained; actual art, continuous meadow coverage, distant ground/terrain appearance, motion performance, and owner acceptance remain open. This draft is not ready to merge or release.
