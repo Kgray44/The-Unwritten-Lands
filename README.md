@@ -2,6 +2,8 @@
 
 **[Project overview](docs/PROJECTS.md)** · Current status, planned phases, rough completion and the next playable test for each project. [Delivery log](docs/STATUS.md) · [Roadmap](docs/09-ROADMAP.md)
 
+**[Waypoint 01 · The First Homestead](docs/Waypoints/01-The-First-Homestead.md)** · Our first shared gameplay goal. Find a ruined watermill together, make it home and return the following morning. [First test](docs/Waypoints/01-The-First-Homestead.md#start-with-one-repaired-beam)
+
 **[How the systems work together](docs/SYSTEMS.md)** · [Compass settings design](docs/Compass/README.md) · [World Rules](docs/World-Rules/README.md) · [Ink & Earth](docs/82-WAYFINDER-III-INK-AND-EARTH.md) · [Cross-project playtests](docs/SHARED-PLAYTESTS.md)
 
 [Branch evidence and earlier designs](docs/BRANCH-EVIDENCE.md) collects implementation reports, diagrams and historical water research. Check the named revision before applying any result to a playable build.
