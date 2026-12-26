@@ -15,6 +15,9 @@
 #include "HAL/FileManager.h"
 #include "Misc/SecureHash.h"
 #include "StaticMeshResources.h"
+#if WITH_EDITOR
+#include "StaticMeshCompiler.h"
+#endif
 #include "TextureResource.h"
 #include "RHIGPUReadback.h"
 #include "RenderingThread.h"
@@ -107,20 +110,50 @@ FStudioSharedSward::~FStudioSharedSward(){if(State&&State->CopyQueued)FlushRende
 bool FStudioSharedSward::Begin(AActor& Owner,bool ActualBroad){
     if(!FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02SharedSward")))return true;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-    if(!Owner.HasAuthority()||!HanamiPreview02RichVisual()||!ActualBroad||!FApp::IsUnattended()||!Owner.GetWorld())return false;
-    FString Dir;if(!FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir)||(!HanamiPreview02RichMapComposite()&&!FPaths::GetCleanFilename(Dir).Contains(TEXT("-SharedSward-")))||
-        !Match(Dir/TEXT("StudioSharedSwardAdmission.json"),SharedSwardApproved::ReceiptSHA1)||!Match(FPaths::ProjectDir()/MatFile,SharedSwardApproved::MaterialSHA1)||
-        BermudaMediumSwardApproved::SealCount!=10)return false;
-    for(const auto& Seal:BermudaMediumSwardApproved::Seals)if(!Seal.File||!Match(FPaths::ProjectDir()/Seal.File,Seal.SHA1))return false;
-    auto Next=MakeUnique<FState>();Next->Data=BermudaMediumSwardApproved::Source();if(!G::M::Valid(Next->Data))return false;
-    auto* Mat=LoadObject<UMaterialInterface>(nullptr,MatPath);
-    if(!Mat||Mat->GetPathName()!=MatPath||Mat->GetBlendMode()!=BLEND_Masked||!Mat->IsTwoSided()||!Mat->GetShadingModels().HasShadingModel(MSM_TwoSidedFoliage)||!FMath::IsNearlyEqual(Mat->GetOpacityMaskClipValue(),.333f,.00001f)||Mat->GetMaxWorldPositionOffsetDisplacement()<41.f)return false;
-    Next->MID.Reset(UMaterialInstanceDynamic::Create(Mat,&Owner));if(!Next->MID.Get())return false;
-    UTexture* Placeholder=nullptr;if(!Next->MID->GetTextureParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioRootSeatAtlas"))),Placeholder)||!Placeholder)return false;
+    const auto Reject=[](const TCHAR* Gate){UE_LOG(LogTemp,Error,TEXT("STUDIO_SHARED_SWARD_ADMISSION reject=%s"),Gate);return false;};
+    const bool Authority=Owner.HasAuthority(),Rich=HanamiPreview02RichVisual(),Composite=HanamiPreview02RichMapComposite(),Unattended=FApp::IsUnattended();
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_SHARED_SWARD_ADMISSION scope authority=%d rich=%d composite=%d broad=%d unattended=%d world=%d"),int32(Authority),int32(Rich),int32(Composite),int32(ActualBroad),int32(Unattended),int32(Owner.GetWorld()!=nullptr));
+    if(!Authority||!Rich||!ActualBroad||!Unattended||!Owner.GetWorld())return Reject(TEXT("scope"));
+    FString Dir;if(!FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir))return Reject(TEXT("profile_flag"));
+    FPaths::NormalizeDirectoryName(Dir);
+    if(!Composite&&!FPaths::GetCleanFilename(Dir).Contains(TEXT("-SharedSward-")))return Reject(TEXT("profile_scope"));
+    if(!Match(Dir/TEXT("StudioSharedSwardAdmission.json"),SharedSwardApproved::ReceiptSHA1))return Reject(TEXT("profile_receipt_sha1"));
+    if(!Match(FPaths::ProjectDir()/MatFile,SharedSwardApproved::MaterialSHA1))return Reject(TEXT("material_sha1"));
+    if(BermudaMediumSwardApproved::SealCount!=10)return Reject(TEXT("medium_seal_count"));
+    for(const auto& Seal:BermudaMediumSwardApproved::Seals)if(!Seal.File||!Match(FPaths::ProjectDir()/Seal.File,Seal.SHA1)){
+        UE_LOG(LogTemp,Error,TEXT("STUDIO_SHARED_SWARD_ADMISSION original_seal_failed path=%s"),Seal.File?Seal.File:TEXT("null"));
+        return Reject(TEXT("original_medium_seal"));}
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_SHARED_SWARD_ADMISSION profile=1 material_sha1=1 original_medium_seals=10"));
+    auto Next=MakeUnique<FState>();Next->Data=BermudaMediumSwardApproved::Source();
+    if(!G::M::Valid(Next->Data))return Reject(TEXT("private_medium_source_data"));
+    auto* Mat=LoadObject<UMaterialInterface>(nullptr,MatPath);if(!Mat)return Reject(TEXT("material_load"));
+    const bool NameOK=Mat->GetPathName()==MatPath,MaskOK=Mat->GetBlendMode()==BLEND_Masked,TwoSide=Mat->IsTwoSided(),Foliage=Mat->GetShadingModels().HasShadingModel(MSM_TwoSidedFoliage);
+    const float Clip=Mat->GetOpacityMaskClipValue(),WPO=Mat->GetMaxWorldPositionOffsetDisplacement();
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_SHARED_SWARD_ADMISSION material path=%s masked=%d two_sided=%d foliage=%d clip=%.9f max_wpo_cm=%.9f"),*Mat->GetPathName(),int32(MaskOK),int32(TwoSide),int32(Foliage),double(Clip),double(WPO));
+    if(!NameOK||!MaskOK||!TwoSide||!Foliage||!FMath::IsNearlyEqual(Clip,.333f,.00001f)||WPO<41.f)return Reject(TEXT("material_native_properties"));
+    Next->MID.Reset(UMaterialInstanceDynamic::Create(Mat,&Owner));if(!Next->MID.Get())return Reject(TEXT("dynamic_material_create"));
+    UTexture* Placeholder=nullptr;const bool Found=Next->MID->GetTextureParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioRootSeatAtlas"))),Placeholder);
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_SHARED_SWARD_ADMISSION atlas_parameter=%d actual_placeholder=%s"),int32(Found),Placeholder?*Placeholder->GetPathName():TEXT("null"));
+    if(!Found||!Placeholder)return Reject(TEXT("atlas_parameter"));
     for(unsigned V=0;V<2;++V){
         const FString Name=FString::Printf(TEXT("SM_BermudaMediumSwardRootUV_CPU_%02u"),V),Path=TEXT("/Game/Foundry/StudioMeadowPrototype/BermudaPatch/MediumSward/")+Name+TEXT(".")+Name;
-        auto* Mesh=LoadObject<UStaticMesh>(nullptr,*Path);
-        if(!Mesh||Mesh->IsCompiling()||!Mesh->bAllowCPUAccess||!Mesh->HasValidRenderData(true)||Mesh->GetStaticMaterials().Num()!=1||!Mesh->GetMaterial(0)||Mesh->GetMaterial(0)->GetPathName()!=OriginalMat||!Decode(*Mesh,Next->Data.Part[V],Next->Source[V])||!G::ExactSource(Next->Source[V],V))return false;
+        auto* Mesh=LoadObject<UStaticMesh>(nullptr,*Path);if(!Mesh){UE_LOG(LogTemp,Error,TEXT("STUDIO_SHARED_SWARD_ADMISSION mesh_load variant=%u path=%s"),V,*Path);return Reject(TEXT("source_mesh_load"));}
+        // Same exact two approved medium assets and established BeginMedium
+        // editor load lifecycle. Await only their genuine async source build;
+        // never admit compiling data or substitute any render buffer.
+        const bool WasCompiling=Mesh->IsCompiling();
+        if(WasCompiling){TStrongObjectPtr<UStaticMesh> Keep(Mesh);TArray<UStaticMesh*> Pending={Mesh};FStaticMeshCompilingManager::Get().FinishCompilation(Pending);}
+        const bool Compiling=Mesh->IsCompiling(),CPU=Mesh->bAllowCPUAccess,Render=Mesh->HasValidRenderData(true);
+        const auto* Original=Mesh->GetMaterial(0);
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_SHARED_SWARD_ADMISSION mesh variant=%u path=%s compiling_before=%d compiling_after=%d cpu=%d render=%d slots=%d material=%s"),V,*Mesh->GetPathName(),int32(WasCompiling),int32(Compiling),int32(CPU),int32(Render),Mesh->GetStaticMaterials().Num(),Original?*Original->GetPathName():TEXT("null"));
+        if(Mesh->GetPathName()!=Path||Compiling||!CPU||!Render||Mesh->GetStaticMaterials().Num()!=1||!Original||Original->GetPathName()!=OriginalMat)return Reject(TEXT("source_mesh_native_properties"));
+        const auto* Native=Mesh->GetRenderData();
+        if(!Native||Native->LODResources.Num()!=1)return Reject(TEXT("source_mesh_lod"));
+        const auto& LOD=Native->LODResources[0];const auto& UV=LOD.VertexBuffers.StaticMeshVertexBuffer;const auto& Pos=LOD.VertexBuffers.PositionVertexBuffer;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_SHARED_SWARD_ADMISSION source_buffers variant=%u lods=%d uv_channels=%u uv_cpu=%d full_precision=%d pos_cpu=%d uv_vertices=%u pos_vertices=%u source_triangles=%u"),V,Native->LODResources.Num(),UV.GetNumTexCoords(),int32(UV.GetAllowCPUAccess()),int32(UV.GetUseFullPrecisionUVs()),int32(Pos.GetAllowCPUAccess()),UV.GetNumVertices(),Pos.GetNumVertices(),unsigned(Mesh->GetNumTriangles(0)));
+        if(!Decode(*Mesh,Next->Data.Part[V],Next->Source[V]))return Reject(TEXT("source_mesh_decode"));
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_SHARED_SWARD_ADMISSION decoded variant=%u actual_roots=%u actual_triangles=%u expected_roots=%u expected_triangles=%u"),V,unsigned(Next->Source[V].Blades.size()),Next->Source[V].Triangles,G::Exact[V].Roots,G::Exact[V].Triangles);
+        if(!G::ExactSource(Next->Source[V],V))return Reject(TEXT("source_mesh_exact_ordinal_triangle_owner"));
         Next->Meshes[V].Reset(Mesh);
     }
     State=MoveTemp(Next);UE_LOG(LogTemp,Display,TEXT("STUDIO_SHARED_SWARD_BEGIN actual_native_sources=2 exact_ordinals=4096 atlas_rows=24 texture_rgba32f=1 canonical_unchanged=1 optical=0"));return true;
