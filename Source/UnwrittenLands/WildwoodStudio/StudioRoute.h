@@ -170,6 +170,16 @@ inline bool HanamiBroadFieldScope(){
     return false;
 #endif
 }
+inline bool HanamiBroadNaturalScope(){
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    const TCHAR* Args=FCommandLine::Get();FString Value,Dir;
+    return HanamiBroadFieldScope()&&FParse::Param(Args,TEXT("StudioHanamiBroadNatural"))&&
+        !FParse::Value(Args,TEXT("StudioHanamiBroadNatural="),Value)&&FParse::Value(Args,TEXT("UserDir="),Dir)&&
+        FPaths::GetCleanFilename(Dir).Contains(TEXT("-NaturalField-"),ESearchCase::CaseSensitive);
+#else
+    return false;
+#endif
+}
 inline bool HanamiThe8CResearchScope(){
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     const TCHAR* Args=FCommandLine::Get();FString Invalid,Dir;
@@ -372,6 +382,7 @@ inline bool ProjectEnabled(const UWorld* World)
     FString RoseValue;if(FParse::Value(Args,TEXT("StudioHanamiBeachRoseTrial="),RoseValue)||(FParse::Param(Args,TEXT("StudioHanamiBeachRoseTrial"))&&!HanamiBeachRoseScope()))return false;
     FString CResearchValue;if(FParse::Value(Args,TEXT("StudioHanamiThe8CResearch="),CResearchValue)||(FParse::Param(Args,TEXT("StudioHanamiThe8CResearch"))&&!HanamiThe8CResearchScope()))return false;
     FString OpenFieldOnlyValue;if(FParse::Value(Args,TEXT("StudioOpenFieldOnly="),OpenFieldOnlyValue)||(FParse::Param(Args,TEXT("StudioOpenFieldOnly"))&&!StudioOpenFieldOnlyScope()))return false;
+    FString BroadNaturalValue;if(FParse::Value(Args,TEXT("StudioHanamiBroadNatural="),BroadNaturalValue)||(FParse::Param(Args,TEXT("StudioHanamiBroadNatural"))&&!HanamiBroadNaturalScope()))return false;
     FString BroadFieldValue;if(FParse::Value(Args,TEXT("StudioHanamiBroadField="),BroadFieldValue)||(FParse::Param(Args,TEXT("StudioHanamiBroadField"))&&!HanamiBroadFieldScope()))return false;
     FString OpenMeadowValue;if(FParse::Value(Args,TEXT("StudioHanamiOpenMeadowWalk="),OpenMeadowValue)||(FParse::Param(Args,TEXT("StudioHanamiOpenMeadowWalk"))&&!HanamiOpenMeadowWalkScope()))return false;
     FString EcotoneValue;if(FParse::Value(Args,TEXT("StudioHanamiMeadowEcotone="),EcotoneValue)||(FParse::Param(Args,TEXT("StudioHanamiMeadowEcotone"))&&!HanamiMeadowEcotoneScope()))return false;
@@ -430,7 +441,7 @@ inline bool LocalPreviewCommandScope()
 #if UE_BUILD_DEVELOPMENT
     if(PveGapSurveyRequested()||OakCohortRequested()||HanamiYoshinoRequested())return false;
     const TCHAR* NewArgs=FCommandLine::Get();FString NewValue;
-    for(const TCHAR* Flag:{TEXT("StudioHanamiDecorativeCloverPocketTrial"),TEXT("StudioYoungGrowthTrial"),TEXT("StudioHanamiCloverSiteSurvey"),TEXT("StudioHanamiCloverKnownSite"),TEXT("StudioHanamiUnderstoryGuildTrial"),TEXT("StudioHanamiBeachRoseTrial"),TEXT("StudioHanamiFrameAttribution"),TEXT("StudioHanamiMappedPigment"),TEXT("StudioHanamiCanonicalEye"),TEXT("StudioHanamiHabitatMosaic"),TEXT("StudioHanamiHabitatDuff"),TEXT("StudioHanamiPhysicalGroundRelief"),TEXT("StudioHanamiMeadowSurface"),TEXT("StudioHanamiBroadField"),TEXT("StudioOpenFieldOnly"),TEXT("StudioHanamiYoshinoBCTrial"),TEXT("StudioHanamiDenseLitter"),TEXT("StudioHanamiAutoEye")})
+    for(const TCHAR* Flag:{TEXT("StudioHanamiDecorativeCloverPocketTrial"),TEXT("StudioYoungGrowthTrial"),TEXT("StudioHanamiCloverSiteSurvey"),TEXT("StudioHanamiCloverKnownSite"),TEXT("StudioHanamiUnderstoryGuildTrial"),TEXT("StudioHanamiBeachRoseTrial"),TEXT("StudioHanamiFrameAttribution"),TEXT("StudioHanamiMappedPigment"),TEXT("StudioHanamiCanonicalEye"),TEXT("StudioHanamiHabitatMosaic"),TEXT("StudioHanamiHabitatDuff"),TEXT("StudioHanamiPhysicalGroundRelief"),TEXT("StudioHanamiMeadowSurface"),TEXT("StudioHanamiBroadField"),TEXT("StudioHanamiBroadNatural"),TEXT("StudioOpenFieldOnly"),TEXT("StudioHanamiYoshinoBCTrial"),TEXT("StudioHanamiDenseLitter"),TEXT("StudioHanamiAutoEye")})
         if(FParse::Param(NewArgs,Flag)||FParse::Value(NewArgs,*(FString(Flag)+TEXT("=")),NewValue))return false;
     if(HanamiAttendedPreviewRequested()||RiverRockDryRequested()||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiMeadowEcotone")))return false;
     if(FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiSourceStudy")))return false;

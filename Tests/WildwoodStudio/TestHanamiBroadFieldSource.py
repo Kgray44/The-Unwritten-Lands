@@ -15,6 +15,20 @@ class BroadFieldSource(unittest.TestCase):
         policy=(S/"HanamiBroadField.h").read_text()
         for token in ("RootCap=640","NearTriangleCap=1600000","TallTriangleCap=90000","MinSeparationM=.18","PerPatchMinimum=96","PilotTile"):
             self.assertIn(token,policy)
+    def test_natural_scope_and_aggregate_budget(self):
+        h=(S/"HanamiBroadField.h").read_text()
+        a=(S/"ForestArt.h").read_text(encoding="utf-8")
+        r=(S/"StudioRoute.h").read_text()
+        w=(S/"StudioWorld.cpp").read_text(encoding="utf-8")
+        for t in ("TotalRoots=9*RootCap","TotalNear=9*NearTriangleCap","TotalTall=9*TallTriangleCap","OuterTiles=16","RemainingOuter","MinSeparationM*MinSeparationM"):
+            self.assertIn(t,h)
+        for t in ("Natural?32:20","Jitter=Natural?.118:0.","GlobalNatural.CanPlace","PendingNatural.CanPlace","PendingNatural.Add","HanamiFieldOuterLimits"):
+            self.assertIn(t,a)
+        self.assertIn("HanamiBroadFieldScope()&&FParse::Param(Args,TEXT(\"StudioHanamiBroadNatural\"))",r)
+        self.assertIn("-NaturalField-",r)
+        self.assertIn("HanamiNaturalCoreBudgets.Find(Key)",w)
+        self.assertIn("HanamiBroadField::RemainingOuter(CoreRoots,CoreNear,CoreTall)",w)
+        self.assertIn("Actual>FieldLimit.Roots||NearTriangleUpper>FieldLimit.Near||TallTriangleUpper>FieldLimit.Tall",w)
     def test_native_separate_budgets(self):
         native=(S/"ForestArtNative.cpp").read_text(encoding="utf-8")
         header=(S/"HanamiBroadField.h").read_text()

@@ -108,6 +108,7 @@ struct FWildwoodStudioRun
     uint64 PopulationSeed=StudioSeed;
     WildwoodStudio::AdaptiveMesh Mesh;
     WildwoodStudio::ForestArt::CrownMetrics Crowns;
+    TMap<FIntPoint,FIntVector> HanamiNaturalCoreBudgets; // immutable exact source counts before streaming
     WildwoodStudio::ForestArt::FStudioWindModeLease WindMode;
     WildwoodStudio::FStudioGroundLife GroundLife;
     WildwoodStudio::PhotographicRelief::FOwner PhotoRelief;
@@ -706,6 +707,13 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
         for(const auto& Item:Plan.Items)if(Item.Group==ForestArt::Assembly::GrassField){
             const auto* S=HanamiBroadField::Find(Item.Variant);if(!S){ForestArt::RetireTile(Owner,*Tile);Failed.Add(Key);return false;}++Actual;(S->Tall?TallTriangleUpper:NearTriangleUpper)+=S->Triangles;SourceProjection+=S->ProjectionM2;
         }
+        const bool InnerField=HanamiBroadField::PilotTile(Key.X,Key.Y,Run.Crowns.HanamiBroadFieldX,Run.Crowns.HanamiBroadFieldY);
+        const auto FieldLimit=InnerField?HanamiBroadField::Limits{}:Run.Crowns.HanamiFieldOuterLimits;
+        if(Run.Crowns.HanamiBroadNatural&&InnerField){
+            const auto* Exact=Run.HanamiNaturalCoreBudgets.Find(Key);
+            if(!Exact||Exact->X!=int32(Actual)||Exact->Y!=int32(NearTriangleUpper)||Exact->Z!=int32(TallTriangleUpper)){ForestArt::RetireTile(Owner,*Tile);Failed.Add(Key);return false;}
+        }
+        if(Actual&&(!InnerField&&(!Run.Crowns.HanamiBroadNatural||!HanamiBroadField::WideTile(Key.X,Key.Y,Run.Crowns.HanamiBroadFieldX,Run.Crowns.HanamiBroadFieldY)||Actual>FieldLimit.Roots||NearTriangleUpper>FieldLimit.Near||TallTriangleUpper>FieldLimit.Tall||Plan.HanamiFieldPatches>FieldLimit.Patches))){ForestArt::RetireTile(Owner,*Tile);Failed.Add(Key);return false;}
         if(Actual!=Plan.HanamiFieldRoots||NearTriangleUpper!=Plan.HanamiFieldNearTriangles||TallTriangleUpper!=Plan.HanamiFieldTallTriangles||!FMath::IsNearlyEqual(SourceProjection,Plan.HanamiFieldSourceProjectionM2,1.e-6)||Actual>HanamiBroadField::RootCap||NearTriangleUpper>HanamiBroadField::NearTriangleCap||TallTriangleUpper>HanamiBroadField::TallTriangleCap||Plan.HanamiFieldPatches>HanamiBroadField::PatchCap){ForestArt::RetireTile(Owner,*Tile);Failed.Add(Key);return false;}
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_BROAD_FIELD_TILE tile=%d,%d patches=%u actual_roots=%u baseline_total=%d actual_tile_total=%d source_triangles_near=%u source_triangles_tall=%u eligible_m2=%.6f source_projection_sum_m2=%.6f source_projection_overlap_unresolved=1 actual_tile_registered=1 optical_cover=0 release=0"),Key.X,Key.Y,Plan.HanamiFieldPatches,Actual,int32(Plan.Items.size()-Actual),int32(Plan.Items.size()),NearTriangleUpper,TallTriangleUpper,Plan.HanamiFieldEligibleM2,SourceProjection);
     }
@@ -825,6 +833,7 @@ bool AIsland::BuildStudio()
         Run.Crowns.HanamiMeadowIrregular=WildwoodStudio::HanamiMeadowIrregularScope();
         Run.Crowns.HanamiMeadowEcotone=WildwoodStudio::HanamiMeadowEcotoneScope();
         Run.Crowns.HanamiBroadField=WildwoodStudio::HanamiBroadFieldScope();
+        Run.Crowns.HanamiBroadNatural=WildwoodStudio::HanamiBroadNaturalScope();
         if(Run.Crowns.HanamiBroadField&&!Run.HanamiWalk.MeadowFound)return false;
         Run.Crowns.HanamiThe8CResearch=WildwoodStudio::HanamiThe8CResearchScope();
         Run.Crowns.GrassSwardTier=WildwoodStudio::HanamiSpringHabitat::SwardTier;
@@ -1018,6 +1027,19 @@ bool AIsland::BuildStudio()
         if(Run.Crowns.HanamiBroadField){
             Run.Crowns.HanamiBroadFieldX=Run.OpenMeadowRoute[2].X;Run.Crowns.HanamiBroadFieldY=Run.OpenMeadowRoute[2].Y;
             UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_BROAD_FIELD_SCOPE anchor_m=%.6f,%.6f signed_tile_radius=1 max_tiles=9 per_tile_roots=640 near_source_tri_cap=1600000 tall_source_tri_cap=90000 native_scale=1 optical_cover=0 release=0"),Run.Crowns.HanamiBroadFieldX,Run.Crowns.HanamiBroadFieldY);
+            if(Run.Crowns.HanamiBroadNatural){
+                using namespace WildwoodStudio;unsigned CoreRoots=0,CoreNear=0,CoreTall=0;
+                const auto FieldCenter=TileAt(Run.OpenMeadowRoute[2]);
+                for(int32 FY=-1;FY<=1;++FY)for(int32 FX=-1;FX<=1;++FX){
+                    const auto F=MakeStudioArtPlan(Run,FieldCenter+FIntPoint(FX,FY),false);
+                    if(F.HanamiFieldRoots>HanamiBroadField::RootCap||F.HanamiFieldNearTriangles>HanamiBroadField::NearTriangleCap||F.HanamiFieldTallTriangles>HanamiBroadField::TallTriangleCap)return false;
+                    Run.HanamiNaturalCoreBudgets.Add(FieldCenter+FIntPoint(FX,FY),FIntVector(int32(F.HanamiFieldRoots),int32(F.HanamiFieldNearTriangles),int32(F.HanamiFieldTallTriangles)));
+                    CoreRoots+=F.HanamiFieldRoots;CoreNear+=F.HanamiFieldNearTriangles;CoreTall+=F.HanamiFieldTallTriangles;
+                }
+                Run.Crowns.HanamiFieldOuterLimits=HanamiBroadField::RemainingOuter(CoreRoots,CoreNear,CoreTall);
+                const auto Outer=Run.Crowns.HanamiFieldOuterLimits;
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_BROAD_NATURAL_SCOPE anchor_m=%.6f,%.6f core_tiles=9 outer_tiles=16 core_planned_roots=%u core_planned_near=%u core_planned_tall=%u outer_roots_each=%u outer_near_each=%u outer_tall_each=%u aggregate_roots_cap=%u aggregate_near_cap=%u aggregate_tall_cap=%u irregular_spatial_rejection=1 native_scale=1 release=0"),Run.Crowns.HanamiBroadFieldX,Run.Crowns.HanamiBroadFieldY,CoreRoots,CoreNear,CoreTall,Outer.Roots,Outer.Near,Outer.Tall,HanamiBroadField::TotalRoots,HanamiBroadField::TotalNear,HanamiBroadField::TotalTall);
+            }
         }
     }
 #endif

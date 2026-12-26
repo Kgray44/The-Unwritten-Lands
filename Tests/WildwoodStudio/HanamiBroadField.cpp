@@ -56,7 +56,11 @@ static A::CrownMetrics Metrics()
 }
 int main(){
     namespace B=W::HanamiBroadField;
-    unsigned PlannedAdded=0;
+    unsigned PlannedAdded=0,NaturalAdded=0,OuterAdded=0;double LegacyProjection=0.,NaturalProjection=0.;
+    static_assert(B::RemainingOuter(0,0,0).Roots<=256);
+    static_assert(B::RemainingOuter(B::TotalRoots,B::TotalNear,B::TotalTall).Roots==0);
+    B::RootGrid Grid;assert(Grid.Add(.2,.2)&&!Grid.Add(.21,.2)&&!Grid.Add(.32,.32)&&Grid.Add(.39,.2));
+    assert(!Grid.Add(-.01,.2)&&!Grid.Add(16.,.2));
     for(std::uint64_t Seed:{UINT64_C(0x48414e414d493031),UINT64_C(0x48414e414d493032)}){
         W::TerrainRecipe T;T.Seed=Seed;T.Version=W::RosewaterTerrainVersion;T.HalfExtentM=256.;T.ReliefM=84.;T.MicroReliefM=.42;T.FineReliefM=.055;
         W::TerrainField Field;assert(Field.Build(T));const auto& Layout=Field.GetRosewaterLayout();
@@ -97,7 +101,35 @@ int main(){
         }
         for(const auto& A1:AllAdded)for(const auto& A2:AllAdded)if(A1.Id!=A2.Id)assert(std::hypot(A1.X-A2.X,A1.Y-A2.Y)>=B::MinSeparationM-1.e-9);
         PlannedAdded+=Added;std::printf("HANAMI_BROAD_FIELD seed=%llu actual_terrain_plan_tiles=9 added=%u near_source_triangles=%u tall_source_triangles=%u eligible_m2=%.6f raw_projection_sum_m2=%.6f native=0 optical=0\n",static_cast<unsigned long long>(Seed),Added,Near,Tall,Eligible,Projection);
+        LegacyProjection+=Projection;auto Natural=Trial;Natural.HanamiBroadNatural=true;
+        unsigned NR=0,NN=0,NT=0,OR=0;double NP=0.;std::vector<A::Placement> NaturalRoots;
+        const auto VerifyNatural=[&](int X,int Y,const A::TilePlan& Q){
+            const auto Canonical=A::PlanTile(PopulationSeed,X,Y,New,Clear,&M,true,true,false,true);
+            assert(Q.Items.size()==Canonical.Items.size()+Q.HanamiFieldRoots&&std::equal(Canonical.Items.begin(),Canonical.Items.end(),Q.Items.begin()));
+            for(const auto& P0:Q.Items)if(P0.Group==A::Assembly::GrassField){
+                const auto H0=New(P0.X,P0.Y);assert(P0.Scale==1.&&B::Find(P0.Variant)&&!H0.Wet&&!H0.Channel&&H0.WaterDepthM<=.001&&Clear(P0));
+                for(const auto& Existing:Q.Items)if(Existing.Id!=P0.Id&&Existing.Kind==A::Role::Grass)assert(std::hypot(P0.X-Existing.X,P0.Y-Existing.Y)>=B::MinSeparationM-1.e-9);
+                NaturalRoots.push_back(P0);
+            }
+        };
+        for(int Y=Y0-1;Y<=Y0+1;++Y)for(int X=X0-1;X<=X0+1;++X){
+            const auto Q=A::PlanTile(PopulationSeed,X,Y,New,Clear,&Natural,true,true,false,true);VerifyNatural(X,Y,Q);
+            NR+=Q.HanamiFieldRoots;NN+=Q.HanamiFieldNearTriangles;NT+=Q.HanamiFieldTallTriangles;NP+=Q.HanamiFieldSourceProjectionM2;
+        }
+        Natural.HanamiFieldOuterLimits=B::RemainingOuter(NR,NN,NT);
+        const auto Limits=Natural.HanamiFieldOuterLimits;
+        for(int Y=Y0-2;Y<=Y0+2;++Y)for(int X=X0-2;X<=X0+2;++X)if(!B::PilotTile(X,Y,Walk.Meadow.X,Walk.Meadow.Y)){
+            const auto Q=A::PlanTile(PopulationSeed,X,Y,New,Clear,&Natural,true,true,false,true);VerifyNatural(X,Y,Q);
+            assert(Q.HanamiFieldRoots<=Limits.Roots&&Q.HanamiFieldNearTriangles<=Limits.Near&&Q.HanamiFieldTallTriangles<=Limits.Tall&&Q.HanamiFieldPatches<=Limits.Patches);
+            OR+=Q.HanamiFieldRoots;NR+=Q.HanamiFieldRoots;NN+=Q.HanamiFieldNearTriangles;NT+=Q.HanamiFieldTallTriangles;NP+=Q.HanamiFieldSourceProjectionM2;
+        }
+        assert(NR<=B::TotalRoots&&NN<=B::TotalNear&&NT<=B::TotalTall);
+        for(const auto& P0:NaturalRoots)for(const auto& P1:NaturalRoots)if(P0.Id!=P1.Id)assert(std::hypot(P0.X-P1.X,P0.Y-P1.Y)>=B::MinSeparationM-1.e-9);
+        NaturalAdded+=NR;OuterAdded+=OR;NaturalProjection+=NP;
+        std::printf("HANAMI_NATURAL_FIELD seed=%llu roots=%u outer=%u near=%u tall=%u projection=%.6f legacy_projection=%.6f native=0 optical=0\n",static_cast<unsigned long long>(Seed),NR,OR,NN,NT,NP,Projection);
+
     }
+    assert(NaturalAdded>0&&OuterAdded>0&&NaturalProjection>=LegacyProjection);
     // Controlled source-size open field: force no canopy, valid dry humid
     // root soil and known parents. Verifies actual planner mechanics, not a
     // claim that the authored terrain has passed or is fully grass-covered.
@@ -111,5 +143,14 @@ int main(){
     for(const auto& P:Candidate.Items)if(P.Group==A::Assembly::GrassField)for(const auto& Q:Candidate.Items)if(Q.Id!=P.Id)assert(std::hypot(P.X-Q.X,P.Y-Q.Y)>=B::MinSeparationM-1.e-9);
     const auto Shade=[&](double,double){auto H=Open;H.Exposure=.20;return H;};auto Shaded=Base;A::AppendHanamiBroadField(Shaded,UINT64_C(0x6052),Shade,Clear,M,NoCanopy,NoCanopy);assert(Shaded.Items==Base.Items);
     const auto Wet=[&](double,double){auto H=Open;H.Wet=true;H.WaterDepthM=.03;return H;};auto WetBed=Base;A::AppendHanamiBroadField(WetBed,UINT64_C(0x6052),Wet,Clear,M,NoCanopy,NoCanopy);assert(WetBed.Items==Base.Items);
+    auto NaturalM=M;NaturalM.HanamiBroadNatural=true;auto NaturalOpen=Base;A::AppendHanamiBroadField(NaturalOpen,UINT64_C(0x6052),Sample,Clear,NaturalM,NoCanopy,NoCanopy);
+    auto RepeatNatural=Base;A::AppendHanamiBroadField(RepeatNatural,UINT64_C(0x6052),Sample,Clear,NaturalM,NoCanopy,NoCanopy);
+    assert(NaturalOpen.Items==RepeatNatural.Items&&NaturalOpen.HanamiFieldRoots>=B::PerPatchMinimum&&std::equal(Base.Items.begin(),Base.Items.end(),NaturalOpen.Items.begin()));
+    unsigned Shifted=0;for(const auto& P0:NaturalOpen.Items)if(P0.Group==A::Assembly::GrassField){
+        const double U=std::abs(std::remainder(P0.X-.1,.2)),V=std::abs(std::remainder(P0.Y-.1,.2));if(U>.02&&V>.02)++Shifted;
+    }
+    assert(Shifted>NaturalOpen.HanamiFieldRoots/2);
+    auto NaturalShade=Base;A::AppendHanamiBroadField(NaturalShade,UINT64_C(0x6052),Shade,Clear,NaturalM,NoCanopy,NoCanopy);assert(NaturalShade.Items==Base.Items);
+    auto NaturalWet=Base;A::AppendHanamiBroadField(NaturalWet,UINT64_C(0x6052),Wet,Clear,NaturalM,NoCanopy,NoCanopy);assert(NaturalWet.Items==Base.Items);
     std::printf("HANAMI_BROAD_FIELD synthetic_open_added=%u actual_field_plan_added=%u native=0 optical=0\n",Candidate.HanamiFieldRoots,PlannedAdded);
 }

@@ -104,7 +104,7 @@ struct CrownMetrics
     bool HanamiUnderstoryGuilds=false; // isolated role-specific understory; never ordinary
     bool HanamiThe8CResearch=false; // isolated exact static+directional source, no calibrated SI
     bool HanamiMeadowEcotone=false; // private successor of irregular meadow only
-    bool HanamiBroadField=false;double HanamiBroadFieldX=0.,HanamiBroadFieldY=0.; // bounded 3x3 native meadow pilot
+    bool HanamiBroadField=false,HanamiBroadNatural=false;WildwoodStudio::HanamiBroadField::Limits HanamiFieldOuterLimits{0,0,0,0};double HanamiBroadFieldX=0.,HanamiBroadFieldY=0.; // bounded 3x3 native meadow pilot
     bool HanamiMeadowIrregular=false; // separate irregular V9 only, never ordinary
     bool HanamiMeadowV9=false; // separate coverage-directed near-only patch revision
     bool OakCohort=false; double OakProxyRadiusM=0.,OakProxyHalfHeightM=0.;
@@ -827,7 +827,11 @@ template<class Sampler,class Clear> void AppendHanamiMeadowV9(TilePlan& Plan,std
 template<class Sampler,class Clear> void AppendHanamiBroadField(TilePlan& Plan,std::uint64_t Seed,const Sampler& sample,const Clear& clear,const CrownMetrics& Metrics,const std::vector<Placement>& Crowns,const std::vector<Placement>& Midstory)
 {
     namespace B=HanamiBroadField;namespace E=HanamiMeadowEcotone;
-    if(!Metrics.HanamiBroadField||!Metrics.HanamiMeadowEcotone||!Metrics.HanamiMeadowIrregular||!Metrics.HanamiMeadowV9||!Metrics.CC0Production||!B::PilotTile(Plan.X,Plan.Y,Metrics.HanamiBroadFieldX,Metrics.HanamiBroadFieldY))return;
+    const bool Inner=B::PilotTile(Plan.X,Plan.Y,Metrics.HanamiBroadFieldX,Metrics.HanamiBroadFieldY);
+    const bool Natural=Metrics.HanamiBroadNatural;
+    if(!Metrics.HanamiBroadField||!Metrics.HanamiMeadowEcotone||!Metrics.HanamiMeadowIrregular||!Metrics.HanamiMeadowV9||!Metrics.CC0Production||(!Inner&&(!Natural||!B::WideTile(Plan.X,Plan.Y,Metrics.HanamiBroadFieldX,Metrics.HanamiBroadFieldY))))return;
+    const B::Limits Limits=Inner?B::Limits{}:Metrics.HanamiFieldOuterLimits;
+    if(Limits.Roots<B::PerPatchMinimum||Limits.Patches==0)return;
     const double MinX=Plan.X*TileM,MinY=Plan.Y*TileM;
     const auto Habitat=[&](double X,double Y,const Site& H){const double L=GroundLightAt(X,Y,H,Metrics,Crowns,Midstory);return E::OpenOpportunity(H,L,Region(X,Y,7.,Seed,0xbfa001ull));};
     std::vector<Placement> Parents;for(const auto& P:Plan.Items)if(P.Kind==Role::Grass&&P.Group==Assembly::GroundMass&&P.GroundCanopyLight>=.60)Parents.push_back(P);
@@ -847,8 +851,8 @@ template<class Sampler,class Clear> void AppendHanamiBroadField(TilePlan& Plan,s
     // Thus new-new root conflicts require no quadratic scan; existing geometry
     // still passes the original exact physical conflict and eight-point seat.
     const auto Old=Plan.Items;
-    std::vector<Cell> Selected;
-    while(!Cells.empty()&&Plan.HanamiFieldPatches<B::PatchCap&&Plan.HanamiFieldRoots<B::RootCap){
+    std::vector<Cell> Selected;B::RootGrid GlobalNatural;
+    while(!Cells.empty()&&Plan.HanamiFieldPatches<Limits.Patches&&Plan.HanamiFieldRoots<Limits.Roots){
         // Prefer adjacent 4m beds after the best core, without filling
         // intervening unqualified cells or spreading isolated dots.
         auto Pick=Cells.begin();if(!Selected.empty()){
@@ -857,10 +861,17 @@ template<class Sampler,class Clear> void AppendHanamiBroadField(TilePlan& Plan,s
         }
         if(Pick==Cells.end())break;const Cell C=*Pick;Cells.erase(Pick);
         std::vector<Placement> Pending;unsigned Near=0,Tall=0;double Projection=0.;
-        struct Slot{int I,J;double Rank;};std::vector<Slot> Slots;Slots.reserve(400);
-        for(int J=0;J<20;++J)for(int I=0;I<20;++I){
-            const double X=MinX+C.X*B::PatchM+.10+I*B::PitchM,Y=MinY+C.Y*B::PatchM+.10+J*B::PitchM;
-            const double Edge=std::min({.10+I*B::PitchM,B::PatchM-(.10+I*B::PitchM),.10+J*B::PitchM,B::PatchM-(.10+J*B::PitchM)});
+        struct Slot{int I,J;double Rank;};std::vector<Slot> Slots;const int Density=Natural?32:20;Slots.reserve(std::size_t(Density*Density));
+        const auto PointAt=[&](int I,int J,std::uint64_t K){
+            const double Pitch=Natural?.125:B::PitchM,Half=.5*Pitch,Jitter=Natural?.118:0.;
+            return std::pair<double,double>{MinX+C.X*B::PatchM+Half+I*Pitch+Jitter*(Unit(K^3ull)-.5),
+                MinY+C.Y*B::PatchM+Half+J*Pitch+Jitter*(Unit(K^4ull)-.5)};
+        };
+        for(int J=0;J<Density;++J)for(int I=0;I<Density;++I){
+            const auto K=Mix(C.Id^Mix(unsigned(J*Density+I))^(Natural?0x7f4a01ull:0ull));
+            const auto Point=PointAt(I,J,K);const double X=Natural?Point.first:MinX+C.X*B::PatchM+.10+I*B::PitchM,Y=Natural?Point.second:MinY+C.Y*B::PatchM+.10+J*B::PitchM;
+            const double U=Natural?X-MinX-C.X*B::PatchM:.10+I*B::PitchM,V=Natural?Y-MinY-C.Y*B::PatchM:.10+J*B::PitchM;
+            const double Edge=std::min({U,B::PatchM-U,V,B::PatchM-V});
             const double Growth=Region(X,Y,3.7,Seed,0xbfa004ull);
             // A coherent field boundary, not rectangular plugs. Thin the
             // outer 55cm using the same continuous world growth field.
@@ -868,12 +879,16 @@ template<class Sampler,class Clear> void AppendHanamiBroadField(TilePlan& Plan,s
             Slots.push_back({I,J,.75*Growth+.25*Region(X,Y,1.4,Seed,0xbfa005ull)});
         }
         std::sort(Slots.begin(),Slots.end(),[](const Slot& A,const Slot& Z){return A.Rank!=Z.Rank?A.Rank>Z.Rank:A.J!=Z.J?A.J<Z.J:A.I<Z.I;});
+        B::RootGrid PendingNatural;
         for(const auto& SlotRow:Slots){
-            const int I=SlotRow.I,J=SlotRow.J;if(Plan.HanamiFieldRoots+Pending.size()>=B::RootCap)continue;
-            const auto K=Mix(C.Id^Mix(unsigned(J*20+I)));const auto& Src=B::Choose(Unit(K^1ull),Unit(K^2ull));
-            if(!B::Budget(Plan.HanamiFieldNearTriangles+Near,Plan.HanamiFieldTallTriangles+Tall,Src))continue;
+            const int I=SlotRow.I,J=SlotRow.J;if(Plan.HanamiFieldRoots+Pending.size()>=Limits.Roots)continue;
+            const auto K=Mix(C.Id^Mix(unsigned(J*Density+I))^(Natural?0x7f4a01ull:0ull));const auto& Src=Inner?B::Choose(Unit(K^1ull),Unit(K^2ull)):B::ChooseOuter(Unit(K^1ull),Unit(K^2ull));
+            if(!B::Budget(Plan.HanamiFieldNearTriangles+Near,Plan.HanamiFieldTallTriangles+Tall,Src,Limits))continue;
             const auto* D=Metrics.Scan(Role::Grass,Src.Variant);if(!D||std::abs(D->WidthM-Src.WidthM)>.01||std::abs(D->DepthM-Src.DepthM)>.01||std::abs(D->HeightM-Src.HeightM)>.01)continue;
-            const double X=MinX+C.X*B::PatchM+.10+I*B::PitchM+.016*(Unit(K^3ull)-.5),Y=MinY+C.Y*B::PatchM+.10+J*B::PitchM+.016*(Unit(K^4ull)-.5);
+            const auto Point=PointAt(I,J,K);
+            const double X=Natural?Point.first:MinX+C.X*B::PatchM+.10+I*B::PitchM+.016*(Unit(K^3ull)-.5),
+                Y=Natural?Point.second:MinY+C.Y*B::PatchM+.10+J*B::PitchM+.016*(Unit(K^4ull)-.5);
+            if(Natural&&(!GlobalNatural.CanPlace(X-MinX,Y-MinY)||!PendingNatural.CanPlace(X-MinX,Y-MinY)))continue;
             // Keep a full .20m signed tile boundary margin even if an ordinary
             // grass root in a neighboring tile lies right at its own edge.
             if(X<MinX+.20||X>MinX+TileM-.20||Y<MinY+.20||Y>MinY+TileM-.20)continue;
@@ -887,10 +902,11 @@ template<class Sampler,class Clear> void AppendHanamiBroadField(TilePlan& Plan,s
                 if(P.Id==Q.Id||PhysicalConflict(P,Q)||(Q.Kind==Role::Grass&&std::hypot(P.X-Q.X,P.Y-Q.Y)<B::MinSeparationM)){Fits=false;break;}
                 if(Q.Kind==Role::Fern){const auto* FD=Metrics.Scan(Q.Kind,Q.Variant);if(FD&&std::hypot(P.X-Q.X,P.Y-Q.Y)<.40*std::max(FD->WidthM,FD->DepthM)*Q.Scale){Fits=false;break;}}
             }
-            if(!Fits)continue;Pending.push_back(P);(Src.Tall?Tall:Near)+=Src.Triangles;Projection+=Src.ProjectionM2;
+            if(!Fits||(Natural&&!PendingNatural.Add(X-MinX,Y-MinY)))continue;Pending.push_back(P);(Src.Tall?Tall:Near)+=Src.Triangles;Projection+=Src.ProjectionM2;
         }
         if(Pending.size()<B::PerPatchMinimum||Projection<C.Area*B::MinProjectionRatio)continue;
         Selected.push_back(C);++Plan.HanamiFieldPatches;Plan.HanamiFieldRoots+=unsigned(Pending.size());Plan.HanamiFieldNearTriangles+=Near;Plan.HanamiFieldTallTriangles+=Tall;Plan.HanamiFieldEligibleM2+=C.Area;Plan.HanamiFieldSourceProjectionM2+=Projection;
+        if(Natural)for(const auto& P:Pending)GlobalNatural.Add(P.X-MinX,P.Y-MinY);
         Plan.Items.insert(Plan.Items.end(),Pending.begin(),Pending.end());
     }
 }
