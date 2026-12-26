@@ -126,7 +126,7 @@ inline double UncutTerrain(const Layout& L,double X,double Y,bool ContinuousVall
     H=MixValue(H,L.Sea-2.5,Outer);
     return H;
 }
-inline Geometry Evaluate(const Layout& L,double WX,double WY,double MicroRelief=.42,bool ContinuousDryValley=false)
+inline Geometry Evaluate(const Layout& L,double WX,double WY,double MicroRelief=.42,bool ContinuousDryValley=false,bool NaturalInletBanks=false)
 {
     Geometry Q;if(!L.Valid||!std::isfinite(WX+WY+MicroRelief)||std::abs(WX)>L.E||std::abs(WY)>L.E)return Q;Q.Valid=true;
     const auto P=L.Local(WX,WY);const double X=P.X,Y=P.Y,r=LakeRadius(L,X,Y),ir=IslandRadius(L,X,Y);
@@ -166,6 +166,25 @@ inline Geometry Evaluate(const Layout& L,double WX,double WY,double MicroRelief=
         const double Valley=MixValue(BankLine,UncutDryHeight,Smooth(0.,Width,Across));
         const double Reach=Smooth(0.,15.,(r-1.)*shoreM)*Smooth(.19*L.E,.25*L.E,-Y)*
                            (1.-Smooth(.89*L.E,.98*L.E,-Y));
+        H=MixValue(H,std::min(H,Valley),Reach);
+    }
+    // Separate research geometry: broaden ONLY the dry inlet banks beside
+    // the narrow actual falls. The water-bearing channel is unchanged.
+    // A section head from the existing terrain determines the lateral
+    // valley width; this is a real dry landform, not a decorative cliff.
+    if(ContinuousDryValley&&NaturalInletBanks&&Inlet&&r>1.&&D>=W+1.2){
+        const double Side=X<CX?-1.:1.;
+        const double ReferenceX=std::clamp(CX+Side*88.,-L.E,L.E);
+        const double Bank=Stage+.66;
+        const double Head=std::clamp(UncutTerrain(L,ReferenceX,Y,true)-Bank,0.,92.);
+        const double Width=std::clamp(12.+2.0*Head,16.,156.);
+        const double Across=D-(W+1.2);
+        // The head transition itself remains in InletStage. No smoothing
+        // across the fall, just across its dry side slopes.
+        const double BankLine=Bank+.42*Across;
+        const double Valley=MixValue(BankLine,UncutDryHeight,Smooth(0.,Width,Across));
+        const double Reach=Smooth(0.,12.,(r-1.)*shoreM)*Smooth(.19*L.E,.25*L.E,Y)*
+                           (1.-Smooth(.75*L.E,.82*L.E,Y));
         H=MixValue(H,std::min(H,Valley),Reach);
     }
     const double ShoreDistance=std::abs(r-1.)*shoreM,IslandDistance=std::abs(ir-1.)*std::min(L.IRX,L.IRY);
