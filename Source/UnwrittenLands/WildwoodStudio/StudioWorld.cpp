@@ -1197,8 +1197,8 @@ void AIsland::AdvanceStudio(float Delta)
     const FVector Local=GetActorTransform().InverseTransformPosition(Walker->GetActorLocation());
     const FIntPoint Focus=TileAt(FVector2D(Local.X*.01,Local.Y*.01));
     if(Run.WholeFloor.Active&&Surface){
-        const auto Sample=[&](double X,double Y){
-            const auto Q=Run.Mesh.Query(X,Y);WildwoodStudio::WholeFloorGeometry::Seat H;
+        const auto Sample=[Mesh=&Run.Mesh](double X,double Y){
+            const auto Q=Mesh->Query(X,Y);WildwoodStudio::WholeFloorGeometry::Seat H;
             H.Valid=Q.Valid;H.Wet=Q.Wet;H.Channel=Q.Channel;H.HeightM=Q.HeightM;H.NormalZ=Q.NZ;H.Moisture=Q.Moisture;H.Canopy=Q.Canopy;H.Rock=Q.Rock;H.Exposure=Q.Exposure;H.DepthM=Q.DepthM;return H;
         };
         const unsigned BeforeFloorBuilds=Run.WholeFloor.Builds;

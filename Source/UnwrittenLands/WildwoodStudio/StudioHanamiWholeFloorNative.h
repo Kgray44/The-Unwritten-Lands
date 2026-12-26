@@ -3,6 +3,7 @@
 #include "StudioHanamiWholeFloorPrivate.h"
 #include "StudioHanamiSpringFloorScope.h"
 #include "ProceduralMeshComponent.h"
+#include "Async/Async.h"
 #include "Engine/World.h"
 #include "Engine/Texture.h"
 #include "GameFramework/Actor.h"
@@ -33,16 +34,30 @@ inline bool SamePBR(UMaterialInterface& a,UMaterialInterface& b){
     return true;
 }
 struct FOwner {
-    bool Active=false,Witness=false,Failed=false,Settled=false;
+    bool Active=false,Witness=false,Failed=false,Settled=false,AsyncRequested=false;
     unsigned CurrentFaces=0,Builds=0,Retired=0;
     Sources Data;
     TStrongObjectPtr<UMaterialInterface> ExactMaterial;
     struct Resident {unsigned LOD=0,Faces=0;double Area=0;FString GeometryDigest;TWeakObjectPtr<UProceduralMeshComponent> Component;};
     TMap<FIntPoint,Resident> Tiles;
+    struct Buffers {
+        TArray<FVector> Pos,Norm;
+        TArray<FVector2D> UV,Metres;
+        TArray<int32> Indices;
+        TArray<FLinearColor> Color;
+        TArray<FProcMeshTangent> Tangents;
+        double MaxUV=0.;bool Valid=false;
+    };
+    struct Prepared {Patch Geometry;Buffers Render;double PlanMs=0.,BufferMs=0.;};
+    TFuture<Prepared> Pending;
+    Key PendingKey{};unsigned PendingLOD=0,Issued=0,Discarded=0;
+    double PendingIssuedAt=0.;
+    void FinishPlanning(){if(Pending.IsValid()){Pending.Wait();Pending.Reset();}}
+    ~FOwner(){FinishPlanning();}
     bool Begin(AActor& actor,UMaterialInterface& base){
         FString arm;if(!FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiWholeFloorGeometry="),arm))return !FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiWholeFloorGeometry"));
         if(!actor.HasAuthority()||base.GetPathName()!=HanamiSpringFloorMaster||!Private::Approved)return false;
-        Witness=true;if(arm==TEXT("control")){Settled=true;return true;}
+        Witness=true;AsyncRequested=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiWholeFloorAsync"));if(arm==TEXT("control")){Settled=true;return true;}
         if(arm!=TEXT("candidate"))return false;
         const FString raw=FPaths::ProjectSavedDir()/TEXT("StudioHanamiWholeFloorHeight16.raw");
         if(!ExactFile(raw,Private::FieldSHA1)||
@@ -61,29 +76,47 @@ struct FOwner {
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_WHOLE_FLOOR admitted=1 source_uint16=1 roles=3 grass_role=0 real_triangles=1 no_collision_veneer=1 max_rise_m=.008 near_cap=25 face_cap=145000 release=0"));return true;
     }
     static void Destroy(AActor& actor,Resident& r){if(auto* c=r.Component.Get()){actor.RemoveInstanceComponent(c);c->DestroyComponent();}}
-    UProceduralMeshComponent* Submit(AActor& actor,UPrimitiveComponent& physical,const Patch& p){
+    // Pure worker-owned CPU arrays. No UObjects, scene components,
+    // material loads, physics traces, RHI work or actor writes here.
+    static Buffers PrepareBuffers(const Patch& p){
+        Buffers out;auto& pos=out.Pos;auto& norm=out.Norm;auto& uv=out.UV;auto& metres=out.Metres;
+        auto& indices=out.Indices;auto& color=out.Color;auto& tangents=out.Tangents;auto& maxUV=out.MaxUV;
+        const FVector2D origin(double(p.Tile.X)*2.+1.,double(p.Tile.Y)*2.+1.);
+        pos.Reserve(int32(p.V.size()));uv.Reserve(int32(p.V.size()));metres.Reserve(int32(p.V.size()));
+        color.Reserve(int32(p.V.size()));indices.Reserve(int32(p.I.size()));tangents.Reserve(int32(p.V.size()));
+        for(const auto& v:p.V){
+            if(!std::isfinite(v.X+v.Y+v.Z))return Buffers{};
+            pos.Emplace(v.X*100.,v.Y*100.,v.Z*100.);uv.Emplace(v.X*.5-origin.X,v.Y*.5-origin.Y);
+            metres.Emplace(v.X,v.Y);color.Emplace(float(v.Habitat.Moisture),float(v.Habitat.Canopy),float(v.Habitat.Rock),float(v.Habitat.Exposure));
+            maxUV=std::max({maxUV,std::abs(double(FFloat16(float(uv.Last().X)).GetFloat())-uv.Last().X),std::abs(double(FFloat16(float(uv.Last().Y)).GetFloat())-uv.Last().Y)});
+        }
+        if(maxUV>.00025)return Buffers{};
+        for(unsigned v:p.I){if(v>=p.V.size())return Buffers{};indices.Add(int32(v));}
+        norm.Init(FVector::ZeroVector,pos.Num());
+        for(int32 k=0;k<indices.Num();k+=3){
+            const int32 a=indices[k],b=indices[k+1],c=indices[k+2];
+            const FVector n=FVector::CrossProduct(pos[b]-pos[c],pos[a]-pos[c]);if(n.Z<=0.)return Buffers{};
+            norm[a]+=n;norm[b]+=n;norm[c]+=n;
+        }
+        for(auto& n:norm){n=n.IsNearlyZero()?FVector::UpVector:n.GetSafeNormal();if(n.Z<=.25)return Buffers{};tangents.Emplace(FVector(1.,0.,-n.X/n.Z).GetSafeNormal(),false);}
+        out.Valid=true;return out;
+    }
+    template<class Sample> static Prepared Prepare(Key k,unsigned tier,const Sources& data,const Sample& sample){
+        Prepared out;const double start=FPlatformTime::Seconds();out.Geometry=Build(k,tier,data,sample);
+        const double planned=FPlatformTime::Seconds();out.PlanMs=(planned-start)*1000.;
+        if(out.Geometry.Complete)out.Render=PrepareBuffers(out.Geometry);
+        out.BufferMs=(FPlatformTime::Seconds()-planned)*1000.;return out;
+    }
+    UProceduralMeshComponent* Submit(AActor& actor,UPrimitiveComponent& physical,const Patch& p,const Buffers& prepared){
         if(p.I.empty()||!ExactMaterial.Get())return nullptr;
         auto* material=UMaterialInstanceDynamic::Create(ExactMaterial.Get(),&actor);if(!material)return nullptr;
         const FVector2D origin(double(p.Tile.X)*2.+1.,double(p.Tile.Y)*2.+1.);
         material->SetVectorParameterValue(TEXT("ReliefUVOrigin"),FLinearColor(float(origin.X),float(origin.Y),0.f,0.f));
         FLinearColor read;if(!material->GetVectorParameterValue(FHashedMaterialParameterInfo(TEXT("ReliefUVOrigin")),read)||read.R!=float(origin.X)||read.G!=float(origin.Y))return nullptr;
-        TArray<FVector> pos,norm;TArray<FVector2D> uv,metres;TArray<int32> indices;TArray<FLinearColor> color;TArray<FProcMeshTangent> tangents;
-        double maxUV=0.,maxSeat=0.;
-        for(const auto& v:p.V){
-            if(!std::isfinite(v.X+v.Y+v.Z))return nullptr;
-            pos.Emplace(v.X*100.,v.Y*100.,v.Z*100.);uv.Emplace(v.X*.5-origin.X,v.Y*.5-origin.Y);
-            metres.Emplace(v.X,v.Y);color.Emplace(float(v.Habitat.Moisture),float(v.Habitat.Canopy),float(v.Habitat.Rock),float(v.Habitat.Exposure));
-            maxUV=std::max({maxUV,std::abs(double(FFloat16(float(uv.Last().X)).GetFloat())-uv.Last().X),std::abs(double(FFloat16(float(uv.Last().Y)).GetFloat())-uv.Last().Y)});
-        }
-        if(maxUV>.00025)return nullptr;
-        for(unsigned v:p.I){if(v>=p.V.size())return nullptr;indices.Add(int32(v));}
-        norm.Init(FVector::ZeroVector,pos.Num());
-        for(int32 k=0;k<indices.Num();k+=3){
-            const int32 a=indices[k],b=indices[k+1],c=indices[k+2];
-            const FVector n=FVector::CrossProduct(pos[b]-pos[c],pos[a]-pos[c]);if(n.Z<=0.)return nullptr;
-            norm[a]+=n;norm[b]+=n;norm[c]+=n;
-        }
-        for(auto& n:norm){n=n.IsNearlyZero()?FVector::UpVector:n.GetSafeNormal();if(n.Z<=.25)return nullptr;tangents.Emplace(FVector(1.,0.,-n.X/n.Z).GetSafeNormal(),false);}
+        if(!prepared.Valid)return nullptr;
+        const auto& pos=prepared.Pos;const auto& norm=prepared.Norm;const auto& uv=prepared.UV;const auto& metres=prepared.Metres;
+        const auto& indices=prepared.Indices;const auto& color=prepared.Color;const auto& tangents=prepared.Tangents;
+        const double maxUV=prepared.MaxUV;double maxSeat=0.;
         // Actual installed physics line traces across each nonempty tile,
         // deterministic nine samples. Full vertex plane support is separately
         // proved by the exact same emitted physical mesh sampler in Build().
@@ -127,23 +160,12 @@ struct FOwner {
         }
         return false;
     }
-    template<class Sample> bool Advance(AActor& actor,UPrimitiveComponent& physical,double x,double y,const Sample& sample){
-        if(!Active)return true;if(Failed)return false;
-        const auto center=TileAt(x,y);Settled=false;
-        for(auto it=Tiles.CreateIterator();it;++it){
-            const auto k=it.Key();if(std::max(std::abs(k.X-center.X),std::abs(k.Y-center.Y))>2){CurrentFaces-=it.Value().Faces;Destroy(actor,it.Value());it.RemoveCurrent();++Retired;}
-        }
-        // One tile per tick, never synchronous full window rebuild. Highest
-        // detail first, reentry deterministic with fixed world tile keys.
-        for(int phase=0;phase<2;++phase)for(int ring=0;ring<=2;++ring)for(int dy=-ring;dy<=ring;++dy)for(int dx=-ring;dx<=ring;++dx){
-            if(std::max(std::abs(dx),std::abs(dy))!=ring)continue;
-            const Key k{center.X+dx,center.Y+dy};const FIntPoint key(k.X,k.Y);const unsigned tier=Tier(k,center);
-            auto* old=Tiles.Find(key);if(old&&old->LOD==tier)continue;
-            const bool demote=old&&old->LOD>tier;if((phase==0)!=demote)continue;
-            const double buildStarted=FPlatformTime::Seconds();
-            const auto patch=Build(k,tier,Data,sample);const unsigned faces=unsigned(patch.I.size()/3);
-            if(!patch.Complete||CurrentFaces-(old?old->Faces:0)+faces>FaceCap){Failed=true;return false;}
-            UProceduralMeshComponent* comp=nullptr;if(faces){comp=Submit(actor,physical,patch);if(!comp){Failed=true;return false;}}
+    bool Commit(AActor& actor,UPrimitiveComponent& physical,Prepared& prepared,double queueMs){
+        const double buildStarted=FPlatformTime::Seconds();const auto k=prepared.Geometry.Tile;const unsigned tier=prepared.Geometry.LOD;
+        const FIntPoint key(k.X,k.Y);auto* old=Tiles.Find(key);
+        const auto& patch=prepared.Geometry;const unsigned faces=unsigned(patch.I.size()/3);
+            if(!patch.Complete||!prepared.Render.Valid||CurrentFaces-(old?old->Faces:0)+faces>FaceCap){Failed=true;return false;}
+            UProceduralMeshComponent* comp=nullptr;if(faces){comp=Submit(actor,physical,patch,prepared.Render);if(!comp){Failed=true;return false;}}
             if(old){CurrentFaces-=old->Faces;Destroy(actor,*old);}
             Resident next;next.LOD=tier;next.Faces=faces;next.Area=patch.EnvelopeM2;next.Component=comp;
             if(comp){
@@ -158,17 +180,71 @@ struct FOwner {
             }
             const FString digest=next.GeometryDigest.IsEmpty()?TEXT("none"):next.GeometryDigest;
             Tiles.Add(key,next);CurrentFaces+=faces;++Builds;
-            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_WHOLE_FLOOR_REFRESH frame=%llu tile=%d,%d lod=%u faces=%u geometry_sha1=%s actual_native_buffer=%d cpu_ms=%.6f current_faces=%u builds=%u retired=%u"),
-                uint64(GFrameCounter),k.X,k.Y,tier,faces,*digest,int32(comp!=nullptr),(FPlatformTime::Seconds()-buildStarted)*1000.,CurrentFaces,Builds,Retired);return true;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_WHOLE_FLOOR_REFRESH frame=%llu tile=%d,%d lod=%u faces=%u geometry_sha1=%s actual_native_buffer=%d cpu_ms=%.6f plan_cpu_ms=%.6f buffer_cpu_ms=%.6f queue_ms=%.6f async=%d current_faces=%u builds=%u retired=%u"),
+                uint64(GFrameCounter),k.X,k.Y,tier,faces,*digest,int32(comp!=nullptr),(FPlatformTime::Seconds()-buildStarted)*1000.,prepared.PlanMs,prepared.BufferMs,queueMs,int32(AsyncRequested),CurrentFaces,Builds,Retired);return true;
+    }
+    template<class Sample> bool Advance(AActor& actor,UPrimitiveComponent& physical,double x,double y,const Sample& sample){
+        if(!Active)return true;if(Failed)return false;
+        const auto center=TileAt(x,y);Settled=false;
+        const auto outside=[&](FIntPoint k){return std::max(std::abs(k.X-center.X),std::abs(k.Y-center.Y))>2;};
+        if(!AsyncRequested){
+            // Original synchronous private reference retained exactly.
+            for(auto it=Tiles.CreateIterator();it;++it)if(outside(it.Key())){CurrentFaces-=it.Value().Faces;Destroy(actor,it.Value());it.RemoveCurrent();++Retired;}
         }
-        Settled=Tiles.Num()==int32(ResidentCap);return true;
+        if(AsyncRequested&&Pending.IsValid()){
+            if(!Pending.IsReady())return true; // never wait on or fallback to a game-thread plan
+            auto prepared=Pending.Consume();
+            const Key k=prepared.Geometry.Tile;const FIntPoint key(k.X,k.Y);const unsigned tier=prepared.Geometry.LOD;
+            if(!(k==PendingKey)||tier!=PendingLOD||!prepared.Geometry.Complete||!prepared.Render.Valid){Failed=true;return false;}
+            // Stale generation is discarded. Keep previous visible LOD until
+            // a currently requested replacement is fully prepared.
+            if(outside(key)||Tier(k,center)!=tier){++Discarded;return true;}
+            const auto* existing=Tiles.Find(key);
+            if(existing&&existing->LOD==tier){++Discarded;return true;}
+            // At most one actual retirement to make capacity for one new tile.
+            // Existing desired tiles survive until their replacement registers.
+            const unsigned oldFaces=existing?existing->Faces:0u;
+            const unsigned newFaces=unsigned(prepared.Geometry.I.size()/3);
+            if((!existing&&Tiles.Num()>=int32(ResidentCap))||CurrentFaces-oldFaces+newFaces>FaceCap){
+                TOptional<FIntPoint> retire;unsigned retireFaces=0;
+                for(const auto& row:Tiles)if(outside(row.Key)&&(!retire.IsSet()||row.Value.Faces>retireFaces||
+                    (row.Value.Faces==retireFaces&&(row.Key.X<retire.GetValue().X||(row.Key.X==retire.GetValue().X&&row.Key.Y<retire.GetValue().Y))))){
+                    retire=row.Key;retireFaces=row.Value.Faces;
+                }
+                if(!retire.IsSet()){Failed=true;return false;}
+                auto* stale=Tiles.Find(retire.GetValue());if(!stale){Failed=true;return false;}
+                CurrentFaces-=stale->Faces;Destroy(actor,*stale);Tiles.Remove(retire.GetValue());++Retired;
+                // Preserve cap even after a large focus jump; never evict a
+                // still-wanted tile or synchronously prepare a replacement.
+                if(CurrentFaces-oldFaces+newFaces>FaceCap){++Discarded;return true;}
+            }
+            return Commit(actor,physical,prepared,(FPlatformTime::Seconds()-PendingIssuedAt)*1000.);
+        }
+        // Demote first so exact existing face cap remains valid. One
+        // bounded worker job and at most one native commit per Advance.
+        for(int phase=0;phase<2;++phase)for(int ring=0;ring<=2;++ring)for(int dy=-ring;dy<=ring;++dy)for(int dx=-ring;dx<=ring;++dx){
+            if(std::max(std::abs(dx),std::abs(dy))!=ring)continue;
+            const Key k{center.X+dx,center.Y+dy};const FIntPoint key(k.X,k.Y);const unsigned tier=Tier(k,center);
+            const auto* old=Tiles.Find(key);if(old&&old->LOD==tier)continue;
+            const bool demote=old&&old->LOD>tier;if((phase==0)!=demote)continue;
+            if(AsyncRequested){
+                PendingKey=k;PendingLOD=tier;PendingIssuedAt=FPlatformTime::Seconds();++Issued;
+                const auto* data=&Data;
+                // Caller captures only the immutable shared AdaptiveMesh
+                // pointer by value; End/destructor wait before its lifetime ends.
+                Pending=Async(EAsyncExecution::ThreadPool,[data,k,tier,sample](){return Prepare(k,tier,*data,sample);});
+                return true;
+            }
+            auto prepared=Prepare(k,tier,Data,sample);return Commit(actor,physical,prepared,0.);
+        }
+        Settled=Tiles.Num()==int32(ResidentCap)&&!Pending.IsValid();return true;
     }
     bool Ready(const TCHAR* stage,bool log)const{
         if(!Witness)return true;
         double area=0.;for(const auto& row:Tiles)area+=row.Value.Area;
-        if(log)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_WHOLE_FLOOR_READY stage=%s candidate=%d settled=%d tiles=%d actual_faces=%u dry_surface_m2=%.6f built=%u retired=%u no_collision=1 release=0"),stage,int32(Active),int32(Settled),Tiles.Num(),CurrentFaces,area,Builds,Retired);
+        if(log)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_WHOLE_FLOOR_READY stage=%s candidate=%d settled=%d tiles=%d actual_faces=%u dry_surface_m2=%.6f built=%u retired=%u async=%d issued=%u discarded=%u pending=%d no_collision=1 release=0"),stage,int32(Active),int32(Settled),Tiles.Num(),CurrentFaces,area,Builds,Retired,int32(AsyncRequested),Issued,Discarded,int32(Pending.IsValid()));
         return !Failed&&Settled&&(!Active||(CurrentFaces>0&&area>0.));
     }
-    void End(AActor& actor){for(auto& row:Tiles)Destroy(actor,row.Value);Tiles.Empty();ExactMaterial.Reset();Active=Witness=Settled=false;CurrentFaces=0;}
+    void End(AActor& actor){FinishPlanning();for(auto& row:Tiles)Destroy(actor,row.Value);Tiles.Empty();ExactMaterial.Reset();Active=Witness=Settled=false;CurrentFaces=0;}
 };
 } // namespace WildwoodStudio::WholeFloorGeometry

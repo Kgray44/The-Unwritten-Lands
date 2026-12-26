@@ -17,6 +17,14 @@ class WholeFloor(unittest.TestCase):
   for x in ("STUDIO_HANAMI_WHOLE_FLOOR_REFRESH","actual->ProcVertexBuffer","HeightAt(double x","actual_native_buffer"):self.assertIn(x,n)
   self.assertIn("for(WildwoodStudio::ForestArt::Role Kind:",w);self.assertIn("FString AnchorGeometryDigest;",w)
   self.assertIn("P.Id==Run.WholeFloorAnchorId",w);self.assertIn("STUDIO_HANAMI_WHOLE_FLOOR_ANCHOR",w);self.assertIn("WholeFloorHitchScope",ui)
+ def test_bounded_async_preparation(self):
+  n=(S/"StudioHanamiWholeFloorNative.h").read_text()
+  pure=n.split("static Buffers PrepareBuffers",1)[1].split("UProceduralMeshComponent* Submit",1)[0]
+  for x in ("pos.Emplace(","norm[a]+=n","PrepareBuffers(out.Geometry)","Build(k,tier,data,sample)"):self.assertIn(x,pure)
+  for x in ("NewObject<","LineTraceComponent","RegisterComponent","CreateMeshSection_LinearColor"):self.assertNotIn(x,pure)
+  for x in ("TFuture<Prepared> Pending","if(!Pending.IsReady())return true","Pending.Consume()","Async(EAsyncExecution::ThreadPool","if(outside(key)||Tier(k,center)!=tier)","CurrentFaces-oldFaces+newFaces>FaceCap","FinishPlanning();for(auto& row:Tiles)","~FOwner(){FinishPlanning();}"):self.assertIn(x,n)
+  self.assertIn("const auto Sample=[Mesh=&Run.Mesh]",(S/"StudioWorld.cpp").read_text())
+  self.assertIn('StudioHanamiWholeFloorAsync=',(S/"StudioRoute.h").read_text())
  def test_source_material(self):
   a=(R/"Tools/Verdant/Studio/AuthorHanamiWholeFloorUV.py").read_text();self.assertIn("description(*v)",a);self.assertIn("old_packages()==old",a);self.assertIn("ReliefUVOrigin",a);self.assertIn("MP_WORLD_POSITION_OFFSET",a)
 if __name__=="__main__":unittest.main()
