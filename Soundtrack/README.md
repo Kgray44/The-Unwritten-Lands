@@ -2,6 +2,8 @@
 
 **The Unwritten Lands · Project Symphony · 01 of 47 · Concert Edition V.3**
 
+[Project Soundtrack](../docs/Soundtrack/README.md) · [Complete catalogue](../docs/Soundtrack/Catalogue.md) · [Next composition · First Breath](../docs/Soundtrack/First-Breath.md)
+
 **Transcription revision 2** includes 2,189 attacks and an editable MIDI expression curve. The original V.3 recording is unchanged. To compare, listen to the duet at 1:11, the strings at 2:30 and the bridge at 2:39, then the quiet return at 3:10.
 
 The approved theme runs **3:46.756**. The score is a study edition of that specific cut. The master remains the listening reference. The playable orchestra below is a reconstruction for editing and rehearsal.

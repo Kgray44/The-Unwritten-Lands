@@ -14,7 +14,7 @@ Build an amplifier, design a loudspeaker and hear what changes when the cabinet 
 | [Instrumentation and Control proposal](../Instrumentation/README.md) | Sensors, calibration, control logic, telemetry, recorders of measurements and actuator interfaces | A measurement or cue can drive a control. A low-rate meter cannot substitute for an audio stream. |
 | [Cadence](../../Cadence/README.md) | Notes, repertoire, instrument technique, ensemble clock, arrangements, compositions and performer permissions | Excitation, dry voices, authorized events and performance state |
 | Resonance and environment | Propagation from each admitted emitter to each listener, obstruction, reflections and room response | Position, directivity, spectrum, level reference, room and listener |
-| Soundtrack and mix | Original score, compatible layers, ducking and player controls | Musical transitions, independent player safety mix and accessible cues |
+| [Soundtrack and Conductor](../../Soundtrack/Conductor.md) | Original score, compatible layers, ducking and player controls | Keep the score out of simulated microphones by default. Preserve actual machinery, independent player safety mix and accessible cues through transitions. |
 | Keystone, Artisan, Quartermaster and Homestead | Material profiles, manufacture, inventory and mounted support | Actual stocked parts, item identity, occupancy and return receipts |
 
 Honor [Resonance’s single-source rule](../../Resonance/README.md) and [Equilibrium’s common accounting](../../Equilibrium/README.md). Assign one source ID to each physical occurrence. Do not leave a stock sample playing under its replacement. Split energy losses once across supported destinations.

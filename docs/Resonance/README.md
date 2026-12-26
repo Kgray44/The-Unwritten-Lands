@@ -6,7 +6,7 @@ Approach a waterfall through woodland. Hear a low wash through the trees. A rock
 
 ## One audio system
 
-Resonance owns propagation, acoustic environments and the relationship between a physical event and its sound. [Soundtrack](../SYSTEMS.md#soundtrack-and-music) owns composition, introduction music and adaptive musical direction. Coordinate the shared effects library, mix, routing, dynamic range, captions and device settings through one audio framework. Give each occurrence one source identity. A stock clip, mechanical synthesis and a distant proxy must never triple the same impact.
+Resonance owns propagation, acoustic environments and the relationship between a physical event and its sound. [Soundtrack](../Soundtrack/README.md) owns composition, introduction music and adaptive musical direction. [Conductor](../Soundtrack/Conductor.md) keeps the listener's background score separate from acoustic sources. Apply room propagation to actual performances and speaker paths. Coordinate the shared effects library, mix, routing, dynamic range, captions and device settings through one audio framework. Give each occurrence one source identity. A stock clip, mechanical synthesis and a distant proxy must never triple the same impact.
 
 Audit the existing coastal wind, surf, creek, fire, winch, shutter and waterfall sounds in ordinary play. Keep the useful trigger and replace weak recordings or behavior after matched listening. Record each asset's origin, license, material, intensity, microphone perspective, loop boundaries, variants and loudness intent. Preserve distinctive original sounds and record a quiet control. Compare with music muted, then restore the intended mix.
 

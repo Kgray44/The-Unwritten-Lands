@@ -61,9 +61,11 @@ This guide connects design responsibilities. [Guide 43](43-EXPANSION-INTEGRATION
 
 ### Soundtrack and music
 
-**Design boundary.** Soundtrack owns original themes, introduction, adaptive score and musical transitions. [Cadence](Cadence/README.md) owns performed notes, ensemble timing and Studio. [Audio Engineering](Ingenuity/Audio/README.md) owns microphones, circuits, speakers and routing. [Resonance](Resonance/README.md) propagates the actual sound through the surroundings. One note at the source may reach the listener directly and through a powered speaker. Give those paths distinct delays and gains. Avoid a second dry copy from the mix.
+**Design boundary.** [Soundtrack](Soundtrack/README.md) owns original themes, introduction, adaptive score and musical transitions. [Cadence](Cadence/README.md) owns performed notes, ensemble timing and Studio. [Audio Engineering](Ingenuity/Audio/README.md) owns microphones, circuits, speakers and routing. [Resonance](Resonance/README.md) propagates the actual sound through the surroundings. One note at the source may reach the listener directly and through a powered speaker. Give those paths distinct delays and gains. Avoid a second dry copy from the mix.
 
-Let the score make room for a nearby duet and return at a musical boundary when it ends. Preserve instrument response even when background music is muted. A recording needs its own permission. Provide [Open Doors](Open-Doors/README.md) alternatives for important audible cues. Echoes and Soundtrack have interface descriptions here. Their full production plans remain open.
+Let the score make room for a nearby duet and return at a musical boundary when it ends. Preserve instrument response even when background music is muted. A recording needs its own permission. Provide [Open Doors](Open-Doors/README.md) alternatives for important audible cues. See the [Echoes interface](#echoes-and-restoration) for recovered songs.
+
+[Symphony](Soundtrack/Production.md) preserves the [five-volume catalogue](Soundtrack/Catalogue.md), scoring sessions and individual editions. [Conductor](Soundtrack/Conductor.md) selects compatible sections on a shared audio timeline for each listener. Never delay a played note or a game action for a transition. Verify [first arrival and the return to quiet](Soundtrack/Listening-Tests.md) separately from approval of a recording.
 
 ## How to change a shared rule
 
