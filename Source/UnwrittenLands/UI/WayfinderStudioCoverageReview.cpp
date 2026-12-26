@@ -65,7 +65,7 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
     TFunctionRef<void(FKey,bool)> GameKey,TFunctionRef<bool()> Grounded,
     TFunctionRef<bool(const FVector&,const FVector&,double,double&,int32&,FString*)> DryCorridor)
 {
-        FString OwnerTraceHash;const bool OwnerTrace=LongHanami&&FParse::Value(Args,TEXT("StudioHanamiOwnerTrajectory="),OwnerTraceHash);
+        FString OwnerTraceHash;const bool OwnerTrace=LongHanami&&FParse::Value(Args,TEXT("StudioHanamiOwnerTrajectory="),OwnerTraceHash);const bool OwnerPrefix=OwnerTrace&&OwnerTraceHash.Equals(TEXT("14417e02bec5f71502fde671b90fcb261f19e45a"),ESearchCase::IgnoreCase);
         static int32 Stage=0,Leg=0,Station=0,View=0;static uint64 RequestFrame=0,StableFrame=0;static int32 Stable=0;
         static double Deadline=0.,NextStation=0.,SegmentLength=0.,GateLogAt=0.,ViewRetryAt=0.;static FVector2D SegmentStart,SegmentDir;static FVector StationPawn,ShotEye;static FRotator ShotAim;static double ShotFov=0.;
         static bool Suppressed=false,Held=false,InitialFirstPerson=false,ViewChanged=false,BufferHeld=false;
@@ -93,7 +93,7 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
         }
         if(Stage==0){
             Release();MoveLease(true);TArray<AIsland::FStudioMixedWalkRoute> Plans;if(!Site->StudioMixedWalkPlans(Plans))return Abort(TEXT("no source planned dry mixed hardwood walk"));
-            Route=Plans[0];if(Route.Points.Num()<3||((Hanami&&!LongHanami)?(Route.Points.Num()!=5||Route.Length<28.||Route.Length>120.):OwnerTrace?(Route.Points.Num()!=58||Route.Length<120.||Route.Length>135.):(Route.Length<200.||Route.Length>300.)))return Abort(TEXT("invalid actual planned walk length"));
+            Route=Plans[0];if(Route.Points.Num()<3||((Hanami&&!LongHanami)?(Route.Points.Num()!=5||Route.Length<28.||Route.Length>120.):OwnerTrace?(OwnerPrefix?(Route.Points.Num()!=51||Route.Length<100.||Route.Length>120.):(Route.Points.Num()!=58||Route.Length<120.||Route.Length>135.)):(Route.Length<200.||Route.Length>300.)))return Abort(TEXT("invalid actual planned walk length"));
             FVector Seat;if(!Site->StudioCoverageSeat(Route.Points[0],Walker,Seat)||!Walker->TeleportTo(Seat,FRotator::ZeroRotator,false,false))return Abort(TEXT("initial mixed route physical seat failed"));
             InitialFirstPerson=PC->ProvinceFirstPerson();ViewRetryAt=0.;GateLogAt=0.;
             Walker->GetCharacterMovement()->StopMovementImmediately();SetStage(1,120.);return true;
@@ -144,7 +144,7 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
                 if(!Contact.bValid||Contact.Water.Valid||FVector2D::Distance(M,Route.Points[Leg])>.75)return Abort(TEXT("long Hanami actual grounded checkpoint mismatch"));
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LONG_CHECKPOINT frame=%llu index=%d xy=%.6f,%.6f walked_m=%.6f near=%d canopy=%d full_resident=%d actual_ground=1 capture=0"),GFrameCounter,Leg,M.X,M.Y,Walk,Near,Far,int32(FullResident));
                 if(Leg==Route.Points.Num()-1){
-                    if((OwnerTrace?(Walk<120.||Walk>135.):(Walk<200.||Walk>300.))||Walk<Route.Length*.90||Walk>Route.Length*1.1||Motion->Events()<100)return Abort(TEXT("actual long Hanami movement insufficient"));
+                    if((OwnerTrace?(OwnerPrefix?(Walk<100.||Walk>120.):(Walk<120.||Walk>135.)):(Walk<200.||Walk>300.))||Walk<Route.Length*.90||Walk>Route.Length*1.1||Motion->Events()<100)return Abort(TEXT("actual long Hanami movement insufficient"));
                     UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LONG_PASS frame=%llu walked_m=%.6f legs=%d owner_events=%llu capture=0 post_commit_relocations=0 release=0"),GFrameCounter,Walk,Leg,Motion->Events());
                     Stop();FPlatformMisc::RequestExit(false);return false;
                 }

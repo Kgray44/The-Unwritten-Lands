@@ -12,15 +12,17 @@ def inspect(text,async_enabled,owner_trace=False):
  commit=fields(text,'STUDIO_HANAMI_LONG_COMMIT');end=fields(text,'STUDIO_HANAMI_LONG_PASS')
  req(len(commit)==len(end)==1,'Actual unique long route commit/end required')
  c,e=commit[0],end[0];points=int(c['points']);legs=int(e['legs'])
- lo,hi=(120,135)if owner_trace else(200,300)
+ prefix=owner_trace and points==51
+ lo,hi=((100,120)if prefix else(120,135))if owner_trace else(200,300)
  req(points==legs+1 and legs>=8 and lo<=num(c,'planned_m')<=hi and lo<=num(e,'walked_m')<=hi and .9<=num(e,'walked_m')/num(c,'planned_m')<=1.1 and int(e['owner_events'])>=100 and c['async']==str(int(async_enabled)) and c['capture']==e['capture']=='0' and c['post_commit_relocations']==e['post_commit_relocations']=='0','Actual long route movement and no screenshot/teleport')
  route=fields(text,'STUDIO_MIXED_WALK_POINT');check=fields(text,'STUDIO_HANAMI_LONG_CHECKPOINT');begin=fields(text,'STUDIO_HANAMI_LONG_LEG_BEGIN');stop=fields(text,'STUDIO_HANAMI_LONG_LEG_END');perf=fields(text,'STUDIO_HANAMI_PERF')
  req(len(route)==len(check)==points and len(begin)==len(stop)==len(perf)==legs,'Actual route/checkpoint/timing count')
  if owner_trace:
   tr=fields(text,'STUDIO_HANAMI_OWNER_TRACE_ADMITTED');tp=fields(text,'STUDIO_HANAMI_OWNER_TRACE_POINT')
-  req(points==58 and len(tr)==1 and len(tp)==58 and tr[0]['sha1'].lower()=='1b39ca7af06ef629a6fea4a16c3fb0dd0fdce54e' and tr[0]['historical_play_sample']=='1' and tr[0]['dry_endpoint_route']=='1' and tr[0]['native_corridor_pending']=='1','Exact admitted real owner trace')
+  req((points==51 if prefix else points==58) and len(tr)==1 and len(tp)==(26 if prefix else 58) and tr[0]['sha1'].lower()==('14417e02bec5f71502fde671b90fcb261f19e45a' if prefix else '1b39ca7af06ef629a6fea4a16c3fb0dd0fdce54e') and tr[0]['historical_play_sample']=='1' and tr[0]['dry_endpoint_route']=='1' and tr[0]['native_corridor_pending']=='1','Exact admitted real owner trace')
   req(all(int(x['index'])==i and .5<=num(x,'source_floor_delta_m')<=1.8 and x['local_m']==route[i]['xy']for i,x in enumerate(tp)),'Exact actual transformed source and route match')
-  req(all(int(tp[i]['source_frame'])<int(tp[i+1]['source_frame'])for i in range(57)),'Actual original sample order')
+  req(all(int(tp[i]['source_frame'])<int(tp[i+1]['source_frame'])for i in range(len(tp)-1)),'Actual original sample order')
+  if prefix:req(tr[0]['native_prefix_backtrack']=='1' and tr[0]['source_points']=='26' and [x['xy']for x in route[26:]]==[x['xy']for x in route[:25]][::-1],'Exact native qualified forward prefix and separately pending reversed replay')
 
  req([int(x['index']) for x in route]==[int(x['index']) for x in check]==list(range(points)) and [int(x['leg'])for x in begin]==[int(x['leg'])for x in stop]==[int(x['leg'])for x in perf]==list(range(legs)),'Actual ordered continuous route')
  point=lambda x,k:tuple(float(z)for z in x[k].split(','))
@@ -32,7 +34,7 @@ def inspect(text,async_enabled,owner_trace=False):
  windows=[(int(b['frame']),int(z['frame']))for b,z in zip(begin,stop)]
  moving=lambda row:any(a<=int(row['frame'])<=b for a,b in windows)
  all_resident=fields(text,'STUDIO_HANAMI_LONG_RESIDENT');resident=[x for x in all_resident if moving(x)]
- req(resident and len({x['focus']for x in resident})>=6,'Actual distinct streamed tiles during walk')
+ req(resident and len({x['focus']for x in resident})>=(4 if prefix else 6),'Actual distinct streamed tiles during walk')
  state=[x for x in fields(text,'STUDIO_HANAMI_ASYNC state')if moving(x)]
  plans=[x for x in fields(text,'STUDIO_STREAM_PLAN')if moving(x)]
  build=[x for x in fields(text,'STUDIO_HANAMI_STREAM_BUILD')if moving(x)]
@@ -69,10 +71,10 @@ def inspect(text,async_enabled,owner_trace=False):
    states=[x for x in state if int(x['frame'])<=frame and frame-int(x['frame'])<=120]
    hitches.append(dict(frame=frame,previous=prev,leg=int(h['leg']),wall_ms=num(h,'wall_ms'),over100=h['over100']=='1',actual_related_native_builds=related,latest_sampled_worker_state=states[-1]if states else None))
 
- return dict(status='ACTUAL_LONG_HANAMI_STREAM_MEASURED_PENDING_QUALITY_REVIEW',async_enabled=async_enabled,route=[r['xy']for r in route],actual_walked_m=float(e['walked_m']),actual_moving_legs=perf,actual_moving_residency_samples=len(resident),actual_moving_distinct_tiles=len({x['focus']for x in resident}),actual_sampled_unsafe_inner=len(unsafe),unsafe_inner_examples=unsafe[:8],actual_moving_plan_ms=quant([num(p,'game_plan_ms')for p in plans]),actual_moving_pure_ms=quant([num(p,'pure_ms')for p in plans]),actual_moving_tile_ms=quant([num(b,'total_ms')for b in build]),identities={','.join(k):v for k,v in identities.items()},actual_sampled_inner_coverage_pass=not unsafe,actual_owner_trace=owner_trace,actual_settled_critical_tile_identity=settled,actual_frame_hitches=hitches,actual_hitch_over50=len(hitches),actual_hitch_over100=sum(x['over100']for x in hitches),actual_complete_60fps_qualification=False,release_eligible=False)
+ return dict(status='ACTUAL_LONG_HANAMI_STREAM_MEASURED_PENDING_QUALITY_REVIEW',async_enabled=async_enabled,route=[r['xy']for r in route],actual_walked_m=float(e['walked_m']),actual_moving_legs=perf,actual_moving_residency_samples=len(resident),actual_moving_distinct_tiles=len({x['focus']for x in resident}),actual_sampled_unsafe_inner=len(unsafe),unsafe_inner_examples=unsafe[:8],actual_moving_plan_ms=quant([num(p,'game_plan_ms')for p in plans]),actual_moving_pure_ms=quant([num(p,'pure_ms')for p in plans]),actual_moving_tile_ms=quant([num(b,'total_ms')for b in build]),identities={','.join(k):v for k,v in identities.items()},actual_sampled_inner_coverage_pass=not unsafe,actual_owner_trace=owner_trace,actual_native_prefix_backtrack=prefix,actual_settled_critical_tile_identity=settled,actual_frame_hitches=hitches,actual_hitch_over50=len(hitches),actual_hitch_over100=sum(x['over100']for x in hitches),actual_complete_60fps_qualification=False,release_eligible=False)
 def compare(control,candidate):
  req(control['route']==candidate['route'] and not control['async_enabled'] and candidate['async_enabled'],'Exact same deterministic long route')
- req(control['actual_owner_trace']==candidate['actual_owner_trace'],'Same admitted route scope')
+ req(control['actual_owner_trace']==candidate['actual_owner_trace'] and control['actual_native_prefix_backtrack']==candidate['actual_native_prefix_backtrack'],'Same admitted route scope')
  if control['actual_owner_trace']:req(control['actual_settled_critical_tile_identity']==candidate['actual_settled_critical_tile_identity'],'Actual equal settled critical native vegetation IDs/counts at both stops')
  common=set(control['identities'])&set(candidate['identities'])
  req(common and all(control['identities'][k]==candidate['identities'][k]for k in common),'Actual matched native common tile identity/pose unchanged')
