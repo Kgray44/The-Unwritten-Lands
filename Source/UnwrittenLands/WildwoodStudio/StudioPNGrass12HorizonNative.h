@@ -21,6 +21,8 @@ public:
     struct Approval {
         FString PhysicalSourceAndMotionReceipt,RuntimeTransferReceipt;
         TArray<Seal> Packages;
+        // Native count is independent of the earlier two-channel sampling.
+        std::array<unsigned,4> ActualNativeUVCounts{};
         HanamiQualifiedHorizonGrass::QualifiedSource Source;
         HanamiPNGrass12Wind::Law Wind;
         bool ActualOpticalAccepted=false;

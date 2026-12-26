@@ -33,7 +33,7 @@ bool FStudioPNGrass12Horizon::Begin(AActor& Owner,const Approval& Approved,Budge
     if(!IsInGameThread()||Active()||!ExplicitPrivateScope||LegacyHorizonActive||!Approved.ActualOpticalAccepted||
        !G::Valid(Approved.Source)||Approved.Source.Variant!=0||G::SupportCount(Approved.Source)!=12||
        Approved.PhysicalSourceAndMotionReceipt.Len()!=64||Approved.RuntimeTransferReceipt.Len()!=64||
-       Approved.Packages.Num()!=15||!Residual.Roots||Residual.Roots>H::ExistingRootBudget||Residual.Triangles>H::ExistingTallBudget)return false;
+       Approved.Packages.Num()!=15||Approved.ActualNativeUVCounts[0]!=3||!Residual.Roots||Residual.Roots>H::ExistingRootBudget||Residual.Triangles>H::ExistingTallBudget)return false;
     auto* W=Owner.GetWorld();if(!W||!W->IsGameWorld())return false;
     TSet<FString> All;
     for(const auto& SealRow:Approved.Packages){
@@ -54,7 +54,9 @@ bool FStudioPNGrass12Horizon::Begin(AActor& Owner,const Approval& Approved,Budge
     constexpr unsigned Exact[4]{68,64,64,64};
     for(int32 L=0;L<4;++L){
         const auto& Lod=Data->LODResources[L];
-        if(Lod.GetNumTriangles()!=Exact[L]||Lod.VertexBuffers.StaticMeshVertexBuffer.GetNumTexCoords()!=2)return false;
+        const unsigned UVCount=Lod.VertexBuffers.StaticMeshVertexBuffer.GetNumTexCoords();
+        if(Lod.GetNumTriangles()!=Exact[L]||UVCount<2||UVCount!=Approved.ActualNativeUVCounts[L])return false;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_PN_GRASS12_HORIZON_LOD lod=%d triangles=%u uv_count=%u audited_channels=2"),L,Exact[L],UVCount);
     }
     if(!Wind.Begin(*W,Approved.Wind,true))return false;
     Source=Approved.Source;Limit=Residual;WorldOwner=&Owner;Mesh.Reset(ActualMesh);

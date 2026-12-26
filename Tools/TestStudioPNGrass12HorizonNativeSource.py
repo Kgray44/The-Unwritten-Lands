@@ -17,7 +17,7 @@ class Grass12HorizonNativeSource(unittest.TestCase):
   self.assertIn('Affected(Key(Pending))',C)
   self.assertIn('Affected(It.Key())',C)
  def test_native_source_and_wind(self):
-  for t in ('Exact[4]{68,64,64,64}','Mat->GetPathName()!=MaterialPath','Group->GetMaterial(0)!=Mesh->GetMaterial(0)','Wind.Advance(OwnerMps,false)','Wind.End()','FVector::OneVector','SetCollisionEnabled(ECollisionEnabled::NoCollision)','SetCanEverAffectNavigation(false)','SetCullDistances(14800,16000)'):
+  for t in ('Exact[4]{68,64,64,64}','Approved.ActualNativeUVCounts[0]!=3','UVCount!=Approved.ActualNativeUVCounts[L]','UVCount<2','Mat->GetPathName()!=MaterialPath','Group->GetMaterial(0)!=Mesh->GetMaterial(0)','Wind.Advance(OwnerMps,false)','Wind.End()','FVector::OneVector','SetCollisionEnabled(ECollisionEnabled::NoCollision)','SetCanEverAffectNavigation(false)','SetCullDistances(14800,16000)'):
    self.assertIn(t,C)
   self.assertNotIn('GetAllowCPUAccess',C)
   self.assertIn('native_cpu_vertices_verified=0',C)
