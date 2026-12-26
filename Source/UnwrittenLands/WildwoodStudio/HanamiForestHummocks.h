@@ -10,10 +10,15 @@ namespace WildwoodStudio::ForestHummocks {
 // for their measured much smaller visual surface texture. No focus LOD pop.
 inline constexpr double GridM=4.,MaxRise=.42,MaxCut=.24,MaxAddedFaceGrade=.34,MaxTraversableGrade=.55;
 struct Feature {double X=0.,Y=0.,HX=0.,HY=0.,DX=1.,DY=0.,Along=1.,Across=1.,Rise=0.,Cut=0.,Halo=0.;bool Valid=false,Meadow=false;};
+struct MeadowCensus {
+    std::size_t Candidates=0,DryCenters=0,Classified=0,ForestOccupied=0,Open=0,RootableRock=0,Gentle=0,PhysicallyEligible=0;
+    std::size_t PriorHabitat=0,PriorDraw=0,NewHabitat=0,NewDraw=0,HaloRejected=0,Admitted=0;
+};
 struct Stats {
     std::size_t Features=0,MeadowFeatures=0,Raised=0,Lowered=0,AboveTenCm=0,BelowFiveCm=0,ProtectedFaces=0;
     double MaxRiseM=0.,MaxCutM=0.,RmsM=0.,MaxAddedGrade=0.,MaxChangedFaceGrade=0.,SignedVolumeM3=0.;
     std::array<std::size_t,3> ChangedByLargestEdge{};
+    MeadowCensus MeadowGlobal,MeadowNamed;
 };
 inline double Random(std::uint64_t seed,int x,int y,unsigned salt){
     const auto id=(std::uint64_t(std::uint32_t(x))<<32)|std::uint32_t(y);
@@ -25,12 +30,17 @@ inline bool Dry(const AdaptiveQuery& q){
 inline double Kernel(double x,double y,double rx,double ry){
     const double r=x*x/(rx*rx)+y*y/(ry*ry);if(r>=1.)return 0.;const double w=1.-r;return w*w;
 }
-inline Feature MakeFeature(const AdaptiveMesh& mesh,const TerrainField& field,std::uint64_t seed,int gx,int gy,bool MeadowRelief=false){
+inline Feature MakeFeature(const AdaptiveMesh& mesh,const TerrainField& field,std::uint64_t seed,int gx,int gy,bool MeadowRelief=false,MeadowCensus* Global=nullptr,MeadowCensus* Named=nullptr){
     const double x=(double(gx)+.20+.60*Random(seed,gx,gy,1))*GridM,y=(double(gy)+.20+.60*Random(seed,gx,gy,2))*GridM;
+    const bool NearNamed=MeadowRelief&&std::hypot(x-field.GetRosewaterLayout().Meadow.X,y-field.GetRosewaterLayout().Meadow.Y)<=8.;
+    const auto Count=[&](std::size_t MeadowCensus::* Member){if(Global)++(Global->*Member);if(Named&&NearNamed)++(Named->*Member);};
+    if(MeadowRelief)Count(&MeadowCensus::Candidates);
     const auto q=mesh.Query(x,y);if(!Dry(q))return {};
+    if(MeadowRelief)Count(&MeadowCensus::DryCenters);
     TerrainSample h;h.Valid=true;h.HeightM=q.HeightM;h.WaterSurfaceM=q.WaterM;h.WaterDepthM=q.DepthM;h.Wet=q.Wet;h.Channel=q.Channel;
     h.NormalX=q.NX;h.NormalY=q.NY;h.NormalZ=q.NZ;h.DrainageDistanceM=q.DrainageM;h.Slope=std::hypot(q.NX,q.NY)/q.NZ;
     if(!field.ClassifySurface(h,x,y))return {};
+    if(MeadowRelief)Count(&MeadowCensus::Classified);
     // Soil accumulation belongs on sheltered/rootable forest benches, not
     // every open meadow, bare rock, shore or steep slope.
     const double forest=Smooth(.26,.72,h.CanopyPotential),shelter=1.-Smooth(.50,.87,h.Exposure);
@@ -40,12 +50,26 @@ inline Feature MakeFeature(const AdaptiveMesh& mesh,const TerrainField& field,st
     // Separate open-soil accumulation: small irregular swales, never a second
     // geometry layer, grass rule, crop row, or camera-local displacement.
     double meadowHabitat=0.;bool MeadowEligible=false;
-    if(MeadowRelief&&!ForestEligible){
-        const double open=(1.-Smooth(.18,.38,h.CanopyPotential))*Smooth(.38,.76,h.Exposure);
-        const double loose=(1.-Smooth(.22,.58,h.RockPotential))*Smooth(.12,.32,h.Moisture)*(1.-Smooth(.68,.92,h.Moisture));
-        const double meadowPatch=Smooth(-.50,.65,Noise(seed,x+.37,y-.89,12.7,89109));
-        meadowHabitat=open*loose*(1.-Smooth(.09,.26,h.Slope))*meadowPatch;
-        MeadowEligible=meadowHabitat>.055&&Random(seed,gx,gy,71)<.22+.62*meadowHabitat;
+    if(MeadowRelief){
+        if(ForestEligible)Count(&MeadowCensus::ForestOccupied);
+        else{
+            // Current wetness/exposure do not establish the long-term mineral
+            // soil morphology. Keep physical admission strictly dry, gently
+            // sloped, open and rootable; use moisture and patchiness to
+            // modulate the authored swales rather than zero whole dry soils.
+            const double open=1.-Smooth(.18,.38,h.CanopyPotential);
+            const double rock=1.-Smooth(.22,.58,h.RockPotential);
+            const double gentle=1.-Smooth(.09,.26,h.Slope);
+            const double moisture=Smooth(.12,.32,h.Moisture)*(1.-Smooth(.68,.92,h.Moisture));
+            const double patch=Smooth(-.50,.65,Noise(seed,x+.37,y-.89,12.7,89109));
+            const double prior=open*Smooth(.38,.76,h.Exposure)*rock*moisture*gentle*patch;
+            const double draw=Random(seed,gx,gy,71);
+            if(open>0.)Count(&MeadowCensus::Open);if(rock>0.)Count(&MeadowCensus::RootableRock);if(gentle>0.)Count(&MeadowCensus::Gentle);
+            if(open>0.&&rock>0.&&gentle>0.)Count(&MeadowCensus::PhysicallyEligible);
+            if(prior>.055){Count(&MeadowCensus::PriorHabitat);if(draw<.22+.62*prior)Count(&MeadowCensus::PriorDraw);}
+            meadowHabitat=open*rock*gentle*(.55+.45*moisture)*(.65+.35*Smooth(.20,.76,h.Exposure))*(.42+.58*patch);
+            if(meadowHabitat>.055){Count(&MeadowCensus::NewHabitat);MeadowEligible=draw<.22+.62*meadowHabitat;if(MeadowEligible)Count(&MeadowCensus::NewDraw);}
+        }
     }
     if(!ForestEligible&&!MeadowEligible)return {};
     // Measured downhill direction where actual face slope is informative;
@@ -71,9 +95,9 @@ inline Feature MakeFeature(const AdaptiveMesh& mesh,const TerrainField& field,st
         f.Halo=std::max(f.Along,bend+f.Along*.75);
     }else f.Halo=std::max(f.Along,offset+f.Along*.75);
     for(unsigned k=0;k<8;++k){const double a=k*.7853981633974483;
-        if(!Dry(mesh.Query(x+f.Halo*std::cos(a),y+f.Halo*std::sin(a))))return {};
+        if(!Dry(mesh.Query(x+f.Halo*std::cos(a),y+f.Halo*std::sin(a)))){if(f.Meadow)Count(&MeadowCensus::HaloRejected);return {};}
     }
-    f.Valid=true;return f;
+    f.Valid=true;if(f.Meadow)Count(&MeadowCensus::Admitted);return f;
 }
 inline double SampleFeature(const Feature& f,double x,double y,double footprint){
     if(!f.Valid)return 0.;
@@ -96,8 +120,8 @@ inline bool Apply(AdaptiveMesh& mesh,const TerrainField& field,std::uint64_t see
     if(v.empty()||ids.empty()||ids.size()%3||field.GetRecipe().Version!=RosewaterTerrainVersion)return false;
     const int lo=int(std::floor(-mesh.HalfExtent()/GridM))-1,hi=int(std::ceil(mesh.HalfExtent()/GridM))+1,width=hi-lo+1;
     std::vector<Feature> features(std::size_t(width)*std::size_t(width));Stats stats;
-    for(int y=lo;y<=hi;++y)for(int x=lo;x<=hi;++x){auto& f=features[std::size_t(y-lo)*std::size_t(width)+std::size_t(x-lo)];f=MakeFeature(mesh,field,seed,x,y,MeadowRelief);stats.Features+=f.Valid;stats.MeadowFeatures+=f.Valid&&f.Meadow;}
-    if(!stats.Features||(MeadowRelief&&!stats.MeadowFeatures))return false;
+    for(int y=lo;y<=hi;++y)for(int x=lo;x<=hi;++x){auto& f=features[std::size_t(y-lo)*std::size_t(width)+std::size_t(x-lo)];f=MakeFeature(mesh,field,seed,x,y,MeadowRelief,MeadowRelief?&stats.MeadowGlobal:nullptr,MeadowRelief?&stats.MeadowNamed:nullptr);stats.Features+=f.Valid;stats.MeadowFeatures+=f.Valid&&f.Meadow;}
+    if(!stats.Features||(MeadowRelief&&(!stats.MeadowFeatures||stats.MeadowGlobal.Admitted!=stats.MeadowFeatures||stats.MeadowGlobal.NewDraw!=stats.MeadowGlobal.Admitted+stats.MeadowGlobal.HaloRejected)))return false;
     std::vector<double> footprint(v.size(),.25),target(v.size());std::vector<unsigned char> locked(v.size());
     for(std::size_t k=0;k<ids.size();k+=3){
         bool protect=false;double span=0.;
