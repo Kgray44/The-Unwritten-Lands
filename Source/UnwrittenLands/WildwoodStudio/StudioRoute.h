@@ -29,11 +29,20 @@ inline bool PveGapSurveyCommandScope()
     return false;
 #endif
 }
-inline bool OakCohortRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioOakCohort"));}
+inline bool HanamiOakMarginRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02OakMargin"));}
+inline bool OakCohortRequested(){return HanamiOakMarginRequested()||FParse::Param(FCommandLine::Get(),TEXT("StudioOakCohort"));}
 inline bool OakCohortCommandScope()
 {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     const TCHAR* Args=FCommandLine::Get();FString Dir,Value;
+    if(HanamiOakMarginRequested()){
+        if(FParse::Param(Args,TEXT("StudioOakCohort"))||FParse::Value(Args,TEXT("StudioOakCohort="),Value)||
+           FParse::Value(Args,TEXT("StudioHanamiPreview02OakMargin="),Value)||!FApp::IsUnattended()||
+           !HanamiPreview02Scope()||!HanamiPreview02RichMapComposite()||!FParse::Value(Args,TEXT("UserDir="),Dir))return false;
+        FPaths::NormalizeDirectoryName(Dir);
+        return !FPaths::IsRelative(Dir)&&FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))&&
+          FPaths::GetCleanFilename(Dir).Contains(TEXT("-OakMargin-"),ESearchCase::CaseSensitive);
+    }
     if(!OakCohortRequested()||!FApp::IsUnattended()||ReviewedV2Requested()||FParse::Param(Args,TEXT("StudioLocalPreviewV1"))||
        FParse::Value(Args,TEXT("StudioOakCohort="),Value)||!FParse::Value(Args,TEXT("UserDir="),Dir))return false;
     for(const TCHAR* F:{TEXT("WildwoodStudioProject"),TEXT("WildwoodStudioCoverage"),TEXT("StudioSeatWitness"),TEXT("StudioCC0Production"),TEXT("WaymarkTest"),TEXT("WayfinderReview"),TEXT("RenderOffscreen"),TEXT("SaveToUserDir")})if(!FParse::Param(Args,F))return false;
@@ -455,7 +464,7 @@ inline bool ProjectEnabled(const UWorld* World)
 #endif
     }
     if(FParse::Param(Args,TEXT("StudioMixedForestWalk"))&&!OakCohortCommandScope())return false;
-    FString OakValue;if((OakCohortRequested()||FParse::Value(Args,TEXT("StudioOakCohort="),OakValue))&&!OakCohortCommandScope())return false;
+    FString OakValue,OakMarginValue;if((OakCohortRequested()||FParse::Value(Args,TEXT("StudioOakCohort="),OakValue)||FParse::Value(Args,TEXT("StudioHanamiPreview02OakMargin="),OakMarginValue))&&!OakCohortCommandScope())return false;
     FString SurveyValue;if((PveGapSurveyRequested()||FParse::Value(Args,TEXT("StudioPveGapSurvey="),SurveyValue))&&!PveGapSurveyCommandScope())return false;
     if(!World||World->GetNetMode()!=NM_Standalone||!World->IsGameWorld()||
        !World->GetMapName().EndsWith(TEXT("L_Windward"))||
