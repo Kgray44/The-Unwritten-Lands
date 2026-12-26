@@ -22,6 +22,7 @@
 #include "../WildwoodStudio/StudioLightingStudy.h"
 #include "ForestSampler.h"
 #include "HanamiPrimaryDepthRender.h"
+#include "HanamiTerrainRawRender.h"
 #include "../WildwoodStudio/StudioHanamiCanonicalTransport.h"
 #include "../WildwoodStudio/StudioHanamiPreview02Native.h"
 
@@ -95,6 +96,8 @@ class FDeviceRaster final : public FSceneViewExtensionBase
 #if WITH_EDITOR
     // Render-thread only, submitted by value before corresponding family.
     HanamiDepth::FPrimaryDepthQueue HanamiDepthQueue;
+    HanamiTerrainRaw::FQueue TerrainRawQueue;
+    uint64 TerrainRawFrame=0;const FSceneInterface* TerrainRawScene=nullptr;const FRenderTarget* TerrainRawTarget=nullptr;
     uint64 TransportFrame=0,TransportLastSample=0,TransportStart=0;
     uint32 TransportEpoch=0;bool TransportReset=false;bool CanonicalTransportFrame=false;
     const FSceneInterface* TransportScene=nullptr;
@@ -124,6 +127,12 @@ public:
     {
 #if WITH_EDITOR
         auto* Client=LocalViewport();
+        if(Client&&Client->GetWorld()&&WildwoodStudio::HanamiPreview02RichVisual()&&
+            WildwoodStudio::HanamiPreview02GroupPhase()==WildwoodStudio::HanamiPreview02::GroupPhase::Geography&&
+            FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02TerrainRaw"))&&Family.bIsMainViewFamily&&Family.Views.Num()==1&&
+            Family.Scene==Client->GetWorld()->Scene&&Family.RenderTarget==Client->Viewport&&Family.Views[0]&&Family.Views[0]->bIsGameView&&!Family.Views[0]->bIsSceneCapture){
+            ENQUEUE_RENDER_COMMAND(SubmitTerrainRawFamily)([this,Frame=Family.FrameCounter,Scene=Family.Scene,Target=Family.RenderTarget](FRHICommandListImmediate&){TerrainRawFrame=Frame;TerrainRawScene=Scene;TerrainRawTarget=Target;});
+        }
         WildwoodStudio::FStudioTransportIdentity Identity;
         if(!Client||!Client->GetWorld()||!WildwoodStudio::ConfigureLightTransport(*Client->GetWorld(),Family,&Identity))return;
         const auto* PC=Client->GetWorld()->GetFirstPlayerController();
@@ -149,6 +158,7 @@ public:
 #endif
         bool StudioTransport=false;
 #if WITH_EDITOR
+        if(TerrainRawFrame==V.Family->FrameCounter&&TerrainRawScene==V.Family->Scene&&TerrainRawTarget==V.Family->RenderTarget)TerrainRawQueue.Observe(Graph,V);
         StudioTransport=MatchesTransport(*V.Family);
         if(StudioTransport&&CanonicalTransportFrame&&V.Family->ExposureSettings.bFixed&&
            FMath::IsNearlyEqual(V.Family->ExposureSettings.FixedEV100,WildwoodStudio::HanamiPreview02ReferenceEV(),.00001f)&&!V.Family->EngineShowFlags.VisualizeBuffer)

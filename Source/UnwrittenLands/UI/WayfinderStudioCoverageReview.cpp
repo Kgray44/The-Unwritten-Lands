@@ -29,6 +29,7 @@
 #include "../WildwoodStudio/StudioSlopeSequence.h"
 #include "HAL/FileManager.h"
 #include "../Radiance/HanamiPrimaryDepth.h"
+#include "../Radiance/HanamiTerrainRaw.h"
 #include "Misc/FileHelper.h"
 #include "../WildwoodStudio/StudioTemporalMotion.h"
 #include "../WildwoodStudio/StudioTransectMovementWitness.h"
@@ -779,6 +780,9 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     struct FGeoFrameWitness{uint64 Frame,Previous;double WallMs,DeltaMs,CaptureAgeMs;uint32 GameActive,GameWait,RenderActive,RenderWait,RHI,Swap,Gpu;bool CapturePending;};
     static TArray<FGeoFrameWitness> GeoFrameWitness;
     static uint64 GeoWideRequestFrame=0;static double GeoWideRequestWall=0.;
+    static FVector TerrainRawEye=FVector::ZeroVector;static FRotator TerrainRawAim=FRotator::ZeroRotator;static double TerrainRawFov=0.;
+    static uint64 TerrainRawRequestFrame=0;static bool TerrainRawDone=false;
+    const bool TerrainRawScope=WildwoodStudio::HanamiPreview02RichVisual()&&FParse::Param(Args,TEXT("StudioHanamiPreview02TerrainRaw"));
     const bool GeoFrameWitnessScope=WildwoodStudio::HanamiPreview02GroupedScope();
     static FVector LocalWalkStart=FVector::ZeroVector,GroundWalkStart=FVector::ZeroVector,WindCamera=FVector::ZeroVector;
     static FKey SideKey=EKeys::D;
@@ -795,6 +799,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     const bool ShrubPopulationWitness=FParse::Param(Args,TEXT("StudioShrubPopulationTrial"));
     const TCHAR* SceneName=Region<int32(UE_ARRAY_COUNT(Names))?Names[Region]:ReviewIndex<6?TEXT("Shore"):TEXT("PondOutlet");
     const auto Fail=[&](const TCHAR* Why){
+        if(TerrainRawScope)Radiance::HanamiTerrainRaw::Cancel();
         UE_LOG(LogTemp,Error,TEXT("STUDIO_COVERAGE FAIL region=%d step=%d reason=%s"),Region,ReviewIndex,Why);
         FPlatformMisc::RequestExitWithStatus(false,1);return false;
     };
@@ -2433,8 +2438,32 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         }
         if(SlopeSequenceRequested&&Region==3)return StartSlopeSequence(TEXT("Wide"),3);
         Shot(TEXT("Wide"));
+        if(TerrainRawScope&&Region==4){
+            if(TerrainRawDone||!PC->PlayerCameraManager||!Grounded())return Fail(TEXT("terrain raw Offtrail camera refused"));
+            TerrainRawEye=PC->PlayerCameraManager->GetCameraLocation();TerrainRawAim=PC->PlayerCameraManager->GetCameraRotation();TerrainRawFov=PC->PlayerCameraManager->GetFOVAngle();TerrainRawRequestFrame=GFrameCounter;
+            if(!Radiance::HanamiTerrainRaw::Request({0x48545201u,TerrainRawEye,TerrainRawAim.Vector(),TerrainRawFov}))return Fail(TEXT("terrain raw queue busy"));
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_TERRAIN_RAW_REQUEST scene=Offtrail frame=%llu eye=%.6f,%.6f,%.6f aim=%.9f,%.9f,%.9f fov=%.6f same_wide_request=1 release=0"),TerrainRawRequestFrame,TerrainRawEye.X,TerrainRawEye.Y,TerrainRawEye.Z,TerrainRawAim.Vector().X,TerrainRawAim.Vector().Y,TerrainRawAim.Vector().Z,TerrainRawFov);
+            ReviewIndex=270;ReviewAt=Now;StageDeadline=Now+45.;return true;
+        }
         if(DirectKeyStudy&&Region==0){ReviewIndex=210;ReviewAt=Now+.7;StageDeadline=Now+25.;return true;}
         Next(.7);break;
+    case 270:
+    {
+        if(!TerrainRawScope||Region!=4||TerrainRawDone||!PC->PlayerCameraManager||!Grounded()){Radiance::HanamiTerrainRaw::Cancel();return Fail(TEXT("terrain raw scope/seat lost"));}
+        if(FVector::Dist(TerrainRawEye,PC->PlayerCameraManager->GetCameraLocation())>.25||FMath::RadiansToDegrees(TerrainRawAim.Quaternion().AngularDistance(PC->PlayerCameraManager->GetCameraRotation().Quaternion()))>.1||FMath::Abs(TerrainRawFov-PC->PlayerCameraManager->GetFOVAngle())>.03){Radiance::HanamiTerrainRaw::Cancel();return Fail(TEXT("terrain raw exact wide pose changed"));}
+        Radiance::HanamiTerrainRaw::FResult Result;if(!Radiance::HanamiTerrainRaw::Poll(0x48545201u,Result))return true;
+        if(Result.Frame<TerrainRawRequestFrame||Result.Size!=FIntPoint(1280,720)||Result.Planes.Num()!=5||!FMath::IsFinite(Result.PreExposure)||Result.PreExposure<=0.f||FVector::Dist(Result.Eye,TerrainRawEye)>.25||FVector::DotProduct(Result.Direction,TerrainRawAim.Vector())<.999998||FMath::Abs(Result.Fov-TerrainRawFov)>.1)return Fail(TEXT("terrain raw actual primary family mismatch"));
+        const FString Folder=FPaths::ProjectSavedDir()/TEXT("Screenshots");const TCHAR* PlaneNames[]={TEXT("GBufferA"),TEXT("GBufferB"),TEXT("GBufferC"),TEXT("SceneColor"),TEXT("DeviceDepthR32")};
+        for(int32 I=0;I<5;++I){const auto& P=Result.Planes[I];if(P.Name!=FName(PlaneNames[I])||P.BytesPerPixel<=0||P.BytesPerPixel>16||P.Bytes.Num()!=1280*720*P.BytesPerPixel)return Fail(TEXT("terrain raw actual plane format/bytes refused"));
+            if(I==4){if(P.BytesPerPixel!=sizeof(float)||P.Format!=int32(PF_R32_FLOAT))return Fail(TEXT("terrain raw depth format refused"));for(int32 K=0;K<P.Bytes.Num();K+=sizeof(float)){float Z=0;FMemory::Memcpy(&Z,P.Bytes.GetData()+K,sizeof(float));if(!FMath::IsFinite(Z)||Z<0.f||Z>1.f)return Fail(TEXT("terrain raw depth invalid"));}}
+            const FString Path=Folder/(FString(TEXT("OfftrailRaw"))+PlaneNames[I]+TEXT(".bin"));if(FPaths::FileExists(Path)||!FFileHelper::SaveArrayToFile(TArrayView64<const uint8>(P.Bytes.GetData(),P.Bytes.Num()),*Path))return Fail(TEXT("terrain raw fresh plane write failed"));
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_TERRAIN_RAW_PLANE name=%s frame=%llu width=1280 height=720 format=%d bytes_per_pixel=%d srgb=%d bytes=%d packed_native=1 decoded=0 release=0"),PlaneNames[I],Result.Frame,P.Format,P.BytesPerPixel,int32(P.SRGB),P.Bytes.Num());}
+        TerrainRawDone=true;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_TERRAIN_RAW_COMPLETE scene=Offtrail request_frame=%llu render_frame=%llu completion_frame=%llu planes=5 pre_exposure=%.9g depth_z=%.12g,%.12g,%.12g,%.12g eye=%.6f,%.6f,%.6f aim=%.9f,%.9f,%.9f fov=%.6f main=1 lit=1 decoded_material_claim=0 release=0"),TerrainRawRequestFrame,Result.Frame,GFrameCounter,Result.PreExposure,Result.Z.X,Result.Z.Y,Result.Z.Z,Result.Z.W,Result.Eye.X,Result.Eye.Y,Result.Eye.Z,Result.Direction.X,Result.Direction.Y,Result.Direction.Z,Result.Fov);
+        Wall.Reset();Game.Reset();Gpu.Reset();PriorFrame=0;PriorWall=0.;Drop=0;
+        GeoFrameWitness.Reset(180); // preserve the true earlier Wide request provenance; sampling starts afresh
+        ReviewIndex=3;ReviewAt=Now+.7;StageDeadline=Now+40.;return true;
+    }
     case 260:
     {
         auto* View=PC->PlayerCameraManager.Get();auto* MID=FindSequenceMaterial();
