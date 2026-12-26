@@ -2722,7 +2722,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         Shot(TEXT("Wide"));
         // Explicit rich raw fixture only: the actual existing wide Bank/Raised
         // camera, no new anchor, to separate exposed rock from authored soil.
-        if(TerrainRoleScope&&TerrainRawScope&&(Region==1||Region==2)&&FParse::Param(Args,TEXT("StudioHanamiPreview02RichMapComposite"))){
+        if(TerrainRoleScope&&TerrainRawScope&&(Region==0||Region==1||Region==2)&&FParse::Param(Args,TEXT("StudioHanamiPreview02RichMapComposite"))){
             TInlineComponentArray<UGenesisTerrain*> Roles(Site);UMaterialInstanceDynamic* MID=nullptr;
             for(auto* Terrain:Roles){if(!IsValid(Terrain)||Terrain->GetOwner()!=Site||!Terrain->IsRegistered()||Terrain->GetNumSections()!=1)continue;auto* M=Cast<UMaterialInstanceDynamic>(Terrain->GetMaterial(0));if(!M||!M->GetMaterial()||(M->GetMaterial()->GetPathName()!=TEXT("/Game/Foundry/StudioTerrain/HanamiGroundAntiRepeat3m/M_HanamiGroundAntiRepeat3m.M_HanamiGroundAntiRepeat3m")&&M->GetMaterial()->GetPathName()!=TEXT("/Game/Foundry/StudioTerrain/HanamiRockMossFinish/M_HanamiRockMossFinish.M_HanamiRockMossFinish")))continue;if(MID)return Fail(TEXT("ambiguous wide substrate material"));MID=M;}
             auto* Camera=PC->PlayerCameraManager.Get();float Mode=-1.f;
@@ -2815,7 +2815,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     {
         auto* MID=TerrainRoleMID.Get();auto* Camera=PC->PlayerCameraManager.Get();float Mode=-1.f;
         const int32 Expected=ReviewIndex-275;const uint32 Token=0x48545206u+uint32(Expected);
-        if(!TerrainRawScope||!TerrainRoleScope||(Region!=1&&Region!=2)||!MID||!Camera||!Grounded()||!MID->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioWeightDebug")),Mode)||Mode!=float(Expected)||FVector::Dist(Camera->GetCameraLocation(),TerrainRawEye)>.25||FMath::RadiansToDegrees(TerrainRawAim.Quaternion().AngularDistance(Camera->GetCameraRotation().Quaternion()))>.1||FMath::Abs(Camera->GetFOVAngle()-TerrainRawFov)>.03)return Fail(TEXT("wide substrate actual pose/scalar drift"));
+        if(!TerrainRawScope||!TerrainRoleScope||(Region!=0&&Region!=1&&Region!=2)||!MID||!Camera||!Grounded()||!MID->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioWeightDebug")),Mode)||Mode!=float(Expected)||FVector::Dist(Camera->GetCameraLocation(),TerrainRawEye)>.25||FMath::RadiansToDegrees(TerrainRawAim.Quaternion().AngularDistance(Camera->GetCameraRotation().Quaternion()))>.1||FMath::Abs(Camera->GetFOVAngle()-TerrainRawFov)>.03)return Fail(TEXT("wide substrate actual pose/scalar drift"));
         if(!TerrainRoleRequestFrame){if(GFrameCounter<TerrainRoleSetFrame+4)return true;TerrainRoleRequestFrame=GFrameCounter;if(!Radiance::HanamiTerrainRaw::Request({Token,TerrainRawEye,TerrainRawAim.Vector(),TerrainRawFov}))return Fail(TEXT("wide substrate queue busy"));return true;}
         Radiance::HanamiTerrainRaw::FResult Readback;if(!Radiance::HanamiTerrainRaw::Poll(Token,Readback))return true;
         if(Readback.Frame<TerrainRoleRequestFrame||Readback.Size!=FIntPoint(1280,720)||Readback.Planes.Num()!=5||!FMath::IsFinite(Readback.PreExposure)||Readback.PreExposure<=0.f||FVector::Dist(Readback.Eye,TerrainRawEye)>.25||FVector::DotProduct(Readback.Direction,TerrainRawAim.Vector())<.999998||FMath::Abs(Readback.Fov-TerrainRawFov)>.1)return Fail(TEXT("wide substrate actual main family refused"));
