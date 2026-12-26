@@ -540,7 +540,7 @@ WildwoodStudio::ForestArt::TilePlan MakeStudioArtPlan(const FWildwoodStudioRun& 
     const auto Sample=[&](double X,double Y){return PopulationSite(Run,X,Y);};
     if(!Run.CGapActive||PhysicalRouteOnly)return MakeStudioArtPlanWithSample(Run,Key,Canopy,ShadeArea,PhysicalRouteOnly,Sample);
     auto Plan=MakeStudioArtPlanWithSample(Run,Key,Canopy,ShadeArea,PhysicalRouteOnly,Sample);
-    if(Run.CGapActive&&!PhysicalRouteOnly&&!WildwoodStudio::YoshinoCGap::AppendStock(Plan,Run.CGapStock,Canopy))++Plan.Truncated;
+    if(!WildwoodStudio::YoshinoCGap::AppendStock(Plan,Run.CGapStock,Canopy))++Plan.Truncated;
     return Plan;
 }
 FIntPoint TileAt(const FVector2D& P);
@@ -845,7 +845,21 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
         const auto I=Run.CGapStock.ByTile.find({Key.X,Key.Y});
         if(I!=Run.CGapStock.ByTile.end())for(const auto& Row:I->second){
             const auto& P=Row.Item;
-            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_CGAP_REGISTERED tile=%d,%d id=%016llx xy_m=%.9f,%.9f canopy=%.9f ground=%.9f native_scale=1 actual_tile_registration=1 new_stock=1 canonical_replaced=0"),Key.X,Key.Y,static_cast<unsigned long long>(P.Id),P.X,P.Y,Row.CanopyLight,Row.GroundLight);
+            const WildwoodStudio::ForestArt::FSeatedItem* Exact=nullptr;int32 Matches=0;
+            for(const auto& Actual:Tile->SeatedItems)if(Actual.Id==P.Id){++Matches;Exact=&Actual;}
+            auto* Batch=Exact?Cast<UInstancedSkinnedMeshComponent>(Exact->Component.Get()):nullptr;
+            auto* Proxy=Exact?Exact->PhysicalCollider.Get():nullptr;
+            FTransform ActualPose;
+            const FString ExpectedSource=TEXT("/Game/Megaplant_Library/Tree_Yoshino_Cherry/Tree_Yoshino_Cherry_01/SK_Yoshino_Cherry_01_C.SK_Yoshino_Cherry_01_C");
+            if(Matches!=1||!Exact||Exact->Kind!=WildwoodStudio::ForestArt::Role::Yoshino||Exact->Variant!=WildwoodStudio::YoshinoBC::C||
+               !Batch||!Batch->IsRegistered()||!Batch->GetSkinnedAsset()||Batch->GetSkinnedAsset()->GetPathName()!=ExpectedSource||
+               !Proxy||!Proxy->IsRegistered()||!Proxy->IsQueryCollisionEnabled()||Batch->IsQueryCollisionEnabled()||Proxy->CanEverAffectNavigation()||
+               !Batch->GetInstanceTransform(Exact->SkinId,ActualPose,false)||!ActualPose.GetScale3D().Equals(FVector::OneVector,.0001)||
+               !FVector2D(ActualPose.GetTranslation().X,ActualPose.GetTranslation().Y).Equals(FVector2D(P.X*100.,P.Y*100.),.02)){
+                UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_CGAP_REGISTER_FAIL tile=%d,%d id=%016llx actual_matches=%d"),Key.X,Key.Y,static_cast<unsigned long long>(P.Id),Matches);
+                WildwoodStudio::ForestArt::RetireTile(Owner,*Tile);Failed.Add(Key);return false;
+            }
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_CGAP_REGISTERED tile=%d,%d id=%016llx xy_m=%.9f,%.9f canopy=%.9f ground=%.9f native_scale=1 actual_tile_registration=1 actual_exact_id_pose=1 actual_collider=1 source=%s new_stock=1 canonical_replaced=0"),Key.X,Key.Y,static_cast<unsigned long long>(P.Id),P.X,P.Y,Row.CanopyLight,Row.GroundLight,*ExpectedSource);
         }
     }
     const double NativeFinished=FPlatformTime::Seconds();

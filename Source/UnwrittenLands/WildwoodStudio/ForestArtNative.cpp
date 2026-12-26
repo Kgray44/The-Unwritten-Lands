@@ -1651,11 +1651,21 @@ UTransformProviderData* FStudioWindModeLease::ProviderFor(UWorld& World,const US
         return nullptr;
 #endif
     }
+    int32 BCSources=0;
+    if(HanamiBCScope()){
+#if STUDIO_YOSHINO_BC_PIN
+        // AdmitYoshinoBC requires both exact private B/C forms, even when
+        // the currently resident tile contains only A or no cherries.
+        BCSources=2;
+#else
+        return nullptr;
+#endif
+    }
     const int32 YoungSources=YoungGrowthNative::AssetCount(),BrackenSources=BrackenNearNative::AssetCount();
-    const int32 TotalExpected=Expected+YoungSources+BrackenSources;
+    const int32 TotalExpected=Expected+YoungSources+BrackenSources+BCSources;
     if(!IsInGameThread()||OwnerWorld.Get()!=&World||!Prior.IsSet())return nullptr;
     if(Assets.Num()!=TotalExpected){
-        UE_LOG(LogTemp,Error,TEXT("STUDIO_WIND_PROVIDER_ROSTER_FAIL source=%s actual_sources=%d expected_sources=%d base_sources=%d young_sources=%d bracken_sources=%d"),*Mesh.GetPathName(),Assets.Num(),TotalExpected,Expected,YoungSources,BrackenSources);
+        UE_LOG(LogTemp,Error,TEXT("STUDIO_WIND_PROVIDER_ROSTER_FAIL source=%s actual_sources=%d expected_sources=%d base_sources=%d young_sources=%d bracken_sources=%d bc_sources=%d"),*Mesh.GetPathName(),Assets.Num(),TotalExpected,Expected,YoungSources,BrackenSources,BCSources);
         return nullptr;
     }
     const auto* Exact=Assets.Find(Mesh.GetUniqueID());auto* Provider=Cast<UTransformProviderData>(SharedProvider.Get());

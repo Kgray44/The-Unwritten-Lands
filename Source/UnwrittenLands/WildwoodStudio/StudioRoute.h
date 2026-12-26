@@ -74,7 +74,7 @@ inline bool HanamiCGapRequested(){return FParse::Param(FCommandLine::Get(),TEXT(
 inline bool HanamiBCScope(){
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
  const TCHAR* Args=FCommandLine::Get();FString Dir,Value;
- if(!HanamiBCRequested()||!HanamiYoshinoCommandScope()||!HanamiMappedV7Requested()||HanamiAttendedPreviewRequested()||
+ if(!HanamiBCRequested()||!HanamiYoshinoCommandScope()||!HanamiMappedV7Requested()||HanamiPreview02Requested()||HanamiAttendedPreviewRequested()||
     !FParse::Param(Args,TEXT("StudioHanamiNaturalPassageTrial"))||FParse::Value(Args,TEXT("StudioHanamiYoshinoBCTrial="),Value)||FParse::Value(Args,TEXT("StudioHanamiWholeFloorGeometry="),Value)||!FParse::Value(Args,TEXT("UserDir="),Dir))return false;
  FPaths::NormalizeDirectoryName(Dir);
  if(!FPaths::GetCleanFilename(Dir).Contains(TEXT("-BCGrowth-"),ESearchCase::CaseSensitive))return false;
