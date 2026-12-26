@@ -6,6 +6,8 @@
 #include "ForestArtNative.h"
 #include "StudioHanamiMaterialEvidence.h"
 #include "../Verdant/Zephyr/HanamiGroundDeposit.h"
+#include "HanamiBloomPockets.h"
+#include "Async/Async.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/InstancedSkinnedMeshComponent.h"
 #include "Components/PrimitiveComponent.h"
@@ -38,7 +40,7 @@ struct FInitialGroundOwner
     TStrongObjectPtr<UStaticMesh> Palette[3];
     TMap<FIntPoint,TArray<TWeakObjectPtr<Group>>> Resident;
     TMap<FIntPoint,unsigned> Counts;
-    // Stable source token ÃƒÂ¢Ã¢â‚¬Â Ã¢â‚¬â„¢ actual settled local pose, not component/index
+    // Stable source token and actual settled local pose, not component/index
     // identity. Bounded per-session continuity; existing save owner not bound.
     static constexpr int32 MaxSettled=8192;
     TMap<uint64,FTransform> Settled;
@@ -48,15 +50,24 @@ struct FInitialGroundOwner
     {
         FIntPoint Key;std::vector<Token> Plan;std::size_t Index=0;
         TArray<FTransform> Poses[3];TArray<uint64> Ids[3];uint64 Digest=0;unsigned Sources=0,Reentry=0;
+        unsigned CommitIndex=0,Committed=0,ActualCore=0;double Area=0.;TMap<uint64,unsigned> CoreCounts;TMap<uint64,double> CoreAreas;
+        TArray<TWeakObjectPtr<Group>> Groups;unsigned SourcePockets=0,RejectedSpacing=0,RejectedHabitat=0;
     };
+    struct FPlanJob {FIntPoint Key;std::vector<Token> Tokens;unsigned Sources=0,Pockets=0,RejectedSpacing=0,RejectedHabitat=0;};
+    TFuture<FPlanJob> Planning;
     TUniquePtr<FWork> Pending;
-    bool Active=false,Requested=false,Failed=false;
+    bool Active=false,Requested=false,Failed=false,BloomTrial=false,BloomCandidate=false;
     double NextBuild=0.;
     static void Destroy(Group* Batch){if(Batch){if(auto* Parent=Batch->GetOwner())Parent->RemoveInstanceComponent(Batch);Batch->DestroyComponent();}}
+    ~FInitialGroundOwner(){FinishPlanning();}
+    void FinishPlanning(){if(Planning.IsValid()){Planning.Wait();Planning.Reset();}}
+    void ResetPending(){if(Pending){for(const auto& w:Pending->Groups)if(auto* g=w.Get()){GroupIds.Remove(g);GroupTiles.Remove(g);Destroy(g);}Pending.Reset();}}
     bool Begin()
     {
         Requested=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPetalGroundTrial"));
         FString Invalid;if(FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPetalGroundTrial="),Invalid)){Requested=true;return false;}
+        FString BloomArm;BloomTrial=FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiBloomPockets="),BloomArm);BloomCandidate=BloomTrial&&BloomArm==TEXT("candidate");
+        if(BloomTrial&&(!Requested||(!BloomCandidate&&BloomArm!=TEXT("control")))){Requested=true;return false;}
         if(!Requested)return true;
 #if STUDIO_HANAMI_PETAL_PIN
         if(!WildwoodStudio::HanamiYoshinoCommandScope()||!HanamiPetalsPrivate::ApprovedSurfaceSources)return false;
@@ -90,7 +101,7 @@ struct FInitialGroundOwner
             Palette[I].Reset(Mesh);
             UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PETAL_SOURCE variant=%u mesh=%s material=%s native_maximum_cm=%.6f rendered_maximum_cm=%.6f scale=%.6f blend=%d two_sided=%d approved_source_geometry=1 exact_material_slot=1 migrated_runtime_parent_readback=1 material_parent=%s shading_mask=%u opacity_clip=%.8f"),I,*Mesh->GetPathName(),*Mat->GetPathName(),NativeSpan,RenderedSpan,IndividualPetalScale,SurfaceProof.Blend,SurfaceProof.TwoSided,*SurfaceProof.ParentPath,SurfaceProof.ShadingMask,SurfaceProof.OpacityMaskClip);
         }
-        Active=true;return true;
+        Active=true;if(BloomTrial)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_BLOOM_POCKETS admitted=1 candidate=%d actual_source_forms=3 botanical_scale=%.6f reserve_per_tree=%u legacy_tile_cap=%u candidate_tile_cap=%u resident_parent_cap=%u async=1 same_ground_contact_owner=1 initial_game_prior=1 measured_shedding=0 carpet_source=0 release=0"),int32(BloomCandidate),IndividualPetalScale,InitialSeasonReserve,TileVisualCap,Bloom::TileCap,Bloom::ResidentCap);return true;
 #else
         return false; // no native petal material/mesh admission; no placeholder
 #endif
@@ -131,6 +142,15 @@ struct FInitialGroundOwner
         auto* World=Surface.GetWorld();if(!World)return false;
         FCollisionQueryParams Obstacle(SCENE_QUERY_STAT(HanamiPetalContactClearance),false);Obstacle.AddIgnoredComponent(&Surface);if(IgnoreWalker)Obstacle.AddIgnoredActor(IgnoreWalker);
         if(World->OverlapBlockingTestByChannel(Hit.ImpactPoint+Normal*1.5,Q,ECC_Pawn,FCollisionShape::MakeSphere(.9f),Obstacle))return false;
+        if(BloomTrial){
+            // Actual small native support plane; no petal may bridge a seam
+            // larger than the natural 14-15mm source footprint.
+            for(unsigned j=0;j<4;++j){const double angle=j*1.5707963267948966;
+                const FVector probe=Hit.ImpactPoint+Q.RotateVector(FVector(.8*FMath::Cos(angle),.8*FMath::Sin(angle),0.));
+                FHitResult support;if(!Surface.LineTraceComponent(support,probe+FVector(0,0,3),probe-FVector(0,0,3),FCollisionQueryParams::DefaultQueryParam)||
+                    support.GetComponent()!=&Surface||FMath::Abs(support.ImpactPoint.Z-probe.Z)>.20||support.ImpactNormal.Z<.90)return false;
+            }
+        }
         End=FTransform(Q,Hit.ImpactPoint-Q.RotateVector(FVector(0.,0.,Mesh.GetBoundingBox().Min.Z*IndividualPetalScale)),FVector(IndividualPetalScale));
         return !End.ContainsNaN();
     }
@@ -142,11 +162,17 @@ struct FInitialGroundOwner
         return CanDisturb(G,Index)&&Key&&Mesh&&SeatLocal(Surface,Query,*Key,*Mesh,Target,End,Walker);
     }
     void Retire(FIntPoint Key){
-        if(Pending&&Pending->Key==Key)Pending.Reset();
+        if(Pending&&Pending->Key==Key)ResetPending();
         if(auto* Groups=Resident.Find(Key))for(const auto& W:*Groups)if(auto* G=W.Get()){GroupIds.Remove(G);GroupTiles.Remove(G);Destroy(G);}
         Resident.Remove(Key);Counts.Remove(Key);
     }
-    void End(){Pending.Reset();for(auto& P:Resident)for(const auto& W:P.Value)Destroy(W.Get());Resident.Reset();Counts.Reset();GroupIds.Reset();GroupTiles.Reset();Settled.Reset();for(auto& M:Palette)M.Reset();Active=false;}
+    template<class ContactOwner> void Prune(UPrimitiveComponent& Surface,const FVector& Eye,ContactOwner& Contact){
+        if(!BloomTrial)return;const auto L=Surface.GetComponentTransform().InverseTransformPosition(Eye);const FIntPoint center(FMath::FloorToInt(L.X/1600.),FMath::FloorToInt(L.Y/1600.));
+        TOptional<FIntPoint> stale;for(const auto& q:Resident)if(FMath::Abs(q.Key.X-center.X)>1||FMath::Abs(q.Key.Y-center.Y)>1)
+            if(!stale.IsSet()||q.Key.X<stale.GetValue().X||(q.Key.X==stale.GetValue().X&&q.Key.Y<stale.GetValue().Y))stale=q.Key;
+        if(stale.IsSet()){TArray<Group*> groups;AddContactGroups(stale.GetValue(),groups);Contact.ReleaseGroups(groups);Retire(stale.GetValue());}
+    }
+    void End(){FinishPlanning();ResetPending();for(auto& P:Resident)for(const auto& W:P.Value)Destroy(W.Get());Resident.Reset();Counts.Reset();GroupIds.Reset();GroupTiles.Reset();Settled.Reset();for(auto& M:Palette)M.Reset();Active=false;}
     bool ReadyAt(FIntPoint Key)const{
         if(!Requested)return true;if(!Active||Failed)return false;
         for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X)if(!Counts.Contains(Key+FIntPoint(X,Y)))return false;
@@ -158,14 +184,23 @@ struct FInitialGroundOwner
     {
         if(!Active||Failed)return;
         const FTransform Frame=Surface.GetComponentTransform();
+        const auto Focus=Frame.InverseTransformPosition(Eye);const FIntPoint Center(FMath::FloorToInt(Focus.X/1600.),FMath::FloorToInt(Focus.Y/1600.));
+        const auto Outside=[&](FIntPoint k){return FMath::Abs(k.X-Center.X)>1||FMath::Abs(k.Y-Center.Y)>1;};
+        if(BloomTrial&&Pending&&Outside(Pending->Key))ResetPending();
+        if(BloomTrial&&Planning.IsValid()){
+            if(!Planning.IsReady())return;auto job=Planning.Consume();
+            if(Outside(job.Key)||!Near.Contains(job.Key))return;\n            if(Counts.Num()>=int32(Bloom::ResidentCap)){Failed=true;return;}
+            Pending=MakeUnique<FWork>();Pending->Key=job.Key;Pending->Sources=job.Sources;Pending->Plan=MoveTemp(job.Tokens);
+            Pending->SourcePockets=job.Pockets;Pending->RejectedSpacing=job.RejectedSpacing;Pending->RejectedHabitat=job.RejectedHabitat;
+        }
         if(!Pending){
-            if(Now<NextBuild)return;
+            if(Now<NextBuild||(BloomTrial&&Counts.Num()>=int32(Bloom::ResidentCap)))return;
             // Require the entire canonical root halo actual registered before
             // producing a signed tile. Initial tile streaming order cannot
             // change source set or deposit identity.
             FIntPoint Choice;double Best=1.e20;bool Found=false;
-            for(const auto& Entry:Near){const auto Key=Entry.Key;if(Counts.Contains(Key))continue;bool Complete=true;
-                for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X){const auto Cell=Key+FIntPoint(X,Y);const auto* C=Structural.Find(Cell);const auto* N=Near.Find(Cell);Complete&=C&&C->IsValid()&&N&&N->IsValid();}
+            for(const auto& Entry:Near){const auto Key=Entry.Key;if(Counts.Contains(Key)||(BloomTrial&&Outside(Key)))continue;bool Complete=true;
+                for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X){const auto Cell=Key+FIntPoint(X,Y);const auto* C=Structural.Find(Cell);const auto* N=Near.Find(Cell);Complete&=C&&C->IsValid()&&N&&N->IsValid();if(BloomTrial&&Complete)Complete=unsigned((*C)->SeatedItems.Num())==(*C)->Instances&&unsigned((*N)->SeatedItems.Num())==(*N)->Instances;}
                 if(!Complete)continue;const auto Local=Frame.InverseTransformPosition(Eye);
                 const double D=FMath::Square((Key.X+.5)*1600.-Local.X)+FMath::Square((Key.Y+.5)*1600.-Local.Y);
                 if(!FMath::IsFinite(D))continue;
@@ -183,12 +218,24 @@ struct FInitialGroundOwner
             };
             for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X){const auto Key=Choice+FIntPoint(X,Y);Add(**Structural.Find(Key),true);if(const auto* N=Near.Find(Key);N&&N->IsValid())Add(**N,false);}
             const auto Clear=[&](double X,double Y){const auto W=Frame.TransformPosition(FVector(X*100.,Y*100.,0.));for(const auto& B:Obstacles)if(W.X>=B.Min.X-3.&&W.X<=B.Max.X+3.&&W.Y>=B.Min.Y-3.&&W.Y<=B.Max.Y+3.)return false;return true;};
+            if(BloomTrial){
+                // Immutable physical world sampler plus actual registered
+                // root/obstacle snapshot; all UObject work stays on game thread.
+                const bool candidate=BloomCandidate;
+                Planning=Async(EAsyncExecution::ThreadPool,[Choice,Frame,Query,Roots=MoveTemp(Roots),Obstacles=MoveTemp(Obstacles),candidate](){
+                    const auto Allowed=[&](double X,double Y){const auto W=Frame.TransformPosition(FVector(X*100.,Y*100.,0.));for(const auto& B:Obstacles)if(W.X>=B.Min.X-3.&&W.X<=B.Max.X+3.&&W.Y>=B.Min.Y-3.&&W.Y<=B.Max.Y+3.)return false;return true;};
+                    FPlanJob job;job.Key=Choice;job.Sources=unsigned(Roots.size());
+                    if(candidate){auto proposal=Bloom::PlanPockets(Choice.X,Choice.Y,Roots,Query,Allowed);job.Tokens=MoveTemp(proposal.Tokens);job.Pockets=proposal.Pockets;job.RejectedSpacing=proposal.RejectedSpacing;job.RejectedHabitat=proposal.RejectedHabitat;}
+                    else job.Tokens=Plan(Choice.X,Choice.Y,Roots,Query,Allowed);
+                    return job;
+                });NextBuild=Now+.20;return;
+            }
             Pending=MakeUnique<FWork>();Pending->Key=Choice;Pending->Sources=unsigned(Roots.size());Pending->Plan=Plan(Choice.X,Choice.Y,Roots,Query,Clear);NextBuild=Now+.20;
         }
-        if(!Near.Contains(Pending->Key)){Pending.Reset();return;}
+        if(!Near.Contains(Pending->Key)){ResetPending();return;}
         // Bound collision work; no GPU/scene operation on a background worker.
-        constexpr unsigned PerFrame=64;unsigned Work=0;
-        while(Pending->Index<Pending->Plan.size()&&Work++<PerFrame){
+        constexpr unsigned PerFrame=64;const unsigned SeatSlice=BloomTrial?24u:PerFrame;unsigned Work=0;
+        while(Pending->Index<Pending->Plan.size()&&Work++<SeatSlice){
             const auto& T=Pending->Plan[Pending->Index++];const auto H=Query(T.X,T.Y);if(!H.Valid||H.Wet||H.Channel||H.WaterDepthM>.001)continue;
             const auto Local=FVector(T.X*100.,T.Y*100.,H.HeightM*100.);const FVector World=Frame.TransformPosition(Local);FHitResult Hit;
             if(!Surface.LineTraceComponent(Hit,World+FVector(0,0,12),World-FVector(0,0,12),FCollisionQueryParams::DefaultQueryParam)||Hit.GetComponent()!=&Surface||FVector::Dist(World,Hit.ImpactPoint)>1.5)continue;
@@ -197,6 +244,7 @@ struct FInitialGroundOwner
             const FQuat Q=FRotationMatrix::MakeFromZX(Normal,Aim).ToQuat();
             const FVector Pos=Frame.InverseTransformPosition(Hit.ImpactPoint)-Q.RotateVector(FVector(0,0,Mesh->GetBoundingBox().Min.Z*IndividualPetalScale));
             FTransform Pose(Q,Pos,FVector(IndividualPetalScale));
+            if(BloomTrial){FTransform WorldPose=Pose*Frame;if(!SeatLocal(Surface,Query,Pending->Key,*Mesh,Hit.ImpactPoint,WorldPose,Walker))continue;Pose=WorldPose.GetRelativeTransform(Frame);}
             if(const auto* Cached=Settled.Find(T.Id))
             {
                 FTransform WorldPose=*Cached*Frame;const auto Target=WorldPose.TransformPosition(FVector(0.,0.,Mesh->GetBoundingBox().Min.Z));
@@ -204,21 +252,30 @@ struct FInitialGroundOwner
                 Pose=WorldPose.GetRelativeTransform(Frame);++Pending->Reentry;
             }
             Pending->Poses[T.Variant].Add(Pose);Pending->Ids[T.Variant].Add(T.Id);Pending->Digest=WildwoodStudio::Mix64(Pending->Digest^T.Id);
+            if(BloomTrial){const double area=Bloom::SourceProjectedM2[T.Variant];Pending->Area+=area;if(T.Core){++Pending->ActualCore;++Pending->CoreCounts.FindOrAdd(T.Pocket);Pending->CoreAreas.FindOrAdd(T.Pocket)+=area;}}
         }
         if(Pending->Index<Pending->Plan.size())return;
-        const FIntPoint Key=Pending->Key;unsigned Count=0;TArray<TWeakObjectPtr<Group>> Groups;
-        for(unsigned I=0;I<3;++I)if(!Pending->Poses[I].IsEmpty()){
-            auto* Batch=NewObject<Group>(&Owner,NAME_None,RF_Transient|RF_DuplicateTransient);
+        const FIntPoint Key=Pending->Key;
+        for(;Pending->CommitIndex<3;){const unsigned I=Pending->CommitIndex++;if(Pending->Poses[I].IsEmpty())continue;
+            auto* Batch=NewObject<Group>(&Owner,NAME_None,RF_Transient|RF_DuplicateTransient);if(!Batch){ResetPending();Failed=true;return;}
             Batch->SetupAttachment(&Surface);Owner.AddInstanceComponent(Batch);Batch->SetMobility(EComponentMobility::Movable);Batch->SetStaticMesh(Palette[I].Get());
             Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);Batch->SetGenerateOverlapEvents(false);Batch->SetCanEverAffectNavigation(false);Batch->SetEvaluateWorldPositionOffset(false);Batch->SetCastShadow(true);Batch->SetCullDistances(800,1400);
-            Batch->ComponentTags.Add(TEXT("StudioHanamiInitialPetals"));Batch->ComponentTags.Add(TEXT("GroundContactPetal"));Batch->AddInstances(Pending->Poses[I],false,false,false);Batch->RegisterComponent();
+            Batch->ComponentTags.Add(TEXT("StudioHanamiInitialPetals"));Batch->ComponentTags.Add(TEXT("GroundContactPetal"));Batch->AddInstances(Pending->Poses[I],false,false,false);if(BloomTrial)Batch->SetVisibility(false);Batch->RegisterComponent();
             FTransform FirstPose,LastPose;const bool ScaleRead=Batch->GetInstanceTransform(0,FirstPose,false)&&Batch->GetInstanceTransform(Batch->GetInstanceCount()-1,LastPose,false)&&FirstPose.GetScale3D().Equals(FVector(IndividualPetalScale),.0001)&&LastPose.GetScale3D().Equals(FVector(IndividualPetalScale),.0001);
-            if(Pending->Ids[I].Num()!=Pending->Poses[I].Num()||!ScaleRead||!Batch->IsRegistered()||Batch->GetInstanceCount()!=Pending->Poses[I].Num()||Batch->GetStaticMesh().Get()!=Palette[I].Get()||Batch->IsQueryCollisionEnabled()||Batch->bEvaluateWorldPositionOffset||Batch->GetGenerateOverlapEvents()||Batch->CanEverAffectNavigation()){Destroy(Batch);for(const auto& W:Groups)if(auto* G=W.Get()){GroupIds.Remove(G);GroupTiles.Remove(G);Destroy(G);}Failed=true;return;}
-            Count+=unsigned(Batch->GetInstanceCount());Groups.Add(Batch);GroupIds.Add(Batch,MoveTemp(Pending->Ids[I]));GroupTiles.Add(Batch,Key);
+            bool AllPoses=true;if(BloomTrial)for(int32 i=0;i<Pending->Poses[I].Num()&&AllPoses;++i){FTransform Actual;AllPoses=Batch->GetInstanceTransform(i,Actual,false)&&Actual.Equals(Pending->Poses[I][i],.02);}
+            if(Pending->Ids[I].Num()!=Pending->Poses[I].Num()||!ScaleRead||!AllPoses||!Batch->IsRegistered()||Batch->GetInstanceCount()!=Pending->Poses[I].Num()||Batch->GetStaticMesh().Get()!=Palette[I].Get()||Batch->IsQueryCollisionEnabled()||Batch->bEvaluateWorldPositionOffset||Batch->GetGenerateOverlapEvents()||Batch->CanEverAffectNavigation()){Destroy(Batch);ResetPending();Failed=true;return;}
+            Pending->Committed+=unsigned(Batch->GetInstanceCount());Pending->Groups.Add(Batch);GroupIds.Add(Batch,MoveTemp(Pending->Ids[I]));GroupTiles.Add(Batch,Key);
+            if(BloomTrial)return;
         }
-        Resident.Add(Key,MoveTemp(Groups));Counts.Add(Key,Count);
+        const unsigned Count=Pending->Committed;
+        if(BloomTrial)for(auto& weak:Pending->Groups)if(auto* batch=weak.Get())batch->SetVisibility(true);
+        Resident.Add(Key,MoveTemp(Pending->Groups));Counts.Add(Key,Count);
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PETAL_GROUND_TILE tile=%d,%d initial_game_prior=1 measured_prior_shed=0 sources=%u reserve_per_tree=%u cap=%u planned=%llu actual=%u id_digest=%016llx scale=%.6f actual_registered=1 actual_terrain_support=1 airborne=0 harvestable=0"),
-            Key.X,Key.Y,Pending->Sources,InitialSeasonReserve,TileVisualCap,static_cast<uint64>(Pending->Plan.size()),Count,Pending->Digest,IndividualPetalScale);
+            Key.X,Key.Y,Pending->Sources,InitialSeasonReserve,BloomCandidate?Bloom::TileCap:TileVisualCap,static_cast<uint64>(Pending->Plan.size()),Count,Pending->Digest,IndividualPetalScale);
+        if(BloomTrial){
+            double peak=0.;for(const auto& row:Pending->CoreAreas)peak=FMath::Max(peak,row.Value/Bloom::NominalPocketM2);
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_BLOOM_POCKET_TILE tile=%d,%d candidate=%d actual=%u actual_core=%u source_pockets=%u actual_pockets=%d spacing_rejected=%u habitat_rejected=%u source_projected_m2=%.8f peak_core_source_projection=%.8f resident_parent_tiles=%d biological_stock=0 actual_native_pose=1 actual_terrain_support=1 release=0"),Key.X,Key.Y,int32(BloomCandidate),Count,Pending->ActualCore,Pending->SourcePockets,Pending->CoreCounts.Num(),Pending->RejectedSpacing,Pending->RejectedHabitat,Pending->Area,peak,Resident.Num());
+        }
         if(Pending->Reentry)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PETAL_REENTRY tile=%d,%d actual_restored=%u session_cache=%d no_replay=1"),Key.X,Key.Y,Pending->Reentry,Settled.Num());
         Pending.Reset();
     }

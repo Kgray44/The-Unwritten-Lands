@@ -331,6 +331,21 @@ inline bool ProjectEnabled(const UWorld* World)
         return false;
 #endif
     }
+    FString BloomPocketValue;
+    const bool BloomPocketScope=FParse::Value(Args,TEXT("StudioHanamiBloomPockets="),BloomPocketValue);
+    if(FParse::Param(Args,TEXT("StudioHanamiBloomPockets"))&&!BloomPocketScope)return false;
+    if(BloomPocketScope){
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if((BloomPocketValue!=TEXT("control")&&BloomPocketValue!=TEXT("candidate"))||!CanonicalDiagnostic||MappedDiagnostic||HabitatMosaic||HabitatDuff||DenseLitterScope||HanamiCloverPocketRequested()||
+           !FParse::Param(Args,TEXT("StudioHanamiPetalGroundTrial"))||!FParse::Param(Args,TEXT("StudioHanamiSpringFloorTrial"))||
+           !FParse::Param(Args,TEXT("StudioGroundLifeWitness"))||!FParse::Param(Args,TEXT("StudioSeatWitness"))||
+           !FParse::Param(Args,TEXT("StudioHanamiStableStreamPacing"))||!FParse::Param(Args,TEXT("StudioHanamiAsyncStreamPacing"))||
+           !FPaths::GetCleanFilename(OpticalDir).Contains(TEXT("-BloomPockets-"),ESearchCase::CaseSensitive))return false;
+        for(const TCHAR* Flag:{TEXT("StudioHanamiPhysicalGroundRelief"),TEXT("StudioHanamiWholeFloorGeometry"),TEXT("StudioHanamiPhysicalMesoRelief"),TEXT("StudioHanamiThe8FloorWitness"),TEXT("StudioHanamiThe8CResearch"),TEXT("StudioHanamiSpringHabitatV8"),TEXT("StudioHanamiMeadowV9"),TEXT("StudioHanamiMeadowIrregular"),TEXT("StudioHanamiMeadowEcotone"),TEXT("StudioHanamiBroadField"),TEXT("StudioHanamiOpenMeadowWalk"),TEXT("StudioHanamiNaturalPassageTrial"),TEXT("StudioHanamiIndyAdultTrial"),TEXT("StudioYoungGrowthTrial"),TEXT("StudioHanamiUnderstoryGuildTrial"),TEXT("StudioHanamiBeachRoseTrial"),TEXT("StudioLitterDrifts"),TEXT("StudioDuffBedsGeometry"),TEXT("StudioRiverRockDryTrial"),TEXT("StudioHanamiYoshinoBCTrial"),TEXT("StudioOpenFieldOnly")}){FString OtherBloomValue;if(FParse::Param(Args,Flag)||FParse::Value(Args,*(FString(Flag)+TEXT("=")),OtherBloomValue))return false;}
+#else
+        return false;
+#endif
+    }
     FString WholeFloorValue;
     const bool WholeFloor=FParse::Value(Args,TEXT("StudioHanamiWholeFloorGeometry="),WholeFloorValue);
     if(FParse::Param(Args,TEXT("StudioHanamiWholeFloorGeometry"))&&!WholeFloor)return false;

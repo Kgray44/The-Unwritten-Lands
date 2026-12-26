@@ -940,6 +940,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
     FString ShrubDir;const bool CompleteShrubSeats=SeatWitness&&(WildwoodStudio::ShrubOptical::Scope(Owner,ShrubDir)||WildwoodStudio::ShrubPopulation::Scope(Owner,ShrubDir));
     const bool CompleteRiverRockSeats=SeatWitness&&WildwoodStudio::RiverRockDryCommandScope();
     const bool CompleteCloverSeats=SeatWitness&&WildwoodStudio::HanamiCloverPocketScope();
+    FString BloomPocketArm;const bool CompleteBloomSeats=SeatWitness&&FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiBloomPockets="),BloomPocketArm)&&(BloomPocketArm==TEXT("control")||BloomPocketArm==TEXT("candidate"));
     FString DenseLitterArm;const bool CompleteDenseSeats=SeatWitness&&(HanamiPreview02Scope()||(FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiDenseLitter="),DenseLitterArm)&&(DenseLitterArm==TEXT("control")||DenseLitterArm==TEXT("candidate"))));
     FString The8Dir;const bool CompleteThe8Seats=SeatWitness&&WildwoodStudio::HanamiThe8FloorNative::Scope(Owner,The8Dir);
     if(SeatWitness)Out.SeatedItems.Reserve(int32(Plan.Items.size()));
@@ -1044,7 +1045,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                 // capsule; never collide with the entire crown. Measured scale
                 // is explicit, art must still be visually qualified for fit.
                 const auto& P=Group.Items[I];
-                if(SeatWitness&&(!Mature(P.Kind)||CompleteShrubSeats||CompleteThe8Seats||CompleteRiverRockSeats||CompleteCloverSeats||CompleteDenseSeats||P.Kind==Role::OakCohort||P.Kind==Role::Yoshino))
+                if(SeatWitness&&(!Mature(P.Kind)||CompleteShrubSeats||CompleteThe8Seats||CompleteRiverRockSeats||CompleteCloverSeats||CompleteDenseSeats||CompleteBloomSeats||P.Kind==Role::OakCohort||P.Kind==Role::Yoshino))
                 {
                     FSeatedItem Item;Item.Id=P.Id;Item.AssemblyId=P.AssemblyId;Item.Kind=P.Kind;Item.Variant=P.Variant;Item.Component=Batch;Item.SkinId=Ids[I];
                     Item.SourceHeel=FVector(0,0,Bounds.Min.Z);Item.InitialHeelWorld=Batch->GetComponentTransform().TransformPosition(Actual.TransformPosition(Item.SourceHeel));Item.EmbedCm=P.EmbedM*100.;
@@ -1108,7 +1109,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                     FHitResult Ground;if(!TerrainSurface->LineTraceComponent(Ground,Heel+FVector(0,0,200.),Heel-FVector(0,0,200.),FCollisionQueryParams::DefaultQueryParam)||FMath::Abs(Heel.Z-Ground.ImpactPoint.Z+P.EmbedM*100.)>1.)return Fail(TEXT("Actual Indy mature source root seat differs"));
                     UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_INDY_ADULT_INSTANCE tile=%d,%d id=%016llx source=%s x_m=%.6f y_m=%.6f native_scale=1 actual_pose=1 actual_registered=1 actual_root_seat=1 root_ring=8 actual_trunk_query=1 mesh_query=0 research_only=1"),Plan.X,Plan.Y,static_cast<unsigned long long>(P.Id),*Art->GetPathName(),P.X,P.Y);
                 }
-                if(SeatWitness&&(!Mature(P.Kind)||CompleteShrubSeats||CompleteThe8Seats||CompleteRiverRockSeats||CompleteCloverSeats||CompleteDenseSeats||P.Kind==Role::OakCohort||P.Kind==Role::Yoshino))Out.SeatedItems.Last().PhysicalCollider=Trunk;
+                if(SeatWitness&&(!Mature(P.Kind)||CompleteShrubSeats||CompleteThe8Seats||CompleteRiverRockSeats||CompleteCloverSeats||CompleteDenseSeats||CompleteBloomSeats||P.Kind==Role::OakCohort||P.Kind==Role::Yoshino))Out.SeatedItems.Last().PhysicalCollider=Trunk;
             }
         }
         else
@@ -1324,6 +1325,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
     if(CompleteThe8Seats&&unsigned(Out.SeatedItems.Num())!=Out.Instances)return Fail(TEXT("The8 complete native seat halo roster mismatch"));
     if(CompleteCloverSeats&&unsigned(Out.SeatedItems.Num())!=Out.Instances)return Fail(TEXT("Clover complete native seat halo roster mismatch"));
     if(CompleteDenseSeats&&unsigned(Out.SeatedItems.Num())!=Out.Instances)return Fail(TEXT("Dense litter complete native seat halo roster mismatch"));
+    if(CompleteBloomSeats&&unsigned(Out.SeatedItems.Num())!=Out.Instances)return Fail(TEXT("Bloom pocket complete native seat halo roster mismatch"));
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     if(FParse::Param(FCommandLine::Get(),TEXT("StudioGroundAccentPositions")))
     {

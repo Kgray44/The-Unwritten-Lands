@@ -1304,7 +1304,7 @@ void AIsland::AdvanceStudio(float Delta)
     if(Run.LocalAirTrial&&StreamWater)Run.LocalAirTexture.Tick(*this,Walker->GetActorLocation(),*StreamWater);
 #endif
     if(auto* Character=Cast<ACharacter>(Walker);Character&&Surface){
-        const auto Sample=[&](double X,double Y){return PopulationSite(Run,X,Y);};
+        const auto Sample=[State=&Run](double X,double Y){return PopulationSite(*State,X,Y);};
         Run.GroundLife.Tick(*this,*Surface,Run.NearTiles,*Character,Sample,Delta,Now,GroundWetness(Now),RainAt(Walker->GetActorLocation(),Now),Run.CC0Trial.Active?&Run.CC0Trial.ContactGroups:nullptr,&Run.CanopyTiles);
     }
     const bool StableMoving=Run.StableStreamPacing&&Run.StableMotion.Update(Now,Walker->GetVelocity().Size2D());
