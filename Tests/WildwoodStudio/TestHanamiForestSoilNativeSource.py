@@ -7,7 +7,7 @@ class TestForestSoilNative(unittest.TestCase):
   s=source("StudioWorld.cpp")
   names=["HanamiHumanLandformsNative::Prepare(","HanamiForestSoilNative::Prepare(","HanamiBankCutbanksNative::Prepare(","HanamiGroundMicroGeometry::Apply(","ValidateAdaptiveCollision(Run,Plan,*Surface)","HanamiForestSoilNative::Validate("]
   self.assertEqual(sorted(s.index(n) for n in names),[s.index(n) for n in names])
-  self.assertIn("if(ForestSoil&&!WildwoodStudio::",s)
+  self.assertIn("if(ForestSoilTrial&&!WildwoodStudio::HanamiForestSoilNative::",s)
  def test_old_profile_and_new_manifest(self):
   s=source("StudioHanamiPreview02Native.cpp");self.assertIn("Outer-HST-r01",s);self.assertIn("Outer-HST-Soil-r01",s)
   self.assertIn('Seen.Contains(TEXT("studiohanamipreview02forestsoilmicrorelief"))!=ForestSoilNamed',s)
