@@ -96,7 +96,7 @@ int main(){
             }if(CellReady)++Ready;
           }if(Ready)Sites.push_back({X,Y,Ready});
         }
-        std::sort(Sites.begin(),Sites.end(),[](const CandidateTile& L,const CandidateTile& R){return L.Opportunities!=R.Opportunities?L.Opportunities>R.Opportunities:(L.Y!=R.Y?L.Y<R.Y:L.X<R.X);});
+        std::sort(Sites.begin(),Sites.end(),[](const CandidateTile& Left,const CandidateTile& Right){return Left.Opportunities!=Right.Opportunities?Left.Opportunities>Right.Opportunities:(Left.Y!=Right.Y?Left.Y<Right.Y:Left.X<Right.X);});
         std::printf("MATURE_INFILL survey seed=%llu domain_tiles=1024 sampled=%u safe=%u bound=%u habitat=%u lottery=%u ring=%u eligible_tiles=%zu\n",static_cast<unsigned long long>(Seed),Sampled,Safe,Bound,Habitat,Lottery,Ring,Sites.size());std::fflush(stdout);
         // At most 64 genuinely eligible tiles per seed. No threshold or
         // physical clearance is weakened if the actual habitat proves empty.
