@@ -168,9 +168,14 @@ inline double At(const Lattice& L,double x,double y){
 }
 template<class RouteFade> bool Apply(AdaptiveMesh& mesh,std::uint64_t seed,const RouteFade& route,Stats& Out){
  const auto& V=mesh.Vertices();const auto& I=mesh.Indices();if(V.empty()||I.empty()||I.size()%3)return false;
- Stats S;const auto broad=BuildLattice(mesh,seed^0x2c3181ull,11.5,0,route,S.Broad);
- const auto medium=BuildLattice(mesh,seed^0x2c3182ull,3.8,1,route,S.Medium),foot=BuildLattice(mesh,seed^0x2c3183ull,1.8,2,route,S.Foot);
- if(!S.Broad||!S.Medium||!S.Foot)return false;
+ constexpr bool HumanScale=requires{route.HumanScaleDisplacement(0.,0.,0.);};
+ Stats S;Lattice broad,medium,foot;
+ if constexpr(!HumanScale){
+  broad=BuildLattice(mesh,seed^0x2c3181ull,11.5,0,route,S.Broad);
+  medium=BuildLattice(mesh,seed^0x2c3182ull,3.8,1,route,S.Medium);
+  foot=BuildLattice(mesh,seed^0x2c3183ull,1.8,2,route,S.Foot);
+  if(!S.Broad||!S.Medium||!S.Foot)return false;
+ }
  constexpr double Bin=8.;using Key=std::pair<int,int>;std::map<Key,std::vector<Segment>> Shore;
  const auto Cell=[](double x,double y){return Key{int(std::floor(x/Bin)),int(std::floor(y/Bin))};};
  const auto Grade=[&](unsigned a,unsigned b,unsigned c,double za,double zb,double zc){
@@ -199,9 +204,11 @@ template<class RouteFade> bool Apply(AdaptiveMesh& mesh,std::uint64_t seed,const
  for(std::size_t k=0;k<V.size();++k){const auto& q=V[k];if(lock[k]||q.NZ<=0.)continue;const double x=mesh.X(q),y=mesh.Y(q),clear=double(q.HeightM)-q.WaterM;
   const double grade=std::hypot(q.NX,q.NY)/q.NZ;if(grade>.59||clear<.09)continue;
   const double routeWeight=std::clamp(route(x,y),0.,1.),wetFade=Smooth(.09,.75,clear);
-  const double b=At(broad,x,y),m=At(medium,x,y),f=At(foot,x,y);
   const double exposure=1.-.55*Smooth(.40,.60,grade);
-  double design=exposure*(b+.78*m+.70*f)*routeWeight*wetFade;
+  double design=0.;
+  if constexpr(!HumanScale){
+  const double b=At(broad,x,y),m=At(medium,x,y),f=At(foot,x,y);
+  design=exposure*(b+.78*m+.70*f)*routeWeight*wetFade;
   // True clipped-water line distance, not authored channel center. Low
   // terrace toe, small eroded swale, broad back-bank shoulder. Alongshore
   // amplitude varies over long physically related source intervals.
@@ -232,6 +239,12 @@ template<class RouteFade> bool Apply(AdaptiveMesh& mesh,std::uint64_t seed,const
    const double meadow=std::clamp(2.15*route.FieldResidual(x,y,q.HeightM),-.56,.82)*openRole*routeWeight*wetFade*exposure;
    design=std::lerp(std::lerp(std::lerp(design,meadow,field*.90),duff,grove*.88),terrace,local);
   }
+  }
+  // Optional experiment replaces (rather than stacks) this pass's macro proposal.
+  // The common exact wet locks, route grade envelope and mesh audit remain authoritative.
+  if constexpr(HumanScale)
+      design=route.HumanScaleDisplacement(x,y,double(q.HeightM))*routeWeight*wetFade*exposure*
+          double(q.DrainageM>=12.&&clear>=1.&&grade<=.44&&q.Rock<.62);
   d[k]=std::clamp(design,std::max(-MaxCut,.04-clear),MaxRaise);
  }
  // Exact conservative face-gradient envelope. The prior local heuristic
