@@ -121,6 +121,8 @@ static void Test(std::uint64_t Seed,const PhysicalMeso::Sources& Src){
  if(Seed==HanamiHumanLandforms::FrozenFieldSeed){namespace H=HanamiHumanLandforms;
    auto Reference=Baseline;HanamiBankCutbanks::Stats OldCut;AdaptiveMesh::MicroStats OldMicro;
    Check(HanamiBankCutbanks::Apply(Reference,F,Seed,OldCut)&&HanamiGroundMicroGeometry::Apply(Reference,Src,Seed,OldMicro),"actual prior native terrain layer order");
+   const auto Classify=[&](AdaptiveMesh& mesh){return mesh.ClassifyHabitat([&](const AdaptiveVertex& v,AdaptiveHabitat& h){TerrainSample q;q.Valid=true;q.HeightM=v.HeightM;q.WaterSurfaceM=v.WaterM;q.WaterDepthM=std::max(0.,q.WaterSurfaceM-q.HeightM);q.Wet=q.WaterDepthM>.025;q.Channel=v.Channel&&q.Wet;q.DrainageDistanceM=v.DrainageM;q.NormalX=v.NX;q.NormalY=v.NY;q.NormalZ=v.NZ;if(!F.ClassifySurface(q,mesh.X(v),mesh.Y(v)))return false;h.Moisture=float(q.Moisture);h.Canopy=float(q.CanopyPotential);h.Fern=float(q.FernPotential);h.Rock=float(q.RockPotential);h.Exposure=float(q.Exposure);return true;});};
+   Check(Classify(Reference)&&Classify(M),"actual native final dry habitat reclassification");
    unsigned valid=0;double maxSlope=0.,maxHeightDelta=0.;
    for(int i=0;i<=16;++i)for(double side:{-.65,0.,.65}){
      const double along=double(i),x=H::FrozenFieldStart.X+along*H::FrozenFieldDX-side*H::FrozenFieldDY,y=H::FrozenFieldStart.Y+along*H::FrozenFieldDY+side*H::FrozenFieldDX;
