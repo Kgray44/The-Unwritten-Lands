@@ -30,11 +30,20 @@ int main(int argc,char** argv){
  const auto Clear=[&](const A::Placement& P){if(std::hypot(P.X-R.First.Approach.X,P.Y-R.First.Approach.Y)<=2.+P.HeelRadiusM)return false;return (P.Interaction!=A::Contact::Trunk&&P.Interaction!=A::Contact::Obstacle)||(Distance(P.X,P.Y,R.First.Approach,R.First.Grove)>=.9+P.HeelRadiusM&&Distance(P.X,P.Y,R.First.Grove,R.First.Bank)>=.9+P.HeelRadiusM);};
  struct Coord{std::uint64_t X,Z;bool operator==(const Coord&)const=default;};struct Hash{std::size_t operator()(Coord K)const{return std::size_t(A::Mix(K.X^A::Mix(K.Z)));}};std::unordered_map<Coord,A::Site,Hash> Cache;
  const auto Sample=[&](double X,double Z){const Coord K{std::bit_cast<std::uint64_t>(X),std::bit_cast<std::uint64_t>(Z)};if(const auto I=Cache.find(K);I!=Cache.end())return I->second;auto S=Population.Sample(F,X,Z,Physical(X,Z));Cache.emplace(K,S);return S;};
- std::set<std::pair<int,int>> Tiles;for(const auto& P:{R.First.Approach,R.First.Grove,R.First.Bank,R.First.Meadow,R.IslandCrown,R.Ridge}){const int TX=int(std::floor(P.X/A::TileM)),TY=int(std::floor(P.Y/A::TileM));for(int DY=-2;DY<=2;++DY)for(int DX=-2;DX<=2;++DX)if(std::abs(TX+DX)<16&&std::abs(TY+DY)<16)Tiles.emplace(TX+DX,TY+DY);}
+ // Actual StudioWorld bound admits -16..15 on both signed axes.
+ // Exhaustive all 1024 tile plans; no approximate habitat filter or changed ecology.
+ std::set<std::pair<int,int>> Tiles;
+ for(int TY=-16;TY<16;++TY)for(int TX=-16;TX<16;++TX)Tiles.emplace(TX,TY);
+ assert(Tiles.size()==1024);
  auto Trial=M;Trial.YoshinoBC=true;unsigned BC=0,CC=0,OriginalA=0;
- struct Gates{unsigned Stock=0,Habitat=0,Dry=0,Flat=0,Moisture=0,Age=0,Peripheral=0,Exposure=0,Seat=0,Lottery=0;};Gates BG,CG;
+ struct Gates{unsigned Stock=0,Habitat=0,Dry=0,Flat=0,Moisture=0,Age=0,Peripheral=0,Exposure=0,Seat=0,Lottery=0,PhysicalOnly=0;};Gates BG,CG;
  const auto Inspect=[&](const A::Placement& P,Gates& G,bool IsB){
    ++G.Stock;const auto S=Sample(P.X,P.Y);
+   // Independently quantify physically feasible roots BEFORE ecological masks,
+   // without admitting any different root or weakening the actual rule.
+   bool PhysicalSeat=A::Safe(S,.10,3.)&&!S.Wet&&!S.Channel&&S.WaterDepthM<=.001&&S.NormalZ>=.995&&Clear(P);
+   for(unsigned Q=0;PhysicalSeat&&Q<8;++Q){const double Ang=Q*A::Pi/4.;const auto Rm=Sample(P.X+.35*std::cos(Ang),P.Y+.35*std::sin(Ang));PhysicalSeat=A::Safe(Rm,.10,3.)&&!Rm.Wet&&!Rm.Channel&&Rm.WaterDepthM<=.001&&Rm.NormalZ>=.995&&std::abs(Rm.HeightM-S.HeightM)<=.025;}
+   if(PhysicalSeat){++G.PhysicalOnly;std::printf("BC_ACTUAL_PHYSICAL_ONLY role=%s id=%llu xy=%.6f,%.6f share=%.6f age=%.6f interior=%.6f core=%.6f exposure=%.6f moisture=%.6f rock=%.6f normal=%.9f\n",IsB?"B":"C",static_cast<unsigned long long>(P.Id),P.X,P.Y,S.Biome.YoshinoShare,S.Biome.Age,S.Biome.SignatureDistrictInterior,S.Biome.SignatureCore,S.Exposure,S.Moisture,S.RockPotential,S.NormalZ);}
    if(!S.Biome.Active||S.Biome.YoshinoShare<.30)return;++G.Habitat;
    if(!A::Safe(S,.10,3.)||S.Wet||S.Channel||S.WaterDepthM>.001)return;++G.Dry;
    if(S.NormalZ<.995)return;++G.Flat;
@@ -47,7 +56,7 @@ int main(int argc,char** argv){
    if(IsB?A::Unit(P.Id^UINT64_C(0x594f5348494e4f42))>=.32:A::Unit(P.AssemblyId^UINT64_C(0x594f5348494e4f43))>=.46)return;
    ++G.Lottery;std::printf("BC_ACTUAL_BASELINE_SEAT variant=%u id=%llu xy=%.6f,%.6f age=%.4f share=%.4f normal=%.6f\n",IsB?Y::B:Y::C,static_cast<unsigned long long>(P.Id),P.X,P.Y,S.Biome.Age,S.Biome.YoshinoShare,S.NormalZ);
  };
- const auto Print=[](const char* Name,const Gates& G){std::printf("BC_ACTUAL_GATE %s stock=%u share=%u safe=%u flat=%u moisture=%u age=%u peripheral=%u exposure=%u seat=%u lottery=%u\n",Name,G.Stock,G.Habitat,G.Dry,G.Flat,G.Moisture,G.Age,G.Peripheral,G.Exposure,G.Seat,G.Lottery);};std::set<std::uint64_t> IDs;
+ const auto Print=[](const char* Name,const Gates& G){std::printf("BC_ACTUAL_GATE %s stock=%u share=%u safe=%u flat=%u moisture=%u age=%u peripheral=%u exposure=%u seat=%u lottery=%u physical_only=%u\n",Name,G.Stock,G.Habitat,G.Dry,G.Flat,G.Moisture,G.Age,G.Peripheral,G.Exposure,G.Seat,G.Lottery,G.PhysicalOnly);};std::set<std::uint64_t> IDs;unsigned Processed=0;
  for(const auto& Tile:Tiles){const auto Before=A::PlanTile(Population.Seed(T.Seed),Tile.first,Tile.second,Sample,Clear,&M,true,true,true,true);const auto After=A::PlanTile(Population.Seed(T.Seed),Tile.first,Tile.second,Sample,Clear,&Trial,true,true,true,true);
   std::map<std::uint64_t,A::Placement> Old;for(const auto& P:Before.Items)if(P.Group==A::Assembly::Canopy||P.Group==A::Assembly::Midstory){Old.emplace(P.Id,P);if(P.Kind==A::Role::Yoshino&&P.Variant==0)Inspect(P,BG,true);else if(P.Kind==A::Role::AspenYoung)Inspect(P,CG,false);}
   unsigned Count=0;for(const auto& P:After.Items)if(P.Group==A::Assembly::Canopy||P.Group==A::Assembly::Midstory){++Count;assert(Old.contains(P.Id));const auto& Prior=Old.at(P.Id);assert(P.X==Prior.X&&P.Y==Prior.Y&&P.Yaw==Prior.Yaw&&P.Group==Prior.Group);if(P.Kind!=A::Role::Yoshino||!Y::Variant(P.Variant)){if(P.Kind==A::Role::Yoshino)++OriginalA;continue;}
@@ -56,7 +65,7 @@ int main(int argc,char** argv){
    assert(Y::Exact(P.Variant,{P.YoshinoProxyRadiusM,P.YoshinoProxyHalfHeightM,P.EmbedM,.35,P.YoshinoBCOffsetX,P.YoshinoBCOffsetY}));
    if(P.Variant==Y::B){assert(Prior.Kind==A::Role::Yoshino&&Prior.Variant==0);++BC;}else{assert(Prior.Kind==A::Role::AspenYoung);++CC;}
    std::printf("BC_ACTUAL_TERRAIN_CANDIDATE variant=%u tile=%d,%d id=%llu xy_m=%.6f,%.6f terrain_m=%.6f normal_z=%.9f age=%.6f\n",P.Variant,Tile.first,Tile.second,static_cast<unsigned long long>(P.Id),P.X,P.Y,S.HeightM,S.NormalZ,S.Biome.Age);
-  }assert(Count==Old.size());Cache.clear();
+  }assert(Count==Old.size());Cache.clear();if(++Processed%128u==0)std::printf("BC_ACTUAL_SURVEY_PROGRESS %u/1024\n",Processed);
  }
- Print("B",BG);Print("C",CG);std::printf("BC_ACTUAL_TERRAIN tiles=%zu B=%u C=%u retained_A=%u native_render=0 native_collision=0\n",Tiles.size(),BC,CC,OriginalA);assert(BC>0&&CC>0&&OriginalA>BC);
+ assert(Processed==1024);Print("B",BG);Print("C",CG);std::printf("BC_ACTUAL_TERRAIN tiles=%zu B=%u C=%u retained_A=%u native_render=0 native_collision=0\n",Tiles.size(),BC,CC,OriginalA);assert(BC>0&&CC>0&&OriginalA>BC);
 }
