@@ -41,6 +41,8 @@ inline constexpr TCHAR HanamiGroundAntiRepeatMaster[]=TEXT("/Game/Foundry/Studio
 inline int32 HanamiGroundAntiRepeatArm(const TCHAR* Args){if(!HanamiPreview02Scope()||!HanamiPreview02RichVisual()||!FApp::IsUnattended()||!HanamiPreview02GroupedScope()||!FParse::Param(Args,TEXT("StudioHanamiPreview02TerrainRaw")))return -1;FString V;if(!FParse::Value(Args,TEXT("StudioHanamiPreview02AntiRepeat="),V))return -1;return V==TEXT("reference")?0:V==TEXT("candidate")?1:-1;}
 inline constexpr TCHAR HanamiGroundAntiRepeat3mMaster[]=TEXT("/Game/Foundry/StudioTerrain/HanamiGroundAntiRepeat3m/M_HanamiGroundAntiRepeat3m.M_HanamiGroundAntiRepeat3m");
 inline int32 HanamiGroundAntiRepeat3mArm(const TCHAR* Args){if(HanamiGroundAntiRepeatArm(Args)!=1)return -1;FString V;if(!FParse::Value(Args,TEXT("StudioHanamiPreview02AntiRepeat3m="),V))return -1;return V==TEXT("reference")?0:V==TEXT("candidate")?1:-1;}
+inline constexpr TCHAR HanamiRockMossFinishMaster[]=TEXT("/Game/Foundry/StudioTerrain/HanamiRockMossFinish/M_HanamiRockMossFinish.M_HanamiRockMossFinish");
+inline int32 HanamiRockMossFinishArm(const TCHAR* Args){if(HanamiGroundAntiRepeat3mArm(Args)!=1)return -1;FString V;if(!FParse::Value(Args,TEXT("StudioHanamiPreview02RockMossFinish="),V))return -1;return V==TEXT("reference")?0:V==TEXT("candidate")?1:-1;}
 inline int32 HanamiGroundContinuityArm(const TCHAR* Args){
     if(!HanamiPreview02Scope()||!FApp::IsUnattended()||!HanamiPreview02GroupedScope())return -1;
     if(HanamiPreview02LandscapeArm()!=HanamiPreview02::LandscapeArm::Off)return 3;
@@ -91,7 +93,7 @@ inline bool HanamiMappedPigmentScope(const TCHAR* Args,int32& Arm)
 
 inline const TCHAR* HanamiMappedGroundMaster(const TCHAR* Args,int32 Arm)
 {
-    return Arm<0?HanamiSpringFloorMaster:HanamiGroundContinuityArm(Args)>=0?(HanamiGroundAntiRepeatArm(Args)>=0?(HanamiGroundAntiRepeat3mArm(Args)>=0?HanamiGroundAntiRepeat3mMaster:HanamiGroundAntiRepeatMaster):HanamiGroundContinuityMaster):HanamiFarSubstrateArm(Args)>=0?HanamiFarSubstrateMaster:HanamiLitterCoatArm(Args)>=0?HanamiLitterCoatMaster:HanamiMeadowSurfaceArm(Args)>=0?HanamiMeadowSurfaceMaster:FParse::Param(Args,TEXT("StudioHanamiHabitatMosaic"))?HanamiHabitatMosaicMaster:HanamiMappedPigmentMaster;
+    return Arm<0?HanamiSpringFloorMaster:HanamiGroundContinuityArm(Args)>=0?(HanamiGroundAntiRepeatArm(Args)>=0?(HanamiGroundAntiRepeat3mArm(Args)>=0?(HanamiRockMossFinishArm(Args)>=0?HanamiRockMossFinishMaster:HanamiGroundAntiRepeat3mMaster):HanamiGroundAntiRepeatMaster):HanamiGroundContinuityMaster):HanamiFarSubstrateArm(Args)>=0?HanamiFarSubstrateMaster:HanamiLitterCoatArm(Args)>=0?HanamiLitterCoatMaster:HanamiMeadowSurfaceArm(Args)>=0?HanamiMeadowSurfaceMaster:FParse::Param(Args,TEXT("StudioHanamiHabitatMosaic"))?HanamiHabitatMosaicMaster:HanamiMappedPigmentMaster;
 }
 
 }

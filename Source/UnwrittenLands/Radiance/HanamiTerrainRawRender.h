@@ -39,6 +39,8 @@ struct FQueue{
   for(int32 I=0;I<5;++I){const auto* Tex=Sources[I];if(!Tex||!Tex->HasBeenProduced()||Tex->Desc.NumSamples!=1||Tex->Desc.Dimension!=ETextureDimension::Texture2D||Tex->Desc.Extent.X<Rect.Max.X||Tex->Desc.Extent.Y<Rect.Max.Y)return;
     if(I<4){const auto& F=GPixelFormats[Tex->Desc.Format];if(F.BlockSizeX!=1||F.BlockSizeY!=1||F.BlockBytes<=0||F.BlockBytes>16)return;}}
   Pending=MakeUnique<FPending>();auto& S=*Pending;S.Result.Id=R.Id;S.Result.Frame=Frame;S.Result.Size=Rect.Size();S.Result.Eye=V.ViewLocation;S.Result.Direction=V.GetViewDirection();S.Result.Fov=V.FOV;S.Result.Z=V.InvDeviceZToWorldZTransform;S.Result.PreExposure=V.State?V.State->GetPreExposure():0.f;
+  // Capture the exact jittered primary view used to produce these raw pixels.
+  S.Result.ClipToWorld=V.ViewMatrices.GetClipToWorld();S.Result.Jitter=V.ViewMatrices.GetTemporalAAJitter();S.Result.ViewOrigin=V.ViewMatrices.GetViewOrigin();
   for(int32 I=0;I<5;++I){
     FRDGTextureRef Tex=Sources[I];
     if(I==4){const auto Desc=FRDGTextureDesc::Create2D(Rect.Size(),PF_R32_FLOAT,FClearValueBinding::None,TexCreate_ShaderResource|TexCreate_RenderTargetable);auto* Tile=Graph.CreateTexture(Desc,TEXT("Radiance.HanamiTerrainRawDepth"));AddDrawTexturePass(Graph,V,Tex,Tile,Rect.Min,FIntPoint::ZeroValue,Rect.Size());Tex=Tile;}

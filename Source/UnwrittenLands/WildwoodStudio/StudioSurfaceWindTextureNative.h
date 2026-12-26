@@ -132,7 +132,7 @@ public:
     // Fixed actual wet stations. This reads the existing uploaded pair and
     // actual AIsland owner separately, never reapplies gust or predicts.
     bool StationSeries(const AIsland& Isle,const UMaterialInstanceDynamic& MID,double Now) const{
-        if(!WaveActionStudy.ReadbackGpu(MID,Now,TEXT("GustStationSeries")))return false;
+        if(!WaveActionStudy.ReadbackGpu(MID,Now,TEXT("GustStationSeries"))){UE_LOG(LogTemp,Error,TEXT("STUDIO_GUST_DETAIL_SERIES_HOLD reason=gpu_owner_readback release=0"));return false;}
         const auto Mean=Isle.WindAt(Now);
         if(!GustStreamline::HasCorridor()||!GustStreamline::MeanMatches(Mean))return false;
         if(!WitnessScope(Isle.GetWorld(),Isle.HasAuthority()))return false;
@@ -150,9 +150,21 @@ public:
                 MID.GetScalarParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioLocalAirBlend"))),Blend)&&FMath::IsNearlyEqual(double(Blend),BlendExpected,.15);
         }
         if(DetailRequested()){
-            if(!DetailScope(Isle)||!PairBound)return false;
+            if(!DetailScope(Isle)||!PairBound){UE_LOG(LogTemp,Error,TEXT("STUDIO_GUST_DETAIL_SERIES_HOLD reason=scope_or_pair scope=%d pair=%d release=0"),int32(DetailScope(Isle)),int32(PairBound));return false;}
             const auto& A=Slots[Before].Owner;const auto& B=Slots[After].Owner;
-            if(B.GridSpacingM!=4.||B.DisplayDelayS!=.25||B.OriginX!=4.||B.OriginY!=-8.)return false;
+            // Preserve the fixed old corridor (20,8)m. The explicit mapped-water fixture
+            // constructs its genuine grid from the sealed actual native wet corridor center.
+            // Derive the same floor-aligned 4m grid origin that Field::Build uses;
+            // never accept arbitrary data from the uploaded atlas or the camera.
+            FVector2D ExpectedCenter(20.,8.);
+            const bool bMapped=MappedWaveNative::Scope(Isle.GetWorld(),Isle.HasAuthority());
+            if(bMapped){if(!MappedWaveNative::Prepared(Isle.GetWorld()))return false;ExpectedCenter=FVector2D(MappedWaveNative::State.Center.X*.01,MappedWaveNative::State.Center.Y*.01);}
+            if(!FMath::IsFinite(ExpectedCenter.X)||!FMath::IsFinite(ExpectedCenter.Y))return false;
+            const FVector2D ExpectedOrigin(std::floor(ExpectedCenter.X/4.)*4.-16.,std::floor(ExpectedCenter.Y/4.)*4.-16.);
+            const bool ExactGrid=A.GridSpacingM==4.&&B.GridSpacingM==4.&&A.DisplayDelayS==.25&&B.DisplayDelayS==.25&&A.OriginX==ExpectedOrigin.X&&A.OriginY==ExpectedOrigin.Y&&B.OriginX==ExpectedOrigin.X&&B.OriginY==ExpectedOrigin.Y;
+            if(!ExactGrid){UE_LOG(LogTemp,Error,TEXT("STUDIO_GUST_DETAIL_SERIES_HOLD reason=owner_grid mapped=%d expected=%.3f,%.3f actual_before=%.3f,%.3f actual_after=%.3f,%.3f release=0"),int32(bMapped),ExpectedOrigin.X,ExpectedOrigin.Y,A.OriginX,A.OriginY,B.OriginX,B.OriginY);return false;}
+            for(int32 I=0;I<3;++I){const FVector2D XY=GustStreamline::Station(I);if(!FMath::IsFinite(XY.X)||!FMath::IsFinite(XY.Y)||XY.X<ExpectedOrigin.X||XY.X>ExpectedOrigin.X+32.||XY.Y<ExpectedOrigin.Y||XY.Y>ExpectedOrigin.Y+32.)return false;}
+            if(bMapped)UE_LOG(LogTemp,Display,TEXT("STUDIO_GUST_DETAIL_SERIES_GRID clock=%.6f center_m=%.6f,%.6f expected_origin=%.3f,%.3f actual_before=%.3f,%.3f actual_after=%.3f,%.3f actual_owner=1 release=0"),Now,ExpectedCenter.X,ExpectedCenter.Y,ExpectedOrigin.X,ExpectedOrigin.Y,A.OriginX,A.OriginY,B.OriginX,B.OriginY);
             UE_LOG(LogTemp,Display,TEXT("STUDIO_GUST_DETAIL_SAMPLE clock=%.6f before_t=%.6f after_t=%.6f blend=%.6f origin_m=%.3f,%.3f spacing_m=%.3f delay_s=%.3f side=%d actual_mid_readback=1 prediction=0 gpu_pixels_verified=0"),
                 Now,A.Seconds,B.Seconds,double(Blend),B.OriginX,B.OriginY,B.GridSpacingM,B.DisplayDelayS,Field::Side);
         }
