@@ -673,13 +673,13 @@ WildwoodStudio::FStudioGroundLife::FPreparedLitter PrepareStudioNearLitter(const
 {
     const auto Sample=[&](double X,double Y){return PopulationSite(Run,X,Y);};
     std::vector<WildwoodStudio::GroundLife::DriftShelter> DriftShelters;
-    if(Run.GroundLife.Drifts){
+    if(Run.GroundLife.Drifts||Run.GroundLife.Aprons.Enabled){
         using namespace WildwoodStudio::ForestArt;
         for(const auto& P:WholePlan.Items){
             const unsigned Kind=Mature(P.Kind)||Young(P.Kind)||P.Kind==Role::Root||P.Kind==Role::ScanRoot||P.Kind==Role::Stump?1u:
                 P.Kind==Role::Deadwood||P.Kind==Role::ScanDeadfall?2u:
                 P.Kind==Role::Moss||P.Kind==Role::Stone||P.Kind==Role::Cliff?3u:0u;
-            if(!Kind)continue;
+            if(!Kind||(Run.GroundLife.Aprons.Enabled&&P.Kind==Role::Moss))continue;
             const double Radius=FMath::Clamp(P.HeelRadiusM,.10,2.0),Length=FittedLong(P)?P.HalfLengthM:Radius,Width=FittedLong(P)?P.HalfWidthM:Radius;
             DriftShelters.push_back({P.Id,Kind,P.X,P.Y,FittedLong(P)?P.FootprintYaw:P.Yaw,Length,Width});
         }
@@ -687,7 +687,7 @@ WildwoodStudio::FStudioGroundLife::FPreparedLitter PrepareStudioNearLitter(const
     std::vector<WildwoodStudio::ForestArt::Placement> StructuralRock;
     for(const auto& P:WholePlan.Items)if(P.Group==WildwoodStudio::ForestArt::Assembly::Bedrock)StructuralRock.push_back(P);
     std::vector<WildwoodStudio::ForestArt::Placement> DuffPhysical;
-    if(Run.GroundLife.Duff)for(const auto& P:WholePlan.Items)if(P.Interaction==WildwoodStudio::ForestArt::Contact::Trunk||P.Interaction==WildwoodStudio::ForestArt::Contact::Obstacle)DuffPhysical.push_back(P);
+    if(Run.GroundLife.Duff||Run.GroundLife.Aprons.Enabled)for(const auto& P:WholePlan.Items)if(P.Interaction==WildwoodStudio::ForestArt::Contact::Trunk||P.Interaction==WildwoodStudio::ForestArt::Contact::Obstacle)DuffPhysical.push_back(P);
     auto NearItems=WholePlan.Items;std::erase_if(NearItems,[](const auto& P){return WildwoodStudio::ForestArt::FarLayer(P);});
         const auto ClearLitter=[&](double X,double Y,double Radius){
             for(const auto& Art:NearItems)if(Art.Interaction==WildwoodStudio::ForestArt::Contact::Obstacle&&FVector2D::DistSquared(FVector2D(X,Y),FVector2D(Art.X,Art.Y))<FMath::Square(Radius+Art.HeelRadiusM))return false;
@@ -715,7 +715,7 @@ WildwoodStudio::FStudioGroundLife::FPreparedLitter PrepareStudioNearLitter(const
             for(const auto& Art:DuffPhysical)if(PhysicalConflict(Loose,Art))return false;
             return true;
         };
-    return WildwoodStudio::FStudioGroundLife::PrepareLitter(Key,Run.PopulationSeed,Run.GroundLife.Drifts,Run.GroundLife.Duff,Run.GroundLife.HanamiDuff,Sample,ClearLitter,DriftShelters,ClearDuff);
+    return WildwoodStudio::FStudioGroundLife::PrepareLitter(Key,Run.PopulationSeed,Run.GroundLife.Drifts,Run.GroundLife.Duff,Run.GroundLife.HanamiDuff,Sample,ClearLitter,DriftShelters,ClearDuff,Run.GroundLife.Aprons.Enabled);
 }
 
 bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIntPoint Key,bool Canopy,FWildwoodStudioRun::FPreparedCanopy* Prepared=nullptr)
@@ -755,13 +755,13 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
     // hidden inside real rocks or create false footstep contact.
     std::vector<WildwoodStudio::GroundLife::DriftShelter> DriftShelters;
     const bool NeedLocalLitterPlan=!Prepared||!Prepared->GroundLitter.IsSet();
-    if(NeedLocalLitterPlan&&!Canopy&&Run.GroundLife.Drifts){
+    if(NeedLocalLitterPlan&&!Canopy&&(Run.GroundLife.Drifts||Run.GroundLife.Aprons.Enabled)){
         using namespace WildwoodStudio::ForestArt;
         for(const auto& P:Plan.Items){
             const unsigned Kind=Mature(P.Kind)||Young(P.Kind)||P.Kind==Role::Root||P.Kind==Role::ScanRoot||P.Kind==Role::Stump?1u:
                 P.Kind==Role::Deadwood||P.Kind==Role::ScanDeadfall?2u:
                 P.Kind==Role::Moss||P.Kind==Role::Stone||P.Kind==Role::Cliff?3u:0u;
-            if(!Kind)continue;
+            if(!Kind||(Run.GroundLife.Aprons.Enabled&&P.Kind==Role::Moss))continue;
             const double Radius=FMath::Clamp(P.HeelRadiusM,.10,2.0),Length=FittedLong(P)?P.HalfLengthM:Radius,Width=FittedLong(P)?P.HalfWidthM:Radius;
             DriftShelters.push_back({P.Id,Kind,P.X,P.Y,FittedLong(P)?P.FootprintYaw:P.Yaw,Length,Width});
         }
@@ -769,7 +769,7 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
     std::vector<WildwoodStudio::ForestArt::Placement> StructuralRock;
     if(NeedLocalLitterPlan&&!Canopy)for(const auto& P:Plan.Items)if(P.Group==WildwoodStudio::ForestArt::Assembly::Bedrock)StructuralRock.push_back(P);
     std::vector<WildwoodStudio::ForestArt::Placement> DuffPhysical;
-    if(NeedLocalLitterPlan&&!Canopy&&Run.GroundLife.Duff)for(const auto& P:Plan.Items)if(P.Interaction==WildwoodStudio::ForestArt::Contact::Trunk||P.Interaction==WildwoodStudio::ForestArt::Contact::Obstacle)DuffPhysical.push_back(P);
+    if(NeedLocalLitterPlan&&!Canopy&&(Run.GroundLife.Duff||Run.GroundLife.Aprons.Enabled))for(const auto& P:Plan.Items)if(P.Interaction==WildwoodStudio::ForestArt::Contact::Trunk||P.Interaction==WildwoodStudio::ForestArt::Contact::Obstacle)DuffPhysical.push_back(P);
     // Dedicated offscreen young-growth experiment only. Canonical source plans
     // remain unchanged, including mature trees and every original non-young ID.
     std::vector<WildwoodStudio::YoungGrowthPalette::Proposal> YoungRows;
@@ -2085,7 +2085,7 @@ void AIsland::AdvanceStudio(float Delta)
             SliceAction=&Tiles==&Run.CanopyTiles?4:3;
             UE_LOG(LogTemp,Display,TEXT("STUDIO_ART_RETIRE tile=%d,%d canopy=%d pose=%08x ids=%016llx"),It.Key().X,It.Key().Y,int32(&Tiles==&Run.CanopyTiles),It.Value()->PoseDigest,It.Value()->IdDigest);
             if(&Tiles==&Run.NearTiles)Run.GroundLife.RetireTile(It.Key(),*It.Value());
-            else Run.GroundLife.ReleaseArt(*It.Value());
+            else {Run.GroundLife.Aprons.Retire(It.Key(),Run.GroundLife.Contact,false);Run.GroundLife.ReleaseArt(*It.Value());}
             Run.PhotoRelief.Forget(*this,It.Key(),&Tiles==&Run.CanopyTiles);
             Run.BermudaTrial.Forget(*this,It.Key(),&Tiles==&Run.CanopyTiles);
             Run.WildGrass.Forget(*this,It.Key(),&Tiles==&Run.CanopyTiles);
