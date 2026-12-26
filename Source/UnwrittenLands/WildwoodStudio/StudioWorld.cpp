@@ -1366,6 +1366,14 @@ bool AIsland::BuildStudio()
         Run.Crowns.HanamiGroundGuildRecovery=WildwoodStudio::HanamiPreview02Has(WildwoodStudio::HanamiPreview02::GroundGuildRecovery);
         Run.Crowns.HanamiWoodlandExpansion=WildwoodStudio::HanamiPreview02WoodlandMapArm()==2;
         Run.Crowns.HanamiCoherentGeology=WildwoodStudio::HanamiPreview02RichVisual()||(WildwoodStudio::HanamiPreview02Scope()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02CoherentGeology")));
+        // Additional sparse bank cells require the exact centrally admitted
+        // compact fixture and its optional raw arm. Old HST, old owner, and
+        // default mapped forest retain only the already reviewed bank rescue.
+        Run.Crowns.HanamiRiparianNomination=WildwoodStudio::HanamiPreview02ArtSurfaceRiparianScope()&&
+            FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiRiparianNomination"))&&
+            FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02ForestSoilMicrorelief"))&&
+            Run.Crowns.HanamiWoodlandExpansion&&Run.Crowns.HanamiCoherentGeology;
+        if(Run.Crowns.HanamiRiparianNomination)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_RIPARIAN_NOMINATION_SCOPE enabled=1 exact_compact_optional=1 existing_crown_owner=1 original_bank_rescue_unchanged=1 release=0"));
         if(Run.Crowns.HanamiCoherentGeology){
             if(!Run.Crowns.SpatialLayers||!Run.Crowns.GeologicalLayers||!Run.Crowns.Scan(WildwoodStudio::ForestArt::Role::Cliff,0)||!Run.Crowns.Scan(WildwoodStudio::ForestArt::Role::Stone,0))return false;
             UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_COHERENT_GEOLOGY enabled=1 source_slab_variants=1 patch_cell_m=24 patch_radius_m=3.25 physical_seat=1 terrain_unchanged=1 water_unchanged=1 release=0"));

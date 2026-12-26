@@ -128,6 +128,7 @@ struct CrownMetrics
     std::array<std::array<unsigned,6>,2> LowForestApronLod0{};
     bool HanamiPhysicalMicroClasts=false;std::array<std::array<unsigned,6>,3> FloorClastLod0{};
     bool HanamiWoodlandExpansion=false;
+    bool HanamiRiparianNomination=false; // exact compact fixture optional arm only
     bool HanamiGroundGuildRecovery=false;std::array<std::array<unsigned,17>,unsigned(Role::Count)> HabitatRecoveryLod0{};
     bool HanamiBroadField=false;double HanamiBroadFieldX=0.,HanamiBroadFieldY=0.; // bounded 3x3 native meadow pilot
     bool HanamiMeadowIrregular=false; // separate irregular V9 only, never ordinary
@@ -1805,7 +1806,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
     // Only an actual shoreline/root-safe seat inside one signed 8m cell
     // can nominate a second, sparse riparian candidate. Existing canonical
     // crowns are immutable vetoes; a losing bank cell never deletes one.
-    if(mapped&&coherent&&metrics->HanamiWoodlandExpansion&&metrics->Valid()){
+    if(mapped&&coherent&&metrics->HanamiWoodlandExpansion&&metrics->HanamiRiparianNomination&&metrics->Valid()){
         constexpr double Cell=8.,BankSpacing=6.,CanonicalSpacing=4.4,BankHalo=10.;
         const int LX=int(std::floor((minX-BankHalo)/Cell))-1,HX=int(std::ceil((maxX+BankHalo)/Cell))+1;
         const int LY=int(std::floor((minY-BankHalo)/Cell))-1,HY=int(std::ceil((maxY+BankHalo)/Cell))+1;
