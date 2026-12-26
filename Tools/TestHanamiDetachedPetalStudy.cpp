@@ -14,5 +14,13 @@ int main(){
  Pool Slots;for(unsigned V=0;V<Variants;++V)for(unsigned I=0;I<SlotsPerVariant;++I){auto Item=Start(V+1,1,I,{1.,2.,3.},Gust,Gust.Seconds);assert(Slots.Add(V,Item));assert(!Slots.Add(V,Item));}
  assert(Slots.Count()==MaxAlive&&!Slots.Add(0,Start(99,2,1,{1.,2.,3.},Gust,Gust.Seconds)));
  auto Stale=Start(5,2,1,{1.,2.,3.},Gust,Gust.Seconds);const auto At=Stale.Position;for(unsigned I=0;I<7;++I)assert(Step(Stale,{},20.,.05,0.,true));assert(Stale.Position.X==At.X);(void)Step(Stale,{},20.,.05,0.,true);assert(!Step(Stale,{},20.,.05,0.,true));
+ assert(FullerOpportunity(Calm,Calm.Seconds)==3&&FullerOpportunity(Gust,Gust.Seconds)==12);
+ Pool Full(true);assert(Full.Limit==FullSlotsPerVariant);
+ for(unsigned T=0;T<12;++T){
+  for(unsigned V=0;V<Variants;++V)for(unsigned I=0;I<FullSlotsPerVariant;++I){auto Item=Start(V+1,T+10,I,{0.,0.,3.},Gust,Gust.Seconds);assert(Full.Add(V,Item));assert(!Full.Add(V,Item));}
+  assert(Full.Count()==FullMaxAlive);
+  for(unsigned V=0;V<Variants;++V)for(unsigned I=0;I<FullSlotsPerVariant;++I)assert(Full.Retire(V,I));
+  assert(Full.Count()==0);
+ }
  std::printf("DETACHED_PETAL_STUDY_PASS capacity=%u physical_shed=0 native=0\n",MaxAlive);
 }

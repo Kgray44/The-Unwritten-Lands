@@ -11,7 +11,7 @@ public:
  FStudioDetachedPetals();~FStudioDetachedPetals();
  bool Tick(AIsland& Owner,UPrimitiveComponent& Surface,const TMap<FIntPoint,TUniquePtr<ForestArt::FNativeTile>>& Crowns,
   const Verdant::Zephyr::HanamiGround::FInitialGroundOwner& Approved,const FVector& Walker,double Dt,double Now,
-  TFunctionRef<TerrainSample(double,double)> Sample);
+  TFunctionRef<TerrainSample(double,double)> Sample,TFunctionRef<bool(double,double,double&)> SurfaceCeiling);
  void End(AIsland& Owner);
 };
 }
