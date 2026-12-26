@@ -305,7 +305,7 @@ HanamiPreview02::Mask ReadPreview02(){
      !(RichPhoto?FPaths::GetCleanFilename(Dir).Contains(TEXT("-RichPhoto-"),ESearchCase::CaseSensitive):FPaths::GetCleanFilename(Dir).Contains(TEXT("-LandscapePhotometric-"),ESearchCase::CaseSensitive))))return Reject(TEXT("landscape_photometric_scope"));
  if(HasLandscapeGeo&&(!HasLandscape||HasTriage||!bFixtureProfile||
     Seen.Contains(TEXT("studiohanamipreview02asyncroute"))||
-    (!FPaths::GetCleanFilename(Dir).Contains(TEXT("-LandscapeGeoTriage-"),ESearchCase::CaseSensitive)&&!SharedSwardFollow&&!CompactTravelProfile)))return Reject(TEXT("landscape_geo_triage_scope"));
+    (!FPaths::GetCleanFilename(Dir).Contains(TEXT("-LandscapeGeoTriage-"),ESearchCase::CaseSensitive)&&!SharedSwardFollow&&!CompactTravelProfile&&!CompactArtProfile)))return Reject(TEXT("landscape_geo_triage_scope"));
 
  const bool HasLush=Seen.Contains(TEXT("studiohanamipreview02lushguild"));
  const bool HasMappedWoodland=Seen.Contains(TEXT("studiohanamipreview02mappedwoodland"));

@@ -9,6 +9,7 @@ class CompleteScope(unittest.TestCase):
   for x in ("ArtOverhaul-CompleteMantle-r01","CompleteNamed||AssemblyControlNamed","(SoilMantleNamed||CompleteNamed)!=SoilMantleRequested","AssemblyRequested!=(AssemblyCandidateNamed||CompleteNamed)","DetachedFuller!=(DetachedFullerNamed||CompleteNamed)","ShoreRequested||SettledRequested!=CompleteNamed","CompleteNamed&&(!CompactArtProfile||!DetachedFuller||!SoilMantleRequested||!AssemblyRequested)","STUDIO_HANAMI_ART_COMPLETE"):
    self.assertIn(x,C)
   self.assertIn("ArtNamed&&ArtRequested&&DisposableFailFast&&CompositeCalibrated",C)
+  self.assertIn('&&!SharedSwardFollow&&!CompactTravelProfile&&!CompactArtProfile)))return Reject(TEXT("landscape_geo_triage_scope"));',C)
   self.assertIn("owner=0 release=0",C)
  def test_physical_mesh_before_placement(self):
   self.assertLess(W.index("ShoreBankMorphology::Apply(Run.Mesh"), W.index("Run.Mesh.ClassifyHabitat(ReclassifyShore)"))
