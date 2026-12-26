@@ -38,4 +38,19 @@ inline Cover Coherent(const HanamiTerrainSubstrate::Site& S,double Density,doubl
  const double SafeOld=std::max(Prior.Meadow,Aligned.Meadow)*HanamiTerrainSubstrate::Smooth(.06,.25,S.Grass)*(1.-HanamiTerrainSubstrate::Smooth(.60,.72,S.Rock))*HanamiTerrainSubstrate::Smooth(.74,.84,S.NormalZ)*(1.-HanamiTerrainSubstrate::Smooth(.65,.85,S.Slope));
  return {true,Canopy,std::clamp(std::max({Existing,Candidate,SafeOld}),0.,1.),Aligned.Woodland};
 }
+
+// Surface material extent, not rooted vegetation admission. All independent
+// physical eligibility gates still apply; the most restrictive factor bounds
+// coverage. Multiplying six correlated confidences suppressed viable meadow
+// transitions even after the material's own verified role correction.
+inline Cover ContinuousMeadow(const HanamiTerrainSubstrate::Site& S,double Density,double Closure){
+ const auto Base=Coherent(S,Density,Closure);
+ if(!Base.Valid||!S.Dry||!S.Mapped)return Base;
+ using HanamiTerrainSubstrate::Smooth;
+ const double Soil=std::min({1.-Smooth(.40,.72,S.Rock),Smooth(.74,.92,S.NormalZ),1.-Smooth(.43,.70,S.Slope)});
+ const double Light=1.-Smooth(.25,.57,Base.Canopy);
+ const double Moist=Smooth(.13,.31,S.Moisture),Drain=Smooth(.20,1.40,S.DrainageM),Grass=Smooth(.10,.44,S.Grass);
+ const double Candidate=.94*std::min({Soil,Light,Moist,Drain,Grass});
+ return {true,Base.Canopy,std::max(Base.Meadow,std::clamp(Candidate,0.,1.)),Base.Woodland};
+}
 }

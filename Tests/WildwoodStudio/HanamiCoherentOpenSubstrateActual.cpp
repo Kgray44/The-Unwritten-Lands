@@ -27,7 +27,7 @@ static void Test(std::uint64_t Seed,const W::PhysicalMeso::Sources& Src){
  const auto Route=W::HanamiTerrainGeomorphology::ProtectActualWalk(M,Field);W::HanamiTerrainGeomorphology::Stats Geo;Check(Route.Valid&&W::HanamiTerrainGeomorphology::Apply(M,Seed,Route,Geo),"actual deep geomorph");
  W::AdaptiveMesh::MicroStats Micro;Check(W::HanamiGroundMicroGeometry::Apply(M,Src,Seed,Micro),"actual deep micro geometry");
  Check(M.ClassifyHabitat([&](const W::AdaptiveVertex& V,W::AdaptiveHabitat& Q){W::TerrainSample P;P.Valid=true;P.HeightM=V.HeightM;P.WaterSurfaceM=V.WaterM;P.WaterDepthM=std::max(0.,P.WaterSurfaceM-P.HeightM);P.Wet=P.WaterDepthM>.025;P.Channel=V.Channel&&P.Wet;P.DrainageDistanceM=V.DrainageM;P.NormalX=V.NX;P.NormalY=V.NY;P.NormalZ=V.NZ;if(!Field.ClassifySurface(P,M.X(V),M.Y(V)))return false;Q.Moisture=float(P.Moisture);Q.Canopy=float(P.CanopyPotential);Q.Fern=float(P.FernPotential);Q.Rock=float(P.RockPotential);Q.Exposure=float(P.Exposure);return true;}),"same native habitat reclassification");
- unsigned Dry=0,Wet=0,Rock=0,DeepShade=0,Prior25=0,Prior50=0,New25=0,New50=0,DenseKept=0,OpenIncreased=0,BoundaryExcluded=0,BoundaryDryMesh=0,BoundaryDryMapped=0;double OldSum=0.,NewSum=0.,OldShade=0.,NewShade=0.;unsigned QGain[4]{};
+ unsigned Dry=0,Wet=0,Rock=0,DeepShade=0,Prior25=0,Prior50=0,New25=0,New50=0,DenseKept=0,OpenIncreased=0,BoundaryExcluded=0,BoundaryDryMesh=0,BoundaryDryMapped=0;double OldSum=0.,NewSum=0.,OldShade=0.,NewShade=0.,ContinuitySum=0.;unsigned QGain[4]{},ContinuityGain[4]{},Continuity25=0,Continuity50=0;
  for(int Y=-256;Y<=256;Y+=4)for(int X=-256;X<=256;X+=4){
   // Exact native StudioWorld::Query refuses |X| or |Y| >= StudioExtent.
   // The adaptive mesh alone admits some boundary vertices; report those
@@ -37,7 +37,12 @@ static void Test(std::uint64_t Seed,const W::PhysicalMeso::Sources& Src){
   const auto P=Outside?W::TerrainSample{}:P0;const auto B=Biome.Sample(Field,X,Y,P);const bool IsDry=P.Valid&&!P.Wet&&!P.Channel&&!P.Pond&&P.WaterDepthM<=.001,Mapped=B.Valid&&B.Biome.Active;
   const W::HanamiTerrainSubstrate::Site S{IsDry,Mapped,P.Moisture,P.RockPotential,P.NormalZ,P.Slope,P.DrainageDistanceM,Mapped?B.CanopyPotential:P.CanopyPotential,Mapped?B.Biome.Grass:0.,Mapped?B.Biome.Litter:0.};
   const auto N=O::Coherent(S,Mapped?B.Biome.Density:0.,Mapped?B.Biome.Closure:0.);Check(N.Valid,"finite actual habitat");
-  if(!IsDry||!Mapped){Check(N.Meadow==0.&&N.Woodland==0.,"wet/unmapped not recolored");++Wet;continue;}++Dry;
+  const auto C=O::ContinuousMeadow(S,Mapped?B.Biome.Density:0.,Mapped?B.Biome.Closure:0.);Check(C.Valid&&C.Canopy==N.Canopy&&C.Woodland==N.Woodland&&C.Meadow+1.e-12>=N.Meadow,"same mapped canopy/wood, no lost eligible meadow");
+  if(!IsDry||!Mapped){Check(N.Meadow==0.&&N.Woodland==0.&&C.Meadow==0.,"wet/unmapped not recolored");++Wet;continue;}++Dry;
+  if(S.Rock>=.72||S.Slope>=.85||S.NormalZ<=.74)Check(C.Meadow==0.,"same actual exposed/steep hard protection");
+  if(N.Canopy>=.57)Check(C.Meadow==N.Meadow,"no new shade grass");
+  ContinuitySum+=C.Meadow;Continuity25+=C.Meadow>=.25;Continuity50+=C.Meadow>=.5;if(C.Meadow>=N.Meadow+.1)++ContinuityGain[unsigned(X>=0)+2u*unsigned(Y>=0)];
+
   const double Old=O::Meadow(S);Prior25+=Old>=.25;Prior50+=Old>=.5;New25+=N.Meadow>=.25;New50+=N.Meadow>=.5;OldSum+=Old;NewSum+=N.Meadow;OldShade+=S.Canopy;NewShade+=N.Canopy;
   Check(N.Meadow+1.e-12>=Old,"prior eligible meadow retained");
   if(S.Rock>=.72||S.Slope>=.85||S.NormalZ<=.74){++Rock;Check(N.Meadow==0.,"true hard rock/steep protected");}
@@ -45,6 +50,8 @@ static void Test(std::uint64_t Seed,const W::PhysicalMeso::Sources& Src){
   if(N.Meadow>=Old+.15){++OpenIncreased;++QGain[unsigned(X>=0)+2u*unsigned(Y>=0)];}
  }
  std::printf("ACTUAL_COHERENT_OPEN_SUBSTRATE seed=%llx map=%llx vertices=%zu dry=%u wet_or_unmapped=%u hard_rock_steep=%u dense_wood=%u dense_kept=%u old25=%u new25=%u old50=%u new50=%u old_mean=%.8f new_mean=%.8f old_canopy_mean=%.8f new_canopy_mean=%.8f increased=%u quadrants=%u,%u,%u,%u native=0 optical=0\n",(unsigned long long)Seed,(unsigned long long)Biome.Fingerprint(),M.Vertices().size(),Dry,Wet,Rock,DeepShade,DenseKept,Prior25,New25,Prior50,New50,OldSum/Dry,NewSum/Dry,OldShade/Dry,NewShade/Dry,OpenIncreased,QGain[0],QGain[1],QGain[2],QGain[3]);std::fflush(stdout);
+ std::printf("ACTUAL_LIVING_MEADOW_CONTINUITY seed=%llx previous25=%u current25=%u previous50=%u current50=%u previous_mean=%.8f current_mean=%.8f gain_quadrants=%u,%u,%u,%u physical_roots=0 native=0 optical=0\n",(unsigned long long)Seed,New25,Continuity25,New50,Continuity50,NewSum/Dry,ContinuitySum/Dry,ContinuityGain[0],ContinuityGain[1],ContinuityGain[2],ContinuityGain[3]);std::fflush(stdout);
+ Check(Continuity25>=New25&&Continuity50>=New50&&ContinuitySum>NewSum*1.08&&*std::min_element(std::begin(ContinuityGain),std::end(ContinuityGain))>5,"material extent improvement across all actual map quadrants; no wet/rock/shade override");
  std::printf("ACTUAL_COHERENT_OPEN_NATIVE_DOMAIN seed=%llx excluded_boundary=%u dry_mesh_boundary=%u dry_mapped_boundary=%u native_dry=%u\n",(unsigned long long)Seed,BoundaryExcluded,BoundaryDryMesh,BoundaryDryMapped,Dry);std::fflush(stdout);
  Check(BoundaryExcluded==512,"exact 129x129 native signed boundary");
  if(Seed==UINT64_C(0x48414e414d493031))Check(BoundaryDryMapped==2&&Biome.Fingerprint()==UINT64_C(0xaf3be1684a3094dd)&&M.Vertices().size()==834682&&Dry==14581&&Prior25==1582&&Prior50==782,"exact actual 049a grid baseline map/mesh/role counts");
