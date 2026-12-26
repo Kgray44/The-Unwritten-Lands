@@ -297,3 +297,19 @@ Professional terrain authoring commonly separates scales and geological processe
 For our procedural physical mesh, the next explicit experimental landform layer should produce visible unevenness on several scales: small root and duff mounds, shallow hollows, drainage rills, eroded channel shoulders, bank toes and shelves, and broad irregular cross-slope changes. These are intended to modify the same authoritative terrain surface used by the character and ecology, not create a second visual-only collision shell. Use coherent slope, curvature, soil and drainage fields to decide where material can accumulate or erode. Preserve existing wet source faces, true traversable routes, and intentional field openings. Blend relief across ecological and terrain transitions; avoid uniform procedural bumps or arbitrary terracing across every hillside.
 
 Acceptance must go beyond a source-wide vertex count: sample detrended height variance and slope distribution in fixed near-bank, forest, open-field and hillside windows at several horizontal scales, report actual new features and physical clearance, and look at matched rendered views from low walking height. A candidate should improve local dimensionality without making the player walk across a uniformly lumpy obstacle course. The physical source work is underway; no new native terrain appearance is yet claimed.
+
+### Actual two-seed terrain-scale geomorphology pass
+
+The revised analytical terrain grammar passed both independent deterministic terrain seeds. It uses world-scale structural lobes, medium-scale sediment morphology and fine foot-scale features, with actual shoreline distance, original source curvature, slope, soil/ecological roles and narrow traverse constraints. This is an analytical terrain-form model informed by professional erosion methods, not a full hydraulic erosion simulation.
+
+| Actual source measure | Seed 31 | Seed 32 |
+| --- | ---: | ---: |
+| Maximum rise | 1.180 m | 1.122 m |
+| Maximum cut | 0.651 m | 0.588 m |
+| RMS elevation change across physical field | 0.221 m | 0.221 m |
+| Vertices displaced at least 0.5 m | 38,061 | 36,979 |
+| Changed physical faces | 1,120,561 | 1,127,354 |
+| Measured affected elevation span | 25.23–76.42 m | 26.15–78.23 m |
+| Existing wet geometry and route | Exact / passed | Exact / passed |
+
+In the named eight-meter local windows, detrended physical height RMS increased from 0.156 to 0.192 m at Bank, 0.118 to 0.155 m in Forest and 0.163 to 0.234 m in Field for seed 31. For seed 32, the corresponding values are 0.126 to 0.156 m, 0.226 to 0.271 m and 0.217 to 0.279 m. These are nonplanar changes rather than a simple overall slope. Real fixed along/across-bank transects and the unchanged wet tie-in were captured as source samples. The native terrain, collision and bare/normal rendered view comparison remain necessary; a successful standalone physical test is not a completed playable build.
