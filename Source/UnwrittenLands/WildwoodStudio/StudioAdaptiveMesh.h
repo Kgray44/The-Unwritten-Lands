@@ -52,10 +52,10 @@ inline AdaptivePlan MakeAdaptivePlan(int Width,const std::vector<AdaptiveIntent>
     if(Budget<Base||Budget>2'300'000)return P;
     P.Width=Width;P.Budget=Budget;P.Triangles=Base;P.Cell.assign(Intent.size(),0);
     std::vector<std::size_t> Order(Intent.size());std::iota(Order.begin(),Order.end(),std::size_t(0));
-    const auto Try=[&](std::size_t K,std::uint8_t Level,std::size_t Limit){
+    const auto Try=[&](std::size_t K,std::uint8_t RequestedLevel,std::size_t Limit){
         const int X=int(K%std::size_t(Width)),Y=int(K/std::size_t(Width));
         const auto Around=[&](){return AdaptiveCost(P,X,Y)+AdaptiveCost(P,X-1,Y)+AdaptiveCost(P,X+1,Y)+AdaptiveCost(P,X,Y-1)+AdaptiveCost(P,X,Y+1);};
-        const std::size_t Old=Around();const auto Former=P.Cell[K];P.Cell[K]=Level;
+        const std::size_t Old=Around();const auto Former=P.Cell[K];P.Cell[K]=RequestedLevel;
         const std::size_t New=Around(),Next=P.Triangles-Old+New;
         if(Next>Limit){P.Cell[K]=Former;return false;}
         P.Triangles=Next;return true;
