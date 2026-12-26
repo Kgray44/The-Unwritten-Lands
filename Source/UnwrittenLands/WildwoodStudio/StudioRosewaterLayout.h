@@ -126,7 +126,44 @@ inline double UncutTerrain(const Layout& L,double X,double Y,bool ContinuousVall
     H=MixValue(H,L.Sea-2.5,Outer);
     return H;
 }
-inline Geometry Evaluate(const Layout& L,double WX,double WY,double MicroRelief=.42,bool ContinuousDryValley=false,bool NaturalInletBanks=false)
+// Alternate authored dry morphology: distances in metres rather than the
+// same steep normalized radial rise on both short and long catchment axes.
+// Continuous broad shoulders retain real rocky ridge/outcrop domains and
+// the named route, not a flat plane or a second collision owner.
+inline double NaturalDryShoulder(const Layout& L,double WX,double WY,double H)
+{
+    const auto P=L.Local(WX,WY);const double R=LakeRadius(L,P.X,P.Y);
+    if(R<=1.)return H;
+    const double Radius=std::hypot(P.X-L.LakeX,P.Y);
+    const double Distance=std::max(0.,Radius*(1.-1./R));
+    const auto Keep=[&](const Point& A){return Smooth(14.,32.,std::hypot(WX-A.X,WY-A.Y));};
+    const double Named=std::min({Keep(L.Approach),Keep(L.Grove),Keep(L.Bank),Keep(L.Meadow),Keep(L.Ridge)});
+    const double Along=std::abs(P.Y),Across=std::abs(P.X-CenterX(L,P.Y));
+    const double Channel=MixValue(1.,Smooth(14.,44.,Across),Smooth(.15*L.E,.23*L.E,Along));
+    const double Edge=1.-Smooth(.79,.91,std::max(std::abs(P.X),std::abs(P.Y))/L.E);
+    const double Blend=Smooth(12.,34.,Distance)*Named*Channel*Edge;
+    // Broad continuous retaining soil hills: realistic asymmetric macro
+    // relief, not a high steep uniform radial bowl. Existing high ridges
+    // remain outside the named mask; only lower excessive dry shoulders.
+    const double Hill=L.Stage+.105*Distance+std::min(24.,L.Relief*.29)*Smooth(16.,150.,Distance)
+       +2.4*Noise(L.Seed,P.X,P.Y,58.,0x53484f55u)*Smooth(18.,50.,Distance);
+    return MixValue(H,std::min(H,Hill),Blend);
+}
+inline double NaturalDryInletHead(const Layout& L,double WX,double WY,double H)
+{
+    const auto P=L.Local(WX,WY);const double End=.82*L.E;
+    const double Reach=Smooth(.73*L.E,.80*L.E,P.Y)*(1.-Smooth(.92*L.E,.98*L.E,P.Y));
+    if(Reach<=0.)return H;
+    const double CX=CenterX(L,P.Y),D=std::abs(P.X-CX),W=ChannelHalfWidth(L,std::min(End,P.Y));
+    const double Across=std::max(0.,D-(W+1.2));
+    const double Bank=InletStage(L,std::min(End,P.Y))+.66+.34*std::max(0.,P.Y-End);
+    const double Side=P.X<CX?-1.:1.;const double ReferenceX=std::clamp(CX+Side*80.,-L.E,L.E);
+    const double Head=std::clamp(UncutTerrain(L,ReferenceX,P.Y,true)-Bank,0.,80.);
+    const double Width=std::clamp(16.+2.1*Head,28.,128.);
+    const double Valley=MixValue(Bank+.40*Across,H,Smooth(0.,Width,Across));
+    return MixValue(H,std::min(H,Valley),Reach);
+}
+inline Geometry Evaluate(const Layout& L,double WX,double WY,double MicroRelief=.42,bool ContinuousDryValley=false,bool NaturalInletBanks=false,bool NaturalDryLandforms=false)
 {
     Geometry Q;if(!L.Valid||!std::isfinite(WX+WY+MicroRelief)||std::abs(WX)>L.E||std::abs(WY)>L.E)return Q;Q.Valid=true;
     const auto P=L.Local(WX,WY);const double X=P.X,Y=P.Y,r=LakeRadius(L,X,Y),ir=IslandRadius(L,X,Y);
@@ -220,6 +257,10 @@ inline Geometry Evaluate(const Layout& L,double WX,double WY,double MicroRelief=
         if(Historical.Kind!=WetKind::Dry||Historical.Terrain<=Historical.MeshStage+.025)return Historical;
         const double DryHeight=std::max(Q.Terrain,Historical.MeshStage+.02501);
         Q=Historical;Q.Terrain=DryHeight;
+        if(NaturalDryLandforms&&NaturalInletBanks){
+            const double Shoulder=NaturalDryShoulder(L,WX,WY,DryHeight);
+            Q.Terrain=std::max(NaturalDryInletHead(L,WX,WY,Shoulder),Historical.MeshStage+.02501);
+        }
     }
     return Q;
 }

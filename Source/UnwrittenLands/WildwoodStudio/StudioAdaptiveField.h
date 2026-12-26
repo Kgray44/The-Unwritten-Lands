@@ -48,7 +48,7 @@ inline bool BuildStudioAdaptive(const TerrainField& Field,AdaptiveMesh& Mesh,Ada
     const auto& Recipe=Field.GetRecipe();
     if(Recipe.ContinuousDryValley){
         if(!TopologyReference)return false;const auto& Old=TopologyReference->GetRecipe();
-        if(Old.ContinuousDryValley||Old.NaturalInletBanks||Old.Version!=Recipe.Version||Old.Seed!=Recipe.Seed||Old.HalfExtentM!=Recipe.HalfExtentM||
+        if(Old.ContinuousDryValley||Old.NaturalInletBanks||Old.NaturalDryLandforms||Old.Version!=Recipe.Version||Old.Seed!=Recipe.Seed||Old.HalfExtentM!=Recipe.HalfExtentM||
            Old.CellM!=Recipe.CellM||Old.SeaLevelM!=Recipe.SeaLevelM||Old.ReliefM!=Recipe.ReliefM||Old.ChannelThresholdM2!=Recipe.ChannelThresholdM2||
            Old.MicroReliefM!=Recipe.MicroReliefM||Old.FineReliefM!=Recipe.FineReliefM)return false;
     }else if(TopologyReference)return false;
