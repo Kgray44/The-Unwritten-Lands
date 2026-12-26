@@ -22,6 +22,7 @@ namespace WildwoodStudio::RiverSuccession::Small008Approval {inline constexpr bo
 #include "Misc/Paths.h"
 #include "Misc/Parse.h"
 #include "Misc/App.h"
+#include <iterator>
 #include "HAL/PlatformMisc.h"
 #include "MeshDescription.h"
 #include "Math/RotationMatrix.h"
