@@ -14,6 +14,7 @@ inline bool HanamiPreview02Requested(){FString Value;return HanamiPreview04Reque
 HanamiPreview02::Mask HanamiPreview02Mask();
 // Exact centrally admitted compact HST-soil fixture alias only, no owner.
 bool HanamiPreview02ArtSurfaceRiparianScope();
+bool HanamiPreview02ArtCarpetBankScope();
 inline bool HanamiPreview02Scope(){return HanamiPreview02Mask()!=HanamiPreview02::Off;}
 inline bool HanamiPreview02Has(HanamiPreview02::Feature Id){return HanamiPreview02::Has(HanamiPreview02Mask(),Id);}
 enum class EPreview02Survey{None,Forest,Field};
