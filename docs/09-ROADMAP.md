@@ -4,6 +4,16 @@
 
 Treat dates, launch prompts and release numbers below as planning history. Use the tracker for current evidence. Promote independent work through Core as each relevant test passes.
 
+## Shared waypoints
+
+A waypoint brings several projects together in one playable outing. The [tracker](PROJECTS.md#first-outings) records the evidence. Each project can ship useful work along the way.
+
+| Waypoint | Shared goal | First test |
+| --- | --- | --- |
+| [01 · The First Homestead](Waypoints/01-The-First-Homestead.md) | Two players discover a ruined watermill in a cherry valley, make it their home and return together the following morning. | [Deliver one beam, repair the mill and rejoin after a cold restart.](Waypoints/01-The-First-Homestead.md#start-with-one-repaired-beam) |
+
+## Related project priorities
+
 > **[Under Sail](106-DRIFTWOOD-II.md)** extends Driftwood from the sailing canoe to a two-sail daysailer. Aim for a solo departure, real tack and safe return before the [wooded island voyage](113-UNDER-SAIL-FIRST-VOYAGE.md).
 
 > **21 December 2026 · Current forest priority.** Retain motion checks. Deliver [one towering, multilayered spruce interior](78-LIVING-CANOPY.md#creative-targets-and-five-deliveries) and [a clearer approach](77-RADIANCE-III.md) independently, then together. Follow with mixed woodland, regeneration, edge and valley. [Current prompts](81-FOREST-ADDENDA.md) reuse the existing owners.

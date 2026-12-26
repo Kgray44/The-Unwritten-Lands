@@ -4,6 +4,10 @@
 
 **Proposed cross-project checks · NOT RUN as a combined suite.** Run the smallest relevant part of an outing. A missing downstream feature limits that claim only. Report the last successful action and the first unavailable or failed one. Keep [The First Week](Living-World/First-Week.md) and [First snow](Stories.md#first-snow) as longer journeys.
 
+## Waypoint 01 · The First Homestead
+
+[The First Homestead](Waypoints/01-The-First-Homestead.md) connects these smaller checks in one generated valley. Start with [one repaired beam](Waypoints/01-The-First-Homestead.md#start-with-one-repaired-beam). Reuse the [material handoff](#start-with-one-wet-twig), [ridge flight](#walk-up-and-fly-home) and [shared reading](#sit-down-with-a-book) checks at the same mill. Preserve the pair’s world through the outing and [compare it after restart](Waypoints/01-The-First-Homestead.md#the-next-morning). Record each partial result independently.
+
 ## Start with one wet twig
 
 1. Find a fallen oak twig in a wet patch. Record the hidden test identity, source, dry mass, water content, condition and world revision. Let two players try to pick it up at once. Replay the accepted request.
