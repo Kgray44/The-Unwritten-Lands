@@ -24,7 +24,7 @@ std::vector<Proposal> Plan(const TilePlan& tile,const std::vector<Form>& forms,S
   const unsigned start=unsigned(Mix(p->Id^0xa484b04aull)%count);
   for(unsigned n=0;n<count;++n){const auto& f=forms[(start+n)%count];const auto* canonical=BotanicalFamily::Find(BotanicalFamily::Family::Bracken,f.Certificate.Variant);
    // Preserve canonical root, existing physical reserve and original plant count.
-   if(!Eligible(f)||!canonical||BotanicalFamily::Habitat(*canonical,site)<=0.||f.EnvelopeRadiusM>p->HeelRadiusM||!clear(*p,f))continue;
+   if(!Eligible(f)||!canonical||BotanicalFamily::Habitat(*canonical,site)<=0.||f.Certificate.RootReserve>p->HeelRadiusM||!clear(*p,f))continue;
    const Proposal row{*p,f.Certificate.Variant};if(!support(row,f))continue;
    out.push_back(row);break;
   }
