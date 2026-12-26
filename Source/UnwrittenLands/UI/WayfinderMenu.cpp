@@ -1,6 +1,7 @@
 #include "WayfinderMenu.h"
 #include "../LanternHollow.h"
 #include "../WildwoodStudio/StudioRoute.h"
+#include "Misc/App.h"
 #include "../Verdant/LanternPalette.h"
 #include "WayfinderLens.h"
 #include "Framework/Application/SlateApplication.h"
@@ -290,7 +291,13 @@ void SWayfinderMenu::BuildPage()
             Add(TEXT("Return to Windward"),[this]{Ask(TEXT("Leave this independent studio visit? Earlier journeys stay intact."),
                 TEXT("Leave Wildwood Studio"),[this]{auto* PC=Session->PC.Get();if(!PC||!WildwoodStudio::Visiting(PC->GetWorld()))return;
                     Session->HUD->CloseFieldMenu();UGameplayStatics::OpenLevel(PC,WildwoodStudio::Level,true);});});
-            Add(TEXT("Settings"),[this]{Show(EFieldPage::Settings);});
+            Add(TEXT("Settings"),[this]{
+                OpenCompassManual();
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+                if(!FApp::IsUnattended()&&Session&&Session->PC.IsValid()&&Session->Preferences.IsValid()&&WildwoodStudio::HanamiAttendedPreviewEnabled(Session->PC->GetWorld()))
+                    UE_LOG(LogTemp,Display,TEXT("COMPASS_HANAMI_PAUSE_ROUTE compass_open=%d actual_enabled=%d actual_audio=%d no_flight_claim=1"),int32(CompassOpen),int32(Session->Preferences->ShowGliderVario),Session->Preferences->GliderVarioAudio);
+#endif
+            });
             break;
         }
         if (LanternHollow::Visiting(Session->PC->GetWorld()))
@@ -306,7 +313,7 @@ void SWayfinderMenu::BuildPage()
                     UGameplayStatics::OpenLevel(PC,LanternHollow::Home,true);
                 });
             });
-            Add(TEXT("Settings"), [this]{ Show(EFieldPage::Settings); });
+            Add(TEXT("Settings"), [this]{ OpenCompassManual(); });
             break;
         }
         if (const auto* Site=Session->Island(); Site && Site->LanternComparison)
@@ -322,7 +329,7 @@ void SWayfinderMenu::BuildPage()
                     UGameplayStatics::OpenLevel(PC,TEXT("/Game/UnwrittenLands/Worlds/Maps/L_Windward"),true);
                 });
             });
-            Add(TEXT("Settings"), [this]{ Show(EFieldPage::Settings); });
+            Add(TEXT("Settings"), [this]{ OpenCompassManual(); });
             break;
         }
         if (const auto* Site=Session->Island(); Site && Site->FirstValley)

@@ -1,4 +1,6 @@
 #include "NativeSettings.h"
+#include "../WildwoodStudio/StudioRoute.h"
+#include "Misc/App.h"
 #include "BindingPlan.h"
 #include "../Horizon.h"
 #include "../UI/WayfinderPreferences.h"
@@ -24,7 +26,7 @@ namespace CompassNative
 using namespace Compass;
 namespace
 {
-enum class Group { Profile, Measurement, Steering, Handling, Diagnostic, Quality, Scalability, DisplaySafe, DisplayRisk, Input };
+enum class Group { Profile, Measurement, Steering, Handling, Vario, VarioAudio, Diagnostic, Quality, Scalability, DisplaySafe, DisplayRisk, Input };
 const char* Owner(Group G)
 {
     switch(G){
@@ -32,6 +34,8 @@ const char* Owner(Group G)
     case Group::Measurement:return "Wayfinder.Measurements";
     case Group::Steering:return "Kestrel.Steering";
     case Group::Handling:return "Kestrel.Handling";
+    case Group::Vario:return "Kestrel.Variometer";
+    case Group::VarioAudio:return "Kestrel.VariometerAudio";
     case Group::Diagnostic:return "Wayfinder.Diagnostics";
     case Group::Quality:return "Radiance.FieldVideo";
     case Group::Scalability:return "Engine.Scalability";
@@ -48,6 +52,8 @@ const char* Capability(Group G)
     case Group::Measurement:return "wayfinder.measurements";
     case Group::Steering:return "kestrel.steering";
     case Group::Handling:return "kestrel.handling";
+    case Group::Vario:return "kestrel.vario";
+    case Group::VarioAudio:return "kestrel.vario-audio";
     case Group::Diagnostic:return "wayfinder.diagnostics";
     case Group::Quality:return "radiance.settings";
     case Group::Scalability:return "engine.scalability";
@@ -89,7 +95,8 @@ struct FStage
     FIntPoint Resolution{};
     EWindowMode::Type Mode=EWindowMode::Windowed;
     bool MouseSteering=false,Center=false,FPS=false,Sync=false;
-    int32 Smoothing=65;
+    int32 Smoothing=65,VarioAudio=0;
+    bool Vario=false;
     double FrameCap=0.;
 };
 struct FEntry
@@ -112,7 +119,7 @@ Definition Def(const char* Id,Group G,const char* Category,const char* Section,c
     D.LocalizationKey=std::string("Compass.")+Id;D.RequiredCapability=Capability(G);D.Visibility=View;
     D.Storage=(G==Group::Quality||G==Group::Scalability||G==Group::DisplaySafe)?Scope::Device:
         G==Group::DisplayRisk?Scope::Display:G==Group::Input?Scope::InputDevice:Scope::LocalPlayer;
-    D.Portable=G==Group::Profile||G==Group::Measurement||G==Group::Steering||G==Group::Handling;
+    D.Portable=G==Group::Profile||G==Group::Measurement||G==Group::Steering||G==Group::Handling||G==Group::Vario||G==Group::VarioAudio;
     D.Classification=D.Portable?Privacy::Ordinary:Privacy::LocalOnly;
     D.ApplyEffect="Applied through "+D.Owner+"; no independent Compass copy of this value.";
     if(G==Group::DisplayRisk){D.Activation=Timing::ConfirmedPreview;D.Previewable=false;D.PresetEligible=false;D.LockEligible=false;
@@ -230,6 +237,8 @@ std::vector<FEntry> Entries()
     E.push_back(Bool(Def("Flight.Steering.Mouse",Group::Steering,"Flight","Steering","Mouse steering","Choose exclusive mouse pitch/roll steering during flight; keyboard steering is the alternative.","Mouse controls wing rather than WASD.","Use keyboard steering.","Off by default; choose your preferred control.","No change to wing or air physics.",Depth::Simple),Group::Steering,[](const FStage& S){return S.MouseSteering;},[](FStage& S,bool V){S.MouseSteering=V;},false)); E.back().D.Aliases={"mouse glider","flight steering","keyboard steering"};
     E.push_back(Bool(Def("Flight.Steering.AutoCenter",Group::Handling,"Flight","Handling","Auto-center controls","When enabled, released steering returns toward center; off retains the released attitude.","Release returns to center.","Release holds the chosen angle.","Off: direct player control.","No automatic stall recovery changes.",Depth::Simple),Group::Handling,[](const FStage& S){return S.Center;},[](FStage& S,bool V){S.Center=V;},false));
     E.push_back(Integer(Def("Flight.Steering.Smoothing",Group::Handling,"Flight","Handling","Glider smoothing","Controls existing glider command filter strength.","More gradual response, smoother adjustments.","Faster, more immediate steering.","65% default.","Local control response, not changed aerodynamic laws.",Depth::Simple),Group::Handling,[](const FStage& S){return S.Smoothing;},[](FStage& S,int32 V){S.Smoothing=V;},65,0,100,1,"%")); E.back().D.Aliases={"turning feels slow","mouse glider","jitter","flight smoothing"};
+    E.push_back(Bool(Def("Flight.Instruments.Variometer",Group::Vario,"Flight","Instruments","Variometer","Shows existing climb, energy and model-air readouts while flying.","On displays the variometer.","Off leaves the flight HUD uncluttered.","Off by default; enable for climb awareness.","Presentation only; no aerodynamic effect.",Depth::Simple),Group::Vario,[](const FStage& S){return S.Vario;},[](FStage& S,bool V){S.Vario=V;},false));
+    E.push_back(Integer(Def("Flight.Instruments.VariometerAudio",Group::VarioAudio,"Flight","Instruments","Variometer audio","Controls the existing flight variometer tone volume.","Higher values make the tone more audible.","Lower values are quieter; zero silences the tone.","Off by default; adjust for comfort.","Audio presentation only; no aerodynamic effect.",Depth::Simple),Group::VarioAudio,[](const FStage& S){return S.VarioAudio;},[](FStage& S,int32 V){S.VarioAudio=V;},0,0,100,1,"%"));
     E.push_back(Bool(Def("Developer.Performance.FPS",Group::Diagnostic,"Developer","Performance","Engine FPS counter","Shows the existing live engine frame-rate counter.","On displays the counter.","Off keeps the view clean.","Off for ordinary play.","Small HUD cost; no benchmark.",Depth::Expert),Group::Diagnostic,[](const FStage& S){return S.FPS;},[](FStage& S,bool V){S.FPS=V;},false));
     qualityBool(Def("Graphics.Hardware.RayTracing",Group::Quality,"Graphics","Hardware lighting","Hardware rays","Selects the saved hardware ray-tracing master preference. Actual active engine tracing is read separately.","On requests hardware ray tracing after full restart.","Off requests conventional tracing after restart.","Off unless hardware tracing is desired.","Extra acceleration structures and GPU memory.",Depth::Simple),&FieldVideo::FQuality::Hardware); E.back().D.Activation=Timing::Restart; E.back().D.RequiredCapability="radiance.hardware-rays";
     qualityBool(Def("Graphics.Hardware.Lumen",Group::Quality,"Graphics","Hardware lighting","Hardware Lumen","Selects shared hardware Lumen acceleration. Both groups need High or better for combined coverage, but actual GI and reflections are independently active.","Hardware world lighting and reflections when supported.","Software Lumen or existing renderer path.","Use Hardware GI only when actual renderer supports it.","Can increase GPU and VRAM cost.",Depth::Advanced),&FieldVideo::FQuality::Lumen,TEXT("r.Lumen.HardwareRayTracing")); E.back().D.Activation=Timing::Restart; E.back().D.RequiredCapability="radiance.hardware-rays";
@@ -363,6 +372,8 @@ struct FNativeSettings::FImpl
             if(Pref->CanStoreMeasurements())C.insert("wayfinder.measurements");
             if(Pref->CanStoreGliderSteering())C.insert("kestrel.steering");
             if(Pref->CanStoreGliderHandling())C.insert("kestrel.handling");
+            if(Pref->CanStoreGliderVario())C.insert("kestrel.vario");
+            if(Pref->CanStoreGliderVarioAudio())C.insert("kestrel.vario-audio");
             if(Pref->CanWrite)
             {
                 C.insert("wayfinder.profile");
@@ -391,10 +402,11 @@ struct FNativeSettings::FImpl
         if(!LocalOwner())return false;
         switch(G)
         {
-        case Group::Profile:case Group::Steering:case Group::Handling:case Group::Diagnostic:
+        case Group::Profile:case Group::Steering:case Group::Handling:case Group::Vario:case Group::VarioAudio:case Group::Diagnostic:
             if(!ProfileOwner())return false;
             S.Profile=Pref->Options;S.MouseSteering=Pref->GliderMouseSteering;S.Center=Pref->GliderAutoCenter;
-            S.Smoothing=Pref->GliderSmoothing;S.FPS=Pref->ShowFPS;return true;
+            S.Smoothing=Pref->GliderSmoothing;S.FPS=Pref->ShowFPS;
+            S.Vario=Pref->ShowGliderVario;S.VarioAudio=Pref->GliderVarioAudio;return true;
         case Group::Measurement:
             if(!ProfileOwner())return false;S.Measurements=Pref->Measurements();return true;
         case Group::Quality:
@@ -514,6 +526,10 @@ struct FNativeSettings::FImpl
         }
         if(G==Group::Measurement&&(!Pref->CanStoreMeasurements()||!Next.Measurements.Valid()))
             return Result::Reject("Measurements record is invalid or protected; original is retained.");
+        if(G==Group::Vario&&!Pref->CanStoreGliderVario())
+            return Result::Reject("Variometer record is protected; original retained.");
+        if(G==Group::VarioAudio&&!Pref->CanStoreGliderVarioAudio())
+            return Result::Reject("Variometer audio record is protected; original retained.");
         if(G==Group::Scalability)
         {
             FScaleDriver Driver;if(!Driver.CanSaveGroups())return Result::Reject("Scalability is temporarily overridden.");
@@ -566,6 +582,10 @@ struct FNativeSettings::FImpl
                 if(!Pref->SetGliderMouseSteering(Next.MouseSteering))return Result::Reject("Glider steering file is protected or write failed.");break;
             case Group::Handling:
                 if(!Pref->SetGliderHandling(Next.Center,Next.Smoothing))return Result::Reject("Glider handling file is protected or write failed.");break;
+            case Group::Vario:
+                if(Pref->ShowGliderVario!=Next.Vario&&!Pref->ToggleGliderVario())return Result::Reject("Variometer preference protected or write failed.");break;
+            case Group::VarioAudio:
+                if(!Pref->SetGliderVarioAudio(Next.VarioAudio))return Result::Reject("Variometer audio preference protected or write failed.");break;
             case Group::Diagnostic:
                 if(Pref->ShowFPS!=Next.FPS&&!Pref->ToggleFPS())return Result::Reject("Counter preference write failed.");break;
             case Group::Quality:
@@ -593,6 +613,12 @@ struct FNativeSettings::FImpl
             const auto Current=Read(P.first,true);
             if(!Current||!SameValue(*Current,P.second))return Result::Reject("Native owner requested readback disagrees: "+P.first);
         }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        // Only actual attended Hanami transactions, after native owner requested readback.
+        if(!FApp::IsUnattended()&&WildwoodStudio::HanamiAttendedPreviewEnabled(PC->GetWorld())&&(G==Group::Vario||G==Group::VarioAudio)){
+            UE_LOG(LogTemp,Display,TEXT("COMPASS_HANAMI_PREF_WRITE group=%s actual_enabled=%d actual_audio=%d requested_readback=1 rollback=%d flight_claim=0"),G==Group::Vario?TEXT("variometer"):TEXT("audio"),int32(Pref->ShowGliderVario),Pref->GliderVarioAudio,int32(Rollback));
+        }
+#endif
         return Result::Success();
     }
 };
@@ -637,7 +663,7 @@ Result FNativeSettings::Register(Registry& Registry)const
 Adapters FNativeSettings::MakeAdapters()
 {
     Adapters A;
-    for(Group G:{Group::Profile,Group::Measurement,Group::Steering,Group::Handling,Group::Diagnostic,Group::Quality,Group::Scalability,Group::DisplaySafe,Group::DisplayRisk,Group::Input})
+    for(Group G:{Group::Profile,Group::Measurement,Group::Steering,Group::Handling,Group::Vario,Group::VarioAudio,Group::Diagnostic,Group::Quality,Group::Scalability,Group::DisplaySafe,Group::DisplayRisk,Group::Input})
     {
         Adapter V;
         V.Read=[this,G](const Id& Key)->std::optional<Value>{const auto* E=Impl->Find(Key);return E&&E->G==G?Impl->Read(Key,false):std::nullopt;};

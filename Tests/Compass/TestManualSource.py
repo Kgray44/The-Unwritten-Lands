@@ -7,7 +7,14 @@ menu=read("WayfinderMenu.cpp")
 route=read("CompassManualRoute.cpp")
 bridge=read("CompassManualServices.cpp")
 pages=read("CompassManualPages.cpp")
-assert menu.count('OpenCompassManual();')==2
+# Title/ordinary pause plus every independent landscape preview must use Compass.
+home=menu[menu.index('    case EFieldPage::Home:'):menu.index('    case EFieldPage::Settings:')]
+assert home.count('OpenCompassManual();')==5
+assert 'Show(EFieldPage::Settings)' not in home
+for preview in ('WildwoodStudio::Visiting', 'LanternHollow::Visiting', 'Site->LanternComparison', 'Site->FirstValley'):
+    start=home.index(preview)
+    end=home.index('            break;',start)
+    assert 'OpenCompassManual();' in home[start:end], preview
 assert menu.count('CompassOpen) return FReply::Unhandled()')>=4
 assert 'if(CompassOwnerPage&&Next==EFieldPage::Home){ResumeCompassManual();return;}' in menu
 assert 'if(!Saved){Menu->ResumeCompassManual();return;}' in menu
