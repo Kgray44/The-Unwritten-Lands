@@ -5,7 +5,7 @@ N=(R/'WildwoodStudio/StudioHanamiPreview02Native.cpp').read_text()
 U=(R/'UI/WayfinderStudioCoverageReview.cpp').read_text()
 class GeoTriageSource(unittest.TestCase):
  def test_exact_fixture_only_and_no_new_mask(self):
-  self.assertIn('TEXT("StudioHanamiPreview02GeoTriage")};',N)
+  self.assertIn('TEXT("StudioHanamiPreview02GeoTriage"),TEXT("StudioHanamiPreview02OpticalTriage")};',N)
   self.assertIn('!(bFixtureProfile&&Has(FixtureOnly))',N)
   self.assertIn('!bFixtureProfile||Requested!=Transformation||GroupMode!=TEXT("transformation")',N)
   self.assertIn('Contains(TEXT("-GeoTriage-"),ESearchCase::CaseSensitive)',N)

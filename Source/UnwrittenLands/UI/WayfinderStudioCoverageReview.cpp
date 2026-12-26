@@ -416,7 +416,9 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
                     const auto Expected=GroupedWalk==2?WildwoodStudio::HanamiPreview02::GroupPhase::Forest:WildwoodStudio::HanamiPreview02::GroupPhase::Field;
                     if(!WildwoodStudio::HanamiPreview02AdvanceGrouped(Expected,GFrameCounter))return Fail(TEXT("grouped survey phase handoff refused"));
                     if(WildwoodStudio::HanamiPreview02GroupPhase()!=WildwoodStudio::HanamiPreview02::GroupPhase::Done)return true;
-                    if(FParse::Param(Args,TEXT("StudioHanamiPreview02GeoTriage"))){
+                    if(FParse::Param(Args,TEXT("StudioHanamiPreview02OpticalTriage"))){
+                        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW02_OPTICAL_TRIAGE_PASS mask=%u single_world=1 forest_field=1 new_long_claim=0 new_geo_claim=0 owner_activation=0 release=0"),WildwoodStudio::HanamiPreview02Mask());
+                    }else if(FParse::Param(Args,TEXT("StudioHanamiPreview02GeoTriage"))){
                         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW02_GEO_TRIAGE_PASS mask=%u single_world=1 geography_forest_field=1 new_long_claim=0 owner_activation=0 release=0"),WildwoodStudio::HanamiPreview02Mask());
                     }else{
                         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW02_GROUP_PASS mask=%u single_world=1 actual_independent_routes=1 owner_activation=0 release=0"),WildwoodStudio::HanamiPreview02Mask());
