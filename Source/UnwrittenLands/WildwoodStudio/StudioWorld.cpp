@@ -559,15 +559,16 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
         // Actual registered seat roster after BuildTile, not source-plan count.
         // Exclude only exact Group.Field-tagged supplemental roots. Preserve
         // original crown/sward/ordinary stock IDs and report both counts.
-        if(unsigned(Tile->SeatedItems.Num())!=Tile->Instances)return false;
+        const auto RejectStock=[&](){WildwoodStudio::ForestArt::RetireTile(Owner,*Tile);Failed.Add(Key);return false;};
+        if(unsigned(Tile->SeatedItems.Num())!=Tile->Instances)return RejectStock();
         uint64 StockDigest=0;unsigned StockCount=0,FieldCount=0;TSet<uint64> StockIds;
         for(const auto& Actual:Tile->SeatedItems){
-            if(!Actual.Id||StockIds.Contains(Actual.Id)||!Actual.Component.IsValid()||!Actual.Component->IsRegistered())return false;
+            if(!Actual.Id||StockIds.Contains(Actual.Id)||!Actual.Component.IsValid()||!Actual.Component->IsRegistered())return RejectStock();
             StockIds.Add(Actual.Id);
             if(Actual.BroadFieldRoot){++FieldCount;continue;}
             StockDigest^=WildwoodStudio::ForestArt::Mix(Actual.Id);++StockCount;
         }
-        if(StockCount+FieldCount!=Tile->Instances||FieldCount!=Plan.HanamiFieldRoots)return false;
+        if(StockCount+FieldCount!=Tile->Instances||FieldCount!=Plan.HanamiFieldRoots)return RejectStock();
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW02_BASE_STOCK tile=%d,%d canopy=%d ordinary_sward=%u baseline_ids=%016llx field=%u total=%u actual_native=1"),Key.X,Key.Y,int32(Canopy),StockCount,StockDigest,FieldCount,Tile->Instances);
     }
     if(Run.Biome.Active()){
