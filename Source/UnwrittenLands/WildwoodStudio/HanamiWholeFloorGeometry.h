@@ -32,6 +32,7 @@ struct Sources {std::array<Field,unsigned(Role::Count)> Maps;bool GrassMaterialA
 struct Seat {
     bool Valid=false,Wet=false,Channel=false;
     double HeightM=0,NormalZ=1,Moisture=0,Canopy=0,Rock=0,Exposure=0,DepthM=0;
+    double MappedRegion=0,MappedGrass=0;
 };
 inline bool Dry(const Seat& s){return s.Valid&&!s.Wet&&!s.Channel&&s.DepthM<=.001&&s.NormalZ>=.70&&std::isfinite(s.HeightM+s.Moisture+s.Canopy+s.Rock+s.Exposure);}
 inline std::array<double,4> Weights(const Seat& s,bool grassAdmitted){
@@ -42,9 +43,29 @@ inline std::array<double,4> Weights(const Seat& s,bool grassAdmitted){
     const double soil=std::max(0.,1.-moss-leaves-grass);
     return {soil,leaves,moss,grass};
 }
+// Exact same hash/noise and gate as StudioHanamiMeadowSurface.py.
+inline double MeadowHash(int x,int y){
+    std::uint32_t h=std::uint32_t(x)*0x9e3779b9u+std::uint32_t(y)*0x85ebca6bu+0x61c88647u;
+    h^=h>>16;h*=0x7feb352du;h^=h>>15;h*=0x846ca68bu;h^=h>>16;
+    return double(h&0xffffffu)/16777215.;
+}
+inline double MeadowNoise(double x,double y,double scale){
+    x/=scale;y/=scale;const int i=int(std::floor(x)),j=int(std::floor(y));
+    const double a=Smooth(0.,1.,x-i),b=Smooth(0.,1.,y-j);
+    return Lerp(Lerp(MeadowHash(i,j),MeadowHash(i+1,j),a),Lerp(MeadowHash(i,j+1),MeadowHash(i+1,j+1),a),b);
+}
+inline double MeadowWeight(const Seat& h,double x,double y){
+    const double patch=.75*MeadowNoise(x+19.5,y-47.2,3.3)+.25*MeadowNoise(x-21.,y+7.,.9);
+    return .95*Smooth(.24,.62,h.MappedRegion)*Smooth(.20,.60,h.MappedGrass)*(1.-Smooth(.40,.78,h.Canopy))*
+        Smooth(.20,.48,h.Moisture)*(1.-Smooth(.22,.57,h.Rock))*(.70+.30*Smooth(.25,.58,patch));
+}
+inline std::array<double,4> GreenWeights(const Seat& h,double x,double y){
+    auto w=Weights(h,false);const double g=MeadowWeight(h,x,y);
+    for(unsigned i=0;i<3;++i)w[i]*=1.-g;w[3]=g;return w;
+}
 inline double Rise(const Sources& s,const Seat& h,unsigned tier,double edge,double x,double y){
     if(!Dry(h)||tier>2)return 0.;
-    const auto w=Weights(h,s.GrassMaterialAdmitted);double z=0.;
+    const auto w=s.GrassMaterialAdmitted?GreenWeights(h,x,y):Weights(h,false);double z=0.;
     const double blend=Smooth(0.,.30,edge); // same coarse signal at every tile edge
     for(unsigned k=0;k<w.size();++k){
         const auto& field=s.Maps[k];const double coarse=field.At(0,x,y),detail=field.At(tier,x,y);

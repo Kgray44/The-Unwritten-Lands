@@ -31,9 +31,11 @@ int main(int argc,char** argv){
     const auto wet=[&](double x,double y){auto h=plane(x,y);if(x>=1.5){h.Wet=true;h.DepthM=.1;}return h;};
     const auto shore=Build({0,0},1,s,wet);CheckPatch(shore);
     Check(shore.EnvelopeM2>0.&&shore.EnvelopeM2<8.&&shore.RejectedFaces>0,"actual wet region rejected");
-    auto open=plane(0.,0.);open.Canopy=.05;open.Exposure=.85;
+    auto open=plane(0.,0.);open.Canopy=.05;open.Exposure=.85;open.MappedRegion=1.;open.MappedGrass=1.;
     const double soil=Rise(s,open,2,.5,.37,.94);s.GrassMaterialAdmitted=true;
     Check(std::abs(soil-Rise(s,open,2,.5,.37,.94))>.00001,"actual Grass001 data changes only optional green role");s.GrassMaterialAdmitted=false;
+    const auto green=GreenWeights(open,.37,.94);Check(green[3]>.60&&std::abs(green[0]+green[1]+green[2]+green[3]-1.)<1.e-12,"exact mapped open grass gate and normalized geometry");
+    auto forest=open;forest.Canopy=1.;Check(GreenWeights(forest,.37,.94)[3]==0.,"shade grass zero");
     TerrainRecipe spec;spec.Version=RosewaterTerrainVersion;spec.Seed=UINT64_C(0x48414e414d493031);spec.HalfExtentM=256.;spec.CellM=4.;
     TerrainField field;AdaptiveMesh mesh;AdaptivePlan plan;PhysicalGroundRelief::Stats physical;
     Check(field.Build(spec)&&BuildStudioAdaptive(field,mesh,plan,StudioAdaptiveTriangleBudget,&physical),"actual primary shared physical relief terrain");

@@ -994,7 +994,7 @@ bool AIsland::BuildStudio()
         HydraulicRoles.UnsupportedFaceCount,HydraulicRoles.UnsupportedSteepAreaM2,HydraulicRoles.MaxRapidWidthM,HydraulicRoles.MaxRapidActualWidthM,HydraulicRoles.MaxRapidEdgeOvershootM,HydraulicRoles.MaxRapidCrossGrade,HydraulicRoles.MaxRapidGrade);
     const FIntPoint Key=TileAt(Run.SpawnM);
     if(Surface){const bool GroundLifeReady=Run.GroundLife.Begin(*this,SprayMaterial,*Surface);if((Run.GroundLife.Duff||Run.GroundLife.HanamiPetals.Requested)&&!GroundLifeReady)return false;}
-    if(!Run.PhotoRelief.Begin(*this,*ForestSoil)||!Run.WholeFloor.Begin(*this,*ForestSoil))return false;
+    if(!Run.PhotoRelief.Begin(*this,*ForestSoil)||!Run.WholeFloor.Begin(*this,*ForestSoil,Soil.Get()))return false;
     const double ArtStarted=FPlatformTime::Seconds();
     // Native assets in the arrival's nearest tiles must all be admitted. No
     // old procedural tree appears if the private palette failed.
@@ -1194,7 +1194,15 @@ void AIsland::AdvanceStudio(float Delta)
     if(Run.WholeFloor.Active&&Surface){
         const auto Sample=[&](double X,double Y){
             const auto Q=Run.Mesh.Query(X,Y);WildwoodStudio::WholeFloorGeometry::Seat H;
-            H.Valid=Q.Valid;H.Wet=Q.Wet;H.Channel=Q.Channel;H.HeightM=Q.HeightM;H.NormalZ=Q.NZ;H.Moisture=Q.Moisture;H.Canopy=Q.Canopy;H.Rock=Q.Rock;H.Exposure=Q.Exposure;H.DepthM=Q.DepthM;return H;
+            H.Valid=Q.Valid;H.Wet=Q.Wet;H.Channel=Q.Channel;H.HeightM=Q.HeightM;H.NormalZ=Q.NZ;H.Moisture=Q.Moisture;H.Canopy=Q.Canopy;H.Rock=Q.Rock;H.Exposure=Q.Exposure;H.DepthM=Q.DepthM;
+            if(Run.WholeFloor.Green&&H.Valid){
+                const auto* ParentSection=Surface->GetProcMeshSection(0);FVector2D Mapped;
+                if(!ParentSection||!WildwoodStudio::WholeFloorGeometry::ParentUV2(*ParentSection,unsigned(Q.Face),X,Y,Mapped)){
+                    H.Valid=false;Run.WholeFloor.Failed=true;return H;
+                }
+                H.MappedRegion=FMath::Clamp(Mapped.X,0.,1.);H.MappedGrass=FMath::Clamp(Mapped.Y,0.,1.);
+            }
+            return H;
         };
         if(!Run.WholeFloor.Advance(*this,*Surface,Local.X*.01,Local.Y*.01,Sample)){
             UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_WHOLE_FLOOR_FAIL actual tile admission"));FPlatformMisc::RequestExitWithStatus(false,1);return;

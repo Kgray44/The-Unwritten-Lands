@@ -235,8 +235,8 @@ inline bool ProjectEnabled(const UWorld* World)
     const bool CanonicalDiagnostic=FParse::Param(Args,TEXT("StudioHanamiCanonicalEye"));
     const bool MappedDiagnostic=FParse::Value(Args,TEXT("StudioHanamiMappedPigment="),MappedValue);
     const bool HabitatMosaic=FParse::Param(Args,TEXT("StudioHanamiHabitatMosaic")),HabitatDuff=FParse::Param(Args,TEXT("StudioHanamiHabitatDuff"));
-    FString MeadowValue;const bool MeadowSurface=FParse::Value(Args,TEXT("StudioHanamiMeadowSurface="),MeadowValue);
-    if((FParse::Param(Args,TEXT("StudioHanamiMeadowSurface"))&&!MeadowSurface)||(MeadowSurface&&(!HabitatMosaic||HabitatDuff||!MappedDiagnostic||(MeadowValue!=TEXT("control")&&MeadowValue!=TEXT("candidate")))))return false;
+    FString MeadowSurfaceValue;const bool MeadowSurface=FParse::Value(Args,TEXT("StudioHanamiMeadowSurface="),MeadowSurfaceValue);
+    if((FParse::Param(Args,TEXT("StudioHanamiMeadowSurface"))&&!MeadowSurface)||(MeadowSurface&&(!HabitatMosaic||HabitatDuff||!MappedDiagnostic||(MeadowSurfaceValue!=TEXT("control")&&MeadowSurfaceValue!=TEXT("candidate")))))return false;
     if(FParse::Value(Args,TEXT("StudioHanamiHabitatMosaic="),OpticalValue)||FParse::Value(Args,TEXT("StudioHanamiHabitatDuff="),OpticalValue)||(HabitatMosaic&&!MappedDiagnostic)||(HabitatDuff&&!HabitatMosaic))return false;
     if(FParse::Value(Args,TEXT("StudioHanamiCanonicalEye="),OpticalValue)||
        (FParse::Param(Args,TEXT("StudioHanamiMappedPigment"))&&!MappedDiagnostic))return false;
@@ -255,6 +255,9 @@ inline bool ProjectEnabled(const UWorld* World)
         return false;
 #endif
     }
+    const bool GreenWholeFloor=FParse::Param(Args,TEXT("StudioHanamiGreenWholeFloor"));
+    FString GreenWholeFloorValue;
+    if(FParse::Value(Args,TEXT("StudioHanamiGreenWholeFloor="),GreenWholeFloorValue))return false;
     FString WholeFloorValue;
     const bool WholeFloor=FParse::Value(Args,TEXT("StudioHanamiWholeFloorGeometry="),WholeFloorValue);
     if(FParse::Param(Args,TEXT("StudioHanamiWholeFloorGeometry"))&&!WholeFloor)return false;
@@ -269,6 +272,15 @@ inline bool ProjectEnabled(const UWorld* World)
         return false;
 #endif
     }
+    if(GreenWholeFloor){
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if(!WholeFloor||!MappedDiagnostic||MappedValue!=TEXT("candidate")||!HabitatMosaic||HabitatDuff||
+           !MeadowSurface||MeadowSurfaceValue!=TEXT("candidate")||!CanonicalDiagnostic||
+           !FPaths::GetCleanFilename(OpticalDir).Contains(TEXT("-GreenWholeFloor-")))return false;
+#else
+        return false;
+#endif
+    }
     FString PhysicalGroundValue;
     if(FParse::Value(Args,TEXT("StudioHanamiPhysicalGroundRelief="),PhysicalGroundValue))return false;
     if(FParse::Param(Args,TEXT("StudioHanamiPhysicalGroundRelief"))){
@@ -277,7 +289,7 @@ inline bool ProjectEnabled(const UWorld* World)
         if(!HanamiYoshinoCommandScope()||!HanamiMappedV7Requested()||HanamiAttendedPreviewRequested()||
            ReviewedV2Requested()||FParse::Param(Args,TEXT("StudioLocalPreviewV1"))||!FApp::IsUnattended()||
            !FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Param(Args,TEXT("StudioHanamiWalk"))||
-           !CanonicalDiagnostic||MappedDiagnostic||HabitatMosaic||HabitatDuff||HanamiCloverPocketRequested()||
+           !CanonicalDiagnostic||(!GreenWholeFloor&&(MappedDiagnostic||HabitatMosaic))||HabitatDuff||HanamiCloverPocketRequested()||
            !FParse::Value(Args,TEXT("UserDir="),ReliefDir)||!FPaths::GetCleanFilename(ReliefDir).Contains(TEXT("-PhysicalGroundRelief-"),ESearchCase::CaseSensitive))return false;
         for(const TCHAR* Flag:{TEXT("StudioHanamiThe8FloorWitness"),TEXT("StudioHanamiThe8CResearch"),TEXT("StudioHanamiSpringHabitatV8"),TEXT("StudioHanamiMeadowV9"),TEXT("StudioHanamiMeadowIrregular"),TEXT("StudioHanamiMeadowEcotone"),TEXT("StudioHanamiOpenMeadowWalk"),TEXT("StudioHanamiNaturalPassageTrial"),TEXT("StudioHanamiIndyAdultTrial"),TEXT("StudioHanamiGeographySurvey"),TEXT("StudioHanamiPetalGroundTrial"),TEXT("StudioYoungGrowthTrial"),TEXT("StudioHanamiAsyncLongWalk")})if(FParse::Param(Args,Flag))return false;
 #else
@@ -351,7 +363,7 @@ inline bool LocalPreviewCommandScope()
 #if UE_BUILD_DEVELOPMENT
     if(PveGapSurveyRequested()||OakCohortRequested()||HanamiYoshinoRequested())return false;
     const TCHAR* NewArgs=FCommandLine::Get();FString NewValue;
-    for(const TCHAR* Flag:{TEXT("StudioHanamiDecorativeCloverPocketTrial"),TEXT("StudioYoungGrowthTrial"),TEXT("StudioHanamiCloverSiteSurvey"),TEXT("StudioHanamiUnderstoryGuildTrial"),TEXT("StudioHanamiBeachRoseTrial"),TEXT("StudioHanamiFrameAttribution"),TEXT("StudioHanamiMappedPigment"),TEXT("StudioHanamiCanonicalEye"),TEXT("StudioHanamiHabitatMosaic"),TEXT("StudioHanamiHabitatDuff"),TEXT("StudioHanamiPhysicalGroundRelief"),TEXT("StudioHanamiMeadowSurface"),TEXT("StudioHanamiBroadField")})
+    for(const TCHAR* Flag:{TEXT("StudioHanamiDecorativeCloverPocketTrial"),TEXT("StudioYoungGrowthTrial"),TEXT("StudioHanamiCloverSiteSurvey"),TEXT("StudioHanamiUnderstoryGuildTrial"),TEXT("StudioHanamiBeachRoseTrial"),TEXT("StudioHanamiFrameAttribution"),TEXT("StudioHanamiMappedPigment"),TEXT("StudioHanamiCanonicalEye"),TEXT("StudioHanamiHabitatMosaic"),TEXT("StudioHanamiHabitatDuff"),TEXT("StudioHanamiPhysicalGroundRelief"),TEXT("StudioHanamiMeadowSurface"),TEXT("StudioHanamiGreenWholeFloor"),TEXT("StudioHanamiBroadField")})
         if(FParse::Param(NewArgs,Flag)||FParse::Value(NewArgs,*(FString(Flag)+TEXT("=")),NewValue))return false;
     if(HanamiAttendedPreviewRequested()||RiverRockDryRequested()||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiMeadowEcotone")))return false;
     if(FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiSourceStudy")))return false;
