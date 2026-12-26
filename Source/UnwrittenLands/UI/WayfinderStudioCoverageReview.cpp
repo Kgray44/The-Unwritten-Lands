@@ -1518,7 +1518,8 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         static int32 WaveStage=0,WaveShots=0,WaveBaseline=0;
         static double WaveDeadline=0.,WaveNext=0.,WaveEpoch=-1.;
         static uint64 WaveRequestFrame=0;static int64 WavePriorBytes=-1;
-        static FString WavePending,WavePreviousBuffer;static TWeakObjectPtr<ACameraActor> WaveCamera;
+        static FString WavePending,WaveMaskPending,WavePreviousBuffer;static TWeakObjectPtr<ACameraActor> WaveCamera;
+        static uint64 WaveMaskFrame=0;static int64 WaveMaskBytes=-1;
         static bool WaveMoveLease=false,WaveBufferLease=false;
         auto* WaveViewport=GetWorld()->GetGameViewport();auto* WaveBuffer=IConsoleManager::Get().FindConsoleVariable(TEXT("r.BufferVisualizationTarget"));
         const auto WaveClean=[&](){
@@ -1589,14 +1590,38 @@ bool AWayfinderHUD::StudioCoverageStep(float)
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_MAPPED_WAVE_WET_POLYGON station=%d pixels=%.6f,%.6f;%.6f,%.6f;%.6f,%.6f;%.6f,%.6f actual_camera=1 actual_water_patch=1 release=0"),
                     I,Poly[0].X,Poly[0].Y,Poly[1].X,Poly[1].Y,Poly[2].X,Poly[2].Y,Poly[3].X,Poly[3].Y);
             }
-            WMapped::State.Enabled=true;
-            UE_LOG(LogTemp,Display,TEXT("STUDIO_MAPPED_WAVE_ENABLE clock=%.6f actual_dry_camera=1 actual_world_owner=1 fixed_geometry=1 release=0"),Server);
-            WaveStage=3;return true;
+            WaveBuffer->Set(TEXT("ShadingModel"),ECVF_SetByCode);WaveViewport->SetViewMode(VMI_VisualizeBuffer);WaveStage=5;return true;
+        }
+        if(WaveStage==5||WaveStage==6){
+            const bool StartMask=WaveStage==5;
+            const auto* Show=WaveViewport->GetEngineShowFlags();
+            if(!Show||!Show->VisualizeBuffer||WaveViewport->GetCurrentBufferVisualizationMode()!=FName(TEXT("ShadingModel")))return true;
+            if(WaveMaskPending.IsEmpty()){
+                WaveMaskPending=FPaths::ProjectSavedDir()/TEXT("Screenshots")/(StartMask?TEXT("MappedWaveMaskStart.png"):TEXT("MappedWaveMaskEnd.png"));
+                if(IFileManager::Get().FileExists(*WaveMaskPending))return WaveHold(TEXT("mapped wave fresh actual water mask required"));
+                WaveMaskFrame=GFrameCounter;WaveMaskBytes=-1;FScreenshotRequest::RequestScreenshot(WaveMaskPending,false,false);
+                if(!FScreenshotRequest::IsScreenshotRequested())return WaveHold(TEXT("mapped wave native water class mask request refused"));
+                return true;
+            }
+            const int64 ActualBytes=IFileManager::Get().FileSize(*WaveMaskPending);
+            if(FScreenshotRequest::IsScreenshotRequested()||ActualBytes<=0||ActualBytes!=WaveMaskBytes){WaveMaskBytes=ActualBytes;return true;}
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_MAPPED_WAVE_MASK stage=%s clock=%.6f request_frame=%llu complete_frame=%llu bytes=%lld selector=ShadingModel actual_view=1"),
+                StartMask?TEXT("Start"):TEXT("End"),Server,WaveMaskFrame,uint64(GFrameCounter),ActualBytes);
+            WaveMaskPending.Empty();
+            if(StartMask){
+                if(WaveSelector==TEXT("Lit"))WaveViewport->SetViewMode(VMI_Lit);
+                else{WaveBuffer->Set(*WaveSelector,ECVF_SetByCode);WaveViewport->SetViewMode(VMI_VisualizeBuffer);}
+                WMapped::State.Enabled=true;
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_MAPPED_WAVE_ENABLE clock=%.6f actual_dry_camera=1 actual_world_owner=1 fixed_geometry=1 release=0"),Server);
+                WaveStage=3;return true;
+            }
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_MAPPED_WAVE_PASS shots=%d baseline=%d clock=%.6f actual_station_series=1 actual_gpu_mid=1 actual_water_masks=2 actual_visual_acceptance=0 new_long_claim=0 new_geo_claim=0 owner=0 release=0"),WaveShots,WaveBaseline,Server);
+            WaveClean();FPlatformMisc::RequestExit(false);return false;
         }
         if(!WavePending.IsEmpty()){
             const int64 ActualBytes=IFileManager::Get().FileSize(*WavePending);
             if(FScreenshotRequest::IsScreenshotRequested()||ActualBytes<=0||ActualBytes!=WavePriorBytes){WavePriorBytes=ActualBytes;return true;}
-            UE_LOG(LogTemp,Display,TEXT("STUDIO_MAPPED_WAVE_FRAME_COMPLETE index=%d request_frame=%llu complete_frame=%llu bytes=%lld"),WaveShots-1,WaveRequestFrame,uint64(GFrameCounter),ActualBytes);
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_MAPPED_WAVE_FRAME_COMPLETE index=%d request_frame=%llu complete_frame=%llu bytes=%lld clock=%.6f"),WaveShots-1,WaveRequestFrame,uint64(GFrameCounter),ActualBytes,Server);
             WavePending.Empty();WavePriorBytes=-1;
         }
         const double Spin=WMapped::Spinup(Server);
@@ -1614,9 +1639,9 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         }
         if(WaveEpoch>=0.&&Server>=WaveEpoch+24.){
             if(!Site->StudioGroundTextureReadback(TEXT("WaterGustSeriesEnd"),true)||WaveShots<48||WaveBaseline<8)return WaveHold(TEXT("mapped wave actual full raster/owner station series incomplete"));
-            UE_LOG(LogTemp,Display,TEXT("STUDIO_MAPPED_WAVE_PASS shots=%d baseline=%d clock=%.6f actual_station_series=1 actual_gpu_mid=1 actual_visual_acceptance=0 new_long_claim=0 new_geo_claim=0 owner=0 release=0"),WaveShots,WaveBaseline,Server);
-            WaveClean();FPlatformMisc::RequestExit(false);return false;
+            WaveBuffer->Set(TEXT("ShadingModel"),ECVF_SetByCode);WaveViewport->SetViewMode(VMI_VisualizeBuffer);WaveStage=6;return true;
         }
+        if(WaveShots>=160)return WaveHold(TEXT("mapped wave bounded actual screenshot roster exceeded"));
         if(Server<WaveNext)return true;
         if(WaveStage==3&&Spin<57.)return true;
         // Native viewport's actual projected wet stations; no inferred screen mask.
