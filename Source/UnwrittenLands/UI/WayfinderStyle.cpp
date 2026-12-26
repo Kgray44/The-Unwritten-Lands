@@ -637,19 +637,28 @@ void SWayfinderMenu::Compose()
         // zero child scale (Slate text layout ensure). Reserve actual columns
         // and keep provenance text readable without layout scaling.
         const bool MaterialRow=Page==EFieldPage::MaterialPractice;
-        const TSharedRef<SWidget> Label=SAssignNew(Name, STextBlock).Font(Type("Regular",MaterialRow ? 15 : 18))
+        const bool HanamiOwnerRow=Page==EFieldPage::Valleys&&WildwoodStudio::HanamiPreview04Owner()&&Row.Label==TEXT("Hanami");
+        const TSharedRef<SWidget> Label=SAssignNew(Name, STextBlock).Font(Type(HanamiOwnerRow ? "Bold" : "Regular",MaterialRow ? 15 : 18))
             .Text(FText::FromString(Row.Label)).ColorAndOpacity(Row.Execute ? Ivory : Muted)
-            .WrapTextAt(MaterialRow ? 192.f : 0.f).ToolTipText(FText::FromString(Row.Label));
+            .WrapTextAt(MaterialRow ? 192.f : 0.f).AutoWrapText(HanamiOwnerRow).ToolTipText(FText::FromString(Row.Label));
         TSharedRef<SWidget> LabelCell=Label;
-        if (!MaterialRow)
+        if (!MaterialRow&&!HanamiOwnerRow)
             LabelCell=SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
                 .HAlign(HAlign_Left)[Label];
         const TSharedRef<SWidget> Value=SAssignNew(ValueWidget, STextBlock).Font(Type("Regular",MaterialRow ? 12 : 13))
             .Text(FText::FromString(Row.Value)).ColorAndOpacity(Muted)
-            .WrapTextAt(MaterialRow ? 172.f : 0.f).ToolTipText(FText::FromString(Row.Value));
+            .WrapTextAt(MaterialRow ? 172.f : 0.f).AutoWrapText(HanamiOwnerRow).ToolTipText(FText::FromString(Row.Value));
         TSharedRef<SWidget> ValueCell=Value;
         if (MaterialRow)
             ValueCell=SNew(SBox).WidthOverride(178.f).VAlign(VAlign_Center)[Value];
+        if(HanamiOwnerRow){
+            // Full row width, normal readable title, secondary descriptor in
+            // its own line. No per-label scale box or competing AutoWidth value.
+            LabelCell=SNew(SVerticalBox)
+                +SVerticalBox::Slot().AutoHeight()[Label]
+                +SVerticalBox::Slot().AutoHeight().Padding(0,2,0,0)[Value];
+            ValueCell=SNullWidget::NullWidget;
+        }
         const bool Section=(Page==EFieldPage::Home && (Row.Label==TEXT("Settings") || Row.Label==TEXT("Journey Together"))) ||
             (Page==EFieldPage::Journal && Row.Label==TEXT("Save this spot"));
         Book->AddSlot().AutoHeight().Padding(0,Section ? 12.f : 0.f,0,0)

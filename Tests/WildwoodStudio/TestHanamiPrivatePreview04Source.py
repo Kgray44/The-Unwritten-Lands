@@ -25,5 +25,5 @@ class Preview04(unittest.TestCase):
  def test_exclusive_url_and_genuine_smoke(self):
   self.assertIn("HanamiPreview04Owner()&&World->URL.HasOption(HanamiPreview04Option)",text("StudioRoute.h"))
   self.assertIn("HanamiPreview04Owner()||WildwoodStudio::HanamiPreview04Smoke()", (R/"Keybinds.cpp").read_text(encoding="utf-8").replace("!WildwoodStudio::","WildwoodStudio::"))
-  self.assertIn("Hanami - Rosewater Feedback Preview 04",(R/"UI/WayfinderMenu.cpp").read_text(encoding="utf-8"))
+  self.assertIn('HanamiPreview04Owner()?TEXT("Hanami")',(R/"UI/WayfinderMenu.cpp").read_text(encoding="utf-8"))
 if __name__=="__main__":unittest.main()
