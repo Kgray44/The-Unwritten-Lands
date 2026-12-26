@@ -411,7 +411,11 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
                     const auto Expected=GroupedWalk==2?WildwoodStudio::HanamiPreview02::GroupPhase::Forest:WildwoodStudio::HanamiPreview02::GroupPhase::Field;
                     if(!WildwoodStudio::HanamiPreview02AdvanceGrouped(Expected,GFrameCounter))return Fail(TEXT("grouped survey phase handoff refused"));
                     if(WildwoodStudio::HanamiPreview02GroupPhase()!=WildwoodStudio::HanamiPreview02::GroupPhase::Done)return true;
-                    UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW02_GROUP_PASS mask=%u single_world=1 actual_independent_routes=1 owner_activation=0 release=0"),WildwoodStudio::HanamiPreview02Mask());
+                    if(FParse::Param(Args,TEXT("StudioHanamiPreview02GeoTriage"))){
+                        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW02_GEO_TRIAGE_PASS mask=%u single_world=1 geography_forest_field=1 new_long_claim=0 owner_activation=0 release=0"),WildwoodStudio::HanamiPreview02Mask());
+                    }else{
+                        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW02_GROUP_PASS mask=%u single_world=1 actual_independent_routes=1 owner_activation=0 release=0"),WildwoodStudio::HanamiPreview02Mask());
+                    }
                 }
                 FPlatformMisc::RequestExit(false);return false;}
             SetStage(CanonicalEye?7:2);return true;
@@ -1480,8 +1484,8 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         return StudioCloverPositiveSiteStep(*this,PC,Walker,Site,Now,Fail,GameKey,Grounded,DryCorridor);
     }
     const auto PreviewGroupPhase=WildwoodStudio::HanamiPreview02GroupPhase();
+    if(PreviewGroupPhase!=WildwoodStudio::HanamiPreview02::GroupPhase::None&&!WildwoodStudio::HanamiPreview02StartGrouped(GFrameCounter))return Fail(TEXT("grouped native fixture owner refused"));
     if(PreviewGroupPhase!=WildwoodStudio::HanamiPreview02::GroupPhase::None&&PreviewGroupPhase!=WildwoodStudio::HanamiPreview02::GroupPhase::Geography){
-        if(!WildwoodStudio::HanamiPreview02StartGrouped(GFrameCounter))return Fail(TEXT("grouped native fixture owner refused"));
         if(PreviewGroupPhase==WildwoodStudio::HanamiPreview02::GroupPhase::Long)
             return StudioMixedHanamiWalkStep(*this,Args,PC,Walker,Site,Now,true,false,true,Fail,GameKey,Grounded,DryCorridor,1);
         if(PreviewGroupPhase==WildwoodStudio::HanamiPreview02::GroupPhase::Forest)
