@@ -2,6 +2,7 @@
 #include "GroundContact.h"
 #include "GroundTwigGeometry.h"
 #include "GroundContactWitness.h"
+#include "../../WildwoodStudio/StudioVegetationMotionLaw.h"
 #include "ProceduralMeshComponent.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -26,12 +27,14 @@ struct FGroundContact
         bool Broken() const {return Left.IsValid() && Right.IsValid();}
         bool Rooted{},Petal{},Dense{};
         FVector Heel=FVector::ZeroVector,LeanAxis=FVector::RightVector;
-        double PeakHeelError{},PeakBend{};
+        double PeakHeelError{},PeakBend{},ReverseBend{};
+        WildwoodStudio::VegetationMotion::Contact RootImpulse{};
+        WildwoodStudio::VegetationMotion::V2 RootWorldM{};
     };
     TArray<Entry> Active,Resting;
     static constexpr int MaxResting=4;
     unsigned Serial{};
-    bool Audit{},Studio{};
+    bool Audit{},Studio{},RootRecoveryStudy{};
     // Optional private Hanami consumer of the same sole/pool. No second tick.
     using PetalGroup=UHierarchicalInstancedStaticMeshComponent;
     TFunction<bool(PetalGroup*,int32)> PetalCanMove;
@@ -153,13 +156,14 @@ struct FGroundContact
                 FQuat(FVector::RightVector,.7*GroundContact::Arc(T)*E.Motion.Turn);
             if (E.Rooted)
             {
-                const double Angle=E.Motion.Turn*GroundContact::Bend(T);
+                const double Angle=E.Motion.Turn*(E.RootImpulse.Id?WildwoodStudio::VegetationMotion::RootRecoveryVisual(E.RootImpulse,E.RootWorldM,E.Age):GroundContact::Bend(T));
                 const auto Bend=FQuat(E.LeanAxis,Angle)*E.Start.GetRotation();
                 FTransform Flex(Bend,E.Start.GetLocation(),E.Start.GetScale3D());
                 Flex.AddToTranslation(E.Start.TransformPosition(E.Heel)-Flex.TransformPosition(E.Heel));
                 P->SetWorldTransform(Flex);
                 E.PeakHeelError=FMath::Max(E.PeakHeelError,FVector::Dist(P->GetComponentTransform().TransformPosition(E.Heel),E.Start.TransformPosition(E.Heel)));
-                E.PeakBend=FMath::Max(E.PeakBend,Angle);
+                E.PeakBend=FMath::Max(E.PeakBend,Angle); E.ReverseBend=FMath::Min(E.ReverseBend,Angle);
+                if(E.RootImpulse.Id&&Audit&&T>=1.)UE_LOG(LogTemp,Display,TEXT("STUDIO_ROOT_DAMPED_RECOVERY index=%d actual_heel_error_cm=%.8f positive_rad=%.6f reverse_rad=%.6f end_rad=%.6f actual_proxy=1 optical_pending=1"),E.Index,E.PeakHeelError,E.PeakBend,E.ReverseBend,Angle);
                 if (Audit && T>=1.) UE_LOG(LogTemp,Display,TEXT("GROUND_WITNESS_ROOT_RECOVER index=%d heel_error_cm=%.8f peak_bend_rad=%.6f end_bend_rad=%.6f"),E.Index,E.PeakHeelError,E.PeakBend,Angle);
             }
             else if (E.Broken())
@@ -192,12 +196,19 @@ struct FGroundContact
                     double Wet,double Rain,double Depth,double Time,
                     const TArray<UHierarchicalInstancedStaticMeshComponent*>* CandidateGroups=nullptr,bool StudioAudit=false,double LooseDamp=-1.,const PetalSeatQuery* PetalSeat=nullptr,const PetalSeatQuery* DenseSeat=nullptr)
     {
-        if (Active.Num()>=GroundContact::MaxMoving || Depth>0. || (Speed<65. && Landing<140.) || Island.GetNetMode()!=NM_Standalone) return 0;
+        if (Active.Num()>=GroundContact::MaxMoving || Depth>0. || (Speed<65. && Landing<140.) || Island.GetNetMode()!=NM_Standalone) {
+            if(RootRecoveryStudy&&StudioAudit)UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_CONTACT_OPPORTUNITY blocked=1 active=%d speed=%.3f landing=%.3f depth=%.6f"),Active.Num(),Speed,Landing,Depth);
+            return 0;
+        }
         Studio=CandidateGroups!=nullptr;Audit=StudioAudit||Witness::Enabled(Island.GetWorld());
         TInlineComponentArray<UHierarchicalInstancedStaticMeshComponent*> Groups;
         if(CandidateGroups)Groups.Append(*CandidateGroups);else Island.GetComponents(Groups);
         struct Choice {UHierarchicalInstancedStaticMeshComponent* G; int32 Index; unsigned Code; FTransform Pose; double D2; bool Rooted,Petal,Dense; FVector Heel;};
         TArray<Choice,TInlineAllocator<2>> Best;
+        // Census only: never promote a distant/nonphysical target or change
+        // the existing nearest-two policy to force a role into the witness.
+        unsigned Eligible[4]={},Admitted[4]={},WetPetalGroups=0;
+        const auto Classify=[](bool Rooted,bool Petal,unsigned Code){return Rooted?0u:Petal?1u:(Code==407||Code==408)?2u:3u;};
         for (auto* G:Groups)
         {
             if (!G || !G->IsRegistered() || !G->IsVisible() || G->bHiddenInGame || !G->GetStaticMesh() || G->IsQueryCollisionEnabled() || G->IsAsyncBuilding()) continue;
@@ -205,7 +216,8 @@ struct FGroundContact
             const bool Petal=G->ComponentHasTag(TEXT("GroundContactPetal"));
             const bool Dense=G->ComponentHasTag(TEXT("GroundContactDenseLitter"));
             if(Dense&&(!Studio||Rooted||Petal||!DenseSeat||!DenseSettled))continue;
-            if(Petal&&(!Studio||Rooted||!PetalSeat||!PetalCanMove||!PetalSettled||GroundContact::PetalPlan(Speed,Landing,LooseDamp>=0.?LooseDamp:Wet,Rain,Depth,.5).Duration<=0.))continue;
+            if(Petal&&(!Studio||Rooted||!PetalSeat||!PetalCanMove||!PetalSettled))continue;
+            if(Petal&&GroundContact::PetalPlan(Speed,Landing,LooseDamp>=0.?LooseDamp:Wet,Rain,Depth,.5).Duration<=0.){if(RootRecoveryStudy)++WetPetalGroups;continue;}
             if (!Rooted&&!Petal&&!G->ComponentHasTag(TEXT("GroundContactLitter"))) continue;
             unsigned Code=Rooted ? 503u : 0u;
             for (const FName Tag:G->ComponentTags)
@@ -229,6 +241,7 @@ struct FGroundContact
                 const FVector D=T.TransformPosition(ContactHeel)-Point;
                 const double Radius=Rooted?53.:(Petal?20.:27.);
                 if (FMath::Abs(D.Z)>(Rooted ? 22.:13.) || D.SizeSquared2D()>Radius*Radius) continue;
+                if(RootRecoveryStudy)++Eligible[Classify(Rooted,Petal,Code)];
                 const double D2=D.SizeSquared()+(Rooted ? 64.:0.);
                 if (Best.Num()<GroundContact::MaxPerPlant) Best.Add({G,Index,Code,T,D2,Rooted,Petal,Dense,ContactHeel});
                 else if (D2>Best.Last().D2) continue;
@@ -280,6 +293,12 @@ struct FGroundContact
             Entry Move;
             Move.Group=C.G; Move.Index=C.Index; Move.Start=C.Pose; Move.End=End; Move.Motion=Motion;
             Move.Rooted=C.Rooted;Move.Petal=C.Petal;Move.Dense=C.Dense;Move.Heel=C.Heel;
+            if(RootRecoveryStudy&&Studio&&C.Rooted){
+                const FVector Unit=Direction.GetSafeNormal2D(),Root=C.Pose.TransformPosition(C.Heel);
+                Move.RootImpulse={{Point.X*.01,Point.Y*.01},{Unit.X,Unit.Y},Time,.53,1.,uint64(Serial)};
+                Move.RootWorldM={Root.X*.01,Root.Y*.01};
+                Move.Motion.Duration=WildwoodStudio::VegetationMotion::RootRecoveryDurationS;
+            }
             Move.LeanAxis=FVector::CrossProduct(FVector::UpVector,Direction.GetSafeNormal2D()).GetSafeNormal();
             int InFlight=0;
             for (const auto& E:Active) InFlight+=int(E.Broken());
@@ -317,6 +336,7 @@ struct FGroundContact
             FTransform Hidden=C.Pose; Hidden.SetScale3D(FVector::ZeroVector);
             if (!C.G->UpdateInstanceTransform(C.Index,Hidden,true,true,true)) {Finish(Move,false); continue;}
             Active.Add(MoveTemp(Move));
+            if(RootRecoveryStudy)++Admitted[Classify(C.Rooted,C.Petal,C.Code)];
             Snaps+=unsigned(Broken);
             if(C.Dense)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_DENSE_LITTER_SOLE group_id=%u index=%d code=%u native_support=1 shared_contact_pool=1 optical_motion=0"),C.G->GetUniqueID(),C.Index,C.Code);
             if(C.Petal)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PETAL_SOLE_ADMITTED group_id=%u index=%d distance_cm=%.6f lift_cm=%.6f wet=%.6f rain=%.6f native_support=1 shared_contact_pool=1 optical_motion=0"),C.G->GetUniqueID(),C.Index,Motion.Distance,Motion.Height,EffectiveWet,Rain);
@@ -330,6 +350,7 @@ struct FGroundContact
             }
             if (Audit) UE_LOG(LogTemp,Display,TEXT("GROUND_WITNESS_MOVE index=%d code=%u mesh=%s speed=%.3f landing=%.3f wet=%.3f rain=%.3f distance=%.3f lift=%.3f broken=%d pieces=%d active=%d resting=%d rooted=%d"),C.Index,C.Code,*C.G->GetStaticMesh()->GetPathName(),Speed,Landing,EffectiveWet,Rain,Motion.Distance,Motion.Height,int(Broken),Broken?2:1,Active.Num(),Resting.Num(),int(C.Rooted));
         }
+        if(RootRecoveryStudy&&StudioAudit)UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_CONTACT_OPPORTUNITY blocked=0 rooted=%u petal=%u twig=%u other=%u admitted_rooted=%u admitted_petal=%u admitted_twig=%u admitted_other=%u wet_or_load_petal_groups=%u active=%d existing_pool=1 nearest_two=1 visual_pending=1"),Eligible[0],Eligible[1],Eligible[2],Eligible[3],Admitted[0],Admitted[1],Admitted[2],Admitted[3],WetPetalGroups,Active.Num());
         return Snaps;
     }
 };

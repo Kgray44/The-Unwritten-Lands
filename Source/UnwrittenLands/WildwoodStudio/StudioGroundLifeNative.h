@@ -70,6 +70,11 @@ struct FStudioGroundLife
 #else
         Drifts=false;
 #endif
+        // Explicit future separately admitted study. Central profile allowlist
+        // is still required before this raw switch can reach the live owner.
+        const bool ContactStudyRequested=FParse::Param(Line,TEXT("StudioHanamiGroundContactStudy"));
+        if(ContactStudyRequested&&(!Audit||!HanamiPreview02GroupedScope()||!HanamiPreview02ArtOverhaul()||!FPaths::GetCleanFilename(UserDir).Contains(TEXT("-GroundContactStudy-"))))return false;
+        Contact.RootRecoveryStudy=ContactStudyRequested&&Audit;
         Aprons.Enabled=HanamiPreview02FloorAssemblies();
         HanamiDuff=FParse::Param(Line,TEXT("StudioHanamiHabitatDuff"));
         int32 MappedArm=-1;if(HanamiDuff&&(!HanamiMappedPigmentScope(Line,MappedArm)||MappedArm!=1||!Audit))return false;
@@ -214,7 +219,7 @@ struct FStudioGroundLife
     }
     void End()
     {
-        Aprons.End(Contact);Contact.Release();Contact.PetalCanMove=nullptr;Contact.PetalSettled=nullptr;Contact.DenseSettled=nullptr;HanamiPetals.End();
+        Aprons.End(Contact);Contact.Release();Contact.PetalCanMove=nullptr;Contact.PetalSettled=nullptr;Contact.DenseSettled=nullptr;Contact.RootRecoveryStudy=false;HanamiPetals.End();
         for(auto& Pair:LitterGroups)for(auto& Entry:Pair.Value)if(auto* G=Entry.Get())Destroy(G);
         LitterGroups.Reset();Palette.Reset();if(auto* P=Dust.Get())Destroy(P);Dust.Reset();Observer.Reset();
         if(Audit)UE_LOG(LogTemp,Display,TEXT("STUDIO_LIFE_END active=%d resting=%d tiles=%d dust_owner=%d"),Contact.Active.Num(),Contact.Resting.Num(),LitterGroups.Num(),int32(Dust.IsValid()));
