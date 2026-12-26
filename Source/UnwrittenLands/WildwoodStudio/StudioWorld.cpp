@@ -1223,6 +1223,7 @@ bool AIsland::BuildStudio()
     }
     const bool ArtWater=WildwoodStudio::HanamiPreview02ArtOverhaul();
     if(WildwoodStudio::HanamiArtWater::DielectricRequested()&&!ArtWater)return false;
+    if(WildwoodStudio::HanamiArtWater::FreshwaterScatteringRequested()&&(!ArtWater||!WildwoodStudio::HanamiArtWater::DielectricRequested()))return false;
     if(ArtWater&&(WaterOpticsV1Trial||WaterOpticsV2Trial||WaterOpticsV3Trial||WaterLocalAirTrial||WaterWaveActionGpuTrial||!WildwoodStudio::HanamiArtWater::ExactSource()))return false;
     const bool WaterOpticsTrial=ArtWater||WaterOpticsV1Trial||WaterOpticsV2Trial||WaterOpticsV3Trial||WaterLocalAirTrial;
     const auto ClearFilmArm=WildwoodStudio::WaterClearFilm::Requested(GetWorld(),HasAuthority());
