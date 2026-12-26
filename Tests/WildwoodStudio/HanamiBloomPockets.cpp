@@ -50,7 +50,7 @@ int main(int argc,char** argv){
     a.First={pt(walk.Approach),pt(walk.Grove),pt(walk.Bank),pt(walk.WetReach),pt(walk.Meadow),true,true,false,false,false};
     a.IslandCrown=pt(layout.IslandCrown);a.Ridge=pt(layout.Ridge);a.ActualIslandDry=H::Dry(source(a.IslandCrown.X,a.IslandCrown.Y));a.ActualRidgeDry=H::Dry(source(a.Ridge.X,a.Ridge.Y));
     const auto outlet=layout.Local(layout.OutletSill.X,layout.OutletSill.Y);
-    for(double d:{6.,-6.,9.,-9.,12.,-12.}){const auto point=layout.World(outlet.X+d,outlet.Y);const auto q=source(point.X,point.Y);if(H::Dry(q)){a.OutletBank={point.X,point.Y,q.HeightM};a.ActualOutletDry=true;break;}}
+    for(double d:{6.,-6.,9.,-9.,12.,-12.}){const auto point=layout.World(outlet.X+d,outlet.Y);const auto bankSite=source(point.X,point.Y);if(H::Dry(bankSite)){a.OutletBank={point.X,point.Y,bankSite.HeightM};a.ActualOutletDry=true;break;}}
     const auto recipe=H::AuthorRosewaterInteriorCohorts(spec,a,layout,source);Check(recipe&&recipe->Name=="rosewater-hollow-v7","exact V7 source");
     BiomePopulation::Frozen biome;Check(biome.Begin(*recipe,spec,H::YoshinoLineage,true),"actual named habitat");
     AdaptiveMesh mesh;AdaptivePlan plan;Check(BuildStudioAdaptive(field,mesh,plan),"actual unchanged shared terrain");
@@ -61,8 +61,8 @@ int main(int argc,char** argv){
     for(const auto& point:{walk.Approach,walk.Grove,walk.Bank}){
         const int tx=int(std::floor(point.X/16.)),ty=int(std::floor(point.Y/16.));
         for(int dy=-1;dy<=1;++dy)for(int dx=-1;dx<=1;++dx){
-            const int a=tx+dx,b=ty+dy;if(!visited.insert({a,b}).second)continue;
-            const auto p=B::PlanPockets(a,b,actual,sample,clear);Verify(p,a,b);
+            const int tileX=tx+dx,tileY=ty+dy;if(!visited.insert({tileX,tileY}).second)continue;
+            const auto p=B::PlanPockets(tileX,tileY,actual,sample,clear);Verify(p,tileX,tileY);
             std::map<std::uint64_t,double> pocketArea;
             for(const auto& t:p.Tokens){Check(ids.insert(t.Id).second&&B::Dry(sample(t.X,t.Y)),"actual mapped unique dry source token");if(t.Core){++cores;pocketArea[t.Pocket]+=B::SourceProjectedM2[t.Variant];}}
             for(const auto& row:pocketArea)maxLocal=std::max(maxLocal,row.second/B::NominalPocketM2);
