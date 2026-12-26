@@ -1,5 +1,6 @@
 #pragma once
 #include "AuthoredGrassFamily.h"
+#include <cstddef>
 namespace WildwoodStudio::HanamiWildGrass {
 namespace A=ForestArt;namespace G=Ecology::AuthoredGrassFamily;namespace O=Ecology::BermudaOrganicBeds;
 inline constexpr unsigned MaxUnits=1280,MaxRoots=32000,MaxFallback=1200000,MaxSource=12000000,PerTileUnits=128,PerTileRoots=3555,PerTileFallback=100000,PerTileSource=1250000;
@@ -8,8 +9,11 @@ inline constexpr unsigned MaxUnits=1280,MaxRoots=32000,MaxFallback=1200000,MaxSo
 inline constexpr double MinBurial=.003,MaxBurial=.033,MinEmergence=.006,Seam=.005;
 struct Source{G::Source Data;std::vector<G::Root> Emergence;unsigned Fallback=0;};
 struct Budget{unsigned Units=0,Roots=0,Fallback=0,Source=0;};
+inline constexpr Budget StableNear{96,2000,95000,850000},StableMedium{24,850,19000,240000};
+inline constexpr unsigned DenseAnchorMax=8,DensePerAnchor=12;
+inline constexpr double DenseRadiusM=1.1;
 struct Seat {G::Seat Pose;unsigned SourceIndex=0;};
-struct Plan{std::vector<Seat> Seats;Budget Cost;unsigned Considered=0,HabitatRejected=0,Obstacles=0,FitRejected=0,SpacingRejected=0,BudgetRejected=0,EligibleCells=0;double SourceProjection=0.,EligibleM2=0.;};
+struct Plan{std::vector<Seat> Seats;Budget Cost;unsigned Considered=0,HabitatRejected=0,Obstacles=0,FitRejected=0,SpacingRejected=0,BudgetRejected=0,EligibleCells=0;double SourceProjection=0.,EligibleM2=0.;unsigned DenseAnchors=0,DenseUnits=0;double DenseProjection=0.;};
 inline bool Valid(const Source& S){if(!G::TrialEligible(S.Data)||S.Data.NativeHeightM<.35||S.Data.NativeHeightM>.66||S.Emergence.size()!=S.Data.Roots.size()||!S.Fallback||S.Fallback>S.Data.NativeTriangles)return false;for(std::size_t I=0;I<S.Emergence.size();++I){const auto& B=S.Data.Roots[I];const auto& E=S.Emergence[I];if(!G::FiniteRoot(E)||std::abs(E.Z-B.Z-.055)>.00001)return false;}return true;}
 inline bool Spend(Budget& Used,const Budget& Limit,const Source& S){if(Used.Units>=Limit.Units||Used.Roots>Limit.Roots||Used.Fallback>Limit.Fallback||Used.Source>Limit.Source||S.Data.Roots.size()>Limit.Roots-Used.Roots||S.Fallback>Limit.Fallback-Used.Fallback||S.Data.NativeTriangles>Limit.Source-Used.Source)return false;++Used.Units;Used.Roots+=unsigned(S.Data.Roots.size());Used.Fallback+=S.Fallback;Used.Source+=S.Data.NativeTriangles;return true;}
 inline double Density(const A::Site& H,double Light,double Slow){
@@ -22,28 +26,52 @@ struct Basis{double UX=0.,UY=0.,UZ=0.,VX=0.,VY=0.,VZ=0.,NX=0.,NY=0.,NZ=1.;bool V
 inline Basis Frame(const A::Site& H,double Yaw){const double L=std::sqrt(H.NormalX*H.NormalX+H.NormalY*H.NormalY+H.NormalZ*H.NormalZ);if(!std::isfinite(L)||L<.99||L>1.01)return {};Basis B;B.NX=H.NormalX/L;B.NY=H.NormalY/L;B.NZ=H.NormalZ/L;const double C=std::cos(Yaw),S=std::sin(Yaw),D=C*B.NX+S*B.NY,U=std::sqrt((C-D*B.NX)*(C-D*B.NX)+(S-D*B.NY)*(S-D*B.NY)+D*D*B.NZ*B.NZ);if(U<.9)return {};B.UX=(C-D*B.NX)/U;B.UY=(S-D*B.NY)/U;B.UZ=-D*B.NZ/U;B.VX=B.NY*B.UZ-B.NZ*B.UY;B.VY=B.NZ*B.UX-B.NX*B.UZ;B.VZ=B.NX*B.UY-B.NY*B.UX;B.Valid=true;return B;}
 inline G::Root Offset(const Basis& B,const G::Root& R){return {B.UX*R.X+B.VX*R.Y+B.NX*R.Z,B.UY*R.X+B.VY*R.Y+B.NY*R.Z,B.UZ*R.X+B.VZ*R.Y+B.NZ*R.Z};}
 template<class Sample,class Light,class Foot,class Heel>
-Plan Build(int TX,int TY,std::uint64_t Seed,const std::vector<Source>& Sources,Budget Limit,const Sample& Query,const Light& Sun,const Foot& Clear,const Heel& RootClear){
+Plan Build(int TX,int TY,std::uint64_t Seed,const std::vector<Source>& Sources,Budget Limit,const Sample& Query,const Light& Sun,const Foot& Clear,const Heel& RootClear,bool StablePrefix=false){
  Plan Out;if(Sources.size()!=6)return Out;for(const auto& S:Sources)if(!Valid(S))return Out;
  const double X0=TX*A::TileM,Y0=TY*A::TileM;O::RootIndex Across;
  // Per-metre cells distribute the budget throughout eligible ground first,
  // then infill in a second offset pass. No selected rectangular sod patches.
- struct C{std::uint64_t Id;double X,Y,Yaw;unsigned Pass;};std::vector<C> Sites;Sites.reserve(1024);
+ struct C{std::uint64_t Id;double X,Y,Yaw;unsigned Pass;};
+ struct Anchor{C At;double Weight;};
+ std::vector<C> Sites;Sites.reserve(1024);std::vector<Anchor> Anchors;bool InfillBuilt=false;
  for(unsigned Pass=0;Pass<3;++Pass)for(int Y=0;Y<16;++Y)for(int X=0;X<16;++X){
   const auto K=A::Key(TX*16+X,TY*16+Y,Seed,0x83ba6210ull+Pass);const double DX=(Pass==0?.20:Pass==1?.72:.48)+.39*(A::Unit(K^1ull)-.5),DY=(Pass==0?.25:Pass==1?.74:.49)+.39*(A::Unit(K^2ull)-.5);
   Sites.push_back({K?K:1ull,X0+X+DX,Y0+Y+DY,2.*A::Pi*A::Unit(K^3ull),Pass});
  }
  std::sort(Sites.begin(),Sites.end(),[](const C& L,const C& R){return L.Pass!=R.Pass?L.Pass<R.Pass:L.Id<R.Id;});
- for(const auto& C0:Sites){
-  if(Out.Cost.Units>=Limit.Units)break;++Out.Considered;const auto H=Query(C0.X,C0.Y);const double Light0=Sun(C0.X,C0.Y,H),Slow=A::Region(C0.X,C0.Y,12.,Seed,0x83ba6211ull),Weight=Density(H,Light0,Slow);
+ for(std::size_t Cursor=0;Cursor<Sites.size();++Cursor){
+  if(Out.Cost.Units>=Limit.Units)break;
+  // The first 24 accepted wide seats are a fixed world-stable prefix. Only
+  // then prioritize natural infill around genuinely high-weight open anchors.
+  // Medium and near use identical source selection, not budget-dependent variants.
+  if(StablePrefix&&!InfillBuilt&&(Out.Cost.Units>=StableMedium.Units||Sites[Cursor].Pass!=0)){
+   InfillBuilt=true;
+   std::sort(Anchors.begin(),Anchors.end(),[](const Anchor& L,const Anchor& R){return L.Weight!=R.Weight?L.Weight>R.Weight:L.At.Id<R.At.Id;});
+   if(Anchors.size()>DenseAnchorMax)Anchors.resize(DenseAnchorMax);Out.DenseAnchors=unsigned(Anchors.size());
+   std::vector<C> Dense;Dense.reserve(Anchors.size()*DensePerAnchor);
+   // Interleave world-fixed rings across anchors; nonrectangular, native size,
+   // no duplicate physics, height or source scale changes. Every point still
+   // passes the original habitat, clearances, exact blade root and emergence.
+   for(unsigned J=0;J<DensePerAnchor;++J)for(const auto& A0:Anchors){
+    const auto K=A::Mix(A0.At.Id^A::Mix(0x83ba6220ull+J));
+    const double Theta=A0.At.Yaw+2.399963229728653*J+.32*(A::Unit(K^7ull)-.5);
+    const double Rad=.28+(DenseRadiusM-.28)*std::sqrt(double(J+1)/DensePerAnchor);
+    const double X=A0.At.X+Rad*std::cos(Theta),Y=A0.At.Y+Rad*std::sin(Theta);
+    if(X>=X0&&X<X0+A::TileM&&Y>=Y0&&Y<Y0+A::TileM)Dense.push_back({K?K:1ull,X,Y,2.*A::Pi*A::Unit(K^3ull),3});
+   }
+   Sites.insert(Sites.begin()+static_cast<std::ptrdiff_t>(Cursor),Dense.begin(),Dense.end());
+  }
+  const C C0=Sites[Cursor];
+  ++Out.Considered;const auto H=Query(C0.X,C0.Y);const double Light0=Sun(C0.X,C0.Y,H),Slow=A::Region(C0.X,C0.Y,12.,Seed,0x83ba6211ull),Weight=Density(H,Light0,Slow);
   if(C0.Pass==0&&Weight>0.){++Out.EligibleCells;Out.EligibleM2+=Weight;}
-  if(Weight<=0.||A::Unit(C0.Id^4ull)>Weight*(C0.Pass==0?1.:C0.Pass==1?.82:.55)){++Out.HabitatRejected;continue;}
+  if(Weight<=0.||A::Unit(C0.Id^4ull)>Weight*(C0.Pass==0?1.:C0.Pass==1?.82:C0.Pass==3?1.:.55)){++Out.HabitatRejected;continue;}
   const auto B=Frame(H,C0.Yaw);if(!B.Valid){++Out.FitRejected;continue;}
   std::array<unsigned,6> Order{{0,1,2,3,4,5}};
   // Height varies gradually with light. All six original forms remain at
   // exact authored scale, no noise-tint, no crop, no synthesized geometry.
   const double Target=.35+.28*A::Smooth(std::clamp((Light0-.38)/.50,0.,1.));
   std::sort(Order.begin(),Order.end(),[&](unsigned L,unsigned R){const auto Score=[&](unsigned I){return std::abs(Sources[I].Data.NativeHeightM-Target)+.13*A::Unit(C0.Id^A::Mix(I));};return Score(L)!=Score(R)?Score(L)<Score(R):L<R;});
-  for(unsigned I:Order){const auto& S=Sources[I];if(!G::Suitable(S.Data,H,Light0,Slow))continue;Budget Next=Out.Cost;if(!Spend(Next,Limit,S)){++Out.BudgetRejected;continue;}
+  for(unsigned I:Order){const auto& S=Sources[I];if(!G::Suitable(S.Data,H,Light0,Slow))continue;Budget Next=Out.Cost;if(!Spend(Next,StablePrefix?StableNear:Limit,S)){++Out.BudgetRejected;continue;}
    if(!Clear(C0.X,C0.Y,S.Data.NativeRadiusM)){++Out.Obstacles;continue;}
    double Low=-1.e20,High=1.e20;bool Fits=true;std::vector<O::Point> Roots;Roots.reserve(S.Data.Roots.size());
    for(std::size_t J=0;J<S.Data.Roots.size();++J){const auto R=Offset(B,S.Data.Roots[J]),E=Offset(B,S.Emergence[J]);const double X=C0.X+R.X,Y=C0.Y+R.Y,EX=C0.X+E.X,EY=C0.Y+E.Y;
@@ -57,7 +85,10 @@ Plan Build(int TX,int TY,std::uint64_t Seed,const std::vector<Source>& Sources,B
    }
    if(!Fits||!std::isfinite(Low+High)||Low>High){++Out.FitRejected;continue;}
    if(!Across.Clears(Roots)){++Out.SpacingRejected;continue;}
+   if(StablePrefix){Budget Actual=Out.Cost;if(!Spend(Actual,Limit,S))return Out;}
    Across.Add(Roots);Out.Cost=Next;Out.SourceProjection+=S.Data.ProjectedUnionM2;
+   if(C0.Pass==3){++Out.DenseUnits;Out.DenseProjection+=S.Data.ProjectedUnionM2;}
+   if(StablePrefix&&!InfillBuilt&&C0.Pass==0&&Weight>=.60)Anchors.push_back({C0,Weight});
    Out.Seats.push_back({{C0.Id,S.Data.Id,C0.X,C0.Y,(Low+High)*.5,C0.Yaw,0.,S.Data.ProjectedUnionM2,S.Data.NativeTriangles,unsigned(Roots.size()),B.NX,B.NY,B.NZ},I});break;
   }
  }

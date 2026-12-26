@@ -16,6 +16,11 @@ class WildGrass(unittest.TestCase):
   self.assertIn("const auto K=Key+FIntPoint(X,Y);if(K.X< -16||K.X>=16||K.Y< -16||K.Y>=16)continue;const auto* N=S.Near.Find(K);",C)
   self.assertIn("if(!N||!C){Complete=false;continue;}",C)
   self.assertIn("if(!Complete)continue;",C)
+ def test_opt_in_stable_prefix_and_complete_visible_ring(self):
+  for t in ('StudioHanamiWildGrassSettledPrefix','(Medium||S.SettledPrefix)?2:1','S.Dirty.Contains(K)','T->Near!=(Distance(K,Focus)<=1)','gpu_visible_verified=0','eligible_samples_are_prefix=1','registered_not_gpu_visible=1'):
+   self.assertIn(t,C)
+  for t in ('StablePrefix?StableNear:Limit','if(!Spend(Actual,Limit,S))return Out;','Out.Cost.Units>=StableMedium.Units','Weight>=.60','DenseAnchorMax=8,DensePerAnchor=12','Across.Clears(Roots)'):
+   self.assertIn(t,P)
  def test_source_and_fallback_budgets(self):
   self.assertIn("MaxRoots=32000,MaxFallback=1200000,MaxSource=12000000",P)
   self.assertIn("actual_registered=1 optical=0",C)
