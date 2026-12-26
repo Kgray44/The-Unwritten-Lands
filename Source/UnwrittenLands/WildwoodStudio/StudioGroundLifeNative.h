@@ -5,6 +5,7 @@
 #include "StudioGroundLife.h"
 #include "StudioHanamiPetalGroundNative.h"
 #include "StudioDuffBedsScope.h"
+#include "StudioHanamiSpringFloorScope.h"
 #include "ForestArtNative.h"
 #include "../Verdant/Zephyr/GroundContactUE.h"
 #include "../Character/ExplorerMotion.h"
@@ -41,7 +42,7 @@ struct FStudioGroundLife
     FVector LastPosition=FVector::ZeroVector;
     double LastTime=-1.,FallSpeed=0.;
     int32 LastSerial=0;
-    bool Audit=false,Drifts=false,Duff=false;
+    bool Audit=false,Drifts=false,Duff=false,HanamiDuff=false;
     static constexpr unsigned Codes[]={404,405,407,408,409};
 
     static void Destroy(UActorComponent* Component){if(Component){if(auto* Owner=Component->GetOwner())Owner->RemoveInstanceComponent(Component);Component->DestroyComponent();}}
@@ -62,8 +63,10 @@ struct FStudioGroundLife
 #else
         Drifts=false;
 #endif
-        Duff=FParse::Param(Line,TEXT("StudioDuffBedsGeometry"));
-        if(Duff&&!DuffBedsScope(Line))return false;
+        HanamiDuff=FParse::Param(Line,TEXT("StudioHanamiHabitatDuff"));
+        int32 MappedArm=-1;if(HanamiDuff&&(!HanamiMappedPigmentScope(Line,MappedArm)||MappedArm!=1||!Audit))return false;
+        Duff=FParse::Param(Line,TEXT("StudioDuffBedsGeometry"))||HanamiDuff;
+        if(Duff&&!HanamiDuff&&!DuffBedsScope(Line))return false;
         TArray<unsigned> Required;
         for(unsigned Code:Codes)Required.Add(Code);
         if(Duff)for(unsigned Code:GroundLife::DuffCodes)Required.Add(Code);
@@ -104,7 +107,7 @@ struct FStudioGroundLife
         auto Items=GroundLife::Plan(Seed,Key.X,Key.Y,Query,ClearFootprint);
         const auto Drift=Drifts?GroundLife::AppendDrifts(Seed,Key.X,Key.Y,Query,ClearFootprint,Shelters,Items):GroundLife::DriftPlan{};
         const auto OrdinaryPlanned=Items.size();
-        const unsigned DuffPlanned=Duff?GroundLife::AppendDuffBeds(Seed,Key.X,Key.Y,Query,ClearDuff,Items):0;
+        const unsigned DuffPlanned=Duff?GroundLife::AppendDuffBeds(Seed,Key.X,Key.Y,Query,ClearDuff,Items,HanamiDuff):0;
         TMap<unsigned,TArray<FTransform>> ByCode;
         TMap<unsigned,TArray<GroundLife::Litter>> ByCodeItems;
         const auto Frame=Surface.GetComponentTransform();
@@ -168,6 +171,7 @@ struct FStudioGroundLife
         }
         if(Drifts)UE_LOG(LogTemp,Display,TEXT("STUDIO_LITTER_DRIFT_TILE tile=%d,%d requested=%u planned=%u rejected=%u actual=%u original_planned=%llu actual_total=%u cap=96"),Key.X,Key.Y,Drift.Requested,Drift.Accepted,Drift.Rejected,ActualDrift,uint64(OrdinaryPlanned-Drift.Accepted),Total);
         if(Audit)UE_LOG(LogTemp,Display,TEXT("STUDIO_LIFE_TILE tile=%d,%d count=%u planned=%llu"),Key.X,Key.Y,Total,uint64(OrdinaryPlanned));
+        if(HanamiDuff)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_HABITAT_DUFF_TILE tile=%d,%d planned=%u actual=%u cap=%u dry_mapped=1 mixed_broadleaf_prior=1 cherry_leaf_claim=0 release=0"),Key.X,Key.Y,DuffPlanned,ActualDuff,GroundLife::DuffTileCap);
         if(Duff){UE_LOG(LogTemp,Display,TEXT("STUDIO_DUFF_TILE tile=%d,%d planned=%u actual=%u cap=%u"),Key.X,Key.Y,DuffPlanned,ActualDuff,GroundLife::DuffTileCap);}
     }
 
