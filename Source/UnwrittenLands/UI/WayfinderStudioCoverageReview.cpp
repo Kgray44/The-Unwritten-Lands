@@ -774,6 +774,12 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     static WildwoodStudio::FStudioCaptureReadiness CaptureReady;static bool WideDiagnosticsDone=false,ResidentReseated=false;static int32 MatchedNeighborStage=0;static double MatchedLowHalf=0.;static FVector2D MatchedNeighborM;static int32 Region=0;static AIsland::FStudioCoveragePoint Anchor,FirstAnchor;
     static TArray<FVector2D> Chosen;static TArray<double> Wall,Gpu,Game;
     static uint64 PriorFrame=0,ResidentFrame=0;static double PriorWall=0.,StageDeadline=0.;
+    // Only disposable typed geography: retain the exact existing cadence samples,
+    // but defer per-frame attribution output until sampling is finished.
+    struct FGeoFrameWitness{uint64 Frame,Previous;double WallMs,DeltaMs,CaptureAgeMs;uint32 GameActive,GameWait,RenderActive,RenderWait,RHI,Swap,Gpu;bool CapturePending;};
+    static TArray<FGeoFrameWitness> GeoFrameWitness;
+    static uint64 GeoWideRequestFrame=0;static double GeoWideRequestWall=0.;
+    const bool GeoFrameWitnessScope=WildwoodStudio::HanamiPreview02GroupedScope();
     static FVector LocalWalkStart=FVector::ZeroVector,GroundWalkStart=FVector::ZeroVector,WindCamera=FVector::ZeroVector;
     static FKey SideKey=EKeys::D;
     static FRotator WindRotation=FRotator::ZeroRotator;
@@ -912,6 +918,10 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             HabitatPending=CapturePath;HabitatPendingLabel=FString(Names[Region])+Suffix;HabitatPendingFrame=GFrameCounter;HabitatPendingBytes=-1;
         }
         FScreenshotRequest::RequestScreenshot(CapturePath,!BufferDebug&&!SurfaceReadback,false);
+        if(GeoFrameWitnessScope&&FCString::Strcmp(Suffix,TEXT("Wide"))==0){
+            GeoWideRequestFrame=GFrameCounter;GeoWideRequestWall=FPlatformTime::Seconds();
+            GeoFrameWitness.Reset(180);
+        }
     };
     const auto Grounded=[&](){const auto Read=Site->SampleEnvironment(Walker->GetActorLocation());return Walker->GetCharacterMovement()->IsMovingOnGround()&&Read.bValid&&!Read.Water.Valid;};
     if(WildwoodStudio::PveGapSurveyRequested())
@@ -2802,6 +2812,9 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             Game.Add(FApp::GetDeltaTime()*1000.);
             const uint32 Cycle=GDynamicRHI?RHIGetGPUFrameCycles(0):0;
             if(Cycle)Gpu.Add(FPlatformTime::ToMilliseconds(Cycle));
+            if(GeoFrameWitnessScope&&GeoFrameWitness.Num()<180){
+                GeoFrameWitness.Add(FGeoFrameWitness{Frame,PriorFrame,(Now-PriorWall)*1000.,FApp::GetDeltaTime()*1000.,GeoWideRequestWall>0.?(Now-GeoWideRequestWall)*1000.:-1.,GGameThreadTime,GGameThreadWaitTime,GRenderThreadTime,GRenderThreadWaitTime,GRHIThreadTime,GSwapBufferTime,Cycle,FScreenshotRequest::IsScreenshotRequested()});
+            }
         }else if(PriorFrame)++Drop;
         PriorFrame=Frame;PriorWall=Now;
         if(Wall.Num()<180)return true;
@@ -2814,6 +2827,17 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             Names[Region],Count,Drop,1000.*Count/Sum,1000.*TailCount/Tail,Wall[Count*95/100],Wall[Count*99/100],Game[Game.Num()/2],Gpu.IsEmpty()?-1.:Gpu[Gpu.Num()/2],Gpu.Num(),
             static_cast<unsigned long long>(Host.UsedPhysical),static_cast<unsigned long long>(Host.AvailablePhysical),
             static_cast<unsigned long long>(Mem.StreamingMemorySize),static_cast<unsigned long long>(Mem.NonStreamingMemorySize),static_cast<long long>(Mem.DedicatedVideoMemory),static_cast<long long>(Mem.TotalGraphicsMemory));
+        if(GeoFrameWitnessScope){
+            // Same exact wall intervals as the summary above. Latest published
+            // engine counters are context only, not a same-frame GPU attribution.
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_FRAME_WITNESS scene=%s rows=%d summary_rows=%d screenshot_request_frame=%llu first_frame=%llu last_frame=%llu counters_latest=1 deferred=1"),Names[Region],GeoFrameWitness.Num(),Count,GeoWideRequestFrame,GeoFrameWitness.IsEmpty()?uint64(0):GeoFrameWitness[0].Frame,Frame);
+            GeoFrameWitness.Sort([](const FGeoFrameWitness& A,const FGeoFrameWitness& B){return A.WallMs>B.WallMs;});
+            for(int32 Rank=0;Rank<GeoFrameWitness.Num();++Rank){
+                const auto& S=GeoFrameWitness[Rank];if(Rank>=2&&S.WallMs<25.)break;
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_FRAME_TAIL scene=%s rank=%d frame=%llu previous=%llu wall_ms=%.6f engine_dt_ms=%.6f capture_age_ms=%.6f capture_pending=%d game_latest_ms=%.6f game_wait_latest_ms=%.6f render_latest_ms=%.6f render_wait_latest_ms=%.6f rhi_latest_ms=%.6f swap_latest_ms=%.6f gpu_latest_ms=%.6f"),Names[Region],Rank,S.Frame,S.Previous,S.WallMs,S.DeltaMs,S.CaptureAgeMs,int32(S.CapturePending),FPlatformTime::ToMilliseconds(S.GameActive),FPlatformTime::ToMilliseconds(S.GameWait),FPlatformTime::ToMilliseconds(S.RenderActive),FPlatformTime::ToMilliseconds(S.RenderWait),FPlatformTime::ToMilliseconds(S.RHI),FPlatformTime::ToMilliseconds(S.Swap),FPlatformTime::ToMilliseconds(S.Gpu));
+            }
+            GeoFrameWitness.Reset();GeoWideRequestFrame=0;GeoWideRequestWall=0.;
+        }
         Wall.Reset();Game.Reset();Gpu.Reset();PriorFrame=0;PriorWall=0.;Drop=0;
         Tap(EKeys::C);PC->SetControlRotation(FRotator(-58,Anchor.LookYaw,0));Next(1.);break;
     }
