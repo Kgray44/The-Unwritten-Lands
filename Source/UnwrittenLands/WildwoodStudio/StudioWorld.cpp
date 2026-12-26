@@ -1479,7 +1479,7 @@ bool AIsland::BuildStudio()
     // One mapped ecology sample per 4m lattice node, not per fine vertex.
     // This is authored habitat potential, never measured visible canopy.
     constexpr int32 PigmentGrid=129;
-    TArray<FVector2D> PigmentSamples,LitterSamples,MapLitterUV,FarSamples,MapFarUV;int32 PigmentDryNodes=0,PigmentPositiveVertices=0;
+    TArray<FVector2D> PigmentSamples,LitterSamples,MapLitterUV,FarSamples,MapFarUV;TArray<double> CanopySamples;int32 PigmentDryNodes=0,PigmentPositiveVertices=0;
     FString SubstrateValue;const bool RawSubstrateRequested=FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPreview02TerrainSubstrate="),SubstrateValue);
     const bool RichSubstrate=WildwoodStudio::HanamiPreview02RichVisual();
     if(RichSubstrate&&RawSubstrateRequested)return false;
@@ -1492,6 +1492,10 @@ bool AIsland::BuildStudio()
     if(SubstrateRequested&&ContinuityArm!=3)return false;
     const bool ArtOpenSubstrate=WildwoodStudio::HanamiArtOpenSubstrateNative::Requested();
     if(ArtOpenSubstrate&&(!SubstrateRequested||SubstrateArm!=1||ContinuityArm!=3))return false;
+    const bool CoherentOpen=ArtOpenSubstrate&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02ArtCoherentOpenSubstrate"));
+    if(FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02ArtCoherentOpenSubstrate"))&&!CoherentOpen)return false;
+    int32 CanopyChangedNodes=0;double CanopyPriorSum=0.,CanopyAlignedSum=0.,MeadowPriorSum=0.;
+    if(CoherentOpen)CanopySamples.SetNum(PigmentGrid*PigmentGrid);
     if(ContinuityArm>=0){FarSamples.SetNum(PigmentGrid*PigmentGrid);MapFarUV.Reserve(Count);}
     const int32 FarSubstrateArm=WildwoodStudio::HanamiFarSubstrateArm(FCommandLine::Get());
     const int32 LitterCoatArm=WildwoodStudio::HanamiLitterCoatArm(FCommandLine::Get());
@@ -1528,12 +1532,20 @@ bool AIsland::BuildStudio()
                 if(!SubstrateRole.Valid)return false;
                 if(SubstrateArm==1)FarData=FVector2D(SubstrateRole.Meadow,SubstrateRole.Woodland);
                 if(ArtOpenSubstrate){const WildwoodStudio::HanamiTerrainSubstrate::Site MeadowSite{Dry,Mapped,Contact.Moisture,Contact.RockPotential,Contact.NormalZ,Contact.Slope,Contact.DrainageDistanceM,Mapped?Site.CanopyPotential:Contact.CanopyPotential,Mapped?Site.Biome.Grass:0.,Mapped?Site.Biome.Litter:0.};FarData.X=WildwoodStudio::HanamiArtOpenSubstrate::Meadow(MeadowSite);}
+                double MaterialCanopy=Mapped?Site.CanopyPotential:Contact.CanopyPotential;
+                if(CoherentOpen){
+                    const WildwoodStudio::HanamiTerrainSubstrate::Site GroundSite{Dry,Mapped,Contact.Moisture,Contact.RockPotential,Contact.NormalZ,Contact.Slope,Contact.DrainageDistanceM,MaterialCanopy,Mapped?Site.Biome.Grass:0.,Mapped?Site.Biome.Litter:0.};
+                    const auto Cover=WildwoodStudio::HanamiArtOpenSubstrate::Coherent(GroundSite,Mapped?Site.Biome.Density:0.,Mapped?Site.Biome.Closure:0.);
+                    if(!Cover.Valid)return false;
+                    CanopySamples[Y*PigmentGrid+X]=Dry&&Mapped?Cover.Canopy:Contact.CanopyPotential;
+                    if(Dry&&Mapped){CanopyChangedNodes+=FMath::Abs(MaterialCanopy-Cover.Canopy)>.01;CanopyPriorSum+=MaterialCanopy;CanopyAlignedSum+=Cover.Canopy;MeadowPriorSum+=FarData.X;MaterialCanopy=Cover.Canopy;FarData=FVector2D(Cover.Meadow,Cover.Woodland);if(LitterCoatArm>=0)LitterData.Y=MaterialCanopy;}
+                }
                 if(WildwoodStudio::HanamiPreview02ArtOverhaul()&&Dry&&Mapped){
                     // Material-only broadleaf mantle in physically dry rooted
                     // woodland. Actual terrain slope/normal and rock gate,
                     // including dry bank land; no wet mesh or bare cliff paint.
                     const auto S=[](double A,double B,double X){const double T=FMath::Clamp((X-A)/(B-A),0.,1.);return T*T*(3.-2.*T);};
-                    const double Wood=(1.-S(.40,.66,Contact.Slope))*S(.83,.94,Contact.NormalZ)*(1.-S(.35,.70,Contact.RockPotential))*S(.20,.50,Site.CanopyPotential)*(1.-S(.60,.88,Site.Biome.Grass))*(.70+.30*S(.15,.50,Contact.Moisture));
+                    const double Wood=(1.-S(.40,.66,Contact.Slope))*S(.83,.94,Contact.NormalZ)*(1.-S(.35,.70,Contact.RockPotential))*S(.20,.50,MaterialCanopy)*(1.-S(.60,.88,Site.Biome.Grass))*(.70+.30*S(.15,.50,Contact.Moisture));
                     FarData.Y=FMath::Max(FarData.Y,FMath::Clamp(Wood,0.,1.));
                 }
                 if(Dry){++PhysDryNodes;SubstrateUnmappedDry+=!Mapped;MeadowSum+=FarData.X;ForestSum+=FarData.Y;MeadowQuarter+=FarData.X>=.25;MeadowHalf+=FarData.X>=.5;ForestQuarter+=FarData.Y>=.25;ForestHalf+=FarData.Y>=.5;}
@@ -1547,9 +1559,11 @@ bool AIsland::BuildStudio()
         const double MX=Run.Mesh.X(V),MY=Run.Mesh.Y(V);
         Pos.Emplace(MX*100.,MY*100.,double(V.HeightM)*100.);
         UV.Emplace(MX*.5,MY*.5);Metres.Emplace(MX,MY);
+        double MaterialCanopy=V.Canopy;
         if(MappedPigmentArm>=0){
             const double GX=FMath::Clamp((MX+256.)*.25,0.,128.),GY=FMath::Clamp((MY+256.)*.25,0.,128.);
             const int32 IX=FMath::Min(127,FMath::FloorToInt(GX)),IY=FMath::Min(127,FMath::FloorToInt(GY));
+            if(CoherentOpen&&!V.Channel&&V.WaterM<=V.HeightM+.001f){const auto CanopyAt=[&](int32 J){return FMath::Lerp(CanopySamples[J*PigmentGrid+IX],CanopySamples[J*PigmentGrid+IX+1],GX-IX);};MaterialCanopy=FMath::Clamp(FMath::Lerp(CanopyAt(IY),CanopyAt(IY+1),GY-IY),0.,1.);}
             const auto LerpAt=[&](int32 Y){return FMath::Lerp(PigmentSamples[Y*PigmentGrid+IX],PigmentSamples[Y*PigmentGrid+IX+1],GX-IX);};
             const FVector2D Pigment=V.Channel||V.WaterM>V.HeightM+.001f?FVector2D::ZeroVector:FMath::Lerp(LerpAt(IY),LerpAt(IY+1),GY-IY);
             if(Pigment.X>.01)++PigmentPositiveVertices;
@@ -1562,7 +1576,7 @@ bool AIsland::BuildStudio()
                 MapFarUV.Add(FarUV);}
         }
         // Original scan material receives authored neutral vertex color; only our explicit layered trial consumes ecology RGBA.
-        Colors.Add(LayeredGround?FLinearColor(V.Moisture,V.Canopy,V.Rock,V.Exposure):FLinearColor::White);
+        Colors.Add(LayeredGround?FLinearColor(V.Moisture,float(MaterialCanopy),V.Rock,V.Exposure):FLinearColor::White);
         Normals.Emplace(V.NX,V.NY,V.NZ);
         Tangents.Emplace(FVector(1.,0.,-double(V.NX)/V.NZ).GetSafeNormal(),false);
     }
@@ -1601,6 +1615,12 @@ bool AIsland::BuildStudio()
     // it for a distinct continuous far role pair; other components never share it.
     if(ContinuityArm>=0&&MapFarUV.Num()!=Count)return false;
     Surface->CreateMeshSection_LinearColor(0,Pos,Triangles,Normals,UV,ContinuityArm>=0?MapFarUV:Metres,MapPigmentUV,MapLitterUV,Colors,Tangents,true);
+    if(CoherentOpen){
+        const auto* Actual=Surface->GetProcMeshSection(0);if(!Actual||Actual->ProcVertexBuffer.Num()!=Count||CanopyChangedNodes<=0)return false;
+        int32 Exact=0,Changed=0;for(int32 Index=0;Index<Count;++Index){const FColor C=Colors[Index].ToFColor(false);const FColor Prior=FLinearColor(MeshVertices[Index].Moisture,MeshVertices[Index].Canopy,MeshVertices[Index].Rock,MeshVertices[Index].Exposure).ToFColor(false);const FColor Read=Actual->ProcVertexBuffer[Index].Color;if(Read!=C||Read.R!=Prior.R||Read.B!=Prior.B||Read.A!=Prior.A)return false;++Exact;Changed+=Read.G!=Prior.G;}
+        if(Changed<=0)return false;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_COHERENT_OPEN_SUBSTRATE actual_color_vertices=%d changed_canopy_vertices=%d changed_grid_nodes=%d grid_dry=%d prior_canopy_sum=%.8f aligned_canopy_sum=%.8f prior_meadow_sum=%.8f aligned_meadow_sum=%.8f same_moisture_rock_exposure=1 mapped_density_closure=1 actual_crown_claim=0 geometry_unchanged=1 release=0"),Exact,Changed,CanopyChangedNodes,PhysDryNodes,CanopyPriorSum,CanopyAlignedSum,MeadowPriorSum,MeadowSum);
+    }
     Surface->SetMaterial(0,ForestSoil);Surface->RegisterComponent();
     if(FParse::Param(FCommandLine::Get(),TEXT("StudioSlopeFaceWitness"))&&!WildwoodStudio::SlopeFaceWitness(Surface->GetProcMeshSection(0)))return false;
     if(!ValidateAdaptiveCollision(Run,Plan,*Surface))return false;
