@@ -29,6 +29,19 @@ def load(path):
     return json.loads(path.read_bytes())
 
 
+def external_player():
+    # Host-specific games outside the normal Play/Showcase registry.
+    path = ROOT/"PlayerProcesses.txt"
+    if not path.exists():
+        return False
+    names = set(path.read_text(encoding="utf-8-sig").lower().splitlines())
+    return any((p.info["name"] or "").lower() in names for p in psutil.process_iter(["name"]))
+
+
+def busy():
+    return external_player() or lease.busy(profiling=True)
+
+
 def verified(key, prepare=False):
     require(ID.fullmatch(key), "invalid batch")
     folder = ROOT/"Active"/key
@@ -38,7 +51,7 @@ def verified(key, prepare=False):
     if prepare:
         lease.reserve(2 << 30, 4 << 30)
         with host.lock("worker"), host.lock("registry"):
-            require(not lease.busy(profiling=True), "busy")
+            require(not busy(), "busy")
             sizes = git("ls-tree", "-rl", rev, cwd=HERE).splitlines()
             require(sum(int(x.split()[3]) for x in sizes) < 256 << 20, "large source review")
             lfs = json.loads(git("lfs", "ls-files", "--json", rev, cwd=HERE))["files"]
@@ -102,20 +115,30 @@ def launch(key, session, pair, phase, cases):
             "-WayfinderSkipFront", "-GenesisPackageSmoke", "-ExecCmds=t.MaxFPS 60",
             "-UserDir="+str(profile), "-abslog="+str(log), "-FoundryPhase="+phase,
             "-FoundryCases="+"+".join(cases)]
+    if external_player():
+        return 75
     with (target/"process.log").open("xb") as out:
         with sp.Popen(args, stdout=out, stderr=sp.STDOUT) as child:
             try:
                 write(target/"pid.json", dict(pid=child.pid, profile=str(profile),
                       started=psutil.Process(child.pid).create_time()))
-                return child.wait(timeout=180+80*len(cases))
-            except sp.TimeoutExpired:
-                Path(os.environ["UNWRITTEN_REVIEW_YIELD"]).touch()
-                try:
-                    child.wait(timeout=15)
-                except sp.TimeoutExpired:
-                    child.terminate()
-                    child.wait()
+                deadline = time.monotonic()+180+80*len(cases)
+                signal = Path(os.environ["UNWRITTEN_REVIEW_YIELD"])
+                while time.monotonic() < deadline:
+                    try:
+                        return child.wait(timeout=2)
+                    except sp.TimeoutExpired:
+                        if signal.exists() or external_player():
+                            return 75
                 return 124
+            finally:
+                if child.poll() is None:
+                    Path(os.environ["UNWRITTEN_REVIEW_YIELD"]).touch()
+                    try:
+                        child.wait(timeout=15)
+                    except sp.TimeoutExpired:
+                        child.terminate()
+                        child.wait()
 
 
 def session(batch, folder, pair, phase, cases, rows):
@@ -129,7 +152,7 @@ def session(batch, folder, pair, phase, cases, rows):
     print(phase, target, flush=True)
     start = time.monotonic()
     code = 75
-    if cases and not lease.busy(profiling=True):
+    if cases and not busy():
         code = lease.run("core", "Foundry-"+sid, 12 << 30, 8 << 30, cmd, wait=10)
     elapsed = round(time.monotonic()-start, 3)
     process = load(target/"pid.json") if (target/"pid.json").exists() else {}
@@ -176,7 +199,7 @@ def main():
     require((NATIVE/"Content/ThirdPerson/Blueprints/BP_ThirdPersonGameMode.uasset").is_file()
             and (NATIVE/"Content/Characters").is_dir(), "stage licensed template privately")
     if a.action == "build":
-        if lease.busy(profiling=True):
+        if busy():
             print("Deferred to existing session or compiler")
             return 75
         return build(batch, folder)
@@ -186,7 +209,7 @@ def main():
         profile = host.ROOT/"Tests"/("Development-"+a.batch)
         lease.reserve(12 << 30, 8 << 30)
         with host.lock("registry"):
-            require(not lease.busy(profiling=True), "other session active")
+            require(not busy(), "other session active")
             sp.Popen([EDITOR, PROJECT, "-game", "-NoLiveCoding", "-NoAutoRecompile",
                       "-NoP4", "-SaveToUserDir", "-UserDir="+str(profile)])
         return 0

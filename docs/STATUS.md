@@ -1,5 +1,12 @@
 # Genesis delivery log
 
+## Foundry
+
+26 December 2026 · Private Win64 Development Editor · [Handoff](Foundry/Handoff.md)
+
+- Batch 833ffc3b at ed3116d1 combined Material, Quartermaster and Artisan adapters. PID 56692 returned three positive gameplay assertions but triggered a Slate text scale ensure in the Artisan browser. PID 29276 reproduced it with Artisan first at 1080p, after an intentional failure. The later journal and delivery checks continued. Keep both runs as diagnostic evidence.
+- Batch 890040c2 at 52d52e91 added the Wayfinder column fix from 470d6336. Only the affected module needed recompilation. PID 48792 yielded during the private retest. Cold recovery and comparable timings remain open. No package, launcher switch or owner acceptance.
+
 ## Forest eye
 
 **PASS · Development Editor, SDR** · [Adaptive Highwood exposure](returns/Radiance/ForestEye.md) retains hardware GI with virtual sun. After 15 seconds under dense cover the measured camera adjustment reached +3.95 EV, returning to zero toward sunlight. The edge and away-facing trunk vary across runs. Compare the original, fixed limits, two adaptive passes and the extended walk in Highwood179.html. Windows 179 is the last verified package at this checkpoint. The candidate for 180 is opt-in. See the linked report for settings, outstanding checks and known limits.

@@ -4,7 +4,6 @@
 
 ## Submit today
 
-
 Commit one focused linear change to Kgray44/The-Unwritten-Lands. Use the parent of the **first** included commit as the base. Example for one commit on this host, in PowerShell
 
 ```powershell
@@ -29,7 +28,7 @@ python -B Tools/FoundryNative.py $batch play
 
 - Active contains the manifest, exact combined revision and one rollback commit per ID. Rebuild without the unwanted contribution and dependents, or revert its commit on a new private branch. No branch publication or launcher edits occur.
 - Small text deltas only. Incompatible bases, overlapping changes without an explicit matching dependency, merge histories and binary changes need separate review. --asset records operator admission by exact name. Stage approved private Windward template content locally in IntegrationNative before first build. Never commit it. Reuse the clean detached checkout for the next batch after play ends.
-- Use build only for native changes. It checks the existing lease and reuses the verified DLL. Code 75 means defer. Play opens an ordinary window with a separate development profile. The original launcher remains available.
+- Use build only for native changes. It checks the existing lease and reuses the verified DLL. Code 75 means defer. Play opens an ordinary window with a separate development profile. The original launcher remains available. List other local game executable names, one per line, in PlayerProcesses.txt at the queue root for additional admission and offscreen yield checks.
 - The default Windward test runs requested Material, Quartermaster and Artisan probes. Use --cases Material Quartermaster Artisan for explicit regression coverage. --fault adds an intentional failed control before the real checks. Linked actions inside one probe share state. Independent cases reload Windward. Successful saves share one fresh recovery process and a unique pair of sessions. Separate startup configurations, peers, packages and other cold starts require independent runs.
 - Read Results\<batch>\<session>\session.json and the corresponding submission ID JSON for revision, process, case duration, expected and actual behavior, failure and local evidence. Pass, fail, blocked, skipped and interrupted are distinct. An unsupported name is skipped. Review failures before accepting any route. Retain the frozen ref and evidence when archiving completed work.
 

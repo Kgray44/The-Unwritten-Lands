@@ -68,6 +68,13 @@ LogExit: Exiting."""
         self.assertEqual(results["Fault"]["failure"], "injected")
         self.assertEqual(results["Quartermaster"]["outcome"], "pass")
 
+    def test_editor_exit_and_slate_ensure(self):
+        log = self.log.replace("FOUNDRY_RESULT pid=12 index=0", "Ensure condition failed: Slate\nFOUNDRY_RESULT pid=12 index=0").replace("outcome=fail", "outcome=pass")
+        results = outcomes(log, 12, self.cases, "Write", 0)
+        self.assertEqual(results["Fault"]["outcome"], "fail")
+        self.assertEqual(results["Quartermaster"]["outcome"], "pass")
+        self.assertEqual(outcomes(self.log, 12, self.cases, "Write", 0)["Fault"]["outcome"], "fail")
+
     def test_contamination(self):
         for log in (self.log*2, self.log.replace("pid=12", "pid=13", 1),
                     self.log.replace("index=1", "index=2"), self.log.replace("clean=1", "clean=0"),

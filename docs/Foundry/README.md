@@ -6,7 +6,7 @@
 
 Combine compatible changes from several projects into one playable revision. Build it once, open Unreal once for each compatible group of checks and give each contributor a result they can reproduce.
 
-**Use today.** [Submit your commit](Handoff.md#submit-today) for explicit processing. Three independently committed Foundry probe adapters combined in a local trial. Native verification pending.
+**Use today.** [Submit your commit](Handoff.md#submit-today) for explicit processing. Three independently committed probe adapters combined in a local trial. The first session exposed a Slate text layout error while browsing material history. A second batch added the existing Wayfinder column correction and built incrementally. The first retest yielded to a player. [Native trial notes](../STATUS.md#foundry).
 
 ## First useful delivery
 
