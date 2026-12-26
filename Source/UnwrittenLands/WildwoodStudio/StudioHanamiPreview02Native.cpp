@@ -124,7 +124,7 @@ HanamiPreview02::Mask ReadPreview02(){
  const bool AssemblyRequested=Seen.Contains(TEXT("studiohanamipreview02floorassemblies"));
  const bool AssemblyControlNamed=FixtureLeaf.Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-Grouped-InletMeadowRich-Calibrated-EyePair-ArtOverhaul-Aprons-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive);
  const bool AssemblyCandidateNamed=FixtureLeaf.Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-Grouped-InletMeadowRich-Calibrated-EyePair-ArtOverhaul-Aprons-c01"),*Revision.Left(4)),ESearchCase::CaseSensitive);
- const bool CompleteNamed=FixtureLeaf.Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-Grouped-InletMeadowRich-Calibrated-EyePair-ArtOverhaul-Complete-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive);
+ const bool CompleteNamed=FixtureLeaf.Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-Grouped-InletMeadowRich-Calibrated-EyePair-ArtOverhaul-CompleteMantle-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive);
  const bool ShoreRequested=Seen.Contains(TEXT("studiohanamipreview02shoremorphology"));
  const bool SettledRequested=Seen.Contains(TEXT("studiohanamiwildgrasssettledprefix"));
  const bool ArtNamed=CompleteNamed||AssemblyControlNamed||AssemblyCandidateNamed||SoilMantleNamed||FixtureLeaf.Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-Grouped-InletMeadowRich-Calibrated-EyePair-ArtOverhaul-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive);
@@ -216,7 +216,7 @@ HanamiPreview02::Mask ReadPreview02(){
  if((ArtNamed||ArtRequested)&&!CompactArtProfile)return Reject(TEXT("art_overhaul_exact_disposable_scope"));
  if((SoilMantleNamed||CompleteNamed)!=SoilMantleRequested||(SoilMantleRequested&&!CompactArtProfile))return Reject(TEXT("exact_soil_mantle_disposable_scope"));
  if(AssemblyRequested!=(AssemblyCandidateNamed||CompleteNamed)||((AssemblyControlNamed||AssemblyCandidateNamed)&&!CompactArtProfile))return Reject(TEXT("floor_assemblies_exact_disposable_scope"));
- if(ShoreRequested!=CompleteNamed||SettledRequested!=CompleteNamed||(CompleteNamed&&(!CompactArtProfile||!DetachedFuller||!SoilMantleRequested||!AssemblyRequested)))return Reject(TEXT("complete_art_exact_disposable_scope"));
+ if(ShoreRequested||SettledRequested!=CompleteNamed||(CompleteNamed&&(!CompactArtProfile||!DetachedFuller||!SoilMantleRequested||!AssemblyRequested)))return Reject(TEXT("complete_art_exact_disposable_scope"));
  if(PassageNamed&&(!DisposableFailFast||!LegacyCompactInletProfile||!CompositeCalibrated||TravelNamed||TravelGrass||Seen.Contains(TEXT("studiohanamipreview02oakmargin"))||Seen.Contains(TEXT("studiohanamipreview02drybranches"))))return Reject(TEXT("passage_exact_disposable_composition"));
  if(SpectrumNamed&&(!DisposableFailFast||!LegacyCompactInletProfile||!CompositeCalibrated||TravelGrass||TravelNamed||LowLeafStock||LowLeafNamed||PetalGap||PetalGapNamed||PassageNamed||Seen.Contains(TEXT("studiohanamipreview02oakmargin"))||Seen.Contains(TEXT("studiohanamipreview02drybranches"))||Seen.Contains(TEXT("studiohanamipreview02solarspectrum"))))return Reject(TEXT("composite_spectrum_exact_disposable_composition"));
  if(CompactInletNamed&&!LegacyCompactInletProfile)return Reject(TEXT("compact_inlet_exact_scope"));
@@ -465,7 +465,7 @@ HanamiPreview02::Mask ReadPreview02(){
  if(CompactArtProfile&&Admitted){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_ART_OVERHAUL candidate=1 mask=%u atlas=0 low_leaf=1 detached_air=1 independent_source_admission_required=1 same_camera_claim=0 causal_attribution=0 visual_acceptance_pending=1 owner=0 release=0"),Admitted);}
  if(DetachedNamed&&Admitted)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_DETACHED_AIR_ADMISSION candidate=%d source_branch_release=0 visual_prior=1 owner=0 release=0"),int32(DetachedPetals));
  if((DetachedFullerNamed||CompleteNamed)&&Admitted){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_FULLER_AIR_ADMISSION candidate=1 original_botanical_scale=1 visual_prior=1 owner=0 release=0"));}
- if(CompleteNamed&&Admitted){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_ART_COMPLETE candidate=1 mantle=1 shore=1 aprons=1 settled_grass=1 fuller_air=1 independent_native_proof_required=1 owner=0 release=0"));}
+ if(CompleteNamed&&Admitted){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_ART_COMPLETE candidate=1 mantle=1 shore=0 aprons=1 settled_grass=1 fuller_air=1 independent_native_proof_required=1 owner=0 release=0"));}
  if(CompactTravelProfile&&Admitted)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_TRAVEL_GRASS_ADMISSION candidate=%d atlas=0 same_physical_recipe=1 same_renderer=1 release=0"),int32(TravelGrass));
  if(CompactTravelProfile&&TravelEcologyNamed&&Admitted){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_TRAVEL_ECOLOGY_ADMISSION candidate=%d atlas=0 oak_margin=1 dry_branches=1 both_arms_same_ecology=1 owner=0 release=0"),int32(TravelGrass));}
  if(CompositeCalibrated&&Admitted){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_COMPOSITE_CALIBRATED mask=%u composite_calibrated=1 actual_lease_required=1 attribution=0 same_camera_claim=0 owner=0 release=0"),Admitted);}

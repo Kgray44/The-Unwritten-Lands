@@ -6,7 +6,7 @@ W=(ROOT/"StudioWorld.cpp").read_text()
 A=(ROOT/"StudioHanamiDetachedPetalsNative.cpp").read_text()
 class CompleteScope(unittest.TestCase):
  def test_exact_named_profile_and_all_required_flags(self):
-  for x in ("ArtOverhaul-Complete-r01","CompleteNamed||AssemblyControlNamed","(SoilMantleNamed||CompleteNamed)!=SoilMantleRequested","AssemblyRequested!=(AssemblyCandidateNamed||CompleteNamed)","DetachedFuller!=(DetachedFullerNamed||CompleteNamed)","ShoreRequested!=CompleteNamed||SettledRequested!=CompleteNamed","CompleteNamed&&(!CompactArtProfile||!DetachedFuller||!SoilMantleRequested||!AssemblyRequested)","STUDIO_HANAMI_ART_COMPLETE"):
+  for x in ("ArtOverhaul-CompleteMantle-r01","CompleteNamed||AssemblyControlNamed","(SoilMantleNamed||CompleteNamed)!=SoilMantleRequested","AssemblyRequested!=(AssemblyCandidateNamed||CompleteNamed)","DetachedFuller!=(DetachedFullerNamed||CompleteNamed)","ShoreRequested||SettledRequested!=CompleteNamed","CompleteNamed&&(!CompactArtProfile||!DetachedFuller||!SoilMantleRequested||!AssemblyRequested)","STUDIO_HANAMI_ART_COMPLETE"):
    self.assertIn(x,C)
   self.assertIn("ArtNamed&&ArtRequested&&DisposableFailFast&&CompositeCalibrated",C)
   self.assertIn("owner=0 release=0",C)
