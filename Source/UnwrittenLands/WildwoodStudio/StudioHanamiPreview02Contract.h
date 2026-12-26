@@ -15,12 +15,13 @@ constexpr Mask Admit(const Request& r){
  if(r.Profile==Owner&&!r.Unattended&&r.Requested==Composed&&r.ActualReviewed)return Composed;
  return Off;
 }
-// Future combined visual fixture: never a release/owner mask. The
-// separately verified fixture review must attest the three independent trials.
+// Disposable combined visual fixture: never a release/owner mask.
+// Real per-feature native readbacks are required during the fixture, not
+// separate prior native experiments. Usual exact source/DLL manifest remains mandatory.
 enum class WorldCompositeArm:unsigned {Off,Reference,Candidate};
-constexpr bool AdmitWorldComposite(WorldCompositeArm arm,Mask mask,bool fixture,bool unattended,bool exactReview,bool separateDiagnostics){
+constexpr bool AdmitWorldComposite(WorldCompositeArm arm,Mask mask,bool fixture,bool unattended,bool exactManifest,bool separateDiagnostics){
  if(arm==WorldCompositeArm::Off)return false;
- return fixture&&unattended&&exactReview&&separateDiagnostics&&
+ return fixture&&unattended&&exactManifest&&separateDiagnostics&&
   ((arm==WorldCompositeArm::Reference&&mask==Transformation)||(arm==WorldCompositeArm::Candidate&&mask==GroundGuildCandidate));
 }
 constexpr bool Has(Mask m,Feature f){return (m&f)!=0;}

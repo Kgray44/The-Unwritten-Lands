@@ -7,7 +7,9 @@ class OpticalTriageSource(unittest.TestCase):
  def test_exact_fixture_only(self):
   self.assertIn('TEXT("StudioHanamiPreview02OpticalTriage")};',N)
   self.assertIn('!(bFixtureProfile&&Has(FixtureOnly))',N)
-  self.assertIn('Requested!=Transformation||GroupMode!=TEXT("transformation")||FParse::Param(Args,TEXT("StudioHanamiPreview02GeoTriage"))',N)
+  self.assertIn('Requested==Transformation&&GroupMode==TEXT("transformation")',N)
+  self.assertIn('HasComposite&&Requested==GroundGuildCandidate&&GroupMode==TEXT("ground-guild")',N)
+  self.assertIn('FParse::Param(Args,TEXT("StudioHanamiPreview02GeoTriage"))||!FParse::Param(Args,TEXT("StudioHanamiPreview02EyePair"))',N)
   self.assertIn('!FParse::Param(Args,TEXT("StudioHanamiPreview02EyePair"))',N)
   self.assertIn('Contains(TEXT("-OpticalTriage-"),ESearchCase::CaseSensitive)',N)
  def test_no_new_geo_long_claim(self):
