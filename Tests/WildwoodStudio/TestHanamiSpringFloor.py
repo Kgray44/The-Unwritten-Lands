@@ -24,18 +24,22 @@ class HanamiSpring(unittest.TestCase):
   for token in ("HanamiYoshinoCommandScope()","StudioHanamiMappedV6","StudioHanamiMappedV7","V6==V7","StudioHanamiSpringFloorTrial","-SpringFloor-","WITH_EDITOR && UE_BUILD_DEVELOPMENT","StudioFixedEV=","StudioLightTransport="):
    self.assertIn(token,s)
   n=(ROOT/"Source/UnwrittenLands/WildwoodStudio/StudioGroundNative.cpp").read_text()
-  for token in ("bSpringFloor?HanamiSpringFloorMaster","SpringCoverBase","SpringCoverNormal","SpringCoverORH","global_tint=0 weather_changed=0"):
+  for token in ("bSpringFloor?HanamiMappedGroundMaster(Args,MappedPigmentArm)","SpringCoverBase","SpringCoverNormal","SpringCoverORH","global_tint=0 weather_changed=0"):
    self.assertIn(token,n)
  def test_actual_seven_role_residency(self):
   n=(ROOT/"Source/UnwrittenLands/WildwoodStudio/StudioGroundNative.cpp").read_text(encoding="utf8")
   w=(ROOT/"Source/UnwrittenLands/WildwoodStudio/StudioGroundTextureWitness.h").read_text(encoding="utf8")
   branch=n[n.index("bool GroundTextureReadback"):];self.assertIn("HanamiSpringFloorScope(Args)",branch)
-  self.assertIn("Current->GetMaterial()->GetPathName()==HanamiSpringFloorMaster",branch)
+  self.assertIn("Current->GetMaterial()->GetPathName()==HanamiMappedGroundMaster(Args,MappedPigmentArm)",branch)
   self.assertIn("TrialMatches(Current,true,false,0,true,true)",branch)
-  self.assertIn("ObserveGroundTextures(Current,true,*Stage,Log,true,true,true)",branch)
-  self.assertIn("ExactGraph&&Witness.Bindings==21&&Witness.Ready()",branch)
+  self.assertIn("ObserveGroundTextures(Current,true,*Stage,Log,true,true,true,MeadowArm>=0)",branch)
+  self.assertIn("ExactGraph&&(MeadowArm<0||MeadowMatches(Current,float(MeadowArm)))&&Witness.Bindings==(MeadowArm>=0?24:21)&&Witness.Ready()",branch)
   self.assertIn("SpringCoverBase",w);self.assertIn("SpringCoverNormal",w);self.assertIn("SpringCoverORH",w)
   self.assertIn("Resident==Bindings",w);self.assertIn("!bUnexpectedVirtual",w)
+  scopes=(ROOT/"Source/UnwrittenLands/WildwoodStudio/StudioHanamiSpringFloorScope.h").read_text(encoding="utf8")
+  self.assertIn("Arm<0?HanamiSpringFloorMaster:HanamiMeadowSurfaceArm(Args)>=0?HanamiMeadowSurfaceMaster",scopes)
+  self.assertIn("HanamiPreview02Has(HanamiPreview02::GreenMap)?1:-1",scopes)
+  for role in ("MeadowBase","MeadowNormal","MeadowORH"):self.assertIn(role,n)
   ui=(ROOT/"Source/UnwrittenLands/UI/WayfinderStudioCoverageReview.cpp").read_text(encoding="utf8")
   self.assertIn("if(!Site->StudioGroundTextureReadback(GroundStage,false))",ui)
   self.assertIn("Site->StudioGroundTextureReadback(GroundStage,true)",ui)
