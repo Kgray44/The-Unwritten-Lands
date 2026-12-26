@@ -28,6 +28,12 @@
 #else
 #define STUDIO_HANAMI_INDY_PASSAGE_PIN 0
 #endif
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT && __has_include("StudioHanamiYoshinoBCPassagePrivate.h")
+#include "StudioHanamiYoshinoBCPassagePrivate.h"
+#define STUDIO_HANAMI_BC_PASSAGE_PIN 1
+#else
+#define STUDIO_HANAMI_BC_PASSAGE_PIN 0
+#endif
 
 #include "HanamiMappedBiome.h"
 #include "HanamiMappedWoodland.h"
@@ -305,6 +311,14 @@ bool BeginBiomePopulation(FWildwoodStudioRun& Run,const UWorld* World,const Wild
             if(PassageRequested){
 #if STUDIO_HANAMI_PASSAGE_PIN
                 if(!WildwoodStudio::HanamiPassage::Private::AProfile.Valid())return false;
+                if(WildwoodStudio::HanamiBCRequested()){
+#if STUDIO_HANAMI_BC_PASSAGE_PIN
+                    if(!WildwoodStudio::HanamiBCScope()||!WildwoodStudio::HanamiPassage::Private::BProfile.Valid()||!WildwoodStudio::HanamiPassage::Private::CProfile.Valid())return false;
+                    UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_BC_PASSAGE source_low_wood_profiles=2 slab_m=1.8 cell_m=.25 band_m=.20 native_body_clearance=0 release=0"));
+#else
+                    return false;
+#endif
+                }
                 if(WildwoodStudio::HanamiIndyAdultRequested()){
 #if STUDIO_HANAMI_INDY_PASSAGE_PIN
                     if(!WildwoodStudio::HanamiPassage::Private::IndyAProfile.Valid())return false;
@@ -447,7 +461,14 @@ bool ClearStudioArt(const FWildwoodStudioRun& Run,const WildwoodStudio::ForestAr
         if(P.Scale!=1.)return false;
         namespace Passage=WildwoodStudio::HanamiPassage;
         const Passage::Profile* SourceProfile=&Passage::Private::AProfile;
-        if(P.Variant!=0){
+        if(YoshinoBC::Variant(P.Variant)){
+#if STUDIO_HANAMI_BC_PASSAGE_PIN
+            if(!Run.Crowns.YoshinoBC||!WildwoodStudio::HanamiBCScope())return false;
+            SourceProfile=P.Variant==YoshinoBC::B?&Passage::Private::BProfile:&Passage::Private::CProfile;
+#else
+            return false;
+#endif
+        }else if(P.Variant!=0){
 #if STUDIO_HANAMI_INDY_PASSAGE_PIN
             if(P.Variant!=IndyAdultYoshinoVariant)return false;
             SourceProfile=&Passage::Private::IndyAProfile;
