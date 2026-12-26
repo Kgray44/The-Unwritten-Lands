@@ -1244,10 +1244,12 @@ bool AIsland::BuildStudio()
     if(!Run.ShrubPopulation.Begin(*this,Run.Crowns.CC0Production)){UE_LOG(LogTemp,Error,TEXT("STUDIO_SHRUB_POPULATION_FAIL exact private variant approval, scope or graph unavailable"));return false;}
     if(!Run.RiverDry.Begin(*this,Run.Crowns.CC0Production)){UE_LOG(LogTemp,Error,TEXT("STUDIO_RIVERROCK_LIVE_FAIL exact private gravel approval unavailable"));return false;}
     Run.TravelGrass.Enabled=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02TravelGrassStock"));
-    if(Run.TravelGrass.Enabled&&(!WildwoodStudio::HanamiPreview02GroupedScope()||!WildwoodStudio::HanamiPreview02RichVisual()||!WildwoodStudio::HanamiPreview02HorizonCandidate()||!Run.Crowns.HanamiBroadField||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02SharedSward"))||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02SharedSwardFollow")))){UE_LOG(LogTemp,Error,TEXT("STUDIO_TRAVEL_GRASS_HOLD incompatible scope or existing atlas owner"));return false;}
-    if(Run.TravelGrass.Enabled)UE_LOG(LogTemp,Display,TEXT("STUDIO_TRAVEL_GRASS_SCOPE walker_relative=1 existing_actor=1 static_anchor_bypassed=1 atlas=0 source_unchanged=1 release=0"));
+    Run.TravelGrass.SharedReservation=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02TravelSwardReservation"));
+    if(Run.TravelGrass.SharedReservation&&!Run.TravelGrass.Enabled)return false;
+    if(Run.TravelGrass.Enabled&&(!WildwoodStudio::HanamiPreview02GroupedScope()||!WildwoodStudio::HanamiPreview02RichVisual()||!WildwoodStudio::HanamiPreview02HorizonCandidate()||!Run.Crowns.HanamiBroadField||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02SharedSward"))!=Run.TravelGrass.SharedReservation||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02SharedSwardFollow"))!=Run.TravelGrass.SharedReservation)){UE_LOG(LogTemp,Error,TEXT("STUDIO_TRAVEL_GRASS_HOLD incompatible scope or existing atlas owner"));return false;}
+    if(Run.TravelGrass.Enabled)UE_LOG(LogTemp,Display,TEXT("STUDIO_TRAVEL_GRASS_SCOPE walker_relative=1 existing_actor=1 static_anchor_bypassed=1 atlas=%d source_unchanged=1 release=0"),int32(Run.TravelGrass.SharedReservation));
     if(!Run.SharedSward.Begin(*this,Run.Crowns.HanamiBroadField)){UE_LOG(LogTemp,Error,TEXT("STUDIO_SHARED_SWARD_FAILED private graph/source admission"));return false;}
-    if(Run.TravelGrass.Enabled&&Run.SharedSward.Active()){UE_LOG(LogTemp,Error,TEXT("STUDIO_TRAVEL_GRASS_HOLD actual atlas owner active"));return false;}
+    if(Run.TravelGrass.Enabled&&Run.SharedSward.Active()!=Run.TravelGrass.SharedReservation){UE_LOG(LogTemp,Error,TEXT("STUDIO_TRAVEL_GRASS_HOLD actual atlas owner active"));return false;}
     if(!Run.BermudaTrial.Begin(*this,Run.Crowns.CC0Production)){UE_LOG(LogTemp,Error,TEXT("STUDIO_BERMUDA_FAILED exact private approval, scope or asset/render UV unavailable"));return false;}
 #if UE_BUILD_DEVELOPMENT && !WITH_EDITOR
     if(FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioCookProof"))&&FApp::IsUnattended()){
@@ -2038,15 +2040,17 @@ void AIsland::AdvanceStudio(float Delta)
             else Run.GroundLife.ReleaseArt(*It.Value());
             Run.PhotoRelief.Forget(*this,It.Key(),&Tiles==&Run.CanopyTiles);
             Run.BermudaTrial.Forget(*this,It.Key(),&Tiles==&Run.CanopyTiles);
-            Run.SharedSward.Forget(*this,It.Key(),&Tiles==&Run.CanopyTiles);
+            if(!Run.TravelGrass.SharedReservation)Run.SharedSward.Forget(*this,It.Key(),&Tiles==&Run.CanopyTiles);
             Run.RiverDry.Forget(*this,It.Key(),&Tiles==&Run.CanopyTiles);
             if(Run.TravelGrass.Enabled&&It.Value()->TravelGrassSupplement){
                 const WildwoodStudio::HanamiTravelGrassStock::Key TravelKey{It.Key().X,It.Key().Y,&Tiles==&Run.CanopyTiles?WildwoodStudio::HanamiTravelGrassStock::Role::Horizon:WildwoodStudio::HanamiTravelGrassStock::Role::Broad};
                 const auto Lease=Run.TravelGrass.Book.Resident().find(TravelKey);
-                if(Lease==Run.TravelGrass.Book.Resident().end()||!WildwoodStudio::ForestArt::FTravelGrassNative::Retire(*this,*It.Value(),Lease->second,true)||!Run.TravelGrass.Book.CompleteOwnerTrim(Lease->second,true)){
+                const auto RetirePlan=Lease==Run.TravelGrass.Book.Resident().end()?WildwoodStudio::HanamiTravelGrassStock::ReadyPlan{}:Lease->second;
+                if(Lease==Run.TravelGrass.Book.Resident().end()||!WildwoodStudio::ForestArt::FTravelGrassNative::Retire(*this,*It.Value(),RetirePlan,true)||(Run.TravelGrass.SharedReservation&&TravelKey.Layer==WildwoodStudio::HanamiTravelGrassStock::Role::Broad&&!Run.SharedSward.ReleaseTravel(RetirePlan,true))||!Run.TravelGrass.Book.CompleteOwnerTrim(RetirePlan,true)){
                     Run.TravelGrass.Hold=true;UE_LOG(LogTemp,Error,TEXT("STUDIO_TRAVEL_GRASS_HOLD owner trim ledger mismatch tile=%d,%d"),It.Key().X,It.Key().Y);
                 }
             }
+            if(Run.TravelGrass.SharedReservation)Run.SharedSward.Forget(*this,It.Key(),&Tiles==&Run.CanopyTiles);
             WildwoodStudio::ForestArt::RetireTile(*this,*It.Value());It.RemoveCurrent();return true;
         }
         return false;

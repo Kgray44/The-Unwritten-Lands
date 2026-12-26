@@ -1,4 +1,5 @@
 #include "StudioSharedSwardNative.h"
+#include "HanamiTravelSwardReservation.h"
 #include "BermudaSharedSeatFollow.h"
 #include "StudioSharedSwardSources.h"
 #include "BermudaMediumSwardSources.h"
@@ -70,6 +71,13 @@ bool SwardLane(double PX,double PY,double R,const FVector2D& Spawn,const FVector
 struct FStudioSharedSward::FState {
     TMap<FIntPoint,std::vector<A::Placement>> Near,Trees;
     G::TileTriangleMap BaseTriangles;
+    bool TravelCombined=false;
+    uint64 TravelRevision=1;
+    HanamiTravelSwardReservation::Ledger TravelLedger;
+    std::map<G::TileKey,A::TilePlan> TravelRoots;
+    unsigned SharedBroadTotal(unsigned Local)const{if(!TravelCombined)return Local;unsigned Total=0;for(const auto& E:BaseTriangles)Total+=E.second;return Total;}
+    void AddTravelPlants(const FIntPoint& Key,std::vector<A::Placement>& Plants)const{if(TravelCombined){const auto It=TravelRoots.find({Key.X,Key.Y});if(It!=TravelRoots.end())Plants.insert(Plants.end(),It->second.Items.begin(),It->second.Items.end());}}
+    void TravelDiscoveryChanged(FIntPoint Key){for(int Y=-1;Y<=1;++Y)for(int X=-1;X<=1;++X)Candidates.Remove(Key+FIntPoint(X,Y));Tried.clear();}
     std::array<TStrongObjectPtr<UStaticMesh>,2> Meshes;
     TStrongObjectPtr<UMaterialInstanceDynamic> MID;
     TStrongObjectPtr<UTexture2D> VisibleTexture,PendingTexture,RetiredTexture;
@@ -118,7 +126,7 @@ struct FStudioSharedSward::FState {
         }
         unsigned Roots=0,Triangles=0,Units=0;for(const auto& Cell:Cells)if(Cell.Valid){++Units;Roots+=unsigned(Cell.Accepted.size());Triangles+=Cell.SubmittedTriangles;}
         UE_LOG(LogTemp,Display,TEXT("STUDIO_SHARED_SWARD_RESIDENCY frame=%llu units=%u roots=%u source_triangles=%u actual_groups=2 optical=0"),GFrameCounter,Units,Roots,Triangles);
-        Dirty=false;return true;
+        Dirty=false;++TravelRevision;return true;
     }
     void Invalidate(FIntPoint Key){
         for(auto& Cell:Cells)if(Cell.Valid&&FMath::Abs(Cell.Place.TileX-Key.X)<=1&&FMath::Abs(Cell.Place.TileY-Key.Y)<=1){Cell={};Dirty=true;if(Planned.IsValid())PlanInvalid=true;}
@@ -150,7 +158,7 @@ bool FStudioSharedSward::Begin(AActor& Owner,bool ActualBroad){
     UE_LOG(LogTemp,Display,TEXT("STUDIO_SHARED_SWARD_ADMISSION profile=1 material_sha1=1 original_medium_seals=10"));
     const bool FollowPlayer=Owner04||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02SharedSwardFollow"));
     if(FollowPlayer&&!Owner04&&(!Composite||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-SwardFollow-"))))return Reject(TEXT("follow_profile_scope"));
-    auto Next=MakeUnique<FState>();Next->FollowPlayer=FollowPlayer;Next->AttendedOwner04=Owner04;Next->Data=BermudaMediumSwardApproved::Source();
+    auto Next=MakeUnique<FState>();Next->FollowPlayer=FollowPlayer;Next->AttendedOwner04=Owner04;Next->TravelCombined=!Owner04&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02TravelSwardReservation"));Next->Data=BermudaMediumSwardApproved::Source();
     if(!G::M::Valid(Next->Data))return Reject(TEXT("private_medium_source_data"));
     auto* Mat=LoadObject<UMaterialInterface>(nullptr,MatPath);if(!Mat)return Reject(TEXT("material_load"));
     const bool NameOK=Mat->GetPathName()==MatPath,MaskOK=Mat->GetBlendMode()==BLEND_Masked,TwoSide=Mat->IsTwoSided(),Foliage=Mat->GetShadingModels().HasShadingModel(MSM_TwoSidedFoliage);
@@ -189,20 +197,70 @@ bool FStudioSharedSward::Begin(AActor& Owner,bool ActualBroad){
 }
 void FStudioSharedSward::Remember(FIntPoint Key,bool Canopy,const A::TilePlan& Plan){
     if(!State)return;auto& S=*State;auto& Map=Canopy?S.Trees:S.Near;if(Map.Contains(Key))S.Invalidate(Key);
-    Map.Add(Key,Plan.Items);if(!Canopy)S.BaseTriangles[{Key.X,Key.Y}]=Plan.HanamiFieldNearTriangles;
+    Map.Add(Key,Plan.Items);if(!Canopy){const G::TileKey K{Key.X,Key.Y};const auto Existing=S.TravelRoots.find(K);
+        if(S.TravelCombined&&Plan.HanamiFieldNearTriangles){S.Failed=true;UE_LOG(LogTemp,Error,TEXT("STUDIO_SHARED_SWARD_FAILED combined canonical broad duplicate"));return;}
+        S.BaseTriangles[K]=Plan.HanamiFieldNearTriangles+(Existing==S.TravelRoots.end()?0u:Existing->second.HanamiFieldNearTriangles);}
 }
 void FStudioSharedSward::Forget(AActor& Owner,FIntPoint Key,bool Canopy){
-    if(!State)return;auto& S=*State;(Canopy?S.Trees:S.Near).Remove(Key);if(!Canopy)S.BaseTriangles.erase({Key.X,Key.Y});S.Invalidate(Key);
+    if(!State)return;auto& S=*State;
+    if(!Canopy&&S.TravelCombined&&S.TravelRoots.count({Key.X,Key.Y})){S.Failed=true;S.ClearGroups(Owner);UE_LOG(LogTemp,Error,TEXT("STUDIO_SHARED_SWARD_FAILED unresolved travel retirement before canonical forget"));return;}
+    (Canopy?S.Trees:S.Near).Remove(Key);if(!Canopy)S.BaseTriangles.erase({Key.X,Key.Y});S.Invalidate(Key);
     // A retired canonical tile must not leave stale visible roots. Hide all
     // groups immediately; rebuild only remaining verified instances on tick.
     if(S.Dirty)for(auto& Weak:S.Groups)if(auto* Group=Weak.Get())Group->SetVisibility(false);
     (void)Owner;
 }
+int FStudioSharedSward::ReserveTravel(const HanamiTravelGrassStock::ReadyPlan& Plan,const A::TilePlan& Supplement,const A::CrownMetrics& Metrics){
+    if(!State||!State->TravelCombined||State->AttendedOwner04)return -1;auto& S=*State;
+    if(S.Failed)return -1;
+    if(S.Dirty||S.Pending.Valid||S.Planned.IsValid()||S.RetiredTexture.Get()||S.TravelLedger.Pending().Valid)return 0;
+    // Exact actual HISM rows and the actual GPU-verified committed texture; no
+    // Owner04 upload-only mode. A never-used empty atlas has no committed rows.
+    UTexture* Bound=nullptr;unsigned ActualRows=0;
+    for(unsigned V=0;V<2;++V){const auto* Group=S.Groups[V].Get();int32 Index=0;
+        for(const auto& Cell:S.Cells)if(Cell.Valid&&Cell.Place.Variant==V){FTransform Actual;
+            if(!Group||!Group->IsRegistered()||!Group->IsVisible()||Group->GetStaticMesh()!=S.Meshes[V].Get()||Group->GetMaterial(0)!=S.MID.Get()||
+               !Group->GetInstanceTransform(Index,Actual,false)||!Actual.Equals(Pose(Cell.Place),.001)||!Group->PerInstanceSMCustomData.IsValidIndex(2*Index+1)||
+               Group->PerInstanceSMCustomData[2*Index]!=float(Cell.Row)||Group->PerInstanceSMCustomData[2*Index+1]!=float(Cell.Generation))return -1;
+            ++Index;++ActualRows;}
+        if((Group&&Index!=Group->GetInstanceCount())||(!Group&&Index))return -1;
+    }
+    if(ActualRows&&(!S.Receipts||!S.VisibleTexture.Get()||!S.MID->GetTextureParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioRootSeatAtlas"))),Bound)||Bound!=S.VisibleTexture.Get()))return -1;
+    const HanamiTravelSwardReservation::AtlasReadback Current{S.TravelRevision,true,true,true,true};
+    const auto Grant=HanamiTravelSwardReservation::Check(Plan,Supplement,Metrics,Current,S.Cells,S.BaseTriangles);
+    if(!Grant.Valid)return -1;
+    if(!S.TravelLedger.Reserve(Grant,Current))return -1;
+    return 1;
+}
+bool FStudioSharedSward::CommitTravel(const HanamiTravelGrassStock::ReadyPlan& Plan,const A::TilePlan& Supplement,bool ActualRegistered){
+    if(!State||!State->TravelCombined)return false;auto& S=*State;
+    const auto Grant=S.TravelLedger.Pending();const G::TileKey Key{Plan.Tile.X,Plan.Tile.Y};const auto It=S.BaseTriangles.find(Key);
+    const HanamiTravelSwardReservation::AtlasReadback Current{S.TravelRevision,true,true,!S.Pending.Valid&&!S.Planned.IsValid(),!S.RetiredTexture.Get()&&!S.Dirty};
+    if(!HanamiTravelGrassStock::Same(Plan,Grant.Lease)||It==S.BaseTriangles.end()||S.TravelRoots.count(Key)||
+       !S.TravelLedger.Commit(Grant,Current,ActualRegistered))return false;
+    S.TravelRoots.emplace(Key,Supplement);It->second+=Plan.Stock.NearTriangles;++S.TravelRevision;
+    S.TravelDiscoveryChanged(FIntPoint(Key.first,Key.second));
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_TRAVEL_SWARD_RESERVATION commit tile=%d,%d roots=%u near_tri=%u revision=%llu actual_hism=1 existing_atlas_retained=1"),Key.first,Key.second,Plan.Stock.Roots,Plan.Stock.NearTriangles,S.TravelRevision);return true;
+}
+bool FStudioSharedSward::AbortTravel(const HanamiTravelGrassStock::ReadyPlan& Plan,bool ActualNoComponent){
+    if(!State||!State->TravelCombined)return false;auto& S=*State;const auto Grant=S.TravelLedger.Pending();
+    return HanamiTravelGrassStock::Same(Grant.Lease,Plan)&&S.TravelLedger.Abort(Grant,ActualNoComponent);
+}
+bool FStudioSharedSward::ReleaseTravel(const HanamiTravelGrassStock::ReadyPlan& Plan,bool ActualUnregistered){
+    if(!State||!State->TravelCombined)return false;auto& S=*State;const G::TileKey Key{Plan.Tile.X,Plan.Tile.Y};const auto It=S.BaseTriangles.find(Key);
+    if(It==S.BaseTriangles.end()||It->second<Plan.Stock.NearTriangles||!S.TravelRoots.count(Key)||!S.TravelLedger.Release(Plan,ActualUnregistered))return false;
+    It->second-=Plan.Stock.NearTriangles;S.TravelRoots.erase(Key);++S.TravelRevision;
+    // Removal cannot invalidate remaining rooted atlas cells. Pending work
+    // against old clearance/budget is invalidated, never published stale.
+    if(S.Planned.IsValid())S.PlanInvalid=true;if(S.Pending.Valid)S.PendingInvalid=true;
+    S.TravelDiscoveryChanged(FIntPoint(Key.first,Key.second));
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_TRAVEL_SWARD_RESERVATION release tile=%d,%d revision=%llu actual_unregistered=1"),Key.first,Key.second,S.TravelRevision);return true;
+}
 void FStudioSharedSward::Advance(AActor& Owner,UPrimitiveComponent& Surface,const FVector2D& Walker,const FVector2D& Spawn,double SpawnYaw,double Now,uint64 Seed,
     const A::CrownMetrics& Metrics,const TFunction<A::Site(double,double)>& Sample){
     if(!State)return;auto& S=*State;
     const auto Fail=[&](const TCHAR* Why){UE_LOG(LogTemp,Error,TEXT("STUDIO_SHARED_SWARD_FAILED %s"),Why);S.Failed=true;S.ClearGroups(Owner);};
-    if(S.Failed)return;
+    if(S.Failed||S.TravelLedger.Pending().Valid)return;
     if(!S.SawAdvance){S.SawAdvance=true;UE_LOG(LogTemp,Display,TEXT("STUDIO_SHARED_SWARD_ADVANCE first_tick=1 near=%d trees=%d broad_tiles=%u walker_m=%.6f,%.6f"),S.Near.Num(),S.Trees.Num(),unsigned(S.BaseTriangles.size()),Walker.X,Walker.Y);}
 
     if(!Surface.IsRegistered()||Surface.GetOwner()!=&Owner||!Surface.GetComponentTransform().Equals(Owner.GetActorTransform(),.001)){Fail(TEXT("terrain_owner"));return;}
@@ -286,7 +344,7 @@ void FStudioSharedSward::Advance(AActor& Owner,UPrimitiveComponent& Surface,cons
             const FIntPoint CurrentFocus(int32(std::floor(Walker.X/A::TileM)),int32(std::floor(Walker.Y/A::TileM)));
             unsigned ActualBroadTriangles=0;G::TileTriangleMap CurrentBroad;
             for(int Y=-1;Y<=1;++Y)for(int X=-1;X<=1;++X){const auto K=CurrentFocus+FIntPoint(X,Y);const auto I=S.BaseTriangles.find({K.X,K.Y});if(I!=S.BaseTriangles.end()){CurrentBroad.insert(*I);ActualBroadTriangles+=I->second;}}
-            if(!Follow::Fits(S.Cells,S.Victim,S.Pending.Place,CurrentBroad,ActualBroadTriangles))S.PendingInvalid=true;
+            if(!Follow::Fits(S.Cells,S.Victim,S.Pending.Place,CurrentBroad,S.SharedBroadTotal(ActualBroadTriangles)))S.PendingInvalid=true;
         }
         if(S.PendingInvalid){if(S.Victim.Id)S.Tried.erase(S.Pending.Place.Id);S.ResetPending();return;}
         if(!S.AttendedOwner04){
@@ -338,6 +396,7 @@ void FStudioSharedSward::Advance(AActor& Owner,UPrimitiveComponent& Surface,cons
     if(Free==G::MaxCells&&S.FollowPlayer){Victim=Follow::Select(S.Cells,Walker.X,Walker.Y);Free=Victim.Row;}
     if(Free==G::MaxCells||S.Generation>=G::MaxGeneration)return;
     for(int Y=-1;Y<=1;++Y)for(int X=-1;X<=1;++X){const auto Key=Focus+FIntPoint(X,Y);const auto I=S.BaseTriangles.find({Key.X,Key.Y});if(I!=S.BaseTriangles.end()){ActualBroad.insert(*I);ActualTriangles+=I->second;}}
+    ActualTriangles=S.SharedBroadTotal(ActualTriangles);
     G::O::RootIndex Across;
     if(!S.FollowPlayer)for(const auto& Cell:S.Cells)if(Cell.Valid)for(const auto& Root:Cell.Accepted){const std::vector<G::O::Point> Pair{{Root.NominalX,Root.NominalY},{Root.BottomX,Root.BottomY}};if(!Across.Clears(Pair)){Fail(TEXT("resident_root_spacing"));return;}Across.Add(Pair);}
     TArray<FIntPoint> Work;for(int Y=-1;Y<=1;++Y)for(int X=-1;X<=1;++X)Work.Add(Focus+FIntPoint(X,Y));
@@ -362,7 +421,7 @@ void FStudioSharedSward::Advance(AActor& Owner,UPrimitiveComponent& Surface,cons
         if(!ActualBroad.count({Key.X,Key.Y})){++NoStock;continue;}
         std::vector<A::Placement> Plants,Crowns,Midstory;bool Complete=true;
         for(int DY=-1;DY<=1;++DY)for(int DX=-1;DX<=1;++DX){const FIntPoint K=Key+FIntPoint(DX,DY);const auto* N=S.Near.Find(K);const auto* T=S.Trees.Find(K);if(!N||!T){Complete=false;continue;}
-            Plants.insert(Plants.end(),N->begin(),N->end());for(const auto& P:*T){Plants.push_back(P);if(A::Mature(P.Kind))Crowns.push_back(P);else if(P.Group==A::Assembly::Midstory)Midstory.push_back(P);}}
+            Plants.insert(Plants.end(),N->begin(),N->end());S.AddTravelPlants(K,Plants);for(const auto& P:*T){Plants.push_back(P);if(A::Mature(P.Kind))Crowns.push_back(P);else if(P.Group==A::Assembly::Midstory)Midstory.push_back(P);}}
         if(!Complete){++IncompleteHalo;continue;}++ReadyTiles;
         const auto Light=[&](double PX,double PY,const A::Site& Site){return A::GroundLightAt(PX,PY,Site,Metrics,Crowns,Midstory);};
         const auto Patch=[&](double PX,double PY){return SwardPatch(PX,PY,Seed);};

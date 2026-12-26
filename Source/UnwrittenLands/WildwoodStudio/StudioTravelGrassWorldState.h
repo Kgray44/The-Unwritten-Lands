@@ -16,7 +16,7 @@ struct FStudioTravelGrassState {
         std::vector<Key> Ranked;
         FPrepared Prepared;
     };
-    bool Enabled=false,Hold=false;
+    bool Enabled=false,SharedReservation=false,Hold=false;
     TOptional<FIntPoint> RankedFocus;
     std::vector<Key> Ranked;
     std::size_t NextRank=0;

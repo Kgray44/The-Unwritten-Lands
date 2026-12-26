@@ -6,9 +6,9 @@ class TravelScope(unittest.TestCase):
  def test_exact_control_candidate(self):
   for t in ('TEXT("StudioHanamiPreview02TravelGrassStock")','TravelGrass-control-r01','TravelGrass-candidate-r01','TravelGrass==TravelCandidateNamed','TravelNamed&&','DisposableFailFast&&CompositeCalibrated','travel_grass_exact_disposable_scope'):
    self.assertIn(t,S)
- def test_no_atlas_or_strip(self):
+ def test_atlas_exact_named_only_and_no_strip(self):
   block=S.split('const bool CompactTravelProfile=',1)[1].split('const bool CompactInletProfile=',1)[0]
-  for t in ('!Seen.Contains(TEXT("studiohanamipreview02sharedsward"))','!Seen.Contains(TEXT("studiohanamipreview02sharedswardfollow"))','!Seen.Contains(TEXT("studiohanamipreview02meadowstripreadback"))','studiohanamipreview02naturalinletbanks','studiohanamipreview02meadowrelief','studiohanamipreview02eyepair'):
+  for t in ('Seen.Contains(TEXT("studiohanamipreview02sharedsward"))==SharedTravelNamed','Seen.Contains(TEXT("studiohanamipreview02sharedswardfollow"))==SharedTravelNamed','TravelSwardReservation==SharedTravelCandidateNamed','!Seen.Contains(TEXT("studiohanamipreview02meadowstripreadback"))','studiohanamipreview02naturalinletbanks','studiohanamipreview02meadowrelief','studiohanamipreview02eyepair'):
    self.assertIn(t,block)
  def test_explicit_ecology_pair(self):
   for t in ('TravelGrass-OakMargin-DryBranches-control-r01','TravelGrass-OakMargin-DryBranches-candidate-r01','Seen.Contains(TEXT("studiohanamipreview02oakmargin"))==TravelEcologyNamed','Seen.Contains(TEXT("studiohanamipreview02drybranches"))==TravelEcologyNamed','both_arms_same_ecology=1 owner=0 release=0'):

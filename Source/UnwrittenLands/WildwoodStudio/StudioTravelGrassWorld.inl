@@ -98,7 +98,7 @@ bool AdvanceTravelGrass(AIsland& Owner,UPrimitiveComponent& Terrain,FWildwoodStu
     if(!Base)return Hold(TEXT("actual canonical owner missing"));
     if(Op.Kind==TravelStock::Operation::Retire){
         if(Base->TravelGrassSupplement)Run.GroundLife.ReleaseArt(*Base->TravelGrassSupplement);
-        if(!TravelArt::FTravelGrassNative::Retire(Owner,*Base,Op.Plan,true)||!S.Book.CompleteRetirement(Op.Plan,true))return Hold(TEXT("actual retirement"));
+        if(!TravelArt::FTravelGrassNative::Retire(Owner,*Base,Op.Plan,true)||(S.SharedReservation&&Op.Plan.Tile.Layer==TravelStock::Role::Broad&&!Run.SharedSward.ReleaseTravel(Op.Plan,true))||!S.Book.CompleteRetirement(Op.Plan,true))return Hold(TEXT("actual retirement"));
         return true;
     }
     const auto& Prepared=S.Cache.at(Op.Plan.Tile);std::set<uint64> ActualOwner;
@@ -109,9 +109,16 @@ bool AdvanceTravelGrass(AIsland& Owner,UPrimitiveComponent& Terrain,FWildwoodStu
     if(const auto* Near=Run.NearTiles.Find(FIntPoint(Op.Plan.Tile.X,Op.Plan.Tile.Y));Near&&Near->IsValid()){
         ActualNearResident=true;if(!TravelActualIds(**Near,ActualNear)||ActualNear!=Prepared.CanonicalNearIds){S.Book.AbandonBuild(Op.Plan,true);return Hold(TEXT("actual current near source ids differ"));}
     }else ActualNear=Prepared.CanonicalNearIds; // exactly same immutable near plan, no actual near instance
+    const bool SharedBroad=S.SharedReservation&&Op.Plan.Tile.Layer==TravelStock::Role::Broad;
+    if(SharedBroad){const int Reserved=Run.SharedSward.ReserveTravel(Op.Plan,Prepared.Supplement,Run.Crowns);
+        if(Reserved!=1){if(!S.Book.AbandonBuild(Op.Plan,true))return Hold(TEXT("shared reservation abandon"));
+            if(Reserved<0){UE_LOG(LogTemp,Display,TEXT("STUDIO_TRAVEL_SWARD_RESERVATION reject tile=%d,%d reason=actual_atlas_clearance_or_budget"),Op.Plan.Tile.X,Op.Plan.Tile.Y);auto It=S.Cache.find(Op.Plan.Tile);if(It!=S.Cache.end()){It->second.Supplement.Items.clear();It->second.Row.Stock={};}}
+            return false;}
+    }
     TSet<uint64> NearIds;for(auto Id:ActualNear)NearIds.Add(Id);FString Error;
     if(!TravelArt::FTravelGrassNative::Commit(Owner,Terrain,Terrain,Run.WindMode,*Base,Op.Plan,Prepared.Supplement,Base->TravelBaseGeneration,Op.Plan.PlanDigest,NearIds,true,Error)){
         const bool Abandoned=S.Book.AbandonBuild(Op.Plan,!Base->TravelGrassSupplement);
+        if(SharedBroad&&!Run.SharedSward.AbortTravel(Op.Plan,!Base->TravelGrassSupplement))return Hold(TEXT("shared reservation abort"));
         UE_LOG(LogTemp,Error,TEXT("STUDIO_TRAVEL_GRASS_NATIVE_REJECT tile=%d,%d reason=%s actual_no_component=%d"),Op.Plan.Tile.X,Op.Plan.Tile.Y,*Error,int32(Abandoned));
         // A physically unsupported tile can be rejected, not counted, and
         // the other genuinely valid habitat still tested. Any asset/identity
@@ -123,9 +130,15 @@ bool AdvanceTravelGrass(AIsland& Owner,UPrimitiveComponent& Terrain,FWildwoodStu
         return Hold(TEXT("native exact supplement"));
     }
     Base->TravelExpectedNearIds=MoveTemp(NearIds);
+    if(SharedBroad&&!Run.SharedSward.CommitTravel(Op.Plan,Prepared.Supplement,true)){
+        Run.GroundLife.ReleaseArt(*Base->TravelGrassSupplement);
+        const bool Retired=TravelArt::FTravelGrassNative::Retire(Owner,*Base,Op.Plan,true);
+        Run.SharedSward.AbortTravel(Op.Plan,Retired);S.Book.AbandonBuild(Op.Plan,Retired);return Hold(TEXT("shared reservation commit"));
+    }
     if(!S.Book.CompleteBuild(Op.Plan,Wanted,true)){
         if(Base->TravelGrassSupplement)Run.GroundLife.ReleaseArt(*Base->TravelGrassSupplement);
         const bool Retired=TravelArt::FTravelGrassNative::Retire(Owner,*Base,Op.Plan,true);
+        if(SharedBroad&&!Run.SharedSward.ReleaseTravel(Op.Plan,Retired))return Hold(TEXT("shared reservation stale release"));
         S.Book.AbandonBuild(Op.Plan,Retired);return Hold(TEXT("stale native registration"));
     }
     UE_LOG(LogTemp,Display,TEXT("STUDIO_TRAVEL_GRASS_LEASE tile=%d,%d native_near_present=%d exact_near_source=1 actual_lease=1 optical=0"),Op.Plan.Tile.X,Op.Plan.Tile.Y,int32(ActualNearResident));
