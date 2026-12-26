@@ -126,6 +126,17 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
             FStudioHanamiFrameAttribution Attribution;TArray<double> HanamiWall,HanamiGame,HanamiGPU;uint64 HanamiPriorFrame=0;double HanamiPriorWall=0.;int32 HanamiSkipped=0;
         };
         if(GroupedWalk<0||GroupedWalk>3)return Fail(TEXT("invalid grouped state index"));
+        // Explicit editor-only disposable grouped route; never enable from
+        // an ordinary owner launch. Group ownership and output path are
+        // independently admitted by the existing coverage dispatcher.
+        FString AttributionDir;
+        const bool GroupedAttribution=GroupedWalk>0&&Hanami&&WildwoodStudio::HanamiPreview02GroupedScope()&&
+            FApp::IsUnattended()&&FParse::Param(Args,TEXT("RenderOffscreen"))&&FParse::Param(Args,TEXT("SaveToUserDir"))&&
+            !WildwoodStudio::HanamiAttendedPreviewRequested()&&FParse::Value(Args,TEXT("UserDir="),AttributionDir)&&
+            FPaths::IsSamePath(FPaths::GetPath(AttributionDir),TEXT("D:/UnwrittenLands/Tests"))&&
+            FPaths::GetCleanFilename(AttributionDir).StartsWith(TEXT("WayfinderTest-Studio-Review-Preview02-"))&&
+            FPaths::GetCleanFilename(AttributionDir).Contains(TEXT("-Grouped-"));
+        const bool AttributionRequested=(OwnerTrace||GroupedAttribution)&&FParse::Param(Args,TEXT("StudioHanamiFrameAttribution"));
         static FWalkState WalkStates[4];auto& StateRef=WalkStates[GroupedWalk];
         auto& AutoEyeWindow=StateRef.AutoEyeWindow;auto& CanonicalCamera=StateRef.CanonicalCamera;auto& CanonicalPivot=StateRef.CanonicalPivot;auto& CanonicalEyeTarget=StateRef.CanonicalEyeTarget;
         auto& CanonicalLead=StateRef.CanonicalLead;auto& CanonicalFov=StateRef.CanonicalFov;
@@ -157,7 +168,7 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
             return Abort(TEXT("mixed forest walk stage timed out"));
         }
         if(Stage==0){
-            if(!WildwoodStudio::StudioMixedWalkPlansPending(*Site)){Attribution.Begin(OwnerTrace&&FParse::Param(Args,TEXT("StudioHanamiFrameAttribution")));Release();MoveLease(true);}
+            if(!WildwoodStudio::StudioMixedWalkPlansPending(*Site)){Attribution.Begin(AttributionRequested,GroupedWalk);Release();MoveLease(true);}
             TArray<AIsland::FStudioMixedWalkRoute> Plans;
             if(!Site->StudioMixedWalkPlans(Plans)){
                 if(WildwoodStudio::StudioMixedWalkPlansPending(*Site)){
@@ -335,8 +346,8 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
                     double Sum=0.,Tail=0.;for(double Ms:HanamiWall)Sum+=Ms;const int32 TailCount=FMath::Max(1,FMath::CeilToInt(Count*.01));
                     for(int32 I=Count-TailCount;I<Count;++I)Tail+=HanamiWall[I];
                     FTextureMemoryStats Memory;RHIGetTextureMemoryStats(Memory);const auto Host=FPlatformMemory::GetStats();
-                    UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PERF leg=%d frames=%d skipped=%d wall_fps=%.3f one_percent_low_fps=%.3f p95_ms=%.3f p99_ms=%.3f game_dt_p50_ms=%.3f gpu_p50_ms=%.3f gpu_p99_ms=%.3f gpu_samples=%d process_ram_bytes=%llu available_ram_bytes=%llu texture_stream_bytes=%llu texture_nonstream_bytes=%llu dedicated_bytes=%lld graphics_budget_bytes=%lld capture=0"),
-                        Leg,Count,HanamiSkipped,1000.*Count/Sum,1000.*TailCount/Tail,HanamiWall[Count*95/100],HanamiWall[Count*99/100],HanamiGame[Count/2],HanamiGPU[HanamiGPU.Num()/2],HanamiGPU[HanamiGPU.Num()*99/100],HanamiGPU.Num(),static_cast<unsigned long long>(Host.UsedPhysical),static_cast<unsigned long long>(Host.AvailablePhysical),static_cast<unsigned long long>(Memory.StreamingMemorySize),static_cast<unsigned long long>(Memory.NonStreamingMemorySize),static_cast<long long>(Memory.DedicatedVideoMemory),static_cast<long long>(Memory.TotalGraphicsMemory));
+                    UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PERF leg=%d frames=%d skipped=%d wall_fps=%.3f one_percent_low_fps=%.3f p95_ms=%.3f p99_ms=%.3f game_dt_p50_ms=%.3f gpu_p50_ms=%.3f gpu_p99_ms=%.3f gpu_samples=%d process_ram_bytes=%llu available_ram_bytes=%llu texture_stream_bytes=%llu texture_nonstream_bytes=%llu dedicated_bytes=%lld graphics_budget_bytes=%lld texture_pool_bytes=%lld capacity_not_usage=1 capture=0"),
+                        Leg,Count,HanamiSkipped,1000.*Count/Sum,1000.*TailCount/Tail,HanamiWall[Count*95/100],HanamiWall[Count*99/100],HanamiGame[Count/2],HanamiGPU[HanamiGPU.Num()/2],HanamiGPU[HanamiGPU.Num()*99/100],HanamiGPU.Num(),static_cast<unsigned long long>(Host.UsedPhysical),static_cast<unsigned long long>(Host.AvailablePhysical),static_cast<unsigned long long>(Memory.StreamingMemorySize),static_cast<unsigned long long>(Memory.NonStreamingMemorySize),static_cast<long long>(Memory.DedicatedVideoMemory),static_cast<long long>(Memory.TotalGraphicsMemory),static_cast<long long>(Memory.TexturePoolSize));
                 }
                 if(LongHanami)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LONG_LEG_END frame=%llu leg=%d"),GFrameCounter,Leg);
                 Release();MoveLease(true);++Leg;SetStage(2);
