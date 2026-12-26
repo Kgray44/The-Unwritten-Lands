@@ -88,7 +88,7 @@ struct FInitialGroundOwner
         BloomTrial=TypedBloom||RawBloom;BloomCandidate=TypedBloom||(BloomTrial&&BloomArm==TEXT("candidate"));
         if(BloomTrial&&(!Requested||(!BloomCandidate&&BloomArm!=TEXT("control")))){Requested=true;return false;}
         const bool CarpetArt=WildwoodStudio::HanamiPreview02ArtOverhaul();VisibleGap=CarpetArt||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02PetalGap"));
-        if(VisibleGap&&(!TypedBloom||!BloomCandidate||!WildwoodStudio::HanamiPreview02RichMapComposite()||!FApp::IsUnattended())){Requested=true;return false;}
+        if(VisibleGap&&(!TypedBloom||!BloomCandidate||!WildwoodStudio::HanamiPreview02RichMapComposite()||(!FApp::IsUnattended()&&!WildwoodStudio::HanamiPreview05Owner()))){Requested=true;return false;}
         if(!Requested)return true;
 #if STUDIO_HANAMI_PETAL_PIN
         if(!WildwoodStudio::HanamiYoshinoCommandScope()||!HanamiPetalsPrivate::ApprovedSurfaceSources)return false;

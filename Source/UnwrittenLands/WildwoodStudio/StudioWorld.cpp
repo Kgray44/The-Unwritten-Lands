@@ -379,7 +379,7 @@ bool BeginBiomePopulation(FWildwoodStudioRun& Run,const UWorld* World,const Wild
                 // halo; no raw command grants this new path. The initial curtain
                 // and physical/texture readiness remain untouched.
                 const bool TypedGroupedAsync=WildwoodStudio::HanamiPreview02GroupedScope();
-                const bool ApprovedOwnerAsync=WildwoodStudio::HanamiPreview04Owner()&&WildwoodStudio::HanamiAttendedPreviewEnabled(World);
+                const bool ApprovedOwnerAsync=WildwoodStudio::HanamiReviewedOwner()&&WildwoodStudio::HanamiAttendedPreviewEnabled(World);
                 Run.AttendedAsyncDiagnostic=ApprovedOwnerAsync||TypedGroupedAsync||(FParse::Param(StreamArgs,TEXT("StudioHanamiAsyncStreamPacing"))&&!WildwoodStudio::HanamiAttendedPreviewEnabled(World));
                 if(TypedGroupedAsync)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_GROUPED_ASYNC_ADMISSION mask=%u existing_scheduler=1 initial_full_halo_required=1 density_unchanged=1 release=0"),WildwoodStudio::HanamiPreview02Mask());
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_STABLE_STREAM admitted=1 full_near=4 full_canopy=14 moving_near=3 moving_canopy=8 existing_density_unchanged=1 ordinary_defaults_unchanged=1"));
@@ -1248,14 +1248,14 @@ bool AIsland::BuildStudio()
     if(WildwoodStudio::HanamiYoshinoCommandScope()){if(RockShelfTrial)return false;Spec.Version=WildwoodStudio::RosewaterTerrainVersion;Spec.Seed=0x48414e414d493031ull;}
     // Mapped-water has an independently admitted typed route, deliberately not the full group phase owner.
     const bool MappedWaterDryOwner=WildwoodStudio::HanamiPreview02MappedWaveArm()!=0&&WildwoodStudio::HanamiPreview02LandscapeArm()==WildwoodStudio::HanamiPreview02::LandscapeArm::Candidate&&WildwoodStudio::HanamiPreview02Mask()==WildwoodStudio::HanamiPreview02::GroundGuildCandidate&&FApp::IsUnattended();
-    const bool Owner04Physical=WildwoodStudio::HanamiPreview04Owner()&&WildwoodStudio::HanamiAttendedPreviewEnabled(GetWorld());
-    const bool DryValleyWitness=Owner04Physical||(WildwoodStudio::HanamiPreview02Scope()&&(WildwoodStudio::HanamiPreview02GroupedScope()||MappedWaterDryOwner)&&FApp::IsUnattended()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02DryValleyWitness")));
-    Spec.ContinuousDryValley=Owner04Physical||(DryValleyWitness&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02ContinuousDryValley")));
-    const bool NaturalInletRequested=Owner04Physical||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02NaturalInletBanks"));
-    if(NaturalInletRequested&&!Owner04Physical&&(!DryValleyWitness||!Spec.ContinuousDryValley||MappedWaterDryOwner||!WildwoodStudio::HanamiPreview02RichVisual()||!WildwoodStudio::HanamiPreview02MappedWoodlandScope()||!WildwoodStudio::HanamiPreview02GroupedScope()))return false;
+    const bool ReviewedOwnerPhysical=WildwoodStudio::HanamiReviewedOwner()&&WildwoodStudio::HanamiAttendedPreviewEnabled(GetWorld());
+    const bool DryValleyWitness=ReviewedOwnerPhysical||(WildwoodStudio::HanamiPreview02Scope()&&(WildwoodStudio::HanamiPreview02GroupedScope()||MappedWaterDryOwner)&&FApp::IsUnattended()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02DryValleyWitness")));
+    Spec.ContinuousDryValley=ReviewedOwnerPhysical||(DryValleyWitness&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02ContinuousDryValley")));
+    const bool NaturalInletRequested=ReviewedOwnerPhysical||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02NaturalInletBanks"));
+    if(NaturalInletRequested&&!ReviewedOwnerPhysical&&(!DryValleyWitness||!Spec.ContinuousDryValley||MappedWaterDryOwner||!WildwoodStudio::HanamiPreview02RichVisual()||!WildwoodStudio::HanamiPreview02MappedWoodlandScope()||!WildwoodStudio::HanamiPreview02GroupedScope()))return false;
     Spec.NaturalInletBanks=NaturalInletRequested;
     Spec.NaturalDryLandforms=WildwoodStudio::HanamiPreview02NaturalDryLandforms();
-    if(Spec.NaturalDryLandforms&&(!Spec.NaturalInletBanks||!Spec.ContinuousDryValley||Owner04Physical||MappedWaterDryOwner||WildwoodStudio::HanamiPreview02WoodlandMapArm()!=2))return false;
+    if(Spec.NaturalDryLandforms&&(!Spec.NaturalInletBanks||!Spec.ContinuousDryValley||WildwoodStudio::HanamiPreview04Owner()||MappedWaterDryOwner||WildwoodStudio::HanamiPreview02WoodlandMapArm()!=2))return false;
     if(WildwoodStudio::HanamiPreview02MappedWaveArm()!=0&&(!MappedWaterDryOwner||!DryValleyWitness||!Spec.ContinuousDryValley||WildwoodStudio::HanamiPreview02GroupedScope())){UE_LOG(LogTemp,Error,TEXT("STUDIO_MAPPED_WAVE_DRY_OWNER_HOLD missing exact independent candidate owner"));return false;}
     if(!Run.Field.Build(Spec)||!BeginBiomePopulation(Run,GetWorld(),Spec))return false;
     // Exact scanned ground material admission. Never use the old procedural
@@ -1392,11 +1392,11 @@ bool AIsland::BuildStudio()
     const bool ForestHummockCandidate=PreviewHummocks||(ForestHummockWitness&&ForestHummockValue==TEXT("candidate"));
     if(PreviewHummocks&&(!PreviewRelief||(PhysicalMesoTrial&&!ArtMeso)||ForestHummockWitness))return false;
     WildwoodStudio::ForestHummocks::Stats ForestHummockStats;
-    const bool MeadowReliefTrial=Owner04Physical||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02MeadowRelief"));
+    const bool MeadowReliefTrial=ReviewedOwnerPhysical||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02MeadowRelief"));
     if(MeadowReliefTrial&&(!PreviewHummocks||!PreviewRelief||(PhysicalMesoTrial&&!ArtMeso)||!Spec.ContinuousDryValley||
-       !WildwoodStudio::HanamiPreview02RichVisual()||(!Owner04Physical&&(!WildwoodStudio::HanamiPreview02MappedWoodlandScope()||!WildwoodStudio::HanamiPreview02GroupedScope()||!FApp::IsUnattended()))))return false;
+       !WildwoodStudio::HanamiPreview02RichVisual()||(!ReviewedOwnerPhysical&&(!WildwoodStudio::HanamiPreview02MappedWoodlandScope()||!WildwoodStudio::HanamiPreview02GroupedScope()||!FApp::IsUnattended()))))return false;
     if(ForestHummockWitness&&(!PhysicalGroundReliefTrial||PhysicalMesoTrial||(!ForestHummockCandidate&&ForestHummockValue!=TEXT("control"))))return false;
-    if(ArtMeso&&(!PreviewRelief||!PreviewHummocks||!MeadowReliefTrial||!Spec.NaturalInletBanks||ForestHummockWitness||!FApp::IsUnattended()))return false;
+    if(ArtMeso&&(!PreviewRelief||!PreviewHummocks||!MeadowReliefTrial||!Spec.NaturalInletBanks||ForestHummockWitness||(!FApp::IsUnattended()&&!WildwoodStudio::HanamiPreview05Owner())))return false;
     WildwoodStudio::TerrainField HistoricalTopology;
     if(Spec.ContinuousDryValley){
         auto OldSpec=Spec;OldSpec.ContinuousDryValley=false;OldSpec.NaturalInletBanks=false;OldSpec.NaturalDryLandforms=false;
@@ -1489,7 +1489,7 @@ bool AIsland::BuildStudio()
     if(RichSubstrate&&RawSubstrateRequested)return false;
     const bool SubstrateRequested=RichSubstrate||RawSubstrateRequested;
     const int32 SubstrateArm=RichSubstrate?1:!SubstrateRequested?-1:SubstrateValue==TEXT("reference")?0:SubstrateValue==TEXT("candidate")?1:-2;
-    if(SubstrateRequested&&(SubstrateArm<0||!WildwoodStudio::HanamiPreview02Scope()||(!Owner04Physical&&(!FApp::IsUnattended()||!WildwoodStudio::HanamiPreview02GroupedScope()))||WildwoodStudio::HanamiPreview02LandscapeArm()!=WildwoodStudio::HanamiPreview02::LandscapeArm::Candidate))return false;
+    if(SubstrateRequested&&(SubstrateArm<0||!WildwoodStudio::HanamiPreview02Scope()||(!ReviewedOwnerPhysical&&(!FApp::IsUnattended()||!WildwoodStudio::HanamiPreview02GroupedScope()))||WildwoodStudio::HanamiPreview02LandscapeArm()!=WildwoodStudio::HanamiPreview02::LandscapeArm::Candidate))return false;
     int32 PhysDryNodes=0,SubstrateUnmappedDry=0,MeadowQuarter=0,MeadowHalf=0,ForestQuarter=0,ForestHalf=0;
     double MeadowSum=0.,ForestSum=0.;
     const int32 ContinuityArm=WildwoodStudio::HanamiGroundContinuityArm(FCommandLine::Get());
@@ -1610,7 +1610,8 @@ bool AIsland::BuildStudio()
     Hash.Update(reinterpret_cast<const uint8*>(Triangles.GetData()),Triangles.Num()*sizeof(int32));Hash.Final();
     uint8 Bytes[20];Hash.GetHash(Bytes);Surface->GeometryKey=TEXT("Studio03Hydraulic_")+BytesToHex(Bytes,20);
     Digest=(uint32(Bytes[0])<<24)|(uint32(Bytes[1])<<16)|(uint32(Bytes[2])<<8)|uint32(Bytes[3]);
-    if(Owner04Physical&&Digest!=0xef95cfb9u){UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_PREVIEW04_OWNER_GEOMETRY_HOLD actual=%08x expected=ef95cfb9"),Digest);return false;}
+    if(ReviewedOwnerPhysical&&WildwoodStudio::HanamiPreview05Owner()&&Digest!=WildwoodStudio::HanamiPreview05ExpectedGeometry()){UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_PREVIEW05_OWNER_GEOMETRY_HOLD actual=%08x expected=%08x"),Digest,WildwoodStudio::HanamiPreview05ExpectedGeometry());return false;}
+    if(ReviewedOwnerPhysical&&WildwoodStudio::HanamiPreview04Owner()&&Digest!=0xef95cfb9u){UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_PREVIEW04_OWNER_GEOMETRY_HOLD actual=%08x expected=ef95cfb9"),Digest);return false;}
     if(MappedWaterDryOwner&&Digest!=0x4b8e24dcu){UE_LOG(LogTemp,Error,TEXT("STUDIO_MAPPED_WAVE_DRY_OWNER_HOLD geometry=%08x expected=4b8e24dc"),Digest);return false;}
     if(RockShelfTrial)UE_LOG(LogTemp,Display,TEXT("STUDIO_ROCK_SHELF_REVISION revision=%u geometry_digest=%08x max_added_relief_m=.24 physical_geometry=1 distinct_revision=1"),Spec.Version,Digest);
     const double CollisionStarted=FPlatformTime::Seconds();
