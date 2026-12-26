@@ -7,7 +7,7 @@ inline constexpr std::array<unsigned,3> SourcePetals{{37,31,29}};
 inline constexpr double PitchM=.105,MinCentreM=.075,RadiusX=1.45,RadiusY=.95;
 static_assert((LooseCap+GroupCap)*ResidentCap+288*25<=44064);
 struct GroupToken{std::uint64_t Id=0;unsigned Variant=0;double X=0.,Y=0.,Yaw=0.;};
-struct Plan {std::vector<GroupToken> Groups;unsigned Drifts=0,Triangles=0,SourceComponents=0,CentreChoices=0,ShapeCandidates=0,RejectedCentre=0,RejectedHabitat=0,RejectedSupports=0,RejectedSpacing=0;};
+struct Plan {std::vector<GroupToken> Groups;unsigned Drifts=0,Triangles=0,SourceComponents=0,CentreChoices=0,ShapeCandidates=0,RejectedCentre=0,RejectedHabitat=0,RejectedSupports=0,RejectedSpacing=0,RejectedDry=0,RejectedMoisture=0,RejectedExposure=0,RejectedSpring=0;};
 template<class Sample,class Clear> Plan Build(int tx,int ty,const std::vector<Crown>& roots,const Sample& sample,const Clear& clear,const Bloom::CoverField& cover){
     Plan out;const double x0=tx*SignedTileM,y0=ty*SignedTileM;
     struct Drift{Bloom::Pocket P;std::uint64_t Root=0;};std::vector<Drift> choices;
@@ -32,8 +32,8 @@ template<class Sample,class Clear> Plan Build(int tx,int ty,const std::vector<Cr
             ++out.ShapeCandidates;
             const double X=d.P.X+co*u-si*v,Y=d.P.Y+si*u+co*v;
             if(X<x0+.20||Y<y0+.20||X>=x0+SignedTileM-.20||Y>=y0+SignedTileM-.20||!clear(X,Y)||cover.Hidden(X,Y)){++out.RejectedCentre;continue;}
-            const auto h=sample(X,Y);if(!Bloom::Dry(h)||h.Moisture<.14||h.Exposure>.84){++out.RejectedHabitat;continue;}
-            double spring=0.;if constexpr(requires{h.Biome.HanamiFloor;})spring=h.Biome.HanamiFloor;if(spring<.25){++out.RejectedHabitat;continue;}
+            const auto h=sample(X,Y);if(!Bloom::Dry(h)){++out.RejectedHabitat;++out.RejectedDry;continue;}if(h.Moisture<.14){++out.RejectedHabitat;++out.RejectedMoisture;continue;}if(h.Exposure>.84){++out.RejectedHabitat;++out.RejectedExposure;continue;}
+            const double spring=std::clamp(h.Biome.HanamiFloor,0.,1.);if(spring<.25){++out.RejectedHabitat;++out.RejectedSpring;continue;}
             bool supports=true;for(unsigned k=0;k<4;++k){const double a=k*1.5707963267948966,dx=.10*std::cos(a),dy=.10*std::sin(a);const auto q=sample(X+dx,Y+dy);
                 if(!Bloom::Dry(q)||!clear(X+dx,Y+dy)||std::abs(q.HeightM-(h.HeightM-(h.NormalX*dx+h.NormalY*dy)/h.NormalZ))>.008){supports=false;break;}}
             if(!supports){++out.RejectedSupports;continue;}
