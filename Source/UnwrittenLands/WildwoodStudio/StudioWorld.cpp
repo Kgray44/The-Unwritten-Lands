@@ -173,6 +173,7 @@ struct FWildwoodStudioRun
     FTileMap NearTiles,CanopyTiles,ShadeAreaTiles;
     struct FCanopyAirTile{bool Complete=false;uint64 IdDigest=0;TArray<WildwoodStudio::SharedCanopyAir::Crown> Crowns;};
     TMap<FIntPoint,FCanopyAirTile> CanopyAirTiles;
+    bool KnownWoodChallengeComplete=false; double NextKnownWoodChallenge=0.;
 
     // Frozen only before any native art or worker launch. Same existing canopy owner.
     TMap<FIntPoint,WildwoodStudio::HanamiHorizonEcology::Budget> HorizonBudgets;
@@ -2098,6 +2099,49 @@ bool AIsland::StudioLanding(FVector& Location,int32 Offset) const
     Location=Hit.ImpactPoint+FVector(0,0,112);
     return !GetWorld()->OverlapBlockingTestByChannel(Location,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeCapsule(44.f,100.f));
 }
+namespace {
+void ChallengeRegisteredLowerWood(AIsland& Owner,FWildwoodStudioRun& Run,FIntPoint Focus,double Now)
+{
+#if STUDIO_HANAMI_PASSAGE_PIN
+    using namespace WildwoodStudio;
+    using namespace WildwoodStudio::ForestArt;
+    // Diagnostic only. Neither canonical first-person optical poses nor owner
+    // camera movement are changed. Ordinary live arm collision stays separate.
+    if(!FApp::IsUnattended()||!HanamiPreview02CanopyPassage()||!HanamiPreview02GroupedScope()||
+       Run.KnownWoodChallengeComplete||Now<Run.NextKnownWoodChallenge)return;
+    Run.NextKnownWoodChallenge=Now+1.;
+    const auto& Profile=HanamiPassage::Private::AProfile;
+    const auto Challenge=HanamiPassage::FindKnownWoodCameraChallenge(Profile);
+    if(!Challenge.Valid)return;
+    for(int Y=-1;Y<=1;++Y)for(int X=-1;X<=1;++X){
+        const auto K=Focus+FIntPoint(X,Y);
+        if(K.X< -16||K.X>=16||K.Y< -16||K.Y>=16)continue;
+        const auto* Tile=Run.CanopyTiles.Find(K);if(!Tile||!Tile->IsValid())return;
+    }
+    for(int Y=-1;Y<=1;++Y)for(int X=-1;X<=1;++X){
+        const auto* Tile=Run.CanopyTiles.Find(Focus+FIntPoint(X,Y));if(!Tile||!Tile->IsValid())continue;
+        for(const auto& I:(**Tile).SeatedItems){
+            if(I.Kind!=Role::Yoshino||I.Variant!=0||!I.Id)continue;
+            const auto* Skin=Cast<UInstancedSkinnedMeshComponent>(I.Component.Get());FTransform Pose;
+            if(!Skin||!Skin->IsRegistered()||Skin->GetOwner()!=&Owner||!I.SkinId.IsValid()||!Skin->GetInstanceTransform(I.SkinId,Pose,true)||Pose.ContainsNaN()||!Pose.GetScale3D().Equals(FVector::OneVector,.0001))continue;
+            const auto* Mesh=Cast<USkeletalMesh>(Skin->GetSkinnedAsset());const TCHAR* Source=SourcePackage(I.Kind,I.Variant);
+            if(!Mesh||!Source||Mesh->GetOutermost()->GetName()!=Source||FVector::Dist(Pose.TransformPosition(I.SourceHeel),I.InitialHeelWorld)>.20)continue;
+            const auto World=[&](HanamiPassage::GroundPoint P){return Pose.TransformPosition(I.SourceHeel+FVector(P.X*100.,P.Y*100.,P.Z*100.));};
+            const FVector WorldStart=World(Challenge.Start),WorldEnd=World(Challenge.End);
+            const FVector SA=(Pose.InverseTransformPosition(WorldStart)-I.SourceHeel)*.01,SB=(Pose.InverseTransformPosition(WorldEnd)-I.SourceHeel)*.01;
+            const auto Test=HanamiPassage::KnownWoodCameraRay(Profile,{SA.X,SA.Y,SA.Z},{SB.X,SB.Y,SB.Z},.16);
+            if(!Test.Valid||!Test.Hit||Test.StartsInside||Test.Fraction<=0.||Test.Fraction>=1.)continue;
+            Run.KnownWoodChallengeComplete=true;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_KNOWN_WOOD_CAMERA_CHALLENGE actual_registered_tree=%016llx source_cells=%u outer_radius_m=%.6f band=%u hit_fraction=%.6f native_pose_scale=1 actual_source_ray=1 diagnostic_ray_not_camera=1 full_crown_clearance=0 stock_mutation=0 release=0"),static_cast<unsigned long long>(I.Id),unsigned(Profile.Cells.size()),Challenge.OuterM,Challenge.Band,Test.Fraction);
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_KNOWN_WOOD_CAMERA_CHALLENGE_OWNER frame=%llu actual_world_pose=1 actual_source_match=1 actual_heel_match=1 fixed_optics_unchanged=1 actual_camera_clamp=0"),GFrameCounter);
+            return;
+        }
+    }
+#else
+    (void)Owner;(void)Run;(void)Focus;(void)Now;
+#endif
+}
+}
 void AIsland::AdvanceStudio(float Delta)
 {
     if(!StudioRun||!Ready)return;
@@ -2138,6 +2182,7 @@ void AIsland::AdvanceStudio(float Delta)
     if(!ImmediateGrassWind)WildwoodStudio::ForestArt::SetStudioWind(*GetWorld(),CurrentStudioWind);
     const FVector Local=GetActorTransform().InverseTransformPosition(Walker->GetActorLocation());
     const FIntPoint Focus=TileAt(FVector2D(Local.X*.01,Local.Y*.01));
+    ChallengeRegisteredLowerWood(*this,Run,Focus,Now);
     if(Run.GroundLife.Dense.Active&&Surface&&FloorTurn.Dense){
         const auto DenseSample=[State=&Run](double X,double Y){return PopulationSite(*State,X,Y);};
         if(!Run.GroundLife.Dense.Advance(*this,*Surface,Local.X*.01,Local.Y*.01,Run.PopulationSeed,DenseSample,Run.GroundLife.Palette,Run.NearTiles,Run.CanopyTiles,Run.GroundLife.LitterGroups,Run.GroundLife.Contact)){
@@ -3091,33 +3136,6 @@ bool WildwoodStudio::HanamiKnownWoodCameraClamp(UWorld& World,const FVector& Sta
             if(I.Variant!=0)return Unknown(TEXT("unknown_source_variant")); // unreviewed source geometry cannot claim clearance
             const auto* Skin=Cast<UInstancedSkinnedMeshComponent>(I.Component.Get());FTransform Pose;
             if(!Skin||!Skin->IsRegistered()||!Skin->GetSkinnedAsset()||!I.SkinId.IsValid()||!Skin->GetInstanceTransform(I.SkinId,Pose,true)||!Pose.GetScale3D().Equals(FVector::OneVector,.0001))return Unknown(TEXT("native_pose_unavailable"));
-            // One real registered source challenge. Construct a test line
-            // through an actual occupied outer lower-band cell in its native
-            // transformed source frame. It never moves the real camera.
-            static bool ChallengeAttempted=false;
-            static bool ChallengeComplete=false;
-            if(!ChallengeAttempted){
-                ChallengeAttempted=true;
-                const auto& Profile=HanamiPassage::Private::AProfile;
-                for(const auto& Cell:Profile.Cells){
-                    if(ChallengeComplete)break;
-                    const double LX=(Cell.X+.5)*Profile.CellM,LY=(Cell.Y+.5)*Profile.CellM;
-                    if(std::hypot(LX,LY)<3.)continue;
-                    for(unsigned Band=6;Band<9&&!ChallengeComplete;++Band){
-                        if(!(Cell.Bands&(1u<<Band)))continue;
-                        const double LZ=(Band+.5)*Profile.BandM;
-                        for(double Span:{1.,2.,3.}){
-                            const FVector WorldStart=Pose.TransformPosition(I.SourceHeel+FVector((LX+Span)*100.,LY*100.,LZ*100.));
-                            const FVector WorldEnd=Pose.TransformPosition(I.SourceHeel+FVector(LX*100.,LY*100.,LZ*100.));
-                            const FVector SA=(Pose.InverseTransformPosition(WorldStart)-I.SourceHeel)*.01,SB=(Pose.InverseTransformPosition(WorldEnd)-I.SourceHeel)*.01;
-                            const auto Test=HanamiPassage::KnownWoodCameraRay(Profile,{SA.X,SA.Y,SA.Z},{SB.X,SB.Y,SB.Z},.16);
-                            if(!Test.Valid||!Test.Hit||Test.StartsInside||Test.Fraction<=0.||Test.Fraction>=1.)continue;
-                            ChallengeComplete=true;
-                            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_KNOWN_WOOD_CAMERA_CHALLENGE actual_registered_tree=%016llx source_cells=%u outer_radius_m=%.6f band=%u hit_fraction=%.6f native_pose_scale=1 actual_source_ray=1 diagnostic_ray_not_camera=1 full_crown_clearance=0 stock_mutation=0 release=0"),static_cast<unsigned long long>(I.Id),unsigned(Profile.Cells.size()),std::hypot(LX,LY),Band,Test.Fraction);break;
-                        }
-                    }
-                }
-            }
             const FVector A=(Pose.InverseTransformPosition(Start)-I.SourceHeel)*.01,B=(Pose.InverseTransformPosition(End)-I.SourceHeel)*.01;
             // Actual reviewed static lower wood, with a small motion margin; no full
             // deformed crown, unsupported leaves or above-slab visibility claim.

@@ -23,4 +23,24 @@ inline CameraSweep KnownWoodCameraRay(const Profile& P,GroundPoint Start,GroundP
  }
  return Out;
 }
+// Choose a known occupied outer lower-band cell from the reviewed source.
+// Start outside the entire finite lower-wood envelope, not inside a branch.
+// Strict positive hit, never an above-slab or no-hit substitute.
+struct CameraChallenge {bool Valid=false;GroundPoint Start{},End{};double OuterM=0.;unsigned Band=0;};
+inline CameraChallenge FindKnownWoodCameraChallenge(const Profile& P){
+ if(!P.Valid())return {};
+ double Reach=0.;for(const auto& C:P.Cells)Reach=std::max(Reach,P.CellM*std::hypot(double(std::max(std::abs(C.X),std::abs(C.X+1))),double(std::max(std::abs(C.Y),std::abs(C.Y+1)))));
+ for(const auto& C:P.Cells){
+  const double X=(C.X+.5)*P.CellM,Y=(C.Y+.5)*P.CellM,R=std::hypot(X,Y);
+  if(R<3.)continue;
+  for(unsigned Band=6;Band<9;++Band){
+   if(!(C.Bands&(1u<<Band)))continue;
+   const double Z=(Band+.5)*P.BandM,Scale=(Reach+.5)/R;
+   const GroundPoint Start{X*Scale,Y*Scale,Z},End{X,Y,Z};
+   const auto Q=KnownWoodCameraRay(P,Start,End,.16);
+   if(Q.Valid&&Q.Hit&&!Q.StartsInside&&Q.Fraction>0.&&Q.Fraction<1.)return {true,Start,End,R,Band};
+  }
+ }
+ return {};
+}
 }
