@@ -64,9 +64,12 @@ struct FInitialGroundOwner
     void ResetPending(){if(Pending){for(const auto& w:Pending->Groups)if(auto* g=w.Get()){GroupIds.Remove(g);GroupTiles.Remove(g);Destroy(g);}Pending.Reset();}}
     bool Begin()
     {
-        Requested=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPetalGroundTrial"));
+        const bool TypedBloom=WildwoodStudio::HanamiPreview02Has(WildwoodStudio::HanamiPreview02::BloomPockets);
+        Requested=TypedBloom||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPetalGroundTrial"));
         FString Invalid;if(FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPetalGroundTrial="),Invalid)){Requested=true;return false;}
-        FString BloomArm;BloomTrial=FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiBloomPockets="),BloomArm);BloomCandidate=BloomTrial&&BloomArm==TEXT("candidate");
+        FString BloomArm;const bool RawBloom=FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiBloomPockets="),BloomArm);
+        if(TypedBloom&&RawBloom)return false;
+        BloomTrial=TypedBloom||RawBloom;BloomCandidate=TypedBloom||(BloomTrial&&BloomArm==TEXT("candidate"));
         if(BloomTrial&&(!Requested||(!BloomCandidate&&BloomArm!=TEXT("control")))){Requested=true;return false;}
         if(!Requested)return true;
 #if STUDIO_HANAMI_PETAL_PIN
@@ -189,7 +192,8 @@ struct FInitialGroundOwner
         if(BloomTrial&&Pending&&Outside(Pending->Key))ResetPending();
         if(BloomTrial&&Planning.IsValid()){
             if(!Planning.IsReady())return;auto job=Planning.Consume();
-            if(Outside(job.Key)||!Near.Contains(job.Key))return;\n            if(Counts.Num()>=int32(Bloom::ResidentCap)){Failed=true;return;}
+            if(Outside(job.Key)||!Near.Contains(job.Key))return;
+            if(Counts.Num()>=int32(Bloom::ResidentCap)){Failed=true;return;}
             Pending=MakeUnique<FWork>();Pending->Key=job.Key;Pending->Sources=job.Sources;Pending->Plan=MoveTemp(job.Tokens);
             Pending->SourcePockets=job.Pockets;Pending->RejectedSpacing=job.RejectedSpacing;Pending->RejectedHabitat=job.RejectedHabitat;
         }

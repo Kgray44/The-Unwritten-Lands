@@ -934,12 +934,14 @@ bool AIsland::BuildStudio()
     WildwoodStudio::PhysicalGroundRelief::Stats GroundReliefStats;
     WildwoodStudio::PhysicalMeso::Sources MesoSource;WildwoodStudio::PhysicalMeso::Stats MesoStats;
     const bool PreviewRelief=WildwoodStudio::HanamiPreview02Has(WildwoodStudio::HanamiPreview02::PhysicalRelief);
-    const bool PhysicalMesoTrial=PreviewRelief||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPhysicalMesoRelief"));
+    const bool PreviewHummocks=WildwoodStudio::HanamiPreview02Has(WildwoodStudio::HanamiPreview02::ForestHummocks);
+    const bool PhysicalMesoTrial=WildwoodStudio::HanamiPreview02::UsesMeso(WildwoodStudio::HanamiPreview02Mask())||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPhysicalMesoRelief"));
     auto* ReliefSource=PreviewRelief?LoadObject<UMaterialInterface>(nullptr,WildwoodStudio::HanamiSpringFloorMaster):ForestSoil;
     if(PhysicalMesoTrial&&(!ReliefSource||!WildwoodStudio::WholeFloorGeometry::ReadPhysicalMeso(*ReliefSource,MesoSource)))return false;
     const bool PhysicalGroundReliefTrial=PreviewRelief||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPhysicalGroundRelief"));
     FString ForestHummockValue;const bool ForestHummockWitness=FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiForestHummocks="),ForestHummockValue);
-    const bool ForestHummockCandidate=ForestHummockWitness&&ForestHummockValue==TEXT("candidate");
+    const bool ForestHummockCandidate=PreviewHummocks||(ForestHummockWitness&&ForestHummockValue==TEXT("candidate"));
+    if(PreviewHummocks&&(!PreviewRelief||PhysicalMesoTrial||ForestHummockWitness))return false;
     WildwoodStudio::ForestHummocks::Stats ForestHummockStats;
     if(ForestHummockWitness&&(!PhysicalGroundReliefTrial||PhysicalMesoTrial||(!ForestHummockCandidate&&ForestHummockValue!=TEXT("control"))))return false;
     if(!WildwoodStudio::BuildStudioAdaptive(Run.Field,Run.Mesh,Plan,WildwoodStudio::StudioAdaptiveTriangleBudget,
@@ -1030,7 +1032,7 @@ bool AIsland::BuildStudio()
         uint64(GroundReliefStats.Raised),uint64(MeshVertices.size()),uint64(MeshIndices.size()/3),GroundReliefStats.MaximumM,GroundReliefStats.RmsM,GroundReliefStats.AddedGrade,Digest);
     if(PhysicalMesoTrial)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PHYSICAL_MESO raised=%llu one_cm=%llu two_cm=%llu max_m=%.6f rms_m=%.6f added_edge_grade=%.6f source_relative=1 physical_shared_collision=1 fixed_world_mesh=1 role_prior_not_gpu_weight=1 geometry_digest=%08x release=0"),
         uint64(MesoStats.Raised),uint64(MesoStats.OneCm),uint64(MesoStats.TwoCm),MesoStats.Maximum,MesoStats.Rms,MesoStats.AddedGrade,Digest);
-    if(ForestHummockWitness)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_FOREST_HUMMOCKS candidate=%d features=%llu raised=%llu lowered=%llu above_ten_cm=%llu below_five_cm=%llu protected_faces=%llu max_rise_m=%.6f max_cut_m=%.6f rms_m=%.6f max_added_face_grade=%.6f max_changed_face_grade=%.6f signed_volume_m3=%.6f fine_vertices=%llu mid_vertices=%llu coarse_vertices=%llu geometry_digest=%08x physical_shared_collision=1 fixed_world_mesh=1 topology_unchanged=1 actual_terrain_erosion_history=0 actual_root_cause=0 release=0"),
+    if(ForestHummockWitness||PreviewHummocks)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_FOREST_HUMMOCKS candidate=%d features=%llu raised=%llu lowered=%llu above_ten_cm=%llu below_five_cm=%llu protected_faces=%llu max_rise_m=%.6f max_cut_m=%.6f rms_m=%.6f max_added_face_grade=%.6f max_changed_face_grade=%.6f signed_volume_m3=%.6f fine_vertices=%llu mid_vertices=%llu coarse_vertices=%llu geometry_digest=%08x physical_shared_collision=1 fixed_world_mesh=1 topology_unchanged=1 actual_terrain_erosion_history=0 actual_root_cause=0 release=0"),
         int32(ForestHummockCandidate),uint64(ForestHummockStats.Features),uint64(ForestHummockStats.Raised),uint64(ForestHummockStats.Lowered),uint64(ForestHummockStats.AboveTenCm),uint64(ForestHummockStats.BelowFiveCm),uint64(ForestHummockStats.ProtectedFaces),ForestHummockStats.MaxRiseM,ForestHummockStats.MaxCutM,ForestHummockStats.RmsM,ForestHummockStats.MaxAddedGrade,ForestHummockStats.MaxChangedFaceGrade,ForestHummockStats.SignedVolumeM3,uint64(ForestHummockStats.ChangedByLargestEdge[0]),uint64(ForestHummockStats.ChangedByLargestEdge[1]),uint64(ForestHummockStats.ChangedByLargestEdge[2]),Digest);
     Soil=Surface->CreateDynamicMaterialInstance(0,ForestSoil);
     if(MappedPigmentArm>=0){
@@ -1314,9 +1316,12 @@ void AIsland::AdvanceStudio(float Delta)
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     if(Run.LocalAirTrial&&StreamWater)Run.LocalAirTexture.Tick(*this,Walker->GetActorLocation(),*StreamWater);
 #endif
+    const bool SharedFloorTrial=WildwoodStudio::HanamiPreview02Mask()==WildwoodStudio::HanamiPreview02::Transformation;
+    const auto FloorTurn=SharedFloorTrial?WildwoodStudio::HanamiPreview02::SelectFloorTurn(Now>=Run.NextTile,Run.GroundLife.NextDenseTurn):WildwoodStudio::HanamiPreview02::FloorTurn{true,true};
     if(auto* Character=Cast<ACharacter>(Walker);Character&&Surface){
         const auto Sample=[State=&Run](double X,double Y){return PopulationSite(*State,X,Y);};
-        Run.GroundLife.Tick(*this,*Surface,Run.NearTiles,*Character,Sample,Delta,Now,GroundWetness(Now),RainAt(Walker->GetActorLocation(),Now),Run.CC0Trial.Active?&Run.CC0Trial.ContactGroups:nullptr,&Run.CanopyTiles);
+        Run.GroundLife.Tick(*this,*Surface,Run.NearTiles,*Character,Sample,Delta,Now,GroundWetness(Now),RainAt(Walker->GetActorLocation(),Now),Run.CC0Trial.Active?&Run.CC0Trial.ContactGroups:nullptr,&Run.CanopyTiles,FloorTurn.Petals);
+        if(SharedFloorTrial&&!Run.GroundLife.VerifySharedFloorBudget()){UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_SHARED_FLOOR_FAIL actual registered budget"));FPlatformMisc::RequestExitWithStatus(false,1);return;}
     }
     const bool StableMoving=Run.StableStreamPacing&&Run.StableMotion.Update(Now,Walker->GetVelocity().Size2D());
     if(Now<Run.NextTile)return;
@@ -1324,10 +1329,11 @@ void AIsland::AdvanceStudio(float Delta)
     WildwoodStudio::ForestArt::SetStudioWind(*GetWorld(),WindAt(Now));
     const FVector Local=GetActorTransform().InverseTransformPosition(Walker->GetActorLocation());
     const FIntPoint Focus=TileAt(FVector2D(Local.X*.01,Local.Y*.01));
-    if(Run.GroundLife.Dense.Active&&Surface){
+    if(Run.GroundLife.Dense.Active&&Surface&&FloorTurn.Dense){
         const auto DenseSample=[State=&Run](double X,double Y){return PopulationSite(*State,X,Y);};
         if(!Run.GroundLife.Dense.Advance(*this,*Surface,Local.X*.01,Local.Y*.01,Run.PopulationSeed,DenseSample,Run.GroundLife.Palette,Run.NearTiles,Run.CanopyTiles,Run.GroundLife.LitterGroups,Run.GroundLife.Contact)){
             UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_DENSE_LITTER_FAIL actual bounded tile registration"));FPlatformMisc::RequestExitWithStatus(false,1);return;}
+        if(SharedFloorTrial&&!Run.GroundLife.VerifySharedFloorBudget()){UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_SHARED_FLOOR_FAIL actual registered budget"));FPlatformMisc::RequestExitWithStatus(false,1);return;}
     }
     if(Run.WholeFloor.Active&&Surface){
         const auto Sample=[Mesh=&Run.Mesh](double X,double Y){

@@ -45,6 +45,8 @@ struct FStudioGroundLife
     double LastTime=-1.,FallSpeed=0.;
     int32 LastSerial=0;
     bool Audit=false,Drifts=false,Duff=false,HanamiDuff=false;
+    bool NextDenseTurn=true;
+    unsigned SharedPeak=0;
     static constexpr unsigned Codes[]={404,405,407,408,409};
 
     static void Destroy(UActorComponent* Component){if(Component){if(auto* Owner=Component->GetOwner())Owner->RemoveInstanceComponent(Component);Component->DestroyComponent();}}
@@ -204,12 +206,29 @@ struct FStudioGroundLife
         if(Audit)UE_LOG(LogTemp,Display,TEXT("STUDIO_LIFE_END active=%d resting=%d tiles=%d dust_owner=%d"),Contact.Active.Num(),Contact.Resting.Num(),LitterGroups.Num(),int32(Dust.IsValid()));
     }
 
+    // Check actual registered instance counts, including partially committed
+    // batches, against both existing independent reserve limits and the shared
+    // session ceiling. No extra stock, no second contact owner.
+    bool VerifySharedFloorBudget(){
+        using namespace Verdant::Zephyr::HanamiGround;
+        if(!Dense.Active||!HanamiPetals.Active||!HanamiPetals.BloomCandidate||Dense.Failed||HanamiPetals.Failed)return false;
+        unsigned DenseCount=0,PetalCount=0,DenseTriangles=0;
+        for(const auto& Entry:Dense.Tiles){DenseCount+=Entry.Value.Count;DenseTriangles+=Entry.Value.Triangles;}
+        if(Dense.Work){DenseCount+=Dense.Work->Native.Count;DenseTriangles+=Dense.Work->Native.Triangles;}
+        for(const auto& Entry:HanamiPetals.Counts)PetalCount+=Entry.Value;
+        if(HanamiPetals.Pending)PetalCount+=HanamiPetals.Pending->Committed;
+        const unsigned Count=DenseCount+PetalCount;
+        constexpr unsigned DenseMax=DenseLitter::TileCap*DenseLitter::ResidentCap,PetalMax=Bloom::TileCap*Bloom::ResidentCap;
+        if(DenseCount>DenseMax||PetalCount>PetalMax||Count>DenseMax+PetalMax||DenseTriangles>DenseLitter::TriangleCap*DenseLitter::ResidentCap)return false;
+        if(Count>SharedPeak){SharedPeak=Count;UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SHARED_FLOOR dense=%u actual_petals=%u dense_source_triangles=%u combined=%u shared_cap=%u one_construction_slice=1 same_contact_owner=1 release=0"),DenseCount,PetalCount,DenseTriangles,Count,DenseMax+PetalMax);}
+        return true;
+    }
     template<class Sample>
-    void Tick(AIsland& Island,UPrimitiveComponent& Surface,const TileMap& Near,ACharacter& Walker,const Sample& Query,float Delta,double Now,double Wet,double Rain,const TArray<Group*>* TrialGroups=nullptr,const TileMap* Structural=nullptr)
+    void Tick(AIsland& Island,UPrimitiveComponent& Surface,const TileMap& Near,ACharacter& Walker,const Sample& Query,float Delta,double Now,double Wet,double Rain,const TArray<Group*>* TrialGroups=nullptr,const TileMap* Structural=nullptr,bool AllowPetalWork=true)
     {
         HanamiPetals.Prune(Surface,Walker.GetActorLocation(),Contact);
         Contact.Tick(Delta,Walker.GetActorLocation());
-        if(Structural)HanamiPetals.Tick(Island,Surface,Near,*Structural,Walker.GetActorLocation(),Query,Now,&Walker);
+        if(Structural&&AllowPetalWork)HanamiPetals.Tick(Island,Surface,Near,*Structural,Walker.GetActorLocation(),Query,Now,&Walker);
         UExplorerMotion* Motion=Walker.FindComponentByClass<UExplorerMotion>();
         auto* Movement=Walker.GetCharacterMovement();
         if(!Motion||!Movement||!Walker.IsLocallyControlled()||Island.GetNetMode()!=NM_Standalone)return;

@@ -40,7 +40,7 @@ HanamiPreview02::Mask ReadPreview02(){
  for(const FString& S:Switches){FString Key,V;const bool HasValue=S.Split(TEXT("="),&Key,&V);if(!HasValue)Key=S;
   const FString Lower=Key.ToLower();const auto Has=[&](const TArray<FString>& A){return A.ContainsByPredicate([&](const FString& K){return K.Equals(Key,ESearchCase::IgnoreCase);});};
   const bool SurveyValue=bFixtureProfile&&HasValue&&Key.Equals(TEXT("StudioHanamiPreview02Survey"),ESearchCase::IgnoreCase)&&(V==TEXT("forest")||V==TEXT("field"));
-  const bool GroupValue=bFixtureProfile&&HasValue&&Key.Equals(TEXT("StudioHanamiPreview02Grouped"),ESearchCase::IgnoreCase)&&(V==TEXT("control")||V==TEXT("composed"));
+  const bool GroupValue=bFixtureProfile&&HasValue&&Key.Equals(TEXT("StudioHanamiPreview02Grouped"),ESearchCase::IgnoreCase)&&(V==TEXT("control")||V==TEXT("composed")||V==TEXT("transformation")||V==TEXT("transformation-control"));
   if(Seen.Contains(Lower)||(HasValue?(!SurveyValue&&!GroupValue&&(!Has(Valued)||V.IsEmpty())):(!Has(Required)&&!Has(Optional)&&!(bFixtureProfile&&Has(FixtureOnly)))))return Off;
   Seen.Add(Lower);
  }
@@ -65,9 +65,10 @@ HanamiPreview02::Mask ReadPreview02(){
  if(Lines.Num()!=9||Lines[0]!=TEXT("HANAMI_PRIVATE_PREVIEW02")||Lines[1]!=(bOwnerProfile?TEXT("owner"):TEXT("fixture"))||Lines[2]!=Revision||!Preview02Hex(Lines[3],40)||!Preview02Hex(Lines[4],64)||!Preview02Hex(Lines[5],64))return Off;
  const FString Module=FModuleManager::Get().GetModuleFilename(FName(TEXT("UnwrittenLands")));
  const bool SameDLL=!Module.IsEmpty()&&FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(Module),Project/TEXT("Binaries/Win64"))&&Preview02Digest(Module,512ll*1024*1024)==Lines[3];
- const Mask Requested=Lines[6]==TEXT("15")?Composed:Lines[6]==TEXT("1")?Control:Off;
+ const Mask Requested=Lines[6]==TEXT("15")?Composed:Lines[6]==TEXT("1")?Control:Lines[6]==TEXT("399")?Transformation:Lines[6]==TEXT("257")?TransformationControl:Off;
  FString GroupMode;if(FParse::Value(Args,TEXT("StudioHanamiPreview02Grouped="),GroupMode)&&(!bFixtureProfile||
-    !((GroupMode==TEXT("control")&&Requested==Control)||(GroupMode==TEXT("composed")&&Requested==Composed))))return Off;
+    !((GroupMode==TEXT("control")&&Requested==Control)||(GroupMode==TEXT("composed")&&Requested==Composed)||(GroupMode==TEXT("transformation")&&Requested==Transformation)||(GroupMode==TEXT("transformation-control")&&Requested==TransformationControl))))return Off;
+ if((Requested==Transformation||Requested==TransformationControl)&&(!bFixtureProfile||GroupMode!=(Requested==Transformation?TEXT("transformation"):TEXT("transformation-control"))))return Off;
  // bOwnerProfile manifests are produced ONLY by the official external exact-candidate
  // review/launcher after combined native visual/route/physical proof. No owner
  // receipt can be produced by this native source or a fixture profile.
@@ -104,7 +105,7 @@ namespace {
 std::atomic<unsigned>& Preview02PhaseOwner(){static std::atomic<unsigned> Stage{unsigned(HanamiPreview02::GroupPhase::Long)};return Stage;}
 bool Preview02HasGroup(){
     if(!FApp::IsUnattended()||!HanamiPreview02Scope())return false;
-    static const bool Group=[](){FString Value;return FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPreview02Grouped="),Value)&&(Value==TEXT("control")||Value==TEXT("composed"));}();
+    static const bool Group=[](){FString Value;return FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPreview02Grouped="),Value)&&(Value==TEXT("control")||Value==TEXT("composed")||Value==TEXT("transformation")||Value==TEXT("transformation-control"));}();
     return Group;
 }
 #endif

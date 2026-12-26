@@ -940,7 +940,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
     FString ShrubDir;const bool CompleteShrubSeats=SeatWitness&&(WildwoodStudio::ShrubOptical::Scope(Owner,ShrubDir)||WildwoodStudio::ShrubPopulation::Scope(Owner,ShrubDir));
     const bool CompleteRiverRockSeats=SeatWitness&&WildwoodStudio::RiverRockDryCommandScope();
     const bool CompleteCloverSeats=SeatWitness&&WildwoodStudio::HanamiCloverPocketScope();
-    FString BloomPocketArm;const bool CompleteBloomSeats=SeatWitness&&FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiBloomPockets="),BloomPocketArm)&&(BloomPocketArm==TEXT("control")||BloomPocketArm==TEXT("candidate"));
+    FString BloomPocketArm;const bool CompleteBloomSeats=SeatWitness&&(HanamiPreview02Has(HanamiPreview02::BloomPockets)||(FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiBloomPockets="),BloomPocketArm)&&(BloomPocketArm==TEXT("control")||BloomPocketArm==TEXT("candidate"))));
     FString DenseLitterArm;const bool CompleteDenseSeats=SeatWitness&&(HanamiPreview02Scope()||(FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiDenseLitter="),DenseLitterArm)&&(DenseLitterArm==TEXT("control")||DenseLitterArm==TEXT("candidate"))));
     FString The8Dir;const bool CompleteThe8Seats=SeatWitness&&WildwoodStudio::HanamiThe8FloorNative::Scope(Owner,The8Dir);
     if(SeatWitness)Out.SeatedItems.Reserve(int32(Plan.Items.size()));
