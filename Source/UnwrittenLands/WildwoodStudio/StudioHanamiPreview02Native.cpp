@@ -83,6 +83,7 @@ HanamiPreview02::Mask ReadPreview02(){
  const Mask Requested=Lines[6]==TEXT("15")?Composed:Lines[6]==TEXT("1")?Control:Lines[6]==TEXT("399")?Transformation:Lines[6]==TEXT("257")?TransformationControl:Off;
  FString GroupMode;if(FParse::Value(Args,TEXT("StudioHanamiPreview02Grouped="),GroupMode)&&(!bFixtureProfile||
     !((GroupMode==TEXT("control")&&Requested==Control)||(GroupMode==TEXT("composed")&&Requested==Composed)||(GroupMode==TEXT("transformation")&&Requested==Transformation)||(GroupMode==TEXT("transformation-control")&&Requested==TransformationControl))))return Reject(TEXT("group_mask"));
+ if(FParse::Param(Args,TEXT("StudioHanamiPreview02ColdStartWitness"))&&(!bFixtureProfile||Requested!=Transformation))return Reject(TEXT("cold_start_composed_mask"));
  const bool TransformationMenu=FParse::Param(Args,TEXT("StudioHanamiPreview02TransformationMenu"));
  // Exactly one additional real menu fixture for the final composition. Never
  // a group/survey run and never a raw feature or an owner profile.

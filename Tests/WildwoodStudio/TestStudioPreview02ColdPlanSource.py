@@ -10,6 +10,7 @@ class ColdPlanSource(unittest.TestCase):
  def test_fixture_only_and_initial_real_bootstrap(self):
   self.assertIn('TEXT("StudioHanamiPreview02ColdPlanning"),TEXT("StudioHanamiPreview02ColdStartWitness")',N)
   self.assertIn('ColdCandidate&&(!ColdWitness',N)
+  self.assertIn('StudioHanamiPreview02ColdStartWitness"))&&(!bFixtureProfile||Requested!=Transformation)',N)
   self.assertIn('!Seen.Contains(TEXT("wildwoodstudiocurtainreview"))',N)
   self.assertIn('!(bFixtureProfile&&Has(FixtureOnly))',N)
   i=S.index('for(int32 DY=-1;DY<=1;++DY)for(int32 DX=-1;DX<=1;++DX)',S.index('const double ArtStarted='))
