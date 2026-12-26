@@ -16,6 +16,15 @@ static void Test(std::uint64_t seed){
  const auto walk=Rosewater::FindWalk(l,[&](double x,double y){return field.SampleMesh(x,y,1.);});Check(walk.Found,"actual canonical source walk");
  const auto bank=MH::Bank(walk.Bank,sample,[](double,double){return true;});
  const auto shore=MH::Shore(sample);const auto outlet=MH::Outlet(l,sample);
+ const auto namedWet=sample(l.OutletSill.X,l.OutletSill.Y);
+ const auto namedBank=sample(walk.Bank.X,walk.Bank.Y);
+ std::printf("MAPPED_HYDRAULIC_DIAG seed=%llx bank=%d shore=%d outlet=%d connected=%d named_bank_depth=%.6f named_bank_nz=%.6f named_outlet_wet=%d channel=%d depth=%.6f stage=%.6f\n",static_cast<unsigned long long>(seed),int(bank.has_value()),int(shore.has_value()),int(outlet.has_value()),int(MH::OutletConnected(l,sample)),namedBank.DepthM,namedBank.NZ,int(namedWet.Wet),int(namedWet.Channel),namedWet.DepthM,namedWet.WaterM);
+ const auto sill=l.Local(l.OutletSill.X,l.OutletSill.Y);const unsigned steps=unsigned(std::ceil(-sill.Y/.5));double prev=0.;
+ for(unsigned i=0;i<=steps;++i){const double y=sill.Y*double(i)/steps;const auto q=l.World(Rosewater::CenterX(l,y),y,0.);const auto a0=sample(q.X,q.Y);
+  if(!a0.Valid||!a0.Wet||a0.DepthM<=.025||(i&&a0.WaterM>prev+.02))std::printf("MAPPED_OUTLET_PATH_REJECT index=%u y=%.6f valid=%d wet=%d depth=%.6f stage=%.6f prev_stage=%.6f\n",i,y,int(a0.Valid),int(a0.Wet),a0.DepthM,a0.WaterM,prev);
+  prev=a0.WaterM;
+ }
+ std::fflush(stdout);
  Check(bank.has_value()&&shore.has_value()&&outlet.has_value(),"all mapped Bank, actual sea Shore, connected outlet physical anchors");
  Check(MH::Dry(sample(walk.Approach.X,walk.Approach.Y)),"actual mapped arrival reference dry");
  Check(MH::OutletConnected(l,sample),"actual lake-to-outlet continuous shared wet stage");
