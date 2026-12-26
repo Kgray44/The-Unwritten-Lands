@@ -29,9 +29,7 @@ int main(int argc,char** argv){
  const auto Physical=[&](double X,double Z){W::TerrainSample P;const auto Q=Mesh.Query(X,Z);if(!Q.Valid)return W::TerrainSample{};P.Valid=true;P.HeightM=Q.HeightM;P.WaterSurfaceM=Q.WaterM;P.WaterDepthM=Q.DepthM;P.Wet=Q.Wet;P.Channel=Q.Channel;P.NormalX=Q.NX;P.NormalY=Q.NY;P.NormalZ=Q.NZ;P.Slope=std::hypot(Q.NX,Q.NY)/Q.NZ;P.Moisture=Q.Moisture;P.Exposure=Q.Exposure;P.CanopyPotential=Q.Canopy;P.FernPotential=Q.Fern;P.RockPotential=Q.Rock;P.DrainageDistanceM=Q.DrainageM;return P;};
  const auto Distance=[](double X,double Z,const H::Point& P,const H::Point& Q){const double DX=Q.X-P.X,DY=Q.Y-P.Y;const double U=std::clamp(((X-P.X)*DX+(Z-P.Y)*DY)/(DX*DX+DY*DY),0.,1.);return std::hypot(X-P.X-U*DX,Z-P.Y-U*DY);};
  const auto Clear=[&](const A::Placement& P){if(std::hypot(P.X-R.First.Approach.X,P.Y-R.First.Approach.Y)<=2.+P.HeelRadiusM)return false;return (P.Interaction!=A::Contact::Trunk&&P.Interaction!=A::Contact::Obstacle)||(Distance(P.X,P.Y,R.First.Approach,R.First.Grove)>=.9+P.HeelRadiusM&&Distance(P.X,P.Y,R.First.Grove,R.First.Bank)>=.9+P.HeelRadiusM);};
- struct Coord{std::uint64_t X,Z;bool operator==(const Coord&)const=default;};struct Hash{std::size_t operator()(Coord K)const{return std::size_t(A::Mix(K.X^A::Mix(K.Z)));}};std::unordered_map<Coord,A::Site,Hash> Cache;
- const auto Sample=[&](double X,double Z){const Coord K{std::bit_cast<std::uint64_t>(X),std::bit_cast<std::uint64_t>(Z)};if(const auto I=Cache.find(K);I!=Cache.end())return I->second;auto S=Population.Sample(F,X,Z,Physical(X,Z));Cache.emplace(K,S);return S;};
-
+ const auto Sample=[&](double X,double Z){return Population.Sample(F,X,Z,Physical(X,Z));};
  auto Trial=M;Trial.YoshinoBC=true;
  const auto Frozen=W::YoshinoCGap::PrepareStock(Population.Seed(T.Seed),Sample,Clear,Trial);
  assert(Frozen.Valid&&Frozen.Counts.Accepted==17);
@@ -42,7 +40,6 @@ int main(int argc,char** argv){
    auto Near=Original;assert(W::YoshinoCGap::AppendStock(Near,Frozen,false));assert(Near.Items.size()==Original.Items.size());
    for(const auto& P:Original.Items){const auto I=std::find_if(Added.Items.begin(),Added.Items.end(),[&](const auto& Q){return Q.Id==P.Id;});assert(I!=Added.Items.end()&&I->Kind==P.Kind&&I->Variant==P.Variant&&I->X==P.X&&I->Y==P.Y&&I->Z==P.Z&&I->Scale==P.Scale);}
    for(const auto& Row:Rows){const auto& P=Row.Item;assert(P.OriginalVisualRole==A::Role::Count&&P.Variant==Y::C&&P.Scale==1.&&Row.CanopyLight>=.23&&Row.GroundLight>=.23&&Seen.insert(P.Id).second);++Accepted;}
-   Cache.clear();
  }
  assert(Accepted+Frozen.BudgetRejected==Frozen.Counts.Accepted&&Accepted>0);
  std::printf("C_GAP_FROZEN_STOCK accepted=%u budget_rejected=%u proposed=%u tiles=%zu canonical_parity=1 source_only=1\n",Accepted,Frozen.BudgetRejected,Frozen.Counts.Accepted,Frozen.ByTile.size());
