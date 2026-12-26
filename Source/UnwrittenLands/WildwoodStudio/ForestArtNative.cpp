@@ -987,6 +987,34 @@ struct FStudioNativeSeatAttribution
         }
     }
 };
+static FORCENOINLINE bool ValidateFloorClastNative(const TilePlan& Plan,const FNativeTile& Out,FString& Error,UPrimitiveComponent* TerrainSurface,bool SeatWitness)
+{
+    if(!Plan.FloorClastIds.empty()){
+        const auto Fail=[&](const TCHAR* Reason){Error=Reason;return false;};
+        if(!WildwoodStudio::HanamiPreview02PhysicalMicroClasts()||!SeatWitness||Plan.FloorClastIds.size()>28||Plan.FloorClastGroups>8||Plan.FloorClastTriangles>180000||!TerrainSurface)return Fail(TEXT("Floor clast source budget or owner"));
+        unsigned ClastCost=0,ClastRoots=0,ClastStones=0;double ClastMaxContact=0.;
+        for(const auto ClastId:Plan.FloorClastIds){
+            const auto Proposed=std::find_if(Plan.Items.begin(),Plan.Items.end(),[&](const Placement& P){return P.Id==ClastId;});
+            const FSeatedItem* Found=nullptr;for(const auto& Item:Out.SeatedItems)if(Item.Id==ClastId){if(Found)return Fail(TEXT("Floor clast duplicate source"));Found=&Item;}
+            if(Proposed==Plan.Items.end()||!Found||Found->PhysicalCollider.IsValid()||Found->Kind!=Proposed->Kind||Found->Variant!=Proposed->Variant||Proposed->Interaction!=Contact::None)return Fail(TEXT("Floor clast actual identity/contact"));
+            const auto* ClastComponent=Cast<UInstancedStaticMeshComponent>(Found->Component.Get());FTransform ClastPose;
+            if(!ClastComponent||!ClastComponent->IsRegistered()||ClastComponent->GetCollisionEnabled()!=ECollisionEnabled::NoCollision||ClastComponent->CanEverAffectNavigation()||!ClastComponent->GetStaticMesh()||Found->StaticIndex<0||!ClastComponent->GetInstanceTransform(Found->StaticIndex,ClastPose,true)||!ClastPose.GetScale3D().Equals(FVector(Proposed->Scale),.0001))return Fail(TEXT("Floor clast actual source pose"));
+            const auto ClastBounds=ClastComponent->GetStaticMesh()->GetBoundingBox();const double Crest=ClastBounds.GetSize().Z*.01*Proposed->Scale-Proposed->EmbedM;
+            if(Crest<.035||Crest>.115)return Fail(TEXT("Floor clast true source height"));
+            const FVector ClastHeel(ClastBounds.GetCenter().X,ClastBounds.GetCenter().Y,ClastBounds.Min.Z);
+            for(double U:{-1.,0.,1.})for(double V:{-1.,0.,1.}){
+                const auto ClastPoint=ClastPose.TransformPosition(ClastHeel+FVector(U*ClastBounds.GetExtent().X,V*ClastBounds.GetExtent().Y,0.))+FVector(0,0,Proposed->EmbedM*100.);
+                FCollisionQueryParams ClastParams(SCENE_QUERY_STAT(HanamiClastSupport),true);FHitResult ClastHit;
+                if(!TerrainSurface->LineTraceComponent(ClastHit,ClastPoint+FVector(0,0,12.),ClastPoint-FVector(0,0,12.),ClastParams)||ClastHit.GetComponent()!=TerrainSurface||ClastHit.ImpactNormal.Z<.90)return Fail(TEXT("Floor clast native oriented support missing"));
+                const double Residual=FMath::Abs(ClastHit.ImpactPoint.Z-ClastPoint.Z);if(Residual>1.5)return Fail(TEXT("Floor clast actual terrain support differs"));ClastMaxContact=FMath::Max(ClastMaxContact,Residual);
+            }
+            ClastCost+=unsigned(ClastComponent->GetStaticMesh()->GetNumTriangles(0));ClastRoots+=Found->Kind==Role::Root;ClastStones+=Found->Kind!=Role::Root;
+        }
+        if(ClastCost!=Plan.FloorClastTriangles)return Fail(TEXT("Floor clast actual source ledger mismatch"));
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_FLOOR_CLAST_TILE tile=%d,%d eligible=%u groups=%u actual=%u root=%u stone=%u actual_lod0=%u max_support_cm=%.6f actual_oriented_nine_supports=1 nonblocking=1 existing_stock_retained=1 live_tree_root_claim=0 source_physics_interaction_claim=0 optical=0 release=0"),Plan.X,Plan.Y,Plan.FloorClastEligible,Plan.FloorClastGroups,ClastRoots+ClastStones,ClastRoots,ClastStones,ClastCost,ClastMaxContact);
+    }
+    return true;
+}
 bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeTile& Out,FString& Error,FStudioWindModeLease& Wind,UPrimitiveComponent* TerrainSurface,bool SupplementalTravel)
 {
     if(SupplementalTravel&&!FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02TravelGrassStock"))){Error=TEXT("Travel supplemental native scope missing");return false;}
@@ -1474,29 +1502,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
         if(NativeTriangles!=Plan.LowForestApronTriangles)return Fail(TEXT("Low forest actual native triangle ledger mismatch"));
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LOW_FOREST_APRON tile=%d,%d eligible=%u actual=%u shrub_fringe=%u nettle=%u actual_triangles=%u existing_stock_retained=1 native_scale=1 no_collision=1 optical=0 release=0"),Plan.X,Plan.Y,Plan.LowForestApronEligible,Fringe+Nettles,Fringe,Nettles,NativeTriangles);
     }
-    if(!Plan.FloorClastIds.empty()){
-        if(!WildwoodStudio::HanamiPreview02PhysicalMicroClasts()||!SeatWitness||Plan.FloorClastIds.size()>28||Plan.FloorClastGroups>8||Plan.FloorClastTriangles>180000||!TerrainSurface)return Fail(TEXT("Floor clast source budget or owner"));
-        unsigned ClastCost=0,ClastRoots=0,ClastStones=0;double ClastMaxContact=0.;
-        for(const auto ClastId:Plan.FloorClastIds){
-            const auto Proposed=std::find_if(Plan.Items.begin(),Plan.Items.end(),[&](const Placement& P){return P.Id==ClastId;});
-            const FSeatedItem* Found=nullptr;for(const auto& Item:Out.SeatedItems)if(Item.Id==ClastId){if(Found)return Fail(TEXT("Floor clast duplicate source"));Found=&Item;}
-            if(Proposed==Plan.Items.end()||!Found||Found->PhysicalCollider.IsValid()||Found->Kind!=Proposed->Kind||Found->Variant!=Proposed->Variant||Proposed->Interaction!=Contact::None)return Fail(TEXT("Floor clast actual identity/contact"));
-            const auto* ClastComponent=Cast<UInstancedStaticMeshComponent>(Found->Component.Get());FTransform ClastPose;
-            if(!ClastComponent||!ClastComponent->IsRegistered()||ClastComponent->GetCollisionEnabled()!=ECollisionEnabled::NoCollision||ClastComponent->CanEverAffectNavigation()||!ClastComponent->GetStaticMesh()||Found->StaticIndex<0||!ClastComponent->GetInstanceTransform(Found->StaticIndex,ClastPose,true)||!ClastPose.GetScale3D().Equals(FVector(Proposed->Scale),.0001))return Fail(TEXT("Floor clast actual source pose"));
-            const auto ClastBounds=ClastComponent->GetStaticMesh()->GetBoundingBox();const double Crest=ClastBounds.GetSize().Z*.01*Proposed->Scale-Proposed->EmbedM;
-            if(Crest<.035||Crest>.115)return Fail(TEXT("Floor clast true source height"));
-            const FVector ClastHeel(ClastBounds.GetCenter().X,ClastBounds.GetCenter().Y,ClastBounds.Min.Z);
-            for(double U:{-1.,0.,1.})for(double V:{-1.,0.,1.}){
-                const auto ClastPoint=ClastPose.TransformPosition(ClastHeel+FVector(U*ClastBounds.GetExtent().X,V*ClastBounds.GetExtent().Y,0.))+FVector(0,0,Proposed->EmbedM*100.);
-                FCollisionQueryParams ClastParams(SCENE_QUERY_STAT(HanamiClastSupport),true);FHitResult ClastHit;
-                if(!TerrainSurface->LineTraceComponent(ClastHit,ClastPoint+FVector(0,0,12.),ClastPoint-FVector(0,0,12.),ClastParams)||ClastHit.GetComponent()!=TerrainSurface||ClastHit.ImpactNormal.Z<.90)return Fail(TEXT("Floor clast native oriented support missing"));
-                const double Residual=FMath::Abs(ClastHit.ImpactPoint.Z-ClastPoint.Z);if(Residual>1.5)return Fail(TEXT("Floor clast actual terrain support differs"));ClastMaxContact=FMath::Max(ClastMaxContact,Residual);
-            }
-            ClastCost+=unsigned(ClastComponent->GetStaticMesh()->GetNumTriangles(0));ClastRoots+=Found->Kind==Role::Root;ClastStones+=Found->Kind!=Role::Root;
-        }
-        if(ClastCost!=Plan.FloorClastTriangles)return Fail(TEXT("Floor clast actual source ledger mismatch"));
-        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_FLOOR_CLAST_TILE tile=%d,%d eligible=%u groups=%u actual=%u root=%u stone=%u actual_lod0=%u max_support_cm=%.6f actual_oriented_nine_supports=1 nonblocking=1 existing_stock_retained=1 live_tree_root_claim=0 source_physics_interaction_claim=0 optical=0 release=0"),Plan.X,Plan.Y,Plan.FloorClastEligible,Plan.FloorClastGroups,ClastRoots+ClastStones,ClastRoots,ClastStones,ClastCost,ClastMaxContact);
-    }
+    if(!ValidateFloorClastNative(Plan,Out,Error,TerrainSurface,SeatWitness))return Fail(*Error);
     if(Plan.ArtFernPolicy){
         const auto PlannedFern=std::count_if(Plan.Items.begin(),Plan.Items.end(),[](const Placement& P){return P.Kind==Role::Fern;});
         const auto ActualFern=std::count_if(Out.SeatedItems.begin(),Out.SeatedItems.end(),[](const FSeatedItem& P){return P.Kind==Role::Fern;});

@@ -2986,8 +2986,10 @@ bool WildwoodStudio::HanamiKnownWoodCameraClamp(UWorld& World,const FVector& Sta
             // One real registered source challenge. Construct a test line
             // through an actual occupied outer lower-band cell in its native
             // transformed source frame. It never moves the real camera.
+            static bool ChallengeAttempted=false;
             static bool ChallengeComplete=false;
-            if(!ChallengeComplete){
+            if(!ChallengeAttempted){
+                ChallengeAttempted=true;
                 const auto& Profile=HanamiPassage::Private::AProfile;
                 for(const auto& Cell:Profile.Cells){
                     if(ChallengeComplete)break;
