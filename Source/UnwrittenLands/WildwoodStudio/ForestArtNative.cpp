@@ -911,8 +911,30 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
     const std::size_t AreaCount=std::size_t(std::count_if(Plan.Items.begin(),Plan.Items.end(),[](const Placement& P){return P.Group==Assembly::ShadeCoverage;}));
     if(AreaCount&&(!ShadeCoverageScope(FCommandLine::Get())||AreaCount!=Plan.Items.size()||AreaCount>ShadeCoverageCap)){Error=TEXT("Invalid separate shade area owner");return false;}
     const std::size_t SwardCount=std::size_t(std::count_if(Plan.Items.begin(),Plan.Items.end(),[](const Placement& P){return P.Group==Assembly::GrassSward;}));
-    if(SwardCount!=Plan.GrassSwardAccepted||SwardCount>Ecology::GrassSwardCap(Plan.GrassSwardTier)||Plan.Items.size()-SwardCount>TileBudget||!Out.Components.IsEmpty()||!Root.IsRegistered()||Root.GetOwner()!=&Owner)
-    {Error=TEXT("Invalid isolated Studio tile owner or budget");return false;}
+    // Supplemental broad-field geometry owns its own bounded capacity;
+    // it must never consume or replace the canonical and V9 sward quotas.
+    std::size_t FieldCount=0;unsigned FieldNear=0,FieldTall=0;double FieldProjection=0.;
+    TMap<uint64,unsigned> FieldPatches;
+    for(const auto& Item:Plan.Items)if(Item.Group==Assembly::GrassField){
+        const auto* Source=HanamiBroadField::Find(Item.Variant);
+        if(!Source||Item.Kind!=Role::Grass||Item.Interaction!=Contact::Rooted||!Item.AssemblyId||!Item.ParentId||
+            !HanamiBroadField::Budget(FieldNear,FieldTall,*Source)){Error=TEXT("Invalid supplemental broad-field source, parent or triangle budget");return false;}
+        ++FieldCount;++FieldPatches.FindOrAdd(Item.AssemblyId);
+        (Source->Tall?FieldTall:FieldNear)+=Source->Triangles;FieldProjection+=Source->ProjectionM2;
+    }
+    for(const auto& Pair:FieldPatches)if(Pair.Value<HanamiBroadField::PerPatchMinimum){Error=TEXT("Invalid supplemental broad-field patch root count");return false;}
+    const bool FieldScope=FieldCount>0&&HanamiBroadFieldScope();
+    const bool SeparateBudget=HanamiBroadField::NativeBudget(Plan.Items.size(),SwardCount,FieldCount,TileBudget,
+        Ecology::GrassSwardCap(Plan.GrassSwardTier),FieldScope,FieldNear,FieldTall,unsigned(FieldPatches.Num()));
+    const bool ExactField=FieldCount==Plan.HanamiFieldRoots&&FieldNear==Plan.HanamiFieldNearTriangles&&FieldTall==Plan.HanamiFieldTallTriangles&&
+        unsigned(FieldPatches.Num())==Plan.HanamiFieldPatches&&FMath::IsNearlyEqual(FieldProjection,Plan.HanamiFieldSourceProjectionM2,1.e-6)&&
+        std::isfinite(Plan.HanamiFieldEligibleM2)&&Plan.HanamiFieldEligibleM2>=0.&&Plan.HanamiFieldEligibleM2<=double(FieldPatches.Num())*HanamiBroadField::PatchM*HanamiBroadField::PatchM&&
+        FieldProjection>=Plan.HanamiFieldEligibleM2*HanamiBroadField::MinProjectionRatio;
+    if(FieldCount||Plan.HanamiFieldRoots)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_BROAD_FIELD_ADMISSION tile=%d,%d ordinary=%d sward=%d field=%d patches=%d source_triangles_near=%u source_triangles_tall=%u ordinary_cap=%u sward_cap=%u field_cap=%u exact_field=%d separate_budget=%d release=0"),
+        Plan.X,Plan.Y,int32(Plan.Items.size()-SwardCount-FieldCount),int32(SwardCount),int32(FieldCount),FieldPatches.Num(),FieldNear,FieldTall,
+        TileBudget,Ecology::GrassSwardCap(Plan.GrassSwardTier),HanamiBroadField::RootCap,int32(ExactField),int32(SeparateBudget));
+    if(SwardCount!=Plan.GrassSwardAccepted||!ExactField||!SeparateBudget||!Out.Components.IsEmpty()||!Root.IsRegistered()||Root.GetOwner()!=&Owner)
+    {Error=TEXT("Invalid isolated Studio tile owner or separate native budget");return false;}
     Out=FNativeTile{};
     const bool SeatWitness=FParse::Param(FCommandLine::Get(),TEXT("StudioSeatWitness"));
     FString ShrubDir;const bool CompleteShrubSeats=SeatWitness&&(WildwoodStudio::ShrubOptical::Scope(Owner,ShrubDir)||WildwoodStudio::ShrubPopulation::Scope(Owner,ShrubDir));
