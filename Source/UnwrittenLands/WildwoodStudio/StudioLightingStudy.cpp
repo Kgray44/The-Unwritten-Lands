@@ -19,6 +19,7 @@
 #include "UnrealClient.h"
 #include "Kismet/GameplayStatics.h"
 #include "HAL/IConsoleManager.h"
+#include "RenderingThread.h"
 #include "Materials/MaterialInterface.h"
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
@@ -387,8 +388,16 @@ struct FPhotometricLease {
     const FStudioReferenceKey* Owner=nullptr;TWeakObjectPtr<UWorld> World;
     TWeakObjectPtr<USkyAtmosphereComponent> Atmosphere;int32 Arm=0;
     float OriginalBase=0.f,OriginalActual=0.f,OriginalKelvin=0.f,OriginalActualKelvin=0.f;bool Solar=false;
+    float OriginalCacheEV=0.f;bool OwnsCache=false;
 };
 FPhotometricLease PhotometricLease;
+// UE5.9 PostProcessEyeAdaptation.cpp: fixed cached radiance offset, not eye EV.
+// Engine safe range=offset-12 .. offset+8, official physical-range suggestion 8.
+// LumenScene/RadioCache invalidate actual caches when this scale changes.
+constexpr float PhotometricCachedLightingEV=8.f;
+constexpr TCHAR PhotometricCacheCVar[]=TEXT("r.EyeAdaptation.CachedLightingPreExposure");
+TAtomic<bool> PhotometricCacheActive(false);
+
 // IAU 2015 Resolution B3 nominal solar effective temperature (5772 K).
 // https://www.iau.org/static/resolutions/IAU2015_English.pdf
 // An optional renderer RGB blackbody approximation to the top-of-atmosphere source,
@@ -420,6 +429,14 @@ bool ReadPhotometric(const USkyAtmosphereComponent* Atmosphere,const UDirectiona
 }
 }
 #endif
+bool HanamiCalibratedCacheExposureActive()
+{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    return PhotometricCacheActive.Load();
+#else
+    return false;
+#endif
+}
 bool FStudioReferenceKey::Begin(UWorld& World,UDirectionalLightComponent* Sun,USkyLightComponent* Sky,
     UExponentialHeightFogComponent* Fog,FStudioLightBaseline B)
 {
@@ -470,7 +487,18 @@ bool FStudioReferenceKey::Begin(UWorld& World,UDirectionalLightComponent* Sun,US
             if(Atm){End(B);return false;}Atm=A;}
         if(!ReadPhotometric(Atm,Sun,Sky,TEXT("authored"),1)){End(B);return false;}
         PhotometricLease={this,&World,Atm,PhotometricArm,B.Intensity,Sun->Intensity,B.Kelvin,Sun->Temperature,RichSolarSpectrum(PhotometricArm)};
-        if(PhotometricArm==2){B.Intensity=PhotometricSolarSourceLux;Sun->SetIntensity(B.Intensity);if(PhotometricLease.Solar){B.Kelvin=NominalSolarKelvin;Sun->SetTemperature(B.Kelvin);}}
+        if(PhotometricArm==2){
+            auto* Cache=IConsoleManager::Get().FindConsoleVariable(PhotometricCacheCVar);
+            if(!Cache||!FMath::IsFinite(Cache->GetFloat())||Cache->GetFloat()<-16.f||Cache->GetFloat()>16.f){End(B);return false;}
+            PhotometricLease.OriginalCacheEV=Cache->GetFloat();PhotometricLease.OwnsCache=true;
+            Cache->SetWithCurrentPriority(PhotometricCachedLightingEV);
+            if(!FMath::IsNearlyEqual(Cache->GetFloat(),PhotometricCachedLightingEV,.0001f)){End(B);return false;}
+            // Complete the one-time RT CVar propagation before the calibrated
+            // light writes enqueue the new sky/Lumen captures. No per-frame flush.
+            FlushRenderingCommands();PhotometricCacheActive.Store(true);
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_CACHED_LIGHTING_LEASE stage=admitted arm=2 prior_ev=%.6f actual_ev=%.6f safe_min=-4 safe_max=16 physical_cache_scale_only=1 eye_policy_unchanged=1 release=0"),PhotometricLease.OriginalCacheEV,Cache->GetFloat());
+            B.Intensity=PhotometricSolarSourceLux;Sun->SetIntensity(B.Intensity);if(PhotometricLease.Solar){B.Kelvin=NominalSolarKelvin;Sun->SetTemperature(B.Kelvin);}
+        }
         // Same captured SkyAtmosphere, Lumen transport, material parameters and native eye.
         // The existing Sunset owner continues to apply the actual rain/angle/temperature.
         if(!ReadPhotometric(Atm,Sun,Sky,TEXT("admitted"),PhotometricArm)){End(B);return false;}
@@ -640,6 +668,8 @@ void FStudioReferenceKey::Read(const AActor& Owner,const FString& Stage)const
         int32(Fog->bEnableVolumetricFog),Fog->VolumetricFogDistance);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     if(PhotometricLease.Owner==this&&PhotometricLease.World.Get()==Owner.GetWorld()){
+        if(PhotometricLease.OwnsCache){const float CacheEV=CVar(PhotometricCacheCVar);UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_CACHED_LIGHTING_STAGE stage=%s actual_ev=%.6f owned=%d release=0"),*Stage,CacheEV,int32(FMath::IsNearlyEqual(CacheEV,PhotometricCachedLightingEV,.0001f)));}
+
         if(!ReadPhotometric(PhotometricLease.Atmosphere.Get(),Sun,Sky,*Stage,PhotometricLease.Arm))
             UE_LOG(LogTemp,Warning,TEXT("STUDIO_HANAMI_PHOTOMETRIC_HOLD stage=%s clear_reference_unmatched=1 release=0"),*Stage);
     }
@@ -716,6 +746,14 @@ void FStudioReferenceKey::End(FStudioLightBaseline B)
         const bool Owned=FMath::IsNearlyEqual(B.Intensity,Expected)&&(!PhotometricLease.Solar||FMath::IsNearlyEqual(B.Kelvin,NominalSolarKelvin));
         if(Owned&&PhotometricLease.Arm==2){B.Intensity=PhotometricLease.OriginalBase;if(PhotometricLease.Solar)B.Kelvin=PhotometricLease.OriginalKelvin;if(Sun&&Sun->GetWorld()==PhotometricLease.World.Get()){Sun->SetIntensity(PhotometricLease.OriginalActual);if(PhotometricLease.Solar)Sun->SetTemperature(PhotometricLease.OriginalActualKelvin);}}
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PHOTOMETRIC_RELEASE arm=%d owned=%d original_base_restored=%d original_kelvin_restored=%d release=0"),PhotometricLease.Arm,int32(Owned),int32(FMath::IsNearlyEqual(B.Intensity,PhotometricLease.OriginalBase)),int32(FMath::IsNearlyEqual(B.Kelvin,PhotometricLease.OriginalKelvin)));
+        if(PhotometricLease.OwnsCache){
+            PhotometricCacheActive.Store(false);
+            auto* Cache=IConsoleManager::Get().FindConsoleVariable(PhotometricCacheCVar);
+            const bool CacheOwned=Cache&&FMath::IsNearlyEqual(Cache->GetFloat(),PhotometricCachedLightingEV,.0001f);
+            if(CacheOwned){Cache->SetWithCurrentPriority(PhotometricLease.OriginalCacheEV);FlushRenderingCommands();}
+            const float After=Cache?Cache->GetFloat():0.f;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_CACHED_LIGHTING_RELEASE arm=2 owned=%d prior_ev=%.6f actual_ev=%.6f original_restored=%d release=0"),int32(CacheOwned),PhotometricLease.OriginalCacheEV,After,int32(Cache&&FMath::IsNearlyEqual(After,PhotometricLease.OriginalCacheEV,.0001f)));
+        }
         PhotometricLease=FPhotometricLease{};
     }
     if(AerosolStudy.Lease==this&&IsInGameThread())
