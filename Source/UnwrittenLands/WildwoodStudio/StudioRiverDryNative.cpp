@@ -130,13 +130,16 @@ ELiveClear LiveClearance(const FIntPoint& K,const FBox& Envelope,const FStudioRi
                     const auto Ground=Terrain.Query(Local.X,Local.Y);
                     FHitResult Hit;FCollisionQueryParams RootParams(SCENE_QUERY_STAT(StudioRiverRockOrnamental),true);
                     const FVector Expected=Frame.TransformPosition(FVector(Local.X*100.,Local.Y*100.,Ground.HeightM*100.));
-                    const bool RootSupported=Ground.Valid&&!Ground.Wet&&!Ground.Channel&&Ground.DepthM<=.001&&
-                         FVector::DistSquared2D(Heel,Item.InitialHeelWorld)<=1.5*1.5&&FMath::Abs(Item.EmbedCm-Found->EmbedM*100.)<=.01&&
-                         Surface.LineTraceComponent(Hit,Heel+FVector(0,0,50.),Heel-FVector(0,0,50.),RootParams)&&Hit.bBlockingHit&&Hit.GetComponent()==&Surface&&
-                         FVector::Distance(Expected,Hit.ImpactPoint)<=1.5&&FMath::Abs(Heel.Z-Hit.ImpactPoint.Z+Item.EmbedCm)<=1.5;
+                    const bool DryRoot=Ground.Valid&&!Ground.Wet&&!Ground.Channel&&Ground.DepthM<=.001;
+                    const bool SameHeel=FVector::DistSquared2D(Heel,Item.InitialHeelWorld)<=1.5*1.5;
+                    const bool SameEmbed=FMath::Abs(Item.EmbedCm-Found->EmbedM*100.)<=.01;
+                    const bool TraceRoot=DryRoot&&SameHeel&&SameEmbed&&Surface.LineTraceComponent(Hit,Heel+FVector(0,0,50.),Heel-FVector(0,0,50.),RootParams)&&Hit.bBlockingHit&&Hit.GetComponent()==&Surface;
+                    const bool QueryRoot=TraceRoot&&FVector::Distance(Expected,Hit.ImpactPoint)<=1.5;
+                    const bool SeatRoot=TraceRoot&&FMath::Abs(Heel.Z-Hit.ImpactPoint.Z+Item.EmbedCm)<=1.5;
+                    const bool RootSupported=DryRoot&&SameHeel&&SameEmbed&&TraceRoot&&QueryRoot&&SeatRoot;
                     const FVector Extents=ActualBounds.GetSize()*.01;
                     const double Limit=ShoreOrnamentalCrestLimitM(Extents.X,Extents.Y,(ActualBounds.Max.Z-Hit.ImpactPoint.Z)*.01,RootSupported,Nonphysical);
-                    if(!ShoreOrnamentalCrestFits(Limit,PlanCrestM)){++Proof.Rejected;return Block(Proof,Item,RootSupported?TEXT("plant_extent_or_crest"):TEXT("native_plant_root_support"));}
+                    if(!ShoreOrnamentalCrestFits(Limit,PlanCrestM)){++Proof.Rejected;return Block(Proof,Item,RootSupported?TEXT("plant_extent_or_crest"):!DryRoot?TEXT("native_plant_root_not_dry"):!SameHeel?TEXT("native_plant_heel_identity"):!SameEmbed?TEXT("native_plant_embed_identity"):!TraceRoot?TEXT("native_plant_root_trace"):!QueryRoot?TEXT("native_plant_terrain_delta"):TEXT("native_plant_seat_error"));}
                     ++Proof.Roots;Proof.CrestLimitM=FMath::Min(Proof.CrestLimitM,Limit);
                     // The shallow veneer can surround a real rooted blade.
                     // Existing root, collision, transform and stock untouched.
@@ -159,7 +162,7 @@ ELiveClear LiveClearance(const FIntPoint& K,const FBox& Envelope,const FStudioRi
 }
 bool SamePlan(const DryPlan& A,const DryPlan& B){
  if(A.Seats.size()!=B.Seats.size())return false;
- for(std::size_t I=0;I<A.Seats.size();++I){const auto& P=A.Seats[I];const auto& Q=B.Seats[I];if(P.Id!=Q.Id||P.FormId!=Q.FormId||P.X!=Q.X||P.Y!=Q.Y||P.Z!=Q.Z||P.Yaw!=Q.Yaw||P.OpenSheet!=Q.OpenSheet||P.XAxis.X!=Q.XAxis.X||P.XAxis.Y!=Q.XAxis.Y||P.XAxis.Z!=Q.XAxis.Z||P.YAxis.X!=Q.YAxis.X||P.YAxis.Y!=Q.YAxis.Y||P.YAxis.Z!=Q.YAxis.Z||P.Normal.X!=Q.Normal.X||P.Normal.Y!=Q.Normal.Y||P.Normal.Z!=Q.Normal.Z)return false;}return true;
+ for(std::size_t I=0;I<A.Seats.size();++I){const auto& P=A.Seats[I];const auto& Q=B.Seats[I];if(P.Id!=Q.Id||P.FormId!=Q.FormId||P.X!=Q.X||P.Y!=Q.Y||P.Z!=Q.Z||P.Yaw!=Q.Yaw||P.OpenSheet!=Q.OpenSheet||P.XAxis.X!=Q.XAxis.X||P.XAxis.Y!=Q.XAxis.Y||P.XAxis.Z!=Q.XAxis.Z||P.YAxis.X!=Q.YAxis.X||P.YAxis.Y!=Q.YAxis.Y||P.YAxis.Z!=Q.YAxis.Z||P.Normal.X!=Q.Normal.X||P.Normal.Y!=Q.Normal.Y||P.Normal.Z!=Q.Normal.Z||P.Scale!=Q.Scale||P.FittedPlane!=Q.FittedPlane)return false;}return true;
 }
 }
 bool FStudioRiverDryOwner::Begin(AActor& Owner,bool NativeCC0){
@@ -277,7 +280,8 @@ bool FStudioRiverDryOwner::Advance(AActor& Owner,UPrimitiveComponent& Surface,co
    const FTransform Frame=Owner.GetActorTransform();
    if(!Frame.GetScale3D().Equals(FVector::OneVector,.000001)){NativeOK=false;break;}
    const FQuat Rotation=FRotationMatrix::MakeFromXY(Axis(P.XAxis),Axis(P.YAxis)).ToQuat();
-   const FTransform DesiredPose=FTransform(Rotation,FVector(P.X*100.,P.Y*100.,P.Z*100.))*Frame;
+   if(!FMath::IsFinite(P.Scale)||P.Scale<.75||P.Scale>1.||(!ShoreArt&&(P.Scale!=1.||P.FittedPlane))||(!P.OpenSheet&&(P.Scale!=1.||P.FittedPlane))){NativeOK=false;break;}
+   const FTransform DesiredPose=FTransform(Rotation,FVector(P.X*100.,P.Y*100.,P.Z*100.),FVector(P.Scale))*Frame;
    const FBox WorldEnvelope=Src->Mesh->GetBounds().GetBox().TransformBy(DesiredPose).ExpandBy(FVector(12.,12.,5.));
    FShoreInterleaveReadback Interleave;
     const auto ActualClear=LiveClearance(K,WorldEnvelope,LiveNear,LiveCanopy,Near,CanopyPlans,Surface,Terrain,Src->Mesh->GetBounds().GetBox(),DesiredPose,Frame,ShoreArt&&P.OpenSheet,P.MaxCrest,Interleave);
@@ -290,42 +294,44 @@ bool FStudioRiverDryOwner::Advance(AActor& Owner,UPrimitiveComponent& Surface,co
    Component->SetWorldTransform(DesiredPose);Component->RegisterComponent();
    const auto ActualPose=Component->GetComponentTransform();
    if(!Component->IsRegistered()||Component->GetStaticMesh()!=Src->Mesh.Get()||Component->GetCollisionEnabled()!=ECollisionEnabled::NoCollision||Component->GetGenerateOverlapEvents()||Component->CanEverAffectNavigation()||
-      !ActualPose.Equals(DesiredPose,.001)||!ActualPose.GetScale3D().Equals(FVector::OneVector,.000001)){Owner.RemoveInstanceComponent(Component);Component->DestroyComponent();NativeOK=false;break;}
+      !ActualPose.Equals(DesiredPose,.001)||!ActualPose.GetScale3D().Equals(FVector(P.Scale),.000001)){Owner.RemoveInstanceComponent(Component);Component->DestroyComponent();NativeOK=false;break;}
    // Actual registered transformed source points vs real terrain collision.
    // No substitute collision proxy, no changed surface/hydraulic geometry.
    double MaxDelta=0.,MaxTransformDelta=0.,MaxRimGap=0.,MaxBurial=0.,MaxCrest=0.;
    unsigned Visible=0,Interior=0,Rim=0,Endpoints=0;
    FCollisionQueryParams Params(SCENE_QUERY_STAT(StudioRiverRockDry),true);
-   bool ContactOK=true;
+   bool ContactOK=true;const TCHAR* ContactReason=TEXT("none");double LastDrainage=0.,LastSlope=0.,LastDepth=0.,LastDifference=0.;FVector LastLocal=FVector::ZeroVector;
    for(const auto& PointRow:Points){
     const auto& C=PointRow.Surface;if(PointRow.Rim)++Rim;else ++Interior;
     for(int32 Endpoint=0;Endpoint<2;++Endpoint){
      const double H=Endpoint==0?C.Lower:C.Upper;
-     const FVector ExpectedLocal=FVector(P.X,P.Y,P.Z)+Axis(P.XAxis)*C.X+Axis(P.YAxis)*C.Y+Axis(P.Normal)*H;
+     const FVector ExpectedLocal=FVector(P.X,P.Y,P.Z)+P.Scale*(Axis(P.XAxis)*C.X+Axis(P.YAxis)*C.Y+Axis(P.Normal)*H);
      const FVector ActualWorld=ActualPose.TransformPosition(FVector(C.X,C.Y,H)*100.);
-     const FVector ActualLocal=Frame.InverseTransformPosition(ActualWorld)*.01;
+     const FVector ActualLocal=Frame.InverseTransformPosition(ActualWorld)*.01;LastLocal=ActualLocal;
      MaxTransformDelta=FMath::Max(MaxTransformDelta,FVector::Distance(ActualLocal,ExpectedLocal));
-     if(MaxTransformDelta>1.e-5){ContactOK=false;break;}
+     if(MaxTransformDelta>1.e-5){ContactOK=false;ContactReason=TEXT("registered_transform_delta");break;}
      const auto Ground=Sample(ActualLocal.X,ActualLocal.Y);
-     if(!Ground.Valid||Ground.Wet||Ground.Channel||Ground.DepthM>.001||Ground.DrainageM<=.35||Ground.NZ<=.02||FMath::Sqrt(Ground.NX*Ground.NX+Ground.NY*Ground.NY)/Ground.NZ>.25){ContactOK=false;break;}
+     LastDrainage=Ground.DrainageM;LastDepth=Ground.DepthM;LastSlope=Ground.NZ>.02?FMath::Sqrt(Ground.NX*Ground.NX+Ground.NY*Ground.NY)/Ground.NZ:1.e6;
+     if(!Ground.Valid||Ground.Wet||Ground.Channel||Ground.DepthM>.001||Ground.DrainageM<=.35||LastSlope>.25){ContactOK=false;ContactReason=!Ground.Valid?TEXT("actual_query_invalid"):Ground.Wet||Ground.Channel||Ground.DepthM>.001?TEXT("actual_wet_or_channel"):Ground.DrainageM<=.35?TEXT("actual_drainage"):TEXT("actual_slope");break;}
      const FVector TerrainWorld=Frame.TransformPosition(FVector(ActualLocal.X*100.,ActualLocal.Y*100.,Ground.HeightM*100.));
-     FHitResult Hit;if(!Surface.LineTraceComponent(Hit,TerrainWorld+FVector(0,0,50.),TerrainWorld-FVector(0,0,50.),Params)||!Hit.bBlockingHit||Hit.GetComponent()!=&Surface){ContactOK=false;break;}
-     MaxDelta=FMath::Max(MaxDelta,FVector::Distance(TerrainWorld,Hit.ImpactPoint));if(MaxDelta>1.5){ContactOK=false;break;}
-     const double Difference=ActualLocal.Z-Frame.InverseTransformPosition(Hit.ImpactPoint).Z*.01;
+     FHitResult Hit;if(!Surface.LineTraceComponent(Hit,TerrainWorld+FVector(0,0,50.),TerrainWorld-FVector(0,0,50.),Params)||!Hit.bBlockingHit||Hit.GetComponent()!=&Surface){ContactOK=false;ContactReason=TEXT("actual_terrain_trace");break;}
+     MaxDelta=FMath::Max(MaxDelta,FVector::Distance(TerrainWorld,Hit.ImpactPoint));if(MaxDelta>1.5){ContactOK=false;ContactReason=TEXT("actual_terrain_delta");break;}
+     const double Difference=ActualLocal.Z-Frame.InverseTransformPosition(Hit.ImpactPoint).Z*.01;LastDifference=Difference;
      MaxBurial=FMath::Max(MaxBurial,-Difference);MaxCrest=FMath::Max(MaxCrest,Difference);
      if(PointRow.Rim)MaxRimGap=FMath::Max(MaxRimGap,Difference);
-     if(Difference< -.03000001||Difference>.10000001||(PointRow.Rim&&Difference>.01000001)){ContactOK=false;break;}
+     if(Difference< -.03000001||Difference>.10000001||(PointRow.Rim&&Difference>.01000001)){ContactOK=false;ContactReason=Difference<-.03000001?TEXT("actual_burial"):Difference>.10000001?TEXT("actual_crest"):TEXT("actual_rim_gap");break;}
      if(!PointRow.Rim&&Endpoint==1&&Difference>=.003)++Visible;
      ++Endpoints;
     }
     if(!ContactOK)break;
    }
-   if(Interleave.Roots&&!ShoreOrnamentalCrestFits(Interleave.CrestLimitM,MaxCrest)){ContactOK=false;++SoftRootRejects;}
+   if(ContactOK&&Interleave.Roots&&!ShoreOrnamentalCrestFits(Interleave.CrestLimitM,MaxCrest)){ContactOK=false;ContactReason=TEXT("actual_ornamental_crest");++SoftRootRejects;}
    if(!ContactOK||Interior<24||Rim<12||Visible*2<Interior||Endpoints!=Points.size()*2){
     Owner.RemoveInstanceComponent(Component);Component->DestroyComponent();++ActualClearanceHeld;
-    UE_LOG(LogTemp,Display,TEXT("STUDIO_RIVERROCK_LIVE_HOLD tile=%d,%d id=%016llx reason=actual_terrain_contact endpoints=%u expected=%u"),K.X,K.Y,static_cast<uint64>(P.Id),Endpoints,unsigned(Points.size()*2));continue;}
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_RIVERROCK_LIVE_HOLD tile=%d,%d id=%016llx reason=actual_terrain_contact endpoints=%u expected=%u actual_reason=%s local_m=%.6f,%.6f,%.6f depth_m=%.6f drainage_m=%.6f slope=%.6f difference_m=%.6f terrain_delta_cm=%.6f scale=%.3f fitted_plane=%d"),K.X,K.Y,static_cast<uint64>(P.Id),Endpoints,unsigned(Points.size()*2),ContactOK?TEXT("actual_visible_or_endpoint_count"):ContactReason,LastLocal.X,LastLocal.Y,LastLocal.Z,LastDepth,LastDrainage,LastSlope,LastDifference,MaxDelta,P.Scale,int32(P.FittedPlane));continue;}
    UE_LOG(LogTemp,Display,TEXT("STUDIO_RIVERROCK_ACTUAL_CONTACT tile=%d,%d id=%016llx source=%u endpoints=%u native_transform_delta_m=%.9f terrain_delta_cm=%.9f rim=%u interior=%u visible=%u rim_gap_m=%.9f burial_m=%.9f crest_m=%.9f actual_registered=1 actual_terrain_collision=1 source_collision=0 nav=0 water_geometry_changed=0"),K.X,K.Y,static_cast<uint64>(P.Id),P.FormId,Endpoints,MaxTransformDelta,MaxDelta,Rim,Interior,Visible,MaxRimGap,MaxBurial,MaxCrest);
    Resident.Components.Add(Component);
+   if(ShoreArt){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SHORE_FIT_SCALE tile=%d,%d id=%016llx source=%u actual_scale=%.6f,%.6f,%.6f fitted_plane=%d actual_transform_delta_m=%.9f exact_source=1 contact_verified=1"),K.X,K.Y,static_cast<uint64>(P.Id),P.FormId,ActualPose.GetScale3D().X,ActualPose.GetScale3D().Y,ActualPose.GetScale3D().Z,int32(P.FittedPlane),MaxTransformDelta);}
    SoftRootsAccepted+=Interleave.Roots;
    if(Interleave.Roots){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SHORE_ORNAMENTAL_ROOTS tile=%d,%d id=%016llx roots=%u crest_limit_m=%.6f actual_crest_m=%.6f canonical_unchanged=1 physical_root_contact=1 source_collision=0"),K.X,K.Y,static_cast<uint64>(P.Id),Interleave.Roots,Interleave.CrestLimitM,MaxCrest);}
    UE_LOG(LogTemp,Display,TEXT("STUDIO_RIVERROCK_SEAT tile=%d,%d id=%016llx source=%u root_m=%.8f,%.8f,%.8f yaw=%.8f crest_m=%.8f terrain_delta_cm=%.8f open_sheet=%d no_collision=1 no_nav=1"),K.X,K.Y,static_cast<uint64>(P.Id),P.FormId,P.X,P.Y,P.Z,P.Yaw,P.MaxCrest,MaxDelta,int32(P.OpenSheet));
@@ -336,6 +342,8 @@ bool FStudioRiverDryOwner::Advance(AActor& Owner,UPrimitiveComponent& Surface,co
   if(ShoreArt){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SHORE_ART_TILE tile=%d,%d near_wet_candidates=%u accepted=%d support_reject=%u physical_clear_reject=%u registered=1 wet_geometry_unchanged=1 release=0"),K.X,K.Y,Desired.Habitat,Resident.Components.Num(),Desired.SupportRejected,Desired.ClearanceRejected+ActualClearanceHeld);}
    if(ShoreArt){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SHORE_ORNAMENTAL_TILE tile=%d,%d soft_envelope_checks=%u protected_envelope_checks=%u actual_soft_roots=%u actual_soft_root_rejects=%u accepted=%d"),K.X,K.Y,SoftEnvelopeChecks,ProtectedEnvelopeChecks,SoftRootsAccepted,SoftRootRejects,Resident.Components.Num());
    UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SHORE_FOOTPRINT_TILE tile=%d,%d edge_rejected=%u hard_rejected=%u same_tile_overlap=%u spawn_rejected_checks=%u halo_not_ready=%u actual_source_box=1 physical_support_unchanged=1"),K.X,K.Y,Desired.TileEdgeRejected,Desired.HardEnvelopeRejected,Desired.SlotOverlapRejected,SpawnRejects,HaloNotReady);
+   UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SHORE_ADAPTIVE_FIT_TILE tile=%d,%d candidate_checks=%u fit_attempts=%u scaled_planned=%u plane_planned=%u max_support_deficit_m=%.9f cap=%u actual_registered=%d"),K.X,K.Y,Desired.CandidateChecks,Desired.FitAttempts,Desired.ScaledAccepted,Desired.FittedPlaneAccepted,Desired.LargestSupportDeficitM,ShoreFitAttemptCap,Resident.Components.Num());
+   for(unsigned I=1;I<Desired.FitRejects.size();++I)if(Desired.FitRejects[I]){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SHORE_FIT_REJECT tile=%d,%d code=%u count=%u"),K.X,K.Y,I,Desired.FitRejects[I]);}
    for(unsigned I=0;I<BlockedRoles.size();++I)if(BlockedRoles[I]){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SHORE_PROTECTED_ROLE tile=%d,%d role=%u checks=%u plan_only=1"),K.X,K.Y,I,BlockedRoles[I]);}
   }
   return true;
