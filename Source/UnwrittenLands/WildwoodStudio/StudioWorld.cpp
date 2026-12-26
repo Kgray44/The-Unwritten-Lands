@@ -3124,9 +3124,10 @@ bool AIsland::StudioMixedWalkPlans(TArray<FStudioMixedWalkRoute>& Out) const
 
         // Fixed signed angles and physical path lengths, ranked before optical
         // rendering; root/plant population flags cannot choose a nicer camera.
-        for(int32 Radius:{0,4,8})for(int32 AngleIndex=0;AngleIndex<16;++AngleIndex){
+        const auto SearchFieldRing=[&](int32 Radius,double EndpointPhase,double HeadingPhase){
+        for(int32 AngleIndex=0;AngleIndex<16;++AngleIndex){
             if(Radius==0&&AngleIndex>0)continue;
-            const double Angle=2.*PI*AngleIndex/16.,DX=FMath::Cos(Angle),DY=FMath::Sin(Angle);
+            const double Angle=2.*PI*(AngleIndex+EndpointPhase)/16.,DX=FMath::Cos(Angle),DY=FMath::Sin(Angle);
             const MW::Point Open{Walk.Meadow.X+Radius*DX,Walk.Meadow.Y+Radius*DY};
             const auto OpenSite=Sample(Open.X,Open.Y);if(!Habitat(Open).Dry||OpenSite.Exposure<.48)continue;
             const double EndLight=LightAt(Open);if(EndLight<.82||!WildwoodStudio::HanamiSpringHabitat::Meadow(OpenSite,EndLight))continue;
@@ -3137,7 +3138,7 @@ bool AIsland::StudioMixedWalkPlans(TArray<FStudioMixedWalkRoute>& Out) const
             }
             if(OpenSamples<5)continue;
             for(int32 Direction=0;Direction<16;++Direction){
-                const double Theta=2.*PI*Direction/16.,VX=FMath::Cos(Theta),VY=FMath::Sin(Theta);
+                const double Theta=2.*PI*(Direction+HeadingPhase)/16.,VX=FMath::Cos(Theta),VY=FMath::Sin(Theta);
                 const MW::Point Start{Open.X-16.*VX,Open.Y-16.*VY},Middle{Open.X-8.*VX,Open.Y-8.*VY};
                 if(!Habitat(Start).Dry||!Habitat(Middle).Dry)continue;
                 const double BeginLight=LightAt(Start),MiddleLight=LightAt(Middle);
@@ -3145,6 +3146,23 @@ bool AIsland::StudioMixedWalkPlans(TArray<FStudioMixedWalkRoute>& Out) const
                 ++Tried;if(!Edge(Start,Middle)||!Edge(Middle,Open))continue;
                 const double Score=EndLight-BeginLight-.01*Radius;
                 if(Score>BestScore){BestScore=Score;BestStart=Start;BestMiddle=Middle;BestOpen=Open;}
+            }
+        }
+        };
+        for(int32 Radius:{0,4,8})SearchFieldRing(Radius,0.,0.);
+        // New physical terrain may invalidate every former straight corridor.
+        // Preserve the legacy search and its whole admission predicate before
+        // widening only this explicit HumanLandforms fixture search. No altered
+        // grade, wet, light, source-obstacle or corridor-width requirements.
+        if(BestScore<0.&&WildwoodStudio::HanamiPreview02HumanLandforms()){
+            for(int32 Radius:{0,4,8,12,16,20,24}){
+                const int32 Before=Tried;
+                if(Radius>=12)SearchFieldRing(Radius,0.,0.);
+                if(BestScore<0.)SearchFieldRing(Radius,0.,.5);
+                if(BestScore<0.&&Radius>0)SearchFieldRing(Radius,.5,0.);
+                if(BestScore<0.&&Radius>0)SearchFieldRing(Radius,.5,.5);
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_HUMAN_FIELD_ROUTE_SEARCH radius_m=%d additional_candidates=%d total_candidates=%d dry_reject=%u height_reject=%u side_reject=%u obstacle_reject=%u found=%d same_corridor=1 same_source_checks=1 release=0"),Radius,Tried-Before,Tried,DryReject,HeightReject,SideReject,ObstacleReject,int32(BestScore>=0.));
+                if(BestScore>=0.)break;
             }
         }
         if(BestScore<0.){UE_LOG(LogTemp,Warning,TEXT("STUDIO_HANAMI_OPEN_MEADOW_ROUTE_HOLD candidates=%d dry_reject=%u height_reject=%u side_reject=%u obstacle_reject=%u"),Tried,DryReject,HeightReject,SideReject,ObstacleReject);return false;}
