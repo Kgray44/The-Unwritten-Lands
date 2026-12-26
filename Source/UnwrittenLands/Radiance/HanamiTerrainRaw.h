@@ -4,7 +4,7 @@
 #include "HAL/CriticalSection.h"
 #include "Misc/ScopeLock.h"
 namespace Radiance::HanamiTerrainRaw {
-struct FRequest{uint32 Id=0;FVector Eye=FVector::ZeroVector,Direction=FVector::ZeroVector;double Fov=0.;};
+struct FRequest{uint32 Id=0;FVector Eye=FVector::ZeroVector,Direction=FVector::ZeroVector;double Fov=0.;bool IncludeTransmission=false;};
 struct FPlane{FName Name;int32 Format=0,BytesPerPixel=0;bool SRGB=false;TArray<uint8> Bytes;};
 struct FResult{uint32 Id=0;uint64 Frame=0;FIntPoint Size=FIntPoint::ZeroValue;FVector Eye=FVector::ZeroVector,Direction=FVector::ZeroVector;double Fov=0.;FVector4f Z=FVector4f(0,0,0,0);float PreExposure=0.f;FMatrix ClipToWorld=FMatrix::Identity;FVector2D Jitter=FVector2D::ZeroVector;FVector ViewOrigin=FVector::ZeroVector;TArray<FPlane> Planes;};
 inline FCriticalSection Gate;inline FRequest Requested;inline FResult Completed;

@@ -2815,10 +2815,11 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     {
         auto* MID=TerrainRoleMID.Get();auto* Camera=PC->PlayerCameraManager.Get();float Mode=-1.f;
         const int32 Expected=ReviewIndex-275;const uint32 Token=0x48545206u+uint32(Expected);
+        const bool Transmission=Expected==0&&Region==0&&WildwoodStudio::HanamiPreview02ArtOverhaul();
         if(!TerrainRawScope||!TerrainRoleScope||(Region!=0&&Region!=1&&Region!=2)||!MID||!Camera||!Grounded()||!MID->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioWeightDebug")),Mode)||Mode!=float(Expected)||FVector::Dist(Camera->GetCameraLocation(),TerrainRawEye)>.25||FMath::RadiansToDegrees(TerrainRawAim.Quaternion().AngularDistance(Camera->GetCameraRotation().Quaternion()))>.1||FMath::Abs(Camera->GetFOVAngle()-TerrainRawFov)>.03)return Fail(TEXT("wide substrate actual pose/scalar drift"));
-        if(!TerrainRoleRequestFrame){if(GFrameCounter<TerrainRoleSetFrame+4)return true;TerrainRoleRequestFrame=GFrameCounter;if(!Radiance::HanamiTerrainRaw::Request({Token,TerrainRawEye,TerrainRawAim.Vector(),TerrainRawFov}))return Fail(TEXT("wide substrate queue busy"));return true;}
+        if(!TerrainRoleRequestFrame){if(GFrameCounter<TerrainRoleSetFrame+4)return true;TerrainRoleRequestFrame=GFrameCounter;if(!Radiance::HanamiTerrainRaw::Request({Token,TerrainRawEye,TerrainRawAim.Vector(),TerrainRawFov,Transmission}))return Fail(TEXT("wide substrate queue busy"));return true;}
         Radiance::HanamiTerrainRaw::FResult Readback;if(!Radiance::HanamiTerrainRaw::Poll(Token,Readback))return true;
-        if(Readback.Frame<TerrainRoleRequestFrame||Readback.Size!=FIntPoint(1280,720)||Readback.Planes.Num()!=5||!FMath::IsFinite(Readback.PreExposure)||Readback.PreExposure<=0.f||FVector::Dist(Readback.Eye,TerrainRawEye)>.25||FVector::DotProduct(Readback.Direction,TerrainRawAim.Vector())<.999998||FMath::Abs(Readback.Fov-TerrainRawFov)>.1)return Fail(TEXT("wide substrate actual main family refused"));
+        if(Readback.Frame<TerrainRoleRequestFrame||Readback.Size!=FIntPoint(1280,720)||Readback.Planes.Num()!=(Transmission?6:5)||!FMath::IsFinite(Readback.PreExposure)||Readback.PreExposure<=0.f||FVector::Dist(Readback.Eye,TerrainRawEye)>.25||FVector::DotProduct(Readback.Direction,TerrainRawAim.Vector())<.999998||FMath::Abs(Readback.Fov-TerrainRawFov)>.1)return Fail(TEXT("wide substrate actual main family refused"));
         const auto& C=Readback.Planes[2];const auto& Depth=Readback.Planes[4];if(C.Name!=FName(TEXT("GBufferC"))||C.Format!=int32(PF_B8G8R8A8)||!C.SRGB||C.Bytes.Num()!=1280*720*4||Depth.Name!=FName(TEXT("DeviceDepthR32"))||Depth.Format!=int32(PF_R32_FLOAT)||Depth.Bytes.Num()!=1280*720*4)return Fail(TEXT("wide substrate actual format refused"));
         for(int32 K=0;K<Depth.Bytes.Num();K+=sizeof(float)){float Z=0;FMemory::Memcpy(&Z,Depth.Bytes.GetData()+K,sizeof(float));if(!FMath::IsFinite(Z)||Z<0.f||Z>1.f)return Fail(TEXT("wide substrate actual depth refused"));}
         const FString Folder=FPaths::ProjectSavedDir()/TEXT("Screenshots"),Stem=FString::Printf(TEXT("SubstrateWide%sMode%d"),Names[Region],Expected);
@@ -2835,6 +2836,13 @@ bool AWayfinderHUD::StudioCoverageStep(float)
                Scene.Name!=FName(TEXT("SceneColor"))||Scene.Format!=int32(PF_FloatRGBA)||Scene.Bytes.Num()!=1280*720*8||
                !Save(A,TEXT("A"))||!Save(B,TEXT("B"))||!Save(Scene,TEXT("SceneColor")))return Fail(TEXT("wide substrate native geometry/material/lighting refused"));
             UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SUBSTRATE_WIDE_MATERIAL scene=%s frame=%llu format=2 srgb=0 width=1280 height=720 packed_native=1 metallic_specular_roughness_shading_model=1 decoded=0 no_light_change=1 release=0"),Names[Region],Readback.Frame);
+            if(Transmission){
+                const auto& D=Readback.Planes[5];
+                // UE5.9 native legacy desktop deferred layout only. Do not
+                // decode other formats, mobile packing, or non-foliage models.
+                if(D.Name!=FName(TEXT("GBufferD"))||D.Format!=int32(PF_B8G8R8A8)||D.SRGB||D.Bytes.Num()!=1280*720*4||!Save(D,TEXT("D")))return Fail(TEXT("forest foliage native CustomData format refused"));
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_FOLIAGE_TRANSMISSION_PLANE scene=Forest frame=%llu format=2 srgb=0 width=1280 height=720 packed_native=1 custom_data=1 same_primary_family=1 decoded=0 material_response_pending=1 release=0"),Readback.Frame);
+            }
         }
         for(int32 Row=0;Row<4;++Row)for(int32 Col=0;Col<4;++Col)if(!FMath::IsFinite(Readback.ClipToWorld.M[Row][Col]))return Fail(TEXT("wide substrate projection nonfinite"));
         if(Readback.ViewOrigin.ContainsNaN()||!FMath::IsFinite(Readback.Jitter.X)||!FMath::IsFinite(Readback.Jitter.Y))return Fail(TEXT("wide substrate origin or jitter nonfinite"));
