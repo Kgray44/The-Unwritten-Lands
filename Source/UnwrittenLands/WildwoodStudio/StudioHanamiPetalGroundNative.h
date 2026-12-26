@@ -46,7 +46,7 @@ struct FInitialGroundOwner
     using FDepositMask=SpringCarpet::DepositUndercoat::Mask;
     using FCrownFootprint=SpringCarpet::DepositUndercoat::CrownFall::CrownFootprint;
     TFuture<std::optional<FDepositMask>> DepositPlanning;
-    bool DepositEnabled=false,DepositDiscarded=false,CrownFallEnabled=false;
+    bool DepositEnabled=false,DepositDiscarded=false,CrownFallEnabled=false,PhysicalMantle=false;
     TMap<FIntPoint,TArray<TWeakObjectPtr<Group>>> Resident;
     TMap<FIntPoint,unsigned> Counts;
     // Stable source token and actual settled local pose, not component/index
@@ -87,7 +87,10 @@ struct FInitialGroundOwner
         if(TypedBloom&&RawBloom)return false;
         BloomTrial=TypedBloom||RawBloom;BloomCandidate=TypedBloom||(BloomTrial&&BloomArm==TEXT("candidate"));
         if(BloomTrial&&(!Requested||(!BloomCandidate&&BloomArm!=TEXT("control")))){Requested=true;return false;}
-        const bool CarpetArt=WildwoodStudio::HanamiPreview02ArtOverhaul();VisibleGap=CarpetArt||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02PetalGap"));
+        const bool CarpetArt=WildwoodStudio::HanamiPreview02ArtOverhaul();
+        PhysicalMantle=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02PhysicalPetalMantle"));
+        if(PhysicalMantle&&(!CarpetArt||!TypedBloom||!BloomCandidate||!WildwoodStudio::HanamiPreview02GroupedScope()||!WildwoodStudio::HanamiPreview02CrownFallUndercoat()||!FApp::IsUnattended())){Requested=true;return false;}
+        VisibleGap=CarpetArt||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02PetalGap"));
         if(VisibleGap&&(!TypedBloom||!BloomCandidate||!WildwoodStudio::HanamiPreview02RichMapComposite()||!FApp::IsUnattended())){Requested=true;return false;}
         if(!Requested)return true;
 #if STUDIO_HANAMI_PETAL_PIN
@@ -194,7 +197,7 @@ struct FInitialGroundOwner
             if(!stale.IsSet()||q.Key.X<stale.GetValue().X||(q.Key.X==stale.GetValue().X&&q.Key.Y<stale.GetValue().Y))stale=q.Key;
         if(stale.IsSet()){TArray<Group*> groups;AddContactGroups(stale.GetValue(),groups);Contact.ReleaseGroups(groups);Retire(stale.GetValue());}
     }
-    void End(){FinishPlanning();ResetPending();FinishDepositPlanning();DepositDiscarded=false;DepositMask.End();DepositEnabled=false;CrownFallEnabled=false;Carpet.End();for(auto& P:Resident)for(const auto& W:P.Value)Destroy(W.Get());Resident.Reset();Counts.Reset();GroupIds.Reset();GroupTiles.Reset();Settled.Reset();for(auto& M:Palette)M.Reset();Active=false;}
+    void End(){FinishPlanning();ResetPending();FinishDepositPlanning();DepositDiscarded=false;DepositMask.End();DepositEnabled=false;CrownFallEnabled=false;PhysicalMantle=false;Carpet.End();for(auto& P:Resident)for(const auto& W:P.Value)Destroy(W.Get());Resident.Reset();Counts.Reset();GroupIds.Reset();GroupTiles.Reset();Settled.Reset();for(auto& M:Palette)M.Reset();Active=false;}
     bool ReadyAt(FIntPoint Key)const{
         if(!Requested)return true;if(!Active||Failed)return false;
         for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X)if(!Counts.Contains(Key+FIntPoint(X,Y))||(DepositEnabled&&!DepositMask.IdleAt(Key+FIntPoint(X,Y))))return false;
@@ -304,11 +307,11 @@ struct FInitialGroundOwner
             if(BloomTrial){
                 // Immutable physical world sampler plus actual registered
                 // root/obstacle snapshot; all UObject work stays on game thread.
-                const bool candidate=BloomCandidate,gap=VisibleGap,carpet=Carpet.Active,deposit=DepositEnabled,crownFall=CrownFallEnabled;
-                Planning=Async(EAsyncExecution::ThreadPool,[Choice,Frame,Query,Roots=MoveTemp(Roots),CrownFootprints=MoveTemp(CrownFootprints),Obstacles=MoveTemp(Obstacles),CoverBoxes=MoveTemp(CoverBoxes),SolidBoxes=MoveTemp(SolidBoxes),candidate,gap,carpet,deposit,crownFall]() mutable {
+                const bool candidate=BloomCandidate,gap=VisibleGap,carpet=Carpet.Active,deposit=DepositEnabled,crownFall=CrownFallEnabled,physical=PhysicalMantle;
+                Planning=Async(EAsyncExecution::ThreadPool,[Choice,Frame,Query,Roots=MoveTemp(Roots),CrownFootprints=MoveTemp(CrownFootprints),Obstacles=MoveTemp(Obstacles),CoverBoxes=MoveTemp(CoverBoxes),SolidBoxes=MoveTemp(SolidBoxes),candidate,gap,carpet,deposit,crownFall,physical]() mutable {
                     const auto Allowed=[&](double X,double Y){const auto W=Frame.TransformPosition(FVector(X*100.,Y*100.,0.));for(const auto& B:Obstacles)if(W.X>=B.Min.X-3.&&W.X<=B.Max.X+3.&&W.Y>=B.Min.Y-3.&&W.Y<=B.Max.Y+3.)return false;return true;};
                     FPlanJob job;job.Key=Choice;job.Sources=unsigned(Roots.size());
-                    if(candidate){const Bloom::CoverField Cover(CoverBoxes,SolidBoxes);auto proposal=Bloom::PlanPockets(Choice.X,Choice.Y,Roots,Query,Allowed,gap?&Cover:nullptr,carpet?SpringCarpet::LooseCap:Bloom::TileCap);if(carpet)job.CarpetPlan=SpringCarpet::Build(Choice.X,Choice.Y,Roots,Query,Allowed,Cover);job.Tokens=MoveTemp(proposal.Tokens);job.Pockets=proposal.Pockets;job.RejectedSpacing=proposal.RejectedSpacing;job.RejectedHabitat=proposal.RejectedHabitat;job.RejectedCover=proposal.RejectedCover;job.CoverBoxes=unsigned(Cover.CoverCount());job.SolidBoxes=unsigned(Cover.SolidCount());}
+                    if(candidate){const Bloom::CoverField Cover(CoverBoxes,SolidBoxes);auto proposal=Bloom::PlanPockets(Choice.X,Choice.Y,Roots,Query,Allowed,gap?&Cover:nullptr,carpet?SpringCarpet::LooseCap:Bloom::TileCap);if(carpet)job.CarpetPlan=SpringCarpet::Build(Choice.X,Choice.Y,Roots,Query,Allowed,Cover,physical);job.Tokens=MoveTemp(proposal.Tokens);job.Pockets=proposal.Pockets;job.RejectedSpacing=proposal.RejectedSpacing;job.RejectedHabitat=proposal.RejectedHabitat;job.RejectedCover=proposal.RejectedCover;job.CoverBoxes=unsigned(Cover.CoverCount());job.SolidBoxes=unsigned(Cover.SolidCount());}
                     else job.Tokens=Plan(Choice.X,Choice.Y,Roots,Query,Allowed);
                     if(deposit){job.DepositObstacles=MoveTemp(Obstacles);job.DepositCover=MoveTemp(CoverBoxes);job.DepositSolid=MoveTemp(SolidBoxes);if(crownFall)job.DepositCrowns=MoveTemp(CrownFootprints);}
                     return job;
@@ -325,11 +328,11 @@ struct FInitialGroundOwner
             if(!DepositPlanning.IsValid()){
                 const auto K=Pending->Key;
                 auto Accepted=MoveTemp(Pending->CarpetWork.Accepted);
-                auto Obstacles=MoveTemp(Pending->DepositObstacles);auto Covers=MoveTemp(Pending->DepositCover);auto Solids=MoveTemp(Pending->DepositSolid);auto CrownFootprints=MoveTemp(Pending->DepositCrowns);const bool CrownFall=CrownFallEnabled;
-                DepositPlanning=Async(EAsyncExecution::ThreadPool,[K,Frame,Query,Accepted=MoveTemp(Accepted),Obstacles=MoveTemp(Obstacles),Covers=MoveTemp(Covers),Solids=MoveTemp(Solids),CrownFootprints=MoveTemp(CrownFootprints),CrownFall]() mutable {
+                auto Obstacles=MoveTemp(Pending->DepositObstacles);auto Covers=MoveTemp(Pending->DepositCover);auto Solids=MoveTemp(Pending->DepositSolid);auto CrownFootprints=MoveTemp(Pending->DepositCrowns);const bool CrownFall=CrownFallEnabled,Physical=PhysicalMantle;
+                DepositPlanning=Async(EAsyncExecution::ThreadPool,[K,Frame,Query,Accepted=MoveTemp(Accepted),Obstacles=MoveTemp(Obstacles),Covers=MoveTemp(Covers),Solids=MoveTemp(Solids),CrownFootprints=MoveTemp(CrownFootprints),CrownFall,Physical]() mutable {
                     const auto Allowed=[&](double X,double Y){const auto P=Frame.TransformPosition(FVector(X*100.,Y*100.,0.));for(const auto& B:Obstacles)if(P.X>=B.Min.X-3.&&P.X<=B.Max.X+3.&&P.Y>=B.Min.Y-3.&&P.Y<=B.Max.Y+3.)return false;return true;};
                     const Bloom::CoverField Cover(Covers,Solids);
-                    if(CrownFall)return SpringCarpet::DepositUndercoat::CrownFall::Build(K.X,K.Y,Accepted,MoveTemp(CrownFootprints),Query,Allowed,Cover);
+                    if(CrownFall)return SpringCarpet::DepositUndercoat::CrownFall::Build(K.X,K.Y,Accepted,MoveTemp(CrownFootprints),Query,Allowed,Cover,Physical);
                     return SpringCarpet::DepositUndercoat::Build(K.X,K.Y,Accepted,Query,Allowed,Cover);
                 });return;
             }

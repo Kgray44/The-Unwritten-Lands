@@ -1,4 +1,5 @@
 #include "StudioHanamiBankOpticalNative.h"
+#include "StudioHanamiPreview02Native.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "Components/SceneCaptureComponent2D.h"
 #include "Components/PrimitiveComponent.h"
@@ -16,7 +17,9 @@ bool Measure(AActor& Owner,UPrimitiveComponent& Tree,UPrimitiveComponent& Terrai
     uint64 ExactId,const FVector& Root,double RootRadiusM,const FBox& TreeWorldBounds,const TArray<FBox>& OtherInstanceBounds,
     TFunctionRef<FPhysicalPixel(const FVector&)> Physical)
 {
-    constexpr int32 N=256,Count=N*N;
+    // Double linear sampling; preserve original physical connected
+    // area (16 * (20/256)^2 m2), not merely its original pixel count.
+    constexpr int32 N=512,Count=N*N,MinCrownPixels=64,MinControlPixels=64;
     constexpr double Width=2000.,MinClearanceCm=50.,DepthToleranceCm=5.;
     const auto Hold=[&](const TCHAR* Why){UE_LOG(LogTemp,Warning,TEXT("STUDIO_HANAMI_BANK_OPTICAL_HOLD id=%016llx cause=%s branch_material_id=0 release=0"),ExactId,Why);return false;};
     if(!IsInGameThread()||!Owner.GetWorld()||!Tree.IsRegistered()||!Terrain.IsRegistered()||!Water.IsRegistered()||
@@ -53,11 +56,37 @@ bool Measure(AActor& Owner,UPrimitiveComponent& Tree,UPrimitiveComponent& Terrai
     if(!Lit)return Hold(TEXT("lit_target"));
     Lit->InitCustomFormat(N,N,PF_B8G8R8A8,false);Lit->UpdateResourceImmediate(true);
     Capture->ClearShowOnlyComponents();Capture->PrimitiveRenderMode=ESceneCapturePrimitiveRenderMode::PRM_RenderScenePrimitives;
+    // UE5.9 CalculateFixedAutoExposure and CalculateManualAutoExposure
+    // both call EV100ToLuminance using lens attenuation. Reproduce the
+    // exact normalized main survey reference using local physical camera
+    // settings, compensation neutral, not a gameplay or global cvar change.
+    const float ReferenceEV=HanamiPreview02ReferenceEV();
+    if(HanamiPreview02PhotometricArm()!=2||!FMath::IsFinite(ReferenceEV))return Hold(TEXT("exact_photometric_reference"));
+    auto& Grade=Capture->PostProcessSettings;
+    Grade.bOverride_AutoExposureMethod=true;Grade.AutoExposureMethod=AEM_Manual;
+    Grade.bOverride_AutoExposureApplyPhysicalCameraExposure=true;Grade.AutoExposureApplyPhysicalCameraExposure=true;
+    Grade.bOverride_AutoExposureBias=true;Grade.AutoExposureBias=0.f;
+    Grade.bOverride_AutoExposureBiasCurve=true;Grade.AutoExposureBiasCurve=nullptr;
+    Grade.bOverride_DepthOfFieldFstop=true;Grade.DepthOfFieldFstop=4.f;
+    Grade.bOverride_CameraISO=true;Grade.CameraISO=100.f;
+    Grade.bOverride_CameraShutterSpeed=true;Grade.CameraShutterSpeed=FMath::Exp2(ReferenceEV)/16.f;
+    Capture->PostProcessBlendWeight=1.f;
+    Capture->bAlwaysPersistRenderingState=true;
     Capture->TextureTarget=Lit;Capture->CaptureSource=SCS_FinalColorLDR;Capture->CaptureScene();Capture->CaptureScene();
     auto* LR=Lit->GameThread_GetRenderTargetResource();TArray<FColor> LitPixels;
     if(!LR||!LR->ReadPixels(LitPixels)||LitPixels.Num()!=Count||GFrameCounter!=Frame)return Hold(TEXT("actual_lit_readback"));
     TArray64<uint8> Png;FImageUtils::PNGCompressImageArray(N,N,TArrayView64<const FColor>(LitPixels.GetData(),LitPixels.Num()),Png);
     if(Png.Num()<512)return Hold(TEXT("actual_lit_png"));
+    TArray<uint8> Luma;Luma.Reserve(Count);int32 ClippedWhite=0,ClippedBlack=0;
+    for(const auto& C:LitPixels){
+        Luma.Add(uint8((54*int32(C.R)+183*int32(C.G)+19*int32(C.B))/256));
+        ClippedWhite+=C.R>=250&&C.G>=250&&C.B>=250;
+        ClippedBlack+=C.R<=5&&C.G<=5&&C.B<=5;
+    }
+    Luma.Sort();const int32 P05=Luma[Count/20],P95=Luma[(Count*19)/20];
+    const bool LitUsable=ClippedWhite*100<Count*95&&ClippedBlack*100<Count*95&&P95-P05>=24;
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_BANK_OPTICAL_LIT reference_ev=%.6f shutter_inverse=%.6f p05=%d p95=%d white=%d black=%d count=%d lit_usable=%d capture_local=1 actual_exposure_readback=0 release=0"),
+        ReferenceEV,Grade.CameraShutterSpeed,P05,P95,ClippedWhite,ClippedBlack,Count,int32(LitUsable));
 
     const auto Hit=[](double Z){return FMath::IsFinite(Z)&&Z>0.&&Z<60000.;};
     const auto Clear=[](double Z){return FMath::IsFinite(Z)&&Z>=60000.;};
@@ -99,16 +128,16 @@ bool Measure(AActor& Owner,UPrimitiveComponent& Tree,UPrimitiveComponent& Terrai
             if(X>0)Join(P-1);if(X<N-1)Join(P+1);if(Y>0)Join(P-N);if(Y<N-1)Join(P+N);
         }Largest=FMath::Max(Largest,Queue.Num());
     }
-    const bool Calibrated=TerrainTrials>=128&&TerrainMatch*100>=TerrainTrials*90&&WetTrials>=16&&WetMatch>=16&&TreeClear>=16;
-    const bool CrownPass=Calibrated&&Largest>=16&&RockControl>=16;
+    const bool Calibrated=TerrainTrials>=512&&TerrainMatch*100>=TerrainTrials*90&&WetTrials>=64&&WetMatch>=64&&TreeClear>=64;
+    const bool CrownPass=Calibrated&&Largest>=MinCrownPixels&&RockControl>=MinControlPixels;
     const FString Dir=FPaths::ProjectSavedDir()/TEXT("BankOpticalWitness");
     const FString DepthPath=Dir/TEXT("depth-and-physical.f32"),LabelPath=Dir/TEXT("labels.u8"),LitPath=Dir/TEXT("actual-lit.png"),InfoPath=Dir/TEXT("receipt.txt");
     auto& FM=IFileManager::Get();
     if(FM.FileExists(*DepthPath)||FM.FileExists(*LabelPath)||FM.FileExists(*LitPath)||FM.FileExists(*InfoPath)||!FM.MakeDirectory(*Dir,true))return Hold(TEXT("fresh_private_output"));
     const auto Save=[&](const void* Data,int64 Bytes,const FString& Path){return FFileHelper::SaveArrayToFile(TArrayView64<const uint8>(reinterpret_cast<const uint8*>(Data),Bytes),*Path);};
     if(!Save(Raw.GetData(),Raw.Num()*sizeof(float),DepthPath)||!Save(Labels.GetData(),Labels.Num(),LabelPath)||!Save(Png.GetData(),Png.Num(),LitPath))return Hold(TEXT("actual_output_write"));
-    const FString Receipt=FString::Printf(TEXT("id=%016llx width=%d height=%d view_width_cm=%.3f eye_cm=%.6f,%.6f,%.6f root_cm=%.6f,%.6f,%.6f root_radius_m=%.6f frame=%llu tree_depth,water_depth,terrain_depth,full_before,full_after,physical_ground,physical_water,distance_m,rock_proxy; f32 native LE; label bits=valid,wet,target,positive,control,terrain_match,water_match; calibrated=%d crown_pixels=%d largest=%d open_rock_control=%d crown_pass=%d woody_branch_material_hold=1\n"),
-        ExactId,N,N,Width,Eye.X,Eye.Y,Eye.Z,Root.X,Root.Y,Root.Z,RootRadiusM,Frame,int32(Calibrated),Crown,Largest,RockControl,int32(CrownPass));
+    const FString Receipt=FString::Printf(TEXT("id=%016llx width=%d height=%d view_width_cm=%.3f eye_cm=%.6f,%.6f,%.6f root_cm=%.6f,%.6f,%.6f root_radius_m=%.6f frame=%llu tree_depth,water_depth,terrain_depth,full_before,full_after,physical_ground,physical_water,distance_m,rock_proxy; f32 native LE; label bits=valid,wet,target,positive,control,terrain_match,water_match; calibrated=%d crown_pixels=%d largest=%d open_rock_control=%d crown_pass=%d min_crown_pixels=64 min_control_pixels=64 reference_ev=%.6f lit_usable=%d actual_exposure_readback=0 woody_branch_material_hold=1\n"),
+        ExactId,N,N,Width,Eye.X,Eye.Y,Eye.Z,Root.X,Root.Y,Root.Z,RootRadiusM,Frame,int32(Calibrated),Crown,Largest,RockControl,int32(CrownPass),ReferenceEV,int32(LitUsable));
     if(!FFileHelper::SaveStringToFile(Receipt,*InfoPath))return Hold(TEXT("actual_receipt_write"));
     UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_BANK_OPTICAL_RESULT id=%016llx same_capture_view=1 game_frame=%llu actual_tree_depth=1 actual_water_depth_pass=1 actual_terrain_depth=1 terrain_match=%d terrain_trials=%d wet_match=%d wet_trials=%d clear_tree=%d crown_pixels=%d largest=%d open_rock_control=%d control_substrate_proxy=1 calibrated=%d crown_over_water=%d branch_material_id=0 woody_branch_review_hold=1 player_camera_changed=0 scene_visibility_mutated=0 post_performance=1 release=0"),
         ExactId,Frame,TerrainMatch,TerrainTrials,WetMatch,WetTrials,TreeClear,Crown,Largest,RockControl,int32(Calibrated),int32(CrownPass));

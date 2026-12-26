@@ -1869,7 +1869,57 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
                     }
                 }
             }
-            if(Best>=0.)Banks.push_back(Chosen);
+            // Refine only the already nominated native-scale root within its
+            // own signed cell. Actual dry root and all physical owner vetoes
+            // are repeated, not inferred from the original seat. This lets
+            // a root safely approach a narrow bank between coarse 1m seats.
+            if(Best>=0.){
+                const Placement Coarse=Chosen;
+                const auto Species=Coarse.Kind==Role::Aspen?HanamiBankTreeSeats::Species::Aspen:HanamiBankTreeSeats::Species::Spruce;
+                const auto* D=metrics->Scan(Coarse.Kind,Coarse.Variant);
+                const auto WetReach=[&](const Placement& P){
+                    const double Stop=P.BankSeat.EnvelopeRadiusM;
+                    for(double R=P.BankSeat.RootRadiusM+.125;R<=Stop;R+=.125)
+                        for(unsigned A=0;A<16;++A){
+                            const double Angle=double(A)*Pi/8.;
+                            const auto Q=sample(P.X+R*std::cos(Angle),P.Y+R*std::sin(Angle));
+                            if(Q.Valid&&Q.Wet&&std::isfinite(Q.WaterDepthM)&&Q.WaterDepthM>.025)return R;
+                        }
+                    return 1.e9; // no actually sampled water deeper than the optical wet criterion
+                };
+                const double OriginalOpportunity=HanamiBankTreeSeats::RiparianOpportunity(sample(Coarse.X,Coarse.Y),Species);
+                const double CoarseWet=WetReach(Coarse);
+                double NearestWet=CoarseWet,BestOpportunity=OriginalOpportunity;
+                if(D)for(int FY=-3;FY<=3;++FY)for(int FX=-3;FX<=3;++FX){
+                    if(!FX&&!FY)continue;
+                    Placement P=Coarse;P.X+=.25*FX;P.Y+=.25*FY;
+                    if(int(std::floor(P.X/Cell))!=I||int(std::floor(P.Y/Cell))!=J)continue;
+                    const auto H=sample(P.X,P.Y);const auto& B=H.Biome;
+                    if(!Safe(H,.38,0.)||H.Wet||H.WaterDepthM>.001||H.DrainageDistanceM>=1.9)continue;
+                    if(B.Active&&(B.SignatureCore>.18||B.SignatureGroveIntent>.35||B.SignatureDistrictInterior>.42)&&P.Kind!=Role::Aspen)continue;
+                    const double Opportunity=HanamiBankTreeSeats::RiparianOpportunity(H,Species);
+                    if(Opportunity<=0.||Opportunity<.90*OriginalOpportunity)continue;
+                    P.BankSeat=HanamiBankTreeSeats::Admit(P.X,P.Y,H,Species,P.HeelRadiusM,P.Scale,D->WidthM,D->DepthM,D->HeightM,sample);
+                    if(!P.BankSeat.Valid)continue;
+                    apply(P,H);if(!ArtClear(P))continue;
+                    bool Blocked=false;for(const auto& C:crowns){
+                        const double Sep=std::max(CanonicalSpacing,C.HeelRadiusM+P.HeelRadiusM);
+                        if(std::abs(C.X-P.X)>=Sep||std::abs(C.Y-P.Y)>=Sep)continue;
+                        if(std::hypot(C.X-P.X,C.Y-P.Y)<Sep||PhysicalConflict(C,P)){Blocked=true;break;}
+                    }
+                    for(const auto& C:midstory)if(PhysicalConflict(C,P)){Blocked=true;break;}
+                    for(const auto& C:bedrock)if(PhysicalConflict(C,P)){Blocked=true;break;}
+                    if(Blocked)continue;
+                    const double Wet=WetReach(P);
+                    // Require a real quarter-metre improvement over the coarse
+                    // seat; ties never initiate a movement solely for noise.
+                    if(Wet<1.e9&&Wet+.25<=CoarseWet+1.e-8&&(Wet<NearestWet-1.e-8||
+                        (std::abs(Wet-NearestWet)<1.e-8&&Opportunity>BestOpportunity))){
+                        Chosen=P;NearestWet=Wet;BestOpportunity=Opportunity;
+                    }
+                }
+                Banks.push_back(Chosen);
+            }
         }
         // Resolve the immutable nominations once, not a streaming-order
         // cascade. existing canonical halo and adjacent Oak cells cover each

@@ -31,8 +31,8 @@ inline double CrownOpportunity(double x,double y,const std::vector<CrownFootprin
     return value;
 }
 template<class Sample,class Clear> std::optional<Mask> Build(int tx,int ty,const std::vector<GroupToken>& nativeAccepted,
-    std::vector<CrownFootprint> crowns,const Sample& sample,const Clear& clear,const Bloom::CoverField& cover){
-    auto out=DepositUndercoat::Build(tx,ty,nativeAccepted,sample,clear,cover);if(!out||crowns.size()>CrownCap)return {};
+    std::vector<CrownFootprint> crowns,const Sample& sample,const Clear& clear,const Bloom::CoverField& cover,bool PhysicalMantle=false){
+    auto out=DepositUndercoat::Build(tx,ty,nativeAccepted,sample,clear,cover,PhysicalMantle);if(!out||crowns.size()>CrownCap)return {};
     std::sort(crowns.begin(),crowns.end(),[](const auto& a,const auto& b){return a.Id<b.Id;});
     std::uint64_t prior=0;
     for(const auto& c:crowns){
@@ -64,7 +64,10 @@ template<class Sample,class Clear> std::optional<Mask> Build(int tx,int ty,const
         const double slope=1.-.65*WildwoodStudio::Smooth(.12,.45,h.Slope);
         const double rank=.74*broad+.26*detail+.08*shelter;
         const double patch=WildwoodStudio::Smooth(.48,.60,rank);
-        const double w=MaximumTransfer*crown*patch*(.78+.22*moisture)*slope;
+        // A real accepted cluster kernel owns strong undercoat. Broad canopy
+        // only contributes a faint seasonal trace, even when no group seated.
+        // Same authentic atlas and physical crown/soil, not a coverage claim.
+        const double w=(PhysicalMantle?SparseCrownTrace:MaximumTransfer)*crown*patch*(.78+.22*moisture)*slope;
         const auto q=std::uint8_t(std::floor(w*255.+.5));if(!q)continue;
         ++out->CrownPositive;out->CrownStrong+=q>=128;out->CrownWeightedAreaM2+=double(q)/255.*PixelM*PixelM;
         const unsigned i=unsigned(y*TilePixels+x);out->Pixels[i]=std::max(out->Pixels[i],q);

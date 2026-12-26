@@ -2087,7 +2087,7 @@ bool AIsland::StudioGroundTextureReadback(const FString& Stage,bool Log) const
         int64 WaterIndices=0;
         for(int32 I=0;I<3;++I){const auto* S=Sea->GetProcMeshSection(I);if(!S||S->bEnableCollision||!S->bSectionVisible)return Hold(TEXT("actual_hydraulic_section_invalid"));WaterIndices+=S->ProcIndexBuffer.Num();}
         if(WaterIndices!=66511*3)return Hold(TEXT("exact_hydraulic_triangle_count"));
-        const FVector2D Local(3.,-84.);const auto* Entry=Run.CanopyTiles.Find(TileAt(Local));
+        const FVector2D Coarse(3.,-84.);const auto* Entry=Run.CanopyTiles.Find(TileAt(Coarse));
         if(!Entry||!Entry->IsValid())return Hold(TEXT("exact_target_tile_not_resident"));
         const auto& Tile=**Entry;const FSeatedItem* Selected=nullptr;
         for(const auto& Item:Tile.SeatedItems)if(Item.Id==TargetId){if(Selected)return Hold(TEXT("duplicate_target_id"));Selected=&Item;}
@@ -2097,6 +2097,15 @@ bool AIsland::StudioGroundTextureReadback(const FString& Stage,bool Log) const
         if(!Batch||!Mesh||!Batch->IsRegistered()||!Selected->SkinId.IsValid())return Hold(TEXT("actual_target_component"));
         const auto ActorPose=GetActorTransform();
         if(!ActorPose.GetScale3D().Equals(FVector(1.),.0001)||!ActorPose.GetRotation().GetUpVector().Equals(FVector::UpVector,.0001))return Hold(TEXT("orthographic_world_alignment"));
+        // The unchanged signed-cell identity may now have a refined native
+        // seat within +/- .75m. Recover only the recorded actual heel and
+        // prove it remains on the exact quarter-metre nomination lattice.
+        const FVector RegisteredLocal=ActorPose.InverseTransformPosition(Selected->InitialHeelWorld)*.01;
+        const FVector2D Local(FMath::RoundToDouble(RegisteredLocal.X*4.)*.25,FMath::RoundToDouble(RegisteredLocal.Y*4.)*.25);
+        if(RegisteredLocal.ContainsNaN()||FMath::Abs(Local.X-Coarse.X)>.75||FMath::Abs(Local.Y-Coarse.Y)>.75||
+           FVector2D::Distance(Local,FVector2D(RegisteredLocal.X,RegisteredLocal.Y))>.01||
+           FMath::FloorToInt(Local.X/8.)!=0||FMath::FloorToInt(Local.Y/8.)!=-11||TileAt(Local)!=TileAt(Coarse))
+           return Hold(TEXT("actual_refined_seat_identity"));
         const auto Sample=[&](double X,double Y){return PopulationSite(Run,X,Y);};
         const auto H=Sample(Local.X,Local.Y);const auto* D=Run.Crowns.Scan(Role::Aspen,0);
         if(!D)return Hold(TEXT("exact_native_source_dimensions"));
