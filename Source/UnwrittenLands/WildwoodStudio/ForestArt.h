@@ -1823,11 +1823,18 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             // cells; no broad landscape density increase.
             for(double DY:{-3.,-2.,-1.,0.,1.,2.,3.})for(double DX:{-3.,-2.,-1.,0.,1.,2.,3.}){
                 const double X=CX+DX,Y=CY+DY;const auto H=sample(X,Y);const auto& B=H.Biome;
-                if(!Safe(H,.38,0.)||H.Wet||H.WaterDepthM>.001||H.DrainageDistanceM>=1.9||
-                   (B.Active&&(B.SignatureCore>.18||B.SignatureGroveIntent>.35||B.SignatureDistrictInterior>.42)))continue;
-                // Dedicated riparian habitat responds to the actual dry bank,
-                // not B.Density/B.Pioneer/B.Conifer (upland map can assign zero).
+                if(!Safe(H,.38,0.)||H.Wet||H.WaterDepthM>.001||H.DrainageDistanceM>=1.9)continue;
+                const bool SignatureBank=B.Active&&(B.SignatureCore>.18||B.SignatureGroveIntent>.35||B.SignatureDistrictInterior>.42);
+                // A physically dry narrow bank is a different ecological
+                // niche even inside the flowering domain. Never replace an
+                // actual signature crown, move its root, or spend its mass.
+                // The existing reviewed Yoshino source has a strict >=3m
+                // drainage gap; do not weaken that native root contract.
+                // Use only approved moisture-suited Aspen at a signature
+                // bank boundary, not a new broad conifer invasion. Elsewhere
+                // the independent riparian species opportunity still applies.
                 for(const Role Kind:{Role::Aspen,Role::Spruce}){
+                    if(SignatureBank&&Kind!=Role::Aspen)continue;
                     const auto Species=Kind==Role::Aspen?HanamiBankTreeSeats::Species::Aspen:HanamiBankTreeSeats::Species::Spruce;
                     const double Opportunity=HanamiBankTreeSeats::RiparianOpportunity(H,Species);
                     if(Opportunity<=0.)continue;
