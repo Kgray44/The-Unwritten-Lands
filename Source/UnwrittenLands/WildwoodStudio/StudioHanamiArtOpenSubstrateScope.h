@@ -11,8 +11,14 @@ inline constexpr TCHAR PetalMaster[]=TEXT("/Game/Foundry/StudioTerrain/HanamiArt
 inline bool Requested(){
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     FString Dir;
-    return HanamiLeafColor::Requested()&&HanamiPreview02GroupedScope()&&FApp::IsUnattended()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02ArtOpenSubstrate"))&&
-        FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir)&&FPaths::GetCleanFilename(Dir).Contains(TEXT("-OpenSubstrate-"),ESearchCase::CaseSensitive);
+    if(!HanamiLeafColor::Requested()||!HanamiPreview02GroupedScope()||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02ArtOpenSubstrate"))||
+       !FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir))return false;
+    const FString Leaf=FPaths::GetCleanFilename(Dir);const auto* Args=FCommandLine::Get();
+    // Only the exact centrally admitted next cohort may shorten the name.
+    const bool Compact=Leaf.EndsWith(TEXT("-Grouped-EyePair-ArtOverhaul-PNInfill-OpenArea-FarGrass-OpenSoil-ShoreBands-LowSward-r01"),ESearchCase::CaseSensitive)&&
+        FParse::Param(Args,TEXT("StudioHanamiPreview02TerrainGeomorphology"))&&FParse::Param(Args,TEXT("StudioHanamiPreview02BankCutbanks"))&&
+        FParse::Param(Args,TEXT("StudioHanamiPreview02ArtCoherentOpenSubstrate"))&&FParse::Param(Args,TEXT("StudioHanamiShoreDepositBands"))&&FParse::Param(Args,TEXT("StudioHanamiWildGrassLowSward"));
+    return Leaf.Contains(TEXT("-OpenSubstrate-"),ESearchCase::CaseSensitive)||Compact;
 #else
     return false;
 #endif

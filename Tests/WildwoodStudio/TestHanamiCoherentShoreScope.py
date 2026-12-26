@@ -9,7 +9,7 @@ def read_source(name):
 class CoherentShoreScope(unittest.TestCase):
  def test_central(self):
   x=read_source('StudioHanamiPreview02Native.cpp')
-  for token in ('StudioHanamiPreview02BankCutbanks','StudioHanamiPreview02ArtCoherentOpenSubstrate','StudioHanamiShoreDepositBands'):
+  for token in ('StudioHanamiPreview02BankCutbanks','StudioHanamiPreview02ArtCoherentOpenSubstrate','StudioHanamiShoreDepositBands','StudioHanamiWildGrassLowSward'):
    self.assertIn('TEXT("'+token+'")',x)
    self.assertIn('Seen.Contains(TEXT("'+token.lower()+'"))!=CoherentShoreNamed',x)
   self.assertIn('GeomorphNamed=BaseGeomorphNamed||CoherentShoreNamed',x)
@@ -25,7 +25,7 @@ class CoherentShoreScope(unittest.TestCase):
   self.assertIn('W.Transects.size()!=99',y)
  def test_water_and_shore(self):
   x=read_source('StudioHanamiArtWater.h')
-  self.assertIn('OpenSubstrate-ShoreBands-r01',x)
+  self.assertIn('OpenSoil-ShoreBands-LowSward-r01',x)
   self.assertIn('StudioHanamiPreview02BankCutbanks',x)
   self.assertIn('StudioHanamiShoreDepositBands',x)
   y=read_source('StudioRiverDryNative.cpp')
