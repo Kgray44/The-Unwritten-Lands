@@ -1521,7 +1521,8 @@ bool AIsland::BuildStudio()
     // Exact shared hydraulic mesh, clipped at native terrain depth zero.
     // Shared vertices remove faceted lighting without flattening real grade.
     const auto HydraulicMesh=WildwoodStudio::BuildWaterMesh(Run.Mesh,true);
-    if(DryValleyWitness){
+    const bool FreshwaterTrial=WildwoodStudio::FreshwaterSpectral::Valid(WildwoodStudio::WaterClearFilm::FreshwaterArm());
+    if(DryValleyWitness||FreshwaterTrial){
         FSHA1 ValleyWaterHash;
         const auto AddValleyWater=[&](const auto& Value){ValleyWaterHash.Update(reinterpret_cast<const uint8*>(&Value),sizeof(Value));};
         for(const auto& WV:HydraulicMesh.Vertices){AddValleyWater(WV.X);AddValleyWater(WV.Y);AddValleyWater(WV.Z);AddValleyWater(WV.Depth);AddValleyWater(WV.NX);AddValleyWater(WV.NY);AddValleyWater(WV.NZ);}
@@ -1537,7 +1538,11 @@ bool AIsland::BuildStudio()
             if(ValleyWaterIdentity!=TEXT("883973368DF7A46EC57C16D1F9A4AC8F87D69941")||HydraulicMesh.Vertices.size()!=38028||HydraulicMesh.Faces!=66511){UE_LOG(LogTemp,Error,TEXT("STUDIO_MAPPED_WAVE_DRY_OWNER_HOLD water_sha1=%s"),*ValleyWaterIdentity);return false;}
             UE_LOG(LogTemp,Display,TEXT("STUDIO_MAPPED_WAVE_DRY_OWNER geometry=%08x source_sha1=%s source_vertices=%llu source_faces=%u continuous_candidate=1 full_group=0 actual_owner=1 release=0"),Digest,*ValleyWaterIdentity,uint64(HydraulicMesh.Vertices.size()),HydraulicMesh.Faces);
         }
-        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_DRY_VALLEY_WATER candidate=%d source_sha1=%s source_vertices=%llu source_faces=%u local_stage_geometry=1 flow_solved=0 release=0"),int32(Spec.ContinuousDryValley),*BytesToHex(ValleyWaterBytes,20),uint64(HydraulicMesh.Vertices.size()),HydraulicMesh.Faces);
+        if(FreshwaterTrial){
+            if(ValleyWaterIdentity!=TEXT("883973368DF7A46EC57C16D1F9A4AC8F87D69941")||HydraulicMesh.Vertices.size()!=38028||HydraulicMesh.Faces!=66511)return false;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_FRESHWATER_SPECTRAL_WATER geometry=%08x source_sha1=%s source_vertices=%llu source_faces=%u exact_native_wet_owner=1 actual_chemistry_measured=0 release=0"),Digest,*ValleyWaterIdentity,uint64(HydraulicMesh.Vertices.size()),HydraulicMesh.Faces);
+        }
+        if(DryValleyWitness)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_DRY_VALLEY_WATER candidate=%d source_sha1=%s source_vertices=%llu source_faces=%u local_stage_geometry=1 flow_solved=0 release=0"),int32(Spec.ContinuousDryValley),*BytesToHex(ValleyWaterBytes,20),uint64(HydraulicMesh.Vertices.size()),HydraulicMesh.Faces);
     }
     const auto HydraulicRoles=WildwoodStudio::SeparateRapids(Run.Field,Run.Mesh,HydraulicMesh);
     int32 HydraulicSubmittedVertices=0,HydraulicSubmittedFaces=0;
@@ -1550,7 +1555,7 @@ bool AIsland::BuildStudio()
     StreamWater->SetScalarParameterValue(TEXT("SwellGain"),0.f);
     StreamWater->SetScalarParameterValue(TEXT("SwashReach"),0.f);
     StreamWater->SetVectorParameterValue(TEXT("RiverJet"),FLinearColor(0.f,0.f,0.f,0.f));
-    if(ClearFilmArm!=WildwoodStudio::WaterClearFilm::Arm::Ordinary&&!WildwoodStudio::WaterClearFilm::Read(*Sea,ClearFilmArm,TEXT("Bind"),true))return false;
+    if(ClearFilmArm!=WildwoodStudio::WaterClearFilm::Arm::Ordinary&&(!WildwoodStudio::WaterClearFilm::ApplyFreshwater(*Sea,ClearFilmArm)||!WildwoodStudio::WaterClearFilm::Read(*Sea,ClearFilmArm,TEXT("Bind"),true)))return false;
     if(WaterOpticsTrial){
         const double LocalTime=GetWorld()->GetTimeSeconds();const auto* ClockState=GetWorld()->GetGameState();
         const double ServerTime=ClockState?ClockState->GetServerWorldTimeSeconds():LocalTime;
