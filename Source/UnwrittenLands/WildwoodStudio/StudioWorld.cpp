@@ -1440,7 +1440,7 @@ bool AIsland::StudioMixedWalkPlans(TArray<FStudioMixedWalkRoute>& Out) const
     if(LongHanami&&FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiOwnerTrajectory="),TraceHash)){
         // Exact private actual owner path, not a fabricated development route.
         // Receipt bytes live only in the separately isolated test profile.
-        FString Dir;if(!FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir)||!TraceHash.Equals(TEXT("1b39ca7af06ef629a6fea4a16c3fb0dd0fdce54e"),ESearchCase::IgnoreCase))return false;
+        const bool Prefix=TraceHash.Equals(TEXT("14417e02bec5f71502fde671b90fcb261f19e45a"),ESearchCase::IgnoreCase);FString Dir;if(!FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir)||(!Prefix&&!TraceHash.Equals(TEXT("1b39ca7af06ef629a6fea4a16c3fb0dd0fdce54e"),ESearchCase::IgnoreCase)))return false;
         const FString File=Dir/TEXT("HanamiOwnerTrajectory.txt");TArray<uint8> Bytes;
         if(!FFileHelper::LoadFileToArray(Bytes,*File)||Bytes.Num()<32||Bytes.Num()>8192)return false;
         uint8 TraceDigest[20];FSHA1::HashBuffer(Bytes.GetData(),Bytes.Num(),TraceDigest);
@@ -1448,7 +1448,7 @@ bool AIsland::StudioMixedWalkPlans(TArray<FStudioMixedWalkRoute>& Out) const
         for(uint8 B:Bytes)if(B!=10&&(B<32||B>126))return false;
         Bytes.Add(0);const FString Text(UTF8_TO_TCHAR(reinterpret_cast<const char*>(Bytes.GetData())));
         TArray<FString> Lines;Text.ParseIntoArrayLines(Lines,true);
-        if(Lines.Num()!=59||Lines[0]!=TEXT("ROOT04_PRIVATE_DRY_ENDPOINTS_V2"))return false;
+        if(Prefix?(Lines.Num()!=27||Lines[0]!=TEXT("ROOT04_PRIVATE_NATIVE_PREFIX_V3")):(Lines.Num()!=59||Lines[0]!=TEXT("ROOT04_PRIVATE_DRY_ENDPOINTS_V2")))return false;
         FStudioMixedWalkRoute Route;int64 PreviousFrame=0;const auto Frame=GetActorTransform();
         for(int32 I=1;I<Lines.Num();++I){
             TArray<FString> Col;Lines[I].ParseIntoArray(Col,TEXT(","),false);int64 ActualFrame=0;double X=0.,Y=0.,Z=0.;
@@ -1464,8 +1464,15 @@ bool AIsland::StudioMixedWalkPlans(TArray<FStudioMixedWalkRoute>& Out) const
             Route.Points.Add(Q);
             UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_OWNER_TRACE_POINT index=%d source_frame=%lld local_m=%.6f,%.6f source_floor_delta_m=%.6f"),I-1,ActualFrame,Q.X,Q.Y,P.Z-Floor.H);
         }
-        if(Route.Points.Num()!=58||FMath::Abs(Route.Length-126.85747004)>.002)return false;
-        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_OWNER_TRACE_ADMITTED sha1=%s points=%d planned_m=%.6f historical_play_sample=1 dry_endpoint_route=1 native_corridor_pending=1 release=0"),*TraceHash,Route.Points.Num(),Route.Length);
+        if(Prefix){
+            if(Route.Points.Num()!=26||FMath::Abs(Route.Length-55.41789482413301)>.002)return false;
+            for(int32 I=24;I>=0;--I){const FVector2D Q=Route.Points[I];Route.Length+=FVector2D::Distance(Q,Route.Points.Last());Route.Points.Add(Q);}
+            if(Route.Points.Num()!=51||FMath::Abs(Route.Length-110.83578964826602)>.002)return false;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_OWNER_TRACE_ADMITTED sha1=%s points=%d planned_m=%.6f historical_play_sample=1 dry_endpoint_route=1 native_prefix_backtrack=1 source_points=26 native_corridor_pending=1 release=0"),*TraceHash,Route.Points.Num(),Route.Length);
+        }else{
+            if(Route.Points.Num()!=58||FMath::Abs(Route.Length-126.85747004)>.002)return false;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_OWNER_TRACE_ADMITTED sha1=%s points=%d planned_m=%.6f historical_play_sample=1 dry_endpoint_route=1 native_corridor_pending=1 release=0"),*TraceHash,Route.Points.Num(),Route.Length);
+        }
         Out.Add(MoveTemp(Route));return true;
     }
     if(WildwoodStudio::HanamiYoshinoCommandScope()&&!LongHanami){

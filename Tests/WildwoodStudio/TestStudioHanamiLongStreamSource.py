@@ -20,4 +20,15 @@ class ActualLongRoute(unittest.TestCase):
   self.assertIn('return StudioMixedHanamiWalkStep(*this,Args,PC,Walker,Site,Now',U)
   long=U[U.index('if(LongHanami){'):U.index('if(!LongHanami&&((Hanami?Station')]
   self.assertNotIn('TeleportTo',long);self.assertNotIn('RequestScreenshot',long)
+ def test_exact_native_prefix_backtrack_separate_scope(self):
+  self.assertIn('ROOT04_PRIVATE_NATIVE_PREFIX_V3',W)
+  self.assertIn('14417e02bec5f71502fde671b90fcb261f19e45a',W)
+  self.assertIn('for(int32 I=24;I>=0;--I)',W)
+  self.assertIn('native_prefix_backtrack=1 source_points=26',W)
+  self.assertIn('Route.Points.Num()!=51||Route.Length<100.||Route.Length>120.',U)
+  self.assertIn('Route.Points.Num()!=58||Route.Length<120.||Route.Length>135.',U)
+  proof=(R/'Tests/WildwoodStudio/StudioHanamiLongStreamEvidence.py').read_text()
+  self.assertIn('(4 if prefix else 6)',proof)
+  self.assertIn("route[26:]]==[x['xy']for x in route[:25]][::-1]",proof)
+  compile(proof,'<actual parser>','exec')
 if __name__=='__main__':unittest.main()
