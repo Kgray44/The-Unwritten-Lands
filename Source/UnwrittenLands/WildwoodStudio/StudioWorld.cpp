@@ -37,6 +37,7 @@
 
 #include "HanamiMappedBiome.h"
 #include "HanamiMappedWoodland.h"
+#include "YoshinoCGapSurvey.h"
 #include "StudioHanamiSpringFloorScope.h"
 #include "HanamiTerrainSubstrate.h"
 #include "Misc/FileHelper.h"
@@ -126,6 +127,7 @@ struct FWildwoodStudioRun
     uint64 PopulationSeed=StudioSeed;
     WildwoodStudio::AdaptiveMesh Mesh;
     WildwoodStudio::ForestArt::CrownMetrics Crowns;
+    WildwoodStudio::YoshinoCGap::FrozenStock CGapStock;bool CGapActive=false;
     WildwoodStudio::ForestArt::FStudioWindModeLease WindMode;
     WildwoodStudio::FStudioGroundLife GroundLife;
     WildwoodStudio::PhotographicRelief::FOwner PhotoRelief;
@@ -536,7 +538,9 @@ template<class Sampler> WildwoodStudio::ForestArt::TilePlan MakeStudioArtPlanWit
 WildwoodStudio::ForestArt::TilePlan MakeStudioArtPlan(const FWildwoodStudioRun& Run,FIntPoint Key,bool Canopy,bool ShadeArea=false,bool PhysicalRouteOnly=false)
 {
     const auto Sample=[&](double X,double Y){return PopulationSite(Run,X,Y);};
-    return MakeStudioArtPlanWithSample(Run,Key,Canopy,ShadeArea,PhysicalRouteOnly,Sample);
+    auto Plan=MakeStudioArtPlanWithSample(Run,Key,Canopy,ShadeArea,PhysicalRouteOnly,Sample);
+    if(Run.CGapActive&&!PhysicalRouteOnly&&!WildwoodStudio::YoshinoCGap::AppendStock(Plan,Run.CGapStock,Canopy))++Plan.Truncated;
+    return Plan;
 }
 FIntPoint TileAt(const FVector2D& P);
 bool FindHummockNativeRoute(FWildwoodStudioRun& Run,const WildwoodStudio::AdaptiveMesh& Base,const WildwoodStudio::AdaptiveMesh& Candidate)
@@ -834,6 +838,13 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
     if(Tile->MaxSeatDeltaCm>1.5){
         UE_LOG(LogTemp,Error,TEXT("STUDIO_ADAPTIVE_ART rejected tile=%d,%d actual_query_collision_delta_cm=%.6f"),Key.X,Key.Y,Tile->MaxSeatDeltaCm);
         WildwoodStudio::ForestArt::RetireTile(Owner,*Tile);Failed.Add(Key);return false;
+    }
+    if(Canopy&&Run.CGapActive){
+        const auto I=Run.CGapStock.ByTile.find({Key.X,Key.Y});
+        if(I!=Run.CGapStock.ByTile.end())for(const auto& Row:I->second){
+            const auto& P=Row.Item;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_CGAP_REGISTERED tile=%d,%d id=%016llx xy_m=%.9f,%.9f canopy=%.9f ground=%.9f native_scale=1 actual_tile_registration=1 new_stock=1 canonical_replaced=0"),Key.X,Key.Y,static_cast<unsigned long long>(P.Id),P.X,P.Y,Row.CanopyLight,Row.GroundLight);
+        }
     }
     const double NativeFinished=FPlatformTime::Seconds();
     const double MaxSeat=Tile->MaxSeatDeltaCm;
@@ -1515,6 +1526,23 @@ bool AIsland::BuildStudio()
     }
 #endif
     if(!PrepareHorizonBudget(Run))return false;
+    // Private unattended exact signed-world preparation, one immutable worker.
+    // No attendee/ordinary path pays this cost and no tile re-plans the survey.
+    if(WildwoodStudio::HanamiCGapRequested()){
+        if(!WildwoodStudio::HanamiBCScope()||!Run.Crowns.YoshinoBC||!Run.Biome.Active())return false;
+        const double StartC=FPlatformTime::Seconds();
+        auto Future=Async(EAsyncExecution::ThreadPool,[State=&Run](){
+            const auto Sample=[&](double X,double Y){return PopulationSite(*State,X,Y);};
+            const auto Clear=[&](const WildwoodStudio::ForestArt::Placement& P){return ClearStudioArt(*State,P);};
+            return WildwoodStudio::YoshinoCGap::PrepareStock(State->PopulationSeed,Sample,Clear,State->Crowns);
+        });
+        Run.CGapStock=Future.Get();unsigned Accepted=0;
+        for(const auto& Pair:Run.CGapStock.ByTile)Accepted+=unsigned(Pair.second.size());
+        const auto& G=Run.CGapStock.Counts;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_CGAP_STOCK valid=%d sampled=%u habitat=%u seat=%u canopy=%u ground=%u farclear=%u nearclear=%u candidate=%u budget_rejected=%u accepted=%u preparation_ms=%.3f new_stock=1 canonical_replaced=0 world_pending=1"),int32(Run.CGapStock.Valid),G.Sampled,G.Habitat,G.Seat,G.CanopyLight,G.GroundLight,G.FarClear,G.NearClear,G.Accepted,Run.CGapStock.BudgetRejected,Accepted,1000.*(FPlatformTime::Seconds()-StartC));
+        if(!Run.CGapStock.Valid||Accepted==0)return false;
+        Run.CGapActive=true;
+    }
     const double ArtStarted=FPlatformTime::Seconds();
     // Native assets in the arrival's nearest tiles must all be admitted. No
     // old procedural tree appears if the private palette failed.
