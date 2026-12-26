@@ -8,7 +8,14 @@ W=ROOT/'Source/UnwrittenLands/WildwoodStudio'
 def read(name):return (W/name).read_text(encoding='utf8')
 class SedimentNative(unittest.TestCase):
  def test_exact_pure_source(self):
-  self.assertEqual(hashlib.sha256((W/'StudioRiverSedimentFragments.h').read_bytes()).hexdigest(),'25023385ce50f4e47c9cfb346200d59ea375ea8f6f838addf4fa95aeb67673e2')
+  self.assertEqual(hashlib.sha256((W/'StudioRiverSedimentFragments.h').read_bytes()).hexdigest(),'c4f38b82a1dbeab614f497d8dc32f249204cbdcad8b770718e2d176074e21a52')
+ def test_exact_final_face_closure(self):
+  # The exact reviewed appended-face witness is production geometry, not a
+  # relaxed rim limit or a source identity inferred from a prior run.
+  c=read('StudioRiverSedimentFragments.h')
+  for token in ('Mesh.CellExtraFaceOffsets()','Off.back()>Ind.size()','Extra.front()!=Off.back()','Extra.back()!=Ind.size()','Pass<(Extra.empty()?1u:2u)','const auto& Ranges=Pass?Extra:Off','Begin>End||(!Pass&&Begin==End)','End>Ind.size()'):
+   self.assertIn(token,c)
+  self.assertIn('if(!At(T[I]))return false',c)
  def test_private_opt_in_scope(self):
   h=read('StudioRiverDryNative.h'); c=read('StudioRiverDryNative.cpp'); a=read('StudioHanamiPreview02Native.cpp')
   self.assertIn('SedimentActive=false',h)
