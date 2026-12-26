@@ -14,6 +14,7 @@ import Retention
 
 import psutil
 import DStorageProfile
+import OwnerLaunchQueue
 
 ROOT = Path(r"D:\UnwrittenLands")
 UE = Path.home() / "Epic Games/UE_5.9"
@@ -56,7 +57,7 @@ def write(file, data):
 
 
 @contextlib.contextmanager
-def lock(name):
+def _byte_lock(name):
     with (ROOT / (name + ".lock")).open("a+b") as handle:
         handle.seek(0)
         msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
@@ -65,6 +66,21 @@ def lock(name):
         finally:
             handle.seek(0)
             msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+
+
+def canonical_package_pending():
+    return ACTIVE.exists() or PENDING.exists()
+
+
+@contextlib.contextmanager
+def lock(name, *, owner_priority=False):
+    if owner_priority and name != "worker":
+        raise ValueError("Owner priority only applies to the existing worker lock")
+    with _byte_lock(name):
+        if name == "worker" and not owner_priority:
+            OwnerLaunchQueue.background_checkpoint(_byte_lock, canonical_package_pending)
+        yield
+
 
 
 def preflight():
@@ -184,6 +200,9 @@ def start_phase(args, out, *, env=None):
                 continue
             if playing():
                 continue
+            # A queued owner is not a playing process. Never signal/stop a
+            # running compiler or test; yield only here, before spawning.
+            OwnerLaunchQueue.background_checkpoint(_byte_lock, canonical_package_pending)
             return sp.Popen(
                 args,
                 stdout=out,

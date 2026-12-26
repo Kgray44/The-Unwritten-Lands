@@ -75,10 +75,18 @@ def main():
  if a.inspect:print(json.dumps(dict(status='EXACT_REVIEWED_PREVIEW03_OWNER_READ_ONLY_READY',source=o['source'],profile=str(P),native=False,release=False)));return
  # Root-owned real smoke or user-invoked launcher only, same existing shared slot.
  sys.dont_write_bytecode=True;sys.path.insert(0,str(Path(__file__).resolve().parents[1]));os.environ['UNWRITTEN_D_BUILD']='1'
- import DStorageProfile as Storage,Package as Worker,StudioNative as Native
+ import DStorageProfile as Storage,Package as Worker,StudioNative as Native,OwnerLaunchQueue as Queue
  req(Worker.D_ONLY and Worker.ROOT==R,'D-only shared worker')
  def idle():req(not Worker.playing() and not Native.foreign_native() and not Worker.ACTIVE.exists() and not Worker.PENDING.exists() and not(R/'gaming-mode.gate').exists(),'Owner/native/gaming active')
- with Worker.lock('worker'):
+ def blocker():
+  if Worker.ACTIVE.exists() or Worker.PENDING.exists():return 'a protected packaging request is still active'
+  if (R/'gaming-mode.gate').exists() or Worker.playing():return 'another owner play session or its exit grace is active'
+  if Native.foreign_native():return 'another native process is active'
+  return None
+ # Only an actual user launch queues priority; root diagnostic smoke keeps
+ # its original nonblocking admission and cannot impersonate the owner.
+ slot=Queue.wait_for_worker(Worker._byte_lock,lambda:Worker.lock('worker',owner_priority=True),blocker,emit=lambda s:print(s,flush=True)) if a.launch else Worker.lock('worker')
+ with slot:
   idle();Worker.preflight();req(inspect(a)==(o,decision,manifest),'Exact under-lock approval');before=retained()
   P.mkdir(parents=True,exist_ok=True);req(P.resolve()==P and not P.is_symlink(),'Exact isolated owner profile')
   for row in o['private_profile_receipts']:immutable(P/row['name'],evidence(row).read_bytes())
