@@ -2,6 +2,7 @@
 #include "LivingField.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "../WildwoodStudio/StudioControlledGustFrontNative.h"
+#include "../WildwoodStudio/StudioSharedCanopyAirScope.h"
 #endif
 #include "../Verdant/Biosphere/Woodland.h"
 #include "Engine/World.h"
@@ -53,6 +54,12 @@ Atmosphere::Result AIsland::SampleAtmosphere(FVector WorldPosition,const FIsland
             q.CanopyHeightM=18.; // documented coarse vertical shelter, not rendered tree count
         }
     }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    const bool StudioCanopyTrial=StudioRun&&WildwoodStudio::SharedCanopyAirRequested();
+    WildwoodStudio::SharedCanopyAir::Sample StudioCanopy;
+    if(StudioCanopyTrial){q.CanopyKnown=false;q.CanopyShade=0.;q.CanopyHeightM=0.;q.Id.CanopyRevision=0;StudioCanopy=WildwoodStudio::ReadStudioCanopyAir(*this,Local.x,Local.y);
+        if(StudioCanopy.Known){q.CanopyKnown=true;q.CanopyShade=StudioCanopy.Shade;q.CanopyHeightM=StudioCanopy.HeightM;q.Id.CanopyRevision=StudioCanopy.Revision;}}
+#endif
     // CloudCover is an authored signed material parameter, not a measured
     // fraction. Use a bounded heating proxy and retain absent P/RH flags.
     const double Cloud=FMath::Clamp((double(Coherent.Climate.CloudCover)+1.)*.5,0.,1.);
@@ -68,6 +75,11 @@ Atmosphere::Result AIsland::SampleAtmosphere(FVector WorldPosition,const FIsland
     const auto Sunward=Pose.InverseTransformVectorNoScale(-FRotator(-Coherent.Climate.Elevation,Coherent.Climate.Yaw,0.).Vector());
     const auto SourceHeat=[&](double X,double Y){
         double shade=0.;if(Valley&&Canopy)if(const auto Floor=Canopy->At(*Valley,X,Y))shade=FMath::Clamp(Floor->Shade,0.,1.);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        // Heat belongs to the fixed thermal source, not the observer; an
+        // unavailable streamed halo retains the legacy unknown assumption.
+        if(StudioCanopyTrial){const auto Origin=WildwoodStudio::ReadStudioCanopyAir(*this,X,Y);shade=Origin.Known?Origin.Shade:0.;}
+#endif
         const auto G=Atmosphere::GroundGradient({X,Y,0.},Height);
         const double aspect=G.Valid?Atmosphere::SourceInsolation({Sunward.X,Sunward.Y,Sunward.Z},G.X,G.Y):1.;
         // Rain is spatially varying; sample it at the source rather than
@@ -77,6 +89,10 @@ Atmosphere::Result AIsland::SampleAtmosphere(FVector WorldPosition,const FIsland
         return (1.-.8*shade)*aspect*(1.-WetAir);
     };
     auto Out=Atmosphere::Sample(q,Height,SourceHeat);
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if(StudioCanopyTrial&&IsInGameThread()&&GFrameCounter%120==1){static uint64 LastFrame=0;if(LastFrame!=GFrameCounter){LastFrame=GFrameCounter;
+      UE_LOG(LogTemp,Display,TEXT("STUDIO_SHARED_CANOPY_AIR frame=%llu known=%d known_open=%d actual_crowns=%u shade_proxy=%.6f crown_height_m=%.6f roster=%016llx revision=%016llx canopy_available=%d exposure=%.6f reference_mps=%.6f,%.6f shared_wind_mps=%.6f,%.6f,%.6f same_heat_source=1 physical_envelope_proxy=1 camera=0 release=0"),GFrameCounter,int32(StudioCanopy.Known),int32(StudioCanopy.Known&&StudioCanopy.Shade==0.),StudioCanopy.Crowns,StudioCanopy.Shade,StudioCanopy.HeightM,static_cast<uint64>(StudioCanopy.Roster),static_cast<uint64>(StudioCanopy.Revision),int32(Out.CanopyAvailable),Out.CanopyExposure,Out.ReferenceWind.x,Out.ReferenceWind.y,Out.Wind.x,Out.Wind.y,Out.Wind.z);}}
+#endif
     if(Out.Valid){Out.Wind=Velocity(Pose.TransformVectorNoScale(FVector(Out.Wind.x,Out.Wind.y,Out.Wind.z)));Out.ReferenceWind=Velocity(Pose.TransformVectorNoScale(FVector(Out.ReferenceWind.x,Out.ReferenceWind.y,Out.ReferenceWind.z)));Out.Position=Metres(WorldPosition);if(Out.PrimaryThermalId)Out.PrimaryThermalCenterM=Metres(Pose.TransformPosition(FVector(100.*Out.PrimaryThermalCenterM.x,100.*Out.PrimaryThermalCenterM.y,100.*Out.PrimaryThermalCenterM.z)));}
     return Out;
 }

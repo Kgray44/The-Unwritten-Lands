@@ -86,6 +86,7 @@
 #include "StudioPhotographicHeightReliefNative.h"
 #include "StudioLightingStudy.h"
 #include "StudioMicroclimateNative.h"
+#include "StudioSharedCanopyAirScope.h"
 #include "StudioCC0TrialNative.h"
 #include "StudioCC0ProductionTextures.h"
 #include "StudioBermudaTrialNative.h"
@@ -167,6 +168,9 @@ struct FWildwoodStudioRun
     TMap<FIntPoint,WildwoodStudio::Ecology::Shrub03::PlanDiagnostics> ShrubOpportunities;
     using FTileMap=TMap<FIntPoint,TUniquePtr<WildwoodStudio::ForestArt::FNativeTile>>;
     FTileMap NearTiles,CanopyTiles,ShadeAreaTiles;
+    struct FCanopyAirTile{bool Complete=false;uint64 IdDigest=0;TArray<WildwoodStudio::SharedCanopyAir::Crown> Crowns;};
+    TMap<FIntPoint,FCanopyAirTile> CanopyAirTiles;
+
     // Frozen only before any native art or worker launch. Same existing canopy owner.
     TMap<FIntPoint,WildwoodStudio::HanamiHorizonEcology::Budget> HorizonBudgets;
     WildwoodStudio::FStudioTravelGrassState TravelGrass;
@@ -742,6 +746,41 @@ WildwoodStudio::FStudioGroundLife::FPreparedLitter PrepareStudioNearLitter(const
     return WildwoodStudio::FStudioGroundLife::PrepareLitter(Key,Run.PopulationSeed,Run.GroundLife.Drifts,Run.GroundLife.Duff,Run.GroundLife.HanamiDuff,Sample,ClearLitter,DriftShelters,ClearDuff,Run.GroundLife.Aprons.Enabled);
 }
 
+FWildwoodStudioRun::FCanopyAirTile CaptureCanopyAir(AIsland& Owner,const WildwoodStudio::ForestArt::TilePlan& Plan,const WildwoodStudio::ForestArt::FNativeTile& Tile,FIntPoint Key)
+{
+    using namespace WildwoodStudio;using namespace ForestArt;
+    FWildwoodStudioRun::FCanopyAirTile Result;Result.IdDigest=Tile.IdDigest;
+    TSet<uint64> Expected,Seen;for(const auto& P:Plan.Items)if(Mature(P.Kind)||Young(P.Kind))Expected.Add(P.Id);
+    if(Expected.Num()>128)return Result;Result.Crowns.Reserve(Expected.Num());
+    for(const auto& I:Tile.SeatedItems){
+        if(!Mature(I.Kind)&&!Young(I.Kind))continue;
+        if(!I.Id||!Expected.Contains(I.Id)||Seen.Contains(I.Id)||!I.Component.IsValid()||!I.Component->IsRegistered())return {};
+        FTransform Pose;FBox Bounds(ForceInit);const UObject* Asset=nullptr;
+        if(const auto* Skin=Cast<UInstancedSkinnedMeshComponent>(I.Component.Get())){
+            const auto* Mesh=Cast<USkeletalMesh>(Skin->GetSkinnedAsset());if(!Mesh||!I.SkinId.IsValid()||!Skin->GetInstanceTransform(I.SkinId,Pose,true))return {};
+            Bounds=Mesh->GetBounds().GetBox();Asset=Mesh;
+        }else if(const auto* Static=Cast<UHierarchicalInstancedStaticMeshComponent>(I.Component.Get())){
+            const auto* Mesh=Static->GetStaticMesh();if(!Mesh||I.StaticIndex<0||I.StaticIndex>=Static->GetInstanceCount()||!Static->GetInstanceTransform(I.StaticIndex,Pose,true))return {};
+            Bounds=Mesh->GetBoundingBox();Asset=Mesh;
+        }else return {};
+        const TCHAR* Source=SourcePackage(I.Kind,I.Variant);
+        if(!Bounds.IsValid||Pose.ContainsNaN()||!Asset||!Source||Asset->GetOutermost()->GetName()!=Source)return {};
+        const auto Relative=Pose.GetRelativeTransform(Owner.GetActorTransform());const auto Root=Relative.TransformPosition(I.SourceHeel)*.01;
+        if(FMath::FloorToInt(Root.X/16.)!=Key.X||FMath::FloorToInt(Root.Y/16.)!=Key.Y)return {};
+        const double Yaw=FMath::DegreesToRadians(Relative.Rotator().Yaw),Co=FMath::Cos(Yaw),Si=FMath::Sin(Yaw);
+        FVector Min(MAX_dbl),Max(-MAX_dbl);
+        for(int Z=0;Z<2;++Z)for(int Y=0;Y<2;++Y)for(int X=0;X<2;++X){const auto P=Relative.TransformPosition(FVector(X?Bounds.Max.X:Bounds.Min.X,Y?Bounds.Max.Y:Bounds.Min.Y,Z?Bounds.Max.Z:Bounds.Min.Z))*.01;
+            const FVector Q(P.X*Co+P.Y*Si,-P.X*Si+P.Y*Co,P.Z);Min=Min.ComponentMin(Q);Max=Max.ComponentMax(Q);}
+        const FVector Mid=(Min+Max)*.5,Size=Max-Min;
+        const double Opacity=I.Kind==Role::Spruce?.87:Mature(I.Kind)?.70:.48;
+        SharedCanopyAir::Crown C{I.Id,Mid.X*Co-Mid.Y*Si,Mid.X*Si+Mid.Y*Co,Size.X,Size.Y,Size.Z,Co,Si,Opacity};
+        // Width/height from actual original asset and native instance pose,
+        // opacity is the existing authored ecological crown approximation.
+        if(!SharedCanopyAir::RootReach(C,Root.X,Root.Y))return {};
+        Result.Crowns.Add(C);Seen.Add(I.Id);
+    }
+    Result.Complete=Seen.Num()==Expected.Num();return Result;
+}
 bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIntPoint Key,bool Canopy,FWildwoodStudioRun::FPreparedCanopy* Prepared=nullptr)
 {
     auto& Tiles=Canopy?Run.CanopyTiles:Run.NearTiles;
@@ -1124,6 +1163,11 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
             }
         }
     }
+    if(Canopy&&WildwoodStudio::SharedCanopyAirRequested()){
+        auto Snapshot=CaptureCanopyAir(Owner,Plan,*Tile,Key);
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_SHARED_CANOPY_AIR_TILE tile=%d,%d available=%d actual_crowns=%d native_ids=%016llx world_fixed=1 envelope_proxy=1 release=0"),Key.X,Key.Y,int32(Snapshot.Complete),Snapshot.Crowns.Num(),static_cast<uint64>(Snapshot.IdDigest));
+        Run.CanopyAirTiles.Add(Key,MoveTemp(Snapshot));
+    }
     Tiles.Add(Key,MoveTemp(Tile));
     Run.PhotoRelief.Remember(Key,Canopy,Plan);
     Run.BermudaTrial.Remember(Key,Canopy,Plan);
@@ -1158,6 +1202,21 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
 }
 #include "StudioTravelGrassWorld.inl"
 FIntPoint TileAt(const FVector2D& P){return FIntPoint(FMath::FloorToInt(P.X/16.),FMath::FloorToInt(P.Y/16.));}
+}
+WildwoodStudio::SharedCanopyAir::Sample WildwoodStudio::ReadStudioCanopyAir(const AIsland& Island,double X,double Y)
+{
+    if(!IsInGameThread()||!SharedCanopyAirRequested()||!Island.StudioWorld||!Island.Ready||!Island.StudioRun||!FMath::IsFinite(X+Y)||X< -StudioExtent||X>=StudioExtent||Y< -StudioExtent||Y>=StudioExtent)return {};
+    const auto& Run=*Island.StudioRun;const auto Focus=TileAt(FVector2D(X,Y));SharedCanopyAir::Accum Accum;
+    constexpr int32 Bound=int32(StudioExtent/16.);uint64 Roster=1;
+    for(int32 DY=-SharedCanopyAir::Halo;DY<=SharedCanopyAir::Halo;++DY)for(int32 DX=-SharedCanopyAir::Halo;DX<=SharedCanopyAir::Halo;++DX){
+        const auto Key=Focus+FIntPoint(DX,DY);if(Key.X< -Bound||Key.X>=Bound||Key.Y< -Bound||Key.Y>=Bound)continue;
+        const auto* Actual=Run.CanopyTiles.Find(Key);const auto* Cached=Run.CanopyAirTiles.Find(Key);
+        if(!Actual||!Actual->IsValid()||!Cached||!Cached->Complete||Cached->IdDigest!=(**Actual).IdDigest)return {};
+        Roster=ForestArt::Mix(Roster^Cached->IdDigest^uint64(uint32(Key.X))^(uint64(uint32(Key.Y))<<32));
+        for(const auto& C:Cached->Crowns)Accum.Add(C,X,Y);
+    }
+    const uint64 Revision=ForestArt::Mix(Run.Biome.Fingerprint()^Run.PopulationSeed^0x41495243414e4f50ull)|1ull;
+    return Accum.Finish(true,Revision,Roster|1ull);
 }
 bool AIsland::BuildStudio()
 {
@@ -2205,6 +2264,7 @@ void AIsland::AdvanceStudio(float Delta)
                     Run.TravelGrass.Hold=true;UE_LOG(LogTemp,Error,TEXT("STUDIO_TRAVEL_GRASS_HOLD owner trim ledger mismatch tile=%d,%d"),It.Key().X,It.Key().Y);
                 }
             }
+            if(&Tiles==&Run.CanopyTiles)Run.CanopyAirTiles.Remove(It.Key());
             WildwoodStudio::ForestArt::RetireTile(*this,*It.Value());It.RemoveCurrent();return true;
         }
         return false;
