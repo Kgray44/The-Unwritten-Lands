@@ -9,18 +9,57 @@ namespace Verdant::Zephyr::HanamiGround::Bloom {
 inline constexpr std::array<double,3> SourceProjectedM2{{.00008812,.00011360,.00012095}};
 inline constexpr unsigned TileCap=4096,ResidentCap=9,PocketsPerTree=4,CorePerPocket=768;
 inline constexpr double MinSeparationM=.018,Pitch=.022,NominalPocketM2=.28;
+inline constexpr double GapPitch=.0195,GapNominalPocketM2=NominalPocketM2*(GapPitch/Pitch)*(GapPitch/Pitch);
+// World-signed actual source bounds, not an optical/pixel claim. The same
+// complete canonical halo covers independently streamed neighboring tiles.
+// Spatial bins keep all per-petal queries on the immutable worker snapshot.
+struct CoverRect{double MinX=0.,MinY=0.,MaxX=0.,MaxY=0.;};
+class CoverField{
+    static constexpr double Bin=.5;
+    struct Index{
+        std::vector<CoverRect> Rects;
+        std::unordered_map<std::uint64_t,std::vector<std::size_t>> Bins;
+        static std::uint64_t Key(int x,int y){return (std::uint64_t(std::uint32_t(x))<<32)|std::uint32_t(y);}
+        static int At(double v){return int(std::floor(v/Bin));}
+        void Add(CoverRect r){
+            if(!std::isfinite(r.MinX+r.MinY+r.MaxX+r.MaxY)||r.MaxX<=r.MinX||r.MaxY<=r.MinY||r.MaxX-r.MinX>12.||r.MaxY-r.MinY>12.)return;
+            const auto id=Rects.size();Rects.push_back(r);
+            for(int y=At(r.MinY);y<=At(r.MaxY);++y)for(int x=At(r.MinX);x<=At(r.MaxX);++x)Bins[Key(x,y)].push_back(id);
+        }
+        double Nearest(double x,double y,double radius)const{
+            double nearest=radius;
+            for(int iy=At(y-radius);iy<=At(y+radius);++iy)for(int ix=At(x-radius);ix<=At(x+radius);++ix){
+                const auto it=Bins.find(Key(ix,iy));if(it==Bins.end())continue;
+                for(auto id:it->second){const auto& r=Rects[id];const double dx=std::max({r.MinX-x,0.,x-r.MaxX}),dy=std::max({r.MinY-y,0.,y-r.MaxY});
+                    nearest=std::min(nearest,std::hypot(dx,dy));}
+            }return nearest;
+        }
+        bool Inside(double x,double y)const{
+            const auto it=Bins.find(Key(At(x),At(y)));if(it==Bins.end())return false;
+            for(auto id:it->second){const auto& r=Rects[id];if(x>=r.MinX&&x<=r.MaxX&&y>=r.MinY&&y<=r.MaxY)return true;}return false;
+        }
+    };
+    Index Cover,Solid;
+public:
+    static constexpr unsigned MaxSnapshotRects=12000;
+    CoverField(const std::vector<CoverRect>& c,const std::vector<CoverRect>& s){for(const auto& r:c)Cover.Add(r);for(const auto& r:s)Solid.Add(r);}
+    bool Hidden(double x,double y)const{return Cover.Inside(x,y);}
+    double Lee(double x,double y)const{return 1.-WildwoodStudio::Smooth(.04,.70,Solid.Nearest(x,y,.70));}
+    std::size_t CoverCount()const{return Cover.Rects.size();}
+    std::size_t SolidCount()const{return Solid.Rects.size();}
+};
 struct Pocket {std::uint64_t Id=0;double X=0.,Y=0.,Yaw=0.,Score=0.;};
-struct PlanResult {std::vector<Token> Tokens;unsigned Pockets=0,RejectedSpacing=0,RejectedHabitat=0;double SourceProjectedM2=0.;};
+struct PlanResult {std::vector<Token> Tokens;unsigned Pockets=0,RejectedSpacing=0,RejectedHabitat=0,RejectedCover=0;double SourceProjectedM2=0.;};
 template<class Site> bool Dry(const Site& h){
     return h.Valid&&!h.Wet&&!h.Channel&&h.WaterDepthM>=0.&&h.WaterDepthM<=.001&&h.Slope<=.45&&h.NormalZ>=.90&&h.RockPotential<=.70&&std::isfinite(h.HeightM+h.Moisture+h.Exposure+h.CanopyPotential);
 }
-template<class Sample,class Clear> std::vector<Pocket> Select(const Crown& c,const Sample& sample,const Clear& clear){
+template<class Sample,class Clear> std::vector<Pocket> Select(const Crown& c,const Sample& sample,const Clear& clear,const CoverField* cover=nullptr){
     std::vector<Pocket> candidates;
     for(unsigned ring=0;ring<4;++ring)for(unsigned angle=0;angle<16;++angle){
         const auto id=WildwoodStudio::Mix64(c.Tree^WildwoodStudio::Mix64(0x424c4f4f4dull+ring*16u+angle));if(!id)continue;
         const double a=6.283185307179586*(double(angle)+.35*U(id^1))/16.,radius=.95+.83*ring+.28*U(id^2);
         const double x=c.X+radius*std::cos(a),y=c.Y+radius*std::sin(a);const auto h=sample(x,y);
-        if(!Dry(h)||!clear(x,y)||h.Moisture<.14||h.Exposure>.84)continue;
+        if(!Dry(h)||!clear(x,y)||h.Moisture<.14||h.Exposure>.84||(cover&&cover->Hidden(x,y)))continue;
         double spring=0.;if constexpr(requires{h.Biome.HanamiFloor;})spring=std::clamp(h.Biome.HanamiFloor,0.,1.);
         if(spring<.25)continue;
         double concavity=0.;bool safe=true;
@@ -31,7 +70,9 @@ template<class Sample,class Clear> std::vector<Pocket> Select(const Crown& c,con
         // potential is only a habitat cue, not a measured rock seam.
         const double shade=std::clamp(h.CanopyPotential,0.,1.),shelter=1.-std::clamp(h.Exposure,0.,1.);
         const double lip=WildwoodStudio::Smooth(.001,.035,concavity),bank=1.-WildwoodStudio::Smooth(1.5,8.,h.DrainageDistanceM);
-        const double score=.25*spring+.20*shade+.20*shelter+.14*h.Moisture+.13*lip+.08*bank+.10*(U(id^3)-.5);
+        // Keep the original threshold; bias the naturally retained dry gap
+        // toward actual nearby root/rock/wood support edges, not the camera.
+        const double score=.25*spring+.20*shade+.20*shelter+.14*h.Moisture+.13*lip+.08*bank+.10*(U(id^3)-.5)+(cover?.12*cover->Lee(x,y):0.);
         if(score<.37)continue;
         candidates.push_back({id,x,y,6.283185307179586*U(id^4),score});
     }
@@ -40,13 +81,13 @@ template<class Sample,class Clear> std::vector<Pocket> Select(const Crown& c,con
     for(const auto& p:candidates){if(result.size()>=PocketsPerTree)break;bool separated=true;for(const auto& q:result)if(std::hypot(p.X-q.X,p.Y-q.Y)<.86){separated=false;break;}if(separated)result.push_back(p);}
     return result;
 }
-template<class Sample,class Clear> PlanResult PlanPockets(int tx,int ty,const std::vector<Crown>& roots,const Sample& sample,const Clear& allowed){
+template<class Sample,class Clear> PlanResult PlanPockets(int tx,int ty,const std::vector<Crown>& roots,const Sample& sample,const Clear& allowed,const CoverField* cover=nullptr){
     PlanResult out;std::vector<Token> candidates;const double minX=tx*SignedTileM,minY=ty*SignedTileM;
     std::unordered_map<std::uint64_t,bool> seenRoots;
     for(const auto& c:roots){
         if(!c.Tree||!c.ActualRegistered||!std::isfinite(c.X+c.Y)||seenRoots.contains(c.Tree))continue;seenRoots[c.Tree]=true;
         if(c.X+7.<minX||c.X-7.>minX+SignedTileM||c.Y+7.<minY||c.Y-7.>minY+SignedTileM)continue;
-        const auto pockets=Select(c,sample,allowed);if(pockets.empty())continue;
+        const auto pockets=Select(c,sample,allowed,cover);if(pockets.empty())continue;
         for(unsigned ordinal=0;ordinal<InitialSeasonReserve;++ordinal){
             const auto id=WildwoodStudio::Mix64(c.Tree^WildwoodStudio::Mix64(0x48414e414d49ull+ordinal));if(!id)continue;
             const bool core=ordinal<PocketsPerTree*CorePerPocket;
@@ -57,9 +98,10 @@ template<class Sample,class Clear> PlanResult PlanPockets(int tx,int ty,const st
                 // Individual source silhouettes remain 13-15mm, physically
                 // separate; irregular pocket edge leaves brown gaps.
                 const unsigned j=ordinal%CorePerPocket,row=j/32,col=j%32;
-                u=(double(col)-15.5+(row%2?.25:-.25))*Pitch+(.004*U(id^11)-.002);
-                v=(double(row)-11.5)*Pitch+(.004*U(id^12)-.002);
-                const double shape=std::hypot(u/.35,v/.25);
+                const double pitch=cover?GapPitch:Pitch,shapeScale=pitch/Pitch;
+                u=(double(col)-15.5+(row%2?.25:-.25))*pitch+(.004*U(id^11)-.002);
+                v=(double(row)-11.5)*pitch+(.004*U(id^12)-.002);
+                const double shape=std::hypot(u/(.35*shapeScale),v/(.25*shapeScale));
                 if(shape>.83+.17*U(id^13))continue;
             }else{
                 const double a=6.283185307179586*U(id^14),r=.34+.95*std::sqrt(U(id^15));u=r*std::cos(a);v=r*std::sin(a);
@@ -69,6 +111,7 @@ template<class Sample,class Clear> PlanResult PlanPockets(int tx,int ty,const st
             // cannot occur in two independently streamed parent tiles.
             if(x<minX+MinSeparationM*.5||x>=minX+SignedTileM-MinSeparationM*.5||y<minY+MinSeparationM*.5||y>=minY+SignedTileM-MinSeparationM*.5||std::hypot(x-c.X,y-c.Y)<.55)continue;
             const auto h=sample(x,y);if(!Dry(h)||!allowed(x,y)){++out.RejectedHabitat;continue;}
+            if(cover&&cover->Hidden(x,y)){++out.RejectedCover;continue;}
             double spring=0.;if constexpr(requires{h.Biome.HanamiFloor;})spring=std::clamp(h.Biome.HanamiFloor,0.,1.);
             const double catchWeight=std::clamp((1.-h.RockPotential)*(.35+.65*h.Moisture)*(.45+.55*(1.-h.Exposure)),0.,1.);
             if(spring<.25||U(id^5)>(core?.70+.25*catchWeight:.45*catchWeight)){++out.RejectedHabitat;continue;}

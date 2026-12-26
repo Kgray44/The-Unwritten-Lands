@@ -7,6 +7,7 @@
 #include <fstream>
 #include <map>
 #include <set>
+#include <string_view>
 using namespace WildwoodStudio;
 namespace B=Verdant::Zephyr::HanamiGround::Bloom;
 namespace G=Verdant::Zephyr::HanamiGround;
@@ -28,7 +29,7 @@ static void Verify(const B::PlanResult& p,int tx,int ty){
     Check(std::abs(projected-p.SourceProjectedM2)<1.e-9,"actual original projected geometry sum");
 }
 int main(int argc,char** argv){
-    Check(argc==2,"actual prior native source root TSV required");
+    const bool Gap=argc==3&&std::string_view(argv[2])=="petal-gap";Check(argc==2||Gap,"actual prior native source root TSV required");
     const auto clear=[](double,double){return true;};const auto sample0=[](double,double){return Site{};};
     const std::vector<G::Crown> roots{{123,8.,8.,true}};
     const auto q=B::PlanPockets(0,0,roots,sample0,clear);Verify(q,0,0);
@@ -37,11 +38,20 @@ int main(int argc,char** argv){
     for(std::size_t i=0;i<q.Tokens.size();++i){const auto&a=q.Tokens[i];const auto&b=repeat.Tokens[i];Check(a.Id==b.Id&&a.X==b.X&&a.Y==b.Y&&a.Yaw==b.Yaw,"repeat exact");if(a.Core){++core;areas[a.Pocket]+=B::SourceProjectedM2[a.Variant];}}
     double peak=0.;for(const auto& a:areas)peak=std::max(peak,a.second/B::NominalPocketM2);
     Check(core>=500&&q.Pockets==4&&peak>=.05,"coherent eligible concentrated source geometry");
+    if(Gap){
+        const B::CoverField fromSynthetic({{7.4,7.4,8.6,9.5},{8.5,8.5,10.,9.8}},{{6.2,7.5,6.8,8.5}});
+        Check(fromSynthetic.Hidden(8.,8.)&&!fromSynthetic.Hidden(6.,6.)&&fromSynthetic.Lee(6.9,8.)>.5,"synthetic actual-bounds-shaped index semantics only");
+        const auto Gaps=B::PlanPockets(0,0,roots,sample0,clear,&fromSynthetic),Again=B::PlanPockets(0,0,roots,sample0,clear,&fromSynthetic);Verify(Gaps,0,0);
+        Check(!Gaps.Tokens.empty()&&Gaps.Tokens.size()==Again.Tokens.size(),"positive repeat synthetic gap");
+        for(std::size_t i=0;i<Gaps.Tokens.size();++i){const auto& a=Gaps.Tokens[i];const auto& b=Again.Tokens[i];Check(a.Id==b.Id&&a.X==b.X&&a.Y==b.Y&&!fromSynthetic.Hidden(a.X,a.Y),"exact repeat visible-gap bounds exclusion");}
+        const B::CoverField Covered({{2.,2.,14.,14.}},{});Check(B::PlanPockets(0,0,roots,sample0,clear,&Covered).Tokens.empty(),"no fake cover bypass");
+        std::printf("PETAL_GAP_SYNTHETIC tokens=%zu rejected_cover=%u actual_optical=0\n",Gaps.Tokens.size(),Gaps.RejectedCover);
+    }
     const auto wet=[](double,double){Site h;h.Wet=true;return h;};
     const auto outside=[](double,double){Site h;h.Biome.HanamiFloor=0.;return h;};
     Check(B::PlanPockets(0,0,roots,wet,clear).Tokens.empty()&&B::PlanPockets(0,0,roots,outside,clear).Tokens.empty()&&B::PlanPockets(0,0,{},sample0,clear).Tokens.empty(),"wet/outside/absent native root denied");
-    std::ifstream input(argv[1]);std::vector<G::Crown> actual;std::string id;double x=0.,y=0.,radius=0.;
-    while(input>>id>>x>>y>>radius){Check(id.size()==16&&std::isfinite(x+y+radius)&&radius>0.,"actual prior exact root row");actual.push_back({std::stoull(id,nullptr,16),x,y,true});}
+    std::ifstream input(argv[1]);std::vector<G::Crown> actual;std::vector<B::CoverRect> recordedRoots;std::string id;double x=0.,y=0.,radius=0.;
+    while(input>>id>>x>>y>>radius){Check(id.size()==16&&std::isfinite(x+y+radius)&&radius>0.,"actual prior exact root row");actual.push_back({std::stoull(id,nullptr,16),x,y,true});recordedRoots.push_back({x-radius,y-radius,x+radius,y+radius});}
     Check(actual.size()==274,"actual prior native source roster");
     TerrainRecipe spec;spec.Version=RosewaterTerrainVersion;spec.Seed=UINT64_C(0x48414e414d493031);spec.HalfExtentM=256.;spec.ReliefM=84.;spec.MicroReliefM=.42;spec.FineReliefM=.055;
     TerrainField field;Check(field.Build(spec),"actual Rosewater source field");const auto& layout=field.GetRosewaterLayout();
@@ -57,12 +67,21 @@ int main(int argc,char** argv){
     const auto physical=[&](double X,double Y){TerrainSample h;const auto q=mesh.Query(X,Y);if(!q.Valid)return h;
       h.Valid=true;h.HeightM=q.HeightM;h.WaterSurfaceM=q.WaterM;h.WaterDepthM=q.DepthM;h.Wet=q.Wet;h.Channel=q.Channel;h.NormalX=q.NX;h.NormalY=q.NY;h.NormalZ=q.NZ;h.Slope=std::hypot(q.NX,q.NY)/q.NZ;h.Moisture=q.Moisture;h.Exposure=q.Exposure;h.CanopyPotential=q.Canopy;h.FernPotential=q.Fern;h.RockPotential=q.Rock;h.DrainageDistanceM=q.DrainageM;return h;};
     const auto sample=[&](double X,double Y){return biome.Sample(field,X,Y,physical(X,Y));};
-    std::set<std::pair<int,int>> visited;std::set<std::uint64_t> ids;unsigned counts=0,cores=0,positive=0;double maxLocal=0.,projected=0.;
+    // Conservative boxes from actual prior native root center/radius records;
+    // not a current native collider or foliage mask. Native bounds remain mandatory.
+    const B::CoverField sourceGap({},recordedRoots);
+    std::set<std::pair<int,int>> visited;std::set<std::uint64_t> ids,gapIds;unsigned counts=0,cores=0,positive=0,gapTokens=0,gapCores=0,gapPositive=0;double gapPeak=0.;double maxLocal=0.,projected=0.;
     for(const auto& point:{walk.Approach,walk.Grove,walk.Bank}){
         const int tx=int(std::floor(point.X/16.)),ty=int(std::floor(point.Y/16.));
         for(int dy=-1;dy<=1;++dy)for(int dx=-1;dx<=1;++dx){
             const int tileX=tx+dx,tileY=ty+dy;if(!visited.insert({tileX,tileY}).second)continue;
             const auto p=B::PlanPockets(tileX,tileY,actual,sample,clear);Verify(p,tileX,tileY);
+            if(Gap){
+                const auto GapPlan=B::PlanPockets(tileX,tileY,actual,sample,clear,&sourceGap);Verify(GapPlan,tileX,tileY);
+                std::map<std::uint64_t,double> coreArea;for(const auto& token:GapPlan.Tokens){Check(gapIds.insert(token.Id).second&&B::Dry(sample(token.X,token.Y)),"actual source unique dry gap token");if(token.Core){++gapCores;coreArea[token.Pocket]+=B::SourceProjectedM2[token.Variant];}}
+                for(const auto& row:coreArea)gapPeak=std::max(gapPeak,row.second/B::GapNominalPocketM2);
+                gapTokens+=unsigned(GapPlan.Tokens.size());gapPositive+=unsigned(!GapPlan.Tokens.empty());
+            }
             std::map<std::uint64_t,double> pocketArea;
             for(const auto& t:p.Tokens){Check(ids.insert(t.Id).second&&B::Dry(sample(t.X,t.Y)),"actual mapped unique dry source token");if(t.Core){++cores;pocketArea[t.Pocket]+=B::SourceProjectedM2[t.Variant];}}
             for(const auto& row:pocketArea)maxLocal=std::max(maxLocal,row.second/B::NominalPocketM2);
@@ -70,4 +89,6 @@ int main(int argc,char** argv){
         }}
     std::printf("BLOOM_POCKET_ACTUAL_SOURCE tiles=%zu positive=%u tokens=%u core=%u projected_m2=%.6f peak_core_projection=%.6f native=0\\n",visited.size(),positive,counts,cores,projected,maxLocal);
     Check(counts>=1000&&cores>=500&&positive>=3&&maxLocal>=.05,"actual mapped eligible concentration; native masked optical proof pending");
+    if(Gap){std::printf("PETAL_GAP_ACTUAL_SOURCE tokens=%u core=%u positive=%u peak_source_projection=%.6f original_peak=%.6f native_cover=0 optical=0\n",gapTokens,gapCores,gapPositive,gapPeak,maxLocal);
+        Check(gapTokens>=1000&&gapCores>=500&&gapPositive>=3&&gapPeak>=.05,"actual mapped eligible compact natural gap source, native visibility pending");}
 }
