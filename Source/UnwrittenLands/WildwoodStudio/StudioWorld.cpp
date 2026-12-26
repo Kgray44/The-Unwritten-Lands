@@ -1765,8 +1765,22 @@ bool AIsland::StudioMixedWalkWitness(const FVector2D& LocalM,int32 SampleIndex) 
         // Read the actual registered water section and terrain collision from
         // the shared native witness. No independent landscape or fake stage.
         const auto HanamiWaterWitness=[&](const WildwoodStudio::Rosewater::Point& P,const TCHAR* Label){FStudioCoveragePoint Q;Q.LocalM=FVector2D(P.X,P.Y);return StudioHydraulicWaterWitness(Q,Label);};
+        // Canonical optical comparisons use the genuine same known geography
+        // station, not the player's frame-dependent walk termination point.
+        // Prove the actual walked sample separately with the existing physical
+        // dry/1.5cm collision criterion; no sample is silently snapped.
+        const bool FixedHydraulicAnchor=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiCanonicalEye"));
+        const auto BankProbe=FixedHydraulicAnchor?WildwoodStudio::Rosewater::Point{Run.HanamiWalk.Bank.X,Run.HanamiWalk.Bank.Y,Run.HanamiWalk.Bank.Z}:WildwoodStudio::Rosewater::Point{LocalM.X,LocalM.Y,H.HeightM};
+        if(FixedHydraulicAnchor){
+            const auto ActualWalkSite=Run.Mesh.Query(LocalM.X,LocalM.Y);if(!ActualWalkSite.Valid||ActualWalkSite.Wet||ActualWalkSite.Channel||ActualWalkSite.DepthM>.001||!Surface)return false;
+            const FVector ActualFloor=GetActorTransform().TransformPosition(FVector(LocalM.X*100.,LocalM.Y*100.,ActualWalkSite.HeightM*100.));FHitResult ActualWalkHit;
+            if(!Surface->LineTraceComponent(ActualWalkHit,ActualFloor+FVector(0,0,200.),ActualFloor-FVector(0,0,200.),FCollisionQueryParams::DefaultQueryParam)||ActualWalkHit.GetComponent()!=Surface.Get())return false;
+            const double ActualWalkError=FVector::Dist(ActualFloor,ActualWalkHit.ImpactPoint);FCoastalWater WalkContact{};double ActualWalkGroundCm=0.;
+            if(ActualWalkError>1.5||!StudioGround(ActualFloor,ActualWalkGroundCm,&WalkContact,nullptr)||WalkContact.Valid||FMath::Abs(ActualWalkGroundCm-ActualWalkSite.HeightM*100.)>1.5)return false;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_FIXED_HYDRAULIC_ANCHOR scene=HanamiBank nominal_m=%.9f,%.9f actual_walk_m=%.9f,%.9f actual_walk_error_cm=%.9f actual_walk_depth_m=%.9f actual_walk_collision=1 actual_walk_dry=1 fixed_geographic_sample=1 pawn_relocated=0"),BankProbe.X,BankProbe.Y,LocalM.X,LocalM.Y,ActualWalkError,ActualWalkSite.DepthM);
+        }
         if(!HanamiWaterWitness(Layout.LakeCenter,TEXT("HanamiLakeCenter"))||!HanamiWaterWitness(Layout.FallsTop,TEXT("HanamiFallsTop"))||!HanamiWaterWitness(Layout.FallsFoot,TEXT("HanamiFallsFoot"))||!HanamiWaterWitness(Layout.OutletSill,TEXT("HanamiOutlet"))||
-           !HanamiWaterWitness(WildwoodStudio::HanamiOpenMeadowWalkScope()?WildwoodStudio::Rosewater::Point{Run.HanamiWalk.Bank.X,Run.HanamiWalk.Bank.Y,Run.HanamiWalk.Bank.Z}:WildwoodStudio::Rosewater::Point{LocalM.X,LocalM.Y,H.HeightM},TEXT("HanamiBank")))return false;
+           !HanamiWaterWitness(BankProbe,TEXT("HanamiBank")))return false;
         const auto Seat=[&](const WildwoodStudio::Rosewater::Point& P,const TCHAR* Label){
             const auto Q=Run.Mesh.Query(P.X,P.Y);if(!Q.Valid||Q.Wet||Q.DepthM>.001||!Surface)return false;
             const FVector Floor=GetActorTransform().TransformPosition(FVector(P.X*100.,P.Y*100.,Q.HeightM*100.));FHitResult Hit;
