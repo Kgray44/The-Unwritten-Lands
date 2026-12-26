@@ -600,9 +600,9 @@ void SWayfinderMenu::BuildPage()
         WoodlandRow=Rows.Num();
         Add(TEXT("Wildwood"), [this]{ RunVisit(EWayfinderVisit::Wildwood); }, TEXT("Mixed forest"));
         if(WildwoodStudio::ProjectEnabled(Session->PC->GetWorld())&&WildwoodStudio::HanamiYoshinoCommandScope())
-            Add(WildwoodStudio::HanamiAttendedPreviewCommandScope()?TEXT("Hanami - Rosewater"):TEXT("Hanami - Rosewater first walk"),[this]{Ask(TEXT("Visit the isolated flowering grove? This is a private qualification of the mapped Rosewater Hollow candidate, not a finished biome. The visit is not saved."),
+            Add(WildwoodStudio::HanamiLocalAttendedCommandScope()?TEXT("Hanami - Rosewater"):TEXT("Hanami - Rosewater first walk"),[this]{Ask(TEXT("Visit the isolated flowering grove? This is a private qualification of the mapped Rosewater Hollow candidate, not a finished biome. The visit is not saved."),
                 TEXT("Enter Hanami"),[this]{auto* PC=Session->PC.Get();if(!PC||!WildwoodStudio::ProjectEnabled(PC->GetWorld())||!WildwoodStudio::HanamiYoshinoCommandScope()||!PC->CanExploreCove())return;
-                    Session->HUD->CloseFieldMenu();UGameplayStatics::OpenLevel(PC,WildwoodStudio::Level,true,WildwoodStudio::HanamiAttendedPreviewCommandScope()?WildwoodStudio::HanamiAttendedOption:WildwoodStudio::HanamiOption);});},
+                    Session->HUD->CloseFieldMenu();UGameplayStatics::OpenLevel(PC,WildwoodStudio::Level,true,WildwoodStudio::HanamiLocalVisitOption());});},
                 TEXT("Flowering grove / independent no save"));
         else if(WildwoodStudio::ProjectEnabled(Session->PC->GetWorld()))
             Add(TEXT("Wildwood Studio"),[this]{Ask(TEXT("Enter the independent studio forest? This is new procedural geography, not the original Wildwood. The visit is not saved."),

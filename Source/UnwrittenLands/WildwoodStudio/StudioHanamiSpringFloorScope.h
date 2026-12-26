@@ -6,6 +6,7 @@ namespace WildwoodStudio
 inline constexpr TCHAR HanamiSpringFloorMaster[]=TEXT("/Game/Foundry/StudioTerrain/HanamiSpringFloor/M_HanamiSpringFloor.M_HanamiSpringFloor");
 inline bool HanamiSpringFloorScope(const TCHAR* Args)
 {
+    if(HanamiPreview02Requested())return HanamiPreview02Scope();
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     FString Dir,Value,EV,Transport;float E=0.f;
     // A separate, explicit V6 or V7 mapped study; ordinary and earlier mapped recipes never opt in.
@@ -34,11 +35,12 @@ inline constexpr TCHAR HanamiMappedPigmentMaster[]=TEXT("/Game/Foundry/StudioTer
 inline constexpr TCHAR HanamiHabitatMosaicMaster[]=TEXT("/Game/Foundry/StudioTerrain/HanamiHabitatMosaic/M_HanamiHabitatMosaic.M_HanamiHabitatMosaic");
 inline constexpr TCHAR HanamiMeadowSurfaceMaster[]=TEXT("/Game/Foundry/StudioTerrain/HanamiMeadowSurface/M_HanamiMeadowSurface.M_HanamiMeadowSurface");
 inline int32 HanamiMeadowSurfaceArm(const TCHAR* Args)
-{ FString Value;if(!FParse::Value(Args,TEXT("StudioHanamiMeadowSurface="),Value))return FParse::Param(Args,TEXT("StudioHanamiMeadowSurface"))?-2:-1;
+{ if(HanamiPreview02Scope())return HanamiPreview02Has(HanamiPreview02::GreenMap)?1:-1; FString Value;if(!FParse::Value(Args,TEXT("StudioHanamiMeadowSurface="),Value))return FParse::Param(Args,TEXT("StudioHanamiMeadowSurface"))?-2:-1;
   return Value==TEXT("control")?0:Value==TEXT("candidate")?1:-2; }
 inline bool HanamiMappedPigmentScope(const TCHAR* Args,int32& Arm)
 {
-    Arm=-1;FString Value,Dir,Unused;
+    Arm=-1;if(HanamiPreview02Requested()){if(!HanamiPreview02Scope())return false;Arm=HanamiPreview02Has(HanamiPreview02::GreenMap)?1:-1;return true;}
+    FString Value,Dir,Unused;
     const bool Mosaic=FParse::Param(Args,TEXT("StudioHanamiHabitatMosaic")),Duff=FParse::Param(Args,TEXT("StudioHanamiHabitatDuff"));
     const int32 MeadowSurfaceArm=HanamiMeadowSurfaceArm(Args);
     if(MeadowSurfaceArm==-2||(MeadowSurfaceArm>=0&&(!Mosaic||Duff)))return false;

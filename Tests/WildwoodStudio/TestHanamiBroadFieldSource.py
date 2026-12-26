@@ -20,7 +20,7 @@ class BroadFieldSource(unittest.TestCase):
         header=(S/"HanamiBroadField.h").read_text()
         self.assertIn("Total-Sward-Field>OrdinaryCap",header)
         self.assertIn("Field<=RootCap&&Near<=NearTriangleCap&&Tall<=TallTriangleCap",header)
-        self.assertIn("FieldScope=FieldCount>0&&HanamiBroadFieldScope()",native)
+        self.assertIn("FieldScope=FieldCount>0&&HanamiBroadFieldEnabled()",native)
         self.assertIn("FieldCount==Plan.HanamiFieldRoots",native)
         self.assertIn("FieldNear==Plan.HanamiFieldNearTriangles",native)
         self.assertIn("FieldTall==Plan.HanamiFieldTallTriangles",native)

@@ -145,7 +145,7 @@ static bool ShadeCoverageScope(const TCHAR* Args){
 }
 static bool CC0Enabled()
 {
-    if(WildwoodStudio::LocalPreviewCommandScope()||WildwoodStudio::HanamiAttendedPreviewCommandScope())return true;
+    if(WildwoodStudio::LocalPreviewCommandScope()||WildwoodStudio::HanamiLocalAttendedCommandScope())return true;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     const TCHAR* Args=FCommandLine::Get();FString Dir;
     return FApp::IsUnattended()&&FParse::Param(Args,TEXT("StudioCC0Production"))&&FParse::Param(Args,TEXT("WildwoodStudioProject"))&&
@@ -923,7 +923,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
         (Source->Tall?FieldTall:FieldNear)+=Source->Triangles;FieldProjection+=Source->ProjectionM2;
     }
     for(const auto& Pair:FieldPatches)if(Pair.Value<HanamiBroadField::PerPatchMinimum){Error=TEXT("Invalid supplemental broad-field patch root count");return false;}
-    const bool FieldScope=FieldCount>0&&HanamiBroadFieldScope();
+    const bool FieldScope=FieldCount>0&&HanamiBroadFieldEnabled();
     const bool SeparateBudget=HanamiBroadField::NativeBudget(Plan.Items.size(),SwardCount,FieldCount,TileBudget,
         Ecology::GrassSwardCap(Plan.GrassSwardTier),FieldScope,FieldNear,FieldTall,unsigned(FieldPatches.Num()));
     const bool ExactField=FieldCount==Plan.HanamiFieldRoots&&FieldNear==Plan.HanamiFieldNearTriangles&&FieldTall==Plan.HanamiFieldTallTriangles&&
@@ -940,7 +940,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
     FString ShrubDir;const bool CompleteShrubSeats=SeatWitness&&(WildwoodStudio::ShrubOptical::Scope(Owner,ShrubDir)||WildwoodStudio::ShrubPopulation::Scope(Owner,ShrubDir));
     const bool CompleteRiverRockSeats=SeatWitness&&WildwoodStudio::RiverRockDryCommandScope();
     const bool CompleteCloverSeats=SeatWitness&&WildwoodStudio::HanamiCloverPocketScope();
-    FString DenseLitterArm;const bool CompleteDenseSeats=SeatWitness&&FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiDenseLitter="),DenseLitterArm)&&(DenseLitterArm==TEXT("control")||DenseLitterArm==TEXT("candidate"));
+    FString DenseLitterArm;const bool CompleteDenseSeats=SeatWitness&&(HanamiPreview02Scope()||(FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiDenseLitter="),DenseLitterArm)&&(DenseLitterArm==TEXT("control")||DenseLitterArm==TEXT("candidate"))));
     FString The8Dir;const bool CompleteThe8Seats=SeatWitness&&WildwoodStudio::HanamiThe8FloorNative::Scope(Owner,The8Dir);
     if(SeatWitness)Out.SeatedItems.Reserve(int32(Plan.Items.size()));
     if(!TerrainSurface)TerrainSurface=Cast<UPrimitiveComponent>(&Root);
@@ -987,7 +987,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
         const bool Sward=P.Group==Assembly::GrassSward,Field=P.Group==Assembly::GrassField;
         if(P.The8CResearch&&(!Sward||!HanamiThe8CResearchScope()||P.Scale!=1.||P.EmbedM!=HanamiMeadowCResearch::EmbedM||P.HeelRadiusM!=HanamiMeadowCResearch::ReserveM)){Error=TEXT("Invalid C research root");return false;}
         if(Sward&&(P.Kind!=Role::Grass||P.Interaction!=Contact::Rooted||P.Variant>=3||!P.ParentId||P.GrassSwardLight<.62)){Error=TEXT("Invalid isolated grass sward child");return false;}
-        if(Field&&(P.Kind!=Role::Grass||P.Interaction!=Contact::Rooted||!HanamiBroadFieldScope()||!HanamiBroadField::Find(P.Variant)||!P.ParentId||P.GrassSwardLight<HanamiMeadowEcotone::OpenMinimumLight||P.Scale!=1.||P.HeelRadiusM!=HanamiBroadField::HeelM)){Error=TEXT("Invalid isolated broad meadow field root");return false;}
+        if(Field&&(P.Kind!=Role::Grass||P.Interaction!=Contact::Rooted||!HanamiBroadFieldEnabled()||!HanamiBroadField::Find(P.Variant)||!P.ParentId||P.GrassSwardLight<HanamiMeadowEcotone::OpenMinimumLight||P.Scale!=1.||P.HeelRadiusM!=HanamiBroadField::HeelM)){Error=TEXT("Invalid isolated broad meadow field root");return false;}
         const uint32 Key=(uint32(P.Kind)<<16)|(uint32(P.Variant)<<8)|uint32(P.Interaction)|(Sward?0x80000000u:0u)|(P.The8CResearch?0x40000000u:0u)|(Field?0x20000000u:0u);
         auto* Existing=Groups.Find(Key);if(!Existing)Existing=&Groups.Add(Key,FGroup{P.Kind,P.Variant,P.Interaction,Sward,P.The8CResearch,Field,{}});
         Placement Seated=P;if(!Seat(Seated)){Error=TEXT("Studio actual terrain seat differs from physical field or is unavailable");Out=FNativeTile{};return false;}

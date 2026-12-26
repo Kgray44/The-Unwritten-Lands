@@ -1,5 +1,6 @@
 #pragma once
 #include "HanamiDenseLitter.h"
+#include "StudioHanamiPreview02Native.h"
 #include "ForestArtNative.h"
 #include "Async/Async.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
@@ -31,7 +32,8 @@ struct FOwner {
     ~FOwner(){FinishPlan();}
     void FinishPlan(){if(Pending.IsValid()){Pending.Wait();Pending.Reset();}}
     bool Begin(const PaletteMap& palette){
-        FString arm;if(!FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiDenseLitter="),arm))return !FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiDenseLitter"));
+        FString arm;if(HanamiPreview02Scope())arm=HanamiPreview02Has(HanamiPreview02::DenseDryLitter)?TEXT("candidate"):TEXT("control");
+        else if(!FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiDenseLitter="),arm))return !FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiDenseLitter"));
         Witness=true;Complete=arm==TEXT("control");Active=arm==TEXT("candidate");if(!Active)return Complete;
         for(const auto& source:Sources){
             const auto* ptr=palette.Find(source.Code);auto* mesh=ptr?ptr->Get():nullptr;const auto* form=Verdant::Arbor::Litter::Find(source.Code);

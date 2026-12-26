@@ -142,7 +142,7 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
             Motion.Reset(NewObject<UStudioTransectMovementWitness>(&HUD));if(!Motion.IsValid()||!Motion->Begin(*Walker))return Abort(TEXT("actual movement witness unavailable"));
             UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_COMMIT planned_m=%.6f points=%d planned_oak_stations=%d initial_relocations=1 post_commit_relocations=0"),Route.Length,Route.Points.Num(),Route.OakStations);
             for(int32 I=0;I<Route.Points.Num();++I)UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_POINT index=%d xy=%.6f,%.6f"),I,Route.Points[I].X,Route.Points[I].Y);
-            if(LongHanami)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LONG_COMMIT frame=%llu planned_m=%.6f points=%d signature_stations=%d async=%d capture=0 post_commit_relocations=0"),GFrameCounter,Route.Length,Route.Points.Num(),Route.OakStations,int32(FParse::Param(Args,TEXT("StudioHanamiAsyncStreamPacing"))));
+            if(LongHanami)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LONG_COMMIT frame=%llu planned_m=%.6f points=%d signature_stations=%d async=%d capture=0 post_commit_relocations=0"),GFrameCounter,Route.Length,Route.Points.Num(),Route.OakStations,int32(WildwoodStudio::HanamiPreview02LongWalk()||FParse::Param(Args,TEXT("StudioHanamiAsyncStreamPacing"))));
             NextStation=0.;SetStage(2);return true;
         }
         FString Why;if(!Grounded()||!Motion.IsValid()||!Motion->ReadCurrent(Why))return Abort(TEXT("actual continuous mixed walk motion owner or ground lost"));
@@ -1427,8 +1427,8 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         const bool Hanami=WildwoodStudio::HanamiYoshinoCommandScope();
         const bool PrimaryDepth=FParse::Param(Args,TEXT("StudioHanamiPrimaryDepth"));
         if(PrimaryDepth&&!Hanami)return Fail(TEXT("invalid Hanami primary depth scope"));
-        const bool LongHanami=FParse::Param(Args,TEXT("StudioHanamiAsyncLongWalk"));
-        if(LongHanami&&(!Hanami||PrimaryDepth||!FParse::Param(Args,TEXT("StudioHanamiStableStreamPacing"))))return Fail(TEXT("invalid Hanami long stream timing scope"));
+        const bool LongHanami=WildwoodStudio::HanamiPreview02LongWalk()||FParse::Param(Args,TEXT("StudioHanamiAsyncLongWalk"));
+        if(LongHanami&&(!Hanami||PrimaryDepth||(!WildwoodStudio::HanamiPreview02LongWalk()&&!FParse::Param(Args,TEXT("StudioHanamiStableStreamPacing")))))return Fail(TEXT("invalid Hanami long stream timing scope"));
 
         if((!Hanami&&!WildwoodStudio::OakCohortCommandScope())||MatchedMaterial||WeightDebug||GroundMacro||Temporal1600||FParse::Param(Args,TEXT("StudioCanopyTransect")))return Fail(TEXT("invalid mixed forest walk scope"));
         return StudioMixedHanamiWalkStep(*this,Args,PC,Walker,Site,Now,Hanami,PrimaryDepth,LongHanami,Fail,GameKey,Grounded,DryCorridor);

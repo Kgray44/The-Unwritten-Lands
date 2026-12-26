@@ -288,7 +288,7 @@ bool BeginBiomePopulation(FWildwoodStudioRun& Run,const UWorld* World,const Wild
 #endif
             }
             const TCHAR* StreamArgs=FCommandLine::Get();
-            if(FParse::Param(StreamArgs,TEXT("StudioHanamiStableStreamPacing"))){
+            if(WildwoodStudio::HanamiPreview02Scope()||FParse::Param(StreamArgs,TEXT("StudioHanamiStableStreamPacing"))){
                 FString StreamDir;
                 // The original diagnostic remains exact. Attended pacing is
                 // possible only through the independently pinned private option.
@@ -817,14 +817,14 @@ bool AIsland::BuildStudio()
     if(!WildwoodStudio::CloverPocket::Admit()){UE_LOG(LogTemp,Error,TEXT("STUDIO_CLOVER_POCKET_FAIL private exact static source approval"));return false;}
     if(!WildwoodStudio::ForestArt::MeasureNativeCrowns(Run.Crowns,CrownError,Run.WindMode)){UE_LOG(LogTemp,Error,TEXT("STUDIO_ART crown admission failed: %s"),*CrownError);Run.WindMode.End();return false;}
     if(Run.HanamiWalk.Found&&!Run.Crowns.Yoshino)return false;
-    if(WildwoodStudio::HanamiSpringHabitatV8Scope()){
+    if(WildwoodStudio::HanamiPreview02Scope()||WildwoodStudio::HanamiSpringHabitatV8Scope()){
         if(!Run.HanamiWalk.Found||!Run.Crowns.Yoshino||!Run.Crowns.CC0Production||!Run.Crowns.Valid())return false;
         Run.Crowns.HanamiSpringHabitatV8=true;
         Run.Crowns.HanamiUnderstoryGuilds=WildwoodStudio::HanamiUnderstoryGuildsScope();
-        Run.Crowns.HanamiMeadowV9=WildwoodStudio::HanamiMeadowV9Scope();
-        Run.Crowns.HanamiMeadowIrregular=WildwoodStudio::HanamiMeadowIrregularScope();
-        Run.Crowns.HanamiMeadowEcotone=WildwoodStudio::HanamiMeadowEcotoneScope();
-        Run.Crowns.HanamiBroadField=WildwoodStudio::HanamiBroadFieldScope();
+        Run.Crowns.HanamiMeadowV9=WildwoodStudio::HanamiPreview02Scope()||WildwoodStudio::HanamiMeadowV9Scope();
+        Run.Crowns.HanamiMeadowIrregular=WildwoodStudio::HanamiPreview02Scope()||WildwoodStudio::HanamiMeadowIrregularScope();
+        Run.Crowns.HanamiMeadowEcotone=WildwoodStudio::HanamiPreview02Scope()||WildwoodStudio::HanamiMeadowEcotoneScope();
+        Run.Crowns.HanamiBroadField=WildwoodStudio::HanamiBroadFieldEnabled();
         if(Run.Crowns.HanamiBroadField&&!Run.HanamiWalk.MeadowFound)return false;
         Run.Crowns.HanamiThe8CResearch=WildwoodStudio::HanamiThe8CResearchScope();
         Run.Crowns.GrassSwardTier=WildwoodStudio::HanamiSpringHabitat::SwardTier;
@@ -849,9 +849,11 @@ bool AIsland::BuildStudio()
     WildwoodStudio::AdaptivePlan Plan;
     WildwoodStudio::PhysicalGroundRelief::Stats GroundReliefStats;
     WildwoodStudio::PhysicalMeso::Sources MesoSource;WildwoodStudio::PhysicalMeso::Stats MesoStats;
-    const bool PhysicalMesoTrial=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPhysicalMesoRelief"));
-    if(PhysicalMesoTrial&&!WildwoodStudio::WholeFloorGeometry::ReadPhysicalMeso(*ForestSoil,MesoSource))return false;
-    const bool PhysicalGroundReliefTrial=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPhysicalGroundRelief"));
+    const bool PreviewRelief=WildwoodStudio::HanamiPreview02Has(WildwoodStudio::HanamiPreview02::PhysicalRelief);
+    const bool PhysicalMesoTrial=PreviewRelief||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPhysicalMesoRelief"));
+    auto* ReliefSource=PreviewRelief?LoadObject<UMaterialInterface>(nullptr,WildwoodStudio::HanamiSpringFloorMaster):ForestSoil;
+    if(PhysicalMesoTrial&&(!ReliefSource||!WildwoodStudio::WholeFloorGeometry::ReadPhysicalMeso(*ReliefSource,MesoSource)))return false;
+    const bool PhysicalGroundReliefTrial=PreviewRelief||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPhysicalGroundRelief"));
     if(!WildwoodStudio::BuildStudioAdaptive(Run.Field,Run.Mesh,Plan,WildwoodStudio::StudioAdaptiveTriangleBudget,
        PhysicalGroundReliefTrial?&GroundReliefStats:nullptr,PhysicalMesoTrial?&MesoSource:nullptr,PhysicalMesoTrial?&MesoStats:nullptr)||Plan.Levels[1]==0||Plan.Levels[2]==0){
         UE_LOG(LogTemp,Error,TEXT("STUDIO_ADAPTIVE_TERRAIN rejected invalid topology budget or missing finer levels"));return false;
@@ -1005,7 +1007,7 @@ bool AIsland::BuildStudio()
         int32(HydraulicRoles.OrdinaryIndices.size()/3),HydraulicRoles.RapidFaceCount,HydraulicRoles.RapidEdgeFaceCount,HydraulicRoles.RapidAreaM2,HydraulicRoles.RapidEdgeAreaM2,
         HydraulicRoles.UnsupportedFaceCount,HydraulicRoles.UnsupportedSteepAreaM2,HydraulicRoles.MaxRapidWidthM,HydraulicRoles.MaxRapidActualWidthM,HydraulicRoles.MaxRapidEdgeOvershootM,HydraulicRoles.MaxRapidCrossGrade,HydraulicRoles.MaxRapidGrade);
     const FIntPoint Key=TileAt(Run.SpawnM);
-    if(Surface){FString DenseArm;const bool DenseRequested=FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiDenseLitter="),DenseArm);const bool GroundLifeReady=Run.GroundLife.Begin(*this,SprayMaterial,*Surface);if((Run.GroundLife.Duff||Run.GroundLife.HanamiPetals.Requested||DenseRequested)&&!GroundLifeReady)return false;}
+    if(Surface){FString DenseArm;const bool DenseRequested=WildwoodStudio::HanamiPreview02Has(WildwoodStudio::HanamiPreview02::DenseDryLitter)||FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiDenseLitter="),DenseArm);const bool GroundLifeReady=Run.GroundLife.Begin(*this,SprayMaterial,*Surface);if((WildwoodStudio::HanamiPreview02Scope()||Run.GroundLife.Duff||Run.GroundLife.HanamiPetals.Requested||DenseRequested)&&!GroundLifeReady)return false;}
     if(!Run.PhotoRelief.Begin(*this,*ForestSoil)||!Run.WholeFloor.Begin(*this,*ForestSoil))return false;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     if(WildwoodStudio::HanamiOpenMeadowWalkScope()){
@@ -1294,7 +1296,7 @@ void AIsland::AdvanceStudio(float Delta)
     const auto RadiusFromFocus=[&](FIntPoint Key){const FIntPoint D=Key-Focus;return FMath::Max(FMath::Abs(D.X),FMath::Abs(D.Y));};
     const double SliceStarted=FPlatformTime::Seconds();int32 SliceAction=0;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-    if(Run.StableStreamPacing&&WildwoodStudio::HanamiYoshinoCommandScope()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiAsyncLongWalk"))&&Now-Run.LastLongStreamLog>=.25){
+    if(Run.StableStreamPacing&&WildwoodStudio::HanamiYoshinoCommandScope()&&(WildwoodStudio::HanamiPreview02LongWalk()||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiAsyncLongWalk")))&&Now-Run.LastLongStreamLog>=.25){
         Run.LastLongStreamLog=Now;
         const auto Missing=[&](bool Canopy,int Radius){
             const auto& Tiles=Canopy?Run.CanopyTiles:Run.NearTiles;int Count=0;
@@ -1776,7 +1778,7 @@ bool AIsland::StudioMixedWalkPlans(TArray<FStudioMixedWalkRoute>& Out) const
     if(WildwoodStudio::HanamiOpenMeadowWalkScope()&&!StudioRun->OpenMeadowRoute.IsEmpty()){
         FStudioMixedWalkRoute Cached;Cached.Points=StudioRun->OpenMeadowRoute;Cached.Length=StudioRun->OpenMeadowLength;Out.Add(MoveTemp(Cached));return true;
     }
-    const bool LongHanami=WildwoodStudio::HanamiYoshinoCommandScope()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiAsyncLongWalk"));
+    const bool LongHanami=WildwoodStudio::HanamiPreview02LongWalk()||(WildwoodStudio::HanamiYoshinoCommandScope()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiAsyncLongWalk")));
     const bool OpenMeadow=WildwoodStudio::HanamiOpenMeadowWalkScope();
     FString TraceHash;
     if(LongHanami&&FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiOwnerTrajectory="),TraceHash)){

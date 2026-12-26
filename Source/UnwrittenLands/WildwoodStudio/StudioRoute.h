@@ -6,6 +6,7 @@
 #include "Misc/App.h"
 #include "StudioReviewedPreviewNative.h"
 #include "StudioHanamiAttendedPreview.h"
+#include "StudioHanamiPreview02Native.h"
 
 namespace WildwoodStudio {
 inline constexpr TCHAR Level[]=TEXT("/Game/UnwrittenLands/Worlds/Maps/L_Windward");
@@ -43,17 +44,18 @@ inline bool OakCohortCommandScope()
     return false;
 #endif
 }
-inline bool HanamiMappedV7Requested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiMappedV7"));}
+inline bool HanamiMappedV7Requested(){return HanamiPreview02Scope()||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiMappedV7"));}
 inline bool HanamiMappedV6Requested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiMappedV6"));}
 inline bool HanamiMappedV5Requested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiMappedV5"));}
 inline bool HanamiMappedV4Requested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiMappedV4"));}
 inline bool HanamiMappedV3Requested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiMappedV3"));}
 inline bool HanamiMappedV2Requested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiMappedV2"));}
-inline bool HanamiYoshinoRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiYoshinoTrial"));}
+inline bool HanamiYoshinoRequested(){return HanamiPreview02Scope()||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiYoshinoTrial"));}
 inline bool HanamiBCRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiYoshinoBCTrial"));}
 inline bool HanamiIndyAdultRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiIndyAdultTrial"));}
 inline bool HanamiYoshinoCommandScope()
 {
+    if(HanamiPreview02Requested())return HanamiPreview02Scope();
     if(HanamiAttendedPreviewRequested())return HanamiAttendedPreviewCommandScope();
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     const TCHAR* Args=FCommandLine::Get();FString Dir,Value;
@@ -170,6 +172,7 @@ inline bool HanamiBroadFieldScope(){
     return false;
 #endif
 }
+inline bool HanamiBroadFieldEnabled(){return HanamiPreview02Has(HanamiPreview02::BroadField)||HanamiBroadFieldScope();}
 inline bool HanamiThe8CResearchScope(){
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     const TCHAR* Args=FCommandLine::Get();FString Invalid,Dir;
@@ -286,6 +289,9 @@ inline bool HanamiAutoEyeScope(const TCHAR* Args){
 inline bool ProjectEnabled(const UWorld* World)
 {
     const TCHAR* Args=FCommandLine::Get();FString Dir;
+    if(HanamiPreview02Requested()){
+        return HanamiPreview02Scope()&&World&&World->GetNetMode()==NM_Standalone&&World->IsGameWorld()&&World->GetMapName().EndsWith(TEXT("L_Windward"));
+    }
     FString OpticalValue,OpticalDir,MappedValue;
     if(FParse::Value(Args,TEXT("StudioHanamiAutoEye="),OpticalValue)||(HanamiAutoEyeRequested()&&!HanamiAutoEyeScope(Args)))return false;
     const bool CanonicalDiagnostic=FParse::Param(Args,TEXT("StudioHanamiCanonicalEye"));
@@ -408,6 +414,7 @@ inline bool ProjectEnabled(const UWorld* World)
     FPaths::NormalizeDirectoryName(Dir);
     const FString Root=TEXT("D:/UnwrittenLands");
     const FString Name=FPaths::GetCleanFilename(Dir);
+    if(Name.StartsWith(TEXT("WayfinderTest-Studio-Coverage-Biome-HanamiNative-Preview02-"))||Name.StartsWith(TEXT("WayfinderTest-Studio-Review-Preview02-"))||FPaths::IsSamePath(Dir,Root/TEXT("StudioHanamiResearchProfiles/Hanami-PrivatePreview02-Owner")))return false;
     if(ReviewedV2Requested())return ReviewedV2CommandMask()!=ReviewedPreview::PublicDefault;
     if(Name.StartsWith(TEXT("WayfinderTest-Studio-V2-"))||FPaths::IsSamePath(Dir,Root/TEXT("StudioPlayerProfileV2")))return false;
     if(HanamiAttendedPreviewRequested())return HanamiAttendedPreviewCommandScope()&&FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),Dir);
@@ -417,18 +424,22 @@ inline bool ProjectEnabled(const UWorld* World)
 }
 inline bool Visiting(const UWorld* World){
     if(!ProjectEnabled(World))return false;
+    if(HanamiPreview02Requested())return HanamiPreview02Scope()&&World->URL.HasOption(HanamiPreview02Option)&&!World->URL.HasOption(HanamiAttendedOption)&&!World->URL.HasOption(HanamiOption)&&!World->URL.HasOption(Option);
+    if(World->URL.HasOption(HanamiPreview02Option))return false;
     if(HanamiAttendedPreviewRequested())return HanamiAttendedPreviewCommandScope()&&World->URL.HasOption(HanamiAttendedOption)&&!World->URL.HasOption(HanamiOption)&&!World->URL.HasOption(Option);
     if(World->URL.HasOption(HanamiAttendedOption))return false;
     return HanamiYoshinoCommandScope()?World->URL.HasOption(HanamiOption)&&!World->URL.HasOption(Option):World->URL.HasOption(Option)&&!World->URL.HasOption(HanamiOption);
 }
-inline bool HanamiAttendedPreviewEnabled(const UWorld* World){return HanamiAttendedPreviewCommandScope()&&Visiting(World);}
+inline bool HanamiLocalAttendedCommandScope(){return HanamiPreview02Scope()||HanamiAttendedPreviewCommandScope();}
+inline const TCHAR* HanamiLocalVisitOption(){return HanamiPreview02Scope()?HanamiPreview02Option:HanamiAttendedPreviewCommandScope()?HanamiAttendedOption:HanamiOption;}
+inline bool HanamiAttendedPreviewEnabled(const UWorld* World){return HanamiLocalAttendedCommandScope()&&Visiting(World);}
 inline bool LocalPreviewRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioLocalPreviewV1"))||ReviewedV2Requested();}
 // Separate actual local playable policy. It never grants experimental flags,
 // normal-release profile authority, or qualification merely by selecting it.
 inline bool LocalPreviewCommandScope()
 {
 #if UE_BUILD_DEVELOPMENT
-    if(PveGapSurveyRequested()||OakCohortRequested()||HanamiYoshinoRequested())return false;
+    if(HanamiPreview02Requested()||PveGapSurveyRequested()||OakCohortRequested()||HanamiYoshinoRequested())return false;
     const TCHAR* NewArgs=FCommandLine::Get();FString NewValue;
     for(const TCHAR* Flag:{TEXT("StudioHanamiDecorativeCloverPocketTrial"),TEXT("StudioYoungGrowthTrial"),TEXT("StudioHanamiCloverSiteSurvey"),TEXT("StudioHanamiCloverKnownSite"),TEXT("StudioHanamiUnderstoryGuildTrial"),TEXT("StudioHanamiBeachRoseTrial"),TEXT("StudioHanamiFrameAttribution"),TEXT("StudioHanamiMappedPigment"),TEXT("StudioHanamiCanonicalEye"),TEXT("StudioHanamiHabitatMosaic"),TEXT("StudioHanamiHabitatDuff"),TEXT("StudioHanamiPhysicalGroundRelief"),TEXT("StudioHanamiMeadowSurface"),TEXT("StudioHanamiBroadField"),TEXT("StudioOpenFieldOnly"),TEXT("StudioHanamiYoshinoBCTrial"),TEXT("StudioHanamiDenseLitter"),TEXT("StudioHanamiAutoEye")})
         if(FParse::Param(NewArgs,Flag)||FParse::Value(NewArgs,*(FString(Flag)+TEXT("=")),NewValue))return false;

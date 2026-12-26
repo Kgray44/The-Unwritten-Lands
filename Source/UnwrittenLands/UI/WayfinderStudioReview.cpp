@@ -31,7 +31,7 @@ void AWayfinderHUD::StartStudioReview()
     // The named local preview requires eight consecutive actual rendered frames.
     // Its review runs every frame; explicit StudioReviewAt deadlines still govern
     // input and menu actions. Older diagnostic review retains its 10Hz cadence.
-    const float ReviewInterval=WildwoodStudio::LocalPreviewCommandScope()?0.f:.1f;
+    const float ReviewInterval=(WildwoodStudio::LocalPreviewCommandScope()||WildwoodStudio::HanamiPreview02Scope())?0.f:.1f;
     FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateUObject(this,&AWayfinderHUD::StudioReviewStep),ReviewInterval);
 }
 bool AWayfinderHUD::StudioReviewStep(float)
@@ -78,14 +78,14 @@ bool AWayfinderHUD::StudioReviewStep(float)
             if(Phase==0)Shot(TEXT("StudioBeforeSelection"));
             if(!Go(TEXT("Explore Verdant Valleys")))return Fail(TEXT("valley menu"));
             break;
-        case 1:if(!Go(TEXT("Wildwood Studio")))return Fail(TEXT("studio destination row"));break;
+        case 1:if(!Go(WildwoodStudio::HanamiPreview02Scope()?TEXT("Hanami - Rosewater"):TEXT("Wildwood Studio")))return Fail(TEXT("studio destination row"));break;
         case 2:
             if(!Menu||Menu->Page!=EFieldPage::Confirm)return Fail(TEXT("no-save confirmation"));
             Shot(Phase==0?TEXT("StudioConfirm"):TEXT("StudioReturnConfirm"));
             break;
         case 3:
             ++Phase;
-            if(!Go(TEXT("Enter Wildwood Studio")))return Fail(TEXT("real studio travel"));
+            if(!Go(WildwoodStudio::HanamiPreview02Scope()?TEXT("Enter Hanami"):TEXT("Enter Wildwood Studio")))return Fail(TEXT("real studio travel"));
             UE_LOG(LogTemp,Display,TEXT("STUDIO_REVIEW travel phase=%d"),Phase);return false;
         default:return Fail(TEXT("unexpected title step"));
         }

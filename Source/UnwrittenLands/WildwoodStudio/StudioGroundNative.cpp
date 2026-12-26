@@ -116,7 +116,7 @@ bool TrialMatches(UMaterialInterface* Material,bool bEcology=false,bool bV3=fals
 UMaterialInterface* GroundMaterial()
 {
     const auto* Args=FCommandLine::Get();
-    const bool bSpringFloor=FParse::Param(Args,TEXT("StudioHanamiSpringFloorTrial"));
+    const bool bSpringFloor=HanamiPreview02Scope()||FParse::Param(Args,TEXT("StudioHanamiSpringFloorTrial"));
     int32 MappedPigmentArm=-1;if(!HanamiMappedPigmentScope(Args,MappedPigmentArm))return nullptr;
     FString SpringValue;if((bSpringFloor||FParse::Value(Args,TEXT("StudioHanamiSpringFloorTrial="),SpringValue))&&!HanamiSpringFloorScope(Args))return nullptr;
     const bool bHumid=FParse::Param(Args,TEXT("StudioHumidForestFloorTrial"));
@@ -265,7 +265,7 @@ UMaterialInterface* GroundMaterial()
 bool GroundTextureReadback(UMaterialInterface* Current,const FString& Stage,bool Log)
 {
     const TCHAR* Args=FCommandLine::Get();
-    if(FParse::Param(Args,TEXT("StudioHanamiSpringFloorTrial"))){
+    if(HanamiPreview02Scope()||FParse::Param(Args,TEXT("StudioHanamiSpringFloorTrial"))){
         // The real spring graph has seven PBR roles (21 bindings). The
         // older five-role witness cannot admit this explicitly authored master.
         int32 MappedPigmentArm=-1;const bool Scope=HanamiSpringFloorScope(Args)&&HanamiMappedPigmentScope(Args,MappedPigmentArm);
