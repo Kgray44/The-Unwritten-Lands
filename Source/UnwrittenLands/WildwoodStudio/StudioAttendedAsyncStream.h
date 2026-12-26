@@ -5,7 +5,10 @@
 namespace WildwoodStudio::AttendedAsyncStream
 {
 struct Key { int X=0,Y=0; bool operator==(const Key&) const=default; };
-inline constexpr int NearJobs=2,CanopyJobs=1,NearCache=36,CanopyCache=64;
+inline constexpr int NearJobs=2,CanopyJobs=1,ColdCanopyJobs=2,NearCache=36,CanopyCache=64;
+constexpr int CanopyJobLimit(bool Cold){return Cold?ColdCanopyJobs:CanopyJobs;}
+constexpr bool ColdHandoff(bool FullNear,bool FullCanopy,int PendingNear,int PendingCanopy,int CachedNear,int CachedCanopy){
+ return FullNear&&FullCanopy&&PendingNear==0&&PendingCanopy==0&&CachedNear==0&&CachedCanopy==0;}
 inline constexpr int NearFull=4,CanopyFull=14,NearSafe=3,CanopySafe=8;
 inline int Distance(Key A,Key B){return std::max(std::abs(A.X-B.X),std::abs(A.Y-B.Y));}
 inline bool InWorld(Key K,int Bound){return K.X>=-Bound&&K.X<Bound&&K.Y>=-Bound&&K.Y<Bound;}
