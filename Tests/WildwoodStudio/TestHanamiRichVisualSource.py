@@ -5,9 +5,13 @@ class TestRich(unittest.TestCase):
  def test_exact_gate(self):
   n=(R/"StudioHanamiPreview02Native.cpp").read_text(encoding="utf8")
   block=n[n.index("if(HasRichVisual&&"):n.index('return Reject(TEXT("rich_visual_fixture_only"));')]
-  for exact in ("!bFixtureProfile","!FApp::IsUnattended()","!SameDLL","!HasLandscapeGeo","LandscapeArm::Candidate","Requested!=GroundGuildCandidate","HasHorizon||HasLush||LandscapeSubstrate||HasPhotometric",'studiohanamipreview02coherentgeology',"HasComposite||HasCold||HasCoat||HasContinuity||HasFar||HasTriage","!DryValleyWitness||!ContinuousDryValley","-RichVisual-"):
+  for exact in ("!bFixtureProfile","!FApp::IsUnattended()","!SameDLL","!HasLandscapeGeo","LandscapeArm::Candidate","Requested!=GroundGuildCandidate","HasHorizon||HasLush||LandscapeSubstrate||(HasPhotometric&&!RichPhoto)",'studiohanamipreview02coherentgeology',"HasComposite||HasCold||HasCoat||HasContinuity||HasFar||(HasTriage&&!RichPhoto)","!DryValleyWitness||!ContinuousDryValley","-RichVisual-"):
    self.assertIn(exact,block)
   self.assertIn("visual_geo_only=1 full_group=0 attribution=0 owner=0 release=0",n)
+  self.assertIn("(!HasLandscapeGeo&&!RichPhoto)",block)
+  self.assertIn("TerrainRaw&&(!HasRichVisual||!HasLandscapeGeo||LandscapePhoto||!bFixtureProfile",n)
+  self.assertIn("HasMappedWoodland&&(!bFixtureProfile",n)
+  self.assertIn("HasPhotometric||HasHorizon||HasLush",n)
  def test_derived_roles_not_raw_controls(self):
   h=(R/"StudioHanamiPreview02Native.h").read_text(encoding="utf8")
   w=(R/"StudioWorld.cpp").read_text(encoding="utf8")
