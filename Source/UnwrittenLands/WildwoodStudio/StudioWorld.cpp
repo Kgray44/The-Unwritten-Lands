@@ -2812,16 +2812,17 @@ bool AIsland::StudioHydraulicWaterWitness(const FStudioCoveragePoint& Point,cons
         const auto Q=Run.Mesh.Query(Point.LocalM.X,Point.LocalM.Y);if(!Q.Valid||!Q.Wet||Q.DepthM<=.025)return false;
     }
     if(FCString::Strcmp(Scene,TEXT("Shore"))==0){
-        bool SeaWet=false;const FVector2D Dir(FMath::Cos(FMath::DegreesToRadians(Point.LookYaw)),FMath::Sin(FMath::DegreesToRadians(Point.LookYaw)));
+        const bool MappedShore=WildwoodStudio::HanamiPreview02Scope();const auto& Layout=Run.Field.GetRosewaterLayout();
+        bool ShoreWet=false;const FVector2D Dir(FMath::Cos(FMath::DegreesToRadians(Point.LookYaw)),FMath::Sin(FMath::DegreesToRadians(Point.LookYaw)));
         for(double D:{2.,4.,6.,8.}){
             const auto XY=Point.LocalM+Dir*D;const auto Q=Run.Mesh.Query(XY.X,XY.Y);
-            if(!Q.Valid||Q.DepthM<=.10||Q.WaterM>=.05)continue;
+            if(MappedShore?!WildwoodStudio::MappedHydraulicAnchors::LakeShoreWet(Layout,XY.X,XY.Y,Q):(!Q.Valid||Q.DepthM<=.10||Q.WaterM>=.05))continue;
             const FVector World=GetActorTransform().TransformPosition(FVector(XY.X*100.,XY.Y*100.,Q.WaterM*100.));
             double Error=0.;if(!ReadContact(World,Q,Error))return false;
-            UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_SHORE_WET xy_m=%.3f,%.3f depth_m=%.6f surface_m=%.6f error_cm=%.6f actual_contact=1"),XY.X,XY.Y,Q.DepthM,Q.WaterM,Error);
-            SeaWet=true;break;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HYDRAULIC_SHORE_WET xy_m=%.3f,%.3f depth_m=%.6f surface_m=%.6f error_cm=%.6f actual_contact=1 shore_kind=%s"),XY.X,XY.Y,Q.DepthM,Q.WaterM,Error,MappedShore?TEXT("RosewaterLake"):TEXT("Sea"));
+            ShoreWet=true;break;
         }
-        if(!SeaWet)return false;
+        if(!ShoreWet)return false;
     }
     if(First){
         if(WildwoodStudio::HanamiPreview02Scope()){
@@ -2844,11 +2845,12 @@ bool AIsland::StudioHydraulicShoreProbe(FStudioCoveragePoint& Out) const
     const auto& Run=*StudioRun;
     if(WildwoodStudio::HanamiPreview02Scope()){
         const auto Sample=[&](double X,double Y){return Run.Mesh.Query(X,Y);};
-        const auto Shore=WildwoodStudio::MappedHydraulicAnchors::Shore(Sample);if(!Shore)return false;
+        const auto& Layout=Run.Field.GetRosewaterLayout();
+        const auto Shore=WildwoodStudio::MappedHydraulicAnchors::Shore(Layout,Sample);if(!Shore)return false;
         const auto Q=ArtSite(Run,Shore->P.X,Shore->P.Y);Out=FStudioCoveragePoint{};Out.LocalM=FVector2D(Shore->P.X,Shore->P.Y);
         Out.HeightM=Q.HeightM;Out.Slope=Q.Slope;Out.WetDistanceM=Shore->Distance;Out.LookYaw=Shore->YawDegrees;
         Out.World=GetActorTransform().TransformPosition(FVector(Shore->P.X*100.,Shore->P.Y*100.,Q.HeightM*100.+112.));
-        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_MAPPED_HYDRAULIC_ANCHOR scene=Shore xy_m=%.6f,%.6f wet_m=%.6f,%.6f source_dry=1 source_wet=1 native_seat_pending=1"),Shore->P.X,Shore->P.Y,Shore->Wet.X,Shore->Wet.Y);
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_MAPPED_HYDRAULIC_ANCHOR scene=Shore xy_m=%.6f,%.6f wet_m=%.6f,%.6f source_dry=1 source_wet=1 shore_kind=RosewaterLake stage_m=%.6f native_seat_pending=1"),Shore->P.X,Shore->P.Y,Shore->Wet.X,Shore->Wet.Y,Layout.Stage);
         return true;
     }
     double Best=-1.e9;

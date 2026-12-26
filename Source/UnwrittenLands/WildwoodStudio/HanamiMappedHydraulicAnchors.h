@@ -49,20 +49,28 @@ template<class Sample> std::optional<Anchor> Outlet(const Rosewater::Layout& l,c
  }
  return best;
 }
-template<class Sample> std::optional<Anchor> Shore(const Sample& sample){
+template<class Query> bool LakeShoreWet(const Rosewater::Layout& l,double x,double y,const Query& wet){
+ const auto p=l.Local(x,y);
+ return wet.Valid&&wet.Wet&&!wet.Channel&&wet.DepthM>.10&&std::abs(wet.WaterM-l.Stage)<=.05&&Rosewater::LakeRadius(l,p.X,p.Y)<1.;
+}
+template<class Sample> std::optional<Anchor> Shore(const Rosewater::Layout& l,const Sample& sample){
  double best=-1.e9;std::optional<Anchor> out;
- for(int y=-248;y<=248;y+=4)for(int x=-248;x<=248;x+=4){
-  if(std::max(std::abs(x),std::abs(y))<200)continue;
-  const auto q=sample(x,y);if(!Dry(q,.90)||q.HeightM<.25||q.HeightM>6.)continue;
+ // The mapped catchment has a named inland lake; its distinct eastern
+ // or north/south shore is independent from the canonical western Bank.
+ // Do not reinterpret lake elevation as sea level or alter legacy Wildwood.
+ for(int y=-128;y<=128;y+=2)for(int x=-128;x<=128;x+=2){
+  const auto p=l.Local(x,y);const double r=Rosewater::LakeRadius(l,p.X,p.Y);
+  if(r<1.||r>1.20||p.X<l.LakeX-l.RX*.25)continue;
+  const auto q=sample(x,y);if(!Dry(q,.90)||q.HeightM<l.Stage+.25||q.HeightM>l.Stage+6.)continue;
   double wetDist=99.,yaw=0.;Rosewater::Point wetPoint{};
-  constexpr std::array<std::array<double,2>,8> dirs{{{{1,0}},{{-1,0}},{{0,1}},{{0,-1}},{{.707,.707}},{{-.707,.707}},{{.707,-.707}},{{-.707,-.707}}}};
+  constexpr std::array<std::array<double,2>,8> dirs{{{{1,0}},{{-1,0}},{{0,1}},{{0,-1}},{{.7071067811865475244,.7071067811865475244}},{{-.7071067811865475244,.7071067811865475244}},{{.7071067811865475244,-.7071067811865475244}},{{-.7071067811865475244,-.7071067811865475244}}}};
   for(double d:{2.,4.,6.,8.})for(auto v:dirs){const double wx=x+v[0]*d,wy=y+v[1]*d;const auto wet=sample(wx,wy);
-   if(wet.Valid&&wet.DepthM>.10&&wet.WaterM<.05&&d<wetDist){wetDist=d;yaw=std::atan2(v[1],v[0]);wetPoint={wx,wy,wet.WaterM};}}
+   if(LakeShoreWet(l,wx,wy,wet)&&d<wetDist){wetDist=d;yaw=std::atan2(v[1],v[0]);wetPoint={wx,wy,wet.WaterM};}}
   if(wetDist>8.)continue;
   bool tangent=false;for(double offset:{90.,-90.,135.,-135.}){const double a=yaw+offset*Pi/180.,dx=std::cos(a),dy=std::sin(a);bool safe=true;
    for(double d=0.;d<=8.&&safe;d+=.5)for(double side:{-.5,0.,.5})if(!Dry(sample(x+dx*d-dy*side,y+dy*d+dx*side))){safe=false;break;}
    tangent|=safe;}
-  if(!tangent)continue;const double rank=q.NZ-.05*wetDist-.02*q.HeightM;
+  if(!tangent)continue;const double rank=q.NZ-.05*wetDist-.02*(q.HeightM-l.Stage);
   if(rank>best){best=rank;out=Anchor{{double(x),double(y),q.HeightM},wetPoint,wetDist,yaw*180./Pi};}
  }
  return out;
