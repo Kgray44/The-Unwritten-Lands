@@ -2,7 +2,7 @@
 #include "StudioRiverNativeForms.h"
 #include "StudioRiverOpenGravel.h"
 namespace WildwoodStudio::RiverSuccession {
-inline constexpr unsigned DryTileCap=2,DryResidentTileCap=9;
+inline constexpr unsigned DryTileCap=2,DryResidentTileCap=9,ShoreTileCap=6,ShoreResidentTileCap=25;
 struct QualifiedForm{
  unsigned Id=0;Form Kind=Form::ReferenceOnly;NativeEnvelope Envelope;
  double MinX=0.,MaxX=0.,MinY=0.,MaxY=0.,MaxZ=0.;
@@ -25,7 +25,7 @@ struct DryPlan{unsigned Habitat=0,ClearanceRejected=0,SupportRejected=0,CrestRej
 inline std::uint64_t Mix64(std::uint64_t q){q^=q>>30;q*=0xbf58476d1ce4e5b9ull;q^=q>>27;q*=0x94d049bb133111ebull;return q^(q>>31);}
 inline double Rand01(std::uint64_t q){return double(Mix64(q)>>11)*0x1.0p-53;}
 template<class HabitatSample,class PhysicalSample,class Clear>
-DryPlan PlanDryTile(std::uint64_t Seed,int TX,int TY,const std::vector<QualifiedForm>& forms,const HabitatSample& habitat,const PhysicalSample& sample,const Clear& clear){
+DryPlan PlanDryTile(std::uint64_t Seed,int TX,int TY,const std::vector<QualifiedForm>& forms,const HabitatSample& habitat,const PhysicalSample& sample,const Clear& clear,bool shoreArt=false){
  DryPlan out;if(TX< -16||TY< -16||TX>=16||TY>=16||forms.empty()||forms.size()>24)return out;
  if(!std::all_of(forms.begin(),forms.end(),[](const QualifiedForm& f){return f.Valid();}))return out;
  std::vector<const QualifiedForm*> Sorted;for(const auto& F:forms)Sorted.push_back(&F);
@@ -34,11 +34,23 @@ DryPlan PlanDryTile(std::uint64_t Seed,int TX,int TY,const std::vector<Qualified
  const std::size_t Count=std::max<std::size_t>(1,Sorted.size());
  std::vector<std::vector<ThinSheetPoint>> Sheets;Sheets.reserve(Sorted.size());
  for(const auto* F:Sorted)Sheets.push_back(F->OpenSheetReview?MarkNativeSheetRim(F->Columns,F->Envelope):std::vector<ThinSheetPoint>{});
- const auto Key=Mix64(Seed^0xe82b5b01dff43127ull^(std::uint64_t(std::uint32_t(TX))<<32)^std::uint32_t(TY));
- for(unsigned slot=0;slot<16&&out.Seats.size()<DryTileCap;++slot){
+ const auto Key=Mix64(Seed^0xe82b5b01dff43127ull^(shoreArt?0x53484f5245415254ull:0ull)^(std::uint64_t(std::uint32_t(TX))<<32)^std::uint32_t(TY));
+ const unsigned Side=shoreArt?8u:4u;const double Step=16./Side;
+ for(unsigned slot=0;slot<Side*Side&&out.Seats.size()<(shoreArt?ShoreTileCap:DryTileCap);++slot){
   const auto H=Mix64(Key+std::uint64_t(slot)*0x9e3779b97f4a7c15ull);
-  const double X=16.*TX+2.+4.*double(slot%4)+(Rand01(H^17)-.5)*1.1,Y=16.*TY+2.+4.*double(slot/4)+(Rand01(H^29)-.5)*1.1;
-  const auto C=habitat(X,Y);const auto W=DryBankOpportunity(C,Rand01(H^43),Rand01(H^47));
+  const double X=16.*TX+Step*.5+Step*double(slot%Side)+(Rand01(H^17)-.5)*1.1,Y=16.*TY+Step*.5+Step*double(slot/Side)+(Rand01(H^29)-.5)*1.1;
+  DryFormOpportunity W;double BankYaw=0.;
+  if(shoreArt){
+   // A real dry deposit beside actual wet terrain; never manufacture a shore from a noise mask.
+   const auto G=sample(X,Y);if(!G.Valid||G.Wet||G.Channel||G.DepthM>.001||G.DrainageM<=.35||G.NZ<=.02||std::hypot(G.NX,G.NY)/G.NZ>.25)continue;
+   double Nearest=7.;for(double D:{1.5,3.,4.5,6.})for(unsigned K=0;K<8;++K){const double A=6.283185307179586*K/8.;const auto Z=sample(X+D*std::cos(A),Y+D*std::sin(A));
+    if(Z.Valid&&Z.Wet&&Z.DepthM>=.10&&D<Nearest){Nearest=D;BankYaw=A+1.570796326794897;}}
+   if(Nearest>6.)continue;
+   // Coherent inherited dry bar patches, with deliberate bare breaks. Density is bounded by real fit.
+   const auto Cell=Mix64(Seed^std::uint64_t(std::uint32_t(int(std::floor(X/8.))))^(std::uint64_t(std::uint32_t(int(std::floor(Y/8.))))<<32)^0x42414e4b445550ull);
+   const double Cluster=Rand01(Cell);if(Cluster<.16)continue;
+   W.Gravel=(.68+.30*Cluster)*(1.-.40*Nearest/6.);
+  }else{const auto C=habitat(X,Y);W=DryBankOpportunity(C,Rand01(H^43),Rand01(H^47));}
   if(W.Gravel<=.04&&W.LowStone<=.04&&W.ReliefStone<=.04)continue;++out.Habitat;
   for(std::size_t j=0;j<Sorted.size();++j){
    const std::size_t FormIndex=(std::size_t(H%Count)+j)%Count;const auto& F=*Sorted[FormIndex];
@@ -50,7 +62,7 @@ DryPlan PlanDryTile(std::uint64_t Seed,int TX,int TY,const std::vector<Qualified
     ++out.ClearanceRejected;continue;
    }
    if(std::any_of(out.Seats.begin(),out.Seats.end(),[&](const DryPlacement&P){return std::hypot(X-P.X,Y-P.Y)<Radius+P.Radius;})){++out.ClearanceRejected;continue;}
-   const double Yaw=Rand01(H^61)*6.283185307179586;
+   const double Yaw=shoreArt?BankYaw+(Rand01(H^61)-.5)*.8:Rand01(H^61)*6.283185307179586;
    const auto SmallClear=[&](double A,double B){return clear(A,B,.04);};
    RockSeat Fit;ThinSheetSeat Sheet;
    if(F.OpenSheetReview){

@@ -9,7 +9,7 @@ class UPrimitiveComponent;class UStaticMeshComponent;
 namespace WildwoodStudio::RiverSuccession {
 struct FStudioRiverDryOwner{
  using FTileMap=TMap<FIntPoint,TUniquePtr<ForestArt::FNativeTile>>;
- bool Active=false,Failed=false;
+ bool Active=false,Failed=false,ShoreArt=false;
  bool Begin(AActor& Owner,bool NativeCC0);
  void Remember(FIntPoint Key,bool Canopy,const ForestArt::TilePlan& Plan);
  void Forget(AActor& Owner,FIntPoint Key,bool Canopy);
