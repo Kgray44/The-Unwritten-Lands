@@ -37,6 +37,8 @@ inline constexpr TCHAR HanamiMeadowSurfaceMaster[]=TEXT("/Game/Foundry/StudioTer
 inline constexpr TCHAR HanamiLitterCoatMaster[]=TEXT("/Game/Foundry/StudioTerrain/HanamiLitterCoat/M_HanamiLitterCoat.M_HanamiLitterCoat");
 inline int32 HanamiLitterCoatArm(const TCHAR* Args){
     if(!HanamiPreview02Scope()||!FApp::IsUnattended()||!HanamiPreview02GroupedScope())return -1;
+    const auto Composite=HanamiPreview02CompositeArm();
+    if(Composite!=HanamiPreview02::WorldCompositeArm::Off)return Composite==HanamiPreview02::WorldCompositeArm::Candidate?1:0;
     static const int32 Arm=[Args](){FString V;if(!FParse::Value(Args,TEXT("StudioHanamiPreview02LitterCoat="),V))return -1;
         return V==TEXT("control")?0:V==TEXT("candidate")?1:-1;}();return Arm;
 }

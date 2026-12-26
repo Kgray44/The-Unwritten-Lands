@@ -54,7 +54,7 @@ struct FOwner {
         const auto* Form=Verdant::Arbor::Litter::Find(Code);return Form&&Footprints::RasterDisc(PX,PY,Form->RadiusM*Scale.X,Cells,Clip);
     }
     bool Begin(const PaletteMap& palette){
-        FString arm;if(HanamiPreview02Scope())arm=HanamiPreview02Has(HanamiPreview02::DenseDryLitter)?TEXT("candidate"):TEXT("control");
+        FString arm;if(HanamiPreview02Scope())arm=HanamiPreview02CompositeArm()==HanamiPreview02::WorldCompositeArm::Candidate?TEXT("oriented"):HanamiPreview02Has(HanamiPreview02::DenseDryLitter)?TEXT("candidate"):TEXT("control");
         else if(!FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiDenseLitter="),arm))return !FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiDenseLitter"));
         Witness=true;Complete=arm==TEXT("control");Oriented=arm==TEXT("oriented");Active=arm==TEXT("candidate")||Oriented;if(!Active)return Complete;
         for(const auto& source:Sources){

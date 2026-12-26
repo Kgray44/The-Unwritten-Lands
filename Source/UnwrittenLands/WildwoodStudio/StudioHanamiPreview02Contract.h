@@ -15,6 +15,14 @@ constexpr Mask Admit(const Request& r){
  if(r.Profile==Owner&&!r.Unattended&&r.Requested==Composed&&r.ActualReviewed)return Composed;
  return Off;
 }
+// Future combined visual fixture: never a release/owner mask. The
+// separately verified fixture review must attest the three independent trials.
+enum class WorldCompositeArm:unsigned {Off,Reference,Candidate};
+constexpr bool AdmitWorldComposite(WorldCompositeArm arm,Mask mask,bool fixture,bool unattended,bool exactReview,bool separateDiagnostics){
+ if(arm==WorldCompositeArm::Off)return false;
+ return fixture&&unattended&&exactReview&&separateDiagnostics&&
+  ((arm==WorldCompositeArm::Reference&&mask==Transformation)||(arm==WorldCompositeArm::Candidate&&mask==GroundGuildCandidate));
+}
 constexpr bool Has(Mask m,Feature f){return (m&f)!=0;}
 constexpr bool UsesMeso(Mask m){return Has(m,PhysicalRelief)&&!Has(m,ForestHummocks);}
 // One floor construction owner per due update. Unscheduled tile ticks
