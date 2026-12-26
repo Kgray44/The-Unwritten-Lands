@@ -79,8 +79,17 @@ def station_projection(d,refs,src,alpha):
         keep=a[valid[ord]];xy=keep[:,:,:2]@basis+[px,py]
         for P,UV in zip(xy,keep[:,:,3:5]):mark(mask,P,UV,alpha,origin)
     ij=(np.arange(size)+.5)*STEP-6.
-    dist2=ij[:,None]**2+ij[None,:]**2
-    return {f"masked_source_union_within_{r}m_m2":float(np.count_nonzero(mask&(dist2<=r*r))*STEP*STEP) for r in (2,4,6)}
+    # Integrate exact circular pixel-center samples a row at a time;
+    # avoid a 288MB temporary distance grid when reviewing 1600p native output.
+    result={}
+    for r in (2,4,6):
+        count=0
+        for j in np.flatnonzero(np.abs(ij)<=r):
+            half=math.sqrt(max(0.,r*r-ij[j]*ij[j]))
+            lo=np.searchsorted(ij,-half,side="left");hi=np.searchsorted(ij,half,side="right")
+            count+=int(np.count_nonzero(mask[j,lo:hi]))
+        result[f"masked_source_union_within_{r}m_m2"]=count*STEP*STEP
+    return result
 def main():
     p=argparse.ArgumentParser();p.add_argument("--log",type=Path,required=True);p.add_argument("--log-sha",required=True);p.add_argument("--saved",type=Path,required=True);p.add_argument("--raw",type=Path,required=True);p.add_argument("--alpha",type=Path,required=True);p.add_argument("--out",type=Path,required=True);a=p.parse_args()
     require(sha(a.log)==a.log_sha and sha(a.alpha)==ALPHA and not a.out.exists(),"exact actual log/source/new output")

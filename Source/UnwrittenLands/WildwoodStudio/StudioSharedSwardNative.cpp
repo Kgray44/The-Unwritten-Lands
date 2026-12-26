@@ -5,6 +5,9 @@
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/Texture2D.h"
+#include "Engine/World.h"
+#include "Materials/MaterialParameterCollection.h"
+#include "Materials/MaterialParameterCollectionInstance.h"
 #include "EngineGlobals.h"
 #include "GameFramework/Actor.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -250,8 +253,13 @@ void FStudioSharedSward::Advance(AActor& Owner,UPrimitiveComponent& Surface,cons
         return;
     }
 }
-bool FStudioSharedSward::Witness(const FVector2D& LocalM,int32 Station,bool Field)const{
+bool FStudioSharedSward::Witness(UWorld* World,const FVector2D& WindOwner,const FVector2D& LocalM,int32 Station,bool Field)const{
     if(!State)return true;const auto& S=*State;if(S.Failed||S.Dirty)return false;
+    auto* WindCollection=FindObject<UMaterialParameterCollection>(nullptr,TEXT("/Game/Foundry/RuntimeFoliage/LivingGround/MPC_LivingGroundWind.MPC_LivingGroundWind"));
+    auto* WindLive=World&&WindCollection?World->GetParameterCollectionInstance(WindCollection):nullptr;FLinearColor ActualWind;
+    if(!WindLive||!WindLive->GetVectorParameterValue(FName(TEXT("WindVelocity")),ActualWind)||FVector2D::Distance(WindOwner,FVector2D(ActualWind.R,ActualWind.G))>.00001)return false;
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_SHARED_SWARD_WIND field=%d station=%d frame=%llu owner_mps=%.9f,%.9f actual_mpc_mps=%.9f,%.9f actual_live_owner=1 optical=0"),int32(Field),Station,GFrameCounter,WindOwner.X,WindOwner.Y,double(ActualWind.R),double(ActualWind.G));
+
     unsigned Units=0,Roots=0,Triangles=0,NearUnits=0,NearRoots=0;
     for(unsigned V=0;V<2;++V){
         const auto* Group=S.Groups[V].Get();int32 Index=0;

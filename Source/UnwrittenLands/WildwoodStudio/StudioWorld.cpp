@@ -2467,7 +2467,7 @@ bool AIsland::StudioMixedWalkWitness(const FVector2D& LocalM,int32 SampleIndex) 
         if(DenseTile)for(const auto& Weak:DenseTile->Groups){const auto* Group=Weak.Get();if(!Group||!Group->IsRegistered()||!Group->GetStaticMesh())return false;DenseActual+=unsigned(Group->GetInstanceCount());}
         if(DenseTile&&DenseActual!=DenseTile->Count)return false;
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW02_SURVEY station=%d field_survey=%d candidate=%d local_m=%.6f,%.6f field_roots_within6m=%d field_ids=%016llx nearest_cm=%.6f dense_center_actual=%u dense_center_ids=%016llx physical=1 visible_claim=0"),SampleIndex,int32(FieldSurvey),int32(Candidate),LocalM.X,LocalM.Y,FieldRoots,FieldIds,FieldRoots?ClosestCm:-1.,DenseActual,DenseTile?DenseTile->Digest:uint64(0));
-        if(!Run.SharedSward.Witness(LocalM,SampleIndex,FieldSurvey))return false;
+        if(!Run.SharedSward.Witness(GetWorld(),WindAt(GetWorld()->GetTimeSeconds()),LocalM,SampleIndex,FieldSurvey))return false;
         if(!Candidate&&(FieldRoots||DenseActual))return false;
         if(Candidate&&FieldSurvey&&SampleIndex==2&&!FieldRoots)return false;
         if(Candidate&&!FieldSurvey&&SampleIndex==0&&!DenseActual)return false;
