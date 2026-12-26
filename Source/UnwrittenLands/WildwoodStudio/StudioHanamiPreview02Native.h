@@ -58,6 +58,12 @@ inline int32 HanamiPreview02PassageArm(){
     if(!HanamiPreview02RichMapComposite()||!FApp::IsUnattended())return 0;
     static const int32 Arm=[](){FString V;if(!FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPreview02Passage="),V))return 0;return V==TEXT("reference")?1:V==TEXT("candidate")?2:0;}();return Arm;
 }
+// Separate same-calibrated-radiance spectrum comparison; no owner/default
+// change, no new camera/exposure or material control.
+inline int32 HanamiPreview02CompositeSpectrumArm(){
+    if(!HanamiPreview02RichMapComposite()||!FApp::IsUnattended()||!FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02CompositeCalibrated")))return 0;
+    static const int32 Arm=[](){FString V;if(!FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPreview02CompositeSpectrum="),V))return 0;return V==TEXT("reference")?1:V==TEXT("solar")?2:0;}();return Arm;
+}
 inline int32 HanamiPreview02WoodlandMapArm(){
     if(HanamiPreview04Owner())return 2;
     if(!HanamiPreview02RichVisual()||!HanamiPreview02MappedWoodlandScope()||!FApp::IsUnattended())return 0;
