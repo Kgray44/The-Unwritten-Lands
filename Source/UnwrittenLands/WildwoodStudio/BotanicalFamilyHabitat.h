@@ -8,7 +8,7 @@
 namespace WildwoodStudio::BotanicalFamily {
 enum class Family : unsigned { Bracken,Hazel,Oak,Willow,Ginkgo };
 enum class Guild : unsigned { SingleFrond,LowWoody,Midstory,Canopy,RiparianWoody };
-enum class Motion : unsigned { None,LeafContextOnly,ProgressiveFrond,IndependentWood };
+enum class Motion : unsigned { None,LeafContextOnly,ProgressiveFrond,IndependentWood,VisibleArticulatedFrond };
 struct Form {Family Kind;unsigned Variant;Guild Role;unsigned BoneCount;double RefWidth,RefDepth,RefHeight;};
 // Actual original native metadata REFERENCE bounds (m), not assembled native
 // geometry or clearance. A future renderer/physical certificate supplies those.
@@ -50,11 +50,15 @@ inline bool SiteValid(const Site& s){
     std::isfinite(s.DrainageDistance)&&s.DrainageDistance>=0.;
 }
 inline const Form* Find(Family f,unsigned v){for(const auto& x:Forms)if(x.Kind==f&&x.Variant==v)return &x;return nullptr;}
-inline bool SourceQualified(const Form& f,const Certificate& c){
+inline bool SourceIdentityQualified(const Form& f,const Certificate& c){
  if(c.Kind!=f.Kind||c.Variant!=f.Variant||c.Bones!=f.BoneCount||!c.ExactSource||!c.FreshGraph||!c.ActualProvider||
     !c.ActualAssembledBounds||!c.RootSourceEnvelope||!c.ActualTestFloor||!c.PrivateReviewed)return false;
  if(!std::isfinite(c.NativeWidth)||!std::isfinite(c.NativeDepth)||!std::isfinite(c.NativeHeight)||!std::isfinite(c.RootReserve)||
     c.NativeWidth<=0.||c.NativeDepth<=0.||c.NativeHeight<=0.||c.RootReserve<=0.)return false;
+ return true;
+}
+inline bool SourceQualified(const Form& f,const Certificate& c){
+ if(!SourceIdentityQualified(f,c))return false;
  // Leaf-context-only optical motion is not woody branch geometry proof.
  if(f.Role==Guild::SingleFrond)return c.VisibleMotion==Motion::ProgressiveFrond&&c.NoCollisionNoNav;
  return c.VisibleMotion==Motion::IndependentWood&&c.CollisionAgreesWithWood;
