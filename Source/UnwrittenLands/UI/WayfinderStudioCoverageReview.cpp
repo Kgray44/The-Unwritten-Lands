@@ -437,6 +437,8 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
                     if(WildwoodStudio::HanamiPreview02GroupPhase()!=WildwoodStudio::HanamiPreview02::GroupPhase::Done)return true;
                     if(FParse::Param(Args,TEXT("StudioHanamiPreview02OpticalTriage"))){
                         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW02_OPTICAL_TRIAGE_PASS mask=%u single_world=1 forest_field=1 new_long_claim=0 new_geo_claim=0 owner_activation=0 release=0"),WildwoodStudio::HanamiPreview02Mask());
+                    }else if(FParse::Param(Args,TEXT("StudioHanamiPreview02LandscapeGeoTriage"))){
+                        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LANDSCAPE_GEO_TRIAGE_PASS mask=%u single_world=1 geography_forest_field=1 new_long_claim=0 new_full_group_claim=0 same_camera_claim=0 owner_activation=0 release=0"),WildwoodStudio::HanamiPreview02Mask());
                     }else if(FParse::Param(Args,TEXT("StudioHanamiPreview02GeoTriage"))){
                         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW02_GEO_TRIAGE_PASS mask=%u single_world=1 geography_forest_field=1 new_long_claim=0 owner_activation=0 release=0"),WildwoodStudio::HanamiPreview02Mask());
                     }else{
