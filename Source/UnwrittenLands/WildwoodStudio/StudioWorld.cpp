@@ -1867,16 +1867,72 @@ bool AIsland::StudioMixedWalkPlans(TArray<FStudioMixedWalkRoute>& Out) const
             return GroundLightAt(P.X,P.Y,Sample(P.X,P.Y),Run.Crowns,Canopies,Midstories);
         };
         MW::Point BestStart{},BestMiddle{},BestOpen{};double BestScore=-1.;int32 Tried=0,MarginRejected=0;
+        const bool FieldOnly=WildwoodStudio::StudioOpenFieldOnlyScope();
+        if(FieldOnly){
+
+        // Fixed signed angles and physical path lengths, ranked before optical
+        // rendering; root/plant population flags cannot choose a nicer camera.
+        for(int32 Radius:{0,4,8})for(int32 AngleIndex=0;AngleIndex<16;++AngleIndex){
+            if(Radius==0&&AngleIndex>0)continue;
+            const double Angle=2.*PI*AngleIndex/16.,DX=FMath::Cos(Angle),DY=FMath::Sin(Angle);
+            const MW::Point Open{Walk.Meadow.X+Radius*DX,Walk.Meadow.Y+Radius*DY};
+            const auto OpenSite=Sample(Open.X,Open.Y);if(!Habitat(Open).Dry||OpenSite.Exposure<.48)continue;
+            const double EndLight=LightAt(Open);if(EndLight<.82||!WildwoodStudio::HanamiSpringHabitat::Meadow(OpenSite,EndLight))continue;
+            int32 OpenSamples=0;
+            for(double OY:{-1.,0.,1.})for(double OX:{-1.,0.,1.}){
+                const MW::Point Probe{Open.X+OX,Open.Y+OY};const auto ProbeSite=Sample(Probe.X,Probe.Y);
+                if(WildwoodStudio::HanamiMeadowEcotone::OpenOpportunity(ProbeSite,LightAt(Probe),.5)>=WildwoodStudio::HanamiMeadowEcotone::OpenMinimumOpportunity)++OpenSamples;
+            }
+            if(OpenSamples<5)continue;
+            for(int32 Direction=0;Direction<16;++Direction){
+                const double Theta=2.*PI*Direction/16.,VX=FMath::Cos(Theta),VY=FMath::Sin(Theta);
+                const MW::Point Start{Open.X-16.*VX,Open.Y-16.*VY},Middle{Open.X-8.*VX,Open.Y-8.*VY};
+                if(!Habitat(Start).Dry||!Habitat(Middle).Dry)continue;
+                const double BeginLight=LightAt(Start),MiddleLight=LightAt(Middle);
+                if(BeginLight>.77||EndLight-BeginLight<.16||MiddleLight<BeginLight-.06||MiddleLight>EndLight+.06)continue;
+                ++Tried;if(!Edge(Start,Middle)||!Edge(Middle,Open))continue;
+                const double Score=EndLight-BeginLight-.01*Radius;
+                if(Score>BestScore){BestScore=Score;BestStart=Start;BestMiddle=Middle;BestOpen=Open;}
+            }
+        }
+        if(BestScore<0.){UE_LOG(LogTemp,Warning,TEXT("STUDIO_HANAMI_OPEN_MEADOW_ROUTE_HOLD candidates=%d dry_reject=%u height_reject=%u side_reject=%u obstacle_reject=%u"),Tried,DryReject,HeightReject,SideReject,ObstacleReject);return false;}
+
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_OPEN_FIELD_ONLY_PLAN verified_candidate_corridors=%d open_anchor_m=%.6f,%.6f cherry_margin_claim=0 native_residency_pending=1 release=0"),Tried,BestOpen.X,BestOpen.Y);
+        }else{
+
         // Search actual planned Yoshino roots around the authored Meadow.
         // Real source placement, not a generic canopy-opacity surrogate.
         struct FMarginRoot{uint64 Id;MW::Point Point;double Distance;};
         TArray<FMarginRoot> Roots;TSet<uint64> RootIds;
-        const auto MeadowCell=TileAt(FVector2D(Walk.Meadow.X,Walk.Meadow.Y));
-        for(int32 TY=-5;TY<=5;++TY)for(int32 TX=-5;TX<=5;++TX)
-            for(const auto& Art:At(MeadowCell+FIntPoint(TX,TY),true))if(Art.Kind==Role::Yoshino&&!RootIds.Contains(Art.Id)){
+        // Scan true mapped districts across the whole bounded physical world.
+        // Cheap mapped-site prefilter first; this ranks search effort only,
+        // never changes any ecology or physical acceptance.
+        struct FFrontierTile{FIntPoint Key;double Score;};TArray<FFrontierTile> Frontier;
+        for(int32 TY=-16;TY<16;++TY)for(int32 TX=-16;TX<16;++TX){
+            double CherryShare=0.,OpenHint=0.;
+            for(double OY:{2.,8.,14.})for(double OX:{2.,8.,14.}){
+                const auto H=Sample(TX*16.+OX,TY*16.+OY);
+                if(!H.Valid||H.Wet||H.Channel)continue;
+                CherryShare=FMath::Max(CherryShare,H.Biome.YoshinoShare);
+                if(H.Slope<.32&&H.RockPotential<.70&&H.Exposure>=.48)OpenHint=FMath::Max(OpenHint,H.Exposure*(1.-H.CanopyPotential));
+            }
+            if(CherryShare<=0.)continue;
+            for(double D:{-24.,24.})for(bool EastWest:{true,false}){
+                const auto H=Sample(TX*16.+8.+(EastWest?D:0.),TY*16.+8.+(EastWest?0.:D));
+                if(H.Valid&&!H.Wet&&!H.Channel&&H.Slope<.32&&H.RockPotential<.70&&H.Exposure>=.48)OpenHint=FMath::Max(OpenHint,H.Exposure*(1.-H.CanopyPotential));
+            }
+            const double Distance=MW::Distance({Walk.Meadow.X,Walk.Meadow.Y},{TX*16.+8.,TY*16.+8.});
+            Frontier.Add({FIntPoint(TX,TY),2.*OpenHint+.1*CherryShare-.0002*Distance});
+        }
+        Frontier.Sort([](const FFrontierTile&A,const FFrontierTile&B){return A.Score==B.Score?(A.Key.Y==B.Key.Y?A.Key.X<B.Key.X:A.Key.Y<B.Key.Y):A.Score>B.Score;});
+        const int32 FrontierLimit=FMath::Min(196,Frontier.Num());
+        for(int32 TileIndex=0;TileIndex<FrontierLimit;++TileIndex)
+            for(const auto& Art:At(Frontier[TileIndex].Key,true))if(Art.Kind==Role::Yoshino&&!RootIds.Contains(Art.Id)){
                 RootIds.Add(Art.Id);Roots.Add({Art.Id,{Art.X,Art.Y},MW::Distance({Walk.Meadow.X,Walk.Meadow.Y},{Art.X,Art.Y})});
             }
-        Roots.Sort([](const FMarginRoot&A,const FMarginRoot&B){return A.Distance==B.Distance?A.Id<B.Id:A.Distance<B.Distance;});
+        // Preserve the ranked mapped frontier order rather than rediscovering
+        // only the previously failed four nearest cherries at the old field.
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_OPEN_MEADOW_FRONTIER map_tiles=%d tested_tiles=%d actual_source_roots=%d source_only=1 release=0"),Frontier.Num(),FrontierLimit,Roots.Num());
         const auto MixedMargin=[&](MW::Point P){
             const auto Cell=TileAt(FVector2D(P.X,P.Y));bool Cherry=false,Other=false;
             for(int32 CY=-2;CY<=2;++CY)for(int32 CX=-2;CX<=2;++CX)for(const auto& Art:At(Cell+FIntPoint(CX,CY),true)){
@@ -1885,7 +1941,7 @@ bool AIsland::StudioMixedWalkPlans(TArray<FStudioMixedWalkRoute>& Out) const
             }
             return Cherry&&Other;
         };
-        const int32 Limit=FMath::Min(32,Roots.Num());
+        const int32 Limit=FMath::Min(128,Roots.Num());
         for(int32 R=0;R<Limit;++R)for(int32 Direction=0;Direction<16;++Direction){
             const double Theta=2.*PI*Direction/16.,VX=FMath::Cos(Theta),VY=FMath::Sin(Theta);
             const auto& Root=Roots[R].Point;
@@ -1907,6 +1963,7 @@ bool AIsland::StudioMixedWalkPlans(TArray<FStudioMixedWalkRoute>& Out) const
         }
         if(BestScore<0.){UE_LOG(LogTemp,Warning,TEXT("STUDIO_HANAMI_OPEN_MEADOW_ROUTE_HOLD actual_source_roots=%d tested_roots=%d mixed_margin_reject=%d candidates=%d dry_reject=%u height_reject=%u side_reject=%u obstacle_reject=%u"),Roots.Num(),Limit,MarginRejected,Tried,DryReject,HeightReject,SideReject,ObstacleReject);return false;}
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_OPEN_MEADOW_MARGIN_PLAN actual_source_roots=%d tested_roots=%d verified_candidate_corridors=%d mixed_source_near=1 source_distance_limit_m=14.25 open_anchor_m=%.6f,%.6f native_residency_pending=1 release=0"),Roots.Num(),Limit,Tried,BestOpen.X,BestOpen.Y);
+        }
         FStudioMixedWalkRoute Route;for(const auto& P:{BestStart,BestMiddle,BestOpen,BestMiddle,BestStart}){
             const auto H=Sample(P.X,P.Y);const double L=LightAt(P);
             UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_OPEN_MEADOW_PLAN index=%d local_m=%.6f,%.6f planned_crown_light=%.6f exposure=%.6f moisture=%.6f height_m=%.6f dry=1 actual_optical_lux=0"),Route.Points.Num(),P.X,P.Y,L,H.Exposure,H.Moisture,H.HeightM);
