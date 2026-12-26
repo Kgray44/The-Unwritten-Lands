@@ -738,7 +738,7 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
             StockDigest^=WildwoodStudio::ForestArt::Mix(Actual.Id);++StockCount;
         }
         if(StockCount+FieldCount+RecoveryCount+HorizonCount!=Tile->Instances||HorizonCount!=Plan.HorizonRoots||FieldCount!=Plan.HanamiFieldRoots||RecoveryCount!=Plan.HabitatRecoveryRoots)return RejectStock();
-        if(WildwoodStudio::HanamiPreview02HorizonCandidate())UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW02_BASE_STOCK tile=%d,%d canopy=%d ordinary_sward=%u baseline_ids=%016llx field=%u total=%u actual_native=1 recovery=%u horizon=%u"),Key.X,Key.Y,int32(Canopy),StockCount,StockDigest,FieldCount,Tile->Instances,RecoveryCount,HorizonCount);
+        if(WildwoodStudio::HanamiPreview02HorizonCandidate()){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW02_BASE_STOCK tile=%d,%d canopy=%d ordinary_sward=%u baseline_ids=%016llx field=%u total=%u actual_native=1 recovery=%u horizon=%u"),Key.X,Key.Y,int32(Canopy),StockCount,StockDigest,FieldCount,Tile->Instances,RecoveryCount,HorizonCount);}
         else if(Run.Crowns.HanamiGroundGuildRecovery){
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW02_BASE_STOCK tile=%d,%d canopy=%d ordinary_sward=%u baseline_ids=%016llx field=%u total=%u actual_native=1 recovery=%u"),Key.X,Key.Y,int32(Canopy),StockCount,StockDigest,FieldCount,Tile->Instances,RecoveryCount);
         }else{
