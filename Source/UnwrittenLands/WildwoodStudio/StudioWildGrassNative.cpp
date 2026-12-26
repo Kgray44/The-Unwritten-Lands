@@ -67,7 +67,9 @@ bool FStudioWildGrass::Begin(AActor& Owner,bool ExplicitArt){
   if(PNConnectedBladeApproved::SealCount!=36||!Exact(Dir/TEXT("StudioPNConnectedBladeTrialReceipt.json"),PNConnectedBladeApproved::ReceiptSHA1))return false;
   for(unsigned J=0;J<PNConnectedBladeApproved::SealCount;++J){const auto& Z=PNConnectedBladeApproved::Seals[J];if(!Z.File||!Exact(FPaths::ProjectDir()/Z.File,Z.SHA1))return false;}
   const auto Native=PNConnectedBladeApproved::Sources();if(Native.size()!=14)return false;
-  for(const auto& V:Native){auto* Art=LoadObject<UStaticMesh>(nullptr,V.Mesh);if(!PN::Valid(V.Seat)||!Art||Art->GetPathName()!=V.Mesh||Art->IsCompiling()||!Art->HasValidRenderData(true)||Art->IsNaniteEnabled()||Art->GetNumLODs()!=1||unsigned(Art->GetNumTriangles(0))!=V.Seat.Triangles||Art->GetStaticMaterials().Num()!=1||!Art->GetMaterial(0)||Art->GetMaterial(0)->GetPathName()!=V.Material)return false;
+  for(const auto& V:Native){auto* Art=LoadObject<UStaticMesh>(nullptr,V.Mesh);
+   if(Art&&Art->IsCompiling()){TStrongObjectPtr<UStaticMesh> Keep(Art);TArray<UStaticMesh*> Work={Art};FStaticMeshCompilingManager::Get().FinishCompilation(Work);}
+   if(!PN::Valid(V.Seat)||!Art||Art->GetPathName()!=V.Mesh||Art->IsCompiling()||!Art->HasValidRenderData(true)||Art->IsNaniteEnabled()||Art->GetNumLODs()!=1||unsigned(Art->GetNumTriangles(0))!=V.Seat.Triangles||Art->GetStaticMaterials().Num()!=1||!Art->GetMaterial(0)||Art->GetMaterial(0)->GetPathName()!=V.Material)return false;
    W::Source S0;S0.Data.Id=V.Seat.Id;S0.Data.NativeTriangles=V.Seat.Triangles;S0.Data.Roots.assign(V.Seat.Bottom.begin(),V.Seat.Bottom.end());S0.Emergence.assign(V.Seat.Emergence.begin(),V.Seat.Emergence.end());S0.Fallback=V.Seat.Triangles;
    Next->Meshes.Emplace(Art);Next->PNMaterials.Emplace(Art->GetMaterial(0));Next->PNSources.push_back(V.Seat);Next->Sources.push_back(MoveTemp(S0));
    UE_LOG(LogTemp,Display,TEXT("STUDIO_PN_CONNECTED_SOURCE mesh=%s actual_tri=%u native_scale=1 exact_root_endpoints=2 native_source_receipt=1 gpu_root_wind_pending=1"),V.Mesh,V.Seat.Triangles);
