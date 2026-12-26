@@ -637,7 +637,7 @@ void SWayfinderMenu::Compose()
         // zero child scale (Slate text layout ensure). Reserve actual columns
         // and keep provenance text readable without layout scaling.
         const bool MaterialRow=Page==EFieldPage::MaterialPractice;
-        const bool HanamiOwnerRow=Page==EFieldPage::Valleys&&WildwoodStudio::HanamiPreview04Owner()&&Row.Label==TEXT("Hanami");
+        const bool HanamiOwnerRow=Page==EFieldPage::Valleys&&WildwoodStudio::HanamiReviewedOwner()&&Row.Label==TEXT("Hanami");
         const TSharedRef<SWidget> Label=SAssignNew(Name, STextBlock).Font(Type(HanamiOwnerRow ? "Bold" : "Regular",MaterialRow ? 15 : 18))
             .Text(FText::FromString(Row.Label)).ColorAndOpacity(Row.Execute ? Ivory : Muted)
             .WrapTextAt(MaterialRow ? 192.f : 0.f).AutoWrapText(HanamiOwnerRow).ToolTipText(FText::FromString(Row.Label));

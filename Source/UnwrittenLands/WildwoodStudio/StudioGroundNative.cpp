@@ -253,7 +253,7 @@ UMaterialInterface* GroundMaterial()
         for(const TCHAR* Flag:{TEXT("StudioDirectKeyWitness"),TEXT("StudioHighlightContrastWitness"),TEXT("StudioTransportSequence"),TEXT("StudioSlopePockets"),TEXT("StudioSlopeShelves")})if(FParse::Param(Args,Flag))return nullptr;
         for(const TCHAR* Flag:{TEXT("RenderOffscreen"),TEXT("WildwoodStudioProject"),TEXT("SaveToUserDir"),TEXT("WaymarkTest"),TEXT("WildwoodStudioCoverage")})if(!FParse::Param(Args,Flag))return nullptr;
     }
-    if(FParse::Param(Args,TEXT("StudioHanamiPreview02LeafColorTransfer"))&&(!HanamiLeafColor::Requested()||!bSpringFloor||MappedPigmentArm!=1||!HanamiLeafColor::VerifyPrivate()))return nullptr;
+    if((HanamiLeafColor::Requested()||FParse::Param(Args,TEXT("StudioHanamiPreview02LeafColorTransfer")))&&(!HanamiLeafColor::Requested()||!bSpringFloor||MappedPigmentArm!=1||!HanamiLeafColor::VerifyPrivate()))return nullptr;
     if(FParse::Param(Args,TEXT("StudioHanamiPreview02ArtOpenSubstrate"))&&(!HanamiArtOpenSubstrateNative::Requested()||!bSpringFloor||MappedPigmentArm!=1||!HanamiArtOpenSubstrateNative::VerifyPrivate()))return nullptr;
     if(FParse::Param(Args,TEXT("StudioHanamiPreview02LivingSurfaceRoles"))&&(!HanamiArtOpenSubstrateNative::LivingRequested()||!bSpringFloor||MappedPigmentArm!=1||!HanamiArtOpenSubstrateNative::VerifyLivingPrivate()))return nullptr;
     if(HanamiPreview02PetalDepositUndercoat()&&(!bSpringFloor||MappedPigmentArm!=1||!HanamiPetalDeposit::VerifyPrivate()))return nullptr;

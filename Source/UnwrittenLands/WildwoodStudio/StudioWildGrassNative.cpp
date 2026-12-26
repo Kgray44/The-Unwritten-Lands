@@ -1,4 +1,5 @@
 #include "StudioWildGrassNative.h"
+#include "StudioHanamiPreview02Native.h"
 #include "HanamiWildGrassPlan.h"
 #include "HanamiArtFarGrassStock.h"
 #include "VendorGrassTallSources.h"
@@ -52,12 +53,12 @@ FStudioWildGrass::FStudioWildGrass()=default;FStudioWildGrass::~FStudioWildGrass
 bool FStudioWildGrass::Begin(AActor& Owner,bool ExplicitArt){
  if(!ExplicitArt)return true;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
- if(!Owner.HasAuthority()||!FParse::Param(FCommandLine::Get(),TEXT("unattended"))||!FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")))return false;
- FString Dir;if(!FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir)||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-ArtOverhaul-")))return false;
+ if(!Owner.HasAuthority()||(!HanamiPreview05Owner()&&(!FParse::Param(FCommandLine::Get(),TEXT("unattended"))||!FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen")))))return false;
+ FString Dir;if(!FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir)||(!HanamiPreview05Owner()&&!FPaths::GetCleanFilename(Dir).Contains(TEXT("-ArtOverhaul-"))))return false;
  using namespace VendorGrassTallApproved;
  if(SealCount!=20||!Exact(Dir/TEXT("StudioVendorGrassTallTrialReceipt.json"),ReceiptSHA1))return false;
  for(unsigned I=0;I<SealCount;++I)if(!Seals[I].File||!FString(Seals[I].File).StartsWith(TEXT("Content/NaniteFoliageGrass/"))||!Exact(FPaths::ProjectDir()/Seals[I].File,Seals[I].SHA1))return false;
- auto Data=Sources();if(Data.size()!=6)return false;auto Next=MakeUnique<FState>();Next->SettledPrefix=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiWildGrassSettledPrefix"));UMaterialInterface* Original=nullptr;
+ auto Data=Sources();if(Data.size()!=6)return false;auto Next=MakeUnique<FState>();Next->SettledPrefix=HanamiPreview05Owner()||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiWildGrassSettledPrefix"));UMaterialInterface* Original=nullptr;
  for(const auto& S:Data){auto* Art=LoadObject<UStaticMesh>(nullptr,S.Native.Mesh);W::Source Src{S.Native.Data,S.Emergence,S.Native.FallbackTriangles};
   if(Art&&Art->IsCompiling()){TStrongObjectPtr<UStaticMesh> Keep(Art);TArray<UStaticMesh*> Work={Art};FStaticMeshCompilingManager::Get().FinishCompilation(Work);}
   if(!W::Valid(Src)||!Art||Art->GetPathName()!=S.Native.Mesh||Art->IsCompiling()||!Art->HasValidRenderData(true)||Art->bAllowCPUAccess||!Art->IsNaniteEnabled()||unsigned(Art->GetNumTriangles(0))!=Src.Fallback||Art->GetStaticMaterials().Num()!=1||!Art->GetMaterial(0)||Art->GetMaterial(0)->GetPathName()!=S.Native.Material||!Art->GetBoundingBox().GetSize().Equals(FVector(Src.Data.NativeWidthM*100.,Src.Data.NativeDepthM*100.,Src.Data.NativeHeightM*100.),.1))return false;
@@ -79,11 +80,11 @@ bool FStudioWildGrass::Begin(AActor& Owner,bool ExplicitArt){
    UE_LOG(LogTemp,Display,TEXT("STUDIO_LOW_SWARD_SOURCE mesh=%s height_m=%.6f roots=%u projection_m2=%.6f source_tri=%u fallback_tri=%u exact_connected_emergence=1 native_scale=1 optical=0"),S.Mesh,S.Data.NativeHeightM,unsigned(S.Data.Roots.size()),S.Data.ProjectedUnionM2,S.Data.NativeTriangles,S.FallbackTriangles);
   }
  }
- Next->TallSources=Next->Sources;Next->HighOpenArea=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiWildGrassHighArea"));Next->FarGrass=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiWildGrassFar"));Next->ConnectedInfill=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPNConnectedInfill"));
+ Next->TallSources=Next->Sources;Next->HighOpenArea=HanamiPreview05Owner()||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiWildGrassHighArea"));Next->FarGrass=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiWildGrassFar"));Next->ConnectedInfill=HanamiPreview05Owner()||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPNConnectedInfill"));
  if(Next->FarGrass&&(!Next->HighOpenArea||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-FarGrass-"))))return false;
- if(Next->HighOpenArea&&(!Next->ConnectedInfill||!Next->SettledPrefix||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-OpenArea-"))))return false;
+ if(Next->HighOpenArea&&(!Next->ConnectedInfill||!Next->SettledPrefix||(!HanamiPreview05Owner()&&!FPaths::GetCleanFilename(Dir).Contains(TEXT("-OpenArea-")))))return false;
  if(Next->ConnectedInfill){
-  if(!Next->SettledPrefix||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-PNInfill-")))return false;
+  if(!Next->SettledPrefix||(!HanamiPreview05Owner()&&!FPaths::GetCleanFilename(Dir).Contains(TEXT("-PNInfill-"))))return false;
   using namespace PNConnectedBladeApproved;
   if(PNConnectedBladeApproved::SealCount!=36||!Exact(Dir/TEXT("StudioPNConnectedBladeTrialReceipt.json"),PNConnectedBladeApproved::ReceiptSHA1))return false;
   for(unsigned J=0;J<PNConnectedBladeApproved::SealCount;++J){const auto& Z=PNConnectedBladeApproved::Seals[J];if(!Z.File||!Exact(FPaths::ProjectDir()/Z.File,Z.SHA1))return false;}
