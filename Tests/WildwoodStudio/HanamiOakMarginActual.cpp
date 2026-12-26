@@ -97,12 +97,12 @@ int main(){
             if(N){Opportunity+=N;Ranked.push_back({N,{X,Y}});}
         }
         std::sort(Ranked.begin(),Ranked.end(),[](const auto& L,const auto& R0){return L.first!=R0.first?L.first>R0.first:L.second<R0.second;});
-        unsigned Checked=0,Accepted=0,Habitat=0,Rejected=0,Original=0,Physical=0,TooClose=0,TooFar=0;std::map<std::uint64_t,A::Placement> Roots;
+        unsigned Checked=0,Accepted=0,Habitat=0,Rejected=0,Original=0,PhysicalChecked=0,TooClose=0,TooFar=0;std::map<std::uint64_t,A::Placement> Roots;
         for(const auto& Row:Ranked){if(Checked>=40)break;const auto [X,Y]=Row.second;++Checked;
             const auto BaseTile=A::PlanTile(New.Seed(T.Seed),X,Y,Candidate,Clear,&V,false,true,true,true);
             const auto WithTile=A::PlanTile(New.Seed(T.Seed),X,Y,Candidate,Clear,&WithOak,false,true,true,true);
             auto NonOak=WithTile.Items;std::erase_if(NonOak,[](const auto& P0){return P0.Kind==A::Role::OakCohort;});
-            assert(NonOak==BaseTile.Items&&WithTile.OakAccepted<=1&&WithTile.OakSampled==25);Original+=unsigned(NonOak.size());Habitat+=WithTile.OakHabitat;Rejected+=WithTile.OakClearanceRejected;Physical+=WithTile.OakPhysicalEligible;TooClose+=WithTile.OakGapTooClose;TooFar+=WithTile.OakGapTooFar;assert(WithTile.OakPhysicalEligible==WithTile.OakGapTooClose+WithTile.OakGapTooFar+WithTile.OakHabitat);
+            assert(NonOak==BaseTile.Items&&WithTile.OakAccepted<=1&&WithTile.OakSampled==25);Original+=unsigned(NonOak.size());Habitat+=WithTile.OakHabitat;Rejected+=WithTile.OakClearanceRejected;PhysicalChecked+=WithTile.OakPhysicalEligible;TooClose+=WithTile.OakGapTooClose;TooFar+=WithTile.OakGapTooFar;assert(WithTile.OakPhysicalEligible==WithTile.OakGapTooClose+WithTile.OakGapTooFar+WithTile.OakHabitat);
             for(const auto& P0:WithTile.Items)if(P0.Kind==A::Role::OakCohort){
                 assert(A::Owns(P0,X,Y)&&P0.Variant==0&&P0.Scale==1.&&P0.Interaction==A::Contact::Trunk&&P0.OakProxyRadiusM==.10&&P0.OakProxyHalfHeightM==.75&&Clear(P0));
                 const auto Site=Candidate(P0.X,P0.Y);assert(A::OakMappedMargin(Site.Biome)&&A::Safe(Site,.23,3.2)&&!Site.Wet&&Site.WaterDepthM<=.001);
@@ -111,7 +111,7 @@ int main(){
             }
         }
         for(const auto& [Id,P0]:Roots)for(const auto& [Other,P1]:Roots)if(Id!=Other)assert(std::hypot(P0.X-P1.X,P0.Y-P1.Y)>=10.);
-        std::printf("HANAMI_OAK_MARGIN seed=%llu physical_opportunities=%u eligible_tiles=%zu checked=%u protected_signature=%u original_far_stock=%u actual_source_oak_plan=%u physical_checked=%u gap_close=%u gap_far=%u habitat=%u clearance_reject=%u native=0 optical=0\n",static_cast<unsigned long long>(Seed),Opportunity,Ranked.size(),Checked,Protected,Original,Accepted,Physical,TooClose,TooFar,Habitat,Rejected);std::fflush(stdout);
+        std::printf("HANAMI_OAK_MARGIN seed=%llu physical_opportunities=%u eligible_tiles=%zu checked=%u protected_signature=%u original_far_stock=%u actual_source_oak_plan=%u physical_checked=%u gap_close=%u gap_far=%u habitat=%u clearance_reject=%u native=0 optical=0\n",static_cast<unsigned long long>(Seed),Opportunity,Ranked.size(),Checked,Protected,Original,Accepted,PhysicalChecked,TooClose,TooFar,Habitat,Rejected);std::fflush(stdout);
         assert(Opportunity>0&&Protected>0&&Original>0&&Accepted>0);
     }
 }
