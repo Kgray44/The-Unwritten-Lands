@@ -222,10 +222,12 @@ struct FStudioGroundLife
         if(Dense.Work){DenseCount+=Dense.Work->Native.Count;DenseTriangles+=Dense.Work->Native.Triangles;}
         for(const auto& Entry:HanamiPetals.Counts)PetalCount+=Entry.Value;
         if(HanamiPetals.Pending)PetalCount+=HanamiPetals.Pending->Committed;
-        const unsigned Count=DenseCount+PetalCount;
+        const unsigned CarpetCount=HanamiPetals.CarpetActualCount();
+        const unsigned Count=DenseCount+PetalCount+CarpetCount;
+          if(HanamiPetals.Carpet.Active&&(CarpetCount>SpringCarpet::GroupCap*SpringCarpet::ResidentCap||HanamiPetals.CarpetTriangleUpper()>SpringCarpet::TriangleCap*SpringCarpet::ResidentCap||PetalCount>SpringCarpet::LooseCap*SpringCarpet::ResidentCap))return false;
         constexpr unsigned DenseMax=DenseLitter::TileCap*DenseLitter::ResidentCap,PetalMax=Bloom::TileCap*Bloom::ResidentCap;
         if(DenseCount>DenseMax||PetalCount>PetalMax||Count>DenseMax+PetalMax||DenseTriangles>DenseLitter::TriangleCap*DenseLitter::ResidentCap)return false;
-        if(Count>SharedPeak){SharedPeak=Count;UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SHARED_FLOOR dense=%u actual_petals=%u dense_source_triangles=%u combined=%u shared_cap=%u one_construction_slice=1 same_contact_owner=1 release=0"),DenseCount,PetalCount,DenseTriangles,Count,DenseMax+PetalMax);}
+        if(Count>SharedPeak){SharedPeak=Count;if(HanamiPetals.Carpet.Active)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SPRING_CARPET_SHARED actual_carpet_groups=%u source_triangle_upper=%u actual_loose=%u dense=%u combined=%u shared_cap=44064 native_visual_only=1 release=0"),CarpetCount,HanamiPetals.CarpetTriangleUpper(),PetalCount,DenseCount,Count);UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SHARED_FLOOR dense=%u actual_petals=%u dense_source_triangles=%u combined=%u shared_cap=%u one_construction_slice=1 same_contact_owner=1 release=0"),DenseCount,PetalCount,DenseTriangles,Count,DenseMax+PetalMax);}
         return true;
     }
     template<class Sample>

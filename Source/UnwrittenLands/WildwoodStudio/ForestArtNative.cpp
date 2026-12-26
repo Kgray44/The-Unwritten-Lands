@@ -688,6 +688,7 @@ bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error,FStudioWindModeLease& 
             }else if(!CC0(K)){ UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_SOURCE role=%u variant=%u source=%s width_m=%.5f depth_m=%.5f height_m=%.5f"),R,V,*Mesh->GetPathName(),Size.WidthM,Size.DepthM,Size.HeightM);}
         }
     }
+    Measured.HanamiSpringCarpetArt=WildwoodStudio::HanamiPreview02ArtOverhaul();
     Measured.CC0Production=CC0Enabled();Measured.GroundArtTrial=GroundArtRequested();Measured.HanamiDryBranches=DryBranchesScope();Measured.GroundArtVariations=Measured.GroundArtTrial&&FParse::Param(FCommandLine::Get(),TEXT("StudioGroundArtVariations"));Measured.SpatialLayers=true;Measured.GeologicalLayers=true;
     Measured.MossColonies=Measured.CC0Production&&(ReviewedV2Requested()?
         (ReviewedV2CommandMask()&ReviewedPreview::Bit(ReviewedPreview::Feature::MossColonies))!=0:
@@ -1455,6 +1456,12 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
     if(Out.HorizonRoots!=Plan.HorizonRoots||Out.HorizonTriangles!=Plan.HorizonTriangles||Out.HorizonRoots>HanamiHorizonEcology::MaxRootsPerChunk)return Fail(TEXT("Horizon exact registered source budget mismatch"));
     if(Plan.HorizonRoots)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_HORIZON_NATIVE tile=%d,%d actual_roots=%u source_triangles_upper=%u cull_cm=9000,11200 same_canopy_contact_owner=1 exact_native_seat=1 separate_source_id=1 optical=0 release=0"),Plan.X,Plan.Y,Out.HorizonRoots,Out.HorizonTriangles);
     if(std::size_t(Out.Instances)!=Plan.Items.size())return Fail(TEXT("Studio placement total mismatch"));
+    if(Plan.ArtFernPolicy){
+        const auto PlannedFern=std::count_if(Plan.Items.begin(),Plan.Items.end(),[](const Placement& P){return P.Kind==Role::Fern;});
+        const auto ActualFern=std::count_if(Out.SeatedItems.begin(),Out.SeatedItems.end(),[](const FSeatedItem& P){return P.Kind==Role::Fern;});
+        if(!SeatWitness||PlannedFern!=ActualFern)return Fail(TEXT("Signature art actual fern role count mismatch"));
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_ART_FERNS tile=%d,%d candidate_core_considered=%u candidate_core_rejected=%u actual_fern=%d seep_retained=1 exact_registered=1 release=0"),Plan.X,Plan.Y,Plan.ArtFernConsidered,Plan.ArtFernRejected,int32(ActualFern));
+    }
     if(WildwoodStudio::HanamiPreview02Has(WildwoodStudio::HanamiPreview02::GroundGuildRecovery)){
         namespace G=WildwoodStudio::HanamiGroundGuildRecovery;
         if(ActualRecoveryRoots!=Plan.HabitatRecoveryRoots||ActualRecoveryTriangles!=Plan.HabitatRecoveryTriangles||ActualRecoveryGuilds!=Plan.HabitatRecoveryGuilds||ActualRecoveryRoots>G::RootCap+(Plan.HabitatLush?HanamiLushGuild::ExtraRoots:0u)||ActualRecoveryTriangles>G::TriangleCap+(Plan.HabitatLush?HanamiLushGuild::ExtraTriangles:0u)||ActualRecoveryRoots<ActualLushRoots||ActualRecoveryTriangles<ActualLushTriangles||ActualRecoveryRoots-ActualLushRoots>G::RootCap||ActualRecoveryTriangles-ActualLushTriangles>G::TriangleCap||ActualLushRoots!=Plan.HabitatLushRoots||ActualLushTriangles!=Plan.HabitatLushTriangles||ActualLushRoots>HanamiLushGuild::ExtraRoots||ActualLushTriangles>HanamiLushGuild::ExtraTriangles)return Fail(TEXT("Actual ground guild recovery budget/role mismatch"));
