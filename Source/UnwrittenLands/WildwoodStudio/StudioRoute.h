@@ -75,8 +75,9 @@ inline bool HanamiBCScope(){
     !FParse::Param(Args,TEXT("StudioHanamiNaturalPassageTrial"))||FParse::Value(Args,TEXT("StudioHanamiYoshinoBCTrial="),Value)||FParse::Value(Args,TEXT("StudioHanamiWholeFloorGeometry="),Value)||!FParse::Value(Args,TEXT("UserDir="),Dir))return false;
  FPaths::NormalizeDirectoryName(Dir);
  if(!FPaths::GetCleanFilename(Dir).Contains(TEXT("-BCGrowth-"),ESearchCase::CaseSensitive))return false;
- for(const TCHAR* Flag:{TEXT("StudioHanamiIndyAdultTrial"),TEXT("StudioHanamiSpringHabitatV8"),TEXT("StudioHanamiMeadowV9"),TEXT("StudioHanamiUnderstoryGuildTrial"),TEXT("StudioHanamiBeachRoseTrial"),TEXT("StudioHanamiThe8CResearch"),TEXT("StudioHanamiWholeFloorGeometry"),TEXT("StudioHanamiPetalGroundTrial"),TEXT("StudioHanamiGeographySurvey"),TEXT("StudioHanamiAsyncLongWalk"),TEXT("StudioWoodOcclusionTrial"),TEXT("StudioLeafTintWitness")})
-    if(FParse::Param(Args,Flag))return false;
+ for(const TCHAR* Flag:{TEXT("StudioHanamiIndyAdultTrial"),TEXT("StudioHanamiSpringHabitatV8"),TEXT("StudioHanamiMeadowV9"),TEXT("StudioHanamiUnderstoryGuildTrial"),TEXT("StudioHanamiBeachRoseTrial"),TEXT("StudioHanamiThe8CResearch"),TEXT("StudioHanamiWholeFloorGeometry"),TEXT("StudioHanamiPetalGroundTrial"),TEXT("StudioHanamiGeographySurvey"),TEXT("StudioHanamiAsyncLongWalk"),TEXT("StudioWoodOcclusionTrial"),TEXT("StudioLeafTintWitness"),
+    TEXT("StudioHanamiDecorativeCloverPocketTrial"),TEXT("StudioHanamiCloverSiteSurvey"),TEXT("StudioHanamiCloverKnownSite"),TEXT("StudioHanamiPhysicalGroundRelief"),TEXT("StudioHanamiPhysicalMesoRelief"),TEXT("StudioHanamiOpenMeadowWalk"),TEXT("StudioOpenFieldOnly"),TEXT("StudioHanamiBroadField"),TEXT("StudioHanamiMeadowEcotone"),TEXT("StudioHanamiMappedPigment"),TEXT("StudioHanamiHabitatMosaic"),TEXT("StudioHanamiHabitatDuff"),TEXT("StudioHanamiMeadowSurface")})
+    if(FParse::Param(Args,Flag)||FParse::Value(Args,*(FString(Flag)+TEXT("=")),Value))return false;
  return true;
 #else
  return false;
@@ -396,7 +397,7 @@ inline bool LocalPreviewCommandScope()
 #if UE_BUILD_DEVELOPMENT
     if(PveGapSurveyRequested()||OakCohortRequested()||HanamiYoshinoRequested())return false;
     const TCHAR* NewArgs=FCommandLine::Get();FString NewValue;
-    for(const TCHAR* Flag:{TEXT("StudioHanamiDecorativeCloverPocketTrial"),TEXT("StudioYoungGrowthTrial"),TEXT("StudioHanamiCloverSiteSurvey"),TEXT("StudioHanamiCloverKnownSite"),TEXT("StudioHanamiUnderstoryGuildTrial"),TEXT("StudioHanamiBeachRoseTrial"),TEXT("StudioHanamiFrameAttribution"),TEXT("StudioHanamiMappedPigment"),TEXT("StudioHanamiCanonicalEye"),TEXT("StudioHanamiHabitatMosaic"),TEXT("StudioHanamiHabitatDuff"),TEXT("StudioHanamiPhysicalGroundRelief"),TEXT("StudioHanamiMeadowSurface"),TEXT("StudioHanamiBroadField"),TEXT("StudioOpenFieldOnly")})
+    for(const TCHAR* Flag:{TEXT("StudioHanamiDecorativeCloverPocketTrial"),TEXT("StudioYoungGrowthTrial"),TEXT("StudioHanamiCloverSiteSurvey"),TEXT("StudioHanamiCloverKnownSite"),TEXT("StudioHanamiUnderstoryGuildTrial"),TEXT("StudioHanamiBeachRoseTrial"),TEXT("StudioHanamiFrameAttribution"),TEXT("StudioHanamiMappedPigment"),TEXT("StudioHanamiCanonicalEye"),TEXT("StudioHanamiHabitatMosaic"),TEXT("StudioHanamiHabitatDuff"),TEXT("StudioHanamiPhysicalGroundRelief"),TEXT("StudioHanamiMeadowSurface"),TEXT("StudioHanamiBroadField"),TEXT("StudioOpenFieldOnly"),TEXT("StudioHanamiYoshinoBCTrial")})
         if(FParse::Param(NewArgs,Flag)||FParse::Value(NewArgs,*(FString(Flag)+TEXT("=")),NewValue))return false;
     if(HanamiAttendedPreviewRequested()||RiverRockDryRequested()||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiMeadowEcotone")))return false;
     if(FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiSourceStudy")))return false;

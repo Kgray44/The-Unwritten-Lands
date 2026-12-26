@@ -1068,10 +1068,10 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                        !Owner.GetWorld()->LineTraceSingleByChannel(WorldContact,QueryCentre+Axis,QueryCentre-Axis,ECC_Visibility,QueryParams)||
                        ComponentContact.GetComponent()!=Trunk||WorldContact.GetComponent()!=Trunk||FVector::Dist(ComponentContact.ImpactPoint,WorldContact.ImpactPoint)>.05||
                        Trunk->CanEverAffectNavigation()||Trunk->GetGenerateOverlapEvents())return Fail(TEXT("BC actual world/component source capsule mismatch"));
-                    const auto* Contact=P.Variant==YoshinoBC::B?YoshinoBCPrivate::BContacts:YoshinoBCPrivate::CContacts;
+                    const auto* BarkContacts=P.Variant==YoshinoBC::B?YoshinoBCPrivate::BContacts:YoshinoBCPrivate::CContacts;
                     const int32 Count=P.Variant==YoshinoBC::B?int32(UE_ARRAY_COUNT(YoshinoBCPrivate::BContacts)):int32(UE_ARRAY_COUNT(YoshinoBCPrivate::CContacts));
                     if(Count<3||Count>1024)return Fail(TEXT("BC exact native source plane contact count"));
-                    double MaxContact=0.;for(int32 K=0;K<Count;++K){const FVector Point=Batch->GetComponentTransform().TransformPosition(Actual.TransformPosition(Contact[K]));FHitResult Hit;
+                    double MaxContact=0.;for(int32 K=0;K<Count;++K){const FVector Point=Batch->GetComponentTransform().TransformPosition(Actual.TransformPosition(BarkContacts[K]));FHitResult Hit;
                        if(!TerrainSurface->LineTraceComponent(Hit,Point+FVector(0,0,100.),Point-FVector(0,0,100.),FCollisionQueryParams::DefaultQueryParam)||Hit.GetComponent()!=TerrainSurface||!Hit.bBlockingHit||Hit.ImpactNormal.Z<.995)return Fail(TEXT("BC actual bark terrain support"));
                        MaxContact=FMath::Max(MaxContact,FMath::Abs(Point.Z-Hit.ImpactPoint.Z));}
                     if(MaxContact>2.5)return Fail(TEXT("BC actual native bark terrain contact tolerance"));

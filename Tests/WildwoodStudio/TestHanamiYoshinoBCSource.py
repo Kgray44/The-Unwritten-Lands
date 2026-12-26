@@ -13,4 +13,12 @@ class TestYoshinoBC(unittest.TestCase):
  def test_no_variant_d(self):
   p=(R/'YoshinoBCPhysical.h').read_text(encoding='utf8')
   self.assertIn('return V==B||V==C;',p);self.assertIn('RadiusM>=.04',p)
+ def test_separate_new_native_scope_and_names(self):
+  route=(R/'StudioRoute.h').read_text(encoding='utf8');scope=route[route.index('inline bool HanamiBCScope()'):route.index('// V8 is only')]
+  for x in ('StudioHanamiCloverSiteSurvey','StudioHanamiCloverKnownSite','StudioHanamiDecorativeCloverPocketTrial','StudioHanamiPhysicalMesoRelief','StudioHanamiPhysicalGroundRelief','StudioOpenFieldOnly','StudioHanamiOpenMeadowWalk','StudioHanamiMappedPigment','StudioHanamiMeadowSurface'):
+   self.assertIn(x,scope)
+  self.assertIn('FParse::Value(Args,*(FString(Flag)+TEXT("=")),Value)',scope)
+  native=(R/'ForestArtNative.cpp').read_text(encoding='utf8')
+  self.assertIn('const auto* BarkContacts=P.Variant==YoshinoBC::B',native)
+  self.assertNotIn('const auto* Contact=P.Variant==YoshinoBC::B',native)
 if __name__=='__main__':unittest.main()
