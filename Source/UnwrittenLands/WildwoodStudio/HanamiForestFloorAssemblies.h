@@ -9,7 +9,7 @@ namespace WildwoodStudio::GroundLife::Assemblies
 // Structural roots/wood/stone are existing accepted scene objects, not duplicates.
 inline constexpr unsigned TileCap=120,ClusterCap=8,MembersPerCluster=24;
 inline constexpr double MaxApronM=1.15;
-struct Stats {unsigned Candidates=0,Clusters=0,Children=0,Leaf=0,Wood=0,DryRejected=0,SupportRejected=0,SpacingRejected=0;};
+struct Stats {unsigned Candidates=0,Clusters=0,Children=0,Leaf=0,Wood=0,DryRejected=0,SupportRejected=0,SpacingRejected=0,DirectionalParents=0,Redirected=0;};
 struct Bed {DriftShelter Parent;std::uint64_t Id;double X,Y,Yaw,Score;};
 inline double Random(std::uint64_t key,unsigned salt){return double(Mix64(key^salt)>>11)*(1./9007199254740992.);}
 template<class Site> bool Suitable(const Site& h)
@@ -21,7 +21,7 @@ template<class Site> bool Suitable(const Site& h)
 // anchor transform, all physical seats, collision response and owner state.
 template<class Sample,class Clear>
 Stats Append(std::uint64_t seed,int tx,int ty,const Sample& sample,const Clear& clear,
-    const std::vector<DriftShelter>& parents,std::vector<Litter>& items)
+    const std::vector<DriftShelter>& parents,std::vector<Litter>& items,bool Directional=false,std::vector<std::uint64_t>* RedirectedIds=nullptr)
 {
     Stats out;std::vector<Bed> beds;
     const double minX=16.*tx,maxX=minX+16.,minY=16.*ty,maxY=minY+16.;
@@ -46,7 +46,7 @@ Stats Append(std::uint64_t seed,int tx,int ty,const Sample& sample,const Clear& 
         }
     }
     std::sort(beds.begin(),beds.end(),[](const Bed&a,const Bed&b){return a.Score!=b.Score?a.Score>b.Score:a.Id<b.Id;});
-    std::vector<Bed> seated;
+    std::vector<Bed> seated;bool DirectionalKind[4]={false,false,false,false};
     for(const auto& bed:beds){
         if(out.Clusters>=ClusterCap||out.Children>=TileCap)break;
         if(std::any_of(seated.begin(),seated.end(),[&](const Bed& a){return a.Parent.Id==bed.Parent.Id||std::hypot(a.X-bed.X,a.Y-bed.Y)<1.15;}))continue;
@@ -87,6 +87,64 @@ Stats Append(std::uint64_t seed,int tx,int ty,const Sample& sample,const Clear& 
         // A parent-driven assembly is meaningful only with a mixed cohort.
         // Never consume stock on a singleton or an empty shell.
         if(leaves<4||wood<1||out.Children+children.size()>TileCap)continue;
+        // S02: spend at most a quarter of already accepted incidental slots
+        // on a physically lower side of this same parent. No new codes,
+        // instances, IDs, coverage, root pieces or collision. The immutable
+        // terrain normal supplies downslope (not an invented wind direction).
+        // Three contrasting parent kinds per tile, at most one of each.
+        if(Directional&&RedirectedIds&&!DirectionalKind[bed.Parent.Kind]&&out.DirectionalParents<3){
+            const auto& P=bed.Parent;const auto Heel=sample(P.X,P.Y);
+            const double N=std::hypot(Heel.NormalX,Heel.NormalY);
+            if(Suitable(Heel)&&std::isfinite(N)&&N>=.045&&Heel.NormalZ>=.92){
+                const double Dx=Heel.NormalX/N,Dy=Heel.NormalY/N;
+                const unsigned Limit=unsigned(children.size()/4);unsigned Changed=0;
+                const double LocalD=Dx*co+Dy*si,LocalE=-Dx*si+Dy*co;
+                // Conservative measured-plan oriented footprint. Native
+                // registration must separately verify the exact source parent
+                // and actual physical extent before any moved child is shown.
+                const double Edge=std::min(std::abs(LocalD)>.0001?P.HalfLength/std::abs(LocalD):1.e6,
+                    std::abs(LocalE)>.0001?P.HalfWidth/std::abs(LocalE):1.e6);
+                std::vector<std::size_t> Order;for(std::size_t I=0;I<children.size();++I)
+                    if(children[I].Code>=401&&children[I].Code<=404)Order.push_back(I);
+                std::sort(Order.begin(),Order.end(),[&](std::size_t A,std::size_t B){
+                    const auto& L=children[A];const auto& R=children[B];
+                    const double DL=(L.X-P.X)*Dx+(L.Y-P.Y)*Dy,DR=(R.X-P.X)*Dx+(R.Y-P.Y)*Dy;
+                    return DL!=DR?DL<DR:L.Id<R.Id;});
+                for(auto I:Order){
+                    if(Changed>=Limit)break;
+                    const auto Prior=children[I];const auto* Form=Verdant::Arbor::Litter::Find(Prior.Code);
+                    if(!Form)continue;const double Radius=Form->RadiusM*Prior.Scale;
+                    const auto Old=sample(Prior.X,Prior.Y);if(!Suitable(Old))continue;
+                    for(unsigned K=0;K<4;++K){
+                        const double Along=Edge+Radius+.18+.20*Random(Prior.Id,31+K);
+                        const double Cross=(Random(Prior.Id,41+K)-.5)*(.45+.14*double(K));
+                        const double X=P.X+Dx*Along-Dy*Cross,Y=P.Y+Dy*Along+Dx*Cross;
+                        const double U=(X-P.X)*co+(Y-P.Y)*si,V=-(X-P.X)*si+(Y-P.Y)*co;
+                        const double Gap=std::hypot(std::max(0.,std::abs(U)-P.HalfLength),std::max(0.,std::abs(V)-P.HalfWidth));
+                        if(Gap<Radius+.025||Gap+Radius>MaxApronM||
+                           X-Radius<minX||X+Radius>=maxX||Y-Radius<minY||Y+Radius>=maxY||!clear(X,Y,Radius))continue;
+                        // Actual downhill seat, not a radial annulus. Shift
+                        // toward cooler darker moist soil, not drier exposed
+                        // uphill material; no invented moisture multiplier.
+                        const auto H=sample(X,Y);
+                        if(!Suitable(H)||H.Slope>Form->MaxGrade||H.HeightM>=Heel.HeightM-.015||
+                            H.HeightM>=Old.HeightM-.005||H.Moisture+.025<Old.Moisture||H.Exposure>Old.Exposure+.025)continue;
+                        bool Fit=true;for(unsigned J=0;J<8;++J){
+                            const double A=J*.7853981633974483,OX=Radius*std::cos(A),OY=Radius*std::sin(A);
+                            const auto Q=sample(X+OX,Y+OY);const double Plane=H.HeightM-(H.NormalX*OX+H.NormalY*OY)/H.NormalZ;
+                            if(!Suitable(Q)||!clear(X+OX,Y+OY,0.)||std::abs(Q.HeightM-Plane)>Form->ReliefM*Prior.Scale+.002){Fit=false;break;}
+                        }
+                        const auto Separate=[&](const Litter& L){if(L.Id==Prior.Id)return true;const auto* F=Verdant::Arbor::Litter::Find(L.Code);
+                            return std::hypot(X-L.X,Y-L.Y)>=Radius+(F?F->RadiusM*L.Scale:0.)+.008;};
+                        if(!Fit||!std::all_of(items.begin(),items.end(),Separate)||!std::all_of(children.begin(),children.end(),Separate))continue;
+                        // Same exact source, ID, scale, yaw and parent.
+                        auto& M=children[I];M.X=X;M.Y=Y;M.Z=H.HeightM;M.NX=H.NormalX;M.NY=H.NormalY;M.NZ=H.NormalZ;
+                        RedirectedIds->push_back(M.Id);++Changed;break;
+                    }
+                }
+                if(Changed){DirectionalKind[P.Kind]=true;++out.DirectionalParents;out.Redirected+=Changed;}
+            }
+        }
         ++out.Clusters;out.Children+=unsigned(children.size());out.Leaf+=leaves;out.Wood+=wood;
         seated.push_back(bed);items.insert(items.end(),children.begin(),children.end());
     }

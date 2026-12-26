@@ -112,12 +112,12 @@ struct FStudioGroundLife
         return true;
     }
 
-    struct FPreparedLitter:GroundLife::PreparedLitter {std::vector<GroundLife::Litter> ApronChildren;std::vector<GroundLife::DriftShelter> ApronParents;};
+    struct FPreparedLitter:GroundLife::PreparedLitter {std::vector<GroundLife::Litter> ApronChildren;std::vector<GroundLife::DriftShelter> ApronParents;std::vector<std::uint64_t> ApronRedirected;};
     template<class Sample,class Clear,class DuffClear>
-    static FPreparedLitter PrepareLitter(FIntPoint Key,uint64 Seed,bool InDrifts,bool InDuff,bool InHanamiDuff,const Sample& Query,const Clear& ClearFootprint,const std::vector<GroundLife::DriftShelter>& Shelters,const DuffClear& ClearDuff,bool Coherent=false)
+    static FPreparedLitter PrepareLitter(FIntPoint Key,uint64 Seed,bool InDrifts,bool InDuff,bool InHanamiDuff,const Sample& Query,const Clear& ClearFootprint,const std::vector<GroundLife::DriftShelter>& Shelters,const DuffClear& ClearDuff,bool Coherent=false,bool Directional=false)
     {
         FPreparedLitter Result;static_cast<GroundLife::PreparedLitter&>(Result)=GroundLife::PrepareLitter(Seed,Key.X,Key.Y,InDrifts,InDuff,InHanamiDuff,Query,ClearFootprint,Shelters,ClearDuff);
-        if(Coherent){auto Combined=Result.Items;GroundLife::Assemblies::Append(Seed,Key.X,Key.Y,Query,ClearDuff,Shelters,Combined);Result.ApronChildren.assign(Combined.begin()+std::ptrdiff_t(Result.Items.size()),Combined.end());Result.ApronParents=Shelters;}
+        if(Coherent){auto Combined=Result.Items;GroundLife::Assemblies::Append(Seed,Key.X,Key.Y,Query,ClearDuff,Shelters,Combined,Directional,&Result.ApronRedirected);Result.ApronChildren.assign(Combined.begin()+std::ptrdiff_t(Result.Items.size()),Combined.end());Result.ApronParents=Shelters;}
         return Result;
     }
     template<class Sample,class Clear,class DuffClear>
@@ -125,8 +125,8 @@ struct FStudioGroundLife
     {
         if(LitterGroups.Contains(Key))return;
         auto& Registered=LitterGroups.Add(Key);
-        auto Result=Prepared?MoveTemp(*Prepared):PrepareLitter(Key,Seed,Drifts,Duff,HanamiDuff,Query,ClearFootprint,Shelters,ClearDuff,Aprons.Enabled);
-        if(Aprons.Enabled&&!Aprons.Submit(Key,MoveTemp(Result.ApronChildren),MoveTemp(Result.ApronParents)))Aprons.Failed=true;
+        auto Result=Prepared?MoveTemp(*Prepared):PrepareLitter(Key,Seed,Drifts,Duff,HanamiDuff,Query,ClearFootprint,Shelters,ClearDuff,Aprons.Enabled,Aprons.DirectionalShelter);
+        if(Aprons.Enabled&&!Aprons.Submit(Key,MoveTemp(Result.ApronChildren),MoveTemp(Result.ApronParents),MoveTemp(Result.ApronRedirected)))Aprons.Failed=true;
         const auto& Items=Result.Items;const auto Drift=Result.Drift;const auto OrdinaryPlanned=Result.OrdinaryPlanned;const unsigned DuffPlanned=Result.DuffPlanned;
         TMap<unsigned,TArray<FTransform>> ByCode;
         TMap<unsigned,TArray<GroundLife::Litter>> ByCodeItems;

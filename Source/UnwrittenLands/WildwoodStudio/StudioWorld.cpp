@@ -67,6 +67,7 @@
 #include "StudioWaterClearFilmWitness.h"
 #include "StudioHanamiArtWater.h"
 #include "StudioWaterClearFilmNativeSightline.h"
+#include "StudioAstraScreenEnvelope.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -761,7 +762,7 @@ WildwoodStudio::FStudioGroundLife::FPreparedLitter PrepareStudioNearLitter(const
             for(const auto& Art:DuffPhysical)if(PhysicalConflict(Loose,Art))return false;
             return true;
         };
-    return WildwoodStudio::FStudioGroundLife::PrepareLitter(Key,Run.PopulationSeed,Run.GroundLife.Drifts,Run.GroundLife.Duff,Run.GroundLife.HanamiDuff,Sample,ClearLitter,DriftShelters,ClearDuff,Run.GroundLife.Aprons.Enabled);
+    return WildwoodStudio::FStudioGroundLife::PrepareLitter(Key,Run.PopulationSeed,Run.GroundLife.Drifts,Run.GroundLife.Duff,Run.GroundLife.HanamiDuff,Sample,ClearLitter,DriftShelters,ClearDuff,Run.GroundLife.Aprons.Enabled,Run.GroundLife.Aprons.DirectionalShelter);
 }
 
 FWildwoodStudioRun::FCanopyAirTile CaptureCanopyAir(AIsland& Owner,const WildwoodStudio::ForestArt::TilePlan& Plan,const WildwoodStudio::ForestArt::FNativeTile& Tile,FIntPoint Key)
@@ -3524,12 +3525,68 @@ bool WildwoodStudio::HanamiActualForestEyeCover(const AIsland& Island,const FVec
     }
     Local=float(1.-C[0].Transmission);Ahead=float(1.-.5*(C[1].Transmission+C[2].Transmission));return true;
 }
+// Read-only S06 station audit. Native instance transforms and exact source
+// bounds are real; their horizontal envelope is NOT leaf opacity, render
+// depth, or proof a forest passage is blocked. Existing physical walking
+// and reverse-route witness retain that authority. No new stock or collision.
+static void LogAstraUnderstoryScreen(const AIsland& Site,const FWildwoodStudioRun& Run,UPrimitiveComponent& Terrain,const FVector2D& LocalM,const TCHAR* Scene,int32 Station)
+{
+    using namespace WildwoodStudio;using namespace WildwoodStudio::ForestArt;namespace Screen=WildwoodStudio::AstraScreen;
+    const auto Q=Run.Mesh.Query(LocalM.X,LocalM.Y);if(!Q.Valid||Q.Wet||Q.Channel||Q.DepthM>.001){UE_LOG(LogTemp,Display,TEXT("STUDIO_ASTRA_S06_HOLD scene=%s station=%d reason=dry_site"),Scene,Station);return;}
+    const auto Frame=Site.GetActorTransform(),Inv=Frame.Inverse();
+    const FVector Floor=Frame.TransformPosition(FVector(LocalM.X,LocalM.Y,Q.HeightM)*100.);FHitResult SeatHit;
+    if(!Terrain.LineTraceComponent(SeatHit,Floor+FVector(0,0,200),Floor-FVector(0,0,200),FCollisionQueryParams::DefaultQueryParam)||SeatHit.GetComponent()!=&Terrain||FVector::Dist(SeatHit.ImpactPoint,Floor)>1.5){UE_LOG(LogTemp,Display,TEXT("STUDIO_ASTRA_S06_HOLD scene=%s station=%d reason=physical_floor"),Scene,Station);return;}
+    const auto Relevant=[](Role R){return R==Role::SpruceYoung||R==Role::AspenYoung||R==Role::AlderYoung||R==Role::Fern||R==Role::ShrubMiddle||R==Role::ShrubFringe||R==Role::Nettle||R==Role::BeachRose;};
+    std::vector<Screen::Box> Bounds;TSet<uint64> Ids;unsigned RefSkin=0,Static=0,Invalid=0;
+    // Within a bounded root neighborhood. Do not enumerate distant canopy or
+    // turn an omitted supplemental foliage system into an empty sightline.
+    for(const auto& Row:Run.NearTiles){
+        if(!Row.Value.IsValid())continue;
+        for(const auto& Item:Row.Value->SeatedItems){
+            if(!Relevant(Item.Kind)||FVector::DistSquared2D(Item.InitialHeelWorld,Floor)>FMath::Square(2600.))continue;
+            auto* C=Item.Component.Get();FTransform Actual;FBox Source(ForceInit);FString Package;bool Skeletal=false;
+            if(!C||!C->IsRegistered()||C->GetOwner()!=&Site||!Item.Id||Ids.Contains(Item.Id)){++Invalid;continue;}
+            if(auto* Skin=Cast<UInstancedSkinnedMeshComponent>(C)){
+                auto* Mesh=Skin->GetSkinnedAsset();if(!Mesh||!Item.SkinId.IsValid()||!Skin->GetInstanceTransform(Item.SkinId,Actual,true)){++Invalid;continue;}
+                Source=Mesh->GetBounds().GetBox();Package=Mesh->GetOutermost()->GetName();Skeletal=true;
+            }else if(auto* Batch=Cast<UHierarchicalInstancedStaticMeshComponent>(C)){
+                auto* Mesh=Batch->GetStaticMesh();if(!Mesh||Item.StaticIndex<0||!Batch->GetInstanceTransform(Item.StaticIndex,Actual,true)){++Invalid;continue;}
+                Source=Mesh->GetBoundingBox();Package=Mesh->GetOutermost()->GetName();
+            }else{++Invalid;continue;}
+            const TCHAR* Expected=SourcePackage(Item.Kind,Item.Variant);
+            if(!Expected||Package!=Expected||Actual.ContainsNaN()||!Source.IsValid||!Actual.TransformPosition(Item.SourceHeel).Equals(Item.InitialHeelWorld,.1)){++Invalid;continue;}
+            const FBox Local=Source.TransformBy(Actual).TransformBy(Inv);
+            if(!Local.IsValid||Local.Min.ContainsNaN()||Local.Max.ContainsNaN()){++Invalid;continue;}
+            Ids.Add(Item.Id);if(Skeletal)++RefSkin;else ++Static;
+            Bounds.push_back({Local.Min.X*.01,Local.Min.Y*.01,Local.Min.Z*.01,Local.Max.X*.01,Local.Max.Y*.01,Local.Max.Z*.01,Item.Id,unsigned(Item.Kind)});
+        }
+    }
+    const auto Habitat=PopulationSite(Run,LocalM.X,LocalM.Y);const auto Art=ArtSite(Run,LocalM.X,LocalM.Y);
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_ASTRA_S06_STATION scene=%s station=%d xy_m=%.6f,%.6f root_ids=%d static=%u skeletal_ref=%u invalid=%u canopy_potential=%.6f mapped_closure=%.6f exposure=%.6f actual_floor=1 root_window_m=26 stock_unchanged=1 optical=0 supplemental_excluded=1"),Scene,Station,LocalM.X,LocalM.Y,Ids.Num(),Static,RefSkin,Invalid,Art.CanopyPotential,Habitat.Biome.Closure,Art.Exposure);
+    for(int32 Height=0;Height<int32(Screen::Heights.size());++Height)for(unsigned Bearing=0;Bearing<Screen::Bearings;++Bearing){
+        const double Angle=double(Bearing)*ForestArt::Pi/4.,DX=std::cos(Angle),DY=std::sin(Angle),Z=Q.HeightM+Screen::Heights[Height];
+        const FVector Start=Frame.TransformPosition(FVector(LocalM.X,LocalM.Y,Z)*100.),End=Frame.TransformPosition(FVector(LocalM.X+DX*Screen::Reach,LocalM.Y+DY*Screen::Reach,Z)*100.);
+        double Loaded=Screen::Reach;
+        // Audit every tile along the segment; once a tile is absent, never
+        // represent its unknown understory as open sky.
+        for(double D=0.;D<=Screen::Reach;D+=.25){const auto* T=Run.NearTiles.Find(TileAt(FVector2D(LocalM.X+DX*D,LocalM.Y+DY*D)));if(!T||!T->IsValid()){Loaded=FMath::Max(0.,D-.25);break;}}
+        FHitResult Hit,WorldHit;double Land=Screen::Reach,Solid=Screen::Reach;
+        if(Terrain.LineTraceComponent(Hit,Start,End,FCollisionQueryParams::DefaultQueryParam)&&Hit.GetComponent()==&Terrain)Land=FVector::Dist(Start,Hit.ImpactPoint)*.01;
+        FCollisionQueryParams Params(SCENE_QUERY_STAT(AstraScreenSolid),true);if(const auto* PC=Site.GetWorld()->GetFirstPlayerController())if(const auto* Pawn=PC->GetPawn())Params.AddIgnoredActor(Pawn);if(Site.GetWorld()->LineTraceSingleByChannel(WorldHit,Start,End,ECC_Visibility,Params)&&WorldHit.bBlockingHit)Solid=FVector::Dist(Start,WorldHit.ImpactPoint)*.01;
+        Screen::Hit First;
+        const double Known=std::min({Loaded,Land,Screen::Reach});
+        if(Known>0.)for(const auto& B:Bounds)Screen::Nearest(First,Screen::Intersect(B,LocalM.X,LocalM.Y,Z,DX,DY,Known));
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_ASTRA_S06_BEARING scene=%s station=%d height_m=%.2f bearing_deg=%u resident_reach_m=%.3f terrain_hit_m=%.3f physical_visibility_hit_m=%.3f nearest_root_id=%016llx role=%d envelope_hit_m=%.3f resident_ray_tiles_complete=%d proxy_only=1 optical=0"),Scene,Station,Screen::Heights[Height],Bearing*45u,Loaded,Land,Solid,First.Id,First.Id?int32(First.Role):-1,First.Id?First.Distance:-1.,int32(Loaded==Screen::Reach&&Invalid==0));
+    }
+}
+
 bool AIsland::StudioMixedWalkWitness(const FVector2D& LocalM,int32 SampleIndex) const
 {
     const bool Hanami=WildwoodStudio::HanamiYoshinoCommandScope();
     if(!StudioRun||!Ready||(!Hanami&&!WildwoodStudio::OakCohortCommandScope()))return false;
     int32 Near=0,Far=0;if(!StudioCoverageResident(LocalM,Near,Far))return false;
     const auto& Run=*StudioRun;const auto H=ArtSite(Run,LocalM.X,LocalM.Y);if(!H.Valid||H.Wet||H.Channel||H.WaterDepthM>.001)return false;
+    if(WildwoodStudio::HanamiPreview02ArtSurfaceRiparianScope()&&Surface)LogAstraUnderstoryScreen(*this,Run,*Surface,LocalM,WildwoodStudio::HanamiPreview02FieldSurvey()?TEXT("FieldWalk"):TEXT("ForestWalk"),SampleIndex);
     if(WildwoodStudio::HanamiPreview02FieldSurvey()||WildwoodStudio::HanamiOpenMeadowWalkScope()){
         const auto ActualHabitat=PopulationSite(Run,LocalM.X,LocalM.Y);
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_OPEN_MEADOW_STATION index=%d xy_m=%.6f,%.6f exposure=%.6f moisture=%.6f canopy_habitat=%.6f slope=%.6f dry=1 resident=1 actual_optical_lux=0"),SampleIndex,LocalM.X,LocalM.Y,ActualHabitat.Exposure,ActualHabitat.Moisture,ActualHabitat.CanopyPotential,ActualHabitat.Slope);
@@ -4067,6 +4124,7 @@ bool AIsland::StudioCoverageArtWitness(const FStudioCoveragePoint& Point,const T
         return SurveyPveGap(*this,Run,*Surface,Point.LocalM,Station);
     }
     if(Log&&WildwoodStudio::HanamiOuterCanopyNative::Requested()&&FString(Scene)==TEXT("Bank"))LogOuterCanopyBank(Run);
+    if(Log&&WildwoodStudio::HanamiPreview02ArtSurfaceRiparianScope()&&Surface&&(FString(Scene)==TEXT("Forest")||FString(Scene)==TEXT("ForestReturn")||FString(Scene)==TEXT("Bank")||FString(Scene)==TEXT("Offtrail")))LogAstraUnderstoryScreen(*this,Run,*Surface,Point.LocalM,Scene,-1);
     const auto Q=ArtSite(Run,Point.PlannedArtM.X,Point.PlannedArtM.Y);
     const auto Raw=Run.Field.Sample(Point.PlannedArtM.X,Point.PlannedArtM.Y);
     const auto* Entry=Run.NearTiles.Find(TileAt(Point.PlannedArtM));if(!Q.Valid||!Raw.Valid||!Entry||!Entry->Get())return false;
