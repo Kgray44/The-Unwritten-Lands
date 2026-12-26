@@ -300,7 +300,13 @@ bool BeginBiomePopulation(FWildwoodStudioRun& Run,const UWorld* World,const Wild
                 Run.StableStreamPacing=true;
                 // The original exact offscreen scope above is mandatory for
                 // this explicit non-attended replay of the new scheduler.
-                Run.AttendedAsyncDiagnostic=FParse::Param(StreamArgs,TEXT("StudioHanamiAsyncStreamPacing"))&&!WildwoodStudio::HanamiAttendedPreviewEnabled(World);
+                // The typed grouped fixture is independently manifest-admitted. Reuse
+                // the existing immutable-plan scheduler after the actual arrival
+                // halo; no raw command grants this new path. The initial curtain
+                // and physical/texture readiness remain untouched.
+                const bool TypedGroupedAsync=WildwoodStudio::HanamiPreview02GroupedScope();
+                Run.AttendedAsyncDiagnostic=TypedGroupedAsync||(FParse::Param(StreamArgs,TEXT("StudioHanamiAsyncStreamPacing"))&&!WildwoodStudio::HanamiAttendedPreviewEnabled(World));
+                if(TypedGroupedAsync)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_GROUPED_ASYNC_ADMISSION mask=%u existing_scheduler=1 initial_full_halo_required=1 density_unchanged=1 release=0"),WildwoodStudio::HanamiPreview02Mask());
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_STABLE_STREAM admitted=1 full_near=4 full_canopy=14 moving_near=3 moving_canopy=8 existing_density_unchanged=1 ordinary_defaults_unchanged=1"));
             }
             Run.HanamiWalk=Walk;UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_NATIVE_PLAN approach=%.6f,%.6f grove=%.6f,%.6f bank=%.6f,%.6f wet=%.6f,%.6f meadow=%d geography=rosewater_lake_candidate lake_qualified=0 island_qualified=0 petals_qualified=0"),Walk.Approach.X,Walk.Approach.Y,Walk.Grove.X,Walk.Grove.Y,Walk.Bank.X,Walk.Bank.Y,Walk.WetReach.X,Walk.WetReach.Y,int32(Walk.MeadowFound));return true;}
