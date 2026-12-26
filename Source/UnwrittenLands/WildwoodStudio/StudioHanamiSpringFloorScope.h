@@ -35,6 +35,11 @@ inline constexpr TCHAR HanamiMappedPigmentMaster[]=TEXT("/Game/Foundry/StudioTer
 inline constexpr TCHAR HanamiHabitatMosaicMaster[]=TEXT("/Game/Foundry/StudioTerrain/HanamiHabitatMosaic/M_HanamiHabitatMosaic.M_HanamiHabitatMosaic");
 inline constexpr TCHAR HanamiMeadowSurfaceMaster[]=TEXT("/Game/Foundry/StudioTerrain/HanamiMeadowSurface/M_HanamiMeadowSurface.M_HanamiMeadowSurface");
 inline constexpr TCHAR HanamiLitterCoatMaster[]=TEXT("/Game/Foundry/StudioTerrain/HanamiLitterCoat/M_HanamiLitterCoat.M_HanamiLitterCoat");
+inline constexpr TCHAR HanamiFarSubstrateMaster[]=TEXT("/Game/Foundry/StudioTerrain/HanamiFarSubstrate/M_HanamiFarSubstrate.M_HanamiFarSubstrate");
+inline int32 HanamiFarSubstrateArm(const TCHAR* Args){
+    if(!HanamiPreview02Scope()||!FApp::IsUnattended()||!HanamiPreview02GroupedScope())return -1;
+    static const int32 Arm=[Args](){FString V;if(!FParse::Value(Args,TEXT("StudioHanamiPreview02FarSubstrate="),V))return -1;return V==TEXT("control")?0:V==TEXT("candidate")?1:-1;}();return Arm;
+}
 inline int32 HanamiLitterCoatArm(const TCHAR* Args){
     if(!HanamiPreview02Scope()||!FApp::IsUnattended()||!HanamiPreview02GroupedScope())return -1;
     const auto Composite=HanamiPreview02CompositeArm();
@@ -74,7 +79,7 @@ inline bool HanamiMappedPigmentScope(const TCHAR* Args,int32& Arm)
 
 inline const TCHAR* HanamiMappedGroundMaster(const TCHAR* Args,int32 Arm)
 {
-    return Arm<0?HanamiSpringFloorMaster:HanamiLitterCoatArm(Args)>=0?HanamiLitterCoatMaster:HanamiMeadowSurfaceArm(Args)>=0?HanamiMeadowSurfaceMaster:FParse::Param(Args,TEXT("StudioHanamiHabitatMosaic"))?HanamiHabitatMosaicMaster:HanamiMappedPigmentMaster;
+    return Arm<0?HanamiSpringFloorMaster:HanamiFarSubstrateArm(Args)>=0?HanamiFarSubstrateMaster:HanamiLitterCoatArm(Args)>=0?HanamiLitterCoatMaster:HanamiMeadowSurfaceArm(Args)>=0?HanamiMeadowSurfaceMaster:FParse::Param(Args,TEXT("StudioHanamiHabitatMosaic"))?HanamiHabitatMosaicMaster:HanamiMappedPigmentMaster;
 }
 
 }
