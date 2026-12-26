@@ -1568,9 +1568,9 @@ bool AIsland::BuildStudio()
                 double MaterialCanopy=Mapped?Site.CanopyPotential:Contact.CanopyPotential;
                 if(CoherentOpen){
                     const WildwoodStudio::HanamiTerrainSubstrate::Site GroundSite{Dry,Mapped,Contact.Moisture,Contact.RockPotential,Contact.NormalZ,Contact.Slope,Contact.DrainageDistanceM,MaterialCanopy,Mapped?Site.Biome.Grass:0.,Mapped?Site.Biome.Litter:0.};
-                    const double Density=Mapped?Site.Biome.Density:0.,Closure=Mapped?Site.Biome.Closure:0.;
-                    const auto PreviousCover=WildwoodStudio::HanamiArtOpenSubstrate::Coherent(GroundSite,Density,Closure);
-                    const auto Cover=LivingMeadowContinuity?WildwoodStudio::HanamiArtOpenSubstrate::ContinuousMeadow(GroundSite,Density,Closure):PreviousCover;
+                    const double MappedDensity=Mapped?Site.Biome.Density:0.,MappedClosure=Mapped?Site.Biome.Closure:0.;
+                    const auto PreviousCover=WildwoodStudio::HanamiArtOpenSubstrate::Coherent(GroundSite,MappedDensity,MappedClosure);
+                    const auto Cover=LivingMeadowContinuity?WildwoodStudio::HanamiArtOpenSubstrate::ContinuousMeadow(GroundSite,MappedDensity,MappedClosure):PreviousCover;
                     if(LivingMeadowContinuity&&Dry&&Mapped){LivingMeadowPrior+=PreviousCover.Meadow;LivingMeadowNext+=Cover.Meadow;LivingMeadowGains+=Cover.Meadow>=PreviousCover.Meadow+.10;}
                     if(!Cover.Valid)return false;
                     CanopySamples[Y*PigmentGrid+X]=Dry&&Mapped?Cover.Canopy:Contact.CanopyPotential;
