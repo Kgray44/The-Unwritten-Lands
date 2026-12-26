@@ -26,6 +26,22 @@ int main(){
  for(unsigned i=0;i<12;++i){auto& P=supplementary.Items[i];P.HabitatRecoveryTriangles=0;P.HabitatLushRoot=false;P.HorizonRoot=false;}
  auto originalOnly=BrackenNear::Plan(supplementary,{pilot},sample,light,wide,support);assert(originalOnly.size()==3);
  for(const auto& P:originalOnly)assert(P.Original.Id<=12&&!P.Original.HabitatRecoveryTriangles&&!P.Original.HabitatLushRoot&&!P.Original.HorizonRoot);
+ // Actual D source native bounds relative to the true source support
+ // anchor; largest existing mature Fernandez fan source B readback.
+ const BrackenNear::NativeEnvelope Box{{-.33177059,-.47606754,-.00031052647},{.33083668,.10283741,.47987801},{0.,0.,-.00031052647}};
+ const ForestArt::ScanDimensions Large{.98975,.89369,.42769},Small{.55194,.61342,.28680};
+ ForestArt::Placement Original;Original.Scale=1.1;Original.NZ=1.;Original.Yaw=0.;
+ assert(.5*.89369*1.2626<.59); // proves prior circular rule impossible at every FernBed root
+ assert(BrackenNear::FitsOriginalFernEnvelope(Original,Large,Box));
+ Original.Yaw=1.23;assert(BrackenNear::FitsOriginalFernEnvelope(Original,Large,Box)); // same yaw on both real sources
+ assert(!BrackenNear::FitsOriginalFernEnvelope(Original,Small,Box));
+ Original.Scale=.9;assert(!BrackenNear::FitsOriginalFernEnvelope(Original,Large,Box));
+ Original.Scale=1.1;auto Oversize=Box;Oversize.Min[1]=-.60;assert(!BrackenNear::FitsOriginalFernEnvelope(Original,Large,Oversize));
+ Original.NX=.5;Original.NZ=.866;assert(!BrackenNear::FitsOriginalFernEnvelope(Original,Large,Box)); // existing slope safety
+ // Distinct counters diagnose a real rejected gate without inventing acceptance.
+ BrackenNear::PlanEvidence ev;auto measured=BrackenNear::Plan(t,{pilot},sample,light,wide,support,&ev);
+ assert(measured.size()==6&&ev.AllFernRoots==24&&ev.CanonicalFernBedRoots==24&&ev.FormTrials==6&&ev.Certified==6&&ev.Habitat==6&&ev.RootReserve==6&&ev.EnvelopeAndClear==6&&ev.ActualSupport==6&&ev.Accepted==6);
+ BrackenNear::PlanEvidence rejected;assert(BrackenNear::Plan(t,{pilot},sample,light,wide,no,&rejected).empty()&&rejected.FormTrials==24&&rejected.EnvelopeAndClear==24&&rejected.ActualSupport==0&&rejected.Accepted==0);
  auto bad=pilot;bad.VisiblePilot.RootRangePx=1.1;assert(!BrackenNear::Eligible(bad));bad=pilot;bad.VisiblePilot.BreezeRelativeMinPx=.8;assert(!BrackenNear::Eligible(bad));bad=pilot;bad.VisiblePilot.BreezeRigidResidualMinPx=.9;assert(!BrackenNear::Eligible(bad));bad=pilot;bad.VisiblePilot.ExactNativeMatched=false;assert(!BrackenNear::Eligible(bad));bad=pilot;bad.Certificate.Variant=2;assert(!BrackenNear::Eligible(bad));
  std::printf("Bracken progressive-frond gated canonical 6/24 replacement, dry terrain, source-width and motion negative controls; synthetic only\n");
 }
