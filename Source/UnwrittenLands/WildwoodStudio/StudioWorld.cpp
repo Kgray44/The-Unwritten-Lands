@@ -1562,6 +1562,12 @@ bool AIsland::BuildStudio()
         const auto& G=Run.CGapStock.Counts;
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_CGAP_STOCK valid=%d canonical_a=%u canonical_b=%u canonical_c=%u sampled=%u habitat=%u seat=%u canopy=%u ground=%u farclear=%u nearclear=%u candidate=%u budget_rejected=%u accepted=%u preparation_ms=%.3f new_stock=1 canonical_replaced=0 world_pending=1"),int32(Run.CGapStock.Valid),Run.CGapStock.CanonicalA,Run.CGapStock.CanonicalB,Run.CGapStock.CanonicalC,G.Sampled,G.Habitat,G.Seat,G.CanopyLight,G.GroundLight,G.FarClear,G.NearClear,G.Accepted,Run.CGapStock.BudgetRejected,Accepted,1000.*(FPlatformTime::Seconds()-StartC));
         if(!Run.CGapStock.Valid||Accepted==0)return false;
+        // Exact immutable planned roster, not native instance evidence. The
+        // later per-tile registration and BC source/capsule witness must match.
+        for(const auto& Pair:Run.CGapStock.ByTile)for(const auto& Row:Pair.second){
+            const auto& P=Row.Item;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_CGAP_CANDIDATE tile=%d,%d id=%016llx xy_m=%.9f,%.9f canopy=%.9f ground=%.9f native_scale=1 new_stock=1 canonical_replaced=0 actual_registered=0"),Pair.first.first,Pair.first.second,static_cast<unsigned long long>(P.Id),P.X,P.Y,Row.CanopyLight,Row.GroundLight);
+        }
         Run.CGapActive=true;
     }
     const double ArtStarted=FPlatformTime::Seconds();

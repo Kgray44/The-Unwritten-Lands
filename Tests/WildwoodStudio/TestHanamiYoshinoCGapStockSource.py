@@ -16,6 +16,8 @@ class Contract(unittest.TestCase):
         self.assertEqual(w.count('YoshinoCGap::PrepareStock('),1)
         self.assertIn('Run.CGapActive&&!WildwoodStudio::YoshinoCGap::AppendStock',w)
         self.assertIn('STUDIO_HANAMI_CGAP_REGISTERED',w)
+        self.assertIn('STUDIO_HANAMI_CGAP_CANDIDATE',w)
+        self.assertIn('canonical_replaced=0 actual_registered=0',w)
         self.assertIn('Run.Crowns.YoshinoCGapStock=true',w)
         self.assertIn('!metrics->YoshinoCGapStock&&role==Role::AspenYoung',(SRC/'ForestArt.h').read_text(encoding='utf-8'))
         n=(SRC/'ForestArtNative.cpp').read_text()
