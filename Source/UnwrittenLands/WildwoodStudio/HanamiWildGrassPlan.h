@@ -18,6 +18,23 @@ inline constexpr double OpenAreaGoal=.15;
 inline constexpr Budget HighNearSelection{240,8400,200000,2400000};
 inline constexpr unsigned NearHighRootReserve=20000,NearHighFallbackReserve=630000,NearHighSourceReserve=7800000;
 inline constexpr unsigned NearBaselineRoots=600,NearBaselineFallback=35000,NearBaselineSource=400000;
+// Mandatory primary HISM instance reserve, separate from PN endpoints and
+// existing global cap. Medium's exact root budget bounds the number of
+// eligible tall source units independently of any artistic density target.
+inline unsigned PrimaryMediumReserve(unsigned RootBudget,unsigned MinimumSourceRoots){
+ return MinimumSourceRoots?std::min(StableMedium.Units,RootBudget/MinimumSourceRoots):StableMedium.Units;
+}
+inline unsigned PrimaryAvailable(unsigned Used,unsigned OtherMandatoryReserve){
+ return Used>=MaxUnits||OtherMandatoryReserve>=MaxUnits-Used?0u:MaxUnits-Used-OtherMandatoryReserve;
+}
+inline unsigned RequiredPrimaryRebalance(unsigned Used,unsigned MissingReserve){
+ return Used>=MaxUnits?MissingReserve+(Used-MaxUnits):MissingReserve>MaxUnits-Used?MissingReserve-(MaxUnits-Used):0u;
+}
+inline unsigned RebalancedNearLimit(unsigned Existing,unsigned Deficit){
+ if(Existing<=StableNear.Units)return Existing;
+ return Existing-std::min(Deficit,Existing-StableNear.Units);
+}
+
 struct Seat {G::Seat Pose;unsigned SourceIndex=0;};
 struct Plan{std::vector<Seat> Seats;Budget Cost;unsigned Considered=0,HabitatRejected=0,Obstacles=0,FitRejected=0,SpacingRejected=0,BudgetRejected=0,EligibleCells=0;double SourceProjection=0.,EligibleM2=0.;unsigned DenseAnchors=0,DenseUnits=0;double DenseProjection=0.;unsigned OpenAreaEligibleCells=0,OpenAreaAddedUnits=0,LowUnits=0,TallAccentUnits=0;double LowProjection=0.,TallAccentProjection=0.;double OpenAreaGoalM2=0.,OpenAreaAddedProjection=0.;std::array<double,256> OpenAreaCellGoals{};};
 inline bool Valid(const Source& S){if(!G::TrialEligible(S.Data)||(S.Low?(S.Data.NativeHeightM<.10||S.Data.NativeHeightM>.30):(S.Data.NativeHeightM<.35||S.Data.NativeHeightM>.66))||S.Emergence.size()!=S.Data.Roots.size()||!S.Fallback||S.Fallback>S.Data.NativeTriangles)return false;for(std::size_t I=0;I<S.Emergence.size();++I){const auto& B=S.Data.Roots[I];const auto& E=S.Emergence[I];if(!G::FiniteRoot(E)||std::abs(E.Z-B.Z-.055)>.00001)return false;}return true;}

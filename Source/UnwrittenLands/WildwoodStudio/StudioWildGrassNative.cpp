@@ -194,6 +194,50 @@ bool FStudioWildGrass::Tick(AActor& Owner,UPrimitiveComponent& Surface,FVector2D
  TArray<FIntPoint> Work;for(int Y=-2;Y<=2;++Y)for(int X=-2;X<=2;++X)Work.AddUnique(Focus+FIntPoint(X,Y));
  for(int Y=-1;Y<=1;++Y)for(int X=-1;X<=1;++X)Work.AddUnique(NextFocus+FIntPoint(X,Y));
  Work.Sort([&](const FIntPoint& L,const FIntPoint& R){const auto Rank=[&](FIntPoint K){const auto* Prior=S.Tiles.Find(K);const bool NeedNear=Distance(K,Focus)<=1||Distance(K,NextFocus)<=1;if(Prior&&Prior->Near&&!NeedNear)return -1;return Distance(K,Focus)<=1?0:Distance(K,NextFocus)<=1?1:2;};const int L0=Rank(L),R0=Rank(R);if(L0!=R0)return L0<R0;const double DL=FVector2D::DistSquared(Walker,FVector2D((L.X+.5)*16.,(L.Y+.5)*16.)),DR=FVector2D::DistSquared(Walker,FVector2D((R.X+.5)*16.,(R.Y+.5)*16.));return DL!=DR?DL<DR:L.X!=R.X?L.X<R.X:L.Y<R.Y;});
+
+ // Engine-confirmed Raised hold: the global primary-unit ceiling may be
+ // full while roots/triangles remain and every mandatory medium tile is
+ // still absent. Reserve the exact root-budget upper bound of medium
+ // source units and baseline near demand. Do not relax ReadyAt or create
+ // empty ready tiles on unit exhaustion.
+ unsigned MinTallRoots=MAX_uint32;
+ for(const auto& Src:S.TallSources)if(!Src.Low)MinTallRoots=std::min(MinTallRoots,unsigned(Src.Data.Roots.size()));
+ if(MinTallRoots==MAX_uint32||!MinTallRoots)return false;
+ const unsigned MediumReserve=W::PrimaryMediumReserve(S.ConnectedInfill?200u:850u,MinTallRoots);
+ const auto PrimaryCount=[&](const W::Plan& P){unsigned N=0;for(const auto& X:P.Seats)if(X.SourceIndex<S.PrimaryCount())++N;return N;};
+ const auto MandatoryReserve=[&](FIntPoint Except){
+  unsigned Reserve=0;
+  for(int Y=-2;Y<=2;++Y)for(int X=-2;X<=2;++X){
+   const auto K=Focus+FIntPoint(X,Y);if(K==Except||K.X< -16||K.X>=16||K.Y< -16||K.Y>=16)continue;
+   const bool Near=Distance(K,Focus)<=1;const auto* T=S.Tiles.Find(K);
+   if(!T||T->Far||T->Near!=Near)Reserve+=Near?W::StableNear.Units:MediumReserve;
+  }
+  return Reserve;
+ };
+ unsigned PrimaryUsed=0;for(const auto& E:S.Tiles)PrimaryUsed+=PrimaryCount(E.Value.Plan);
+ const unsigned MissingReserve=MandatoryReserve(FIntPoint(MAX_int32,MAX_int32));
+ const unsigned Deficit=W::RequiredPrimaryRebalance(PrimaryUsed,MissingReserve);
+ TOptional<FIntPoint> RebalanceNear;unsigned RebalanceLimit=0,RebalanceExisting=0;
+ // When moving into a new focus, an already registered near tile may
+ // contain extras allocated before this new mandatory ring existed.
+ // Replace only one over-baseline eligible near tile, with a real new
+ // root-contact plan; retain old visible instances until commit.
+ if(S.HighOpenArea&&Deficit&&Focus==NextFocus){
+  double Farther=-1.;
+  for(const auto& E:S.Tiles){
+   if(E.Value.Far||!E.Value.Near||Distance(E.Key,Focus)>1)continue;
+   const unsigned Existing=PrimaryCount(E.Value.Plan);if(Existing<=W::StableNear.Units)continue;
+   const double D=FVector2D::DistSquared(Walker,FVector2D((E.Key.X+.5)*16.,(E.Key.Y+.5)*16.));
+   if(!RebalanceNear.IsSet()||D>Farther||(D==Farther&&(E.Key.X<RebalanceNear->X||(E.Key.X==RebalanceNear->X&&E.Key.Y<RebalanceNear->Y)))){
+    RebalanceNear=E.Key;Farther=D;RebalanceExisting=Existing;RebalanceLimit=W::RebalancedNearLimit(Existing,Deficit);
+   }
+  }
+  if(RebalanceNear.IsSet()){
+   Work.Remove(RebalanceNear.GetValue());Work.Insert(RebalanceNear.GetValue(),0);
+   UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_WILD_GRASS_PRIMARY_REBALANCE focus=%d,%d tile=%d,%d actual_primary=%u missing_reserve=%u deficit=%u old_units=%u new_limit=%u medium_per_tile=%u no_cap_change=1 real_reseat_required=1 optical=0"),Focus.X,Focus.Y,RebalanceNear->X,RebalanceNear->Y,PrimaryUsed,MissingReserve,Deficit,RebalanceExisting,RebalanceLimit,MediumReserve);
+  }
+ }
+ if(Now>=S.NextReport-.02&&MissingReserve)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_WILD_GRASS_PRIMARY_RESERVE focus=%d,%d actual_primary=%u mandatory_missing_reserve=%u medium_per_tile=%u minimum_tall_roots=%u deficit=%u cap=%u no_fake_ready=1 optical=0"),Focus.X,Focus.Y,PrimaryUsed,MissingReserve,MediumReserve,MinTallRoots,Deficit,W::MaxUnits);
  TSet<FIntPoint> FarWork;
  if(S.FarGrass&&Now>=S.NextFarSchedule&&Focus==NextFocus&&ReadyAt(Focus,true)){
   S.NextFarSchedule=Now+.25;unsigned ResidentFar=0;for(const auto& E:S.Tiles)if(E.Value.Far)++ResidentFar;
@@ -201,7 +245,7 @@ bool FStudioWildGrass::Tick(AActor& Owner,UPrimitiveComponent& Surface,FVector2D
    const FIntPoint K0(K.X,K.Y);const auto* Prior=S.Tiles.Find(K0);if((!Prior||!Prior->Far)&&!S.FarRejected.Contains(K0)){FarWork.Add(K0);Work.Add(K0);}
   }
  }
- for(const auto Key:Work){if(Key.X< -16||Key.X>=16||Key.Y< -16||Key.Y>=16)continue;const bool FarJob=FarWork.Contains(Key);const bool Near=!FarJob&&(Distance(Key,Focus)<=1||Distance(Key,NextFocus)<=1);const auto* Old=S.Tiles.Find(Key);if(Old&&Old->Near==Near&&Old->Far==FarJob)continue;
+ for(const auto Key:Work){if(Key.X< -16||Key.X>=16||Key.Y< -16||Key.Y>=16)continue;const bool FarJob=FarWork.Contains(Key);const bool Near=!FarJob&&(Distance(Key,Focus)<=1||Distance(Key,NextFocus)<=1);const auto* Old=S.Tiles.Find(Key);const bool Rebalance=RebalanceNear.IsSet()&&Key==RebalanceNear.GetValue();if(Old&&Old->Near==Near&&Old->Far==FarJob&&!Rebalance)continue;
   std::vector<A::Placement> Plants,Crowns,Mid;bool Complete=true;unsigned MissingNearHalo=0;
   for(int Y=-1;Y<=1;++Y)for(int X=-1;X<=1;++X){const auto K=Key+FIntPoint(X,Y);if(K.X< -16||K.X>=16||K.Y< -16||K.Y>=16)continue;const auto* N=S.Near.Find(K);const auto* C=S.Canopy.Find(K);if(!C||(!FarJob&&!N)){Complete=false;continue;}if(N)Plants.insert(Plants.end(),N->begin(),N->end());else ++MissingNearHalo;for(const auto& Item:*C){Plants.push_back(Item);if(A::Mature(Item.Kind))Crowns.push_back(Item);else if(Item.Group==A::Assembly::Midstory)Mid.push_back(Item);}}
   if(!Complete)continue;
@@ -249,6 +293,17 @@ bool FStudioWildGrass::Tick(AActor& Owner,UPrimitiveComponent& Surface,FVector2D
   }
   if(FarJob){Limit=HG::Residual(B,FarB,UnitMax);unsigned TallUsed=0;for(const auto& R:S.Tiles)if(R.Key!=Key)for(const auto& X:R.Value.Plan.Seats)if(X.SourceIndex<S.PrimaryCount())++TallUsed;
    if(TallUsed>=W::MaxUnits)continue;Limit.Units=std::min(Limit.Units,W::MaxUnits-TallUsed);if(!Limit.Units||!Limit.Roots||!Limit.Source||!Limit.Fallback)continue;S.NextFarSchedule=Now+.25;}
+
+  // Actual live units are debited before scheduling. Reserve the other
+  // mandatory current ring tiles even for speculative forward/far work.
+  // A one-tile real rebalance may make partial progress if larger than
+  // one tile's extras; never discard an admitted baseline to do so.
+  if(S.HighOpenArea){
+   unsigned LiveOther=0;for(const auto& E:S.Tiles)if(E.Key!=Key)LiveOther+=PrimaryCount(E.Value.Plan);
+   const unsigned Available=Rebalance?W::PrimaryAvailable(LiveOther,0):W::PrimaryAvailable(LiveOther,MandatoryReserve(Key));
+   Limit.Units=std::min(Limit.Units,Available);
+   if(Rebalance)Limit.Units=std::min(Limit.Units,RebalanceLimit);
+  }
   // When capacity is exhausted, preserve registered prior grass (not a fake
   // zero-ready near tile). Retry only after actual residency changes.
   if(!Limit.Units||!Limit.Roots||!Limit.Source||!Limit.Fallback)continue;
