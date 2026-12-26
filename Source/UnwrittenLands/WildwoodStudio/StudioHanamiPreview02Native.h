@@ -40,12 +40,18 @@ inline HanamiPreview02::LandscapeArm HanamiPreview02LandscapeArm(){
     static const auto Arm=[](){FString Value;if(!FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPreview02Landscape="),Value))return HanamiPreview02::LandscapeArm::Off;
         return Value==TEXT("reference")?HanamiPreview02::LandscapeArm::Reference:Value==TEXT("candidate")?HanamiPreview02::LandscapeArm::Candidate:HanamiPreview02::LandscapeArm::Off;}();return Arm;
 }
+inline bool HanamiPreview02RichVisual(){
+    return HanamiPreview02LandscapeArm()==HanamiPreview02::LandscapeArm::Candidate&&FApp::IsUnattended()&&
+        FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02RichVisual"));
+}
 inline bool HanamiPreview02LushGuildCandidate(){
     if(HanamiPreview02LandscapeArm()!=HanamiPreview02::LandscapeArm::Candidate||!FApp::IsUnattended())return false;
+    if(HanamiPreview02RichVisual())return true;
     static const bool Active=[](){FString Value;return FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPreview02LushGuild="),Value)&&Value==TEXT("candidate");}();return Active;
 }
 inline bool HanamiPreview02HorizonCandidate(){
     if(HanamiPreview02LandscapeArm()!=HanamiPreview02::LandscapeArm::Candidate||!FApp::IsUnattended())return false;
+    if(HanamiPreview02RichVisual())return true;
     static const bool Active=[](){FString Value;return FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPreview02Horizon="),Value)&&Value==TEXT("candidate");}();return Active;
 }
 inline HanamiPreview02::WorldCompositeArm HanamiPreview02CompositeArm(){

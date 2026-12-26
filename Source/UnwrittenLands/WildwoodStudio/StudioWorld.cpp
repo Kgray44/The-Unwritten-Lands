@@ -1030,7 +1030,7 @@ bool AIsland::BuildStudio()
         Run.Crowns.HanamiMeadowEcotone=WildwoodStudio::HanamiPreview02Scope()||WildwoodStudio::HanamiMeadowEcotoneScope();
         Run.Crowns.HanamiBroadField=WildwoodStudio::HanamiBroadFieldEnabled();
         Run.Crowns.HanamiGroundGuildRecovery=WildwoodStudio::HanamiPreview02Has(WildwoodStudio::HanamiPreview02::GroundGuildRecovery);
-        Run.Crowns.HanamiCoherentGeology=WildwoodStudio::HanamiPreview02Scope()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02CoherentGeology"));
+        Run.Crowns.HanamiCoherentGeology=WildwoodStudio::HanamiPreview02RichVisual()||(WildwoodStudio::HanamiPreview02Scope()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02CoherentGeology")));
         if(Run.Crowns.HanamiCoherentGeology){
             if(!Run.Crowns.SpatialLayers||!Run.Crowns.GeologicalLayers||!Run.Crowns.Scan(WildwoodStudio::ForestArt::Role::Cliff,0)||!Run.Crowns.Scan(WildwoodStudio::ForestArt::Role::Stone,0))return false;
             UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_COHERENT_GEOLOGY enabled=1 source_slab_variants=1 patch_cell_m=24 patch_radius_m=3.25 physical_seat=1 terrain_unchanged=1 water_unchanged=1 release=0"));
