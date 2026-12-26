@@ -1005,7 +1005,7 @@ bool AIsland::BuildStudio()
         int32(HydraulicRoles.OrdinaryIndices.size()/3),HydraulicRoles.RapidFaceCount,HydraulicRoles.RapidEdgeFaceCount,HydraulicRoles.RapidAreaM2,HydraulicRoles.RapidEdgeAreaM2,
         HydraulicRoles.UnsupportedFaceCount,HydraulicRoles.UnsupportedSteepAreaM2,HydraulicRoles.MaxRapidWidthM,HydraulicRoles.MaxRapidActualWidthM,HydraulicRoles.MaxRapidEdgeOvershootM,HydraulicRoles.MaxRapidCrossGrade,HydraulicRoles.MaxRapidGrade);
     const FIntPoint Key=TileAt(Run.SpawnM);
-    if(Surface){const bool GroundLifeReady=Run.GroundLife.Begin(*this,SprayMaterial,*Surface);if((Run.GroundLife.Duff||Run.GroundLife.HanamiPetals.Requested)&&!GroundLifeReady)return false;}
+    if(Surface){FString DenseArm;const bool DenseRequested=FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiDenseLitter="),DenseArm);const bool GroundLifeReady=Run.GroundLife.Begin(*this,SprayMaterial,*Surface);if((Run.GroundLife.Duff||Run.GroundLife.HanamiPetals.Requested||DenseRequested)&&!GroundLifeReady)return false;}
     if(!Run.PhotoRelief.Begin(*this,*ForestSoil)||!Run.WholeFloor.Begin(*this,*ForestSoil))return false;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     if(WildwoodStudio::HanamiOpenMeadowWalkScope()){
@@ -1164,7 +1164,7 @@ bool AIsland::StudioGroundTextureReadback(const FString& Stage,bool Log) const
         UE_LOG(LogTemp,Display,TEXT("STUDIO_PHOTOGRAPHIC_RELIEF_VIEW stage=%s geometry=%s location_cm=%.6f,%.6f,%.6f rotation_deg=%.6f,%.6f,%.6f fov=%.6f trial=%d"),
             *Stage,*Surface->GeometryKey,C.X,C.Y,C.Z,R.Pitch,R.Yaw,R.Roll,Cam->GetFOVAngle(),int32(StudioRun->PhotoRelief.Active));
     }
-    return ReadyGround&&CC0Ready&&ReadyWater&&StudioRun->PhotoRelief.Ready(Stage,Log)&&StudioRun->WholeFloor.Ready(*Stage,Log);
+    return ReadyGround&&CC0Ready&&ReadyWater&&StudioRun->PhotoRelief.Ready(Stage,Log)&&StudioRun->WholeFloor.Ready(*Stage,Log)&&StudioRun->GroundLife.Dense.Ready(*Stage,Log);
 }
 double AIsland::StudioArrivalYaw() const{return StudioRun?StudioRun->SpawnYaw:0.;}
 bool AIsland::StudioArrivalResident(int32& Near,int32& Canopy) const
@@ -1217,6 +1217,11 @@ void AIsland::AdvanceStudio(float Delta)
     WildwoodStudio::ForestArt::SetStudioWind(*GetWorld(),WindAt(Now));
     const FVector Local=GetActorTransform().InverseTransformPosition(Walker->GetActorLocation());
     const FIntPoint Focus=TileAt(FVector2D(Local.X*.01,Local.Y*.01));
+    if(Run.GroundLife.Dense.Active&&Surface){
+        const auto DenseSample=[State=&Run](double X,double Y){return PopulationSite(*State,X,Y);};
+        if(!Run.GroundLife.Dense.Advance(*this,*Surface,Local.X*.01,Local.Y*.01,Run.PopulationSeed,DenseSample,Run.GroundLife.Palette,Run.NearTiles,Run.CanopyTiles,Run.GroundLife.LitterGroups,Run.GroundLife.Contact)){
+            UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_DENSE_LITTER_FAIL actual bounded tile registration"));FPlatformMisc::RequestExitWithStatus(false,1);return;}
+    }
     if(Run.WholeFloor.Active&&Surface){
         const auto Sample=[Mesh=&Run.Mesh](double X,double Y){
             const auto Q=Mesh->Query(X,Y);WildwoodStudio::WholeFloorGeometry::Seat H;
@@ -1662,6 +1667,7 @@ void AIsland::EndStudio()
     StudioRun->PhotoRelief.End(*this);
     StudioRun->WholeFloor.End(*this);
     StudioRun->Microclimate.End(*this);
+    StudioRun->GroundLife.Dense.End(*this,StudioRun->GroundLife.Contact);
     StudioRun->GroundLife.End();
     StudioRun->CC0Trial.End();
     StudioRun->CC0Textures.End();

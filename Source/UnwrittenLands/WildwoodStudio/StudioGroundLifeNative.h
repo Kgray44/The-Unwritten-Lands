@@ -3,6 +3,7 @@
 #include "../CoastField.h"
 #include "Engine/World.h"
 #include "StudioGroundLife.h"
+#include "StudioHanamiDenseLitterNative.h"
 #include "StudioHanamiPetalGroundNative.h"
 #include "StudioDuffBedsScope.h"
 #include "StudioHanamiSpringFloorScope.h"
@@ -34,6 +35,7 @@ struct FStudioGroundLife
     using Group=UHierarchicalInstancedStaticMeshComponent;
     using TileMap=TMap<FIntPoint,TUniquePtr<ForestArt::FNativeTile>>;
     Verdant::Zephyr::FGroundContact Contact;
+    DenseLitter::FOwner Dense;
     Verdant::Zephyr::HanamiGround::FInitialGroundOwner HanamiPetals;
     TMap<FIntPoint,TArray<TWeakObjectPtr<Group>>> LitterGroups;
     TMap<unsigned,TStrongObjectPtr<UStaticMesh>> Palette;
@@ -70,6 +72,8 @@ struct FStudioGroundLife
         TArray<unsigned> Required;
         for(unsigned Code:Codes)Required.Add(Code);
         if(Duff)for(unsigned Code:GroundLife::DuffCodes)Required.Add(Code);
+        FString DenseArm;const bool DenseRequested=FParse::Value(Line,TEXT("StudioHanamiDenseLitter="),DenseArm)&&DenseArm==TEXT("candidate");
+        if(DenseRequested)for(const auto& Source:DenseLitter::Sources)Required.AddUnique(Source.Code);
         unsigned OrdinarySources=0;
         for(unsigned Code:Required){
             const auto* Form=Verdant::Arbor::Litter::Find(Code);
@@ -87,8 +91,8 @@ struct FStudioGroundLife
             }
             Palette.Add(Code,TStrongObjectPtr<UStaticMesh>(Mesh));
             const bool IsDuff=Code==401||Code==402||Code==403||Code==406||Code==410;
-            if(IsDuff){UE_LOG(LogTemp,Display,TEXT("STUDIO_DUFF_SOURCE code=%u path=%s material=%s exact=1"),Code,*Path,*Mesh->GetMaterial(0)->GetPathName());}
-            else {++OrdinarySources;if(Audit){UE_LOG(LogTemp,Display,TEXT("STUDIO_LIFE_SOURCE code=%u path=%s material=%s exact=1"),Code,*Path,*Mesh->GetMaterial(0)->GetPathName());}}
+            if(IsDuff&&Duff){UE_LOG(LogTemp,Display,TEXT("STUDIO_DUFF_SOURCE code=%u path=%s material=%s exact=1"),Code,*Path,*Mesh->GetMaterial(0)->GetPathName());}
+            else if(!IsDuff){++OrdinarySources;if(Audit){UE_LOG(LogTemp,Display,TEXT("STUDIO_LIFE_SOURCE code=%u path=%s material=%s exact=1"),Code,*Path,*Mesh->GetMaterial(0)->GetPathName());}}
         }
         if(Spray){
             auto* Source=NewObject<USpindrift>(&Island,NAME_None,RF_Transient|RF_DuplicateTransient);
@@ -96,7 +100,9 @@ struct FStudioGroundLife
             if(Source->IsRegistered())Dust=Source;else Destroy(Source);
         }
         if(Audit)UE_LOG(LogTemp,Display,TEXT("STUDIO_LIFE_BEGIN exact_sources=%d dust_owner=%d"),int32(OrdinarySources),int32(Dust.IsValid()));
-        return Palette.Num()==Required.Num();
+        if(Palette.Num()!=Required.Num()||!Dense.Begin(Palette))return false;
+        if(Dense.Active)Contact.DenseSettled=[this](Group* G,int32 Index){Dense.RememberSettled(G,Index);};
+        return true;
     }
 
     template<class Sample,class Clear,class DuffClear>
@@ -192,7 +198,7 @@ struct FStudioGroundLife
     }
     void End()
     {
-        Contact.Release();Contact.PetalCanMove=nullptr;Contact.PetalSettled=nullptr;HanamiPetals.End();
+        Contact.Release();Contact.PetalCanMove=nullptr;Contact.PetalSettled=nullptr;Contact.DenseSettled=nullptr;HanamiPetals.End();
         for(auto& Pair:LitterGroups)for(auto& Entry:Pair.Value)if(auto* G=Entry.Get())Destroy(G);
         LitterGroups.Reset();Palette.Reset();if(auto* P=Dust.Get())Destroy(P);Dust.Reset();Observer.Reset();
         if(Audit)UE_LOG(LogTemp,Display,TEXT("STUDIO_LIFE_END active=%d resting=%d tiles=%d dust_owner=%d"),Contact.Active.Num(),Contact.Resting.Num(),LitterGroups.Num(),int32(Dust.IsValid()));
@@ -230,13 +236,15 @@ struct FStudioGroundLife
             if(const auto* Loose=LitterGroups.Find(Key))for(const auto& E:*Loose)if(auto* G=E.Get())Groups.Add(G);
             HanamiPetals.AddContactGroups(Key,Groups);
         }
+        Dense.AddContactGroups(Local,Groups);
         if(TrialGroups)Groups.Append(*TrialGroups);
         const int32 Before=Contact.Active.Num();
         const double RootDamp=FMath::Max(Wet,Site.Moisture*.35);
         Rain=Island.RainAt(Hit.ImpactPoint,Now);
         const double LooseDamp=GroundLife::LitterDamp(Site.Moisture,Wet,Rain);
         const Verdant::Zephyr::FGroundContact::PetalSeatQuery PetalSeat=[&](Group* G,int32 Index,const FVector& Target,FTransform& End){return HanamiPetals.ContactSeat(Surface,Query,G,Index,Target,End,&Walker);};
-        const unsigned Snaps=Contact.Plant(Island,Hit.ImpactPoint,Heading,Speed,PreviousFall,RootDamp,Rain,0.,Now,&Groups,Audit,LooseDamp,HanamiPetals.Active?&PetalSeat:nullptr);
+        const Verdant::Zephyr::FGroundContact::PetalSeatQuery DenseSeat=[&](Group* G,int32 Index,const FVector& Target,FTransform& End){return Dense.ContactSeat(Surface,Query,G,Index,Target,End);};
+        const unsigned Snaps=Contact.Plant(Island,Hit.ImpactPoint,Heading,Speed,PreviousFall,RootDamp,Rain,0.,Now,&Groups,Audit,LooseDamp,HanamiPetals.Active?&PetalSeat:nullptr,Dense.Active?&DenseSeat:nullptr);
         bool SnapSound=false;
         if(Snaps&&Island.WoodlandSteps.IsValidIndex(3)&&Island.WoodlandSteps[3]&&Island.GetWorld()->AllowAudioPlayback()&&Island.Ambience>0.f){
             UGameplayStatics::PlaySoundAtLocation(&Island,Island.WoodlandSteps[3],Hit.ImpactPoint,Island.Ambience*.45f,.95f);
