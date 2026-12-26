@@ -12,4 +12,10 @@ class RetiredScope(unittest.TestCase):
   self.assertIn('TEXT("StudioHanamiPreview02SharedSwardFollow")',s.split('const TArray<FString> FixtureOnly=')[1].split(';')[0])
   self.assertIn('if(SharedSwardFollow&&(!DisposableFailFast||!RichMapComposite||!SharedSward||',s)
   self.assertIn('Contains(TEXT("-SwardFollow-"),ESearchCase::CaseSensitive)))return Reject(TEXT("shared_sward_follow_fixture_only"));',s)
+ def test_follow_compact_profile_only(self):
+  s=(ROOT/'Source/UnwrittenLands/WildwoodStudio/StudioHanamiPreview02Native.cpp').read_text()
+  self.assertIn('Contains(TEXT("-LandscapeGeoTriage-"),ESearchCase::CaseSensitive)&&!SharedSwardFollow)))return Reject',s)
+  self.assertIn('if(HasLandscapeGeo&&(!HasLandscape||HasTriage||!bFixtureProfile||',s)
+  profile=Path(r'D:\UnwrittenLands\Tests\WayfinderTest-Studio-Review-Preview02-ffff-Grouped-Landscape-GroundGuild-DryValley-RichVisual-ContinuousDryValley-MappedWoodland-RichMapComposite-EyePair-SwardFollow-r')
+  self.assertLess(len(str(profile/'Saved/Screenshots/Preview02Forest/HanamiWalk04View7Auto.png')),260)
 if __name__=='__main__':unittest.main()
