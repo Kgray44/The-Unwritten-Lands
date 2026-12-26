@@ -81,6 +81,9 @@ def main():
     new.add_argument("--sample", action="store_true", help="archived only")
     new.set_defaults(run=submit)
     args = cli.parse_args()
+    if os.name == "nt":
+        from UnrealLease import reserve
+        reserve(8 << 20, 1 << 20)
     args.run(args)
 
 

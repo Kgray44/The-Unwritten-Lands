@@ -1,6 +1,10 @@
 # Implementation contract
 Status: owner-directed founding requirements, 2026-12-16. Read this file and docs/01-GENESIS.md first. Other docs describe target designs, not existing features. Owner's newer explicit instructions prevail.
 
+## Project Foundry
+
+Submit focused commits for combined development testing through [Foundry](docs/FOUNDRY.md). Include exact dependencies, checks and a normal player route. Keep Core admission, player priority and standalone qualification. Never publish from a test batch.
+
 ## Project Radiance · 19 December 2026
 
 [Guides 69–75](docs/69-RADIANCE.md) add one high-priority Radiance lead across Clarity, Atmosphere and Spectrum. Retain cape motion and workshop leads under [RQ01 and RQ03](docs/74-RADIANCE-QUALIFICATION.md). Require time-ordered evidence, actual render dimensions and controlled comparisons. Follow with exposure recovery, cloud and forest shafts, richer airborne detail, calibrated HDR and SDR, and material response. Preserve existing domain owners under [73](docs/73-RADIANCE-INTEGRATION.md), Core's sole integration and packaging authority and guide 44. Independent playable changes may advance separately. [Core and lead prompts](docs/75-RADIANCE-LAUNCH.md) describe assignments only.

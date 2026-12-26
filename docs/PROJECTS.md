@@ -1,8 +1,8 @@
 # The Unwritten Lands · Project overview
 
-**Reviewed 23 December 2026** · [GitHub baseline 71d238e9](https://github.com/Kgray44/The-Unwritten-Lands/commit/71d238e96e87f2bda0c455eb3d1383a7803733f6) · [Game revision for 180 · ce02ae559](https://github.com/Kgray44/The-Unwritten-Lands/commit/ce02ae5592b303178172d13d325e3f020dd7ea56) · **Windows 180 published on the main line** · [Local Windows 226 and main integration](#evidence-notes--23-december-2026) · [How to play](../README.md) · [Delivery log](STATUS.md)
+**Reviewed 26 December 2026** · [GitHub baseline 71d238e9](https://github.com/Kgray44/The-Unwritten-Lands/commit/71d238e96e87f2bda0c455eb3d1383a7803733f6) · [Game revision for 180 · ce02ae559](https://github.com/Kgray44/The-Unwritten-Lands/commit/ce02ae5592b303178172d13d325e3f020dd7ea56) · **Windows 180 published on the main line** · [Local Windows 226 and main integration](#evidence-notes--23-december-2026) · [How to play](../README.md) · [Delivery log](STATUS.md)
 
-**117 entries** · 17 playable · 28 partial · 1 integrated preview awaiting a playtest · 6 solo practice entries on main · 18 local tests, prototypes or private previews · 45 designs · 2 ongoing responsibilities
+**118 entries** · 17 playable · 28 partial · 1 integrated preview awaiting a playtest · 6 solo practice entries on main · 19 local tests, prototypes or private previews · 45 designs · 2 ongoing responsibilities
 
 [Systems guide](SYSTEMS.md) · [Shared playtests](SHARED-PLAYTESTS.md) · [Compass](Compass/README.md) · [World Rules](World-Rules/README.md)
 
@@ -31,6 +31,7 @@ Windward supports a solo outing with photography, outfit changes, camp building,
 | [Equilibrium · physical accounting](Equilibrium/README.md) | Design | 8 · EQ01–08 | 0% | Run the [lamp and saw test](Equilibrium/Benchbook.md#b01--the-lamp-and-the-saw). Compare the turbine’s input over 60 seconds with generator output and losses at each stage. |
 | [Co-op · First Companion](04-PLAYER-NETWORK.md) | Local test | 5 pair scenarios | 30% | [Host and peer](STATUS.md#crosswind--2026-12-16) agreed on wind and rejected a guest override. Repeat on two matched Windows installs, then disconnect and rejoin over the internet. |
 | [Field actions and shared gestures](20-EMBODIMENT.md) | Local test | Open | 30% | [Two editor worlds](STATUS.md#windward-103--from-spring-to-sea--18-december-2026) completed a handshake and high five. Repeat in a packaged pair, decline an invitation, then interrupt contact and check both players regain control. |
+| [Foundry](FOUNDRY.md) | Local test | 4 · F01–F04 | 50% | Queue and isolated source combination passed. Verify the three probes and fresh recovery in Unreal. |
 | [Build and delivery](16-BUILD-PIPELINE.md) | Operational | Ongoing | — | At Windows 180, the four slots held 177–180. [#105](https://github.com/Kgray44/The-Unwritten-Lands/pull/105) reports local publication of [Windows 188](https://github.com/Kgray44/The-Unwritten-Lands/commit/76d0ddf7ecd0e52ddf498a850fa352656a82e1da) with 13 standard checks and six practice tests. Local build 210 passed 14 feature and 13 ordinary checks. The 226 report confirms 14 feature checks. Match the launcher and published receipt to the merged revision before advancing the main build. |
 
 ## World

@@ -2,6 +2,10 @@
 
 [How the systems work together](SYSTEMS.md) · [World Rules](World-Rules/README.md) · [Shared playtests](SHARED-PLAYTESTS.md) · [Progress and evidence](PROJECTS.md)
 
+## Project Foundry · 26 December 2026
+
+Use [Foundry](FOUNDRY.md) to submit exact changes and request a combined development trial. Core retains release authority. Keep independent launch, network, cold start and package evidence separate.
+
 ## Weatherglass · Living Air · 23 December 2026
 
 Design registration only. [Living Air](Weatherglass/Living-Air/README.md) owns local air through the existing environmental authority. Pin a horizontal baseline and migrate the first physical reader through [the versioned sample](Weatherglass/Living-Air/Sample.md). Require one matched ridge reversal, unavailable-layer recovery and a shadow comparison before retiring duplicate gust or shelter logic. [LA01–10](Weatherglass/Living-Air/Qualification.md) record separate evidence per consumer. No change to file assignments, live build or release ownership.
