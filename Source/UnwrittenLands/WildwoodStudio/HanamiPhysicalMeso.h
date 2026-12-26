@@ -14,9 +14,10 @@ inline constexpr std::array<double,3> Pitch{{.25,.50,1.}};
 struct Field {
     double Tile=0,Scale=0,Floor=0;
     std::array<std::vector<double>,3> Heights;
+    std::vector<double> SourceMicro;
     bool Set(double tile,double scale,double floor,const std::uint16_t* raw){
         if(!raw||tile<=0.||scale<=0.||floor<0.||floor>=1.)return false;
-        Tile=tile;Scale=scale;Floor=floor;
+        Tile=tile;Scale=scale;Floor=floor;SourceMicro.resize(Side*Side);for(int k=0;k<Side*Side;++k)SourceMicro[k]=double(raw[k])/65535.;
         for(unsigned tier=0;tier<Pitch.size();++tier){
             // Input already filtered to .125 m. Further periodic lowpass based
             // on the largest incident physical face footprint, no focus LOD.
@@ -35,6 +36,13 @@ struct Field {
         return true;
     }
     bool Valid()const {return Tile>0.&&Scale>0.&&Floor>=0.&&Floor<1.&&std::all_of(Heights.begin(),Heights.end(),[](const auto& h){return h.size()==Side*Side;});}
+    double AtMicro(double x,double y)const {
+        if(!Valid()||SourceMicro.size()!=Side*Side)return -1.;
+        x=(x/Tile-std::floor(x/Tile))*Side-.5;y=(y/Tile-std::floor(y/Tile))*Side-.5;
+        const int i=int(std::floor(x)),j=int(std::floor(y));
+        const auto q=[&](int u,int v){return SourceMicro[((v+Side)%Side)*Side+(u+Side)%Side];};
+        return std::clamp((Lerp(Lerp(q(i,j),q(i+1,j),x-i),Lerp(q(i,j+1),q(i+1,j+1),x-i),y-j)-Floor)*Scale,0.,MaxM);
+    }
     double At(unsigned tier,double x,double y)const {
         if(tier>=Heights.size()||!Valid())return -1.;
         x=(x/Tile-std::floor(x/Tile))*Side-.5;y=(y/Tile-std::floor(y/Tile))*Side-.5;

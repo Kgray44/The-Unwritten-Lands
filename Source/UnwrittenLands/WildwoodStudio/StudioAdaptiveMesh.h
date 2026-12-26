@@ -96,7 +96,7 @@ class AdaptiveMesh {
     int Width=0;double Extent=0;bool DryReliefApplied=false,SignedForestReliefApplied=false,ComposedMesoApplied=false;
     std::vector<AdaptiveVertex> V;
     std::vector<std::uint32_t> I;
-    std::vector<std::size_t> Start;
+    std::vector<std::size_t> Start,ExtraStart; // optional appended dry subfaces retain original water face indices
     struct Vec {double X=0,Y=0,Z=0;};
 public:
     int Cells()const{return Width;}
@@ -271,6 +271,122 @@ public:
             M.V[K].NX=float(N.X/L);M.V[K].NY=float(N.Y/L);M.V[K].NZ=float(N.Z/L);}
         *this=std::move(M);return true;
     }
+    struct MicroStats {
+        std::size_t Candidates=0,Refined=0,Raised=0,Lowered=0,Above2mm=0,Above5mm=0,ProtectedFaces=0,PositiveTiles=0;
+        std::array<std::size_t,4> Quadrants{};
+        double AreaM2=0.,MaximumM=0.,RmsM=0.,MaximumAddedGrade=0.,MaximumFinalGrade=0.;
+    };
+    // A source-only optional physical refinement. Preserve every original
+    // edge and every original vertex. One interior eighth-metre lattice point
+    // splits a selected dry triangle into three; first subface stays at the
+    // original face index, two dry siblings append outside old index range.
+    // No skirts, T junctions or second collision surface. World-fixed quotas
+    // independent of viewer/residency and no per-frame geometry updates.
+    template<class Fn> bool RefineDrySourceMicro(std::uint64_t Seed,const Fn& Desired,MicroStats& Out){
+        if(!ExtraStart.empty()||V.empty()||I.empty()||Start.size()!=std::size_t(Width)*Width+1||Start.back()!=I.size())return false;
+        constexpr unsigned Bin=16,TileQuota=144;
+        constexpr double LimitM=.022,AddedGrade=.14,FinalGrade=.55;
+        const std::size_t OldFaces=I.size()/3,OldVertices=V.size();
+        std::vector<unsigned char> Locked(V.size(),0);
+        MicroStats Stats;
+        for(std::size_t k=0;k<I.size();k+=3){
+            bool Wet=false;for(unsigned j=0;j<3;++j){const auto& a=V[I[k+j]];Wet|=a.Channel||double(a.HeightM)-a.WaterM<2.8||a.DrainageM<12.;}
+            if(Wet){++Stats.ProtectedFaces;for(unsigned j=0;j<3;++j)Locked[I[k+j]]=1;}
+        }
+        struct Candidate{std::size_t Face,Cell;AdaptiveVertex Center;double Residual,Added,Final,Area,Rank;};
+        const auto Mix=[](std::uint64_t n){n^=n>>30;n*=UINT64_C(0xbf58476d1ce4e5b9);n^=n>>27;n*=UINT64_C(0x94d049bb133111eb);return n^(n>>31);};
+        const auto Cross=[](double ax,double ay,double bx,double by){return ax*by-ay*bx;};
+        const unsigned Bins=(unsigned(Width)+Bin-1)/Bin;
+        const auto Better=[](const Candidate& a,const Candidate& b){return a.Rank!=b.Rank?a.Rank>b.Rank:a.Face<b.Face;};
+        std::vector<std::vector<Candidate>> ByTile(std::size_t(Bins)*Bins);
+        // Potential interior candidates depend on the actual canonical face.
+        // Keep a bounded highest ecological score / source-residual list per
+        // 16m parent, not a single isolated high-detail camera patch.
+        for(unsigned cy=0;cy<unsigned(Width);++cy)for(unsigned cx=0;cx<unsigned(Width);++cx){
+            const std::size_t Cell=std::size_t(cy)*Width+cx;
+            auto& Dest=ByTile[std::size_t(cy/Bin)*Bins+cx/Bin];
+            for(std::size_t k=Start[Cell];k<Start[Cell+1];k+=3){
+                const auto ia=I[k],ib=I[k+1],ic=I[k+2];if(Locked[ia]||Locked[ib]||Locked[ic])continue;
+                const auto& a=V[ia];const auto& b=V[ib];const auto& c=V[ic];
+                const double ax=X(a),ay=Y(a),bx=X(b),by=Y(b),cx0=X(c),cy0=Y(c);
+                const double Den=Cross(bx-ax,by-ay,cx0-ax,cy0-ay);if(std::abs(Den)<.06)continue;
+                const double GX=((double(b.HeightM)-a.HeightM)*(cy0-ay)-(by-ay)*(double(c.HeightM)-a.HeightM))/Den;
+                const double GY=((bx-ax)*(double(c.HeightM)-a.HeightM)-(double(b.HeightM)-a.HeightM)*(cx0-ax))/Den;
+                const double BaseGrade=std::hypot(GX,GY);if(BaseGrade>.42)continue;
+                int BestX=0,BestY=0;double Best=0.,wa=0.,wb=0.,wc=0.;
+                // Nearest safe lattice point to triangle interior center,
+                // not an edge subdivision that could crack adjacent faces.
+                for(int iy=std::min({a.Y8,b.Y8,c.Y8})+1;iy<std::max({a.Y8,b.Y8,c.Y8});++iy)
+                for(int ix=std::min({a.X8,b.X8,c.X8})+1;ix<std::max({a.X8,b.X8,c.X8});++ix){
+                    const double xx=double(ix)/8.-Extent,yy=double(iy)/8.-Extent;
+                    const double B=Cross(xx-ax,yy-ay,cx0-ax,cy0-ay)/Den,C=Cross(bx-ax,by-ay,xx-ax,yy-ay)/Den,A=1.-B-C;
+                    const double Interior=std::min({A,B,C});if(Interior>.13&&Interior>Best){Best=Interior;BestX=ix;BestY=iy;wa=A;wb=B;wc=C;}
+                }
+                if(Best<=0.)continue;
+                const auto Bary=[&](float AdaptiveVertex::* F){return wa*double(a.*F)+wb*double(b.*F)+wc*double(c.*F);};
+                AdaptiveVertex Center;Center.X8=BestX;Center.Y8=BestY;Center.HeightM=float(Bary(&AdaptiveVertex::HeightM));Center.WaterM=float(Bary(&AdaptiveVertex::WaterM));Center.DrainageM=float(Bary(&AdaptiveVertex::DrainageM));
+                Center.Moisture=float(Bary(&AdaptiveVertex::Moisture));Center.Canopy=float(Bary(&AdaptiveVertex::Canopy));Center.Fern=float(Bary(&AdaptiveVertex::Fern));Center.Rock=float(Bary(&AdaptiveVertex::Rock));Center.Exposure=float(Bary(&AdaptiveVertex::Exposure));
+                const double xx=X(Center),yy=Y(Center),za=Center.HeightM;
+                const auto D=Desired(a,b,c,Center,wa,wb,wc);
+                if(!std::isfinite(D.first+D.second)||D.second<0.||D.second>1.)return false;
+                if(D.second<.12||std::abs(D.first)<.0007)continue;
+                // A linear added plane over each of three subfaces has
+                // gradient magnitude |delta|/perpendicular distance to edge.
+                double Inradius=1.e9;
+                for(const auto& pair:std::array<std::pair<const AdaptiveVertex*,const AdaptiveVertex*>,3>{{{&a,&b},{&b,&c},{&c,&a}}}){
+                    const auto& u=*pair.first;const auto& v=*pair.second;
+                    const double ex=X(v)-X(u),ey=Y(v)-Y(u),len=std::hypot(ex,ey);if(!(len>0.))return false;
+                    Inradius=std::min(Inradius,std::abs(Cross(ex,ey,xx-X(u),yy-Y(u)))/len);
+                }
+                if(Inradius<.075)continue;
+                const double Cap=std::min(LimitM,Inradius*std::min(AddedGrade,FinalGrade-BaseGrade-.0002));
+                Center.HeightM=float(za+std::clamp(D.first,-Cap,Cap));
+                // Compare emitted float height against original barycentric
+                // face, not rounded input, as physics uses the emitted mesh.
+                const double Delta=double(Center.HeightM)-Bary(&AdaptiveVertex::HeightM);
+                if(std::abs(Delta)<.0007||Center.HeightM<Center.WaterM+2.7||std::abs(Delta)/Inradius>AddedGrade+.00007||BaseGrade+std::abs(Delta)/Inradius>FinalGrade)continue;
+                const double random=double(Mix(Seed^std::uint64_t(k/3))>>11)/9007199254740992.;
+                ++Stats.Candidates;Dest.push_back({k/3,Cell,Center,Delta,std::abs(Delta)/Inradius,BaseGrade+std::abs(Delta)/Inradius,.5*std::abs(Den),D.second+.20*std::min(1.,std::abs(Delta)/.008)+.12*random});
+                if(Dest.size()>=4*TileQuota){std::nth_element(Dest.begin(),Dest.begin()+TileQuota,Dest.end(),Better);Dest.resize(TileQuota);}
+            }
+        }
+        std::vector<Candidate> Chosen;
+        for(auto& tile:ByTile){if(tile.empty())continue;
+            std::sort(tile.begin(),tile.end(),Better);
+            if(tile.size()>TileQuota)tile.resize(TileQuota);
+            Chosen.insert(Chosen.end(),tile.begin(),tile.end());++Stats.PositiveTiles;
+        }
+        if(Chosen.empty()||OldVertices+Chosen.size()>1'200'000||OldFaces+2*Chosen.size()>2'300'000)return false;
+        std::sort(Chosen.begin(),Chosen.end(),[](const auto& a,const auto& b){return a.Cell!=b.Cell?a.Cell<b.Cell:a.Face<b.Face;});
+        V.reserve(OldVertices+Chosen.size());I.reserve((OldFaces+2*Chosen.size())*3);
+        std::vector<unsigned char> Touched(OldVertices+Chosen.size(),0);
+        ExtraStart.resize(Start.size());std::size_t Cursor=0;
+        for(std::size_t Cell=0;Cell+1<ExtraStart.size();++Cell){
+            ExtraStart[Cell]=I.size();
+            while(Cursor<Chosen.size()&&Chosen[Cursor].Cell==Cell){const auto& q=Chosen[Cursor++];
+                const std::size_t k=3*q.Face;const auto a=I[k],b=I[k+1],c=I[k+2],n=std::uint32_t(V.size());
+                V.push_back(q.Center);I[k+2]=n;I.insert(I.end(),{b,c,n,c,a,n});
+                Touched[a]=Touched[b]=Touched[c]=Touched[n]=1;
+                ++Stats.Refined;Stats.Raised+=q.Residual>0.;Stats.Lowered+=q.Residual<0.;Stats.Above2mm+=std::abs(q.Residual)>=.002;Stats.Above5mm+=std::abs(q.Residual)>=.005;
+                Stats.MaximumM=std::max(Stats.MaximumM,std::abs(q.Residual));Stats.MaximumAddedGrade=std::max(Stats.MaximumAddedGrade,q.Added);Stats.MaximumFinalGrade=std::max(Stats.MaximumFinalGrade,q.Final);Stats.RmsM+=q.Residual*q.Residual;Stats.AreaM2+=q.Area;
+                ++Stats.Quadrants[unsigned(X(q.Center)>=0.)+2u*unsigned(Y(q.Center)>=0.)];
+            }
+        }
+        ExtraStart.back()=I.size();if(Cursor!=Chosen.size())return false;
+        // Recompute touched normals against the one final physical mesh.
+        // Original protected/wet vertex normals stay bit-for-bit unchanged.
+        std::vector<Vec> Norm(V.size());
+        for(std::size_t k=0;k<I.size();k+=3){
+            const auto a=I[k],b=I[k+1],c=I[k+2];if(!Touched[a]&&!Touched[b]&&!Touched[c])continue;
+            const auto& A=V[a];const auto& B=V[b];const auto& C=V[c];
+            const Vec U{X(C)-X(A),Y(C)-Y(A),double(C.HeightM)-A.HeightM},W{X(B)-X(A),Y(B)-Y(A),double(B.HeightM)-A.HeightM};
+            const Vec N{U.Y*W.Z-U.Z*W.Y,U.Z*W.X-U.X*W.Z,U.X*W.Y-U.Y*W.X};
+            if(!(N.Z>0.))return false;
+            for(const auto at:{a,b,c})if(Touched[at]){auto& sum=Norm[at];sum.X+=N.X;sum.Y+=N.Y;sum.Z+=N.Z;}
+        }
+        for(std::size_t k=0;k<V.size();++k)if(Touched[k]){const auto n=Norm[k];const double l=std::sqrt(n.X*n.X+n.Y*n.Y+n.Z*n.Z);if(!(l>0.))return false;V[k].NX=float(n.X/l);V[k].NY=float(n.Y/l);V[k].NZ=float(n.Z/l);}
+        Stats.RmsM=std::sqrt(Stats.RmsM/double(Stats.Refined));Out=Stats;return true;
+    }
     // Exact immutable 1m source cell ceiling for conservative visual-particle
     // retirement: every triangle's ground/water vertices, not sampled guesses.
     bool SurfaceCellCeiling(double MX,double MY,double& Out)const{
@@ -279,8 +395,9 @@ public:
         const auto Cell=std::size_t(CY)*std::size_t(Width)+std::size_t(CX);
         if(Cell+1>=Start.size()||Start[Cell]>=Start[Cell+1])return false;
         Out=-1.e30;
-        for(std::size_t K=Start[Cell];K<Start[Cell+1];++K){const auto& A=V[I[K]];
-            if(!std::isfinite(double(A.HeightM)+A.WaterM))return false;Out=std::max({Out,double(A.HeightM),double(A.WaterM)});}
+        const auto Scan=[&](std::size_t Begin,std::size_t End){for(std::size_t K=Begin;K<End;++K){const auto& A=V[I[K]];
+            if(!std::isfinite(double(A.HeightM)+A.WaterM))return false;Out=std::max({Out,double(A.HeightM),double(A.WaterM)});}return true;};
+        if(!Scan(Start[Cell],Start[Cell+1])||(!ExtraStart.empty()&&!Scan(ExtraStart[Cell],ExtraStart[Cell+1])))return false;
         return std::isfinite(Out)&&Out> -1.e29;
     }
     AdaptiveQuery Query(double MX,double MY)const{
@@ -289,7 +406,7 @@ public:
         const int CX=std::min(Width-1,int(std::floor(MX+Extent))),CY=std::min(Width-1,int(std::floor(MY+Extent)));
         const auto Cell=std::size_t(CY)*std::size_t(Width)+std::size_t(CX);
         if(Cell+1>=Start.size())return Q;
-        for(std::size_t K=Start[Cell];K<Start[Cell+1];K+=3){
+        for(unsigned Pass=0;Pass<(ExtraStart.empty()?1u:2u);++Pass)for(std::size_t K=(Pass?ExtraStart:Start)[Cell];K<(Pass?ExtraStart:Start)[Cell+1];K+=3){
             const auto& A=V[I[K]];const auto& B=V[I[K+1]];const auto& C=V[I[K+2]];
             const double BX=X(B)-X(A),BY=Y(B)-Y(A),CX2=X(C)-X(A),CY2=Y(C)-Y(A),DX=MX-X(A),DY=MY-Y(A);
             const double Den=BX*CY2-BY*CX2;
