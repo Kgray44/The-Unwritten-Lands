@@ -3,11 +3,14 @@ import argparse
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import subprocess as sp
 import sys
 import time
 import uuid
+
+import psutil
 
 from FoundryResults import NAMES, outcomes
 from Foundry import ROOT, git, write
@@ -102,7 +105,8 @@ def launch(key, session, pair, phase, cases):
     with (target/"process.log").open("xb") as out:
         with sp.Popen(args, stdout=out, stderr=sp.STDOUT) as child:
             try:
-                write(target/"pid.json", dict(pid=child.pid, profile=str(profile)))
+                write(target/"pid.json", dict(pid=child.pid, profile=str(profile),
+                      started=psutil.Process(child.pid).create_time()))
                 return child.wait(timeout=180+80*len(cases))
             except sp.TimeoutExpired:
                 Path(os.environ["UNWRITTEN_REVIEW_YIELD"]).touch()
@@ -132,7 +136,10 @@ def session(batch, folder, pair, phase, cases, rows):
     pid = process.get("pid")
     data = log.read_text(errors="replace") if log.exists() else ""
     results = outcomes(data, pid, cases, phase, code)
-    common = dict(batch=key, combined=batch["combined"], session=sid, pair=pair, pid=pid,
+    digest = re.search(r"GENESIS_ISLAND digest=(\w+)", data)
+    common = dict(started=process.get("started"), dll=load(folder/"build.json")["dll"],
+                  map="L_Windward", mode="Development Editor -game", requestedResolution=[1280, 720],
+                  islandDigest=digest.group(1) if digest else None, batch=key, combined=batch["combined"], session=sid, pair=pair, pid=pid,
                   phase=phase, exit=code, elapsed=elapsed, profile=process.get("profile"),
                   evidence=[str(log)] if log.exists() else [])
     write(target/"session.json", dict(**common, results=results))
@@ -194,10 +201,14 @@ def main():
     pair = uuid.uuid4().hex
     write_cases = (["Fault"] if a.fault else []) + selected
     saved = session(batch, folder, pair, "Write", write_cases, rows)
+    if any(r["outcome"] in ("interrupted", "blocked") for r in saved.values()):
+        return 75
     restore = [name for name in selected if saved[name]["outcome"] == "pass"]
     if not restore:
-        return 75 if any(r["outcome"] == "blocked" for r in saved.values()) else 1
+        return 1
     read = session(batch, folder, pair, "Read", restore, rows)
+    if any(r["outcome"] in ("interrupted", "blocked") for r in read.values()):
+        return 75
     return int(len(restore) != len(selected) or any(r["outcome"] != "pass" for r in read.values())
                or (a.fault and saved["Fault"]["outcome"] != "fail"))
 

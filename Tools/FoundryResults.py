@@ -43,6 +43,8 @@ def outcomes(data, pid, cases, phase, code):
                 reason = "lease unavailable"
             state = "blocked" if not pid else ("interrupted" if interrupted else "fail")
             record = records.setdefault(name, dict(actual=reason, seconds=None))
+            if "outcome" in record:
+                record["observedBeforeInterruption"] = record["outcome"]
             record.update(outcome=state, failure=reason)
         else:
             record = records[name]

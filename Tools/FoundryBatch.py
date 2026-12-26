@@ -95,6 +95,8 @@ def freeze(baseline, pins, profile, assets, repo=HERE, root=ROOT):
     for pin in pins:
         key, _, sha = pin.partition(":")
         require(ID.fullmatch(key) and SHA.fullmatch(sha), "use id:fullSHA")
+    for pin in pins:
+        key, _, sha = pin.partition(":")
         file = folder/(key+".json")
         try:
             (root/"Pending"/file.name).rename(file)
@@ -106,6 +108,7 @@ def freeze(baseline, pins, profile, assets, repo=HERE, root=ROOT):
             row = json.loads(file.read_bytes())
             require(row["repository"] == REPO and row["id"] == key and row["commit"] == sha
                     and row["sample"] is False and row["status"] == "pending", "invalid pin or sample")
+            require(not any(r["commit"] == sha for r in accepted.values()), "duplicate revision")
             new = integrate(repo, tip, row, accepted, profile, assets)
         except (ValueError, KeyError, TypeError, OSError, sp.CalledProcessError) as error:
             file.rename(root/"Blocked"/file.name)
