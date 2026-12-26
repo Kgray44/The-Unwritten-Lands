@@ -34,12 +34,12 @@ int main(int argc,char** argv){
  const auto Frozen=W::YoshinoCGap::PrepareStock(Population.Seed(T.Seed),Sample,Clear,Trial);
  assert(Frozen.Valid&&Frozen.Counts.Accepted==17);
  unsigned Accepted=0;std::set<std::uint64_t> Seen;
- for(const auto& [K,Rows]:Frozen.ByTile){
+ for(const auto& [K,StockRows]:Frozen.ByTile){
    const auto Original=A::PlanTile(Population.Seed(T.Seed),K.first,K.second,Sample,Clear,&Trial,true,true,true,true);
-   auto Added=Original;assert(W::YoshinoCGap::AppendStock(Added,Frozen,true));assert(Added.Items.size()==Original.Items.size()+Rows.size());
+   auto Added=Original;assert(W::YoshinoCGap::AppendStock(Added,Frozen,true));assert(Added.Items.size()==Original.Items.size()+StockRows.size());
    auto Near=Original;assert(W::YoshinoCGap::AppendStock(Near,Frozen,false));assert(Near.Items.size()==Original.Items.size());
    for(const auto& P:Original.Items){const auto I=std::find_if(Added.Items.begin(),Added.Items.end(),[&](const auto& Q){return Q.Id==P.Id;});assert(I!=Added.Items.end()&&I->Kind==P.Kind&&I->Variant==P.Variant&&I->X==P.X&&I->Y==P.Y&&I->Z==P.Z&&I->Scale==P.Scale);}
-   for(const auto& Row:Rows){const auto& P=Row.Item;assert(P.OriginalVisualRole==A::Role::Count&&P.Variant==Y::C&&P.Scale==1.&&Row.CanopyLight>=.23&&Row.GroundLight>=.23&&Seen.insert(P.Id).second);++Accepted;}
+   for(const auto& Row:StockRows){const auto& P=Row.Item;assert(P.OriginalVisualRole==A::Role::Count&&P.Variant==Y::C&&P.Scale==1.&&Row.CanopyLight>=.23&&Row.GroundLight>=.23&&Seen.insert(P.Id).second);++Accepted;}
  }
  assert(Accepted+Frozen.BudgetRejected==Frozen.Counts.Accepted&&Accepted>0);
  std::printf("C_GAP_FROZEN_STOCK accepted=%u budget_rejected=%u proposed=%u tiles=%zu canonical_parity=1 source_only=1\n",Accepted,Frozen.BudgetRejected,Frozen.Counts.Accepted,Frozen.ByTile.size());
