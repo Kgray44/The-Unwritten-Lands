@@ -50,6 +50,7 @@ inline bool HanamiMappedV4Requested(){return FParse::Param(FCommandLine::Get(),T
 inline bool HanamiMappedV3Requested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiMappedV3"));}
 inline bool HanamiMappedV2Requested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiMappedV2"));}
 inline bool HanamiYoshinoRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiYoshinoTrial"));}
+inline bool HanamiBCRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiYoshinoBCTrial"));}
 inline bool HanamiIndyAdultRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiIndyAdultTrial"));}
 inline bool HanamiYoshinoCommandScope()
 {
@@ -64,6 +65,21 @@ inline bool HanamiYoshinoCommandScope()
     return !FPaths::IsRelative(Dir)&&FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))&&FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-Biome-HanamiNative-"));
 #else
     return false;
+#endif
+}
+// A separate explicit same-world V7 BC age/cohort comparison, never attended.
+inline bool HanamiBCScope(){
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+ const TCHAR* Args=FCommandLine::Get();FString Dir,Value;
+ if(!HanamiBCRequested()||!HanamiYoshinoCommandScope()||!HanamiMappedV7Requested()||HanamiAttendedPreviewRequested()||
+    !FParse::Param(Args,TEXT("StudioHanamiNaturalPassageTrial"))||FParse::Value(Args,TEXT("StudioHanamiYoshinoBCTrial="),Value)||FParse::Value(Args,TEXT("StudioHanamiWholeFloorGeometry="),Value)||!FParse::Value(Args,TEXT("UserDir="),Dir))return false;
+ FPaths::NormalizeDirectoryName(Dir);
+ if(!FPaths::GetCleanFilename(Dir).Contains(TEXT("-BCGrowth-"),ESearchCase::CaseSensitive))return false;
+ for(const TCHAR* Flag:{TEXT("StudioHanamiIndyAdultTrial"),TEXT("StudioHanamiSpringHabitatV8"),TEXT("StudioHanamiMeadowV9"),TEXT("StudioHanamiUnderstoryGuildTrial"),TEXT("StudioHanamiBeachRoseTrial"),TEXT("StudioHanamiThe8CResearch"),TEXT("StudioHanamiWholeFloorGeometry"),TEXT("StudioHanamiPetalGroundTrial"),TEXT("StudioHanamiGeographySurvey"),TEXT("StudioHanamiAsyncLongWalk"),TEXT("StudioWoodOcclusionTrial"),TEXT("StudioLeafTintWitness")})
+    if(FParse::Param(Args,Flag))return false;
+ return true;
+#else
+ return false;
 #endif
 }
 // V8 is only a ground presentation experiment within the unchanged V7
@@ -317,6 +333,7 @@ inline bool ProjectEnabled(const UWorld* World)
     FString YoungValue;if(FParse::Value(Args,TEXT("StudioYoungGrowthTrial="),YoungValue)||(YoungGrowthRequested()&&!YoungGrowthCommandScope()))return false;
     FString RiverValue;if((RiverRockDryRequested()||FParse::Value(Args,TEXT("StudioRiverRockDryTrial="),RiverValue))&&!RiverRockDryCommandScope())return false;
     FString AttendedValue;if(FParse::Value(Args,TEXT("StudioHanamiAttendedPreview="),AttendedValue)||(HanamiAttendedPreviewRequested()&&!HanamiAttendedPreviewCommandScope()))return false;
+    FString BCValue;if(FParse::Value(Args,TEXT("StudioHanamiYoshinoBCTrial="),BCValue)||(HanamiBCRequested()&&!HanamiBCScope()))return false;
     FString IndyValue;if(FParse::Value(Args,TEXT("StudioHanamiIndyAdultTrial="),IndyValue)||(HanamiIndyAdultRequested()&&(!HanamiYoshinoCommandScope()||!HanamiMappedV7Requested()||!FParse::Param(Args,TEXT("StudioHanamiNaturalPassageTrial")))))return false;
     FString RoseValue;if(FParse::Value(Args,TEXT("StudioHanamiBeachRoseTrial="),RoseValue)||(FParse::Param(Args,TEXT("StudioHanamiBeachRoseTrial"))&&!HanamiBeachRoseScope()))return false;
     FString CResearchValue;if(FParse::Value(Args,TEXT("StudioHanamiThe8CResearch="),CResearchValue)||(FParse::Param(Args,TEXT("StudioHanamiThe8CResearch"))&&!HanamiThe8CResearchScope()))return false;

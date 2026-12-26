@@ -1,4 +1,5 @@
 #pragma once
+#include "YoshinoBCPhysical.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -71,6 +72,7 @@ struct Placement
     double YoshinoProxyRadiusM=0.,YoshinoProxyHalfHeightM=0.;
     bool The8CResearch=false; // same V9 child root identity, exact one source visual research
     double BeachRoseSeatRadiusM=0.;
+    double YoshinoBCOffsetX=0.,YoshinoBCOffsetY=0.;
     bool operator==(const Placement&)const=default;
 };
 // Measured native horizontal source extents (geometric mean of X/Y, metres).
@@ -107,6 +109,7 @@ struct CrownMetrics
     bool HanamiMeadowV9=false; // separate coverage-directed near-only patch revision
     bool OakCohort=false; double OakProxyRadiusM=0.,OakProxyHalfHeightM=0.;
     bool Yoshino=false;double YoshinoProxyRadiusM=0.,YoshinoProxyHalfHeightM=0.,YoshinoProxyEmbedM=0.;
+    bool YoshinoBC=false; // explicit opt-in younger cohort, source actual B/C only
     bool IndyAdult=false;double IndyAdultRadiusM=0.,IndyAdultHalfM=0.,IndyAdultEmbedM=0.,IndyAdultSeatM=0.;
     bool YoshinoRootedMicrocells=false;bool YoshinoConnectedGroves=false;bool YoshinoInteriorCohorts=false;bool YoshinoLandmark=false;double YoshinoLandmarkX=0.,YoshinoLandmarkY=0.;
     const ScanDimensions* Scan(Role kind,unsigned variant)const
@@ -1152,10 +1155,31 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
     // No extra terrain reads in ordinary V1. Only the named recipe caller
     // enables this branch; caller clearance remains independent.
     const auto Accept=[&](const Placement& P){return clear(P)&&(!mapped||BiomeAdmits(sample(P.X,P.Y),P));};
+    // BC uses the same stable root, no added stems or hidden density change.
+    const auto BCSeat=[&](const Placement& Old,const Site& H,unsigned V,Placement& P){
+        if(!metrics||!metrics->YoshinoBC||!metrics->Scan(Role::Yoshino,V)||!YoshinoBC::Variant(V)||
+           !H.Biome.Active||H.Biome.YoshinoShare<.30||!Safe(H,.10,3.)||H.Wet||H.Channel||H.WaterDepthM>.001||
+           H.NormalZ<.995||H.Moisture<.28||H.Moisture>.90||H.RockPotential>.52)return false;
+        const auto F=V==YoshinoBC::B?YoshinoBC::MeasuredB:YoshinoBC::MeasuredC;
+        if(!YoshinoBC::Exact(V,F))return false;
+        for(unsigned Q=0;Q<8;++Q){const double A=Q*Pi/4.;const auto S=sample(Old.X+F.SeatM*std::cos(A),Old.Y+F.SeatM*std::sin(A));
+            if(!Safe(S,.10,3.)||S.Wet||S.Channel||S.WaterDepthM>.001||S.NormalZ<.995||std::abs(S.HeightM-H.HeightM)>.025)return false;}
+        P=Old;P.OriginalVisualRole=Old.Kind;P.OriginalVisualVariant=Old.Variant;P.OriginalVisualScale=Old.Scale;P.Kind=Role::Yoshino;P.Variant=V;P.Scale=1.;
+        P.YoshinoProxyRadiusM=F.RadiusM;P.YoshinoProxyHalfHeightM=F.HalfM;P.EmbedM=F.EmbedM;P.Z=H.HeightM-F.EmbedM;
+        P.YoshinoBCOffsetX=F.OffsetX;P.YoshinoBCOffsetY=F.OffsetY;P.HeelRadiusM=std::max(P.HeelRadiusM,F.SeatM);
+        return Accept(P);
+    };
     // Only replace an existing mature cherry candidate, not an additional tree.
     // The original stable identity, yaw, native scale, assembly and heel reserve
     // survive. Actual source fit and separate habitat are hard gates.
     const auto AdmitCherryVisual=[&](Placement& P,const Site& H){
+        if(P.Kind==Role::Yoshino&&metrics&&metrics->YoshinoBC){
+            // Actual B is 7m young canopy, not an invented sapling. Only an
+            // established peripheral root; mature signature interior remains A.
+            const auto& B=H.Biome;Placement Q;
+            if(B.Active&&B.Age>=.20&&B.Age<=.72&&B.SignatureDistrictInterior<.50&&B.SignatureCore<.40&&
+               H.Exposure>=.18&&H.Exposure<=.78&&Unit(P.Id^UINT64_C(0x594f5348494e4f42))<.32&&BCSeat(P,H,YoshinoBC::B,Q)){P=Q;return true;}
+        }
         if(P.Kind!=Role::Yoshino||!metrics||!metrics->IndyAdult)return Accept(P);
         const double R=metrics->IndyAdultRadiusM,Half=metrics->IndyAdultHalfM,E=metrics->IndyAdultEmbedM,Seat=metrics->IndyAdultSeatM;
         if(!(metrics->Scan(Role::Yoshino,IndyAdultYoshinoVariant)&&R>=.04&&R<=.48&&Half>=R&&Half<=.45&&E>=.04&&E<=.20&&Seat>=.35&&Seat<=1.50))return false;
@@ -1355,7 +1379,9 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             if(!Safe(h,.57,1.8)||h.Wet||h.WaterDepthM>.001)continue;
             Ecology::CanopyContext c;
             for(const auto& t:crowns){const double dx=x-t.X,dy=y-t.Y;if(std::abs(dx)>10.||std::abs(dy)>10.)continue;const double d=std::hypot(dx,dy);if(d>10.)continue;
-                const auto* Native=metrics->Scan(t.Kind,t.Variant);
+                // Seed the canonical midstory roster from the original A crown.
+                // BC visual-source substitution must not change root lottery.
+                const auto* Native=metrics->Scan(t.Kind,t.Kind==Role::Yoshino&&t.Variant==YoshinoBC::B&&t.OriginalVisualRole==Role::Yoshino?0u:t.Variant);
                 const double w=t.Kind==Role::Yoshino&&Native?std::sqrt(Native->WidthM*Native->DepthM)*t.Scale:metrics->Valid()?(t.Kind==Role::Aspen?metrics->AspenWidthM[t.Variant]:metrics->SpruceWidthM[t.Variant])*t.Scale:5.*t.Scale;
                 c.Add(d,w,t.Kind==Role::Aspen||t.Kind==Role::Yoshino);}
             const double colony=Region(x,y,15.,seed,0x993e2ull),edge=Ecology::Curve((h.CanopyPotential-.10)/.42);
@@ -1372,6 +1398,15 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
             const double scale=bush?.93+.14*Unit(k^7ull):StaticYoung(role)?AlderNativeScale(k):std::clamp((1.9+1.8*Unit(k^8ull))/d->HeightM,.82,1.20);
             Placement p{Mix(k),k,Assembly::Midstory,role,v,x,y,0.,0.,0.,1.,2.*Pi*Unit(k^9ull),scale,0.,bush?.33*std::max(d->WidthM,d->DepthM)*scale:.30,bush?.015:.025,bush?Contact::Rooted:Contact::Trunk};
             p.HabitatPriority=weight;apply(p,h);if(!Accept(p))continue;
+            // C is real 3.8m juvenile canopy. Reuse only a canonical woody
+            // midstory anchor; never convert shrub/fern/litter/grass or add a root.
+            if(metrics->YoshinoBC&&role==Role::AspenYoung&&h.Biome.Active&&h.Biome.Age<=.72&&
+               c.Light()>=.23&&Unit(k^UINT64_C(0x594f5348494e4f43))<.46){
+                Placement Q;if(BCSeat(p,h,YoshinoBC::C,Q)){
+                    bool Fits=true;for(const auto& T:crowns)if(PhysicalConflict(Q,T)||std::hypot(Q.X-T.X,Q.Y-T.Y)<2.4){Fits=false;break;}
+                    if(Fits)p=Q;
+                }
+            }
             bool blocked=false;for(const auto& t:crowns)if(PhysicalConflict(p,t)){blocked=true;break;}
             // Stable lattice separation exceeds true heel dimensions.
             if(!blocked)midstory.push_back(p);
