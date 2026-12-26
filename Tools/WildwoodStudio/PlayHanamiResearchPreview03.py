@@ -38,7 +38,16 @@ def inspect(a):
  decision=evidence(o['research_decision']);d=j(decision)
  dh=sha(decision,'sha1')
  req(('TEXT("'+dh+'")').encode() in header.read_bytes(),'Exact compiled review decision seal')
- req(d['status']=='ROOT_REVIEWED_HANAMI_PREVIEW03_RESEARCH' and d['mask']==2447 and d['optical_research_usable'] and d['performance_research_usable'] and d['grass_roots_verified'] and d['material_verified'] and not d['bracken_d'] and not d['release_eligible'],'Actual selected visual/performance research (not release)')
+ req(d['status']=='ROOT_REVIEWED_HANAMI_PREVIEW03_FEEDBACK_RESEARCH' and d['mask']==2447 and d['feedback_access_reviewed'] and d['actual_physical_qualification'] and d['grass_roots_verified'] and d['material_verified'] and not d['bracken_d'] and not d['release_eligible'],'Exact root-reviewed physically qualified feedback access, not product acceptance')
+ req(d['final_visual_accepted'] is False and d['final_frame_pacing_accepted'] is False and d['known_limitations']==['DISCONTINUOUS_GRASS_PATCHES','UNRESOLVED_FAR_BARE_SLOPES','VISIBLE_FRAME_PACING_TAILS','NO_BRACKEN_D','NO_FINAL_WATER_OR_LIGHTING_ACCEPTANCE'],'Explicit actual unresolved feedback limits')
+ req(d['prior_native']['sha256']=='517fb0cd5f731719ffcc87dee06f28375ad7d7f2c10aa1e6b868e32e846f5a2d','Exact actual physically qualified8749 source')
+ actual=j(evidence(d['prior_native']));req(actual['source']=='8749f15feba727ce15e8c802de49bddd5e545b80' and actual['status']=='ACTUAL_PREVIEW02_RICH_MAP_COMPOSITE_GEO_FOREST_FIELD_GPU_PENDING_INDEPENDENT_REVIEW' and actual['actual_game_exit']==0 and actual['retention_before']==actual['retention_after'] and not actual['release_eligible'],'Exact real full physical/raster native proof')
+ rq=actual['actual']['rich_map_composite'];req(len(rq['shared_sward']['actual_rows'])==174 and all(int(x['near_roots_6m'])>0 for x in rq['shared_sward']['stations'] if x['field']=='1' and x['station'] in ('1','2','3')) and rq['antirepeat3m']['actual_material']['actual_scalar']=='1' and 'bracken_d' not in rq,'Actual grass source readback, actual3m and D inactive')
+ metrics=[x for name in ('forest','field') for x in actual['actual']['phases'][name]['walk']['actual_movement_performance']]
+ evidence_metrics=dict(wall_fps_min=min(float(x['wall_fps'])for x in metrics),wall_fps_max=max(float(x['wall_fps'])for x in metrics),one_percent_low_min=min(float(x['one_percent_low_fps'])for x in metrics),p95_ms_max=max(float(x['p95_ms'])for x in metrics),p99_ms_max=max(float(x['p99_ms'])for x in metrics))
+ req(d['actual_fixture_performance']==evidence_metrics,'No suppressed frame-pacing tails')
+ req(d['independent_visual_hold']['sha256']=='ed8bfe1d7d462e8f25561204f70c70ceb21d2bb2fdc692f90f4eeb7f264aab24','Exact independent far-surface visual HOLD')
+ review=j(evidence(d['independent_visual_hold']));req(review['status']=='ACTUAL_COMPOSITE_SCREENING_NOT_CAUSAL_PAIR' and review['visual_acceptance'] is False and review['release'] is False,'Do not reinterpret visual hold as acceptance')
  for row in d['actual_research_proofs']:evidence(row)
  req(len(d['actual_research_proofs'])>=2,'Actual native and independent review')
  inventory={p.relative_to(W).as_posix():p.stat().st_size for p in(W/'Content').rglob('*')if p.is_file()}
@@ -54,7 +63,7 @@ def inspect(a):
  for row in rows:evidence(row)
  pin(W/'Content/Foundry/StudioTerrain/HanamiGroundAntiRepeat3m/M_HanamiGroundAntiRepeat3m.uasset','41596c4e9f480bef69109fa4e215994f3c6ceb19b193468bb3dfff6754c01ee6')
  if a.launch:
-  smoke=j(evidence(o['attended_smoke']));req(smoke['source']==src and smoke['dll_sha256']==o['dll_sha256'] and smoke['copy_sha256']==o['copy_sha256'] and smoke['actual_user_control'] and smoke['actual_return_reentry'] and smoke['actual_no_ordinary_save_mutation'] and smoke['actual_game_exit']==0,'Actual same-build two-visit attended smoke')
+  smoke=j(evidence(o['attended_smoke']));req(smoke['source']==src and smoke['dll_sha256']==o['dll_sha256'] and smoke['copy_sha256']==o['copy_sha256'] and smoke['actual_user_control'] and smoke['actual_return_reentry'] and smoke['actual_no_ordinary_save_mutation'] and smoke['actual_game_exit']==0 and smoke['feedback_playable_reviewed'] and smoke['final_visual_accepted'] is False and smoke['final_frame_pacing_accepted'] is False,'Actual same-build two-visit attended smoke, scoped feedback access')
  manifest='\n'.join(('HANAMI_PRIVATE_PREVIEW03_REVIEWED_OWNER',src,sha(dll,'sha1'),o['copy_sha256'],o['content_map'],'2447',dh,o['research_decision']['sha256'],sha(C/'studio-copy.json','sha1'))).encode()
  req(manifest.count(b'\n')==8 and not manifest.endswith(b'\n'),'Exact native rows')
  return o,decision,manifest

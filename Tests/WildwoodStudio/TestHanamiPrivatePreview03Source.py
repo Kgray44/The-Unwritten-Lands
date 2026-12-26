@@ -37,4 +37,6 @@ class Owner03(unittest.TestCase):
   self.assertIn("actual_return_reentry",s);self.assertIn("actual_no_ordinary_save_mutation",s)
   self.assertNotIn("'-unattended'",s);self.assertNotIn("'-RenderOffscreen'",s)
   self.assertNotIn("'-StudioHanamiPreview02RichVisual'",s)
+  self.assertIn("final_visual_accepted'] is False",s);self.assertIn('DISCONTINUOUS_GRASS_PATCHES',s)
+  self.assertIn('actual_fixture_performance',s);self.assertIn('independent_visual_hold',s)
 if __name__=='__main__':unittest.main()
