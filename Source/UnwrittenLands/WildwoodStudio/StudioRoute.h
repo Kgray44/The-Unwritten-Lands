@@ -220,7 +220,7 @@ inline bool BrackenNearScope()
 {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     const TCHAR* Args=FCommandLine::Get();FString Dir,Value;
-    if(!BrackenNearRequested()||!FApp::IsUnattended()||ReviewedV2Requested()||HanamiAttendedPreviewRequested()||FParse::Param(Args,TEXT("StudioLocalPreviewV1"))||
+    if(!BrackenNearRequested()||!FApp::IsUnattended()||HanamiPreview02Requested()||ReviewedV2Requested()||HanamiAttendedPreviewRequested()||FParse::Param(Args,TEXT("StudioLocalPreviewV1"))||
        FParse::Value(Args,TEXT("StudioBrackenNearTrial="),Value)||!FParse::Value(Args,TEXT("UserDir="),Dir))return false;
     for(const TCHAR* F:{TEXT("WildwoodStudioProject"),TEXT("WildwoodStudioCoverage"),TEXT("StudioSeatWitness"),TEXT("StudioCC0Production"),TEXT("WaymarkTest"),TEXT("WayfinderReview"),TEXT("RenderOffscreen"),TEXT("SaveToUserDir")})if(!FParse::Param(Args,F))return false;
     for(const TCHAR* F:{TEXT("StudioYoungGrowthTrial"),TEXT("StudioOakCohort"),TEXT("StudioHanamiYoshinoTrial"),TEXT("StudioBiomePopulationTrial"),TEXT("StudioPveGapSurvey"),TEXT("StudioVendorGrassTrial"),TEXT("StudioGroundArtTrial"),TEXT("StudioShrubPopulationTrial"),TEXT("StudioShrub03OpticalWitness"),TEXT("StudioLeafTintWitness"),TEXT("StudioWoodOcclusionTrial"),TEXT("StudioHanamiAsyncLongWalk"),TEXT("StudioHanamiStableStreamPacing"),TEXT("StudioGroundAccentMotion"),TEXT("StudioWaterGustSeries"),TEXT("StudioWaveActionPreview"),TEXT("StudioWaveActionGpuTrial"),TEXT("StudioWaveActionGpuSteady"),TEXT("StudioRiverRockDryTrial"),TEXT("StudioHanamiUnderstoryGuildTrial"),TEXT("StudioHanamiBeachRoseTrial"),TEXT("StudioHanamiMeadowEcotone"),TEXT("StudioHanamiOpenMeadowWalk"),TEXT("StudioAtmosphereAerosol"),TEXT("StudioHanamiFrameAttribution")})if(FParse::Param(Args,F))return false;
@@ -304,6 +304,7 @@ inline bool HanamiAutoEyeScope(const TCHAR* Args){
 inline bool ProjectEnabled(const UWorld* World)
 {
     const TCHAR* Args=FCommandLine::Get();FString Dir;
+    if(BrackenNearRequested()&&!BrackenNearScope())return false;
     if(HanamiPreview02Requested()){
         return HanamiPreview02Scope()&&World&&World->GetNetMode()==NM_Standalone&&World->IsGameWorld()&&World->GetMapName().EndsWith(TEXT("L_Windward"));
     }
