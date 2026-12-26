@@ -68,7 +68,26 @@ static void Test(std::uint64_t Seed,bool CandidateValley,bool RecipeOnly=false){
         }
         std::fflush(stdout);
         assert(Recipe&&Recipe->Name=="rosewater-hollow-v7");
-        if(RecipeOnly)return;
+        if(RecipeOnly){
+            unsigned Cores=0;
+            for(std::size_t I=0;I<Recipe->Size;++I){
+                const auto& Q=Recipe->Regions[I];const auto Id=Q.Definition.RegionId;
+                if(Id!=0x48410112u&&Id!=0x48410208u&&Id!=0x48410309u&&Id!=0x48410117u)continue;
+                const auto P=Layout.Local(Q.X,Q.Y);const auto H0=Source(Q.X,Q.Y);
+                assert((Id!=0x48410112u||P.X<Layout.LakeX)&&(Id!=0x48410208u||P.X>Layout.LakeX)&&(Id!=0x48410309u||P.Y>0.)&&(Id!=0x48410117u||P.Y<0.));
+                assert(H0.Valid&&!H0.Wet&&!H0.Channel&&!H0.Pond&&H0.WaterDepthM<=.001&&H0.Slope<=.60&&Q.OuterM>=62.&&std::hypot(Q.X-R.IslandCrown.X,Q.Y-R.IslandCrown.Y)>=82.);
+                unsigned Seats=0;for(double U=-40.;U<=40.;U+=8.)for(double V=-40.;V<=40.;V+=8.){
+                    if(std::hypot(U,V)>40.)continue;
+                    const auto S=Source(Q.X+U,Q.Y+V);
+                    if(!H::Dry(S)||S.Slope>.26||S.DrainageDistanceM<3.)continue;
+                    bool Ring=true;for(unsigned K=0;K<8;++K){const double Ang=K*3.141592653589793/4.;const auto N=Source(Q.X+U+.35*std::cos(Ang),Q.Y+V+.35*std::sin(Ang));if(!H::Dry(N)||N.Slope>.26||N.DrainageDistanceM<3.||std::abs(N.HeightM-S.HeightM)>.11)Ring=false;}
+                    if(Ring)++Seats;
+                }
+                assert(Seats>0);++Cores;
+                std::printf("HANAMI_LANDSCAPE_ROOTABLE_CORE valley=%d region=%s center=%.6f,%.6f local=%.6f,%.6f outer=%.6f physical_ring_sites=%u\n",int(CandidateValley),Q.Name.c_str(),Q.X,Q.Y,P.X,P.Y,Q.OuterM,Seats);
+            }
+            std::fflush(stdout);assert(Cores==4);return;
+        }
         W::BiomePopulation::Frozen Spring;assert(Spring.Begin(*Recipe,T,H::YoshinoLineage,true));
         W::AdaptiveMesh Mesh;W::AdaptivePlan MP;W::PhysicalGroundRelief::Stats Macro;W::ForestHummocks::Stats SignedGround;assert(W::BuildStudioAdaptive(Field,Mesh,MP,W::StudioAdaptiveTriangleBudget,&Macro,nullptr,nullptr,&SignedGround,CandidateValley?&HistoricalTopology:nullptr));
         const auto Physical=[&](double X,double Y){W::TerrainSample P;const auto Q=Mesh.Query(X,Y);if(!Q.Valid)return P;
