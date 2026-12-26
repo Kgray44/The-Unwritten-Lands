@@ -763,7 +763,7 @@ FWildwoodStudioRun::FCanopyAirTile CaptureCanopyAir(AIsland& Owner,const Wildwoo
             const auto* Mesh=Cast<USkeletalMesh>(Skin->GetSkinnedAsset());if(!Mesh||!I.SkinId.IsValid()||!Skin->GetInstanceTransform(I.SkinId,Pose,true))return {};
             Bounds=Mesh->GetBounds().GetBox();Asset=Mesh;
         }else if(const auto* Static=Cast<UHierarchicalInstancedStaticMeshComponent>(I.Component.Get())){
-            const auto* Mesh=Static->GetStaticMesh();if(!Mesh||I.StaticIndex<0||I.StaticIndex>=Static->GetInstanceCount()||!Static->GetInstanceTransform(I.StaticIndex,Pose,true))return {};
+            const auto* Mesh=Static->GetStaticMesh().Get();if(!Mesh||I.StaticIndex<0||I.StaticIndex>=Static->GetInstanceCount()||!Static->GetInstanceTransform(I.StaticIndex,Pose,true))return {};
             Bounds=Mesh->GetBoundingBox();Asset=Mesh;
         }else return {};
         const TCHAR* Source=SourcePackage(I.Kind,I.Variant);
