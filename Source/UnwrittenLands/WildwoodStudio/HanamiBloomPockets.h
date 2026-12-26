@@ -53,7 +53,7 @@ struct PlanResult {std::vector<Token> Tokens;unsigned Pockets=0,RejectedSpacing=
 template<class Site> bool Dry(const Site& h){
     return h.Valid&&!h.Wet&&!h.Channel&&h.WaterDepthM>=0.&&h.WaterDepthM<=.001&&h.Slope<=.45&&h.NormalZ>=.90&&h.RockPotential<=.70&&std::isfinite(h.HeightM+h.Moisture+h.Exposure+h.CanopyPotential);
 }
-template<class Sample,class Clear> std::vector<Pocket> Select(const Crown& c,const Sample& sample,const Clear& clear,const CoverField* cover=nullptr){
+template<class Sample,class Clear> std::vector<Pocket> Select(const Crown& c,const Sample& sample,const Clear& clear,const CoverField* cover=nullptr,unsigned maxPockets=PocketsPerTree){
     std::vector<Pocket> candidates;
     for(unsigned ring=0;ring<4;++ring)for(unsigned angle=0;angle<16;++angle){
         const auto id=WildwoodStudio::Mix64(c.Tree^WildwoodStudio::Mix64(0x424c4f4f4dull+ring*16u+angle));if(!id)continue;
@@ -78,7 +78,7 @@ template<class Sample,class Clear> std::vector<Pocket> Select(const Crown& c,con
     }
     std::sort(candidates.begin(),candidates.end(),[](const Pocket& a,const Pocket& b){return a.Score==b.Score?a.Id<b.Id:a.Score>b.Score;});
     std::vector<Pocket> result;
-    for(const auto& p:candidates){if(result.size()>=PocketsPerTree)break;bool separated=true;for(const auto& q:result)if(std::hypot(p.X-q.X,p.Y-q.Y)<.86){separated=false;break;}if(separated)result.push_back(p);}
+    for(const auto& p:candidates){if(result.size()>=maxPockets)break;bool separated=true;for(const auto& q:result)if(std::hypot(p.X-q.X,p.Y-q.Y)<.86){separated=false;break;}if(separated)result.push_back(p);}
     return result;
 }
 template<class Sample,class Clear> PlanResult PlanPockets(int tx,int ty,const std::vector<Crown>& roots,const Sample& sample,const Clear& allowed,const CoverField* cover=nullptr,unsigned visualCap=TileCap){

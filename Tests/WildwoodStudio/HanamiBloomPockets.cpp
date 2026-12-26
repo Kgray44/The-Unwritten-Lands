@@ -56,6 +56,7 @@ int main(int argc,char** argv){
         for(std::size_t i=0;i<Gaps.Tokens.size();++i){const auto& a=Gaps.Tokens[i];const auto& b=Again.Tokens[i];Check(a.Id==b.Id&&a.X==b.X&&a.Y==b.Y&&!fromSynthetic.Hidden(a.X,a.Y),"exact repeat visible-gap bounds exclusion");}
         const B::CoverField Empty({},{});
         const auto Carpet=C::Build(0,0,roots,sample0,clear,Empty);VerifyCarpet(Carpet,0,0);
+        std::fprintf(stderr,"SPRING_CARPET_SYNTHETIC_PRE groups=%zu components=%u drifts=%u triangles=%u centre=%u shape=%u centre_reject=%u habitat_reject=%u supports_reject=%u spacing_reject=%u\n",Carpet.Groups.size(),Carpet.SourceComponents,Carpet.Drifts,Carpet.Triangles,Carpet.CentreChoices,Carpet.ShapeCandidates,Carpet.RejectedCentre,Carpet.RejectedHabitat,Carpet.RejectedSupports,Carpet.RejectedSpacing);
         Check(Carpet.Groups.size()>=160&&Carpet.SourceComponents>=4000&&Carpet.Drifts>0,"one coherent multi-metre genuine source drift, not dot islands");
         const auto AgainCarpet=C::Build(0,0,roots,sample0,clear,Empty);Check(AgainCarpet.Groups.size()==Carpet.Groups.size(),"deterministic carpet size");
         for(std::size_t i=0;i<Carpet.Groups.size();++i){const auto&a=Carpet.Groups[i];const auto&b=AgainCarpet.Groups[i];Check(a.Id==b.Id&&a.X==b.X&&a.Y==b.Y&&a.Yaw==b.Yaw,"exact carpet positions");}
