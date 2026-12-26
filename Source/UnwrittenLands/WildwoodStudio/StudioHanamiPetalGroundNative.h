@@ -219,7 +219,7 @@ struct FInitialGroundOwner
             if(!Found)return;
             const double SnapshotStart=VisibleGap?FPlatformTime::Seconds():0.;
             std::vector<Crown> Roots;TSet<uint64> Ids;TArray<FBox> Obstacles;
-            std::vector<Bloom::CoverRect> CoverBoxes,SolidBoxes;bool SnapshotOK=true;
+            std::vector<Bloom::CoverRect> CoverBoxes,SolidBoxes;bool SnapshotOK=true;unsigned StaticCoverRead=0,SkinCoverRead=0;
             const auto ToRect=[&](const FBox& Local,std::vector<Bloom::CoverRect>& Out){
                 if(!Local.IsValid||Local.Min.ContainsNaN()||Local.Max.ContainsNaN()){SnapshotOK=false;return;}
                 const auto Size=Local.GetSize()*.01;
@@ -237,10 +237,28 @@ struct FInitialGroundOwner
                         using R=WildwoodStudio::ForestArt::Role;
                         const bool ScreenSource=Item.Kind==R::Fern||Item.Kind==R::Grass||Item.Kind==R::Flower||Item.Kind==R::ShrubMiddle||Item.Kind==R::ShrubFringe||Item.Kind==R::Nettle||Item.Kind==R::LivingMoss;
                         if(ScreenSource){
-                            auto* Actual=Cast<Group>(Item.Component.Get());FTransform Pose;
-                            if(!Actual||!Actual->IsRegistered()||!Actual->GetStaticMesh()||Item.StaticIndex<0||!Actual->GetInstanceTransform(Item.StaticIndex,Pose,true)||Pose.ContainsNaN()){SnapshotOK=false;continue;}
-                            const FBox Local=Actual->GetStaticMesh()->GetBoundingBox().TransformBy(Pose.GetRelativeTransform(Frame));const auto Size=Local.GetSize()*.01;
-                            if(Local.IsValid&&Size.Z>=.10&&Size.X>=.12&&Size.Y>=.12)ToRect(Local,CoverBoxes);
+                            auto* Native=Item.Component.Get();FTransform Pose;FBox SourceBounds(ForceInit);bool Read=false;
+                            if(auto* Static=Cast<Group>(Native)){
+                                if(Static->IsRegistered()&&Static->GetStaticMesh()&&Item.StaticIndex>=0&&Static->GetInstanceTransform(Item.StaticIndex,Pose,true)&&!Pose.ContainsNaN()){
+                                    SourceBounds=Static->GetStaticMesh()->GetBoundingBox();Read=true;++StaticCoverRead;
+                                }
+                            }else if(auto* Skin=Cast<UInstancedSkinnedMeshComponent>(Native)){
+                                // Qualified native fern and shrub variants retain a real SkinId, not a static index.
+                                // Use the exact instance's actual transform and its actual asset bounds, never the batch AABB.
+                                const auto* Asset=Cast<USkeletalMesh>(Skin->GetSkinnedAsset());
+                                if(Skin->IsRegistered()&&Asset&&Item.SkinId.IsValid()&&Skin->GetInstanceTransform(Item.SkinId,Pose,true)&&!Pose.ContainsNaN()&&
+                                    FVector::Dist(Pose.TransformPosition(Item.SourceHeel),Item.InitialHeelWorld)<=.20){
+                                    SourceBounds=Asset->GetBounds().GetBox();Read=true;++SkinCoverRead;
+                                }
+                            }
+                            if(!Read||!SourceBounds.IsValid||SourceBounds.Min.ContainsNaN()||SourceBounds.Max.ContainsNaN()){
+                                UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_PETAL_GAP_SOURCE_HOLD id=%016llx role=%u component=%s registered=%d skin_id=%d static_index=%d exact_source_bounds=0"),
+                                    static_cast<unsigned long long>(Item.Id),unsigned(Item.Kind),Native?*Native->GetClass()->GetName():TEXT("missing"),int32(Native&&Native->IsRegistered()),int32(Item.SkinId.IsValid()),Item.StaticIndex);
+                                SnapshotOK=false;continue;
+                            }
+                            const FBox Local=SourceBounds.TransformBy(Pose.GetRelativeTransform(Frame));const auto Size=Local.GetSize()*.01;
+                            if(!Local.IsValid||Local.Min.ContainsNaN()||Local.Max.ContainsNaN()){SnapshotOK=false;continue;}
+                            if(Size.Z>=.10&&Size.X>=.12&&Size.Y>=.12)ToRect(Local,CoverBoxes);
                         }
                     }
                     if(!Canopy||Item.Kind!=WildwoodStudio::ForestArt::Role::Yoshino||Ids.Contains(Item.Id))continue;
@@ -252,7 +270,7 @@ struct FInitialGroundOwner
             for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X){const auto Key=Choice+FIntPoint(X,Y);Add(**Structural.Find(Key),true);if(const auto* N=Near.Find(Key);N&&N->IsValid())Add(**N,false);}
             if(VisibleGap){
                 if(!SnapshotOK){UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_PETAL_GAP_HOLD tile=%d,%d incomplete_actual_native_bounds=1"),Choice.X,Choice.Y);Failed=true;return;}
-                UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PETAL_GAP_SNAPSHOT tile=%d,%d actual_cover_bounds=%d actual_solid_bounds=%d snapshot_ms=%.3f complete_registered_halo=1 camera_independent=1 optical=0"),Choice.X,Choice.Y,int32(CoverBoxes.size()),int32(SolidBoxes.size()),(FPlatformTime::Seconds()-SnapshotStart)*1000.);
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PETAL_GAP_SNAPSHOT tile=%d,%d actual_cover_bounds=%d actual_solid_bounds=%d snapshot_ms=%.3f actual_static_read=%u actual_skin_read=%u complete_registered_halo=1 camera_independent=1 optical=0"),Choice.X,Choice.Y,int32(CoverBoxes.size()),int32(SolidBoxes.size()),(FPlatformTime::Seconds()-SnapshotStart)*1000.,StaticCoverRead,SkinCoverRead);
             }
             const auto Clear=[&](double X,double Y){const auto W=Frame.TransformPosition(FVector(X*100.,Y*100.,0.));for(const auto& B:Obstacles)if(W.X>=B.Min.X-3.&&W.X<=B.Max.X+3.&&W.Y>=B.Min.Y-3.&&W.Y<=B.Max.Y+3.)return false;return true;};
             if(BloomTrial){
