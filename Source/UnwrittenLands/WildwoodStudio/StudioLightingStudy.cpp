@@ -268,7 +268,8 @@ bool ConfigureLightTransport(UWorld& World,FSceneViewFamily& Family,FStudioTrans
     if(GI&&(!Sequential||Family.Views.Num()!=1||Family.Views[0]!=TransportSequence.ConfiguredView||Family.FrameCounter!=TransportSequence.ConfiguredFrame))return false;
     const bool PreviewSurvey=HanamiPreview02SurveyScope()&&PrivateReadback(World);
     const FString Mode=PreviewSurvey?FString(TEXT("baseline")):Sequential?FString(GI?TEXT("baseline"):SequenceModes[TransportSequence.Arm]):CommandMode;
-    if(Identity)*Identity=Sequential?FStudioTransportIdentity{TransportSequence.Epoch,TransportSequence.Start}:FStudioTransportIdentity{1,0};
+    const bool PreviewEyePair=PreviewSurvey&&HanamiPreview02EyePair();
+    if(Identity)*Identity=PreviewEyePair?FStudioTransportIdentity{Preview02EyePairState.Epoch,Preview02EyePairState.Start}:Sequential?FStudioTransportIdentity{TransportSequence.Epoch,TransportSequence.Start}:FStudioTransportIdentity{1,0};
     if(Mode.IsEmpty()||!IsInGameThread()||(!PrivateReadback(World)&&!HanamiAttendedPreviewEnabled(&World))||!Family.bIsMainViewFamily||Family.Views.Num()!=1||
         Family.Scene!=World.Scene||!World.GetGameViewport()||Family.RenderTarget!=World.GetGameViewport()->Viewport||
         !Family.Views[0]||!Family.Views[0]->bIsGameView||Family.Views[0]->bIsSceneCapture||Family.bIsHDR)return false;
@@ -284,14 +285,14 @@ bool ConfigureLightTransport(UWorld& World,FSceneViewFamily& Family,FStudioTrans
     const bool CommandFixed=FParse::Value(FCommandLine::Get(),TEXT("StudioFixedEV="),FixedText);
     if(PreviewSurvey&&(Sequential||CommandFixed||!CommandMode.IsEmpty()))return false;
     if(Sequential&&CommandFixed)return false;
-    const bool HasFixed=PreviewSurvey||(Sequential?TransportSequence.Fixed.IsSet():CommandFixed);
+    const bool HasFixed=(PreviewSurvey&&(!PreviewEyePair||!Preview02EyePairState.Auto))||(Sequential?TransportSequence.Fixed.IsSet():CommandFixed);
     if(PreviewSurvey)FixedEV=-4.614979f;else if(Sequential&&HasFixed)FixedEV=TransportSequence.Fixed.GetValue();
     // No silent inferred exposure. Use actual measured baseline history to
     // choose a documented calibrated fixed EV, or retain auto exposure.
     if(HasFixed&&((!PreviewSurvey&&!Sequential&&!LexTryParseString(FixedEV,*FixedText))||!FMath::IsFinite(FixedEV)||FixedEV< -10.f||FixedEV>16.f))return false;
     const bool AutoEye=HanamiAutoEyeRequested();
     if(AutoEye&&(!HanamiAutoEyeScope(FCommandLine::Get())||HasFixed||Sequential||Mode!=TEXT("baseline")))return false;
-    if(!AutoEye){if(Canonical&&(!HasFixed||!FMath::IsNearlyEqual(FixedEV,-4.614979f,.00001f)))return false;}
+    if(!AutoEye&&!(PreviewEyePair&&Preview02EyePairState.Auto)){if(Canonical&&(!HasFixed||!FMath::IsNearlyEqual(FixedEV,-4.614979f,.00001f)))return false;}
     if(Family.ExposureSettings.bFixed)return false; // another owner owns it
     auto& Flags=Family.EngineShowFlags;
     // BaseColor visualization intentionally suppresses lighting. Only the

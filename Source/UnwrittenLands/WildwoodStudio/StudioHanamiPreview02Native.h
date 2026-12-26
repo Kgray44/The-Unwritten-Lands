@@ -24,6 +24,15 @@ inline EPreview02Survey HanamiPreview02Survey(){
     return Survey;
 }
 inline bool HanamiPreview02SurveyScope(){return HanamiPreview02Survey()!=EPreview02Survey::None;}
+inline bool HanamiPreview02EyePair(){return HanamiPreview02SurveyScope()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02EyePair"));}
+// Game-thread only. No persistent exposure settings: ConfigureLightTransport
+// owns each transient family. Epoch invalidates earlier renderer/meter history.
+struct FPreview02EyePairState {bool Auto=false;uint32 Epoch=1;uint64 Start=0;};
+inline FPreview02EyePairState Preview02EyePairState;
+inline void SetPreview02EyePairAuto(bool Auto,uint64 Frame){
+    check(IsInGameThread());if(!HanamiPreview02EyePair())return;
+    Preview02EyePairState.Auto=Auto;++Preview02EyePairState.Epoch;Preview02EyePairState.Start=Frame+1;
+}
 inline bool HanamiPreview02FieldSurvey(){return HanamiPreview02Survey()==EPreview02Survey::Field;}
 inline bool HanamiPreview02LongWalk(){
     const auto GroupStage=HanamiPreview02GroupPhase();

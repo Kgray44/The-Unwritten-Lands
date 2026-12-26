@@ -154,7 +154,7 @@ public:
            FMath::IsNearlyEqual(V.Family->ExposureSettings.FixedEV100,-4.614979f,.00001f)&&!V.Family->EngineShowFlags.VisualizeBuffer)
             WildwoodStudio::CanonicalTransport::Publish(V);
         else if(StudioTransport&&CanonicalTransportFrame&&!V.Family->EngineShowFlags.VisualizeBuffer&&
-            FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiAutoEye"))&&!V.Family->ExposureSettings.bFixed)
+            (FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiAutoEye"))||WildwoodStudio::HanamiPreview02EyePair())&&!V.Family->ExposureSettings.bFixed)
             WildwoodStudio::CanonicalTransport::Publish(V);
         if(StudioTransport&&(WildwoodStudio::HanamiPreview02SurveyScope()||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPrimaryDepth"))))HanamiDepthQueue.Observe(Graph,V);
         if(StudioTransport&&TransportReset){Meter.Observe(Graph,V,false);TransportReset=false;return;}
