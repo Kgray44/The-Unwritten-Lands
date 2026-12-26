@@ -9,6 +9,8 @@ class TestBrackenNear(unittest.TestCase):
   for t in ['StudioBrackenNearReceipt.json','NoCollision','ContainsNaN','MeshBoneData.Num()','GetInstanceTransform','IsNaniteMesh','GetTransformProvider()!=Provider','LineTraceComponent','SetCanEverAffectNavigation(false)','Supports[I]','NativeHeight','Missing private progressive Bracken motion'] : self.assertIn(t,x)
  def test_world(self):
   x=(S/'StudioWorld.cpp').read_text();self.assertIn('!Canopy&&WildwoodStudio::BrackenNearScope()',x);self.assertIn('P.Id==Q.Original.Id&&P.Kind==Role::Fern',x);self.assertIn('BrackenNearNative::Admit',x);self.assertIn('BrackenNearNative::Register',x);self.assertIn('F.EnvelopeRadiusM<=Reserve',x)
+ def test_visible_pilot(self):
+  x=(S/'StudioBrackenNearPlan.h').read_text();c=(S/'BotanicalFamilyHabitat.h').read_text();self.assertIn('VisiblePilotQualified',x);self.assertIn('canonical.Variant==1||canonical.Variant==3',x);self.assertIn('f.EnvelopeRadiusM<=.75',x);self.assertIn('c.VisibleMotion==Motion::ProgressiveFrond&&c.NoCollisionNoNav',c);self.assertIn('BreezeRigidResidualMinPx',x)
  def test_portable(self):
   x=(S/'StudioBrackenNearPlan.h').read_text();
   for t in ['p.Kind==Role::Fern','p.Interaction==Contact::Rooted','p.Group==Assembly::FernBed','roots.size()/4','f.Certificate.RootReserve>p->HeelRadiusM','BotanicalFamily::Habitat','support(row,f)']: self.assertIn(t,x)
