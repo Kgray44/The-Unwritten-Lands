@@ -107,6 +107,11 @@ struct FWildwoodStudioRun
     WildwoodStudio::FStudioGroundLife GroundLife;
     WildwoodStudio::PhotographicRelief::FOwner PhotoRelief;
     WildwoodStudio::WholeFloorGeometry::FOwner WholeFloor;
+    uint64 WholeFloorAnchorId=0;
+    FIntPoint WholeFloorAnchorTile=FIntPoint::ZeroValue;
+    WildwoodStudio::ForestArt::Role WholeFloorAnchorRole=WildwoodStudio::ForestArt::Role::Count;
+    FVector WholeFloorAnchorProbe=FVector::ZeroVector;
+    bool WholeFloorAnchorCanopy=false;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     WildwoodStudio::SurfaceWind::FTextureOwner LocalAirTexture;
     bool LocalAirTrial=false;
@@ -1196,8 +1201,40 @@ void AIsland::AdvanceStudio(float Delta)
             const auto Q=Run.Mesh.Query(X,Y);WildwoodStudio::WholeFloorGeometry::Seat H;
             H.Valid=Q.Valid;H.Wet=Q.Wet;H.Channel=Q.Channel;H.HeightM=Q.HeightM;H.NormalZ=Q.NZ;H.Moisture=Q.Moisture;H.Canopy=Q.Canopy;H.Rock=Q.Rock;H.Exposure=Q.Exposure;H.DepthM=Q.DepthM;return H;
         };
+        const unsigned BeforeFloorBuilds=Run.WholeFloor.Builds;
         if(!Run.WholeFloor.Advance(*this,*Surface,Local.X*.01,Local.Y*.01,Sample)){
             UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_WHOLE_FLOOR_FAIL actual tile admission"));FPlatformMisc::RequestExitWithStatus(false,1);return;
+        }
+        if(Run.WholeFloor.Builds!=BeforeFloorBuilds){
+            using namespace WildwoodStudio::ForestArt;
+            // Select a real registered root/stone once; subsequent refreshes
+            // read the SAME stable ID and original probe, never reseat it.
+            if(!Run.WholeFloorAnchorId){
+                double Best=600.;
+                for(bool Canopy:{true,false})for(int32 Dy=-1;Dy<=1;++Dy)for(int32 Dx=-1;Dx<=1;++Dx){
+                    const FIntPoint K=Focus+FIntPoint(Dx,Dy);const auto& Map=Canopy?Run.CanopyTiles:Run.NearTiles;
+                    const auto* Entry=Map.Find(K);if(!Entry||!Entry->IsValid())continue;
+                    for(Role Kind:{Role::Yoshino,Role::ScanRoot,Role::Root,Role::Stone,Role::Cliff}){
+                        FSeatProof P;
+                        if(!ReadNearestSeat(**Entry,*Surface,Walker->GetActorLocation(),Kind,P,600.)||!P.NativeInstance||!P.SurfaceReadback||!P.Seated||P.DistanceCm>Best)continue;
+                        if(P.DistanceCm==Best&&Run.WholeFloorAnchorId&&P.Id>=Run.WholeFloorAnchorId)continue;
+                        Best=P.DistanceCm;Run.WholeFloorAnchorId=P.Id;Run.WholeFloorAnchorTile=K;Run.WholeFloorAnchorRole=Kind;Run.WholeFloorAnchorCanopy=Canopy;Run.WholeFloorAnchorProbe=P.ActualHeelWorld;
+                    }
+                }
+            }
+            if(Run.WholeFloorAnchorId){
+                const auto& Map=Run.WholeFloorAnchorCanopy?Run.CanopyTiles:Run.NearTiles;
+                const auto* Entry=Map.Find(Run.WholeFloorAnchorTile);FSeatProof P;
+                const bool Actual=Entry&&Entry->IsValid()&&ReadNearestSeat(**Entry,*Surface,Run.WholeFloorAnchorProbe,Run.WholeFloorAnchorRole,P,100.)&&P.Id==Run.WholeFloorAnchorId&&P.NativeInstance&&P.SurfaceReadback&&P.Seated;
+                const FVector AnchorLocal=Surface->GetComponentTransform().InverseTransformPosition(Run.WholeFloorAnchorProbe);
+                double VisibleZ=0.;unsigned LOD=0;FString Digest;
+                const bool Visible=Actual&&Run.WholeFloor.HeightAt(AnchorLocal.X*.01,AnchorLocal.Y*.01,VisibleZ,LOD,Digest);
+                const double Gap=Visible?VisibleZ-Surface->GetComponentTransform().InverseTransformPosition(P.TerrainWorld).Z:0.;
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_WHOLE_FLOOR_ANCHOR frame=%llu id=%016llx role=%u actual_native=%d source=%s fixed_probe_cm=%.6f,%.6f,%.6f actual_heel_cm=%.6f,%.6f,%.6f physical_floor_cm=%.6f,%.6f,%.6f overlay_valid=%d overlay_z_local_cm=%.6f gap_cm=%.6f lod=%u geometry_sha1=%s"),
+                    uint64(GFrameCounter),Run.WholeFloorAnchorId,unsigned(Run.WholeFloorAnchorRole),int32(Actual),Actual?*P.Source:TEXT("absent"),
+                    Run.WholeFloorAnchorProbe.X,Run.WholeFloorAnchorProbe.Y,Run.WholeFloorAnchorProbe.Z,P.ActualHeelWorld.X,P.ActualHeelWorld.Y,P.ActualHeelWorld.Z,
+                    P.TerrainWorld.X,P.TerrainWorld.Y,P.TerrainWorld.Z,int32(Visible),VisibleZ,Gap,LOD,Digest.IsEmpty()?TEXT("none"):*Digest);
+            }
         }
     }
     if(Run.PhotoRelief.Active&&Surface){

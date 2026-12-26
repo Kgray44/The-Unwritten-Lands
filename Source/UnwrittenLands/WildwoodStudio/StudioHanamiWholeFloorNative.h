@@ -37,7 +37,7 @@ struct FOwner {
     unsigned CurrentFaces=0,Builds=0,Retired=0;
     Sources Data;
     TStrongObjectPtr<UMaterialInterface> ExactMaterial;
-    struct Resident {unsigned LOD=0,Faces=0;double Area=0;TWeakObjectPtr<UProceduralMeshComponent> Component;};
+    struct Resident {unsigned LOD=0,Faces=0;double Area=0;FString GeometryDigest;TWeakObjectPtr<UProceduralMeshComponent> Component;};
     TMap<FIntPoint,Resident> Tiles;
     bool Begin(AActor& actor,UMaterialInterface& base){
         FString arm;if(!FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiWholeFloorGeometry="),arm))return !FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiWholeFloorGeometry"));
@@ -107,6 +107,26 @@ struct FOwner {
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_WHOLE_FLOOR_TILE tile=%d,%d lod=%u faces=%d area_m2=%.6f rejected=%u max_rise_m=%.6f max_plane_residual_m=%.6f max_trace_cm=%.6f max_uv_error=%.8f exact_native_mesh=1 no_collision=1"),
             p.Tile.X,p.Tile.Y,p.LOD,indices.Num()/3,p.EnvelopeM2,p.RejectedFaces,p.MaxRise,p.MaxSupportResidual,maxSeat,maxUV);return c;
     }
+    // Read actual registered section geometry at a fixed physical anchor.
+    // No additional collision body and no source-reconstructed visible height.
+    bool HeightAt(double x,double y,double& z,unsigned& lod,FString& digest)const{
+        const auto k=TileAt(x,y);const auto* tile=Tiles.Find(FIntPoint(k.X,k.Y));if(!tile)return false;
+        lod=tile->LOD;digest=tile->GeometryDigest;
+        const auto* component=tile->Component.Get();if(!component||!component->IsRegistered())return false;
+        const auto* section=const_cast<UProceduralMeshComponent*>(component)->GetProcMeshSection(0);if(!section)return false;
+        const double X=x*100.,Y=y*100.;
+        for(int32 i=0;i+2<section->ProcIndexBuffer.Num();i+=3){
+            const auto& A=section->ProcVertexBuffer[section->ProcIndexBuffer[i]].Position;
+            const auto& B=section->ProcVertexBuffer[section->ProcIndexBuffer[i+1]].Position;
+            const auto& C=section->ProcVertexBuffer[section->ProcIndexBuffer[i+2]].Position;
+            const double d=(B.Y-C.Y)*(A.X-C.X)+(C.X-B.X)*(A.Y-C.Y);if(std::abs(d)<1.e-9)continue;
+            const double u=((B.Y-C.Y)*(X-C.X)+(C.X-B.X)*(Y-C.Y))/d;
+            const double v=((C.Y-A.Y)*(X-C.X)+(A.X-C.X)*(Y-C.Y))/d,w=1.-u-v;
+            if(std::min({u,v,w})< -1.e-7)continue;
+            z=u*A.Z+v*B.Z+w*C.Z;return std::isfinite(z);
+        }
+        return false;
+    }
     template<class Sample> bool Advance(AActor& actor,UPrimitiveComponent& physical,double x,double y,const Sample& sample){
         if(!Active)return true;if(Failed)return false;
         const auto center=TileAt(x,y);Settled=false;
@@ -120,11 +140,26 @@ struct FOwner {
             const Key k{center.X+dx,center.Y+dy};const FIntPoint key(k.X,k.Y);const unsigned tier=Tier(k,center);
             auto* old=Tiles.Find(key);if(old&&old->LOD==tier)continue;
             const bool demote=old&&old->LOD>tier;if((phase==0)!=demote)continue;
+            const double buildStarted=FPlatformTime::Seconds();
             const auto patch=Build(k,tier,Data,sample);const unsigned faces=unsigned(patch.I.size()/3);
             if(!patch.Complete||CurrentFaces-(old?old->Faces:0)+faces>FaceCap){Failed=true;return false;}
             UProceduralMeshComponent* comp=nullptr;if(faces){comp=Submit(actor,physical,patch);if(!comp){Failed=true;return false;}}
             if(old){CurrentFaces-=old->Faces;Destroy(actor,*old);}
-            Resident next;next.LOD=tier;next.Faces=faces;next.Area=patch.EnvelopeM2;next.Component=comp;Tiles.Add(key,next);CurrentFaces+=faces;++Builds;return true;
+            Resident next;next.LOD=tier;next.Faces=faces;next.Area=patch.EnvelopeM2;next.Component=comp;
+            if(comp){
+                const auto* actual=comp->GetProcMeshSection(0);if(!actual){Failed=true;return false;}
+                FSHA1 hash;
+                for(const auto& v:actual->ProcVertexBuffer){
+                    const double xyz[3]={v.Position.X,v.Position.Y,v.Position.Z};
+                    hash.Update(reinterpret_cast<const uint8*>(xyz),sizeof(xyz));
+                }
+                hash.Update(reinterpret_cast<const uint8*>(actual->ProcIndexBuffer.GetData()),actual->ProcIndexBuffer.Num()*sizeof(uint32));hash.Final();
+                uint8 bytes[20];hash.GetHash(bytes);next.GeometryDigest=BytesToHex(bytes,20);
+            }
+            const FString digest=next.GeometryDigest.IsEmpty()?TEXT("none"):next.GeometryDigest;
+            Tiles.Add(key,next);CurrentFaces+=faces;++Builds;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_WHOLE_FLOOR_REFRESH frame=%llu tile=%d,%d lod=%u faces=%u geometry_sha1=%s actual_native_buffer=%d cpu_ms=%.6f current_faces=%u builds=%u retired=%u"),
+                uint64(GFrameCounter),k.X,k.Y,tier,faces,*digest,int32(comp!=nullptr),(FPlatformTime::Seconds()-buildStarted)*1000.,CurrentFaces,Builds,Retired);return true;
         }
         Settled=Tiles.Num()==int32(ResidentCap);return true;
     }
