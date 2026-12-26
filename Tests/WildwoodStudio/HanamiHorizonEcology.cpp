@@ -68,7 +68,9 @@ int main(){
         R.IslandCrown=Pt(Layout.IslandCrown);R.Ridge=Pt(Layout.Ridge);R.ActualIslandDry=H::Dry(Source(R.IslandCrown.X,R.IslandCrown.Y));R.ActualRidgeDry=H::Dry(Source(R.Ridge.X,R.Ridge.Y));
         const auto Outlet=Layout.Local(Layout.OutletSill.X,Layout.OutletSill.Y);
         for(double Offset:{6.,-6.,9.,-9.,12.,-12.}){const auto Pnt=Layout.World(Outlet.X+Offset,Outlet.Y);const auto Q=Source(Pnt.X,Pnt.Y);if(H::Dry(Q)){R.OutletBank={Pnt.X,Pnt.Y,Q.HeightM};R.ActualOutletDry=true;break;}}
-        const auto Recipe=H::AuthorRosewaterInteriorCohorts(T,R,Layout,Source);assert(Recipe&&Recipe->Name=="rosewater-hollow-v7");
+        const auto Recipe=H::AuthorRosewaterInteriorCohorts(T,R,Layout,Source);
+        std::printf("HORIZON_RECIPE seed=%llu valley=%d found=%d name=%s region_count=%llu approach=%.6f,%.6f grove=%.6f,%.6f bank=%.6f,%.6f meadow=%.6f,%.6f island=%d ridge=%d outlet=%d\n",static_cast<unsigned long long>(Seed),int(Valley),int(bool(Recipe)),Recipe?Recipe->Name.c_str():"none",Recipe?static_cast<unsigned long long>(Recipe->Size):0ull,Walk.Approach.X,Walk.Approach.Y,Walk.Grove.X,Walk.Grove.Y,Walk.Bank.X,Walk.Bank.Y,Walk.Meadow.X,Walk.Meadow.Y,int(R.ActualIslandDry),int(R.ActualRidgeDry),int(R.ActualOutletDry));std::fflush(stdout);
+        assert(Recipe&&Recipe->Name=="rosewater-hollow-v7");
         W::BiomePopulation::Frozen Spring;assert(Spring.Begin(*Recipe,T,H::YoshinoLineage,true));
         W::AdaptiveMesh Mesh;W::AdaptivePlan MP;assert(W::BuildStudioAdaptive(Field,Mesh,MP,W::StudioAdaptiveTriangleBudget,nullptr,nullptr,nullptr,nullptr,Valley?&Historical:nullptr));
         const auto Physical=[&](double X,double Y){W::TerrainSample P;const auto Q=Mesh.Query(X,Y);if(!Q.Valid)return P;
