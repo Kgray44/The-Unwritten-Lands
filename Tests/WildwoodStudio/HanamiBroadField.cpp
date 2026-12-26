@@ -10,6 +10,19 @@
 #include <unordered_map>
 namespace W=WildwoodStudio;namespace H=Unwritten::Hanami;namespace A=W::ForestArt;
 namespace P=Verdant::Zephyr::HanamiGround;
+namespace BudgetProof=W::HanamiBroadField;
+static_assert(BudgetProof::NativeBudget(320+512+640,512,640,320,512,true,1600000,90000,3));
+static_assert(!BudgetProof::NativeBudget(321+512+640,512,640,320,512,true,1600000,90000,3));
+static_assert(!BudgetProof::NativeBudget(320+513+640,513,640,320,512,true,1600000,90000,3));
+static_assert(!BudgetProof::NativeBudget(320+512+641,512,641,320,512,true,1600000,90000,3));
+static_assert(!BudgetProof::NativeBudget(320+512+640,512,640,320,512,false,1600000,90000,3));
+static_assert(!BudgetProof::NativeBudget(320+512+640,512,640,320,512,true,1600001,90000,3));
+static_assert(!BudgetProof::NativeBudget(320+512+640,512,640,320,512,true,1600000,90001,3));
+static_assert(!BudgetProof::NativeBudget(320+512+640,512,640,320,512,true,1600000,90000,4));
+static_assert(BudgetProof::NativeBudget(832,512,0,320,512,false,0,0,0));
+static_assert(!BudgetProof::NativeBudget(833,512,0,320,512,false,0,0,0));
+static_assert(!BudgetProof::NativeBudget(832,512,0,320,512,false,1,0,0));
+
 // Exact actual d19f native STUDIO_GROUND_SOURCE dimensions, independent
 // historical log SHA256 244cbed60b321479b64ee10a8038e5c365225c2900a93226e3b098e51776d0d1.
 // Source geometry sizes are observations, not projected foliage area or a

@@ -15,6 +15,19 @@ class BroadFieldSource(unittest.TestCase):
         policy=(S/"HanamiBroadField.h").read_text()
         for token in ("RootCap=640","NearTriangleCap=1600000","TallTriangleCap=90000","MinSeparationM=.18","PerPatchMinimum=96","PilotTile"):
             self.assertIn(token,policy)
+    def test_native_separate_budgets(self):
+        native=(S/"ForestArtNative.cpp").read_text(encoding="utf-8")
+        header=(S/"HanamiBroadField.h").read_text()
+        self.assertIn("Total-Sward-Field>OrdinaryCap",header)
+        self.assertIn("Field<=RootCap&&Near<=NearTriangleCap&&Tall<=TallTriangleCap",header)
+        self.assertIn("FieldScope=FieldCount>0&&HanamiBroadFieldScope()",native)
+        self.assertIn("FieldCount==Plan.HanamiFieldRoots",native)
+        self.assertIn("FieldNear==Plan.HanamiFieldNearTriangles",native)
+        self.assertIn("FieldTall==Plan.HanamiFieldTallTriangles",native)
+        self.assertIn("Pair.Value<HanamiBroadField::PerPatchMinimum",native)
+        self.assertIn("STUDIO_HANAMI_BROAD_FIELD_ADMISSION",native)
+        self.assertNotIn("Plan.Items.size()-SwardCount>TileBudget",native)
+        self.assertIn("!Out.Components.IsEmpty()||!Root.IsRegistered()||Root.GetOwner()!=&Owner",native)
     def test_actual_native_scope_and_geometry(self):
         route=(S/"StudioRoute.h").read_text()
         self.assertIn("HanamiOpenMeadowWalkScope()&&HanamiMeadowEcotoneScope()",route)

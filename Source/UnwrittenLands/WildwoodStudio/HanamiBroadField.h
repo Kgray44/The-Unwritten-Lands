@@ -35,6 +35,14 @@ inline bool PilotTile(int X,int Y,double CX,double CY){
     if(!std::isfinite(CX+CY))return false;
     return std::abs(double(X)-std::floor(CX/16.))<=1.&&std::abs(double(Y)-std::floor(CY/16.))<=1.;
 }
+// Separate supplemental admission: never borrow canonical or V9 capacity.
+inline constexpr bool NativeBudget(std::size_t Total,std::size_t Sward,std::size_t Field,unsigned OrdinaryCap,unsigned SwardCap,
+    bool FieldScope,unsigned Near,unsigned Tall,unsigned Patches){
+    if(Sward>Total||Field>Total-Sward||Sward>SwardCap||Total-Sward-Field>OrdinaryCap)return false;
+    if(!Field)return Near==0&&Tall==0&&Patches==0;
+    return FieldScope&&Field<=RootCap&&Near<=NearTriangleCap&&Tall<=TallTriangleCap&&
+        Patches>0&&Patches<=PatchCap&&Field>=std::size_t(Patches)*PerPatchMinimum;
+}
 inline bool Budget(unsigned Near,unsigned Tall,const Source& S){
     return S.Tall?Tall<=TallTriangleCap&&S.Triangles<=TallTriangleCap-Tall:Near<=NearTriangleCap&&S.Triangles<=NearTriangleCap-Near;
 }
