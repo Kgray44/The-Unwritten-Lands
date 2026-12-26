@@ -245,7 +245,8 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
                 if(HanamiPriorFrame&&GFrameCounter==HanamiPriorFrame+1&&Now>HanamiPriorWall){
                     const double WallMs=(Now-HanamiPriorWall)*1000.;
                     HanamiWall.Add(WallMs);HanamiGame.Add(FApp::GetDeltaTime()*1000.);
-                    if(OwnerTrace&&WallMs>50.)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LONG_HITCH frame=%llu previous=%llu leg=%d wall_ms=%.6f game_dt_ms=%.6f xy_m=%.6f,%.6f over100=%d"),GFrameCounter,HanamiPriorFrame,Leg,WallMs,FApp::GetDeltaTime()*1000.,M.X,M.Y,int32(WallMs>100.));
+                    FString WholeFloorHitchScope;
+                    if((OwnerTrace||FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiWholeFloorGeometry="),WholeFloorHitchScope))&&WallMs>50.)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LONG_HITCH frame=%llu previous=%llu leg=%d wall_ms=%.6f game_dt_ms=%.6f xy_m=%.6f,%.6f over100=%d"),GFrameCounter,HanamiPriorFrame,Leg,WallMs,FApp::GetDeltaTime()*1000.,M.X,M.Y,int32(WallMs>100.));
                     const uint32 Cycle=GDynamicRHI?RHIGetGPUFrameCycles(0):0;if(Cycle)HanamiGPU.Add(FPlatformTime::ToMilliseconds(Cycle));Attribution.Add(GFrameCounter,HanamiPriorFrame,Leg,WallMs,FApp::GetDeltaTime()*1000.,Cycle);
                 }else if(HanamiPriorFrame)++HanamiSkipped;
                 HanamiPriorFrame=GFrameCounter;HanamiPriorWall=Now;
