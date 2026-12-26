@@ -19,23 +19,23 @@ inline double Meadow(const HanamiTerrainSubstrate::Site& S){
 // branch silhouette; this only reconciles the material prior with stock intent.
 struct Cover {bool Valid=false;double Canopy=0.,Meadow=0.,Woodland=0.;};
 inline Cover Coherent(const HanamiTerrainSubstrate::Site& S,double Density,double Closure){
- using namespace HanamiTerrainSubstrate;
- const auto Prior=Evaluate(S);
+
+ const auto Prior=HanamiTerrainSubstrate::Evaluate(S);
  if(!Prior.Valid||!std::isfinite(Density)||!std::isfinite(Closure)||Density<0.||Density>1.||Closure<0.||Closure>1.)return {};
  if(!S.Dry||!S.Mapped)return {true,S.Canopy,0.,0.};
- const double Occupancy=.25+.75*Smooth(.10,.68,Density);
+ const double Occupancy=.25+.75*HanamiTerrainSubstrate::Smooth(.10,.68,Density);
  const double Canopy=std::clamp(std::min(S.Canopy,Closure)*Occupancy,0.,1.);
- Site Q=S;Q.Canopy=Canopy;const auto Aligned=Evaluate(Q);
+ HanamiTerrainSubstrate::Site Q=S;Q.Canopy=Canopy;const auto Aligned=HanamiTerrainSubstrate::Evaluate(Q);
  // Dry, rootable-retaining soil only, not a force-green cliff, wet surface,
  // generic desert, or unmapped biome. Restore old eligible coverage only
  // inside this conservative physical envelope; no root admission changes.
- const double Soil=(1.-Smooth(.44,.72,S.Rock))*Smooth(.74,.92,S.NormalZ)*(1.-Smooth(.45,.85,S.Slope));
- const double Open=1.-Smooth(.25,.68,Canopy);
- const double Moist=Smooth(.09,.28,S.Moisture),Drain=Smooth(.20,1.40,S.DrainageM);
- const double Grass=Smooth(.08,.42,S.Grass);
- const double Candidate=Soil*Open*Moist*Drain*std::max(Grass,.78*Open*Smooth(.06,.25,S.Grass));
+ const double Soil=(1.-HanamiTerrainSubstrate::Smooth(.44,.72,S.Rock))*HanamiTerrainSubstrate::Smooth(.74,.92,S.NormalZ)*(1.-HanamiTerrainSubstrate::Smooth(.45,.85,S.Slope));
+ const double Open=1.-HanamiTerrainSubstrate::Smooth(.25,.68,Canopy);
+ const double Moist=HanamiTerrainSubstrate::Smooth(.09,.28,S.Moisture),Drain=HanamiTerrainSubstrate::Smooth(.20,1.40,S.DrainageM);
+ const double Grass=HanamiTerrainSubstrate::Smooth(.08,.42,S.Grass);
+ const double Candidate=Soil*Open*Moist*Drain*std::max(Grass,.78*Open*HanamiTerrainSubstrate::Smooth(.06,.25,S.Grass));
  const double Existing=Meadow(S);
- const double SafeOld=std::max(Prior.Meadow,Aligned.Meadow)*Smooth(.06,.25,S.Grass)*(1.-Smooth(.60,.72,S.Rock))*Smooth(.74,.84,S.NormalZ)*(1.-Smooth(.65,.85,S.Slope));
+ const double SafeOld=std::max(Prior.Meadow,Aligned.Meadow)*HanamiTerrainSubstrate::Smooth(.06,.25,S.Grass)*(1.-HanamiTerrainSubstrate::Smooth(.60,.72,S.Rock))*HanamiTerrainSubstrate::Smooth(.74,.84,S.NormalZ)*(1.-HanamiTerrainSubstrate::Smooth(.65,.85,S.Slope));
  return {true,Canopy,std::clamp(std::max({Existing,Candidate,SafeOld}),0.,1.),Aligned.Woodland};
 }
 }
