@@ -77,7 +77,8 @@ HanamiPreview02::Mask ReadPreview02(){
  const FString ActualDigest=ModuleUnderProject?Preview02Digest(Module,512ll*1024*1024):FString();
  const bool SameDLL=ModuleUnderProject&&ActualDigest==Lines[3];
  if(!SameDLL){UE_LOG(LogTemp,Warning,TEXT("STUDIO_HANAMI_PREVIEW02_ADMISSION module_empty=%d module_under_project=%d module_read_sha1=%d module_digest_match=%d"),int32(Module.IsEmpty()),int32(ModuleUnderProject),int32(Preview02Hex(ActualDigest,40)),int32(SameDLL));}
- const Mask Requested=Lines[6]==TEXT("15")?Composed:Lines[6]==TEXT("1")?Control:Lines[6]==TEXT("399")?Transformation:Lines[6]==TEXT("257")?TransformationControl:Lines[6]==TEXT("518")?MeadowGeographyControl:Lines[6]==TEXT("1542")?MeadowGeographyCandidate:Off;
+ const Mask ExistingRequested=Lines[6]==TEXT("15")?Composed:Lines[6]==TEXT("1")?Control:Lines[6]==TEXT("399")?Transformation:Lines[6]==TEXT("257")?TransformationControl:Off;
+ const Mask Requested=ExistingRequested!=Off?ExistingRequested:Lines[6]==TEXT("518")?MeadowGeographyControl:Lines[6]==TEXT("1542")?MeadowGeographyCandidate:Off;
  FString GroupMode;if(FParse::Value(Args,TEXT("StudioHanamiPreview02Grouped="),GroupMode)&&(!bFixtureProfile||
     !((GroupMode==TEXT("control")&&Requested==Control)||(GroupMode==TEXT("composed")&&Requested==Composed)||(GroupMode==TEXT("transformation")&&Requested==Transformation)||(GroupMode==TEXT("transformation-control")&&Requested==TransformationControl))))return Reject(TEXT("group_mask"));
  if(IsMeadowGeography(Requested)){
