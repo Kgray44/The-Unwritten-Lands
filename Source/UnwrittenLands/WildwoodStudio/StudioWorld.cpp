@@ -788,10 +788,11 @@ FWildwoodStudioRun::FCanopyAirTile CaptureCanopyAir(AIsland& Owner,const Wildwoo
             const FVector Q(P.X*Co+P.Y*Si,-P.X*Si+P.Y*Co,P.Z);Min=Min.ComponentMin(Q);Max=Max.ComponentMax(Q);}
         const FVector Mid=(Min+Max)*.5,Size=Max-Min;
         const double Opacity=I.Kind==Role::Spruce?.87:Mature(I.Kind)?.70:.48;
-        SharedCanopyAir::Crown C{I.Id,Mid.X*Co-Mid.Y*Si,Mid.X*Si+Mid.Y*Co,Size.X,Size.Y,Size.Z,Co,Si,Opacity};
+        SharedCanopyAir::Crown C{I.Id,Mid.X*Co-Mid.Y*Si,Mid.X*Si+Mid.Y*Co,Size.X,Size.Y,Size.Z,Co,Si,Opacity,StaticYoung(I.Kind)};
         // Width/height from actual original asset and native instance pose,
         // opacity is the existing authored ecological crown approximation.
         if(!SharedCanopyAir::RootReach(C,Root.X,Root.Y)){UE_LOG(LogTemp,Warning,TEXT("STUDIO_SHARED_CANOPY_AIR_CAPTURE_ENVELOPE tile=%d,%d size_m=%.6f,%.6f,%.6f center_m=%.6f,%.6f root_m=%.6f,%.6f"),Key.X,Key.Y,C.Width,C.Depth,C.Height,C.X,C.Y,Root.X,Root.Y);return Hold(TEXT("envelope"));}
+        if(C.ExactShortYoung&&C.Height<1.)UE_LOG(LogTemp,Display,TEXT("STUDIO_SHARED_CANOPY_AIR_SHORT_YOUNG tile=%d,%d id=%016llx role=%u variant=%u actual_height_m=%.6f actual_width_m=%.6f actual_depth_m=%.6f model_minimum_m=1.0 exact_source_pose=1 release=0"),Key.X,Key.Y,I.Id,unsigned(I.Kind),I.Variant,C.Height,C.Width,C.Depth);
         Result.Crowns.Add(C);Seen.Add(I.Id);
     }
     Result.Complete=Seen.Num()==Expected.Num();if(!Result.Complete)UE_LOG(LogTemp,Warning,TEXT("STUDIO_SHARED_CANOPY_AIR_CAPTURE_HOLD tile=%d,%d reason=roster_count expected=%d seen=%d native_ids=%016llx release=0"),Key.X,Key.Y,Expected.Num(),Seen.Num(),Tile.IdDigest);return Result;
