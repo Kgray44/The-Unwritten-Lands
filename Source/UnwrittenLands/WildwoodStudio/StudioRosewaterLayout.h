@@ -132,8 +132,7 @@ inline double UncutTerrain(const Layout& L,double X,double Y,bool ContinuousVall
 // measurement or a material color/vegetation override.
 inline double ForestHillShoulderDelta(const Layout& L,double X,double Y,double R,double WaterDistance,double ChannelClearance)
 {
-    const double ShoreM=std::max(1.,std::min(L.RX,L.RY));
-    const double DryGate=Smooth(12.,32.,WaterDistance)*Smooth(18.,38.,ChannelClearance)*Smooth(1.13,1.42,R);
+    const double DryGate=Smooth(16.,36.,WaterDistance)*Smooth(18.,38.,ChannelClearance)*Smooth(1.13,1.42,R);
     const double Outer=1.-Smooth(.79,1.,std::max(std::abs(X),std::abs(Y))/L.E);
     const double Ridge=Smooth(-.25,.65,Noise(L.Seed,X,Y,95.,793));
     const double End=MixValue(3.65,2.95,Ridge);
@@ -143,7 +142,6 @@ inline double ForestHillShoulderDelta(const Layout& L,double X,double Y,double R
     // Gentle low-frequency concavity in sheltered shoulders, preserving
     // steep ribs; no new small steps, and no edits beside hydraulic support.
     const double Contour=3.2*Noise(L.Seed,X,Y,72.,797)*Smooth(1.30,1.85,R);
-    (void)ShoreM;
     return std::clamp((Shoulder-Existing+Contour)*DryGate*Outer,-24.,3.);
 }
 inline Geometry Evaluate(const Layout& L,double WX,double WY,double MicroRelief=.42,bool ContinuousDryValley=false,bool NaturalInletBanks=false,bool ForestHillShoulders=false)
