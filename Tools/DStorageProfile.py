@@ -1,6 +1,7 @@
 """Explicit owner-selected D-focused package profile. Default queue is unchanged."""
 from pathlib import Path
 import os
+import hashlib
 import shutil
 import subprocess as sp
 
@@ -22,7 +23,8 @@ PACKAGE="package"
 STUDIO_CACHED_COMPILE="studio_cached_compile"
 STUDIO_RENDER="studio_render"
 STUDIO_PORTABLE="studio_portable"
-STAGE_D={STUDIO_CACHED_COMPILE:32*GIB,STUDIO_RENDER:16*GIB,STUDIO_PORTABLE:4*GIB}
+STUDIO_AUTHOR_GRAPH="studio_author_graph"
+STAGE_D={STUDIO_CACHED_COMPILE:32*GIB,STUDIO_RENDER:16*GIB,STUDIO_PORTABLE:4*GIB,STUDIO_AUTHOR_GRAPH:16*GIB}
 ROOT=Path(r"D:\UnwrittenLands\BuildRuntime")
 
 def environment(root=ROOT):
@@ -58,6 +60,20 @@ def studio_command_operation(args):
         projects=[str(x).split("=",1)[1] for x in args[1:] if str(x).lower().startswith("-project=")]
         if len(projects)!=1 or "-nohotreloadfromide" not in switches:return PACKAGE
         op=STUDIO_CACHED_COMPILE
+    elif name=="unrealeditor-cmd.exe":
+        root=Path(r"D:\UnwrittenLands")
+        stage=root/"StudioHanamiMeadowSurfaceAuthor01/UnwrittenLands.uproject"
+        script=root/"HanamiLeafColorTransferNext/NativeArtOpenSubstrate01.py"
+        projects=[Path(str(x)) for x in args[1:] if str(x).lower().endswith(".uproject")]
+        scripts=[Path(str(x).split("=",1)[1]) for x in args[1:] if str(x).lower().startswith("-script=")]
+        logs=[Path(str(x).split("=",1)[1]) for x in args[1:] if str(x).lower().startswith("-abslog=")]
+        required={"-run=pythonscript","-allowcommandletrendering","-renderoffscreen","-unattended"}
+        approved_logs={root/"Evidence"/f"studio-hanami-art-open-substrate-{m}-native01.log" for m in ("author","fresh")}
+        if projects!=[stage] or scripts!=[script] or len(logs)!=1 or logs[0] not in approved_logs or not required<=set(switches):return PACKAGE
+        if not stage.is_file() or stage.resolve()!=stage or not script.is_file() or script.resolve()!=script:return PACKAGE
+        with script.open("rb") as f:
+            if hashlib.file_digest(f,"sha256").hexdigest()!="3b895d19e61a47b0becd29205972b96c092aa5ddb24837a0b998b98f054bc5d3":return PACKAGE
+        return STUDIO_AUTHOR_GRAPH
     elif name=="unrealeditor.exe":
         projects=[str(x) for x in args[1:] if str(x).lower().endswith(".uproject")]
         if len(projects)!=1 or not {"-game","-unattended","-renderoffscreen"}<=set(switches):return PACKAGE
@@ -78,7 +94,7 @@ def studio_command_operation(args):
 
 def verified_stage(args,operation=PACKAGE):
     if operation==PACKAGE:return operation
-    if operation not in (STUDIO_CACHED_COMPILE,STUDIO_RENDER) or studio_command_operation(args)!=operation:
+    if operation not in (STUDIO_CACHED_COMPILE,STUDIO_RENDER,STUDIO_AUTHOR_GRAPH) or studio_command_operation(args)!=operation:
         raise ValueError("Exact native command does not match reviewed storage operation")
     return operation
 
