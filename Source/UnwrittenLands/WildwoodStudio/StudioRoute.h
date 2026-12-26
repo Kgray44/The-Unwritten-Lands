@@ -258,6 +258,9 @@ inline bool ProjectEnabled(const UWorld* World)
     FString WholeFloorValue;
     const bool WholeFloor=FParse::Value(Args,TEXT("StudioHanamiWholeFloorGeometry="),WholeFloorValue);
     if(FParse::Param(Args,TEXT("StudioHanamiWholeFloorGeometry"))&&!WholeFloor)return false;
+    FString MesoValue;
+    if(FParse::Value(Args,TEXT("StudioHanamiPhysicalMesoRelief="),MesoValue)||
+       (FParse::Param(Args,TEXT("StudioHanamiPhysicalMesoRelief"))&&(!WholeFloor||WholeFloorValue!=TEXT("control"))))return false;
     FString WholeFloorAsyncValue;
     if(FParse::Value(Args,TEXT("StudioHanamiWholeFloorAsync="),WholeFloorAsyncValue)||
        (FParse::Param(Args,TEXT("StudioHanamiWholeFloorAsync"))&&!WholeFloor))return false;

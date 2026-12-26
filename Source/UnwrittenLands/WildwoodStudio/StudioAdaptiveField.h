@@ -32,7 +32,7 @@ inline std::vector<AdaptiveIntent> StudioAdaptiveIntents(const TerrainField& Fie
 
 inline bool BuildStudioAdaptive(const TerrainField& Field,AdaptiveMesh& Mesh,AdaptivePlan& Plan,
                                 std::size_t Budget=StudioAdaptiveTriangleBudget,
-                                PhysicalGroundRelief::Stats* DryGround=nullptr)
+                                PhysicalGroundRelief::Stats* DryGround=nullptr,const PhysicalMeso::Sources* Meso=nullptr,PhysicalMeso::Stats* MesoStats=nullptr)
 {
     const double Size=2.*Field.GetRecipe().HalfExtentM;
     if(!std::isfinite(Size)||Size<1.||Size>512.||std::abs(Size-std::round(Size))>1.e-8)return false;
@@ -53,8 +53,7 @@ inline bool BuildStudioAdaptive(const TerrainField& Field,AdaptiveMesh& Mesh,Ada
         const double grade=std::hypot(double(V.NX),double(V.NY))/double(V.NZ);
         return Field.DryRockShelfRelief(New.X(V),New.Y(V),grade);
     }))return false;
-    if(DryGround&&(Field.GetRecipe().Version!=RosewaterTerrainVersion||!PhysicalGroundRelief::Apply(New,Field.GetRecipe().Seed,*DryGround)))return false;
-    if(!New.ClassifyHabitat([&](const AdaptiveVertex& V,AdaptiveHabitat& H){
+    const auto Classify=[&](const AdaptiveVertex& V,AdaptiveHabitat& H){
         TerrainSample Q;Q.Valid=true;Q.HeightM=V.HeightM;Q.WaterSurfaceM=V.WaterM;
         Q.WaterDepthM=std::max(0.,Q.WaterSurfaceM-Q.HeightM);Q.Wet=Q.WaterDepthM>.025;
         Q.DrainageDistanceM=V.DrainageM;Q.NormalX=V.NX;Q.NormalY=V.NY;Q.NormalZ=V.NZ;
@@ -62,7 +61,11 @@ inline bool BuildStudioAdaptive(const TerrainField& Field,AdaptiveMesh& Mesh,Ada
         H.Moisture=float(Q.Moisture);H.Canopy=float(Q.CanopyPotential);H.Fern=float(Q.FernPotential);
         H.Rock=float(Q.RockPotential);H.Exposure=float(Q.Exposure);
         return true;
-    }))return false;
+    };
+    std::vector<double> MesoHeight;
+    if(Meso&&(!DryGround||!MesoStats||Field.GetRecipe().Version!=RosewaterTerrainVersion||!PhysicalMeso::Prepare(New,*Meso,Classify,MesoHeight,*MesoStats)))return false;
+    if(DryGround&&(Field.GetRecipe().Version!=RosewaterTerrainVersion||!PhysicalGroundRelief::Apply(New,Field.GetRecipe().Seed,*DryGround,Meso?&MesoHeight:nullptr,MesoStats)))return false;
+    if(!New.ClassifyHabitat(Classify))return false;
     Mesh=std::move(New);Plan=std::move(Chosen);return true;
 }
 } // namespace WildwoodStudio

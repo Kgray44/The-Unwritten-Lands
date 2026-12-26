@@ -1,5 +1,6 @@
 #pragma once
 #include "HanamiWholeFloorGeometry.h"
+#include "HanamiPhysicalMeso.h"
 #include "StudioHanamiWholeFloorPrivate.h"
 #include "StudioHanamiSpringFloorScope.h"
 #include "ProceduralMeshComponent.h"
@@ -32,6 +33,23 @@ inline bool SamePBR(UMaterialInterface& a,UMaterialInterface& b){
         const FHashedMaterialParameterInfo key(name);float x=0,y=0;if(!a.GetScalarParameterValue(key,x)||!b.GetScalarParameterValue(key,y)||!FMath::IsNearlyEqual(x,y,.000001f))return false;
     }
     return true;
+}
+// Same already-approved actual raw source bundle; no new licensed content
+// or private header. Isolated physical meso must verify the exact PBR master.
+inline bool ReadPhysicalMeso(UMaterialInterface& base,PhysicalMeso::Sources& data){
+    if(!Private::Approved||base.GetPathName()!=HanamiSpringFloorMaster)return false;
+    const FString raw=FPaths::ProjectSavedDir()/TEXT("StudioHanamiWholeFloorHeight16.raw");
+    if(!ExactFile(raw,Private::FieldSHA1)||!ExactFile(FPaths::ProjectContentDir()/TEXT("Foundry/StudioTerrain/HanamiSpringFloor/M_HanamiSpringFloor.uasset"),Private::BaseSHA1))return false;
+    TArray<uint8> bytes;if(!FFileHelper::LoadFileToArray(bytes,*raw)||bytes.Num()!=4*3*HeightSide*HeightSide*2)return false;
+    const std::array<std::array<double,3>,3> meta{{{{2.1,.05605,.45513}},{{3.001,.18267,.29220}},{{.45,.0064,.30230}}}};
+    std::vector<std::uint16_t> values(HeightSide*HeightSide);
+    for(unsigned k=0;k<meta.size();++k){
+        // The exact first .125m-filtered source of each reviewed role.
+        std::size_t i=std::size_t(k)*3*HeightSide*HeightSide*2;
+        for(auto& value:values){value=std::uint16_t(bytes[int32(i)])|(std::uint16_t(bytes[int32(i+1)])<<8);i+=2;}
+        if(!data.Maps[k].Set(meta[k][0],meta[k][1],meta[k][2],values.data()))return false;
+    }
+    return data.Valid();
 }
 struct FOwner {
     bool Active=false,Witness=false,Failed=false,Settled=false,AsyncRequested=false;
