@@ -105,10 +105,22 @@ int main(){
         unsigned NR=0,NN=0,NT=0,OR=0;double NP=0.;std::vector<A::Placement> NaturalRoots;
         const auto VerifyNatural=[&](int X,int Y,const A::TilePlan& Q){
             const auto Canonical=A::PlanTile(PopulationSeed,X,Y,New,Clear,&M,true,true,false,true);
-            assert(Q.Items.size()==Canonical.Items.size()+Q.HanamiFieldRoots&&std::equal(Canonical.Items.begin(),Canonical.Items.end(),Q.Items.begin()));
+            // PlanTile's final deterministic sort interleaves supplemental IDs
+            // with canonical IDs; assert exact canonical subsequence, not a
+            // prefix that never existed in the native registration order.
+            std::vector<A::Placement> Retained;unsigned FieldCount=0;
+            std::set<std::uint64_t> UniqueIds;
+            for(const auto& Item:Q.Items){
+                assert(UniqueIds.insert(Item.Id).second);
+                if(Item.Group==A::Assembly::GrassField)++FieldCount;else Retained.push_back(Item);
+            }
+            const bool ExactCount=Q.Items.size()==Canonical.Items.size()+Q.HanamiFieldRoots&&FieldCount==Q.HanamiFieldRoots;
+            const bool ExactCanonical=Retained==Canonical.Items&&Q.GrassSwardAccepted==Canonical.GrassSwardAccepted;
+            if(!ExactCount||!ExactCanonical)std::fprintf(stderr,"NATURAL_CANONICAL_MISMATCH tile=%d,%d total=%zu canonical=%zu retained=%zu field=%u declared=%u old_sward=%u new_sward=%u count=%d exact=%d\n",X,Y,Q.Items.size(),Canonical.Items.size(),Retained.size(),FieldCount,Q.HanamiFieldRoots,Canonical.GrassSwardAccepted,Q.GrassSwardAccepted,int(ExactCount),int(ExactCanonical));
+            assert(ExactCount&&ExactCanonical);
             for(const auto& P0:Q.Items)if(P0.Group==A::Assembly::GrassField){
                 const auto H0=New(P0.X,P0.Y);assert(P0.Scale==1.&&B::Find(P0.Variant)&&!H0.Wet&&!H0.Channel&&H0.WaterDepthM<=.001&&Clear(P0));
-                for(const auto& Existing:Q.Items)if(Existing.Id!=P0.Id&&Existing.Kind==A::Role::Grass)assert(std::hypot(P0.X-Existing.X,P0.Y-Existing.Y)>=B::MinSeparationM-1.e-9);
+                for(const auto& Existing:Q.Items)if(Existing.Id!=P0.Id){assert(!A::PhysicalConflict(P0,Existing));if(Existing.Kind==A::Role::Grass)assert(std::hypot(P0.X-Existing.X,P0.Y-Existing.Y)>=B::MinSeparationM-1.e-9);}
                 NaturalRoots.push_back(P0);
             }
         };
