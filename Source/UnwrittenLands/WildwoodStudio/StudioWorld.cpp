@@ -463,10 +463,10 @@ bool ClearStudioArt(const FWildwoodStudioRun& Run,const WildwoodStudio::ForestAr
         if(P.Scale!=1.)return false;
         namespace Passage=WildwoodStudio::HanamiPassage;
         const Passage::Profile* SourceProfile=&Passage::Private::AProfile;
-        if(YoshinoBC::Variant(P.Variant)){
+        if(WildwoodStudio::YoshinoBC::Variant(P.Variant)){
 #if STUDIO_HANAMI_BC_PASSAGE_PIN
             if(!Run.Crowns.YoshinoBC||!WildwoodStudio::HanamiBCScope())return false;
-            SourceProfile=P.Variant==YoshinoBC::B?&Passage::Private::BProfile:&Passage::Private::CProfile;
+            SourceProfile=P.Variant==WildwoodStudio::YoshinoBC::B?&Passage::Private::BProfile:&Passage::Private::CProfile;
 #else
             return false;
 #endif

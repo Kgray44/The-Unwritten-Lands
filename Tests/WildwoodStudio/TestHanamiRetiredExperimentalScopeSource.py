@@ -18,4 +18,9 @@ class RetiredScope(unittest.TestCase):
   self.assertIn('if(HasLandscapeGeo&&(!HasLandscape||HasTriage||!bFixtureProfile||',s)
   profile=Path(r'D:\UnwrittenLands\Tests\WayfinderTest-Studio-Review-Preview02-ffff-Grouped-Landscape-GroundGuild-DryValley-RichVisual-ContinuousDryValley-MappedWoodland-RichMapComposite-EyePair-SwardFollow-r')
   self.assertLess(len(str(profile/'Saved/Screenshots/Preview02Forest/HanamiWalk04View7Auto.png')),260)
+ def test_bc_native_qualified_namespace(self):
+  s=(ROOT/'Source/UnwrittenLands/WildwoodStudio/StudioWorld.cpp').read_text()
+  self.assertIn('if(WildwoodStudio::YoshinoBC::Variant(P.Variant))',s)
+  self.assertIn('SourceProfile=P.Variant==WildwoodStudio::YoshinoBC::B?',s)
+  self.assertNotIn('if(YoshinoBC::Variant(P.Variant))',s)
 if __name__=='__main__':unittest.main()
