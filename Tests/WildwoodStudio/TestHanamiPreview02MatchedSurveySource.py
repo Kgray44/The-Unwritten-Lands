@@ -30,6 +30,10 @@ class Survey(unittest.TestCase):
   self.assertIn("Candidate&&!FieldSurvey&&SampleIndex==0&&!DenseActual",world)
   self.assertIn("DenseActual!=DenseTile->Count",world)
   self.assertIn("physical=1 visible_claim=0",world)
+  self.assertIn("STUDIO_HANAMI_PREVIEW02_BASE_STOCK",world)
+  self.assertIn("if(Actual.BroadFieldRoot){++FieldCount;continue;}",world)
+  self.assertIn("FieldCount!=Plan.HanamiFieldRoots)return RejectStock()",world)
+  self.assertIn("RetireTile(Owner,*Tile);Failed.Add(Key);return false;};",world)
  def test_clock_real_owner_not_global(self):
   route=read(W/"StudioRoute.h")
   self.assertIn("Authority&&HanamiPreview02SurveyScope()&&Visiting(World)?Preview02SurveyClimateSeconds:Live",route)
