@@ -5,8 +5,8 @@ namespace WildwoodStudio::PNMeadowConnectedBlade {
 // individual source blades. All costs debit the SAME triangle/root ledger.
 // The old unit cap remains on the old expensive clumps; the new explicitly
 // reviewed unit limit corresponds to cheap 21-63 triangle blades.
-inline constexpr unsigned MaxCombinedUnits=16000,NearBladeUnits=600,MediumBladeUnits=260;
-inline constexpr unsigned NearEndpointBudget=1200,MediumEndpointBudget=520;
+inline constexpr unsigned MaxCombinedUnits=16000,NearBladeUnits=400,MediumBladeUnits=260;
+inline constexpr unsigned NearEndpointBudget=800,MediumEndpointBudget=520;
 inline constexpr double CandidateSpacingM=.20;
 struct InfillPlan {
  std::vector<Seat> Seats;W::Budget Total;
@@ -27,12 +27,14 @@ InfillPlan BuildInfill(int TX,int TY,std::uint64_t Seed,bool Near,const std::vec
  // separate stock owner and no duplicate roots. Tile seams remain exclusive.
  O::RootIndex Roots;
  for(const auto& T:Tall.Seats){
-  if(T.SourceIndex>=TallSources.size())return Out;const auto& G0=TallSources[T.SourceIndex];
+  if(T.SourceIndex>=TallSources.size())return Out;
+  const auto& G0=TallSources[T.SourceIndex];
   A::Site H;H.NormalX=T.Pose.NX;H.NormalY=T.Pose.NY;H.NormalZ=T.Pose.NZ;
   const auto B=W::Frame(H,T.Pose.Yaw);if(!B.Valid)return Out;
   std::vector<O::Point> R;R.reserve(G0.Data.Roots.size());
   for(const auto& V:G0.Data.Roots){const auto Q=W::Offset(B,V);R.push_back({T.Pose.X+Q.X,T.Pose.Y+Q.Y});}
-  if(!Roots.Clears(R))return Out;Roots.Add(R);
+  if(!Roots.Clears(R))return Out;
+  Roots.Add(R);
  }
  // GlobalUsed includes the full proposed tall plan plus all resident tiles.
  // Existing tall stock is not removed if the supplemental budget is exhausted.

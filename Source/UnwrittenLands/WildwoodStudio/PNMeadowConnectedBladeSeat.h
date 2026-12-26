@@ -21,7 +21,7 @@ inline bool Valid(const Source& S){
         std::abs((S.Bottom[0].Y+S.Bottom[1].Y)*.5-S.Heel.Y)<1.e-8&&
         std::abs((S.Bottom[0].Z+S.Bottom[1].Z)*.5-S.Heel.Z)<1.e-8;
 }
-struct Seat{std::uint64_t Id=0,SourceId=0;G::Root Origin{};W::Basis Basis{};std::array<O::Point,2> ActualRoots{};unsigned Triangles=0;};
+struct Seat{std::uint64_t Id=0,SourceId=0;G::Root Origin{};W::Basis Basis{};std::array<O::Point,2> ActualRoots{};unsigned Triangles=0;double Yaw=0.;};
 // The exact original source vertices remain in original mesh-local frame.
 // Move each genuine connected blade rigidly, not its individual triangle
 // vertices. The derivative must retain original local coordinates and UV1.
@@ -55,6 +55,6 @@ std::optional<Seat> Place(const Source& S,std::uint64_t Id,double X,double Y,dou
  W::Budget Next=Used;if(!Reserve(Next,Limit,S.Triangles))return {};
  ExistingRoots.Add(Roots);Used=Next;
  // Origin is actual mesh transform translation, not the measured heel.
- return Seat{Id,S.Id,{X-HC.X,Y-HC.Y,(Low+High)*.5-HC.Z},B,{Roots[0],Roots[1]},S.Triangles};
+ return Seat{Id,S.Id,{X-HC.X,Y-HC.Y,(Low+High)*.5-HC.Z},B,{Roots[0],Roots[1]},S.Triangles,Yaw};
 }
 }
