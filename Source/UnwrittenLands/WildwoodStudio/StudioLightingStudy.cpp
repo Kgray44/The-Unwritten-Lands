@@ -386,9 +386,16 @@ namespace {
 struct FPhotometricLease {
     const FStudioReferenceKey* Owner=nullptr;TWeakObjectPtr<UWorld> World;
     TWeakObjectPtr<USkyAtmosphereComponent> Atmosphere;int32 Arm=0;
-    float OriginalBase=0.f,OriginalActual=0.f;
+    float OriginalBase=0.f,OriginalActual=0.f,OriginalKelvin=0.f,OriginalActualKelvin=0.f;bool Solar=false;
 };
 FPhotometricLease PhotometricLease;
+// IAU 2015 Resolution B3 nominal solar effective temperature (5772 K).
+// https://www.iau.org/static/resolutions/IAU2015_English.pdf
+// An optional renderer RGB blackbody approximation to the top-of-atmosphere source,
+// not a spectral atmosphere measurement or a gameplay white-balance override.
+constexpr float NominalSolarKelvin=5772.f;
+bool RichSolarSpectrum(int32 Arm){return Arm==2&&HanamiPreview02RichVisual()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02SolarSpectrum"));}
+
 bool ReadPhotometric(const USkyAtmosphereComponent* Atmosphere,const UDirectionalLightComponent* Sun,const USkyLightComponent* Sky,const TCHAR* Stage,int32 Arm){
     if(!Atmosphere||!Sun||!Sky||!Atmosphere->IsRegistered()||!Sun->IsRegistered()||!Sky->IsRegistered()||
        !Sky->IsRealTimeCaptureEnabled()||Sky->SourceType!=SLS_CapturedScene||!Sun->IsUsedAsAtmosphereSunLight()||Sun->GetAtmosphereSunLightIndex()!=0||
@@ -402,12 +409,13 @@ bool ReadPhotometric(const USkyAtmosphereComponent* Atmosphere,const UDirectiona
     const FLinearColor Trans=MutableAtmosphere->GetAtmosphereTransmitanceOnGroundAtPlanetTop(const_cast<UDirectionalLightComponent*>(Sun));
     const FLinearColor Energy=Sun->GetColoredLightBrightness();
     const float Expected=Arm==2?PhotometricSolarSourceLux:PhotometricReferenceLux;
+    const float SourceKelvin=RichSolarSpectrum(Arm)?NominalSolarKelvin:4900.f;
     if(!FMath::IsFinite(ActualUnit)||!FMath::IsFinite(ZenithUnit)||ActualUnit<ZenithUnit||ZenithUnit<1.f||
        !FMath::IsNearlyEqual(Sun->GetComponentRotation().Pitch,-24.,.01)||!FMath::IsNearlyEqual(Sun->Intensity,Expected,.01f)||
-       !FMath::IsNearlyEqual(Sun->Temperature,4900.f,.1f)||!Sun->bUseTemperature||!FMath::IsNearlyEqual(Sun->LightSourceAngle,.5357f,.002f)||
+       !FMath::IsNearlyEqual(Sun->Temperature,SourceKelvin,.1f)||!Sun->bUseTemperature||!FMath::IsNearlyEqual(Sun->LightSourceAngle,.5357f,.002f)||
        !FMath::IsFinite(Trans.R+Trans.G+Trans.B)||Trans.R<=0.f||Trans.G<=0.f||Trans.B<=0.f||FMath::Max3(Trans.R,Trans.G,Trans.B)>1.f)return false;
-    UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PHOTOMETRIC stage=%s arm=%d frame=%llu actual_source_lux=%.6f elevation_deg=%.6f angle_unit_outer=%.9g zenith_unit_outer=%.9g uncolored_direct_normal_model_lux=%.6f uncolored_horizontal_model_lux=%.6f trans_rgb=%.8g,%.8g,%.8g source_energy_rgb=%.9g,%.9g,%.9g sky_scale=%.6f sun_indirect=%.6f sky_indirect=%.6f multi=%.6f sentinel_ev=%.8f atmospheric_model=1 measured_field_lux=0 release=0"),
-        Stage,Arm,uint64(GFrameCounter),Sun->Intensity,FMath::RadiansToDegrees(FMath::Asin(Direction.Z)),ActualUnit,ZenithUnit,Sun->Intensity/ActualUnit,Sun->Intensity*Direction.Z/ActualUnit,
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PHOTOMETRIC stage=%s arm=%d frame=%llu actual_source_lux=%.6f source_kelvin=%.2f solar_spectrum=%d elevation_deg=%.6f angle_unit_outer=%.9g zenith_unit_outer=%.9g uncolored_direct_normal_model_lux=%.6f uncolored_horizontal_model_lux=%.6f trans_rgb=%.8g,%.8g,%.8g source_energy_rgb=%.9g,%.9g,%.9g sky_scale=%.6f sun_indirect=%.6f sky_indirect=%.6f multi=%.6f sentinel_ev=%.8f atmospheric_model=1 measured_field_lux=0 release=0"),
+        Stage,Arm,uint64(GFrameCounter),Sun->Intensity,Sun->Temperature,int32(RichSolarSpectrum(Arm)),FMath::RadiansToDegrees(FMath::Asin(Direction.Z)),ActualUnit,ZenithUnit,Sun->Intensity/ActualUnit,Sun->Intensity*Direction.Z/ActualUnit,
         Trans.R,Trans.G,Trans.B,Energy.R,Energy.G,Energy.B,Sky->Intensity,Sun->IndirectLightingIntensity,Sky->IndirectLightingIntensity,Atmosphere->MultiScatteringFactor,Arm==2?PhotometricNormalizedFixedEV:-4.614979f);return true;
 }
 }
@@ -461,8 +469,8 @@ bool FStudioReferenceKey::Begin(UWorld& World,UDirectionalLightComponent* Sun,US
             if(!A||!A->IsRegistered()||!A->IsVisible()||A->bHiddenInGame||It->IsHidden())continue;
             if(Atm){End(B);return false;}Atm=A;}
         if(!ReadPhotometric(Atm,Sun,Sky,TEXT("authored"),1)){End(B);return false;}
-        PhotometricLease={this,&World,Atm,PhotometricArm,B.Intensity,Sun->Intensity};
-        if(PhotometricArm==2){B.Intensity=PhotometricSolarSourceLux;Sun->SetIntensity(B.Intensity);}
+        PhotometricLease={this,&World,Atm,PhotometricArm,B.Intensity,Sun->Intensity,B.Kelvin,Sun->Temperature,RichSolarSpectrum(PhotometricArm)};
+        if(PhotometricArm==2){B.Intensity=PhotometricSolarSourceLux;Sun->SetIntensity(B.Intensity);if(PhotometricLease.Solar){B.Kelvin=NominalSolarKelvin;Sun->SetTemperature(B.Kelvin);}}
         // Same captured SkyAtmosphere, Lumen transport, material parameters and native eye.
         // The existing Sunset owner continues to apply the actual rain/angle/temperature.
         if(!ReadPhotometric(Atm,Sun,Sky,TEXT("admitted"),PhotometricArm)){End(B);return false;}
@@ -705,9 +713,9 @@ void FStudioReferenceKey::End(FStudioLightBaseline B)
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     if(PhotometricLease.Owner==this&&IsInGameThread()){
         auto* Sun=SunOwner.Get();const float Expected=PhotometricLease.Arm==2?PhotometricSolarSourceLux:PhotometricReferenceLux;
-        const bool Owned=FMath::IsNearlyEqual(B.Intensity,Expected);
-        if(Owned&&PhotometricLease.Arm==2){B.Intensity=PhotometricLease.OriginalBase;if(Sun&&Sun->GetWorld()==PhotometricLease.World.Get())Sun->SetIntensity(PhotometricLease.OriginalActual);}
-        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PHOTOMETRIC_RELEASE arm=%d owned=%d original_base_restored=%d release=0"),PhotometricLease.Arm,int32(Owned),int32(FMath::IsNearlyEqual(B.Intensity,PhotometricLease.OriginalBase)));
+        const bool Owned=FMath::IsNearlyEqual(B.Intensity,Expected)&&(!PhotometricLease.Solar||FMath::IsNearlyEqual(B.Kelvin,NominalSolarKelvin));
+        if(Owned&&PhotometricLease.Arm==2){B.Intensity=PhotometricLease.OriginalBase;if(PhotometricLease.Solar)B.Kelvin=PhotometricLease.OriginalKelvin;if(Sun&&Sun->GetWorld()==PhotometricLease.World.Get()){Sun->SetIntensity(PhotometricLease.OriginalActual);if(PhotometricLease.Solar)Sun->SetTemperature(PhotometricLease.OriginalActualKelvin);}}
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PHOTOMETRIC_RELEASE arm=%d owned=%d original_base_restored=%d original_kelvin_restored=%d release=0"),PhotometricLease.Arm,int32(Owned),int32(FMath::IsNearlyEqual(B.Intensity,PhotometricLease.OriginalBase)),int32(FMath::IsNearlyEqual(B.Kelvin,PhotometricLease.OriginalKelvin)));
         PhotometricLease=FPhotometricLease{};
     }
     if(AerosolStudy.Lease==this&&IsInGameThread())
