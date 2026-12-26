@@ -870,8 +870,12 @@ bool AIsland::BuildStudio()
     auto* ReliefSource=PreviewRelief?LoadObject<UMaterialInterface>(nullptr,WildwoodStudio::HanamiSpringFloorMaster):ForestSoil;
     if(PhysicalMesoTrial&&(!ReliefSource||!WildwoodStudio::WholeFloorGeometry::ReadPhysicalMeso(*ReliefSource,MesoSource)))return false;
     const bool PhysicalGroundReliefTrial=PreviewRelief||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPhysicalGroundRelief"));
+    FString ForestHummockValue;const bool ForestHummockWitness=FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiForestHummocks="),ForestHummockValue);
+    const bool ForestHummockCandidate=ForestHummockWitness&&ForestHummockValue==TEXT("candidate");
+    WildwoodStudio::ForestHummocks::Stats ForestHummockStats;
+    if(ForestHummockWitness&&(!PhysicalGroundReliefTrial||PhysicalMesoTrial||(!ForestHummockCandidate&&ForestHummockValue!=TEXT("control"))))return false;
     if(!WildwoodStudio::BuildStudioAdaptive(Run.Field,Run.Mesh,Plan,WildwoodStudio::StudioAdaptiveTriangleBudget,
-       PhysicalGroundReliefTrial?&GroundReliefStats:nullptr,PhysicalMesoTrial?&MesoSource:nullptr,PhysicalMesoTrial?&MesoStats:nullptr)||Plan.Levels[1]==0||Plan.Levels[2]==0){
+       PhysicalGroundReliefTrial?&GroundReliefStats:nullptr,PhysicalMesoTrial?&MesoSource:nullptr,PhysicalMesoTrial?&MesoStats:nullptr,ForestHummockCandidate?&ForestHummockStats:nullptr)||Plan.Levels[1]==0||Plan.Levels[2]==0){
         UE_LOG(LogTemp,Error,TEXT("STUDIO_ADAPTIVE_TERRAIN rejected invalid topology budget or missing finer levels"));return false;
     }
     const auto& MeshVertices=Run.Mesh.Vertices();const auto& MeshIndices=Run.Mesh.Indices();
@@ -947,6 +951,8 @@ bool AIsland::BuildStudio()
         uint64(GroundReliefStats.Raised),uint64(MeshVertices.size()),uint64(MeshIndices.size()/3),GroundReliefStats.MaximumM,GroundReliefStats.RmsM,GroundReliefStats.AddedGrade,Digest);
     if(PhysicalMesoTrial)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PHYSICAL_MESO raised=%llu one_cm=%llu two_cm=%llu max_m=%.6f rms_m=%.6f added_edge_grade=%.6f source_relative=1 physical_shared_collision=1 fixed_world_mesh=1 role_prior_not_gpu_weight=1 geometry_digest=%08x release=0"),
         uint64(MesoStats.Raised),uint64(MesoStats.OneCm),uint64(MesoStats.TwoCm),MesoStats.Maximum,MesoStats.Rms,MesoStats.AddedGrade,Digest);
+    if(ForestHummockWitness)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_FOREST_HUMMOCKS candidate=%d features=%llu raised=%llu lowered=%llu above_ten_cm=%llu below_five_cm=%llu protected_faces=%llu max_rise_m=%.6f max_cut_m=%.6f rms_m=%.6f max_added_face_grade=%.6f max_changed_face_grade=%.6f signed_volume_m3=%.6f fine_vertices=%llu mid_vertices=%llu coarse_vertices=%llu geometry_digest=%08x physical_shared_collision=1 fixed_world_mesh=1 topology_unchanged=1 actual_terrain_erosion_history=0 actual_root_cause=0 release=0"),
+        int32(ForestHummockCandidate),uint64(ForestHummockStats.Features),uint64(ForestHummockStats.Raised),uint64(ForestHummockStats.Lowered),uint64(ForestHummockStats.AboveTenCm),uint64(ForestHummockStats.BelowFiveCm),uint64(ForestHummockStats.ProtectedFaces),ForestHummockStats.MaxRiseM,ForestHummockStats.MaxCutM,ForestHummockStats.RmsM,ForestHummockStats.MaxAddedGrade,ForestHummockStats.MaxChangedFaceGrade,ForestHummockStats.SignedVolumeM3,uint64(ForestHummockStats.ChangedByLargestEdge[0]),uint64(ForestHummockStats.ChangedByLargestEdge[1]),uint64(ForestHummockStats.ChangedByLargestEdge[2]),Digest);
     Soil=Surface->CreateDynamicMaterialInstance(0,ForestSoil);
     if(MappedPigmentArm>=0){
         if(!Soil||MapPigmentUV.Num()!=Count||PigmentDryNodes<=0||PigmentPositiveVertices<=0)return false;
