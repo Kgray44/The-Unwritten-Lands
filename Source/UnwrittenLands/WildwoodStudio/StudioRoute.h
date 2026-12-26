@@ -1,5 +1,6 @@
 #pragma once
 #include "Engine/World.h"
+#include "HAL/PlatformTime.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "Misc/Paths.h"
@@ -495,7 +496,39 @@ inline bool Visiting(const UWorld* World){
 // The exact native climate owner uses one predetermined existing model time
 // during private matched optical survey only. Gameplay and normal clocks stay live.
 inline constexpr double Preview02SurveyClimateSeconds=90.;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+// Read-only synchronous batch scope. Never cache time, weather, or a grant
+// across grid calls. The original visitor predicate is evaluated at entry;
+// changing phase or reentering another world cannot borrow that decision.
+struct FPreview02ClimateAdmissionScope;
+inline thread_local FPreview02ClimateAdmissionScope* ActivePreview02ClimateAdmission=nullptr;
+struct FPreview02ClimateAdmissionScope {
+    FPreview02ClimateAdmissionScope* Prior;
+    const UWorld* World;bool Authority;HanamiPreview02::GroupPhase Phase;
+    bool Frozen=false,Changed=false;unsigned Uses=0;double AdmissionMs=0.;
+    FPreview02ClimateAdmissionScope(const UWorld* InWorld,bool InAuthority):
+        Prior(ActivePreview02ClimateAdmission),World(InWorld),Authority(InAuthority),Phase(HanamiPreview02GroupPhase()){
+        const double Began=FPlatformTime::Seconds();
+        Frozen=Authority&&HanamiPreview02SurveyScope()&&Visiting(World);
+        AdmissionMs=1000.*(FPlatformTime::Seconds()-Began);
+        ActivePreview02ClimateAdmission=this;
+    }
+    ~FPreview02ClimateAdmissionScope(){ActivePreview02ClimateAdmission=Prior;}
+    FPreview02ClimateAdmissionScope(const FPreview02ClimateAdmissionScope&)=delete;
+    FPreview02ClimateAdmissionScope& operator=(const FPreview02ClimateAdmissionScope&)=delete;
+    bool Matches(const UWorld* InWorld,bool InAuthority){
+        if(World!=InWorld||Authority!=InAuthority)return false;
+        if(Phase!=HanamiPreview02GroupPhase()){Changed=true;return false;}
+        ++Uses;return true;
+    }
+    bool Stable()const{return !Changed&&Phase==HanamiPreview02GroupPhase();}
+};
+#endif
 inline double Preview02ClimateTime(const UWorld* World,bool Authority,double Live){
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if(auto* Scope=ActivePreview02ClimateAdmission;Scope&&Scope->Matches(World,Authority))
+        return Scope->Frozen?Preview02SurveyClimateSeconds:Live;
+#endif
     return Authority&&HanamiPreview02SurveyScope()&&Visiting(World)?Preview02SurveyClimateSeconds:Live;
 }
 inline bool HanamiLocalAttendedCommandScope(){return HanamiPreview02Scope()||HanamiAttendedPreviewCommandScope();}

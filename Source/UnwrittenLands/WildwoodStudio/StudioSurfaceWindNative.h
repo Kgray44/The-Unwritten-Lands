@@ -6,6 +6,7 @@
 #include "StudioArtWaterGeometryCache.h"
 #include "StudioControlledGustFrontNative.h"
 #include "StudioHanamiPreview02Native.h"
+#include "StudioRoute.h"
 #include "Engine/World.h"
 #include "GameFramework/GameStateBase.h"
 #include "Misc/App.h"
@@ -84,6 +85,7 @@ inline bool BuildOwnerGrid(const AIsland& Isle,const FVector& WorldCenter,Field&
     }
     if(ArtLocalScope(Isle.GetWorld(),Isle.HasAuthority())){
         FArtWaterGeometryScope GeometryScope(Geometry,WorldCenter);
+        FPreview02ClimateAdmissionScope ClimateScope(Isle.GetWorld(),Isle.HasAuthority());
         // Exact registered-canopy coverage may be unavailable at some shore
         // halo nodes. Never mix different canopy/world generations, and never
         // call unknown canopy open. Keep only the fixed wet center's actual
@@ -100,7 +102,8 @@ inline bool BuildOwnerGrid(const AIsland& Isle,const FVector& WorldCenter,Field&
             return N;
         };
         const bool Valid=Grid.Build(WorldCenter.X*.01,WorldCenter.Y*.01,Time,SameOwner);
-        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_ART_LOCAL_WATER_FIELD clock=%.6f center_canopy_revision=%llu canopy_known=%d excluded_nodes=%u valid_nodes=%u wet_nodes=%u fixed_owner=1 release=0 frame=%llu height_hits=%u height_misses=%u fetch_hits=%u fetch_misses=%u"),Time,uint64(CenterNode.Id.Canopy),int32(CenterNode.Id.Canopy!=0),Missing,Grid.ValidCount,Grid.WetCount,GFrameCounter,Geometry?Geometry->HeightHits:0u,Geometry?Geometry->HeightMisses:0u,Geometry?Geometry->FetchHits:0u,Geometry?Geometry->FetchMisses:0u);
+        if(!ClimateScope.Stable())return false;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_ART_LOCAL_WATER_FIELD clock=%.6f center_canopy_revision=%llu canopy_known=%d excluded_nodes=%u valid_nodes=%u wet_nodes=%u fixed_owner=1 release=0 frame=%llu height_hits=%u height_misses=%u fetch_hits=%u fetch_misses=%u climate_admission_uses=%u climate_admission_ms=%.3f climate_frozen=%d"),Time,uint64(CenterNode.Id.Canopy),int32(CenterNode.Id.Canopy!=0),Missing,Grid.ValidCount,Grid.WetCount,GFrameCounter,Geometry?Geometry->HeightHits:0u,Geometry?Geometry->HeightMisses:0u,Geometry?Geometry->FetchHits:0u,Geometry?Geometry->FetchMisses:0u,ClimateScope.Uses,ClimateScope.AdmissionMs,int32(ClimateScope.Frozen));
         return Valid&&Grid.WetCount>=2;
     }
     return Grid.Build(WorldCenter.X*.01,WorldCenter.Y*.01,Time,Sample);
