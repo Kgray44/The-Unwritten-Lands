@@ -33,19 +33,33 @@ inline std::vector<AdaptiveIntent> StudioAdaptiveIntents(const TerrainField& Fie
 
 inline bool BuildStudioAdaptive(const TerrainField& Field,AdaptiveMesh& Mesh,AdaptivePlan& Plan,
                                 std::size_t Budget=StudioAdaptiveTriangleBudget,
-                                PhysicalGroundRelief::Stats* DryGround=nullptr,const PhysicalMeso::Sources* Meso=nullptr,PhysicalMeso::Stats* MesoStats=nullptr,ForestHummocks::Stats* Hummocks=nullptr)
+                                PhysicalGroundRelief::Stats* DryGround=nullptr,const PhysicalMeso::Sources* Meso=nullptr,PhysicalMeso::Stats* MesoStats=nullptr,ForestHummocks::Stats* Hummocks=nullptr,const TerrainField* TopologyReference=nullptr,bool MeadowRelief=false)
 {
+    if(MeadowRelief&&(!Hummocks||Meso))return false;
     const double Size=2.*Field.GetRecipe().HalfExtentM;
     if(!std::isfinite(Size)||Size<1.||Size>512.||std::abs(Size-std::round(Size))>1.e-8)return false;
     const int Width=int(std::lround(Size));
-    const auto Intent=StudioAdaptiveIntents(Field,Width);
+    // A terrace morph changes heights, not the adaptive tessellation budget.
+    // Use the exact baseline field for intent selection only. Physical
+    // collision/habitat/water continue to come from the candidate source.
+    const auto& Recipe=Field.GetRecipe();
+    if(Recipe.ContinuousDryValley){
+        if(!TopologyReference)return false;const auto& Old=TopologyReference->GetRecipe();
+        if(Old.ContinuousDryValley||Old.NaturalInletBanks||Old.Version!=Recipe.Version||Old.Seed!=Recipe.Seed||Old.HalfExtentM!=Recipe.HalfExtentM||
+           Old.CellM!=Recipe.CellM||Old.SeaLevelM!=Recipe.SeaLevelM||Old.ReliefM!=Recipe.ReliefM||Old.ChannelThresholdM2!=Recipe.ChannelThresholdM2||
+           Old.MicroReliefM!=Recipe.MicroReliefM||Old.FineReliefM!=Recipe.FineReliefM)return false;
+    }else if(TopologyReference)return false;
+    const auto Intent=StudioAdaptiveIntents(TopologyReference?*TopologyReference:Field,Width);
     auto Chosen=MakeAdaptivePlan(Width,Intent,Budget);
     if(!Chosen.Valid())return false;
     AdaptiveMesh New;
     if(!New.Build(Chosen,[&](double X,double Y,AdaptiveVertex& V){
-        const auto Q=Field.SurfaceSample(X,Y);if(!Q.Valid)return false;
+        const auto Q=(TopologyReference?*TopologyReference:Field).SurfaceSample(X,Y);if(!Q.Valid)return false;
         V.HeightM=float(Q.HeightM);V.WaterM=float(Q.MeshWaterSurfaceM);
         V.DrainageM=float(Q.DrainageDistanceM);V.Channel=Q.MeshWaterChannel&&Q.MeshWaterSurfaceM>Q.HeightM+.025;return true;
+    }))return false;
+    if(TopologyReference&&!New.ApplyContinuousDryValley([&](const AdaptiveVertex& V){
+        return Field.SurfaceSample(New.X(V),New.Y(V)).HeightM;
     }))return false;
     // Preserve identical baseline adaptive topology. The optional new physical
     // revision modifies only safely dry actual vertices after authority sampling;
@@ -66,7 +80,7 @@ inline bool BuildStudioAdaptive(const TerrainField& Field,AdaptiveMesh& Mesh,Ada
     std::vector<double> MesoHeight;
     if(Meso&&(!DryGround||!MesoStats||Field.GetRecipe().Version!=RosewaterTerrainVersion||!PhysicalMeso::Prepare(New,*Meso,Classify,MesoHeight,*MesoStats)))return false;
     if(DryGround&&(Field.GetRecipe().Version!=RosewaterTerrainVersion||!PhysicalGroundRelief::Apply(New,Field.GetRecipe().Seed,*DryGround,Meso?&MesoHeight:nullptr,MesoStats)))return false;
-    if(Hummocks&&(!DryGround||Meso||!ForestHummocks::Apply(New,Field,Field.GetRecipe().Seed,*Hummocks)))return false;
+    if(Hummocks&&(!DryGround||Meso||!ForestHummocks::Apply(New,Field,Field.GetRecipe().Seed,*Hummocks,MeadowRelief)))return false;
     if(!New.ClassifyHabitat(Classify))return false;
     Mesh=std::move(New);Plan=std::move(Chosen);return true;
 }

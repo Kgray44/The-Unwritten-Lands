@@ -7,12 +7,13 @@ inline constexpr Mask Off=0u,Control=PhysicalRelief,Composed=PhysicalRelief|Gree
 // Fixed experimental fixture only, never an owner mask.
 inline constexpr Mask TransformationControl=Control|ForestHummocks,Transformation=Composed|BloomPockets|ForestHummocks;
 inline constexpr Mask GroundGuildCandidate=Transformation|GroundGuildRecovery; // independent matched grouped fixture only
-enum Kind {Other,Fixture,Owner};
+enum Kind {Other,Fixture,Owner,Owner04};
 struct Request {Kind Profile=Other;Mask Requested=Off;bool Explicit=false,ExactProject=false,SeparateSave=false,ExactManifest=false,Unattended=false,ForbiddenSwitch=false,SameDLL=false,ActualReviewed=false;};
 constexpr Mask Admit(const Request& r){
  if(!r.Explicit||!r.ExactProject||!r.SeparateSave||!r.ExactManifest||!r.SameDLL||r.ForbiddenSwitch)return Off;
  if(r.Profile==Fixture&&r.Unattended&&(r.Requested==Control||r.Requested==Composed||r.Requested==TransformationControl||r.Requested==Transformation||r.Requested==GroundGuildCandidate))return r.Requested;
  if(r.Profile==Owner&&!r.Unattended&&r.Requested==Composed&&r.ActualReviewed)return Composed;
+ if(r.Profile==Owner04&&!r.Unattended&&r.Requested==GroundGuildCandidate&&r.ActualReviewed)return GroundGuildCandidate;
  return Off;
 }
 // Disposable combined visual fixture: never a release/owner mask.
@@ -23,6 +24,14 @@ constexpr bool AdmitWorldComposite(WorldCompositeArm arm,Mask mask,bool fixture,
  if(arm==WorldCompositeArm::Off)return false;
  return fixture&&unattended&&exactManifest&&separateDiagnostics&&
   ((arm==WorldCompositeArm::Reference&&mask==Transformation)||(arm==WorldCompositeArm::Candidate&&mask==GroundGuildCandidate));
+}
+// Full-route landscape experiment. Both arms have identical requested
+// ground-role and material features; the dry terrain recipe alone differs.
+// New geometry and route may differ, never a same-camera claim.
+enum class LandscapeArm:unsigned {Off,Reference,Candidate};
+constexpr bool AdmitLandscape(LandscapeArm arm,Mask mask,bool fixture,bool unattended,bool exactManifest,bool fullGroup,bool valleyWitness,bool valleyCandidate,bool asyncRoute){
+ return arm!=LandscapeArm::Off&&mask==GroundGuildCandidate&&fixture&&unattended&&exactManifest&&fullGroup&&valleyWitness&&asyncRoute&&
+   (valleyCandidate==(arm==LandscapeArm::Candidate));
 }
 constexpr bool Has(Mask m,Feature f){return (m&f)!=0;}
 constexpr bool UsesMeso(Mask m){return Has(m,PhysicalRelief)&&!Has(m,ForestHummocks);}

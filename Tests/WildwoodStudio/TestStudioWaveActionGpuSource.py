@@ -48,6 +48,7 @@ class Contract(unittest.TestCase):
   u=(R/"Source/UnwrittenLands/UI/WayfinderStudioCoverageReview.cpp").read_text(encoding="utf8")
   for x in ("GPUStudyScope","CPUStudyRequested()||SteadyControlRequested()","real_series_capture=1","Clock<60.||Clock>63.","Mode!=TEXT(\"calm\")&&Mode!=TEXT(\"breeze\")"):
    self.assertIn(x,g)
+  self.assertIn("Spin<60.||Spin>63.",g)
   self.assertIn("if(WaveCPUStudy)return true;",u)
   self.assertIn("if(WaveGPUStudy&&Clock<60.)return true;",u)
   self.assertNotIn("if(WaveGPUStudy)return true;",u)

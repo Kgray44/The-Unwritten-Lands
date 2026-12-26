@@ -107,15 +107,19 @@ struct FStudioGroundLife
         return true;
     }
 
+    using FPreparedLitter=GroundLife::PreparedLitter;
     template<class Sample,class Clear,class DuffClear>
-    void BuildTile(AIsland& Island,UPrimitiveComponent& Surface,FIntPoint Key,uint64 Seed,const Sample& Query,const Clear& ClearFootprint,const std::vector<GroundLife::DriftShelter>& Shelters,const DuffClear& ClearDuff)
+    static FPreparedLitter PrepareLitter(FIntPoint Key,uint64 Seed,bool InDrifts,bool InDuff,bool InHanamiDuff,const Sample& Query,const Clear& ClearFootprint,const std::vector<GroundLife::DriftShelter>& Shelters,const DuffClear& ClearDuff)
+    {
+        return GroundLife::PrepareLitter(Seed,Key.X,Key.Y,InDrifts,InDuff,InHanamiDuff,Query,ClearFootprint,Shelters,ClearDuff);
+    }
+    template<class Sample,class Clear,class DuffClear>
+    void BuildTile(AIsland& Island,UPrimitiveComponent& Surface,FIntPoint Key,uint64 Seed,const Sample& Query,const Clear& ClearFootprint,const std::vector<GroundLife::DriftShelter>& Shelters,const DuffClear& ClearDuff,FPreparedLitter* Prepared=nullptr)
     {
         if(LitterGroups.Contains(Key))return;
         auto& Registered=LitterGroups.Add(Key);
-        auto Items=GroundLife::Plan(Seed,Key.X,Key.Y,Query,ClearFootprint);
-        const auto Drift=Drifts?GroundLife::AppendDrifts(Seed,Key.X,Key.Y,Query,ClearFootprint,Shelters,Items):GroundLife::DriftPlan{};
-        const auto OrdinaryPlanned=Items.size();
-        const unsigned DuffPlanned=Duff?GroundLife::AppendDuffBeds(Seed,Key.X,Key.Y,Query,ClearDuff,Items,HanamiDuff):0;
+        auto Result=Prepared?MoveTemp(*Prepared):PrepareLitter(Key,Seed,Drifts,Duff,HanamiDuff,Query,ClearFootprint,Shelters,ClearDuff);
+        const auto& Items=Result.Items;const auto Drift=Result.Drift;const auto OrdinaryPlanned=Result.OrdinaryPlanned;const unsigned DuffPlanned=Result.DuffPlanned;
         TMap<unsigned,TArray<FTransform>> ByCode;
         TMap<unsigned,TArray<GroundLife::Litter>> ByCodeItems;
         const auto Frame=Surface.GetComponentTransform();

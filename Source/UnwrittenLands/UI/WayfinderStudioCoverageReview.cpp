@@ -3,8 +3,11 @@
 #include "WayfinderMenu.h"
 #include "StudioClovirenLifecycleWitness.h"
 #include "StudioHanamiFrameAttribution.h"
+#include "../WildwoodStudio/StudioMixedWalkDiagnostics.h"
 #include "../WildwoodStudio/StudioGustStreamline.h"
 #include "../WildwoodStudio/StudioControlledGustFrontNative.h"
+#include "../WildwoodStudio/StudioMappedWaveCapture.h"
+#include "../WildwoodStudio/StudioMappedWaveMaskPreflight.h"
 #include "../WildwoodStudio/StudioSSSTrial.h"
 #include "../WildwoodStudio/StudioBermudaTrialNative.h"
 #include "../WildwoodStudio/StudioBermudaAlphaEdge.h"
@@ -28,6 +31,7 @@
 #include "../WildwoodStudio/StudioSlopeSequence.h"
 #include "HAL/FileManager.h"
 #include "../Radiance/HanamiPrimaryDepth.h"
+#include "../Radiance/HanamiTerrainRaw.h"
 #include "Misc/FileHelper.h"
 #include "../WildwoodStudio/StudioTemporalMotion.h"
 #include "../WildwoodStudio/StudioTransectMovementWitness.h"
@@ -115,7 +119,7 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
         const auto RestoreBuffer=[&](){if(BufferHeld&&VP&&Buffer){Buffer->Set(*PreviousBuffer,ECVF_SetByCode);VP->SetViewMode(VMI_Lit);BufferHeld=false;}};
         const auto RestoreCanonical=[&](){WildwoodStudio::CanonicalTransport::Clear();if(auto* Camera=CanonicalCamera.Get()){PC->SetViewTarget(Walker);Camera->Destroy();}CanonicalCamera.Reset();};
         const auto Stop=[&](){WildwoodStudio::SetPreview02EyePairAuto(false,GFrameCounter);if(PrimaryDepth)Radiance::HanamiDepth::Cancel();RestoreCanonical();RestoreBuffer();Release();MoveLease(false);if(Motion.IsValid()){Motion->End();Motion.Reset();}if(ViewChanged&&PC->ProvinceFirstPerson()!=InitialFirstPerson)PC->ToggleView();Attribution.Flush();};
-        const auto Abort=[&](const TCHAR* Why){Stop();return Fail(Why);};
+        const auto Abort=[&](const TCHAR* Why){WildwoodStudio::StudioCancelMixedWalkPlans(*Site);Stop();return Fail(Why);};
         const auto Local=[&](){const auto P=Site->GetActorTransform().InverseTransformPosition(Walker->GetActorLocation())*.01;return FVector2D(P.X,P.Y);};
         const auto SetStage=[&](int32 S,double Timeout=90.){Stage=S;Deadline=Now+Timeout;Stable=0;StableFrame=0;};
         const auto Settled=[&](){if(StableFrame==GFrameCounter)return false;const bool Seq=StableFrame&&StableFrame+1==GFrameCounter;StableFrame=GFrameCounter;
@@ -129,7 +133,26 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
             return Abort(TEXT("mixed forest walk stage timed out"));
         }
         if(Stage==0){
-            Attribution.Begin(OwnerTrace&&FParse::Param(Args,TEXT("StudioHanamiFrameAttribution")));Release();MoveLease(true);TArray<AIsland::FStudioMixedWalkRoute> Plans;if(!Site->StudioMixedWalkPlans(Plans))return Abort(TEXT("no source planned dry mixed hardwood walk"));
+            if(!WildwoodStudio::StudioMixedWalkPlansPending(*Site)){Attribution.Begin(OwnerTrace&&FParse::Param(Args,TEXT("StudioHanamiFrameAttribution")));Release();MoveLease(true);}
+            TArray<AIsland::FStudioMixedWalkRoute> Plans;
+            if(!Site->StudioMixedWalkPlans(Plans)){
+                if(WildwoodStudio::StudioMixedWalkPlansPending(*Site)){
+                    if(Deadline<=0.){
+                        // Only the typed disposable landscape plan receives this
+                        // bounded precommit budget; movement/seat/capture gates
+                        // and ordinary/owner routes keep their original deadlines.
+                        const bool LandscapePlan=LongHanami&&WildwoodStudio::HanamiPreview02Scope()&&
+                            WildwoodStudio::HanamiPreview02LandscapeArm()!=WildwoodStudio::HanamiPreview02::LandscapeArm::Off&&
+                            FParse::Param(Args,TEXT("StudioHanamiPreview02AsyncRoute"));
+                        if(LandscapePlan){
+                            Deadline=Now+360.;
+                            UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_ASYNC_BUDGET seconds=360 absolute=1 precommit_only=1 fallback=0 release=0"));
+                        }else if(Deadline<=0.)Deadline=Now+120.;
+                    }
+                    return true;
+                }
+                return Abort(TEXT("no source planned dry mixed hardwood walk"));
+            }
             Route=Plans[0];if(Route.Points.Num()<3||((Hanami&&!LongHanami)?(Route.Points.Num()!=5||Route.Length<28.||Route.Length>120.):OwnerTrace?(OwnerPrefix?(Route.Points.Num()!=51||Route.Length<100.||Route.Length>120.):(Route.Points.Num()!=58||Route.Length<120.||Route.Length>135.)):(Route.Length<200.||Route.Length>300.)))return Abort(TEXT("invalid actual planned walk length"));
             FVector Seat;if(!Site->StudioCoverageSeat(Route.Points[0],Walker,Seat)||!Walker->TeleportTo(Seat,FRotator::ZeroRotator,false,false))return Abort(TEXT("initial mixed route physical seat failed"));
             InitialFirstPerson=PC->ProvinceFirstPerson();ViewRetryAt=0.;GateLogAt=0.;
@@ -418,6 +441,8 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
                     if(WildwoodStudio::HanamiPreview02GroupPhase()!=WildwoodStudio::HanamiPreview02::GroupPhase::Done)return true;
                     if(FParse::Param(Args,TEXT("StudioHanamiPreview02OpticalTriage"))){
                         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW02_OPTICAL_TRIAGE_PASS mask=%u single_world=1 forest_field=1 new_long_claim=0 new_geo_claim=0 owner_activation=0 release=0"),WildwoodStudio::HanamiPreview02Mask());
+                    }else if(FParse::Param(Args,TEXT("StudioHanamiPreview02LandscapeGeoTriage"))){
+                        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LANDSCAPE_GEO_TRIAGE_PASS mask=%u single_world=1 geography_forest_field=1 new_long_claim=0 new_full_group_claim=0 same_camera_claim=0 owner_activation=0 release=0"),WildwoodStudio::HanamiPreview02Mask());
                     }else if(FParse::Param(Args,TEXT("StudioHanamiPreview02GeoTriage"))){
                         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW02_GEO_TRIAGE_PASS mask=%u single_world=1 geography_forest_field=1 new_long_claim=0 owner_activation=0 release=0"),WildwoodStudio::HanamiPreview02Mask());
                     }else{
@@ -573,6 +598,89 @@ static FORCENOINLINE bool StudioCloverPositiveSiteStep(AWayfinderHUD& HUD,AHoriz
     return Abort(TEXT("invalid clover site study state"));
 }
 
+// Keep these sizeable diagnostics out of the legacy giant coverage dispatcher.
+// Explicit no-inline is a code-size boundary, not warning suppression.
+namespace
+{
+// Instantiate one real non-inlined free dispatcher per distinct diagnostic
+// state machine. The closure is invoked immediately, never retained; references
+// and static state are the original HUD locals. This bounds MSVC function size
+// without disabling optimization or changing any diagnostic state transition.
+template<class StageBody>
+FORCENOINLINE bool StudioCoverageDispatch(const StageBody& Step)
+{
+    return Step();
+}
+struct FGeoFrameWitness{uint64 Frame,Previous;double WallMs,DeltaMs,CaptureAgeMs;uint32 GameActive,GameWait,RenderActive,RenderWait,RHI,Swap,Gpu;bool CapturePending;};
+FORCENOINLINE bool StudioCoverageSampleFrame(const TCHAR* Scene,double Now,bool GeoFrameWitnessScope,TArray<double>& Wall,TArray<double>& Gpu,TArray<double>& Game,uint64& PriorFrame,double& PriorWall,int32& Drop,TArray<FGeoFrameWitness>& GeoFrameWitness,uint64& GeoWideRequestFrame,double& GeoWideRequestWall)
+{
+        // Sample actual engine-frame cadence, not display refresh or timer
+        // frequency. Skip nonconsecutive samples instead of inventing time.
+        const uint64 Frame=GFrameCounter;
+        if(Frame==PriorFrame)return false;
+        if(PriorFrame&&Frame==PriorFrame+1&&Now>PriorWall){
+            Wall.Add((Now-PriorWall)*1000.);
+            Game.Add(FApp::GetDeltaTime()*1000.);
+            const uint32 Cycle=GDynamicRHI?RHIGetGPUFrameCycles(0):0;
+            if(Cycle)Gpu.Add(FPlatformTime::ToMilliseconds(Cycle));
+            if(GeoFrameWitnessScope&&GeoFrameWitness.Num()<180){
+                GeoFrameWitness.Add(FGeoFrameWitness{Frame,PriorFrame,(Now-PriorWall)*1000.,FApp::GetDeltaTime()*1000.,GeoWideRequestWall>0.?(Now-GeoWideRequestWall)*1000.:-1.,GGameThreadTime,GGameThreadWaitTime,GRenderThreadTime,GRenderThreadWaitTime,GRHIThreadTime,GSwapBufferTime,Cycle,FScreenshotRequest::IsScreenshotRequested()});
+            }
+        }else if(PriorFrame)++Drop;
+        PriorFrame=Frame;PriorWall=Now;
+        if(Wall.Num()<180)return false;
+        Wall.Sort();Game.Sort();Gpu.Sort();double Sum=0.,Tail=0.;
+        for(double M:Wall)Sum+=M;const int32 Count=Wall.Num(),TailCount=FMath::Max(1,FMath::CeilToInt(Count*.01));
+        for(int32 I=Count-TailCount;I<Count;++I)Tail+=Wall[I];
+        FTextureMemoryStats Mem;if(GDynamicRHI)RHIGetTextureMemoryStats(Mem);
+        const auto Host=FPlatformMemory::GetStats();
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_PERF scene=%s frames=%d skipped=%d wall_fps=%.3f one_percent_low_fps=%.3f p95_ms=%.3f p99_ms=%.3f engine_dt_p50_ms=%.3f gpu_cycle_ms_p50=%.3f gpu_samples=%d process_ram_bytes=%llu available_ram_bytes=%llu texture_stream_bytes=%llu texture_nonstream_bytes=%llu dedicated_bytes=%lld graphics_budget_bytes=%lld"),
+            Scene,Count,Drop,1000.*Count/Sum,1000.*TailCount/Tail,Wall[Count*95/100],Wall[Count*99/100],Game[Game.Num()/2],Gpu.IsEmpty()?-1.:Gpu[Gpu.Num()/2],Gpu.Num(),
+            static_cast<unsigned long long>(Host.UsedPhysical),static_cast<unsigned long long>(Host.AvailablePhysical),
+            static_cast<unsigned long long>(Mem.StreamingMemorySize),static_cast<unsigned long long>(Mem.NonStreamingMemorySize),static_cast<long long>(Mem.DedicatedVideoMemory),static_cast<long long>(Mem.TotalGraphicsMemory));
+        if(GeoFrameWitnessScope){
+            // Same exact wall intervals as the summary above. Latest published
+            // engine counters are context only, not a same-frame GPU attribution.
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_FRAME_WITNESS scene=%s rows=%d summary_rows=%d screenshot_request_frame=%llu first_frame=%llu last_frame=%llu counters_latest=1 deferred=1"),Scene,GeoFrameWitness.Num(),Count,GeoWideRequestFrame,GeoFrameWitness.IsEmpty()?uint64(0):GeoFrameWitness[0].Frame,Frame);
+            GeoFrameWitness.Sort([](const FGeoFrameWitness& A,const FGeoFrameWitness& B){return A.WallMs>B.WallMs;});
+            for(int32 Rank=0;Rank<GeoFrameWitness.Num();++Rank){
+                const auto& S=GeoFrameWitness[Rank];if(Rank>=2&&S.WallMs<25.)break;
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_FRAME_TAIL scene=%s rank=%d frame=%llu previous=%llu wall_ms=%.6f engine_dt_ms=%.6f capture_age_ms=%.6f capture_pending=%d game_latest_ms=%.6f game_wait_latest_ms=%.6f render_latest_ms=%.6f render_wait_latest_ms=%.6f rhi_latest_ms=%.6f swap_latest_ms=%.6f gpu_latest_ms=%.6f"),Scene,Rank,S.Frame,S.Previous,S.WallMs,S.DeltaMs,S.CaptureAgeMs,int32(S.CapturePending),FPlatformTime::ToMilliseconds(S.GameActive),FPlatformTime::ToMilliseconds(S.GameWait),FPlatformTime::ToMilliseconds(S.RenderActive),FPlatformTime::ToMilliseconds(S.RenderWait),FPlatformTime::ToMilliseconds(S.RHI),FPlatformTime::ToMilliseconds(S.Swap),FPlatformTime::ToMilliseconds(S.Gpu));
+            }
+            GeoFrameWitness.Reset();GeoWideRequestFrame=0;GeoWideRequestWall=0.;
+        }
+        Wall.Reset();Game.Reset();Gpu.Reset();PriorFrame=0;PriorWall=0.;Drop=0;
+    return true;
+}
+FORCENOINLINE bool StudioCoverageBeginTerrainRaw(APlayerCameraManager& Camera,FVector& TerrainRawEye,FRotator& TerrainRawAim,double& TerrainRawFov,uint64& TerrainRawRequestFrame)
+{
+            TerrainRawEye=Camera.GetCameraLocation();TerrainRawAim=Camera.GetCameraRotation();TerrainRawFov=Camera.GetFOVAngle();TerrainRawRequestFrame=GFrameCounter;
+            if(!Radiance::HanamiTerrainRaw::Request({0x48545201u,TerrainRawEye,TerrainRawAim.Vector(),TerrainRawFov}))return false;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_TERRAIN_RAW_REQUEST scene=Offtrail frame=%llu eye=%.6f,%.6f,%.6f aim=%.9f,%.9f,%.9f fov=%.6f same_wide_request=1 release=0"),TerrainRawRequestFrame,TerrainRawEye.X,TerrainRawEye.Y,TerrainRawEye.Z,TerrainRawAim.Vector().X,TerrainRawAim.Vector().Y,TerrainRawAim.Vector().Z,TerrainRawFov);
+    return true;
+}
+enum class EStudioCoverageRawState{Pending,Failed,Complete};
+FORCENOINLINE EStudioCoverageRawState StudioCoveragePollTerrainRaw(APlayerCameraManager& Camera,const FVector& TerrainRawEye,const FRotator& TerrainRawAim,double TerrainRawFov,uint64 TerrainRawRequestFrame,bool& TerrainRawDone,const TCHAR*& Error)
+{
+        if(FVector::Dist(TerrainRawEye,Camera.GetCameraLocation())>.25||FMath::RadiansToDegrees(TerrainRawAim.Quaternion().AngularDistance(Camera.GetCameraRotation().Quaternion()))>.1||FMath::Abs(TerrainRawFov-Camera.GetFOVAngle())>.03){Radiance::HanamiTerrainRaw::Cancel();Error=TEXT("terrain raw exact wide pose changed");return EStudioCoverageRawState::Failed;}
+        Radiance::HanamiTerrainRaw::FResult Result;if(!Radiance::HanamiTerrainRaw::Poll(0x48545201u,Result))return EStudioCoverageRawState::Pending;
+        if(Result.Frame<TerrainRawRequestFrame||Result.Size!=FIntPoint(1280,720)||Result.Planes.Num()!=5||!FMath::IsFinite(Result.PreExposure)||Result.PreExposure<=0.f||FVector::Dist(Result.Eye,TerrainRawEye)>.25||FVector::DotProduct(Result.Direction,TerrainRawAim.Vector())<.999998||FMath::Abs(Result.Fov-TerrainRawFov)>.1){Error=TEXT("terrain raw actual primary family mismatch");return EStudioCoverageRawState::Failed;}
+        const FString Folder=FPaths::ProjectSavedDir()/TEXT("Screenshots");const TCHAR* PlaneNames[]={TEXT("GBufferA"),TEXT("GBufferB"),TEXT("GBufferC"),TEXT("SceneColor"),TEXT("DeviceDepthR32")};
+        for(int32 I=0;I<5;++I){const auto& P=Result.Planes[I];if(P.Name!=FName(PlaneNames[I])||P.BytesPerPixel<=0||P.BytesPerPixel>16||P.Bytes.Num()!=1280*720*P.BytesPerPixel){Error=TEXT("terrain raw actual plane format/bytes refused");return EStudioCoverageRawState::Failed;}
+            if(I==4){if(P.BytesPerPixel!=sizeof(float)||P.Format!=int32(PF_R32_FLOAT)){Error=TEXT("terrain raw depth format refused");return EStudioCoverageRawState::Failed;}for(int32 K=0;K<P.Bytes.Num();K+=sizeof(float)){float Z=0;FMemory::Memcpy(&Z,P.Bytes.GetData()+K,sizeof(float));if(!FMath::IsFinite(Z)||Z<0.f||Z>1.f){Error=TEXT("terrain raw depth invalid");return EStudioCoverageRawState::Failed;}}}
+            const FString Path=Folder/(FString(TEXT("OfftrailRaw"))+PlaneNames[I]+TEXT(".bin"));if(FPaths::FileExists(Path)||!FFileHelper::SaveArrayToFile(TArrayView64<const uint8>(P.Bytes.GetData(),P.Bytes.Num()),*Path)){Error=TEXT("terrain raw fresh plane write failed");return EStudioCoverageRawState::Failed;}
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_TERRAIN_RAW_PLANE name=%s frame=%llu width=1280 height=720 format=%d bytes_per_pixel=%d srgb=%d bytes=%d packed_native=1 decoded=0 release=0"),PlaneNames[I],Result.Frame,P.Format,P.BytesPerPixel,int32(P.SRGB),P.Bytes.Num());}
+        // Raw depth uses the render-family jittered clip transform, not the requested camera FOV.
+        for(int32 Row=0;Row<4;++Row)for(int32 Col=0;Col<4;++Col)if(!FMath::IsFinite(Result.ClipToWorld.M[Row][Col])){Error=TEXT("terrain raw actual projection nonfinite");return EStudioCoverageRawState::Failed;}
+        if(Result.ViewOrigin.ContainsNaN()||!FMath::IsFinite(Result.Jitter.X)||!FMath::IsFinite(Result.Jitter.Y)){Error=TEXT("terrain raw actual view origin or jitter nonfinite");return EStudioCoverageRawState::Failed;}
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_TERRAIN_RAW_PROJECTION frame=%llu rect=0,0,1280,720 view_origin_cm=%.17g,%.17g,%.17g jitter_ndc=%.17g,%.17g pixel_center=0.5 matrix=row_vector_clip_to_world_cm"),Result.Frame,Result.ViewOrigin.X,Result.ViewOrigin.Y,Result.ViewOrigin.Z,Result.Jitter.X,Result.Jitter.Y);
+        for(int32 Row=0;Row<4;++Row)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_TERRAIN_RAW_PROJECTION_ROW frame=%llu row=%d m=%.17g,%.17g,%.17g,%.17g"),Result.Frame,Row,Result.ClipToWorld.M[Row][0],Result.ClipToWorld.M[Row][1],Result.ClipToWorld.M[Row][2],Result.ClipToWorld.M[Row][3]);
+        TerrainRawDone=true;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_TERRAIN_RAW_COMPLETE scene=Offtrail request_frame=%llu render_frame=%llu completion_frame=%llu planes=5 pre_exposure=%.9g depth_z=%.12g,%.12g,%.12g,%.12g eye=%.6f,%.6f,%.6f aim=%.9f,%.9f,%.9f fov=%.6f main=1 lit=1 decoded_material_claim=0 release=0"),TerrainRawRequestFrame,Result.Frame,GFrameCounter,Result.PreExposure,Result.Z.X,Result.Z.Y,Result.Z.Z,Result.Z.W,Result.Eye.X,Result.Eye.Y,Result.Eye.Z,Result.Direction.X,Result.Direction.Y,Result.Direction.Z,Result.Fov);
+    return EStudioCoverageRawState::Complete;
+}
+}
+
 // Geography diagnostics use explicit test-only relocations between regions;
 // actual ordinary local walking, crouch, ground contact and rendered captures
 // are independently witnessed. Never report a continuous walked route.
@@ -583,6 +691,11 @@ bool AWayfinderHUD::StudioCoverageStep(float)
        !FParse::Param(Args,TEXT("WildwoodStudioCoverage"))||!FParse::Param(Args,TEXT("WaymarkTest"))||
        !FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Value(Args,TEXT("UserDir="),Dir)||
        !(FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-"))||
+         (FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))&&
+          FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Review-Preview02-"),ESearchCase::CaseSensitive)&&
+          WildwoodStudio::HanamiPreview02RichVisual()&&WildwoodStudio::HanamiPreview02GroupedScope()&&
+          ((WildwoodStudio::HanamiPreview02MappedWoodlandScope()&&(FParse::Param(Args,TEXT("StudioHanamiPreview02TerrainRaw"))||(WildwoodStudio::HanamiPreview02WoodlandMapArm()!=0&&FPaths::GetCleanFilename(Dir).Contains(TEXT("-WoodlandMap-"),ESearchCase::CaseSensitive))))||
+           (WildwoodStudio::HanamiPreview02PhotometricArm()!=0&&FParse::Param(Args,TEXT("StudioHanamiPreview02OpticalTriage"))&&FPaths::GetCleanFilename(Dir).Contains(TEXT("-RichPhoto-"),ESearchCase::CaseSensitive))))||
          (WildwoodStudio::ReviewedV2Requested()&&WildwoodStudio::ReviewedV2CommandMask()==WildwoodStudio::ReviewedPreview::Bit(WildwoodStudio::ReviewedPreview::Feature::MossColonies)&&
           FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-V2-Coverage-")))))return false;
     if(FParse::Param(Args,TEXT("StudioClovirenLifecycleWitness"))){
@@ -600,18 +713,19 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             UE_LOG(LogTemp,Error,TEXT("STUDIO_COVERAGE FAIL reason=invalid_slope_sequence_transport_conflict"));FPlatformMisc::RequestExitWithStatus(false,1);return false;}
         return StudioLightTransportStep(0.f);
     }
+    const bool MappedWaveOnly=WildwoodStudio::MappedWaveNative::Requested();
     const bool GustSeries=FParse::Param(Args,TEXT("StudioWaterGustSeries"));
     const bool WaveCPUStudy=WildwoodStudio::GustFrontWitness::CPUStudyRequested();
-    const bool WaveGPUStudy=WildwoodStudio::GustFrontWitness::GPUStudyRequested();
+    const bool WaveGPUStudy=!MappedWaveOnly&&WildwoodStudio::GustFrontWitness::GPUStudyRequested();
     if(WildwoodStudio::GustFrontWitness::SteadyControlRequested()&&!WaveCPUStudy)return false;
     FString InvalidGpuAction;if(FParse::Value(Args,TEXT("StudioWaveActionGpuTrial="),InvalidGpuAction)||FParse::Value(Args,TEXT("StudioWaveActionGpuSteady="),InvalidGpuAction))return false;
-    if(WildwoodStudio::GustFrontWitness::GPUSteadyRequested()&&!WaveGPUStudy)return false;
+    if(!MappedWaveOnly&&WildwoodStudio::GustFrontWitness::GPUSteadyRequested()&&!WaveGPUStudy)return false;
     if(WaveGPUStudy&&(WaveCPUStudy||!FParse::Param(Args,TEXT("StudioWaveActionPreview"))||!FParse::Param(Args,TEXT("StudioWaveActionLinearSeed"))||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-ActionGPU-"),ESearchCase::CaseSensitive)))return false;
     if(FParse::Param(Args,TEXT("StudioWaveActionLinearSeed"))&&(!FParse::Param(Args,TEXT("StudioWaveActionPreview"))||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-LinearSeed-"),ESearchCase::CaseSensitive)))return false;
     if(FParse::Param(Args,TEXT("StudioWaveActionPreview"))&&(!GustSeries||!WildwoodStudio::GustFrontWitness::Requested()||!FParse::Param(Args,TEXT("StudioControlledGustDetail"))||!FParse::Param(Args,TEXT("WildwoodStudioWaterPixelFootprintTrial"))||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-WaveAction-"),ESearchCase::CaseSensitive)))return false;
     if(WildwoodStudio::GustStreamline::Requested()&&!GustSeries)return false;
-    if(WildwoodStudio::GustFrontWitness::Requested()&&(!GustSeries||!WildwoodStudio::GustStreamline::Requested()))return false;
-    if(WildwoodStudio::GustFrontWitness::StrongRequested()&&(!GustSeries||!WildwoodStudio::GustFrontWitness::Requested()||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-Strong-"),ESearchCase::CaseSensitive)))return false;
+    if(!MappedWaveOnly&&WildwoodStudio::GustFrontWitness::Requested()&&(!GustSeries||!WildwoodStudio::GustStreamline::Requested()))return false;
+    if(!MappedWaveOnly&&WildwoodStudio::GustFrontWitness::StrongRequested()&&(!GustSeries||!WildwoodStudio::GustFrontWitness::Requested()||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-Strong-"),ESearchCase::CaseSensitive)))return false;
     if(FParse::Param(Args,TEXT("StudioControlledGustDetail"))&&(!GustSeries||!WildwoodStudio::GustFrontWitness::Requested()))return false;
     FString GustSurfaceBuffer;
     const bool GustSurfaceRequested=FParse::Value(Args,TEXT("StudioGustSurfaceBuffer="),GustSurfaceBuffer);
@@ -752,6 +866,16 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     static WildwoodStudio::FStudioCaptureReadiness CaptureReady;static bool WideDiagnosticsDone=false,ResidentReseated=false;static int32 MatchedNeighborStage=0;static double MatchedLowHalf=0.;static FVector2D MatchedNeighborM;static int32 Region=0;static AIsland::FStudioCoveragePoint Anchor,FirstAnchor;
     static TArray<FVector2D> Chosen;static TArray<double> Wall,Gpu,Game;
     static uint64 PriorFrame=0,ResidentFrame=0;static double PriorWall=0.,StageDeadline=0.;
+    // Only disposable typed geography: retain the exact existing cadence samples,
+    // but defer per-frame attribution output until sampling is finished.
+    static TArray<FGeoFrameWitness> GeoFrameWitness;
+    static uint64 GeoWideRequestFrame=0;static double GeoWideRequestWall=0.;
+    static FVector TerrainRawEye=FVector::ZeroVector;static FRotator TerrainRawAim=FRotator::ZeroRotator;static double TerrainRawFov=0.;
+    static uint64 TerrainRawRequestFrame=0;static bool TerrainRawDone=false;
+    static TWeakObjectPtr<UMaterialInstanceDynamic> TerrainRoleMID;static uint64 TerrainRoleSetFrame=0,TerrainRoleRequestFrame=0;
+    FString TerrainRoleUnused;const bool TerrainRoleScope=FParse::Param(Args,TEXT("StudioHanamiPreview02TerrainRaw"))&&FParse::Value(Args,TEXT("StudioHanamiPreview02AntiRepeat3m="),TerrainRoleUnused);
+    const bool TerrainRawScope=WildwoodStudio::HanamiPreview02RichVisual()&&FParse::Param(Args,TEXT("StudioHanamiPreview02TerrainRaw"));
+    const bool GeoFrameWitnessScope=WildwoodStudio::HanamiPreview02GroupedScope();
     static FVector LocalWalkStart=FVector::ZeroVector,GroundWalkStart=FVector::ZeroVector,WindCamera=FVector::ZeroVector;
     static FKey SideKey=EKeys::D;
     static FRotator WindRotation=FRotator::ZeroRotator;
@@ -767,6 +891,8 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     const bool ShrubPopulationWitness=FParse::Param(Args,TEXT("StudioShrubPopulationTrial"));
     const TCHAR* SceneName=Region<int32(UE_ARRAY_COUNT(Names))?Names[Region]:ReviewIndex<6?TEXT("Shore"):TEXT("PondOutlet");
     const auto Fail=[&](const TCHAR* Why){
+        if(TerrainRawScope)Radiance::HanamiTerrainRaw::Cancel();
+        if(auto* RoleMID=TerrainRoleMID.Get())RoleMID->SetScalarParameterValue(TEXT("StudioWeightDebug"),0.f);
         UE_LOG(LogTemp,Error,TEXT("STUDIO_COVERAGE FAIL region=%d step=%d reason=%s"),Region,ReviewIndex,Why);
         FPlatformMisc::RequestExitWithStatus(false,1);return false;
     };
@@ -890,10 +1016,15 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             HabitatPending=CapturePath;HabitatPendingLabel=FString(Names[Region])+Suffix;HabitatPendingFrame=GFrameCounter;HabitatPendingBytes=-1;
         }
         FScreenshotRequest::RequestScreenshot(CapturePath,!BufferDebug&&!SurfaceReadback,false);
+        if(GeoFrameWitnessScope&&FCString::Strcmp(Suffix,TEXT("Wide"))==0){
+            GeoWideRequestFrame=GFrameCounter;GeoWideRequestWall=FPlatformTime::Seconds();
+            GeoFrameWitness.Reset(180);
+        }
     };
     const auto Grounded=[&](){const auto Read=Site->SampleEnvironment(Walker->GetActorLocation());return Walker->GetCharacterMovement()->IsMovingOnGround()&&Read.bValid&&!Read.Water.Valid;};
     if(WildwoodStudio::PveGapSurveyRequested())
     {
+        return StudioCoverageDispatch([&]() -> bool { // PveGap
         if(!WildwoodStudio::PveGapSurveyCommandScope())return Fail(TEXT("invalid isolated PVE gap survey scope"));
         static int32 SurveyStation=0;static bool SurveySeated=false;static double SurveyDeadline=0.;static FVector2D SurveyAnchor;static TArray<FVector2D> SurveyAvoid;
         if(SurveyStation>=4){UE_LOG(LogTemp,Display,TEXT("STUDIO_PVE_GAP_SURVEY PASS stations=4 checked=100 terrain_mutation=0 placement=0 collision_qualified=0 release=0"));FPlatformMisc::RequestExit(false);return false;}
@@ -904,9 +1035,12 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         AIsland::FStudioCoveragePoint SurveyPoint;SurveyPoint.LocalM=SurveyAnchor;
         if(!Site->StudioCoverageArtWitness(SurveyPoint,*FString::Printf(TEXT("PveGapStation%d"),SurveyStation)))return Fail(TEXT("actual bounded gap survey failed"));
         ++SurveyStation;SurveySeated=false;ReviewAt=Now+.25;return true;
+    
+        });
     }
     if(FParse::Param(Args,TEXT("StudioShrub03OpticalWitness")))
     {
+        return StudioCoverageDispatch([&]() -> bool { // ShrubOptics
         // One real native variant per isolated process. Four separately pinned
         // executions, twelve committed images each; no ecological role or save.
         static int32 Variant=INDEX_NONE,Stage=0,Arm=0,Sample=0,Attempt=0,Committed=0,BearingAttempt=0;
@@ -1096,10 +1230,13 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             UE_LOG(LogTemp,Display,TEXT("STUDIO_SHRUB_OPTICAL_CAPTURE PASS variant=%d arms=4 samples=3 committed=12 restored=1 component_retired=1 persistent_write=0 optical_motion=0 release=0 buffer=%s"),Variant,BufferRequested?*ShrubBuffer:TEXT("Lit"));FPlatformMisc::RequestExit(false);return false;
         }
         return SFail(TEXT("invalid private shrub optical stage"));
+    
+        });
     }
 
     if(FParse::Param(Args,TEXT("StudioBermudaOpticalWitness")))
     {
+        return StudioCoverageDispatch([&]() -> bool { // BermudaOptics
         // Dedicated actual selected near-instance proof. No alternate camera,
         // no new terrain/grass roles, no persistent profile or weather edit.
         static int32 BStage=0,BArm=0,BSample=0,BAttempt=0;
@@ -1240,6 +1377,8 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_OPTICAL_RESTORE wind=%.6f,%.6f mpc_mps=%.6f,%.6f fov_option=%d persistent_write=0"),Site->WindVelocity.X,Site->WindVelocity.Y,Provider.R,Provider.G,BReturnFov);
             UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_OPTICAL_CAPTURE PASS id=%016llx arms=4 samples=3 independent_roots=3 actual_shared_wind=1 fixed_camera=1 optical_motion=0 release=0"),BId);FPlatformMisc::RequestExit(false);return false;}
         return BFail(TEXT("unknown private optical stage"));
+    
+        });
     }
 
     // Private one-session mode sequence. Only the actual registered terrain's
@@ -1318,6 +1457,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     // post-commit movement is ordinary W input through the existing owner.
     if(WildwoodStudio::HanamiThe8FloorNative::Requested())
     {
+        return StudioCoverageDispatch([&]() -> bool { // The8Floor
         using namespace WildwoodStudio::HanamiThe8FloorNative;
         // Disposable, explicit diagnostic camera and native ground seats. The
         // real Hanami terrain, lighting, canopy and foliage remain untouched.
@@ -1431,9 +1571,12 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         RequestFrame=GFrameCounter;PreviousBytes=-1;FScreenshotRequest::RequestScreenshot(Pending,false,false);
         if(!FScreenshotRequest::IsScreenshotRequested())return Abort(TEXT("native screenshot request unavailable"));
         ReviewAt=Now+.5;return true;
+    
+        });
     }
     if(FParse::Param(Args,TEXT("StudioWaterClearFilmSightline")))
     {
+        return StudioCoverageDispatch([&]() -> bool { // WaterClearFilm
         using namespace WildwoodStudio::ClearFilmNativeSightline;
         static TArray<FView> Sightlines;static int32 SightIndex=0,SightStage=0;static double SightDeadline=0.;
         static TWeakObjectPtr<ACameraActor> SightCamera;static FString SightPending;static int64 SightBytes=-1;static uint64 SightRequest=0;
@@ -1485,10 +1628,176 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         SightRequest=GFrameCounter;SightBytes=-1;FScreenshotRequest::RequestScreenshot(SightPending,false,false);
         if(!FScreenshotRequest::IsScreenshotRequested())return HoldSight(TEXT("actual optical screenshot request refused"));
         ReviewAt=Now+.5;return true;
+    
+        });
     }
     if(WildwoodStudio::HanamiCloverSiteSurveyRequested()){
         if(!WildwoodStudio::HanamiCloverSiteSurveyScope()||MatchedMaterial||WeightDebug||GroundMacro||Temporal1600)return Fail(TEXT("invalid isolated clover site survey scope"));
         return StudioCloverPositiveSiteStep(*this,PC,Walker,Site,Now,Fail,GameKey,Grounded,DryCorridor);
+    }
+    if(WildwoodStudio::MappedWaveNative::Requested()){
+        return StudioCoverageDispatch([&]() -> bool { // MappedWave
+        namespace WMapped=WildwoodStudio::MappedWaveNative;
+        static int32 WaveStage=0,WaveShots=0,WaveBaseline=0;
+        static double WaveDeadline=0.,WaveNext=0.,WaveEpoch=-1.;
+        static uint64 WaveRequestFrame=0;static WMapped::FSeriesCapture WaveCapture;
+        static FString WavePending,WaveMaskPending,WavePreviousBuffer;static TWeakObjectPtr<ACameraActor> WaveCamera;
+        static uint64 WaveMaskFrame=0;static int64 WaveMaskBytes=-1;
+        static bool WaveMoveLease=false,WaveBufferLease=false,WaveAvatarLease=false,WaveAvatarWasHidden=false;
+        static TWeakObjectPtr<AActor> WaveAvatar;static FVector2D WaveWetPolygons[3][4];
+        auto* WaveViewport=GetWorld()->GetGameViewport();auto* WaveBuffer=IConsoleManager::Get().FindConsoleVariable(TEXT("r.BufferVisualizationTarget"));
+        const auto WaveClean=[&](){
+            WaveCapture.Cancel();
+            if(WaveBufferLease&&WaveViewport&&WaveBuffer){WaveBuffer->Set(*WavePreviousBuffer,ECVF_SetByCode);WaveViewport->SetViewMode(VMI_Lit);WaveBufferLease=false;}
+            if(WaveMoveLease){PC->SetIgnoreMoveInput(false);WaveMoveLease=false;}
+            if(WaveAvatarLease){if(auto* A=WaveAvatar.Get()){A->SetActorHiddenInGame(WaveAvatarWasHidden);UE_LOG(LogTemp,Display,TEXT("STUDIO_MAPPED_WAVE_AVATAR_RESTORE hidden=%d expected=%d actual_owner_only=1 release=0"),int32(A->IsHidden()),int32(WaveAvatarWasHidden));}WaveAvatar.Reset();WaveAvatarLease=false;}
+            WildwoodStudio::CanonicalTransport::Clear();
+            if(auto* C=WaveCamera.Get()){PC->SetViewTarget(Walker);C->Destroy();WaveCamera.Reset();}
+        };
+        const auto WaveHold=[&](const TCHAR* Why){WaveClean();return Fail(Why);};
+        if(!WMapped::Scope(GetWorld(),Site->HasAuthority())||!WMapped::Prepared(GetWorld())||MatchedMaterial||WeightDebug||GroundMacro||Temporal1600||DirectKeyStudy||!WaveViewport||!WaveBuffer)
+            return WaveHold(TEXT("mapped GPU wave disposable scope or actual source plan missing"));
+        const auto& Plan=WMapped::State;
+        if(!WaveDeadline)WaveDeadline=Now+240.;
+        if(Now>WaveDeadline)return WaveHold(TEXT("mapped GPU wave bounded actual phase deadline"));
+        const FVector LocalEye=Site->GetActorTransform().InverseTransformPosition(Plan.Eye)*.01;
+        const FVector2D LocalSeat(LocalEye.X,LocalEye.Y);
+        const auto* WaveClock=GetWorld()->GetGameState();const double Server=WaveClock?WaveClock->GetServerWorldTimeSeconds():GetWorld()->GetTimeSeconds();
+        FString WaveSelector;if(!FParse::Value(Args,TEXT("StudioHanamiPreview02MappedWaveBuffer="),WaveSelector)||
+            (WaveSelector!=TEXT("Lit")&&WaveSelector!=TEXT("WorldNormal")&&WaveSelector!=TEXT("Roughness")))return WaveHold(TEXT("invalid mapped actual buffer"));
+        if(WaveStage==0){
+            FVector Seat;
+            if(!Site->StudioCoverageSeat(LocalSeat,Walker,Seat)||!Walker->TeleportTo(Seat,FRotator::ZeroRotator,false,false))return WaveHold(TEXT("mapped wave physical dry seat unavailable"));
+            PC->SetIgnoreMoveInput(true);WaveMoveLease=true;Walker->GetCharacterMovement()->StopMovementImmediately();WaveStage=1;return true;
+        }
+        if(WaveStage==1){
+            int32 Near=0,Far=0;
+            if(!Grounded()||!Site->StudioCoverageResident(LocalSeat,Near,Far,true)||Walker->GetVelocity().Size2D()>5.)return true;
+            FCoastalWater DryContact{};double NativeBed=0.;
+            if(!Site->StudioGround(Plan.Eye,NativeBed,&DryContact,nullptr)||DryContact.Valid||
+                FMath::Abs(NativeBed-(LocalEye.Z-1.65)*100.)>1.5)return WaveHold(TEXT("mapped wave actual dry camera floor changed"));
+            for(int32 I=0;I<3;++I){
+                const FVector P=Plan.Stations[I];const auto L=Site->GetActorTransform().InverseTransformPosition(P)*.01;
+                AIsland::FStudioCoveragePoint Proof;Proof.LocalM=FVector2D(L.X,L.Y);Proof.World=P;
+                const FString Label=FString::Printf(TEXT("MappedWaveStation%d"),I);
+                if(!Site->StudioHydraulicWaterWitness(Proof,*Label))return WaveHold(TEXT("mapped wave registered wet geometry rejected"));
+                for(double DX:{-150.,0.,150.})for(double DY:{-150.,0.,150.}){
+                    const FVector Q=P+FVector(DX,DY,0.);FCoastalWater Wet{};double Bed=0.;
+                    if(!Site->StudioGround(Q,Bed,&Wet,nullptr)||!Wet.Valid||!Wet.IsCreek||Wet.HasSwell||Wet.MeanDepth<25.||FMath::Abs(Wet.SurfaceZ-P.Z)>1.5)
+                        return WaveHold(TEXT("mapped wave exact three metre actual water patch refused"));
+                    FHitResult PatchOcclusion;FCollisionQueryParams PatchParams(SCENE_QUERY_STAT(MappedWavePatchSight),true,Walker);
+                    const FVector PatchTarget=Q+FVector(0.,0.,7.);
+                    if(GetWorld()->LineTraceSingleByChannel(PatchOcclusion,Plan.Eye,PatchTarget,ECC_Visibility,PatchParams)&&FVector::Dist(PatchOcclusion.ImpactPoint,PatchTarget)>5.)
+                        return WaveHold(TEXT("mapped wave native wet polygon visibility blocked"));
+                }
+                FHitResult Occlusion;FCollisionQueryParams Params(SCENE_QUERY_STAT(MappedWaveSight),true,Walker);
+                const FVector Target=P+FVector(0.,0.,7.);
+                if(GetWorld()->LineTraceSingleByChannel(Occlusion,Plan.Eye,Target,ECC_Visibility,Params)&&FVector::Dist(Occlusion.ImpactPoint,Target)>5.)
+                    return WaveHold(TEXT("mapped wave actual station occluded"));
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_MAPPED_WAVE_WET station=%d xyz_cm=%.6f,%.6f,%.6f support_samples=9 native_water=1 actual_sections=1 clear_sight=1 release=0"),I,P.X,P.Y,P.Z);
+            }
+            auto* C=GetWorld()->SpawnActor<ACameraActor>();if(!C)return WaveHold(TEXT("mapped actual camera refused"));
+            WaveCamera=C;C->SetActorLocationAndRotation(Plan.Eye,(Plan.Center-Plan.Eye).Rotation());C->GetCameraComponent()->SetFieldOfView(60.f);PC->SetViewTarget(C);WildwoodStudio::CanonicalTransport::Bind(*PC,*C);
+            // The camera is above the same physical pawn whose collision was intentionally ignored.
+            // Exclude only its actual own body/wardrobe from this diagnostic, never world foliage.
+            WaveAvatar=Walker;WaveAvatarWasHidden=Walker->IsHidden();WaveAvatarLease=true;Walker->SetActorHiddenInGame(true);
+            if(!Walker->IsHidden())return WaveHold(TEXT("mapped wave diagnostic owner avatar exclusion failed"));
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_MAPPED_WAVE_AVATAR_EXCLUDE pawn=%s prior_hidden=%d actual_hidden=1 actual_owner_only=1 physical_seat_unchanged=1 release=0"),*Walker->GetName(),int32(WaveAvatarWasHidden));
+            WavePreviousBuffer=WaveBuffer->GetString();WaveBufferLease=true;
+            if(WaveSelector==TEXT("Lit"))WaveViewport->SetViewMode(VMI_Lit);
+            else{WaveBuffer->Set(*WaveSelector,ECVF_SetByCode);WaveViewport->SetViewMode(VMI_VisualizeBuffer);}
+            WaveStage=2;return true;
+        }
+        if(!WaveCamera.IsValid()||PC->GetViewTarget()!=WaveCamera.Get())return WaveHold(TEXT("mapped wave main view ownership lost"));
+        if(!WaveAvatarLease||WaveAvatar.Get()!=Walker||!Walker->IsHidden())return WaveHold(TEXT("mapped wave actual diagnostic avatar exclusion lost"));
+        FVector WaveEye;FRotator WaveAim;PC->GetPlayerViewPoint(WaveEye,WaveAim);
+        if(FVector::Dist(WaveEye,Plan.Eye)>.5||!WaveAim.Equals((Plan.Center-Plan.Eye).Rotation(),.03)||!PC->PlayerCameraManager||FMath::Abs(PC->PlayerCameraManager->GetFOVAngle()-60.f)>.03)return true;
+        if(WaveStage==2){
+            if(!CaptureReady.Poll(TEXT("MappedWaveGround"))||!Site->StudioGroundTextureReadback(TEXT("MappedWaveGround"),true))return true;
+            for(int32 I=0;I<3;++I){
+                auto& Poly=WaveWetPolygons[I];const FVector P=Plan.Stations[I]+FVector(0.,0.,7.);
+                const FVector Corners[4]={P+FVector(-150.,-150.,0.),P+FVector(150.,-150.,0.),P+FVector(150.,150.,0.),P+FVector(-150.,150.,0.)};
+                for(int32 K=0;K<4;++K)if(!PC->ProjectWorldLocationToScreen(Corners[K],Poly[K])||
+                    Poly[K].X<8.||Poly[K].Y<8.||Poly[K].X>1272.||Poly[K].Y>712.)return WaveHold(TEXT("mapped wave actual wet polygon outside viewport"));
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_MAPPED_WAVE_WET_POLYGON station=%d pixels=%.6f,%.6f;%.6f,%.6f;%.6f,%.6f;%.6f,%.6f actual_camera=1 actual_water_patch=1 release=0"),
+                    I,Poly[0].X,Poly[0].Y,Poly[1].X,Poly[1].Y,Poly[2].X,Poly[2].Y,Poly[3].X,Poly[3].Y);
+            }
+            WaveBuffer->Set(TEXT("ShadingModel"),ECVF_SetByCode);WaveViewport->SetViewMode(VMI_VisualizeBuffer);WaveStage=5;return true;
+        }
+        if(WaveStage==5||WaveStage==6){
+            const bool StartMask=WaveStage==5;
+            const auto* Show=WaveViewport->GetEngineShowFlags();
+            if(!Show||!Show->VisualizeBuffer||WaveViewport->GetCurrentBufferVisualizationMode()!=FName(TEXT("ShadingModel")))return true;
+            if(WaveMaskPending.IsEmpty()){
+                WaveMaskPending=FPaths::ProjectSavedDir()/TEXT("Screenshots")/(StartMask?TEXT("MappedWaveMaskStart.png"):TEXT("MappedWaveMaskEnd.png"));
+                if(IFileManager::Get().FileExists(*WaveMaskPending))return WaveHold(TEXT("mapped wave fresh actual water mask required"));
+                WaveMaskFrame=GFrameCounter;WaveMaskBytes=-1;FScreenshotRequest::RequestScreenshot(WaveMaskPending,false,false);
+                if(!FScreenshotRequest::IsScreenshotRequested())return WaveHold(TEXT("mapped wave native water class mask request refused"));
+                return true;
+            }
+            const int64 ActualBytes=IFileManager::Get().FileSize(*WaveMaskPending);
+            if(FScreenshotRequest::IsScreenshotRequested()||ActualBytes<=0||ActualBytes!=WaveMaskBytes){WaveMaskBytes=ActualBytes;return true;}
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_MAPPED_WAVE_MASK stage=%s clock=%.6f request_frame=%llu complete_frame=%llu bytes=%lld selector=ShadingModel actual_view=1"),
+                StartMask?TEXT("Start"):TEXT("End"),Server,WaveMaskFrame,uint64(GFrameCounter),ActualBytes);
+            if(StartMask&&!WMapped::ValidateStartMask(WaveMaskPending,WaveWetPolygons))return WaveHold(TEXT("mapped wave actual start mask lacks stable water-class interior"));
+            WaveMaskPending.Empty();
+            if(StartMask){
+                if(WaveSelector==TEXT("Lit"))WaveViewport->SetViewMode(VMI_Lit);
+                else{WaveBuffer->Set(*WaveSelector,ECVF_SetByCode);WaveViewport->SetViewMode(VMI_VisualizeBuffer);}
+                WMapped::State.Enabled=true;
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_MAPPED_WAVE_ENABLE clock=%.6f actual_dry_camera=1 actual_world_owner=1 fixed_geometry=1 release=0"),Server);
+                WaveStage=3;return true;
+            }
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_MAPPED_WAVE_PASS shots=%d baseline=%d clock=%.6f actual_station_series=1 actual_gpu_mid=1 actual_water_masks=2 actual_visual_acceptance=0 new_long_claim=0 new_geo_claim=0 owner=0 release=0"),WaveShots,WaveBaseline,Server);
+            WaveClean();FPlatformMisc::RequestExit(false);return false;
+        }
+        if(!WavePending.IsEmpty()){
+            WMapped::FSeriesCapture::FComplete Captured;const auto CaptureStatus=WaveCapture.Poll(Captured);
+            if(CaptureStatus==WMapped::FSeriesCapture::EPoll::Failed)return WaveHold(TEXT("mapped wave exact asynchronous raster write refused"));
+            if(CaptureStatus==WMapped::FSeriesCapture::EPoll::Pending)return true;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_MAPPED_WAVE_FRAME_COMPLETE index=%d request_frame=%llu complete_frame=%llu bytes=%lld clock=%.6f write_retired_frame=%llu capture_wall_ms=%.6f encode_wall_ms=%.6f actual_capture_clock=1"),WaveShots-1,WaveRequestFrame,Captured.Frame,Captured.Bytes,Captured.Clock,uint64(GFrameCounter),Captured.CaptureWallMs,Captured.EncodeWallMs);
+            WavePending.Empty();
+        }
+        const double Spin=WMapped::Spinup(Server);
+        if(WaveStage==3){
+            if(Spin>63.)return WaveHold(TEXT("mapped wave actual relative spinup or quiet baseline missed"));
+            if(Spin<57.)return true;
+            if(WaveBaseline==0&&!Site->StudioGroundTextureReadback(TEXT("MappedWaveReady"),true))return true;
+            for(const auto& Station:Plan.Stations)if(FMath::Abs(Site->GustAt(Station,Server))>.000001)
+                return WaveHold(TEXT("mapped wave pre-arm actual quiet owner violated"));
+            if(WaveBaseline>=8&&Spin>=60.){
+                if(!Site->StudioGroundTextureReadback(TEXT("MappedWaveReady"),true)||!WildwoodStudio::GustFrontWitness::Arm(GetWorld(),Site->HasAuthority(),Server)||
+                   !Site->StudioGroundTextureReadback(TEXT("WaterGustSeriesBegin"),true))return WaveHold(TEXT("mapped wave actual GPU owner/relative wind arm refused"));
+                WaveEpoch=Server;WaveStage=4;
+            }
+        }
+        if(WaveEpoch>=0.&&Server>=WaveEpoch+24.){
+            if(!Site->StudioGroundTextureReadback(TEXT("WaterGustSeriesEnd"),true)||WaveShots<48||WaveBaseline<8)return WaveHold(TEXT("mapped wave actual full raster/owner station series incomplete"));
+            WaveBuffer->Set(TEXT("ShadingModel"),ECVF_SetByCode);WaveViewport->SetViewMode(VMI_VisualizeBuffer);WaveStage=6;return true;
+        }
+        if(WaveShots>=160)return WaveHold(TEXT("mapped wave bounded actual screenshot roster exceeded"));
+        if(Server<WaveNext)return true;
+        if(WaveStage==3&&Spin<57.)return true;
+        // Native viewport's actual projected wet stations; no inferred screen mask.
+        FVector2D Px[3];for(int32 I=0;I<3;++I)if(!PC->ProjectWorldLocationToScreen(Plan.Stations[I]+FVector(0.,0.,7.),Px[I])||Px[I].X<8.||Px[I].Y<8.||Px[I].X>1272.||Px[I].Y>712.)return WaveHold(TEXT("mapped wave actual wet patch projection outside main viewport"));
+        const bool Lit=WaveSelector==TEXT("Lit");
+        const auto* WaveFlags=WaveViewport->GetEngineShowFlags();
+        if(!WaveFlags||(Lit&&(WaveViewport->ViewModeIndex!=VMI_Lit||WaveFlags->VisualizeBuffer))||
+           (!Lit&&(WaveViewport->ViewModeIndex!=VMI_VisualizeBuffer||!WaveFlags->VisualizeBuffer||WaveViewport->GetCurrentBufferVisualizationMode()!=FName(*WaveSelector))))return WaveHold(TEXT("mapped wave actual requested buffer not bound"));
+        if(Lit){
+            WildwoodStudio::CanonicalTransport::FObserved WaveRender;
+            if(!WildwoodStudio::CanonicalTransport::Read(GFrameCounter,WaveEye,WaveAim.Vector(),60.,WaveRender))return true;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_MAPPED_WAVE_FIXED_LIT index=%d render_frame=%llu request_frame=%llu ev=%.6f actual_main_view=1"),WaveShots,WaveRender.Frame,uint64(GFrameCounter),WaveRender.EV);
+        }
+        WavePending=FPaths::ProjectSavedDir()/TEXT("Screenshots")/FString::Printf(TEXT("MappedWave%03d.png"),WaveShots);
+        if(IFileManager::Get().FileExists(*WavePending))return WaveHold(TEXT("mapped wave fresh actual raster required"));
+        WaveRequestFrame=GFrameCounter;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_MAPPED_WAVE_FRAME index=%d frame=%llu clock=%.6f relative=%.6f baseline=%d buffer=%s eye_cm=%.6f,%.6f,%.6f aim=%.6f,%.6f,%.6f fov=60 station_pixels=%.4f,%.4f;%.4f,%.4f;%.4f,%.4f"),
+            WaveShots,WaveRequestFrame,Server,WaveEpoch>=0.?Server-WaveEpoch:Spin-60.,int32(WaveStage==3),*WaveSelector,WaveEye.X,WaveEye.Y,WaveEye.Z,WaveAim.Pitch,WaveAim.Yaw,WaveAim.Roll,Px[0].X,Px[0].Y,Px[1].X,Px[1].Y,Px[2].X,Px[2].Y);
+        if(!WaveCapture.Begin(*GetWorld(),WavePending,WaveShots,WaveRequestFrame,Server))return WaveHold(TEXT("mapped wave actual asynchronous screenshot refused"));
+        ++WaveShots;if(WaveStage==3)++WaveBaseline;WaveNext=Server+.2;return true;
+    
+        });
     }
     const auto PreviewGroupPhase=WildwoodStudio::HanamiPreview02GroupPhase();
     if(PreviewGroupPhase==WildwoodStudio::HanamiPreview02::GroupPhase::Long&&FParse::Param(Args,TEXT("StudioHanamiPreview02ColdStartWitness"))){
@@ -1523,6 +1832,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     }
     if(FParse::Param(Args,TEXT("StudioCanopyTransect")))
     {
+        return StudioCoverageDispatch([&]() -> bool { // CanopyTransect
         if(MatchedMaterial||WeightDebug||GroundMacro||Temporal1600||FParse::Param(Args,TEXT("StudioHydraulicWitness"))||FParse::Param(Args,TEXT("StudioHighlightContrastTrial"))||FParse::Param(Args,TEXT("StudioHighlightContrastWitness"))||
             !FParse::Param(Args,TEXT("WildwoodStudioProject"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||!FParse::Param(Args,TEXT("StudioSeatWitness"))||!FParse::Param(Args,TEXT("StudioCC0Production"))||FParse::Param(Args,TEXT("StudioGroundArtTrial"))||FParse::Param(Args,TEXT("StudioGroundArtVariations"))||!FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests")))return false;
         static int32 TransectStage=0,TransectShot=0,TransectBoundaries=0,CandidateIndex=0,AdmissionRelocations=0;static uint64 TransectFrames=0;
@@ -1607,9 +1917,12 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             ++TransectShot;SuppressInput(false);if(PC->IsMoveInputIgnored())return Abort(TEXT("independent movement input suppression active"));GameKey(EKeys::W,true);InputHeld=true;TransectStage=3;Deadline=Now+25.;return true;
         }
         return Abort(TEXT("unexpected continuous canopy transect state"));
+    
+        });
     }
     if(GroundMacro)
     {
+        return StudioCoverageDispatch([&]() -> bool { // GroundMacro
         // Real stable IDs / physical coordinates from prior 8449 native readback.
         // No invented foliage, camera actor, wind or substitute target. The
         // ordinary coverage route remains unchanged when this flag is absent.
@@ -2079,6 +2392,8 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         }
         default:return MacroFail(TEXT("unexpected macro state"));
         }
+    
+        });
     }
     const auto LogLow=[&](const TCHAR* Scene,double Distance){
         const APlayerCameraManager* Camera=PC->PlayerCameraManager.Get();if(!Camera)return false;
@@ -2119,6 +2434,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         return true;
     };
     if(Region>=int32(UE_ARRAY_COUNT(Names))){
+        return StudioCoverageDispatch([&]() -> bool { // Hydraulic
         // The six original scope gates complete first. This additional shore
         // is independent evidence, not a replacement for geographic review.
         const auto LogHydraulicSeatRequest=[&](){
@@ -2322,6 +2638,8 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_LOCAL PASS regions=6 diagnostic_relocations=1 local_walks=6 close_ground=6"));FPlatformMisc::RequestExit(false);return false;}
         default:return Fail(TEXT("unexpected hydraulic shore state"));
         }
+    
+        });
     }
     const auto CameraPose=[&](){return PC->PlayerCameraManager?PC->PlayerCameraManager->GetCameraLocation():Walker->GetActorLocation();};
     const auto GetCVar=[](const TCHAR* Name){const auto* V=IConsoleManager::Get().FindConsoleVariable(Name);return V?V->GetInt():-999;};
@@ -2330,6 +2648,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             Names[Region],GetCVar(TEXT("r.RayTracing")),GetCVar(TEXT("r.RayTracing.Enable")),GetCVar(TEXT("r.Lumen.HardwareRayTracing")),
             GetCVar(TEXT("r.DynamicGlobalIlluminationMethod")),GetCVar(TEXT("r.Shadow.Virtual.Enable")),GetCVar(TEXT("r.VolumetricFog")),GetCVar(TEXT("r.EyeAdaptationQuality")));
     };
+    return StudioCoverageDispatch([&]() -> bool { // General
     switch(ReviewIndex)
     {
     case 0:
@@ -2401,8 +2720,121 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         }
         if(SlopeSequenceRequested&&Region==3)return StartSlopeSequence(TEXT("Wide"),3);
         Shot(TEXT("Wide"));
+        // Explicit rich raw fixture only: the actual existing wide Bank/Raised
+        // camera, no new anchor, to separate exposed rock from authored soil.
+        if(TerrainRoleScope&&TerrainRawScope&&(Region==1||Region==2)&&FParse::Param(Args,TEXT("StudioHanamiPreview02RichMapComposite"))){
+            TInlineComponentArray<UGenesisTerrain*> Roles(Site);UMaterialInstanceDynamic* MID=nullptr;
+            for(auto* Terrain:Roles){if(!IsValid(Terrain)||Terrain->GetOwner()!=Site||!Terrain->IsRegistered()||Terrain->GetNumSections()!=1)continue;auto* M=Cast<UMaterialInstanceDynamic>(Terrain->GetMaterial(0));if(!M||!M->GetMaterial()||(M->GetMaterial()->GetPathName()!=TEXT("/Game/Foundry/StudioTerrain/HanamiGroundAntiRepeat3m/M_HanamiGroundAntiRepeat3m.M_HanamiGroundAntiRepeat3m")&&M->GetMaterial()->GetPathName()!=TEXT("/Game/Foundry/StudioTerrain/HanamiRockMossFinish/M_HanamiRockMossFinish.M_HanamiRockMossFinish")))continue;if(MID)return Fail(TEXT("ambiguous wide substrate material"));MID=M;}
+            auto* Camera=PC->PlayerCameraManager.Get();float Mode=-1.f;
+            const auto Env=Site->SampleEnvironment(Walker->GetActorLocation());if(!MID||!Camera||!Grounded()||!Env.bValid||Env.Water.Valid||!MID->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioWeightDebug")),Mode)||Mode!=0.f)return Fail(TEXT("wide substrate actual dry pose/material refused"));
+            TerrainRoleMID=MID;TerrainRawEye=Camera->GetCameraLocation();TerrainRawAim=Camera->GetCameraRotation();TerrainRawFov=Camera->GetFOVAngle();TerrainRoleSetFrame=GFrameCounter;TerrainRoleRequestFrame=0;ReviewIndex=275;ReviewAt=Now+.25;StageDeadline=Now+45.;return true;
+        }
+        if(TerrainRawScope&&Region==4){
+            if(TerrainRawDone||!PC->PlayerCameraManager||!Grounded())return Fail(TEXT("terrain raw Offtrail camera refused"));
+            if(!StudioCoverageBeginTerrainRaw(*PC->PlayerCameraManager.Get(),TerrainRawEye,TerrainRawAim,TerrainRawFov,TerrainRawRequestFrame))return Fail(TEXT("terrain raw queue busy"));
+            ReviewIndex=270;ReviewAt=Now;StageDeadline=Now+45.;return true;
+        }
         if(DirectKeyStudy&&Region==0){ReviewIndex=210;ReviewAt=Now+.7;StageDeadline=Now+25.;return true;}
         Next(.7);break;
+    case 270:
+    {
+        if(!TerrainRawScope||Region!=4||TerrainRawDone||!PC->PlayerCameraManager||!Grounded()){Radiance::HanamiTerrainRaw::Cancel();return Fail(TEXT("terrain raw scope/seat lost"));}
+        const TCHAR* RawError=nullptr;
+        const auto RawState=StudioCoveragePollTerrainRaw(*PC->PlayerCameraManager.Get(),TerrainRawEye,TerrainRawAim,TerrainRawFov,TerrainRawRequestFrame,TerrainRawDone,RawError);
+        if(RawState==EStudioCoverageRawState::Pending)return true;
+        if(RawState==EStudioCoverageRawState::Failed)return Fail(RawError);
+        if(TerrainRoleScope){TInlineComponentArray<UGenesisTerrain*> Roles(Site);UMaterialInstanceDynamic* RoleMID=nullptr;
+            for(auto* Terrain:Roles){if(!IsValid(Terrain)||Terrain->GetOwner()!=Site||!Terrain->IsRegistered()||Terrain->GetNumSections()!=1)continue;auto* M=Cast<UMaterialInstanceDynamic>(Terrain->GetMaterial(0));if(!M||!M->GetMaterial()||(M->GetMaterial()->GetPathName()!=TEXT("/Game/Foundry/StudioTerrain/HanamiGroundAntiRepeat3m/M_HanamiGroundAntiRepeat3m.M_HanamiGroundAntiRepeat3m")&&M->GetMaterial()->GetPathName()!=TEXT("/Game/Foundry/StudioTerrain/HanamiRockMossFinish/M_HanamiRockMossFinish.M_HanamiRockMossFinish")))continue;if(RoleMID)return Fail(TEXT("ambiguous role witness material"));RoleMID=M;}
+            float Mode=-1.f;if(!RoleMID||!RoleMID->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioWeightDebug")),Mode)||Mode!=0.f)return Fail(TEXT("role witness exact prior scalar refused"));
+            TerrainRoleMID=RoleMID;RoleMID->SetScalarParameterValue(TEXT("StudioWeightDebug"),5.f);TerrainRoleSetFrame=GFrameCounter;TerrainRoleRequestFrame=0;ReviewIndex=271;ReviewAt=Now+.25;StageDeadline=Now+45.;return true;
+        }
+        Wall.Reset();Game.Reset();Gpu.Reset();PriorFrame=0;PriorWall=0.;Drop=0;
+        GeoFrameWitness.Reset(180); // preserve the true earlier Wide request provenance; sampling starts afresh
+        ReviewIndex=3;ReviewAt=Now+.7;StageDeadline=Now+40.;return true;
+    }
+    case 271:
+    {
+        auto* RoleMID=TerrainRoleMID.Get();auto* Camera=PC->PlayerCameraManager.Get();float Mode=-1.f;
+        if(!TerrainRoleScope||!TerrainRawDone||Region!=4||!RoleMID||!Camera||!Grounded()||!RoleMID->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioWeightDebug")),Mode)||Mode!=5.f||FVector::Dist(Camera->GetCameraLocation(),TerrainRawEye)>.25||FMath::RadiansToDegrees(TerrainRawAim.Quaternion().AngularDistance(Camera->GetCameraRotation().Quaternion()))>.1||FMath::Abs(Camera->GetFOVAngle()-TerrainRawFov)>.03)return Fail(TEXT("role witness actual pose/scalar refused"));
+        if(!TerrainRoleRequestFrame){if(GFrameCounter<TerrainRoleSetFrame+4)return true;TerrainRoleRequestFrame=GFrameCounter;if(!Radiance::HanamiTerrainRaw::Request({0x48545202u,TerrainRawEye,TerrainRawAim.Vector(),TerrainRawFov}))return Fail(TEXT("role witness queue busy"));return true;}
+        Radiance::HanamiTerrainRaw::FResult Readback;if(!Radiance::HanamiTerrainRaw::Poll(0x48545202u,Readback))return true;
+        if(Readback.Frame<TerrainRoleRequestFrame||Readback.Size!=FIntPoint(1280,720)||Readback.Planes.Num()!=5||FVector::Dist(Readback.Eye,TerrainRawEye)>.25||FVector::DotProduct(Readback.Direction,TerrainRawAim.Vector())<.999998||FMath::Abs(Readback.Fov-TerrainRawFov)>.1)return Fail(TEXT("role witness actual main family refused"));
+        const auto& C=Readback.Planes[2];const auto& Depth=Readback.Planes[4];if(C.Name!=FName(TEXT("GBufferC"))||C.Format!=int32(PF_B8G8R8A8)||!C.SRGB||C.Bytes.Num()!=1280*720*4||Depth.Name!=FName(TEXT("DeviceDepthR32"))||Depth.Format!=int32(PF_R32_FLOAT)||Depth.Bytes.Num()!=1280*720*4)return Fail(TEXT("role witness actual packed format refused"));
+        for(int32 K=0;K<Depth.Bytes.Num();K+=sizeof(float)){float Z=0;FMemory::Memcpy(&Z,Depth.Bytes.GetData()+K,sizeof(float));if(!FMath::IsFinite(Z)||Z<0.f||Z>1.f)return Fail(TEXT("role witness physical depth refused"));}
+        const FString Folder=FPaths::ProjectSavedDir()/TEXT("Screenshots"),CPath=Folder/TEXT("OfftrailRoleC.bin"),DPath=Folder/TEXT("OfftrailRoleDepthR32.bin");
+        if(FPaths::FileExists(CPath)||FPaths::FileExists(DPath)||!FFileHelper::SaveArrayToFile(TArrayView64<const uint8>(C.Bytes.GetData(),C.Bytes.Num()),*CPath)||!FFileHelper::SaveArrayToFile(TArrayView64<const uint8>(Depth.Bytes.GetData(),Depth.Bytes.Num()),*DPath))return Fail(TEXT("role witness fresh raster write refused"));
+        RoleMID->SetScalarParameterValue(TEXT("StudioWeightDebug"),0.f);if(!RoleMID->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioWeightDebug")),Mode)||Mode!=0.f)return Fail(TEXT("role witness restore refused"));TerrainRoleMID.Reset();
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_TERRAIN_ROLE_COMPLETE scene=Offtrail set_frame=%llu request_frame=%llu render_frame=%llu completion_frame=%llu c_format=2 srgb=1 depth_format=13 width=1280 height=720 r_moss_litter=1 g_rock=1 b_remaining=1 debug_mode=5 restored=1 depth_z=%.12g,%.12g,%.12g,%.12g visual_claim=0 release=0"),TerrainRoleSetFrame,TerrainRoleRequestFrame,Readback.Frame,GFrameCounter,Readback.Z.X,Readback.Z.Y,Readback.Z.Z,Readback.Z.W);
+        FString FinishArm;
+        if(FParse::Value(Args,TEXT("StudioHanamiPreview02RockMossFinish="),FinishArm)){
+            float Active=-1.f;
+            if(!RoleMID->GetMaterial()||RoleMID->GetMaterial()->GetPathName()!=TEXT("/Game/Foundry/StudioTerrain/HanamiRockMossFinish/M_HanamiRockMossFinish.M_HanamiRockMossFinish")||
+               (FinishArm!=TEXT("reference")&&FinishArm!=TEXT("candidate"))||!RoleMID->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioRockMossFinishActive")),Active)||Active!=(FinishArm==TEXT("candidate")?1.f:0.f))return Fail(TEXT("moss optical witness actual independent material arm refused"));
+            TerrainRoleMID=RoleMID;RoleMID->SetScalarParameterValue(TEXT("StudioWeightDebug"),6.f);TerrainRoleSetFrame=GFrameCounter;TerrainRoleRequestFrame=0;ReviewIndex=272;ReviewAt=Now+.25;StageDeadline=Now+45.;return true;
+        }
+        Wall.Reset();Game.Reset();Gpu.Reset();PriorFrame=0;PriorWall=0.;Drop=0;GeoFrameWitness.Reset(180);ReviewIndex=3;ReviewAt=Now+.7;StageDeadline=Now+40.;return true;
+    }
+    case 272:
+    {
+        auto* RoleMID=TerrainRoleMID.Get();auto* Camera=PC->PlayerCameraManager.Get();float Mode=-1.f,Active=-1.f;FString FinishArm;
+        if(!RoleMID||!FParse::Value(Args,TEXT("StudioHanamiPreview02RockMossFinish="),FinishArm)||(FinishArm!=TEXT("reference")&&FinishArm!=TEXT("candidate"))||!RoleMID->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioRockMossFinishActive")),Active)||Active!=(FinishArm==TEXT("candidate")?1.f:0.f))return Fail(TEXT("moss optical witness active arm drift"));
+        if(!TerrainRoleScope||!TerrainRawDone||Region!=4||!RoleMID||!Camera||!Grounded()||!RoleMID->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioWeightDebug")),Mode)||Mode!=6.f||FVector::Dist(Camera->GetCameraLocation(),TerrainRawEye)>.25||FMath::RadiansToDegrees(TerrainRawAim.Quaternion().AngularDistance(Camera->GetCameraRotation().Quaternion()))>.1||FMath::Abs(Camera->GetFOVAngle()-TerrainRawFov)>.03)return Fail(TEXT("moss finish witness actual pose/scalar refused"));
+        if(!TerrainRoleRequestFrame){if(GFrameCounter<TerrainRoleSetFrame+4)return true;TerrainRoleRequestFrame=GFrameCounter;if(!Radiance::HanamiTerrainRaw::Request({0x48545203u,TerrainRawEye,TerrainRawAim.Vector(),TerrainRawFov}))return Fail(TEXT("moss finish witness queue busy"));return true;}
+        Radiance::HanamiTerrainRaw::FResult Readback;if(!Radiance::HanamiTerrainRaw::Poll(0x48545203u,Readback))return true;
+        if(Readback.Frame<TerrainRoleRequestFrame||Readback.Size!=FIntPoint(1280,720)||Readback.Planes.Num()!=5||FVector::Dist(Readback.Eye,TerrainRawEye)>.25||FVector::DotProduct(Readback.Direction,TerrainRawAim.Vector())<.999998||FMath::Abs(Readback.Fov-TerrainRawFov)>.1)return Fail(TEXT("moss finish witness actual main family refused"));
+        const auto& C=Readback.Planes[2];const auto& Depth=Readback.Planes[4];if(C.Name!=FName(TEXT("GBufferC"))||C.Format!=int32(PF_B8G8R8A8)||!C.SRGB||C.Bytes.Num()!=1280*720*4||Depth.Name!=FName(TEXT("DeviceDepthR32"))||Depth.Format!=int32(PF_R32_FLOAT)||Depth.Bytes.Num()!=1280*720*4)return Fail(TEXT("moss finish witness actual packed format refused"));
+        for(int32 K=0;K<Depth.Bytes.Num();K+=sizeof(float)){float Z=0;FMemory::Memcpy(&Z,Depth.Bytes.GetData()+K,sizeof(float));if(!FMath::IsFinite(Z)||Z<0.f||Z>1.f)return Fail(TEXT("moss finish witness physical depth refused"));}
+        const FString Folder=FPaths::ProjectSavedDir()/TEXT("Screenshots"),CPath=Folder/TEXT("OfftrailMossFinishC.bin"),DPath=Folder/TEXT("OfftrailMossFinishDepthR32.bin");
+        if(FPaths::FileExists(CPath)||FPaths::FileExists(DPath)||!FFileHelper::SaveArrayToFile(TArrayView64<const uint8>(C.Bytes.GetData(),C.Bytes.Num()),*CPath)||!FFileHelper::SaveArrayToFile(TArrayView64<const uint8>(Depth.Bytes.GetData(),Depth.Bytes.Num()),*DPath))return Fail(TEXT("moss finish witness fresh raster write refused"));
+        RoleMID->SetScalarParameterValue(TEXT("StudioWeightDebug"),0.f);if(!RoleMID->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioWeightDebug")),Mode)||Mode!=0.f)return Fail(TEXT("moss finish witness restore refused"));TerrainRoleMID.Reset();
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_TERRAIN_MOSS_FINISH_COMPLETE scene=Offtrail set_frame=%llu request_frame=%llu render_frame=%llu completion_frame=%llu c_format=2 srgb=1 depth_format=13 width=1280 height=720 r_rock=1 g_rock_times_finish=1 b_finish=1 debug_mode=6 restored=1 depth_z=%.12g,%.12g,%.12g,%.12g visual_claim=0 release=0"),TerrainRoleSetFrame,TerrainRoleRequestFrame,Readback.Frame,GFrameCounter,Readback.Z.X,Readback.Z.Y,Readback.Z.Z,Readback.Z.W);
+        Wall.Reset();Game.Reset();Gpu.Reset();PriorFrame=0;PriorWall=0.;Drop=0;GeoFrameWitness.Reset(180);ReviewIndex=3;ReviewAt=Now+.7;StageDeadline=Now+40.;return true;
+    }
+    case 273: // close same-ground true material raster, followed by independent debug
+    case 274:
+    {
+        auto* MID=TerrainRoleMID.Get();auto* Camera=PC->PlayerCameraManager.Get();float Mode=-1.f,Active=-1.f;FString Arm;
+        const bool Debug=ReviewIndex==274;const float Expected=Debug?6.f:0.f;const uint32 Token=Debug?0x48545205u:0x48545204u;
+        const auto Env=Site->SampleEnvironment(Walker->GetActorLocation());
+        if(!TerrainRoleScope||(Region!=0&&Region!=1&&Region!=4)||!MID||!Camera||!Grounded()||!ExplorerCrouch::Lowered(Walker)||!Env.bValid||Env.Water.Valid||!FParse::Value(Args,TEXT("StudioHanamiPreview02RockMossFinish="),Arm)||(Arm!=TEXT("reference")&&Arm!=TEXT("candidate"))||!MID->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioRockMossFinishActive")),Active)||Active!=(Arm==TEXT("candidate")?1.f:0.f)||!MID->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioWeightDebug")),Mode)||Mode!=Expected||FVector::Dist(Camera->GetCameraLocation(),TerrainRawEye)>.25||FMath::RadiansToDegrees(TerrainRawAim.Quaternion().AngularDistance(Camera->GetCameraRotation().Quaternion()))>.1||FMath::Abs(Camera->GetFOVAngle()-TerrainRawFov)>.03)return Fail(TEXT("close moss actual pose/material/dry seat drift"));
+        if(!TerrainRoleRequestFrame){if(GFrameCounter<TerrainRoleSetFrame+4)return true;TerrainRoleRequestFrame=GFrameCounter;if(!Radiance::HanamiTerrainRaw::Request({Token,TerrainRawEye,TerrainRawAim.Vector(),TerrainRawFov}))return Fail(TEXT("close moss queue busy"));return true;}
+        Radiance::HanamiTerrainRaw::FResult Readback;if(!Radiance::HanamiTerrainRaw::Poll(Token,Readback))return true;
+        if(Readback.Frame<TerrainRoleRequestFrame||Readback.Size!=FIntPoint(1280,720)||Readback.Planes.Num()!=5||!FMath::IsFinite(Readback.PreExposure)||Readback.PreExposure<=0.f||FVector::Dist(Readback.Eye,TerrainRawEye)>.25||FVector::DotProduct(Readback.Direction,TerrainRawAim.Vector())<.999998||FMath::Abs(Readback.Fov-TerrainRawFov)>.1)return Fail(TEXT("close moss actual main family refused"));
+        const auto& C=Readback.Planes[2];const auto& Depth=Readback.Planes[4];if(C.Name!=FName(TEXT("GBufferC"))||C.Format!=int32(PF_B8G8R8A8)||!C.SRGB||C.Bytes.Num()!=1280*720*4||Depth.Name!=FName(TEXT("DeviceDepthR32"))||Depth.Format!=int32(PF_R32_FLOAT)||Depth.Bytes.Num()!=1280*720*4)return Fail(TEXT("close moss actual packed format refused"));
+        for(int32 K=0;K<Depth.Bytes.Num();K+=sizeof(float)){float Z=0;FMemory::Memcpy(&Z,Depth.Bytes.GetData()+K,sizeof(float));if(!FMath::IsFinite(Z)||Z<0.f||Z>1.f)return Fail(TEXT("close moss actual depth refused"));}
+        const FString Folder=FPaths::ProjectSavedDir()/TEXT("Screenshots"),Stem=FString::Printf(TEXT("MossClose%s%s"),Names[Region],Debug?TEXT("Role"):TEXT("Raw")),CPath=Folder/(Stem+TEXT("C.bin")),DPath=Folder/(Stem+TEXT("DepthR32.bin"));
+        if(FPaths::FileExists(CPath)||FPaths::FileExists(DPath)||!FFileHelper::SaveArrayToFile(TArrayView64<const uint8>(C.Bytes.GetData(),C.Bytes.Num()),*CPath)||!FFileHelper::SaveArrayToFile(TArrayView64<const uint8>(Depth.Bytes.GetData(),Depth.Bytes.Num()),*DPath))return Fail(TEXT("close moss fresh raster write refused"));
+        if(Debug){MID->SetScalarParameterValue(TEXT("StudioWeightDebug"),0.f);if(!MID->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioWeightDebug")),Mode)||Mode!=0.f)return Fail(TEXT("close moss restore refused"));}
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_TERRAIN_MOSS_CLOSE scene=%s arm=%s debug_mode=%d actual_scalar=%.0f dry=1 crouched=1 set_frame=%llu request_frame=%llu render_frame=%llu completion_frame=%llu c_format=2 srgb=1 depth_format=13 width=1280 height=720 restored=%d depth_z=%.12g,%.12g,%.12g,%.12g eye=%.6f,%.6f,%.6f aim=%.9f,%.9f,%.9f fov=%.6f visual_claim=0 release=0"),Names[Region],*Arm,int32(Expected),Active,TerrainRoleSetFrame,TerrainRoleRequestFrame,Readback.Frame,GFrameCounter,int32(Debug),Readback.Z.X,Readback.Z.Y,Readback.Z.Z,Readback.Z.W,Readback.Eye.X,Readback.Eye.Y,Readback.Eye.Z,Readback.Direction.X,Readback.Direction.Y,Readback.Direction.Z,Readback.Fov);
+        if(!Debug){MID->SetScalarParameterValue(TEXT("StudioWeightDebug"),6.f);TerrainRoleSetFrame=GFrameCounter;TerrainRoleRequestFrame=0;ReviewIndex=274;ReviewAt=Now+.25;StageDeadline=Now+45.;return true;}
+        TerrainRoleMID.Reset();ReviewIndex=5;ReviewAt=Now+.7;StageDeadline=Now+40.;return true;
+    }
+    case 275: // real rendered wide basecolor and depth, followed by two proven role modes
+    case 276:
+    case 277:
+    {
+        auto* MID=TerrainRoleMID.Get();auto* Camera=PC->PlayerCameraManager.Get();float Mode=-1.f;
+        const int32 Expected=ReviewIndex-275;const uint32 Token=0x48545206u+uint32(Expected);
+        if(!TerrainRawScope||!TerrainRoleScope||(Region!=1&&Region!=2)||!MID||!Camera||!Grounded()||!MID->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioWeightDebug")),Mode)||Mode!=float(Expected)||FVector::Dist(Camera->GetCameraLocation(),TerrainRawEye)>.25||FMath::RadiansToDegrees(TerrainRawAim.Quaternion().AngularDistance(Camera->GetCameraRotation().Quaternion()))>.1||FMath::Abs(Camera->GetFOVAngle()-TerrainRawFov)>.03)return Fail(TEXT("wide substrate actual pose/scalar drift"));
+        if(!TerrainRoleRequestFrame){if(GFrameCounter<TerrainRoleSetFrame+4)return true;TerrainRoleRequestFrame=GFrameCounter;if(!Radiance::HanamiTerrainRaw::Request({Token,TerrainRawEye,TerrainRawAim.Vector(),TerrainRawFov}))return Fail(TEXT("wide substrate queue busy"));return true;}
+        Radiance::HanamiTerrainRaw::FResult Readback;if(!Radiance::HanamiTerrainRaw::Poll(Token,Readback))return true;
+        if(Readback.Frame<TerrainRoleRequestFrame||Readback.Size!=FIntPoint(1280,720)||Readback.Planes.Num()!=5||!FMath::IsFinite(Readback.PreExposure)||Readback.PreExposure<=0.f||FVector::Dist(Readback.Eye,TerrainRawEye)>.25||FVector::DotProduct(Readback.Direction,TerrainRawAim.Vector())<.999998||FMath::Abs(Readback.Fov-TerrainRawFov)>.1)return Fail(TEXT("wide substrate actual main family refused"));
+        const auto& C=Readback.Planes[2];const auto& Depth=Readback.Planes[4];if(C.Name!=FName(TEXT("GBufferC"))||C.Format!=int32(PF_B8G8R8A8)||!C.SRGB||C.Bytes.Num()!=1280*720*4||Depth.Name!=FName(TEXT("DeviceDepthR32"))||Depth.Format!=int32(PF_R32_FLOAT)||Depth.Bytes.Num()!=1280*720*4)return Fail(TEXT("wide substrate actual format refused"));
+        for(int32 K=0;K<Depth.Bytes.Num();K+=sizeof(float)){float Z=0;FMemory::Memcpy(&Z,Depth.Bytes.GetData()+K,sizeof(float));if(!FMath::IsFinite(Z)||Z<0.f||Z>1.f)return Fail(TEXT("wide substrate actual depth refused"));}
+        const FString Folder=FPaths::ProjectSavedDir()/TEXT("Screenshots"),Stem=FString::Printf(TEXT("SubstrateWide%sMode%d"),Names[Region],Expected);
+        const auto Save=[&](const auto& P,const TCHAR* Suffix){const FString Path=Folder/(Stem+Suffix+TEXT(".bin"));return !FPaths::FileExists(Path)&&FFileHelper::SaveArrayToFile(TArrayView64<const uint8>(P.Bytes.GetData(),P.Bytes.Num()),*Path);};
+        if(!Save(C,TEXT("C"))||!Save(Depth,TEXT("DepthR32")))return Fail(TEXT("wide substrate fresh raster refused"));
+        if(Expected==0){const auto& A=Readback.Planes[0];const auto& Scene=Readback.Planes[3];if(A.Name!=FName(TEXT("GBufferA"))||A.Format!=int32(PF_A2B10G10R10)||A.Bytes.Num()!=1280*720*4||Scene.Name!=FName(TEXT("SceneColor"))||Scene.Format!=int32(PF_FloatRGBA)||Scene.Bytes.Num()!=1280*720*8||!Save(A,TEXT("A"))||!Save(Scene,TEXT("SceneColor")))return Fail(TEXT("wide substrate native geometry normal/lighting refused"));}
+        for(int32 Row=0;Row<4;++Row)for(int32 Col=0;Col<4;++Col)if(!FMath::IsFinite(Readback.ClipToWorld.M[Row][Col]))return Fail(TEXT("wide substrate projection nonfinite"));
+        if(Readback.ViewOrigin.ContainsNaN()||!FMath::IsFinite(Readback.Jitter.X)||!FMath::IsFinite(Readback.Jitter.Y))return Fail(TEXT("wide substrate origin or jitter nonfinite"));
+        for(int32 Row=0;Row<4;++Row)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SUBSTRATE_WIDE_PROJECTION_ROW scene=%s mode=%d frame=%llu row=%d m=%.17g,%.17g,%.17g,%.17g"),Names[Region],Expected,Readback.Frame,Row,Readback.ClipToWorld.M[Row][0],Readback.ClipToWorld.M[Row][1],Readback.ClipToWorld.M[Row][2],Readback.ClipToWorld.M[Row][3]);
+        if(Expected==2){MID->SetScalarParameterValue(TEXT("StudioWeightDebug"),0.f);if(!MID->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioWeightDebug")),Mode)||Mode!=0.f)return Fail(TEXT("wide substrate scalar restore refused"));}
+        // Current graph mode1=(soil,moss litter,leaf), mode2=(needle,rock,green moss);
+        // mode3/4 are unreachable behind historical >1.5 catch-all. Never claim them.
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SUBSTRATE_WIDE scene=%s mode=%d request_frame=%llu render_frame=%llu completion_frame=%llu c_format=2 srgb=1 depth_format=13 width=1280 height=720 pre=%.9g depth_z=%.12g,%.12g,%.12g,%.12g eye=%.6f,%.6f,%.6f aim=%.9f,%.9f,%.9f fov=%.6f restored=%d mode1_soil_litter_leaf=1 mode2_needle_rock_moss=1 visual_claim=0 release=0"),Names[Region],Expected,TerrainRoleRequestFrame,Readback.Frame,GFrameCounter,Readback.PreExposure,Readback.Z.X,Readback.Z.Y,Readback.Z.Z,Readback.Z.W,Readback.Eye.X,Readback.Eye.Y,Readback.Eye.Z,Readback.Direction.X,Readback.Direction.Y,Readback.Direction.Z,Readback.Fov,int32(Expected==2));
+        if(Expected<2){MID->SetScalarParameterValue(TEXT("StudioWeightDebug"),float(Expected+1));TerrainRoleSetFrame=GFrameCounter;TerrainRoleRequestFrame=0;++ReviewIndex;ReviewAt=Now+.25;StageDeadline=Now+45.;return true;}
+        TerrainRoleMID.Reset();Wall.Reset();Game.Reset();Gpu.Reset();PriorFrame=0;PriorWall=0.;Drop=0;GeoFrameWitness.Reset(180);ReviewIndex=3;ReviewAt=Now+.7;StageDeadline=Now+40.;return true;
+    }
     case 260:
     {
         auto* View=PC->PlayerCameraManager.Get();auto* MID=FindSequenceMaterial();
@@ -2771,40 +3203,29 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         FPlatformMisc::RequestExit(false);return false;
     case 3:
     {
-        // Sample actual engine-frame cadence, not display refresh or timer
-        // frequency. Skip nonconsecutive samples instead of inventing time.
-        const uint64 Frame=GFrameCounter;
-        if(Frame==PriorFrame)return true;
-        if(PriorFrame&&Frame==PriorFrame+1&&Now>PriorWall){
-            Wall.Add((Now-PriorWall)*1000.);
-            Game.Add(FApp::GetDeltaTime()*1000.);
-            const uint32 Cycle=GDynamicRHI?RHIGetGPUFrameCycles(0):0;
-            if(Cycle)Gpu.Add(FPlatformTime::ToMilliseconds(Cycle));
-        }else if(PriorFrame)++Drop;
-        PriorFrame=Frame;PriorWall=Now;
-        if(Wall.Num()<180)return true;
-        Wall.Sort();Game.Sort();Gpu.Sort();double Sum=0.,Tail=0.;
-        for(double M:Wall)Sum+=M;const int32 Count=Wall.Num(),TailCount=FMath::Max(1,FMath::CeilToInt(Count*.01));
-        for(int32 I=Count-TailCount;I<Count;++I)Tail+=Wall[I];
-        FTextureMemoryStats Mem;if(GDynamicRHI)RHIGetTextureMemoryStats(Mem);
-        const auto Host=FPlatformMemory::GetStats();
-        UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_PERF scene=%s frames=%d skipped=%d wall_fps=%.3f one_percent_low_fps=%.3f p95_ms=%.3f p99_ms=%.3f engine_dt_p50_ms=%.3f gpu_cycle_ms_p50=%.3f gpu_samples=%d process_ram_bytes=%llu available_ram_bytes=%llu texture_stream_bytes=%llu texture_nonstream_bytes=%llu dedicated_bytes=%lld graphics_budget_bytes=%lld"),
-            Names[Region],Count,Drop,1000.*Count/Sum,1000.*TailCount/Tail,Wall[Count*95/100],Wall[Count*99/100],Game[Game.Num()/2],Gpu.IsEmpty()?-1.:Gpu[Gpu.Num()/2],Gpu.Num(),
-            static_cast<unsigned long long>(Host.UsedPhysical),static_cast<unsigned long long>(Host.AvailablePhysical),
-            static_cast<unsigned long long>(Mem.StreamingMemorySize),static_cast<unsigned long long>(Mem.NonStreamingMemorySize),static_cast<long long>(Mem.DedicatedVideoMemory),static_cast<long long>(Mem.TotalGraphicsMemory));
-        Wall.Reset();Game.Reset();Gpu.Reset();PriorFrame=0;PriorWall=0.;Drop=0;
+        if(!StudioCoverageSampleFrame(Names[Region],Now,GeoFrameWitnessScope,Wall,Gpu,Game,PriorFrame,PriorWall,Drop,GeoFrameWitness,GeoWideRequestFrame,GeoWideRequestWall))return true;
         Tap(EKeys::C);PC->SetControlRotation(FRotator(-58,Anchor.LookYaw,0));Next(1.);break;
     }
     case 4:
+    {
         if(!ExplorerCrouch::Lowered(Walker)||!IsCaptureReady(TEXT("Ground")))return true;
         if(!Site->SampleEnvironment(Walker->GetActorLocation()).bValid)return Fail(TEXT("close ground contact unavailable"));
         UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_GROUND scene=%s crouch=1 camera_world_cm=%s"),Names[Region],*CameraPose().ToCompactString());
         if(MatchedMaterial)MatchedLowHalf=Walker->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
         if(SlopeSequenceRequested&&Region==3)return StartSlopeSequence(TEXT("Ground"),5);
         Shot(TEXT("Ground"));
+        FString CloseMossArm;
+        if(TerrainRoleScope&&(Region==0||Region==1||Region==4)&&FParse::Value(Args,TEXT("StudioHanamiPreview02RockMossFinish="),CloseMossArm)){
+            TInlineComponentArray<UGenesisTerrain*> Roles(Site);UMaterialInstanceDynamic* CloseMID=nullptr;
+            for(auto* Terrain:Roles){if(!IsValid(Terrain)||Terrain->GetOwner()!=Site||!Terrain->IsRegistered()||Terrain->GetNumSections()!=1)continue;auto* M=Cast<UMaterialInstanceDynamic>(Terrain->GetMaterial(0));if(!M||!M->GetMaterial()||M->GetMaterial()->GetPathName()!=TEXT("/Game/Foundry/StudioTerrain/HanamiRockMossFinish/M_HanamiRockMossFinish.M_HanamiRockMossFinish"))continue;if(CloseMID)return Fail(TEXT("ambiguous close moss material"));CloseMID=M;}
+            auto* Camera=PC->PlayerCameraManager.Get();float Mode=-1.f,Active=-1.f;const auto Env=Site->SampleEnvironment(Walker->GetActorLocation());
+            if(!Camera||!CloseMID||!Grounded()||!ExplorerCrouch::Lowered(Walker)||!Env.bValid||Env.Water.Valid||(CloseMossArm!=TEXT("reference")&&CloseMossArm!=TEXT("candidate"))||!CloseMID->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioWeightDebug")),Mode)||Mode!=0.f||!CloseMID->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioRockMossFinishActive")),Active)||Active!=(CloseMossArm==TEXT("candidate")?1.f:0.f))return Fail(TEXT("actual close moss dry seat/material refused"));
+            TerrainRoleMID=CloseMID;TerrainRawEye=Camera->GetCameraLocation();TerrainRawAim=Camera->GetCameraRotation();TerrainRawFov=Camera->GetFOVAngle();TerrainRoleSetFrame=GFrameCounter;TerrainRoleRequestFrame=0;ReviewIndex=273;ReviewAt=Now+.25;StageDeadline=Now+45.;return true;
+        }
         if(HabitatOptics){ReviewIndex=262;ReviewAt=Now+.7;StageDeadline=Now+30.;return true;}
         if(Region==3&&FParse::Param(Args,TEXT("StudioTileableRockWitness"))){ReviewIndex=261;ReviewAt=Now+.7;StageDeadline=Now+30.;return true;}
         Next(.7);break;
+    }
     case 262:
         if(!HabitatOptics||!HabitatPending.IsEmpty()||HabitatCompleted!=2*(Region+1)||!Grounded()||!ExplorerCrouch::Lowered(Walker))return Fail(TEXT("actual habitat optics completion refused"));
         if(Region==2){
@@ -2934,6 +3355,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     default:return Fail(TEXT("unexpected coverage state"));
     }
     return true;
+    });
 }
 #elif WITH_EDITOR
 bool AWayfinderHUD::StudioCoverageStep(float){return false;}

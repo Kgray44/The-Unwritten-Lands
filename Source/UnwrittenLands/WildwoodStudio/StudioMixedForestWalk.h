@@ -16,20 +16,21 @@ inline double Distance(Point a,Point b){return std::hypot(a.X-b.X,a.Y-b.Y);}
 struct Habitat {bool Dry=false;double Height=0.,Canopy=0.,Exposure=0.;};
 struct Route {std::vector<Point> Points;double Length=0.;unsigned OakStations=0;bool Valid()const{return Points.size()>2&&Length>=200.&&Length<=300.&&OakStations>0;}};
 struct Diagnostics {unsigned DryNodes=0,OakStarts=0,Components=0,LargestComponent=0,Attempts=0,NoPath=0,Found=0,EdgeTests=0,EdgeRejected=0;double LongestGeodesicM=0.;int GridStepM=0;};
-template<int Grid,int Step,class Sample,class Edge,class OakNear>
-std::vector<Route> PlanGrid(const Sample& sample,const Edge& edge,const OakNear& oakNear,Diagnostics& d)
+struct NoCancel {constexpr bool operator()()const{return false;}};
+template<int Grid,int Step,class Sample,class Edge,class OakNear,class Cancel=NoCancel>
+std::vector<Route> PlanGrid(const Sample& sample,const Edge& edge,const OakNear& oakNear,Diagnostics& d,const Cancel& cancel={})
 {
     const auto Index=[](int x,int y){return y*Grid+x;};
     const auto Location=[](int i){return Point{double((i%Grid-Grid/2)*Step),double((i/Grid-Grid/2)*Step)};};
     const auto Inside=[](int x,int y){return x>=0&&y>=0&&x<Grid&&y<Grid;};
     d.GridStepM=Step;
     std::vector<Habitat> Habitats(Grid*Grid);
-    for(int i=0;i<Grid*Grid;++i){Habitats[i]=sample(Location(i));d.DryNodes+=unsigned(Habitats[i].Dry);}
+    for(int i=0;i<Grid*Grid;++i){if(cancel())return {};Habitats[i]=sample(Location(i));d.DryNodes+=unsigned(Habitats[i].Dry);}
     // Every dry Oak anchor is considered, not merely a directional 216m endpoint.
     std::vector<int> Anchors;
     constexpr int Margin=Step==8?2:4;
     for(int y=Margin;y<Grid-Margin;++y)for(int x=Margin;x<Grid-Margin;++x){
-        const int a=Index(x,y);if(!Habitats[a].Dry||Habitats[a].Canopy<.38||!oakNear(Location(a)))continue;
+        if(cancel())return {};const int a=Index(x,y);if(!Habitats[a].Dry||Habitats[a].Canopy<.38||!oakNear(Location(a)))continue;
         Anchors.push_back(a);
     }
     d.OakStarts=unsigned(Anchors.size());
@@ -49,9 +50,9 @@ std::vector<Route> PlanGrid(const Sample& sample,const Edge& edge,const OakNear&
     std::vector<int> Component(Grid*Grid,-1);
     std::vector<std::vector<int>> Groups;
     for(int start:Anchors){
-        if(Component[start]>=0)continue;
+        if(cancel())return {};if(Component[start]>=0)continue;
         const int id=int(Groups.size());Groups.push_back({start});auto& nodes=Groups.back();Component[start]=id;
-        for(std::size_t cursor=0;cursor<nodes.size();++cursor)Adjacent(nodes[cursor],[&](int next){if(Component[next]<0){Component[next]=id;nodes.push_back(next);}});
+        for(std::size_t cursor=0;cursor<nodes.size();++cursor){if(cancel())return {};Adjacent(nodes[cursor],[&](int next){if(Component[next]<0){Component[next]=id;nodes.push_back(next);}});}
         d.LargestComponent=std::max(d.LargestComponent,unsigned(nodes.size()));
     }
     d.Components=unsigned(Groups.size());
@@ -74,6 +75,7 @@ std::vector<Route> PlanGrid(const Sample& sample,const Edge& edge,const OakNear&
         Best.push_back({std::move(r),score,start});
     };
     for(int start:Anchors){
+        if(cancel())return {};
         ++d.Attempts;
         const auto& nodes=Groups[Component[start]];
         if(nodes.size()<std::size_t(std::ceil(200./(Step*std::sqrt(2.))))+1){++d.NoPath;continue;}
@@ -83,6 +85,7 @@ std::vector<Route> PlanGrid(const Sample& sample,const Edge& edge,const OakNear&
         cost[start]=0.;open.push({0.,start});
         int goal=-1;double score=-1.;
         while(!open.empty()){
+            if(cancel())return {};
             const auto [rank,i]=open.top();open.pop();if(rank>cost[i]+1.e-7)continue;
             d.LongestGeodesicM=std::max(d.LongestGeodesicM,rank);
             if(rank>=205.&&rank<=290.){
@@ -105,6 +108,7 @@ std::vector<Route> PlanGrid(const Sample& sample,const Edge& edge,const OakNear&
         visited[start]=1;std::vector<Frame> stack;stack.push_back(MakeFrame(start,0.));
         bool found=false;
         while(!stack.empty()){
+            if(cancel())return {};
             auto& top=stack.back();
             if(top.Length>=205.){
                 std::vector<int> path;for(const auto& f:stack)path.push_back(f.Node);
@@ -120,14 +124,14 @@ std::vector<Route> PlanGrid(const Sample& sample,const Edge& edge,const OakNear&
     std::vector<Route> Out;for(auto& c:Best){if(Out.size()==4)break;Out.push_back(std::move(c.Path));}
     d.Found=unsigned(Out.size());return Out;
 }
-template<class Sample,class Edge,class OakNear>
-std::vector<Route> Plan(const Sample& sample,const Edge& edge,const OakNear& oakNear,Diagnostics* coarse=nullptr,Diagnostics* fine=nullptr)
+template<class Sample,class Edge,class OakNear,class Cancel=NoCancel>
+std::vector<Route> Plan(const Sample& sample,const Edge& edge,const OakNear& oakNear,Diagnostics* coarse=nullptr,Diagnostics* fine=nullptr,const Cancel& cancel={})
 {
-    Diagnostics a,b;auto out=PlanGrid<55,8>(sample,edge,oakNear,a);
+    Diagnostics a,b;auto out=PlanGrid<55,8>(sample,edge,oakNear,a,cancel);
     // Dense forest can have certified narrow corridors between 8m nodes.
     // Try the same actual terrain/obstacle predicate at 4m; never shrink the
     // capsule or wet/slope constraints, nor the 200â€“300m travel requirement.
-    if(out.empty())out=PlanGrid<109,4>(sample,edge,oakNear,b);
+    if(out.empty()&&!cancel())out=PlanGrid<109,4>(sample,edge,oakNear,b,cancel);
     if(coarse)*coarse=a;if(fine)*fine=b;return out;
 }
 }

@@ -1,6 +1,7 @@
 #pragma once
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "StudioWaveActionRender.h"
+#include "StudioMappedWaveNative.h"
 #include "Engine/Texture2D.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "RenderCommandFence.h"
@@ -18,7 +19,7 @@
 #define STUDIO_WAVE_ACTION_GPU_PIN 0
 #endif
 namespace WildwoodStudio::WaveActionGpuNative {
-inline bool Requested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioWaveActionGpuTrial"));}
+inline bool Requested(){return MappedWaveNative::Requested()||FParse::Param(FCommandLine::Get(),TEXT("StudioWaveActionGpuTrial"));}
 inline bool VerifyMaterial(){
 #if STUDIO_WAVE_ACTION_GPU_PIN
     if(!WaveActionGpuPrivate::Approved)return false;

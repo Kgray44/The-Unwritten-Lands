@@ -190,7 +190,14 @@ template<class Sample> std::optional<Map::Recipe> AuthorRosewaterRootedSignature
         auto& Q=R.Regions[I];const auto Id=Q.Definition.RegionId;
         if(Id!=0x48410112u&&Id!=0x48410208u&&Id!=0x48410309u&&Id!=0x48410117u)continue;
         const auto Initial=L.Local(Q.X,Q.Y);double Best=-1.e9;Point Chosen{};
-        for(double DX:{-24.,-12.,0.,12.,24.})for(double DY:{-24.,-12.,0.,12.,24.}){
+        // The continuous dry valley changes real dry support outside the immutable
+        // wet bed. Retain the historical five-by-five search exactly for the
+        // reference. The experimental valley may search two bounded outer rings
+        // only when that same original district has no admissible rooted core.
+        const auto Search=[&](int Extent,int Inner){
+        for(int IX=-Extent;IX<=Extent;++IX)for(int IY=-Extent;IY<=Extent;++IY){
+            if(Inner>=0&&std::max(std::abs(IX),std::abs(IY))<=Inner)continue;
+            const double DX=12.*IX,DY=12.*IY;
             const double X=Initial.X+DX,Y=Initial.Y+DY;
             if((Id==0x48410112u&&X>=L.LakeX)||(Id==0x48410208u&&X<=L.LakeX)||(Id==0x48410309u&&Y<=0.)||(Id==0x48410117u&&Y>=0.))continue;
             const auto P=L.World(X,Y);const auto H=Surface(P.X,P.Y);if(!H.Valid||H.Wet||H.Channel||H.Pond||H.WaterDepthM>.001||H.Slope>.60)continue;
@@ -204,8 +211,14 @@ template<class Sample> std::optional<Map::Recipe> AuthorRosewaterRootedSignature
                 if(Ring)Score+=.5+.5*(1.-S.RockPotential);
             }
             Score=Count?Score/double(Count)-.0003*std::hypot(DX,DY):-1.;
+            // An experimental search must preserve the same >=62 m core
+            // catchment and island exclusion as the final legacy assertion.
+            if(Terrain.ContinuousDryValley&&std::min(Q.OuterM*.82,std::hypot(P.X-A.IslandCrown.X,P.Y-A.IslandCrown.Y)-18.)<62.)continue;
             if(Score>Best){Best=Score;Chosen={P.X,P.Y,H.HeightM};}
-        }
+        }};
+        Search(2,-1);
+        if(Terrain.ContinuousDryValley&&Best<=0.)Search(5,2);
+        if(Terrain.ContinuousDryValley&&Best<=0.)Search(8,5);
         if(Best<=0.)return {};
         // A bounded smaller catchment, with complete regional falloff. The
         // independent dual-seed fixture must still prove area & groves.

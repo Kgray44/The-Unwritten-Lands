@@ -22,6 +22,7 @@
 #include "../WildwoodStudio/StudioLightingStudy.h"
 #include "ForestSampler.h"
 #include "HanamiPrimaryDepthRender.h"
+#include "HanamiTerrainRawRender.h"
 #include "../WildwoodStudio/StudioHanamiCanonicalTransport.h"
 #include "../WildwoodStudio/StudioHanamiPreview02Native.h"
 
@@ -95,6 +96,8 @@ class FDeviceRaster final : public FSceneViewExtensionBase
 #if WITH_EDITOR
     // Render-thread only, submitted by value before corresponding family.
     HanamiDepth::FPrimaryDepthQueue HanamiDepthQueue;
+    HanamiTerrainRaw::FQueue TerrainRawQueue;
+    uint64 TerrainRawFrame=0;const FSceneInterface* TerrainRawScene=nullptr;const FRenderTarget* TerrainRawTarget=nullptr;
     uint64 TransportFrame=0,TransportLastSample=0,TransportStart=0;
     uint32 TransportEpoch=0;bool TransportReset=false;bool CanonicalTransportFrame=false;
     const FSceneInterface* TransportScene=nullptr;
@@ -124,6 +127,12 @@ public:
     {
 #if WITH_EDITOR
         auto* Client=LocalViewport();
+        if(Client&&Client->GetWorld()&&WildwoodStudio::HanamiPreview02RichVisual()&&
+            WildwoodStudio::HanamiPreview02GroupPhase()==WildwoodStudio::HanamiPreview02::GroupPhase::Geography&&
+            FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02TerrainRaw"))&&Family.bIsMainViewFamily&&Family.Views.Num()==1&&
+            Family.Scene==Client->GetWorld()->Scene&&Family.RenderTarget==Client->Viewport&&Family.Views[0]&&Family.Views[0]->bIsGameView&&!Family.Views[0]->bIsSceneCapture){
+            ENQUEUE_RENDER_COMMAND(SubmitTerrainRawFamily)([this,Frame=Family.FrameCounter,Scene=Family.Scene,Target=Family.RenderTarget](FRHICommandListImmediate&){TerrainRawFrame=Frame;TerrainRawScene=Scene;TerrainRawTarget=Target;});
+        }
         WildwoodStudio::FStudioTransportIdentity Identity;
         if(!Client||!Client->GetWorld()||!WildwoodStudio::ConfigureLightTransport(*Client->GetWorld(),Family,&Identity))return;
         const auto* PC=Client->GetWorld()->GetFirstPlayerController();
@@ -149,6 +158,7 @@ public:
 #endif
         bool StudioTransport=false;
 #if WITH_EDITOR
+        if(TerrainRawFrame==V.Family->FrameCounter&&TerrainRawScene==V.Family->Scene&&TerrainRawTarget==V.Family->RenderTarget)TerrainRawQueue.Observe(Graph,V);
         StudioTransport=MatchesTransport(*V.Family);
         if(StudioTransport&&CanonicalTransportFrame&&V.Family->ExposureSettings.bFixed&&
            FMath::IsNearlyEqual(V.Family->ExposureSettings.FixedEV100,WildwoodStudio::HanamiPreview02ReferenceEV(),.00001f)&&!V.Family->EngineShowFlags.VisualizeBuffer)
@@ -203,6 +213,23 @@ public:
                 Reference(Graph,*Family.RenderTarget,Values);
             // Reuse the eye-adaptation history. No synchronous GPU readback.
             if (View->State) Next.Luminance=View->GetLastAverageSceneLuminance();
+#if WITH_EDITOR
+            // Same main Lit renderer state used by UE5.9 cached-lighting warning.
+            // Log cumulative actual range each 24 frames and every violation;
+            // no scene/lens adjustment or suppression. Cold and settled distinct.
+            static bool CacheWasActive=false;static uint64 CacheFrames=0,CacheUnsafe=0;static float CacheMin=0.f,CacheMax=0.f;
+            if(WildwoodStudio::HanamiCalibratedCacheExposureActive()&&View->State&&Family.EngineShowFlags.Lighting&&Family.EngineShowFlags.LumenGlobalIllumination){
+                const auto* Data=IConsoleManager::Get().FindTConsoleVariableDataFloat(TEXT("r.EyeAdaptation.CachedLightingPreExposure"));
+                const float CacheEV=Data?FMath::Clamp(Data->GetValueOnRenderThread(),-16.f,16.f):0.f;
+                const float Pre=View->State->GetPreExposure();const bool Finite=FMath::IsFinite(Pre)&&Pre>0.f;
+                const float ExposureEV=Finite?FMath::Log2(1.f/Pre):0.f;const float Low=CacheEV-12.f,High=CacheEV+8.f;
+                const bool Safe=Data&&Finite&&FMath::IsNearlyEqual(CacheEV,8.f,.0001f)&&ExposureEV>=Low&&ExposureEV<=High;
+                if(!CacheWasActive){CacheFrames=CacheUnsafe=0;CacheMin=CacheMax=ExposureEV;CacheWasActive=true;}
+                ++CacheFrames;if(!Safe)++CacheUnsafe;CacheMin=FMath::Min(CacheMin,ExposureEV);CacheMax=FMath::Max(CacheMax,ExposureEV);
+                if(CacheFrames==1||Family.FrameCounter%24==1||!Safe)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_CACHED_LIGHTING_RENDER frame=%llu cvar_render_ev=%.6f pre=%.9g exposure_ev=%.6f safe_min=%.6f safe_max=%.6f safe=%d count=%llu unsafe_count=%llu observed_min=%.6f observed_max=%.6f actual_main_view=1 physical_cache_scale_only=1 release=0"),Family.FrameCounter,CacheEV,Pre,ExposureEV,Low,High,int32(Safe),CacheFrames,CacheUnsafe,CacheMin,CacheMax);
+            }else CacheWasActive=false;
+#endif
+
             Next.Forest=Meter.Get(*View);
 #if WITH_EDITOR
             if(MatchesTransport(Family)&&View->State)

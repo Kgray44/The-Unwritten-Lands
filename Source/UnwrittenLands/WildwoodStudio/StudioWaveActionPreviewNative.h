@@ -7,10 +7,11 @@
 #include "StudioSurfaceWindNative.h"
 #include "Misc/Crc.h"
 namespace WildwoodStudio::WaveActionPreviewNative {
-inline bool Requested(){static const bool Enabled=FParse::Param(FCommandLine::Get(),TEXT("StudioWaveActionPreview"));return Enabled;}
-inline bool LinearSeedRequested(){static const bool Enabled=FParse::Param(FCommandLine::Get(),TEXT("StudioWaveActionLinearSeed"));return Enabled;}
+inline bool Requested(){static const bool Enabled=FParse::Param(FCommandLine::Get(),TEXT("StudioWaveActionPreview"));return MappedWaveNative::Requested()||Enabled;}
+inline bool LinearSeedRequested(){static const bool Enabled=FParse::Param(FCommandLine::Get(),TEXT("StudioWaveActionLinearSeed"));return MappedWaveNative::Requested()||Enabled;}
 inline bool Scope(const AIsland& Isle){
     if(!Requested()||!Isle.StudioWorld||!Isle.HasAuthority()||!SurfaceWind::DetailScope(Isle))return false;
+    if(MappedWaveNative::Scope(Isle.GetWorld(),Isle.HasAuthority()))return MappedWaveNative::Prepared(Isle.GetWorld());
     const TCHAR* Args=FCommandLine::Get();FString Profile;
     if(!FParse::Param(Args,TEXT("WildwoodStudioWaterPixelFootprintTrial"))||
        !FParse::Value(Args,TEXT("UserDir="),Profile))return false;
@@ -40,6 +41,7 @@ public:
     bool ReadbackGpu(const UMaterialInstanceDynamic& MID,double Now,const FString& Stage)const{return GPU.Readback(MID,Now,Stage);}
     void Observe(const AIsland& Isle,const SurfaceWind::Field& Air){
         if(!Requested()||bHeld)return;
+        if(MappedWaveNative::Scope(Isle.GetWorld(),Isle.HasAuthority())&&!MappedWaveNative::State.Enabled)return;
         if(!Scope(Isle)||!Air.Valid){Hold(Air.Seconds,TEXT("scope_or_owner"));return;}
         const double Began=FPlatformTime::Seconds();
         const auto Hydro=[&](double X,double Y)->WaveAction::Hydro{
@@ -64,11 +66,14 @@ public:
             return {};
         };
         if(!bStarted){
-            const auto D=WaveAction::BuildDomain(Air.Id.World,Air.Id.Terrain,11,12.,0.,2.,Hydro);
+            const bool Mapped=MappedWaveNative::Scope(Isle.GetWorld(),Isle.HasAuthority());
+            const double DomainX=Mapped?MappedWaveNative::State.Origin.X*.01:12.,DomainY=Mapped?MappedWaveNative::State.Origin.Y*.01:0.;
+            const auto D=WaveAction::BuildDomain(Air.Id.World,Air.Id.Terrain,11,DomainX,DomainY,2.,Hydro);
             if(!D){Hold(Air.Seconds,TEXT("hydraulic_domain"));return;}
             const auto Snap=WaveAction::FromOwner(*D,Air,C,Hydro,Seed);
             if(!Snap||!Study.Begin(*D,*Snap,Mode,FParse::Param(FCommandLine::Get(),TEXT("StudioWaveActionCPUStudy"))||WaveActionGpuNative::Requested())){Hold(Air.Seconds,TEXT("prior_or_shared_owner"));return;}
             bStarted=true;
+            if(Mapped)MappedWaveNative::State.FirstAtlas=Air.Seconds;
             UE_LOG(LogTemp,Display,TEXT("STUDIO_WAVE_ACTION_PREVIEW_BEGIN seconds=%.6f side=11 spacing_m=2 prior=phillips_hwang_equilibrium_fetch initial_theoretical=1 measured_inland=0 seed_source=%d current_solved=0 renderer_bound=0"),Air.Seconds,int32(LinearSeedRequested()));
         }else{
             const auto Snap=WaveAction::FromOwner(Study.Geometry(),Air,C,Hydro,Seed);

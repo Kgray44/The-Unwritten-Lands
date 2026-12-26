@@ -218,6 +218,24 @@ unsigned AppendDuffBeds(std::uint64_t seed,int tx,int ty,const Sample& sample,co
     }
     return added;
 }
+// Pure preparation used by both ordinary synchronous and immutable worker paths.
+struct PreparedLitter
+{
+    std::vector<Litter> Items;
+    DriftPlan Drift;
+    std::size_t OrdinaryPlanned=0;
+    unsigned DuffPlanned=0;
+};
+template<class Sample,class Clear,class DuffClear>
+PreparedLitter PrepareLitter(std::uint64_t seed,int tx,int ty,bool drifts,bool duff,bool broadleaf,const Sample& query,const Clear& clear,const std::vector<DriftShelter>& shelters,const DuffClear& clearDuff)
+{
+    PreparedLitter result;
+    result.Items=Plan(seed,tx,ty,query,clear);
+    result.Drift=drifts?AppendDrifts(seed,tx,ty,query,clear,shelters,result.Items):DriftPlan{};
+    result.OrdinaryPlanned=result.Items.size();
+    result.DuffPlanned=duff?AppendDuffBeds(seed,tx,ty,query,clearDuff,result.Items,broadleaf):0;
+    return result;
+}
 // Surface litter dries by direct exposure; underlying habitat moisture is
 // not the same quantity as water on a twig. Actual recent surface wetness and
 // rain remain the dominant adhesion/brittleness drivers; deeper moist soil

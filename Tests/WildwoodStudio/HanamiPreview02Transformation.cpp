@@ -1,5 +1,13 @@
 #include "../../Source/UnwrittenLands/WildwoodStudio/StudioHanamiPreview02Contract.h"
 using namespace WildwoodStudio::HanamiPreview02;
+static_assert(AdmitLandscape(LandscapeArm::Reference,GroundGuildCandidate,true,true,true,true,true,false,true));
+static_assert(AdmitLandscape(LandscapeArm::Candidate,GroundGuildCandidate,true,true,true,true,true,true,true));
+static_assert(!AdmitLandscape(LandscapeArm::Candidate,GroundGuildCandidate,true,true,true,true,true,false,true));
+static_assert(!AdmitLandscape(LandscapeArm::Reference,GroundGuildCandidate,true,true,true,true,true,true,true));
+static_assert(!AdmitLandscape(LandscapeArm::Candidate,GroundGuildCandidate,true,true,true,false,true,true,true));
+static_assert(!AdmitLandscape(LandscapeArm::Candidate,Transformation,true,true,true,true,true,true,true));
+static_assert(!AdmitLandscape(LandscapeArm::Candidate,GroundGuildCandidate,false,true,true,true,true,true,true));
+static_assert(!AdmitLandscape(LandscapeArm::Candidate,GroundGuildCandidate,true,true,true,true,true,true,false));
 static_assert(AdmitWorldComposite(WorldCompositeArm::Reference,Transformation,true,true,true,true));
 static_assert(AdmitWorldComposite(WorldCompositeArm::Candidate,GroundGuildCandidate,true,true,true,true));
 static_assert(!AdmitWorldComposite(WorldCompositeArm::Candidate,GroundGuildCandidate,true,true,false,true));

@@ -38,14 +38,37 @@ void SWayfinderMenu::ComposeSpread(bool Valleys)
         Caption->AddSlot().AutoWidth().VAlign(VAlign_Center)
             [ SNew(SBox).WidthOverride(20)[ SAssignNew(Markers[I],STextBlock)
                 .Font(Type("Regular",9)).ColorAndOpacity(Ink.Brass) ] ];
+        if (Plate || Bank)
+        {
+            // Destinations are a title + secondary descriptor, not two
+            // competing text widths. Never shrink a long valley name to
+            // fit the descriptor; wrap it while retaining readable type.
+            Caption->AddSlot().VAlign(VAlign_Center).HAlign(HAlign_Fill)
+            [
+                SNew(SVerticalBox)
+                +SVerticalBox::Slot().AutoHeight()
+                    [ SAssignNew(Names[I],STextBlock)
+                        .Font(Type("Bold",FMath::Max(15,FMath::RoundToInt(Size*TextScale))))
+                        .ColorAndOpacity(Row.Execute ? Ink.Ivory : Ink.Mist)
+                        .Text(FText::FromString(Row.Label)).AutoWrapText(true)
+                        .ToolTipText(FText::FromString(Row.Label)) ]
+                +SVerticalBox::Slot().AutoHeight().Padding(0,2,0,0)
+                    [ SNew(STextBlock).Font(Type("Regular",FMath::Max(11,FMath::RoundToInt(11*TextScale))))
+                        .ColorAndOpacity(Ink.Mist).Text(FText::FromString(Row.Value)).AutoWrapText(true)
+                        .ToolTipText(FText::FromString(Row.Value)) ]
+            ];
+        }
+        else
+        {
         Caption->AddSlot().VAlign(VAlign_Center)
             [ SNew(SScaleBox).HAlign(HAlign_Left).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
-                [ SAssignNew(Names[I],STextBlock).Font(Type(Hero || Bench || Plate || Bank ? "Bold" : "Regular",FMath::RoundToInt(Size*TextScale)))
+                [ SAssignNew(Names[I],STextBlock).Font(Type(Hero || Bench ? "Bold" : "Regular",FMath::RoundToInt(Size*TextScale)))
                     .ColorAndOpacity(Row.Execute ? Ink.Ivory : Ink.Mist)
                     .Text(FText::FromString(Row.Label)) ] ];
-        if (Plate || Bench || Bank || !Row.Execute)
+        if (Bench || !Row.Execute)
             Caption->AddSlot().AutoWidth().Padding(8,0,0,0).VAlign(VAlign_Center)
                 [ Label(Bench ? FString(TEXT("BUILD")) : Row.Value,"Regular",10,Bench ? Ink.Brass : Ink.Mist,Bench ? 100 : 0) ];
+        }
         const auto Stack=SNew(SOverlay);
         if (Plate)
         {
@@ -97,7 +120,7 @@ void SWayfinderMenu::ComposeSpread(bool Valleys)
             auto Alternatives=SNew(SHorizontalBox);
             for (int I=10;I<Rows.Num();++I)
                 Alternatives->AddSlot().FillWidth(1.f).Padding(4,5,4,0)
-                    [ SNew(SBox).HeightOverride(46)[ Button(I) ] ];
+                    [ SNew(SBox).HeightOverride(72)[ Button(I) ] ];
             Body->AddSlot().AutoHeight()[ Alternatives ];
         }
         Body->AddSlot().AutoHeight().Padding(4,10,0,5)

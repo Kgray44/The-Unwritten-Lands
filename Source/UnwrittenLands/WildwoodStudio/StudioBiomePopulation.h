@@ -1,6 +1,7 @@
 #pragma once
 #include "StudioBiomeRecipe.h"
 #include "ForestArt.h"
+#include "HanamiWoodlandMap.h"
 
 namespace WildwoodStudio::BiomePopulation
 {
@@ -9,21 +10,22 @@ namespace WildwoodStudio::BiomePopulation
 class Frozen
 {
     std::optional<BiomeRecipe::Recipe> Data;
-    std::uint64_t Key=0,MapSeedKey=0;
+    std::uint64_t Key=0,MapSeedKey=0,BaseKey=0;
     std::uint32_t AdmittedSignature=0;
-    bool RootedCompetition=false;
+    bool RootedCompetition=false,WoodlandExpansion=false;
 public:
-    bool Begin(const BiomeRecipe::Recipe& In,const TerrainRecipe& Terrain,std::uint32_t SignatureLineage=0,bool ExplicitRootedCompetition=false){
+    bool Begin(const BiomeRecipe::Recipe& In,const TerrainRecipe& Terrain,std::uint32_t SignatureLineage=0,bool ExplicitRootedCompetition=false,bool ExplicitWoodlandExpansion=false){
         if(Data||(SignatureLineage&&SignatureLineage!=BiomeRecipe::SignatureLineage::YoshinoCherry))return false; // no unknown lineage becomes Yoshino
         const auto Id=In.Fingerprint(Terrain);
         if(!Id)return false;
         if(ExplicitRootedCompetition&&(In.Name!="rosewater-hollow-v4"&&In.Name!="rosewater-hollow-v5"&&In.Name!="rosewater-hollow-v6"&&In.Name!="rosewater-hollow-v7"))return false;
         if(ExplicitRootedCompetition&&SignatureLineage!=BiomeRecipe::SignatureLineage::YoshinoCherry)return false;
-        Data=In;MapSeedKey=*Id;Key=ExplicitRootedCompetition&&In.Name=="rosewater-hollow-v7"?Mix64(*Id^UINT64_C(0x26fec88d853a2b7d)):ExplicitRootedCompetition&&In.Name=="rosewater-hollow-v6"?Mix64(*Id^UINT64_C(0x48da31c5e2697fb1)):ExplicitRootedCompetition&&In.Name=="rosewater-hollow-v5"?Mix64(*Id^UINT64_C(0x52efd35117cb6591)):*Id;AdmittedSignature=SignatureLineage;RootedCompetition=ExplicitRootedCompetition;return true;
+        if(ExplicitWoodlandExpansion&&(!ExplicitRootedCompetition||In.Name!="rosewater-hollow-v7"||!Terrain.ContinuousDryValley))return false;
+        Data=In;MapSeedKey=*Id;Key=ExplicitRootedCompetition&&In.Name=="rosewater-hollow-v7"?Mix64(*Id^UINT64_C(0x26fec88d853a2b7d)):ExplicitRootedCompetition&&In.Name=="rosewater-hollow-v6"?Mix64(*Id^UINT64_C(0x48da31c5e2697fb1)):ExplicitRootedCompetition&&In.Name=="rosewater-hollow-v5"?Mix64(*Id^UINT64_C(0x52efd35117cb6591)):*Id;BaseKey=Key;WoodlandExpansion=ExplicitWoodlandExpansion;if(WoodlandExpansion)Key=Mix64(BaseKey^HanamiWoodlandMap::RevisionSalt);AdmittedSignature=SignatureLineage;RootedCompetition=ExplicitRootedCompetition;return true;
     }
     bool Active()const{return Data.has_value();}
     std::uint64_t Fingerprint()const{return Key;}
-    std::uint64_t Seed(std::uint64_t TerrainSeed)const{return Active()?Mix64(TerrainSeed^MapSeedKey^UINT64_C(0x3f61d267aeee9813)):TerrainSeed;}
+    std::uint64_t Seed(std::uint64_t TerrainSeed)const{return Active()?Mix64(TerrainSeed^MapSeedKey^UINT64_C(0x3f61d267aeee9813)^(WoodlandExpansion?HanamiWoodlandMap::PopulationSeedSalt:0u)):TerrainSeed;}
     // Actual terrain contact/height/normal are never overwritten by ecology.
     // Moisture/exposure are the existing physical habitat; new canopy and
     // fern potentials are proposal signals only for the population sampler.
@@ -54,7 +56,7 @@ public:
                 double Strength=0.;for(std::size_t I=0;I<S.RegionCount;++I)
                     Strength+=S.RegionWeights[I].Weight*HanamiSpringFloor::RegionStrength(S.RegionWeights[I].RegionId);
                 Strength=std::clamp(Strength,0.,1.);Out.Biome.HanamiFloor=Strength;
-                const double Patch=ForestArt::Region(X,Y,7.2,Key,0x48414e41ull),Local=ForestArt::Region(X,Y,2.8,Key,0x18f7ull);
+                const double Patch=ForestArt::Region(X,Y,7.2,BaseKey,0x48414e41ull),Local=ForestArt::Region(X,Y,2.8,BaseKey,0x18f7ull);
                 const auto W=HanamiSpringFloor::Weights(Physical.Moisture,Physical.Exposure,1.-double(C.Closure),Physical.RockPotential,Patch,Local);
                 // Existing mapped role admission remains the only writer.
                 // Keep enough grass/fern/flowers on actual planned light
@@ -99,8 +101,13 @@ public:
                 }
             }
         }
+        if(WoodlandExpansion){double Meadow=0.,Cherry=0.;for(std::size_t I=0;I<S.RegionCount;++I)for(std::size_t J=0;J<Data->Size;++J){const auto& D=Data->Regions[J].Definition;if(D.RegionId!=S.RegionWeights[I].RegionId)continue;const double W=S.RegionWeights[I].Weight;if(D.RegionId==0x48410114u)Meadow=std::max(Meadow,W);if(D.Accent.LineageId==AdmittedSignature&&D.Accent.ShareOfHardwood>=.95)Cherry=std::max(Cherry,W);}
+            const auto Raw=ForestArt::FromTerrain(Physical);const double Broad=ForestArt::Region(X,Y,53.,BaseKey,UINT64_C(0x574f4f4442524f41)),Gap=ForestArt::Region(X,Y,18.,BaseKey,UINT64_C(0x574f4f44474c4144)),Age=ForestArt::Region(X,Y,37.,BaseKey,UINT64_C(0x574f4f4441474531));
+            Out=HanamiWoodlandMap::Respond(Out,Raw,Meadow,Cherry,Broad,Gap,Age);
+        }
         return Out;
     }
+    bool ExpandedWoodland()const{return WoodlandExpansion;}
     const std::string& Name()const{return Data->Name;}
     // Portable evidence of missing mature resource roles. Aspen is an admitted
     // pioneer, not a stand-in for the entire mature hardwood functional group;
