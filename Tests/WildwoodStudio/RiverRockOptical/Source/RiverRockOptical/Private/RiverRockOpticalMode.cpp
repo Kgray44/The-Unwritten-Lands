@@ -164,8 +164,8 @@ bool ARiverRockOpticalMode::SetupSpecimen(){
  const auto Seat=bOpenGravel?SelectExactOpen(Env,Read,Index):SelectDry(Env,Src.Form,Read);const bool Fit=Seat.Fit.Valid;
  if(bOpenGravel){
   if(Fit!=(Index<3)||Read.AllHits.size()!=std::array<unsigned,4>{265,295,281,280}[Index])return false;
-  if(Fit)UE_LOG(LogTemp,Display,TEXT("RIVERROCK_OPEN_SEAT index=%d x_m=%.9f y_m=%.9f z_m=%.9f yaw=%.9f rim=%u inside=%u visible=%u gap=%.9f burial=%.9f crest=%.9f solid=0"),Index,Seat.X,Seat.Y,Seat.Fit.Z,Seat.Yaw,Seat.Sheet.Rim,Seat.Sheet.Interior,Seat.Sheet.VisibleInterior,Seat.Sheet.MaxRimGap,Seat.Sheet.MaxBurial,Seat.Sheet.MaxVisibleCrest);
-  else UE_LOG(LogTemp,Display,TEXT("RIVERROCK_OPEN_HOLD index=3 prior_512_rejected=1 selected_ground=0"));
+  if(Fit){UE_LOG(LogTemp,Display,TEXT("RIVERROCK_OPEN_SEAT index=%d x_m=%.9f y_m=%.9f z_m=%.9f yaw=%.9f rim=%u inside=%u visible=%u gap=%.9f burial=%.9f crest=%.9f solid=0"),Index,Seat.X,Seat.Y,Seat.Fit.Z,Seat.Yaw,Seat.Sheet.Rim,Seat.Sheet.Interior,Seat.Sheet.VisibleInterior,Seat.Sheet.MaxRimGap,Seat.Sheet.MaxBurial,Seat.Sheet.MaxVisibleCrest);}
+  else {UE_LOG(LogTemp,Display,TEXT("RIVERROCK_OPEN_HOLD index=3 prior_512_rejected=1 selected_ground=0"));}
  }
  const double X=Fit?Seat.X:0.,Y=Fit?Seat.Y:0.,Z=Fit?Seat.Fit.Z:-Read.SourceBounds.Min.Z;
  FString Rows=TEXT("x_m\ty_m\tlower_m\tupper_m\n");for(const auto& P:Read.AllHits)Rows+=FString::Printf(TEXT("%.8f\t%.8f\t%.8f\t%.8f\n"),P.X,P.Y,P.Lower,P.Upper);
@@ -221,7 +221,7 @@ bool ARiverRockOpticalMode::SetupSpecimen(){
      const double U=((Surface.X-A.X)*(C.Y-A.Y)-(Surface.Y-A.Y)*(C.X-A.X))/Den;
      const double W=((B.X-A.X)*(Surface.Y-A.Y)-(B.Y-A.Y)*(Surface.X-A.X))/Den;
      if(U< -1.e-8||W< -1.e-8||U+W>1.+1.e-8)continue;
-     const double Height=A.Z+U*(B.Z-A.Z)+W*(C.Z-A.Z);MaxSupportDelta=FMath::Max(MaxSupportDelta,FMath::Abs(Height-Q.HeightM*100.));Found=true;break;
+     const double SupportHeightCm=A.Z+U*(B.Z-A.Z)+W*(C.Z-A.Z);MaxSupportDelta=FMath::Max(MaxSupportDelta,FMath::Abs(SupportHeightCm-Q.HeightM*100.));Found=true;break;
     }
     if(!Found)return false;++Supports;
    }
