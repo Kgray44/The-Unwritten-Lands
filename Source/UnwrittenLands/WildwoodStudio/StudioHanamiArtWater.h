@@ -1,4 +1,5 @@
 #pragma once
+#include "StudioHanamiPreview02Native.h"
 #include "StudioFreshwaterSpectral.h"
 #include "StudioFreshwaterScattering.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -21,8 +22,8 @@ inline constexpr const TCHAR* TransferSha1=TEXT("");
 namespace WildwoodStudio::HanamiArtWater {
 inline constexpr const TCHAR* Path=TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterPixelFootprint.M_WildwoodStudioInlandWaterPixelFootprint");
 inline constexpr const TCHAR* DielectricPath=TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterDielectric.M_WildwoodStudioInlandWaterDielectric");
-inline bool DielectricRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02DielectricWater"));}
-inline bool FreshwaterScatteringRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02FreshwaterScattering"));}
+inline bool DielectricRequested(){return HanamiPreview05Owner()||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02DielectricWater"));}
+inline bool FreshwaterScatteringRequested(){return HanamiPreview05Owner()||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02FreshwaterScattering"));}
 inline const TCHAR* MaterialPath(){return DielectricRequested()?DielectricPath:Path;}
 inline bool ExactFile(const FString& File,const FString& Expected,int32 Size=0){
     TArray<uint8> Bytes;
@@ -34,7 +35,8 @@ inline bool ExactDielectric(){
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     using namespace HanamiWaterDielectricApproval;
     FString Dir;
-    if(!Enabled||!FParse::Param(FCommandLine::Get(),TEXT("unattended"))||!FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen"))||
+    const bool Owner=HanamiPreview05Owner();
+    if(!Enabled||(!Owner&&(!FParse::Param(FCommandLine::Get(),TEXT("unattended"))||!FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen"))))||
        !FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir))return false;
     FPaths::NormalizeDirectoryName(Dir);
     const FString Leaf=FPaths::GetCleanFilename(Dir);
@@ -43,8 +45,8 @@ inline bool ExactDielectric(){
     const bool Compact=Leaf.Contains(TEXT("-DWater-PNInfill-OpenArea-CrownFall-Fresh-"),ESearchCase::CaseSensitive)&&
        FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02NaturalDryLandforms"))&&
        FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02CrownFallUndercoat"))&&FreshwaterScatteringRequested();
-    if((!Compact&&!Leaf.Contains(TEXT("-DielectricWater-"),ESearchCase::CaseSensitive))||
-       (Compact||Leaf.Contains(TEXT("-FreshwaterScattering-"),ESearchCase::CaseSensitive))!=FreshwaterScatteringRequested())return false;
+    if(!Owner&&((!Compact&&!Leaf.Contains(TEXT("-DielectricWater-"),ESearchCase::CaseSensitive))||
+       (Compact||Leaf.Contains(TEXT("-FreshwaterScattering-"),ESearchCase::CaseSensitive))!=FreshwaterScatteringRequested()))return false;
     return ExactFile(FPaths::ProjectContentDir()/TEXT("UnwrittenLands/Environment/M_WildwoodStudioInlandWaterDielectric.uasset"),AssetSha1,78164)&&
            ExactFile(Dir/TEXT("StudioHanamiWaterDielectricAuthorFresh.json"),AuthorSha1)&&
            ExactFile(Dir/TEXT("StudioHanamiWaterDielectricAdditiveTransfer.json"),TransferSha1);

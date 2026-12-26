@@ -7,10 +7,10 @@ namespace WildwoodStudio::HanamiLeafColor {
 inline constexpr TCHAR ArtMaster[]=TEXT("/Game/Foundry/StudioTerrain/HanamiArtLeafColorTransfer/M_HanamiArtLeafColorTransfer.M_HanamiArtLeafColorTransfer");
 inline constexpr TCHAR PetalMaster[]=TEXT("/Game/Foundry/StudioTerrain/HanamiArtLeafColorTransfer/M_HanamiPetalDepositLeafColorTransfer.M_HanamiPetalDepositLeafColorTransfer");
 inline constexpr TCHAR LeafTexture[]=TEXT("/Game/Foundry/StudioTerrain/HanamiArtLeafColorTransfer/T_LeafTaggedSRGB8.T_LeafTaggedSRGB8");
-inline bool Requested(){return HanamiPreview02ArtOverhaul()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02LeafColorTransfer"));}
+inline bool Requested(){return HanamiPreview05Owner()||(HanamiPreview02ArtOverhaul()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02LeafColorTransfer")));}
 inline bool VerifyPrivate(){
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-    if(!Requested()||!HanamiPreview02GroupedScope()||!HanamiLeafColorPrivate::Approved)return false;
+    if(!Requested()||(!HanamiPreview05Owner()&&!HanamiPreview02GroupedScope())||!HanamiLeafColorPrivate::Approved)return false;
     FString Dir;if(!FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir))return false;
     const auto Match=[](const FString& Filename,const TCHAR* Expected){TArray<uint8> Bytes;if(!Expected||FCString::Strlen(Expected)!=40||!FFileHelper::LoadFileToArray(Bytes,*Filename)||Bytes.IsEmpty())return false;uint8 Hash[20];FSHA1::HashBuffer(Bytes.GetData(),Bytes.Num(),Hash);return BytesToHex(Hash,20).Equals(Expected,ESearchCase::IgnoreCase);};
     if(!Match(Dir/TEXT("StudioHanamiLeafColorTransferReceipt.json"),HanamiLeafColorPrivate::ReceiptSHA1))return false;

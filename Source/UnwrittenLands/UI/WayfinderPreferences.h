@@ -65,6 +65,8 @@ public:
     // Read-only owner protection status for alternate native settings routes.
     bool CanStoreGliderSteering() const { return CanWriteGlider; }
     bool CanStoreGliderHandling() const { return CanWriteGliderHandling; }
+    bool CanStoreGliderVario() const { return CanWriteGliderVario; }
+    bool CanStoreGliderVarioAudio() const { return CanWriteGliderVarioAudio; }
     bool CanStoreFPS() const { return CanWriteFPS; }
     const CompassNative::Measurement::Profile& Measurements() const { return MeasurementOptions; }
     bool CanStoreMeasurements() const { return CanWriteMeasurements; }

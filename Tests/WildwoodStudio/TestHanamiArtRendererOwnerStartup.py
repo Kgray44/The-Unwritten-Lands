@@ -10,6 +10,9 @@ class ArtRendererOwnerStartup(unittest.TestCase):
   start=b.index('FieldVideo::Start();')
   self.assertLess(b.index('if(HanamiPreview02ArtOverhaul())'),start)
   self.assertIn('!HanamiPreview02Scope()||!Diagnostic||!LocalPlayable||Owner04Live||!HanamiPreview02GroupedScope()||HanamiPreview02PhotometricArm()!=2',b[:start])
+  self.assertIn('Reviewed05=HanamiPreview05Owner()&&HanamiAttendedPreviewEnabled(&World)',b[:start])
+  self.assertIn('!LocalPlayable||Diagnostic||!Owner04Live||FApp::IsUnattended()||HanamiPreview02GroupedScope()',b[:start])
+  self.assertIn('owner05=%d',b)
   self.assertLess(start,b.index('WorldOwner=&World'))
   self.assertLess(start,b.index('PhotometricLease={this'))
   pre=b[start:b.index('WorldOwner=&World')]
