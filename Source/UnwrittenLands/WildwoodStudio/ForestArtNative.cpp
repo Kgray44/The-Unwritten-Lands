@@ -1365,7 +1365,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
     }
 #endif
 
-    if(ShadeUnderstoryScope(FCommandLine::Get())||AreaCount){
+    if(ShadeUnderstoryScope(FCommandLine::Get())||WildwoodStudio::HanamiPreview02Scope()||AreaCount){
         if(ActualShadeUnderstory!=Plan.ShadeUnderstoryAccepted||ActualShadeUnderstory>(AreaCount?ShadeCoverageCap:ShadeUnderstoryCap)||ActualShadeRoles!=Plan.ShadeUnderstoryRoles)return Fail(TEXT("Shade understory actual registered role totals differ"));
         UE_LOG(LogTemp,Display,TEXT("STUDIO_SHADE_UNDERSTORY_TILE tile=%d,%d requested=%u actual=%u fern=%u shrub=%u fringe=%u nettle=%u canopy_envelope_sum_m2=%.6f cap=%u optical_area_measured=0"),Plan.X,Plan.Y,Plan.ShadeUnderstoryRequested,ActualShadeUnderstory,ActualShadeRoles[0],ActualShadeRoles[1],ActualShadeRoles[2],ActualShadeRoles[3],Plan.ShadeUnderstoryEnvelopeM2,AreaCount?ShadeCoverageCap:ShadeUnderstoryCap);
     }

@@ -13,5 +13,7 @@ class Preview02ShadeParity(unittest.TestCase):
         for gate in ('!ShadePopulationAdmitted','!P.Id','P.Interaction!=Contact::Rooted','P.GroundCanopyLight<0.','P.GroundCanopyLight>.78','P.Scale<.86','P.Scale>1.040001','P.Kind!=Role::Fern','P.Kind!=Role::ShrubMiddle','P.Kind!=Role::ShrubFringe','P.Kind!=Role::Nettle','Batch->GetCollisionEnabled()!=ECollisionEnabled::NoCollision','!Batch->bEvaluateWorldPositionOffset','Batch->CanEverAffectNavigation()','TerrainSurface->LineTraceComponent','FVector::Dist(RootHit.ImpactPoint,Point)>.10'):
             self.assertIn(gate,block)
         self.assertIn('ActualShadeRoles[ShadeRoleIndex(P.Kind)]',block)
+        self.assertIn('if(ShadeUnderstoryScope(FCommandLine::Get())||WildwoodStudio::HanamiPreview02Scope()||AreaCount)',native)
         self.assertIn('ActualShadeUnderstory!=Plan.ShadeUnderstoryAccepted',native)
+        self.assertIn('ActualShadeRoles!=Plan.ShadeUnderstoryRoles',native)
 if __name__=='__main__':unittest.main()
