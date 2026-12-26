@@ -21,7 +21,7 @@ class AsyncRoute(unittest.TestCase):
   self.assertIn("!OpenMeadow&&WildwoodStudio::HanamiPreview02Scope()",s)
   ui=read(R/"UI/WayfinderStudioCoverageReview.cpp")
   self.assertIn("if(Deadline<=0.)Deadline=Now+120.",ui)
-  self.assertIn("Site->StudioCancelMixedWalkPlans();Stop();",ui)
+  self.assertIn("WildwoodStudio::StudioCancelMixedWalkPlans(*Site);Stop();",ui)
  def test_unchanged_physical_owner(self):
   p=read(W/"StudioMixedRoutePhysicalPlan.h")
   for v in ("A::Safe(h,.32,1.2)",">.35","{-.65,.65}","HeelRadiusM=.75","dx*dx+dy*dy<=225.","A::PhysicalConflict(probe,art)","MW::Plan(Habitat,Edge,OakNear"):
