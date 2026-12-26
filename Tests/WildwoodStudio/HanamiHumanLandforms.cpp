@@ -1,6 +1,7 @@
 #include "../../Source/UnwrittenLands/WildwoodStudio/HanamiHumanLandforms.h"
 #include "../../Source/UnwrittenLands/WildwoodStudio/HanamiMappedHydraulicAnchors.h"
 #include "../../Source/UnwrittenLands/WildwoodStudio/HanamiGroundMicroGeometry.h"
+#include "../../Source/UnwrittenLands/WildwoodStudio/HanamiBankCutbanks.h"
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -112,10 +113,23 @@ static void Test(std::uint64_t Seed,const PhysicalMeso::Sources& Src){
    const double dh=double(M.Vertices()[k].HeightM)-double(Old.Vertices()[k].HeightM);
    Check(dh<=G::MaxRaise+.00002&&dh>=-G::MaxCut-.00002,"total signed macro envelope not increased");
  }
+ HanamiBankCutbanks::Stats Cutbank;Check(HanamiBankCutbanks::Apply(M,F,Seed,Cutbank),"actual runtime cutbank stage before micro");
  const auto MacroWater=BuildWaterMesh(M,true);const auto OldFaces=M.Indices().size()/3,OldVertices=M.Vertices().size();
  AdaptiveMesh::MicroStats micro;Check(HanamiGroundMicroGeometry::Apply(M,Src,Seed,micro),"actual exact combined macro + signed source micro");
  Check(M.Indices().size()/3==OldFaces+2*micro.Refined&&M.Vertices().size()==OldVertices+micro.Refined&&micro.Refined>=2000&&micro.Above2mm>=300&&micro.PositiveTiles>=50,"actual independent new dry physical sibling faces");
  Check(ShoreBankMorphology::SameWet(MacroWater,BuildWaterMesh(M,true)),"actual combined source wet faces exact");
+ if(Seed==HanamiHumanLandforms::FrozenFieldSeed){namespace H=HanamiHumanLandforms;
+   auto Reference=Baseline;HanamiBankCutbanks::Stats OldCut;AdaptiveMesh::MicroStats OldMicro;
+   Check(HanamiBankCutbanks::Apply(Reference,F,Seed,OldCut)&&HanamiGroundMicroGeometry::Apply(Reference,Src,Seed,OldMicro),"actual prior native terrain layer order");
+   unsigned valid=0;double maxSlope=0.,maxHeightDelta=0.;
+   for(int i=0;i<=16;++i)for(double side:{-.65,0.,.65}){
+     const double along=double(i),x=H::FrozenFieldStart.X+along*H::FrozenFieldDX-side*H::FrozenFieldDY,y=H::FrozenFieldStart.Y+along*H::FrozenFieldDY+side*H::FrozenFieldDX;
+     const auto A=Reference.Query(x,y),B=M.Query(x,y);const auto Safe=[](const AdaptiveQuery& q){return q.Valid&&!q.Wet&&!q.Channel&&q.DepthM<=.001&&q.DrainageM>=1.2&&q.NZ>.5&&std::hypot(q.NX,q.NY)/q.NZ<=.32&&q.Rock<.70;};
+     Check(Safe(A)&&Safe(B),"actual reference and current final 32m mapped corridor dry width and grade");
+     maxSlope=std::max(maxSlope,std::hypot(B.NX,B.NY)/B.NZ);maxHeightDelta=std::max(maxHeightDelta,std::abs(double(A.HeightM)-B.HeightM));++valid;
+   }
+   Check(valid==51,"actual final full physical route width");std::printf("ACTUAL_HUMAN_FROZEN_FIELD_FINAL samples=%u max_grade=%.6f max_reference_height_delta_m=%.6f both_actual_dry_width=1 native_population_pending=1 native=0\n",valid,maxSlope,maxHeightDelta);
+ }
  const auto both=Rosewater::FindWalk(L,[&](double x,double y){return Physical(M,F,x,y);});const auto combinedRead=[&](double x,double y){return M.Query(x,y);};
  Check(both.Found&&both.MeadowFound&&MappedHydraulicAnchors::Dry(combinedRead(authored.Approach.X,authored.Approach.Y))&&MappedHydraulicAnchors::Bank(authored.Bank,combinedRead,[](double,double){return true;})&&MappedHydraulicAnchors::Shore(L,combinedRead)&&MappedHydraulicAnchors::Outlet(L,combinedRead)&&MappedHydraulicAnchors::OutletConnected(L,combinedRead),"actual combined protected reachable route");
  for(const auto& scene:scenes){bool strong=false;for(double radius:{2.,4.}){const Window W=Measure(Old,M,scene.second.X,scene.second.Y,radius);strong|=W.New>=W.Old+.020&&W.DeltaMax-W.DeltaMin>=.15&&W.MaxDelta>=.10;}Check(strong,"macro gain remains after actual fine physical source");}
