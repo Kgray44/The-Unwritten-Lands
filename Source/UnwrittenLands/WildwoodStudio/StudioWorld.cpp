@@ -1214,7 +1214,7 @@ void AIsland::AdvanceStudio(float Delta)
                 for(bool Canopy:{true,false})for(int32 Dy=-1;Dy<=1;++Dy)for(int32 Dx=-1;Dx<=1;++Dx){
                     const FIntPoint K=Focus+FIntPoint(Dx,Dy);const auto& Map=Canopy?Run.CanopyTiles:Run.NearTiles;
                     const auto* Entry=Map.Find(K);if(!Entry||!Entry->IsValid())continue;
-                    for(Role Kind:{Role::Yoshino,Role::ScanRoot,Role::Root,Role::Stone,Role::Cliff}){
+                    for(WildwoodStudio::ForestArt::Role Kind:{WildwoodStudio::ForestArt::Role::Yoshino,WildwoodStudio::ForestArt::Role::ScanRoot,WildwoodStudio::ForestArt::Role::Root,WildwoodStudio::ForestArt::Role::Stone,WildwoodStudio::ForestArt::Role::Cliff}){
                         FSeatProof P;
                         if(!ReadNearestSeat(**Entry,*Surface,Walker->GetActorLocation(),Kind,P,600.)||!P.NativeInstance||!P.SurfaceReadback||!P.Seated||P.DistanceCm>Best)continue;
                         if(P.DistanceCm==Best&&Run.WholeFloorAnchorId&&P.Id>=Run.WholeFloorAnchorId)continue;
@@ -1227,13 +1227,13 @@ void AIsland::AdvanceStudio(float Delta)
                 const auto* Entry=Map.Find(Run.WholeFloorAnchorTile);FSeatProof P;
                 const bool Actual=Entry&&Entry->IsValid()&&ReadNearestSeat(**Entry,*Surface,Run.WholeFloorAnchorProbe,Run.WholeFloorAnchorRole,P,100.)&&P.Id==Run.WholeFloorAnchorId&&P.NativeInstance&&P.SurfaceReadback&&P.Seated;
                 const FVector AnchorLocal=Surface->GetComponentTransform().InverseTransformPosition(Run.WholeFloorAnchorProbe);
-                double VisibleZ=0.;unsigned LOD=0;FString Digest;
-                const bool Visible=Actual&&Run.WholeFloor.HeightAt(AnchorLocal.X*.01,AnchorLocal.Y*.01,VisibleZ,LOD,Digest);
+                double VisibleZ=0.;unsigned LOD=0;FString AnchorGeometryDigest;
+                const bool Visible=Actual&&Run.WholeFloor.HeightAt(AnchorLocal.X*.01,AnchorLocal.Y*.01,VisibleZ,LOD,AnchorGeometryDigest);
                 const double Gap=Visible?VisibleZ-Surface->GetComponentTransform().InverseTransformPosition(P.TerrainWorld).Z:0.;
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_WHOLE_FLOOR_ANCHOR frame=%llu id=%016llx role=%u actual_native=%d source=%s fixed_probe_cm=%.6f,%.6f,%.6f actual_heel_cm=%.6f,%.6f,%.6f physical_floor_cm=%.6f,%.6f,%.6f overlay_valid=%d overlay_z_local_cm=%.6f gap_cm=%.6f lod=%u geometry_sha1=%s"),
                     uint64(GFrameCounter),Run.WholeFloorAnchorId,unsigned(Run.WholeFloorAnchorRole),int32(Actual),Actual?*P.Source:TEXT("absent"),
                     Run.WholeFloorAnchorProbe.X,Run.WholeFloorAnchorProbe.Y,Run.WholeFloorAnchorProbe.Z,P.ActualHeelWorld.X,P.ActualHeelWorld.Y,P.ActualHeelWorld.Z,
-                    P.TerrainWorld.X,P.TerrainWorld.Y,P.TerrainWorld.Z,int32(Visible),VisibleZ,Gap,LOD,Digest.IsEmpty()?TEXT("none"):*Digest);
+                    P.TerrainWorld.X,P.TerrainWorld.Y,P.TerrainWorld.Z,int32(Visible),VisibleZ,Gap,LOD,AnchorGeometryDigest.IsEmpty()?TEXT("none"):*AnchorGeometryDigest);
             }
         }
     }

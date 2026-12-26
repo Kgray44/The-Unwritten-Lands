@@ -15,6 +15,7 @@ class WholeFloor(unittest.TestCase):
  def test_read_only_refresh_telemetry(self):
   n=(S/"StudioHanamiWholeFloorNative.h").read_text();w=(S/"StudioWorld.cpp").read_text();ui=(R/"Source/UnwrittenLands/UI/WayfinderStudioCoverageReview.cpp").read_text()
   for x in ("STUDIO_HANAMI_WHOLE_FLOOR_REFRESH","actual->ProcVertexBuffer","HeightAt(double x","actual_native_buffer"):self.assertIn(x,n)
+  self.assertIn("for(WildwoodStudio::ForestArt::Role Kind:",w);self.assertIn("FString AnchorGeometryDigest;",w)
   self.assertIn("P.Id==Run.WholeFloorAnchorId",w);self.assertIn("STUDIO_HANAMI_WHOLE_FLOOR_ANCHOR",w);self.assertIn("WholeFloorHitchScope",ui)
  def test_source_material(self):
   a=(R/"Tools/Verdant/Studio/AuthorHanamiWholeFloorUV.py").read_text();self.assertIn("description(*v)",a);self.assertIn("old_packages()==old",a);self.assertIn("ReliefUVOrigin",a);self.assertIn("MP_WORLD_POSITION_OFFSET",a)
