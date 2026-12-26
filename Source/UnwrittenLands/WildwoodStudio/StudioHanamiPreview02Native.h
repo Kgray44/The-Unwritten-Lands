@@ -32,7 +32,7 @@ inline constexpr float PhotometricReferenceLux=8.f,PhotometricSolarSourceLux=120
 inline constexpr float PhotometricNormalizedFixedEV=9.25769588f; // -4.614979 + log2(120000/8)
 inline int32 HanamiPreview02PhotometricArm(){
     if(!HanamiPreview02Scope()||!FApp::IsUnattended())return 0;
-    static const int32 Arm=[](){FString V;if(!FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPreview02Photometric="),V))return 0;return V==TEXT("reference")?1:V==TEXT("calibrated")?2:0;}();return Arm;
+    static const int32 Arm=[](){FString V;if(FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02CompositeCalibrated")))return 2; if(!FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPreview02Photometric="),V))return 0;return V==TEXT("reference")?1:V==TEXT("calibrated")?2:0;}();return Arm;
 }
 inline float HanamiPreview02ReferenceEV(){return HanamiPreview02PhotometricArm()==2?PhotometricNormalizedFixedEV:-4.614979f;}
 inline HanamiPreview02::LandscapeArm HanamiPreview02LandscapeArm(){
