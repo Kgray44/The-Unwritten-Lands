@@ -22,16 +22,16 @@ struct FNative {
     using Group=UHierarchicalInstancedStaticMeshComponent;
     TStrongObjectPtr<UStaticMesh> Meshes[3];
     struct Work{
-        Plan Source;unsigned Index=0,CommitIndex=0,Actual=0,Triangles=0,Components=0,Rejected=0,Supports=0;
+        Plan Source;std::vector<GroupToken> Accepted;unsigned Index=0,CommitIndex=0,Actual=0,Triangles=0,Components=0,Rejected=0,Supports=0;
         double MaxGap=0.,MaxBury=0.;uint64 Digest=0;TArray<FTransform> Poses[3];TArray<TWeakObjectPtr<Group>> Groups;
     };
     struct Resident{TArray<TWeakObjectPtr<Group>> Groups;unsigned Actual=0,Triangles=0;};
     TMap<FIntPoint,Resident> Tiles;
-    bool Active=false;
+    bool Active=false,CaptureDepositSeats=false;
     static void Destroy(Group* G){if(G){if(auto* Owner=G->GetOwner())Owner->RemoveInstanceComponent(G);G->DestroyComponent();}}
     void Drop(Work& W){for(const auto& P:W.Groups)Destroy(P.Get());W.Groups.Reset();}
     void Retire(FIntPoint Key){if(auto* R=Tiles.Find(Key))for(const auto& G:R->Groups)Destroy(G.Get());Tiles.Remove(Key);}
-    void End(){for(auto& R:Tiles)for(const auto& G:R.Value.Groups)Destroy(G.Get());Tiles.Reset();for(auto& M:Meshes)M.Reset();Active=false;}
+    void End(){for(auto& R:Tiles)for(const auto& G:R.Value.Groups)Destroy(G.Get());Tiles.Reset();for(auto& M:Meshes)M.Reset();Active=false;CaptureDepositSeats=false;}
     bool Begin(bool Requested){
         if(!Requested)return true;
 #if STUDIO_HANAMI_CARPET_PIN
@@ -76,7 +76,7 @@ struct FNative {
             const unsigned Stop=std::min<unsigned>(unsigned(W.Source.Groups.size()),W.Index+4);
             for(;W.Index<Stop;++W.Index){const auto& G=W.Source.Groups[W.Index];FTransform P;double Gap=0.,Bury=0.;
                 if(G.Variant>=3||!Seat(Surface,Query,G,P,Gap,Bury,Walker)){++W.Rejected;continue;}
-                W.Poses[G.Variant].Add(P);W.Digest=WildwoodStudio::Mix64(W.Digest^G.Id);W.MaxGap=FMath::Max(W.MaxGap,Gap);W.MaxBury=FMath::Max(W.MaxBury,Bury);W.Supports+=SourcePetals[G.Variant];}
+                W.Poses[G.Variant].Add(P);if(CaptureDepositSeats)W.Accepted.push_back(G);W.Digest=WildwoodStudio::Mix64(W.Digest^G.Id);W.MaxGap=FMath::Max(W.MaxGap,Gap);W.MaxBury=FMath::Max(W.MaxBury,Bury);W.Supports+=SourcePetals[G.Variant];}
             return true;
         }
         for(;W.CommitIndex<3;){const unsigned i=W.CommitIndex++;if(W.Poses[i].IsEmpty())continue;auto* M=Meshes[i].Get();auto* Batch=NewObject<Group>(&Owner,NAME_None,RF_Transient|RF_DuplicateTransient);if(!M||!Batch)return false;
@@ -86,7 +86,7 @@ struct FNative {
             bool Exact=Batch->IsRegistered()&&Batch->GetStaticMesh()==M&&Batch->GetMaterial(0)==M->GetMaterial(0)&&Batch->GetInstanceCount()==W.Poses[i].Num()&&Batch->GetCollisionEnabled()==ECollisionEnabled::NoCollision&&!Batch->GetGenerateOverlapEvents()&&!Batch->CanEverAffectNavigation()&&!Batch->bEvaluateWorldPositionOffset;
             for(int32 j=0;j<Batch->GetInstanceCount()&&Exact;++j){FTransform Actual;Exact=Batch->GetInstanceTransform(j,Actual,false)&&Actual.Equals(W.Poses[i][j],.02)&&Actual.GetScale3D().Equals(FVector(.48),.0001);}
             if(!Exact){Destroy(Batch);return false;}W.Groups.Add(Batch);W.Actual+=unsigned(Batch->GetInstanceCount());W.Triangles+=unsigned(Batch->GetInstanceCount())*NativeTriangles[i];W.Components+=unsigned(Batch->GetInstanceCount())*SourcePetals[i];return true;}
-        if(W.Actual+W.Rejected!=W.Source.Groups.size()||W.Actual>GroupCap||W.Triangles>TriangleCap||W.Supports!=W.Components||Tiles.Contains(Key)||Tiles.Num()>=int32(ResidentCap))return false;
+        if((CaptureDepositSeats&&W.Accepted.size()!=W.Actual)||W.Actual+W.Rejected!=W.Source.Groups.size()||W.Actual>GroupCap||W.Triangles>TriangleCap||W.Supports!=W.Components||Tiles.Contains(Key)||Tiles.Num()>=int32(ResidentCap))return false;
         for(const auto& G:W.Groups)if(auto* Batch=G.Get())Batch->SetVisibility(true);
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SPRING_CARPET_TILE tile=%d,%d planned_drift=%u planned_groups=%llu actual_groups=%u rejected=%u actual_source_components=%u actual_source_triangles=%u actual_supports=%u max_gap_cm=%.6f max_bury_cm=%.6f ids=%016llx group_cap=%u triangle_cap=%u visual_cohort_only=1 biological_stock=0 harvestable=0 optical_pending=1 release=0"),
             Key.X,Key.Y,W.Source.Drifts,static_cast<unsigned long long>(W.Source.Groups.size()),W.Actual,W.Rejected,W.Components,W.Triangles,W.Supports,W.MaxGap,W.MaxBury,static_cast<unsigned long long>(W.Digest),GroupCap,TriangleCap);

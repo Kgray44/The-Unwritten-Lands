@@ -57,6 +57,24 @@ bool ScalarIs(UMaterialInterface* Material,const TCHAR* Name,float Value)
     return Material->GetScalarParameterValue(FHashedMaterialParameterInfo(Name),Actual) && FMath::IsNearlyEqual(Actual,Value);
 }
 
+bool PetalDepositSourceMatches(UMaterialInterface* Material,bool Initial,bool Log)
+{
+    if(!Material||!Material->GetMaterial()||Material->GetMaterial()->GetPathName()!=HanamiPetalDeposit::Master)return false;
+    if(!TextureMatches(Material,TEXT("StudioPetalDepositColorAlpha"),TEXT("/Game/Foundry/StudioTerrain/HanamiPetalDeposit/T_PetalDepositColorAlpha.T_PetalDepositColorAlpha"),true,false,false)||
+       !TextureMatches(Material,TEXT("StudioPetalDepositNormal"),TEXT("/Game/Foundry/StudioTerrain/HanamiPetalDeposit/T_PetalDepositNormal.T_PetalDepositNormal"),false,true,false)||
+       !TextureMatches(Material,TEXT("StudioPetalDepositRoughness"),TEXT("/Game/Foundry/StudioTerrain/HanamiPetalDeposit/T_PetalDepositRoughness.T_PetalDepositRoughness"),false,false,true))return false;
+    if(Initial)return ScalarIs(Material,TEXT("StudioPetalDepositActive"),0.f)&&
+       TextureMatches(Material,TEXT("StudioPetalDepositMask"),TEXT("/Game/Foundry/StudioTerrain/HanamiPetalDeposit/T_PetalDepositEmptyMask.T_PetalDepositEmptyMask"),false,false,false);
+    bool MapsReady=true;for(const TCHAR* Param:{TEXT("StudioPetalDepositColorAlpha"),TEXT("StudioPetalDepositNormal"),TEXT("StudioPetalDepositRoughness")}){
+        UTexture* Bound=nullptr;const bool Found=Material->GetTextureParameterValue(FHashedMaterialParameterInfo(Param),Bound);auto* T=Found?Cast<UTexture2D>(Bound):nullptr;
+        const bool Ready=T&&T->GetImportedSize()==FIntPoint(1024,1024)&&T->GetResource()&&!T->IsCurrentlyVirtualTextured()&&T->GetSizeX()>32&&T->GetSizeY()>32&&T->GetNumResidentMips()>0;
+        MapsReady&=Ready;}
+    UTexture* Mask=nullptr;const bool Found=Material->GetTextureParameterValue(FHashedMaterialParameterInfo(TEXT("StudioPetalDepositMask")),Mask);
+    auto* T=Found?Cast<UTexture2D>(Mask):nullptr;const bool MaskReady=T&&T->GetSizeX()==4096&&T->GetSizeY()==4096&&T->GetResource()&&!T->SRGB&&T->NeverStream;
+    const bool Active=ScalarIs(Material,TEXT("StudioPetalDepositActive"),1.f);
+    if(Log)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PETAL_DEPOSIT_TEXTURES source_maps=3 resident=%d world_mask=4096x4096 actual_mask=%d active=%d source_pbr=1 same_geometry=1 release=0"),int32(MapsReady),int32(MaskReady),int32(Active));
+    return MapsReady&&MaskReady&&Active;
+}
 bool MeadowMatches(UMaterialInterface* Material,float Value)
 {
     return ScalarIs(Material,TEXT("StudioMeadowSurfaceActive"),Value)&&
@@ -235,6 +253,7 @@ UMaterialInterface* GroundMaterial()
         for(const TCHAR* Flag:{TEXT("StudioDirectKeyWitness"),TEXT("StudioHighlightContrastWitness"),TEXT("StudioTransportSequence"),TEXT("StudioSlopePockets"),TEXT("StudioSlopeShelves")})if(FParse::Param(Args,Flag))return nullptr;
         for(const TCHAR* Flag:{TEXT("RenderOffscreen"),TEXT("WildwoodStudioProject"),TEXT("SaveToUserDir"),TEXT("WaymarkTest"),TEXT("WildwoodStudioCoverage")})if(!FParse::Param(Args,Flag))return nullptr;
     }
+    if(HanamiPreview02PetalDepositUndercoat()&&(!bSpringFloor||MappedPigmentArm!=1||!HanamiPetalDeposit::VerifyPrivate()))return nullptr;
     UMaterialInterface* Material=LoadObject<UMaterialInterface>(nullptr,bSpringFloor?HanamiMappedGroundMaster(Args,MappedPigmentArm):bHumid?HumidFloorMaster:bHabitatTrial?DuffHabitatMaster:bDuffTileable?DuffTileableMaster:bDuff?TEXT("/Game/Foundry/StudioTerrain/DuffBeds/MI_WildwoodStudioGroundDuffBeds.MI_WildwoodStudioGroundDuffBeds"):bTileable?TileableRock:bSlopeLayerDiagnostic?SlopeLayerDiagnostic:bV3?(Debug==1?EcologyV3WeightsA:Debug==2?EcologyV3WeightsB:EcologyV3):bEcology?Ecology:bSteepV3?SteepSlopeV3:bSteepV2?SteepSlopeV2:bSteep?SteepSlope:bWetTrial?WetFilm:bTrial?Trial:Reference);
     const bool bValid=(bTrial?TrialMatches(Material,bEcology||bHumid||bSpringFloor,bV3,Debug,bTileable||bDuffTileable||bHumid||bSpringFloor,bHumid||bSpringFloor):ReferenceMatches(Material))&&
         (!bSpringFloor||(Material->GetPathName()==HanamiMappedGroundMaster(Args,MappedPigmentArm)&&
@@ -249,6 +268,7 @@ UMaterialInterface* GroundMaterial()
     UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND mode=%s admitted=%d actual=%s uv_tile_cm=200 channels=moisture_canopy_rock_exposure geometry=%s"),
         bSpringFloor?TEXT("private_hanami_spring_floor_trial"):bHumid?TEXT("private_humid_forest_floor_trial"):bHabitatTrial?TEXT("private_duff_habitat_optics_trial"):bDuffTileable?TEXT("private_photographic_duff_tileable_rock_trial"):bDuff?TEXT("private_photographic_duff_trial"):bTileable?TEXT("private_tileable_rock_trial"):bSlopeLayerDiagnostic?TEXT("private_slope_layer_diagnostic"):bV3?(Debug==1?TEXT("private_ecology_v3_weight_A"):Debug==2?TEXT("private_ecology_v3_weight_B"):TEXT("private_ecology_v3_trial")):bEcology?TEXT("private_ecology_v2_trial"):bSteepV3?TEXT("private_steep_slope_projection_v3"):bSteepV2?TEXT("private_steep_slope_projection_v2"):bSteep?TEXT("private_steep_slope_projection"):bWetTrial?TEXT("private_ground_wet_film_trial"):bTrial?TEXT("private_height_blend_trial"):TEXT("exact_reference"),int(bValid),*GetNameSafe(Material),bRockShelf?TEXT("distinct_physical_revision"):TEXT("unchanged"));
     if(HanamiPreview02ArtOverhaul()&&(!bSpringFloor||!bValid||!ScalarIs(Material,TEXT("StudioArtForestFloorActive"),0.f)))return nullptr;
+    if(HanamiPreview02PetalDepositUndercoat()&&(!bValid||!PetalDepositSourceMatches(Material,true,false)))return nullptr;
     if(bSpringFloor&&bValid&&HanamiMeadowSurfaceArm(Args)>=0&&!MeadowMatches(Material,0.f))return nullptr;
     if(bSpringFloor&&bValid&&HanamiRockMossFinishArm(Args)>=0&&!ScalarIs(Material,TEXT("StudioRockMossFinishActive"),0.f))return nullptr;
     if(bSpringFloor&&bValid&&HanamiGroundAntiRepeat3mArm(Args)>=0&&!ScalarIs(Material,TEXT("StudioAntiRepeat3mActive"),0.f))return nullptr;
@@ -288,7 +308,8 @@ bool GroundTextureReadback(UMaterialInterface* Current,const FString& Stage,bool
         const int32 RepeatArm=HanamiGroundAntiRepeatArm(Args);
         const int32 Repeat3mArm=HanamiGroundAntiRepeat3mArm(Args);
         const int32 MossFinishArm=HanamiRockMossFinishArm(Args);
-        const bool Ready=ExactGraph&&(!HanamiPreview02ArtOverhaul()||ScalarIs(Current,TEXT("StudioArtForestFloorActive"),1.f))&&(MossFinishArm<0||ScalarIs(Current,TEXT("StudioRockMossFinishActive"),float(MossFinishArm)))&&(Repeat3mArm<0||ScalarIs(Current,TEXT("StudioAntiRepeat3mActive"),float(Repeat3mArm)))&&(RepeatArm<0||ScalarIs(Current,TEXT("StudioAntiRepeatActive"),float(RepeatArm)))&&(FarArm<0||ScalarIs(Current,TEXT("StudioFarSubstrateActive"),float(FarArm)))&&(CoatArm<0||ScalarIs(Current,TEXT("StudioLitterCoatActive"),float(CoatArm)))&&(MeadowArm<0||MeadowMatches(Current,float(MeadowArm)))&&Witness.Bindings==(MeadowArm>=0?24:21)&&Witness.Ready();
+        const bool PetalReady=!HanamiPreview02PetalDepositUndercoat()||PetalDepositSourceMatches(Current,false,Log);
+        const bool Ready=ExactGraph&&PetalReady&&(!HanamiPreview02ArtOverhaul()||ScalarIs(Current,TEXT("StudioArtForestFloorActive"),1.f))&&(MossFinishArm<0||ScalarIs(Current,TEXT("StudioRockMossFinishActive"),float(MossFinishArm)))&&(Repeat3mArm<0||ScalarIs(Current,TEXT("StudioAntiRepeat3mActive"),float(Repeat3mArm)))&&(RepeatArm<0||ScalarIs(Current,TEXT("StudioAntiRepeatActive"),float(RepeatArm)))&&(FarArm<0||ScalarIs(Current,TEXT("StudioFarSubstrateActive"),float(FarArm)))&&(CoatArm<0||ScalarIs(Current,TEXT("StudioLitterCoatActive"),float(CoatArm)))&&(MeadowArm<0||MeadowMatches(Current,float(MeadowArm)))&&Witness.Bindings==(MeadowArm>=0?24:21)&&Witness.Ready();
         if(Log)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SPRING_TEXTURES scene=%s scope=%d actual_master=%d exact_paths_pbr=%d bindings=%d source_exact=%d non_default=%d resident=%d ready=%d"),*Stage,int32(Scope),int32(ExactMaster),int32(ExactGraph),Witness.Bindings,Witness.SourceExact,Witness.NonDefault,Witness.Resident,int32(Ready));
         return Ready;
     }
