@@ -1,6 +1,7 @@
 #pragma once
 #include "StudioRoute.h"
 #include "StudioHanamiPetalDepositScope.h"
+#include "StudioHanamiLeafColorScope.h"
 #include "Misc/Paths.h"
 namespace WildwoodStudio
 {
@@ -95,6 +96,7 @@ inline bool HanamiMappedPigmentScope(const TCHAR* Args,int32& Arm)
 inline constexpr TCHAR HanamiArtForestFloorMaster[]=TEXT("/Game/Foundry/StudioTerrain/HanamiArtForestFloor/M_HanamiArtForestFloor.M_HanamiArtForestFloor");
 inline const TCHAR* HanamiMappedGroundMaster(const TCHAR* Args,int32 Arm)
 {
+    if(HanamiLeafColor::Requested()&&Arm==1)return HanamiPreview02PetalDepositUndercoat()?HanamiLeafColor::PetalMaster:HanamiLeafColor::ArtMaster;
     if(HanamiPreview02PetalDepositUndercoat()&&Arm==1)return HanamiPetalDeposit::Master;
     if(HanamiPreview02ArtOverhaul()&&Arm==1)return HanamiArtForestFloorMaster;
     return Arm<0?HanamiSpringFloorMaster:HanamiGroundContinuityArm(Args)>=0?(HanamiGroundAntiRepeatArm(Args)>=0?(HanamiGroundAntiRepeat3mArm(Args)>=0?(HanamiRockMossFinishArm(Args)>=0?HanamiRockMossFinishMaster:HanamiGroundAntiRepeat3mMaster):HanamiGroundAntiRepeatMaster):HanamiGroundContinuityMaster):HanamiFarSubstrateArm(Args)>=0?HanamiFarSubstrateMaster:HanamiLitterCoatArm(Args)>=0?HanamiLitterCoatMaster:HanamiMeadowSurfaceArm(Args)>=0?HanamiMeadowSurfaceMaster:FParse::Param(Args,TEXT("StudioHanamiHabitatMosaic"))?HanamiHabitatMosaicMaster:HanamiMappedPigmentMaster;

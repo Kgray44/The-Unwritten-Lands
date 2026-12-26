@@ -18,6 +18,7 @@
 #include "Camera/CameraComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "../WildwoodStudio/StudioRoute.h"
+#include "../WildwoodStudio/StudioHanamiLeafColorScope.h"
 #include "../WildwoodStudio/StudioDuffBedsScope.h"
 #include "../WildwoodStudio/StudioLeafTintEndpoint.h"
 #include "../WildwoodStudio/ForestArtNative.h"
@@ -76,7 +77,7 @@ static FORCENOINLINE bool StudioCoverageSubstrateMaterialMatches(UMaterialInstan
     if(WildwoodStudio::HanamiPreview02ArtOverhaul()){
         float Active=-1.f;
         const bool Undercoat=WildwoodStudio::HanamiPreview02PetalDepositUndercoat();
-        const bool ExactPath=Path==(Undercoat?TEXT("/Game/Foundry/StudioTerrain/HanamiPetalDeposit/M_HanamiPetalDeposit.M_HanamiPetalDeposit"):TEXT("/Game/Foundry/StudioTerrain/HanamiArtForestFloor/M_HanamiArtForestFloor.M_HanamiArtForestFloor"));
+        const bool ExactPath=Path==(WildwoodStudio::HanamiLeafColor::Requested()?(Undercoat?WildwoodStudio::HanamiLeafColor::PetalMaster:WildwoodStudio::HanamiLeafColor::ArtMaster):(Undercoat?TEXT("/Game/Foundry/StudioTerrain/HanamiPetalDeposit/M_HanamiPetalDeposit.M_HanamiPetalDeposit"):TEXT("/Game/Foundry/StudioTerrain/HanamiArtForestFloor/M_HanamiArtForestFloor.M_HanamiArtForestFloor")));
         const bool Scalar=MID->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioArtForestFloorActive")),Active);
         float Deposit=-1.f;const bool DepositReady=!Undercoat||(MID->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioPetalDepositActive")),Deposit)&&Deposit==1.f);
         const bool Admit=ExactPath&&Scalar&&Active==1.f&&DepositReady;
