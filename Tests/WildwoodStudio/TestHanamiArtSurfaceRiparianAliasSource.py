@@ -16,9 +16,17 @@ assert set(base)==set('abslog forceres game nosound nosplash renderoffscreen res
 assert 'for(const FString& K:ExactBase)if(!Seen.Contains(K))return Reject' in a
 assert 'for(const FString& K:Seen)if(!ExactBase.Contains(K)&&!SurfaceRiparianOptional.ContainsByPredicate' in a
 opts=re.findall(r'TEXT\("([^"]+)"\)',a.split('const TArray<FString> SurfaceRiparianOptional={',1)[1].split('};',1)[0])
-assert opts==['StudioHanamiPreview02CrownAirPlume','StudioHanamiPreview02VertexLivingMeadow','StudioHanamiPNBroadRosettes','StudioHanamiPNFineEcotone']
+assert opts==['StudioHanamiPreview02CrownAirPlume','StudioHanamiPreview02VertexLivingMeadow','StudioHanamiPNBroadRosettes','StudioHanamiPNFineEcotone','StudioHanamiRiparianNomination']
 assert 'SurfaceRiparianNamed&&Has(SurfaceRiparianOptional)' in a
 assert 'SurfaceRiparianBits|=uint32(1)<<I' in a
+assert 1<<opts.index('StudioHanamiRiparianNomination')==16
+world=read('StudioWorld.cpp');forest=read('ForestArt.h')
+arm=world.split('Run.Crowns.HanamiRiparianNomination=',1)[1].split(';',1)[0]
+for required in ('HanamiPreview02ArtSurfaceRiparianScope()', 'StudioHanamiRiparianNomination','StudioHanamiPreview02ForestSoilMicrorelief','HanamiWoodlandExpansion'):
+    assert required in arm,required
+assert 'HanamiRiparianNomination=false' in forest
+assert 'metrics->HanamiRiparianNomination&&metrics->Valid()' in forest
+
 assert 'Lines[7]!=TEXT("ART_SURFACE_RIPARIAN_V1")||Lines[8]!=FString::FromInt(int32(SurfaceRiparianBits))||Requested!=GroundGuildCandidate' in a
 assert 'bFixtureProfile&&(Lines[7]!=TEXT("-")||Lines[8]!=TEXT("-"))' in a
 assert 'SameDLL,Reviewed' in a and 'HanamiPreview02::Owner' in a
