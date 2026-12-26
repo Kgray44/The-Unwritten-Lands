@@ -91,7 +91,9 @@ public:
             if(Free!=INDEX_NONE&&TextureReady(Slots[Free].Texture.Get())){
                 FVector Focus=Center;
                 // Keep the prior world grid until crossing its central 32m.
-                if(!Detail&&After!=INDEX_NONE){const auto& Old=Slots[After].Owner;
+                // The Art owner supplied an exact native wet point, not
+                // the floor-aligned grid midpoint (which can be dry shore).
+                if(!Detail&&!ArtLocalScope(Isle.GetWorld(),Isle.HasAuthority())&&After!=INDEX_NONE){const auto& Old=Slots[After].Owner;
                     const double X=Old.OriginX+4.*Old.GridSpacingM,Y=Old.OriginY+4.*Old.GridSpacingM;
                     if(FMath::Abs(Center.X*.01-X)<=16.&&FMath::Abs(Center.Y*.01-Y)<=16.){Focus.X=(X+.1)*100.;Focus.Y=(Y+.1)*100.;}}
                 const double Began=FPlatformTime::Seconds();Field New;

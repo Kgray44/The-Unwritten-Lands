@@ -84,7 +84,10 @@ inline bool BuildOwnerGrid(const AIsland& Isle,const FVector& WorldCenter,Field&
         // call unknown canopy open. Keep only the fixed wet center's actual
         // identity; incompatible nodes remain invalid in the texture.
         const auto CenterNode=Sample(WorldCenter.X*.01,WorldCenter.Y*.01,Time);
-        if(!CenterNode.Valid||!CenterNode.Wet||!CenterNode.Id.Valid())return false;
+        if(!CenterNode.Valid||!CenterNode.Wet||!CenterNode.Id.Valid()){
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_ART_LOCAL_WATER_CENTER_HOLD clock=%.6f center_xy_m=%.6f,%.6f valid=%d wet=%d identity=%d release=0"),Time,WorldCenter.X*.01,WorldCenter.Y*.01,int32(CenterNode.Valid),int32(CenterNode.Wet),int32(CenterNode.Id.Valid()));
+            return false;
+        }
         unsigned Missing=0;
         const auto SameOwner=[&](double X,double Y,double T){
             const auto N=Sample(X,Y,T);
