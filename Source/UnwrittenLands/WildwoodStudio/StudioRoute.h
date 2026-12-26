@@ -292,6 +292,20 @@ inline bool ProjectEnabled(const UWorld* World)
         return false;
 #endif
     }
+    FString DenseLitterArm;
+    const bool DenseLitterScope=FParse::Value(Args,TEXT("StudioHanamiDenseLitter="),DenseLitterArm);
+    if(FParse::Param(Args,TEXT("StudioHanamiDenseLitter"))&&!DenseLitterScope)return false;
+    if(DenseLitterScope){
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+        if((DenseLitterArm!=TEXT("control")&&DenseLitterArm!=TEXT("candidate"))||!CanonicalDiagnostic||MappedDiagnostic||HabitatMosaic||HabitatDuff||
+           !FParse::Param(Args,TEXT("StudioHanamiSpringFloorTrial"))||!FParse::Param(Args,TEXT("StudioGroundLifeWitness"))||
+           !FParse::Param(Args,TEXT("StudioSeatWitness"))||!FParse::Param(Args,TEXT("StudioHanamiStableStreamPacing"))||!FParse::Param(Args,TEXT("StudioHanamiAsyncStreamPacing"))||
+           !FPaths::GetCleanFilename(OpticalDir).Contains(TEXT("-DenseLitter-"),ESearchCase::CaseSensitive)||HanamiCloverPocketRequested())return false;
+        for(const TCHAR* Flag:{TEXT("StudioHanamiPhysicalGroundRelief"),TEXT("StudioHanamiWholeFloorGeometry"),TEXT("StudioHanamiPhysicalMesoRelief"),TEXT("StudioHanamiThe8FloorWitness"),TEXT("StudioHanamiThe8CResearch"),TEXT("StudioHanamiSpringHabitatV8"),TEXT("StudioHanamiMeadowV9"),TEXT("StudioHanamiMeadowIrregular"),TEXT("StudioHanamiMeadowEcotone"),TEXT("StudioHanamiBroadField"),TEXT("StudioHanamiOpenMeadowWalk"),TEXT("StudioHanamiNaturalPassageTrial"),TEXT("StudioHanamiIndyAdultTrial"),TEXT("StudioHanamiPetalGroundTrial"),TEXT("StudioYoungGrowthTrial"),TEXT("StudioHanamiUnderstoryGuildTrial"),TEXT("StudioHanamiBeachRoseTrial"),TEXT("StudioLitterDrifts"),TEXT("StudioDuffBedsGeometry"),TEXT("StudioRiverRockDryTrial")})if(FParse::Param(Args,Flag))return false;
+#else
+        return false;
+#endif
+    }
     FString WholeFloorValue;
     const bool WholeFloor=FParse::Value(Args,TEXT("StudioHanamiWholeFloorGeometry="),WholeFloorValue);
     if(FParse::Param(Args,TEXT("StudioHanamiWholeFloorGeometry"))&&!WholeFloor)return false;
