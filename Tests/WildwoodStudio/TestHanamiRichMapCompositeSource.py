@@ -10,6 +10,12 @@ class T(unittest.TestCase):
   self.assertIn('(TerrainRaw&&!RichMapComposite)',n)
   self.assertIn('(!RichMapComposite&&!FPaths::GetCleanFilename(Dir).Contains(TEXT("-AntiRepeat-")',n)
   self.assertIn('attribution=0 same_camera_claim=0 owner=0 release=0',n)
+ def test_short_photometric_is_separate(self):
+  n=(S/'StudioHanamiPreview02Native.cpp').read_text();w=(S/'StudioWorld.cpp').read_text();u=(S.parent/'UI/WayfinderStudioCoverageReview.cpp').read_text()
+  self.assertIn('Seen.Contains(TEXT("studiohanamipreview02photometric"))&&Seen.Contains(TEXT("studiohanamipreview02opticaltriage"))&&FPaths::GetCleanFilename(Dir).Contains(TEXT("-RichPhoto-")',n)
+  for x in (w,u):
+   self.assertIn('HanamiPreview02PhotometricArm()!=0&&FParse::Param(Args,TEXT("StudioHanamiPreview02OpticalTriage"))&&FPaths::GetCleanFilename(Dir).Contains(TEXT("-RichPhoto-")',x)
+  self.assertIn('landscape_photometric_scope',n)
  def test_optional_assets_keep_native_proofs(self):
   r=(S/'StudioRoute.h').read_text();b=(S/'StudioBrackenNearNative.h').read_text();g=(S/'StudioSharedSwardNative.cpp').read_text()
   self.assertIn('return HanamiPreview02RichMapComposite()&&!FParse::Param(Args,TEXT("StudioBrackenNearTrial"))',r)

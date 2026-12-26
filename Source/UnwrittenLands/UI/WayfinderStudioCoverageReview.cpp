@@ -686,8 +686,9 @@ bool AWayfinderHUD::StudioCoverageStep(float)
        !(FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-"))||
          (FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests"))&&
           FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Review-Preview02-"),ESearchCase::CaseSensitive)&&
-          WildwoodStudio::HanamiPreview02RichVisual()&&WildwoodStudio::HanamiPreview02MappedWoodlandScope()&&
-          (FParse::Param(Args,TEXT("StudioHanamiPreview02TerrainRaw"))||(WildwoodStudio::HanamiPreview02WoodlandMapArm()!=0&&FPaths::GetCleanFilename(Dir).Contains(TEXT("-WoodlandMap-"),ESearchCase::CaseSensitive)))&&WildwoodStudio::HanamiPreview02GroupedScope())||
+          WildwoodStudio::HanamiPreview02RichVisual()&&WildwoodStudio::HanamiPreview02GroupedScope()&&
+          ((WildwoodStudio::HanamiPreview02MappedWoodlandScope()&&(FParse::Param(Args,TEXT("StudioHanamiPreview02TerrainRaw"))||(WildwoodStudio::HanamiPreview02WoodlandMapArm()!=0&&FPaths::GetCleanFilename(Dir).Contains(TEXT("-WoodlandMap-"),ESearchCase::CaseSensitive))))||
+           (WildwoodStudio::HanamiPreview02PhotometricArm()!=0&&FParse::Param(Args,TEXT("StudioHanamiPreview02OpticalTriage"))&&FPaths::GetCleanFilename(Dir).Contains(TEXT("-RichPhoto-"),ESearchCase::CaseSensitive))))||
          (WildwoodStudio::ReviewedV2Requested()&&WildwoodStudio::ReviewedV2CommandMask()==WildwoodStudio::ReviewedPreview::Bit(WildwoodStudio::ReviewedPreview::Feature::MossColonies)&&
           FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-V2-Coverage-")))))return false;
     if(FParse::Param(Args,TEXT("StudioClovirenLifecycleWitness"))){
