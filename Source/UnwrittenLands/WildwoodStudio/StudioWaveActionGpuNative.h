@@ -2,6 +2,7 @@
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 #include "StudioWaveActionRender.h"
 #include "StudioMappedWaveNative.h"
+#include "StudioWaveActionMaterialScope.h"
 #include "Engine/Texture2D.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "RenderCommandFence.h"
@@ -18,6 +19,12 @@
 #else
 #define STUDIO_WAVE_ACTION_GPU_PIN 0
 #endif
+#if __has_include("StudioWaveActionSeamPrivate.h")
+#include "StudioWaveActionSeamPrivate.h"
+#define STUDIO_WAVE_ACTION_SEAM_PIN 1
+#else
+#define STUDIO_WAVE_ACTION_SEAM_PIN 0
+#endif
 namespace WildwoodStudio::WaveActionGpuNative {
 inline bool Requested(){return MappedWaveNative::Requested()||FParse::Param(FCommandLine::Get(),TEXT("StudioWaveActionGpuTrial"));}
 inline bool VerifyMaterial(){
@@ -26,7 +33,16 @@ inline bool VerifyMaterial(){
     TArray<uint8> bytes;
     if(!FFileHelper::LoadFileToArray(bytes,*(FPaths::ProjectContentDir()/TEXT("UnwrittenLands/Environment/M_WildwoodStudioInlandWaterWaveAction.uasset"))))return false;
     uint8 digest[20];FSHA1::HashBuffer(bytes.GetData(),bytes.Num(),digest);
-    return BytesToHex(digest,20).Equals(UTF8_TO_TCHAR(WaveActionGpuPrivate::MaterialSHA1),ESearchCase::IgnoreCase);
+    if(!BytesToHex(digest,20).Equals(UTF8_TO_TCHAR(WaveActionGpuPrivate::MaterialSHA1),ESearchCase::IgnoreCase))return false;
+    if(!WaveActionMaterialScope::SeamRequested())return true;
+#if STUDIO_WAVE_ACTION_SEAM_PIN
+    if(!MappedWaveNative::Requested()||!WaveActionSeamPrivate::Approved)return false;
+    if(!FFileHelper::LoadFileToArray(bytes,*(FPaths::ProjectContentDir()/TEXT("UnwrittenLands/Environment/M_WildwoodStudioInlandWaterWaveActionSeam.uasset"))))return false;
+    FSHA1::HashBuffer(bytes.GetData(),bytes.Num(),digest);
+    return BytesToHex(digest,20).Equals(UTF8_TO_TCHAR(WaveActionSeamPrivate::MaterialSHA1),ESearchCase::IgnoreCase);
+#else
+    return false; // no independently authored/fresh/reviewed seam derivative
+#endif
 #else
     return false; // no actual privately authored/fresh/reviewed derivative
 #endif
@@ -57,7 +73,7 @@ public:
     ~FAtlasOwner(){if(Pending!=INDEX_NONE)Fence.Wait();}
     bool Begin(UMaterialInstanceDynamic& MID){
         if(!Requested())return true;
-        if(!VerifyMaterial()||!MID.GetMaterial()||MID.GetMaterial()->GetPathName()!=TEXT("/Game/UnwrittenLands/Environment/M_WildwoodStudioInlandWaterWaveAction.M_WildwoodStudioInlandWaterWaveAction"))return false;
+        if(!VerifyMaterial()||!MID.GetMaterial()||MID.GetMaterial()->GetPathName()!=WaveActionMaterialScope::MaterialPath())return false;
         UTexture* tex=nullptr;FLinearColor grid,phase;float valid=1.f;
         if(!MID.GetScalarParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioWaveActionValid"))),valid)||valid!=0.f||
            !MID.GetTextureParameterValue(FHashedMaterialParameterInfo(FName(TEXT("StudioWaveActionBefore"))),tex)||!tex||
