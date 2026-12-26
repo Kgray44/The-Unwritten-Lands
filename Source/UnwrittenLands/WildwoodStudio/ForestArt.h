@@ -17,6 +17,7 @@
 #include "HanamiBeachRosePopulation.h"
 #include "HanamiSpringHabitatV8.h"
 #include "HanamiGroundGuildRecovery.h"
+#include "HanamiLushGuild.h"
 #include "HanamiMeadowV9.h"
 #include "HanamiMeadowIrregular.h"
 #include "HanamiMeadowEcotone.h"
@@ -74,6 +75,7 @@ struct Placement
     bool The8CResearch=false; // same V9 child root identity, exact one source visual research
     double BeachRoseSeatRadiusM=0.;
     double YoshinoBCOffsetX=0.,YoshinoBCOffsetY=0.;
+    bool HabitatLushRoot=false; // opt-in extra ecological coverage, native source only
     unsigned HabitatRecoveryTriangles=0; // positive only explicit append-only real source guild trial
     bool HorizonRoot=false; // optional supplemental canonical canopy owner, never a second near root
     bool operator==(const Placement&)const=default;
@@ -108,6 +110,7 @@ struct CrownMetrics
     bool HanamiThe8CResearch=false; // isolated exact static+directional source, no calibrated SI
     bool HanamiMeadowEcotone=false; // private successor of irregular meadow only
     bool HorizonCaptureHalo=false; // reads already-planned mature/midstory halo only for selected canopy chunks
+    bool HanamiLushGuild=false;
     bool HanamiGroundGuildRecovery=false;std::array<std::array<unsigned,17>,unsigned(Role::Count)> HabitatRecoveryLod0{};
     bool HanamiBroadField=false;double HanamiBroadFieldX=0.,HanamiBroadFieldY=0.; // bounded 3x3 native meadow pilot
     bool HanamiMeadowIrregular=false; // separate irregular V9 only, never ordinary
@@ -157,6 +160,7 @@ struct TilePlan
     unsigned HanamiV9BaselineRoots=0,HanamiV9AdditivePatches=0,HanamiV9AdditiveRoots=0;double HanamiV9AdditiveAreaM2=0.;
     unsigned HanamiFieldPatches=0,HanamiFieldRoots=0,HanamiFieldNearTriangles=0,HanamiFieldTallTriangles=0;double HanamiFieldEligibleM2=0.,HanamiFieldSourceProjectionM2=0.;
     unsigned HorizonRoots=0,HorizonTriangles=0;bool HorizonCanonicalCaptured=false;std::vector<Placement> HorizonCanonicalNear,HorizonCrownHalo,HorizonMidstoryHalo;
+    bool HabitatLush=false;unsigned HabitatLushRoots=0,HabitatLushTriangles=0,HabitatLushEligibleCells=0,HabitatLushBeforeCells=0,HabitatLushAfterCells=0;
     unsigned HabitatRecoveryRoots=0,HabitatRecoveryTriangles=0,HabitatRecoveryEligible=0;std::array<unsigned,3> HabitatRecoveryGuilds{};
     unsigned BeachRoseCount=0;std::array<unsigned,HanamiBeachRose::Forms> BeachRoseVariants{};
     unsigned MossColonyRequested=0,MossColonyAccepted=0,MossColonyRejected=0;
@@ -947,6 +951,41 @@ template<class Sampler,class Clear> void AppendHabitatGuildRecovery(TilePlan& Pl
         bool Blocked=false;for(std::size_t I=Start;I<Plan.Items.size();++I){const auto& Q=Plan.Items[I];if(P.Id==Q.Id||PhysicalConflict(P,Q)||std::hypot(P.X-Q.X,P.Y-Q.Y)<std::max(G::MinRootGapM,.72*(P.HeelRadiusM+Q.HeelRadiusM))){Blocked=true;break;}}
         if(!Blocked){Plan.Items.push_back(P);++Plan.HabitatRecoveryRoots;++Plan.HabitatRecoveryGuilds[C.Guild];Plan.HabitatRecoveryTriangles+=P.HabitatRecoveryTriangles;}
     }
+}
+// Optional private area-driven supplement. Existing guild recovery remains byte-identical.
+template<class Sampler,class Clear> void AppendLushGuild(TilePlan& Plan,std::uint64_t Seed,const Sampler& sample,const Clear& clear,const CrownMetrics& Metrics,const std::vector<Placement>& Crowns,const std::vector<Placement>& Midstory){
+    namespace L=HanamiLushGuild;
+    if(!Metrics.HanamiLushGuild||!Metrics.HanamiGroundGuildRecovery||!Metrics.CC0Production||!Metrics.HanamiSpringHabitatV8||Plan.Items.size()<Plan.GrassSwardAccepted+Plan.HanamiFieldRoots)return;
+    Plan.HabitatLush=true;const auto Ordinary=Plan.Items.size()-Plan.GrassSwardAccepted-Plan.HanamiFieldRoots;if(Ordinary>=TileBudget)return;
+    const unsigned Limit=std::min<unsigned>(L::ExtraRoots,unsigned(TileBudget-Ordinary));const double X0=Plan.X*TileM,Y0=Plan.Y*TileM;L::Mask Mask;
+    const auto Habitat=[&](double X,double Y,const Site& H){return L::Respond(H,GroundLightAt(X,Y,H,Metrics,Crowns,Midstory),Region(X,Y,7.6,Seed,0x1a5634ull));};
+    // Coarse physical eligibility, quarter-metre projected occupancy. No optical-pixel claim.
+    for(unsigned J=0;J<16;++J)for(unsigned I=0;I<16;++I){const double X=X0+I+.5,Y=Y0+J+.5;const auto H=sample(X,Y);const auto W=Habitat(X,Y,H);if(!Safe(H,.48,0.)||W.Grass+W.Fern+W.Shrub<.10)continue;for(unsigned DY=0;DY<4;++DY)for(unsigned DX=0;DX<4;++DX)Mask.AddEligible((J*4+DY)*L::GridN+I*4+DX);}
+    const auto Footprint=[&](const Placement& P,const ScanDimensions& D){const double Scale=P.TargetLengthM>0.?std::min(2.,P.TargetLengthM/std::max({D.WidthM,D.DepthM,D.HeightM})):P.Scale;return std::array<double,2>{.35*D.WidthM*Scale,.35*D.DepthM*Scale};};
+    for(const auto& P:Plan.Items)if(Rooted(P.Kind)){const auto* D=Metrics.Scan(P.Kind,P.Variant);if(D){const auto F=Footprint(P,*D);Mask.Mark(P.X-X0,P.Y-Y0,F[0],F[1],P.Yaw);}}
+    Plan.HabitatLushEligibleCells=Mask.Count;Plan.HabitatLushBeforeCells=Plan.HabitatLushAfterCells=Mask.Cover;if(Mask.Cover>=Mask.Goal())return;
+    struct Choice{Placement Item;unsigned Guild;double XRadius,YRadius,Score;};std::vector<Choice> Choices;Choices.reserve(512);
+    // 0.72m signed lattice, independent deterministic ecological cell jitter.
+    for(int J=int(std::floor(Y0/.72));J<=int(std::ceil((Y0+TileM)/.72));++J)for(int I=int(std::floor(X0/.72));I<=int(std::ceil((X0+TileM)/.72));++I){
+        const auto K=Key(I,J,Seed,0x1a563412ull);const double X=(I+.5)*.72+.39*(Unit(K^1ull)-.5),Y=(J+.5)*.72+.39*(Unit(K^2ull)-.5);
+        if(X<X0+.65||Y<Y0+.65||X>X0+TileM-.65||Y>Y0+TileM-.65)continue;
+        const auto H=sample(X,Y);if(!Safe(H,.48,0.)||H.Wet||H.WaterDepthM>.001)continue;const auto W=Habitat(X,Y,H);const double Total=W.Grass+W.Fern+W.Shrub;
+        if(Total<.12||Unit(K^3ull)>std::min(.92,.28+Total))continue;const double Pick=Unit(K^4ull)*Total;const unsigned Guild=Pick<W.Grass?0u:Pick<W.Grass+W.Fern?1u:2u;
+        const Role Kind=Guild==0?Role::Grass:Guild==1?Role::Fern:Role::ShrubMiddle;unsigned V=0;
+        if(Guild==0){constexpr unsigned Forms[]={0,0,1,2,3,8,9,10};V=Forms[K%8u];}else if(Guild==1)V=unsigned(K%4u);else V=unsigned(K%4u);
+        const auto* D=Metrics.Scan(Kind,V);const unsigned Cost=Metrics.HabitatRecoveryLod0[unsigned(Kind)][V];if(!D||!Cost||Cost>L::ExtraTriangles)continue;
+        const double Radius=std::max(.08,.18*std::hypot(D->WidthM,D->DepthM));if(Radius>.65)continue;Placement P{Mix(K^0x1a56344ull),Key(I/4,J/4,Seed,0x1a56345ull),Assembly::GroundMass,Kind,V,X,Y,H.HeightM-.01,H.NormalX,H.NormalY,H.NormalZ,2.*Pi*Unit(K^5ull),1.,0.,Radius,.01,Contact::Rooted};P.GroundCanopyLight=GroundLightAt(X,Y,H,Metrics,Crowns,Midstory);P.HabitatRecoveryTriangles=Cost;P.HabitatLushRoot=true;P.HabitatPriority=Total;
+        const auto F=Footprint(P,*D);const unsigned Gain=Mask.Gain(X-X0,Y-Y0,F[0],F[1],P.Yaw);if(!Gain)continue;
+        Choices.push_back({P,Guild,F[0],F[1],double(Gain)*(1.+Total)+Unit(K^6ull)*.01});
+    }
+    std::sort(Choices.begin(),Choices.end(),[](const Choice& A,const Choice& B){return A.Score!=B.Score?A.Score>B.Score:A.Item.Id<B.Item.Id;});
+    std::array<unsigned,3> Added{};constexpr unsigned Caps[]={72,48,12};
+    for(const auto& C:Choices){if(Plan.HabitatLushRoots>=Limit||Mask.Cover>=Mask.Goal())break;const auto& P=C.Item;if(Added[C.Guild]>=Caps[C.Guild]||P.HabitatRecoveryTriangles>L::ExtraTriangles-Plan.HabitatLushTriangles||!Mask.Gain(P.X-X0,P.Y-Y0,C.XRadius,C.YRadius,P.Yaw))continue;
+        bool Fits=clear(P);const auto H=sample(P.X,P.Y);for(unsigned N=0;N<8&&Fits;++N){const double A=2.*Pi*N/8.,DX=P.HeelRadiusM*std::cos(A),DY=P.HeelRadiusM*std::sin(A);const auto Q=sample(P.X+DX,P.Y+DY);const double Z=H.HeightM-(H.NormalX*DX+H.NormalY*DY)/H.NormalZ;Fits=Safe(Q,.48,0.)&&!Q.Wet&&Q.WaterDepthM<=.001&&std::abs(Q.HeightM-Z)<=.035;}
+        const auto ClearPlant=[&](const Placement& Q){return P.Id!=Q.Id&&!PhysicalConflict(P,Q)&&(!Rooted(Q.Kind)||std::hypot(P.X-Q.X,P.Y-Q.Y)>=std::max(.25,.72*(P.HeelRadiusM+Q.HeelRadiusM)));};
+        if(Fits)for(const auto& Q:Crowns)if(!ClearPlant(Q)){Fits=false;break;}if(Fits)for(const auto& Q:Midstory)if(!ClearPlant(Q)){Fits=false;break;}if(Fits)for(const auto& Q:Plan.Items)if(!ClearPlant(Q)){Fits=false;break;}
+        if(!Fits)continue;Mask.Mark(P.X-X0,P.Y-Y0,C.XRadius,C.YRadius,P.Yaw);Plan.Items.push_back(P);++Added[C.Guild];++Plan.HabitatLushRoots;Plan.HabitatLushTriangles+=P.HabitatRecoveryTriangles;++Plan.HabitatRecoveryRoots;++Plan.HabitatRecoveryGuilds[C.Guild];Plan.HabitatRecoveryTriangles+=P.HabitatRecoveryTriangles;
+    }Plan.HabitatLushAfterCells=Mask.Cover;
 }
 // Named biome admission preserves the planner's existing physical contact,
 // stable tile ownership and parent reservation. Unsupported mature hardwood/
@@ -2160,6 +2199,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
         AppendHanamiMeadowV9Phase(plan,seed,sample,Accept,*metrics,crowns,midstory,true);
     if(denseGround&&ecology&&metrics&&metrics->HanamiBroadField&&!farOnly)AppendHanamiBroadField(plan,seed,sample,Accept,*metrics,crowns,midstory);
     if(mapped&&denseGround&&ecology&&metrics&&metrics->HanamiGroundGuildRecovery&&!farOnly)AppendHabitatGuildRecovery(plan,seed,sample,clear,*metrics,crowns,midstory);
+    if(mapped&&denseGround&&ecology&&metrics&&metrics->HanamiLushGuild&&!farOnly)AppendLushGuild(plan,seed,sample,clear,*metrics,crowns,midstory);
     std::sort(plan.Items.begin(),plan.Items.end(),[](const Placement& a,const Placement& b){return a.Id<b.Id;});
     return plan;
 }
