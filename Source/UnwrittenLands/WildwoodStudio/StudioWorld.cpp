@@ -2872,6 +2872,35 @@ bool ReadMeadowStrip(const AIsland& Owner,const FWildwoodStudioRun& Run,UPrimiti
     return Run.SharedSward.StripWitness(Owner,Terrain,Strip,StationM,Station,Run.SpawnM,Run.SpawnYaw,Run.PopulationSeed,Run.Crowns,Sample,MoveTemp(Roots),Complete);
 }
 }
+bool WildwoodStudio::HanamiActualForestEyeCover(const AIsland& Island,const FVector& Eye,const FVector& Aim,float& Local,float& Ahead)
+{
+    Local=Ahead=0.f;
+    if(!IsInGameThread()||!Island.StudioRun||!Island.Ready||!Island.StudioWorld)return false;
+    using namespace ForestArt;
+    const auto& Run=*Island.StudioRun;
+    const FVector P=Island.GetActorTransform().InverseTransformPosition(Eye)*.01;
+    const FVector F=Island.GetActorTransform().InverseTransformVectorNoScale(Aim).GetSafeNormal2D();
+    if(F.IsNearlyZero())return false;
+    const FIntPoint Key=TileAt(FVector2D(P.X,P.Y));
+    Ecology::GroundCrownLight C[3];const FVector Points[]={P,P+F*4.,P+F*8.};
+    for(int Y=-2;Y<=2;++Y)for(int X=-2;X<=2;++X){
+        const auto* Tile=Run.CanopyTiles.Find(Key+FIntPoint(X,Y));if(!Tile||!Tile->IsValid())return false;
+        for(const auto& I:(**Tile).SeatedItems){
+            if(!Mature(I.Kind))continue;
+            const FVector Hint=Island.GetActorTransform().InverseTransformPosition(I.InitialHeelWorld)*.01;
+            if(FVector::DistSquared2D(Hint,P)>FMath::Square(32.))continue;
+            const auto* Skin=Cast<UInstancedSkinnedMeshComponent>(I.Component.Get());FTransform Pose;
+            const auto* D=Run.Crowns.Scan(I.Kind,I.Variant);
+            if(!Skin||!Skin->IsRegistered()||!Skin->GetSkinnedAsset()||!I.SkinId.IsValid()||!D||!D->Valid()||!Skin->GetInstanceTransform(I.SkinId,Pose,true))return false;
+            const FVector Heel=Island.GetActorTransform().InverseTransformPosition(Pose.TransformPosition(I.SourceHeel))*.01;
+            const auto Scale=Pose.GetScale3D();const double Yaw=FMath::DegreesToRadians(Island.GetActorTransform().InverseTransformRotation(Pose.GetRotation()).Rotator().Yaw);
+            if(Heel.Z+D->HeightM*Scale.Z<=P.Z+1.)continue;
+            const double Opacity=I.Kind==Role::Spruce?.87:.70;
+            for(int J=0;J<3;++J)C[J].Add(Points[J].X-Heel.X,Points[J].Y-Heel.Y,D->WidthM*Scale.X,D->DepthM*Scale.Y,Yaw,Opacity);
+        }
+    }
+    Local=float(1.-C[0].Transmission);Ahead=float(1.-.5*(C[1].Transmission+C[2].Transmission));return true;
+}
 bool AIsland::StudioMixedWalkWitness(const FVector2D& LocalM,int32 SampleIndex) const
 {
     const bool Hanami=WildwoodStudio::HanamiYoshinoCommandScope();

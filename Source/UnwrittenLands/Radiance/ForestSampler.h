@@ -56,7 +56,8 @@ class FForestSampler
         if (!Pixels) return false;
         auto& R=Slot.Data;
         const float Scale=1.f/R.Pre;
-        FDistribution All,Path,Middle;
+        FDistribution All,Path,Middle,ReferenceAll,ReferencePath,ReferenceMiddle;
+        double ReferenceSum=0.;
 #if WITH_EDITOR
         FDistribution Bark,Grass,Top;
         FVector3d LeftRGB=FVector3d::ZeroVector,RightRGB=FVector3d::ZeroVector;
@@ -75,6 +76,16 @@ class FForestSampler
             if (!FMath::IsFinite(L)) continue;
             const int32 B=FMath::Clamp(FMath::FloorToInt(4.f*(22.f+FMath::Log2(FMath::Max(1.e-7f,L)))),0,111);
             All.Add(B);
+            if(R.ReferenceRatio>0.f){
+                const float N=FMath::Max(0.f,L/R.ReferenceRatio);
+                const int32 NB=FMath::Clamp(FMath::FloorToInt(4.f*(22.f+FMath::Log2(FMath::Max(1.e-7f,N)))),0,111);
+                ReferenceAll.Add(NB);ReferenceSum+=N;
+                if(X>=12&&X<52&&Y>=21&&Y<33)ReferencePath.Add(NB);
+                if(X>=16&&X<48&&Y>=9&&Y<27)ReferenceMiddle.Add(NB);
+                R.ReferenceDark+=1.f-FMath::SmoothStep(.00005f,.00020f,N);
+                R.ReferenceOpen+=FMath::SmoothStep(.003f,.012f,N);
+                R.ReferenceLit+=FMath::SmoothStep(.025f,.1f,N);
+            }
 #if WITH_EDITOR
             if(GroundGrid&&X>=ReviewX0&&X<ReviewX1&&Y>=ReviewY0&&Y<ReviewY1){
                 auto& Row=GroundRows[Y-ReviewY0];
@@ -119,11 +130,17 @@ class FForestSampler
         R.Low=All.At(.1f); R.Mid=All.At(.5f); R.High=All.At(.9f);
         R.Ground=Path.At(.75f); R.Centre=Middle.At(.75f);
         R.Dark/=All.Total; R.Open/=All.Total; R.Lit/=All.Total;
+        if(R.ReferenceRatio>0.f){
+            if(ReferenceAll.Total!=All.Total)return false;
+            R.ReferenceMean=float(ReferenceSum/ReferenceAll.Total);R.ReferenceHigh=ReferenceAll.At(.9f);
+            R.ReferenceGround=ReferencePath.At(.75f);R.ReferenceCentre=ReferenceMiddle.At(.75f);
+            R.ReferenceDark/=ReferenceAll.Total;R.ReferenceOpen/=ReferenceAll.Total;R.ReferenceLit/=ReferenceAll.Total;
+        }
         return true;
     }
 
 public:
-    void Observe(FRDGBuilder& Graph,const FSceneView& V,bool Requested)
+    void Observe(FRDGBuilder& Graph,const FSceneView& V,bool Requested,float ReferenceRatio=0.f)
     {
         const auto& F=*V.Family;
         const auto Frame=F.FrameCounter;
@@ -168,7 +185,7 @@ public:
         AddEnqueueCopyPass(Graph,&Free->Read,Grid);
         Last=Frame;
         Free->Serial=Serial;
-        Free->Data.Frame=Frame; Free->Data.Pre=Pre;
+        Free->Data.Frame=Frame; Free->Data.Pre=Pre; Free->Data.ReferenceRatio=ReferenceRatio;
 #if WITH_EDITOR
         const TCHAR* ReviewArgs=FCommandLine::Get();
         Free->GroundMaterialPhysicsLit=FParse::Param(ReviewArgs,TEXT("StudioGroundMaterialPhysicsWitness"))&&

@@ -1,6 +1,7 @@
 #pragma once
 #include "CoreMinimal.h"
 class AActor;
+class AIsland;
 class APlayerController;
 struct FMinimalViewInfo;
 class FSceneViewFamily;
@@ -23,6 +24,8 @@ struct FStudioTransportIdentity {uint32 Epoch=0;uint64 StartFrame=0;};
 bool GIScreenTraceSequenceRequested();
 // Render-thread safe actual active calibrated cached-lighting lease.
 bool HanamiCalibratedCacheExposureActive();
+bool HanamiCalibratedForestEyeSource(UWorld& World,float& Ratio,FVector& SunDirection);
+bool HanamiActualForestEyeCover(const AIsland& Island,const FVector& Eye,const FVector& Aim,float& Local,float& Ahead);
 bool GIScreenShadedStudyEnabled(UWorld& World);
 void ConfigureGIScreenTraceView(UWorld& World,FSceneViewFamily& Family,FSceneView& View);
 bool ConfigureLightTransport(UWorld& World,FSceneViewFamily& Family,FStudioTransportIdentity* Identity=nullptr);

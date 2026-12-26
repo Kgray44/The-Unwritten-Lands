@@ -392,6 +392,7 @@ struct FPhotometricLease {
     float OriginalCacheEV=0.f;bool OwnsCache=false,Owner04Live=false;
     bool Art=false,ArtInjectionOwned=false;int32 ArtInjectionPrior=0;
     float ArtPhasePrior=0.f,ArtSunScatterPrior=0.f,ArtMieScatterPrior=0.f,ArtMieAbsorbPrior=0.f;
+    TWeakObjectPtr<UDirectionalLightComponent> ForestEyeSun;
     ECastRayTracedShadow::Type ArtRayPrior=ECastRayTracedShadow::UseProjectSetting;
 
 };
@@ -457,6 +458,25 @@ bool HanamiCalibratedCacheExposureActive()
     return PhotometricCacheActive.Load();
 #else
     return false;
+#endif
+}
+bool HanamiCalibratedForestEyeSource(UWorld& World,float& Ratio,FVector& SunDirection)
+{
+    Ratio=0.f;SunDirection=FVector::ZeroVector;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if(!IsInGameThread()||!HanamiPreview02ArtOverhaul()||!FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02CalibratedForestEye"))||
+       !PhotometricLease.Owner||PhotometricLease.World.Get()!=&World||PhotometricLease.Owner04Live||PhotometricLease.Arm!=2||!PhotometricLease.Art||
+       !PhotometricLease.OwnsCache||!PhotometricCacheActive.Load()||CVar(PhotometricCacheCVar)!=8.f)return false;
+    const auto* Sun=PhotometricLease.ForestEyeSun.Get();const auto* Atm=PhotometricLease.Atmosphere.Get();
+    if(!Sun||!Atm||!Sun->IsRegistered()||Sun->GetWorld()!=&World||!Sun->IsUsedAsAtmosphereSunLight()||Sun->GetAtmosphereSunLightIndex()!=0||
+       !FMath::IsNearlyEqual(PhotometricLease.OriginalActual,PhotometricReferenceLux,.0001f)||
+       !FMath::IsNearlyEqual(Sun->Intensity,PhotometricSolarSourceLux,.01f)||Sun->IndirectLightingIntensity!=1.f||
+       CVar(TEXT("r.RayTracing"))!=1.f||CVar(TEXT("r.RayTracing.Enable"))!=1.f||CVar(TEXT("r.Lumen.HardwareRayTracing"))!=1.f||
+       CVar(TEXT("r.DynamicGlobalIlluminationMethod"))!=1.f||CVar(TEXT("r.Lumen.HardwareRayTracing.LightingMode"))!=0.f)return false;
+    Ratio=Sun->Intensity/PhotometricLease.OriginalActual;SunDirection=-Sun->GetForwardVector();
+    return FMath::IsFinite(Ratio)&&Ratio>1.f&&SunDirection.Z>0.f&&!SunDirection.ContainsNaN();
+#else
+    (void)World;return false;
 #endif
 }
 bool FStudioReferenceKey::Begin(UWorld& World,UDirectionalLightComponent* Sun,USkyLightComponent* Sky,
@@ -527,7 +547,7 @@ bool FStudioReferenceKey::Begin(UWorld& World,UDirectionalLightComponent* Sun,US
             if(Atm){End(B);return false;}Atm=A;}
         const auto Owner04SourceValid=[&](float Expected){return Atm&&Atm->IsRegistered()&&Sun->IsRegistered()&&Sky->IsRegistered()&&Sky->IsRealTimeCaptureEnabled()&&Sky->SourceType==SLS_CapturedScene&&Sun->IsUsedAsAtmosphereSunLight()&&Sun->GetAtmosphereSunLightIndex()==0&&FMath::IsNearlyEqual(Atm->MultiScatteringFactor,1.f)&&FMath::IsNearlyEqual(Sun->IndirectLightingIntensity,1.f)&&FMath::IsNearlyEqual(Sky->IndirectLightingIntensity,1.f)&&FMath::IsNearlyEqual(Sun->Intensity,Expected,.01f)&&!Sun->GetDirection().ContainsNaN()&&FMath::IsFinite(Sun->Temperature);};
         if(Owner04Live?!Owner04SourceValid(PhotometricReferenceLux):!ReadPhotometric(Atm,Sun,Sky,TEXT("authored"),1)){End(B);return false;}
-        PhotometricLease={this,&World,Atm,PhotometricArm,B.Intensity,Sun->Intensity,B.Kelvin,Sun->Temperature,RichSolarSpectrum(PhotometricArm)};PhotometricLease.Owner04Live=Owner04Live;
+        PhotometricLease={this,&World,Atm,PhotometricArm,B.Intensity,Sun->Intensity,B.Kelvin,Sun->Temperature,RichSolarSpectrum(PhotometricArm)};PhotometricLease.Owner04Live=Owner04Live;PhotometricLease.ForestEyeSun=Sun;
         if(PhotometricArm==2){
             auto* Cache=IConsoleManager::Get().FindConsoleVariable(PhotometricCacheCVar);
             if(!Cache||!FMath::IsFinite(Cache->GetFloat())||Cache->GetFloat()<-16.f||Cache->GetFloat()>16.f){End(B);return false;}

@@ -21,6 +21,11 @@
 #include "RenderingThread.h"
 #include "../WildwoodStudio/StudioLightingStudy.h"
 #include "ForestSampler.h"
+#if WITH_EDITOR
+#include "ForestEye.h"
+#include "../Horizon.h"
+#include "EngineUtils.h"
+#endif
 #include "HanamiPrimaryDepthRender.h"
 #include "HanamiTerrainRawRender.h"
 #include "../WildwoodStudio/StudioHanamiCanonicalTransport.h"
@@ -102,6 +107,35 @@ class FDeviceRaster final : public FSceneViewExtensionBase
     uint32 TransportEpoch=0;bool TransportReset=false;bool CanonicalTransportFrame=false;
     const FSceneInterface* TransportScene=nullptr;
     const FRenderTarget* TransportTarget=nullptr;
+    float MeterReferenceRatio=0.f;uint64 MeterReferenceFrame=0;
+    ForestEye::FResponse CalibratedResponse;
+    TWeakObjectPtr<AIsland> CalibratedIsland;
+    uint64 CalibratedFrame=0,CoverFrame=0;FVector CoverEye=FVector::ZeroVector,CoverAim=FVector::ZeroVector;
+    float LocalCover=0.f,AheadCover=0.f;bool CoverValid=false;
+    void ApplyCalibratedEye(UWorld& World,FSceneViewFamily& Family,float Ratio,const FVector& SunDirection)
+    {
+        if(!(Ratio>0.f)||Family.ExposureSettings.bFixed||Family.EngineShowFlags.VisualizeBuffer||!Family.bIsMainViewFamily||Family.Views.Num()!=1||!Family.Views[0]||
+           Family.Views[0]->bCameraCut||!Family.Views[0]->bIsGameView||Family.Views[0]->bIsSceneCapture){CalibratedResponse={};CalibratedFrame=CoverFrame=0;return;}
+        auto& V=*const_cast<FSceneView*>(Family.Views[0]);auto& P=V.FinalPostProcessSettings;
+        if(P.AutoExposureMethod!=AEM_Histogram||P.LumenSkylightLeaking!=0.f||!Family.EngineShowFlags.GlobalIllumination||!Family.EngineShowFlags.LumenGlobalIllumination){CalibratedResponse={};CalibratedFrame=0;return;}
+        auto* Island=CalibratedIsland.Get();if(!Island||Island->GetWorld()!=&World){Island=nullptr;for(TActorIterator<AIsland> It(&World);It;++It)if(It->StudioWorld&&It->Ready){if(Island){Island=nullptr;break;}Island=*It;}CalibratedIsland=Island;CalibratedResponse={};CalibratedFrame=CoverFrame=0;}
+        if(!Island){CalibratedResponse={};CalibratedFrame=0;return;}
+        const FVector Eye=V.ViewLocation,Aim=V.GetViewDirection();const uint64 Now=GFrameCounter;
+        if(!CalibratedFrame||Now>CalibratedFrame+2||FVector::DistSquared(Eye,CoverEye)>FMath::Square(350.)){CalibratedResponse={};CoverFrame=0;}
+        if(!CoverFrame||Now>CoverFrame+5||FVector::DistSquared(Eye,CoverEye)>FMath::Square(50.)||FVector::DotProduct(Aim,CoverAim)<.98){
+            CoverValid=WildwoodStudio::HanamiActualForestEyeCover(*Island,Eye,Aim,LocalCover,AheadCover);CoverEye=Eye;CoverAim=Aim;CoverFrame=Now;}
+        FIntPoint In,Out;FForestReading G;const bool Fresh=Read(In,Out,nullptr,&G)&&G.Frame&&G.Frame<=Now&&Now-G.Frame<=8&&G.ReferenceRatio==Ratio&&
+            FVector::DistSquared(Eye,G.Eye)<FMath::Square(175.)&&FVector::DotProduct(Aim,G.Aim)>.96;
+        ForestEye::FInput I;I.Cover=LocalCover;I.Ahead=AheadCover;I.Day=Island->DaylightWeight();I.Rain=FMath::Clamp(Island->RainStrength(World.GetTimeSeconds()),0.f,1.f);
+        I.Sunward=FMath::SmoothStep(.48f,.82f,float(FVector::DotProduct(Aim,SunDirection)));I.Elevation=float(SunDirection.Z);
+        I.Current=Fresh&&CoverValid;I.Light=Fresh?G.ReferenceMean:0.f;I.High=0.f; // no histogram-bin manipulation in this candidate
+        I.Ground=G.ReferenceGround;I.Centre=G.ReferenceCentre;I.Dark=G.ReferenceDark;I.Open=G.ReferenceOpen;I.Lit=G.ReferenceLit;
+        if(Now!=CalibratedFrame){CalibratedResponse.Tick(I,World.GetDeltaSeconds());CalibratedFrame=Now;}
+        // The measured view still owns bright-edge release. Never carry a prior dark view into an unknown or open image.
+        const float Bias=I.Current&&CalibratedResponse.Daylight<.95f? FMath::Min(CalibratedResponse.Total(),4.f)*(1.f-CalibratedResponse.Daylight):0.f;
+        const float Before=P.AutoExposureBias;P.AutoExposureBias+=Bias;
+        if(Now%24==1)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_CALIBRATED_FOREST_EYE frame=%llu source=%llu ratio=%.6f fresh=%d cover_valid=%d local=%.6f ahead=%.6f mean=%.9g high=%.9g ground=%.9g centre=%.9g dark=%.6f open=%.6f lit=%.6f day=%.6f rain=%.6f sunward=%.6f daylight=%.6f base=%.6f severe=%.6f added_ev=%.6f before_ev=%.6f after_ev=%.6f raw_same_frame=1 registered_crown_proxy=1 no_gi_fill=1 fixed=0 release=0"),Now,G.Frame,Ratio,int32(Fresh),int32(CoverValid),LocalCover,AheadCover,G.ReferenceMean,G.ReferenceHigh,G.ReferenceGround,G.ReferenceCentre,G.ReferenceDark,G.ReferenceOpen,G.ReferenceLit,I.Day,I.Rain,I.Sunward,CalibratedResponse.Daylight,CalibratedResponse.Base,CalibratedResponse.Deep,Bias,Before,P.AutoExposureBias);
+    }
     bool MatchesTransport(const FSceneViewFamily& Family)const
     {return TransportFrame==Family.FrameCounter&&TransportScene==Family.Scene&&TransportTarget==Family.RenderTarget;}
 #endif
@@ -135,12 +169,15 @@ public:
         }
         WildwoodStudio::FStudioTransportIdentity Identity;
         if(!Client||!Client->GetWorld()||!WildwoodStudio::ConfigureLightTransport(*Client->GetWorld(),Family,&Identity))return;
+        float Ratio=0.f;FVector SunDirection=FVector::ZeroVector;
+        if(WildwoodStudio::HanamiCalibratedForestEyeSource(*Client->GetWorld(),Ratio,SunDirection))ApplyCalibratedEye(*Client->GetWorld(),Family,Ratio,SunDirection);
+        else {Ratio=0.f;CalibratedResponse={};CalibratedFrame=CoverFrame=0;}
         const auto* PC=Client->GetWorld()->GetFirstPlayerController();
         const bool Canonical=PC&&PC->GetViewTarget()!=PC->GetPawn()&&WildwoodStudio::CanonicalTransport::Matches(*PC,Family);
         // The main family retains this extension through its render commands.
-        ENQUEUE_RENDER_COMMAND(SubmitStudioTransport)([this,Frame=Family.FrameCounter,Scene=Family.Scene,Target=Family.RenderTarget,Identity,Canonical](FRHICommandListImmediate&)
+        ENQUEUE_RENDER_COMMAND(SubmitStudioTransport)([this,Frame=Family.FrameCounter,Scene=Family.Scene,Target=Family.RenderTarget,Identity,Canonical,Ratio](FRHICommandListImmediate&)
         {if(TransportEpoch!=Identity.Epoch||TransportScene!=Scene||TransportTarget!=Target){TransportReset=true;TransportLastSample=0;}
-            CanonicalTransportFrame=Canonical;TransportFrame=Frame;TransportScene=Scene;TransportTarget=Target;TransportEpoch=Identity.Epoch;TransportStart=Identity.StartFrame;});
+            MeterReferenceRatio=Ratio;MeterReferenceFrame=Frame;CanonicalTransportFrame=Canonical;TransportFrame=Frame;TransportScene=Scene;TransportTarget=Target;TransportEpoch=Identity.Epoch;TransportStart=Identity.StartFrame;});
 #endif
     }
 
@@ -169,7 +206,11 @@ public:
         if(StudioTransport&&(WildwoodStudio::HanamiPreview02SurveyScope()||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPrimaryDepth"))))HanamiDepthQueue.Observe(Graph,V);
         if(StudioTransport&&TransportReset){Meter.Observe(Graph,V,false);TransportReset=false;return;}
 #endif
-        if (Request || LanternReadback || StudioTransport) Meter.Observe(Graph,V,LanternReadback || StudioTransport || (Request>=V.Family->FrameCounter && Request<=V.Family->FrameCounter+4));
+        float ReferenceRatio=0.f;
+#if WITH_EDITOR
+        if(StudioTransport&&MeterReferenceFrame==V.Family->FrameCounter&&!V.Family->ExposureSettings.bFixed&&!V.Family->EngineShowFlags.VisualizeBuffer)ReferenceRatio=MeterReferenceRatio;
+#endif
+        if (Request || LanternReadback || StudioTransport) Meter.Observe(Graph,V,LanternReadback || StudioTransport || (Request>=V.Family->FrameCounter && Request<=V.Family->FrameCounter+4),ReferenceRatio);
     }
 
     void PostRenderViewFamily_RenderThread(FRDGBuilder& Graph,FSceneViewFamily& Family) override
