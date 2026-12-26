@@ -29,6 +29,7 @@
 #include "Misc/FileHelper.h"
 #include "HAL/FileManager.h"
 #include "StudioAdaptiveField.h"
+#include "StudioHanamiWholeFloorNative.h"
 #include "StudioSlopeFaceWitness.h"
 #include "StudioSurfaceWindNative.h"
 #include "StudioSurfaceWindTextureNative.h"
@@ -105,6 +106,7 @@ struct FWildwoodStudioRun
     WildwoodStudio::ForestArt::FStudioWindModeLease WindMode;
     WildwoodStudio::FStudioGroundLife GroundLife;
     WildwoodStudio::PhotographicRelief::FOwner PhotoRelief;
+    WildwoodStudio::WholeFloorGeometry::FOwner WholeFloor;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     WildwoodStudio::SurfaceWind::FTextureOwner LocalAirTexture;
     bool LocalAirTrial=false;
@@ -992,7 +994,7 @@ bool AIsland::BuildStudio()
         HydraulicRoles.UnsupportedFaceCount,HydraulicRoles.UnsupportedSteepAreaM2,HydraulicRoles.MaxRapidWidthM,HydraulicRoles.MaxRapidActualWidthM,HydraulicRoles.MaxRapidEdgeOvershootM,HydraulicRoles.MaxRapidCrossGrade,HydraulicRoles.MaxRapidGrade);
     const FIntPoint Key=TileAt(Run.SpawnM);
     if(Surface){const bool GroundLifeReady=Run.GroundLife.Begin(*this,SprayMaterial,*Surface);if((Run.GroundLife.Duff||Run.GroundLife.HanamiPetals.Requested)&&!GroundLifeReady)return false;}
-    if(!Run.PhotoRelief.Begin(*this,*ForestSoil))return false;
+    if(!Run.PhotoRelief.Begin(*this,*ForestSoil)||!Run.WholeFloor.Begin(*this,*ForestSoil))return false;
     const double ArtStarted=FPlatformTime::Seconds();
     // Native assets in the arrival's nearest tiles must all be admitted. No
     // old procedural tree appears if the private palette failed.
@@ -1136,7 +1138,7 @@ bool AIsland::StudioGroundTextureReadback(const FString& Stage,bool Log) const
         UE_LOG(LogTemp,Display,TEXT("STUDIO_PHOTOGRAPHIC_RELIEF_VIEW stage=%s geometry=%s location_cm=%.6f,%.6f,%.6f rotation_deg=%.6f,%.6f,%.6f fov=%.6f trial=%d"),
             *Stage,*Surface->GeometryKey,C.X,C.Y,C.Z,R.Pitch,R.Yaw,R.Roll,Cam->GetFOVAngle(),int32(StudioRun->PhotoRelief.Active));
     }
-    return ReadyGround&&CC0Ready&&ReadyWater&&StudioRun->PhotoRelief.Ready(Stage,Log);
+    return ReadyGround&&CC0Ready&&ReadyWater&&StudioRun->PhotoRelief.Ready(Stage,Log)&&StudioRun->WholeFloor.Ready(*Stage,Log);
 }
 double AIsland::StudioArrivalYaw() const{return StudioRun?StudioRun->SpawnYaw:0.;}
 bool AIsland::StudioArrivalResident(int32& Near,int32& Canopy) const
@@ -1189,6 +1191,15 @@ void AIsland::AdvanceStudio(float Delta)
     WildwoodStudio::ForestArt::SetStudioWind(*GetWorld(),WindAt(Now));
     const FVector Local=GetActorTransform().InverseTransformPosition(Walker->GetActorLocation());
     const FIntPoint Focus=TileAt(FVector2D(Local.X*.01,Local.Y*.01));
+    if(Run.WholeFloor.Active&&Surface){
+        const auto Sample=[&](double X,double Y){
+            const auto Q=Run.Mesh.Query(X,Y);WildwoodStudio::WholeFloorGeometry::Seat H;
+            H.Valid=Q.Valid;H.Wet=Q.Wet;H.Channel=Q.Channel;H.HeightM=Q.HeightM;H.NormalZ=Q.NZ;H.Moisture=Q.Moisture;H.Canopy=Q.Canopy;H.Rock=Q.Rock;H.Exposure=Q.Exposure;H.DepthM=Q.DepthM;return H;
+        };
+        if(!Run.WholeFloor.Advance(*this,*Surface,Local.X*.01,Local.Y*.01,Sample)){
+            UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_WHOLE_FLOOR_FAIL actual tile admission"));FPlatformMisc::RequestExitWithStatus(false,1);return;
+        }
+    }
     if(Run.PhotoRelief.Active&&Surface){
         const auto Sample=[&](double X,double Y){return PhysicalSite(Run,X,Y);};
         Run.PhotoRelief.Advance(*this,*Surface,FVector2D(Local.X*.01,Local.Y*.01),Run.SpawnM,Run.SpawnYaw,Now,Run.PopulationSeed,Sample);
@@ -1591,6 +1602,7 @@ void AIsland::EndStudio()
     StudioRun->RiverDry.End(*this);
     StudioRun->BermudaTrial.End(*this);
     StudioRun->PhotoRelief.End(*this);
+    StudioRun->WholeFloor.End(*this);
     StudioRun->Microclimate.End(*this);
     StudioRun->GroundLife.End();
     StudioRun->CC0Trial.End();

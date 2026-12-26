@@ -1,0 +1,17 @@
+import unittest
+from pathlib import Path
+R=Path(__file__).resolve().parents[2]
+S=R/"Source/UnwrittenLands/WildwoodStudio"
+class WholeFloor(unittest.TestCase):
+ def test_mesh_and_scope(self):
+  h=(S/"HanamiWholeFloorGeometry.h").read_text()
+  for x in ("MakeAdaptivePlan","MaxRiseM=.008","ResidentCap=25","FaceCap=145000","out.I.insert","gap<.0003","x=1","Smooth(0.,.30,edge)"):self.assertIn(x,h)
+  r=(S/"StudioRoute.h").read_text();self.assertIn("StudioHanamiWholeFloorGeometry=",r);self.assertIn("!FParse::Param(Args,TEXT(\"StudioHanamiPhysicalGroundRelief\"))",r)
+ def test_actual_native_owner(self):
+  n=(S/"StudioHanamiWholeFloorNative.h").read_text();w=(S/"StudioWorld.cpp").read_text()
+  for x in ("CreateMeshSection_LinearColor","LineTraceComponent","NoCollision","ReliefUVOrigin","SamePBR","ExactFile","old->LOD>tier","Private::Approved"):self.assertIn(x,n)
+  self.assertIn("WholeFloor.Advance(*this,*Surface",w);self.assertIn("WholeFloor.Ready(*Stage,Log)",w);self.assertIn("WholeFloor.End(*this)",w)
+  self.assertIn("Approved=false",(S/"StudioHanamiWholeFloorPrivate.h").read_text())
+ def test_source_material(self):
+  a=(R/"Tools/Verdant/Studio/AuthorHanamiWholeFloorUV.py").read_text();self.assertIn("description(*v)",a);self.assertIn("old_packages()==old",a);self.assertIn("ReliefUVOrigin",a);self.assertIn("MP_WORLD_POSITION_OFFSET",a)
+if __name__=="__main__":unittest.main()
