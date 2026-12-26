@@ -11,5 +11,5 @@ class PhysicalMantle(unittest.TestCase):
   self.assertIn("DepositUndercoat::Build(tx,ty,nativeAccepted,sample,clear,cover,PhysicalMantle)",C)
   self.assertIn("MoveTemp(Pending->CarpetWork.Accepted)",G)
  def test_disposable_only(self):
-  for x in ("PhysicalMantle&&(!CarpetArt","HanamiPreview02GroupedScope()","HanamiPreview02CrownFallUndercoat()","!FApp::IsUnattended()"):self.assertIn(x,G)
+  for x in ("PhysicalMantle&&(!WildwoodStudio::HanamiPreview02ArtCarpetBankScope()||!CarpetArt","HanamiPreview02GroupedScope()","HanamiPreview02CrownFallUndercoat()","!FApp::IsUnattended()"):self.assertIn(x,G)
 if __name__=="__main__":unittest.main()
