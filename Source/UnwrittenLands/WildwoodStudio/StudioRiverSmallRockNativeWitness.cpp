@@ -1,4 +1,5 @@
 #include "StudioRiverSmallRockNativeWitness.h"
+#include "StudioRiverShoreContactQuery.h"
 #include "StudioRoute.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -79,7 +80,7 @@ bool WitnessSmall008Native(AActor& Owner,UPrimitiveComponent& Surface,UStaticMes
  Out={};
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
  if(!Scoped(Owner)||!Surface.IsRegistered()||Surface.GetOwner()!=&Owner)return false;
- const auto Frame=Owner.GetActorTransform();if(!Frame.GetScale3D().Equals(FVector::OneVector,.000001))return false;
+ const auto Frame=Surface.GetComponentTransform();if(!Frame.GetScale3D().Equals(FVector::OneVector,.000001)||!Frame.Equals(Owner.GetActorTransform(),.001))return false;
  const auto StartTime=FPlatformTime::Seconds();S::Indexed Source;S::Rim Rim;
  if(!ReadSource(Asset,Source,Rim))return false;Out.SourceExact=true;
  const auto Visit=[&](const S::Box& B,const auto& F){return VisitExact(Terrain,B,F);};
@@ -87,7 +88,7 @@ bool WitnessSmall008Native(AActor& Owner,UPrimitiveComponent& Surface,UStaticMes
  FCollisionQueryParams GroundParams(SCENE_QUERY_STAT(StudioSmall008Ground),true);
  for(const auto& Edge:Rim.Edges)for(unsigned Id:Edge){const auto P=S::Transform(Source.Points[Id],Seat);const auto Q=Terrain.Query(P.X,P.Y);if(!Q.Valid||Q.Wet||Q.Channel||Q.DepthM>.001||Q.DrainageM<3.)return false;
   const FVector Expected=Frame.TransformPosition(FVector(P.X*100.,P.Y*100.,Q.HeightM*100.));FHitResult Hit;
-  if(!Surface.LineTraceComponent(Hit,Expected+FVector(0,0,50.),Expected-FVector(0,0,50.),GroundParams)||!Hit.bBlockingHit||Hit.GetComponent()!=&Surface)return false;
+  ShoreContactReadback Proof;if(!ExactShoreTerrainContact(Surface,Expected+FVector(0,0,50.),Expected-FVector(0,0,50.),GroundParams,Hit,Proof))return false;
   Out.MaxTerrainDeltaM=FMath::Max(Out.MaxTerrainDeltaM,FVector::Distance(Expected,Hit.ImpactPoint)*.01);++Out.NativeRimEndpoints;
  }
  Out.ActualTerrain=Out.NativeRimEndpoints==304u&&Out.MaxTerrainDeltaM<=.015;if(!Out.ActualTerrain)return false;

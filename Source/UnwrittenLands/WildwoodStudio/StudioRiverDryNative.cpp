@@ -1,4 +1,5 @@
 #include "StudioRiverDryNative.h"
+#include "StudioRiverShoreContactQuery.h"
 #include "StudioRiverSmallRockNativeWitness.h"
 #if __has_include("StudioRiverSmall008Private.h")
 #include "StudioRiverSmall008Private.h"
@@ -142,7 +143,9 @@ ELiveClear LiveClearance(const FIntPoint& K,const FBox& Envelope,const FStudioRi
                     const bool DryRoot=Ground.Valid&&!Ground.Wet&&!Ground.Channel&&Ground.DepthM<=.001;
                     const bool SameHeel=FVector::DistSquared2D(Heel,Item.InitialHeelWorld)<=1.5*1.5;
                     const bool SameEmbed=FMath::Abs(Item.EmbedCm-Found->EmbedM*100.)<=.01;
-                    const bool TraceRoot=DryRoot&&SameHeel&&SameEmbed&&Surface.LineTraceComponent(Hit,Heel+FVector(0,0,50.),Heel-FVector(0,0,50.),RootParams)&&Hit.bBlockingHit&&Hit.GetComponent()==&Surface;
+                    ShoreContactReadback RootProof;
+                    const bool TraceRoot=DryRoot&&SameHeel&&SameEmbed&&ExactShoreTerrainContact(Surface,Heel+FVector(0,0,50.),Heel-FVector(0,0,50.),RootParams,Hit,RootProof);
+                    if(DryRoot&&SameHeel&&SameEmbed&&!TraceRoot){UE_LOG(LogTemp,Display,TEXT("STUDIO_SHORE_CONTACT_PAIR_HOLD role=root id=%016llx component_hit=%d component_block=%d component_identity=%d world_hit=%d world_block=%d world_identity=%d response_blocks=%d pair_delta_cm=%.6f"),static_cast<uint64>(Item.Id),int32(RootProof.ComponentReported),int32(RootProof.ComponentBlocking),int32(RootProof.ComponentIdentity),int32(RootProof.WorldReported),int32(RootProof.WorldBlocking),int32(RootProof.WorldIdentity),int32(RootProof.SurfaceBlocks),RootProof.DeltaCm);}
                     const bool QueryRoot=TraceRoot&&FVector::Distance(Expected,Hit.ImpactPoint)<=1.5;
                     const bool SeatRoot=TraceRoot&&FMath::Abs(Heel.Z-Hit.ImpactPoint.Z+Item.EmbedCm)<=1.5;
                     const bool RootSupported=DryRoot&&SameHeel&&SameEmbed&&TraceRoot&&QueryRoot&&SeatRoot;
@@ -288,7 +291,7 @@ bool FStudioRiverDryOwner::Advance(AActor& Owner,UPrimitiveComponent& Surface,co
   };
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
   if(Small008.IsValid()&&!Small008Attempted){
-   BedrockTriangleSeat::Pose Seat;const FTransform Frame=Owner.GetActorTransform();
+   BedrockTriangleSeat::Pose Seat;const FTransform Frame=Surface.GetComponentTransform();
    const auto Check=[&](const BedrockTriangleSeat::Pose& P,const FTransform& Native,const FBox& Envelope,const BedrockTriangleSeat::Fit& Fit){
     const auto Bounds=Small008->GetBoundingBox();const double Radius=std::hypot(FMath::Max(FMath::Abs(Bounds.Min.X),FMath::Abs(Bounds.Max.X)),FMath::Max(FMath::Abs(Bounds.Min.Y),FMath::Abs(Bounds.Max.Y)))*.01+.35;
     if(!Clear(P.X,P.Y,Radius))return false;FShoreInterleaveReadback Proof;
@@ -310,7 +313,7 @@ bool FStudioRiverDryOwner::Advance(AActor& Owner,UPrimitiveComponent& Surface,co
     for(const auto& Item:(**Live).SeatedItems){if(Item.Kind!=ForestArt::Role::Stone&&Item.Kind!=ForestArt::Role::Moss)continue;auto* Native=Cast<UHierarchicalInstancedStaticMeshComponent>(Item.Component.Get());if(!Native||!Native->IsRegistered()||!Native->GetStaticMesh()||Item.StaticIndex<0)continue;
      FTransform NativePose;if(!Native->GetInstanceTransform(Item.StaticIndex,NativePose,true))continue;
      const auto P=std::find_if(Plans->begin(),Plans->end(),[&](const auto& S){return S.Id==Item.Id&&S.Kind==Item.Kind&&S.Variant==Item.Variant;});if(P==Plans->end())continue;
-     const FTransform Frame=Owner.GetActorTransform();const auto Heel=Frame.InverseTransformPosition(NativePose.TransformPosition(Item.SourceHeel))*.01;
+     const FTransform Frame=Surface.GetComponentTransform();const auto Heel=Frame.InverseTransformPosition(NativePose.TransformPosition(Item.SourceHeel))*.01;
      if(FVector2D::Distance(FVector2D(Heel.X,Heel.Y),FVector2D(P->X,P->Y))>.02)continue;
      if(std::none_of(Parents.begin(),Parents.end(),[&](const auto& Q){return Q.Id==Item.Id;}))Parents.push_back({P->X,P->Y,std::clamp(P->HeelRadiusM,.05,3.8),Item.Id});
     }
@@ -330,7 +333,7 @@ bool FStudioRiverDryOwner::Advance(AActor& Owner,UPrimitiveComponent& Surface,co
    const auto Points=MarkNativeSheetRim(FormIt->Columns,FormIt->Envelope);
    if(Points.size()!=FormIt->Columns.size()){NativeOK=false;break;}
    const auto Axis=[](ThinSheetAxis V){return FVector(V.X,V.Y,V.Z);};
-   const FTransform Frame=Owner.GetActorTransform();
+   const FTransform Frame=Surface.GetComponentTransform();
    if(!Frame.GetScale3D().Equals(FVector::OneVector,.000001)){NativeOK=false;break;}
    const FQuat Rotation=FRotationMatrix::MakeFromXY(Axis(P.XAxis),Axis(P.YAxis)).ToQuat();
    if(!FMath::IsFinite(P.Scale)||P.Scale<.75||P.Scale>1.||(!ShoreArt&&(P.Scale!=1.||P.FittedPlane))||(!P.OpenSheet&&(P.Scale!=1.||P.FittedPlane))){NativeOK=false;break;}
@@ -367,7 +370,8 @@ bool FStudioRiverDryOwner::Advance(AActor& Owner,UPrimitiveComponent& Surface,co
      LastDrainage=Ground.DrainageM;LastDepth=Ground.DepthM;LastSlope=Ground.NZ>.02?FMath::Sqrt(Ground.NX*Ground.NX+Ground.NY*Ground.NY)/Ground.NZ:1.e6;
      if(!Ground.Valid||Ground.Wet||Ground.Channel||Ground.DepthM>.001||Ground.DrainageM<=.35||LastSlope>.25){ContactOK=false;ContactReason=!Ground.Valid?TEXT("actual_query_invalid"):Ground.Wet||Ground.Channel||Ground.DepthM>.001?TEXT("actual_wet_or_channel"):Ground.DrainageM<=.35?TEXT("actual_drainage"):TEXT("actual_slope");break;}
      const FVector TerrainWorld=Frame.TransformPosition(FVector(ActualLocal.X*100.,ActualLocal.Y*100.,Ground.HeightM*100.));
-     FHitResult Hit;if(!Surface.LineTraceComponent(Hit,TerrainWorld+FVector(0,0,50.),TerrainWorld-FVector(0,0,50.),Params)||!Hit.bBlockingHit||Hit.GetComponent()!=&Surface){ContactOK=false;ContactReason=TEXT("actual_terrain_trace");break;}
+     FHitResult Hit;ShoreContactReadback Proof;if(!ExactShoreTerrainContact(Surface,TerrainWorld+FVector(0,0,50.),TerrainWorld-FVector(0,0,50.),Params,Hit,Proof)){ContactOK=false;ContactReason=TEXT("actual_terrain_trace_pair");UE_LOG(LogTemp,Display,TEXT("STUDIO_SHORE_CONTACT_PAIR_HOLD role=gravel id=%016llx component_hit=%d component_block=%d component_identity=%d world_hit=%d world_block=%d world_identity=%d response_blocks=%d pair_delta_cm=%.6f"),static_cast<uint64>(P.Id),int32(Proof.ComponentReported),int32(Proof.ComponentBlocking),int32(Proof.ComponentIdentity),int32(Proof.WorldReported),int32(Proof.WorldBlocking),int32(Proof.WorldIdentity),int32(Proof.SurfaceBlocks),Proof.DeltaCm);break;}
+     if(Endpoints==0){UE_LOG(LogTemp,Display,TEXT("STUDIO_SHORE_CONTACT_PAIR_FIRST id=%016llx component_hit=1 component_block=%d world_block=1 same_surface=1 pair_delta_cm=%.6f"),static_cast<uint64>(P.Id),int32(Proof.ComponentBlocking),Proof.DeltaCm);}
      MaxDelta=FMath::Max(MaxDelta,FVector::Distance(TerrainWorld,Hit.ImpactPoint));if(MaxDelta>1.5){ContactOK=false;ContactReason=TEXT("actual_terrain_delta");break;}
      const double Difference=ActualLocal.Z-Frame.InverseTransformPosition(Hit.ImpactPoint).Z*.01;LastDifference=Difference;
      MaxBurial=FMath::Max(MaxBurial,-Difference);MaxCrest=FMath::Max(MaxCrest,Difference);
