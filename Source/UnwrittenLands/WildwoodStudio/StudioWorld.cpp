@@ -538,6 +538,7 @@ template<class Sampler> WildwoodStudio::ForestArt::TilePlan MakeStudioArtPlanWit
 WildwoodStudio::ForestArt::TilePlan MakeStudioArtPlan(const FWildwoodStudioRun& Run,FIntPoint Key,bool Canopy,bool ShadeArea=false,bool PhysicalRouteOnly=false)
 {
     const auto Sample=[&](double X,double Y){return PopulationSite(Run,X,Y);};
+    if(!Run.CGapActive||PhysicalRouteOnly)return MakeStudioArtPlanWithSample(Run,Key,Canopy,ShadeArea,PhysicalRouteOnly,Sample);
     auto Plan=MakeStudioArtPlanWithSample(Run,Key,Canopy,ShadeArea,PhysicalRouteOnly,Sample);
     if(Run.CGapActive&&!PhysicalRouteOnly&&!WildwoodStudio::YoshinoCGap::AppendStock(Plan,Run.CGapStock,Canopy))++Plan.Truncated;
     return Plan;
