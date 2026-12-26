@@ -27,4 +27,10 @@ class ConnectedBladeSource(unittest.TestCase):
   law=(R/"PNConnectedBladeWindLaw.h").read_text()
   self.assertIn("std::min(Speed,ReviewedGainRangeMps)/ReviewedGainRangeMps",law)
   self.assertIn("std::hypot(X,Y)",law)
+ def test_world_fixed_open_area_allocator(self):
+  p=(R/"HanamiWildGrassPlan.h").read_text();n=(R/"StudioWildGrassNative.cpp").read_text()
+  for t in ("OpenAreaGoal=.15","OpenCoverageGoal","H.Exposure<=.34","OpenAreaCellGoals","CellProjection[C0.Cell]>=CellGoal[C0.Cell]","AreaPerRoot","-MinBurial"):
+   self.assertIn(t,p+n)
+  for t in ("StudioHanamiWildGrassHighArea","-OpenArea-","NearHighRootReserve","NearBaselineRoots","NearHighFallbackReserve","NearHighSourceReserve","W::MaxUnits-TallUsed","STUDIO_HANAMI_WILD_GRASS_OPEN_AREA_STATION","radius_m=10","source_projection_not_union=1"):
+   self.assertIn(t,n)
 if __name__=="__main__":unittest.main()
