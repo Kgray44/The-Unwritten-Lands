@@ -215,11 +215,12 @@ inline bool YoungGrowthCommandScope()
     return false;
 #endif
 }
-inline bool BrackenNearRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioBrackenNearTrial"));}
+inline bool BrackenNearRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioBrackenNearTrial"))||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02BrackenD"));}
 inline bool BrackenNearScope()
 {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     const TCHAR* Args=FCommandLine::Get();FString Dir,Value;
+    if(FParse::Param(Args,TEXT("StudioHanamiPreview02BrackenD")))return HanamiPreview02RichMapComposite()&&!FParse::Param(Args,TEXT("StudioBrackenNearTrial"));
     if(!BrackenNearRequested()||!FApp::IsUnattended()||HanamiPreview02Requested()||ReviewedV2Requested()||HanamiAttendedPreviewRequested()||FParse::Param(Args,TEXT("StudioLocalPreviewV1"))||
        FParse::Value(Args,TEXT("StudioBrackenNearTrial="),Value)||!FParse::Value(Args,TEXT("UserDir="),Dir))return false;
     for(const TCHAR* F:{TEXT("WildwoodStudioProject"),TEXT("WildwoodStudioCoverage"),TEXT("StudioSeatWitness"),TEXT("StudioCC0Production"),TEXT("WaymarkTest"),TEXT("WayfinderReview"),TEXT("RenderOffscreen"),TEXT("SaveToUserDir")})if(!FParse::Param(Args,F))return false;

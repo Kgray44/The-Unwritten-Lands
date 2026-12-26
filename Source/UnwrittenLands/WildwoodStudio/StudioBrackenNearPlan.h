@@ -21,7 +21,7 @@ inline bool Eligible(const Form& f){
 template<class Sample,class Light,class Clear,class Support>
 std::vector<Proposal> Plan(const TilePlan& tile,const std::vector<Form>& forms,Sample sample,Light light,Clear clear,Support support){
  std::vector<Proposal> out;std::vector<const Placement*> roots;
- for(const auto& p:tile.Items)if(p.Id&&p.Kind==Role::Fern&&p.Interaction==Contact::Rooted&&!FarLayer(p)&&p.Group==Assembly::FernBed)roots.push_back(&p);
+ for(const auto& p:tile.Items)if(p.Id&&p.Kind==Role::Fern&&p.Interaction==Contact::Rooted&&!FarLayer(p)&&p.Group==Assembly::FernBed&&!p.HabitatRecoveryTriangles&&!p.HabitatLushRoot&&!p.HorizonRoot)roots.push_back(&p);
  if(roots.size()<4||forms.empty()||tile.Truncated)return out;
  std::sort(roots.begin(),roots.end(),[](const auto* a,const auto* b){const auto A=Mix(a->Id^0x425241434b4e3031ull),B=Mix(b->Id^0x425241434b4e3031ull);return A!=B?A<B:a->Id<b->Id;});
  const unsigned count=unsigned(forms.size());if(count<1||count>4)return out;

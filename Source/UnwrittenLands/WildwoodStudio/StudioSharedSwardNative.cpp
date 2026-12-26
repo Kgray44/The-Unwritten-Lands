@@ -108,7 +108,7 @@ bool FStudioSharedSward::Begin(AActor& Owner,bool ActualBroad){
     if(!FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02SharedSward")))return true;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     if(!Owner.HasAuthority()||!HanamiPreview02RichVisual()||!ActualBroad||!FApp::IsUnattended()||!Owner.GetWorld())return false;
-    FString Dir;if(!FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir)||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-SharedSward-"))||
+    FString Dir;if(!FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir)||(!HanamiPreview02RichMapComposite()&&!FPaths::GetCleanFilename(Dir).Contains(TEXT("-SharedSward-")))||
         !Match(Dir/TEXT("StudioSharedSwardAdmission.json"),SharedSwardApproved::ReceiptSHA1)||!Match(FPaths::ProjectDir()/MatFile,SharedSwardApproved::MaterialSHA1)||
         BermudaMediumSwardApproved::SealCount!=10)return false;
     for(const auto& Seal:BermudaMediumSwardApproved::Seals)if(!Seal.File||!Match(FPaths::ProjectDir()/Seal.File,Seal.SHA1))return false;

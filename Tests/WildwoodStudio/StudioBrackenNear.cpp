@@ -20,6 +20,12 @@ int main(){
  const auto* d=BotanicalFamily::Find(BotanicalFamily::Family::Bracken,3);assert(d&&BrackenNear::VisiblePilotQualified(*d,pilot)&&BrackenNear::Eligible(pilot)&&!BotanicalFamily::SourceQualified(*d,pilot.Certificate)&&!BotanicalFamily::ActualWorldQualified(*d,pilot.Certificate));
  assert(BrackenNear::Plan(t,{pilot},sample,light,clear,support).empty());auto wide=[](const auto&,const auto& form){return form.EnvelopeRadiusM<=.65;};assert(BrackenNear::Plan(t,{pilot},sample,light,wide,support).size()==6);assert(BrackenNear::Plan(t,{pilot},sample,light,wide,no).empty());
  auto b=pilot;b.Certificate.Variant=1;b.Certificate.Bones=15;b.Certificate.NativeWidth=1.3646814;b.Certificate.NativeDepth=1.5379425;b.Certificate.NativeHeight=1.07733139;b.EnvelopeRadiusM=1.20;b.VisiblePilot={26,20,28,46,0.,.00633356,1.669466,.0788714,3.180176,5.539024,true};const auto* bc=BotanicalFamily::Find(BotanicalFamily::Family::Bracken,1);assert(bc&&BrackenNear::VisiblePilotQualified(*bc,b)&&!BrackenNear::Eligible(b));
+ // Even malformed supplemental proposals cannot consume the original FernBed replacement budget.
+ auto supplementary=t;for(auto& P:supplementary.Items){P.HabitatRecoveryTriangles=1;P.HabitatLushRoot=true;P.HorizonRoot=true;}
+ assert(BrackenNear::Plan(supplementary,{pilot},sample,light,wide,support).empty());
+ for(unsigned i=0;i<12;++i){auto& P=supplementary.Items[i];P.HabitatRecoveryTriangles=0;P.HabitatLushRoot=false;P.HorizonRoot=false;}
+ auto originalOnly=BrackenNear::Plan(supplementary,{pilot},sample,light,wide,support);assert(originalOnly.size()==3);
+ for(const auto& P:originalOnly)assert(P.Original.Id<=12&&!P.Original.HabitatRecoveryTriangles&&!P.Original.HabitatLushRoot&&!P.Original.HorizonRoot);
  auto bad=pilot;bad.VisiblePilot.RootRangePx=1.1;assert(!BrackenNear::Eligible(bad));bad=pilot;bad.VisiblePilot.BreezeRelativeMinPx=.8;assert(!BrackenNear::Eligible(bad));bad=pilot;bad.VisiblePilot.BreezeRigidResidualMinPx=.9;assert(!BrackenNear::Eligible(bad));bad=pilot;bad.VisiblePilot.ExactNativeMatched=false;assert(!BrackenNear::Eligible(bad));bad=pilot;bad.Certificate.Variant=2;assert(!BrackenNear::Eligible(bad));
  std::printf("Bracken progressive-frond gated canonical 6/24 replacement, dry terrain, source-width and motion negative controls; synthetic only\n");
 }

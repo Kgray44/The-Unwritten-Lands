@@ -48,7 +48,7 @@ inline bool Admit(ForestArt::FStudioWindModeLease& Wind,FString& Error){
   Variants.Add(V);auto* Mesh=LoadObject<USkeletalMesh>(nullptr,S.Mesh);if(Mesh){FAssetCompilingManager::Get().FinishAllCompilation();if(auto* Meta=const_cast<UDynamicWindSkeletalData*>(Mesh->GetAssetUserData<UDynamicWindSkeletalData>());Meta&&Mesh->HasCachedNaniteAssemblyReferences()&&Meta->MeshBoneData.Num()!=int32(S.Form.Certificate.Bones)&&!Meta->IsCompiling()){Meta->RegenerateMeshBoneDataIfNeeded();FAssetCompilingManager::Get().FinishAllCompilation();}}
   if(!SourceRead(Mesh,S)||!Wind.AdmitAsset(*Mesh,Error))return false;UE_LOG(LogTemp,Display,TEXT("STUDIO_BRACKEN_SOURCE variant=%u source=%s approved_optical=1 visible_articulated_pilot=%d progressive_qualified=%d root_samples=%d"),V,S.Mesh,int32(S.Form.Certificate.VisibleMotion==BotanicalFamily::Motion::VisibleArticulatedFrond),int32(S.Form.Certificate.VisibleMotion==BotanicalFamily::Motion::ProgressiveFrond),S.SupportCount);
  }
- return Variants.Num()>=1;
+ return HanamiPreview02RichMapComposite()?Variants.Num()==1&&Variants.Contains(3u):Variants.Num()>=1;
 #else
  (void)Wind;Error=TEXT("Missing private progressive Bracken motion or separate visible articulated pilot and source support approval");return false;
 #endif
