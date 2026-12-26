@@ -30,5 +30,8 @@ class ActualLongRoute(unittest.TestCase):
   proof=(R/'Tests/WildwoodStudio/StudioHanamiLongStreamEvidence.py').read_text()
   self.assertIn('(4 if prefix else 6)',proof)
   self.assertIn("route[26:]]==[x['xy']for x in route[:25]][::-1]",proof)
+  self.assertIn("row['full_resident']=='1'",proof)
+  self.assertIn('len({signature(z)for z in adjacent})==1',proof)
+  self.assertIn("abs(int(z['frame'])-frame)<=24",proof)
   compile(proof,'<actual parser>','exec')
 if __name__=='__main__':unittest.main()
