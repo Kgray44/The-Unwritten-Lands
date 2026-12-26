@@ -10,6 +10,8 @@ Core groups compatible ready additions before the native build and verifies the 
 
 This is a worker specification. No queue, executable, installed service or cleanup job is implied by this document.
 
+[Project Foundry](Foundry/README.md) extends this workflow to shared development testing before release admission. A frozen candidate can serve several compatible checks. Keep separate evidence for cold starts, peers and the actual packaged route. [Submit a change to Core](Foundry/Handoff.md#submit-today).
+
 ## Dispatch and snapshot
 
 - Submit a durable request containing a monotonic request ID, full commit SHA, required asset and local dependency identities, engine version, target, configuration, map, slice summary, controls and known limitations. Store machine-specific data outside the public repo. Include changes returned by either reviewer when integrated and playable.
