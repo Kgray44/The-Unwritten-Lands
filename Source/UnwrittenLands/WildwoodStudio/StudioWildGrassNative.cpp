@@ -29,7 +29,7 @@ namespace W=HanamiWildGrass;namespace HG=HanamiArtFarGrass;namespace PN=PNMeadow
 namespace{
 bool Exact(const FString& Path,const TCHAR* Expected){TArray<uint8> Bytes;if(!Expected||FCString::Strlen(Expected)!=40||!FFileHelper::LoadFileToArray(Bytes,*Path)||Bytes.IsEmpty())return false;return FSHA1::HashBuffer(Bytes.GetData(),Bytes.Num()).ToString().Equals(Expected,ESearchCase::IgnoreCase);}
 FTransform Pose(const G::Seat& S){const FVector N(S.NX,S.NY,S.NZ),D(std::cos(S.Yaw),std::sin(S.Yaw),0.);return FTransform(FRotationMatrix::MakeFromXZ((D-FVector::DotProduct(D,N)*N).GetSafeNormal(),N).ToQuat(),FVector(S.X*100.,S.Y*100.,S.Z*100.),FVector::OneVector);}
-struct FResident{TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> Groups;W::Plan Plan;bool Near=false,Far=false;};
+struct FResident{TArray<TWeakObjectPtr<UInstancedStaticMeshComponent>> Groups;W::Plan Plan;unsigned PrimaryUnits=0;bool Near=false,Far=false;};
 struct FPlanned{FIntPoint Key=FIntPoint::ZeroValue;W::Plan Plan;bool Near=false;uint64 Revision=0;bool Valid=true,Far=false;unsigned MissingNearHalo=0;};
 void Destroy(AActor& Owner,FResident& Row){for(auto& Weak:Row.Groups)if(auto* G0=Weak.Get()){G0->ClearInstances();G0->UnregisterComponent();Owner.RemoveInstanceComponent(G0);G0->DestroyComponent();}Row.Groups.Reset();}
 unsigned Distance(FIntPoint L,FIntPoint R){return unsigned(FMath::Max(FMath::Abs(L.X-R.X),FMath::Abs(L.Y-R.Y)));}
@@ -43,7 +43,7 @@ struct FStudioWildGrass::FState{
  TFuture<FPlanned> Job;TOptional<FPlanned> Pending;
  FIntPoint JobKey=FIntPoint::ZeroValue,FarFocus=FIntPoint(999,999);bool JobNear=false,JobFar=false,Invalid=false,Failed=false,SettledPrefix=false,ConnectedInfill=false,HighOpenArea=false,FarGrass=false,LowSward=false;
  unsigned SeatIndex=0,RootIndex=0;uint64 Revision=1;
- double MaxBuried=0.,MinAbove=100.,NextReport=0.,NextStep=0.,NextFarSchedule=0.;uint64 ActualRays=0;
+ double MaxBuried=0.,MinAbove=100.,NextReport=0.,NextStep=0.,NextFarSchedule=0.,NextPrimaryBudgetRetire=0.;uint64 ActualRays=0;
  void Drain(){if(Job.IsValid()){Job.Wait();Job.Reset();}}
  ~FState(){Drain();}
  void Invalidate(FIntPoint K){if((Job.IsValid()&&Distance(JobKey,K)<=1)||(Pending.IsSet()&&Distance(Pending->Key,K)<=1))Invalid=true;++Revision;}
@@ -151,7 +151,7 @@ bool FStudioWildGrass::Tick(AActor& Owner,UPrimitiveComponent& Surface,FVector2D
  const auto WantedFar=[&](FIntPoint Key){return S.FarGrass&&HG::Far({Key.X,Key.Y},{Focus.X,Focus.Y},{NextFocus.X,NextFocus.Y},Walker.X,Walker.Y);};
  const auto Wanted=[&](FIntPoint Key){return WantedPrimary(Key)||WantedFar(Key);};
  if(S.FarFocus!=Focus){S.FarFocus=Focus;S.FarRejected.Reset();}
- for(auto It=S.Tiles.CreateIterator();It;++It)if(!Wanted(It.Key())||(!It.Value().Far&&It.Value().Near&&!WantedPrimary(It.Key()))){Destroy(Owner,It.Value());It.RemoveCurrent();break;}
+ for(auto It=S.Tiles.CreateIterator();It;++It)if(!Wanted(It.Key())||(!It.Value().Far&&It.Value().Near&&!WantedPrimary(It.Key()))){Destroy(Owner,It.Value());It.RemoveCurrent();return true;}
  if((S.Job.IsValid()&&!(S.JobFar?WantedFar(S.JobKey):WantedPrimary(S.JobKey)))||(S.Pending.IsSet()&&!(S.Pending->Far?WantedFar(S.Pending->Key):WantedPrimary(S.Pending->Key))))S.Invalid=true;
  if(S.Job.IsValid()&&S.Job.IsReady()){auto P=S.Job.Consume();const bool Current=P.Far?WantedFar(P.Key):WantedPrimary(P.Key);if(!P.Valid&&!S.Invalid&&Current)return false;if(!S.Invalid&&Current){S.Pending=MoveTemp(P);S.SeatIndex=S.RootIndex=0;S.MaxBuried=0.;S.MinAbove=100.;S.ActualRays=0;}S.Invalid=false;}
  if(S.Pending.IsSet()&&S.Invalid){S.Pending.Reset();S.Invalid=false;}
@@ -171,7 +171,10 @@ bool FStudioWildGrass::Tick(AActor& Owner,UPrimitiveComponent& Surface,FVector2D
   const auto Existing=Used(P.Key);const auto Cost=P.Plan.Cost;
   if(Existing.Units+Cost.Units>(S.ConnectedInfill?PN::MaxCombinedUnits:W::MaxUnits)||Existing.Roots+Cost.Roots>W::MaxRoots||Existing.Source+Cost.Source>W::MaxSource||Existing.Fallback+Cost.Fallback>W::MaxFallback)return false;
   if(P.Far&&P.Plan.Seats.empty()){if(auto* Prior=S.Tiles.Find(P.Key)){Destroy(Owner,*Prior);S.Tiles.Remove(P.Key);}S.FarRejected.Add(P.Key);UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_WILD_GRASS_FAR_EMPTY tile=%d,%d habitat_reject=%u fit_reject=%u actual_canonical_near_missing_halo=%u optical=0"),P.Key.X,P.Key.Y,P.Plan.HabitatRejected,P.Plan.FitRejected,P.MissingNearHalo);S.Pending.Reset();return true;}
+  const double PublishStarted=FPlatformTime::Seconds();
   FResident Row;Row.Near=P.Near;Row.Far=P.Far;Row.Plan=MoveTemp(P.Plan);
+  // Immutable commissioned plan: count once after move, before publication.
+  for(const auto& X:Row.Plan.Seats)if(X.SourceIndex<S.PrimaryCount())++Row.PrimaryUnits;
   for(unsigned V=0;V<S.Sources.size();++V){TArray<FTransform> Poses;for(const auto& Seat:Row.Plan.Seats)if(Seat.SourceIndex==V)Poses.Add(Pose(Seat.Pose));if(Poses.IsEmpty())continue;
    auto* Group=NewObject<UInstancedStaticMeshComponent>(&Owner,NAME_None,RF_Transient|RF_DuplicateTransient);if(!Group){Destroy(Owner,Row);return false;}
    Group->SetupAttachment(&Surface);Owner.AddInstanceComponent(Group);Row.Groups.Add(Group);Group->SetMobility(EComponentMobility::Movable);Group->SetStaticMesh(S.Meshes[V].Get());Group->SetMaterial(0,S.MaterialFor(V));
@@ -181,6 +184,7 @@ bool FStudioWildGrass::Tick(AActor& Owner,UPrimitiveComponent& Surface,FVector2D
    for(int32 I=0;I<Poses.Num();++I){FTransform Actual;if(!Group->GetInstanceTransform(I,Actual,false)||!Actual.Equals(Poses[I],.001)){Destroy(Owner,Row);return false;}}
   }
   if(auto* Old=S.Tiles.Find(P.Key))Destroy(Owner,*Old);S.Tiles.Add(P.Key,MoveTemp(Row));const auto& Actual=S.Tiles.FindChecked(P.Key).Plan;
+  UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_WILD_GRASS_PUBLISH frame=%llu tile=%d,%d far=%d native_publish_ms=%.3f"),GFrameCounter,P.Key.X,P.Key.Y,int32(P.Far),1000.*(FPlatformTime::Seconds()-PublishStarted));
   if(P.Far){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_WILD_GRASS_FAR_TILE tile=%d,%d actual_units=%u actual_roots=%u actual_source_tri=%u actual_fallback_tri=%u actual_rays=%llu max_burial_cm=%.6f min_emergence_cm=%.6f source_projection_sum_m2=%.6f actual_canonical_near_missing_halo=%u same_material=1 shared_owner=1 optical=0"),P.Key.X,P.Key.Y,Cost.Units,Cost.Roots,Cost.Source,Cost.Fallback,S.ActualRays,S.MaxBuried,S.MinAbove,Actual.SourceProjection,P.MissingNearHalo);S.Pending.Reset();return true;}
   UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_WILD_GRASS_TILE tile=%d,%d near=%d units=%u roots=%u original_source_tri=%u fallback_tri=%u actual_rays=%llu max_burial_cm=%.6f min_emergence_cm=%.6f source_projection_m2=%.6f eligible_cells=%u eligible_weighted_m2=%.6f habitat_reject=%u fit_reject=%u actual_registered=1 optical=0"),P.Key.X,P.Key.Y,int32(P.Near),Cost.Units,Cost.Roots,Cost.Source,Cost.Fallback,S.ActualRays,S.MaxBuried,Cost.Roots?S.MinAbove:0.,Actual.SourceProjection,Actual.EligibleCells,Actual.EligibleM2,Actual.HabitatRejected,Actual.FitRejected);
   if(S.SettledPrefix)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_WILD_GRASS_DENSE tile=%d,%d near=%d anchors=%u units=%u source_projection_sum_m2=%.6f examined_candidates=%u eligible_samples_are_prefix=1 registered_not_gpu_visible=1 optical=0"),P.Key.X,P.Key.Y,int32(P.Near),Actual.DenseAnchors,Actual.DenseUnits,Actual.DenseProjection,Actual.Considered);
@@ -205,7 +209,6 @@ bool FStudioWildGrass::Tick(AActor& Owner,UPrimitiveComponent& Surface,FVector2D
  for(const auto& Src:S.TallSources)if(!Src.Low)MinTallRoots=std::min(MinTallRoots,unsigned(Src.Data.Roots.size()));
  if(MinTallRoots==MAX_uint32||!MinTallRoots)return false;
  const unsigned MediumReserve=W::PrimaryMediumReserve(S.ConnectedInfill?200u:850u,MinTallRoots);
- const auto PrimaryCount=[&](const W::Plan& P){unsigned N=0;for(const auto& X:P.Seats)if(X.SourceIndex<S.PrimaryCount())++N;return N;};
  const auto MandatoryReserve=[&](FIntPoint Except){
   unsigned Reserve=0;
   for(int Y=-2;Y<=2;++Y)for(int X=-2;X<=2;++X){
@@ -215,13 +218,13 @@ bool FStudioWildGrass::Tick(AActor& Owner,UPrimitiveComponent& Surface,FVector2D
   }
   return Reserve;
  };
- unsigned PrimaryUsed=0;for(const auto& E:S.Tiles)PrimaryUsed+=PrimaryCount(E.Value.Plan);
+ unsigned PrimaryUsed=0;for(const auto& E:S.Tiles)PrimaryUsed+=E.Value.PrimaryUnits;
  const unsigned MissingReserve=MandatoryReserve(FIntPoint(MAX_int32,MAX_int32));
  const unsigned Deficit=W::RequiredPrimaryRebalance(PrimaryUsed,MissingReserve);
 
  if(S.HighOpenArea&&Deficit&&Focus==NextFocus){
   TOptional<FIntPoint> Retire;double Farther=-1.;
-  for(const auto& E:S.Tiles)if((E.Value.Far||Distance(E.Key,Focus)>2)&&PrimaryCount(E.Value.Plan)>0){
+  for(const auto& E:S.Tiles)if((E.Value.Far||Distance(E.Key,Focus)>2)&&E.Value.PrimaryUnits>0){
    const double D=FVector2D::DistSquared(Walker,FVector2D((E.Key.X+.5)*16.,(E.Key.Y+.5)*16.));
    if(!Retire.IsSet()||D>Farther||(D==Farther&&(E.Key.X<Retire->X||(E.Key.X==Retire->X&&E.Key.Y<Retire->Y)))){Retire=E.Key;Farther=D;}
   }
@@ -236,7 +239,7 @@ bool FStudioWildGrass::Tick(AActor& Owner,UPrimitiveComponent& Surface,FVector2D
   double Farther=-1.;
   for(const auto& E:S.Tiles){
    if(E.Value.Far||!E.Value.Near||Distance(E.Key,Focus)>1)continue;
-   const unsigned Existing=PrimaryCount(E.Value.Plan);if(Existing<=W::StableNear.Units)continue;
+   const unsigned Existing=E.Value.PrimaryUnits;if(Existing<=W::StableNear.Units)continue;
    const double D=FVector2D::DistSquared(Walker,FVector2D((E.Key.X+.5)*16.,(E.Key.Y+.5)*16.));
    if(!RebalanceNear.IsSet()||D>Farther||(D==Farther&&(E.Key.X<RebalanceNear->X||(E.Key.X==RebalanceNear->X&&E.Key.Y<RebalanceNear->Y)))){
     RebalanceNear=E.Key;Farther=D;RebalanceExisting=Existing;RebalanceLimit=W::RebalancedNearLimit(Existing,Deficit);
@@ -264,16 +267,26 @@ bool FStudioWildGrass::Tick(AActor& Owner,UPrimitiveComponent& Surface,FVector2D
   const auto FarB=Used(Key,true);
   W::Budget Retirable;unsigned RetirableTall=0;
   if(S.FarGrass)for(const auto& E:S.Tiles)if(E.Key!=Key&&(E.Value.Far||!WantedPrimary(E.Key))){
-   const auto C=E.Value.Plan.Cost;Retirable.Units+=C.Units;Retirable.Roots+=C.Roots;Retirable.Fallback+=C.Fallback;Retirable.Source+=C.Source;for(const auto& X:E.Value.Plan.Seats)if(X.SourceIndex<S.PrimaryCount())++RetirableTall;
+   const auto C=E.Value.Plan.Cost;Retirable.Units+=C.Units;Retirable.Roots+=C.Roots;Retirable.Fallback+=C.Fallback;Retirable.Source+=C.Source;RetirableTall+=E.Value.PrimaryUnits;
   }
   if(!FarJob&&S.FarGrass&&Retirable.Units){
    const bool HighDemand=S.HighOpenArea&&Near;
    const W::Budget Demand{HighDemand?W::HighNearSelection.Units+(S.LowSward?48u:PN::NearBladeUnits):Near?96u+PN::NearBladeUnits:24u+PN::MediumBladeUnits,HighDemand?W::HighNearSelection.Roots:Near?2100u:720u,HighDemand?W::HighNearSelection.Fallback:W::PerTileFallback,HighDemand?W::HighNearSelection.Source:W::PerTileSource};
-   unsigned TallUsed=0;for(const auto& R:S.Tiles)if(R.Key!=Key)for(const auto& X:R.Value.Plan.Seats)if(X.SourceIndex<S.PrimaryCount())++TallUsed;
+   unsigned TallUsed=0;for(const auto& R:S.Tiles)if(R.Key!=Key)TallUsed+=R.Value.PrimaryUnits;
    const unsigned TallDemand=HighDemand?W::HighNearSelection.Units:Near?96u:24u;
    if(HG::BlocksPrimary(B,Retirable,Demand,UnitMax)||(TallUsed+TallDemand>W::MaxUnits&&RetirableTall)){
     TOptional<FIntPoint> Retire;double Farthest=-1.;for(const auto& E:S.Tiles)if(E.Key!=Key&&(E.Value.Far||!WantedPrimary(E.Key))){const double D=FVector2D::DistSquared(Walker,FVector2D((E.Key.X+.5)*16.,(E.Key.Y+.5)*16.));if(D>Farthest||(D==Farthest&&Retire.IsSet()&&(E.Key.X<Retire->X||(E.Key.X==Retire->X&&E.Key.Y<Retire->Y)))){Retire=E.Key;Farthest=D;}}
-    if(Retire.IsSet()){auto& R=S.Tiles.FindChecked(Retire.GetValue());Destroy(Owner,R);S.Tiles.Remove(Retire.GetValue());UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_WILD_GRASS_FAR_RETIRE tile=%d,%d primary_stock_first=1"),Retire->X,Retire->Y);return true;}
+    if(Retire.IsSet()){
+     // Keep the registered current primary ring safe, but spread speculative
+     // forward reserve retirements across existing 25ms slices. A missing
+     // current ring always bypasses the cooldown to restore actual contact.
+     if(ReadyAt(Focus,false)&&Now<S.NextPrimaryBudgetRetire)return true;
+     S.NextPrimaryBudgetRetire=Now+.025;
+     // Do not immediately refill optional far stock that is being surrendered
+     // to the forward primary ring. The normal far schedule resumes after this
+     // bounded lease expires and its existing readiness gates pass.
+     S.NextFarSchedule=FMath::Max(S.NextFarSchedule,Now+.25);
+     const double RetireStarted=FPlatformTime::Seconds();auto& R=S.Tiles.FindChecked(Retire.GetValue());const int32 Groups=R.Groups.Num();Destroy(Owner,R);S.Tiles.Remove(Retire.GetValue());UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_WILD_GRASS_FAR_RETIRE tile=%d,%d primary_stock_first=1 frame=%llu groups=%d destroy_ms=%.3f"),Retire->X,Retire->Y,GFrameCounter,Groups,1000.*(FPlatformTime::Seconds()-RetireStarted));return true;}
    }
   }
   W::Budget Limit{std::min(Near?96u:24u,UnitMax-B.Units),std::min(S.ConnectedInfill?(Near?1300u:200u):(Near?2000u:850u),W::MaxRoots-B.Roots),std::min(Near?95000u:19000u,W::MaxFallback-B.Fallback),std::min(Near?850000u:240000u,W::MaxSource-B.Source)};
@@ -283,7 +296,7 @@ bool FStudioWildGrass::Tick(AActor& Owner,UPrimitiveComponent& Surface,FVector2D
   // roots or exceed the existing shared global physical/triangle caps.
   const bool HighArea=S.HighOpenArea&&Near&&!FarJob;
   if(S.HighOpenArea){
-   unsigned TallUsed=0;W::Budget NearUsed;for(const auto& R:S.Tiles)if(R.Key!=Key){for(const auto& X:R.Value.Plan.Seats)if(X.SourceIndex<S.PrimaryCount())++TallUsed;if(R.Value.Near){const auto C=R.Value.Plan.Cost;NearUsed.Units+=C.Units;NearUsed.Roots+=C.Roots;NearUsed.Fallback+=C.Fallback;NearUsed.Source+=C.Source;}}
+   unsigned TallUsed=0;W::Budget NearUsed;for(const auto& R:S.Tiles)if(R.Key!=Key){TallUsed+=R.Value.PrimaryUnits;if(R.Value.Near){const auto C=R.Value.Plan.Cost;NearUsed.Units+=C.Units;NearUsed.Roots+=C.Roots;NearUsed.Fallback+=C.Fallback;NearUsed.Source+=C.Source;}}
    if(TallUsed>W::MaxUnits)return false;
    Limit.Units=std::min(Limit.Units,W::MaxUnits-TallUsed);
    if(HighArea){
@@ -301,7 +314,7 @@ bool FStudioWildGrass::Tick(AActor& Owner,UPrimitiveComponent& Surface,FVector2D
     SharedLimit={UnitMax,B.Roots+Roots,B.Fallback+Fallback,B.Source+Source};
    }
   }
-  if(FarJob){Limit=HG::Residual(B,FarB,UnitMax);unsigned TallUsed=0;for(const auto& R:S.Tiles)if(R.Key!=Key)for(const auto& X:R.Value.Plan.Seats)if(X.SourceIndex<S.PrimaryCount())++TallUsed;
+  if(FarJob){Limit=HG::Residual(B,FarB,UnitMax);unsigned TallUsed=0;for(const auto& R:S.Tiles)if(R.Key!=Key)TallUsed+=R.Value.PrimaryUnits;
    if(TallUsed>=W::MaxUnits)continue;Limit.Units=std::min(Limit.Units,W::MaxUnits-TallUsed);if(!Limit.Units||!Limit.Roots||!Limit.Source||!Limit.Fallback)continue;S.NextFarSchedule=Now+.25;}
 
   // Actual live units are debited before scheduling. Reserve the other
@@ -309,7 +322,7 @@ bool FStudioWildGrass::Tick(AActor& Owner,UPrimitiveComponent& Surface,FVector2D
   // A one-tile real rebalance may make partial progress if larger than
   // one tile's extras; never discard an admitted baseline to do so.
   if(S.HighOpenArea){
-   unsigned LiveOther=0;for(const auto& E:S.Tiles)if(E.Key!=Key)LiveOther+=PrimaryCount(E.Value.Plan);
+   unsigned LiveOther=0;for(const auto& E:S.Tiles)if(E.Key!=Key)LiveOther+=E.Value.PrimaryUnits;
    const unsigned Available=Rebalance?W::PrimaryAvailable(LiveOther,0):W::PrimaryAvailable(LiveOther,MandatoryReserve(Key));
    Limit.Units=std::min(Limit.Units,Available);
    if(Rebalance)Limit.Units=std::min(Limit.Units,RebalanceLimit);

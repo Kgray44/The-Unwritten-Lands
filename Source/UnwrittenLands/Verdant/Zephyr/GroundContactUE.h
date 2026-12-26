@@ -8,6 +8,7 @@
 #include "Engine/StaticMesh.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
+#include "HAL/PlatformTime.h"
 namespace Verdant::Zephyr
 {
 // A transient movable mesh borrows the exact artwork and material from one
@@ -42,6 +43,7 @@ struct FGroundContact
     void Finish(Entry& E,bool Settle)
     {
         if (auto* G=E.Group.Get()){
+            const double RestoreStarted=Studio&&Audit?FPlatformTime::Seconds():0.;
             const auto& Expected=Settle?E.End:E.Start;
             const bool Updated=G->UpdateInstanceTransform(E.Index,Expected,true,true,true);
             if(E.Petal&&Settle&&Updated&&PetalSettled){
@@ -50,7 +52,7 @@ struct FGroundContact
             if(E.Dense&&Settle&&Updated&&DenseSettled){FTransform Actual;if(G->GetInstanceTransform(E.Index,Actual,true)&&Actual.Equals(Expected,.02))DenseSettled(G,E.Index);}
             if(Studio&&Audit){
                 FTransform Actual;const bool Read=Updated&&G->GetInstanceTransform(E.Index,Actual,true)&&Actual.Equals(Expected,.02);
-                UE_LOG(LogTemp,Display,TEXT("STUDIO_LIFE_RESTORE index=%d settled=%d actual=%d rooted=%d"),E.Index,int32(Settle),int32(Read),int32(E.Rooted));
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_LIFE_RESTORE index=%d settled=%d actual=%d rooted=%d frame=%llu transform_restore_ms=%.3f"),E.Index,int32(Settle),int32(Read),int32(E.Rooted),GFrameCounter,1000.*(FPlatformTime::Seconds()-RestoreStarted));
             }
         }
         if (auto* P=E.Proxy.Get()) P->DestroyComponent();

@@ -7,6 +7,7 @@
 #include "Engine/StaticMesh.h"
 #include "StaticMeshResources.h"
 #include "HAL/IConsoleManager.h"
+#include "HAL/PlatformTime.h"
 #include "../Verdant/Zephyr/GroundContactUE.h"
 
 namespace WildwoodStudio::DenseLitter {
@@ -145,7 +146,7 @@ struct FOwner {
     }
     bool RegisterBatch(AActor& actor,UPrimitiveComponent& surface,const PaletteMap& palette,unsigned bucket,FBatch& batch,FWork& work){
         auto& resident=work.Native;
-        const bool low=(bucket&0x80000000u)!=0;const unsigned code=(bucket&0x7fffffffu)/2;const bool base=(bucket&1)!=0;
+        const bool low=(bucket&0x80000000u)!=0;const double LowStarted=low?FPlatformTime::Seconds():0.;const unsigned code=(bucket&0x7fffffffu)/2;const bool base=(bucket&1)!=0;
         const auto* source=palette.Find(code);if(!source||!source->Get()||batch.Poses.Num()!=batch.IDs.Num()||batch.Poses.Num()!=batch.Extras.Num()||batch.Poses.IsEmpty())return false;
         auto* g=NewObject<Group>(&actor,NAME_None,RF_Transient|RF_DuplicateTransient);if(!g)return false;
         actor.AddInstanceComponent(g);g->SetupAttachment(&surface);g->SetMobility(EComponentMobility::Movable);
@@ -170,7 +171,7 @@ struct FOwner {
 
         if(!ok){actor.RemoveInstanceComponent(g);g->DestroyComponent();return false;}
         resident.Groups.Add(g);resident.Count+=unsigned(batch.Poses.Num());resident.Triangles+=batch.Triangles;resident.Area+=batch.Area;resident.ExtraArea+=batch.ExtraArea;if(low){resident.LowCount+=unsigned(batch.Poses.Num());resident.LowTriangles+=batch.LowTriangles;
-            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LOW_LEAF_BATCH tile=%d,%d code=%u actual=%d source_lod2_triangles=%u min_lod=2 force_lod=0 nanite_disabled_for_extra=1 render_selected_lod_pending=1 original_material=1 actual_pose=1 optical=0 release=0"),work.Source.Tile.X,work.Source.Tile.Y,code,batch.Poses.Num(),batch.LowTriangles);
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LOW_LEAF_BATCH tile=%d,%d code=%u actual=%d source_lod2_triangles=%u min_lod=2 force_lod=0 nanite_disabled_for_extra=1 render_selected_lod_pending=1 original_material=1 actual_pose=1 optical=0 release=0 frame=%llu register_ms=%.3f"),work.Source.Tile.X,work.Source.Tile.Y,code,batch.Poses.Num(),batch.LowTriangles,GFrameCounter,1000.*(FPlatformTime::Seconds()-LowStarted));
         }else for(bool Extra:batch.Extras)resident.ExtraCount+=unsigned(Extra);
         for(uint64 id:batch.IDs)resident.Digest^=Mix64(id);GroupIds.Add(g,MoveTemp(batch.IDs));return true;
     }
