@@ -865,6 +865,8 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     static uint64 GeoWideRequestFrame=0;static double GeoWideRequestWall=0.;
     static FVector TerrainRawEye=FVector::ZeroVector;static FRotator TerrainRawAim=FRotator::ZeroRotator;static double TerrainRawFov=0.;
     static uint64 TerrainRawRequestFrame=0;static bool TerrainRawDone=false;
+    static TWeakObjectPtr<UMaterialInstanceDynamic> TerrainRoleMID;static uint64 TerrainRoleSetFrame=0,TerrainRoleRequestFrame=0;
+    FString TerrainRoleUnused;const bool TerrainRoleScope=FParse::Param(Args,TEXT("StudioHanamiPreview02TerrainRaw"))&&FParse::Value(Args,TEXT("StudioHanamiPreview02AntiRepeat3m="),TerrainRoleUnused);
     const bool TerrainRawScope=WildwoodStudio::HanamiPreview02RichVisual()&&FParse::Param(Args,TEXT("StudioHanamiPreview02TerrainRaw"));
     const bool GeoFrameWitnessScope=WildwoodStudio::HanamiPreview02GroupedScope();
     static FVector LocalWalkStart=FVector::ZeroVector,GroundWalkStart=FVector::ZeroVector,WindCamera=FVector::ZeroVector;
@@ -883,6 +885,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     const TCHAR* SceneName=Region<int32(UE_ARRAY_COUNT(Names))?Names[Region]:ReviewIndex<6?TEXT("Shore"):TEXT("PondOutlet");
     const auto Fail=[&](const TCHAR* Why){
         if(TerrainRawScope)Radiance::HanamiTerrainRaw::Cancel();
+        if(auto* RoleMID=TerrainRoleMID.Get())RoleMID->SetScalarParameterValue(TEXT("StudioWeightDebug"),0.f);
         UE_LOG(LogTemp,Error,TEXT("STUDIO_COVERAGE FAIL region=%d step=%d reason=%s"),Region,ReviewIndex,Why);
         FPlatformMisc::RequestExitWithStatus(false,1);return false;
     };
@@ -2713,9 +2716,29 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         const auto RawState=StudioCoveragePollTerrainRaw(*PC->PlayerCameraManager.Get(),TerrainRawEye,TerrainRawAim,TerrainRawFov,TerrainRawRequestFrame,TerrainRawDone,RawError);
         if(RawState==EStudioCoverageRawState::Pending)return true;
         if(RawState==EStudioCoverageRawState::Failed)return Fail(RawError);
+        if(TerrainRoleScope){TInlineComponentArray<UGenesisTerrain*> Roles(Site);UMaterialInstanceDynamic* RoleMID=nullptr;
+            for(auto* Terrain:Roles){if(!IsValid(Terrain)||Terrain->GetOwner()!=Site||!Terrain->IsRegistered()||Terrain->GetNumSections()!=1)continue;auto* M=Cast<UMaterialInstanceDynamic>(Terrain->GetMaterial(0));if(!M||!M->GetMaterial()||M->GetMaterial()->GetPathName()!=TEXT("/Game/Foundry/StudioTerrain/HanamiGroundAntiRepeat3m/M_HanamiGroundAntiRepeat3m.M_HanamiGroundAntiRepeat3m"))continue;if(RoleMID)return Fail(TEXT("ambiguous role witness material"));RoleMID=M;}
+            float Mode=-1.f;if(!RoleMID||!RoleMID->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioWeightDebug")),Mode)||Mode!=0.f)return Fail(TEXT("role witness exact prior scalar refused"));
+            TerrainRoleMID=RoleMID;RoleMID->SetScalarParameterValue(TEXT("StudioWeightDebug"),5.f);TerrainRoleSetFrame=GFrameCounter;TerrainRoleRequestFrame=0;ReviewIndex=271;ReviewAt=Now+.25;StageDeadline=Now+45.;return true;
+        }
         Wall.Reset();Game.Reset();Gpu.Reset();PriorFrame=0;PriorWall=0.;Drop=0;
         GeoFrameWitness.Reset(180); // preserve the true earlier Wide request provenance; sampling starts afresh
         ReviewIndex=3;ReviewAt=Now+.7;StageDeadline=Now+40.;return true;
+    }
+    case 271:
+    {
+        auto* RoleMID=TerrainRoleMID.Get();auto* Camera=PC->PlayerCameraManager.Get();float Mode=-1.f;
+        if(!TerrainRoleScope||!TerrainRawDone||Region!=4||!RoleMID||!Camera||!Grounded()||!RoleMID->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioWeightDebug")),Mode)||Mode!=5.f||FVector::Dist(Camera->GetCameraLocation(),TerrainRawEye)>.25||FMath::RadiansToDegrees(TerrainRawAim.Quaternion().AngularDistance(Camera->GetCameraRotation().Quaternion()))>.1||FMath::Abs(Camera->GetFOVAngle()-TerrainRawFov)>.03)return Fail(TEXT("role witness actual pose/scalar refused"));
+        if(!TerrainRoleRequestFrame){if(GFrameCounter<TerrainRoleSetFrame+4)return true;TerrainRoleRequestFrame=GFrameCounter;if(!Radiance::HanamiTerrainRaw::Request({0x48545202u,TerrainRawEye,TerrainRawAim.Vector(),TerrainRawFov}))return Fail(TEXT("role witness queue busy"));return true;}
+        Radiance::HanamiTerrainRaw::FResult Readback;if(!Radiance::HanamiTerrainRaw::Poll(0x48545202u,Readback))return true;
+        if(Readback.Frame<TerrainRoleRequestFrame||Readback.Size!=FIntPoint(1280,720)||Readback.Planes.Num()!=5||FVector::Dist(Readback.Eye,TerrainRawEye)>.25||FVector::DotProduct(Readback.Direction,TerrainRawAim.Vector())<.999998||FMath::Abs(Readback.Fov-TerrainRawFov)>.1)return Fail(TEXT("role witness actual main family refused"));
+        const auto& C=Readback.Planes[2];const auto& Depth=Readback.Planes[4];if(C.Name!=FName(TEXT("GBufferC"))||C.Format!=int32(PF_B8G8R8A8)||!C.SRGB||C.Bytes.Num()!=1280*720*4||Depth.Name!=FName(TEXT("DeviceDepthR32"))||Depth.Format!=int32(PF_R32_FLOAT)||Depth.Bytes.Num()!=1280*720*4)return Fail(TEXT("role witness actual packed format refused"));
+        for(int32 K=0;K<Depth.Bytes.Num();K+=sizeof(float)){float Z=0;FMemory::Memcpy(&Z,Depth.Bytes.GetData()+K,sizeof(float));if(!FMath::IsFinite(Z)||Z<0.f||Z>1.f)return Fail(TEXT("role witness physical depth refused"));}
+        const FString Folder=FPaths::ProjectSavedDir()/TEXT("Screenshots"),CPath=Folder/TEXT("OfftrailRoleC.bin"),DPath=Folder/TEXT("OfftrailRoleDepthR32.bin");
+        if(FPaths::FileExists(CPath)||FPaths::FileExists(DPath)||!FFileHelper::SaveArrayToFile(TArrayView64<const uint8>(C.Bytes.GetData(),C.Bytes.Num()),*CPath)||!FFileHelper::SaveArrayToFile(TArrayView64<const uint8>(Depth.Bytes.GetData(),Depth.Bytes.Num()),*DPath))return Fail(TEXT("role witness fresh raster write refused"));
+        RoleMID->SetScalarParameterValue(TEXT("StudioWeightDebug"),0.f);if(!RoleMID->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioWeightDebug")),Mode)||Mode!=0.f)return Fail(TEXT("role witness restore refused"));TerrainRoleMID.Reset();
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_TERRAIN_ROLE_COMPLETE scene=Offtrail set_frame=%llu request_frame=%llu render_frame=%llu completion_frame=%llu c_format=2 srgb=1 depth_format=13 width=1280 height=720 r_moss_litter=1 g_rock=1 b_remaining=1 debug_mode=5 restored=1 depth_z=%.12g,%.12g,%.12g,%.12g visual_claim=0 release=0"),TerrainRoleSetFrame,TerrainRoleRequestFrame,Readback.Frame,GFrameCounter,Readback.Z.X,Readback.Z.Y,Readback.Z.Z,Readback.Z.W);
+        Wall.Reset();Game.Reset();Gpu.Reset();PriorFrame=0;PriorWall=0.;Drop=0;GeoFrameWitness.Reset(180);ReviewIndex=3;ReviewAt=Now+.7;StageDeadline=Now+40.;return true;
     }
     case 260:
     {

@@ -1386,6 +1386,8 @@ bool AIsland::BuildStudio()
     }
     const int32 AntiRepeatArm=WildwoodStudio::HanamiGroundAntiRepeatArm(FCommandLine::Get());
     if(AntiRepeatArm>=0){if(!Soil||ContinuityArm!=3||FarSubstrateArm!=1)return false;Soil->SetScalarParameterValue(TEXT("StudioAntiRepeatActive"),float(AntiRepeatArm));float RepeatRead=-1.f;if(!Soil->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioAntiRepeatActive")),RepeatRead)||RepeatRead!=float(AntiRepeatArm))return false;UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_GROUND_ANTIREPEAT arm=%d actual_scalar=%.0f roles=2 texture_bindings=24 shared_pbr_phase=1 tile_scale_unchanged=1 geometry_unchanged=1 release=0"),AntiRepeatArm,RepeatRead);}
+    const int32 Repeat3mArm=WildwoodStudio::HanamiGroundAntiRepeat3mArm(FCommandLine::Get());
+    if(Repeat3mArm>=0){if(!Soil||AntiRepeatArm!=1)return false;Soil->SetScalarParameterValue(TEXT("StudioAntiRepeat3mActive"),float(Repeat3mArm));float Repeat3mRead=-1.f;if(!Soil->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioAntiRepeat3mActive")),Repeat3mRead)||Repeat3mRead!=float(Repeat3mArm))return false;UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_GROUND_ANTIREPEAT3M arm=%d actual_scalar=%.0f moss_litter_tile_m=3.001 rock_tile_m=3.0 texture_bindings=24 prior_antirepeat=1 shared_pbr_phase=1 geometry_unchanged=1 release=0"),Repeat3mArm,Repeat3mRead);}
     if(ContinuityArm>=0)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_GROUND_CONTINUITY arm=%d coat=%d far=%d coat_uv=3 far_uv=1 same_geometry=1 physical_roots_claim=0 release=0"),ContinuityArm,LitterCoatArm,FarSubstrateArm);
     if(MappedPigmentArm>=0){
         if(!Soil||MapPigmentUV.Num()!=Count||PigmentDryNodes<=0||PigmentPositiveVertices<=0)return false;

@@ -249,6 +249,7 @@ UMaterialInterface* GroundMaterial()
     UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND mode=%s admitted=%d actual=%s uv_tile_cm=200 channels=moisture_canopy_rock_exposure geometry=%s"),
         bSpringFloor?TEXT("private_hanami_spring_floor_trial"):bHumid?TEXT("private_humid_forest_floor_trial"):bHabitatTrial?TEXT("private_duff_habitat_optics_trial"):bDuffTileable?TEXT("private_photographic_duff_tileable_rock_trial"):bDuff?TEXT("private_photographic_duff_trial"):bTileable?TEXT("private_tileable_rock_trial"):bSlopeLayerDiagnostic?TEXT("private_slope_layer_diagnostic"):bV3?(Debug==1?TEXT("private_ecology_v3_weight_A"):Debug==2?TEXT("private_ecology_v3_weight_B"):TEXT("private_ecology_v3_trial")):bEcology?TEXT("private_ecology_v2_trial"):bSteepV3?TEXT("private_steep_slope_projection_v3"):bSteepV2?TEXT("private_steep_slope_projection_v2"):bSteep?TEXT("private_steep_slope_projection"):bWetTrial?TEXT("private_ground_wet_film_trial"):bTrial?TEXT("private_height_blend_trial"):TEXT("exact_reference"),int(bValid),*GetNameSafe(Material),bRockShelf?TEXT("distinct_physical_revision"):TEXT("unchanged"));
     if(bSpringFloor&&bValid&&HanamiMeadowSurfaceArm(Args)>=0&&!MeadowMatches(Material,0.f))return nullptr;
+    if(bSpringFloor&&bValid&&HanamiGroundAntiRepeat3mArm(Args)>=0&&!ScalarIs(Material,TEXT("StudioAntiRepeat3mActive"),0.f))return nullptr;
     if(bSpringFloor&&bValid&&HanamiGroundAntiRepeatArm(Args)>=0&&!ScalarIs(Material,TEXT("StudioAntiRepeatActive"),0.f))return nullptr;
     if(bSpringFloor&&bValid&&HanamiFarSubstrateArm(Args)>=0&&!ScalarIs(Material,TEXT("StudioFarSubstrateActive"),0.f))return nullptr;
     if(bSpringFloor&&bValid&&HanamiLitterCoatArm(Args)>=0&&!ScalarIs(Material,TEXT("StudioLitterCoatActive"),0.f))return nullptr;
@@ -283,7 +284,8 @@ bool GroundTextureReadback(UMaterialInterface* Current,const FString& Stage,bool
         const int32 CoatArm=HanamiLitterCoatArm(Args);
         const int32 FarArm=HanamiFarSubstrateArm(Args);
         const int32 RepeatArm=HanamiGroundAntiRepeatArm(Args);
-        const bool Ready=ExactGraph&&(RepeatArm<0||ScalarIs(Current,TEXT("StudioAntiRepeatActive"),float(RepeatArm)))&&(FarArm<0||ScalarIs(Current,TEXT("StudioFarSubstrateActive"),float(FarArm)))&&(CoatArm<0||ScalarIs(Current,TEXT("StudioLitterCoatActive"),float(CoatArm)))&&(MeadowArm<0||MeadowMatches(Current,float(MeadowArm)))&&Witness.Bindings==(MeadowArm>=0?24:21)&&Witness.Ready();
+        const int32 Repeat3mArm=HanamiGroundAntiRepeat3mArm(Args);
+        const bool Ready=ExactGraph&&(Repeat3mArm<0||ScalarIs(Current,TEXT("StudioAntiRepeat3mActive"),float(Repeat3mArm)))&&(RepeatArm<0||ScalarIs(Current,TEXT("StudioAntiRepeatActive"),float(RepeatArm)))&&(FarArm<0||ScalarIs(Current,TEXT("StudioFarSubstrateActive"),float(FarArm)))&&(CoatArm<0||ScalarIs(Current,TEXT("StudioLitterCoatActive"),float(CoatArm)))&&(MeadowArm<0||MeadowMatches(Current,float(MeadowArm)))&&Witness.Bindings==(MeadowArm>=0?24:21)&&Witness.Ready();
         if(Log)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SPRING_TEXTURES scene=%s scope=%d actual_master=%d exact_paths_pbr=%d bindings=%d source_exact=%d non_default=%d resident=%d ready=%d"),*Stage,int32(Scope),int32(ExactMaster),int32(ExactGraph),Witness.Bindings,Witness.SourceExact,Witness.NonDefault,Witness.Resident,int32(Ready));
         return Ready;
     }
