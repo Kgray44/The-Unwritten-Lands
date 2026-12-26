@@ -58,4 +58,19 @@ class CloverPocketSource(unittest.TestCase):
         for x in ("Release();MoveLease(true)","SetStage(2)","pawn_relocated=0"):
             self.assertIn(x,stage)
         self.assertNotIn("Teleport",stage)
+    def test_real_positive_site_scope_and_short_walk(self):
+        route=read("StudioRoute.h")
+        scope=route[route.index("inline bool HanamiCloverSiteSurveyScope"):route.index("inline bool ProjectEnabled")]
+        for x in ("HanamiCloverPocketScope()","StudioHanamiCanonicalEye","StudioHanamiWalk","StudioSeatWitness","-SpringFloor-CloverPocket-SiteSurvey-","RenderOffscreen"):
+            self.assertIn(x,scope)
+        world=read("StudioWorld.cpp")
+        probe=world[world.index("bool AIsland::StudioCloverSurveySeed"):world.index("bool AIsland::StudioMixedWalkPlans")]
+        for x in ("0x48414e414d493031","CloverPocketCount<16","CloverPocketIds!=Target.Digest","GetInstanceTransform","Supports(*Surface,Pose,Gap,Bury)","H.Moisture>=.28&&H.Moisture<=.80"):
+            self.assertIn(x,probe)
+        ui=(ROOT.parent/"UI/WayfinderStudioCoverageReview.cpp").read_text(encoding="utf8")
+        study=ui[ui.index("static FORCENOINLINE bool StudioCloverPositiveSiteStep"):ui.index("// Geography diagnostics use explicit")]
+        for x in ("{-82,198},{158,58},{-162,202}","StudioCoverageResident(M,Near,Far)","DryCorridor","Motion->Begin(*Walker)","GameKey(EKeys::W,true)","Motion->ReadCurrent","PC->FirstPersonWalk()","ProjectWorldLocationToScreen(Heel,Pixel)","postcommit_relocations=0","optical_pending=1"):
+            self.assertIn(x,study)
+        self.assertEqual(study.count("TeleportTo("),1)
+        self.assertLess(study.index("TeleportTo("),study.index("Motion->Begin(*Walker)"))
 if __name__=="__main__": unittest.main()

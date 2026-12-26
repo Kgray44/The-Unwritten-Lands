@@ -353,6 +353,93 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
         return Abort(TEXT("unknown mixed walk state"));
 }
 
+// Separate actual positive-opportunity survey from ordinary five-station
+// lake route. Source-ranked terrain proposals were emitted by the strict
+// two-seed screen (seed31, raw SHA256 4015c42e9c76ef1833eefdbe98c065d0e5b7339c378314044ac2dd62350d0b95).
+// These are NOT native admissions; actual light/halo/root and player sweep
+// are required before a continuous short walk can begin.
+static FORCENOINLINE bool StudioCloverPositiveSiteStep(AWayfinderHUD& HUD,AHorizonController* PC,ACharacter* Walker,AIsland* Site,double Now,
+    TFunctionRef<bool(const TCHAR*)> Fail,TFunctionRef<void(FKey,bool)> GameKey,TFunctionRef<bool()> Grounded,
+    TFunctionRef<bool(const FVector&,const FVector&,double,double&,int32&,FString*)> DryCorridor)
+{
+    static const FVector2D Proposals[]={{-82,198},{158,58},{-162,202},{-58,202},{190,58},{-102,194},{-142,190}};
+    static int32 Stage=0,Rank=0,SeatTry=0,Relocations=0,Stable=0;static uint64 StableFrame=0,RequestFrame=0;static double Deadline=0.,TotalDeadline=0.,ToggleAt=0.,Planned=0.;
+    static bool Suppressed=false,Held=false,InitialFirst=false,Changed=false;static FVector2D Start,Direction,SeatM;static FVector ActualEye;static FRotator ActualAim;static double Fov=0.;static int64 PriorBytes=-1;
+    static AIsland::FStudioCloverTarget Target;static TStrongObjectPtr<UStudioTransectMovementWitness> Motion;
+    static WildwoodStudio::FStudioCaptureReadiness Ready;
+    const auto Lease=[&](bool b){if(Suppressed!=b){PC->SetIgnoreMoveInput(b);Suppressed=b;}};
+    const auto Release=[&](){GameKey(EKeys::W,false);Held=false;Lease(true);};
+    const auto Clean=[&](){Release();Lease(false);if(Motion.IsValid()){Motion->End();Motion.Reset();}if(Changed&&PC->ProvinceFirstPerson()!=InitialFirst)PC->ToggleView();};
+    const auto Abort=[&](const TCHAR* Reason){Clean();UE_LOG(LogTemp,Error,TEXT("STUDIO_CLOVER_SITE_END code=1 rank=%d reason=%s release=0"),Rank,Reason);return Fail(Reason);};
+    const auto Local=[&](){const FVector P=Site->GetActorTransform().InverseTransformPosition(Walker->GetActorLocation())*.01;return FVector2D(P.X,P.Y);};
+    const auto SetStage=[&](int32 S,double Seconds){Stage=S;Deadline=Now+Seconds;Stable=0;StableFrame=0;};
+    const auto Settled=[&](){if(StableFrame==GFrameCounter)return false;const bool Seq=StableFrame&&StableFrame+1==GFrameCounter;StableFrame=GFrameCounter;
+        if(Walker->GetVelocity().Size2D()>5.||HUD.GetWorld()->GetDeltaSeconds()>.08){Stable=0;return false;}Stable=Seq?Stable+1:1;return Stable>=3;};
+    const auto Reject=[&](const TCHAR* Reason){
+        if(Motion.IsValid()||Held)return Abort(TEXT("precommit reselection attempted after real walk"));
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_CLOVER_SITE_REJECT rank=%d seat=%d reason=%s native=1"),Rank,SeatTry,Reason);
+        if(++SeatTry>=3){SeatTry=0;++Rank;}SetStage(0,90.);return true;};
+    if(!TotalDeadline){if(!Site->StudioCloverSurveySeed())return Abort(TEXT("actual seed31 V7 identity refused"));InitialFirst=PC->ProvinceFirstPerson();TotalDeadline=Now+600.;Release();}
+    if(Now>TotalDeadline)return Abort(TEXT("bounded actual site survey exhausted"));
+    if(Deadline&&Now>Deadline){if(Stage==1)return Reject(TEXT("actual halo or ground readiness timed out"));return Abort(TEXT("committed site route timed out"));}
+    if(Stage==0){
+        if(!Site->StudioCloverSurveySeed()||Rank>=int32(UE_ARRAY_COUNT(Proposals)))return Abort(TEXT("no admitted physical clover opportunity in bounded source-ranked sites"));
+        const FVector2D Offset=SeatTry==0?FVector2D::ZeroVector:SeatTry==1?FVector2D(3.5,0):FVector2D(0,3.5);
+        SeatM=Proposals[Rank]+Offset;FVector Seat;
+        if(!Site->StudioCoverageSeat(SeatM,Walker,Seat))return Reject(TEXT("actual initial capsule seat refused"));
+        const FVector P=Site->GetActorTransform().InverseTransformPosition(Seat)*.01;
+        if(FVector2D::Distance(FVector2D(P.X,P.Y),SeatM)>.0001)return Reject(TEXT("initial exact nominal seat fallback refused"));
+        if(!Walker->TeleportTo(Seat,FRotator::ZeroRotator,false,false))return Reject(TEXT("actual precommit relocation refused"));
+        ++Relocations;Walker->GetCharacterMovement()->StopMovementImmediately();
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_CLOVER_SITE_SEAT rank=%d seat=%d proposal=%.6f,%.6f local=%.6f,%.6f initial_relocation=%d source_screen_only=1"),Rank,SeatTry,Proposals[Rank].X,Proposals[Rank].Y,SeatM.X,SeatM.Y,Relocations);
+        SetStage(1,85.);return true;
+    }
+    const FVector2D M=Local();
+    if(Stage==1){
+        if(Grounded()&&PC->GetViewTarget()==Walker&&!PC->ProvinceFirstPerson()&&Now>=ToggleAt){ToggleAt=Now+.5;PC->ToggleView();Changed|=PC->ProvinceFirstPerson()!=InitialFirst;}
+        int32 Near=0,Far=0;if(!Grounded()||!PC->FirstPersonWalk()||!Settled()||!Site->StudioCoverageResident(M,Near,Far))return true;
+        if(FVector2D::Distance(M,SeatM)>.35)return Reject(TEXT("actual seat drift"));
+        if(!Site->StudioCloverSurveyTarget(M,Target))return Reject(TEXT("no locally registered sixteen-plus clover pocket with a short observer approach"));
+        const FVector T=Site->GetActorTransform().InverseTransformPosition(Target.Heel)*.01;const FVector2D Delta=FVector2D(T.X,T.Y)-M;
+        Planned=Delta.Size()-1.65;Direction=Delta.GetSafeNormal();Start=M;
+        const auto D=Site->GetActorTransform().TransformVectorNoScale(FVector(Direction.X,Direction.Y,0.));const auto* Move=Walker->GetCharacterMovement();double Required=0.;int32 Samples=0;FString Why;
+        if(Planned<1.5||Planned>3.9||!Move||Move->GetMaxSpeed()<=0.||!DryCorridor(Walker->GetActorLocation(),D,100.*Planned/Move->GetMaxSpeed(),Required,Samples,&Why))return Reject(TEXT("actual short dry capsule corridor refused"));
+        Motion.Reset(NewObject<UStudioTransectMovementWitness>(&HUD));if(!Motion.IsValid()||!Motion->Begin(*Walker))return Abort(TEXT("actual movement owner unavailable"));
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_CLOVER_SITE_COMMIT rank=%d seat=%d tile=%d,%d index=%d digest=%016llx heel_cm=%.6f,%.6f,%.6f planned_m=%.6f samples=%d required_cm=%.6f precommit_relocations=%d postcommit_relocations=0"),Rank,SeatTry,Target.Tile.X,Target.Tile.Y,Target.Index,Target.Digest,Target.Heel.X,Target.Heel.Y,Target.Heel.Z,Planned,Samples,Required,Relocations);
+        PC->SetControlRotation(FRotator(0,D.Rotation().Yaw,0));Lease(false);if(PC->IsMoveInputIgnored())return Abort(TEXT("actual move authority suppressed"));
+        GameKey(EKeys::W,true);Held=true;SetStage(2,20.);return true;
+    }
+    FString Why;if(!Grounded()||!Motion.IsValid()||!Motion->ReadCurrent(Why))return Abort(TEXT("actual grounded continuous movement owner lost"));
+    const FVector2D Offset=M-Start;const double Along=FVector2D::DotProduct(Offset,Direction),Cross=FMath::Abs(Offset.X*Direction.Y-Offset.Y*Direction.X);
+    if(Cross>.65||Along<-.35||Along>Planned+1.2)return Abort(TEXT("actual walk left dry capsule approach"));
+    if(Stage==2){if(!Held||Suppressed)return Abort(TEXT("actual W lease lost"));if(Along>=Planned-.35){Release();SetStage(3,60.);}return true;}
+    FVector Heel;if(!Site->StudioCloverSurveyRead(Target,Heel)||FVector::Dist(Heel,Target.Heel)>.05)return Abort(TEXT("actual admitted target identity/root changed"));
+    if(Stage==3){
+        if(!Settled())return true;int32 Near=0,Far=0;if(!Site->StudioCoverageResident(M,Near,Far))return true;
+        const FVector T=Site->GetActorTransform().InverseTransformPosition(Heel)*.01;const double Distance=FVector2D::Distance(M,FVector2D(T.X,T.Y));
+        if(!PC->FirstPersonWalk()||!PC->PlayerCameraManager||FMath::Abs(Along-Planned)>.75||Distance<.85||Distance>2.45||Motion->TravelM()<1.15||Motion->Events()<5)return Abort(TEXT("actual short walk endpoint or first-person authority refused"));
+        PC->SetControlRotation((Heel+FVector(0,0,2.)-PC->PlayerCameraManager->GetCameraLocation()).Rotation());Motion->LockCapture();SetStage(4,60.);return true;
+    }
+    const FString Label=TEXT("HanamiCloverPositiveSite");const FString File=FPaths::ProjectSavedDir()/TEXT("Screenshots")/(Label+TEXT(".png"));
+    if(Stage==4){
+        if(!Settled()||!PC->FirstPersonWalk()||PC->GetViewTarget()!=Walker||!PC->PlayerCameraManager||!Site->StudioGroundTextureReadback(Label,false)||!Ready.Poll(Label))return true;
+        ActualEye=PC->PlayerCameraManager->GetCameraLocation();ActualAim=PC->PlayerCameraManager->GetCameraRotation();Fov=PC->PlayerCameraManager->GetFOVAngle();
+        const auto Contact=Site->SampleEnvironment(ActualEye);FVector2D Pixel,Size;HUD.GetWorld()->GetGameViewport()->GetViewportSize(Size);
+        if(!Contact.bValid||Contact.Water.Valid||ActualEye.Z-Contact.FloorZ<115.||ActualEye.Z-Contact.FloorZ>215.||!PC->ProjectWorldLocationToScreen(Heel,Pixel)||Pixel.X<40||Pixel.Y<40||Pixel.X>Size.X-40||Pixel.Y>Size.Y-40||
+           FPaths::FileExists(File)||FScreenshotRequest::IsScreenshotRequested())return Abort(TEXT("actual first-person ground sightline or fresh capture refused"));
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_CLOVER_SITE_FRAME rank=%d walked_m=%.6f events=%llu eye_cm=%.6f,%.6f,%.6f aim=%.6f,%.6f,%.6f fov=%.6f heel_pixel=%.6f,%.6f first_person=1 actual_ground=1 optical_pending=1"),Rank,Motion->TravelM(),Motion->Events(),ActualEye.X,ActualEye.Y,ActualEye.Z,ActualAim.Pitch,ActualAim.Yaw,ActualAim.Roll,Fov,Pixel.X,Pixel.Y);
+        RequestFrame=GFrameCounter;PriorBytes=-1;FScreenshotRequest::RequestScreenshot(File,false,false);SetStage(5,60.);return true;
+    }
+    if(Stage==5){
+        if(!Settled()||!PC->FirstPersonWalk()||!PC->PlayerCameraManager||Motion->CaptureDriftM()>.08||FVector::Dist(ActualEye,PC->PlayerCameraManager->GetCameraLocation())>.1||FMath::Abs(Fov-PC->PlayerCameraManager->GetFOVAngle())>.03||FMath::RadiansToDegrees(ActualAim.Quaternion().AngularDistance(PC->PlayerCameraManager->GetCameraRotation().Quaternion()))>.1)return Abort(TEXT("actual first-person capture identity changed"));
+        const int64 Bytes=IFileManager::Get().FileSize(*File);
+        if(FScreenshotRequest::IsScreenshotRequested()||Bytes<=8192||Bytes!=PriorBytes||GFrameCounter<=RequestFrame){PriorBytes=Bytes;return true;}
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_CLOVER_SITE_END code=0 rank=%d tile=%d,%d index=%d digest=%016llx walked_m=%.6f bytes=%lld frame=%llu postcommit_relocations=0 static_only=1 optical_pending=1 release=0"),Rank,Target.Tile.X,Target.Tile.Y,Target.Index,Target.Digest,Motion->TravelM(),Bytes,uint64(GFrameCounter));
+        Motion->UnlockCapture();Clean();FPlatformMisc::RequestExit(false);return false;
+    }
+    return Abort(TEXT("invalid clover site study state"));
+}
+
 // Geography diagnostics use explicit test-only relocations between regions;
 // actual ordinary local walking, crouch, ground contact and rendered captures
 // are independently witnessed. Never report a continuous walked route.
@@ -1261,6 +1348,10 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         SightRequest=GFrameCounter;SightBytes=-1;FScreenshotRequest::RequestScreenshot(SightPending,false,false);
         if(!FScreenshotRequest::IsScreenshotRequested())return HoldSight(TEXT("actual optical screenshot request refused"));
         ReviewAt=Now+.5;return true;
+    }
+    if(WildwoodStudio::HanamiCloverSiteSurveyRequested()){
+        if(!WildwoodStudio::HanamiCloverSiteSurveyScope()||MatchedMaterial||WeightDebug||GroundMacro||Temporal1600)return Fail(TEXT("invalid isolated clover site survey scope"));
+        return StudioCloverPositiveSiteStep(*this,PC,Walker,Site,Now,Fail,GameKey,Grounded,DryCorridor);
     }
     if(FParse::Param(Args,TEXT("StudioMixedForestWalk"))||FParse::Param(Args,TEXT("StudioHanamiWalk")))
     {

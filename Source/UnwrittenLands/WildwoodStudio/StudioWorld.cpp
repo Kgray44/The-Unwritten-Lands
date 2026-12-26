@@ -1643,6 +1643,57 @@ bool AIsland::StudioCanopyTransectPlans(TArray<FStudioCanopyTransectCandidate>& 
     UE_LOG(LogTemp,Display,TEXT("STUDIO_CANOPY_TRANSECT_CANDIDATES count=%d planner_not_optical=1"),Out.Num());return !Out.IsEmpty();
 }
 namespace MW=WildwoodStudio::MixedWalk;
+bool AIsland::StudioCloverSurveySeed() const
+{
+    return StudioRun&&Ready&&WildwoodStudio::HanamiCloverPocketScope()&&StudioRun->Biome.Name()=="rosewater-hollow-v7"&&StudioRun->Field.GetRecipe().Seed==UINT64_C(0x48414e414d493031);
+}
+bool AIsland::StudioCloverSurveyRead(const FStudioCloverTarget& Target,FVector& Heel) const
+{
+    if(!StudioCloverSurveySeed()||!Surface)return false;
+    const auto* Tile=StudioRun->NearTiles.Find(Target.Tile);
+    if(!Tile||!Tile->IsValid())return false;
+    const auto& T=**Tile;auto* Batch=Cast<UInstancedStaticMeshComponent>(T.CloverPocketComponent.Get());
+    const auto* S=WildwoodStudio::HanamiThe8FloorNative::Source(3);
+    if(!T.CloverPocketProcessed||T.CloverPocketCount<16||T.CloverPocketCount>32||T.CloverPocketIds!=Target.Digest||
+       !Batch||!Batch->IsRegistered()||Batch->IsQueryCollisionEnabled()||Batch->bEvaluateWorldPositionOffset||
+       Batch->GetInstanceCount()!=int32(T.CloverPocketCount)||!Batch->GetStaticMesh()||Batch->GetStaticMesh()->GetPathName()!=S->Mesh||
+       !Batch->GetMaterial(0)||Batch->GetMaterial(0)->GetPathName()!=S->Material)return false;
+    FTransform Pose;double Gap=0.,Bury=0.;
+    if(Target.Index<0||Target.Index>=Batch->GetInstanceCount()||!Batch->GetInstanceTransform(Target.Index,Pose,true)||
+       !Pose.GetScale3D().Equals(FVector::OneVector,.001)||!WildwoodStudio::CloverPocket::Supports(*Surface,Pose,Gap,Bury))return false;
+    Heel=Pose.TransformPosition(FVector(0,0,S->RootPlaneCm));
+    const auto P=GetActorTransform().InverseTransformPosition(Heel)*.01;
+    const auto H=PopulationSite(*StudioRun,P.X,P.Y);
+    // Complete registration previously required the exact native cherry halo,
+    // light, collision and all six supports for this specific item. Recheck
+    // unchanged native pose/root plus current physical terrain and source gates.
+    return H.Valid&&H.Biome.Active&&H.Biome.HanamiFloor>.45&&!H.Wet&&!H.Channel&&H.WaterDepthM<=.001&&H.Slope<=.24&&H.NormalZ>=.95&&
+        H.Moisture>=.28&&H.Moisture<=.80&&H.RockPotential<.42;
+}
+bool AIsland::StudioCloverSurveyTarget(const FVector2D& LocalM,FStudioCloverTarget& Out) const
+{
+    if(!StudioCloverSurveySeed())return false;
+    const auto K=TileAt(LocalM);double Best=1.e9;bool Found=false;
+    for(int32 DY=-1;DY<=1;++DY)for(int32 DX=-1;DX<=1;++DX){
+        const auto Cell=K+FIntPoint(DX,DY);const auto* Entry=StudioRun->NearTiles.Find(Cell);
+        if(!Entry||!Entry->IsValid())continue;const auto& T=**Entry;
+        auto* Batch=Cast<UInstancedStaticMeshComponent>(T.CloverPocketComponent.Get());
+        if(!T.CloverPocketProcessed||T.CloverPocketCount<16||!Batch||!Batch->IsRegistered())continue;
+        const auto* S=WildwoodStudio::HanamiThe8FloorNative::Source(3);
+        for(int32 I=0;I<int32(T.CloverPocketCount);++I){
+            FTransform Pose;if(!Batch->GetInstanceTransform(I,Pose,true))continue;
+            const FVector Estimated=Pose.TransformPosition(FVector(0,0,S->RootPlaneCm));
+            const FVector P=GetActorTransform().InverseTransformPosition(Estimated)*.01;
+            const double D=FVector2D::Distance(LocalM,FVector2D(P.X,P.Y));
+            if(D<3.2||D>5.5)continue;const double Cost=FMath::Abs(D-4.);
+            if(Cost>=Best)continue;
+            FStudioCloverTarget Candidate{Cell,I,FVector::ZeroVector,T.CloverPocketIds};FVector Heel;
+            if(!StudioCloverSurveyRead(Candidate,Heel)||FVector::Dist(Heel,Estimated)>.05)continue;
+            Best=Cost;Candidate.Heel=Heel;Out=Candidate;Found=true;
+        }
+    }
+    return Found;
+}
 bool AIsland::StudioMixedWalkPlans(TArray<FStudioMixedWalkRoute>& Out) const
 {
     Out.Reset();if(!StudioRun||!Ready)return false;
