@@ -52,6 +52,7 @@ HanamiPreview02::Mask ReadPreview02(){
   const bool SubstrateValue=bFixtureProfile&&HasValue&&Key.Equals(TEXT("StudioHanamiPreview02TerrainSubstrate"),ESearchCase::IgnoreCase)&&(V==TEXT("reference")||V==TEXT("candidate"));
   const bool PhotometricValue=bFixtureProfile&&HasValue&&Key.Equals(TEXT("StudioHanamiPreview02Photometric"),ESearchCase::IgnoreCase)&&(V==TEXT("reference")||V==TEXT("calibrated"));
   const bool CompositeValue=bFixtureProfile&&HasValue&&Key.Equals(TEXT("StudioHanamiPreview02WorldComposite"),ESearchCase::IgnoreCase)&&(V==TEXT("reference")||V==TEXT("candidate"));
+  const bool CompositeSpectrumValue=bFixtureProfile&&HasValue&&Key.Equals(TEXT("StudioHanamiPreview02CompositeSpectrum"),ESearchCase::IgnoreCase)&&(V==TEXT("reference")||V==TEXT("solar"));
   const bool WoodlandMapValue=bFixtureProfile&&HasValue&&Key.Equals(TEXT("StudioHanamiPreview02WoodlandMap"),ESearchCase::IgnoreCase)&&(V==TEXT("reference")||V==TEXT("candidate"));
   const bool LushValue=bFixtureProfile&&HasValue&&Key.Equals(TEXT("StudioHanamiPreview02LushGuild"),ESearchCase::IgnoreCase)&&(V==TEXT("reference")||V==TEXT("candidate"));
   const bool HorizonValue=bFixtureProfile&&HasValue&&Key.Equals(TEXT("StudioHanamiPreview02Horizon"),ESearchCase::IgnoreCase)&&(V==TEXT("reference")||V==TEXT("candidate"));
@@ -62,7 +63,7 @@ HanamiPreview02::Mask ReadPreview02(){
   const bool FarSubstrateValue=bFixtureProfile&&HasValue&&Key.Equals(TEXT("StudioHanamiPreview02FarSubstrate"),ESearchCase::IgnoreCase)&&(V==TEXT("control")||V==TEXT("candidate"));
   const bool CoatValue=bFixtureProfile&&HasValue&&Key.Equals(TEXT("StudioHanamiPreview02LitterCoat"),ESearchCase::IgnoreCase)&&(V==TEXT("control")||V==TEXT("candidate"));
   const bool GroupValue=bFixtureProfile&&HasValue&&Key.Equals(TEXT("StudioHanamiPreview02Grouped"),ESearchCase::IgnoreCase)&&(V==TEXT("control")||V==TEXT("composed")||V==TEXT("transformation")||V==TEXT("transformation-control")||V==TEXT("ground-guild"));
-  if(Seen.Contains(Lower)||(HasValue?(!SurveyValue&&!GroupValue&&!CoatValue&&!ContinuityValue&&!LandscapeValue&&!MappedWaveValue&&!MappedWaveBuffer&&!HorizonValue&&!LushValue&&!WoodlandMapValue&&!FarSubstrateValue&&!SubstrateValue&&!PhotometricValue&&!CompositeValue&&(!Has(Valued)||V.IsEmpty())):(!Has(Required)&&!Has(Optional)&&!(bFixtureProfile&&Has(FixtureOnly))))){UE_LOG(LogTemp,Warning,TEXT("STUDIO_HANAMI_PREVIEW02_ADMISSION switch_key=%s duplicate=%d has_value=%d"),*Key,int32(Seen.Contains(Lower)),int32(HasValue));return Reject(TEXT("switch_scope"));}
+  if(Seen.Contains(Lower)||(HasValue?(!SurveyValue&&!GroupValue&&!CoatValue&&!ContinuityValue&&!LandscapeValue&&!MappedWaveValue&&!MappedWaveBuffer&&!HorizonValue&&!LushValue&&!CompositeSpectrumValue&&!WoodlandMapValue&&!FarSubstrateValue&&!SubstrateValue&&!PhotometricValue&&!CompositeValue&&(!Has(Valued)||V.IsEmpty())):(!Has(Required)&&!Has(Optional)&&!(bFixtureProfile&&Has(FixtureOnly))))){UE_LOG(LogTemp,Warning,TEXT("STUDIO_HANAMI_PREVIEW02_ADMISSION switch_key=%s duplicate=%d has_value=%d"),*Key,int32(Seen.Contains(Lower)),int32(HasValue));return Reject(TEXT("switch_scope"));}
   Seen.Add(Lower);
  }
  for(const auto& Flag:Required)if(!Seen.Contains(Flag.ToLower())){UE_LOG(LogTemp,Warning,TEXT("STUDIO_HANAMI_PREVIEW02_ADMISSION missing_key=%s"),*Flag);return Reject(TEXT("required_switch"));}
@@ -71,7 +72,12 @@ HanamiPreview02::Mask ReadPreview02(){
  // replaces a typed switch, actual value, loaded module or physical gate.
  const FString FixtureLeaf=FPaths::GetCleanFilename(Dir);
  const bool CompositeCalibrated=Seen.Contains(TEXT("studiohanamipreview02compositecalibrated"));
- const bool CompactCalibratedNamed=FixtureLeaf.Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-Grouped-InletMeadowRich-Calibrated-EyePair-SwardFollow-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive);
+ const bool SpectrumReferenceNamed=FixtureLeaf.Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-Grouped-InletMeadowRich-Calibrated-EyePair-SwardFollow-Spectrum-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive);
+ const bool SpectrumSolarNamed=FixtureLeaf.Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-Grouped-InletMeadowRich-Calibrated-EyePair-SwardFollow-Spectrum-c01"),*Revision.Left(4)),ESearchCase::CaseSensitive);
+ const bool SpectrumNamed=SpectrumReferenceNamed||SpectrumSolarNamed;
+ FString SpectrumArm;const bool SpectrumRequested=Seen.Contains(TEXT("studiohanamipreview02compositespectrum"));
+ if(SpectrumRequested!=SpectrumNamed||(SpectrumNamed&&(!FParse::Value(Args,TEXT("StudioHanamiPreview02CompositeSpectrum="),SpectrumArm)||SpectrumArm!=(SpectrumReferenceNamed?TEXT("reference"):TEXT("solar")))))return Reject(TEXT("composite_spectrum_exact_fixture_arm"));
+ const bool CompactCalibratedNamed=SpectrumNamed||FixtureLeaf.Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-Grouped-InletMeadowRich-Calibrated-EyePair-SwardFollow-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive);
  const bool CompactInletNamed=CompactCalibratedNamed||FixtureLeaf.Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-Grouped-InletMeadowRich-EyePair-SwardFollow-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive);
  const auto ExactCompactValue=[&](const TCHAR* Key,const TCHAR* ExpectedValue){FString V;return FParse::Value(Args,Key,V)&&V.Equals(ExpectedValue,ESearchCase::CaseSensitive);};
  const bool CompactInletProfile=CompactInletNamed&&DisposableFailFast&&
@@ -89,6 +95,7 @@ HanamiPreview02::Mask ReadPreview02(){
     ExactCompactValue(TEXT("StudioHanamiPreview02AntiRepeat="),TEXT("candidate"))&&
     ExactCompactValue(TEXT("StudioHanamiPreview02AntiRepeat3m="),TEXT("candidate"))&&
     ExactCompactValue(TEXT("StudioHanamiPreview02RockMossFinish="),TEXT("candidate"));
+ if(SpectrumNamed&&(!DisposableFailFast||!CompactInletProfile||!CompositeCalibrated||Seen.Contains(TEXT("studiohanamipreview02solarspectrum"))))return Reject(TEXT("composite_spectrum_exact_disposable_composition"));
  if(CompactInletNamed&&!CompactInletProfile)return Reject(TEXT("compact_inlet_exact_scope"));
  if(CompositeCalibrated!=CompactCalibratedNamed||(CompositeCalibrated&&(!CompactInletProfile||!Seen.Contains(TEXT("studiolightingreadback"))||Seen.Contains(TEXT("studiohanamipreview02photometric"))||Seen.Contains(TEXT("studiohanamipreview02solarspectrum"))||Seen.Contains(TEXT("studiohanamipreview02opticaltriage"))||Seen.Contains(TEXT("studiohanamipreview02mappedwave")))))return Reject(TEXT("composite_calibrated_exact_scope"));
  if(bFixtureProfile){

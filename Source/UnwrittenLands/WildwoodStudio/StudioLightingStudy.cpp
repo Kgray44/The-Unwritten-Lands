@@ -403,7 +403,7 @@ TAtomic<bool> PhotometricCacheActive(false);
 // An optional renderer RGB blackbody approximation to the top-of-atmosphere source,
 // not a spectral atmosphere measurement or a gameplay white-balance override.
 constexpr float NominalSolarKelvin=5772.f;
-bool RichSolarSpectrum(int32 Arm){return Arm==2&&HanamiPreview02RichVisual()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02SolarSpectrum"));}
+bool RichSolarSpectrum(int32 Arm){return Arm==2&&HanamiPreview02RichVisual()&&(HanamiPreview02CompositeSpectrumArm()==2||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02SolarSpectrum")));}
 
 bool ReadPhotometric(const USkyAtmosphereComponent* Atmosphere,const UDirectionalLightComponent* Sun,const USkyLightComponent* Sky,const TCHAR* Stage,int32 Arm){
     if(!Atmosphere||!Sun||!Sky||!Atmosphere->IsRegistered()||!Sun->IsRegistered()||!Sky->IsRegistered()||
@@ -502,6 +502,10 @@ bool FStudioReferenceKey::Begin(UWorld& World,UDirectionalLightComponent* Sun,US
         // Same captured SkyAtmosphere, Lumen transport, material parameters and native eye.
         // The existing Sunset owner continues to apply the actual rain/angle/temperature.
         if(!ReadPhotometric(Atm,Sun,Sky,TEXT("admitted"),PhotometricArm)){End(B);return false;}
+        if(HanamiPreview02CompositeSpectrumArm())
+        {
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_COMPOSITE_SPECTRUM arm=%d actual_source_lux=%.6f actual_source_kelvin=%.2f cache_ev=%.6f same_physical_radiance=1 original_atmosphere=1 no_grade_change=1 nominal_solar_not_measured=1 release=0"),HanamiPreview02CompositeSpectrumArm(),Sun->Intensity,Sun->Temperature,CVar(PhotometricCacheCVar));
+        }
         return true;
     }
     FString AerosolArm;
