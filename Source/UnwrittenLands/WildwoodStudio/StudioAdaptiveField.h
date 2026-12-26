@@ -1,6 +1,7 @@
 #pragma once
 #include "StudioAdaptiveMesh.h"
 #include "StudioTerrain.h"
+#include "StudioHanamiPhysicalGroundRelief.h"
 namespace WildwoodStudio {
 inline constexpr std::size_t StudioAdaptiveTriangleBudget=1'500'000;
 
@@ -30,7 +31,8 @@ inline std::vector<AdaptiveIntent> StudioAdaptiveIntents(const TerrainField& Fie
 }
 
 inline bool BuildStudioAdaptive(const TerrainField& Field,AdaptiveMesh& Mesh,AdaptivePlan& Plan,
-                                std::size_t Budget=StudioAdaptiveTriangleBudget)
+                                std::size_t Budget=StudioAdaptiveTriangleBudget,
+                                PhysicalGroundRelief::Stats* DryGround=nullptr)
 {
     const double Size=2.*Field.GetRecipe().HalfExtentM;
     if(!std::isfinite(Size)||Size<1.||Size>512.||std::abs(Size-std::round(Size))>1.e-8)return false;
@@ -51,6 +53,7 @@ inline bool BuildStudioAdaptive(const TerrainField& Field,AdaptiveMesh& Mesh,Ada
         const double grade=std::hypot(double(V.NX),double(V.NY))/double(V.NZ);
         return Field.DryRockShelfRelief(New.X(V),New.Y(V),grade);
     }))return false;
+    if(DryGround&&(Field.GetRecipe().Version!=RosewaterTerrainVersion||!PhysicalGroundRelief::Apply(New,Field.GetRecipe().Seed,*DryGround)))return false;
     if(!New.ClassifyHabitat([&](const AdaptiveVertex& V,AdaptiveHabitat& H){
         TerrainSample Q;Q.Valid=true;Q.HeightM=V.HeightM;Q.WaterSurfaceM=V.WaterM;
         Q.WaterDepthM=std::max(0.,Q.WaterSurfaceM-Q.HeightM);Q.Wet=Q.WaterDepthM>.025;
