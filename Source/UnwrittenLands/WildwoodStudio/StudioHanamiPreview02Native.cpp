@@ -135,10 +135,14 @@ HanamiPreview02::Mask ReadPreview02(){
     ExactCompactValue(TEXT("StudioHanamiPreview02AntiRepeat3m="),TEXT("candidate"))&&
     ExactCompactValue(TEXT("StudioHanamiPreview02RockMossFinish="),TEXT("candidate"));
  const bool TravelGrass=Seen.Contains(TEXT("studiohanamipreview02travelgrassstock"));
- const bool TravelControlNamed=FixtureLeaf.Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-Grouped-InletMeadowRich-Calibrated-EyePair-TravelGrass-control-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive);
- const bool TravelCandidateNamed=FixtureLeaf.Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-Grouped-InletMeadowRich-Calibrated-EyePair-TravelGrass-candidate-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive);
+ const bool TravelEcologyControlNamed=FixtureLeaf.Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-Grouped-InletMeadowRich-Calibrated-EyePair-TravelGrass-OakMargin-DryBranches-control-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive);
+ const bool TravelEcologyCandidateNamed=FixtureLeaf.Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-Grouped-InletMeadowRich-Calibrated-EyePair-TravelGrass-OakMargin-DryBranches-candidate-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive);
+ const bool TravelEcologyNamed=TravelEcologyControlNamed||TravelEcologyCandidateNamed;
+ const bool TravelControlNamed=TravelEcologyControlNamed||FixtureLeaf.Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-Grouped-InletMeadowRich-Calibrated-EyePair-TravelGrass-control-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive);
+ const bool TravelCandidateNamed=TravelEcologyCandidateNamed||FixtureLeaf.Equals(FString::Printf(TEXT("WayfinderTest-Studio-Review-Preview02-%s-Grouped-InletMeadowRich-Calibrated-EyePair-TravelGrass-candidate-r01"),*Revision.Left(4)),ESearchCase::CaseSensitive);
  const bool TravelNamed=TravelControlNamed||TravelCandidateNamed;
  const bool CompactTravelProfile=TravelNamed&&TravelGrass==TravelCandidateNamed&&DisposableFailFast&&CompositeCalibrated&&
+    Seen.Contains(TEXT("studiohanamipreview02oakmargin"))==TravelEcologyNamed&&Seen.Contains(TEXT("studiohanamipreview02drybranches"))==TravelEcologyNamed&&
     Seen.Contains(TEXT("wildwoodstudiocoverage"))&&Seen.Contains(TEXT("studiohanamipreview02richmapcomposite"))&&
     Seen.Contains(TEXT("studiohanamipreview02richvisual"))&&Seen.Contains(TEXT("studiohanamipreview02mappedwoodland"))&&
     Seen.Contains(TEXT("studiohanamipreview02terrainraw"))&&Seen.Contains(TEXT("studiohanamipreview02landscapegeotriage"))&&
@@ -395,6 +399,7 @@ HanamiPreview02::Mask ReadPreview02(){
  if(!Admitted)return Reject(SameDLL?TEXT("typed_policy"):TEXT("loaded_module_identity"));
  if(Admitted)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW02 admitted=%u fixture=%d owner=%d publication=0"),Admitted,int32(bFixtureProfile),int32(bOwnerProfile));
  if(CompactTravelProfile&&Admitted)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_TRAVEL_GRASS_ADMISSION candidate=%d atlas=0 same_physical_recipe=1 same_renderer=1 release=0"),int32(TravelGrass));
+ if(CompactTravelProfile&&TravelEcologyNamed&&Admitted){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_TRAVEL_ECOLOGY_ADMISSION candidate=%d atlas=0 oak_margin=1 dry_branches=1 both_arms_same_ecology=1 owner=0 release=0"),int32(TravelGrass));}
  if(CompositeCalibrated&&Admitted){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_COMPOSITE_CALIBRATED mask=%u composite_calibrated=1 actual_lease_required=1 attribution=0 same_camera_claim=0 owner=0 release=0"),Admitted);}
  if(MappedRichPhoto){FString Arm;FParse::Value(Args,TEXT("StudioHanamiPreview02Photometric="),Arm);
     UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_MAPPED_RICH_PHOTOMETRIC map_arm=candidate candidate_geometry=1 mask=%u photo_arm=%s spectrum=%d optical_only=1 raw_material=0 new_grass=0 new_bracken=0 new_geography_claim=0 full_group=0 owner=0 release=0"),Admitted,*Arm,int32(SolarSpectrum));}
