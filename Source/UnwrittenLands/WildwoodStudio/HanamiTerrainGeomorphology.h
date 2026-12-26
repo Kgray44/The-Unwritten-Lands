@@ -245,6 +245,7 @@ template<class RouteFade> bool Apply(AdaptiveMesh& mesh,std::uint64_t seed,const
   if constexpr(HumanScale)
       design=route.HumanScaleDisplacement(x,y,double(q.HeightM))*routeWeight*wetFade*exposure*
           double(q.DrainageM>=12.&&clear>=1.&&grade<=.44&&q.Rock<.62);
+  if constexpr(requires{route.VertexWeight(q);})design*=route.VertexWeight(q);
   d[k]=std::clamp(design,std::max(-MaxCut,.04-clear),MaxRaise);
  }
  // Exact conservative face-gradient envelope. The prior local heuristic
