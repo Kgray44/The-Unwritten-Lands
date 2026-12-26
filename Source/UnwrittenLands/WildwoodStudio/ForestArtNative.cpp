@@ -760,6 +760,7 @@ bool VerifyPrivateCookedPalette(FString& Error)
 #endif
 void RetireTile(AActor& Owner,FNativeTile& Tile)
 {
+    if(Tile.TravelGrassSupplement){RetireTile(Owner,*Tile.TravelGrassSupplement);Tile.TravelGrassSupplement.Reset();}
     for(int32 I=Tile.Components.Num()-1;I>=0;--I)
         if(auto* Component=Tile.Components[I].Get())
         {Owner.RemoveInstanceComponent(Component);Component->DestroyComponent();}
