@@ -20,6 +20,8 @@ private:
  struct FResident{TArray<TWeakObjectPtr<UStaticMeshComponent>> Components;};
  std::vector<QualifiedForm> Forms;
  TArray<FSource> Sources;
+ TStrongObjectPtr<UStaticMesh> Small008;
+ bool Small008Attempted=false,Small008Passed=false;
  TMap<FIntPoint,std::vector<ForestArt::Placement>> Near,CanopyPlans;
  TMap<FIntPoint,DryPlan> Frozen;
  TMap<FIntPoint,FResident> Residents;

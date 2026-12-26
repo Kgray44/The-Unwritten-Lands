@@ -16,5 +16,6 @@ struct FSmall008ActualWitness {
 // clearance, and preserve explicit separate scope. No persistent components.
 // The fixture does not approve gameplay, optics, navigation, release, or physics
 // simulation. A negative original convex hull is a genuine HOLD.
+bool SelectSmall008CurrentTile(AActor& Owner,UStaticMesh& Asset,const AdaptiveMesh& Terrain,int32 TileX,int32 TileY,TFunctionRef<bool(const BedrockTriangleSeat::Pose&,const FTransform&,const FBox&,const BedrockTriangleSeat::Fit&)> Clear,BedrockTriangleSeat::Pose& OutPose);
 bool WitnessSmall008Native(AActor& Owner,UPrimitiveComponent& Surface,UStaticMesh& Asset,const AdaptiveMesh& Terrain,const BedrockTriangleSeat::Pose& Pose,FSmall008ActualWitness& Out);
 }

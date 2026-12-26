@@ -1,4 +1,10 @@
 #include "StudioRiverDryNative.h"
+#include "StudioRiverSmallRockNativeWitness.h"
+#if __has_include("StudioRiverSmall008Private.h")
+#include "StudioRiverSmall008Private.h"
+#else
+namespace WildwoodStudio::RiverSuccession::Small008Approval {inline constexpr bool Approved=false;inline constexpr const TCHAR* ReceiptSHA1=TEXT("");}
+#endif
 #include "StudioRiverOrnamentalClearance.h"
 #include "StudioRiverRockApproval.h"
 #include "StudioRoute.h"
@@ -15,6 +21,7 @@
 #include "Misc/SecureHash.h"
 #include "Misc/Paths.h"
 #include "Misc/Parse.h"
+#include "Misc/App.h"
 #include "HAL/PlatformMisc.h"
 #include "MeshDescription.h"
 #include "Math/RotationMatrix.h"
@@ -211,6 +218,17 @@ bool FStudioRiverDryOwner::Begin(AActor& Owner,bool NativeCC0){
   if(!FormData.Valid()||!ExactOpenColumns(*Mesh,FormData,Triangles))return false;Forms.push_back(MoveTemp(FormData));FSource S;S.Id=Id;S.Mesh.Reset(Mesh);Sources.Add(MoveTemp(S));
   UE_LOG(LogTemp,Display,TEXT("STUDIO_RIVERROCK_SOURCE id=%u object=%s triangles=%d native_render=%d columns=%d exact_receipt=1 native_scale=1 native_columns_recomputed=1"),Id,*Object,Triangles,RenderTriangles,Points.Num()-1);
  }
+ if(FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiShoreSmall008Witness"))){
+  FString Value;if(!ShoreArt||!FApp::IsUnattended()||!Dir.Contains(TEXT("-Small008Witness-"),ESearchCase::CaseSensitive)||FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiShoreSmall008Witness="),Value)||!Small008Approval::Approved)return false;
+  const FString Seal=Dir/TEXT("StudioRiverSmall008Approval.tsv");if(!MatchFile(Seal,Small008Approval::ReceiptSHA1))return false;
+  FString Data;if(!FFileHelper::LoadFileToString(Data,*Seal))return false;TArray<FString> Rows;Data.ParseIntoArrayLines(Rows,true);
+  if(Rows.Num()!=9||Rows[0]!=TEXT("RIVER_SMALL008_COLLISION_RESEARCH_ONLY"))return false;
+  const TCHAR* Exact[]={TEXT("Content/Realistic_RiverRock/Materials/MF/MF_Material.uasset"),TEXT("Content/Realistic_RiverRock/Materials/MF/MF_NormalStrength.uasset"),TEXT("Content/Realistic_RiverRock/Materials/Master/M_Rock.uasset"),TEXT("Content/Realistic_RiverRock/Materials/Rocks/MI_smallRock_008.uasset"),TEXT("Content/Realistic_RiverRock/Meshs/Rocks/SM_smallRock_008.uasset"),TEXT("Content/Realistic_RiverRock/Textures/Rocks/T_smallRock_008_D.uasset"),TEXT("Content/Realistic_RiverRock/Textures/Rocks/T_smallRock_008_N.uasset"),TEXT("Content/Realistic_RiverRock/Textures/Rocks/T_smallRock_008_ORM.uasset")};
+  TSet<FString> Seen;for(int32 I=1;I<Rows.Num();++I){TArray<FString> Row;Rows[I].ParseIntoArray(Row,TEXT("|"),false);if(Row.Num()!=2||Seen.Contains(Row[0])||!std::any_of(std::begin(Exact),std::end(Exact),[&](const TCHAR* P){return Row[0]==P;})||!MatchFile(FPaths::ProjectDir()/Row[0],Row[1]))return false;Seen.Add(Row[0]);}
+  const TCHAR* Object=TEXT("/Game/Realistic_RiverRock/Meshs/Rocks/SM_smallRock_008.SM_smallRock_008");auto* Mesh=LoadObject<UStaticMesh>(nullptr,Object);if(!Mesh||Mesh->GetPathName()!=Object)return false;
+  if(Mesh->IsCompiling()){TArray<UStaticMesh*> Pending={Mesh};FStaticMeshCompilingManager::Get().FinishCompilation(Pending);}if(Mesh->IsCompiling())return false;Small008.Reset(Mesh);
+  UE_LOG(LogTemp,Display,TEXT("STUDIO_SHORE_SMALL008_ADMISSION exact_package_closure=8 private=1 collision_research_only=1 release=0"));
+ }
  Active=true;UE_LOG(LogTemp,Display,TEXT("STUDIO_RIVERROCK_ADMISSION models=%d private=1 dry_only=1 collision=0 hydraulic_change=0"),Sources.Num());
  if(ShoreArt){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SHORE_ART_ADMISSION purchased_models=%d native_scale=1 tile_cap=%u resident_cap=%u dry_actual_support=1 wet_geometry_unchanged=1 release=0"),Sources.Num(),ShoreTileCap,ShoreResidentTileCap);}return true;
 #else
@@ -264,6 +282,22 @@ bool FStudioRiverDryOwner::Advance(AActor& Owner,UPrimitiveComponent& Surface,co
     }}
    }return true;
   };
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+  if(Small008.IsValid()&&!Small008Attempted){
+   BedrockTriangleSeat::Pose Seat;const FTransform Frame=Owner.GetActorTransform();
+   const auto Check=[&](const BedrockTriangleSeat::Pose& P,const FTransform& Native,const FBox& Envelope,const BedrockTriangleSeat::Fit& Fit){
+    const auto Bounds=Small008->GetBoundingBox();const double Radius=std::hypot(FMath::Max(FMath::Abs(Bounds.Min.X),FMath::Abs(Bounds.Max.X)),FMath::Max(FMath::Abs(Bounds.Min.Y),FMath::Abs(Bounds.Max.Y)))*.01+.35;
+    if(!Clear(P.X,P.Y,Radius))return false;FShoreInterleaveReadback Proof;
+    if(LiveClearance(K,Envelope,LiveNear,LiveCanopy,Near,CanopyPlans,Surface,Terrain,Bounds,Native,Frame,false,Fit.Crest,Proof)!=ELiveClear::Clear)return false;
+    for(const auto& Pair:Residents)for(const auto& Ref:Pair.Value.Components){auto* Other=Ref.Get();if(!Other||!Other->IsRegistered()||Other->Bounds.GetBox().Intersect(Envelope))return false;}
+    return true;
+   };
+   if(SelectSmall008CurrentTile(Owner,*Small008.Get(),Terrain,K.X,K.Y,Check,Seat)){
+    Small008Attempted=true;FSmall008ActualWitness W;Small008Passed=WitnessSmall008Native(Owner,Surface,*Small008.Get(),Terrain,Seat,W);
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_SHORE_SMALL008_TERMINAL attempted=1 native_source=%d actual_terrain=%d hull_agrees=%d native_world=%d pass=%d persisted=0 release=0"),int32(W.SourceExact),int32(W.ActualTerrain),int32(W.AuthoredSimpleAgrees),int32(W.ActualWorldQuery),int32(Small008Passed));
+   }
+  }
+#endif
   const auto Habitat=[&](double X,double Y){return Read(Field,Terrain,X,Y);};
   const auto Sample=[&](double X,double Y){return Terrain.Query(X,Y);};
   DryPlan Desired=PlanDryTile(Seed,K.X,K.Y,Forms,Habitat,Sample,Clear,ShoreArt,ClearTrueFootprint);
@@ -351,5 +385,5 @@ bool FStudioRiverDryOwner::Advance(AActor& Owner,UPrimitiveComponent& Surface,co
  if(ShoreArt&&HaloNotReady&&Now>=NextHaloLog){NextHaloLog=Now+1.;UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SHORE_HALO_DEFER focus=%d,%d unavailable=%u"),Focus.X,Focus.Y,HaloNotReady);}
  return false;
 }
-void FStudioRiverDryOwner::End(AActor& Owner){TArray<FIntPoint> Keys;Residents.GetKeys(Keys);for(const auto& Key:Keys)Retire(Owner,Key);Near.Empty();CanopyPlans.Empty();Frozen.Empty();Forms.clear();Sources.Empty();Active=false;ShoreArt=false;}
+void FStudioRiverDryOwner::End(AActor& Owner){TArray<FIntPoint> Keys;Residents.GetKeys(Keys);for(const auto& Key:Keys)Retire(Owner,Key);Near.Empty();CanopyPlans.Empty();Frozen.Empty();Forms.clear();Sources.Empty();if(Small008.IsValid()){UE_LOG(LogTemp,Display,TEXT("STUDIO_SHORE_SMALL008_END attempted=%d pass=%d persisted=0 release=0"),int32(Small008Attempted),int32(Small008Passed));}Small008.Reset();Small008Attempted=false;Small008Passed=false;Active=false;ShoreArt=false;}
 }

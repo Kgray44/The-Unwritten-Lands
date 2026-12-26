@@ -48,6 +48,33 @@ template<class Fn> bool VisitExact(const AdaptiveMesh& M,const S::Box& B,const F
 struct FDestroyWitnessActor {AActor* Actor=nullptr;UStaticMeshComponent* Probe=nullptr;~FDestroyWitnessActor(){if(Probe){Probe->SetCollisionEnabled(ECollisionEnabled::NoCollision);Probe->UnregisterComponent();}if(Actor)Actor->Destroy();}};
 }
 #endif
+bool SelectSmall008CurrentTile(AActor& Owner,UStaticMesh& Asset,const AdaptiveMesh& Terrain,int32 TileX,int32 TileY,TFunctionRef<bool(const BedrockTriangleSeat::Pose&,const FTransform&,const FBox&,const BedrockTriangleSeat::Fit&)> Clear,BedrockTriangleSeat::Pose& OutPose){
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+ if(!Scoped(Owner))return false;S::Indexed Source;S::Rim Rim;if(!ReadSource(Asset,Source,Rim))return false;
+ struct Candidate{double X,Y,Yaw,Rank;};std::vector<Candidate> Rows;constexpr double Pi=3.141592653589793;
+ for(int32 J=1;J<16;J+=2)for(int32 I=1;I<16;I+=2){const double X=16.*TileX+I,Y=16.*TileY+J;const auto Q=Terrain.Query(X,Y);
+  if(!Q.Valid||Q.Wet||Q.Channel||Q.DepthM>.001||Q.DrainageM<3.||Q.NZ<=.02||std::hypot(Q.NX,Q.NY)/Q.NZ>.25)continue;
+  double Nearest=7.,Yaw=0.;for(double Radius:{1.5,3.,4.5,6.})for(unsigned K=0;K<8;++K){const double A=2.*Pi*double(K)/8.;const auto Wet=Terrain.Query(X+Radius*std::cos(A),Y+Radius*std::sin(A));if(Wet.Valid&&Wet.Wet&&Wet.DepthM>=.10&&Radius<Nearest){Nearest=Radius;Yaw=A+Pi*.5;}}
+  if(Nearest<=6.)Rows.push_back({X,Y,Yaw,4.*(1.-Q.NZ)+Nearest*.035});
+ }
+ std::sort(Rows.begin(),Rows.end(),[](const auto& A,const auto& B){return A.Rank!=B.Rank?A.Rank<B.Rank:A.X!=B.X?A.X<B.X:A.Y<B.Y;});
+ const auto Frame=Owner.GetActorTransform();if(!Frame.GetScale3D().Equals(FVector::OneVector,.000001))return false;
+ const auto Visit=[&](const S::Box& B,const auto& F){return VisitExact(Terrain,B,F);};const FBox Bounds=Asset.GetBoundingBox();
+ unsigned Tried=0,FitCount=0;for(const auto& R:Rows)for(double Extra:{0.,Pi*.5,Pi,Pi*1.5}){
+  if(Tried>=24u)break;++Tried;const S::Pose Pose{R.X,R.Y,R.Yaw+Extra};
+  const FTransform Local(FRotator(0.,FMath::RadiansToDegrees(Pose.Yaw),0.),FVector(Pose.X*100.,Pose.Y*100.,0.),FVector::OneVector);
+  const auto PlanBounds=Bounds.TransformBy(Local).ExpandBy(FVector(35.,35.,0.));
+  if(PlanBounds.Min.X<1600.*TileX||PlanBounds.Max.X>1600.*(TileX+1)||PlanBounds.Min.Y<1600.*TileY||PlanBounds.Max.Y>1600.*(TileY+1))continue;
+  const auto Fit=S::Seat(Source,Rim,Pose,Visit);if(!Fit.Valid)continue;++FitCount;
+  const FTransform Native=FTransform(Local.GetRotation(),FVector(Pose.X*100.,Pose.Y*100.,Fit.Z*100.),FVector::OneVector)*Frame;const FBox WorldBounds=Bounds.TransformBy(Native).ExpandBy(FVector(35.,35.,5.));
+  if(!Clear(Pose,Native,WorldBounds,Fit))continue;OutPose=Pose;
+  UE_LOG(LogTemp,Display,TEXT("STUDIO_SHORE_SMALL008_CURRENT_SEAT tile=%d,%d x_m=%.8f y_m=%.8f yaw=%.8f z_m=%.8f tries=%u fits=%u native_clear=1"),TileX,TileY,Pose.X,Pose.Y,Pose.Yaw,Fit.Z,Tried,FitCount);return true;
+ }
+ UE_LOG(LogTemp,Display,TEXT("STUDIO_SHORE_SMALL008_CURRENT_TILE tile=%d,%d candidates=%llu tries=%u physical_fits=%u actual_clear=0"),TileX,TileY,static_cast<uint64>(Rows.size()),Tried,FitCount);return false;
+#else
+ (void)Owner;(void)Asset;(void)Terrain;(void)TileX;(void)TileY;(void)Clear;(void)OutPose;return false;
+#endif
+}
 bool WitnessSmall008Native(AActor& Owner,UPrimitiveComponent& Surface,UStaticMesh& Asset,const AdaptiveMesh& Terrain,const BedrockTriangleSeat::Pose& Seat,FSmall008ActualWitness& Out){
  Out={};
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
