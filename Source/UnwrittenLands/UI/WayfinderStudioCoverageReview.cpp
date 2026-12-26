@@ -30,6 +30,7 @@
 #include "../WildwoodStudio/StudioTransectMovementWitness.h"
 #include "UObject/StrongObjectPtr.h"
 #include "../Character/ExplorerCrouch.h"
+#include "../Character/ExplorerGear.h"
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/GameStateBase.h"
@@ -67,6 +68,13 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
     TFunctionRef<bool(const FVector&,const FVector&,double,double&,int32&,FString*)> DryCorridor)
 {
         FString OwnerTraceHash;const bool OwnerTrace=LongHanami&&FParse::Value(Args,TEXT("StudioHanamiOwnerTrajectory="),OwnerTraceHash);const bool OwnerPrefix=OwnerTrace&&OwnerTraceHash.Equals(TEXT("14417e02bec5f71502fde671b90fcb261f19e45a"),ESearchCase::IgnoreCase);
+        const bool CanonicalEye=FParse::Param(Args,TEXT("StudioHanamiCanonicalEye"));FString CanonicalValue,CanonicalDir;
+        const bool CanonicalScope=Hanami&&PrimaryDepth&&!LongHanami&&FApp::IsUnattended()&&
+            !WildwoodStudio::HanamiAttendedPreviewRequested()&&WildwoodStudio::HanamiMappedV7Requested()&&
+            FParse::Value(Args,TEXT("UserDir="),CanonicalDir)&&FPaths::GetCleanFilename(CanonicalDir).Contains(TEXT("-CanonicalEye-"));
+        if(FParse::Value(Args,TEXT("StudioHanamiCanonicalEye="),CanonicalValue)||(CanonicalEye&&!CanonicalScope))return Fail(TEXT("invalid isolated Hanami canonical eye scope"));
+        static TWeakObjectPtr<ACameraActor> CanonicalCamera;
+        static FVector CanonicalPivot,CanonicalEyeTarget;static double CanonicalLead=0.,CanonicalFov=0.;
         static int32 Stage=0,Leg=0,Station=0,View=0;static uint64 RequestFrame=0,StableFrame=0;static int32 Stable=0;
         static double Deadline=0.,NextStation=0.,SegmentLength=0.,GateLogAt=0.,ViewRetryAt=0.;static FVector2D SegmentStart,SegmentDir;static FVector StationPawn,ShotEye;static FRotator ShotAim;static double ShotFov=0.;
         static bool Suppressed=false,Held=false,InitialFirstPerson=false,ViewChanged=false,BufferHeld=false;
@@ -78,7 +86,8 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
         const auto MoveLease=[&](bool Ignore){if(Suppressed!=Ignore){PC->SetIgnoreMoveInput(Ignore);Suppressed=Ignore;}};
         const auto Release=[&](){for(const auto& Key:{EKeys::W,EKeys::A,EKeys::S,EKeys::D})GameKey(Key,false);Held=false;};
         const auto RestoreBuffer=[&](){if(BufferHeld&&VP&&Buffer){Buffer->Set(*PreviousBuffer,ECVF_SetByCode);VP->SetViewMode(VMI_Lit);BufferHeld=false;}};
-        const auto Stop=[&](){if(PrimaryDepth)Radiance::HanamiDepth::Cancel();RestoreBuffer();Release();MoveLease(false);if(Motion.IsValid()){Motion->End();Motion.Reset();}if(ViewChanged&&PC->ProvinceFirstPerson()!=InitialFirstPerson)PC->ToggleView();Attribution.Flush();};
+        const auto RestoreCanonical=[&](){if(auto* Camera=CanonicalCamera.Get()){PC->SetViewTarget(Walker);Camera->Destroy();}CanonicalCamera.Reset();};
+        const auto Stop=[&](){if(PrimaryDepth)Radiance::HanamiDepth::Cancel();RestoreCanonical();RestoreBuffer();Release();MoveLease(false);if(Motion.IsValid()){Motion->End();Motion.Reset();}if(ViewChanged&&PC->ProvinceFirstPerson()!=InitialFirstPerson)PC->ToggleView();Attribution.Flush();};
         const auto Abort=[&](const TCHAR* Why){Stop();return Fail(Why);};
         const auto Local=[&](){const auto P=Site->GetActorTransform().InverseTransformPosition(Walker->GetActorLocation())*.01;return FVector2D(P.X,P.Y);};
         const auto SetStage=[&](int32 S,double Timeout=90.){Stage=S;Deadline=Now+Timeout;Stable=0;StableFrame=0;};
@@ -165,7 +174,33 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
                     UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LIGHT station=%d rt=%d rt_enable=%d lumen_hw=%d gi_method=%d vsm=%d fog=%d values=%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f"),Station,RT,Enabled,HW,GI,VSM,Fog,LightRead[0],LightRead[1],LightRead[2],LightRead[3],LightRead[4],LightRead[5],LightRead[6],LightRead[7],LightRead[8],LightRead[9],LightRead[10]);
                 }
                 if(!Site->StudioMixedWalkWitness(M,Station))return Abort(TEXT("actual signed mixed habitat station unavailable"));
-                StationPawn=Walker->GetActorLocation();Motion->LockCapture();View=0;SetStage(4);return true;
+                StationPawn=Walker->GetActorLocation();Motion->LockCapture();
+                if(CanonicalEye){
+                    // Existing actual source route reached with the original movement witness.
+                    // No post-commit pawn relocation. The measurement eye is an independent,
+                    // explicitly labelled main-viewport camera, not the player camera.
+                    const FVector2D Nominal=Route.Points[Leg];
+                    if(!PC->FirstPersonWalk()||!PC->PlayerCameraManager||FVector2D::Distance(M,Nominal)>.75)return Abort(TEXT("canonical eye before real station arrival"));
+                    FVector Seat;if(!Site->StudioCoverageSeat(Nominal,Walker,Seat))return Abort(TEXT("canonical eye exact nominal collision seat refused"));
+                    const FVector LocalSeat=Site->GetActorTransform().InverseTransformPosition(Seat)*.01;
+                    if(FVector2D::Distance(FVector2D(LocalSeat.X,LocalSeat.Y),Nominal)>.0001)return Abort(TEXT("canonical eye fallback seat not exact nominal"));
+                    const auto Floor=Site->SampleContact(Seat,nullptr);const auto* Capsule=Walker->GetCapsuleComponent();const auto* Gear=Walker->FindComponentByClass<UExplorerGear>();
+                    if(!Floor.bValid||Floor.Water.Valid||FMath::Abs(Floor.FloorZ-(Seat.Z-112.))>3.||!Capsule||!Gear||Walker->bIsCrouched)return Abort(TEXT("canonical eye actual dry collision or standing rig refused"));
+                    const double Half=Capsule->GetScaledCapsuleHalfHeight(),BaseEye=FMath::Clamp(double(Walker->BaseEyeHeight),0.,FMath::Max(0.,Half-2.));
+                    CanonicalLead=FMath::Clamp(double(Gear->EyeLead),0.,FMath::Min(32.,FMath::Max(0.,double(Capsule->GetScaledCapsuleRadius())-4.)));
+                    CanonicalFov=PC->PlayerCameraManager->GetFOVAngle();
+                    if(!FMath::IsNearlyEqual(CanonicalLead,30.,.0001)||!FMath::IsNearlyEqual(CanonicalFov,90.,.03)||Half<=0.||BaseEye<=0.)return Abort(TEXT("canonical eye actual neutral standing rig changed"));
+                    CanonicalPivot=FVector(Seat.X,Seat.Y,Floor.FloorZ+Half+BaseEye);
+                    auto* Camera=HUD.GetWorld()->SpawnActor<ACameraActor>();if(!Camera)return Abort(TEXT("canonical eye native camera unavailable"));
+                    CanonicalCamera=Camera;auto* Component=Camera->GetCameraComponent();const auto OriginalView=PC->PlayerCameraManager->GetCameraCacheView();
+                    if(!Component||OriginalView.ProjectionMode!=ECameraProjectionMode::Perspective)return Abort(TEXT("canonical eye original perspective unavailable"));
+                    Component->SetFieldOfView(float(CanonicalFov));Component->SetProjectionMode(OriginalView.ProjectionMode);Component->AspectRatio=OriginalView.AspectRatio;Component->bConstrainAspectRatio=OriginalView.bConstrainAspectRatio;
+                    Component->PostProcessSettings=OriginalView.PostProcessSettings;Component->PostProcessBlendWeight=OriginalView.PostProcessBlendWeight;
+                    Camera->SetActorLocationAndRotation(CanonicalPivot,PC->GetControlRotation());
+                    UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_CANONICAL_STATION station=%d leg=%d frame=%llu nominal=%.6f,%.6f actual_pawn=%.6f,%.6f seat_cm=%.6f,%.6f,%.6f floor_cm=%.6f pivot_cm=%.6f,%.6f,%.6f half_cm=%.6f base_eye_cm=%.6f lead_cm=%.6f fov=%.6f source_collision=1 actual_ground=1 water=0 pawn_relocated=0 diagnostic_camera=1"),
+                        Station,Leg,uint64(GFrameCounter),Nominal.X,Nominal.Y,M.X,M.Y,Seat.X,Seat.Y,Seat.Z,Floor.FloorZ,CanonicalPivot.X,CanonicalPivot.Y,CanonicalPivot.Z,Half,BaseEye,CanonicalLead,CanonicalFov);
+                }
+                View=0;SetStage(4);return true;
             }
             if(Leg>=Route.Points.Num()-1)return Abort(TEXT("mixed route endpoint sequence"));
             SegmentStart=M;const auto D=Route.Points[Leg+1]-M;SegmentLength=D.Size();SegmentDir=D.GetSafeNormal();
@@ -217,18 +252,27 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
             if(Depth&&!PrimaryDepth&&!BufferHeld){PreviousBuffer=Buffer->GetString();Buffer->Set(TEXT("SceneDepthWorldUnits"),ECVF_SetByCode);VP->SetViewMode(VMI_VisualizeBuffer);BufferHeld=true;}
             if(!Depth||PrimaryDepth){RestoreBuffer();if(VP->ViewModeIndex!=VMI_Lit)return Abort(TEXT("ordinary Lit view missing"));}
             ShotAim=FRotator(GroundView?-58.:(Bearing==3?60.:0.),Direction.Rotation().Yaw+(Bearing==1?180.:Bearing==2?90.:0.),0.);
-            PC->SetControlRotation(ShotAim);SetStage(5,60.);return true;
+            PC->SetControlRotation(ShotAim);
+            if(CanonicalEye){
+                auto* Camera=CanonicalCamera.Get();if(!Camera)return Abort(TEXT("canonical camera lease missing"));
+                CanonicalEyeTarget=CanonicalPivot+FRotator(0.,ShotAim.Yaw,0.).Vector()*CanonicalLead;
+                FCollisionQueryParams Params(SCENE_QUERY_STAT(StudioCanonicalEye),true);Params.AddIgnoredActor(Walker);Params.AddIgnoredActor(Camera);
+                FHitResult Hit;if(HUD.GetWorld()->SweepSingleByChannel(Hit,CanonicalPivot,CanonicalEyeTarget,FQuat::Identity,ECC_Visibility,FCollisionShape::MakeSphere(2.f),Params))return Abort(TEXT("canonical eye actual optical clearance obstructed"));
+                Camera->SetActorLocationAndRotation(CanonicalEyeTarget,ShotAim);PC->SetViewTarget(Camera);
+            }
+            SetStage(5,60.);return true;
         }
         if(Stage==5){
-            if(!Settled()||!PC->FirstPersonWalk()||!PC->PlayerCameraManager||FVector::Dist(StationPawn,Walker->GetActorLocation())>8.)return true;
+            if(!Settled()||!(CanonicalEye?(CanonicalCamera.IsValid()&&PC->GetViewTarget()==CanonicalCamera.Get()):PC->FirstPersonWalk())||!PC->PlayerCameraManager||FVector::Dist(StationPawn,Walker->GetActorLocation())>8.)return true;
             const auto Eye=PC->PlayerCameraManager->GetCameraLocation();const auto Aim=PC->PlayerCameraManager->GetCameraRotation();
             if(FMath::RadiansToDegrees(Aim.Quaternion().AngularDistance(ShotAim.Quaternion()))>.1)return true;
+            if(CanonicalEye&&(FVector::Dist(Eye,CanonicalEyeTarget)>.10||FMath::Abs(PC->PlayerCameraManager->GetFOVAngle()-CanonicalFov)>.03))return true;
             const auto Contact=Site->SampleEnvironment(Eye);const double EyeHeight=Eye.Z-Contact.FloorZ;
             if(!Contact.bValid||EyeHeight<115.||EyeHeight>215.)return Abort(TEXT("actual eye-level first person camera not physical"));
             const bool Depth=View>=4&&!(Hanami&&View==7);if(Depth&&!PrimaryDepth&&(!BufferHeld||Buffer->GetString()!=TEXT("SceneDepthWorldUnits")||VP->ViewModeIndex!=VMI_VisualizeBuffer))return Abort(TEXT("native depth buffer owner changed"));
             const FString Label=(Hanami?FString::Printf(TEXT("HanamiWalk%02dView%d"),Station,View):FString::Printf(TEXT("MixedWalk%02dView%d"),Station,View));if(!Ready.Poll(Label))return true;
             Pending=FPaths::ProjectSavedDir()/TEXT("Screenshots")/(Label+(Depth&&PrimaryDepth?TEXT(".r32"):TEXT(".png")));if(FPaths::FileExists(Pending)||FScreenshotRequest::IsScreenshotRequested())return Abort(TEXT("fresh mixed forest raster required"));
-            UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_SHOT station=%d view=%d leg=%d walked_m=%.6f first_person=1 eye_cm=%.5f,%.5f,%.5f eye_height_cm=%.5f aim=%.5f,%.5f,%.5f fov=%.5f buffer=%s frame=%llu"),Station,View,Leg,Walk,Eye.X,Eye.Y,Eye.Z,EyeHeight,Aim.Pitch,Aim.Yaw,Aim.Roll,PC->PlayerCameraManager->GetFOVAngle(),Depth?(PrimaryDepth?TEXT("PrimaryDeviceDepthR32"):TEXT("SceneDepthWorldUnits")):TEXT("Lit"),GFrameCounter);
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_SHOT station=%d view=%d leg=%d walked_m=%.6f first_person=%d diagnostic_eye=%d eye_cm=%.5f,%.5f,%.5f eye_height_cm=%.5f aim=%.5f,%.5f,%.5f fov=%.5f buffer=%s frame=%llu"),Station,View,Leg,Walk,int32(PC->FirstPersonWalk()),int32(CanonicalEye),Eye.X,Eye.Y,Eye.Z,EyeHeight,Aim.Pitch,Aim.Yaw,Aim.Roll,PC->PlayerCameraManager->GetFOVAngle(),Depth?(PrimaryDepth?TEXT("PrimaryDeviceDepthR32"):TEXT("SceneDepthWorldUnits")):TEXT("Lit"),GFrameCounter);
             ShotEye=Eye;ShotFov=PC->PlayerCameraManager->GetFOVAngle();RequestFrame=GFrameCounter;PriorBytes=-1;
             if(Depth&&PrimaryDepth){
                 if(!Radiance::HanamiDepth::Request({uint32(Station*3+View-3),Eye,Aim.Vector(),ShotFov}))return Abort(TEXT("actual primary depth owner busy"));
@@ -255,12 +299,16 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
             if(RawDepth&&(Bytes!=1280*720*4||GFrameCounter<=RequestFrame))return Abort(TEXT("actual primary depth file incomplete"));
             UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_IMAGE station=%d view=%d bytes=%lld completion_frame=%llu"),Station,View,Bytes,GFrameCounter);
             if(++View<(Hanami?8:7)){SetStage(4);return true;}
-            RestoreBuffer();Motion->UnlockCapture();
+            RestoreBuffer();RestoreCanonical();Motion->UnlockCapture();
             ++Station;NextStation=Station*28.;
             if(Leg==Route.Points.Num()-1){
                 if(Hanami?(Walk<Route.Length*.90||Walk>Route.Length*1.1||Station!=5||Motion->Events()<40):(Walk<200.||Walk>300.||Station<7||Motion->Events()<100))return Abort(TEXT("actual mixed forest walk insufficient"));
                 if(Hanami)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_NATIVE_WALK_PASS stations=%d walked_m=%.6f source_route=1 post_commit_relocations=0 geography=rosewater_lake_candidate release=0"),Station,Walk);
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_PASS stations=%d walked_m=%.6f legs=%d owner_events=%llu post_commit_relocations=0 depth_visualization_only=%d release=0"),Station,Walk,Leg,Motion->Events(),int32(!PrimaryDepth));Stop();FPlatformMisc::RequestExit(false);return false;}
+            SetStage(CanonicalEye?7:2);return true;
+        }
+        if(Stage==7){ // restore actual player view before the next real movement leg, never teleport
+            if(!PC->FirstPersonWalk()||!Settled()||FVector::Dist(StationPawn,Walker->GetActorLocation())>8.)return true;
             SetStage(2);return true;
         }
         return Abort(TEXT("unknown mixed walk state"));
