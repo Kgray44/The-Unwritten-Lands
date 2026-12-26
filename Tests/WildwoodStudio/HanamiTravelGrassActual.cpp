@@ -74,7 +74,11 @@ int main(){
         std::printf("HORIZON_RECIPE seed=%llu valley=%d found=%d name=%s region_count=%llu approach=%.6f,%.6f grove=%.6f,%.6f bank=%.6f,%.6f meadow=%.6f,%.6f island=%d ridge=%d outlet=%d\n",static_cast<unsigned long long>(Seed),1,int(bool(Recipe)),Recipe?Recipe->Name.c_str():"none",Recipe?static_cast<unsigned long long>(Recipe->Size):0ull,Walk.Approach.X,Walk.Approach.Y,Walk.Grove.X,Walk.Grove.Y,Walk.Bank.X,Walk.Bank.Y,Walk.Meadow.X,Walk.Meadow.Y,int(R.ActualIslandDry),int(R.ActualRidgeDry),int(R.ActualOutletDry));std::fflush(stdout);
         assert(Recipe&&Recipe->Name=="rosewater-hollow-v7");
         W::BiomePopulation::Frozen Spring;assert(Spring.Begin(*Recipe,T,H::YoshinoLineage,true));
-        W::AdaptiveMesh Mesh;W::AdaptivePlan MP;assert(W::BuildStudioAdaptive(Field,Mesh,MP,W::StudioAdaptiveTriangleBudget,nullptr,nullptr,nullptr,nullptr,&Historical,true));
+        W::AdaptiveMesh Mesh;W::AdaptivePlan MP;W::PhysicalGroundRelief::Stats Macro;W::ForestHummocks::Stats Hummocks;
+        // Production MeadowRelief requires the signed ground owner and macro stats.
+        assert(W::BuildStudioAdaptive(Field,Mesh,MP,W::StudioAdaptiveTriangleBudget,&Macro,nullptr,nullptr,&Hummocks,&Historical,true));
+        assert(Hummocks.MeadowFeatures>0&&Hummocks.MeadowNamed.Admitted>0&&Hummocks.MeadowGlobal.Admitted==Hummocks.MeadowFeatures);
+        std::printf("ACTUAL_TRAVEL_PHYSICAL_MEADOW features=%zu named=%zu\n",Hummocks.MeadowFeatures,Hummocks.MeadowNamed.Admitted);std::fflush(stdout);
         const auto Physical=[&](double X,double Y){W::TerrainSample P;const auto Q=Mesh.Query(X,Y);if(!Q.Valid)return P;
             P.Valid=true;P.HeightM=Q.HeightM;P.WaterSurfaceM=Q.WaterM;P.WaterDepthM=Q.DepthM;P.Wet=Q.Wet;P.Channel=Q.Channel;P.NormalX=Q.NX;P.NormalY=Q.NY;P.NormalZ=Q.NZ;P.Slope=std::hypot(Q.NX,Q.NY)/Q.NZ;
             P.Moisture=Q.Moisture;P.Exposure=Q.Exposure;P.CanopyPotential=Q.Canopy;P.FernPotential=Q.Fern;P.RockPotential=Q.Rock;P.DrainageDistanceM=Q.DrainageM;return P;};
