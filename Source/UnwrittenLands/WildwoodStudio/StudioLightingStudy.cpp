@@ -2,6 +2,7 @@
 #include "StudioSSSTrial.h"
 #include "StudioRoute.h"
 #include "StudioHanamiCanonicalTransport.h"
+#include "../UI/FieldVideo.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Components/SkyLightComponent.h"
 #include "Components/SkyAtmosphereComponent.h"
@@ -467,6 +468,23 @@ bool FStudioReferenceKey::Begin(UWorld& World,UDirectionalLightComponent* Sun,US
     // Ordinary play and old destinations are unchanged even with stray flags.
     if(HanamiPreview02PhotometricArm()&&(!Diagnostic||!LocalPlayable))return false;
     if(!Diagnostic&&!LocalPlayable)return true;
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    // Art's exact disposable manifest reaches the world-light lease before
+    // the ordinary HUD startup. Start the SAME saved graphics owner first;
+    // it is idempotent and reads this reviewed profile, not a second CVar
+    // writer. Ordinary/default/attended owner routes retain their startup.
+    if(HanamiPreview02ArtOverhaul()){
+        if(!HanamiPreview02Scope()||!Diagnostic||!LocalPlayable||Owner04Live||!HanamiPreview02GroupedScope()||HanamiPreview02PhotometricArm()!=2)return false;
+        const float BeforeMaster=CVar(TEXT("r.RayTracing.Enable")),BeforeGI=CVar(TEXT("r.Lumen.HardwareRayTracing"));
+        FieldVideo::Start();
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_ART_RENDERER_STARTUP typed_scope=1 owner04=0 before_master=%.0f before_hwgi=%.0f actual_master=%.0f actual_hwgi=%.0f actual_rt=%.0f actual_mode=%.0f shadow_supported=%.0f actual_capable=%d actual_running=%d saved_hardware=%d saved_lumen=%d existing_video_owner=1 release=0"),
+            BeforeMaster,BeforeGI,CVar(TEXT("r.RayTracing.Enable")),CVar(TEXT("r.Lumen.HardwareRayTracing")),CVar(TEXT("r.RayTracing")),
+            CVar(TEXT("r.Lumen.HardwareRayTracing.LightingMode")),CVar(TEXT("r.RayTracing.Shadows.Supported")),int32(FieldVideo::Capable()),int32(FieldVideo::Running()),int32(FieldVideo::Quality().Hardware),int32(FieldVideo::Quality().Lumen));
+        if(!FieldVideo::Capable()||!FieldVideo::Running()||!FieldVideo::Quality().Hardware||!FieldVideo::Quality().Lumen||
+            CVar(TEXT("r.RayTracing"))!=1.f||CVar(TEXT("r.RayTracing.Enable"))!=1.f||CVar(TEXT("r.Lumen.HardwareRayTracing"))!=1.f||
+            CVar(TEXT("r.Lumen.HardwareRayTracing.LightingMode"))!=0.f||CVar(TEXT("r.RayTracing.Shadows.Supported"))!=1.f)return false;
+    }
+#endif
     WorldOwner=&World;SunOwner=Sun;SkyOwner=Sky;FogOwner=Fog;
     UE_LOG(LogTemp,Display,TEXT("STUDIO_LIGHT_BASE owner_angle=%.4f,%.4f kelvin=%.2f use_temperature=%d key=%.5f sky=%.5f"),
         B.Angle.Pitch,B.Angle.Yaw,B.Kelvin,int32(B.UsesTemperature),B.Intensity,B.SkyIntensity);
@@ -523,10 +541,14 @@ bool FStudioReferenceKey::Begin(UWorld& World,UDirectionalLightComponent* Sun,US
             B.Intensity=PhotometricSolarSourceLux;Sun->SetIntensity(B.Intensity);if(PhotometricLease.Solar){B.Kelvin=NominalSolarKelvin;Sun->SetTemperature(B.Kelvin);}
         }
         if(HanamiPreview02ArtOverhaul()){
+            auto* Inject=IConsoleManager::Get().FindConsoleVariable(ArtRayFogCVar);
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_ART_TRANSPORT_PRECONDITIONS owner04=%d arm=%d atmosphere=%d cast=%d dynamic=%d volumetric_shadow=%d support=%.0f rt=%.0f rt_enable=%.0f hwgi=%.0f mie_scatter=%.9g mie_absorb=%.9g injection_present=%d injection_prior=%d release=0"),
+                int32(Owner04Live),PhotometricArm,int32(Atm!=nullptr),int32(Sun->CastShadows),int32(Sun->CastDynamicShadows),int32(Sun->bCastVolumetricShadow),
+                CVar(TEXT("r.RayTracing.Shadows.Supported")),CVar(TEXT("r.RayTracing")),CVar(TEXT("r.RayTracing.Enable")),CVar(TEXT("r.Lumen.HardwareRayTracing")),
+                Atm?Atm->MieScatteringScale:-1.f,Atm?Atm->MieAbsorptionScale:-1.f,int32(Inject!=nullptr),Inject?Inject->GetInt():-1);
             if(Owner04Live||PhotometricArm!=2||!Atm||!Sun->CastShadows||!Sun->CastDynamicShadows||!Sun->bCastVolumetricShadow||
                CVar(TEXT("r.RayTracing.Shadows.Supported"))!=1.f||CVar(TEXT("r.RayTracing"))!=1.f||CVar(TEXT("r.RayTracing.Enable"))!=1.f||CVar(TEXT("r.Lumen.HardwareRayTracing"))!=1.f||
                !FMath::IsFinite(Atm->MieScatteringScale)||Atm->MieScatteringScale<=0.f||!FMath::IsFinite(Atm->MieAbsorptionScale)||Atm->MieAbsorptionScale<0.f){End(B);return false;}
-            auto* Inject=IConsoleManager::Get().FindConsoleVariable(ArtRayFogCVar);
             if(!Inject||(Inject->GetInt()!=0&&Inject->GetInt()!=1)){End(B);return false;}
             PhotometricLease.Art=true;PhotometricLease.ArtPhasePrior=Fog->VolumetricFogScatteringDistribution;
             PhotometricLease.ArtSunScatterPrior=Sun->VolumetricScatteringIntensity;PhotometricLease.ArtMieScatterPrior=Atm->MieScatteringScale;
