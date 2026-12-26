@@ -16,7 +16,7 @@ struct InfillPlan {
 template<class Sample,class Light,class Foot,class Clear>
 InfillPlan BuildInfill(int TX,int TY,std::uint64_t Seed,bool Near,const std::vector<Source>& SourceData,
  const W::Plan& Tall,const std::vector<W::Source>& TallSources,W::Budget GlobalUsed,W::Budget GlobalLimit,
- const Sample& Query,const Light& Sun,const Foot& FootClear,const Clear& HeelClear){
+ const Sample& Query,const Light& Sun,const Foot& FootClear,const Clear& HeelClear,bool SparseTallAccents=false){
  InfillPlan Out;
  if(TX< -16||TX>=16||TY< -16||TY>=16||SourceData.size()!=14||
     GlobalLimit.Units>MaxCombinedUnits||GlobalLimit.Roots>W::MaxRoots||GlobalLimit.Source>W::MaxSource||
@@ -39,7 +39,7 @@ InfillPlan BuildInfill(int TX,int TY,std::uint64_t Seed,bool Near,const std::vec
  // GlobalUsed includes the full proposed tall plan plus all resident tiles.
  // Existing tall stock is not removed if the supplemental budget is exhausted.
  Out.Total=GlobalUsed;Out.Valid=true;
- const unsigned UnitCap=Near?NearBladeUnits:MediumBladeUnits,RootCap=Near?NearEndpointBudget:MediumEndpointBudget;
+ const unsigned UnitCap=SparseTallAccents&&Near?48u:Near?NearBladeUnits:MediumBladeUnits,RootCap=SparseTallAccents&&Near?96u:Near?NearEndpointBudget:MediumEndpointBudget;
  const double X0=TX*A::TileM,Y0=TY*A::TileM;
  // Each one-metre cell gets a deterministic candidate before its next
  // infill pass, avoiding a visible rectangular cutoff within one tile.
@@ -57,7 +57,7 @@ InfillPlan BuildInfill(int TX,int TY,std::uint64_t Seed,bool Near,const std::vec
    const double X=X0+C.X+CandidateSpacingM*(double(Sub%5)+.5+.6*(A::Unit(C.Id^1ull)-.5));
    const double Y=Y0+C.Y+CandidateSpacingM*(double(Sub/5)+.5+.6*(A::Unit(C.Id^2ull)-.5));
    const auto H=Query(X,Y);const double L=Sun(X,Y,H),Slow=A::Region(X,Y,12.,Seed,0x83ba6211ull),D=W::Density(H,L,Slow);
-   if(D<=0.||A::Unit(C.Id^3ull)>D){++Out.HabitatRejected;continue;}
+   if(D<=0.||A::Unit(C.Id^3ull)>D||(SparseTallAccents&&Near&&(D<.55||Slow<.50||A::Unit(C.Id^0x41434345ull)>.35))){++Out.HabitatRejected;continue;}
    if(!FootClear(X,Y,.012)){++Out.FootRejected;continue;}
    const auto SeamClear=[&](double RX,double RY,double R){
     return RX>=X0+W::Seam&&RX<=X0+A::TileM-W::Seam&&RY>=Y0+W::Seam&&RY<=Y0+A::TileM-W::Seam&&HeelClear(RX,RY,R);
