@@ -24,6 +24,22 @@ inline EPreview02Survey HanamiPreview02Survey(){
     return Survey;
 }
 inline bool HanamiPreview02SurveyScope(){return HanamiPreview02Survey()!=EPreview02Survey::None;}
+// Reference source 8 lx is the existing artistic owner. UE 5.9 documents
+// a sun source of 120000 lx at zenith; its atmospheric transmittance is
+// evaluated by the existing SkyAtmosphere for the *actual* solar direction.
+// This is not a target 120000 lx at the 24-degree ground surface.
+inline constexpr float PhotometricReferenceLux=8.f,PhotometricSolarSourceLux=120000.f;
+inline constexpr float PhotometricNormalizedFixedEV=9.25769588f; // -4.614979 + log2(120000/8)
+inline int32 HanamiPreview02PhotometricArm(){
+    if(!HanamiPreview02Scope()||!FApp::IsUnattended())return 0;
+    static const int32 Arm=[](){FString V;if(!FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPreview02Photometric="),V))return 0;return V==TEXT("reference")?1:V==TEXT("calibrated")?2:0;}();return Arm;
+}
+inline float HanamiPreview02ReferenceEV(){return HanamiPreview02PhotometricArm()==2?PhotometricNormalizedFixedEV:-4.614979f;}
+inline HanamiPreview02::WorldCompositeArm HanamiPreview02CompositeArm(){
+    if(!HanamiPreview02Scope()||!FApp::IsUnattended())return HanamiPreview02::WorldCompositeArm::Off;
+    static const auto Arm=[](){FString Value;if(!FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPreview02WorldComposite="),Value))return HanamiPreview02::WorldCompositeArm::Off;
+        return Value==TEXT("reference")?HanamiPreview02::WorldCompositeArm::Reference:Value==TEXT("candidate")?HanamiPreview02::WorldCompositeArm::Candidate:HanamiPreview02::WorldCompositeArm::Off;}();return Arm;
+}
 inline bool HanamiPreview02EyePair(){return HanamiPreview02SurveyScope()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02EyePair"));}
 // Game-thread only. No persistent exposure settings: ConfigureLightTransport
 // owns each transient family. Epoch invalidates earlier renderer/meter history.

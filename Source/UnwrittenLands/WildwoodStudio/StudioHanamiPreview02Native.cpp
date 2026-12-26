@@ -42,20 +42,28 @@ HanamiPreview02::Mask ReadPreview02(){
  // Only base owner infrastructure and fixture-only observations, never a raw feature/arm.
  const TArray<FString> Required={TEXT("game"),TEXT("StudioHanamiPreview02"),TEXT("WildwoodStudioProject"),TEXT("SaveToUserDir"),TEXT("StudioCC0Production"),TEXT("WildwoodStudioGroundTrial"),TEXT("StudioSeatWitness"),TEXT("StudioBiomePopulationTrial")};
  const TArray<FString> Optional={TEXT("Windowed"),TEXT("ForceRes"),TEXT("NoSplash"),TEXT("NoLiveCoding"),TEXT("NoAutoRecompile"),TEXT("NoP4"),TEXT("NoRestoreOpenAssets"),TEXT("NoStartupMovies"),TEXT("NoSound")};
- const TArray<FString> FixtureOnly={TEXT("Unattended"),TEXT("RenderOffscreen"),TEXT("WaymarkTest"),TEXT("WildwoodStudioCoverage"),TEXT("WildwoodStudioReview"),TEXT("WayfinderReview"),TEXT("StudioHanamiWalk"),TEXT("StudioHydraulicWitness"),TEXT("StudioHydraulicCloseWitness"),TEXT("StudioGroundFootprintWitness"),TEXT("StudioGroundLifeWitness"),TEXT("StudioLightingReadback"),TEXT("WildwoodStudioCurtainReview"),TEXT("StudioHanamiPreview02TransformationMenu"),TEXT("StudioHanamiPreview02EyePair"),TEXT("StudioHanamiPreview02GeoTriage"),TEXT("StudioHanamiPreview02OpticalTriage")};
+ const TArray<FString> FixtureOnly={TEXT("Unattended"),TEXT("RenderOffscreen"),TEXT("WaymarkTest"),TEXT("WildwoodStudioCoverage"),TEXT("WildwoodStudioReview"),TEXT("WayfinderReview"),TEXT("StudioHanamiWalk"),TEXT("StudioHydraulicWitness"),TEXT("StudioHydraulicCloseWitness"),TEXT("StudioGroundFootprintWitness"),TEXT("StudioGroundLifeWitness"),TEXT("StudioLightingReadback"),TEXT("WildwoodStudioCurtainReview"),TEXT("StudioHanamiPreview02TransformationMenu"),TEXT("StudioHanamiPreview02EyePair"),TEXT("StudioHanamiPreview02ColdPlanning"),TEXT("StudioHanamiPreview02ColdStartWitness"),TEXT("StudioHanamiPreview02GeoTriage"),TEXT("StudioHanamiPreview02OpticalTriage")};
  const TArray<FString> Valued={TEXT("UserDir"),TEXT("ResX"),TEXT("ResY"),TEXT("AbsLog"),TEXT("StudioHanamiPreview02ManifestSHA1")};
  TArray<FString> Tokens,Switches;FCommandLine::Parse(Args,Tokens,Switches);TSet<FString> Seen;
  for(const FString& S:Switches){FString Key,V;const bool HasValue=S.Split(TEXT("="),&Key,&V);if(!HasValue)Key=S;
   const FString Lower=Key.ToLower();const auto Has=[&](const TArray<FString>& A){return A.ContainsByPredicate([&](const FString& K){return K.Equals(Key,ESearchCase::IgnoreCase);});};
   const bool SurveyValue=bFixtureProfile&&HasValue&&Key.Equals(TEXT("StudioHanamiPreview02Survey"),ESearchCase::IgnoreCase)&&(V==TEXT("forest")||V==TEXT("field"));
-  const bool GroupValue=bFixtureProfile&&HasValue&&Key.Equals(TEXT("StudioHanamiPreview02Grouped"),ESearchCase::IgnoreCase)&&(V==TEXT("control")||V==TEXT("composed")||V==TEXT("transformation")||V==TEXT("transformation-control"));
-  if(Seen.Contains(Lower)||(HasValue?(!SurveyValue&&!GroupValue&&(!Has(Valued)||V.IsEmpty())):(!Has(Required)&&!Has(Optional)&&!(bFixtureProfile&&Has(FixtureOnly))))){UE_LOG(LogTemp,Warning,TEXT("STUDIO_HANAMI_PREVIEW02_ADMISSION switch_key=%s duplicate=%d has_value=%d"),*Key,int32(Seen.Contains(Lower)),int32(HasValue));return Reject(TEXT("switch_scope"));}
+  const bool PhotometricValue=bFixtureProfile&&HasValue&&Key.Equals(TEXT("StudioHanamiPreview02Photometric"),ESearchCase::IgnoreCase)&&(V==TEXT("reference")||V==TEXT("calibrated"));
+  const bool CompositeValue=bFixtureProfile&&HasValue&&Key.Equals(TEXT("StudioHanamiPreview02WorldComposite"),ESearchCase::IgnoreCase)&&(V==TEXT("reference")||V==TEXT("candidate"));
+  const bool CoatValue=bFixtureProfile&&HasValue&&Key.Equals(TEXT("StudioHanamiPreview02LitterCoat"),ESearchCase::IgnoreCase)&&(V==TEXT("control")||V==TEXT("candidate"));
+  const bool GroupValue=bFixtureProfile&&HasValue&&Key.Equals(TEXT("StudioHanamiPreview02Grouped"),ESearchCase::IgnoreCase)&&(V==TEXT("control")||V==TEXT("composed")||V==TEXT("transformation")||V==TEXT("transformation-control")||V==TEXT("ground-guild"));
+  if(Seen.Contains(Lower)||(HasValue?(!SurveyValue&&!GroupValue&&!CoatValue&&!PhotometricValue&&!CompositeValue&&(!Has(Valued)||V.IsEmpty())):(!Has(Required)&&!Has(Optional)&&!(bFixtureProfile&&Has(FixtureOnly))))){UE_LOG(LogTemp,Warning,TEXT("STUDIO_HANAMI_PREVIEW02_ADMISSION switch_key=%s duplicate=%d has_value=%d"),*Key,int32(Seen.Contains(Lower)),int32(HasValue));return Reject(TEXT("switch_scope"));}
   Seen.Add(Lower);
  }
  for(const auto& Flag:Required)if(!Seen.Contains(Flag.ToLower())){UE_LOG(LogTemp,Warning,TEXT("STUDIO_HANAMI_PREVIEW02_ADMISSION missing_key=%s"),*Flag);return Reject(TEXT("required_switch"));}
  if(bFixtureProfile){
   const bool Coverage=FParse::Param(Args,TEXT("WildwoodStudioCoverage")),Menu=FParse::Param(Args,TEXT("WildwoodStudioReview"));
   FString Survey,Group;
+  const bool ColdWitness=Seen.Contains(TEXT("studiohanamipreview02coldstartwitness")),ColdCandidate=Seen.Contains(TEXT("studiohanamipreview02coldplanning"));
+  if(ColdWitness&&(!FPaths::GetCleanFilename(Dir).Contains(TEXT("-ColdStart-"),ESearchCase::CaseSensitive)||!Seen.Contains(TEXT("wildwoodstudiocurtainreview"))||(!Menu&&!Seen.Contains(TEXT("studiohanamipreview02grouped")))))return Reject(TEXT("cold_start_witness_scope"));
+  if(ColdCandidate&&(!ColdWitness||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-ColdPlanning-"),ESearchCase::CaseSensitive)))return Reject(TEXT("cold_planning_fixture_scope"));
+  if(Seen.Contains(TEXT("studiohanamipreview02littercoat"))&&(!Seen.Contains(TEXT("studiohanamipreview02grouped"))||!Seen.Contains(TEXT("studiolightingreadback"))||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-LitterCoat-"))))return Reject(TEXT("litter_coat_scope"));
+  if(Seen.Contains(TEXT("studiohanamipreview02photometric"))&&(!Seen.Contains(TEXT("studiohanamipreview02grouped"))||!Seen.Contains(TEXT("studiohanamipreview02eyepair"))||!Seen.Contains(TEXT("studiolightingreadback"))||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-Photometric-"))))return Reject(TEXT("photometric_scope"));
   if(Seen.Contains(TEXT("studiohanamipreview02eyepair"))&&((!Seen.Contains(TEXT("studiohanamipreview02survey"))&&!Seen.Contains(TEXT("studiohanamipreview02grouped")))||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-EyePair-"))))return Reject(TEXT("eye_pair_scope"));
   if(FParse::Value(Args,TEXT("StudioHanamiPreview02Grouped="),Group)&&(!Coverage||FParse::Param(Args,TEXT("StudioHanamiWalk"))||
        FParse::Value(Args,TEXT("StudioHanamiPreview02Survey="),Survey)||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-Grouped-"))||
@@ -64,6 +72,16 @@ HanamiPreview02::Mask ReadPreview02(){
   if(!FParse::Param(Args,TEXT("WaymarkTest"))||!FParse::Param(Args,TEXT("RenderOffscreen"))||Coverage==Menu||(!Coverage&&FParse::Param(Args,TEXT("StudioHanamiWalk")))||
      !FPaths::GetCleanFilename(Dir).StartsWith(Coverage?TEXT("WayfinderTest-Studio-Coverage-Biome-HanamiNative-Preview02-"):TEXT("WayfinderTest-Studio-Review-Preview02-")))return Reject(TEXT("fixture_route_profile"));
  }
+ // Independent feature arms preserve attribution. An explicit disposable
+ // composite is the only route that can combine floor changes.
+ const bool HasCoat=Seen.Contains(TEXT("studiohanamipreview02littercoat")),HasPhotometric=Seen.Contains(TEXT("studiohanamipreview02photometric"));
+ const bool HasCold=Seen.Contains(TEXT("studiohanamipreview02coldstartwitness")),HasTriage=Seen.Contains(TEXT("studiohanamipreview02geotriage"))||Seen.Contains(TEXT("studiohanamipreview02opticaltriage"));
+ const bool HasComposite=Seen.Contains(TEXT("studiohanamipreview02worldcomposite"));
+ if((HasCoat&&HasPhotometric)||(HasCold&&(HasCoat||HasPhotometric||HasTriage))||
+    (HasComposite&&(HasCoat||HasPhotometric||HasCold||Seen.Contains(TEXT("studiohanamipreview02geotriage")))))return Reject(TEXT("independent_fixture_attribution"));
+ if(HasComposite&&(!bFixtureProfile||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-WorldComposite-"),ESearchCase::CaseSensitive)||
+    !Seen.Contains(TEXT("studiohanamipreview02grouped"))||!Seen.Contains(TEXT("studiolightingreadback"))||!Seen.Contains(TEXT("studiogroundlifewitness"))||
+    !Seen.Contains(TEXT("studiohanamipreview02eyepair"))))return Reject(TEXT("world_composite_fixture_scope"));
  FString Log;if(FParse::Value(Args,TEXT("AbsLog="),Log)&&(!FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(Log),Dir)||FPaths::GetExtension(Log)!=TEXT("log")))return Reject(TEXT("abs_log_scope"));
  if(!FParse::Value(Args,TEXT("StudioHanamiPreview02ManifestSHA1="),Expected)||!Preview02Hex(Expected,40))return Reject(TEXT("manifest_sha1"));
  const FString Manifest=Dir/TEXT("HanamiPreview02.manifest");FString Body;
@@ -77,11 +95,26 @@ HanamiPreview02::Mask ReadPreview02(){
  const FString ActualDigest=ModuleUnderProject?Preview02Digest(Module,512ll*1024*1024):FString();
  const bool SameDLL=ModuleUnderProject&&ActualDigest==Lines[3];
  if(!SameDLL){UE_LOG(LogTemp,Warning,TEXT("STUDIO_HANAMI_PREVIEW02_ADMISSION module_empty=%d module_under_project=%d module_read_sha1=%d module_digest_match=%d"),int32(Module.IsEmpty()),int32(ModuleUnderProject),int32(Preview02Hex(ActualDigest,40)),int32(SameDLL));}
- const Mask Requested=Lines[6]==TEXT("15")?Composed:Lines[6]==TEXT("1")?Control:Lines[6]==TEXT("399")?Transformation:Lines[6]==TEXT("257")?TransformationControl:Off;
+ const Mask ExistingRequested=Lines[6]==TEXT("15")?Composed:Lines[6]==TEXT("1")?Control:Lines[6]==TEXT("399")?Transformation:Lines[6]==TEXT("257")?TransformationControl:Off;
+ const Mask Requested=ExistingRequested!=Off?ExistingRequested:Lines[6]==TEXT("2447")?GroundGuildCandidate:Off;
  FString GroupMode;if(FParse::Value(Args,TEXT("StudioHanamiPreview02Grouped="),GroupMode)&&(!bFixtureProfile||
-    !((GroupMode==TEXT("control")&&Requested==Control)||(GroupMode==TEXT("composed")&&Requested==Composed)||(GroupMode==TEXT("transformation")&&Requested==Transformation)||(GroupMode==TEXT("transformation-control")&&Requested==TransformationControl))))return Reject(TEXT("group_mask"));
+    !((GroupMode==TEXT("control")&&Requested==Control)||(GroupMode==TEXT("composed")&&Requested==Composed)||(GroupMode==TEXT("transformation")&&Requested==Transformation)||(GroupMode==TEXT("transformation-control")&&Requested==TransformationControl)||(GroupMode==TEXT("ground-guild")&&Requested==GroundGuildCandidate))))return Reject(TEXT("group_mask"));
  if(FParse::Param(Args,TEXT("StudioHanamiPreview02GeoTriage"))&&(!bFixtureProfile||Requested!=Transformation||GroupMode!=TEXT("transformation")||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-GeoTriage-"),ESearchCase::CaseSensitive)))return Reject(TEXT("geo_triage_fixture_scope"));
- if(FParse::Param(Args,TEXT("StudioHanamiPreview02OpticalTriage"))&&(!bFixtureProfile||Requested!=Transformation||GroupMode!=TEXT("transformation")||FParse::Param(Args,TEXT("StudioHanamiPreview02GeoTriage"))||!FParse::Param(Args,TEXT("StudioHanamiPreview02EyePair"))||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-OpticalTriage-"),ESearchCase::CaseSensitive)))return Reject(TEXT("optical_triage_fixture_scope"));
+ if(FParse::Param(Args,TEXT("StudioHanamiPreview02OpticalTriage"))&&(!bFixtureProfile||!((Requested==Transformation&&GroupMode==TEXT("transformation"))||(HasComposite&&Requested==GroundGuildCandidate&&GroupMode==TEXT("ground-guild")))||FParse::Param(Args,TEXT("StudioHanamiPreview02GeoTriage"))||!FParse::Param(Args,TEXT("StudioHanamiPreview02EyePair"))||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-OpticalTriage-"),ESearchCase::CaseSensitive)))return Reject(TEXT("optical_triage_fixture_scope"));
+ if(FParse::Param(Args,TEXT("StudioHanamiPreview02ColdStartWitness"))&&(!bFixtureProfile||Requested!=Transformation))return Reject(TEXT("cold_start_composed_mask"));
+ if(Seen.Contains(TEXT("studiohanamipreview02littercoat"))&&(!bFixtureProfile||Requested!=Transformation||GroupMode!=TEXT("transformation")))return Reject(TEXT("litter_coat_geometry_scope"));
+ if(Requested==GroundGuildCandidate&&(!bFixtureProfile||GroupMode!=TEXT("ground-guild")||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-GroundGuild-"),ESearchCase::CaseSensitive)))return Reject(TEXT("ground_guild_fixture_only"));
+ if(Seen.Contains(TEXT("studiohanamipreview02photometric"))&&(!bFixtureProfile||Requested!=Transformation||GroupMode!=TEXT("transformation")))return Reject(TEXT("photometric_geometry_scope"));
+ HanamiPreview02::WorldCompositeArm CompositeArm=HanamiPreview02::WorldCompositeArm::Off;
+ if(HasComposite){
+   FString Value;
+   if(!FParse::Value(Args,TEXT("StudioHanamiPreview02WorldComposite="),Value))return Reject(TEXT("world_composite_value"));
+   CompositeArm=Value==TEXT("reference")?HanamiPreview02::WorldCompositeArm::Reference:HanamiPreview02::WorldCompositeArm::Candidate;
+   // Exactly the same source/module/manifest admission as other disposable
+   // fixtures. Native source graph, LOD, registration and physical seats
+   // are observed in this process. No previous native trial is implied.
+   if(!AdmitWorldComposite(CompositeArm,Requested,bFixtureProfile,FApp::IsUnattended(),SameDLL,true))return Reject(TEXT("world_composite_fixture_mask"));
+ }
  const bool TransformationMenu=FParse::Param(Args,TEXT("StudioHanamiPreview02TransformationMenu"));
  // Exactly one additional real menu fixture for the final composition. Never
  // a group/survey run and never a raw feature or an owner profile.
@@ -114,6 +147,10 @@ HanamiPreview02::Mask ReadPreview02(){
  const Mask Admitted=Admit({bOwnerProfile?HanamiPreview02::Owner:HanamiPreview02::Fixture,Requested,true,true,true,true,FApp::IsUnattended(),false,SameDLL,Reviewed});
  if(!Admitted)return Reject(SameDLL?TEXT("typed_policy"):TEXT("loaded_module_identity"));
  if(Admitted)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW02 admitted=%u fixture=%d owner=%d publication=0"),Admitted,int32(bFixtureProfile),int32(bOwnerProfile));
+ if(HasComposite){
+    const bool CompositeCandidate=CompositeArm==HanamiPreview02::WorldCompositeArm::Candidate;
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_WORLD_COMPOSITE candidate=%d mask=%u litter_coat=%d oriented_litter=%d ground_guild=%d preexisting_native_required=0 per_feature_readback_required=1 combined_visual_only=1 attribution=0 owner=0 release=0"),int32(CompositeCandidate),Admitted,int32(CompositeCandidate),int32(CompositeCandidate),int32(CompositeCandidate));
+ }
  return Admitted;
 }
 #endif
@@ -128,11 +165,11 @@ HanamiPreview02::Mask HanamiPreview02Mask(){
 namespace {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
 bool Preview02GeoTriage(){return HanamiPreview02Mask()==HanamiPreview02::Transformation&&FApp::IsUnattended()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02GeoTriage"));}
-bool Preview02OpticalTriage(){return HanamiPreview02Mask()==HanamiPreview02::Transformation&&FApp::IsUnattended()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02OpticalTriage"));}
+bool Preview02OpticalTriage(){return (HanamiPreview02Mask()==HanamiPreview02::Transformation||(HanamiPreview02Mask()==HanamiPreview02::GroundGuildCandidate&&HanamiPreview02CompositeArm()==HanamiPreview02::WorldCompositeArm::Candidate))&&FApp::IsUnattended()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02OpticalTriage"));}
 std::atomic<unsigned>& Preview02PhaseOwner(){static std::atomic<unsigned> Stage{unsigned(Preview02OpticalTriage()?HanamiPreview02::GroupPhase::Forest:Preview02GeoTriage()?HanamiPreview02::GroupPhase::Geography:HanamiPreview02::GroupPhase::Long)};return Stage;}
 bool Preview02HasGroup(){
     if(!FApp::IsUnattended()||!HanamiPreview02Scope())return false;
-    static const bool Group=[](){FString Value;return FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPreview02Grouped="),Value)&&(Value==TEXT("control")||Value==TEXT("composed")||Value==TEXT("transformation")||Value==TEXT("transformation-control"));}();
+    static const bool Group=[](){FString Value;return FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPreview02Grouped="),Value)&&(Value==TEXT("control")||Value==TEXT("composed")||Value==TEXT("transformation")||Value==TEXT("transformation-control")||Value==TEXT("ground-guild"));}();
     return Group;
 }
 #endif

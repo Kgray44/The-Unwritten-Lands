@@ -17,7 +17,7 @@ namespace WildwoodStudio::ForestArt
 // never save identifiers, gameplay objects, or a claim of GPU optical motion.
 struct FSeatedItem
 {
-    uint64 Id=0,AssemblyId=0;Role Kind=Role::Fern;unsigned Variant=0;bool BroadFieldRoot=false;
+    uint64 Id=0,AssemblyId=0;Role Kind=Role::Fern;unsigned Variant=0;bool BroadFieldRoot=false,HabitatRecoveryRoot=false;
     TWeakObjectPtr<USceneComponent> Component;
     TWeakObjectPtr<UPrimitiveComponent> PhysicalCollider;
     FPrimitiveInstanceId SkinId;

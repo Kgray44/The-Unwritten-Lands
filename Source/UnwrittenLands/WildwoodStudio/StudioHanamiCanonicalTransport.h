@@ -38,12 +38,12 @@ inline void Publish(const FSceneView& V)
     FScopeLock Scope(&Lock);
     Observed={V.Family->FrameCounter,V.ViewLocation,V.GetViewDirection(),V.FOV,V.Family->ExposureSettings.FixedEV100,V.Family->ExposureSettings.bFixed};
 }
-inline bool Read(uint64 Frame,const FVector& Eye,const FVector& Direction,double Fov,FObserved& Out)
+inline bool Read(uint64 Frame,const FVector& Eye,const FVector& Direction,double Fov,FObserved& Out,double ExpectedEV=-4.614979)
 {
     FScopeLock Scope(&Lock);
     if(!Observed.Frame||Observed.Frame>Frame||Frame-Observed.Frame>8||
        FVector::Dist(Eye,Observed.Eye)>.10||FVector::DotProduct(Direction,Observed.Direction)<.999998||
-       FMath::Abs(Fov-Observed.Fov)>.03||!Observed.Fixed||!FMath::IsNearlyEqual(Observed.EV,-4.614979,.00001))return false;
+       FMath::Abs(Fov-Observed.Fov)>.03||!Observed.Fixed||!FMath::IsNearlyEqual(Observed.EV,ExpectedEV,.00001))return false;
     Out=Observed;return true;
 }
 inline bool ReadAuto(uint64 Frame,const FVector& Eye,const FVector& Direction,double Fov,FObserved& Out){

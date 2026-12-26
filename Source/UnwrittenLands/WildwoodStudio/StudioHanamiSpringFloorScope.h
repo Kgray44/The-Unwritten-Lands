@@ -34,6 +34,14 @@ inline bool HanamiSpringFloorScope(const TCHAR* Args)
 inline constexpr TCHAR HanamiMappedPigmentMaster[]=TEXT("/Game/Foundry/StudioTerrain/HanamiMappedPigment/M_HanamiMappedPigment.M_HanamiMappedPigment");
 inline constexpr TCHAR HanamiHabitatMosaicMaster[]=TEXT("/Game/Foundry/StudioTerrain/HanamiHabitatMosaic/M_HanamiHabitatMosaic.M_HanamiHabitatMosaic");
 inline constexpr TCHAR HanamiMeadowSurfaceMaster[]=TEXT("/Game/Foundry/StudioTerrain/HanamiMeadowSurface/M_HanamiMeadowSurface.M_HanamiMeadowSurface");
+inline constexpr TCHAR HanamiLitterCoatMaster[]=TEXT("/Game/Foundry/StudioTerrain/HanamiLitterCoat/M_HanamiLitterCoat.M_HanamiLitterCoat");
+inline int32 HanamiLitterCoatArm(const TCHAR* Args){
+    if(!HanamiPreview02Scope()||!FApp::IsUnattended()||!HanamiPreview02GroupedScope())return -1;
+    const auto Composite=HanamiPreview02CompositeArm();
+    if(Composite!=HanamiPreview02::WorldCompositeArm::Off)return Composite==HanamiPreview02::WorldCompositeArm::Candidate?1:0;
+    static const int32 Arm=[Args](){FString V;if(!FParse::Value(Args,TEXT("StudioHanamiPreview02LitterCoat="),V))return -1;
+        return V==TEXT("control")?0:V==TEXT("candidate")?1:-1;}();return Arm;
+}
 inline int32 HanamiMeadowSurfaceArm(const TCHAR* Args)
 { if(HanamiPreview02Scope())return HanamiPreview02Has(HanamiPreview02::GreenMap)?1:-1; FString Value;if(!FParse::Value(Args,TEXT("StudioHanamiMeadowSurface="),Value))return FParse::Param(Args,TEXT("StudioHanamiMeadowSurface"))?-2:-1;
   return Value==TEXT("control")?0:Value==TEXT("candidate")?1:-2; }
@@ -66,7 +74,7 @@ inline bool HanamiMappedPigmentScope(const TCHAR* Args,int32& Arm)
 
 inline const TCHAR* HanamiMappedGroundMaster(const TCHAR* Args,int32 Arm)
 {
-    return Arm<0?HanamiSpringFloorMaster:HanamiMeadowSurfaceArm(Args)>=0?HanamiMeadowSurfaceMaster:FParse::Param(Args,TEXT("StudioHanamiHabitatMosaic"))?HanamiHabitatMosaicMaster:HanamiMappedPigmentMaster;
+    return Arm<0?HanamiSpringFloorMaster:HanamiLitterCoatArm(Args)>=0?HanamiLitterCoatMaster:HanamiMeadowSurfaceArm(Args)>=0?HanamiMeadowSurfaceMaster:FParse::Param(Args,TEXT("StudioHanamiHabitatMosaic"))?HanamiHabitatMosaicMaster:HanamiMappedPigmentMaster;
 }
 
 }

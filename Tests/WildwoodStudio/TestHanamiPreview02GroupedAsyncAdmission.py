@@ -12,8 +12,9 @@ class TestGroupedAsyncAdmission(unittest.TestCase):
   self.assertIn('const Mask Admitted=Admit',n)
  def test_no_live_sync_after_real_full_halo(self):
   s=(W/'StudioWorld.cpp').read_text(encoding='utf-8-sig')
-  self.assertIn('if(Complete(false,NearRadius)&&Complete(true,CanopyRadius))',s)
-  self.assertIn('Run.AttendedAsyncStarted&&!Precomputed',s)
+  self.assertIn('const bool FullNear=Complete(false,NearRadius),FullCanopy=Complete(true,CanopyRadius);',s)
+  self.assertIn('if(FullNear&&FullCanopy&&(!Run.ColdPlanning||FullDrained))',s)
+  self.assertIn('(Run.AttendedAsyncStarted||Run.ColdPlanning)&&!Precomputed',s)
   self.assertIn('Job.Result=Async(EAsyncExecution::ThreadPool',s)
   self.assertIn('Finish(AttendedNearJobs);Finish(AttendedCanopyJobs);',s)
   self.assertIn('constexpr int32 NearRadius=4,CanopyRadius=14',s)

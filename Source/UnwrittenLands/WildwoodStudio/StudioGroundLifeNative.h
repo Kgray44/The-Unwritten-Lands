@@ -74,7 +74,7 @@ struct FStudioGroundLife
         TArray<unsigned> Required;
         for(unsigned Code:Codes)Required.Add(Code);
         if(Duff)for(unsigned Code:GroundLife::DuffCodes)Required.Add(Code);
-        FString DenseArm;const bool DenseRequested=HanamiPreview02Has(HanamiPreview02::DenseDryLitter)||(FParse::Value(Line,TEXT("StudioHanamiDenseLitter="),DenseArm)&&DenseArm==TEXT("candidate"));
+        FString DenseArm;const bool DenseRequested=HanamiPreview02Has(HanamiPreview02::DenseDryLitter)||(FParse::Value(Line,TEXT("StudioHanamiDenseLitter="),DenseArm)&&(DenseArm==TEXT("candidate")||DenseArm==TEXT("oriented")));
         if(DenseRequested)for(const auto& Source:DenseLitter::Sources)Required.AddUnique(Source.Code);
         unsigned OrdinarySources=0;
         for(unsigned Code:Required){

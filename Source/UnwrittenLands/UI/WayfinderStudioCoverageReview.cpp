@@ -355,7 +355,7 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
                     }
                     UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_AUTO_EYE_TRANSPORT station=%d view=%d render_frame=%llu request_frame=%llu fixed=0 main=1 lit=1 eye=%.6f,%.6f,%.6f direction=%.9f,%.9f,%.9f fov=%.6f depth=%d"),Station,View,Observed.Frame,uint64(GFrameCounter),Observed.Eye.X,Observed.Eye.Y,Observed.Eye.Z,Observed.Direction.X,Observed.Direction.Y,Observed.Direction.Z,Observed.Fov,int32(Depth));
                 }else{
-                if(!WildwoodStudio::CanonicalTransport::Read(GFrameCounter,Eye,Aim.Vector(),PC->PlayerCameraManager->GetFOVAngle(),Observed)||(Pair&&Observed.Frame<WildwoodStudio::Preview02EyePairState.Start))return true;
+                if(!WildwoodStudio::CanonicalTransport::Read(GFrameCounter,Eye,Aim.Vector(),PC->PlayerCameraManager->GetFOVAngle(),Observed,TypedSurvey?WildwoodStudio::HanamiPreview02ReferenceEV():-4.614979)||(Pair&&Observed.Frame<WildwoodStudio::Preview02EyePairState.Start))return true;
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_CANONICAL_TRANSPORT station=%d view=%d render_frame=%llu request_frame=%llu fixed=1 ev=%.6f main=1 lit=1 eye=%.6f,%.6f,%.6f direction=%.9f,%.9f,%.9f fov=%.6f"),Station,View,Observed.Frame,uint64(GFrameCounter),Observed.EV,Observed.Eye.X,Observed.Eye.Y,Observed.Eye.Z,Observed.Direction.X,Observed.Direction.Y,Observed.Direction.Z,Observed.Fov);
                 }
             }
@@ -1491,6 +1491,15 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         return StudioCloverPositiveSiteStep(*this,PC,Walker,Site,Now,Fail,GameKey,Grounded,DryCorridor);
     }
     const auto PreviewGroupPhase=WildwoodStudio::HanamiPreview02GroupPhase();
+    if(PreviewGroupPhase==WildwoodStudio::HanamiPreview02::GroupPhase::Long&&FParse::Param(Args,TEXT("StudioHanamiPreview02ColdStartWitness"))){
+        // Both matched cold-start arms begin from the real spawn and
+        // identical curtain. Do not teleport to the route before all
+        // native arrival tiles, renderer readiness and HUD reveal.
+        static double ColdStartDeadline=Now+180.;
+        int32 ColdNear=0,ColdCanopy=0;
+        if(StudioCurtainActive||!Site->StudioArrivalResident(ColdNear,ColdCanopy))
+            return Now<ColdStartDeadline?true:Fail(TEXT("actual grouped cold-start curtain did not settle"));
+    }
     if(PreviewGroupPhase!=WildwoodStudio::HanamiPreview02::GroupPhase::None&&!WildwoodStudio::HanamiPreview02StartGrouped(GFrameCounter))return Fail(TEXT("grouped native fixture owner refused"));
     if(PreviewGroupPhase!=WildwoodStudio::HanamiPreview02::GroupPhase::None&&PreviewGroupPhase!=WildwoodStudio::HanamiPreview02::GroupPhase::Geography){
         if(PreviewGroupPhase==WildwoodStudio::HanamiPreview02::GroupPhase::Long)

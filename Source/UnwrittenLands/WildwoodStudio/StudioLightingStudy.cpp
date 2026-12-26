@@ -286,13 +286,13 @@ bool ConfigureLightTransport(UWorld& World,FSceneViewFamily& Family,FStudioTrans
     if(PreviewSurvey&&(Sequential||CommandFixed||!CommandMode.IsEmpty()))return false;
     if(Sequential&&CommandFixed)return false;
     const bool HasFixed=(PreviewSurvey&&(!PreviewEyePair||!Preview02EyePairState.Auto))||(Sequential?TransportSequence.Fixed.IsSet():CommandFixed);
-    if(PreviewSurvey)FixedEV=-4.614979f;else if(Sequential&&HasFixed)FixedEV=TransportSequence.Fixed.GetValue();
+    if(PreviewSurvey)FixedEV=HanamiPreview02ReferenceEV();else if(Sequential&&HasFixed)FixedEV=TransportSequence.Fixed.GetValue();
     // No silent inferred exposure. Use actual measured baseline history to
     // choose a documented calibrated fixed EV, or retain auto exposure.
     if(HasFixed&&((!PreviewSurvey&&!Sequential&&!LexTryParseString(FixedEV,*FixedText))||!FMath::IsFinite(FixedEV)||FixedEV< -10.f||FixedEV>16.f))return false;
     const bool AutoEye=HanamiAutoEyeRequested();
     if(AutoEye&&(!HanamiAutoEyeScope(FCommandLine::Get())||HasFixed||Sequential||Mode!=TEXT("baseline")))return false;
-    if(!AutoEye&&!(PreviewEyePair&&Preview02EyePairState.Auto)){if(Canonical&&(!HasFixed||!FMath::IsNearlyEqual(FixedEV,-4.614979f,.00001f)))return false;}
+    if(!AutoEye&&!(PreviewEyePair&&Preview02EyePairState.Auto)){if(Canonical&&(!HasFixed||!FMath::IsNearlyEqual(FixedEV,PreviewSurvey?HanamiPreview02ReferenceEV():-4.614979f,.00001f)))return false;}
     if(Family.ExposureSettings.bFixed)return false; // another owner owns it
     auto& Flags=Family.EngineShowFlags;
     // BaseColor visualization intentionally suppresses lighting. Only the
@@ -381,12 +381,44 @@ void ReviewHighlightContrast(const APlayerController& PC,FMinimalViewInfo& View,
     (void)PC;(void)View;(void)WalkingLens;
 #endif
 }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+namespace {
+struct FPhotometricLease {
+    const FStudioReferenceKey* Owner=nullptr;TWeakObjectPtr<UWorld> World;
+    TWeakObjectPtr<USkyAtmosphereComponent> Atmosphere;int32 Arm=0;
+    float OriginalBase=0.f,OriginalActual=0.f;
+};
+FPhotometricLease PhotometricLease;
+bool ReadPhotometric(const USkyAtmosphereComponent* Atmosphere,const UDirectionalLightComponent* Sun,const USkyLightComponent* Sky,const TCHAR* Stage,int32 Arm){
+    if(!Atmosphere||!Sun||!Sky||!Atmosphere->IsRegistered()||!Sun->IsRegistered()||!Sky->IsRegistered()||
+       !Sky->IsRealTimeCaptureEnabled()||Sky->SourceType!=SLS_CapturedScene||!Sun->IsUsedAsAtmosphereSunLight()||Sun->GetAtmosphereSunLightIndex()!=0||
+       !FMath::IsNearlyEqual(Atmosphere->MultiScatteringFactor,1.f,.00001f)||!FMath::IsNearlyEqual(Sun->IndirectLightingIntensity,1.f,.00001f)||
+       !FMath::IsNearlyEqual(Sky->IndirectLightingIntensity,1.f,.00001f)||!FMath::IsNearlyEqual(Sky->Intensity,1.f,.00001f))return false;
+    // Engine computes the same top-of-planet directional transmittance for its solar render proxy.
+    const FVector Direction=-Sun->GetDirection();
+    auto* MutableAtmosphere=const_cast<USkyAtmosphereComponent*>(Atmosphere);
+    const float ActualUnit=MutableAtmosphere->GetAtmosphericLightToMatchIlluminanceOnGround(Direction,1.f);
+    const float ZenithUnit=MutableAtmosphere->GetAtmosphericLightToMatchIlluminanceOnGround(FVector::UpVector,1.f);
+    const FLinearColor Trans=MutableAtmosphere->GetAtmosphereTransmitanceOnGroundAtPlanetTop(const_cast<UDirectionalLightComponent*>(Sun));
+    const FLinearColor Energy=Sun->GetColoredLightBrightness();
+    const float Expected=Arm==2?PhotometricSolarSourceLux:PhotometricReferenceLux;
+    if(!FMath::IsFinite(ActualUnit)||!FMath::IsFinite(ZenithUnit)||ActualUnit<ZenithUnit||ZenithUnit<1.f||
+       !FMath::IsNearlyEqual(Sun->GetComponentRotation().Pitch,-24.,.01)||!FMath::IsNearlyEqual(Sun->Intensity,Expected,.01f)||
+       !FMath::IsNearlyEqual(Sun->Temperature,4900.f,.1f)||!Sun->bUseTemperature||!FMath::IsNearlyEqual(Sun->LightSourceAngle,.5357f,.002f)||
+       !FMath::IsFinite(Trans.R+Trans.G+Trans.B)||Trans.R<=0.f||Trans.G<=0.f||Trans.B<=0.f||FMath::Max3(Trans.R,Trans.G,Trans.B)>1.f)return false;
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PHOTOMETRIC stage=%s arm=%d frame=%llu actual_source_lux=%.6f elevation_deg=%.6f angle_unit_outer=%.9g zenith_unit_outer=%.9g uncolored_direct_normal_model_lux=%.6f uncolored_horizontal_model_lux=%.6f trans_rgb=%.8g,%.8g,%.8g source_energy_rgb=%.9g,%.9g,%.9g sky_scale=%.6f sun_indirect=%.6f sky_indirect=%.6f multi=%.6f sentinel_ev=%.8f atmospheric_model=1 measured_field_lux=0 release=0"),
+        Stage,Arm,uint64(GFrameCounter),Sun->Intensity,FMath::RadiansToDegrees(FMath::Asin(Direction.Z)),ActualUnit,ZenithUnit,Sun->Intensity/ActualUnit,Sun->Intensity*Direction.Z/ActualUnit,
+        Trans.R,Trans.G,Trans.B,Energy.R,Energy.G,Energy.B,Sky->Intensity,Sun->IndirectLightingIntensity,Sky->IndirectLightingIntensity,Atmosphere->MultiScatteringFactor,Arm==2?PhotometricNormalizedFixedEV:-4.614979f);return true;
+}
+}
+#endif
 bool FStudioReferenceKey::Begin(UWorld& World,UDirectionalLightComponent* Sun,USkyLightComponent* Sky,
     UExponentialHeightFogComponent* Fog,FStudioLightBaseline B)
 {
     if(Active||VolumeActive||DirectKeyActive||!IsInGameThread())return false;
     Diagnostic=PrivateReadback(World);LocalPlayable=LocalPreviewEnabled(&World)||HanamiAttendedPreviewEnabled(&World);
     // Ordinary play and old destinations are unchanged even with stray flags.
+    if(HanamiPreview02PhotometricArm()&&(!Diagnostic||!LocalPlayable))return false;
     if(!Diagnostic&&!LocalPlayable)return true;
     WorldOwner=&World;SunOwner=Sun;SkyOwner=Sky;FogOwner=Fog;
     UE_LOG(LogTemp,Display,TEXT("STUDIO_LIGHT_BASE owner_angle=%.4f,%.4f kelvin=%.2f use_temperature=%d key=%.5f sky=%.5f"),
@@ -397,7 +429,7 @@ bool FStudioReferenceKey::Begin(UWorld& World,UDirectionalLightComponent* Sun,US
         // The local player's quality setting remains theirs to edit; do not
         // force a global renderer override or refuse ordinary lower quality.
         if(LocalPlayable&&(CVar(TEXT("r.Fog"))<=0.f||CVar(TEXT("r.VolumetricFog"))<=0.f)){
-            UE_LOG(LogTemp,Display,TEXT("STUDIO_LOCAL_PREVIEW_VOLUME skipped=1 quality_disabled=1"));return true;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_LOCAL_PREVIEW_VOLUME skipped=1 quality_disabled=1"));return !HanamiPreview02PhotometricArm();
         }
         // Do not compete with existing Radiance shaft ownership or bypass
         // live renderer quality. Re-enable only the authored component bit.
@@ -417,6 +449,25 @@ bool FStudioReferenceKey::Begin(UWorld& World,UDirectionalLightComponent* Sun,US
         if(!Fog->bEnableVolumetricFog)return false;
     }
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    const int32 PhotometricArm=HanamiPreview02PhotometricArm();
+    if(PhotometricArm){
+        if(PhotometricLease.Owner||!Diagnostic||!LocalPlayable||!HanamiPreview02GroupedScope()||!Sun||!Sky||!Fog||!Fog->bEnableVolumetricFog||
+           Sun->GetWorld()!=&World||Sky->GetWorld()!=&World||!FMath::IsNearlyEqual(B.Intensity,PhotometricReferenceLux)||
+           !FMath::IsNearlyEqual(B.SkyIntensity,1.f)||!FMath::IsNearlyEqual(Sun->Intensity,PhotometricReferenceLux)||
+           !FMath::IsNearlyEqual(Fog->FogDensity,.0096f,.000001f)||!FMath::IsNearlyEqual(Fog->VolumetricFogScatteringDistribution,.2f)||
+           !FMath::IsNearlyEqual(Fog->VolumetricFogExtinctionScale,1.f)||!FMath::IsNearlyEqual(Sun->VolumetricScatteringIntensity,1.f)){End(B);return false;}
+        USkyAtmosphereComponent* Atm=nullptr;
+        for(TActorIterator<ASkyAtmosphere> It(&World);It;++It){auto* A=It->FindComponentByClass<USkyAtmosphereComponent>();
+            if(!A||!A->IsRegistered()||!A->IsVisible()||A->bHiddenInGame||It->IsHidden())continue;
+            if(Atm){End(B);return false;}Atm=A;}
+        if(!ReadPhotometric(Atm,Sun,Sky,TEXT("authored"),1)){End(B);return false;}
+        PhotometricLease={this,&World,Atm,PhotometricArm,B.Intensity,Sun->Intensity};
+        if(PhotometricArm==2){B.Intensity=PhotometricSolarSourceLux;Sun->SetIntensity(B.Intensity);}
+        // Same captured SkyAtmosphere, Lumen transport, material parameters and native eye.
+        // The existing Sunset owner continues to apply the actual rain/angle/temperature.
+        if(!ReadPhotometric(Atm,Sun,Sky,TEXT("admitted"),PhotometricArm)){End(B);return false;}
+        return true;
+    }
     FString AerosolArm;
     if(FParse::Value(FCommandLine::Get(),TEXT("StudioAtmosphereAerosol="),AerosolArm))
     {
@@ -580,6 +631,10 @@ void FStudioReferenceKey::Read(const AActor& Owner,const FString& Stage)const
         *Stage,Frame,Fog->FogDensity,Fog->FogHeightFalloff,Fog->StartDistance,Fog->VolumetricFogExtinctionScale,Fog->VolumetricFogScatteringDistribution,
         int32(Fog->bEnableVolumetricFog),Fog->VolumetricFogDistance);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if(PhotometricLease.Owner==this&&PhotometricLease.World.Get()==Owner.GetWorld()){
+        if(!ReadPhotometric(PhotometricLease.Atmosphere.Get(),Sun,Sky,*Stage,PhotometricLease.Arm))
+            UE_LOG(LogTemp,Warning,TEXT("STUDIO_HANAMI_PHOTOMETRIC_HOLD stage=%s clear_reference_unmatched=1 release=0"),*Stage);
+    }
     if(AerosolStudy.Lease==this&&AerosolStudy.World.Get()==Owner.GetWorld())
     {
         UE_LOG(LogTemp,Display,TEXT("STUDIO_AEROSOL_STAGE stage=%s frame=%llu ready=%d actual_capture=%d sky_lower_black=%d lower_rgb=%.9g,%.9g,%.9g"),*Stage,Frame,int32(AerosolOwned()),int32(Sky&&Sky->IsRealTimeCaptureEnabled()),
@@ -648,6 +703,13 @@ void FStudioReferenceKey::Read(const AActor& Owner,const FString& Stage)const
 void FStudioReferenceKey::End(FStudioLightBaseline B)
 {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if(PhotometricLease.Owner==this&&IsInGameThread()){
+        auto* Sun=SunOwner.Get();const float Expected=PhotometricLease.Arm==2?PhotometricSolarSourceLux:PhotometricReferenceLux;
+        const bool Owned=FMath::IsNearlyEqual(B.Intensity,Expected);
+        if(Owned&&PhotometricLease.Arm==2){B.Intensity=PhotometricLease.OriginalBase;if(Sun&&Sun->GetWorld()==PhotometricLease.World.Get())Sun->SetIntensity(PhotometricLease.OriginalActual);}
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PHOTOMETRIC_RELEASE arm=%d owned=%d original_base_restored=%d release=0"),PhotometricLease.Arm,int32(Owned),int32(FMath::IsNearlyEqual(B.Intensity,PhotometricLease.OriginalBase)));
+        PhotometricLease=FPhotometricLease{};
+    }
     if(AerosolStudy.Lease==this&&IsInGameThread())
     {
         const bool Owned=AerosolOwned();
