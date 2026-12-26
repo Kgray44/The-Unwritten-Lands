@@ -4,9 +4,9 @@ R=Path(__file__).resolve().parents[2]/"Source/UnwrittenLands/WildwoodStudio"
 class CompositeSpectrum(unittest.TestCase):
  def test_scope(self):
   s=(R/"StudioHanamiPreview02Native.cpp").read_text()
-  self.assertIn('!LushValue&&!CompositeSpectrumValue&&!WoodlandMapValue',s)
+  self.assertIn('!LushValue&&!PassageValue&&!CompositeSpectrumValue&&!WoodlandMapValue',s)
   self.assertIn('SpectrumRequested!=SpectrumNamed',s)
-  self.assertIn('!DisposableFailFast||!CompactInletProfile||!CompositeCalibrated',s)
+  self.assertIn('!DisposableFailFast||!LegacyCompactInletProfile||!CompositeCalibrated||TravelGrass||TravelNamed||LowLeafStock||LowLeafNamed||PetalGap||PetalGapNamed||PassageNamed',s)
   self.assertIn('Spectrum-r01',s);self.assertIn('Spectrum-c01',s)
  def test_same_source_radiance(self):
   s=(R/"StudioLightingStudy.cpp").read_text()

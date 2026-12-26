@@ -4,7 +4,7 @@ R=Path(__file__).resolve().parents[2]/"Source/UnwrittenLands/WildwoodStudio"
 class TypedPassage(unittest.TestCase):
  def test_scope(self):
   s=(R/"StudioHanamiPreview02Native.cpp").read_text()
-  self.assertIn('!LushValue&&!PassageValue&&!WoodlandMapValue',s)
+  self.assertIn('!LushValue&&!PassageValue&&!CompositeSpectrumValue&&!WoodlandMapValue',s)
   self.assertIn('PassageRequested!=PassageNamed',s)
   self.assertIn('!DisposableFailFast||!LegacyCompactInletProfile||!CompositeCalibrated||TravelNamed||TravelGrass',s)
   self.assertIn('Passage-r01',s);self.assertIn('Passage-c01',s)
