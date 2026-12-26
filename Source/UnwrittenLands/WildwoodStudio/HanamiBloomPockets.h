@@ -81,8 +81,8 @@ template<class Sample,class Clear> std::vector<Pocket> Select(const Crown& c,con
     for(const auto& p:candidates){if(result.size()>=PocketsPerTree)break;bool separated=true;for(const auto& q:result)if(std::hypot(p.X-q.X,p.Y-q.Y)<.86){separated=false;break;}if(separated)result.push_back(p);}
     return result;
 }
-template<class Sample,class Clear> PlanResult PlanPockets(int tx,int ty,const std::vector<Crown>& roots,const Sample& sample,const Clear& allowed,const CoverField* cover=nullptr){
-    PlanResult out;std::vector<Token> candidates;const double minX=tx*SignedTileM,minY=ty*SignedTileM;
+template<class Sample,class Clear> PlanResult PlanPockets(int tx,int ty,const std::vector<Crown>& roots,const Sample& sample,const Clear& allowed,const CoverField* cover=nullptr,unsigned visualCap=TileCap){
+    PlanResult out;visualCap=std::min(visualCap,TileCap);std::vector<Token> candidates;const double minX=tx*SignedTileM,minY=ty*SignedTileM;
     std::unordered_map<std::uint64_t,bool> seenRoots;
     for(const auto& c:roots){
         if(!c.Tree||!c.ActualRegistered||!std::isfinite(c.X+c.Y)||seenRoots.contains(c.Tree))continue;seenRoots[c.Tree]=true;
@@ -122,7 +122,7 @@ template<class Sample,class Clear> PlanResult PlanPockets(int tx,int ty,const st
     std::unordered_map<std::uint64_t,std::vector<std::size_t>> cells;std::unordered_map<std::uint64_t,bool> used,pockets;
     const auto cell=[](int x,int y){return (std::uint64_t(std::uint32_t(x))<<32)|std::uint32_t(y);};
     for(const auto& token:candidates){
-        if(out.Tokens.size()>=TileCap)break;
+        if(out.Tokens.size()>=visualCap)break;
         const int x=int(std::floor(token.X/MinSeparationM)),y=int(std::floor(token.Y/MinSeparationM));bool fit=true;
         for(int dy=-1;dy<=1&&fit;++dy)for(int dx=-1;dx<=1&&fit;++dx){const auto it=cells.find(cell(x+dx,y+dy));if(it==cells.end())continue;
             for(auto i:it->second)if(std::hypot(token.X-out.Tokens[i].X,token.Y-out.Tokens[i].Y)<MinSeparationM){fit=false;break;}}

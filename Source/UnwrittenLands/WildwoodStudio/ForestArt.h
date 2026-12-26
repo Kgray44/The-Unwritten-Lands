@@ -121,7 +121,7 @@ struct CrownMetrics
     bool HanamiThe8CResearch=false; // isolated exact static+directional source, no calibrated SI
     bool HanamiMeadowEcotone=false; // private successor of irregular meadow only
     bool HorizonCaptureHalo=false; // reads already-planned mature/midstory halo only for selected canopy chunks
-    bool HanamiLushGuild=false;
+    bool HanamiLushGuild=false,HanamiSpringCarpetArt=false;
     bool HanamiWoodlandExpansion=false;
     bool HanamiGroundGuildRecovery=false;std::array<std::array<unsigned,17>,unsigned(Role::Count)> HabitatRecoveryLod0{};
     bool HanamiBroadField=false;double HanamiBroadFieldX=0.,HanamiBroadFieldY=0.; // bounded 3x3 native meadow pilot
@@ -185,7 +185,7 @@ struct TilePlan
     std::array<unsigned,4> ShadePresentationRoles{};
     unsigned OakSampled=0,OakHabitat=0,OakClearanceRejected=0,OakAccepted=0;
     unsigned OakPhysicalEligible=0,OakGapTooClose=0,OakGapTooFar=0;
-    unsigned HanamiV8FernAdjusted=0;
+    unsigned HanamiV8FernAdjusted=0,ArtFernConsidered=0,ArtFernRejected=0;bool ArtFernPolicy=false;
     unsigned FernNaturalSeen=0,FernNaturalAdjusted=0;std::array<unsigned,3> FernNaturalClasses{};double FernOldMaxWidth=0.,FernNewMaxWidth=0.;
     std::array<unsigned,3> CanopyGroundOpportunity{},CanopyGroundUnplanted{};
 };
@@ -1281,7 +1281,23 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
     TilePlan plan;plan.X=tx;plan.Y=ty;
     // No extra terrain reads in ordinary V1. Only the named recipe caller
     // enables this branch; caller clearance remains independent.
-    const auto Accept=[&](const Placement& P){return clear(P)&&(!mapped||BiomeAdmits(sample(P.X,P.Y),P));};
+    plan.ArtFernPolicy=mapped&&denseGround&&ecology&&metrics&&metrics->HanamiSpringCarpetArt&&!farOnly;
+    // Signature cherry floor is not a fern plantation. Same native fern forms
+    // remain at moist protected seeps; sparse dry leaf patches leave room for
+    // visible petals and low flora. Apply BEFORE every native role budget.
+    const auto ArtClear=[&](const Placement& P){
+        if(plan.ArtFernPolicy&&P.Kind==Role::Fern&&P.Interaction==Contact::Rooted){
+            const auto H=sample(P.X,P.Y);const auto& B=H.Biome;
+            const bool Core=B.Active&&B.HanamiFloor>=.30&&(B.SignatureCore>=.40||B.SignatureDistrictInterior>=.50||B.YoshinoShare>=.35);
+            if(Core){++plan.ArtFernConsidered;
+                const bool Seep=H.Moisture>=.76&&H.Exposure<=.42&&H.CanopyPotential>=.40&&H.DrainageDistanceM<=3.5;
+                const bool Sparse=H.Moisture>=.53&&H.Exposure<=.56&&Region(P.X,P.Y,3.5,seed,0x48414645524eull)>.52&&Unit(P.Id^0x48414645524eull)<.08;
+                if(!Seep&&!Sparse){++plan.ArtFernRejected;return false;}
+            }
+        }
+        return clear(P);
+    };
+    const auto Accept=[&](const Placement& P){return ArtClear(P)&&(!mapped||BiomeAdmits(sample(P.X,P.Y),P));};
     // BC uses the same stable root, no added stems or hidden density change.
     const auto BCSeat=[&](const Placement& Old,const Site& H,unsigned V,Placement& P){
         if(!metrics||!metrics->YoshinoBC||!metrics->Scan(Role::Yoshino,V)||!YoshinoBC::Variant(V)||
@@ -2254,8 +2270,8 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
     if(denseGround&&ecology&&metrics&&metrics->HanamiMeadowV9&&metrics->HanamiMeadowIrregular&&metrics->HanamiMeadowEcotone&&!farOnly)
         AppendHanamiMeadowV9Phase(plan,seed,sample,Accept,*metrics,crowns,midstory,true);
     if(denseGround&&ecology&&metrics&&metrics->HanamiBroadField&&!farOnly)AppendHanamiBroadField(plan,seed,sample,Accept,*metrics,crowns,midstory);
-    if(mapped&&denseGround&&ecology&&metrics&&metrics->HanamiGroundGuildRecovery&&!farOnly)AppendHabitatGuildRecovery(plan,seed,sample,clear,*metrics,crowns,midstory);
-    if(mapped&&denseGround&&ecology&&metrics&&metrics->HanamiLushGuild&&!farOnly)AppendLushGuild(plan,seed,sample,clear,*metrics,crowns,midstory);
+    if(mapped&&denseGround&&ecology&&metrics&&metrics->HanamiGroundGuildRecovery&&!farOnly)AppendHabitatGuildRecovery(plan,seed,sample,ArtClear,*metrics,crowns,midstory);
+    if(mapped&&denseGround&&ecology&&metrics&&metrics->HanamiLushGuild&&!farOnly)AppendLushGuild(plan,seed,sample,ArtClear,*metrics,crowns,midstory);
     // Last, spare ordinary budget only: genuine low woody debris below real
     // crown cover. Never displace or rescale the existing living stock.
     if(mapped&&denseGround&&ecology&&metrics&&metrics->HanamiDryBranches&&!metrics->GroundArtTrial&&!farOnly){
