@@ -35,6 +35,7 @@ struct FFieldRow
 
 namespace WayfinderII { class FTide; }
 struct FMaterialPracticeState;
+class SCompassManual;
 class FWayfinderSession
 {
 public:
@@ -95,6 +96,7 @@ public:
 #if WITH_EDITOR
     bool HasReviewFocus(int32 Index) const;
     uint32 ReviewGeneration() const { return Generation; }
+    TSharedPtr<SCompassManual> ReviewCompassPanel() const { return CompassOpen?CompassPanel:TSharedPtr<SCompassManual>{}; }
     const FString& ReviewPrintName() const { return SelectedPrint; }
     TFunction<void(SWayfinderMenu&)> ReviewBeforeUpload;
     FIntPoint ReviewUploadedSize=FIntPoint::ZeroValue;
@@ -166,6 +168,13 @@ private:
     void WardrobeBack();
     void CloseWardrobe();
     void Settings();
+    void OpenCompassManual(FString Category={});
+    void ResumeCompassManual();
+    void LeaveCompassManual();
+    bool CompassOpen=false,CompassOwnerPage=false;
+    EFieldPage CompassParent=EFieldPage::Home;
+    int32 CompassParentRow=0;
+    TSharedPtr<SCompassManual> CompassPanel;
     void Percent(FString Label, int32& Value, int32 Min=0, int32 Max=100);
     void FieldOfView();
     void Accessibility();

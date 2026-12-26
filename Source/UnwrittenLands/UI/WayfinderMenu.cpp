@@ -43,7 +43,7 @@ void SWayfinderMenu::Choice(FString Label, TFunction<void(int32)> Change, FStrin
 
 FReply SWayfinderMenu::OnPreviewKeyDown(const FGeometry&, const FKeyEvent& Event)
 {
-    if (LiveFitting || ChartOpen) return FReply::Unhandled();
+    if (LiveFitting || ChartOpen || CompassOpen) return FReply::Unhandled();
     const FKey Key = Event.GetKey();
     const bool Left = Key == EKeys::Left || Key == EKeys::Gamepad_DPad_Left;
     const bool Right = Key == EKeys::Right || Key == EKeys::Gamepad_DPad_Right;
@@ -138,6 +138,7 @@ void SWayfinderMenu::Ask(FString Prompt, FString Yes, TFunction<void()> Action)
 void SWayfinderMenu::Show(EFieldPage Next, int32 Preferred)
 {
     if (!Session->HUD.IsValid() || !Session->PC.IsValid()) return;
+    if(CompassOwnerPage&&Next==EFieldPage::Home){ResumeCompassManual();return;}
     Building = true;
     WoodlandPreview.Reset();
     WoodlandRow=INDEX_NONE;
@@ -338,7 +339,7 @@ void SWayfinderMenu::BuildPage()
                         UGameplayStatics::OpenLevel(PC,TEXT("/Game/UnwrittenLands/Worlds/Maps/L_Windward"),true);
                     });
             });
-            Add(TEXT("Settings"), [this]{ Show(EFieldPage::Settings); });
+            Add(TEXT("Settings"), [this]{ OpenCompassManual(); });
             break;
         }
         Title = TEXT("Unwritten Lands");
@@ -429,6 +430,11 @@ void SWayfinderMenu::BuildPage()
                         !Menu->Session->HUD.IsValid() || !Menu->Session->HUD->IsFieldMenuOpen() ||
                         !Menu->Session->PC.IsValid() || !Menu->Session->Preferences.IsValid()) return;
                     Menu->ChartOpen=false;
+                    if(Menu->CompassOwnerPage)
+                    {
+                        if(!Saved){Menu->ResumeCompassManual();return;}
+                        Menu->CompassOwnerPage=false;Menu->CompassPanel.Reset();
+                    }
                     if (Saved) Menu->Offset=0;
                     Menu->Show(Saved ? EFieldPage::Journal : EFieldPage::Home,Saved ? 0 : Menu->HomeRow);
                     if (Saved && Menu->WaymarksBegin!=INDEX_NONE &&
@@ -451,7 +457,7 @@ void SWayfinderMenu::BuildPage()
         Add(TEXT("Settings"), [this]{
             Draft = Session->Preferences->Options;
             SaveError.Reset();
-            Show(EFieldPage::Settings);
+            OpenCompassManual();
         });
         Rows.Last().Hint=TEXT("Adjust the soundscape, picture, camera movement, controls and accessibility.");
         if (Session->PC->GetWorld()->WorldType == EWorldType::Game)
@@ -938,7 +944,7 @@ void SWayfinderMenu::NavigateBack()
 FReply SWayfinderMenu::OnKeyDown(const FGeometry&, const FKeyEvent& Event)
 {
     const FKey Key = Event.GetKey();
-    if (LiveFitting || ChartOpen) return FReply::Unhandled();
+    if (LiveFitting || ChartOpen || CompassOpen) return FReply::Unhandled();
     if (Page == EFieldPage::Frame)
     {
         FrameKey(Key,Event.IsRepeat());
@@ -962,7 +968,7 @@ FReply SWayfinderMenu::OnKeyDown(const FGeometry&, const FKeyEvent& Event)
 
 FReply SWayfinderMenu::OnAnalogValueChanged(const FGeometry&, const FAnalogInputEvent& Event)
 {
-    if (LiveFitting || ChartOpen) return FReply::Unhandled();
+    if (LiveFitting || ChartOpen || CompassOpen) return FReply::Unhandled();
     if (Event.GetKey() == EKeys::Gamepad_LeftY)
     {
         const float V = Event.GetAnalogValue();
@@ -979,7 +985,7 @@ FReply SWayfinderMenu::OnMouseButtonDown(const FGeometry&, const FPointerEvent& 
         CaptureBinding(Event.GetEffectingButton());
         return FReply::Handled();
     }
-    if (LiveFitting || ChartOpen) return FReply::Unhandled();
+    if (LiveFitting || ChartOpen || CompassOpen) return FReply::Unhandled();
     if (Event.GetEffectingButton() == EKeys::RightMouseButton) NavigateBack();
     else if (Page == EFieldPage::Frame) FrameKey(Event.GetEffectingButton(),false);
     return FReply::Handled();

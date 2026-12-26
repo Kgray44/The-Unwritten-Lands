@@ -598,6 +598,8 @@ void SWayfinderMenu::ActionsPage()
             Detail=TEXT("Stand on stable ground, fold the wing and stow the camera or winch first.");Show(Page,Focus);
         },PC->KeyLabel(EKeys::F3));
         Rows.Last().Hint=FString::Printf(TEXT("%s or left click arms your next jump/deploys or folds. W/S flaps, A/D bank, hold S near ground to flare. Customize both keys in Settings > Keybinds > Glider."),*PC->KeyLabel(EKeys::F4));
+        Add(TEXT("Glider settings"),[this]{OpenCompassManual(TEXT("Flight"));},TEXT("Field Manual"));
+        Rows.Last().Hint=TEXT("Open Compass at flight handling; Back returns to these equipment actions.");
     }
     Add(TEXT("Back"),[this]{ Back(); });
 }

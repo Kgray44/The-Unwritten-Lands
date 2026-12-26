@@ -4,6 +4,11 @@
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
+#include "Engine/GameInstance.h"
+#include "GameFramework/PlayerController.h"
+#include "GameFramework/Pawn.h"
+#include "Camera/PlayerCameraManager.h"
+#include "UnrealClient.h"
 #include "EngineUtils.h"
 #include "Components/DirectionalLightComponent.h"
 #include "Engine/DirectionalLight.h"
@@ -13,6 +18,7 @@
 #include "Containers/Ticker.h"
 #include "RenderUtils.h"
 #include "Misc/CoreDelegates.h"
+#include "Misc/App.h"
 #include "HDRHelper.h"
 #include "RHI.h"
 
@@ -25,6 +31,53 @@ FQuality Live;
 FOutput Active;
 FString DisplayKey;
 bool InPreview=false;
+struct FLensLease
+{
+    uint64 Token=0;
+    TWeakObjectPtr<APlayerController> Viewer;
+    TWeakObjectPtr<UWorld> World;
+    TWeakObjectPtr<APawn> Pawn;
+    FViewport* Surface=nullptr; // identity only; always resolve the current one before use
+    FIntPoint Size=FIntPoint::ZeroValue;
+    EWindowMode::Type Mode=EWindowMode::Windowed;
+    FString Display;
+    bool HDR=false, DisplayHDRActive=false, DisplayHDRAvailable=false, Sampled=false;
+    ELensEffect Effect=ELensEffect::Focus;
+    int32 Pending=0;
+    double Deadline=0.;
+};
+FLensLease LensLease;
+uint64 NextLensToken=0;
+FViewport* LensSurface(APlayerController* PC)
+{
+    if (!IsInGameThread() || !IsValid(PC) || !PC->IsLocalController() ||
+        !PC->GetLocalPlayer() || !PC->GetPawn() || PC->GetViewTarget()!=PC->GetPawn() ||
+        !PC->PlayerCameraManager || !PC->GetGameInstance() || PC->GetGameInstance()->GetNumLocalPlayers()!=1)
+        return nullptr;
+    auto* World=PC->GetWorld();
+    if (!World || World->WorldType!=EWorldType::Game || World->GetNetMode()!=NM_Standalone ||
+        !GEngine || !GEngine->GameViewport || GEngine->GameViewport->GetWorld()!=World) return nullptr;
+    return GEngine->GameViewport->Viewport;
+}
+bool LensLeaseValid()
+{
+    if (!LensLease.Token || InPreview || FPlatformTime::Seconds()>=LensLease.Deadline || !FApp::HasFocus()) return false;
+    auto* PC=LensLease.Viewer.Get();auto* V=LensSurface(PC);
+    return V && V==LensLease.Surface && PC->GetWorld()==LensLease.World.Get() && PC->GetPawn()==LensLease.Pawn.Get() &&
+        V->IsForegroundWindow() && V->GetSizeXY()==LensLease.Size && V->GetWindowMode()==LensLease.Mode &&
+        V->IsHDRViewport()==LensLease.HDR;
+}
+void ClearLensComparison(bool Refresh)
+{
+    auto* PC=LensLease.Viewer.Get();
+    const auto World=LensLease.World;const auto Pawn=LensLease.Pawn;
+    LensLease={};
+    // This is the same zero-delta camera refresh used by the native survey and
+    // province view. It never unpauses or advances the world. On travel/optical
+    // ownership changes the new camera owns its own baseline.
+    if (Refresh && LensSurface(PC) && PC->GetWorld()==World.Get() && PC->GetPawn()==Pawn.Get())
+        PC->PlayerCameraManager->UpdateCamera(0.f);
+}
 const FName Tag(TEXT("FieldVideo"));
 IConsoleVariable* Var(const TCHAR* Key) { return IConsoleManager::Get().FindConsoleVariable(Key); }
 int32 Value(const TCHAR* Key) { auto* V=Var(Key); return V ? V->GetInt() : -1; }
@@ -92,7 +145,7 @@ void Recovery(bool Pending)
 }
 
 bool Previewing() { return InPreview; }
-void Preview(bool ActiveNow) { InPreview=ActiveNow; }
+void Preview(bool ActiveNow) { if (ActiveNow && LensLease.Token) ClearLensComparison(true); InPreview=ActiveNow; }
 bool Capable()
 {
     return IsRayTracingAllowed() && GRHISupportsRayTracing && GRHISupportsRayTracingShaders &&
@@ -107,6 +160,9 @@ FTracingState TracingState()
     S.Capable=Capable();
     S.Master=Running();
     S.MasterCVar=Value(TEXT("r.RayTracing.Enable"));
+    const auto* Master=Var(TEXT("r.RayTracing.Enable"));
+    S.MasterControlBlocked=!Master||Master->TestFlags(ECVF_ReadOnly)||
+        (Master->GetFlags()&ECVF_SetByMask)>=ECVF_SetByCommandline;
     S.LumenCVar=Value(TEXT("r.Lumen.HardwareRayTracing"));
     S.GIQuality=Value(TEXT("sg.GlobalIlluminationQuality"));
     S.ReflectionQuality=Value(TEXT("sg.ReflectionQuality"));
@@ -139,6 +195,8 @@ FString SavedStatus()
 {
     const auto S=TracingState();
     using namespace Radiance::Tracing;
+    if (S.Capable && Live.Hardware!=S.Master && S.MasterControlBlocked)
+        return TEXT("Saved master differs; active renderer held by an unavailable or external control. Restart alone cannot be promised.");
     switch (Radiance::Tracing::Status(S.Capable,Live.Hardware,S.Master,Live.Lumen,S.GI,S.Reflections))
     {
     case EStatus::Unavailable: return TEXT("Hardware rays unavailable on this device");
@@ -148,12 +206,14 @@ FString SavedStatus()
     case EStatus::Both: return TEXT("Hardware GI and reflections active");
     case EStatus::GIOnly: return TEXT("Hardware GI active / HW reflections inactive");
     case EStatus::ReflectionsOnly: return TEXT("HW reflections active / hardware GI inactive");
-    case EStatus::LumenInactive: return TEXT("Hardware Lumen saved but inactive - check High GI and reflections");
+    case EStatus::LumenInactive: return TEXT("Hardware Lumen saved but inactive - check GI/reflection quality, methods and allow flags");
     default: return TEXT("Hardware rays active / Hardware GI off");
     }
 }
+
 void Save(const FQuality& Q)
 {
+    if (LensLease.Token) ClearLensComparison(true);
     Live=Q;
     Apply(Live);
     Store(Live,true);
@@ -171,19 +231,80 @@ void KeyLight(UDirectionalLightComponent* Light)
         Value(TEXT("r.RayTracing.Shadows.SamplesPerPixel")),Value(TEXT("r.VolumetricFog.InjectRaytracedLights")));
 }
 
-void Camera(FPostProcessSettings& P,bool HDR)
+uint64 BeginLensComparison(APlayerController* PC,ELensEffect Effect,int32 Pending)
 {
-    if (Live.Focus)
+    if (!IsInGameThread() || LensLease.Token || InPreview || Pending<0 || Pending>2 || !FApp::HasFocus()) return 0;
+    if (uint8(Effect)>uint8(ELensEffect::Fringe)) return 0;
+    auto* V=LensSurface(PC);
+    if (!V || !V->IsForegroundWindow() || V->GetSizeXY().X<=0 || V->GetSizeXY().Y<=0) return 0;
+    const auto Screen=Panel();
+    if (Screen.Key.IsEmpty()) return 0; // do not preview against an unknown display identity
+    LensLease.Token=++NextLensToken;if (!LensLease.Token) LensLease.Token=++NextLensToken;
+    LensLease.Viewer=PC;LensLease.World=PC->GetWorld();LensLease.Pawn=PC->GetPawn();LensLease.Surface=V;
+    LensLease.Size=V->GetSizeXY();LensLease.Mode=V->GetWindowMode();LensLease.HDR=V->IsHDRViewport();
+    LensLease.Display=Screen.Key;LensLease.DisplayHDRActive=Screen.Active;LensLease.DisplayHDRAvailable=Screen.Available;
+    LensLease.Effect=Effect;LensLease.Pending=Pending;
+    LensLease.Deadline=FPlatformTime::Seconds()+8.;
+    const uint64 Token=LensLease.Token;
+    // Confirm that the real walking-lens modifier actually consumed the token.
+    // Menus can pause the world: refresh this camera with zero delta only.
+    PC->PlayerCameraManager->UpdateCamera(0.f);
+    if (LensLease.Token!=Token || !LensLease.Sampled || !LensLeaseValid())
+    { if (LensLease.Token==Token) ClearLensComparison(true);return 0; }
+    FTSTicker::GetCoreTicker().AddTicker(FTickerDelegate::CreateLambda([Token](float)
+    {
+        if (LensLease.Token!=Token) return false;
+        if (IsEngineExitRequested() || !LensLeaseValid())
+        { ClearLensComparison(!IsEngineExitRequested());return false; }
+        const auto Screen=Panel();
+        if (Screen.Key!=LensLease.Display || Screen.Active!=LensLease.DisplayHDRActive || Screen.Available!=LensLease.DisplayHDRAvailable)
+        { ClearLensComparison(true);return false; }
+        return true;
+    }),.25f);
+    return Token;
+}
+void EndLensComparison(uint64 Token)
+{
+    if (IsInGameThread() && Token && LensLease.Token==Token) ClearLensComparison(true);
+}
+bool LensComparisonActive(uint64 Token)
+{
+    return IsInGameThread() && Token && LensLease.Token==Token && LensLeaseValid();
+}
+void NonWalkingCamera(APlayerController* Viewer)
+{
+    if (LensLease.Token && LensLease.Viewer.Get()==Viewer) ClearLensComparison(false);
+}
+void Camera(FPostProcessSettings& P,bool HDR,APlayerController* Viewer,float BlendWeight)
+{
+    FQuality Lens=Live;
+    if (LensLease.Token && LensLease.Viewer.Get()==Viewer)
+    {
+        if (!LensLeaseValid() || !FMath::IsFinite(BlendWeight) || BlendWeight<=0.f) ClearLensComparison(false);
+        else
+        {
+            switch (LensLease.Effect)
+            {
+                case ELensEffect::Focus: Lens.Focus=LensLease.Pending;break;
+                case ELensEffect::Bloom: Lens.Bloom=LensLease.Pending;break;
+                case ELensEffect::Flare: Lens.Flare=LensLease.Pending;break;
+                case ELensEffect::Grain: Lens.Grain=LensLease.Pending;break;
+                case ELensEffect::Fringe: Lens.Fringe=LensLease.Pending;break;
+            }
+            LensLease.Sampled=true;
+        }
+    }
+    if (Lens.Focus)
     {
         P.bOverride_DepthOfFieldScale=true;
-        P.DepthOfFieldScale=Live.Focus==1 ? 0.f : 1.f;
+        P.DepthOfFieldScale=Lens.Focus==1 ? 0.f : 1.f;
         P.bOverride_DepthOfFieldFocalDistance=true;
-        P.DepthOfFieldFocalDistance=Live.Focus==1 ? 0.f : 800.f;
+        P.DepthOfFieldFocalDistance=Lens.Focus==1 ? 0.f : 800.f;
     }
-    if (Live.Bloom) { P.bOverride_BloomIntensity=true; P.BloomIntensity=Live.Bloom==1 ? 0.f : .25f; }
-    if (Live.Flare) { P.bOverride_LensFlareIntensity=true; P.LensFlareIntensity=Live.Flare==1 ? 0.f : .35f; }
-    if (Live.Grain) { P.bOverride_FilmGrainIntensity=true; P.FilmGrainIntensity=Live.Grain==1 ? 0.f : .15f; }
-    if (Live.Fringe) { P.bOverride_SceneFringeIntensity=true; P.SceneFringeIntensity=Live.Fringe==1 ? 0.f : .4f; }
+    if (Lens.Bloom) { P.bOverride_BloomIntensity=true; P.BloomIntensity=Lens.Bloom==1 ? 0.f : .25f; }
+    if (Lens.Flare) { P.bOverride_LensFlareIntensity=true; P.LensFlareIntensity=Lens.Flare==1 ? 0.f : .35f; }
+    if (Lens.Grain) { P.bOverride_FilmGrainIntensity=true; P.FilmGrainIntensity=Lens.Grain==1 ? 0.f : .15f; }
+    if (Lens.Fringe) { P.bOverride_SceneFringeIntensity=true; P.SceneFringeIntensity=Lens.Fringe==1 ? 0.f : .4f; }
     if (!HDR && Active.SDR)
     {
         P.bOverride_ColorGamma=true;
@@ -205,6 +326,7 @@ bool Good(const FPanel& P,const FOutput& V)
 
 void Present(const FOutput& V)
 {
+    if (LensLease.Token) ClearLensComparison(true);
     auto* User=GEngine->GetGameUserSettings();
     if (V.HDR) DisplayKey=Panel().Key;
     Active=V;
@@ -219,6 +341,7 @@ void Present(const FOutput& V)
 
 void Confirm(const FOutput& V,const FString& Key)
 {
+    if (LensLease.Token) ClearLensComparison(true);
     const FString S=OutputSection(Key);
     DisplayKey=Key;
     GConfig->SetBool(*S,TEXT("HDR"),V.HDR,GGameUserSettingsIni);

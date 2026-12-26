@@ -2,6 +2,7 @@
 #include "../Atmosphere/LivingField.h"
 #include "WayfinderII/GrappleHint.h"
 #include "WayfinderMenu.h"
+#include "WayfinderPreferences.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Engine/Canvas.h"
 #include "CanvasItem.h"
@@ -16,6 +17,7 @@
 
 namespace Wayfinder
 {
+FString MeasurementText(const std::string& Value){return UTF8_TO_TCHAR(Value.c_str());}
 // Instrument bearings use the island's +X as north, increasing toward +Y.
 FString Bearing(double Yaw)
 {
@@ -47,13 +49,15 @@ void AWayfinderHUD::SampleField()
     const double Speed = Sample.Wind.Size();
     const double SeaZ = Island->GetActorLocation().Z;
     const double Floor = (Sample.FloorZ-SeaZ)*.01;
-    Readings.Add(FString::Printf(TEXT("%s     /     Ground %+.1f m"), *Wayfinder::Bearing(Heading), Floor));
+    const auto& Measures=Session->Preferences->Measurements();
+    Readings.Add(FString::Printf(TEXT("%s     /     Ground %s"), *Wayfinder::Bearing(Heading),
+        *Wayfinder::MeasurementText(Measures.DistanceText(Floor,1,true))));
     if (Session->Preferences->Options.Mode == EWayfinderMode::Explorer) return;
     const FVector2D Toward = Sample.Wind.GetSafeNormal();
     HasWind = Speed > .01;
     const double Travel = FMath::Atan2(Toward.Y, Toward.X);
     WindAngle = Travel - FMath::DegreesToRadians(Heading);
-    Readings.Add(HasWind ? FString::Printf(TEXT("Mean %.1f m/s   to %s"), Speed,
+    Readings.Add(HasWind ? FString::Printf(TEXT("Mean %s   to %s"), *Wayfinder::MeasurementText(Measures.FieldSpeedText(Speed,1)),
         *Wayfinder::Bearing(FMath::RadiansToDegrees(Travel))) : TEXT("Calm"));
     if (HasWind)
     {
@@ -69,11 +73,13 @@ void AWayfinderHUD::SampleField()
     Readings.Add(FString::Printf(TEXT("Swell gain %.2f    /    %s"), Island->SwellAt(Time),
         Walking ? TEXT("Walker") : TEXT("Camera")));
     if (Sample.Water.IsCreek)
-        Readings.Add(FString::Printf(TEXT("Creek %.2f m/s    Depth %.0f cm"),
-            Sample.Water.ParticleVelocity.Size2D()*.01, Sample.Water.MeanDepth));
+        Readings.Add(FString::Printf(TEXT("Creek %s    Depth %s"),
+            *Wayfinder::MeasurementText(Measures.FieldSpeedText(Sample.Water.ParticleVelocity.Size2D()*.01,2)),
+            *Wayfinder::MeasurementText(Measures.SmallDepthText(Sample.Water.MeanDepth))));
     else if (Sample.Water.Valid)
-        Readings.Add(FString::Printf(TEXT("Sea %+.2f m   Mean depth %.2f m"),
-            (Sample.Water.SurfaceZ-SeaZ)*.01, Sample.Water.MeanDepth*.01));
+        Readings.Add(FString::Printf(TEXT("Sea %s   Mean depth %s"),
+            *Wayfinder::MeasurementText(Measures.DistanceText((Sample.Water.SurfaceZ-SeaZ)*.01,2,true)),
+            *Wayfinder::MeasurementText(Measures.DistanceText(Sample.Water.MeanDepth*.01,2))));
     else if (Floor < 0.) Readings.Add(TEXT("Surface unavailable"));
 }
 
@@ -93,7 +99,7 @@ void AWayfinderHUD::DrawAltitude(const AIsland& Land)
     const auto& Style=Session->Preferences->Options;
     const float S=FMath::Min3(FMath::Clamp(Canvas->ClipY/900.f,1.f,2.f)*Style.Scale*.01f,
         Canvas->ClipX/420.f,Canvas->ClipY/240.f);
-    const FString Value=FString::Printf(TEXT("%.1f m  /  %.0f ft ASL"),Metres,Metres/.3048);
+    const FString Value=Wayfinder::MeasurementText(Session->Preferences->Measurements().AltitudeText(Metres));
     const auto Font=FCoreStyle::GetDefaultFontStyle(TEXT("Bold"),FMath::Max(8,FMath::RoundToInt(12.f*S)));
     const float DX=216.f*S,X=(Canvas->ClipX-DX)*.5f,Y=20.f*S;
     const auto Ink=Style.HighContrast?FLinearColor::White:Paper;
@@ -174,7 +180,8 @@ void AWayfinderHUD::DrawInstruments()
         Label(Readings[I], I ? Ink : Brass, Left+14*S,Top+(10+I*23)*S,Type);
     if (!Bars) return;
     const float Base = Top+(Height-43)*S;
-    const TCHAR* Labels[] = {TEXT("15 m upwind"), TEXT("Gust here"), TEXT("15 m downwind")};
+    const FString Station=Wayfinder::MeasurementText(Session->Preferences->Measurements().DistanceText(15.,0));
+    const FString Labels[] = {Station+TEXT(" upwind"), TEXT("Gust here"), Station+TEXT(" downwind")};
     for (int32 I=0; I<3; ++I)
     {
         const float X = Left + (14+87*I)*S;

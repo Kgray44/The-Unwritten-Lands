@@ -8,8 +8,17 @@
 #include "../Horizon.h"
 #include "Engine/World.h"
 #include "HAL/FileManager.h"
+#include "HAL/PlatformFileManager.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
+#if PLATFORM_WINDOWS
+// Do not leak Win32 legacy near macro into later unity sources.
+#pragma push_macro("near")
+#include "Windows/WindowsHWrapper.h"
+#pragma pop_macro("near")
+#else
+#include <cstdio>
+#endif
 
 bool FWayfinderOptions::GazeTrial()
 {
@@ -90,6 +99,22 @@ FString UWayfinderPreferences::Directory() const
     return FPaths::ProjectSavedDir() / TEXT("Wayfinder") / Profile;
 }
 
+namespace
+{
+using MeasurementProfile=CompassNative::Measurement::Profile;
+bool LoadMeasurement(const FString& File,MeasurementProfile& Out,FString& Original)
+{
+    auto& FS=IFileManager::Get();Out={};Original.Reset();
+    if(FS.DirectoryExists(*File))return false;
+    if(!FS.FileExists(*File))return true; // every existing player keeps legacy defaults until saving this preference
+    const int64 Size=FS.FileSize(*File);TArray<uint8> Data;
+    if(Size<=0||Size>64||!FFileHelper::LoadFileToArray(Data,*File)||Data.Num()!=Size)return false;
+    const std::string Bytes(reinterpret_cast<const char*>(Data.GetData()),Data.Num());
+    const auto Parsed=MeasurementProfile::Decode(Bytes);if(!Parsed)return false;
+    Out=*Parsed;Original=UTF8_TO_TCHAR(Bytes.c_str());return true;
+}
+}
+
 void UWayfinderPreferences::ReadProfile()
 {
     // Never overwrite an earlier profile on Apply or downgrade on a bad record.
@@ -107,6 +132,8 @@ void UWayfinderPreferences::ReadProfile()
     FString Content;
     CanWrite = !Files.FileExists(*Source) || (Files.FileSize(*Source) <= 256 &&
         FFileHelper::LoadFileToString(Content, *Source) && FWayfinderOptions::Decode(Content, Options));
+    MeasurementPath=Directory()/TEXT("Measurements.v1.txt");
+    CanWriteMeasurements=LoadMeasurement(MeasurementPath,MeasurementOptions,MeasurementOriginal);
     // Keep the Developer preference independent of the v5 settings draft.
     const FString Counter = Directory() / TEXT("EngineFPS.txt");
     FString Value;
@@ -146,6 +173,42 @@ void UWayfinderPreferences::ReadProfile()
     }
 #endif
     ApplyAudio();
+}
+
+bool UWayfinderPreferences::SetMeasurements(const MeasurementProfile& Draft)
+{
+    if(!CanWriteMeasurements||MeasurementPath.IsEmpty()||!Draft.Valid())return false;
+    if(Draft==MeasurementOptions)return true;
+    auto& FS=IFileManager::Get();MeasurementProfile Check;FString Prior;
+    if(!LoadMeasurement(MeasurementPath,Check,Prior)||Prior!=MeasurementOriginal)
+    { CanWriteMeasurements=false;return false; }
+    if(!FS.MakeDirectory(*Directory(),true))return false;
+    const auto Encoded=Draft.Encode();const FString Next=UTF8_TO_TCHAR(Encoded.c_str());
+    const FString Temp=MeasurementPath+TEXT(".")+FGuid::NewGuid().ToString()+TEXT(".tmp");
+    if(!FFileHelper::SaveStringToFile(Next,*Temp,FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM,&FS,FILEWRITE_NoReplaceExisting))return false;
+    auto& Platform=FPlatformFileManager::Get().GetPlatformFile();
+    TUniquePtr<IFileHandle> Stage(Platform.OpenWrite(*Temp,true,false));
+    const bool Flushed=Stage&&Stage->Flush(true);Stage.Reset();
+    if(!Flushed){FS.Delete(*Temp);return false;}
+    FString Readback;
+    if(!LoadMeasurement(Temp,Check,Readback)||Check!=Draft||Readback!=Next||
+        !LoadMeasurement(MeasurementPath,Check,Prior)||Prior!=MeasurementOriginal)
+    { FS.Delete(*Temp);return false; }
+    // Same-directory atomic replacement, keeping the prior record on failure.
+    // Generic IFileManager replacement deletes its target before attempting a move.
+    const FString Source=FS.ConvertToAbsolutePathForExternalAppForWrite(*Temp);
+    const FString Target=FS.ConvertToAbsolutePathForExternalAppForWrite(*MeasurementPath);
+#if PLATFORM_WINDOWS
+    const bool Published=::MoveFileExW(*Source,*Target,MOVEFILE_WRITE_THROUGH |
+        (MeasurementOriginal.IsEmpty()?0:MOVEFILE_REPLACE_EXISTING))!=0;
+#else
+    const bool Published=MeasurementOriginal.IsEmpty()?FS.Move(*MeasurementPath,*Temp,false,false,false,true):
+        std::rename(TCHAR_TO_UTF8(*Source),TCHAR_TO_UTF8(*Target))==0;
+#endif
+    if(!Published){FS.Delete(*Temp);return false;}
+    if(!LoadMeasurement(MeasurementPath,Check,Readback)||Check!=Draft||Readback!=Next)
+    { CanWriteMeasurements=false;return false; }
+    MeasurementOptions=Draft;MeasurementOriginal=Next;return true;
 }
 
 bool UWayfinderPreferences::SetGliderMouseSteering(bool Enabled)
@@ -211,7 +274,9 @@ void UWayfinderPreferences::ApplyAudio()
     // exclude editor worlds and never write into a shared sound asset.
     auto* World = GetWorld();
     if (!World || World->WorldType != EWorldType::Game || !World->GetAudioDevice()) return;
-    if (Options.Master >= 0) World->GetAudioDevice()->SetTransientPrimaryVolume(Options.Master * .01f);
+    // -1 means the engine's neutral transient gain, not the last value from
+    // a cancelled or previous local preference. Restore 1 on reset/rollback.
+    World->GetAudioDevice()->SetTransientPrimaryVolume(Options.Master>=0 ? Options.Master*.01f : 1.f);
     auto* Manager = FAudioDeviceManager::Get();
     TActorIterator<AIsland> Island(World);
     if (!Manager || !Island) return;
