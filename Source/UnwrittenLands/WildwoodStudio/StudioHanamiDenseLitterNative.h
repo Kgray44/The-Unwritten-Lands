@@ -14,7 +14,13 @@ struct FOwner {
     using LitterMap=TMap<FIntPoint,TArray<TWeakObjectPtr<Group>>>;
     struct FResident{TArray<TWeakObjectPtr<Group>> Groups;unsigned Count=0,Triangles=0;double Area=0.;uint64 Digest=0;std::vector<Disc> Blocked;};
     struct FBatch{TArray<FTransform> Poses;TArray<uint64> IDs;unsigned Triangles=0;double Area=0.;};
-    struct FWork{Plan Source;unsigned Seat=0,Rejected=0;TMap<unsigned,FBatch> Batches;FResident Native;};
+    enum class ESeatFailure:unsigned {Form,Owner,CenterMiss,CenterOwner,CenterHeight,CenterNormal,RimMiss,RimOwner,RimNormal,RimResidual,Count};
+    struct FSeatDiagnostics {
+        unsigned Reasons[unsigned(ESeatFailure::Count)]={}; unsigned DirectBlocking=0,DirectHits=0;
+        bool Reject(ESeatFailure reason){++Reasons[unsigned(reason)];return false;}
+        void Hit(const FHitResult& hit){++DirectHits;DirectBlocking+=unsigned(hit.bBlockingHit);}
+    };
+    struct FWork{Plan Source;unsigned Seat=0,Rejected=0;TMap<unsigned,FBatch> Batches;FResident Native;FSeatDiagnostics Diagnostics;};
     TMap<FIntPoint,FResident> Tiles;
     TMap<Group*,TArray<uint64>> GroupIds;
     TMap<uint64,FTransform> Settled; // actual local settled poses, bounded research session
@@ -72,18 +78,31 @@ struct FOwner {
         }
         return true;
     }
-    static bool TracePose(UPrimitiveComponent& surface,const Item& item,FTransform& result){
-        const auto& q=item.L;const auto* form=Verdant::Arbor::Litter::Find(q.Code);if(!form)return false;
+    static bool TracePose(UPrimitiveComponent& surface,const Item& item,FTransform& result,FSeatDiagnostics* diag=nullptr){
+        const auto reject=[diag](ESeatFailure reason){return diag?diag->Reject(reason):false;};
+        const auto& q=item.L;const auto* form=Verdant::Arbor::Litter::Find(q.Code);if(!form)return reject(ESeatFailure::Form);
+        // UE direct component rays are overlap-all geometry queries, not channel-blocking traces.
+        // Require the exact registered physical surface to actually block the pawn independently.
+        if(!surface.IsRegistered()||!surface.IsQueryCollisionEnabled()||surface.GetCollisionResponseToChannel(ECC_Pawn)!=ECR_Block)
+            return reject(ESeatFailure::Owner);
         const auto frame=surface.GetComponentTransform();const FVector local(q.X*100.,q.Y*100.,q.Z*100.);
-        const FVector world=frame.TransformPosition(local);FCollisionQueryParams params(SCENE_QUERY_STAT(HanamiDenseLitter),false);
-        FHitResult center;if(!surface.LineTraceComponent(center,world+FVector(0,0,12),world-FVector(0,0,12),params)||!center.bBlockingHit||center.GetComponent()!=&surface||FMath::Abs(center.ImpactPoint.Z-world.Z)>1.5||center.ImpactNormal.Z<.90)return false;
+        const FVector world=frame.TransformPosition(local);
+        const auto& params=FCollisionQueryParams::DefaultQueryParam; // installed UE5.9 complex face query
+        FHitResult center;if(!surface.LineTraceComponent(center,world+FVector(0,0,12),world-FVector(0,0,12),params))return reject(ESeatFailure::CenterMiss);
+        if(diag)diag->Hit(center);
+        if(center.GetComponent()!=&surface)return reject(ESeatFailure::CenterOwner);
+        if(FMath::Abs(center.ImpactPoint.Z-world.Z)>1.5)return reject(ESeatFailure::CenterHeight);
+        if(center.ImpactNormal.Z<.90)return reject(ESeatFailure::CenterNormal);
         const auto rotation=FRotationMatrix::MakeFromZX(FVector(q.NX,q.NY,q.NZ),FVector(FMath::Cos(q.Yaw),FMath::Sin(q.Yaw),0)).ToQuat();
         const double radius=form->RadiusM*q.Scale*100.;
         for(unsigned k=0;k<8;++k){
             const double a=double(k)*.7853981633974483;
             const FVector probe=center.ImpactPoint+frame.TransformVectorNoScale(rotation.RotateVector(FVector(radius*FMath::Cos(a),radius*FMath::Sin(a),0)));
-            FHitResult hit;if(!surface.LineTraceComponent(hit,probe+FVector(0,0,5),probe-FVector(0,0,5),params)||!hit.bBlockingHit||hit.GetComponent()!=&surface||hit.ImpactNormal.Z<.90||
-                FMath::Abs(hit.ImpactPoint.Z-probe.Z)>(form->ReliefM*q.Scale+.002)*100.)return false;
+            FHitResult hit;if(!surface.LineTraceComponent(hit,probe+FVector(0,0,5),probe-FVector(0,0,5),params))return reject(ESeatFailure::RimMiss);
+            if(diag)diag->Hit(hit);
+            if(hit.GetComponent()!=&surface)return reject(ESeatFailure::RimOwner);
+            if(hit.ImpactNormal.Z<.90)return reject(ESeatFailure::RimNormal);
+            if(FMath::Abs(hit.ImpactPoint.Z-probe.Z)>(form->ReliefM*q.Scale+.002)*100.)return reject(ESeatFailure::RimResidual);
         }
         result=FTransform(rotation,frame.InverseTransformPosition(center.ImpactPoint),FVector(q.Scale));return true;
     }
@@ -131,7 +150,7 @@ struct FOwner {
             if(w.Seat<w.Source.Items.size()){
                 const unsigned stop=std::min<unsigned>(unsigned(w.Source.Items.size()),w.Seat+SeatPerSlice);
                 for(;w.Seat<stop;++w.Seat){const auto& item=w.Source.Items[w.Seat];FTransform pos;
-                    if(!TracePose(surface,item,pos)){++w.Rejected;continue;}
+                    if(!TracePose(surface,item,pos,&w.Diagnostics)){++w.Rejected;continue;}
                     if(const auto* settled=Settled.Find(item.L.Id)){
                         const auto v=settled->GetLocation()*.01;const auto h=sample(v.X,v.Y);
                         if(GroundLife::DriftHabitat(h)&&Clear(v.X,v.Y,Verdant::Arbor::Litter::Find(item.L.Code)->RadiusM*item.L.Scale,w.Native.Blocked)){
@@ -152,6 +171,8 @@ struct FOwner {
             }
             for(auto& ptr:w.Native.Groups)if(auto* group=ptr.Get())group->SetVisibility(true);
             UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_DENSE_LITTER_TILE tile=%d,%d eligible_cells=%u requested=%u planned=%d rejected=%u actual=%u source_projected_m2=%.6f full_source_triangles=%u ids=%016llx actual_seats=1 nonblocking=1 release=0"),PendingKey.X,PendingKey.Y,w.Source.EligibleCells,w.Source.Requested,int32(w.Source.Items.size()),w.Rejected,w.Native.Count,w.Native.Area,w.Native.Triangles,w.Native.Digest);
+            const auto& reason=w.Diagnostics.Reasons;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_DENSE_LITTER_SEAT_DIAGNOSTIC tile=%d,%d planned=%d rejected=%u form=%u owner=%u center_miss=%u center_owner=%u center_height=%u center_normal=%u rim_miss=%u rim_owner=%u rim_normal=%u rim_residual=%u direct_hits=%u direct_blocking=%u complex_query=%d pawn_block=%d"),PendingKey.X,PendingKey.Y,int32(w.Source.Items.size()),w.Rejected,reason[0],reason[1],reason[2],reason[3],reason[4],reason[5],reason[6],reason[7],reason[8],reason[9],w.Diagnostics.DirectHits,w.Diagnostics.DirectBlocking,int32(FCollisionQueryParams::DefaultQueryParam.bTraceComplex),int32(surface.IsQueryCollisionEnabled()&&surface.GetCollisionResponseToChannel(ECC_Pawn)==ECR_Block));
             Tiles.Add(PendingKey,MoveTemp(w.Native));Work.Reset();++ActualBuilds;return true;
         }
         for(int ring=0;ring<=2;++ring)for(int dy=-ring;dy<=ring;++dy)for(int dx=-ring;dx<=ring;++dx){

@@ -29,6 +29,13 @@ class Source(unittest.TestCase):
   scope=r[r.index("if(DenseLitterScope)"):r.index("FString WholeFloorValue;")]
   self.assertIn('TEXT("StudioHanamiYoshinoBCTrial")',scope);self.assertIn('TEXT("StudioOpenFieldOnly")',scope)
   self.assertIn('!seat.Component.IsValid()||!seat.Component->IsRegistered()',p)
-  self.assertIn('!center.bBlockingHit||center.GetComponent()!=&surface',p)
-  self.assertIn('!hit.bBlockingHit||hit.GetComponent()!=&surface',p)
+  for token in ('IsRegistered()','IsQueryCollisionEnabled()','GetCollisionResponseToChannel(ECC_Pawn)!=ECR_Block','FCollisionQueryParams::DefaultQueryParam','center.GetComponent()!=&surface','hit.GetComponent()!=&surface','center.ImpactPoint.Z-world.Z)>1.5','center.ImpactNormal.Z<.90','hit.ImpactNormal.Z<.90','form->ReliefM*q.Scale+.002','k<8','DirectBlocking+=unsigned(hit.bBlockingHit)','STUDIO_HANAMI_DENSE_LITTER_SEAT_DIAGNOSTIC'):
+   self.assertIn(token,p)
+  self.assertNotIn('!center.bBlockingHit',p);self.assertNotIn('!hit.bBlockingHit',p)
+  trace=p[p.index('static bool TracePose'):p.index('void Drop(')]
+  self.assertIn('world+FVector(0,0,12),world-FVector(0,0,12)',trace)
+  self.assertIn('probe+FVector(0,0,5),probe-FVector(0,0,5)',trace)
+  self.assertEqual(trace.count('LineTraceComponent('),2)
+  self.assertIn('TracePose(surface,item,pos,&w.Diagnostics)',p)
+  self.assertIn('Surface->SetCollisionProfileName(TEXT("BlockAll"))',self.read('StudioWorld.cpp'))
 if __name__=="__main__":unittest.main()
