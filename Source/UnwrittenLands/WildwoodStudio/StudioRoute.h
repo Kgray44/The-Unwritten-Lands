@@ -158,6 +158,14 @@ inline bool HanamiUnderstoryGuildsScope(){
     return false;
 #endif
 }
+inline bool HanamiBeachRoseScope(){
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    const TCHAR* Args=FCommandLine::Get();FString Invalid,Dir;
+    return !HanamiAttendedPreviewRequested()&&FApp::IsUnattended()&&FParse::Param(Args,TEXT("StudioHanamiBeachRoseTrial"))&&!FParse::Value(Args,TEXT("StudioHanamiBeachRoseTrial="),Invalid)&&HanamiSpringHabitatV8Scope()&&FParse::Value(Args,TEXT("UserDir="),Dir)&&FPaths::GetCleanFilename(Dir).Contains(TEXT("-BeachRose-"),ESearchCase::CaseSensitive);
+#else
+    return false;
+#endif
+}
 inline bool ProjectEnabled(const UWorld* World)
 {
     const TCHAR* Args=FCommandLine::Get();FString Dir;
@@ -166,6 +174,7 @@ inline bool ProjectEnabled(const UWorld* World)
     FString RiverValue;if((RiverRockDryRequested()||FParse::Value(Args,TEXT("StudioRiverRockDryTrial="),RiverValue))&&!RiverRockDryCommandScope())return false;
     FString AttendedValue;if(FParse::Value(Args,TEXT("StudioHanamiAttendedPreview="),AttendedValue)||(HanamiAttendedPreviewRequested()&&!HanamiAttendedPreviewCommandScope()))return false;
     FString IndyValue;if(FParse::Value(Args,TEXT("StudioHanamiIndyAdultTrial="),IndyValue)||(HanamiIndyAdultRequested()&&(!HanamiYoshinoCommandScope()||!HanamiMappedV7Requested()||!FParse::Param(Args,TEXT("StudioHanamiNaturalPassageTrial")))))return false;
+    FString RoseValue;if(FParse::Value(Args,TEXT("StudioHanamiBeachRoseTrial="),RoseValue)||(FParse::Param(Args,TEXT("StudioHanamiBeachRoseTrial"))&&!HanamiBeachRoseScope()))return false;
     FString CResearchValue;if(FParse::Value(Args,TEXT("StudioHanamiThe8CResearch="),CResearchValue)||(FParse::Param(Args,TEXT("StudioHanamiThe8CResearch"))&&!HanamiThe8CResearchScope()))return false;
     FString EcotoneValue;if(FParse::Value(Args,TEXT("StudioHanamiMeadowEcotone="),EcotoneValue)||(FParse::Param(Args,TEXT("StudioHanamiMeadowEcotone"))&&!HanamiMeadowEcotoneScope()))return false;
     FString IrregularValue;if(FParse::Value(Args,TEXT("StudioHanamiMeadowIrregular="),IrregularValue)||(FParse::Param(Args,TEXT("StudioHanamiMeadowIrregular"))&&!HanamiMeadowIrregularScope()))return false;

@@ -20,6 +20,12 @@
 #include "PrimitiveSceneProxy.h"
 #include "RHI.h"
 #include "StudioRoute.h"
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT && __has_include("StudioHanamiBeachRosePrivate.h")
+#include "StudioHanamiBeachRosePrivate.h"
+#define STUDIO_BEACH_ROSE_PIN 1
+#else
+#define STUDIO_BEACH_ROSE_PIN 0
+#endif
 #include "StudioLeafTintEndpoint.h"
 #include "Materials/Material.h"
 #include "Materials/MaterialInstanceDynamic.h"
@@ -210,6 +216,8 @@ const TCHAR* SourcePackage(Role K,unsigned VariantIndex)
     if(const auto* S=GroundSpec(K,VariantIndex))return S->Package;
     switch(K){
     case Role::Spruce:return Sources::Spruce[VariantIndex];case Role::Aspen:return Sources::Aspen[VariantIndex];case Role::OakCohort:return Sources::OakCohort;case Role::Yoshino:return VariantIndex==0?Sources::Yoshino:VariantIndex==IndyAdultYoshinoVariant?TEXT("/Game/CherryBlossomTrees/Meshes/Trees/SK_Cherry_A_Blossom"):nullptr;
+    case Role::BeachRose:{
+        constexpr const TCHAR* Rose[]={TEXT("/Game/Megaplant_Library/Shrub_Beach_Rose/Shrub_Beach_Rose_01/SK_Beach_Rose_01_A"),TEXT("/Game/Megaplant_Library/Shrub_Beach_Rose/Shrub_Beach_Rose_01/SK_Beach_Rose_01_B"),TEXT("/Game/Megaplant_Library/Shrub_Beach_Rose/Shrub_Beach_Rose_01/SK_Beach_Rose_01_C"),TEXT("/Game/Megaplant_Library/Shrub_Beach_Rose/Shrub_Beach_Rose_01/SK_Beach_Rose_01_D")};return VariantIndex<UE_ARRAY_COUNT(Rose)?Rose[VariantIndex]:nullptr;}
     case Role::SpruceYoung:return Sources::SpruceSapling[VariantIndex];case Role::AspenYoung:return Sources::AspenYoung[VariantIndex];case Role::AlderYoung:return Sources::AlderYoung[VariantIndex];
     case Role::Fern:return Sources::Fern[VariantIndex];case Role::Grass:return Sources::Grass[VariantIndex];case Role::Flower:return Sources::Flower[VariantIndex];
     case Role::Moss:return Sources::Moss[VariantIndex];case Role::Stone:return Sources::Stone[VariantIndex];case Role::Root:return Sources::Roots[VariantIndex];
@@ -446,6 +454,51 @@ static bool AdmitIndyAdult(CrownMetrics& Measured,FString& Error,FStudioWindMode
     (void)Measured;(void)Wind;Error=TEXT("No exact private Indy adult independent approval header");return false;
 #endif
 }
+// No public approval and no inferred geometry from file names/reference
+// bounds. The future private header is issued only after the actual isolated
+// assembled physical/root/optical/motion receipt, exact 56-package closure,
+// reviewed transfer and individual variant approvals. Shared tree provider is
+// the only dynamic wind mechanism; no clone of owner weather or pigment.
+static bool AdmitBeachRose(CrownMetrics& Measured,FString& Error,FStudioWindModeLease& Wind)
+{
+    if(!FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiBeachRoseTrial")))return true;
+#if STUDIO_BEACH_ROSE_PIN
+    using namespace BeachRosePrivate;
+    static_assert(UE_ARRAY_COUNT(Approved)==HanamiBeachRose::Forms&&UE_ARRAY_COUNT(Optical)==HanamiBeachRose::Forms&&UE_ARRAY_COUNT(BranchMotion)==HanamiBeachRose::Forms&&UE_ARRAY_COUNT(AssembledRootFit)==HanamiBeachRose::Forms&&UE_ARRAY_COUNT(MinCm)==HanamiBeachRose::Forms&&UE_ARRAY_COUNT(MaxCm)==HanamiBeachRose::Forms&&UE_ARRAY_COUNT(RootCm)==HanamiBeachRose::Forms&&UE_ARRAY_COUNT(RootRadiusM)==HanamiBeachRose::Forms&&UE_ARRAY_COUNT(SeatRadiusM)==HanamiBeachRose::Forms&&UE_ARRAY_COUNT(EmbedM)==HanamiBeachRose::Forms);
+    FString Dir;if(!HanamiBeachRoseScope()||!Measured.CC0Production||!Measured.Yoshino||!FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir)||UE_ARRAY_COUNT(ContentFiles)!=56||UE_ARRAY_COUNT(ContentSHA1)!=56){Error=TEXT("Exact Beach Rose private scope/closure required");return false;}
+    const auto Match=[](const FString& File,const TCHAR* Expected){TArray<uint8> Bytes;if(!Expected||FCString::Strlen(Expected)!=40||!FFileHelper::LoadFileToArray(Bytes,*File)||Bytes.IsEmpty())return false;uint8 Digest[20];FSHA1::HashBuffer(Bytes.GetData(),Bytes.Num(),Digest);return BytesToHex(Digest,20).Equals(Expected,ESearchCase::IgnoreCase);};
+    if(!Match(Dir/TEXT("StudioHanamiBeachRoseReceipt.json"),ReceiptSHA1)){Error=TEXT("Exact Beach Rose private reviewed receipt required");return false;}
+    TSet<FString> Seen;for(int32 I=0;I<UE_ARRAY_COUNT(ContentFiles);++I){const FString File=ContentFiles[I];
+        if((!File.StartsWith(TEXT("Content/Megaplant_Library/Shrub_Beach_Rose/"))&&!File.StartsWith(TEXT("Content/Megaplant_Library/RuntimeMaterials/")))||File.Contains(TEXT(".."))||Seen.Contains(File)||!Match(FPaths::Combine(FPaths::ProjectDir(),File),ContentSHA1[I])){Error=TEXT("Beach Rose exact private source dependency differs");return false;}Seen.Add(File);}
+    unsigned Accepted=0;
+    for(unsigned V=0;V<HanamiBeachRose::Forms;++V){
+        if(!Approved[V])continue; // never use a held variant or substitute another species
+        Error=FString::Printf(TEXT("Exact Beach Rose native form %u eligibility/readback failed"),V);
+        if(!Optical[V]||!BranchMotion[V]||!AssembledRootFit[V]){Error=TEXT("Beach Rose individual source gate not complete");return false;}
+        auto* Mesh=Resolve<USkeletalMesh>(SourcePackage(Role::BeachRose,V));
+        if(!EnsureSkinReady(Mesh,Role::BeachRose,V,Error)||!Mesh->IsNaniteAssembly()||!Mesh->HasCachedNaniteAssemblyReferences()||Mesh->HasAnyDependenciesCompiling()||!Mesh->GetSkeleton())return false;
+        auto* Meta=const_cast<UDynamicWindSkeletalData*>(Mesh->GetAssetUserData<UDynamicWindSkeletalData>());const auto& Ref=Mesh->GetRefSkeleton();const int32 Bones=int32(HanamiBeachRose::NativeBones[V]);
+        if(!Meta||!Meta->bIsEnabled||Meta->GetOuter()!=Mesh||Ref.GetRawBoneNum()!=Bones||Meta->SimulationGroups.Num()!=3)return false;
+        TArray<int32> Children;Children.Init(0,Bones);for(int32 I=1;I<Bones;++I){const int32 Parent=Ref.GetParentIndex(I);if(Parent<0||Parent>=I)return false;++Children[Parent];}
+        int32 Branches=0,Trunks=0;for(int32 N:Children)Branches+=N>1?1:0;for(const auto& G:Meta->SimulationGroups)Trunks+=G.bIsTrunkGroup?1:0;
+        if(Branches!=int32(HanamiBeachRose::NativeBranchParents[V])||Trunks!=1)return false;
+        if(Meta->MeshBoneData.Num()!=Bones&&!Meta->IsCompiling())Meta->RegenerateMeshBoneDataIfNeeded();if(Meta->IsCompiling()&&!FinishDynamicWindMetadata(*Meta,Error))return false;
+        const auto* Data=Mesh->GetResourceForRendering();if(Meta->IsCompiling()||Meta->MeshBoneData.Num()!=Bones||!Data||!Data->HasValidNaniteData()||!Data->NaniteResourcesPtr)return false;
+        const auto& Actual=Data->NaniteResourcesPtr->MeshBounds;const FBox B(FVector(Actual.Origin)-FVector(Actual.BoxExtent),FVector(Actual.Origin)+FVector(Actual.BoxExtent)),Extended=Mesh->GetBounds().GetBox();
+        if(!B.IsValid||!Extended.Min.Equals(B.Min,.01)||!Extended.Max.Equals(B.Max,.01)||!B.Min.Equals(MinCm[V],.2)||!B.Max.Equals(MaxCm[V],.2)||!RootCm[V].Equals(FVector(0.,0.,B.Min.Z),1.))return false;
+        const auto& Mats=Mesh->GetMaterials();if(Mats.Num()!=2||!Mats[0].MaterialInterface||!Mats[1].MaterialInterface||Mats[0].MaterialInterface->GetPathName()!=TEXT("/Game/Megaplant_Library/Shrub_Beach_Rose/Materials/MI_Beach_Rose_01_Bark.MI_Beach_Rose_01_Bark")||Mats[1].MaterialInterface->GetPathName()!=TEXT("/Game/Megaplant_Library/Shrub_Beach_Rose/Materials/MI_Beach_Rose_01_Foliage.MI_Beach_Rose_01_Foliage"))return false;
+        HanamiMaterialEvidence::FSurface Bark,Foliage;
+        if(!HanamiMaterialEvidence::ReadRuntimeSurface(Mats[0].MaterialInterface.Get(),Bark)||!HanamiMaterialEvidence::ReadRuntimeSurface(Mats[1].MaterialInterface.Get(),Foliage)||Bark.ParentPath!=BarkParent||Foliage.ParentPath!=FoliageParent||Bark.Blend!=BarkBlend||Foliage.Blend!=FoliageBlend||Bark.TwoSided!=BarkTwoSided||Foliage.TwoSided!=FoliageTwoSided)return false;
+        HanamiBeachRose::Form F{true,B.Min.X*.01,B.Max.X*.01,B.Min.Y*.01,B.Max.Y*.01,B.Min.Z*.01,B.Max.Z*.01,RootRadiusM[V],SeatRadiusM[V],EmbedM[V]};
+        if(!F.Valid()||!Wind.AdmitAsset(*Mesh,Error))return false;
+        const FVector D=B.GetSize();Measured.Scans[unsigned(Role::BeachRose)][V]={D.X*.01,D.Y*.01,D.Z*.01};Measured.BeachRoseForms[V]=F;++Accepted;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_BEACH_ROSE_SOURCE variant=%u source=%s width=%.6f depth=%.6f height=%.6f bones=%d branches=%d assembled_root=1 exact_original_materials=1 private_optics=1 shared_wind=1 native_scale=1 root_radius_m=%.6f seat_radius_m=%.6f embed_m=%.6f receipt_sha1=%s"),V,*Mesh->GetPathName(),D.X*.01,D.Y*.01,D.Z*.01,Bones,Branches,F.RootRadius,F.SeatRadius,F.Embed,ReceiptSHA1);
+    }
+    Measured.BeachRoseTrial=Accepted>0;if(!Measured.BeachRoseTrial)Error=TEXT("No individually approved Beach Rose form");else Error.Reset();return Measured.BeachRoseTrial;
+#else
+    (void)Measured;(void)Wind;Error=TEXT("No private actual Beach Rose assembled physical/optical/motion approval header");return false;
+#endif
+}
 static bool AdmitHanamiCResearch(FString& Error){
     if(!FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiThe8CResearch")))return true;
 #if STUDIO_HANAMI_C_RESEARCH_PIN
@@ -516,7 +569,7 @@ bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error,FStudioWindModeLease& 
     // and projected coverage. Existing material/Nanite admission unchanged.
     for(unsigned R=0;R<unsigned(Role::Count);++R)
     {
-        const Role K=Role(R);if(Mature(K)||(Young(K)&&!StaticYoung(K))||(CC0(K)&&!CC0Enabled())||(GroundAccent(K)&&!GroundArtRequested()))continue;
+        const Role K=Role(R);if(K==Role::BeachRose||Mature(K)||(Young(K)&&!StaticYoung(K))||(CC0(K)&&!CC0Enabled())||(GroundAccent(K)&&!GroundArtRequested()))continue;
         for(unsigned V=0;V<Variants(K);++V)
         {
             auto* Mesh=Resolve<UStaticMesh>(SourcePackage(K,V));
@@ -584,7 +637,7 @@ bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error,FStudioWindModeLease& 
 #endif
     }
     Measured.FernNaturalScale=FernTrial;
-    Measured.SlopePockets=Measured.CC0Production&&FParse::Param(FCommandLine::Get(),TEXT("StudioSlopePockets"));if(!AdmitYoshino(Measured,Error,Wind)||!AdmitIndyAdult(Measured,Error,Wind))return false;
+    Measured.SlopePockets=Measured.CC0Production&&FParse::Param(FCommandLine::Get(),TEXT("StudioSlopePockets"));if(!AdmitYoshino(Measured,Error,Wind)||!AdmitIndyAdult(Measured,Error,Wind)||!AdmitBeachRose(Measured,Error,Wind))return false;
     if(!AdmitOakCohort(Measured,Error,Wind)||!YoungGrowthNative::Admit(Wind,Error))return false;Out=Measured;return true;
 }
 #if UE_BUILD_DEVELOPMENT
@@ -593,7 +646,7 @@ bool VerifyPrivateCookedPalette(FString& Error)
     // Explicit disposable packaged route, not ordinary gameplay or editor authoring.
     // Every advertised source must be independently loadable from the cooked game.
     for(unsigned R=0;R<unsigned(Role::Count);++R){
-        const auto K=Role(R);if((CC0(K)&&!CC0Enabled())||GroundAccent(K)||K==Role::OakCohort||K==Role::Yoshino)continue;
+        const auto K=Role(R);if((CC0(K)&&!CC0Enabled())||GroundAccent(K)||K==Role::OakCohort||K==Role::Yoshino||K==Role::BeachRose)continue;
         for(unsigned V=0;V<Variants(K);++V){
             const TCHAR* Path=SourcePackage(K,V);bool Valid=false;
             if(Mature(K)||(Young(K)&&!StaticYoung(K)))Valid=EnsureSkinReady(Resolve<USkeletalMesh>(Path),K,V,Error);
@@ -835,6 +888,11 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                 if(!TerrainSurface->LineTraceComponent(Rim,Around+FVector(0,0,200.),Around-FVector(0,0,200.),FCollisionQueryParams::DefaultQueryParam)||Rim.ImpactNormal.Z<.96||FMath::Abs(Rim.ImpactPoint.Z-Hit.ImpactPoint.Z)>11.)return false;}
         }
 
+        if(P.Kind==Role::BeachRose){
+            if(!HanamiBeachRoseScope()||P.Scale!=1.||P.Interaction!=Contact::Rooted||P.BeachRoseSeatRadiusM<=0.||P.BeachRoseSeatRadiusM>.30||N.Z<.95||Delta>1.5)return false;
+            for(unsigned Q=0;Q<8;++Q){const double A=Q*Pi/4.,R=100.*P.BeachRoseSeatRadiusM;const FVector Around=Frame.TransformPosition(FVector(Predicted.X+R*std::cos(A),Predicted.Y+R*std::sin(A),Predicted.Z));FHitResult Rim;
+                if(!TerrainSurface->LineTraceComponent(Rim,Around+FVector(0,0,100.),Around-FVector(0,0,100.),FCollisionQueryParams::DefaultQueryParam)||!Rim.bBlockingHit||Rim.GetComponent()!=TerrainSurface||Rim.ImpactNormal.Z<.95||FMath::Abs(Rim.ImpactPoint.Z-Hit.ImpactPoint.Z)>2.5)return false;}
+        }
         Out.MaxSeatDeltaCm=FMath::Max(Out.MaxSeatDeltaCm,Delta);P.Z=Local.Z*.01-P.EmbedM;P.NX=N.X;P.NY=N.Y;P.NZ=N.Z;return true;
     };
     // Index by exact mesh variant and collision class. Material-only variants
@@ -865,7 +923,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
     };
     for(uint32 Key:Keys)
     {
-        const auto& Group=Groups.FindChecked(Key);const bool Alder=StaticYoung(Group.Kind);const bool Tree=Mature(Group.Kind)||(Young(Group.Kind)&&!Alder);
+        const auto& Group=Groups.FindChecked(Key);const bool Alder=StaticYoung(Group.Kind);const bool Rose=Group.Kind==Role::BeachRose;const bool Tree=Rose||Mature(Group.Kind)||(Young(Group.Kind)&&!Alder);
         const TCHAR* Package=Group.The8C?TEXT("/Game/CherryBlossom/Meshs/Plants/Grass/SM_grass_C"):SourcePackage(Group.Kind,Group.Variant);TArray<FTransform> Poses;Poses.Reserve(Group.Items.Num());
         if(Tree)
         {
@@ -876,10 +934,10 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
             if(!Verdant::Lantern::HasDynamicWind(Owner.GetWorld()))return Fail(TEXT("Native Studio DynamicWind subsystem unavailable"));
             const FBox Bounds=Art->GetBounds().GetBox();if(!Bounds.IsValid||Bounds.GetSize().Z<=0.)return Fail(TEXT("Invalid tree bounds"));
             auto* Batch=NewObject<UInstancedSkinnedMeshComponent>(&Owner,NAME_None,RF_Transient|RF_DuplicateTransient);Attach(Batch);
-            Batch->ComponentTags.Add(TEXT("StudioNativeTree"));Batch->SetSkinnedAssetAndUpdate(Art);Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);Batch->SetCanEverAffectNavigation(false);
-            if(!(Group.Kind==Role::Yoshino&&Group.Variant==IndyAdultYoshinoVariant)&&!Wind.ApplyLeafTint(*Owner.GetWorld(),*Art,*Batch,Readiness))return Fail(Readiness);
+            Batch->ComponentTags.Add(Rose?TEXT("StudioNativeFloweringShrub"):TEXT("StudioNativeTree"));Batch->SetSkinnedAssetAndUpdate(Art);Batch->SetCollisionEnabled(ECollisionEnabled::NoCollision);Batch->SetCanEverAffectNavigation(false);
+            if(!Rose&&!(Group.Kind==Role::Yoshino&&Group.Variant==IndyAdultYoshinoVariant)&&!Wind.ApplyLeafTint(*Owner.GetWorld(),*Art,*Batch,Readiness))return Fail(Readiness);
             Batch->SetGenerateOverlapEvents(false);Batch->SetCastShadow(true);Batch->SetEvaluateWorldPositionOffset(true);
-            Batch->SetCullDistances(17000,23000);
+            Batch->SetCullDistances(Rose?11600:17000,Rose?14500:23000);
             // The renderer batches by (asset unique ID, provider unique ID),
             // not provider class. Creating a UObject per tile duplicates the
             // full raw skeleton * eight poses * current/previous allocation.
@@ -912,6 +970,14 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                     FSeatedItem Item;Item.Id=P.Id;Item.AssemblyId=P.AssemblyId;Item.Kind=P.Kind;Item.Variant=P.Variant;Item.Component=Batch;Item.SkinId=Ids[I];
                     Item.SourceHeel=FVector(0,0,Bounds.Min.Z);Item.InitialHeelWorld=Batch->GetComponentTransform().TransformPosition(Actual.TransformPosition(Item.SourceHeel));Item.EmbedCm=P.EmbedM*100.;
                     Out.SeatedItems.Add(MoveTemp(Item));
+                }
+                if(Rose){
+                    if(P.Scale!=1.||P.OriginalVisualRole!=Role::ShrubMiddle||P.Interaction!=Contact::Rooted||Batch->GetCollisionEnabled()!=ECollisionEnabled::NoCollision||Batch->CanEverAffectNavigation()||Batch->GetGenerateOverlapEvents())return Fail(TEXT("Beach Rose original rooted native-scale visual role differs"));
+                    const FVector Heel=Batch->GetComponentTransform().TransformPosition(Actual.TransformPosition(FVector(0,0,Bounds.Min.Z)));FHitResult Ground;
+                    if(!TerrainSurface->LineTraceComponent(Ground,Heel+FVector(0,0,100.),Heel-FVector(0,0,100.),FCollisionQueryParams::DefaultQueryParam)||!Ground.bBlockingHit||Ground.GetComponent()!=TerrainSurface||FMath::Abs(Heel.Z-Ground.ImpactPoint.Z+P.EmbedM*100.)>1.)return Fail(TEXT("Actual Beach Rose native root contact differs"));
+                    ++Out.RootedGroundInstances;if(P.Group==Assembly::ShadeUnderstory){++ActualShadeUnderstory;++ActualShadeRoles[1];}
+                    UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_BEACH_ROSE_INSTANCE tile=%d,%d id=%016llx source=%s variant=%u original_variant=%u xy_m=%.6f,%.6f native_scale=1 original_root_id=1 actual_pose=1 actual_root=1 root_ring=8 shared_provider=1 native_collision=0 nav=0"),Plan.X,Plan.Y,static_cast<unsigned long long>(P.Id),*Art->GetPathName(),P.Variant,P.OriginalVisualVariant,P.X,P.Y);
+                    continue;
                 }
                 if(P.Interaction!=Contact::Trunk)continue;
                 const double Height=Bounds.GetSize().Z*Poses[I].GetScale3D().Z;
@@ -1193,7 +1259,7 @@ bool ReadNearestSeat(const FNativeTile& Tile,UPrimitiveComponent& Surface,const 
         if(auto* Skin=Cast<UInstancedSkinnedMeshComponent>(Owner))
         {
             if(!Item.SkinId.IsValid()||!Skin->GetInstanceTransform(Item.SkinId,Actual,true)||!Skin->GetSkinnedAsset())continue;
-            Source=Skin->GetSkinnedAsset()->GetPathName();Query=Skin->IsQueryCollisionEnabled();WPO=Skin->bEvaluateWorldPositionOffset;
+            Source=Skin->GetSkinnedAsset()->GetPathName();Query=Skin->IsQueryCollisionEnabled();WPO=Skin->bEvaluateWorldPositionOffset;RootedTag=Item.Kind==Role::BeachRose&&Skin->ComponentHasTag(TEXT("StudioNativeFloweringShrub"));
         }
         else if(auto* HISM=Cast<UHierarchicalInstancedStaticMeshComponent>(Owner))
         {
@@ -1231,7 +1297,7 @@ void LogNativeResidency(AActor& Owner,const FString& Stage)
     TInlineComponentArray<UInstancedSkinnedMeshComponent*> Batches(&Owner);
     for(auto* Batch:Batches)
     {
-        if(!IsValid(Batch)||!Batch->IsRegistered()||!Batch->ComponentHasTag(TEXT("StudioNativeTree")))continue;
+        if(!IsValid(Batch)||!Batch->IsRegistered()||(!Batch->ComponentHasTag(TEXT("StudioNativeTree"))&&!Batch->ComponentHasTag(TEXT("StudioNativeFloweringShrub"))))continue;
         auto* Skin=Cast<USkeletalMesh>(Batch->GetSkinnedAsset());
         if(!Skin||Skin->IsCompiling())continue;
         const auto* Data=Skin->GetResourceForRendering();
@@ -1293,8 +1359,8 @@ void RequestStudioVisualReadiness(AActor& Owner,const FVector& Eye,const FVector
     const bool ValidEye=!Eye.ContainsNaN()&&!Aim.ContainsNaN()&&!Aim.IsNearlyZero();
     TInlineComponentArray<UInstancedSkinnedMeshComponent*> Batches(&Owner);
     for(auto* Batch:Batches){
-        if(!IsValid(Batch)||!Batch->IsRegistered()||!Batch->ComponentHasTag(TEXT("StudioNativeTree")))continue;
-        ++RegisteredTrees;
+        if(!IsValid(Batch)||!Batch->IsRegistered()||(!Batch->ComponentHasTag(TEXT("StudioNativeTree"))&&!Batch->ComponentHasTag(TEXT("StudioNativeFloweringShrub"))))continue;
+        RegisteredTrees+=Batch->ComponentHasTag(TEXT("StudioNativeTree"))?1:0;
         const FVector Offset=Batch->Bounds.Origin-Eye;const double Distance=Offset.Size();
         if(Attended){
             const FBox Box=Batch->Bounds.GetBox();
@@ -1405,7 +1471,15 @@ bool FStudioWindModeLease::AdmitAsset(USkeletalMesh& Mesh,FString& Error)
 }
 UTransformProviderData* FStudioWindModeLease::ProviderFor(UWorld& World,const USkeletalMesh& Mesh) const
 {
-    if(!IsInGameThread()||OwnerWorld.Get()!=&World||!Prior.IsSet()||Assets.Num()!=((HanamiIndyAdultRequested()?10:(OakCohortCommandScope()||HanamiYoshinoCommandScope())?9:8)+YoungGrowthNative::AssetCount()))return nullptr;
+    int32 Expected=HanamiIndyAdultRequested()?10:(OakCohortCommandScope()||HanamiYoshinoCommandScope())?9:8;
+    if(HanamiBeachRoseScope()){
+#if STUDIO_BEACH_ROSE_PIN
+        for(bool Approved:BeachRosePrivate::Approved)Expected+=Approved?1:0;
+#else
+        return nullptr;
+#endif
+    }
+    if(!IsInGameThread()||OwnerWorld.Get()!=&World||!Prior.IsSet()||Assets.Num()!=Expected+YoungGrowthNative::AssetCount())return nullptr;
     const auto* Exact=Assets.Find(Mesh.GetUniqueID());auto* Provider=Cast<UTransformProviderData>(SharedProvider.Get());
     const auto* Mode=IConsoleManager::Get().FindConsoleVariable(TEXT("DynamicWind.Mode"));
     if(!Exact||Exact->Get()!=&Mesh||!Provider||!Mode||Mode->GetInt()!=0||!Provider->UsesSkeletonBatching()||!Provider->IsEnabled()||

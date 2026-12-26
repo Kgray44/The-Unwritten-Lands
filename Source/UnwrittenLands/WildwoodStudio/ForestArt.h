@@ -13,6 +13,7 @@
 #include "FernNaturalSelection.h"
 #include "GroundArtCandidate.h"
 #include "HanamiSpringFloor.h"
+#include "HanamiBeachRosePopulation.h"
 #include "HanamiSpringHabitatV8.h"
 #include "HanamiMeadowV9.h"
 #include "HanamiMeadowIrregular.h"
@@ -27,7 +28,7 @@ using Verdant::Lantern::Rules::Unit;
 inline constexpr double TileM=16., PatchStepM=4.5, CanopyStepM=6.2, Pi=3.141592653589793;
 inline constexpr unsigned TileBudget=320, CanopyBudget=12;
 inline constexpr unsigned IndyAdultYoshinoVariant=4; // reserve B-D ordinals for the distinct independently qualified Yoshino family
-enum class Role:unsigned char { Spruce,Aspen,SpruceYoung,AspenYoung,Fern,Grass,Flower,Moss,Stone,Root,Deadwood,Stump,Cliff,AlderYoung,ShrubMiddle,ShrubFringe,Nettle,LivingMoss,ScanDeadfall,ScanRoot,GroundBranch,GroundTuft,GroundCelandine,OakCohort,Yoshino,Count };
+enum class Role:unsigned char { Spruce,Aspen,SpruceYoung,AspenYoung,Fern,Grass,Flower,Moss,Stone,Root,Deadwood,Stump,Cliff,AlderYoung,ShrubMiddle,ShrubFringe,Nettle,LivingMoss,ScanDeadfall,ScanRoot,GroundBranch,GroundTuft,GroundCelandine,OakCohort,Yoshino,BeachRose,Count };
 enum class Assembly:unsigned char { Canopy,FernBed,Deadfall,Regrowth,RockRidge,EdgeMeadow,GroundMass,TrunkGrove,GapSuccession,LargeDeadfall,RiverShelf,RockCompanion,CC0Visual,Midstory,Bedrock,Scree,GroundAccent,GrassSward,ShadeUnderstory,ShadeCoverage };
 enum class Contact:unsigned char { None,Rooted,Trunk,Obstacle };
 enum class GeologyBand:unsigned char { None,Outcrop,SteepOutcrop,Shoulder,Companion,Scree };
@@ -68,6 +69,7 @@ struct Placement
     double OakProxyRadiusM=0.,OakProxyHalfHeightM=0.; // only exact native reviewed wood profile
     double YoshinoProxyRadiusM=0.,YoshinoProxyHalfHeightM=0.;
     bool The8CResearch=false; // same V9 child root identity, exact one source visual research
+    double BeachRoseSeatRadiusM=0.;
     bool operator==(const Placement&)const=default;
 };
 // Measured native horizontal source extents (geometric mean of X/Y, metres).
@@ -95,6 +97,7 @@ struct CrownMetrics
     bool ShadeCoverage=false; // independent bounded near presentation plan only
     bool ShadeUnderstory=false; // isolated native visual trial, never default
     bool HanamiSpringHabitatV8=false; // private V7 mapped ground composition only
+    bool BeachRoseTrial=false;std::array<HanamiBeachRose::Form,HanamiBeachRose::Forms> BeachRoseForms{};
     bool HanamiUnderstoryGuilds=false; // isolated role-specific understory; never ordinary
     bool HanamiThe8CResearch=false; // isolated exact static+directional source, no calibrated SI
     bool HanamiMeadowEcotone=false; // private successor of irregular meadow only
@@ -141,6 +144,7 @@ struct TilePlan
     unsigned GeologySampled=0,GeologyHabitat=0,GeologyRollRejected=0,GeologyFitRejected=0,GeologyClearanceRejected=0;
     unsigned GrassSwardTier=0,GrassSwardTarget=0,GrassSwardRequested=0,GrassSwardAccepted=0,GrassSwardParents=0;double GrassSwardAreaM2=0.,GrassSwardEnvelopeM2=0.;
     unsigned HanamiV9Patches=0,HanamiV9ReachedEnvelopeGoal=0,HanamiV9CResearch=0;
+    unsigned BeachRoseCount=0;std::array<unsigned,HanamiBeachRose::Forms> BeachRoseVariants{};
     unsigned MossColonyRequested=0,MossColonyAccepted=0,MossColonyRejected=0;
     unsigned ShadeUnderstoryRequested=0,ShadeUnderstoryAccepted=0;std::array<unsigned,4> ShadeUnderstoryRoles{};double ShadeUnderstoryEnvelopeM2=0.;
     std::vector<Placement> ShadePresentation;
@@ -180,7 +184,7 @@ constexpr bool GroundAccent(Role k){return k>=Role::GroundBranch&&k<=Role::Groun
 constexpr bool GroundAccentLiving(Role k){return k==Role::GroundTuft||k==Role::GroundCelandine;}
 constexpr bool Rooted(Role k){return GroundAccentLiving(k)|| k==Role::Fern||k==Role::Grass||k==Role::Flower||CC0Living(k);}
 constexpr bool Ecological(Assembly a){return a==Assembly::Bedrock||a==Assembly::Scree||a==Assembly::Midstory||a==Assembly::TrunkGrove||a==Assembly::GapSuccession||a==Assembly::LargeDeadfall||a==Assembly::RiverShelf||a==Assembly::RockCompanion;}
-constexpr unsigned Variants(Role k){switch(k){case Role::Spruce:case Role::Aspen:return 3;case Role::SpruceYoung:case Role::AspenYoung:case Role::OakCohort:return 1;case Role::Yoshino:return 5;case Role::AlderYoung:return 3;case Role::ShrubMiddle:case Role::ShrubFringe:return 4;case Role::GroundBranch:return 3;case Role::GroundTuft:case Role::GroundCelandine:return 5;case Role::Nettle:return 6;case Role::LivingMoss:return 12;case Role::ScanDeadfall:case Role::ScanRoot:return 1;case Role::Fern:return 4;case Role::Grass:return 17;case Role::Flower:return 5;case Role::Moss:return 6;case Role::Root:return 2;case Role::Stone:case Role::Deadwood:case Role::Stump:case Role::Cliff:return 1;default:return 0;}}
+constexpr unsigned Variants(Role k){switch(k){case Role::Spruce:case Role::Aspen:return 3;case Role::SpruceYoung:case Role::AspenYoung:case Role::OakCohort:return 1;case Role::Yoshino:return 5;case Role::BeachRose:return HanamiBeachRose::Forms;case Role::AlderYoung:return 3;case Role::ShrubMiddle:case Role::ShrubFringe:return 4;case Role::GroundBranch:return 3;case Role::GroundTuft:case Role::GroundCelandine:return 5;case Role::Nettle:return 6;case Role::LivingMoss:return 12;case Role::ScanDeadfall:case Role::ScanRoot:return 1;case Role::Fern:return 4;case Role::Grass:return 17;case Role::Flower:return 5;case Role::Moss:return 6;case Role::Root:return 2;case Role::Stone:case Role::Deadwood:case Role::Stump:case Role::Cliff:return 1;default:return 0;}}
 constexpr unsigned Variant(Role k,std::uint64_t seed,bool interior)
 {
     if(k==Role::Fern){constexpr unsigned large[]={1,2},small[]={0,3};return interior?large[seed%2]:small[seed%2];}
@@ -813,7 +817,7 @@ inline bool BiomeAdmits(const Site& S,const Placement& P)
     case Role::SpruceYoung: W=B.Conifer*(.24+.76*(1.-B.Age));break;
     case Role::AspenYoung: W=B.Pioneer*(.24+.76*(1.-B.Age));break;
     case Role::AlderYoung: W=B.Wetwood*(.24+.76*(1.-B.Age));break;
-    case Role::ShrubMiddle: case Role::ShrubFringe: case Role::Nettle: W=B.Shrub;break;
+    case Role::ShrubMiddle: case Role::ShrubFringe: case Role::Nettle: case Role::BeachRose: W=B.Shrub;break;
     case Role::Fern: W=B.Fern;break;
     case Role::Grass: case Role::GroundTuft: W=B.Grass;break;
     case Role::Flower: case Role::GroundCelandine: W=B.Flower>=0.?B.Flower:B.Grass;break;
@@ -1020,6 +1024,37 @@ template<class Sampler> bool ReservedSignatureConflict(const Placement& P,const 
         if(HighIntent)return true;
     }
     return false;
+}
+// Apply only after the canonical shrub, grass and other rooted ecology plan
+// is settled. The selected blooming source replaces exactly one existing
+// near shrub visual and its already-reserved heel; no second scatter pass.
+template<class Sampler,class Clear> void ApplyBeachRose(TilePlan& Plan,std::uint64_t Seed,const Sampler& sample,const Clear& clear,const CrownMetrics& Metrics,const std::vector<Placement>& Crowns,const std::vector<Placement>& Midstory)
+{
+    namespace Rose=HanamiBeachRose;
+    if(!Metrics.BeachRoseTrial||!Metrics.HanamiSpringHabitatV8||!Metrics.Yoshino||!Metrics.CC0Production)return;
+    struct Candidate{std::size_t Index;Placement Item;double Rank;};std::vector<Candidate> Candidates;
+    for(std::size_t I=0;I<Plan.Items.size();++I){
+        const auto& Old=Plan.Items[I];if(Old.Kind!=Role::ShrubMiddle||Old.Interaction!=Contact::Rooted||Old.TargetLengthM!=0.||Old.OriginalVisualRole!=Role::Count||FarLayer(Old)||!Old.Id)continue;
+        const auto* Source=Metrics.Scan(Old.Kind,Old.Variant);if(!Source)continue;
+        const auto H=sample(Old.X,Old.Y);const double Light=GroundLightAt(Old.X,Old.Y,H,Metrics,Crowns,Midstory),Patch=Region(Old.X,Old.Y,6.2,Seed,0x42524f5345ull);
+        if(!Rose::Habitat(H,Light,Patch))continue;
+        const double Rank=Rose::Opportunity(Light,Patch);if(Unit(Old.Id^0x42524f534501ull)>.28+.60*Rank)continue;
+        // Stable variant permutation; unapproved variants never become an
+        // unrelated mesh. Only a genuinely fitted approved form can replace.
+        const unsigned Start=unsigned(Mix(Old.Id^0x42524f534502ull)%Rose::Forms);
+        for(unsigned Offset=0;Offset<Rose::Forms;++Offset){
+            const unsigned V=(Start+Offset)%Rose::Forms;const auto& F=Metrics.BeachRoseForms[V];
+            if(!Rose::Fits(F,Source->WidthM,Source->DepthM,Source->HeightM,Old.Scale,Old.HeelRadiusM))continue;
+            bool Dry=true;for(unsigned Q=0;Q<8;++Q){const double A=Q*Pi/4.;const auto B=sample(Old.X+F.SeatRadius*std::cos(A),Old.Y+F.SeatRadius*std::sin(A));
+                if(!Safe(B,.30,2.2)||B.Wet||B.Channel||B.WaterDepthM>.001||B.NormalZ<.95||std::abs(B.HeightM-H.HeightM)>.025){Dry=false;break;}}
+            if(!Dry)continue;
+            auto P=Old;P.Kind=Role::BeachRose;P.Variant=V;P.Scale=1.;P.Z=H.HeightM-F.Embed;P.EmbedM=F.Embed;P.BeachRoseSeatRadiusM=F.SeatRadius;
+            P.OriginalVisualRole=Old.Kind;P.OriginalVisualVariant=Old.Variant;P.OriginalVisualScale=Old.Scale;
+            if(!clear(P))continue;Candidates.push_back({I,P,Rank});break;
+        }
+    }
+    std::sort(Candidates.begin(),Candidates.end(),[](const Candidate& A,const Candidate& B){return A.Rank!=B.Rank?A.Rank>B.Rank:A.Item.Id<B.Item.Id;});
+    for(const auto& C:Candidates){if(Plan.BeachRoseCount>=Rose::PerNearTileCap)break;Plan.Items[C.Index]=C.Item;++Plan.BeachRoseCount;++Plan.BeachRoseVariants[C.Item.Variant];}
 }
 template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint64_t seed,int tx,int ty,const Sampler& sample,const Clear& clear={},const CrownMetrics* metrics=nullptr,bool denseGround=true,bool ecology=true,bool farOnly=false,bool mapped=false)
 {
@@ -1926,6 +1961,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
         else AppendGrassSward(plan,seed,sample,Accept,*metrics,crowns,midstory);
     }else if(denseGround&&ecology&&metrics&&metrics->ShadeUnderstory&&!farOnly)AppendShadeUnderstory(plan,seed,sample,Accept,*metrics,crowns,midstory);
     if(denseGround&&ecology&&metrics&&metrics->ShadeCoverage&&!farOnly)PlanShadeCoverage(plan,seed,sample,Accept,*metrics,crowns,midstory);
+    if(denseGround&&ecology&&metrics&&metrics->BeachRoseTrial&&!farOnly)ApplyBeachRose(plan,seed,sample,Accept,*metrics,crowns,midstory);
     std::sort(plan.Items.begin(),plan.Items.end(),[](const Placement& a,const Placement& b){return a.Id<b.Id;});
     return plan;
 }
