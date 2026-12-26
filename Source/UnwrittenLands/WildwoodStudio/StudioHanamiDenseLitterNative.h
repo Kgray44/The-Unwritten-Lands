@@ -6,6 +6,7 @@
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "StaticMeshResources.h"
+#include "HAL/IConsoleManager.h"
 #include "../Verdant/Zephyr/GroundContactUE.h"
 
 namespace WildwoodStudio::DenseLitter {
@@ -14,8 +15,8 @@ struct FOwner {
     using TileMap=TMap<FIntPoint,TUniquePtr<ForestArt::FNativeTile>>;
     using PaletteMap=TMap<unsigned,TStrongObjectPtr<UStaticMesh>>;
     using LitterMap=TMap<FIntPoint,TArray<TWeakObjectPtr<Group>>>;
-    struct FResident{TArray<TWeakObjectPtr<Group>> Groups;unsigned Count=0,Triangles=0,ExtraCount=0;double Area=0.,ExtraArea=0.;uint64 Digest=0;std::vector<Disc> Blocked;};
-    struct FBatch{TArray<FTransform> Poses;TArray<uint64> IDs;TArray<bool> Extras;unsigned Triangles=0;double Area=0.,ExtraArea=0.;};
+    struct FResident{TArray<TWeakObjectPtr<Group>> Groups;unsigned Count=0,Triangles=0,ExtraCount=0,LowCount=0,LowTriangles=0;double Area=0.,ExtraArea=0.;uint64 Digest=0;std::vector<Disc> Blocked;};
+    struct FBatch{TArray<FTransform> Poses;TArray<uint64> IDs;TArray<bool> Extras;unsigned Triangles=0,LowTriangles=0;double Area=0.,ExtraArea=0.;};
     enum class ESeatFailure:unsigned {Form,Owner,CenterMiss,CenterOwner,CenterHeight,CenterNormal,RimMiss,RimOwner,RimNormal,RimResidual,Count};
     struct FSeatDiagnostics {
         unsigned Reasons[unsigned(ESeatFailure::Count)]={}; unsigned DirectBlocking=0,DirectHits=0;
@@ -27,7 +28,7 @@ struct FOwner {
     TMap<Group*,TArray<uint64>> GroupIds;
     TMap<uint64,FTransform> Settled; // actual local settled poses, bounded research session
     std::vector<Disc> PendingBlocked;TFuture<Plan> Pending;TUniquePtr<FWork> Work;FIntPoint PendingKey=FIntPoint::ZeroValue;
-    bool Active=false,Witness=false,Failed=false,Complete=false,Oriented=false;
+    bool Active=false,Witness=false,Failed=false,Complete=false,Oriented=false,LowLeafStock=false;
     unsigned ActualBuilds=0,Retired=0,Discarded=0,SettledOverflow=0;
     static constexpr unsigned SeatPerSlice=12,SettledCap=1024;
     ~FOwner(){FinishPlan();}
@@ -57,6 +58,12 @@ struct FOwner {
         FString arm;if(HanamiPreview02Scope())arm=HanamiPreview02CompositeArm()==HanamiPreview02::WorldCompositeArm::Candidate?TEXT("oriented"):HanamiPreview02Has(HanamiPreview02::DenseDryLitter)?TEXT("candidate"):TEXT("control");
         else if(!FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiDenseLitter="),arm))return !FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiDenseLitter"));
         Witness=true;Complete=arm==TEXT("control");Oriented=arm==TEXT("oriented");Active=arm==TEXT("candidate")||Oriented;if(!Active)return Complete;
+        LowLeafStock=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02LowLeafStock"));
+        if(LowLeafStock){
+            const auto* Force=IConsoleManager::Get().FindConsoleVariable(TEXT("foliage.ForceLOD"));
+            if(!Oriented||!HanamiPreview02RichMapComposite()||!FApp::IsUnattended()||!Force||Force->GetInt()>=0)return false;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LOW_LEAF_STOCK admitted=1 old_prefix=1 source_shapes=5 low_lod_min=2 spare_tile_slots=1 low_cap=%u low_tri_cap=%u resident_cap=%u original_tile_cap=%u finite_visual_extra=1 biological_stock_added=0 optical=0 release=0"),LowLeafCap,LowLeafTriangleCap,ResidentCap,TileCap);
+        }
         for(const auto& source:Sources){
             const auto* ptr=palette.Find(source.Code);auto* mesh=ptr?ptr->Get():nullptr;const auto* form=Verdant::Arbor::Litter::Find(source.Code);
             if(!mesh||!form||mesh->GetNumLODs()!=4||unsigned(mesh->GetNumTriangles(0))!=source.Triangles||!mesh->GetMaterial(0)||!mesh->GetBoundingBox().IsValid)return false;
@@ -138,23 +145,33 @@ struct FOwner {
     }
     bool RegisterBatch(AActor& actor,UPrimitiveComponent& surface,const PaletteMap& palette,unsigned bucket,FBatch& batch,FWork& work){
         auto& resident=work.Native;
-        const unsigned code=bucket/2;const bool base=bucket%2!=0;
+        const bool low=(bucket&0x80000000u)!=0;const unsigned code=(bucket&0x7fffffffu)/2;const bool base=(bucket&1)!=0;
         const auto* source=palette.Find(code);if(!source||!source->Get()||batch.Poses.Num()!=batch.IDs.Num()||batch.Poses.Num()!=batch.Extras.Num()||batch.Poses.IsEmpty())return false;
         auto* g=NewObject<Group>(&actor,NAME_None,RF_Transient|RF_DuplicateTransient);if(!g)return false;
         actor.AddInstanceComponent(g);g->SetupAttachment(&surface);g->SetMobility(EComponentMobility::Movable);
         g->SetStaticMesh(source->Get());g->SetCollisionEnabled(ECollisionEnabled::NoCollision);g->SetGenerateOverlapEvents(false);g->SetCanEverAffectNavigation(false);
         g->SetEvaluateWorldPositionOffset(false);g->SetCastShadow(true);g->SetCullDistances(base?1000:550,base?1450:850);g->SetVisibility(false);
+        if(low){
+            const auto* Force=IConsoleManager::Get().FindConsoleVariable(TEXT("foliage.ForceLOD"));
+            const auto* Shape=Footprints::ShapeFor(code);
+            if(!LowLeafStock||base||!Shape||!Force||Force->GetInt()>=0||unsigned(source->Get()->GetNumTriangles(LowLeafLod))!=Shape->Lods[LowLeafLod].Triangles){actor.RemoveInstanceComponent(g);g->DestroyComponent();return false;}
+            g->SetForceDisableNanite(true);g->bOverrideMinLOD=true;g->MinLOD=LowLeafLod;
+            g->ComponentTags.Add(TEXT("GroundContactLowLeafStock"));
+        }
         g->ComponentTags.Add(TEXT("GroundContactLitter"));g->ComponentTags.Add(TEXT("GroundContactDenseLitter"));
         g->ComponentTags.Add(FName(*FString::Printf(TEXT("GroundContactCode%u"),code)));
         g->AddInstances(batch.Poses,false,false,false);g->RegisterComponent();
         bool ok=g->IsRegistered()&&g->GetStaticMesh()==source->Get()&&g->GetMaterial(0)==source->Get()->GetMaterial(0)&&g->GetInstanceCount()==batch.Poses.Num()&&g->GetCollisionEnabled()==ECollisionEnabled::NoCollision&&!g->CanEverAffectNavigation();
+        if(low)ok=ok&&g->IsForceDisableNanite()&&g->GetOverrideMinLOD()&&g->GetMinLOD()==int32(LowLeafLod)&&g->GetForcedLodModel()==0;
         for(int32 i=0;i<batch.Poses.Num()&&ok;++i){FTransform native;ok=g->GetInstanceTransform(i,native,false)&&native.Equals(batch.Poses[i],.02);
             if(ok&&Oriented){std::vector<unsigned> cells;const bool Extra=batch.Extras[i];ok=work.ActualLegacy&&work.ActualExtra&&ActualMask(native,code,work.Source.Tile,cells,!Extra);
                 if(ok)ok=Extra?(work.ActualLegacy->Clear(cells)&&work.ActualExtra->Mark(cells)):(work.ActualExtra->Clear(cells)&&work.ActualLegacy->Mark(cells,true));
                 if(!ok)UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_LITTER_ORIENTED_HOLD code=%u actual_native_seat_union_failed=1 extra=%d"),code,int32(Extra));}}
 
         if(!ok){actor.RemoveInstanceComponent(g);g->DestroyComponent();return false;}
-        resident.Groups.Add(g);resident.Count+=unsigned(batch.Poses.Num());resident.Triangles+=batch.Triangles;resident.Area+=batch.Area;resident.ExtraArea+=batch.ExtraArea;for(bool Extra:batch.Extras)resident.ExtraCount+=unsigned(Extra);
+        resident.Groups.Add(g);resident.Count+=unsigned(batch.Poses.Num());resident.Triangles+=batch.Triangles;resident.Area+=batch.Area;resident.ExtraArea+=batch.ExtraArea;if(low){resident.LowCount+=unsigned(batch.Poses.Num());resident.LowTriangles+=batch.LowTriangles;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LOW_LEAF_BATCH tile=%d,%d code=%u actual=%d source_lod2_triangles=%u min_lod=2 force_lod=0 nanite_disabled_for_extra=1 render_selected_lod_pending=1 original_material=1 actual_pose=1 optical=0 release=0"),work.Source.Tile.X,work.Source.Tile.Y,code,batch.Poses.Num(),batch.LowTriangles);
+        }else for(bool Extra:batch.Extras)resident.ExtraCount+=unsigned(Extra);
         for(uint64 id:batch.IDs)resident.Digest^=Mix64(id);GroupIds.Add(g,MoveTemp(batch.IDs));return true;
     }
     template<class Sample> bool Advance(AActor& actor,UPrimitiveComponent& surface,double x,double y,uint64 seed,const Sample& sample,const PaletteMap& palette,const TileMap& near,const TileMap& canopy,const LitterMap& ordinary,Verdant::Zephyr::FGroundContact& contact){
@@ -163,7 +180,7 @@ struct FOwner {
         if(Work&&Outside(PendingKey,center)){Drop(actor,Work->Native,contact);Work.Reset();++Discarded;}
         if(Pending.IsValid()){
             if(!Pending.IsReady())return true;auto plan=Pending.Consume();
-            if(NativeKey(plan.Tile)!=PendingKey||plan.Items.size()>TileCap||plan.Triangles>TriangleCap){Failed=true;return false;}
+            if(NativeKey(plan.Tile)!=PendingKey||plan.Items.size()>TileCap||plan.Triangles>TriangleCap||plan.LowLeafAdded>LowLeafCap||plan.LowLeafTriangles>LowLeafTriangleCap||(!LowLeafStock&&plan.LowLeafAdded)){Failed=true;return false;}
             if(Outside(PendingKey,center)){++Discarded;return true;}
             Work=MakeUnique<FWork>();Work->Source=MoveTemp(plan);Work->Native.Blocked=MoveTemp(PendingBlocked);if(Oriented){if(Work->Source.ReservationOwners.size()!=std::size_t(Footprints::WorldWidth*Footprints::WorldWidth)){Failed=true;return false;}Work->ActualLegacy=MakeUnique<Footprints::Occupancy>();Work->ActualExtra=MakeUnique<Footprints::Occupancy>();}
         }
@@ -193,8 +210,9 @@ struct FOwner {
                             }
                         }
                     }
-                    auto& batch=w.Batches.FindOrAdd(item.L.Code*2+unsigned(item.Base));
+                    auto& batch=w.Batches.FindOrAdd((item.L.Code*2+unsigned(item.Base))|(item.LowLeaf?0x80000000u:0u));
                     batch.Poses.Add(pos);batch.IDs.Add(item.L.Id);batch.Extras.Add(item.OrientedExtra);batch.Triangles+=item.Triangles;batch.Area+=item.ProjectedM2;if(item.OrientedExtra)batch.ExtraArea+=item.ProjectedM2;
+                    if(item.LowLeaf){const auto* Shape=Footprints::ShapeFor(item.L.Code);if(!Shape){Failed=true;return false;}batch.LowTriangles+=Shape->Lods[LowLeafLod].Triangles;}
                 }
                 return true;
             }
@@ -203,9 +221,11 @@ struct FOwner {
                 auto* batch=w.Batches.Find(selected);if(!batch||!RegisterBatch(actor,surface,palette,selected,*batch,w)){Failed=true;return false;}
                 w.Batches.Remove(selected);return true;
             }
+            if(w.Native.LowCount>w.Source.LowLeafAdded||w.Native.LowTriangles>w.Source.LowLeafTriangles||w.Native.Count>TileCap){Failed=true;return false;}
+            if(LowLeafStock)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LOW_LEAF_TILE tile=%d,%d planned=%u actual=%u planned_lod2_triangles=%u actual_lod2_triangle_upper=%u planned_full_union_cells=%u source_lod2_cells_sum=%u optical=0 original_stock_retained=1 release=0"),PendingKey.X,PendingKey.Y,w.Source.LowLeafAdded,w.Native.LowCount,w.Source.LowLeafTriangles,w.Native.LowTriangles,w.Source.LowLeafEnvelopeCells,w.Source.LowLeafSourceCells);
             for(auto& ptr:w.Native.Groups)if(auto* group=ptr.Get())group->SetVisibility(true);
             UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_DENSE_LITTER_TILE tile=%d,%d eligible_cells=%u requested=%u planned=%d rejected=%u actual=%u source_projected_m2=%.6f full_source_triangles=%u ids=%016llx actual_seats=1 nonblocking=1 release=0"),PendingKey.X,PendingKey.Y,w.Source.EligibleCells,w.Source.Requested,int32(w.Source.Items.size()),w.Rejected,w.Native.Count,w.Native.Area,w.Native.Triangles,w.Native.Digest);
-            if(Oriented)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LITTER_ORIENTED_TILE tile=%d,%d eligible_extra_cells=%u planned_extra=%u actual_extra=%u planned_envelope_cells=%u registered_envelope_cells=%u actual_extra_source_projected_m2=%.6f source_grid_m=.01 gap_m=.004 exact_native_pose=1 overlap_extra=0 optical_cover=0 release=0"),PendingKey.X,PendingKey.Y,w.Source.OrientedEligible,w.Source.OrientedAdded,w.Native.ExtraCount,w.Source.OrientedCells,w.ActualLegacy->Cells()+w.ActualExtra->Cells(),w.Native.ExtraArea);
+            if(Oriented)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LITTER_ORIENTED_TILE tile=%d,%d eligible_extra_cells=%u planned_extra=%u actual_extra=%u planned_envelope_cells=%u registered_envelope_cells=%u actual_extra_source_projected_m2=%.6f source_grid_m=.01 gap_m=.004 exact_native_pose=1 overlap_extra=0 optical_cover=0 release=0"),PendingKey.X,PendingKey.Y,w.Source.OrientedEligible,w.Source.OrientedAdded,w.Native.ExtraCount,w.Source.OrientedCells+w.Source.LowLeafEnvelopeCells,w.ActualLegacy->Cells()+w.ActualExtra->Cells(),w.Native.ExtraArea);
             const auto& reason=w.Diagnostics.Reasons;
             UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_DENSE_LITTER_SEAT_DIAGNOSTIC tile=%d,%d planned=%d rejected=%u form=%u owner=%u center_miss=%u center_owner=%u center_height=%u center_normal=%u rim_miss=%u rim_owner=%u rim_normal=%u rim_residual=%u direct_hits=%u direct_blocking=%u complex_query=%d pawn_block=%d"),PendingKey.X,PendingKey.Y,int32(w.Source.Items.size()),w.Rejected,reason[0],reason[1],reason[2],reason[3],reason[4],reason[5],reason[6],reason[7],reason[8],reason[9],w.Diagnostics.DirectHits,w.Diagnostics.DirectBlocking,int32(FCollisionQueryParams::DefaultQueryParam.bTraceComplex),int32(surface.IsQueryCollisionEnabled()&&surface.GetCollisionResponseToChannel(ECC_Pawn)==ECR_Block));
             Tiles.Add(PendingKey,MoveTemp(w.Native));Work.Reset();++ActualBuilds;return true;
@@ -215,7 +235,7 @@ struct FOwner {
             const FIntPoint k=center+FIntPoint(dx,dy);if(Tiles.Contains(k))continue;
             std::vector<Disc> blocked;if(!Snapshot(k,surface,near,canopy,ordinary,blocked))return true;
             PendingKey=k;PendingBlocked=blocked;const Key tile{k.X,k.Y};
-            const bool oriented=Oriented;Pending=Async(EAsyncExecution::ThreadPool,[seed,tile,sample,oriented,blocked=MoveTemp(blocked)](){return oriented?BuildOriented(seed,tile,sample,blocked):Build(seed,tile,sample,blocked);});return true;
+            const bool oriented=Oriented,low=LowLeafStock;Pending=Async(EAsyncExecution::ThreadPool,[seed,tile,sample,oriented,low,blocked=MoveTemp(blocked)](){return oriented?BuildOriented(seed,tile,sample,blocked,low):Build(seed,tile,sample,blocked);});return true;
         }
         Complete=Tiles.Num()==int32(ResidentCap);return true;
     }
@@ -248,7 +268,7 @@ struct FOwner {
     }
     void End(AActor& actor,Verdant::Zephyr::FGroundContact& contact){
         FinishPlan();if(Work){Drop(actor,Work->Native,contact);Work.Reset();}
-        for(auto& t:Tiles)Drop(actor,t.Value,contact);Tiles.Reset();GroupIds.Reset();Settled.Reset();Active=Witness=Complete=Oriented=false;
+        for(auto& t:Tiles)Drop(actor,t.Value,contact);Tiles.Reset();GroupIds.Reset();Settled.Reset();Active=Witness=Complete=Oriented=LowLeafStock=false;
     }
 };
 }
