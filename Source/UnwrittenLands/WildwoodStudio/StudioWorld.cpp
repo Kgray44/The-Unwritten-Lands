@@ -1141,8 +1141,8 @@ bool AIsland::BuildStudio()
             if(V.Channel||V.WaterM>V.HeightM+.001f){if(!FarUV[i].IsNearlyZero(.00001))return false;++WetZero;}
             else{if(FarUV[i].X>.01)++MeadowPositive;if(FarUV[i].Y>.01)++ForestPositive;}}
         if(Exact!=Count||WetZero<=0||MeadowPositive<=0||ForestPositive<=0)return false;
-        FSHA1 Hash;Hash.Update(reinterpret_cast<const uint8*>(FarUV.GetData()),FarUV.Num()*sizeof(FVector2D));Hash.Final();uint8 Bytes[20];Hash.GetHash(Bytes);
-        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_FAR_SUBSTRATE arm=%d scalar=%.0f vertices=%d actual_uv_channel=%d uv_exact=%d wet_zero=%d meadow_positive=%d forest_positive=%d uv_sha1=%s geometry_digest=%08x camera_independent=1 authored_habitat=1 physical_roots_claim=0 release=0"),FarSubstrateArm,Read,Count,ContinuityArm>=0?1:3,Exact,WetZero,MeadowPositive,ForestPositive,*BytesToHex(Bytes,20),Digest);
+        FSHA1 FarUVHash;FarUVHash.Update(reinterpret_cast<const uint8*>(FarUV.GetData()),FarUV.Num()*sizeof(FVector2D));FarUVHash.Final();uint8 FarUVBytes[20];FarUVHash.GetHash(FarUVBytes);
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_FAR_SUBSTRATE arm=%d scalar=%.0f vertices=%d actual_uv_channel=%d uv_exact=%d wet_zero=%d meadow_positive=%d forest_positive=%d uv_sha1=%s geometry_digest=%08x camera_independent=1 authored_habitat=1 physical_roots_claim=0 release=0"),FarSubstrateArm,Read,Count,ContinuityArm>=0?1:3,Exact,WetZero,MeadowPositive,ForestPositive,*BytesToHex(FarUVBytes,20),Digest);
     }
     if(ContinuityArm>=0)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_GROUND_CONTINUITY arm=%d coat=%d far=%d coat_uv=3 far_uv=1 same_geometry=1 physical_roots_claim=0 release=0"),ContinuityArm,LitterCoatArm,FarSubstrateArm);
     if(MappedPigmentArm>=0){
