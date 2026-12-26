@@ -221,7 +221,9 @@ public:
                     A.Mask=uint32(Flags.DirectLighting)|(uint32(Flags.GlobalIllumination)<<1)|(uint32(Flags.LumenGlobalIllumination)<<2)|(uint32(Flags.SkyLighting)<<3)|(uint32(Flags.Fog)<<4);
                     A.Fixed=Family.ExposureSettings.bFixed;A.FixedEV=Family.ExposureSettings.FixedEV100;A.Pre=View->State->GetPreExposure();
                     A.PreviousExposure=View->GetLastEyeAdaptationExposure();A.PreviousLuminance=View->GetLastAverageSceneLuminance();A.Scene=S;
-                    if(WildwoodStudio::GIScreenTraceSequenceRequested()||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiAutoEye")))
+                    // The typed grouped EyePair is a separate manifest-admitted optical fixture.
+                    // Populate the same actual renderer/lens fields for its frames; do not infer defaults.
+                    if(WildwoodStudio::GIScreenTraceSequenceRequested()||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiAutoEye"))||WildwoodStudio::HanamiPreview02EyePair())
                     {
                         const auto ReadInt=[](const TCHAR* K){const auto* C=IConsoleManager::Get().FindConsoleVariable(K);return C?C->GetInt():-1;};
                         A.GatherScreen=int32(P.LumenFinalGatherScreenTraces);A.ReflectionScreen=int32(P.LumenReflectionsScreenTraces);

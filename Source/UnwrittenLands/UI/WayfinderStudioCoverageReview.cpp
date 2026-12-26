@@ -336,10 +336,15 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
                         Radiance::FStudioTransportSample Sample;
                         if(!Radiance::ReadStudioTransport(Pair?WildwoodStudio::Preview02EyePairState.Epoch:1,Sample)||Sample.EyeFrame>GFrameCounter||GFrameCounter-Sample.EyeFrame>8||
                            FVector::Dist(Sample.Scene.Eye,Eye)>.10||FVector::DotProduct(Sample.Scene.Aim,Aim.Vector())<.999998)return true;
+                        // A delayed prior arm cannot qualify or reject the next one. The same actual fresh epoch and pose checks remain mandatory.
+                        if(Pair&&(Sample.EyeFrame<WildwoodStudio::Preview02EyePairState.Start||Sample.Scene.Frame<WildwoodStudio::Preview02EyePairState.Start||Observed.Frame<WildwoodStudio::Preview02EyePairState.Start))return true;
                         if(!FMath::IsFinite(Sample.Pre)||Sample.Pre<=0.f||!FMath::IsFinite(Sample.Scene.Pre)||Sample.Scene.Pre<=0.f||Sample.Fixed||Sample.Mask!=31u||Sample.HardwareGI!=1||Sample.VSM!=1||Sample.LightingMode!=0||Sample.RayTracing!=1||
                            (Sample.ExposureMethod!=int32(AEM_Histogram)&&Sample.ExposureMethod!=int32(AEM_Basic))||
-                           !FMath::IsNearlyEqual(Sample.Highlight,.60f,.0001f)||!FMath::IsNearlyEqual(Sample.Shadow,.73f,.0001f))return Abort(TEXT("actual automatic exposure renderer/lens policy changed"));
-                        if(Pair&&(Sample.EyeFrame<WildwoodStudio::Preview02EyePairState.Start||Sample.Scene.Frame<WildwoodStudio::Preview02EyePairState.Start||Observed.Frame<WildwoodStudio::Preview02EyePairState.Start))return true;
+                           !FMath::IsNearlyEqual(Sample.Highlight,.60f,.0001f)||!FMath::IsNearlyEqual(Sample.Shadow,.73f,.0001f)){
+                            UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_AUTO_EYE_POLICY_HOLD station=%d view=%d pair=%d epoch=%u eye_frame=%llu scene_frame=%llu observed_frame=%llu mask=%u fixed=%d hwgi=%d vsm=%d mode=%d rt=%d method=%d highlight=%.7g shadow=%.7g eye_pre=%.9g scene_pre=%.9g release=0"),
+                                Station,View,int32(Pair),Sample.Epoch,Sample.EyeFrame,Sample.Scene.Frame,Observed.Frame,Sample.Mask,int32(Sample.Fixed),Sample.HardwareGI,Sample.VSM,Sample.LightingMode,Sample.RayTracing,Sample.ExposureMethod,Sample.Highlight,Sample.Shadow,Sample.Pre,Sample.Scene.Pre);
+                            return Abort(TEXT("actual automatic exposure renderer/lens policy changed"));
+                        }
                         if(!AutoEyeWindow.Add({Sample.EyeFrame,Sample.Scene.Frame,Now,double(Sample.PreviousExposure),double(Sample.PreviousLuminance),double(Sample.Scene.Mid)}))return true;
                         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_AUTO_EYE_SAMPLE station=%d view=%d eye_frame=%llu scene_frame=%llu time=%.9f exposure=%.9g luminance=%.9g raw_mid=%.9g eye_pre=%.9g scene_pre=%.9g fixed=0 method=%d hwgi=%d vsm=%d mode=%d highlight=%.6f shadow=%.6f"),Station,View,Sample.EyeFrame,Sample.Scene.Frame,Now,Sample.PreviousExposure,Sample.PreviousLuminance,Sample.Scene.Mid,Sample.Pre,Sample.Scene.Pre,Sample.ExposureMethod,Sample.HardwareGI,Sample.VSM,Sample.LightingMode,Sample.Highlight,Sample.Shadow);
                         const auto* Lens=IConsoleManager::Get().FindConsoleVariable(TEXT("r.EyeAdaptation.LensAttenuation"));const auto* Extended=IConsoleManager::Get().FindConsoleVariable(TEXT("r.DefaultFeature.AutoExposure.ExtendDefaultLuminanceRange"));
