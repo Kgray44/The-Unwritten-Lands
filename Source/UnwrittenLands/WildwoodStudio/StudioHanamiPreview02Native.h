@@ -40,6 +40,11 @@ inline HanamiPreview02::LandscapeArm HanamiPreview02LandscapeArm(){
     static const auto Arm=[](){FString Value;if(!FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPreview02Landscape="),Value))return HanamiPreview02::LandscapeArm::Off;
         return Value==TEXT("reference")?HanamiPreview02::LandscapeArm::Reference:Value==TEXT("candidate")?HanamiPreview02::LandscapeArm::Candidate:HanamiPreview02::LandscapeArm::Off;}();return Arm;
 }
+inline int32 HanamiPreview02MappedWaveArm(){
+    if(!HanamiPreview02Scope()||!FApp::IsUnattended())return 0;
+    static const int32 Arm=[](){FString V;if(!FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPreview02MappedWave="),V))return 0;
+        return V==TEXT("gust")?1:V==TEXT("steady")?2:0;}();return Arm;
+}
 inline bool HanamiPreview02HorizonCandidate(){
     if(HanamiPreview02LandscapeArm()!=HanamiPreview02::LandscapeArm::Candidate||!FApp::IsUnattended())return false;
     static const bool Active=[](){FString Value;return FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPreview02Horizon="),Value)&&Value==TEXT("candidate");}();return Active;

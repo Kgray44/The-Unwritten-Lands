@@ -15,6 +15,7 @@ namespace WildwoodStudio::SurfaceWind {
 // intentionally has no material writes until real texture/MSAA qualification.
 inline bool WitnessScope(const UWorld* World,bool Authority){
     if(!World||!World->IsGameWorld()||World->GetNetMode()!=NM_Standalone||!Authority||!FApp::IsUnattended()||IsRunningCommandlet())return false;
+    if(MappedWaveNative::Scope(World,Authority))return true;
     FString Profile;const auto* Args=FCommandLine::Get();
     for(const TCHAR* Flag:{TEXT("game"),TEXT("RenderOffscreen"),TEXT("WaymarkTest"),TEXT("WayfinderReview"),TEXT("WildwoodStudioProject"),TEXT("WildwoodStudioCoverage"),TEXT("StudioWaterLocalAirWitness"),TEXT("SaveToUserDir")})if(!FParse::Param(Args,Flag))return false;
     if(!FParse::Value(Args,TEXT("UserDir="),Profile)||FPaths::IsRelative(Profile))return false;
@@ -43,9 +44,10 @@ inline Node SampleOwnerNode(const AIsland& Isle,double X,double Y,double T,doubl
         });
         N.Valid=true;return N;
 }
-inline bool DetailRequested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioControlledGustDetail"));}
+inline bool DetailRequested(){return MappedWaveNative::Requested()||FParse::Param(FCommandLine::Get(),TEXT("StudioControlledGustDetail"));}
 inline bool DetailScope(const AIsland& Isle){
     if(!DetailRequested()||!GustFrontWitness::Scope(Isle.GetWorld(),Isle.HasAuthority()))return false;
+    if(MappedWaveNative::Scope(Isle.GetWorld(),Isle.HasAuthority()))return MappedWaveNative::Prepared(Isle.GetWorld());
     FString Expected;
     // Exact previously proven physical corridor, no moving camera/ROI anchor.
     return FParse::Value(FCommandLine::Get(),TEXT("StudioGustCorridorCandidate="),Expected)&&Expected==TEXT("1");
@@ -58,6 +60,7 @@ inline bool BuildOwnerGrid(const AIsland& Isle,const FVector& WorldCenter,Field&
     const auto Sample=[&](double X,double Y,double T){return SampleOwnerNode(Isle,X,Y,T,WorldCenter.Z,OwnerMean);};
     if(DetailRequested()){
         if(!DetailScope(Isle))return false;
+        if(MappedWaveNative::Scope(Isle.GetWorld(),Isle.HasAuthority()))return Grid.Build(MappedWaveNative::State.Center.X*.01,MappedWaveNative::State.Center.Y*.01,Time,Sample,4.);
         // 32m diagnostic grid centered on fixed world geography. All three
         // previously proven 3m wet station patches lie strictly inside.
         return Grid.Build(20.,8.,Time,Sample,4.);

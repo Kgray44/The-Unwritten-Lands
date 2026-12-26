@@ -622,18 +622,19 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             UE_LOG(LogTemp,Error,TEXT("STUDIO_COVERAGE FAIL reason=invalid_slope_sequence_transport_conflict"));FPlatformMisc::RequestExitWithStatus(false,1);return false;}
         return StudioLightTransportStep(0.f);
     }
+    const bool MappedWaveOnly=WildwoodStudio::MappedWaveNative::Requested();
     const bool GustSeries=FParse::Param(Args,TEXT("StudioWaterGustSeries"));
     const bool WaveCPUStudy=WildwoodStudio::GustFrontWitness::CPUStudyRequested();
-    const bool WaveGPUStudy=WildwoodStudio::GustFrontWitness::GPUStudyRequested();
+    const bool WaveGPUStudy=!MappedWaveOnly&&WildwoodStudio::GustFrontWitness::GPUStudyRequested();
     if(WildwoodStudio::GustFrontWitness::SteadyControlRequested()&&!WaveCPUStudy)return false;
     FString InvalidGpuAction;if(FParse::Value(Args,TEXT("StudioWaveActionGpuTrial="),InvalidGpuAction)||FParse::Value(Args,TEXT("StudioWaveActionGpuSteady="),InvalidGpuAction))return false;
-    if(WildwoodStudio::GustFrontWitness::GPUSteadyRequested()&&!WaveGPUStudy)return false;
+    if(!MappedWaveOnly&&WildwoodStudio::GustFrontWitness::GPUSteadyRequested()&&!WaveGPUStudy)return false;
     if(WaveGPUStudy&&(WaveCPUStudy||!FParse::Param(Args,TEXT("StudioWaveActionPreview"))||!FParse::Param(Args,TEXT("StudioWaveActionLinearSeed"))||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-ActionGPU-"),ESearchCase::CaseSensitive)))return false;
     if(FParse::Param(Args,TEXT("StudioWaveActionLinearSeed"))&&(!FParse::Param(Args,TEXT("StudioWaveActionPreview"))||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-LinearSeed-"),ESearchCase::CaseSensitive)))return false;
     if(FParse::Param(Args,TEXT("StudioWaveActionPreview"))&&(!GustSeries||!WildwoodStudio::GustFrontWitness::Requested()||!FParse::Param(Args,TEXT("StudioControlledGustDetail"))||!FParse::Param(Args,TEXT("WildwoodStudioWaterPixelFootprintTrial"))||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-WaveAction-"),ESearchCase::CaseSensitive)))return false;
     if(WildwoodStudio::GustStreamline::Requested()&&!GustSeries)return false;
-    if(WildwoodStudio::GustFrontWitness::Requested()&&(!GustSeries||!WildwoodStudio::GustStreamline::Requested()))return false;
-    if(WildwoodStudio::GustFrontWitness::StrongRequested()&&(!GustSeries||!WildwoodStudio::GustFrontWitness::Requested()||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-Strong-"),ESearchCase::CaseSensitive)))return false;
+    if(!MappedWaveOnly&&WildwoodStudio::GustFrontWitness::Requested()&&(!GustSeries||!WildwoodStudio::GustStreamline::Requested()))return false;
+    if(!MappedWaveOnly&&WildwoodStudio::GustFrontWitness::StrongRequested()&&(!GustSeries||!WildwoodStudio::GustFrontWitness::Requested()||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-Strong-"),ESearchCase::CaseSensitive)))return false;
     if(FParse::Param(Args,TEXT("StudioControlledGustDetail"))&&(!GustSeries||!WildwoodStudio::GustFrontWitness::Requested()))return false;
     FString GustSurfaceBuffer;
     const bool GustSurfaceRequested=FParse::Value(Args,TEXT("StudioGustSurfaceBuffer="),GustSurfaceBuffer);
@@ -1511,6 +1512,131 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     if(WildwoodStudio::HanamiCloverSiteSurveyRequested()){
         if(!WildwoodStudio::HanamiCloverSiteSurveyScope()||MatchedMaterial||WeightDebug||GroundMacro||Temporal1600)return Fail(TEXT("invalid isolated clover site survey scope"));
         return StudioCloverPositiveSiteStep(*this,PC,Walker,Site,Now,Fail,GameKey,Grounded,DryCorridor);
+    }
+    if(WildwoodStudio::MappedWaveNative::Requested()){
+        namespace WMapped=WildwoodStudio::MappedWaveNative;
+        static int32 WaveStage=0,WaveShots=0,WaveBaseline=0;
+        static double WaveDeadline=0.,WaveNext=0.,WaveEpoch=-1.;
+        static uint64 WaveRequestFrame=0;static int64 WavePriorBytes=-1;
+        static FString WavePending,WavePreviousBuffer;static TWeakObjectPtr<ACameraActor> WaveCamera;
+        static bool WaveMoveLease=false,WaveBufferLease=false;
+        auto* WaveViewport=GetWorld()->GetGameViewport();auto* WaveBuffer=IConsoleManager::Get().FindConsoleVariable(TEXT("r.BufferVisualizationTarget"));
+        const auto WaveClean=[&](){
+            if(WaveBufferLease&&WaveViewport&&WaveBuffer){WaveBuffer->Set(*WavePreviousBuffer,ECVF_SetByCode);WaveViewport->SetViewMode(VMI_Lit);WaveBufferLease=false;}
+            if(WaveMoveLease){PC->SetIgnoreMoveInput(false);WaveMoveLease=false;}
+            WildwoodStudio::CanonicalTransport::Clear();
+            if(auto* C=WaveCamera.Get()){PC->SetViewTarget(Walker);C->Destroy();WaveCamera.Reset();}
+        };
+        const auto WaveHold=[&](const TCHAR* Why){WaveClean();return Fail(Why);};
+        if(!WMapped::Scope(GetWorld(),Site->HasAuthority())||!WMapped::Prepared(GetWorld())||MatchedMaterial||WeightDebug||GroundMacro||Temporal1600||DirectKeyStudy||!WaveViewport||!WaveBuffer)
+            return WaveHold(TEXT("mapped GPU wave disposable scope or actual source plan missing"));
+        const auto& Plan=WMapped::State;
+        if(!WaveDeadline)WaveDeadline=Now+240.;
+        if(Now>WaveDeadline)return WaveHold(TEXT("mapped GPU wave bounded actual phase deadline"));
+        const FVector LocalEye=Site->GetActorTransform().InverseTransformPosition(Plan.Eye)*.01;
+        const FVector2D LocalSeat(LocalEye.X,LocalEye.Y);
+        const auto* WaveClock=GetWorld()->GetGameState();const double Server=WaveClock?WaveClock->GetServerWorldTimeSeconds():GetWorld()->GetTimeSeconds();
+        FString WaveSelector;if(!FParse::Value(Args,TEXT("StudioHanamiPreview02MappedWaveBuffer="),WaveSelector)||
+            (WaveSelector!=TEXT("Lit")&&WaveSelector!=TEXT("WorldNormal")&&WaveSelector!=TEXT("Roughness")))return WaveHold(TEXT("invalid mapped actual buffer"));
+        if(WaveStage==0){
+            FVector Seat;
+            if(!Site->StudioCoverageSeat(LocalSeat,Walker,Seat)||!Walker->TeleportTo(Seat,FRotator::ZeroRotator,false,false))return WaveHold(TEXT("mapped wave physical dry seat unavailable"));
+            PC->SetIgnoreMoveInput(true);WaveMoveLease=true;Walker->GetCharacterMovement()->StopMovementImmediately();WaveStage=1;return true;
+        }
+        if(WaveStage==1){
+            int32 Near=0,Far=0;
+            if(!Grounded()||!Site->StudioCoverageResident(LocalSeat,Near,Far,true)||Walker->GetVelocity().Size2D()>5.)return true;
+            FCoastalWater DryContact{};double NativeBed=0.;
+            if(!Site->StudioGround(Plan.Eye,NativeBed,&DryContact,nullptr)||DryContact.Valid||
+                FMath::Abs(NativeBed-(LocalEye.Z-1.65)*100.)>1.5)return WaveHold(TEXT("mapped wave actual dry camera floor changed"));
+            for(int32 I=0;I<3;++I){
+                const FVector P=Plan.Stations[I];const auto L=Site->GetActorTransform().InverseTransformPosition(P)*.01;
+                AIsland::FStudioCoveragePoint Proof;Proof.LocalM=FVector2D(L.X,L.Y);Proof.World=P;
+                const FString Label=FString::Printf(TEXT("MappedWaveStation%d"),I);
+                if(!Site->StudioHydraulicWaterWitness(Proof,*Label))return WaveHold(TEXT("mapped wave registered wet geometry rejected"));
+                for(double DX:{-150.,0.,150.})for(double DY:{-150.,0.,150.}){
+                    const FVector Q=P+FVector(DX,DY,0.);FCoastalWater Wet{};double Bed=0.;
+                    if(!Site->StudioGround(Q,Bed,&Wet,nullptr)||!Wet.Valid||!Wet.IsCreek||Wet.HasSwell||Wet.MeanDepth<25.||FMath::Abs(Wet.SurfaceZ-P.Z)>1.5)
+                        return WaveHold(TEXT("mapped wave exact three metre actual water patch refused"));
+                    FHitResult PatchOcclusion;FCollisionQueryParams PatchParams(SCENE_QUERY_STAT(MappedWavePatchSight),true,Walker);
+                    const FVector PatchTarget=Q+FVector(0.,0.,7.);
+                    if(GetWorld()->LineTraceSingleByChannel(PatchOcclusion,Plan.Eye,PatchTarget,ECC_Visibility,PatchParams)&&FVector::Dist(PatchOcclusion.ImpactPoint,PatchTarget)>5.)
+                        return WaveHold(TEXT("mapped wave native wet polygon visibility blocked"));
+                }
+                FHitResult Occlusion;FCollisionQueryParams Params(SCENE_QUERY_STAT(MappedWaveSight),true,Walker);
+                const FVector Target=P+FVector(0.,0.,7.);
+                if(GetWorld()->LineTraceSingleByChannel(Occlusion,Plan.Eye,Target,ECC_Visibility,Params)&&FVector::Dist(Occlusion.ImpactPoint,Target)>5.)
+                    return WaveHold(TEXT("mapped wave actual station occluded"));
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_MAPPED_WAVE_WET station=%d xyz_cm=%.6f,%.6f,%.6f support_samples=9 native_water=1 actual_sections=1 clear_sight=1 release=0"),I,P.X,P.Y,P.Z);
+            }
+            auto* C=GetWorld()->SpawnActor<ACameraActor>();if(!C)return WaveHold(TEXT("mapped actual camera refused"));
+            WaveCamera=C;C->SetActorLocationAndRotation(Plan.Eye,(Plan.Center-Plan.Eye).Rotation());C->GetCameraComponent()->SetFieldOfView(60.f);PC->SetViewTarget(C);WildwoodStudio::CanonicalTransport::Bind(*PC,*C);
+            WavePreviousBuffer=WaveBuffer->GetString();WaveBufferLease=true;
+            if(WaveSelector==TEXT("Lit"))WaveViewport->SetViewMode(VMI_Lit);
+            else{WaveBuffer->Set(*WaveSelector,ECVF_SetByCode);WaveViewport->SetViewMode(VMI_VisualizeBuffer);}
+            WaveStage=2;return true;
+        }
+        if(!WaveCamera.IsValid()||PC->GetViewTarget()!=WaveCamera.Get())return WaveHold(TEXT("mapped wave main view ownership lost"));
+        FVector WaveEye;FRotator WaveAim;PC->GetPlayerViewPoint(WaveEye,WaveAim);
+        if(FVector::Dist(WaveEye,Plan.Eye)>.5||!WaveAim.Equals((Plan.Center-Plan.Eye).Rotation(),.03)||!PC->PlayerCameraManager||FMath::Abs(PC->PlayerCameraManager->GetFOVAngle()-60.f)>.03)return true;
+        if(WaveStage==2){
+            if(!CaptureReady.Poll(TEXT("MappedWaveGround"))||!Site->StudioGroundTextureReadback(TEXT("MappedWaveGround"),true))return true;
+            for(int32 I=0;I<3;++I){
+                FVector2D Poly[4];const FVector P=Plan.Stations[I]+FVector(0.,0.,7.);
+                const FVector Corners[4]={P+FVector(-150.,-150.,0.),P+FVector(150.,-150.,0.),P+FVector(150.,150.,0.),P+FVector(-150.,150.,0.)};
+                for(int32 K=0;K<4;++K)if(!PC->ProjectWorldLocationToScreen(Corners[K],Poly[K])||
+                    Poly[K].X<8.||Poly[K].Y<8.||Poly[K].X>1272.||Poly[K].Y>712.)return WaveHold(TEXT("mapped wave actual wet polygon outside viewport"));
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_MAPPED_WAVE_WET_POLYGON station=%d pixels=%.6f,%.6f;%.6f,%.6f;%.6f,%.6f;%.6f,%.6f actual_camera=1 actual_water_patch=1 release=0"),
+                    I,Poly[0].X,Poly[0].Y,Poly[1].X,Poly[1].Y,Poly[2].X,Poly[2].Y,Poly[3].X,Poly[3].Y);
+            }
+            WMapped::State.Enabled=true;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_MAPPED_WAVE_ENABLE clock=%.6f actual_dry_camera=1 actual_world_owner=1 fixed_geometry=1 release=0"),Server);
+            WaveStage=3;return true;
+        }
+        if(!WavePending.IsEmpty()){
+            const int64 ActualBytes=IFileManager::Get().FileSize(*WavePending);
+            if(FScreenshotRequest::IsScreenshotRequested()||ActualBytes<=0||ActualBytes!=WavePriorBytes){WavePriorBytes=ActualBytes;return true;}
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_MAPPED_WAVE_FRAME_COMPLETE index=%d request_frame=%llu complete_frame=%llu bytes=%lld"),WaveShots-1,WaveRequestFrame,uint64(GFrameCounter),ActualBytes);
+            WavePending.Empty();WavePriorBytes=-1;
+        }
+        const double Spin=WMapped::Spinup(Server);
+        if(WaveStage==3){
+            if(Spin>63.)return WaveHold(TEXT("mapped wave actual relative spinup or quiet baseline missed"));
+            if(Spin<57.)return true;
+            if(WaveBaseline==0&&!Site->StudioGroundTextureReadback(TEXT("MappedWaveReady"),true))return true;
+            for(const auto& Station:Plan.Stations)if(FMath::Abs(Site->GustAt(Station,Server))>.000001)
+                return WaveHold(TEXT("mapped wave pre-arm actual quiet owner violated"));
+            if(WaveBaseline>=8&&Spin>=60.){
+                if(!Site->StudioGroundTextureReadback(TEXT("MappedWaveReady"),true)||!WildwoodStudio::GustFrontWitness::Arm(GetWorld(),Site->HasAuthority(),Server)||
+                   !Site->StudioGroundTextureReadback(TEXT("WaterGustSeriesBegin"),true))return WaveHold(TEXT("mapped wave actual GPU owner/relative wind arm refused"));
+                WaveEpoch=Server;WaveStage=4;
+            }
+        }
+        if(WaveEpoch>=0.&&Server>=WaveEpoch+24.){
+            if(!Site->StudioGroundTextureReadback(TEXT("WaterGustSeriesEnd"),true)||WaveShots<48||WaveBaseline<8)return WaveHold(TEXT("mapped wave actual full raster/owner station series incomplete"));
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_MAPPED_WAVE_PASS shots=%d baseline=%d clock=%.6f actual_station_series=1 actual_gpu_mid=1 actual_visual_acceptance=0 new_long_claim=0 new_geo_claim=0 owner=0 release=0"),WaveShots,WaveBaseline,Server);
+            WaveClean();FPlatformMisc::RequestExit(false);return false;
+        }
+        if(Server<WaveNext)return true;
+        if(WaveStage==3&&Spin<57.)return true;
+        // Native viewport's actual projected wet stations; no inferred screen mask.
+        FVector2D Px[3];for(int32 I=0;I<3;++I)if(!PC->ProjectWorldLocationToScreen(Plan.Stations[I]+FVector(0.,0.,7.),Px[I])||Px[I].X<8.||Px[I].Y<8.||Px[I].X>1272.||Px[I].Y>712.)return WaveHold(TEXT("mapped wave actual wet patch projection outside main viewport"));
+        const bool Lit=WaveSelector==TEXT("Lit");
+        const auto* WaveFlags=WaveViewport->GetEngineShowFlags();
+        if(!WaveFlags||(Lit&&(WaveViewport->ViewModeIndex!=VMI_Lit||WaveFlags->VisualizeBuffer))||
+           (!Lit&&(WaveViewport->ViewModeIndex!=VMI_VisualizeBuffer||!WaveFlags->VisualizeBuffer||WaveViewport->GetCurrentBufferVisualizationMode()!=FName(*WaveSelector))))return WaveHold(TEXT("mapped wave actual requested buffer not bound"));
+        if(Lit){
+            WildwoodStudio::CanonicalTransport::FObserved WaveRender;
+            if(!WildwoodStudio::CanonicalTransport::Read(GFrameCounter,WaveEye,WaveAim.Vector(),60.,WaveRender))return true;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_MAPPED_WAVE_FIXED_LIT index=%d render_frame=%llu request_frame=%llu ev=%.6f actual_main_view=1"),WaveShots,WaveRender.Frame,uint64(GFrameCounter),WaveRender.EV);
+        }
+        WavePending=FPaths::ProjectSavedDir()/TEXT("Screenshots")/FString::Printf(TEXT("MappedWave%03d.png"),WaveShots);
+        if(IFileManager::Get().FileExists(*WavePending))return WaveHold(TEXT("mapped wave fresh actual raster required"));
+        WaveRequestFrame=GFrameCounter;WavePriorBytes=-1;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_MAPPED_WAVE_FRAME index=%d frame=%llu clock=%.6f relative=%.6f baseline=%d buffer=%s eye_cm=%.6f,%.6f,%.6f aim=%.6f,%.6f,%.6f fov=60 station_pixels=%.4f,%.4f;%.4f,%.4f;%.4f,%.4f"),
+            WaveShots,WaveRequestFrame,Server,WaveEpoch>=0.?Server-WaveEpoch:Spin-60.,int32(WaveStage==3),*WaveSelector,WaveEye.X,WaveEye.Y,WaveEye.Z,WaveAim.Pitch,WaveAim.Yaw,WaveAim.Roll,Px[0].X,Px[0].Y,Px[1].X,Px[1].Y,Px[2].X,Px[2].Y);
+        FScreenshotRequest::RequestScreenshot(WavePending,false,false);if(!FScreenshotRequest::IsScreenshotRequested())return WaveHold(TEXT("mapped wave actual screenshot refused"));
+        ++WaveShots;if(WaveStage==3)++WaveBaseline;WaveNext=Server+.2;return true;
     }
     const auto PreviewGroupPhase=WildwoodStudio::HanamiPreview02GroupPhase();
     if(PreviewGroupPhase==WildwoodStudio::HanamiPreview02::GroupPhase::Long&&FParse::Param(Args,TEXT("StudioHanamiPreview02ColdStartWitness"))){

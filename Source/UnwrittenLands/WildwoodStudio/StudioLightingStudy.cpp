@@ -266,7 +266,7 @@ bool ConfigureLightTransport(UWorld& World,FSceneViewFamily& Family,FStudioTrans
     if(Sequential&&(!SequenceEnabled(World)||!CommandMode.IsEmpty()||TransportSequence.World.Get()!=&World||TransportSequence.Arm<0||Family.FrameCounter<TransportSequence.Start))return false;
     const bool GI=GIScreenTraceSequenceRequested();
     if(GI&&(!Sequential||Family.Views.Num()!=1||Family.Views[0]!=TransportSequence.ConfiguredView||Family.FrameCounter!=TransportSequence.ConfiguredFrame))return false;
-    const bool PreviewSurvey=HanamiPreview02SurveyScope()&&PrivateReadback(World);
+    const bool PreviewSurvey=(HanamiPreview02SurveyScope()||HanamiPreview02MappedWaveArm()!=0)&&PrivateReadback(World);
     const FString Mode=PreviewSurvey?FString(TEXT("baseline")):Sequential?FString(GI?TEXT("baseline"):SequenceModes[TransportSequence.Arm]):CommandMode;
     const bool PreviewEyePair=PreviewSurvey&&HanamiPreview02EyePair();
     if(Identity)*Identity=PreviewEyePair?FStudioTransportIdentity{Preview02EyePairState.Epoch,Preview02EyePairState.Start}:Sequential?FStudioTransportIdentity{TransportSequence.Epoch,TransportSequence.Start}:FStudioTransportIdentity{1,0};

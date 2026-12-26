@@ -969,13 +969,16 @@ bool AIsland::BuildStudio()
     const bool WaterLocalAirV4Trial=FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterLocalAirTrial"));
     const bool WaterLocalAirSpectrumTrial=FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterLocalAirSpectrumTrial"));
     if(WaterLocalAirV4Trial&&WaterLocalAirSpectrumTrial)return false;
-    const bool WaterPixelFootprintTrial=FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterPixelFootprintTrial"));
-    FString InvalidWaveGpu;const bool WaterWaveActionGpuTrial=FParse::Param(FCommandLine::Get(),TEXT("StudioWaveActionGpuTrial"));
+    const bool MappedWaveTrial=WildwoodStudio::HanamiPreview02MappedWaveArm()!=0;
+    const bool WaterPixelFootprintTrial=MappedWaveTrial||FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterPixelFootprintTrial"));
+    FString InvalidWaveGpu;const bool WaterWaveActionGpuTrial=MappedWaveTrial||FParse::Param(FCommandLine::Get(),TEXT("StudioWaveActionGpuTrial"));
     if(FParse::Value(FCommandLine::Get(),TEXT("StudioWaveActionGpuTrial="),InvalidWaveGpu)||FParse::Value(FCommandLine::Get(),TEXT("StudioWaveActionGpuSteady="),InvalidWaveGpu)||(FParse::Param(FCommandLine::Get(),TEXT("StudioWaveActionGpuSteady"))&&!WaterWaveActionGpuTrial))return false;
     if(WaterWaveActionGpuTrial){
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
         FString WaveGpuProfile;
-        if(!WaterPixelFootprintTrial||!WildwoodStudio::WaveActionPreviewNative::Scope(*this)||!WildwoodStudio::WaveActionGpuNative::VerifyMaterial()||
+        if(!WaterPixelFootprintTrial||!WildwoodStudio::WaveActionGpuNative::VerifyMaterial())return false;
+        if(MappedWaveTrial){if(!WildwoodStudio::MappedWaveNative::Scope(GetWorld(),HasAuthority()))return false;}
+        else if(!WildwoodStudio::WaveActionPreviewNative::Scope(*this)||
            !FParse::Value(FCommandLine::Get(),TEXT("UserDir="),WaveGpuProfile)||!FPaths::GetCleanFilename(WaveGpuProfile).Contains(TEXT("-ActionGPU-"),ESearchCase::CaseSensitive))return false;
 #else
         return false;
@@ -1080,6 +1083,14 @@ bool AIsland::BuildStudio()
         if(!WildwoodStudio::BuildStudioAdaptive(Run.Field,AlternateHummockMesh,AlternatePlan,WildwoodStudio::StudioAdaptiveTriangleBudget,&AlternateMacro,nullptr,nullptr,ForestHummockCandidate?nullptr:&AlternateHummocks)||
            AlternatePlan.Cell!=Plan.Cell||AlternateMacro.Raised!=GroundReliefStats.Raised||AlternateMacro.MaximumM!=GroundReliefStats.MaximumM)return false;
     }
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if(MappedWaveTrial){
+        const auto& WaveLayout=Run.Field.GetRosewaterLayout();
+        const auto WaveQuery=[&](double X,double Y){const auto Q=Run.Mesh.Query(X,Y);return WildwoodStudio::MappedWaveCorridor::Surface{Q.Valid,Q.Wet,Q.Channel,Q.HeightM,Q.WaterM,Q.DepthM,Q.NZ};};
+        const auto WavePlan=WildwoodStudio::MappedWaveCorridor::Find(WaveLayout.LakeCenter.X,WaveLayout.LakeCenter.Y,WaveLayout.Stage,WaveQuery);
+        if(!WavePlan||!WildwoodStudio::MappedWaveNative::Configure(GetWorld(),GetActorTransform(),*WavePlan))return false;
+    }
+#endif
     const auto& MeshVertices=Run.Mesh.Vertices();const auto& MeshIndices=Run.Mesh.Indices();
     if(MeshVertices.size()>std::size_t(MAX_int32)||MeshIndices.size()>std::size_t(MAX_int32))return false;
     const int32 Count=int32(MeshVertices.size());
@@ -1384,7 +1395,7 @@ bool AIsland::StudioGroundTextureReadback(const FString& Stage,bool Log) const
     if(!StudioWorld||!Surface||!StudioRun)return false;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     if(Stage==TEXT("WaterGustSeriesBegin")||Stage==TEXT("WaterGustSeriesEnd")){
-        if(!Log||!FParse::Param(FCommandLine::Get(),TEXT("StudioWaterGustSeries"))||!StudioRun->LocalAirTrial||!StreamWater)return false;
+        if(!Log||(!WildwoodStudio::MappedWaveNative::Scope(GetWorld(),HasAuthority())&&!FParse::Param(FCommandLine::Get(),TEXT("StudioWaterGustSeries")))||!StudioRun->LocalAirTrial||!StreamWater)return false;
         const auto* Clock=GetWorld()->GetGameState();
         const double ServerNow=Clock?Clock->GetServerWorldTimeSeconds():GetWorld()->GetTimeSeconds();
         return Stage==TEXT("WaterGustSeriesBegin")?StudioRun->LocalAirTexture.BeginStationSeries(ServerNow):StudioRun->LocalAirTexture.EndStationSeries(ServerNow);
@@ -1439,8 +1450,9 @@ bool AIsland::StudioGroundTextureReadback(const FString& Stage,bool Log) const
     const bool WaterOpticsV2Read=FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterOpticsV2Trial"));
     const bool WaterOpticsV3Read=FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterOpticsV3Trial"));
     const bool WaterLocalAirSpectrumRead=FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterLocalAirSpectrumTrial"));
-    const bool WaterPixelFootprintRead=FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterPixelFootprintTrial"));
-    const bool WaterWaveActionGpuRead=FParse::Param(FCommandLine::Get(),TEXT("StudioWaveActionGpuTrial"));
+    const bool MappedWaveRead=WildwoodStudio::HanamiPreview02MappedWaveArm()!=0;
+    const bool WaterPixelFootprintRead=MappedWaveRead||FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterPixelFootprintTrial"));
+    const bool WaterWaveActionGpuRead=MappedWaveRead||FParse::Param(FCommandLine::Get(),TEXT("StudioWaveActionGpuTrial"));
     const bool WaterLocalAirRead=WaterPixelFootprintRead||WaterLocalAirSpectrumRead||FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterLocalAirTrial"));
     if(WaterLocalAirRead||WaterOpticsV3Read||WaterOpticsV2Read||FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioWaterOpticsTrial"))){
         FLinearColor WindRead=FLinearColor::Black,Jet=FLinearColor::Black;float TimeRead=0.f,RunoffRead=0.f,SwellRead=0.f,SwashRead=0.f;
@@ -1454,7 +1466,7 @@ bool AIsland::StudioGroundTextureReadback(const FString& Stage,bool Log) const
             WindRead.Equals(FLinearColor(OwnerWind.X,OwnerWind.Y,0.f),.005f)&&FMath::IsNearlyEqual(TimeRead,float(ServerClock-LocalClock),.005f)&&
             Jet==FLinearColor(0.f,0.f,0.f,0.f)&&RunoffRead==0.f&&SwellRead==0.f&&SwashRead==0.f;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-        if(WaterLocalAirRead&&Stage==TEXT("CoverageBank")&&Log)
+        if(WaterLocalAirRead&&(Stage==TEXT("CoverageBank")||(MappedWaveRead&&Stage==TEXT("MappedWaveReady")))&&Log)
             ReadyWater=ReadyWater&&StudioRun->LocalAirTexture.Readback(*StreamWater,ServerClock,Stage);
 #endif
         if(Log)UE_LOG(LogTemp,Display,TEXT("STUDIO_WATER_OPTICS_READ stage=%s ready=%d wind_read=%.5f,%.5f wind_owner=%.5f,%.5f offset=%.5f runoff=%.5f swell=%.5f swash=%.5f jet=%.5f,%.5f,%.5f,%.5f flow_solved=0"),*Stage,int32(ReadyWater),WindRead.R,WindRead.G,OwnerWind.X,OwnerWind.Y,TimeRead,RunoffRead,SwellRead,SwashRead,Jet.R,Jet.G,Jet.B,Jet.A);
