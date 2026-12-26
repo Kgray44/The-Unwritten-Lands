@@ -16,7 +16,7 @@ class DepositNative(unittest.TestCase):
   self.assertIn('if(!ReviewedNativeDerivative||!Active||!Carpet.Active',s)
  def test_bounded_upload_owner(self):
   s=(R/'StudioHanamiPetalDepositMaskNative.h').read_text()
-  for token in ('Side=4096','PF_G8','TileBytes=TilePixels*TilePixels','UpdateTextureRegions(0,1','[Upload](uint8*','!Fence.IsFenceComplete()','QueueLimit=2*ResidentCap+2','NativeCount!=Actual.AcceptedGroups','Region((K.X+HalfTiles)*TilePixels','if(Pending.IsSet())Fence.Wait(); // teardown only','StudioPetalDepositActive'),:
-   self.assertTrue(all(x in s for x in token))
+  for token in ('Side=4096','PF_G8','TileBytes=TilePixels*TilePixels','UpdateTextureRegions(0,1','[Upload](uint8*','!Fence.IsFenceComplete()','QueueLimit=2*ResidentCap+2','NativeCount!=Actual.AcceptedGroups','Region((K.X+HalfTiles)*TilePixels','if(Pending.IsSet())Fence.Wait(); // teardown only','StudioPetalDepositActive'):
+   self.assertIn(token,s)
   self.assertIn('DefaultMask.Get()',s)
 if __name__=='__main__':unittest.main()
