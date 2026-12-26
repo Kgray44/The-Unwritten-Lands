@@ -5,6 +5,7 @@
 #include "../CoastRunoff.h"
 #include "StudioTerrain.h"
 #include "StudioMixedForestWalk.h"
+#include "StudioYoungGrowthNative.h"
 #include "StudioOakRuntimeMaterialEvidence.h"
 #include "StudioBiomePopulation.h"
 #include "HanamiFirstWalk.h"
@@ -452,6 +453,33 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
     if(!Canopy)for(const auto& P:Plan.Items)if(P.Group==WildwoodStudio::ForestArt::Assembly::Bedrock)StructuralRock.push_back(P);
     std::vector<WildwoodStudio::ForestArt::Placement> DuffPhysical;
     if(!Canopy&&Run.GroundLife.Duff)for(const auto& P:Plan.Items)if(P.Interaction==WildwoodStudio::ForestArt::Contact::Trunk||P.Interaction==WildwoodStudio::ForestArt::Contact::Obstacle)DuffPhysical.push_back(P);
+    // Dedicated offscreen young-growth experiment only. Canonical source plans
+    // remain unchanged, including mature trees and every original non-young ID.
+    std::vector<WildwoodStudio::YoungGrowthPalette::Proposal> YoungRows;
+    if(Canopy&&WildwoodStudio::YoungGrowthCommandScope()){
+        using namespace WildwoodStudio;
+        std::vector<ForestArt::Placement> Halo,Crowns,Midstory;
+        for(int32 DY=-1;DY<=1;++DY)for(int32 DX=-1;DX<=1;++DX){
+            const auto Canonical=MakeStudioArtPlan(Run,Key+FIntPoint(DX,DY),false);
+            if(Canonical.Truncated){Failed.Add(Key);return false;}
+            for(const auto& P:Canonical.Items){Halo.push_back(P);if(ForestArt::Mature(P.Kind))Crowns.push_back(P);else if(P.Group==ForestArt::Assembly::Midstory)Midstory.push_back(P);}
+        }
+        const auto Light=[&](double X,double Y,const ForestArt::Site& H){return ForestArt::GroundLightAt(X,Y,H,Run.Crowns,Crowns,Midstory);};
+        auto* NativeTerrain=Cast<UPrimitiveComponent>(&Parent);if(!NativeTerrain){Failed.Add(Key);return false;}
+        const auto Clear=[&](const YoungGrowthPalette::Proposal& Q,const YoungGrowthPalette::Profile&){
+            if(Q.Seat.Group!=ForestArt::Assembly::Midstory)return false; // one native residency owner
+            auto Full=Q.Seat;const auto* Src=YoungGrowthNative::Find(Q.SourceId);if(!Src)return false;
+            Full.HeelRadiusM=FMath::Max(Full.HeelRadiusM,.01*FMath::Sqrt(FMath::Square(FMath::Max(FMath::Abs(Src->MinCm.X),FMath::Abs(Src->MaxCm.X)))+FMath::Square(FMath::Max(FMath::Abs(Src->MinCm.Y),FMath::Abs(Src->MaxCm.Y)))));
+            return ClearStudioArt(Run,Full);
+        };
+        const auto Support=[&](const YoungGrowthPalette::Proposal& Q,const YoungGrowthPalette::Profile&,const ForestArt::Site&){const auto* S=YoungGrowthNative::Find(Q.SourceId);FTransform Pose;double Delta=0.;return S&&YoungGrowthNative::PoseAndSupport(*NativeTerrain,Parent.GetComponentTransform(),Q,*S,Pose,Delta);};
+        auto Profiles=YoungGrowthNative::Profiles();if(Profiles.empty()){Failed.Add(Key);return false;}
+        YoungRows=YoungGrowthPalette::Plan(Plan,Halo,Profiles,Run.PopulationSeed,true,true,Sample,Light,Clear,Support);
+        // Replace only exact young anchors; no duplicate original ID or visual
+        // fallback after a proposed native source fails actual registration.
+        for(const auto& Q:YoungRows)if(Q.ReplacesAnchor){const auto Before=Plan.Items.size();std::erase_if(Plan.Items,[&](const auto& P){return P.Id==Q.Seat.Id&&YoungGrowthPalette::IsAnchor(P)&&P.Group==ForestArt::Assembly::Midstory;});if(Plan.Items.size()+1!=Before){Failed.Add(Key);return false;}}
+        if(Plan.Items.size()+YoungRows.size()>ForestArt::TileBudget){Failed.Add(Key);return false;}
+    }
     std::erase_if(Plan.Items,[Canopy](const auto& P){return WildwoodStudio::ForestArt::FarLayer(P)!=Canopy;});
     // Optional bounded private observation: source-bound projected geometric
     // coverage of owned items, not an opaque-pixel or shadow claim. Native
@@ -467,6 +495,13 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
         Failed.Add(Key);
         UE_LOG(LogTemp,Error,TEXT("STUDIO_ART failed tile=%d,%d reason=%s"),Key.X,Key.Y,*Error);
         return false;
+    }
+    if(Canopy&&WildwoodStudio::YoungGrowthCommandScope()){
+        auto* Terrain=Cast<UPrimitiveComponent>(&Parent);
+        if(!Terrain||!WildwoodStudio::YoungGrowthNative::Register(Owner,Parent,*Terrain,YoungRows,*Tile,Run.WindMode)){
+            WildwoodStudio::ForestArt::RetireTile(Owner,*Tile);Failed.Add(Key);return false;
+        }
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_YOUNG_TILE tile=%d,%d proposals=%d registered=1 canonical_mature_unchanged=1 release=0"),Key.X,Key.Y,int32(YoungRows.size()));
     }
     if(Tile->MaxSeatDeltaCm>1.5){
         UE_LOG(LogTemp,Error,TEXT("STUDIO_ADAPTIVE_ART rejected tile=%d,%d actual_query_collision_delta_cm=%.6f"),Key.X,Key.Y,Tile->MaxSeatDeltaCm);

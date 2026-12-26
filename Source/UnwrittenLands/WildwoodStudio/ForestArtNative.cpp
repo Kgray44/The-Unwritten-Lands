@@ -1,4 +1,5 @@
 #include "ForestArtNative.h"
+#include "StudioYoungGrowthNative.h"
 #include "StudioHanamiMaterialEvidence.h"
 #include "StudioOakRuntimeMaterialEvidence.h"
 #include "StudioOakRuntimeMaterialPrivate.h"
@@ -584,7 +585,7 @@ bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error,FStudioWindModeLease& 
     }
     Measured.FernNaturalScale=FernTrial;
     Measured.SlopePockets=Measured.CC0Production&&FParse::Param(FCommandLine::Get(),TEXT("StudioSlopePockets"));if(!AdmitYoshino(Measured,Error,Wind)||!AdmitIndyAdult(Measured,Error,Wind))return false;
-    if(!AdmitOakCohort(Measured,Error,Wind))return false;Out=Measured;return true;
+    if(!AdmitOakCohort(Measured,Error,Wind)||!YoungGrowthNative::Admit(Wind,Error))return false;Out=Measured;return true;
 }
 #if UE_BUILD_DEVELOPMENT
 bool VerifyPrivateCookedPalette(FString& Error)
@@ -1402,7 +1403,7 @@ bool FStudioWindModeLease::AdmitAsset(USkeletalMesh& Mesh,FString& Error)
 }
 UTransformProviderData* FStudioWindModeLease::ProviderFor(UWorld& World,const USkeletalMesh& Mesh) const
 {
-    if(!IsInGameThread()||OwnerWorld.Get()!=&World||!Prior.IsSet()||Assets.Num()!=(HanamiIndyAdultRequested()?10:(OakCohortCommandScope()||HanamiYoshinoCommandScope())?9:8))return nullptr;
+    if(!IsInGameThread()||OwnerWorld.Get()!=&World||!Prior.IsSet()||Assets.Num()!=((HanamiIndyAdultRequested()?10:(OakCohortCommandScope()||HanamiYoshinoCommandScope())?9:8)+YoungGrowthNative::AssetCount()))return nullptr;
     const auto* Exact=Assets.Find(Mesh.GetUniqueID());auto* Provider=Cast<UTransformProviderData>(SharedProvider.Get());
     const auto* Mode=IConsoleManager::Get().FindConsoleVariable(TEXT("DynamicWind.Mode"));
     if(!Exact||Exact->Get()!=&Mesh||!Provider||!Mode||Mode->GetInt()!=0||!Provider->UsesSkeletonBatching()||!Provider->IsEnabled()||
