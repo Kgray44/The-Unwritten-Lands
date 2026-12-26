@@ -1105,8 +1105,11 @@ bool AIsland::BuildStudio()
     const bool RockShelfTrial=FParse::Param(FCommandLine::Get(),TEXT("StudioRockShelfReliefTrial"));
     if(RockShelfTrial)Spec.Version=WildwoodStudio::RockShelfTerrainVersion;
     if(WildwoodStudio::HanamiYoshinoCommandScope()){if(RockShelfTrial)return false;Spec.Version=WildwoodStudio::RosewaterTerrainVersion;Spec.Seed=0x48414e414d493031ull;}
-    const bool DryValleyWitness=WildwoodStudio::HanamiPreview02Scope()&&WildwoodStudio::HanamiPreview02GroupedScope()&&FApp::IsUnattended()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02DryValleyWitness"));
+    // Mapped-water has an independently admitted typed route, deliberately not the full group phase owner.
+    const bool MappedWaterDryOwner=WildwoodStudio::HanamiPreview02MappedWaveArm()!=0&&WildwoodStudio::HanamiPreview02LandscapeArm()==WildwoodStudio::HanamiPreview02::LandscapeArm::Candidate&&WildwoodStudio::HanamiPreview02Mask()==WildwoodStudio::HanamiPreview02::GroundGuildCandidate&&FApp::IsUnattended();
+    const bool DryValleyWitness=WildwoodStudio::HanamiPreview02Scope()&&(WildwoodStudio::HanamiPreview02GroupedScope()||MappedWaterDryOwner)&&FApp::IsUnattended()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02DryValleyWitness"));
     Spec.ContinuousDryValley=DryValleyWitness&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02ContinuousDryValley"));
+    if(WildwoodStudio::HanamiPreview02MappedWaveArm()!=0&&(!MappedWaterDryOwner||!DryValleyWitness||!Spec.ContinuousDryValley||WildwoodStudio::HanamiPreview02GroupedScope())){UE_LOG(LogTemp,Error,TEXT("STUDIO_MAPPED_WAVE_DRY_OWNER_HOLD missing exact independent candidate owner"));return false;}
     if(!Run.Field.Build(Spec)||!BeginBiomePopulation(Run,GetWorld(),Spec))return false;
     // Exact scanned ground material admission. Never use the old procedural
     // floor, vertex tint or a placeholder when the private package is absent.
@@ -1362,6 +1365,7 @@ bool AIsland::BuildStudio()
     Hash.Update(reinterpret_cast<const uint8*>(Triangles.GetData()),Triangles.Num()*sizeof(int32));Hash.Final();
     uint8 Bytes[20];Hash.GetHash(Bytes);Surface->GeometryKey=TEXT("Studio03Hydraulic_")+BytesToHex(Bytes,20);
     Digest=(uint32(Bytes[0])<<24)|(uint32(Bytes[1])<<16)|(uint32(Bytes[2])<<8)|uint32(Bytes[3]);
+    if(MappedWaterDryOwner&&Digest!=0x4b8e24dcu){UE_LOG(LogTemp,Error,TEXT("STUDIO_MAPPED_WAVE_DRY_OWNER_HOLD geometry=%08x expected=4b8e24dc"),Digest);return false;}
     if(RockShelfTrial)UE_LOG(LogTemp,Display,TEXT("STUDIO_ROCK_SHELF_REVISION revision=%u geometry_digest=%08x max_added_relief_m=.24 physical_geometry=1 distinct_revision=1"),Spec.Version,Digest);
     const double CollisionStarted=FPlatformTime::Seconds();
     // UE5.9 FProcMeshVertex exposes only UV0..UV3. Main terrain UV1=2*UV0
@@ -1500,6 +1504,11 @@ bool AIsland::BuildStudio()
         for(const auto VIndex:HydraulicMesh.Indices)AddValleyWater(VIndex);
         for(const auto VFace:HydraulicMesh.SourceFaces)AddValleyWater(VFace);
         ValleyWaterHash.Final();uint8 ValleyWaterBytes[20];ValleyWaterHash.GetHash(ValleyWaterBytes);
+        const FString ValleyWaterIdentity=BytesToHex(ValleyWaterBytes,20);
+        if(MappedWaterDryOwner){
+            if(ValleyWaterIdentity!=TEXT("883973368DF7A46EC57C16D1F9A4AC8F87D69941")||HydraulicMesh.Vertices.size()!=38028||HydraulicMesh.Faces!=66511){UE_LOG(LogTemp,Error,TEXT("STUDIO_MAPPED_WAVE_DRY_OWNER_HOLD water_sha1=%s"),*ValleyWaterIdentity);return false;}
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_MAPPED_WAVE_DRY_OWNER geometry=%08x source_sha1=%s source_vertices=%llu source_faces=%u continuous_candidate=1 full_group=0 actual_owner=1 release=0"),Digest,*ValleyWaterIdentity,uint64(HydraulicMesh.Vertices.size()),HydraulicMesh.Faces);
+        }
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_DRY_VALLEY_WATER candidate=%d source_sha1=%s source_vertices=%llu source_faces=%u local_stage_geometry=1 flow_solved=0 release=0"),int32(Spec.ContinuousDryValley),*BytesToHex(ValleyWaterBytes,20),uint64(HydraulicMesh.Vertices.size()),HydraulicMesh.Faces);
     }
     const auto HydraulicRoles=WildwoodStudio::SeparateRapids(Run.Field,Run.Mesh,HydraulicMesh);
