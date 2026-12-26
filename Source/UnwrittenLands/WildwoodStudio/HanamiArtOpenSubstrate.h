@@ -61,4 +61,21 @@ inline Cover ContinuousMeadow(const HanamiTerrainSubstrate::Site& S,double Densi
  const double Candidate=Base.Meadow+ShadeRetention*std::max(0.,Opportunity-Base.Meadow);
  return {true,Base.Canopy,std::max(Base.Meadow,std::clamp(Candidate,0.,1.)),Base.Woodland};
 }
+// Refine only the material opportunity inside a fully signed dry/mapped
+// source-grid quad. The actual adaptive terrain vertex supplies local
+// normal/rock/moisture/drainage; interpolated authored grass and aligned
+// canopy remain the ecological owner. This is not physical grass stock.
+inline double VertexMeadow(double Prior,bool SignedMappedQuad,const HanamiTerrainSubstrate::Site& V){
+ if(!SignedMappedQuad||!V.Dry||!V.Mapped||!HanamiTerrainSubstrate::Evaluate(V).Valid||
+    !std::isfinite(Prior)||Prior<0.||Prior>1.||V.NormalZ<=.74||V.Rock>=.72||V.Slope>=.85||V.Canopy>=.57)return Prior;
+ using HanamiTerrainSubstrate::Smooth;
+ const double Soil=std::min({1.-Smooth(.44,.72,V.Rock),Smooth(.74,.92,V.NormalZ),1.-Smooth(.45,.85,V.Slope)});
+ const double Open=1.-Smooth(.25,.68,V.Canopy);
+ const double Moist=Smooth(.09,.28,V.Moisture),Drain=Smooth(.20,1.40,V.DrainageM);
+ const double Grass=std::max(Smooth(.08,.42,V.Grass),.78*Open*Smooth(.06,.25,V.Grass));
+ const double Retention=1.-Smooth(.47,.57,V.Canopy);
+ const double Opportunity=std::min({Soil,Open,Moist,Drain,Grass});
+ return std::clamp(Prior+Retention*std::max(0.,Opportunity-Prior),0.,1.);
+}
+
 }
