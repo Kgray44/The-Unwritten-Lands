@@ -911,8 +911,46 @@ static void LogGrassBoundsWitness(AActor& Owner,const FString& Stage)
     });
 }
 
+// Read-only timing attribution for the explicit disposable rich native fixture.
+// No staged components or partial stock: canonical BuildTile remains one transaction.
+struct FStudioNativeSeatAttribution
+{
+    struct FBatch {uint32 SourceKey=0;int32 Count=0;double Setup=0.,Poses=0.,Add=0.,Register=0.,Readback=0.;};
+    bool Enabled=false;
+    double Origin=0.,AfterInitialSeat=0.,AfterGroups=0.,SetupBegin=0.,PoseBegin=0.,AddBegin=0.,RegisterBegin=0.,ReadbackBegin=0.;
+    TArray<FBatch,TInlineAllocator<32>> Batches;
+    explicit FStudioNativeSeatAttribution(bool InEnabled):Enabled(InEnabled){if(Enabled)Origin=FPlatformTime::Seconds();}
+    void InitialSeatDone(){if(Enabled)AfterInitialSeat=FPlatformTime::Seconds();}
+    void GroupBegin(){if(Enabled)SetupBegin=FPlatformTime::Seconds();}
+    void PosesBegin(){if(Enabled)PoseBegin=FPlatformTime::Seconds();}
+    void AddInstancesBegin(){if(Enabled)AddBegin=FPlatformTime::Seconds();}
+    void RegistrationBegin(){if(Enabled)RegisterBegin=FPlatformTime::Seconds();}
+    void ReadbackStarted(){if(Enabled)ReadbackBegin=FPlatformTime::Seconds();}
+    void GroupDone(uint32 InSourceKey,int32 InCount){
+        if(!Enabled)return;
+        const double End=FPlatformTime::Seconds();
+        Batches.Add({InSourceKey,InCount,(PoseBegin-SetupBegin)*1000.,(AddBegin-PoseBegin)*1000.,
+            (RegisterBegin-AddBegin)*1000.,(ReadbackBegin-RegisterBegin)*1000.,(End-ReadbackBegin)*1000.});
+    }
+    void GroupsDone(){if(Enabled)AfterGroups=FPlatformTime::Seconds();}
+    void Report(int32 X,int32 Y,int32 Roots,uint64 FrameNumber)const{
+        if(!Enabled)return;
+        const double End=FPlatformTime::Seconds(),Total=(End-Origin)*1000.;
+        if(Total<12.)return;
+        double SetupSum=0.,PoseSum=0.,AddSum=0.,RegisterSum=0.,ReadbackSum=0.;
+        for(const FBatch& B:Batches){SetupSum+=B.Setup;PoseSum+=B.Poses;AddSum+=B.Add;RegisterSum+=B.Register;ReadbackSum+=B.Readback;}
+        const double Initial=(AfterInitialSeat-Origin)*1000.,Final=(End-AfterGroups)*1000.;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_NATIVE_SEAT_TIMING frame=%llu tile=%d,%d roots=%d groups=%d total_ms=%.3f initial_seat_group_ms=%.3f setup_ms=%.3f pose_proxy_ms=%.3f add_instances_ms=%.3f register_ms=%.3f post_readback_ms=%.3f final_validate_ms=%.3f atomic=1"),
+            static_cast<unsigned long long>(FrameNumber),X,Y,Roots,Batches.Num(),Total,Initial,SetupSum,PoseSum,AddSum,RegisterSum,ReadbackSum,Final);
+        for(const FBatch& B:Batches)if(B.Setup+B.Poses+B.Add+B.Register+B.Readback>=2.){
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_NATIVE_SEAT_GROUP frame=%llu tile=%d,%d key=%08x roots=%d setup_ms=%.3f pose_proxy_ms=%.3f add_instances_ms=%.3f register_ms=%.3f post_readback_ms=%.3f atomic=1"),
+                static_cast<unsigned long long>(FrameNumber),X,Y,B.SourceKey,B.Count,B.Setup,B.Poses,B.Add,B.Register,B.Readback);
+        }
+    }
+};
 bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeTile& Out,FString& Error,FStudioWindModeLease& Wind,UPrimitiveComponent* TerrainSurface)
 {
+    FStudioNativeSeatAttribution NativeSeatTiming(WildwoodStudio::HanamiPreview02RichMapComposite()&&FApp::IsUnattended());
     const std::size_t AreaCount=std::size_t(std::count_if(Plan.Items.begin(),Plan.Items.end(),[](const Placement& P){return P.Group==Assembly::ShadeCoverage;}));
     if(AreaCount&&(!ShadeCoverageScope(FCommandLine::Get())||AreaCount!=Plan.Items.size()||AreaCount>ShadeCoverageCap)){Error=TEXT("Invalid separate shade area owner");return false;}
     const std::size_t SwardCount=std::size_t(std::count_if(Plan.Items.begin(),Plan.Items.end(),[](const Placement& P){return P.Group==Assembly::GrassSward;}));
@@ -1001,6 +1039,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
         Existing->Items.Add(Seated);Out.IdDigest=Mix(Out.IdDigest^P.Id);
     }
     TArray<uint32> Keys;Groups.GetKeys(Keys);Keys.Sort();
+    NativeSeatTiming.InitialSeatDone();
     const auto Fail=[&](const FString& Why){Error=Why;RetireTile(Owner,Out);return false;};
     const auto Attach=[&](USceneComponent* Component)
     {
@@ -1009,6 +1048,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
     };
     for(uint32 Key:Keys)
     {
+        NativeSeatTiming.GroupBegin();
         const auto& Group=Groups.FindChecked(Key);const bool Alder=StaticYoung(Group.Kind);const bool Rose=Group.Kind==Role::BeachRose;const bool Tree=Rose||Mature(Group.Kind)||(Young(Group.Kind)&&!Alder);
         const TCHAR* Package=Group.The8C?TEXT("/Game/CherryBlossom/Meshs/Plants/Grass/SM_grass_C"):SourcePackage(Group.Kind,Group.Variant);TArray<FTransform> Poses;Poses.Reserve(Group.Items.Num());
         if(Tree)
@@ -1031,8 +1071,9 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
             if(!Provider)return Fail(TEXT("Shared Studio wind asset/provider admission failed"));
             Batch->SetTransformProvider(Provider);
             if(Batch->GetTransformProvider()!=Provider)return Fail(TEXT("Studio wind provider identity mismatch"));
+            NativeSeatTiming.PosesBegin();
             for(const auto& P:Group.Items){const FTransform Pose=Transform(P,Bounds,true);if(!Pose.IsValid()||Pose.GetScale3D().GetMin()<=0.)return Fail(TEXT("Invalid tree pose"));Poses.Add(Pose);}
-            TArray<int32> Anim;Anim.Init(0,Poses.Num());const auto Ids=Batch->AddInstances(Poses,Anim,true,false);Batch->RegisterComponent();
+            TArray<int32> Anim;Anim.Init(0,Poses.Num());NativeSeatTiming.AddInstancesBegin();const auto Ids=Batch->AddInstances(Poses,Anim,true,false);NativeSeatTiming.RegistrationBegin();Batch->RegisterComponent();NativeSeatTiming.ReadbackStarted();
             if(!Batch->IsRegistered()||Batch->GetInstanceCount()!=Poses.Num()||Ids.Num()!=Poses.Num()||Batch->GetTransformProvider()!=Provider)return Fail(TEXT("Skeletal instance/provider registration mismatch"));
             if(Group.Kind==Role::OakCohort){TMap<FString,UTexture2D*> Actual;if(!OakRuntimeMaterialEvidence::ReadPair(Batch->GetMaterial(0),Batch->GetMaterial(1),Actual))return Fail(TEXT("Actual registered Oak runtime surface missing"));}
             if(WildwoodStudio::WoodOcclusionRequested()&&Mature(Group.Kind)){
@@ -1182,6 +1223,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
             const int32 End=Group.Horizon?11200:AreaLayer?1400:Group.Field?(FieldSource->Tall?4200:2300):Group.Sward?2300:Alder||Group.Kind==Role::ShrubMiddle?14500:Solid?(GeologicalRock(Group.Kind)?17200:13000):Group.Kind==Role::LivingMoss?1100:(CC0Living(Group.Kind)||GroundAccentLiving(Group.Kind))?2400:Alive?5300:3300;
             Batch->SetCullDistances(Group.Horizon?9000:AreaLayer?900:Group.Field?(FieldSource->Tall?3200:1800):Group.Sward?1100:End*4/5,End);Batch->SetWorldPositionOffsetDisableDistance(End);
             TArray<TWeakObjectPtr<UPrimitiveComponent>> Colliders;if(SeatWitness)Colliders.Reserve(Group.Items.Num());
+            NativeSeatTiming.PosesBegin();
             for(const auto& P:Group.Items)
             {
                 if(SeatWitness)Colliders.AddDefaulted();
@@ -1221,7 +1263,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                 }
             }
             Batch->InstancingRandomSeed=int32(Mix(uint64(uint32(Plan.X))<<32^uint32(Plan.Y)^Key)&0x7ffffffeull)+1;
-            Batch->AddInstances(Poses,false,false,false);Batch->RegisterComponent();
+            NativeSeatTiming.AddInstancesBegin();Batch->AddInstances(Poses,false,false,false);NativeSeatTiming.RegistrationBegin();Batch->RegisterComponent();NativeSeatTiming.ReadbackStarted();
             if(!Batch->IsRegistered()||Batch->GetInstanceCount()!=Poses.Num())return Fail(TEXT("Scanned assembly registration mismatch"));
             if(Alive){
                 const auto& D=Batch->GetCustomPrimitiveData().Data;
@@ -1354,7 +1396,9 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
         if(AreaCount){UE_LOG(LogTemp,Display,TEXT("STUDIO_SHADE_AREA_BATCH tile=%d,%d role=%u variant=%u source=%s count=%d"),Plan.X,Plan.Y,unsigned(Group.Kind),Group.Variant,Package,Poses.Num());}
         else if(Group.Sward){UE_LOG(LogTemp,Display,TEXT("STUDIO_ART_BATCH tile=%d,%d role=%u variant=%u source=%s count=%d interaction=%u sward=1"),Plan.X,Plan.Y,unsigned(Group.Kind),Group.Variant,Package,Poses.Num(),unsigned(Group.How));}
         else{UE_LOG(LogTemp,Display,TEXT("STUDIO_ART_BATCH tile=%d,%d role=%u variant=%u source=%s count=%d interaction=%u"),Plan.X,Plan.Y,unsigned(Group.Kind),Group.Variant,Package,Poses.Num(),unsigned(Group.How));}
+        NativeSeatTiming.GroupDone(Key,Poses.Num());
     }
+    NativeSeatTiming.GroupsDone();
     if(Out.HorizonRoots!=Plan.HorizonRoots||Out.HorizonTriangles!=Plan.HorizonTriangles||Out.HorizonRoots>HanamiHorizonEcology::MaxRootsPerChunk)return Fail(TEXT("Horizon exact registered source budget mismatch"));
     if(Plan.HorizonRoots)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_HORIZON_NATIVE tile=%d,%d actual_roots=%u source_triangles_upper=%u cull_cm=9000,11200 same_canopy_contact_owner=1 exact_native_seat=1 separate_source_id=1 optical=0 release=0"),Plan.X,Plan.Y,Out.HorizonRoots,Out.HorizonTriangles);
     if(std::size_t(Out.Instances)!=Plan.Items.size())return Fail(TEXT("Studio placement total mismatch"));
@@ -1413,6 +1457,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
         UE_LOG(LogTemp,Display,TEXT("STUDIO_SHADE_UNDERSTORY_TILE tile=%d,%d requested=%u actual=%u fern=%u shrub=%u fringe=%u nettle=%u canopy_envelope_sum_m2=%.6f cap=%u optical_area_measured=0"),Plan.X,Plan.Y,Plan.ShadeUnderstoryRequested,ActualShadeUnderstory,ActualShadeRoles[0],ActualShadeRoles[1],ActualShadeRoles[2],ActualShadeRoles[3],Plan.ShadeUnderstoryEnvelopeM2,AreaCount?ShadeCoverageCap:ShadeUnderstoryCap);
     }
     if(!AreaCount){UE_LOG(LogTemp,Display,TEXT("STUDIO_ART_TILE tile=%d,%d instances=%u assemblies=%u tree_collision=%u physical_scans=%u fallback_scan_collision=%u rooted=%u pose=%08x ids=%016llx max_seat_delta_cm=%.3f"),Plan.X,Plan.Y,Out.Instances,Plan.AcceptedAssemblies,Out.TreeColliders,Out.PhysicalScanInstances,Out.FallbackScanColliders,Out.RootedGroundInstances,Out.PoseDigest,static_cast<unsigned long long>(Out.IdDigest),Out.MaxSeatDeltaCm);}
+    NativeSeatTiming.Report(Plan.X,Plan.Y,int32(Out.Instances),GFrameCounter);
     return true;
 }
 bool ReadNearestSeat(const FNativeTile& Tile,UPrimitiveComponent& Surface,const FVector& WorldProbe,Role Filter,FSeatProof& Out,double MaxDistanceCm)
