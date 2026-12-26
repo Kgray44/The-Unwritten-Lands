@@ -68,7 +68,7 @@ namespace Shrub=WildwoodStudio::ShrubOptical;
 static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCHAR* Args,AHorizonController* PC,ACharacter* Walker,AIsland* Site,double Now,
     bool Hanami,bool PrimaryDepth,bool LongHanami,TFunctionRef<bool(const TCHAR*)> Fail,
     TFunctionRef<void(FKey,bool)> GameKey,TFunctionRef<bool()> Grounded,
-    TFunctionRef<bool(const FVector&,const FVector&,double,double&,int32&,FString*)> DryCorridor)
+    TFunctionRef<bool(const FVector&,const FVector&,double,double&,int32&,FString*)> DryCorridor,int32 GroupedWalk=0)
 {
         FString OwnerTraceHash;const bool OwnerTrace=LongHanami&&FParse::Value(Args,TEXT("StudioHanamiOwnerTrajectory="),OwnerTraceHash);const bool OwnerPrefix=OwnerTrace&&OwnerTraceHash.Equals(TEXT("14417e02bec5f71502fde671b90fcb261f19e45a"),ESearchCase::IgnoreCase);
         const bool TypedSurvey=WildwoodStudio::HanamiPreview02SurveyScope();
@@ -79,17 +79,34 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
         if(FParse::Value(Args,TEXT("StudioHanamiCanonicalEye="),CanonicalValue)||(CanonicalEye&&!CanonicalScope))return Fail(TEXT("invalid isolated Hanami canonical eye scope"));
         const bool AutoEye=WildwoodStudio::HanamiAutoEyeRequested();
         if(AutoEye&&(!CanonicalScope||!CanonicalEye||!WildwoodStudio::HanamiAutoEyeScope(Args)))return Fail(TEXT("invalid private automatic eye calibration scope"));
-        static WildwoodStudio::AutoEye::Window AutoEyeWindow;
-        static TWeakObjectPtr<ACameraActor> CanonicalCamera;
-        static FVector CanonicalPivot,CanonicalEyeTarget;static double CanonicalLead=0.,CanonicalFov=0.;
-        static int32 Stage=0,Leg=0,Station=0,View=0;static uint64 RequestFrame=0,StableFrame=0;static int32 Stable=0;
-        static double Deadline=0.,NextStation=0.,SegmentLength=0.,GateLogAt=0.,ViewRetryAt=0.;static FVector2D SegmentStart,SegmentDir;static FVector StationPawn,ShotEye;static FRotator ShotAim;static double ShotFov=0.;
-        static bool Suppressed=false,Held=false,InitialFirstPerson=false,ViewChanged=false,BufferHeld=false;
-        static int32 CorrectionLeg=-1,CorrectionPulses=0;static double CorrectionStarted=0.;static FVector2D CorrectionStart;
-        static FString PreviousBuffer,Pending;static int64 PriorBytes=-1;
-        static AIsland::FStudioMixedWalkRoute Route;static TStrongObjectPtr<UStudioTransectMovementWitness> Motion;
-        static WildwoodStudio::FStudioCaptureReadiness Ready;
-        static FStudioHanamiFrameAttribution Attribution;static TArray<double> HanamiWall,HanamiGame,HanamiGPU;static uint64 HanamiPriorFrame=0;static double HanamiPriorWall=0.;static int32 HanamiSkipped=0;
+        // Independent states per actual sequence, one compiled implementation.
+        // 0=legacy standalone, 1=group long, 2=group forest, 3=group field.
+        struct FWalkState {
+            WildwoodStudio::AutoEye::Window AutoEyeWindow;
+            TWeakObjectPtr<ACameraActor> CanonicalCamera;
+            FVector CanonicalPivot=FVector::ZeroVector,CanonicalEyeTarget=FVector::ZeroVector;
+            double CanonicalLead=0.,CanonicalFov=0.;
+            int32 Stage=0,Leg=0,Station=0,View=0;uint64 RequestFrame=0,StableFrame=0;int32 Stable=0;
+            double Deadline=0.,NextStation=0.,SegmentLength=0.,GateLogAt=0.,ViewRetryAt=0.;FVector2D SegmentStart=FVector2D::ZeroVector,SegmentDir=FVector2D::ZeroVector;FVector StationPawn=FVector::ZeroVector,ShotEye=FVector::ZeroVector;FRotator ShotAim=FRotator::ZeroRotator;double ShotFov=0.;
+            bool Suppressed=false,Held=false,InitialFirstPerson=false,ViewChanged=false,BufferHeld=false;
+            int32 CorrectionLeg=-1,CorrectionPulses=0;double CorrectionStarted=0.;FVector2D CorrectionStart=FVector2D::ZeroVector;
+            FString PreviousBuffer,Pending;int64 PriorBytes=-1;
+            AIsland::FStudioMixedWalkRoute Route;TStrongObjectPtr<UStudioTransectMovementWitness> Motion;
+            WildwoodStudio::FStudioCaptureReadiness Ready;
+            FStudioHanamiFrameAttribution Attribution;TArray<double> HanamiWall,HanamiGame,HanamiGPU;uint64 HanamiPriorFrame=0;double HanamiPriorWall=0.;int32 HanamiSkipped=0;
+        };
+        if(GroupedWalk<0||GroupedWalk>3)return Fail(TEXT("invalid grouped state index"));
+        static FWalkState WalkStates[4];auto& StateRef=WalkStates[GroupedWalk];
+        auto& AutoEyeWindow=StateRef.AutoEyeWindow;auto& CanonicalCamera=StateRef.CanonicalCamera;auto& CanonicalPivot=StateRef.CanonicalPivot;auto& CanonicalEyeTarget=StateRef.CanonicalEyeTarget;
+        auto& CanonicalLead=StateRef.CanonicalLead;auto& CanonicalFov=StateRef.CanonicalFov;
+        auto& Stage=StateRef.Stage;auto& Leg=StateRef.Leg;auto& Station=StateRef.Station;auto& View=StateRef.View;auto& RequestFrame=StateRef.RequestFrame;auto& StableFrame=StateRef.StableFrame;auto& Stable=StateRef.Stable;
+        auto& Deadline=StateRef.Deadline;auto& NextStation=StateRef.NextStation;auto& SegmentLength=StateRef.SegmentLength;auto& GateLogAt=StateRef.GateLogAt;auto& ViewRetryAt=StateRef.ViewRetryAt;
+        auto& SegmentStart=StateRef.SegmentStart;auto& SegmentDir=StateRef.SegmentDir;auto& StationPawn=StateRef.StationPawn;auto& ShotEye=StateRef.ShotEye;auto& ShotAim=StateRef.ShotAim;auto& ShotFov=StateRef.ShotFov;
+        auto& Suppressed=StateRef.Suppressed;auto& Held=StateRef.Held;auto& InitialFirstPerson=StateRef.InitialFirstPerson;auto& ViewChanged=StateRef.ViewChanged;auto& BufferHeld=StateRef.BufferHeld;
+        auto& CorrectionLeg=StateRef.CorrectionLeg;auto& CorrectionPulses=StateRef.CorrectionPulses;auto& CorrectionStarted=StateRef.CorrectionStarted;auto& CorrectionStart=StateRef.CorrectionStart;
+        auto& PreviousBuffer=StateRef.PreviousBuffer;auto& Pending=StateRef.Pending;auto& PriorBytes=StateRef.PriorBytes;auto& Route=StateRef.Route;auto& Motion=StateRef.Motion;auto& Ready=StateRef.Ready;
+        auto& Attribution=StateRef.Attribution;auto& HanamiWall=StateRef.HanamiWall;auto& HanamiGame=StateRef.HanamiGame;auto& HanamiGPU=StateRef.HanamiGPU;
+        auto& HanamiPriorFrame=StateRef.HanamiPriorFrame;auto& HanamiPriorWall=StateRef.HanamiPriorWall;auto& HanamiSkipped=StateRef.HanamiSkipped;
         auto* VP=HUD.GetWorld()->GetGameViewport();auto* Buffer=IConsoleManager::Get().FindConsoleVariable(TEXT("r.BufferVisualizationTarget"));
         const auto MoveLease=[&](bool Ignore){if(Suppressed!=Ignore){PC->SetIgnoreMoveInput(Ignore);Suppressed=Ignore;}};
         const auto Release=[&](){for(const auto& Key:{EKeys::W,EKeys::A,EKeys::S,EKeys::D})GameKey(Key,false);Held=false;};
@@ -164,7 +181,12 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
                 if(Leg==Route.Points.Num()-1){
                     if((OwnerTrace?(OwnerPrefix?(Walk<100.||Walk>120.):(Walk<120.||Walk>135.)):(Walk<200.||Walk>300.))||Walk<Route.Length*.90||Walk>Route.Length*1.1||Motion->Events()<100)return Abort(TEXT("actual long Hanami movement insufficient"));
                     UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LONG_PASS frame=%llu walked_m=%.6f legs=%d owner_events=%llu capture=0 post_commit_relocations=0 release=0"),GFrameCounter,Walk,Leg,Motion->Events());
-                    Stop();FPlatformMisc::RequestExit(false);return false;
+                    Stop();
+                    if(GroupedWalk!=0){
+                        if(!WildwoodStudio::HanamiPreview02AdvanceGrouped(WildwoodStudio::HanamiPreview02::GroupPhase::Long,GFrameCounter))return Fail(TEXT("grouped long phase handoff refused"));
+                        return true;
+                    }
+                    FPlatformMisc::RequestExit(false);return false;
                 }
             }
             if(!LongHanami&&((Hanami?Station<=Leg:Walk>=NextStation)||Leg==Route.Points.Num()-1)){
@@ -335,7 +357,12 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
                 const FVector2D Wind=Site->WindAt(Phase);
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW02_OPTICAL_CLIMATE station=%d view=%d frame=%llu owner_time=%.6f live_time=%.6f wind=%.6f,%.6f rain=%.6f wet=%.6f actual_owner=1 diagnostic_only=1"),Station,View,GFrameCounter,Phase,Live,Wind.X,Wind.Y,Site->RainAt(Eye,Phase),Site->GroundWetness(Phase));
             }
-            Pending=FPaths::ProjectSavedDir()/TEXT("Screenshots")/(Label+(Depth&&PrimaryDepth?TEXT(".r32"):TEXT(".png")));if(FPaths::FileExists(Pending)||FScreenshotRequest::IsScreenshotRequested())return Abort(TEXT("fresh mixed forest raster required"));
+            FString CaptureDir=FPaths::ProjectSavedDir()/TEXT("Screenshots");
+            if(GroupedWalk==2||GroupedWalk==3){
+                CaptureDir=CaptureDir/(GroupedWalk==2?TEXT("Preview02Forest"):TEXT("Preview02Field"));
+                if(!IFileManager::Get().DirectoryExists(*CaptureDir)&&!IFileManager::Get().MakeDirectory(*CaptureDir,true))return Abort(TEXT("grouped fresh survey capture folder refused"));
+            }
+            Pending=CaptureDir/(Label+(Depth&&PrimaryDepth?TEXT(".r32"):TEXT(".png")));if(FPaths::FileExists(Pending)||FScreenshotRequest::IsScreenshotRequested())return Abort(TEXT("fresh mixed forest raster required"));
             UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_SHOT station=%d view=%d leg=%d walked_m=%.6f first_person=%d diagnostic_eye=%d eye_cm=%.5f,%.5f,%.5f eye_height_cm=%.5f aim=%.5f,%.5f,%.5f fov=%.5f buffer=%s frame=%llu"),Station,View,Leg,Walk,int32(PC->FirstPersonWalk()),int32(CanonicalEye),Eye.X,Eye.Y,Eye.Z,EyeHeight,Aim.Pitch,Aim.Yaw,Aim.Roll,PC->PlayerCameraManager->GetFOVAngle(),Depth?(PrimaryDepth?TEXT("PrimaryDeviceDepthR32"):TEXT("SceneDepthWorldUnits")):TEXT("Lit"),GFrameCounter);
             ShotEye=Eye;ShotFov=PC->PlayerCameraManager->GetFOVAngle();RequestFrame=GFrameCounter;PriorBytes=-1;
             if(Depth&&PrimaryDepth){
@@ -368,7 +395,14 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
             if(Leg==Route.Points.Num()-1){
                 if(Hanami?(Walk<Route.Length*.90||Walk>Route.Length*1.1||Station!=5||Motion->Events()<40):(Walk<200.||Walk>300.||Station<7||Motion->Events()<100))return Abort(TEXT("actual mixed forest walk insufficient"));
                 if(Hanami)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_NATIVE_WALK_PASS stations=%d walked_m=%.6f source_route=1 post_commit_relocations=0 geography=rosewater_lake_candidate release=0"),Station,Walk);
-                UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_PASS stations=%d walked_m=%.6f legs=%d owner_events=%llu post_commit_relocations=0 depth_visualization_only=%d release=0"),Station,Walk,Leg,Motion->Events(),int32(!PrimaryDepth));Stop();FPlatformMisc::RequestExit(false);return false;}
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_PASS stations=%d walked_m=%.6f legs=%d owner_events=%llu post_commit_relocations=0 depth_visualization_only=%d release=0"),Station,Walk,Leg,Motion->Events(),int32(!PrimaryDepth));Stop();
+                if(GroupedWalk==2||GroupedWalk==3){
+                    const auto Expected=GroupedWalk==2?WildwoodStudio::HanamiPreview02::GroupPhase::Forest:WildwoodStudio::HanamiPreview02::GroupPhase::Field;
+                    if(!WildwoodStudio::HanamiPreview02AdvanceGrouped(Expected,GFrameCounter))return Fail(TEXT("grouped survey phase handoff refused"));
+                    if(WildwoodStudio::HanamiPreview02GroupPhase()!=WildwoodStudio::HanamiPreview02::GroupPhase::Done)return true;
+                    UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW02_GROUP_PASS mask=%u single_world=1 actual_independent_routes=1 owner_activation=0 release=0"),WildwoodStudio::HanamiPreview02Mask());
+                }
+                FPlatformMisc::RequestExit(false);return false;}
             SetStage(CanonicalEye?7:2);return true;
         }
         if(Stage==8){ // real short W correction; release before next settled station check.
@@ -1434,6 +1468,17 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         if(!WildwoodStudio::HanamiCloverSiteSurveyScope()||MatchedMaterial||WeightDebug||GroundMacro||Temporal1600)return Fail(TEXT("invalid isolated clover site survey scope"));
         return StudioCloverPositiveSiteStep(*this,PC,Walker,Site,Now,Fail,GameKey,Grounded,DryCorridor);
     }
+    const auto PreviewGroupPhase=WildwoodStudio::HanamiPreview02GroupPhase();
+    if(PreviewGroupPhase!=WildwoodStudio::HanamiPreview02::GroupPhase::None&&PreviewGroupPhase!=WildwoodStudio::HanamiPreview02::GroupPhase::Geography){
+        if(!WildwoodStudio::HanamiPreview02StartGrouped(GFrameCounter))return Fail(TEXT("grouped native fixture owner refused"));
+        if(PreviewGroupPhase==WildwoodStudio::HanamiPreview02::GroupPhase::Long)
+            return StudioMixedHanamiWalkStep(*this,Args,PC,Walker,Site,Now,true,false,true,Fail,GameKey,Grounded,DryCorridor,1);
+        if(PreviewGroupPhase==WildwoodStudio::HanamiPreview02::GroupPhase::Forest)
+            return StudioMixedHanamiWalkStep(*this,Args,PC,Walker,Site,Now,true,true,false,Fail,GameKey,Grounded,DryCorridor,2);
+        if(PreviewGroupPhase==WildwoodStudio::HanamiPreview02::GroupPhase::Field)
+            return StudioMixedHanamiWalkStep(*this,Args,PC,Walker,Site,Now,true,true,false,Fail,GameKey,Grounded,DryCorridor,3);
+        return Fail(TEXT("unexpected grouped terminal stage tick"));
+    }
     if(FParse::Param(Args,TEXT("StudioMixedForestWalk"))||FParse::Param(Args,TEXT("StudioHanamiWalk")))
     {
         const bool Hanami=WildwoodStudio::HanamiYoshinoCommandScope();
@@ -2173,6 +2218,13 @@ bool AWayfinderHUD::StudioCoverageStep(float)
                 if(!Site->StudioShrubPopulationHabitat(ShrubPopAnchor,HabitatSeat,Walker)||
                     !Walker->TeleportTo(HabitatSeat,FRotator::ZeroRotator,false,false))return Fail(TEXT("known shrub habitat physical seat unavailable"));
                 Walker->GetCharacterMovement()->StopMovementImmediately();ShrubPopTriedSeats.Reset();ShrubPopId=0;Next(1.);return true;
+            }
+            if(WildwoodStudio::HanamiPreview02GroupedScope()){
+                const auto* Movement=Walker->GetCharacterMovement();
+                if(!Movement||ExplorerCrouch::Lowered(Walker)||Movement->bWantsToCrouch||!Grounded()||PC->GetViewTarget()!=Walker)return true;
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_LOCAL PASS regions=6 diagnostic_relocations=1 local_walks=6 close_ground=6"));
+                if(!WildwoodStudio::HanamiPreview02AdvanceGrouped(WildwoodStudio::HanamiPreview02::GroupPhase::Geography,GFrameCounter))return Fail(TEXT("grouped eight-region handoff refused"));
+                ReviewAt=Now+.2;StageDeadline=0.;return true;
             }
             UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_LOCAL PASS regions=6 diagnostic_relocations=1 local_walks=6 close_ground=6"));
             FPlatformMisc::RequestExit(false);return false;
