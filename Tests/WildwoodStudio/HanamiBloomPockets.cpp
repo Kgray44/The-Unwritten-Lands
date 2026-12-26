@@ -105,7 +105,7 @@ int main(int argc,char** argv){
                 const auto Carpet=C::Build(tileX,tileY,actual,sample,clear,sourceGap);VerifyCarpet(Carpet,tileX,tileY);
                 for(const auto& token:Carpet.Groups)Check(carpetIds.insert(token.Id).second&&B::Dry(sample(token.X,token.Y)),"actual source unique dry carpet group");
                 CarpetGroups+=unsigned(Carpet.Groups.size());CarpetTiles+=unsigned(!Carpet.Groups.empty());CarpetDenseTiles+=unsigned(Carpet.Groups.size()>=100);CarpetComponents+=Carpet.SourceComponents;
-                for(int fy=0;fy<16;++fy)for(int fx=0;fx<16;++fx){const double X=tileX*16.+fx+.5,Y=tileY*16.+fy+.5;const auto H=sample(X,Y);if(!B::Dry(H)||!A::SpringCarpetFernCore(H))continue;++FernCore;FernKept+=unsigned(A::SpringCarpetFernAllowed(H,X,Y,A::Mix(std::uint64_t(std::int64_t(tileX*16+fx))^A::Mix(std::uint64_t(std::int64_t(tileY*16+fy)))),T.Seed));FernSeep+=unsigned(A::SpringCarpetFernSeep(H));}
+                for(int fy=0;fy<16;++fy)for(int fx=0;fx<16;++fx){const double X=tileX*16.+fx+.5,Y=tileY*16.+fy+.5;const auto H=sample(X,Y);if(!B::Dry(H)||!A::SpringCarpetFernCore(H))continue;++FernCore;FernKept+=unsigned(A::SpringCarpetFernAllowed(H,X,Y,A::Mix(std::uint64_t(std::int64_t(tileX*16+fx))^A::Mix(std::uint64_t(std::int64_t(tileY*16+fy)))),spec.Seed));FernSeep+=unsigned(A::SpringCarpetFernSeep(H));}
             }
             std::map<std::uint64_t,double> pocketArea;
             for(const auto& t:p.Tokens){Check(ids.insert(t.Id).second&&B::Dry(sample(t.X,t.Y)),"actual mapped unique dry source token");if(t.Core){++cores;pocketArea[t.Pocket]+=B::SourceProjectedM2[t.Variant];}}
