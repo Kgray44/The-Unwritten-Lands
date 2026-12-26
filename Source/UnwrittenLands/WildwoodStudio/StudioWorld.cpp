@@ -845,7 +845,7 @@ bool AIsland::BuildStudio()
     const bool RockShelfTrial=FParse::Param(FCommandLine::Get(),TEXT("StudioRockShelfReliefTrial"));
     if(RockShelfTrial)Spec.Version=WildwoodStudio::RockShelfTerrainVersion;
     if(WildwoodStudio::HanamiYoshinoCommandScope()){if(RockShelfTrial)return false;Spec.Version=WildwoodStudio::RosewaterTerrainVersion;Spec.Seed=0x48414e414d493031ull;}
-    Spec.ContinuousDryTerraces=WildwoodStudio::HanamiPreview02Scope()&&WildwoodStudio::HanamiPreview02GroupedScope()&&FApp::IsUnattended()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02ContinuousTerraces"));
+    Spec.ContinuousDryValley=WildwoodStudio::HanamiPreview02Scope()&&WildwoodStudio::HanamiPreview02GroupedScope()&&FApp::IsUnattended()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02ContinuousDryValley"));
     if(!Run.Field.Build(Spec)||!BeginBiomePopulation(Run,GetWorld(),Spec))return false;
     // Exact scanned ground material admission. Never use the old procedural
     // floor, vertex tint or a placeholder when the private package is absent.
@@ -954,16 +954,16 @@ bool AIsland::BuildStudio()
     WildwoodStudio::ForestHummocks::Stats ForestHummockStats;
     if(ForestHummockWitness&&(!PhysicalGroundReliefTrial||PhysicalMesoTrial||(!ForestHummockCandidate&&ForestHummockValue!=TEXT("control"))))return false;
     WildwoodStudio::TerrainField HistoricalTopology;
-    if(Spec.ContinuousDryTerraces){
-        auto OldSpec=Spec;OldSpec.ContinuousDryTerraces=false;
+    if(Spec.ContinuousDryValley){
+        auto OldSpec=Spec;OldSpec.ContinuousDryValley=false;
         if(!HistoricalTopology.Build(OldSpec)||ForestHummockWitness)return false;
     }
     if(!WildwoodStudio::BuildStudioAdaptive(Run.Field,Run.Mesh,Plan,WildwoodStudio::StudioAdaptiveTriangleBudget,
-       PhysicalGroundReliefTrial?&GroundReliefStats:nullptr,PhysicalMesoTrial?&MesoSource:nullptr,PhysicalMesoTrial?&MesoStats:nullptr,ForestHummockCandidate?&ForestHummockStats:nullptr,Spec.ContinuousDryTerraces?&HistoricalTopology:nullptr)||Plan.Levels[1]==0||Plan.Levels[2]==0){
+       PhysicalGroundReliefTrial?&GroundReliefStats:nullptr,PhysicalMesoTrial?&MesoSource:nullptr,PhysicalMesoTrial?&MesoStats:nullptr,ForestHummockCandidate?&ForestHummockStats:nullptr,Spec.ContinuousDryValley?&HistoricalTopology:nullptr)||Plan.Levels[1]==0||Plan.Levels[2]==0){
         UE_LOG(LogTemp,Error,TEXT("STUDIO_ADAPTIVE_TERRAIN rejected invalid topology budget or missing finer levels"));return false;
     }
     WildwoodStudio::AdaptiveMesh AlternateHummockMesh;
-    if(Spec.ContinuousDryTerraces)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_CONTINUOUS_TERRACES candidate=1 baseline_topology_intents=1 single_collision_owner=1 wet_source_retained=1 release=0"));
+    if(Spec.ContinuousDryValley)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_CONTINUOUS_DRY_VALLEY candidate=1 baseline_topology_intents=1 single_collision_owner=1 wet_source_retained=1 release=0"));
     if(ForestHummockWitness){
         WildwoodStudio::AdaptivePlan AlternatePlan;WildwoodStudio::PhysicalGroundRelief::Stats AlternateMacro;
         WildwoodStudio::ForestHummocks::Stats AlternateHummocks;

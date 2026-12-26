@@ -9,7 +9,7 @@ static void Check(bool ok,const char* what){if(!ok){std::fprintf(stderr,"FAIL %s
 static void Test(std::uint64_t seed){
  TerrainRecipe r;r.Seed=seed;r.Version=RosewaterTerrainVersion;r.HalfExtentM=256.;r.CellM=4.;r.ReliefM=84.;r.MicroReliefM=.42;r.FineReliefM=.055;
  TerrainField oldField,newField;Check(oldField.Build(r),"actual historical Rosewater field");
- r.ContinuousDryTerraces=true;Check(newField.Build(r),"actual candidate Rosewater field");
+ r.ContinuousDryValley=true;Check(newField.Build(r),"actual candidate Rosewater field");
  const auto& l=oldField.GetRosewaterLayout();unsigned changed=0,wet=0,apronChanged=0;double dryMax=0.,oldStep=0.,newStep=0.,oldBank=0.,newBank=0.,oldApronGrade=0.,newApronGrade=0.;
  for(int y=-256;y<=256;++y)for(int x=-256;x<=256;++x){
    const auto a=Rosewater::Evaluate(l,x,y,r.MicroReliefM,false),b=Rosewater::Evaluate(l,x,y,r.MicroReliefM,true);
@@ -37,8 +37,8 @@ static void Test(std::uint64_t seed){
    };
    const auto m=near(1.06),b=near(1.);oldStep=std::max(oldStep,m.first);newStep=std::max(newStep,m.second);oldBank=std::max(oldBank,b.first);newBank=std::max(newBank,b.second);
  }
- std::printf("CONTINUOUS_TERRACES_SOURCE seed=%llx dry_changed=%u wet=%u outlet_apron=%u max_delta_m=%.6f meadow_old_step=%.6f meadow_new_step=%.6f bank_old_step=%.6f bank_new_step=%.6f outlet_old_max_grade=%.6f outlet_new_max_grade=%.6f\n",static_cast<unsigned long long>(seed),changed,wet,apronChanged,dryMax,oldStep,newStep,oldBank,newBank,oldApronGrade,newApronGrade);std::fflush(stdout);
- Check(changed>100&&wet>1000&&apronChanged>10&&dryMax>.5&&oldStep>1.&&newStep<.08&&oldBank>.1&&newBank<.08,"real continuous dry meadow/bank transitions and dry relief");
+ std::printf("CONTINUOUS_DRY_VALLEY_SOURCE seed=%llx dry_changed=%u wet=%u outlet_apron=%u max_delta_m=%.6f meadow_old_step=%.6f meadow_new_step=%.6f bank_old_step=%.6f bank_new_step=%.6f outlet_old_max_grade=%.6f outlet_new_max_grade=%.6f\n",static_cast<unsigned long long>(seed),changed,wet,apronChanged,dryMax,oldStep,newStep,oldBank,newBank,oldApronGrade,newApronGrade);std::fflush(stdout);
+ Check(changed>100&&wet>1000&&apronChanged>10&&dryMax>.5&&oldStep>1.&&newStep<.08&&oldBank>.1&&newBank<.08&&dryMax<96.&&newApronGrade<2.5&&newApronGrade<oldApronGrade*.30,"real continuous meadow/bank and bounded valley-side grade");
  AdaptiveMesh oldMesh,newMesh;AdaptivePlan oldPlan,newPlan;PhysicalGroundRelief::Stats oldMacro,newMacro;ForestHummocks::Stats oldHummock,newHummock;
  Check(BuildStudioAdaptive(oldField,oldMesh,oldPlan,StudioAdaptiveTriangleBudget,&oldMacro,nullptr,nullptr,&oldHummock),"actual historical signed topology");
  Check(BuildStudioAdaptive(newField,newMesh,newPlan,StudioAdaptiveTriangleBudget,&newMacro,nullptr,nullptr,&newHummock,&oldField),"actual candidate signed topology");
@@ -52,6 +52,6 @@ static void Test(std::uint64_t seed){
  const auto sample=[&](double x,double y){return newMesh.Query(x,y);};
  const auto walk=Rosewater::FindWalk(l,[&](double x,double y){return newField.SampleMesh(x,y,1.);});
  Check(walk.Found&&MH::Dry(sample(walk.Approach.X,walk.Approach.Y))&&MH::Bank(walk.Bank,sample,[](double,double){return true;}).has_value()&&MH::Shore(l,sample).has_value()&&MH::Outlet(l,sample).has_value()&&MH::OutletConnected(l,sample),"actual mapped bank, shore, outlet, connected source remains");
- std::printf("CONTINUOUS_TERRACES_MESH seed=%llx mesh_changed=%u dry_gradient_min=%.6f dry_gradient_max=%.6f exact_water_faces=%u exact_water_vertices=%zu actual_native=0 visual=0\n",static_cast<unsigned long long>(seed),meshChanged,minDryGradient,maxDryGradient,wa.Faces,wa.Vertices.size());
+ std::printf("CONTINUOUS_DRY_VALLEY_MESH seed=%llx mesh_changed=%u dry_gradient_min=%.6f dry_gradient_max=%.6f exact_water_faces=%u exact_water_vertices=%zu actual_native=0 visual=0\n",static_cast<unsigned long long>(seed),meshChanged,minDryGradient,maxDryGradient,wa.Faces,wa.Vertices.size());
 }
 int main(){Test(UINT64_C(0x48414e414d493031));Test(UINT64_C(0x48414e414d493032));return 0;}

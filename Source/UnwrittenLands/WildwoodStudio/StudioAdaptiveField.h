@@ -42,9 +42,9 @@ inline bool BuildStudioAdaptive(const TerrainField& Field,AdaptiveMesh& Mesh,Ada
     // Use the exact baseline field for intent selection only. Physical
     // collision/habitat/water continue to come from the candidate source.
     const auto& Recipe=Field.GetRecipe();
-    if(Recipe.ContinuousDryTerraces){
+    if(Recipe.ContinuousDryValley){
         if(!TopologyReference)return false;const auto& Old=TopologyReference->GetRecipe();
-        if(Old.ContinuousDryTerraces||Old.Version!=Recipe.Version||Old.Seed!=Recipe.Seed||Old.HalfExtentM!=Recipe.HalfExtentM||
+        if(Old.ContinuousDryValley||Old.Version!=Recipe.Version||Old.Seed!=Recipe.Seed||Old.HalfExtentM!=Recipe.HalfExtentM||
            Old.CellM!=Recipe.CellM||Old.SeaLevelM!=Recipe.SeaLevelM||Old.ReliefM!=Recipe.ReliefM||Old.ChannelThresholdM2!=Recipe.ChannelThresholdM2||
            Old.MicroReliefM!=Recipe.MicroReliefM||Old.FineReliefM!=Recipe.FineReliefM)return false;
     }else if(TopologyReference)return false;
@@ -57,7 +57,7 @@ inline bool BuildStudioAdaptive(const TerrainField& Field,AdaptiveMesh& Mesh,Ada
         V.HeightM=float(Q.HeightM);V.WaterM=float(Q.MeshWaterSurfaceM);
         V.DrainageM=float(Q.DrainageDistanceM);V.Channel=Q.MeshWaterChannel&&Q.MeshWaterSurfaceM>Q.HeightM+.025;return true;
     }))return false;
-    if(TopologyReference&&!New.ApplyContinuousDryTerraces([&](const AdaptiveVertex& V){
+    if(TopologyReference&&!New.ApplyContinuousDryValley([&](const AdaptiveVertex& V){
         return Field.SurfaceSample(New.X(V),New.Y(V)).HeightM;
     }))return false;
     // Preserve identical baseline adaptive topology. The optional new physical
