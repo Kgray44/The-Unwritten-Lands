@@ -3,11 +3,14 @@ from pathlib import Path
 W=Path(__file__).resolve().parents[2]/"Source/UnwrittenLands/WildwoodStudio"
 def read(p):return (W/p).read_text(encoding="utf8")
 class Landscape(unittest.TestCase):
- def test_disposable_full_group_only(self):
+ def test_disposable_full_group_and_explicit_triage(self):
   c=read("StudioHanamiPreview02Contract.h");n=read("StudioHanamiPreview02Native.cpp")
   self.assertIn("mask==GroundGuildCandidate&&fixture&&unattended&&exactManifest&&fullGroup&&valleyWitness&&asyncRoute",c)
   self.assertIn("valleyCandidate==(arm==LandscapeArm::Candidate)",c)
-  self.assertIn('HasComposite||HasCold||HasCoat||HasPhotometric||HasContinuity||HasFar||HasTriage',n)
+  self.assertIn('HasComposite||HasCold||HasCoat||HasContinuity||HasFar||(HasTriage&&!LandscapePhoto)',n)
+  self.assertIn('HasLandscapeGeo&&(!HasLandscape||HasTriage||!bFixtureProfile',n)
+  self.assertIn('LandscapePhoto&&(!bFixtureProfile||HasLandscapeGeo||!',n)
+  self.assertIn('StudioHanamiPreview02AsyncRoute',n)
   self.assertIn('GroupMode==TEXT("ground-guild")&&!HasTriage',n)
   self.assertIn('same_camera_claim=0 attribution=0 owner=0 release=0',n)
   self.assertIn("r.Profile==Owner&&!r.Unattended&&r.Requested==Composed&&r.ActualReviewed",c)
