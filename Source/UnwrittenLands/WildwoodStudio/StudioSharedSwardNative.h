@@ -18,6 +18,7 @@ public:
     void Forget(AActor& Owner,FIntPoint Key,bool Canopy);
     void Advance(AActor& Owner,UPrimitiveComponent& Surface,const FVector2D& Walker,const FVector2D& Spawn,double SpawnYaw,double Now,uint64 Seed,
         const ForestArt::CrownMetrics& Metrics,const TFunction<ForestArt::Site(double,double)>& Sample);
+    bool Witness(const FVector2D& LocalM,int32 Station,bool Field)const;
     bool Active() const{return State.IsValid();}
     void End(AActor& Owner);
 };
