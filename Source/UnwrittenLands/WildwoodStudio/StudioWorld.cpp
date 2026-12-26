@@ -1138,9 +1138,9 @@ bool AIsland::BuildStudio()
                 const auto Contact=PhysicalSite(Run,X*4.-256.,Y*4.-256.);
                 const bool Dry=Contact.Valid&&!Contact.Wet&&!Contact.Channel&&!Contact.Pond&&Contact.WaterDepthM<=.001;
                 const bool Mapped=Site.Valid&&Site.Biome.Active;
-                const auto Role=WildwoodStudio::HanamiTerrainSubstrate::Evaluate({Dry,Mapped,Contact.Moisture,Contact.RockPotential,Contact.NormalZ,Contact.Slope,Contact.DrainageDistanceM,Mapped?Site.CanopyPotential:Contact.CanopyPotential,Mapped?Site.Biome.Grass:0.,Mapped?Site.Biome.Litter:0.});
-                if(!Role.Valid)return false;
-                if(SubstrateArm==1)FarData=FVector2D(Role.Meadow,Role.Woodland);
+                const auto SubstrateRole=WildwoodStudio::HanamiTerrainSubstrate::Evaluate({Dry,Mapped,Contact.Moisture,Contact.RockPotential,Contact.NormalZ,Contact.Slope,Contact.DrainageDistanceM,Mapped?Site.CanopyPotential:Contact.CanopyPotential,Mapped?Site.Biome.Grass:0.,Mapped?Site.Biome.Litter:0.});
+                if(!SubstrateRole.Valid)return false;
+                if(SubstrateArm==1)FarData=FVector2D(SubstrateRole.Meadow,SubstrateRole.Woodland);
                 if(Dry){++PhysDryNodes;SubstrateUnmappedDry+=!Mapped;MeadowSum+=FarData.X;ForestSum+=FarData.Y;MeadowQuarter+=FarData.X>=.25;MeadowHalf+=FarData.X>=.5;ForestQuarter+=FarData.Y>=.25;ForestHalf+=FarData.Y>=.5;}
                 if(X==56&&Y==82)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SUBSTRATE_GRID_SITE x_m=-32 y_m=72 arm=%d dry=%d mapped=%d slope=%.6f nz=%.6f rock=%.6f moisture=%.6f drainage_m=%.6f canopy=%.6f mapped_grass=%.6f meadow=%.6f woodland=%.6f source_grid=1 actual_optical_cover=0 release=0"),SubstrateArm,int32(Dry),int32(Mapped),Contact.Slope,Contact.NormalZ,Contact.RockPotential,Contact.Moisture,Contact.DrainageDistanceM,Mapped?Site.CanopyPotential:Contact.CanopyPotential,Mapped?Site.Biome.Grass:0.,FarData.X,FarData.Y);
             }
