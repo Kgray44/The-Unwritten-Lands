@@ -1035,6 +1035,7 @@ bool AIsland::BuildStudio()
             if(!Run.Crowns.SpatialLayers||!Run.Crowns.GeologicalLayers||!Run.Crowns.Scan(WildwoodStudio::ForestArt::Role::Cliff,0)||!Run.Crowns.Scan(WildwoodStudio::ForestArt::Role::Stone,0))return false;
             UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_COHERENT_GEOLOGY enabled=1 source_slab_variants=1 patch_cell_m=24 patch_radius_m=3.25 physical_seat=1 terrain_unchanged=1 water_unchanged=1 release=0"));
         }
+        Run.Crowns.HanamiLushGuild=WildwoodStudio::HanamiPreview02LushGuildCandidate();
         if(Run.Crowns.HanamiBroadField&&!Run.HanamiWalk.MeadowFound)return false;
         Run.Crowns.HanamiThe8CResearch=WildwoodStudio::HanamiThe8CResearchScope();
         Run.Crowns.GrassSwardTier=WildwoodStudio::HanamiSpringHabitat::SwardTier;
@@ -2262,7 +2263,7 @@ bool AIsland::StudioMixedWalkPlans(TArray<FStudioMixedWalkRoute>& Out) const
             // Only baseline actual source geometry contributes to diagnostic
             // route discovery. The candidate's additive grass cannot change
             // the selected camera/path or increase route planning cost.
-            auto RouteCrowns=Run.Crowns;RouteCrowns.HanamiMeadowEcotone=false;RouteCrowns.HanamiBroadField=false;RouteCrowns.HanamiGroundGuildRecovery=false;
+            auto RouteCrowns=Run.Crowns;RouteCrowns.HanamiMeadowEcotone=false;RouteCrowns.HanamiBroadField=false;RouteCrowns.HanamiGroundGuildRecovery=false;RouteCrowns.HanamiLushGuild=false;
             const auto Clear=[&](const Placement& Item){return ClearStudioArt(Run,Item);};
             return PlanTile(Run.PopulationSeed,K.X,K.Y,Sample,Clear,&RouteCrowns,!Canopy,true,Canopy,Run.Biome.Active());
         };

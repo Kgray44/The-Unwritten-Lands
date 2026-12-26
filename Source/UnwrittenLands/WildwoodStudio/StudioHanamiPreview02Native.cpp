@@ -51,13 +51,14 @@ HanamiPreview02::Mask ReadPreview02(){
   const bool SubstrateValue=bFixtureProfile&&HasValue&&Key.Equals(TEXT("StudioHanamiPreview02TerrainSubstrate"),ESearchCase::IgnoreCase)&&(V==TEXT("reference")||V==TEXT("candidate"));
   const bool PhotometricValue=bFixtureProfile&&HasValue&&Key.Equals(TEXT("StudioHanamiPreview02Photometric"),ESearchCase::IgnoreCase)&&(V==TEXT("reference")||V==TEXT("calibrated"));
   const bool CompositeValue=bFixtureProfile&&HasValue&&Key.Equals(TEXT("StudioHanamiPreview02WorldComposite"),ESearchCase::IgnoreCase)&&(V==TEXT("reference")||V==TEXT("candidate"));
+  const bool LushValue=bFixtureProfile&&HasValue&&Key.Equals(TEXT("StudioHanamiPreview02LushGuild"),ESearchCase::IgnoreCase)&&(V==TEXT("reference")||V==TEXT("candidate"));
   const bool HorizonValue=bFixtureProfile&&HasValue&&Key.Equals(TEXT("StudioHanamiPreview02Horizon"),ESearchCase::IgnoreCase)&&(V==TEXT("reference")||V==TEXT("candidate"));
   const bool LandscapeValue=bFixtureProfile&&HasValue&&Key.Equals(TEXT("StudioHanamiPreview02Landscape"),ESearchCase::IgnoreCase)&&(V==TEXT("reference")||V==TEXT("candidate"));
   const bool ContinuityValue=bFixtureProfile&&HasValue&&Key.Equals(TEXT("StudioHanamiPreview02GroundContinuity"),ESearchCase::IgnoreCase)&&(V==TEXT("reference")||V==TEXT("coat")||V==TEXT("far")||V==TEXT("combined"));
   const bool FarSubstrateValue=bFixtureProfile&&HasValue&&Key.Equals(TEXT("StudioHanamiPreview02FarSubstrate"),ESearchCase::IgnoreCase)&&(V==TEXT("control")||V==TEXT("candidate"));
   const bool CoatValue=bFixtureProfile&&HasValue&&Key.Equals(TEXT("StudioHanamiPreview02LitterCoat"),ESearchCase::IgnoreCase)&&(V==TEXT("control")||V==TEXT("candidate"));
   const bool GroupValue=bFixtureProfile&&HasValue&&Key.Equals(TEXT("StudioHanamiPreview02Grouped"),ESearchCase::IgnoreCase)&&(V==TEXT("control")||V==TEXT("composed")||V==TEXT("transformation")||V==TEXT("transformation-control")||V==TEXT("ground-guild"));
-  if(Seen.Contains(Lower)||(HasValue?(!SurveyValue&&!GroupValue&&!CoatValue&&!ContinuityValue&&!LandscapeValue&&!HorizonValue&&!FarSubstrateValue&&!SubstrateValue&&!PhotometricValue&&!CompositeValue&&(!Has(Valued)||V.IsEmpty())):(!Has(Required)&&!Has(Optional)&&!(bFixtureProfile&&Has(FixtureOnly))))){UE_LOG(LogTemp,Warning,TEXT("STUDIO_HANAMI_PREVIEW02_ADMISSION switch_key=%s duplicate=%d has_value=%d"),*Key,int32(Seen.Contains(Lower)),int32(HasValue));return Reject(TEXT("switch_scope"));}
+  if(Seen.Contains(Lower)||(HasValue?(!SurveyValue&&!GroupValue&&!CoatValue&&!ContinuityValue&&!LandscapeValue&&!HorizonValue&&!LushValue&&!FarSubstrateValue&&!SubstrateValue&&!PhotometricValue&&!CompositeValue&&(!Has(Valued)||V.IsEmpty())):(!Has(Required)&&!Has(Optional)&&!(bFixtureProfile&&Has(FixtureOnly))))){UE_LOG(LogTemp,Warning,TEXT("STUDIO_HANAMI_PREVIEW02_ADMISSION switch_key=%s duplicate=%d has_value=%d"),*Key,int32(Seen.Contains(Lower)),int32(HasValue));return Reject(TEXT("switch_scope"));}
   Seen.Add(Lower);
  }
  for(const auto& Flag:Required)if(!Seen.Contains(Flag.ToLower())){UE_LOG(LogTemp,Warning,TEXT("STUDIO_HANAMI_PREVIEW02_ADMISSION missing_key=%s"),*Flag);return Reject(TEXT("required_switch"));}
@@ -101,6 +102,9 @@ HanamiPreview02::Mask ReadPreview02(){
     Seen.Contains(TEXT("studiohanamipreview02asyncroute"))||
     !FPaths::GetCleanFilename(Dir).Contains(TEXT("-LandscapeGeoTriage-"),ESearchCase::CaseSensitive)))return Reject(TEXT("landscape_geo_triage_scope"));
 
+ const bool HasLush=Seen.Contains(TEXT("studiohanamipreview02lushguild"));
+ if(HasLush){FString Arm,LushGroup;const bool ActualCandidate=FParse::Value(Args,TEXT("StudioHanamiPreview02Landscape="),Arm)&&Arm==TEXT("candidate");
+   if(!ActualCandidate||!HasLandscapeGeo||!bFixtureProfile||!FApp::IsUnattended()||!FParse::Value(Args,TEXT("StudioHanamiPreview02Grouped="),LushGroup)||LushGroup!=TEXT("ground-guild")||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-LushGuild-"),ESearchCase::CaseSensitive)||Seen.Contains(TEXT("studiohanamipreview02horizon"))||HasPhotometric||!Seen.Contains(TEXT("studiohanamipreview02eyepair")))return Reject(TEXT("lush_guild_scope"));}
  const bool HasHorizon=Seen.Contains(TEXT("studiohanamipreview02horizon"));
  const bool HasContinuity=Seen.Contains(TEXT("studiohanamipreview02groundcontinuity")),HasFar=Seen.Contains(TEXT("studiohanamipreview02farsubstrate"));
  // Horizon reference/candidate can repeat the same real candidate valley
