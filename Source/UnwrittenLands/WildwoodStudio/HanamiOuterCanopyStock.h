@@ -53,6 +53,23 @@ inline Selection Choose(Key Focus,const std::vector<Candidate>& Rows,Cost Remain
  while(More){More=false;for(unsigned Q=0;Q<8;++Q)while(At[Q]<B[Q].size()){More=true;const auto& C=B[Q][At[Q]++];if(!Fits(C.Stock,O.Used,Remaining))continue;O.Used=Add(O.Used,C.Stock);O.Keys.push_back(C.Tile);break;}}
  O.Valid=true;return O;
 }
+// A moving primary ring can have a smaller measured five-percent budget.
+// Select a deterministic farthest existing OUTER tile only. The caller must
+// actually retire its canonical native instance before debiting this stock.
+inline bool ReconcileVictim(Key Focus,const std::vector<Candidate>& Live,Cost Used,Cost Limit,Key& Victim){
+ if(Fits({},Used,Limit))return false;
+ bool Found=false;double Distance=-1.;
+ for(const auto& C:Live){
+  if(!Valid(C.Tile)||Primary(C.Tile,Focus)||C.Stock.Tiles!=1||!C.CanonicalDigest)continue;
+  const double D=std::hypot(double(C.Tile.X-Focus.X),double(C.Tile.Y-Focus.Y));
+  if(!Found||D>Distance||(D==Distance&&C.Tile<Victim)){Found=true;Distance=D;Victim=C.Tile;}
+ }
+ return Found;
+}
+inline Cost Subtract(Cost A,Cost B){
+ if(!Fits(B,{},A))return A;
+ return {A.Tiles-B.Tiles,A.Instances-B.Instances,A.Mature-B.Mature,A.FallbackTriangles-B.FallbackTriangles,A.SourceTriangles-B.SourceTriangles};
+}
 // The runtime must keep BOTH domains in its existing single tile map.
 // Transitioning outer->primary is retaining the same generation and digest,
 // not creating another instance/representation. Stale outer may retire only

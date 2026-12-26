@@ -19,5 +19,17 @@ int main(){
  assert(!G::Choose(Focus,All,{48,220,144,0,1800000},{}).Valid);
  All.push_back(All.front());assert(!G::Choose(Focus,All,Residual,{}).Valid);All.pop_back();
  for(auto& R:All)R.MeasuredFallback=false;assert(G::Choose(Focus,All,Residual,{}).Keys.empty());
+ // Exact actual native f8ad transition carry and fresh primary source budget.
+ const G::Key Changed{-9,-9};const G::Cost Used{23,147,59,900000,2920614918ull};
+ const G::Cost Limit{48,220,144,950000,56696879105ull/20};
+ assert(Limit.SourceTriangles==2834843955ull&&!G::Fits({},Used,Limit));
+ const G::Candidate OldFar{{11,4},88,{1,5,3,25000,90000000ull},.7,true,true,true};
+ const G::Candidate NewNear{{-8,-9},99,{1,5,3,25000,90000000ull},.8,true,true,true};
+ const G::Candidate OldOther{{9,2},77,{1,5,3,25000,90000000ull},.8,true,true,true};
+ G::Key Victim{};assert(G::ReconcileVictim(Changed,{NewNear,OldOther,OldFar},Used,Limit,Victim)&&Victim==OldFar.Tile);
+ const auto Rebalanced=G::Subtract(Used,OldFar.Stock);assert(Rebalanced.SourceTriangles==2830614918ull&&G::Fits({},Rebalanced,Limit));
+ assert(!G::ReconcileVictim(Changed,{NewNear,OldOther},Rebalanced,Limit,Victim));
+ assert(!G::ReconcileVictim(Changed,{NewNear},Used,Limit,Victim));
+ std::printf("OUTER_CANOPY_TRANSITION_RECONCILE before_source=%llu after_source=%llu source_limit=%llu primary_retired=0 synthetic_only=1\n",static_cast<unsigned long long>(Used.SourceTriangles),static_cast<unsigned long long>(Rebalanced.SourceTriangles),static_cast<unsigned long long>(Limit.SourceTriangles));
  std::printf("OUTER_CANOPY_SHARED_RESIDENCY_CONTRACT tiles=%u instances=%u mature=%u fallback_source=%llu no_native=1 optical=0\n",A.Used.Tiles,A.Used.Instances,A.Used.Mature,(unsigned long long)A.Used.FallbackTriangles);
 }

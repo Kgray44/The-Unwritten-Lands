@@ -2217,6 +2217,26 @@ bool AdvanceOuterCanopy(AIsland& Owner,USceneComponent& Surface,FWildwoodStudioR
     // Additional complement cannot consume more than five percent of the
     // actual complete primary source and conventional triangle workload.
     const O::Cost Limit{O::MaxOuterTiles,O::MaxOuterInstances,O::MaxOuterMature,Primary.FallbackTriangles/20,Primary.SourceTriangles/20};
+    // The new physical primary ring can carry less source work than the old
+    // ring. Reconcile actual retained outer stock before declaring a settled
+    // within-budget stock or planning any additional tile. One real canonical
+    // retirement per existing streaming slice; never evict current primary.
+    if(!O::Fits({},Used,Limit)){
+        std::vector<O::Candidate> Live;
+        for(const auto& K:Run.OuterCanopyCommitted){const auto* C=Run.OuterCanopyCosts.Find(K);if(!C){Run.OuterCanopyHold=true;return false;}Live.push_back(*C);}
+        O::Key Victim;
+        if(Run.TravelGrass.Enabled||!O::ReconcileVictim(Here,Live,Used,Limit,Victim)){Run.OuterCanopyHold=true;UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_OUTER_CANOPY_HOLD no_actual_outer_budget_victim=1"));return false;}
+        const FIntPoint K(Victim.X,Victim.Y);auto* Native=Run.CanopyTiles.Find(K);const auto* Cost=Run.OuterCanopyCosts.Find(K);
+        if(!Native||!Native->IsValid()||!Cost||O::Primary(Victim,Here)||(**Native).IdDigest!=Cost->CanonicalDigest){Run.OuterCanopyHold=true;UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_OUTER_CANOPY_HOLD invalid_actual_budget_victim=1"));return false;}
+        const auto Removed=Cost->Stock;const auto Id=(**Native).IdDigest;
+        Run.GroundLife.Aprons.Retire(K,Run.GroundLife.Contact,false);Run.GroundLife.ReleaseArt(**Native);
+        Run.PhotoRelief.Forget(Owner,K,true);Run.BermudaTrial.Forget(Owner,K,true);Run.WildGrass.Forget(Owner,K,true);Run.SharedSward.Forget(Owner,K,true);Run.RiverDry.Forget(Owner,K,true);
+        WildwoodStudio::ForestArt::RetireTile(Owner,**Native);
+        Run.CanopyTiles.Remove(K);Run.CanopyAirTiles.Remove(K);Run.OuterCanopyCosts.Remove(K);Run.OuterCanopyCommitted.Remove(K);
+        const auto After=O::Subtract(Used,Removed);
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_OUTER_CANOPY_BUDGET_RETIRE focus=%d,%d tile=%d,%d ids=%016llx before_source=%llu after_source=%llu source_limit=%llu before_fallback=%llu after_fallback=%llu fallback_limit=%llu actual_retired=1 primary_retired=0 remaining_over=%d optical=0"),Focus.X,Focus.Y,K.X,K.Y,Id,Used.SourceTriangles,After.SourceTriangles,Limit.SourceTriangles,Used.FallbackTriangles,After.FallbackTriangles,Limit.FallbackTriangles,int32(!O::Fits({},After,Limit)));
+        return true;
+    }
     if(Now-Run.OuterCanopyLastLog>=2.){Run.OuterCanopyLastLog=Now;UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_OUTER_CANOPY_STOCK focus=%d,%d primary=%u primary_source=%llu primary_fallback=%llu outer_tiles=%u outer_instances=%u outer_mature=%u outer_source=%llu outer_fallback=%llu source_limit=%llu fallback_limit=%llu primary_complete=1 same_owner=1 optical=0"),Focus.X,Focus.Y,Primary.Tiles,Primary.SourceTriangles,Primary.FallbackTriangles,Used.Tiles,Used.Instances,Used.Mature,Used.SourceTriangles,Used.FallbackTriangles,Limit.SourceTriangles,Limit.FallbackTriangles);}
     if(Run.OuterCanopyFocus!=Focus){
         Run.OuterCanopyFocus=Focus;Run.OuterCanopyCursor=0;Run.OuterCanopySearch.Reset();
