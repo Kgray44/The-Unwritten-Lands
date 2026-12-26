@@ -4,6 +4,7 @@
 #include "../../Source/UnwrittenLands/Verdant/Zephyr/HanamiGroundDeposit.h"
 #include <cassert>
 #include <cstdio>
+#include <string_view>
 #include <map>
 #include <set>
 #include <bit>
@@ -54,11 +55,12 @@ static A::CrownMetrics Metrics()
     for(unsigned I=0;I<5;++I)M.Scans[unsigned(A::Role::Flower)][I]=flower[I];
     return M;
 }
-int main(){
+int main(int argc,char** argv){
+    const bool Wide=argc==2&&std::string_view(argv[1])=="--wide-meadow";
     namespace B=W::HanamiBroadField;
     unsigned PlannedAdded=0;
     for(std::uint64_t Seed:{UINT64_C(0x48414e414d493031),UINT64_C(0x48414e414d493032)}){
-        W::TerrainRecipe T;T.Seed=Seed;T.Version=W::RosewaterTerrainVersion;T.HalfExtentM=256.;T.ReliefM=84.;T.MicroReliefM=.42;T.FineReliefM=.055;
+        W::TerrainRecipe T;T.Seed=Seed;T.Version=Wide?W::RosewaterWideMeadowTerrainVersion:W::RosewaterTerrainVersion;T.HalfExtentM=256.;T.ReliefM=84.;T.MicroReliefM=.42;T.FineReliefM=.055;
         W::TerrainField Field;assert(Field.Build(T));const auto& Layout=Field.GetRosewaterLayout();
         const auto Source=[&](double X,double Y){return Field.SampleMesh(X,Y,1.);};
         const auto Walk=W::Rosewater::FindWalk(Layout,Source);assert(Walk.Found&&Walk.MeadowFound);
@@ -67,7 +69,7 @@ int main(){
         R.IslandCrown=Pt(Layout.IslandCrown);R.Ridge=Pt(Layout.Ridge);R.ActualIslandDry=H::Dry(Source(R.IslandCrown.X,R.IslandCrown.Y));R.ActualRidgeDry=H::Dry(Source(R.Ridge.X,R.Ridge.Y));
         const auto Outlet=Layout.Local(Layout.OutletSill.X,Layout.OutletSill.Y);
         for(double Offset:{6.,-6.,9.,-9.,12.,-12.}){const auto Pnt=Layout.World(Outlet.X+Offset,Outlet.Y);const auto Q=Source(Pnt.X,Pnt.Y);if(H::Dry(Q)){R.OutletBank={Pnt.X,Pnt.Y,Q.HeightM};R.ActualOutletDry=true;break;}}
-        const auto Recipe=H::AuthorRosewaterInteriorCohorts(T,R,Layout,Source);assert(Recipe&&Recipe->Name=="rosewater-hollow-v7");
+        const auto Recipe=Wide?H::AuthorRosewaterWideMeadow(T,R,Layout,Source):H::AuthorRosewaterInteriorCohorts(T,R,Layout,Source);assert(Recipe&&Recipe->Name==(Wide?"rosewater-wide-meadow-v1":"rosewater-hollow-v7"));
         W::BiomePopulation::Frozen Spring;assert(Spring.Begin(*Recipe,T,H::YoshinoLineage,true));
         W::AdaptiveMesh Mesh;W::AdaptivePlan MP;assert(W::BuildStudioAdaptive(Field,Mesh,MP));
         const auto Physical=[&](double X,double Y){W::TerrainSample P;const auto Q=Mesh.Query(X,Y);if(!Q.Valid)return P;
@@ -96,6 +98,7 @@ int main(){
             Added+=Q.HanamiFieldRoots;Near+=Q.HanamiFieldNearTriangles;Tall+=Q.HanamiFieldTallTriangles;Projection+=Q.HanamiFieldSourceProjectionM2;Eligible+=Q.HanamiFieldEligibleM2;
         }
         for(const auto& A1:AllAdded)for(const auto& A2:AllAdded)if(A1.Id!=A2.Id)assert(std::hypot(A1.X-A2.X,A1.Y-A2.Y)>=B::MinSeparationM-1.e-9);
+        if(Wide){std::fprintf(stderr,"WIDE_MEADOW_ACTUAL_PLANNED_ROOTS seed=%llu count=%u projection=%.9f eligible=%.9f\n",static_cast<unsigned long long>(Seed),Added,Projection,Eligible);assert(Added>=B::PerPatchMinimum&&Eligible>=8.&&Projection>=B::MinProjectionRatio*Eligible);}
         PlannedAdded+=Added;std::printf("HANAMI_BROAD_FIELD seed=%llu actual_terrain_plan_tiles=9 added=%u near_source_triangles=%u tall_source_triangles=%u eligible_m2=%.6f raw_projection_sum_m2=%.6f native=0 optical=0\n",static_cast<unsigned long long>(Seed),Added,Near,Tall,Eligible,Projection);
     }
     // Controlled source-size open field: force no canopy, valid dry humid
