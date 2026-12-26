@@ -2824,7 +2824,18 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         const FString Folder=FPaths::ProjectSavedDir()/TEXT("Screenshots"),Stem=FString::Printf(TEXT("SubstrateWide%sMode%d"),Names[Region],Expected);
         const auto Save=[&](const auto& P,const TCHAR* Suffix){const FString Path=Folder/(Stem+Suffix+TEXT(".bin"));return !FPaths::FileExists(Path)&&FFileHelper::SaveArrayToFile(TArrayView64<const uint8>(P.Bytes.GetData(),P.Bytes.Num()),*Path);};
         if(!Save(C,TEXT("C"))||!Save(Depth,TEXT("DepthR32")))return Fail(TEXT("wide substrate fresh raster refused"));
-        if(Expected==0){const auto& A=Readback.Planes[0];const auto& Scene=Readback.Planes[3];if(A.Name!=FName(TEXT("GBufferA"))||A.Format!=int32(PF_A2B10G10R10)||A.Bytes.Num()!=1280*720*4||Scene.Name!=FName(TEXT("SceneColor"))||Scene.Format!=int32(PF_FloatRGBA)||Scene.Bytes.Num()!=1280*720*8||!Save(A,TEXT("A"))||!Save(Scene,TEXT("SceneColor")))return Fail(TEXT("wide substrate native geometry normal/lighting refused"));}
+        if(Expected==0){
+            // GBufferB already belongs to the real readback; save it rather
+            // than introducing a new view or changing lighting/materials.
+            // UE 5.9 deferred shader encodes metallic, specular, roughness
+            // and packed shading-model/output mask in this linear plane.
+            const auto& A=Readback.Planes[0];const auto& B=Readback.Planes[1];const auto& Scene=Readback.Planes[3];
+            if(A.Name!=FName(TEXT("GBufferA"))||A.Format!=int32(PF_A2B10G10R10)||A.Bytes.Num()!=1280*720*4||
+               B.Name!=FName(TEXT("GBufferB"))||B.Format!=int32(PF_B8G8R8A8)||B.SRGB||B.Bytes.Num()!=1280*720*4||
+               Scene.Name!=FName(TEXT("SceneColor"))||Scene.Format!=int32(PF_FloatRGBA)||Scene.Bytes.Num()!=1280*720*8||
+               !Save(A,TEXT("A"))||!Save(B,TEXT("B"))||!Save(Scene,TEXT("SceneColor")))return Fail(TEXT("wide substrate native geometry/material/lighting refused"));
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SUBSTRATE_WIDE_MATERIAL scene=%s frame=%llu format=2 srgb=0 width=1280 height=720 packed_native=1 metallic_specular_roughness_shading_model=1 decoded=0 no_light_change=1 release=0"),Names[Region],Readback.Frame);
+        }
         for(int32 Row=0;Row<4;++Row)for(int32 Col=0;Col<4;++Col)if(!FMath::IsFinite(Readback.ClipToWorld.M[Row][Col]))return Fail(TEXT("wide substrate projection nonfinite"));
         if(Readback.ViewOrigin.ContainsNaN()||!FMath::IsFinite(Readback.Jitter.X)||!FMath::IsFinite(Readback.Jitter.Y))return Fail(TEXT("wide substrate origin or jitter nonfinite"));
         for(int32 Row=0;Row<4;++Row)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SUBSTRATE_WIDE_PROJECTION_ROW scene=%s mode=%d frame=%llu row=%d m=%.17g,%.17g,%.17g,%.17g"),Names[Region],Expected,Readback.Frame,Row,Readback.ClipToWorld.M[Row][0],Readback.ClipToWorld.M[Row][1],Readback.ClipToWorld.M[Row][2],Readback.ClipToWorld.M[Row][3]);
