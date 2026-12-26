@@ -45,6 +45,10 @@ inline bool HanamiPreview02RichVisual(){
     return HanamiPreview02LandscapeArm()==HanamiPreview02::LandscapeArm::Candidate&&FApp::IsUnattended()&&
         FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02RichVisual"));
 }
+inline int32 HanamiPreview02WoodlandMapArm(){
+    if(!HanamiPreview02RichVisual()||!HanamiPreview02MappedWoodlandScope()||!FApp::IsUnattended())return 0;
+    static const int32 Arm=[](){FString V;if(!FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiPreview02WoodlandMap="),V))return 0;return V==TEXT("reference")?1:V==TEXT("candidate")?2:0;}();return Arm;
+}
 inline bool HanamiPreview02LushGuildCandidate(){
     if(HanamiPreview02LandscapeArm()!=HanamiPreview02::LandscapeArm::Candidate||!FApp::IsUnattended())return false;
     if(HanamiPreview02RichVisual())return true;
