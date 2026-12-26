@@ -27,6 +27,8 @@ A preset previews each affected field and identifies custom overrides. Let the p
 
 ## Apply and recover
 
+For [construction](../Architect/Rules.md), separate personal editing depth from shared supply, territory, structural model, aging and destructive failure. Survey affected buildings before a rule change. Free-origin material stays ineligible for paid salvage, including after a preset change or [Atelier](../Atelier/Exchange.md) import.
+
 1. **Register once.** Each domain supplies a stable key, version, units, supported range, default, dependencies, help, storage scope, migration and application timing. Reject conflicting definitions. An unsupported feature stays out of the usable control list.
 2. **Resolve locally.** Apply the [category order](Gameplay-Depth.md) and keep the requested value alongside any effective restriction. Keep key conflicts visible by input context. On leaving a host, restore the personal choice without rewriting the profile.
 3. **Preview safely.** A draft never cuts ground, spends materials, advances time or reveals unexplored landmarks. Preserve the running state across Cancel. Revert an unconfirmed display change. Identify controls that require restart, reload or a new world before applying.

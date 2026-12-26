@@ -14,7 +14,7 @@ Open **Settings → Gameplay → Depth by category** from the title or pause men
 | Navigation | Point and observe | Choose sights, solve automatically | Plot bearings and reduce observations |
 | Sailing | Let the crew trim | Choose course and sail plan | Trim individual controls |
 | Crafting | Assemble a known recipe | Pick stock and process | Set up each operation |
-| Building | Use a fitting placement | Adjust alignment and offsets | Establish references and place freely |
+| [Building](../Architect/Rules.md) | Quick room or assisted fitting | Architectural dimensions, offset, openings and finishes | Physical members, joints, datums and free placement |
 | Engineering | Connect compatible parts | Set ratios and test | Specify and diagnose individual stages |
 | Weather observation | Read a station summary | Compare trends | Interpret calibrated instruments |
 | [Investigation](../Echoes/Rules.md) | Inspect a trace | Connect observed clues | Compare bearings, dates and testimony |

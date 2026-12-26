@@ -17,6 +17,8 @@ Use that kit for a mountain cottage, burned farmhouse, riverside inn, broken wat
 
 ## Choose the smallest useful action
 
+[Architect](../Architect/Restoration.md) offers a measured replacement, a new extension or deliberate preservation. At [Willowbend](../Architect/Willowbend.md), repair one bearing without regenerating the wall. Keep the original site identity, the repair and the discovery record distinct.
+
 | Intention | What the player gets | Consequence |
 | --- | --- | --- |
 | Leave or document | View, sketch, photograph, read or measure | No claim, repair task, deterioration timer or compulsory entry. |

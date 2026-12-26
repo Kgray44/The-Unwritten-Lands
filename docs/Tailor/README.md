@@ -45,6 +45,8 @@ Use one Keystone material revision across applications. Distinguish stock compos
 
 ## Beyond the wardrobe
 
+Fit a [curtain](../Architect/Interiors.md#a-curtain-that-belongs-to-this-room) to a measured opening. Tailor supplies the textile, Architect fits the rod and Hearth preserves the arrangement. Test sunlight, airflow, sound and any optional motor independently.
+
 Kestrel consumes rated wing covering, tension, seams and reinforcement. Check deployment clearance and reject incompatible load paths in a reversible preview. Expedition uses rainflies, shelters, tarps and sleeping bags. Hearth gets curtains, bedding, rugs, cushions and upholstery. Quartermaster and Ingenuity use straps, covers, bags and compatible flexible belts. Flags, banners and tapestries use the same cloth. A working belt or wing requires its domain's rating even if the fabric looks identical.
 
 ## Delivery and evidence

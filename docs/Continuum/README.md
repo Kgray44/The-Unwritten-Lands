@@ -16,6 +16,8 @@ Inspect the ironwood hammer made in the first summer. Its maker, original worksh
 
 ## A save that can grow
 
+[Architect’s one-beam return](../Architect/Integration.md) binds placement, material custody and repair history to one receipt. Recover the whole old or new state when interrupted. Give [Atelier](../Atelier/Exchange.md) a distinct world identity and preserve existing Homestead anchors through migration.
+
 Preserve readable legacy waymarks. Early checkpoint and construction size limits are migration test cases. Increasing a byte limit alone cannot make an interrupted multi-region transfer safe. Follow [world generation](../03-WORLD.md) and the [save schema](../07-ARCHITECTURE.md).
 
 | Record | Durable information | Validation |

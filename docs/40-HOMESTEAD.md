@@ -10,6 +10,8 @@ Choose dry ground for a small campsite, preview a shelter, rotate, place and rem
 
 ## Integration
 
+[Architect](Architect/README.md) extends construction design with editable rooms, solids, members, furnishings and paths. Homestead retains placed records, stable anchors, support, use and removal. Route the [one-beam test](Architect/Willowbend.md#one-beam) through this same host and save path. [Atelier](Atelier/README.md) may supply an approved plan only. The new design adds no playable credit to HS01–08.
+
 For future functional storage use [the ledger](117-QUARTERMASTERS-LEDGER.md) and [shared custody](121-QUARTERMASTER-INTEGRATION.md). A shelf is a real support. Local building honors reserved pieces and a dismantled shelf preserves its contents. Keep free construction available.
 
 Own `Source/UnwrittenLands/Homestead/`, corresponding isolated tests and original assets. Request a shared hook through Core. Use the `homestead` role on the existing Unreal lease.

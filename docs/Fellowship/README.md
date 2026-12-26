@@ -33,6 +33,8 @@ A shared object references the permitted copy or selected content. Never publish
 
 ## Two people, one object
 
+In [collaborative construction](../Architect/Integration.md#two-builders), allow separate rooms to advance. Race one socket, revoke a guest’s edit right mid-drag and retry a lost acknowledgement. Check that shared measuring marks, building rights and export permission remain separate.
+
 - Lift a beam together using two reachable grips. Show who has offered help. On acceptance synchronize load, direction, clearance and gait. Release onto a support or lower safely if either person cancels. A solo player can use a sling, rollers or hoist.
 - Steady a shaft while a friend installs its bearing. Temporary supports give a solo route. Drive engagement requires valid clearance and permissions. Nobody can start a machine through another player's active fitting operation.
 - Split rowing, sail handling, helm and mast raising. Sum real inputs at distinct controls. A single helm lease prevents contradictory steering. Use cleats, trim help and a winch when alone. Push, tow and refloat a vehicle together.

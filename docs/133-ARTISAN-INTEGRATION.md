@@ -12,7 +12,7 @@ Read [the contract](../AGENTS.md), [Genesis](01-GENESIS.md), [shared ownership](
 | Odyssey, Wilds and environmental simulation | Where does the water lead, what happened here and what habitat is protected? | Observed samples and permitted disturbance. Use common watershed, shelter, weather and event history |
 | Quartermaster | Who may use the material, where is it, and what remains? | A feasible layout and operation request. Consume, move, claim, install and record through one authoritative inventory transaction |
 | Artisan | What can this piece become and how will it differ? | Versioned pattern, measured profile, material requirements, safe alternatives, yields, work and resulting physical descriptors |
-| Homestead | Can a rest, fixture or beam carry its use? | Support interfaces, fit, loads, clearance, proposed removal or replacement |
+| Homestead | Does the prepared [joint](Architect/Joinery.md), rest, fixture or beam fit and carry its use? | Support interfaces, fit, loads, clearance, proposed removal or replacement |
 | Ingenuity and Tether | Is the connection valid and how much work or pull occurs? | Measured load, path, attachments and requested operation. Use actual shared line, power and brake state |
 | Confluence and Driftwood | Where is water and how does this body move? | Approved hull, distributed mass, supported paddle, cargo and immersion geometry. One force application per effect |
 | Wayfinder, Embodiment, Free Gaze, Field Camera and Journey | Who owns focus, hands, view, pages, maps and private media? | World-space targets, accessible verbs, drawings, outcomes and permitted attachment references |
