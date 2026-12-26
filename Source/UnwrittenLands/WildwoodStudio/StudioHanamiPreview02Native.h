@@ -55,6 +55,7 @@ inline bool HanamiPreview02RichMapComposite(){return HanamiPreview02RichVisual()
 // One explicitly disposable art candidate; no owner/default activation. Native
 // component owners retain their own exact source and physical admission.
 inline bool HanamiPreview02ArtOverhaul(){return FApp::IsUnattended()&&HanamiPreview02RichMapComposite()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02ArtOverhaul"));}
+inline bool HanamiPreview02SoilMantle(){return HanamiPreview02ArtOverhaul()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02SoilMantle"));}
 // Only separately typed disposable rich composite; original owner/normal
 // and legacy raw passage controls remain unchanged.
 inline int32 HanamiPreview02PassageArm(){
