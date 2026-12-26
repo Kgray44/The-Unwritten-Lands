@@ -27,7 +27,7 @@ Enshrouded: freedom and exploration. Crimson Desert: cinematic environmental pre
 Temperate coastal wilderness, hills and ridges, valleys, forest patches, beaches or rocky headlands, open water and distant vistas. Aim for coherent composition and places worth walking toward. No commitment to a historical era or lore. Ancient technology, stone, wood, metal and glass may later inform the identity, but remain proposals.
 
 ## Future experiences, not Genesis requirements
-A shared cottage with photographs of discoveries; climbing to see sunrise; sailing to an unknown island; restoring abandoned bridges or watermills; building an outpost, operating mines and mechanical power, navigating storms, exploring ruins. Optional gestures and romance, wildlife, danger, building, crafting, inventory, boats, engineering, ecology and civilization enter only when their foundations are ready. Avoid turning exploration into compulsory grind.
+A shared cottage with photographs of discoveries; climbing to see sunrise; sailing to an unknown island; [restoring abandoned bridges or watermills](Echoes/README.md); building an outpost, operating mines and mechanical power, navigating storms, exploring ruins. Optional gestures and romance, wildlife, danger, building, crafting, inventory, boats, engineering, ecology and civilization enter only when their foundations are ready. Avoid turning exploration into compulsory grind.
 
 ## What success looks like
 

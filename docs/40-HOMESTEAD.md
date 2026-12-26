@@ -46,6 +46,10 @@ Original coherent architectural vocabulary (timeless wood, stone, metal, glass, 
 
 Structural approximations: explicit support graph, foundation contact, connection/load path, supported spans, material capacities/limits, stability and relevance. Start with plausible lightweight graph/rules, not finite-element model or claim building-code-grade structural analysis. Validate disconnected foundations and unsupported spans, removal/cascade behavior and collision, optionally expose margin as approximation. More detailed optional engineering can extend; later buoyant/anchored floating structures coordinate with Driftwood and Confluence. Keep unsafe placement rejected or explicit sandbox fixture, not accidental physics collapse into players.
 
+### Reusing historical architecture
+
+[Echoes](Echoes/Restoration.md) shares the construction kit with player homes. Identify a persistent slot separately from its installed part and mesh. Accept compatible supports and openings under the same rules for repair, new construction and salvage. Preserve material custody and record replacements. A surveyed [plan](Daedalus/README.md) grants no free stock or permission to claim a property. Protect player buildings by default. Leaving home is never consent to decay.
+
 ### Interior and furnishing
 
 Allow chairs, tables, beds, shelves, storage, lights, decorations, functional equipment, framed player photographs, windows and views. Storage initially simple actual available containers/records under shared Core storage/permission contract, not a second inventory economy. Coordinate Embodiment for sitting, doors, manipulation, furniture poses and safe exit. Field Camera/Wayfinder provide explicit chosen photo reference or user-authorized display copy, no default publication of private journal/images, missing image placeholder with intact original record. Home layout, names and furnishings persist across saves. Interiors should show believable lighting and acoustic transitions, actual use of doors and windows, native collision and camera obstruction handling.
