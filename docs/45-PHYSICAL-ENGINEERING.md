@@ -1,6 +1,6 @@
 # 45 · Ingenuity — physically assembled engineering sandbox
 
-[Shared materials and work](SYSTEMS.md#from-a-loose-twig-to-a-working-machine) · [Blueprints](Daedalus/README.md) · [Physical accounting](Equilibrium/README.md) · [Instrumentation](Ingenuity/Instrumentation/README.md) · [Audio](Ingenuity/Audio/README.md)
+[Materials and engineering diagram](SYSTEMS.md#from-a-loose-twig-to-a-working-machine) · [Blueprints](Daedalus/README.md) · [Physical accounting](Equilibrium/README.md) · [Instrumentation](Ingenuity/Instrumentation/README.md) · [Audio](Ingenuity/Audio/README.md)
 
 > **[Under Sail rigging](109-UNDER-SAIL-RIGGING.md)** applies the common line and tackle model to sheets, mooring and refits. Compare purchase, travel and work on a working stock rig. Driftwood retains vessel motion and accepted endpoint loads.
 

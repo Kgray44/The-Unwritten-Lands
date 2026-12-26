@@ -6,6 +6,8 @@ Owner expansion, 19 December 2026. Continues guides 44 and 46–52. These are de
 
 ## The walk we are building
 
+[Physical world diagram](SYSTEMS.md#the-landscape-from-seed-to-return-visit) · Follow terrain, flowing water and local wind into the forest, wildlife and harvestable resources.
+
 Leave a flowered clearing and lose sight of the coast under interlocking crowns. Ferns part around a mossy trunk. Its lifted roots shelter a dry entrance above the waterline. A gust reaches the crown first, then sends a handful of leaves across the path. Follow the sound of water to a gravel bend. Climbing out of the hollow, the trees shorten and the sky opens above the ridge.
 
 The player should be able to find evidence of growth, damage, shelter and recovery well away from an authored trail. A recognizable place should survive a change of camera, time of day or rendering preset. This is an artistic target for ordinary play. The [delivery log](STATUS.md) records individually verified capabilities.
