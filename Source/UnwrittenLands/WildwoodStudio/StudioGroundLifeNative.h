@@ -207,6 +207,7 @@ struct FStudioGroundLife
     template<class Sample>
     void Tick(AIsland& Island,UPrimitiveComponent& Surface,const TileMap& Near,ACharacter& Walker,const Sample& Query,float Delta,double Now,double Wet,double Rain,const TArray<Group*>* TrialGroups=nullptr,const TileMap* Structural=nullptr)
     {
+        HanamiPetals.Prune(Surface,Walker.GetActorLocation(),Contact);
         Contact.Tick(Delta,Walker.GetActorLocation());
         if(Structural)HanamiPetals.Tick(Island,Surface,Near,*Structural,Walker.GetActorLocation(),Query,Now,&Walker);
         UExplorerMotion* Motion=Walker.FindComponentByClass<UExplorerMotion>();

@@ -12,7 +12,7 @@ inline constexpr double SignedTileM=16.;
 // One uniform runtime instance scale preserves authored geometry/UV normals.
 inline constexpr double IndividualPetalScale=.48;
 struct Crown{std::uint64_t Tree=0;double X=0.,Y=0.;bool ActualRegistered=false;};
-struct Token{std::uint64_t Id=0,Tree=0;double X=0.,Y=0.,Yaw=0.,Priority=0.;unsigned Variant=0;};
+struct Token{std::uint64_t Id=0,Tree=0;double X=0.,Y=0.,Yaw=0.,Priority=0.;unsigned Variant=0;std::uint64_t Pocket=0;bool Core=false;};
 inline double U(std::uint64_t I){return double(WildwoodStudio::Mix64(I)>>11)*(1./9007199254740992.);}
 template<class Surface,class Clear> std::vector<Token> Plan(int TX,int TY,const std::vector<Crown>& Crowns,Surface&& Sample,Clear&& Allowed)
 {
