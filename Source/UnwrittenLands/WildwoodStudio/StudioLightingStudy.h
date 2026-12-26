@@ -24,6 +24,8 @@ struct FStudioTransportIdentity {uint32 Epoch=0;uint64 StartFrame=0;};
 bool GIScreenTraceSequenceRequested();
 // Render-thread safe actual active calibrated cached-lighting lease.
 bool HanamiCalibratedCacheExposureActive();
+// Actual attended owner05 smoke only; no exposure or renderer control.
+bool HanamiOwner05LiveEyeEvidenceActive();
 bool HanamiCalibratedForestEyeSource(UWorld& World,float& Ratio,FVector& SunDirection);
 bool HanamiActualForestEyeCover(const AIsland& Island,const FVector& Eye,const FVector& Aim,float& Local,float& Ahead);
 bool GIScreenShadedStudyEnabled(UWorld& World);

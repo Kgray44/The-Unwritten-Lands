@@ -403,6 +403,7 @@ FPhotometricLease PhotometricLease;
 constexpr float PhotometricCachedLightingEV=8.f;
 constexpr TCHAR PhotometricCacheCVar[]=TEXT("r.EyeAdaptation.CachedLightingPreExposure");
 TAtomic<bool> PhotometricCacheActive(false);
+TAtomic<bool> Owner05LiveEyeActive(false);
 
 // IAU 2015 Resolution B3 nominal solar effective temperature (5772 K).
 // https://www.iau.org/static/resolutions/IAU2015_English.pdf
@@ -456,6 +457,14 @@ bool HanamiCalibratedCacheExposureActive()
 {
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     return PhotometricCacheActive.Load();
+#else
+    return false;
+#endif
+}
+bool HanamiOwner05LiveEyeEvidenceActive()
+{
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    return Owner05LiveEyeActive.Load();
 #else
     return false;
 #endif
@@ -560,6 +569,7 @@ bool FStudioReferenceKey::Begin(UWorld& World,UDirectionalLightComponent* Sun,US
             // Complete the one-time RT CVar propagation before the calibrated
             // light writes enqueue the new sky/Lumen captures. No per-frame flush.
             FlushRenderingCommands();PhotometricCacheActive.Store(!Owner04Live||HanamiReviewedOwnerSmoke());
+            Owner05LiveEyeActive.Store(Owner04Live&&HanamiPreview05Smoke());
             UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_CACHED_LIGHTING_LEASE stage=admitted arm=2 prior_ev=%.6f actual_ev=%.6f safe_min=-4 safe_max=16 physical_cache_scale_only=1 eye_policy_unchanged=1 release=0"),PhotometricLease.OriginalCacheEV,Cache->GetFloat());
             B.Intensity=PhotometricSolarSourceLux;Sun->SetIntensity(B.Intensity);if(PhotometricLease.Solar){B.Kelvin=NominalSolarKelvin;Sun->SetTemperature(B.Kelvin);}
         }
@@ -856,6 +866,7 @@ void FStudioReferenceKey::End(FStudioLightBaseline B)
         }
         if(PhotometricLease.OwnsCache){
             PhotometricCacheActive.Store(false);
+            Owner05LiveEyeActive.Store(false);
             auto* Cache=IConsoleManager::Get().FindConsoleVariable(PhotometricCacheCVar);
             const bool CacheOwned=Cache&&FMath::IsNearlyEqual(Cache->GetFloat(),PhotometricCachedLightingEV,.0001f);
             if(CacheOwned){Cache->SetWithCurrentPriority(PhotometricLease.OriginalCacheEV);FlushRenderingCommands();}

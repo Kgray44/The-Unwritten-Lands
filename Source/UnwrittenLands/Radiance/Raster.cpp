@@ -283,6 +283,15 @@ public:
                 if(!CacheWasActive){CacheFrames=CacheUnsafe=0;CacheMin=CacheMax=ExposureEV;CacheWasActive=true;}
                 ++CacheFrames;if(!Safe)++CacheUnsafe;CacheMin=FMath::Min(CacheMin,ExposureEV);CacheMax=FMath::Max(CacheMax,ExposureEV);
                 if(CacheFrames==1||Family.FrameCounter%24==1||!Safe)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_CACHED_LIGHTING_RENDER frame=%llu cvar_render_ev=%.6f pre=%.9g exposure_ev=%.6f safe_min=%.6f safe_max=%.6f safe=%d count=%llu unsafe_count=%llu observed_min=%.6f observed_max=%.6f actual_main_view=1 physical_cache_scale_only=1 release=0"),Family.FrameCounter,CacheEV,Pre,ExposureEV,Low,High,int32(Safe),CacheFrames,CacheUnsafe,CacheMin,CacheMax);
+                // Real main-view render-thread readback for attended Owner05 smoke.
+                // No canonical eye request, exposure override, or artificial trajectory.
+                if(WildwoodStudio::HanamiOwner05LiveEyeEvidenceActive()&&(CacheFrames==1||Family.FrameCounter%24==1||!Safe)){
+                    const auto IntRT=[](const TCHAR* Key){const auto* V=IConsoleManager::Get().FindTConsoleVariableDataInt(Key);return V?V->GetValueOnRenderThread():-1;};
+                    const auto& P=View->FinalPostProcessSettings;const auto& Flags=Family.EngineShowFlags;
+                    const float Last=View->GetLastEyeAdaptationExposure(),Lum=View->GetLastAverageSceneLuminance();
+                    UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW05_LIVE_EYE frame=%llu owner_smoke=1 main_view=1 fixed=%d method=%d histogram=%d bias=%.6f min=%.6f max=%.6f last_exposure=%.9g last_luminance=%.9g pre=%.9g cache_ev=%.6f exposure_ev=%.6f cache_safe=%d light=%d direct=%d gi=%d lumen=%d sky=%d fog=%d hwgi=%d rt=%d rt_enable=%d mode=%d vsm=%d gpu_ray_dispatch_proven=0 fixture=0 release=0"),
+                        Family.FrameCounter,int32(Family.ExposureSettings.bFixed),int32(P.AutoExposureMethod),int32(P.AutoExposureMethod==AEM_Histogram),P.AutoExposureBias,P.AutoExposureMinBrightness,P.AutoExposureMaxBrightness,Last,Lum,Pre,CacheEV,ExposureEV,int32(Safe),int32(Flags.Lighting),int32(Flags.DirectLighting),int32(Flags.GlobalIllumination),int32(Flags.LumenGlobalIllumination),int32(Flags.SkyLighting),int32(Flags.Fog),IntRT(TEXT("r.Lumen.HardwareRayTracing")),IntRT(TEXT("r.RayTracing")),IntRT(TEXT("r.RayTracing.Enable")),IntRT(TEXT("r.Lumen.HardwareRayTracing.LightingMode")),IntRT(TEXT("r.Shadow.Virtual.Enable")));
+                }
             }else CacheWasActive=false;
 #endif
 
