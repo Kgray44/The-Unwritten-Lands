@@ -846,9 +846,12 @@ bool AIsland::BuildStudio()
     TArray<FLinearColor> Colors;TArray<int32> Triangles;TArray<FProcMeshTangent> Tangents;
     WildwoodStudio::AdaptivePlan Plan;
     WildwoodStudio::PhysicalGroundRelief::Stats GroundReliefStats;
+    WildwoodStudio::PhysicalMeso::Sources MesoSource;WildwoodStudio::PhysicalMeso::Stats MesoStats;
+    const bool PhysicalMesoTrial=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPhysicalMesoRelief"));
+    if(PhysicalMesoTrial&&!WildwoodStudio::WholeFloorGeometry::ReadPhysicalMeso(*ForestSoil,MesoSource))return false;
     const bool PhysicalGroundReliefTrial=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPhysicalGroundRelief"));
     if(!WildwoodStudio::BuildStudioAdaptive(Run.Field,Run.Mesh,Plan,WildwoodStudio::StudioAdaptiveTriangleBudget,
-       PhysicalGroundReliefTrial?&GroundReliefStats:nullptr)||Plan.Levels[1]==0||Plan.Levels[2]==0){
+       PhysicalGroundReliefTrial?&GroundReliefStats:nullptr,PhysicalMesoTrial?&MesoSource:nullptr,PhysicalMesoTrial?&MesoStats:nullptr)||Plan.Levels[1]==0||Plan.Levels[2]==0){
         UE_LOG(LogTemp,Error,TEXT("STUDIO_ADAPTIVE_TERRAIN rejected invalid topology budget or missing finer levels"));return false;
     }
     const auto& MeshVertices=Run.Mesh.Vertices();const auto& MeshIndices=Run.Mesh.Indices();
@@ -922,6 +925,8 @@ bool AIsland::BuildStudio()
     if(!ValidateAdaptiveCollision(Run,Plan,*Surface))return false;
     if(PhysicalGroundReliefTrial)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PHYSICAL_GROUND_RELIEF raised=%llu vertices=%llu triangles=%llu max_rise_m=%.6f rms_m=%.6f max_added_edge_grade=%.6f geometry_digest=%08x shared_collision=1 deformed_before_placement=1 water_stage_unchanged=1 release=0"),
         uint64(GroundReliefStats.Raised),uint64(MeshVertices.size()),uint64(MeshIndices.size()/3),GroundReliefStats.MaximumM,GroundReliefStats.RmsM,GroundReliefStats.AddedGrade,Digest);
+    if(PhysicalMesoTrial)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PHYSICAL_MESO raised=%llu one_cm=%llu two_cm=%llu max_m=%.6f rms_m=%.6f added_edge_grade=%.6f source_relative=1 physical_shared_collision=1 fixed_world_mesh=1 role_prior_not_gpu_weight=1 geometry_digest=%08x release=0"),
+        uint64(MesoStats.Raised),uint64(MesoStats.OneCm),uint64(MesoStats.TwoCm),MesoStats.Maximum,MesoStats.Rms,MesoStats.AddedGrade,Digest);
     Soil=Surface->CreateDynamicMaterialInstance(0,ForestSoil);
     if(MappedPigmentArm>=0){
         if(!Soil||MapPigmentUV.Num()!=Count||PigmentDryNodes<=0||PigmentPositiveVertices<=0)return false;
