@@ -1264,7 +1264,14 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                 }
                 if(P.Group==Assembly::ShadeUnderstory||P.Group==Assembly::ShadeCoverage)
                 {
-                    if(!(P.Group==Assembly::ShadeCoverage?ShadeCoverageScope(FCommandLine::Get()):(ShadeUnderstoryScope(FCommandLine::Get())||HanamiSpringHabitatV8Scope()))||!P.Id||P.Interaction!=Contact::Rooted||P.GroundCanopyLight<0.||P.GroundCanopyLight>.78||P.Scale<.86||P.Scale>1.040001||
+                    // StudioWorld enables the existing V8 rooted shade population
+                    // for every admitted typed Preview02 recipe as well as the
+                    // legacy V8 diagnostic. Validate that same authority here;
+                    // the independent ShadeCoverage scope is deliberately unchanged.
+                    const bool ShadePopulationAdmitted=P.Group==Assembly::ShadeCoverage?ShadeCoverageScope(FCommandLine::Get()):
+                        (ShadeUnderstoryScope(FCommandLine::Get())||WildwoodStudio::HanamiPreview02Scope()||HanamiSpringHabitatV8Scope());
+                    if(!ShadePopulationAdmitted)return Fail(TEXT("Shade understory planned owner scope differs"));
+                    if(!P.Id||P.Interaction!=Contact::Rooted||P.GroundCanopyLight<0.||P.GroundCanopyLight>.78||P.Scale<.86||P.Scale>1.040001||
                         (P.Kind!=Role::Fern&&P.Kind!=Role::ShrubMiddle&&P.Kind!=Role::ShrubFringe&&P.Kind!=Role::Nettle)||Batch->GetCollisionEnabled()!=ECollisionEnabled::NoCollision||!Batch->bEvaluateWorldPositionOffset||Batch->CanEverAffectNavigation())
                         return Fail(TEXT("Shade understory actual rooted nonblocking source differs"));
                     const FVector Heel(Bounds.GetCenter().X,Bounds.GetCenter().Y,Bounds.Min.Z);
