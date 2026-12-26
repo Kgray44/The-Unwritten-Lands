@@ -430,6 +430,12 @@ inline bool Visiting(const UWorld* World){
     if(World->URL.HasOption(HanamiAttendedOption))return false;
     return HanamiYoshinoCommandScope()?World->URL.HasOption(HanamiOption)&&!World->URL.HasOption(Option):World->URL.HasOption(Option)&&!World->URL.HasOption(HanamiOption);
 }
+// The exact native climate owner uses one predetermined existing model time
+// during private matched optical survey only. Gameplay and normal clocks stay live.
+inline constexpr double Preview02SurveyClimateSeconds=90.;
+inline double Preview02ClimateTime(const UWorld* World,bool Authority,double Live){
+    return Authority&&HanamiPreview02SurveyScope()&&Visiting(World)?Preview02SurveyClimateSeconds:Live;
+}
 inline bool HanamiLocalAttendedCommandScope(){return HanamiPreview02Scope()||HanamiAttendedPreviewCommandScope();}
 inline const TCHAR* HanamiLocalVisitOption(){return HanamiPreview02Scope()?HanamiPreview02Option:HanamiAttendedPreviewCommandScope()?HanamiAttendedOption:HanamiOption;}
 inline bool HanamiAttendedPreviewEnabled(const UWorld* World){return HanamiLocalAttendedCommandScope()&&Visiting(World);}

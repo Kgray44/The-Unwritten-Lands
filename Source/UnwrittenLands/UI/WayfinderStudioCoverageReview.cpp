@@ -71,10 +71,11 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
     TFunctionRef<bool(const FVector&,const FVector&,double,double&,int32&,FString*)> DryCorridor)
 {
         FString OwnerTraceHash;const bool OwnerTrace=LongHanami&&FParse::Value(Args,TEXT("StudioHanamiOwnerTrajectory="),OwnerTraceHash);const bool OwnerPrefix=OwnerTrace&&OwnerTraceHash.Equals(TEXT("14417e02bec5f71502fde671b90fcb261f19e45a"),ESearchCase::IgnoreCase);
-        const bool CanonicalEye=FParse::Param(Args,TEXT("StudioHanamiCanonicalEye"));FString CanonicalValue,CanonicalDir;
+        const bool TypedSurvey=WildwoodStudio::HanamiPreview02SurveyScope();
+        const bool CanonicalEye=TypedSurvey||FParse::Param(Args,TEXT("StudioHanamiCanonicalEye"));FString CanonicalValue,CanonicalDir;
         const bool CanonicalScope=Hanami&&PrimaryDepth&&!LongHanami&&FApp::IsUnattended()&&
             !WildwoodStudio::HanamiAttendedPreviewRequested()&&WildwoodStudio::HanamiMappedV7Requested()&&
-            FParse::Value(Args,TEXT("UserDir="),CanonicalDir)&&FPaths::GetCleanFilename(CanonicalDir).Contains(TEXT("-CanonicalEye-"));
+            FParse::Value(Args,TEXT("UserDir="),CanonicalDir)&&(TypedSurvey||FPaths::GetCleanFilename(CanonicalDir).Contains(TEXT("-CanonicalEye-")));
         if(FParse::Value(Args,TEXT("StudioHanamiCanonicalEye="),CanonicalValue)||(CanonicalEye&&!CanonicalScope))return Fail(TEXT("invalid isolated Hanami canonical eye scope"));
         const bool AutoEye=WildwoodStudio::HanamiAutoEyeRequested();
         if(AutoEye&&(!CanonicalScope||!CanonicalEye||!WildwoodStudio::HanamiAutoEyeScope(Args)))return Fail(TEXT("invalid private automatic eye calibration scope"));
@@ -326,6 +327,13 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
                 if(!WildwoodStudio::CanonicalTransport::Read(GFrameCounter,Eye,Aim.Vector(),PC->PlayerCameraManager->GetFOVAngle(),Observed))return true;
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_CANONICAL_TRANSPORT station=%d view=%d render_frame=%llu request_frame=%llu fixed=1 ev=%.6f main=1 lit=1 eye=%.6f,%.6f,%.6f direction=%.9f,%.9f,%.9f fov=%.6f"),Station,View,Observed.Frame,uint64(GFrameCounter),Observed.EV,Observed.Eye.X,Observed.Eye.Y,Observed.Eye.Z,Observed.Direction.X,Observed.Direction.Y,Observed.Direction.Z,Observed.Fov);
                 }
+            }
+            if(TypedSurvey){
+                const double Live=HUD.GetWorld()->GetTimeSeconds();
+                const double Phase=WildwoodStudio::Preview02ClimateTime(HUD.GetWorld(),Site->HasAuthority(),Live);
+                if(Phase!=WildwoodStudio::Preview02SurveyClimateSeconds)return Abort(TEXT("matched survey actual climate clock unbound"));
+                const FVector2D Wind=Site->WindAt(Phase);
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW02_OPTICAL_CLIMATE station=%d view=%d frame=%llu owner_time=%.6f live_time=%.6f wind=%.6f,%.6f rain=%.6f wet=%.6f actual_owner=1 diagnostic_only=1"),Station,View,GFrameCounter,Phase,Live,Wind.X,Wind.Y,Site->RainAt(Eye,Phase),Site->GroundWetness(Phase));
             }
             Pending=FPaths::ProjectSavedDir()/TEXT("Screenshots")/(Label+(Depth&&PrimaryDepth?TEXT(".r32"):TEXT(".png")));if(FPaths::FileExists(Pending)||FScreenshotRequest::IsScreenshotRequested())return Abort(TEXT("fresh mixed forest raster required"));
             UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_SHOT station=%d view=%d leg=%d walked_m=%.6f first_person=%d diagnostic_eye=%d eye_cm=%.5f,%.5f,%.5f eye_height_cm=%.5f aim=%.5f,%.5f,%.5f fov=%.5f buffer=%s frame=%llu"),Station,View,Leg,Walk,int32(PC->FirstPersonWalk()),int32(CanonicalEye),Eye.X,Eye.Y,Eye.Z,EyeHeight,Aim.Pitch,Aim.Yaw,Aim.Roll,PC->PlayerCameraManager->GetFOVAngle(),Depth?(PrimaryDepth?TEXT("PrimaryDeviceDepthR32"):TEXT("SceneDepthWorldUnits")):TEXT("Lit"),GFrameCounter);
@@ -1425,7 +1433,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     if(FParse::Param(Args,TEXT("StudioMixedForestWalk"))||FParse::Param(Args,TEXT("StudioHanamiWalk")))
     {
         const bool Hanami=WildwoodStudio::HanamiYoshinoCommandScope();
-        const bool PrimaryDepth=FParse::Param(Args,TEXT("StudioHanamiPrimaryDepth"));
+        const bool PrimaryDepth=WildwoodStudio::HanamiPreview02SurveyScope()||FParse::Param(Args,TEXT("StudioHanamiPrimaryDepth"));
         if(PrimaryDepth&&!Hanami)return Fail(TEXT("invalid Hanami primary depth scope"));
         const bool LongHanami=WildwoodStudio::HanamiPreview02LongWalk()||FParse::Param(Args,TEXT("StudioHanamiAsyncLongWalk"));
         if(LongHanami&&(!Hanami||PrimaryDepth||(!WildwoodStudio::HanamiPreview02LongWalk()&&!FParse::Param(Args,TEXT("StudioHanamiStableStreamPacing")))))return Fail(TEXT("invalid Hanami long stream timing scope"));

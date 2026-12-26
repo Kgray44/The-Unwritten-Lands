@@ -23,6 +23,7 @@
 #include "ForestSampler.h"
 #include "HanamiPrimaryDepthRender.h"
 #include "../WildwoodStudio/StudioHanamiCanonicalTransport.h"
+#include "../WildwoodStudio/StudioHanamiPreview02Native.h"
 
 namespace Radiance
 {
@@ -155,7 +156,7 @@ public:
         else if(StudioTransport&&CanonicalTransportFrame&&!V.Family->EngineShowFlags.VisualizeBuffer&&
             FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiAutoEye"))&&!V.Family->ExposureSettings.bFixed)
             WildwoodStudio::CanonicalTransport::Publish(V);
-        if(StudioTransport&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPrimaryDepth")))HanamiDepthQueue.Observe(Graph,V);
+        if(StudioTransport&&(WildwoodStudio::HanamiPreview02SurveyScope()||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPrimaryDepth"))))HanamiDepthQueue.Observe(Graph,V);
         if(StudioTransport&&TransportReset){Meter.Observe(Graph,V,false);TransportReset=false;return;}
 #endif
         if (Request || LanternReadback || StudioTransport) Meter.Observe(Graph,V,LanternReadback || StudioTransport || (Request>=V.Family->FrameCounter && Request<=V.Family->FrameCounter+4));

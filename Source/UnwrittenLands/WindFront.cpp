@@ -1,6 +1,7 @@
 #include "Horizon.h"
 #include "WindRamp.h"
 #include "WildwoodStudio/StudioWaterWeatherWitness.h"
+#include "WildwoodStudio/StudioRoute.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
 #include "GameFramework/GameStateBase.h"
@@ -67,6 +68,7 @@ void TraceCloudMips(UWorld* World,UMaterialInterface* Material)
 // phase of all three waves continues across a reversal.
 float AIsland::FrontProgress(double Time, bool SeaResponse) const
 {
+    Time=WildwoodStudio::Preview02ClimateTime(GetWorld(),HasAuthority(),Time);
     const double Span=FMath::Max(1.,double(SeaResponse ? SwellRiseSeconds : WindRiseSeconds));
     const double Origin=SeaResponse ? WindFront.Z : WindFront.Y;
     const double Elapsed=FMath::Max(0.,Time-WindFront.X);
@@ -75,6 +77,7 @@ float AIsland::FrontProgress(double Time, bool SeaResponse) const
 
 FVector2D AIsland::WindAt(double ServerSeconds) const
 {
+    ServerSeconds=WildwoodStudio::Preview02ClimateTime(GetWorld(),HasAuthority(),ServerSeconds);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     // The same actual owner wind drives every consumer; never set only a
     // material MID to a different pretend weather vector.
@@ -87,6 +90,7 @@ FVector2D AIsland::WindAt(double ServerSeconds) const
 
 float AIsland::SwellAt(double ServerSeconds) const
 {
+    ServerSeconds=WildwoodStudio::Preview02ClimateTime(GetWorld(),HasAuthority(),ServerSeconds);
     if (HasFace()) return Climate.SwellAt(ServerSeconds);
     const float Blend=FMath::SmoothStep(0.f,1.f,FrontProgress(ServerSeconds,true));
     return FMath::Clamp(SwellGain*FMath::Lerp(1.f,SwellMultiplier,Blend),0.f,2.f);
@@ -106,6 +110,7 @@ bool AIsland::TurnWind()
 
 double AIsland::ExposureAt(double Time) const
 {
+    Time=WildwoodStudio::Preview02ClimateTime(GetWorld(),HasAuthority(),Time);
     return WindHistory+Coast::WindExposure(Time-WindFront.X,WindFront.Y,WindFront.W>0.,WindRiseSeconds);
 }
 

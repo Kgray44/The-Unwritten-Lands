@@ -2096,7 +2096,7 @@ void AIsland::Tick(float DeltaSeconds)
     Super::Tick(DeltaSeconds);
     const AGameStateBase* State = GetWorld()->GetGameState();
     const double Now = GetWorld()->GetTimeSeconds();
-    const double Time = State ? State->GetServerWorldTimeSeconds() : Now;
+    const double Time = WildwoodStudio::Preview02ClimateTime(GetWorld(),HasAuthority(),State ? State->GetServerWorldTimeSeconds() : Now);
     if (HasFace()) ApplyFace(Time);
     else UpdateSun(Time);
     UpdateClouds(Time,Now);
@@ -2151,6 +2151,7 @@ void AIsland::Tick(float DeltaSeconds)
 
 void AIsland::ApplyWeather(double Time, double Now, float Elapsed)
 {
+    Time=WildwoodStudio::Preview02ClimateTime(GetWorld(),HasAuthority(),Time);
     // Drying continues after the weather profile has finished blending.
     if (Soil || WetStone || WetShingle || StreamWater)
     {

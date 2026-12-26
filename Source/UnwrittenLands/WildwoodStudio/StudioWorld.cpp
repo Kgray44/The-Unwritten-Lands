@@ -1010,13 +1010,17 @@ bool AIsland::BuildStudio()
     if(Surface){FString DenseArm;const bool DenseRequested=WildwoodStudio::HanamiPreview02Has(WildwoodStudio::HanamiPreview02::DenseDryLitter)||FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiDenseLitter="),DenseArm);const bool GroundLifeReady=Run.GroundLife.Begin(*this,SprayMaterial,*Surface);if((WildwoodStudio::HanamiPreview02Scope()||Run.GroundLife.Duff||Run.GroundLife.HanamiPetals.Requested||DenseRequested)&&!GroundLifeReady)return false;}
     if(!Run.PhotoRelief.Begin(*this,*ForestSoil)||!Run.WholeFloor.Begin(*this,*ForestSoil))return false;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-    if(WildwoodStudio::HanamiOpenMeadowWalkScope()){
+    if(WildwoodStudio::HanamiPreview02Scope()||WildwoodStudio::HanamiOpenMeadowWalkScope()){
         // Freeze the same exact physical cherry-margin route before any
         // additive field tiles are admitted, and cache it for the HUD.
         Run.PreplanningOpenMeadow=true;TArray<FStudioMixedWalkRoute> Preplanned;
         const bool Found=StudioMixedWalkPlans(Preplanned);Run.PreplanningOpenMeadow=false;
         if(!Found||Preplanned.Num()!=1||Preplanned[0].Points.Num()!=5)return false;
         Run.OpenMeadowRoute=Preplanned[0].Points;Run.OpenMeadowLength=Preplanned[0].Length;
+        if(WildwoodStudio::HanamiPreview02Scope()){
+            const auto Forest=Run.HanamiWalk.Approach;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW02_FROZEN_ANCHORS field_m=%.9f,%.9f forest_m=%.9f,%.9f prior_field_m=35.268229,100.049948 prior_forest_m=6.059606,-106.426886 same_preview_physical_owner=1 source_only=1 release=0"),Run.OpenMeadowRoute[2].X,Run.OpenMeadowRoute[2].Y,Forest.X,Forest.Y);
+        }
         if(Run.Crowns.HanamiBroadField){
             Run.Crowns.HanamiBroadFieldX=Run.OpenMeadowRoute[2].X;Run.Crowns.HanamiBroadFieldY=Run.OpenMeadowRoute[2].Y;
             UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_BROAD_FIELD_SCOPE anchor_m=%.6f,%.6f signed_tile_radius=1 max_tiles=9 per_tile_roots=640 near_source_tri_cap=1600000 tall_source_tri_cap=90000 native_scale=1 optical_cover=0 release=0"),Run.Crowns.HanamiBroadFieldX,Run.Crowns.HanamiBroadFieldY);
@@ -1145,7 +1149,7 @@ bool AIsland::StudioGroundTextureReadback(const FString& Stage,bool Log) const
         StudioRun->Lighting.Read(*this,Stage);
         StudioRun->CC0Trial.Read(*Surface,Stage);
         if(StudioRun->Lighting.IsDiagnostic()){
-            const double Now=GetWorld()->GetTimeSeconds();
+            const double Now=WildwoodStudio::Preview02ClimateTime(GetWorld(),HasAuthority(),GetWorld()->GetTimeSeconds());
             const auto* View=UGameplayStatics::GetPlayerCameraManager(this,0);
             const FVector Where=View?View->GetCameraLocation():GetActorLocation();
             const auto Wind=WindAt(Now);
@@ -1775,11 +1779,11 @@ bool AIsland::StudioCloverSurveyTarget(const FVector2D& LocalM,FStudioCloverTarg
 bool AIsland::StudioMixedWalkPlans(TArray<FStudioMixedWalkRoute>& Out) const
 {
     Out.Reset();if(!StudioRun||(!Ready&&!StudioRun->PreplanningOpenMeadow))return false;
-    if(WildwoodStudio::HanamiOpenMeadowWalkScope()&&!StudioRun->OpenMeadowRoute.IsEmpty()){
+    if((WildwoodStudio::HanamiPreview02FieldSurvey()||WildwoodStudio::HanamiOpenMeadowWalkScope())&&!StudioRun->PreplanningOpenMeadow&&!StudioRun->OpenMeadowRoute.IsEmpty()){
         FStudioMixedWalkRoute Cached;Cached.Points=StudioRun->OpenMeadowRoute;Cached.Length=StudioRun->OpenMeadowLength;Out.Add(MoveTemp(Cached));return true;
     }
-    const bool LongHanami=WildwoodStudio::HanamiPreview02LongWalk()||(WildwoodStudio::HanamiYoshinoCommandScope()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiAsyncLongWalk")));
-    const bool OpenMeadow=WildwoodStudio::HanamiOpenMeadowWalkScope();
+    const bool LongHanami=!StudioRun->PreplanningOpenMeadow&&(WildwoodStudio::HanamiPreview02LongWalk()||(WildwoodStudio::HanamiYoshinoCommandScope()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiAsyncLongWalk"))));
+    const bool OpenMeadow=(WildwoodStudio::HanamiPreview02Scope()&&StudioRun->PreplanningOpenMeadow)||WildwoodStudio::HanamiPreview02FieldSurvey()||WildwoodStudio::HanamiOpenMeadowWalkScope();
     FString TraceHash;
     if(LongHanami&&FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiOwnerTrajectory="),TraceHash)){
         // Exact private actual owner path, not a fabricated development route.
@@ -1875,7 +1879,7 @@ bool AIsland::StudioMixedWalkPlans(TArray<FStudioMixedWalkRoute>& Out) const
             return GroundLightAt(P.X,P.Y,Sample(P.X,P.Y),Run.Crowns,Canopies,Midstories);
         };
         MW::Point BestStart{},BestMiddle{},BestOpen{};double BestScore=-1.;int32 Tried=0,MarginRejected=0;
-        const bool FieldOnly=WildwoodStudio::StudioOpenFieldOnlyScope();
+        const bool FieldOnly=WildwoodStudio::HanamiPreview02Scope()||WildwoodStudio::StudioOpenFieldOnlyScope();
         if(FieldOnly){
 
         // Fixed signed angles and physical path lengths, ranked before optical
@@ -1995,9 +1999,34 @@ bool AIsland::StudioMixedWalkWitness(const FVector2D& LocalM,int32 SampleIndex) 
     if(!StudioRun||!Ready||(!Hanami&&!WildwoodStudio::OakCohortCommandScope()))return false;
     int32 Near=0,Far=0;if(!StudioCoverageResident(LocalM,Near,Far))return false;
     const auto& Run=*StudioRun;const auto H=ArtSite(Run,LocalM.X,LocalM.Y);if(!H.Valid||H.Wet||H.Channel||H.WaterDepthM>.001)return false;
-    if(WildwoodStudio::HanamiOpenMeadowWalkScope()){
+    if(WildwoodStudio::HanamiPreview02FieldSurvey()||WildwoodStudio::HanamiOpenMeadowWalkScope()){
         const auto ActualHabitat=PopulationSite(Run,LocalM.X,LocalM.Y);
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_OPEN_MEADOW_STATION index=%d xy_m=%.6f,%.6f exposure=%.6f moisture=%.6f canopy_habitat=%.6f slope=%.6f dry=1 resident=1 actual_optical_lux=0"),SampleIndex,LocalM.X,LocalM.Y,ActualHabitat.Exposure,ActualHabitat.Moisture,ActualHabitat.CanopyPotential,ActualHabitat.Slope);
+    }
+    if(WildwoodStudio::HanamiPreview02SurveyScope()){
+        const bool FieldSurvey=WildwoodStudio::HanamiPreview02FieldSurvey();
+        const bool Candidate=WildwoodStudio::HanamiPreview02Has(WildwoodStudio::HanamiPreview02::BroadField);
+        const auto Tile=TileAt(LocalM);int32 FieldRoots=0;uint64 FieldIds=0;double ClosestCm=MAX_dbl;
+        const auto WorldFloor=GetActorTransform().TransformPosition(FVector(LocalM.X*100.,LocalM.Y*100.,H.HeightM*100.));
+        for(int32 DY=-1;DY<=1;++DY)for(int32 DX=-1;DX<=1;++DX){
+            const auto* Native=Run.NearTiles.Find(Tile+FIntPoint(DX,DY));if(!Native||!Native->IsValid())continue;
+            for(const auto& Seat:(*Native)->SeatedItems)if(Seat.BroadFieldRoot){
+                const auto* Batch=Cast<UHierarchicalInstancedStaticMeshComponent>(Seat.Component.Get());FTransform Pose;
+                if(!Batch||!Batch->IsRegistered()||!Batch->GetStaticMesh()||Seat.StaticIndex<0||Seat.StaticIndex>=Batch->GetInstanceCount()||!Batch->GetInstanceTransform(Seat.StaticIndex,Pose,true))return false;
+                const FVector Heel=Pose.TransformPosition(Seat.SourceHeel);const double Distance=FVector::Dist2D(Heel,WorldFloor);
+                if(Distance>600.)continue;
+                if(!Seat.Id||FVector::Dist(Heel,Seat.InitialHeelWorld)>.1)return false;
+                ++FieldRoots;FieldIds^=WildwoodStudio::ForestArt::Mix(Seat.Id);ClosestCm=FMath::Min(ClosestCm,Distance);
+            }
+        }
+        const auto DenseKey=WildwoodStudio::DenseLitter::FOwner::NativeKey(WildwoodStudio::DenseLitter::At(LocalM.X,LocalM.Y));
+        const auto* DenseTile=Run.GroundLife.Dense.Tiles.Find(DenseKey);unsigned DenseActual=0;
+        if(DenseTile)for(const auto& Weak:DenseTile->Groups){const auto* Group=Weak.Get();if(!Group||!Group->IsRegistered()||!Group->GetStaticMesh())return false;DenseActual+=unsigned(Group->GetInstanceCount());}
+        if(DenseTile&&DenseActual!=DenseTile->Count)return false;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW02_SURVEY station=%d field_survey=%d candidate=%d local_m=%.6f,%.6f field_roots_within6m=%d field_ids=%016llx nearest_cm=%.6f dense_center_actual=%u dense_center_ids=%016llx physical=1 visible_claim=0"),SampleIndex,int32(FieldSurvey),int32(Candidate),LocalM.X,LocalM.Y,FieldRoots,FieldIds,FieldRoots?ClosestCm:-1.,DenseActual,DenseTile?DenseTile->Digest:uint64(0));
+        if(!Candidate&&(FieldRoots||DenseActual))return false;
+        if(Candidate&&FieldSurvey&&SampleIndex==2&&!FieldRoots)return false;
+        if(Candidate&&!FieldSurvey&&SampleIndex==0&&!DenseActual)return false;
     }
     if(Hanami&&SampleIndex==2){
         const auto& Layout=Run.Field.GetRosewaterLayout();
@@ -2008,7 +2037,7 @@ bool AIsland::StudioMixedWalkWitness(const FVector2D& LocalM,int32 SampleIndex) 
         // station, not the player's frame-dependent walk termination point.
         // Prove the actual walked sample separately with the existing physical
         // dry/1.5cm collision criterion; no sample is silently snapped.
-        const bool FixedHydraulicAnchor=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiCanonicalEye"));
+        const bool FixedHydraulicAnchor=WildwoodStudio::HanamiPreview02SurveyScope()||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiCanonicalEye"));
         const auto BankProbe=FixedHydraulicAnchor?WildwoodStudio::Rosewater::Point{Run.HanamiWalk.Bank.X,Run.HanamiWalk.Bank.Y,Run.HanamiWalk.Bank.Z}:WildwoodStudio::Rosewater::Point{LocalM.X,LocalM.Y,H.HeightM};
         if(FixedHydraulicAnchor){
             const auto ActualWalkSite=Run.Mesh.Query(LocalM.X,LocalM.Y);if(!ActualWalkSite.Valid||ActualWalkSite.Wet||ActualWalkSite.Channel||ActualWalkSite.DepthM>.001||!Surface)return false;

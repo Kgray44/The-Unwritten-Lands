@@ -1,4 +1,5 @@
 #include "CoastClimate.h"
+#include "WildwoodStudio/StudioRoute.h"
 #include "Horizon.h"
 #include "WindRamp.h"
 #include "CoastRain.h"
@@ -97,6 +98,7 @@ void AIsland::SetFaceDefaults()
 
 FCoastClimate AIsland::ClimateAt(double Time) const
 {
+    Time=WildwoodStudio::Preview02ClimateTime(GetWorld(),HasAuthority(),Time);
     if (!HasFace())
     {
         FCoastClimate C;
@@ -155,6 +157,7 @@ FCoastClimate AIsland::ClimateAt(double Time) const
 
 float AIsland::RainStrength(double Time) const
 {
+    Time=WildwoodStudio::Preview02ClimateTime(GetWorld(),HasAuthority(),Time);
     if (Climate.RainEpoch<0.) return 0.f;
     return Coast::RainRamp(Climate.From.Rain,Climate.To.Rain,float((Time-Climate.RainEpoch)/Climate.RainSeconds));
 }
@@ -178,6 +181,7 @@ bool AIsland::SetRainIntensity(float Amount)
 
 float AIsland::RainAt(FVector WorldPosition,double ServerSeconds) const
 {
+    ServerSeconds=WildwoodStudio::Preview02ClimateTime(GetWorld(),HasAuthority(),ServerSeconds);
     const float Rain=RainStrength(ServerSeconds);
     if (Rain<=0.f) return 0.f;
     const FVector2D Axis=WindVelocity.IsNearlyZero() ? FVector2D(1.,0.) : WindVelocity.GetSafeNormal();
@@ -188,6 +192,7 @@ float AIsland::RainAt(FVector WorldPosition,double ServerSeconds) const
 
 float AIsland::GroundWetness(double ServerSeconds) const
 {
+    ServerSeconds=WildwoodStudio::Preview02ClimateTime(GetWorld(),HasAuthority(),ServerSeconds);
     if (Climate.RainEpoch<0.) return 0.f;
     const double Age=ServerSeconds-Climate.RainEpoch;
     if (Age>=Climate.RainSeconds)
@@ -199,6 +204,7 @@ float AIsland::GroundWetness(double ServerSeconds) const
 
 double AIsland::CloudTravelAt(double Time) const
 {
+    Time=WildwoodStudio::Preview02ClimateTime(GetWorld(),HasAuthority(),Time);
     if (!HasFace()) return Time+.6*(WindMultiplier-1.)*ExposureAt(Time);
     const double Span=Climate.WindSeconds;
     const double Age=FMath::Max(0.,Time-Climate.WindEpoch);

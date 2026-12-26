@@ -266,7 +266,8 @@ bool ConfigureLightTransport(UWorld& World,FSceneViewFamily& Family,FStudioTrans
     if(Sequential&&(!SequenceEnabled(World)||!CommandMode.IsEmpty()||TransportSequence.World.Get()!=&World||TransportSequence.Arm<0||Family.FrameCounter<TransportSequence.Start))return false;
     const bool GI=GIScreenTraceSequenceRequested();
     if(GI&&(!Sequential||Family.Views.Num()!=1||Family.Views[0]!=TransportSequence.ConfiguredView||Family.FrameCounter!=TransportSequence.ConfiguredFrame))return false;
-    const FString Mode=Sequential?FString(GI?TEXT("baseline"):SequenceModes[TransportSequence.Arm]):CommandMode;
+    const bool PreviewSurvey=HanamiPreview02SurveyScope()&&PrivateReadback(World);
+    const FString Mode=PreviewSurvey?FString(TEXT("baseline")):Sequential?FString(GI?TEXT("baseline"):SequenceModes[TransportSequence.Arm]):CommandMode;
     if(Identity)*Identity=Sequential?FStudioTransportIdentity{TransportSequence.Epoch,TransportSequence.Start}:FStudioTransportIdentity{1,0};
     if(Mode.IsEmpty()||!IsInGameThread()||(!PrivateReadback(World)&&!HanamiAttendedPreviewEnabled(&World))||!Family.bIsMainViewFamily||Family.Views.Num()!=1||
         Family.Scene!=World.Scene||!World.GetGameViewport()||Family.RenderTarget!=World.GetGameViewport()->Viewport||
@@ -275,18 +276,19 @@ bool ConfigureLightTransport(UWorld& World,FSceneViewFamily& Family,FStudioTrans
     const auto* PC=World.GetFirstPlayerController();
     if(!PC||!PC->IsLocalController()||!PC->GetPawn())return false;
     const bool Canonical=PC->GetViewTarget()!=PC->GetPawn();
-    if(Canonical&&(!FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiCanonicalEye"))||
+    if(Canonical&&((!PreviewSurvey&&!FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiCanonicalEye")))||
         !ProjectEnabled(&World)||!PrivateReadback(World)||Sequential||Mode!=TEXT("baseline")||
         !CanonicalTransport::Matches(*PC,Family)))return false;
     float FixedEV=0.f;
     FString FixedText;
     const bool CommandFixed=FParse::Value(FCommandLine::Get(),TEXT("StudioFixedEV="),FixedText);
+    if(PreviewSurvey&&(Sequential||CommandFixed||!CommandMode.IsEmpty()))return false;
     if(Sequential&&CommandFixed)return false;
-    const bool HasFixed=Sequential?TransportSequence.Fixed.IsSet():CommandFixed;
-    if(Sequential&&HasFixed)FixedEV=TransportSequence.Fixed.GetValue();
+    const bool HasFixed=PreviewSurvey||(Sequential?TransportSequence.Fixed.IsSet():CommandFixed);
+    if(PreviewSurvey)FixedEV=-4.614979f;else if(Sequential&&HasFixed)FixedEV=TransportSequence.Fixed.GetValue();
     // No silent inferred exposure. Use actual measured baseline history to
     // choose a documented calibrated fixed EV, or retain auto exposure.
-    if(HasFixed&&((!Sequential&&!LexTryParseString(FixedEV,*FixedText))||!FMath::IsFinite(FixedEV)||FixedEV< -10.f||FixedEV>16.f))return false;
+    if(HasFixed&&((!PreviewSurvey&&!Sequential&&!LexTryParseString(FixedEV,*FixedText))||!FMath::IsFinite(FixedEV)||FixedEV< -10.f||FixedEV>16.f))return false;
     const bool AutoEye=HanamiAutoEyeRequested();
     if(AutoEye&&(!HanamiAutoEyeScope(FCommandLine::Get())||HasFixed||Sequential||Mode!=TEXT("baseline")))return false;
     if(!AutoEye){if(Canonical&&(!HasFixed||!FMath::IsNearlyEqual(FixedEV,-4.614979f,.00001f)))return false;}
