@@ -85,14 +85,23 @@ HanamiPreview02::Mask ReadPreview02(){
  const bool HasComposite=Seen.Contains(TEXT("studiohanamipreview02worldcomposite"));
  const bool HasLandscape=Seen.Contains(TEXT("studiohanamipreview02landscape"));
  const bool HasLandscapeGeo=Seen.Contains(TEXT("studiohanamipreview02landscapegeotriage"));
+ const bool LandscapePhoto=HasLandscape&&HasPhotometric;
+ // Independently repeat ONLY the same candidate geography in two photometric arms.
+ // Do not reopen long/geo review or let a second environment/material variable enter.
+ if(LandscapePhoto&&(!bFixtureProfile||HasLandscapeGeo||!Seen.Contains(TEXT("studiohanamipreview02opticaltriage"))||
+     Seen.Contains(TEXT("studiohanamipreview02geotriage"))||Seen.Contains(TEXT("studiohanamipreview02asyncroute"))||
+     !FPaths::GetCleanFilename(Dir).Contains(TEXT("-LandscapePhotometric-"),ESearchCase::CaseSensitive)))return Reject(TEXT("landscape_photometric_scope"));
  if(HasLandscapeGeo&&(!HasLandscape||HasTriage||!bFixtureProfile||
     Seen.Contains(TEXT("studiohanamipreview02asyncroute"))||
     !FPaths::GetCleanFilename(Dir).Contains(TEXT("-LandscapeGeoTriage-"),ESearchCase::CaseSensitive)))return Reject(TEXT("landscape_geo_triage_scope"));
 
  const bool HasHorizon=Seen.Contains(TEXT("studiohanamipreview02horizon"));
  const bool HasContinuity=Seen.Contains(TEXT("studiohanamipreview02groundcontinuity")),HasFar=Seen.Contains(TEXT("studiohanamipreview02farsubstrate"));
- if(HasHorizon&&(!HasLandscape||HasLandscapeGeo||!bFixtureProfile||!FApp::IsUnattended()||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-Horizon-"),ESearchCase::CaseSensitive)))return Reject(TEXT("horizon_fixture_scope"));
- if(HasLandscape&&(!bFixtureProfile||HasComposite||HasCold||HasCoat||HasPhotometric||HasContinuity||HasFar||HasTriage||
+ // Horizon reference/candidate can repeat the same real candidate valley
+ // in the full group or explicitly separate geography/optical triage. It
+ // never combines with photometric optics-only scope or another test arm.
+ if(HasHorizon&&(!HasLandscape||LandscapePhoto||HasTriage||!bFixtureProfile||!FApp::IsUnattended()||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-Horizon-"),ESearchCase::CaseSensitive)))return Reject(TEXT("horizon_fixture_scope"));
+ if(HasLandscape&&(!bFixtureProfile||HasComposite||HasCold||HasCoat||HasContinuity||HasFar||(HasTriage&&!LandscapePhoto)||
     !Seen.Contains(TEXT("studiohanamipreview02grouped"))||!Seen.Contains(TEXT("studiohanamipreview02eyepair"))||
     !Seen.Contains(TEXT("studiolightingreadback"))||!Seen.Contains(TEXT("studiogroundlifewitness"))||
     !FPaths::GetCleanFilename(Dir).Contains(TEXT("-Landscape-"),ESearchCase::CaseSensitive)))return Reject(TEXT("landscape_fixture_scope"));
@@ -127,7 +136,9 @@ HanamiPreview02::Mask ReadPreview02(){
     const bool LandscapeAsync=FParse::Param(Args,TEXT("StudioHanamiPreview02AsyncRoute"));
     // Same physical landscape/ground roles and manifest, separate diagnostic
     // route beginning at mapped Geography. The full legacy gate is unchanged.
-    const bool LandscapeAdmitted=HasLandscapeGeo?
+    const bool LandscapeAdmitted=LandscapePhoto?
+          (Landscape==HanamiPreview02::LandscapeArm::Candidate&&Requested==GroundGuildCandidate&&bFixtureProfile&&FApp::IsUnattended()&&SameDLL&&GroupMode==TEXT("ground-guild")&&HasTriage&&DryValleyWitness&&ContinuousDryValley&&!LandscapeAsync):
+          HasLandscapeGeo?
         (Landscape!=HanamiPreview02::LandscapeArm::Off&&Requested==GroundGuildCandidate&&bFixtureProfile&&FApp::IsUnattended()&&SameDLL&&GroupMode==TEXT("ground-guild")&&!HasTriage&&DryValleyWitness&&!LandscapeAsync&&
          (ContinuousDryValley==(Landscape==HanamiPreview02::LandscapeArm::Candidate))):
         AdmitLandscape(Landscape,Requested,bFixtureProfile,FApp::IsUnattended(),SameDLL,GroupMode==TEXT("ground-guild")&&!HasTriage,DryValleyWitness,ContinuousDryValley,LandscapeAsync);
@@ -137,13 +148,13 @@ HanamiPreview02::Mask ReadPreview02(){
  }else if((DryValleyWitness||ContinuousDryValley)&&(!DryValleyWitness||!bFixtureProfile||Requested!=Transformation||GroupMode!=TEXT("transformation")||HasComposite||HasCold||HasCoat||HasPhotometric||HasContinuity||HasFar||!FParse::Param(Args,TEXT("StudioHanamiPreview02GeoTriage"))||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-DryValley-"),ESearchCase::CaseSensitive)||ContinuousDryValley!=FPaths::GetCleanFilename(Dir).Contains(TEXT("-ContinuousDryValley-"),ESearchCase::CaseSensitive)))return Reject(TEXT("continuous_dry_valley_fixture_scope"));
  if(HasHorizon&&Landscape!=HanamiPreview02::LandscapeArm::Candidate)return Reject(TEXT("horizon_matching_valley_scope"));
  if(FParse::Param(Args,TEXT("StudioHanamiPreview02GeoTriage"))&&(!bFixtureProfile||Requested!=Transformation||GroupMode!=TEXT("transformation")||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-GeoTriage-"),ESearchCase::CaseSensitive)))return Reject(TEXT("geo_triage_fixture_scope"));
- if(FParse::Param(Args,TEXT("StudioHanamiPreview02OpticalTriage"))&&(!bFixtureProfile||!((Requested==Transformation&&GroupMode==TEXT("transformation"))||(HasComposite&&Requested==GroundGuildCandidate&&GroupMode==TEXT("ground-guild")))||FParse::Param(Args,TEXT("StudioHanamiPreview02GeoTriage"))||!FParse::Param(Args,TEXT("StudioHanamiPreview02EyePair"))||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-OpticalTriage-"),ESearchCase::CaseSensitive)))return Reject(TEXT("optical_triage_fixture_scope"));
+ if(FParse::Param(Args,TEXT("StudioHanamiPreview02OpticalTriage"))&&(!bFixtureProfile||!((Requested==Transformation&&GroupMode==TEXT("transformation"))||((HasComposite||LandscapePhoto)&&Requested==GroundGuildCandidate&&GroupMode==TEXT("ground-guild")))||FParse::Param(Args,TEXT("StudioHanamiPreview02GeoTriage"))||!FParse::Param(Args,TEXT("StudioHanamiPreview02EyePair"))||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-OpticalTriage-"),ESearchCase::CaseSensitive)))return Reject(TEXT("optical_triage_fixture_scope"));
  if(FParse::Param(Args,TEXT("StudioHanamiPreview02ColdStartWitness"))&&(!bFixtureProfile||Requested!=Transformation))return Reject(TEXT("cold_start_composed_mask"));
  if(Seen.Contains(TEXT("studiohanamipreview02groundcontinuity"))&&(!bFixtureProfile||Requested!=Transformation||GroupMode!=TEXT("transformation")))return Reject(TEXT("ground_continuity_geometry_scope"));
  if(Seen.Contains(TEXT("studiohanamipreview02farsubstrate"))&&(!bFixtureProfile||Requested!=Transformation||GroupMode!=TEXT("transformation")))return Reject(TEXT("far_substrate_geometry_scope"));
  if(Seen.Contains(TEXT("studiohanamipreview02littercoat"))&&(!bFixtureProfile||Requested!=Transformation||GroupMode!=TEXT("transformation")))return Reject(TEXT("litter_coat_geometry_scope"));
  if(Requested==GroundGuildCandidate&&(!bFixtureProfile||GroupMode!=TEXT("ground-guild")||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-GroundGuild-"),ESearchCase::CaseSensitive)))return Reject(TEXT("ground_guild_fixture_only"));
- if(Seen.Contains(TEXT("studiohanamipreview02photometric"))&&(!bFixtureProfile||Requested!=Transformation||GroupMode!=TEXT("transformation")))return Reject(TEXT("photometric_geometry_scope"));
+ if(HasPhotometric&&(!bFixtureProfile||!((Requested==Transformation&&GroupMode==TEXT("transformation")&&!HasLandscape)||(LandscapePhoto&&Requested==GroundGuildCandidate&&GroupMode==TEXT("ground-guild")&&Landscape==HanamiPreview02::LandscapeArm::Candidate))))return Reject(TEXT("photometric_geometry_scope"));
  HanamiPreview02::WorldCompositeArm CompositeArm=HanamiPreview02::WorldCompositeArm::Off;
  if(HasComposite){
    FString Value;
@@ -194,10 +205,18 @@ HanamiPreview02::Mask ReadPreview02(){
     const bool CompositeCandidate=CompositeArm==HanamiPreview02::WorldCompositeArm::Candidate;
     UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_WORLD_COMPOSITE candidate=%d mask=%u litter_coat=%d oriented_litter=%d ground_guild=%d preexisting_native_required=0 per_feature_readback_required=1 combined_visual_only=1 attribution=0 owner=0 release=0"),int32(CompositeCandidate),Admitted,int32(CompositeCandidate),int32(CompositeCandidate),int32(CompositeCandidate));
  }
+ if(HasHorizon){
+    FString HorizonArm;FParse::Value(Args,TEXT("StudioHanamiPreview02Horizon="),HorizonArm);
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LANDSCAPE_HORIZON arm=%s candidate_geometry=1 mask=%u visual_geo_only=%d full_group=%d independent_photometric=0 native_geometry_pending=1 same_camera_claim=0 owner=0 release=0"),*HorizonArm,Admitted,int32(HasLandscapeGeo),int32(!HasLandscapeGeo));
+ }
  if(HasLandscape){
     const bool ValleyCandidate=Landscape==HanamiPreview02::LandscapeArm::Candidate;
-    if(HasLandscapeGeo){
-        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LANDSCAPE candidate=%d mask=%u continuous_dry_valley=%d ground_continuity=3 oriented_litter=1 ground_guild=1 async_route=0 full_group=0 visual_geo_only=1 same_camera_claim=0 attribution=0 owner=0 release=0"),int32(ValleyCandidate),Admitted,int32(ValleyCandidate));
+     if(LandscapePhoto){
+         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LANDSCAPE candidate=1 mask=%u continuous_dry_valley=1 ground_continuity=3 oriented_litter=1 ground_guild=1 async_route=0 full_group=0 visual_optics_only=1 same_camera_claim=0 attribution=0 owner=0 release=0"),Admitted);
+         FString LightArm;FParse::Value(Args,TEXT("StudioHanamiPreview02Photometric="),LightArm);
+         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LANDSCAPE_PHOTOMETRIC candidate_geometry=1 mask=%u ground_continuity=3 oriented_litter=1 ground_guild=1 independent_solar_arm=%s optical_only=1 new_geography_claim=0 new_long_claim=0 owner=0 release=0"),Admitted,*LightArm);
+     }else if(HasLandscapeGeo){
+         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LANDSCAPE candidate=%d mask=%u continuous_dry_valley=%d ground_continuity=3 oriented_litter=1 ground_guild=1 async_route=0 full_group=0 visual_geo_only=1 same_camera_claim=0 attribution=0 owner=0 release=0"),int32(ValleyCandidate),Admitted,int32(ValleyCandidate));
     }else{
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LANDSCAPE candidate=%d mask=%u continuous_dry_valley=%d ground_continuity=3 oriented_litter=1 ground_guild=1 async_route=1 full_group=1 same_camera_claim=0 attribution=0 owner=0 release=0"),int32(ValleyCandidate),Admitted,int32(ValleyCandidate));
     }
