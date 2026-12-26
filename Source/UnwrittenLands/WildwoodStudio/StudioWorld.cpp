@@ -82,6 +82,7 @@
 #include "ForestArtNative.h"
 #include "HanamiHorizonEcology.h"
 #include "HanamiGroundMicroGeometry.h"
+#include "HanamiTerrainGeomorphology.h"
 #include "HanamiFloorClastAssemblies.h"
 #include "ForestArt.h"
 #include "StudioGroundLifeNative.h"
@@ -1415,6 +1416,29 @@ bool AIsland::BuildStudio()
         };
         if(!Run.Mesh.ClassifyHabitat(ReclassifyShore))return false;
     }
+    const bool Geomorphology=WildwoodStudio::HanamiPreview02TerrainGeomorphology();
+    WildwoodStudio::HanamiTerrainGeomorphology::Stats GeomorphStats;
+    struct FGeomorphPoint{double X,Y,Before,Water;bool Wet;unsigned Axis;int Offset;};
+    std::vector<FGeomorphPoint> GeomorphBankWitness;
+    if(Geomorphology){
+        if(!ArtMeso||!SoilMantle||!Spec.NaturalDryLandforms||ShoreMorphology)return false;
+        const auto OldRoute=WildwoodStudio::HanamiTerrainGeomorphology::ProtectActualWalk(Run.Mesh,Run.Field);
+        if(!OldRoute.Valid)return false;
+        const auto Layout=Run.Field.GetRosewaterLayout();
+        const auto Authored=WildwoodStudio::Rosewater::FindWalk(Layout,[&](double X,double Y){return Run.Field.SampleMesh(X,Y,1.);});
+        const auto Bank=WildwoodStudio::MappedHydraulicAnchors::Bank(Authored.Bank,[&](double X,double Y){return Run.Mesh.Query(X,Y);},[](double,double){return true;});
+        if(!Authored.Found||!Bank)return false;
+        const double Angle=Bank->YawDegrees*WildwoodStudio::MappedHydraulicAnchors::Pi/180.,DX=std::cos(Angle),DY=std::sin(Angle);
+        for(unsigned Axis=0;Axis<2;++Axis)for(int Offset=-16;Offset<=16;++Offset){
+            const double D=.5*Offset,X=Bank->P.X+D*(Axis?DX:-DY),Y=Bank->P.Y+D*(Axis?DY:DX);
+            const auto Q=Run.Mesh.Query(X,Y);if(!Q.Valid)return false;
+            GeomorphBankWitness.push_back({X,Y,Q.HeightM,Q.WaterM,Q.Wet,Axis,Offset});
+        }
+        if(!WildwoodStudio::HanamiTerrainGeomorphology::Apply(Run.Mesh,Spec.Seed,OldRoute,GeomorphStats)){
+            UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_TERRAIN_GEOMORPHOLOGY_HOLD source_stage=%u release=0"),GeomorphStats.Failure);return false;
+        }
+        if(GeomorphStats.Above30cm<1000||GeomorphStats.AboveHalfM<300||GeomorphStats.MaxRise<.75||GeomorphStats.MaxDepth<.35||GeomorphStats.Rms<.12)return false;
+    }
     const bool PhysicalMicro=WildwoodStudio::HanamiPreview02PhysicalMicroClasts();
     WildwoodStudio::AdaptiveMesh::MicroStats MicroStats;std::size_t MicroOldFaces=0,MicroOldVertices=0;
     if(PhysicalMicro){
@@ -1580,6 +1604,17 @@ bool AIsland::BuildStudio()
     Surface->SetMaterial(0,ForestSoil);Surface->RegisterComponent();
     if(FParse::Param(FCommandLine::Get(),TEXT("StudioSlopeFaceWitness"))&&!WildwoodStudio::SlopeFaceWitness(Surface->GetProcMeshSection(0)))return false;
     if(!ValidateAdaptiveCollision(Run,Plan,*Surface))return false;
+    if(Geomorphology){
+        const FTransform GeomorphFrame=Surface->GetComponentTransform();unsigned DryContacts=0,WetContacts=0;double MaxError=0.;
+        for(const auto& P:GeomorphBankWitness){
+            const auto Q=Run.Mesh.Query(P.X,P.Y);if(!Q.Valid||Q.Wet!=P.Wet||Q.WaterM!=P.Water||(P.Wet&&Q.HeightM!=P.Before))return false;
+            const FVector Sample(P.X*100.,P.Y*100.,Q.HeightM*100.);FCollisionQueryParams Params(SCENE_QUERY_STAT(StudioGeomorphBank),true);FHitResult Hit;
+            if(!Surface->LineTraceComponent(Hit,GeomorphFrame.TransformPosition(Sample+FVector(0,0,100.)),GeomorphFrame.TransformPosition(Sample-FVector(0,0,100.)),Params)||Hit.GetComponent()!=Surface.Get())return false;
+            const double Error=std::abs(GeomorphFrame.InverseTransformPosition(Hit.ImpactPoint).Z-Sample.Z);if(Error>1.5)return false;MaxError=std::max(MaxError,Error);if(P.Wet)++WetContacts;else ++DryContacts;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_GEOMORPH_BANK_NATIVE axis=%u offset_m=%.1f x_m=%.6f y_m=%.6f old_height_m=%.6f new_height_m=%.6f water_stage_m=%.6f wet=%d actual_contact_cm=%.6f actual_shared_collision=1 release=0"),P.Axis,.5*P.Offset,P.X,P.Y,P.Before,Q.HeightM,Q.WaterM,int32(P.Wet),Error);
+        }
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_TERRAIN_GEOMORPHOLOGY actual_raised=%llu actual_lowered=%llu above30cm=%llu above50cm=%llu max_rise_m=%.6f max_cut_m=%.6f rms_m=%.6f actual_added_grade=%.6f actual_final_grade=%.6f bank_dry_contacts=%u bank_wet_contacts=%u max_contact_cm=%.6f exact_wet_source=1 same_shared_collision=1 physical_geometry=1 optical=0 release=0"),uint64(GeomorphStats.Raised),uint64(GeomorphStats.Lowered),uint64(GeomorphStats.Above30cm),uint64(GeomorphStats.AboveHalfM),GeomorphStats.MaxRise,GeomorphStats.MaxDepth,GeomorphStats.Rms,GeomorphStats.AddedGrade,GeomorphStats.FinalGrade,DryContacts,WetContacts,MaxError);
+    }
     if(PhysicalMicro){
         const auto MicroFrame=Surface->GetComponentTransform();std::array<unsigned,4> MicroHits{};double MicroMaxError=0.,MicroMinDot=1.;
         for(std::size_t K=MicroOldFaces*3;K<MeshIndices.size();K+=3){
