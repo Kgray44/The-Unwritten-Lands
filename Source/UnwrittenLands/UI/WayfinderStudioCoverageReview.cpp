@@ -3,6 +3,7 @@
 #include "WayfinderMenu.h"
 #include "StudioClovirenLifecycleWitness.h"
 #include "StudioHanamiFrameAttribution.h"
+#include "../WildwoodStudio/StudioMixedWalkDiagnostics.h"
 #include "../WildwoodStudio/StudioGustStreamline.h"
 #include "../WildwoodStudio/StudioControlledGustFrontNative.h"
 #include "../WildwoodStudio/StudioSSSTrial.h"
@@ -115,7 +116,7 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
         const auto RestoreBuffer=[&](){if(BufferHeld&&VP&&Buffer){Buffer->Set(*PreviousBuffer,ECVF_SetByCode);VP->SetViewMode(VMI_Lit);BufferHeld=false;}};
         const auto RestoreCanonical=[&](){WildwoodStudio::CanonicalTransport::Clear();if(auto* Camera=CanonicalCamera.Get()){PC->SetViewTarget(Walker);Camera->Destroy();}CanonicalCamera.Reset();};
         const auto Stop=[&](){WildwoodStudio::SetPreview02EyePairAuto(false,GFrameCounter);if(PrimaryDepth)Radiance::HanamiDepth::Cancel();RestoreCanonical();RestoreBuffer();Release();MoveLease(false);if(Motion.IsValid()){Motion->End();Motion.Reset();}if(ViewChanged&&PC->ProvinceFirstPerson()!=InitialFirstPerson)PC->ToggleView();Attribution.Flush();};
-        const auto Abort=[&](const TCHAR* Why){Site->StudioCancelMixedWalkPlans();Stop();return Fail(Why);};
+        const auto Abort=[&](const TCHAR* Why){WildwoodStudio::StudioCancelMixedWalkPlans(*Site);Stop();return Fail(Why);};
         const auto Local=[&](){const auto P=Site->GetActorTransform().InverseTransformPosition(Walker->GetActorLocation())*.01;return FVector2D(P.X,P.Y);};
         const auto SetStage=[&](int32 S,double Timeout=90.){Stage=S;Deadline=Now+Timeout;Stable=0;StableFrame=0;};
         const auto Settled=[&](){if(StableFrame==GFrameCounter)return false;const bool Seq=StableFrame&&StableFrame+1==GFrameCounter;StableFrame=GFrameCounter;
@@ -129,10 +130,10 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
             return Abort(TEXT("mixed forest walk stage timed out"));
         }
         if(Stage==0){
-            if(!Site->StudioMixedWalkPlansPending()){Attribution.Begin(OwnerTrace&&FParse::Param(Args,TEXT("StudioHanamiFrameAttribution")));Release();MoveLease(true);}
+            if(!WildwoodStudio::StudioMixedWalkPlansPending(*Site)){Attribution.Begin(OwnerTrace&&FParse::Param(Args,TEXT("StudioHanamiFrameAttribution")));Release();MoveLease(true);}
             TArray<AIsland::FStudioMixedWalkRoute> Plans;
             if(!Site->StudioMixedWalkPlans(Plans)){
-                if(Site->StudioMixedWalkPlansPending()){
+                if(WildwoodStudio::StudioMixedWalkPlansPending(*Site)){
                     if(Deadline<=0.){
                         // Only the typed disposable landscape plan receives this
                         // bounded precommit budget; movement/seat/capture gates

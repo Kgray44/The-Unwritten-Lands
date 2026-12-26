@@ -6,6 +6,7 @@
 #include "StudioTerrain.h"
 #include "StudioMixedForestWalk.h"
 #include "StudioMixedRoutePhysicalPlan.h"
+#include "StudioMixedWalkDiagnostics.h"
 #include <atomic>
 #include "StudioYoungGrowthNative.h"
 #include "StudioHanamiCloverPocketNative.h"
@@ -2285,13 +2286,14 @@ bool AIsland::StudioMixedWalkPlans(TArray<FStudioMixedWalkRoute>& Out) const
     UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_SEARCH reject_dry=%u reject_height=%u reject_side=%u reject_obstacle=%u planner_only=1"),DryReject,HeightReject,SideReject,ObstacleReject);
     UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_PLANS candidates=%d cached_tiles=%d near_cached=%d planner_only=1"),Out.Num(),Cache.Num(),NearCache.Num());return !Out.IsEmpty();
 }
-bool AIsland::StudioMixedWalkPlansPending() const
+bool WildwoodStudio::StudioMixedWalkPlansPending(const AIsland& Owner)
 {
-    return StudioRun&&StudioRun->LongRouteStarted&&!StudioRun->LongRouteFinished&&StudioRun->PendingLongRoute.IsValid();
+    const auto& Run=Owner.StudioRun;
+    return Run&&Run->LongRouteStarted&&!Run->LongRouteFinished&&Run->PendingLongRoute.IsValid();
 }
-void AIsland::StudioCancelMixedWalkPlans() const
+void WildwoodStudio::StudioCancelMixedWalkPlans(const AIsland& Owner)
 {
-    if(StudioMixedWalkPlansPending())StudioRun->LongRouteCancel.store(true,std::memory_order_relaxed);
+    if(StudioMixedWalkPlansPending(Owner))Owner.StudioRun->LongRouteCancel.store(true,std::memory_order_relaxed);
 }
 bool AIsland::StudioMixedWalkWitness(const FVector2D& LocalM,int32 SampleIndex) const
 {

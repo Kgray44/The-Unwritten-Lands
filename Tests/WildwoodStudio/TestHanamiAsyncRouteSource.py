@@ -21,7 +21,7 @@ class AsyncRoute(unittest.TestCase):
   self.assertIn("!OpenMeadow&&WildwoodStudio::HanamiPreview02Scope()",s)
   ui=read(R/"UI/WayfinderStudioCoverageReview.cpp")
   self.assertIn("if(Deadline<=0.)Deadline=Now+120.",ui)
-  self.assertIn("Site->StudioCancelMixedWalkPlans();Stop();",ui)
+  self.assertIn("WildwoodStudio::StudioCancelMixedWalkPlans(*Site);Stop();",ui)
   self.assertIn("CompletedRouteTiles%64u==0u",s)
   self.assertIn("STUDIO_MIXED_WALK_ASYNC_PROGRESS",s)
   self.assertIn("int32(Cancel())",s)
