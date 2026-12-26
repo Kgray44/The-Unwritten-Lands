@@ -15,7 +15,7 @@ struct Stats{
 inline double RouteDistance(const HanamiTerrainGeomorphology::RouteProtection& r,double x,double y){
  double d=1.e9;
  // The earlier broad grade-limited strip is not a road. Preserve the exact
- // actual centerline and all ±.5m sampled tangent seats, plus a real guard.
+ // actual centerline and all ┬▒.5m sampled tangent seats, plus a real guard.
  for(const auto& s:r.Strips)d=std::min(d,HanamiTerrainGeomorphology::Distance({x,y},s.A,s.B)-std::max(.95,s.Radius-.60));
  return std::min(d,HanamiTerrainGeomorphology::Distance({x,y},r.BankPoint,r.BankPoint)-.95);
 }
@@ -88,7 +88,15 @@ inline bool Apply(AdaptiveMesh& mesh,const TerrainField& field,std::uint64_t see
   const auto c=bin(x,y);double nearest=14.;
   for(int j=-2;j<=2;++j)for(int i=-2;i<=2;++i){const auto it=shore.find({c.first+i,c.second+j});if(it==shore.end())continue;for(const auto& e:it->second)nearest=std::min(nearest,HanamiTerrainGeomorphology::Distance({x,y},e.A,e.B));}
   if(nearest>=12.)continue;
-  const double routeFade=Smooth(0.,1.10,RouteDistance(route,x,y));d[k]=Desired(seed,x,y,nearest,clear,q.Rock,bank->P.X,bank->P.Y,dx,dy)*routeFade;
+  const double routeFade=Smooth(0.,1.10,RouteDistance(route,x,y));
+  const double proposed=Desired(seed,x,y,nearest,clear,q.Rock,bank->P.X,bank->P.Y,dx,dy);
+  // Existing actual dry-bank residual carries the phase of genuine sediment
+  // swales and convex shoulders. Keep the large side lobes but amplify this
+  // physical source phase rather than spreading uniform rise across hollows.
+  const double local=1.-Smooth(7.,15.,std::hypot(x-bank->P.X,y-bank->P.Y));
+  const double aligned=std::clamp(2.45*route.BankResidual(x,y,q.HeightM),-.82,1.25)*Smooth(.035,.20,clear)*Smooth(.65,1.25,nearest);
+  const double shape=std::lerp(proposed,.72*proposed+aligned,local);
+  d[k]=std::clamp(shape,std::max(-MaxCut,.035-clear),MaxRise)*routeFade;
  }
  // The exact same conservative signed-edge envelope as the earlier
  // landform revision; this new local scarp class deliberately permits
