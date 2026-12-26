@@ -235,8 +235,8 @@ inline bool ProjectEnabled(const UWorld* World)
     const bool CanonicalDiagnostic=FParse::Param(Args,TEXT("StudioHanamiCanonicalEye"));
     const bool MappedDiagnostic=FParse::Value(Args,TEXT("StudioHanamiMappedPigment="),MappedValue);
     const bool HabitatMosaic=FParse::Param(Args,TEXT("StudioHanamiHabitatMosaic")),HabitatDuff=FParse::Param(Args,TEXT("StudioHanamiHabitatDuff"));
-    FString MeadowValue;const bool MeadowSurface=FParse::Value(Args,TEXT("StudioHanamiMeadowSurface="),MeadowValue);
-    if((FParse::Param(Args,TEXT("StudioHanamiMeadowSurface"))&&!MeadowSurface)||(MeadowSurface&&(!HabitatMosaic||HabitatDuff||!MappedDiagnostic||(MeadowValue!=TEXT("control")&&MeadowValue!=TEXT("candidate")))))return false;
+    FString MeadowSurfaceValue;const bool MeadowSurface=FParse::Value(Args,TEXT("StudioHanamiMeadowSurface="),MeadowSurfaceValue);
+    if((FParse::Param(Args,TEXT("StudioHanamiMeadowSurface"))&&!MeadowSurface)||(MeadowSurface&&(!HabitatMosaic||HabitatDuff||!MappedDiagnostic||(MeadowSurfaceValue!=TEXT("control")&&MeadowSurfaceValue!=TEXT("candidate")))))return false;
     if(FParse::Value(Args,TEXT("StudioHanamiHabitatMosaic="),OpticalValue)||FParse::Value(Args,TEXT("StudioHanamiHabitatDuff="),OpticalValue)||(HabitatMosaic&&!MappedDiagnostic)||(HabitatDuff&&!HabitatMosaic))return false;
     if(FParse::Value(Args,TEXT("StudioHanamiCanonicalEye="),OpticalValue)||
        (FParse::Param(Args,TEXT("StudioHanamiMappedPigment"))&&!MappedDiagnostic))return false;

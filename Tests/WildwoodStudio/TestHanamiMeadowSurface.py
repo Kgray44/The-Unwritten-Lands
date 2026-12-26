@@ -31,4 +31,10 @@ class MeadowSurface(unittest.TestCase):
   for x in ('OrdinarySurface=!MeadowSurface','!Mapped','!Mosaic','GreenSurface=MeadowSurface','MappedArm==TEXT("candidate")','MeadowArm==TEXT("control")','MeadowArm==TEXT("candidate")','OrdinarySurface||GreenSurface','!FParse::Param(Args,TEXT("StudioHanamiPhysicalGroundRelief"))','!FParse::Param(Args,TEXT("StudioHanamiHabitatDuff"))','!FParse::Param(Args,TEXT("StudioHanamiThe8CResearch"))','-OpenMeadowWalk-','-MeadowSurface-','-MappedPigment-','-HabitatMosaic-'):
    self.assertIn(x,scope)
   self.assertIn('HanamiMeadowIrregularScope()',scope)
+ def test_native_project_scope_distinct_value_identifiers(self):
+  route=(R/'Source/UnwrittenLands/WildwoodStudio/StudioRoute.h').read_text()
+  self.assertEqual(route.count('FString MeadowSurfaceValue;'),1)
+  self.assertEqual(route.count('FString MeadowValue;'),1)
+  self.assertIn('TEXT("StudioHanamiMeadowSurface="),MeadowSurfaceValue',route)
+  self.assertIn('TEXT("StudioHanamiMeadowV9="),MeadowValue',route)
 if __name__=='__main__':unittest.main()
