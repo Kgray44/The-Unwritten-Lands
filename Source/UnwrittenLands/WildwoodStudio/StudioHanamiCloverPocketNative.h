@@ -56,8 +56,11 @@ inline bool Admit(){
 #endif
 }
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
-inline bool Habitat(const ForestArt::Site& H,double Light){
- return H.Valid&&H.Biome.Active&&H.Biome.HanamiFloor>.45&&H.Biome.YoshinoShare>.18&&!H.Wet&&!H.Channel&&
+// Local actual registered cherry adjacency replaces an unobserved
+// absolute proposed lineage mass. The same named spring habitat and all
+// moisture/light/rock/wet/grade/seat/route gates remain mandatory.
+inline bool Habitat(const ForestArt::Site& H,double Light,double ActualCherryDistance){
+ return H.Valid&&H.Biome.Active&&H.Biome.HanamiFloor>.45&&ActualCherryDistance<=12.&&!H.Wet&&!H.Channel&&
  H.WaterDepthM<=.001&&H.Slope<=.24&&H.NormalZ>=.95&&H.Moisture>=.28&&H.Moisture<=.80&&H.RockPotential<.42&&Light>=.25&&Light<=.82;
 }
 inline bool Supports(UPrimitiveComponent& Surface,const FTransform& Pose,double& Gap,double& Bury){
@@ -69,36 +72,43 @@ inline bool Supports(UPrimitiveComponent& Surface,const FTransform& Pose,double&
  }
  return Gap<=.35&&Bury<=.55;
 }
-template<class Sample,class Light,class Clear>
-bool Register(AActor& Owner,UPrimitiveComponent& Surface,FIntPoint K,uint64 Seed,const Sample& Query,const Light& L,const Clear& Safe,ForestArt::FNativeTile& Tile){
+template<class Sample,class Light,class Cherry,class Clear>
+bool Register(AActor& Owner,UPrimitiveComponent& Surface,FIntPoint K,uint64 Seed,const Sample& Query,const Light& L,const Cherry& CherryDistance,const Clear& Safe,ForestArt::FNativeTile& Tile){
  using namespace ForestArt;
  if(Tile.CloverPocketProcessed||!HanamiCloverPocketScope())return false;
  auto* Mesh=Source();if(!Mesh)return false;
  const auto* S=HanamiThe8FloorNative::Source(3);
  const uint64 Anchor=Mix(Seed^0x434c4f5645523031ull^Mix((uint64(uint32(K.X))<<32)|uint32(K.Y)));
  const FTransform Frame=Owner.GetActorTransform();
- TArray<FTransform> Poses;TArray<uint64> Ids;unsigned Candidate=0;
+ TArray<FTransform> Poses;TArray<uint64> Ids;TArray<FVector2D> RootXY;unsigned Candidate=0;
  // Fixed signed-tile anchors, not camera or residency-order scatter.
  // One bounded coherent pocket, at most 32 plants, original native scale.
- for(unsigned A=0;A<9&&Poses.IsEmpty();++A){
- const unsigned I=(A+unsigned(Anchor%9))%9;
- const double CX=16.*K.X+4.+4.*(I%3),CY=16.*K.Y+4.+4.*(I/3);
- if(!Habitat(Query(CX,CY),L(CX,CY)))continue;
+ // Keep original nine authored anchor ordinals first. Additional sixteen
+ // interleaved 4m micro-site anchors are search only, not extra population.
+ for(unsigned A=0;A<25&&Poses.IsEmpty();++A){
+ const unsigned I=A<9?(A+unsigned(Anchor%9))%9:9+(A-9+unsigned(Anchor%16))%16;
+ const double CX=16.*K.X+(I<9?4.+4.*(I%3):2.+4.*((I-9)%4));
+ const double CY=16.*K.Y+(I<9?4.+4.*(I/3):2.+4.*((I-9)/4));
+ const auto H0=Query(CX,CY);const double Light0=L(CX,CY,H0),Cherry0=CherryDistance(CX,CY);
+ const bool Eligible=Habitat(H0,Light0,Cherry0);unsigned HabitatReject=0,ClearReject=0,TerrainReject=0,SupportReject=0;
+ UE_LOG(LogTemp,Display,TEXT("STUDIO_CLOVER_POCKET_HABITAT tile=%d,%d candidate=%u xy_m=%.6f,%.6f valid=%d active=%d wet=%d channel=%d depth_m=%.6f slope=%.6f normal_z=%.6f moisture=%.6f light=%.6f rock=%.6f floor=%.6f predicted_cherry_share=%.6f actual_cherry_distance_m=%.6f eligible=%d"),K.X,K.Y,I,CX,CY,int32(H0.Valid),int32(H0.Biome.Active),int32(H0.Wet),int32(H0.Channel),H0.WaterDepthM,H0.Slope,H0.NormalZ,H0.Moisture,Light0,H0.RockPotential,H0.Biome.HanamiFloor,H0.Biome.YoshinoShare,Cherry0,int32(Eligible));
+ if(!Eligible)continue;
  Candidate=I;
  for(unsigned N=0;N<Cap;++N){
  const uint64 Id=Mix(Anchor^Mix(uint64(I)*Cap+N+1));
  const double X=CX+(double(N%8)-3.5)*.125+(Unit(Id)-.5)*.008;
  const double Y=CY+(double(N/8)-1.5)*.125+(Unit(Id^0x35)-.5)*.008;
- const auto H=Query(X,Y);if(!Habitat(H,L(X,Y))||!Safe(X,Y,RadiusM,Id))continue;
+ const auto H=Query(X,Y);if(!Habitat(H,L(X,Y,H),CherryDistance(X,Y))){++HabitatReject;continue;}if(!Safe(X,Y,RadiusM,Id)){++ClearReject;continue;}
  const FVector P=Frame.TransformPosition(FVector(X*100.,Y*100.,H.HeightM*100.));FHitResult Hit;
- if(!Surface.LineTraceComponent(Hit,P+FVector(0,0,30),P-FVector(0,0,30),FCollisionQueryParams::DefaultQueryParam)||Hit.GetComponent()!=&Surface||FVector::Dist(P,Hit.ImpactPoint)>1.5||Hit.ImpactNormal.Z<.95)continue;
+ if(!Surface.LineTraceComponent(Hit,P+FVector(0,0,30),P-FVector(0,0,30),FCollisionQueryParams::DefaultQueryParam)||Hit.GetComponent()!=&Surface||FVector::Dist(P,Hit.ImpactPoint)>1.5||Hit.ImpactNormal.Z<.95){++TerrainReject;continue;}
  const double Yaw=Unit(Id^0x619)*2.*PI;const FQuat Q=FRotationMatrix::MakeFromZX(Hit.ImpactNormal,FVector(FMath::Cos(Yaw),FMath::Sin(Yaw),0.)).ToQuat();
  FTransform Pose(Q,Hit.ImpactPoint-Hit.ImpactNormal*.03-Q.RotateVector(FVector(0,0,S->RootPlaneCm)),FVector::OneVector);
- double Gap=0.,Bury=0.;if(!Supports(Surface,Pose,Gap,Bury))continue;
- Poses.Add(Pose);Ids.Add(Id);
+ double Gap=0.,Bury=0.;if(!Supports(Surface,Pose,Gap,Bury)){++SupportReject;continue;}
+ Poses.Add(Pose);Ids.Add(Id);RootXY.Add(FVector2D(X,Y));
  }
  // A sparse failed candidate is not a pocket. Try the next stable anchor.
- if(Poses.Num()<16){Poses.Reset();Ids.Reset();}
+ UE_LOG(LogTemp,Display,TEXT("STUDIO_CLOVER_POCKET_SEARCH tile=%d,%d candidate=%u tested=32 habitat_reject=%u clearance_reject=%u terrain_reject=%u support_reject=%u feasible=%d min_pocket=16"),K.X,K.Y,I,HabitatReject,ClearReject,TerrainReject,SupportReject,Poses.Num());
+ if(Poses.Num()<16){Poses.Reset();Ids.Reset();RootXY.Reset();}
  }
  if(Poses.Num()>int32(Cap))return false;
  uint64 Digest=0;double MaxGap=0.,MaxBury=0.;
@@ -114,7 +124,10 @@ bool Register(AActor& Owner,UPrimitiveComponent& Surface,FIntPoint K,uint64 Seed
  const int32 Index=Batch->AddInstance(Poses[I],true);FTransform Actual;double G=0.,B=0.;
  if(Index!=I||!Batch->GetInstanceTransform(Index,Actual,true)||!Actual.Equals(Poses[I],.005)||!Supports(Surface,Actual,G,B))return Fail();
  MaxGap=FMath::Max(MaxGap,G);MaxBury=FMath::Max(MaxBury,B);Digest=Mix(Digest^Ids[I]);
- UE_LOG(LogTemp,Display,TEXT("STUDIO_CLOVER_POCKET_ITEM tile=%d,%d anchor=%llu id=%llu index=%d support=6 gap_cm=%.6f bury_cm=%.6f scale=1 actual_registered=1"),K.X,K.Y,Anchor,Ids[I],Index,G,B);
+ const auto XY=RootXY[I];const auto Site=Query(XY.X,XY.Y);const double Light=L(XY.X,XY.Y,Site),Distance=CherryDistance(XY.X,XY.Y);
+ if(!Habitat(Site,Light,Distance))return Fail();
+ const FVector Heel=Actual.TransformPosition(FVector(0,0,S->RootPlaneCm));
+ UE_LOG(LogTemp,Display,TEXT("STUDIO_CLOVER_POCKET_ITEM tile=%d,%d anchor=%llu id=%llu index=%d support=6 gap_cm=%.6f bury_cm=%.6f scale=1 actual_registered=1 xy_m=%.6f,%.6f heel_world_cm=%.6f,%.6f,%.6f actual_pose=1 dry=1 depth_m=%.6f slope=%.6f normal_z=%.6f moisture=%.6f light=%.6f rock=%.6f floor=%.6f actual_cherry_distance_m=%.6f"),K.X,K.Y,Anchor,Ids[I],Index,G,B,XY.X,XY.Y,Heel.X,Heel.Y,Heel.Z,Site.WaterDepthM,Site.Slope,Site.NormalZ,Site.Moisture,Light,Site.RockPotential,Site.Biome.HanamiFloor,Distance);
  }
  if(Batch->GetInstanceCount()!=Poses.Num())return Fail();
  Tile.Components.Add(Batch);Tile.CloverPocketComponent=Batch; // same native near-tile lifetime, canonical SeatedItems/stock/digest untouched

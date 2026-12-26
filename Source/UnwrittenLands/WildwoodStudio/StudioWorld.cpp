@@ -1403,17 +1403,23 @@ void AIsland::AdvanceStudio(float Delta)
             if(FMath::Max(FMath::Abs(X),FMath::Abs(Y))!=R)continue;
             const FIntPoint K=Focus+FIntPoint(X,Y);if(K.X<=-Bound||K.X>=Bound-1||K.Y<=-Bound||K.Y>=Bound-1)continue;
             auto* Target=Run.NearTiles.Find(K);if(!Target||!Target->IsValid()||(*Target)->CloverPocketProcessed)continue;
-            bool Resident=true;TArray<FVector> ActualRoots;
+            bool Resident=true;TArray<FVector> ActualRoots,ActualCherryRoots;uint32 HaloNative=0,HaloSeats=0;
             for(int32 DY=-1;DY<=1;++DY)for(int32 DX=-1;DX<=1;++DX){
                 const auto H=K+FIntPoint(DX,DY);const auto* N=Run.NearTiles.Find(H);const auto* F=Run.CanopyTiles.Find(H);
                 if(!N||!F||!N->IsValid()||!F->IsValid()){Resident=false;continue;}
                 for(const auto* T:{N->Get(),F->Get()}){
                     for(const auto& C:T->Components)if(!C.IsValid()||!C->IsRegistered())Resident=false;
-                    if(T->Instances>0&&T->SeatedItems.IsEmpty())Resident=false;
-                    for(const auto& Item:T->SeatedItems){if(!Item.Component.IsValid()||!Item.Component->IsRegistered()){Resident=false;continue;}ActualRoots.Add(GetActorTransform().InverseTransformPosition(Item.InitialHeelWorld)*.01);}
+                    HaloNative+=T->Instances;HaloSeats+=unsigned(T->SeatedItems.Num());
+                    if(unsigned(T->SeatedItems.Num())!=T->Instances)Resident=false;
+                    for(const auto& Item:T->SeatedItems){
+                        if(!Item.Component.IsValid()||!Item.Component->IsRegistered()){Resident=false;continue;}
+                        const FVector RootM=GetActorTransform().InverseTransformPosition(Item.InitialHeelWorld)*.01;
+                        ActualRoots.Add(RootM);if(Item.Kind==Role::Yoshino)ActualCherryRoots.Add(RootM);
+                    }
                 }
             }
             if(!Resident)continue;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_CLOVER_POCKET_HALO tile=%d,%d near_tiles=9 far_tiles=9 registered=%u seats=%u cherry_roots=%d complete=1"),K.X,K.Y,HaloNative,HaloSeats,ActualCherryRoots.Num());
             if(Retained>=25){UE_LOG(LogTemp,Error,TEXT("STUDIO_CLOVER_POCKET_FAIL resident cap"));FPlatformMisc::RequestExitWithStatus(false,1);return;}
             std::vector<Placement> Occupied,Crowns,Midstory;
             for(int32 DY=-1;DY<=1;++DY)for(int32 DX=-1;DX<=1;++DX)for(bool Far:{false,true}){
@@ -1422,7 +1428,8 @@ void AIsland::AdvanceStudio(float Delta)
                 for(const auto& A:P.Items)if(FarLayer(A)==Far){Occupied.push_back(A);if(Mature(A.Kind))Crowns.push_back(A);else if(A.Group==Assembly::Midstory)Midstory.push_back(A);}
             }
             const auto Q=[&](double A,double B){return PopulationSite(Run,A,B);};
-            const auto Light=[&](double A,double B){return GroundLightAt(A,B,Q(A,B),Run.Crowns,Crowns,Midstory);};
+            const auto Light=[&](double A,double B,const Site& H){return GroundLightAt(A,B,H,Run.Crowns,Crowns,Midstory);};
+            const auto CherryDistance=[&](double A,double B){double D=1.e9;for(const auto& C:ActualCherryRoots)D=FMath::Min(D,FMath::Square(A-C.X)+FMath::Square(B-C.Y));return FMath::Sqrt(D);};
             const auto Clear=[&](double A,double B,double Radius,uint64 Id){
                 Placement P;P.Id=Id;P.X=A;P.Y=B;P.HeelRadiusM=Radius;
                 if(!ClearStudioArt(Run,P))return false;
@@ -1434,7 +1441,7 @@ void AIsland::AdvanceStudio(float Delta)
                 const FVector PWorld=GetActorTransform().TransformPosition(FVector(A*100.,B*100.,Q(A,B).HeightM*100.+8.));
                 return !GetWorld()->OverlapBlockingTestByChannel(PWorld,FQuat::Identity,ECC_Pawn,FCollisionShape::MakeSphere(float(Radius*100.)),FCollisionQueryParams::DefaultQueryParam);
             };
-            if(!CP::Register(*this,*Surface,K,Run.PopulationSeed,Q,Light,Clear,**Target)){FPlatformMisc::RequestExitWithStatus(false,1);return;}
+            if(!CP::Register(*this,*Surface,K,Run.PopulationSeed,Q,Light,CherryDistance,Clear,**Target)){FPlatformMisc::RequestExitWithStatus(false,1);return;}
             const auto* Prev=Run.CloverPocketFrozenIds.Find(K);if(Prev&&*Prev!=(*Target)->CloverPocketIds){UE_LOG(LogTemp,Error,TEXT("STUDIO_CLOVER_POCKET_FAIL reentry ids differ"));FPlatformMisc::RequestExitWithStatus(false,1);return;}
             Run.CloverPocketFrozenIds.FindOrAdd(K)=(*Target)->CloverPocketIds;return;
         }

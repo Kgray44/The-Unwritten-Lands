@@ -25,9 +25,18 @@ class CloverPocketSource(unittest.TestCase):
     def test_native_halo_clearance_and_residency(self):
         s=read("StudioWorld.cpp")
         p=s[s.index("if(WildwoodStudio::HanamiCloverPocketScope()&&Surface)"):s.index("if(Run.Crowns.ShadeCoverage&&Surface)")]
-        for x in ("Run.NearTiles.Find(H)","Run.CanopyTiles.Find(H)","C->IsRegistered()","ActualRoots","Item.InitialHeelWorld","Run.Biome.Name()","MediumShrubRouteClear","PhysicalConflict(P,E)","OverlapBlockingTestByChannel","Retained>=25","RadiusFromFocus(Pair.Key)>2","CP::Register","CloverPocketFrozenIds","reentry ids differ"):
+        for x in ("Run.NearTiles.Find(H)","Run.CanopyTiles.Find(H)","C->IsRegistered()","ActualRoots","ActualCherryRoots","HaloNative","HaloSeats","T->SeatedItems.Num())!=T->Instances","Item.InitialHeelWorld","Run.Biome.Name()","MediumShrubRouteClear","PhysicalConflict(P,E)","OverlapBlockingTestByChannel","Retained>=25","RadiusFromFocus(Pair.Key)>2","CP::Register","CloverPocketFrozenIds","reentry ids differ"):
             self.assertIn(x,p)
         self.assertIn("if(!WildwoodStudio::CloverPocket::Admit())",s)
         self.assertIn("STUDIO_CLOVER_POCKET_RESIDENT",s)
         self.assertIn("!(*T)->CloverPocketProcessed",s)
+    def test_complete_canonical_roster_and_actual_habitat(self):
+        s=read("ForestArtNative.cpp")
+        self.assertIn("CompleteCloverSeats=SeatWitness&&WildwoodStudio::HanamiCloverPocketScope()",s)
+        self.assertEqual(s.count("CompleteRiverRockSeats||CompleteCloverSeats"),2)
+        self.assertIn("CompleteCloverSeats&&unsigned(Out.SeatedItems.Num())!=Out.Instances",s)
+        n=read("StudioHanamiCloverPocketNative.h")
+        for x in ("ActualCherryDistance<=12.","H.Biome.HanamiFloor>.45","H.Moisture>=.28&&H.Moisture<=.80","Light>=.25&&Light<=.82","A<25","A<9","Poses.Num()<16","STUDIO_CLOVER_POCKET_HABITAT","STUDIO_CLOVER_POCKET_SEARCH","heel_world_cm","actual_pose=1","actual_cherry_distance_m"):
+            self.assertIn(x,n)
+        self.assertNotIn("H.Biome.YoshinoShare>.18",n)
 if __name__=="__main__": unittest.main()
