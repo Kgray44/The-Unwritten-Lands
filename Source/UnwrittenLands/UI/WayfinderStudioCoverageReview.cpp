@@ -3,6 +3,7 @@
 #include "WayfinderMenu.h"
 #include "StudioClovirenLifecycleWitness.h"
 #include "StudioHanamiFrameAttribution.h"
+#include "StudioHanamiRenderTailTrace.h"
 #include "../WildwoodStudio/StudioGustStreamline.h"
 #include "../WildwoodStudio/StudioControlledGustFrontNative.h"
 #include "../WildwoodStudio/StudioSSSTrial.h"
@@ -82,13 +83,13 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
         static FString PreviousBuffer,Pending;static int64 PriorBytes=-1;
         static AIsland::FStudioMixedWalkRoute Route;static TStrongObjectPtr<UStudioTransectMovementWitness> Motion;
         static WildwoodStudio::FStudioCaptureReadiness Ready;
-        static FStudioHanamiFrameAttribution Attribution;static TArray<double> HanamiWall,HanamiGame,HanamiGPU;static uint64 HanamiPriorFrame=0;static double HanamiPriorWall=0.;static int32 HanamiSkipped=0;
+        static FStudioHanamiFrameAttribution Attribution;static FStudioHanamiRenderTailTrace RenderTail;static TArray<double> HanamiWall,HanamiGame,HanamiGPU;static uint64 HanamiPriorFrame=0;static double HanamiPriorWall=0.;static int32 HanamiSkipped=0;
         auto* VP=HUD.GetWorld()->GetGameViewport();auto* Buffer=IConsoleManager::Get().FindConsoleVariable(TEXT("r.BufferVisualizationTarget"));
         const auto MoveLease=[&](bool Ignore){if(Suppressed!=Ignore){PC->SetIgnoreMoveInput(Ignore);Suppressed=Ignore;}};
         const auto Release=[&](){for(const auto& Key:{EKeys::W,EKeys::A,EKeys::S,EKeys::D})GameKey(Key,false);Held=false;};
         const auto RestoreBuffer=[&](){if(BufferHeld&&VP&&Buffer){Buffer->Set(*PreviousBuffer,ECVF_SetByCode);VP->SetViewMode(VMI_Lit);BufferHeld=false;}};
         const auto RestoreCanonical=[&](){WildwoodStudio::CanonicalTransport::Clear();if(auto* Camera=CanonicalCamera.Get()){PC->SetViewTarget(Walker);Camera->Destroy();}CanonicalCamera.Reset();};
-        const auto Stop=[&](){if(PrimaryDepth)Radiance::HanamiDepth::Cancel();RestoreCanonical();RestoreBuffer();Release();MoveLease(false);if(Motion.IsValid()){Motion->End();Motion.Reset();}if(ViewChanged&&PC->ProvinceFirstPerson()!=InitialFirstPerson)PC->ToggleView();Attribution.Flush();};
+        const auto Stop=[&](){if(PrimaryDepth)Radiance::HanamiDepth::Cancel();RestoreCanonical();RestoreBuffer();Release();MoveLease(false);if(Motion.IsValid()){Motion->End();Motion.Reset();}if(ViewChanged&&PC->ProvinceFirstPerson()!=InitialFirstPerson)PC->ToggleView();RenderTail.Stop();Attribution.Flush();};
         const auto Abort=[&](const TCHAR* Why){Stop();return Fail(Why);};
         const auto Local=[&](){const auto P=Site->GetActorTransform().InverseTransformPosition(Walker->GetActorLocation())*.01;return FVector2D(P.X,P.Y);};
         const auto SetStage=[&](int32 S,double Timeout=90.){Stage=S;Deadline=Now+Timeout;Stable=0;StableFrame=0;};
@@ -134,6 +135,7 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
             if(!ActualGround||!ActualFirst||!ActualSettled||!Resident)return true;
             if(FVector2D::Distance(M,Route.Points[0])>.35)return Abort(TEXT("initial actual mixed walk drift"));
             Motion.Reset(NewObject<UStudioTransectMovementWitness>(&HUD));if(!Motion.IsValid()||!Motion->Begin(*Walker))return Abort(TEXT("actual movement witness unavailable"));
+            if(OwnerPrefix&&FParse::Param(Args,TEXT("StudioHanamiRenderTailTrace"))&&!RenderTail.Begin())return Abort(TEXT("private local render tail trace admission failed"));
             UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_COMMIT planned_m=%.6f points=%d planned_oak_stations=%d initial_relocations=1 post_commit_relocations=0"),Route.Length,Route.Points.Num(),Route.OakStations);
             for(int32 I=0;I<Route.Points.Num();++I)UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_POINT index=%d xy=%.6f,%.6f"),I,Route.Points[I].X,Route.Points[I].Y);
             if(LongHanami)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LONG_COMMIT frame=%llu planned_m=%.6f points=%d signature_stations=%d async=%d capture=0 post_commit_relocations=0"),GFrameCounter,Route.Length,Route.Points.Num(),Route.OakStations,int32(FParse::Param(Args,TEXT("StudioHanamiAsyncStreamPacing"))));
@@ -212,7 +214,7 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
             UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_SEGMENT index=%d from=%.6f,%.6f to=%.6f,%.6f actual_capsule_samples=%d required_cm=%.6f"),Leg,M.X,M.Y,Route.Points[Leg+1].X,Route.Points[Leg+1].Y,Samples,Required);
             PC->SetControlRotation(FRotator(0,Direction.Rotation().Yaw,0));MoveLease(false);if(PC->IsMoveInputIgnored())return Abort(TEXT("actual player move input suppressed"));
             if(Hanami){HanamiWall.Reset();HanamiGame.Reset();HanamiGPU.Reset();HanamiPriorFrame=0;HanamiPriorWall=0.;HanamiSkipped=0;}
-            if(LongHanami)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LONG_LEG_BEGIN frame=%llu leg=%d"),GFrameCounter,Leg);
+            if(LongHanami)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LONG_LEG_BEGIN frame=%llu leg=%d"),GFrameCounter,Leg);RenderTail.LegBegin(Leg);
             GameKey(EKeys::W,true);Held=true;SetStage(3,45.);return true;
         }
         if(Stage==3){
@@ -223,7 +225,7 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
                     const double WallMs=(Now-HanamiPriorWall)*1000.;
                     HanamiWall.Add(WallMs);HanamiGame.Add(FApp::GetDeltaTime()*1000.);
                     if(OwnerTrace&&WallMs>50.)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LONG_HITCH frame=%llu previous=%llu leg=%d wall_ms=%.6f game_dt_ms=%.6f xy_m=%.6f,%.6f over100=%d"),GFrameCounter,HanamiPriorFrame,Leg,WallMs,FApp::GetDeltaTime()*1000.,M.X,M.Y,int32(WallMs>100.));
-                    const uint32 Cycle=GDynamicRHI?RHIGetGPUFrameCycles(0):0;if(Cycle)HanamiGPU.Add(FPlatformTime::ToMilliseconds(Cycle));Attribution.Add(GFrameCounter,HanamiPriorFrame,Leg,WallMs,FApp::GetDeltaTime()*1000.,Cycle);
+                    const uint32 Cycle=GDynamicRHI?RHIGetGPUFrameCycles(0):0;if(Cycle)HanamiGPU.Add(FPlatformTime::ToMilliseconds(Cycle));Attribution.Add(GFrameCounter,HanamiPriorFrame,Leg,WallMs,FApp::GetDeltaTime()*1000.,Cycle);RenderTail.Sample(GFrameCounter,HanamiPriorFrame,Leg,WallMs);
                 }else if(HanamiPriorFrame)++HanamiSkipped;
                 HanamiPriorFrame=GFrameCounter;HanamiPriorWall=Now;
             }
@@ -237,7 +239,7 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
                     UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PERF leg=%d frames=%d skipped=%d wall_fps=%.3f one_percent_low_fps=%.3f p95_ms=%.3f p99_ms=%.3f game_dt_p50_ms=%.3f gpu_p50_ms=%.3f gpu_p99_ms=%.3f gpu_samples=%d process_ram_bytes=%llu available_ram_bytes=%llu texture_stream_bytes=%llu texture_nonstream_bytes=%llu dedicated_bytes=%lld graphics_budget_bytes=%lld capture=0"),
                         Leg,Count,HanamiSkipped,1000.*Count/Sum,1000.*TailCount/Tail,HanamiWall[Count*95/100],HanamiWall[Count*99/100],HanamiGame[Count/2],HanamiGPU[HanamiGPU.Num()/2],HanamiGPU[HanamiGPU.Num()*99/100],HanamiGPU.Num(),static_cast<unsigned long long>(Host.UsedPhysical),static_cast<unsigned long long>(Host.AvailablePhysical),static_cast<unsigned long long>(Memory.StreamingMemorySize),static_cast<unsigned long long>(Memory.NonStreamingMemorySize),static_cast<long long>(Memory.DedicatedVideoMemory),static_cast<long long>(Memory.TotalGraphicsMemory));
                 }
-                if(LongHanami)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LONG_LEG_END frame=%llu leg=%d"),GFrameCounter,Leg);
+                if(LongHanami)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LONG_LEG_END frame=%llu leg=%d"),GFrameCounter,Leg);RenderTail.LegEnd(Leg);
                 Release();MoveLease(true);++Leg;SetStage(2);
             }
             return true;
