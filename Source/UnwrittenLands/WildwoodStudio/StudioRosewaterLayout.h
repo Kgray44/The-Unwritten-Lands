@@ -161,7 +161,15 @@ inline double NaturalDryInletHead(const Layout& L,double WX,double WY,double H)
     const double Head=std::clamp(UncutTerrain(L,ReferenceX,P.Y,true)-Bank,0.,80.);
     const double Width=std::clamp(16.+2.1*Head,28.,128.);
     const double Valley=MixValue(Bank+.40*Across,H,Smooth(0.,Width,Across));
-    return MixValue(H,std::min(H,Valley),Reach);
+    const double Shoulder=MixValue(H,std::min(H,Valley),Reach);
+    // The dry head beyond the last supported water section needs a continuous
+    // cross-section, not only a ceiling on the old (already cut) channel. A
+    // cut-only target retains dry trenches and narrow upstanding triangles.
+    // Join gently over the physically dry terminal reach; never alter the
+    // historical wet support guard in Evaluate or the water source itself.
+    const double Terminal=Smooth(.78*L.E,.80*L.E,P.Y)*(1.-Smooth(.89*L.E,.96*L.E,P.Y));
+    const double Inner=1.-Smooth(9.,std::max(24.,Width),D);
+    return MixValue(Shoulder,Bank+.32*Across,Terminal*Inner);
 }
 inline Geometry Evaluate(const Layout& L,double WX,double WY,double MicroRelief=.42,bool ContinuousDryValley=false,bool NaturalInletBanks=false,bool NaturalDryLandforms=false)
 {
