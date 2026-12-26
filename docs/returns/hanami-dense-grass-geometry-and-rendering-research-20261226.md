@@ -1,18 +1,18 @@
 # Hanami dense meadow geometry, wind and rendering
- 
+
 **Engineering research and acceptance plan | 26 December 2026**
- 
+
 ## Objective and evidence boundary
- 
+
 The player should encounter a genuinely living meadow, with tall grass moving in gusts, irregular dense stands, gradual transition into thinning canopy, and physically rooted foliage. Shaded woodland should retain its distinct fern, shrub, moss, petal and litter roles. Do not turn steep rock, wet banks or densely shaded ground into a uniform lawn. A count of roots, a green substrate alone, or a few showcase clumps cannot demonstrate this goal. The existing playable world remains a separate release boundary.
- 
+
 This note combines published primary engineering guidance, actual source geometry measurements from the owned assets, and a future qualification plan. Source triangle counts and projected areas are not GPU performance, visible ground cover, native motion, or owner visual acceptance. The new lower-cost tall-grass candidates are not approved for placement until their actual native geometry, alpha, wind and physical seating have passed.
- 
+
 ## 1. Why the existing meadow is visibly sparse
- 
+
 Six authentic opaque modeled blade-clump sources were measured at their authored scale. Their connected bottom roots, original source triangles, actual native fallback triangle counts and geometric top projection were read independently. The original meshes are untouched.
- 
-| Source form | Native height (m) | Native roots | Original triangles | Fallback triangles | Source top projection (m²) |
+
+| Source form | Native height (m) | Native roots | Original triangles | Fallback triangles | Source top projection (mÂ²) |
 |---|---:|---:|---:|---:|---:|
 | Mid-tall 1 | .413 | 19 | 4,940 | 490 | .02951 |
 | Mid-tall 2 | .361 | 25 | 6,500 | 564 | .04106 |
@@ -20,66 +20,66 @@ Six authentic opaque modeled blade-clump sources were measured at their authored
 | Tall 1 | .630 | 22 | 5,720 | 563 | .04178 |
 | Tall 2 | .644 | 27 | 7,020 | 634 | .05407 |
 | Tall 3 | .518 | 35 | 9,100 | 789 | .07669 |
- 
-The strongest projection per root is .00219105 m²/root (last source). Let P be the sum of original geometric projections for placed sources. The bounds are:
- 
-- Near tile area 16 × 16 = 256 m²; 96 clumps, 2,000 roots, 850,000 original triangles, 95,000 fallback triangles. Roots alone give P ≤ 4.3821 m² or 1.712% of the tile. The naive count-only bound, 96 × .07669 = 7.36 m², ignores the root cap.
-- Medium tile: 24 clumps and 850 roots. The clump-only bound is P ≤ 1.8405 m² or .719% of the tile.
-- The stationary 5 × 5 resident territory is 6,400 m². The total 32,000-root cap yields P ≤ 70.1136 m², or 1.096%. This is an upper bound for source projection SUM; overlapping silhouettes reduce the actual union. Eligible meadow may be much smaller than the entire square, and the oblique visible grass canopy is a different measurement.
+
+The strongest projection per root is .00219105 mÂ²/root (last source). Let P be the sum of original geometric projections for placed sources. The bounds are:
+
+- Near tile area 16 Ã— 16 = 256 mÂ²; 96 clumps, 2,000 roots, 850,000 original triangles, 95,000 fallback triangles. Roots alone give P â‰¤ 4.3821 mÂ² or 1.712% of the tile. The naive count-only bound, 96 Ã— .07669 = 7.36 mÂ², ignores the root cap.
+- Medium tile: 24 clumps and 850 roots. The clump-only bound is P â‰¤ 1.8405 mÂ² or .719% of the tile.
+- The stationary 5 Ã— 5 resident territory is 6,400 mÂ². The total 32,000-root cap yields P â‰¤ 70.1136 mÂ², or 1.096%. This is an upper bound for source projection SUM; overlapping silhouettes reduce the actual union. Eligible meadow may be much smaller than the entire square, and the oblique visible grass canopy is a different measurement.
 - Original geometry and render fallback are different representations. Neither source-count nor fallback-count arithmetic estimates actual Nanite raster triangles, hardware-ray-tracing geometry work, masked overdraw or shadow cost.
- 
+
 This explains why adding thousands of roots can still leave bare ground visible. A 10% local projected-source sum on a small physically suitable 1.1m-radius stand is an interim engineering target, not proof of a lush continuous field. No plausible asset-activation claim should be based on this number alone.
- 
+
 ## 2. Better geometric stock, not stretched grass
- 
-The current original tall meshes remain useful for detailed close stems and naturally varied silhouette. They are poor candidates for complete low-cost meadow fill: even the strongest source uses about 118,665 original triangles per m² of projected source area. The previously assessed short opaque clumps are even less efficient per projected area; the dense sod-like alternatives were visually held.
- 
+
+The current original tall meshes remain useful for detailed close stems and naturally varied silhouette. They are poor candidates for complete low-cost meadow fill: even the strongest source uses about 118,665 original triangles per mÂ² of projected source area. The previously assessed short opaque clumps are even less efficient per projected area; the dense sod-like alternatives were visually held.
+
 Two existing owned authored Project Nature grass forms are promising for a materially different coverage layer:
- 
+
 | Candidate | Native height | Native measured width/depth | Actual LOD triangle roster |
 |---|---:|---:|---|
-| Tall economy 05 | .847m | .505 × .433m | 274 / 137 / 69 / 64 |
-| Tall economy 09 | .779m | .327 × .455m | 155 / 78 / 64 / 64 |
- 
-Existing inventory verified their original masked two-sided foliage material, exact 0.3333 opacity clip and separate own named PivotPainter position/extent textures. This is not yet proof of the decode, root or actual wind. The earlier low-cost short form (18.3cm high; 68/64/64/64 triangles) had measured alpha source projection near .007m², but its full visible directional root/tip qualification was held. Do not activate it as a fallback merely because it is cheap.
- 
-For a 10% source projection sum over 6,400 m² under a hypothetical triangle-only 1.2M budget, the required efficiency is 640/1,200,000 = .0005333 m² per triangle. The 155-triangle form would need ≥.0827m² projected alpha area at its first LOD; at a 64-triangle LOD, ≥.0341m². The 274-triangle form would need ≥.1461m² at its first LOD. A rectangular mesh bound is not foliage coverage; actual UV-masked projection must be measured. The existing instance and root caps cannot be silently reused or inflated to assert larger coverage. A new low-cost layer needs its own measured shared residual budget and an explicit per-distance residency and source-root accounting model.
- 
+| Tall economy 05 | .847m | .505 Ã— .433m | 274 / 137 / 69 / 64 |
+| Tall economy 09 | .779m | .327 Ã— .455m | 155 / 78 / 64 / 64 |
+
+Existing inventory verified their original masked two-sided foliage material, exact 0.3333 opacity clip and separate own named PivotPainter position/extent textures. This is not yet proof of the decode, root or actual wind. The earlier low-cost short form (18.3cm high; 68/64/64/64 triangles) had measured alpha source projection near .007mÂ², but its full visible directional root/tip qualification was held. Do not activate it as a fallback merely because it is cheap.
+
+For a 10% source projection sum over 6,400 mÂ² under a hypothetical triangle-only 1.2M budget, the required efficiency is 640/1,200,000 = .0005333 mÂ² per triangle. The 155-triangle form would need â‰¥.0827mÂ² projected alpha area at its first LOD; at a 64-triangle LOD, â‰¥.0341mÂ². The 274-triangle form would need â‰¥.1461mÂ² at its first LOD. A rectangular mesh bound is not foliage coverage; actual UV-masked projection must be measured. The existing instance and root caps cannot be silently reused or inflated to assert larger coverage. A new low-cost layer needs its own measured shared residual budget and an explicit per-distance residency and source-root accounting model.
+
 ## 3. Authentic source qualification
- 
+
 Read both original owned donors in one native source audit. Verify package dependency closure, native scale, source and all authored LOD corner geometry, UV0 alpha source, UV1 PivotPainter cell membership and the actual bound position and vector textures. Keep the original packages and material graph unchanged. Compute per-LOD projected alpha union using actual source texture samples and the actual clip threshold, not a rectangular bounding box or opaque plane. Report projection per source triangle, candidate root groups and physical bottom points separately.
- 
+
 Root identity is physical, not just a pivot texture index. For each authored group:
- 
+
 1. Read the original undeformed lower geometry and the native render LOD lower vertices. Verify that the root group and physical heel survive LOD transitions at the authored scale.
 2. Decode actual PivotPainter texels and parent hierarchy; confirm frame and units against real mesh coordinates, rather than fitting a convenient axis conversion. Keep source root candidates distinguishable from shader-bound pivots.
 3. Seat the actual physical roots against the accepted terrain triangles. Reject wet/unsupported terrain, excessive burial, hovering roots, or overlap with trunks, rocks, route clearance and other rooted plants. No arbitrary scale or blade stretching.
 4. Use the real original material response and the already authoritative Living Air gust velocity once. A shared world clock and sampled local breeze are useful; weather reapplication or camera-relative artificial gust is not. Verify visible root stability, independently visible tip motion, directional response and actual calm recovery across the same fixed sources and LODs. Registration and logical ID evidence alone are insufficient.
- 
+
 A botanical role must be admitted only after its source, root geometry, material and visible wind qualification. If the cheap source fails any of these, retain the held evidence and choose another real source; do not repurpose the dark lawn sod or invent successful roots. A native source audit is not a world/render trial.
- 
+
 ## 4. Rendering and streaming architecture
- 
+
 **Primary candidate: ordinary CPU-batched ISM/HISM with GPU material motion.** Existing terrain is a custom procedural mesh, not an automatically available Unreal Landscape grass map or height RVT. Use the authoritative physical triangle sampler, stable world IDs and existing ecological placement. Compute immutable tile plans off the game thread, bind native-scale instances in bounded batches, and keep real near contact ownership. Retain authentic mapped grass PBR at long distance as continuous ground substrate, while distinct geometry provides real silhouettes from near and medium distance. Do not cover excluded rock/water/shadow habitat.
- 
+
 - Epic's [Instanced Static Mesh guidance](https://dev.epicgames.com/documentation/unreal-engine/instanced-static-mesh-component-in-unreal-engine) describes shared material/mesh instancing, per-instance LOD in current ISM, and the tradeoff between hierarchical culling of many stationary non-Nanite instances and ordinary ISM. Use actual measured choice for the non-Nanite tall economy sources. WPO moves the blades without changing each root transform or rebuilding a hierarchy every frame. Do not assume registration equals actual pixels.
 - [Runtime hierarchical generation](https://dev.epicgames.com/documentation/unreal-engine/runtime-hierarchical-generation) supports multi-resolution grid cells around real generation sources. For this terrain, retain a world-fixed stable candidate key, deterministic medium/near prefix and generation-safe retirement. The optional settled prefix/stationary prewarm design keeps the existing budget and completes its registered medium ring before first reveal. Moving-window travel, material and GPU residency still require native proof. Prefer forward prefetch and gradual source complement, not a visible circular carpet under the camera.
 - Epic's [Nanite geometry overview](https://dev.epicgames.com/documentation/unreal-engine/nanite-virtualized-geometry-in-unreal-engine) describes cluster streaming and adaptive visible detail; WPO displacement affects cluster bounds, and the fallback mesh is commonly used for ray tracing. Preserve authored foliage representation and measure actual raster, shadow, and RT cost. Do not interpret fallback triangle metadata as a second automatically qualified mesh or disable Nanite to get extra rooted blades.
 - Epic's [GPU PCG guide](https://dev.epicgames.com/documentation/unreal-engine/using-pcg-with-gpu-processing-in-unreal-engine) supports GPU point processing and static mesh spawning, but its experimental GPU-only procedural component omits ray tracing, distance-field lighting, navigation, collision/physics and persistence. That is an unacceptable default for our HWGI/real contact requirement. It could be a distant decorative study only after independently verifying equivalent lighting and silhouette. The guide also distinguishes collision-height upload and virtual texture sampling; no current PMC ownership or RVT warm-up has been established.
 - Epic's [Lumen Performance Guide](https://dev.epicgames.com/documentation/en-us/unreal-engine/lumen-performance-guide-in-unreal-engine) and [Ray Tracing Performance Guide](https://dev.epicgames.com/documentation/unreal-engine/ray-tracing-performance-guide-in-unreal-engine) explain that large overlapping instances increase HWRT cost, and evaluating WPO in ray tracing can require more acceleration-structure memory and dynamic geometry updates. Standard ISM/HISM is not automatically a guarantee that moving grass shadows/reflections are correct. Inspect actual RT participation, masked overdraw, ray tracing WPO and VSM cache cost. Do not quietly turn off RT, alter exposure or sacrifice contact to meet timing.
- 
+
 ## 5. Shared wind, motion and contact
- 
+
 Sucker Punch's [GDC procedural grass session](https://gdcvault.com/play/1027214/) describes an individual GPU blade renderer for large fields. Their lead VFX artist's [PlayStation developer article](https://blog.playstation.com/2021/01/12/how-stunning-visual-effects-bring-ghost-of-tsushima-to-life/) explains coordinated coarse/fine gust patterns, terrain-aware particles and damped return after player contact. Those concepts motivate a consistent wind authority and GPU micro-motion; they do not establish that this project has their renderer or that a decorative material can replace physical world data.
- 
+
 Use the existing Living Air owner for sampled terrain/canopy/weather/gust. Original grass WPO can use actual velocity as the low-frequency control, with authentic per-blade detail. Keep planted roots stable; local character contact should be an actual grounded-world event. A finite damped response is a future material study, not an invented bend force or a new actor collision. Petal advection should use the same real atmosphere with its own aerodynamic/settling model, no camera cloud or fabricated branch shedding.
- 
+
 Epic's [Dynamic Wind for Nanite Foliage](https://dev.epicgames.com/documentation/unreal-engine/dynamic-wind-for-nanite-foliage-in-unreal-engine) documents GPU skeletal force simulation, push capsules and promotion/demotion. The current shared parametric skeletal wind path is not force mode. Mode1 requires separately measured promotion-pool budgets, actual skeletal wind mass data and independent visual root/contact proof. Existing static grass meshes are not skeletal Dynamic Wind recipients. External velocity volumes add independent aerodynamic effects in the installed implementation: do not register full local wind on top of global wind and imply a single physical gust.
- 
+
 ## 6. Actual gameplay acceptance
- 
+
 Qualification is a small number of efficient, matched native visits with independent evidence rather than repeated disconnected showcase images.
- 
+
 | Gate | Actual evidence |
 |---|---|
 | Source and terrain | Exact source identity, native scale and per-LOD root/UV/material closure; real terrain triangle seats and canopy/light/moisture/rock eligibility; no duplicate root IDs or changed other botanical roles. |
@@ -88,5 +88,5 @@ Qualification is a small number of efficient, matched native visits with indepen
 | Wind/contact | Same real calm/breeze/gust states, actual root/tip features across at least two locations and native source LODs, no root glide, genuine visible differential bending and settling after passage; confirm sample time lag. No claim of physical contact from WPO alone. |
 | Rendering | Same HWGI, hardware RT, VSM, calibrated eye adaptation, resolution and zero motion blur; actual Lit/BaseColor, shadow/RT contribution and temporal velocity evidence. Distinguish genuine dark pigment, foliage shading and ground exposure rather than global saturation fixes. |
 | Performance | Repeated actual moving and stationary legs, no capture/trace in timed leg; report CPU/game/render/GPU frame distributions, p95/p99, 1% low, stream-job and game-thread admission time, memory vs GPU budget, actual instance and ray-tracing cost. Target smooth 60 rendered FPS, not average alone or hidden quality reductions. |
- 
+
 Only a successful matched native visual, physical, temporal and performance result plus owner review permits promotion. Current source bounds are diagnostic evidence. The next low-cost original grass audit is an admission prerequisite, not a completed meadow transformation.
