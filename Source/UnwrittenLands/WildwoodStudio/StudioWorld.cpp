@@ -3428,8 +3428,9 @@ bool ReadMeadowStrip(const AIsland& Owner,const FWildwoodStudioRun& Run,UPrimiti
     return Run.SharedSward.StripWitness(Owner,Terrain,Strip,StationM,Station,Run.SpawnM,Run.SpawnYaw,Run.PopulationSeed,Run.Crowns,Sample,MoveTemp(Roots),Complete);
 }
 }
-bool WildwoodStudio::HanamiKnownWoodCameraClamp(UWorld& World,const FVector& Start,const FVector& End,double ProbeRadiusCm,double& SafeCm)
+bool WildwoodStudio::HanamiKnownWoodCameraClamp(UWorld& World,const FVector& Start,const FVector& End,double ProbeRadiusCm,double& SafeCm,FHanamiKnownWoodCameraWitness* Witness)
 {
+    if(Witness)*Witness=FHanamiKnownWoodCameraWitness{};
     SafeCm=FVector::Distance(Start,End);
 #if STUDIO_HANAMI_PASSAGE_PIN
     if(!IsInGameThread()||!HanamiPreview02CanopyPassage()||Start.ContainsNaN()||End.ContainsNaN()||SafeCm>1200.)return false;
@@ -3466,14 +3467,16 @@ bool WildwoodStudio::HanamiKnownWoodCameraClamp(UWorld& World,const FVector& Sta
         }
     }
     if(GFrameCounter%24==1)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_KNOWN_WOOD_CAMERA_EVAL complete=1 actual_registered_trees=%u known_hit=%d starts_inside=%d actual_camera_clamp=%d full_crown_clearance=0 release=0"),ActualTrees,int32(Hit),int32(StartsInside),int32(Hit&&!StartsInside));
+    if(Witness){Witness->Complete=true;Witness->KnownHit=Hit;Witness->StartsInside=StartsInside;Witness->UpperEnvelope=UpperEnvelope;Witness->ActualTrees=ActualTrees;Witness->KnownFraction=First;}
     if(StartsInside)return false;
     if(Stock&&UpperEnvelope){
         const auto Ground=Site->SampleEnvironment(Start);if(!Ground.bValid||Ground.Water.Valid)return false;
         const auto C=HanamiStockCamera::ElevatedCrownCompression(Ground.FloorZ*.01,Start.Z*.01,End.Z*.01,SafeCm*.01,true);
+        if(Witness){Witness->GroundValid=true;Witness->GroundCm=Ground.FloorZ;Witness->CompressionEligible=C.Valid;Witness->CompressionFraction=C.Fraction;}
         if(GFrameCounter%24==1)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_STOCK_CAMERA_CANDIDATE actual_registered_trees=%u upper_envelope_trees=%u ground_m=%.6f pivot_z_m=%.6f desired_z_m=%.6f desired_cm=%.6f conservative_fraction=%.6f policy_candidate=%d source_bounds_only=1 full_crown_clearance=0 release=0"),ActualTrees,EnvelopeTrees,Ground.FloorZ*.01,Start.Z*.01,End.Z*.01,SafeCm,C.Fraction,int32(C.Valid));
         if(C.Valid){
             const double Requested=SafeCm;SafeCm=FMath::Max(0.,Requested*FMath::Min(First,C.Fraction)-1.);
-            if(SafeCm<80.)return false; // stock view remains if camera/body clearance cannot be preserved
+            if(SafeCm<80.){if(Witness){Witness->RejectedBelowBodyMinimum=true;Witness->RejectedSafeCm=SafeCm;}return false;} // preserve the old no-safe-body result
             if(GFrameCounter%24==1)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_STOCK_CAMERA_ENVELOPE actual_registered_trees=%u upper_envelope_trees=%u ground_m=%.6f requested_z_m=%.6f chosen_z_m=%.6f requested_cm=%.6f chosen_cm=%.6f lower_known_hit=%d upper_triangle_hit_claim=0 stock_mutation=0 release=0"),ActualTrees,EnvelopeTrees,Ground.FloorZ*.01,End.Z*.01,(Start+(End-Start).GetSafeNormal()*SafeCm).Z*.01,Requested,SafeCm,int32(Hit));
             return true;
         }

@@ -31,6 +31,13 @@ public:
     TWeakObjectPtr<class APawn> ForestPawn;
     FVector ForestPosition=FVector::ZeroVector;
     uint64 ForestFrame=0,ForestStart=0;
+    // Private experimental stock camera view state; never moves pawn/arm.
+    TWeakObjectPtr<class APawn> StockShoulderPawn;
+    FVector StockShoulderOffset=FVector::ZeroVector,StockShoulderLastWorld=FVector::ZeroVector;
+    unsigned StockShoulderIndex=0,StockShoulderProbe=0;
+    float StockShoulderClearSeconds=0.f;
+    bool StockShoulderActive=false,StockShoulderLastVerified=false;
+
     void ResetOptics();
     virtual bool ProcessViewRotation(AActor* Target, float Dt, FRotator& Rotation, FRotator& Delta) override;
     virtual bool ModifyCamera(float DeltaTime, FMinimalViewInfo& InOutPOV) override;

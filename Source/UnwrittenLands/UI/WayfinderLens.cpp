@@ -1,6 +1,7 @@
 #include "WayfinderLens.h"
 #include "../WildwoodStudio/StudioLightingStudy.h"
 #include "../WildwoodStudio/StudioHanamiKnownWoodCamera.h"
+#include "../WildwoodStudio/HanamiStockCanopyCameraPolicy.h"
 #include "../WildwoodStudio/StudioHanamiPreview02Native.h"
 #include "HighwoodSky.h"
 #include "../Radiance/Raster.h"
@@ -35,6 +36,7 @@
 #include "Camera/PlayerCameraManager.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
+#include "Math/RotationMatrix.h"
 #include "GameFramework/Pawn.h"
 
 void UWayfinderLens::ResetOptics()
@@ -130,22 +132,110 @@ bool UWayfinderLens::ModifyCamera(float DeltaTime, FMinimalViewInfo& View)
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     // Existing stock editor camera is the real grouped third-person owner;
     // FreeGaze is optional and keeps its own independent collision handling.
+    const bool ShoulderTrial=WildwoodStudio::HanamiPreview02StockCanopyCamera()&&WildwoodStudio::HanamiPreview02ArtSurfaceRiparianScope()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02StockShoulderCamera"));
+    const auto ResetShoulder=[this](){StockShoulderPawn.Reset();StockShoulderActive=false;StockShoulderLastVerified=false;StockShoulderClearSeconds=0.f;StockShoulderProbe=0;};
     if(WalkingLens&&OnPawn&&Eligible&&WildwoodStudio::HanamiPreview02StockCanopyCamera()&&!UFreeGazeCamera::Find(PC)){
         const auto* Walker=PC->GetCharacter();const auto* Arm=Walker?Walker->FindComponentByClass<USpringArmComponent>():nullptr;
         if(Arm&&Arm->TargetArmLength>.01f&&Arm->bDoCollisionTest&&PC->GetWorld()){
             const FVector Pivot=Arm->GetComponentLocation()+Arm->TargetOffset,Ray=View.Location-Pivot;
             const auto Probe=FCollisionShape::MakeSphere(FMath::Clamp(Arm->ProbeSize,12.f,24.f));
-            double Safe=Ray.Size();
-            if(WildwoodStudio::HanamiKnownWoodCameraClamp(*PC->GetWorld(),Pivot,View.Location,Probe.GetSphereRadius(),Safe)&&Safe>=80.&&Safe<Ray.Size()){
+            double Safe=Ray.Size();WildwoodStudio::FHanamiKnownWoodCameraWitness SourceWitness;
+            const bool DirectClamp=WildwoodStudio::HanamiKnownWoodCameraClamp(*PC->GetWorld(),Pivot,View.Location,Probe.GetSphereRadius(),Safe,ShoulderTrial?&SourceWitness:nullptr);
+            if(DirectClamp&&Safe>=80.&&Safe<Ray.Size()){
                 const FVector Candidate=Pivot+Ray.GetSafeNormal()*Safe;
                 FHitResult Physical;FCollisionQueryParams Query(SCENE_QUERY_STAT(HanamiStockCanopyCamera),false,Walker);
-                // Same actual stock gameplay collision channel, no proxy bypass.
                 const bool Block=PC->GetWorld()->SweepSingleByChannel(Physical,Pivot,Candidate,FQuat::Identity,Arm->ProbeChannel,Probe,Query);
                 if(!Block&&!Physical.bStartPenetrating){View.Location=Candidate;}
                 if(GFrameCounter%24==1)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_STOCK_CAMERA_APPLIED stock_camera=1 physical_sweep_clear=%d actual_applied=%d aim_unchanged=1 fov_unchanged=1 foliage_hidden=0 full_crown_clearance=0 release=0"),int32(!Block&&!Physical.bStartPenetrating),int32(!Block&&!Physical.bStartPenetrating));
             }
-        }
-    }
+            if(ShoulderTrial){
+                using namespace WildwoodStudio::HanamiStockCamera;
+                if(StockShoulderPawn.Get()!=Walker){ResetShoulder();StockShoulderPawn=PC->GetPawn();StockShoulderIndex=0;}
+                const auto* Capsule=Walker->GetCapsuleComponent();const auto OriginalRotation=View.Rotation;const float OriginalFov=View.FOV;
+                const FVector OriginalPawn=Walker->GetActorLocation(),StockTarget=View.Location;
+                const bool Down=FRotator::NormalizeAxis(View.Rotation.Pitch)<=-35.;
+                const bool Requested=ShoulderRequested(FRotator::NormalizeAxis(View.Rotation.Pitch),SourceWitness.Complete,SourceWitness.KnownHit,SourceWitness.StartsInside,SourceWitness.CompressionEligible,SourceWitness.RejectedBelowBodyMinimum)&&SourceWitness.GroundValid;
+                const FVector Right=FRotationMatrix(View.Rotation).GetUnitAxis(EAxis::Y).GetSafeNormal2D();
+                const double HeightCap=SourceWitness.GroundCm+165.;
+                // The existing physical channel intentionally ignores the
+                // pawn. Independently require separation from the actual
+                // scaled player capsule before calling the existing sweep.
+                const auto CapsuleClear=[&](const FVector& C,double MarginCm=2.){
+                    if(!Capsule||!Capsule->IsRegistered())return false;
+                    const double R=Capsule->GetScaledCapsuleRadius(),H=Capsule->GetScaledCapsuleHalfHeight();
+                    const FVector Center=Capsule->GetComponentLocation(),Up=Capsule->GetUpVector();
+                    const double Along=FMath::Clamp(FVector::DotProduct(C-Center,Up),-FMath::Max(0.,H-R),FMath::Max(0.,H-R));
+                    return FVector::DistSquared(C,Center+Up*Along)>FMath::Square(R+Probe.GetSphereRadius()+MarginCm);
+                };
+                const auto Verified=[&](const FVector& C,bool LimitHeight){
+                    if(C.ContainsNaN()||FVector::Distance(Pivot,C)<80.||FVector::Distance(Pivot,C)>Ray.Size()+50.||!CapsuleClear(C)||(LimitHeight&&(!SourceWitness.GroundValid||C.Z>HeightCap)))return false;
+                    WildwoodStudio::FHanamiKnownWoodCameraWitness CandidateWitness;double Unused=0.;
+                    WildwoodStudio::HanamiKnownWoodCameraClamp(*PC->GetWorld(),Pivot,C,Probe.GetSphereRadius(),Unused,&CandidateWitness);
+                    // Legacy false alone is NOT clearance. Complete actual
+                    // source rows and explicit absent lower hit required.
+                    if(!CandidateWitness.Complete||!CandidateWitness.ActualTrees||CandidateWitness.KnownHit||CandidateWitness.StartsInside)return false;
+                    FHitResult Hit;FCollisionQueryParams Query(SCENE_QUERY_STAT(HanamiStockShoulder),false,Walker);
+                    if(PC->GetWorld()->SweepSingleByChannel(Hit,Pivot,C,FQuat::Identity,Arm->ProbeChannel,Probe,Query)||Hit.bStartPenetrating)return false;
+                    return !PC->GetWorld()->OverlapBlockingTestByChannel(C,FQuat::Identity,Arm->ProbeChannel,Probe,Query);
+                };
+                // A smooth transition must additionally clear the swept
+                // segment between the two source-proven positions. The
+                // capsule midpoint margin bounds the entire short segment.
+                const auto VerifiedTransition=[&](const FVector& From,const FVector& To){
+                    if(!CapsuleClear((From+To)*.5,2.+FVector::Distance(From,To)*.5))return false;
+                    WildwoodStudio::FHanamiKnownWoodCameraWitness MotionWitness;double Unused=0.;
+                    WildwoodStudio::HanamiKnownWoodCameraClamp(*PC->GetWorld(),From,To,Probe.GetSphereRadius(),Unused,&MotionWitness);
+                    if(!MotionWitness.Complete||!MotionWitness.ActualTrees||MotionWitness.KnownHit||MotionWitness.StartsInside)return false;
+                    FHitResult Hit;FCollisionQueryParams Query(SCENE_QUERY_STAT(HanamiStockShoulderTransition),false,Walker);
+                    return !PC->GetWorld()->SweepSingleByChannel(Hit,From,To,FQuat::Identity,Arm->ProbeChannel,Probe,Query)&&!Hit.bStartPenetrating;
+                };
+                bool Applied=false,SafetyCut=false;FVector Chosen=StockTarget;
+                if(Requested&&!Right.IsNearlyZero()){
+                    StockShoulderClearSeconds=0.f;
+                    const FVector Close=Pivot+Ray.GetSafeNormal()*FMath::Max(80.,Ray.Size()*SourceWitness.CompressionFraction-1.);
+                    // At most two new shoulder alternatives per frame. When
+                    // valid, always retry the remembered side first.
+                    unsigned Index=StockShoulderIndex;bool Found=false;
+                    for(unsigned Attempt=0;Attempt<2;++Attempt){
+                        Index=ShoulderNext(StockShoulderIndex,(StockShoulderActive?(Attempt==0?0u:1u+StockShoulderProbe%3u):StockShoulderProbe+Attempt));
+                        const FVector C=Close+Right*ShoulderOffsetsCm[Index];
+                        if(Verified(C,true)){Chosen=C;Found=true;break;}
+                    }
+                    StockShoulderProbe=(StockShoulderProbe+(StockShoulderActive?1u:2u))%4;
+                    if(Found){
+                        const FVector Last=Pivot+StockShoulderOffset;
+                        if(StockShoulderLastVerified&&Verified(Last,true)){
+                            const FVector Delta=Chosen-Last;
+                            const FVector Smooth=Last+Delta.GetClampedToMaxSize(ShoulderStep(DeltaTime));
+                            if(Verified(Smooth,true)&&VerifiedTransition(StockShoulderLastWorld,Smooth))Chosen=Smooth;else if(VerifiedTransition(StockShoulderLastWorld,Last))Chosen=Last;else SafetyCut=true;
+                        }else SafetyCut=true; // current unsafe original path cannot be blended honestly
+                        StockShoulderIndex=Index;StockShoulderProbe=0;Applied=true;StockShoulderActive=true;
+                    }else if(StockShoulderActive&&StockShoulderLastVerified&&Verified(Pivot+StockShoulderOffset,true)&&VerifiedTransition(StockShoulderLastWorld,Pivot+StockShoulderOffset)){Chosen=Pivot+StockShoulderOffset;Applied=true;}
+                }else if(StockShoulderActive&&Down&&SourceWitness.Complete&&!SourceWitness.StartsInside){
+                    // Release only after stable direct stock opportunity; each
+                    // intermediate location is physically/source rechecked.
+                    const FVector Last=Pivot+StockShoulderOffset;
+                    const bool DirectClear=Verified(StockTarget,false);
+                    StockShoulderClearSeconds=DirectClear?StockShoulderClearSeconds+float(FMath::Clamp(DeltaTime,0.f,.05f)):0.f;
+                    if(StockShoulderClearSeconds>=ShoulderReleaseSeconds&&DirectClear){
+                        const FVector Smooth=Last+(StockTarget-Last).GetClampedToMaxSize(ShoulderStep(DeltaTime));
+                        if(Verified(Smooth,false)&&VerifiedTransition(StockShoulderLastWorld,Smooth)){Chosen=Smooth;Applied=true;if(FVector::DistSquared(Smooth,StockTarget)<=1.)StockShoulderActive=false;}
+                    }
+                    if(!Applied&&StockShoulderLastVerified&&Verified(Last,false)&&VerifiedTransition(StockShoulderLastWorld,Last)){Chosen=Last;Applied=true;}
+                }
+                if(Applied){
+                    View.Location=Chosen;StockShoulderOffset=Chosen-Pivot;StockShoulderLastWorld=Chosen;StockShoulderLastVerified=true;
+                    if(GFrameCounter%24==1||SafetyCut)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_STOCK_SHOULDER_APPLIED frame=%llu pawn_cm=%s camera_cm=%s stock_target_cm=%s side=%u offset_cm=%.1f requested=%d ground_cm=%.6f camera_height_cm=%.6f old_known_safe_cm=%.6f aim_pitch=%.6f aim_yaw=%.6f aim_roll=%.6f fov_before=%.6f fov_after=%.6f source_complete_no_lower_hit=1 physical_sweep_clear=1 endpoint_clear=1 capsule_clear=1 aim_unchanged=%d fov_unchanged=%d pawn_unchanged=%d safety_camera_cut=%d foliage_hidden=0 full_crown_clearance=0 release=0"),GFrameCounter,*OriginalPawn.ToCompactString(),*View.Location.ToCompactString(),*StockTarget.ToCompactString(),StockShoulderIndex,ShoulderOffsetsCm[StockShoulderIndex],int32(Requested),SourceWitness.GroundCm,View.Location.Z-SourceWitness.GroundCm,SourceWitness.RejectedSafeCm,OriginalRotation.Pitch,OriginalRotation.Yaw,OriginalRotation.Roll,double(OriginalFov),double(View.FOV),int32(View.Rotation.Equals(OriginalRotation,.0001)),int32(FMath::IsNearlyEqual(View.FOV,OriginalFov,.0001f)),int32(Walker->GetActorLocation().Equals(OriginalPawn,.001)),int32(SafetyCut));
+                }else{
+                    StockShoulderActive=false;StockShoulderLastVerified=false;
+                    if(Requested&&GFrameCounter%24==1)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_STOCK_SHOULDER_HOLD frame=%llu pawn_cm=%s requested=1 lower_hit_before_safe_cm=%.6f complete_source=1 no_verified_alternate=1 legacy_fallback=1 foliage_hidden=0 release=0"),GFrameCounter,*OriginalPawn.ToCompactString(),SourceWitness.RejectedSafeCm);
+                    // A previously clear stock camera may provide a verified
+                    // easing origin when the lower branch later intrudes.
+                    if(Down&&!Requested&&SourceWitness.Complete&&SourceWitness.CompressionEligible&&Verified(StockTarget,false)){StockShoulderOffset=StockTarget-Pivot;StockShoulderLastWorld=StockTarget;StockShoulderLastVerified=true;StockShoulderProbe=0;}
+                }
+            }else ResetShoulder();
+        }else ResetShoulder();
+    }else ResetShoulder();
 #endif
     if (Sun > 0.f && !WildwoodStudio::PreserveReferenceGrade(*PC,View,WalkingLens))
     {
