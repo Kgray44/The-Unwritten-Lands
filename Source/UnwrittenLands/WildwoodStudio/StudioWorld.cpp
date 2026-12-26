@@ -555,6 +555,21 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
     }
     const double NativeFinished=FPlatformTime::Seconds();
     const double MaxSeat=Tile->MaxSeatDeltaCm;
+    if(WildwoodStudio::HanamiPreview02SurveyScope()){
+        // Actual registered seat roster after BuildTile, not source-plan count.
+        // Exclude only exact Group.Field-tagged supplemental roots. Preserve
+        // original crown/sward/ordinary stock IDs and report both counts.
+        if(unsigned(Tile->SeatedItems.Num())!=Tile->Instances)return false;
+        uint64 StockDigest=0;unsigned StockCount=0,FieldCount=0;TSet<uint64> StockIds;
+        for(const auto& Actual:Tile->SeatedItems){
+            if(!Actual.Id||StockIds.Contains(Actual.Id)||!Actual.Component.IsValid()||!Actual.Component->IsRegistered())return false;
+            StockIds.Add(Actual.Id);
+            if(Actual.BroadFieldRoot){++FieldCount;continue;}
+            StockDigest^=WildwoodStudio::ForestArt::Mix(Actual.Id);++StockCount;
+        }
+        if(StockCount+FieldCount!=Tile->Instances||FieldCount!=Plan.HanamiFieldRoots)return false;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW02_BASE_STOCK tile=%d,%d canopy=%d ordinary_sward=%u baseline_ids=%016llx field=%u total=%u actual_native=1"),Key.X,Key.Y,int32(Canopy),StockCount,StockDigest,FieldCount,Tile->Instances);
+    }
     if(Run.Biome.Active()){
         const auto Proposal=PopulationSite(Run,(Key.X+.5)*16.,(Key.Y+.5)*16.);
         UE_LOG(LogTemp,Display,TEXT("STUDIO_BIOME_TILE fingerprint=%016llx tile=%d,%d canopy=%d proposed=%d unbound_mature=%.6f unbound_signature=%.6f actual_instances=%u id_digest=%016llx seat_cm=%.6f"),
