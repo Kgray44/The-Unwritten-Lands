@@ -680,6 +680,14 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
             Key.X,Key.Y,WildwoodStudio::SSSTrial::Name(FernMaterialArm),FernCount,GrassCount,Tile->IdDigest,Tile->PoseDigest,
             *WildwoodStudio::SSSTrial::ObjectPath(FernMaterialArm,false),*WildwoodStudio::SSSTrial::ObjectPath(FernMaterialArm,true));
     }
+    if(!Canopy&&Run.Crowns.HanamiBroadField){
+        using namespace WildwoodStudio;unsigned Actual=0,NearTriangleUpper=0,TallTriangleUpper=0;double SourceProjection=0.;
+        for(const auto& Item:Plan.Items)if(Item.Group==ForestArt::Assembly::GrassField){
+            const auto* S=HanamiBroadField::Find(Item.Variant);if(!S){ForestArt::RetireTile(Owner,*Tile);Failed.Add(Key);return false;}++Actual;(S->Tall?TallTriangleUpper:NearTriangleUpper)+=S->Triangles;SourceProjection+=S->ProjectionM2;
+        }
+        if(Actual!=Plan.HanamiFieldRoots||NearTriangleUpper!=Plan.HanamiFieldNearTriangles||TallTriangleUpper!=Plan.HanamiFieldTallTriangles||!FMath::IsNearlyEqual(SourceProjection,Plan.HanamiFieldSourceProjectionM2,1.e-6)||Actual>HanamiBroadField::RootCap||NearTriangleUpper>HanamiBroadField::NearTriangleCap||TallTriangleUpper>HanamiBroadField::TallTriangleCap||Plan.HanamiFieldPatches>HanamiBroadField::PatchCap){ForestArt::RetireTile(Owner,*Tile);Failed.Add(Key);return false;}
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_BROAD_FIELD_TILE tile=%d,%d patches=%u actual_roots=%u baseline_total=%d actual_tile_total=%d source_triangles_near=%u source_triangles_tall=%u eligible_m2=%.6f source_projection_sum_m2=%.6f source_projection_overlap_unresolved=1 actual_tile_registered=1 optical_cover=0 release=0"),Key.X,Key.Y,Plan.HanamiFieldPatches,Actual,int32(Plan.Items.size()-Actual),int32(Plan.Items.size()),NearTriangleUpper,TallTriangleUpper,Plan.HanamiFieldEligibleM2,SourceProjection);
+    }
     Tiles.Add(Key,MoveTemp(Tile));
     Run.PhotoRelief.Remember(Key,Canopy,Plan);
     Run.BermudaTrial.Remember(Key,Canopy,Plan);
@@ -696,7 +704,7 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
     }
     if(!Canopy&&Run.Crowns.HanamiMeadowIrregular)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_V9_IRREGULAR tile=%d,%d proposal_cap=162 actual_roots=%u physical_min_center_cm=18 patch_cap=6 native_root_cap=512 optical_cover=0 release=0"),Key.X,Key.Y,Plan.GrassSwardAccepted);
     if(!Canopy&&Plan.GrassSwardTier){
-        UE_LOG(LogTemp,Display,TEXT("STUDIO_GRASS_SWARD_TILE tile=%d,%d tier=%u target=%u requested=%u actual=%u parents=%u suitable_m2=%.6f ellipse_sum_m2=%.6f ordinary=%d total=%d cap=%u actual_tile_build=1 optical_cover=0"),Key.X,Key.Y,Plan.GrassSwardTier,Plan.GrassSwardTarget,Plan.GrassSwardRequested,Plan.GrassSwardAccepted,Plan.GrassSwardParents,Plan.GrassSwardAreaM2,Plan.GrassSwardEnvelopeM2,int32(Plan.Items.size()-Plan.GrassSwardAccepted),int32(Plan.Items.size()),WildwoodStudio::Ecology::GrassSwardCap(Plan.GrassSwardTier));
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_GRASS_SWARD_TILE tile=%d,%d tier=%u target=%u requested=%u actual=%u parents=%u suitable_m2=%.6f ellipse_sum_m2=%.6f ordinary=%d total=%d cap=%u actual_tile_build=1 optical_cover=0"),Key.X,Key.Y,Plan.GrassSwardTier,Plan.GrassSwardTarget,Plan.GrassSwardRequested,Plan.GrassSwardAccepted,Plan.GrassSwardParents,Plan.GrassSwardAreaM2,Plan.GrassSwardEnvelopeM2,int32(Plan.Items.size()-Plan.GrassSwardAccepted-Plan.HanamiFieldRoots),int32(Plan.Items.size()-Plan.HanamiFieldRoots),WildwoodStudio::Ecology::GrassSwardCap(Plan.GrassSwardTier));
     }
     if(!Canopy&&Run.Crowns.FernNaturalScale){
         UE_LOG(LogTemp,Display,TEXT("STUDIO_FERN_NATIVE_SCALE tile=%d,%d seen=%u changed=%u planned_juvenile=%u planned_mature=%u planned_hero=%u planned_prior_max_width=%.5f planned_final_max_width=%.5f actual_tile_registered=1 visual_only=1"),
@@ -795,6 +803,11 @@ bool AIsland::BuildStudio()
         Run.Crowns.HanamiMeadowV9=WildwoodStudio::HanamiMeadowV9Scope();
         Run.Crowns.HanamiMeadowIrregular=WildwoodStudio::HanamiMeadowIrregularScope();
         Run.Crowns.HanamiMeadowEcotone=WildwoodStudio::HanamiMeadowEcotoneScope();
+        Run.Crowns.HanamiBroadField=WildwoodStudio::HanamiBroadFieldScope();
+        if(Run.Crowns.HanamiBroadField){if(!Run.HanamiWalk.MeadowFound)return false;
+            Run.Crowns.HanamiBroadFieldX=Run.HanamiWalk.Meadow.X;Run.Crowns.HanamiBroadFieldY=Run.HanamiWalk.Meadow.Y;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_BROAD_FIELD_SCOPE anchor_m=%.6f,%.6f signed_tile_radius=1 max_tiles=9 per_tile_roots=640 near_source_tri_cap=1600000 tall_source_tri_cap=90000 native_scale=1 optical_cover=0 release=0"),Run.Crowns.HanamiBroadFieldX,Run.Crowns.HanamiBroadFieldY);
+        }
         Run.Crowns.HanamiThe8CResearch=WildwoodStudio::HanamiThe8CResearchScope();
         Run.Crowns.GrassSwardTier=WildwoodStudio::HanamiSpringHabitat::SwardTier;
         if(Run.Crowns.HanamiMeadowV9)Run.Crowns.GrassSwardTier=3u;
@@ -1670,7 +1683,7 @@ bool AIsland::StudioMixedWalkPlans(TArray<FStudioMixedWalkRoute>& Out) const
             // Only baseline actual source geometry contributes to diagnostic
             // route discovery. The candidate's additive grass cannot change
             // the selected camera/path or increase route planning cost.
-            auto RouteCrowns=Run.Crowns;RouteCrowns.HanamiMeadowEcotone=false;
+            auto RouteCrowns=Run.Crowns;RouteCrowns.HanamiMeadowEcotone=false;RouteCrowns.HanamiBroadField=false;
             const auto Clear=[&](const Placement& Item){return ClearStudioArt(Run,Item);};
             return PlanTile(Run.PopulationSeed,K.X,K.Y,Sample,Clear,&RouteCrowns,!Canopy,true,Canopy,Run.Biome.Active());
         };
