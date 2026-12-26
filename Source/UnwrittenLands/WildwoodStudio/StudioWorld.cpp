@@ -24,6 +24,7 @@
 #endif
 
 #include "HanamiMappedBiome.h"
+#include "StudioHanamiSpringFloorScope.h"
 #include "Misc/FileHelper.h"
 #include "HAL/FileManager.h"
 #include "StudioAdaptiveField.h"
@@ -797,7 +798,8 @@ bool AIsland::BuildStudio()
     }
 #endif
     Recipe.Seed=int32(Spec.Seed&0x7fffffffu);Recipe.Radius=float(StudioExtent);Recipe.Relief=float(Spec.ReliefM);Recipe.ForestVersion=0;Recipe.BankEdition=0;
-    TArray<FVector> Pos,Normals;TArray<FVector2D> UV,Metres;
+    TArray<FVector> Pos,Normals;TArray<FVector2D> UV,Metres,MapPigmentUV;
+    int32 MappedPigmentArm=-1;if(!WildwoodStudio::HanamiMappedPigmentScope(FCommandLine::Get(),MappedPigmentArm))return false;
     const bool LayeredGround=WildwoodStudio::LocalPreviewEnabled(GetWorld())||FParse::Param(FCommandLine::Get(),TEXT("WildwoodStudioGroundTrial"));
     TArray<FLinearColor> Colors;TArray<int32> Triangles;TArray<FProcMeshTangent> Tangents;
     WildwoodStudio::AdaptivePlan Plan;
@@ -809,11 +811,37 @@ bool AIsland::BuildStudio()
     const int32 Count=int32(MeshVertices.size());
     Pos.Reserve(Count);Normals.Reserve(Count);UV.Reserve(Count);Metres.Reserve(Count);Colors.Reserve(Count);Tangents.Reserve(Count);
     Triangles.Reserve(int32(MeshIndices.size()));
+    // One mapped ecology sample per 4m lattice node, not per fine vertex.
+    // This is authored habitat potential, never measured visible canopy.
+    constexpr int32 PigmentGrid=129;
+    TArray<FVector2D> PigmentSamples;int32 PigmentDryNodes=0,PigmentPositiveVertices=0;
+    if(MappedPigmentArm>=0){
+        if(!Run.Biome.Active()||Spec.HalfExtentM!=256.||!Run.HanamiWalk.Found)return false;
+        PigmentSamples.SetNum(PigmentGrid*PigmentGrid);MapPigmentUV.Reserve(Count);
+        for(int32 Y=0;Y<PigmentGrid;++Y)for(int32 X=0;X<PigmentGrid;++X){
+            const auto Site=PopulationSite(Run,X*4.-256.,Y*4.-256.);
+            FVector2D Data=FVector2D::ZeroVector;
+            if(Site.Valid&&Site.Biome.Active&&!Site.Wet&&!Site.Channel&&Site.WaterDepthM<=.001){
+                if(!FMath::IsFinite(Site.Biome.HanamiFloor)||!FMath::IsFinite(Site.Biome.Grass))return false;
+                Data=FVector2D(FMath::Clamp(Site.Biome.HanamiFloor,0.,1.),FMath::Clamp(Site.Biome.Grass,0.,1.));
+                ++PigmentDryNodes;
+            }
+            PigmentSamples[Y*PigmentGrid+X]=Data;
+        }
+    }
     for(const auto& V:MeshVertices)
     {
         const double MX=Run.Mesh.X(V),MY=Run.Mesh.Y(V);
         Pos.Emplace(MX*100.,MY*100.,double(V.HeightM)*100.);
         UV.Emplace(MX*.5,MY*.5);Metres.Emplace(MX,MY);
+        if(MappedPigmentArm>=0){
+            const double GX=FMath::Clamp((MX+256.)*.25,0.,128.),GY=FMath::Clamp((MY+256.)*.25,0.,128.);
+            const int32 IX=FMath::Min(127,FMath::FloorToInt(GX)),IY=FMath::Min(127,FMath::FloorToInt(GY));
+            const auto LerpAt=[&](int32 Y){return FMath::Lerp(PigmentSamples[Y*PigmentGrid+IX],PigmentSamples[Y*PigmentGrid+IX+1],GX-IX);};
+            const FVector2D Pigment=V.Channel||V.WaterM>V.HeightM+.001f?FVector2D::ZeroVector:FMath::Lerp(LerpAt(IY),LerpAt(IY+1),GY-IY);
+            if(Pigment.X>.01)++PigmentPositiveVertices;
+            MapPigmentUV.Add(Pigment);
+        }
         // Original scan material receives authored neutral vertex color; only our explicit layered trial consumes ecology RGBA.
         Colors.Add(LayeredGround?FLinearColor(V.Moisture,V.Canopy,V.Rock,V.Exposure):FLinearColor::White);
         Normals.Emplace(V.NX,V.NY,V.NZ);
@@ -843,11 +871,22 @@ bool AIsland::BuildStudio()
     Digest=(uint32(Bytes[0])<<24)|(uint32(Bytes[1])<<16)|(uint32(Bytes[2])<<8)|uint32(Bytes[3]);
     if(RockShelfTrial)UE_LOG(LogTemp,Display,TEXT("STUDIO_ROCK_SHELF_REVISION revision=%u geometry_digest=%08x max_added_relief_m=.24 physical_geometry=1 distinct_revision=1"),Spec.Version,Digest);
     const double CollisionStarted=FPlatformTime::Seconds();
-    Surface->CreateMeshSection_LinearColor(0,Pos,Triangles,Normals,UV,Metres,{},{},Colors,Tangents,true);
+    Surface->CreateMeshSection_LinearColor(0,Pos,Triangles,Normals,UV,Metres,MapPigmentUV,{},Colors,Tangents,true);
     Surface->SetMaterial(0,ForestSoil);Surface->RegisterComponent();
     if(FParse::Param(FCommandLine::Get(),TEXT("StudioSlopeFaceWitness"))&&!WildwoodStudio::SlopeFaceWitness(Surface->GetProcMeshSection(0)))return false;
     if(!ValidateAdaptiveCollision(Run,Plan,*Surface))return false;
     Soil=Surface->CreateDynamicMaterialInstance(0,ForestSoil);
+    if(MappedPigmentArm>=0){
+        if(!Soil||MapPigmentUV.Num()!=Count||PigmentDryNodes<=0||PigmentPositiveVertices<=0)return false;
+        Soil->SetScalarParameterValue(TEXT("StudioMappedPigmentActive"),float(MappedPigmentArm));
+        float Read=-1.f;const auto* Section=Surface->GetProcMeshSection(0);
+        if(!Section||Section->ProcVertexBuffer.Num()!=Count||!Soil->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioMappedPigmentActive")),Read)||Read!=float(MappedPigmentArm))return false;
+        int32 ExactUV=0;
+        for(int32 Index=0;Index<Count;++Index)if(Section->ProcVertexBuffer[Index].UV2.Equals(MapPigmentUV[Index],.00001))++ExactUV;
+        if(ExactUV!=Count)return false;
+        FSHA1 PigmentHash;PigmentHash.Update(reinterpret_cast<const uint8*>(MapPigmentUV.GetData()),MapPigmentUV.Num()*sizeof(FVector2D));PigmentHash.Final();uint8 PigmentBytes[20];PigmentHash.GetHash(PigmentBytes);
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_MAPPED_PIGMENT arm=%d actual_scalar=%.0f map_grid=%d valid_dry_nodes=%d vertex_uv2_exact=%d vertices=%d positive_vertex=%d uv2_sha1=%s source=authored_ecology geometry_digest=%08x geometry_unchanged=1 source_pbr_unchanged=1 weather_changed=0 release=0"),MappedPigmentArm,Read,PigmentGrid*PigmentGrid,PigmentDryNodes,ExactUV,Count,PigmentPositiveVertices,*BytesToHex(PigmentBytes,20),Digest);
+    }
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     int32 SlopeMode=-1;
     if(FParse::Value(FCommandLine::Get(),TEXT("StudioSlopeDiagnosticMode="),SlopeMode)){

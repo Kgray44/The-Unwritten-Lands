@@ -109,6 +109,7 @@ UMaterialInterface* GroundMaterial()
 {
     const auto* Args=FCommandLine::Get();
     const bool bSpringFloor=FParse::Param(Args,TEXT("StudioHanamiSpringFloorTrial"));
+    int32 MappedPigmentArm=-1;if(!HanamiMappedPigmentScope(Args,MappedPigmentArm))return nullptr;
     FString SpringValue;if((bSpringFloor||FParse::Value(Args,TEXT("StudioHanamiSpringFloorTrial="),SpringValue))&&!HanamiSpringFloorScope(Args))return nullptr;
     const bool bHumid=FParse::Param(Args,TEXT("StudioHumidForestFloorTrial"));
     FString HumidValue;if((bHumid||FParse::Value(Args,TEXT("StudioHumidForestFloorTrial="),HumidValue))&&!HumidFloorScope(Args))return nullptr;
@@ -226,9 +227,10 @@ UMaterialInterface* GroundMaterial()
         for(const TCHAR* Flag:{TEXT("StudioDirectKeyWitness"),TEXT("StudioHighlightContrastWitness"),TEXT("StudioTransportSequence"),TEXT("StudioSlopePockets"),TEXT("StudioSlopeShelves")})if(FParse::Param(Args,Flag))return nullptr;
         for(const TCHAR* Flag:{TEXT("RenderOffscreen"),TEXT("WildwoodStudioProject"),TEXT("SaveToUserDir"),TEXT("WaymarkTest"),TEXT("WildwoodStudioCoverage")})if(!FParse::Param(Args,Flag))return nullptr;
     }
-    UMaterialInterface* Material=LoadObject<UMaterialInterface>(nullptr,bSpringFloor?HanamiSpringFloorMaster:bHumid?HumidFloorMaster:bHabitatTrial?DuffHabitatMaster:bDuffTileable?DuffTileableMaster:bDuff?TEXT("/Game/Foundry/StudioTerrain/DuffBeds/MI_WildwoodStudioGroundDuffBeds.MI_WildwoodStudioGroundDuffBeds"):bTileable?TileableRock:bSlopeLayerDiagnostic?SlopeLayerDiagnostic:bV3?(Debug==1?EcologyV3WeightsA:Debug==2?EcologyV3WeightsB:EcologyV3):bEcology?Ecology:bSteepV3?SteepSlopeV3:bSteepV2?SteepSlopeV2:bSteep?SteepSlope:bWetTrial?WetFilm:bTrial?Trial:Reference);
+    UMaterialInterface* Material=LoadObject<UMaterialInterface>(nullptr,bSpringFloor?(MappedPigmentArm>=0?HanamiMappedPigmentMaster:HanamiSpringFloorMaster):bHumid?HumidFloorMaster:bHabitatTrial?DuffHabitatMaster:bDuffTileable?DuffTileableMaster:bDuff?TEXT("/Game/Foundry/StudioTerrain/DuffBeds/MI_WildwoodStudioGroundDuffBeds.MI_WildwoodStudioGroundDuffBeds"):bTileable?TileableRock:bSlopeLayerDiagnostic?SlopeLayerDiagnostic:bV3?(Debug==1?EcologyV3WeightsA:Debug==2?EcologyV3WeightsB:EcologyV3):bEcology?Ecology:bSteepV3?SteepSlopeV3:bSteepV2?SteepSlopeV2:bSteep?SteepSlope:bWetTrial?WetFilm:bTrial?Trial:Reference);
     const bool bValid=(bTrial?TrialMatches(Material,bEcology||bHumid||bSpringFloor,bV3,Debug,bTileable||bDuffTileable||bHumid||bSpringFloor,bHumid||bSpringFloor):ReferenceMatches(Material))&&
-        (!bSpringFloor||(Material->GetPathName()==HanamiSpringFloorMaster&&ScalarIs(Material,TEXT("StudioSpringCoverMax"),.88f)&&
+        (!bSpringFloor||(Material->GetPathName()==(MappedPigmentArm>=0?HanamiMappedPigmentMaster:HanamiSpringFloorMaster)&&
+            (MappedPigmentArm<0||ScalarIs(Material,TEXT("StudioMappedPigmentActive"),0.f))&&ScalarIs(Material,TEXT("StudioSpringCoverMax"),.88f)&&
             TextureMatches(Material,TEXT("SpringCoverBase"),TEXT("/Game/Foundry/StudioTerrain/HanamiSpringFloor/T_Ground037Base.T_Ground037Base"),true,false,false)&&
             TextureMatches(Material,TEXT("SpringCoverNormal"),TEXT("/Game/Foundry/StudioTerrain/HanamiSpringFloor/T_Ground037Normal.T_Ground037Normal"),false,true,false)&&
             TextureMatches(Material,TEXT("SpringCoverORH"),TEXT("/Game/Foundry/StudioTerrain/HanamiSpringFloor/T_Ground037ORH.T_Ground037ORH"),false,false,true)))&&
@@ -256,8 +258,9 @@ bool GroundTextureReadback(UMaterialInterface* Current,const FString& Stage,bool
     if(FParse::Param(Args,TEXT("StudioHanamiSpringFloorTrial"))){
         // The real spring graph has seven PBR roles (21 bindings). The
         // older five-role witness cannot admit this explicitly authored master.
-        const bool Scope=HanamiSpringFloorScope(Args);
-        const bool ExactMaster=Current&&Current->GetMaterial()&&Current->GetMaterial()->GetPathName()==HanamiSpringFloorMaster;
+        int32 MappedPigmentArm=-1;const bool Scope=HanamiSpringFloorScope(Args)&&HanamiMappedPigmentScope(Args,MappedPigmentArm);
+        const bool ExactMaster=Current&&Current->GetMaterial()&&Current->GetMaterial()->GetPathName()==(MappedPigmentArm>=0?HanamiMappedPigmentMaster:HanamiSpringFloorMaster)&&
+            (MappedPigmentArm<0||ScalarIs(Current,TEXT("StudioMappedPigmentActive"),float(MappedPigmentArm)));
         const bool ExactGraph=Scope&&ExactMaster&&TrialMatches(Current,true,false,0,true,true)&&ScalarIs(Current,TEXT("StudioSpringCoverMax"),.88f)&&
             TextureMatches(Current,TEXT("SpringCoverBase"),TEXT("/Game/Foundry/StudioTerrain/HanamiSpringFloor/T_Ground037Base.T_Ground037Base"),true,false,false)&&
             TextureMatches(Current,TEXT("SpringCoverNormal"),TEXT("/Game/Foundry/StudioTerrain/HanamiSpringFloor/T_Ground037Normal.T_Ground037Normal"),false,true,false)&&

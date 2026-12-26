@@ -30,4 +30,24 @@ inline bool HanamiSpringFloorScope(const TCHAR* Args)
     return false;
 #endif
 }
+inline constexpr TCHAR HanamiMappedPigmentMaster[]=TEXT("/Game/Foundry/StudioTerrain/HanamiMappedPigment/M_HanamiMappedPigment.M_HanamiMappedPigment");
+inline bool HanamiMappedPigmentScope(const TCHAR* Args,int32& Arm)
+{
+    Arm=-1;FString Value,Dir,Unused;
+    if(!FParse::Value(Args,TEXT("StudioHanamiMappedPigment="),Value))return !FParse::Param(Args,TEXT("StudioHanamiMappedPigment"));
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if(!HanamiSpringFloorScope(Args)||HanamiAttendedPreviewRequested()||!FApp::IsUnattended()||
+       !FParse::Param(Args,TEXT("StudioHanamiMappedV7"))||!FParse::Value(Args,TEXT("UserDir="),Dir)||
+       !FPaths::GetCleanFilename(Dir).Contains(TEXT("-MappedPigment-"))||
+       FParse::Value(Args,TEXT("StudioAtmosphereAerosol="),Unused)||FParse::Value(Args,TEXT("StudioShaftPhaseStudy="),Unused))return false;
+    for(const TCHAR* Flag:{TEXT("StudioHanamiAsyncLongWalk"),TEXT("StudioHanamiMeadowEcotone"),TEXT("StudioWaterClearFilmSightline"),
+        TEXT("StudioMicroclimateFogTrial"),TEXT("StudioRayFogInjectionWitness"),TEXT("StudioHanamiGeographySurvey")})
+        if(FParse::Param(Args,Flag))return false;
+    if(Value==TEXT("control"))Arm=0;else if(Value==TEXT("candidate"))Arm=1;else return false;
+    return true;
+#else
+    return false;
+#endif
+}
+
 }

@@ -87,7 +87,7 @@ bool AerosolStudyScope(UWorld& World,const FString& Arm)
         !FPaths::GetCleanFilename(Dir).StartsWith(TEXT("WayfinderTest-Studio-Coverage-Biome-HanamiNative-Aerosol-"))||
         !FParse::Value(Args,TEXT("StudioLightTransport="),Mode)||Mode!=TEXT("baseline")||
         !FParse::Value(Args,TEXT("StudioFixedEV="),EVText)||!LexTryParseString(EV,*EVText)||!FMath::IsNearlyEqual(EV,-4.614979f,.00001f)||
-        FParse::Value(Args,TEXT("StudioShaftPhaseStudy="),Unused))return false;
+        FParse::Value(Args,TEXT("StudioShaftPhaseStudy="),Unused)||FParse::Value(Args,TEXT("StudioHanamiMappedPigment="),Unused))return false;
     // Same actual combined spring art/geometry as the reviewed 9d08 source.
     for(const TCHAR* Flag:{TEXT("StudioReferenceVolume"),TEXT("StudioHanamiMappedV7"),TEXT("StudioHanamiPrimaryDepth"),
         TEXT("StudioHanamiSpringFloorTrial"),TEXT("StudioHanamiSpringHabitatV8"),TEXT("StudioHanamiNaturalPassageTrial"),TEXT("StudioHanamiIndyAdultTrial"),
