@@ -19,6 +19,9 @@
 #include "StudioBiomePopulation.h"
 #include "HanamiFirstWalk.h"
 #include "HanamiNaturalPassage.h"
+#include "HanamiKnownWoodCamera.h"
+#include "StudioHanamiKnownWoodCamera.h"
+#include "EngineUtils.h"
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT && __has_include("StudioHanamiPassagePrivate.h")
 #include "StudioHanamiPassagePrivate.h"
 #define STUDIO_HANAMI_PASSAGE_PIN 1
@@ -321,7 +324,7 @@ bool BeginBiomePopulation(FWildwoodStudioRun& Run,const UWorld* World,const Wild
         Run.PopulationSeed=Run.Biome.Seed(Spec.Seed);
         if(WildwoodStudio::HanamiPreview02WoodlandMapArm())UE_LOG(LogTemp,Display,TEXT("STUDIO_WOODLAND_MAP source_arm=%d expanded=%d map_fingerprint=%016llx population_seed=%016llx independent_population_identity=1 physical_terrain_unmodified=%d protected_field_cherry_ecology=1 release=0"),WildwoodStudio::HanamiPreview02WoodlandMapArm(),int32(Run.Biome.ExpandedWoodland()),static_cast<unsigned long long>(Run.Biome.Fingerprint()),static_cast<unsigned long long>(Run.PopulationSeed),int32(!Spec.NaturalDryLandforms));
         if(HanamiNative){
-            Run.HanamiPassageArm=WildwoodStudio::HanamiPreview02PassageArm();
+            Run.HanamiPassageArm=WildwoodStudio::HanamiPreview02CanopyPassage()?2:WildwoodStudio::HanamiPreview02PassageArm();
             const bool PassageRequested=Run.HanamiPassageArm!=0||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiNaturalPassageTrial"));
             if(PassageRequested){
 #if STUDIO_HANAMI_PASSAGE_PIN
@@ -2898,6 +2901,39 @@ bool ReadMeadowStrip(const AIsland& Owner,const FWildwoodStudioRun& Run,UPrimiti
     const auto Sample=[&](double X,double Y){return PopulationSite(Run,X,Y);};
     return Run.SharedSward.StripWitness(Owner,Terrain,Strip,StationM,Station,Run.SpawnM,Run.SpawnYaw,Run.PopulationSeed,Run.Crowns,Sample,MoveTemp(Roots),Complete);
 }
+}
+bool WildwoodStudio::HanamiKnownWoodCameraClamp(UWorld& World,const FVector& Start,const FVector& End,double ProbeRadiusCm,double& SafeCm)
+{
+    SafeCm=FVector::Distance(Start,End);
+#if STUDIO_HANAMI_PASSAGE_PIN
+    if(!IsInGameThread()||!HanamiPreview02CanopyPassage()||Start.ContainsNaN()||End.ContainsNaN()||SafeCm>1200.)return false;
+    const AIsland* Site=nullptr;for(TActorIterator<AIsland> It(&World);It;++It)if(It->StudioWorld&&It->Ready&&It->StudioRun){if(Site)return false;Site=*It;}
+    if(!Site||!HanamiPassage::Private::AProfile.Valid())return false;
+    const auto& Run=*Site->StudioRun;const auto Frame=Site->GetActorTransform();const FVector L=Frame.InverseTransformPosition((Start+End)*.5)*.01;
+    const FIntPoint Key=TileAt(FVector2D(L.X,L.Y));double First=1.;unsigned ActualTrees=0;bool Hit=false,StartsInside=false;
+    for(int Y=-1;Y<=1;++Y)for(int X=-1;X<=1;++X){
+        const FIntPoint K=Key+FIntPoint(X,Y);if(K.X< -16||K.X>=16||K.Y< -16||K.Y>=16)continue;
+        const auto* Tile=Run.CanopyTiles.Find(K);if(!Tile||!Tile->IsValid())return false;
+        for(const auto& I:(**Tile).SeatedItems){
+            if(I.Kind!=ForestArt::Role::Yoshino)continue;
+            if(FVector::DistSquared2D(I.InitialHeelWorld,(Start+End)*.5)>FMath::Square(1500.))continue;
+            if(I.Variant!=0)return false; // unreviewed source geometry cannot claim clearance
+            const auto* Skin=Cast<UInstancedSkinnedMeshComponent>(I.Component.Get());FTransform Pose;
+            if(!Skin||!Skin->IsRegistered()||!Skin->GetSkinnedAsset()||!I.SkinId.IsValid()||!Skin->GetInstanceTransform(I.SkinId,Pose,true)||!Pose.GetScale3D().Equals(FVector::OneVector,.0001))return false;
+            const FVector A=(Pose.InverseTransformPosition(Start)-I.SourceHeel)*.01,B=(Pose.InverseTransformPosition(End)-I.SourceHeel)*.01;
+            // Actual reviewed static lower wood, with a small motion margin; no full
+            // deformed crown, unsupported leaves or above-slab visibility claim.
+            const auto Q=HanamiPassage::KnownWoodCameraRay(HanamiPassage::Private::AProfile,{A.X,A.Y,A.Z},{B.X,B.Y,B.Z},FMath::Clamp(ProbeRadiusCm*.01+.08,.12,.40));
+            if(!Q.Valid)return false;++ActualTrees;Hit|=Q.Hit;StartsInside|=Q.StartsInside;First=FMath::Min(First,Q.Fraction);
+        }
+    }
+    if(!Hit||StartsInside)return false;
+    SafeCm=FMath::Max(0.,SafeCm*First-1.);
+    if(GFrameCounter%24==1)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_KNOWN_WOOD_CAMERA actual_registered_trees=%u known_hit=1 safe_cm=%.6f source_lower_slab_m=1.8 full_crown_clearance=0 stock_mutation=0 release=0"),ActualTrees,SafeCm);
+    return true;
+#else
+    return false;
+#endif
 }
 bool WildwoodStudio::HanamiActualForestEyeCover(const AIsland& Island,const FVector& Eye,const FVector& Aim,float& Local,float& Ahead)
 {

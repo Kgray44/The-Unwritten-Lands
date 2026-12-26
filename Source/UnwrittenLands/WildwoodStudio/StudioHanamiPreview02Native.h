@@ -57,6 +57,7 @@ inline bool HanamiPreview02RichMapComposite(){return HanamiPreview02RichVisual()
 inline bool HanamiPreview02ArtOverhaul(){return FApp::IsUnattended()&&HanamiPreview02RichMapComposite()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02ArtOverhaul"));}
 inline bool HanamiPreview02NaturalDryLandforms(){return HanamiPreview02ArtOverhaul()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02NaturalDryLandforms"));}
 inline bool HanamiPreview02PetalDepositUndercoat(){return HanamiPreview02NaturalDryLandforms()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02PetalDepositUndercoat"));}
+inline bool HanamiPreview02CanopyPassage(){return HanamiPreview02NaturalDryLandforms()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02CanopyPassage"));}
 inline bool HanamiPreview02SoilMantle(){return HanamiPreview02ArtOverhaul()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02SoilMantle"));}
 inline bool HanamiPreview02ShoreMorphology(){return HanamiPreview02ArtOverhaul()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02ShoreMorphology"));}
 inline bool HanamiPreview02FloorAssemblies(){return HanamiPreview02ArtOverhaul()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02FloorAssemblies"));}

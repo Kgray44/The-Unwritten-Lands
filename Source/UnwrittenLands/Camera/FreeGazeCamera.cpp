@@ -4,6 +4,7 @@
 #include "Math/InverseRotationMatrix.h"
 #include "Math/RotationMatrix.h"
 #include "../Horizon.h"
+#include "../WildwoodStudio/StudioHanamiKnownWoodCamera.h"
 #include "../Character/ExplorerGear.h"
 #include "../Character/ExplorerExpression.h"
 #include "../Character/ExplorerCrouch.h"
@@ -1017,7 +1018,10 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
 
     const FVector Ray = Target-Start;
     const double Wanted = Ray.Size();
-    const double Safe = Hit.bBlockingHit ? FMath::Max(0.,double(Hit.Distance)-1.) : Wanted;
+    double Safe = Hit.bBlockingHit ? FMath::Max(0.,double(Hit.Distance)-1.) : Wanted;
+    double KnownWoodSafe=Wanted;const bool KnownWoodBlocked=!Modal&&EyeWeight<.99&&OpticalWeight==0.&&
+        WildwoodStudio::HanamiKnownWoodCameraClamp(*Pawn->GetWorld(),Start,Target,FMath::Clamp(Boom->ProbeSize,12.f,24.f),KnownWoodSafe);
+    if(KnownWoodBlocked)Safe=FMath::Min(Safe,KnownWoodSafe); // existing physical collision remains authoritative
     // A near-eye sweep restarted above a blocker has a different origin.
     // Its short ray length cannot safely describe an arm from the waist.
     const bool Relocated = !Start.Equals(PrimaryStart,.01);
@@ -1055,7 +1059,7 @@ bool UFreeGazeCamera::ModifyCamera(float Dt, FMinimalViewInfo& View)
     // A boom starting at capsule centre hits a flush wall at back height.
     // Lift onto the eye path as it compresses, without bypassing the corner.
     const double Lost = Wanted-Length;
-    if (Lost>.01 && (EyeWeight<1. || OpticalWeight<1.) && TorsoGap()<92.)
+    if (!KnownWoodBlocked && Lost>.01 && (EyeWeight<1. || OpticalWeight<1.) && TorsoGap()<92.)
     {
         const double Lift = (1.-FMath::SmoothStep(32.,92.,TorsoGap()))*FMath::SmoothStep(0.,20.,Lost);
         const FVector Rear = FMath::Lerp(View.Location,Eye,Lift);
