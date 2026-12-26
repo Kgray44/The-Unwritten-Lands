@@ -35,6 +35,10 @@ Follow the [EC01 route](Echoes/Forgotten-Mill.md) from a broken bridge to a mill
 
 Leave both sites, advance one permitted season and restart cold. Compare the working drive and untouched cottage with the unrepaired visit. Require no forced objective, duplicate goods, lost personal notes or private photo disclosure. [Echoes](Echoes/Integration.md) covers a blocked exit, stale support, knowledge and alternate crossings.
 
+## Rebuild the mill at Willowbend
+
+Use [one beam](Architect/Willowbend.md#one-beam) from the First Homestead. Hand it over, fit it once, retry and return after a fresh host and guest start. Then try the [long weekend](Architect/Willowbend.md#the-long-weekend). Compare a dry seat, crooked curtain, powered lamp, shelf contents, covered crossing and untouched stonework. On an [Atelier copy](Atelier/Exchange.md), remove a support. Verify the live mill never changed and only an authorized drawing can come back.
+
 ## Walk up and fly home
 
 Run [LA01–05 and LA07–10](Weatherglass/Living-Air/Qualification.md) as a second pass. Reverse wind at the same crest, then compare a fading thermal with a pull-up. Keep an ordinary no-lift route. Rejoin during flight and confirm that a delayed weather sample neither duplicates work nor folds a valid wing.

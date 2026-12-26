@@ -34,7 +34,7 @@ The numbers identify evidence so teams can work in parallel. Fellowship applies 
 | W01-02 | Follow the old stonework to the ruined watermill. Rediscovering it keeps the original site history and a single discovery per observer. | [Echoes](../SYSTEMS.md#echoes-and-restoration), [Headway](../Headway/README.md) |
 | W01-03 | Gather timber and stone. Follow one piece from its source through preparation and account for any offcuts. | [Artisan](../123-ARTISAN.md), [Keystone](../Keystone/README.md) |
 | W01-04 | Carry the supplies to the mill, split a stack and hand over a piece. Each item has one location and the quantities balance. | [Quartermaster](../115-QUARTERMASTER.md) |
-| W01-05 | Fit a beam to surviving masonry and close a gap in the roof. Keep a neighboring section weathered. Both players can use the new space and recognize the old wall. | Architect (construction design), [Homestead](../40-HOMESTEAD.md) |
+| W01-05 | Fit a beam to surviving masonry and close a gap in the roof. Keep a neighboring section weathered. Both players can use the new space and recognize the old wall. | [Architect](../Architect/README.md), [Homestead](../40-HOMESTEAD.md) |
 | W01-06 | Repair the waterwheel and drive a useful load, such as a saw. Interrupt the flow safely and watch the drive coast down. Restore flow and resume work. | [Ingenuity](../41-INGENUITY.md), [Confluence](../33-CONFLUENCE.md) |
 | W01-07 | Arrange seats by the fireplace, fit a textile to the window and light the fire. Both players can see the chosen placement and reach the seats. | [Hearth](../Hearth/README.md), [Tailor](../Tailor/README.md) |
 | W01-08 | Give a local animal room to approach and build familiarity over encounters. Recognize the same animal when it chooses to come closer or settle nearby. Allow refusal without forcing a bond. | [Menagerie](../Menagerie/README.md) |
@@ -49,6 +49,8 @@ The numbers identify evidence so teams can work in parallel. Fellowship applies 
 **First integration test.** Two players reach the same ruin. One delivers a prepared beam. The other fits it. Save, close both processes, reopen and rejoin. Walk back from the bend. Trace the single installed beam to the supplied material, verify it is gone from loose stock and confirm the next broken opening stayed broken. An interrupted handoff must leave the beam recoverable exactly once.
 
 A solo repair, a test fixture or a shorter walk can establish individual steps. Record where the ordinary route first stops. Continue independent work on the wheel, the room, companionship and flight. Extend the proven return trip as each becomes available.
+
+[The Mill at Willowbend](../Architect/Willowbend.md) extends this same repair into a house, greenhouse, covered bridge and dock. Keep the first beam independently testable. A studio copy in [Atelier](../Atelier/README.md) cannot prove a return to the shared world.
 
 ## The next morning
 

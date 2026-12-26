@@ -31,6 +31,8 @@ Begin with a small offline fixture, then put the same transaction into ordinary 
 
 ## What every contributor agrees to
 
+[Architect’s beam](../Architect/Structures.md) uses the same specimen definition at the bench and in the building. Keep grain, section orientation, condition and cut history. Its synthetic beam check is a numerical fixture only. Changing display units must never change the fitted length or capacity.
+
 1. Search the shared catalogue, pending proposals and existing consumers before adding an ID or physical value. Until the registry ships, document reuse and any proposed mapping in the change itself.
 2. Share definitions and measurement rules. Keep the existing owners of inventory, crafting, physics, saving, settings and presentation.
 3. Preserve individual identity through grouping, transport and installation. Record transformations and losses when an individual actually becomes something else.

@@ -12,6 +12,8 @@ Audit the existing coastal wind, surf, creek, fire, winch, shutter and waterfall
 
 ## What reaches the listener
 
+Compare [Architect’s hall, cottage and studio](../Architect/Services.md#the-listening-room) with the same impulse and listener. Use actual admitted openings and exposed surfaces. Test a connected hall separately from the diffuse-room estimate.
+
 | Path | Model | Listening check |
 | --- | --- | --- |
 | Direct | Direction, distance, source size, directivity and frequency-dependent loss | A nearby bird can be localized without the entire forest following the camera |

@@ -6,6 +6,8 @@ Come home in a rainstorm, hang a damp coat, light the fire, prepare two mugs and
 
 ## Use the furniture
 
+[Architect interiors](../Architect/Interiors.md) can propose a fitted bookcase or window seat. Keep local object positions, household permissions and the exit route when a builder changes its size. Try a tall album that no longer fits and verify a safe alternative before accepting the edit.
+
 [Homestead](../40-HOMESTEAD.md) owns construction, support and edit rights. Hearth describes activities on those objects. Use Touchstone for reach and cancellation, [Embodiment](../20-EMBODIMENT.md) for approach, posture and contact, and Wayfinder for focused choices. A chair offers sitting directly. An extended action can rotate it, move it or offer a nearby seat to a friend.
 
 | Place | Everyday actions | Interaction detail |

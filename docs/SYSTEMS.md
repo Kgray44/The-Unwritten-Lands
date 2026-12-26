@@ -94,10 +94,14 @@ Shared playtest · [Build the workshop road](SHARED-PLAYTESTS.md#build-the-works
 | Definition and measurement | [Keystone](Keystone/Registry.md) defines the object, material and allowed variation. [Babel](Babel/README.md) formats quantities and language. The same wet twig can be displayed in inches or millimetres. Preserve the underlying mass, moisture basis and fit. |
 | Identity and custody | [Quartermaster](117-QUARTERMASTERS-LEDGER.md) keeps the specimen, stack membership, claims, reservations, transport and custody. One item can appear in a journal and a workbench view. Only one custodian can spend it. |
 | Transformation | [Artisan](133-ARTISAN-INTEGRATION.md) decides whether a process is feasible and identifies inputs, outputs, residue and provenance. [Tailor](Tailor/README.md) supplies textile behavior and patterns. [Wardrobe](38-IDENTITY-WARDROBE.md) equips the resulting garment. A material sample or saved pattern supplies no free fabric. |
-| Plan and construction | [Daedalus](Daedalus/README.md) is the blueprint project formerly called Workshop. It captures intent and revisions. Homestead anchors the work. [Ingenuity](45-PHYSICAL-ENGINEERING.md) owns real connections, machines and the [common line](63-TETHER-ROPE.md). [Causeway](Causeway/README.md) combines them into services. A copied plan starts with no stored energy, private cargo or live connections. |
+| Plan and construction | [Daedalus](Daedalus/README.md) is the blueprint project formerly called Workshop. It captures intent and revisions. [Architect](Architect/README.md) proposes the shape, cuts and joints. [Homestead](40-HOMESTEAD.md) anchors the work. [Ingenuity](45-PHYSICAL-ENGINEERING.md) owns real connections, machines and the [common line](63-TETHER-ROPE.md). [Causeway](Causeway/README.md) combines them into services. A copied plan starts with no stored energy, private cargo or live connections. |
 | Work and heat | Each solver owns its state. [Ember](Ember/README.md) describes heat and combustion. [Equilibrium](Equilibrium/README.md) reconciles signed transfers across boundaries. Debit the accepted flow once, then derive output, losses and storage change from that amount. Keep external supplies explicit. |
 
 **One practical check.** Give a reservoir 40 L for an interval. Let two consumers request 30 L each. With proportional allocation each gets 20 L. With priority allocation the split may differ. Across both, the total withdrawal is at most 40 L. A downstream wheel can use the passing water, but its energy comes from the available head. Count the tailwater once. Reopen the save between allocation and delivery and require the same final balance.
+
+### When a drawing becomes a home
+
+[Atelier](Atelier/README.md) isolates a trial from the home. Bring back a Daedalus drawing, check the actual site and show the stock required. [One transaction](Architect/Integration.md) couples the installed member, stock, terrain and affected services. Test that boundary at [Willowbend](Architect/Willowbend.md#one-beam) by losing the acknowledgement, then rejoining. The second bay should still be broken.
 
 ## One explorer and one set of hands
 
