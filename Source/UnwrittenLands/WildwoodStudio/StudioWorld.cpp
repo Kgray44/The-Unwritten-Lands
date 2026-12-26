@@ -474,13 +474,15 @@ WildwoodStudio::ForestArt::TilePlan MakeStudioArtPlan(const FWildwoodStudioRun& 
     if(Run.Crowns.ShadeCoverage){auto Local=Run.Crowns;Local.ShadeCoverage=ShadeArea&&!Canopy;
         return WildwoodStudio::ForestArt::PlanTile(Run.PopulationSeed,Key.X,Key.Y,Sample,Clear,&Local,!Canopy,true,Canopy,Run.Biome.Active(),PhysicalRouteOnly);}
     using namespace WildwoodStudio;using namespace WildwoodStudio::ForestArt;
-    auto Plan=PlanTile(Run.PopulationSeed,Key.X,Key.Y,Sample,Clear,&Run.Crowns,!Canopy,true,Canopy,Run.Biome.Active(),PhysicalRouteOnly);
+    const bool CaptureHorizon=Canopy&&!PhysicalRouteOnly&&!ShadeArea&&Run.HorizonBudgets.Contains(Key);
+    auto Plan=[&](){if(CaptureHorizon){auto LocalCrowns=Run.Crowns;LocalCrowns.HorizonCaptureHalo=true;return PlanTile(Run.PopulationSeed,Key.X,Key.Y,Sample,Clear,&LocalCrowns,!Canopy,true,Canopy,Run.Biome.Active(),PhysicalRouteOnly);}
+        return PlanTile(Run.PopulationSeed,Key.X,Key.Y,Sample,Clear,&Run.Crowns,!Canopy,true,Canopy,Run.Biome.Active(),PhysicalRouteOnly);}();
     if(!PhysicalRouteOnly&&!ShadeArea)if(const auto* Budget=Run.HorizonBudgets.Find(Key)){
         namespace H=HanamiHorizonEcology;
         if(!Canopy){Plan.HorizonCanonicalNear=Plan.Items;Plan.HorizonCanonicalCaptured=true;}
         else{
-            std::vector<Placement> CrownRows,MidRows;
-            for(const auto& P:Plan.Items)if(Mature(P.Kind))CrownRows.push_back(P);else if(P.Group==Assembly::Midstory)MidRows.push_back(P);
+            auto CrownRows=MoveTemp(Plan.HorizonCrownHalo),MidRows=MoveTemp(Plan.HorizonMidstoryHalo);
+            if(!CaptureHorizon){++Plan.Truncated;return Plan;}
             const auto Rank=H::Rank(Run.PopulationSeed,Key.X,Key.Y,Sample,Run.Crowns,CrownRows,MidRows);
             const auto Near=PlanTile(Run.PopulationSeed,Key.X,Key.Y,Sample,Clear,&Run.Crowns,true,true,false,Run.Biome.Active(),false);
             Plan.HorizonCanonicalNear=Near.Items;Plan.HorizonCanonicalCaptured=true;
