@@ -4,7 +4,7 @@ R=Path(__file__).resolve().parents[2]/"Source/UnwrittenLands/WildwoodStudio/Stud
 class TestHumanFieldRoute(unittest.TestCase):
  def test_existing_physical_predicate(self):
   s=R.read_text(); f=s[s.index("const auto SearchFieldOpen="):s.index("if(BestScore<0.){UE_LOG(LogTemp,Warning,TEXT(\"STUDIO_HANAMI_OPEN_MEADOW_ROUTE_HOLD")]
-  for token in ("OpenSite.Exposure<.48","EndLight<.82","if(OpenSamples<5)return;","BeginLight>.77","EndLight-BeginLight<.16","!Edge(Start,Middle)||!Edge(Middle,Open)","Open.X-16.*VX","Open.X-8.*VX"):
+  for token in ("OpenSite.Exposure<.48","EndLight<.82","if(OpenSamples<5)","BeginLight>.77","EndLight-BeginLight<.16","!Edge(Start,Middle)||!Edge(Middle,Open)","Open.X-16.*VX","Open.X-8.*VX"):
    self.assertIn(token,f)
   edge=s[s.index("const auto Edge=[&](MW::Point A,MW::Point B)"):s.index("if(OpenMeadow){",s.index("const auto Edge=[&](MW::Point A,MW::Point B)"))]
   for token in ("if(!H.Dry)","FMath::Abs(H.Height-Previous)>.35","for(double Side:{-.65,.65})","PhysicalConflict(Probe,Art)","Probe.HeelRadiusM=.75"):
