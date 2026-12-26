@@ -21,8 +21,8 @@ class NamedWater(unittest.TestCase):
   self.assertIn('floor.HeightM+1.60',p)
  def test_actual_approach_and_raster(self):
   s=text(R/'UI/WayfinderStudioCoverageReview.cpp')
-  s=s[s.index('if(PreviewGroupPhase==WildwoodStudio::HanamiPreview02::GroupPhase::NamedWater)'):]
-  end=s.index('return Fail(TEXT("unexpected grouped terminal stage tick"))')
+  s=s[s.index('static FORCENOINLINE bool StudioNamedWaterSightlineStep('):]
+  end=s.index('bool AWayfinderHUD::StudioCoverageStep(float)')
   s=s[:end]
   self.assertEqual(s.count('Walker->TeleportTo('),1)
   self.assertLess(s.index('Walker->TeleportTo('),s.index('GameKey(EKeys::W,true)'))
