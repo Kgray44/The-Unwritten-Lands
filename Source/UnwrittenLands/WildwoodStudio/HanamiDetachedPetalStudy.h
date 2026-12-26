@@ -72,6 +72,60 @@ inline LocalEmissionBudget ReallocateFreshCurtain(const std::array<CrownOpportun
  while(Add){bool Changed=false;for(unsigned I=0;I<N&&Add;++I)if(R[I].RootRangeM<=6.&&O.Count[I]<std::min(CurtainNearMax,4*R[I].Base)){++O.Count[I];--Add;Changed=true;}if(!Changed)return {};}
  return O;
 }
+// Actual source/air-only allocation prior. Upwind crowns can supply a
+// natural near-walker petal corridor even when their roots are farther away.
+// This is NOT a predicted realised trajectory: the existing per-step actual
+// wind, surface checks, staleness, lifetime and botanical scale stay in force.
+inline constexpr double NoPlumeRange=1.e6;
+inline double PlumeRange(V Source,V Walker,const Air& A,double Now){
+ if(!Finite(Source)||!Finite(Walker)||!Current(A,Now)||Opportunity(A,Now)==0)return NoPlumeRange;
+ double Best=NoPlumeRange;
+ constexpr double Dt=.5,Tau=.44;
+ const double Drag=1.-std::exp(-Dt/Tau);
+ for(double Sink:{.40,.75}){
+   V Pos=Source,Velocity=A.Wind*.35;V Target=A.Wind;
+   Target.Z-=Sink*(1.+.35*A.Wet);
+   for(unsigned J=0;J<28;++J){
+     // Fixed body-height corridor, never view direction, camera height or aim.
+     if(Pos.Z>=Walker.Z-.40&&Pos.Z<=Walker.Z+1.8){
+       const auto D=Pos-Walker;Best=std::min(Best,std::sqrt(D.X*D.X+D.Y*D.Y));}
+     Velocity=Velocity+(Target-Velocity)*Drag;Pos=Pos+Velocity*Dt;
+     if(!Finite(Pos))return NoPlumeRange;
+   }
+ }
+ return Best;
+}
+struct PlumeOpportunity{CrownOpportunity Crown;double RangeM=NoPlumeRange;};
+inline LocalEmissionBudget ReallocatePlume(const std::array<PlumeOpportunity,FullMaxCrowns>& R,unsigned N){
+ if(N>FullMaxCrowns)return {};
+ std::array<CrownOpportunity,FullMaxCrowns> Legacy{};
+ std::array<unsigned,FullMaxCrowns> Targets{};
+ unsigned TargetCount=0;LocalEmissionBudget O;
+ for(unsigned I=0;I<N;++I){
+   const auto& C=R[I].Crown;Legacy[I]=C;
+   if(!std::isfinite(C.RootRangeM)||C.RootRangeM<0.||C.Base>12||!std::isfinite(R[I].RangeM)||R[I].RangeM<0.)return {};
+   O.Count[I]=C.Base;O.Original+=C.Base;
+   if(C.Base&&C.RootRangeM<=36.&&R[I].RangeM<=8.)Targets[TargetCount++]=I;
+ }
+ if(!TargetCount)return ReallocateFreshCurtain(Legacy,N);
+ std::sort(Targets.begin(),Targets.begin()+TargetCount,[&](unsigned I,unsigned J){
+    if(R[I].RangeM!=R[J].RangeM)return R[I].RangeM<R[J].RangeM;return I<J;});
+ unsigned Room=0;for(unsigned J=0;J<TargetCount;++J){const auto I=Targets[J];Room+=std::min(CurtainNearMax,4*R[I].Crown.Base)-O.Count[I];}
+ unsigned Loan=0;
+ for(unsigned I=N;I>0&&Loan<Room;--I){const auto J=I-1;const auto& C=R[J].Crown;
+   // Preserve ordinary local source and actual near-body plume contributors.
+   if(C.RootRangeM<14.||R[J].RangeM<=14.)continue;
+   const unsigned Take=std::min(3*C.Base/4,Room-Loan);O.Count[J]-=Take;Loan+=Take;
+ }
+ if(!Loan)return ReallocateFreshCurtain(Legacy,N);
+ O.Donated=Loan;
+ while(Loan){bool Changed=false;for(unsigned J=0;J<TargetCount&&Loan;++J){
+   const auto I=Targets[J];if(O.Count[I]>=std::min(CurtainNearMax,4*R[I].Crown.Base))continue;
+   ++O.Count[I];--Loan;Changed=true;
+ }if(!Changed)return {};}
+ for(unsigned I=0;I<N;++I)O.Assigned+=O.Count[I];
+ return O;
+}
 // Groups of three individual petals in a pocket; retain their distinct IDs.
 // The existing measured asset envelope and .35 lower height remain intact.
 // No newly invented branch position, no camera-based offset or oversized petal.
@@ -90,7 +144,7 @@ inline V CurtainPocket(std::uint64_t Parent,std::uint64_t Epoch,unsigned Ordinal
 // at least two remain for the complete roster when available. Oldest first
 // inside each tier prevents repeated refresh starvation. No view-angle input.
 inline constexpr unsigned FreshNearSlots=6;
-struct AirNodePriority{int X=0,Y=0,Z=0;double Updated=-1.;bool Essential=false,Near=false;};
+struct AirNodePriority{int X=0,Y=0,Z=0;double Updated=-1.;bool Essential=false,Near=false,Incoming=false;};
 inline bool Older(const AirNodePriority& A,const AirNodePriority& B){
  if(A.Updated!=B.Updated)return A.Updated<B.Updated;
  if(A.X!=B.X)return A.X<B.X;if(A.Y!=B.Y)return A.Y<B.Y;return A.Z<B.Z;
@@ -113,6 +167,33 @@ inline std::vector<AirNodePriority> FreshWork(std::vector<AirNodePriority> Work)
  for(const auto& W:Work){if(Out.size()>=FullAirQueriesPerTurn)break;if(!W.Near)Add(W);}
  for(const auto& W:Work){if(Out.size()>=FullAirQueriesPerTurn)break;Add(W);}
  return Out;
+}
+// Preserve the six actual near refresh slots and at least one outer slot.
+ // A single outer slot may prefetch real airborne particles approaching the
+ // existing nearby physical cylinder; no stale extrapolated transport.
+inline std::vector<AirNodePriority> PlumeWork(std::vector<AirNodePriority> Work){
+ for(const auto& W:Work)if(!std::isfinite(W.Updated))return {};
+ std::sort(Work.begin(),Work.end(),[](const auto& A,const auto& B){
+   if(A.Essential!=B.Essential)return A.Essential>B.Essential;return Older(A,B);});
+ std::vector<AirNodePriority> Out;Out.reserve(FullAirQueriesPerTurn);
+ const auto Add=[&](const AirNodePriority& W){
+   if(Out.size()>=FullAirQueriesPerTurn||std::any_of(Out.begin(),Out.end(),[&](const auto& A){return SameNode(A,W);}))return;
+   Out.push_back(W);
+ };
+ for(const auto& W:Work){if(Out.size()>=FreshNearSlots)break;if(W.Near)Add(W);}
+ for(const auto& W:Work)if(!W.Near&&W.Incoming){Add(W);break;}
+ for(const auto& W:Work){if(Out.size()>=FullAirQueriesPerTurn)break;if(!W.Near)Add(W);}
+ for(const auto& W:Work){if(Out.size()>=FullAirQueriesPerTurn)break;Add(W);}
+ return Out;
+}
+inline bool ApproachingNearby(V Position,V Velocity,V Walker){
+ if(!Finite(Position)||!Finite(Velocity)||!Finite(Walker))return false;
+ const auto D=Position-Walker;const double Range=D.X*D.X+D.Y*D.Y;
+ if(Range<=14.*14.||Range>26.*26.)return false;
+ const double S=Velocity.X*Velocity.X+Velocity.Y*Velocity.Y;
+ if(S<1.e-8)return false;
+ const double T=std::clamp(-(D.X*Velocity.X+D.Y*Velocity.Y)/S,0.,MaxAirAgeS);
+ const auto Q=D+Velocity*T;return T>0.&&Q.X*Q.X+Q.Y*Q.Y<=14.*14.;
 }
 struct P{std::uint64_t Id=0,Parent=0;V Position,Velocity;double Age=0.,Spin=0.,Angle=0.,FlutterPhase=0.,Sink=.5,Stale=0.;};
 inline P Start(std::uint64_t Parent,std::uint64_t Epoch,unsigned Ordinal,V Position,const Air& A,double Now){

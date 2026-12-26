@@ -51,6 +51,28 @@ int main(){
  assert(Prior.Assigned==48&&Fresh.Assigned==48&&Prior.Donated==Fresh.Donated&&Fresh.Count[0]>Prior.Count[0]&&Fresh.Count[1]>=R[1].Base&&Fresh.Count[0]<=CurtainNearMax&&Fresh.Count[2]==Prior.Count[2]&&Fresh.Count[3]==Prior.Count[3]);
  unsigned Sum=0;for(auto N:Fresh.Count)Sum+=N;assert(Sum==Fresh.Original);
  std::printf("CROWN_AIR_FRESH_POLICY near_nodes=24 outer_nodes=70 fixed_queries_per_turn=8 near_slots=6 outer_slots=2 fresh_near_all=1 legacy_stale_witness=1 opportunities_conserved=1 pool_unchanged=1 native=0\n");
+ // Real wind direction changes the eligibility of existing crown positions.
+ Air PlumeAir{{4.,0.,0.},10.,.8,0.,0.,true};
+ const V Walker{0.,0.,1.},Upwind{-20.,0.,5.},Downwind{20.,0.,5.};
+ assert(PlumeRange(Upwind,Walker,PlumeAir,10.)<=8.);
+ assert(PlumeRange(Downwind,Walker,PlumeAir,10.)>14.);
+ assert(PlumeRange(Upwind,Walker,PlumeAir,12.)==NoPlumeRange);
+ assert(ApproachingNearby({-19.,0.,3.},{4.,0.,0.},Walker));
+ assert(!ApproachingNearby({-19.,0.,3.},{-4.,0.,0.},Walker));
+ std::array<PlumeOpportunity,FullMaxCrowns> Plumes{};
+ Plumes[0]={{3.,12},NoPlumeRange};Plumes[1]={{20.,12},1.};Plumes[2]={{24.,12},25.};Plumes[3]={{29.,12},29.};
+ const auto Alloc=ReallocatePlume(Plumes,4);
+ assert(Alloc.Original==48&&Alloc.Assigned==48&&Alloc.Donated==18&&Alloc.Count[1]==30&&Alloc.Count[0]==12&&Alloc.Count[2]==3&&Alloc.Count[3]==3);
+ assert(Alloc.Count==ReallocatePlume(Plumes,4).Count);
+ Plumes[1].RangeM=NoPlumeRange;
+ std::array<CrownOpportunity,FullMaxCrowns> Old{};for(unsigned I=0;I<4;++I)Old[I]=Plumes[I].Crown;
+ assert(ReallocatePlume(Plumes,4).Count==ReallocateFreshCurtain(Old,4).Count);
+ std::vector<AirNodePriority> Work;
+ for(int I=0;I<12;++I)Work.push_back({I,0,0,double(I),true,I<8,I==11});
+ const auto Chosen=PlumeWork(Work);assert(Chosen.size()==8);
+ unsigned NearCount=0,IncomingCount=0,OtherCount=0;for(const auto& W:Chosen){if(W.Near)++NearCount;else if(W.Incoming)++IncomingCount;else ++OtherCount;}
+ assert(NearCount==6&&IncomingCount==1&&OtherCount==1);
+ std::puts("CROWN_AIR_PLUME_POLICY actual_source_only=1 same_opportunity=1 same_pool=1 same_query_budget=1 upstream_priority=1 near_q6_outer_q2=1 native=0");
  Pool Full(true);assert(Full.Limit==FullSlotsPerVariant);
  for(unsigned T=0;T<12;++T){
   for(unsigned V=0;V<Variants;++V)for(unsigned I=0;I<FullSlotsPerVariant;++I){auto Item=Start(V+1,T+10,I,{0.,0.,3.},Gust,Gust.Seconds);assert(Full.Add(V,Item));assert(!Full.Add(V,Item));}
