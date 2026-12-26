@@ -898,7 +898,7 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
     };
     // Index by exact mesh variant and collision class. Material-only variants
     // are never silently substituted for missing owned source assets.
-    struct FGroup {Role Kind;unsigned Variant;Contact How;bool Sward,The8C;TArray<Placement> Items;};
+    struct FGroup {Role Kind;unsigned Variant;Contact How;bool Sward,The8C,Field;TArray<Placement> Items;};
     TMap<uint32,FGroup> Groups;
     unsigned ActualShadeUnderstory=0;std::array<unsigned,4> ActualShadeRoles{};
     TSet<uint64> SeenIds;
@@ -907,11 +907,12 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
         if((P.Kind==Role::Yoshino&&P.Variant!=0&&(P.Variant!=IndyAdultYoshinoVariant||!HanamiIndyAdultRequested()))||SeenIds.Contains(P.Id)||!Owns(P,Plan.X,Plan.Y)||!SourcePackage(P.Kind,P.Variant)||!std::isfinite(P.X+P.Y+P.Z+P.Scale+P.NX+P.NY+P.NZ+P.Yaw)||P.Scale<=0.)
         {Error=TEXT("Invalid stable Studio assembly placement");Out=FNativeTile{};return false;}
         SeenIds.Add(P.Id);
-        const bool Sward=P.Group==Assembly::GrassSward;
+        const bool Sward=P.Group==Assembly::GrassSward,Field=P.Group==Assembly::GrassField;
         if(P.The8CResearch&&(!Sward||!HanamiThe8CResearchScope()||P.Scale!=1.||P.EmbedM!=HanamiMeadowCResearch::EmbedM||P.HeelRadiusM!=HanamiMeadowCResearch::ReserveM)){Error=TEXT("Invalid C research root");return false;}
         if(Sward&&(P.Kind!=Role::Grass||P.Interaction!=Contact::Rooted||P.Variant>=3||!P.ParentId||P.GrassSwardLight<.62)){Error=TEXT("Invalid isolated grass sward child");return false;}
-        const uint32 Key=(uint32(P.Kind)<<16)|(uint32(P.Variant)<<8)|uint32(P.Interaction)|(Sward?0x80000000u:0u)|(P.The8CResearch?0x40000000u:0u);
-        auto* Existing=Groups.Find(Key);if(!Existing)Existing=&Groups.Add(Key,FGroup{P.Kind,P.Variant,P.Interaction,Sward,P.The8CResearch,{}});
+        if(Field&&(P.Kind!=Role::Grass||P.Interaction!=Contact::Rooted||!HanamiBroadFieldScope()||!HanamiBroadField::Find(P.Variant)||!P.ParentId||P.GrassSwardLight<HanamiMeadowEcotone::OpenMinimumLight||P.Scale!=1.||P.HeelRadiusM!=HanamiBroadField::HeelM)){Error=TEXT("Invalid isolated broad meadow field root");return false;}
+        const uint32 Key=(uint32(P.Kind)<<16)|(uint32(P.Variant)<<8)|uint32(P.Interaction)|(Sward?0x80000000u:0u)|(P.The8CResearch?0x40000000u:0u)|(Field?0x20000000u:0u);
+        auto* Existing=Groups.Find(Key);if(!Existing)Existing=&Groups.Add(Key,FGroup{P.Kind,P.Variant,P.Interaction,Sward,P.The8CResearch,Field,{}});
         Placement Seated=P;if(!Seat(Seated)){Error=TEXT("Studio actual terrain seat differs from physical field or is unavailable");Out=FNativeTile{};return false;}
         Existing->Items.Add(Seated);Out.IdDigest=Mix(Out.IdDigest^P.Id);
     }
@@ -1010,6 +1011,10 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
             if(Group.The8C){const auto* S=HanamiThe8FloorNative::Source(2);if(!Art||Art->GetPathName()!=S->Mesh||Art->IsCompiling()||!Art->HasValidRenderData(true)||!Art->GetBoundingBox().Min.Equals(S->Min,.25)||!Art->GetBoundingBox().Max.Equals(S->Max,.25))return Fail(TEXT("Exact C research source changed"));}
             else if(!EnsureScanReady(Art,Group.Kind,Group.Variant,Readiness))return Fail(Readiness);
             const FBox Bounds=Art->GetBoundingBox();if(!Bounds.IsValid||Bounds.GetSize().GetMin()<=0.)return Fail(TEXT("Invalid scanned bounds"));
+            const auto* FieldSource=Group.Field?HanamiBroadField::Find(Group.Variant):nullptr;
+            if(Group.Field&&(!FieldSource||Art->GetNumTriangles(0)<=0||unsigned(Art->GetNumTriangles(0))>FieldSource->Triangles||
+               FMath::Abs(Bounds.GetSize().X*.01-FieldSource->WidthM)>.01||FMath::Abs(Bounds.GetSize().Y*.01-FieldSource->DepthM)>.01||FMath::Abs(Bounds.GetSize().Z*.01-FieldSource->HeightM)>.01))
+                return Fail(TEXT("Broad field native source geometry budget or bounds changed"));
             const bool Alive=Rooted(Group.Kind),Solid=Group.How==Contact::Obstacle;
             const auto* Body=Art->GetBodySetup();
             const bool AuthoredSolid=Solid&&Body&&(Body->AggGeom.GetElementCount()>0||Body->GetCollisionTraceFlag()==CTF_UseComplexAsSimple);
@@ -1060,7 +1065,8 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                 Batch->SetCustomPrimitiveDataFloat(22,float(Heel.X));Batch->SetCustomPrimitiveDataFloat(23,float(Heel.Y));
             }
             const bool AreaLayer=AreaCount>0;
-            const int32 End=AreaLayer?1400:Group.Sward?2300:Alder||Group.Kind==Role::ShrubMiddle?14500:Solid?(GeologicalRock(Group.Kind)?17200:13000):Group.Kind==Role::LivingMoss?1100:(CC0Living(Group.Kind)||GroundAccentLiving(Group.Kind))?2400:Alive?5300:3300;Batch->SetCullDistances(AreaLayer?900:Group.Sward?1100:End*4/5,End);Batch->SetWorldPositionOffsetDisableDistance(End);
+            const int32 End=AreaLayer?1400:Group.Field?(FieldSource->Tall?4200:2300):Group.Sward?2300:Alder||Group.Kind==Role::ShrubMiddle?14500:Solid?(GeologicalRock(Group.Kind)?17200:13000):Group.Kind==Role::LivingMoss?1100:(CC0Living(Group.Kind)||GroundAccentLiving(Group.Kind))?2400:Alive?5300:3300;
+            Batch->SetCullDistances(AreaLayer?900:Group.Field?(FieldSource->Tall?3200:1800):Group.Sward?1100:End*4/5,End);Batch->SetWorldPositionOffsetDisableDistance(End);
             TArray<TWeakObjectPtr<UPrimitiveComponent>> Colliders;if(SeatWitness)Colliders.Reserve(Group.Items.Num());
             for(const auto& P:Group.Items)
             {
@@ -1197,6 +1203,11 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
         }
         if(Group.The8C)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_C_RESEARCH_TILE tile=%d,%d source=%s actual_registered=%d actual_support_per_root=66 native_scale=1 original_material_parent=1 wpo_authored=1 amplitude_si_calibrated=0 world_motion_qualified=0 stock_added=0 release=0"),Plan.X,Plan.Y,Package,Poses.Num());
         Out.Instances+=unsigned(Poses.Num());
+        if(Group.Field){
+            const auto* S=HanamiBroadField::Find(Group.Variant);const auto* ExactArt=Resolve<UStaticMesh>(Package);
+            if(!S||!ExactArt)return Fail(TEXT("Broad field native registered source missing"));
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_BROAD_FIELD_BATCH tile=%d,%d variant=%u source=%s count=%d source_triangles_upper=%u actual_lod0_triangles=%d tall=%d start_cull_cm=%d end_cull_cm=%d root_native_scale=1 rooted=1 actual_registered=1 optical_cover=0 release=0"),Plan.X,Plan.Y,Group.Variant,Package,Poses.Num(),S->Triangles,ExactArt->GetNumTriangles(0),int32(S->Tall),S->Tall?3200:1800,S->Tall?4200:2300);
+        }
         if(Group.Sward){UE_LOG(LogTemp,Display,TEXT("STUDIO_GRASS_SWARD_BATCH tile=%d,%d role=5 variant=%u source=%s count=%d interaction=1 start_cull_cm=1100 end_cull_cm=2300 actual_registered=1"),Plan.X,Plan.Y,Group.Variant,Package,Poses.Num());}
         if(AreaCount){UE_LOG(LogTemp,Display,TEXT("STUDIO_SHADE_AREA_BATCH tile=%d,%d role=%u variant=%u source=%s count=%d"),Plan.X,Plan.Y,unsigned(Group.Kind),Group.Variant,Package,Poses.Num());}
         else if(Group.Sward){UE_LOG(LogTemp,Display,TEXT("STUDIO_ART_BATCH tile=%d,%d role=%u variant=%u source=%s count=%d interaction=%u sward=1"),Plan.X,Plan.Y,unsigned(Group.Kind),Group.Variant,Package,Poses.Num(),unsigned(Group.How));}

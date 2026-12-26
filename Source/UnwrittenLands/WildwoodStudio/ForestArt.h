@@ -19,6 +19,7 @@
 #include "HanamiMeadowIrregular.h"
 #include "HanamiMeadowEcotone.h"
 #include "HanamiMeadowCResearch.h"
+#include "HanamiBroadField.h"
 namespace WildwoodStudio::ForestArt
 {
 // Authored assembly grammar, separate from the original Wildwood generation.
@@ -29,7 +30,7 @@ inline constexpr double TileM=16., PatchStepM=4.5, CanopyStepM=6.2, Pi=3.1415926
 inline constexpr unsigned TileBudget=320, CanopyBudget=12;
 inline constexpr unsigned IndyAdultYoshinoVariant=4; // reserve B-D ordinals for the distinct independently qualified Yoshino family
 enum class Role:unsigned char { Spruce,Aspen,SpruceYoung,AspenYoung,Fern,Grass,Flower,Moss,Stone,Root,Deadwood,Stump,Cliff,AlderYoung,ShrubMiddle,ShrubFringe,Nettle,LivingMoss,ScanDeadfall,ScanRoot,GroundBranch,GroundTuft,GroundCelandine,OakCohort,Yoshino,BeachRose,Count };
-enum class Assembly:unsigned char { Canopy,FernBed,Deadfall,Regrowth,RockRidge,EdgeMeadow,GroundMass,TrunkGrove,GapSuccession,LargeDeadfall,RiverShelf,RockCompanion,CC0Visual,Midstory,Bedrock,Scree,GroundAccent,GrassSward,ShadeUnderstory,ShadeCoverage };
+enum class Assembly:unsigned char { Canopy,FernBed,Deadfall,Regrowth,RockRidge,EdgeMeadow,GroundMass,TrunkGrove,GapSuccession,LargeDeadfall,RiverShelf,RockCompanion,CC0Visual,Midstory,Bedrock,Scree,GroundAccent,GrassSward,ShadeUnderstory,ShadeCoverage,GrassField };
 enum class Contact:unsigned char { None,Rooted,Trunk,Obstacle };
 enum class GeologyBand:unsigned char { None,Outcrop,SteepOutcrop,Shoulder,Companion,Scree };
 enum class MossNiche:unsigned char { None,Bank,RootEdge,DeadfallEdge,RockEdge };
@@ -101,6 +102,7 @@ struct CrownMetrics
     bool HanamiUnderstoryGuilds=false; // isolated role-specific understory; never ordinary
     bool HanamiThe8CResearch=false; // isolated exact static+directional source, no calibrated SI
     bool HanamiMeadowEcotone=false; // private successor of irregular meadow only
+    bool HanamiBroadField=false;double HanamiBroadFieldX=0.,HanamiBroadFieldY=0.; // bounded 3x3 native meadow pilot
     bool HanamiMeadowIrregular=false; // separate irregular V9 only, never ordinary
     bool HanamiMeadowV9=false; // separate coverage-directed near-only patch revision
     bool OakCohort=false; double OakProxyRadiusM=0.,OakProxyHalfHeightM=0.;
@@ -145,6 +147,7 @@ struct TilePlan
     unsigned GrassSwardTier=0,GrassSwardTarget=0,GrassSwardRequested=0,GrassSwardAccepted=0,GrassSwardParents=0;double GrassSwardAreaM2=0.,GrassSwardEnvelopeM2=0.;
     unsigned HanamiV9Patches=0,HanamiV9ReachedEnvelopeGoal=0,HanamiV9CResearch=0;
     unsigned HanamiV9BaselineRoots=0,HanamiV9AdditivePatches=0,HanamiV9AdditiveRoots=0;double HanamiV9AdditiveAreaM2=0.;
+    unsigned HanamiFieldPatches=0,HanamiFieldRoots=0,HanamiFieldNearTriangles=0,HanamiFieldTallTriangles=0;double HanamiFieldEligibleM2=0.,HanamiFieldSourceProjectionM2=0.;
     unsigned BeachRoseCount=0;std::array<unsigned,HanamiBeachRose::Forms> BeachRoseVariants{};
     unsigned MossColonyRequested=0,MossColonyAccepted=0,MossColonyRejected=0;
     unsigned ShadeUnderstoryRequested=0,ShadeUnderstoryAccepted=0;std::array<unsigned,4> ShadeUnderstoryRoles{};double ShadeUnderstoryEnvelopeM2=0.;
@@ -814,6 +817,79 @@ template<class Sampler,class Clear> void AppendHanamiMeadowV9(TilePlan& Plan,std
 {
     AppendHanamiMeadowV9Phase(Plan,Seed,sample,clear,Metrics,Crowns,Midstory,false);
     Plan.HanamiV9BaselineRoots=Plan.GrassSwardAccepted;
+}
+// Separate higher-density field pilot. Runs after all canonical art, uses
+// exact source triangle/projection cost and global deterministic lattice.
+// 3x3 signed tiles near authored meadow only; never changes the prior roots.
+template<class Sampler,class Clear> void AppendHanamiBroadField(TilePlan& Plan,std::uint64_t Seed,const Sampler& sample,const Clear& clear,const CrownMetrics& Metrics,const std::vector<Placement>& Crowns,const std::vector<Placement>& Midstory)
+{
+    namespace B=HanamiBroadField;namespace E=HanamiMeadowEcotone;
+    if(!Metrics.HanamiBroadField||!Metrics.HanamiMeadowEcotone||!Metrics.HanamiMeadowIrregular||!Metrics.HanamiMeadowV9||!Metrics.CC0Production||!B::PilotTile(Plan.X,Plan.Y,Metrics.HanamiBroadFieldX,Metrics.HanamiBroadFieldY))return;
+    const double MinX=Plan.X*TileM,MinY=Plan.Y*TileM;
+    const auto Habitat=[&](double X,double Y,const Site& H){const double L=GroundLightAt(X,Y,H,Metrics,Crowns,Midstory);return E::OpenOpportunity(H,L,Region(X,Y,7.,Seed,0xbfa001ull));};
+    std::vector<Placement> Parents;for(const auto& P:Plan.Items)if(P.Kind==Role::Grass&&P.Group==Assembly::GroundMass&&P.GroundCanopyLight>=.60)Parents.push_back(P);
+    if(Parents.empty())return;
+    const auto Parent=[&](double X,double Y)->const Placement*{const Placement* Best=nullptr;double R=E::ParentReachM;for(const auto& P:Parents){const double D=std::hypot(P.X-X,P.Y-Y);if(D<R||(D==R&&Best&&P.Id<Best->Id)){Best=&P;R=D;}}return Best;};
+    struct Cell{int X,Y;double Rank,Area;std::uint64_t Id;};std::vector<Cell> Cells;
+    constexpr int N=4;for(int J=0;J<N;++J)for(int I=0;I<N;++I){
+        double Rank=0.,Area=0.;for(double DY=.25;DY<B::PatchM;DY+=.5)for(double DX=.25;DX<B::PatchM;DX+=.5){
+            const double X=MinX+I*B::PatchM+DX,Y=MinY+J*B::PatchM+DY;const auto H=sample(X,Y);const double Q=Habitat(X,Y,H);
+            if(Q>=E::OpenMinimumOpportunity&&Parent(X,Y)){Rank+=Q;Area+=.25;}
+        }
+        if(Area>=8.)Cells.push_back({I,J,Rank/64.,Area,Key(Plan.X*N+I,Plan.Y*N+J,Seed,0xbfa002ull)});
+    }
+    std::sort(Cells.begin(),Cells.end(),[](const Cell& A,const Cell& C){return A.Rank!=C.Rank?A.Rank>C.Rank:A.Id<C.Id;});
+    // Canonical obstacle/fern/grass list never changes; field candidates use
+    // global 20cm lattice (±.008m jitter gives ≥.184m adjacent root separation).
+    // Thus new-new root conflicts require no quadratic scan; existing geometry
+    // still passes the original exact physical conflict and eight-point seat.
+    const auto Old=Plan.Items;
+    std::vector<Cell> Selected;
+    while(!Cells.empty()&&Plan.HanamiFieldPatches<B::PatchCap&&Plan.HanamiFieldRoots<B::RootCap){
+        // Prefer adjacent 4m beds after the best core, without filling
+        // intervening unqualified cells or spreading isolated dots.
+        auto Pick=Cells.begin();if(!Selected.empty()){
+            const auto Adjacent=[&](const Cell& C){return std::any_of(Selected.begin(),Selected.end(),[&](const Cell& S){return std::abs(S.X-C.X)+std::abs(S.Y-C.Y)==1;});};
+            Pick=std::find_if(Cells.begin(),Cells.end(),Adjacent);if(Pick==Cells.end())break;
+        }
+        if(Pick==Cells.end())break;const Cell C=*Pick;Cells.erase(Pick);
+        std::vector<Placement> Pending;unsigned Near=0,Tall=0;double Projection=0.;
+        struct Slot{int I,J;double Rank;};std::vector<Slot> Slots;Slots.reserve(400);
+        for(int J=0;J<20;++J)for(int I=0;I<20;++I){
+            const double X=MinX+C.X*B::PatchM+.10+I*B::PitchM,Y=MinY+C.Y*B::PatchM+.10+J*B::PitchM;
+            const double Edge=std::min({.10+I*B::PitchM,B::PatchM-(.10+I*B::PitchM),.10+J*B::PitchM,B::PatchM-(.10+J*B::PitchM)});
+            const double Growth=Region(X,Y,3.7,Seed,0xbfa004ull);
+            // A coherent field boundary, not rectangular plugs. Thin the
+            // outer 55cm using the same continuous world growth field.
+            if(Edge<.55&&Growth<.65*(1.-Edge/.55))continue;
+            Slots.push_back({I,J,.75*Growth+.25*Region(X,Y,1.4,Seed,0xbfa005ull)});
+        }
+        std::sort(Slots.begin(),Slots.end(),[](const Slot& A,const Slot& Z){return A.Rank!=Z.Rank?A.Rank>Z.Rank:A.J!=Z.J?A.J<Z.J:A.I<Z.I;});
+        for(const auto& SlotRow:Slots){
+            const int I=SlotRow.I,J=SlotRow.J;if(Plan.HanamiFieldRoots+Pending.size()>=B::RootCap)continue;
+            const auto K=Mix(C.Id^Mix(unsigned(J*20+I)));const auto& Src=B::Choose(Unit(K^1ull),Unit(K^2ull));
+            if(!B::Budget(Plan.HanamiFieldNearTriangles+Near,Plan.HanamiFieldTallTriangles+Tall,Src))continue;
+            const auto* D=Metrics.Scan(Role::Grass,Src.Variant);if(!D||std::abs(D->WidthM-Src.WidthM)>.01||std::abs(D->DepthM-Src.DepthM)>.01||std::abs(D->HeightM-Src.HeightM)>.01)continue;
+            const double X=MinX+C.X*B::PatchM+.10+I*B::PitchM+.016*(Unit(K^3ull)-.5),Y=MinY+C.Y*B::PatchM+.10+J*B::PitchM+.016*(Unit(K^4ull)-.5);
+            // Keep a full .20m signed tile boundary margin even if an ordinary
+            // grass root in a neighboring tile lies right at its own edge.
+            if(X<MinX+.20||X>MinX+TileM-.20||Y<MinY+.20||Y>MinY+TileM-.20)continue;
+            const auto H=sample(X,Y);const auto* P0=Parent(X,Y);if(!P0||!Safe(H,.40,1.4)||Habitat(X,Y,H)<E::OpenMinimumOpportunity)continue;
+            Placement P{Mix(K^0xbfa003ull),C.Id,Assembly::GrassField,Role::Grass,Src.Variant,X,Y,H.HeightM-.01,H.NormalX,H.NormalY,H.NormalZ,2.*Pi*Unit(K^5ull),1.,0.,B::HeelM,.01,Contact::Rooted};
+            P.ParentId=P0->Id;P.GrassSwardLight=GroundLightAt(X,Y,H,Metrics,Crowns,Midstory);
+            bool Fits=clear(P);for(unsigned A=0;A<8&&Fits;++A){const double Theta=2.*Pi*A/8.,OX=B::HeelM*std::cos(Theta),OY=B::HeelM*std::sin(Theta);const auto Q=sample(X+OX,Y+OY);const double Plane=H.HeightM-(H.NormalX*OX+H.NormalY*OY)/H.NormalZ;Fits=Habitat(X+OX,Y+OY,Q)>=E::OpenMinimumOpportunity&&std::abs(Q.HeightM-Plane)<=.035;}
+            for(const auto& Q:Crowns)if(PhysicalConflict(P,Q)){Fits=false;break;}
+            for(const auto& Q:Midstory)if(PhysicalConflict(P,Q)){Fits=false;break;}
+            for(const auto& Q:Old){
+                if(P.Id==Q.Id||PhysicalConflict(P,Q)||(Q.Kind==Role::Grass&&std::hypot(P.X-Q.X,P.Y-Q.Y)<B::MinSeparationM)){Fits=false;break;}
+                if(Q.Kind==Role::Fern){const auto* FD=Metrics.Scan(Q.Kind,Q.Variant);if(FD&&std::hypot(P.X-Q.X,P.Y-Q.Y)<.40*std::max(FD->WidthM,FD->DepthM)*Q.Scale){Fits=false;break;}}
+            }
+            if(!Fits)continue;Pending.push_back(P);(Src.Tall?Tall:Near)+=Src.Triangles;Projection+=Src.ProjectionM2;
+        }
+        if(Pending.size()<B::PerPatchMinimum||Projection<C.Area*B::MinProjectionRatio)continue;
+        Selected.push_back(C);++Plan.HanamiFieldPatches;Plan.HanamiFieldRoots+=unsigned(Pending.size());Plan.HanamiFieldNearTriangles+=Near;Plan.HanamiFieldTallTriangles+=Tall;Plan.HanamiFieldEligibleM2+=C.Area;Plan.HanamiFieldSourceProjectionM2+=Projection;
+        Plan.Items.insert(Plan.Items.end(),Pending.begin(),Pending.end());
+    }
 }
 // Named biome admission preserves the planner's existing physical contact,
 // stable tile ownership and parent reservation. Unsupported mature hardwood/
@@ -1980,6 +2056,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
     // earlier native shrub/fern/rose decisions or replace baseline grass IDs.
     if(denseGround&&ecology&&metrics&&metrics->HanamiMeadowV9&&metrics->HanamiMeadowIrregular&&metrics->HanamiMeadowEcotone&&!farOnly)
         AppendHanamiMeadowV9Phase(plan,seed,sample,Accept,*metrics,crowns,midstory,true);
+    if(denseGround&&ecology&&metrics&&metrics->HanamiBroadField&&!farOnly)AppendHanamiBroadField(plan,seed,sample,Accept,*metrics,crowns,midstory);
     std::sort(plan.Items.begin(),plan.Items.end(),[](const Placement& a,const Placement& b){return a.Id<b.Id;});
     return plan;
 }
