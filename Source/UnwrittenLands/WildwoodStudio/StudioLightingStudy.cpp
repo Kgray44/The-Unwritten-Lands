@@ -507,7 +507,7 @@ bool FStudioReferenceKey::Begin(UWorld& World,UDirectionalLightComponent* Sun,US
         if(Owner04Live){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW04_LIVE_LIGHT owner=1 actual_source_lux=%.6f cache_ev=%.6f live_climate=1 fixture_ev=0 ordinary_auto=1 release=0"),Sun->Intensity,CVar(PhotometricCacheCVar));}
         if(HanamiPreview02CompositeSpectrumArm())
         {
-            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_COMPOSITE_SPECTRUM arm=%d actual_source_lux=%.6f actual_source_kelvin=%.2f cache_ev=%.6f same_physical_radiance=1 original_atmosphere=1 no_grade_change=1 nominal_solar_not_measured=1 release=0"),HanamiPreview02CompositeSpectrumArm(),Sun->Intensity,Sun->Temperature,CVar(PhotometricCacheCVar));
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_COMPOSITE_SPECTRUM arm=%d actual_source_lux=%.6f actual_source_kelvin=%.2f cache_ev=%.6f same_source_lux=1 original_atmosphere=1 no_grade_change=1 nominal_solar_not_measured=1 release=0"),HanamiPreview02CompositeSpectrumArm(),Sun->Intensity,Sun->Temperature,CVar(PhotometricCacheCVar));
         }
         return true;
     }

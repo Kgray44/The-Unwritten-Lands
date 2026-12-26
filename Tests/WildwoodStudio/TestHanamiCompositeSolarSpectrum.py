@@ -12,6 +12,6 @@ class CompositeSpectrum(unittest.TestCase):
   s=(R/"StudioLightingStudy.cpp").read_text()
   self.assertIn('HanamiPreview02CompositeSpectrumArm()==2||FParse::Param',s)
   self.assertIn('constexpr float NominalSolarKelvin=5772.f',s)
-  self.assertIn('same_physical_radiance=1 original_atmosphere=1 no_grade_change=1 nominal_solar_not_measured=1 release=0',s)
+  self.assertIn('same_source_lux=1 original_atmosphere=1 no_grade_change=1 nominal_solar_not_measured=1 release=0',s)
   self.assertIn('B.Intensity=PhotometricSolarSourceLux;Sun->SetIntensity(B.Intensity)',s)
 if __name__=="__main__":unittest.main()
