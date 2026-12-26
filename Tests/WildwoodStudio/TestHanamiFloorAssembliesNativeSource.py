@@ -8,7 +8,7 @@ class NativeAprons(unittest.TestCase):
     def get(self, name): return (SOURCE / name).read_text(encoding="utf-8")
     def test_exact_disposable_pair(self):
         s = self.get("StudioHanamiPreview02Native.cpp")
-        self.assertIn('AssemblyRequested!=AssemblyCandidateNamed', s)
+        self.assertIn('AssemblyRequested!=(AssemblyCandidateNamed||CompleteNamed)', s)
         self.assertIn('AssemblyControlNamed||AssemblyCandidateNamed', s)
         self.assertIn('!CompactArtProfile', s)
         self.assertIn('TEXT("StudioHanamiPreview02FloorAssemblies")', s)

@@ -49,7 +49,7 @@ void FStudioDetachedPetals::End(AIsland& Owner){
 bool FStudioDetachedPetals::Tick(AIsland& Owner,UPrimitiveComponent& Surface,const TMap<FIntPoint,TUniquePtr<ForestArt::FNativeTile>>& Tiles,
  const Verdant::Zephyr::HanamiGround::FInitialGroundOwner& Approved,const FVector& Walker,double Dt,double Now,TFunctionRef<TerrainSample(double,double)> Sample,TFunctionRef<bool(double,double,double&)> SurfaceCeiling){
  if(!Requested())return !FullerRequested();
- if(FullerRequested()&&!FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02DetachedPetals")))return false;
+ if(FullerRequested()&&!HanamiPreview02ArtOverhaul()&&!FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02DetachedPetals")))return false;
  if(!std::isfinite(Dt)||Dt<=0.)return true;
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
  if(!HanamiPreview02Scope()||!Owner.HasAuthority()||!FParse::Param(FCommandLine::Get(),TEXT("unattended"))||!FParse::Param(FCommandLine::Get(),TEXT("RenderOffscreen"))||
