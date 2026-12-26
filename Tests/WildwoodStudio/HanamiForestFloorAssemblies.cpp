@@ -141,7 +141,7 @@ int main(){
           assert(clusters.size()==stats.Clusters);
           SeedChildren+=stats.Children;SeedClusters+=stats.Clusters;SeedLeaves+=stats.Leaf;SeedWood+=stats.Wood;++ActualTiles;
         }
-        std::printf("HANAMI_APRON_SOURCE seed=%llu children=%u clusters=%u leaf=%u wood=%u native=0 optical=0\n",static_cast<unsigned long long>(Seed),SeedChildren,SeedClusters,SeedLeaves,SeedWood);
+        std::fprintf(stderr,"HANAMI_APRON_SOURCE seed=%llu children=%u clusters=%u leaf=%u wood=%u native=0 optical=0\n",static_cast<unsigned long long>(Seed),SeedChildren,SeedClusters,SeedLeaves,SeedWood);
         assert(SeedChildren>0&&SeedClusters>0&&SeedLeaves>=4*SeedClusters&&SeedWood>=SeedClusters);Total+=SeedChildren;
     }
     const auto Plane=[](double x,double y){A::Site s;s.Valid=true;s.HeightM=.03*x+.02*y;s.NormalX=-.03/std::sqrt(1.0013);s.NormalY=-.02/std::sqrt(1.0013);s.NormalZ=1./std::sqrt(1.0013);s.Slope=std::sqrt(.0013);s.CanopyPotential=.88;s.Moisture=.55;s.Exposure=.25;s.Biome.Active=true;s.Biome.HanamiFloor=.8;s.Biome.Grass=.25;return s;};
