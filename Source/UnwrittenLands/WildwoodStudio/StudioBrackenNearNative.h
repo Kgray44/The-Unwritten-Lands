@@ -11,6 +11,15 @@ struct FSource {BrackenNear::Form Form;const TCHAR* Mesh;const TCHAR* Material;c
 #define STUDIO_BRACKEN_NEAR_PRIVATE 0
 #endif
 namespace WildwoodStudio::BrackenNearNative {
+// The world-wide GPU lease counts the exact same private roster that Admit
+// validates; neither inactive nor merely compiled-in private forms count.
+inline int32 AssetCount(){
+#if STUDIO_BRACKEN_NEAR_PRIVATE
+ return BrackenNearScope()?int32(UE_ARRAY_COUNT(BrackenNearPrivate::Rows)):0;
+#else
+ return 0;
+#endif
+}
 inline const FSource* Find(unsigned V){
 #if STUDIO_BRACKEN_NEAR_PRIVATE
  for(const auto& S:BrackenNearPrivate::Rows)if(S.Form.Certificate.Variant==V)return &S;
@@ -48,7 +57,7 @@ inline bool Admit(ForestArt::FStudioWindModeLease& Wind,FString& Error){
   Variants.Add(V);auto* Mesh=LoadObject<USkeletalMesh>(nullptr,S.Mesh);if(Mesh){FAssetCompilingManager::Get().FinishAllCompilation();if(auto* Meta=const_cast<UDynamicWindSkeletalData*>(Mesh->GetAssetUserData<UDynamicWindSkeletalData>());Meta&&Mesh->HasCachedNaniteAssemblyReferences()&&Meta->MeshBoneData.Num()!=int32(S.Form.Certificate.Bones)&&!Meta->IsCompiling()){Meta->RegenerateMeshBoneDataIfNeeded();FAssetCompilingManager::Get().FinishAllCompilation();}}
   if(!SourceRead(Mesh,S)||!Wind.AdmitAsset(*Mesh,Error))return false;UE_LOG(LogTemp,Display,TEXT("STUDIO_BRACKEN_SOURCE variant=%u source=%s approved_optical=1 visible_articulated_pilot=%d progressive_qualified=%d root_samples=%d"),V,S.Mesh,int32(S.Form.Certificate.VisibleMotion==BotanicalFamily::Motion::VisibleArticulatedFrond),int32(S.Form.Certificate.VisibleMotion==BotanicalFamily::Motion::ProgressiveFrond),S.SupportCount);
  }
- return HanamiPreview02RichMapComposite()?Variants.Num()==1&&Variants.Contains(3u):Variants.Num()>=1;
+ return Variants.Num()==AssetCount()&&(HanamiPreview02RichMapComposite()?Variants.Num()==1&&Variants.Contains(3u):Variants.Num()>=1);
 #else
  (void)Wind;Error=TEXT("Missing private progressive Bracken motion or separate visible articulated pilot and source support approval");return false;
 #endif

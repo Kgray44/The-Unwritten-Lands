@@ -1,5 +1,6 @@
 #include "ForestArtNative.h"
 #include "StudioYoungGrowthNative.h"
+#include "StudioBrackenNearNative.h"
 #include "StudioHanamiMaterialEvidence.h"
 #include "StudioOakRuntimeMaterialEvidence.h"
 #include "StudioOakRuntimeMaterialPrivate.h"
@@ -1650,7 +1651,13 @@ UTransformProviderData* FStudioWindModeLease::ProviderFor(UWorld& World,const US
         return nullptr;
 #endif
     }
-    if(!IsInGameThread()||OwnerWorld.Get()!=&World||!Prior.IsSet()||Assets.Num()!=Expected+YoungGrowthNative::AssetCount())return nullptr;
+    const int32 YoungSources=YoungGrowthNative::AssetCount(),BrackenSources=BrackenNearNative::AssetCount();
+    const int32 TotalExpected=Expected+YoungSources+BrackenSources;
+    if(!IsInGameThread()||OwnerWorld.Get()!=&World||!Prior.IsSet())return nullptr;
+    if(Assets.Num()!=TotalExpected){
+        UE_LOG(LogTemp,Error,TEXT("STUDIO_WIND_PROVIDER_ROSTER_FAIL source=%s actual_sources=%d expected_sources=%d base_sources=%d young_sources=%d bracken_sources=%d"),*Mesh.GetPathName(),Assets.Num(),TotalExpected,Expected,YoungSources,BrackenSources);
+        return nullptr;
+    }
     const auto* Exact=Assets.Find(Mesh.GetUniqueID());auto* Provider=Cast<UTransformProviderData>(SharedProvider.Get());
     const auto* Mode=IConsoleManager::Get().FindConsoleVariable(TEXT("DynamicWind.Mode"));
     if(!Exact||Exact->Get()!=&Mesh||!Provider||!Mode||Mode->GetInt()!=0||!Provider->UsesSkeletonBatching()||!Provider->IsEnabled()||
