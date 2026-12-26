@@ -567,6 +567,10 @@ public:
     bool StudioMacroClearView(const FVector& Eye,const FVector& Upper,uint64 TargetId) const;
     bool StudioMacroLighting(TArray<double>& Out) const;
     bool StudioHydraulicWaterWitness(const FStudioCoveragePoint& Point,const TCHAR* Scene) const;
+    struct FStudioNamedWaterView {FVector2D StartM=FVector2D::ZeroVector,ApproachM=FVector2D::ZeroVector,WaterM=FVector2D::ZeroVector;FVector TargetWorld=FVector::ZeroVector;};
+    bool StudioNamedWaterPlans(int32 SiteIndex,TArray<FStudioNamedWaterView>& Out) const;
+    bool StudioNamedWaterValidate(const FStudioNamedWaterView& View,const AActor& Walker,FVector& EyeWorld) const;
+
     bool StudioHydraulicShoreProbe(FStudioCoveragePoint& Out) const;
     struct FStudioHydraulicOutlet {FStudioCoveragePoint View;FVector2D OutletM=FVector2D::ZeroVector;uint64 Basin=0;double StageM=0.;};
     struct FStudioHydraulicOpportunity {int32 Leaves=0,Twigs=0,Roots=0,DryLeaves=0,DryTwigs=0;double Wet=0.,Rain=0.;};

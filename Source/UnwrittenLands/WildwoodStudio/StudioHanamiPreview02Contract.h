@@ -30,14 +30,15 @@ constexpr FloorTurn SelectFloorTurn(bool tileDue,bool& nextDense){
 }
 
 // Qualification sequencing is a fixture route, not another feature bit.
-enum class GroupPhase:unsigned {None,Long,Geography,Forest,Field,Done};
-constexpr GroupPhase NextGroupPhase(Mask Features,GroupPhase Phase){
+enum class GroupPhase:unsigned {None,Long,Geography,Forest,Field,Done,NamedWater};
+constexpr GroupPhase NextGroupPhase(Mask Features,GroupPhase Phase,bool NamedWater=false){
     if(Features!=Control&&Features!=Composed&&Features!=TransformationControl&&Features!=Transformation)return GroupPhase::None;
     switch(Phase){
     case GroupPhase::Long:return (Features==Composed||Features==Transformation)?GroupPhase::Geography:GroupPhase::Forest;
     case GroupPhase::Geography:return (Features==Composed||Features==Transformation)?GroupPhase::Forest:GroupPhase::None;
     case GroupPhase::Forest:return GroupPhase::Field;
-    case GroupPhase::Field:return GroupPhase::Done;
+    case GroupPhase::Field:return NamedWater&&Features==Transformation?GroupPhase::NamedWater:GroupPhase::Done;
+    case GroupPhase::NamedWater:return NamedWater&&Features==Transformation?GroupPhase::Done:GroupPhase::None;
     default:return GroupPhase::None;
     }
 }

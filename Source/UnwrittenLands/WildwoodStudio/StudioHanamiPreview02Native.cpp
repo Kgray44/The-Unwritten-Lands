@@ -42,7 +42,7 @@ HanamiPreview02::Mask ReadPreview02(){
  // Only base owner infrastructure and fixture-only observations, never a raw feature/arm.
  const TArray<FString> Required={TEXT("game"),TEXT("StudioHanamiPreview02"),TEXT("WildwoodStudioProject"),TEXT("SaveToUserDir"),TEXT("StudioCC0Production"),TEXT("WildwoodStudioGroundTrial"),TEXT("StudioSeatWitness"),TEXT("StudioBiomePopulationTrial")};
  const TArray<FString> Optional={TEXT("Windowed"),TEXT("ForceRes"),TEXT("NoSplash"),TEXT("NoLiveCoding"),TEXT("NoAutoRecompile"),TEXT("NoP4"),TEXT("NoRestoreOpenAssets"),TEXT("NoStartupMovies"),TEXT("NoSound")};
- const TArray<FString> FixtureOnly={TEXT("Unattended"),TEXT("RenderOffscreen"),TEXT("WaymarkTest"),TEXT("WildwoodStudioCoverage"),TEXT("WildwoodStudioReview"),TEXT("WayfinderReview"),TEXT("StudioHanamiWalk"),TEXT("StudioHydraulicWitness"),TEXT("StudioHydraulicCloseWitness"),TEXT("StudioGroundFootprintWitness"),TEXT("StudioGroundLifeWitness"),TEXT("StudioLightingReadback"),TEXT("WildwoodStudioCurtainReview"),TEXT("StudioHanamiPreview02TransformationMenu"),TEXT("StudioHanamiPreview02EyePair")};
+ const TArray<FString> FixtureOnly={TEXT("Unattended"),TEXT("RenderOffscreen"),TEXT("WaymarkTest"),TEXT("WildwoodStudioCoverage"),TEXT("WildwoodStudioReview"),TEXT("WayfinderReview"),TEXT("StudioHanamiWalk"),TEXT("StudioHydraulicWitness"),TEXT("StudioHydraulicCloseWitness"),TEXT("StudioGroundFootprintWitness"),TEXT("StudioGroundLifeWitness"),TEXT("StudioLightingReadback"),TEXT("WildwoodStudioCurtainReview"),TEXT("StudioHanamiPreview02TransformationMenu"),TEXT("StudioHanamiPreview02EyePair"),TEXT("StudioHanamiPreview02NamedWater")};
  const TArray<FString> Valued={TEXT("UserDir"),TEXT("ResX"),TEXT("ResY"),TEXT("AbsLog"),TEXT("StudioHanamiPreview02ManifestSHA1")};
  TArray<FString> Tokens,Switches;FCommandLine::Parse(Args,Tokens,Switches);TSet<FString> Seen;
  for(const FString& S:Switches){FString Key,V;const bool HasValue=S.Split(TEXT("="),&Key,&V);if(!HasValue)Key=S;
@@ -89,6 +89,9 @@ HanamiPreview02::Mask ReadPreview02(){
         IFileManager::Get().DirectoryExists(*(FPaths::ProjectSavedDir()/TEXT("SaveGames"))))return Reject(TEXT("wide_meadow_new_world_fixture_only"));
  }
  const bool TransformationMenu=FParse::Param(Args,TEXT("StudioHanamiPreview02TransformationMenu"));
+ if(FParse::Param(Args,TEXT("StudioHanamiPreview02NamedWater"))&&(!bFixtureProfile||Requested!=Transformation||GroupMode!=TEXT("transformation")||TransformationMenu||
+    !FPaths::GetCleanFilename(Dir).Contains(TEXT("-NamedWater-"),ESearchCase::CaseSensitive)))return Reject(TEXT("named_water_fixture_only"));
+
  // Exactly one additional real menu fixture for the final composition. Never
  // a group/survey run and never a raw feature or an owner profile.
  if(TransformationMenu){
@@ -161,7 +164,7 @@ bool HanamiPreview02StartGrouped(uint64 Frame){
 bool HanamiPreview02AdvanceGrouped(HanamiPreview02::GroupPhase Expected,uint64 Frame){
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     if(!IsInGameThread()||!Preview02HasGroup())return false;
-    const auto Next=HanamiPreview02::NextGroupPhase(HanamiPreview02Mask(),Expected);
+    const auto Next=HanamiPreview02::NextGroupPhase(HanamiPreview02Mask(),Expected,FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02NamedWater")));
     if(Next==HanamiPreview02::GroupPhase::None)return false;
     unsigned Stage=unsigned(Expected);if(!Preview02PhaseOwner().compare_exchange_strong(Stage,unsigned(Next)))return false;
     UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW02_GROUP_ADVANCE from=%u to=%u frame=%llu actual_prior_pass=1 release=0"),unsigned(Expected),unsigned(Next),Frame);

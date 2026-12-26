@@ -1,3 +1,4 @@
+#include "HanamiNamedWaterSightline.h"
 #include "../Horizon.h"
 #include "StudioSSSTrial.h"
 #include "PrimitiveSceneProxy.h"
@@ -2770,6 +2771,43 @@ bool AIsland::StudioMacroLighting(TArray<double>& Out) const
         DaylightWeight(),RainStrength(Now),GroundWetness(Now)};
     for(double Value:Out)if(!FMath::IsFinite(Value))return false;
     return true;
+}
+bool AIsland::StudioNamedWaterPlans(int32 SiteIndex,TArray<FStudioNamedWaterView>& Out) const
+{
+    Out.Reset();if(!StudioRun||!Surface||!Sea||!Ready||!HasAuthority()||!FApp::IsUnattended()||
+       WildwoodStudio::HanamiPreview02GroupPhase()!=WildwoodStudio::HanamiPreview02::GroupPhase::NamedWater||
+       WildwoodStudio::HanamiPreview02Mask()!=WildwoodStudio::HanamiPreview02::Transformation||SiteIndex<0||SiteIndex>=4)return false;
+    const auto& Layout=StudioRun->Field.GetRosewaterLayout();
+    const WildwoodStudio::Rosewater::Point Targets[]={Layout.LakeCenter,Layout.FallsTop,Layout.FallsFoot,Layout.OutletSill};
+    const auto& WetTarget=Targets[SiteIndex];
+    const auto Sample=[this](double X,double Y){return StudioRun->Mesh.Query(X,Y);};
+    for(const auto& Plan:WildwoodStudio::HanamiNamedWater::Survey(Sample,{WetTarget.X,WetTarget.Y},SiteIndex==0?48.:8.)){
+        FStudioNamedWaterView View;View.StartM=FVector2D(Plan.Start.X,Plan.Start.Y);View.ApproachM=FVector2D(Plan.Approach.X,Plan.Approach.Y);
+        View.WaterM=FVector2D(Plan.Water.X,Plan.Water.Y);View.TargetWorld=GetActorTransform().TransformPosition(FVector(Plan.Water.X*100.,Plan.Water.Y*100.,Plan.WaterM*100.));
+        Out.Add(View);
+    }
+    return !Out.IsEmpty();
+}
+bool AIsland::StudioNamedWaterValidate(const FStudioNamedWaterView& View,const AActor& Walker,FVector& EyeWorld) const
+{
+    if(!StudioRun||!Surface||!Sea||!Sea->IsRegistered()||Sea->IsQueryCollisionEnabled()||
+       WildwoodStudio::HanamiPreview02GroupPhase()!=WildwoodStudio::HanamiPreview02::GroupPhase::NamedWater)return false;
+    const auto Local=GetActorTransform().InverseTransformPosition(Walker.GetActorLocation())*.01;
+    const auto Floor=StudioRun->Mesh.Query(Local.X,Local.Y),Wet=StudioRun->Mesh.Query(View.WaterM.X,View.WaterM.Y);
+    if(!Floor.Valid||Floor.Wet||Floor.Channel||Floor.DepthM>.001||Floor.NZ<.90||!Wet.Valid||!Wet.Wet||Wet.DepthM<=.025)return false;
+    const FVector FloorWorld=GetActorTransform().TransformPosition(FVector(Local.X*100.,Local.Y*100.,Floor.HeightM*100.));
+    const FVector TargetWorld=GetActorTransform().TransformPosition(FVector(View.WaterM.X*100.,View.WaterM.Y*100.,Wet.WaterM*100.));
+    FHitResult Hit;FCollisionQueryParams Params(SCENE_QUERY_STAT(StudioNamedWaterActual),true);Params.AddIgnoredActor(&Walker);
+    if(!Surface->LineTraceComponent(Hit,FloorWorld+FVector(0,0,200.),FloorWorld-FVector(0,0,200.),Params)||Hit.GetComponent()!=Surface.Get()||FVector::Dist(Hit.ImpactPoint,FloorWorld)>1.5||
+       FVector::Dist(TargetWorld,View.TargetWorld)>.1)return false;
+    FCoastalWater ActualWater{},DryWater{};double ActualFloor=0.,ActualWetFloor=0.;
+    if(!StudioGround(FloorWorld,ActualFloor,&DryWater,nullptr)||DryWater.Valid||FMath::Abs(ActualFloor-Floor.HeightM*100.)>1.5||
+       !StudioGround(TargetWorld,ActualWetFloor,&ActualWater,nullptr)||!ActualWater.Valid||FMath::Abs(ActualWater.SurfaceZ-TargetWorld.Z)>1.5||
+       FMath::Abs(ActualWater.MeanDepth-Wet.DepthM*100.)>1.5)return false;
+    EyeWorld=FloorWorld+FVector(0,0,160.);
+    // Physical line of sight only; the independently captured main-view
+    // ShadingModel pixels are still required for actual optical visibility.
+    return !GetWorld()->LineTraceSingleByChannel(Hit,EyeWorld,TargetWorld+FVector(0,0,3.),ECC_Visibility,Params);
 }
 bool AIsland::StudioHydraulicWaterWitness(const FStudioCoveragePoint& Point,const TCHAR* Scene) const
 {

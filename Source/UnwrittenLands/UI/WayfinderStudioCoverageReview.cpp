@@ -1488,6 +1488,103 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             return StudioMixedHanamiWalkStep(*this,Args,PC,Walker,Site,Now,true,true,false,Fail,GameKey,Grounded,DryCorridor,2);
         if(PreviewGroupPhase==WildwoodStudio::HanamiPreview02::GroupPhase::Field)
             return StudioMixedHanamiWalkStep(*this,Args,PC,Walker,Site,Now,true,true,false,Fail,GameKey,Grounded,DryCorridor,3);
+        if(PreviewGroupPhase==WildwoodStudio::HanamiPreview02::GroupPhase::NamedWater)
+        {
+            // Same world, no extra loading, separate explicitly labelled
+            // diagnostic relocations BEFORE each real dry local approach.
+            static TArray<AIsland::FStudioNamedWaterView> NamedChoices;
+            static int32 NamedIndex=0,NamedChoice=0,NamedStage=0,NamedRaster=0,NamedRelocations=0;
+            static double NamedDeadline=0.,NamedMoved=0.;
+            static FVector NamedStart=FVector::ZeroVector,NamedLast=FVector::ZeroVector,NamedEye=FVector::ZeroVector,NamedDirection=FVector::ZeroVector;
+            static TWeakObjectPtr<ACameraActor> NamedCamera;
+            static FString NamedPending,NamedPreviousBuffer;
+            static int64 NamedBytes=-1;static uint64 NamedRequest=0;
+            static bool NamedHeld=false,NamedBufferHeld=false;
+            auto* NamedViewport=GetWorld()->GetGameViewport();
+            auto* NamedBuffer=IConsoleManager::Get().FindConsoleVariable(TEXT("r.BufferVisualizationTarget"));
+            const TCHAR* NamedSites[]={TEXT("LakeShore"),TEXT("FallsTop"),TEXT("FallsFoot"),TEXT("Outlet")};
+            const auto NamedClean=[&](){
+                if(NamedHeld){GameKey(EKeys::W,false);NamedHeld=false;}
+                if(NamedBufferHeld&&NamedViewport&&NamedBuffer){NamedBuffer->Set(*NamedPreviousBuffer,ECVF_SetByCode);NamedViewport->SetViewMode(VMI_Lit);NamedBufferHeld=false;}
+                if(auto* Cam=NamedCamera.Get()){PC->SetViewTarget(Walker);Cam->Destroy();}NamedCamera.Reset();
+            };
+            const auto NamedHold=[&](const TCHAR* Why){NamedClean();UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_NAMED_WATER_HOLD site=%d stage=%d choice=%d reason=%s release=0"),NamedIndex,NamedStage,NamedChoice,Why);return Fail(Why);};
+            if(!NamedViewport||!NamedBuffer||NamedIndex<0||NamedIndex>=4||WildwoodStudio::HanamiPreview02Mask()!=WildwoodStudio::HanamiPreview02::Transformation||
+               !FParse::Param(Args,TEXT("StudioHanamiPreview02NamedWater")))return NamedHold(TEXT("named water fixture scope"));
+            const TCHAR* NamedSite=NamedSites[NamedIndex];
+            if(!NamedDeadline){NamedDeadline=Now+180.;NamedChoices.Reset();NamedChoice=0;NamedRelocations=0;
+                if(!Site->StudioNamedWaterPlans(NamedIndex,NamedChoices)||NamedChoices.IsEmpty())return NamedHold(TEXT("no actual dry named water sightline candidate"));}
+            if(Now>NamedDeadline||NamedChoice>=NamedChoices.Num()||NamedChoice>=32)return NamedHold(TEXT("bounded named water dry approach deadline"));
+            const auto& NamedView=NamedChoices[NamedChoice];
+            if(NamedStage==0){
+                FVector Seat;
+                if(!Site->StudioCoverageSeat(NamedView.StartM,Walker,Seat)){++NamedChoice;return true;}
+                const FVector Local=Site->GetActorTransform().InverseTransformPosition(Seat)*.01;
+                if(FVector2D::Distance(FVector2D(Local.X,Local.Y),NamedView.StartM)>.015){++NamedChoice;return true;}
+                NamedDirection=Site->GetActorTransform().TransformVectorNoScale(FVector(NamedView.ApproachM.X-NamedView.StartM.X,NamedView.ApproachM.Y-NamedView.StartM.Y,0.)).GetSafeNormal2D();
+                if(NamedDirection.IsNearlyZero()||!Walker->TeleportTo(Seat,NamedDirection.Rotation(),false,false))return NamedHold(TEXT("exact diagnostic dry seat unavailable"));
+                ++NamedRelocations;Walker->GetCharacterMovement()->StopMovementImmediately();PC->SetControlRotation(NamedDirection.Rotation());NamedStage=1;ReviewAt=Now+.5;return true;
+            }
+            if(NamedStage==1){
+                int32 Near=0,Far=0;if(!Grounded()||!Site->StudioCoverageResident(NamedView.StartM,Near,Far,false))return true;
+                NamedStart=Walker->GetActorLocation();NamedLast=NamedStart;double Required=0.;int32 Samples=0;
+                if(PC->IsMoveInputIgnored()||!DryCorridor(NamedStart,NamedDirection,.20,Required,Samples)){++NamedChoice;NamedStage=0;return true;}
+                NamedMoved=0.;PC->SetControlRotation(NamedDirection.Rotation());
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_NAMED_WATER_APPROACH_BEGIN site=%s candidate=%d diagnostic_relocations=%d start_cm=%.6f,%.6f,%.6f corridor_cm=%.6f corridor_samples=%d actual_input=1 post_commit_relocations=0"),NamedSite,NamedChoice,NamedRelocations,NamedStart.X,NamedStart.Y,NamedStart.Z,Required,Samples);
+                GameKey(EKeys::W,true);NamedHeld=true;NamedStage=2;ReviewAt=Now+.02;return true;
+            }
+            if(NamedStage==2){
+                const FVector Current=Walker->GetActorLocation();const FVector Step=Current-NamedLast;NamedLast=Current;
+                const FVector Offset=Current-NamedStart;const double Along=FVector::DotProduct(Offset,NamedDirection),Lateral=FVector::Dist2D(Offset,NamedDirection*Along);
+                if(!Grounded()||Step.Size2D()>100.||Along<-.1||Along>250.||Lateral>35.)return NamedHold(TEXT("actual grounded named water approach departed safe corridor"));
+                NamedMoved+=Step.Size2D();if(Along<100.){ReviewAt=Now+.02;return true;}
+                GameKey(EKeys::W,false);NamedHeld=false;Walker->GetCharacterMovement()->StopMovementImmediately();NamedStage=3;ReviewAt=Now+.2;return true;
+            }
+            if(NamedStage==3){
+                const FVector Current=Walker->GetActorLocation();const FVector Offset=Current-NamedStart;
+                const double Along=FVector::DotProduct(Offset,NamedDirection);
+                if(!Grounded()||Along<100.||Along>250.||NamedMoved<100.||FVector::Dist2D(Offset,NamedDirection*Along)>35.||!Site->StudioNamedWaterValidate(NamedView,*Walker,NamedEye))
+                    return NamedHold(TEXT("actual dry approach, collision, named wet target or clear ray refused"));
+                auto* Cam=GetWorld()->SpawnActor<ACameraActor>();if(!Cam)return NamedHold(TEXT("named water actual camera unavailable"));
+                NamedCamera=Cam;Cam->SetActorLocationAndRotation(NamedEye,(NamedView.TargetWorld-NamedEye).Rotation());Cam->GetCameraComponent()->SetFieldOfView(60.f);PC->SetViewTarget(Cam);
+                NamedPreviousBuffer=NamedBuffer->GetString();NamedRaster=0;NamedStage=4;ReviewAt=Now+.5;
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_NAMED_WATER_APPROACH_PASS site=%s walked_cm=%.6f actual_along_cm=%.6f post_commit_relocations=0 actual_grounded=1 actual_clear_physical_ray=1 actual_water_contact=1"),NamedSite,NamedMoved,Along);return true;
+            }
+            if(NamedStage!=4||!NamedCamera.IsValid()||PC->GetViewTarget()!=NamedCamera.Get())return NamedHold(TEXT("actual named water camera lost"));
+            FVector EyeRead,EyeExpected;FRotator AimRead;PC->GetPlayerViewPoint(EyeRead,AimRead);
+            if(!Site->StudioNamedWaterValidate(NamedView,*Walker,EyeExpected)||!EyeRead.Equals(NamedEye,.1)||!EyeRead.Equals(EyeExpected,.1)||
+               !AimRead.Equals((NamedView.TargetWorld-NamedEye).Rotation(),.02)||!FMath::IsNearlyEqual(NamedCamera->GetCameraComponent()->FieldOfView,60.f))
+                return NamedHold(TEXT("actual fixed dry eye or physical named water contact changed"));
+            const TCHAR* Selector=NamedRaster==0?TEXT("Lit"):TEXT("ShadingModel");
+            const auto* Show=NamedViewport->GetEngineShowFlags();
+            const bool ActualBuffer=Show&&Show->VisualizeBuffer==(NamedRaster!=0)&&(!NamedRaster||NamedViewport->GetCurrentBufferVisualizationMode()==FName(TEXT("ShadingModel")));
+            if(!NamedPending.IsEmpty()){
+                const auto CurrentBytes=IFileManager::Get().FileSize(*NamedPending);
+                if(CurrentBytes<=8192||CurrentBytes!=NamedBytes||GFrameCounter<=NamedRequest||FScreenshotRequest::IsScreenshotRequested()){NamedBytes=CurrentBytes;return true;}
+                if(!ActualBuffer)return NamedHold(TEXT("actual named water raster mode changed"));
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_NAMED_WATER_COMPLETE site=%s selector=%s request_frame=%llu complete_frame=%llu bytes=%lld"),NamedSite,Selector,NamedRequest,uint64(GFrameCounter),CurrentBytes);
+                NamedPending.Empty();NamedBytes=-1;
+                if(NamedRaster==0){NamedRaster=1;NamedBuffer->Set(TEXT("ShadingModel"),ECVF_SetByCode);NamedViewport->SetViewMode(VMI_VisualizeBuffer);NamedBufferHeld=true;ReviewAt=Now+.5;return true;}
+                NamedClean();++NamedIndex;NamedStage=0;NamedDeadline=0.;NamedChoices.Reset();NamedRaster=0;
+                if(NamedIndex<4){ReviewAt=Now+.2;return true;}
+                if(!WildwoodStudio::HanamiPreview02AdvanceGrouped(WildwoodStudio::HanamiPreview02::GroupPhase::NamedWater,GFrameCounter))return NamedHold(TEXT("named water grouped terminal handoff refused"));
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_NAMED_WATER_PASS sites=4 frames=8 actual_local_approaches=4 direct_camera=1 optical_mask_review_pending=1 owner_activation=0 release=0"));
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW02_GROUP_PASS mask=%u single_world=1 actual_independent_routes=1 owner_activation=0 release=0"),WildwoodStudio::HanamiPreview02Mask());
+                FPlatformMisc::RequestExit(false);return false;
+            }
+            const auto Label=FString::Printf(TEXT("NamedWater%s%s"),NamedSite,Selector);
+            if(!ActualBuffer||!Site->StudioGroundTextureReadback(Label,false)||!CaptureReady.Poll(Label))return true;
+            FVector2D Pixel;if(!PC->ProjectWorldLocationToScreen(NamedView.TargetWorld,Pixel)||!NamedViewport->Viewport)return NamedHold(TEXT("actual named wet target projection refused"));
+            const FIntPoint Size=NamedViewport->Viewport->GetSizeXY();
+            if(Pixel.X<16.||Pixel.Y<16.||Pixel.X>Size.X-16.||Pixel.Y>Size.Y-16.)return NamedHold(TEXT("actual wet target outside safe viewport"));
+            if(!Site->StudioGroundTextureReadback(Label,true))return NamedHold(TEXT("actual named water texture readiness refused"));
+            NamedPending=FPaths::ProjectSavedDir()/TEXT("Screenshots")/FString::Printf(TEXT("StudioHanamiNamedWater-%s-%s.png"),NamedSite,Selector);
+            if(FPaths::FileExists(NamedPending)||FScreenshotRequest::IsScreenshotRequested())return NamedHold(TEXT("fresh named wet raster required"));
+            NamedRequest=GFrameCounter;NamedBytes=-1;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_NAMED_WATER_FRAME site=%s selector=%s frame=%llu eye_cm=%.6f,%.6f,%.6f aim=%.6f,%.6f,%.6f fov=60 wet_target_m=%.6f,%.6f pixel=%.6f,%.6f dry_camera=1 actual_view=1"),NamedSite,Selector,NamedRequest,EyeRead.X,EyeRead.Y,EyeRead.Z,AimRead.Pitch,AimRead.Yaw,AimRead.Roll,NamedView.WaterM.X,NamedView.WaterM.Y,Pixel.X,Pixel.Y);
+            FScreenshotRequest::RequestScreenshot(NamedPending,false,false);if(!FScreenshotRequest::IsScreenshotRequested())return NamedHold(TEXT("actual named wet raster request refused"));
+            ReviewAt=Now+.2;return true;
+        }
         return Fail(TEXT("unexpected grouped terminal stage tick"));
     }
     if(FParse::Param(Args,TEXT("StudioMixedForestWalk"))||FParse::Param(Args,TEXT("StudioHanamiWalk")))
