@@ -2661,6 +2661,53 @@ void WildwoodStudio::StudioCancelMixedWalkPlans(const AIsland& Owner)
 {
     if(StudioMixedWalkPlansPending(Owner))Owner.StudioRun->LongRouteCancel.store(true,std::memory_order_relaxed);
 }
+namespace {
+bool ReadMeadowStrip(const AIsland& Owner,const FWildwoodStudioRun& Run,UPrimitiveComponent& Terrain,const FVector2D& StationM,int32 Station){
+    namespace D=WildwoodStudio::HanamiMeadowStripDiagnostic;namespace A=WildwoodStudio::ForestArt;namespace B=WildwoodStudio::HanamiBroadField;
+    if(Run.OpenMeadowRoute.Num()!=5)return false;
+    std::array<D::Point,5> Route{};for(int32 I=0;I<5;++I)Route[unsigned(I)]={Run.OpenMeadowRoute[I].X,Run.OpenMeadowRoute[I].Y};
+    const auto Strip=D::Make(Route);if(!Strip.Valid)return false;
+    // Only signed tiles touching the fixed 16m x 1m corridor. No world scan
+    // and no per-frame planning/resampling. The native root is the actual
+    // registered instance's source heel transformed by its actual pose.
+    auto BoundsMin=D::At(Strip,0.,-.5),BoundsMax=BoundsMin;
+    for(const double A0:{0.,Strip.LengthM})for(const double C0:{-.5,.5}){const auto P=D::At(Strip,A0,C0);BoundsMin.X=FMath::Min(BoundsMin.X,P.X);BoundsMin.Y=FMath::Min(BoundsMin.Y,P.Y);BoundsMax.X=FMath::Max(BoundsMax.X,P.X);BoundsMax.Y=FMath::Max(BoundsMax.Y,P.Y);}
+    const FIntPoint Lo=TileAt(FVector2D(BoundsMin.X,BoundsMin.Y)),Hi=TileAt(FVector2D(BoundsMax.X,BoundsMax.Y));
+    if((Hi.X-Lo.X+1)*(Hi.Y-Lo.Y+1)>6)return false;
+    std::vector<D::RootRecord> Roots;bool Complete=true;TMap<FString,uint32> Sources;
+    const auto ReadTile=[&](const FWildwoodStudioRun::FTileMap& Tiles,FIntPoint Key,bool HorizonOnly){
+        const auto* Native=Tiles.Find(Key);if(!Native||!Native->IsValid()){Complete=false;return true;}
+        for(const auto& Seat:(*Native)->SeatedItems)if(Seat.Kind==A::Role::Grass&&(!HorizonOnly||Seat.HorizonRoot)){
+            // Initial root position is used only to cheaply skip unrelated
+            // records; the included position must match actual registered HISM.
+            const FVector Prior=Owner.GetActorTransform().InverseTransformPosition(Seat.InitialHeelWorld)*.01;
+            const double PX=Prior.X-Strip.Start.X,PY=Prior.Y-Strip.Start.Y,Along=PX*Strip.UX+PY*Strip.UY,Cross=-PX*Strip.UY+PY*Strip.UX;
+            if(Along<-.002||Along>Strip.LengthM+.002||FMath::Abs(Cross)>.502)continue;
+            const auto* Batch=Cast<UHierarchicalInstancedStaticMeshComponent>(Seat.Component.Get());FTransform Pose;
+            if(!Batch||!Batch->IsRegistered()||!Batch->GetStaticMesh()||Seat.StaticIndex<0||Seat.StaticIndex>=Batch->GetInstanceCount()||!Batch->GetInstanceTransform(Seat.StaticIndex,Pose,true))return false;
+            const FVector Actual=Pose.TransformPosition(Seat.SourceHeel);if(!Seat.Id||FVector::Dist(Actual,Seat.InitialHeelWorld)>.1)return false;
+            const FVector Local=Owner.GetActorTransform().InverseTransformPosition(Actual)*.01;if(D::Bin(Strip,{Local.X,Local.Y})<0)continue;
+            const auto Kind=Seat.HorizonRoot?D::Kind::Horizon:Seat.HabitatRecoveryRoot?D::Kind::HabitatRecovery:Seat.BroadFieldRoot?D::Kind::BroadField:D::Kind::OrdinaryOrV9;
+            const auto* Stock=B::Find(Seat.Variant);double Raw=-1.;
+            // Only the independently measured original broad source is
+            // labelled with its raw source projection (untransformed sum).
+            if(Kind==D::Kind::BroadField){if(!Stock||!Pose.GetScale3D().Equals(FVector::OneVector,.001))return false;Raw=Stock->ProjectionM2;}
+            const FBox NativeBox=Batch->GetStaticMesh()->GetBoundingBox().TransformBy(Pose*Owner.GetActorTransform().Inverse());const FVector Size=NativeBox.GetSize();const double Envelope=Size.X*Size.Y*.0001;
+            if(!NativeBox.IsValid||!std::isfinite(Envelope)||Envelope<=0.)return false;
+            Roots.push_back({Seat.Id,0u,std::numeric_limits<std::uint32_t>::max(),std::uint32_t(Kind),Seat.Variant,Local.X,Local.Y,Local.Z,Raw,Envelope});
+            ++Sources.FindOrAdd(FString::Printf(TEXT("%u:%u:%s"),unsigned(Kind),Seat.Variant,*Batch->GetStaticMesh()->GetPathName()));
+        }
+        return true;
+    };
+    for(int Y=Lo.Y;Y<=Hi.Y;++Y)for(int X=Lo.X;X<=Hi.X;++X){
+        if(!ReadTile(Run.NearTiles,FIntPoint(X,Y),false))return false;
+        if(WildwoodStudio::HanamiPreview02HorizonCandidate()&&!ReadTile(Run.CanopyTiles,FIntPoint(X,Y),true))return false;
+    }
+    for(const auto& Pair:Sources)UE_LOG(LogTemp,Display,TEXT("STUDIO_MEADOW_STRIP_NATIVE_SOURCE station=%d role_variant_source=%s actual_root_centres=%u source_projection_not_optical=1"),Station,*Pair.Key,Pair.Value);
+    const auto Sample=[&](double X,double Y){return PopulationSite(Run,X,Y);};
+    return Run.SharedSward.StripWitness(Owner,Terrain,Strip,StationM,Station,Run.SpawnM,Run.SpawnYaw,Run.PopulationSeed,Run.Crowns,Sample,MoveTemp(Roots),Complete);
+}
+}
 bool AIsland::StudioMixedWalkWitness(const FVector2D& LocalM,int32 SampleIndex) const
 {
     const bool Hanami=WildwoodStudio::HanamiYoshinoCommandScope();
@@ -2693,6 +2740,7 @@ bool AIsland::StudioMixedWalkWitness(const FVector2D& LocalM,int32 SampleIndex) 
         if(DenseTile&&DenseActual!=DenseTile->Count)return false;
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PREVIEW02_SURVEY station=%d field_survey=%d candidate=%d local_m=%.6f,%.6f field_roots_within6m=%d field_ids=%016llx nearest_cm=%.6f dense_center_actual=%u dense_center_ids=%016llx physical=1 visible_claim=0"),SampleIndex,int32(FieldSurvey),int32(Candidate),LocalM.X,LocalM.Y,FieldRoots,FieldIds,FieldRoots?ClosestCm:-1.,DenseActual,DenseTile?DenseTile->Digest:uint64(0));
         if(!Run.SharedSward.Witness(GetWorld(),WindAt(GetWorld()->GetTimeSeconds()),LocalM,SampleIndex,FieldSurvey))return false;
+        if(FieldSurvey&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02MeadowStripReadback"))&&(!Candidate||!Surface||!ReadMeadowStrip(*this,Run,*Surface,LocalM,SampleIndex)))return false;
         if(!Candidate&&(FieldRoots||DenseActual))return false;
         if(Candidate&&FieldSurvey&&SampleIndex==2&&!FieldRoots)return false;
         if(Candidate&&!FieldSurvey&&SampleIndex==0&&!DenseActual)return false;

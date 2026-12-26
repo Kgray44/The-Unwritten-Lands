@@ -52,6 +52,14 @@ struct FGPUCopy {
 };
 using GPURef=TSharedPtr<FGPUCopy,ESPMode::ThreadSafe>;
 FTransform Pose(const G::Candidate& P){return FTransform(FRotator(0.,FMath::RadiansToDegrees(P.Yaw),0.),FVector(P.X*100.,P.Y*100.,P.Z*100.),FVector::OneVector);}
+double SwardPatch(double PX,double PY,uint64 Seed){
+ const double WX=2.*(A::Region(PX,PY,13.,Seed,0xcad821ull)-.5),WY=2.*(A::Region(PX,PY,13.,Seed,0xcad822ull)-.5);
+ return .76*A::Region(PX+WX,PY+WY,6.,Seed,0xcad823ull)+.24*A::Region(PX,PY,2.4,Seed,0xcad824ull);
+}
+bool SwardLane(double PX,double PY,double R,const FVector2D& Spawn,const FVector2D& Forward){
+ const FVector2D D=FVector2D(PX,PY)-Spawn;if(D.SizeSquared()<=FMath::Square(2.+R))return false;
+ const double Along=FVector2D::DotProduct(D,Forward),Cross=FMath::Abs(Forward.X*D.Y-Forward.Y*D.X);return !(Along>-R&&Along<12.+R&&Cross<.8+R);
+}
 }
 struct FStudioSharedSward::FState {
     TMap<FIntPoint,std::vector<A::Placement>> Near,Trees;
@@ -292,9 +300,9 @@ void FStudioSharedSward::Advance(AActor& Owner,UPrimitiveComponent& Surface,cons
             Plants.insert(Plants.end(),N->begin(),N->end());for(const auto& P:*T){Plants.push_back(P);if(A::Mature(P.Kind))Crowns.push_back(P);else if(P.Group==A::Assembly::Midstory)Midstory.push_back(P);}}
         if(!Complete){++IncompleteHalo;continue;}++ReadyTiles;
         const auto Light=[&](double PX,double PY,const A::Site& Site){return A::GroundLightAt(PX,PY,Site,Metrics,Crowns,Midstory);};
-        const auto Patch=[&](double PX,double PY){const double WX=2.*(A::Region(PX,PY,13.,Seed,0xcad821ull)-.5),WY=2.*(A::Region(PX,PY,13.,Seed,0xcad822ull)-.5);return .76*A::Region(PX+WX,PY+WY,6.,Seed,0xcad823ull)+.24*A::Region(PX,PY,2.4,Seed,0xcad824ull);};
+        const auto Patch=[&](double PX,double PY){return SwardPatch(PX,PY,Seed);};
         const FVector2D Forward(FMath::Cos(FMath::DegreesToRadians(SpawnYaw)),FMath::Sin(FMath::DegreesToRadians(SpawnYaw)));
-        const auto Lane=[&](double PX,double PY,double R){const FVector2D D=FVector2D(PX,PY)-Spawn;if(D.SizeSquared()<=FMath::Square(2.+R))return false;const double Along=FVector2D::DotProduct(D,Forward),Cross=FMath::Abs(Forward.X*D.Y-Forward.Y*D.X);return !(Along>-R&&Along<12.+R&&Cross<.8+R);};
+        const auto Lane=[&](double PX,double PY,double R){return SwardLane(PX,PY,R,Spawn,Forward);};
         G::Clearance Clear(Plants,Metrics);
         const auto BladeClear=[&](double PX,double PY,double R){return Lane(PX,PY,R)&&Clear.Blade(PX,PY,R);};
         const auto RootClear=[&](double PX,double PY,double R){return Lane(PX,PY,R)&&Clear.Root(PX,PY,R);};
@@ -334,6 +342,79 @@ bool FStudioSharedSward::Witness(UWorld* World,const FVector2D& WindOwner,const 
         if((Group&&Index!=Group->GetInstanceCount())||(!Group&&Index))return false;
     }
     UE_LOG(LogTemp,Display,TEXT("STUDIO_SHARED_SWARD_STATION field=%d station=%d frame=%llu x_m=%.9f y_m=%.9f actual_units=%u actual_roots=%u source_triangles=%u near_units_6m=%u near_roots_6m=%u staged=%d optical=0"),int32(Field),Station,GFrameCounter,LocalM.X,LocalM.Y,Units,Roots,Triangles,NearUnits,NearRoots,int32(S.Pending.Valid));
+    return true;
+}
+bool FStudioSharedSward::StripWitness(const AActor& Owner,UPrimitiveComponent& Surface,const HanamiMeadowStripDiagnostic::Strip& Strip,
+    const FVector2D& StationM,int32 Station,const FVector2D& Spawn,double SpawnYaw,uint64 Seed,
+    const A::CrownMetrics& Metrics,const TFunction<A::Site(double,double)>& Sample,
+    std::vector<HanamiMeadowStripDiagnostic::RootRecord> Roots,bool OrdinaryComplete)const{
+    namespace D=HanamiMeadowStripDiagnostic;namespace B=HanamiBroadField;namespace E=HanamiMeadowEcotone;
+    if(!State||State->Failed||State->Dirty||!State->FollowPlayer||!Strip.Valid||Station<0||Station>=5||!Surface.IsRegistered()||Surface.GetOwner()!=&Owner)return false;
+    const auto& S=*State;const FVector2D Forward(FMath::Cos(FMath::DegreesToRadians(SpawnYaw)),FMath::Sin(FMath::DegreesToRadians(SpawnYaw)));
+    // 64 fixed, half-square-metre grid points, grouped by actual signed tile;
+    // reuse the very same committed plan halo and root/clearance functions.
+    struct FSample{unsigned Bin,Sub;D::Point P;};TMap<FIntPoint,TArray<FSample>> Tiles;
+    for(unsigned I=0;I<D::Bins;++I)for(unsigned J=0;J<D::SamplesPerBin;++J){const auto P=D::Sample(Strip,I,J);Tiles.FindOrAdd(FIntPoint(int32(std::floor(P.X/A::TileM)),int32(std::floor(P.Y/A::TileM)))).Add(FSample{I,J,P});}
+    if(Tiles.Num()>6)return false;
+    std::array<unsigned,D::Bins> Known{},AtlasOpportunity{},BroadOpportunity{},Wet{},Shade{},PhysicalReject{},ClearanceReject{};
+    unsigned Rays=0,Unknown=0;
+    for(const auto& Pair:Tiles){
+        const FIntPoint Key=Pair.Key;std::vector<A::Placement> Plants,Crowns,Midstory;
+        bool Complete=true;
+        for(int DY=-1;DY<=1;++DY)for(int DX=-1;DX<=1;++DX){
+            const FIntPoint K=Key+FIntPoint(DX,DY);const auto* N=S.Near.Find(K);const auto* T=S.Trees.Find(K);
+            if(!N||!T){Complete=false;continue;}
+            Plants.insert(Plants.end(),N->begin(),N->end());
+            for(const auto& P:*T){Plants.push_back(P);if(A::Mature(P.Kind))Crowns.push_back(P);else if(P.Group==A::Assembly::Midstory)Midstory.push_back(P);}
+        }
+        G::Clearance Clear(Plants,Metrics);const auto* CenterPlan=S.Near.Find(Key);
+        for(const auto& V:Pair.Value){
+            const double X=V.P.X,Y=V.P.Y;const auto H=Sample(X,Y);double Contact=-1.;
+            if(H.Valid&&std::isfinite(H.HeightM)){
+                const FVector Floor=Owner.GetActorTransform().TransformPosition(FVector(X*100.,Y*100.,H.HeightM*100.));FHitResult Hit;
+                if(Surface.LineTraceComponent(Hit,Floor+FVector(0,0,200.),Floor-FVector(0,0,200.),FCollisionQueryParams::DefaultQueryParam)&&Hit.GetComponent()==&Surface){Contact=FVector::Dist(Floor,Hit.ImpactPoint);++Rays;}
+            }
+            const bool KnownPoint=Complete&&CenterPlan&&H.Valid&&Contact>=0.&&Contact<=1.5;
+            if(!KnownPoint){++Unknown;UE_LOG(LogTemp,Display,TEXT("STUDIO_MEADOW_STRIP_SAMPLE station=%d bin=%u sample=%u x_m=%.9f y_m=%.9f known=0 halo=%d valid=%d contact_cm=%.9f"),Station,V.Bin,V.Sub,X,Y,int32(Complete),int32(H.Valid),Contact);continue;}
+            ++Known[V.Bin];
+            const double Light=A::GroundLightAt(X,Y,H,Metrics,Crowns,Midstory),Patch=SwardPatch(X,Y,Seed);
+            const bool Dry=!H.Wet&&!H.Channel&&H.WaterDepthM<=.001,AtlasHabitat=G::Habitat(H,Light,Patch);
+            const bool CenterClear=SwardLane(X,Y,.004,Spawn,Forward)&&Clear.Blade(X,Y,.004),HeelClear=Clear.Root(X,Y,.004);
+            const bool Atlas=AtlasHabitat&&CenterClear;
+            bool Parent=false;
+            for(const auto& P:*CenterPlan)if(P.Kind==A::Role::Grass&&P.Group==A::Assembly::GroundMass&&P.GroundCanopyLight>=.60&&std::hypot(P.X-X,P.Y-Y)<E::ParentReachM){Parent=true;break;}
+            const double BroadScore=E::OpenOpportunity(H,Light,A::Region(X,Y,7.,Seed,0xbfa001ull));
+            const bool Broad=Metrics.HanamiBroadField&&Metrics.HanamiMeadowEcotone&&Metrics.HanamiMeadowIrregular&&Metrics.HanamiMeadowV9&&Metrics.CC0Production&&B::PilotTile(Key.X,Key.Y,Metrics.HanamiBroadFieldX,Metrics.HanamiBroadFieldY)&&Parent&&A::Safe(H,.40,1.4)&&BroadScore>=E::OpenMinimumOpportunity;
+            AtlasOpportunity[V.Bin]+=Atlas;BroadOpportunity[V.Bin]+=Broad;Wet[V.Bin]+=!Dry;Shade[V.Bin]+=Dry&&Light<G::MinLight;
+            PhysicalReject[V.Bin]+=Dry&&Light>=G::MinLight&&!AtlasHabitat;ClearanceReject[V.Bin]+=AtlasHabitat&&!CenterClear;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_MEADOW_STRIP_SAMPLE station=%d bin=%u sample=%u x_m=%.9f y_m=%.9f known=1 halo=1 valid=1 contact_cm=%.9f wet=%d channel=%d depth_m=%.9f slope=%.9f rock=%.9f moisture=%.9f exposure=%.9f canopy=%.9f crown_light=%.9f patch=%.9f map_active=%d map_grass=%.9f atlas_habitat=%d atlas_center_clear=%d atlas_heel_center_clear=%d atlas_discover_eligible=%d broad_opportunity=%.9f broad_parent=%d broad_center_eligible=%d full_blade_seat=0 optical=0"),
+                Station,V.Bin,V.Sub,X,Y,Contact,int32(H.Wet),int32(H.Channel),H.WaterDepthM,H.Slope,H.RockPotential,H.Moisture,H.Exposure,H.CanopyPotential,Light,Patch,int32(H.Biome.Active),H.Biome.Grass,int32(AtlasHabitat),int32(CenterClear),int32(HeelClear),int32(Atlas),BroadScore,int32(Parent),int32(Broad));
+        }
+    }
+    // Native HISM custom data, transforms, exact actual GPU rows and root
+    // physical rays were just verified by Witness in this same settled frame.
+    // Root positions from the committed accepted row only; never Pending.
+    for(const auto& C:S.Cells)if(C.Valid){
+        unsigned Count=0;
+        for(const auto& R:C.Accepted)if(D::Bin(Strip,{R.BottomX,R.BottomY})>=0){
+            Roots.push_back({C.Place.Id,C.Generation,R.Ordinal,std::uint32_t(D::Kind::AtlasBlade),C.Place.Variant,R.BottomX,R.BottomY,R.BottomZ,-1.,-1.});++Count;
+        }
+        if(Count)UE_LOG(LogTemp,Display,TEXT("STUDIO_MEADOW_STRIP_ATLAS_CELL station=%d id=%016llx generation=%u row=%u variant=%u strip_root_count=%u whole_row_accepted=%u raw_whole_source_alpha_m2=%.9f actual_committed_gpu_row=1 optical=0"),Station,C.Place.Id,C.Generation,C.Row,C.Place.Variant,Count,unsigned(C.Accepted.size()),G::Exact[C.Place.Variant].MaskedTopUnionM2);
+    }
+    std::sort(Roots.begin(),Roots.end(),[](const D::RootRecord& L,const D::RootRecord& R){return std::tie(L.Role,L.Id,L.Generation,L.Ordinal)<std::tie(R.Role,R.Id,R.Generation,R.Ordinal);});
+    std::array<D::BinStock,D::Bins> Stock{};if(!D::Summarize(Strip,Roots,Stock))return false;
+    const uint32 Header[3]={0x3153474du,1u,uint32(Roots.size())};TArray<uint8> Bytes;
+    Bytes.Append(reinterpret_cast<const uint8*>(Header),int32(sizeof(Header)));
+    if(!Roots.empty())Bytes.Append(reinterpret_cast<const uint8*>(Roots.data()),int32(Roots.size()*sizeof(D::RootRecord)));
+    const FString Name=FString::Printf(TEXT("StudioMeadowStrip_%02d.bin"),Station),File=FPaths::ProjectSavedDir()/Name;
+    if(IFileManager::Get().FileExists(*File)||!FFileHelper::SaveArrayToFile(Bytes,*File))return false;
+    TArray<uint8> Readback;if(!FFileHelper::LoadFileToArray(Readback,*File)||Readback!=Bytes)return false;
+    const FString SHA=FSHA1::HashBuffer(Readback.GetData(),Readback.Num()).ToString().ToLower();
+    const double Area=Strip.LengthM/(double(D::Bins)*double(D::SamplesPerBin));
+    for(unsigned I=0;I<D::Bins;++I){
+        const auto& R=Stock[I];UE_LOG(LogTemp,Display,TEXT("STUDIO_MEADOW_STRIP_BIN station=%d bin=%u known=%u samples=4 sample_area_m2=%.9f atlas_discover_eligible=%u broad_center_eligible=%u wet=%u shade=%u physical_reject=%u clearance_reject=%u ordinary_or_v9=%u broad=%u habitat_recovery=%u horizon=%u atlas_blades=%u raw_source_projection_known_sum_m2=%.9f raw_projection_unknown=%u native_aabb_envelope_known_sum_m2=%.9f envelope_unknown=%u root_centred_unclipped_sum=1 optical=0"),Station,I,Known[I],Area,AtlasOpportunity[I],BroadOpportunity[I],Wet[I],Shade[I],PhysicalReject[I],ClearanceReject[I],R.Counts[0],R.Counts[1],R.Counts[2],R.Counts[3],R.Counts[4],R.RawProjectionKnownSum,R.RawProjectionUnknown,R.EnvelopeKnownSum,R.EnvelopeUnknown);
+    }
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_MEADOW_STRIP_COMPLETE station=%d frame=%llu station_m=%.9f,%.9f start_m=%.9f,%.9f end_m=%.9f,%.9f length_m=%.9f width_m=1 bins=16 samples=64 ground_rays=%u unknown_samples=%u ordinary_complete=%d records=%u bytes=%d root_file=%s sha1=%s actual_committed=1 fixed_route=1 raster_frame_claim=0 optical=0 release=0"),Station,GFrameCounter,StationM.X,StationM.Y,Strip.Start.X,Strip.Start.Y,Strip.End.X,Strip.End.Y,Strip.LengthM,Rays,Unknown,int32(OrdinaryComplete),unsigned(Roots.size()),Readback.Num(),*Name,*SHA);
     return true;
 }
 void FStudioSharedSward::End(AActor& Owner){
