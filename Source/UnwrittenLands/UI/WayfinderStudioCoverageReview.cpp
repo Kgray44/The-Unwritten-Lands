@@ -600,6 +600,15 @@ static FORCENOINLINE bool StudioCloverPositiveSiteStep(AWayfinderHUD& HUD,AHoriz
 // Explicit no-inline is a code-size boundary, not warning suppression.
 namespace
 {
+// Instantiate one real non-inlined free dispatcher per distinct diagnostic
+// state machine. The closure is invoked immediately, never retained; references
+// and static state are the original HUD locals. This bounds MSVC function size
+// without disabling optimization or changing any diagnostic state transition.
+template<class StageBody>
+FORCENOINLINE bool StudioCoverageDispatch(const StageBody& Step)
+{
+    return Step();
+}
 struct FGeoFrameWitness{uint64 Frame,Previous;double WallMs,DeltaMs,CaptureAgeMs;uint32 GameActive,GameWait,RenderActive,RenderWait,RHI,Swap,Gpu;bool CapturePending;};
 FORCENOINLINE bool StudioCoverageSampleFrame(const TCHAR* Scene,double Now,bool GeoFrameWitnessScope,TArray<double>& Wall,TArray<double>& Gpu,TArray<double>& Game,uint64& PriorFrame,double& PriorWall,int32& Drop,TArray<FGeoFrameWitness>& GeoFrameWitness,uint64& GeoWideRequestFrame,double& GeoWideRequestWall)
 {
@@ -1000,6 +1009,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     const auto Grounded=[&](){const auto Read=Site->SampleEnvironment(Walker->GetActorLocation());return Walker->GetCharacterMovement()->IsMovingOnGround()&&Read.bValid&&!Read.Water.Valid;};
     if(WildwoodStudio::PveGapSurveyRequested())
     {
+        return StudioCoverageDispatch([&]() -> bool { // PveGap
         if(!WildwoodStudio::PveGapSurveyCommandScope())return Fail(TEXT("invalid isolated PVE gap survey scope"));
         static int32 SurveyStation=0;static bool SurveySeated=false;static double SurveyDeadline=0.;static FVector2D SurveyAnchor;static TArray<FVector2D> SurveyAvoid;
         if(SurveyStation>=4){UE_LOG(LogTemp,Display,TEXT("STUDIO_PVE_GAP_SURVEY PASS stations=4 checked=100 terrain_mutation=0 placement=0 collision_qualified=0 release=0"));FPlatformMisc::RequestExit(false);return false;}
@@ -1010,9 +1020,12 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         AIsland::FStudioCoveragePoint SurveyPoint;SurveyPoint.LocalM=SurveyAnchor;
         if(!Site->StudioCoverageArtWitness(SurveyPoint,*FString::Printf(TEXT("PveGapStation%d"),SurveyStation)))return Fail(TEXT("actual bounded gap survey failed"));
         ++SurveyStation;SurveySeated=false;ReviewAt=Now+.25;return true;
+    
+        });
     }
     if(FParse::Param(Args,TEXT("StudioShrub03OpticalWitness")))
     {
+        return StudioCoverageDispatch([&]() -> bool { // ShrubOptics
         // One real native variant per isolated process. Four separately pinned
         // executions, twelve committed images each; no ecological role or save.
         static int32 Variant=INDEX_NONE,Stage=0,Arm=0,Sample=0,Attempt=0,Committed=0,BearingAttempt=0;
@@ -1202,10 +1215,13 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             UE_LOG(LogTemp,Display,TEXT("STUDIO_SHRUB_OPTICAL_CAPTURE PASS variant=%d arms=4 samples=3 committed=12 restored=1 component_retired=1 persistent_write=0 optical_motion=0 release=0 buffer=%s"),Variant,BufferRequested?*ShrubBuffer:TEXT("Lit"));FPlatformMisc::RequestExit(false);return false;
         }
         return SFail(TEXT("invalid private shrub optical stage"));
+    
+        });
     }
 
     if(FParse::Param(Args,TEXT("StudioBermudaOpticalWitness")))
     {
+        return StudioCoverageDispatch([&]() -> bool { // BermudaOptics
         // Dedicated actual selected near-instance proof. No alternate camera,
         // no new terrain/grass roles, no persistent profile or weather edit.
         static int32 BStage=0,BArm=0,BSample=0,BAttempt=0;
@@ -1346,6 +1362,8 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_OPTICAL_RESTORE wind=%.6f,%.6f mpc_mps=%.6f,%.6f fov_option=%d persistent_write=0"),Site->WindVelocity.X,Site->WindVelocity.Y,Provider.R,Provider.G,BReturnFov);
             UE_LOG(LogTemp,Display,TEXT("STUDIO_BERMUDA_OPTICAL_CAPTURE PASS id=%016llx arms=4 samples=3 independent_roots=3 actual_shared_wind=1 fixed_camera=1 optical_motion=0 release=0"),BId);FPlatformMisc::RequestExit(false);return false;}
         return BFail(TEXT("unknown private optical stage"));
+    
+        });
     }
 
     // Private one-session mode sequence. Only the actual registered terrain's
@@ -1424,6 +1442,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     // post-commit movement is ordinary W input through the existing owner.
     if(WildwoodStudio::HanamiThe8FloorNative::Requested())
     {
+        return StudioCoverageDispatch([&]() -> bool { // The8Floor
         using namespace WildwoodStudio::HanamiThe8FloorNative;
         // Disposable, explicit diagnostic camera and native ground seats. The
         // real Hanami terrain, lighting, canopy and foliage remain untouched.
@@ -1537,9 +1556,12 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         RequestFrame=GFrameCounter;PreviousBytes=-1;FScreenshotRequest::RequestScreenshot(Pending,false,false);
         if(!FScreenshotRequest::IsScreenshotRequested())return Abort(TEXT("native screenshot request unavailable"));
         ReviewAt=Now+.5;return true;
+    
+        });
     }
     if(FParse::Param(Args,TEXT("StudioWaterClearFilmSightline")))
     {
+        return StudioCoverageDispatch([&]() -> bool { // WaterClearFilm
         using namespace WildwoodStudio::ClearFilmNativeSightline;
         static TArray<FView> Sightlines;static int32 SightIndex=0,SightStage=0;static double SightDeadline=0.;
         static TWeakObjectPtr<ACameraActor> SightCamera;static FString SightPending;static int64 SightBytes=-1;static uint64 SightRequest=0;
@@ -1591,12 +1613,15 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         SightRequest=GFrameCounter;SightBytes=-1;FScreenshotRequest::RequestScreenshot(SightPending,false,false);
         if(!FScreenshotRequest::IsScreenshotRequested())return HoldSight(TEXT("actual optical screenshot request refused"));
         ReviewAt=Now+.5;return true;
+    
+        });
     }
     if(WildwoodStudio::HanamiCloverSiteSurveyRequested()){
         if(!WildwoodStudio::HanamiCloverSiteSurveyScope()||MatchedMaterial||WeightDebug||GroundMacro||Temporal1600)return Fail(TEXT("invalid isolated clover site survey scope"));
         return StudioCloverPositiveSiteStep(*this,PC,Walker,Site,Now,Fail,GameKey,Grounded,DryCorridor);
     }
     if(WildwoodStudio::MappedWaveNative::Requested()){
+        return StudioCoverageDispatch([&]() -> bool { // MappedWave
         namespace WMapped=WildwoodStudio::MappedWaveNative;
         static int32 WaveStage=0,WaveShots=0,WaveBaseline=0;
         static double WaveDeadline=0.,WaveNext=0.,WaveEpoch=-1.;
@@ -1745,6 +1770,8 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             WaveShots,WaveRequestFrame,Server,WaveEpoch>=0.?Server-WaveEpoch:Spin-60.,int32(WaveStage==3),*WaveSelector,WaveEye.X,WaveEye.Y,WaveEye.Z,WaveAim.Pitch,WaveAim.Yaw,WaveAim.Roll,Px[0].X,Px[0].Y,Px[1].X,Px[1].Y,Px[2].X,Px[2].Y);
         FScreenshotRequest::RequestScreenshot(WavePending,false,false);if(!FScreenshotRequest::IsScreenshotRequested())return WaveHold(TEXT("mapped wave actual screenshot refused"));
         ++WaveShots;if(WaveStage==3)++WaveBaseline;WaveNext=Server+.2;return true;
+    
+        });
     }
     const auto PreviewGroupPhase=WildwoodStudio::HanamiPreview02GroupPhase();
     if(PreviewGroupPhase==WildwoodStudio::HanamiPreview02::GroupPhase::Long&&FParse::Param(Args,TEXT("StudioHanamiPreview02ColdStartWitness"))){
@@ -1779,6 +1806,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     }
     if(FParse::Param(Args,TEXT("StudioCanopyTransect")))
     {
+        return StudioCoverageDispatch([&]() -> bool { // CanopyTransect
         if(MatchedMaterial||WeightDebug||GroundMacro||Temporal1600||FParse::Param(Args,TEXT("StudioHydraulicWitness"))||FParse::Param(Args,TEXT("StudioHighlightContrastTrial"))||FParse::Param(Args,TEXT("StudioHighlightContrastWitness"))||
             !FParse::Param(Args,TEXT("WildwoodStudioProject"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||!FParse::Param(Args,TEXT("StudioSeatWitness"))||!FParse::Param(Args,TEXT("StudioCC0Production"))||FParse::Param(Args,TEXT("StudioGroundArtTrial"))||FParse::Param(Args,TEXT("StudioGroundArtVariations"))||!FPaths::IsSamePath(FPaths::GetPath(Dir),TEXT("D:/UnwrittenLands/Tests")))return false;
         static int32 TransectStage=0,TransectShot=0,TransectBoundaries=0,CandidateIndex=0,AdmissionRelocations=0;static uint64 TransectFrames=0;
@@ -1863,9 +1891,12 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             ++TransectShot;SuppressInput(false);if(PC->IsMoveInputIgnored())return Abort(TEXT("independent movement input suppression active"));GameKey(EKeys::W,true);InputHeld=true;TransectStage=3;Deadline=Now+25.;return true;
         }
         return Abort(TEXT("unexpected continuous canopy transect state"));
+    
+        });
     }
     if(GroundMacro)
     {
+        return StudioCoverageDispatch([&]() -> bool { // GroundMacro
         // Real stable IDs / physical coordinates from prior 8449 native readback.
         // No invented foliage, camera actor, wind or substitute target. The
         // ordinary coverage route remains unchanged when this flag is absent.
@@ -2335,6 +2366,8 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         }
         default:return MacroFail(TEXT("unexpected macro state"));
         }
+    
+        });
     }
     const auto LogLow=[&](const TCHAR* Scene,double Distance){
         const APlayerCameraManager* Camera=PC->PlayerCameraManager.Get();if(!Camera)return false;
@@ -2375,6 +2408,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         return true;
     };
     if(Region>=int32(UE_ARRAY_COUNT(Names))){
+        return StudioCoverageDispatch([&]() -> bool { // Hydraulic
         // The six original scope gates complete first. This additional shore
         // is independent evidence, not a replacement for geographic review.
         const auto LogHydraulicSeatRequest=[&](){
@@ -2578,6 +2612,8 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             UE_LOG(LogTemp,Display,TEXT("STUDIO_COVERAGE_LOCAL PASS regions=6 diagnostic_relocations=1 local_walks=6 close_ground=6"));FPlatformMisc::RequestExit(false);return false;}
         default:return Fail(TEXT("unexpected hydraulic shore state"));
         }
+    
+        });
     }
     const auto CameraPose=[&](){return PC->PlayerCameraManager?PC->PlayerCameraManager->GetCameraLocation():Walker->GetActorLocation();};
     const auto GetCVar=[](const TCHAR* Name){const auto* V=IConsoleManager::Get().FindConsoleVariable(Name);return V?V->GetInt():-999;};
@@ -2586,6 +2622,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             Names[Region],GetCVar(TEXT("r.RayTracing")),GetCVar(TEXT("r.RayTracing.Enable")),GetCVar(TEXT("r.Lumen.HardwareRayTracing")),
             GetCVar(TEXT("r.DynamicGlobalIlluminationMethod")),GetCVar(TEXT("r.Shadow.Virtual.Enable")),GetCVar(TEXT("r.VolumetricFog")),GetCVar(TEXT("r.EyeAdaptationQuality")));
     };
+    return StudioCoverageDispatch([&]() -> bool { // General
     switch(ReviewIndex)
     {
     case 0:
@@ -3185,6 +3222,7 @@ bool AWayfinderHUD::StudioCoverageStep(float)
     default:return Fail(TEXT("unexpected coverage state"));
     }
     return true;
+    });
 }
 #elif WITH_EDITOR
 bool AWayfinderHUD::StudioCoverageStep(float){return false;}
