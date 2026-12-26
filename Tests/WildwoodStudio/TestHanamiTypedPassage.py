@@ -6,7 +6,7 @@ class TypedPassage(unittest.TestCase):
   s=(R/"StudioHanamiPreview02Native.cpp").read_text()
   self.assertIn('!LushValue&&!PassageValue&&!WoodlandMapValue',s)
   self.assertIn('PassageRequested!=PassageNamed',s)
-  self.assertIn('!DisposableFailFast||!CompactInletProfile||!CompositeCalibrated',s)
+  self.assertIn('!DisposableFailFast||!LegacyCompactInletProfile||!CompositeCalibrated||TravelNamed||TravelGrass',s)
   self.assertIn('Passage-r01',s);self.assertIn('Passage-c01',s)
  def test_source_control(self):
   s=(R/"StudioWorld.cpp").read_text()
