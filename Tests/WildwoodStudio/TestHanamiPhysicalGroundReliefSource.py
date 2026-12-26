@@ -21,6 +21,6 @@ class SourceTests(unittest.TestCase):
         start=h.index('FString PhysicalGroundValue;')
         end=h.index('FString CloverValue;',start)
         q=h[start:end]
-        for x in ("HanamiAttendedPreviewRequested()","ReviewedV2Requested()","StudioLocalPreviewV1","!FApp::IsUnattended()","!CanonicalDiagnostic","MappedDiagnostic","HabitatMosaic","HanamiCloverPocketRequested()","-PhysicalGroundRelief-"):
+        for x in ("HanamiAttendedPreviewRequested()","ReviewedV2Requested()","StudioLocalPreviewV1","!FApp::IsUnattended()","!CanonicalDiagnostic","MappedDiagnostic","HabitatMosaic","HanamiCloverPocketRequested()","StudioHanamiMeadowEcotone","StudioHanamiOpenMeadowWalk","-PhysicalGroundRelief-"):
             self.assertIn(x,q)
 if __name__=="__main__":unittest.main()

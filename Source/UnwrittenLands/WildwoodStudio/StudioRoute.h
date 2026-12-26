@@ -230,7 +230,7 @@ inline bool ProjectEnabled(const UWorld* World)
            !FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Param(Args,TEXT("StudioHanamiWalk"))||
            !CanonicalDiagnostic||MappedDiagnostic||HabitatMosaic||HabitatDuff||HanamiCloverPocketRequested()||
            !FParse::Value(Args,TEXT("UserDir="),ReliefDir)||!FPaths::GetCleanFilename(ReliefDir).Contains(TEXT("-PhysicalGroundRelief-"),ESearchCase::CaseSensitive))return false;
-        for(const TCHAR* Flag:{TEXT("StudioHanamiThe8FloorWitness"),TEXT("StudioHanamiThe8CResearch"),TEXT("StudioHanamiSpringHabitatV8"),TEXT("StudioHanamiMeadowV9"),TEXT("StudioHanamiIndyAdultTrial"),TEXT("StudioHanamiGeographySurvey"),TEXT("StudioHanamiPetalGroundTrial"),TEXT("StudioYoungGrowthTrial"),TEXT("StudioHanamiAsyncLongWalk")})if(FParse::Param(Args,Flag))return false;
+        for(const TCHAR* Flag:{TEXT("StudioHanamiThe8FloorWitness"),TEXT("StudioHanamiThe8CResearch"),TEXT("StudioHanamiSpringHabitatV8"),TEXT("StudioHanamiMeadowV9"),TEXT("StudioHanamiMeadowIrregular"),TEXT("StudioHanamiMeadowEcotone"),TEXT("StudioHanamiOpenMeadowWalk"),TEXT("StudioHanamiNaturalPassageTrial"),TEXT("StudioHanamiIndyAdultTrial"),TEXT("StudioHanamiGeographySurvey"),TEXT("StudioHanamiPetalGroundTrial"),TEXT("StudioYoungGrowthTrial"),TEXT("StudioHanamiAsyncLongWalk")})if(FParse::Param(Args,Flag))return false;
 #else
         return false;
 #endif
