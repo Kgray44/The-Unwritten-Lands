@@ -343,19 +343,20 @@ void FStudioSharedSward::Advance(AActor& Owner,UPrimitiveComponent& Surface,cons
     TArray<FIntPoint> Work;for(int Y=-1;Y<=1;++Y)for(int X=-1;X<=1;++X)Work.Add(Focus+FIntPoint(X,Y));
     Work.Sort([&](const FIntPoint& L,const FIntPoint& R){const double DL=FVector2D::DistSquared(Walker,FVector2D((L.X+.5)*A::TileM,(L.Y+.5)*A::TileM)),DR=FVector2D::DistSquared(Walker,FVector2D((R.X+.5)*A::TileM,(R.Y+.5)*A::TileM));return DL!=DR?DL<DR:L.X!=R.X?L.X<R.X:L.Y<R.Y;});
     unsigned NoStock=0,IncompleteHalo=0,ReadyTiles=0,Cached=0,Filtered=0,Far=0,TileBudget=0,GlobalBudget=0;
-    G::Candidate NearestEligible;double NearestDistance=0.,NearestEntry=0.,MinimumEntryGap=0.;
+    G::Candidate NearestEligible;unsigned ReachBins[6]={};double NearestDistance=0.,NearestEntry=0.,MinimumEntryGap=0.;
     const bool ReachWitness=S.AttendedOwner04&&HanamiPreview04Smoke();
     // Independent actual world-space reach readback; no camera, no selection change.
     const auto ObserveReach=[&](const G::Candidate& P){
         if(!ReachWitness||!P.Id||P.Variant>=G::Exact.size())return;
         const double Distance=Follow::Distance(P,Walker.X,Walker.Y),Entry=G::EntryM(P.Id);
         if(!std::isfinite(Distance))return;
+        ++ReachBins[Distance<4.?0:Distance<8.?1:Distance<12.?2:Distance<16.?3:Distance<24.?4:5];
         if(!NearestEligible.Id){NearestEligible=P;NearestDistance=Distance;NearestEntry=Entry;MinimumEntryGap=Distance-Entry;return;}
         MinimumEntryGap=std::min(MinimumEntryGap,Distance-Entry);
         if(Distance<NearestDistance||(Distance==NearestDistance&&P.Id<NearestEligible.Id)){NearestEligible=P;NearestDistance=Distance;NearestEntry=Entry;}
     };
     const auto Status=[&](bool Selected){if(Now<S.NextStatus&&!Selected)return;
-        if(ReachWitness)UE_LOG(LogTemp,Display,TEXT("STUDIO_SHARED_SWARD_OWNER04_REACH walker_m=%.6f,%.6f observed_tiles=%u complete=%d nearest_id=%016llx nearest_m=%.6f,%.6f distance_m=%.6f entry_m=%.6f min_entry_gap_m=%.6f"),Walker.X,Walker.Y,ReadyTiles,int32(!Selected&&ReadyTiles==9),NearestEligible.Id,NearestEligible.X,NearestEligible.Y,NearestDistance,NearestEntry,MinimumEntryGap);
+        if(ReachWitness)UE_LOG(LogTemp,Display,TEXT("STUDIO_SHARED_SWARD_OWNER04_REACH walker_m=%.6f,%.6f observed_tiles=%u complete=%d nearest_id=%016llx nearest_m=%.6f,%.6f distance_m=%.6f entry_m=%.6f min_entry_gap_m=%.6f histogram_lt4_lt8_lt12_lt16_lt24_ge24=%u,%u,%u,%u,%u,%u"),Walker.X,Walker.Y,ReadyTiles,int32(!Selected&&ReadyTiles==9),NearestEligible.Id,NearestEligible.X,NearestEligible.Y,NearestDistance,NearestEntry,MinimumEntryGap,ReachBins[0],ReachBins[1],ReachBins[2],ReachBins[3],ReachBins[4],ReachBins[5]);
         S.NextStatus=Now+2.;UE_LOG(LogTemp,Display,TEXT("STUDIO_SHARED_SWARD_DISCOVERY_STATUS focus=%d,%d near=%d trees=%d stock=%u broad_triangles=%u residual_triangles=%u no_stock=%u incomplete_halo=%u ready_tiles=%u cached_candidates=%u already_tried_or_resident=%u out_of_range=%u tile_budget=%u global_budget=%u selected=%d"),Focus.X,Focus.Y,S.Near.Num(),S.Trees.Num(),unsigned(ActualBroad.size()),ActualTriangles,G::Residual(ActualTriangles).SourceTriangles,NoStock,IncompleteHalo,ReadyTiles,Cached,Filtered,Far,TileBudget,GlobalBudget,int32(Selected));};
     for(const FIntPoint Key:Work){
         if(!ActualBroad.count({Key.X,Key.Y})){++NoStock;continue;}
