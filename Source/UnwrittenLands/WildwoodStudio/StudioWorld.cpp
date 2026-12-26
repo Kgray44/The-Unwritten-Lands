@@ -603,7 +603,7 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
         auto* Terrain=Cast<UPrimitiveComponent>(&Parent);if(!Terrain){Failed.Add(Key);return false;}
         std::vector<Placement> Crowns,Midstory;
         for(const auto& P:Plan.Items){if(Mature(P.Kind))Crowns.push_back(P);else if(P.Group==Assembly::Midstory)Midstory.push_back(P);}
-        const auto Light=[&](double X,double Y,const Site& H){return GroundLightAt(X,Y,H,Run.Crowns,Crowns,Midstory);};
+        const auto Light=[&](double X,double Y,const ForestArt::Site& H){return GroundLightAt(X,Y,H,Run.Crowns,Crowns,Midstory);};
         const auto Clear=[&](const Placement& P,const BrackenNear::Form&){return ClearStudioArt(Run,P);};
         const auto Support=[&](const BrackenNear::Proposal& Q,const BrackenNear::Form&){const auto* S=BrackenNearNative::Find(Q.SourceVariant);FTransform Pose;double Delta=0.;return S&&BrackenNearNative::PoseAndSupport(*Terrain,Parent.GetComponentTransform(),Q,*S,Pose,Delta);};
         BrackenRows=BrackenNear::Plan(Plan,BrackenNearNative::Forms(),Sample,Light,Clear,Support);
