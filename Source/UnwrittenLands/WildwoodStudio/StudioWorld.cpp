@@ -293,8 +293,9 @@ bool BeginBiomePopulation(FWildwoodStudioRun& Run,const UWorld* World,const Wild
         }else{
             Walk=Unwritten::Hanami::Discover(Spec,Sample);Data=Unwritten::Hanami::AuthorRecipe(Spec,Walk);
         }
-        if(!Data||!Run.Biome.Begin(*Data,Spec,HanamiNative?Unwritten::Hanami::YoshinoLineage:0u,HanamiNative&&(WildwoodStudio::HanamiMappedV4Requested()||WildwoodStudio::HanamiMappedV5Requested()||WildwoodStudio::HanamiMappedV6Requested()||WildwoodStudio::HanamiMappedV7Requested()))){UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_SOURCE_HOLD no compatible source-terrain stream approach and grove"));return false;}
+        if(!Data||!Run.Biome.Begin(*Data,Spec,HanamiNative?Unwritten::Hanami::YoshinoLineage:0u,HanamiNative&&(WildwoodStudio::HanamiMappedV4Requested()||WildwoodStudio::HanamiMappedV5Requested()||WildwoodStudio::HanamiMappedV6Requested()||WildwoodStudio::HanamiMappedV7Requested()),WildwoodStudio::HanamiPreview02WoodlandMapArm()==2)){UE_LOG(LogTemp,Error,TEXT("STUDIO_HANAMI_SOURCE_HOLD no compatible source-terrain stream approach and grove"));return false;}
         Run.PopulationSeed=Run.Biome.Seed(Spec.Seed);
+        if(WildwoodStudio::HanamiPreview02WoodlandMapArm())UE_LOG(LogTemp,Display,TEXT("STUDIO_WOODLAND_MAP source_arm=%d expanded=%d map_fingerprint=%016llx population_seed=%016llx independent_population_identity=1 physical_terrain_unmodified=1 protected_field_cherry_ecology=1 release=0"),WildwoodStudio::HanamiPreview02WoodlandMapArm(),int32(Run.Biome.ExpandedWoodland()),static_cast<unsigned long long>(Run.Biome.Fingerprint()),static_cast<unsigned long long>(Run.PopulationSeed));
         if(HanamiNative){
             const bool PassageRequested=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiNaturalPassageTrial"));
             if(PassageRequested){
@@ -814,6 +815,13 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
         UE_LOG(LogTemp,Display,TEXT("STUDIO_BIOME_TILE fingerprint=%016llx tile=%d,%d canopy=%d proposed=%d unbound_mature=%.6f unbound_signature=%.6f actual_instances=%u id_digest=%016llx seat_cm=%.6f"),
             static_cast<uint64>(Run.Biome.Fingerprint()),Key.X,Key.Y,int32(Canopy),int32(Proposal.Biome.Active),
             WildwoodStudio::BiomePopulation::Frozen::UnboundMatureShare(Proposal),Proposal.Biome.SignatureUnbound,Tile->Instances,static_cast<uint64>(Tile->IdDigest),MaxSeat);
+        if(Canopy&&WildwoodStudio::HanamiPreview02WoodlandMapArm()){
+            using namespace WildwoodStudio::ForestArt;unsigned Planned=0,Registered=0,Spruce=0,Aspen=0,Yoshino=0,LargeSpruce=0,LargeAspen=0;
+            for(const auto& P:Plan.Items)if(Mature(P.Kind)){++Planned;bool Exact=false;for(const auto& A:Tile->SeatedItems)if(A.Id==P.Id&&A.Kind==P.Kind&&A.Variant==P.Variant&&A.Component.IsValid()&&A.Component->IsRegistered()&&A.PhysicalCollider.IsValid()&&A.PhysicalCollider->IsRegistered()){Exact=true;break;}if(!Exact){WildwoodStudio::ForestArt::RetireTile(Owner,*Tile);Failed.Add(Key);return false;}}
+            for(const auto& A:Tile->SeatedItems)if(Mature(A.Kind)){++Registered;Spruce+=A.Kind==Role::Spruce;Aspen+=A.Kind==Role::Aspen;Yoshino+=A.Kind==Role::Yoshino;LargeSpruce+=A.Kind==Role::Spruce&&A.Variant<2;LargeAspen+=A.Kind==Role::Aspen&&A.Variant<2;}
+            if(Registered!=Planned){WildwoodStudio::ForestArt::RetireTile(Owner,*Tile);Failed.Add(Key);return false;}
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_WOODLAND_MAP_TILE arm=%d tile=%d,%d strength=%.6f density=%.6f closure=%.6f bound=%.6f grass=%.6f fern=%.6f planned_mature=%u registered_mature=%u spruce=%u aspen=%u yoshino=%u large_spruce=%u large_aspen=%u actual_id_source_query=1 release=0"),WildwoodStudio::HanamiPreview02WoodlandMapArm(),Key.X,Key.Y,Proposal.Biome.WoodlandMapStrength,Proposal.Biome.Density,Proposal.Biome.Closure,Proposal.Biome.Conifer+Proposal.Biome.Pioneer+Proposal.Biome.YoshinoShare,Proposal.Biome.Grass,Proposal.Biome.Fern,Planned,Registered,Spruce,Aspen,Yoshino,LargeSpruce,LargeAspen);
+        }
     }
 
     if(!Canopy){
@@ -1096,6 +1104,7 @@ bool AIsland::BuildStudio()
         Run.Crowns.HanamiMeadowEcotone=WildwoodStudio::HanamiPreview02Scope()||WildwoodStudio::HanamiMeadowEcotoneScope();
         Run.Crowns.HanamiBroadField=WildwoodStudio::HanamiBroadFieldEnabled();
         Run.Crowns.HanamiGroundGuildRecovery=WildwoodStudio::HanamiPreview02Has(WildwoodStudio::HanamiPreview02::GroundGuildRecovery);
+        Run.Crowns.HanamiWoodlandExpansion=WildwoodStudio::HanamiPreview02WoodlandMapArm()==2;
         Run.Crowns.HanamiCoherentGeology=WildwoodStudio::HanamiPreview02RichVisual()||(WildwoodStudio::HanamiPreview02Scope()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02CoherentGeology")));
         if(Run.Crowns.HanamiCoherentGeology){
             if(!Run.Crowns.SpatialLayers||!Run.Crowns.GeologicalLayers||!Run.Crowns.Scan(WildwoodStudio::ForestArt::Role::Cliff,0)||!Run.Crowns.Scan(WildwoodStudio::ForestArt::Role::Stone,0))return false;

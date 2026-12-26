@@ -43,7 +43,7 @@ struct BiomeTargets
 {
     bool Active=false;
     double Conifer=0.,Hardwood=0.,Pioneer=0.,Wetwood=0.,Density=0.,Closure=0.,Age=0.;
-    double Shrub=0.,Grass=0.,Fern=0.,Moss=0.,Litter=0.,Deadwood=0.,SignatureUnbound=0.,YoshinoShare=0.,Flower=-1.,SignatureCore=0.,SignatureGroveIntent=0.,SignatureDistrictInterior=0.,HanamiFloor=0.; // negative = legacy map grammar; non-negative = explicit floral habitat
+    double Shrub=0.,Grass=0.,Fern=0.,Moss=0.,Litter=0.,Deadwood=0.,SignatureUnbound=0.,YoshinoShare=0.,Flower=-1.,SignatureCore=0.,SignatureGroveIntent=0.,SignatureDistrictInterior=0.,HanamiFloor=0.,WoodlandMapStrength=0.; // negative = legacy map grammar; non-negative = explicit floral habitat
 };
 struct Site
 {
@@ -112,6 +112,7 @@ struct CrownMetrics
     bool HanamiMeadowEcotone=false; // private successor of irregular meadow only
     bool HorizonCaptureHalo=false; // reads already-planned mature/midstory halo only for selected canopy chunks
     bool HanamiLushGuild=false;
+    bool HanamiWoodlandExpansion=false;
     bool HanamiGroundGuildRecovery=false;std::array<std::array<unsigned,17>,unsigned(Role::Count)> HabitatRecoveryLod0{};
     bool HanamiBroadField=false;double HanamiBroadFieldX=0.,HanamiBroadFieldY=0.; // bounded 3x3 native meadow pilot
     bool HanamiMeadowIrregular=false; // separate irregular V9 only, never ordinary
@@ -1361,8 +1362,8 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
         const double mappedBroad=s.Biome.Active?pioneer/admittedSpecies:broad;
         const double Choice=Unit(k^0x4ull);
         const Role role=cherry>0.&&Choice>=mappedBroad&&Choice<mappedBroad+cherry/admittedSpecies?Role::Yoshino:Choice<mappedBroad?Role::Aspen:Role::Spruce;
-        const double factor=Unit(k^0x5ull)>.95?1.12+.24*Unit(k^0x6ull):.90+.18*Unit(k^0x7ull);
-        Placement p{Mix(k),k,Assembly::Canopy,role,role==Role::Yoshino?0u:CrownVariant(role,k,s,factor,metrics),x,y,0.,0.,0.,1.,2.*Pi*Unit(k^0x8ull),role==Role::Yoshino?1.:factor,0.,.60,.035,Contact::Trunk};
+        const double factor=s.Biome.WoodlandMapStrength>.45?1.:(Unit(k^0x5ull)>.95?1.12+.24*Unit(k^0x6ull):.90+.18*Unit(k^0x7ull));
+        Placement p{Mix(k),k,Assembly::Canopy,role,role==Role::Yoshino?0u:(s.Biome.WoodlandMapStrength>.45?2u:CrownVariant(role,k,s,factor,metrics)),x,y,0.,0.,0.,1.,2.*Pi*Unit(k^0x8ull),role==Role::Yoshino?1.:factor,0.,.60,.035,Contact::Trunk};
         if(role==Role::Yoshino){
             // V5 physically suitable signature cells are allocated separately
             // below, so the same local species mass is not placed twice.
@@ -1475,6 +1476,20 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
     if(layered){
         const auto all=crowns;
         std::erase_if(crowns,[&](const Placement&p){for(const auto& other:all)if(other.Id<p.Id&&(PhysicalConflict(p,other)||(p.Kind==Role::Yoshino&&other.Kind==Role::Yoshino&&std::hypot(p.X-other.X,p.Y-other.Y)<7.5)))return true;return false;});
+    }
+    // New woodland map only: reserve native-scale large A/B silhouettes in
+    // genuinely roomy older stands. Compare the immutable neighbor maximum
+    // source envelopes; simultaneous upgrades cannot manufacture spacing.
+    if(layered&&metrics->HanamiWoodlandExpansion&&metrics->Valid())for(auto& C:crowns){
+      if((C.Kind!=Role::Spruce&&C.Kind!=Role::Aspen)||C.Scale!=1.)continue;
+      const auto H=sample(C.X,C.Y);if(H.Biome.WoodlandMapStrength<.55||H.Biome.Age<.62)continue;
+      const unsigned Preferred=Unit(C.Id^UINT64_C(0x574f4f4443524f57))<.62?0u:1u;const auto* Large=metrics->Scan(C.Kind,Preferred);if(!Large)continue;
+      const double Width=std::max(Large->WidthM,Large->DepthM);bool Room=true;
+      for(const auto& Other:crowns){if(Other.Id==C.Id)continue;const double DX=C.X-Other.X,DY=C.Y-Other.Y;if(std::abs(DX)>18.||std::abs(DY)>18.)continue;double Neighbor=0.;
+        if(Other.Kind==Role::Spruce||Other.Kind==Role::Aspen){for(unsigned V=0;V<3;++V)if(const auto* D=metrics->Scan(Other.Kind,V))Neighbor=std::max(Neighbor,std::max(D->WidthM,D->DepthM)*Other.Scale);}
+        else if(const auto* D=metrics->Scan(Other.Kind,Other.Variant))Neighbor=std::max(D->WidthM,D->DepthM)*Other.Scale;
+        if(Neighbor<=0.||std::hypot(DX,DY)<.45*(Width+Neighbor)){Room=false;break;}
+      }if(Room)C.Variant=Preferred;
     }
     for(const auto& c:crowns)if(Owns(c,tx,ty)&&plan.Items.size()<(layered?20u:CanopyBudget))plan.Items.push_back(c);
     // Stable midstory scaffold belongs to BOTH the distant silhouette and
