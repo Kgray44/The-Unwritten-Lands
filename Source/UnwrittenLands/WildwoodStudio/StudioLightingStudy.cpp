@@ -389,6 +389,10 @@ struct FPhotometricLease {
     TWeakObjectPtr<USkyAtmosphereComponent> Atmosphere;int32 Arm=0;
     float OriginalBase=0.f,OriginalActual=0.f,OriginalKelvin=0.f,OriginalActualKelvin=0.f;bool Solar=false;
     float OriginalCacheEV=0.f;bool OwnsCache=false,Owner04Live=false;
+    bool Art=false,ArtInjectionOwned=false;int32 ArtInjectionPrior=0;
+    float ArtPhasePrior=0.f,ArtSunScatterPrior=0.f,ArtMieScatterPrior=0.f,ArtMieAbsorbPrior=0.f;
+    ECastRayTracedShadow::Type ArtRayPrior=ECastRayTracedShadow::UseProjectSetting;
+
 };
 FPhotometricLease PhotometricLease;
 // UE5.9 PostProcessEyeAdaptation.cpp: fixed cached radiance offset, not eye EV.
@@ -403,8 +407,25 @@ TAtomic<bool> PhotometricCacheActive(false);
 // An optional renderer RGB blackbody approximation to the top-of-atmosphere source,
 // not a spectral atmosphere measurement or a gameplay white-balance override.
 constexpr float NominalSolarKelvin=5772.f;
-bool RichSolarSpectrum(int32 Arm){return Arm==2&&HanamiPreview02RichVisual()&&(HanamiPreview02CompositeSpectrumArm()==2||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02SolarSpectrum")));}
+bool RichSolarSpectrum(int32 Arm){return Arm==2&&HanamiPreview02RichVisual()&&(HanamiPreview02ArtOverhaul()||HanamiPreview02CompositeSpectrumArm()==2||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02SolarSpectrum")));}
 
+// A coherent, explicitly authored clear-day optical candidate, not measured
+// local aerosol or an arbitrary color grade. Keep actual sky/atmosphere,
+// original Lumen indirect multipliers, extinction and live weather owners.
+constexpr float ArtFogPhase=.65f,ArtDirectionalVolume=1.5f,ArtAerosolFactor=.70f;
+constexpr TCHAR ArtRayFogCVar[]=TEXT("r.VolumetricFog.InjectRaytracedLights");
+bool ArtTransportOwned(const UDirectionalLightComponent* Sun,const UExponentialHeightFogComponent* Fog,const USkyAtmosphereComponent* Atm)
+{
+    return Sun&&Fog&&Atm&&FMath::IsNearlyEqual(Fog->VolumetricFogScatteringDistribution,ArtFogPhase)&&
+        FMath::IsNearlyEqual(Sun->VolumetricScatteringIntensity,ArtDirectionalVolume)&&
+        FMath::IsNearlyEqual(Atm->MieScatteringScale,PhotometricLease.ArtMieScatterPrior*ArtAerosolFactor,1.e-8f)&&
+        FMath::IsNearlyEqual(Atm->MieAbsorptionScale,PhotometricLease.ArtMieAbsorbPrior*ArtAerosolFactor,1.e-8f)&&
+        Sun->GetCastRaytracedShadow()==ECastRayTracedShadow::Enabled&&CVar(ArtRayFogCVar)==1.f&&
+        CVar(TEXT("r.RayTracing"))==1.f&&CVar(TEXT("r.RayTracing.Enable"))==1.f&&CVar(TEXT("r.Lumen.HardwareRayTracing"))==1.f&&
+        CVar(TEXT("r.DynamicGlobalIlluminationMethod"))==1.f&&CVar(TEXT("r.Shadow.Virtual.Enable"))==1.f&&
+        FMath::IsNearlyEqual(Fog->FogDensity,.0096f,.000001f)&&FMath::IsNearlyEqual(Fog->VolumetricFogExtinctionScale,1.f)&&
+        FMath::IsNearlyEqual(Sun->IndirectLightingIntensity,1.f);
+}
 bool ReadPhotometric(const USkyAtmosphereComponent* Atmosphere,const UDirectionalLightComponent* Sun,const USkyLightComponent* Sky,const TCHAR* Stage,int32 Arm){
     if(!Atmosphere||!Sun||!Sky||!Atmosphere->IsRegistered()||!Sun->IsRegistered()||!Sky->IsRegistered()||
        !Sky->IsRealTimeCaptureEnabled()||Sky->SourceType!=SLS_CapturedScene||!Sun->IsUsedAsAtmosphereSunLight()||Sun->GetAtmosphereSunLightIndex()!=0||
@@ -500,6 +521,24 @@ bool FStudioReferenceKey::Begin(UWorld& World,UDirectionalLightComponent* Sun,US
             FlushRenderingCommands();PhotometricCacheActive.Store(!Owner04Live||HanamiPreview04Smoke());
             UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_CACHED_LIGHTING_LEASE stage=admitted arm=2 prior_ev=%.6f actual_ev=%.6f safe_min=-4 safe_max=16 physical_cache_scale_only=1 eye_policy_unchanged=1 release=0"),PhotometricLease.OriginalCacheEV,Cache->GetFloat());
             B.Intensity=PhotometricSolarSourceLux;Sun->SetIntensity(B.Intensity);if(PhotometricLease.Solar){B.Kelvin=NominalSolarKelvin;Sun->SetTemperature(B.Kelvin);}
+        }
+        if(HanamiPreview02ArtOverhaul()){
+            if(Owner04Live||PhotometricArm!=2||!Atm||!Sun->CastShadows||!Sun->CastDynamicShadows||!Sun->bCastVolumetricShadow||
+               CVar(TEXT("r.RayTracing.Shadows.Supported"))!=1.f||CVar(TEXT("r.RayTracing"))!=1.f||CVar(TEXT("r.RayTracing.Enable"))!=1.f||CVar(TEXT("r.Lumen.HardwareRayTracing"))!=1.f||
+               !FMath::IsFinite(Atm->MieScatteringScale)||Atm->MieScatteringScale<=0.f||!FMath::IsFinite(Atm->MieAbsorptionScale)||Atm->MieAbsorptionScale<0.f){End(B);return false;}
+            auto* Inject=IConsoleManager::Get().FindConsoleVariable(ArtRayFogCVar);
+            if(!Inject||(Inject->GetInt()!=0&&Inject->GetInt()!=1)){End(B);return false;}
+            PhotometricLease.Art=true;PhotometricLease.ArtPhasePrior=Fog->VolumetricFogScatteringDistribution;
+            PhotometricLease.ArtSunScatterPrior=Sun->VolumetricScatteringIntensity;PhotometricLease.ArtMieScatterPrior=Atm->MieScatteringScale;
+            PhotometricLease.ArtMieAbsorbPrior=Atm->MieAbsorptionScale;PhotometricLease.ArtRayPrior=Sun->GetCastRaytracedShadow();
+            PhotometricLease.ArtInjectionPrior=Inject->GetInt();PhotometricLease.ArtInjectionOwned=true;
+            Inject->SetWithCurrentPriority(1);
+            Fog->SetVolumetricFogScatteringDistribution(ArtFogPhase);Sun->SetVolumetricScatteringIntensity(ArtDirectionalVolume);
+            Atm->SetMieScatteringScale(PhotometricLease.ArtMieScatterPrior*ArtAerosolFactor);
+            Atm->SetMieAbsorptionScale(PhotometricLease.ArtMieAbsorbPrior*ArtAerosolFactor);
+            Sun->SetCastRaytracedShadows(ECastRayTracedShadow::Enabled);
+            if(!ArtTransportOwned(Sun,Fog,Atm)){End(B);return false;}
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_ART_TRANSPORT admission=1 source_lux=%.6f nominal_solar_kelvin=%.2f fog_phase=%.6f directional_volume=%.6f clear_aerosol_factor=%.6f fog_extinction=%.6f real_sky=1 hwgi=1 ray_sun=1 injection=1 cache_ev=8 authored_art_response=1 measured_atmosphere=0 actual_gpu_path_pending=1 release=0"),Sun->Intensity,Sun->Temperature,Fog->VolumetricFogScatteringDistribution,Sun->VolumetricScatteringIntensity,ArtAerosolFactor,Fog->VolumetricFogExtinctionScale);
         }
         // Same captured SkyAtmosphere, Lumen transport, material parameters and native eye.
         // The existing Sunset owner continues to apply the actual rain/angle/temperature.
@@ -675,6 +714,9 @@ void FStudioReferenceKey::Read(const AActor& Owner,const FString& Stage)const
         int32(Fog->bEnableVolumetricFog),Fog->VolumetricFogDistance);
 #if WITH_EDITOR && UE_BUILD_DEVELOPMENT
     if(PhotometricLease.Owner==this&&!PhotometricLease.Owner04Live&&PhotometricLease.World.Get()==Owner.GetWorld()){
+        if(PhotometricLease.Art){
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_ART_TRANSPORT_STAGE stage=%s owned=%d actual_gpu_path_pending=1 release=0"),*Stage,int32(ArtTransportOwned(SunOwner.Get(),FogOwner.Get(),PhotometricLease.Atmosphere.Get())));
+        }
         if(PhotometricLease.OwnsCache){const float CacheEV=CVar(PhotometricCacheCVar);UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_CACHED_LIGHTING_STAGE stage=%s actual_ev=%.6f owned=%d release=0"),*Stage,CacheEV,int32(FMath::IsNearlyEqual(CacheEV,PhotometricCachedLightingEV,.0001f)));}
 
         if(!ReadPhotometric(PhotometricLease.Atmosphere.Get(),Sun,Sky,*Stage,PhotometricLease.Arm))
@@ -753,6 +795,20 @@ void FStudioReferenceKey::End(FStudioLightBaseline B)
         const bool Owned=FMath::IsNearlyEqual(B.Intensity,Expected)&&(!PhotometricLease.Solar||FMath::IsNearlyEqual(B.Kelvin,NominalSolarKelvin));
         if(Owned&&PhotometricLease.Arm==2){B.Intensity=PhotometricLease.OriginalBase;if(PhotometricLease.Solar)B.Kelvin=PhotometricLease.OriginalKelvin;if(Sun&&Sun->GetWorld()==PhotometricLease.World.Get()){Sun->SetIntensity(PhotometricLease.OriginalActual);if(PhotometricLease.Solar)Sun->SetTemperature(PhotometricLease.OriginalActualKelvin);}}
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_PHOTOMETRIC_RELEASE arm=%d owned=%d original_base_restored=%d original_kelvin_restored=%d release=0"),PhotometricLease.Arm,int32(Owned),int32(FMath::IsNearlyEqual(B.Intensity,PhotometricLease.OriginalBase)),int32(FMath::IsNearlyEqual(B.Kelvin,PhotometricLease.OriginalKelvin)));
+        if(PhotometricLease.Art){
+            auto* Fog=FogOwner.Get();auto* Atm=PhotometricLease.Atmosphere.Get();auto* Inject=IConsoleManager::Get().FindConsoleVariable(ArtRayFogCVar);
+            const bool ArtOwned=ArtTransportOwned(Sun,Fog,Atm);
+            if(Fog&&FMath::IsNearlyEqual(Fog->VolumetricFogScatteringDistribution,ArtFogPhase))Fog->SetVolumetricFogScatteringDistribution(PhotometricLease.ArtPhasePrior);
+            if(Sun&&FMath::IsNearlyEqual(Sun->VolumetricScatteringIntensity,ArtDirectionalVolume))Sun->SetVolumetricScatteringIntensity(PhotometricLease.ArtSunScatterPrior);
+            if(Atm&&FMath::IsNearlyEqual(Atm->MieScatteringScale,PhotometricLease.ArtMieScatterPrior*ArtAerosolFactor,1.e-8f))Atm->SetMieScatteringScale(PhotometricLease.ArtMieScatterPrior);
+            if(Atm&&FMath::IsNearlyEqual(Atm->MieAbsorptionScale,PhotometricLease.ArtMieAbsorbPrior*ArtAerosolFactor,1.e-8f))Atm->SetMieAbsorptionScale(PhotometricLease.ArtMieAbsorbPrior);
+            if(Sun&&Sun->GetCastRaytracedShadow()==ECastRayTracedShadow::Enabled)Sun->SetCastRaytracedShadows(PhotometricLease.ArtRayPrior);
+            if(PhotometricLease.ArtInjectionOwned&&Inject&&Inject->GetInt()==1)Inject->SetWithCurrentPriority(PhotometricLease.ArtInjectionPrior);
+            const bool Restored=Fog&&Sun&&Atm&&Inject&&FMath::IsNearlyEqual(Fog->VolumetricFogScatteringDistribution,PhotometricLease.ArtPhasePrior)&&
+                FMath::IsNearlyEqual(Sun->VolumetricScatteringIntensity,PhotometricLease.ArtSunScatterPrior)&&FMath::IsNearlyEqual(Atm->MieScatteringScale,PhotometricLease.ArtMieScatterPrior,1.e-8f)&&
+                FMath::IsNearlyEqual(Atm->MieAbsorptionScale,PhotometricLease.ArtMieAbsorbPrior,1.e-8f)&&Sun->GetCastRaytracedShadow()==PhotometricLease.ArtRayPrior&&Inject->GetInt()==PhotometricLease.ArtInjectionPrior;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_ART_TRANSPORT_RELEASE owned=%d restored=%d release=0"),int32(ArtOwned),int32(Restored));
+        }
         if(PhotometricLease.OwnsCache){
             PhotometricCacheActive.Store(false);
             auto* Cache=IConsoleManager::Get().FindConsoleVariable(PhotometricCacheCVar);
