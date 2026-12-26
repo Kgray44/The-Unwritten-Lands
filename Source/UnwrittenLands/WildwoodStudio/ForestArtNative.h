@@ -10,6 +10,7 @@ class UPrimitiveComponent;
 class UWorld;
 class UTransformProviderData;
 class USkeletalMesh;
+class UStaticMesh;
 class UInstancedSkinnedMeshComponent;
 namespace WildwoodStudio::ForestArt
 {
@@ -82,6 +83,10 @@ struct FStudioWindModeLease
     FStudioWindModeLease& operator=(const FStudioWindModeLease&)=delete;
     bool Begin(UWorld& World);
     bool AdmitAsset(USkeletalMesh& Mesh,FString& Error);
+    // Exact diagnostic-selected static scans already admitted in the world palette.
+    // Retain only the measured proof sources until this same world is retired.
+    bool RetainValidatedStaticScan(UStaticMesh& Mesh,Role Kind,unsigned VariantIndex,FString& Error);
+    UStaticMesh* FindValidatedStaticScan(UWorld& World,Role Kind,unsigned VariantIndex) const;
     UTransformProviderData* ProviderFor(UWorld& World,const USkeletalMesh& Mesh) const;
     bool ApplyLeafTint(UWorld& World,const USkeletalMesh& Mesh,UInstancedSkinnedMeshComponent& Batch,FString& Error);
     void End();
@@ -95,6 +100,7 @@ private:
     // Shared per-species diagnostic MIDs; lifetime matches the world assembly
     // owner and all registered tiles, never per-tree/per-tile creation.
     TMap<int32,TStrongObjectPtr<UObject>> LeafTintMaterials;
+    TMap<uint32,TStrongObjectPtr<UObject>> ValidatedStaticScans;
     WildwoodStudio::WindBudget::Cost Budget;
 };
 }
