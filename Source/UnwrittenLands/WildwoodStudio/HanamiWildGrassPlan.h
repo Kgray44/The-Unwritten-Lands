@@ -36,7 +36,7 @@ inline unsigned RebalancedNearLimit(unsigned Existing,unsigned Deficit){
 }
 
 struct Seat {G::Seat Pose;unsigned SourceIndex=0;};
-struct Plan{std::vector<Seat> Seats;Budget Cost;unsigned Considered=0,HabitatRejected=0,Obstacles=0,FitRejected=0,SpacingRejected=0,BudgetRejected=0,EligibleCells=0;double SourceProjection=0.,EligibleM2=0.;unsigned DenseAnchors=0,DenseUnits=0;double DenseProjection=0.;unsigned OpenAreaEligibleCells=0,OpenAreaAddedUnits=0,LowUnits=0,TallAccentUnits=0;double LowProjection=0.,TallAccentProjection=0.;double OpenAreaGoalM2=0.,OpenAreaAddedProjection=0.;std::array<double,256> OpenAreaCellGoals{};};
+struct Plan{std::vector<Seat> Seats;Budget Cost;unsigned Considered=0,HabitatRejected=0,Obstacles=0,FitRejected=0,SpacingRejected=0,BudgetRejected=0,EligibleCells=0;double SourceProjection=0.,EligibleM2=0.;unsigned DenseAnchors=0,DenseUnits=0;double DenseProjection=0.;unsigned OpenAreaEligibleCells=0,OpenAreaAddedUnits=0,LowUnits=0,TallAccentUnits=0;double LowProjection=0.,TallAccentProjection=0.;unsigned TallOpenRequests=0,TallOpenAccepted=0,TallOpenLowFallback=0;double TallOpenProjection=0.;double OpenAreaGoalM2=0.,OpenAreaAddedProjection=0.;std::array<double,256> OpenAreaCellGoals{};};
 inline bool Valid(const Source& S){if(!G::TrialEligible(S.Data)||(S.Low?(S.Data.NativeHeightM<.10||S.Data.NativeHeightM>.30):(S.Data.NativeHeightM<.35||S.Data.NativeHeightM>.66))||S.Emergence.size()!=S.Data.Roots.size()||!S.Fallback||S.Fallback>S.Data.NativeTriangles)return false;for(std::size_t I=0;I<S.Emergence.size();++I){const auto& B=S.Data.Roots[I];const auto& E=S.Emergence[I];if(!G::FiniteRoot(E)||std::abs(E.Z-B.Z-.055)>.00001)return false;}return true;}
 inline bool Spend(Budget& Used,const Budget& Limit,const Source& S){if(Used.Units>=Limit.Units||Used.Roots>Limit.Roots||Used.Fallback>Limit.Fallback||Used.Source>Limit.Source||S.Data.Roots.size()>Limit.Roots-Used.Roots||S.Fallback>Limit.Fallback-Used.Fallback||S.Data.NativeTriangles>Limit.Source-Used.Source)return false;++Used.Units;Used.Roots+=unsigned(S.Data.Roots.size());Used.Fallback+=S.Fallback;Used.Source+=S.Data.NativeTriangles;return true;}
 inline double Density(const A::Site& H,double Light,double Slow){
@@ -58,12 +58,19 @@ inline double OpenCoverageGoal(const A::Site& H,double Light,double Slow){
  const double Exposed=A::Smooth(std::clamp((H.Exposure-.34)/.40,0.,1.));
  return OpenAreaGoal*Weight*Open*Exposed;
 }
+// Optional native-scale tall stock in genuinely open sun pockets. A continuous
+// light/exposure transition keeps shaded and thinning-canopy low sward prior.
+// This selects only existing measured geometry, not a new density multiplier.
+inline double TallOpenWeight(const A::Site& H,double Light,double Slow){
+ const double D=Density(H,Light,Slow);if(D<=0.)return 0.;
+ return A::Smooth(std::clamp((Light-.56)/.26,0.,1.))*A::Smooth(std::clamp((H.Exposure-.38)/.35,0.,1.))*A::Smooth(std::clamp((D-.35)/.35,0.,1.));
+}
 struct Basis{double UX=0.,UY=0.,UZ=0.,VX=0.,VY=0.,VZ=0.,NX=0.,NY=0.,NZ=1.;bool Valid=false;};
 inline Basis Frame(const A::Site& H,double Yaw){const double L=std::sqrt(H.NormalX*H.NormalX+H.NormalY*H.NormalY+H.NormalZ*H.NormalZ);if(!std::isfinite(L)||L<.99||L>1.01)return {};Basis B;B.NX=H.NormalX/L;B.NY=H.NormalY/L;B.NZ=H.NormalZ/L;const double C=std::cos(Yaw),S=std::sin(Yaw),D=C*B.NX+S*B.NY,U=std::sqrt((C-D*B.NX)*(C-D*B.NX)+(S-D*B.NY)*(S-D*B.NY)+D*D*B.NZ*B.NZ);if(U<.9)return {};B.UX=(C-D*B.NX)/U;B.UY=(S-D*B.NY)/U;B.UZ=-D*B.NZ/U;B.VX=B.NY*B.UZ-B.NZ*B.UY;B.VY=B.NZ*B.UX-B.NX*B.UZ;B.VZ=B.NX*B.UY-B.NY*B.UX;B.Valid=true;return B;}
 inline G::Root Offset(const Basis& B,const G::Root& R){return {B.UX*R.X+B.VX*R.Y+B.NX*R.Z,B.UY*R.X+B.VY*R.Y+B.NY*R.Z,B.UZ*R.X+B.VZ*R.Y+B.NZ*R.Z};}
 template<class Sample,class Light,class Foot,class Heel>
-Plan Build(int TX,int TY,std::uint64_t Seed,const std::vector<Source>& Sources,Budget Limit,const Sample& Query,const Light& Sun,const Foot& Clear,const Heel& RootClear,bool StablePrefix=false,bool HighArea=false,bool FarOnly=false,bool LowSward=false){
- Plan Out;if(Sources.size()!=6&&Sources.size()!=10)return Out;if(LowSward&&(Sources.size()!=10||FarOnly))return Out;for(std::size_t I=0;I<Sources.size();++I)if(!Valid(Sources[I])||Sources[I].Low!=(I>=6))return Out;
+Plan Build(int TX,int TY,std::uint64_t Seed,const std::vector<Source>& Sources,Budget Limit,const Sample& Query,const Light& Sun,const Foot& Clear,const Heel& RootClear,bool StablePrefix=false,bool HighArea=false,bool FarOnly=false,bool LowSward=false,bool TallOpenStock=false){
+ Plan Out;if(Sources.size()!=6&&Sources.size()!=10)return Out;if(LowSward&&(Sources.size()!=10||FarOnly))return Out;if(TallOpenStock&&(!LowSward||!HighArea||FarOnly))return Out;for(std::size_t I=0;I<Sources.size();++I)if(!Valid(Sources[I])||Sources[I].Low!=(I>=6))return Out;
  const double X0=TX*A::TileM,Y0=TY*A::TileM;O::RootIndex Across;
  // Per-metre cells distribute the budget throughout eligible ground first,
  // then infill in a second offset pass. No selected rectangular sod patches.
@@ -126,15 +133,18 @@ Plan Build(int TX,int TY,std::uint64_t Seed,const std::vector<Source>& Sources,B
   if(Weight<=0.||(FarOnly&&(Light0<.56||H.Exposure<=.34))||(OpenExtra&&(LowSward?LowSwardCoverageGoal(H,Light0,Slow):OpenCoverageGoal(H,Light0,Slow))<=0.)||A::Unit(C0.Id^4ull)>Weight*(C0.Pass==0?1.:C0.Pass==1?.82:C0.Pass==3||C0.Pass>=4?1.:.55)){++Out.HabitatRejected;continue;}
   const auto B=Frame(H,C0.Yaw);if(!B.Valid){++Out.FitRejected;continue;}
   std::vector<unsigned> Order;
-  const bool Accent=LowSward&&Out.LowUnits>=5&&Out.TallAccentUnits*5<Out.LowUnits&&Weight>.55&&C0.Pass<3&&A::Unit(C0.Id^0x4c4f57414343ull)<.20;
-  if(LowSward&&!Accent){for(unsigned I=6;I<10;++I)Order.push_back(I);}else{for(unsigned I=0;I<6;++I)Order.push_back(I);}
+  const bool PreferredTall=TallOpenStock&&HighArea&&A::Unit(C0.Id^0x54414c4c4f50454eull)<TallOpenWeight(H,Light0,Slow);
+  if(PreferredTall)++Out.TallOpenRequests;
+  const bool Accent=LowSward&&!PreferredTall&&Out.LowUnits>=5&&Out.TallAccentUnits*5<Out.LowUnits&&Weight>.55&&C0.Pass<3&&A::Unit(C0.Id^0x4c4f57414343ull)<.20;
+  if(PreferredTall){for(unsigned I=0;I<10;++I)Order.push_back(I);} // low real fallback only if tall cannot seat/spend
+  else if(LowSward&&!Accent){for(unsigned I=6;I<10;++I)Order.push_back(I);}else{for(unsigned I=0;I<6;++I)Order.push_back(I);}
 
   // Height varies gradually with light. All six original forms remain at
   // exact authored scale, no noise-tint, no crop, no synthesized geometry.
-  const double Target=LowSward&&!Accent?.145+.14*A::Smooth(std::clamp((Light0-.38)/.50,0.,1.)):.35+.28*A::Smooth(std::clamp((Light0-.38)/.50,0.,1.));
-  std::sort(Order.begin(),Order.end(),[&](unsigned L,unsigned R){const auto Score=[&](unsigned I){const auto& S=Sources[I].Data;
-    if(LowSward&&!Accent){const double AreaPerRoot=S.ProjectedUnionM2/double(S.Roots.size());return -45.*AreaPerRoot+.18*std::abs(S.NativeHeightM-Target)+.009*A::Unit(C0.Id^A::Mix(I));}
-    if(OpenExtra){const double AreaPerRoot=S.ProjectedUnionM2/double(S.Roots.size());return -350.*AreaPerRoot+.10*std::abs(S.NativeHeightM-Target)+.012*A::Unit(C0.Id^A::Mix(I));}
+  const double Target=LowSward&&!Accent&&!PreferredTall?.145+.14*A::Smooth(std::clamp((Light0-.38)/.50,0.,1.)):.35+.28*A::Smooth(std::clamp((Light0-.38)/.50,0.,1.));
+  std::sort(Order.begin(),Order.end(),[&](unsigned L,unsigned R){if(PreferredTall&&(L<6)!=(R<6))return L<6;const auto Score=[&](unsigned I){const auto& S=Sources[I].Data;
+    if(LowSward&&!Accent&&(!PreferredTall||I>=6)){const double AreaPerRoot=S.ProjectedUnionM2/double(S.Roots.size());const double LowTarget=PreferredTall?.145+.14*A::Smooth(std::clamp((Light0-.38)/.50,0.,1.)):Target;return -45.*AreaPerRoot+.18*std::abs(S.NativeHeightM-LowTarget)+.009*A::Unit(C0.Id^A::Mix(I));}
+    if(OpenExtra||PreferredTall){const double AreaPerRoot=S.ProjectedUnionM2/double(S.Roots.size());return -350.*AreaPerRoot+.10*std::abs(S.NativeHeightM-Target)+.012*A::Unit(C0.Id^A::Mix(I));}
     return std::abs(S.NativeHeightM-Target)+.13*A::Unit(C0.Id^A::Mix(I));};return Score(L)!=Score(R)?Score(L)<Score(R):L<R;});
   for(unsigned I:Order){const auto& S=Sources[I];if(!G::Suitable(S.Data,H,Light0,Slow))continue;Budget Next=Out.Cost;if(!Spend(Next,StablePrefix?(HighArea?HighNearSelection:StableNear):Limit,S)){++Out.BudgetRejected;continue;}
    if(!Clear(C0.X,C0.Y,S.Data.NativeRadiusM)){++Out.Obstacles;continue;}
@@ -144,14 +154,14 @@ Plan Build(int TX,int TY,std::uint64_t Seed,const std::vector<Source>& Sources,B
     // overhang the seam. The 10mm combined root margins avoid duplication.
     if(X<X0+Seam||X>X0+A::TileM-Seam||Y<Y0+Seam||Y>Y0+A::TileM-Seam||!RootClear(X,Y,.004)){Fits=false;break;}
     const auto Q=Query(X,Y),U=Query(EX,EY);const double QL=Sun(X,Y,Q),QP=A::Region(X,Y,12.,Seed,0x83ba6211ull);
-    if(!G::Suitable(S.Data,Q,QL,QP)||(FarOnly&&(QL<.56||Q.Exposure<=.34))||(OpenExtra&&(LowSward?LowSwardCoverageGoal(Q,QL,QP):OpenCoverageGoal(Q,QL,QP))<=0.)||!Q.Biome.Active||Q.Biome.Grass<=0.||!U.Valid||U.Wet||U.Channel||U.WaterDepthM>.001){Fits=false;break;}
+    if(!G::Suitable(S.Data,Q,QL,QP)||(PreferredTall&&!S.Low&&TallOpenWeight(Q,QL,QP)<=0.)||(FarOnly&&(QL<.56||Q.Exposure<=.34))||(OpenExtra&&(LowSward?LowSwardCoverageGoal(Q,QL,QP):OpenCoverageGoal(Q,QL,QP))<=0.)||!Q.Biome.Active||Q.Biome.Grass<=0.||!U.Valid||U.Wet||U.Channel||U.WaterDepthM>.001){Fits=false;break;}
     Low=std::max({Low,Q.HeightM-R.Z-MaxBurial,U.HeightM-E.Z+MinEmergence});High=std::min(High,Q.HeightM-R.Z-MinBurial);if(Low>High){Fits=false;break;}
     Roots.push_back({X,Y});
    }
    if(!Fits||!std::isfinite(Low+High)||Low>High){++Out.FitRejected;continue;}
    if(!Across.Clears(Roots)){++Out.SpacingRejected;continue;}
-   if(StablePrefix){Budget Actual=Out.Cost;if(!Spend(Actual,Limit,S))return Out;}
-   Across.Add(Roots);Out.Cost=Next;Out.SourceProjection+=S.Data.ProjectedUnionM2;if(S.Low){++Out.LowUnits;Out.LowProjection+=S.Data.ProjectedUnionM2;}else if(LowSward){++Out.TallAccentUnits;Out.TallAccentProjection+=S.Data.ProjectedUnionM2;}
+   if(StablePrefix){Budget Actual=Out.Cost;if(!Spend(Actual,Limit,S)){if(PreferredTall){++Out.BudgetRejected;continue;}return Out;}}
+   Across.Add(Roots);Out.Cost=Next;Out.SourceProjection+=S.Data.ProjectedUnionM2;if(S.Low){++Out.LowUnits;Out.LowProjection+=S.Data.ProjectedUnionM2;if(PreferredTall)++Out.TallOpenLowFallback;}else if(PreferredTall){++Out.TallOpenAccepted;Out.TallOpenProjection+=S.Data.ProjectedUnionM2;}else if(LowSward){++Out.TallAccentUnits;Out.TallAccentProjection+=S.Data.ProjectedUnionM2;}
    if(HighArea){CellProjection[C0.Cell]+=S.Data.ProjectedUnionM2;if(OpenExtra){++Out.OpenAreaAddedUnits;Out.OpenAreaAddedProjection+=S.Data.ProjectedUnionM2;}}
    if(C0.Pass==3){++Out.DenseUnits;Out.DenseProjection+=S.Data.ProjectedUnionM2;}
    if(StablePrefix&&!HighArea&&!InfillBuilt&&C0.Pass==0&&Weight>=.60)Anchors.push_back({C0,Weight});

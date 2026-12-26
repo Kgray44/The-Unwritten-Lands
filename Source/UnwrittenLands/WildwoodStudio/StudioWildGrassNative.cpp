@@ -41,7 +41,7 @@ struct FStudioWildGrass::FState{
  TStrongObjectPtr<UMaterialInstanceDynamic> Material;FStudioClovirenInteractionLease Interaction;
  TMap<FIntPoint,std::vector<A::Placement>> Near,Canopy;TMap<FIntPoint,FResident> Tiles;TSet<FIntPoint> Dirty,FarRejected;
  TFuture<FPlanned> Job;TOptional<FPlanned> Pending;
- FIntPoint JobKey=FIntPoint::ZeroValue,FarFocus=FIntPoint(999,999);bool JobNear=false,JobFar=false,Invalid=false,Failed=false,SettledPrefix=false,ConnectedInfill=false,HighOpenArea=false,FarGrass=false,LowSward=false;
+ FIntPoint JobKey=FIntPoint::ZeroValue,FarFocus=FIntPoint(999,999);bool JobNear=false,JobFar=false,Invalid=false,Failed=false,SettledPrefix=false,ConnectedInfill=false,HighOpenArea=false,FarGrass=false,LowSward=false,TallOpenStock=false;
  unsigned SeatIndex=0,RootIndex=0;uint64 Revision=1;
  double MaxBuried=0.,MinAbove=100.,NextReport=0.,NextStep=0.,NextFarSchedule=0.,NextPrimaryBudgetRetire=0.;uint64 ActualRays=0;
  void Drain(){if(Job.IsValid()){Job.Wait();Job.Reset();}}
@@ -65,6 +65,9 @@ bool FStudioWildGrass::Begin(AActor& Owner,bool ExplicitArt){
   UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_WILD_GRASS_SOURCE mesh=%s height_m=%.6f roots=%u source_tri=%u actual_fallback_tri=%u original_material=%s native_scale=1 source_readback=1"),S.Native.Mesh,S.Native.Data.NativeHeightM,unsigned(S.Native.Data.Roots.size()),S.Native.Data.NativeTriangles,S.Native.FallbackTriangles,*Original->GetPathName());
  }
  Next->LowSward=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiWildGrassLowSward"));
+ Next->TallOpenStock=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiWildGrassTallOpenStock"));
+ if(Next->TallOpenStock&&(!Next->LowSward||!(FPaths::GetCleanFilename(Dir).EndsWith(TEXT("-Outer-HAT-r01"),ESearchCase::CaseSensitive)||FPaths::GetCleanFilename(Dir).EndsWith(TEXT("-Outer-HST-r01"),ESearchCase::CaseSensitive))))return false;
+
  if(Next->LowSward){
   FString Value;if(FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiWildGrassLowSward="),Value)||!FPaths::GetCleanFilename(Dir).Contains(TEXT("-LowSward-"))||!Next->SettledPrefix||!FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiWildGrassHighArea"))||!FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPNConnectedInfill")))return false;
   if(VendorGrassDenseApproved::SealCount!=20||!Exact(Dir/TEXT("StudioVendorGrassDenseTrialReceipt.json"),VendorGrassDenseApproved::ReceiptSHA1))return false;
@@ -189,6 +192,7 @@ bool FStudioWildGrass::Tick(AActor& Owner,UPrimitiveComponent& Surface,FVector2D
   UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_WILD_GRASS_TILE tile=%d,%d near=%d units=%u roots=%u original_source_tri=%u fallback_tri=%u actual_rays=%llu max_burial_cm=%.6f min_emergence_cm=%.6f source_projection_m2=%.6f eligible_cells=%u eligible_weighted_m2=%.6f habitat_reject=%u fit_reject=%u actual_registered=1 optical=0"),P.Key.X,P.Key.Y,int32(P.Near),Cost.Units,Cost.Roots,Cost.Source,Cost.Fallback,S.ActualRays,S.MaxBuried,Cost.Roots?S.MinAbove:0.,Actual.SourceProjection,Actual.EligibleCells,Actual.EligibleM2,Actual.HabitatRejected,Actual.FitRejected);
   if(S.SettledPrefix)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_WILD_GRASS_DENSE tile=%d,%d near=%d anchors=%u units=%u source_projection_sum_m2=%.6f examined_candidates=%u eligible_samples_are_prefix=1 registered_not_gpu_visible=1 optical=0"),P.Key.X,P.Key.Y,int32(P.Near),Actual.DenseAnchors,Actual.DenseUnits,Actual.DenseProjection,Actual.Considered);
   if(S.LowSward&&P.Near){UE_LOG(LogTemp,Display,TEXT("STUDIO_LOW_SWARD_TILE tile=%d,%d low=%u tall_accents=%u low_source_projection_m2=%.6f tall_source_projection_m2=%.6f actual_roots=%u actual_source_tri=%u actual_fallback_tri=%u optical=0"),P.Key.X,P.Key.Y,Actual.LowUnits,Actual.TallAccentUnits,Actual.LowProjection,Actual.TallAccentProjection,Cost.Roots,Cost.Source,Cost.Fallback);}
+  if(S.TallOpenStock&&P.Near)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_TALL_OPEN_STOCK tile=%d,%d tall_requests=%u actual_tall=%u actual_low_fallback=%u source_projection_sum_m2=%.6f actual_roots=%u actual_source_tri=%u actual_fallback_tri=%u same_approved_material=1 native_scale=1 root_budget_unchanged=1 optical=0"),P.Key.X,P.Key.Y,Actual.TallOpenRequests,Actual.TallOpenAccepted,Actual.TallOpenLowFallback,Actual.TallOpenProjection,Cost.Roots,Cost.Source,Cost.Fallback);
   if(S.HighOpenArea)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_WILD_GRASS_OPEN_AREA tile=%d,%d near=%d actual_complete_open_cells=%u source_goal_sum_m2=%.6f actual_open_extra_units=%u actual_open_extra_projection_m2=%.6f source_projection_not_union=1 optical=0"),P.Key.X,P.Key.Y,int32(P.Near),Actual.OpenAreaEligibleCells,Actual.OpenAreaGoalM2,Actual.OpenAreaAddedUnits,Actual.OpenAreaAddedProjection);
   if(S.ConnectedInfill){unsigned N=0,T=0;for(const auto& X:Actual.Seats)if(X.SourceIndex>=S.PrimaryCount()){++N;T+=X.Pose.Triangles;}UE_LOG(LogTemp,Display,TEXT("STUDIO_PN_CONNECTED_TILE tile=%d,%d near=%d actual_units=%u actual_root_endpoints=%u actual_triangles=%u shared_owner=1 native_scale=1 projected_alpha_unmeasured=1 optical=0"),P.Key.X,P.Key.Y,int32(P.Near),N,N*2,T);}
   S.Pending.Reset();return true;
@@ -331,15 +335,15 @@ bool FStudioWildGrass::Tick(AActor& Owner,UPrimitiveComponent& Surface,FVector2D
   // zero-ready near tile). Retry only after actual residency changes.
   if(!Limit.Units||!Limit.Roots||!Limit.Source||!Limit.Fallback)continue;
   if(Rebalance){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_WILD_GRASS_PRIMARY_REBALANCE focus=%d,%d tile=%d,%d actual_primary=%u missing_reserve=%u deficit=%u old_units=%u new_limit=%u medium_per_tile=%u no_cap_change=1 real_reseat_required=1 optical=0"),Focus.X,Focus.Y,RebalanceNear->X,RebalanceNear->Y,PrimaryUsed,MissingReserve,Deficit,RebalanceExisting,RebalanceLimit,MediumReserve);}
-  S.JobKey=Key;S.JobNear=Near;S.JobFar=FarJob;S.Invalid=false;const auto* Data=&S.TallSources;const auto* PND=&S.PNSources;const bool Infill=S.ConnectedInfill&&!FarJob;const uint64 Rev=S.Revision;const bool SettledPrefix=S.SettledPrefix;const bool LowSward=S.LowSward&&HighArea;
-  S.Job=Async(EAsyncExecution::ThreadPool,[Key,Near,Seed,Metrics,Spawn,SpawnYaw,Sample,Plants=MoveTemp(Plants),Crowns=MoveTemp(Crowns),Mid=MoveTemp(Mid),Data,PND,Limit,Rev,SettledPrefix,Infill,B,SharedLimit,HighArea,FarJob,MissingNearHalo,LowSward](){
+  S.JobKey=Key;S.JobNear=Near;S.JobFar=FarJob;S.Invalid=false;const auto* Data=&S.TallSources;const auto* PND=&S.PNSources;const bool Infill=S.ConnectedInfill&&!FarJob;const uint64 Rev=S.Revision;const bool SettledPrefix=S.SettledPrefix;const bool LowSward=S.LowSward&&HighArea;const bool TallOpenStock=S.TallOpenStock&&LowSward;
+  S.Job=Async(EAsyncExecution::ThreadPool,[Key,Near,Seed,Metrics,Spawn,SpawnYaw,Sample,Plants=MoveTemp(Plants),Crowns=MoveTemp(Crowns),Mid=MoveTemp(Mid),Data,PND,Limit,Rev,SettledPrefix,Infill,B,SharedLimit,HighArea,FarJob,MissingNearHalo,LowSward,TallOpenStock](){
    const FVector2D Forward(std::cos(FMath::DegreesToRadians(SpawnYaw)),std::sin(FMath::DegreesToRadians(SpawnYaw)));
    const auto Lane=[&](double X,double Y,double Radius){const FVector2D D=FVector2D(X,Y)-Spawn;const double Along=FVector2D::DotProduct(D,Forward),Cross=std::abs(Forward.X*D.Y-Forward.Y*D.X);return D.SizeSquared()>FMath::Square(1.2+Radius)&&!(Along>-Radius&&Along<12.+Radius&&Cross<.65+Radius);};
    const Ecology::BermudaOrganicBeds::CanonicalClearanceIndex Index(Plants,Metrics,1.0,true,1.0);
    const auto Light=[&](double X,double Y,const A::Site& H){return A::GroundLightAt(X,Y,H,Metrics,Crowns,Mid);};
    const auto Clear=[&](double X,double Y,double Radius){if(!Lane(X,Y,Radius))return false;for(auto I:Index.Query(X,Y,Radius)){const auto& P=Plants[I];if(A::Mature(P.Kind)||A::Young(P.Kind)||P.Interaction==A::Contact::Obstacle||P.Interaction==A::Contact::Trunk){if(std::hypot(X-P.X,Y-P.Y)<Radius+P.HeelRadiusM+.12)return false;}else if(!G::MeadowRootInterleave(P.Kind,P.Interaction)&&std::hypot(X-P.X,Y-P.Y)<Radius+P.HeelRadiusM+.025)return false;}return true;};
    const auto Heel=[&](double X,double Y,double R){for(auto I:Index.Query(X,Y,R)){const auto& P=Plants[I];if(A::Rooted(P.Kind)&&!G::DenseHeelClear(X,Y,R,P))return false;}return Lane(X,Y,R);};
-   auto Plan=W::Build(Key.X,Key.Y,Seed,*Data,Limit,Sample,Light,Clear,Heel,SettledPrefix,HighArea,FarJob,LowSward);
+   auto Plan=W::Build(Key.X,Key.Y,Seed,*Data,Limit,Sample,Light,Clear,Heel,SettledPrefix,HighArea,FarJob,LowSward,TallOpenStock);
    if(Infill){
     W::Budget Used0{B.Units+Plan.Cost.Units,B.Roots+Plan.Cost.Roots,B.Fallback+Plan.Cost.Fallback,B.Source+Plan.Cost.Source};
     const auto Extra=PN::BuildInfill(Key.X,Key.Y,Seed,Near,*PND,Plan,*Data,Used0,SharedLimit,Sample,Light,Clear,Heel,LowSward);
