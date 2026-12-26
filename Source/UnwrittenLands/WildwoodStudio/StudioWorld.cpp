@@ -1078,6 +1078,7 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
             if(!Exact){
                 const WildwoodStudio::HanamiTravelGrassStock::Key TravelKey{Key.X,Key.Y,WildwoodStudio::HanamiTravelGrassStock::Role::Horizon};
                 const auto It=Run.TravelGrass.Book.Resident().find(TravelKey);
+                Run.GroundLife.ReleaseArt(*(*Existing)->TravelGrassSupplement);
                 if(It!=Run.TravelGrass.Book.Resident().end()&&WildwoodStudio::ForestArt::FTravelGrassNative::Retire(Owner,**Existing,It->second,true))Run.TravelGrass.Book.CompleteOwnerTrim(It->second,true);
                 Run.TravelGrass.Hold=true;UE_LOG(LogTemp,Error,TEXT("STUDIO_TRAVEL_GRASS_HOLD incoming native near ids differ tile=%d,%d"),Key.X,Key.Y);
             }
