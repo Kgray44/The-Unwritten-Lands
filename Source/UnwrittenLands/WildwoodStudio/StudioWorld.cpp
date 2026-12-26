@@ -744,7 +744,7 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
     }
     // Private native-scale fern morphologies use original approved ROOTED anchors only.
     // Never modify canonical trees, soil, gameplay collision, far stock or total rooted density.
-    std::vector<WildwoodStudio::BrackenNear::Proposal> BrackenRows;
+    std::vector<WildwoodStudio::BrackenNear::Proposal> BrackenRows;WildwoodStudio::BrackenNear::PlanEvidence BrackenEvidence;
     if(!Canopy&&WildwoodStudio::BrackenNearScope()){
         using namespace WildwoodStudio;using namespace ForestArt;
         auto* Terrain=Cast<UPrimitiveComponent>(&Parent);if(!Terrain){Failed.Add(Key);return false;}
@@ -753,14 +753,14 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
         const auto Light=[&](double X,double Y,const ForestArt::Site& H){return GroundLightAt(X,Y,H,Run.Crowns,Crowns,Midstory);};
         const auto Clear=[&](const Placement& P,const BrackenNear::Form& F){
             const auto* D=Run.Crowns.Scan(P.Kind,P.Variant);if(!D||!D->Valid()||P.NZ<.90)return false;
-            // Root clearance and visual envelope are distinct. The native original
-            // static fern uses target/maxdim scale (cap2) and a centered bottom pivot.
-            const double Scale=P.TargetLengthM>0.?FMath::Min(2.,P.TargetLengthM/FMath::Max3(D->WidthM,D->DepthM,D->HeightM)):P.Scale;
-            const double Reserve=.5*FMath::Min(D->WidthM,D->DepthM)*Scale*P.NZ;
-            return Scale>0.&&F.EnvelopeRadiusM<=Reserve&&F.Certificate.NativeHeight<=D->HeightM*Scale+.10&&ClearStudioArt(Run,P);
+            // Exact source bounding projection, not an inscribed-circle
+            // approximation that rejects every existing native FernBed fan.
+            const auto* S=BrackenNearNative::Find(F.Certificate.Variant);if(!S)return false;
+            const BrackenNear::NativeEnvelope E{{S->MinCm.X*.01,S->MinCm.Y*.01,S->MinCm.Z*.01},{S->MaxCm.X*.01,S->MaxCm.Y*.01,S->MaxCm.Z*.01},{S->AnchorCm.X*.01,S->AnchorCm.Y*.01,S->AnchorCm.Z*.01}};
+            return BrackenNear::FitsOriginalFernEnvelope(P,*D,E)&&ClearStudioArt(Run,P);
         };
         const auto Support=[&](const BrackenNear::Proposal& Q,const BrackenNear::Form&){const auto* S=BrackenNearNative::Find(Q.SourceVariant);FTransform Pose;double Delta=0.;return S&&BrackenNearNative::PoseAndSupport(*Terrain,Parent.GetComponentTransform(),Q,*S,Pose,Delta);};
-        BrackenRows=BrackenNear::Plan(Plan,BrackenNearNative::Forms(),Sample,Light,Clear,Support);
+        BrackenRows=BrackenNear::Plan(Plan,BrackenNearNative::Forms(),Sample,Light,Clear,Support,&BrackenEvidence);
         for(const auto& Q:BrackenRows){const auto N=Plan.Items.size();std::erase_if(Plan.Items,[&](const auto& P){return P.Id==Q.Original.Id&&P.Kind==Role::Fern&&P.Interaction==Contact::Rooted;});if(Plan.Items.size()+1!=N){Failed.Add(Key);return false;}}
     }
     std::erase_if(Plan.Items,[Canopy](const auto& P){return WildwoodStudio::ForestArt::FarLayer(P)!=Canopy;});
@@ -809,6 +809,7 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
         auto* Terrain=Cast<UPrimitiveComponent>(&Parent);
         if(!Terrain||!WildwoodStudio::BrackenNearNative::Register(Owner,Parent,*Terrain,BrackenRows,*Tile,Run.WindMode)){WildwoodStudio::ForestArt::RetireTile(Owner,*Tile);Failed.Add(Key);return false;}
         UE_LOG(LogTemp,Display,TEXT("STUDIO_BRACKEN_TILE tile=%d,%d exact_original_anchor_replacements=%d original_density_preserved=1 local_planned_light_only=1 release=0"),Key.X,Key.Y,int32(BrackenRows.size()));
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_BRACKEN_ELIGIBILITY tile=%d,%d fern_roots=%u canonical_fern_bed=%u form_trials=%u certified=%u habitat=%u root_reserve=%u projected_envelope_clear=%u actual_support=%u accepted=%u exact_box_projection=1 release=0"),Key.X,Key.Y,BrackenEvidence.AllFernRoots,BrackenEvidence.CanonicalFernBedRoots,BrackenEvidence.FormTrials,BrackenEvidence.Certified,BrackenEvidence.Habitat,BrackenEvidence.RootReserve,BrackenEvidence.EnvelopeAndClear,BrackenEvidence.ActualSupport,BrackenEvidence.Accepted);
     }
     if(Tile->MaxSeatDeltaCm>1.5){
         UE_LOG(LogTemp,Error,TEXT("STUDIO_ADAPTIVE_ART rejected tile=%d,%d actual_query_collision_delta_cm=%.6f"),Key.X,Key.Y,Tile->MaxSeatDeltaCm);
