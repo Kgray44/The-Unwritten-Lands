@@ -393,3 +393,24 @@ The final criterion is human as well as technical: a sunlit, blossom-rich
 clearing leading into a quiet shaded grove by a lake should feel alive.
 It is not finished simply because a shader compiles, a GPU setting is true,
 a new material exists or the scene contains more polygons.
+
+## Actual integrated startup evidence (December 26)
+
+The real combined art-profile startup exposed an initialization-order problem: world creation checked the live ray-tracing setting before the existing graphics settings owner had applied the saved, reviewed profile. The fix is to initialize that existing owner at the legitimate disposable art entry before checking the real renderer. It does not replace the graphics owner or force hardware support where none exists.
+
+A subsequent actual native startup reported:
+
+| Real native readback | Value |
+|---|---:|
+| Ray tracing master before initialization | 0 |
+| Ray tracing master after initialization | 1 |
+| Hardware Lumen / ray tracing / shadow support | 1 / 1 / 1 |
+| Existing renderer owner capable and running | 1 / 1 |
+| Hardware GI lighting mode | 0 |
+| Authored directional source | 120,000 lux |
+| Nominal solar source temperature | 5772 K |
+| Volumetric phase asymmetry | 0.65 |
+| Ray-traced sun and real fog-light injection | 1 / 1 |
+| Authored physical cache exposure | EV 8 |
+
+These are actual settings and admission readbacks. They are not a GPU image-space lux measurement or proof of the final rendered look, frame pacing, or visual acceptance. The native world proceeded to asset loading after this lease; the matched rendered examination remains a separate requirement.
