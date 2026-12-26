@@ -12,7 +12,14 @@ int main(){
  assert(B::Habitat(find(B::Family::JapaneseCypress),s)==0.);auto hanami=s;hanami.Biome=B::Region::Hanami;
  assert(B::Habitat(find(B::Family::JapaneseCypress),hanami)>0.);
  assert(B::Habitat(find(B::Family::UtahJuniper),hanami)==0.);
- auto wet=s;wet.StandingWater=true;wet.WaterDepth=.08;
+ // The ordinary moist fixture (.63) is below the reed-specific .65 gate.
+ auto insufficientWet=s;insufficientWet.StandingWater=true;insufficientWet.WaterDepth=.08;
+ assert(B::Habitat(find(B::Family::Bulrush),insufficientWet)==0.);
+ auto wet=insufficientWet;wet.Moisture=.70;
+ auto dampBank=wet;dampBank.StandingWater=false;dampBank.WaterDepth=0.;
+ assert(B::Habitat(find(B::Family::Bulrush),dampBank)>0.&&B::Habitat(find(B::Family::Dandelion),dampBank)>0.);
+ auto deep=wet;deep.WaterDepth=.13;assert(B::Habitat(find(B::Family::Bulrush),deep)==0.);
+ auto notEdge=wet;notEdge.ActualWetEdge=false;assert(B::Habitat(find(B::Family::Bulrush),notEdge)==0.);
  assert(B::Habitat(find(B::Family::Bulrush),wet)>0.&&B::Habitat(find(B::Family::Dandelion),wet)==0.);
  assert(B::Habitat(find(B::Family::DryReeds),wet)==0.);wet.AutumnOrWinter=true;assert(B::Habitat(find(B::Family::DryReeds),wet)>0.);
  q.ExactSource=q.FreshRuntimeGraph=q.ActualAssembledGeometry=q.SourceSupport=q.NativeMotionRole=true;
