@@ -363,6 +363,14 @@ bool ClearStudioArt(const FWildwoodStudioRun& Run,const WildwoodStudio::ForestAr
     using namespace WildwoodStudio::ForestArt;
     const FVector2D Delta=FVector2D(P.X,P.Y)-Run.SpawnM;
     if(Delta.SizeSquared()<=FMath::Square(2.+P.HeelRadiusM))return false;
+    if(P.Kind==Role::BeachRose){
+        if(!Run.Crowns.BeachRoseTrial||P.Variant>=Run.Crowns.BeachRoseForms.size()||!Run.HanamiWalk.Found)return false;
+        const auto& Form=Run.Crowns.BeachRoseForms[P.Variant];if(!Form.Valid()||P.Scale!=1.)return false;
+        const double Heading=FMath::DegreesToRadians(Run.SpawnYaw);const auto& Walk=Run.HanamiWalk;
+        if(!WildwoodStudio::HanamiSpringHabitat::MediumShrubRouteClear({P.X,P.Y},Form.Radius(),{Run.SpawnM.X,Run.SpawnM.Y},
+            {Run.SpawnM.X+12.*FMath::Cos(Heading),Run.SpawnM.Y+12.*FMath::Sin(Heading)},
+            {Walk.Approach.X,Walk.Approach.Y},{Walk.Grove.X,Walk.Grove.Y},{Walk.Bank.X,Walk.Bank.Y}))return false;
+    }
     // Medium live shrubs remain nonblocking rooted plants, but the opt-in
     // trial may not project their actual full native envelope into the known
     // arrival and named walking corridors. No authored source is pruned/scaled.
@@ -631,6 +639,7 @@ bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIn
     if(!Canopy&&Run.Crowns.HanamiSpringHabitatV8){
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_V8_GROUND_TILE tile=%d,%d fern_reduced=%u open_sward=%u shade_children=%u shade_requested=%u canopy_owner=1 existing_native_sources=1 actual_registered=1 optical_cover=0"),Key.X,Key.Y,Plan.HanamiV8FernAdjusted,Plan.GrassSwardAccepted,Plan.ShadeUnderstoryAccepted,Plan.ShadeUnderstoryRequested);
     }
+    if(!Canopy&&Run.Crowns.BeachRoseTrial)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_BEACH_ROSE_TILE tile=%d,%d substitutions=%u A=%u B=%u C=%u D=%u native_scale=1 original_root_identity=1 actual_registered=1 optical_cover=0 release=0"),Key.X,Key.Y,Plan.BeachRoseCount,Plan.BeachRoseVariants[0],Plan.BeachRoseVariants[1],Plan.BeachRoseVariants[2],Plan.BeachRoseVariants[3]);
     if(!Canopy&&Run.Crowns.HanamiUnderstoryGuilds)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_UNDERSTORY_GUILDS tile=%d,%d fern=%u middle_shrub=%u fringe_shrub=%u nettle=%u original_scale=1 actual_registered=1 corridor_envelope_planned=1 optical_cover=0 release=0"),Key.X,Key.Y,Plan.ShadeUnderstoryRoles[0],Plan.ShadeUnderstoryRoles[1],Plan.ShadeUnderstoryRoles[2],Plan.ShadeUnderstoryRoles[3]);
     if(!Canopy&&Run.Crowns.HanamiMeadowV9){UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_V9_MEADOW_PATCH tile=%d,%d patches=%u envelope_goal_patches=%u actual_roots=%u eligible_area_m2=%.6f envelope_sum_m2=%.6f cap=512 optical_cover=0 source_alpha_area_known=0"),Key.X,Key.Y,Plan.HanamiV9Patches,Plan.HanamiV9ReachedEnvelopeGoal,Plan.GrassSwardAccepted,Plan.GrassSwardAreaM2,Plan.GrassSwardEnvelopeM2);}
     if(!Canopy&&Run.Crowns.HanamiMeadowIrregular)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_V9_IRREGULAR tile=%d,%d proposal_cap=162 actual_roots=%u physical_min_center_cm=18 patch_cap=6 native_root_cap=512 optical_cover=0 release=0"),Key.X,Key.Y,Plan.GrassSwardAccepted);
