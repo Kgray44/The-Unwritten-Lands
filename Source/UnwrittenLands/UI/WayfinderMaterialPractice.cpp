@@ -1,4 +1,5 @@
 #include "WayfinderMenu.h"
+#include "../Integration/FoundrySession.h"
 #include "../Horizon.h"
 #include "../Integration/MaterialPractice.h"
 #include "../Integration/MaterialJournalOrder.h"
@@ -17,7 +18,11 @@
 
 namespace
 {
-    FString JournalFolder(){return FPaths::Combine(FPaths::ProjectSavedDir(),TEXT("MaterialPractice"));}
+    FString JournalFolder(){
+#if UE_BUILD_DEVELOPMENT
+        if (FoundrySession::Running(TEXT("Material"))) return FPaths::ProjectSavedDir()/TEXT("FoundryJournal");
+#endif
+        return FPaths::Combine(FPaths::ProjectSavedDir(),TEXT("MaterialPractice"));}
     enum class EJournalLoad { Missing, Loaded, Invalid };
     TArray<FString> JournalFiles(const FString& Folder)
     {
@@ -414,13 +419,14 @@ void SWayfinderMenu::MaterialPractice()
 bool RunMaterialPracticePackageProbe()
 {
     FString Mode,UserDir;const TCHAR* Args=FCommandLine::Get();
-    if(!FParse::Value(Args,TEXT("GenesisMaterialJournal="),Mode))return false;
+    if (FoundrySession::Running(TEXT("Material"))) Mode=FoundrySession::Reading()?TEXT("Read"):TEXT("Write");
+    else if(!FParse::Value(Args,TEXT("GenesisMaterialJournal="),Mode))return false;
     const FString Root=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_ROOT"));
-    const FString Signal=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_SMOKE_SIGNAL"));
+    const FString Signal=FPlatformMisc::GetEnvironmentVariable(FoundrySession::Running(TEXT("Material")) ? TEXT("UNWRITTEN_REVIEW_YIELD") : TEXT("UNWRITTEN_SMOKE_SIGNAL"));
     const FString Folder=FPaths::ConvertRelativePathToFull(JournalFolder());
     TArray<FString> Leases;
     if(!FApp::IsUnattended()||!FParse::Param(Args,TEXT("GenesisPackageSmoke"))||!FParse::Param(Args,TEXT("RenderOffscreen"))||
-       !FParse::Param(Args,TEXT("SaveToUserDir"))||!FParse::Value(Args,TEXT("UserDir="),UserDir)||!FPaths::GetCleanFilename(UserDir).StartsWith(TEXT("WayfinderTest-Material-"))||
+       !FParse::Param(Args,TEXT("SaveToUserDir"))||!FParse::Value(Args,TEXT("UserDir="),UserDir)||(!FoundrySession::Running(TEXT("Material"))&&!FPaths::GetCleanFilename(UserDir).StartsWith(TEXT("WayfinderTest-Material-")))||
        Root.IsEmpty()||FPaths::IsRelative(Root)||FPaths::IsRelative(UserDir)||!FPaths::IsSamePath(FPaths::GetPath(UserDir),Root/TEXT("Tests"))||
        !FPaths::IsUnderDirectory(Folder,FPaths::ConvertRelativePathToFull(UserDir))||!Signal.EndsWith(TEXT(".yield"))||!FPaths::IsSamePath(FPaths::GetPath(Signal),Root/TEXT("Evidence")))
     {UE_LOG(LogTemp,Error,TEXT("MATERIAL_NATIVE_PROBE refused unsafe profile"));return false;}
@@ -434,7 +440,10 @@ bool RunMaterialPracticePackageProbe()
         if(IDs.size()!=98||Browse->Selected!=199||Stock.Items.size()!=8||Stock.Items.front()!=199||
            !Browse->ChooseMember(Stock.Items[1],true)||Browse->Selected!=198||!Browse->Craft(false)||Browse->Latest.Parents[0].Item!=198||
            Browse->ChooseMember(198,false)){
-            UE_LOG(LogTemp,Error,TEXT("MATERIAL_NATIVE_PROBE individual measured selection failed"));FPlatformMisc::RequestExitWithStatus(false,1);return true;
+            UE_LOG(LogTemp,Error,TEXT("MATERIAL_NATIVE_PROBE individual measured selection failed"));
+            if (FoundrySession::Running(TEXT("Material"))) FoundrySession::Finish(TEXT("Material"),false,TEXT("measured selection failed"));
+            else FPlatformMisc::RequestExitWithStatus(false,1);
+            return true;
         }
         Practice->Selected=142;
         const int64 SameTick=FDateTime::UtcNow().GetTicks();
@@ -449,7 +458,9 @@ bool RunMaterialPracticePackageProbe()
         }
     }
     UE_LOG(LogTemp,Display,TEXT("MATERIAL_NATIVE_PROBE %s %s folder=%s"),*Mode,Pass?TEXT("PASS"):TEXT("FAIL"),*Folder);
-    FPlatformMisc::RequestExitWithStatus(false,Pass?0:1);return true;
+    if (FoundrySession::Running(TEXT("Material"))) FoundrySession::Finish(TEXT("Material"),Pass,Pass ? TEXT("measured stock and immutable journal order") : TEXT("journal validation failed"));
+    else FPlatformMisc::RequestExitWithStatus(false,Pass?0:1);
+    return true;
 }
 #endif
 

@@ -1,4 +1,5 @@
 #include "QuartermasterPracticeBank.h"
+#include "../Integration/FoundrySession.h"
 #if UE_BUILD_DEVELOPMENT
 #include "../Horizon.h"
 #include "../UI/WayfinderHUD.h"
@@ -17,7 +18,10 @@ struct FBankPackageProbe
     TWeakObjectPtr<AHorizonController> PC;TWeakObjectPtr<AWayfinderHUD> HUD;TWeakObjectPtr<AQuartermasterPracticeBank> Bank;
     FString Root,Signal;double Start=FPlatformTime::Seconds(),StepAt=0;int Stage=0,Try=0;bool Resume=false,OlderVerified=false;
     const int64 ReceiptTick=FDateTime(2026,12,22,12,0,0).GetTicks();
-    bool End(bool Pass,const TCHAR* Reason){if(Bank.IsValid())Bank->Destroy();UE_LOG(LogTemp,Display,TEXT("QUARTERMASTER_NATIVE_PROBE %s %s"),Pass?TEXT("PASS"):TEXT("FAIL"),Reason);FPlatformMisc::RequestExitWithStatus(false,Pass?0:1);return false;}
+    bool End(bool Pass,const TCHAR* Reason){if(Bank.IsValid())Bank->Destroy();UE_LOG(LogTemp,Display,TEXT("QUARTERMASTER_NATIVE_PROBE %s %s"),Pass?TEXT("PASS"):TEXT("FAIL"),Reason);
+        if (FoundrySession::Running(TEXT("Quartermaster"))) FoundrySession::Finish(TEXT("Quartermaster"),Pass,Reason);
+        else FPlatformMisc::RequestExitWithStatus(false,Pass?0:1);
+        return false;}
     bool Tick(float){
         TArray<FString> Leases;IFileManager::Get().FindFiles(Leases,*(Root/TEXT("lease-*")),true,false);
         if(!Leases.IsEmpty()||IFileManager::Get().FileExists(*Signal)){UE_LOG(LogTemp,Display,TEXT("GENESIS_SMOKE YIELD player launch"));FPlatformMisc::RequestExitWithStatus(false,75);return false;}
@@ -86,10 +90,10 @@ struct FBankPackageProbe
 }
 void StartQuartermasterPackageProbe(AHorizonController* PC,AWayfinderHUD* HUD)
 {
-    const TCHAR* Args=FCommandLine::Get();FString Mode;const bool Resume=FParse::Value(Args,TEXT("GenesisQuartermasterProbe="),Mode)&&Mode==TEXT("Resume");if(!Resume&&!FParse::Param(Args,TEXT("GenesisQuartermasterProbe")))return;
-    const FString Root=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_ROOT")),Signal=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_SMOKE_SIGNAL"));FString UserDir;
+    const TCHAR* Args=FCommandLine::Get();FString Mode;const bool Resume=FoundrySession::Running(TEXT("Quartermaster")) ? FoundrySession::Reading() : FParse::Value(Args,TEXT("GenesisQuartermasterProbe="),Mode)&&Mode==TEXT("Resume");if(!FoundrySession::Running(TEXT("Quartermaster"))&&!Resume&&!FParse::Param(Args,TEXT("GenesisQuartermasterProbe")))return;
+    const FString Root=FPlatformMisc::GetEnvironmentVariable(TEXT("UNWRITTEN_REVIEW_ROOT")),Signal=FPlatformMisc::GetEnvironmentVariable(FoundrySession::Running(TEXT("Quartermaster")) ? TEXT("UNWRITTEN_REVIEW_YIELD") : TEXT("UNWRITTEN_SMOKE_SIGNAL"));FString UserDir;
     if(!PC||!HUD||!FApp::IsUnattended()||!FParse::Param(Args,TEXT("GenesisPackageSmoke"))||!FParse::Param(Args,TEXT("RenderOffscreen"))||!FParse::Param(Args,TEXT("SaveToUserDir"))||
-       !FParse::Value(Args,TEXT("UserDir="),UserDir)||!FPaths::GetCleanFilename(UserDir).StartsWith(TEXT("WayfinderTest-Quartermaster-"))||Root.IsEmpty()||FPaths::IsRelative(Root)||FPaths::IsRelative(UserDir)||
+       !FParse::Value(Args,TEXT("UserDir="),UserDir)||(!FoundrySession::Running(TEXT("Quartermaster"))&&!FPaths::GetCleanFilename(UserDir).StartsWith(TEXT("WayfinderTest-Quartermaster-")))||Root.IsEmpty()||FPaths::IsRelative(Root)||FPaths::IsRelative(UserDir)||
        !FPaths::IsSamePath(FPaths::GetPath(UserDir),Root/TEXT("Tests"))||!FPaths::IsUnderDirectory(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()),UserDir)||
        !Signal.EndsWith(TEXT(".yield"))||!FPaths::IsSamePath(FPaths::GetPath(Signal),Root/TEXT("Evidence"))){UE_LOG(LogTemp,Error,TEXT("QUARTERMASTER_NATIVE_PROBE refused unsafe profile"));return;}
     auto Probe=MakeShared<FBankPackageProbe>();Probe->PC=PC;Probe->HUD=HUD;Probe->Root=Root;Probe->Signal=Signal;Probe->Resume=Resume;
