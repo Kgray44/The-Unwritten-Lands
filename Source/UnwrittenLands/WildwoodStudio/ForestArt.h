@@ -23,6 +23,7 @@
 #include "HanamiMeadowEcotone.h"
 #include "HanamiMeadowCResearch.h"
 #include "HanamiBroadField.h"
+#include "HanamiBankTreeSeats.h"
 namespace WildwoodStudio::ForestArt
 {
 // Authored assembly grammar, separate from the original Wildwood generation.
@@ -87,6 +88,8 @@ struct Placement
     bool HabitatLushRoot=false; // opt-in extra ecological coverage, native source only
     unsigned HabitatRecoveryTriangles=0; // positive only explicit append-only real source guild trial
     bool HorizonRoot=false; // optional supplemental canonical canopy owner, never a second near root
+    HanamiBankTreeSeats::Proof BankSeat{}; // exact dry-bank footprint + wet envelope witness
+    double ExistingBankWetM=0.,ExistingBankEnvelopeM=0.; // observation only, not a placement rule
     bool operator==(const Placement&)const=default;
 };
 // Measured native horizontal source extents (geometric mean of X/Y, metres).
@@ -1429,7 +1432,12 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
         const double conifer=s.Biome.Conifer*(1.-.94*core),pioneer=s.Biome.Pioneer*(1.-.82*core);
         const double admittedSpecies=conifer+pioneer+cherry;
         if(s.Biome.Active)admission=std::clamp(s.Biome.Density*admittedSpecies*(.55+.45*s.Biome.Closure),0.,.98);
-        if(!Safe(s,.60,1.9)||(layered&&(s.Wet||s.WaterDepthM>.001))||Unit(k^0x3ull)>admission)continue;
+        const bool OrdinarySeat=Safe(s,.60,1.9);
+        // Only the mapped coherent woodland candidate may reconsider a
+        // drainage-gap rejection. All other old exclusions remain strict.
+        const bool BankTrial=mapped&&coherent&&metrics->HanamiWoodlandExpansion&&
+            !OrdinarySeat&&Safe(s,.38,0.)&&!s.Wet&&s.WaterDepthM<=.001;
+        if((!OrdinarySeat&&!BankTrial)||(layered&&(s.Wet||s.WaterDepthM>.001))||Unit(k^0x3ull)>admission)continue;
         const double river=1.-std::clamp((s.DrainageDistanceM-2.)/10.,0.,1.);
         const double broad=std::clamp(.16+.44*s.Moisture+.30*Region(x,y,32.,seed,0xe28bull)-.20*s.Exposure+.18*river,.18,.84);
         if(s.Biome.Active&&!(admittedSpecies>0.))continue;
@@ -1438,6 +1446,15 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
         const Role role=cherry>0.&&Choice>=mappedBroad&&Choice<mappedBroad+cherry/admittedSpecies?Role::Yoshino:Choice<mappedBroad?Role::Aspen:Role::Spruce;
         const double factor=s.Biome.WoodlandMapStrength>.45?1.:(Unit(k^0x5ull)>.95?1.12+.24*Unit(k^0x6ull):.90+.18*Unit(k^0x7ull));
         Placement p{Mix(k),k,Assembly::Canopy,role,role==Role::Yoshino?0u:(s.Biome.WoodlandMapStrength>.45?2u:CrownVariant(role,k,s,factor,metrics)),x,y,0.,0.,0.,1.,2.*Pi*Unit(k^0x8ull),role==Role::Yoshino?1.:factor,0.,.60,.035,Contact::Trunk};
+        if(BankTrial){
+            // No wetwood-to-other-species substitution. Only an already
+            // selected, admitted native Aspen or Spruce can use this seat.
+            if(role!=Role::Aspen&&role!=Role::Spruce)continue;
+            const auto* D=metrics->Scan(role,p.Variant);if(!D)continue;
+            p.BankSeat=HanamiBankTreeSeats::Admit(x,y,s,role==Role::Aspen?HanamiBankTreeSeats::Species::Aspen:HanamiBankTreeSeats::Species::Spruce,
+                p.HeelRadiusM,p.Scale,D->WidthM,D->DepthM,D->HeightM,sample);
+            if(!p.BankSeat.Valid)continue;
+        }
         if(role==Role::Yoshino){
             // V5 physically suitable signature cells are allocated separately
             // below, so the same local species mass is not placed twice.
@@ -1555,7 +1572,7 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
     // genuinely roomy older stands. Compare the immutable neighbor maximum
     // source envelopes; simultaneous upgrades cannot manufacture spacing.
     if(layered&&metrics->HanamiWoodlandExpansion&&metrics->Valid())for(auto& C:crowns){
-      if((C.Kind!=Role::Spruce&&C.Kind!=Role::Aspen)||C.Scale!=1.)continue;
+      if((C.Kind!=Role::Spruce&&C.Kind!=Role::Aspen)||C.Scale!=1.||C.BankSeat.Valid)continue;
       const auto H=sample(C.X,C.Y);if(H.Biome.WoodlandMapStrength<.55||H.Biome.Age<.62)continue;
       const unsigned Preferred=Unit(C.Id^UINT64_C(0x574f4f4443524f57))<.62?0u:1u;const auto* Large=metrics->Scan(C.Kind,Preferred);if(!Large)continue;
       const double Width=std::max(Large->WidthM,Large->DepthM);bool Room=true;
@@ -1565,7 +1582,18 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
         if(Neighbor<=0.||std::hypot(DX,DY)<.45*(Width+Neighbor)){Room=false;break;}
       }if(Room)C.Variant=Preferred;
     }
-    for(const auto& c:crowns)if(Owns(c,tx,ty)&&plan.Items.size()<(layered?20u:CanopyBudget))plan.Items.push_back(c);
+    for(const auto& c:crowns)if(Owns(c,tx,ty)&&plan.Items.size()<(layered?20u:CanopyBudget)){
+        auto P=c;
+        // Observe only final local accepted crowns; never repeat halo copies.
+        if(mapped&&coherent&&metrics->HanamiWoodlandExpansion&&!P.BankSeat.Valid){
+            if(const auto* D=metrics->Scan(P.Kind,P.Variant)){
+                const double Envelope=.5*std::min(D->WidthM,D->DepthM)*P.Scale;
+                P.ExistingBankWetM=HanamiBankTreeSeats::ExistingWetEnvelope(P.X,P.Y,P.HeelRadiusM,Envelope,sample);
+                if(P.ExistingBankWetM>0.)P.ExistingBankEnvelopeM=Envelope;
+            }
+        }
+        plan.Items.push_back(P);
+    }
     // Stable midstory scaffold belongs to BOTH the distant silhouette and
     // near physical scene, exactly once. No per-camera duplicate generation.
     // Coherent colony gradients retain genuine glades, with edge regrowth.

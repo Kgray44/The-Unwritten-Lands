@@ -1204,6 +1204,22 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
                 Trunk->SetRelativeLocation(ExpectedCollider);
                 Trunk->SetCollisionEnabled(ECollisionEnabled::QueryOnly);Trunk->SetCollisionObjectType(ECC_WorldStatic);Trunk->SetCollisionResponseToAllChannels(ECR_Block);Trunk->SetGenerateOverlapEvents(false);Trunk->SetCanEverAffectNavigation(false);Trunk->SetHiddenInGame(true);Trunk->RegisterComponent();
                 if(!Trunk->IsRegistered())return Fail(TEXT("Tree trunk collider failed"));++Out.TreeColliders;
+                if(P.BankSeat.Valid){
+                    if(P.Kind!=Role::Aspen&&P.Kind!=Role::Spruce)return Fail(TEXT("Bank root source role changed"));
+                    const FVector Heel=Batch->GetComponentTransform().TransformPosition(Actual.TransformPosition(FVector(0,0,Bounds.Min.Z)));FHitResult Ground;
+                    if(!TerrainSurface||!TerrainSurface->LineTraceComponent(Ground,Heel+FVector(0,0,100.),Heel-FVector(0,0,100.),FCollisionQueryParams::DefaultQueryParam)||
+                       Ground.GetComponent()!=TerrainSurface||!Ground.bBlockingHit||FMath::Abs(Heel.Z-Ground.ImpactPoint.Z+P.EmbedM*100.)>1.||
+                       RadiusCm>=100.*P.BankSeat.RootRadiusM||P.BankSeat.WetProbeM<=P.BankSeat.RootRadiusM||
+                       P.BankSeat.WetProbeM>P.BankSeat.EnvelopeRadiusM||Trunk->CanEverAffectNavigation())return Fail(TEXT("Actual bank root native heel or footprint differs"));
+                    UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_BANK_TREE_INSTANCE tile=%d,%d id=%016llx role=%u variant=%u xy_m=%.6f,%.6f root_radius_m=%.6f wet_probe_m=%.6f source_envelope_m=%.6f actual_registered=1 actual_pose=1 actual_root=1 planned_support_samples=16 actual_optical_overhang=0"),
+                        Plan.X,Plan.Y,static_cast<unsigned long long>(P.Id),unsigned(P.Kind),P.Variant,P.X,P.Y,P.BankSeat.RootRadiusM,P.BankSeat.WetProbeM,P.BankSeat.EnvelopeRadiusM);
+                }
+                if(P.ExistingBankWetM>0.){
+                    if(P.BankSeat.Valid||P.ExistingBankWetM<=P.HeelRadiusM||P.ExistingBankWetM>P.ExistingBankEnvelopeM)
+                        return Fail(TEXT("Existing bank envelope observation invalid"));
+                    UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_EXISTING_BANK_CROWN tile=%d,%d id=%016llx role=%u variant=%u xy_m=%.6f,%.6f heel_radius_m=%.6f wet_probe_m=%.6f source_envelope_m=%.6f actual_registered=1 actual_pose=1 existing_root=1 new_root_support_claim=0 actual_optical_overhang=0"),
+                        Plan.X,Plan.Y,static_cast<unsigned long long>(P.Id),unsigned(P.Kind),P.Variant,P.X,P.Y,P.ExistingBankWetM,P.ExistingBankEnvelopeM);
+                }
                 if(Oak||Cherry){
                     const FVector Centre=Trunk->GetComponentLocation(),Axis=FVector::ForwardVector*(RadiusCm+25.);
                     FHitResult ContactHit;const bool Physical=Trunk->LineTraceComponent(ContactHit,Centre+Axis,Centre-Axis,FCollisionQueryParams::DefaultQueryParam);
