@@ -79,6 +79,7 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
         static int32 Stage=0,Leg=0,Station=0,View=0;static uint64 RequestFrame=0,StableFrame=0;static int32 Stable=0;
         static double Deadline=0.,NextStation=0.,SegmentLength=0.,GateLogAt=0.,ViewRetryAt=0.;static FVector2D SegmentStart,SegmentDir;static FVector StationPawn,ShotEye;static FRotator ShotAim;static double ShotFov=0.;
         static bool Suppressed=false,Held=false,InitialFirstPerson=false,ViewChanged=false,BufferHeld=false;
+        static int32 CorrectionLeg=-1,CorrectionPulses=0;static double CorrectionStarted=0.;static FVector2D CorrectionStart;
         static FString PreviousBuffer,Pending;static int64 PriorBytes=-1;
         static AIsland::FStudioMixedWalkRoute Route;static TStrongObjectPtr<UStudioTransectMovementWitness> Motion;
         static WildwoodStudio::FStudioCaptureReadiness Ready;
@@ -161,6 +162,28 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
                 }
             }
             if(!LongHanami&&((Hanami?Station<=Leg:Walk>=NextStation)||Leg==Route.Points.Num()-1)){
+                // Canonical paired research only: synchronous streaming can
+                // overshoot a scheduled endpoint before W release. Reacquire
+                // the same exact nominal endpoint using measured, bounded
+                // grounded input pulses, never widening capture tolerance.
+                if(CanonicalEye){
+                    const FVector2D Nominal=Route.Points[Leg],Delta=Nominal-M;
+                    if(Delta.Size()>.75){
+                        if(Leg<=0||Delta.Size()>1.8||!PC->FirstPersonWalk())return Abort(TEXT("canonical endpoint outside physical correction envelope"));
+                        if(CorrectionLeg!=Leg){CorrectionLeg=Leg;CorrectionPulses=0;}
+                        if(CorrectionPulses>=6)return Abort(TEXT("canonical endpoint physical correction exhausted"));
+                        const auto Dir=Site->GetActorTransform().TransformVectorNoScale(FVector(Delta.X,Delta.Y,0.)).GetSafeNormal();
+                        const auto* Move=Walker->GetCharacterMovement();double Required=0.;int32 Samples=0;
+                        const double Pulse=.12;
+                        if(!Move||Move->GetMaxSpeed()<=0.||!DryCorridor(Walker->GetActorLocation(),Dir,Pulse,Required,Samples,&Why))
+                            return Abort(TEXT("canonical endpoint physical correction corridor refused"));
+                        PC->SetControlRotation(FRotator(0,Dir.Rotation().Yaw,0));MoveLease(false);
+                        if(PC->IsMoveInputIgnored())return Abort(TEXT("canonical endpoint correction input suppressed"));
+                        ++CorrectionPulses;CorrectionStart=M;CorrectionStarted=Now;
+                        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_CANONICAL_REACQUIRE_BEGIN station=%d leg=%d pulse=%d actual=%.6f,%.6f nominal=%.6f,%.6f distance_m=%.6f dry_samples=%d pawn_relocated=0"),Station,Leg,CorrectionPulses,M.X,M.Y,Nominal.X,Nominal.Y,Delta.Size(),Samples);
+                        GameKey(EKeys::W,true);Held=true;SetStage(8,3.);return true;
+                    }
+                }
                 if(Hanami){
                     const FString GroundStage=FString::Printf(TEXT("HanamiStation%d"),Station);
                     if(!Site->StudioGroundTextureReadback(GroundStage,false)){
@@ -312,6 +335,16 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
                 if(Hanami)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_NATIVE_WALK_PASS stations=%d walked_m=%.6f source_route=1 post_commit_relocations=0 geography=rosewater_lake_candidate release=0"),Station,Walk);
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_PASS stations=%d walked_m=%.6f legs=%d owner_events=%llu post_commit_relocations=0 depth_visualization_only=%d release=0"),Station,Walk,Leg,Motion->Events(),int32(!PrimaryDepth));Stop();FPlatformMisc::RequestExit(false);return false;}
             SetStage(CanonicalEye?7:2);return true;
+        }
+        if(Stage==8){ // real short W correction; release before next settled station check.
+            if(!CanonicalEye||!Held||Suppressed||CorrectionLeg!=Leg)return Abort(TEXT("canonical endpoint correction authority changed"));
+            const double Distance=FVector2D::Distance(M,Route.Points[Leg]),Travel=FVector2D::Distance(M,CorrectionStart);
+            if(Distance<=.45||Travel>=.60||Now-CorrectionStarted>=.12){
+                Release();MoveLease(true);
+                UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_CANONICAL_REACQUIRE_RELEASE station=%d leg=%d pulse=%d actual=%.6f,%.6f distance_m=%.6f travel_m=%.6f pawn_relocated=0"),Station,Leg,CorrectionPulses,M.X,M.Y,Distance,Travel);
+                SetStage(2);return true;
+            }
+            return true;
         }
         if(Stage==7){ // restore actual player view before the next real movement leg, never teleport
             if(!PC->FirstPersonWalk()||!Settled()||FVector::Dist(StationPawn,Walker->GetActorLocation())>8.)return true;

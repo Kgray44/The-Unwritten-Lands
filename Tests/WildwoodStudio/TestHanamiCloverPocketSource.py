@@ -39,4 +39,23 @@ class CloverPocketSource(unittest.TestCase):
         for x in ("ActualCherryDistance<=12.","H.Biome.HanamiFloor>.45","H.Moisture>=.28&&H.Moisture<=.80","Light>=.25&&Light<=.82","A<25","A<9","Poses.Num()<16","STUDIO_CLOVER_POCKET_HABITAT","STUDIO_CLOVER_POCKET_SEARCH","heel_world_cm","actual_pose=1","actual_cherry_distance_m"):
             self.assertIn(x,n)
         self.assertNotIn("H.Biome.YoshinoShare>.18",n)
+    def test_no_replan_in_live_halo_and_bounded_diagnostic_logs(self):
+        s=read("StudioWorld.cpp")
+        p=s[s.index("if(WildwoodStudio::HanamiCloverPocketScope()&&Surface)"):s.index("if(Run.Crowns.ShadeCoverage&&Surface)")]
+        self.assertNotIn("MakeStudioArtPlan",p)
+        self.assertIn("Tile->CloverCanonicalPlan=Plan.Items",s)
+        self.assertIn("CloverCanonicalPlanCaptured",p)
+        self.assertIn("CloverLastResidentFocus.GetValue()!=K",s)
+        n=read("StudioHanamiCloverPocketNative.h")
+        self.assertIn('TEXT("StudioHanamiCloverHabitatDetail")',n)
+        self.assertIn("if(Detail){UE_LOG",n)
+        self.assertIn("STUDIO_CLOVER_POCKET_HABITAT_SUMMARY",n)
+    def test_endpoint_reacquisition_preserves_exact_capture_gate(self):
+        s=(ROOT.parent/"UI/WayfinderStudioCoverageReview.cpp").read_text(encoding="utf8")
+        stage=s[s.index("if(Stage==8){ // real short W correction"):s.index("if(Stage==7){ // restore actual player view")]
+        for x in ("GameKey(EKeys::W,true)","DryCorridor(Walker->GetActorLocation(),Dir,Pulse","CorrectionPulses>=6","Delta.Size()>.75","Delta.Size()>1.8","FVector2D::Distance(M,Nominal)>.75","canonical eye before real station arrival"):
+            self.assertIn(x,s)
+        for x in ("Release();MoveLease(true)","SetStage(2)","pawn_relocated=0"):
+            self.assertIn(x,stage)
+        self.assertNotIn("Teleport",stage)
 if __name__=="__main__": unittest.main()

@@ -42,6 +42,7 @@ struct FNativeTile
     TArray<FSeatedItem> SeatedItems; // populated only under explicit private StudioSeatWitness
     unsigned Instances=0,TreeColliders=0,PhysicalScanInstances=0,FallbackScanColliders=0,RootedGroundInstances=0;
     uint32 PoseDigest=0;uint64 IdDigest=0;double MaxSeatDeltaCm=0.;
+    bool CloverCanonicalPlanCaptured=false;std::vector<Placement> CloverCanonicalPlan; // only explicit clover research; exact original split plan, no re-planning
     bool CloverPocketProcessed=false;unsigned CloverPocketCount=0;uint64 CloverPocketIds=0;TWeakObjectPtr<USceneComponent> CloverPocketComponent; // separate static research, never canonical stock
 };
 struct FStudioWindModeLease;

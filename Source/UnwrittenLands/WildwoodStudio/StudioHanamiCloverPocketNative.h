@@ -81,6 +81,9 @@ bool Register(AActor& Owner,UPrimitiveComponent& Surface,FIntPoint K,uint64 Seed
  const uint64 Anchor=Mix(Seed^0x434c4f5645523031ull^Mix((uint64(uint32(K.X))<<32)|uint32(K.Y)));
  const FTransform Frame=Owner.GetActorTransform();
  TArray<FTransform> Poses;TArray<uint64> Ids;TArray<FVector2D> RootXY;unsigned Candidate=0;
+ const bool Detail=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiCloverHabitatDetail"));
+ unsigned Tested=0,EligibleCount=0,WetReject=0,GradeReject=0,MoistureReject=0,LightReject=0,LineageReject=0,RockReject=0,PhysicalReject=0;
+
  // Fixed signed-tile anchors, not camera or residency-order scatter.
  // One bounded coherent pocket, at most 32 plants, original native scale.
  // Keep original nine authored anchor ordinals first. Additional sixteen
@@ -91,7 +94,14 @@ bool Register(AActor& Owner,UPrimitiveComponent& Surface,FIntPoint K,uint64 Seed
  const double CY=16.*K.Y+(I<9?4.+4.*(I/3):2.+4.*((I-9)/4));
  const auto H0=Query(CX,CY);const double Light0=L(CX,CY,H0),Cherry0=CherryDistance(CX,CY);
  const bool Eligible=Habitat(H0,Light0,Cherry0);unsigned HabitatReject=0,ClearReject=0,TerrainReject=0,SupportReject=0;
- UE_LOG(LogTemp,Display,TEXT("STUDIO_CLOVER_POCKET_HABITAT tile=%d,%d candidate=%u xy_m=%.6f,%.6f valid=%d active=%d wet=%d channel=%d depth_m=%.6f slope=%.6f normal_z=%.6f moisture=%.6f light=%.6f rock=%.6f floor=%.6f predicted_cherry_share=%.6f actual_cherry_distance_m=%.6f eligible=%d"),K.X,K.Y,I,CX,CY,int32(H0.Valid),int32(H0.Biome.Active),int32(H0.Wet),int32(H0.Channel),H0.WaterDepthM,H0.Slope,H0.NormalZ,H0.Moisture,Light0,H0.RockPotential,H0.Biome.HanamiFloor,H0.Biome.YoshinoShare,Cherry0,int32(Eligible));
+ ++Tested;EligibleCount+=unsigned(Eligible);
+ WetReject+=unsigned(!H0.Valid||H0.Wet||H0.Channel||H0.WaterDepthM>.001);
+ GradeReject+=unsigned(H0.Slope>.24||H0.NormalZ<.95);
+ MoistureReject+=unsigned(H0.Moisture<.28||H0.Moisture>.80);
+ LightReject+=unsigned(Light0<.25||Light0>.82);
+ LineageReject+=unsigned(!H0.Biome.Active||H0.Biome.HanamiFloor<=.45||Cherry0>12.);
+ RockReject+=unsigned(H0.RockPotential>=.42);
+ if(Detail){UE_LOG(LogTemp,Display,TEXT("STUDIO_CLOVER_POCKET_HABITAT tile=%d,%d candidate=%u xy_m=%.6f,%.6f valid=%d active=%d wet=%d channel=%d depth_m=%.6f slope=%.6f normal_z=%.6f moisture=%.6f light=%.6f rock=%.6f floor=%.6f predicted_cherry_share=%.6f actual_cherry_distance_m=%.6f eligible=%d"),K.X,K.Y,I,CX,CY,int32(H0.Valid),int32(H0.Biome.Active),int32(H0.Wet),int32(H0.Channel),H0.WaterDepthM,H0.Slope,H0.NormalZ,H0.Moisture,Light0,H0.RockPotential,H0.Biome.HanamiFloor,H0.Biome.YoshinoShare,Cherry0,int32(Eligible));}
  if(!Eligible)continue;
  Candidate=I;
  for(unsigned N=0;N<Cap;++N){
@@ -107,9 +117,11 @@ bool Register(AActor& Owner,UPrimitiveComponent& Surface,FIntPoint K,uint64 Seed
  Poses.Add(Pose);Ids.Add(Id);RootXY.Add(FVector2D(X,Y));
  }
  // A sparse failed candidate is not a pocket. Try the next stable anchor.
- UE_LOG(LogTemp,Display,TEXT("STUDIO_CLOVER_POCKET_SEARCH tile=%d,%d candidate=%u tested=32 habitat_reject=%u clearance_reject=%u terrain_reject=%u support_reject=%u feasible=%d min_pocket=16"),K.X,K.Y,I,HabitatReject,ClearReject,TerrainReject,SupportReject,Poses.Num());
+ PhysicalReject+=HabitatReject+ClearReject+TerrainReject+SupportReject;
+ if(Detail){UE_LOG(LogTemp,Display,TEXT("STUDIO_CLOVER_POCKET_SEARCH tile=%d,%d candidate=%u tested=32 habitat_reject=%u clearance_reject=%u terrain_reject=%u support_reject=%u feasible=%d min_pocket=16"),K.X,K.Y,I,HabitatReject,ClearReject,TerrainReject,SupportReject,Poses.Num());}
  if(Poses.Num()<16){Poses.Reset();Ids.Reset();RootXY.Reset();}
  }
+ UE_LOG(LogTemp,Display,TEXT("STUDIO_CLOVER_POCKET_HABITAT_SUMMARY tile=%d,%d tested=%u eligible=%u reject_wet=%u reject_grade=%u reject_moisture=%u reject_light=%u reject_lineage=%u reject_rock=%u root_attempt_reject=%u feasible=%d overlap_reject_counts=1 detail=%d"),K.X,K.Y,Tested,EligibleCount,WetReject,GradeReject,MoistureReject,LightReject,LineageReject,RockReject,PhysicalReject,Poses.Num(),int32(Detail));
  if(Poses.Num()>int32(Cap))return false;
  uint64 Digest=0;double MaxGap=0.,MaxBury=0.;
  if(!Poses.IsEmpty()){
