@@ -563,6 +563,24 @@ static bool AdmitHanamiCResearch(FString& Error){
     Error=TEXT("Private C research approval absent");return false;
 #endif
 }
+// A small fixed set of actual previously-loaded scan variants that repeatedly
+// recompiled in c3fb after their last resident component retired. This is a
+// disposable typed scope only; it never loads new content, retains all assets,
+// or grants a new owner/default route.
+static bool RetainMeasuredScanForRichFixture(Role Kind,unsigned VariantIndex)
+{
+    if(!WildwoodStudio::HanamiPreview02RichMapComposite()||!FApp::IsUnattended())return false;
+    switch(Kind){
+        case Role::AlderYoung:return VariantIndex==2;
+        case Role::ShrubFringe:return VariantIndex==1||VariantIndex==2;
+        case Role::Nettle:return VariantIndex<=3;
+        case Role::LivingMoss:return VariantIndex==0||VariantIndex==3||VariantIndex==4||VariantIndex==6||VariantIndex==7;
+        case Role::ScanRoot:return VariantIndex==0;
+        default:return false;
+    }
+}
+static constexpr int32 MeasuredScanLeaseCap=13;
+static uint32 MeasuredScanLeaseKey(Role Kind,unsigned VariantIndex){return (uint32(Kind)<<16)|uint32(VariantIndex);}
 bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error,FStudioWindModeLease& Wind)
 {
     Out=CrownMetrics{};
@@ -649,6 +667,7 @@ bool MeasureNativeCrowns(CrownMetrics& Out,FString& Error,FStudioWindModeLease& 
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_GROUND_ACCENT_SOURCE role=%u variant=%u mesh=%s material=%s triangles=%u opaque=1 rooted=%d"),R,V,S->Package,S->Material,S->Triangles,int32(GroundAccentLiving(K)));
             }
             Measured.Scans[R][V]=Size;
+            if(RetainMeasuredScanForRichFixture(K,V)&&!Wind.RetainValidatedStaticScan(*Mesh,K,V,Error))return false;
             if(K==Role::Grass||K==Role::Fern||K==Role::ShrubMiddle){const int32 Tri=Mesh->GetNumTriangles(0);if(Tri>0)Measured.HabitatRecoveryLod0[R][V]=unsigned(Tri);
                 if(WildwoodStudio::HanamiPreview02Has(WildwoodStudio::HanamiPreview02::GroundGuildRecovery))UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_GUILD_SOURCE role=%u variant=%u source=%s actual_lod0_triangles=%d width_m=%.6f depth_m=%.6f height_m=%.6f"),R,V,*Mesh->GetPathName(),Tri,Size.WidthM,Size.DepthM,Size.HeightM);}
 
@@ -1161,7 +1180,11 @@ bool BuildTile(AActor& Owner,USceneComponent& Root,const TilePlan& Plan,FNativeT
         }
         else
         {
-            auto* Art=Resolve<UStaticMesh>(Package);FString Readiness;
+            const bool RetainedScan=RetainMeasuredScanForRichFixture(Group.Kind,Group.Variant);
+            auto* Art=RetainedScan?Wind.FindValidatedStaticScan(*Owner.GetWorld(),Group.Kind,Group.Variant):Resolve<UStaticMesh>(Package);FString Readiness;
+            // Never silently reload or synchronously finish a lost sealed
+            // static scan on a live tile in this measured experiment.
+            if(RetainedScan&&(!Art||Art->IsCompiling()))return Fail(TEXT("Studio retained measured scan identity/readiness lost"));
             if(Group.The8C){const auto* S=HanamiThe8FloorNative::Source(2);if(!Art||Art->GetPathName()!=S->Mesh||Art->IsCompiling()||!Art->HasValidRenderData(true)||!Art->GetBoundingBox().Min.Equals(S->Min,.25)||!Art->GetBoundingBox().Max.Equals(S->Max,.25))return Fail(TEXT("Exact C research source changed"));}
             else if(!EnsureScanReady(Art,Group.Kind,Group.Variant,Readiness))return Fail(Readiness);
             const FBox Bounds=Art->GetBoundingBox();if(!Bounds.IsValid||Bounds.GetSize().GetMin()<=0.)return Fail(TEXT("Invalid scanned bounds"));
@@ -1754,6 +1777,25 @@ bool FStudioWindModeLease::ApplyLeafTint(UWorld& World,const USkeletalMesh& Mesh
     if(Leaves!=1){Error=TEXT("Expected exactly one authenticated leaf slot per actual skeletal tree");return false;}
     return true;
 }
+bool FStudioWindModeLease::RetainValidatedStaticScan(UStaticMesh& Mesh,Role Kind,unsigned VariantIndex,FString& Error)
+{
+    const uint32 ScanKey=MeasuredScanLeaseKey(Kind,VariantIndex);
+    if(!IsInGameThread()||!OwnerWorld.IsValid()||!Prior.IsSet()||!RetainMeasuredScanForRichFixture(Kind,VariantIndex)||
+       ValidatedStaticScans.Num()>=MeasuredScanLeaseCap||ValidatedStaticScans.Contains(ScanKey)||
+       Mesh.IsCompiling()||!Mesh.HasValidRenderData(true)||Mesh.GetPathName()!=ExactObjectPath(SourcePackage(Kind,VariantIndex)))
+    {Error=TEXT("Studio exact measured static scan lease rejected");return false;}
+    ValidatedStaticScans.Add(ScanKey,TStrongObjectPtr<UObject>(&Mesh));
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SCAN_LEASE retain role=%u variant=%u source=%s object_id=%u count=%d cap=%d actual_ready=1 bounded_world=1"),
+        unsigned(Kind),VariantIndex,*Mesh.GetPathName(),Mesh.GetUniqueID(),ValidatedStaticScans.Num(),MeasuredScanLeaseCap);
+    return true;
+}
+UStaticMesh* FStudioWindModeLease::FindValidatedStaticScan(UWorld& World,Role Kind,unsigned VariantIndex)const
+{
+    if(!IsInGameThread()||OwnerWorld.Get()!=&World||!Prior.IsSet()||!RetainMeasuredScanForRichFixture(Kind,VariantIndex))return nullptr;
+    const auto* Retained=ValidatedStaticScans.Find(MeasuredScanLeaseKey(Kind,VariantIndex));
+    auto* Mesh=Retained?Cast<UStaticMesh>(Retained->Get()):nullptr;
+    return Mesh&&Mesh->GetPathName()==ExactObjectPath(SourcePackage(Kind,VariantIndex))&&!Mesh->IsCompiling()&&Mesh->HasValidRenderData(true)?Mesh:nullptr;
+}
 void FStudioWindModeLease::End()
 {
     if(!Prior.IsSet())return;
@@ -1766,6 +1808,10 @@ void FStudioWindModeLease::End()
     // EndStudio retired every tile before dropping the shared provider and
     // exact asset references; no active primitive loses its provider owner.
     UE_LOG(LogTemp,Display,TEXT("STUDIO_WIND_SHARED_PROVIDER end provider_id=%u sources=%u transforms=%llu"),SharedProvider.Get()?SharedProvider.Get()->GetUniqueID():0u,Budget.Sources,static_cast<unsigned long long>(Budget.Transforms));
+    if(!ValidatedStaticScans.IsEmpty()){
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SCAN_LEASE release count=%d cap=%d world_scoped=1"),ValidatedStaticScans.Num(),MeasuredScanLeaseCap);
+        ValidatedStaticScans.Empty();
+    }
     LeafTintMaterials.Empty();Assets.Empty();SharedProvider.Reset();OwnerWorld.Reset();Budget={};Prior.Reset();
 }
 void SetStudioWind(UWorld& World,const FVector2D& WindMps)
