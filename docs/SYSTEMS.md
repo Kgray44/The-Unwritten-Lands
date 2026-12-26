@@ -6,6 +6,10 @@ A player cuts a channel above a mill, takes a canoe downstream and comes home to
 
 This guide connects design responsibilities. [Guide 43](43-EXPANSION-INTEGRATION.md) gives the detailed interfaces. The [tracker](PROJECTS.md) separates designs from playable evidence. An assignment, a launch prompt or an example below supplies no runtime evidence.
 
+**System maps** · [The physical world](#the-landscape-from-seed-to-return-visit) · [Materials and engineering](#from-a-loose-twig-to-a-working-machine) · [Life in the world](#what-becomes-a-memory)
+
+Arrows show selected design relationships. Read them as “contributes to.” The tables and linked guides identify who can change each fact. See the [tracker](PROJECTS.md) for what works today.
+
 ## Where to start
 
 - **Deciding how something should feel?** Start with [Vision](00-VISION.md), [game feel](19-GAME-DESIGN-FEEL.md) and [Effortless Realism](114-EFFORTLESS-REALISM.md). Let the character handle routine steps. Preserve meaningful consequences, the ability to ask for detail and a simple way back. A walk or an evening at home is a complete session.
@@ -15,6 +19,36 @@ This guide connects design responsibilities. [Guide 43](43-EXPANSION-INTEGRATION
 - **Checking availability?** Use the exact revision, build, mode and route. A [developer preview](102-QUILL.md), editor test, isolated simulation, local development package and published journey answer different questions. [Core](16-BUILD-PIPELINE.md) alone admits and publishes the game. Keep [independent work](44-PRODUCTIVE-EXECUTION.md) moving.
 
 ## The landscape from seed to return visit
+
+Follow a gust from a wooded ridge to a lake. A glider above the canopy and a sail near the bank sample the same weather at different heights. The shore can shelter one while the other catches the gust.
+
+```mermaid
+flowchart TD
+    A["Solstice · Time and seasons"]
+    B["Weatherglass · Weather"]
+    C["Terra · Terrain"]
+    D["Living Air"]
+    E["Confluence · Water"]
+    F["Kestrel · Flight"]
+    G["Driftwood · Sailing"]
+    H["Verdant · Ecosystems"]
+    I["Living Wilds"]
+    J["Artisan · Resources"]
+    A --> B
+    B --> D
+    B --> E
+    C --> E
+    C --> H
+    D --> F
+    D --> G
+    D --> H
+    E --> G
+    E --> H
+    H --> I
+    H --> J
+```
+
+Shared playtest · [Follow the same storm from ridge to lake](SHARED-PLAYTESTS.md#follow-the-same-storm-from-ridge-to-lake)
 
 | Question | Who decides | What other systems may do |
 | --- | --- | --- |
@@ -28,6 +62,32 @@ This guide connects design responsibilities. [Guide 43](43-EXPANSION-INTEGRATION
 [Lantern Hollow](135-LANTERN-HOLLOW.md) sets the visual minimum across destinations. [Living Canopy](78-LIVING-CANOPY.md) defines enclosure and [Radiance III](77-RADIANCE-III.md) defines lighting checks. Compare the same approach, canopy interior, clearing edge and return in motion. Keep [Living Lens](27-LIVING-LENS.md) free to reduce drawing work while preserving collision, shade inputs, audible events and safe arrivals behind the viewer. Check [performance](26-PERFORMANCE-QUALIFICATION.md) on that same route.
 
 ## From a loose twig to a working machine
+
+A mill needs both a plan and real parts. Daedalus supplies the drawing. Quartermaster tracks which timber the builder can use. After Artisan shapes it, the same stock cannot also be spent on the bridge.
+
+```mermaid
+flowchart TD
+    A["Keystone · Material definitions"]
+    B["Quartermaster · Inventory"]
+    C["Daedalus · Blueprints"]
+    D["Artisan · Manufacturing"]
+    E["Ingenuity · Machines"]
+    F["Homestead · Construction"]
+    G["Causeway · Infrastructure"]
+    H["Equilibrium · Physical accounting"]
+    A --> B
+    B --> D
+    C --> E
+    C --> F
+    D --> E
+    D --> F
+    E --> G
+    F --> G
+    E --> H
+    G --> H
+```
+
+Shared playtest · [Build the workshop road](SHARED-PLAYTESTS.md#build-the-workshop-road)
 
 | Responsibility | Boundary |
 | --- | --- |
@@ -51,19 +111,49 @@ This guide connects design responsibilities. [Guide 43](43-EXPANSION-INTEGRATION
 
 ## What becomes a memory
 
+A walk can leave a journal entry. A flower pressed at home can become a keepsake. Both can mark the same day in the chronicle while the original photograph stays private. Continuum also preserves changes that never appear in a journal.
+
+```mermaid
+flowchart TD
+    A["Traverse · Movement"]
+    B["Touchstone · Interaction"]
+    C["Embodiment · Physical presence"]
+    D["Expedition · Adventures"]
+    E["Hearth · Home life"]
+    F["Explorer's Journal"]
+    G["Keepsake · Memories"]
+    H["Headway · Progression"]
+    I["Continuum · World history"]
+    A --> C
+    B --> C
+    C --> D
+    C --> E
+    D --> F
+    E --> G
+    F --> H
+    G --> H
+    H --> I
+```
+
+Shared playtest · [Sit down with a book](SHARED-PLAYTESTS.md#sit-down-with-a-book)
+
 [Prologue](Prologue/README.md) introduces a place. [Explorer’s Journey](37-EXPLORERS-JOURNEY.md) records observations. [Headway](Headway/Field-Journal.md) organizes natural progression in the same Field Journal. Meridian adds charts and [Keepsake](Keepsake/README.md) connects meaningful possessions. Wayfinder displays the journal. A photograph, chart pin and album entry may point to one event. A retry adds no second discovery, reward or specimen.
 
 [Continuum](Continuum/README.md) specifies persistence and recovery under Core. [Fellowship](Fellowship/README.md) governs shared commands. Save durable results, world identity, rules version and accepted operation IDs. Keep private originals, settings and personal permissions outside shared state. On reconnect, restore the seat only if still valid. Recheck contact separately. Showing one page grants no access to the next page, the underlying photograph or a future session.
 
 ### Echoes and restoration
 
-**Design boundary.** Echoes supplies generated history for a settlement, ruin or recovered song. Keep the original site identity and history separate from the player's discoveries and later edits. Build from reusable foundations, walls, beams, roofs, openings, stairs and furnishings that [Homestead](40-HOMESTEAD.md) can recognize. Use the same terrain, structure and material rules when a player restores a piece. Leaving a ruin alone must be equally valid. Test an untouched site beside a repaired one after a season and reload. Neither site should reset or force a quest.
+[Project Echoes](Echoes/README.md) derives settlements, ruins, artifacts and recovered songs from [regional history](Echoes/History.md). Keep original site identities, present physical changes and personal discoveries separate. [Homestead](40-HOMESTEAD.md) uses the same modular parts and support rules for an old roof and a new one. [People and opportunities](Echoes/People.md) limits future witnesses to what they could learn. A ferry can solve a transport need while the old bridge stays broken. Leave every opportunity optional.
+
+At [The Forgotten Mill](Echoes/Forgotten-Mill.md), compare an untouched visit with an actual repair after a season and a cold restart. The [integration guide](Echoes/Integration.md) assigns ownership and interruption tests. The [asset shortlist](Echoes/Assets.md) creates no purchase requirement.
 
 ### Soundtrack and music
 
-**Design boundary.** Soundtrack owns original themes, introduction, adaptive score and musical transitions. [Cadence](Cadence/README.md) owns performed notes, ensemble timing and Studio. [Audio Engineering](Ingenuity/Audio/README.md) owns microphones, circuits, speakers and routing. [Resonance](Resonance/README.md) propagates the actual sound through the surroundings. One note at the source may reach the listener directly and through a powered speaker. Give those paths distinct delays and gains. Avoid a second dry copy from the mix.
+**Design boundary.** [Soundtrack](Soundtrack/README.md) owns original themes, introduction, adaptive score and musical transitions. [Cadence](Cadence/README.md) owns performed notes, ensemble timing and Studio. [Audio Engineering](Ingenuity/Audio/README.md) owns microphones, circuits, speakers and routing. [Resonance](Resonance/README.md) propagates the actual sound through the surroundings. One note at the source may reach the listener directly and through a powered speaker. Give those paths distinct delays and gains. Avoid a second dry copy from the mix.
 
-Let the score make room for a nearby duet and return at a musical boundary when it ends. Preserve instrument response even when background music is muted. A recording needs its own permission. Provide [Open Doors](Open-Doors/README.md) alternatives for important audible cues. Echoes and Soundtrack have interface descriptions here. Their full production plans remain open.
+Let the score make room for a nearby duet and return at a musical boundary when it ends. Preserve instrument response even when background music is muted. A recording needs its own permission. Provide [Open Doors](Open-Doors/README.md) alternatives for important audible cues. See the [Echoes interface](#echoes-and-restoration) for recovered songs.
+
+[Symphony](Soundtrack/Production.md) preserves the [five-volume catalogue](Soundtrack/Catalogue.md), scoring sessions and individual editions. [Conductor](Soundtrack/Conductor.md) selects compatible sections on a shared audio timeline for each listener. Never delay a played note or a game action for a transition. Verify [first arrival and the return to quiet](Soundtrack/Listening-Tests.md) separately from approval of a recording.
 
 ## How to change a shared rule
 

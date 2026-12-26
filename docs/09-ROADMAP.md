@@ -4,6 +4,16 @@
 
 Treat dates, launch prompts and release numbers below as planning history. Use the tracker for current evidence. Promote independent work through Core as each relevant test passes.
 
+## Shared waypoints
+
+A waypoint brings several projects together in one playable outing. The [tracker](PROJECTS.md#first-outings) records the evidence. Each project can ship useful work along the way.
+
+| Waypoint | Shared goal | First test |
+| --- | --- | --- |
+| [01 · The First Homestead](Waypoints/01-The-First-Homestead.md) | Two players discover a ruined watermill in a cherry valley, make it their home and return together the following morning. | [Deliver one beam, repair the mill and rejoin after a cold restart.](Waypoints/01-The-First-Homestead.md#start-with-one-repaired-beam) |
+
+## Related project priorities
+
 > **[Under Sail](106-DRIFTWOOD-II.md)** extends Driftwood from the sailing canoe to a two-sail daysailer. Aim for a solo departure, real tack and safe return before the [wooded island voyage](113-UNDER-SAIL-FIRST-VOYAGE.md).
 
 > **21 December 2026 · Current forest priority.** Retain motion checks. Deliver [one towering, multilayered spruce interior](78-LIVING-CANOPY.md#creative-targets-and-five-deliveries) and [a clearer approach](77-RADIANCE-III.md) independently, then together. Follow with mixed woodland, regeneration, edge and valley. [Current prompts](81-FOREST-ADDENDA.md) reuse the existing owners.
@@ -87,7 +97,7 @@ Start [The Art of Discovery](30-ART-OF-DISCOVERY.md) now, with [Field Camera FC0
 - 0.0.4 Beyond Horizon: chunk streaming, maps/discovery, durable saves.
 - 0.0.5 First Tools: physical camera and reusable equipment interaction; see [Quartermaster](115-QUARTERMASTER.md) for the separate inventory track.
 - 0.0.6 Somewhere to Call Home: placement/building, shared persistent structures.
-- 0.0.7 Forgotten World: modular ruins, caves, [infrastructure](Causeway/README.md) and discovery.
+- 0.0.7 Forgotten World: [modular ruins and optional restoration](Echoes/README.md), caves, [infrastructure](Causeway/README.md) and discovery.
 - 0.0.8 Age of Mechanisms: waterwheel, shaft, gears, loads; optional simplified engineering.
 - 0.0.9 Living Wilderness: wildlife, optional risk/combat, ecology.
 - 0.1.0 First Adventure: coherent integrated co-op loop and a broader accessibility and performance review. Sailing and advanced engineering now have separate active development tracks; production-grade implementations remain incremental. Later settlements, advanced photography and optional romance. Reorder as owner desires. Multiplayer compatibility stays throughout; actual feature-dependent network verification before claiming that feature works online, not a blanket advancement gate.
@@ -130,7 +140,7 @@ Start [The Art of Discovery](30-ART-OF-DISCOVERY.md) now, with [Field Camera FC0
 
 ## Shared design boundaries
 
-[World Rules](World-Rules/README.md) governs shared consequences separately from personal choices. [Echoes](SYSTEMS.md#echoes-and-restoration) connects ruins to the editable world. [Soundtrack](SYSTEMS.md#soundtrack-and-music) ties the original score to live music and environmental sound. The tracker records these open scopes without assigning a release date.
+[World Rules](World-Rules/README.md) governs shared consequences separately from personal choices. [Echoes](Echoes/README.md) proposes nine phases starting with a [mill and an untouched cottage](Echoes/Forgotten-Mill.md). Generate the past before arrival. Allow inspection, repair, reuse or a quiet walk without compulsory missions. [Soundtrack](SYSTEMS.md#soundtrack-and-music) ties the original score to live music and environmental sound. The tracker records these open scopes without assigning a release date.
 
 ## Living world · 22 December 2026
 

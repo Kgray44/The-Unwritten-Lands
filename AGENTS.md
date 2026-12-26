@@ -1,9 +1,9 @@
 # Implementation contract
 Status: owner-directed founding requirements, 2026-12-16. Read this file and docs/01-GENESIS.md first. Other docs describe target designs, not existing features. Owner's newer explicit instructions prevail.
 
-## Project Foundry
+## Project Foundry · 26 December 2026
 
-Submit focused commits for combined development testing through [Foundry](docs/FOUNDRY.md). Include exact dependencies, checks and a normal player route. Keep Core admission, player priority and standalone qualification. Never publish from a test batch.
+For compatible native checks, send Core the [Foundry handoff](docs/Foundry/Handoff.md#submit-today) with exact revisions, dependencies, player route and evidence. Use the verified local submission command from your own checkout. Share the printed ID and full commit SHA for explicit processing. [Foundry](docs/Foundry/README.md) groups ready work under the existing Unreal lease. Preserve independent progress, player priority and Core’s sole integration and publication authority.
 
 ## Project Radiance · 19 December 2026
 

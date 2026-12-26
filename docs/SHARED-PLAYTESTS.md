@@ -4,6 +4,10 @@
 
 **Proposed cross-project checks · NOT RUN as a combined suite.** Run the smallest relevant part of an outing. A missing downstream feature limits that claim only. Report the last successful action and the first unavailable or failed one. Keep [The First Week](Living-World/First-Week.md) and [First snow](Stories.md#first-snow) as longer journeys.
 
+## Waypoint 01 · The First Homestead
+
+[The First Homestead](Waypoints/01-The-First-Homestead.md) connects these smaller checks in one generated valley. Start with [one repaired beam](Waypoints/01-The-First-Homestead.md#start-with-one-repaired-beam). Reuse the [material handoff](#start-with-one-wet-twig), [ridge flight](#walk-up-and-fly-home) and [shared reading](#sit-down-with-a-book) checks at the same mill. Preserve the pair’s world through the outing and [compare it after restart](Waypoints/01-The-First-Homestead.md#the-next-morning). Record each partial result independently.
+
 ## Start with one wet twig
 
 1. Find a fallen oak twig in a wet patch. Record the hidden test identity, source, dry mass, water content, condition and world revision. Let two players try to pick it up at once. Replay the accepted request.
@@ -25,6 +29,12 @@ Survey a crossing, divert a small channel, transport the spoil, lay a culvert an
 
 At steady operation, record accepted flow, head, torque, shaft speed, useful output and losses over one interval. Jam the saw. Expect changed load and a consistent energy balance. Copy the design in [Daedalus](Daedalus/README.md). The new drawing contains neither the original stock nor a second running mill. Leave, let time advance under the selected policy and return. Check the original saw and one stream of work exactly once.
 
+## Visit the Forgotten Mill
+
+Follow the [EC01 route](Echoes/Forgotten-Mill.md) from a broken bridge to a mill and cottage. Leave both alone on one copy of the fixture. On another, fit one marked coupling and run a measured batch. Interrupt after acceptance and replay the request. Expect one part installed and one debit. A second player with different assistance must see the same physical result.
+
+Leave both sites, advance one permitted season and restart cold. Compare the working drive and untouched cottage with the unrepaired visit. Require no forced objective, duplicate goods, lost personal notes or private photo disclosure. [Echoes](Echoes/Integration.md) covers a blocked exit, stale support, knowledge and alternate crossings.
+
 ## Walk up and fly home
 
 Run [LA01–05 and LA07–10](Weatherglass/Living-Air/Qualification.md) as a second pass. Reverse wind at the same crest, then compare a fading thermal with a pull-up. Keep an ordinary no-lift route. Rejoin during flight and confirm that a delayed weather sample neither duplicates work nor folds a valid wing.
@@ -41,7 +51,7 @@ Open a private album, show one permitted page, then withdraw contact while turni
 
 ## Play beside the fire
 
-Choose assisted guitar and a manual violin. Join at a phrase boundary. Feed one instrument to a powered speaker in the next room. Close the door and cut amplifier power. Expect acoustic filtering to follow the door, amplified sound to cease and the unamplified string to continue. Check the adaptive score yields and returns once, regardless of camera cuts. Stop one performer mid-note. Keep the other's timing, release the stopped voice and preserve recording permissions. Repeat with background music muted and captions enabled. [Cadence](Cadence/Field-Tests.md) and the [audio bench](Ingenuity/Audio/Bench.md) cover individual checks.
+Choose assisted guitar and a manual violin. Join at a phrase boundary. Feed one instrument to a powered speaker in the next room. Close the door and cut amplifier power. Expect acoustic filtering to follow the door, amplified sound to cease and the unamplified string to continue. Check the adaptive score yields and returns once, regardless of camera cuts. Stop one performer mid-note. Keep the other's timing, release the stopped voice and preserve recording permissions. Repeat with background music muted and captions enabled. [Cadence](Cadence/Field-Tests.md) and the [audio bench](Ingenuity/Audio/Bench.md) cover individual checks. Follow the [Soundtrack route](Soundtrack/Listening-Tests.md#from-the-forest-to-the-fire) from woodland exploration to the fire. Swap instruments, mute only one listener’s background score and verify the music can also leave the room quiet.
 
 ## Change one rule and return home
 

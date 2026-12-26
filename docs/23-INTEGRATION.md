@@ -4,7 +4,7 @@
 
 ## Project Foundry · 26 December 2026
 
-Use [Foundry](FOUNDRY.md) to submit exact changes and request a combined development trial. Core retains release authority. Keep independent launch, network, cold start and package evidence separate.
+[Foundry](Foundry/README.md) accepts exact contributions under Core for combined development builds and shared Unreal sessions. Use the [feature handoff](Foundry/Handoff.md) now. F01–F04 cover intake, a combined candidate, one process across projects and individual results with recovery. Record queue availability and native evidence separately as each phase is verified.
 
 ## Weatherglass · Living Air · 23 December 2026
 

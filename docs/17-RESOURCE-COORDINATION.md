@@ -24,6 +24,8 @@ The [Optimization Campaign](24-OPTIMIZATION-CAMPAIGN.md) shares this same admiss
 
 ## Hand off a scarce resource
 
+For [Foundry](Foundry/README.md) batches, Core schedules compatible checks within one admitted session. A [submission](Foundry/Handoff.md) uses no renderer capacity and creates no new lease. Yield the session safely on player arrival and preserve completed results.
+
 Use a host-local record for each exclusive operation. Track resource, owner role, job ID, revision, process identity and start time, heartbeat, expiry and release outcome. Acquire atomically. Renew automatically while the owner is active. Release on completion or cancellation. A missed heartbeat alone does not prove a process stopped. Reconcile against the actual process and open handles before reassigning. When uncertain, hold only that resource. Avoid holding unrelated locks while waiting for a test window.
 
 A launcher and packager share protection for each package slot. Check for launches outside the managed launcher as well. If a game starts during a cook, cap contention or yield at a safe phase boundary. Do not terminate the player's game, close a human editor, steal focus or interrupt a file write. Do not begin another heavy operation until contention subsides.

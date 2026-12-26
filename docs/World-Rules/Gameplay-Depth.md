@@ -17,6 +17,8 @@ Open **Settings → Gameplay → Depth by category** from the title or pause men
 | Building | Use a fitting placement | Adjust alignment and offsets | Establish references and place freely |
 | Engineering | Connect compatible parts | Set ratios and test | Specify and diagnose individual stages |
 | Weather observation | Read a station summary | Compare trends | Interpret calibrated instruments |
+| [Investigation](../Echoes/Rules.md) | Inspect a trace | Connect observed clues | Compare bearings, dates and testimony |
+| [Restoration](../Echoes/Restoration.md) | Fit compatible stock | Choose a replacement and preview fit | Survey a joint and diagnose a drive |
 
 Navigation is the first specified category. Other rows illustrate how owners can implement the rule. Register real supported behaviors before exposing a control. Leave straightforward actions straightforward. Use familiar names within each category, a shared ordering from more help to more manual control, and a Custom indicator. A global starter preset can fill selected rows on explicit request with a preview of every change. Never keep a hidden master level that rewrites them later.
 

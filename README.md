@@ -1,12 +1,16 @@
 # The Unwritten Lands
 
-[Foundry](docs/FOUNDRY.md) · Submit committed changes for shared development builds and Unreal checks.
-
 **[Project overview](docs/PROJECTS.md)** · Current status, planned phases, rough completion and the next playable test for each project. [Delivery log](docs/STATUS.md) · [Roadmap](docs/09-ROADMAP.md)
+
+**[Waypoint 01 · The First Homestead](docs/Waypoints/01-The-First-Homestead.md)** · Our first shared gameplay goal. Find a ruined watermill together, make it home and return the following morning. [First test](docs/Waypoints/01-The-First-Homestead.md#start-with-one-repaired-beam)
 
 **[How the systems work together](docs/SYSTEMS.md)** · [Compass settings design](docs/Compass/README.md) · [World Rules](docs/World-Rules/README.md) · [Ink & Earth](docs/82-WAYFINDER-III-INK-AND-EARTH.md) · [Cross-project playtests](docs/SHARED-PLAYTESTS.md)
 
 [Branch evidence and earlier designs](docs/BRANCH-EVIDENCE.md) collects implementation reports, diagrams and historical water research. Check the named revision before applying any result to a playable build.
+
+**[Project Foundry](docs/Foundry/README.md)** · [Hand off a change to Core](docs/Foundry/Handoff.md#submit-today) for combined development builds and shared Unreal testing. The local queue accepts committed work now.
+
+[Project Soundtrack](docs/Soundtrack/README.md) · [Five volumes and 47 compositions](docs/Soundtrack/Catalogue.md) · [Where the Ink Begins](Soundtrack/README.md) · Approved main theme, orchestral score and editable MIDI.
 
 ## Windward build notes
 
@@ -189,6 +193,8 @@ The [woodland comparison notes](docs/STATUS.md) cover forest floors, wildlife an
 **[Stories to build toward](docs/Stories.md)** · Seven design scenes connect [Menagerie](docs/Menagerie/README.md), [Keepsake](docs/Keepsake/README.md), [Tailor](docs/Tailor/README.md), [Expedition](docs/Expedition/README.md), [Equilibrium](docs/Equilibrium/README.md) and [Daedalus](docs/Daedalus/README.md). Each pairs a moment in the world with an engineering test. Gameplay verification remains open.
 
 **[Wayfinder III · Ink & Earth](docs/82-WAYFINDER-III-INK-AND-EARTH.md)** sets the manuscript identity and interaction priorities. [Wayfinder II](docs/53-WAYFINDER-II.md) retains native controls, gameplay contracts, accessibility and separate visual acceptance. Both describe one interface team.
+
+**[Project Echoes · A history the player can leave alone](docs/Echoes/README.md) · Design.** Find a lost mill, learn why the road fell silent and choose whether to restore the drive, build elsewhere or keep walking. [First outing](docs/Echoes/Forgotten-Mill.md) · [Candidate architecture library](docs/Echoes/Assets.md)
 
 **[Project Hanami · The Blossom Valleys](docs/Hanami/README.md) · Design.** [Rosewater Hollow](docs/Hanami/Rosewater-Hollow.md) is a proposed cherry forest around a mountain lake. The first walk follows fallen flowers from evergreen shade to a stream. [Blossomfall](docs/Hanami/Blossomfall.md) describes the seasonal showers. [Field tests](docs/Hanami/Field-Tests.md) cover all twelve phases.
 
