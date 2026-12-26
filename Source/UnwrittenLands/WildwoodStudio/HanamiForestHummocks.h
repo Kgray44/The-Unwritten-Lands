@@ -39,11 +39,14 @@ inline Feature MakeFeature(const AdaptiveMesh& mesh,const TerrainField& field,st
     const bool ForestEligible=habitat>=.085&&Random(seed,gx,gy,3)<=.24+.74*habitat;
     // Separate open-soil accumulation: small irregular swales, never a second
     // geometry layer, grass rule, crop row, or camera-local displacement.
-    const double open=(1.-Smooth(.18,.38,h.CanopyPotential))*Smooth(.38,.76,h.Exposure);
-    const double loose=(1.-Smooth(.22,.58,h.RockPotential))*Smooth(.12,.32,h.Moisture)*(1.-Smooth(.68,.92,h.Moisture));
-    const double meadowPatch=Smooth(-.50,.65,Noise(seed,x+.37,y-.89,12.7,89109));
-    const double meadowHabitat=open*loose*(1.-Smooth(.09,.26,h.Slope))*meadowPatch;
-    const bool MeadowEligible=MeadowRelief&&!ForestEligible&&meadowHabitat>.055&&Random(seed,gx,gy,71)<.22+.62*meadowHabitat;
+    double meadowHabitat=0.;bool MeadowEligible=false;
+    if(MeadowRelief&&!ForestEligible){
+        const double open=(1.-Smooth(.18,.38,h.CanopyPotential))*Smooth(.38,.76,h.Exposure);
+        const double loose=(1.-Smooth(.22,.58,h.RockPotential))*Smooth(.12,.32,h.Moisture)*(1.-Smooth(.68,.92,h.Moisture));
+        const double meadowPatch=Smooth(-.50,.65,Noise(seed,x+.37,y-.89,12.7,89109));
+        meadowHabitat=open*loose*(1.-Smooth(.09,.26,h.Slope))*meadowPatch;
+        MeadowEligible=meadowHabitat>.055&&Random(seed,gx,gy,71)<.22+.62*meadowHabitat;
+    }
     if(!ForestEligible&&!MeadowEligible)return {};
     // Measured downhill direction where actual face slope is informative;
     // use deterministic oblique orientation on nearly level benches.

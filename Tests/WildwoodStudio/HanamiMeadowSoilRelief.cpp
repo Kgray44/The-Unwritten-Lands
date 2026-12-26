@@ -25,6 +25,6 @@ static void Test(std::uint64_t seed)
  double stationMin=1.e9,stationMax=-1.e9;unsigned dry=0,localChanged=0;for(int y=-12;y<=12;++y)for(int x=-12;x<=12;++x){const double px=walk.Meadow.X+x*.5,py=walk.Meadow.Y+y*.5;const auto old=oldMesh.Query(px,py),q=newMesh.Query(px,py);if(!old.Valid||!q.Valid||q.Wet||q.Channel||q.DepthM>.001)continue;++dry;stationMin=std::min(stationMin,q.HeightM);stationMax=std::max(stationMax,q.HeightM);const double delta=std::abs(q.HeightM-old.HeightM);residual=std::max(residual,delta);localChanged+=delta>.005;}
  assert(changed>100&&raised>10&&lowered>10&&maximum>.025&&maximum<=.18&&dry>100&&newStats.MaxAddedGrade<=ForestHummocks::MaxAddedFaceGrade+.0002&&newStats.MaxChangedFaceGrade<=ForestHummocks::MaxTraversableGrade+.0002);
  std::printf("HANAMI_MEADOW_SOIL_RELIEF seed=%llx features=%zu changed=%u raised=%u lowered=%u max_delta_m=%.6f meadow_dry_samples=%u meadow_local_changed=%u meadow_local_delta_m=%.6f meadow_height_span_m=%.6f water_faces=%u native=0 optical=0\n",static_cast<unsigned long long>(seed),newStats.MeadowFeatures,changed,raised,lowered,maximum,dry,localChanged,residual,stationMax-stationMin,wa.Faces);
- // Actual root must inspect whether named meadow improves; no optical or native claim.
+ assert(localChanged>0&&residual>.01); // Named real meadow must actually change; no optical/native claim.
 }
 int main(){Test(UINT64_C(0x48414e414d493031));Test(UINT64_C(0x48414e414d493032));std::puts("ACTUAL_PORTABLE_MEADOW_SOIL_RELIEF_SOURCE_PASS");}
