@@ -58,7 +58,7 @@ struct FOwner {
         FString arm;if(HanamiPreview02Scope())arm=HanamiPreview02CompositeArm()==HanamiPreview02::WorldCompositeArm::Candidate?TEXT("oriented"):HanamiPreview02Has(HanamiPreview02::DenseDryLitter)?TEXT("candidate"):TEXT("control");
         else if(!FParse::Value(FCommandLine::Get(),TEXT("StudioHanamiDenseLitter="),arm))return !FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiDenseLitter"));
         Witness=true;Complete=arm==TEXT("control");Oriented=arm==TEXT("oriented");Active=arm==TEXT("candidate")||Oriented;if(!Active)return Complete;
-        LowLeafStock=FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02LowLeafStock"));
+        LowLeafStock=HanamiPreview02ArtOverhaul()||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02LowLeafStock"));
         if(LowLeafStock){
             const auto* Force=IConsoleManager::Get().FindConsoleVariable(TEXT("foliage.ForceLOD"));
             if(!Oriented||!HanamiPreview02RichMapComposite()||!FApp::IsUnattended()||!Force||Force->GetInt()>=0)return false;

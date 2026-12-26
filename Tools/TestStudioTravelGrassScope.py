@@ -17,6 +17,6 @@ class TravelScope(unittest.TestCase):
  def test_legacy_unchanged(self):
   self.assertIn('LegacyCompactInletProfile=CompactInletNamed&&DisposableFailFast',S)
   self.assertIn('CompactInletNamed&&!LegacyCompactInletProfile',S)
-  self.assertIn('CompositeCalibrated!=(CompactCalibratedNamed||TravelNamed)',S)
+  self.assertIn('CompositeCalibrated!=(CompactCalibratedNamed||TravelNamed||ArtNamed)',S)
   self.assertIn('CompactInletProfile=LegacyCompactInletProfile||CompactTravelProfile',S)
 if __name__=='__main__':unittest.main()

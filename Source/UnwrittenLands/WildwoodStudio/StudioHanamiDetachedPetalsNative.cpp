@@ -22,7 +22,7 @@ P::V Centre(FIntVector K){return {(K.X+.5)*8.,(K.Y+.5)*8.,(K.Z+.5)*4.};}
 struct FCrown{uint64 Id=0;FTransform WorldPose;FBox Bounds{ForceInit};double Range=0.;};
 struct FCached{P::Air Air;double Updated=0.;bool Canopy=false;};
 const FTransform Hidden(FQuat::Identity,FVector::ZeroVector,FVector::ZeroVector);
-bool Requested(){return FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02DetachedPetals"));}
+bool Requested(){return HanamiPreview02ArtOverhaul()||FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02DetachedPetals"));}
 }
 struct FStudioDetachedPetals::FState{
  P::Pool Pool;
