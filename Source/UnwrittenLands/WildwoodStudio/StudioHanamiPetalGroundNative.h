@@ -8,6 +8,7 @@
 #include "../Verdant/Zephyr/HanamiGroundDeposit.h"
 #include "HanamiBloomPockets.h"
 #include "StudioHanamiSpringCarpetNative.h"
+#include "StudioHanamiPetalDepositMaskNative.h"
 #include "Async/Async.h"
 #include "Components/HierarchicalInstancedStaticMeshComponent.h"
 #include "Components/InstancedSkinnedMeshComponent.h"
@@ -40,6 +41,10 @@ struct FInitialGroundOwner
     using Group=UHierarchicalInstancedStaticMeshComponent;
     TStrongObjectPtr<UStaticMesh> Palette[3];
     SpringCarpet::FNative Carpet;
+    SpringCarpet::DepositUndercoat::FMaskOwner DepositMask;
+    using FDepositMask=SpringCarpet::DepositUndercoat::Mask;
+    TFuture<std::optional<FDepositMask>> DepositPlanning;
+    bool DepositEnabled=false,DepositDiscarded=false;
     TMap<FIntPoint,TArray<TWeakObjectPtr<Group>>> Resident;
     TMap<FIntPoint,unsigned> Counts;
     // Stable source token and actual settled local pose, not component/index
@@ -50,20 +55,27 @@ struct FInitialGroundOwner
     TMap<Group*,FIntPoint> GroupTiles;
     struct FWork
     {
-        FIntPoint Key;std::vector<Token> Plan;std::size_t Index=0;SpringCarpet::FNative::Work CarpetWork;bool CarpetComplete=false;
+        FIntPoint Key;std::vector<Token> Plan;std::size_t Index=0;SpringCarpet::FNative::Work CarpetWork;bool CarpetComplete=false,DepositSubmitted=false;
+        TArray<FBox> DepositObstacles;std::vector<Bloom::CoverRect> DepositCover,DepositSolid;
         TArray<FTransform> Poses[3];TArray<uint64> Ids[3];uint64 Digest=0;unsigned Sources=0,Reentry=0;
         unsigned CommitIndex=0,Committed=0,ActualCore=0;double Area=0.;TMap<uint64,unsigned> CoreCounts;TMap<uint64,double> CoreAreas;
         TArray<TWeakObjectPtr<Group>> Groups;unsigned SourcePockets=0,RejectedSpacing=0,RejectedHabitat=0,RejectedCover=0,CoverBoxes=0,SolidBoxes=0;
     };
-    struct FPlanJob {FIntPoint Key;std::vector<Token> Tokens;SpringCarpet::Plan CarpetPlan;unsigned Sources=0,Pockets=0,RejectedSpacing=0,RejectedHabitat=0,RejectedCover=0,CoverBoxes=0,SolidBoxes=0;};
+    struct FPlanJob {FIntPoint Key;std::vector<Token> Tokens;SpringCarpet::Plan CarpetPlan;TArray<FBox> DepositObstacles;std::vector<Bloom::CoverRect> DepositCover,DepositSolid;unsigned Sources=0,Pockets=0,RejectedSpacing=0,RejectedHabitat=0,RejectedCover=0,CoverBoxes=0,SolidBoxes=0;};
     TFuture<FPlanJob> Planning;
     TUniquePtr<FWork> Pending;
     bool Active=false,Requested=false,Failed=false,BloomTrial=false,BloomCandidate=false,VisibleGap=false;
     double NextBuild=0.;
     static void Destroy(Group* Batch){if(Batch){if(auto* Parent=Batch->GetOwner())Parent->RemoveInstanceComponent(Batch);Batch->DestroyComponent();}}
-    ~FInitialGroundOwner(){FinishPlanning();}
+    ~FInitialGroundOwner(){FinishPlanning();FinishDepositPlanning();}
+    // Caller must first establish exact typed fixture and fresh private derivative receipt.
+    bool BeginUndercoat(UMaterialInstanceDynamic& Material,bool ReviewedNativeDerivative){
+        if(!ReviewedNativeDerivative||!Active||!Carpet.Active||DepositEnabled||Pending||!Counts.IsEmpty())return false;
+        if(!DepositMask.Begin(Material))return false;Carpet.CaptureDepositSeats=DepositEnabled=true;return true;
+    }
+    void FinishDepositPlanning(){if(DepositPlanning.IsValid()){DepositPlanning.Wait();DepositPlanning.Reset();}}
     void FinishPlanning(){if(Planning.IsValid()){Planning.Wait();Planning.Reset();}}
-    void ResetPending(){if(Pending){Carpet.Drop(Pending->CarpetWork);Carpet.Retire(Pending->Key);for(const auto& w:Pending->Groups)if(auto* g=w.Get()){GroupIds.Remove(g);GroupTiles.Remove(g);Destroy(g);}Pending.Reset();}}
+    void ResetPending(){if(DepositPlanning.IsValid())DepositDiscarded=true;if(Pending){if(DepositEnabled&&!DepositMask.Retire(Pending->Key))Failed=true;Carpet.Drop(Pending->CarpetWork);Carpet.Retire(Pending->Key);for(const auto& w:Pending->Groups)if(auto* g=w.Get()){GroupIds.Remove(g);GroupTiles.Remove(g);Destroy(g);}Pending.Reset();}}
     bool Begin()
     {
         const bool TypedBloom=WildwoodStudio::HanamiPreview02Has(WildwoodStudio::HanamiPreview02::BloomPockets);
@@ -172,7 +184,7 @@ struct FInitialGroundOwner
     void Retire(FIntPoint Key){
         if(Pending&&Pending->Key==Key)ResetPending();
         if(auto* Groups=Resident.Find(Key))for(const auto& W:*Groups)if(auto* G=W.Get()){GroupIds.Remove(G);GroupTiles.Remove(G);Destroy(G);}
-        Resident.Remove(Key);Counts.Remove(Key);Carpet.Retire(Key);
+        Resident.Remove(Key);Counts.Remove(Key);Carpet.Retire(Key);if(DepositEnabled&&!DepositMask.Retire(Key))Failed=true;
     }
     template<class ContactOwner> void Prune(UPrimitiveComponent& Surface,const FVector& Eye,ContactOwner& Contact){
         if(!BloomTrial)return;const auto L=Surface.GetComponentTransform().InverseTransformPosition(Eye);const FIntPoint center(FMath::FloorToInt(L.X/1600.),FMath::FloorToInt(L.Y/1600.));
@@ -180,7 +192,7 @@ struct FInitialGroundOwner
             if(!stale.IsSet()||q.Key.X<stale.GetValue().X||(q.Key.X==stale.GetValue().X&&q.Key.Y<stale.GetValue().Y))stale=q.Key;
         if(stale.IsSet()){TArray<Group*> groups;AddContactGroups(stale.GetValue(),groups);Contact.ReleaseGroups(groups);Retire(stale.GetValue());}
     }
-    void End(){FinishPlanning();ResetPending();Carpet.End();for(auto& P:Resident)for(const auto& W:P.Value)Destroy(W.Get());Resident.Reset();Counts.Reset();GroupIds.Reset();GroupTiles.Reset();Settled.Reset();for(auto& M:Palette)M.Reset();Active=false;}
+    void End(){FinishPlanning();ResetPending();FinishDepositPlanning();DepositDiscarded=false;DepositMask.End();DepositEnabled=false;Carpet.End();for(auto& P:Resident)for(const auto& W:P.Value)Destroy(W.Get());Resident.Reset();Counts.Reset();GroupIds.Reset();GroupTiles.Reset();Settled.Reset();for(auto& M:Palette)M.Reset();Active=false;}
     bool ReadyAt(FIntPoint Key)const{
         if(!Requested)return true;if(!Active||Failed)return false;
         for(int32 Y=-1;Y<=1;++Y)for(int32 X=-1;X<=1;++X)if(!Counts.Contains(Key+FIntPoint(X,Y)))return false;
@@ -193,6 +205,8 @@ struct FInitialGroundOwner
     void Tick(AActor& Owner,UPrimitiveComponent& Surface,const TileMap& Near,const TileMap& Structural,const FVector& Eye,const Sample& Query,double Now,const AActor* Walker)
     {
         if(!Active||Failed)return;
+        if(DepositEnabled&&!DepositMask.Tick()){Failed=true;return;}
+        if(DepositDiscarded){if(DepositPlanning.IsValid()&&!DepositPlanning.IsReady())return;if(DepositPlanning.IsValid())DepositPlanning.Consume();DepositDiscarded=false;}
         const FTransform Frame=Surface.GetComponentTransform();
         const auto Focus=Frame.InverseTransformPosition(Eye);const FIntPoint Center(FMath::FloorToInt(Focus.X/1600.),FMath::FloorToInt(Focus.Y/1600.));
         const auto Outside=[&](FIntPoint k){return FMath::Abs(k.X-Center.X)>1||FMath::Abs(k.Y-Center.Y)>1;};
@@ -202,6 +216,7 @@ struct FInitialGroundOwner
             if(Outside(job.Key)||!Near.Contains(job.Key))return;
             if(Counts.Num()>=int32(Bloom::ResidentCap)){Failed=true;return;}
             Pending=MakeUnique<FWork>();Pending->Key=job.Key;Pending->Sources=job.Sources;Pending->Plan=MoveTemp(job.Tokens);Pending->CarpetWork.Source=MoveTemp(job.CarpetPlan);
+            Pending->DepositObstacles=MoveTemp(job.DepositObstacles);Pending->DepositCover=MoveTemp(job.DepositCover);Pending->DepositSolid=MoveTemp(job.DepositSolid);
             Pending->SourcePockets=job.Pockets;Pending->RejectedSpacing=job.RejectedSpacing;Pending->RejectedHabitat=job.RejectedHabitat;Pending->RejectedCover=job.RejectedCover;Pending->CoverBoxes=job.CoverBoxes;Pending->SolidBoxes=job.SolidBoxes;
         }
         if(!Pending){
@@ -258,12 +273,13 @@ struct FInitialGroundOwner
             if(BloomTrial){
                 // Immutable physical world sampler plus actual registered
                 // root/obstacle snapshot; all UObject work stays on game thread.
-                const bool candidate=BloomCandidate,gap=VisibleGap,carpet=Carpet.Active;
-                Planning=Async(EAsyncExecution::ThreadPool,[Choice,Frame,Query,Roots=MoveTemp(Roots),Obstacles=MoveTemp(Obstacles),CoverBoxes=MoveTemp(CoverBoxes),SolidBoxes=MoveTemp(SolidBoxes),candidate,gap,carpet](){
+                const bool candidate=BloomCandidate,gap=VisibleGap,carpet=Carpet.Active,deposit=DepositEnabled;
+                Planning=Async(EAsyncExecution::ThreadPool,[Choice,Frame,Query,Roots=MoveTemp(Roots),Obstacles=MoveTemp(Obstacles),CoverBoxes=MoveTemp(CoverBoxes),SolidBoxes=MoveTemp(SolidBoxes),candidate,gap,carpet,deposit]() mutable {
                     const auto Allowed=[&](double X,double Y){const auto W=Frame.TransformPosition(FVector(X*100.,Y*100.,0.));for(const auto& B:Obstacles)if(W.X>=B.Min.X-3.&&W.X<=B.Max.X+3.&&W.Y>=B.Min.Y-3.&&W.Y<=B.Max.Y+3.)return false;return true;};
                     FPlanJob job;job.Key=Choice;job.Sources=unsigned(Roots.size());
                     if(candidate){const Bloom::CoverField Cover(CoverBoxes,SolidBoxes);auto proposal=Bloom::PlanPockets(Choice.X,Choice.Y,Roots,Query,Allowed,gap?&Cover:nullptr,carpet?SpringCarpet::LooseCap:Bloom::TileCap);if(carpet)job.CarpetPlan=SpringCarpet::Build(Choice.X,Choice.Y,Roots,Query,Allowed,Cover);job.Tokens=MoveTemp(proposal.Tokens);job.Pockets=proposal.Pockets;job.RejectedSpacing=proposal.RejectedSpacing;job.RejectedHabitat=proposal.RejectedHabitat;job.RejectedCover=proposal.RejectedCover;job.CoverBoxes=unsigned(Cover.CoverCount());job.SolidBoxes=unsigned(Cover.SolidCount());}
                     else job.Tokens=Plan(Choice.X,Choice.Y,Roots,Query,Allowed);
+                    if(deposit){job.DepositObstacles=MoveTemp(Obstacles);job.DepositCover=MoveTemp(CoverBoxes);job.DepositSolid=MoveTemp(SolidBoxes);}
                     return job;
                 });NextBuild=Now+.20;return;
             }
@@ -274,6 +290,23 @@ struct FInitialGroundOwner
             if(!Carpet.Advance(Owner,Surface,Query,Pending->CarpetWork,Walker,Pending->Key,Pending->CarpetComplete)){ResetPending();Failed=true;return;}
             return; // alternate independently bounded physical work, never both phases same slice
         }
+        if(DepositEnabled&&Pending->CarpetComplete&&!Pending->DepositSubmitted){
+            if(!DepositPlanning.IsValid()){
+                const auto K=Pending->Key;
+                auto Accepted=MoveTemp(Pending->CarpetWork.Accepted);
+                auto Obstacles=MoveTemp(Pending->DepositObstacles);auto Covers=MoveTemp(Pending->DepositCover);auto Solids=MoveTemp(Pending->DepositSolid);
+                DepositPlanning=Async(EAsyncExecution::ThreadPool,[K,Frame,Query,Accepted=MoveTemp(Accepted),Obstacles=MoveTemp(Obstacles),Covers=MoveTemp(Covers),Solids=MoveTemp(Solids)](){
+                    const auto Allowed=[&](double X,double Y){const auto P=Frame.TransformPosition(FVector(X*100.,Y*100.,0.));for(const auto& B:Obstacles)if(P.X>=B.Min.X-3.&&P.X<=B.Max.X+3.&&P.Y>=B.Min.Y-3.&&P.Y<=B.Max.Y+3.)return false;return true;};
+                    const Bloom::CoverField Cover(Covers,Solids);
+                    return SpringCarpet::DepositUndercoat::Build(K.X,K.Y,Accepted,Query,Allowed,Cover);
+                });return;
+            }
+            if(!DepositPlanning.IsReady())return;
+            auto Mask=DepositPlanning.Consume();
+            if(!Mask||!DepositMask.Submit(MoveTemp(*Mask),Pending->CarpetWork.Actual)){ResetPending();Failed=true;return;}
+            Pending->DepositSubmitted=true;return;
+        }
+        if(DepositEnabled&&Pending->DepositSubmitted&&!DepositMask.IdleAt(Pending->Key))return;
         // Bound collision work; no GPU/scene operation on a background worker.
         constexpr unsigned PerFrame=64;const unsigned SeatSlice=BloomTrial?24u:PerFrame;unsigned Work=0;
         while(Pending->Index<Pending->Plan.size()&&Work++<SeatSlice){
