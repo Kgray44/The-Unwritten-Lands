@@ -12,7 +12,7 @@ This note combines published primary engineering guidance, actual source geometr
 
 Six authentic opaque modeled blade-clump sources were measured at their authored scale. Their connected bottom roots, original source triangles, actual native fallback triangle counts and geometric top projection were read independently. The original meshes are untouched.
 
-| Source form | Native height (m) | Native roots | Original triangles | Fallback triangles | Source top projection (mÂ²) |
+| Source form | Native height (m) | Native roots | Original triangles | Fallback triangles | Source top projection (mÃ‚Â²) |
 |---|---:|---:|---:|---:|---:|
 | Mid-tall 1 | .413 | 19 | 4,940 | 490 | .02951 |
 | Mid-tall 2 | .361 | 25 | 6,500 | 564 | .04106 |
@@ -21,29 +21,29 @@ Six authentic opaque modeled blade-clump sources were measured at their authored
 | Tall 2 | .644 | 27 | 7,020 | 634 | .05407 |
 | Tall 3 | .518 | 35 | 9,100 | 789 | .07669 |
 
-The strongest projection per root is .00219105 mÂ²/root (last source). Let P be the sum of original geometric projections for placed sources. The bounds are:
+The strongest projection per root is .00219105 mÃ‚Â²/root (last source). Let P be the sum of original geometric projections for placed sources. The bounds are:
 
-- Near tile area 16 Ã— 16 = 256 mÂ²; 96 clumps, 2,000 roots, 850,000 original triangles, 95,000 fallback triangles. Roots alone give P â‰¤ 4.3821 mÂ² or 1.712% of the tile. The naive count-only bound, 96 Ã— .07669 = 7.36 mÂ², ignores the root cap.
-- Medium tile: 24 clumps and 850 roots. The clump-only bound is P â‰¤ 1.8405 mÂ² or .719% of the tile.
-- The stationary 5 Ã— 5 resident territory is 6,400 mÂ². The total 32,000-root cap yields P â‰¤ 70.1136 mÂ², or 1.096%. This is an upper bound for source projection SUM; overlapping silhouettes reduce the actual union. Eligible meadow may be much smaller than the entire square, and the oblique visible grass canopy is a different measurement.
+- Near tile area 16 Ãƒâ€” 16 = 256 mÃ‚Â²; 96 clumps, 2,000 roots, 850,000 original triangles, 95,000 fallback triangles. Roots alone give P Ã¢â€°Â¤ 4.3821 mÃ‚Â² or 1.712% of the tile. The naive count-only bound, 96 Ãƒâ€” .07669 = 7.36 mÃ‚Â², ignores the root cap.
+- Medium tile: 24 clumps and 850 roots. The clump-only bound is P Ã¢â€°Â¤ 1.8405 mÃ‚Â² or .719% of the tile.
+- The stationary 5 Ãƒâ€” 5 resident territory is 6,400 mÃ‚Â². The total 32,000-root cap yields P Ã¢â€°Â¤ 70.1136 mÃ‚Â², or 1.096%. This is an upper bound for source projection SUM; overlapping silhouettes reduce the actual union. Eligible meadow may be much smaller than the entire square, and the oblique visible grass canopy is a different measurement.
 - Original geometry and render fallback are different representations. Neither source-count nor fallback-count arithmetic estimates actual Nanite raster triangles, hardware-ray-tracing geometry work, masked overdraw or shadow cost.
 
 This explains why adding thousands of roots can still leave bare ground visible. A 10% local projected-source sum on a small physically suitable 1.1m-radius stand is an interim engineering target, not proof of a lush continuous field. No plausible asset-activation claim should be based on this number alone.
 
 ## 2. Better geometric stock, not stretched grass
 
-The current original tall meshes remain useful for detailed close stems and naturally varied silhouette. They are poor candidates for complete low-cost meadow fill: even the strongest source uses about 118,665 original triangles per mÂ² of projected source area. The previously assessed short opaque clumps are even less efficient per projected area; the dense sod-like alternatives were visually held.
+The current original tall meshes remain useful for detailed close stems and naturally varied silhouette. They are poor candidates for complete low-cost meadow fill: even the strongest source uses about 118,665 original triangles per mÃ‚Â² of projected source area. The previously assessed short opaque clumps are even less efficient per projected area; the dense sod-like alternatives were visually held.
 
 Two existing owned authored Project Nature grass forms are promising for a materially different coverage layer:
 
 | Candidate | Native height | Native measured width/depth | Actual LOD triangle roster |
 |---|---:|---:|---|
-| Tall economy 05 | .847m | .505 Ã— .433m | 274 / 137 / 69 / 64 |
-| Tall economy 09 | .779m | .327 Ã— .455m | 155 / 78 / 64 / 64 |
+| Tall economy 05 | .847m | .505 Ãƒâ€” .433m | 274 / 137 / 69 / 64 |
+| Tall economy 09 | .779m | .327 Ãƒâ€” .455m | 155 / 78 / 64 / 64 |
 
-Existing inventory verified their original masked two-sided foliage material, exact 0.3333 opacity clip and separate own named PivotPainter position/extent textures. This is not yet proof of the decode, root or actual wind. The earlier low-cost short form (18.3cm high; 68/64/64/64 triangles) had measured alpha source projection near .007mÂ², but its full visible directional root/tip qualification was held. Do not activate it as a fallback merely because it is cheap.
+The grouped native source audit completed exit 0 in 80.86 seconds. It independently read original source geometry (274 and 155 triangles respectively) and all eight native render LODs, verified original masked two-sided foliage, 0.3333 opacity clip, respective own PivotPainter position/extent bindings, and exported five original source images. The selected dependency bytes and original staged mount metadata were unchanged. The 8,192 × 8,192 opacity export and 4 × 2 (05) / 3 × 2 (09) position and vector exports were confirmed from their file headers. Commandlet texture object size reports were 32 × 32, so these original export dimensions are not a runtime GPU-resolution claim. Exact source evidence status: native source/LOD/textures verified, root/alpha decode and wind pending. This is not yet proof of physical roots, rendered opacity or actual wind. The earlier low-cost short form (18.3cm high; 68/64/64/64 triangles) had measured alpha source projection near .007mÃ‚Â², but its full visible directional root/tip qualification was held. Do not activate it as a fallback merely because it is cheap.
 
-For a 10% source projection sum over 6,400 mÂ² under a hypothetical triangle-only 1.2M budget, the required efficiency is 640/1,200,000 = .0005333 mÂ² per triangle. The 155-triangle form would need â‰¥.0827mÂ² projected alpha area at its first LOD; at a 64-triangle LOD, â‰¥.0341mÂ². The 274-triangle form would need â‰¥.1461mÂ² at its first LOD. A rectangular mesh bound is not foliage coverage; actual UV-masked projection must be measured. The existing instance and root caps cannot be silently reused or inflated to assert larger coverage. A new low-cost layer needs its own measured shared residual budget and an explicit per-distance residency and source-root accounting model.
+For a 10% source projection sum over 6,400 mÃ‚Â² under a hypothetical triangle-only 1.2M budget, the required efficiency is 640/1,200,000 = .0005333 mÃ‚Â² per triangle. The 155-triangle form would need Ã¢â€°Â¥.0827mÃ‚Â² projected alpha area at its first LOD; at a 64-triangle LOD, Ã¢â€°Â¥.0341mÃ‚Â². The 274-triangle form would need Ã¢â€°Â¥.1461mÃ‚Â² at its first LOD. A rectangular mesh bound is not foliage coverage; actual UV-masked projection must be measured. The existing instance and root caps cannot be silently reused or inflated to assert larger coverage. A new low-cost layer needs its own measured shared residual budget and an explicit per-distance residency and source-root accounting model.
 
 ## 3. Authentic source qualification
 
@@ -89,4 +89,4 @@ Qualification is a small number of efficient, matched native visits with indepen
 | Rendering | Same HWGI, hardware RT, VSM, calibrated eye adaptation, resolution and zero motion blur; actual Lit/BaseColor, shadow/RT contribution and temporal velocity evidence. Distinguish genuine dark pigment, foliage shading and ground exposure rather than global saturation fixes. |
 | Performance | Repeated actual moving and stationary legs, no capture/trace in timed leg; report CPU/game/render/GPU frame distributions, p95/p99, 1% low, stream-job and game-thread admission time, memory vs GPU budget, actual instance and ray-tracing cost. Target smooth 60 rendered FPS, not average alone or hidden quality reductions. |
 
-Only a successful matched native visual, physical, temporal and performance result plus owner review permits promotion. Current source bounds are diagnostic evidence. The next low-cost original grass audit is an admission prerequisite, not a completed meadow transformation.
+Only a successful matched native visual, physical, temporal and performance result plus owner review permits promotion. Current source bounds are diagnostic evidence. The completed low-cost donor source audit is an admission prerequisite; its actual independent alpha/root result, native wind and physical test and matched terrain visual assessment remain separate. It is not a completed meadow transformation.
