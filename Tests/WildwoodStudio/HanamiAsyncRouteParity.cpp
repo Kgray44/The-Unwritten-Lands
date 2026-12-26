@@ -42,7 +42,7 @@ static A::CrownMetrics Metrics()
 static bool DEqual(const MW::Diagnostics& a,const MW::Diagnostics& b){
  return a.DryNodes==b.DryNodes&&a.OakStarts==b.OakStarts&&a.Components==b.Components&&a.LargestComponent==b.LargestComponent&&a.Attempts==b.Attempts&&a.NoPath==b.NoPath&&a.Found==b.Found&&a.EdgeTests==b.EdgeTests&&a.EdgeRejected==b.EdgeRejected&&a.LongestGeodesicM==b.LongestGeodesicM&&a.GridStepM==b.GridStepM;
 }
-static void Test(std::uint64_t Seed,bool CandidateValley){
+static void Test(std::uint64_t Seed,bool CandidateValley,bool RecipeOnly=false){
         W::TerrainRecipe T;T.Seed=Seed;T.Version=W::RosewaterTerrainVersion;T.HalfExtentM=256.;T.ReliefM=84.;T.MicroReliefM=.42;T.FineReliefM=.055;
         W::TerrainField HistoricalTopology;assert(HistoricalTopology.Build(T));T.ContinuousDryValley=CandidateValley;
         W::TerrainField Field;assert(Field.Build(T));const auto& Layout=Field.GetRosewaterLayout();
@@ -53,7 +53,22 @@ static void Test(std::uint64_t Seed,bool CandidateValley){
         R.IslandCrown=Pt(Layout.IslandCrown);R.Ridge=Pt(Layout.Ridge);R.ActualIslandDry=H::Dry(Source(R.IslandCrown.X,R.IslandCrown.Y));R.ActualRidgeDry=H::Dry(Source(R.Ridge.X,R.Ridge.Y));
         const auto Outlet=Layout.Local(Layout.OutletSill.X,Layout.OutletSill.Y);
         for(double Offset:{6.,-6.,9.,-9.,12.,-12.}){const auto Pnt=Layout.World(Outlet.X+Offset,Outlet.Y);const auto Q=Source(Pnt.X,Pnt.Y);if(H::Dry(Q)){R.OutletBank={Pnt.X,Pnt.Y,Q.HeightM};R.ActualOutletDry=true;break;}}
-        const auto Recipe=H::AuthorRosewaterInteriorCohorts(T,R,Layout,Source);assert(Recipe&&Recipe->Name=="rosewater-hollow-v7");
+        const auto Recipe=H::AuthorRosewaterInteriorCohorts(T,R,Layout,Source);
+        std::printf("HANAMI_LANDSCAPE_RECIPE_PREFLIGHT seed=%llx valley=%d found=%d name=%s approach=%.6f,%.6f grove=%.6f,%.6f bank=%.6f,%.6f meadow=%.6f,%.6f island=%d ridge=%d outlet=%d\n",static_cast<unsigned long long>(Seed),int(CandidateValley),int(bool(Recipe)),Recipe?Recipe->Name.c_str():"none",Walk.Approach.X,Walk.Approach.Y,Walk.Grove.X,Walk.Grove.Y,Walk.Bank.X,Walk.Bank.Y,Walk.Meadow.X,Walk.Meadow.Y,int(R.ActualIslandDry),int(R.ActualRidgeDry),int(R.ActualOutletDry));
+        if(!Recipe){
+            const auto V1=H::AuthorRosewaterMap(T,R,Source);
+            const auto V2=H::AuthorRosewaterWholeMap(T,R,Layout,Source);
+            const auto V3=H::AuthorRosewaterBloomCatchment(T,R,Layout,Source);
+            const auto V4=H::AuthorRosewaterRootedSignature(T,R,Layout,Source);
+            std::printf("HANAMI_LANDSCAPE_RECIPE_STAGE v1=%d v2=%d v3=%d v4=%d\n",int(bool(V1)),int(bool(V2)),int(bool(V3)),int(bool(V4)));
+            if(V2)for(std::size_t I=0;I<V2->Size;++I){
+                const auto& Q=V2->Regions[I];std::printf("HANAMI_LANDSCAPE_RECIPE_DISTRICT stage=2 region=%s center=%.6f,%.6f outer=%.6f island_distance=%.6f\n",Q.Name.c_str(),Q.X,Q.Y,Q.OuterM,std::hypot(Q.X-R.IslandCrown.X,Q.Y-R.IslandCrown.Y));}
+            if(V3)for(std::size_t I=0;I<V3->Size;++I){
+                const auto& Q=V3->Regions[I];std::printf("HANAMI_LANDSCAPE_RECIPE_DISTRICT stage=3 region=%s center=%.6f,%.6f outer=%.6f island_distance=%.6f\n",Q.Name.c_str(),Q.X,Q.Y,Q.OuterM,std::hypot(Q.X-R.IslandCrown.X,Q.Y-R.IslandCrown.Y));}
+        }
+        std::fflush(stdout);
+        assert(Recipe&&Recipe->Name=="rosewater-hollow-v7");
+        if(RecipeOnly)return;
         W::BiomePopulation::Frozen Spring;assert(Spring.Begin(*Recipe,T,H::YoshinoLineage,true));
         W::AdaptiveMesh Mesh;W::AdaptivePlan MP;W::PhysicalGroundRelief::Stats Macro;W::ForestHummocks::Stats SignedGround;assert(W::BuildStudioAdaptive(Field,Mesh,MP,W::StudioAdaptiveTriangleBudget,&Macro,nullptr,nullptr,&SignedGround,CandidateValley?&HistoricalTopology:nullptr));
         const auto Physical=[&](double X,double Y){W::TerrainSample P;const auto Q=Mesh.Query(X,Y);if(!Q.Valid)return P;
@@ -104,6 +119,6 @@ static void Test(std::uint64_t Seed,bool CandidateValley){
         for(std::size_t i=0;i<Old.Routes.size();++i){const auto& a=Old.Routes[i];const auto& b=Actual.Routes[i];assert(a.Valid()&&b.Valid()&&a.Points==b.Points&&a.Length==b.Length&&a.OakStations==b.OakStations);}
         assert(FullQueries>PhysicalQueries&&V9>0&&GuildRoots>0&&Blocking>0&&Omitted>0);
         unsigned Samples=0;const auto Canceled=MR::Build(New,Fast,[&](){return ++Samples>8;},A::Role::Yoshino);assert(Canceled.Canceled&&Canceled.Routes.empty()&&Canceled.CanopyTiles==0&&Canceled.NearTiles==0);
-        std::printf("HANAMI_ASYNC_ROUTE_PARITY seed=%llx valley=%d guild=1 routes=%zu first_points=%zu first_length=%.9f canopy_tiles=%u near_tiles=%u budget_truncated_tiles=%u obstacles=%llu omitted_nonblocking=%llu v9_roots=%llu guild_roots=%llu full_queries=%llu physical_queries=%llu exact_vectors=1 cancellation=1 native=0\n",static_cast<unsigned long long>(Seed),int(CandidateValley),Old.Routes.size(),Old.Routes[0].Points.size(),Old.Routes[0].Length,Old.CanopyTiles,Old.NearTiles,Old.BudgetTruncatedTiles,static_cast<unsigned long long>(Blocking),static_cast<unsigned long long>(Omitted),static_cast<unsigned long long>(V9),static_cast<unsigned long long>(GuildRoots),static_cast<unsigned long long>(FullQueries),static_cast<unsigned long long>(PhysicalQueries));
+        std::printf("HANAMI_ASYNC_ROUTE_PARITY seed=%llx valley=%d guild=1 routes=%zu first_points=%zu first_length=%.9f canopy_tiles=%u near_tiles=%u budget_truncated_tiles=%u obstacles=%llu omitted_nonblocking=%llu v9_roots=%llu guild_roots=%llu full_queries=%llu physical_queries=%llu exact_vectors=1 cancellation=1 native=0\n",static_cast<unsigned long long>(Seed),int(CandidateValley),Old.Routes.size(),Old.Routes[0].Points.size(),Old.Routes[0].Length,Old.CanopyTiles,Old.NearTiles,Old.BudgetTruncatedTiles,static_cast<unsigned long long>(Blocking),static_cast<unsigned long long>(Omitted),static_cast<unsigned long long>(V9),static_cast<unsigned long long>(GuildRoots),static_cast<unsigned long long>(FullQueries),static_cast<unsigned long long>(PhysicalQueries));std::fflush(stdout);
 }
-int main(){Test(UINT64_C(0x48414e414d493031),false);Test(UINT64_C(0x48414e414d493031),true);}
+int main(){Test(UINT64_C(0x48414e414d493031),false,true);Test(UINT64_C(0x48414e414d493031),true,true);Test(UINT64_C(0x48414e414d493031),false);Test(UINT64_C(0x48414e414d493031),true);}
