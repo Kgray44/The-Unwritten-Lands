@@ -30,7 +30,7 @@ inline std::optional<std::uint64_t> MapFingerprint(const TerrainRecipe& R,std::s
     std::sort(Order.begin(),Order.begin()+static_cast<std::ptrdiff_t>(Volumes.size()),[&](std::size_t A,std::size_t B){return Volumes[A].Definition->RegionId<Volumes[B].Definition->RegionId;});
     std::uint64_t H=Mix64(R.Seed^Eco::RecipeRevision);auto Add=[&](std::uint64_t V){H=Mix64(H^Mix64(V+UINT64_C(0x842196c7d9a3b1e7)));};
     auto AddDouble=[&](double V){Add(std::bit_cast<std::uint64_t>(V==0.?0.:V));};
-    Add(R.Version);for(double V:{R.HalfExtentM,R.CellM,R.SeaLevelM,R.ReliefM,R.ChannelThresholdM2,R.MicroReliefM,R.FineReliefM})AddDouble(V);
+    Add(R.Version);if(R.NaturalDryLandforms)Add(UINT64_C(0x4e41545552414c39));for(double V:{R.HalfExtentM,R.CellM,R.SeaLevelM,R.ReliefM,R.ChannelThresholdM2,R.MicroReliefM,R.FineReliefM})AddDouble(V);
     Add(Volumes.size());
     for(std::size_t I=0;I<Volumes.size();++I){const auto& V=Volumes[Order[I]];const auto& D=*V.Definition;
         if(I&&Volumes[Order[I-1]].Definition->RegionId==D.RegionId)return {};

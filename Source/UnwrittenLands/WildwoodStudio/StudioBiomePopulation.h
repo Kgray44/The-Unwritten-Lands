@@ -18,10 +18,12 @@ public:
         if(Data||(SignatureLineage&&SignatureLineage!=BiomeRecipe::SignatureLineage::YoshinoCherry))return false; // no unknown lineage becomes Yoshino
         const auto Id=In.Fingerprint(Terrain);
         if(!Id)return false;
-        if(ExplicitRootedCompetition&&(In.Name!="rosewater-hollow-v4"&&In.Name!="rosewater-hollow-v5"&&In.Name!="rosewater-hollow-v6"&&In.Name!="rosewater-hollow-v7"))return false;
+        const bool NaturalMap=In.Name=="rosewater-hollow-v9-natural-landforms";
+        if(NaturalMap!=Terrain.NaturalDryLandforms||(NaturalMap&&(!ExplicitRootedCompetition||!Terrain.NaturalInletBanks||!Terrain.ContinuousDryValley)))return false;
+        if(ExplicitRootedCompetition&&!NaturalMap&&(In.Name!="rosewater-hollow-v4"&&In.Name!="rosewater-hollow-v5"&&In.Name!="rosewater-hollow-v6"&&In.Name!="rosewater-hollow-v7"))return false;
         if(ExplicitRootedCompetition&&SignatureLineage!=BiomeRecipe::SignatureLineage::YoshinoCherry)return false;
-        if(ExplicitWoodlandExpansion&&(!ExplicitRootedCompetition||In.Name!="rosewater-hollow-v7"||!Terrain.ContinuousDryValley))return false;
-        Data=In;MapSeedKey=*Id;Key=ExplicitRootedCompetition&&In.Name=="rosewater-hollow-v7"?Mix64(*Id^UINT64_C(0x26fec88d853a2b7d)):ExplicitRootedCompetition&&In.Name=="rosewater-hollow-v6"?Mix64(*Id^UINT64_C(0x48da31c5e2697fb1)):ExplicitRootedCompetition&&In.Name=="rosewater-hollow-v5"?Mix64(*Id^UINT64_C(0x52efd35117cb6591)):*Id;BaseKey=Key;WoodlandExpansion=ExplicitWoodlandExpansion;if(WoodlandExpansion)Key=Mix64(BaseKey^HanamiWoodlandMap::RevisionSalt);AdmittedSignature=SignatureLineage;RootedCompetition=ExplicitRootedCompetition;return true;
+        if(ExplicitWoodlandExpansion&&(!ExplicitRootedCompetition||(In.Name!="rosewater-hollow-v7"&&!NaturalMap)||!Terrain.ContinuousDryValley))return false;
+        Data=In;MapSeedKey=*Id;Key=NaturalMap?Mix64(*Id^UINT64_C(0x4e41545552414c39)):ExplicitRootedCompetition&&In.Name=="rosewater-hollow-v7"?Mix64(*Id^UINT64_C(0x26fec88d853a2b7d)):ExplicitRootedCompetition&&In.Name=="rosewater-hollow-v6"?Mix64(*Id^UINT64_C(0x48da31c5e2697fb1)):ExplicitRootedCompetition&&In.Name=="rosewater-hollow-v5"?Mix64(*Id^UINT64_C(0x52efd35117cb6591)):*Id;BaseKey=Key;WoodlandExpansion=ExplicitWoodlandExpansion;if(WoodlandExpansion)Key=Mix64(BaseKey^HanamiWoodlandMap::RevisionSalt);AdmittedSignature=SignatureLineage;RootedCompetition=ExplicitRootedCompetition;return true;
     }
     bool Active()const{return Data.has_value();}
     std::uint64_t Fingerprint()const{return Key;}
@@ -84,10 +86,10 @@ public:
                 Out.Biome.SignatureCore=Local*Local*(3.-2.*Local)*Viable;
                 // Intent is separate from absolute hardwood mass; actual
                 // admitted lineage, woodland density and rooted seats remain required.
-                if(Data->Name=="rosewater-hollow-v6"||Data->Name=="rosewater-hollow-v7"){
+                if(Data->Name=="rosewater-hollow-v6"||Data->Name=="rosewater-hollow-v7"||Data->Name=="rosewater-hollow-v9-natural-landforms"){
                     const double Habitat=std::clamp((Admitted/double(C.Hardwood)-.12)/.32,0.,1.);
                     double Woodland=std::clamp((double(C.Density)-.14)/.20,0.,1.);
-                    if(Data->Name=="rosewater-hollow-v7"){
+                    if(Data->Name=="rosewater-hollow-v7"||Data->Name=="rosewater-hollow-v9-natural-landforms"){
                         // A coherent named flowering interior can occupy
                         // sheltered rootable benches whose baseline generic
                         // canopy density is low. Actual lineage remains viable;

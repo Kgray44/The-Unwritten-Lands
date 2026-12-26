@@ -11,7 +11,7 @@ inline bool Named(std::string_view name)
 {
     return name=="rosewater-hollow"||name=="rosewater-first-walk-study"||
         name=="rosewater-hollow-v2"||name=="rosewater-hollow-v3"||name=="rosewater-hollow-v4"||
-        name=="rosewater-hollow-v5"||name=="rosewater-hollow-v6"||name=="rosewater-hollow-v7";
+        name=="rosewater-hollow-v5"||name=="rosewater-hollow-v6"||name=="rosewater-hollow-v7"||name=="rosewater-hollow-v9-natural-landforms";
 }
 inline double RegionStrength(std::uint32_t id)
 {

@@ -251,6 +251,6 @@ template<class Sample> std::optional<Map::Recipe> AuthorRosewaterInteriorCohorts
     const WildwoodStudio::Rosewater::Layout& L,const Sample& Surface)
 {
     auto Base=AuthorRosewaterConnectedGroves(Terrain,A,L,Surface);if(!Base)return {};
-    Base->Name="rosewater-hollow-v7";return Base;
+    Base->Name=Terrain.NaturalDryLandforms?"rosewater-hollow-v9-natural-landforms":"rosewater-hollow-v7";return Base;
 }
 }
