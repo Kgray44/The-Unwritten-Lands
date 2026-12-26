@@ -1,6 +1,8 @@
 """Explicit owner-selected D-focused package profile. Default queue is unchanged."""
 from pathlib import Path
 import os
+import json
+import re
 import hashlib
 import shutil
 import subprocess as sp
@@ -24,7 +26,11 @@ STUDIO_CACHED_COMPILE="studio_cached_compile"
 STUDIO_RENDER="studio_render"
 STUDIO_PORTABLE="studio_portable"
 STUDIO_AUTHOR_GRAPH="studio_author_graph"
-STAGE_D={STUDIO_CACHED_COMPILE:32*GIB,STUDIO_RENDER:16*GIB,STUDIO_PORTABLE:4*GIB,STUDIO_AUTHOR_GRAPH:16*GIB}
+STUDIO_OWNER05_CLONE="studio_owner05_clone"
+STUDIO_OWNER05_COMPILE="studio_owner05_cold_compile"
+STUDIO_OWNER05_ORDINARY="studio_owner05_ordinary_render"
+STUDIO_OWNER05_PLAY="studio_owner05_attended_feedback"
+STAGE_D={STUDIO_OWNER05_CLONE:32*GIB,STUDIO_OWNER05_COMPILE:32*GIB,STUDIO_OWNER05_ORDINARY:16*GIB,STUDIO_OWNER05_PLAY:16*GIB,STUDIO_CACHED_COMPILE:32*GIB,STUDIO_RENDER:16*GIB,STUDIO_PORTABLE:4*GIB,STUDIO_AUTHOR_GRAPH:16*GIB}
 ROOT=Path(r"D:\UnwrittenLands\BuildRuntime")
 
 def environment(root=ROOT):
@@ -83,6 +89,21 @@ def studio_command_operation(args):
     base=Path(r"D:\UnwrittenLands")
     if not project.is_absolute() or not project.is_file() or project.resolve()!=project or not project.is_relative_to(base) or project.suffix.lower()!=".uproject":
         return PACKAGE
+    # Owner05 cold clone is exclusively a new approved source/asset copy.
+    # No previous generated build objects are copied; its reviewed copy ledger
+    # binds exact source, content, private headers, and feedback-only decision.
+    relative=project.relative_to(base)
+    if len(relative.parts)==4 and relative.parts[0]=="HanamiPrivatePreview05Runtime" and relative.parts[2:]==("Project","UnwrittenLands.uproject"):
+        root=project.parent.parent
+        plan=root/"owner05-clone-plan.json";receipt=root/"studio-copy.json"
+        try:
+            if any(not x.is_file() or x.resolve()!=x or x.is_symlink() for x in (plan,receipt)):return PACKAGE
+            plan_bytes=plan.read_bytes();p=json.loads(plan_bytes);r=json.loads(receipt.read_bytes());src=p["source"]
+            if (not re.fullmatch("[a-f0-9]{40}",src) or root.name!=src[:12] or p["status"]!="EXACT_OWNER05_PRIVATE_CLONE_NATIVE_PLAN" or p["root"]!=str(root) or p["project"]!=str(project.parent) or p["content_count"]!=1738 or len(p["private_headers"])!=39 or p["owner_activated"] or p["release"] or r["source"]!=src or r["project"]!=str(project.parent) or not r["clone"]["no_previous_player_data"] or r["clone"]["manifest_sha256"]!=hashlib.sha256(plan_bytes).hexdigest() or r["native_evolution"]["owner05_decision_sha256"]!=p["decision_sha256"]):return PACKAGE
+        except (OSError,ValueError,KeyError,TypeError):return PACKAGE
+        if op==STUDIO_CACHED_COMPILE:return STUDIO_OWNER05_COMPILE
+        if op==STUDIO_RENDER and not any(x.startswith("-studiohanamipreview05") for x in switches) and (project.parent/"Binaries/Win64/UnrealEditor-UnwrittenLands.dll").is_file():return STUDIO_OWNER05_ORDINARY
+        return PACKAGE
     # Only exact private Studio runtime family, never an arbitrary user
     # repository or a packaging slot. Do not permit owner executable scope.
     relative=project.relative_to(base)
@@ -94,7 +115,7 @@ def studio_command_operation(args):
 
 def verified_stage(args,operation=PACKAGE):
     if operation==PACKAGE:return operation
-    if operation not in (STUDIO_CACHED_COMPILE,STUDIO_RENDER,STUDIO_AUTHOR_GRAPH) or studio_command_operation(args)!=operation:
+    if operation not in (STUDIO_CACHED_COMPILE,STUDIO_RENDER,STUDIO_AUTHOR_GRAPH,STUDIO_OWNER05_COMPILE,STUDIO_OWNER05_ORDINARY) or studio_command_operation(args)!=operation:
         raise ValueError("Exact native command does not match reviewed storage operation")
     return operation
 
