@@ -1,6 +1,16 @@
 #pragma once
 #include "StudioHanamiLeafColorScope.h"
 #include "StudioHanamiArtOpenSubstratePrivate.h"
+#if __has_include("StudioHanamiLivingSurfaceRolesPrivate.h")
+#include "StudioHanamiLivingSurfaceRolesPrivate.h"
+#else
+namespace WildwoodStudio::HanamiLivingSurfaceRolesPrivate {
+inline constexpr bool Approved=false;
+inline constexpr TCHAR ReceiptSHA1[]=TEXT("");
+inline constexpr const TCHAR* Paths[2]={TEXT(""),TEXT("")};
+inline constexpr const TCHAR* SHA1[2]={TEXT(""),TEXT("")};
+}
+#endif
 #include "Misc/App.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -19,6 +29,31 @@ inline bool Requested(){
         FParse::Param(Args,TEXT("StudioHanamiPreview02TerrainGeomorphology"))&&FParse::Param(Args,TEXT("StudioHanamiPreview02BankCutbanks"))&&
         FParse::Param(Args,TEXT("StudioHanamiPreview02ArtCoherentOpenSubstrate"))&&FParse::Param(Args,TEXT("StudioHanamiShoreDepositBands"))&&FParse::Param(Args,TEXT("StudioHanamiWildGrassLowSward"));
     return Leaf.Contains(TEXT("-OpenSubstrate-"),ESearchCase::CaseSensitive)||Compact;
+#else
+    return false;
+#endif
+}
+inline bool LivingRequested(){
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    return Requested()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02LivingSurfaceRoles"));
+#else
+    return false;
+#endif
+}
+inline constexpr TCHAR LivingArtMaster[]=TEXT("/Game/Foundry/StudioTerrain/HanamiLivingSurfaceRoles/M_HanamiLivingSurfaceRoles.M_HanamiLivingSurfaceRoles");
+inline constexpr TCHAR LivingPetalMaster[]=TEXT("/Game/Foundry/StudioTerrain/HanamiLivingSurfaceRoles/M_HanamiPetalLivingSurfaceRoles.M_HanamiPetalLivingSurfaceRoles");
+inline const TCHAR* SelectedMaster(bool Petal){
+    return LivingRequested()?(Petal?LivingPetalMaster:LivingArtMaster):(Petal?PetalMaster:ArtMaster);
+}
+inline bool VerifyLivingPrivate(){
+#if WITH_EDITOR && UE_BUILD_DEVELOPMENT
+    if(!LivingRequested()||!HanamiLivingSurfaceRolesPrivate::Approved)return false;
+    FString Dir;if(!FParse::Value(FCommandLine::Get(),TEXT("UserDir="),Dir))return false;
+    const auto Match=[](const FString& File,const TCHAR* Expected){TArray<uint8> Bytes;if(!Expected||FCString::Strlen(Expected)!=40||!FFileHelper::LoadFileToArray(Bytes,*File)||Bytes.IsEmpty())return false;uint8 Hash[20];FSHA1::HashBuffer(Bytes.GetData(),Bytes.Num(),Hash);return BytesToHex(Hash,20).Equals(Expected,ESearchCase::IgnoreCase);};
+    if(!Match(Dir/TEXT("StudioHanamiLivingSurfaceRolesReceipt.json"),HanamiLivingSurfaceRolesPrivate::ReceiptSHA1))return false;
+    const TCHAR* ExactPaths[]={TEXT("Content/Foundry/StudioTerrain/HanamiLivingSurfaceRoles/M_HanamiLivingSurfaceRoles.uasset"),TEXT("Content/Foundry/StudioTerrain/HanamiLivingSurfaceRoles/M_HanamiPetalLivingSurfaceRoles.uasset")};
+    for(int32 I=0;I<2;++I)if(FString(HanamiLivingSurfaceRolesPrivate::Paths[I])!=ExactPaths[I]||!Match(FPaths::ProjectDir()/FString(ExactPaths[I]),HanamiLivingSurfaceRolesPrivate::SHA1[I]))return false;
+    UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LIVING_SURFACE_PRIVATE exact_fresh_assets=2 original_role_textures=1 no_global_tint=1 release=0"));return true;
 #else
     return false;
 #endif

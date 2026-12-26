@@ -1821,6 +1821,12 @@ bool AIsland::BuildStudio()
         if(!Soil->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioArtOpenSubstrateActive")),OpenRead)||OpenRead!=1.f)return false;
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_ART_OPEN_SUBSTRATE scalar=%.0f source=Grass001 tile_cm=140 mapped_dry_soil_role=1 original_pbr_normal_rough_ao=1 hard_rock_wet_shade_protected=1 geometry_unchanged=1 physical_roots_claim=0 optical_pending=1 release=0"),OpenRead);
     }
+    if(WildwoodStudio::HanamiArtOpenSubstrateNative::LivingRequested()){
+        if(!Soil||!ArtOpenSubstrate||!CoherentOpen||ContinuityArm!=3||FarSubstrateArm!=1)return false;
+        Soil->SetScalarParameterValue(TEXT("StudioLivingSurfaceRolesActive"),1.f);float LivingRead=-1.f;
+        if(!Soil->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioLivingSurfaceRolesActive")),LivingRead)||LivingRead!=1.f)return false;
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_LIVING_SURFACE_ROLES scalar=%.0f existing_meadow=Grass001 existing_moss=Moss001 physical_habitat_uv=1 weights_normalized=1 native_optical_pending=1 no_global_tint=1 geometry_unchanged=1 release=0"),LivingRead);
+    }
     if(ContinuityArm>=0)UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_GROUND_CONTINUITY arm=%d coat=%d far=%d coat_uv=3 far_uv=1 same_geometry=1 physical_roots_claim=0 release=0"),ContinuityArm,LitterCoatArm,FarSubstrateArm);
     if(MappedPigmentArm>=0){
         if(!Soil||MapPigmentUV.Num()!=Count||PigmentDryNodes<=0||PigmentPositiveVertices<=0)return false;

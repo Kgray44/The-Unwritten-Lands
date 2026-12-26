@@ -78,11 +78,12 @@ static FORCENOINLINE bool StudioCoverageSubstrateMaterialMatches(UMaterialInstan
     if(WildwoodStudio::HanamiPreview02ArtOverhaul()){
         float Active=-1.f;
         const bool Undercoat=WildwoodStudio::HanamiPreview02PetalDepositUndercoat();
-        const bool ExactPath=Path==(WildwoodStudio::HanamiArtOpenSubstrateNative::Requested()?(Undercoat?WildwoodStudio::HanamiArtOpenSubstrateNative::PetalMaster:WildwoodStudio::HanamiArtOpenSubstrateNative::ArtMaster):WildwoodStudio::HanamiLeafColor::Requested()?(Undercoat?WildwoodStudio::HanamiLeafColor::PetalMaster:WildwoodStudio::HanamiLeafColor::ArtMaster):(Undercoat?TEXT("/Game/Foundry/StudioTerrain/HanamiPetalDeposit/M_HanamiPetalDeposit.M_HanamiPetalDeposit"):TEXT("/Game/Foundry/StudioTerrain/HanamiArtForestFloor/M_HanamiArtForestFloor.M_HanamiArtForestFloor")));
+        const bool ExactPath=Path==(WildwoodStudio::HanamiArtOpenSubstrateNative::Requested()?WildwoodStudio::HanamiArtOpenSubstrateNative::SelectedMaster(Undercoat):WildwoodStudio::HanamiLeafColor::Requested()?(Undercoat?WildwoodStudio::HanamiLeafColor::PetalMaster:WildwoodStudio::HanamiLeafColor::ArtMaster):(Undercoat?TEXT("/Game/Foundry/StudioTerrain/HanamiPetalDeposit/M_HanamiPetalDeposit.M_HanamiPetalDeposit"):TEXT("/Game/Foundry/StudioTerrain/HanamiArtForestFloor/M_HanamiArtForestFloor.M_HanamiArtForestFloor")));
         const bool Scalar=MID->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioArtForestFloorActive")),Active);
         float Deposit=-1.f;const bool DepositReady=!Undercoat||(MID->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioPetalDepositActive")),Deposit)&&Deposit==1.f);
         float Open=-1.f;const bool OpenReady=!WildwoodStudio::HanamiArtOpenSubstrateNative::Requested()||(MID->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioArtOpenSubstrateActive")),Open)&&Open==1.f);
-        const bool Admit=ExactPath&&Scalar&&Active==1.f&&DepositReady&&OpenReady;
+        float Living=-1.f;const bool LivingReady=!WildwoodStudio::HanamiArtOpenSubstrateNative::LivingRequested()||(MID->GetScalarParameterValue(FHashedMaterialParameterInfo(TEXT("StudioLivingSurfaceRolesActive")),Living)&&Living==1.f);
+        const bool Admit=ExactPath&&Scalar&&Active==1.f&&DepositReady&&OpenReady&&LivingReady;
         UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_SUBSTRATE_ACTIVE_MASTER path=%s typed_art=1 actual_active=%.6f scalar_read=%d moss_only=%d admitted=%d release=0"),*Path,Active,int32(Scalar),int32(MossOnly),int32(Admit));
         return Admit;
     }
