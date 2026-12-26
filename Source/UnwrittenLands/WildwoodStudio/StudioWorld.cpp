@@ -83,6 +83,7 @@
 #include "HanamiHorizonEcology.h"
 #include "HanamiGroundMicroGeometry.h"
 #include "HanamiTerrainGeomorphology.h"
+#include "StudioHanamiBankCutbanksNative.h"
 #include "HanamiFloorClastAssemblies.h"
 #include "ForestArt.h"
 #include "StudioGroundLifeNative.h"
@@ -1439,6 +1440,8 @@ bool AIsland::BuildStudio()
         }
         if(GeomorphStats.Above30cm<1000||GeomorphStats.AboveHalfM<300||GeomorphStats.MaxRise<.75||GeomorphStats.MaxDepth<.35||GeomorphStats.Rms<.12)return false;
     }
+    const bool DryCutbanks=WildwoodStudio::HanamiPreview02BankCutbanks();WildwoodStudio::HanamiBankCutbanksNative::Witness CutbankWitness;
+    if(DryCutbanks&&(!Geomorphology||!WildwoodStudio::HanamiBankCutbanksNative::Prepare(Run.Mesh,Run.Field,Spec.Seed,CutbankWitness)))return false;
     const bool PhysicalMicro=WildwoodStudio::HanamiPreview02PhysicalMicroClasts();
     WildwoodStudio::AdaptiveMesh::MicroStats MicroStats;std::size_t MicroOldFaces=0,MicroOldVertices=0;
     if(PhysicalMicro){
@@ -1624,6 +1627,7 @@ bool AIsland::BuildStudio()
     Surface->SetMaterial(0,ForestSoil);Surface->RegisterComponent();
     if(FParse::Param(FCommandLine::Get(),TEXT("StudioSlopeFaceWitness"))&&!WildwoodStudio::SlopeFaceWitness(Surface->GetProcMeshSection(0)))return false;
     if(!ValidateAdaptiveCollision(Run,Plan,*Surface))return false;
+    if(DryCutbanks&&!WildwoodStudio::HanamiBankCutbanksNative::Validate(Run.Mesh,*Surface,CutbankWitness))return false;
     if(Geomorphology){
         const FTransform GeomorphFrame=Surface->GetComponentTransform();unsigned DryContacts=0,WetContacts=0;double MaxError=0.;
         for(const auto& P:GeomorphBankWitness){
