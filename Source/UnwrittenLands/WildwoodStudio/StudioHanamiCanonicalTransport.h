@@ -30,20 +30,27 @@ inline bool Matches(const APlayerController& PC,const FSceneViewFamily& Family)
         FVector::DotProduct(V.GetViewDirection(),Eye->GetActorForwardVector())>=.999998&&
         FMath::Abs(V.FOV-Manager->GetFOVAngle())<=.03;
 }
-struct FObserved {uint64 Frame=0;FVector Eye=FVector::ZeroVector,Direction=FVector::ZeroVector;double Fov=0.,EV=0.;};
+struct FObserved {uint64 Frame=0;FVector Eye=FVector::ZeroVector,Direction=FVector::ZeroVector;double Fov=0.,EV=0.;bool Fixed=false;};
 inline FCriticalSection Lock;
 inline FObserved Observed;
 inline void Publish(const FSceneView& V)
 {
     FScopeLock Scope(&Lock);
-    Observed={V.Family->FrameCounter,V.ViewLocation,V.GetViewDirection(),V.FOV,V.Family->ExposureSettings.FixedEV100};
+    Observed={V.Family->FrameCounter,V.ViewLocation,V.GetViewDirection(),V.FOV,V.Family->ExposureSettings.FixedEV100,V.Family->ExposureSettings.bFixed};
 }
 inline bool Read(uint64 Frame,const FVector& Eye,const FVector& Direction,double Fov,FObserved& Out)
 {
     FScopeLock Scope(&Lock);
     if(!Observed.Frame||Observed.Frame>Frame||Frame-Observed.Frame>8||
        FVector::Dist(Eye,Observed.Eye)>.10||FVector::DotProduct(Direction,Observed.Direction)<.999998||
-       FMath::Abs(Fov-Observed.Fov)>.03||!FMath::IsNearlyEqual(Observed.EV,-4.614979,.00001))return false;
+       FMath::Abs(Fov-Observed.Fov)>.03||!Observed.Fixed||!FMath::IsNearlyEqual(Observed.EV,-4.614979,.00001))return false;
+    Out=Observed;return true;
+}
+inline bool ReadAuto(uint64 Frame,const FVector& Eye,const FVector& Direction,double Fov,FObserved& Out){
+    FScopeLock Scope(&Lock);
+    if(!Observed.Frame||Observed.Frame>Frame||Frame-Observed.Frame>8||Observed.Fixed||
+       FVector::Dist(Eye,Observed.Eye)>.10||FVector::DotProduct(Direction,Observed.Direction)<.999998||
+       FMath::Abs(Fov-Observed.Fov)>.03)return false;
     Out=Observed;return true;
 }
 }

@@ -15,7 +15,7 @@ inline bool HanamiSpringFloorScope(const TCHAR* Args)
        FParse::Value(Args,TEXT("StudioHanamiSpringFloorTrial="),Value)||!FParse::Value(Args,TEXT("UserDir="),Dir)||
 
        !FParse::Value(Args,TEXT("StudioLightTransport="),Transport)||Transport!=TEXT("baseline")||
-       !FParse::Value(Args,TEXT("StudioFixedEV="),EV)||!LexTryParseString(E,*EV)||!FMath::IsNearlyEqual(E,-4.614979f,.0001f))return false;
+       (!HanamiAutoEyeScope(Args)&&(!FParse::Value(Args,TEXT("StudioFixedEV="),EV)||!LexTryParseString(E,*EV)||!FMath::IsNearlyEqual(E,-4.614979f,.0001f))))return false;
     FPaths::NormalizeDirectoryName(Dir);
     if(!FPaths::GetCleanFilename(Dir).Contains(TEXT("-SpringFloor-"),ESearchCase::CaseSensitive))return false;
     for(const TCHAR* Flag:{TEXT("WildwoodStudioGroundTrial"),TEXT("StudioReferenceVolume"),TEXT("StudioLightingReadback")})

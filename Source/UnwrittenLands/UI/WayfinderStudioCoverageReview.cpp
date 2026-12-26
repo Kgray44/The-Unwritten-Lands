@@ -22,6 +22,8 @@
 #include "../WildwoodStudio/StudioWoodOcclusion.h"
 #include "../WildwoodStudio/StudioCaptureReadiness.h"
 #include "../WildwoodStudio/StudioHanamiCanonicalTransport.h"
+#include "../WildwoodStudio/StudioHanamiAutoEyeWindow.h"
+#include "../Radiance/Raster.h"
 #include "../WildwoodStudio/StudioWaterClearFilmNativeSightline.h"
 #include "../WildwoodStudio/StudioSlopeSequence.h"
 #include "HAL/FileManager.h"
@@ -74,6 +76,9 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
             !WildwoodStudio::HanamiAttendedPreviewRequested()&&WildwoodStudio::HanamiMappedV7Requested()&&
             FParse::Value(Args,TEXT("UserDir="),CanonicalDir)&&FPaths::GetCleanFilename(CanonicalDir).Contains(TEXT("-CanonicalEye-"));
         if(FParse::Value(Args,TEXT("StudioHanamiCanonicalEye="),CanonicalValue)||(CanonicalEye&&!CanonicalScope))return Fail(TEXT("invalid isolated Hanami canonical eye scope"));
+        const bool AutoEye=WildwoodStudio::HanamiAutoEyeRequested();
+        if(AutoEye&&(!CanonicalScope||!CanonicalEye||!WildwoodStudio::HanamiAutoEyeScope(Args)))return Fail(TEXT("invalid private automatic eye calibration scope"));
+        static WildwoodStudio::AutoEye::Window AutoEyeWindow;
         static TWeakObjectPtr<ACameraActor> CanonicalCamera;
         static FVector CanonicalPivot,CanonicalEyeTarget;static double CanonicalLead=0.,CanonicalFov=0.;
         static int32 Stage=0,Leg=0,Station=0,View=0;static uint64 RequestFrame=0,StableFrame=0;static int32 Stable=0;
@@ -285,6 +290,7 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
                 FHitResult Hit;if(HUD.GetWorld()->SweepSingleByChannel(Hit,CanonicalPivot,CanonicalEyeTarget,FQuat::Identity,ECC_Visibility,FCollisionShape::MakeSphere(2.f),Params))return Abort(TEXT("canonical eye actual optical clearance obstructed"));
                 Camera->SetActorLocationAndRotation(CanonicalEyeTarget,ShotAim);PC->SetViewTarget(Camera);
             }
+            if(AutoEye)AutoEyeWindow.Reset();
             SetStage(5,60.);return true;
         }
         if(Stage==5){
@@ -298,8 +304,28 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
             const FString Label=(Hanami?FString::Printf(TEXT("HanamiWalk%02dView%d"),Station,View):FString::Printf(TEXT("MixedWalk%02dView%d"),Station,View));if(!Ready.Poll(Label))return true;
             if(CanonicalEye){
                 WildwoodStudio::CanonicalTransport::FObserved Observed;
+                if(AutoEye){
+                    if(!WildwoodStudio::CanonicalTransport::ReadAuto(GFrameCounter,Eye,Aim.Vector(),PC->PlayerCameraManager->GetFOVAngle(),Observed))return true;
+                    if(!Depth){
+                        Radiance::FStudioTransportSample Sample;
+                        if(!Radiance::ReadStudioTransport(1,Sample)||Sample.EyeFrame>GFrameCounter||GFrameCounter-Sample.EyeFrame>8||
+                           FVector::Dist(Sample.Scene.Eye,Eye)>.10||FVector::DotProduct(Sample.Scene.Aim,Aim.Vector())<.999998)return true;
+                        if(!FMath::IsFinite(Sample.Pre)||Sample.Pre<=0.f||!FMath::IsFinite(Sample.Scene.Pre)||Sample.Scene.Pre<=0.f||Sample.Fixed||Sample.Mask!=31u||Sample.HardwareGI!=1||Sample.VSM!=1||Sample.LightingMode!=0||Sample.RayTracing!=1||
+                           (Sample.ExposureMethod!=int32(AEM_Histogram)&&Sample.ExposureMethod!=int32(AEM_Basic))||
+                           !FMath::IsNearlyEqual(Sample.Highlight,.60f,.0001f)||!FMath::IsNearlyEqual(Sample.Shadow,.73f,.0001f))return Abort(TEXT("actual automatic exposure renderer/lens policy changed"));
+                        if(!AutoEyeWindow.Add({Sample.EyeFrame,Sample.Scene.Frame,Now,double(Sample.PreviousExposure),double(Sample.PreviousLuminance),double(Sample.Scene.Mid)}))return true;
+                        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_AUTO_EYE_SAMPLE station=%d view=%d eye_frame=%llu scene_frame=%llu time=%.9f exposure=%.9g luminance=%.9g raw_mid=%.9g eye_pre=%.9g scene_pre=%.9g fixed=0 method=%d hwgi=%d vsm=%d mode=%d highlight=%.6f shadow=%.6f"),Station,View,Sample.EyeFrame,Sample.Scene.Frame,Now,Sample.PreviousExposure,Sample.PreviousLuminance,Sample.Scene.Mid,Sample.Pre,Sample.Scene.Pre,Sample.ExposureMethod,Sample.HardwareGI,Sample.VSM,Sample.LightingMode,Sample.Highlight,Sample.Shadow);
+                        const auto* Lens=IConsoleManager::Get().FindConsoleVariable(TEXT("r.EyeAdaptation.LensAttenuation"));const auto* Extended=IConsoleManager::Get().FindConsoleVariable(TEXT("r.DefaultFeature.AutoExposure.ExtendDefaultLuminanceRange"));
+                        if(!Lens||!Extended)return Abort(TEXT("actual eye lens calibration CVar missing"));
+                        WildwoodStudio::AutoEye::Result Cal;
+                        if(!AutoEyeWindow.Settled(Lens->GetFloat(),Extended->GetFloat(),Cal))return true;
+                        UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_AUTO_EYE_SETTLED station=%d view=%d samples=12 first_scene=%llu last_scene=%llu exposure=%.9g luminance=%.9g raw_mid=%.9g q=%.9g extended=%.0f derived_fixed_ev=%.9g gain_ratio=%.9g luminance_ratio=%.9g raw_ratio=%.9g fixed=0 release=0"),Station,View,Cal.FirstScene,Cal.LastScene,Cal.Exposure,Cal.Luminance,Cal.RawMid,Lens->GetFloat(),Extended->GetFloat(),Cal.EV,Cal.ExposureSpread,Cal.LuminanceSpread,Cal.RawSpread);
+                    }
+                    UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_AUTO_EYE_TRANSPORT station=%d view=%d render_frame=%llu request_frame=%llu fixed=0 main=1 lit=1 eye=%.6f,%.6f,%.6f direction=%.9f,%.9f,%.9f fov=%.6f depth=%d"),Station,View,Observed.Frame,uint64(GFrameCounter),Observed.Eye.X,Observed.Eye.Y,Observed.Eye.Z,Observed.Direction.X,Observed.Direction.Y,Observed.Direction.Z,Observed.Fov,int32(Depth));
+                }else{
                 if(!WildwoodStudio::CanonicalTransport::Read(GFrameCounter,Eye,Aim.Vector(),PC->PlayerCameraManager->GetFOVAngle(),Observed))return true;
                 UE_LOG(LogTemp,Display,TEXT("STUDIO_HANAMI_CANONICAL_TRANSPORT station=%d view=%d render_frame=%llu request_frame=%llu fixed=1 ev=%.6f main=1 lit=1 eye=%.6f,%.6f,%.6f direction=%.9f,%.9f,%.9f fov=%.6f"),Station,View,Observed.Frame,uint64(GFrameCounter),Observed.EV,Observed.Eye.X,Observed.Eye.Y,Observed.Eye.Z,Observed.Direction.X,Observed.Direction.Y,Observed.Direction.Z,Observed.Fov);
+                }
             }
             Pending=FPaths::ProjectSavedDir()/TEXT("Screenshots")/(Label+(Depth&&PrimaryDepth?TEXT(".r32"):TEXT(".png")));if(FPaths::FileExists(Pending)||FScreenshotRequest::IsScreenshotRequested())return Abort(TEXT("fresh mixed forest raster required"));
             UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_SHOT station=%d view=%d leg=%d walked_m=%.6f first_person=%d diagnostic_eye=%d eye_cm=%.5f,%.5f,%.5f eye_height_cm=%.5f aim=%.5f,%.5f,%.5f fov=%.5f buffer=%s frame=%llu"),Station,View,Leg,Walk,int32(PC->FirstPersonWalk()),int32(CanonicalEye),Eye.X,Eye.Y,Eye.Z,EyeHeight,Aim.Pitch,Aim.Yaw,Aim.Roll,PC->PlayerCameraManager->GetFOVAngle(),Depth?(PrimaryDepth?TEXT("PrimaryDeviceDepthR32"):TEXT("SceneDepthWorldUnits")):TEXT("Lit"),GFrameCounter);
