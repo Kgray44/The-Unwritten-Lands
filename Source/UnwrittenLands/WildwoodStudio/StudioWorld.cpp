@@ -764,22 +764,23 @@ FWildwoodStudioRun::FCanopyAirTile CaptureCanopyAir(AIsland& Owner,const Wildwoo
     using namespace WildwoodStudio;using namespace ForestArt;
     FWildwoodStudioRun::FCanopyAirTile Result;Result.IdDigest=Tile.IdDigest;
     TSet<uint64> Expected,Seen;for(const auto& P:Plan.Items)if(Mature(P.Kind)||Young(P.Kind))Expected.Add(P.Id);
-    if(Expected.Num()>128)return Result;Result.Crowns.Reserve(Expected.Num());
+    if(Expected.Num()>128){UE_LOG(LogTemp,Warning,TEXT("STUDIO_SHARED_CANOPY_AIR_CAPTURE_HOLD tile=%d,%d reason=expected_cap expected=%d"),Key.X,Key.Y,Expected.Num());return Result;}Result.Crowns.Reserve(Expected.Num());
     for(const auto& I:Tile.SeatedItems){
         if(!Mature(I.Kind)&&!Young(I.Kind))continue;
-        if(!I.Id||!Expected.Contains(I.Id)||Seen.Contains(I.Id)||!I.Component.IsValid()||!I.Component->IsRegistered())return {};
+        const auto Hold=[&](const TCHAR* Reason){UE_LOG(LogTemp,Warning,TEXT("STUDIO_SHARED_CANOPY_AIR_CAPTURE_HOLD tile=%d,%d id=%016llx role=%u variant=%u reason=%s expected=%d seen=%d native_ids=%016llx release=0"),Key.X,Key.Y,I.Id,unsigned(I.Kind),I.Variant,Reason,Expected.Num(),Seen.Num(),Tile.IdDigest);return FWildwoodStudioRun::FCanopyAirTile{};};
+        if(!I.Id||!Expected.Contains(I.Id)||Seen.Contains(I.Id)||!I.Component.IsValid()||!I.Component->IsRegistered())return Hold(TEXT("native_identity_or_registration"));
         FTransform Pose;FBox Bounds(ForceInit);const UObject* Asset=nullptr;
         if(const auto* Skin=Cast<UInstancedSkinnedMeshComponent>(I.Component.Get())){
-            const auto* Mesh=Cast<USkeletalMesh>(Skin->GetSkinnedAsset());if(!Mesh||!I.SkinId.IsValid()||!Skin->GetInstanceTransform(I.SkinId,Pose,true))return {};
+            const auto* Mesh=Cast<USkeletalMesh>(Skin->GetSkinnedAsset());if(!Mesh||!I.SkinId.IsValid()||!Skin->GetInstanceTransform(I.SkinId,Pose,true))return Hold(TEXT("skin_pose"));
             Bounds=Mesh->GetBounds().GetBox();Asset=Mesh;
         }else if(const auto* Static=Cast<UHierarchicalInstancedStaticMeshComponent>(I.Component.Get())){
-            const auto* Mesh=Static->GetStaticMesh().Get();if(!Mesh||I.StaticIndex<0||I.StaticIndex>=Static->GetInstanceCount()||!Static->GetInstanceTransform(I.StaticIndex,Pose,true))return {};
+            const auto* Mesh=Static->GetStaticMesh().Get();if(!Mesh||I.StaticIndex<0||I.StaticIndex>=Static->GetInstanceCount()||!Static->GetInstanceTransform(I.StaticIndex,Pose,true))return Hold(TEXT("static_pose"));
             Bounds=Mesh->GetBoundingBox();Asset=Mesh;
-        }else return {};
+        }else return Hold(TEXT("component_type"));
         const TCHAR* Source=SourcePackage(I.Kind,I.Variant);
-        if(!Bounds.IsValid||Pose.ContainsNaN()||!Asset||!Source||Asset->GetOutermost()->GetName()!=Source)return {};
+        if(!Bounds.IsValid||Pose.ContainsNaN()||!Asset||!Source||Asset->GetOutermost()->GetName()!=Source)return Hold(TEXT("source_package_or_bounds"));
         const auto Relative=Pose.GetRelativeTransform(Owner.GetActorTransform());const auto Root=Relative.TransformPosition(I.SourceHeel)*.01;
-        if(FMath::FloorToInt(Root.X/16.)!=Key.X||FMath::FloorToInt(Root.Y/16.)!=Key.Y)return {};
+        if(FMath::FloorToInt(Root.X/16.)!=Key.X||FMath::FloorToInt(Root.Y/16.)!=Key.Y){UE_LOG(LogTemp,Warning,TEXT("STUDIO_SHARED_CANOPY_AIR_CAPTURE_ROOT tile=%d,%d root_m=%.6f,%.6f"),Key.X,Key.Y,Root.X,Root.Y);return Hold(TEXT("root_tile"));}
         const double Yaw=FMath::DegreesToRadians(Relative.Rotator().Yaw),Co=FMath::Cos(Yaw),Si=FMath::Sin(Yaw);
         FVector Min(MAX_dbl),Max(-MAX_dbl);
         for(int Z=0;Z<2;++Z)for(int Y=0;Y<2;++Y)for(int X=0;X<2;++X){const auto P=Relative.TransformPosition(FVector(X?Bounds.Max.X:Bounds.Min.X,Y?Bounds.Max.Y:Bounds.Min.Y,Z?Bounds.Max.Z:Bounds.Min.Z))*.01;
@@ -789,10 +790,10 @@ FWildwoodStudioRun::FCanopyAirTile CaptureCanopyAir(AIsland& Owner,const Wildwoo
         SharedCanopyAir::Crown C{I.Id,Mid.X*Co-Mid.Y*Si,Mid.X*Si+Mid.Y*Co,Size.X,Size.Y,Size.Z,Co,Si,Opacity};
         // Width/height from actual original asset and native instance pose,
         // opacity is the existing authored ecological crown approximation.
-        if(!SharedCanopyAir::RootReach(C,Root.X,Root.Y))return {};
+        if(!SharedCanopyAir::RootReach(C,Root.X,Root.Y)){UE_LOG(LogTemp,Warning,TEXT("STUDIO_SHARED_CANOPY_AIR_CAPTURE_ENVELOPE tile=%d,%d size_m=%.6f,%.6f,%.6f center_m=%.6f,%.6f root_m=%.6f,%.6f"),Key.X,Key.Y,C.Width,C.Depth,C.Height,C.X,C.Y,Root.X,Root.Y);return Hold(TEXT("envelope"));}
         Result.Crowns.Add(C);Seen.Add(I.Id);
     }
-    Result.Complete=Seen.Num()==Expected.Num();return Result;
+    Result.Complete=Seen.Num()==Expected.Num();if(!Result.Complete)UE_LOG(LogTemp,Warning,TEXT("STUDIO_SHARED_CANOPY_AIR_CAPTURE_HOLD tile=%d,%d reason=roster_count expected=%d seen=%d native_ids=%016llx release=0"),Key.X,Key.Y,Expected.Num(),Seen.Num(),Tile.IdDigest);return Result;
 }
 bool BuildArt(AIsland& Owner,USceneComponent& Parent,FWildwoodStudioRun& Run,FIntPoint Key,bool Canopy,FWildwoodStudioRun::FPreparedCanopy* Prepared=nullptr)
 {
