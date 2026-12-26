@@ -6,6 +6,8 @@
 
 [Branch evidence and earlier designs](docs/BRANCH-EVIDENCE.md) collects implementation reports, diagrams and historical water research. Check the named revision before applying any result to a playable build.
 
+**[Project Foundry](docs/Foundry/README.md)** · [Hand off a change to Core](docs/Foundry/Handoff.md#submit-today) for combined development builds and shared Unreal testing. The automated queue and runner are planned.
+
 ## Windward build notes
 
 These entries describe particular builds. Check the running version before following a route. The tracker separates the main game from private practice builds.

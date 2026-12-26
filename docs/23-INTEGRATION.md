@@ -2,6 +2,10 @@
 
 [How the systems work together](SYSTEMS.md) · [World Rules](World-Rules/README.md) · [Shared playtests](SHARED-PLAYTESTS.md) · [Progress and evidence](PROJECTS.md)
 
+## Project Foundry · 26 December 2026
+
+[Foundry](Foundry/README.md) is registered under Core for combined development builds and shared Unreal sessions. Use the [feature handoff](Foundry/Handoff.md) now. F01–F04 cover intake, a combined candidate, one process across projects and individual results with recovery. Record queue availability and native evidence separately as each phase is verified.
+
 ## Weatherglass · Living Air · 23 December 2026
 
 Design registration only. [Living Air](Weatherglass/Living-Air/README.md) owns local air through the existing environmental authority. Pin a horizontal baseline and migrate the first physical reader through [the versioned sample](Weatherglass/Living-Air/Sample.md). Require one matched ridge reversal, unavailable-layer recovery and a shadow comparison before retiring duplicate gust or shelter logic. [LA01–10](Weatherglass/Living-Air/Qualification.md) record separate evidence per consumer. No change to file assignments, live build or release ownership.
