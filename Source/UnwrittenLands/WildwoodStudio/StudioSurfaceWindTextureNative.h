@@ -110,7 +110,10 @@ public:
         if(bStationSeriesActive&&Now<StationSeriesStart+24.&&Now>=StationSeriesNext){
             // More headroom for the existing <=.18 s evidence cadence.
             // Real world tick timestamps only, no catch-up or fake samples.
-            const double SamplePeriod=GustFrontWitness::CPUStudyScope(Isle.GetWorld(),Isle.HasAuthority())?.06:.1;
+            // The island owner ticks at nominal .1s. A .1s reset deadline can skip a real tick
+            // due to sub-frame rounding; mapped optical witnesses use .06s headroom.
+            const bool bMappedCadence=MappedWaveNative::Scope(Isle.GetWorld(),Isle.HasAuthority());
+            const double SamplePeriod=(bMappedCadence||GustFrontWitness::CPUStudyScope(Isle.GetWorld(),Isle.HasAuthority()))?.06:.1;
             StationSeriesNext=Now+SamplePeriod;
             if(!StationSeries(Isle,MID,Now)){
                 bStationSeriesFailed=true;bStationSeriesActive=false;

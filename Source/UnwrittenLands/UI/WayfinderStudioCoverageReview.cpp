@@ -6,6 +6,7 @@
 #include "../WildwoodStudio/StudioMixedWalkDiagnostics.h"
 #include "../WildwoodStudio/StudioGustStreamline.h"
 #include "../WildwoodStudio/StudioControlledGustFrontNative.h"
+#include "../WildwoodStudio/StudioMappedWaveCapture.h"
 #include "../WildwoodStudio/StudioSSSTrial.h"
 #include "../WildwoodStudio/StudioBermudaTrialNative.h"
 #include "../WildwoodStudio/StudioBermudaAlphaEdge.h"
@@ -1638,12 +1639,13 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         namespace WMapped=WildwoodStudio::MappedWaveNative;
         static int32 WaveStage=0,WaveShots=0,WaveBaseline=0;
         static double WaveDeadline=0.,WaveNext=0.,WaveEpoch=-1.;
-        static uint64 WaveRequestFrame=0;static int64 WavePriorBytes=-1;
+        static uint64 WaveRequestFrame=0;static WMapped::FSeriesCapture WaveCapture;
         static FString WavePending,WaveMaskPending,WavePreviousBuffer;static TWeakObjectPtr<ACameraActor> WaveCamera;
         static uint64 WaveMaskFrame=0;static int64 WaveMaskBytes=-1;
         static bool WaveMoveLease=false,WaveBufferLease=false;
         auto* WaveViewport=GetWorld()->GetGameViewport();auto* WaveBuffer=IConsoleManager::Get().FindConsoleVariable(TEXT("r.BufferVisualizationTarget"));
         const auto WaveClean=[&](){
+            WaveCapture.Cancel();
             if(WaveBufferLease&&WaveViewport&&WaveBuffer){WaveBuffer->Set(*WavePreviousBuffer,ECVF_SetByCode);WaveViewport->SetViewMode(VMI_Lit);WaveBufferLease=false;}
             if(WaveMoveLease){PC->SetIgnoreMoveInput(false);WaveMoveLease=false;}
             WildwoodStudio::CanonicalTransport::Clear();
@@ -1740,10 +1742,11 @@ bool AWayfinderHUD::StudioCoverageStep(float)
             WaveClean();FPlatformMisc::RequestExit(false);return false;
         }
         if(!WavePending.IsEmpty()){
-            const int64 ActualBytes=IFileManager::Get().FileSize(*WavePending);
-            if(FScreenshotRequest::IsScreenshotRequested()||ActualBytes<=0||ActualBytes!=WavePriorBytes){WavePriorBytes=ActualBytes;return true;}
-            UE_LOG(LogTemp,Display,TEXT("STUDIO_MAPPED_WAVE_FRAME_COMPLETE index=%d request_frame=%llu complete_frame=%llu bytes=%lld clock=%.6f"),WaveShots-1,WaveRequestFrame,uint64(GFrameCounter),ActualBytes,Server);
-            WavePending.Empty();WavePriorBytes=-1;
+            WMapped::FSeriesCapture::FComplete Captured;const auto CaptureStatus=WaveCapture.Poll(Captured);
+            if(CaptureStatus==WMapped::FSeriesCapture::EPoll::Failed)return WaveHold(TEXT("mapped wave exact asynchronous raster write refused"));
+            if(CaptureStatus==WMapped::FSeriesCapture::EPoll::Pending)return true;
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_MAPPED_WAVE_FRAME_COMPLETE index=%d request_frame=%llu complete_frame=%llu bytes=%lld clock=%.6f write_retired_frame=%llu capture_wall_ms=%.6f encode_wall_ms=%.6f actual_capture_clock=1"),WaveShots-1,WaveRequestFrame,Captured.Frame,Captured.Bytes,Captured.Clock,uint64(GFrameCounter),Captured.CaptureWallMs,Captured.EncodeWallMs);
+            WavePending.Empty();
         }
         const double Spin=WMapped::Spinup(Server);
         if(WaveStage==3){
@@ -1778,10 +1781,10 @@ bool AWayfinderHUD::StudioCoverageStep(float)
         }
         WavePending=FPaths::ProjectSavedDir()/TEXT("Screenshots")/FString::Printf(TEXT("MappedWave%03d.png"),WaveShots);
         if(IFileManager::Get().FileExists(*WavePending))return WaveHold(TEXT("mapped wave fresh actual raster required"));
-        WaveRequestFrame=GFrameCounter;WavePriorBytes=-1;
+        WaveRequestFrame=GFrameCounter;
         UE_LOG(LogTemp,Display,TEXT("STUDIO_MAPPED_WAVE_FRAME index=%d frame=%llu clock=%.6f relative=%.6f baseline=%d buffer=%s eye_cm=%.6f,%.6f,%.6f aim=%.6f,%.6f,%.6f fov=60 station_pixels=%.4f,%.4f;%.4f,%.4f;%.4f,%.4f"),
             WaveShots,WaveRequestFrame,Server,WaveEpoch>=0.?Server-WaveEpoch:Spin-60.,int32(WaveStage==3),*WaveSelector,WaveEye.X,WaveEye.Y,WaveEye.Z,WaveAim.Pitch,WaveAim.Yaw,WaveAim.Roll,Px[0].X,Px[0].Y,Px[1].X,Px[1].Y,Px[2].X,Px[2].Y);
-        FScreenshotRequest::RequestScreenshot(WavePending,false,false);if(!FScreenshotRequest::IsScreenshotRequested())return WaveHold(TEXT("mapped wave actual screenshot refused"));
+        if(!WaveCapture.Begin(*GetWorld(),WavePending,WaveShots,WaveRequestFrame,Server))return WaveHold(TEXT("mapped wave actual asynchronous screenshot refused"));
         ++WaveShots;if(WaveStage==3)++WaveBaseline;WaveNext=Server+.2;return true;
     
         });
