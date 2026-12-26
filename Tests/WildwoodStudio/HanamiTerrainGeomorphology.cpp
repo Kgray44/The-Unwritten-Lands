@@ -1,5 +1,6 @@
 #include "../../Source/UnwrittenLands/WildwoodStudio/HanamiTerrainGeomorphology.h"
 #include "../../Source/UnwrittenLands/WildwoodStudio/HanamiMappedHydraulicAnchors.h"
+#include "../../Source/UnwrittenLands/WildwoodStudio/HanamiGroundMicroGeometry.h"
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -81,6 +82,14 @@ static void Test(std::uint64_t Seed,const PhysicalMeso::Sources& Src){
  }
  std::printf("ACTUAL_TERRAIN_GEOMORPHOLOGY_WORLD seed=%llx quadrants=%zu,%zu,%zu,%zu elevated=%zu affected_min_m=%.6f affected_max_m=%.6f native=0\n",(unsigned long long)Seed,quadrants[0],quadrants[1],quadrants[2],quadrants[3],elevated,minElevation,maxElevation);std::fflush(stdout);
  Check(*std::min_element(std::begin(quadrants),std::end(quadrants))>30&&elevated>100&&maxElevation-minElevation>=20.,"actual multi-quadrant broad varying elevation source, not camera-only patch");
+ const auto MacroWater=BuildWaterMesh(M,true);const auto OldFaces=M.Indices().size()/3,OldVertices=M.Vertices().size();
+ AdaptiveMesh::MicroStats micro;Check(HanamiGroundMicroGeometry::Apply(M,Src,Seed,micro),"actual exact combined macro + signed source micro");
+ Check(M.Indices().size()/3==OldFaces+2*micro.Refined&&M.Vertices().size()==OldVertices+micro.Refined&&micro.Refined>=2000&&micro.Above2mm>=300&&micro.PositiveTiles>=50,"actual independent new dry physical sibling faces");
+ Check(ShoreBankMorphology::SameWet(MacroWater,BuildWaterMesh(M,true)),"actual combined source wet faces exact");
+ const auto both=Rosewater::FindWalk(L,[&](double x,double y){return Physical(M,F,x,y);});const auto combinedRead=[&](double x,double y){return M.Query(x,y);};
+ Check(both.Found&&both.MeadowFound&&MappedHydraulicAnchors::Dry(combinedRead(authored.Approach.X,authored.Approach.Y))&&MappedHydraulicAnchors::Bank(authored.Bank,combinedRead,[](double,double){return true;})&&MappedHydraulicAnchors::Shore(L,combinedRead)&&MappedHydraulicAnchors::Outlet(L,combinedRead)&&MappedHydraulicAnchors::OutletConnected(L,combinedRead),"actual combined protected reachable route");
+ for(const auto& scene:scenes){bool strong=false;for(double radius:{2.,4.}){const Window W=Measure(Old,M,scene.second.X,scene.second.Y,radius);strong|=W.New>=W.Old+.020&&W.DeltaMax-W.DeltaMin>=.15&&W.MaxDelta>=.10;}Check(strong,"macro gain remains after actual fine physical source");}
+ std::printf("ACTUAL_GEOMORPHOLOGY_MICRO_COMBINED seed=%llx actual_refined=%zu old_faces=%zu new_faces=%zu above2mm=%zu positive_tiles=%zu exact_wet=1 route=1 all_three_windows=1 native=0\n",(unsigned long long)Seed,micro.Refined,OldFaces,M.Indices().size()/3,micro.Above2mm,micro.PositiveTiles);
 }
 int main(int argc,char** argv){
  Check(argc==2,"actual existing private physical height source");std::ifstream f(argv[1],std::ios::binary);Check(bool(f),"actual source bytes");
