@@ -5,6 +5,8 @@
 #include "../CoastRunoff.h"
 #include "StudioTerrain.h"
 #include "StudioMixedForestWalk.h"
+#include "StudioMixedRoutePhysicalPlan.h"
+#include <atomic>
 #include "StudioYoungGrowthNative.h"
 #include "StudioHanamiCloverPocketNative.h"
 #include "StudioOakRuntimeMaterialEvidence.h"
@@ -164,7 +166,16 @@ struct FWildwoodStudioRun
     FIntPoint PendingCanopyKey=FIntPoint::ZeroValue;
     double PendingCanopyIssued=0.;
     uint32 StreamIssued=0,StreamConsumed=0,StreamDiscarded=0,StreamFallback=0;
+    // One fixture-owned immutable source plan. No UObjects, component access,
+    // game-thread fallback or more than one outstanding route job.
+    struct FPreparedLongRoute { WildwoodStudio::MixedRoutePhysical::Result Plan;double PlanMs=0.,TileMs=0.; };
+    std::atomic<bool> LongRouteCancel{false};
+    TFuture<FPreparedLongRoute> PendingLongRoute;
+    bool LongRouteStarted=false,LongRouteFinished=false;
+    TArray<AIsland::FStudioMixedWalkRoute> LongRouteCache;
     void FinishCanopyPlanning(){
+        LongRouteCancel.store(true,std::memory_order_relaxed);
+        if(PendingLongRoute.IsValid()){PendingLongRoute.Wait();PendingLongRoute.Reset();}
         if(PendingCanopy.IsValid()){PendingCanopy.Wait();PendingCanopy.Reset();}
         const auto Finish=[](auto& Jobs){for(auto& Job:Jobs)if(Job.Result.IsValid()){Job.Result.Wait();Job.Result.Reset();}};
         Finish(AttendedNearJobs);Finish(AttendedCanopyJobs);
@@ -451,15 +462,15 @@ bool ClearStudioArt(const FWildwoodStudioRun& Run,const WildwoodStudio::ForestAr
     }
     return true;
 }
-WildwoodStudio::ForestArt::TilePlan MakeStudioArtPlan(const FWildwoodStudioRun& Run,FIntPoint Key,bool Canopy,bool ShadeArea=false)
+WildwoodStudio::ForestArt::TilePlan MakeStudioArtPlan(const FWildwoodStudioRun& Run,FIntPoint Key,bool Canopy,bool ShadeArea=false,bool PhysicalRouteOnly=false)
 {
     // Read-only immutable adaptive mesh and admitted crown dimensions; no
     // UObject, component registration, physics trace, RNG or residency access.
     const auto Sample=[&](double X,double Y){return PopulationSite(Run,X,Y);};
     const auto Clear=[&](const WildwoodStudio::ForestArt::Placement& P){return ClearStudioArt(Run,P);};
     if(Run.Crowns.ShadeCoverage){auto Local=Run.Crowns;Local.ShadeCoverage=ShadeArea&&!Canopy;
-        return WildwoodStudio::ForestArt::PlanTile(Run.PopulationSeed,Key.X,Key.Y,Sample,Clear,&Local,!Canopy,true,Canopy,Run.Biome.Active());}
-    return WildwoodStudio::ForestArt::PlanTile(Run.PopulationSeed,Key.X,Key.Y,Sample,Clear,&Run.Crowns,!Canopy,true,Canopy,Run.Biome.Active());
+        return WildwoodStudio::ForestArt::PlanTile(Run.PopulationSeed,Key.X,Key.Y,Sample,Clear,&Local,!Canopy,true,Canopy,Run.Biome.Active(),PhysicalRouteOnly);}
+    return WildwoodStudio::ForestArt::PlanTile(Run.PopulationSeed,Key.X,Key.Y,Sample,Clear,&Run.Crowns,!Canopy,true,Canopy,Run.Biome.Active(),PhysicalRouteOnly);
 }
 FIntPoint TileAt(const FVector2D& P);
 bool FindHummockNativeRoute(FWildwoodStudioRun& Run,const WildwoodStudio::AdaptiveMesh& Base,const WildwoodStudio::AdaptiveMesh& Candidate)
@@ -2074,6 +2085,37 @@ bool AIsland::StudioMixedWalkPlans(TArray<FStudioMixedWalkRoute>& Out) const
         Out.Add(MoveTemp(R));return true;
     }
     if((LongHanami||OpenMeadow)?!StudioRun->Crowns.Yoshino:(!WildwoodStudio::OakCohortCommandScope()||!StudioRun->Crowns.OakCohort))return false;
+    if(LongHanami&&!OpenMeadow&&WildwoodStudio::HanamiPreview02Scope()&&FParse::Param(FCommandLine::Get(),TEXT("StudioHanamiPreview02AsyncRoute"))){
+        auto& RouteOwner=*StudioRun;
+        if(RouteOwner.LongRouteFinished){Out=RouteOwner.LongRouteCache;return !Out.IsEmpty();}
+        if(!RouteOwner.LongRouteStarted){
+            RouteOwner.LongRouteStarted=true;
+            const auto* State=&RouteOwner;
+            RouteOwner.PendingLongRoute=Async(EAsyncExecution::ThreadPool,[State](){
+                FWildwoodStudioRun::FPreparedLongRoute Prepared;
+                const double Started=FPlatformTime::Seconds();
+                const auto Sample=[&](double X,double Y){return PopulationSite(*State,X,Y);};
+                const auto Cancel=[&](){return State->LongRouteCancel.load(std::memory_order_relaxed);};
+                const auto Tile=[&](int X,int Y,bool Canopy){const double At=FPlatformTime::Seconds();
+                    auto Plan=MakeStudioArtPlan(*State,FIntPoint(X,Y),Canopy,false,true);Prepared.TileMs+=(FPlatformTime::Seconds()-At)*1000.;return Plan;};
+                Prepared.Plan=WildwoodStudio::MixedRoutePhysical::Build(Sample,Tile,Cancel,WildwoodStudio::ForestArt::Role::Yoshino);
+                Prepared.PlanMs=(FPlatformTime::Seconds()-Started)*1000.;return Prepared;
+            });
+            UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_ASYNC_PLAN_BEGIN jobs=1 immutable_source=1 fallback=0"));
+            return false;
+        }
+        if(!RouteOwner.PendingLongRoute.IsValid()||!RouteOwner.PendingLongRoute.IsReady())return false;
+        const auto Prepared=RouteOwner.PendingLongRoute.Consume();const auto& Result=Prepared.Plan;
+        RouteOwner.LongRouteFinished=true;
+        for(const auto& Candidate:Result.Routes){FStudioMixedWalkRoute Route;Route.Length=Candidate.Length;Route.OakStations=int32(Candidate.OakStations);
+            for(const auto& P:Candidate.Points)Route.Points.Add(FVector2D(P.X,P.Y));RouteOwner.LongRouteCache.Add(MoveTemp(Route));}
+        Out=RouteOwner.LongRouteCache;
+        for(auto D:{Result.Coarse,Result.Fine})if(D.GridStepM)UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_SEARCH step_m=%d dry=%u oak_starts=%u components=%u largest_component=%u attempts=%u no_path=%u edge_tests=%u edge_rejected=%u max_geodesic_m=%.6f found=%u planner_only=1"),D.GridStepM,D.DryNodes,D.OakStarts,D.Components,D.LargestComponent,D.Attempts,D.NoPath,D.EdgeTests,D.EdgeRejected,D.LongestGeodesicM,D.Found);
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_SEARCH reject_dry=%u reject_height=%u reject_side=%u reject_obstacle=%u planner_only=1"),Result.DryReject,Result.HeightReject,Result.SideReject,Result.ObstacleReject);
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_PLANS candidates=%d cached_tiles=%u near_cached=%u planner_only=1"),Out.Num(),Result.CanopyTiles,Result.NearTiles);
+        UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_ASYNC_PLAN_COMPLETE plan_ms=%.3f tile_plan_ms=%.3f canceled=%d budget_truncated_tiles=%u cache_canopy=%u cache_near=%u candidates=%d fallback=0"),Prepared.PlanMs,Prepared.TileMs,int32(Result.Canceled),Result.BudgetTruncatedTiles,Result.CanopyTiles,Result.NearTiles,Out.Num());
+        return !Result.Canceled&&!Out.IsEmpty();
+    }
     const auto& Run=*StudioRun;using namespace WildwoodStudio::ForestArt;
     const auto Sample=[&](double X,double Y){return PopulationSite(Run,X,Y);};
     const auto Habitat=[&](MW::Point P){const auto H=Sample(P.X,P.Y);
@@ -2236,6 +2278,14 @@ bool AIsland::StudioMixedWalkPlans(TArray<FStudioMixedWalkRoute>& Out) const
     for(auto D:{Coarse,Fine})if(D.GridStepM)UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_SEARCH step_m=%d dry=%u oak_starts=%u components=%u largest_component=%u attempts=%u no_path=%u edge_tests=%u edge_rejected=%u max_geodesic_m=%.6f found=%u planner_only=1"),D.GridStepM,D.DryNodes,D.OakStarts,D.Components,D.LargestComponent,D.Attempts,D.NoPath,D.EdgeTests,D.EdgeRejected,D.LongestGeodesicM,D.Found);
     UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_SEARCH reject_dry=%u reject_height=%u reject_side=%u reject_obstacle=%u planner_only=1"),DryReject,HeightReject,SideReject,ObstacleReject);
     UE_LOG(LogTemp,Display,TEXT("STUDIO_MIXED_WALK_PLANS candidates=%d cached_tiles=%d near_cached=%d planner_only=1"),Out.Num(),Cache.Num(),NearCache.Num());return !Out.IsEmpty();
+}
+bool AIsland::StudioMixedWalkPlansPending() const
+{
+    return StudioRun&&StudioRun->LongRouteStarted&&!StudioRun->LongRouteFinished&&StudioRun->PendingLongRoute.IsValid();
+}
+void AIsland::StudioCancelMixedWalkPlans() const
+{
+    if(StudioMixedWalkPlansPending())StudioRun->LongRouteCancel.store(true,std::memory_order_relaxed);
 }
 bool AIsland::StudioMixedWalkWitness(const FVector2D& LocalM,int32 SampleIndex) const
 {

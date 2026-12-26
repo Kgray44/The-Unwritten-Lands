@@ -115,7 +115,7 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
         const auto RestoreBuffer=[&](){if(BufferHeld&&VP&&Buffer){Buffer->Set(*PreviousBuffer,ECVF_SetByCode);VP->SetViewMode(VMI_Lit);BufferHeld=false;}};
         const auto RestoreCanonical=[&](){WildwoodStudio::CanonicalTransport::Clear();if(auto* Camera=CanonicalCamera.Get()){PC->SetViewTarget(Walker);Camera->Destroy();}CanonicalCamera.Reset();};
         const auto Stop=[&](){WildwoodStudio::SetPreview02EyePairAuto(false,GFrameCounter);if(PrimaryDepth)Radiance::HanamiDepth::Cancel();RestoreCanonical();RestoreBuffer();Release();MoveLease(false);if(Motion.IsValid()){Motion->End();Motion.Reset();}if(ViewChanged&&PC->ProvinceFirstPerson()!=InitialFirstPerson)PC->ToggleView();Attribution.Flush();};
-        const auto Abort=[&](const TCHAR* Why){Stop();return Fail(Why);};
+        const auto Abort=[&](const TCHAR* Why){Site->StudioCancelMixedWalkPlans();Stop();return Fail(Why);};
         const auto Local=[&](){const auto P=Site->GetActorTransform().InverseTransformPosition(Walker->GetActorLocation())*.01;return FVector2D(P.X,P.Y);};
         const auto SetStage=[&](int32 S,double Timeout=90.){Stage=S;Deadline=Now+Timeout;Stable=0;StableFrame=0;};
         const auto Settled=[&](){if(StableFrame==GFrameCounter)return false;const bool Seq=StableFrame&&StableFrame+1==GFrameCounter;StableFrame=GFrameCounter;
@@ -129,7 +129,9 @@ static FORCENOINLINE bool StudioMixedHanamiWalkStep(AWayfinderHUD& HUD,const TCH
             return Abort(TEXT("mixed forest walk stage timed out"));
         }
         if(Stage==0){
-            Attribution.Begin(OwnerTrace&&FParse::Param(Args,TEXT("StudioHanamiFrameAttribution")));Release();MoveLease(true);TArray<AIsland::FStudioMixedWalkRoute> Plans;if(!Site->StudioMixedWalkPlans(Plans))return Abort(TEXT("no source planned dry mixed hardwood walk"));
+            if(!Site->StudioMixedWalkPlansPending()){Attribution.Begin(OwnerTrace&&FParse::Param(Args,TEXT("StudioHanamiFrameAttribution")));Release();MoveLease(true);}
+            TArray<AIsland::FStudioMixedWalkRoute> Plans;
+            if(!Site->StudioMixedWalkPlans(Plans)){if(Site->StudioMixedWalkPlansPending()){if(Deadline<=0.)Deadline=Now+120.;return true;}return Abort(TEXT("no source planned dry mixed hardwood walk"));}
             Route=Plans[0];if(Route.Points.Num()<3||((Hanami&&!LongHanami)?(Route.Points.Num()!=5||Route.Length<28.||Route.Length>120.):OwnerTrace?(OwnerPrefix?(Route.Points.Num()!=51||Route.Length<100.||Route.Length>120.):(Route.Points.Num()!=58||Route.Length<120.||Route.Length>135.)):(Route.Length<200.||Route.Length>300.)))return Abort(TEXT("invalid actual planned walk length"));
             FVector Seat;if(!Site->StudioCoverageSeat(Route.Points[0],Walker,Seat)||!Walker->TeleportTo(Seat,FRotator::ZeroRotator,false,false))return Abort(TEXT("initial mixed route physical seat failed"));
             InitialFirstPerson=PC->ProvinceFirstPerson();ViewRetryAt=0.;GateLogAt=0.;

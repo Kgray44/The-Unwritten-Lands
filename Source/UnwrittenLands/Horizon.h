@@ -546,6 +546,8 @@ public:
     bool StudioCanopyTransectWitness(const FVector2D& LocalM,int32 Sample) const;
     struct FStudioMixedWalkRoute{TArray<FVector2D> Points;double Length=0.;int32 OakStations=0;};
     bool StudioMixedWalkPlans(TArray<FStudioMixedWalkRoute>& Out) const;
+    bool StudioMixedWalkPlansPending() const;
+    void StudioCancelMixedWalkPlans() const;
     bool StudioMixedWalkWitness(const FVector2D& LocalM,int32 Sample) const;
     bool StudioCoverageProbe(int32 Kind,TArrayView<const FVector2D> Avoid,FStudioCoveragePoint& Out) const;
     bool StudioCoverageResident(const FVector2D& LocalM,int32& Near,int32& Canopy,bool LogMissing=false) const;

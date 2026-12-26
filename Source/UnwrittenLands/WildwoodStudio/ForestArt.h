@@ -1200,7 +1200,7 @@ template<class Sampler,class Clear> void ApplyBeachRose(TilePlan& Plan,std::uint
     std::sort(Candidates.begin(),Candidates.end(),[](const Candidate& A,const Candidate& B){return A.Rank!=B.Rank?A.Rank>B.Rank:A.Item.Id<B.Item.Id;});
     for(const auto& C:Candidates){if(Plan.BeachRoseCount>=Rose::PerNearTileCap)break;Plan.Items[C.Index]=C.Item;++Plan.BeachRoseCount;++Plan.BeachRoseVariants[C.Item.Variant];}
 }
-template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint64_t seed,int tx,int ty,const Sampler& sample,const Clear& clear={},const CrownMetrics* metrics=nullptr,bool denseGround=true,bool ecology=true,bool farOnly=false,bool mapped=false)
+template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint64_t seed,int tx,int ty,const Sampler& sample,const Clear& clear={},const CrownMetrics* metrics=nullptr,bool denseGround=true,bool ecology=true,bool farOnly=false,bool mapped=false,bool physicalRouteOnly=false)
 {
     TilePlan plan;plan.X=tx;plan.Y=ty;
     // No extra terrain reads in ordinary V1. Only the named recipe caller
@@ -2025,6 +2025,17 @@ template<class Sampler,class Clear=NoExtraClearance> TilePlan PlanTile(std::uint
     auto acceptedSlope=AdmitGroundMass(seed^0x1c42ull,tx,ty,std::move(optionalSlope),slopeCapacity);
     plan.SlopePocketAccepted=unsigned(acceptedSlope.size());
     plan.Items.insert(plan.Items.end(),acceptedSlope.begin(),acceptedSlope.end());
+    // The typed long-walk planner asks only for original physical owners.
+    // All canonical/optional budget admissions above are identical. The
+    // admitted scope excludes any late replacement/experimental source and
+    // later V8 fern/understory/meadow children are nonblocking Rooted/None.
+    if(physicalRouteOnly&&metrics&&metrics->HanamiSpringHabitatV8&&!metrics->GroundArtTrial&&!metrics->GroundArtVariations&&
+       !metrics->MossColonies&&!metrics->BeachRoseTrial&&!metrics->HanamiUnderstoryGuilds&&
+       std::none_of(plan.Items.begin(),plan.Items.end(),[](const Placement& Item){return Item.Kind==Role::Fern&&(Item.Interaction==Contact::Trunk||Item.Interaction==Contact::Obstacle);})){
+        std::erase_if(plan.Items,[](const Placement& Item){return Item.Interaction!=Contact::Trunk&&Item.Interaction!=Contact::Obstacle;});
+        std::sort(plan.Items.begin(),plan.Items.end(),[](const Placement& a,const Placement& b){return a.Id<b.Id;});
+        return plan;
+    }
     // New actual geometry is append-only, filling spare capacity after every
     // existing root, parent, scan, and scree admission is complete. Keep a
     // conservative seam margin so no adjacent tile can claim the same heel.
