@@ -9,7 +9,11 @@ inline constexpr std::array<Form,2> Forms{{
  {"/Game/PN_FoliageCollection/Meshes/grassMesh/grass_12_01_mesh",68,6,.221932449,.418152428,.18329537,.007472},
  {"/Game/PN_FoliageCollection/Meshes/grassMesh/lowGrass_01_01_SM",356,70,.408275813,.407574365,.2239597,.024812}
 }};
-struct RootSupport{double X=0.,Y=0.,Z=0.,PivotU=0.,PivotV=0.,HeelRadiusM=.004;};
+struct HeelPoint{double X=0.,Y=0.,Z=0.;};
+struct RootSupport{
+ double X=0.,Y=0.,Z=0.,PivotU=0.,PivotV=0.,HeelRadiusM=.004;
+ std::vector<HeelPoint> ActualBottom;
+};
 struct QualifiedSource{
  unsigned Variant=0,SourceTriangles=0;
  double ExactAlphaProjectionM2=0.;
@@ -23,7 +27,11 @@ inline bool Valid(const QualifiedSource& S){
  if(!S.ExactNativeClosure||!S.ExactSourceCornerOwner||!S.AlphaMeasured||!S.NativePivotDecoded||!S.ActualOwnerWindVerified||!S.NativeMotionVerified||
     S.SourceTriangles!=D.Triangles||S.ActualRoots.size()!=D.Groups||!(S.ExactAlphaProjectionM2>0.)||S.ExactAlphaProjectionM2>D.OpaqueUpperM2+.00002)return false;
  std::set<std::pair<double,double>> Keys;
- for(const auto& R:S.ActualRoots)if(!std::isfinite(R.X+R.Y+R.Z+R.PivotU+R.PivotV+R.HeelRadiusM)||std::abs(R.X)>D.Width||std::abs(R.Y)>D.Depth||std::abs(R.Z)>.02||R.HeelRadiusM<.004||R.HeelRadiusM>.05||R.PivotU<=0.||R.PivotU>=1.||R.PivotV<=0.||R.PivotV>=1.||!Keys.emplace(R.PivotU,R.PivotV).second)return false;
+ for(const auto& R:S.ActualRoots){
+  if(!std::isfinite(R.X+R.Y+R.Z+R.PivotU+R.PivotV+R.HeelRadiusM)||std::abs(R.X)>D.Width||std::abs(R.Y)>D.Depth||std::abs(R.Z)>.02||R.HeelRadiusM<.004||R.HeelRadiusM>.05||R.PivotU<=0.||R.PivotU>=1.||R.PivotV<=0.||R.PivotV>=1.||!Keys.emplace(R.PivotU,R.PivotV).second||
+     R.ActualBottom.size()<2||R.ActualBottom.size()>16)return false;
+  for(const auto& B:R.ActualBottom)if(!std::isfinite(B.X+B.Y+B.Z)||std::hypot(B.X-R.X,B.Y-R.Y)>R.HeelRadiusM+1.e-8||std::abs(B.Z-R.Z)>.0040001)return false;
+ }
  return true;
 }
 inline bool ValidAt(const std::array<QualifiedSource,2>& Sources,unsigned V){return V<Sources.size()&&Sources[V].Variant==V&&Valid(Sources[V]);}
@@ -59,9 +67,10 @@ inline std::vector<ChunkChoice> Select(std::vector<H::Chunk> Rows,double X,doubl
  return Out;
 }
 struct Stock{unsigned Clumps=0,SourceTriangles=0,SupportRays=0;double MaskedSourceProjectionSumM2=0.;};
+inline unsigned SupportCount(const QualifiedSource& S){unsigned N=0;for(const auto& R:S.ActualRoots)N+=unsigned(R.ActualBottom.size());return N;}
 inline bool Spend(Stock& Used,const QualifiedSource& S,H::Budget Limit,unsigned SupportLimit=MaxSupportRaysPerChunk){
- if(!Valid(S)||Used.Clumps>=Limit.Roots||Used.SourceTriangles>Limit.Triangles||Used.SupportRays>SupportLimit||S.SourceTriangles>Limit.Triangles-Used.SourceTriangles||S.ActualRoots.size()>SupportLimit-Used.SupportRays)return false;
- ++Used.Clumps;Used.SourceTriangles+=S.SourceTriangles;Used.SupportRays+=unsigned(S.ActualRoots.size());Used.MaskedSourceProjectionSumM2+=S.ExactAlphaProjectionM2;return true;
+ if(!Valid(S)||Used.Clumps>=Limit.Roots||Used.SourceTriangles>Limit.Triangles||Used.SupportRays>SupportLimit||S.SourceTriangles>Limit.Triangles-Used.SourceTriangles||SupportCount(S)>SupportLimit-Used.SupportRays)return false;
+ ++Used.Clumps;Used.SourceTriangles+=S.SourceTriangles;Used.SupportRays+=SupportCount(S);Used.MaskedSourceProjectionSumM2+=S.ExactAlphaProjectionM2;return true;
 }
 struct Seat{std::uint64_t Id=0;unsigned Variant=0;double X=0.,Y=0.,Z=0.,Yaw=0.,NX=0.,NY=0.,NZ=1.,MaxRootResidualM=0.;};
 template<class Sampler,class LightAt,class ClearRoot>
@@ -78,11 +87,11 @@ bool SeatSource(const QualifiedSource& S,Seat& P,const Sampler& Sample,const Lig
  const double Len=std::sqrt(U[0]*U[0]+U[1]*U[1]+U[2]*U[2]);if(Len<=0.)return false;for(auto& K:U)K/=Len;
  const std::array<double,3> V{N[1]*U[2]-N[2]*U[1],N[2]*U[0]-N[0]*U[2],N[0]*U[1]-N[1]*U[0]};
  double Lowest=1.e9,Highest=-1.e9;
- for(const auto& R:S.ActualRoots){
-  const double X=P.X+R.X*U[0]+R.Y*V[0]+R.Z*N[0],Y=P.Y+R.X*U[1]+R.Y*V[1]+R.Z*N[1];
+ for(const auto& R:S.ActualRoots)for(const auto& B:R.ActualBottom){
+  const double X=P.X+B.X*U[0]+B.Y*V[0]+B.Z*N[0],Y=P.Y+B.X*U[1]+B.Y*V[1]+B.Z*N[1];
   const auto Site=Sample(X,Y);
   if(!A::Safe(Site,.50,1.4)||!Site.Biome.Active||Site.Biome.Grass<=0.||Site.Wet||Site.Channel||Site.WaterDepthM>.001||Site.NormalZ<.89||Site.RockPotential>=.60||Light(X,Y,Site)<.56||!Clear(X,Y,std::max(RootRadiusM,R.HeelRadiusM)))return false;
-  const double Required=Site.HeightM-(R.X*U[2]+R.Y*V[2]+R.Z*N[2]);Lowest=std::min(Lowest,Required);Highest=std::max(Highest,Required);
+  const double Required=Site.HeightM-(B.X*U[2]+B.Y*V[2]+B.Z*N[2]);Lowest=std::min(Lowest,Required);Highest=std::max(Highest,Required);
  }
  // One rigid model, native size, bounded contact deviation for every
  // original source bottom. No stretching, fake root, or blanket seat.

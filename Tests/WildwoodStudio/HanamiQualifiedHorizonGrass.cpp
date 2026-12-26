@@ -5,11 +5,11 @@ using namespace WildwoodStudio;
 namespace G=HanamiQualifiedHorizonGrass;namespace H=HanamiHorizonEcology;namespace A=ForestArt;
 int main(){
  G::QualifiedSource S;S.Variant=0;S.SourceTriangles=68;S.ExactAlphaProjectionM2=.004;
- for(unsigned I=0;I<6;++I)S.ActualRoots.push_back({.005*double(I),0.,0.,(double(I)+.5)/6.,.5});
+ for(unsigned I=0;I<6;++I){const double X=.005*double(I);G::RootSupport Root{X,0.,0.,(double(I)+.5)/6.,.5,.004,{{X-.001,0.,0.},{X+.001,0.,0.}}};S.ActualRoots.push_back(Root);}
  assert(!G::Valid(S)); // unqualified native candidates never activate
  S.ExactNativeClosure=S.ExactSourceCornerOwner=S.AlphaMeasured=S.NativePivotDecoded=S.ActualOwnerWindVerified=S.NativeMotionVerified=true;
  assert(G::Valid(S)); // synthetic control only; not actual licensed roots or motion
- auto Stock=G::Stock{};assert(G::Spend(Stock,S,{3,136})&&G::Spend(Stock,S,{3,136})&&!G::Spend(Stock,S,{3,136}));assert(Stock.SourceTriangles==136&&Stock.SupportRays==12);
+ auto Stock=G::Stock{};assert(G::Spend(Stock,S,{3,136})&&G::Spend(Stock,S,{3,136})&&!G::Spend(Stock,S,{3,136}));assert(Stock.SourceTriangles==136&&Stock.SupportRays==24);
  const auto Flat=[](double,double){A::Site Q;Q.Valid=true;Q.HeightM=1.;Q.Moisture=.65;Q.Exposure=.9;Q.DrainageDistanceM=8.;Q.Biome.Active=true;Q.Biome.Grass=1.;return Q;};
  const auto Light=[](double,double,const A::Site&){return .9;};const auto Clear=[](double,double,double){return true;};
  G::Seat P{1,0,0.,0.,0.,.7};assert(G::SeatSource(S,P,Flat,Light,Clear)&&P.MaxRootResidualM<1.e-8&&P.Z==1.);
